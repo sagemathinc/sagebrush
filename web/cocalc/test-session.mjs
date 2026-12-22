@@ -1407,6 +1407,28 @@ for (const first of ["stale", "current"]) {
     ra.code === (first === "stale" ? "OFFLINE" : "ARCHIVED") && rb.code === "ARCHIVED" && rr.code === "ARCHIVED" && t.calls("read") === 1,
   `calls in flight together, the ${first} refusal first: only the current one lapses, once, with its reason`, { ra, rb, rn, rr, lapses: t.lapses });
 }
+// #22263: a connection whose sign-in was refused answers every call with that refusal (conat-wire.js, `signIn`), so the
+// next call is made on a new one; a refusal of the call alone keeps the connection, and the others in flight on it
+{
+  const t = await beforeRenew(), { w } = t, h = heldRefusal("EXAM_MODE"); h.x.err.signIn = true;
+  w.wire.read = [h.x];
+  const p = outcome(t.files.read("a")); await settle();
+  const old = w.hosts.at(-1); old.read = async () => { throw h.x.err; };
+  await w.advance(1000); await h.go();
+  const got = await p;
+  ok(got.r?.name === "read" && !t.session.lapsed && old.closed && w.hosts.length === 2, "#22263 a sign-in refused before access came back: the read is asked again on a new connection", { got, hosts: w.hosts.length, lapses: t.lapses });
+  w.hosts.at(-1).versions = async () => { throw Object.assign(new Error("busy"), { code: 429, retry_after_ms: 50, signIn: true }); };
+  const [one, two] = await Promise.all([outcome(t.files.versions(["a"])), outcome(t.files.versions(["a"]))]);
+  const n = w.hosts.length, next = await Promise.all([outcome(t.files.versions(["a"])), outcome(t.files.versions(["a"]))]);
+  ok(one.code === "RATE_LIMITED" && two.code === "RATE_LIMITED" && n === 2 && w.hosts.length === 3 && next.every((x) => x.r?.name === "versions"), "…a busy one: the next calls share one new connection", { one, two, n, hosts: w.hosts.length, next });
+  w.wire.read = [{ err: { code: 429, retry_after_ms: 50 } }];
+  const alone = await outcome(t.files.read("a")), after = await outcome(t.files.read("a"));
+  ok(alone.code === "RATE_LIMITED" && after.r?.name === "read" && w.hosts.length === 3 && !w.hosts.at(-1).closed, "…a refusal of one call keeps the connection");
+  w.hosts.at(-1).read = async () => { throw Object.assign(new Error("exam"), { code: "EXAM_MODE", signIn: true }); };
+  const last = await outcome(t.files.read("a"));
+  await outcome(t.files.read("a"));
+  ok(last.code === "AUTH_LAPSED" && t.lapses.join() === "EXAM_MODE" && w.hosts.length === 3, "…and one with no renew since lapses the session, no new connection", { last, lapses: t.lapses, hosts: w.hosts.length });
+}
 for (const where of ["here", "in another tab", "in another tab, its message missed"]) for (const verb of ["read", "writeIfUnchanged"]) {
   const t = await beforeRenew(), { w } = t, h = heldRefusal("NOT_COLLABORATOR"), outs = [];
   t.session.on("signedOut", (x) => outs.push(x));

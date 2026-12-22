@@ -211,6 +211,7 @@ export async function openSession(o) {
   let lapsed = startLapsed, signedOut = false, timer = null, retry = 0, gen = 0, pausedUntil = 0;
   let lapseReason = startLapsed ? startReason : null;
   let conn = null, connN = 0; // (connN: one more for each connection made)
+  let refusedN = 0; // (the connection whose own sign-in was refused: it answers every call with that refusal)
   let renewN = 0; // (renews answered so far, whenever each was sent: attempt() compares it, #17691)
   const connectNow = () => { conn?.close(); conn = o.connect({ host: cur.host, token: () => cur?.token, projectId }); connN++; };
   const live = (g) => g === gen && !signedOut;
@@ -307,8 +308,10 @@ export async function openSession(o) {
   //  as ever. Counted per attempt, so the retry after a call's own renew starts afresh)
   const attempt = async (name, args) => {
     if (signedOut || lapsed || outElsewhere()) throw fault("AUTH_LAPSED", undefined, { reason: lapseReason });
-    const g = gen, n = renewN;
+    if (refusedN === connN) connectNow(); // (a new sign-in, with the current token, #22263)
+    const g = gen, n = renewN, c = connN;
     try { return await conn[name](...args); } catch (e) {
+      if (e?.signIn && c === connN) refusedN = c;
       const err = contractError(e);
       if (needsPerson(err) && live(g) && !lapsed && renewN !== n && session.caps.write) throw fault("OFFLINE", RENEWED, { stale: true });
       throw err;

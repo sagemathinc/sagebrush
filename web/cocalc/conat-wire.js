@@ -95,7 +95,8 @@ export function connectWire(o) {
   let closed = false, info = null, inbox = null, inboxPrefix = null, gen = 0;
   // (signed in: this connection's inbox subscription was acked; nothing is published before that, §2)
   let signedIn = false, everSignedIn = false;
-  // (a sign-in refusal (§1 user.error) is sticky: every later ready() and request gets it, until a new sign-in)
+  // (a sign-in refusal (§1 user.error) is sticky: every later ready() and request gets it, until a new sign-in;
+  //  marked `signIn`, so the session makes a new connection for its next call, #22263)
   let refusal = null;
   /** waiters for sign-in (ready() calls and requests not yet sending): {ok, fail}; removed when they settle */
   const waiters = new Set();
@@ -118,14 +119,14 @@ export function connectWire(o) {
     signedIn = false;
     const user = data?.user;
     if (user?.error) {
-      refusal = new WireError(user.code ?? "AUTH", String(user.error), { sent: false });
+      refusal = new WireError(user.code ?? "AUTH", String(user.error), { sent: false, signIn: true });
       failWaiters(refusal);
       status("disconnected");
       return;
     }
     const prefix = user?.page_reply_prefix;
     if (typeof prefix !== "string" || !prefix) {
-      refusal = new WireError("PROTOCOL", "the host gave no reply prefix for this page", { sent: false });
+      refusal = new WireError("PROTOCOL", "the host gave no reply prefix for this page", { sent: false, signIn: true });
       failWaiters(refusal);
       return;
     }
@@ -144,7 +145,7 @@ export function connectWire(o) {
     try { ackSub = await socket.emitWithAck("subscribe", { subject: `${inbox}.*`, queue: rid() }); } catch (err) { ackSub = { error: String(err?.message ?? err), code: "OFFLINE" }; }
     if (g !== gen || closed) return;
     if (ackSub?.error || (ackSub?.status !== "added" && ackSub?.status !== "already-added")) {
-      refusal = new WireError(ackSub?.code ?? "SUBSCRIBE", String(ackSub?.error ?? "the inbox subscription was refused"), { sent: false });
+      refusal = new WireError(ackSub?.code ?? "SUBSCRIBE", String(ackSub?.error ?? "the inbox subscription was refused"), { sent: false, signIn: true });
       failWaiters(refusal);
       return;
     }

@@ -304,7 +304,7 @@ async function wired(opts = {}, wireOpts = {}) {
   S.emit("disconnect", "io server disconnect"); await settle();
   const r = await soon(wire.ready());
   const e = await soon(pend(wire.request("fs.project-p", "exists", ["a"])));
-  ok(r?.code === "TOKEN_EXPIRED" && e?.code === "TOKEN_EXPIRED" && e.sent === false && !S.connects, "R1-4: after a TOKEN_EXPIRED refusal and its disconnect, ready() and requests still get TOKEN_EXPIRED (sent false), and no reconnect is tried", { r: r?.code, e: e?.code, connects: S.connects });
+  ok(r?.code === "TOKEN_EXPIRED" && e?.code === "TOKEN_EXPIRED" && e.sent === false && e.signIn === true && !S.connects, "R1-4: after a TOKEN_EXPIRED refusal and its disconnect, ready() and requests still get TOKEN_EXPIRED (sent false), and no reconnect is tried", { r: r?.code, e: e?.code, connects: S.connects });
   wire.close();
 }
 // (5) abort or close during an admission backoff ends the call at once: OFFLINE, sent false
