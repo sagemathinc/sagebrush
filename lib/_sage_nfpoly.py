@@ -117,6 +117,11 @@ class PolynomialRing_nf_:
     def __hash__(self):
         return hash((self._name, self._base))
 
+    def fraction_field(self):
+        """The field of rational functions over the number field."""
+        from _sage_frac import FractionField_
+        return FractionField_(self)
+
     def base_ring(self):
         """The number field.
 
@@ -595,7 +600,7 @@ class Polynomial_nf:
     def _coerce(self, b):
         R = self._ring
         import _sage_nf
-        if _sage_nf._is_container(b):
+        if isinstance(b, str) or _sage_nf._is_container(b):
             return None
         if _inexact_polynomial(b):
             # (the polynomial over RR, CC, ... decides, refusing the pair as Sage)
@@ -747,6 +752,17 @@ class Polynomial_nf:
         if self._coerce(b) is None:
             return NotImplemented
         return self.quo_rem(b)[1]
+
+    def __divmod__(self, b):
+        b = None if _inexact_number(b) else self._coerce(b)
+        return NotImplemented if b is None else self.quo_rem(b)
+
+    def __rdivmod__(self, b):
+        from _sage_poly import Polynomial
+        if not isinstance(b, (int, Polynomial)):
+            return NotImplemented
+        b = self._coerce(b)
+        return NotImplemented if b is None else b.quo_rem(self)
 
     def __rmod__(self, b):
         b2 = self._coerce(b)

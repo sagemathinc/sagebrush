@@ -1821,7 +1821,10 @@ class Polynomial:
 
     def __divmod__(self, other):
         o = self._coerce(other)
-        return NotImplemented if o is None else self.quo_rem(o)
+        if o is None:
+            L, other = self._nf_lift(other)
+            return NotImplemented if L is None else divmod(L, other)
+        return self.quo_rem(o)
 
     def _plain(self):
         # (self as a Polynomial itself: a subclass's own fields, read

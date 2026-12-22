@@ -129,6 +129,9 @@ class _AbelianGroup:
     def one(self):
         return self._element(self, [0] * self.ngens())
 
+    def __contains__(self, x):
+        return isinstance(x, _AbelianElement) and x.parent() == self
+
     def gen(self, i=0):
         from _sage_nf import _exact_int
         i = _exact_int(i, "generator index")
@@ -534,6 +537,12 @@ class ClassGroup(_AbelianGroup):
 
     def __eq__(self, other):
         return isinstance(other, ClassGroup) and self._K is other._K and self._cyc == other._cyc
+
+    def __contains__(self, x):
+        from _sage_nf_ideal import NumberFieldIdeal
+        if isinstance(x, NumberFieldIdeal):
+            return bool(x) and x.number_field() is self._K
+        return super().__contains__(x)
 
     def _representatives(self):
         if not hasattr(self, "_reps"):

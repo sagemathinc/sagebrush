@@ -110,7 +110,7 @@ def _relative_op(method, reflected):
             raise TypeError("no embedding of this relative field into the inexact field")
         if isinstance(other, Polynomial) or _is_nf_polynomial(other):
             f = self._S[other.variable_name()](other.list())
-            return getattr(f, reflected)(self)
+            return getattr(f, reflected)(self) if hasattr(f, reflected) else NotImplemented
         m = _sys.modules.get("_sage_mpoly")
         if m is not None and isinstance(other, m.MPolynomial):
             if other.base_ring() in (_sa().ZZ, _sa().QQ, self._S.base_field()):
@@ -118,6 +118,12 @@ def _relative_op(method, reflected):
             return NotImplemented
         return method(self, other)
     return op
+
+
+def _exact_floor(division):
+    # (as in every field, but no approximate operand)
+    from _sage_nf import _inexact_number
+    return lambda self, other: NotImplemented if _inexact_number(other) else division(self, other)
 
 
 class _RelativeElement(QuotientElement):
@@ -131,6 +137,17 @@ class _RelativeElement(QuotientElement):
     __mul__ = __rmul__ = _relative_op(QuotientElement.__mul__, "__rmul__")
     __truediv__ = _relative_op(QuotientElement.__truediv__, "__rtruediv__")
     __rtruediv__ = _relative_op(QuotientElement.__rtruediv__, "__truediv__")
+
+    __floordiv__ = _relative_op(_exact_floor(QuotientElement.__truediv__), "__rfloordiv__")
+    __rfloordiv__ = _relative_op(_exact_floor(QuotientElement.__rtruediv__), "__floordiv__")
+
+    def __divmod__(self, other):
+        return self / self._S(other), self._S(0)
+
+    def __rdivmod__(self, other):
+        if not isinstance(other, int) or isinstance(other, bool):
+            return NotImplemented
+        return self._S(other) / self, self._S(0)
 
     def __eq__(self, other):
         if getattr(other, "_is_ffmatrix", False) or type(other).__name__ == "Polynomial_ff":
@@ -388,6 +405,14 @@ class _TowerElement(_RelativeElement):
         if self._p.degree() <= 0 and not any(self._p[0]._c[1:]):
             return hash(self._p[0])
         return hash((self._S, tuple(self.list())))
+
+    def __abs__(self):
+        """The absolute value at the field's first embedding into CC."""
+        return self.abs()
+
+    def abs(self, prec=None, i=None):
+        A = self._S.absolute_field("z")
+        return A.structure()[1](self).abs(prec, i)
 
     def _coerce(self, other):
         from _sage_nf import _is_nf_polynomial

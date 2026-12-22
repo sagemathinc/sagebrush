@@ -283,6 +283,8 @@ class NumberFieldIdeal:
             B[1] = v - (c // u._c[0]) * u
         return B
 
+    integral_basis = basis
+
     def __repr__(self):
         if not any(self._gens):
             return "Ideal (0) of %r" % self._K
@@ -311,6 +313,82 @@ class NumberFieldIdeal:
 
     def __hash__(self):
         return hash(("ideal", self.norm()))
+
+    def __bool__(self):
+        return any(self._gens)
+
+    def is_zero(self):
+        """Whether this is the zero ideal."""
+        return not self
+
+    def is_integral(self):
+        """Whether the ideal lies in the maximal order.
+
+        EXAMPLES::
+
+            sage: x = polygen(QQ, 'x')
+            sage: K.<a> = NumberField(x^2 + 5)
+            sage: K.ideal(3, a+1).is_integral(), K.ideal((a+1)/3).is_integral()
+            (True, False)
+        """
+        return self._den() == 1
+
+    def is_trivial(self):
+        """Whether this is the zero ideal or the whole maximal order."""
+        return not self or self.is_integral() and self.norm() == 1
+
+    is_idempotent = is_trivial
+
+    def is_maximal(self):
+        """Whether this ideal is a nonzero prime."""
+        return self.is_prime()
+
+    def ring(self):
+        """The field whose fractional ideal this is."""
+        return self._K
+
+    def divides(self, other):
+        """Whether other/self is integral.
+
+        EXAMPLES::
+
+            sage: x = polygen(QQ, 'x')
+            sage: K.<a> = NumberField(x^2 + 5)
+            sage: K.ideal(3, a+1).divides(6), K.ideal(6).divides(3)
+            (True, False)
+        """
+        other = self._other(other)
+        if not self:
+            raise AttributeError("the zero ideal has no quotients")
+        return all(g in self for g in other._gens)
+
+    def numerator(self):
+        """The integral ideal N, for this ideal N/D in lowest terms.
+
+        EXAMPLES::
+
+            sage: x = polygen(QQ, 'x')
+            sage: K.<a> = NumberField(x^2 + 5)
+            sage: J = K.ideal((a+1)/3); J.numerator(), J.denominator()
+            (Fractional ideal (2, a + 1), Fractional ideal (3, a + 2))
+        """
+        return self * self.denominator()
+
+    def denominator(self):
+        """The integral ideal D, for this ideal N/D in lowest terms."""
+        if not self:
+            raise AttributeError("the zero ideal has no denominator")
+        return ~(self + 1)
+
+    def is_coprime(self, other):
+        """Whether no prime occurs in both factorizations."""
+        a, b = self, self._other(other)
+        if not a:
+            raise AttributeError("the zero ideal has no factorization")
+        if not b:
+            return False
+        a, b = a.numerator() * a.denominator(), b.numerator() * b.denominator()
+        return (a + b).norm() == 1
 
     def __contains__(self, x):
         # Unlike parent membership, ideal containment tests the converted
@@ -351,8 +429,8 @@ class NumberFieldIdeal:
 
     def __invert__(self):
         """I^-1 = {x : x*g lies in O for every generator g of I}."""
-        if not any(self._gens):
-            raise ZeroDivisionError("cannot invert the zero ideal")
+        if not self:
+            raise TypeError("cannot invert the zero ideal")
         K = self._K
         if len(self._gens) == 1:
             return K.ideal(~self._gens[0])
@@ -376,10 +454,13 @@ class NumberFieldIdeal:
         return NumberFieldIdeal._from_basis(K, out)
 
     def __truediv__(self, other):
-        return self * ~self._other(other)
+        other = self._other(other)
+        if not other:
+            raise ZeroDivisionError("division by the zero ideal")
+        return self * ~other
 
     def __rtruediv__(self, other):
-        return self._other(other) * ~self
+        return self._other(other) / self
 
     def intersection(self, other):
         """Intersection of fractional ideals.
@@ -403,7 +484,7 @@ class NumberFieldIdeal:
             return self._K.ideal(1)
         if not any(self._gens):
             if e < 0:
-                raise ZeroDivisionError("cannot invert the zero ideal")
+                raise TypeError("cannot invert the zero ideal")
             return self
         if e == 1 or self == self._K.ideal(1):
             return self
@@ -461,7 +542,7 @@ class NumberFieldIdeal:
             det *= b._c[i]
         return _q(det)
 
-    absolute_norm = norm
+    absolute_norm = relative_norm = norm
 
     def gens(self):
         """Generators as supplied at construction.
@@ -595,7 +676,10 @@ class NumberFieldIdeal:
             2
         """
         from _sage_nf import _sa
-        P = self._other(P)._prime()
+        P = self._other(P)
+        if not P:
+            raise ValueError("expected a nonzero prime ideal")
+        P = P._prime()
         if not any(self._gens):
             return _sa().infinity
         if isinstance(self, PrimeIdeal):
@@ -859,6 +943,8 @@ class NumberFieldIdeal:
             sage: K.ideal(2,a+1).ideal_class_log()
             [1]
         """
+        if not self:
+            raise ValueError("the zero ideal has no class")
         group = self._K.class_group(proof=proof)
         if group._by_relations():
             return list(group(self).exponents())
@@ -927,7 +1013,7 @@ class PrimeIdeal(NumberFieldIdeal):
         """
         return self._p ** self._f
 
-    absolute_norm = norm
+    absolute_norm = relative_norm = norm
 
     def smallest_integer(self):
         """The prime p below the ideal.
@@ -1176,7 +1262,23 @@ class _ResidueField:
             sage: K.prime_above(3).residue_field().reduction_map()(a)
             2
         """
-        return self
+        return _ReductionMap(self._P._K, self)
+
+    def ideal(self):
+        """The prime ideal this field is the quotient by."""
+        return self._P
+
+    def lift(self, x):
+        """A representative of x in the maximal order.
+
+        EXAMPLES::
+
+            sage: x = polygen(QQ, 'x')
+            sage: K.<a> = NumberField(x^2 + 5)
+            sage: F = K.ideal(11).residue_field(); F.lift(3*F.gen() + 1)
+            3*a + 1
+        """
+        return self._lift(x)
 
     def lift_map(self):
         """A section of the reduction map.
@@ -1188,7 +1290,7 @@ class _ResidueField:
             sage: K.prime_above(11).residue_field().lift_map()(2)
             2
         """
-        return self._lift
+        return _LiftingMap(self, self._P._K.maximal_order())
 
     def _lift(self, x):
         y = self(x)
@@ -1196,6 +1298,50 @@ class _ResidueField:
         if self.degree() == 1:
             return O(int(y))
         return O(sum((int(c) * self._root ** i for i, c in enumerate(y.list())), self._P._K(0)))
+
+
+class _ResidueMap:
+    """A map between a number field, or its maximal order, and a residue field."""
+
+    def __init__(self, domain, codomain):
+        self._domain, self._codomain = domain, codomain
+
+    def domain(self):
+        return self._domain
+
+    def codomain(self):
+        return self._codomain
+
+    def __call__(self, x):
+        return self._codomain(self._image(x))
+
+    def __eq__(self, other):
+        return (type(other) is type(self) and self._domain == other._domain
+                and self._codomain == other._codomain)
+
+    def __hash__(self):
+        return hash((self._label, repr(self)))
+
+    def __repr__(self):
+        return "%s:\n  From: %s\n  To:   %s" % (self._label, self._domain, self._codomain)
+
+
+class _ReductionMap(_ResidueMap):
+    _label = "Partially defined reduction map"
+
+    def _image(self, x):
+        return self._domain(x)
+
+    def section(self):
+        """The lifting map, with values in the number field."""
+        return _LiftingMap(self._codomain, self._domain)
+
+
+class _LiftingMap(_ResidueMap):
+    _label = "Lifting map"
+
+    def _image(self, x):
+        return self._domain._lift(x)
 
 
 class IdealFactorization(list):

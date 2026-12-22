@@ -13,6 +13,7 @@ and its dict is made when something asks for it."""
 
 from fractions import Fraction as _F
 import math
+import sys as _sys
 
 try:  # the CPython package
     from _sagebrush_lib._native import mpoly_call as _mp_raw
@@ -1636,6 +1637,9 @@ class MPolynomial:
                 return _map_vars(o, R)
             except TypeError:
                 return None
+        nf = _sys.modules.get("_sage_nf")
+        if nf is not None and isinstance(o, nf.NumberFieldElement) and o._K is not R._base:
+            return None
         try:
             return R(o)
         except (TypeError, ValueError, ZeroDivisionError, ArithmeticError):
@@ -1644,8 +1648,21 @@ class MPolynomial:
     def _over_qq(self, o):
         """(self, o) in a common ring over a larger base, for a ZZ polynomial
         and a rational scalar (x + 1/2 is in QQ[x, y], as in Sage) or a
-        polynomial over a larger base; None otherwise."""
+        polynomial over a larger base; None otherwise. A number field's element
+        likewise extends the base QQ or ZZ to its field."""
         R = self._ring
+        if R._base is _sa().QQ and isinstance(o, MPolynomial) and _is_number_field(o._ring._base):
+            try:
+                return _by_name(o._ring, self), o
+            except (TypeError, ValueError, AttributeError):
+                return None
+        nf = _sys.modules.get("_sage_nf")
+        if nf is not None and isinstance(o, nf.NumberFieldElement):
+            if R._base not in (_sa().ZZ, _sa().QQ):
+                return None
+            o = o._pushout_scalar()
+            Q = R.change_ring(o._K)
+            return Q(self), Q(o._K(o))
         if R._base is not _sa().ZZ:
             return None
         try:
@@ -1765,7 +1782,8 @@ class MPolynomial:
             return R.fraction_field()(self) / o
         o2 = self._coerce(o)
         if o2 is None:
-            return NotImplemented
+            p = self._over_qq(o)
+            return p[0] / p[1].constant_coefficient() if p is not None else NotImplemented
         if not o2._d:
             raise ZeroDivisionError("rational division by zero")
         dom = R._dom
@@ -1780,22 +1798,39 @@ class MPolynomial:
     def __rtruediv__(self, o):
         if not self._d:
             raise ZeroDivisionError()
+        p = self._over_qq(o) if self._coerce(o) is None else None
+        if p is not None:
+            return p[1] / p[0]
         return self._ring.fraction_field()(self._ring(o), self)
 
+    def _division(self, o, i, reverse=False):
+        a, b = self, self._coerce(o)
+        if b is None:
+            p = self._over_qq(o)
+            if p is None:
+                return NotImplemented
+            a, b = p
+        return (b.quo_rem(a) if reverse else a.quo_rem(b))[i]
+
     def __floordiv__(self, o):
-        o = self._coerce(o)
-        if o is None:
-            return NotImplemented
-        q, r = self.quo_rem(o)
-        return q
+        return self._division(o, 0)
+
+    def __rfloordiv__(self, o):
+        return self._division(o, 0, True)
+
+    def __rmod__(self, o):
+        return self._division(o, 1, True)
+
+    def __divmod__(self, o):
+        return self._division(o, slice(None))
+
+    def __rdivmod__(self, o):
+        return self._division(o, slice(None), True) if isinstance(o, int) else NotImplemented
 
     def __mod__(self, o):
         if isinstance(o, MPolynomialIdeal):
             return o.reduce(self)
-        o = self._coerce(o)
-        if o is None:
-            return NotImplemented
-        return self.quo_rem(o)[1]
+        return self._division(o, 1)
 
     def quo_rem(self, g):
         """(q, r) with self = q g + r, by the division algorithm for the
@@ -1832,6 +1867,9 @@ class MPolynomial:
     def __eq__(self, o):
         if isinstance(o, MFraction):
             return o == self
+        nf = _sys.modules.get("_sage_nf")
+        if nf is not None and isinstance(o, nf.NumberFieldElement):
+            return self.is_constant() and self.constant_coefficient() == o
         o2 = self._coerce(o)
         if o2 is None:
             return NotImplemented if not isinstance(o, (int, _F)) else False
@@ -4077,7 +4115,7 @@ class MFraction:
 
     def __rtruediv__(self, o):
         o = self._coerce(o)
-        return o / self
+        return NotImplemented if o is None else o / self
 
     def __pow__(self, n):
         n = int(n)
