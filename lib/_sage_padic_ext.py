@@ -600,6 +600,11 @@ def extension(base, modulus, names=None, prec=None, print_mode=None, implementat
         raise NotImplementedError("extension options (prec, print_mode, implementation, ...) are not available in sagebrush yet")
     p = base.prime()
     coeffs, varname, k = _poly_coefficients(modulus, p)
+    if len(coeffs) > 2 and coeffs[-1] == 1 and not _eisenstein(coeffs, p):
+        # (loaded on first use: unramified extensions live in their own module)
+        import _sage_padic_qq
+        if _sage_padic_qq.is_unramified(coeffs, p):
+            return _sage_padic_qq.extension(base, coeffs, name, varname, k)
     if len(coeffs) - 1 != 2 or coeffs[-1] != 1:
         if len(coeffs) - 1 >= 2 and coeffs[-1] == 1 and _eisenstein(coeffs, p):
             raise NotImplementedError("Eisenstein extensions of degree %d are not available in sagebrush yet (degree 2 only)" % (len(coeffs) - 1))

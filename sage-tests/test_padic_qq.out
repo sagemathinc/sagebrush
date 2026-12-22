@@ -1,0 +1,52 @@
+K 5-adic Unramified Extension Field in t defined by x^2 + 4*x + 2
+gen (t + O(5^5), (t + 3) + (4*t + 4)*5 + (4*t + 4)*5^2 + (4*t + 4)*5^3 + (4*t + 4)*5^4 + O(5^5), (2*t + 3) + (2*t + 4)*5 + (2*t + 4)*5^2 + (2*t + 4)*5^3 + (2*t + 4)*5^4 + O(5^5), t*5 + O(5^6), 5^-1 + t + O(5^4), 3 + O(5^5), 5^-1 + O(5^4), 0, O(5^3))
+modulus ((1 + O(5^5))*x^2 + (4 + O(5^5))*x + 2 + O(5^5), (1 + O(5^5))*x^2 + (4 + O(5^5))*x + 2 + O(5^5))
+misc (5, 2, 1, 2, 5, Finite Field in t0 of size 5^2, True, 5 + O(5^6))
+a ((4*t + 2) + t*5 + 5^2 + O(5^5), 0, (4*t + 2) + t*5 + 5^2 + O(5^5), 5, 5)
+res (4*t0 + 2, Finite Field in t0 of size 5^2, t0, 0)
+residue ValueError
+res2 NotImplementedError
+polynomial (4 + 5 + O(5^5))*x + 2 + 5^2 + O(5^5)
+frob ((4*t + 1) + (4*t + 4)*5 + (4*t + 4)*5^2 + (4*t + 4)*5^3 + (4*t + 4)*5^4 + O(5^5), (t + 1) + (3*t + 3)*5 + (4*t + 4)*5^2 + (4*t + 4)*5^3 + (4*t + 4)*5^4 + O(5^5), True, (4*t + 1) + (4*t + 4)*5 + (4*t + 4)*5^2 + (4*t + 4)*5^3 + (4*t + 4)*5^4 + O(5^5))
+trace (1 + 4*5 + 4*5^2 + 4*5^3 + 4*5^4 + O(5^5), 3 + 3*5 + O(5^5), 5-adic Field with capped relative precision 5)
+norm (2 + O(5^5), 4 + 3*5 + 5^2 + 4*5^3 + 4*5^4 + O(5^5), 2*5^2 + O(5^7))
+teich (t + (2*t + 3)*5 + (4*t + 4)*5^2 + 2*5^3 + (4*t + 4)*5^4 + O(5^5), 2 + 5 + 2*5^2 + 5^3 + 3*5^4 + O(5^5), t + (2*t + 3)*5 + (4*t + 4)*5^2 + 2*5^3 + (4*t + 4)*5^4 + O(5^5), t + (2*t + 3)*5 + (4*t + 4)*5^2 + O(5^3))
+coerce (2 + 5 + O(5^3), 2 + O(5^5), (t + 3) + O(5^5), 5^-1 + t + O(5^4), t*5 + O(5^4))
+Z (5-adic Unramified Extension Ring in s defined by x^2 + 4*x + 2, s + O(5^4), (2*s + 3) + (2*s + 4)*5 + (2*s + 4)*5^2 + (2*s + 4)*5^3 + O(5^4), 5 + O(5^5), 5-adic Unramified Extension Field in s defined by x^2 + 4*x + 2, 5-adic Unramified Extension Ring in t defined by x^2 + 4*x + 2, s + 5 + O(5^4))
+zinv (2*s + 3)*5^-1 + (2*s + 4) + (2*s + 4)*5 + (2*s + 4)*5^2 + O(5^3)
+Zops ((s + 1) + O(5^4), s*5 + O(5^5), 1, 3 + 2*5 + 2*5^2 + 2*5^3 + O(5^4), (4*s + 1) + (4*s + 4)*5 + (4*s + 4)*5^2 + (4*s + 4)*5^3 + O(5^4), 2 + O(5^4), 1 + 4*5 + 4*5^2 + 4*5^3 + O(5^4))
+Zerr ValueError
+Zq names 3 + s + O(5^4)
+modes [1 + u*3 + O(3^3), 1 + 3*u + O(3^3), 1 + 3*u + O(3^3)]
+terse 3-adic Unramified Extension Field in u defined by x^2 + 2*x + 2
+terse (u + O(3^3), 3 + u + O(3^3), 1/3^2 + 1/3*u + O(3), 1/3^2 + 2/3^2*u + O(3), 1/3*u + O(3^2), 26 + O(3^3), 1 + 3*u + O(3^3), 26 + 13*u + O(3^3), O(3^2), 0, 3*u + O(3^4), 225 + 225*u + O(3^5))
+terse latex \frac{1}{3^{2}} + \frac{2}{3^{2}} \cdot u + O(3)
+val-unit 3-adic Unramified Extension Field in u defined by x^2 + 2*x + 2
+val-unit (u + O(3^3), 3 + u + O(3^3), 3^-2 * (1 + 3*u) + O(3), 3^-2 * (1 + 2*u) + O(3), 3^-1 * u + O(3^2), 26 + O(3^3), 1 + 3*u + O(3^3), 26 + 13*u + O(3^3), O(3^2), 0, 3 * u + O(3^4), 3^2 * (25 + 25*u) + O(3^5))
+val-unit latex 3^{-2} \cdot (1 + 2 \cdot u) + O(3)
+series 3-adic Unramified Extension Field in u defined by x^2 + 2*x + 2
+series (u + O(3^3), u + 3 + O(3^3), 3^-2 + u*3^-1 + O(3), (2*u + 1)*3^-2 + O(3), u*3^-1 + O(3^2), 2 + 2*3 + 2*3^2 + O(3^3), 1 + u*3 + O(3^3), (u + 2) + (u + 2)*3 + (u + 2)*3^2 + O(3^3), O(3^2), 0, u*3 + O(3^4), (u + 1)*3^2 + (2*u + 2)*3^3 + (2*u + 2)*3^4 + O(3^5))
+series latex (2 \cdot u + 1) \cdot 3^{-2} + O(3)
+digits ValueError
+digits ValueError
+ext (5-adic Unramified Extension Field in w defined by x^2 - 2, w + O(5^4), 2 + O(5^4), 3*w + 2*w*5 + 2*w*5^2 + 2*w*5^3 + O(5^4), 2, 1, (1 + O(5^4))*x^2 + O(5^4)*x + 3 + 4*5 + 4*5^2 + 4*5^3 + O(5^4))
+ext2 (3-adic Unramified Extension Field in z defined by x^2 + x + 2, z + O(3^4), (2*z + 1) + (2*z + 2)*3 + (2*z + 2)*3^2 + (2*z + 2)*3^3 + O(3^4), 2 + O(3^4), 2 + 2*3 + 2*3^2 + 2*3^3 + O(3^4), (2*z + 2) + (2*z + 2)*3 + (2*z + 2)*3^2 + (2*z + 2)*3^3 + O(3^4))
+eq (True, True, False, True, True, True, True, True)
+hash TypeError
+pickle (True, True, True, O(5^2), 0)
+cmp (True, True, False, True)
+latex t + 5 + O(5^{5})
+digits (2 + (3*t + 1)*5 + O(5^5), 4 + 4*5 + 4*5^2 + 4*5^3 + 4*5^4 + O(5^5), 4*t + 4*t*5 + 4*t*5^2 + 4*t*5^3 + 4*t*5^4 + O(5^5), 2*t*5^3 + O(5^8), (t + 3)*5^-2 + (4*t + 4)*5^-1 + (4*t + 4) + (4*t + 4)*5 + (4*t + 4)*5^2 + O(5^3))
+val (0, 1, +Infinity, 3, -2)
+unitpart (t + 5 + O(5^5), 5)
+powers (t + (2*t + 3)*5 + (4*t + 4)*5^2 + (3*t + 4)*5^3 + (3*t + 2)*5^4 + O(5^5), 1 + (t + 1)*5 + 4*5^3 + (t + 2)*5^4 + O(5^5), (2*t + 2) + 5 + O(5^5))
+misc2 (Finite Field in t0 of size 5^2, 5-adic Field with capped relative precision 5, 5-adic Field with capped relative precision 5, t + O(5^5), (t + O(5^5),), 2, 1, 2)
+misc3 (False, 0, 0, 1 + O(5^5), 5^2 + O(5^7), True)
+frob2 (3 + O(5^5), (4*t + 1)*5 + (4*t + 4)*5^2 + (4*t + 4)*5^3 + (4*t + 4)*5^4 + (4*t + 4)*5^5 + O(5^6), False)
+L (5-adic Unramified Extension Field in v defined by x^3 + 3*x + 3, v + O(5^4), (2*v^2 + 4*v + 4) + (4*v^2 + v + 1)*5 + 4*v^2*5^2 + 4*v^2*5^3 + O(5^4), (2*v^2 + 4*v + 4) + (2*v^2 + 3*v + 4)*5 + v*5^2 + 2*v*5^3 + O(5^4), 2 + 4*5 + 4*5^2 + 4*5^3 + O(5^4), O(5^4), (1 + O(5^4))*x^3 + O(5^4)*x^2 + (3 + O(5^4))*x + 3 + O(5^4))
+Qq9 (3-adic Unramified Extension Field in a defined by x^2 + 2*x + 2, 1 + O(2^6), (2*c + 5) + (2*c + 6)*7 + (2*c + 6)*7^2 + O(7^3))
+Qq unnamed TypeError
+Qq prime (5-adic Field with capped relative precision 3, 5-adic Field with capped relative precision 3)
+frac 1 + t*5 + O(5^5)
+cmp2 (True, True, True)
+str t + O(5^5)

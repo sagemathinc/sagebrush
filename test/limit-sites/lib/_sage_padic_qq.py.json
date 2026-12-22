@@ -1,0 +1,82 @@
+{
+ "lib/_sage_padic_qq.py ::  :: x is the limit of x^(q^n). Sage serves only as a black-box oracle. #0": {
+  "class": "none",
+  "owner": "p-adics (extensions)",
+  "reason": "precision cap and limit as words, error text: not caps"
+ },
+ "lib/_sage_padic_qq.py :: Qq :: raise NotImplementedError(\"Qq of type %r is not available in sagebrush yet\" % (type,)) #0": {
+  "class": "coverage",
+  "owner": "p-adics (extensions)",
+  "reason": "unramified extension features Sagebrush does not model yet (or Sage refuses too)"
+ },
+ "lib/_sage_padic_qq.py :: UnramifiedExtensionElement.__pow__ :: raise NotImplementedError(\"non-integral powers of p-adic extension elements\") #0": {
+  "class": "coverage",
+  "owner": "p-adics (extensions)",
+  "reason": "unramified extension features Sagebrush does not model yet (or Sage refuses too)"
+ },
+ "lib/_sage_padic_qq.py :: UnramifiedExtensionElement._coerce :: raise TypeError(\"unsupported operand parent(s): '%r' and '%r'\" % (P, Q)) #0": {
+  "class": "none",
+  "owner": "p-adics (extensions)",
+  "reason": "precision cap and limit as words, error text: not caps"
+ },
+ "lib/_sage_padic_qq.py :: UnramifiedExtensionElement._coerce :: raise TypeError(\"unsupported operand parent(s): '%r' and '%r'\" % (P, o.parent())) #0": {
+  "class": "none",
+  "owner": "p-adics (extensions)",
+  "reason": "precision cap and limit as words, error text: not caps"
+ },
+ "lib/_sage_padic_qq.py :: UnramifiedExtensionElement.residue :: raise NotImplementedError(\"residue() with absprec > 1 for unramified extensions is not available (as in Sage)\") #0": {
+  "class": "coverage",
+  "owner": "p-adics (extensions)",
+  "reason": "unramified extension features Sagebrush does not model yet (or Sage refuses too)"
+ },
+ "lib/_sage_padic_qq.py :: UnramifiedExtensionGeneric.__getitem__ :: raise NotImplementedError(\"polynomial rings over unramified extensions are not available in sagebrush yet\") #0": {
+  "class": "coverage",
+  "owner": "p-adics (extensions)",
+  "reason": "unramified extension features Sagebrush does not model yet (or Sage refuses too)"
+ },
+ "lib/_sage_padic_qq.py :: UnramifiedExtensionGeneric.defining_polynomial :: \"\"\"F, over ZZ (exact=True) or over the ground ring to precision cap. #0": {
+  "class": "none",
+  "owner": "p-adics (extensions)",
+  "reason": "precision cap and limit as words, error text: not caps"
+ },
+ "lib/_sage_padic_qq.py :: UnramifiedExtensionGeneric.ground_ring :: \"\"\"Qp or Zp, with the same precision cap. #0": {
+  "class": "none",
+  "owner": "p-adics (extensions)",
+  "reason": "precision cap and limit as words, error text: not caps"
+ },
+ "lib/_sage_padic_qq.py :: UnramifiedExtensionGeneric.teichmuller :: 0) congruent to x, the limit of x^(q^n). #0": {
+  "class": "none",
+  "owner": "p-adics (extensions)",
+  "reason": "precision cap and limit as words, error text: not caps"
+ },
+ "lib/_sage_padic_qq.py :: Zq :: raise NotImplementedError(\"Zq of type %r is not available in sagebrush yet\" % (type,)) #0": {
+  "class": "coverage",
+  "owner": "p-adics (extensions)",
+  "reason": "unramified extension features Sagebrush does not model yet (or Sage refuses too)"
+ },
+ "lib/_sage_padic_qq.py :: _make :: p, cap, f = P._p, P._prec, P._f #0": {
+  "class": "none",
+  "owner": "p-adics (extensions)",
+  "reason": "precision cap and limit as words, error text: not caps"
+ },
+ "lib/_sage_padic_qq.py :: _make :: r = cap if N is None else min(cap, N - v) #0": {
+  "class": "none",
+  "owner": "p-adics (extensions)",
+  "reason": "precision cap and limit as words, error text: not caps"
+ },
+ "lib/_sage_padic_qq.py :: _qq :: raise NotImplementedError(\"Qq options %s are not available in sagebrush yet\" % \", \".join(sorted(kwds))) #0": {
+  "class": "coverage",
+  "owner": "p-adics (extensions)",
+  "reason": "unramified extension features Sagebrush does not model yet (or Sage refuses too)"
+ },
+ "lib/_sage_padic_qq.py :: _qq :: raise NotImplementedError(\"the print mode %r of unramified extensions is not available in sagebrush yet\" % (mode,)) #0": {
+  "class": "coverage",
+  "owner": "p-adics (extensions)",
+  "reason": "unramified extension features Sagebrush does not model yet (or Sage refuses too)"
+ },
+ "lib/_sage_padic_qq.py :: extension :: raise NotImplementedError(\"unramified extensions by a polynomial with inexact coefficients are not available in sagebrush yet\") #0": {
+  "class": "coverage",
+  "owner": "p-adics (extensions)",
+  "reason": "unramified extension features Sagebrush does not model yet (or Sage refuses too)"
+ }
+}

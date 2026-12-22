@@ -1,0 +1,1021 @@
+"""Unramified extensions of Qp and Zp: Sage's Qq(p^f, prec, names='t'),
+Zq, and Qp(p).extension(f, names='t') for a monic f that is irreducible
+modulo p.  Loaded on first use (Qq, Zq, or an unramified modulus).
+
+An element is p^v (u_0 + u_1 t + ... + u_(f-1) t^(f-1)) + O(p^(v + r)), the
+unit part known modulo p^r: its integer coefficients are kept modulo p^r,
+not all divisible by p.  Arithmetic is that of integer polynomials modulo
+the defining polynomial F and p^r; units are inverted by Newton's iteration
+from their inverse in the residue field F_q (u^(q - 2) there).  Frobenius
+sends t to the root of F congruent to t^p (Hensel's lemma), the trace and
+norm are those of the matrix of multiplication, and the Teichmuller lift of
+x is the limit of x^(q^n).  Sage serves only as a black-box oracle.
+"""
+
+from fractions import Fraction as _F
+
+from _padic import PrecisionError
+from _sage_padic import _prec_arg
+
+
+def _sa():
+    import sage_all
+    return sage_all
+
+
+def _vp(n, p):
+    """v_p of a nonzero integer or Fraction."""
+    n = _F(n)
+    a, b, v = n.numerator, n.denominator, 0
+    while a % p == 0:
+        a //= p
+        v += 1
+    while b % p == 0:
+        b //= p
+        v -= 1
+    return v
+
+
+# ------------------------------------------------------------------ polynomials modulo F and p^k
+
+def _mulmod(A, B, F, m):
+    """A*B modulo the monic F (degree f) and m, for lists of length f."""
+    f = len(F) - 1
+    prod = [0] * (2 * f - 1)
+    for i, a in enumerate(A):
+        if a:
+            for j, b in enumerate(B):
+                prod[i + j] += a * b
+    for k in range(2 * f - 2, f - 1, -1):
+        c = prod[k] % m
+        if c:
+            for i in range(f):
+                prod[k - f + i] -= c * F[i]
+    return [x % m for x in prod[:f]]
+
+
+def _powmod(A, n, F, m):
+    r = [1] + [0] * (len(F) - 2)
+    while n:
+        if n & 1:
+            r = _mulmod(r, A, F, m)
+        n >>= 1
+        if n:
+            A = _mulmod(A, A, F, m)
+    return r
+
+
+def _inverse(U, F, p, r):
+    """The inverse of the unit U modulo F and p^r."""
+    q = p ** (len(F) - 1)
+    y = _powmod([x % p for x in U], q - 2, F, p)
+    k = 1
+    while k < r:
+        k = min(2 * k, r)
+        m = p ** k
+        e = _mulmod(U, y, F, m)
+        e = [(2 if i == 0 else 0) - x for i, x in enumerate(e)]
+        y = _mulmod(y, e, F, m)
+    return y
+
+
+def _mult_matrix(U, F):
+    """The matrix (rows: coordinates of U t^j) of multiplication by U."""
+    f = len(F) - 1
+    rows, cur = [], list(U)
+    for j in range(f):
+        rows.append(cur)
+        # cur * t modulo F
+        top = cur[-1]
+        cur = [0] + cur[:-1]
+        cur = [c - top * F[i] for i, c in enumerate(cur)]
+    return rows
+
+
+def _det(M):
+    """The determinant of an integer matrix (Bareiss)."""
+    M = [list(r) for r in M]
+    n, sign, prev = len(M), 1, 1
+    for k in range(n - 1):
+        if M[k][k] == 0:
+            for i in range(k + 1, n):
+                if M[i][k]:
+                    M[k], M[i] = M[i], M[k]
+                    sign = -sign
+                    break
+            else:
+                return 0
+        for i in range(k + 1, n):
+            for j in range(k + 1, n):
+                M[i][j] = (M[i][j] * M[k][k] - M[i][k] * M[k][j]) // prev
+        prev = M[k][k]
+    return sign * M[n - 1][n - 1]
+
+
+# ------------------------------------------------------------------ values
+
+class _V:
+    """p^v U + O(p^(v + r)); r = 0: the inexact zero O(p^v); r = None: 0."""
+
+    __slots__ = ("v", "U", "r")
+
+    def __init__(self, v, U, r):
+        self.v, self.U, self.r = v, U, r
+
+    def is_exact_zero(self):
+        return self.r is None
+
+    def is_zero(self):
+        return self.r is None or self.r == 0
+
+    def absprec(self):
+        return None if self.r is None else self.v + self.r
+
+
+def _make(P, W, v, N):
+    """p^v W (W: integers or Fractions) known to absolute precision N
+    (None: exact, then capped at P's relative precision)."""
+    p, cap, f = P._p, P._prec, P._f
+    W = [_F(x) for x in W] + [_F(0)] * (f - len(W))
+    nz = [x for x in W if x]
+    if not nz:
+        return _V(None, None, None) if N is None else _V(N, None, 0)
+    w = min(_vp(x, p) for x in nz)
+    v += w
+    if N is not None and v >= N:
+        return _V(N, None, 0)
+    r = cap if N is None else min(cap, N - v)
+    m = p ** r
+    s = _F(p) ** w
+    U = [0 if not x else (lambda y: y.numerator * pow(y.denominator, -1, m) % m)(x / s) for x in W]
+    return _V(v, U, r)
+
+
+# ------------------------------------------------------------------ parents
+
+_PARENTS = {}
+
+
+def _parent(p, F, prec, name, field, mode):
+    key = (p, tuple(F), prec, name, field, mode)
+    if key not in _PARENTS:
+        _PARENTS[key] = (UnramifiedExtensionField if field else UnramifiedExtensionRing)(p, F, prec, name, field, mode)
+    return _PARENTS[key]
+
+
+def _conway(p, f):
+    import _sage_ff
+    return [int(c) for c in _sage_ff.conway_polynomial(p, f).list()]
+
+
+def _names(names):
+    if names is None:
+        raise TypeError("You must specify the name of the generator.")
+    name = names[0] if isinstance(names, (tuple, list)) else names
+    return str(name)
+
+
+def _qq(q, prec, field, modulus, names, print_mode, kwds):
+    sa = _sa()
+    q = int(q)
+    from _sage_padic import _is_prime
+    p, f = None, 0
+    for c in range(2, q + 1):
+        if q % c == 0:
+            p = c
+            break
+    n = q
+    while n % p == 0:
+        n //= p
+        f += 1
+    if n != 1 or not _is_prime(p):
+        raise ValueError("q must be a prime power")
+    prec = 20 if prec is None else int(prec)
+    if f == 1:
+        return (sa.Qp if field else sa.Zp)(p, prec, print_mode=print_mode)
+    name = _names(names)
+    if kwds:
+        raise NotImplementedError("Qq options %s are not available in sagebrush yet" % ", ".join(sorted(kwds)))
+    mode = print_mode or "series"
+    if mode not in ("series", "terse", "val-unit"):
+        if mode == "digits":
+            raise ValueError("digits printing mode only usable for totally ramified extensions with p at most the length of the alphabet (default 62).  Try using print_mode = 'bars' instead.")
+        raise NotImplementedError("the print mode %r of unramified extensions is not available in sagebrush yet" % (mode,))
+    F = _conway(p, f) if modulus is None else _modulus_list(modulus, p, f)
+    return _parent(p, F, prec, name, field, mode)
+
+
+def Qq(q, prec=None, type="capped-rel", modulus=None, names=None, print_mode=None, **kwds):
+    """The unramified extension of Qp of degree f, q = p^f (Qp itself for
+    f = 1), by the Conway polynomial by default.
+
+    EXAMPLES::
+
+        sage: K.<t> = Qq(25, 5); K
+        5-adic Unramified Extension Field in t defined by x^2 + 4*x + 2
+        sage: t^2, 1/t, t + 1/5
+        ((t + 3) + (4*t + 4)*5 + (4*t + 4)*5^2 + (4*t + 4)*5^3 + (4*t + 4)*5^4 + O(5^5), (2*t + 3) + (2*t + 4)*5 + (2*t + 4)*5^2 + (2*t + 4)*5^3 + (2*t + 4)*5^4 + O(5^5), 5^-1 + t + O(5^4))
+        sage: Qq(5, 3)
+        5-adic Field with capped relative precision 3
+    """
+    if type != "capped-rel":
+        raise NotImplementedError("Qq of type %r is not available in sagebrush yet" % (type,))
+    return _qq(q, prec, True, modulus, names, print_mode, kwds)
+
+
+def Zq(q, prec=None, type="capped-rel", modulus=None, names=None, print_mode=None, **kwds):
+    """The unramified extension of Zp of degree f, q = p^f.
+
+    EXAMPLES::
+
+        sage: Z.<s> = Zq(25, 4); Z
+        5-adic Unramified Extension Ring in s defined by x^2 + 4*x + 2
+        sage: s + 5, (5*s)^-1
+        (s + 5 + O(5^4), (2*s + 3)*5^-1 + (2*s + 4) + (2*s + 4)*5 + (2*s + 4)*5^2 + O(5^3))
+    """
+    if type != "capped-rel":
+        raise NotImplementedError("Zq of type %r is not available in sagebrush yet" % (type,))
+    return _qq(q, prec, False, modulus, names, print_mode, kwds)
+
+
+def _modulus_list(modulus, p, f):
+    """The integer coefficients of a monic modulus irreducible mod p."""
+    from _sage_padic_ext import _poly_coefficients
+    cs, varname, k = _poly_coefficients(modulus, p)
+    if cs[-1] != 1 or any(_F(c).denominator != 1 for c in cs):
+        raise ValueError("the modulus of an unramified extension must be monic and integral")
+    if f is not None and len(cs) - 1 != f:
+        raise ValueError("the modulus must have degree %d" % f)
+    return [int(c) for c in cs]
+
+
+def is_unramified(coeffs, p):
+    """Whether the rational coefficients give a monic integral polynomial
+    of degree >= 2 irreducible modulo p."""
+    if len(coeffs) < 3 or coeffs[-1] != 1 or any(_F(c).denominator % p == 0 for c in coeffs):
+        return False
+    g = _sa().GF(p)["x"]([_F(c).numerator * pow(_F(c).denominator, -1, p) % p for c in coeffs])
+    return g.is_irreducible()
+
+
+def extension(base, coeffs, name, varname, k):
+    """base.extension(f) for f monic, integral, irreducible modulo p."""
+    if k is not None:
+        raise NotImplementedError("unramified extensions by a polynomial with inexact coefficients are not available in sagebrush yet")
+    p = int(base.prime())
+    mode = base._mode if hasattr(base, "_mode") else "series"
+    mode = mode if mode in ("series", "terse", "val-unit") else "series"
+    F = [int(c) for c in coeffs]
+    P = _parent(p, F, int(base.precision_cap()), name, base.is_field(), mode)
+    P._varname = varname
+    return P
+
+
+class UnramifiedExtensionGeneric:
+    """Qq(p^f) or Zq(p^f): Qp or Zp adjoined a root t of a monic F of
+    degree f irreducible modulo p, capped relative precision."""
+
+    def __init__(self, p, F, prec, name, field, mode):
+        self._p, self._F, self._f = p, list(F), len(F) - 1
+        self._prec, self._name, self._field, self._mode = prec, name, field, mode
+        self._varname = "x"
+        self._frob = None
+
+    def __repr__(self):
+        return "%d-adic Unramified Extension %s in %s defined by %s" % (
+            self._p, "Field" if self._field else "Ring", self._name, self._exact_modulus())
+
+    def _exact_modulus(self):
+        x = _sa().PolynomialRing(_sa().ZZ, self._varname).gen()
+        return sum(c * x ** i for i, c in enumerate(self._F))
+
+    def _latex_(self):
+        from _sage_poly import _latex_variable_name
+        return "%s[%s]" % (self.ground_ring()._latex_(), _latex_variable_name(self._name))
+
+    def __reduce__(self):
+        return _parent, (self._p, tuple(self._F), self._prec, self._name, self._field, self._mode)
+
+    def __hash__(self):
+        return hash(("Qq", self._p, tuple(self._F), self._prec, self._name, self._field, self._mode))
+
+    def __eq__(self, o):
+        return self is o
+
+    def __ne__(self, o):
+        return self is not o
+
+    # ------------------------------------------------------------ queries
+    def prime(self):
+        """p.
+
+        EXAMPLES::
+
+            sage: K.<t> = Qq(25, 5); K.prime(), K.degree(), K.e(), K.f(), K.precision_cap()
+            (5, 2, 1, 2, 5)
+        """
+        return _sa().Integer(self._p)
+
+    residue_characteristic = prime
+
+    def precision_cap(self):
+        return _sa().Integer(self._prec)
+
+    def degree(self):
+        return _sa().Integer(self._f)
+
+    absolute_degree = relative_degree = f = inertia_degree = absolute_f = degree
+
+    def e(self):
+        return _sa().Integer(1)
+
+    absolute_e = ramification_index = e
+
+    def is_field(self, proof=True):
+        return self._field
+
+    def is_exact(self):
+        return False
+
+    def characteristic(self):
+        return _sa().Integer(0)
+
+    def ground_ring(self):
+        """Qp or Zp, with the same precision cap.
+
+        EXAMPLES::
+
+            sage: K.<t> = Qq(25, 5); K.ground_ring()
+            5-adic Field with capped relative precision 5
+        """
+        sa = _sa()
+        mode = None if self._mode == "series" else self._mode
+        return (sa.Qp if self._field else sa.Zp)(self._p, self._prec, print_mode=mode)
+
+    base_ring = base = ground_ring
+
+    def fraction_field(self):
+        return self if self._field else _parent(self._p, self._F, self._prec, self._name, True, self._mode)
+
+    def integer_ring(self):
+        return self if not self._field else _parent(self._p, self._F, self._prec, self._name, False, self._mode)
+
+    def residue_field(self):
+        """F_q, generated by the residue of t (named t0).
+
+        EXAMPLES::
+
+            sage: K.<t> = Qq(25, 5); K.residue_field()
+            Finite Field in t0 of size 5^2
+        """
+        return _sa().GF(self._p ** self._f, self._name + "0", modulus=[c % self._p for c in self._F])
+
+    residue_class_field = residue_field
+
+    def defining_polynomial(self, exact=False):
+        """F, over ZZ (exact=True) or over the ground ring to precision cap.
+
+        EXAMPLES::
+
+            sage: K.<t> = Qq(25, 5); K.modulus()
+            (1 + O(5^5))*x^2 + (4 + O(5^5))*x + 2 + O(5^5)
+        """
+        if exact:
+            return self._exact_modulus()
+        import _sage_padic_ext
+        B = self.ground_ring()
+        R = _sage_padic_ext.PolynomialRing_padic(B, self._varname)
+        return R([B(c, self._prec) for c in self._F])
+
+    modulus = defining_polynomial
+
+    def gen(self, n=0):
+        if n != 0:
+            raise IndexError("only one generator")
+        return self._element(_make(self, [0, 1], 0, None))
+
+    def gens(self):
+        return (self.gen(),)
+
+    def ngens(self):
+        return 1
+
+    def _first_ngens(self, k):
+        return self.gens()[:k]
+
+    def uniformizer(self):
+        return self(self._p)
+
+    def uniformizer_pow(self, n):
+        return self(_sa().Integer(self._p) ** n)
+
+    def zero(self):
+        return self._element(_V(None, None, None))
+
+    def one(self):
+        return self(1)
+
+    def random_element(self):
+        import random
+        m = self._p ** self._prec
+        return self._element(_make(self, [random.randrange(m) for _ in range(self._f)], 0, None))
+
+    def teichmuller(self, x, prec=None):
+        """The Teichmuller lift of the residue of x: the root of unity (or
+        0) congruent to x, the limit of x^(q^n).
+
+        EXAMPLES::
+
+            sage: K.<t> = Qq(25, 5); K.teichmuller(t)
+            t + (2*t + 3)*5 + (4*t + 4)*5^2 + 2*5^3 + (4*t + 4)*5^4 + O(5^5)
+            sage: K.teichmuller(2)
+            2 + 5 + 2*5^2 + 5^3 + 3*5^4 + O(5^5)
+        """
+        x = self(x)._x
+        n = self._prec if prec is None else int(prec)
+        if x.is_exact_zero() or x.v > 0:
+            return self.zero()
+        if x.is_zero():
+            raise PrecisionError("not enough precision to determine the Teichmuller lift")
+        if x.v < 0:
+            raise ValueError("cannot compute the Teichmuller lift of an element of negative valuation")
+        p, q, m = self._p, self._p ** self._f, self._p ** n
+        y = [c % p for c in x.U]
+        for _ in range(n):
+            y = _powmod(y, q, self._F, m)
+        return self._element(_make(self, y, 0, n))
+
+    def __getitem__(self, names):
+        raise NotImplementedError("polynomial rings over unramified extensions are not available in sagebrush yet")
+
+    def _element(self, x):
+        return UnramifiedExtensionElement(self, x)
+
+    # --------------------------------------------------------- conversion
+    def __call__(self, x=0, absprec=None, relprec=None):
+        """An integer, rational, element of Qp or Zp, or of an unramified
+        extension by the same polynomial; a list gives the coefficients
+        of the powers of the generator.
+
+        EXAMPLES::
+
+            sage: K.<t> = Qq(25, 5); K(3), K(1/5), K(Qp(5, 3)(7)), K([1, 2])
+            (3 + O(5^5), 5^-1 + O(5^4), 2 + 5 + O(5^3), (2*t + 1) + O(5^5))
+        """
+        absprec, relprec = _prec_arg(absprec), _prec_arg(relprec)
+        v = self._convert(x)
+        if relprec is not None and not v.is_zero():
+            n = v.v + int(relprec)
+            absprec = n if absprec is None else min(int(absprec), n)
+        if absprec is not None:
+            v = _add_bigoh(self, v, int(absprec))
+        if not self._field and not v.is_zero() and v.v < 0:
+            raise ValueError("element has negative valuation")
+        if not self._field and v.r == 0 and v.v < 0:
+            v = _V(0, None, 0)
+        return self._element(v)
+
+    def _convert(self, x):
+        sa = _sa()
+        if isinstance(x, UnramifiedExtensionElement):
+            P = x._parent
+            if (P._p, P._F) != (self._p, self._F):
+                raise TypeError("no conversion between %r and %r" % (P, self))
+            y = x._x
+            if y.is_zero() or y.r <= self._prec:
+                return y
+            return _V(y.v, [c % self._p ** self._prec for c in y.U], self._prec)
+        if type(x).__name__ == "pAdicCappedRelativeElement":
+            if int(x.parent().prime()) != self._p:
+                raise TypeError("no conversion between %r and %r" % (x.parent(), self))
+            if x._x.is_exact_zero():
+                return _V(None, None, None)
+            return _make(self, [_F(x._x.lift())], 0, int(x.precision_absolute()))
+        if isinstance(x, (list, tuple)):
+            out = _V(None, None, None)
+            g = self.gen()._x
+            pw = _make(self, [1], 0, None)
+            for c in x:
+                out = _add(self, out, _mul(self, self._convert(c), pw))
+                pw = _mul(self, pw, g)
+            return out
+        if type(x).__name__.startswith("IntegerMod"):
+            from _sage_padic import _prime_power_exponent
+            n = _prime_power_exponent(x.modulus(), self._p)
+            return _make(self, [int(x.lift())], 0, n)
+        try:
+            from _sage_padic import _exact_number
+            q = _exact_number(x)
+        except TypeError:
+            raise TypeError("cannot convert %r to %r" % (x, self))
+        return _make(self, [q], 0, None)
+
+    def __contains__(self, x):
+        try:
+            self(x)
+            return True
+        except (TypeError, ValueError):
+            return False
+
+
+class UnramifiedExtensionField(UnramifiedExtensionGeneric):
+    pass
+
+
+class UnramifiedExtensionRing(UnramifiedExtensionGeneric):
+    pass
+
+
+# ------------------------------------------------------------------ arithmetic on values
+
+def _add_bigoh(P, x, n):
+    if x.is_exact_zero():
+        return _V(n, None, 0)
+    if x.absprec() <= n:
+        return x
+    if x.v >= n:
+        return _V(n, None, 0)
+    r = n - x.v
+    return _V(x.v, [c % P._p ** r for c in x.U], r)
+
+
+def _add(P, x, y):
+    if x.is_exact_zero():
+        return y
+    if y.is_exact_zero():
+        return x
+    N = min(x.absprec(), y.absprec())
+    if x.is_zero() or y.is_zero():
+        z = y if x.is_zero() else x
+        return _add_bigoh(P, z, N)
+    v = min(x.v, y.v)
+    p = P._p
+    W = [a * p ** (x.v - v) + b * p ** (y.v - v) for a, b in zip(x.U, y.U)]
+    return _make(P, W, v, N)
+
+
+def _neg(P, x):
+    if x.is_zero():
+        return x
+    m = P._p ** x.r
+    return _V(x.v, [(-c) % m for c in x.U], x.r)
+
+
+def _mul(P, x, y):
+    if x.is_exact_zero() or y.is_exact_zero():
+        return _V(None, None, None)
+    if x.is_zero() or y.is_zero():
+        v = (x.v if x.is_zero() else x.v) + (y.v if y.is_zero() else y.v)
+        return _V(v, None, 0)
+    r = min(x.r, y.r)
+    return _V(x.v + y.v, _mulmod(x.U, y.U, P._F, P._p ** r), r)
+
+
+def _inv(P, x):
+    if x.is_zero():
+        raise ZeroDivisionError("cannot divide by zero")
+    return _V(-x.v, _inverse(x.U, P._F, P._p, x.r), x.r)
+
+
+# ------------------------------------------------------------------ elements
+
+class UnramifiedExtensionElement:
+    """p^v (unit) + O(p^N) in an unramified extension.
+
+    EXAMPLES::
+
+        sage: K.<t> = Qq(25, 5); a = (1 + 2*t + 5*t^2)/(3 + 5*t); a
+        (4*t + 2) + t*5 + 5^2 + O(5^5)
+        sage: a.valuation(), a.residue(), a.frobenius()
+        (0, 4*t0 + 2, (t + 1) + (3*t + 3)*5 + (4*t + 4)*5^2 + (4*t + 4)*5^3 + (4*t + 4)*5^4 + O(5^5))
+        sage: a.trace(), a.norm()
+        (3 + 3*5 + O(5^5), 4 + 3*5 + 5^2 + 4*5^3 + 4*5^4 + O(5^5))
+    """
+
+    _sb_ring_element = True
+
+    def __init__(self, parent, x):
+        self._parent, self._x = parent, x
+
+    def parent(self):
+        return self._parent
+
+    # ------------------------------------------------------------ printing
+    def __repr__(self):
+        return self._repr_()
+
+    def __str__(self):
+        return self._repr_()
+
+    def _repr_(self, latex=False):
+        P, x = self._parent, self._x
+        p = P._p
+        if x.is_exact_zero():
+            return "0"
+        big = _bigoh(p, x.absprec(), latex)
+        if x.r == 0:
+            return big
+        mode = P._mode
+        if mode == "series":
+            s = _series(P, x, latex)
+        elif mode == "terse":
+            s = _terse(P, x, latex)
+        else:
+            s = _val_unit(P, x, latex)
+        return s + " + " + big
+
+    def _latex_(self):
+        return self._repr_(latex=True)
+
+    # ------------------------------------------------------------ queries
+    def valuation(self, p=None):
+        """The p-adic valuation (+Infinity for 0, the absolute precision for
+        an inexact zero).
+
+        EXAMPLES::
+
+            sage: K.<t> = Qq(25, 5); (5*t).valuation(), K(0, 3).valuation(), (t/25).ordp()
+            (1, 3, -2)
+        """
+        x = self._x
+        if x.is_exact_zero():
+            return _sa().Infinity
+        return _sa().Integer(x.v)
+
+    ordp = valuation
+
+    def precision_absolute(self):
+        x = self._x
+        return _sa().Infinity if x.is_exact_zero() else _sa().Integer(x.absprec())
+
+    def precision_relative(self):
+        x = self._x
+        return _sa().Integer(0 if x.r is None else x.r)
+
+    def unit_part(self):
+        """The element over p^valuation.
+
+        EXAMPLES::
+
+            sage: K.<t> = Qq(25, 5); (25*t + 125).unit_part()
+            t + 5 + O(5^5)
+        """
+        x = self._x
+        if x.is_zero():
+            raise ValueError("unit part of 0 not defined")
+        return self._parent._element(_V(0, list(x.U), x.r))
+
+    def is_zero(self, absprec=None):
+        x = self._x
+        if absprec is None:
+            return x.is_zero()
+        return x.is_zero() or x.v >= absprec
+
+    def __bool__(self):
+        return not self._x.is_zero()
+
+    def is_unit(self):
+        x = self._x
+        if self._parent._field:
+            return not x.is_zero()
+        return not x.is_zero() and x.v == 0
+
+    def add_bigoh(self, n):
+        return self._parent._element(_add_bigoh(self._parent, self._x, int(n)))
+
+    def residue(self, absprec=1, field=None, check_prec=True):
+        """The image in the residue field F_q.
+
+        EXAMPLES::
+
+            sage: K.<t> = Qq(25, 5); ((1 + 2*t + 5*t^2)/(3 + 5*t)).residue(), (5*t).residue()
+            (4*t0 + 2, 0)
+        """
+        if absprec != 1:
+            raise NotImplementedError("residue() with absprec > 1 for unramified extensions is not available (as in Sage)")
+        x, P = self._x, self._parent
+        k = P.residue_field()
+        if x.is_zero():
+            if x.r == 0 and x.v < 1:
+                raise PrecisionError("not enough precision known in order to compute residue.")
+            return k(0)
+        if x.v < 0:
+            raise ValueError("element must have non-negative valuation in order to compute residue.")
+        if x.v > 0:
+            return k(0)
+        return k([c % P._p for c in x.U])
+
+    def polynomial(self, var="x"):
+        """The polynomial over the ground ring whose value at the generator
+        is this element.
+
+        EXAMPLES::
+
+            sage: K.<t> = Qq(25, 5); ((1 + 2*t + 5*t^2)/(3 + 5*t)).polynomial()
+            (4 + 5 + O(5^5))*x + 2 + 5^2 + O(5^5)
+        """
+        import _sage_padic_ext
+        P, x = self._parent, self._x
+        B = P.ground_ring()
+        R = _sage_padic_ext.PolynomialRing_padic(B, var)
+        if x.is_exact_zero():
+            return R.zero()
+        N = x.absprec()
+        if x.is_zero():
+            return R([B(0, N)])
+        return R([B(_F(c) * _F(P._p) ** x.v, N) for c in x.U])
+
+    def frobenius(self, arithmetic=True):
+        """The image under the Frobenius automorphism (arithmetic: the lift
+        of y -> y^p; otherwise its inverse).
+
+        EXAMPLES::
+
+            sage: K.<t> = Qq(25, 5); t.frobenius()
+            (4*t + 1) + (4*t + 4)*5 + (4*t + 4)*5^2 + (4*t + 4)*5^3 + (4*t + 4)*5^4 + O(5^5)
+            sage: t.frobenius().frobenius() == t
+            True
+        """
+        P, x = self._parent, self._x
+        if x.is_zero():
+            return self
+        theta = _frobenius_image(P, x.r)
+        if not arithmetic:
+            k = P._f - 1
+        else:
+            k = 1
+        U = list(x.U)
+        m = P._p ** x.r
+        for _ in range(k):
+            out, pw = [0] * P._f, [1] + [0] * (P._f - 1)
+            for c in U:
+                out = [(a + c * b) % m for a, b in zip(out, pw)]
+                pw = _mulmod(pw, theta, P._F, m)
+            U = out
+        return P._element(_V(x.v, U, x.r))
+
+    def trace(self, base=None):
+        """The trace to the ground field.
+
+        EXAMPLES::
+
+            sage: K.<t> = Qq(25, 5); t.trace(), (5*t).trace()
+            (1 + 4*5 + 4*5^2 + 4*5^3 + 4*5^4 + O(5^5), 5 + 4*5^2 + 4*5^3 + 4*5^4 + 4*5^5 + O(5^6))
+        """
+        P, x = self._parent, self._x
+        B = P.ground_ring().fraction_field() if P._field else P.ground_ring()
+        if x.is_exact_zero():
+            return B(0)
+        if x.is_zero():
+            return B(0, x.v)
+        M = _mult_matrix(x.U, P._F)
+        tr = sum(M[i][i] for i in range(P._f))
+        return B(_F(tr) * _F(P._p) ** x.v, x.absprec())
+
+    def norm(self, base=None):
+        """The norm to the ground field.
+
+        EXAMPLES::
+
+            sage: K.<t> = Qq(25, 5); t.norm(), (5*t).norm()
+            (2 + O(5^5), 2*5^2 + O(5^7))
+        """
+        P, x = self._parent, self._x
+        B = P.ground_ring().fraction_field() if P._field else P.ground_ring()
+        if x.is_exact_zero():
+            return B(0)
+        if x.is_zero():
+            return B(0, x.v * P._f)
+        d = _det(_mult_matrix(x.U, P._F))
+        v = x.v * P._f
+        return B(_F(d) * _F(P._p) ** v, v + x.r)
+
+    # ------------------------------------------------------------ arithmetic
+    def _coerce(self, o):
+        P = self._parent
+        if isinstance(o, UnramifiedExtensionElement):
+            Q = o._parent
+            if (Q._p, Q._F) != (P._p, P._F):
+                raise TypeError("unsupported operand parent(s): '%r' and '%r'" % (P, Q))
+            R = P if P._prec <= Q._prec else Q
+            if P._field or Q._field:
+                R = R.fraction_field()
+            return R, R(self), R(o)
+        if type(o).__name__ == "pAdicCappedRelativeElement":
+            if int(o.parent().prime()) != P._p:
+                raise TypeError("unsupported operand parent(s): '%r' and '%r'" % (P, o.parent()))
+            R = P.fraction_field() if o.parent().is_field() else P
+            return R, R(self), R(o)
+        try:
+            from _sage_padic import _exact_number
+            q = _exact_number(o)
+        except TypeError:
+            return None
+        R = P.fraction_field() if q.denominator % P._p == 0 else P
+        return R, R(self), R(q)
+
+    def _binop(self, o, op, swap=False):
+        t = self._coerce(o)
+        if t is None:
+            return NotImplemented
+        R, a, b = t
+        if swap:
+            a, b = b, a
+        return R._element(op(R, a._x, b._x))
+
+    def __add__(self, o):
+        return self._binop(o, _add)
+
+    __radd__ = __add__
+
+    def __neg__(self):
+        return self._parent._element(_neg(self._parent, self._x))
+
+    def __pos__(self):
+        return self
+
+    def __sub__(self, o):
+        return self._binop(o, lambda R, a, b: _add(R, a, _neg(R, b)))
+
+    def __rsub__(self, o):
+        return self._binop(o, lambda R, a, b: _add(R, a, _neg(R, b)), swap=True)
+
+    def __mul__(self, o):
+        return self._binop(o, _mul)
+
+    __rmul__ = __mul__
+
+    def __truediv__(self, o):
+        t = self._coerce(o)
+        if t is None:
+            return NotImplemented
+        R, a, b = t
+        R = R.fraction_field()
+        return R._element(_mul(R, R(a)._x, _inv(R, R(b)._x)))
+
+    def __rtruediv__(self, o):
+        t = self._coerce(o)
+        if t is None:
+            return NotImplemented
+        R, a, b = t
+        R = R.fraction_field()
+        return R._element(_mul(R, R(b)._x, _inv(R, R(a)._x)))
+
+    def __invert__(self):
+        R = self._parent.fraction_field()
+        return R._element(_inv(R, self._x))
+
+    def __pow__(self, n):
+        from _sage_padic import _exact_number
+        q = _exact_number(n)
+        if q.denominator != 1:
+            raise NotImplementedError("non-integral powers of p-adic extension elements")
+        n = q.numerator
+        P, x = self._parent, self._x
+        if n < 0:
+            P = P.fraction_field()
+            x = _inv(P, x)
+            n = -n
+        r = _make(P, [1], 0, None)
+        b = x
+        while n:
+            if n & 1:
+                r = _mul(P, r, b)
+            n >>= 1
+            if n:
+                b = _mul(P, b, b)
+        return P._element(r)
+
+    def __eq__(self, o):
+        try:
+            t = self._coerce(o)
+        except TypeError:
+            return False
+        if t is None:
+            return False
+        R, a, b = t
+        return _add(R, a._x, _neg(R, b._x)).is_zero()
+
+    def __ne__(self, o):
+        return not self.__eq__(o)
+
+    def __hash__(self):
+        # (as Sage's elements of unramified extensions: unhashable)
+        raise TypeError("unhashable type: '%s'" % type(self).__name__)
+
+    def __reduce__(self):
+        x = self._x
+        return _unpickle, (self._parent, x.v, None if x.U is None else tuple(x.U), x.r)
+
+
+def _unpickle(P, v, U, r):
+    return P._element(_V(v, None if U is None else list(U), r))
+
+
+def _frobenius_image(P, r):
+    """sigma(t) modulo p^r: the root of F congruent to t^p (Newton)."""
+    if P._frob is not None and P._frob[0] >= r:
+        return [c % P._p ** r for c in P._frob[1]]
+    p, F, f = P._p, P._F, P._f
+    dF = [i * c for i, c in enumerate(F)][1:]
+    theta = _powmod([0, 1] + [0] * (f - 2), p, F, p)
+    k = 1
+    while k < r:
+        k = min(2 * k, r)
+        m = p ** k
+        # F(theta) and F'(theta) modulo F and m (Horner)
+        def ev(cs):
+            acc = [0] * f
+            for c in reversed(cs):
+                acc = _mulmod(acc, theta, F, m)
+                acc[0] = (acc[0] + c) % m
+            return acc
+        y, dy = ev(F), ev(dF)
+        theta = [(a - b) % m for a, b in zip(theta, _mulmod(y, _inverse(dy, F, p, k), F, m))]
+    P._frob = (r, theta)
+    return theta
+
+
+# ------------------------------------------------------------------ printing
+
+def _bigoh(p, n, latex):
+    return "O(%s)" % _ppow(p, n, latex)
+
+
+def _poly_str(cs, name, latex, descending=True):
+    """Sage's form of a polynomial with integer (or rational string)
+    coefficients cs in the generator."""
+    mul = " \\cdot " if latex else "*"
+    terms = []
+    for i, c in enumerate(cs):
+        if c == 0 or c == "0":
+            continue
+        mono = "" if i == 0 else name if i == 1 else ("%s^{%d}" % (name, i) if latex else "%s^%d" % (name, i))
+        cstr = str(c)
+        if not mono:
+            terms.append(cstr)
+        elif cstr == "1":
+            terms.append(mono)
+        else:
+            terms.append(cstr + mul + mono)
+    if descending:
+        terms.reverse()
+    return terms
+
+
+def _ppow(p, e, latex):
+    if e == 1:
+        return str(p)
+    return ("%d^{%d}" % (p, e)) if latex else ("%d^%d" % (p, e))
+
+
+def _series(P, x, latex):
+    p, mul = P._p, " \\cdot " if latex else "*"
+    out = []
+    for k in range(x.r):
+        digits = [(c // p ** k) % p for c in x.U]
+        terms = _poly_str(digits, P._name, latex)
+        if not terms:
+            continue
+        D = " + ".join(terms)
+        e = x.v + k
+        if len(terms) > 1:
+            D = "(%s)" % D
+        if e == 0:
+            out.append(D)
+        elif D == "1":
+            out.append(_ppow(p, e, latex))
+        else:
+            out.append(D + mul + _ppow(p, e, latex))
+    return " + ".join(out)
+
+
+def _terse_coeffs(P, x, latex):
+    p = P._p
+    out = []
+    for c in x.U:
+        q = _F(c) * _F(p) ** x.v
+        if q == 0:
+            out.append(0)
+        elif q.denominator == 1:
+            out.append(q.numerator)
+        else:
+            d = _vp(q.denominator, p)
+            out.append(("\\frac{%d}{%s}" % (q.numerator, _ppow(p, d, True))) if latex else "%d/%s" % (q.numerator, _ppow(p, d, False)))
+    return out
+
+
+def _terse(P, x, latex):
+    return " + ".join(_poly_str(_terse_coeffs(P, x, latex), P._name, latex, descending=False))
+
+
+def _val_unit(P, x, latex):
+    terms = _poly_str(x.U, P._name, latex, descending=False)
+    s = " + ".join(terms)
+    if x.v == 0:
+        return s
+    if len(terms) > 1:
+        s = "(%s)" % s
+    e = x.v
+    pw = str(P._p) if e == 1 else (("%d^{%d}" % (P._p, e)) if latex else "%d^%d" % (P._p, e))
+    return pw + (" \\cdot " if latex else " * ") + s
