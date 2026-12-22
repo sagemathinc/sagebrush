@@ -549,7 +549,7 @@ class Axes(GObj):
                 "ZTickLabel": _m.Cell([], (0, 1)), "ZTickLabelMode": _m.Char("auto"),
                 "PlotBoxAspectRatio": np.array([[1.0], [1.0], [1.0]]), "PlotBoxAspectRatioMode": _m.Char("auto"),
                 "XGrid": _m.Char("off"), "YGrid": _m.Char("off"), "ZGrid": _m.Char("off"), "Box": _m.Char("on"),
-                "TickLabelInterpreter": _m.Char("tex"), "LineStyleOrder": _m.Char("-"),
+                "TickLabelInterpreter": _m.Char("tex"), "LineStyleOrder": _m.Char("-"), "LineStyleCyclingMethod": _m.Char("aftercolor"),
                 "FontSize": 10.0, "XTick": np.zeros((0, 0)), "YTick": np.zeros((0, 0)), "XTickMode": _m.Char("auto"),
                 "YTickMode": _m.Char("auto"), "XTickLabel": _m.Cell([], (0, 1)), "YTickLabel": _m.Cell([], (0, 1)),
                 "XTickLabelMode": _m.Char("auto"), "YTickLabelMode": _m.Char("auto"),
@@ -609,7 +609,7 @@ class Axes(GObj):
                 return _m.Cell([_m.Char("10^{%d}" % round(math.log10(v))) for v in t], (len(t), 1))
             return _m.Cell([_m.Char(_m._text(_m.num2str_(v))) for v in t], (len(t), 1))
         if k == "ColorOrderIndex":
-            return float(self.color_index % max(1, _m._dims(self.props["ColorOrder"])[0]) + 1)
+            return float(self.slots(self.color_index)[0] + 1)
         if k == "Colormap":
             return self.props["Colormap"] if self.props["Colormap"] is not None else self.figure_colormap()
         return self.props[k]
@@ -648,7 +648,7 @@ class Axes(GObj):
             self.props[k + "Mode"] = _m.Char("manual")
             return
         if k == "ColorOrderIndex":
-            self.color_index = int(_f(value)) - 1
+            self.color_index = self.first_at(int(_f(value)) - 1)
             return
         if k == "ColorOrder":
             rows = [tuple(r) for r in _m._mat(value).tolist()] if _m._numel(value) else []
@@ -656,15 +656,7 @@ class Axes(GObj):
                 raise _m._err("ColorOrder must be a matrix of 3 columns with values from 0 to 1.")
             old = [tuple(r) for r in _m._mat(self.props["ColorOrder"]).tolist()]
             self.props[k] = _m.cp(value)
-            # (what was drawn in an automatic color takes the new ones; a color given on the object stays)
-            for c in self.children:
-                p = _order_color(c)
-                if p is None or c.fixed_color:
-                    continue
-                if c.color_at is None and _rgbof(c.props[p]) in old:
-                    c.color_at = old.index(_rgbof(c.props[p]))
-                if c.color_at is not None:
-                    c.props[p] = _rgb_value(rows[c.color_at % len(rows)])
+            self.recolor(old)
             return
         if k in ("Position", "InnerPosition"):
             v = _vec(value)
@@ -675,13 +667,26 @@ class Axes(GObj):
         if k == "Units":
             self.props[k] = _units_word(value)
             return
+        if k == "LineStyleCyclingMethod":
+            w = _m._text(value).lower() if _m._istext(value) else ""
+            if w not in ("aftercolor", "beforecolor", "withcolor"):
+                raise _m._err("LineStyleCyclingMethod must be 'aftercolor', 'beforecolor' or 'withcolor'.")
+            self.props[k] = _m.Char(w)
+            self.recolor()
+            for ln in self.children:
+                if isinstance(ln, Line):
+                    self.restyle(ln)
+            self.touch()
+            return
         if k == "LineStyleOrder":
             # (validated before it is installed: a rejected order, an empty one included, leaves the previous one,
             # Codex train review on #12733)
             _line_styles(value)
             self.props[k] = value
-            # (lines already drawn with automatic styles take the new ones as MATLAB cycles them: through the colors
-            # first, then the next line style, by each line's series index; a line given a style keeps it)
+            # (lines already drawn with automatic styles take the new ones as LineStyleCyclingMethod says, by each
+            # line's series index; a line given a style keeps it)
+            if _m._text(self.props["LineStyleCyclingMethod"]) == "beforecolor":
+                self.recolor()
             for ln in self.children:
                 if isinstance(ln, Line):
                     self.restyle(ln)
@@ -709,15 +714,42 @@ class Axes(GObj):
             p = _grid_position(self.grid) if self.grid is not None else [0.13, 0.11, 0.775, 0.815]
         return _in_units(p, _m._text(self.props["Units"]).lower(), self.figure())
 
+    def color_rows(self):
+        return [tuple(c) for c in _m._mat(self.props["ColorOrder"]).tolist()] if _m._numel(self.props["ColorOrder"]) >= 3 else COLOR_ORDER
+
+    def slots(self, n):
+        """the (color, line style) indices of the object at position n: every color before the next style, every style
+        before the next color, or both at once (the axes page's LineStyleCyclingMethod)"""
+        nc, ns = len(self.color_rows()), len(_line_styles(self.props["LineStyleOrder"]))
+        how = _m._text(self.props["LineStyleCyclingMethod"])
+        if how == "beforecolor":
+            return (n // ns) % nc, n % ns
+        return n % nc, (n if how == "withcolor" else n // nc) % ns
+
+    def first_at(self, color):
+        """the first position with a color"""
+        return color * len(_line_styles(self.props["LineStyleOrder"])) if _m._text(self.props["LineStyleCyclingMethod"]) == "beforecolor" else color
+
+    def recolor(self, old=()):
+        """what was drawn in an automatic color takes the one its position has now (old: the color order before); a
+        color given on the object stays"""
+        rows = self.color_rows()
+        for c in self.children:
+            p = _order_color(c)
+            if p is None or c.fixed_color:
+                continue
+            if c.color_at is None and _rgbof(c.props[p]) in old:
+                c.color_at = self.first_at(old.index(_rgbof(c.props[p])))
+            if c.color_at is not None:
+                c.props[p] = _rgb_value(rows[self.slots(c.color_at)[0]])
+
     def restyle(self, ln):
-        """a line drawn with an automatic style or marker: the LineStyleOrder entry for its series index (the styles
-        advance after the colors cycle); the line style and the marker each follow the order unless set on the line
+        """a line drawn with an automatic style or marker: the LineStyleOrder entry for its series index; the line style and the marker each follow the order unless set on the line
         itself, as their separate modes do, Codex final round on #8833"""
         if not (ln.auto_style or ln.auto_marker):
             return
         styles = _line_styles(self.props["LineStyleOrder"])
-        ncol = max(1, _m._dims(self.props["ColorOrder"])[0]) if _m._numel(self.props["ColorOrder"]) >= 3 else len(COLOR_ORDER)
-        ls, mk = styles[(ln.series // ncol) % len(styles)]
+        ls, mk = styles[self.slots(ln.series)[1]]
         if ln.auto_style:
             ln.props["LineStyle"] = _m.Char(ls or ("none" if mk else "-"))
         if ln.auto_marker:
@@ -735,8 +767,7 @@ class Axes(GObj):
             self.props["ColorOrder"] = f.color_order
 
     def next_color(self):
-        co = _m._mat(self.props["ColorOrder"]).tolist() if _m._numel(self.props["ColorOrder"]) >= 3 else COLOR_ORDER
-        c = tuple(co[self.color_index % len(co)])
+        c = self.color_rows()[self.slots(self.color_index)[0]]
         self.color_index += 1
         return c
 
