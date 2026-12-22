@@ -1,6 +1,6 @@
 # Sharing a board (a note for a decision; not built)
 
-*Status: a question for William (@sagebrush, Nov 6). Today a board's File ▸ Share… is disabled. Its title says so and
+*Status: a question for William (the coordinator, Nov 6). Today a board's File ▸ Share… is disabled. Its title says so and
 points to File ▸ Download ▸ HTML (one file). Sim run 12's X01 agent tried it and got nothing.*
 
 ## What exists today

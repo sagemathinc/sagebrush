@@ -205,7 +205,7 @@ export class BoardHistory {
   async init() { await this.h.init(); return this; }
   on(f: () => void) { return this.h.on(f); }
   /** Keep the board as it is now as a version (nothing if it has not changed): only what changed; null while the
-   *  history is (re)opened, none made then (the next one has the change: astra's CORR-529-1). */
+   *  history is (re)opened, none made then (the next one has the change: the correctness review's CORR-529-1). */
   record(d: BoardDoc, base: BoardBase) { return recordInto(this.h, d, base, this.merge); }
   /** The head as a board (no versions: `{noVersions: true}`). */
   docOfHead(): BoardBase { return docOfHeadIn(this.h); }

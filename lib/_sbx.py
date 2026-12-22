@@ -880,7 +880,7 @@ def _dec_magma(x):
 # Magma's sequences, from sbx data already checked (_check): their
 # universes found bottom-up once, each subtree's from its children's, then
 # each node built once, top-down, coerced into its universe as it is built:
-# linear in the checked tree (daybreak2's HARD-9B4-1).  A universe is a
+# linear in the checked tree (the hardening review's HARD-9B4-1).  A universe is a
 # string ("Z", "Q", "R", "B", "S"), a small tuple for a matrix's or a
 # polynomial's parent, or an int: a sequence's, interned with its
 # elements' universe, so universes compare in constant time.

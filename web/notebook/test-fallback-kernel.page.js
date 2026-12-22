@@ -4,7 +4,7 @@
 //   set NAME VALUE | get NAME (a value, or a NameError) | partial TEXT (no newline) | fail (an error)
 //   loop (runs until interrupted: KeyboardInterrupt) | stuck (never ends, an interrupt or not) | big (17 MB of output)
 //   slow MS (ends after MS milliseconds)
-import { createNotebook, FallbackKernel, routeFallback, fallbackOf, restartFallbacks } from "./all.js";
+import { createNotebook, FallbackKernel, routeFallback, fallbackOf, restartFallbacks, registerOctaveNames } from "./all.js";
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
@@ -21,6 +21,7 @@ function fakeConnect({ silent = false } = {}) {
     const next = () => {
       if (busy || !queue.length) return;
       const m = queue.shift();
+      if (m.op === "forget" && m.names.includes("trap")) { busy = true; return post({ t: "fatal", id: m.id, text: "unreachable" }); }
       if (m.op === "forget") { for (const n of m.names) page.vars.delete(n); post({ t: "done", id: m.id, ms: 0 }); return next(); }
       const [cmd, a, ...rest] = m.code.split(" ");
       const done = (x = {}) => { busy = false; page.running = null; post({ t: "done", id: m.id, ms: 1, ...x }); next(); };
@@ -31,6 +32,7 @@ function fakeConnect({ silent = false } = {}) {
         if (page.vars.has(a)) { post({ t: "display", id: m.id, bundle: { "text/plain": page.vars.get(a) } }); done({ shown: true }); }
         else { post({ t: "out", id: m.id, text: `NameError: name '${a}' is not defined\n`, err: true }); done({ error: true }); }
       } else if (cmd === "partial") { post({ t: "out", id: m.id, text: a, err: false }); done(); }
+      else if (cmd === "trap") post({ t: "fatal", id: m.id, text: "unreachable" });
       else if (cmd === "fail") { post({ t: "out", id: m.id, text: "ValueError: boom\n", err: true }); done({ error: true }); }
       else if (cmd === "slow") { setTimeout(() => done(), Number(a) || 100); }
       else if (cmd === "big") { const s = "x".repeat(2 ** 20); for (let i = 0; i < 17; i++) post({ t: "out", id: m.id, text: s, err: false }); done(); }
@@ -41,6 +43,21 @@ function fakeConnect({ silent = false } = {}) {
       const m = e.data;
       page.got.push(m);
       if (silent) return;
+      if (m.op === "complete") {
+        // (timeout: the reply comes late, after the kernel's deadline, as a slow runtime's does; wide: 2 of more
+        //  matches listed, with the common prefix of them all)
+        if (m.line === "lateTrap") {
+          busy = true;
+          page.asked(() => post({ t: "fatal", id: null, text: "unreachable" }));
+          return;
+        }
+        if (m.line === "timeout") return void setTimeout(() => post({ t: "complete", id: m.id, prefix: m.line, matches: [] }), 150);
+        if (m.line === "pair") post({ t: "complete", id: m.id, prefix: "pair", matches: ["pair\u{10400}", "pair\u{10401}"] });
+        else if (m.line === "wide") post({ t: "complete", id: m.id, prefix: "wide", matches: ["wide_a1", "wide_a2"], common: "wide_" });
+        else if (m.line === "error") post({ t: "complete", id: m.id });
+        else post({ t: "complete", id: m.id, prefix: m.line, matches: [...page.vars.keys()].filter((n) => n.startsWith(m.line)) });
+        return;
+      }
       if (m.op === "close") { page.closed = true; return; }
       if (m.op === "interrupt") {
         // (the run going, if it can be stopped, and every run queued up to `through`: skipped)
@@ -60,7 +77,7 @@ function fakeConnect({ silent = false } = {}) {
   };
 }
 const made = [];
-const maker = (o = {}) => () => { const k = new FallbackKernel({ connect: fakeConnect(o), silentMs: o.silentMs ?? 150, stopMs: o.stopMs ?? 150 }); made.push(k); return k; };
+const maker = (o = {}) => () => { const k = new FallbackKernel({ connect: fakeConnect(o), completeMs: o.completeMs, silentMs: o.silentMs ?? 150, stopMs: o.stopMs ?? 150 }); made.push(k); return k; };
 
 // Sagebrush's own interpreter, as the router sees it: what it is asked, and its events
 function innerKernel({ remote = false } = {}) {
@@ -80,7 +97,7 @@ function innerKernel({ remote = false } = {}) {
 
 function notebook(kernel, mode, cells, o = {}) {
   const root = document.body.appendChild(document.createElement("div"));
-  const nb = createNotebook(root, { kernel, reactive: false, staleOnLoad: !!o.staleOnLoad, analyzer: { analyze: async () => ({ error: { kind: "syntax", message: "unused" } }) } });
+  const nb = createNotebook(root, { kernel, reactive: !!o.reactive, staleOnLoad: !!o.staleOnLoad, analyzer: o.analyzer ?? { analyze: async () => ({ error: { kind: "syntax", message: "unused" } }) } });
   nb.load({ mode, cells: cells.map((code, i) => ({ id: "c" + i, code })) });
   return nb;
 }
@@ -92,8 +109,98 @@ async function runCell(nb, i, code) {
   await sleep(10);
 }
 
+// A real trusted Tab (sent by the driver) is important: a synthetic key
+// would miss editKey's warm-up, which mustn't start a runtime on Tab.
+window.prepareTabs = () => {
+  const inner = innerKernel();
+  inner.ask = async ({ complete }, mode, fallback) => {
+    if (complete === "reject") throw new Error("unavailable");
+    return mode === "sage" && complete === "pri" ? { prefix: "pri", matches: ["print"] } : fallback;
+  };
+  const router = routeFallback(inner, maker({ completeMs: 100 }));
+  let answer;
+  const kernel = new Proxy(router, {
+    get(t, p) { return p === "ask" ? (...args) => answer = t.ask(...args) : t[p]; },
+  });
+  const nb = notebook(kernel, "cpython", ["set my_long_name 1", "my_lo"]);
+  const ta = nb.cells()[1].ta;
+  ta.focus();
+  ta.setSelectionRange(5, 5);
+  window.cold = () => [ta.value, pages.length];
+  window.tabs = async () => {
+    const tab = async (code) => {
+      answer = null;
+      nb.setInput(nb.cells()[1], code);
+      ta.focus();
+      ta.setSelectionRange(code.length, code.length);
+      ta.dispatchEvent(new KeyboardEvent("keydown", { key: "Tab", bubbles: true, cancelable: true }));
+      await Promise.resolve(answer).catch(() => {});
+      return ta.value;
+    };
+    await runCell(nb, 0);
+    const page = pages.at(-1);
+    const name = await tab("first\nmy_lo");
+    const empty = await tab("unknown");
+    const timeout = await tab("timeout");
+    const stale = tab("timeout");
+    nb.setInput(nb.cells()[1], "changed");
+    const changed = await stale;
+    await sleep(200);
+    const error = await tab("error");
+    nb.setInput(nb.cells()[0], "loop");
+    const loop = nb.run(nb.cells()[0]);
+    await sleep(20);
+    const busy = await tab("my_lo");
+    router.interrupt();
+    await loop;
+    nb.setMode("sage");
+    const sage = await tab("pri");
+    const rejected = await tab("reject");
+    nb.setMode("cpython");
+    // (one question at a time: a second, while the first is in the runtime (past its deadline too), declined at once)
+    const first = tab("timeout");
+    await sleep(20);
+    const t0 = performance.now();
+    const second = await router.ask({ complete: "my_lo" }, "cpython", {});
+    const secondMs = performance.now() - t0;
+    const firstTab = await first;
+    const third = await router.ask({ complete: "my_lo" }, "cpython", {});
+    await sleep(200);
+    const fourth = await router.ask({ complete: "my_lo" }, "cpython", {});
+    const wide = await tab("wide");
+    ta.blur(); // (the list closed)
+    const pair = await tab("pair");
+    const asked = page.got.filter((m) => m.op === "complete");
+    return { name, empty, timeout, changed, error, busy, sage, rejected, wide, pair, queue: { second, secondMs, firstTab, third, fourth }, context: asked[0], lines: asked.map((m) => m.line) };
+  };
+};
+
 window.run = async () => {
   const r = {};
+
+  {
+    const router = routeFallback(innerKernel(), maker());
+    const nb = notebook(router, "octave", ["kʹ2 = 1", "disp(1)"]);
+    await runCell(nb, 0);
+    const forgetError = await new Promise((resolve) => router.execute("", { mode: "octave", forget: ["oldʹ10"] },
+      { out() {}, done: (_, info) => resolve(info?.error) }));
+    await runCell(nb, 1);
+    r.octaveMissing = { state: stateOf(nb, 0), out: outOf(nb, 0), forgetError, sent: pages.at(-1).got.map(m => m.code) };
+  }
+
+  await registerOctaveNames();
+  {
+    const nb = notebook(routeFallback(innerKernel(), maker()), "octave", [
+      "kʹ2 = [1 2]'; # kʹ2\n%{\nkʹ2\n%}\ndisp('kʹ2'); disp(kʹ2)",
+    ]);
+    await runCell(nb, 0);
+    const page = pages.at(-1);
+    const run = page.got.find(m => m.op === "run");
+    r.octave = run?.code;
+    r.octaveScoped = run?.scoped;
+    await new Promise((done) => nb.kernel.execute("", { mode: "octave", forget: ["oldʹ10", "x"] }, { done }));
+    r.octaveForget = page.got.find(m => m.op === "forget" && m.names.length)?.names;
+  }
 
   // 1. separate notebooks: each interpreter's router its own fallback kernel, and so its own runtime
   {
@@ -371,7 +478,89 @@ window.run = async () => {
     await running;
     const ms = performance.now() - t0;
     await sleep(10);
-    r.rStop = { ms: Math.round(ms), state: stateOf(nb, 1), staleAfter: nb.cells()[2].el.classList.contains("stale") };
+    r.rStop = { title: nb.cells()[1].time.title, ms: Math.round(ms), state: stateOf(nb, 1), staleAfter: nb.cells()[2].el.classList.contains("stale") };
+  }
+
+  // 15. A trap is a restart with its own reason, including after markStale.
+  {
+    const rk = routeFallback(innerKernel(), maker());
+    const nb = notebook(rk, "gnur", ["set z 1", "fail", "get z"]);
+    let restarts = 0;
+    rk.on("restart", () => restarts++);
+    await runCell(nb, 0);
+    await runCell(nb, 1);
+    await runCell(nb, 2);
+    r.ordinary = [outOf(nb, 1), nb.cells()[1].time.title, restarts, outOf(nb, 2)];
+    nb.setInput(nb.cells()[1], "trap");
+    await Promise.all([nb.run(nb.cells()[1]), nb.run(nb.cells()[2])]);
+    const stopped = [1, 2].map(i => [outOf(nb, i), nb.cells()[i].time.title]);
+    await runCell(nb, 2);
+    r.trap = { stopped, restarts, fresh: outOf(nb, 2) };
+  }
+  // 16. Tab has no run sink. Its cell still gets the explanation, even
+  // when the completion has already timed out.
+  {
+    const rk = routeFallback(innerKernel(), maker({ completeMs: 10 }));
+    const nb = notebook(rk, "gnur", ["set z 1", "lateTrap", "get z"]);
+    let restarts = 0;
+    rk.on("restart", () => restarts++);
+    await runCell(nb, 0);
+    const ta = nb.cells()[1].ta;
+    const asked = new Promise(resolve => { pages.at(-1).asked = resolve; });
+    ta.focus();
+    ta.setSelectionRange(ta.value.length, ta.value.length);
+    ta.dispatchEvent(new KeyboardEvent("keydown", { key: "Tab", bubbles: true, cancelable: true }));
+    const trap = await asked;
+    await sleep(30);
+    const behind = runCell(nb, 2);
+    trap();
+    await behind;
+    const stopped = [outOf(nb, 1), outOf(nb, 2)];
+    await runCell(nb, 2);
+    r.lateTrap = { stopped, restarts, fresh: outOf(nb, 2) };
+  }
+
+  // 17. The reactive scheduler can remove names without submitting code.
+  {
+    const rk = routeFallback(innerKernel(), maker());
+    const nb = notebook(rk, "gnur", ["first", "second"], { reactive: true, analyzer: { analyze: async () => ({ defs: [], refs: [], deleted: [] }) } });
+    let restarts = 0;
+    rk.on("restart", () => restarts++);
+    const forget = (name) => rk.reactive.host.forget([name], ["deleted", "c1"]);
+    await forget("missing");
+    const before = outOf(nb, 1);
+    await forget("trap");
+    r.remove = [before, outOf(nb, 0), outOf(nb, 1), restarts];
+  }
+
+  // 18. runCells queues directly, without a single Run's upstream plan.
+  {
+    const rk = routeFallback(innerKernel(), maker());
+    const analyzer = { analyze: async () => ({ defs: [], refs: [], deleted: [] }) };
+    const nb = notebook(rk, "gnur", ["trap", "set later 91", "get later"], { reactive: true, analyzer });
+    const [, queued] = await Promise.all([nb.runCells(["c0"]), nb.runCells(["c1"])]);
+    await runCell(nb, 2);
+    r.reactiveTrap = [outOf(nb, 0), queued.ran, outOf(nb, 2)];
+    nb.clearOutputs(); // removes the stale styling, without running the cancelled cell
+    r.clearedState = nb.graph()[1].state;
+  }
+
+  // 19. A different document on the same interpreter can reuse the asking cell's id.
+  {
+    const rk = routeFallback(innerKernel(), maker());
+    const nb = notebook(rk, "gnur", ["set z 1", "lateTrap"]);
+    await runCell(nb, 0);
+    const ta = nb.cells()[1].ta;
+    const asked = new Promise(resolve => { pages.at(-1).asked = resolve; });
+    ta.focus();
+    ta.setSelectionRange(ta.value.length, ta.value.length);
+    ta.dispatchEvent(new KeyboardEvent("keydown", { key: "Tab", bubbles: true, cancelable: true }));
+    const trap = await asked;
+    nb.load({ mode: "gnur", id: "other", cells: [{ id: "c1", code: "get z" }] });
+    const restarted = new Promise(resolve => rk.on("restart", resolve));
+    trap();
+    await restarted;
+    r.otherDoc = outOf(nb, 0);
   }
 
   return r;

@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { join } from "node:path";
 
-// difflib, CPython 3.14's own Lib/difflib.py, lazily embedded (P3b-1, @sagebrush's ruling Nov 7): test/difflib_cases.py
+// difflib, CPython 3.14's own Lib/difflib.py, lazily embedded (P3b-1, the coordinator's ruling Nov 7): test/difflib_cases.py
 // prints what CPython prints for it, line for line. The reference is the newest 3.14 patch release (CI's "3.14").
 const CLI = join(__dirname, "..", "src", "cli.js");
 const CASES = join(__dirname, "..", "..", "test", "difflib_cases.py");

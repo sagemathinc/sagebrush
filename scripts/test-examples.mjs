@@ -75,7 +75,7 @@ test("select: each row of the trigger table", () => {
     "latex/plain",
     "latex/sage-doc",
   ]);
-  // (examples/shared/: the LaTeX previews' one stylesheet, so the LaTeX examples; grader's C2)
+  // (examples/shared/: the LaTeX previews' one stylesheet, so the LaTeX examples; the test review's C2)
   assert.deepEqual(ids(["examples/shared/katex-preview.css"]), ["latex/plain", "latex/sage-doc"]);
   assert.deepEqual(ids(["README.md"]), []);
   // (the CPython package's own Python: in no module, and the CLI doesn't run it; its crate's Rust is the engine's)
@@ -274,7 +274,7 @@ test("sizes (section 5, r4.1): a notebook's sources without its outputs; its out
   assert.deepEqual(sizeProblems(dir, m), [], "600 KB of outputs: within the outputs' limit, not counted as sources");
   writeFileSync(join(dir, "main.ipynb"), JSON.stringify(nb(1100 * 1024), null, 1) + "\n");
   assert.match(sizeProblems(dir, m).join(), /its outputs: \d+ bytes, more than 1048576/);
-  // (minified, the same outputs measure the same: the canonical form, not the file's formatting; daybreak3 r4.1-1)
+  // (minified, the same outputs measure the same: the canonical form, not the file's formatting; the hardening review r4.1-1)
   writeFileSync(join(dir, "main.ipynb"), JSON.stringify(nb(1100 * 1024)));
   assert.match(sizeProblems(dir, m).join(), /its outputs: \d+ bytes, more than 1048576/, "minified");
   // (the case a file-size difference missed: 1.05 MB of outputs beside a source whose pretty form has ~120 KB more
@@ -431,7 +431,7 @@ test("the runner fails a changed output, an error, a hang (killed at the deadlin
   r = run(["validate", "--root", root]);
   assert.equal(r.status, 1);
   assert.match(r.stdout + r.stderr, /board\/hello: main: a \.board\.json needs "format": "sagebrush-board"/);
-  // (a stylesheet that isn't the corpus's one copy: validate refuses the markers, the run the render; daybreak3 r4.1-2)
+  // (a stylesheet that isn't the corpus's one copy: validate refuses the markers, the run the render; the hardening review r4.1-2)
   const shared = join(root, "shared", "katex-preview.css");
   const css = readFileSync(shared, "utf8");
   writeFileSync(shared, css.replace("font-display:block", "font-display:swap"));
@@ -461,7 +461,7 @@ test("the runner fails an output that holds the run's temporary folder", () => {
 });
 
 test("the runner fails an output that holds the checkout's own path", () => {
-  // (a notebook printing the checkout's path, as help's "File:" line once did: another machine's differs; grader's L2)
+  // (a notebook printing the checkout's path, as help's "File:" line once did: another machine's differs; the test review's L2)
   const root = copy();
   const nbFile = join(root, "notebook", "hello-python", "main.ipynb");
   const nb = JSON.parse(readFileSync(nbFile, "utf8"));
@@ -474,7 +474,7 @@ test("the runner fails an output that holds the checkout's own path", () => {
 });
 
 test("run --update keeps each cell's own metadata: Jupyter's source_hidden and outputs_hidden, and the rest", () => {
-  // (a notebook's hidden setup and hidden output are its cells' metadata; --update rewrites outputs only; grader's C1/C2)
+  // (a notebook's hidden setup and hidden output are its cells' metadata; --update rewrites outputs only; the test review's C1/C2)
   const root = copy();
   const nbFile = join(root, "notebook", "hello-python", "main.ipynb");
   const nb = JSON.parse(readFileSync(nbFile, "utf8"));
@@ -492,7 +492,7 @@ test("run --update keeps each cell's own metadata: Jupyter's source_hidden and o
 });
 
 test("the corpus's hidden-setup keeps its flags: the setup cell's code hidden, the long check's output hidden", () => {
-  // (the example's point, and what the Examples panel honours (work order 1); grader's C1/C2)
+  // (the example's point, and what the Examples panel honours (work order 1); the test review's C1/C2)
   const nb = JSON.parse(readFileSync(join(here, "..", "examples", "notebook", "hidden-setup", "main.ipynb"), "utf8"));
   const code = nb.cells.filter((c) => c.cell_type === "code");
   assert.deepEqual(
@@ -505,7 +505,7 @@ test("the corpus's hidden-setup keeps its flags: the setup cell's code hidden, t
 
 test("every LaTeX example and fixture with \\maketitle sets \\date: a committed preview never holds today's date", () => {
   // (no \date prints \today, so the committed preview.html stops matching its render at midnight UTC: master went red
-  // on Nov 6 at 00:00Z from test/fixtures/examples/latex/article; @sagebrush-agents-ui's diagnosis)
+  // on Nov 6 at 00:00Z from test/fixtures/examples/latex/article; the agents ui agent's diagnosis)
   const roots = [FIX, join(here, "..", "examples")];
   const tex = [];
   for (const r of roots)
@@ -521,7 +521,7 @@ test("every LaTeX example and fixture with \\maketitle sets \\date: a committed 
 });
 
 test("validate refuses a notebook that isn't in the runner's own form", () => {
-  // (the same notebook minified: its outputs would churn on the next --update; grader's N2)
+  // (the same notebook minified: its outputs would churn on the next --update; the test review's N2)
   const root = copy();
   const nbFile = join(root, "notebook", "hello-python", "main.ipynb");
   writeFileSync(nbFile, JSON.stringify(JSON.parse(readFileSync(nbFile, "utf8"))));

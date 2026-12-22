@@ -63,7 +63,7 @@ test("sbx between Python, Sage, Magma and MATLAB: each mode's values in every mo
   }
 });
 
-// The bound's intervals are master's (daybreak2's MEAS-PR151-1): the nested
+// The bound's intervals are master's (the hardening review's MEAS-PR151-1): the nested
 // decode alone between its two process_time() calls, flat_decode_time()'s own
 // interval unchanged; the diagnostics' wall and CPU samples are taken outside
 // them, so they can't enter took or base

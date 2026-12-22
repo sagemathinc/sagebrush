@@ -19,6 +19,9 @@ import { dirname, join } from "node:path";
 // arguments and first failure.
 const script = join(__dirname, "..", "..", "scripts", "web-tests.mjs");
 
+// (the quarantine's today, injected: the entries below are in force on it, whatever the wall clock says)
+process.env.SB_QUARANTINE_TODAY = "2026-12-05";
+
 function repo(files: Record<string, string>): string {
   const dir = mkdtempSync(join(tmpdir(), "web-tests-"));
   for (const [path, text] of Object.entries(files)) {
@@ -501,7 +504,7 @@ const reportRepo = (target: string) => {
     "web/test-3.mjs": suite(`// ci: ${target} order=30`),
     "web/test-4.mjs": suite(`// ci: ${target} order=40`),
     ".github/workflows/ci.yml": workflow(target),
-    "q.json": JSON.stringify(["web/test-1.mjs", "web/test-2.mjs"].map((name, i) => ({ suite: "web", name, issue: 7 + i, since: "2026-12-14", expires: "2026-12-21", evidence: [1] }))),
+    "q.json": JSON.stringify(["web/test-1.mjs", "web/test-2.mjs"].map((name, i) => ({ suite: "web", name, issue: 7 + i, since: "2026-12-03", expires: "2026-12-10", evidence: [1] }))),
   });
   return dir;
 };
@@ -523,7 +526,7 @@ for (const target of ["web", "web-runner"]) {
       // (the ordinary suites first, in either runner; then the report-only ones)
       assert.deepEqual(log.slice(0, 2).sort(), ["test-3.mjs", "test-4.mjs"]);
       assert.deepEqual(log.slice(2).sort(), ["test-1.mjs", "test-2.mjs"]);
-      assert.match(r.stdout, /::warning::quarantine: [a-z-]+: node web\/test-1\.mjs failed \(exit 3\) after [0-9.]+s; reported, not counted \(#7, until 2026-12-21\)/);
+      assert.match(r.stdout, /::warning::quarantine: [a-z-]+: node web\/test-1\.mjs failed \(exit 3\) after [0-9.]+s; reported, not counted \(#7, until 2026-12-10\)/);
       assert.match(r.stdout, /::warning::quarantine: [a-z-]+: node web\/test-2\.mjs timed out, its process group killed after [0-9.]+s; reported, not counted \(#8/);
       assert.match(r.stdout, /web-tests: ran 4 of 4/);
       assert.equal(alive(Number(readFileSync(join(dir, "grandchild.pid"), "utf8"))), false, "the hung suite's own child is killed too");
@@ -546,7 +549,7 @@ test("web-tests run: in CI a suite that isn't quarantined still fails the run", 
     "web/test-1.mjs": suite("// ci: web order=10", 5),
     "web/test-2.mjs": suite("// ci: web order=20"),
     ".github/workflows/ci.yml": workflow("web"),
-    "q.json": JSON.stringify([{ suite: "web", name: "web/test-2.mjs", issue: 7, since: "2026-12-14", expires: "2026-12-21", evidence: [1] }]),
+    "q.json": JSON.stringify([{ suite: "web", name: "web/test-2.mjs", issue: 7, since: "2026-12-03", expires: "2026-12-10", evidence: [1] }]),
   });
   const r = spawnSync(process.execPath, [script, "run", "web"], { cwd: dir, encoding: "utf8", env: ciEnv(dir) });
   assert.equal(r.status, 5, r.stdout + r.stderr);
@@ -556,7 +559,7 @@ test("web-tests run: a SIGTERM during a quarantined suite ends it, its group too
   const dir = repo({
     "web/test-2.mjs": hangs("// ci: web order=20"),
     ".github/workflows/ci.yml": workflow("web"),
-    "q.json": JSON.stringify([{ suite: "web", name: "web/test-2.mjs", issue: 8, since: "2026-12-14", expires: "2026-12-21", evidence: [1] }]),
+    "q.json": JSON.stringify([{ suite: "web", name: "web/test-2.mjs", issue: 8, since: "2026-12-03", expires: "2026-12-10", evidence: [1] }]),
   });
   const child = spawn(process.execPath, [script, "run", "web"], { cwd: dir, env: ciEnv(dir, { SB_QUARANTINE_TIMEOUT_S: "60" }), stdio: "ignore" });
   const pidFile = join(dir, "grandchild.pid");
@@ -586,7 +589,7 @@ for (const target of ["web", "web-runner"]) {
         `const b = spawn(process.execPath, ["-e", "setTimeout(() => {}, 30000)"], { stdio: ${target === "web" ? '"ignore"' : '"inherit"'}, detached: true, env: { PATH: process.env.PATH } });\n` +
         `writeFileSync("helpers.pid", a.pid + " " + b.pid);\nprocess.stdout.write("progress...");\nprocess.exit(3);`),
       ".github/workflows/ci.yml": workflow(target),
-      "q.json": JSON.stringify([{ suite: "web", name: "web/test-1.mjs", issue: 7, since: "2099-12-14", expires: "2099-12-21", evidence: [1] }]),
+      "q.json": JSON.stringify([{ suite: "web", name: "web/test-1.mjs", issue: 7, since: "2026-12-03", expires: "2026-12-10", evidence: [1] }]),
     });
     const t0 = Date.now();
     const r = spawnSync(process.execPath, [script, "run", target], { cwd: dir, encoding: "utf8", env: ciEnv(dir, { SB_QUARANTINE_TIMEOUT_S: "60" }) });
@@ -607,7 +610,7 @@ for (const solo of [true, false]) test(`web-tests run (web-runner): ordinary sui
     "web/test-p1.mjs": mark("p1", 400),
     "web/test-p2.mjs": mark("p2", 300),
     ".github/workflows/ci.yml": workflow("web-runner"),
-    "q.json": JSON.stringify([{ suite: "web", name: "web/test-q.mjs", issue: 7, since: "2099-12-14", expires: "2099-12-21", evidence: [1] }]),
+    "q.json": JSON.stringify([{ suite: "web", name: "web/test-q.mjs", issue: 7, since: "2026-12-03", expires: "2026-12-10", evidence: [1] }]),
   });
   const r = spawnSync(process.execPath, [script, "run", "web-runner"], { cwd: dir, encoding: "utf8", env: ciEnv(dir) });
   assert.equal(r.status, 0, r.stdout + r.stderr);
@@ -621,7 +624,7 @@ test("web-tests run: a cancelled report-only suite that ignores SIGTERM is kille
     "web/test-1.mjs": script2("// ci: web order=10",
       `process.on("SIGTERM", () => {});\nwriteFileSync("started", String(process.pid));\nsetInterval(() => {}, 1000);`),
     ".github/workflows/ci.yml": workflow("web"),
-    "q.json": JSON.stringify([{ suite: "web", name: "web/test-1.mjs", issue: 7, since: "2099-12-14", expires: "2099-12-21", evidence: [1] }]),
+    "q.json": JSON.stringify([{ suite: "web", name: "web/test-1.mjs", issue: 7, since: "2026-12-03", expires: "2026-12-10", evidence: [1] }]),
   });
   const child = spawn(process.execPath, [script, "run", "web"], { cwd: dir, env: ciEnv(dir, { SB_QUARANTINE_TIMEOUT_S: "120" }), stdio: "ignore" });
   for (let i = 0; i < 200 && !existsSync(join(dir, "started")); i++) await new Promise((r) => setTimeout(r, 50));
@@ -631,4 +634,34 @@ test("web-tests run: a cancelled report-only suite that ignores SIGTERM is kille
   assert.equal(code, 143);
   assert.ok(Date.now() - t0 < 15_000, `ended after the grace (${Date.now() - t0} ms)`);
   assert.equal(alive(Number(readFileSync(join(dir, "started"), "utf8"))), false);
+});
+
+// (an expired entry is inert, the coordinator's ruling of Dec 15 2026: the gate runs its suite, and in CI outside the gate
+// its failure is the job's, not a report)
+test("web-tests run: an expired web entry skips nothing and reports nothing; its failure is the run's", () => {
+  const dir = repo({
+    "web/test-1.mjs": suite("// ci: web order=10"),
+    "web/test-2.mjs": suite("// ci: web order=20", 4),
+    ".github/workflows/ci.yml": workflow("web"),
+    "q.json": JSON.stringify([{ suite: "web", name: "web/test-2.mjs", issue: 7, since: "2026-11-20", expires: "2026-11-25", evidence: [1] }]),
+  });
+  for (const extra of [{ GITHUB_EVENT_NAME: "merge_group" }, { GITHUB_EVENT_NAME: "workflow_dispatch" }]) {
+    rmSync(join(dir, "log.txt"), { force: true });
+    const r = spawnSync(process.execPath, [script, "run", "web"], { cwd: dir, encoding: "utf8", env: ciEnv(dir, extra) });
+    assert.equal(r.status, 4, `${extra.GITHUB_EVENT_NAME}: ${r.stdout}${r.stderr}`);
+    assert.deepEqual(readFileSync(join(dir, "log.txt"), "utf8").trim().split("\n").map((l) => l.split(" ")[0]), ["test-1.mjs", "test-2.mjs"]);
+    assert.doesNotMatch(r.stdout, /quarantine: skipped|::warning::quarantine/);
+  }
+});
+
+test("web-tests run: an entry whose since is still to come skips nothing", () => {
+  const dir = repo({
+    "web/test-1.mjs": suite("// ci: web order=10"),
+    "web/test-2.mjs": suite("// ci: web order=20", 4),
+    ".github/workflows/ci.yml": workflow("web"),
+    "q.json": JSON.stringify([{ suite: "web", name: "web/test-2.mjs", issue: 7, since: "2026-12-08", expires: "2026-12-15", evidence: [1] }]),
+  });
+  const r = spawnSync(process.execPath, [script, "run", "web"], { cwd: dir, encoding: "utf8", env: ciEnv(dir, { GITHUB_EVENT_NAME: "merge_group" }) });
+  assert.equal(r.status, 4, r.stdout + r.stderr);
+  assert.doesNotMatch(r.stdout, /quarantine: skipped/);
 });

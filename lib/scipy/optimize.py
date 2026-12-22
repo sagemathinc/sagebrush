@@ -1,7 +1,9 @@
 """scipy.optimize for Sagebrush: minimize (BFGS, CG, Nelder-Mead, L-BFGS-B),
 fmin_l_bfgs_b, minimize_scalar (Brent, bounded, golden), the line searches
-they use, Bounds, approx_fprime and the Rosenbrock test functions.  (Under
-CPython, use SciPy itself.)
+they use, Bounds, approx_fprime, the Rosenbrock test functions, and the
+bracketing root finders brentq, brenth, bisect and ridder, plus
+linear_sum_assignment for dense cost matrices.  (Under CPython,
+use SciPy itself.)
 
 The algorithms are SciPy 1.18's scipy/optimize (BSD 3-Clause, see NOTICE.md),
 followed line for line so that iterates, nfev, njev and nit are SciPy's:
@@ -9,7 +11,10 @@ _optimize.py, _linesearch.py, _dcsrch.py, _differentiable_functions.py's
 ScalarFunction, _numdiff.py's dense differences, _minimize.py's minimize
 (with its bounds handling) and minimize_scalar, _constraints.py's Bounds, and
 L-BFGS-B: SciPy 1.18.1's src/lbfgsb.c (L-BFGS-B 3.0 in C) as Python and
-_lbfgsb_py.py's driver, fmin_l_bfgs_b and LbfgsInvHessProduct.  What is not
+_lbfgsb_py.py's driver, fmin_l_bfgs_b and LbfgsInvHessProduct.  The root
+finders are not SciPy's code: they are written from the literature (Brent
+1973, Ridders 1979) and matched to SciPy 1.18.1's behaviour.  The
+assignment solver follows Crouse (2016) with SciPy's tie order.  What is not
 ported (other methods, constraints, Nelder-Mead's bounds, sparse
 differences) raises NotImplementedError, never a plausible answer.
 """
@@ -19,6 +24,7 @@ from warnings import warn
 from math import sqrt, fsum, nextafter, copysign, isqrt
 from itertools import chain as _lb_chain
 from operator import index as _operator_index
+from array import array as _array
 from collections import namedtuple
 import numpy as np
 from numpy import asarray
@@ -32,7 +38,7 @@ except ImportError:  # (this file under CPython, for scipy-tests' memory trace: 
 __all__ = ["minimize", "minimize_scalar", "OptimizeResult", "OptimizeWarning", "approx_fprime", "line_search",
            "brent", "golden", "bracket", "fminbound", "fmin", "fmin_bfgs", "fmin_cg", "fmin_l_bfgs_b", "rosen",
            "rosen_der", "rosen_hess", "rosen_hess_prod", "BracketError", "LineSearchWarning", "LbfgsInvHessProduct",
-           "Bounds"]
+           "Bounds", "brentq", "brenth", "bisect", "ridder", "RootResults", "linear_sum_assignment"]
 
 
 def _unsupported(what):
@@ -4247,6 +4253,514 @@ def minimize_scalar(fun, bracket=None, bounds=None, args=(), method=None, tol=No
     return res
 
 line_search = line_search_wolfe2
+
+
+# ---------------------------------------------------------------- scalar root finders: brentq, brenth, bisect, ridder
+#
+# Written for Sagebrush from the literature, and matched to SciPy 1.18.1 by its behaviour alone (its results,
+# iteration and call counts, messages): brentq is Brent's zero procedure (R. P. Brent, "Algorithms for Minimization
+# without Derivatives", 1973, ch. 4), brenth the same procedure with the inverse quadratic step replaced by the
+# zero of the rational interpolant (x - r)/(p x + q) through the three points (Bus and Dekker, 1975), bisect plain
+# bisection, and ridder Ridders' exponential step (C. J. F. Ridders, IEEE Trans. Circuits Syst. 26, 1979) from the
+# bracket's midpoint, kept half a tolerance inside the bracket.  Brent's and Ridders' steps are computed in their own
+# arithmetic, not SciPy's: a root can differ from SciPy's in its last bits (always within xtol + rtol*|x| of a sign
+# change), and then, rarely, the count of iterations.
+
+_ECONVERGED, _ESIGNERR, _ECONVERR, _EVALUEERR, _EINPROGRESS = 0, -1, -2, -3, 1
+_ROOT_FLAGS = {_ECONVERGED: "converged", _ESIGNERR: "sign error", _ECONVERR: "convergence error",
+               _EVALUEERR: "value error", _EINPROGRESS: "No error"}
+_ROOT_RTOL = 4 * np.finfo(float).eps
+
+
+class RootResults(OptimizeResult):
+    """A scalar root finder's result: root, iterations, function_calls,
+    converged, flag (a message) and method."""
+
+    def __init__(self, root, iterations, function_calls, flag, method):
+        self.root = root
+        self.iterations = iterations
+        self.function_calls = function_calls
+        self.converged = flag == _ECONVERGED
+        self.flag = _ROOT_FLAGS.get(flag, flag)
+        self.method = method
+
+
+def _root_complex_real(v):
+    # (a NumPy complex scalar read as a double: its real part, with NumPy's ComplexWarning, as SciPy reads it)
+    warnings.warn("Casting complex values to real discards the imaginary part", np.exceptions.ComplexWarning, stacklevel=4)
+    return float(v.real)
+
+
+def _root_real(v):
+    # (an endpoint, xtol or rtol as SciPy's C layer reads a double: anything float() takes except text and Python
+    # complex numbers, a NumPy complex scalar by its real part; the rest (None, a list, an array of more than one
+    # element, an int too large for a double) is its RuntimeError)
+    if isinstance(v, np.complexfloating):
+        return _root_complex_real(v)
+    if v is None or isinstance(v, (str, bytes, list, tuple, dict, complex)) or (
+            isinstance(v, np.ndarray) and (v.ndim or v.dtype.kind == "c")):
+        raise RuntimeError("Unable to parse arguments")
+    try:
+        return float(v)
+    except (TypeError, ValueError, OverflowError):
+        raise RuntimeError("Unable to parse arguments") from None
+
+
+def _root_flag(v):
+    # (full_output and disp as SciPy's C layer reads an int: a Python int or bool, or an object with __index__; not
+    # None, a float or NumPy's bool)
+    if isinstance(v, np.bool_):
+        raise RuntimeError("Unable to parse arguments")
+    try:
+        return _operator_index(v)
+    except TypeError:
+        raise RuntimeError("Unable to parse arguments") from None
+
+
+def _sgn(v):
+    # (the sign of a function value, -1, 0 or 1: signs are compared, never products, which underflow to 0 for values
+    # like 1e-200)
+    return (v > 0) - (v < 0)
+
+
+def _ieee_div(p, q):
+    # (p / q as C divides doubles: by zero, an infinity of the quotient's sign, or NaN for 0/0)
+    if q == 0:
+        if p == 0 or p != p:
+            return float("nan")
+        return copysign(float("inf"), p) * copysign(1.0, q)
+    return p / q
+
+
+def _root_value(v):
+    # (f's value as a double: an array of more than one element is NumPy's TypeError, other non-numbers SciPy's)
+    if type(v) is float:
+        return v
+    if isinstance(v, np.ndarray) and v.ndim:
+        raise TypeError("only 0-dimensional arrays can be converted to Python scalars")
+    if isinstance(v, np.complexfloating):
+        return _root_complex_real(v)
+    if v is None or isinstance(v, (complex, str, bytes, list, tuple, dict)):
+        raise TypeError("must be real number, not %s" % type(v).__name__)
+    return float(v)
+
+
+def _root_setup(f, a, b, args, xtol, rtol, maxiter, full_output, disp):
+    if xtol <= 0:
+        raise ValueError("xtol too small (%g <= 0)" % xtol)
+    if rtol < _ROOT_RTOL:
+        raise ValueError("rtol too small (%g < %g)" % (rtol, _ROOT_RTOL))
+    maxiter = _operator_index(maxiter)
+    if maxiter < 0:
+        raise ValueError("maxiter must be >= 0")
+    if maxiter > 2147483647:
+        raise RuntimeError("Unable to parse arguments")
+    if not isinstance(args, tuple):
+        args = (args,)
+    a, b = _root_real(a), _root_real(b)
+    xtol, rtol = _root_real(xtol), _root_real(rtol)
+    _root_flag(full_output), _root_flag(disp)
+    counter = [0]
+
+    def g(x):
+        counter[0] += 1
+        v = f(x, *args)
+        if np.isnan(v):
+            raise ValueError("The function value at x=%s is NaN; solver cannot continue." % x)
+        return _root_value(v)
+    return g, a, b, xtol, rtol, maxiter, counter
+
+
+def _root_finish(x, iterations, counter, flag, method, full_output, disp):
+    if disp and flag != _ECONVERGED:
+        raise RuntimeError("Failed to converge after %d iterations." % iterations)
+    if full_output:
+        return x, RootResults(root=x, iterations=iterations, function_calls=counter[0], flag=flag, method=method)
+    return x
+
+
+def _brent_zero(f, a, b, xtol, rtol, maxiter, hyperbolic):
+    # Brent's zero: b the best estimate, c the point across the root from it, a the previous b; each step tries
+    # secant or inverse quadratic (or hyperbolic) interpolation and falls back to bisection when the step is not
+    # small enough. The tolerance is (xtol + rtol*|b|)/2 on half the bracket, so the bracket ends within
+    # xtol + rtol*|b|.  Returns (root, iterations, flag).
+    fa, fb = f(a), f(b)
+    if _sgn(fa) * _sgn(fb) > 0:
+        raise ValueError("f(a) and f(b) must have different signs")
+    if fa == 0:
+        return a, 0, _ECONVERGED
+    if fb == 0:
+        return b, 0, _ECONVERGED
+    c, fc = a, fa
+    d = e = b - a
+    it = 0
+    while it < maxiter:
+        it += 1
+        if (fb > 0) == (fc > 0):
+            c, fc = a, fa
+            d = e = b - a
+        if abs(fc) < abs(fb):
+            a, b, c = b, c, b
+            fa, fb, fc = fb, fc, fb
+        tol = (xtol + rtol * abs(b)) / 2
+        m = 0.5 * (c - b)
+        if fb == 0 or abs(m) < tol:
+            return b, it, _ECONVERGED
+        if abs(e) < tol or abs(fa) <= abs(fb):
+            d = e = m
+        else:
+            s = fb / fa
+            if a == c:
+                p, q = 2 * m * s, 1 - s
+            elif not hyperbolic:
+                q, r = fa / fc, fb / fc
+                p = s * (2 * m * q * (q - r) - (b - a) * (r - 1))
+                q = (q - 1) * (r - 1) * (s - 1)
+            else:
+                # (the step is -p/q: the zero of the interpolant (x - r)/(p x + q) through the three points, from
+                # the divided differences at b)
+                dpre, dblk = (fa - fb) / (a - b), (fc - fb) / (c - b)
+                p, q = fb * (fc - fa), fc * dpre - fa * dblk
+            if p > 0:
+                q = -q
+            else:
+                p = -p
+            s, e = e, d
+            if 2 * p < 3 * m * q - abs(tol * q) and p < abs(0.5 * s * q):
+                d = p / q
+            else:
+                d = e = m
+        a, fa = b, fb
+        b += d if abs(d) > tol else (tol if m > 0 else -tol)
+        fb = f(b)
+    return b, it, _ECONVERR
+
+
+def _bisect(f, a, b, xtol, rtol, maxiter):
+    fa, fb = f(a), f(b)
+    if _sgn(fa) * _sgn(fb) > 0:
+        raise ValueError("f(a) and f(b) must have different signs")
+    if fa == 0:
+        return a, 0, _ECONVERGED
+    if fb == 0:
+        return b, 0, _ECONVERGED
+    dm = b - a
+    it = 0
+    while it < maxiter:
+        it += 1
+        dm *= 0.5
+        xm = a + dm
+        fm = f(xm)
+        if _sgn(fm) * _sgn(fa) >= 0:
+            a = xm
+        if fm == 0 or abs(dm) < xtol + rtol * abs(xm):
+            return xm, it, _ECONVERGED
+    return a, it, _ECONVERR
+
+
+def _ridder(f, a, b, xtol, rtol, maxiter):
+    # Ridders: through the ends and the midpoint, f times an exponential is a straight line; its zero is the next
+    # point, kept half a tolerance inside the bracket; the bracket is then the smallest that still changes sign
+    fa, fb = f(a), f(b)
+    if _sgn(fa) * _sgn(fb) > 0:
+        raise ValueError("f(a) and f(b) must have different signs")
+    if fa == 0:
+        return a, 0, _ECONVERGED
+    if fb == 0:
+        return b, 0, _ECONVERGED
+    x = a
+    it = 0
+    while it < maxiter:
+        it += 1
+        dm = 0.5 * (b - a)
+        xm = a + dm
+        fm = f(xm)
+        if fm == 0:
+            return xm, it, _ECONVERGED
+        r = fm / fa
+        # (a zero square root, when fm/fa and fb/fa underflow or fa is infinite, divides as C does: a NaN or
+        # infinite step, kept inside the bracket below)
+        dn = _ieee_div((1.0 if fb > fa else -1.0) * (1.0 if fa > 0 else -1.0) * dm * r, sqrt(r * r - fb / fa))
+        lim = abs(dm) - 0.5 * (xtol + rtol * abs(x))
+        step = abs(dn) if abs(dn) < lim else lim
+        # (a NaN step, from an infinite value, goes the whole way toward a, as SciPy's does)
+        x = xm - (-step if dn < 0 else step)
+        fx = f(x)
+        if _sgn(fx) * _sgn(fm) < 0:
+            a, fa, b, fb = x, fx, xm, fm
+        elif _sgn(fx) * _sgn(fa) < 0:
+            b, fb = x, fx
+        else:
+            a, fa = x, fx
+        if fx == 0 or abs(b - a) < xtol + rtol * abs(x):
+            return x, it, _ECONVERGED
+    return x, it, _ECONVERR
+
+
+def brentq(f, a, b, args=(), xtol=2e-12, rtol=_ROOT_RTOL, maxiter=100, full_output=False, disp=True):
+    """A root of f in [a, b], where f(a) and f(b) differ in sign: Brent's
+    method (secant and inverse quadratic interpolation, safeguarded by
+    bisection).  The root is within xtol + rtol*|root| of a sign change of f."""
+    g, a, b, xtol, rtol, maxiter, n = _root_setup(f, a, b, args, xtol, rtol, maxiter, full_output, disp)
+    x, it, flag = _brent_zero(g, a, b, xtol, rtol, maxiter, False)
+    return _root_finish(x, it, n, flag, "brentq", full_output, disp)
+
+
+def brenth(f, a, b, args=(), xtol=2e-12, rtol=_ROOT_RTOL, maxiter=100, full_output=False, disp=True):
+    """A root of f in [a, b], where f(a) and f(b) differ in sign: Brent's
+    method with hyperbolic extrapolation in place of inverse quadratic
+    interpolation."""
+    g, a, b, xtol, rtol, maxiter, n = _root_setup(f, a, b, args, xtol, rtol, maxiter, full_output, disp)
+    x, it, flag = _brent_zero(g, a, b, xtol, rtol, maxiter, True)
+    return _root_finish(x, it, n, flag, "brenth", full_output, disp)
+
+
+def bisect(f, a, b, args=(), xtol=2e-12, rtol=_ROOT_RTOL, maxiter=100, full_output=False, disp=True):
+    """A root of f in [a, b], where f(a) and f(b) differ in sign, by
+    bisection."""
+    g, a, b, xtol, rtol, maxiter, n = _root_setup(f, a, b, args, xtol, rtol, maxiter, full_output, disp)
+    x, it, flag = _bisect(g, a, b, xtol, rtol, maxiter)
+    return _root_finish(x, it, n, flag, "bisect", full_output, disp)
+
+
+def ridder(f, a, b, args=(), xtol=2e-12, rtol=_ROOT_RTOL, maxiter=100, full_output=False, disp=True):
+    """A root of f in [a, b], where f(a) and f(b) differ in sign: Ridders'
+    method."""
+    g, a, b, xtol, rtol, maxiter, n = _root_setup(f, a, b, args, xtol, rtol, maxiter, full_output, disp)
+    x, it, flag = _ridder(g, a, b, xtol, rtol, maxiter)
+    return _root_finish(x, it, n, flag, "ridder", full_output, disp)
+
+
+_NO_ARRAY_METHOD = object()
+
+
+def _assignment_array(value):
+    # SciPy requests doubles, but a provider can return another dtype.
+    # Keep that array for the safe-cast check (or a nested row's cast).
+    if isinstance(value, np.ndarray):
+        return value
+    if isinstance(value, memoryview) and value.ndim > 1:
+        return np.asarray(value)
+    if not isinstance(value, (np.generic, int, float, complex, str, bytes)):
+        method = getattr(value, "__array__", _NO_ARRAY_METHOD)
+        if method is not _NO_ARRAY_METHOD:
+            a = method(np.dtype(float))
+            if not isinstance(a, np.ndarray):
+                raise ValueError("object __array__ method not producing an array")
+            return a
+
+
+class _AssignmentInput:
+    # As in asarray(cost, dtype=float), discover the common shape before
+    # converting any cells. Keep arrays whole for NumPy's casts, and
+    # ranges compact until the fill. Going through an object array loses
+    # complex rows' dtype and materializes every integer in a range.
+    def __init__(self):
+        self.parts = []
+        self.retained = 0
+        self.ragged = False
+
+    def admit(self, extra):
+        # Part references with list slack, arrays returned by providers
+        # (data and headers), and fixed scratch for conversion.
+        _admit(16 * len(self.parts) + self.retained + extra + 8192, "linear_sum_assignment's input")
+
+    def discover(self, x, depth=0):
+        if depth:
+            a = _assignment_array(x)
+            if a is not None:
+                # A 0-d provider contributes the original scalar to the fill.
+                if a.ndim and a is not x:
+                    self.retained += 192 + a.nbytes
+                    self.admit(16)
+                self.parts.append(a if a.ndim else x)
+                return a.shape
+        if isinstance(x, (range, bytearray, memoryview, _array)):
+            self.parts.append(x)
+            return x.shape if isinstance(x, memoryview) else (len(x),)
+        if (isinstance(x, (str, bytes, np.generic, dict)) or
+                not hasattr(type(x), "__len__") or not hasattr(type(x), "__getitem__")):
+            self.parts.append(x)
+            return ()
+        if depth == 64:  # NumPy's maximum rank, including self-referential lists
+            raise ValueError("setting an array element with a sequence. The requested array would exceed "
+                             "the maximum number of dimension of 64.")
+        self.admit(16 * len(x))
+        shape = None
+        for item in x:
+            dims = self.discover(item, depth + 1)
+            if shape is None:
+                shape = dims
+            elif shape != dims:
+                self.ragged = True
+                while shape != dims[:len(shape)]:
+                    shape = shape[:-1]
+        return (len(x),) + (shape or ())
+
+    def values(self):
+        for part in self.parts:
+            if isinstance(part, np.ndarray):
+                yield from np.asarray(part, dtype=float).flat
+            elif isinstance(part, memoryview) and part.ndim == 0:
+                yield float(part)
+            elif isinstance(part, memoryview) and part.format == "c":
+                for b in part:
+                    try:
+                        yield float(b)
+                    except ValueError:
+                        raise ValueError("could not convert string to float: np.bytes_(%r)" % b) from None
+            elif isinstance(part, _array) and part.typecode in "uw":
+                yield from (float(np.str_(c)) for c in part)
+            elif isinstance(part, (range, bytearray, memoryview, _array)):
+                yield from map(float, part)
+            else:
+                try:
+                    value = float(part) if part is not None else float("nan")
+                except (TypeError, ValueError):
+                    if not isinstance(part, (str, bytes, dict)) and hasattr(type(part), "__getitem__"):
+                        raise ValueError("setting an array element with a sequence.") from None
+                    raise
+                yield value
+
+
+def _assignment_matrix(cost):
+    a = _assignment_array(cost)
+    if a is not None:
+        if a.dtype.kind in "biuf" and a.dtype.itemsize <= 8:
+            if a is not cost and a.dtype != np.dtype(float):
+                _admit(a.nbytes + 8 * a.size, "linear_sum_assignment's input")
+            return np.asarray(a, dtype=float)
+        dtype, ndim = repr(a.dtype), a.ndim
+    elif isinstance(cost, memoryview) and cost.format == "c":
+        dtype, ndim = "dtype('S1')", cost.ndim
+    elif isinstance(cost, _array) and cost.typecode in "uw":
+        dtype, ndim = "dtype('<U1')", 1
+    else:
+        data = _AssignmentInput()
+        shape = data.discover(cost)
+        if data.ragged:
+            raise ValueError("setting an array element with a sequence. The requested array has an inhomogeneous shape after "
+                             "%d dimensions. The detected shape was %r + inhomogeneous part." % (len(shape), shape))
+        size = 1
+        for n in shape:
+            size *= n
+        # fromiter's floats and result, plus a row cast. Even empty
+        # rows must be cast (a complex one still gives ComplexWarning).
+        data.admit(56 * size)
+        return np.fromiter(data.values(), dtype=float, count=size or -1).reshape(shape)
+    raise TypeError("Cannot cast %s from %s to dtype('float64') according to the rule 'safe'"
+                    % ("array data" if ndim else "scalar", dtype))
+
+
+def linear_sum_assignment(*args, **kwargs):
+    """linear_sum_assignment(cost_matrix, maximize=False)
+
+    Return sorted row indices and corresponding column indices for a
+    minimum-cost assignment, or maximum-cost if maximize is true. Each
+    index on the smaller side of a rectangular matrix is matched once.
+    """
+    # SciPy's C argument parser counts keywords too, and truth-tests
+    # maximize before converting the cost matrix.
+    nargs = len(args) + len(kwargs)
+    if nargs > 2:
+        raise TypeError("function takes at most 2 arguments (%d given)" % nargs)
+    if not args and "cost_matrix" not in kwargs:
+        raise TypeError("function missing required argument 'cost_matrix' (pos 1)")
+    if args and "cost_matrix" in kwargs:
+        raise TypeError("argument for function given by name ('cost_matrix') and position (1)")
+    cost = args[0] if args else kwargs.pop("cost_matrix")
+    maximize = args[1] if len(args) == 2 else kwargs.pop("maximize", False)
+    if kwargs:
+        # The same CPython keyword spelling hints as the C constructors.
+        from hashlib import _suggestion
+        key = next(iter(kwargs))
+        hint = _suggestion(key, ("cost_matrix", "maximize"))
+        raise TypeError("this function got an unexpected keyword argument '%s'%s" % (key, hint))
+    if isinstance(maximize, np.ndarray) and not maximize.size:
+        raise ValueError("The truth value of an empty array is ambiguous. Use `array.size > 0` to check that an array is not empty.")
+    maximize = bool(maximize)
+
+    matrix = _assignment_matrix(cost)
+    if matrix.ndim != 2:
+        raise ValueError("expected a matrix (2-D array), got a %d array" % matrix.ndim)
+    nr, nc = matrix.shape
+    if not nr or not nc:
+        return np.empty(0, dtype=np.int64), np.empty(0, dtype=np.int64)
+
+    # Array, list of floats and transposition, plus row headers,
+    # search vectors (including replacements), matches and outputs.
+    _admit(56 * nr * nc + 384 * (nr + nc) + 4096, "linear_sum_assignment's working memory")
+    costs = matrix.tolist()
+    inf = float("inf")
+    invalid = False
+    for row in costs:
+        for j, value in enumerate(row):
+            if maximize:
+                value = -value
+            row[j] = value
+            if value != value or value == -inf:
+                invalid = True
+    if invalid:
+        raise ValueError("matrix contains invalid numeric entries")
+    tall = nr > nc
+    if tall:
+        costs = [[row[j] for row in costs] for j in range(nc)]
+        nr, nc = nc, nr
+
+    # Rectangular Jonker-Volgenant without initialization (Crouse, 2016).
+    # Grow a shortest augmenting path from each new row. The scan order
+    # matters even for columns of equal cost: start backwards, prefer the
+    # last free column at the minimum, and fill each hole from the end.
+    u = [0.0] * nr
+    v = [0.0] * nc
+    col_for_row = [-1] * nr
+    row_for_col = [-1] * nc
+    parent = [-1] * nc
+    for root in range(nr):
+        remaining = list(range(nc - 1, -1, -1))
+        distance = [inf] * nc
+        visited = []
+        i = root
+        length = 0.0
+        while True:
+            best = inf
+            row = costs[i]
+            for k, j in enumerate(remaining):
+                candidate = length + row[j] - u[i] - v[j]
+                if candidate < distance[j]:
+                    distance[j] = candidate
+                    parent[j] = i
+                if distance[j] < best or (distance[j] == best and row_for_col[j] == -1):
+                    best = distance[j]
+                    pos = k
+            if best == inf:
+                raise ValueError("cost matrix is infeasible")
+            length = best
+            j = remaining[pos]
+            visited.append(j)
+            remaining[pos] = remaining[-1]
+            remaining.pop()
+            i = row_for_col[j]
+            if i == -1:
+                break
+
+        # Update duals along the search tree, then flip the path back
+        # from the free column to the root.
+        u[root] += length
+        for col in visited:
+            r = row_for_col[col]
+            if r != -1:
+                u[r] += length - distance[col]
+            v[col] -= length - distance[col]
+        while j != -1:
+            i = parent[j]
+            row_for_col[j] = i
+            j, col_for_row[i] = col_for_row[i], j
+
+    if tall:
+        rows = [j for j, i in enumerate(row_for_col) if i != -1]
+        return np.array(rows, dtype=np.int64), np.array([row_for_col[j] for j in rows], dtype=np.int64)
+    return np.arange(nr, dtype=np.int64), np.array(col_for_row, dtype=np.int64)
 
 
 try:

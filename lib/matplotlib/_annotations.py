@@ -68,7 +68,9 @@ def _coords(c, size_pt, textcoords):
 _CURVE_PARAMS = ("head_length", "head_width", "widthA", "widthB", "lengthA", "lengthB", "angleA", "angleB", "scaleA", "scaleB")
 _STYLES = {
     "arrowstyle": ("- <- -> <-> <|- -|> <|-|> ]- -[ ]-[ |-| ]-> <-[ simple fancy wedge",
-                   {"simple": ("ArrowStyle.Simple", ("head_length", "head_width", "tail_width"))}),
+                   {"simple": ("ArrowStyle.Simple", ("head_length", "head_width", "tail_width")),
+                  "fancy": ("ArrowStyle.Fancy", ("head_length", "head_width", "tail_width")),
+                  "wedge": ("ArrowStyle.Wedge", ("tail_width", "shrink_factor"))}),
     "connectionstyle": ("arc3 angle3 angle arc bar", {"arc3": ("ConnectionStyle.Arc3", ("rad",))}),
     "boxstyle": ("square circle ellipse larrow rarrow darrow round round4 sawtooth roundtooth",
                  {"square": ("BoxStyle.Square", ("pad",)), "round": ("BoxStyle.Round", ("pad", "rounding_size"))}),
@@ -87,6 +89,7 @@ def _style(s, what, supported):
         raise NotImplementedError("a %s object is not implemented in Sagebrush; give the style as a string, such as %s"
                                   % (what, {"arrowstyle": "'->'", "connectionstyle": "'arc3,rad=0.2'"}.get(what, "'round,pad=0.3'")))
     name, *rest = [p.strip() for p in s.split(",")]
+    name = name.lower()  # (a style's name in any case, as matplotlib's)
     names, classes = _STYLES[what]
     if name not in names.split():
         raise ValueError("Unknown style: %r" % s)
@@ -206,6 +209,7 @@ def _paint(props, what):
         from matplotlib.pyplot import rcParams
         lw = float(rcParams.get("patch.linewidth", 1.0))
     ls = props.pop("linestyle", props.pop("ls", "-"))
+    dash = props.pop("_dash", None)  # (a FancyArrowPatch's own, scaled by its width: patches._patch_dashes)
     # (no line: no stroke, its width still where the head is placed, as matplotlib's)
     no_line = isinstance(ls, str) and ls.strip().lower() in ("none", "")
     alpha = props.pop("alpha", None)
@@ -213,8 +217,18 @@ def _paint(props, what):
     if extra:
         raise NotImplementedError("%s: not implemented in Sagebrush: %s" % (what, ", ".join(extra)))
     none = lambda c: c is None or (isinstance(c, str) and c.lower() == "none")
-    return {"fc": None if none(fc) else to_color(fc), "ec": None if none(ec) or not lw or no_line else to_color(ec),
-            "lw": float(lw or 0) * PT, "dash": DASHES.get(ls), "alpha": alpha}
+
+    def own_alpha(c):
+        # (an RGBA color's own alpha, as matplotlib draws it: overridden by the patch's alpha when that is set;
+        # 'none' and an alpha of 0 draw nothing)
+        if isinstance(c, (tuple, list)) and len(c) == 4:
+            return 1.0 if alpha is not None else float(c[3])
+        return 1.0
+    fa, ea = (None if none(c) else own_alpha(c) for c in (fc, ec))
+    return {"fc": None if none(fc) or fa == 0 else to_color(fc),
+            "ec": None if none(ec) or not lw or no_line or ea == 0 else to_color(ec),
+            "fa": fa, "ea": ea,
+            "lw": float(lw or 0) * PT, "dash": dash if dash is not None else DASHES.get(ls), "alpha": alpha}
 
 
 def _arrow_options(props, end, size_pt):
@@ -244,7 +258,8 @@ def _arrow_options(props, end, size_pt):
         else:  # (not reached: _style refused it)
             raise NotImplementedError("the arrowstyle %r is not implemented in Sagebrush" % name)
         a.update(shrinkA=float(props.pop("shrinkA", 2)) * PT, shrinkB=float(props.pop("shrinkB", 2)) * PT)
-    a.update(_paint(props, "arrowprops"), end=end, ms=ms * PT, rad=float(rad), relpos=tuple(relpos))
+    quiet0 = props.pop("_quiet0", False)
+    a.update(_paint(props, "arrowprops"), end=end, ms=ms * PT, rad=float(rad), relpos=tuple(relpos), quiet0=quiet0)
     return a
 
 
@@ -483,8 +498,12 @@ def _turned_box(t, p, w, rot):
 
 def _paint_svg(a, fill):
     s = ' fill="%s"' % _esc(a["fc"]) if fill and a["fc"] else ' fill="none"'
+    if fill and a["fc"] and a.get("fa") is not None and a["fa"] < 1:
+        s += ' fill-opacity="%s"' % _fmt(a["fa"])  # (an RGBA face color's own alpha)
     if a["ec"]:
         s += ' stroke="%s" stroke-width="%s"' % (_esc(a["ec"]), _fmt(a["lw"]))
+        if a.get("ea") is not None and a["ea"] < 1:
+            s += ' stroke-opacity="%s"' % _fmt(a["ea"])  # (an RGBA edge color's own alpha)
         if a["dash"]:
             s += ' stroke-dasharray="%s"' % a["dash"]
     if a["alpha"] is not None:
@@ -575,7 +594,16 @@ def _arrow_paths(a, P, ext, rect, string):
     if begin or endh:
         hl, hw = a["head_length"] * ms, a["head_width"] * ms
         hd = math.hypot(hl, hw)
-        cos_t, sin_t = hl / hd, hw / hd
+        if hd == 0:
+            # (a head of no size (mutation_scale 0): matplotlib's NumPy warnings for its 0/0, and no head drawn)
+            if not a.get("quiet0"):  # (a FancyArrowPatch's were given when it was added)
+                import warnings
+                for _ in range(2):
+                    warnings.warn("invalid value encountered in scalar divide", RuntimeWarning, stacklevel=2)
+            begin = endh = False
+            cos_t = sin_t = 0.0
+        else:
+            cos_t, sin_t = hl / hd, hw / hd
         if begin and (ax0, ay0) != (cx, cy):
             v, dA = _wedge(cx, cy, ax0, ay0, hd, cos_t, sin_t, lw)
             paths.append(v)

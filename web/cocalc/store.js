@@ -16,7 +16,8 @@
 // notebook's applyRemote, through subscribe(), which keeps carets and a running cell's output); otherwise the state
 // becomes "diskChanged" and the page asks (S3).  A version is compared only for equality: size, mtime and inode.
 import { fromFile, toIpynb } from "../notebook/ipynb.js";
-import { accountOf, HistoryRecorder } from "./history-recorder.js";
+import { accountOf, HistoryRecorder, saving } from "./history-recorder.js";
+import { InputJournal } from "./input-journal.js";
 import { placeholderShape, RECOVERY_KEEP_MS } from "./drafts.js";
 
 /** Sagebrush's own limit on a notebook it opens from a project (the service reads any size). */
@@ -112,7 +113,7 @@ export class CocalcProjectStore {
   }
 
   // The page opens TimeTravel asynchronously. A switch or sign-out can win that race.
-  attachHistory(ready) {
+  attachHistory(ready, root) {
     if (!this.writes || this.closed) return;
     this.detachHistory();
     this.historyReady = ready;
@@ -124,12 +125,30 @@ export class CocalcProjectStore {
         onNotice: (notice) => { if (this.recorder === recorder) this.historyStatus?.(true, notice); },
       });
       this.recorder = recorder;
+      // History can finish opening during a lapse. Start with the notice
+      // once this notebook is writable, including on a later reconnect.
+      if (root) {
+        if (recorder.writable()) recorder.input = new InputJournal(recorder, root);
+        this.offInput = this.onState(() => {
+          const active = recorder.writable();
+          if (active === !!recorder.input) return;
+          if (active) {
+            recorder.input = new InputJournal(recorder, root);
+            this.historyStatus?.(true, recorder.notice);
+          } else {
+            recorder.input.flush();
+            recorder.input.close();
+            recorder.input = null;
+          }
+        });
+      }
       this.historyStatus?.(true);
     }).catch(() => {});
   }
   detachHistory() {
     this.historyReady = null;
     // A switch never waits for the background seal.
+    this.offInput?.(); this.offInput = null;
     this.recorder?.retire();
     this.recorder = null;
     this.historyStatus?.(false);
@@ -154,10 +173,10 @@ export class CocalcProjectStore {
       if (strict) {
         this.env.clearTimeout(timer);
         timeout = deadline(this.env.historySealMs ?? 10_000);
-      } else if (this.pending || this.inflight) {
+      } else if (saving(this)) {
         if (!recorder.writable()) return;
         await recorder.waitForSave(timeout);
-        if (!recorder.writable() || this.pending || this.inflight) return;
+        if (!recorder.writable() || saving(this)) return;
       }
       await Promise.race([recorder.seal(), timeout]);
     } catch { return unsaved(); }
@@ -293,12 +312,18 @@ export class CocalcProjectStore {
     // This snapshot supersedes the refusal, including an explicit Overwrite.
     this.refusedDoc = null;
     // (the queued document's save is here, or a newer one's: it isn't held apart any more)
-    if (this.queuedDoc != null && this.queuedStamp <= st) this.queuedDoc = null;
+    const dequeued = this.queuedDoc != null && this.queuedStamp <= st;
+    if (dequeued) this.queuedDoc = null;
     const text = toIpynb(doc);
     // (nothing edited since the last save: nothing is sent, so merely opening a notebook never rewrites it: annex D2.
     //  After a write of ours, a document other than the one written is sent all the same: the notebook asks for its
     //  saves one after another, so edits made while a write was out are counted before their document is asked for)
-    if (this.editGen <= this.savedGen && !this.pending && !this.inflight && (!this.wrote || this.matchesDisk(text))) return Promise.resolve("saved");
+    // (a queued duplicate answered so is still news: a listener waiting for the queue to clear hears it (history-recorder
+    //  waitForSave, Codex reviews), even while the page is asked about the disk, when the state itself doesn't change)
+    if (this.editGen <= this.savedGen && !this.pending && !this.inflight && (!this.wrote || this.matchesDisk(text))) {
+      if (dequeued) { if (this.asking && this.state === this.asking) this.emitState(); else this.restoreState(); }
+      return Promise.resolve("saved");
+    }
     this.keepDraft(doc);
     this.pending = { doc, text, gen: this.lastDocGen };
     // (already asking or held: the edit is kept, and the answer is at once the same question; the file gone: kept, and
@@ -445,6 +470,8 @@ export class CocalcProjectStore {
     // Permission may change without a reconnect. Keep the newest snapshot in
     // the queue even when its predecessor is still on the wire.
     if (this.runOnly && (this.pending || this.inflight || this.waiters.length)) {
+      // A capability refresh can revoke access without changing the session epoch.
+      if (this.writes && this.inflight) this.inflight.accessLost = true;
       this.verifyBeforeRetry = true;
       if (this.pending || this.queuedDoc || this.refusedDoc) {
         this.pending ??= { doc: this.lastDoc, gen: this.lastDocGen };
@@ -495,7 +522,7 @@ export class CocalcProjectStore {
       // (after a transport error or a host change, re-read first: annex §1.8, D3)
       const at = this.placement(), moves = this.moves, visit = this.visit;
       let r, ticket = ++this.readSeq;
-      try { r = await this.files.read(this.path); } catch (e) { this.inflight = null; return this.writeFailed(e, text, gen, answers, epoch); }
+      try { r = await this.files.read(this.path); } catch (e) { return this.writeFailed(e, text, gen, answers, epoch); }
       if (this.closed) return;
       if (answers !== this.answers) { this.inflight = null; return this.pump(true); }
       if (this.runOnly || epoch !== this.epoch || (!this.writes && (this.asking || this.pending))) {
@@ -529,16 +556,17 @@ export class CocalcProjectStore {
       }
       if (disk === text) { this.inflight = null; this.diskText = text; this.diskSha = r.sha256; this.diskKey = versionKey(r.version); this.hostChanged = false; this.lastError = null; this.wrote = true; return this.landed(gen, "saved"); }
       // (never a compare-and-swap against no checksum: fail closed, keep the edit, and try again later)
-      if (!r.sha256) { this.inflight = null; return this.writeFailed(Object.assign(new Error("the project didn't give the file's checksum"), { code: "OFFLINE" }), text, gen, answers); }
+      if (!r.sha256) return this.writeFailed(Object.assign(new Error("the project didn't give the file's checksum"), { code: "OFFLINE" }), text, gen, answers);
       this.diskText = disk; this.diskKey = versionKey(r.version); this.diskSha = r.sha256;
       this.hostChanged = false;
     }
     const at = this.placement(), moves = this.moves;
+    // The write starts with current access, even if verification crossed a refresh.
+    if (this.inflight.accessLost) this.inflight.accessLost = false;
     let reply;
     try {
       reply = await this.files.writeIfUnchanged(this.path, new TextEncoder().encode(text), this.diskSha);
     } catch (e) {
-      this.inflight = null;
       if (answers === this.answers && e?.code === "OFFLINE") this.lostWrite = text;
       return this.writeFailed(e, text, gen, answers, epoch);
     }
@@ -603,6 +631,8 @@ export class CocalcProjectStore {
   // (`answers`: the page's answers when the write began; one given since (Reload discarded this edit, or Overwrite sent
   //  a newer one) means this outcome decides nothing: a Codex review)
   async writeFailed(e, text, gen, answers, epoch = this.epoch) {
+    const accessLost = this.inflight?.accessLost;
+    this.inflight = null;
     if (this.closed) return;
     const code = e?.code;
     // A service delay applies even if the snapshot was superseded or access was revoked.
@@ -615,7 +645,7 @@ export class CocalcProjectStore {
     // A late failure must not pause a new session or replace a poll's question.
     // A conflict re-read can still bring a newer disk version to that question.
     if (this.runOnly || (this.writes && this.state === "missing") || (this.asking && code !== "CONFLICT" && code !== "NOT_FOUND") ||
-        (epoch !== this.epoch && !this.paused && (code === "AUTH_LAPSED" || code === "ARCHIVED"))) {
+        ((accessLost || epoch !== this.epoch) && !this.paused && (code === "AUTH_LAPSED" || code === "ARCHIVED"))) {
       this.requeue(text, gen); this.verifyBeforeRetry = true;
       return this.pump(true);
     }
@@ -922,7 +952,11 @@ export class CocalcProjectStore {
     }
     return this.lastDoc ?? null;
   }
-  hasUnsaved() { return this.editGen > this.savedGen || this.running > 0 || !!this.typing || this.pending !== null || this.inflight !== null || this.refusedDoc != null; }
+  hasUnsaved() {
+    // Reload discarded this edit. Restoring write access before its reply must leave the page clean.
+    const writing = this.inflight !== null && !(this.writes && this.inflight.dropped);
+    return this.editGen > this.savedGen || this.running > 0 || !!this.typing || this.pending !== null || writing || this.refusedDoc != null;
+  }
   /** Whether an edit refused here differs from the refusal shown (#6279): its title, language or cells; an edit undone
    *  again (the editor as it was opened) holds nothing to keep. */
   refusedEdited() {
@@ -1123,6 +1157,9 @@ export class CocalcProjectStore {
     if (this.asking) {
       let d = null;
       try { d = fromFile(this.name, text); } catch {}
+      if (d && text !== this.lastDisk?.text && text !== this.inflight?.text) {
+        this.recorder?.input?.outside(this.lastDisk?.text ?? this.diskText, text);
+      }
       if (text === this.diskText) this.diskKey = key;
       this.lastDisk = { text, key, sha256, doc: d };
       if (this.asking === "diskChanged") this.askProblem = "This file changed on disk again.";
@@ -1138,6 +1175,7 @@ export class CocalcProjectStore {
       // (never a silent reload of a file that isn't a notebook any more; M2's dialog offers Overwrite or a copy)
       return this.ask("diskChanged", "The file on disk can't be read as a notebook (changed in another program?).", { text, key, sha256, doc: null });
     }
+    this.recorder?.input?.outside(this.diskText, text);
     const hostChanged = this.hostChanged || (this.readPlacement !== null && this.placement() !== this.readPlacement);
     if (!this.hasUnsaved() && !hostChanged) {
       this.diskText = text; this.diskKey = key; this.diskSha = sha256; this.readPlacement = this.placement(); this.wrote = false;
@@ -1174,6 +1212,9 @@ export class CocalcProjectStore {
     if (this.asking) { if (this.state !== this.asking) this.setState(this.asking, this.askProblem, this.lastDisk ?? undefined); return; }
     this.setState(this.session?.caps?.write === false ? "readOnly" : this.hasUnsaved() ? "dirty" : "clean", notice ?? null);
   }
+
+  // (every state listener told of the state as it stands: a change that moves no state, as a queued save answered)
+  emitState() { for (const cb of [...this.stateListeners]) cb({ state: this.state, problem: this.problem }); }
 
   setState(state, problem = null, disk) {
     // (a draft that can't be kept stays said, beside whatever else is said, until one is kept again: a plan review finding)

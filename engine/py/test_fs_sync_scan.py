@@ -204,7 +204,7 @@ def test_bounds():
                     S._home_short(os.path.realpath(root)), word), e.message
         # at the bounds exactly: no stop (4 files, 7 entries)
         S.scan(S.refuse_overlap(root, []), limits={"files": 4, "entries": 7})
-        # thousands separators (board S1): "1,000", as §1.2 writes "200,000"
+        # thousands separators (the copy review's S1): "1,000", as §1.2 writes "200,000"
         many = tmp()
         try:
             tree(many, {"m/f%04d" % i: b"" for i in range(1001)})
@@ -221,7 +221,7 @@ def test_bounds():
 
 
 def test_one_handle_per_level():
-    # (sync-client F1) a folder with many subfolders: open handles stay one per level of the current path, so a low
+    # (the sync client review's F1) a folder with many subfolders: open handles stay one per level of the current path, so a low
     # descriptor limit doesn't make subfolders unreadable
     root = tmp()
     soft, hard = resource.getrlimit(resource.RLIMIT_NOFILE)
@@ -264,7 +264,7 @@ def test_hash_never_blocks():
 
 
 def test_open_root_checks_identity():
-    # (astra 1) LOCAL_DIR is opened component by component without following links, and must be the folder accepted
+    # (the correctness review 1) LOCAL_DIR is opened component by component without following links, and must be the folder accepted
     base = tmp()
     try:
         a, other = os.path.join(base, "a"), os.path.join(base, "other")
@@ -313,7 +313,7 @@ NOT_PLAIN = ("Stopped before planning: .sagebrushignore isn't a plain file (a li
 
 
 def test_ignore_file_read_safely():
-    # (astra 2, daybreak3 E3; §4.4's words) absent is no rules; anything else that isn't a plain readable file within
+    # (the correctness review 2, the hardening review E3; §4.4's words) absent is no rules; anything else that isn't a plain readable file within
     # the limits stops before planning (exit 1)
     cases = {"link": NOT_PLAIN, "dir": NOT_PLAIN, "fifo": NOT_PLAIN,
              "huge": "Stopped before planning: .sagebrushignore is over 1 MiB (the limit).",
@@ -376,7 +376,7 @@ def test_ignore_lines_at_a_read_boundary():
 
 
 def test_ignore_file_lines_and_stability():
-    # (astra a) lines are LF-separated, for the limit and for the rules alike: CRLF reads as LF, a lone CR is in its line
+    # (the correctness review a) lines are LF-separated, for the limit and for the rules alike: CRLF reads as LF, a lone CR is in its line
     root = tmp()
     try:
         tree(root, {"keep.txt": b"k", "a.log": b"x", "b.tmp": b"x", S.IGNORE_FILE: b"*.log\r\n*.tmp\r\n"})
@@ -388,7 +388,7 @@ def test_ignore_file_lines_and_stability():
         tree(root, {S.IGNORE_FILE: b"a.log\rb.tmp\n"})                       # a lone CR: one rule
         r = S.scan(S.refuse_overlap(root, []))
         assert "a.log" in r.files and "b.tmp" in r.files, sorted(r.files)
-        # (astra b) a change while it is read: refused before any rule is used
+        # (the correctness review b) a change while it is read: refused before any rule is used
         tree(root, {S.IGNORE_FILE: b"#" * 200000 + b"\n*.txt\n"})
         real_read, calls = os.read, [0]
 
@@ -407,7 +407,7 @@ def test_ignore_file_lines_and_stability():
             assert e.code == 1 and e.message == "Stopped before planning: .sagebrushignore couldn't be read (it changed while being read).", e.message
         finally:
             os.read = real_read
-        # (grader G11) a same-size rewrite between reads: only its times show it, and it still stops
+        # (the test review G11) a same-size rewrite between reads: only its times show it, and it still stops
         p = os.path.join(root, S.IGNORE_FILE)
         tree(root, {S.IGNORE_FILE: b"#" * 200000 + b"\n*.txt\n"})
         calls[0] = 0
@@ -430,7 +430,7 @@ def test_ignore_file_lines_and_stability():
             assert e.code == 1 and e.message.endswith("(it changed while being read)."), e.message
         finally:
             os.read = real_read
-        # (grader G1) an ignore file far over the limit: never more than 1 MiB + 1 byte read
+        # (the test review G1) an ignore file far over the limit: never more than 1 MiB + 1 byte read
         tree(root, {S.IGNORE_FILE: b"#" * (S.MAX_IGNORE_BYTES + 300000)})
         got = [0]
 
@@ -452,7 +452,7 @@ def test_ignore_file_lines_and_stability():
 
 
 def test_local_dir_a_file():
-    # (grader S6) a plain file given as LOCAL_DIR: §1's words, exit 2
+    # (the test review S6) a plain file given as LOCAL_DIR: §1's words, exit 2
     root = tmp()
     try:
         p = os.path.join(root, "notes.txt")
@@ -467,7 +467,7 @@ def test_local_dir_a_file():
 
 
 def test_ignore_file_must_be_utf8():
-    # (@sagebrush's ruling; astra, sync-client) a malformed byte: refused, never a rule silently changed by decoding
+    # (the coordinator's ruling; the correctness review, the sync client review) a malformed byte: refused, never a rule silently changed by decoding
     root = tmp()
     try:
         tree(root, {"keep.txt": b"k", "secret\xe9.txt": b"s", S.IGNORE_FILE: b"*.log\nsecret\xe9.txt\n"})
@@ -483,7 +483,7 @@ def test_ignore_file_must_be_utf8():
 
 
 def test_ignore_cr_exactly_as_designed():
-    # (@sagebrush's ruling, sync-client) one CR just before an LF is dropped; any other CR stays in its line (§4.4)
+    # (the coordinator's ruling, the sync client review) one CR just before an LF is dropped; any other CR stays in its line (§4.4)
     root = tmp()
     try:
         tree(root, {"x": b""})
@@ -506,7 +506,7 @@ def test_ignore_cr_exactly_as_designed():
 
 def test_ignore_syntax_edges():
     ig = S.Ignore(["[z-a]x", "\\#lit", "\\!bang", "a\\*b", "[unclosed", "#comment", "a*c", "a?d", "sp.txt   ", "esc\\ "])
-    assert not ig.ignored("#comment", False)                                    # (grader I1) a comment is no rule
+    assert not ig.ignored("#comment", False)                                    # (the test review I1) a comment is no rule
     assert ig.ignored("abc", False) and not ig.ignored("a/x/c", False)          # (I6) * stays within a name
     assert ig.ignored("axd", False) and not ig.ignored("a/d", False)            # (I7) ? too
     assert ig.ignored("sp.txt", False) and not ig.ignored("sp.txt   ", False)  # (I9) trailing spaces dropped
@@ -515,7 +515,7 @@ def test_ignore_syntax_edges():
     assert ig.ignored("#lit", False) and ig.ignored("!bang", False)
     assert ig.ignored("a*b", False) and not ig.ignored("axb", False)
     assert ig.ignored("[unclosed", False)
-    # (grader G9) an escaped trailing slash names a "/" within a name: it matches nothing, file or folder
+    # (the test review G9) an escaped trailing slash names a "/" within a name: it matches nothing, file or folder
     ig = S.Ignore(["foo\\/"])
     assert not [n for n in ("foo", "foo\\") for d in (False, True) if ig.ignored(n, d)]
     # the defaults can't be un-ignored
@@ -529,7 +529,7 @@ def test_ignore_syntax_edges():
 
 
 def test_bounded_work():
-    # (astra 3) entries are counted as they are read, so a huge folder stops near the bound, not after listing it all
+    # (the correctness review 3) entries are counted as they are read, so a huge folder stops near the bound, not after listing it all
     root = tmp()
     real_scandir, real_read = os.scandir, os.read
     try:
@@ -690,14 +690,14 @@ def test_nfc_clash_folders():
 
 
 def test_listing_fails_partway():
-    # (sync-client S-a) a folder whose listing fails after some entries is skipped whole: nothing under it in files,
+    # (the sync client review's S-a) a folder whose listing fails after some entries is skipped whole: nothing under it in files,
     # listed once as "folder/"; the root's listing failing stops the run
     root = tmp()
     real = os.scandir
     try:
         tree(root, {"sub/a.txt": b"a", "sub/b.txt": b"b", "sub/boom": b"x", "sub/z.txt": b"z", "sub/deeper/c.txt": b"c",
                     "sub/a.swp": b"s", "sub/deeper/x.swp": b"s", "other.txt": b"o", "sub2/x.txt": b"x"})
-        os.symlink("x.txt", os.path.join(root, "sub2", "link"))    # (grader U4/U7) a sibling sharing the prefix, walked first
+        os.symlink("x.txt", os.path.join(root, "sub2", "link"))    # (the test review U4/U7) a sibling sharing the prefix, walked first
 
         class Failing:
             def __init__(self, it):
@@ -733,7 +733,7 @@ def test_listing_fails_partway():
         finally:
             os.scandir = real
         assert not [p for p in r.files if p.startswith("sub/")], sorted(r.files)
-        assert [p for p, w in r.skipped if p.startswith("sub/")] == ["sub/"], r.skipped   # (daybreak3) nothing else under it
+        assert [p for p, w in r.skipped if p.startswith("sub/")] == ["sub/"], r.skipped   # (the hardening review) nothing else under it
         assert "other.txt" in r.files
         assert "sub2/x.txt" in r.files and [p for p, w in r.skipped if p.startswith("sub2")] == ["sub2/link"], r.skipped
         # the root unlistable: stop before planning

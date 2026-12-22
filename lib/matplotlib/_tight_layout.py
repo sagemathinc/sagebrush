@@ -29,7 +29,9 @@ def text_metrics(s, size, dpi):
     """(width, ascent, descent) in pixels of one line of text, as matplotlib's Agg renderer measures it
     (get_text_width_height_descent): the sum of its characters' (and ligatures') hinted advances and the kerning
     between them, and the highest and lowest ink. At a size and dpi the table doesn't have, the 10 pt metrics scaled,
-    which are within a pixel or so; a character it doesn't have is measured as a digit."""
+    which are within a pixel or so; a character it doesn't have is measured as a digit. A no-break space is a space
+    (DejaVu Sans gives them one advance; the SVG writes kept spaces as no-break ones, #13693)."""
+    s = s.replace("\u00a0", " ")
     key = round(size * dpi / M.DPI, 6)
     table = _SIZES.get(key)
     # (a size the table has: its own, as the formula for kerning was checked at; 11.999999999999998 is 12)

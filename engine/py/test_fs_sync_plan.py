@@ -165,7 +165,7 @@ def test_snapshots():
 
 
 def test_snapshot_name_on_a_data_file():
-    # (daybreak3) a workspace data file with a document's name: still download-only and never uploaded, but it comes
+    # (the hardening review) a workspace data file with a document's name: still download-only and never uploaded, but it comes
     # down as a file's bytes (DOWNLOAD), not through the document snapshot read, under the same proof rules
     rem = lambda sha: {"x.ipynb": Remote("file", F1, sha256=sha)}
     row = {"x.ipynb": Base(A, F1, snapshot=True, revision=None)}
@@ -218,7 +218,7 @@ def test_snapshot_names_never_upload():
 
 
 def test_snapshot_row_keeps_snapshot_rules():
-    # (astra) a path whose base row is a snapshot stays under the snapshot rules even if its name or the workspace
+    # (the correctness review) a path whose base row is a snapshot stays under the snapshot rules even if its name or the workspace
     # entry's kind no longer says document: it never uploads or deletes in the workspace
     row = {"plain.txt": Base(A, F1, snapshot=True, revision="r1")}
     for loc in ({"plain.txt": Local(A)}, {"plain.txt": Local(B_)}, {}):
@@ -260,7 +260,7 @@ def test_conflict_path_room():
 
 
 def test_steps_keep_remote_kind():
-    # (astra) the planned workspace kind travels with its fid, for the read check at apply time
+    # (the correctness review) the planned workspace kind travels with its fid, for the read check at apply time
     pl = P.plan({}, {"n.ipynb": Remote("notebook", F1, revision="r"), "a.txt": Remote("file", F2, A)}, {}, P.BOTH, "lap")
     assert {(s.path, s.rkind, s.fid) for s in pl.steps} == {("n.ipynb", "notebook", F1), ("a.txt", "file", F2)}, pl.steps
     s = one(A, B_, A, P.UP)
@@ -281,7 +281,7 @@ def test_folders_and_clashes():
         pl = P.plan({"d": Local(A)}, rem, {"d": Base(A, F1)}, P.BOTH, "lap")
         assert [s.kind for s in pl.steps if s.path == "d"] == [P.TYPE_CLASH], pl.steps
         assert not pl.of(P.DELETE_THERE, P.UPLOAD, P.DELETE_HERE), pl.steps
-    # a workspace file where this computer has a folder: the same, and nothing under the clash is acted on (daybreak3)
+    # a workspace file where this computer has a folder: the same, and nothing under the clash is acted on (the hardening review)
     pl = P.plan({"d/x.txt": Local(A), "d/e/y.txt": Local(C), "other.txt": Local(D)}, {"d": Remote("file", F1, B_)}, {}, P.BOTH, "lap")
     assert [(s.kind, s.path) for s in pl.steps] == [(P.TYPE_CLASH, "d"), (P.UPLOAD, "other.txt")], pl.steps
     # a local file where the workspace has files under that path: no download under it either

@@ -1681,3 +1681,7 @@ def integral3_(nargout, fun=None, xmin=None, xmax=None, ymin=None, ymax=None, zm
     if nargout > 1:
         raise _err("Too many output arguments.")
     return _multi(nargout, "integral3", fun, [xmin, xmax, ymin, ymax, zmin, zmax], list(opts))
+
+
+# (loaded lazily: wrapped for sparse arguments as the start's built-ins are, if sparse matrices are already active)
+_m._lazy_loaded(__name__)
