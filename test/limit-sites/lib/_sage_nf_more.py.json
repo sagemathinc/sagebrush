@@ -1,0 +1,22 @@
+{
+ "lib/_sage_nf_more.py ::  :: _cyc_poly = _ft.lru_cache(maxsize=64)(_cyclotomic) #0": {
+  "class": "none",
+  "owner": "number fields",
+  "reason": "a cache's size, not a cap: every cyclotomic polynomial is still computed"
+ },
+ "lib/_sage_nf_more.py :: _real :: raise NotImplementedError(\"%s of an irrational element of %r is not available in sagebrush yet\" % (what, K)) #0": {
+  "class": "coverage",
+  "owner": "number fields",
+  "reason": "floor, ceil, round and sign are computed for rational elements only."
+ },
+ "lib/_sage_nf_more.py :: _complex_embedding :: raise NotImplementedError(\"only the first embedding of a rational or cyclotomic element is available in sagebrush\") #0": {
+  "class": "coverage",
+  "owner": "number fields",
+  "reason": "The other embeddings are not implemented."
+ },
+ "lib/_sage_nf_more.py :: _conjugate :: raise NotImplementedError(\"complex conjugation in %r is not available in sagebrush\" % K) #0": {
+  "class": "coverage",
+  "owner": "number fields",
+  "reason": "Complex conjugation is implemented in cyclotomic and embedded quadratic fields."
+ }
+}

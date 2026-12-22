@@ -1,10 +1,12 @@
 {
   "sage_all": 72,
-  "_sage_modular": 209,
+  "_sage_modular": 199,
+  "_sage_dirichlet": 18,
   "_sage_modsym": 29,
   "_sage_hmf": 115,
   "_sage_poly": 72,
   "_sage_nf": 85,
+  "_sage_nf_more": 0,
   "sage_permgroup": 63,
   "_sage_matrix": 128,
   "_sage_lang": 80,
