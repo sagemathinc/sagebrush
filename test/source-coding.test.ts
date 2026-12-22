@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { execFileSync } from "node:child_process";
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { execFileSync, spawnSync } from "node:child_process";
+import { closeSync, mkdtempSync, openSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { sourceText } from "../src/runtime/source-coding";
@@ -76,5 +76,100 @@ test("source coding: a file read through the web build's fs (a plain Uint8Array)
     assert.equal(sourceText(new Uint8Array(out["/lat.py"].bytes)), "# coding: latin-1\ns = '\u00e9'\n");
   } finally {
     rmSync(d, { recursive: true, force: true });
+  }
+});
+
+// (no PYTHON* variable of the caller's: both are run with the same small environment)
+const env = { PATH: process.env.PATH, HOME: process.env.HOME, LANG: "C.UTF-8", PYTHONDONTWRITEBYTECODE: "1" };
+const same = (got: string, want: string, what: string) => {
+  const g = got.split("\n"), w = want.split("\n");
+  for (let i = 0; i < Math.max(w.length, g.length); i++) assert.equal(g[i], w[i], `${what} line ${i + 1}`);
+};
+
+test("source coding: compile(), exec(), ast.parse, import and reload() of bytes, their text and SyntaxErrors as CPython's", () => {
+  const name = CASES + "source_coding_error_cases.py";
+  const want = execFileSync("python3", [name], { encoding: "utf8", env });
+  same(execFileSync(process.execPath, [CLI, name], { encoding: "utf8", env }), want, "source_coding_error_cases.py");
+});
+
+const BOM = "\xef\xbb\xbf";
+// (a program, one Latin-1 character a byte)
+const PROGRAMS: Record<string, string> = {
+  latin: "# coding: latin-1\nprint(ascii('\xe9'))\n",
+  second: "#!/usr/bin/env python3\n# -*- coding: latin-1 -*-\nprint(ascii('\xe9'))\n",
+  crlf: "# coding: cp1252\r\nprint(ascii('''\x80\r\nb'''))\r\n",
+  syntaxError: "# coding: latin-1\n'\xe9' + \n",
+  unknown: "# coding: nope\nprint(1)\n",
+  bomLatin: BOM + "# coding: latin-1\nprint(1)\n",
+  bomBad: BOM + "print('\xe9')\n",
+  bomBadSecond: BOM + "# x\r\nprint('\xe9')\n",
+  bad: "print('\xe9')\n",
+  badSecond: "# x\nprint('\xe9')\n",
+  badThird: "x = 1\ny = 2\nprint('\xc3\xa9\xff')\n",
+  badDeclared: "# coding: utf-8\nprint(1)\n# \xe9",
+  badDeclaredHere: "#\n# coding: utf-8 \xe9\nprint(1)\n",
+  badAscii: "# coding: ascii\r\nx = 1\r\ny = '\xe9'\r\n",
+  badAsciiHere: "# coding: ascii \xe9\nprint(1)\n",
+  utf16: "\xff\xfex\0=\x001\0\n\0",
+  onlyAComment: "# \xe9\n",
+};
+
+test("source coding: a program file, and one on stdin, read as CPython's: its output, SyntaxError and exit status", () => {
+  const dir = mkdtempSync(join(tmpdir(), "source-coding-"));
+  try {
+    for (const [name, source] of Object.entries(PROGRAMS)) {
+      const file = join(dir, name + ".py");
+      writeFileSync(file, Buffer.from(source, "latin1"));
+      for (const how of ["file", "stdin"]) {
+        const go = (cmd: string, args: string[]) => {
+          // (stdin a file: CPython can't seek a pipe to read on in another codec)
+          const fd = openSync(file, "r");
+          const r = spawnSync(cmd, how === "file" ? [...args, file] : args, { stdio: [fd, "pipe", "pipe"], encoding: "utf8", env });
+          closeSync(fd);
+          return `${r.status}\n${r.stdout}${r.stderr}`;
+        };
+        same(go(process.execPath, [CLI]), go("python3", []), `${name}, ${how}`);
+      }
+    }
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("source coding: a program piped to stdin is read in its declared codec, and -m's module", () => {
+  const dir = mkdtempSync(join(tmpdir(), "source-coding-"));
+  try {
+    const source = Buffer.from(PROGRAMS.latin, "latin1");
+    assert.equal(execFileSync(process.execPath, [CLI], { input: source, encoding: "utf8" }), "'\\xe9'\n");
+    writeFileSync(join(dir, "declared.py"), source);
+    writeFileSync(join(dir, "undeclared.py"), Buffer.from("x = 1\nprint('\xe9')\n", "latin1"));
+    assert.equal(execFileSync(process.execPath, [CLI, "-m", "declared"], { cwd: dir, encoding: "utf8" }), "'\\xe9'\n");
+    const r = spawnSync(process.execPath, [CLI, "-m", "undeclared"], { cwd: dir, encoding: "utf8" });
+    assert.deepEqual([r.status, r.stdout], [1, ""]);
+    assert.match(r.stderr, /undeclared\.py", line 2\n.*\n.*\^\nSyntaxError: Non-UTF-8 code starting with '\\xe9' on line 2, but no encoding declared; see/);
+    // (the line the byte is on: CPython's file reader calls the second line, after a line of code, line 1)
+    const f = spawnSync(process.execPath, [CLI, join(dir, "undeclared.py")], { encoding: "utf8" });
+    assert.equal(f.stdout, "");
+    assert.match(f.stderr, /undeclared\.py", line 2\n/);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("source coding: a codec CPython has and Sagebrush doesn't is refused by name, never read as another", () => {
+  for (const name of ["iso-8859-15", "koi8-r", "cp1251", "mac_roman", "gb18030", "shift_jis", "utf-7", "unicode_escape"]) {
+    const r = spawnSync(process.execPath, [CLI], { input: Buffer.from(`# coding: ${name}\nprint('\xe9')\n`, "latin1"), encoding: "utf8" });
+    assert.deepEqual([r.status, r.stdout, r.stderr], [1, "", `  File "<stdin>", line 0\nSyntaxError: encoding not supported yet: ${name}\n`]);
+  }
+});
+
+test("source coding: Sage's load() reads a file in its declared codec", () => {
+  const dir = mkdtempSync(join(tmpdir(), "source-coding-"));
+  try {
+    for (const ext of ["py", "sage"]) writeFileSync(join(dir, "latin." + ext), Buffer.from("# coding: latin-1\nprint(ascii('\xc3\xa9'))\n", "latin1"));
+    const out = execFileSync(process.execPath, [CLI, "--sage", "-c", "load('latin.py', 'latin.sage')"], { cwd: dir, encoding: "utf8" });
+    assert.equal(out, "'\\xc3\\xa9'\n'\\xc3\\xa9'\n");
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
   }
 });
