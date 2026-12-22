@@ -117,6 +117,8 @@
   "test_str_nul_scalars.py",
   "test_string_walk.py",
   "test_strings.py",
+  "test_strings_coercion.py",
+  "test_strings_hunt_b3625.py",
   "test_sum_order_audit_b1429.py",
   "test_take_along_axis.py",
   "test_textio.py",

@@ -1040,8 +1040,11 @@ def can_cast(from_, to, casting="safe"):
     # (anything to object; a string to a string by its length, safely, or to any string for same_kind)
     if b.kind == "O":
         return True
-    if a.kind == b.kind == "U":
-        return casting == "same_kind" or a.itemsize <= b.itemsize
+    if b.kind == "U":
+        if a.kind == "U":
+            return casting == "same_kind" or a.itemsize <= b.itemsize
+        if a.kind in _KIND_RANK and (casting == "same_kind" or not b.itemsize):
+            return True
     if _np.result_type(a, b) == b:
         return True
     if casting == "same_kind":
@@ -1060,17 +1063,40 @@ def _array_dtype(dt):
     return dt
 
 
+def _array_order(order, default="K"):
+    """An order argument: C, F, A or K in either case, as str or bytes; None is the default."""
+    if order is None:
+        return default
+    if type(order) is str and order == "K":
+        return order
+    # Read str and bytes values without invoking a subclass's own methods.
+    if isinstance(order, bytes):
+        shown = bytes.__getitem__(order, slice(None))
+        o = bytes.decode(shown, "latin-1")
+    elif isinstance(order, str):
+        shown = o = str.__getitem__(order, slice(None))
+        str.encode(o, "utf-8")
+    else:
+        t = type(order)
+        mod = getattr(t, "__module__", "builtins")
+        raise TypeError("order must be str, not %s" % ("numpy." + t.__name__ if isinstance(mod, str) and mod.split(".")[0] == "numpy" else t.__name__))
+    o = str.upper(o)
+    if o not in ("C", "F", "A", "K"):
+        raise ValueError("order must be one of 'C', 'F', 'A', or 'K' (got %r)" % (shown,))
+    return o
+
+
 def array(object, dtype=None, *, copy=True, order="K", subok=False, ndmin=0, like=None):
     # (copy=None: object itself where it is an array of the dtype asked for, laid out as the order asks; copy=False:
     # that, or NumPy 2's ValueError; ndmin: a view of it with axes in front; subok has nothing to keep, as there are
     # no ndarray subclasses here)
-    return _np.array(object, _array_dtype(dtype), copy, ndmin, _creation_order(order, "K"))
+    return _np.array(object, _array_dtype(dtype), copy, ndmin, _array_order(order))
 
 
 def asarray(a, dtype=None, order=None, *, copy=None, like=None):
     if dtype is None and order is None:
         return _np.asarray(a, None, copy)
-    return _np.asarray(a, _array_dtype(dtype), copy, _creation_order(order, "K"))
+    return _np.asarray(a, _array_dtype(dtype), copy, _array_order(order))
 
 
 asanyarray = asarray
@@ -1131,24 +1157,19 @@ def asfortranarray(a, dtype=None, *, like=None):
         return a
     # (a Fortran-ordered array of its own, as NumPy's: the copy's transpose
     # becomes the owner of the copy's data)
-    return _np._own(a.T.copy().T)
+    return _np._own(a.T.copy().T, True)
 
 
 def copy(a, order="K", subok=False):
-    return _np.copy(a, _creation_order(order, "K"))
+    return _np.copy(a, _array_order(order))
 
 
 def _shape(shape):
     return shape if isinstance(shape, (tuple, list)) else (shape,)
 
 
-def _creation_order(order, default="C"):
-    """A constructor's order, case insensitive, with None taking its default."""
-    return default if order is None else _array_order(order)
-
-
 def _fortran(order, device=None, like=None):
-    o = _creation_order(order)
+    o = _array_order(order, "C")
     # Parse the order first, but restrict it to C/F only after dispatch.
     _check_device(device)
     _check_like(like)
@@ -1366,7 +1387,7 @@ def full(shape, fill_value, dtype=None, order="C", *, device=None, like=None):
 def _new_like(make, a, dtype, order, subok, shape, device, *args):
     a = asarray(a)
     dt = a.dtype if dtype is None else _creation_dtype(dtype)
-    order = _creation_order(order, "K")
+    order = _array_order(order)
     _c_int(subok)
     dims = a.shape if shape is None else _np.shape_dims(shape)
     _check_device(device)
@@ -2042,7 +2063,7 @@ def _can_cast_rule(a, b, casting):
         # (a safe cast, or one to the same kind or a later one; an object one to object only, #14731)
         if "O" in (a.kind, b.kind):
             return b.kind == "O"
-        return "buifc".index(a.kind) <= "buifc".index(b.kind)
+        return "buifcU".index(a.kind) <= "buifcU".index(b.kind)
     return casting == "safe" and can_cast(a, b)
 
 
@@ -2089,6 +2110,8 @@ def _out_cast(name, dt, out, casting):
     if out is None:
         return
     o = out[0] if isinstance(out, tuple) else out
+    if name == "add" and dt.kind == "U" and isinstance(o, ndarray) and o.dtype.kind == "O":
+        raise TypeError("cannot cast dtype object to <class 'numpy.dtypes.StrDType'>.")
     if isinstance(o, ndarray) and not _can_cast_rule(dt, o.dtype, casting):
         raise _UFuncTypeError("Cannot cast ufunc '%s' output from %r to %r with casting rule '%s'" % (name, dt, o.dtype, casting))
 
@@ -2690,8 +2713,13 @@ class ufunc:
             _np.out_hint(out[0] if isinstance(out, tuple) else out,
                          None if where is True else asarray(where), order, sources)
         try:
-            r = (compute_loop(self, pairs, where) if loop is not None
-                 else self._apply_cast(pairs) if pairs is not None else self._apply(args, order=order))
+            if (self._op == "add" and out is not None and pairs is None and where is True
+                    and casting in ("same_kind", "unsafe")):
+                # A direct Unicode add may write only part of each output field.
+                r = _np.binary(self._op, args[0], args[1], False, False, order, out)
+            else:
+                r = (compute_loop(self, pairs, where) if loop is not None
+                     else self._apply_cast(pairs) if pairs is not None else self._apply(args, order=order))
         finally:
             if hint:
                 _np.out_hint(None)
@@ -3915,6 +3943,9 @@ def _gcd_lcm(name, f, a, b):
     if loop is None or loop[2] == "O":
         a, b = asarray(a), asarray(b)  # (an object or string operand: as before)
         dt = result_type(a, b)
+        if dt.kind == "U":
+            raise _UFuncTypeError("ufunc '%s' did not contain a loop with signature matching types (%r, %r) -> None"
+                                  % (name, a.dtype, b.dtype))
     else:
         dt = _dtype_of(_LOOP_NAMES[loop[2]])
         for x in (a, b):
@@ -4962,6 +4993,8 @@ def _logical_where(a, axis, out, keepdims, where, fill):
         where = _where_once(where)
     if _type(a) is not ndarray:
         a = asarray(a)  # (converted once, as sum's)
+    if a.dtype.kind == "U":
+        a = a.astype(bool_)
     out = _reduction_out("logical_and" if fill else "logical_or", a, axis, keepdims, out, where)
     if where is not True:
         a = _np.where3(_where_mask(a, where, axis), a.astype(bool_), array(fill))
@@ -5059,8 +5092,8 @@ def cumulative_prod(a, axis=None, dtype=None, out=None):
 
 def count_nonzero(a, axis=None, *, keepdims=False):
     a = asarray(a)
-    # (an object array's elements count by their truth, bool() of each, as NumPy's)
-    if a.dtype.kind == "O":
+    # Object and Unicode elements count by truth. Every string compares unequal to numeric zero.
+    if a.dtype.kind in "OU":
         a = a.astype(bool)
     # (the whole of a real numeric array: counted directly, the same np.int64 as the sum of a != 0)
     if axis is None and not keepdims:
@@ -5695,28 +5728,10 @@ def _m_reshape(self, *shape, order="C", copy=None):
     return _reshape(self, shape[0] if len(shape) == 1 else shape, order, copy)
 
 
-def _array_order(order):
-    # Read str and bytes values without invoking a subclass's own methods.
-    if isinstance(order, bytes):
-        shown = bytes.__getitem__(order, slice(None))
-        o = bytes.decode(shown, "latin-1")
-    elif isinstance(order, str):
-        shown = o = str.__getitem__(order, slice(None))
-        str.encode(o, "utf-8")
-    else:
-        t = type(order)
-        mod = getattr(t, "__module__", "builtins")
-        raise TypeError("order must be str, not %s" % ("numpy." + t.__name__ if isinstance(mod, str) and mod.split(".")[0] == "numpy" else t.__name__))
-    o = str.upper(o)
-    if o not in ("C", "F", "A", "K"):
-        raise ValueError("order must be one of 'C', 'F', 'A', or 'K' (got %r)" % (shown,))
-    return o
-
-
 def _ravel_order(a, order):
     # C as is, F reversed, A as F for exclusively Fortran-contiguous
     # arrays, K in NumPy's nditer memory order.
-    o = "C" if order is None else _array_order(order)
+    o = _array_order(order, "C")
     if a.ndim <= 1 or o == "C":
         return a
     if o == "A":
@@ -5850,8 +5865,15 @@ def atleast_3d(*arys):
 
 
 def concatenate(arrays, axis=0, out=None, dtype=None):
-    # (each as given: a Python number stays one, which doesn't promote with strings)
-    r = _np.concatenate(list(arrays), _axis_arg(axis))
+    arrays = list(arrays)
+    # Convert each operand to object before joining. A common Unicode
+    # intermediate would already have replaced the numbers with strings.
+    if dtype is not None:
+        dtype = _np_dtype(dtype)
+    if dtype is not None and dtype.kind == "O":
+        arrays = [asarray(a).astype(object, copy=False) for a in arrays]
+        dtype = None
+    r = _np.concatenate(arrays, _axis_arg(axis))
     if dtype is not None:
         r = r.astype(dtype)
     return _out(r, out)
@@ -6679,7 +6701,8 @@ def tile(A, reps):
     except TypeError:
         reps = (reps,)
     if isinstance(A, ndarray) and reps.count(1) == len(reps):
-        return array(A, copy=True, ndmin=len(reps))
+        # Keep the fresh tile C-contiguous for writable flat indexing.
+        return array(A, copy=True, order="C", ndmin=len(reps))
     A = asarray(A)
     if A.size and reps and _builtins.min(reps) < 0:
         raise ValueError("negative dimensions are not allowed")
@@ -6861,6 +6884,8 @@ def insert(arr, obj, values, axis=None):
         arr, axis = arr.ravel(), 0
     axis = _normalize_axis_index(axis, arr.ndim)
     n = arr.shape[axis]
+    if obj < -n or obj > n:
+        raise IndexError(f"index {obj} is out of bounds for axis {axis} with size {n}")
     i = obj if obj >= 0 else obj + n
     before = take(arr, arange(0, i), axis)
     after = take(arr, arange(i, n), axis)
@@ -6878,7 +6903,21 @@ def delete(arr, obj, axis=None):
         arr, axis = arr.ravel(), 0
     axis = _normalize_axis_index(axis, arr.ndim)
     n = arr.shape[axis]
-    drop = set(range(n)[obj]) if isinstance(obj, slice) else {int(i) % n for i in atleast_1d(asarray(obj)).tolist()}
+    if isinstance(obj, slice):
+        drop = set(range(n)[obj])
+    else:
+        idx = asarray(obj)
+        if idx.dtype.kind == "b":
+            if idx.shape != (n,):
+                raise ValueError(f"boolean array argument obj to delete must be one dimensional and match the axis length of {n}")
+            return take(arr, flatnonzero(~idx), axis)
+        if idx.dtype.kind not in "iu" and (idx.size or isinstance(obj, ndarray)):
+            raise IndexError("arrays used as indices must be of integer (or boolean) type")
+        drop = set()
+        for i in idx.ravel().tolist():
+            if i < -n or i >= n:
+                raise IndexError(f"index {i} is out of bounds for axis {axis} with size {n}")
+            drop.add(i % n)
     return take(arr, array([i for i in range(n) if i not in drop], dtype=int64), axis)
 
 
@@ -6896,11 +6935,15 @@ def resize(a, new_shape):
 
 def pad(array, pad_width, mode="constant", constant_values=0):
     a = asarray(array)
-    pw = pad_width
-    if isinstance(pw, int):
-        pw = [(pw, pw)] * a.ndim
-    elif isinstance(pw, (tuple, list)) and len(pw) == 2 and isinstance(pw[0], int):
-        pw = [tuple(pw)] * a.ndim
+    widths = asarray(pad_width)
+    if widths.dtype.kind != "i":
+        raise TypeError("`pad_width` must be of integral type.")
+    pw = broadcast_to(widths, (a.ndim, 2)).tolist()
+    if _builtins.any(lo < 0 or hi < 0 for lo, hi in pw):
+        raise ValueError("index can't contain negative values")
+    if mode == "constant":
+        # Each axis has a before and an after value, assigned separately.
+        constants = broadcast_to(asarray(constant_values), (a.ndim, 2)).tolist()
     res = a
     for ax, (lo, hi) in enumerate(pw):
         if mode == "constant":
@@ -6908,11 +6951,11 @@ def pad(array, pad_width, mode="constant", constant_values=0):
             s = list(res.shape)
             if lo:
                 s[ax] = lo
-                parts.append(full(s, constant_values, a.dtype))
+                parts.append(full(s, constants[ax][0], a.dtype))
             parts.append(res)
             if hi:
                 s[ax] = hi
-                parts.append(full(s, constant_values, a.dtype))
+                parts.append(full(s, constants[ax][1], a.dtype))
         elif mode == "edge":
             n = res.shape[ax]
             parts = [take(res, [0] * lo, ax), res, take(res, [n - 1] * hi, ax)]
@@ -6924,16 +6967,19 @@ def pad(array, pad_width, mode="constant", constant_values=0):
 
 # ------------------------------------------------------------------ searching and sorting
 
-def where(condition, x=None, y=None):
-    if x is None and y is None:
+def where(condition, x=_NoValue, y=_NoValue):
+    if x is _NoValue and y is _NoValue:
         return nonzero(condition)
-    if x is None or y is None:
+    if x is _NoValue or y is _NoValue:
         raise ValueError("either both or neither of x and y should be given")
     return _np.where3(asarray(condition, bool_), x, y)
 
 
 def nonzero(a):
-    return _method_result(a, _np.nonzero(asarray(a)))
+    given, a = a, asarray(a)
+    if a.ndim == 0:
+        raise ValueError("Calling nonzero on 0d arrays is not allowed. Use np.atleast_1d(scalar).nonzero() instead.")
+    return _method_result(given, _np.nonzero(a.astype(bool_) if a.dtype.kind == "U" else a))
 
 
 def flatnonzero(a):
@@ -6941,12 +6987,15 @@ def flatnonzero(a):
 
 
 def argwhere(a):
+    a = asarray(a)
+    if a.ndim == 0:
+        return zeros((int(bool(a.item())), 0), intp)
     nz = nonzero(a)
     return stack(nz, axis=1) if nz else zeros((0, 0), int64)
 
 
 def _stable(kind, stable):
-    # (a stable sort asked for: only an object array's default sort differs from it, NumPy's introsort)
+    # (object and string argsort use NumPy's introsort by default)
     return bool(stable) or kind in ("stable", "mergesort")
 
 
@@ -7127,8 +7176,9 @@ def unique(ar, return_index=False, return_inverse=False, return_counts=False, ax
             return _unique_axis(ar, ax, return_index, return_inverse, return_counts)
     # (the runtime's plain path merges NaNs, so equal_nan=False on a float array, each NaN kept, takes the path below;
     # other dtypes have no NaN and stay on the plain path, which needs no sort indices)
-    if not (return_index or return_inverse or return_counts) and asarray(ar).dtype.kind != "c" \
-            and (equal_nan or asarray(ar).dtype.kind != "f"):
+    ar = asarray(ar)
+    if not (return_index or return_inverse or return_counts) and ar.dtype.kind != "c" \
+            and (equal_nan or ar.dtype.kind != "f"):
         return _np.unique1d(ar)
     a = asarray(ar).ravel()
     # (as NumPy's: a stable sort when the first indices are asked for, its default sort otherwise)
@@ -7228,6 +7278,8 @@ def _isin(ar1, ar2, assume_unique=False, invert=False, *, kind=None):
     if not assume_unique:
         ar1, rev_idx = unique(ar1, return_inverse=True)
         ar2 = unique(ar2)
+    # Only the sort path promotes numbers and Unicode to a common
+    # dtype. The small-set loop above compares the original operands.
     ar = concatenate((ar1, ar2))
     order = ar.argsort(kind='mergesort')
     sar = ar[order]
@@ -7252,7 +7304,11 @@ in1d = _removed_alias(_in1d, "in1d", "np.isin")
 
 
 def intersect1d(a, b, assume_unique=False):
-    return unique(array(sorted(set(asarray(a).ravel().tolist()) & set(asarray(b).ravel().tolist())), dtype=result_type(asarray(a), asarray(b))))
+    a, b = asarray(a).ravel(), asarray(b).ravel()
+    dt = result_type(a, b)
+    # Intersection compares the values after promotion, as in concatenate.
+    a, b = a.astype(dt, copy=False), b.astype(dt, copy=False)
+    return unique(array(sorted(set(a.tolist()) & set(b.tolist())), dtype=dt))
 
 
 def union1d(a, b):
@@ -7260,8 +7316,11 @@ def union1d(a, b):
 
 
 def setdiff1d(a, b, assume_unique=False):
-    bs = set(asarray(b).ravel().tolist())
-    return unique(array([v for v in asarray(a).ravel().tolist() if v not in bs], dtype=asarray(a).dtype))
+    if assume_unique:
+        a = asarray(a).ravel()
+    else:
+        a, b = unique(a), unique(b)
+    return a[isin(a, b, assume_unique=True, invert=True)]
 
 
 def _iter_axes(*operands):
@@ -8615,10 +8674,16 @@ def apply_along_axis(func1d, axis, arr, *args, **kwargs):
     a = moveaxis(arr, axis, -1)
     outer_shape = a.shape[:-1]
     flat = a.reshape(-1, a.shape[-1])
-    res = array([asarray(func1d(flat[i], *args, **kwargs)) for i in range(flat.shape[0])])
+    if not flat.shape[0]:
+        raise ValueError("Cannot apply_along_axis when any iteration dimensions are 0")
+    first = asarray(func1d(flat[0], *args, **kwargs))
+    res = empty((flat.shape[0],) + first.shape, dtype=first.dtype)
+    res[0] = first
+    for i in range(1, flat.shape[0]):
+        res[i] = func1d(flat[i], *args, **kwargs)
     res = res.reshape(outer_shape + res.shape[1:])
-    if res.ndim > len(outer_shape):
-        res = moveaxis(res, -1, axis)
+    if first.ndim:
+        res = moveaxis(res, tuple(range(len(outer_shape), res.ndim)), tuple(range(axis, axis + first.ndim)))
     return res
 
 
@@ -8692,8 +8757,23 @@ def piecewise(x, condlist, funclist, *args, **kw):
 
 
 def select(condlist, choicelist, default=0):
-    res = asarray(default)
-    for c, v in reversed(list(zip(condlist, choicelist))):
+    if len(condlist) != len(choicelist):
+        raise ValueError("list of cases must be same length as list of conditions")
+    if len(condlist) == 0:
+        raise ValueError("select with an empty condition list is not possible")
+    # Resolve one dtype before any selection. Python numbers remain weak
+    # during promotion, but each value is cast directly to the final dtype.
+    choices = [v if type(v) in (int, float, complex) else asarray(v) for v in [*choicelist, default]]
+    try:
+        dt = result_type(*choices)
+    except TypeError as e:
+        raise TypeError(f"Choicelist and default value do not have a common dtype: {e}") from None
+    res = asarray(choices.pop()).astype(dt, copy=False)
+    values = [asarray(v).astype(dt, casting="same_kind", copy=False) for v in choices]
+    for c, v in reversed(list(zip(condlist, values))):
+        c = asarray(c)
+        if c.dtype.kind != "b":
+            raise TypeError("invalid entry in condlist: should be boolean ndarray")
         res = where(c, v, res)
     return res
 
@@ -9397,9 +9477,14 @@ def spacing(x, *args, out=_NoValue, **kw):
 # ------------------------------------------------------------------ ndarray methods with keyword arguments
 
 def _m_astype(self, dtype, order="K", casting="unsafe", subok=True, copy=True):
+    dtype = _array_dtype(dtype)
+    if casting != "unsafe":
+        dtype = _np_dtype(dtype)
+        if not can_cast(self.dtype, dtype, casting=casting):
+            raise TypeError(f"Cannot cast {'array data' if self.ndim else 'scalar'} from {self.dtype!r} to {dtype!r} according to the rule {casting!r}")
     # (copy=False: self where its dtype is the one asked for and its layout satisfies the order, as NumPy's, never
     # an error; copy taken by its truth, as NumPy's astype takes it; order None is K)
-    return _np.astype(self, _array_dtype(dtype), _creation_order(order, "K"), copy)
+    return _np.astype(self, dtype, _array_order(order), copy)
 
 
 def _m_sort(self, axis=-1, kind=None, order=None, *, stable=None):
@@ -9713,9 +9798,13 @@ def _bytes_order(a, order):
 
 
 def _m_tobytes(self, order="C"):
-    if _bytes_order(self, order) == "F":
-        self = self.T
-    return _np._tobytes(self)
+    if self.dtype.kind == "U":
+        # Unicode serializes through the ordered iterator, including K.
+        self = _ravel_order(self, order)
+        _np._admit_work(self.nbytes * 2, "tobytes")
+        n = self.itemsize // 4
+        return "".join(v.ljust(n, "\0") for v in self.ravel().tolist()).encode("utf-32-le", "surrogatepass")
+    return _np._tobytes(self.T if _bytes_order(self, order) == "F" else self)
 
 
 def _m_argpartition(self, kth, axis=-1, kind="introselect", order=None):
@@ -9840,18 +9929,34 @@ def loadtxt(fname, dtype=float, comments="#", delimiter=None, skiprows=0, usecol
     if isinstance(usecols, int):
         usecols = [usecols]
     import numpy as _self
-    conv = (lambda t: complex(t)) if _self.dtype(dtype).kind == "c" else float
+    kind = _self.dtype(dtype).kind
+    conv = str if kind in "UO" else complex if kind == "c" else float
     rows = []
-    for i, line in enumerate(text.splitlines()):
+    # A stream yields LF-terminated records. A terminal CR is part of
+    # the line ending, while Unicode line separators are ordinary data.
+    for i, line in enumerate(text.split("\n")):
         if i < skiprows:
             continue
-        line = line.split(comments, 1)[0].strip() if comments else line.strip()
-        if not line:
+        line = line.removesuffix("\r")
+        if comments:
+            line = line.split(comments, 1)[0]
+        if "\r" in line:
+            raise ValueError("Found an unquoted embedded newline within a single line of input.  This is currently not supported.")
+        if not line or (delimiter is None and not line.strip()):
             continue
         parts = line.split(delimiter)
         if usecols is not None:
-            parts = [parts[c] for c in usecols]
+            try:
+                parts = [parts[c] for c in usecols]
+            except IndexError:
+                raise ValueError("invalid column index") from None
+        elif rows and len(parts) != len(rows[0]):
+            raise ValueError(f"the number of columns changed from {len(rows[0])} to {len(parts)} at row {len(rows) + 1}; "
+                             "use `usecols` to select a subset and avoid this error")
         rows.append([conv(p) for p in parts])
+    if not rows:
+        import warnings
+        warnings.warn(f'loadtxt: input contained no data: "{fname}"', UserWarning, stacklevel=2)
     a = array(rows, dtype=dtype)
     # NumPy: squeeze extra dimensions, then at least ndmin of them
     if a.ndim > ndmin:

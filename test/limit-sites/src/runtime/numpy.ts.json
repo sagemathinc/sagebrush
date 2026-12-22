@@ -44,6 +44,21 @@
   "owner": "NumPy shim",
   "reason": "matched text that refuses nothing of a cap: isMax and the names of the complex maximum/minimum fold (NumPy's ordering of complex numbers), not a limit"
  },
+ "src/runtime/numpy.ts :: argminmax :: if (t.dt instanceof StrDType ? (isMax ? cpCompare(v, best) > 0 : cpCompare(v, best) < 0) : isMax ? v > best : v < best) { #0": {
+  "class": "none",
+  "owner": "NumPy shim",
+  "reason": "String argmin and argmax compare values by Unicode code point. isMax selects the direction."
+ },
+ "src/runtime/numpy.ts :: arrayInput :: if (!(c >= -9223372036854775808 && c <= 9223372036854775807)) raise(T.ValueError, \"Maximum allowed size exceeded\"); #0": {
+  "class": "none",
+  "owner": "NumPy shim",
+  "reason": "NumPy checks whether the element count fits in npy_intp."
+ },
+ "src/runtime/numpy.ts :: arrayInput :: if (Number(ndmin) > MAX_DIMS) raise(T.ValueError, `ndmin must be <= ndmax (${MAX_DIMS})`); #0": {
+  "class": "none",
+  "owner": "NumPy shim",
+  "reason": "NumPy's NPY_MAXDIMS bounds ndmin before array construction."
+ },
  "src/runtime/numpy.ts :: arrayTooBig :: if (bytes > INTP_MAX) raise(T.ValueError, \"array is too big; `arr.size * arr.dtype.itemsize` is larger than the maximum possible size.\"); #0": {
   "class": "none",
   "owner": "NumPy shim",
@@ -394,10 +409,10 @@
   "owner": "NumPy shim",
   "reason": "matched text that refuses nothing of a cap: amax/amin, the max/min reduction's names, registered with initial=, the fmax tie flag, and the model/src/mask arguments of the into-out path (B74)"
  },
- "src/runtime/numpy.ts :: ost :: fn(\"argmax\", (a: any, axis: any = null) => argminmax(asarray(a), opt(axis), true)); #0": {
+ "src/runtime/numpy.ts :: ost :: fn(\"argmax\", (a: any, axis: any = null) => argminmax(isS(a) ? N(a) : asarray(a), opt(axis), true)); #0": {
   "class": "none",
   "owner": "NumPy shim",
-  "reason": "matched text that refuses nothing of a cap: argmax, the reduction's name"
+  "reason": "argmax is the reduction name."
  },
  "src/runtime/numpy.ts :: plainOperand :: M(\"__buffer__\", (_a: NDArray, _flags: any) => raise(T.NotImplementedError, \"NumPy ndarray buffer export is not supported yet\")); #0": {
   "class": "coverage",
@@ -539,11 +554,6 @@
   "owner": "NumPy shim",
   "reason": "matched text that refuses nothing: normAxis's 'max' and set_printoptions's threshold parameter"
  },
- "src/runtime/numpy.ts :: ssize :: if (a instanceof StrArray) return axis === null ? strSort(strReshape(a, [a.size]), 0, true) : strSort(a, normAxis(intNum(axis), a.ndim), true); #0": {
-  "class": "none",
-  "owner": "NumPy shim",
-  "reason": "matched text that refuses nothing: normAxis's 'max' and set_printoptions's threshold parameter"
- },
  "src/runtime/numpy.ts :: ssize :: if (b > INTP_MAX || b < -INTP_MAX - 1n) raise(T.OverflowError, \"Python int too large to convert to C ssize_t\"); #0": {
   "class": "none",
   "owner": "NumPy shim",
@@ -579,15 +589,30 @@
   "owner": "NumPy shim",
   "reason": "matched text that refuses nothing of a cap: normAxis's 'max'; the axis read as an index (#1944)"
  },
+ "src/runtime/numpy.ts :: ssize :: return strSort(s, axis === null ? 0 : normAxis(intNum(axis), s.ndim), true, O.truth(stable)); #0": {
+  "class": "none",
+  "owner": "NumPy shim",
+  "reason": "normAxis normalizes the argsort axis."
+ },
  "src/runtime/numpy.ts :: str :: if (shape.length > MAX_DIMS) tooManyDims(shape.length); #0": {
   "class": "none",
   "owner": "NumPy shim",
   "reason": "matched text that refuses nothing of a cap: MAX_DIMS, NumPy's NPY_MAXDIMS (64), past which NumPy itself refuses to make an array, with these messages (ValueError, the indexing IndexError, ndmin's ValueError, nested data's ValueError); NumPy's semantics, not a Sagebrush limit"
  },
+ "src/runtime/numpy.ts :: strArg :: if (depth >= MAX_DIMS) nestedTooDeep(); #0": {
+  "class": "none",
+  "owner": "NumPy shim",
+  "reason": "NumPy's NPY_MAXDIMS bounds nested input during string discovery, including a list containing itself."
+ },
  "src/runtime/numpy.ts :: strConcat :: const ax = normAxis(axis, nd); #0": {
   "class": "none",
   "owner": "NumPy shim",
   "reason": "matched text that refuses nothing: normAxis's 'max' and set_printoptions's threshold parameter"
+ },
+ "src/runtime/numpy.ts :: strDtype :: if (n >= 2 ** 29) raise(T.TypeError, \"Strings too large to store inside array.\"); #0": {
+  "class": "none",
+  "owner": "NumPy shim",
+  "reason": "NumPy's fixed-width Unicode dtype requires the four-byte code points to fit its signed 32-bit itemsize."
  },
  "src/runtime/numpy.ts :: strRefuse :: return raise(T.NotImplementedError, \"this operation on string arrays is not supported by sagebrush's numpy yet (string arrays have creation, astype, shape and indexing, comparisons, sort, unique, where, isin and printing)\"); #0": {
   "class": "coverage",
