@@ -1598,9 +1598,10 @@ fn identity(g: &[BigInt], o: &OrbitProof) -> R<()> {
                     }
                 }
             }
+            let ut = u.clone();
             ntt.inverse(&mut u);
             u.truncate(len);
-            ensure!(red_h.divides(&ntt, &u), "h does not divide the coefficient of x^{} of D^2 f - G Q (mod {})", i, l);
+            ensure!(red_h.divides(&ntt, &u, &ut), "h does not divide the coefficient of x^{} of D^2 f - G Q (mod {})", i, l);
         }
     }
     Ok(())
@@ -1744,7 +1745,9 @@ impl Reducer {
         let h_t = ntt.forward(h);
         Reducer { h: h.to_vec(), m, inv, inv_t, h_t }
     }
-    fn divides(&self, ntt: &Ntt, a: &[u64]) -> bool {
+    /// (a_t: a's transform; a and q h have degree below the transform's
+    /// size, so a = q h iff their transforms agree)
+    fn divides(&self, ntt: &Ntt, a: &[u64], a_t: &[u64]) -> bool {
         let m = self.m;
         let md = ntt.md;
         let mut a = a.to_vec();
@@ -1773,6 +1776,10 @@ impl Reducer {
             ntt.mul_by(&ra, &self.inv_t, dq + 1)
         };
         let q: Vec<u64> = rq.iter().rev().copied().collect();
+        if !small {
+            let q_t = ntt.forward(&q);
+            return q_t.iter().zip(&self.h_t).zip(a_t).all(|((&x, &y), &z)| md.mul(x, y) == z);
+        }
         let mut qh = if small {
             let mut v = vec![0u64; q.len() + self.h.len() - 1];
             for (i, &x) in q.iter().enumerate() {

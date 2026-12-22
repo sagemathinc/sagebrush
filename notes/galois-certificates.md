@@ -2,7 +2,9 @@
 
 **What it does.** `galois_group_with(f, Proof::Always)` returns Gal(f) = nTk with a
 certificate (`src/cert.rs`) that an independent checker (`src/check.rs`) has accepted.
-`Proof::WhenCheap` (the default) builds one when a descent step is not proven otherwise.
+`Proof::WhenCheap` (the default) builds one whenever the descent took a step, and leaves
+the result unproven if it cannot (the descent's own per-step proofs are retired: the checker
+re-derives the same integrality and separation for small steps).
 Before this, a step of huge index (A23 > M23: 1.3e15 cosets) rested on 48 bits of p-adic
 evidence and `Proof::Always` refused it.
 
