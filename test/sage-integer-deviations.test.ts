@@ -8,7 +8,7 @@ const cli = join(__dirname, "..", "src", "cli.js");
 
 test("integer functions: true values where Sage 10.10 has another or none", () => {
   const program = `
-print(prime_range(5/2), prime_range(2, 5/2), prime_range(2.5, 7.5))
+print(prime_range(5/2), prime_range(2, 5/2), prime_range(2.5, 7.5), prime_range(sqrt(50)), prime_range(pi, 10), lcm(float(4), 6))
 print(sigma(6, -1), sigma(6, -2), sum(1/d for d in divisors(6)), sum(1/d^2 for d in divisors(6)))
 print(power_mod(2, 0, -1), divmod(1r, QQ(2)))
 print(RealField(3)(1/3).log(3).exact_rational())
@@ -17,6 +17,6 @@ print(pow(2r, -1r), ~2r, pow(2r, 3r, -5r), [~k for k in range(1, 3)])
 `;
   const out = execFileSync("node", [cli, "--sage", "-c", program], { encoding: "utf8" });
   assert.deepEqual(out.trim().split("\n"), [
-    "[2] [2] [3, 5, 7]", "2 25/18 2 25/18", "0 (1/2, 0)", "-1", "x + 110012 5", "1/2 1/2 3 [1, 1/2]",
+    "[2] [2] [3, 5, 7] [2, 3, 5, 7] [5, 7] 12.0", "2 25/18 2 25/18", "0 (1/2, 0)", "-1", "x + 110012 5", "1/2 1/2 3 [1, 1/2]",
   ]);
 });
