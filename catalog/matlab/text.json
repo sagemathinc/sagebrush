@@ -406,5 +406,50 @@
     "tags": [
       "text"
     ]
+  },
+  {
+    "name": "strjust",
+    "kind": "function",
+    "signature": "newStr = strjust(str)\nnewStr = strjust(str, side)",
+    "summary": "Text moved to the right, the left or the center of its width.",
+    "doc": "side is 'right' (the default), 'left' or 'center'.",
+    "examples": [
+      {
+        "code": "strjust(['a  '; 'bb '])",
+        "expected": "\nans =\n\n  2×3 char array\n\n    '  a'\n    ' bb'\n\n"
+      }
+    ],
+    "differs": [
+      "Centering text with an odd number of spaces is refused: which side gets the extra one is not documented."
+    ],
+    "status": "partial",
+    "see_also": [
+      "strtrim"
+    ],
+    "tags": [
+      "text"
+    ]
+  },
+  {
+    "name": "strvcat",
+    "kind": "function",
+    "signature": "S = strvcat(t1, ..., tN)",
+    "summary": "Texts as the rows of a character array, leaving out the empty ones.",
+    "doc": "char does the same and keeps empty texts as rows of spaces.",
+    "examples": [
+      {
+        "code": "strvcat('First', '', 'Second')",
+        "expected": "\nans =\n\n  2×6 char array\n\n    'First '\n    'Second'\n\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "see_also": [
+      "char",
+      "strcat"
+    ],
+    "tags": [
+      "text"
+    ]
   }
 ]

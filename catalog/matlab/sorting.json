@@ -146,5 +146,124 @@
     "tags": [
       "sorting"
     ]
+  },
+  {
+    "name": "topkrows",
+    "kind": "function",
+    "signature": "B = topkrows(X, k)\nB = topkrows(X, k, col)\nB = topkrows(X, k, col, direction)\nB = topkrows(___, 'ComparisonMethod', method)\n[B, I] = topkrows(___)",
+    "summary": "The first k rows of a matrix in sorted order, descending by default.",
+    "doc": "NaN goes last in both directions.",
+    "examples": [
+      {
+        "code": "[B, I] = topkrows([1 2; 3 4; 3 1; 2 9], 2)",
+        "expected": "\nB =\n\n     3     4\n     3     1\n\n\nI =\n\n     2\n     3\n\n"
+      }
+    ],
+    "differs": [
+      "Tables, complex data with NaN and missing strings are refused."
+    ],
+    "status": "partial",
+    "see_also": [
+      "sortrows",
+      "maxk",
+      "sort"
+    ],
+    "tags": [
+      "sorting"
+    ]
+  },
+  {
+    "name": "uniquetol",
+    "kind": "function",
+    "signature": "C = uniquetol(A, tol)\nC = uniquetol(A)\nC = uniquetol(___, occurrence)\nC = uniquetol(___, Name=Value)\n[C, IA, IC] = uniquetol(___)",
+    "summary": "The distinct elements of an array, those within a tolerance taken as one.",
+    "doc": "The names are ByRows, OutputAllIndices, DataScale and PreserveRange.",
+    "examples": [
+      {
+        "code": "uniquetol([1 1.1 1.11 1.12 1.13 2], 0.1)",
+        "expected": "\nans =\n\n     1     2\n\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "see_also": [
+      "unique",
+      "ismembertol"
+    ],
+    "tags": [
+      "sets"
+    ]
+  },
+  {
+    "name": "ismembertol",
+    "kind": "function",
+    "signature": "LIA = ismembertol(A, B, tol)\nLIA = ismembertol(A, B)\nLIA = ismembertol(___, Name=Value)\n[LIA, LocB] = ismembertol(___)",
+    "summary": "Which elements of A are within a tolerance of an element of B.",
+    "doc": "The names are ByRows, OutputAllIndices and DataScale.",
+    "examples": [
+      {
+        "code": "ismembertol([0.3 0.5], 0.1 + 0.2)",
+        "expected": "\nans =\n\n  1×2 logical array\n\n   1   0\n\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "see_also": [
+      "ismember",
+      "uniquetol"
+    ],
+    "tags": [
+      "sets"
+    ]
+  },
+  {
+    "name": "findgroups",
+    "kind": "function",
+    "signature": "G = findgroups(A)\nG = findgroups(A1, ..., AN)\n[G, ID] = findgroups(A)\n[G, ID1, ..., IDN] = findgroups(A1, ..., AN)",
+    "summary": "The number of the group each element belongs to, one group for each distinct value.",
+    "doc": "The groups are in sorted order; a missing value belongs to none, NaN.",
+    "examples": [
+      {
+        "code": "[G, ID] = findgroups([3 1 3 2])",
+        "expected": "\nG =\n\n     3     1     3     2\n\n\nID =\n\n     1     2     3\n\n"
+      }
+    ],
+    "differs": [
+      "Tables are not supported."
+    ],
+    "status": "partial",
+    "see_also": [
+      "splitapply",
+      "unique",
+      "accumarray"
+    ],
+    "tags": [
+      "grouping"
+    ]
+  },
+  {
+    "name": "splitapply",
+    "kind": "function",
+    "signature": "Y = splitapply(func, X, G)\nY = splitapply(func, X1, ..., XN, G)\n[Y1, ..., YM] = splitapply(___)",
+    "summary": "A function applied to each group of the data, one row (or column) of the result for each.",
+    "doc": "G holds group numbers, as findgroups gives them; elements with NaN are left out.",
+    "examples": [
+      {
+        "code": "splitapply(@mean, [10 20 30 40]', [1 2 2 1]')",
+        "expected": "\nans =\n\n    25\n    25\n\n"
+      }
+    ],
+    "differs": [
+      "Tables are not supported."
+    ],
+    "status": "partial",
+    "see_also": [
+      "findgroups",
+      "accumarray",
+      "arrayfun"
+    ],
+    "tags": [
+      "grouping"
+    ]
   }
 ]

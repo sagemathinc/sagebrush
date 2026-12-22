@@ -457,5 +457,48 @@
     "tags": [
       "polynomials"
     ]
+  },
+  {
+    "name": "polyarea",
+    "kind": "function",
+    "signature": "a = polyarea(x, y)\na = polyarea(x, y, dim)",
+    "summary": "The area of a polygon given by its vertices.",
+    "doc": "Matrices hold one polygon in each column.",
+    "examples": [
+      {
+        "code": "polyarea([0 4 4 0], [0 0 3 3])",
+        "expected": "\nans =\n\n    12\n\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "see_also": [
+      "inpolygon",
+      "trapz"
+    ],
+    "tags": [
+      "geometry"
+    ]
+  },
+  {
+    "name": "inpolygon",
+    "kind": "function",
+    "signature": "in = inpolygon(xq, yq, xv, yv)\n[in, on] = inpolygon(xq, yq, xv, yv)",
+    "summary": "Which points are in a polygon or on its edge.",
+    "doc": "NaN separates the loops of a polygon with holes, whose directions are opposite.",
+    "examples": [
+      {
+        "code": "[in, on] = inpolygon([1 2 3], [1 1 1], [0 2 2 0], [0 0 2 2])",
+        "expected": "\nin =\n\n  1×3 logical array\n\n   1   1   0\n\n\non =\n\n  1×3 logical array\n\n   0   1   0\n\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "see_also": [
+      "polyarea"
+    ],
+    "tags": [
+      "geometry"
+    ]
   }
 ]

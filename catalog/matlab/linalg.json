@@ -374,5 +374,72 @@
     "tags": [
       "linear algebra"
     ]
+  },
+  {
+    "name": "pagemtimes",
+    "kind": "function",
+    "signature": "Z = pagemtimes(X, Y)\nZ = pagemtimes(X, transpX, Y, transpY)",
+    "summary": "The matrix products of the pages of two arrays.",
+    "doc": "transpX and transpY are 'none', 'transpose' or 'ctranspose'. A dimension of length 1 after the first two is repeated.",
+    "examples": [
+      {
+        "code": "pagemtimes(cat(3, eye(2), 2*eye(2)), [1 2; 3 4])",
+        "expected": "\nans(:,:,1) =\n\n     1     2\n     3     4\n\n\nans(:,:,2) =\n\n     2     4\n     6     8\n\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "see_also": [
+      "mtimes",
+      "pagetranspose"
+    ],
+    "tags": [
+      "linear algebra"
+    ]
+  },
+  {
+    "name": "pagetranspose",
+    "kind": "function",
+    "signature": "Y = pagetranspose(X)",
+    "summary": "The transpose of each page of an array.",
+    "doc": "",
+    "examples": [
+      {
+        "code": "size(pagetranspose(ones(2, 3, 4)))",
+        "expected": "\nans =\n\n     3     2     4\n\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "see_also": [
+      "pagectranspose",
+      "permute",
+      "pagemtimes"
+    ],
+    "tags": [
+      "linear algebra"
+    ]
+  },
+  {
+    "name": "pagectranspose",
+    "kind": "function",
+    "signature": "Y = pagectranspose(X)",
+    "summary": "The complex conjugate transpose of each page of an array.",
+    "doc": "",
+    "examples": [
+      {
+        "code": "pagectranspose([1+2i 3])",
+        "expected": "\nans =\n\n   1.0000 - 2.0000i\n   3.0000 + 0.0000i\n\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "see_also": [
+      "pagetranspose",
+      "pagemtimes"
+    ],
+    "tags": [
+      "linear algebra"
+    ]
   }
 ]

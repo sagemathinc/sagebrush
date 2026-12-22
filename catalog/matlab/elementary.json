@@ -507,5 +507,72 @@
     "tags": [
       "elementary math"
     ]
+  },
+  {
+    "name": "atan2d",
+    "kind": "function",
+    "signature": "D = atan2d(Y, X)",
+    "summary": "The four-quadrant inverse tangent, in degrees.",
+    "doc": "Real arguments of compatible sizes; the result is from -180 to 180.",
+    "examples": [
+      {
+        "code": "atan2d([1 -1 0], [0 -1 -1])",
+        "expected": "\nans =\n\n    90  -135   180\n\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "see_also": [
+      "atan2",
+      "atand",
+      "cart2sph"
+    ],
+    "tags": [
+      "trigonometry"
+    ]
+  },
+  {
+    "name": "cart2sph",
+    "kind": "function",
+    "signature": "[azimuth, elevation, r] = cart2sph(x, y, z)",
+    "summary": "Cartesian coordinates to spherical ones, the angles in radians.",
+    "doc": "The elevation is measured from the x-y plane.",
+    "examples": [
+      {
+        "code": "[a, e, r] = cart2sph(1, 1, 1)",
+        "expected": "\na =\n\n    0.7854\n\n\ne =\n\n    0.6155\n\n\nr =\n\n    1.7321\n\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "see_also": [
+      "sph2cart",
+      "cart2pol"
+    ],
+    "tags": [
+      "coordinates"
+    ]
+  },
+  {
+    "name": "sph2cart",
+    "kind": "function",
+    "signature": "[x, y, z] = sph2cart(azimuth, elevation, r)",
+    "summary": "Spherical coordinates, the angles in radians, to Cartesian ones.",
+    "doc": "",
+    "examples": [
+      {
+        "code": "[x, y, z] = sph2cart(pi/4, pi/6, 2)",
+        "expected": "\nx =\n\n    1.2247\n\n\ny =\n\n    1.2247\n\n\nz =\n\n    1.0000\n\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "see_also": [
+      "cart2sph",
+      "pol2cart"
+    ],
+    "tags": [
+      "coordinates"
+    ]
   }
 ]

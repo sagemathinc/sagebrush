@@ -129,5 +129,26 @@
       "integers",
       "data types"
     ]
+  },
+  {
+    "name": "swapbytes",
+    "kind": "function",
+    "signature": "Y = swapbytes(X)",
+    "summary": "The bytes of each element in the opposite order.",
+    "doc": "",
+    "examples": [
+      {
+        "code": "dec2hex(swapbytes(uint16(hex2dec('1A2B'))))",
+        "expected": "\nans =\n\n    '2B1A'\n\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "see_also": [
+      "bitshift"
+    ],
+    "tags": [
+      "integers"
+    ]
   }
 ]

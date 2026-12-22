@@ -163,5 +163,51 @@
     "tags": [
       "plots"
     ]
+  },
+  {
+    "name": "rgb2hsv",
+    "kind": "function",
+    "signature": "HSV = rgb2hsv(RGB)\n[H, S, V] = rgb2hsv(R, G, B)",
+    "summary": "Red, green and blue to hue, saturation and value.",
+    "doc": "A matrix of three columns, or an image of three pages, with values from 0 to 1.",
+    "examples": [
+      {
+        "code": "rgb2hsv([1 0 0; 0 0 1; 0.5 0.5 0.5])",
+        "expected": "\nans =\n\n         0    1.0000    1.0000\n    0.6667    1.0000    1.0000\n         0         0    0.5000\n\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "see_also": [
+      "hsv2rgb",
+      "hsv",
+      "colormap"
+    ],
+    "tags": [
+      "color"
+    ]
+  },
+  {
+    "name": "hsv2rgb",
+    "kind": "function",
+    "signature": "RGB = hsv2rgb(HSV)\n[R, G, B] = hsv2rgb(H, S, V)",
+    "summary": "Hue, saturation and value to red, green and blue.",
+    "doc": "",
+    "examples": [
+      {
+        "code": "hsv2rgb([2/3 1 1; 0 0 0.5])",
+        "expected": "\nans =\n\n         0         0    1.0000\n    0.5000    0.5000    0.5000\n\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "see_also": [
+      "rgb2hsv",
+      "hsv",
+      "colormap"
+    ],
+    "tags": [
+      "color"
+    ]
   }
 ]

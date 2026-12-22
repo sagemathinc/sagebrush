@@ -959,5 +959,74 @@
     "tags": [
       "reductions"
     ]
+  },
+  {
+    "name": "rms",
+    "kind": "function",
+    "signature": "y = rms(x)\ny = rms(x, 'all')\ny = rms(x, dim)\ny = rms(x, vecdim)\ny = rms(___, nanflag)",
+    "summary": "The root mean square of each column, or along a dimension.",
+    "doc": "nanflag is 'includenan' (the default) or 'omitnan'.",
+    "examples": [
+      {
+        "code": "rms([4 -5 1; 2 3 5; -9 1 7])",
+        "expected": "\nans =\n\n    5.8023    3.4157    5.0000\n\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "see_also": [
+      "mean",
+      "std",
+      "rmse",
+      "norm"
+    ],
+    "tags": [
+      "statistics"
+    ]
+  },
+  {
+    "name": "rmse",
+    "kind": "function",
+    "signature": "E = rmse(F, A)\nE = rmse(F, A, 'all')\nE = rmse(F, A, dim)\nE = rmse(F, A, vecdim)\nE = rmse(___, nanflag)\nE = rmse(___, Weight=W)",
+    "summary": "The root mean square error between a forecast and the actual values.",
+    "doc": "The two sizes must be compatible.",
+    "examples": [
+      {
+        "code": "rmse([1 2; 10 5; 9 10], [1; 9; 10])",
+        "expected": "\nans =\n\n    0.8165    2.3805\n\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "see_also": [
+      "rms",
+      "mean"
+    ],
+    "tags": [
+      "statistics"
+    ]
+  },
+  {
+    "name": "iqr",
+    "kind": "function",
+    "signature": "r = iqr(A)\nr = iqr(A, 'all')\nr = iqr(A, dim)\nr = iqr(A, vecdim)\n[r, q] = iqr(___)",
+    "summary": "The interquartile range: the 75th percentile less the 25th.",
+    "doc": "q holds the two percentiles.",
+    "examples": [
+      {
+        "code": "[r, q] = iqr([1; 3; 9; 4])",
+        "expected": "\nr =\n\n    4.5000\n\n\nq =\n\n    2.0000\n    6.5000\n\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "see_also": [
+      "prctile",
+      "quantile",
+      "median"
+    ],
+    "tags": [
+      "statistics"
+    ]
   }
 ]
