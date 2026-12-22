@@ -16,8 +16,8 @@ export interface Options {
   html?: boolean;
   // syntax highlighting of fenced code (Python and Sage), as HTML
   highlight?: (code: string, lang: string) => string | null;
-  // a cell's attachments: name -> {mime: base64}
-  attachments?: Record<string, Record<string, string>> | null;
+  // a cell's attachments: name -> {mime: base64, or a list of its lines}
+  attachments?: Record<string, Record<string, string | string[]>> | null;
   // false for what code produced: no images from other sites (an image's
   // address could carry away what the code read)
   remote?: boolean | "click";
