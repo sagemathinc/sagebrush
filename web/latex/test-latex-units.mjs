@@ -1473,10 +1473,41 @@ check("selftest-latex-names-are-the-judge's", judgeNames.length === 4 && JSON.st
       // (an edit that removes a key's first citation: the next is the first now, every author, as a cold run's)
       {
         const lb = "\\begin{thebibliography}{1}\n\\bibitem[Jones et~al.(1990)Jones, Baker, and Williams]{k} K.\n\\end{thebibliography}\n";
-        const ld = (a) => "\\documentclass{article}\n\\usepackage[longnamesfirst]{natbib}\n\\begin{document}\n" + a + "\n\n" + "Filler.\n\n".repeat(30) + "B: \\citep{k}.\n\n" + lb + "\\end{document}\n";
+        const fill = (t) => Array.from({ length: 60 }, (_, i) => "\\section{" + t + i + "}\nFiller " + t + i + " and some more words of it, enough for a checkpoint.\n\n").join("");
+        const ld = (a) => "\\documentclass{article}\n\\usepackage[longnamesfirst]{natbib}\n\\begin{document}\n" + fill("P") + a + "\n\n" + fill("Q") + "B: \\citep{k}.\n\n" + lb + "\\end{document}\n";
         const lt = (r) => (r.chunks.join("\n").replace(/<[^>]+>/g, "").replace(/&nbsp;|\u00a0/g, " ").match(/^\s*[AB]: .*$/gm) || []).map((x) => x.trim()).join(" | ");
-        const le = new Engine(), l0 = lt(le.update(ld("A: \\citep{k}."), { cold: true })), l1 = lt(le.update(ld("A: none.")));
-        check("natbib-author-year-longnamesfirst-after-an-edit", l0 === "A: (Jones, Baker, and Williams, 1990). | B: (Jones et al., 1990)." && l1 === "A: none. | B: (Jones, Baker, and Williams, 1990).", [l0, l1]);
+        const le = new Engine(), l0 = lt(le.update(ld("A: \\citep{k}."), { cold: true })), r1 = le.update(ld("A: none.")), l1 = lt(r1);
+        // (a true incremental run: units reused, not a full one)
+        check("natbib-author-year-longnamesfirst-after-an-edit", r1.stats.reused > 0 && l0 === "A: (Jones, Baker, and Williams, 1990). | B: (Jones et al., 1990)." && l1 === "A: none. | B: (Jones, Baker, and Williams, 1990).", [l0, l1, r1.stats.mode, r1.stats.reused]);
+      }
+      // (Codex's second pre-review, each line pdflatex's: a key's first citation in the document's order, one in math
+      //  before (the body's then short) or a footnote's where it stands; a key twice in one citation; natbib's super,
+      //  numbers as superscripts, not the raw label)
+      {
+        const LB = "\\begin{thebibliography}{3}\n\\bibitem[Ann(2000)Ann and Al]{a} X.\n\\bibitem[Cat(2001)Cat and Co]{c} Y.\n\\bibitem[Dan(2002)Dan and Di]{d} Z.\n\\end{thebibliography}\n";
+        const LP = "\\usepackage{amsmath}\n\\usepackage[longnamesfirst]{natbib}";
+        const ord = new Engine().update("\\documentclass{article}\n" + LP + "\n\\begin{document}\nA: $\\text{\\citep{a}}$ \\citet{a}.\n\nB: One\\footnote{F: \\citep{c}}. \\citet{c}.\n\nC: \\citep{d,d}.\n" + LB + "\\end{document}\n", { cold: true }).chunks.join("\n").replace(/<[^>]+>/g, "").replace(/\s+/g, " ");
+        check("natbib-author-year-longnamesfirst-in-document-order", / Ann \(2000\)\. B: One.{0,3}\. Cat \(2001\)\. C: \(Dan and Di, 2002; Dan, 2002\)\./.test(ord) && ord.includes("F: (Cat and Co, 2001)"), ord);
+        // (a citation in math after the key's first: the short form. One that is the first, in an inline \\text: the long
+        //  form here, the short one in pdflatex, whose amsmath sets \\text four times and shows a later one: a known difference)
+        const after = optOf(LP, "A: \\citep{a} $\\text{\\citet{a}}$.", LB);
+        check("natbib-author-year-longnamesfirst-math-after", after.startsWith("A: (Ann and Al, 2000) ") && after.includes("Ann (2000)") && !after.includes("Ann and Al (2000)"), after);
+        // (super: each form's line pdflatex's, what it raises between ^{ and }: its order, sort, ranges, authors in a row
+        //  together, notes, stars, separators and brackets)
+        const SBIB = "\\begin{thebibliography}{4}\n\\bibitem[Ann(2000)Ann and Al]{a} A.\n\\bibitem[Bob(2001)Bob and Bo]{b} B.\n\\bibitem[Cat(2002)Cat and Co]{c} C.\n\\bibitem[Ann(2003)Ann and Ava]{d} D.\n\\end{thebibliography}\n";
+        const SBODY = ["A: \\citet[see][p.~7]{a}.", "B: \\citet*{a}.", "C: \\citet{c,a,b}.", "D: \\citet{a,d}.", "E: \\citep{b,a}.", "F: \\citep[see][p.~2]{b,a}.", "G: \\citet[see][p.~7]{a,d,b}.", "H: \\citep{a,b,c}.", "I: \\cite{a}."].join("\n\n");
+        const supOf = (o, body = SBODY) => { const r = new Engine().update("\\documentclass{article}\n\\usepackage{amsmath}\n\\usepackage[" + o + "]{natbib}\n\\begin{document}\n" + body + "\n" + SBIB + "\\end{document}\n", { cold: true });
+          const h = r.chunks.join("\n"); return [(h.replace(/<sup>(.*?)<\/sup>/g, "^{$1}").replace(/<[^>]+>/g, "").replace(/&nbsp;/g, " ").match(/^\s*[A-I]: .*$/gm) || []).map((x) => x.trim().replace(/\s+/g, " ")).join(" | "), h]; };
+        for (const [o, want] of [
+          ["super", "A: Ann see ^{1}, p. 7. | B: Ann and Al^{1}. | C: Cat^{3}; Ann^{1}; Bob^{2}. | D: Ann^{1},^{4}. | E: ^{2;1}. | F: see ^{2;1} p. 2. | G: Ann see ^{1}, see ^{4}; Bob see ^{2}, p. 7. | H: ^{1;2;3}. | I: ^{1}."],
+          ["super,sort&compress", "A: Ann see ^{1}, p. 7. | B: Ann and Al^{1}. | C: Ann^{1}; Bob^{2}; Cat^{3}. | D: Ann^{1},^{4}. | E: ^{1;2}. | F: see ^{1;2} p. 2. | G: Ann see ^{1}; Bob see ^{2}; Ann see ^{4}, p. 7. | H: ^{1–3}. | I: ^{1}."],
+          ["numbers,super", "A: Ann see ^{1}, p. 7. | B: Ann and Al^{1}. | C: Cat^{3}, Ann^{1}, Bob^{2}. | D: Ann^{1},^{4}. | E: ^{2,1}. | F: see ^{2,1} p. 2. | G: Ann see ^{1}, see ^{4}, Bob see ^{2}, p. 7. | H: ^{1,2,3}. | I: ^{1}."],
+          ["super,square", "A: Ann ^{[}see ^{1}, p. 7^{]}. | B: Ann and Al^{[1]}. | C: Cat^{[3]}; Ann^{[1]}; Bob^{[2]}. | D: Ann^{[1},^{4]}. | E: ^{[2;1]}. | F: see ^{[2;1]} p. 2. | G: Ann ^{[}see ^{1}, see ^{4]}; Bob ^{[}see ^{2}, p. 7^{]}. | H: ^{[1;2;3]}. | I: ^{[1]}."],
+          ["super,longnamesfirst", "A: Ann and Al see ^{1}, p. 7. | B: Ann and Al^{1}. | C: Cat and Co^{3}; Ann^{1}; Bob and Bo^{2}. | D: Ann^{1}; Ann and Ava^{4}. | E: ^{2;1}. | F: see ^{2;1} p. 2. | G: Ann see ^{1}, see ^{4}; Bob see ^{2}, p. 7. | H: ^{1;2;3}. | I: ^{1}."],
+        ]) { const [got, h] = supOf(o); check("natbib-super-" + o.replace(/[^a-z]+/g, "-"), got === want && /\[1\]/.test(h.replace(/<[^>]+>/g, "")) && !/Ann\(2000\)/.test(h), got); }
+        // (in math the numbers are raised by TeX's own ^)
+        const [, sm] = supOf("super", "A: $\\text{See\\citep{b,a}}$ $\\text{\\citet{b}}$.");
+        check("natbib-super-in-math", sm.includes("$^{2;1}$") && sm.includes("Bob$^{2}$"), sm.slice(0, 400));
       }
       const two = optOf("\\usepackage{natbib}", "A: \\citep{m}.\n\nB: \\citet[see][p.~2]{a,x}.\n\nC: \\citep{a,b}.", "\\begin{thebibliography}{1}\n\\bibitem[(1999)]{m} M.\n\\end{thebibliography}\n\\begin{thebibliography}{2}\n\\bibitem[{Smith}(2000)]{a} A.\n\\bibitem[Smith(2001)]{b} B.\n\\end{thebibliography}\n");
       check("natbib-author-year-two-lists-and-one-author", two === "A: (, 1999). | B: Smith (see 2000); ?, p. 2. | C: (Smith, 2000, 2001).", two);
@@ -1503,6 +1534,27 @@ check("selftest-latex-names-are-the-judge's", judgeNames.length === 4 && JSON.st
       const sq = new Engine().update("\\documentclass{article}\n\\usepackage[square,comma]{natbib}\n\\begin{document}\nE: \\citeyearpar{a}.\n\nF: \\citealp{a,b}.\n\nG: \\citealt{a,b}.\n\\begin{thebibliography}{2}\n\\bibitem[Ann(2000)]{a} A.\n\\bibitem[Bob(2001)]{b} B.\n\\end{thebibliography}\n\\end{document}\n", { cold: true }).chunks.join("\n").replace(/<[^>]+>/g, "");
       const got = (sq.match(/^\s*[E-G]: .*$/gm) || []).map((x) => x.trim()).join(" | ");
       check("natbib-citealt-family-options", got === "E: [2000]. | F: Ann, 2000, Bob, 2001. | G: Ann 2000, Bob 2001.", got);
+    }
+    // (the same under [super], the numbers raised and \citeyearpar's brackets and notes gone, and which of a key's
+    //  citations names every author under [longnamesfirst]: its first, \citeauthor's and \citealt's too, \citealp's only
+    //  author-year. Each line pdflatex's, spaces left out: TeX's around raised numbers aren't in the page's text)
+    const LNFBODY = ["\\citeauthor{a}; \\citet{a}; \\citet{a}.", "\\citeyear{b}; \\citet{b}.", "\\citeyearpar{c}; \\citet{c}.", "\\citealp{d}; \\citet{d}; \\citealt{d}.", "\\citep{e}; \\citealt{e}.", "\\citealt*{f}; \\citealt{f}.", "\\citeauthor*{g}; \\citeauthor{g}; \\citet{g}.", "\\citealt{h}; \\citeauthor{h}; \\citealp{h}.", "\\citealt{i,i}; \\citeauthor{j,i}."].map((x, n) => n + 1 + ": " + x).join("\n\n") + "\n\\begin{thebibliography}{9}\n" + [..."abcdefghij"].map((c, n) => "\\bibitem[N" + c + "~et~al.(" + (1990 + n) + ")N" + c + ", Baker, and Other]{" + c + "} X.\n").join("") + "\\end{thebibliography}\n";
+    const optRows = [
+      ["natbib-citealt-family-super", "super", ALTBODY + "\n" + ALTBIB, "A:Jonesetal.1. | B:1. | C:Jonesetal.e.g.,1,eq.1. | D:see1;3p.2. | E:Jonesetal.. | F:Jones,Baker,andWilliams. | G:1990. | H:1990. | I:Jones,Baker,andWilliams1. | J:1. | K:Jonesetal.;James. | M:Jonesetal.1,2. | N:1991. | O:?. | P:1991. | Q:Jonesetal.1;James3. | R:James3;Jonesetal.1,p.4. | S:3p.2. | T:1991. | U:James. | V:1991;1990."],
+      ["natbib-citealt-family-super-square-comma", "super,square,comma", ALTBODY + "\n" + ALTBIB, "A:Jonesetal.1. | B:1. | C:Jonesetal.e.g.,1,eq.1. | D:see1,3p.2. | E:Jonesetal.. | F:Jones,Baker,andWilliams. | G:1990. | H:1990. | I:Jones,Baker,andWilliams1. | J:1. | K:Jonesetal.,James. | M:Jonesetal.1,2. | N:1991. | O:?. | P:1991. | Q:Jonesetal.1,James3. | R:James3,Jonesetal.1,p.4. | S:3p.2. | T:1991. | U:James. | V:1991,1990."],
+      ["natbib-citealt-family-longnamesfirst", "longnamesfirst", LNFBODY, "1:Na,Baker,andOther;Naetal.(1990);Naetal.(1990). | 2:1991;Nbetal.(1991). | 3:(1992);Ncetal.(1992). | 4:Nd,Baker,andOther,1993;Ndetal.(1993);Ndetal.1993. | 5:(Ne,Baker,andOther,1994);Neetal.1994. | 6:Nf,Baker,andOther1995;Nfetal.1995. | 7:Ng,Baker,andOther;Ngetal.;Ngetal.(1996). | 8:Nh,Baker,andOther1997;Nhetal.;Nhetal.,1997. | 9:Ni,Baker,andOther1998;Nietal.1998;Nj,Baker,andOther;Nietal.."],
+      ["natbib-citealt-family-numbers-longnamesfirst", "numbers,longnamesfirst", LNFBODY, "1:Na,Baker,andOther;Naetal.[1];Naetal.[1]. | 2:1991;Nbetal.[2]. | 3:[1992];Ncetal.[3]. | 4:4;Ndetal.[4];Ndetal.4. | 5:[5];Neetal.5. | 6:Nf,Baker,andOther6;Nfetal.6. | 7:Ng,Baker,andOther;Ngetal.;Ngetal.[7]. | 8:Nh,Baker,andOther8;Nhetal.;8. | 9:Ni,Baker,andOther9,Nietal.9;Nj,Baker,andOther,Nietal.."],
+      ["natbib-citealt-family-super-longnamesfirst", "super,longnamesfirst", LNFBODY, "1:Na,Baker,andOther;Naetal.1;Naetal.1. | 2:1991;Nbetal.2. | 3:1992;Ncetal.3. | 4:4;Ndetal.4;Ndetal.4. | 5:5;Neetal.5. | 6:Nf,Baker,andOther6;Nfetal.6. | 7:Ng,Baker,andOther;Ngetal.;Ngetal.7. | 8:Nh,Baker,andOther8;Nhetal.;8. | 9:Ni,Baker,andOther9;Nietal.9;Nj,Baker,andOther;Nietal.."],
+    ];
+    for (const [name, opt, body, want] of optRows) {
+      const h = new Engine().update("\\documentclass{article}\n\\usepackage[" + opt + "]{natbib}\n\\begin{document}\n" + body + "\\end{document}\n", { cold: true }).chunks.join("\n");
+      const got = (h.replace(/<[^>]+>/g, "").replace(/&nbsp;/g, "\u00a0").replace(/&amp;/g, "&").match(/^\s*[A-KM-V1-9]: .*$/gm) || []).map((x) => x.replace(/\s+/g, "")).join(" | ");
+      check(name, got === want && (!opt.includes("super") || / al\.\s*<sup>/.test(h.replace(/&nbsp;|\u00a0/g, " "))), got);
+    }
+    // (by number, the note before at each of one author's: "Ann see 1, see 3")
+    {
+      const h = new Engine().update("\\documentclass{article}\n\\usepackage[numbers]{natbib}\n\\begin{document}\nA: \\citealt[see][p.~2]{a,c}.\n\\begin{thebibliography}{3}\n\\bibitem[Ann(2000)]{a} A.\n\\bibitem[Bob(2001)]{b} B.\n\\bibitem[Ann(2002)]{c} C.\n\\end{thebibliography}\n\\end{document}\n", { cold: true }).chunks.join("\n").replace(/<[^>]+>/g, "").replace(/&nbsp;|\u00a0/g, " ");
+      check("natbib-citealt-family-numbers-note-at-each", h.includes("A: Ann see 1, see 3, p. 2."), h.slice(0, 200));
     }
     // (without natbib they are undefined, as in LaTeX: left as they were, not drawn as citations)
     const noNat = new Engine().update("\\documentclass{article}\n\\begin{document}\nA: \\citealt{jon90}.\n" + ALTBIB + "\\end{document}\n", { cold: true });
