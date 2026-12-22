@@ -272,5 +272,57 @@
     ],
     "status": "partial",
     "upstream_version": "NumPy 2.5.1"
+  },
+  {
+    "name": "numpy.random.BitGenerator",
+    "kind": "class",
+    "signature": "(seed=None)",
+    "summary": "The base class of the bit generators: a stream of random words that Generators and a RandomState can share.",
+    "examples": [
+      {
+        "code": "isinstance(np.random.default_rng(0).bit_generator, np.random.BitGenerator)",
+        "expected": "True\n"
+      }
+    ],
+    "differs": [
+      "The ctypes, cffi, lock and capsule attributes, which are for C code, are absent.",
+      "Checked against NumPy 2.5.1 by its signature and examples, not reviewed line by line."
+    ],
+    "status": "partial",
+    "upstream_version": "NumPy 2.5.1"
+  },
+  {
+    "name": "numpy.random.get_bit_generator",
+    "kind": "function",
+    "signature": "()",
+    "summary": "The bit generator behind numpy.random's functions, such as numpy.random.rand.",
+    "examples": [
+      {
+        "code": "type(np.random.get_bit_generator()).__name__",
+        "expected": "'MT19937'\n"
+      }
+    ],
+    "differs": [
+      "Checked against NumPy 2.5.1 by its signature and examples, not reviewed line by line."
+    ],
+    "status": "partial",
+    "upstream_version": "NumPy 2.5.1"
+  },
+  {
+    "name": "numpy.random.set_bit_generator",
+    "kind": "function",
+    "signature": "(bitgen)",
+    "summary": "Makes numpy.random's functions draw from the given bit generator.",
+    "examples": [
+      {
+        "code": "old = np.random.get_bit_generator()\nnp.random.set_bit_generator(np.random.PCG64(0))\nx = np.random.random()\nnp.random.set_bit_generator(old)\nx",
+        "expected": "0.6369616873214543\n"
+      }
+    ],
+    "differs": [
+      "Checked against NumPy 2.5.1 by its signature and examples, not reviewed line by line."
+    ],
+    "status": "partial",
+    "upstream_version": "NumPy 2.5.1"
   }
 ]

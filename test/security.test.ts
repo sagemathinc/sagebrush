@@ -181,7 +181,7 @@ def attempt(f):
 class B(bytes): pass
 b = B(b"abc"); b.tc = "B"
 attempt(lambda: array.array("B", [1]).__imul__.__func__(b, 2))
-raw = _nprandom.pcg64(1)
+raw = _nprandom.pcg64([1] * 8)
 f = vars(str)["encode"]
 attempt(lambda: f(raw, encoding="utf-8"))
 attempt(lambda: str.encode(raw, encoding="utf-8"))

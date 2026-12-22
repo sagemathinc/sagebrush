@@ -135,3 +135,50 @@ for n in (None, 1, 255, 256, 1000):
     r = np.random.RandomState(42)
     r.random(568247)
     print(float(np.ravel(r.standard_exponential(n))[0]).hex(), r.random())
+
+# Seeds, parameters and output arrays converted as NumPy converts them, each value alone and with the next draw
+R, G = np.random.RandomState, np.random.default_rng
+print(R(np.array(3)).random(), R(np.array(0)).random(), R(np.array([3])).random(), R([3]).random(), G([3]).random(),
+      G(np.array([3, 4])).random())
+for make in (G, R):
+    r = make(0)
+    print([repr(x) for x in (r.uniform(np.float32(.1), np.float32(1.5)), r.uniform(np.int8(-128), np.int8(127)), r.poisson(np.array(2)),
+                             r.uniform(np.int8([-128, 100]), np.int8(127)), r.normal(np.float32(.1), np.float32(.3)),
+                             r.exponential(np.float32(.1)), r.normal(np.uint8(250), np.uint8(200), 2), r.random())])
+    for f in (lambda: r.poisson(np.nan), lambda: r.uniform(-1e308, 1e308), lambda: r.normal(np.full((1,) * 33, .5)),
+              lambda: r.poisson(np.full((1,) * 33, .5)), lambda: r.uniform(0, np.ones((1,) * 33)), lambda: r.exponential(np.ones((1,) * 33)),
+              lambda: r.random(size=np.float64(2.0))):
+        try:
+            print(f())
+        except Exception as e:
+            print(type(e).__name__, e)
+    print(r.random())
+o = np.empty((2, 3), order="F")
+for f in (G(0).random, G(0).standard_normal, G(0).standard_exponential):
+    print(f(out=o) is o, o.tolist(), o.flags.f_contiguous)
+print(G(0).random(out=np.asfortranarray(np.zeros((2, 2)))).tolist(), G(0).random(out=np.zeros((3, 2)).T).tolist())
+# (an output array of another dtype refused before anything is drawn)
+g = G(0)
+try:
+    g.random(out=np.zeros(2, np.int32))
+except TypeError as e:
+    print(e, g.random())
+# one stream shared by two generators, and by a RandomState and a Generator
+b = np.random.PCG64(0)
+print(G(b).random(), G(b).random(), G(b).bit_generator is b, np.random.PCG64(0).random_raw(), np.random.MT19937(0).random_raw())
+r = R(0)
+print(G(r).random(), r.random(), type(np.random.get_bit_generator()).__name__)
+# the narrow draws of a RandomState after the first
+print(R(0).randint(256, size=6, dtype=np.uint8), R(0).binomial(2**53 + 1, 1))
+# doubles are the words of random_raw, and PCG64's are bytes()'s
+for seed in range(3):
+    w = [int(np.random.PCG64(seed).random_raw())] + [int.from_bytes(G(seed).bytes(8), "little")]
+    print(w[0] == w[1], G(seed).random() == (w[0] >> 11) / 2**53)
+# a refused shape past 2**53 is NumPy's shape or an error, never another shape
+for f in (R(0).random_sample, G(0).random, G(0).standard_normal, R(0).standard_exponential, lambda s: G(0).integers(5, size=s),
+          lambda s: R(0).poisson(3, s), lambda s: G(0).uniform(size=s), lambda s: G(0).binomial(5, .5, s)):
+    try:
+        shape = f((0, 2**53 + 1)).shape
+    except NotImplementedError:
+        shape = (0, 2**53 + 1)
+    print(shape)

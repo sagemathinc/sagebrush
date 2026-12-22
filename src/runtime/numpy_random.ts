@@ -1,14 +1,15 @@
 // The bit generators and distributions behind numpy.random, reproducing
-// NumPy's streams: MT19937 with NumPy's legacy seeding and the legacy
-// algorithms of RandomState (np.random.seed / rand / randn / randint ...),
-// and PCG64 seeded through NumPy's SeedSequence for np.random.default_rng.
+// NumPy's streams: MT19937 and PCG64, seeded through NumPy's
+// SeedSequence (MT19937 also by RandomState's legacy seeding), the
+// distributions of Generator, and the legacy algorithms of RandomState
+// (np.random.seed / rand / randn / randint ...).
 // Algorithms follow numpy/random/src (mt19937, pcg64, distributions,
 // legacy-distributions) and numpy/random/bit_generator.pyx.
 
 import * as Obj from "./object";
 import * as O from "./ops";
 import { newBuiltinModule } from "./modules";
-import { NDArray, StrArray, ObjArray, admitArray, admitWide, admitWork, empty, loop2, take1d, toDtype } from "./numpy";
+import { NDArray, StrArray, ObjArray, admitArray, admitWide, admitWork, empty, loop2, shapeFor, take1d, toDtype } from "./numpy";
 import { glibcLog as crlog, glibcExp, glibcLog1p, glibcPow, LOG_TABLES, EXP_TABLES } from "./libm";
 import { KI, WI, FI, KE, WE, FE, ZIGGURAT_NOR_R, ZIGGURAT_NOR_INV_R, ZIGGURAT_EXP_R } from "./ziggurat_data";
 import { wasmRandom } from "./kernels";
@@ -22,8 +23,6 @@ const M128 = (1n << 128n) - 1n;
 class MT19937 {
   key = new Uint32Array(624);
   pos = 624;
-  hasGauss = false;
-  gauss = 0;
   seed(s: number) {
     let seed = s >>> 0;
     for (let i = 0; i < 624; i++) {
@@ -31,8 +30,12 @@ class MT19937 {
       seed = (Math.imul(1812433253, seed ^ (seed >>> 30)) + i + 1) >>> 0;
     }
     this.pos = 624;
-    this.hasGauss = false;
-    this.gauss = 0;
+  }
+  // MT19937(seed): 624 words of the SeedSequence, the first replaced (NumPy starts at the last word)
+  seedWords(words: number[]) {
+    this.key.set(words);
+    this.key[0] = 0x80000000;
+    this.pos = 623;
   }
   // init_by_array, for array seeds
   seedArray(init: number[]) {
@@ -59,7 +62,13 @@ class MT19937 {
     }
     k[0] = 0x80000000;
     this.pos = 624;
-    this.hasGauss = false;
+  }
+  save(): () => void {
+    const key = Uint32Array.from(this.key), pos = this.pos;
+    return () => {
+      this.key.set(key);
+      this.pos = pos;
+    };
   }
   private gen() {
     const k = this.key;
@@ -110,6 +119,10 @@ class PCG64 {
     this.state = (this.state + s) & M128;
     this.step();
   }
+  save(): () => void {
+    const { state, hasU32, u32 } = this;
+    return () => void Object.assign(this, { state, hasU32, u32 });
+  }
   private step() {
     this.state = (this.state * PCG_MULT + this.inc) & M128;
   }
@@ -135,9 +148,9 @@ class PCG64 {
   }
 }
 
-// numpy.random.SeedSequence(entropy).generate_state(n_words, uint32)
-function seedSequenceState(entropy: number[], nWords: number): number[] {
-  const INIT_A = 0x43b0d7e5, MULT_A = 0x931e8875, INIT_B = 0x8b51f9dd, MULT_B = 0x58f38ded;
+// numpy.random.SeedSequence's pool, mixed from its entropy words
+function seedPool(entropy: number[], poolSize: number): number[] {
+  const INIT_A = 0x43b0d7e5, MULT_A = 0x931e8875;
   const MIX_MULT_L = 0xca01f9dd, MIX_MULT_R = 0x4973f715, XSHIFT = 16;
   let hashConst = INIT_A;
   const hashmix = (value: number) => {
@@ -152,14 +165,19 @@ function seedSequenceState(entropy: number[], nWords: number): number[] {
     r = (r ^ (r >>> XSHIFT)) >>> 0;
     return r;
   };
-  const pool = new Array(4).fill(0);
-  for (let i = 0; i < 4; i++) pool[i] = hashmix(i < entropy.length ? entropy[i] : 0);
-  for (let s = 0; s < 4; s++) for (let d = 0; d < 4; d++) if (s !== d) pool[d] = mix(pool[d], hashmix(pool[s]));
-  for (let s = 4; s < entropy.length; s++) for (let d = 0; d < 4; d++) pool[d] = mix(pool[d], hashmix(entropy[s]));
+  const N = poolSize, pool: number[] = [];
+  for (let i = 0; i < N; i++) pool.push(hashmix(i < entropy.length ? entropy[i] : 0));
+  for (let s = 0; s < N; s++) for (let d = 0; d < N; d++) if (s !== d) pool[d] = mix(pool[d], hashmix(pool[s]));
+  for (let s = N; s < entropy.length; s++) for (let d = 0; d < N; d++) pool[d] = mix(pool[d], hashmix(entropy[s]));
+  return pool;
+}
+// ... and its generate_state(n_words, uint32)
+function seedState(pool: number[], nWords: number): number[] {
+  const INIT_B = 0x8b51f9dd, MULT_B = 0x58f38ded, XSHIFT = 16;
   const out: number[] = [];
   let hc = INIT_B;
   for (let i = 0; i < nWords; i++) {
-    let v = pool[i % 4];
+    let v = pool[i % pool.length];
     v = (v ^ hc) >>> 0;
     hc = Math.imul(hc, MULT_B) >>> 0;
     v = Math.imul(v, hc) >>> 0;
@@ -169,27 +187,23 @@ function seedSequenceState(entropy: number[], nWords: number): number[] {
   return out;
 }
 
-// An integer seed as little-endian 32-bit words (_coerce_to_uint32_array)
-function uint32Words(seed: bigint): number[] {
-  if (seed < 0n) raise(T.ValueError, "expected non-negative integer");
-  if (seed === 0n) return [0];
-  const out: number[] = [];
-  while (seed > 0n) {
-    out.push(Number(seed & 0xffffffffn));
-    seed >>= 32n;
-  }
-  return out;
-}
-
 type Gen = MT19937 | PCG64;
+
+/** A RandomState's view of its bit generator: the spare Gaussian is the RandomState's own, as in NumPy's aug_bitgen_t. */
+class Legacy {
+  hasGauss = false;
+  gauss = 0;
+  constructor(readonly g: Gen) {}
+}
 
 // ------------------------------------------------------------------ distributions
 
-function legacyGauss(g: MT19937): number {
-  if (g.hasGauss) {
-    g.hasGauss = false;
-    const t = g.gauss;
-    g.gauss = 0;
+function legacyGauss(a: Legacy): number {
+  const g = a.g;
+  if (a.hasGauss) {
+    a.hasGauss = false;
+    const t = a.gauss;
+    a.gauss = 0;
     return t;
   }
   let x1: number, x2: number, r2: number;
@@ -199,14 +213,14 @@ function legacyGauss(g: MT19937): number {
     r2 = x1 * x1 + x2 * x2;
   } while (r2 >= 1.0 || r2 === 0.0);
   const f = Math.sqrt((-2.0 * crlog(r2)) / r2);
-  g.gauss = f * x1;
-  g.hasGauss = true;
+  a.gauss = f * x1;
+  a.hasGauss = true;
   return f * x2;
 }
 
 // Generator.standard_normal and standard_exponential: NumPy's ziggurats
 // (numpy/random/src/distributions/distributions.c), on 64-bit draws
-function zigNormal(g: PCG64): number {
+function zigNormal(g: Gen): number {
   for (;;) {
     const r64 = g.next64();
     const idx = Number(r64 & 0xffn), r = r64 >> 8n;
@@ -223,7 +237,7 @@ function zigNormal(g: PCG64): number {
     } else if ((FI[idx - 1] - FI[idx]) * g.nextDouble() + FI[idx] < glibcExp(-0.5 * x * x)) return x;
   }
 }
-function zigExponential(g: PCG64): number {
+function zigExponential(g: Gen): number {
   for (;;) {
     const r64 = g.next64() >> 3n;
     const idx = Number(r64 & 0xffn), ri = Number(r64 >> 8n);
@@ -233,6 +247,7 @@ function zigExponential(g: PCG64): number {
     if ((FE[idx - 1] - FE[idx]) * g.nextDouble() + FE[idx] < glibcExp(-x)) return x;
   }
 }
+
 // LOG_TABLES, EXP_TABLES and the ziggurat tables, for the kernels
 const RANDOM_TABLES = Float64Array.from([...LOG_TABLES, ...EXP_TABLES, ...KI, ...WI, ...FI, ...KE, ...WE, ...FE]);
 
@@ -317,11 +332,11 @@ function masked64(g: Gen, rng: bigint): bigint {
 // f(), the generator put back as it was when f refuses: a draw past 2**53 that no
 // double holds can't be stored in an int64 or uint64 array
 function orRestore<R>(g: Gen, f: () => R): R {
-  const was = g instanceof MT19937 ? { ...g, key: g.key.slice() } : { ...g };
+  const restore = g.save();
   try {
     return f();
   } catch (e) {
-    Object.assign(g, was);
+    restore();
     throw e;
   }
 }
@@ -382,8 +397,9 @@ function loggam(x: number): number {
 }
 // NumPy's standard_gamma and legacy_standard_gamma. Marsaglia and Tsang's
 // method above 1 uses each generator's normal stream.
-function standardGamma(g: Gen, shape: number): number {
-  const exponential = () => g instanceof PCG64 ? zigExponential(g) : -crlog(1.0 - g.nextDouble());
+function standardGamma(from: Gen | Legacy, shape: number): number {
+  const legacy = from instanceof Legacy ? from : null, g = from instanceof Legacy ? from.g : from;
+  const exponential = () => legacy ? -crlog(1.0 - g.nextDouble()) : zigExponential(g);
   if (shape === 1.0) return exponential();
   if (shape === 0.0) return 0.0;
   if (shape < 1.0) {
@@ -405,7 +421,7 @@ function standardGamma(g: Gen, shape: number): number {
   for (;;) {
     let X: number, V: number;
     do {
-      X = g instanceof PCG64 ? zigNormal(g) : legacyGauss(g);
+      X = legacy ? legacyGauss(legacy) : zigNormal(g);
       V = 1.0 + c * X;
     } while (V <= 0.0);
     V = V * V * V;
@@ -417,7 +433,7 @@ function standardGamma(g: Gen, shape: number): number {
 
 // NumPy's random_beta: Johnk's algorithm at small shapes, with the
 // limiting Bernoulli draw when both shapes are too small for a ratio.
-function beta(g: PCG64, a: number, b: number): number {
+function beta(g: Gen, a: number, b: number): number {
   if (a <= 1 && b <= 1) {
     if (a < 3e-103 && b < 3e-103) return g.nextDouble() * (a + b) < a ? 1 : 0;
     for (;;) {
@@ -435,7 +451,7 @@ function beta(g: PCG64, a: number, b: number): number {
 
 // NumPy's random_hypergeometric: direct sampling without replacement for
 // fewer than ten draws (including the complement), HRUA otherwise.
-function hypergeometric(g: PCG64, good: number, bad: number, sample: number): number {
+function hypergeometric(g: Gen, good: number, bad: number, sample: number): number {
   const total = good + bad, draws = Math.min(sample, total - sample);
   if (draws < 10) {
     let remaining = total, successes = good;
@@ -599,22 +615,26 @@ function binomial(g: Gen, N: BinomN, p: number, legacy: boolean): number | bigin
 
 newBuiltinModule("_nprandom", (m) => {
   const fn = (name: string, f: any) => (m[name] = Obj.builtin(f, name));
-  const shape = (size: any): number[] | null => (size === null || size === undefined ? null : Array.isArray(size) ? size.map(Number) : [Number(size)]);
+  const shape = (size: any, dt: string): number[] | null => (size === null || size === undefined ? null : shapeFor(size, toDtype(dt)));
+  const num = (x: any): number => O.fv(x) ?? Number(x);
   // the WebAssembly kernels for big fills (the same streams), else f()
   // (a small fill is JavaScript's: the same stream, without copying the generator's state in and out of the module,
   //  which costs more than the draws below a few hundred)
   const WASM_MIN = 256;
-  const wasm = (g: Gen, dist: number, a: NDArray, lo = 0, rng = 0): boolean => {
+  const wasm = (g: Gen, dist: number, a: NDArray, lo = 0, rng = 0, aug?: Legacy): boolean => {
     if (!(a.data instanceof Float64Array) || a.data.length < WASM_MIN) return false;
     if (g instanceof MT19937) {
       // (the key a copy, as the PCG words are: the generator changes only when every chunk is made, so a fill that
       //  falls back to JavaScript starts from the generator as it was)
-      const key = Uint32Array.from(g.key), meta = Float64Array.of(g.pos, g.hasGauss ? 1 : 0, g.gauss);
+      const key = Uint32Array.from(g.key), meta = Float64Array.of(g.pos, aug?.hasGauss ? 1 : 0, aug?.gauss ?? 0);
       if (!inChunks(a.data, (out) => wasmRandom("mt", key, meta, dist, out, lo, rng, RANDOM_TABLES))) return false;
       g.key.set(key);
-      [g.pos, g.hasGauss, g.gauss] = [meta[0], meta[1] !== 0, meta[2]];
+      g.pos = meta[0];
+      if (aug) [aug.hasGauss, aug.gauss] = [meta[1] !== 0, meta[2]];
       return true;
     }
+    // (a PCG64's kernel keeps no spare Gaussian)
+    if (!(g instanceof PCG64) || aug) return false;
     if (g.hasU32 !== 0 && g.hasU32 !== 1) return false;
     const words = BigUint64Array.of(g.state & M64, g.state >> 64n, g.inc & M64, g.inc >> 64n);
     const meta = Float64Array.of(g.hasU32 ? 1 : 0, g.u32);
@@ -633,38 +653,108 @@ newBuiltinModule("_nprandom", (m) => {
     for (; out.length - i >= 2 * randomChunk; i += randomChunk) if (!go(out.subarray(i, i + randomChunk))) return false;
     return go(out.subarray(i));
   };
-  const fill = (size: any, dt: string, f: () => number, g?: Gen, dist = -1, lo = 0, rng = 0): any => {
-    const sh = shape(size);
-    const a = empty(sh ?? [1], toDtype(dt));
-    if (!(g && dist >= 0 && sh !== null && wasm(g, dist, a, lo, rng))) for (let i = 0; i < a.data.length; i++) a.data[i] = f();
-    return sh === null ? (dt === "float64" ? O.mkfloat(a.data[0]) : a.data[0]) : a;
+  const fill = (size: any, dt: string, f: () => number, g?: Gen, dist = -1, lo = 0, rng = 0, aug?: Legacy): any => {
+    const sh = shape(size, dt);
+    if (sh === null) return dt === "float64" ? O.mkfloat(f()) : O.normBig(BigInt(f()));
+    const a = empty(sh, toDtype(dt));
+    if (!(g && dist >= 0 && wasm(g, dist, a, lo, rng, aug))) {
+      for (let i = 0; i < a.data.length; i++) {
+        a.data[i] = f();
+        if ((i & 0xffff) === 0) O.pollInterrupt();
+      }
+    }
+    return a;
   };
+  // An array of draws whose parameters are numbers or arrays already broadcast to its shape, the draws made in C order.
+  const fillEach = (size: any, dt: string, p: any, q: any, f: (p: number, q: number) => number | bigint): any => {
+    const sh = shape(size, dt);
+    if (sh === null) {
+      const v = f(num(p), num(q));
+      return dt === "float64" ? O.mkfloat(v as number) : O.normBig(BigInt(v));
+    }
+    const a = empty(sh, toDtype(dt)), still = sh.map(() => 0);
+    const read = (x: any): any => x instanceof NDArray ? x : { data: [num(x)], strides: still, offset: 0 };
+    const P = read(p), Q = read(q);
+    loop2(sh, P.strides, P.offset, Q.strides, Q.offset, (i, j, k) => {
+      if ((k & 1023) === 0) O.pollInterrupt();
+      const v = f(P.data[i], Q.data[j]);
+      a.data[k] = typeof v === "number" ? v : admitWide(v, a.dt);
+    });
+    return a;
+  };
+  // the words of an integer seed, least significant first (_int_to_uint32_array)
+  fn("seed_words", (seed: any) => {
+    let s = BigInt(seed);
+    const out: number[] = [];
+    do out.push(Number(s & 0xffffffffn)); while ((s >>= 32n) > 0n);
+    return out;
+  });
+  fn("seed_pool", (entropy: any[], poolSize: any) => seedPool(entropy.map(Number), Number(poolSize)));
+  fn("seed_state", (pool: any[], n: any) => seedState(pool.map(Number), Number(n)));
+  const pair = (w: number[], i: number) => (BigInt(w[i + 1]) << 32n) | BigInt(w[i]);
+  // the bit generators from their SeedSequence's words, and RandomState's legacy seeding in place
   fn("mt19937", (seed: any) => {
     const g = new MT19937();
-    if (Array.isArray(seed)) g.seedArray(seed.map((x: any) => Number(x) >>> 0));
-    else g.seed(Number(seed));
+    g.seed(Number(seed));
     return g;
   });
-  fn("pcg64", (seed: any) => {
-    const ent = Array.isArray(seed) ? seed.flatMap((x: any) => uint32Words(BigInt(x))) : uint32Words(BigInt(seed));
-    const w = seedSequenceState(ent, 8);
-    const word = (lo: number, hi: number) => (BigInt(hi) << 32n) | BigInt(lo);
-    const s0 = word(w[0], w[1]), s1 = word(w[2], w[3]), i0 = word(w[4], w[5]), i1 = word(w[6], w[7]);
-    const g = new PCG64();
-    g.setSeed((s0 << 64n) | s1, (i0 << 64n) | i1);
+  fn("mt19937_words", (words: number[]) => {
+    const g = new MT19937();
+    g.seedWords(words);
     return g;
+  });
+  fn("mt19937_legacy_seed", (g: MT19937, seed: any) => {
+    if (Array.isArray(seed)) g.seedArray(seed.map(Number));
+    else g.seed(Number(seed));
+    return null;
+  });
+  fn("pcg64", (w: number[]) => {
+    const g = new PCG64();
+    g.setSeed((pair(w, 0) << 64n) | pair(w, 2), (pair(w, 4) << 64n) | pair(w, 6));
+    return g;
+  });
+  fn("legacy", (g: Gen) => new Legacy(g));
+  fn("gauss_state", (a: Legacy) => [a.hasGauss ? 1 : 0, O.mkfloat(a.gauss)]);
+  fn("set_gauss", (a: Legacy, hasGauss: any, gauss: any) => {
+    [a.hasGauss, a.gauss] = [!!num(hasGauss), num(gauss)];
+    return null;
+  });
+  // a bit generator's own words: MT19937's are 32 bits, the others' 64
+  fn("random_raw", (g: Gen, size: any) => {
+    if (size === null) return g instanceof MT19937 ? g.next32() : O.normBig(g.next64());
+    const dt = toDtype("uint64");
+    return orRestore(g, () => fill(size, "uint64", () => g instanceof MT19937 ? g.next32() : admitWide(g.next64(), dt)));
+  });
+  fn("skip_raw", (g: Gen, n: any) => {
+    for (let i = 0; i < Number(n); i++) {
+      if (g instanceof MT19937) g.next32();
+      else g.next64();
+      if ((i & 1023) === 0) O.pollInterrupt();
+    }
+    return null;
   });
   fn("pcg_state", (g: PCG64) => [O.normBig(g.state), O.normBig(g.inc), g.hasU32, g.u32]);
   fn("pcg_set_state", (g: PCG64, state: any, inc: any, hasU32: number, u32: number) => {
     [g.state, g.inc, g.hasU32, g.u32] = [BigInt(state), BigInt(inc), hasU32, u32];
     return null;
   });
+  // z's elements replaced by loc + scale * z, or by scale * z where loc is null (loc and scale numbers or arrays
+  // broadcast to z's shape): C's arithmetic, with no floating-point warnings
+  fn("affine", (z: NDArray, scale: any, loc: any) => {
+    const still = z.shape.map(() => 0);
+    const read = (x: any): any => x instanceof NDArray ? x : { data: [num(x)], strides: still, offset: 0 };
+    const S = read(scale), L = read(loc ?? 0), d = z.data;
+    loop2(z.shape, S.strides, S.offset, L.strides, L.offset, loc === null
+      ? (i, _j, k) => void (d[k] = S.data[i] * d[k])
+      : (i, j, k) => void (d[k] = L.data[j] + S.data[i] * d[k]));
+    return z;
+  });
   fn("doubles", (g: Gen, size: any) => fill(size, "float64", () => g.nextDouble(), g, 0));
-  fn("legacy_gauss", (g: MT19937, size: any) => fill(size, "float64", () => legacyGauss(g), g, 1));
-  fn("legacy_exponential", (g: MT19937, size: any) => fill(size, "float64", () => -crlog(1.0 - g.nextDouble()), g, 2));
-  fn("legacy_gamma", (g: MT19937, shape: any, size: any) => fill(size, "float64", () => standardGamma(g, O.fv(shape) ?? Number(shape))));
+  fn("legacy_gauss", (a: Legacy, size: any) => fill(size, "float64", () => legacyGauss(a), a.g, 1, 0, 0, a));
+  fn("legacy_exponential", (g: Gen, size: any) => fill(size, "float64", () => -crlog(1.0 - g.nextDouble()), g, 2));
+  fn("standard_gamma", (g: Gen | Legacy, k: any, size: any) => fillEach(size, "float64", k, 0, (k) => standardGamma(g, k)));
   fn("hypergeometric", hypergeometric);
-  fn("hypergeometric_array", (g: PCG64, out: NDArray, good: NDArray, bad: NDArray, sample: NDArray) => {
+  fn("hypergeometric_array", (g: Gen, out: NDArray, good: NDArray, bad: NDArray, sample: NDArray) => {
     for (let k = 0; k < out.size; k++) {
       let j = k, p = good.offset, q = bad.offset, r = sample.offset;
       for (let d = out.ndim - 1; d >= 0; d--) {
@@ -679,7 +769,7 @@ newBuiltinModule("_nprandom", (m) => {
     }
     return out;
   });
-  fn("dirichlet", (g: PCG64, alpha: NDArray, out: NDArray) => {
+  fn("dirichlet", (g: Gen, alpha: NDArray, out: NDArray) => {
     const n = alpha.size, data = out.data;
     if (!out.size) return out;
     const at = (i: number): number => alpha.data[alpha.offset + i * alpha.strides[0]];
@@ -719,13 +809,14 @@ newBuiltinModule("_nprandom", (m) => {
     }
     return out;
   });
-  fn("poisson", (g: Gen, lam: any, size: any) => fill(size, "int64", () => poisson(g, O.fv(lam) ?? Number(lam))));
-  // (n an int64, exactly; a scalar result exactly, a Python int; with a size, n below 2**53, where every draw is a
-  // double (numpy.random draws past that one by one, into int64 storage's own admission))
+  fn("poisson", (g: Gen, lam: any, size: any) => fillEach(size, "int64", lam, 0, (lam) => poisson(g, lam)));
+  // (n an int64, exactly, as a number or a bigint, or an array; a draw past 2**53 that is no double is kept only as a
+  // scalar)
   fn("binomial", (g: Gen, n: any, p: any, size: any, legacy: any) => {
-    const N = binomN(BigInt(n)), pp = O.fv(p) ?? Number(p), leg = !!legacy;
-    if (shape(size) === null) return binomial(g, N, pp, leg);
-    return fill(size, "int64", () => binomial(g, N, pp, leg) as number);
+    if (n instanceof NDArray || p instanceof NDArray)
+      return orRestore(g, () => fillEach(size, "int64", n, p, (n, p) => binomial(g, binomN(BigInt(n)), p, !!legacy)));
+    const N = binomN(BigInt(n)), draws = () => fillEach(size, "int64", 0, p, (_, p) => binomial(g, N, p, !!legacy));
+    return size === null ? draws() : orRestore(g, draws);
   });
   fn("bounded", (g: Gen, low: any, high: any, size: any, lemire: boolean, name: string, endpoint: boolean) => {
     const dt = toDtype(name), bits = dt.kind === "b" ? 1 : dt.itemsize * 8;
@@ -764,7 +855,7 @@ newBuiltinModule("_nprandom", (m) => {
     // Validate the entire broadcast before consuming any of the stream. The smaller
     // dtypes' array bounds come checked and cast to the next larger type (random.py's
     // _narrow_bounds); a 64-bit one's are truncated and checked here, every low first.
-    const out = empty(shape(size)!, dt);
+    const out = empty(shape(size, name)!, dt);
     const strides = (a: any) => typeof a === "object" ? a.strides : out.shape.map(() => 0);
     const at = (a: any, i: number): number | bigint => {
       if (typeof a !== "object") return a;
@@ -817,14 +908,7 @@ newBuiltinModule("_nprandom", (m) => {
   // generator as it was; and a pending Stop is taken before the draws.
   fn("choice_take", (g: Gen, pop: any, size: any, lemire: any) => {
     if (!((pop instanceof NDArray && !pop.dt.cplx) || pop instanceof StrArray) || pop.shape.length !== 1) return null;
-    // (a dimension past 2**53, which a number would round, refused before any draw: past int64 in NumPy's words, else
-    // as int64 values beyond 2**53 are, so (0, 2**53 + 1) is never made as (0, 2**53))
-    for (const d of Array.isArray(size) ? size : size === null || size === undefined ? [] : [size]) {
-      if (typeof d === "number" ? Math.abs(d) <= 2 ** 53 : BigInt(d) >= -(2n ** 53n) && BigInt(d) <= 2n ** 53n) continue;
-      if (BigInt(d) > 2n ** 63n - 1n || BigInt(d) < -(2n ** 63n)) raise(T.OverflowError, "Python int too large to convert to C long");
-      raise(T.NotImplementedError, "int64 values beyond 2**53 are not supported yet");
-    }
-    const n = pop.shape[0], sh = shape(size);
+    const n = pop.shape[0], sh = shape(size, "int64");
     if (sh === null || n === 0 || n - 1 > 0xffffffff) return null;
     admitArray(sh, toDtype("int64"));
     admitArray(sh, pop.dt as any);
@@ -885,7 +969,7 @@ newBuiltinModule("_nprandom", (m) => {
     }
     return true;
   });
-  fn("shuffle_index", (g: PCG64, i: number) => randomInterval(g, i));
+  fn("shuffle_index", (g: Gen, i: number) => randomInterval(g, i));
   // Generator.choice(replace=False): Floyd's algorithm (or a tail shuffle for
   // large populations), then a shuffle, as numpy/random/_generator.pyx
   fn("choice_noreplace", (g: Gen, popSize: any, size: any, shuffle: any) => {
@@ -928,36 +1012,14 @@ newBuiltinModule("_nprandom", (m) => {
     }
     return idx;
   });
-  fn("gauss_polar", (g: Gen, size: any) => {
-    // Generator's normals are not NumPy's (NumPy uses a ziggurat); same distribution
-    let spare: number | null = null;
-    return fill(size, "float64", () => {
-      if (spare !== null) {
-        const t = spare;
-        spare = null;
-        return t;
-      }
-      let x1: number, x2: number, r2: number;
-      do {
-        x1 = 2.0 * g.nextDouble() - 1.0;
-        x2 = 2.0 * g.nextDouble() - 1.0;
-        r2 = x1 * x1 + x2 * x2;
-      } while (r2 >= 1.0 || r2 === 0.0);
-      const f = Math.sqrt((-2.0 * crlog(r2)) / r2);
-      spare = f * x1;
-      return f * x2;
-    }, g, 5);
-  });
-  fn("zig_normal", (g: PCG64, size: any) => fill(size, "float64", () => zigNormal(g), g, 6));
-  fn("zig_exponential", (g: PCG64, size: any) => fill(size, "float64", () => zigExponential(g), g, 7));
-  fn("get_state", (g: MT19937) => [Array.from(g.key), g.pos, g.hasGauss ? 1 : 0, g.gauss]);
-  fn("set_state", (g: MT19937, key: any, pos: any, hasGauss: any, gauss: any) => {
-    // (O.fv: an integral float, such as a gauss of 0.0 or a pos of 3.0, is a FloatBox, which Number makes NaN)
-    const num = (x: any) => O.fv(x) ?? Number(x);
+  fn("zig_normal", (g: Gen, size: any) => fill(size, "float64", () => zigNormal(g), g, 6));
+  fn("zig_exponential", (g: Gen, size: any) => fill(size, "float64", () => zigExponential(g), g, 7));
+  // (four items, as set_state takes: a bare generator has no spare Gaussian, which is a RandomState's)
+  fn("get_state", (g: MT19937) => [Array.from(g.key), g.pos, 0, 0]);
+  fn("set_state", (g: MT19937, key: any, pos: any) => {
+    // (O.fv: an integral float, such as a pos of 3.0, is a FloatBox, which Number makes NaN)
     g.key.set(key.map(num));
     g.pos = num(pos);
-    g.hasGauss = !!num(hasGauss);
-    g.gauss = num(gauss);
     return null;
   });
   fn("next32", (g: Gen) => g.next32());

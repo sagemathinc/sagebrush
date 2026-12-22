@@ -1819,6 +1819,12 @@ function shapeNums(dims: readonly bigint[]): number[] {
     return n;
   });
 }
+/** the shape s of a new array of dt, checked and admitted by its exact dimensions, one a double doesn't hold refused last */
+export function shapeFor(s: any, dt: DType): number[] {
+  const dims = shapeBig(s);
+  admitArray(dims, dt);
+  return shapeNums(dims);
+}
 // (the product of shape and a factor as a Python int, exact: by BigInt where the double product leaves the safe integers)
 function exactCount(shape: number[], factor: number): any {
   let p = factor;
