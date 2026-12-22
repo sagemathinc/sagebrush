@@ -1361,11 +1361,25 @@ function nestedAssigned(f: FuncDef, out = new Set<string>()): Set<string> {
  * functions it can call, by name, as their Python names */
 interface Nest { has: Set<string>[]; fns: Map<string, string> }
 
-/** the names a statement list assigns into (x(i) = v, x.f = v, x{i} = v) */
+/** whether an assignment grows its own variable, c = [c, x] or s.f = [s.f; x]: the old value's elements then move to the
+ * new one (_m._cat's keep) instead of being copied */
+function growsSelf(lv: LValue, rhs: Expr): boolean {
+  if (rhs.k !== "matrix" || rhs.cell || !lv.path.every((p) => p.k === "field")) return false;
+  const name = [lv.name, ...lv.path.map((p) => (p as Extract<Expr, { k: "field" }>).name)].join(".");
+  return rhs.rows.some((r) => r.some((x) => (x.k === "id" || x.k === "field") && unparse(x) === name));
+}
+
+/** the names a function's nested functions, at any depth, use */
+function nestedUsed(f: FuncDef, out = new Set<string>()): Set<string> {
+  for (const n of f.nested ?? []) nestedUsed(n, usedNames(n.body, out));
+  return out;
+}
+
+/** the names a statement list assigns into (x(i) = v, x.f = v, x{i} = v, and x = [x, v], growsSelf) */
 function indexAssigned(stmts: Stmt[], out = new Set<string>()): Set<string> {
   for (const s of stmts) {
     switch (s.k) {
-      case "assign": for (const l of s.lhs) if (l && l.path.length) out.add(l.name); break;
+      case "assign": for (const l of s.lhs) if (l && (l.path.length || (!s.multi && growsSelf(l, s.rhs)))) out.add(l.name); break;
       case "for": case "while": indexAssigned(s.body, out); break;
       case "if": for (const [, b] of s.clauses) indexAssigned(b, out); if (s.els) indexAssigned(s.els, out); break;
       case "switch": for (const [, b] of s.cases) indexAssigned(b, out); if (s.otherwise) indexAssigned(s.otherwise, out); break;
@@ -1554,7 +1568,10 @@ class Emitter {
         scope.vars.add("varargin");
       }
       // arguments the function changes in place are its own copies (value semantics)
-      const changed = indexAssigned(f.body);
+      // (also those its nested functions use, which may change them, or keep them in a handle)
+      const changed = nestedUsed(f, indexAssigned(f.body));
+      // (a nested function that changes a variable it shares may have been given that variable's value)
+      if (shared.some((v) => changed.has(v))) for (const p of f.params) changed.add(p);
       for (const p of f.params) if (p !== "~" && changed.has(p)) this.emit(`${pyName(p)} = _m.cp(${pyName(p)})`);
       // every other local starts undefined
       const locals = [...new Set([...f.outs, ...assigned(f.body), ...fromNested])].filter((n) => !f.params.includes(n) && !sharedSet.has(n));
@@ -1641,7 +1658,9 @@ class Emitter {
 
   retExpr(f: FuncDef) {
     const varargout = f.outs[f.outs.length - 1] === "varargout";
-    return `_m.ret(_nargout, [${f.outs.map(pyName).join(", ")}], ${JSON.stringify(f.name)}, ${varargout ? "True" : "False"})`;
+    // (an output that is also an argument may still be the caller's value: b = f(a) of function x = f(x))
+    const out = (n: string) => (!f.params.includes(n) ? pyName(n) : n === "varargin" ? `_m.cp(${pyName(n)})` : `_m.own(${pyName(n)}, _a)`);
+    return `_m.ret(_nargout, [${f.outs.map(out).join(", ")}], ${JSON.stringify(f.name)}, ${varargout ? "True" : "False"})`;
   }
 
   // -------- statements
@@ -1761,7 +1780,7 @@ class Emitter {
     if (e.k === "range") {
       return e.step ? `_m.frange3(${this.expr(e.a, scope)}, ${this.expr(e.step, scope)}, ${this.expr(e.b, scope)})` : `_m.frange(${this.expr(e.a, scope)}, ${this.expr(e.b, scope)})`;
     }
-    return `_m.columns(${this.expr(e, scope)})`;
+    return `_m.columns(${this.valueExpr(e, scope)})`;
   }
 
   exprStmt(e: Expr, print: boolean, scope: Scope) {
@@ -1785,7 +1804,7 @@ class Emitter {
         this.emit(`if ${t} is not _m.NOVAL:`);
         this.indent(() => {
           scope.vars.add("ans");
-          this.emit(`ans = ${t}`);
+          this.emit(`ans = _m.cp(${t})`);
           if (print) this.emit(`_m.display("ans", ans)`);
         });
       });
@@ -1804,7 +1823,7 @@ class Emitter {
       this.emit(`for ${t} in ${this.csList(e, scope)}:`);
       this.indent(() => {
         scope.vars.add("ans");
-        this.emit(`ans = ${t}`);
+        this.emit(`ans = _m.cp(${t})`);
         if (print) this.emit(`_m.display("ans", ans)`);
       });
       return;
@@ -1825,7 +1844,8 @@ class Emitter {
       const last = lv.path.at(-1);
       // (x(i) = [] deletes only when the right side is the literal [] (also [ ], ([]), [[]]) or ''; any other
       // empty value, E = [] then x(i) = E, is an ordinary assignment)
-      const value = this.valueExpr(s.rhs, scope);
+      const grows = !scope.globals.has(lv.name) && growsSelf(lv, s.rhs);
+      const value = grows ? this.matrix(s.rhs as Extract<Expr, { k: "matrix" }>, scope, this.oldValue(lv, scope)) : this.valueExpr(s.rhs, scope);
       const rhs = last?.k === "index" && !last.brace && isNullLiteral(s.rhs) ? `_m.null_assign(${value})` : value;
       this.store(lv, rhs, scope);
       if (s.print) this.emit(`_m.display(${JSON.stringify(lv.name)}, ${pyName(lv.name)})`);
@@ -1864,7 +1884,7 @@ class Emitter {
     let code: string;
     if (r.k === "index" && !r.brace) code = this.indexExpr(r, scope, n);
     else if (r.k === "id" && !this.isVar(r.name, scope)) code = `_m.call(${this.lookup(r.name, scope)}, [], ${n})`;
-    else if ((r.k === "index" && r.brace) || r.k === "field" || r.k === "dynfield") code = this.csList(r, scope);
+    else if ((r.k === "index" && r.brace) || r.k === "field" || r.k === "dynfield") code = `_m.cps(${this.csList(r, scope)})`;
     else code = this.expr(r, scope);
     this.emit(`${t} = _m.nout(${code}, ${n})`);
     let off = "0";
@@ -1887,6 +1907,14 @@ class Emitter {
   }
   aliases(e: Expr) {
     return (e.k === "id") || e.k === "field" || e.k === "dynfield" || (e.k === "index" && e.brace);
+  }
+
+  /** the value an assignment to lv (a variable, or fields of one) is about to replace, None when there is none */
+  oldValue(lv: LValue, scope: Scope): string {
+    const name = pyName(lv.name);
+    const base = scope.fn || scope.persistents.has(lv.name) ? name : `(${name} if ${inWorkspace(name)} else None)`;
+    const path = lv.path.map((p) => `("f", ${JSON.stringify((p as Extract<Expr, { k: "field" }>).name)})`);
+    return path.length ? `_m.peek(${base}, [${path.join(", ")}])` : base;
   }
 
   store(lv: LValue, value: string, scope: Scope) {
@@ -2127,13 +2155,7 @@ class Emitter {
       }
       case "dynfield": return `_m.field(${this.fieldBase(e.e, scope)}, _m.fieldname(${this.expr(e.name, scope)}))`;
       case "matrix": {
-        const rows = e.rows.map((r) => this.argList(r, scope));
-        if (e.cell) return `_m.cell_lit([${rows.join(", ")}])`;
-        if (rows.length === 0) return "_m.hcat([])";
-        if (rows.length === 1) return `_m.hcat(${rows[0]})`;
-        // (the rows stay complex until vcat joins them, which makes the whole literal real when no
-        // imaginary part is nonzero, as Octave does)
-        return `_m.vcat([${rows.map((r) => `_m.hcat(${r}, False)`).join(", ")}])`;
+        return this.matrix(e, scope);
       }
       case "anon": return this.anon(e, scope);
       case "handle": {
@@ -2144,6 +2166,19 @@ class Emitter {
         return this.classCtx ? `_m.handle(${JSON.stringify(e.name)}, ${JSON.stringify(this.classCtx)}${this.pvArg()}${himp})` : `_m.handle(${JSON.stringify(e.name)}${this.pvArg()}${himp})`;
       }
     }
+  }
+
+  /** [...] or {...}; keep: the old value of the variable [...] is assigned to, when it is one of the parts (growsSelf) */
+  matrix(e: Extract<Expr, { k: "matrix" }>, scope: Scope, keep = ""): string {
+    if (e.cell) return `_m.cell_lit([${e.rows.map((r) => this.argList(r, scope)).join(", ")}])`;
+    const parts = e.rows.reduce((n, r) => n + r.length, 0);
+    if (parts === 0 && !e.rows.length) return "_m.hcat([])";
+    // (a cell literal joined to other parts is copied there, not when it is made)
+    const rows = e.rows.map((r) => this.argList(r, scope, parts > 1));
+    if (rows.length === 1) return `_m.hcat(${rows[0]}${keep && `, True, ${keep}`})`;
+    // (the rows stay complex until vcat joins them, which makes the whole literal real when no
+    // imaginary part is nonzero, as Octave does)
+    return `_m.vcat([${rows.map((r) => `_m.hcat(${r}, False)`).join(", ")}]${keep && `, ${keep}`})`;
   }
 
   /** what `.name` applies to: a name that is not a variable is the function
@@ -2290,8 +2325,9 @@ class Emitter {
   }
 
   /** arguments (or elements): c{:} and s.f expand to their values */
-  argList(args: Expr[], scope: Scope): string {
+  argList(args: Expr[], scope: Scope, joined = false): string {
     const parts = args.map((a) => {
+      if (joined && a.k === "matrix" && a.cell) return `_m.cell_lit([${a.rows.map((r) => this.argList(r, scope)).join(", ")}], False)`;
       if ((a.k === "index" && a.brace) || a.k === "field" || a.k === "dynfield") return `*${this.csList(a, scope)}`;
       return this.expr(a, scope);
     });
@@ -2349,7 +2385,7 @@ class Emitter {
       }
     }
     // (a call in the body gets the handle's nargout: [a, b] = f())
-    const body = e.body.k === "index" && !e.body.brace ? this.indexExpr(e.body, inner, "_n") : this.expr(e.body, inner);
+    const body = e.body.k === "index" && !e.body.brace ? this.indexExpr(e.body, inner, "_n") : this.valueExpr(e.body, inner);
     const params = e.params.map((p, k) => (p === "~" ? `_u${k}=_m.UNDEF` : `${pyName(p)}=_m.UNDEF`));
     const sig = ["_n", ...params, ...(captured.length ? ["*", ...captured] : [])].join(", ");
     return `_m.Anon(lambda ${sig}: ${body}, ${JSON.stringify(unparse(e))}, ${e.params.length})`;

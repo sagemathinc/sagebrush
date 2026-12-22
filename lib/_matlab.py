@@ -626,9 +626,16 @@ def _int_round(r, cls):
         # (an integer source holding -2^63 holds it exactly: intmin, or saturation to it)
         return _int64_exact(np.clip(r, max(lo, slo), min(hi, shi)).astype(dt), cls, True)
     r = np.where(np.isnan(r), 0.0, r)
-    # (a double of magnitude 2^52 or more is already an integer: adding 0.5 there would round
-    # it up, uint64(2^53 - 1) becoming 2^53)
-    r = np.where(np.abs(r) >= 2.0 ** 52, r, np.where(r >= 0, np.floor(r + 0.5), -np.floor(-r + 0.5)))
+    if r.dtype != np.float64:
+        # (in double: a single has no 2^31 - 1 to saturate to)
+        r = r.astype(np.float64)
+    # (half away from zero by the fraction, |r| - floor(|r|), which is exact: r + 0.5 rounds up just below 0.5 and
+    # from 2^52, uint64(2^53 - 1) becoming 2^53)
+    m = np.abs(r)
+    t = np.floor(m)
+    with np.errstate(invalid="ignore"):
+        t = np.where(m - t >= 0.5, t + 1.0, t)
+    r = np.where(r < 0, -t, t)
     # (-2^63 from a double is exact only when it saturates a value strictly below it: a
     # double equal to -2^63 may be a rounded -2^63 + k, intmin('int64') + 1 among them)
     low = r < -(2.0 ** 63)
@@ -1695,8 +1702,7 @@ def transpose(a):
         if len(a.shape) > 2:
             raise _err("Transpose on ND array is not defined. Use PERMUTE instead.")
         r, c = a.shape
-        out = a._like([a.a[j * r + i] for i in range(r) for j in range(c)], (c, r))
-        return out
+        return a._like([cp(a.a[j * r + i]) for i in range(r) for j in range(c)], (c, r))
     if t is Str:
         return a
     if t is Sparse:
@@ -1860,6 +1866,9 @@ def frange(a, b):
     """the values of a:b for a for loop (without making the array)"""
     if (type(a) is Char) != (type(b) is Char):
         raise _err("A colon range with one char end point and one numeric one is not supported in Sagebrush; convert with double().")
+    if type(a) is not float or type(b) is not float:
+        if not _double_range(a, b):
+            return columns(colon(a, b))
     a = _scalar(a)
     b = _scalar(b)
     if a == _math.floor(a) and _math.isfinite(a) and b == b:
@@ -1869,12 +1878,19 @@ def frange(a, b):
     return _colon_iter(a, 1.0, b)
 
 
+def _double_range(*ends):
+    """whether a range of these operands has double elements (colon gives the others their class)"""
+    return all(class_(v) in ("double", "logical") for v in ends)
+
+
 def frange3(a, d, b):
-    yield from _colon_iter(_scalar(a), _scalar(d), _scalar(b))
+    if not _double_range(a, d, b):
+        return columns(colon(a, d, b))
+    return _colon_iter(_scalar(a), _scalar(d), _scalar(b))
 
 
 def columns(v):
-    """the values a for loop takes: the columns of v"""
+    """the values a for loop takes: the columns of v, its own copy (src/matlab.ts: the body may change the variable)"""
     t = type(v)
     if t is float or t is bool or t is complex:
         yield v
@@ -1890,9 +1906,9 @@ def columns(v):
             col = flat[j * r:(j + 1) * r].reshape((1, r)).copy()
             yield Char(col) if t is Char else _box(col)
         return
-    if t is Cell or t is Struct or t is StrArr or t is ObjArr:
+    if t is Cell or t is Struct or t is StrArr or t is ObjArr or isinstance(v, ValueObj):
         for j in range(ncol):
-            yield v._like([cp(x) for x in v.a[j * r:(j + 1) * r]], (r, 1))
+            yield v._like(v.a[j * r:(j + 1) * r], (r, 1))
         return
     if t is Sparse:
         yield from _sp.columns(v)
@@ -2004,26 +2020,35 @@ def _istext(v):
     return type(v) is Char or type(v) is Str
 
 
+def _str_values(v):
+    """v as string() converts it: its strings (None: <missing>), column-major, and its size"""
+    t = type(v)
+    if t is not Str and t is not StrArr:
+        if _isnumlike(v) and t is not Char and _arr(v).dtype.kind == "c":
+            raise _err("Conversion to string from a complex value is not supported in Sagebrush yet.")
+        v = string_(v)
+    return ([v.s], (1, 1)) if type(v) is Str else (v.a, v.shape)
+
+
+def _str_pairs(A, da, B, db):
+    """the elements of two string arrays paired by implicit expansion, and the result's size"""
+    if da == db:
+        return zip(A, B), da
+    ia = np.arange(len(A), dtype=np.int64).reshape(_stored(da))
+    ib = np.arange(len(B), dtype=np.int64).reshape(_stored(db))
+    ka = _broadcast(lambda x, y: x + 0 * y, ia, ib)
+    kb = _broadcast(lambda x, y: 0 * x + y, ia, ib)
+    return [(A[i], B[j]) for i, j in zip(ka.reshape(-1).tolist(), kb.reshape(-1).tolist())], tuple(reversed(ka.shape))
+
+
 def _str_plus(a, b):
-    def s(v):
-        if type(v) is Str:
-            return v.s
-        if type(v) is Char:
-            return v.text()
-        if type(v) is float or type(v) is bool or type(v) is np.ndarray and v.size == 1:
-            return _num2str_g(_scalar(v))
-        raise _err("Operator '+' is not supported for operands of type '%s'." % class_(v))
-    if type(a) is StrArr or type(b) is StrArr:
-        A = a if type(a) is StrArr else None
-        B = b if type(b) is StrArr else None
-        base = A or B
-        out = []
-        for k in range(len(base.a)):
-            x = A.a[k] if A else s(a)
-            y = B.a[k] if B else s(b)
-            out.append(x + y)
-        return StrArr(out, base.shape)
-    return Str(s(a) + s(b))
+    if type(a) is Str and type(b) is Str and a.s is not None and b.s is not None:
+        return Str(a.s + b.s)
+    for v in (a, b):
+        if type(v) not in (Str, StrArr, Char, Cell) and not _isnumlike(v):
+            raise _err("Operator '+' is not supported for operands of type '%s'." % class_(v))
+    pairs, shape = _str_pairs(*_str_values(a), *_str_values(b))
+    return _strarr([None if x is None or y is None else x + y for x, y in pairs], shape)
 
 
 def _str_cmp(a, b, f, name):
@@ -2037,19 +2062,9 @@ def _str_cmp(a, b, f, name):
         if type(v) is Cell:
             return [_text(x) for x in v.a], v.shape
         raise _err("Comparison between string and %s is not supported." % class_(v))
-    A, da = vals(a)
-    B, db = vals(b)
-    if len(A) == 1:
-        out = [f(A[0], y) for y in B]
-        shape = db
-    elif len(B) == 1:
-        out = [f(x, B[0]) for x in A]
-        shape = da
-    else:
-        if da != db:
-            raise _err("Arrays have incompatible sizes for this operation.")
-        out = [f(x, y) for x, y in zip(A, B)]
-        shape = da
+    pairs, shape = _str_pairs(*vals(a), *vals(b))
+    # (a missing string equals nothing, itself included, as NaN)
+    out = [name == "ne" if x is None or y is None else f(x, y) for x, y in pairs]
     return _box(np.array(out, dtype=bool).reshape(_stored(shape)))
 
 # ------------------------------------------------------------------ cells and structs
@@ -2280,6 +2295,20 @@ def cp(v):
         raise _undefined(v.name)
     return v
 
+
+def cps(vals):
+    """a comma-separated list's values, each copied"""
+    return [cp(v) for v in vals]
+
+
+def own(v, held):
+    """v, copied when it is one of the values held elsewhere: an output that is still the caller's argument"""
+    if type(v) is not float:
+        for x in held:
+            if x is v:
+                return cp(v)
+    return v
+
 # ------------------------------------------------------------------ functions and handles
 
 
@@ -2332,6 +2361,9 @@ class Function:
     def call(self, nargout, args):
         if nargout > self.nout and not self.varargout and not (nargout == 1 and self.nout == 0):
             raise _err("Too many output arguments.", "MATLAB:TooManyOutputs")
+        if _globals:
+            # (a global's value given as an argument: the function may change the global while it holds it)
+            args = [own(a, _globals.values()) for a in args]
         return self.f(nargout, *args)
 
     def __repr__(self):
@@ -3724,6 +3756,12 @@ def _assign_paren_any(cur, args, v, brace=False):
         raise _err("Assignment between unlike types is not allowed.")
     vd = _dims(v)
     dims = _dims(cur)
+    if tc is Cell and tv is Cell and len(v.a) == 1 and len(args) == 1 and type(args[0]) is float and args[0] == len(cur.a) + 1.0 \
+            and len(dims) == 2 and (dims[0] == 1 or dims == (0, 0) or dims[1] == 1 and dims[0]):
+        # (c{end+1} = x: appended to the list, so that growing a cell array is not quadratic)
+        cur.a.append(v.a[0])
+        cur.shape = (len(cur.a), 1) if dims[1] == 1 and dims[0] != 1 else (1, len(cur.a))
+        return cur
     nd = _grow_dims(dims, args, vd)
     # (the growth's refusals first, MATLAB:pmaxsize past 2^48 bytes, before any index is made: A(:,1) = 1 on a
     # 2^45-by-0 A is refused, its 2^45 positions never built)
@@ -3759,7 +3797,8 @@ def _assign_paren_any(cur, args, v, brace=False):
             raise _err("Conversion to cell from %s is not possible." % class_(v), "MATLAB:invalidConversion")
         items = v.a
         for k, p in enumerate(pos):
-            cur.a[int(p)] = items[0 if nv == 1 else k]
+            # (one value for several cells: each cell its own copy)
+            cur.a[int(p)] = items[k] if nv != 1 else items[0] if k == 0 else cp(items[0])
         return cur
     if tc is Struct:
         if type(v) is not Struct:
@@ -3777,7 +3816,7 @@ def _assign_paren_any(cur, args, v, brace=False):
                         src = dict(src)
                         for f in cur.fields:
                             src.setdefault(f, _empty_double())
-            cur.a[int(p)] = dict(src) if nv == 1 and pos.size > 1 else src
+            cur.a[int(p)] = cp(src) if nv == 1 and k else src
         return cur
     if tc is ObjArr:
         return _cd().assign_array(cur, pos, v, nv)
@@ -3876,7 +3915,11 @@ def _set_numeric(cur, pos, v):
     out = _contig(a)
     k = out.dtype.kind
     if va.dtype.kind == "c":
-        if np.any(va.imag) and k in "fc":
+        if np.any(va.imag) and tc is not Char:
+            if k == "b":
+                raise _err("Complex values cannot be converted to logicals.", "MATLAB:nologicalcomplex")
+            if k in "iu":
+                _int_round(va, _dtclass(out.dtype))  # (refused there)
             if k == "f":
                 out = out.astype(np.complex128 if out.dtype.itemsize == 8 else np.complex64)
         else:
@@ -3885,7 +3928,7 @@ def _set_numeric(cur, pos, v):
     out = np.array(out, order="C")  # (a fresh contiguous array: its reshape(-1) is a view)
     k = out.dtype.kind
     if k in "iu":
-        if flat_v.dtype.kind not in "iu":
+        if flat_v.dtype != out.dtype:
             flat_v = _int_round(flat_v, _dtclass(out.dtype))
     elif k == "b":
         if flat_v.dtype.kind == "f" and np.any(np.isnan(flat_v)):
@@ -3998,8 +4041,8 @@ def class_(v):
 # ------------------------------------------------------------------ concatenation
 
 
-def hcat(vals, narrow=True):
-    """[a, b, ...] (narrow false for a row of a matrix literal, which vcat finishes)"""
+def hcat(vals, narrow=True, keep=None):
+    """[a, b, ...] (narrow false for a row of a matrix literal, which vcat finishes; keep: _cat)"""
     if not vals:
         return np.zeros((0, 0))
     n = len(vals)
@@ -4009,7 +4052,7 @@ def hcat(vals, narrow=True):
             # ([complex(1, 0)] is real: a literal of one complex value is made real as any is)
             r = _contig(v.real)
             return _box(r) if r.dtype == np.float64 else _canon(r)
-        return cp(v)
+        return cp(v) if narrow else v
     allf = True
     for v in vals:
         if type(v) is not float:
@@ -4017,18 +4060,18 @@ def hcat(vals, narrow=True):
             break
     if allf:
         return np.array(vals).reshape((n, 1))
-    return _cat(vals, 2, narrow)
+    return _cat(vals, 2, narrow, keep)
 
 
-def vcat(rows):
-    """[a; b; ...] (each already a row)"""
+def vcat(rows, keep=None):
+    """[a; b; ...] (each already a row; keep: _cat)"""
     n = len(rows)
     if n == 1:
         return cp(rows[0])
     # (a column of doubles: [a; b] of scalars, as hcat's row of them)
     for v in rows:
         if type(v) is not float:
-            return _cat(rows, 1)
+            return _cat(rows, 1, True, keep)
     return np.array(rows).reshape((1, n))
 
 
@@ -4047,11 +4090,11 @@ def _cat_class(vals):
         return "string"
     if "function_handle" in classes:
         raise _err("Nonscalar arrays of function handles are not allowed; use cell arrays instead.")
+    if "char" in classes:
+        return "char"
     for c in classes:
         if c in _INTS:
             return c
-    if "char" in classes:
-        return "char"
     if "single" in classes:
         return "single"
     if all(c == "logical" for c in classes):
@@ -4059,9 +4102,11 @@ def _cat_class(vals):
     return "double"
 
 
-def _cat(vals, dim, narrow=True):
+def _cat(vals, dim, narrow=True, keep=None):
     """concatenation along MATLAB dimension dim (1 or more); a complex result with no nonzero
-    imaginary part is made real unless narrow is false"""
+    imaginary part is made real unless narrow is false. A container's elements are copied into the
+    result (vcat copies the rows narrow false leaves), but those of keep, the old value of the
+    variable assigned (c = [c, x], src/matlab.ts), move to it, so that c does not grow by copying c"""
     for v in vals:
         if type(v) is Sparse:
             r = _sp.cat(vals, dim)
@@ -4087,6 +4132,12 @@ def _cat(vals, dim, narrow=True):
         # omitted when another empty shape is present; all [] inputs must stay
         # to retain, for example, cat(3, [], [])'s 0-by-0-by-2 result.
         parts = [v for v in vals if _dims(v) != (0, 0)] or list(vals)
+    if narrow and (cls == "cell" or cls == "struct" or cls == "objects"):
+        for k, v in enumerate(parts):
+            if v is keep:
+                keep = None  # (once: c = [c, c] copies the second)
+            else:
+                parts[k] = cp(v)
     if cls == "objects":
         return _cd().cat_objects(vals, parts, dim)
     if cls == "handle":
@@ -4106,7 +4157,7 @@ def _cat(vals, dim, narrow=True):
                 raise _err("Concatenation of structures requires that their fields be the same.", "MATLAB:catenate:structFieldBad")
         return _cat_containers(parts, dim, Struct)
     if cls == "string":
-        items = [v if type(v) is StrArr else StrArr(_strings_of(v), (1, 1)) for v in parts]
+        items = [v if type(v) is StrArr else StrArr(*_str_values(v)) for v in parts]
         r = _cat_containers(items, dim, StrArr)
         return _strarr(r.a, r.shape)
     arrs = []
@@ -4147,6 +4198,15 @@ def _cat(vals, dim, narrow=True):
 
 def _cat_containers(parts, dim, kind):
     """cells, structs or string arrays joined along dim (through their element numbers)"""
+    if dim == 2 and all(len(v.shape) == 2 and v.shape[0] == parts[0].shape[0] for v in parts) or \
+            dim == 1 and all(v.shape[1:] == (1,) for v in parts):
+        # (in column-major order the parts follow one another)
+        flat = [x for v in parts for x in v.a]
+        n = sum(v.shape[dim - 1] for v in parts)
+        shape = (parts[0].shape[0], n) if dim == 2 else (n, 1)
+        if kind is Struct:
+            return Struct(flat, shape, list(parts[0].fields))
+        return kind(flat, shape)
     items = []
     idxs = []
     for v in parts:
@@ -4170,14 +4230,15 @@ def _cat_containers(parts, dim, kind):
     return Cell(flat, shape)
 
 
-def cell_lit(rows):
-    """{a, b; c, d}: each value an element (a cell in it is nested, not joined)"""
+def cell_lit(rows, own=True):
+    """{a, b; c, d}: each value an element (a cell in it is nested, not joined), its own copy unless own is false (a
+    part of [...], which copies it)"""
     rows = [r for r in rows if r]
     if not rows:
         return Cell([], (0, 0))
     joined = []
     for r in rows:
-        parts = [Cell([cp(v)], (1, 1)) for v in r]
+        parts = [Cell([cp(v) if own else v], (1, 1)) for v in r]
         joined.append(_cat_containers(parts, 2, Cell) if len(parts) > 1 else parts[0])
     if len(joined) == 1:
         return joined[0]
@@ -5860,7 +5921,7 @@ def _pad_rows(rows):
 def string_(x):
     t = type(x)
     if t is Str or t is StrArr:
-        return x
+        return cp(x)
     if t is Char:
         d = _dims(x)
         if d[0] <= 1:
@@ -7625,7 +7686,7 @@ def diff_(x, n=1.0, dim=None):
     n = _int_arg(n)
     cls = class_(x)
     cls = cls if cls in _INTS or cls == "single" else "double"
-    r = x
+    r = x if n else cp(x)
     for _ in range(n):
         d = _dims(r)
         dm = _int_arg(dim) if dim is not None else _default_dim(d)
