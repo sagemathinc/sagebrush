@@ -142,3 +142,15 @@ I retained 4 False True
 I quotient 0
 radical substitution u(2)
 I comparison TypeError
+I rebuilt 0 True False
+I resubstitution 0 True False
+I rebuilt scaled 0 True False
+I times sum I*(1 + I) False True
+I two sums (-1 + I)*(1 + I) False True
+I zero factor 0 True False
+I cubic 0 True False
+I nested product 1 False True
+I repeated 0 True False
+I in call u(0) False True
+I rebuilt cube 8*I False True
+I rebuilt inverse 1 False True

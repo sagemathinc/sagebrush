@@ -2288,7 +2288,12 @@ def _reduce_i(e):
         if b._s != a._s:
             rules.extend((a._s, b._s))
     if rules:
-        e = _E._one("subs", e._s, *rules)
+        # Rebuilding a product can combine factors into a fresh power of I
+        # below the root, as in I*(I**2 + I + 1) + 1 becoming I**2 + 1.
+        rebuilt = _E._one("subs", e._s, *rules)
+        if rebuilt._s == e._s:
+            raise TypeError("cannot reduce powers of I exactly")
+        return _reduce_i(rebuilt)
     if _kind(e) == "pow":
         base, exponent = e.operands()
         k = _engine_number(exponent)

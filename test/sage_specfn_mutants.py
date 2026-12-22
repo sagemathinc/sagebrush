@@ -8,6 +8,7 @@ if __name__ == "__main__":
         ("false result", fault("sympy._BooleanAtom.__bool__", "return self is true", "return True")),
         ("degree doubling", fault("expr._chebyshev_value", "2 * a * a - 1", "2 * a * a + 1")),
         ("I square", fault("sympy._reduce_i", "if base._s == _IMAGINARY_UNIT._s:", "if False:")),
+        ("I rebuilt", fault("sympy._reduce_i", "b = _reduce_i(a)", "b = a")),
         ("I quotient", fault("sympy._reduce_i", 'if k == -1 and _kind(base) == "add":', "if False:")),
         ("constant keys", fault("sympy._key", 'return ("constant", e._s)', 'return ("constant",)')),
         ("parsed Bessel", fault("expr._expr", 'if "@bessel_I" in e._s:', "if False:")),

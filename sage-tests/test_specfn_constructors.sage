@@ -227,3 +227,19 @@ try:
     print("I comparison", (n+1).subs(n,I) > I)
 except TypeError as exc:
     print("I comparison", type(exc).__name__)
+
+# Reducing one factor can bring two more copies of I together.
+r = (n*(n**2-n+1)-1).subs(n,-I)
+constant_result("I rebuilt", r)
+constant_result("I resubstitution", r.subs(I,1))
+constant_result("I rebuilt scaled", (n*(n**2-n+4)-4).subs(n,2*I))
+constant_result("I times sum", (n*(n+1)).subs(n,I))
+constant_result("I two sums", ((n+1)*(n-1)).subs(n,I))
+constant_result("I zero factor", (n*(n**2+1)).subs(n,I))
+# A Python integer on the left keeps the product in SymPy.
+constant_result("I cubic", (2r*n*(n**3+n)).subs(n,I))
+constant_result("I nested product", (n*(n*(n*n))).subs(n,I))
+constant_result("I repeated", (n*(n*(n**2-n+1)+n-1)+1).subs(n,-I))
+constant_result("I in call", u(n*(n**2-n+1)-1).subs(n,-I))
+constant_result("I rebuilt cube", ((n**2-n+4)**3).subs(n,2*I))
+constant_result("I rebuilt inverse", (n/(n**2+n+1)).subs(n,I))
