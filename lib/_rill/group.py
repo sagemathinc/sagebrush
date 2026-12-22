@@ -711,11 +711,17 @@ def _by(run, args):
             if not isinstance(f, (RClosure, RBuiltin)):
                 raise NotSupported("by(FUN =) other than a function")
             target.append(f)
-        return (yield _invoke(target[0], [(None, take(rows))], extra, shown, written))
+        v = yield _invoke(target[0], [(None, take(rows))], extra, shown, written)
+        if len(target) == 1:
+            target.append(v)
+        return v
     with run.under(FUN_CALL, method, "structure", "eval", "eval", "tapply", "lapply", "FUN"):
         with mem.reserve(0, "list", *_take_need(x)):
             out = yield from _cells(run, fs, titles, n, False, each,
                                     {k: v for k, v in vals.items() if k == "simplify"})
+    if len(target) == 2 and isinstance(out, RList) and not any(v is target[1] for v in out.data):
+        # (lists of one element, given up for the element: R prints that value without its groups)
+        raise NotSupported("by() simplifying lists")
     out.attrs["call"] = run.call
     out.attrs["class"] = chr_(["by"])
     return out

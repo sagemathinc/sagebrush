@@ -30,6 +30,9 @@ def _bare(v):
     if getattr(v, "attrs", None) and "dim" in v.attrs:
         from .group import without_dim
         return without_dim(v)
+    if has_class(v, "summaryDefault") and set(v.attrs) == {"names", "class"}:
+        # (summary()'s numbers under their names: sapply(split(x, g), summary))
+        return RVector(v.type, v.data, {"names": v.attrs["names"]})
     return v
 
 
@@ -161,7 +164,7 @@ def _simplify(result, scalar_names=True):
     width = len(first)
     if not width or any(not isinstance(v, (RVector, RList)) or len(v) != width for v in result.data):
         return result
-    if any(v.attrs and "dim" in v.attrs for v in result.data):
+    if any(v.attrs and ("dim" in v.attrs or "class" in v.attrs) for v in result.data):
         result = RList([_bare(v) for v in result.data], result.attrs)
         first = result.data[0]
     if any(v.attrs and set(v.attrs) != {"names"} for v in result.data):
