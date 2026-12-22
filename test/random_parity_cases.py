@@ -368,7 +368,7 @@ for v in (E.A, E.B, E.C, E.D, F.A, F.B, F.A | F.B, ~F.A, True, False, SF(1.5), S
             continue  # (its hash(), made new for each process)
         r = random.Random(0)
         print(type(v).__name__, repr(v), version, outcome(r.seed, v, version), state(r), end="; ")
-    print()
+    print("(done)")
 random.seed(E.A)
 print(random.random(), random._random.Random(E.A).random(), random._random.Random(SI(-2**70)).random(), random._random.Random(True).random())
 each("getrandbits", (SI(0),), (SI(40),), (HI(40),), (E.C,), (E.A,), (E.B,), (SF(3.0),))
@@ -386,6 +386,39 @@ for name, args in (("uniform", (1.5, 9)), ("triangular", (1, 9.5, 3)), ("gauss",
 st = random.Random(5).getstate()
 r = random.Random(1)
 print(outcome(r.setstate, (SI(3), tuple(SI(x) for x in st[1]), None)), r.getstate() == st, outcome(r.setstate, (3, tuple(HI(x) for x in st[1]), None)), r.getstate() == st)
+
+print("# sample of any Sequence, and of what only looks like one")
+import array
+import collections
+import collections.abc
+class MySeq(collections.abc.Sequence):
+    def __len__(self):
+        return 60
+
+    def __getitem__(self, i):
+        if not 0 <= i < 60:
+            raise IndexError(i)
+        return -i
+
+    def __repr__(self):
+        return "MySeq()"
+class Registered:
+    # (__len__ and __getitem__ alone, but registered as a Sequence)
+    def __len__(self):
+        return 40
+
+    def __getitem__(self, i):
+        if i >= 40:
+            raise IndexError(i)
+        return i * i
+
+    def __repr__(self):
+        return "Registered()"
+collections.abc.Sequence.register(Registered)
+class SubList(list):
+    pass
+each("sample", (MySeq(), 3), (MySeq(), 60), (Registered(), 3), (Registered(), 30), (Seq(), 3), (collections.deque(range(50)), 3), (array.array("i", range(50)), 3), (collections.UserList(range(50)), 3), (collections.UserString("abcdefgh"), 3), (SubList(range(50)), 3),
+     (collections.OrderedDict(a=1), 1), (collections.Counter("ab"), 1), ({1: 2}.keys(), 1), ({1: 2}.items(), 1), (map(str, [1]), 1), (collections.namedtuple("P", "x y")(1, 2), 1))
 
 print("# choices: k past a C ssize_t, and random() below 0")
 each("choices", *[("abc", *w, K({"k": k})) for w in ((), ([1, 2, 3],)) for k in (2**63, 2**70, -2**63 - 1, -2**70, -2**63, -1, Index(2), Index(2**70), "3")])
