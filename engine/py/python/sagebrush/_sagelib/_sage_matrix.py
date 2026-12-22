@@ -108,6 +108,13 @@ def _sr_denominator(x):
     fraction, restore = _sr_rational_form(x)
     factored = fraction.factor()
     den = factored.denominator()
+    if factored._op()[0] != "add" and str(den.simplify_rational().denominator()) != "1":
+        # factor() also leaves such a sum inside a power or product: 1/(1/x - 1).
+        fraction = fraction.simplify_rational()
+        factored = fraction.factor()
+        den = factored.denominator()
+        if den._op()[0] == "add" and str(den).startswith("-"):
+            den = (-den).expand()  # x - 1, not -x + 1
     # Keep a common denominator in its original form, e.g. x^2 - 1.
     if fraction._op()[0] == "add":
         raw = _sa().SR(1)
