@@ -1,0 +1,862 @@
+negate csr_array csr_array int64 (2, 2) 3 [[-1, 0], [-2, -3]] [[0, 1, 3], [0, 0, 1]]
+negate csr_matrix csr_matrix int64 (2, 2) 3 [[-1, 0], [-2, -3]] [[0, 1, 3], [0, 0, 1]]
+negate csc_array csc_array int64 (2, 2) 3 [[-1, 0], [-2, -3]] [[0, 2, 3], [0, 1, 1]]
+negate csc_matrix csc_matrix int64 (2, 2) 3 [[-1, 0], [-2, -3]] [[0, 2, 3], [0, 1, 1]]
+negate coo_array coo_array int64 (2, 2) 3 [[-1, 0], [-2, -3]] [[0, 1, 1], [0, 0, 1]]
+negate coo_matrix coo_matrix int64 (2, 2) 3 [[-1, 0], [-2, -3]] [[0, 1, 1], [0, 0, 1]]
+negate lil_array csr_array int64 (2, 2) 3 [[-1, 0], [-2, -3]] [[0, 1, 3], [0, 0, 1]]
+negate lil_matrix csr_matrix int64 (2, 2) 3 [[-1, 0], [-2, -3]] [[0, 1, 3], [0, 0, 1]]
+negate dok_array dok_array int64 (2, 2) 3 [[-1, 0], [-2, -3]] [(np.int32(0), np.int32(0)), (np.int32(1), np.int32(0)), (np.int32(1), np.int32(1))]
+negate dok_matrix dok_matrix int64 (2, 2) 3 [[-1, 0], [-2, -3]] [(np.int32(0), np.int32(0)), (np.int32(1), np.int32(0)), (np.int32(1), np.int32(1))]
+negate dia_array dia_array int64 (2, 2) 3 [[-1, 0], [-2, -3]] [-1, 0]
+negate dia_matrix dia_matrix int64 (2, 2) 3 [[-1, 0], [-2, -3]] [-1, 0]
+negate bsr bsr_array int64 (2, 2) 4 [[-1, 0], [-2, -3]] [[0, 1], [0]]
+negate bool csr_array NotImplementedError: negating a boolean sparse array is not supported
+negate bool csr_matrix NotImplementedError: negating a boolean sparse array is not supported
+negate bool csc_array NotImplementedError: negating a boolean sparse array is not supported
+negate bool csc_matrix NotImplementedError: negating a boolean sparse array is not supported
+negate bool coo_array NotImplementedError: negating a boolean sparse array is not supported
+negate bool coo_matrix NotImplementedError: negating a boolean sparse array is not supported
+negate bool lil_array NotImplementedError: negating a boolean sparse array is not supported
+negate bool lil_matrix NotImplementedError: negating a boolean sparse array is not supported
+negate bool dok_array NotImplementedError: Negating a sparse boolean matrix is not supported.
+negate bool dok_matrix NotImplementedError: Negating a sparse boolean matrix is not supported.
+negate bool dia_array NotImplementedError: negating a boolean sparse array is not supported
+negate bool dia_matrix NotImplementedError: negating a boolean sparse array is not supported
+negate bool bsr NotImplementedError: negating a boolean sparse array is not supported
+complex quotient csr_array csr_array complex128 (2, 2) 3 [[0.5j, 0j], [(1+0j), (1.5+0j)]] [[0, 1, 3], [0, 0, 1]]
+complex quotient csr_matrix csr_matrix complex128 (2, 2) 3 [[0.5j, 0j], [(1+0j), (1.5+0j)]] [[0, 1, 3], [0, 0, 1]]
+complex quotient csc_array csc_array complex128 (2, 2) 3 [[0.5j, 0j], [(1+0j), (1.5+0j)]] [[0, 2, 3], [0, 1, 1]]
+complex quotient csc_matrix csc_matrix complex128 (2, 2) 3 [[0.5j, 0j], [(1+0j), (1.5+0j)]] [[0, 2, 3], [0, 1, 1]]
+complex quotient coo_array coo_array complex128 (2, 2) 3 [[0.5j, 0j], [(1+0j), (1.5+0j)]] [[0, 1, 1], [0, 0, 1]]
+complex quotient coo_matrix coo_matrix complex128 (2, 2) 3 [[0.5j, 0j], [(1+0j), (1.5+0j)]] [[0, 1, 1], [0, 0, 1]]
+complex quotient lil_array lil_array complex128 (2, 2) 3 [[0.5j, 0j], [(1+0j), (1.5+0j)]] [[0], [0, 1]]
+complex quotient lil_matrix lil_matrix complex128 (2, 2) 3 [[0.5j, 0j], [(1+0j), (1.5+0j)]] [[0], [0, 1]]
+complex quotient dok_array dok_array complex128 (2, 2) 3 [[0.5j, 0j], [(1+0j), (1.5+0j)]] [(np.int32(0), np.int32(0)), (np.int32(1), np.int32(0)), (np.int32(1), np.int32(1))]
+complex quotient dok_matrix dok_matrix complex128 (2, 2) 3 [[0.5j, 0j], [(1+0j), (1.5+0j)]] [(np.int32(0), np.int32(0)), (np.int32(1), np.int32(0)), (np.int32(1), np.int32(1))]
+complex quotient dia_array dia_array complex128 (2, 2) 3 [[0.5j, 0j], [(1+0j), (1.5+0j)]] [-1, 0]
+complex quotient dia_matrix dia_matrix complex128 (2, 2) 3 [[0.5j, 0j], [(1+0j), (1.5+0j)]] [-1, 0]
+complex quotient bsr bsr_array complex128 (2, 2) 4 [[0.5j, 0j], [(1+0j), (1.5+0j)]] [[0, 1], [0]]
+adjoint csr_array csc_array complex128 (2, 2) 3 [[-1j, 0j], [(2+0j), (3+0j)]] [[0, 2, 3], [1, 0, 1]]
+adjoint csr_matrix csc_matrix complex128 (2, 2) 3 [[-1j, 0j], [(2+0j), (3+0j)]] [[0, 2, 3], [1, 0, 1]]
+adjoint csc_array csr_array complex128 (2, 2) 3 [[-1j, 0j], [(2+0j), (3+0j)]] [[0, 1, 3], [0, 1, 0]]
+adjoint csc_matrix csr_matrix complex128 (2, 2) 3 [[-1j, 0j], [(2+0j), (3+0j)]] [[0, 1, 3], [0, 1, 0]]
+adjoint coo_array csr_array complex128 (2, 2) 3 [[-1j, 0j], [(2+0j), (3+0j)]] [[0, 1, 3], [0, 1, 0]]
+adjoint coo_matrix csr_matrix complex128 (2, 2) 3 [[-1j, 0j], [(2+0j), (3+0j)]] [[0, 1, 3], [0, 1, 0]]
+adjoint lil_array csr_array complex128 (2, 2) 3 [[-1j, 0j], [(2+0j), (3+0j)]] [[0, 1, 3], [0, 1, 0]]
+adjoint lil_matrix csr_matrix complex128 (2, 2) 3 [[-1j, 0j], [(2+0j), (3+0j)]] [[0, 1, 3], [0, 1, 0]]
+adjoint dok_array csr_array complex128 (2, 2) 3 [[-1j, 0j], [(2+0j), (3+0j)]] [[0, 1, 3], [0, 1, 0]]
+adjoint dok_matrix csr_matrix complex128 (2, 2) 3 [[-1j, 0j], [(2+0j), (3+0j)]] [[0, 1, 3], [0, 1, 0]]
+adjoint dia_array csr_array complex128 (2, 2) 3 [[-1j, 0j], [(2+0j), (3+0j)]] [[0, 1, 3], [0, 1, 0]]
+adjoint dia_matrix csr_matrix complex128 (2, 2) 3 [[-1j, 0j], [(2+0j), (3+0j)]] [[0, 1, 3], [0, 1, 0]]
+adjoint bsr bsr_array complex128 (2, 2) 4 [[-1j, 0j], [(2+0j), (3+0j)]] [[0, 2], [0, 1]]
+operator product csc_array csr_matrix csc_array float64 (1, 1) 1 [[1.0]] [[0, 1], [0]]
+operator product csc_array csc_array csc_array float64 (1, 1) 1 [[1.0]] [[0, 1], [0]]
+operator product csc_array coo_matrix csc_array float64 (1, 1) 1 [[1.0]] [[0, 1], [0]]
+operator product csr_array csr_matrix csr_array float64 (1, 1) 1 [[1.0]] [[0, 1], [0]]
+operator product csr_array csc_array csr_array float64 (1, 1) 1 [[1.0]] [[0, 1], [0]]
+operator product csr_array coo_matrix csr_array float64 (1, 1) 1 [[1.0]] [[0, 1], [0]]
+operator product csc_matrix csr_matrix csc_matrix float64 (1, 1) 1 [[1.0]] [[0, 1], [0]]
+operator product csc_matrix csc_array csc_matrix float64 (1, 1) 1 [[1.0]] [[0, 1], [0]]
+operator product csc_matrix coo_matrix csc_matrix float64 (1, 1) 1 [[1.0]] [[0, 1], [0]]
+operator product lil_array csr_matrix csr_array float64 (1, 1) 1 [[1.0]] [[0, 1], [0]]
+operator product lil_array csc_array csr_array float64 (1, 1) 1 [[1.0]] [[0, 1], [0]]
+operator product lil_array coo_matrix csr_array float64 (1, 1) 1 [[1.0]] [[0, 1], [0]]
+dense * a csr_array coo_array int64 (2, 2) 2 [[3, 0], [0, 8]] [[0, 1], [0, 1]]
+dense * a csr_matrix ndarray int64 (2,) [3, 8]
+dense * a csc_array coo_array int64 (2, 2) 2 [[3, 0], [0, 8]] [[0, 1], [0, 1]]
+dense * a csc_matrix ndarray int64 (2,) [3, 8]
+dense * a coo_array coo_array int64 (2, 2) 2 [[3, 0], [0, 8]] [[0, 1], [0, 1]]
+dense * a coo_matrix ndarray int64 (2,) [3, 8]
+dense * a lil_array coo_array int64 (2, 2) 2 [[3, 0], [0, 8]] [[0, 1], [0, 1]]
+dense * a lil_matrix ndarray int64 (2,) [3, 8]
+dense * a dok_array coo_array int64 (2, 2) 2 [[3, 0], [0, 8]] [[0, 1], [0, 1]]
+dense * a dok_matrix ndarray int64 (2,) [3, 8]
+dense * a dia_array dia_array int64 (2, 2) 2 [[3, 0], [0, 8]] [0]
+dense * a dia_matrix ndarray int64 (2,) [3, 8]
+dense * a bsr coo_array int64 (2, 2) 4 [[3, 0], [0, 8]] [[0, 0, 1, 1], [0, 1, 0, 1]]
+a * dense csr_array coo_array int64 (2, 2) 2 [[3, 0], [0, 12]] [[0, 1], [0, 1]]
+a * dense csr_matrix ndarray int64 (2, 2) [[3, 4], [10, 12]]
+a * dense csc_array coo_array int64 (2, 2) 2 [[3, 0], [0, 12]] [[0, 1], [0, 1]]
+a * dense csc_matrix ndarray int64 (2, 2) [[3, 4], [10, 12]]
+a * dense coo_array coo_array int64 (2, 2) 2 [[3, 0], [0, 12]] [[0, 1], [0, 1]]
+a * dense coo_matrix ndarray int64 (2, 2) [[3, 4], [10, 12]]
+a * dense lil_array coo_array int64 (2, 2) 2 [[3, 0], [0, 12]] [[0, 1], [0, 1]]
+a * dense lil_matrix ndarray int64 (2, 2) [[3, 4], [10, 12]]
+a * dense dok_array coo_array int64 (2, 2) 2 [[3, 0], [0, 12]] [[0, 1], [0, 1]]
+a * dense dok_matrix ndarray int64 (2, 2) [[3, 4], [10, 12]]
+a * dense dia_array dia_array int64 (2, 2) 2 [[3, 0], [0, 12]] [0]
+a * dense dia_matrix ndarray int64 (2, 2) [[3, 4], [10, 12]]
+a * dense bsr coo_array int64 (2, 2) 4 [[3, 0], [0, 12]] [[0, 0, 1, 1], [0, 1, 0, 1]]
+a * column csr_array coo_array int64 (2, 2) 2 [[3, 0], [0, 8]] [[0, 1], [0, 1]]
+a * column csr_matrix ndarray int64 (2, 1) [[3], [8]]
+a * column csc_array coo_array int64 (2, 2) 2 [[3, 0], [0, 8]] [[0, 1], [0, 1]]
+a * column csc_matrix ndarray int64 (2, 1) [[3], [8]]
+a * column coo_array coo_array int64 (2, 2) 2 [[3, 0], [0, 8]] [[0, 1], [0, 1]]
+a * column coo_matrix ndarray int64 (2, 1) [[3], [8]]
+a * column lil_array coo_array int64 (2, 2) 2 [[3, 0], [0, 8]] [[0, 1], [0, 1]]
+a * column lil_matrix ndarray int64 (2, 1) [[3], [8]]
+a * column dok_array coo_array int64 (2, 2) 2 [[3, 0], [0, 8]] [[0, 1], [0, 1]]
+a * column dok_matrix ndarray int64 (2, 1) [[3], [8]]
+a * column dia_array dia_array int64 (2, 2) 2 [[3, 0], [0, 8]] [0]
+a * column dia_matrix ndarray int64 (2, 1) [[3], [8]]
+a * column bsr coo_array int64 (2, 2) 4 [[3, 0], [0, 8]] [[0, 0, 1, 1], [0, 1, 0, 1]]
+dense @ a csr_array ndarray int64 (2,) [3, 8]
+dense @ a csr_matrix ndarray int64 (2,) [3, 8]
+dense @ a csc_array ndarray int64 (2,) [3, 8]
+dense @ a csc_matrix ndarray int64 (2,) [3, 8]
+dense @ a coo_array ndarray int64 (2,) [3, 8]
+dense @ a coo_matrix ndarray int64 (2,) [3, 8]
+dense @ a lil_array ndarray int64 (2,) [3, 8]
+dense @ a lil_matrix ndarray int64 (2,) [3, 8]
+dense @ a dok_array ndarray int64 (2,) [3, 8]
+dense @ a dok_matrix ndarray int64 (2,) [3, 8]
+dense @ a dia_array ndarray int64 (2,) [3, 8]
+dense @ a dia_matrix ndarray int64 (2,) [3, 8]
+dense @ a bsr ndarray int64 (2,) [3, 8]
+dense2 @ a csr_array ndarray int64 (2, 2) [[3, 8], [5, 12]]
+dense2 @ a csr_matrix ndarray int64 (2, 2) [[3, 8], [5, 12]]
+dense2 @ a csc_array ndarray int64 (2, 2) [[3, 8], [5, 12]]
+dense2 @ a csc_matrix ndarray int64 (2, 2) [[3, 8], [5, 12]]
+dense2 @ a coo_array ndarray int64 (2, 2) [[3, 8], [5, 12]]
+dense2 @ a coo_matrix ndarray int64 (2, 2) [[3, 8], [5, 12]]
+dense2 @ a lil_array ndarray int64 (2, 2) [[3, 8], [5, 12]]
+dense2 @ a lil_matrix ndarray int64 (2, 2) [[3, 8], [5, 12]]
+dense2 @ a dok_array ndarray int64 (2, 2) [[3, 8], [5, 12]]
+dense2 @ a dok_matrix ndarray int64 (2, 2) [[3, 8], [5, 12]]
+dense2 @ a dia_array ndarray int64 (2, 2) [[3, 8], [5, 12]]
+dense2 @ a dia_matrix ndarray int64 (2, 2) [[3, 8], [5, 12]]
+dense2 @ a bsr ndarray int64 (2, 2) [[3, 8], [5, 12]]
+a / dense csr_array coo_array float64 (2, 2) 2 [[0.3333333333333333, 0.0], [0.0, 0.3333333333333333]] [[0, 1], [0, 1]]
+a / dense csr_matrix coo_matrix float64 (2, 2) 2 [[0.3333333333333333, 0.0], [0.0, 0.3333333333333333]] [[0, 1], [0, 1]]
+a / dense csc_array coo_array float64 (2, 2) 2 [[0.3333333333333333, 0.0], [0.0, 0.3333333333333333]] [[0, 1], [0, 1]]
+a / dense csc_matrix coo_matrix float64 (2, 2) 2 [[0.3333333333333333, 0.0], [0.0, 0.3333333333333333]] [[0, 1], [0, 1]]
+a / dense coo_array coo_array float64 (2, 2) 2 [[0.3333333333333333, 0.0], [0.0, 0.3333333333333333]] [[0, 1], [0, 1]]
+a / dense coo_matrix coo_matrix float64 (2, 2) 2 [[0.3333333333333333, 0.0], [0.0, 0.3333333333333333]] [[0, 1], [0, 1]]
+a / dense lil_array coo_array float64 (2, 2) 2 [[0.3333333333333333, 0.0], [0.0, 0.3333333333333333]] [[0, 1], [0, 1]]
+a / dense lil_matrix coo_matrix float64 (2, 2) 2 [[0.3333333333333333, 0.0], [0.0, 0.3333333333333333]] [[0, 1], [0, 1]]
+a / dense dok_array coo_array float64 (2, 2) 2 [[0.3333333333333333, 0.0], [0.0, 0.3333333333333333]] [[0, 1], [0, 1]]
+a / dense dok_matrix coo_matrix float64 (2, 2) 2 [[0.3333333333333333, 0.0], [0.0, 0.3333333333333333]] [[0, 1], [0, 1]]
+a / dense dia_array dia_array float64 (2, 2) 2 [[0.3333333333333333, 0.0], [0.0, 0.3333333333333333]] [0]
+a / dense dia_matrix dia_matrix float64 (2, 2) 2 [[0.3333333333333333, 0.0], [0.0, 0.3333333333333333]] [0]
+a / dense bsr coo_array float64 (2, 2) 4 [[0.3333333333333333, 0.0], [0.0, 0.3333333333333333]] [[0, 0, 1, 1], [0, 1, 0, 1]]
+a / row csr_array coo_array float64 (2, 2) 2 [[0.3333333333333333, 0.0], [0.0, 0.5]] [[0, 1], [0, 1]]
+a / row csr_matrix coo_matrix float64 (2, 2) 2 [[0.3333333333333333, 0.0], [0.0, 0.5]] [[0, 1], [0, 1]]
+a / row csc_array coo_array float64 (2, 2) 2 [[0.3333333333333333, 0.0], [0.0, 0.5]] [[0, 1], [0, 1]]
+a / row csc_matrix coo_matrix float64 (2, 2) 2 [[0.3333333333333333, 0.0], [0.0, 0.5]] [[0, 1], [0, 1]]
+a / row coo_array coo_array float64 (2, 2) 2 [[0.3333333333333333, 0.0], [0.0, 0.5]] [[0, 1], [0, 1]]
+a / row coo_matrix coo_matrix float64 (2, 2) 2 [[0.3333333333333333, 0.0], [0.0, 0.5]] [[0, 1], [0, 1]]
+a / row lil_array coo_array float64 (2, 2) 2 [[0.3333333333333333, 0.0], [0.0, 0.5]] [[0, 1], [0, 1]]
+a / row lil_matrix coo_matrix float64 (2, 2) 2 [[0.3333333333333333, 0.0], [0.0, 0.5]] [[0, 1], [0, 1]]
+a / row dok_array coo_array float64 (2, 2) 2 [[0.3333333333333333, 0.0], [0.0, 0.5]] [[0, 1], [0, 1]]
+a / row dok_matrix coo_matrix float64 (2, 2) 2 [[0.3333333333333333, 0.0], [0.0, 0.5]] [[0, 1], [0, 1]]
+a / row dia_array dia_array float64 (2, 2) 2 [[0.3333333333333333, 0.0], [0.0, 0.5]] [0]
+a / row dia_matrix dia_matrix float64 (2, 2) 2 [[0.3333333333333333, 0.0], [0.0, 0.5]] [0]
+a / row bsr coo_array float64 (2, 2) 4 [[0.3333333333333333, 0.0], [0.0, 0.5]] [[0, 0, 1, 1], [0, 1, 0, 1]]
+a / sparse csr_array ndarray float64 (2, 2) [[1.0, 0.0], [nan, 0.5]]
+a / sparse csr_matrix matrix float64 (2, 2) [[1.0, 0.0], [nan, 0.5]]
+a / sparse csc_array ndarray float64 (2, 2) [[1.0, 0.0], [nan, 0.5]]
+a / sparse csc_matrix matrix float64 (2, 2) [[1.0, 0.0], [nan, 0.5]]
+a / sparse coo_array ndarray float64 (2, 2) [[1.0, 0.0], [nan, 0.5]]
+a / sparse coo_matrix matrix float64 (2, 2) [[1.0, 0.0], [nan, 0.5]]
+a / sparse lil_array ndarray float64 (2, 2) [[1.0, 0.0], [nan, 0.5]]
+a / sparse lil_matrix matrix float64 (2, 2) [[1.0, 0.0], [nan, 0.5]]
+a / sparse dok_array ndarray float64 (2, 2) [[1.0, 0.0], [nan, 0.5]]
+a / sparse dok_matrix matrix float64 (2, 2) [[1.0, 0.0], [nan, 0.5]]
+a / sparse dia_array ndarray float64 (2, 2) [[1.0, 0.0], [nan, 0.5]]
+a / sparse dia_matrix matrix float64 (2, 2) [[1.0, 0.0], [nan, 0.5]]
+a / sparse bsr ndarray float64 (2, 2) [[1.0, 0.0], [nan, 0.5]]
+complex a / sparse csr_array ndarray complex128 (2, 2) [[1j, 0j], [(nan+nanj), (0.75+0j)]]
+complex a / sparse csr_matrix matrix complex128 (2, 2) [[1j, 0j], [(nan+nanj), (0.75+0j)]]
+complex a / sparse csc_array ndarray complex128 (2, 2) [[1j, 0j], [(nan+nanj), (0.75+0j)]]
+complex a / sparse csc_matrix matrix complex128 (2, 2) [[1j, 0j], [(nan+nanj), (0.75+0j)]]
+complex a / sparse coo_array ndarray complex128 (2, 2) [[1j, 0j], [(nan+nanj), (0.75+0j)]]
+complex a / sparse coo_matrix matrix complex128 (2, 2) [[1j, 0j], [(nan+nanj), (0.75+0j)]]
+complex a / sparse lil_array ndarray complex128 (2, 2) [[1j, 0j], [(nan+nanj), (0.75+0j)]]
+complex a / sparse lil_matrix matrix complex128 (2, 2) [[1j, 0j], [(nan+nanj), (0.75+0j)]]
+complex a / sparse dok_array ndarray complex128 (2, 2) [[1j, 0j], [(nan+nanj), (0.75+0j)]]
+complex a / sparse dok_matrix matrix complex128 (2, 2) [[1j, 0j], [(nan+nanj), (0.75+0j)]]
+complex a / sparse dia_array ndarray complex128 (2, 2) [[1j, 0j], [(nan+nanj), (0.75+0j)]]
+complex a / sparse dia_matrix matrix complex128 (2, 2) [[1j, 0j], [(nan+nanj), (0.75+0j)]]
+complex a / sparse bsr ndarray complex128 (2, 2) [[1j, 0j], [(nan+nanj), (0.75+0j)]]
+dense / a csr_array TypeError: unsupported operand type(s) for /: 'numpy.ndarray' and 'csr_array'
+dense / a csr_matrix TypeError: unsupported operand type(s) for /: 'numpy.ndarray' and 'csr_matrix'
+dense / a csc_array TypeError: unsupported operand type(s) for /: 'numpy.ndarray' and 'csc_array'
+dense / a csc_matrix TypeError: unsupported operand type(s) for /: 'numpy.ndarray' and 'csc_matrix'
+dense / a coo_array TypeError: unsupported operand type(s) for /: 'numpy.ndarray' and 'coo_array'
+dense / a coo_matrix TypeError: unsupported operand type(s) for /: 'numpy.ndarray' and 'coo_matrix'
+dense / a lil_array TypeError: unsupported operand type(s) for /: 'numpy.ndarray' and 'lil_array'
+dense / a lil_matrix TypeError: unsupported operand type(s) for /: 'numpy.ndarray' and 'lil_matrix'
+dense / a dok_array TypeError: unsupported operand type(s) for /: 'numpy.ndarray' and 'dok_array'
+dense / a dok_matrix TypeError: unsupported operand type(s) for /: 'numpy.ndarray' and 'dok_matrix'
+dense / a dia_array TypeError: unsupported operand type(s) for /: 'numpy.ndarray' and 'dia_array'
+dense / a dia_matrix TypeError: unsupported operand type(s) for /: 'numpy.ndarray' and 'dia_matrix'
+dense / a bsr TypeError: unsupported operand type(s) for /: 'numpy.ndarray' and 'bsr_array'
+singleton row ndarray float64 (1,) [3.0]
+singleton coo float64 float64 () 3.0
+rank + ValueError: input operand has more dimensions than allowed by the axis remapping
+rank r + ValueError: input operand has more dimensions than allowed by the axis remapping
+shape + ValueError: operands could not be broadcast together with remapped shapes [original->remapped]: (3,2)  and requested shape (1,2)
+bad + ValueError: operands could not be broadcast together with remapped shapes [original->remapped]: (3,3)  and requested shape (1,2)
+bad vector + ValueError: operands could not be broadcast together with remapped shapes [original->remapped]: (3,)  and requested shape (1,2)
+stretch + ndarray int64 (1, 2) [[4, 5]]
+0-d + NotImplementedError: adding a nonzero scalar to a sparse array is not supported
+0-d r + NotImplementedError: adding a nonzero scalar to a sparse array is not supported
+0-d zero + csr_array int64 (1, 2) 2 [[1, 2]] [[0, 2], [0, 1]]
+sparse + ValueError: inconsistent shapes
+list + TypeError: can only concatenate list (not "csr_array") to list
+none + TypeError: unsupported operand type(s) for +: 'NoneType' and 'csr_array'
+rank - ValueError: input operand has more dimensions than allowed by the axis remapping
+rank r - ValueError: input operand has more dimensions than allowed by the axis remapping
+shape - ValueError: operands could not be broadcast together with remapped shapes [original->remapped]: (3,2)  and requested shape (1,2)
+bad - ValueError: operands could not be broadcast together with remapped shapes [original->remapped]: (3,3)  and requested shape (1,2)
+bad vector - ValueError: operands could not be broadcast together with remapped shapes [original->remapped]: (3,)  and requested shape (1,2)
+stretch - ndarray int64 (1, 2) [[2, 1]]
+0-d - NotImplementedError: subtracting a sparse array from a nonzero scalar is not supported
+0-d r - NotImplementedError: subtracting a nonzero scalar from a sparse array is not supported
+0-d zero - csr_array int64 (1, 2) 2 [[-1, -2]] [[0, 2], [0, 1]]
+sparse - ValueError: inconsistent shapes
+list - TypeError: unsupported operand type(s) for -: 'list' and 'csr_array'
+none - TypeError: unsupported operand type(s) for -: 'NoneType' and 'csr_array'
+rank == ndarray bool (1, 2) [[False, False]]
+rank r == ndarray bool (1, 2) [[False, False]]
+shape == ndarray bool (3, 2) [[True, False], [True, False], [True, False]]
+bad == ValueError: operands could not be broadcast together with shapes (1,2) (3,3)
+bad vector == ValueError: operands could not be broadcast together with shapes (1,2) (3,)
+stretch == ndarray bool (1, 2) [[False, False]]
+0-d == csr_array bool (1, 2) 1 [[True, False]] [[0, 1], [0]]
+0-d r == csr_array bool (1, 2) 1 [[True, False]] [[0, 1], [0]]
+0-d zero == csr_array bool (1, 2) 0 [[False, False]] [[0, 0], []]
+sparse == bool False
+list == ndarray bool (1, 2) [[False, False]]
+none == bool False
+rank < ndarray bool (1, 2) [[False, False]]
+rank r < ndarray bool (1, 2) [[True, True]]
+shape < ndarray bool (3, 2) [[False, True], [False, True], [False, True]]
+bad < ValueError: operands could not be broadcast together with shapes (1,2) (3,3)
+bad vector < ValueError: operands could not be broadcast together with shapes (1,2) (3,)
+stretch < ndarray bool (1, 2) [[False, False]]
+0-d < csr_array bool (1, 2) 1 [[False, True]] [[0, 1], [1]]
+0-d r < csr_array bool (1, 2) 0 [[False, False]] [[0, 0], []]
+0-d zero < csr_array bool (1, 2) 2 [[True, True]] [[0, 2], [0, 1]]
+sparse < ValueError: inconsistent shape
+list < ndarray bool (1, 2) [[False, False]]
+none < TypeError: '<' not supported between instances of 'NoneType' and 'csr_array'
+rank * coo_array int64 (1, 2) 2 [[3, 8]] [[0, 0], [0, 1]]
+rank r * coo_array int64 (1, 2) 2 [[3, 8]] [[0, 0], [0, 1]]
+shape * coo_array float64 (3, 2) 6 [[1.0, 2.0], [1.0, 2.0], [1.0, 2.0]] [[0, 0, 1, 1, 2, 2], [0, 1, 0, 1, 0, 1]]
+bad * ValueError: inconsistent shapes (1, 2) and (3, 3)
+bad vector * ValueError: inconsistent shapes (1, 2) and (3,)
+stretch * csr_array int64 (1, 2) 2 [[3, 6]] [[0, 2], [0, 1]]
+0-d * csr_array int64 (1, 2) 2 [[1, 2]] [[0, 2], [0, 1]]
+0-d r * csr_array int64 (1, 2) 2 [[1, 2]] [[0, 2], [0, 1]]
+0-d zero * csr_array int64 (1, 2) 2 [[0, 0]] [[0, 2], [0, 1]]
+sparse * csr_array int64 (1, 2) 2 [[1, 4]] [[0, 2], [1, 0]]
+list * coo_array int64 (1, 2) 2 [[3, 8]] [[0, 0], [0, 1]]
+none * TypeError: unsupported operand type(s) for *: 'NoneType' and 'csr_array'
+rank @ ndarray int64 (1,) [11]
+rank r @ ValueError: matmul: dimension mismatch with signature (n,k=2),(k=1,m)->(n,m)
+shape @ ValueError: matmul: dimension mismatch with signature (n,k=1),(k=2,m)->(n,m)
+bad @ ValueError: matmul: dimension mismatch with signature (n,k=1),(k=3,m)->(n,m)
+bad vector @ ValueError: matmul: dimension mismatch with signature (n,k=1),(k=3,1?)->(n,1?)
+stretch @ ndarray int64 (2,) [3, 6]
+0-d @ ValueError: Scalar operands are not allowed, use '*' instead
+0-d r @ ValueError: Scalar operands are not allowed, use '*' instead
+0-d zero @ ValueError: Scalar operands are not allowed, use '*' instead
+sparse @ coo_array int64 (1,) 1 [5] [[0]]
+list @ ValueError: matmul: dimension mismatch with signature (n,k=1),(k=2,1?)->(n,1?)
+rank / TypeError: unsupported operand type(s) for /: 'numpy.ndarray' and 'csr_array'
+rank r / coo_array float64 (1, 2) 2 [[0.3333333333333333, 0.5]] [[0, 0], [0, 1]]
+shape / TypeError: unsupported operand type(s) for /: 'numpy.ndarray' and 'csr_array'
+bad / TypeError: unsupported operand type(s) for /: 'numpy.ndarray' and 'csr_array'
+bad vector / TypeError: unsupported operand type(s) for /: 'numpy.ndarray' and 'csr_array'
+stretch / TypeError: unsupported operand type(s) for /: 'numpy.ndarray' and 'csr_array'
+0-d / TypeError: unsupported operand type(s) for /: 'numpy.ndarray' and 'csr_array'
+0-d r / csr_array float64 (1, 2) 2 [[1.0, 2.0]] [[0, 2], [0, 1]]
+0-d zero / TypeError: unsupported operand type(s) for /: 'numpy.ndarray' and 'csr_array'
+sparse / ValueError: inconsistent shapes (1, 2) and (2,)
+list / TypeError: unsupported operand type(s) for /: 'list' and 'csr_array'
+none / TypeError: unsupported operand type(s) for /: 'NoneType' and 'csr_array'
+rank ** TypeError: unsupported operand type(s) for ** or pow(): 'numpy.ndarray' and 'csr_array'
+rank r ** NotImplementedError: input is not scalar
+shape ** TypeError: unsupported operand type(s) for ** or pow(): 'numpy.ndarray' and 'csr_array'
+bad ** TypeError: unsupported operand type(s) for ** or pow(): 'numpy.ndarray' and 'csr_array'
+bad vector ** TypeError: unsupported operand type(s) for ** or pow(): 'numpy.ndarray' and 'csr_array'
+stretch ** TypeError: unsupported operand type(s) for ** or pow(): 'numpy.ndarray' and 'csr_array'
+0-d ** TypeError: unsupported operand type(s) for ** or pow(): 'numpy.ndarray' and 'csr_array'
+0-d r ** csr_array int64 (1, 2) 2 [[1, 2]] [[0, 2], [0, 1]]
+0-d zero ** TypeError: unsupported operand type(s) for ** or pow(): 'numpy.ndarray' and 'csr_array'
+sparse ** NotImplementedError: input is not scalar
+list ** TypeError: unsupported operand type(s) for ** or pow(): 'list' and 'csr_array'
+none ** TypeError: unsupported operand type(s) for ** or pow(): 'NoneType' and 'csr_array'
+rank // TypeError: unsupported operand type(s) for //: 'numpy.ndarray' and 'csr_array'
+shape // TypeError: unsupported operand type(s) for //: 'numpy.ndarray' and 'csr_array'
+bad // TypeError: unsupported operand type(s) for //: 'numpy.ndarray' and 'csr_array'
+bad vector // TypeError: unsupported operand type(s) for //: 'numpy.ndarray' and 'csr_array'
+stretch // TypeError: unsupported operand type(s) for //: 'numpy.ndarray' and 'csr_array'
+0-d // TypeError: unsupported operand type(s) for //: 'numpy.ndarray' and 'csr_array'
+0-d zero // TypeError: unsupported operand type(s) for //: 'numpy.ndarray' and 'csr_array'
+sparse // TypeError: unsupported operand type(s) for //: 'csr_array' and 'csr_array'
+list // TypeError: unsupported operand type(s) for //: 'list' and 'csr_array'
+none // TypeError: unsupported operand type(s) for //: 'NoneType' and 'csr_array'
+rank % TypeError: unsupported operand type(s) for %: 'numpy.ndarray' and 'csr_array'
+shape % TypeError: unsupported operand type(s) for %: 'numpy.ndarray' and 'csr_array'
+bad % TypeError: unsupported operand type(s) for %: 'numpy.ndarray' and 'csr_array'
+bad vector % TypeError: unsupported operand type(s) for %: 'numpy.ndarray' and 'csr_array'
+stretch % TypeError: unsupported operand type(s) for %: 'numpy.ndarray' and 'csr_array'
+0-d % TypeError: unsupported operand type(s) for %: 'numpy.ndarray' and 'csr_array'
+0-d zero % TypeError: unsupported operand type(s) for %: 'numpy.ndarray' and 'csr_array'
+sparse % TypeError: unsupported operand type(s) for %: 'csr_array' and 'csr_array'
+list % TypeError: unsupported operand type(s) for %: 'list' and 'csr_array'
+none % TypeError: unsupported operand type(s) for %: 'NoneType' and 'csr_array'
+== 0-d csr_array csr_array bool (2, 2) 1 [[False, True], [False, False]] [[0, 1, 1], [1]]
+== 0-d csr_matrix csr_matrix bool (2, 2) 1 [[False, True], [False, False]] [[0, 1, 1], [1]]
+== 0-d csc_array csc_array bool (2, 2) 1 [[False, True], [False, False]] [[0, 0, 1], [0]]
+== 0-d csc_matrix csc_matrix bool (2, 2) 1 [[False, True], [False, False]] [[0, 0, 1], [0]]
+== 0-d coo_array csr_array bool (2, 2) 1 [[False, True], [False, False]] [[0, 1, 1], [1]]
+== 0-d coo_matrix csr_matrix bool (2, 2) 1 [[False, True], [False, False]] [[0, 1, 1], [1]]
+== 0-d lil_array csr_array bool (2, 2) 1 [[False, True], [False, False]] [[0, 1, 1], [1]]
+== 0-d lil_matrix csr_matrix bool (2, 2) 1 [[False, True], [False, False]] [[0, 1, 1], [1]]
+== 0-d dok_array csr_array bool (2, 2) 1 [[False, True], [False, False]] [[0, 1, 1], [1]]
+== 0-d dok_matrix csr_matrix bool (2, 2) 1 [[False, True], [False, False]] [[0, 1, 1], [1]]
+== 0-d dia_array csr_array bool (2, 2) 1 [[False, True], [False, False]] [[0, 1, 1], [1]]
+== 0-d dia_matrix csr_matrix bool (2, 2) 1 [[False, True], [False, False]] [[0, 1, 1], [1]]
+== 0-d bsr csr_array bool (2, 2) 1 [[False, True], [False, False]] [[0, 1, 1], [1]]
+< 0-d csr_array csr_array bool (2, 2) 2 [[True, False], [True, False]] [[0, 1, 2], [0, 0]]
+< 0-d csr_matrix csr_matrix bool (2, 2) 2 [[True, False], [True, False]] [[0, 1, 2], [0, 0]]
+< 0-d csc_array csc_array bool (2, 2) 2 [[True, False], [True, False]] [[0, 2, 2], [0, 1]]
+< 0-d csc_matrix csc_matrix bool (2, 2) 2 [[True, False], [True, False]] [[0, 2, 2], [0, 1]]
+< 0-d coo_array csr_array bool (2, 2) 2 [[True, False], [True, False]] [[0, 1, 2], [0, 0]]
+< 0-d coo_matrix csr_matrix bool (2, 2) 2 [[True, False], [True, False]] [[0, 1, 2], [0, 0]]
+< 0-d lil_array csr_array bool (2, 2) 2 [[True, False], [True, False]] [[0, 1, 2], [0, 0]]
+< 0-d lil_matrix csr_matrix bool (2, 2) 2 [[True, False], [True, False]] [[0, 1, 2], [0, 0]]
+< 0-d dok_array csr_array bool (2, 2) 2 [[True, False], [True, False]] [[0, 1, 2], [0, 0]]
+< 0-d dok_matrix csr_matrix bool (2, 2) 2 [[True, False], [True, False]] [[0, 1, 2], [0, 0]]
+< 0-d dia_array csr_array bool (2, 2) 2 [[True, False], [True, False]] [[0, 1, 2], [0, 0]]
+< 0-d dia_matrix csr_matrix bool (2, 2) 2 [[True, False], [True, False]] [[0, 1, 2], [0, 0]]
+< 0-d bsr csr_array bool (2, 2) 2 [[True, False], [True, False]] [[0, 1, 2], [0, 0]]
+!= nan csr_array csr_array bool (2, 2) 4 [[True, True], [True, True]] [[0, 2, 4], [0, 1, 0, 1]]
+!= nan csr_matrix csr_matrix bool (2, 2) 4 [[True, True], [True, True]] [[0, 2, 4], [0, 1, 0, 1]]
+!= nan csc_array csc_array bool (2, 2) 4 [[True, True], [True, True]] [[0, 2, 4], [0, 1, 0, 1]]
+!= nan csc_matrix csc_matrix bool (2, 2) 4 [[True, True], [True, True]] [[0, 2, 4], [0, 1, 0, 1]]
+!= nan coo_array coo_array bool (2, 2) 4 [[True, True], [True, True]] [[0, 0, 1, 1], [0, 1, 0, 1]]
+!= nan coo_matrix coo_matrix bool (2, 2) 4 [[True, True], [True, True]] [[0, 0, 1, 1], [0, 1, 0, 1]]
+!= nan lil_array lil_array bool (2, 2) 4 [[True, True], [True, True]] [[0, 1], [0, 1]]
+!= nan lil_matrix lil_matrix bool (2, 2) 4 [[True, True], [True, True]] [[0, 1], [0, 1]]
+!= nan dok_array dok_array bool (2, 2) 4 [[True, True], [True, True]] [(np.int32(0), np.int32(0)), (np.int32(0), np.int32(1)), (np.int32(1), np.int32(0)), (np.int32(1), np.int32(1))]
+!= nan dok_matrix dok_matrix bool (2, 2) 4 [[True, True], [True, True]] [(np.int32(0), np.int32(0)), (np.int32(0), np.int32(1)), (np.int32(1), np.int32(0)), (np.int32(1), np.int32(1))]
+!= nan dia_array dia_array bool (2, 2) 4 [[True, True], [True, True]] [-1, 0, 1]
+!= nan dia_matrix dia_matrix bool (2, 2) 4 [[True, True], [True, True]] [-1, 0, 1]
+== shape csr_array bool False
+== shape csr_matrix bool False
+== shape csc_array bool False
+== shape csc_matrix bool False
+== shape coo_array bool False
+== shape coo_matrix bool False
+== shape lil_array bool False
+== shape lil_matrix bool False
+== shape dok_array bool False
+== shape dok_matrix bool False
+== shape dia_array bool False
+== shape dia_matrix bool False
+== shape bsr bool False
+<= sparse csr_array csr_array bool (2, 2) 2 [[True, False], [False, True]] [[0, 1, 2], [0, 1]]
+<= sparse csr_matrix csr_matrix bool (2, 2) 2 [[True, False], [False, True]] [[0, 1, 2], [0, 1]]
+<= sparse csc_array csc_array bool (2, 2) 2 [[True, False], [False, True]] [[0, 1, 2], [0, 1]]
+<= sparse csc_matrix csc_matrix bool (2, 2) 2 [[True, False], [False, True]] [[0, 1, 2], [0, 1]]
+<= sparse coo_array csr_array bool (2, 2) 2 [[True, False], [False, True]] [[0, 1, 2], [0, 1]]
+<= sparse coo_matrix csr_matrix bool (2, 2) 2 [[True, False], [False, True]] [[0, 1, 2], [0, 1]]
+<= sparse lil_array csr_array bool (2, 2) 2 [[True, False], [False, True]] [[0, 1, 2], [0, 1]]
+<= sparse lil_matrix csr_matrix bool (2, 2) 2 [[True, False], [False, True]] [[0, 1, 2], [0, 1]]
+<= sparse dok_array csr_array bool (2, 2) 2 [[True, False], [False, True]] [[0, 1, 2], [0, 1]]
+<= sparse dok_matrix csr_matrix bool (2, 2) 2 [[True, False], [False, True]] [[0, 1, 2], [0, 1]]
+<= sparse dia_array csr_array bool (2, 2) 2 [[True, False], [False, True]] [[0, 1, 2], [0, 1]]
+<= sparse dia_matrix csr_matrix bool (2, 2) 2 [[True, False], [False, True]] [[0, 1, 2], [0, 1]]
+<= sparse bsr csr_array bool (2, 2) 2 [[True, False], [False, True]] [[0, 1, 2], [0, 1]]
+complex < csr_array csr_array bool (2, 2) 2 [[True, False], [True, False]] [[0, 1, 2], [0, 0]]
+complex < csr_matrix csr_matrix bool (2, 2) 2 [[True, False], [True, False]] [[0, 1, 2], [0, 0]]
+complex < csc_array csc_array bool (2, 2) 2 [[True, False], [True, False]] [[0, 2, 2], [0, 1]]
+complex < csc_matrix csc_matrix bool (2, 2) 2 [[True, False], [True, False]] [[0, 2, 2], [0, 1]]
+complex < coo_array csr_array bool (2, 2) 2 [[True, False], [True, False]] [[0, 1, 2], [0, 0]]
+complex < coo_matrix csr_matrix bool (2, 2) 2 [[True, False], [True, False]] [[0, 1, 2], [0, 0]]
+complex < lil_array csr_array bool (2, 2) 2 [[True, False], [True, False]] [[0, 1, 2], [0, 0]]
+complex < lil_matrix csr_matrix bool (2, 2) 2 [[True, False], [True, False]] [[0, 1, 2], [0, 0]]
+complex < dok_array csr_array bool (2, 2) 2 [[True, False], [True, False]] [[0, 1, 2], [0, 0]]
+complex < dok_matrix csr_matrix bool (2, 2) 2 [[True, False], [True, False]] [[0, 1, 2], [0, 0]]
+complex < dia_array csr_array bool (2, 2) 2 [[True, False], [True, False]] [[0, 1, 2], [0, 0]]
+complex < dia_matrix csr_matrix bool (2, 2) 2 [[True, False], [True, False]] [[0, 1, 2], [0, 0]]
+complex < bsr csr_array bool (2, 2) 2 [[True, False], [True, False]] [[0, 1, 2], [0, 0]]
+operator left matrix ValueError: Dimension mismatch: `x` must have shape `(2,)` or a shape ending in `(K, 2)` for some integer `K`. Given shape: (1, 3).
+operator left vector ValueError: Dimension mismatch: `x` must have shape `(2,)` or a shape ending in `(K, 2)` for some integer `K`. Given shape: (3,).
+operator left sparse ValueError: Dimension mismatch: `x` must have shape `(2,)` or a shape ending in `(K, 2)` for some integer `K`. Given shape: (1, 3).
+operator right matrix ValueError: Dimension mismatch: array input `x` must have shape `(2,)` or a shape ending in `(2, K)` for some integer `K`. Given shape: (3, 1)
+operator right vector ValueError: Dimension mismatch: array input `x` must have shape `(2,)` or a shape ending in `(2, K)` for some integer `K`. Given shape: (3,)
+operator right sparse ValueError: Dimension mismatch: array input `x` must have shape `(2,)` or a shape ending in `(2, K)` for some integer `K`. Given shape: (3, 1)
+operator left scalar ValueError: Scalar operands are not allowed, use '*' instead
+operator quotient ValueError: Can only divide a linear operator by a scalar.
+operator left good ndarray float64 (1, 2) [[1.0, 2.0]]
+operator vector good ndarray float64 (2,) [1.0, 2.0]
+dense - uint8 csr_array ndarray int64 (1, 2) [[-2, -1]]
+dense - uint8 csr_matrix matrix int64 (1, 2) [[-2, -1]]
+dense - uint8 csc_array ndarray int64 (1, 2) [[-2, -1]]
+dense - uint8 csc_matrix matrix int64 (1, 2) [[-2, -1]]
+dense - uint8 coo_array ndarray int64 (1, 2) [[-2, -1]]
+dense - uint8 coo_matrix matrix int64 (1, 2) [[-2, -1]]
+dense - uint8 lil_array ndarray int64 (1, 2) [[-2, -1]]
+dense - uint8 lil_matrix matrix int64 (1, 2) [[-2, -1]]
+dense - uint8 dok_array ndarray int64 (1, 2) [[-2, -1]]
+dense - uint8 dok_matrix matrix int64 (1, 2) [[-2, -1]]
+dense - uint8 dia_array ndarray int64 (1, 2) [[-2, -1]]
+dense - uint8 dia_matrix matrix int64 (1, 2) [[-2, -1]]
+dense - uint8 bsr ndarray int64 (1, 2) [[-2, -1]]
+dense - int8 csr_array ndarray int64 (1, 2) [[133, -1]]
+dense - int8 csr_matrix matrix int64 (1, 2) [[133, -1]]
+dense - int8 csc_array ndarray int64 (1, 2) [[133, -1]]
+dense - int8 csc_matrix matrix int64 (1, 2) [[133, -1]]
+dense - int8 coo_array ndarray int64 (1, 2) [[133, -1]]
+dense - int8 coo_matrix matrix int64 (1, 2) [[133, -1]]
+dense - int8 lil_array ndarray int64 (1, 2) [[133, -1]]
+dense - int8 lil_matrix matrix int64 (1, 2) [[133, -1]]
+dense - int8 dok_array ndarray int64 (1, 2) [[133, -1]]
+dense - int8 dok_matrix matrix int64 (1, 2) [[133, -1]]
+dense - int8 dia_array ndarray int64 (1, 2) [[133, -1]]
+dense - int8 dia_matrix matrix int64 (1, 2) [[133, -1]]
+dense - int8 bsr ndarray int64 (1, 2) [[133, -1]]
+dense - bool csr_array ndarray int64 (1, 2) [[4, 0]]
+dense - bool csr_matrix matrix int64 (1, 2) [[4, 0]]
+dense - bool csc_array ndarray int64 (1, 2) [[4, 0]]
+dense - bool csc_matrix matrix int64 (1, 2) [[4, 0]]
+dense - bool coo_array ndarray int64 (1, 2) [[4, 0]]
+dense - bool coo_matrix matrix int64 (1, 2) [[4, 0]]
+dense - bool lil_array ndarray int64 (1, 2) [[4, 0]]
+dense - bool lil_matrix matrix int64 (1, 2) [[4, 0]]
+dense - bool dok_array ndarray int64 (1, 2) [[4, 0]]
+dense - bool dok_matrix matrix int64 (1, 2) [[4, 0]]
+dense - bool dia_array ndarray int64 (1, 2) [[4, 0]]
+dense - bool dia_matrix matrix int64 (1, 2) [[4, 0]]
+dense - bool bsr ndarray int64 (1, 2) [[4, 0]]
+0 - uint8 csr_array csr_array uint8 (1, 2) 2 [[249, 255]] [[0, 2], [0, 1]]
+0 - uint8 csr_matrix csr_matrix uint8 (1, 2) 2 [[249, 255]] [[0, 2], [0, 1]]
+0 - uint8 csc_array csc_array uint8 (1, 2) 2 [[249, 255]] [[0, 1, 2], [0, 0]]
+0 - uint8 csc_matrix csc_matrix uint8 (1, 2) 2 [[249, 255]] [[0, 1, 2], [0, 0]]
+0 - uint8 coo_array coo_array uint8 (1, 2) 2 [[249, 255]] [[0, 0], [0, 1]]
+0 - uint8 coo_matrix coo_matrix uint8 (1, 2) 2 [[249, 255]] [[0, 0], [0, 1]]
+0 - uint8 lil_array csr_array uint8 (1, 2) 2 [[249, 255]] [[0, 2], [0, 1]]
+0 - uint8 lil_matrix csr_matrix uint8 (1, 2) 2 [[249, 255]] [[0, 2], [0, 1]]
+0 - uint8 dok_array dok_array uint8 (1, 2) 2 [[249, 255]] [(np.int32(0), np.int32(0)), (np.int32(0), np.int32(1))]
+0 - uint8 dok_matrix dok_matrix uint8 (1, 2) 2 [[249, 255]] [(np.int32(0), np.int32(0)), (np.int32(0), np.int32(1))]
+0 - uint8 dia_array dia_array uint8 (1, 2) 2 [[249, 255]] [0, 1]
+0 - uint8 dia_matrix dia_matrix uint8 (1, 2) 2 [[249, 255]] [0, 1]
+0 - uint8 bsr bsr_array uint8 (1, 2) 2 [[249, 255]] [[0, 1], [0]]
+casting csr_array TypeError: Cannot cast array data from dtype('float64') to dtype('int64') according to the rule 'same_kind'
+casting csr_matrix TypeError: Cannot cast array data from dtype('float64') to dtype('int64') according to the rule 'same_kind'
+casting csc_array TypeError: Cannot cast array data from dtype('float64') to dtype('int64') according to the rule 'same_kind'
+casting csc_matrix TypeError: Cannot cast array data from dtype('float64') to dtype('int64') according to the rule 'same_kind'
+casting coo_array TypeError: Cannot cast array data from dtype('float64') to dtype('int64') according to the rule 'same_kind'
+casting coo_matrix TypeError: Cannot cast array data from dtype('float64') to dtype('int64') according to the rule 'same_kind'
+casting lil_array TypeError: Cannot cast array data from dtype('float64') to dtype('int64') according to the rule 'same_kind'
+casting lil_matrix TypeError: Cannot cast array data from dtype('float64') to dtype('int64') according to the rule 'same_kind'
+casting dok_array dok_array int64 (1, 1) 1 [[1]] [(np.int32(0), np.int32(0))]
+casting dok_matrix dok_matrix int64 (1, 1) 1 [[1]] [(np.int32(0), np.int32(0))]
+casting dia_array TypeError: Cannot cast array data from dtype('float64') to dtype('int64') according to the rule 'same_kind'
+casting dia_matrix TypeError: Cannot cast array data from dtype('float64') to dtype('int64') according to the rule 'same_kind'
+casting bsr TypeError: Cannot cast array data from dtype('float64') to dtype('int64') according to the rule 'same_kind'
+casting ok csr_array csr_array float32 (1, 1) 1 [[1.5]] [[0, 1], [0]]
+casting ok csr_matrix csr_matrix float32 (1, 1) 1 [[1.5]] [[0, 1], [0]]
+casting ok csc_array csc_array float32 (1, 1) 1 [[1.5]] [[0, 1], [0]]
+casting ok csc_matrix csc_matrix float32 (1, 1) 1 [[1.5]] [[0, 1], [0]]
+casting ok coo_array coo_array float32 (1, 1) 1 [[1.5]] [[0], [0]]
+casting ok coo_matrix coo_matrix float32 (1, 1) 1 [[1.5]] [[0], [0]]
+casting ok lil_array lil_array float32 (1, 1) 1 [[1.5]] [[0]]
+casting ok lil_matrix lil_matrix float32 (1, 1) 1 [[1.5]] [[0]]
+casting ok dok_array dok_array float32 (1, 1) 1 [[1.5]] [(np.int32(0), np.int32(0))]
+casting ok dok_matrix dok_matrix float32 (1, 1) 1 [[1.5]] [(np.int32(0), np.int32(0))]
+casting ok dia_array dia_array float32 (1, 1) 1 [[1.5]] [0]
+casting ok dia_matrix dia_matrix float32 (1, 1) 1 [[1.5]] [0]
+casting ok bsr bsr_array float32 (1, 1) 1 [[1.5]] [[0, 1], [0]]
+astype object csr_array ValueError: scipy.sparse does not support dtype object. The only supported types are: bool, int8, uint8, int16, uint16, int32, uint32, int64, uint64, longlong, ulonglong, float32, float64, longdouble, complex64, complex128, clongdouble.
+astype object csr_matrix ValueError: scipy.sparse does not support dtype object. The only supported types are: bool, int8, uint8, int16, uint16, int32, uint32, int64, uint64, longlong, ulonglong, float32, float64, longdouble, complex64, complex128, clongdouble.
+astype object csc_array ValueError: scipy.sparse does not support dtype object. The only supported types are: bool, int8, uint8, int16, uint16, int32, uint32, int64, uint64, longlong, ulonglong, float32, float64, longdouble, complex64, complex128, clongdouble.
+astype object csc_matrix ValueError: scipy.sparse does not support dtype object. The only supported types are: bool, int8, uint8, int16, uint16, int32, uint32, int64, uint64, longlong, ulonglong, float32, float64, longdouble, complex64, complex128, clongdouble.
+astype object coo_array ValueError: scipy.sparse does not support dtype object. The only supported types are: bool, int8, uint8, int16, uint16, int32, uint32, int64, uint64, longlong, ulonglong, float32, float64, longdouble, complex64, complex128, clongdouble.
+astype object coo_matrix ValueError: scipy.sparse does not support dtype object. The only supported types are: bool, int8, uint8, int16, uint16, int32, uint32, int64, uint64, longlong, ulonglong, float32, float64, longdouble, complex64, complex128, clongdouble.
+astype object lil_array ValueError: scipy.sparse does not support dtype object. The only supported types are: bool, int8, uint8, int16, uint16, int32, uint32, int64, uint64, longlong, ulonglong, float32, float64, longdouble, complex64, complex128, clongdouble.
+astype object lil_matrix ValueError: scipy.sparse does not support dtype object. The only supported types are: bool, int8, uint8, int16, uint16, int32, uint32, int64, uint64, longlong, ulonglong, float32, float64, longdouble, complex64, complex128, clongdouble.
+astype object dok_array ValueError: scipy.sparse does not support dtype object. The only supported types are: bool, int8, uint8, int16, uint16, int32, uint32, int64, uint64, longlong, ulonglong, float32, float64, longdouble, complex64, complex128, clongdouble.
+astype object dok_matrix ValueError: scipy.sparse does not support dtype object. The only supported types are: bool, int8, uint8, int16, uint16, int32, uint32, int64, uint64, longlong, ulonglong, float32, float64, longdouble, complex64, complex128, clongdouble.
+astype object dia_array ValueError: unsupported data types in input
+astype object dia_matrix ValueError: unsupported data types in input
+astype object bsr ValueError: scipy.sparse does not support dtype object. The only supported types are: bool, int8, uint8, int16, uint16, int32, uint32, int64, uint64, longlong, ulonglong, float32, float64, longdouble, complex64, complex128, clongdouble.
+duplicates bool (csc_array bool (2, 2) 3 [[True, False], [False, True]] [[0, 2, 3], [0, 0, 1]], csr_array bool (2, 2) 3 [[True, False], [False, True]] [[0, 2, 3], [0, 0, 1]], csc_array bool (2, 2) 3 [[True, False], [False, True]] [[0, 2, 3], [0, 0, 1]], ndarray int64 (2,) [2, 1], ndarray int64 (2,) [2, 1], float64 float64 () 0.75)
+duplicates sum bool (int64 int64 () 2, ndarray bool (2, 2) [[True, False], [False, True]])
+minus false csr_array bool (1, 1) 1 [[True]] [[0, 1], [0]]
+duplicates int8 (csc_array int8 (2, 2) 3 [[-128, 0], [0, 3]] [[0, 2, 3], [0, 0, 1]], csr_array int8 (2, 2) 3 [[-128, 0], [0, 3]] [[0, 2, 3], [0, 0, 1]], csc_array int8 (2, 2) 3 [[-128, 0], [0, 3]] [[0, 2, 3], [0, 0, 1]], ndarray int64 (2,) [128, 3], ndarray int64 (2,) [128, 3], float64 float64 () 32.75)
+duplicates sum int8 (int64 int64 () -125, ndarray int8 (2, 2) [[-128, 0], [0, 3]])
+minus false csr_array bool (1, 1) 1 [[True]] [[0, 1], [0]]
+duplicates uint8 (csc_array uint8 (2, 2) 3 [[0, 0], [0, 3]] [[0, 2, 3], [0, 0, 1]], csr_array uint8 (2, 2) 3 [[0, 0], [0, 3]] [[0, 2, 3], [0, 0, 1]], csc_array uint8 (2, 2) 3 [[0, 0], [0, 3]] [[0, 2, 3], [0, 0, 1]], ndarray uint64 (2,) [256, 3], ndarray uint64 (2,) [256, 3], float64 float64 () 64.75)
+duplicates sum uint8 (uint64 uint64 () 3, ndarray uint8 (2, 2) [[0, 0], [0, 3]])
+minus false csr_array bool (1, 1) 1 [[True]] [[0, 1], [0]]
+nan sparse csr_array float64 (1, 2) 2 [[1.0, nan]] [[0, 2], [0, 1]]
+inf sparse csr_array float64 (1, 2) 2 [[nan, 2.0]] [[0, 2], [0, 1]]
+inf dense coo_array float64 (1, 2) 2 [[nan, 2.0]] [[0, 0], [0, 1]]
+inf scalar csr_array float64 (1, 2) 2 [[nan, inf]] [[0, 2], [0, 1]]
+inf product ndarray float64 (1,) [nan]
+dia product ndarray float64 (2,) [nan, 1.0]
+dia nan dia_array float64 (2, 2) 3 [[nan, 4.0], [0.0, 8.0]] [0, 1]
+sum out csr_array(2,) (bool True, ndarray float64 (2,) [4.0, 6.0])
+mean out csr_array(2,) (bool True, ndarray float64 (2,) [2.0, 3.0])
+sum out csr_array(1, 2) (str ValueError, ndarray float64 (1, 2) [[9.0, 9.0]])
+mean out csr_array(1, 2) (str ValueError, ndarray float64 (1, 2) [[9.0, 9.0]])
+sum out coo_array(2,) (bool True, ndarray float64 (2,) [4.0, 6.0])
+mean out coo_array(2,) (bool True, ndarray float64 (2,) [2.0, 3.0])
+sum out coo_array(1, 2) (str ValueError, ndarray float64 (1, 2) [[9.0, 9.0]])
+mean out coo_array(1, 2) (str ValueError, ndarray float64 (1, 2) [[9.0, 9.0]])
+sum out dia_array(2,) (bool True, ndarray float64 (2,) [4.0, 6.0])
+mean out dia_array(2,) (bool True, ndarray float64 (2,) [2.0, 3.0])
+sum out dia_array(1, 2) (str ValueError, ndarray float64 (1, 2) [[9.0, 9.0]])
+mean out dia_array(1, 2) (str ValueError, ndarray float64 (1, 2) [[9.0, 9.0]])
+sum out lil_array(2,) (bool True, ndarray float64 (2,) [4.0, 6.0])
+mean out lil_array(2,) (bool True, ndarray float64 (2,) [2.0, 3.0])
+sum out lil_array(1, 2) (str ValueError, ndarray float64 (1, 2) [[9.0, 9.0]])
+mean out lil_array(1, 2) (str ValueError, ndarray float64 (1, 2) [[9.0, 9.0]])
+max out csr_array ValueError: Sparse min/max does not support an 'out' parameter.
+max out csr_matrix ValueError: Sparse min/max does not support an 'out' parameter.
+max out csc_array ValueError: Sparse min/max does not support an 'out' parameter.
+max out csc_matrix ValueError: Sparse min/max does not support an 'out' parameter.
+max out coo_array ValueError: Sparse min/max does not support an 'out' parameter.
+max out coo_matrix ValueError: Sparse min/max does not support an 'out' parameter.
+max out lil_array AttributeError: 'lil_array' object has no attribute 'max'
+max out lil_matrix AttributeError: 'lil_matrix' object has no attribute 'max'
+max out dok_array AttributeError: 'dok_array' object has no attribute 'max'
+max out dok_matrix AttributeError: 'dok_matrix' object has no attribute 'max'
+max out dia_array AttributeError: 'dia_array' object has no attribute 'max'
+max out dia_matrix AttributeError: 'dia_matrix' object has no attribute 'max'
+max out bsr ValueError: Sparse min/max does not support an 'out' parameter.
+mean integer csr_array int64 int64 () 2
+mean integer csr_matrix int64 int64 () 2
+mean integer csc_array int64 int64 () 2
+mean integer csc_matrix int64 int64 () 2
+mean integer coo_array int64 int64 () 2
+mean integer coo_matrix int64 int64 () 2
+mean integer lil_array int64 int64 () 2
+mean integer lil_matrix int64 int64 () 2
+mean integer dok_array int64 int64 () 2
+mean integer dok_matrix int64 int64 () 2
+mean integer dia_array int64 int64 () 2
+mean integer dia_matrix int64 int64 () 2
+mean integer bsr int64 int64 () 2
+mean axis csr_array ndarray float64 (2,) [1.5, 4.0]
+mean axis csr_matrix matrix float64 (2, 1) [[1.5], [4.0]]
+mean axis csc_array ndarray float64 (2,) [1.5, 4.0]
+mean axis csc_matrix matrix float64 (2, 1) [[1.5], [4.0]]
+mean axis coo_array ndarray float64 (2,) [1.5, 4.0]
+mean axis coo_matrix matrix float64 (2, 1) [[1.5], [4.0]]
+mean axis lil_array ndarray float64 (2,) [1.5, 4.0]
+mean axis lil_matrix matrix float64 (2, 1) [[1.5], [4.0]]
+mean axis dok_array ndarray float64 (2,) [1.5, 4.0]
+mean axis dok_matrix matrix float64 (2, 1) [[1.5], [4.0]]
+mean axis dia_array ndarray float64 (2,) [1.5, 4.0]
+mean axis dia_matrix matrix float64 (2, 1) [[1.5], [4.0]]
+mean axis bsr ndarray float64 (2,) [1.5, 4.0]
+sum of formats csr_array csr_array int64 (2, 2) 4 [[1, 1], [2, 4]] [[0, 2, 4], [0, 1, 0, 1]]
+sum of formats csr_matrix csr_matrix int64 (2, 2) 4 [[1, 1], [2, 4]] [[0, 2, 4], [0, 1, 0, 1]]
+sum of formats csc_array csc_array int64 (2, 2) 4 [[1, 1], [2, 4]] [[0, 2, 4], [0, 1, 0, 1]]
+sum of formats csc_matrix csc_matrix int64 (2, 2) 4 [[1, 1], [2, 4]] [[0, 2, 4], [0, 1, 0, 1]]
+sum of formats coo_array csr_array int64 (2, 2) 4 [[1, 1], [2, 4]] [[0, 2, 4], [0, 1, 0, 1]]
+sum of formats coo_matrix csr_matrix int64 (2, 2) 4 [[1, 1], [2, 4]] [[0, 2, 4], [0, 1, 0, 1]]
+sum of formats lil_array csr_array int64 (2, 2) 4 [[1, 1], [2, 4]] [[0, 2, 4], [0, 1, 0, 1]]
+sum of formats lil_matrix csr_matrix int64 (2, 2) 4 [[1, 1], [2, 4]] [[0, 2, 4], [0, 1, 0, 1]]
+sum of formats dok_array dok_array int64 (2, 2) 4 [[1, 1], [2, 4]] [(np.int32(0), np.int32(0)), (np.int32(1), np.int32(0)), (np.int32(1), np.int32(1)), (np.int32(0), np.int32(1))]
+sum of formats dok_matrix dok_matrix int64 (2, 2) 4 [[1, 1], [2, 4]] [(np.int32(0), np.int32(0)), (np.int32(1), np.int32(0)), (np.int32(1), np.int32(1)), (np.int32(0), np.int32(1))]
+sum of formats dia_array csr_array int64 (2, 2) 4 [[1, 1], [2, 4]] [[0, 2, 4], [0, 1, 0, 1]]
+sum of formats dia_matrix csr_array int64 (2, 2) 4 [[1, 1], [2, 4]] [[0, 2, 4], [0, 1, 0, 1]]
+sum of formats bsr bsr_array int64 (2, 2) 4 [[1, 1], [2, 4]] [[0, 1], [0]]
+dok first csr_array dok_array int64 (2, 2) 4 [[1, 1], [2, 4]] [(np.int32(0), np.int32(1)), (np.int32(1), np.int32(1)), (np.int32(0), np.int32(0)), (np.int32(1), np.int32(0))]
+dok first csr_matrix dok_array int64 (2, 2) 4 [[1, 1], [2, 4]] [(np.int32(0), np.int32(1)), (np.int32(1), np.int32(1)), (np.int32(0), np.int32(0)), (np.int32(1), np.int32(0))]
+dok first csc_array dok_array int64 (2, 2) 4 [[1, 1], [2, 4]] [(np.int32(0), np.int32(1)), (np.int32(1), np.int32(1)), (np.int32(0), np.int32(0)), (np.int32(1), np.int32(0))]
+dok first csc_matrix dok_array int64 (2, 2) 4 [[1, 1], [2, 4]] [(np.int32(0), np.int32(1)), (np.int32(1), np.int32(1)), (np.int32(0), np.int32(0)), (np.int32(1), np.int32(0))]
+dok first coo_array dok_array int64 (2, 2) 4 [[1, 1], [2, 4]] [(np.int32(0), np.int32(1)), (np.int32(1), np.int32(1)), (np.int32(0), np.int32(0)), (np.int32(1), np.int32(0))]
+dok first coo_matrix dok_array int64 (2, 2) 4 [[1, 1], [2, 4]] [(np.int32(0), np.int32(1)), (np.int32(1), np.int32(1)), (np.int32(0), np.int32(0)), (np.int32(1), np.int32(0))]
+dok first lil_array dok_array int64 (2, 2) 4 [[1, 1], [2, 4]] [(np.int32(0), np.int32(1)), (np.int32(1), np.int32(1)), (np.int32(0), np.int32(0)), (np.int32(1), np.int32(0))]
+dok first lil_matrix dok_array int64 (2, 2) 4 [[1, 1], [2, 4]] [(np.int32(0), np.int32(1)), (np.int32(1), np.int32(1)), (np.int32(0), np.int32(0)), (np.int32(1), np.int32(0))]
+dok first dok_array dok_array int64 (2, 2) 4 [[1, 1], [2, 4]] [(np.int32(0), np.int32(1)), (np.int32(1), np.int32(1)), (np.int32(0), np.int32(0)), (np.int32(1), np.int32(0))]
+dok first dok_matrix dok_array int64 (2, 2) 4 [[1, 1], [2, 4]] [(np.int32(0), np.int32(1)), (np.int32(1), np.int32(1)), (np.int32(0), np.int32(0)), (np.int32(1), np.int32(0))]
+dok first dia_array dok_array int64 (2, 2) 4 [[1, 1], [2, 4]] [(np.int32(0), np.int32(1)), (np.int32(1), np.int32(1)), (np.int32(0), np.int32(0)), (np.int32(1), np.int32(0))]
+dok first dia_matrix dok_array int64 (2, 2) 4 [[1, 1], [2, 4]] [(np.int32(0), np.int32(1)), (np.int32(1), np.int32(1)), (np.int32(0), np.int32(0)), (np.int32(1), np.int32(0))]
+dok first bsr dok_array int64 (2, 2) 4 [[1, 1], [2, 4]] [(np.int32(0), np.int32(1)), (np.int32(1), np.int32(1)), (np.int32(0), np.int32(0)), (np.int32(1), np.int32(0))]
+dia first csr_array csr_array int64 (2, 2) 4 [[1, 1], [2, 4]] [[0, 2, 4], [0, 1, 0, 1]]
+dia first csr_matrix csr_matrix int64 (2, 2) 4 [[1, 1], [2, 4]] [[0, 2, 4], [0, 1, 0, 1]]
+dia first csc_array csc_array int64 (2, 2) 4 [[1, 1], [2, 4]] [[0, 2, 4], [0, 1, 0, 1]]
+dia first csc_matrix csc_matrix int64 (2, 2) 4 [[1, 1], [2, 4]] [[0, 2, 4], [0, 1, 0, 1]]
+dia first coo_array csr_array int64 (2, 2) 4 [[1, 1], [2, 4]] [[0, 2, 4], [0, 1, 0, 1]]
+dia first coo_matrix csr_matrix int64 (2, 2) 4 [[1, 1], [2, 4]] [[0, 2, 4], [0, 1, 0, 1]]
+dia first lil_array csr_array int64 (2, 2) 4 [[1, 1], [2, 4]] [[0, 2, 4], [0, 1, 0, 1]]
+dia first lil_matrix csr_matrix int64 (2, 2) 4 [[1, 1], [2, 4]] [[0, 2, 4], [0, 1, 0, 1]]
+dia first dok_array csr_array int64 (2, 2) 4 [[1, 1], [2, 4]] [[0, 2, 4], [0, 1, 0, 1]]
+dia first dok_matrix csr_matrix int64 (2, 2) 4 [[1, 1], [2, 4]] [[0, 2, 4], [0, 1, 0, 1]]
+dia first dia_array dia_array int64 (2, 2) 4 [[1, 1], [2, 4]] [-1, 0, 1]
+dia first dia_matrix dia_array int64 (2, 2) 4 [[1, 1], [2, 4]] [-1, 0, 1]
+dia first bsr bsr_array int64 (2, 2) 4 [[1, 1], [2, 4]] [[0, 1], [0]]
+unsorted sum csr_array csr_array int64 (2, 2) 4 [[3, 1], [2, 6]] [[0, 2, 4], [0, 1, 0, 1]]
+unsorted sum csr_matrix csr_array int64 (2, 2) 4 [[3, 1], [2, 6]] [[0, 2, 4], [0, 1, 0, 1]]
+unsorted sum csc_array csr_array int64 (2, 2) 4 [[3, 1], [2, 6]] [[0, 2, 4], [0, 1, 0, 1]]
+unsorted sum csc_matrix csr_array int64 (2, 2) 4 [[3, 1], [2, 6]] [[0, 2, 4], [0, 1, 0, 1]]
+unsorted sum coo_array csr_array int64 (2, 2) 4 [[3, 1], [2, 6]] [[0, 2, 4], [0, 1, 0, 1]]
+unsorted sum coo_matrix csr_array int64 (2, 2) 4 [[3, 1], [2, 6]] [[0, 2, 4], [0, 1, 0, 1]]
+unsorted sum lil_array csr_array int64 (2, 2) 4 [[3, 1], [2, 6]] [[0, 2, 4], [0, 1, 0, 1]]
+unsorted sum lil_matrix csr_array int64 (2, 2) 4 [[3, 1], [2, 6]] [[0, 2, 4], [0, 1, 0, 1]]
+unsorted sum dok_array csr_array int64 (2, 2) 4 [[3, 1], [2, 6]] [[0, 2, 4], [0, 1, 0, 1]]
+unsorted sum dok_matrix csr_array int64 (2, 2) 4 [[3, 1], [2, 6]] [[0, 2, 4], [0, 1, 0, 1]]
+unsorted sum dia_array csr_array int64 (2, 2) 4 [[3, 1], [2, 6]] [[0, 2, 4], [0, 1, 0, 1]]
+unsorted sum dia_matrix csr_array int64 (2, 2) 4 [[3, 1], [2, 6]] [[0, 2, 4], [0, 1, 0, 1]]
+unsorted sum bsr csr_array int64 (2, 2) 4 [[3, 1], [2, 6]] [[0, 2, 4], [0, 1, 0, 1]]
+maximum csr_array csr_array int64 (2, 2) 2 [[1, 0], [0, 5]] [[0, 1, 2], [0, 1]]
+maximum csr_matrix csr_matrix int64 (2, 2) 2 [[1, 0], [0, 5]] [[0, 1, 2], [0, 1]]
+maximum csc_array csc_array int64 (2, 2) 2 [[1, 0], [0, 5]] [[0, 1, 2], [0, 1]]
+maximum csc_matrix csc_matrix int64 (2, 2) 2 [[1, 0], [0, 5]] [[0, 1, 2], [0, 1]]
+maximum coo_array csr_array int64 (2, 2) 2 [[1, 0], [0, 5]] [[0, 1, 2], [0, 1]]
+maximum coo_matrix csr_matrix int64 (2, 2) 2 [[1, 0], [0, 5]] [[0, 1, 2], [0, 1]]
+maximum lil_array csr_array int64 (2, 2) 2 [[1, 0], [0, 5]] [[0, 1, 2], [0, 1]]
+maximum lil_matrix csr_matrix int64 (2, 2) 2 [[1, 0], [0, 5]] [[0, 1, 2], [0, 1]]
+maximum dok_array csr_array int64 (2, 2) 2 [[1, 0], [0, 5]] [[0, 1, 2], [0, 1]]
+maximum dok_matrix csr_matrix int64 (2, 2) 2 [[1, 0], [0, 5]] [[0, 1, 2], [0, 1]]
+maximum dia_array csr_array int64 (2, 2) 2 [[1, 0], [0, 5]] [[0, 1, 2], [0, 1]]
+maximum dia_matrix csr_matrix int64 (2, 2) 2 [[1, 0], [0, 5]] [[0, 1, 2], [0, 1]]
+maximum bsr csr_array int64 (2, 2) 2 [[1, 0], [0, 5]] [[0, 1, 2], [0, 1]]
+minimum csr_array csr_array int64 (2, 2) 4 [[-1, -1], [-2, -1]] [[0, 2, 4], [0, 1, 0, 1]]
+minimum csr_matrix csr_matrix int64 (2, 2) 4 [[-1, -1], [-2, -1]] [[0, 2, 4], [0, 1, 0, 1]]
+minimum csc_array csc_array int64 (2, 2) 4 [[-1, -1], [-2, -1]] [[0, 2, 4], [0, 1, 0, 1]]
+minimum csc_matrix csc_matrix int64 (2, 2) 4 [[-1, -1], [-2, -1]] [[0, 2, 4], [0, 1, 0, 1]]
+minimum coo_array coo_array int64 (2, 2) 4 [[-1, -1], [-2, -1]] [[0, 0, 1, 1], [0, 1, 0, 1]]
+minimum coo_matrix coo_matrix int64 (2, 2) 4 [[-1, -1], [-2, -1]] [[0, 0, 1, 1], [0, 1, 0, 1]]
+minimum lil_array lil_array int64 (2, 2) 4 [[-1, -1], [-2, -1]] [[0, 1], [0, 1]]
+minimum lil_matrix lil_matrix int64 (2, 2) 4 [[-1, -1], [-2, -1]] [[0, 1], [0, 1]]
+minimum dok_array dok_array int64 (2, 2) 4 [[-1, -1], [-2, -1]] [(np.int32(0), np.int32(0)), (np.int32(0), np.int32(1)), (np.int32(1), np.int32(0)), (np.int32(1), np.int32(1))]
+minimum dok_matrix dok_matrix int64 (2, 2) 4 [[-1, -1], [-2, -1]] [(np.int32(0), np.int32(0)), (np.int32(0), np.int32(1)), (np.int32(1), np.int32(0)), (np.int32(1), np.int32(1))]
+minimum dia_array dia_array int64 (2, 2) 4 [[-1, -1], [-2, -1]] [-1, 0, 1]
+minimum dia_matrix dia_matrix int64 (2, 2) 4 [[-1, -1], [-2, -1]] [-1, 0, 1]
+maximum dense csr_array ndarray int64 (2, 2) [[3, 4], [5, 6]]
+maximum dense csr_matrix matrix int64 (2, 2) [[3, 4], [5, 6]]
+maximum dense csc_array ndarray int64 (2, 2) [[3, 4], [5, 6]]
+maximum dense csc_matrix matrix int64 (2, 2) [[3, 4], [5, 6]]
+maximum dense coo_array ndarray int64 (2, 2) [[3, 4], [5, 6]]
+maximum dense coo_matrix matrix int64 (2, 2) [[3, 4], [5, 6]]
+maximum dense lil_array ndarray int64 (2, 2) [[3, 4], [5, 6]]
+maximum dense lil_matrix matrix int64 (2, 2) [[3, 4], [5, 6]]
+maximum dense dok_array ndarray int64 (2, 2) [[3, 4], [5, 6]]
+maximum dense dok_matrix matrix int64 (2, 2) [[3, 4], [5, 6]]
+maximum dense dia_array ndarray int64 (2, 2) [[3, 4], [5, 6]]
+maximum dense dia_matrix matrix int64 (2, 2) [[3, 4], [5, 6]]
+maximum dense bsr ndarray int64 (2, 2) [[3, 4], [5, 6]]
+power csr_array csr_array int64 (2, 2) 3 [[1, 0], [-8, 27]] [[0, 1, 3], [0, 0, 1]]
+power csr_matrix csr_matrix int64 (2, 2) 3 [[1, 0], [-8, 27]] [[0, 1, 3], [0, 0, 1]]
+power csc_array csc_array int64 (2, 2) 3 [[1, 0], [-8, 27]] [[0, 2, 3], [0, 1, 1]]
+power csc_matrix csc_matrix int64 (2, 2) 3 [[1, 0], [-8, 27]] [[0, 2, 3], [0, 1, 1]]
+power coo_array coo_array int64 (2, 2) 3 [[1, 0], [-8, 27]] [[0, 1, 1], [0, 0, 1]]
+power coo_matrix coo_matrix int64 (2, 2) 3 [[1, 0], [-8, 27]] [[0, 1, 1], [0, 0, 1]]
+power lil_array csr_array int64 (2, 2) 3 [[1, 0], [-8, 27]] [[0, 1, 3], [0, 0, 1]]
+power lil_matrix csr_matrix int64 (2, 2) 3 [[1, 0], [-8, 27]] [[0, 1, 3], [0, 0, 1]]
+power dok_array csr_array int64 (2, 2) 3 [[1, 0], [-8, 27]] [[0, 1, 3], [0, 0, 1]]
+power dok_matrix csr_matrix int64 (2, 2) 3 [[1, 0], [-8, 27]] [[0, 1, 3], [0, 0, 1]]
+power dia_array dia_array int64 (2, 2) 3 [[1, 0], [-8, 27]] [-1, 0]
+power dia_matrix dia_matrix int64 (2, 2) 3 [[1, 0], [-8, 27]] [-1, 0]
+power bsr bsr_array int64 (2, 2) 4 [[1, 0], [-8, 27]] [[0, 1], [0]]
+power dtype csr_array csr_array float64 (2, 2) 3 [[1.0, 0.0], [4.0, 9.0]] [[0, 1, 3], [0, 0, 1]]
+power dtype csr_matrix csr_matrix float64 (2, 2) 3 [[1.0, 0.0], [4.0, 9.0]] [[0, 1, 3], [0, 0, 1]]
+power dtype csc_array csc_array float64 (2, 2) 3 [[1.0, 0.0], [4.0, 9.0]] [[0, 2, 3], [0, 1, 1]]
+power dtype csc_matrix csc_matrix float64 (2, 2) 3 [[1.0, 0.0], [4.0, 9.0]] [[0, 2, 3], [0, 1, 1]]
+power dtype coo_array coo_array float64 (2, 2) 3 [[1.0, 0.0], [4.0, 9.0]] [[0, 1, 1], [0, 0, 1]]
+power dtype coo_matrix coo_matrix float64 (2, 2) 3 [[1.0, 0.0], [4.0, 9.0]] [[0, 1, 1], [0, 0, 1]]
+power dtype lil_array csr_array float64 (2, 2) 3 [[1.0, 0.0], [4.0, 9.0]] [[0, 1, 3], [0, 0, 1]]
+power dtype lil_matrix csr_matrix float64 (2, 2) 3 [[1.0, 0.0], [4.0, 9.0]] [[0, 1, 3], [0, 0, 1]]
+power dtype dok_array csr_array float64 (2, 2) 3 [[1.0, 0.0], [4.0, 9.0]] [[0, 1, 3], [0, 0, 1]]
+power dtype dok_matrix csr_matrix float64 (2, 2) 3 [[1.0, 0.0], [4.0, 9.0]] [[0, 1, 3], [0, 0, 1]]
+power dtype dia_array dia_array float64 (2, 2) 3 [[1.0, 0.0], [4.0, 9.0]] [-1, 0]
+power dtype dia_matrix dia_matrix float64 (2, 2) 3 [[1.0, 0.0], [4.0, 9.0]] [-1, 0]
+power dtype bsr bsr_array float64 (2, 2) 4 [[1.0, 0.0], [4.0, 9.0]] [[0, 1], [0]]
+power zero csr_array NotImplementedError: zero power is not supported as it would densify the matrix.\nUse `np.ones(A.shape, dtype=A.dtype)` for this case.
+power zero csr_matrix NotImplementedError: zero power is not supported as it would densify the matrix.\nUse `np.ones(A.shape, dtype=A.dtype)` for this case.
+power zero csc_array NotImplementedError: zero power is not supported as it would densify the matrix.\nUse `np.ones(A.shape, dtype=A.dtype)` for this case.
+power zero csc_matrix NotImplementedError: zero power is not supported as it would densify the matrix.\nUse `np.ones(A.shape, dtype=A.dtype)` for this case.
+power zero coo_array NotImplementedError: zero power is not supported as it would densify the matrix.\nUse `np.ones(A.shape, dtype=A.dtype)` for this case.
+power zero coo_matrix NotImplementedError: zero power is not supported as it would densify the matrix.\nUse `np.ones(A.shape, dtype=A.dtype)` for this case.
+power zero lil_array NotImplementedError: zero power is not supported as it would densify the matrix.\nUse `np.ones(A.shape, dtype=A.dtype)` for this case.
+power zero lil_matrix NotImplementedError: zero power is not supported as it would densify the matrix.\nUse `np.ones(A.shape, dtype=A.dtype)` for this case.
+power zero dok_array NotImplementedError: zero power is not supported as it would densify the matrix.\nUse `np.ones(A.shape, dtype=A.dtype)` for this case.
+power zero dok_matrix NotImplementedError: zero power is not supported as it would densify the matrix.\nUse `np.ones(A.shape, dtype=A.dtype)` for this case.
+power zero dia_array NotImplementedError: zero power is not supported as it would densify the matrix.\nUse `np.ones(A.shape, dtype=A.dtype)` for this case.
+power zero dia_matrix NotImplementedError: zero power is not supported as it would densify the matrix.\nUse `np.ones(A.shape, dtype=A.dtype)` for this case.
+power zero bsr NotImplementedError: zero power is not supported as it would densify the matrix.\nUse `np.ones(A.shape, dtype=A.dtype)` for this case.
+conj csr_array csr_array complex128 (2, 2) 3 [[-1j, 0j], [(-2+0j), (3+0j)]] [[0, 1, 3], [0, 0, 1]]
+conj csr_matrix csr_matrix complex128 (2, 2) 3 [[-1j, 0j], [(-2+0j), (3+0j)]] [[0, 1, 3], [0, 0, 1]]
+conj csc_array csc_array complex128 (2, 2) 3 [[-1j, 0j], [(-2+0j), (3+0j)]] [[0, 2, 3], [0, 1, 1]]
+conj csc_matrix csc_matrix complex128 (2, 2) 3 [[-1j, 0j], [(-2+0j), (3+0j)]] [[0, 2, 3], [0, 1, 1]]
+conj coo_array coo_array complex128 (2, 2) 3 [[-1j, 0j], [(-2+0j), (3+0j)]] [[0, 1, 1], [0, 0, 1]]
+conj coo_matrix coo_matrix complex128 (2, 2) 3 [[-1j, 0j], [(-2+0j), (3+0j)]] [[0, 1, 1], [0, 0, 1]]
+conj lil_array csr_array complex128 (2, 2) 3 [[-1j, 0j], [(-2+0j), (3+0j)]] [[0, 1, 3], [0, 0, 1]]
+conj lil_matrix csr_matrix complex128 (2, 2) 3 [[-1j, 0j], [(-2+0j), (3+0j)]] [[0, 1, 3], [0, 0, 1]]
+conj dok_array csr_array complex128 (2, 2) 3 [[-1j, 0j], [(-2+0j), (3+0j)]] [[0, 1, 3], [0, 0, 1]]
+conj dok_matrix csr_matrix complex128 (2, 2) 3 [[-1j, 0j], [(-2+0j), (3+0j)]] [[0, 1, 3], [0, 0, 1]]
+conj dia_array dia_array complex128 (2, 2) 3 [[-1j, 0j], [(-2+0j), (3+0j)]] [-1, 0]
+conj dia_matrix dia_matrix complex128 (2, 2) 3 [[-1j, 0j], [(-2+0j), (3+0j)]] [-1, 0]
+conj bsr bsr_array complex128 (2, 2) 4 [[-1j, 0j], [(-2+0j), (3+0j)]] [[0, 1], [0]]
+real csr_array (csr_array float64 (2, 2) 3 [[0.0, 0.0], [-2.0, 3.0]] [[0, 1, 3], [0, 0, 1]], csr_array float64 (2, 2) 3 [[1.0, 0.0], [0.0, 0.0]] [[0, 1, 3], [0, 0, 1]])
+real csr_matrix (csr_matrix float64 (2, 2) 3 [[0.0, 0.0], [-2.0, 3.0]] [[0, 1, 3], [0, 0, 1]], csr_matrix float64 (2, 2) 3 [[1.0, 0.0], [0.0, 0.0]] [[0, 1, 3], [0, 0, 1]])
+real csc_array (csc_array float64 (2, 2) 3 [[0.0, 0.0], [-2.0, 3.0]] [[0, 2, 3], [0, 1, 1]], csc_array float64 (2, 2) 3 [[1.0, 0.0], [0.0, 0.0]] [[0, 2, 3], [0, 1, 1]])
+real csc_matrix (csc_matrix float64 (2, 2) 3 [[0.0, 0.0], [-2.0, 3.0]] [[0, 2, 3], [0, 1, 1]], csc_matrix float64 (2, 2) 3 [[1.0, 0.0], [0.0, 0.0]] [[0, 2, 3], [0, 1, 1]])
+real coo_array (coo_array float64 (2, 2) 3 [[0.0, 0.0], [-2.0, 3.0]] [[0, 1, 1], [0, 0, 1]], coo_array float64 (2, 2) 3 [[1.0, 0.0], [0.0, 0.0]] [[0, 1, 1], [0, 0, 1]])
+real coo_matrix (coo_matrix float64 (2, 2) 3 [[0.0, 0.0], [-2.0, 3.0]] [[0, 1, 1], [0, 0, 1]], coo_matrix float64 (2, 2) 3 [[1.0, 0.0], [0.0, 0.0]] [[0, 1, 1], [0, 0, 1]])
+real lil_array (csr_array float64 (2, 2) 3 [[0.0, 0.0], [-2.0, 3.0]] [[0, 1, 3], [0, 0, 1]], csr_array float64 (2, 2) 3 [[1.0, 0.0], [0.0, 0.0]] [[0, 1, 3], [0, 0, 1]])
+real lil_matrix (csr_matrix float64 (2, 2) 3 [[0.0, 0.0], [-2.0, 3.0]] [[0, 1, 3], [0, 0, 1]], csr_matrix float64 (2, 2) 3 [[1.0, 0.0], [0.0, 0.0]] [[0, 1, 3], [0, 0, 1]])
+real dok_array (csr_array float64 (2, 2) 3 [[0.0, 0.0], [-2.0, 3.0]] [[0, 1, 3], [0, 0, 1]], csr_array float64 (2, 2) 3 [[1.0, 0.0], [0.0, 0.0]] [[0, 1, 3], [0, 0, 1]])
+real dok_matrix (csr_matrix float64 (2, 2) 3 [[0.0, 0.0], [-2.0, 3.0]] [[0, 1, 3], [0, 0, 1]], csr_matrix float64 (2, 2) 3 [[1.0, 0.0], [0.0, 0.0]] [[0, 1, 3], [0, 0, 1]])
+real dia_array (dia_array float64 (2, 2) 3 [[0.0, 0.0], [-2.0, 3.0]] [-1, 0], dia_array float64 (2, 2) 3 [[1.0, 0.0], [0.0, 0.0]] [-1, 0])
+real dia_matrix (dia_matrix float64 (2, 2) 3 [[0.0, 0.0], [-2.0, 3.0]] [-1, 0], dia_matrix float64 (2, 2) 3 [[1.0, 0.0], [0.0, 0.0]] [-1, 0])
+real bsr (bsr_array float64 (2, 2) 4 [[0.0, 0.0], [-2.0, 3.0]] [[0, 1], [0]], bsr_array float64 (2, 2) 4 [[1.0, 0.0], [0.0, 0.0]] [[0, 1], [0]])
+nonzero csr_array (ndarray int32 (3,) [0, 1, 1], ndarray int32 (3,) [0, 0, 1])
+nonzero csr_matrix (ndarray int32 (3,) [0, 1, 1], ndarray int32 (3,) [0, 0, 1])
+nonzero csc_array (ndarray int32 (3,) [0, 1, 1], ndarray int32 (3,) [0, 0, 1])
+nonzero csc_matrix (ndarray int32 (3,) [0, 1, 1], ndarray int32 (3,) [0, 0, 1])
+nonzero coo_array (ndarray int32 (3,) [0, 1, 1], ndarray int32 (3,) [0, 0, 1])
+nonzero coo_matrix (ndarray int32 (3,) [0, 1, 1], ndarray int32 (3,) [0, 0, 1])
+nonzero lil_array (ndarray int32 (3,) [0, 1, 1], ndarray int32 (3,) [0, 0, 1])
+nonzero lil_matrix (ndarray int32 (3,) [0, 1, 1], ndarray int32 (3,) [0, 0, 1])
+nonzero dok_array (ndarray int32 (3,) [0, 1, 1], ndarray int32 (3,) [0, 0, 1])
+nonzero dok_matrix (ndarray int32 (3,) [0, 1, 1], ndarray int32 (3,) [0, 0, 1])
+nonzero dia_array (ndarray int32 (3,) [0, 1, 1], ndarray int32 (3,) [0, 0, 1])
+nonzero dia_matrix (ndarray int32 (3,) [0, 1, 1], ndarray int32 (3,) [0, 0, 1])
+nonzero bsr (ndarray int32 (3,) [0, 1, 1], ndarray int32 (3,) [0, 0, 1])
+trace csr_array int64 int64 () -2
+trace csr_matrix int64 int64 () -2
+trace csc_array int64 int64 () -2
+trace csc_matrix int64 int64 () -2
+trace coo_array int64 int64 () -2
+trace coo_matrix int64 int64 () -2
+trace lil_array int64 int64 () -2
+trace lil_matrix int64 int64 () -2
+trace dok_array int64 int64 () -2
+trace dok_matrix int64 int64 () -2
+trace dia_array int64 int64 () -2
+trace dia_matrix int64 int64 () -2
+trace bsr int64 int64 () -2
+sin csr_array csr_array float64 (1, 2) 1 [[0.0, 1.0]] [[0, 1], [1]]
+sin csr_matrix csr_matrix float64 (1, 2) 1 [[0.0, 1.0]] [[0, 1], [1]]
+sin csc_array csc_array float64 (1, 2) 1 [[0.0, 1.0]] [[0, 0, 1], [0]]
+sin csc_matrix csc_matrix float64 (1, 2) 1 [[0.0, 1.0]] [[0, 0, 1], [0]]
+sin coo_array coo_array float64 (1, 2) 1 [[0.0, 1.0]] [[0], [1]]
+sin coo_matrix coo_matrix float64 (1, 2) 1 [[0.0, 1.0]] [[0], [1]]
+sin lil_array AttributeError: 'lil_array' object has no attribute 'sign'
+sin lil_matrix AttributeError: 'lil_matrix' object has no attribute 'sign'
+sin dok_array AttributeError: 'dok_array' object has no attribute 'sign'
+sin dok_matrix AttributeError: 'dok_matrix' object has no attribute 'sign'
+sin dia_array dia_array float64 (1, 2) 1 [[0.0, 1.0]] [1]
+sin dia_matrix dia_matrix float64 (1, 2) 1 [[0.0, 1.0]] [1]
+sin bsr bsr_array float64 (1, 2) 2 [[0.0, 1.0]] [[0, 1], [0]]
+nanmax csr_array coo_array float64 (2,) 1 [0.0, 1.0] [[1]]
+nanmax csr_matrix coo_matrix float64 (1, 2) 1 [[0.0, 1.0]] [[0], [1]]
+nanmax csc_array coo_array float64 (2,) 1 [0.0, 1.0] [[1]]
+nanmax csc_matrix coo_matrix float64 (1, 2) 1 [[0.0, 1.0]] [[0], [1]]
+nanmax coo_array coo_array float64 (2,) 1 [0.0, 1.0] [[1]]
+nanmax coo_matrix coo_matrix float64 (1, 2) 1 [[0.0, 1.0]] [[0], [1]]
+nanmax lil_array AttributeError: 'lil_array' object has no attribute 'nanmax'
+nanmax lil_matrix AttributeError: 'lil_matrix' object has no attribute 'nanmax'
+nanmax dok_array AttributeError: 'dok_array' object has no attribute 'nanmax'
+nanmax dok_matrix AttributeError: 'dok_matrix' object has no attribute 'nanmax'
+nanmax dia_array AttributeError: 'dia_array' object has no attribute 'nanmax'
+nanmax dia_matrix AttributeError: 'dia_matrix' object has no attribute 'nanmax'
+nanmax bsr coo_array float64 (2,) 1 [0.0, 1.0] [[1]]
+product csr_array csr_array int64 (2, 2) 4 [[2, 3], [4, 7]] [[0, 2, 4], [0, 1, 0, 1]]
+product csr_matrix csr_matrix int64 (2, 2) 4 [[2, 3], [4, 7]] [[0, 2, 4], [0, 1, 0, 1]]
+product csc_array csc_array int64 (2, 2) 4 [[2, 3], [4, 7]] [[0, 2, 4], [1, 0, 1, 0]]
+product csc_matrix csc_matrix int64 (2, 2) 4 [[2, 3], [4, 7]] [[0, 2, 4], [1, 0, 1, 0]]
+product coo_array csr_array int64 (2, 2) 4 [[2, 3], [4, 7]] [[0, 2, 4], [0, 1, 0, 1]]
+product coo_matrix csr_matrix int64 (2, 2) 4 [[2, 3], [4, 7]] [[0, 2, 4], [0, 1, 0, 1]]
+product lil_array csr_array int64 (2, 2) 4 [[2, 3], [4, 7]] [[0, 2, 4], [0, 1, 0, 1]]
+product lil_matrix csr_matrix int64 (2, 2) 4 [[2, 3], [4, 7]] [[0, 2, 4], [0, 1, 0, 1]]
+product dok_array csr_array int64 (2, 2) 4 [[2, 3], [4, 7]] [[0, 2, 4], [0, 1, 0, 1]]
+product dok_matrix csr_matrix int64 (2, 2) 4 [[2, 3], [4, 7]] [[0, 2, 4], [0, 1, 0, 1]]
+product dia_array csr_array int64 (2, 2) 4 [[2, 3], [4, 7]] [[0, 2, 4], [0, 1, 0, 1]]
+product dia_matrix csr_matrix int64 (2, 2) 4 [[2, 3], [4, 7]] [[0, 2, 4], [0, 1, 0, 1]]
+product bsr bsr_array int64 (2, 2) 4 [[2, 3], [4, 7]] [[0, 2], [1, 0]]
+row times column csr_array csr_array int64 (2, 2) 4 [[3, 6], [4, 8]] [[0, 2, 4], [1, 0, 1, 0]]
+row times column csr_matrix csr_array int64 (2, 2) 4 [[3, 6], [4, 8]] [[0, 2, 4], [1, 0, 1, 0]]
+row times column csc_array csr_array int64 (2, 2) 4 [[3, 6], [4, 8]] [[0, 2, 4], [1, 0, 1, 0]]
+row times column csc_matrix csr_array int64 (2, 2) 4 [[3, 6], [4, 8]] [[0, 2, 4], [1, 0, 1, 0]]
+row times column coo_array csr_array int64 (2, 2) 4 [[3, 6], [4, 8]] [[0, 2, 4], [1, 0, 1, 0]]
+row times column coo_matrix csr_array int64 (2, 2) 4 [[3, 6], [4, 8]] [[0, 2, 4], [1, 0, 1, 0]]
+row times column lil_array csr_array int64 (2, 2) 4 [[3, 6], [4, 8]] [[0, 2, 4], [1, 0, 1, 0]]
+row times column lil_matrix csr_array int64 (2, 2) 4 [[3, 6], [4, 8]] [[0, 2, 4], [1, 0, 1, 0]]
+row times column dok_array csr_array int64 (2, 2) 4 [[3, 6], [4, 8]] [[0, 2, 4], [1, 0, 1, 0]]
+row times column dok_matrix csr_array int64 (2, 2) 4 [[3, 6], [4, 8]] [[0, 2, 4], [1, 0, 1, 0]]
+row times column dia_array csr_array int64 (2, 2) 4 [[3, 6], [4, 8]] [[0, 2, 4], [1, 0, 1, 0]]
+row times column dia_matrix csr_array int64 (2, 2) 4 [[3, 6], [4, 8]] [[0, 2, 4], [1, 0, 1, 0]]
+row times column bsr csr_array int64 (2, 2) 4 [[3, 6], [4, 8]] [[0, 2, 4], [1, 0, 1, 0]]
+transpose csr_array csc_array int64 (3, 1) 2 [[1], [0], [2]] [[0, 2], [0, 2]]
+transpose csr_matrix csc_matrix int64 (3, 1) 2 [[1], [0], [2]] [[0, 2], [0, 2]]
+transpose csc_array csr_array int64 (3, 1) 2 [[1], [0], [2]] [[0, 1, 1, 2], [0, 0]]
+transpose csc_matrix csr_matrix int64 (3, 1) 2 [[1], [0], [2]] [[0, 1, 1, 2], [0, 0]]
+transpose coo_array coo_array int64 (3, 1) 2 [[1], [0], [2]] [[0, 2], [0, 0]]
+transpose coo_matrix coo_matrix int64 (3, 1) 2 [[1], [0], [2]] [[0, 2], [0, 0]]
+transpose lil_array lil_array int64 (3, 1) 2 [[1], [0], [2]] [[0], [], [0]]
+transpose lil_matrix lil_matrix int64 (3, 1) 2 [[1], [0], [2]] [[0], [], [0]]
+transpose dok_array dok_array int64 (3, 1) 2 [[1], [0], [2]] [(np.int32(0), np.int32(0)), (np.int32(2), np.int32(0))]
+transpose dok_matrix dok_matrix int64 (3, 1) 2 [[1], [0], [2]] [(np.int32(0), np.int32(0)), (np.int32(2), np.int32(0))]
+transpose dia_array dia_array int64 (3, 1) 2 [[1], [0], [2]] [0, -2]
+transpose dia_matrix dia_matrix int64 (3, 1) 2 [[1], [0], [2]] [0, -2]
+transpose bsr bsr_array int64 (3, 1) 3 [[1], [0], [2]] [[0, 1], [0]]
+numpy csr_array ((int 1, int 3), int 2, csc_array int64 (3, 1) 2 [[1], [0], [2]] [[0, 2], [0, 2]])
+numpy csr_matrix ((int 1, int 3), int 2, csc_matrix int64 (3, 1) 2 [[1], [0], [2]] [[0, 2], [0, 2]])
+numpy csc_array ((int 1, int 3), int 2, csr_array int64 (3, 1) 2 [[1], [0], [2]] [[0, 1, 1, 2], [0, 0]])
+numpy csc_matrix ((int 1, int 3), int 2, csr_matrix int64 (3, 1) 2 [[1], [0], [2]] [[0, 1, 1, 2], [0, 0]])
+numpy coo_array ((int 1, int 3), int 2, coo_array int64 (3, 1) 2 [[1], [0], [2]] [[0, 2], [0, 0]])
+numpy coo_matrix ((int 1, int 3), int 2, coo_matrix int64 (3, 1) 2 [[1], [0], [2]] [[0, 2], [0, 0]])
+numpy lil_array ((int 1, int 3), int 2, lil_array int64 (3, 1) 2 [[1], [0], [2]] [[0], [], [0]])
+numpy lil_matrix ((int 1, int 3), int 2, lil_matrix int64 (3, 1) 2 [[1], [0], [2]] [[0], [], [0]])
+numpy dok_array ((int 1, int 3), int 2, dok_array int64 (3, 1) 2 [[1], [0], [2]] [(np.int32(0), np.int32(0)), (np.int32(2), np.int32(0))])
+numpy dok_matrix ((int 1, int 3), int 2, dok_matrix int64 (3, 1) 2 [[1], [0], [2]] [(np.int32(0), np.int32(0)), (np.int32(2), np.int32(0))])
+numpy dia_array ((int 1, int 3), int 2, dia_array int64 (3, 1) 2 [[1], [0], [2]] [0, -2])
+numpy dia_matrix ((int 1, int 3), int 2, dia_matrix int64 (3, 1) 2 [[1], [0], [2]] [0, -2])
+numpy bsr ((int 1, int 3), int 2, bsr_array int64 (3, 1) 3 [[1], [0], [2]] [[0, 1], [0]])
+setdiag csr_array csr_array int64 (2, 3) 5 [[1, 7, 2], [0, 3, 8]] [[0, 3, 5], [0, 1, 2, 1, 2]]
+setdiag scalar csr_array csr_array int64 (2, 3) 3 [[9, 0, 2], [0, 9, 0]] [[0, 2, 3], [0, 2, 1]]
+setdiag dtype csr_array csr_array bool (2, 2) 3 [[True, False], [True, False]] [[0, 1, 3], [0, 0, 1]]
+resize csr_array csr_array int64 (3, 2) 2 [[1, 0], [0, 3], [0, 0]] [[0, 1, 2, 2], [0, 1]]
+in place csr_array (bool False, csr_array int64 (1, 2) 1 [[1, 0]] [[0, 1], [0]])
+rows csr_array (csr_array int64 (2,) 1 [1, 0] [[0, 1], [0]], csr_array int64 (2,) 2 [2, 3] [[0, 2], [0, 1]])
+setdiag csc_array csc_array int64 (2, 3) 5 [[1, 7, 2], [0, 3, 8]] [[0, 1, 3, 5], [0, 0, 1, 0, 1]]
+setdiag scalar csc_array csc_array int64 (2, 3) 3 [[9, 0, 2], [0, 9, 0]] [[0, 1, 2, 3], [0, 1, 0]]
+setdiag dtype csc_array csc_array bool (2, 2) 3 [[True, False], [True, False]] [[0, 2, 3], [0, 1, 1]]
+resize csc_array csc_array int64 (3, 2) 2 [[1, 0], [0, 3], [0, 0]] [[0, 1, 2], [0, 1]]
+in place csc_array (bool False, csc_array int64 (1, 2) 1 [[1, 0]] [[0, 1, 1], [0]])
+rows csc_array (csr_array int64 (2,) 1 [1, 0] [[0, 1], [0]], csr_array int64 (2,) 2 [2, 3] [[0, 2], [0, 1]])
+setdiag coo_array coo_array int64 (2, 3) 5 [[1, 7, 2], [0, 3, 8]] [[0, 0, 1, 0, 1], [0, 2, 1, 1, 2]]
+setdiag scalar coo_array coo_array int64 (2, 3) 3 [[9, 0, 2], [0, 9, 0]] [[0, 0, 1], [2, 0, 1]]
+setdiag dtype coo_array coo_array int64 (2, 2) 3 [[2, 0], [1, 0]] [[1, 0, 1], [0, 0, 1]]
+resize coo_array coo_array int64 (3, 2) 2 [[1, 0], [0, 3], [0, 0]] [[0, 1], [0, 1]]
+in place coo_array (bool False, coo_array int64 (1, 2) 1 [[1, 0]] [[0], [0]])
+rows coo_array (coo_array int64 (2,) 1 [1, 0] [[0]], coo_array int64 (2,) 2 [2, 3] [[0, 1]])
+setdiag lil_array lil_array int64 (2, 3) 5 [[1, 7, 2], [0, 3, 8]] [[0, 1, 2], [1, 2]]
+setdiag scalar lil_array lil_array int64 (2, 3) 3 [[9, 0, 2], [0, 9, 0]] [[0, 2], [1]]
+setdiag dtype lil_array lil_array bool (2, 2) 2 [[True, False], [True, False]] [[0], [0]]
+resize lil_array lil_array int64 (3, 2) 2 [[1, 0], [0, 3], [0, 0]] [[0], [1], []]
+in place lil_array (bool True, lil_array int64 (1, 2) 2 [[2, 1]] [[0, 1]])
+rows lil_array (coo_array int64 (2,) 1 [1, 0] [[0]], coo_array int64 (2,) 2 [2, 3] [[0, 1]])
+setdiag dok_array dok_array int64 (2, 3) 5 [[1, 7, 2], [0, 3, 8]] [(np.int32(0), np.int32(0)), (np.int32(0), np.int32(2)), (np.int32(1), np.int32(1)), (0, 1), (1, 2)]
+setdiag scalar dok_array dok_array int64 (2, 3) 3 [[9, 0, 2], [0, 9, 0]] [(np.int32(0), np.int32(0)), (np.int32(0), np.int32(2)), (np.int32(1), np.int32(1))]
+setdiag dtype dok_array dok_array bool (2, 2) 2 [[True, False], [True, False]] [(np.int32(0), np.int32(0)), (np.int32(1), np.int32(0))]
+resize dok_array dok_array int64 (3, 2) 2 [[1, 0], [0, 3], [0, 0]] [(np.int32(0), np.int32(0)), (np.int32(1), np.int32(1))]
+in place dok_array (bool False, dok_array int64 (1, 2) 1 [[1, 0]] [(np.int32(0), np.int32(0))])
+rows dok_array (coo_array int64 (2,) 1 [1, 0] [[0]], coo_array int64 (2,) 2 [2, 3] [[0, 1]])
+setdiag dia_array dia_array int64 (2, 3) 5 [[1, 7, 2], [0, 3, 8]] [0, 2, 1]
+setdiag scalar dia_array dia_array int64 (2, 3) 3 [[9, 0, 2], [0, 9, 0]] [0, 2]
+setdiag dtype dia_array dia_array bool (2, 2) 3 [[True, False], [True, False]] [-1, 0]
+resize dia_array dia_array int64 (3, 2) 2 [[1, 0], [0, 3], [0, 0]] [0, 2]
+in place dia_array (bool False, dia_array int64 (1, 2) 1 [[1, 0]] [0])
+rows dia_array NoneType None
+dok vector (int 2, bool True, str [0, 2])
+dok scalar dok_array int64 (1, 2) 2 [[3, 2]] [(0, 0), (0, 1)]
+empty kron coo_array float64 (1, 1) 0 [[0.0]] [[], []]
+index float ValueError: Inexact indices into sparse matrices are not allowed
+index name IndexError: Index dimension must be 1 or 2. Got 0
+index pairs IndexError: shape mismatch: indexing arrays could not be broadcast together with shapes (2,) (3,)
+bsr ((int 2, int 2), ndarray int64 (1, 2, 2) [[[1, 2], [3, 4]]], ndarray int64 (1, 2, 2) [[[2, 2], [3, 4]]], ndarray int64 (1, 2, 2) [[[7, 10], [15, 22]]], ndarray int64 (1, 2, 2) [[[1, 3], [2, 4]]], ndarray int64 (1, 2, 2) [[[2, 4], [6, 8]]])
