@@ -152,7 +152,7 @@ def _scale_poly_vector(v, c, divide=False):
         return None
     sa = _sa()
     S = _scalar_field(c) or _ffmat()._scalar_parent(c)
-    if S is None or S is sa.SR:
+    if S is None or S is sa.SR or _poly_base(S):
         return None
     if divide:
         if not c:
