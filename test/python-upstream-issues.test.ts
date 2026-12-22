@@ -38,6 +38,48 @@ assert s.logsumexp(a[0], b=[1.,-1.,1.]) == -900
 assert s.logsumexp([2000,2000,1000,1000,-900], b=[1,-1,1,-1,1]) == -900
 `);
 
+// SciPy's rounded sums decide the first: log 256 is what survives of 1. The
+// references are mpmath's at 400 digits, with the arguments taken exactly.
+row("logsumexp against exact sums", "5.545177444479562 1.0", "5.0 1.0", `
+print(*map(float, s.logsumexp([5.,5.,5.], b=[1e16,1.,-1e16], return_sign=True)))
+cases = [([2,2,1,1], [1,-1,1e308,1e308], 710.889355822726, 1), ([0,0], [1e308,1e308], 709.889355822726, 1),
+         ([800,3], [1e-320,1], 63.172759109026096, 1), ([1,0], [1,-2.718281828459045], -36.47280459058011, 1),
+         ([0,1e-15], [1,-1], -34.538776394910684, -1), ([700,700,-900,2], [.1,-.1,1e-300,0], -1590.7755278982138, 1),
+         ([3,3,3,2], [.1,.2,-.3,1e-17], -34.99862979274395, 1), ([-900], [-1], -900., -1),
+         ([1000,2], [0,0], -np.inf, 0), ([1000,1000], [1,-1], -np.inf, 0),
+         ([1000,1000,-np.inf], [1,-1,-1], -np.inf, 0)]
+with warnings.catch_warnings():
+    warnings.simplefilter("error")
+    for a, b, want, sign in cases:
+        for p in (slice(None), slice(None,None,-1)):
+            x, w = np.array(a, float)[p], np.array(b, float)[p]
+            got = s.logsumexp(x, b=w, return_sign=True)
+            assert got[1] == sign and (got[0] == want or abs(got[0]-want) <= 1e-12), (a, b, got)
+            one = s.logsumexp(x, b=w)
+            assert np.isnan(one) if sign < 0 else one == got[0], (a, b, one)
+    x, w = np.zeros((len(cases),4)), np.zeros((len(cases),4))
+    for k, (a, b, *_) in enumerate(cases):
+        x[k,:len(a)], w[k,:len(b)] = a, b
+    v, g = s.logsumexp(x, b=w, axis=1, return_sign=True)
+    assert g.tolist() == [c[3] for c in cases]
+    assert all(v[k] == s.logsumexp(x[k], b=w[k], return_sign=True)[0] for k in range(len(cases)))
+    f = np.float32([5,5,5]), np.float32([1e8,1,-1e8])
+    v = s.logsumexp(f[0], b=f[1])
+    assert v == 5 and v.dtype == np.float32
+`);
+
+row("softmax and log_softmax of integers", "[-inf, -inf]", "[-1.31326163, -0.31326166]", `
+print([round(float(x), 8) for x in s.log_softmax(np.array([0,1], np.uint16))])
+for dt in ("uint8", "uint16", "uint32", "uint64", "int8", "int16", "int32", "int64"):
+    big = 2**min(np.iinfo(dt).bits-1, 51)
+    for x in ([0,1], [3,1], [0,big-1], [0 if dt[0] == "u" else -big,big-1]):
+        for f in (s.softmax, s.log_softmax):
+            y = f(np.array(x, dt))
+            assert np.allclose(y, f(np.array(x, float)), rtol=1e-6, atol=1e-37), (dt, x, y)
+            assert y.dtype == np.result_type(dt, np.float32)
+assert s.log_softmax(np.array([-20000,20000], np.int16)).tolist() == [-40000,0]
+`);
+
 row("scipy#27140", "[-inf, -inf] [-1.0, -1.0]", "[-inf, -inf] [0.0, 0.0]", `
 v, sign = s.logsumexp(np.empty((2,0)), axis=1, return_sign=True)
 print(v.tolist(), sign.tolist())
@@ -58,6 +100,12 @@ row("scipy#27145", "nan", "0.0", `
 print(float(s.comb(-1,0,repetition=True)))
 assert s.comb(-1,0,repetition=True,exact=True) == 0
 assert s.comb(0,0,repetition=True) == 1
+for N in range(-4,5):
+    for k in range(-3,5):
+        want = s.comb(N,k,repetition=True,exact=True)
+        assert s.comb(N,k,repetition=True) == want == s.comb([N],[k],repetition=True)[0], (N,k)
+# A fractional N has a value of its own: N (N+1) ... (N+k-1) / k!
+assert s.comb(-.5,1,repetition=True) == -.5 and s.comb(-.5,0,repetition=True) == 1
 assert s.comb([[-1],[2]], [0,1,2], repetition=True).tolist() == [[0,0,0],[1,2,3]]
 `);
 
@@ -193,6 +241,11 @@ assert type(n.matrix_rank([3.,4.],1.)) is type(n.matrix_rank([3.,4.])) is int
 for v in ([np.nan,1.], [np.inf,1.]):
     assert n.matrix_rank(v,1e-13) == n.matrix_rank(v,rtol=1e-13) == 1
 assert n.matrix_rank([0.,0.],-1.) == n.matrix_rank([],1.) == 0
+# The shape follows the tolerance's alone, and is the row matrix's.
+for t in (1, [1], [1,2], [[1],[9]], [], np.ones((2,3))):
+    for v in ([0,0], [3.,4.], [], [np.inf,1.], [np.nan,1.]):
+        for kw in ({"tol":t}, {"rtol":t}):
+            assert np.shape(n.matrix_rank(v,**kw)) == np.shape(n.matrix_rank(np.ones((1,2)),**kw)) == np.shape(t)
 `);
 
 row("numpy#30917", "ValueError (int32 finfo)", "[[-2.0, 1.0], [1.5, -0.5]]", `
@@ -229,6 +282,19 @@ with np.errstate(over="raise"):
     assert isinstance(n.norm([3e200,4e200]), np.float64)
     assert abs(n.norm([3e-320j,4e-320]) - 5e-320) <= 5e-324
     assert math.isclose(n.norm(np.array([3e30,4e30],np.float32)), 5e30, rel_tol=1e-6)
+    # squares that fit with a sum that doesn't
+    for z in ([3e154,4e154], [[3e154,4e154]], [3e154j,4e154]):
+        assert math.isclose(n.norm(z), 5e154) and np.allclose(n.norm(z,axis=-1), 5e154, atol=0)
+    # only some of the reductions rescaled, along each axis and over two
+    y = np.array([[[3e200,1.],[3e-200,0.]],[[4e200,2.],[4e-200,0.]]])
+    assert np.allclose(n.norm(y,axis=0), [[5e200,5**.5],[5e-200,0.]], rtol=1e-15, atol=0)
+    assert np.allclose(n.norm(y,axis=(0,2)), [5e200,5e-200], rtol=1e-15, atol=0)
+    assert n.norm([np.inf,1e200]) == np.inf and np.isnan(n.norm([np.nan,1e200]))
+# the length itself overflows, which is reported
+with warnings.catch_warnings(record=True) as w:
+    warnings.simplefilter("always")
+    assert n.norm([1.7e308]*2) == np.inf
+assert [x.category for x in w] == [RuntimeWarning]
 `);
 
 row("numpy#28707", "True (Haswell)", "True", `

@@ -2110,11 +2110,14 @@ def comb(N, k, *, exact=False, repetition=False):
         else:
             k, N = np.asarray(k), np.asarray(N)
             cond = (k == 0) & (N >= 0)
+            # (0 for integers with a negative one, as with exact=True. binom
+            # is nan at some of them. A fractional N has its own value.)
+            zero = ((N < 0) | (k < 0)) & (N == np.floor(N)) & (k == np.floor(k)) & np.isfinite(N) & np.isfinite(k)
             vals = binom(N + k - 1, k)
             if isinstance(vals, np.ndarray):
                 vals[cond] = 1.0
-                vals[np.broadcast_to(N < 0, vals.shape)] = 0.0
-            elif N < 0:
+                vals[zero] = 0.0
+            elif zero:
                 vals = np.float64(0.0)
             elif cond:
                 vals = np.float64(1.0)
@@ -2495,6 +2498,9 @@ def logsumexp(a, axis=None, b=None, keepdims=False, return_sign=False):
         a = a.reshape(1)
         b = b.reshape(1) if b is not None else b
     axis = tuple(range(a.ndim)) if axis is None else axis
+    if b is not None:
+        # (a term of weight zero is absent, also where exp overflows)
+        a = np.where(b == 0, -np.inf, a)
     if a.size != 0:
         with np.errstate(divide="ignore", invalid="ignore", over="ignore"):
             b_exp_a = np.exp(a) if b is None else b * np.exp(a)
@@ -2502,13 +2508,17 @@ def logsumexp(a, axis=None, b=None, keepdims=False, return_sign=False):
             sgn_inf = np.sign(sum_) if return_sign else None
             sum_ = np.abs(sum_) if return_sign else sum_
             out_inf = np.log(sum_)
-        with np.errstate(divide="ignore", invalid="ignore"):
-            out, sgn, cancelled = _logsumexp(a, b, axis, return_sign)
-        # Direct exponentiation cannot recover a cancelled pair above
-        # the overflow threshold, even when the remaining sum is zero.
-        out_finite = np.isfinite(out) | cancelled
+        # (weights can overflow a sum, which is then done again)
+        with np.errstate(divide="ignore", invalid="ignore", over="ignore"):
+            out, sgn, unsure = _logsumexp(a, b, axis)
+        out_finite = np.isfinite(out)
         out = np.where(out_finite, out, out_inf)
         sgn = np.where(out_finite, sgn, sgn_inf) if return_sign else sgn
+        if unsure is not None:
+            _logsumexp_redo(a, b, axis, unsure, out, sgn)
+        if not return_sign and b is not None:
+            # (after the direct sum, whose exp can underflow and lose the sign)
+            out = np.where(sgn < 0, np.nan, out)
     else:
         shape = list(a.shape)
         for ax in (axis if isinstance(axis, tuple) else (axis,)):
@@ -2523,68 +2533,214 @@ def logsumexp(a, axis=None, b=None, keepdims=False, return_sign=False):
     return (out, sgn) if return_sign else out
 
 
-def _cancelled_tail(a, b, axis, cancelled, shift, weight):
-    from itertools import groupby
-
-    axes = axis if isinstance(axis, tuple) else (axis,)
-    dest = tuple(range(-len(axes), 0))
-    rows = np.moveaxis(a, axes, dest).reshape(cancelled.size, -1)
-    weights = np.moveaxis(b, axes, dest).reshape(cancelled.size, -1)
-    for i in np.flatnonzero(cancelled):
-        # Sum weights before exponentiating so cancelled terms cannot
-        # underflow the surviving ones. The original maxima are now -inf.
-        x, w = rows[i], weights[i]
-        order = np.argsort(x)[::-1]
-        peak, terms = None, []
-        for value, group in groupby(order, lambda k: float(x[k])):
-            if value == -_INF:
-                break
-            coeff = _math.fsum(float(w[k]) for k in group)
-            if coeff:
-                if peak is None:
-                    peak = value
-                terms.append(coeff * _math.exp(value - peak))
-        if peak is not None:
-            shift.flat[i] = peak
-            weight.flat[i] = _math.fsum(terms)
-
-
-def _logsumexp(a, b, axis, return_sign):
-    # (SciPy 1.18's _logsumexp, for real a and b)
-    if b is not None:
-        a = np.where(b == 0, -np.inf, a)
+def _logsumexp(a, b, axis):
+    # (SciPy 1.18's _logsumexp, for real a and b, a -inf where b is 0; and
+    # where to redo it, None for nowhere)
     a_max = np.max(a, axis=axis, keepdims=True)
     i_max = a == a_max
-    a = np.where(i_max, -np.inf, a)
+    rest = np.where(i_max, -np.inf, a)
     i_max_dt = i_max.astype(a.dtype)
     b_i_max = i_max_dt if b is None else b * i_max_dt
     m = np.sum(b_i_max, axis=axis, keepdims=True)
-    exp = b * np.exp(a - a_max) if b is not None else np.exp(a - a_max)
+    exp = b * np.exp(rest - a_max) if b is not None else np.exp(rest - a_max)
     s = np.sum(exp, axis=axis, keepdims=True)
-    cancelled = (m == 0) & np.isfinite(a_max)
-    if b is not None and np.any(cancelled):
-        # Rebase only the affected slices. More than one group of equal
-        # exponents can cancel, with an arbitrarily large gap to the next.
-        _cancelled_tail(a, b, axis, cancelled, a_max, m)
-        s = np.where(cancelled, 0, s)
+    if b is not None:
+        # The sum's relative error is within a few eps times its condition
+        # number, size / |total|. Redo it where that is large, and where a sum
+        # overflowed or is so small that underflow could matter.
+        total = m + s
+        size = np.abs(total)
+        single = a.dtype == np.float32
+        high = max(1.0, float(np.max(np.abs(b))))
+        low = (1e-30 if single else 1e-290) * high
+        sure = (size >= low) & (size < np.inf)
+        if np.any(b < 0):
+            bound = np.sum(np.abs(b_i_max), axis=axis, keepdims=True) + np.sum(np.abs(exp), axis=axis, keepdims=True)
+            sure &= (bound < np.inf) & (bound <= size * (16 if single else _sum_limit(a.size // max(1, m.size))))
     s = np.where(s == 0, s, s / m)
     sgn = np.sign(s + 1) * np.sign(m)
     s = np.where(s < -1, -s - 2, s)
     m = np.abs(m)
     out = np.log1p(s) + np.log(m) + a_max
-    if not return_sign:
-        out = np.where(sgn < 0, np.nan, out)
-    return out, sgn, cancelled
+    unsure = None
+    if b is not None:
+        # (also where m cancelled or s / m overflowed, though the total is
+        # fine. An infinity or a nan in the input keeps SciPy's answer.)
+        sure &= np.isfinite(out)
+        if not np.all(sure):
+            unsure = ~sure & np.isfinite(a_max) & np.all(np.isfinite(b), axis=axis, keepdims=True)
+            if not np.any(unsure):
+                unsure = None
+    return out, sgn, unsure
+
+
+def _sum_limit(n):
+    # The largest condition number accepted for a double sum of n terms.
+    return max(1024, 64 * n)
+
+
+def _logsumexp_redo(a, b, axis, unsure, out, sgn):
+    # out and sgn, in place, where unsure.
+    axes = axis if isinstance(axis, tuple) else (axis,)
+    dest = tuple(range(-len(axes), 0))
+    pick = unsure.reshape(-1)
+    x = np.moveaxis(a, axes, dest).reshape(pick.size, -1)[pick].astype(np.float64)
+    w = np.moveaxis(b, axes, dest).reshape(pick.size, -1)[pick].astype(np.float64)
+    out[unsure], sgn[unsure] = _signed_sums(x, w)
+
+
+def _row_max(x):
+    if x.shape[1] > 32:
+        return np.max(x, axis=1)
+    m = x[:, 0]
+    for k in range(1, x.shape[1]):
+        m = np.maximum(m, x[:, k])
+    return m
+
+
+def _signed_sums(x, w):
+    """log|sum(w exp(x))| and the sum's sign for each row (float64, w finite, x finite or -inf).
+
+    Equal exponents are summed exactly or correctly rounded, so a group that
+    cancels is known to and is dropped. What is still ill-conditioned then
+    goes to _signed_sum, as does a row with weights far from 1."""
+    count, n = x.shape
+    value, sign = np.full(count, -np.inf), np.zeros(count)
+    limit = _sum_limit(n)
+    w = np.where(x == -np.inf, 0.0, w)
+    rows, given, weights = np.arange(count), x, w
+    # Within these bounds no sum of weights, and no term that matters, can
+    # leave the range where doubles have full precision.
+    mags = np.abs(w)
+    far = ((mags < 2.0 ** -200) & (w != 0)) | (mags > 2.0 ** 200)
+    slow = []
+    if np.count_nonzero(far):
+        far = np.any(far, axis=1)
+        slow = rows[far].tolist()
+        rows, x, w = rows[~far], x[~far], w[~far]
+    for _ in range(8):
+        if not rows.size:
+            break
+        peak = _row_max(x)
+        top = x == peak[:, None]
+        group = np.where(top, w, 0.0)
+        sums = np.cumsum(group, axis=1)
+        m = sums[:, -1].copy()
+        if n > 1:
+            # The running sums are exact where every step's error is 0.
+            p, v, t = sums[:, :-1], group[:, 1:], sums[:, 1:]
+            q = t - p
+            wrong = np.add.reduce(np.abs((p - (t - q)) + (v - q)), axis=1) != 0
+            if np.count_nonzero(wrong):
+                at = np.flatnonzero(wrong)
+                m[at] = [_math.fsum(g) for g in group[at].tolist()]
+        with np.errstate(invalid="ignore", under="ignore"):
+            rest = np.where(top, 0.0, w * np.exp(x - peak[:, None]))
+        total = m + np.add.reduce(rest, axis=1)
+        size = np.abs(total)
+        done = (size > 1e-280) & (np.abs(m) + np.add.reduce(np.abs(rest), axis=1) <= size * limit)
+        if np.count_nonzero(done):
+            at = rows[done]
+            value[at] = peak[done] + np.log(size[done])
+            sign[at] = np.sign(total[done])
+        # A group that cancelled goes. A row with none left is the empty sum.
+        zero = ~done & (m == 0) & (peak > -np.inf)
+        stuck = ~done & (m != 0)
+        if np.count_nonzero(stuck):
+            slow += rows[stuck].tolist()
+        rows, x, w = rows[zero], np.where(top, -np.inf, x)[zero], np.where(top, 0.0, w)[zero]
+    slow += rows.tolist()
+    for i in slow:
+        value[i], sign[i] = _signed_sum(given[i].tolist(), weights[i].tolist())
+    return value, sign
+
+
+_LN2_FIXED = {}
+
+
+def _ln2_fixed(q):
+    # floor of 2^q log 2, from 2 atanh(1/3)
+    if q not in _LN2_FIXED:
+        t = (2 << (q + 20)) // 3
+        total, k = 0, 1
+        while t:
+            total += t // k
+            t //= 9
+            k += 2
+        _LN2_FIXED[q] = total >> 20
+    return _LN2_FIXED[q]
+
+
+def _exp_fixed(num, den, q):
+    # (s, k), exp(num / den) = s 2^(k - q) within about 2^(16 - q) relative, for |num / den| up to a few thousand
+    k, t = divmod((num << q) // den, _ln2_fixed(q))
+    t >>= 8
+    s = term = 1 << q
+    i = 1
+    while term:
+        term = (term * t >> q) // i
+        s += term
+        i += 1
+    for _ in range(8):
+        s = s * s >> q
+    return s, k
+
+
+def _signed_sum(x, w):
+    """log|sum(w exp(x))| and the sum's sign, for lists of floats.
+
+    The coefficients of equal exponents are added exactly. If any is nonzero
+    then so is the sum (Lindemann-Weierstrass: exponentials of distinct
+    algebraic numbers are linearly independent), so raising the precision
+    until the sum stands clear of the error ends."""
+    groups = {}
+    for v, c in zip(x, w):
+        if c:
+            # (every double is an integer times 2^-1074)
+            n, d = c.as_integer_ratio()
+            groups[v] = groups.get(v, 0) + n * ((1 << 1074) // d)
+    terms = sorted(((v, c) for v, c in groups.items() if c), reverse=True)
+    if not terms:
+        return -_INF, 0.0
+    peak = terms[0][0]
+    pn, pd = peak.as_integer_ratio()
+    q = 160
+    while True:
+        total = size = 0
+        for v, c in terms:
+            # (coefficients differ by at most a factor 2^2100, so these don't count)
+            if v - peak < -2000 - q:
+                break
+            n, d = v.as_integer_ratio()
+            s, k = _exp_fixed(n * pd - pn * d, d * pd, q)
+            t = c * s >> -k
+            total += t
+            size += abs(t)
+        if abs(total) << (q - 80) > size * len(terms):
+            break
+        q *= 2
+    # |total| = f 2^e, with f in [1/2, 1)
+    bits = abs(total).bit_length()
+    e = bits - 1074 - q
+    f = abs(total) / (1 << bits)
+    log = _math.log(_math.ldexp(f, e)) if -1000 < e < 1000 else _math.log(f) + e * _LN2
+    return peak + log, 1.0 if total > 0 else -1.0
+
+
+def _maximum(x, axis):
+    # (x, its maximum), ready to subtract: an integer difference can wrap, so
+    # those are converted to the dtype of exp(x), float32 for 8 bits.
+    x_max = np.amax(x, axis=axis, keepdims=True)
+    if x.dtype.kind in "iu":
+        dt = np.result_type(x, np.float32)
+        return x.astype(dt), x_max.astype(dt)
+    return x, x_max
 
 
 def softmax(x, axis=None):
     """exp(x) / sum(exp(x)) along axis, as SciPy's (a floating x keeps its
     dtype)."""
-    x = np.asarray(x)
-    if x.dtype.kind == "u":
-        # Subtraction in an unsigned dtype would wrap the negative shifts.
-        x = x.astype(np.result_type(x, np.float32))
-    x_max = np.amax(x, axis=axis, keepdims=True)
+    x, x_max = _maximum(np.asarray(x), axis)
     exp_x_shifted = np.exp(x - x_max)
     return exp_x_shifted / np.sum(exp_x_shifted, axis=axis, keepdims=True)
 
@@ -2592,8 +2748,7 @@ def softmax(x, axis=None):
 def log_softmax(x, axis=None):
     """log(softmax(x)) along axis, computed stably, as SciPy's (a floating x
     keeps its dtype)."""
-    x = np.asarray(x)
-    x_max = np.amax(x, axis=axis, keepdims=True)
+    x, x_max = _maximum(np.asarray(x), axis)
     if x_max.ndim > 0:
         x_max = np.where(np.isfinite(x_max), x_max, 0)
     elif not np.isfinite(x_max):

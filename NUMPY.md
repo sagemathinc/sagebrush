@@ -140,6 +140,7 @@ pass, and CI runs them.
     singular value can't be told from rounding noise by its size.
   - Differences from NumPy 2.5.1 covered by the upstream issue tests
     - `matrix_rank` compares a vector's length against explicit tolerances (#7906).
+      The result has the tolerance's shape, as for the matrix of that one row.
     - Integer and boolean `pinv` use float64 for `rtol=None` and empty results (#30917, #18527).
     - Euclidean and Frobenius norms scale extreme inputs (#19097). Zero entries in
       negative-order vector norms give zero without a divide warning (#5422).

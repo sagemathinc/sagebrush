@@ -543,22 +543,35 @@ def _complex_svals(A, hermitian=False):
     return _to(S, t)
 
 
+def _vector_rank(v, tol, rtol):
+    # A vector's one singular value is its Euclidean length (numpy#7906). The result is an int for a scalar tolerance,
+    # as NumPy's, and has the tolerance's shape for an array of them, as for the matrix v[None, :]. A zero vector has
+    # rank 0 and, as in NumPy, one whose length isn't finite has rank 1.
+    length = _math.sqrt(v @ v) if v.dtype.kind == "f" else 0.0
+    if not 3.2e-16 <= length < _math.inf:
+        length = float(norm(v))
+    cut = tol if rtol is None else rtol
+    if type(cut) is not float and type(cut) is not int:
+        cut = _np.asarray(cut)
+    if rtol is not None:
+        cut = length * cut
+    if length == 0 or not _math.isfinite(length):
+        rank = int(length != 0)
+        return rank if not isinstance(cut, _np.ndarray) or cut.ndim == 0 else _np.full(cut.shape, rank)
+    above = length > cut
+    return above.astype(int) if isinstance(above, _np.ndarray) and above.ndim else int(above)
+
+
 def matrix_rank(A, tol=None, hermitian=False, *, rtol=None):
     """As NumPy 2.5's: singular values above tol (or rtol, default max(M, N) eps of the singular values' dtype, times
     the largest), tol and rtol broadcast against the stack ([..., newaxis])."""
     if rtol is not None and tol is not None:
         raise ValueError("`tol` and `rtol` can't be both set.")
     A = _np.asarray(A)
+    if A.ndim == 1 and not (tol is None and rtol is None):
+        return _vector_rank(A, tol, rtol)
     if A.ndim < 2:
-        nonzero = int(not _np.all(A == 0))
-        if nonzero and A.ndim and not (tol is None and rtol is None):
-            # A vector's one singular value is its Euclidean length (numpy#7906). Where that isn't finite, NumPy's
-            # answer: rank 1.
-            length = norm(A)
-            if _np.isfinite(length):
-                rank = length > (length * _np.asarray(rtol) if tol is None else _np.asarray(tol))
-                return rank.astype(int) if _np.ndim(rank) else int(rank)
-        return nonzero
+        return int(not _np.all(A == 0))
     if A.dtype.kind == "c":
         S = _complex_svals(A, hermitian)
     else:
@@ -637,36 +650,71 @@ def _multi_svd_norm(x, row_axis, col_axis, op, initial=None):
     return op(s, axis=-1) if initial is None else op(s, axis=-1, initial=initial)
 
 
-def _euclidean(x, axis=None, keepdims=False):
-    # The usual arithmetic, then again on scaled entries for the reductions whose squares overflowed, or underflowed
-    # enough to lose digits (numpy#19097).
-    squares = (x.conj() * x).real if x.dtype.kind == "c" else x * x
-    r = _np.sqrt(_np.sum(squares) if axis is None else _np.add.reduce(squares, axis=axis, keepdims=keepdims))
-    # (sqrt(tiny / eps) of the result's dtype)
-    small = 3.2e-16 if r.dtype == _np.float32 else 1.1e-146
-    if r.ndim == 0:
-        if small <= r < _math.inf or r != r:
-            return r
-    elif not _np.any((r < small) | (r == _math.inf)):
-        return r
-    info = _np.finfo(r.dtype)
-    peak = _np.max(_np.abs(x), axis=axis, keepdims=True, initial=0)
-    risky = (peak > 0) & _np.isfinite(peak) & (
-        (peak < small) | (peak >= _math.sqrt(info.max / max(1, x.size))))
-    if not _np.any(risky):
-        return r
-    scale = _np.where(risky, peak, 1)
-    # A complex division may form 1/scale, infinite for a subnormal.
-    if x.dtype.kind == "c":
-        re, im = x.real / scale, x.imag / scale
+def _rescaled(rows, r):
+    # The Euclidean lengths of rows, where the first attempt r overflowed or is below sqrt(tiny / eps). Powers of two
+    # scale the entries exactly, to where neither the squares nor their sum can leave the normal range (an entry that
+    # still underflows beside a huge one doesn't count).
+    up, down = (2.0 ** 100, 2.0 ** -80) if r.dtype == _np.float32 else (2.0 ** 900, 2.0 ** -600)
+    f = _np.where(r == _math.inf, down, up).astype(r.dtype)
+    g = f[:, None]
+    if rows.dtype.kind == "c":
+        re, im = rows.real * g, rows.imag * g
         squares = re * re + im * im
     else:
-        x = x / scale
-        squares = x * x
-    scaled = _np.sqrt(_np.sum(squares) if axis is None else
-                      _np.add.reduce(squares, axis=axis, keepdims=keepdims))
-    scale = scale if keepdims and axis is not None else _np.squeeze(scale, axis=axis)
-    return scaled * scale[()]
+        squares = rows * g
+        squares = squares * squares
+    out = _np.sqrt(_np.add.reduce(squares, axis=1)) / f
+    over = out == _math.inf
+    if _np.count_nonzero(over) and _np.count_nonzero(_np.isfinite(rows[over]).all(axis=1)):
+        _fp_error("over", "reduce")
+    return out
+
+
+def _sum_quietly(squares, axis, keepdims):
+    # An overflow here is made good, or reported, by _rescaled.
+    old = _np.geterr()
+    _np._set_err(_np._err_after(None, None, "ignore", "ignore", None))
+    try:
+        return _np.sum(squares) if axis is None else _np.add.reduce(squares, axis=axis, keepdims=keepdims)
+    finally:
+        _np._set_err(old)
+
+
+def _euclidean(x, axis=None, keepdims=False):
+    # The usual arithmetic, then again on scaled entries for just the reductions whose squares overflowed, or
+    # underflowed enough to lose digits (numpy#19097).
+    cplx = x.dtype.kind == "c"
+    if axis is None:
+        if x.ndim == 1 and not cplx:
+            # (a dot product, which doesn't warn, tells the usual case)
+            p = x @ x
+            if 1e-30 < p < 1e30:
+                return _np.sqrt(_np.sum(x * x))
+            if p == 0 and not x.any():
+                return _np.sqrt(p)
+        r = _np.sqrt(_sum_quietly((x.conj() * x).real if cplx else x * x, None, False))
+        v = float(r)
+        # (sqrt(tiny / eps) for float32, then for float64)
+        if 3.2e-16 <= v < _math.inf or v != v or (1.1e-146 <= v < 1 and r.dtype != _np.float32):
+            return r
+        if v == 0 and not x.any():
+            return r
+        return _rescaled(x.reshape(1, -1), _np.asarray(r).reshape(1))[0]
+    r = _np.sqrt(_sum_quietly((x.conj() * x).real if cplx else x * x, axis, keepdims))
+    low = r < (3.2e-16 if r.dtype == _np.float32 else 1.1e-146)
+    high = r == _math.inf
+    count = _np.count_nonzero(low)
+    some = _np.count_nonzero(high)
+    if not count and not some:
+        return r
+    if count == r.size and not x.any():
+        return r
+    flat = _np.array(r).reshape(-1)
+    bad = _np.flatnonzero(low | high if some else low)
+    axes = axis if isinstance(axis, tuple) else (axis,)
+    rows = _np.moveaxis(x, axes, tuple(range(-len(axes), 0))).reshape(flat.size, -1)[bad]
+    flat[bad] = _rescaled(rows, flat[bad])
+    return flat.reshape(r.shape)[()]
 
 
 def norm(x, ord=None, axis=None, keepdims=False):
