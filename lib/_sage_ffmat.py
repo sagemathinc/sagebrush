@@ -5,6 +5,7 @@ inverse, kernels (left: kernel(), and right), solving, characteristic
 polynomials, multiplicative orders, subspaces.  Gaussian elimination over
 the field; printed as Sage prints them."""
 
+import functools as _functools
 import itertools
 import json as _json
 import sys as _sys
@@ -373,6 +374,66 @@ def _rel_base(base):
 
 def _nf_ring(base):
     return _nf_base(base) or _rel_base(base)
+
+
+def _nf():
+    """lib/_sage_ffmat_nf.py, loaded on first use: vectors and matrices over
+    number fields beside other rings, and slice assignment."""
+    import _sage_ffmat_nf
+    return _sage_ffmat_nf
+
+
+def _sr_entry(x):
+    """x in SR when it is an element of a number field with an embedding, else x."""
+    nf = _sys.modules.get("_sage_nf")
+    return _sa().SR(x) if nf is not None and isinstance(x, nf.NumberFieldElement) and nf._nf_embedded(x._K) else x
+
+
+def _over(K, entries):
+    """The vector over K of entries: an FFVector, or a Vector over SR."""
+    return FFVector(K, entries) if K is not _sa().SR else _nf()._sr_vector(entries)
+
+
+def _matrix_times_vector(M, v, left):
+    """M * v (v * M when left) for a matrix M over ZZ, QQ or SR and an
+    FFVector v, in the ring where they meet, as Sage; TypeError where there
+    is none or the sizes differ."""
+    # (over ZZ in every ring, GF(q) too; over QQ in characteristic 0)
+    B = v._base
+    if (M._base is _sa().ZZ or M._base is _sa().QQ and B.characteristic() == 0) and (M.nrows() if left else M.ncols()) == len(v._e):
+        # (by shape: a matrix with no rows keeps its columns)
+        A = matrix(B, M.nrows(), M.ncols(), [x for r in M._rows for x in r])
+        return A._vecmat(v) if left else A * v
+    return _nf()._matrix_times_vector(M, v, left)
+
+
+def _nf_divide(A, B):
+    """A / B for a matrix B (A a matrix or a vector) when one of them, over
+    SR, is read over the number field of its entries (_nf_view); else None."""
+    from _sage_matrix import Matrix
+    if not isinstance(B, (FFMatrix, Matrix)) or _sa().SR not in (A.base_ring(), B.base_ring()):
+        return None
+    C, D = _nf()._nf_view(A), _nf()._nf_view(B)
+    return None if C is A and D is B else C / D
+
+
+def _frozen(v):
+    """v made immutable: the vectors Sage hands out so (a matrix's rows() and
+    columns() and M[i], a space's basis and zero), which go into sets."""
+    v._immutable = True
+    return v
+
+
+def _immutable(f):
+    """The method f with the vector it returns, or each of a list of them,
+    immutable, as Sage hands them out (a space's basis and zero)."""
+    @_functools.wraps(f)
+    def g(self):
+        v = f(self)
+        for x in v if isinstance(v, list) else (v,):
+            _frozen(x)
+        return v
+    return g
 
 
 def _int_heap(v):
@@ -822,37 +883,6 @@ def _vector_pushout(R, S):
     return qb.QQbar  # (AA and QQbar)
 
 
-def _nf():
-    """lib/_sage_ffmat_nf.py, loaded on first use: vectors and matrices over
-    number fields beside other rings, and slice assignment."""
-    import _sage_ffmat_nf
-    return _sage_ffmat_nf
-
-
-def _sr_entry(x):
-    """x in SR when it is an element of a number field with an embedding, else x."""
-    nf = _sys.modules.get("_sage_nf")
-    return _sa().SR(x) if nf is not None and isinstance(x, nf.NumberFieldElement) and nf._nf_embedded(x._K) else x
-
-
-def _over(K, entries):
-    """The vector over K of entries: an FFVector, or a Vector over SR."""
-    return FFVector(K, entries) if K is not _sa().SR else _nf()._sr_vector(entries)
-
-
-def _matrix_times_vector(M, v, left):
-    """M * v (v * M when left) for a matrix M over ZZ, QQ or SR and an
-    FFVector v, in the ring where they meet, as Sage; TypeError where there
-    is none or the sizes differ."""
-    # (over ZZ in every ring, GF(q) too; over QQ in characteristic 0)
-    B = v._base
-    if (M._base is _sa().ZZ or M._base is _sa().QQ and B.characteristic() == 0) and (M.nrows() if left else M.ncols()) == len(v._e):
-        # (by shape: a matrix with no rows keeps its columns)
-        A = matrix(B, M.nrows(), M.ncols(), [x for r in M._rows for x in r])
-        return A._vecmat(v) if left else A * v
-    return _nf()._matrix_times_vector(M, v, left)
-
-
 def _matrix_divide(A, B):
     """A / B for a matrix B (A a matrix or a vector): X with X*B = A, as
     Sage's B.solve_left(A), over the ring where A and B meet (Sage's
@@ -867,9 +897,6 @@ def _matrix_divide(A, B):
         (-1, 3)
     """
     RA, RB = A.base_ring(), B.base_ring()
-    if _sa().SR in (RA, RB):
-        A, B = _nf()._nf_view(A), _nf()._nf_view(B)
-        RA, RB = A.base_ring(), B.base_ring()
     # (B's ring first: of RDF and RR, or CDF and CC, B's, as Sage's
     # B.solve_left(A): matrix(RR, ...)/matrix(RDF, ...) is over RDF)
     R = RA if RA is RB else _vector_pushout(RB, RA)
@@ -1645,6 +1672,9 @@ class FFVector:
             ...
             TypeError: unsupported operand parent(s) for *: 'Vector space of dimension 2 over Finite Field of size 5' and 'Rational Field'
         """
+        r = _nf_divide(self, o)
+        if r is not None:
+            return r
         from _sage_matrix import Matrix
         if isinstance(o, (FFMatrix, Matrix)):
             # (by a matrix: X with X*M = v, as Sage)
@@ -1815,13 +1845,6 @@ class FFVector:
 
     def __dir__(self):
         return sorted(set(object.__dir__(self)) | _MORE_VECTOR)
-
-
-def _frozen(v):
-    """v made immutable: the vectors Sage hands out so (a matrix's rows() and
-    columns() and M[i], a space's basis and zero), which go into sets."""
-    v._immutable = True
-    return v
 
 
 def _rhs_entries(b, n, what):
@@ -3174,6 +3197,9 @@ class FFMatrix:
         return self.transpose().solve_right(FFVector(b._base, e) if isinstance(b, FFVector) else e)
 
     def __truediv__(self, o):
+        r = _nf_divide(self, o)
+        if r is not None:
+            return r
         from _sage_matrix import Matrix
         if isinstance(o, (FFMatrix, Matrix)):
             # (by a matrix: X with X*o = self, as Sage's o.solve_left(self))
@@ -4090,6 +4116,7 @@ class FFVectorSpace:
 
     base_field = base_ring
 
+    @_immutable
     def basis(self):
         """The standard basis.
 
@@ -4105,8 +4132,9 @@ class FFVectorSpace:
         """
         _admit_size(self._base, self._n, self._n)  # (VectorSpace(GF(2), 5000).basis(): 2.5 10^7 entries)
         one, zero = self._base.one(), self._base.zero()
-        return _Basis([_frozen(FFVector(self._base, [one if i == j else zero for j in range(self._n)])) for i in range(self._n)])
+        return _Basis([FFVector(self._base, [one if i == j else zero for j in range(self._n)]) for i in range(self._n)])
 
+    @_immutable
     def zero(self):
         """The zero vector.
 
@@ -4116,7 +4144,7 @@ class FFVectorSpace:
             (0, 0)
         """
         _admit_vector(self._base, self._n)
-        return _frozen(FFVector(self._base, [0] * self._n))
+        return FFVector(self._base, [0] * self._n)
 
     def subspace(self, gens):
         """The subspace spanned by gens (echelonized basis).
@@ -4307,6 +4335,7 @@ class FFSubspace(FFVectorSpace):
         """
         return _sa().Integer(self._n)
 
+    @_immutable
     def basis(self):
         """The echelonized basis.
 
@@ -4315,7 +4344,7 @@ class FFSubspace(FFVectorSpace):
             sage: V = VectorSpace(GF(2), 3); V.subspace([V([1, 1, 0])]).basis()
             [(1, 1, 0)]
         """
-        return _Basis([_frozen(FFVector(self._base, r)) for r in self._basis])
+        return _Basis([FFVector(self._base, r) for r in self._basis])
 
     def basis_matrix(self):
         """The basis as the rows of a matrix.

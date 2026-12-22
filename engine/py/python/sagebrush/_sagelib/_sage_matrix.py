@@ -279,11 +279,12 @@ class Vector(list):
         return _over_qq(Vector(_norm(other * a) for a in self), self, other)
 
     def __truediv__(self, other):
+        r = _ffmat()._nf_divide(self, other)
+        if r is not None:
+            return r
         if isinstance(other, Matrix) or isinstance(other, _ffmat().FFMatrix):
             # (by a matrix: X with X*other = self, as Sage)
             return _ffmat()._matrix_divide(self, other)
-        if self._ring is not None and self._ring is _sa().SR:
-            other = _ffmat()._sr_entry(other)
         L = self._inexact_lift(other)
         if L is not None:
             # (by the inverse, as Sage: v/CDF(1, 2) is v times 1/CDF(1, 2))
@@ -291,6 +292,8 @@ class Vector(list):
         L = self._nf_lift(other)
         if L is not None:
             return L * ~other
+        if self._ring is not None and self._ring is _sa().SR:
+            other = _ffmat()._sr_entry(other)
         if isinstance(other, (int, _F)) and not isinstance(other, bool) and other == 0:
             raise ZeroDivisionError("rational division by zero")
         try:
@@ -1815,6 +1818,9 @@ class Matrix:
             [3/2   2], [6/x 8/x]
             )
         """
+        r = _ffmat()._nf_divide(self, other)
+        if r is not None:
+            return r
         if isinstance(other, Matrix) or isinstance(other, _ffmat().FFMatrix):
             # (by a matrix: X with X*other = self, as Sage's other.solve_left(self))
             return _ffmat()._matrix_divide(self, other)

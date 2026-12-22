@@ -8,7 +8,7 @@ Their values, errors and printing are the same whenever this loads."""
 import itertools
 
 import _sage_ff as _ff
-from _sage_ffmat import FFMatrix, FFVector, FFSubspace, identity_matrix, _frozen, _sa, _vec_base
+from _sage_ffmat import FFMatrix, FFVector, FFSubspace, identity_matrix, _sa, _vec_base
 
 
 def _check_mutable(M):
@@ -731,6 +731,7 @@ class FFMatrixMethods:
             raise TypeError("matrix must be square, not %d x %d" % (r, c))
 
     def _eigenvectors(self, side):
+        from _sage_ffmat import _frozen
         self._square_for(side)
         ev = self._split_eigenvalues("eigenvectors are not implemented for matrices with eigenvalues that are not in the fraction field of the base ring or in QQbar")
         n = self.nrows()
