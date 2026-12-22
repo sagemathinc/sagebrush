@@ -511,6 +511,28 @@ def table(ax, cellText=None, cellColours=None, cellLoc="right", colWidths=None, 
         except NotImplementedError:
             # (columns of several dtypes, an object array in pandas: each value as its column has it)
             cols = [df.iloc[:, j].tolist() for j in range(df.shape[1])]
+            dtypes = [df.iloc[:, j].dtype for j in range(df.shape[1])]
+
+            def unit(dt):
+                # (a column's datetime64 unit as pandas' values see it, else None: a categorical counts as its
+                # categories' dtype)
+                cats = getattr(dt, "categories", None)
+                if cats is not None:
+                    dt = cats.dtype
+                return getattr(dt, "unit", None) if getattr(dt, "kind", None) == "M" else None
+            units = [unit(dt) for dt in dtypes]
+            if len(dtypes) > 1 and getattr(dtypes[0], "categories", None) is not None and all(dt == dtypes[0] for dt in dtypes):
+                units = [None]  # (columns all of one categorical dtype: an object array of its values in pandas)
+            if cols and None not in units:
+                # (only datetime64 columns: pandas' values are a datetime64 array at the finest unit, each
+                # cell NumPy's str of its element, '2026-01-01T00:00:00.000000' for us, 'NaT' for a missing one)
+                digits = max({"s": 0, "ms": 3, "us": 6, "ns": 9}[u] for u in units)
+                def iso(t):
+                    if t is pd.NaT or t is None or t != t:
+                        return "NaT"
+                    frac = "%06d%03d" % (t.microsecond, getattr(t, "nanosecond", 0))
+                    return t.strftime("%Y-%m-%dT%H:%M:%S") + ("." + frac[:digits] if digits else "")
+                cols = [[iso(t) for t in c] for c in cols]
             cellText = [[c[i] for c in cols] for i in range(df.shape[0])]
     rows, cols = len(cellText), len(cellText[0])
     for row in cellText:

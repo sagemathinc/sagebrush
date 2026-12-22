@@ -1,0 +1,115 @@
+append a: seek(0) then write (#14217) b'abcZ'
+append a: writes after seeks all land at the end b'12abcd'
+append a: seek, write, flush, seek, write b'xyZW'
+append a: tell() between writes leaves the bytes b'xyabcd'
+append a: an empty write, then a write b'xyq'
+append a: another handle's write, then seeks and writes b'xyABCde'
+append a+: seek(0) then write (#14217) b'abcZ'
+append a+: writes after seeks all land at the end b'12abcd'
+append a+: seek, write, flush, seek, write b'xyZW'
+append a+: tell() between writes leaves the bytes b'xyabcd'
+append a+: an empty write, then a write b'xyq'
+append a+: another handle's write, then seeks and writes b'xyABCde'
+append ab: seek(0) then write (#14217) b'abcZ'
+append ab: writes after seeks all land at the end b'12abcd'
+append ab: seek, write, flush, seek, write b'xyZW'
+append ab: tell() between writes leaves the bytes b'xyabcd'
+append ab: an empty write, then a write b'xyq'
+append ab: another handle's write, then seeks and writes b'xyABCde'
+append ab+: seek(0) then write (#14217) b'abcZ'
+append ab+: writes after seeks all land at the end b'12abcd'
+append ab+: seek, write, flush, seek, write b'xyZW'
+append ab+: tell() between writes leaves the bytes b'xyabcd'
+append ab+: an empty write, then a write b'xyq'
+append ab+: another handle's write, then seeks and writes b'xyABCde'
+append a+: reads and seeks between writes b'xy\n12abcZ'
+append ab+: reads and seeks between writes b'xy\n12abcZ'
+two text appenders, tell() on each b'xyABB'
+append: one appender seeks before another opens (xyAB) b'xyAB'
+append: a write that encodes to no bytes, then a write b'xyk'
+append a+: an empty write after seek(0) leaves the position and what a read sees (0, 'abc', b'abc')
+append ab+: an empty write after seek(0) leaves the position and what a read sees (0, b'abc', b'abc')
+append a+: read(2) after seek(0), a write, then read() ('ab', '', b'abcdefX')
+append ab+: read(2) after seek(0), a write, then read() (b'ab', b'def', b'abcdefX')
+append a: tell() after seek(0) and a write (4, b'abcZ')
+append ab: tell() after seek(0) and a write (1, b'abcZ')
+append a+: tell() after seek(0) and a write (4, b'abcZ')
+append ab+: tell() after seek(0) and a write (1, b'abcZ')
+append a: seek(2) on a 2-byte file, a write, tell() (3, b'xyZ')
+append a+: seek(2) on a 2-byte file, a write, tell() (3, b'xyZ')
+append ab: write, seek(0), write, then truncate, seek or reread [('truncate()', 4, b'abcZ'), ('truncate(2)', 2, b'ab'), ('seek(0, 2)', 4, b'abcZ'), ('seek(0) read', None, b'abcZ')]
+append ab+: write, seek(0), write, then truncate, seek or reread [('truncate()', 4, b'abcZ'), ('truncate(2)', 2, b'ab'), ('seek(0, 2)', 4, b'abcZ'), ('seek(0) read', b'abcZ', b'abcZ')]
+append ab: seek(2) and truncate() on an empty file extend it, then a write (2, b'\x00\x00\r\r')
+append ab: another writer leaves 2 bytes, seek(2), a write, seek(0, 2) (7, b'xyCCCCC')
+append ab+: seek(2) and truncate() on an empty file extend it, then a write (2, b'\x00\x00\r\r')
+append ab+: another writer leaves 2 bytes, seek(2), a write, seek(0, 2) (7, b'xyCCCCC')
+text files: nonzero relative seeks are refused ([('a+', (-1, 2), 'UnsupportedOperation', "can't do nonzero end-relative seeks"), ('a+', (1, 1), 'UnsupportedOperation', "can't do nonzero cur-relative seeks"), ('a+', (2, 1), 'UnsupportedOperation', "can't do nonzero cur-relative seeks"), ('a+', (-3, 2), 'UnsupportedOperation', "can't do nonzero end-relative seeks"), ('r+', (-1, 2), 'UnsupportedOperation', "can't do nonzero end-relative seeks"), ('r+', (1, 1), 'UnsupportedOperation', "can't do nonzero cur-relative seeks"), ('r+', (2, 1), 'UnsupportedOperation', "can't do nonzero cur-relative seeks"), ('r+', (-3, 2), 'UnsupportedOperation', "can't do nonzero end-relative seeks")], b'abc')
+append ab: opened on an empty file, another writer, then truncate() and a write (0, b'A')
+append ab+: opened on an empty file, another writer, then truncate() and a write (0, b'A')
+append ab+: a write, read(), another writer, truncate(), a write (b'', 3, b'linXX')
+append ab+: truncate(3), a write, then readline() (b'', b'linB')
+append ab: seeks before the start and after the end, then truncate() [((-4, 2), ('OSError', 22), 3, b'abc'), ((-1, 0), ('OSError', 22), 3, b'abc'), ((-1, 1), 2, 2, b'ab'), ((-3, 2), 0, 0, b''), ((2, 2), 5, 5, b'abc\x00\x00')]
+append ab+: seeks before the start and after the end, then truncate() [((-4, 2), ('OSError', 22), 3, b'abc'), ((-1, 0), ('OSError', 22), 3, b'abc'), ((-1, 1), 2, 2, b'ab'), ((-3, 2), 0, 0, b''), ((2, 2), 5, 5, b'abc\x00\x00')]
+append ab+: read, write, read, then tell() and truncate() [(b'ab', 'r1 w r', [b'a', b''], 3, 3, b'abZ'), (b'abcdef', 'r1 w r1', [b'a', b'c'], 3, 8, b'abcdefZ\x00'), (b'abcdef', 'r2 w r', [b'ab', b'def'], 10, 10, b'abcdefZ\x00\x00\x00'), (b'abcdef', 'r1 w r1 r1', [b'a', b'c', b'd'], 4, 9, b'abcdefZ\x00\x00')]
+append ab: the file replaced, then truncate(8) b'new'
+append a: a write, seek(0), a write, another writer, close b'WC'
+append ab+: opened on an empty file, another writer, read(), seek(0, 1), readline() (b'xy', 2, b'', b'xy')
+append a+: seek writes, then truncate(2); a write then truncate(0) [b'CZ', b'']
+append ab, ab+: a new file, written, then truncated [(1, b'a'), b'abc\x00Z', (2, b'abY'), (1, b'a'), b'abc\x00Z', (2, b'abY')]
+append ab, ab+: seek(0, 2), the file replaced, truncate() [(3, b'new'), (3, b'new')]
+append ab+: a seek within the read buffer with writes pending, then truncate() [('a', [3, 0, b'a', 1, 2, 4], b'abcZ'), ('a0', [3, 0, b'a', 1, 2, 4], b'abcZ'), ('e', [3, 0, b'a', 1, 2, 4], b'abcZ'), ('f', [3, 0, b'a', 1, 5, 5], b'abcZ\x00'), ('i', [3, 0, b'a', 1, 1, 3], b'abc'), ('j', [0, b'a', 1, 2, 7], b'abcdefZ'), ('k', [0, b'a', 1, 2, b'c', 8], b'abcdefZ\x00'), ('d', [3, 0, b'a', 2, 2], b'ab')]
+append ab+: write, read(0) or readline(0), another writer, close [('n', 'read', b'', b'Xabc'), ('n', 'read', 'wb', b'Xabc'), ('n', 'readline', b'', b'Xabc'), ('n', 'readline', 'wb', b'Xabc'), ('e', 'read', b'', b'Xabc'), ('e', 'read', 'wb', b'Xabc'), ('e', 'readline', b'', b'Xabc'), ('e', 'readline', 'wb', b'Xabc')]
+append ab+: a write to the read buffer's end, seek(0), truncate() or reread [0, b'', b'abcZ', b'a\n', b'a\nb\nnew\n', b'a\nb\nnew\n']
+append ab, ab+: a new file, seek(n), truncate(), write [2, (3, 2, b'Z'), 16384, (16385, 16384, b'Z'), 2, (3, 2, b'Z'), 16384, (16385, 16384, b'Z')]
+append ab+: write, a bad seek/read/readline/readinto argument, another appender ['seek TypeError', 1, b'BA', 'read TypeError', 1, b'BA', 'readline TypeError', 1, b'BA', 'readinto TypeError', 1, b'BA']
+append ab: write, flush, truncate() (5, b'xyabc')
+append a+: write, tell, truncate(1), write (3, 1, b'aZ')
+append a+: write, read/readline/tell, a 'w' writer, close [b'X', b'X', b'X']
+append a+: utf-16 and utf-8-sig, write, tell/read/readline, write [b'\xff\xfea\x00b\x00', b'\xff\xfea\x00b\x00', b'\xff\xfea\x00b\x00', b'\xef\xbb\xbfab', b'\xef\xbb\xbfab', b'\xef\xbb\xbfab']
+append ab+: seek(3), truncate(), tell() (3, 3, b'hel')
+append ab+: seek, another appender writes, read(), truncate() [(b'abc', 3, b'abc'), (b'abc', 3, b'abc'), (b'abc', 3, b'abc'), (b'abc', 3, b'abc')]
+append ab+: a read to the end, another appender writes, read again, truncate() [(b'', b'abc', 3, b'abc'), (b'', b'abc', 3, b'abc'), (b'', b'abc', 3, b'abc'), (b'', b'abc', 3, b'abc'), (b'', b'abc', 3, b'abc'), (b'', b'abc', 3, b'abc'), (b'', b'abc', 3, b'abc'), (b'', b'abc', 3, b'abc'), (b'xy', b'abc', 5, b'xyabc'), (b'xy', b'abc', 5, b'xyabc'), (b'xy', b'abc', 5, b'xyabc'), (b'xy', b'abc', 5, b'xyabc')]
+append ab+: read(), write, another appender, read(2) twice, truncate() (b'', b'', 9007, 9007, 9007, b'OOown\n')
+append ab+: write, seek(1), another appender, read(2), write, seek(0), read() (b'bc', b'abc\nOTHERZ', b'abc\nOTHERZ')
+append ab+: write then read(), and a read() alone, on b'xy' [(b'', 5), (b'', 2)]
+append ab+: seek(0), read, write, reads, truncate() [(b'', b'', 6), b'abcdXY', (b'', b'', 9), b'ab\ncd\nXY\n']
+append ab+: write, seek(0), read(1), seek(2), read(1), write, seek(0), truncate() (8, b'abcdefgh')
+append ab+: seek(0), read(131072), write, lines to the end, truncate() ([], 135169, 135169, 0, b'BX')
+append ab+: read(2), write, a read or seek the buffer serves, another handle writes, close [b'newQ', b'ab\ncdefnewQ', b'newQ', b'ab\ncdefnewQ', b'newQ', b'ab\ncdefnewQ', b'new', b'ab\ncdefQnew']
+append ab+: seek(0), read1, write, lines, truncate(); read1(100), read1(200000), read(10) [([], 10), b'ab\ncd\nef\nX', ([], 10), b'ab\ncd\nef\nX', (100, 200000, 10, 200110)]
+append ab+: seek(0), read(1), another appender, a read past the buffer, truncate() [('read', b'bcdefOTHER', 11), b'abcdefOTHER', ('read(50)', b'bcdefOTHER', 11), b'abcdefOTHER', ('readline', b'bcdefOTHER', 11), b'abcdefOTHER', ('readinto', b'bcdefOTHER', 11), b'abcdefOTHER']
+append ab+: read(2), write, read1() or read1(-1), another handle writes, close [b'newQ', b'abcdefPQ', b'newQ', b'abcdefPQ']
+append ab+: Codex 16 (read1 then write), 17 (flush then seek(-1, 1)), 18 (a write over a held one) [([], 5), b'abcdX', (5, 5), b'abcdQ', (6, 6), b'abcdQ\x00', 5, b'abcdX', b'newX']
+append a: write, seek(-1), a 'wb' writer, close ('negative seek position -1', b'xy\r\nzYYYYY')
+append a+ utf-16, a missing file: write, seek(0), read(1), truncate() twice ((14, 14), b'\xff\xfea\x00b\x00c\x00d\x00e\x00f\x00')
+append a+ utf-16, a missing file: write 2000 lines, seek(0), readline(), truncate() (8192, 8192, b'\n\x00i\x00t\x00e\x00m\x00\n\x00')
+append a+ utf-8-sig, a missing file: write, seek(0), read(1), truncate() twice ((9, 9), b'\xef\xbb\xbfabcdef')
+append a+ utf-8-sig, a missing file: write 2000 lines, seek(0), readline(), truncate() (8192, 8192, b'em\nitem\nitem')
+append a+ utf-32, a missing file: write, seek(0), read(1), truncate() twice ((28, 28), b'\xff\xfe\x00\x00a\x00\x00\x00b\x00\x00\x00c\x00\x00\x00d\x00\x00\x00e\x00\x00\x00f\x00\x00\x00')
+append a+ utf-32, a missing file: write 2000 lines, seek(0), readline(), truncate() (8192, 8192, b'\n\x00\x00\x00i\x00\x00\x00t\x00\x00\x00')
+append a+ utf-16, a file holding only its mark: write, seek(0), read(1), truncate() twice; the text kept ((14, 14), 'abcdef')
+append a+ utf-16, a missing file: write a CRLF record, seek(0), read(5), readline(), truncate(); bytes kept (18018, 18018)
+append a+ utf-8-sig, a file holding only its mark: write, seek(0), read(1), truncate() twice; the text kept ((9, 9), 'abcdef')
+append a+ utf-8-sig, a missing file: write a CRLF record, seek(0), read(5), readline(), truncate(); bytes kept (9011, 9011)
+append a+ utf-32, a file holding only its mark: write, seek(0), read(1), truncate() twice; the text kept ((28, 28), 'abcdef')
+append a+ utf-32, a missing file: write a CRLF record, seek(0), read(5), readline(), truncate(); bytes kept (36036, 36036)
+append a+ utf-8, a missing file: 5000 CRLF records, seek(0), readline(), truncate(); bytes kept (8192, 8192)
+append a+ utf-16, a missing file: 5000 CRLF records, seek(0), readline(), truncate(); bytes kept (8192, 8192)
+append a+ utf-8, a missing file: 'ID\r\nDATA\r\n' + 9000 x, read(8), readline(), truncate(); bytes kept (9012, 9012)
+append a+ utf-8, a missing file: 2048 'foo\r\n' + 9000 x, read(8192), readline(), truncate(); bytes kept (19242, 19242)
+append a+ utf-16, a missing file: 'ID\r\nDATA\r\n' + 9000 x, read(8), readline(), truncate(); bytes kept (18026, 18026)
+append a+ utf-16, a missing file: 2048 'foo\r\n' + 9000 x, read(8192), readline(), truncate(); bytes kept (38486, 38486)
+append a+ utf-8, a missing file: 'item\r' * 2000, read(8192), truncate(); bytes kept (8192, 8192)
+append a+ utf-8, a missing file: 'item\r' * 2000, read(5), truncate(); bytes kept (8192, 8192)
+append a+ utf-8, a missing file: 'item\r' * 2000, readline(), truncate(); bytes kept (8192, 8192)
+append a+ utf-8, a missing file: 'head\r\n' + 9000 x, read(5), truncate(); bytes kept (8192, 8192)
+append a+ utf-8, a missing file: 'one\r' + 8186 x + '\r\nend\n', readline(), truncate(); bytes kept (8192, 8192)
+append a+ utf-16, a missing file: 'item\r' * 2000, read(8192), truncate(); bytes kept (16392, 16392)
+append a+ utf-16, a missing file: 'item\r' * 2000, read(5), truncate(); bytes kept (8192, 8192)
+append a+ utf-16, a missing file: 'item\r' * 2000, readline(), truncate(); bytes kept (8192, 8192)
+append a+ utf-16, a missing file: 'head\r\n' + 9000 x, read(5), truncate(); bytes kept (8192, 8192)
+append a+ utf-16, a missing file: 'one\r' + 8186 x + '\r\nend\n', readline(), truncate(); bytes kept (8192, 8192)
+append a+ utf-8, a missing file: 'one\r' + 9000 x + '\r\n', readlines(1024), truncate(): keeps at least CPython's bytes (True, True)
+append a+ utf-8, a missing file: 'a\r\nb\r' + 9000 x + '\n', read(4), seek(tell()), readline(), truncate(): keeps at least CPython's bytes (True, True)
+append a+ utf-8, a missing file: 'é\r' * 12000, readlines(), seek(0), read(9999), truncate(): keeps at least CPython's bytes (True, True)
+append a+ utf-8, a missing file: 'ab\r' + 'é' * 5000 + '\n', read(3), truncate(): keeps at least CPython's bytes (True, True)

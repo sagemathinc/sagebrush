@@ -33,7 +33,7 @@ type Spec = { key: string; def: number; min: number; max: number };
 /** A vertical edge: `measure` turns the pointer's x into a size, `apply` shows a size; arrows step by `step`, a
  * double-click restores the default (and forgets the remembered size).  The size the person chose (`pref`, the one
  * kept) is separate from the one drawn: a narrower window draws less, and a wider one gives the chosen size back
- * (daybreak3's E2).  `signal`: the edge's lifetime (its window listener ends with it). */
+ * (the hardening review's E2).  `signal`: the edge's lifetime (its window listener ends with it). */
 function edge(el: HTMLElement, spec: Spec, o: { label: string; unit: string; step: number; max?: () => number; measure: (x: number) => number; apply: (v: number) => void; signal?: AbortSignal }) {
   el.classList.add("sb-edge");
   el.setAttribute("role", "separator");

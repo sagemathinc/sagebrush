@@ -8,10 +8,10 @@ import { join } from "node:path";
 // The interrupt matrix's entry point (web/test-interrupt-matrix.mjs) against a fake launcher
 // (SB_LAUNCHER), a stubborn node program that ignores TERM, INT and HUP and starts a detached
 // child of its own, so the harness's lifecycle is tested without an engine (PR #168 review):
-// - SIGTERM during a signal trial or a calibration leaves nothing running (astra CORR-168-1);
-// - a target that exits after ENTER doesn't crash a later session (astra CORR-168-4);
+// - SIGTERM during a signal trial or a calibration leaves nothing running (the correctness review CORR-168-1);
+// - a target that exits after ENTER doesn't crash a later session (the correctness review CORR-168-4);
 // - a row begun just before the deadline ends with its budget row, the report and no children
-//   (daybreak2 LIMIT-INT168-2).
+//   (the hardening review LIMIT-INT168-2).
 const root = join(__dirname, "..", "..");
 const matrix = join(root, "web", "test-interrupt-matrix.mjs");
 const hasScript = spawnSync("sh", ["-c", "command -v script"]).status === 0;
@@ -205,7 +205,7 @@ const next = () => {
   }
   say("SETUP " + i); say("ENTER " + i + " 0.1");
   setTimeout(() => {
-    // (grader's P2: with a worker, the fake says its own thread count before each DONE, on a line the harness's
+    // (the test review's P2: with a worker, the fake says its own thread count before each DONE, on a line the harness's
     // marker parser ignores but keeps in the session's tail, so a missed drop shows whether it happened or the
     // sampler missed it)
     const own = () => { try { return (fs.readFileSync("/proc/self/status", "utf8").match(/^Threads:\\s+(\\d+)/m) ?? [])[1] ?? "?"; } catch { return "?"; } };

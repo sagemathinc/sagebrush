@@ -1,0 +1,22 @@
+{
+ "lib/_blake2.py ::  :: BLAKE2B_MAX_DIGEST_SIZE = blake2b.MAX_DIGEST_SIZE #0": {
+  "class": "none",
+  "owner": "python",
+  "reason": "BLAKE2's parameter ranges (RFC 7693: digest and key lengths), CPython's _blake2 module constants, the same values as hashlib's blake2b and blake2s: the algorithm's own field sizes, not a Sagebrush limit"
+ },
+ "lib/_blake2.py ::  :: BLAKE2B_MAX_KEY_SIZE = blake2b.MAX_KEY_SIZE #0": {
+  "class": "none",
+  "owner": "python",
+  "reason": "BLAKE2's parameter ranges (RFC 7693: digest and key lengths), CPython's _blake2 module constants, the same values as hashlib's blake2b and blake2s: the algorithm's own field sizes, not a Sagebrush limit"
+ },
+ "lib/_blake2.py ::  :: BLAKE2S_MAX_DIGEST_SIZE = blake2s.MAX_DIGEST_SIZE #0": {
+  "class": "none",
+  "owner": "python",
+  "reason": "BLAKE2's parameter ranges (RFC 7693: digest and key lengths), CPython's _blake2 module constants, the same values as hashlib's blake2b and blake2s: the algorithm's own field sizes, not a Sagebrush limit"
+ },
+ "lib/_blake2.py ::  :: BLAKE2S_MAX_KEY_SIZE = blake2s.MAX_KEY_SIZE #0": {
+  "class": "none",
+  "owner": "python",
+  "reason": "BLAKE2's parameter ranges (RFC 7693: digest and key lengths), CPython's _blake2 module constants, the same values as hashlib's blake2b and blake2s: the algorithm's own field sizes, not a Sagebrush limit"
+ }
+}

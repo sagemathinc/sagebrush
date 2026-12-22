@@ -122,6 +122,26 @@ test("board check helpers: verdicts, reasons, bounds and refusals", () => {
     "False 'off by about $2.65 \\\\times 10^{-6}$, more than the tolerance'",
     "ValueError: close: a tolerance is a finite real number (an int, a fraction, a float or a Sage real), at least 0",
     "False 'they differ at $t = 2/3$'",
+    // (B1320)
+    "False 'it is finite, not infinite'",
+    "False 'it is a complex infinity, not a complex infinity'",
+    "True True",
+    "False False",
+    "True True True",
+    "ValueError: parse_expression: two numbers side by side: write 2*3",
+    "True True",
+    "TypeError: same_permutation: the answer: '(1 2)' is not a permutation (invalid literal for int() with base 10: '1 2')",
+    "True True",
+    "True True True True",
+    "False 'off by $1$ (relative $5.56 \\\\times 10^{-309}$), more than the tolerance'",
+    "True True",
+    "True True",
+    "False",
+    "True False",
+    "TypeError: same_permutation: the answer: '(1,\\t,2)' is not a permutation (cannot read '(1,\\t,2)' as cycles: an empty point)",
+    "TypeError: same_permutation: the answer: '(\\t)' is not a permutation (cannot read '(\\t)' as cycles: an empty point)",
+    "TypeError: same_permutation: the answer: '(1,2,)' is not a permutation (cannot read '(1,2,)' as cycles: an empty point)",
+    "TypeError: same_permutation: the answer: '( )' is not a permutation (cannot read '( )' as cycles: an empty point)",
     // (B1320, the second part)
     "True True",
     "True True",
@@ -145,6 +165,12 @@ test("board check helpers: verdicts, reasons, bounds and refusals", () => {
     "False 'they differ at $a = 1/2, b = 2/3, c = 3/5, d = 5/7, f = 7/3, g = 1/2, h = 2/3, j = 3/5, k = 5/7, l = 7/3, m = 1/2, n = 2/3, o = 3/5, p = 5/7, q = 7/3, r = 1/2$'",
     "ValueError: parse_expression: a number in scientific notation followed by a name: write 2e3*x or 2*e3x",
     "ValueError: parse_expression: unexpected '\u0663' at 4",
+    // (B1931)
+    "False False False False False",
+    "True [1] [1] [1] [1, 2] [1, '', 2]",
+    "True True True False False False False False",
+    "True False False False",
+    "False False False True True False False False",
   ]);
 });
 

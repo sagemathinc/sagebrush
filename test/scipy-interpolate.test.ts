@@ -1,14 +1,15 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
 
 // lib/scipy/interpolate.py where it is not SciPy (scipy-tests/test_interpolate.py
 // compares the rest with SciPy itself): what it does not implement raises
-// NotImplementedError naming it, never a plausible answer; scipy.interpolate
+// NotImplementedError naming it (a name it lacks: the AttributeError of the
+// _not_yet module, so hasattr() is False), never a plausible answer; scipy.interpolate
 // loads as a submodule of scipy.
 const py = (code: string) => execFileSync(process.execPath, [__dirname + "/../src/cli.js", "-c", code], { encoding: "utf8" });
 
-test("scipy.interpolate: what is not ported raises NotImplementedError", () => {
+test("scipy.interpolate: what is not ported raises NotImplementedError, or AttributeError for a name", () => {
   const out = py(`
 import numpy as np
 import scipy.interpolate as si
@@ -30,6 +31,8 @@ for c in cases:
         print("no error")
     except NotImplementedError as e:
         print("NotImplementedError", str(e).split(" is not")[0].split(":")[0])
+    except AttributeError as e:
+        print("AttributeError", str(e).split(": ")[1].split(" is not")[0])
 try:
     si.no_such_name
 except AttributeError as e:
@@ -38,14 +41,46 @@ except AttributeError as e:
   assert.equal(out, [
     "NotImplementedError scipy.interpolate.interp1d(kind='cubic')",
     "NotImplementedError scipy.interpolate.interp1d(kind=2)",
-    "NotImplementedError scipy.interpolate.make_interp_spline",
-    "NotImplementedError scipy.interpolate.RegularGridInterpolator",
+    "AttributeError scipy.interpolate.make_interp_spline",
+    "AttributeError scipy.interpolate.RegularGridInterpolator",
     "NotImplementedError scipy.interpolate.PPoly.roots",
     "NotImplementedError scipy.interpolate",
     "NotImplementedError scipy.interpolate",
     "NotImplementedError scipy.interpolate",
     // (and that it is not in Sagebrush yet: the _not_yet module, src/runtime/modules.ts)
     "AttributeError module 'scipy.interpolate' has no attribute 'no_such_name': scipy.interpolate.no_such_name is not in Sagebrush yet (to find what is: sagebrush --search no_such_name --mode python, or the search box)",
+    "",
+  ].join("\n"));
+});
+
+// (#4409: a capability probe of a name not ported, hasattr() or getattr() with a default, answered False/None
+// rather than raising NotImplementedError out of the module's __getattr__; dir() still lists SciPy's names)
+test("scipy.interpolate: hasattr() of a name not ported is False, and its error says it is not in Sagebrush yet", () => {
+  const out = py(`
+import inspect
+import scipy.interpolate as si
+names = [n for n in dir(si) if not n.startswith("_") and n not in si.__all__ and not inspect.ismodule(getattr(si, n, None))]
+print([n for n in ("Akima1DInterpolator", "BSpline", "griddata", "splrep", "RegularGridInterpolator", "interp2d") if n not in names])
+print(len(names) > 40, [n for n in names if hasattr(si, n)])
+print(hasattr(si, "Akima1DInterpolator"), hasattr(si, "make_interp_spline"), hasattr(si, "interp1d"), hasattr(si, "no_such_name"))
+print(getattr(si, "BSpline", None), "Akima1DInterpolator" in dir(si), len(inspect.getmembers(si)) > 6)
+try:
+    si.Akima1DInterpolator
+except AttributeError as e:
+    print(e.name, e)
+try:
+    from scipy.interpolate import Akima1DInterpolator
+except ImportError as e:
+    print(e)
+`);
+  const hint = (n: string) => `scipy.interpolate.${n} is not in Sagebrush yet (to find what is: sagebrush --search ${n} --mode python, or the search box)`;
+  assert.equal(out, [
+    "[]",
+    "True []",
+    "False False True False",
+    "None True True",
+    "Akima1DInterpolator module 'scipy.interpolate' has no attribute 'Akima1DInterpolator': " + hint("Akima1DInterpolator"),
+    "cannot import name 'Akima1DInterpolator' from 'scipy.interpolate': " + hint("Akima1DInterpolator"),
     "",
   ].join("\n"));
 });
@@ -347,4 +382,85 @@ for ax in (-1, 1):
     print(s.shape, s.tolist() == interp1d(x, y.T, axis=0)(0.3).tolist())
 `);
   assert.equal(out, "(3, 2, 2) True True\n(3,) True\n(3, 2, 2) True True\n(3,) True\n");
+});
+
+test("interp1d linear: each overflowing subtraction reported by np.errstate's over mode, on every path (#4918)", () => {
+  // (SciPy's _call_linear subtracts x_new - x_lo, x_hi - x_lo, x_hi - x_new and x_hi - x_lo again as NumPy arrays:
+  // each infinite difference of finite values is NumPy's "overflow encountered in subtract", raised, warned, printed
+  // or ignored by the over mode, before any bounds check or fill; the fast paths (a float, a few points, the runtime
+  // call) leave it to the general path, whose values are unchanged; infinite knots or points overflow nothing, and
+  // an empty complex query subtracts nothing real)
+  const out = py(`
+import warnings
+import numpy as np
+from scipy.interpolate import interp1d
+B = 1.7e308
+def run(f, x, mode='raise'):
+    with warnings.catch_warnings(record=True) as w:
+        warnings.simplefilter("always")
+        try:
+            with np.errstate(over=mode):
+                r = f(x)
+        except FloatingPointError as e:
+            return "FloatingPointError: %s" % e
+    return "%s %s" % (np.asarray(r).tolist(), [str(m.message) for m in w])
+f = interp1d([-B, B], [[0., 10.]], fill_value='extrapolate')
+print(run(f, 0.0), "|", run(lambda v: f._evaluate(np.array([v])), 0.0))
+print(run(f, [0.0, 1.0]), "|", run(f, np.zeros(40)), "|", run(f, np.nan))
+print(run(f, 0.0, 'warn'), "|", run(f, [0.0, 1.0], 'warn'), "|", run(f, 0.0, 'ignore'), "|", run(f, np.zeros(0)))
+print(run(interp1d([-B, B], [[0., 10.]]), 0.0), "|", run(interp1d([-B, B], [[0., 10.]], bounds_error=False), 1.0))
+g = interp1d([-B, -1.6e308], [[0., 10.]], fill_value='extrapolate')
+print(run(g, B), "|", run(lambda v: np.round(g(v), 9), 0.0))
+h = interp1d([1.6e308, B], [[0., 10.]], bounds_error=False, fill_value=7.)
+print(run(h, -1e307), "|", run(h, -1e307, 'warn'), "|", run(h, [-1e307, 0.0], 'warn'))
+print(run(interp1d([0., 1.], [[0., 10.]], fill_value='extrapolate'), np.array([], dtype=complex)))
+x32 = np.array([-3e38, 3e38], dtype=np.float32)
+print(run(interp1d(x32, np.array([[0., 10.]]), fill_value='extrapolate'), 0.0))
+print(run(interp1d([-np.inf, 0., 1.], [[1., 2., 3.]], fill_value='extrapolate'), [-5.0, 0.5]))
+print(run(interp1d([0., 1., 2.], [[0., 10., 30.]], fill_value='extrapolate'), [0.5, 1.5, 3.0]))
+`);
+  const E = "FloatingPointError: overflow encountered in subtract";
+  assert.equal(out, [
+    `${E} | ${E}`,
+    `${E} | ${E} | ${E}`,
+    "[0.0] ['overflow encountered in subtract', 'overflow encountered in subtract'] | " +
+      "[[0.0, 0.0]] ['overflow encountered in subtract', 'overflow encountered in subtract'] | [0.0] [] | [[]] []",
+    `${E} | ${E}`,
+    `${E} | [170.0] []`,
+    `${E} | [7.0] ['overflow encountered in subtract'] | [[7.0, 7.0]] ['overflow encountered in subtract']`,
+    "[[]] []",
+    E,
+    "[[nan, 2.5]] []",
+    "[[5.0, 20.0, 50.0]] []",
+    "",
+  ].join("\n"));
+});
+
+test("interp1d linear: np.errstate(over='print') writes one line to stderr per overflowing subtraction (#4918)", () => {
+  // (the issue's interpolator subtracts x_hi - x_lo twice, so two lines, as SciPy's)
+  const r = spawnSync(process.execPath, [__dirname + "/../src/cli.js", "-c", `
+import numpy as np
+from scipy.interpolate import interp1d
+f = interp1d([-1.7e308, 1.7e308], [[0., 10.]], fill_value='extrapolate')
+with np.errstate(over='print'):
+    print(f(0.0).tolist())
+`], { encoding: "utf8" });
+  assert.equal(r.stdout, "[0.0]\n");
+  assert.equal(r.stderr, "Warning: overflow encountered in subtract\n".repeat(2));
+});
+
+test("an empty interp1d result, and NumPy's new empty arrays, have NumPy 2.5.1's zero strides (#5062)", () => {
+  // (expected: NumPy 2.5.1 and SciPy 1.18.1's own output; a reshape with an unknown dimension makes its own strides)
+  const out = py(`
+import numpy as np
+from scipy.interpolate import interp1d
+print(interp1d([0., 1.], [0., 1.])(np.array([], dtype=float)).strides)
+print(np.interp(np.array([]), [0., 1.], [0., 1.]).strides, np.interp(np.empty((0, 3)), [0., 1.], [0., 1.]).strides)
+print(np.zeros(0).strides, np.empty((0, 3)).strides, np.ones((2, 0)).strides, (np.zeros(3)[:0] + 1).strides, np.zeros(3)[:0].strides)
+e = np.empty(0, "int8")
+print(e.reshape(0).strides, e.reshape(-1).strides, np.zeros((0, 3)).reshape((3, 0)).strides)
+a = np.zeros((4, 3))[::2, :1]
+print(a.reshape(2, 1).strides, a.reshape(2, -1).strides)
+`);
+  assert.equal(out, "(0,)\n(0,) (0, 0)\n(0,) (0, 0) (0, 0) (0,) (8,)\n(0,) (1,) (8, 8)\n(48, 8) (48, 48)\n");
 });

@@ -10,8 +10,9 @@ import katex from "katex";
 import { spawnSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { renderTikz, TikzError, evalMath, colorRgb, TIKZ_LIMITS } from "./engine/tikz.mjs";
-import { Engine } from "./engine/pipeline.mjs";
-import { setKatex, tikzLabel, charWidthRenders } from "./engine/render.mjs";
+import { Engine, withFigures, declaresFigures } from "./engine/pipeline.mjs";
+import { setKatex, tikzLabel, charWidthRenders, installFigures } from "./engine/render.mjs";
+import * as figuresCode from "./engine/figures.mjs";
 setKatex(katex.renderToString, katex.__renderToHTMLTree);
 
 const results = [];
@@ -22,6 +23,40 @@ const R = () => ({ colors: {}, idn: 0 });
 const label = (t, f) => tikzLabel(t, f);
 const draw = (src, opts = { label }, r = R()) => renderTikz(src, opts, r);
 const named = (src) => { try { draw(src); return null; } catch (e) { return e instanceof TikzError ? e.why : "NOT NAMED: " + e?.message; } };
+// ---- the figures' chunk (engine/figures.mjs, TikZ's drawing, a lazy chunk of its own): before it is installed a picture
+// is a neutral placeholder ([tikzpicture], right too under a failed load's notice), the render says it needs it (needFigures) and check has no problem for it; a document
+// without a picture never needs it; a failed load is the chunk's notice; installed, the same text rendered again draws
+// the picture without expanding it again. (First in the file: installing is once, for the whole module.)
+{
+  const doc = (b) => "\\documentclass{article}\n\\usepackage{tikz}\n\\begin{document}\n" + b + "\n\\end{document}\n";
+  const pic = doc("A\n\\begin{tikzpicture}\\draw (0,0) -- (1,1);\\end{tikzpicture}\nB");
+  const eng = new Engine(), before = eng.update(pic), bh = before.chunks.join("");
+  check("figures-chunk-needed", before.needFigures === true && bh.includes('<div class="placeholder">[tikzpicture]</div>') && !/class="tikz"/.test(bh) && bh.includes("A") && bh.includes("B") && !(before.problems || []).some((p) => /tikz/.test(p.name)), { need: before.needFigures, problems: before.problems });
+  const plain = new Engine().update(doc("no picture"));
+  check("figures-chunk-not-needed", plain.needFigures === false, plain.needFigures);
+  check("figures-declared", declaresFigures(pic) && !declaresFigures(doc("\\tikz is not a picture")) && !declaresFigures("\\begin{tikzpicturex}x"), null);
+  // (#18030: a picture after a % on its line is a comment's, and fetches nothing; \% is a percent sign, \\% a line
+  //  break then a comment; a real picture on the next line, or later on a line after another, is declared)
+  const declared = { "% \\begin{tikzpicture}\nplain text": false, "a % b \\begin{tikzpicture}": false, "a \\\\% \\begin{tikzpicture}": false,
+    "50\\% \\begin{tikzpicture}": true, "% \\begin{tikzpicture}\n\\begin{tikzpicture}": true, "\\begin{tikzpicture} % \\begin{tikzpicture}": true,
+    "x % \\begin{tikzpicture} \\begin{tikzpicture}": false };
+  const wrong = Object.entries(declared).filter(([t, want]) => declaresFigures(doc(t)) !== want);
+  check("figures-declared-not-in-comments", wrong.length === 0, wrong);
+  { const long = "% " + "\\begin{tikzpicture}".repeat(200_000), t0 = performance.now(), d = declaresFigures(long);
+    check("figures-declared-linear", d === false && performance.now() - t0 < 500, performance.now() - t0); }
+  let failed;
+  withFigures(new Engine().update(pic), () => Promise.reject(new Error("HTTP 404")), () => null).then((r) => { failed = r; });
+  await Promise.resolve(); await Promise.resolve(); await new Promise((f) => setTimeout(f, 0));
+  check("figures-chunk-load-failed", !!failed && /TikZ(?:'|&#39;)s pictures could not be loaded \(HTTP 404\)/.test(failed.chunks[0]) && failed.problems.some((p) => p.kind === "figures"), failed?.problems);
+  installFigures(figuresCode);
+  const after = eng.update(pic), ah = after.chunks.join("");
+  check("figures-chunk-installed", after.needFigures === false && after.stats.mode === "unchanged" && /class="tikz"/.test(ah) && !ah.includes('<div class="placeholder">[tikzpicture]</div>'), { need: after.needFigures, mode: after.stats.mode });
+  // (#18057: what a picture paints outside its box is shown, not clipped: TeX paints it in full (an arrow's tip, a
+  //  label wider in the browser than KaTeX's metrics). The svg and every arrow marker are overflow:visible)
+  { const h = draw("\\draw[->] (0,0) -- (1,0) node[right] {$x$};");
+    const svgs = h.match(/<svg[^>]*>/g) || [], markers = h.match(/<marker[^>]*>/g) || [];
+    check("overflow-visible", svgs.length === 1 && /style="[^"]*overflow:visible/.test(svgs[0]) && markers.length > 0 && markers.every((m) => /overflow="visible"/.test(m)), { svgs, markers }); }
+}
 // a hostile case in its own process (tikz-case.mjs), killed at a real deadline: {why, ms}, ms the child's own time
 const CASE = new URL("./tikz-case.mjs", import.meta.url).pathname;
 const guarded = (src, limits, label = false) => {
@@ -37,9 +72,73 @@ const box = (h) => /data-box="([^"]+)"/.exec(h)[1].split(" ").map(Number);
 const points = (h) => { const [x0, , , y1] = box(h); return [.../d="([^"]+)"/.exec(h)[1].matchAll(/(-?[\d.]+),(-?[\d.]+)/g)].map((m) => [+m[1] + x0, y1 - +m[2]]); };
 const CM = 72.27 / 2.54, near = (a, b, e = 0.02) => Math.abs(a - b) <= e;
 
-// ---- the bounding box as TeX's: [name, source, TeX's x0 y0 x1 y1 in pt], within 0.05 pt (our numbers are to 0.01)
+// ---- the bounding box as TeX's: [name, source, TeX's x0 y0 x1 y1 in pt], within 0.05 pt (our numbers are to 0.01).
+// Measured with \usetikzlibrary{arrows.meta} loaded, as the preview takes it to be (#18040: its tips widen the box)
 const TEX = [
   ["line", "\\draw (0,0) -- (2,1);", [-0.2, -0.2, 57.10548, 28.65274]],
+  // (Dec 18 2026: \par in a picture, a blank line or written, is nothing to TikZ (32 scoreboard documents had a picture
+  //  the preview stopped on for it))
+  ["par-blank-line", "\\draw (0,0) -- (2,1);\n\n\\draw (3,0) -- (4,2);", [-0.2, -0.2, 114.01097, 57.10548]],
+  ["par-written", "\\par\\draw (0,0) -- (1,1);\\par\\par", [-0.2, -0.2, 28.65274, 28.65274]],
+  // (#18035: \par or a blank line where the path reads its next operation: after a point, between operations, before
+  //  a node or the ;, after the options. pdflatex 3.1.11a's boxes)
+  ["par-in-path", "\\draw (0,0) \\par -- (1,1);", [-0.2, -0.2, 28.65274, 28.65274]],
+  ["par-in-path-blank-line", "\\draw (0,0)\n\n-- (1,1);", [-0.2, -0.2, 28.65274, 28.65274]],
+  ["par-in-path-between", "\\draw (0,0) -- (1,1) \\par -- (2,0) \\par\\par -- (2,2);", [-0.2, -0.2, 57.10548, 57.10548]],
+  ["par-in-path-before-end", "\\draw (0,0) -- (1,1) \\par;", [-0.2, -0.2, 28.65274, 28.65274]],
+  ["par-in-path-after-options", "\\draw[thick] \\par\\par (0,0) circle (1);", [-28.85274, -28.85274, 28.85274, 28.85274]],
+  ["par-in-path-before-node", "\\draw (0,0) rectangle (1,1) \\par node[above] {x};", [-0.2, -0.2, 34.42462, 39.62424]],
+  // (Codex on #18562: a braced \foreach body may hold a \par in its path; a \par between the path's option groups is
+  //  skipped too)
+  ["par-in-path-foreach-braced", "\\foreach \\x in {1,2} {\\draw (\\x,0) \\par -- (\\x,1);}", [28.25275, -0.2, 57.10548, 28.65274]],
+  ["par-in-path-foreach-braced-blank-line", "\\foreach \\x in {1,2} {\\draw (\\x,0)\n\n-- (\\x,1);}", [28.25275, -0.2, 57.10548, 28.65274]],
+  ["par-between-option-groups", "\\draw[red] \\par [thick] (0,0) -- (1,1);", [-0.4, -0.4, 28.85274, 28.85274]],
+  ["par-between-option-groups-blank-line", "\\draw[red]\n\n[thick] (0,0) -- (1,1);", [-0.4, -0.4, 28.85274, 28.85274]],
+  // (#18040: with arrows.meta loaded, the legacy tips (to, stealth, latex) still add nothing to the box)
+  ["legacy-to-meta", "\\draw[-to] (0,0) -- (1,0);", [-0.2, -0.2, 28.65274, 0.2]],
+  ["legacy-stealth-meta", "\\draw[-stealth] (0,0) -- (1,0);", [-0.2, -0.2, 28.65274, 0.2]],
+  ["legacy-latex-meta", "\\draw[-latex] (0,0) -- (1,0);", [-0.2, -0.2, 28.65274, 0.2]],
+  ["meta-Stealth", "\\draw[-Stealth] (0,0) -- (1,0);", [-0.2, -1.79999, 28.65274, 1.79999]],
+  // (Codex on #18630: > and >> are the default tip as the path ends, the last >= read, a style's too; >> takes its width)
+  ["default-tip-late", "[>=stealth] \\draw[->,>=Stealth] (0,0) -- (1,0);", [-0.2, -1.79999, 28.65274, 1.79999]],
+  ["default-tip-late-style", "[>=stealth] \\tikzset{myarr/.style={->,>=Stealth}} \\draw[myarr] (0,0) -- (1,0);", [-0.2, -1.79999, 28.65274, 1.79999]],
+  ["default-tip-legacy", "\\draw[>=latex,->] (0,0) -- (1,0);", [-0.2, -0.2, 28.65274, 0.2]],
+  ["default-tip-meta", "\\draw[>=Latex,->] (0,0) -- (1,0);", [-0.2, -1.79999, 28.65274, 1.79999]],
+  ["doubled-legacy-default", "\\draw[>=stealth,->>] (0,0) -- (1,0);", [-0.2, -0.2, 28.65274, 0.2]],
+  ["doubled-legacy-default-start", "\\draw[>=stealth,<<-] (0,0) -- (1,0);", [-0.2, -0.2, 28.65274, 0.2]],
+  ["doubled-legacy-default-arrows", "\\draw[>=stealth,arrows={->>}] (0,0) -- (1,0);", [-0.2, -0.2, 28.65274, 0.2]],
+  ["doubled-meta-default", "\\draw[>=Stealth,->>] (0,0) -- (1,0);", [-0.2, -1.79999, 28.65274, 1.79999]],
+  // (Dec 18 2026: \useasboundingbox, and the option use as bounding box: its path, not drawn unless asked, joins the box
+  //  as it stands and then fixes it: later paths, nodes and bounding boxes don't change it, until the end of the scope it
+  //  was in (75 pictures of the scoreboard's TikZ cluster stopped on it))
+  ["ubox-after", "\\useasboundingbox (0,0) rectangle (1,1); \\draw (-1,-1) -- (2,2);", [0, 0, 28.45274, 28.45274]],
+  ["ubox-before-inside", "\\draw (0,0) -- (4,4); \\useasboundingbox (1,1) rectangle (2,2);", [-0.2, -0.2, 114.01097, 114.01097]],
+  ["ubox-before-and-after", "\\draw (0,0) -- (1,1); \\useasboundingbox (2,2) rectangle (3,3); \\draw (5,5) -- (6,6);", [-0.2, -0.2, 85.35823, 85.35823]],
+  ["ubox-option", "\\path[use as bounding box] (0,0) rectangle (2,1); \\draw (0,0) -- (5,5);", [0, 0, 56.90549, 28.45274]],
+  ["ubox-twice", "\\useasboundingbox (0,0) rectangle (1,1); \\useasboundingbox (2,2) rectangle (3,3); \\draw (4,4) -- (5,5);", [0, 0, 28.45274, 28.45274]],
+  ["ubox-node-after", "\\useasboundingbox (0,0) rectangle (1,1); \\node[draw] at (3,3) {x};", [0, 0, 28.45274, 28.45274]],
+  ["ubox-drawn", "\\draw[use as bounding box] (0,0) rectangle (1,1); \\draw (2,2) -- (3,3);", [-0.2, -0.2, 28.65274, 28.65274]],
+  ["ubox-scope-ends", "\\begin{scope}\\useasboundingbox (0,0) rectangle (1,1);\\end{scope} \\draw (2,2) -- (3,3);", [0, 0, 85.55823, 85.55823]],
+  // (round 2, the Codex review and the coordinator's narrow of #18032, each TeX's box from pdflatex: a box alone; \foreach's
+  //  passes each a group; the path's own nodes in it; a path with no segment; the key on a scope or a node does nothing;
+  //  a style appended to the key; a plot's variable kept; a drawn node at the path's end; an undrawn path before it,
+  //  and any undrawn path, reserving its space)
+  ["ubox-alone", "\\useasboundingbox (0,0) rectangle (2,1);", [0, 0, 56.90549, 28.45274]],
+  ["ubox-foreach", "\\foreach \\x in {1,2} \\draw[use as bounding box] (0,0) -- (\\x,\\x);", [-0.2, -0.2, 57.10548, 57.10548]],
+  ["ubox-foreach-after", "\\foreach \\x in {1,2} \\draw[use as bounding box] (0,0) -- (\\x,\\x); \\draw (0,0) -- (3,3);", [-0.2, -0.2, 85.55823, 85.55823]],
+  ["ubox-node-on-path", "\\useasboundingbox (0,0) rectangle (1,1) node[minimum size=20pt] {}; \\draw (0,0) -- (2,2);", [0, 0, 38.45274, 38.45274]],
+  ["ubox-empty-path", "\\draw (0,0) -- (1,1); \\useasboundingbox; \\draw (0,0) -- (2,2);", [-0.2, -0.2, 28.65274, 28.65274]],
+  ["ubox-scope-option", "\\begin{scope}[use as bounding box]\\draw (0,0) -- (1,1); \\draw (0,0) -- (2,2);\\end{scope}", [-0.2, -0.2, 57.10548, 57.10548]],
+  ["ubox-node-option", "\\node[draw,use as bounding box,minimum size=20pt] {}; \\draw (0,0) -- (2,2);", [-10.2, -10.2, 57.10548, 57.10548]],
+  ["ubox-style", "\\tikzset{use as bounding box/.append style={draw}} \\useasboundingbox (0,0) rectangle (1,1); \\draw (2,2) -- (3,3);", [-0.2, -0.2, 28.65274, 28.65274]],
+  ["ubox-plot-variable", "\\foreach \\t in {1} \\useasboundingbox[draw,variable=\\t,samples=2,domain=0:1] plot (\\t,\\t);", [-0.2, -0.2, 28.65274, 28.65274]],
+  ["ubox-drawn-node", "\\draw[use as bounding box] (0,0) -- (2,1) node[right, minimum size=20pt] {}; \\draw (5,5) -- (6,6);", [-0.2, -0.2, 77.10548, 38.45274]],
+  ["ubox-undrawn-before", "\\path (0,0) rectangle (4,3); \\draw[use as bounding box] (0,0) -- (2,1);", [-0.2, -0.2, 113.81097, 85.35823]],
+  ["undrawn-path-reserves", "\\path (-1,-1) -- (0,0); \\draw (0,0) -- (1,1);", [-28.45274, -28.45274, 28.65274, 28.65274]],
+  // (round 2: a .style of the document's replaces the key, so nothing is fixed and a later path grows the box; .style
+  //  then .append style, the same)
+  ["ubox-style-replaces", "\\tikzset{use as bounding box/.style={draw}} \\useasboundingbox (0,0) rectangle (1,1); \\draw (2,2) -- (3,3);", [-0.2, -0.2, 85.55823, 85.55823]],
+  ["ubox-style-then-append", "\\tikzset{use as bounding box/.style={draw}, use as bounding box/.append style={red}} \\useasboundingbox (0,0) rectangle (1,1); \\draw (2,2) -- (3,3);", [-0.2, -0.2, 85.55823, 85.55823]],
   // (plot, Nov 27 2026: the bounding box as pgf's, its curves' control points in it; \x^2 at -1 is -1, as pgfmath
   //  reads -1^2; a stray ) as pgfmath reads it)
   ["plot-smooth-stray", "\\draw[smooth, samples=9, domain=-1.5:1.5] plot (\\x, {(\\x)^2)});", [-42.8791, -0.2, 42.8791, 64.21866]],
@@ -55,6 +154,11 @@ const TEX = [
   ["plot-samples-at-units", "\\draw[x=2cm,samples at={1cm,2cm}] plot (\\x,0);", [28.25275, -0.2, 57.1055, 0.2]],
   ["plot-local-shift", "\\draw (0,0) -- (0,0.1); \\draw plot[yshift=1cm] coordinates {(0,0) (1,0)};", [-0.2, -0.2, 28.65274, 28.65274]],
   ["plot-relative", "\\draw (3,2) -- plot coordinates {+(1,0) +(0,1)};", [85.15823, 56.70549, 114.01097, 85.55823]],
+  // (an empty plot: the current point kept, + and ++ after it from the origin (#3587))
+  ["plot-empty-then-rel", "\\draw (0,0) -- (1,0) plot coordinates {} -- +(0,1);", [-0.2, -0.2, 28.65274, 28.65274]],
+  ["plot-empty-then-rel-off-origin", "\\draw (2,3) -- (1,1) plot coordinates {} -- +(0,1);", [-0.2, 28.25275, 57.10548, 85.55823]],
+  ["plot-empty-then-rel-endpoint", "\\draw (1,0) -- (2,0) plot coordinates {} -- +(0,1);", [-0.2, -0.2, 57.10548, 28.65274]],
+  ["plot-empty-then-relrel", "\\draw (2,3) -- (1,1) -- plot coordinates {} ++(1,0) -- +(0,1);", [28.25275, -0.2, 57.10548, 85.55823]],
   ["plot-stray-paren-x", "\\draw[domain=1:2,samples=2] plot ({1+2)*\\x},\\x);", [85.15823, 28.25275, 170.91646, 57.10548]],
   ["plot-samples-at-range", "\\draw[samples at={0,0.125,...,0.5}] plot ({8*\\x},0);", [-0.2, -0.2, 114.01097, 0.2]],
   ["thickline", "\\draw[line width=4pt] (0,0) -- (2,0);", [-2.0, -2.0, 58.90549, 2.0]],
@@ -102,6 +206,13 @@ const TEX = [
   ["fillnoline", "\\fill (0,0) rectangle (1,1);", [0.0, 0.0, 28.45274, 28.45274]],
   ["gridcorner", "\\draw[step=1] (0.2,0.2) grid (0.8,0.8);", [5.49046, 5.49046, 28.65274, 28.65274]],
 ];
+// (an empty plot that starts the path leaves no point: a relative point, a curve or a bend after it is said, as master
+//  says it, not drawn from a guess (the review of #16295: TikZ goes on from the origin there; the preview doesn't yet))
+section("empty-plot-first", () => {
+  const said = ["\\draw plot coordinates {} +(1,0) -- +(0,1);", "\\draw plot coordinates {} .. controls +(1,0) and +(0,1) .. +(2,1) (3,3) -- (4,4);", "\\draw plot coordinates {} |- +(1,2);", "\\draw plot coordinates {} -| +(1,2);"]
+    .map((src) => { try { draw(src); return [src, "drawn"]; } catch (e) { return [src, e instanceof TikzError && !/internal/.test(e.message) ? "said" : "INTERNAL " + e.message]; } });
+  check("empty-plot-first-then-relative-said", said.every(([, r]) => r === "said"), said);
+});
 section("tex-boxes", () => {
   const bad = [];
   for (const [name, src, t] of TEX) {
@@ -109,7 +220,36 @@ section("tex-boxes", () => {
     const d = Math.max(...b.map((v, q) => Math.abs(v - t[q])));
     if (!(d <= 0.05)) bad.push([name, b, t, +d.toFixed(3)]);
   }
-  check("tex-bounding-boxes", bad.length === 0 && TEX.length === 57, bad);
+  check("tex-bounding-boxes", bad.length === 0 && TEX.length === 107, bad);
+  // (#18035: a \par inside an operation, after -- before its point, is TeX's error ("Cannot parse this coordinate"):
+  //  named, not drawn)
+  // (Codex on #18562: an UNBRACED \foreach body is \pgffor@next's argument, which can't hold a paragraph: TeX stops,
+  //  "Paragraph ended before \pgffor@next was complete"; the preview names it, as master did, never draws it)
+  for (const [n, src] of [["par", "\\foreach \\x in {1,2} \\draw (\\x,0) \\par -- (\\x,1);"], ["blank-line", "\\foreach \\x in {1,2} \\draw (\\x,0)\n\n-- (\\x,1);"]])
+    check("par-in-unbraced-foreach-named-" + n, /unbraced \\foreach body/.test(named(src) ?? ""), named(src));
+  check("par-inside-operation-named", typeof named("\\draw (0,0) -- \\par (1,1);") === "string", named("\\draw (0,0) -- \\par (1,1);"));
+  // (Codex on #18630: a doubled tip is painted as two heads whatever the default tip, as master paints it and TeX does:
+  //  ->> under >=Stealth, >=stealth, >=Latex, >=latex or >=| draws the same markers as plain ->>, never ->'s one head)
+  const markers = (src) => (draw(src).match(/<marker[\s\S]*?<\/marker>/g) || []).map((m) => m.replace(/id="[^"]+"/, "")).join("");
+  const twoHeads = markers("\\draw[->>] (0,0) -- (1,0);"), oneHead = markers("\\draw[->] (0,0) -- (1,0);");
+  const singled = ["Stealth", "stealth", "Latex", "latex", "|"].filter((d) => markers("\\draw[>=" + d + ",->>] (0,0) -- (1,0);") !== twoHeads || markers("\\draw[>=" + d + ",<<-] (0,0) -- (1,0);") === oneHead);
+  check("doubled-tip-two-heads", twoHeads !== oneHead && singled.length === 0, singled);
+  // (what is painted, not only the box (Codex on #18032: a change that painted no bounding path passed the boxes):
+  //  \useasboundingbox paints nothing, its draw or a style's draw paints it, a path outside the fixed box is painted)
+  const painted = (src) => (draw(src).match(/<path /g) || []).length;
+  const paints = [["\\useasboundingbox (0,0) rectangle (2,1);", 0], ["\\useasboundingbox (0,0) rectangle (1,1); \\draw (-1,-1) -- (2,2);", 1],
+    ["\\path[use as bounding box] (0,0) rectangle (2,1); \\draw (0,0) -- (5,5);", 1], ["\\draw[use as bounding box] (0,0) rectangle (1,1); \\draw (2,2) -- (3,3);", 2],
+    ["\\tikzset{use as bounding box/.append style={draw}} \\useasboundingbox (0,0) rectangle (1,1); \\draw (2,2) -- (3,3);", 2], ["\\path (-1,-1) -- (0,0); \\draw (0,0) -- (1,1);", 1]];
+  const wrongPaint = paints.map(([src, n]) => [src, painted(src), n]).filter(([, got, n]) => got !== n);
+  check("ubox-painted", wrongPaint.length === 0, wrongPaint);
+  // (round 2: a box fixed while still empty: TeX's own box is pgf's empty one (16000pt, 16000pt, -16000pt, -16000pt), and
+  //  the page reserves 0 x 0 for the picture (pdflatex: the tikzpicture's \hbox is 0.0pt wide, high and deep) while
+  //  everything after it is painted, outside: the preview reserves 0 0 0 0 and paints it, never "an empty picture")
+  const emptyFirst = [["\\useasboundingbox; \\draw (0,0) -- (3,3);", 1], ["\\path[use as bounding box]; \\draw (0,0) -- (3,3);", 1],
+    ["\\useasboundingbox; \\node[draw, minimum size=20pt] at (1,1) {};", 1], ["\\useasboundingbox; \\draw (2,1) -- (3,3);", 1]];
+  const wrongEmpty = emptyFirst.map(([src, n]) => { try { const h = draw(src); return [src, box(h).join(" "), painted(src), n]; } catch (e) { return [src, String(e.why || e.message), -1, n]; } })
+    .filter(([, b, got, n]) => b !== "0 0 0 0" || got !== n);
+  check("ubox-fixed-empty-paints", wrongEmpty.length === 0, wrongEmpty);
   // (the transform order TeX applies: the last option first. shift then rotate is not rotate then shift)
   const tb = (n) => TEX.find((r) => r[0] === n)[2];
   check("transform-order-pinned", tb("shift-rotate")[1] > 28 && tb("rotate-shift")[1] > 56 && tb("scale-xshift")[0] > 113 && tb("xshift-scale")[0] < 86, null);
@@ -304,6 +444,123 @@ section("nodes", () => {
   check("every-node-style", near(box(draw("[every node/.style={draw}] \\node at (0,0) {A};"))[2], 7.28297, 0.02) && named("\\node {$\\notacommand x$};") === "a node's text KaTeX can't typeset: $\\notacommand x$", named("\\node {$\\notacommand x$};"));
 });
 
+// ---- the baseline option (Dec 19 2026): the picture's y that sits on the text's baseline, so its bottom is that far
+// below it (TeX's box: depth max(0, b - y0), height max(0, y1 - b)). TeX's numbers from pdflatex (pgf 3.1.11a): each
+// picture's \\dp, or b - y0 when it is above or below the picture. A bare number is pt; plain baseline is 0pt. Read when
+// the picture ends, so the current bounding box and every node are known
+section("baseline", () => {
+  const BASE = [
+    ["none", "", "\\draw (0,0) rectangle (1,2);", null],
+    ["plain", "baseline", "\\draw (0,-1) rectangle (1,2);", 28.65274],
+    ["bbox-center", "baseline=(current bounding box.center)", "\\draw (0,0) rectangle (1,2);", 28.65274],
+    ["ex", "baseline=-0.5ex", "\\draw (0,-1) rectangle (1,1);", 26.49997],
+    ["yshift-bbox", "baseline={([yshift=-1ex]current bounding box.center)}", "\\draw (0,0) rectangle (1,2);", 24.3472],
+    ["node-base", "baseline=(char.base)", "\\node[draw] (char) at (0,1) {x}; \\draw (0,0) -- (1,0);", 26.49997],
+    ["above", "baseline=3cm", "\\draw (0,0) rectangle (1,2);", 85.55826],
+    ["below", "baseline=-2cm", "\\draw (0,0) rectangle (1,2);", -56.70551],
+    ["node-center", "baseline=(M.center)", "\\node (M) at (2,3) {$M$}; \\draw (0,0) -- (1,1);", 85.55823],
+    ["scaled-north", "scale=2,baseline=(current bounding box.north)", "\\draw (0,0) rectangle (1,1);", 57.30548],
+    ["xy-point", "baseline={(0,0.5)}", "\\draw (0,0) rectangle (1,2);", 14.42636],
+    ["bare-number", "baseline=1", "\\draw (0,0) rectangle (1,2);", 1.2],
+    ["bbox-south", "baseline=(current bounding box.south)", "\\draw[->] (0,0) -- (1,1);", 0],
+    // (TESTS and Codex on #19053: the point and its shift are read in the canvas, outside the picture's scale, rotate,
+    //  x/y vectors; a node's mid anchor is half the picture font's ex above its base, whatever the node's own font)
+    ["scale-half-yshift", "scale=0.5,baseline={([yshift=-.5ex]current bounding box.center)}", "\\draw (0,0) rectangle (2,2);", 12.27],
+    ["scale-yshift-ex", "scale=2,baseline={([yshift=-.5ex]current bounding box.center)}", "\\draw (0,0) rectangle (1,1);", 26.5],
+    ["scale-yshift-cm", "scale=2,baseline={([yshift=0.5cm]current bounding box.center)}", "\\draw (0,0) rectangle (1,1);", 42.88],
+    ["scale-point", "scale=2,baseline={(0,0.25)}", "\\draw (0,0) rectangle (1,1);", 7.31],
+    ["xy-vectors-point", "x=2cm,y=2cm,baseline={(0,0.5)}", "\\draw (0,0) rectangle (1,1);", 14.43],
+    ["yscale-point", "yscale=0.5,baseline={(0,1)}", "\\draw (0,0) rectangle (1,2);", 28.65],
+    ["scale-point-tall", "scale=2,baseline={(0,0.5)}", "\\draw (0,0) rectangle (1,2);", 14.42636],
+    ["scale-yshift-pt", "scale=2,baseline={([yshift=5pt]current bounding box.center)}", "\\draw (0,0) rectangle (1,2);", 62.10548],
+    ["rotate-xshift", "rotate=90,baseline={([xshift=10pt]current bounding box.center)}", "\\draw (0,0) rectangle (1,2);", 14.42638],
+    ["node-mid-large", "baseline=(A.mid)", "\\node[font=\\Large] (A) {x};", 5.48575],
+  ];
+  const bad = [];
+  for (const [name, o, body, want] of BASE) {
+    let got;
+    try { const va = /vertical-align:([^;]+);/.exec(draw((o ? "[" + o + "]" : "") + body))[1]; got = va === "baseline" ? null : -parseFloat(va); } catch (e) { got = "ERR " + (e.why ?? e.message); }
+    if (!(want === null ? got === null : typeof got === "number" && Math.abs(got - want) <= 0.05)) bad.push([name, got, want]);
+  }
+  check("baseline-as-tex", bad.length === 0 && BASE.length === 23, bad);
+  // (a picture under 1pt tall, its span 1pt: its top on the baseline, as TeX's box of height 0 and depth 0.4pt, the
+  //  stroke below the baseline, not above it)
+  const thin = draw("[baseline=(current bounding box.north)] \\draw (0,0) -- (1,0);"), tva = parseFloat(/vertical-align:([^;]+);/.exec(thin)[1]), th = parseFloat(/height:([\d.]+)pt/.exec(thin)[1]);
+  check("baseline-thin-picture-top", near(tva + th, 0), [tva, th]);
+  // (what it doesn't draw is named: another option before the point, an anchor of the bounding box it doesn't have)
+  const rot = named("[baseline={([rotate=10]current bounding box.center)}] \\draw (0,0) -- (1,1);"), anc = named("[baseline=(current bounding box.base)] \\draw (0,0) -- (1,1);");
+  const nw = named("[baseline=(current bounding box.northwest)] \\draw (0,0) -- (1,1);");
+  check("baseline-unsupported-named", /baseline option/.test(rot ?? "") && /current bounding box/.test(anc ?? "") && /current bounding box/.test(nw ?? ""), [rot, anc, nw]);
+});
+// ---- \\clip and \\definecolor in a picture (Dec 19 2026; R's tikzDevice writes both, many times in one picture). A clip
+// path's own extent joins the box, which then takes nothing more until its scope ends (pdflatex, pgf 3.1.11a: each
+// picture's current bounding box); what follows it in its scope is painted inside it, nested clips inside each other.
+// \\definecolor is xcolor's (rgb, RGB, gray, HTML, cmyk), local to the picture and to its scope, as TeX's groups
+section("clip-definecolor", () => {
+  const CLIP = [
+    ["clip-first", "\\clip (0,0) rectangle (1,1); \\draw (-1,-1) -- (3,3);", [0, 0, 28.45274, 28.45274]],
+    ["clip-after", "\\draw (-1,-1) -- (3,3); \\clip (0,0) rectangle (1,1);", [-28.65274, -28.65274, 85.55823, 85.55823]],
+    ["clip-scope-ends", "\\begin{scope}\\path[clip] (0,0) rectangle (1,1); \\draw (-1,-1) -- (3,3);\\end{scope} \\draw (0,0) -- (2,0);", [-0.2, -0.2, 57.10548, 28.45274]],
+    ["clip-nested", "\\path[clip] (0,0) rectangle (2,2); \\clip (1,1) rectangle (3,3); \\draw (-1,-1) -- (4,4);", [0, 0, 56.90549, 56.90549]],
+    ["clip-drawn", "\\path[draw,clip] (0,0) rectangle (1,1); \\fill (0.5,0.5) circle (1);", [-0.2, -0.2, 28.65274, 28.65274]],
+    ["clip-empty-scope", "\\begin{scope}\\clip (0,0) rectangle (1,1);\\end{scope} \\draw (-1,-1) -- (3,3);", [-28.65274, -28.65274, 85.55823, 85.55823]],
+    ["clip-circle", "\\clip (0,0) circle (1); \\fill (-2,-2) rectangle (2,2);", [-28.45274, -28.45274, 28.45274, 28.45274]],
+  ];
+  const bad = [];
+  for (const [name, src, t] of CLIP) { let b; try { b = box(draw(src)); } catch (e) { bad.push([name, e.why ?? e.message]); continue; } if (!b.every((v, q) => Math.abs(v - t[q]) <= 0.05)) bad.push([name, b, t]); }
+  check("clip-boxes-as-tex", bad.length === 0, bad);
+  // (painted inside: the path after a clip refers to it, the one before doesn't; a nested clip is inside the outer one;
+  //  after its scope, nothing is clipped)
+  const h = draw("\\draw (0,0) -- (1,0); \\begin{scope}\\clip (0,0) rectangle (2,2); \\clip (1,1) rectangle (3,3); \\draw (-1,-1) -- (4,4);\\end{scope} \\draw (0,1) -- (1,1);");
+  const ps = [...h.matchAll(/<path d="[^"]*" fill="[^"]*" stroke="[^"]*"( clip-path="url\(#([^)]+)\)")?/g)].map((m) => m[2] ?? null), cps = [...h.matchAll(/<clipPath id="([^"]+)"( clip-path="url\(#([^)]+)\)")?>/g)].map((m) => [m[1], m[3] ?? null]);
+  check("clip-painted-inside", ps.length === 3 && ps[0] === null && ps[2] === null && cps.length === 2 && ps[1] === cps[1][0] && cps[1][1] === cps[0][0] && cps[0][1] === null, [ps, cps]);
+  // (a node's text is drawn when it lies inside the clip, named when the clip would cut it)
+  const inside = named("\\clip (0,0) rectangle (2,1); \\node at (1,0.5) {$x$};"), across = named("\\clip (0,0) rectangle (2,1); \\node at (2,0.5) {$x$};"), round = named("\\clip (0,0) circle (1); \\node at (0,0) {$x$};");
+  check("clip-node-text", inside === null && /text across a clip/.test(across ?? "") && /text across a clip/.test(round ?? ""), [inside, across, round]);
+  // (\definecolor: each model's colour as xcolor's; a later one replaces an earlier; local to its scope and its picture)
+  const col = (src) => [...draw(src).matchAll(/stroke="(rgb\([^)]+\)|#[0-9A-Fa-f]{6})"/g)].map((m) => m[1]);
+  const c1 = col("\\definecolor{a}{gray}{0.20} \\draw[a] (0,0) -- (1,0); \\definecolor{a}{RGB}{50,136,189} \\draw[a] (0,0) -- (1,1); \\definecolor{b}{rgb}{1,0.5,0} \\draw[b] (0,0) -- (0,1); \\definecolor{c}{HTML}{3288BD} \\draw[c] (0,0) -- (1,2); \\definecolor{d}{cmyk}{0,1,1,0.5} \\draw[d] (0,0) -- (2,1);");
+  check("definecolor-models", JSON.stringify(c1) === JSON.stringify(["rgb(51,51,51)", "rgb(50,136,189)", "rgb(255,128,0)", "rgb(50,136,189)", "rgb(128,0,0)"]), c1);
+  const R1 = { colors: {}, idn: 0 }, scoped = named("\\begin{scope}\\definecolor{z}{gray}{0.5}\\end{scope} \\draw[draw=z] (0,0) -- (1,0);");
+  draw("\\definecolor{z}{gray}{0.5} \\draw[z] (0,0) -- (1,0);", { label }, R1);
+  check("definecolor-local", /colour the preview doesn't know: z/.test(scoped ?? "") && !Object.hasOwn(R1.colors, "z"), [scoped, R1.colors]);
+  const unk = named("\\definecolor{q}{hsb}{0.5,1,1} \\draw[q] (0,0) -- (1,0);"), out = named("\\definecolor{q}{RGB}{300,0,0} \\draw[q] (0,0) -- (1,0);");
+  // (Codex on #19239 at 3baebced, pdflatex's results: a definition replaces xcolor's own name; a \\foreach pass is a TeX
+  //  group for colours but not for clips (a pgf scope); cmyk as xcolor converts it (1 - min(1, c + k)); a mix rounded
+  //  once, at the end; any name and 0. read; an empty \\clip clips everything; the box frozen after the clip path's own
+  //  nodes; a triangle is not a rectangle, a closed --- rectangle is; a rectangle and a circle leave a hole (pgf's
+  //  rectangle goes up its first side); clip's .style replaces it, .append style adds; fill with clip refused)
+  const fillOf = (src) => { try { return (/<path d="[^"]*" fill="([^"]+)"/.exec(draw(src)) || [])[1]; } catch (e) { return "ERR " + (e.why ?? e.message); } };
+  const tryDraw = (src) => { try { return draw(src); } catch (e) { return "ERR " + (e.why ?? e.message); } }, tryBox = (h) => (h.startsWith("ERR") ? [NaN, NaN, NaN, NaN] : box(h));
+  const cx = [
+    [fillOf("\\definecolor{red}{RGB}{0,0,255}\\fill[red] (0,0) rectangle (1,1);"), "rgb(0,0,255)"],
+    [fillOf("\\definecolor{foo}{rgb}{1,0,0}\\foreach \\i in {1}{\\definecolor{foo}{rgb}{0,0,1}}\\fill[foo] (0,0) rectangle (1,1);"), "rgb(255,0,0)"],
+    [fillOf("\\definecolor{ink}{cmyk}{.5,.25,0,.5}\\fill[red!50!ink] (0,0) rectangle (1,1);"), "rgb(128,32,64)"],
+    // (Codex round 2: a tint of a cmyk colour mixes in cmyk, white there 0,0,0,0: (0.5,0,0,0.25), RGB (64,191,191))
+    [fillOf("\\definecolor{ink}{cmyk}{1,0,0,.5}\\fill[ink!50] (0,0) rectangle (1,1);"), "rgb(64,191,191)"],
+    // (Codex's final review: a gray first (white, gray, black...) takes the other's model, so white!50!ink is the same
+    //  cmyk tint; a 0% mix takes the other colour as it is, model and all; a tiny cmyk component is read)
+    [fillOf("\\definecolor{ink}{cmyk}{1,0,0,.5}\\fill[white!50!ink] (0,0) rectangle (1,1);"), "rgb(64,191,191)"],
+    [fillOf("\\definecolor{ink}{cmyk}{1,0,0,.5}\\fill[ink!0!red!50!ink] (0,0) rectangle (1,1);"), "rgb(128,64,64)"],
+    [fillOf("\\definecolor{ink}{cmyk}{.0000001,0,0,.5}\\fill[ink] (0,0) rectangle (1,1);"), "rgb(128,128,128)"],
+    [fillOf("\\definecolor{foo}{rgb}{.5,.5,.5}\\fill[foo!50] (0,0) rectangle (1,1);"), "rgb(191,191,191)"],
+    [fillOf("\\definecolor{123}{RGB}{0,255,0}\\fill[123] (0,0) rectangle (1,1);"), "rgb(0,255,0)"],
+    [fillOf("\\definecolor{foo}{gray}{0.}\\fill[foo] (0,0) rectangle (1,1);"), "rgb(0,0,0)"],
+  ];
+  check("definecolor-as-xcolor", cx.every(([g, w]) => g === w), cx);
+  const e6 = tryDraw("\\draw (0,0)--(1,0);\\clip;\\fill[red] (0,0) rectangle (2,2);"), e7 = tryDraw("\\foreach \\i in {1}{\\clip (0,0) rectangle (1,1);}\\fill[red] (-1,-1) rectangle (3,3);");
+  check("clip-empty-and-foreach", tryBox(e6).every((v, q) => Math.abs(v - [-0.2, -0.2, 28.65274, 0.2][q]) <= 0.05) && /fill="rgb\(255,0,0\)"[^>]*clip-path/.test(e6) && /fill="rgb\(255,0,0\)"[^>]*clip-path/.test(e7), [tryBox(e6), tryBox(e7)]);
+  const b10 = tryBox(tryDraw("\\clip (0,0) rectangle (2,2) node[draw,minimum size=1cm] {};"));
+  check("clip-own-nodes-in-box", b10.every((v, q) => Math.abs(v - [0, 0, 71.33185, 71.33185][q]) <= 0.05), b10);
+  const tri = named("\\clip (0,0)--(2,0)--(2,2)--(2,2)--cycle;\\node at (.5,1.5) {A};"), lin = named("\\clip (0,0)--(2,0)--(2,2)--(0,2)--(0,0);\\node at (1,1) {A};");
+  check("clip-rect-or-not", /text across a clip/.test(tri ?? "") && lin === null, [tri, lin]);
+  const hole = /<clipPath[^>]*><path d="M0,113.82M0,113.82L0,0L113.82,0L113.82,113.82Z/.test(tryDraw("\\clip (-2,-2) rectangle (2,2) (0,0) circle (1);\\fill[blue] (-3,-3) rectangle (3,3);"));
+  check("rectangle-pgf-direction", hole, null);
+  const st13 = tryDraw("\\tikzset{clip/.style={draw}}\\clip (0,0) rectangle (1,1);\\fill[red] (-1,-1) rectangle (2,2);"), ap13 = tryDraw("\\tikzset{clip/.append style={draw}}\\clip (0,0) rectangle (1,1);\\fill[red] (-1,-1) rectangle (2,2);");
+  check("clip-style-semantics", !/<clipPath/.test(st13) && /stroke="rgb\(0,0,0\)"/.test(st13) && /<clipPath/.test(ap13) && /stroke="rgb\(0,0,0\)"/.test(ap13), null);
+  check("clip-fill-refused", /clipping path that is also filled/.test(named("\\path[clip,fill=blue] (0,0) rectangle (2,2);\\fill[red] (1,1) rectangle (3,3);") ?? ""), null);
+  check("definecolor-unsupported-named", /definecolor the preview doesn't draw/.test(unk ?? "") && /definecolor the preview doesn't draw/.test(out ?? ""), [unk, out]);
+});
 section("bounds", () => {
   const t0 = Date.now();
   const cases = {
@@ -344,7 +601,7 @@ section("bounds", () => {
     "a font unknown": "\\node[font=\\Tiny] {};",
     "a turned node": "\\node[rotate=30] {};",
     "a node turned with its picture": "\\begin{scope}[rotate=30, transform shape] \\node {}; \\end{scope}",
-    "\\clip": "\\clip (0,0) rectangle (1,1);",
+    "\\shade": "\\shade (0,0) rectangle (1,1);",
     "an axis inside": "\\begin{axis} \\end{axis}",
     "a picture past its source size": "\\draw (0,0) -- (1,0);" + " ".repeat(TIKZ_LIMITS.SRC_MAX),
     "an empty picture": "",
@@ -365,7 +622,7 @@ section("bounds", () => {
     "an unknown command": /^\\frobnicate isn't drawn/, "an unknown option": /: wiggly$/, "a node's text width": /^a node's text width isn't drawn by the preview yet$/,
     "too many nodes": /^more than 2000 nodes in a picture$/, "an anchor unknown": /^an anchor the preview doesn't know: top$/, "a node not defined": /^a node not defined before it is used: \(Z\)$/,
     "a font unknown": /^a font the preview doesn't set: \\Tiny$/, "a turned node": /^a turned or stretched node isn't drawn by the preview yet$/, "a node turned with its picture": /\(transform shape\)/,
-    "\\clip": /^\\clip isn't drawn/, "an axis inside": /^the axis environment inside a picture/, "a picture past its source size": /^a picture over 256 KiB/, "an empty picture": /^an empty picture$/,
+    "\\shade": /^\\shade isn't drawn/, "an axis inside": /^the axis environment inside a picture/, "a picture past its source size": /^a picture over 256 KiB/, "an empty picture": /^an empty picture$/,
   };
   // (each in its own process, killed at 10 s; each must also finish its own work within 1.5 s)
   const slow = [];
@@ -430,6 +687,11 @@ section("engine", () => {
   const r2 = new Engine().update(doc("\\begin{tikzpicture}\n\\draw (0,0) -- (1,1) node[right, text width=2cm] {x};\n\\end{tikzpicture}"));
   const h2 = r2.chunks.join("");
   check("engine-placeholder-named", !/class="tikz"/.test(h2) && /\[tikzpicture: a node(?:'|&#39;)s text width isn(?:'|&#39;)t drawn by the preview yet\]/.test(h2) && (r2.problems || []).some((p) => p.kind === "not-rendered" && /text width/.test(p.name)), r2.problems);
+  // (\par in a picture, as a blank line in the document makes it (32 scoreboard documents): nothing to TikZ, the picture
+  //  drawn whole; before Dec 18 2026 the preview stopped on it)
+  const rp = new Engine().update(doc("\\begin{tikzpicture}\n\\draw (0,0) -- (2,1);\n\n\\draw (3,0) -- (4,2);\n\n\\end{tikzpicture}"));
+  const hp = rp.chunks.join("");
+  check("engine-par-in-picture", /class="tikz"/.test(hp) && (box(hp) || []).join(" ") === "-0.2 -0.2 114.01 57.11" && !(rp.problems || []).some((p) => /tikz/.test(p.name)), { box: /data-box="[^"]+"/.exec(hp)?.[0], problems: rp.problems });
   // a node through the engine: its text typeset by KaTeX (the renderer's own label), its data on the page
   const r5 = new Engine().update(doc("\\begin{tikzpicture}\\node[draw] (A) {$x^2$}; \\draw[->] (A) -- (2,0);\\end{tikzpicture}"));
   const h5 = r5.chunks.join("");

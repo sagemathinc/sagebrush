@@ -177,209 +177,63 @@ def _square(M, name):
         raise _err("Input matrix must be square.")
 
 
-def _cdiv_right(A, V):
-    """A / V for complex matrices: (V^T \\ A^T)^T, through the LU that takes complex values"""
-    X = _m._lu_solve_through(np.array(V.T), np.array(A.T))
-    return np.array(X.T)
+@_bi("sqrtm")
+def sqrtm_(nargout, x):
+    """X = sqrtm(A), the principal square root, and [X, residual] = sqrtm(A), residual
+    norm(A - X^2, 1) / norm(A, 1) (computed in range): by the complex Schur form A = Q T Q^H
+    (exactly T = A for a triangular A or a permutation of one) and the Bjorck-Hammarling
+    recurrence on T, T's zero eigenvalues made contiguous first (a semisimple zero eigenvalue
+    then has a finite root), or by A's eigenvectors when they are a well-conditioned basis of
+    a real A.  One output warns
+    when A is exactly singular (a zero eigenvalue), as the page says"""
+    from _matlab_matfun import sqrtm
+    return sqrtm(nargout, x)
 
 
-def _fun_of_matrix(x, f, name):
-    """f(A) through the eigendecomposition: V f(D) V^-1 (V orthonormal for a
-    symmetric or Hermitian A); real when the result is"""
-    A = _mat(x)
-    _square(A, name)
-    n = A.shape[0]
-    if n == 0:
-        return _unmat(A)
-    cplx = A.dtype.kind == "c"
-    herm = np.array_equal(A, np.conj(A.T))
-    if herm and not cplx:
-        w, V = np.linalg.eigh(A)
-        F = (V * f(w.astype(np.complex128)).reshape((1, -1))) @ V.T
-    else:
-        w, V = np.linalg._eig(A)
-        w = np.asarray(w).astype(np.complex128)
-        V = np.asarray(V).astype(np.complex128)
-        F = _cdiv_right(V * f(w).reshape((1, -1)), V)
-    F = np.asarray(F)
-    if not np.any(np.imag(F)):
-        F = np.real(F)
-    elif not cplx and np.max(np.abs(np.imag(F))) <= 10 * n * 2.220446049250313e-16 * max(1.0, float(np.max(np.abs(F)))):
-        F = np.real(F)
-    return _box(np.array(F.T))
+@_bi("logm")
+def logm_(nargout, x):
+    """L = logm(A), the principal logarithm, and [L, exitflag] = logm(A): by A's eigenvectors
+    when they are a well-conditioned basis of a real A, else by the complex Schur form
+    A = Q T Q^H (exactly T = A for a triangular A) and the Schur-Parlett method: close
+    eigenvalues in blocks, log of each block by its Taylor series, the Parlett recurrence
+    between them.  exitflag is 1 when a block's Taylor series did not converge.  A warning
+    when an eigenvalue is on the closed negative real axis, where the principal logarithm
+    is not defined (a nonprincipal one is returned), as the page says"""
+    from _matlab_matfun import logm
+    return logm(nargout, x)
 
 
-def _inv(M):
-    n = M.shape[0]
-    return _m._lu_solve_through(np.array(M, dtype=np.complex128), np.eye(n, dtype=np.complex128))
-
-
-def _norm1(M):
-    return float(np.max(np.sum(np.abs(M), axis=0))) if M.size else 0.0
-
-
-def _well_diagonalizable(A):
-    """whether A's eigenvectors are a well-conditioned basis (else f(A) by them is inaccurate)"""
-    if np.array_equal(A, np.conj(A.T)):
-        return True
-    w, V = np.linalg._eig(A)
-    V = np.asarray(V).astype(np.complex128)
-    with np.errstate(all="ignore"):
-        Vi = _inv(V)
-    c = _norm1(V) * _norm1(Vi)
-    return np.isfinite(c) and c < 1e8
-
-
-def _sqrtm_triu(T):
-    """the principal square root of an upper triangular T (the recurrence of Schur's method)"""
-    n = T.shape[0]
-    R = np.zeros((n, n), dtype=np.complex128)
-    for i in range(n):
-        R[i, i] = np.sqrt(complex(T[i, i]))
-    for d in range(1, n):
-        for i in range(n - d):
-            j = i + d
-            s_ = T[i, j] - np.dot(R[i, i + 1:j], R[i + 1:j, j])
-            den = R[i, i] + R[j, j]
-            R[i, j] = s_ / den if den != 0 else (0.0 if s_ == 0 else np.inf)
-    return R
-
-
-def _sqrtm_db(A):
-    """the principal square root by the Denman-Beavers iteration (any A without eigenvalues on the closed negative axis)"""
-    n = A.shape[0]
-    Y = np.array(A, dtype=np.complex128)
-    Z = np.eye(n, dtype=np.complex128)
-    for _ in range(100):
-        Yi, Zi = _inv(Y), _inv(Z)
-        Y2 = (Y + Zi) / 2
-        Z = (Z + Yi) / 2
-        done = _norm1(Y2 - Y) <= 1e-15 * _norm1(Y2)
-        Y = Y2
-        if done:
-            break
-    return Y
-
-
-def _sqrtm(A):
-    if np.allclose(A, np.triu(A), rtol=0, atol=0):
-        return _sqrtm_triu(A)
-    if _well_diagonalizable(A):
-        return None
-    return _sqrtm_db(A)
-
-
-def _real_if(F, cplx, n):
-    F = np.asarray(F)
-    if not np.any(np.imag(F)):
-        return np.real(F)
-    if not cplx and np.max(np.abs(np.imag(F))) <= 10 * n * 2.220446049250313e-16 * max(1.0, float(np.max(np.abs(F)))):
-        return np.real(F)
-    return F
-
-
-@_bs("sqrtm")
-def sqrtm_(x):
-    A = _mat(x)
-    _square(A, "sqrtm")
-    if A.shape[0]:
-        R = _sqrtm(A)
-        if R is not None:
-            return _box(np.array(_real_if(R, A.dtype.kind == "c", A.shape[0]).T))
-    return _fun_of_matrix(x, np.sqrt, "sqrtm")
-
-
-@_bs("logm")
-def logm_(x):
-    """log(A): by eigenvectors when they are a good basis, else by inverse
-    scaling and squaring (square roots until near I, then log(I + E)'s series)"""
-    A = _mat(x)
-    _square(A, "logm")
-    n = A.shape[0]
-    if n == 0 or _well_diagonalizable(A):
-        return _fun_of_matrix(x, np.log, "logm")
-    X = np.array(A, dtype=np.complex128)
-    k = 0
-    I = np.eye(n, dtype=np.complex128)
-    while _norm1(X - I) > 0.25 and k < 60:
-        # (numpy.linalg's eig here is real only: no eigenvectors of the complex roots)
-        X = _sqrtm_triu(X) if np.allclose(X, np.triu(X), rtol=0, atol=0) else _sqrtm_db(X)
-        k += 1
-    E = X - I
-    L = np.zeros((n, n), dtype=np.complex128)
-    P = I.copy()
-    for j in range(1, 60):
-        P = P @ E
-        term = P / j * (1 if j % 2 else -1)
-        L = L + term
-        if _norm1(term) <= 1e-17 * max(_norm1(L), 1e-300):
-            break
-    L = L * (2.0 ** k)
-    return _box(np.array(_real_if(L, A.dtype.kind == "c", n).T))
-
-
-def _expm(M):
-    return _mat(_m.expm_(_unmat(np.array(M, dtype=np.complex128))))
-
-
-def _by_expm(name, A):
-    """the functions with a closed form in exp(A) and exp(+-iA)"""
-    if name == "exp":
-        return _expm(A)
-    if name in ("cos", "sin"):
-        P, Q = _expm(1j * A), _expm(-1j * A)
-        return (P + Q) / 2 if name == "cos" else (P - Q) / 2j
-    P, Q = _expm(A), _expm(-A)
-    return (P + Q) / 2 if name == "cosh" else (P - Q) / 2
-
-
-@_bs("funm")
-def funm_(x, f):
-    """f(A): by A's eigenvectors when they are a well-conditioned basis.  Else
-    (a defective or nearly defective A, whose f(A) needs f's derivatives) only
-    for the functions with a matrix algorithm of their own, as named handles:
-    exp, cos, sin, cosh, sinh (by expm), log (logm) and sqrt (sqrtm)"""
-    A = _mat(x)
-    _square(A, "funm")
-    if A.shape[0] == 0 or _well_diagonalizable(A):
-        def g(w):
-            r = _m._call(f, [_box(np.array(w.reshape((1, -1))))])
-            return _arr(r).reshape(-1).astype(np.complex128)
-        return _fun_of_matrix(x, g, "funm")
-    name = None
-    if type(f) is _m.Handle:
-        # (the function the handle calls, resolved as a call resolves it: a
-        # local function named exp is not the built-in exp)
-        if f.target is None:
-            f.target = _m.fn(f.name)
-        if f.target is _m._B.get(f.name):
-            name = f.name
-    if name in ("exp", "cos", "sin", "cosh", "sinh"):
-        F = _by_expm(name, A)
-        if A.dtype.kind != "c":
-            F = np.real(F)  # (f real on the real line, so f(A) is real)
-        return _box(np.array(np.asarray(F).T))
-    if name == "log":
-        return logm_(x)
-    if name == "sqrt":
-        return sqrtm_(x)
-    raise _err("funm: this matrix is defective or nearly so (its eigenvectors are an ill-conditioned basis), "
-               "and Sagebrush has no Schur-Parlett method for it: only the built-in @exp, @cos, @sin, @cosh, @sinh, @log and @sqrt are supported here.")
+@_bi("funm")
+def funm_(nargout, x, f, options=None):
+    """F = funm(A, fun), F = funm(A, fun, options) and [F, exitflag] = funm(...): f(A) by the
+    Schur-Parlett method (Davies and Higham): the complex Schur form A = Q T Q^H (exactly
+    T = A for a triangular A), T's eigenvalues within TolBlk (0.1) of each other in blocks,
+    f of each block by f's Taylor series at the mean of its eigenvalues (fun(x, k), the k-th
+    derivative, k = 0 for f itself), summed until Davies and Higham's bound on the remainder
+    is below TolTay (eps) relative, at most MaxTerms (250), then the block Parlett recurrence between the blocks.  The named
+    built-ins @sin, @cos, @sinh and @cosh have their own derivatives; @exp is expm, @log
+    logm (without its warning) and @sqrt sqrtm.  A real A whose
+    eigenvectors are a well-conditioned basis is evaluated through them, fun(x, 0) at its
+    eigenvalues.  Sagebrush's own: a callback of one input is called with x alone (no
+    derivatives: a block of close eigenvalues of size over 1 that is not diagonal is then
+    refused); options' Ord is
+    not supported (MaxSqrt and Display are accepted, Display ignored).  exitflag is 1 when a
+    Taylor series did not converge (with one output, a warning)"""
+    from _matlab_matfun import funm
+    return funm(nargout, x, f, options)
 
 
 @_bs("orth")
-def orth_(x):
-    """an orthonormal basis of the range: the left singular vectors of the nonzero singular values"""
+def orth_(x, tol=None):
+    """an orthonormal basis of the range: the left singular vectors of the singular values above tol (by default
+    max(size(A))*eps(norm(A)))"""
     A = _m._svd_finite(_mat(x), "orth")
+    tol = _m._basis_tol(tol, "orth")
     cls = _m._float_class(x)
     if A.size == 0:
         return _m._finish(np.zeros((0, A.shape[0])), cls)
     U, s, _ = np.linalg.svd(A, full_matrices=False)
-    tol = max(A.shape) * _m._basis_spacing(s, cls)
-    if cls == "single":
-        s = _m._single_values(s)
-        tol = _m._single_scalar(tol)
-    r = int(np.sum(s > tol))
+    r = _m._svd_count(s, A.shape, cls, tol)
     return _m._finish(np.array(U[:, :r].T), cls)
 
 
@@ -391,10 +245,13 @@ def rcond_(x):
     _square(A, "rcond")
     n = A.shape[0]
     if n == 0:
-        return _math.inf
-    if not np.all(np.isfinite(A)):
-        return _math.nan
-    return _m._rcond_estimate(A)
+        r = _math.inf
+    elif not np.all(np.isfinite(A)):
+        r = _math.nan
+    else:
+        r = _m._rcond_estimate(A)
+    # (C has A's class: a single matrix's estimate is single, audit B1861)
+    return _m._canon(np.array([[r]], dtype=np.float32)) if _m.class_(x) == "single" else r
 
 
 _LINSOLVE_OPTS = ("LT", "UT", "UHESS", "SYM", "POSDEF", "RECT", "TRANSA")

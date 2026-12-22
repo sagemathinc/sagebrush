@@ -1,0 +1,8 @@
+None in K | False
+'0x3' in K | False
+GF(2^16)(None) | ERR TypeError
+GF(3^11)('0x3') | ERR TypeError
+GF(2)[x]('x+0x3') | ERR TypeError
+matrix(K, a) | ERR TypeError
+vector(K, a) | ERR TypeError
+over(gen='zz') | ERR NameError

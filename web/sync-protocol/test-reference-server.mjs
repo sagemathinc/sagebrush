@@ -61,6 +61,12 @@ async function socket(server, who, device) {
 }
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
+function changedHeadError(m) {
+  if (m.head == null) return "changed frame without head: " + J(m);
+  if (!Number.isSafeInteger(m.head.seq)) return "changed frame without a valid head.seq: " + J(m);
+  return null;
+}
+
 // ---- patches: patchflow ids (11 base-36 characters of time, "_", the client), payloads JSON
 
 const pid = (n, client) => n.toString(36).padStart(11, "0") + "_" + client;
@@ -157,13 +163,21 @@ const C1 = "clientA1", C2 = "clientB1";
   const r = await a.ask(batch(DOC, 1, { [C1]: 0 }, [{ cseq: 1, id: pid(1, C1) }], { kind: "notebook" }));
   check(r.batch?.seq === 1 && r.batch.new === 1 && r.batch.head.epoch === 1 && r.batch.head.seq === 1 && /^[0-9a-f]{64}$/.test(r.batch.head.chain), "the claimed client's first batch: seq 1, the head with its chain: " + J(r));
   const ch = await watcher.next((m) => m.t === "changed" && m.doc === DOC);
-  check(ch.head.seq === 1 && ch.by_device === "devA0010" && ch.owner === A.hash, "changed to the other sockets, with the head and the device: " + J(ch));
+  const problem = changedHeadError(ch);
+  if (problem) check(false, problem);
+  else check(ch.head.seq === 1 && ch.by_device === "devA0010" && ch.owner === A.hash, "changed to the other sockets, with the head and the device: " + J(ch));
   const fb = await b.ask(batch(DOC, 1, { [C1]: 0 }, [{ cseq: 2, id: pid(2, C1), parents: [pid(1, C1)] }]));
   check(fb.code === "forbidden", "another writer's batch for the client: forbidden");
   const ff = await b.ask({ t: "doc_fence", epoch: 1, doc: DOC, clients: [{ client: C1, target: 1 }] });
   check(ff.code === "forbidden", "another writer's fence of the client: forbidden");
   const absent = await a.ask({ t: "doc_fence", epoch: 1, doc: DOC, clients: [{ client: "neverClaimed", target: 1 }] });
   check(J(absent.fence) === J({ clients: [{ client: "neverClaimed", absent: true }] }), "a fence of a client never claimed: absent, terminal: " + J(absent));
+}
+{
+  const missing = { t: "changed", owner: A.hash, doc: DOC, by_device: "devA0010" };
+  check(changedHeadError(missing) === "changed frame without head: " + J(missing), "changed: report the frame when head is missing");
+  const empty = { ...missing, head: {} };
+  check(changedHeadError(empty) === "changed frame without a valid head.seq: " + J(empty), "changed: report the frame when head.seq is missing");
 }
 {
   // (a lost fence answer: resent with the same target, the same terminal answer, nothing raised further)
@@ -345,7 +359,7 @@ const C1 = "clientA1", C2 = "clientB1";
   check(st.state === "off" && en.generation === 2, "after the deletion: off; enabled again, generation 2: " + J({ st, en }));
 }
 
-  // ---- #173's review: one regression for each finding (astra's CORR-173-1..5, daybreak3's UTF-8 page bytes)
+  // ---- #173's review: one regression for each finding (the correctness review's CORR-173-1..5, the hardening review's UTF-8 page bytes)
 
   {
   // (their own account: the suite's first one was revoked and deleted above)
@@ -420,7 +434,7 @@ const C1 = "clientA1", C2 = "clientB1";
     await sleep(20);
     await Q.call("POST", "/api/sync/v1/delete", { confirm: "delete", generation: 1 });
     await Q.call("POST", "/api/sync/v1/enable");
-    // (a socket of the new generation, there before the release: it must hear nothing of the old forward (astra's r2 probe))
+    // (a socket of the new generation, there before the release: it must hear nothing of the old forward (the correctness review's r2 probe))
     const q2 = await socket(server, Q, "devQ0002");
     release();
     await sleep(30);
@@ -459,7 +473,7 @@ const C1 = "clientA1", C2 = "clientB1";
     check(rv && e.closed() === 4401 && !e.got.some((m) => m.req === req) && idx.ops.length === 0, "CORR-173-5: an expired session's socket: revoked, 4401, no answer, the log unchanged: " + J(idx.ops));
   }
   {
-    // daybreak3: the index page's 1 MiB is UTF-8 bytes; 500 ops of 3-byte paths page there, and pull_index returns the rest
+    // the hardening review: the index page's 1 MiB is UTF-8 bytes; 500 ops of 3-byte paths page there, and pull_index returns the rest
     const U = await signedIn(server, "acct-utf8");
     await U.call("POST", "/api/sync/v1/enable");
     const u = await socket(server, U, "devU0001");
@@ -673,7 +687,7 @@ const C1 = "clientA1", C2 = "clientB1";
   check(p5.status === 200, "a blob PUT from a registered release at the bound: stored");
   const pw = await put({ "x-sync-release": `5:${OTHER}` });
   check(pw.status === 409 && (await pw.json()).why === "unknown", "a blob PUT with a wrong sha: refused, unknown");
-  // (every state-changing message, table-driven (astra's D-1 binding: the close on EVERY stale write path): a release
+  // (every state-changing message, table-driven (the correctness review's D-1 binding: the close on EVERY stale write path): a release
   // welcomed under no floor, then the floor raised over it; each message gets the pushed stale_build (no req), the
   // 4426 close, no answer, and the account's state unchanged)
   {
@@ -715,7 +729,7 @@ const C1 = "clientA1", C2 = "clientB1";
     fr.controls.setFloors({ reload: 0, served: 10 });
   }
 
-  // (a batch held between its checks and its commit, across a raise: the commit's own check refuses it (astra3's
+  // (a batch held between its checks and its commit, across a raise: the commit's own check refuses it (the correctness review's
   // FR-PR0-CODE-1); the same batch with no raise is stored, the positive control)
   {
     const D2 = "0123456789b0", C3 = "clientF3";

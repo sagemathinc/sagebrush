@@ -65,7 +65,7 @@ def open_fds():
 def test_run_ids():
     rid = H.run_id_at(NOW)
     assert rid == time.strftime("%Y%m%d-%H%M%S", time.gmtime(NOW)) and re.fullmatch(r"[0-9]{8}-[0-9]{6}", rid)
-    saved_tz = os.environ.get("TZ")                                    # (grader H6) UTC, whatever the local zone
+    saved_tz = os.environ.get("TZ")                                    # (the test review H6) UTC, whatever the local zone
     os.environ["TZ"] = "Asia/Tokyo"
     time.tzset()
     try:
@@ -157,7 +157,7 @@ def test_depth_is_the_scans_64_below_the_run():
 
 
 def test_walk_holds_handles_by_depth_not_width():
-    # (daybreak2) at most 2 descriptors per level, trash/'s own handle the first: exactly 2 x levels at the deepest
+    # (the hardening review) at most 2 descriptors per level, trash/'s own handle the first: exactly 2 x levels at the deepest
     d, s = state()
     try:
         trash = os.path.join(s, "trash")
@@ -215,7 +215,7 @@ def test_uncountable_fails_closed():
             os.scandir = real_scandir
         assert not a.ok and a.reason == "holding-unreadable", a
         assert a.detail == "Input/output error (%s)" % os.path.join(trash, "run"), a
-        os.scandir, calls[0] = failing, 0                               # (grader A9) and under a Session too
+        os.scandir, calls[0] = failing, 0                               # (the test review A9) and under a Session too
         try:
             with H.Session.open(s) as session:
                 r = session.admit([("a.txt", 1)])
@@ -245,11 +245,11 @@ def test_admission_counts_files_and_new_folders():
     try:
         put(os.path.join(s, "trash", "held", "h.txt"), b"h" * 40)      # 40 bytes, 2 entries held
         with Lowered(RUN_BYTES=50, RUN_ENTRIES=5, TOTAL_BYTES=100, TOTAL_ENTRIES=10):
-            # (sync-client) the run's bound counts its run folder: 3 files + folder a + the run folder = 5, at the bound
+            # (the sync client review) the run's bound counts its run folder: 3 files + folder a + the run folder = 5, at the bound
             ok = H.admit(s, [("a/x.txt", 20), ("a/y.txt", 20), ("z.txt", 10)])
             assert ok.ok and (ok.bytes, ok.entries, ok.held_bytes, ok.held_entries) == (50, 5, 40, 2), ok
             assert H.admit(s, [("a/x.txt", 20), ("a/y.txt", 20), ("z.txt", 11)]).reason == "run-bytes"
-            # one more folder makes one entry too many, with no more files (astra)
+            # one more folder makes one entry too many, with no more files (the correctness review)
             assert H.admit(s, [("a/x.txt", 1), ("b/y.txt", 1), ("z.txt", 1)]).reason == "run-entries"
         with Lowered(RUN_BYTES=100, RUN_ENTRIES=100, TOTAL_BYTES=100, TOTAL_ENTRIES=10):
             assert H.admit(s, [("x", 60)]).ok                           # the total at its bound (40 + 60)
@@ -264,7 +264,7 @@ def test_admission_counts_files_and_new_folders():
 
 
 def test_an_entry_not_yours_names_its_path():
-    # (board, #895 note) "an entry in it isn't yours (<path>)", the entry's full path, in §2.4's measuring line
+    # (the copy review, #895 note) "an entry in it isn't yours (<path>)", the entry's full path, in §2.4's measuring line
     d, s = state()
     try:
         trash = os.path.join(s, "trash")
@@ -287,7 +287,7 @@ def test_an_entry_not_yours_names_its_path():
 
 
 def test_an_entry_not_yours_is_home_shortened():
-    # (grader H2) the reason's path is shortened under HOME, as every path the person reads
+    # (the test review H2) the reason's path is shortened under HOME, as every path the person reads
     d, s = state()
     saved_home = os.environ.get("HOME")
     try:
@@ -312,7 +312,7 @@ def test_an_entry_not_yours_is_home_shortened():
 
 
 def test_errors_as_a_person_reads_them():
-    # (board #895 S2, N1) an OSError's message and the path the walk was reading: never "[Errno N]" or a class name
+    # (the copy review's #895 S2, N1) an OSError's message and the path the walk was reading: never "[Errno N]" or a class name
     assert H.strerror(OSError(errno.EACCES, "Permission denied", "x")) == "Permission denied"
     e = OSError()
     assert H.strerror(e) == "an unexpected error"
@@ -334,7 +334,7 @@ def test_errors_as_a_person_reads_them():
 
 
 def test_the_words():
-    # (board, design §2.4) word for word, with the product's numbers
+    # (the copy review, design §2.4) word for word, with the product's numbers
     local, trash = "~/thesis", "~/.local/state/sagebrush/fs-sync/trash"
     assert H.not_applied(H.Admission(False, "busy"), local, trash) == (
         "Not applied: deleting or replacing files in ~/thesis, while another fs-sync moves files into the holding "
@@ -353,7 +353,7 @@ def test_the_words():
 
 
 def test_the_run_folder_counts_in_the_runs_own_bound():
-    # (astra, sync-client, @sagebrush) with a real new_run: its folder is one of the run's own entries, and the total
+    # (the correctness review, the sync client review, the coordinator) with a real new_run: its folder is one of the run's own entries, and the total
     # counts it once (as held)
     d, s = state()
     try:
@@ -369,7 +369,7 @@ def test_the_run_folder_counts_in_the_runs_own_bound():
 
 
 def test_one_run_at_a_time():
-    # (daybreak3's order) one Session per run: cleanup first, then its run folder and admission, held to the end
+    # (the hardening review's order) one Session per run: cleanup first, then its run folder and admission, held to the end
     d, s = state()
     try:
         old = os.path.join(s, "trash", H.run_id_at(NOW - 40 * DAY))
@@ -434,7 +434,7 @@ def test_cleanup():
         assert sorted(os.listdir(trash)) == sorted([young, edge, "odd", H.run_id_at(NOW - 50 * DAY)])
         assert os.listdir(outside) == ["keep.txt"]
         assert H.usage(s)[1] == 7                                      # "odd" kept, and counted (with the link)
-        # (board S2) a removal stopped part way: the run folder keeps its name (rmtree removes it last), the lock is
+        # (the copy review's S2) a removal stopped part way: the run folder keeps its name (rmtree removes it last), the lock is
         # released, and the next cleanup removes the rest
         stopped = H.run_id_at(NOW - 45 * DAY)
         put(os.path.join(trash, stopped, "a.txt"), b"a")

@@ -40,7 +40,8 @@ import { renderFileMenu, fileMenuKey } from "../workspace/filemenu";
 import { boardFileText } from "./file-text";
 import { answered, asksOf, ASK_LIMITS } from "./ask";
 import { uuid, type AnswerChannel } from "./channel";
-import { setOwn, boardLink, layout, isBoard, isNote, type AskAnswer, type DocAsk, formatError, pageCount, pageOf, pageView, codeOrder, type CodeCell, cleanDoc, anyCode, canonical, templateOf, lookOf, shownPages, type BoardDoc, type BoardPage, type MeasuredNote, type DocNode, type DocNote, type BoardMode } from "./doc";
+import { FALLBACK_MODES, FALLBACK_TITLES, isFallbackMode } from "../notebook/fallback-kernel.js";
+import { ITEM_MODES, LANGUAGE_NAMES, setOwn, boardLink, layout, isBoard, isNote, type AskAnswer, type DocAsk, formatError, pageCount, pageOf, pageView, codeOrder, type CodeCell, cleanDoc, anyCode, canonical, templateOf, lookOf, shownPages, type BoardDoc, type BoardPage, type MeasuredNote, type DocNode, type DocNote, type BoardMode } from "./doc";
 import type { BoardCode, Evaluated } from "./code";
 import { codeDigest, runnableOf, mayRun, approve, allowOnce, forget, wasStopped, markStopped, clearStopped, SEED } from "./capability";
 import type { DocEntry } from "../docsearch";
@@ -121,6 +122,8 @@ export interface BoardHost {
   /** the engine of code items, made the first time a board has code (the document then) */
   /** an interpreter for a language (a board's items may be in several: codes.ts) */
   code?: (d: BoardDoc, mode: BoardMode) => BoardCode;
+  /** Website only. The preference controls the menu, never the language of a saved item. */
+  fallbacks?: { enabled: boolean; available(): Promise<boolean>; make(): any };
   /** An unavailable exported engine: an explicit reader action, not a document's request. */
   engineRecovery?(): (() => boolean) | null;
   /** KaTeX, loaded the first time a board has math */
@@ -239,7 +242,6 @@ function addStyle() {
 // The parts around the board: the top bar and its ⋯ menu, the tour's
 // caption, TimeTravel's bar, the dialogs.  (Fixed markup, no content.)
 // (the toolbar's Code: a note with code in the board's language)
-const LANGUAGE_NAMES: Record<string, string> = { python: "Python", sage: "Sage", magma: "Magma", matlab: "MATLAB" };
 const codeTitle = (mode: string) => `Add a note with ${LANGUAGE_NAMES[mode] ?? "Python"} code (any note can have code: + Code in its editor)`;
 /** Whether the focus `t` is in an open menu or on its button (a File, ⋯ or account menu's own wrapper holding an open one). */
 function inOpenMenu(t: EventTarget | null): boolean {
@@ -389,7 +391,7 @@ export function mountBoard(root: HTMLElement, host: BoardHost) {
   offs.push(track(root));
   // (and none of its dialogs open, Help, Print…: that one has the keys, the
   // board's shortcuts waiting until it closes, and Esc is the browser's,
-  // closing it; astra's UI-D74-1)
+  // closing it; the correctness review's UI-D74-1)
   const mine = () => active(root) && !root.querySelector("dialog[open]");
   let doc: BoardDoc | null = null;
   // (a note's drawer, its whole content beside the board (drawer.ts), and the room it takes from the camera)
@@ -444,7 +446,7 @@ export function mountBoard(root: HTMLElement, host: BoardHost) {
   // (each decision's question as it was asked: its page, its id and askSig then)
   // (`choice`: Something else, the reader's own words chosen, bound to the
   // question as defined (its page and all of it but the reader's answers),
-  // not to their words: astra's CORR-E29-2, CORR-548-1)
+  // not to their words: the correctness review's CORR-E29-2, CORR-548-1)
   const decidedSigs = new Map<string, { page: number; id: string; sig: string | null; choice?: boolean }>();
   // (each Check's question as it was checked, the same way: its page's
   // identity and the question's definition; done, its answer and verdict
@@ -511,7 +513,7 @@ export function mountBoard(root: HTMLElement, host: BoardHost) {
   // Whether the board's code may run where it runs (capability.ts; Codex S14 F1, William's ruling of Nov 28): in the
   // runner always; unconfined only if this code, its digest, is approved. Decided on the very cells given to the
   // engine; an edit of the person's carries the approval of the code it edited, never over code it didn't approve (D4).
-  let gateGen = 0, lastIds: string[] = [];
+  let gateGen = 0, codeEpoch = -1, lastIds: string[] = [];
   // (each document shown decided after the one shown before it, in that order: an edit of the person's carries the
   // approval of its exact predecessor's decision, that document's, even one overtaken before it was drawn, never an
   // earlier one's (Codex F1 on #2477))
@@ -529,16 +531,19 @@ export function mountBoard(root: HTMLElement, host: BoardHost) {
   let shownDigest: string | null = null;
   // (N1: a board whose last run the person stopped, or left running, opens paused until they run it)
   let stoppedHere = !!host.codeGate?.ref && wasStopped(host.codeGate.ref);
-  const confinedNow = () => !!host.codeGate && (code ? code.confined(host.codeGate.confined) : host.codeGate.confined);
+  let fallbacksHere = false, usesFallback = false;
+  // A fallback run goes to a separate frame even when the ordinary worker is confined.
+  const confinedNow = (fallback = usesFallback) => !fallback && !!host.codeGate && (code ? code.confined(host.codeGate.confined) : host.codeGate.confined);
   function holdCode(why: "unconfined" | "stopped" | "imported", any: boolean) {
     paused = true;
-    $("runpaused").title = why === "stopped" ? "This board's code was stopped the last time it ran: it hasn't run yet" : why === "unconfined" ? "Files can't be protected here, and this code hasn't been approved: it hasn't run yet" : "This board came from a file you brought in: its code hasn't run yet";
+    $("runpaused").title = why === "unconfined" && usesFallback ? "This board uses a fallback runtime. Approve its code to run it." : why === "stopped" ? "This board's code was stopped the last time it ran: it hasn't run yet" : why === "unconfined" ? "Files can't be protected here, and this code hasn't been approved: it hasn't run yet" : "This board came from a file you brought in: its code hasn't run yet";
     $("runpaused").hidden = !any;
   }
   async function gateSync(d: BoardDoc, order: CodeCell[], by: "person" | "elsewhere" | "load") {
     const cells = withPreviews(d, order, byPage), mode = d.mode ?? "python", gate = host.codeGate;
     let digest: string | null = null;
     if (gate) {
+      const fallback = usesFallback;
       const g = ++gateGen, before = decided, empty = !order.length && !runnableOf(d)?.length;
       let settle!: (x: Decision) => void;
       decided = new Promise<Decision>((r) => (settle = r));
@@ -554,14 +559,24 @@ export function mountBoard(root: HTMLElement, host: BoardHost) {
           if (shippedDigest.digest === digest) allowOnce(digest);
         }
         const prev = await before;
-        if (by === "person" && !confinedNow() && (prev.empty || mayRun(prev.digest))) { if (approve(digest)) gate.approved?.(); }
+        if (by === "person" && !confinedNow(fallback) && (prev.empty || mayRun(prev.digest))) { if (approve(digest)) gate.approved?.(); }
       } finally { settle({ digest, empty }); }
       if (g !== gateGen || destroyed) return;
       shownDigest = digest;
       lastIds = cells.map((x) => x.id);
       const any = order.length > 0 || !empty;
-      if (stoppedHere) return holdCode("stopped", any);
-      if (!confinedNow() && !mayRun(digest)) return holdCode("unconfined", any);
+      const sameBoard = codeEpoch === board.epoch;
+      codeEpoch = board.epoch;
+      if (stoppedHere || (!confinedNow() && !mayRun(digest))) {
+        // On a write to this board, keep the last outputs and the cells to
+        // diff against on approval. Never sync held code. Retire a language
+        // when its last item goes, even if there's no Run button left.
+        if (code) {
+          code.hold(sameBoard && !stoppedHere ? order : []);
+          board.setCode(board.code);
+        }
+        return holdCode(stoppedHere ? "stopped" : "unconfined", any);
+      }
       if (paused) { paused = false; $("runpaused").hidden = true; }
     } else if (paused) { $("runpaused").hidden = !order.length; return; }
     // (a board of questions only, their checks its only code: given too, so its digest is the engines')
@@ -584,6 +599,12 @@ export function mountBoard(root: HTMLElement, host: BoardHost) {
     if (!isBoard(d)) throw new Error("board: a document needs nodes (or pages of them)");
     // (only data: whatever it came from, REACT-XSS)
     d = cleanDoc(d);
+    const order = codeOrder(d);
+    const fallback = isFallbackMode(d.mode) || order.some((c) => isFallbackMode(c.mode));
+    if (host.fallbacks && (host.fallbacks.enabled || fallback)) {
+      fallbacksHere = await host.fallbacks.available();
+      if (over()) return false;
+    }
     await images.absorb(d, docPixels);
     if (over()) return false;
     await images.ensure(Object.keys(d.images ?? {}));
@@ -647,15 +668,18 @@ export function mountBoard(root: HTMLElement, host: BoardHost) {
       if (old?.points && still(e.from) && still(e.to)) { e.points = old.points; e.lx = old.lx; e.ly = old.ly; }
     }
     // code items: their places in the reading order; the engine runs what changed
-    const order = codeOrder(d);
     const nth = new Map(order.map((c, i) => [c.id, i + 1]));
     // (the board's items are the page's: their cells, by their ids on it)
     cellOf = new Map(order.filter((c) => c.page === pageIx).map((c) => [c.item, c.id]));
     for (const it of items) if (it.code !== undefined) it.order = nth.get(cellOf.get(it.id) ?? it.id);
     if (!view) for (const c of order) if (c.id !== c.item) byPage.add(c.item);
     // (the code given to run, unless it waits for the person's "Run this board's code": capability.ts)
-    if (!view) gating = gateSync(d, order, by);
-    for (const b of root.querySelectorAll<HTMLButtonElement>("[data-sbb=lang] button")) b.setAttribute("aria-pressed", String(b.dataset.mode === (d.mode ?? "python")));
+    if (!view) {
+      usesFallback = fallback && fallbacksHere;
+      if (fallback && !fallbacksHere) engine()?.refuseUnavailable(order, d.mode ?? "python");
+      gating = gateSync(d, order, by);
+    }
+    showLanguage(d.mode ?? "python");
     // (the toolbar's Code: the board's language; its tool's title reads it
     // when the toolbar's menu is drawn, UI-231-1, and what is drawn already,
     // the button and an open menu's row (on document.body), is told now)
@@ -783,7 +807,9 @@ export function mountBoard(root: HTMLElement, host: BoardHost) {
     const mine: CheckSig = { page, id, sig: checkSig(doc!, page, id, false), done: false };
     checkSigs.set(key, mine);
     redraw().catch(fail);
-    const done = await c.exclusive(mode, async (ops) => {
+    // A refused Check never touches the interpreter or needs a refresh.
+    const refused = isFallbackMode(mode) && { outcome: "error" as const, message: "The check failed: Checks need a Python or Sage board.", hints: [] };
+    const done = refused || await c.exclusive(mode, async (ops) => {
       const reset = async (within: number) => {
         if (!dirty.has(mode)) return true;
         const ok = within > 0 && (await ops.refresh(Math.min(REFRESH_MS, within)));
@@ -992,7 +1018,7 @@ export function mountBoard(root: HTMLElement, host: BoardHost) {
   // (a reader's choice, or their asking for the options again: bound to the
   // question as it is now and to their words, as a host's decision is;
   // Something else, their own words chosen, to the question only, as it
-  // stands while they write them: astra's CORR-548-1)
+  // stands while they write them: the correctness review's CORR-548-1)
   board.onChoose = (id) => {
     const page = pageIx + 1, key = askKey(page, id);
     if (!doc || viewing) return;
@@ -1068,7 +1094,17 @@ export function mountBoard(root: HTMLElement, host: BoardHost) {
   let code: BoardCodes | null = null;
   function engine(): BoardCodes | null {
     if (code || !host.code) return code;
-    const c = (code = new BoardCodes((mode) => host.code!(doc!, mode)));
+    const c = (code = new BoardCodes((mode) => {
+      const e = host.code!(doc!, mode);
+      // A dependent can become ready while a different board's digest is
+      // being computed. An approval for the old cells cannot authorize it.
+      if (host.codeGate && isFallbackMode(mode)) e.fallbackDigest = async () => {
+        const decision = gating;
+        await decision;
+        return decision === gating && !paused && !destroyed ? shownDigest : null;
+      };
+      return e;
+    }, () => fallbacksHere, () => !!doc && asksOf(doc).some(({ ask }) => !!ask.check)));
     c.onChange = () => { board.codeStates(); relayout(); drawer?.changed(); stoppedNow(["interrupted"]); };
     c.onRan = (ids) => { keepPreviews(c, ids).catch((e) => console.warn("board: previews:", e)); };
     // (a language's sync held at the gate: its interpreter turned out unconfined, the code not approved)
@@ -1101,7 +1137,7 @@ export function mountBoard(root: HTMLElement, host: BoardHost) {
       }
       say(note);
     };
-    const codeHost: CodeHost = { highlight: (s, id) => c.highlight(s, cell(id)) ?? escapeHtml(s), output: (id, copy) => c.output(cell(id), copy), state: (id) => c.state(cell(id)), run: (id) => { c.run([cell(id)]); } };
+    const codeHost: CodeHost = { highlight: (s, id) => c.highlight(s, cell(id)) ?? escapeHtml(s), output: (id, copy) => c.output(cell(id), copy), state: (id) => c.state(cell(id)), run: runItem };
     // (an interpreter ready later, made as its language's items came: their
     // code shown again, highlighted now, UI-C5A-1)
     c.onReady = () => { if (code === c && board.code === codeHost) { board.setCode(codeHost); relayout(); } };
@@ -1354,10 +1390,10 @@ export function mountBoard(root: HTMLElement, host: BoardHost) {
   const back = () => (at > -1 ? step(at - 1) : pageIx > 0 ? page(pageIx - 1, true) : undefined);
   // The reader's moves (the arrows, keys, the page picker), one after
   // another: one asked for while a page is still being drawn is made from
-  // where that page lands, never from the old page's step (astra's
+  // where that page lands, never from the old page's step (the correctness review's
   // UI-118-1); one still waiting as another document loads (or a file is
   // opened, or dropped) is dropped, and a new document's moves don't wait
-  // for the last one's (astra, on 3df6006)
+  // for the last one's (the correctness review, on 3df6006)
   let moving: Promise<unknown> = Promise.resolve(), waiting = 0, movesOf = 0;
   function go(move: () => unknown) {
     const g = loadGen;
@@ -1410,6 +1446,7 @@ export function mountBoard(root: HTMLElement, host: BoardHost) {
     const l = $("pagelist"), open = l.hidden;
     l.hidden = !open;
     $("pageitem").setAttribute("aria-expanded", String(open));
+    fitMenu($("menu"));
   };
   // (on a narrow phone, ⤢ is in ⋯ instead, with its key, 0)
   $("fititem").onclick = () => board.focus();
@@ -1558,7 +1595,12 @@ export function mountBoard(root: HTMLElement, host: BoardHost) {
     input.onblur = () => finish(true);
   };
   editor.onSettled = () => { if (relayoutHeld) { relayoutHeld = false; relayout(); } };
-  editor.onRun = (id) => { if (paused) return resumeCode(); code?.run([cell(id)]); };
+  async function runItem(id: string) {
+    const decision = gating;
+    await decision;
+    if (decision === gating && !paused && !destroyed) await code?.run([cell(id)]);
+  }
+  editor.onRun = (id) => { if (paused && !usesFallback) return resumeCode(); runItem(id); };
   editor.highlight = (id) => { const c = code; return c && c.highlight("", cell(id)) !== null ? (src: string) => c.highlight(src, cell(id))! : null; };
   // (Tab's completions, from the interpreter of the code's language, as the notebook's; and the host's function search)
   editor.complete = (mode, before) => code?.complete(mode as BoardMode, before) ?? Promise.resolve(null);
@@ -1714,7 +1756,25 @@ export function mountBoard(root: HTMLElement, host: BoardHost) {
         if (r.left < 8) m.style.right = `${right - (8 - r.left)}px`;
         else if (r.right > innerWidth - 8) m.style.right = `${right + (r.right - (innerWidth - 8))}px`;
       }
+      fitMenu(m);
+      // (opened again, from its top: not where it was scrolled to last time)
+      if (open) m.scrollTop = 0;
     };
+  }
+  // (and in a short board (a phone on its side, a notice above the board) no taller than the board below the bar: the
+  //  board clips what is past its foot, so the menu scrolls instead, its last item reachable, #6267. Measured again as
+  //  ⋯'s Page list opens or closes; while the menu scrolls, the list is a part of it, not a second scroller inside it,
+  //  so its last page is reached by the menu's one scroll)
+  function fitMenu(m: HTMLElement) {
+    const at = m.scrollTop;
+    m.style.maxHeight = ""; m.style.overflowY = ""; m.classList.remove("sbb-menu-fit");
+    if (m.hidden) return;
+    const r = m.getBoundingClientRect(), foot = Math.min(innerHeight, (m.closest(".sbb") ?? root).getBoundingClientRect().bottom) - 8;
+    if (r.bottom <= foot) return;
+    // (max-height is the content box's where the menu's box-sizing is content-box: its padding and border off it)
+    const cs = getComputedStyle(m), edges = cs.boxSizing === "border-box" ? 0 : r.height - parseFloat(cs.height);
+    m.style.maxHeight = `${Math.max(80, foot - r.top - edges)}px`; m.style.overflowY = "auto"; m.classList.add("sbb-menu-fit");
+    m.scrollTop = at;
   }
   // (at the Help dialog's foot (⋯, Help), out of the way, as William asked: which Sagebrush runs this board's code, as text,
   // asked each time: the engine that runs it may be chosen, or change, after
@@ -1791,9 +1851,24 @@ export function mountBoard(root: HTMLElement, host: BoardHost) {
     if (!(await host.examples?.panel())) say("The examples aren't available here.");
   };
   $("tidy").onclick = () => inEdit() && editor.commit((d) => { const p = pageOf(d, pageIx); Object.assign(p, tidy(p)); });
-  // the language of the board's code (one per board): Python or Sage
-  for (const b of root.querySelectorAll<HTMLButtonElement>("[data-sbb=lang] button")) {
-    b.onclick = () => inEdit() && editor.commit((d) => { const m = b.dataset.mode; if (m === "sage" || m === "magma" || m === "matlab") d.mode = m; else delete d.mode; });
+  // As in the notebook, a saved fallback language can be seen and switched away from
+  // with the preference off. The next ordinary board loses the extra choices again.
+  function showLanguage(mode: BoardMode) {
+    const menu = $("lang"), offer = fallbacksHere && (host.fallbacks?.enabled || isFallbackMode(mode));
+    for (const m of ITEM_MODES) {
+      let b = menu.querySelector<HTMLButtonElement>(`[data-mode="${m}"]`);
+      if (isFallbackMode(m) && !offer) { b?.remove(); continue; }
+      if (!b) {
+        if (m !== "cpython" && m !== "gnur") continue;
+        b = document.createElement("button");
+        b.dataset.mode = m;
+        b.textContent = FALLBACK_MODES[m].label;
+        b.title = FALLBACK_TITLES[m];
+        menu.append(b);
+      }
+      b.setAttribute("aria-pressed", String(m === mode));
+      b.onclick = () => inEdit() && editor.commit((d) => { if (m === "python") delete d.mode; else d.mode = m; });
+    }
   }
   $("pgprev").onclick = () => go(() => page(pageIx - 1));
   $("pgnext").onclick = () => go(() => page(pageIx + 1));
@@ -2031,7 +2106,7 @@ export function mountBoard(root: HTMLElement, host: BoardHost) {
     writtenHere = host.store?.writtenHere?.(false) ?? false;
     // (another document: what the last one was still drawing (a page, an
     // edit) not shown over it, its reader's moves dropped, as for a load;
-    // astra, on 3df6006)
+    // the correctness review, on 3df6006)
     loadGen++;
     pageGen++;
     await editor.commit((cur) => { for (const k of Object.keys(cur)) delete (cur as any)[k]; Object.assign(cur, d); }, false, true, "page", "elsewhere");
@@ -2097,7 +2172,7 @@ export function mountBoard(root: HTMLElement, host: BoardHost) {
     say("This board's code waits for Run again.");
   };
   // (what is being written kept first, and kept by the host: else this board stays, nothing uploaded
-  // and why said, as New board's (astra's CORR-4B3-2))
+  // and why said, as New board's (the correctness review's CORR-4B3-2))
   async function uploadToHost(files: File[]) {
     await editor.keepWriting();
     elsewhereNot("Not uploaded", async () => {
@@ -2720,10 +2795,10 @@ export function mountBoard(root: HTMLElement, host: BoardHost) {
     board,
     bench,
     /** What is being written where it is, ended and kept in the document (the host saves it): before
-     * the host leaves the board, whichever way (astra's CORR-BCD-1). */
+     * the host leaves the board, whichever way (the correctness review's CORR-BCD-1). */
     keepWriting: () => editor.keepWriting(),
     writing: () => editor.writing,
-    /** Nothing written or changed by the person while the page makes where it goes (astra's CORR-134-1). */
+    /** Nothing written or changed by the person while the page makes where it goes (the correctness review's CORR-134-1). */
     freeze: (on: boolean) => editor.holdForLeaving(on),
     /** The board's title made `t` if it is `was` (its file renamed by the
      * page, CORR-0B0-2): saved as a change of this page's, not a step to undo. */
@@ -2822,9 +2897,11 @@ export function mountBoard(root: HTMLElement, host: BoardHost) {
       ...(/^(127\.0\.0\.1|localhost)$/.test(globalThis.location?.hostname ?? "") ? { personEditForTests: (f: (d: BoardDoc) => void) => editor.commit(f) } : {}),
       /** Run code items (all when none are given), then what depends on them; resolves to outputs(). */
       run: async (ids?: string[]) => {
-        await gating;
-        const c = engine();
-        if (c) { await c.idle(); await (ids ? c.run(ids) : c.runAll()); }
+        const decision = gating;
+        await decision;
+        const c = code;
+        if (c) await c.idle();
+        if (c && decision === gating && !paused && !destroyed) await (ids ? c.run(ids) : c.runAll());
         return outputs();
       },
       /** Code items in reading order: their state ("" when up to date, or queued, running, stale, error, cancelled) and output as text, after what was asked for has run. */

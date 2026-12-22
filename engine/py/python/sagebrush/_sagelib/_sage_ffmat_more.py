@@ -695,6 +695,8 @@ class FFMatrixMethods:
         if not self.is_square():
             raise TypeError("self must be square")
         out = []
+        if hasattr(self._base, "_split_eigenvalues"):
+            return self._base._split_eigenvalues(self.charpoly())
         for g, e in self.charpoly().factor():
             if g.degree() != 1:
                 raise NotImplementedError(what)
@@ -817,7 +819,7 @@ class FFMatrixMethods:
         """
         return self._eigenspaces("left")
 
-    def LU(self, pivot=None, format="plu"):
+    def LU(self, *args, **kwds):
         """(P, L, U) with self = P L U: L unit lower triangular, U in echelon
         form. Over a finite field Sage pivots on the first nonzero entry of
         each column (pivot='nonzero'); format='compact' gives (perm, M), L
@@ -831,6 +833,25 @@ class FFMatrixMethods:
             [1 0], [0 1], [0 1]
             )
         """
+        if getattr(self._base, "_numeric", False):
+            import sys
+            _sage_rdf = sys.modules.get("_sage_rdf")
+            if _sage_rdf is not None and (self._base is _sage_rdf.RDF or self._base is _sage_rdf.CDF):
+                # (LAPACK's partial pivoting, as Sage's RDF and CDF LU, which
+                # takes no arguments, not even pivot=None or format='plu': the
+                # first nonzero pivot of the field's elimination lost an
+                # entry of [[1e-20, 1], [1, 1]] in P L U)
+                if args:
+                    raise TypeError("LU() takes exactly 0 positional arguments (%d given)" % len(args))
+                if kwds:
+                    raise TypeError("LU() got an unexpected keyword argument '%s'" % next(iter(kwds)))
+                return _sage_rdf._LU(self)
+
+        def LU(pivot=None, format="plu"):
+            return pivot, format
+        pivot, format = LU(*args, **kwds)
+        if getattr(self._base, "_numeric", False):
+            raise TypeError("base ring of the matrix must be exact, not %s" % (self._base,))
         if pivot == "partial":
             raise TypeError("cannot take absolute value of matrix entries, try 'pivot=nonzero'")
         if pivot not in (None, "nonzero"):
@@ -936,6 +957,8 @@ class FFMatrixMethods:
         try:
             ev = self._split_eigenvalues("")
         except NotImplementedError:
+            if hasattr(self._base, "_split_eigenvalues"):
+                raise
             raise RuntimeError("Some eigenvalue does not exist in %r." % self._base)
         zero, one = self._base.zero(), self._base.one()
         J = [[zero] * n for _ in range(n)]

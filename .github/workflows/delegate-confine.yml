@@ -43,9 +43,16 @@ jobs:
       - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4.3.0
         with:
           version: 11
+      - name: the Node version, this checkout's .node-version, else (a commit from before it) the fallback
+        id: node
+        shell: bash
+        run: |
+          if [ -f .node-version ]; then v=$(cat .node-version); else v=24.22.3; fi
+          [[ "$v" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "::error::not one exact Node version: $v"; exit 1; }
+          echo "node=$v" >> "$GITHUB_OUTPUT"
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
-          node-version: 24
+          node-version: ${{ steps.node.outputs.node }}
       # (the four modules from their published pins)
       - uses: ./.github/actions/wasm-modules
         with:

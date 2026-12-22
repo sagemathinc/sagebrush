@@ -256,7 +256,6 @@ numpy.nanstd
 numpy.nanvar
 numpy.ndarray
 numpy.negative
-numpy.nextafter
 numpy.not_equal
 numpy.number
 numpy.polynomial.Chebyshev
@@ -345,7 +344,7 @@ scipy.integrate.RK45
 scipy.integrate.nquad
 scipy.integrate.tplquad
 scipy.io.MatReadError
-scipy.io.whosmat
+scipy.io.wavfile.WavFileWarning
 time.asctime
 time.ctime
 time.gmtime

@@ -58,7 +58,10 @@
         // (no storage: gone for this page only)
       }
     });
-    bar.append(text, more, close);
+    // (never printed: a page printed or saved as a PDF shows its content, not the site's notice, and keeps no room for it)
+    const print = document.createElement("style");
+    print.textContent = "@media print{#sb-alpha-banner{display:none!important}:root{--sb-alpha-banner:0px!important}}";
+    bar.append(text, more, close, print);
     document.body.append(bar);
     // (a window too narrow for the sentence on one line, a phone's or a half screen's: the short form, the link
     // itself, so the notice keeps to one line; the whole sentence stays its title and what a screen reader says.

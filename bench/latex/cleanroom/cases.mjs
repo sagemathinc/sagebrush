@@ -252,6 +252,44 @@ const G_WRAP_FIRST_WORD = String.raw`
 @misc{wa, key = {wa}, note = {${"é"} ${"x".repeat(78)}}}
 @misc{wb, key = {wb}, note = {${"漢"} ${"x".repeat(75)}}}
 `;
+// (#5733: an @string keeps the spaces at its ends, so they survive "#"; spaces from pieces side by side are one; a
+//  field's own ends are trimmed. White space is space, tab, CR and LF only, after a title's ":" too; an @string's
+//  own name in its definition is empty; a macro name folds A-Z only)
+const G_STRING_SPACES = String.raw`
+@string{label = "Prefix "}
+@string{lead = "  Lead"}
+@string{both = "  Mid   dle  "}
+@string{sp = " "}
+@string{chain = label # "Chained "}
+@misc{x, title = label # "Suffix"}
+@misc{y, title = "A" # lead}
+@misc{z, title = "A" # both # "B"}
+@misc{w, title = both}
+@misc{v, title = "A" # sp # sp # "B"}
+@misc{u, title = " Q " # " R "}
+@misc{t, title = {  S  } # label}
+@misc{s, title = label}
+@misc{r, title = "X" # {   } # "Y"}
+@misc{q, title = chain # "End"}
+@misc{p, title = "Pre" # sp, note = sp # "Post"}
+@string{self = " "}
+@string{self = self # "Suffix"}
+@string{self2 = "X"}
+@string{self2 = "Q" # self2 # " Z"}
+@misc{o, title = "A" # self, note = "B" # self2}
+@string{nbsp = "${"\u00a0"}"}
+@string{thin = "${"\u2009"}"}
+@misc{n, title = "A" # nbsp # "B", note = "${"\u00a0"}C${"\u00a0\u00a0"}D${"\u00a0"}"}
+@misc{m, title = "A" # thin # "B", note = "C" # thin # " " # thin # "D"}
+@misc{l, title = "A${"\t\r\n"}B", note = "C${"\v\f"}D"}
+@string{CAF${"\u00c9"} = "Alpha"}
+@string{caf${"\u00e9"} = CAF${"\u00c9"} # "Beta"}
+@string{Mx = "One"}
+@string{mX = MX # "Two"}
+@misc{k, title = caf${"\u00e9"}, note = caf${"\u00c9"} # mx}
+@misc{j, title = "Title:" # nbsp # "Second Word", note = "Note:${"\u2009"}Third Word"}
+@misc{i, title = "Title:${"\v"}Second Word", note = "Note:" # sp # "Third Word"}
+`;
 export const BIB = [
   { id: "all-types", bib: ALL_TYPES, cite: ["*"] },
   { id: "all-types-cited-order", bib: ALL_TYPES, cite: ["unpub", "art", "proc", "book", "misc"] },
@@ -272,6 +310,7 @@ export const BIB = [
   { id: "sort-special-groups", bib: G_SORT_SPECIAL_GROUPS, cite: ["*"] },
   { id: "name-and-wrap-boundaries", bib: G_NAME_AND_WRAP_BOUNDARIES, cite: ["*"] },
   { id: "wrap-first-word", bib: G_WRAP_FIRST_WORD, cite: ["*"] },
+  { id: "string-spaces", bib: G_STRING_SPACES, cite: ["*"] },
 ];
 
 // ---- \the of a dimension: TeX's own printing of a value in pt, for values given exactly in scaled points (sp, 2^-16 pt),

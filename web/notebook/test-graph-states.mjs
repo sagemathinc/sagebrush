@@ -1,7 +1,7 @@
 // ci: web-runner order=409 runner=bun chrome
 // graph()'s states (the notebook_graph agent tool) without the reactive scheduler, in headless Chromium through the
-// real notebook component and the real WorkerKernel (a stand-in worker): an R notebook (never reactive) and a Python
-// notebook with the reactive notebook off. A cell never run is "not run" (#4169: it was "ok", the prompt [ ]), and
+// real notebook component and the real WorkerKernel (a stand-in worker): an R notebook and a Python notebook, each
+// with the reactive notebook off. A cell never run is "not run" (#4169: it was "ok", the prompt [ ]), and
 // a cell whose output was loaded from a file, not computed by this interpreter, too (on the full page, staleOnLoad, it
 // is "stale", as its cell is marked); one that ran is "ok", one that raised "failed", one stopped "interrupted", as the
 // reactive notebook's scheduler reports them, also after switching to another notebook and back (#8719 review); a
@@ -11,6 +11,7 @@ import { spawn } from "node:child_process";
 import { copyFileSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { CHROME_START_MS, devtoolsPort } from "../test-port.mjs";
 
 const here = new URL(".", import.meta.url).pathname, web = join(here, "..");
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -34,9 +35,7 @@ try {
     return f ? new Response(Bun.file(join(site, f)), { headers: { "content-type": f.endsWith(".html") ? "text/html" : f.endsWith(".css") ? "text/css" : "text/javascript" } }) : new Response(null, { status: 404 });
   } });
   chrome = spawn(process.env.CHROME ?? "chromium", ["--headless", "--no-sandbox", "--remote-debugging-port=0", `--user-data-dir=${profile}`, "about:blank"], { stdio: "ignore", detached: true });
-  let port;
-  for (let i = 0; i < 200 && !port; i++) { try { port = readFileSync(join(profile, "DevToolsActivePort"), "utf8").split("\n")[0]; } catch { await sleep(50); } }
-  if (!port) throw new Error("no DevTools port");
+  const port = await devtoolsPort(profile, CHROME_START_MS, { child: chrome });
   const targets = await (await fetch(`http://127.0.0.1:${port}/json`, { signal: AbortSignal.timeout(5000) })).json();
   ws = new WebSocket(targets.find((t) => t.type === "page").webSocketDebuggerUrl);
   await Promise.race([new Promise((ok, no) => { ws.onopen = ok; ws.onerror = no; }), sleep(5000).then(() => { throw new Error("DevTools socket timeout"); })]);
