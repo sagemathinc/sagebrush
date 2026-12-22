@@ -49,6 +49,12 @@ test("a loop over a range keeps the range's class", () => {
     "for x = uint8(5):-2:1, disp(x), end",
     "s = 0; for x = 0:0.25:1, s = s + x; end, disp(s), for x = true:2, disp(class(x)), end",
   ]), ["int8", "int8", "127", "int8", "a", "b", "c", "single", "single", "5", "3", "1", "2.5000", "double", "double"]);
+  // (a datetime or duration array too, a column at a time)
+  assert.deepEqual(run([
+    "for d = datetime(2020,1,1):datetime(2020,1,3), disp(day(d)), end",
+    "for d = hours([1 2; 3 4]), disp(hours(d)'), end, for d = hours(1):hours(1):hours(2), disp(hours(d)), end",
+    "try, for k = 1:{2}, end, catch e, disp(e.message), end",
+  ]), ["1", "2", "3", "1 3", "2 4", "1", "2", "Expected a numeric value, not cell."]);
 });
 
 test("colon: scalar real operands in the class's range; an empty operand; equal end points", () => {
@@ -75,6 +81,18 @@ test("& and | short-circuit in the conditions of if and while, and nowhere else"
     "try, x = true | error('evaluated'); catch e, disp(e.message), end",
     "if [] | 1, disp('no'), else, disp('empty is false'), end",
   ]), ["or", "and", "empty", "3", "both", "not all", "evaluated", "empty is false"]);
+  // (nested too, and a function that sees the caller's variables sees them)
+  assert.deepEqual(run([
+    "if true | error('1') | error('2'), disp('chain'), end, if 1 & 0 & error('3'), else, disp('chain and'), end",
+    "if (true | error('4')) && ~(false & error('5')), disp('nested'), end",
+    "if [1 0] & [1 1] | [0 1], disp('elements'), end, if ([0 0] & 1) | [1 1], disp('no scalar'), end",
+    "f(1)",
+    "function f(n)",
+    "if nargin == 1 & exist('n', 'var'), disp('exists'), end",
+    "if nargin > 1 | exist('n', 'var'), disp('exists or'), end",
+    "k = 0; while k < 3 & exist('k', 'var') | k < 1, k = k + 1; end, disp(k)",
+    "end",
+  ]), ["chain", "chain and", "nested", "elements", "no scalar", "exists", "exists or", "3"]);
 });
 
 test("varargin: 0-by-0 without more arguments, and in anonymous functions; an anonymous function giving a text", () => {

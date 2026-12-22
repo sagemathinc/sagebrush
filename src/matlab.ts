@@ -1693,7 +1693,7 @@ class Emitter {
         // (a loop that never runs leaves its variable empty)
         const t = this.fresh();
         this.emit(`${t} = ${it}`);
-        this.emit(`${pyName(v)} = _m.empty()`);
+        this.emit(`${pyName(v)} = _m.EMPTY`);
         this.afterAssign(v, scope);
         this.emit(`for ${pyName(v)} in ${t}:`);
         this.indent(() => {
@@ -1778,12 +1778,38 @@ class Emitter {
   }
 
   cond(e: Expr, scope: Scope): string {
-    if (e.k === "bin" && (e.op === "&&" || e.op === "||")) return this.expr(e, scope);
-    if (e.k === "bin" && (e.op === "&" || e.op === "|") && !isPlain(e.r)) {
-      // (in a condition, & and | short-circuit as && and || do, as if's page says)
-      return `_m.cond_${e.op === "&" ? "and" : "or"}(${this.expr(e.l, scope)}, lambda: ${this.expr(e.r, scope)})`;
+    if (e.k === "bin" && (e.op === "&&" || e.op === "||")) return this.binExpr(e, scope, true);
+    if (e.k === "bin" && (e.op === "&" || e.op === "|")) return this.condChain(e, scope, true);
+    return `_m.cond(${this.condValue(e, scope)})`;
+  }
+
+  /** an operand of a condition's operators: an & or | in it short-circuits too, however the operators nest */
+  condValue(e: Expr, scope: Scope, logical = false): string {
+    if (e.k === "bin" && (e.op === "&&" || e.op === "||")) return this.binExpr(e, scope, true);
+    if (e.k === "bin" && (e.op === "&" || e.op === "|")) return this.condChain(e, scope, false);
+    if (e.k === "un" && (e.op === "~" || e.op === "!")) return `_m.not_(${this.condValue(e.e, scope)})`;
+    return logical ? this.logicalOperand(e, scope) : this.expr(e, scope);
+  }
+
+  /** a chain of & (or of |) in a condition, where they short-circuit as && and || do (if's and while's pages): one
+   * flat Python and (or or), each step tested inline as most operands are true or false. No lambda holds the right
+   * operand: it would see its own locals() (exist('x', 'var')) and slow every variable it names. top: the chain is
+   * the whole condition, else its value goes on to another operator */
+  condChain(e: BinExpr, scope: Scope, top: boolean): string {
+    const rest: Expr[] = [];
+    let x: Expr = e;
+    while (x.k === "bin" && x.op === e.op) { rest.push(x.r); x = x.l; }
+    const t = this.fresh(), and = e.op === "&";
+    const parts: string[] = [];
+    let v = this.condValue(x, scope);
+    for (let r = rest.pop(); r; r = rest.pop()) {
+      parts.push(and
+        ? `(${t} := ${v}) is not False and (${t} is True or not _m.decides_and(${t}${top ? "" : ", True"}))`
+        : `(${t} := ${v}) is True or ${t} is not False and _m.decides_or(${t})`);
+      v = `_m.${and ? "and_" : "or_"}(${t}, ${this.condValue(r, scope)})`;
     }
-    return `_m.cond(${this.expr(e, scope)})`;
+    parts.push(top ? `_m.cond(${v})` : v);
+    return `(${parts.join(and ? " and " : " or ")})`;
   }
 
   iterable(e: Expr, scope: Scope): string {
@@ -2064,18 +2090,20 @@ class Emitter {
    * ((_ch := a), (_ch := plus(_ch, b)), ...)[-1], evaluated left to right as MATLAB does, so neither this emitter nor
    * the Python compiler nests once per operator.  Each step reads _ch before it evaluates its right operand, so a
    * chain inside a right operand, which sets _ch too, leaves the outer step's value alone. */
-  binExpr(e: BinExpr, scope: Scope): string {
+  binExpr(e: BinExpr, scope: Scope, inCond = false): string {
     const spine: BinExpr[] = [];
     let x: Expr = e;
-    while (x.k === "bin") { spine.push(x); x = x.l; }
+    // (inCond: in a condition, whose & and | condValue gives)
+    while (x.k === "bin" && !(inCond && (x.op === "&" || x.op === "|"))) { spine.push(x); x = x.l; }
     const logical = (n: BinExpr) => n.op === "&&" || n.op === "||";
+    const operand = (a: Expr) => (inCond ? this.condValue(a, scope, true) : this.logicalOperand(a, scope));
     const step = (n: BinExpr, l: string) => {
-      const r = logical(n) ? this.logicalOperand(n.r, scope) : this.expr(n.r, scope);
+      const r = logical(n) ? operand(n.r) : this.expr(n.r, scope);
       if (n.op === "&&") return `(_m.sc(${l}) and _m.sc(${r}))`;
       if (n.op === "||") return `(_m.sc(${l}) or _m.sc(${r}))`;
       return `_m.${OP_FN[n.op]}(${l}, ${r})`;
     };
-    const first = logical(spine[spine.length - 1]) ? this.logicalOperand(x, scope) : this.expr(x, scope);
+    const first = logical(spine[spine.length - 1]) ? operand(x) : this.expr(x, scope);
     if (spine.length <= CHAIN_FLAT) {
       let s = first;
       for (let i = spine.length - 1; i >= 0; i--) s = step(spine[i], s);
@@ -2393,11 +2421,6 @@ class Emitter {
 function isNullLiteral(e: Expr): boolean {
   if (e.k === "str") return !e.dq && e.v === "";
   return e.k === "matrix" && !e.cell && (e.rows.length === 0 || (e.rows.length === 1 && e.rows[0].length === 1 && isNullLiteral(e.rows[0][0])));
-}
-
-/** whether evaluating e can neither fail nor do anything: a number or a text */
-function isPlain(e: Expr): boolean {
-  return e.k === "num" || e.k === "str";
 }
 
 function freeNames(e: Expr, out: Set<string>) {

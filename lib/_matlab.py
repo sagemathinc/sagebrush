@@ -1854,6 +1854,8 @@ def colon(a, b, c=None):
         if type(v) is float:
             ops.append(v)
             continue
+        if not _isnumlike(v):
+            _scalar(v)  # (its error)
         A = _farr(v)
         if A.size > 1 or A.dtype.kind == "c":
             raise _err("Colon operands must be real scalars.", "MATLAB:colon:nonScalarOperand")
@@ -1933,6 +1935,11 @@ def columns(v):
         return
     if t is Sparse:
         yield from _sp.columns(v)
+        return
+    if isinstance(v, ValueObj):
+        # (for d = t1:t2, a value class's range or array)
+        for j in range(ncol):
+            yield v._like(v.a[j * r:(j + 1) * r].copy(), (r, 1))
         return
     yield v
 
@@ -2827,21 +2834,20 @@ def missing_arg():
     return _err("Not enough input arguments.", "MATLAB:minrhs")
 
 
-def empty():
-    """what a loop that never runs leaves in its variable"""
-    return _empty_double()
+# (what a loop that never runs leaves in its variable: one array for all, as an array without elements has none to
+# change in place, and a loop inside another shouldn't make one each time)
+EMPTY = _empty_double()
 
 
-def cond_and(a, b):
-    """a & b as a condition: b, a function giving it, not evaluated when a already decides"""
-    if _isnumlike(a) and _numel(a) and not cond(a):
-        return False
-    return cond(and_(a, b()))
+def decides_and(v, one=False):
+    """whether v, the left operand of & in a condition, decides it, so the right one is not evaluated (one: the & is an
+    operand itself, where only a scalar settles every element)"""
+    return _isnumlike(v) and (_numel(v) == 1 if one else _numel(v) > 0) and not cond(v)
 
 
-def cond_or(a, b):
-    """a | b as a condition: b, a function giving it, not evaluated when a already decides"""
-    return True if _isnumlike(a) and _numel(a) and cond(a) else cond(or_(a, b()))
+def decides_or(v):
+    """whether v, the left operand of | in a condition, decides it"""
+    return _isnumlike(v) and _numel(v) > 0 and cond(v)
 
 
 def switch_value(v):
