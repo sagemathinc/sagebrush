@@ -128,6 +128,7 @@ test("NumPy functions that give a wrong value for a numpy.matrix: the ndarray's 
   assert.equal(of("np.vdot(m, m)"), "30"); // (NumPy 2.5.1: [[1]])
   assert.equal(of("np.roll(m, 1)"), "[[4, 1], [2, 3]]"); // (NumPy 2.5.1: [[1, 2], [3, 4]])
   assert.equal(of("np.ediff1d(m)"), "[[1, 1, 1]]"); // (NumPy 2.5.1: [])
+  assert.equal(of("np.apply_along_axis(sum, 0, m)"), "[[4, 6]]"); // (NumPy 2.5.1: [[1, 2], [3, 4]])
   assert.equal(of("np.append(m, m)"), "[[1, 2, 3, 4, 1, 2, 3, 4]]"); // (NumPy 2.5.1: ValueError)
   assert.equal(of("np.concatenate([m, m], axis=None)"), "[[1, 2, 3, 4, 1, 2, 3, 4]]"); // (NumPy 2.5.1: ValueError)
 });
