@@ -46,7 +46,10 @@ const LATEX = LATEX_MODE !== "0";
 // (the editor is on wherever a build has it: no host list (William, Nov 2 2026: "include the latex editor
 //  everywhere"; Dec 17: "the latex editor and examples are always available ... I have no idea why one would want to
 //  hide either ever"); SAGEBRUSH_LATEX_PREVIEW=0 still builds without it)
-const LATEX_DEFINE = LATEX ? { __SB_LATEX__: "true", __SB_LATEX_TEST__: String(LATEX_MODE === "test") } : { __SB_LATEX__: "false" };
+// (__SB_TEX_EDITOR__: whether this build has the editor's page, for a bundle that hasn't the editor itself but gives a
+//  .tex file's address (web/workspace/entry-url.ts) or opens one from its file panel: a board, the paired agent)
+const BOARD_TEX = String(LATEX);
+const LATEX_DEFINE = { __SB_TEX_EDITOR__: BOARD_TEX, ...(LATEX ? { __SB_LATEX__: "true", __SB_LATEX_TEST__: String(LATEX_MODE === "test") } : { __SB_LATEX__: "false" }) };
 // The browser tests' seams in the workspace's own code (web/workspace/api.ts: __sbTestHeadless, the notebook journal
 // write test's W13b-c): in a test build only, SAGEBRUSH_TEST_HOOKS=1 (CI's web-runner job), as __SB_TEST_HOOKS__ in
 // every bundle; any other build defines it false, so the seams fold away and no bundle it writes has them (a site
@@ -54,8 +57,6 @@ const LATEX_DEFINE = LATEX ? { __SB_LATEX__: "true", __SB_LATEX_TEST__: String(L
 const TEST_HOOKS_MODE = process.env.SAGEBRUSH_TEST_HOOKS ?? "";
 if (!["", "0", "1"].includes(TEST_HOOKS_MODE)) throw new Error(`SAGEBRUSH_TEST_HOOKS must be unset, 0 or 1, not ${JSON.stringify(TEST_HOOKS_MODE)}`);
 const TEST_HOOKS = TEST_HOOKS_MODE === "1";
-// (the board page, which hasn't the editor itself: whether this build has it, for a .tex in its file panel to open in it)
-const BOARD_TEX = String(LATEX);
 // The 3D view's hooks into the site (web/workspace/space3d.ts: Open in 3D in the file browser, and a .space.json in the
 // Agents chat). Built unless SAGEBRUSH_SPACE=0 (then no 3D view file is written: not the /space/ page, its bundle or
 // sagebrush-space3d.js), and offered on the hosts of SPACE_HOSTS: "*" for every host of the site
@@ -381,7 +382,7 @@ const shareFolderResult = await Bun.build(<any>{ metafile: true, entrypoints: [j
 const shareMineResult = await Bun.build(<any>{ metafile: true, entrypoints: [join(here, "share-client", "mine-dialog.ts")], outdir: DIST, naming: "sagebrush-share-mine.js", target: "browser", format: "esm", minify: true });
 // Connecting an agent on this computer to the notebook page (web/workspace/agent-entry.ts): fetched only when Agent is
 // pressed, a ?pair= link opened, or an agent remembered.  The site's only: the desktop app and the CLI's page don't offer it
-const agentResult = await Bun.build(<any>{ metafile: true, entrypoints: [join(here, "workspace", "agent-entry.ts")], outdir: DIST, naming: "sagebrush-agent.js", target: "browser", format: "esm", minify: true });
+const agentResult = await Bun.build(<any>{ metafile: true, entrypoints: [join(here, "workspace", "agent-entry.ts")], outdir: DIST, naming: "sagebrush-agent.js", target: "browser", format: "esm", minify: true, define: { __SB_TEX_EDITOR__: BOARD_TEX } });
 // (an agent's runs of code, chat plan PR 4a: a chunk of its own, fetched at an agent's first run; the site's only, with
 // its own ceiling (web/workspace/test-agent-run-size.mjs, the hardening review's ruling))
 const agentRunResult = await Bun.build(<any>{ entrypoints: [join(here, "workspace", "run-verbs.ts")], outdir: DIST, naming: "sagebrush-agent-run.js", target: "browser", format: "esm", minify: true });

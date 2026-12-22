@@ -11,9 +11,6 @@ import { current, save } from "./session";
 import { sidebarPressed } from "./sidebar";
 import { fullscreen, headKey, hosts, openArtifact, setArtifactsPending, setFullscreen, setHeadKey, setOpenArtifact, workspace } from "./state";
 
-// (the LaTeX editor, in builds that have it: web/build.ts's define)
-declare const __SB_LATEX__: boolean | undefined;
-
 // The pane: a head (tabs and buttons, redrawn when what it shows changes) and one host per artifact, kept while
 // its thread is shown. A host is mounted once: full screen, a new artifact or another tab only hide or show it,
 // so a notebook keeps its kernel, a running cell and its pending saves (the artifacts plan, BAP-1).
@@ -348,10 +345,7 @@ export function renderArtifacts() {
     if (a.path && !a.location && workspace)
       void workspace.stat(a.path).then((e) => {
         const url = e && entryUrl(e);
-        // (a .tex opens in the LaTeX editor, which is on in every build that has it: in one without, no Open, as the
-        //  page it goes to couldn't open it)
-        const texOff = !!url && url.startsWith("/?tex=") && !__SB_LATEX__;
-        if (url && !texOff && open.isConnected) {
+        if (url && open.isConnected) {
           Object.assign(open, { href: url, hidden: false });
           open.setAttribute("aria-label", `Open ${a.title} in Sagebrush (a new tab)`);
         }
