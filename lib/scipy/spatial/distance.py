@@ -24,6 +24,13 @@ def _weights(w):
     return w
 
 
+def _difference(u, v):
+    """u - v. Integers subtract as int64: narrow and unsigned types would wrap around."""
+    if np.result_type(u, v).kind in "iu":
+        u, v = u.astype(np.int64), v.astype(np.int64)
+    return u - v
+
+
 def _weighted(values, w):
     return values if w is None else _weights(w) * values
 
@@ -32,7 +39,7 @@ def minkowski(u, v, p=2, w=None):
     """Weighted p-norm of the difference along the last axis."""
     if p <= 0:
         raise ValueError("p must be greater than 0")
-    diff = np.asarray(u) - np.asarray(v)
+    diff = _difference(np.asarray(u), np.asarray(v))
     if w is not None:
         w = _weights(w)
         if p == np.inf:
@@ -67,13 +74,20 @@ def sqeuclidean(u, v, w=None):
 
 def cityblock(u, v, w=None):
     """Sum of absolute differences."""
-    return _weighted(abs(_vector(u) - _vector(v)), w).sum()
+    u, v = _vector(u), _vector(v)
+    total = _weighted(abs(_difference(u, v)), w).sum()
+    return np.uint64(total) if w is None and np.result_type(u, v).kind == "u" else total
 
 
 def chebyshev(u, v, w=None):
     """Largest absolute difference over coordinates with positive weight."""
-    d = abs(_vector(u) - _vector(v))
-    return max(d if w is None else (_weights(w) > 0) * d)
+    u, v = _vector(u), _vector(v)
+    d = abs(_difference(u, v))
+    largest = max(d if w is None else (_weights(w) > 0) * d)
+    dtype = np.result_type(u, v)
+    if dtype.kind in "iu" and largest <= np.iinfo(dtype).max:
+        return dtype.type(largest)
+    return largest
 
 
 def seuclidean(u, v, V):
@@ -86,7 +100,7 @@ def seuclidean(u, v, V):
 
 def mahalanobis(u, v, VI):
     """Mahalanobis distance with inverse covariance VI."""
-    d = _vector(u) - _vector(v)
+    d = _difference(_vector(u), _vector(v))
     return np.sqrt(_inner(np.dot(d, np.atleast_2d(VI)), d))
 
 
@@ -101,7 +115,7 @@ def canberra(u, v, w=None):
 
     Undefined terms (0/0, or a missing value) are left out of the sum.
     """
-    u, v = _vector(u), _vector(v, float)
+    u, v = _vector(u, float), _vector(v, float)
     with np.errstate(invalid="ignore"):
         return np.nansum(_weighted(abs(u - v) / (abs(u) + abs(v)), w))
 
@@ -118,6 +132,8 @@ def correlation(u, v, w=None, centered=True):
         u = u - (u.mean() if w is None else np.float64(_inner(u, w)))
         v = v - (v.mean() if w is None else np.float64(_inner(v, w)))
     dtype = np.float32 if w is None and np.result_type(u, v) == np.float32 else np.float64
+    # Products of narrow integers would wrap around, and those of booleans are booleans.
+    u, v = [x.astype(float) if x.dtype.kind in "biu" else x for x in (u, v)]
     uw, vw = (u, v) if w is None else (u * w, v * w)
     den = math.sqrt(_inner(u, uw) * _inner(v, vw))
     if not den:

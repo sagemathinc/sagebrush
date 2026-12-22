@@ -295,3 +295,27 @@ axes, x, y; read by `get_xlim`, `get_ylim` or `axis()`).  These differ:
 Ruling: December 19, 2026 (issue #7354): no change to the limits model before launch, as keeping Matplotlib's last
 resolved view means tracking every call that resolves it (the attempt in #19326 was held).  Pinned by
 `test/python-deviations.test.ts`.
+
+## scipy.spatial.distance: integer vectors do not wrap around
+
+SciPy's scalar metrics subtract and multiply integer vectors in the vectors' own type, so `uint8`, `int8` and the
+other narrow or unsigned types wrap around, and the products of boolean vectors are booleans.  Its `pdist` and
+`cdist` convert the same rows to `float64` first and give the right distance.  Sagebrush's scalar metrics subtract as
+`int64` (`cityblock`, `chebyshev`, `euclidean`, `minkowski`, `seuclidean`, `mahalanobis`) or convert to `float64`
+(`cosine`, `canberra`), so they agree with `cdist`.  Where nothing wraps, values and dtypes are SciPy's;
+`chebyshev` returns `np.int64` when the largest difference doesn't fit the vectors' type.
+
+With `u, v = np.array([[10, 250], [20, 240]], np.uint8)`, `p, q = np.array([[100, -100], [-100, 100]], np.int8)` and
+`x, y = np.array([[1, 1, 0, 0], [1, 0, 1, 1]], bool)`:
+
+| Input | SciPy 1.18.1 | SciPy's `cdist` | Sagebrush |
+|---|---|---|---|
+| `cityblock(u, v)` | `np.uint64(256)` | `20.0` | `np.uint64(20)` |
+| `chebyshev(u, v)` | `np.uint8(246)` | `10.0` | `np.uint8(10)` |
+| `euclidean(u, v)` | `246.20316813558676` | `14.142135623730951` | `14.142135623730951` |
+| `cosine(u, v)` | `0.0` | `0.0009313580280889688` | `0.0009313580280889688` |
+| `chebyshev(p, q)` | `np.int8(56)` | `200.0` | `np.int64(200)` |
+| `cosine(x, y)` | `0.0` | `0.5917517095361371` | `0.5917517095361369` |
+| `canberra(np.int8([-128, 5]), [1, 2])` | `-0.5871766029246344` | `1.4285714285714286` | `1.4285714285714286` |
+
+Checked against exact integer arithmetic by `test/scipy-deviations.test.ts`.
