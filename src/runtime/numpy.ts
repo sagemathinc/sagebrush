@@ -5575,6 +5575,16 @@ function combineComplex(r: any, i: any, dt: DType): any {
   return out;
 }
 
+// frombuffer's 64-bit integers and _tobytes, each view in a function of its own: test/arraybuffer-sites.json records the
+// hash of the declaration that makes a view, and inside this file's module block that hash changed with every edit to
+// the block, so any two branches touching it conflicted on the same two records.
+function bufferView(raw: Uint8Array, off: number, bytes: number): DataView {
+  return new DataView(raw.buffer, raw.byteOffset + off, bytes);
+}
+function storageBytes(d: any, start: number, n: number): Uint8Array {
+  return new Uint8Array(d.buffer, d.byteOffset + start * d.BYTES_PER_ELEMENT, n * d.BYTES_PER_ELEMENT).slice();
+}
+
 // NumPy's float32/float64 maximum, minimum, fmax and fmin reductions as its loops compute them on x86-64 with AVX2
 // (its default dispatch there: 256-bit vectors of W = 4 doubles or 8 floats), modelled lane by lane, so that the
 // signed zero a tie leaves, and which NaN, are NumPy's (B74). Its vector max (and min) gives the second operand on a
@@ -10215,7 +10225,7 @@ newBuiltinModule("_numpy", (m) => {
       const out = empty([n], dt);
       // (an array over the buffer: its stride the itemsize, even with no elements, as NumPy's; not a fresh array's 0)
       out.strides = [1];
-      const dv = new DataView(raw.buffer, raw.byteOffset + off, n * isz);
+      const dv = bufferView(raw, off, n * isz);
       for (let i = 0; i < n; i++) out.data[i] = admitWide(dt.name === "int64" ? dv.getBigInt64(8 * i, !big) : dv.getBigUint64(8 * i, !big), dt);
       if (off % isz && n > 0) MISALIGNED.add(out.data);
       return fromBytes(out, buffer);
@@ -10244,7 +10254,7 @@ newBuiltinModule("_numpy", (m) => {
     else if (dt.name === "uint64") view = new Uint8Array(BigUint64Array.from(c.data.subarray(c.offset, c.offset + n), (v: number) => BigInt(Math.trunc(v))).buffer);
     else {
       const d = c.data;
-      view = new Uint8Array(d.buffer, d.byteOffset + c.offset * d.BYTES_PER_ELEMENT, n * d.BYTES_PER_ELEMENT).slice();
+      view = storageBytes(d, c.offset, n);
     }
     return new Obj.PyBytes(view);
   });
