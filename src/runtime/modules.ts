@@ -1137,6 +1137,7 @@ export const mathHooks: { gcd?: (a: bigint, b: bigint) => bigint | null } = {};
 // seeded random pairs per size, including hex and JSON. Euclid/engine
 // tied near 192 bits (10.6/10.4 us); take the clear win at 256 bits
 // (15.8/10.4 us), requiring both operands to be at least that wide.
+// (An engine not loaded yet is worth loading only later: engine.ts.)
 const GCD_MIN = 1n << 255n;
 
 newBuiltinModule("math", (m) => {

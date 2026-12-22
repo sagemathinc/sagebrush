@@ -4,7 +4,36 @@ import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { execModule, R, libDir, initParser } from "../src/compile";
 import { mathHooks } from "../src/runtime/modules";
-import { engineCall } from "../src/runtime/engine";
+import { engineCall, gcdDebt, GCD_LOAD_US } from "../src/runtime/engine";
+
+// (first in this file: the engine is not loaded yet)
+test("math.gcd loads the engine only once Euclid has cost as much as the load", async () => {
+  await initParser();
+  R.importModule("sys").path.push(libDir());
+  const { gcd } = R.importModule("math");
+  const engine = mathHooks.gcd!;
+  const routes: boolean[] = [];
+  try {
+    mathHooks.gcd = (x, y) => {
+      const r = engine(x, y);
+      routes.push(r !== null);
+      return r;
+    };
+    const a = 3n << 300n, b = 5n << 300n;
+    for (let i = 0; i < 100; i++) assert.equal(gcd(a, b), 1n << 300n);
+    assert.ok(routes.length === 100 && !routes.includes(true), "a short program stays with Euclid");
+    const each = gcdDebt.get() / 100;
+    assert.ok(each > 10 && each < 40, `about 20 us each, not ${each}`);
+    gcdDebt.set(GCD_LOAD_US - 1);
+    assert.equal(gcd(a, b), 1n << 300n);
+    assert.equal(routes.pop(), true, "a long one loads the engine");
+    gcdDebt.set(0);
+    assert.equal(gcd(a, b), 1n << 300n);
+    assert.equal(routes.pop(), true, "and keeps to it once loaded");
+  } finally {
+    mathHooks.gcd = engine;
+  }
+});
 
 test("math.gcd respects the smaller operand, the engine boundary and Python conversions", async () => {
   await initParser();

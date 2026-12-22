@@ -1430,7 +1430,23 @@ export const retireTest = {
 
 // Same signed-hex protocol as sage_all._zz. Only an absent engine
 // permits Euclid: a Stop, a refusal or an engine error is terminal.
+// Before the engine is loaded, Euclid (null) until what it has cost so far
+// is what loading the engine costs, so that a short program never waits for
+// a load it can't repay and a long one waits for at most one load's worth.
+// Counted from the operands' lengths alone, never from a clock: Euclid takes
+// about 0.04 n + 0.000084 n^2 us for n bits (15.8 us at 256, 8.4 ms at 10^4),
+// and the first load about 150 ms (Node 24, wasm).
+let gcdOwed = 0; // us
+export const GCD_LOAD_US = 150_000;
+/** (tests) What Euclid has cost before the load, and setting it. */
+export const gcdDebt = { get: () => gcdOwed, set: (us: number) => void (gcdOwed = us) };
 mathHooks.gcd = (a, b) => {
+  if (E === null && gcdOwed < GCD_LOAD_US) {
+    const n = Math.min(a.toString(16).length, b.toString(16).length) * 4;
+    const us = 0.04 * n + 0.000084 * n * n;
+    // (one that alone costs more than the load goes to the engine at once)
+    if ((gcdOwed += us) < GCD_LOAD_US) return null;
+  }
   let text: string;
   try {
     text = engineCall(JSON.stringify({ fn: "zz_gcd", a: a.toString(16), b: b.toString(16) }));
