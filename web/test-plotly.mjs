@@ -80,12 +80,17 @@ campaign: try {
   check(twoD.pixels.colors > 30 && twoD.pixels.blue > 10, "2D PNG contains actual plotted color pixels", twoD.pixels);
   if (twoD.png) writeFileSync(join(out, "scatter.png"), Buffer.from(twoD.png, "base64"));
   check(twoD.metadata?.example === "retained" && !!twoD.png, "static export keeps custom MIME metadata and adds PNG");
+  // (on screen only the live plot: the static copy, made for print and export, is hidden, including over the figure's
+  //  own img rule)
+  check(await b.eval('(() => { const r = sagebrush.notebook.root; const shown = (e) => !!e && getComputedStyle(e).display !== "none" && e.getBoundingClientRect().height > 0; return shown(r.querySelector(".sb-plotly-live")) && !shown(r.querySelector(".sb-plotly-static")) && !!r.querySelector(".sb-plotly-static")?.src; })()'), "on screen the figure is shown once: its static copy hidden");
   await sleep(5000);
   const first = server.requests.slice(before);
   check(first.filter((r) => PLOTLY_REQUEST.test(r.path) && r.status === 200).length === 1, "first Plotly use fetches exactly one lazy entry");
   const cumulativeAccounting = accountResponses(server.requests, b.events, new URL(server.url).origin, await b.resourceTimings(), await b.bodyBindings());
   save("plotly-cold-first-use.json", { boundaries:boundaries(server.requests,plotlyFirstOutput,performance.now()), cumulative_accounting: cumulativeAccounting, requests: first, cdp_events: b.events.slice(beforeEvents) });
   if (process.argv.includes("--export-only")) break campaign;
+  // Classic mode round-trips arbitrary imported counts. Reactive mode assigns a position instead.
+  await b.eval("sagebrush.notebook.setReactive(false)");
   for (const count of [3, 0, null]) {
     const doc = { mode: "python", cells: [{ id: "loaded-count", code: "", n: "9", outputs: [{ output_type: "execute_result", execution_count: count, data: { [MIME]: { data:[{type:"scatter",x:[0,1,2],y:[1,3,2]}] }, "image/png":twoD.png }, metadata:{loaded:"retained"} }] }] };
     await b.eval(`sagebrush.notebook.load(${JSON.stringify(doc)});true`);
@@ -93,6 +98,8 @@ campaign: try {
     await waitFigure();
     check(await b.eval(`(() => { const o=sagebrush.notebook.snapshot().cells[0].outputs[0];return o.execution_count === ${JSON.stringify(count)} && o.output_type === "execute_result" && o.metadata.loaded === "retained" && !!o.data["image/png"]; })()`), `loaded output count ${count} and metadata survive PNG capture`);
   }
+  await b.eval("sagebrush.notebook.setReactive(true)");
+  check(await b.eval("sagebrush.notebook.snapshot().cells[0].outputs[0].execution_count === 1"), "reactive figure carries its code position");
   if (!process.argv.includes("--saved-output-controls")) {
   const chargedBeforeSecond = server.requests.filter((r) => PLOTLY_REQUEST.test(r.path)).length;
   await b.eval('sagebrush.notebook.root.querySelector("sb-plotly-output").update({data:[{type:"scatter",x:[1,2],y:[7,9]}],layout:{title:{text:"Updated"}}}).then(() => true)', 120_000);
@@ -176,7 +183,9 @@ campaign: try {
     // pixels after an off-axis camera and a new export of the current view.
     await b.eval('Plotly.relayout(sagebrush.notebook.root.querySelector(".sb-plotly-live"), {"scene.camera.eye":{x:1.8,y:0.6,z:0.4}}).then(() => true)', 120_000);
     const rendered = await waitFigure();
-    const coordinates = await b.eval('(() => { const el=sagebrush.notebook.root.querySelector("sb-plotly-output"), p=el.querySelector(".sb-plotly-live"); return {validated:el.figure.data[0].x,live:Array.from(p.data[0].x),range:p._fullLayout.scene.xaxis.range,saved:sagebrush.notebook.snapshot().cells[0].outputs[0].data["application/vnd.plotly.v1+json"].data[0].x}; })()');
+    // (a coordinate may be plotly's typed array, {dtype, bdata}, as plotly 7.1.0 writes a float64 column with missing
+    // values: decoded here, NaN read as the gap it is, so every view is compared by its values)
+    const coordinates = await b.eval('(() => { const T={f8:Float64Array,f4:Float32Array,i1:Int8Array,u1:Uint8Array,i2:Int16Array,u2:Uint16Array,i4:Int32Array,u4:Uint32Array}; const values=v=>{ if (v && typeof v==="object" && typeof v.bdata==="string") { const s=atob(v.bdata), b=new Uint8Array(s.length); for (let i=0;i<s.length;i++) b[i]=s.charCodeAt(i); v=new T[v.dtype](b.buffer); } return ArrayBuffer.isView(v) ? Array.from(v, x => Number.isNaN(x) ? null : x) : v; }; const el=sagebrush.notebook.root.querySelector("sb-plotly-output"), p=el.querySelector(".sb-plotly-live"); return {validated:values(el.figure.data[0].x),live:values(p.data[0].x),range:p._fullLayout.scene.xaxis.range,saved:values(sagebrush.notebook.snapshot().cells[0].outputs[0].data["application/vnd.plotly.v1+json"].data[0].x)}; })()');
     check([coordinates.validated, coordinates.live, coordinates.saved].every(x => JSON.stringify(x) === JSON.stringify(row.x)), `${row.name} reaches the live plot and saved JSON with the intended values`, coordinates);
     check(!rendered.error && !!rendered.png && rendered.pixels.colored > 10 && coordinates.range[0] <= 3 && coordinates.range[1] >= 4, `${row.name} renders the remaining segment and exports actual color pixels`, { pixels:rendered.pixels,range:coordinates.range });
     if (rendered.png) writeFileSync(join(out, row.name.replaceAll(" ", "-") + ".png"), Buffer.from(rendered.png, "base64"));
@@ -222,15 +231,16 @@ campaign: try {
   check(!!savedRefusal.error && !savedRefusal.unexpectedSuccess,"saved PNG does not conceal an uncached offline renderer refusal",savedRefusal);
   const prepared = await b.eval('sagebrush.notebook.imagesReady().then(()=>true,()=>false)',120_000);
   const fallback = await b.eval('(async()=>{const el=sagebrush.notebook.root.querySelector("sb-plotly-output"),i=el.querySelector("img");if(!i)return null;await i.decode();return {visible:getComputedStyle(i).display!=="none"&&i.naturalWidth>0&&i.naturalHeight>0,src:i.src,output:sagebrush.notebook.snapshot().cells[0].outputs[0],error:el.dataset.error};})()');
-  check(prepared && fallback?.visible && fallback.src === "data:image/png;base64,"+twoD.png && fallback.output.execution_count===3 && fallback.error==="true","uncached offline output displays its saved PNG, retains count and allows export preparation",{prepared,visible:fallback?.visible,count:fallback?.output.execution_count});
+  check(prepared && fallback?.visible && fallback.src === "data:image/png;base64,"+twoD.png && fallback.output.execution_count===1 && fallback.error==="true","uncached offline output displays its saved PNG, retains count and allows export preparation",{prepared,visible:fallback?.visible,count:fallback?.output.execution_count});
   await b.eval('window.offlineExport=null;window.offlineClick=HTMLAnchorElement.prototype.click;HTMLAnchorElement.prototype.click=function(){if(this.download.endsWith(".ipynb"))fetch(this.href).then(r=>r.json()).then(d=>window.offlineExport=d);else offlineClick.call(this);};document.querySelector("[data-dl=ipynb]").click();true');
   await b.until('!!window.offlineExport',15_000);
-  check(await b.eval(`(() => {const o=offlineExport.cells[0].outputs[0];return o.execution_count===3 && o.metadata.saved==="retained" && o.data["image/png"]===${JSON.stringify(twoD.png)} && !!o.data[${JSON.stringify(MIME)}];})()`),"actual offline notebook download retains saved PNG, figure JSON, metadata and output count");
+  check(await b.eval(`(() => {const o=offlineExport.cells[0].outputs[0];return o.execution_count===1 && o.metadata.saved==="retained" && o.data["image/png"]===${JSON.stringify(twoD.png)} && !!o.data[${JSON.stringify(MIME)}];})()`),"actual offline notebook download retains saved PNG, figure JSON, metadata and output count");
   await b.eval('HTMLAnchorElement.prototype.click=offlineClick;true');
   await b.eval('sagebrush.notebook.root.querySelector("sb-plotly-output").update({data:[{type:"scatter",x:[7,8],y:[1,2]}]}).catch(()=>{}).then(()=>true)',120_000);
   check(await b.eval('sagebrush.notebook.imagesReady().then(()=>false,()=>true)',120_000),"editing an offline figure cannot reuse an image of the previous figure");
 
 } catch (e) {
+  console.error("Plotly campaign failed after", checks.at(-1)?.name ?? "startup", e);
   check(false, "browser campaign completed", e?.stack ?? String(e));
 } finally {
   try {
@@ -240,6 +250,11 @@ campaign: try {
     save("plotly-browser-results.json", { evidence_kind: "canonical-local-recipe", local_environment_assumptions:["anonymous share capability is null", "sync capability is unavailable", "cloud release version is null"], checks, failures, browser: b?.version, node: process.version, zlib: process.versions.zlib, compression_policy: "gzip-9 / Z_DEFAULT_STRATEGY for every accepted response", requests: server?.requests ?? [], cdp_events: events, groups: b?.groups });
     save("plotly-chunk-bytes.json", { path: "sagebrush-plotly.js", sha256: sha(entry), raw_bytes: entry.length, gzip9_bytes: gzipSync(entry, { level: 9 }).length, metric: "local built artifact; gzip length is a model until matched to actual server response" });
   } finally {
+    // A leaked handle must not keep CI alive after all the steps have finished.
+    setTimeout(() => {
+      console.error("FAIL Plotly process exit timed out after cleanup", process.getActiveResourcesInfo());
+      process.exit(1);
+    }, 5000).unref();
     if (arg < 0) rmSync(out, { recursive: true, force: true });
   }
 }

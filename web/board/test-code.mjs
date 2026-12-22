@@ -269,7 +269,7 @@ try {
   check(widths.every((w, i) => i === 0 || w >= widths[i - 1] - 1) && widths.at(-1) > widths[0] + 100, "resizing it, it grows steadily, never put back: " + JSON.stringify(widths.map(Math.round)));
   check(await until("Math.abs(window.sagebrush.board.snapshot().doc.nodes.find((x) => x.id === 'wide').w - 460) <= 4", 3000), "...and keeps its new width: " + (await ev("window.sagebrush.board.snapshot().doc.nodes.find((x) => x.id === 'wide').w")));
   await ev("window.sagebrush.board.editing(false)");
-  // another document loaded while an item is dragged, with an item of the same id (CORR-59E-1, daybreak): the drag dropped, nothing of it in the new one
+  // another document loaded while an item is dragged, with an item of the same id (CORR-59E-1, the hardening review): the drag dropped, nothing of it in the new one
   {
     await ev("window.sagebrush.board.editing(true), window.board.setCamera({ x: -100, y: 4900, z: 1 }), window.board.render(), 1");
     await sleep(300);

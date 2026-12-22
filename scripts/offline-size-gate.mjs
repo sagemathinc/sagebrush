@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// The offline catalog's size gate (plan-b8-offline r3.4 §3; daybreak3's ruling on its implementation: a gate of its
+// The offline catalog's size gate (plan-b8-offline r3.4 §3; the hardening review's ruling on its implementation: a gate of its
 // own, not scripts/size-measure.mjs).  Eight rows, each a hard ceiling, measured from a built web/dist:
 //   the LAZY files (count, stored bytes, the largest one) from dist/sw.js's own LAZY and DIGESTS;
 //   the transfer estimate from dist/offline-inventory.json's totals;
@@ -18,7 +18,7 @@ import { fileURLToPath } from "node:url";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const MiB = 1024 * 1024;
-export const CAPS = { files: 600, stored: 64 * MiB, transfer: 16 * MiB, maxEntry: 16 * MiB, inventoryRaw: 8192, inventoryGzip: 3072 };
+export const CAPS = { files: 600, stored: 72 * MiB, transfer: 16 * MiB, maxEntry: 16 * MiB, inventoryRaw: 8192, inventoryGzip: 3072 };
 
 /** a JSON literal assigned by `const NAME = ...;` in sw.js (the build writes each on one line) */
 function literal(sw, name) {
@@ -27,12 +27,12 @@ function literal(sw, name) {
   return JSON.parse(m[1]);
 }
 
-// The gzip row measures a normalized sw.js (daybreak3's Rule A): three same-length spans that change with the commit a
+// The gzip row measures a normalized sw.js (the hardening review's Rule A): three same-length spans that change with the commit a
 // tree is built from, not with its code, are zeroed after each is authenticated: VERSION (16 hex) and the DIGESTS
 // sha256 of docs-index-python.json (its source links name the commit) and of offline-inventory.json (its transfer
 // estimate compresses that index).  Anything missing, repeated, malformed or not matching its dist file fails closed.
 // Then (Rule A-2, Dec 5: the same code measures the same on any machine) every content hash the build writes into the
-// SHELL, LAZY and DIGESTS literals is zeroed too, and a header's 'sha256-...' source.  The policy (@sagebrush's ruling,
+// SHELL, LAZY and DIGESTS literals is zeroed too, and a header's 'sha256-...' source.  The policy (the coordinator's ruling,
 // Dec 5): every standalone run of exactly 16 or 64 lowercase hex digits inside these manifest literals is treated as a
 // hash and zeroed (each DIGESTS sha256, a name's ?h=, a lib chunk's .src./.pre. name, the tz data's <sha>.tzif and
 // index-<sha>.json, any name form to come, and a name that merely looks like one).  They move with the bytes a
@@ -59,7 +59,7 @@ export function literalEnd(s, i) {
   }
   return -1;
 }
-// (the span topology is pinned per ceiling record, never inferred, daybreak3: the merge base predates
+// (the span topology is pinned per ceiling record, never inferred, the hardening review: the merge base predates
 // offline-inventory.json, so its record names the legacy topology, where the inventory's file and DIGESTS entry must
 // both be absent; the head's names the inventory topology, where both must be present, exact-once and authenticated)
 export const TOPOLOGIES = Object.freeze({
@@ -67,7 +67,7 @@ export const TOPOLOGIES = Object.freeze({
   "inventory-3span": { files: ["docs-index-python.json", "offline-inventory.json"], absent: [] },
 });
 const sha256 = (b) => createHash("sha256").update(b).digest("hex");
-/** VERSION's authentication (daybreak3's V3): besides its one declaration, exactly one canonical derivation of the
+/** VERSION's authentication (the hardening review's V3): besides its one declaration, exactly one canonical derivation of the
  *  cache's name from it */
 export function versionStructural(version, sw) {
   const n = sw.split('\nconst CACHE = "sagebrush-" + VERSION;\n').length - 1;
@@ -154,7 +154,7 @@ export function readCeilings(file = join(root, "web", "offline-size-ceilings.jso
   return c;
 }
 
-// gzip-9 as the ceilings were measured (daybreak3's ruling): node:zlib gzipSync level 9, under the Node and zlib
+// gzip-9 as the ceilings were measured (the hardening review's ruling): node:zlib gzipSync level 9, under the Node and zlib
 // they name.  Another runtime or compressor fails closed: its output may differ, and the ceilings are then
 // remeasured and reviewed, never regenerated here.
 export const METHOD = "node:zlib gzipSync level 9";

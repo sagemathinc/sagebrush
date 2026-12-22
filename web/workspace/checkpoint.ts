@@ -1,5 +1,5 @@
 // A document's checkpoints, the client's side (BH-0 server design r9, 83f3dd5a, §5.2, §5.3, §6.2, §7; the BH-0b-2
-// implementation map r2, a5cccbe9, cleared by astra, daybreak2 and the grader).  Pure: no storage, no network; DocSync
+// implementation map r2, a5cccbe9, cleared by the correctness review, the hardening review and the test review).  Pure: no storage, no network; DocSync
 // (0b-2b, 0b-2c) is what wires it.  Nothing imports it yet.
 //
 // - exactCut: the owner's registration rule (§5.2): a graph of exactly the server-accepted prefix through at_seq, its
@@ -49,7 +49,7 @@ export function acceptedBatch(seq: number, patches: readonly Patch[], charge: nu
   return Object.freeze({ seq, patches: Object.freeze([...patches]), charge }) as AcceptedBatch;
 }
 
-// ---- the graphs this module builds: patchflow's own value caches off (astra's CK-M2)
+// ---- the graphs this module builds: patchflow's own value caches off (the correctness review's CK-M2)
 
 /** patchflow 0.16 keeps, per graph, LRU caches of computed values (by default up to 2,000 and 100 values, 10 MB each).
  * The graphs here are built for one decision, so those caches are sized to keep nothing (an LRU of size 1 stores no
@@ -163,7 +163,7 @@ export async function makeCheckpoint(codec: DocCodec, graph: PatchGraph, cut_pat
   const p = graph.getPatch(cut_patch);
   if (!p) throw new Error("checkpoint: cut_patch isn't in the graph");
   const value = graph.value({ time: cut_patch });
-  // (the patch's own fields but its change: the causal fields kept (astra), the value in its place)
+  // (the patch's own fields but its change: the causal fields kept (the correctness review), the value in its place)
   const { patch: _patch, mergePatch: _mergePatch, isSnapshot: _s, snapshot: _t, hash: _h, ...fields } = p;
   const record: CheckpointRecord = { ...fields, parents: [...(p.parents ?? [])], isSnapshot: true, snapshot: codec.toString(value), hash: graph.hashOf(value) };
   if (!checkRecord(codec, record)) throw new Error("checkpoint: the record's hash isn't its value's");
@@ -206,9 +206,9 @@ export const RETAINED_MAX_B = 2;
  *   own rows within the journal's debt bounds (a row that can't be measured: refused, `local`).
  * - Then: the blob's sha256; the record a snapshot whose causal shape is exact and whose hash is exactly its value's,
  *   at exactly cut_patch; the tail contiguous from at_seq + 1.
- * - Then the combined graph (the record, the tail, and `local`: this device's own rows, astra) must give an exact value
+ * - Then the combined graph (the record, the tail, and `local`: this device's own rows, the correctness review) must give an exact value
  *   (needsMoreHistory and valueUnavailable false).  Anything thrown is a refusal, never an exception.
- * What is held, between calls (map r2 G as amended for 0b-2a, astra's DESIGN OK 56082e29): B = the blob + the tail's
+ * What is held, between calls (map r2 G as amended for 0b-2a, the correctness review's DESIGN OK 56082e29): B = the blob + the tail's
  * charge + the local rows' bytes, the incoming copy; the working copy (the decoded record, then the graph's patches as
  * added); and the decoded values the graph holds, measured after EACH call (heldValues), refused (`bounds`) past
  * RETAINED_MAX_B x B.  On return: the record (its blob bytes), nothing else.

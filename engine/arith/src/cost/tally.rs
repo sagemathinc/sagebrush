@@ -90,13 +90,54 @@ impl Progress {
                 v.push(*u);
             }
         });
+        // (try_borrow_mut: a publish from inside the hook itself, or while the
+        // hook is being replaced, calls nothing)
+        #[cfg(feature = "test-hooks")]
+        let _ = ON_PUBLISH.try_with(|h| {
+            if let Ok(mut h) = h.try_borrow_mut() {
+                if let Some(h) = h.as_mut() {
+                    h(u);
+                }
+            }
+        });
     }
 }
+
+/// Tests only: a publish hook, if one is set.
+#[cfg(feature = "test-hooks")]
+type Hook = Option<Box<dyn FnMut(&Units)>>;
 
 #[cfg(feature = "test-hooks")]
 thread_local! {
     /// Tests only: every value this thread's regions publish, while recording.
     static PUBLISHED: RefCell<Option<Vec<Units>>> = const { RefCell::new(None) };
+    /// Tests only: called with each value this thread's regions publish,
+    /// after the progress cell holds it.
+    static ON_PUBLISH: RefCell<Hook> = const { RefCell::new(None) };
+}
+
+/// Tests (feature `test-hooks`): runs `f` with `hook` called at each publish
+/// to a progress cell on this thread, on the computing thread, right after
+/// the cell holds the value and before the computation goes on.  A test can
+/// block in the hook until another thread has read the cell, so that thread
+/// sees exactly that value, mid-call, however the machine schedules it (a
+/// watcher that samples the cell on its own can miss every value in between
+/// on a loaded machine).  The enclosing hook, if any, is restored afterwards,
+/// on an unwinding too; the hook is not called while it runs.
+#[cfg(feature = "test-hooks")]
+#[doc(hidden)]
+pub fn with_publish_hook<T>(hook: impl FnMut(&Units) + 'static, f: impl FnOnce() -> T) -> T {
+    /// Puts the enclosing hook back.
+    struct Restore(Option<Hook>);
+    impl Drop for Restore {
+        fn drop(&mut self) {
+            if let Some(prev) = self.0.take() {
+                let _ = ON_PUBLISH.try_with(|h| *h.borrow_mut() = prev);
+            }
+        }
+    }
+    let _restore = Restore(ON_PUBLISH.try_with(|h| h.borrow_mut().replace(Box::new(hook))).ok());
+    f()
 }
 
 /// Tests (feature `test-hooks`): runs `f` and returns, with its result, every

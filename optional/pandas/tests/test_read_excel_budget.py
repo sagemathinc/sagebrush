@@ -27,7 +27,7 @@ def read(data, **kw):
 
 
 case("limit", lambda: sagebrush.limit("pandas.decoded_bytes"))
-# astra's: one cell at SF500, 500 rows by 500 columns
+# the correctness review's: one cell at SF500, 500 rows by 500 columns
 case("SF500", lambda: read(one_cell("SF500", 500)))
 case("SF500 bytes", lambda: len(one_cell("SF500", 500)))
 # a far row: 1,048,576 rows of one column, refused before a row is made

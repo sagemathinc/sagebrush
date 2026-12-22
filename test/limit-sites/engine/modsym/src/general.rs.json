@@ -1,0 +1,7 @@
+{
+ "engine/modsym/src/general.rs :: trivial :: if gcd(m, n) == 1 || n == 1 { 0 } else { u32::MAX } #0": {
+  "class": "none",
+  "owner": "modular symbols",
+  "reason": "the trivial character's exponent table: u32::MAX is the sentinel for a residue that is not a unit (eps(m) = 0), as everywhere in Character; refuses nothing"
+ }
+}

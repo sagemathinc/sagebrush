@@ -308,7 +308,7 @@ mod tests {
 
     #[test]
     fn extreme_inputs() {
-        // HARD-D16-1 (daybreak): every entry point at i128::MIN, i128::MAX and
+        // HARD-D16-1 (the hardening review): every entry point at i128::MIN, i128::MAX and
         // u64::MAX agrees with the exact big-integer reduction, in ramified,
         // inert and split rings (the test runs in debug builds too, where an
         // overflow would panic)

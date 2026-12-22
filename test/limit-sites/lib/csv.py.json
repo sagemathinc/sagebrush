@@ -1,177 +1,177 @@
 {
  "lib/csv.py ::  :: \"field_size_limit\", \"reader\", \"writer\", #0": {
   "class": "none",
-  "owner": "csv (@sagebrush-sage2)",
+  "owner": "csv",
   "reason": "refuses nothing: CPython 3.14's Lib/csv.py, unchanged; the census matches 'delimiter' (it contains 'limit'), the import of field_size_limit, and Sniffer's consistency threshold, a heuristic of its delimiter guess, not a cap"
  },
  "lib/csv.py ::  :: * delimiter - specifies a one-character string to use as the #0": {
   "class": "none",
-  "owner": "csv (@sagebrush-sage2)",
+  "owner": "csv",
   "reason": "refuses nothing: CPython 3.14's Lib/csv.py, unchanged; the census matches 'delimiter' (it contains 'limit'), the import of field_size_limit, and Sniffer's consistency threshold, a heuristic of its delimiter guess, not a cap"
  },
  "lib/csv.py ::  :: delimiter = ',' #0": {
   "class": "none",
-  "owner": "csv (@sagebrush-sage2)",
+  "owner": "csv",
   "reason": "refuses nothing: CPython 3.14's Lib/csv.py, unchanged; the census matches 'delimiter' (it contains 'limit'), the import of field_size_limit, and Sniffer's consistency threshold, a heuristic of its delimiter guess, not a cap"
  },
  "lib/csv.py ::  :: field contains either the quotechar or the delimiter #0": {
   "class": "none",
-  "owner": "csv (@sagebrush-sage2)",
+  "owner": "csv",
   "reason": "refuses nothing: CPython 3.14's Lib/csv.py, unchanged; the census matches 'delimiter' (it contains 'limit'), the import of field_size_limit, and Sniffer's consistency threshold, a heuristic of its delimiter guess, not a cap"
  },
  "lib/csv.py ::  :: field_size_limit, \\ #0": {
   "class": "none",
-  "owner": "csv (@sagebrush-sage2)",
+  "owner": "csv",
   "reason": "refuses nothing: CPython 3.14's Lib/csv.py, unchanged; the census matches 'delimiter' (it contains 'limit'), the import of field_size_limit, and Sniffer's consistency threshold, a heuristic of its delimiter guess, not a cap"
  },
  "lib/csv.py ::  :: immediately follow a delimiter. It defaults to False, which #0": {
   "class": "none",
-  "owner": "csv (@sagebrush-sage2)",
+  "owner": "csv",
   "reason": "refuses nothing: CPython 3.14's Lib/csv.py, unchanged; the census matches 'delimiter' (it contains 'limit'), the import of field_size_limit, and Sniffer's consistency threshold, a heuristic of its delimiter guess, not a cap"
  },
  "lib/csv.py ::  :: means that spaces immediately following a delimiter is part #0": {
   "class": "none",
-  "owner": "csv (@sagebrush-sage2)",
+  "owner": "csv",
   "reason": "refuses nothing: CPython 3.14's Lib/csv.py, unchanged; the census matches 'delimiter' (it contains 'limit'), the import of field_size_limit, and Sniffer's consistency threshold, a heuristic of its delimiter guess, not a cap"
  },
  "lib/csv.py ::  :: the delimiter when quoting is set to QUOTE_NONE. #0": {
   "class": "none",
-  "owner": "csv (@sagebrush-sage2)",
+  "owner": "csv",
   "reason": "refuses nothing: CPython 3.14's Lib/csv.py, unchanged; the census matches 'delimiter' (it contains 'limit'), the import of field_size_limit, and Sniffer's consistency threshold, a heuristic of its delimiter guess, not a cap"
  },
  "lib/csv.py :: Dialect :: delimiter = None #0": {
   "class": "none",
-  "owner": "csv (@sagebrush-sage2)",
+  "owner": "csv",
   "reason": "refuses nothing: CPython 3.14's Lib/csv.py, unchanged; the census matches 'delimiter' (it contains 'limit'), the import of field_size_limit, and Sniffer's consistency threshold, a heuristic of its delimiter guess, not a cap"
  },
  "lib/csv.py :: Dialect :: delimiter, quotechar, escapechar, doublequote, skipinitialspace, #0": {
   "class": "none",
-  "owner": "csv (@sagebrush-sage2)",
+  "owner": "csv",
   "reason": "refuses nothing: CPython 3.14's Lib/csv.py, unchanged; the census matches 'delimiter' (it contains 'limit'), the import of field_size_limit, and Sniffer's consistency threshold, a heuristic of its delimiter guess, not a cap"
  },
  "lib/csv.py :: Sniffer :: \"Sniffs\" the format of a CSV file (i.e. delimiter, quotechar) #0": {
   "class": "none",
-  "owner": "csv (@sagebrush-sage2)",
+  "owner": "csv",
   "reason": "refuses nothing: CPython 3.14's Lib/csv.py, unchanged; the census matches 'delimiter' (it contains 'limit'), the import of field_size_limit, and Sniffer's consistency threshold, a heuristic of its delimiter guess, not a cap"
  },
  "lib/csv.py :: Sniffer._guess_delimiter :: (delimiters is None or k in delimiters)): #0": {
   "class": "none",
-  "owner": "csv (@sagebrush-sage2)",
+  "owner": "csv",
   "reason": "refuses nothing: CPython 3.14's Lib/csv.py, unchanged; the census matches 'delimiter' (it contains 'limit'), the import of field_size_limit, and Sniffer's consistency threshold, a heuristic of its delimiter guess, not a cap"
  },
  "lib/csv.py :: Sniffer._guess_delimiter :: 5) the character that best meets its goal is the delimiter #0": {
   "class": "none",
-  "owner": "csv (@sagebrush-sage2)",
+  "owner": "csv",
   "reason": "refuses nothing: CPython 3.14's Lib/csv.py, unchanged; the census matches 'delimiter' (it contains 'limit'), the import of field_size_limit, and Sniffer's consistency threshold, a heuristic of its delimiter guess, not a cap"
  },
  "lib/csv.py :: Sniffer._guess_delimiter :: The delimiter /should/ occur the same number of times on #0": {
   "class": "none",
-  "owner": "csv (@sagebrush-sage2)",
+  "owner": "csv",
   "reason": "refuses nothing: CPython 3.14's Lib/csv.py, unchanged; the census matches 'delimiter' (it contains 'limit'), the import of field_size_limit, and Sniffer's consistency threshold, a heuristic of its delimiter guess, not a cap"
  },
  "lib/csv.py :: Sniffer._guess_delimiter :: def _guess_delimiter(self, data, delimiters): #0": {
   "class": "none",
-  "owner": "csv (@sagebrush-sage2)",
+  "owner": "csv",
   "reason": "refuses nothing: CPython 3.14's Lib/csv.py, unchanged; the census matches 'delimiter' (it contains 'limit'), the import of field_size_limit, and Sniffer's consistency threshold, a heuristic of its delimiter guess, not a cap"
  },
  "lib/csv.py :: Sniffer._guess_delimiter :: threshold = 0.9 #0": {
   "class": "none",
-  "owner": "csv (@sagebrush-sage2)",
+  "owner": "csv",
   "reason": "refuses nothing: CPython 3.14's Lib/csv.py, unchanged; the census matches 'delimiter' (it contains 'limit'), the import of field_size_limit, and Sniffer's consistency threshold, a heuristic of its delimiter guess, not a cap"
  },
  "lib/csv.py :: Sniffer._guess_delimiter :: while len(delims) == 0 and consistency >= threshold: #0": {
   "class": "none",
-  "owner": "csv (@sagebrush-sage2)",
+  "owner": "csv",
   "reason": "refuses nothing: CPython 3.14's Lib/csv.py, unchanged; the census matches 'delimiter' (it contains 'limit'), the import of field_size_limit, and Sniffer's consistency threshold, a heuristic of its delimiter guess, not a cap"
  },
  "lib/csv.py :: Sniffer._guess_quote_and_delimiter :: If there is no quotechar the delimiter can't be determined #0": {
   "class": "none",
-  "owner": "csv (@sagebrush-sage2)",
+  "owner": "csv",
   "reason": "refuses nothing: CPython 3.14's Lib/csv.py, unchanged; the census matches 'delimiter' (it contains 'limit'), the import of field_size_limit, and Sniffer's consistency threshold, a heuristic of its delimiter guess, not a cap"
  },
  "lib/csv.py :: Sniffer._guess_quote_and_delimiter :: The quote with the most wins, same with the delimiter. #0": {
   "class": "none",
-  "owner": "csv (@sagebrush-sage2)",
+  "owner": "csv",
   "reason": "refuses nothing: CPython 3.14's Lib/csv.py, unchanged; the census matches 'delimiter' (it contains 'limit'), the import of field_size_limit, and Sniffer's consistency threshold, a heuristic of its delimiter guess, not a cap"
  },
  "lib/csv.py :: Sniffer._guess_quote_and_delimiter :: by the same character (the probable delimiter). #0": {
   "class": "none",
-  "owner": "csv (@sagebrush-sage2)",
+  "owner": "csv",
   "reason": "refuses nothing: CPython 3.14's Lib/csv.py, unchanged; the census matches 'delimiter' (it contains 'limit'), the import of field_size_limit, and Sniffer's consistency threshold, a heuristic of its delimiter guess, not a cap"
  },
  "lib/csv.py :: Sniffer._guess_quote_and_delimiter :: def _guess_quote_and_delimiter(self, data, delimiters): #0": {
   "class": "none",
-  "owner": "csv (@sagebrush-sage2)",
+  "owner": "csv",
   "reason": "refuses nothing: CPython 3.14's Lib/csv.py, unchanged; the census matches 'delimiter' (it contains 'limit'), the import of field_size_limit, and Sniffer's consistency threshold, a heuristic of its delimiter guess, not a cap"
  },
  "lib/csv.py :: Sniffer._guess_quote_and_delimiter :: if key and (delimiters is None or key in delimiters): #0": {
   "class": "none",
-  "owner": "csv (@sagebrush-sage2)",
+  "owner": "csv",
   "reason": "refuses nothing: CPython 3.14's Lib/csv.py, unchanged; the census matches 'delimiter' (it contains 'limit'), the import of field_size_limit, and Sniffer's consistency threshold, a heuristic of its delimiter guess, not a cap"
  },
  "lib/csv.py :: Sniffer.sniff :: def sniff(self, sample, delimiters=None): #0": {
   "class": "none",
-  "owner": "csv (@sagebrush-sage2)",
+  "owner": "csv",
   "reason": "refuses nothing: CPython 3.14's Lib/csv.py, unchanged; the census matches 'delimiter' (it contains 'limit'), the import of field_size_limit, and Sniffer's consistency threshold, a heuristic of its delimiter guess, not a cap"
  },
  "lib/csv.py :: Sniffer.sniff :: delimiter, skipinitialspace = self._guess_delimiter(sample, #0": {
   "class": "none",
-  "owner": "csv (@sagebrush-sage2)",
+  "owner": "csv",
   "reason": "refuses nothing: CPython 3.14's Lib/csv.py, unchanged; the census matches 'delimiter' (it contains 'limit'), the import of field_size_limit, and Sniffer's consistency threshold, a heuristic of its delimiter guess, not a cap"
  },
  "lib/csv.py :: Sniffer.sniff :: delimiters) #0": {
   "class": "none",
-  "owner": "csv (@sagebrush-sage2)",
+  "owner": "csv",
   "reason": "refuses nothing: CPython 3.14's Lib/csv.py, unchanged; the census matches 'delimiter' (it contains 'limit'), the import of field_size_limit, and Sniffer's consistency threshold, a heuristic of its delimiter guess, not a cap"
  },
  "lib/csv.py :: Sniffer.sniff :: dialect.delimiter = delimiter #0": {
   "class": "none",
-  "owner": "csv (@sagebrush-sage2)",
+  "owner": "csv",
   "reason": "refuses nothing: CPython 3.14's Lib/csv.py, unchanged; the census matches 'delimiter' (it contains 'limit'), the import of field_size_limit, and Sniffer's consistency threshold, a heuristic of its delimiter guess, not a cap"
  },
  "lib/csv.py :: Sniffer.sniff :: if not delimiter: #0": {
   "class": "none",
-  "owner": "csv (@sagebrush-sage2)",
+  "owner": "csv",
   "reason": "refuses nothing: CPython 3.14's Lib/csv.py, unchanged; the census matches 'delimiter' (it contains 'limit'), the import of field_size_limit, and Sniffer's consistency threshold, a heuristic of its delimiter guess, not a cap"
  },
  "lib/csv.py :: Sniffer.sniff :: if not delimiter: #1": {
   "class": "none",
-  "owner": "csv (@sagebrush-sage2)",
+  "owner": "csv",
   "reason": "refuses nothing: CPython 3.14's Lib/csv.py, unchanged; the census matches 'delimiter' (it contains 'limit'), the import of field_size_limit, and Sniffer's consistency threshold, a heuristic of its delimiter guess, not a cap"
  },
  "lib/csv.py :: Sniffer.sniff :: quotechar, doublequote, delimiter, skipinitialspace = \\ #0": {
   "class": "none",
-  "owner": "csv (@sagebrush-sage2)",
+  "owner": "csv",
   "reason": "refuses nothing: CPython 3.14's Lib/csv.py, unchanged; the census matches 'delimiter' (it contains 'limit'), the import of field_size_limit, and Sniffer's consistency threshold, a heuristic of its delimiter guess, not a cap"
  },
  "lib/csv.py :: Sniffer.sniff :: raise Error(\"Could not determine delimiter\") #0": {
   "class": "none",
-  "owner": "csv (@sagebrush-sage2)",
+  "owner": "csv",
   "reason": "refuses nothing: CPython 3.14's Lib/csv.py, unchanged; the census matches 'delimiter' (it contains 'limit'), the import of field_size_limit, and Sniffer's consistency threshold, a heuristic of its delimiter guess, not a cap"
  },
  "lib/csv.py :: Sniffer.sniff :: self._guess_quote_and_delimiter(sample, delimiters) #0": {
   "class": "none",
-  "owner": "csv (@sagebrush-sage2)",
+  "owner": "csv",
   "reason": "refuses nothing: CPython 3.14's Lib/csv.py, unchanged; the census matches 'delimiter' (it contains 'limit'), the import of field_size_limit, and Sniffer's consistency threshold, a heuristic of its delimiter guess, not a cap"
  },
  "lib/csv.py :: excel :: delimiter = ',' #0": {
   "class": "none",
-  "owner": "csv (@sagebrush-sage2)",
+  "owner": "csv",
   "reason": "refuses nothing: CPython 3.14's Lib/csv.py, unchanged; the census matches 'delimiter' (it contains 'limit'), the import of field_size_limit, and Sniffer's consistency threshold, a heuristic of its delimiter guess, not a cap"
  },
  "lib/csv.py :: excel_tab :: \"\"\"Describe the usual properties of Excel-generated TAB-delimited files.\"\"\" #0": {
   "class": "none",
-  "owner": "csv (@sagebrush-sage2)",
+  "owner": "csv",
   "reason": "refuses nothing: CPython 3.14's Lib/csv.py, unchanged; the census matches 'delimiter' (it contains 'limit'), the import of field_size_limit, and Sniffer's consistency threshold, a heuristic of its delimiter guess, not a cap"
  },
  "lib/csv.py :: excel_tab :: delimiter = '\\t' #0": {
   "class": "none",
-  "owner": "csv (@sagebrush-sage2)",
+  "owner": "csv",
   "reason": "refuses nothing: CPython 3.14's Lib/csv.py, unchanged; the census matches 'delimiter' (it contains 'limit'), the import of field_size_limit, and Sniffer's consistency threshold, a heuristic of its delimiter guess, not a cap"
  },
  "lib/csv.py :: unix_dialect :: delimiter = ',' #0": {
   "class": "none",
-  "owner": "csv (@sagebrush-sage2)",
+  "owner": "csv",
   "reason": "refuses nothing: CPython 3.14's Lib/csv.py, unchanged; the census matches 'delimiter' (it contains 'limit'), the import of field_size_limit, and Sniffer's consistency threshold, a heuristic of its delimiter guess, not a cap"
  }
 }

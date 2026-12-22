@@ -4,10 +4,10 @@ filled, and an axis' labels mapped."""
 import numpy as np
 
 from ._pd_column import Column
-from ._pd_dtypes import STR
+from ._pd_dtypes import STR, is_missing
 from ._pd_datetime import DT, as_us, is_time
 
-__all__ = ["fill_column", "fill_mapped", "fill_positions", "relabel", "hashable", "NO_VALUE"]
+__all__ = ["fill_binop", "fill_column", "fill_mapped", "fill_positions", "relabel", "hashable", "NO_VALUE"]
 
 # (fillna's value when none is given: pandas' own message then)
 NO_VALUE = object()
@@ -41,6 +41,36 @@ def fill_mapped(col, labels, mapping):
         if m and hashable(lab) and lab in mapping and mapping[lab] is not None:
             fills[p] = mapping[lab]
     return fill_positions(col, fills)
+
+
+def fill_binop(left, right, value):
+    """left and right (aligned columns) with value where one is missing and
+    the other isn't, as pandas' fill_binop sets it, numpy's setitem into the
+    column's array: into a float column a bool, number or string becomes
+    float(value) (False 0.0; 'x' and complex Python's float errors), with
+    no fillna warning; otherwise as fill_positions."""
+    lm, rm = left.isna().tolist(), right.isna().tolist()
+    return (_fill_set(left, [p for p, (a, b) in enumerate(zip(lm, rm)) if a and not b], value),
+            _fill_set(right, [p for p, (a, b) in enumerate(zip(lm, rm)) if b and not a], value))
+
+
+def _fill_set(col, positions, value):
+    from . import _pd_category as CT
+    if positions and not isinstance(col, CT.CatColumn) and col.dtype in ("float64", "float32") and \
+            isinstance(value, (bool, int, float, str, complex, np.bool_, np.integer, np.floating)):
+        x = float(value)
+        v = col._pd_values.copy()
+        for p in positions:
+            v[p] = x
+        return Column(col.dtype, v)
+    if positions and col.dtype is STR:
+        # (pandas' str array's setitem: a string, or a missing value that stays missing; else its TypeError)
+        if is_missing(value):
+            return col.copy()
+        if not isinstance(value, str):
+            from ._pd_column import _invalid
+            raise _invalid(value, STR)
+    return fill_positions(col, dict((p, value) for p in positions))
 
 
 def fill_positions(col, fills):

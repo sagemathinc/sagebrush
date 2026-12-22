@@ -82,16 +82,24 @@ const LIVE = "sb-agents-live";
 // is answered "remembered" only by a tab whose connection is local and remembered (its grant kept in this browser,
 // where another tab can use it); "release" asks such a tab to let go of its agent, and does nothing else: it never
 // connects any tab, and anything on the channel may send it (its worst is a disconnect).
-const MESSAGES = new Set(["live?", "live", "remembered?", "remembered", "release"]);
+const MESSAGES = new Set(["live?", "live", "remembered?", "remembered", "release", "open-new"]);
+// (and one family of strings: "open:<chat id>", the chat the person chose in the Files tab's Agents section, its id of
+//  letters, digits, _ and - only, at most 64; the live Agents tab shows that chat, or nothing if it has no such chat. Like
+//  "release", it carries nothing of any pairing; its worst is changing which chat is shown)
+const OPEN_CHAT = /^open:([A-Za-z0-9_-]{1,64})$/;
 /** The Agents page's answers: "live" to "live?" while `live()` (its agent connected); "remembered" to "remembered?"
  * while `o.remembered()`; and "release" handed to `o.release`. Any other message is ignored. */
-export function answerAgentsLive(live: () => boolean, o: { remembered?: () => boolean; release?: () => void } = {}): void {
+export function answerAgentsLive(live: () => boolean, o: { remembered?: () => boolean; release?: () => void; openChat?: (id: string | null) => void } = {}): void {
   try {
     const ch = new BroadcastChannel(LIVE);
     ch.onmessage = (e) => {
       if (e.data === "live?" && live()) ch.postMessage("live");
       else if (e.data === "remembered?" && live() && o.remembered?.()) ch.postMessage("remembered");
       else if (e.data === "release") o.release?.();
+      // (only the live tab, the one the Files tab asked "live?" and closes for: an idle Agents tab, with its older copy
+      //  of the chats, never acts on it (it would save that copy over the live tab's))
+      else if (e.data === "open-new" && live()) o.openChat?.(null);
+      else if (typeof e.data === "string" && OPEN_CHAT.test(e.data) && live()) o.openChat?.(OPEN_CHAT.exec(e.data)![1]);
     };
   } catch { /* (no BroadcastChannel: no answer, so Agents opens as a page, as before) */ }
 }
@@ -124,6 +132,14 @@ export async function backToAgentsTab(url: string): Promise<boolean> {
   try { to = new URL(url, location.href); } catch { return false; }
   if (to.origin !== location.origin || to.pathname !== "/agents/") return false;
   if (!(await agentsTabLive())) return false;
+  // (the chat the person chose, or a new one: told to the Agents tab before this one closes, so it opens that chat)
+  const chat = to.searchParams.get("chat");
+  try {
+    const ch = new BroadcastChannel(LIVE);
+    if (to.searchParams.has("new")) ch.postMessage("open-new");
+    else if (chat && OPEN_CHAT.test("open:" + chat)) ch.postMessage("open:" + chat);
+    ch.close();
+  } catch {}
   window.close();
   await new Promise((r) => setTimeout(r, 300));
   return window.closed;

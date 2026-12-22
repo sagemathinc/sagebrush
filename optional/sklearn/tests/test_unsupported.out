@@ -12,6 +12,8 @@ dtype('<U2')
 !! NotImplementedError: sklearn.utils.compute_class_weight is not in Sagebrush's sklearn 0.x subset
 == missing.unknown
 !! AttributeError: module 'sklearn.utils' has no attribute 'no_such_name'
+== missing.fetch
+!! NotImplementedError: sklearn.datasets.fetch_openml is not in Sagebrush's sklearn 0.x subset; it downloads its data from the internet. Load the data from a file instead (numpy.loadtxt or pandas.read_csv), or use a bundled dataset: load_iris, load_wine, load_breast_cancer, load_digits
 == missing.experimental
 !! NotImplementedError: sklearn.experimental.enable_iterative_imputer is not in Sagebrush's sklearn 0.x subset
 == dummy.stratified
@@ -38,3 +40,27 @@ dtype('<U2')
 !! TypeError: Cannot interpret '[('a', 'f8')]' as a data type
 == onehot.string-dtype
 !! NotImplementedError: sklearn.preprocessing.OneHotEncoder(dtype=dtype('<U')) is not in Sagebrush's sklearn 0.x subset: use a numeric dtype such as np.float64
+== copy-false.frame-alias
+[-1.0, 1.0]
+== duplicate-columns.module
+'sklearn.utils.validation'
+== transform_output.pandas
+!! NotImplementedError: sklearn's pandas output (set_output(transform='pandas') or transform_output='pandas') is not in Sagebrush's sklearn 0.x subset
+== tree.nan-in-X
+!! NotImplementedError: sklearn.tree.DecisionTreeRegressor with missing values (NaN) in X is not in Sagebrush's sklearn 0.x subset
+== tree.splitter-random
+!! NotImplementedError: sklearn.tree.DecisionTreeRegressor with splitter='random' is not in Sagebrush's sklearn 0.x subset
+== tree.monotonic_cst
+!! NotImplementedError: sklearn.tree.DecisionTreeRegressor with monotonic_cst is not in Sagebrush's sklearn 0.x subset
+== tree.ccp_alpha
+!! NotImplementedError: sklearn.tree.DecisionTreeRegressor with cost-complexity pruning (ccp_alpha > 0) is not in Sagebrush's sklearn 0.x subset
+== tree.decision_path
+!! NotImplementedError: sklearn.tree.DecisionTreeRegressor.decision_path (a sparse matrix) is not in Sagebrush's sklearn 0.x subset
+== tree.cost_complexity_pruning_path
+!! NotImplementedError: sklearn.tree.DecisionTreeRegressor.cost_complexity_pruning_path is not in Sagebrush's sklearn 0.x subset
+== tree.classifier
+!! NotImplementedError: sklearn.tree.DecisionTreeClassifier is not in Sagebrush's sklearn 0.x subset
+== tree.absolute_error-signed-weights
+!! NotImplementedError: criterion='absolute_error' with sample weights of both signs whose total leaves no weighted median: scikit-learn's result there is undefined (it reads past its arrays); not supported by Sagebrush's sklearn
+== tree.check_input-false-nan
+!! NotImplementedError: sklearn.tree.DecisionTreeRegressor with missing values (NaN) in X is not in Sagebrush's sklearn 0.x subset

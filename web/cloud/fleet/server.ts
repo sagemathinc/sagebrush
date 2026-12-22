@@ -62,6 +62,12 @@ async function readBody(req: Request, max: number, ms: number): Promise<Uint8Arr
 }
 
 const bare = (status: number) => new Response(null, { status, headers: { "cache-control": "no-store" } });
+// (a 503 for missing configuration names what is missing, by name only, never a value, so a DEV gap is obvious from
+//  one request: header fleet-unconfigured)
+const unconfigured = (env: Record<string, unknown>, names: readonly string[]): Response | null => {
+  const missing = names.filter((n) => !env[n]);
+  return missing.length ? new Response(null, { status: 503, headers: { "cache-control": "no-store", "fleet-unconfigured": missing.join(",") } }) : null;
+};
 
 /** Test seams (test-entry.ts only; the deployed entry passes none). */
 export interface FleetHooks {
@@ -102,7 +108,8 @@ export async function handleFleet(req: Request, env: FleetEnv, hooks: FleetHooks
   if (url.pathname === HOST_REVOKE_ROUTE) return hostRevokeRoute(req, url, env);
   if (url.pathname !== LEASE_ROUTE) return null;
   const db = env.FLEET_DB;
-  if (!db || !env.FLEET_AUD || !env.LEASE_KEY_ID || !env.LEASE_KEY_SEED) return bare(503);
+  const gap = unconfigured(env as unknown as Record<string, unknown>, ["FLEET_DB", "FLEET_AUD", "LEASE_KEY_ID", "LEASE_KEY_SEED"]);
+  if (gap || !db || !env.FLEET_AUD || !env.LEASE_KEY_ID || !env.LEASE_KEY_SEED) return gap ?? bare(503);
   // (`arrived`, sampled at the top: the sweep's time counts against the issue deadline too)
   const core = fleetCore();
   const body = await readBody(req, core.LEASE_BODY_MAX, 10_000);

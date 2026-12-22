@@ -92,7 +92,7 @@ try {
   await sleep(1600);
   check((await shown()) === null, "the stale answer shows nothing");
 
-  // two Tabs overlapping (daybreak3's TAB689-RACE-1): an older answer, stale, arriving while a newer Tab waits,
+  // two Tabs overlapping (the hardening review's TAB689-RACE-1): an older answer, stale, arriving while a newer Tab waits,
   // leaves the newer one's note alone; the newer answer then shows its list
   await key("Escape", 27);
   await fresh("pri");
@@ -141,7 +141,7 @@ try {
   await quiet("focus gone before 300 ms: no note", () => sleep(100).then(() => ev(`document.activeElement.blur(), true`)));
   await sleep(1600); // (the slow answers above, all stale, come back)
 
-  // an older Tab's timer firing after a newer Tab answered quickly (daybreak3's TAB689-TIMER-2):
+  // an older Tab's timer firing after a newer Tab answered quickly (the hardening review's TAB689-TIMER-2):
   // with no names, it shows no note; with a list open, it doesn't cover it
   await ev("window.__delays = [1000, 50]");
   await fresh("zqzqzq");

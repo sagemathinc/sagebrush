@@ -68,6 +68,20 @@ unsafe impl GlobalAlloc for Counting {
 #[global_allocator]
 static A: Counting = Counting;
 
+// This test binary owns the allocator. The wasm ledger must still see
+// page growth even though its own heap counter never starts.
+#[cfg(target_arch = "wasm32")]
+#[test]
+fn custom_allocator_charges_committed_pages() {
+    let pages = || core::arch::wasm32::memory_size::<0>() as u64 * sagebrush_ledger::PAGE;
+    let before = pages();
+    assert_eq!(sagebrush_ledger::live_estimate(), before);
+    let block = vec![0u8; before as usize];
+    assert!(pages() > before);
+    assert_eq!(sagebrush_ledger::live_estimate(), pages());
+    drop(std::hint::black_box(block));
+}
+
 fn repeat(open: &str, item: &str, close: &str, n: usize) -> String {
     let mut s = String::with_capacity(open.len() + n * (item.len() + 1) + close.len());
     s.push_str(open);
@@ -194,6 +208,13 @@ fn another_thread_allocating_does_not_reach_a_measurement() {
         std::thread::yield_now();
         drop(std::hint::black_box(block));
         assert_eq!((peak() - base, live() - base), (4096, 0), "another thread's allocations reached the measurement");
+        // (a free never raises the peak: with the peak set below the live bytes, freeing a block leaves it
+        // there, even with another block still live above it)
+        let (kept, block) = (vec![1u8; 4096], vec![1u8; 4096]);
+        set_peak(base);
+        drop(std::hint::black_box(block));
+        assert_eq!((peak() - base, live() - base), (0, 4096), "a free raised the peak");
+        drop(std::hint::black_box(kept));
     }
     stop.store(true, Ordering::Relaxed);
     noise.join().unwrap();

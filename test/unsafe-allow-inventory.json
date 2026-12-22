@@ -112,6 +112,12 @@
    "audit": "Can it produce or alter an Obligations, Operation, Reservation, Growth or Context (directly, generically or through a pointer)? No. sagebrush-arith (deps: bigint, interrupt, par, wire) does not depend on sagebrush-ledger directly, and no crate re-exports a ledger type (par only uses them privately), so it cannot name those types, and it reinterprets an i64 slice as u64 / calls an AVX2-compiled copy of a safe kernel, on its own numeric slices. (Premises machine-checked by scripts/unsafe-inventory.mjs: premises.no_ledger_dep against the manifests, no ledger re-export anywhere, and the pinned proc-macro/build-script closure.)"
   },
   {
+   "file": "engine/arith/tests/charpoly_alloc.rs",
+   "item": "impl GlobalAlloc for Counting",
+   "hash": "288c6281672cdb8eef99026977a4bfaa0bc9e73cadbbc361e9ab45e2026bb091",
+   "audit": "Can it produce or alter an Obligations, Operation, Reservation, Growth or Context (directly, generically or through a pointer)? No. Test glue: a System-forwarding counting allocator (the integer characteristic polynomial's reserved bytes against its live-heap peak). alloc, dealloc and realloc pass the caller's own pointer, layout and size to System unchanged; the counting only updates two process-wide atomics (LIVE, PEAK) with fetch_add, fetch_sub and fetch_max (no allocation, no locks), and touches no memory the allocator hands out. Token-identical (same hash) to the audited allocator in engine/arith/tests/compose_alloc.rs."
+  },
+  {
    "file": "engine/arith/tests/compose_alloc.rs",
    "item": "impl GlobalAlloc for Counting",
    "hash": "288c6281672cdb8eef99026977a4bfaa0bc9e73cadbbc361e9ab45e2026bb091",
@@ -122,6 +128,12 @@
    "item": "impl GlobalAlloc for Counting",
    "hash": "fc89395d11661cb5f1db6ebe1f02b9940e134ef9692eb28c96eb8dfe01401891",
    "audit": "Can it produce or alter an Obligations, Operation, Reservation, Growth or Context (directly, generically or through a pointer)? No. Test glue: a System-forwarding counting allocator (the fast product's peak against its planned words). alloc, dealloc and realloc pass the caller's own pointer, layout and size to System unchanged; the counting only updates this thread's const-initialized Cell counters (no allocation, try_with so a thread's exit is safe), and touches no memory the allocator hands out."
+  },
+  {
+   "file": "engine/arith/tests/resultant_const_alloc.rs",
+   "item": "impl GlobalAlloc for Counting",
+   "hash": "288c6281672cdb8eef99026977a4bfaa0bc9e73cadbbc361e9ab45e2026bb091",
+   "audit": "Can it produce or alter an Obligations, Operation, Reservation, Growth or Context (directly, generically or through a pointer)? No. Test glue: a System-forwarding counting allocator (the constant-operand resultant's live peak against the bytes the library admits). alloc, dealloc and realloc pass the caller's own pointer, layout and size to System unchanged; the counting only updates two process-wide atomics (LIVE, PEAK) with fetch_add, fetch_sub and fetch_max (no allocation, no locks), and touches no memory the allocator hands out. Token-identical (same hash) to the audited allocator in engine/arith/tests/compose_alloc.rs."
   },
   {
    "file": "engine/arith/tests/wire_decode_alloc.rs",
@@ -140,6 +152,12 @@
    "item": "impl GlobalAlloc for Counting",
    "hash": "fc89395d11661cb5f1db6ebe1f02b9940e134ef9692eb28c96eb8dfe01401891",
    "audit": "Can it produce or alter an Obligations, Operation, Reservation, Growth or Context (directly, generically or through a pointer)? No. Test glue: a System-forwarding counting allocator (the local NTT product's peak). alloc, dealloc and realloc pass the caller's own pointer, layout and size to System unchanged; the counting only updates this thread's const-initialized Cell counters (no allocation, try_with so a thread's exit is safe), and touches no memory the allocator hands out."
+  },
+  {
+   "file": "engine/classgroup/tests/ecm_peak.rs",
+   "item": "impl GlobalAlloc for Counting",
+   "hash": "fc89395d11661cb5f1db6ebe1f02b9940e134ef9692eb28c96eb8dfe01401891",
+   "audit": "Can it produce or alter an Obligations, Operation, Reservation, Growth or Context (directly, generically or through a pointer)? No. Test glue, in the classgroup crate's ecm_peak test binary only: a System-forwarding counting allocator (each pre-sieve ECM stage's peak against its charged bound), the same code as siqs_peak.rs. alloc, dealloc and realloc pass the caller's own pointer, layout and size to System unchanged; the counting only updates this thread's const-initialized Cell counters (no allocation, try_with so a thread's exit is safe), and touches no memory the allocator hands out."
   },
   {
    "file": "engine/classgroup/tests/siqs_peak.rs",
@@ -358,6 +376,18 @@
    "audit": "Can it produce or alter an Obligations, Operation, Reservation, Growth or Context (directly, generically or through a pointer)? No. The audit allocator (feature ledger-audit, tests/CI only) forwards to the inner allocator; it reads the thread's CHAIN and COVER cells and the O/RES mirror atomics and writes only its own counters. It constructs, moves or mutates no ledger object; it is not generic over any ledger type."
   },
   {
+   "file": "engine/ledger/src/live.rs",
+   "item": "impl GlobalAlloc for LiveAllocator",
+   "hash": "5e01b5f5c513ebf9a3310121391536334f6dd1870096d4e0c2d00a306f640a01",
+   "audit": "Can it produce or alter an Obligations, Operation, Reservation, Growth or Context (directly, generically or through a pointer)? No. Forwards the original arguments to System and updates only its byte counters. In unit tests a one-shot atomic flag can substitute null for a realloc call, leaving the original block untouched. No locks, callbacks or ledger objects."
+  },
+  {
+   "file": "engine/ledger/src/live.rs",
+   "item": "fn failed_realloc_keeps_the_original_block_counted",
+   "hash": "da099b65ea344c904b973ee22e2af73e342dbd264cb29ef507f4f7510f77e13f",
+   "audit": "Can it produce or alter an Obligations, Operation, Reservation, Growth or Context (directly, generically or through a pointer)? No. The native unit test allocates a private block, requests one failed reallocation and frees the unchanged block with its original layout. It accesses only the test lock and allocator state."
+  },
+  {
    "file": "engine/ledger/tests/alloc_moving.rs",
    "item": "impl GlobalAlloc for Moving",
    "hash": "a19703cfb1dcb31344e5388402365066fdab5d9b5ba8d7d3428929679170cfa2",
@@ -496,6 +526,12 @@
    "audit": "Can it produce or alter an Obligations, Operation, Reservation, Growth or Context (directly, generically or through a pointer)? No. Re-audited for sagebrush-mpoly's direct sagebrush-ledger dependency (lib.rs reserve_dense: a safe call of sagebrush_ledger::reserve whose Reservation the gcd and factorization entry points hold by value): this item names no ledger type; it is generic only over Accum (a crate-private trait implemented for i64, i128 and Acc) and a tail Fn(u64) -> u64 called outside the unchecked block, and its unchecked indexing is into numeric accumulator slices."
   },
   {
+   "file": "engine/mpoly/src/rdense.rs",
+   "item": "mod tests > impl GlobalAlloc for Counting",
+   "hash": "fc89395d11661cb5f1db6ebe1f02b9940e134ef9692eb28c96eb8dfe01401891",
+   "audit": "Can it produce or alter an Obligations, Operation, Reservation, Growth or Context (directly, generically or through a pointer)? No. Test glue, in the crate's cfg(test) module only: a System-forwarding counting allocator (the guarded GCD's live-heap peak against what its ledger holds). alloc, dealloc and realloc pass the caller's own pointer, layout and size to System unchanged; the counting only updates this thread's const-initialized Cell counters (no allocation, try_with so a thread's exit is safe), and touches no memory the allocator hands out. Token-identical (same hash) to the audited allocators in engine/arith/tests/nmod_fast_alloc.rs and engine/bigint/tests/ntt_local_peak.rs."
+  },
+  {
    "file": "engine/mpoly/tests/frames_alloc.rs",
    "item": "impl GlobalAlloc for Counting",
    "hash": "fc89395d11661cb5f1db6ebe1f02b9940e134ef9692eb28c96eb8dfe01401891",
@@ -540,8 +576,8 @@
   {
    "file": "engine/nd/src/wasm.rs",
    "item": "fn nd_info",
-   "hash": "0f1ddd20a27b276accdd40b0cdd47887e46f6c705dea001b5cbea216f14a0fe3",
-   "audit": "Can it produce or alter an Obligations, Operation, Reservation, Growth or Context (directly, generically or through a pointer)? No. sagebrush-nd (deps: par, optional and native only) does not depend on sagebrush-ledger, so it cannot name those types; this item is compiled only for wasm32 (where `parallel` is off) and touches f64/u32 memory only. Its only unsafe part is no_mangle: an exported symbol (the nd_ prefix keeps it unique in this module). It writes nothing and reads no memory: it returns a constant (the scratch length), the address of the linker symbol __heap_base (taken, never read), or the address and length of the selected kernel's static name (Kernel::selected().name(), a &'static str constant per module) (the host reads those bytes itself). It replaces r2's nd_microkernel, which wrote the name into a host buffer and could be aimed at the module's own statics (astra ND-M1). (Premises machine-checked by scripts/unsafe-inventory.mjs: premises.no_ledger_dep against the manifests, no ledger re-export anywhere, and the pinned proc-macro/build-script closure.)"
+   "hash": "4cf0e73ca31d62a87729ff906b4b4552a957b72a764cb29c64e3ccef98149f82",
+   "audit": "Can it produce or alter an Obligations, Operation, Reservation, Growth or Context (directly, generically or through a pointer)? No. sagebrush-nd (deps: par, optional and native only) does not depend on sagebrush-ledger, so it cannot name those types; this item is compiled only for wasm32 (where `parallel` is off) and touches f64/u32 memory only. Its only unsafe part is no_mangle: an exported symbol (the nd_ prefix keeps it unique in this module). It writes nothing and reads no memory: it returns a constant (the scratch length), the address of the linker symbol __heap_base (taken, never read), or the address and length of the selected kernel's static name (Kernel::selected().name(), a &'static str constant per module) (the host reads those bytes itself). 4: constant bitmask of optional nd_solve modes (1, the upper inverse, mode 3). It replaces r2's nd_microkernel, which wrote the name into a host buffer and could be aimed at the module's own statics (astra ND-M1). (Premises machine-checked by scripts/unsafe-inventory.mjs: premises.no_ledger_dep against the manifests, no ledger re-export anywhere, and the pinned proc-macro/build-script closure.)"
   },
   {
    "file": "engine/nd/src/wasm.rs",
@@ -950,6 +986,12 @@
    "item": "fn abi_frees_the_old_reply_first",
    "hash": "428a1edf65f9836ecbf57c3634e8e41e704038aab2f5771f8e377053e127283e",
    "audit": "Can it produce or alter an Obligations, Operation, Reservation, Growth or Context (directly, generically or through a pointer)? No. Test glue: it calls the C-ABI exports with pointers to live test-owned bytes; any reservation goes through sb_reserve's safe ledger calls."
+  },
+  {
+   "file": "engine/web/tests/partitions_pi.rs",
+   "item": "impl GlobalAlloc for Counting",
+   "hash": "fc89395d11661cb5f1db6ebe1f02b9940e134ef9692eb28c96eb8dfe01401891",
+   "audit": "Can it produce or alter an Obligations, Operation, Reservation, Growth or Context (directly, generically or through a pointer)? No. Test glue: token for token engine/web/tests/series_alloc.rs's audited item (the same hash): a System-forwarding counting allocator. alloc, dealloc and realloc pass the caller's own pointer, layout and size to System unchanged; the counting only updates this thread's const-initialized Cell counters (no allocation, try_with so a thread's exit is safe), and touches no memory the allocator hands out. Here it measures partitions_p's kept pi (the bytes a call leaves allocated against its resident's charge) and a warm call's peak against its reservation."
   },
   {
    "file": "engine/web/tests/qpoly_alloc.rs",
