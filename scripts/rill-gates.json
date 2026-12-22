@@ -1938,7 +1938,7 @@
    "decision": "refused",
    "why": "regular expressions not proved bounded and unambiguous (lib/_rill/regex.py), and useBytes = TRUE, refused before any argument runs when the call shows them as constants"
   },
-  "gate:unproved regular expressions": {
+  "gate:regular expressions": {
    "decision": "refused",
    "why": "a pattern runs only where its work is bounded and its match is surely R's (lib/_rill/regex.py); none in regexpr and gregexpr yet"
   }
