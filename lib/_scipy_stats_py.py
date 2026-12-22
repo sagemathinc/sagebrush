@@ -2186,62 +2186,52 @@ def fisher_exact(table, alternative=None, *, method=None):
 
 def jarque_bera(x, *, axis=None, nan_policy="propagate", keepdims=False):
     """the Jarque-Bera statistic n/6 (S^2 + K^2/4) (the biased skewness and excess kurtosis) and its p-value,
-    chi-squared's upper tail on 2 degrees of freedom, as SciPy's"""
-    import scipy.stats as st
-    if keepdims:
-        raise NotImplementedError("scipy.stats.jarque_bera: keepdims=True is not supported in Sagebrush")
-    arr = np.asarray(x, dtype=float)
-    arr = arr.reshape(-1) if axis is None else arr
-    if axis is not None and arr.ndim > 1:
-        raise NotImplementedError("scipy.stats.jarque_bera: an axis of a 2-d array is not supported in Sagebrush")
-    r = _rows(arr.reshape(-1), (), nan_policy)[0]
-    if r.size == 0:
-        raise ValueError("At least one observation is required.")
-    n, mean, m2, m3, m4 = _moments(r)
-    s = m3 / m2 ** 1.5 if m2 > 0 else _NAN
-    kk = m4 / (m2 * m2) - 3 if m2 > 0 else _NAN
-    jb = n / 6.0 * (s * s + kk * kk / 4.0)
-    return SignificanceResult(np.float64(jb), np.float64(st.chi2.sf(jb, 2)))
+    chi-squared's upper tail on 2 degrees of freedom, as SciPy's: in the sample's type; axis None by default (the
+    sample flattened), an int or a tuple, nan_policy, keepdims"""
+    return _axis_nan_policy(_jarque_bera, SignificanceResult, [x], {}, axis, nan_policy, keepdims)
+
+
+def _jarque_bera(x, axis=-1):
+    # (the skewness and kurtosis of the deviations, as SciPy's)
+    d = x - _xp_mean(x, axis=-1, keepdims=True)
+    s, k = _skew(d), _kurtosis(d)
+    jb = np.asarray(x.shape[-1], dtype=d.dtype) / 6 * (s ** 2 + k ** 2 / 4)
+    return _sq(jb), _chdtrc(np.asarray(2, dtype=d.dtype), jb)
 
 
 def describe(a, axis=0, ddof=1, bias=True, nan_policy="propagate"):
-    """(nobs, (min, max), mean, variance (ddof), skewness, kurtosis (Fisher's)), as SciPy's"""
-    _check_nan_policy(nan_policy)
-    x = np.asarray(a, dtype=float)
-    nan = bool(np.any(x != x))
-    if nan and nan_policy == "raise":
-        raise ValueError("The input contains nan values")
-    nd = max(x.ndim, 1)
-    if axis is not None and not -nd <= axis < nd:
+    """(nobs, (min, max), mean, variance (ddof), skewness, kurtosis (Fisher's)), as SciPy's: the smallest and largest
+    in the sample's own type, the rest in its arithmetic (float64 for integers)"""
+    a = np.asarray(a).reshape(-1) if axis is None else np.asarray(a)
+    ax = 0 if axis is None else axis
+    if a.ndim == 0:
+        a = a.reshape(1)
+    nan = _anp_contains_nan(a, nan_policy)
+    if a.size == 0:
+        raise ValueError("The input must not be empty.")
+    if not -a.ndim <= ax < a.ndim:
         # (SciPy's errors for an axis out of range: NumPy's AxisError on its masked path, else NumPy's IndexError
         # indexing the shape)
         if nan and nan_policy == "omit":
-            raise AxisError("axis %d is out of bounds for array of dimension %d" % (axis, nd))
-        raise IndexError("index %d is out of bounds for axis 0 with size %d" % (axis, nd))
-    arr, shape = _array(x, axis)
+            raise AxisError("axis %d is out of bounds for array of dimension %d" % (ax, a.ndim))
+        raise IndexError("index %d is out of bounds for axis 0 with size %d" % (ax, a.ndim))
     if nan and nan_policy == "omit":
-        return _describe_masked(arr, shape, ddof, bias)
-    rows = _rows(arr, shape, nan_policy)
-    if any(r.size == 0 for r in rows):
-        raise ValueError("The input must not be empty.")
-    n = np.int64(rows[0].size)
-    mins = _out([float(np.min(r)) for r in rows], shape)
-    maxs = _out([float(np.max(r)) for r in rows], shape)
-    means = _out([float(np.mean(r)) for r in rows], shape)
-    vars_ = _out([_var(r, ddof) for r in rows], shape)
-    sk = skew(arr.reshape(-1) if axis is None else np.moveaxis(arr, -1, 0), axis=0, bias=bias, nan_policy=nan_policy)
-    ku = kurtosis(arr.reshape(-1) if axis is None else np.moveaxis(arr, -1, 0), axis=0, bias=bias, nan_policy=nan_policy)
-    return DescribeResult(n, (mins, maxs), means, vars_, sk, ku)
+        return _describe_masked(*_array(a, ax), ddof, bias)
+    a = np.moveaxis(a, ax, -1)
+    mm = np.min(a, axis=-1), np.max(a, axis=-1)
+    a, = _promote_float(a)
+    n = np.int64(a.shape[-1])
+    return DescribeResult(n, mm, np.mean(a, axis=-1), _sq(_central_var(a, ddof)), skew(a, -1, bias), kurtosis(a, -1, bias=bias))
 
 
-def _var(r, ddof):
-    """SciPy's describe variance: the second central moment times n / (n - ddof), so a ddof of n is inf (nan
+def _central_var(a, ddof):
+    """SciPy's _var along the last axis: the second central moment times n / (n - ddof), so a ddof of n is inf (nan
     for a constant slice) and a larger ddof is negative (-0.0 for a constant slice)"""
-    m2 = float(np.mean((r - np.mean(r)) ** 2))
-    if ddof == 0:
-        return m2
-    n = r.size
-    return m2 * (n / (n - ddof) if n != ddof else _INF)
+    v = _moment(a, 2, np.mean(a, axis=-1, keepdims=True))
+    if ddof != 0:
+        n = np.asarray(a.shape[-1], dtype=a.dtype)
+        v = np.asarray(v * (n / (n - ddof)), dtype=v.dtype)
+    return v
 
 
 def _describe_masked(arr, shape, ddof, bias):

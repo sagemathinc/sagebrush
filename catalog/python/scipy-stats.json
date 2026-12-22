@@ -297,7 +297,7 @@
       }
     ],
     "differs": [
-      "Samples are computed in float64 (a float32 sample's results are float64).",
+      "With nan_policy='omit' and NaNs, samples are computed in float64 (a float32 sample's results are float64).",
       "axis is an int or None: a tuple is refused.",
       "With nan_policy='omit' and NaNs, what SciPy masks (an empty slice, a variance with count <= ddof) is NaN.",
       "Checked against SciPy 1.18.1 by scipy-tests/test_stats_audit_b1408.py (its arguments, axes, NaN policies, dtypes and result objects), not line by line."

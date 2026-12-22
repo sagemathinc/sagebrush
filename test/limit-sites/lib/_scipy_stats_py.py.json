@@ -89,17 +89,7 @@
   "owner": "python",
   "reason": "matched text (max as a statistic, minmax, method names, SciPy's near-constant threshold, docstrings) that refuses nothing"
  },
- "lib/_scipy_stats_py.py :: describe :: \"\"\"(nobs, (min, max), mean, variance (ddof), skewness, kurtosis (Fisher's)), as SciPy's\"\"\" #0": {
-  "class": "none",
-  "owner": "python",
-  "reason": "matched text (max as a statistic, minmax, method names, docstrings) that refuses nothing"
- },
- "lib/_scipy_stats_py.py :: describe :: maxs = _out([float(np.max(r)) for r in rows], shape) #0": {
-  "class": "none",
-  "owner": "python",
-  "reason": "matched text (max as a statistic, minmax, method names, docstrings) that refuses nothing"
- },
- "lib/_scipy_stats_py.py :: describe :: return DescribeResult(n, (mins, maxs), means, vars_, sk, ku) #0": {
+ "lib/_scipy_stats_py.py :: describe :: \"\"\"(nobs, (min, max), mean, variance (ddof), skewness, kurtosis (Fisher's)), as SciPy's: the smallest and largest #0": {
   "class": "none",
   "owner": "python",
   "reason": "matched text (max as a statistic, minmax, method names, docstrings) that refuses nothing"
@@ -113,16 +103,6 @@
   "class": "coverage",
   "owner": "python",
   "reason": "an unsupported feature (Boost's Lanczos hypergeometric path; r x c tables and methods), not a cap"
- },
- "lib/_scipy_stats_py.py :: jarque_bera :: raise NotImplementedError(\"scipy.stats.jarque_bera: an axis of a 2-d array is not supported in Sagebrush\") #0": {
-  "class": "coverage",
-  "owner": "python",
-  "reason": "an option of SciPy's function that Sagebrush doesn't implement (keepdims, axis of a 2-d input, method=, permutations, trim): raised before any work, never a guessed result; not a cap"
- },
- "lib/_scipy_stats_py.py :: jarque_bera :: raise NotImplementedError(\"scipy.stats.jarque_bera: keepdims=True is not supported in Sagebrush\") #0": {
-  "class": "coverage",
-  "owner": "python",
-  "reason": "an option of SciPy's function that Sagebrush doesn't implement (keepdims, axis of a 2-d input, method=, permutations, trim): raised before any work, never a guessed result; not a cap"
  },
  "lib/_scipy_stats_py.py :: pearsonr :: nconst_x = np.any(normxm < threshold * np.abs(xmean), axis=-1) #0": {
   "class": "none",
