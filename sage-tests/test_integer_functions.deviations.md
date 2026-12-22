@@ -11,4 +11,4 @@ test_integer_functions.out is SageMath 10.10's output (the project's oracle), ve
 | `divmod(1r, QQ(2))` | `(1/2, 1)` | `(1/2, 0)` | q*2 + r = 1 holds for r = 0 only. |
 | `RealField(3)(1/3).log(3)` | `-1.2` (exactly -5/4) | `-1.0` | 1/3 is 5/16 with 3 bits, log(5/16)/log(3) = -1.0587..., and the 3-bit numbers next to it are -1 and -5/4. |
 | `conway_polynomial(110017, 1)` | RuntimeError (not in its table) | `x + 110012` | The Conway polynomial of degree 1 is x - g, g the least primitive root modulo p; here g = 5. |
-| `pow(k, -1)` and `~k` for a Python int k (`2r`, an element of `range(5)`) | `0.5`, `-3` | `1/2`, `1/2` | Sagebrush has one type for Python's int and Sage's Integer. |
+| `pow(k, -1)`, `~k` and `pow(k, 3r, -5r)` for the Python int k = `2r` (also an element of `range(5)`) | `0.5`, `-3`, `-2` | `1/2`, `1/2`, `3` | Sagebrush has one type for Python's int and Sage's Integer. |
