@@ -4,6 +4,7 @@
 // taken out of the address bar at once with the person asked first and told where a link may come from, a link with
 // its pairing in the query refused, and pairing from the page through the relay program to a real host.
 //   CHROME=google-chrome bun web/workspace/hostlink/test-hostlink-page.mjs
+import { connect as tcp, createServer } from "node:net";
 import { join } from "node:path";
 import { browser } from "../../agents/a14-cases.mjs";
 import { pairingUrl } from "../../../host/src/link/pair-link.ts";
@@ -33,7 +34,13 @@ ok(await until(() => out.join("").includes("listening"), 10_000), "the relay pro
 const H = startTransport({ stateDir: join(home, "state"), verbs: new VerbTable(), host: { name: "lab box" }, relay: { url: front }, log: () => {} });
 ok(await until(() => H.link.up, 10_000), "the host registers at the relay");
 
-const B = await browser();
+// (the same page as a public site has it: Chrome takes this server's address for a public one, so it guards the way to
+//  this device; a host on this device only)
+const pub = Bun.serve({ port: 0, hostname: "127.0.0.1", fetch: (r) => fetch(site + new URL(r.url).pathname) });
+const pubSite = `http://page.test:${pub.port}`;
+const L = startTransport({ stateDir: join(home, "local"), verbs: new VerbTable(), host: { name: "desk box" }, loopback: { port: await freePort(), origins: [pubSite] }, log: () => {} });
+
+const B = await browser({ args: [`--ip-address-space-overrides=127.0.0.1:${pub.port}=public`, "--host-resolver-rules=MAP page.test 127.0.0.1", `--unsafely-treat-insecure-origin-as-secure=${pubSite}`] });
 const settle = async (P, before) => { for (const t = Date.now(); P.loads === before && Date.now() - t < 10000; ) await new Promise((r) => setTimeout(r, 50)); await P.until(`window.ready === true`, 10000); };
 const go = async (P, url) => { const n = P.loads; await P.send("Page.navigate", { url }); await settle(P, n); };
 // (until resolves to the time it took, 0 when at once, and throws on timeout: as a yes or no)
@@ -73,6 +80,77 @@ try {
     ok(!href.includes(code) && !/pair=|key=/.test(href), "C2: …and the code is out of the address bar", href);
     await P.ev(`document.querySelector("dialog.sb-hosts-dlg[open] .sb-no").click()`);
   }
+  // ---- a host on this device: the browser's permission for it (Local Network Access)
+  {
+    const DLG = `document.querySelector("dialog.sb-hosts-dlg[open]")`;
+    const permit = (setting) => B.send("Browser.setPermission", { origin: pubSite, permission: { name: "loopback-network" }, setting });
+    const open = async (query, at = pubSite) => { const P = await B.tab(); await go(P, `${at}/agents/#${query}`); await P.until(`!!${DLG}`, 5000); return P; };
+    const press = async (P) => { await P.ev(`${DLG}.querySelector(".sb-yes").click()`); await P.until(`!${DLG} || ${DLG}.querySelector(".sb-yes").textContent === "Try again"`, 10_000); return P.ev(`${DLG}?.querySelector(".sb-hosts-msg").textContent ?? "paired"`); };
+    const note = (P) => P.ev(`${DLG}.querySelector(".sb-hosts-ask")?.textContent ?? ""`);
+    const { query, code } = L.pairing();
+    const P = await open(query);
+    const d = await P.ev(`(() => { const d = ${DLG}, bold = [...d.querySelectorAll("b")]; return { bold: bold.map((b) => b.textContent), after: !!(bold[0].compareDocumentPosition(d.querySelector(".sb-hosts-ask")) & 4) }; })()`);
+    ok(/^Your browser may ask .*Choose Allow/.test(await note(P)), "N-1: a link to this device: told, before Pair, that the browser may ask", await note(P));
+    ok(d.bold.length === 1 && /^Only use a pairing link/.test(d.bold[0]) && d.after, "N-2: the warning about links stays first and the only bold text", d);
+    const kept = await P.ev(`JSON.stringify([{ ...localStorage }, { ...sessionStorage }, history.state, location.href, document.documentElement.outerHTML])`);
+    ok(!kept.includes(code) && L.sessions.list().devices.length === 0, "N-3: the code is nowhere in the page, its address or its storage, and nothing is dialed yet");
+    // (headless Chrome answers its own question with a lasting no, so each answer is set here, and one browser that
+    //  doesn't know the permission's name, as others may not)
+    await permit("denied");
+    await P.ev(`(window.realQuery = navigator.permissions.query, navigator.permissions.query = () => { throw new TypeError("unknown name"); }, true)`);
+    const unsaid = await press(P);
+    ok(/^The host couldn't be reached\./.test(unsaid) && /may not be running, it may not accept this site, or your browser may not be letting/.test(unsaid) && !/is blocking/.test(unsaid), "N-4: a browser that can't say why: couldn't be reached, and what it may be", unsaid);
+    await P.ev(`(navigator.permissions.query = window.realQuery, true)`);
+    const denied = await press(P);
+    ok(/is blocking this site/.test(denied) && /Apps on device/.test(denied) && L.sessions.list().devices.length === 0, "N-5: denied in Chrome: the page says it's blocked and where to allow it", denied);
+    await permit("granted");
+    const yes = await press(P);
+    ok(yes === "paired" && L.sessions.list().devices.length === 1, "N-6: allowed, then Try again: paired, with no reload", yes);
+    await permit("denied");
+    await P.ev(`localStorage.setItem("sb-hosts-preview", "1"); window.hooksRun(); document.getElementById("sb-hosts-btn").click(); ${DLG}.querySelector(".sb-forget").click()`);
+    ok(await seen(P, `/Your browser is blocking this site/.test(document.getElementById("toast").textContent)`, 10_000), "N-7: Forget while it's denied: says the browser is blocking it", await P.ev(`document.getElementById("toast").textContent`));
+    ok((await note(await open(H.pairing().query, site))) === "" && (await note(await open(query, site))) === "", "N-8: on a page served from this device: nothing, as Chrome never asks there");
+    const q = new URLSearchParams(query); q.set("relay", "wss://relay.example");
+    const both = await note(await open(q));
+    q.delete("port");
+    ok(/^If the relay can't be reached/.test(both) && (await note(await open(q))) === "", "N-9: a remote relay and this device: only if the relay can't be reached; a remote relay only: nothing", both);
+    ok(P.errors.length === 0, "N-10: no exceptions on the page", P.errors);
+
+    // (stopping: a way to the host that takes the connection and holds what the host answers, or everything)
+    await permit("granted");
+    let hold = "all", asked = 0, release = () => {};
+    const socks = new Set();
+    const gate = createServer((c) => {
+      const up = tcp(L.loopbackPort, "127.0.0.1"); let n = 0; const late = [];
+      socks.add(c); c.on("close", () => { socks.delete(c); up.destroy(); }); c.on("error", () => {}); up.on("error", () => {}); up.on("close", () => c.destroy());
+      release = () => { hold = "none"; for (const b of late.splice(0)) c.write(b); };
+      c.on("data", (b) => { asked++; if (hold === "all") return; if (++n === 3 && hold === "hello") hold = "answers"; up.write(b); });
+      up.on("data", (b) => (hold === "answers" ? late.push(b) : c.write(b)));
+    });
+    await new Promise((r) => gate.listen(0, "127.0.0.1", r));
+    const gated = () => { const q = new URLSearchParams(L.pairing().query); q.set("port", String(gate.address().port)); return q; };
+    const devices = () => L.sessions.list().devices.length;
+    const n0 = devices();
+    const busy = async (how) => { hold = how; asked = 0; const T = await open(gated());
+      // (a browser new to the host: its own key, so a pairing would show there)
+      await T.ev(`new Promise((r, no) => { localStorage.clear(); const d = indexedDB.deleteDatabase("sagebrush-host-device-v1"); d.onsuccess = r; d.onerror = d.onblocked = no; }).then(() => { ${DLG}.querySelector(".sb-yes").click(); })`);
+      await until(() => asked > 0, 5000); return T; };
+    for (const [n, how, stop] of [["N-11", "Cancel", (T) => T.ev(`${DLG}.querySelector(".sb-no").click()`)], ["N-12", "Escape", (T) => T.key("Escape")]]) {
+      const T = await busy("all");
+      await stop(T);
+      const closed = await seen(T, `!document.querySelector("dialog.sb-hosts-dlg")`, 3000);
+      ok(closed && await until(() => socks.size === 0, 3000) && devices() === n0 && (await T.ev(`localStorage.getItem("sb-hosts-v1")`)) === null, `${n}: ${how} while waiting: the dialog goes, its socket is closed, nothing is paired`, { closed, socks: socks.size });
+    }
+    const T = await busy("hello");
+    ok(await until(() => hold === "answers", 5000) && await until(() => devices() === n0 + 1, 5000), "C7: the code is sent, and the host's answer is on its way");
+    ok(await T.ev(`${DLG}.querySelector(".sb-no").disabled`), "C7: …from then on Cancel can't be pressed (the pairing is under way at the host)");
+    for (let i = 0; i < 3; i++) { await T.key("Escape"); await new Promise((r) => setTimeout(r, 150)); }
+    ok(await T.ev(`!!${DLG} && ${DLG}.querySelector(".sb-yes").textContent === "Pairing…"`), "N-13: …and Escape, pressed again and again, doesn't leave it running out of sight");
+    release();
+    ok(await seen(T, `!document.querySelector("dialog.sb-hosts-dlg") && /Paired with/.test(document.getElementById("toast").textContent)`, 5000) && await T.ev(`!!localStorage.getItem("sb-hosts-v1")`), "N-14: …it ends as it should: paired, the dialog gone, and said");
+    ok(T.errors.length === 0, "N-15: no exceptions on the page", T.errors);
+    gate.close();
+  }
   // ---- pairing from the page: asked first, told where a link may come from
   {
     const P = await B.tab();
@@ -84,8 +162,7 @@ try {
     ok(!d.href.includes(code) && !/pair=|key=/.test(d.href), "P-2: the code left the address bar before anything else (as the page loaded)", d.href);
     ok(/only use a pairing link from your host's own terminal or panel/i.test(d.text) && /never use one that someone sent you/i.test(d.text), "P-3: the dialog says a pairing link comes only from the host's own terminal or panel", d.text);
     ok(d.kept === null, "P-4: nothing paired before the person says so");
-    const cancelWhilePairing = await P.ev(`(() => { document.querySelector("dialog.sb-hosts-dlg .sb-yes").click(); return document.querySelector("dialog.sb-hosts-dlg .sb-no").disabled; })()`);
-    ok(cancelWhilePairing === true, "C7: while pairing, Cancel can't be pressed (the pairing is under way at the host)");
+    await P.ev(`document.querySelector("dialog.sb-hosts-dlg .sb-yes").click()`);
     ok(await seen(P, `!!localStorage.getItem("sb-hosts-v1")`, 10_000), "P-5: Pair: the page pairs through the relay with the host's code");
     const rec = await P.ev(`JSON.parse(localStorage.getItem("sb-hosts-v1"))[0]`);
     ok(rec?.name === "lab box" && rec.id === H.keys.id && rec.relay === front && !JSON.stringify(rec).includes(code), "P-6: the host kept by its name, its pinned key and relay, no code or secret", rec);
@@ -102,6 +179,8 @@ try {
 } finally {
   await B.close();
   server.stop(true);
+  pub.stop(true);
+  L.stop();
   H.stop();
   relay.kill();
   cleanup();

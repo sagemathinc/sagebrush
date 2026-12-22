@@ -13,7 +13,8 @@ import { startTransport } from "../../../host/src/transport.ts";
 import { VerbTable } from "../../../host/src/verbs.ts";
 import { check, cleanup, freePort, spawnTracked, tempHome, until } from "../../../host/test/kit.mjs";
 import { deviceKey } from "./device-key.ts";
-import { b64u, connectHost, hello, socketUrl } from "./host-client.ts";
+import { ASK_MS, b64u, connectHost, hello, socketUrl } from "./host-client.ts";
+import { askNote, loopbackState, whyNot } from "./loopback.ts";
 import { forgetHost, hostRecords, openHost, pairFromLink } from "./hosts.ts";
 import { allowedRelay, pageRelays, readPairing, relayAddress, scrubbed } from "./pair-url.ts";
 
@@ -222,6 +223,154 @@ const deadRelay = `ws://127.0.0.1:${dead.port}`;
   // (C5 for Forget: past a relay that never answers, the host still drops this browser)
   const f = await within(forgetHost({ ...rec, relay: deadRelay, port: H.loopbackPort }, { ...opts, handshakeMs: 400 }), 5000);
   ok(f !== "still pending" && f.removedAtHost, "C5: Forget past a relay that never answers: bounded, and the host drops the key over loopback", f);
+}
+// ---- this device as the way in: the browser may hold the socket while it asks the person (Local Network Access)
+{
+  // (a browser that asks: the socket opens only after `ms`, when the person answers)
+  const slow = (ms) => class extends EventTarget {
+    constructor(url) { super(); const t = setTimeout(() => { const w = (this.w = new WebSocket(url)); w.binaryType = "arraybuffer"; w.onopen = () => this.onopen?.(); w.onmessage = (e) => this.onmessage?.(e); w.onclose = (e) => this.onclose?.(e); }, ms); this.cancel = () => clearTimeout(t); }
+    send(m) { this.w.send(m); }
+    close(c, r) { this.cancel(); this.w?.close(c, r); }
+  };
+  const loop = { ...rec, relay: undefined, port: H.loopbackPort };
+  const mine = { ...readPairing(pairingUrl("https://sagebrush.example", H.pairing().query)).pairing, relay: undefined };
+  const o = await within(pairFromLink(mine, { ...opts, device: await deviceKey(memStore()), storage: memStorage(), handshakeMs: 300, WebSocketImpl: slow(900) }), 5000);
+  ok(o.ok === true, "N-1: a person who takes longer than the handshake's limit to answer the browser still pairs", o);
+  const t0 = Date.now();
+  const never = await within(connectHost({ host: rec.id, key: rec.key, way: { port: H.loopbackPort } }, { ...opts, handshakeMs: 100, askMs: 500, WebSocketImpl: slow(60_000) }), 5000);
+  ok(never.failed?.unopened === true && never.failed.code === 4408 && Date.now() - t0 >= 450, "N-2: a question never answered: bounded by askMs, and known never to have opened", never);
+  const mute = await within(connectHost({ host: rec.id, key: rec.key, way: { port: dead.port } }, { ...opts, handshakeMs: 300, askMs: 60_000 }), 5000);
+  ok(mute.failed?.code === 4408 && !mute.failed.unopened, "N-3: a socket on this device that opens but never answers: the handshake's own limit", mute);
+  const remote = await within(connectHost({ host: rec.id, key: rec.key, way: { relay: "wss://relay.example" } }, { ...opts, handshakeMs: 200, WebSocketImpl: slow(60_000) }), 3000);
+  ok(remote.failed?.code === 4408, "N-4: a remote relay that doesn't open: the handshake's limit, as before", remote);
+
+  // (why it failed, for the person: a cause only when the browser says it)
+  const p = readPairing(pairingUrl("https://sagebrush.example", H.pairing().query)).pairing;
+  const only = { ...p, relay: undefined, port: await freePort() }, both = { ...p, port: only.port };
+  const why = async (link, s, over = {}) => (await pairFromLink(link, { ...opts, storage: memStorage(), loopback: async () => s, ...over })).message;
+  const m = { denied: await why(only, "denied"), prompt: await why(only, "prompt"), unknown: await why(only, undefined), granted: await why(only, "granted") };
+  ok(/is blocking this site/.test(m.denied) && /Apps on device/.test(m.denied) && !/couldn't be reached/.test(m.denied), "N-5: the browser says it's denied: blocked, and where to allow it", m.denied);
+  ok([m.prompt, m.unknown].every((x) => /^The host couldn't be reached\. The host may not be running, it may not accept this site, or your browser may not be letting/.test(x) && !/is blocking/.test(x)), "N-6: not denied, or the browser doesn't say: couldn't be reached, and what it may be", m);
+  ok(m.granted === "The host couldn't be reached. The host may not be running, or it may not accept this site.", "N-7: allowed: nothing about the browser, and that the host may refuse this site", m.granted);
+  const down = async () => { throw new Error("offline"); };
+  const b = await why(both, "denied", { token: down });
+  ok(/^The host couldn't be reached: through the relay, .*offline\. Your browser is blocking/.test(b), "N-8: a link with both ways: why the relay failed is still said", b);
+  const shut = async () => ({ failed: { code: 4403, reason: "origin refused" } });
+  ok((await why(only, "denied", { connect: shut })) === "The host couldn't be reached: origin refused.", "N-9: a socket that did open: no guess about the browser or the host");
+  const st = memStorage(); st.setItem("sb-hosts-v1", JSON.stringify([{ ...loop, port: only.port }]));
+  const f = await forgetHost({ ...loop, port: only.port }, { ...opts, storage: st, loopback: async () => "denied" });
+  const g = await forgetHost({ ...loop, port: only.port }, { ...opts, storage: memStorage(), loopback: async () => "prompt" });
+  ok(f.blocked && !f.removedAtHost && hostRecords(st).length === 0 && !g.blocked, "N-10: Forget says when the browser blocks the way to the host (and only then)", { f, g });
+
+  // (allowed so late that the host had dropped the silent connection: dialed once more, and only then)
+  const late = async (before, after, failed) => {
+    let dials = 0, s = before;
+    const connect = async (a, c) => { dials++; if (dials > 1) return connectHost(a, c); s = after; return { failed }; };
+    const r = await pairFromLink({ ...readPairing(pairingUrl("https://sagebrush.example", H.pairing().query)).pairing, relay: undefined }, { ...opts, device: await deviceKey(memStore()), storage: memStorage(), connect, loopback: async () => s });
+    return { ok: r.ok, dials };
+  };
+  const lost = { code: 1006, reason: "", unopened: true };
+  const a1 = await late("prompt", "granted", lost);
+  ok(a1.ok && a1.dials === 2, "N-16: allowed after the host dropped the waiting connection: dialed once more, and paired", a1);
+  const no = [await late("prompt", "prompt", lost), await late("prompt", "denied", lost), await late("granted", "granted", lost), await late(undefined, undefined, lost), await late("prompt", "granted", { code: 1006, reason: "" })];
+  ok(no.every((x) => !x.ok && x.dials === 1), "N-17: …never otherwise: not allowed, allowed all along, a browser that doesn't say, or a socket that did open", no);
+
+  const never4408 = await why(only, "prompt", { connect: async () => ({ failed: { code: 4408, reason: "the host didn't answer in time", unopened: true } }) });
+  ok([never4408, ...Object.values(m), b].every((x) => !/closed \(|in time/.test(x)), "N-18: a socket to this device that never opened: no code, and nothing about the host's not answering", never4408);
+  // (Forget and reconnecting dial once more too; a second connection that fails is the last; a remote relay gets none)
+  const flips = (...s) => async () => (s.length > 1 ? s.shift() : s[0]);
+  const dialing = (n) => { const f = async (a, c) => (++f.dials <= n ? { failed: lost } : connectHost(a, c)); f.dials = 0; return f; };
+  const dev = await deviceKey(memStore()), st2 = memStorage();
+  const paired = await pairFromLink({ ...readPairing(pairingUrl("https://sagebrush.example", H.pairing().query)).pairing, relay: undefined }, { ...opts, device: dev, storage: st2 });
+  const c1 = dialing(1), again = await openHost(paired.record, { ...opts, device: dev, connect: c1, loopback: flips("prompt", "granted") });
+  ok("client" in again && c1.dials === 2, "N-19: reconnecting, allowed late: dialed once more, and connected", { dials: c1.dials, failed: again.failed });
+  if ("client" in again) again.client.close();
+  const c2 = dialing(9), twice = await openHost(paired.record, { ...opts, device: dev, connect: c2, loopback: flips("prompt", "granted", "prompt", "granted", "prompt", "granted") });
+  ok("failed" in twice && c2.dials === 2, "N-20: at most one second connection, whatever the permission does", { dials: c2.dials });
+  const c3 = dialing(9), far = await openHost({ ...paired.record, port: undefined, relay: "wss://relay.example" }, { ...opts, relays: ["wss://relay.example"], device: dev, connect: c3, loopback: flips("prompt", "granted") });
+  ok("failed" in far && c3.dials === 1, "N-21: a remote relay is never dialed again", { dials: c3.dials });
+  const c4 = dialing(1), gone = await forgetHost(paired.record, { ...opts, device: dev, storage: st2, connect: c4, loopback: flips("prompt", "granted") });
+  ok(gone.removedAtHost && c4.dials === 2 && hostRecords(st2).length === 0, "N-22: Forget, allowed late: the host drops this browser's key", { dials: c4.dials, gone });
+  const mixed = async (a) => ("port" in a.way ? { failed: lost } : { client: { call: async () => ({ closed: { code: 4410, reason: "stopping" } }), close() {}, closed: Promise.resolve({ code: 4410, reason: "" }) } });
+  const half = await openHost({ ...paired.record, relay: front }, { ...opts, device: dev, connect: mixed, loopback: async () => "denied" });
+  ok("failed" in half && half.blocked === false, "N-23: a relay that opened and then failed at hello: the browser's block isn't given as the reason", half);
+
+  // (the time itself: a minute to answer, and the handshake's whole limit after that)
+  const waits = [], real = globalThis.setTimeout;
+  const loopWay = { host: rec.id, key: rec.key, way: { port: H.loopbackPort } };
+  globalThis.setTimeout = (f, ms, ...x) => { waits.push(ms); return real(f, ms, ...x); };
+  const quick = await connectHost(loopWay, { ...opts });
+  globalThis.setTimeout = real;
+  if ("client" in quick) quick.client.close();
+  ok(ASK_MS >= 60_000 && waits[0] === ASK_MS, "N-24: by default the person has a minute to answer the browser", waits);
+  const t1 = Date.now();
+  const late2 = await within(connectHost({ ...loopWay, way: { port: dead.port } }, { ...opts, askMs: 700, handshakeMs: 600, WebSocketImpl: slow(500) }), 5000);
+  ok(late2.failed?.code === 4408 && Date.now() - t1 >= 1000, "N-25: a socket that opens late still has the handshake's whole limit", { late2, ms: Date.now() - t1 });
+
+  // (WebKit: a socket to this device from an https: page is CLOSED with no event)
+  class Mute extends EventTarget { constructor(_url, ms = 0) { super(); this.readyState = 0; setTimeout(() => { this.readyState = 3; }, ms); } close() {} send() {} }
+  const t2 = Date.now();
+  const mute2 = await within(connectHost(loopWay, { ...opts, WebSocketImpl: Mute }), 5000);
+  ok(mute2.failed?.silent === true && mute2.failed.unopened && Date.now() - t2 < 1000, "N-26: a socket closed with no event: fails at once, and is known by it", { mute2, ms: Date.now() - t2 });
+  const plain = await within(connectHost({ ...loopWay, way: { port: only.port } }, { ...opts }), 5000);
+  ok(plain.failed?.unopened && !plain.failed.silent, "N-27: a socket closed with its event isn't taken for one", plain);
+  const said = (loc, f = {}) => whyNot([{ way: { port: 1 }, code: 1006, reason: "", unopened: true, silent: true, ...f }], async () => "prompt", loc);
+  const https = { hostname: "sagebrush.example", protocol: "https:" };
+  ok(/^This browser doesn't let an https site connect/.test(await said(https)) && ![await said({ ...https, protocol: "http:" }), await said(https, { silent: undefined })].some((x) => /^This browser/.test(x)), "N-28: …the person is told this browser doesn't allow it, on an https: page only");
+
+  // (stopping: until the code is sent, and not after)
+  const devices = () => H.sessions.list().devices.length;
+  const link = () => ({ ...readPairing(pairingUrl("https://sagebrush.example", H.pairing().query)).pairing, relay: undefined });
+  const stopping = async (o, when) => {
+    const ac = new AbortController(), sockets = [], n = devices();
+    let codes = 0;
+    const Base = o.WebSocketImpl ?? WebSocket;
+    const WS = class extends Base { constructor(u) { super(u); sockets.push(this); } close(c, r) { this.shut = true; super.close(c, r); } };
+    const p = within(pairFromLink({ ...link(), signal: ac.signal, onCode: () => { codes++; if (when === "code") ac.abort(); }, ...o.link }, { ...opts, device: await deviceKey(memStore()), storage: memStorage(), ...o, WebSocketImpl: WS }), 3000);
+    if (typeof when === "number") setTimeout(() => ac.abort(), when); else if (when === "before") ac.abort();
+    const r = await p;
+    await new Promise((f) => setTimeout(f, 700));
+    return { ok: r.ok, pending: r === "still pending", codes, sockets: sockets.length, shut: sockets.every((s) => s.shut), added: devices() - n };
+  };
+  const s1 = await stopping({ WebSocketImpl: slow(600), loopback: flips("prompt", "granted") }, 200);
+  ok(s1.ok === false && s1.codes === 0 && s1.sockets === 1 && s1.shut && s1.added === 0, "N-29: stopped while the browser asks, then allowed: the socket closed, no second one, nothing paired", s1);
+  const s2 = await stopping({ link: { relay: deadRelay } }, 200);
+  ok(s2.ok === false && s2.codes === 0 && s2.sockets === 1 && s2.shut && s2.added === 0, "N-30: stopped while a relay doesn't answer: this device isn't tried after it", s2);
+  const s3 = await stopping({}, "before");
+  ok(s3.ok === false && s3.codes === 0 && s3.sockets === 0 && s3.added === 0, "N-31: stopped before the first socket: none is made", s3);
+  const s4 = await stopping({}, "code");
+  ok(s4.ok === true && s4.codes === 1 && s4.added === 1, "N-32: once the code is sent, the pairing goes on to its end", s4);
+
+  // (…at each step, the connection's part played by a stand-in that stops it there)
+  const stepping = async (connect, loopback, before = false, over = {}) => {
+    const ac = new AbortController(), n = devices(); let calls = 0, codes = 0;
+    if (before) ac.abort();
+    const r = await within(pairFromLink({ ...link(), signal: ac.signal, onCode: () => { codes++; }, ...over }, { ...opts, device: await deviceKey(memStore()), storage: memStorage(), loopback, connect: async (a, c) => { calls++; return connect(a, c, ac); } }), 3000);
+    return { ok: r.ok, message: r.message, calls, codes, added: devices() - n };
+  };
+  let kept = null;
+  const s5 = await stepping(async (a, c, ac) => { const r = await connectHost(a, c); kept = r.client; ac.abort(); return r; }, async () => "granted");
+  ok(s5.ok === false && s5.codes === 0 && s5.added === 0 && !!kept && (await within(kept.closed, 2000))?.code !== undefined, "N-33: stopped just as the connection is up: closed, and the code never sent", s5);
+  const s6 = await stepping(async (_a, _c, ac) => { ac.abort(); return { failed: lost }; }, flips("prompt", "granted"));
+  ok(s6.ok === false && s6.calls === 1 && s6.codes === 0, "N-34: stopped as its socket is lost, then allowed: not dialed once more", s6);
+  const s7 = await stepping(async () => ({ failed: lost }), async () => "granted", true, { relay: deadRelay });
+  ok(s7.ok === false && s7.calls === 0 && /cancelled/.test(s7.message), "N-35: stopped before the first way: none is tried", s7);
+  // (a socket already CLOSED whose event is still to come isn't a silent one)
+  class Tardy extends Mute { constructor(url) { super(url, 40); setTimeout(() => this.onclose?.({ code: 1006, reason: "" }), 75); } }
+  const tardy = await within(connectHost(loopWay, { ...opts, WebSocketImpl: Tardy }), 5000);
+  ok(tardy.failed?.unopened && !tardy.failed.silent, "N-36: a socket seen closed just before its event comes isn't taken for a silent one", tardy);
+
+  // (the permission: names a browser doesn't know throw; a page served from this device is never asked)
+  const at = (hostname) => ({ hostname });
+  const says = (state) => ({ query: async ({ name }) => { if (name !== "loopback-network") throw new TypeError("unknown name"); return { state }; } });
+  const throwing = { query: () => { throw new TypeError("unknown name"); } }, rejecting = { query: async () => { throw new TypeError("unknown name"); } };
+  ok((await loopbackState(at("sagebrush.example"), says("denied"))) === "denied" && (await loopbackState(at("sagebrush.example"), throwing)) === undefined && (await loopbackState(at("sagebrush.example"), rejecting)) === undefined, "N-11: the permission as the browser says it; a browser that doesn't know the name says nothing");
+  const local = ["localhost", "site.localhost", "127.0.0.1", "[::1]"];
+  ok((await Promise.all(local.map((h) => loopbackState(at(h), says("denied"))))).every((s) => s === "granted"), "N-12: a page served from this device isn't restricted, whatever the permission says");
+  const R = { ...only, port: undefined, relay: "wss://relay.example" }, site = at("sagebrush.example");
+  ok(/^Your browser may ask .*Choose Allow/.test(askNote(only, site)) && askNote({ ...R, relay: "ws://127.0.0.1:41970" }, site) === askNote(only, site), "N-13: a link to this device (its port, or a relay on it): told the browser may ask");
+  ok(askNote(R, site) === "" && /^If the relay can't be reached/.test(askNote({ ...R, port: 1 }, site)), "N-14: through a remote relay only: nothing; with a port too: only if the relay can't be reached");
+  ok(local.every((h) => askNote(only, at(h)) === "") && ["notlocalhost", "127.0.0.1.example", "192.168.1.5"].every((h) => askNote(only, at(h)) !== ""), "N-15: nothing on a page served from this device, which is never asked");
 }
 dead.stop(true);
 {
