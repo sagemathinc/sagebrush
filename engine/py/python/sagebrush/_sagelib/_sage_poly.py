@@ -2655,6 +2655,16 @@ class PolyFactorization(list):
         """
         return self._unit
 
+    # (the unit too: factor(12.0) and factor(2.5) have the same factors, none)
+    def __eq__(self, other):
+        return list.__eq__(self, other) and (
+            not isinstance(other, PolyFactorization) or (self._unit, self._cv) == (other._unit, other._cv))
+
+    def __ne__(self, other):
+        return not self == other
+
+    __hash__ = None
+
     def prod(self):
         """The product of the factorization: value() (as Sage's prod(F)).
 

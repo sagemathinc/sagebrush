@@ -367,3 +367,21 @@ Ruling: December 19, 2026 (licensing). Black-box outputs of a GPL system go in t
 go in product code verbatim. The facts both texts share are pinned against Sage 10.10 by
 `sage-tests/test_latex_mathjax.sage`, and Sagebrush's own first line by the doctest of `LatexExamples` in
 `lib/_sage_expr.py`.
+
+## `factor` of NaN and of an infinity
+
+A nonzero element of a field has no prime factors: its factorization is itself, as the unit. Sage 10.10 answers so for
+every element of RR, RDF and CC that isn't 0, and so returns NaN and the infinities as units. A unit u has an inverse,
+u * u^-1 = 1. For NaN and for an infinity that product is NaN (in Sage too), so neither is a unit, and neither has a
+factorization. Sagebrush raises the error Sage has for 0, and has itself for `CDF(NaN)`.
+
+| Input | Sage 10.10 | Sagebrush |
+| --- | --- | --- |
+| `factor(RR('NaN'))`, `factor(RDF('NaN'))`, `factor(float('nan'))` | `NaN` | `ArithmeticError: factorization of NaN is not defined` |
+| `factor(RR(oo))`, `factor(RDF(oo))`, `factor(float('inf'))` | `+infinity` | `ArithmeticError: factorization of +infinity is not defined` |
+| `factor(RR(-oo))` | `-infinity` | `ArithmeticError: factorization of -infinity is not defined` |
+| `factor(CC(RR('NaN')))` | `NaN` | `ArithmeticError: factorization of NaN is not defined` |
+
+Ruling: December 22, 2026 (where Sage's answer is wrong and the right one can be proved, Sagebrush gives the right
+one). Pinned by `test/sage-deviations.test.ts`. The products u * u^-1 are pinned against Sage 10.10 by
+`sage-tests/test_factor_inexact.sage`.

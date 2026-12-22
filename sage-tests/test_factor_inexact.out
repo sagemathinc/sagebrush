@@ -1,0 +1,275 @@
+factor 12.0 | 12.0000000000000
+factor -6.0 | -6.00000000000000
+factor 2.5 | 2.50000000000000
+factor 1.0 | 1.00000000000000
+factor -1.0 | -1.00000000000000
+factor 7.0 | 7.00000000000000
+factor 0.0 | ArithmeticError: factorization of 0.000000000000000 is not defined
+factor -0.0 | ArithmeticError: factorization of -0.000000000000000 is not defined
+factor 1e30 | 1.00000000000000e30
+factor 1e-5 | 0.0000100000000000000
+factor 30 digits | 12.000000000000000000000000000
+factor RR(12) | 12.0000000000000
+factor RR(-6) | -6.00000000000000
+factor RR(10)^400 | 1.00000000000000e400
+factor RR(10)^-400 | 1.00000000000000e-400
+factor RDF(12) | 12.0
+factor RDF(-6) | -6.0
+factor RDF(2.5) | 2.5
+factor RDF(0) | ArithmeticError: factorization of 0.0 is not defined
+factor RealField(100)(12) | 12.000000000000000000000000000
+factor RealField(100)(-7/2) | -3.5000000000000000000000000000
+factor RealField(100)(0) | ArithmeticError: factorization of 0.00000000000000000000000000000 is not defined
+factor RealField(20)(12) | 12.000
+factor RealField(20)(0) | ArithmeticError: factorization of 0.00000 is not defined
+factor CC(12) | 12.0000000000000
+factor CC(-6) | -6.00000000000000
+factor CC(1, 2) | 1.00000000000000 + 2.00000000000000*I
+factor CC(0) | ArithmeticError: factorization of 0.000000000000000 is not defined
+factor CDF(12) | 12.0
+factor CDF(1, -2) | 1.0 - 2.0*I
+factor CDF(0) | ArithmeticError: factorization of 0.0 is not defined
+factor CDF(nan) | ArithmeticError: factorization of NaN is not defined
+factor ComplexField(100)(12) | 12.000000000000000000000000000
+factor ComplexField(100)(1, 2) | 1.0000000000000000000000000000 + 2.0000000000000000000000000000*I
+factor ComplexField(100)(0) | ArithmeticError: factorization of 0.00000000000000000000000000000 is not defined
+factor float 12 | 12.0
+factor float -6 | -6.0
+factor float 2.5 | 2.5
+factor float 0 | ArithmeticError: factorization of 0.0 is not defined
+factor float 1e30 | 1e+30
+factor complex 12 | 12.0
+factor complex 1+2j | 1.0 + 2.0*I
+factor complex 0 | ArithmeticError: factorization of 0.0 is not defined
+method 12.0 | 12.0000000000000
+method -6.0 | -6.00000000000000
+method 2.5 | 2.50000000000000
+method 1.0 | 1.00000000000000
+method -1.0 | -1.00000000000000
+method 7.0 | 7.00000000000000
+method 0.0 | ArithmeticError: factorization of 0.000000000000000 is not defined
+method -0.0 | ArithmeticError: factorization of -0.000000000000000 is not defined
+method 1e30 | 1.00000000000000e30
+method 1e-5 | 0.0000100000000000000
+method 30 digits | 12.000000000000000000000000000
+method RR(12) | 12.0000000000000
+method RR(-6) | -6.00000000000000
+method RR(10)^400 | 1.00000000000000e400
+method RR(10)^-400 | 1.00000000000000e-400
+method RDF(12) | 12.0
+method RDF(-6) | -6.0
+method RDF(2.5) | 2.5
+method RDF(0) | ArithmeticError: factorization of 0.0 is not defined
+method RealField(100)(12) | 12.000000000000000000000000000
+method RealField(100)(-7/2) | -3.5000000000000000000000000000
+method RealField(100)(0) | ArithmeticError: factorization of 0.00000000000000000000000000000 is not defined
+method RealField(20)(12) | 12.000
+method RealField(20)(0) | ArithmeticError: factorization of 0.00000 is not defined
+method CC(12) | 12.0000000000000
+method CC(-6) | -6.00000000000000
+method CC(1, 2) | 1.00000000000000 + 2.00000000000000*I
+method CC(0) | ArithmeticError: factorization of 0.000000000000000 is not defined
+method CDF(12) | 12.0
+method CDF(1, -2) | 1.0 - 2.0*I
+method CDF(0) | ArithmeticError: factorization of 0.0 is not defined
+method CDF(nan) | ArithmeticError: factorization of NaN is not defined
+method ComplexField(100)(12) | 12.000000000000000000000000000
+method ComplexField(100)(1, 2) | 1.0000000000000000000000000000 + 2.0000000000000000000000000000*I
+method ComplexField(100)(0) | ArithmeticError: factorization of 0.00000000000000000000000000000 is not defined
+method float 12 | AttributeError
+method float -6 | AttributeError
+method float 2.5 | AttributeError
+method float 0 | AttributeError
+method float 1e30 | AttributeError
+method complex 12 | AttributeError
+method complex 1+2j | AttributeError
+method complex 0 | AttributeError
+parts 12.0 | ([], 0, 12.0000000000000, Real Field with 53 bits of precision, 12.0000000000000, 12.0000000000000, 12.0000000000000, 12.0000000000000, False, 12.0000000000000)
+parts -6.0 | ([], 0, -6.00000000000000, Real Field with 53 bits of precision, -6.00000000000000, -6.00000000000000, -6.00000000000000, -6.00000000000000, False, -6.00000000000000)
+parts 2.5 | ([], 0, 2.50000000000000, Real Field with 53 bits of precision, 2.50000000000000, 2.50000000000000, 2.50000000000000, 2.50000000000000, False, 2.50000000000000)
+parts 1.0 | ([], 0, 1.00000000000000, Real Field with 53 bits of precision, 1.00000000000000, 1.00000000000000, 1.00000000000000, 1.00000000000000, False, 1.00000000000000)
+parts -1.0 | ([], 0, -1.00000000000000, Real Field with 53 bits of precision, -1.00000000000000, -1.00000000000000, -1.00000000000000, -1.00000000000000, False, -1.00000000000000)
+parts 7.0 | ([], 0, 7.00000000000000, Real Field with 53 bits of precision, 7.00000000000000, 7.00000000000000, 7.00000000000000, 7.00000000000000, False, 7.00000000000000)
+parts 1e30 | ([], 0, 1.00000000000000e30, Real Field with 53 bits of precision, 1.00000000000000e30, 1.00000000000000e30, 1.00000000000000e30, 1.00000000000000e30, False, 1.00000000000000 \times 10^{30})
+parts 1e-5 | ([], 0, 0.0000100000000000000, Real Field with 53 bits of precision, 0.0000100000000000000, 0.0000100000000000000, 0.0000100000000000000, 0.0000100000000000000, False, 0.0000100000000000000)
+parts 30 digits | ([], 0, 12.000000000000000000000000000, Real Field with 100 bits of precision, 12.000000000000000000000000000, 12.000000000000000000000000000, 12.000000000000000000000000000, 12.000000000000000000000000000, False, 12.000000000000000000000000000)
+parts RR(12) | ([], 0, 12.0000000000000, Real Field with 53 bits of precision, 12.0000000000000, 12.0000000000000, 12.0000000000000, 12.0000000000000, False, 12.0000000000000)
+parts RR(-6) | ([], 0, -6.00000000000000, Real Field with 53 bits of precision, -6.00000000000000, -6.00000000000000, -6.00000000000000, -6.00000000000000, False, -6.00000000000000)
+parts RR(10)^400 | ([], 0, 1.00000000000000e400, Real Field with 53 bits of precision, 1.00000000000000e400, 1.00000000000000e400, 1.00000000000000e400, 1.00000000000000e400, False, 1.00000000000000 \times 10^{400})
+parts RR(10)^-400 | ([], 0, 1.00000000000000e-400, Real Field with 53 bits of precision, 1.00000000000000e-400, 1.00000000000000e-400, 1.00000000000000e-400, 1.00000000000000e-400, False, 1.00000000000000 \times 10^{-400})
+parts RDF(12) | ([], 0, 12.0, Real Double Field, 12.0, 12.0, 12.0, 12.0, False, 12.0)
+parts RDF(-6) | ([], 0, -6.0, Real Double Field, -6.0, -6.0, -6.0, -6.0, False, -6.0)
+parts RDF(2.5) | ([], 0, 2.5, Real Double Field, 2.5, 2.5, 2.5, 2.5, False, 2.5)
+parts RealField(100)(12) | ([], 0, 12.000000000000000000000000000, Real Field with 100 bits of precision, 12.000000000000000000000000000, 12.000000000000000000000000000, 12.000000000000000000000000000, 12.000000000000000000000000000, False, 12.000000000000000000000000000)
+parts RealField(100)(-7/2) | ([], 0, -3.5000000000000000000000000000, Real Field with 100 bits of precision, -3.5000000000000000000000000000, -3.5000000000000000000000000000, -3.5000000000000000000000000000, -3.5000000000000000000000000000, False, -3.5000000000000000000000000000)
+parts RealField(20)(12) | ([], 0, 12.000, Real Field with 20 bits of precision, 12.000, 12.000, 12.000, 12.000, False, 12.000)
+parts CC(12) | ([], 0, 12.0000000000000, Complex Field with 53 bits of precision, 12.0000000000000, 12.0000000000000, 12.0000000000000, 12.0000000000000, False, 12.0000000000000)
+parts CC(-6) | ([], 0, -6.00000000000000, Complex Field with 53 bits of precision, -6.00000000000000, -6.00000000000000, -6.00000000000000, -6.00000000000000, False, -6.00000000000000)
+parts CC(1, 2) | ([], 0, 1.00000000000000 + 2.00000000000000*I, Complex Field with 53 bits of precision, 1.00000000000000 + 2.00000000000000*I, 1.00000000000000 + 2.00000000000000*I, 1.00000000000000 + 2.00000000000000*I, 1.00000000000000 + 2.00000000000000*I, False, 1.00000000000000 + 2.00000000000000i)
+parts CDF(12) | ([], 0, 12.0, Complex Double Field, 12.0, 12.0, 12.0, 12.0, False, 12.0)
+parts CDF(1, -2) | ([], 0, 1.0 - 2.0*I, Complex Double Field, 1.0 - 2.0*I, 1.0 - 2.0*I, 1.0 - 2.0*I, 1.0 - 2.0*I, False, 1.0 - 2.0i)
+parts ComplexField(100)(12) | ([], 0, 12.000000000000000000000000000, Complex Field with 100 bits of precision, 12.000000000000000000000000000, 12.000000000000000000000000000, 12.000000000000000000000000000, 12.000000000000000000000000000, False, 12.000000000000000000000000000)
+parts ComplexField(100)(1, 2) | ([], 0, 1.0000000000000000000000000000 + 2.0000000000000000000000000000*I, Complex Field with 100 bits of precision, 1.0000000000000000000000000000 + 2.0000000000000000000000000000*I, 1.0000000000000000000000000000 + 2.0000000000000000000000000000*I, 1.0000000000000000000000000000 + 2.0000000000000000000000000000*I, 1.0000000000000000000000000000 + 2.0000000000000000000000000000*I, False, 1.0000000000000000000000000000 + 2.0000000000000000000000000000i)
+parts float 12 | ([], 0, 12.0, Real Double Field, 12.0, 12.0, 12.0, 12.0, False, 12.0)
+parts float -6 | ([], 0, -6.0, Real Double Field, -6.0, -6.0, -6.0, -6.0, False, -6.0)
+parts float 2.5 | ([], 0, 2.5, Real Double Field, 2.5, 2.5, 2.5, 2.5, False, 2.5)
+parts float 1e30 | ([], 0, 1e+30, Real Double Field, 1e+30, 1e+30, 1e+30, 1e+30, False, 1 \times 10^{30})
+parts complex 12 | ([], 0, 12.0, Complex Double Field, 12.0, 12.0, 12.0, 12.0, False, 12.0)
+parts complex 1+2j | ([], 0, 1.0 + 2.0*I, Complex Double Field, 1.0 + 2.0*I, 1.0 + 2.0*I, 1.0 + 2.0*I, 1.0 + 2.0*I, False, 1.0 + 2.0i)
+proof=True 12.0 | 12.0000000000000
+proof=False 12.0 | 12.0000000000000
+algorithm 12.0 | 12.0000000000000
+int_, verbose 12.0 | 12.0000000000000
+limit 12.0 | TypeError
+method proof 12.0 | TypeError
+proof=True RDF(12) | 12.0
+proof=False RDF(12) | 12.0
+algorithm RDF(12) | 12.0
+int_, verbose RDF(12) | 12.0
+limit RDF(12) | TypeError
+method proof RDF(12) | TypeError
+proof=True CC(12) | 12.0000000000000
+proof=False CC(12) | 12.0000000000000
+algorithm CC(12) | 12.0000000000000
+int_, verbose CC(12) | 12.0000000000000
+limit CC(12) | TypeError
+method proof CC(12) | TypeError
+proof=True float 12 | 12.0
+proof=False float 12 | 12.0
+algorithm float 12 | 12.0
+int_, verbose float 12 | 12.0
+limit float 12 | TypeError
+method proof float 12 | AttributeError
+proof=True 0.0 | ArithmeticError: factorization of 0.000000000000000 is not defined
+proof=False 0.0 | ArithmeticError: factorization of 0.000000000000000 is not defined
+algorithm 0.0 | ArithmeticError: factorization of 0.000000000000000 is not defined
+int_, verbose 0.0 | ArithmeticError: factorization of 0.000000000000000 is not defined
+limit 0.0 | TypeError
+method proof 0.0 | TypeError
+== | (True, False, True)
+== polynomials | (False, True)
+integers | (2^2 * 3, 2^2 * 3, 2^2 * 3, 2^2 * 3, 12, 12.0000000000000)
+is_prime 12.0 | False
+prime_divisors 12.0 | []
+prime_factors 12.0 | []
+divisors 12.0 | [1.00000000000000]
+number_of_divisors 12.0 | 6
+sigma 12.0 | 28
+euler_phi 12.0 | PariError
+moebius 12.0 | 1
+is_squarefree 12.0 | True
+radical 12.0 | 1
+is_prime -6.0 | False
+prime_divisors -6.0 | []
+prime_factors -6.0 | []
+divisors -6.0 | [1.00000000000000]
+number_of_divisors -6.0 | 4
+sigma -6.0 | 12
+euler_phi -6.0 | 0
+moebius -6.0 | 1
+is_squarefree -6.0 | True
+radical -6.0 | 1
+is_prime 2.5 | False
+prime_divisors 2.5 | []
+prime_factors 2.5 | []
+divisors 2.5 | [1.00000000000000]
+number_of_divisors 2.5 | TypeError
+sigma 2.5 | TypeError
+euler_phi 2.5 | PariError
+moebius 2.5 | 1
+is_squarefree 2.5 | True
+radical 2.5 | 1
+is_prime 7.0 | False
+prime_divisors 7.0 | []
+prime_factors 7.0 | []
+divisors 7.0 | [1.00000000000000]
+number_of_divisors 7.0 | 2
+sigma 7.0 | 8
+euler_phi 7.0 | PariError
+moebius 7.0 | 1
+is_squarefree 7.0 | True
+radical 7.0 | 1
+is_prime RDF(12) | False
+prime_divisors RDF(12) | []
+prime_factors RDF(12) | []
+divisors RDF(12) | [1.0]
+number_of_divisors RDF(12) | 6
+sigma RDF(12) | 28
+euler_phi RDF(12) | PariError
+moebius RDF(12) | 1
+is_squarefree RDF(12) | True
+radical RDF(12) | 1
+is_prime RealField(100)(12) | False
+prime_divisors RealField(100)(12) | []
+prime_factors RealField(100)(12) | []
+divisors RealField(100)(12) | [1.0000000000000000000000000000]
+number_of_divisors RealField(100)(12) | 6
+sigma RealField(100)(12) | 28
+euler_phi RealField(100)(12) | PariError
+moebius RealField(100)(12) | 1
+is_squarefree RealField(100)(12) | True
+radical RealField(100)(12) | 1
+is_prime CC(12) | False
+prime_divisors CC(12) | []
+prime_factors CC(12) | []
+divisors CC(12) | [1.00000000000000]
+number_of_divisors CC(12) | TypeError
+sigma CC(12) | TypeError
+euler_phi CC(12) | PariError
+moebius CC(12) | 1
+is_squarefree CC(12) | True
+radical CC(12) | 1
+is_prime CDF(12) | False
+prime_divisors CDF(12) | []
+prime_factors CDF(12) | []
+divisors CDF(12) | [1.0]
+number_of_divisors CDF(12) | TypeError
+sigma CDF(12) | TypeError
+euler_phi CDF(12) | PariError
+moebius CDF(12) | 1
+is_squarefree CDF(12) | True
+radical CDF(12) | 1
+is_prime float 12 | False
+prime_divisors float 12 | []
+prime_factors float 12 | []
+divisors float 12 | AttributeError
+number_of_divisors float 12 | 6
+sigma float 12 | 28
+euler_phi float 12 | PariError
+moebius float 12 | 1
+is_squarefree float 12 | True
+radical float 12 | 1
+is_prime float 2.5 | TypeError
+prime_divisors float 2.5 | []
+prime_factors float 2.5 | []
+divisors float 2.5 | AttributeError
+number_of_divisors float 2.5 | TypeError
+sigma float 2.5 | TypeError
+euler_phi float 2.5 | PariError
+moebius float 2.5 | 1
+is_squarefree float 2.5 | True
+radical float 2.5 | 1
+is_prime complex 12 | TypeError
+prime_divisors complex 12 | []
+prime_factors complex 12 | []
+divisors complex 12 | AttributeError
+number_of_divisors complex 12 | TypeError
+sigma complex 12 | TypeError
+euler_phi complex 12 | TypeError
+moebius complex 12 | 1
+is_squarefree complex 12 | True
+radical complex 12 | 1
+prime_divisors 0.0 | ArithmeticError: factorization of 0.000000000000000 is not defined
+divisors 0.0 | ArithmeticError: factorization of 0.000000000000000 is not defined
+moebius 0.0 | ArithmeticError: factorization of 0.000000000000000 is not defined
+is_squarefree 0.0 | False
+euler_phi 0.0 | 0
+sigma 0.0 | ArithmeticError: factorization of 0 is not defined
+unit NaN | False
+unit +infinity | False
+unit -infinity | False
+unit NaN | False
+unit +infinity | False
+unit +infinity | False
+unit 12.0000000000000 | True
+unit -6.0 | True

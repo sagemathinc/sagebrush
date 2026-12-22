@@ -1804,6 +1804,17 @@ class RealNumberMP:
     def __bool__(self):
         return not self.is_zero()
 
+    def factor(self):
+        """The factorization: a nonzero element of a field is a unit, so it has
+        no prime factors and is its own unit, however integral its value.
+
+        EXAMPLES::
+
+            sage: x = RealField(100)(12); x.factor(), list(x.factor())
+            (12.000000000000000000000000000, [])
+        """
+        return _sa()._unit_factorization(self)
+
     def is_infinity(self):
         """Whether infinite.
 
@@ -5463,6 +5474,17 @@ class ComplexNumberMP:
             (True, False)
         """
         return self._im.is_zero()
+
+    def factor(self):
+        """The factorization: a nonzero element of a field is a unit, so it has
+        no prime factors and is its own unit, however integral its value.
+
+        EXAMPLES::
+
+            sage: z = ComplexField(30)(1, 2); z.factor(), list(z.factor())
+            (1.0000000 + 2.0000000*I, [])
+        """
+        return _sa()._unit_factorization(self)
 
     def is_infinity(self):
         """Whether a part is infinite, as Sage's.

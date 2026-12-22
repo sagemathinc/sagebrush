@@ -5916,6 +5916,17 @@ class ComplexNumber(complex):
         """
         return 53
 
+    def factor(self):
+        """The factorization: a nonzero element of a field is a unit, so it has
+        no prime factors and is its own unit, however integral its value.
+
+        EXAMPLES::
+
+            sage: CC(1, 2).factor(), list(CC(12).factor())
+            (1.00000000000000 + 2.00000000000000*I, [])
+        """
+        return _sa()._unit_factorization(self)
+
     def norm(self):
         """The norm, real^2 + imag^2, as Sage's: three roundings to 53 bits (each square, then their sum), in RR,
         which reaches past the doubles' range, so the norm of a large or small CC number is not rounded to infinity
