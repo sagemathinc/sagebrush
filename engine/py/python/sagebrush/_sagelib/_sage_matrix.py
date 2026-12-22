@@ -108,8 +108,10 @@ def _sr_denominator(x):
     fraction, restore = _sr_rational_form(x)
     factored = fraction.factor()
     den = factored.denominator()
-    if factored._op()[0] != "add" and str(den.simplify_rational().denominator()) != "1":
-        # factor() also leaves such a sum inside a power or product: 1/(1/x - 1).
+    dens = [t.denominator() for t in fraction.operands()] if fraction._op()[0] == "add" else [den]
+    if any(str(d.simplify_rational().denominator()) != "1" for d in dens):
+        # factor() also leaves such a sum inside a power, product or term:
+        # 1/(1/x - 1), 1/(y/x - 1) - 1.
         fraction = fraction.simplify_rational()
         factored = fraction.factor()
         den = factored.denominator()

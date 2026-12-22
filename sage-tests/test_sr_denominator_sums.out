@@ -22,3 +22,5 @@ x/(1/(x + 1) - 1) | 1
 1/(1/x - 1) + 1 | x - 1
 1/(1/sin(x) - 1) | sin(x) - 1
 x - 1
+True True True True
+0 []
