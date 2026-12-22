@@ -163,15 +163,30 @@ def fwrite_(nargout, fid, A, precision=None, skip=None, machinefmt=None):
     code, nbytes, cls, _o = _precision(precision, l64=l64)
     gap = 0 if skip is None or _numel(skip) == 0 else _int_arg(skip)
     if type(A) is Char or type(A) is Str:
-        vals = [float(b) for b in _text(A).encode("utf-8")] if type(A) is Str else [float(ord(c)) for c in "".join(_text(A))]
-        if type(A) is Char:
-            # (a char array's characters in column order: its storage's own order, as every array here is stored
-            # transposed)
-            vals = [float(v) for v in _farr(A).reshape(-1)]
+        # (a char array's characters in column order: its storage's own order, as every array here is stored
+        # transposed; a string's as the character vector's)
+        vals = [float(v) for v in _farr(Char(A.s) if type(A) is Str else A).reshape(-1)]
     else:
         # (column order: the storage's own order (the transpose of MATLAB's), as fread reads it back)
         vals = [float(v) for v in _farr(A, "fwrite").reshape(-1)]
     raw = h.fh.raw
+    if cls == "char":
+        # (characters, in the encoding fopen was given: their number of bytes depends on it, as fread's char does)
+        i = 0
+        while i < len(vals):
+            v = vals[i]
+            if v != _math.trunc(v) or not 0 <= v <= 65535:
+                raise _err("fwrite: the precision 'char' takes text or whole numbers from 0 to 65535 in Sagebrush.")
+            c = chr(int(v))
+            i += 1
+            if "\ud800" <= c <= "\udbff" and i < len(vals) and 0xDC00 <= vals[i] <= 0xDFFF:
+                # (a character of two code units)
+                c = chr(0x10000 + ((ord(c) - 0xD800) << 10) + int(vals[i]) - 0xDC00)
+                i += 1
+            if gap:
+                raw.seek(gap, 1)
+            h.fh.write(c)
+        return float(len(vals)) if nargout >= 1 else NOVAL
     for v in vals:
         if code in "fd":
             b = struct.pack((">" if big else "<") + code, v)

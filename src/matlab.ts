@@ -222,7 +222,9 @@ export function lex(src: string, octave = false): Tok[] {
         while (j < n && /[0-9]/.test(src[j])) j++;
       }
       const w = src.slice(i, j);
-      if (KEYWORDS.has(w) || (octave && (w === "do" || w === "until"))) {
+      // (a field named by a keyword, as whos' global and persistent are: s.global)
+      const field = src[i - 1] === "." && /[\w)}\]]/.test(src[i - 2] ?? "") && out.at(-1)?.t === "op" && out.at(-1)?.v === ".";
+      if (!field && (KEYWORDS.has(w) || (octave && (w === "do" || w === "until")))) {
         if (w === "end" && argBlock && stmtStart) argBlock = false;
         push("kw", OCTAVE_ENDS.has(w) ? "end" : w, L, C);
         i = j;
