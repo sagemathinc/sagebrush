@@ -116,6 +116,31 @@ def is_perfect_power(n):
     return -1 <= n <= 1 or perfect_power(n)[1] > 1
 
 
+def is_power_of(self, n):
+    """Whether self is n^b for an integer b >= 0 (so 1 is a power of every
+    n, 0^0 = 1); n is converted to an integer first.
+
+    EXAMPLES::
+
+        sage: ZZ(64).is_power_of(4), ZZ(64).is_power_of(16)
+        (True, False)
+        sage: ZZ(-8).is_power_of(-2), ZZ(-8).is_power_of(2), ZZ(1).is_power_of(0)
+        (True, False, True)
+    """
+    a, n = int(self), int(_sa().ZZ(n))
+    if a == 1:
+        return True
+    if n in (0, 1, -1):
+        # (0^1 = 0; 1 has no other powers; -1 has -1 besides 1)
+        return a == n and n != 1
+    s, m = _b.abs(a), _b.abs(n)
+    if s < m:
+        return False
+    # the exponent is log(s)/log(m) up to rounding; check its neighbours exactly
+    e = int(_b.round((s.bit_length() - 1) / _m.log2(m)))
+    return any(n ** k == a for k in range(_b.max(1, e - 2), e + 3))
+
+
 def divides(self, n):
     """Whether n is a multiple of self in ZZ.
 
@@ -796,5 +821,5 @@ METHODS = {name: globals()[name] for name in (
     "binomial", "factorial", "binary", "str", "nbits", "bits", "odd_part", "popcount", "abs",
     "inverse_mod", "powermod", "gcd", "lcm", "xgcd", "mod", "quo_rem", "valuation",
     "euler_phi", "sigma", "moebius", "n", "N", "numerical_approx", "parent",
-    "perfect_power", "is_perfect_power", "divides", "radical", "trial_division", "rational_reconstruction",
+    "perfect_power", "is_perfect_power", "is_power_of", "divides", "radical", "trial_division", "rational_reconstruction",
     "floor", "ceil", "round", "squarefree_part", "kronecker")}

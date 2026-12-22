@@ -17,18 +17,17 @@
 //     invalidate()'s stop, the check before every read).
 // Serve web/dist first (python3 web/serve.py 8765), then
 //   node web/share/test-download-deps.mjs
-import { spawn, spawnSync } from "node:child_process";
+import { spawnSync } from "node:child_process";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { devtoolsPort } from "../test-port.mjs";
+import { devtoolsPort, launchChrome } from "../test-port.mjs";
 
 const base = process.env.SB_URL ?? "http://127.0.0.1:8765/";
 let port = Number(process.env.CDP_PORT) || 0;
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-const profile = mkdtempSync(join(tmpdir(), "sb-dldeps-"));
 const out = mkdtempSync(join(tmpdir(), "sb-dldeps-out-"));
-const chrome = spawn(process.env.CHROME ?? "chromium", ["--headless", "--no-sandbox", `--remote-debugging-port=${port}`, "--window-size=1280,800", `--user-data-dir=${profile}`, "about:blank"], { stdio: "ignore" });
+const { profile, close } = launchChrome("sb-dldeps-", ["--headless", "--no-sandbox", `--remote-debugging-port=${port}`, "--window-size=1280,800", "about:blank"]);
 if (!port) port = await devtoolsPort(profile);
 let targets;
 for (let i = 0; i < 300; i++) { try { targets = await (await fetch(`http://127.0.0.1:${port}/json`)).json(); break; } catch { await sleep(100); } }
@@ -383,11 +382,7 @@ try {
 } catch (e) {
   ok(false, `the run stopped: ${e?.message ?? e}`);
 } finally {
-  // (Chrome gone before its profile is removed: it writes there until it exits)
-  const gone = new Promise((r) => chrome.once("exit", r));
-  chrome.kill();
-  await Promise.race([gone, sleep(5000)]);
-  rmSync(profile, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
+  await close();
   rmSync(out, { recursive: true, force: true });
 }
 console.log(failures ? `${failures} of ${count} checks failed` : `ok: ${count} checks`);

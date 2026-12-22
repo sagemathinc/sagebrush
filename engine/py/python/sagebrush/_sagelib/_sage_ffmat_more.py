@@ -695,6 +695,8 @@ class FFMatrixMethods:
         if not self.is_square():
             raise TypeError("self must be square")
         out = []
+        if hasattr(self._base, "_split_eigenvalues"):
+            return self._base._split_eigenvalues(self.charpoly())
         for g, e in self.charpoly().factor():
             d = int(g.degree())
             if d == 1:
@@ -977,6 +979,8 @@ class FFMatrixMethods:
         try:
             ev = self._split_eigenvalues("")
         except NotImplementedError:
+            if hasattr(self._base, "_split_eigenvalues"):
+                raise
             raise RuntimeError("Some eigenvalue does not exist in %r." % self._base)
         zero, one = self._base.zero(), self._base.one()
         J = [[zero] * n for _ in range(n)]
