@@ -1,4 +1,4 @@
-"""Grouping (design/rill.md §4), in rill-more: imported at its first call.  split, unsplit, tapply, by, ave, rowsum,
+"""Grouping (design/rill.md §4), in rill-group: imported at its first call.  split, unsplit, tapply, by, ave, rowsum,
 interaction, relevel, `levels<-` and addNA, what a factor means to c() and to the comparisons, and the arrays of one
 dimension that tapply() and by() make.  What each returns, warns and refuses is R 4.5.3's, a black box
 (rill-tests/group/); what hasn't been checked against it is refused.
