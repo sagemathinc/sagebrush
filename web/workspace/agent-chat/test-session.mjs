@@ -80,6 +80,23 @@ const pairing = (answer = "ok", link = null) => {
   check(h.changed.includes(true) && h.changed.includes(false), "the host hears what changed: the composer, and the whole thread");
 }
 
+// the files open beside the chat: as each message was sent, given to its turn, however long it waited
+{
+  const { host: hs } = host();
+  const got = [], ends = [];
+  let shown = "browser:/old.md";
+  hs.opened = () => [{ address: shown, shown: true }];
+  hs.demo = (_p, emit, _chat, opened) => { got.push(opened); let end; const done = new Promise((r) => (end = r)); ends.push(() => { emit({ type: "turn_finished", outcome: "completed" }); end(); }); return { interrupt() {}, answer() {}, done }; };
+  const s = new ChatSession(hs);
+  s.submit("one", "sent");
+  s.submit("two", "queued");
+  shown = "browser:/next.md";
+  ends[0]();
+  await tick();
+  check(got.length === 2 && got.every((x) => x?.[0]?.address === "browser:/old.md"), "a message's turn is given the files open as it was sent, a queued one's too", got);
+  check(!JSON.stringify(s.current().entries).includes("old.md"), "…never kept with the chat", s.current().entries);
+}
+
 // the paired agent
 {
   const { h, host: hs } = host();

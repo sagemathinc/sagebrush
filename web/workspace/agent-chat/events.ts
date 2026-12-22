@@ -31,6 +31,7 @@ export type TurnEvent = { seq: number; turn_id: string } & (
       body?: string;
       body_cut?: true;
       diff?: { path: string; before: string; after: string };
+      saved?: string[];
     }
   | { type: "attention"; id: string; kind: string; state: "open" | "approved" | "denied"; title: string; summary?: string; detail?: string; instance?: string }
   | { type: "artifact"; id: string; kind: "markdown" | "code" | "diff" | "notebook" | "board"; title: string; lang?: string; body: string; path?: string }
@@ -91,6 +92,8 @@ export interface ToolCall {
   body_cut?: boolean;
   duration_ms?: number;
   diff?: { path: string; before: string; after: string };
+  /** the addresses of the files the call kept (an open model's Python run), as the page knows them */
+  saved?: string[];
 }
 
 export interface Attention {
@@ -331,6 +334,7 @@ export function apply(thread: Thread, e: TurnEvent, time = Date.now()): boolean 
       tool.body_cut = e.body_cut;
       tool.duration_ms = count(e.duration_ms);
       tool.diff = e.diff;
+      if (Array.isArray(e.saved)) tool.saved = e.saved.filter((x) => typeof x === "string").slice(0, 200);
       break;
     }
     case "attention":

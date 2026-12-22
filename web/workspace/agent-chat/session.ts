@@ -21,6 +21,9 @@ export interface LocalTurn {
   steer?(text: string): boolean;
 }
 
+/** The files open beside a chat, by address, the one the person was looking at marked. */
+export type OpenFiles = { address: string; shown?: boolean }[];
+
 export interface SessionHost {
   /** the kept threads, or null for a first visit (or a format this can't read) */
   load(): Saved | null;
@@ -29,7 +32,10 @@ export interface SessionHost {
   /** the page's pairing with an agent, if any */
   pairing(): AgentPairing | null;
   /** a scripted turn for a prompt, where the page has one */
-  demo?(prompt: string, emit: (d: Draft) => void, chat?: string): LocalTurn;
+  demo?(prompt: string, emit: (d: Draft) => void, chat?: string, opened?: OpenFiles): LocalTurn;
+  /** the files open beside a chat now, for an agent that is told them: taken as the person sends a message and given to
+   *  its turn (demo), which may start later, once a running one has ended */
+  opened?(chat: string): OpenFiles | undefined;
   /** the name of a real agent that answers the local turns (the /linux/ prototype's Claude in browser), else the demo */
   /** the in-browser agent of a chat (by its id), or null: none, or not this page's prototype */
   localAgent?(threadId: string): string | null;
@@ -65,6 +71,7 @@ export class ChatSession {
   /** the paired agent's permission cards (agent-cards.ts): kept as admitted, answered once, Allow with its digest */
   readonly cards: PermissionCards;
   private readonly local = new Map<string, { turn: LocalTurn; turn_id: string }>(); // scripted turns, by thread
+  private readonly openedAt = new WeakMap<UserEntry, OpenFiles>(); // the files open as each message was sent
   private readonly liveRunning = new Set<string>(); // threads with a turn of the paired agent running
 
   constructor(private readonly host: SessionHost) {
@@ -210,7 +217,7 @@ export class ChatSession {
     if (mode === "queued" && !busy && !away) mode = "sent";
     const entry: UserEntry = { kind: "user", id: id(), text, mode, time: Date.now() };
     // (bound now, for its chat: a queued message keeps this agent even if the person switches chats before it goes out)
-    if (mode !== "note") { const a = this.host.localAgent?.(thread.id); if (a) entry.agent = a; }
+    if (mode !== "note") { const a = this.host.localAgent?.(thread.id); if (a) entry.agent = a; const o = this.host.opened?.(thread.id); if (o) this.openedAt.set(entry, o); }
     thread.entries.push(entry);
     if (thread.title === "New chat") thread.title = text.split("\n")[0].slice(0, 48);
     const localSteer = mode === "steer" ? this.local.get(thread.id)?.turn.steer : undefined;
@@ -242,7 +249,7 @@ export class ChatSession {
     return true;
   }
 
-  private startLocal(thread: Thread, prompt: string, agent?: string) {
+  private startLocal(thread: Thread, prompt: string, agent?: string, opened?: OpenFiles) {
     const turn_id = `turn-${id()}`;
     // (the agent that runs it: its chat's own, as the message goes out; never the chat shown now)
     const local = this.host.localAgent?.(thread.id) ?? agent ?? null;
@@ -250,7 +257,7 @@ export class ChatSession {
       this.emit(thread, turn_id, d);
       // (a real agent's local turn is marked as its own, as a paired one is)
       if (local) { const t = thread.entries.find((e): e is Turn => e.kind === "turn" && e.turn_id === turn_id); if (t && !t.agent) t.agent = local; }
-    }, thread.id);
+    }, thread.id, opened);
     this.local.set(thread.id, { turn, turn_id });
     this.host.changed(false);
     turn.done.then(() => {
@@ -275,7 +282,7 @@ export class ChatSession {
     if (this.host.demo && this.host.inPage?.(thread)) {
       const now = this.host.localAgent?.(thread.id);
       if (now) entry.agent = now;
-      this.startLocal(thread, entry.text, entry.agent);
+      this.startLocal(thread, entry.text, entry.agent, this.openedAt.get(entry));
     } else if (this.live() && pairing) {
       this.mark(thread);
       this.liveRunning.add(thread.id);
@@ -291,7 +298,7 @@ export class ChatSession {
       //  the message and its turn are the new agent's, never the one it was queued under)
       const now = this.host.localAgent?.(thread.id);
       if (now) entry.agent = now;
-      this.startLocal(thread, entry.text, entry.agent);
+      this.startLocal(thread, entry.text, entry.agent, this.openedAt.get(entry));
     } else {
       // (a chat a real agent was in never goes to the demo: the message waits, pending, until it's connected again)
       entry.mode = "queued";
