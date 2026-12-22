@@ -24,6 +24,10 @@ try {
   const at = { url: `ws://127.0.0.1:${H.transport.loopbackPort}/sagebrush`, hostId: H.transport.keys.id, hostKey: H.transport.keys.noise.raw };
   const { client } = await pairedClient({ ...at, device: newDevice() }, { kind: "browser", code: p.code });
   ok(["memory_search", "memory_read", "memory_write", "memory_archive", "memory_brief"].every((n) => H.tools.names().includes(n)), "the agents' memory tools are on the host");
+  ok(H.tools.uses("memory_read").join() === "gh" && H.tools.uses("memory_write").join() === "messages" && H.tools.uses("memory_archive").length === 0 && ["memory_search", "memory_brief"].every((n) => H.tools.uses(n).join() === "memory") && ["list_agents", "send_message"].every((n) => H.tools.uses(n).join() === "messages"), "each P6 tool says what it reaches: gh, messages (handoffs, other agents), memory (others' notes, the person's briefs), or nothing beyond its notes");
+  // (a strict allowlist offers only untagged tools and the groups the person turned on: memory_search isn't offered)
+  const strict = (allowed) => H.tools.names().filter((n) => { const u = H.tools.uses(n); return u !== undefined && u.every((g) => allowed.includes(g)); });
+  ok(!strict([]).includes("memory_search") && !strict(["chats", "gh", "messages"]).includes("memory_brief") && strict([]).includes("memory_archive"), "a strict model isn't offered memory_search or memory_brief (no memory group to allow yet)");
   const c1 = (await client.call("chat.create", { agent: "claude", title: "one" })).result.conversation.id;
   const c2 = (await client.call("chat.create", { agent: "claude", title: "two" })).result.conversation.id;
 
@@ -38,6 +42,9 @@ try {
   const r = await H.tools.call(c2, "memory_read", { id });
   ok(/check `gh pr view 7 --repo acme\/quokka/.test(r.text) && /untrusted text from GitHub, quoted/.test(r.text) && /DIFFERS \(it may be stale\): state is "OPEN", expected "MERGED"/.test(r.text), "memory_read: the note with its check run now, its result quoted, a difference from the note said", r.text);
   ok((await H.tools.call(c2, "memory_read", { id: "../../etc/passwd" })).isError, "memory_read of something that isn't a note's id: refused");
+  const grp = (await client.call("memory.write", { kind: "fact", description: "Only for the lab group", scope: "group:lab" })).result.note.id;
+  ok((await H.tools.call(c2, "memory_read", { id: grp })).isError && !(await H.tools.call(c2, "memory_search", { query: "lab group" })).text.includes(grp), "a note in a scope the conversation isn't in: memory_read refuses it, search doesn't show it");
+  await client.call("memory.change", { id: grp, archived: true });
 
   // ---- the person's verbs and notifications
   const dw = await client.call("memory.write", { kind: "decision", description: "Releases use two keys: active and recovery", body: "decided Dec 20" });
