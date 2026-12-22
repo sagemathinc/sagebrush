@@ -4,6 +4,7 @@
 
 import { isMarimo, fromMarimo } from "./marimo.js";
 import { looksLikeMagma } from "../../src/m-file.ts";
+import { parseNotebook, putNumbers, unmark } from "../../src/exact-json.ts";
 import { joinText, cellId, modeOf, cellOf, checkVersion, versionOf, FALLBACK_BASE } from "./nbformat.js";
 export { joinText, cellId };
 export { LINK_MODES, linkMode } from "./nbformat.js";
@@ -24,14 +25,15 @@ const KERNELSPEC = {
  * cell metadata: widgets, tags, ...; raw cells) is written back as it was
  * read; the kernelspec is the original one unless the mode changed. */
 export function toIpynb(doc) {
-  return JSON.stringify(ipynbObject(doc), null, 1);
+  return unmark(JSON.stringify(ipynbObject(doc), null, 1));
 }
 
 /** The .ipynb's JSON value, which toIpynb writes with one space of indent.  `toLines` makes a text (a string, or
  * an array of strings joined) into its list of lines: the export (web/workspace/export/stream.ts) passes one that
- * splits lazily, as it writes, so that a large output never splits in one piece of work. */
+ * splits lazily, as it writes, so that a large output never splits in one piece of work.  A number JSON doesn't keep
+ * (src/exact-json.ts) is a marked string in it, for unmark. */
 export function ipynbObject(doc, toLines = (t) => lines(joinText(t))) {
-  const md = doc.metadata ?? {};
+  const mdOf = (o) => putNumbers({ metadata: o.metadata ?? {} }).metadata, md = mdOf(doc);
   // (a notebook that names its kernel or its language, not changed here: left as it was. One that names no kernel gets
   // none, as in Jupyter: a kernelspec of Sagebrush's could name another language than it does)
   const same = (md.kernelspec || typeof md.language_info?.name === "string") && modeOf(md) === doc.mode;
@@ -49,14 +51,14 @@ export function ipynbObject(doc, toLines = (t) => lines(joinText(t))) {
     language_info: same && md.language_info ? md.language_info : { name: spec.language },
   };
   const cell = (c) => {
-    const base = { id: c.id, metadata: c.metadata ?? {}, source: toLines(c.code) };
+    const base = { id: c.id, metadata: mdOf(c), source: toLines(c.code) };
     if (c.type === "markdown") return { cell_type: "markdown", ...base, ...(c.attachments ? { attachments: c.attachments } : {}) };
     if (c.type === "raw") return { cell_type: "raw", ...base };
     // (its last run time, in Sagebrush's namespace of the cell's metadata)
     if (c.ms != null) base.metadata = { ...base.metadata, sagebrush: { ...(base.metadata.sagebrush ?? {}), ms: c.ms } };
     // snapshot() supplies code positions for reactive cells and their results. Classic and imported
     // documents can have different counts on the cell and each result, which round-trip independently.
-    return { cell_type: "code", ...base, execution_count: c.n == null ? null : +c.n, outputs: (c.outputs ?? []).map((o) => (o.output_type === "stream" ? { ...o, text: toLines(o.text) } : o)) };
+    return { cell_type: "code", ...base, execution_count: c.n == null ? null : +c.n, outputs: (c.outputs ?? []).map((o) => (o = putNumbers(o), o.output_type === "stream" ? { ...o, text: toLines(o.text) } : o)) };
   };
   return { cells: doc.cells.map(cell), metadata, nbformat: 4, nbformat_minor: Math.max(5, +doc.nbformat_minor || 0) };
 }
@@ -65,7 +67,7 @@ export function ipynbObject(doc, toLines = (t) => lines(joinText(t))) {
 export function fromFile(name, text, mode = "python") {
   const base = name.replace(/\.[^.]*$/, "");
   if (/\.ipynb$/i.test(name)) {
-    const j = JSON.parse(text);
+    const j = parseNotebook(text);
     if (!j || typeof j !== "object" || !(Array.isArray(j.cells) || Array.isArray(j.worksheets))) throw new Error(`${name} is not a Jupyter notebook`);
     checkVersion(j.nbformat);
     // nbformat 3: the cells of every worksheet, in order (not only the first)

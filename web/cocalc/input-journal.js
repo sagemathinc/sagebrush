@@ -1,11 +1,12 @@
 // One batch per open, writable project notebook. Only counts, ids and event
 // kinds cross the editor boundary. In particular, never queue an InputEvent.
 import { joinText, withCellIds } from "../notebook/nbformat.js";
+import { parseExact } from "../../src/exact-json.ts";
 
 // Compare disk with disk. Older notebooks can lack ids. Give those cells
 // stable positional ids for this comparison only, as the workspace does.
 function sources(text) {
-  const doc = JSON.parse(text);
+  const doc = parseExact(text);
   const cells = doc.cells ?? doc.worksheets.flatMap((w) => w.cells ?? []);
   return withCellIds("", cells).map((c) => ({ id: c.id, type: c.cell_type, code: String(joinText(c.source ?? c.input)) }));
 }

@@ -164,6 +164,9 @@ async function identity(check) {
   // else is refused, nothing made, never an empty document in its place
   {
     const { ws: w2, host: h2 } = await fresh("absent-doc-target");
+    await w2.create("/nan.ipynb", { content: { cells: [{ cell_type: "code", source: "1", outputs: [{ output_type: "display_data", data: { "x/y": [null] }, metadata: { sagebrush: { numbers: { '["data","x/y","0"]': "NaN" } } } }] }] } });
+    const rn = await h2.exec(PERSON, "cat nan.ipynb > nan2.ipynb; cat nan.ipynb"), cn = await w2.read("/nan2.ipynb").catch(() => null);
+    check(rn.code === 0 && /\[\s*NaN\s*\]/.test(rn.stdout ?? "") && !/numbers/.test(rn.stdout ?? "") && cn?.content?.cells?.[0]?.outputs?.[0]?.metadata?.sagebrush?.numbers?.['["data","x/y","0"]'] === "NaN", "a notebook with NaN (#2891): shown and copied with it " + JSON.stringify([rn.stdout, cn?.content]).slice(0, 400));
     await w2.create("/src.ipynb", { content: { cells: [{ cell_type: "code", source: "print(1)", outputs: [] }] } });
     await w2.create("/src.board.json", { content: { title: "b", nodes: [{ id: "n1", text: "hello", x: 0, y: 0 }] } });
     let r = await h2.exec(PERSON, "cat src.ipynb > copy.ipynb; cat src.board.json > copy.board.json");

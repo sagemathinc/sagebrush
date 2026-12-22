@@ -137,6 +137,18 @@ async function cases() {
     const r3 = await W.importDisk(ws3, disk);
     check(nbSource(W.notebookFileText((await ws3.read("/n/first.ipynb")).content)) === "edited = 'in an editor'", "an edit made outside between launches: imported");
     check(dec((await ws3.read("/new.txt")).content) === "made in Finder", "a file made outside between launches: imported");
+    // (NaN in it, as Python's json writes it (#2891): read, and written back when the workspace saves it)
+    {
+      const nan = JSON.stringify(NB("a = 1")).replace('"metadata":{}', '"metadata":{"k":NaN}');
+      await disk.external("/nan.ipynb", nan);
+      const wn = await launch(), rn = await W.importDisk(wn, disk), mn = mirror(wn, disk, rn.known), had = (await wn.read("/nan.ipynb").catch(() => null))?.content;
+      check(rn.skipped.length === 0 && had?.cells?.[0]?.code === "a = 1", "a notebook with NaN in it: imported " + JSON.stringify(rn.skipped));
+      if (had) { await wn.write("/nan.ipynb", { ...had, cells: [{ ...had.cells[0], code: "a = 2" }] }); await mn.drain(5000); }
+      const now = text(disk, "/nan.ipynb");
+      check(/"k": NaN/.test(now) && /a = 2/.test(now) && !/numbers/.test(now), "...and saved with it: " + now);
+      mn.close();
+      disk.files.delete("/nan.ipynb");
+    }
 
     // ---- 4. another program's change during a launch: never written over; Sagebrush's version beside it, at a free name
     let said = [];
