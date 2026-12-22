@@ -27,7 +27,9 @@ FRAMES = {"lapply": ("lapply",), "sapply": ("sapply", "lapply"), "vapply": ("vap
 
 def _bare(v):
     """v, an array of one dimension (tapply()'s) as the vector or list its dimnames name; any other value as it is."""
-    if getattr(v, "attrs", None) and "dim" in v.attrs:
+    if not getattr(v, "attrs", None):
+        return v
+    if "dim" in v.attrs and len(v.attrs["dim"]) == 1:
         from .group import without_dim
         return without_dim(v)
     if has_class(v, "summaryDefault") and set(v.attrs) == {"names", "class"}:
