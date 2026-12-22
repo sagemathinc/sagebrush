@@ -130,3 +130,17 @@ for g in (xs[0], xs[3]):
     print([(matrix([[g]]) == h, matrix([[h]]) == g, matrix([[g]]) == h+1) for h in xs])
 g = GF(7)['x'].gen(); g1 = (g^2+1)/g
 print(matrix([[g1]]) == matrix([[7+g1]]), matrix([[g1*g]]) == matrix([[z^2+8]]), matrix([[z^2+8]]) == matrix([[g1*g]]))
+x1 = QQ['x'].gen(); F2 = QQ['x,y'].fraction_field()
+print([(matrix([[p,1]]) == matrix([[r,1]]), matrix([[r,1]]) == matrix([[p,1]]), matrix([[p,1]]) != matrix([[r,1]]), matrix([[p,2]]) == matrix([[r,1]]))
+       for p, r in ((x1,F2(a)), (z,F2(a)), (x1,F2(b)), (a,F2(a)), (g,GF(7)['x'].fraction_field()(g)), (z,GF(7)['x'].fraction_field()(g)))])
+
+# Different variables, the subdivisions and sparseness the joins and apply_map keep.
+t5 = GF(5)['u'].gen(); T5 = matrix([[t5,1]])
+print([result(f) for f in (lambda: T5.augment(matrix([[z]])), lambda: T5.stack(matrix([[z,1]])), lambda: T5.augment(vector([z])))])
+print(T5.stack(T5,subdivide=True), T5.stack(T5,subdivide=True).subdivisions(), T5.augment(T5,subdivide=True).subdivisions())
+T6 = matrix(GF(5)['u'],1,2,[t5,0],sparse=True)
+print([m.is_sparse() for m in (T6.augment(T6), T6.stack(T6), T6.augment(T5), T5.augment(T6), T6.stack(T5), T5.stack(T6), T5.augment(T5), T5.stack(T5), T6.augment(vector([t5])), T5.stack(vector([t5,1])))])
+print(T5.augment(T5,subdivide=True).apply_map(lambda e: e^2).subdivisions())
+
+# A matrix already in echelon form is its own over any ring.
+print(matrix([[z-z]]).echelon_form().list(), matrix([[z^0,0]]).echelon_form().list(), matrix([[x1^0,0,x1],[0,1,2]]).echelon_form().list())

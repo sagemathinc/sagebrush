@@ -248,3 +248,11 @@ Multivariate Polynomial Ring in x, y over Rational Field | Multivariate Polynomi
 [(True, True, False), (True, True, False), (False, False, False), (False, False, False)]
 [(False, False, False), (True, True, False), (True, True, False), (True, True, False)]
 True True True
+[(True, True, False, False), (True, True, False, False), (False, False, True, False), (True, True, False, False), (True, True, False, False), (True, True, False, False)]
+['TypeError', 'TypeError', 'TypeError']
+[u 1]
+[---]
+[u 1] ([1], []) ([], [2])
+[True, True, True, True, True, True, False, False, True, False]
+([], [2])
+[0] [1, 0] [1, 0, x, 0, 1, 2]

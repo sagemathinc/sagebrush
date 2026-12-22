@@ -2445,6 +2445,19 @@ class FFMatrix:
             return self._uncoerced(o, "-", True) if p is None else p
         return q + (-self)
 
+    # (here so that type(M).augment is there before _sage_ffmat_more is; loading it replaces both)
+    def augment(self, other, subdivide=False):
+        _load_more()
+        return FFMatrix.augment(self, other, subdivide)
+
+    def stack(self, other, subdivide=False):
+        _load_more()
+        return FFMatrix.stack(self, other, subdivide)
+
+    def apply_map(self, phi, R=None):
+        _load_more()
+        return FFMatrix.apply_map(self, phi, R)
+
     def _uncoerced(self, o, op, left):
         """For self op o (o op self when left) that nothing above took:
         Sage's TypeError when o is a scalar of QQ, or this ring is finite

@@ -131,3 +131,17 @@ for g in (xs[_sage_const_0 ], xs[_sage_const_3 ]):
     print([(matrix([[g]]) == h, matrix([[h]]) == g, matrix([[g]]) == h+_sage_const_1 ) for h in xs])
 g = GF(_sage_const_7 )['x'].gen(); g1 = (g**_sage_const_2 +_sage_const_1 )/g
 print(matrix([[g1]]) == matrix([[_sage_const_7 +g1]]), matrix([[g1*g]]) == matrix([[z**_sage_const_2 +_sage_const_8 ]]), matrix([[z**_sage_const_2 +_sage_const_8 ]]) == matrix([[g1*g]]))
+x1 = QQ['x'].gen(); F2 = QQ['x,y'].fraction_field()
+print([(matrix([[p,_sage_const_1 ]]) == matrix([[r,_sage_const_1 ]]), matrix([[r,_sage_const_1 ]]) == matrix([[p,_sage_const_1 ]]), matrix([[p,_sage_const_1 ]]) != matrix([[r,_sage_const_1 ]]), matrix([[p,_sage_const_2 ]]) == matrix([[r,_sage_const_1 ]]))
+       for p, r in ((x1,F2(a)), (z,F2(a)), (x1,F2(b)), (a,F2(a)), (g,GF(_sage_const_7 )['x'].fraction_field()(g)), (z,GF(_sage_const_7 )['x'].fraction_field()(g)))])
+
+# Different variables, the subdivisions and sparseness the joins and apply_map keep.
+t5 = GF(_sage_const_5 )['u'].gen(); T5 = matrix([[t5,_sage_const_1 ]])
+print([result(f) for f in (lambda: T5.augment(matrix([[z]])), lambda: T5.stack(matrix([[z,_sage_const_1 ]])), lambda: T5.augment(vector([z])))])
+print(T5.stack(T5,subdivide=True), T5.stack(T5,subdivide=True).subdivisions(), T5.augment(T5,subdivide=True).subdivisions())
+T6 = matrix(GF(_sage_const_5 )['u'],_sage_const_1 ,_sage_const_2 ,[t5,_sage_const_0 ],sparse=True)
+print([m.is_sparse() for m in (T6.augment(T6), T6.stack(T6), T6.augment(T5), T5.augment(T6), T6.stack(T5), T5.stack(T6), T5.augment(T5), T5.stack(T5), T6.augment(vector([t5])), T5.stack(vector([t5,_sage_const_1 ])))])
+print(T5.augment(T5,subdivide=True).apply_map(lambda e: e**_sage_const_2 ).subdivisions())
+
+# A matrix already in echelon form is its own over any ring.
+print(matrix([[z-z]]).echelon_form().list(), matrix([[z**_sage_const_0 ,_sage_const_0 ]]).echelon_form().list(), matrix([[x1**_sage_const_0 ,_sage_const_0 ,x1],[_sage_const_0 ,_sage_const_1 ,_sage_const_2 ]]).echelon_form().list())

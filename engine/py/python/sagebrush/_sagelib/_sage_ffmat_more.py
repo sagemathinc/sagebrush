@@ -121,7 +121,7 @@ class FFMatrixMethods:
             else:
                 self._join_field(other, "augmenting")
         _admit_size(self._base, self.nrows(), self._ncols + other.ncols())
-        m = FFMatrix(self._base, [r + s for r, s in zip(self._rows, other._rows)], self._ncols + other.ncols(), self.is_sparse() and _poly_base(self._base))
+        m = FFMatrix(self._base, [r + s for r, s in zip(self._rows, other._rows)], self._ncols + other.ncols(), _poly_base(self._base) and (self.is_sparse() or other.is_sparse()))
         if subdivide:
             m._subdiv = ([], [self._ncols])
         return m
@@ -152,7 +152,7 @@ class FFMatrixMethods:
                 return m
             self._join_field(other, "stacking")
         _admit_size(self._base, self.nrows() + other.nrows(), self._ncols)
-        m = FFMatrix(self._base, self._rows + other._rows, self._ncols, self.is_sparse() and _poly_base(self._base))
+        m = FFMatrix(self._base, self._rows + other._rows, self._ncols, _poly_base(self._base) and (self.is_sparse() or other.is_sparse()))
         if subdivide:
             m._subdiv = ([self.nrows()], [])
         return m

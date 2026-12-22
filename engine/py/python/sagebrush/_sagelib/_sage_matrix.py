@@ -2516,6 +2516,8 @@ class Matrix:
         if self._base is _sa().SR:
             if any(_is_polynomial(x) for r in self._rows for x in r):
                 # (over ZZ[x] x is no unit: [[x]] is its own form, where SR's is [[1]])
+                if _is_reduced(self._rows):
+                    return self.__copy__()
                 raise NotImplementedError("the echelon form over a polynomial ring other than GF(p)[x] and QQ[x, y, ...] is not available in sagebrush yet")
             import _sage_matrix_sr
             return _sage_matrix_sr.echelon_form(self)
@@ -5025,6 +5027,21 @@ def _is_polynomial(e):
 def _vector_matrix(base, rows, ncols=None):
     """A vector's entries as the rows of a matrix over base, over SR when some are polynomials."""
     return Matrix(_sa().SR if any(_is_polynomial(x) for r in rows for x in r) else base, rows, ncols)
+
+
+def _is_reduced(rows):
+    """Whether rows are in reduced row echelon form with pivots 1: the echelon form over any ring."""
+    last, pivots = -1, []
+    for i, r in enumerate(rows):
+        p = next((j for j, x in enumerate(r) if x != 0), None)
+        if p is None:
+            last = len(r)
+        elif p <= last or r[p] != 1:
+            return False
+        else:
+            last = p
+            pivots.append((i, p))
+    return all(rows[k][p] == 0 for i, p in pivots for k in range(i))
 
 
 def _in_one_ring(rows):
