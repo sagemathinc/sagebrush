@@ -841,10 +841,11 @@ const makeJournalStore = (Base, journalPatchStore, kindOf) => class JournalStore
     const big = neverFits(merged ? this.textOf(doc) : value);
     // (consistent: its own value, j and hash right, and unmarked, or marked too large with nothing to try (§4))
     const settled = (mark) => rec && own && rec.j === state.J && rec.hash === hash && (rec.unjournaled ?? false) === mark;
-    // (an open history holding nothing at all reads as an empty Python notebook, so such a record's hash is its head's
-    // though no version holds it: one is made below all the same, the state an agent's first write is made from
-    // (recordingHolds, #21810). Never on a synced history: its root is startSynced's, or on its way here)
-    const unheld = !this.synced && !!this.history.session && this.history.heads().length === 0;
+    // (an open history with no version reads as a new document of its kind (an empty Python notebook, an empty board),
+    // so such a record's hash is its head's though no version holds it: one is made below all the same, the state an
+    // agent's first write is made from (recordingHolds, #21810).  Never on a synced history: its root is startSynced's,
+    // or on its way here)
+    const unheld = !this.synced && !!this.history.session && this.history.head() === null;
     if ((settled(false) && !unheld) || (big && settled("too-large"))) {
       if (state.intents.some((it) => it.j <= rec.j)) await prune(this.patches, rec.j);
       return { doc: rec, row: "consistent" };
