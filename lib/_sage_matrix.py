@@ -1750,6 +1750,30 @@ class Matrix:
         import _sage_ffmat
         return _sage_ffmat.FFMatrix(other._base, self._rows, self.ncols())
 
+    def _residue_lift(self, other, op, left=False):
+        """self over the ring of other, an element of GF(q) or Z/n, as Sage: a
+        matrix over ZZ, and for a product one over QQ with GF(q) (their
+        entries were residues in a matrix said to be over QQ); Sage's
+        TypeError for any other base (left: other op self).  None when other
+        is no such element.
+
+        EXAMPLES::
+
+            sage: (GF(7)(3)*matrix(ZZ, 1, [3, 4])).base_ring(), matrix(QQ, 1, [1/2, 4])*GF(7)(3)
+            (Finite Field of size 7, [5 5])
+            sage: Zmod(6)(4)*matrix(QQ, 1, [1, 2])
+            Traceback (most recent call last):
+            ...
+            TypeError: unsupported operand parent(s) for *: 'Ring of integers modulo 6' and 'Full MatrixSpace of 1 by 2 dense matrices over Rational Field'
+        """
+        if isinstance(other, (int, _F)) or not _ffmat()._residue(other):
+            return None
+        P = other.parent()
+        if self._base is _sa().ZZ or op == "*" and self._base is _sa().QQ and P.is_field():
+            return _ffmat().FFMatrix(P, self._rows, self.ncols())
+        a, b = (P, self.parent()) if left else (self.parent(), P)
+        raise TypeError("unsupported operand parent(s) for %s: '%s' and '%s'" % (op, a, b))
+
     def _generic(self, other):
         """self as a matrix over the field of other (a QQbar matrix), or None."""
         base = getattr(other, "_base", None)
@@ -1906,7 +1930,8 @@ class Matrix:
         if isinstance(other, (int, _F)) or _is_sr_scalar(other):
             return self + self._scalar_matrix(int(other) if isinstance(other, bool) else other, "+")
         if not isinstance(other, Matrix):
-            return NotImplemented
+            R = self._residue_lift(other, "+")
+            return NotImplemented if R is None else R + other
         self._same_shape(other, "+")
         return Matrix(self._same(other), [[a + b for a, b in zip(r, s)] for r, s in zip(self._rows, other._rows)], self.ncols())
 
@@ -1917,7 +1942,8 @@ class Matrix:
             return other + L
         if isinstance(other, (int, _F)) or _is_sr_scalar(other):
             return self._scalar_matrix(int(other) if isinstance(other, bool) else other, "+") + self
-        return NotImplemented
+        R = self._residue_lift(other, "+", True)
+        return NotImplemented if R is None else other + R
 
     def __sub__(self, other):
         other = self._sr_number(other)
@@ -1933,7 +1959,8 @@ class Matrix:
         if isinstance(other, (int, _F)) or _is_sr_scalar(other):
             return self - self._scalar_matrix(int(other) if isinstance(other, bool) else other, "-")
         if not isinstance(other, Matrix):
-            return NotImplemented
+            R = self._residue_lift(other, "-")
+            return NotImplemented if R is None else R - other
         self._same_shape(other, "-")
         return Matrix(self._same(other), [[a - b for a, b in zip(r, s)] for r, s in zip(self._rows, other._rows)], self.ncols())
 
@@ -1944,7 +1971,8 @@ class Matrix:
             return other - L
         if isinstance(other, (int, _F)) or _is_sr_scalar(other):
             return self._scalar_matrix(int(other) if isinstance(other, bool) else other, "-") - self
-        return NotImplemented
+        R = self._residue_lift(other, "-", True)
+        return NotImplemented if R is None else other - R
 
     def __neg__(self):
         return Matrix(self._base, [[-a for a in r] for r in self._rows], self.ncols())
@@ -2004,6 +2032,9 @@ class Matrix:
             # (Sage multiplies no sequence by a matrix; this was a list
             # product, truncated to the shorter length)
             raise TypeError("can't multiply sequence by non-int of type '%s'" % self._sage_class())
+        R = self._residue_lift(other, "*")
+        if R is not None:
+            return R * other
         base = self._base if isinstance(other, int) else _sa().SR if self._base is _sa().SR or hasattr(other, "_s") else _sa().QQ
         return Matrix(base, [[a * other for a in r] for r in self._rows], self.ncols())
 
@@ -2014,6 +2045,9 @@ class Matrix:
             return other * L
         if isinstance(other, (list, tuple)):
             raise TypeError("can't multiply sequence by non-int of type '%s'" % self._sage_class())
+        R = self._residue_lift(other, "*", True)
+        if R is not None:
+            return other * R
         base = self._base if isinstance(other, int) else _sa().SR if self._base is _sa().SR or hasattr(other, "_s") else _sa().QQ
         return Matrix(base, [[other * a for a in r] for r in self._rows], self.ncols())
 

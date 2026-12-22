@@ -164,6 +164,29 @@ def _compatible(R, p):
     return _over_zz(R) and R.variable_name() == p.parent().variable_name()
 
 
+def _no_map(o, R):
+    """Whether o, a series, a polynomial or a fraction, has no canonical map
+    into Frac(R) though R(o) converts it: another variable (R(o) renames it),
+    or another characteristic.  An element of R's base ring has one."""
+    if type(o).__name__ == "Series":
+        # (the series' own ring decides: a fraction in its variable expands)
+        return True
+    fraction = isinstance(o, FractionFieldElement)
+    if isinstance(o, (int, _F)) or not fraction and not type(o).__name__.startswith(("Polynomial", "MPolynomial")):
+        return False
+    try:
+        P = o._num.parent() if fraction else o.parent()
+        if P is R:
+            return False
+        if P.variable_name() != R.variable_name():
+            return o.parent() != R.base_ring()
+        k = P.base_ring()
+        p, q = k.characteristic(), R.base_ring().characteristic()
+    except (AttributeError, TypeError, ValueError):
+        return False
+    return q != 0 and k is not _sa().ZZ and (p == 0 or p % q != 0)
+
+
 def _pair(a, b, op, reverse=False):
     """Coerce a fraction or quotient and a polynomial before operating."""
     fraction = isinstance(a, FractionFieldElement)
@@ -346,9 +369,13 @@ class FractionFieldElement:
         return "\\frac{%s}{%s}" % (latex(self._num), latex(self._den))
 
     def _coerce(self, o):
+        R = self._num.parent()
+        if _no_map(o, R):
+            # (Frac(QQ[t]) and QQ[u] have no common parent, as Sage: u was
+            # renamed to t)
+            return None
         if isinstance(o, FractionFieldElement):
             return o
-        R = self._num.parent()
         from _sage_poly import Polynomial, QQ
         if _over_zz(R) and isinstance(o, Polynomial) and o._ring._base is QQ:
             # a polynomial over QQ: the sum is in Frac(QQ[x]), as Sage

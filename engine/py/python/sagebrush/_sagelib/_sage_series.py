@@ -1377,8 +1377,15 @@ class Series:
             (False, False, True)
         """
         B = self._R._base
-        if isinstance(o, (list, tuple, dict, str)) or type(o).__name__ == "Matrix" or getattr(o, "_is_ffmatrix", False):
+        if isinstance(o, (list, tuple, dict, str)) or type(o).__name__ in ("Matrix", "FFVector") or getattr(o, "_is_ffmatrix", False):
             return True
+        if type(o).__name__ == "FractionFieldElement" and o.parent() != B:
+            # (a fraction in the series variable expands; one in another
+            # variable has no map: R(o) composes, renaming the variable)
+            P = o.parent()
+            k = P.base_ring()
+            return _names(P.ring()) != (self._R._name,) or (
+                k is not _sa().ZZ and k.characteristic() != B.characteristic())
         if hasattr(o, "_s") and type(o).__name__ == "Expression":
             return B is not _sa().SR
         if not _poly_elt(o) or _poly_base(B) or (_coerces_into(o, B) and not _number_field(B)):
@@ -1997,6 +2004,9 @@ class Series:
             # (over ZZ, a polynomial over GF(p) in the variable compares over GF(p))
             lifted = self._lift_base(o)
             return lifted is not self and lifted == o
+        if isinstance(o, Series) and o._R._name != self._R._name:
+            # (in different variables: no common parent, so unequal, as Sage)
+            return False
         o = self._coerce(o)
         if o is None:
             return False

@@ -505,6 +505,15 @@ def _strict_base(B):
     return isinstance(B, _sage_nf.NumberField_absolute)
 
 
+def _residue(o):
+    """Whether o is an element of GF(q) or Z/n (_mod_ring): one has no map to
+    a ring of characteristic 0."""
+    if isinstance(o, (int, float, complex, _F)):
+        return False
+    par = getattr(o, "parent", None)
+    return callable(par) and not isinstance(o, type) and _mod_ring(par())
+
+
 def _admit(B, o):
     """o as an element of B when Sage coerces it into B, else None.  Over
     the strict bases (_strict_base) that is an integer, a rational in
@@ -522,6 +531,9 @@ def _admit(B, o):
             # (a complex number meets a real numerical matrix in the complex
             # field, CDF(0)*matrix(RDF, ...) over CDF as Sage: _pushout; not
             # converted into the real field, which dropped a zero imaginary part)
+            return None
+        if k is not None and _residue(o):
+            # (B(o) lifts it: GF(7)(3)*vector(RR, [1, 2]) was (3.0, 6.0))
             return None
         try:
             return B(o)

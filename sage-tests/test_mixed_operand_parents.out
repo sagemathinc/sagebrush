@@ -1,0 +1,171 @@
+A*v => Univariate Polynomial Ring in t over Number Field in a with defining polynomial x^2 - 2 :: 
+v*A => Univariate Polynomial Ring in t over Number Field in a with defining polynomial x^2 - 2 :: 
+A+v => TypeError
+v+A => TypeError
+s+vr => TypeError
+vr+l => TypeError
+s==w => False :: 
+l==s => False :: 
+Fraction Field of Univariate Polynomial Ring in t over Integer Ring
+f*u over Integer Ring => TypeError
+u+f over Integer Ring => TypeError
+f-1 over Integer Ring[u] => TypeError
+f==u over Integer Ring => False :: 
+f*u over Rational Field => TypeError
+u+f over Rational Field => TypeError
+f-1 over Rational Field[u] => TypeError
+f==u over Rational Field => False :: 
+f*u over Finite Field of size 5 => TypeError
+u+f over Finite Field of size 5 => TypeError
+f-1 over Finite Field of size 5[u] => TypeError
+f==u over Finite Field of size 5 => False :: 
+f*u over Finite Field of size 7 => TypeError
+u+f over Finite Field of size 7 => TypeError
+f-1 over Finite Field of size 7[u] => TypeError
+f==u over Finite Field of size 7 => False :: 
+f*u over Real Field with 53 bits of precision => TypeError
+u+f over Real Field with 53 bits of precision => TypeError
+f-1 over Real Field with 53 bits of precision[u] => TypeError
+f==u over Real Field with 53 bits of precision => False :: 
+f*s => TypeError
+w+f => TypeError
+f/l => TypeError
+Fraction Field of Univariate Polynomial Ring in t over Rational Field
+f*u over Integer Ring => TypeError
+u+f over Integer Ring => TypeError
+f-1 over Integer Ring[u] => TypeError
+f==u over Integer Ring => False :: 
+f*u over Rational Field => TypeError
+u+f over Rational Field => TypeError
+f-1 over Rational Field[u] => TypeError
+f==u over Rational Field => False :: 
+f*u over Finite Field of size 5 => TypeError
+u+f over Finite Field of size 5 => TypeError
+f-1 over Finite Field of size 5[u] => TypeError
+f==u over Finite Field of size 5 => False :: 
+f*u over Finite Field of size 7 => TypeError
+u+f over Finite Field of size 7 => TypeError
+f-1 over Finite Field of size 7[u] => TypeError
+f==u over Finite Field of size 7 => False :: 
+f*u over Real Field with 53 bits of precision => TypeError
+u+f over Real Field with 53 bits of precision => TypeError
+f-1 over Real Field with 53 bits of precision[u] => TypeError
+f==u over Real Field with 53 bits of precision => False :: 
+f*s => TypeError
+w+f => TypeError
+f/l => TypeError
+Fraction Field of Univariate Polynomial Ring in t over Finite Field of size 5
+f*u over Integer Ring => TypeError
+u+f over Integer Ring => TypeError
+f-1 over Integer Ring[u] => TypeError
+f==u over Integer Ring => False :: 
+f*u over Rational Field => TypeError
+u+f over Rational Field => TypeError
+f-1 over Rational Field[u] => TypeError
+f==u over Rational Field => False :: 
+f*u over Finite Field of size 5 => TypeError
+u+f over Finite Field of size 5 => TypeError
+f-1 over Finite Field of size 5[u] => TypeError
+f==u over Finite Field of size 5 => False :: 
+f*u over Finite Field of size 7 => TypeError
+u+f over Finite Field of size 7 => TypeError
+f-1 over Finite Field of size 7[u] => TypeError
+f==u over Finite Field of size 7 => False :: 
+f*u over Real Field with 53 bits of precision => TypeError
+u+f over Real Field with 53 bits of precision => TypeError
+f-1 over Real Field with 53 bits of precision[u] => TypeError
+f==u over Real Field with 53 bits of precision => False :: 
+f*s => TypeError
+w+f => TypeError
+f/l => TypeError
+f5*t over QQ => TypeError
+f*t in QQ[[t]] => -t - t^2 - 2*t^3 - 2*t^4 - 2*t^5 - 2*t^6 - 2*t^7 - 2*t^8 - 2*t^9 - 2*t^10 - 2*t^11 - 2*t^12 - 2*t^13 - 2*t^14 - 2*t^15 - 2*t^16 - 2*t^17 - 2*t^18 - 2*t^19 - 2*t^20 + O(t^21) :: 
+t+f in QQ((t)) => -1 - 2*t^2 - 2*t^3 - 2*t^4 - 2*t^5 - 2*t^6 - 2*t^7 - 2*t^8 - 2*t^9 - 2*t^10 - 2*t^11 - 2*t^12 - 2*t^13 - 2*t^14 - 2*t^15 - 2*t^16 - 2*t^17 - 2*t^18 - 2*t^19 + O(t^20) :: 
+g*M Integer Ring => [3 6]
+[2 5] :: Full MatrixSpace of 2 by 2 dense matrices over Finite Field of size 7
+M*g Integer Ring => [3 6]
+[2 5] :: Full MatrixSpace of 2 by 2 dense matrices over Finite Field of size 7
+M+g Integer Ring => [4 2]
+[3 0] :: Full MatrixSpace of 2 by 2 dense matrices over Finite Field of size 7
+g-M Integer Ring => [2 5]
+[4 6] :: Full MatrixSpace of 2 by 2 dense matrices over Finite Field of size 7
+g*M Rational Field => [3 6]
+[2 5] :: Full MatrixSpace of 2 by 2 dense matrices over Finite Field of size 7
+M*g Rational Field => [3 6]
+[2 5] :: Full MatrixSpace of 2 by 2 dense matrices over Finite Field of size 7
+M+g Rational Field => TypeError
+g-M Rational Field => TypeError
+g*M Real Field with 53 bits of precision => TypeError
+M*g Real Field with 53 bits of precision => TypeError
+M+g Real Field with 53 bits of precision => TypeError
+g-M Real Field with 53 bits of precision => TypeError
+g*M Real Double Field => TypeError
+M*g Real Double Field => TypeError
+M+g Real Double Field => TypeError
+g-M Real Double Field => TypeError
+g*M Real Field with 53 bits of precision => TypeError
+M*g Real Field with 53 bits of precision => TypeError
+M+g Real Field with 53 bits of precision => TypeError
+g-M Real Field with 53 bits of precision => TypeError
+g*M Real Double Field => TypeError
+M*g Real Double Field => TypeError
+M+g Real Double Field => TypeError
+g-M Real Double Field => TypeError
+g*M Integer Ring => [4 2]
+[0 4] :: Full MatrixSpace of 2 by 2 dense matrices over Ring of integers modulo 6
+M*g Integer Ring => [4 2]
+[0 4] :: Full MatrixSpace of 2 by 2 dense matrices over Ring of integers modulo 6
+M+g Integer Ring => [5 2]
+[3 2] :: Full MatrixSpace of 2 by 2 dense matrices over Ring of integers modulo 6
+g-M Integer Ring => [3 4]
+[3 0] :: Full MatrixSpace of 2 by 2 dense matrices over Ring of integers modulo 6
+g*M Rational Field => TypeError
+M*g Rational Field => TypeError
+M+g Rational Field => TypeError
+g-M Rational Field => TypeError
+g*M Real Field with 53 bits of precision => TypeError
+M*g Real Field with 53 bits of precision => TypeError
+M+g Real Field with 53 bits of precision => TypeError
+g-M Real Field with 53 bits of precision => TypeError
+g*M Real Double Field => TypeError
+M*g Real Double Field => TypeError
+M+g Real Double Field => TypeError
+g-M Real Double Field => TypeError
+g*M Real Field with 53 bits of precision => TypeError
+M*g Real Field with 53 bits of precision => TypeError
+M+g Real Field with 53 bits of precision => TypeError
+g-M Real Field with 53 bits of precision => TypeError
+g*M Real Double Field => TypeError
+M*g Real Double Field => TypeError
+M+g Real Double Field => TypeError
+g-M Real Double Field => TypeError
+g*M Integer Ring => [  c 2*c]
+[  0   c] :: Full MatrixSpace of 2 by 2 dense matrices over Finite Field in c of size 3^2
+M*g Integer Ring => [  c 2*c]
+[  0   c] :: Full MatrixSpace of 2 by 2 dense matrices over Finite Field in c of size 3^2
+M+g Integer Ring => [c + 1     2]
+[    0 c + 1] :: Full MatrixSpace of 2 by 2 dense matrices over Finite Field in c of size 3^2
+g-M Integer Ring => [c + 2     1]
+[    0 c + 2] :: Full MatrixSpace of 2 by 2 dense matrices over Finite Field in c of size 3^2
+g*M Rational Field => [  c 2*c]
+[  0   c] :: Full MatrixSpace of 2 by 2 dense matrices over Finite Field in c of size 3^2
+M*g Rational Field => [  c 2*c]
+[  0   c] :: Full MatrixSpace of 2 by 2 dense matrices over Finite Field in c of size 3^2
+M+g Rational Field => TypeError
+g-M Rational Field => TypeError
+g*M Real Field with 53 bits of precision => TypeError
+M*g Real Field with 53 bits of precision => TypeError
+M+g Real Field with 53 bits of precision => TypeError
+g-M Real Field with 53 bits of precision => TypeError
+g*M Real Double Field => TypeError
+M*g Real Double Field => TypeError
+M+g Real Double Field => TypeError
+g-M Real Double Field => TypeError
+g*M Real Field with 53 bits of precision => TypeError
+M*g Real Field with 53 bits of precision => TypeError
+M+g Real Field with 53 bits of precision => TypeError
+g-M Real Field with 53 bits of precision => TypeError
+g*M Real Double Field => TypeError
+M*g Real Double Field => TypeError
+M+g Real Double Field => TypeError
+g-M Real Double Field => TypeError
