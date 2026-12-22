@@ -93,16 +93,16 @@ def mfraction_hash(self):
 
 
 def mfraction_reduce(num, den):
-    from _sage_mpoly import MPolynomial, _sa, _gcd, _exact_div
+    from _sage_mpoly import MPolynomial, _sa, _gcd_shown, _exact_div
     # as Sage: the gcd cancelled (over ZZ with its content, over a
-    # field only its monic part: 3*x/(6*x*y) is 3/(6*y) in
+    # field without constants: 3*x/(6*x*y) is 3/(6*y) in
     # Frac(QQ[x, y]), 1/(2*y) in Frac(ZZ[x, y])), and a unit
     # denominator moved up (x*y/(-y) is -x); no other constant
     # normalized
     R = num._ring
     dom = R._dom
     zz = R._base is _sa().ZZ
-    g = _gcd(num, den)
+    g = _gcd_shown(num, den)
     if (g != 1) if zz else not g.is_constant():
         num, den = _exact_div(num, g), _exact_div(den, g)
     if den.is_constant():

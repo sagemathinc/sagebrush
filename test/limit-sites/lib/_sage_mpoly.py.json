@@ -31,6 +31,18 @@
   "class": "coverage",
   "owner": "affine plane curves"
  },
+ "lib/_sage_mpoly.py :: MPolynomial._over_larger :: except (TypeError, ValueError, AttributeError, NotImplementedError): #0": {
+  "class": "none",
+  "owner": "multivariate polynomials"
+ },
+ "lib/_sage_mpoly.py :: MPolynomial.quo_rem :: raise NotImplementedError(\"Division of multivariate polynomials over non fields by non-monomials not implemented.\") #0": {
+  "class": "coverage",
+  "owner": "multivariate polynomials"
+ },
+ "lib/_sage_mpoly.py :: MPolynomial.resultant :: raise NotImplementedError(\"Resultants require base fields or integer base ring.\") #0": {
+  "class": "coverage",
+  "owner": "multivariate polynomials"
+ },
  "lib/_sage_mpoly.py :: MPolynomial.squarefree_decomposition :: raise NotImplementedError(\"squarefree decomposition requires ZZ, QQ or GF(p)\") #0": {
   "class": "coverage",
   "owner": "multivariate polynomials"
@@ -146,6 +158,14 @@
  "lib/_sage_mpoly.py :: _closed_points :: \"\"\"Maximal ideals of a finite plane scheme over QQ, by the shape lemma.\"\"\" #0": {
   "class": "none",
   "owner": "affine plane curves"
+ },
+ "lib/_sage_mpoly.py :: _larger_base :: except NotImplementedError: #0": {
+  "class": "none",
+  "owner": "multivariate polynomials"
+ },
+ "lib/_sage_mpoly.py :: _may_coerce :: except NotImplementedError: #0": {
+  "class": "none",
+  "owner": "multivariate polynomials"
  },
  "lib/_sage_mpoly.py :: _prime_gcd_lcm :: if \"too large to pack\" not in str(e): #0": {
   "class": "none",
