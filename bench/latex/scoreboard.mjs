@@ -209,8 +209,10 @@ export function dedupeRepeated(parts) {
   const n = parts.length, seen = new Set(), c = new Map();
   if (n < 2) return parts.flat().join("\n");
   parts.forEach((p, i) => { for (const k of new Set(p.map((l) => lineKey(l, i, n)).filter(Boolean))) c.set(k, (c.get(k) ?? 0) + 1); });
-  const rep = new Set([...c].filter(([, v]) => v * 2 >= n).map(([k]) => k)), out = [];
-  parts.forEach((p, i) => { for (const l of p) { const k = lineKey(l, i, n); if (rep.has(k)) { if (seen.has(k)) continue; seen.add(k); } out.push(l); } });
+  // (on two pages at least, and on half of them: a line on one page of a two-page talk is that page's own)
+  const rep = new Set([...c].filter(([, v]) => v >= 2 && v * 2 >= n).map(([k]) => k)), first = new Map(), out = [];
+  // (every occurrence on the first page that has it is kept, two table rows alike there included; on later pages none)
+  parts.forEach((p, i) => { for (const l of p) { const k = lineKey(l, i, n); if (rep.has(k)) { if (!first.has(k)) first.set(k, i); else if (first.get(k) !== i) continue; } out.push(l); } });
   return out.join("\n");
 }
 // (the PDF's pages, pdftotext's form feeds, each kept, a page without text too (the last form feed ends the last page);
@@ -232,10 +234,15 @@ const lines = (h) => scoreText(h.replace(BLOCK, "\n<$1$2")).split("\n");
 const textOf = (d, html, pdfText) => {
   const talk = TALK_DEDUPE && (d.cls === "beamer" || /<section [^>]*data-frame="/.test(html));
   if (!talk) return [pdfText, scoreText(html)];
-  const { frames, rest } = frameSplit(html);
-  // (a preview without frames is scored whole, as a paper's)
-  return [dedupeRepeated(pdfPages(pdfText)), frames.length ? dedupeRepeated(frames.map(lines)) + "\n" + scoreText(rest) : scoreText(html)];
+  const { frames } = frameSplit(html);
+  // (a talk's text is its frames': beamer typesets nothing between them (a \\section there is the navigation's, which is
+  //  drawn inside the frames), so a heading between frames never stands in for a missing frame title; a preview without
+  //  frames is scored whole, as a paper's)
+  return [dedupeRepeated(pdfPages(pdfText)), frames.length ? dedupeRepeated(frames.map(lines)) : scoreText(html)];
 };
+
+// (a document scored: typeset, and no error before its scores: a rescore missing its saved text is out of the rates)
+export const scored = (r) => !!r.tex?.pdf && !r.error;
 
 // ---- a document's scores, from TeX's PDF text and image count, the preview's HTML and the source (r.renders and r.tex set)
 function scoreDoc(r, d, fresh, html, pdfText, pdfImages) {
@@ -442,6 +449,12 @@ if (process.argv.includes("--self-test")) {
   ok(textOf({ cls: "beamer" }, "<p>Just text</p>", "Just text\n")[1].includes("Just text"), "a talk's preview without frames is scored whole", 0);
   const rs = previewCounts('<span class="runin" id="sec-note">x</span><span class="runin" id="sec-3">y</span>');
   ok(rs.headings === 1, "a run-in span counts only with a numbered section id", rs);
+  // (#22137's witnesses: two rows of one table on one page of a two-page talk are that page's own, both kept; a heading
+  //  between frames never stands in for a missing frame title; a document whose rescore lacks its text is out of the rates)
+  ok(dedupeRepeated([["Trial 1 2", "Trial 2 1"], ["Conclusion and summary"]]) === "Trial 1 2\nTrial 2 1\nConclusion and summary", "a line on one page of two is the page's own, and a page's own rows are all kept", 0);
+  const mt = (title) => textOf({ cls: "beamer" }, '<section data-frame="1"><p>Start</p></section><h2>Important intermediate results</h2><section data-frame="2">' + (title ? "<h2>Important intermediate results</h2>" : "") + "<p>Conclusion</p></section>", "Start\n\fImportant intermediate results\nConclusion\n\f")[1];
+  ok(/Important/.test(mt(true)) && mt(true).split("Important").length === 2 && !/Important/.test(mt(false)), "a talk's text is its frames': a heading between frames counts neither twice nor in a missing title's place", [mt(true), mt(false)]);
+  ok(scored({ tex: { pdf: true } }) && !scored({ tex: { pdf: true }, error: "rescore: the run's saved HTML or PDF text is missing" }) && !scored({ tex: { pdf: false } }), "a document with an error is out of the rates' denominator", 0);
   ok(pc.tikz === 1, "a picture's node isn't a picture", pc);
   ok(pc.graphics === 1 && pc.placeholders === 1, "an image placeholder is a graphic, counted apart", pc);
   ok(med([0, 0, 1, 1]) === 0.5 && med([1, 2, 3]) === 2 && med([]) === null, "the median of an even group is its middle pair's mean", [med([0, 0, 1, 1]), med([1, 2, 3])]);
@@ -495,7 +508,7 @@ if (savedHost) Object.assign(host, savedHost, { rescoredBy: host.commit });
 writeFileSync(join(OUT, "scoreboard.json"), JSON.stringify({ started: new Date(t0).toISOString(), minutes: (Date.now() - t0) / 60000, host, bar: BAR, results }, null, 1) + "\n");
 
 // ---- the scoreboard
-const typeset = results.filter((r) => r.tex?.pdf);
+const typeset = results.filter(scored);
 const pct = (n, d) => (d ? ((100 * n) / d).toFixed(1) + "%" : "-");
 const f2 = (x) => (x == null ? "-" : x.toFixed(2));
 const line = (label, rs) => `| ${label} | ${rs.length} | ${pct(rs.filter((r) => r.pass).length, rs.length)} | ${pct(rs.filter((r) => r.renders).length, rs.length)} | ${f2(med(rs.map((r) => r.text?.dice)))} | ${f2(med(rs.map((r) => r.struct?.score)))} | ${f2(med(rs.map((r) => r.visual?.score)))} | ${f2(med(rs.map((r) => r.math?.score)))} | ${rs.reduce((n, r) => n + (r.math?.errors ?? 0), 0)} |`;
