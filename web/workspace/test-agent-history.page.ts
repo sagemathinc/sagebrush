@@ -11,3 +11,4 @@ export { fileTools } from "../agents/om/file-tools";
 export { authorFor, missedNotice } from "../agents/om/open-model";
 export { createNotebook } from "../notebook/notebook.js";
 export { WorkerKernel } from "../notebook/worker-kernel.js";
+export { pageSession } from "../page/session";
