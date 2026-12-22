@@ -1,11 +1,14 @@
 // sagebrush-server: a self-hosted site's one command.
 //   sagebrush-server init --data DIR --admin-email EMAIL [--auth builtin|workos] [--public-url URL] [--listen HOST:PORT]
-//                         [--files-url URL] [--listen-files HOST:PORT] [--trusted-proxy ADDR]
+//                         [--files-url URL] [--listen-files HOST:PORT] [--trusted-proxy ADDR] [--relay]
+//   sagebrush-server relay --data DIR on [--accounts EMAIL,EMAIL]|off     the site's own relay for people's hosts (off unless
+//                         init had --relay): on from the server's next start; off at once, ending what is open
 //   sagebrush-server serve --data DIR [--share DIR] [--previous DIR]
 //   sagebrush-server check --data DIR [--share DIR]
 //   sagebrush-server --version
 //   sagebrush-server admin --data DIR <create|reset|disable|enable|promote|demote|set-limit|list> [EMAIL] [--admin]
 //                          [--storage BYTES --max-file BYTES]
+//   sagebrush-server admin --data DIR relay-token EMAIL [--label NAME] | relay-tokens EMAIL | relay-revoke EMAIL ID
 //   sagebrush-server backup --data DIR --to DEST [--s3-endpoint URL] [--loopback-drill]
 //   sagebrush-server restore --from DEST (--id ID | --latest) --into DIR --key FILE|- [--s3-endpoint URL] [--loopback-drill]
 //   sagebrush-server backup-key --data DIR --out FILE
@@ -49,6 +52,9 @@ export interface SiteConfig {
    * machine can reach the server then); null: the socket's peer, always.
    */
   trusted_proxy?: string | null;
+  /** the site's own relay for people's hosts (web/cloud/hostrelay), and who may use it: every account ("*"), or these
+   * emails.  Absent: off.  `sagebrush-server relay on|off` changes it. */
+  relay?: { accounts: "*" | string[] };
   /** every account's limits unless the admin sets its own (JSON as core's DEFAULT_LIMITS); 5 GiB by default */
   default_limits: { storage_bytes: number; max_file_bytes: number };
   /**
@@ -251,6 +257,7 @@ async function init(argv: string[]) {
     const proxy = arg(argv, "trusted-proxy") ?? (listen.startsWith("127.0.0.1:") ? "127.0.0.1" : null);
     if (proxy !== null && !isIP(proxy)) die("--trusted-proxy is one IP address (the reverse proxy's, as this server sees it)");
     c = {
+      ...(argv.includes("--relay") ? { relay: { accounts: "*" as const } } : {}),
       v: 1, auth, public_url: arg(argv, "public-url") ?? "http://site.localhost:8787", listen, trusted_proxy: proxy,
       files_url: arg(argv, "files-url") ?? "http://files.localhost:8788", listen_files: arg(argv, "listen-files") ?? "127.0.0.1:8788",
       session_key: randomBytes(32).toString("base64url"), control_secret: randomBytes(32).toString("base64url"), url_key: randomBytes(32).toString("base64url"),
@@ -292,8 +299,14 @@ async function admin(argv: string[]) {
   const dir = dataDir(arg(argv, "data"));
   const c = readConfig(dir);
   const rest = argv.filter((x, i) => !x.startsWith("--") && !(i > 0 && argv[i - 1].startsWith("--")));
-  const [op, email] = rest;
-  const cmd: ControlRequest = { op, email, role: argv.includes("--admin") ? "admin" : "user", storage: Number(arg(argv, "storage")), max_file: Number(arg(argv, "max-file")) };
+  const [op, email, id] = rest;
+  if (op === "relay-token") {
+    const wrong = relayProblem(c.relay);
+    if (wrong) die(wrong);
+    if (!c.relay) die("the relay is off: turn it on first (sagebrush-server relay --data DIR on)");
+    if (c.relay!.accounts !== "*" && !c.relay!.accounts.includes(canonEmail(email ?? "") ?? "")) die("the relay isn't on for that account (sagebrush-server relay --data DIR on --accounts ...)");
+  }
+  const cmd: ControlRequest = { op, email, role: argv.includes("--admin") ? "admin" : "user", storage: Number(arg(argv, "storage")), max_file: Number(arg(argv, "max-file")), label: arg(argv, "label"), id };
   const lockDb = takeLock(paths(dir).serverLock);
   let answer;
   if (lockDb) {
@@ -324,7 +337,9 @@ async function admin(argv: string[]) {
   if (!answer.ok) die(answer.error);
   if (answer.accounts) for (const a of answer.accounts) console.log(`${a.email}\t${a.role}\t${a.status}${a.must_change ? "\t(password to set)" : ""}`);
   if (answer.otp) console.log(`One-time password for ${email} (shown only now): ${answer.otp}`);
-  if (!answer.accounts && !answer.otp) console.log("Done.");
+  if (answer.relay_tokens) for (const t of answer.relay_tokens) console.log(`${t.id}\t${t.label}\t${t.revoked ? "revoked" : t.last_used ? `last used ${new Date(t.last_used * 1000).toISOString()}` : "not used yet"}`);
+  if (answer.relay_token) console.log(`Relay token for ${email} (shown only now): ${answer.relay_token}\nIt lets a host register as that account's.  On the host, put it in SB_RELAY_TOKEN and start the host with:\n  --relay ${c.public_url.replace(/^http/, "ws")}/relay --site ${c.public_url}`);
+  if (!answer.accounts && !answer.otp && !answer.relay_tokens && !answer.relay_token) console.log("Done.");
 }
 
 /** The installed release's shared files: --share, or share/ beside the binary's bin/ (the artifact's layout) */
@@ -340,6 +355,8 @@ async function serve(argv: string[]) {
   const c = readConfig(dir);
   const p = paths(dir);
   const bad = originProblems(c);
+  const relayBad = relayProblem(c.relay);
+  if (relayBad) bad.push(relayBad);
   if (bad.length) die(bad.join("; "));
   const share = shareDir(argv);
   const lockDb = takeLock(p.serverLock);
@@ -407,11 +424,12 @@ async function serve(argv: string[]) {
       site: { origin: pub.origin, filesOrigin: new URL(c.files_url!).origin, assets, engines, filesHostname: fhost, filesPort: Number(fportS), dailyHourUtc: c.daily_hour_utc ?? 9 },
       vars: { SESSION_KEY: c.session_key, DEFAULT_LIMITS: JSON.stringify(c.default_limits), SYNC_PLAN: JSON.stringify({ ...c.default_limits, sync: { enabled: true, version_bytes: 10 * 2 ** 20, read_bytes_per_day: 10 * GB } }), SYNC_ADMIT: "all", SYNC_URL_KEY: c.url_key, AUTH_PROVIDER: "local" },
       trustedProxy: c.trusted_proxy ?? undefined,
+      relay: c.relay,
     });
     const { controlHandler } = await import("./auth/control.ts");
-    const ctl = Bun.serve({ unix: p.control, fetch: controlHandler(s.d1.db, s.revoke, c.control_secret, c.auth) });
+    const ctl = Bun.serve({ unix: p.control, fetch: controlHandler(s.d1.db, s.revoke, c.control_secret, c.auth, s.relay) });
     (await import("node:fs")).chmodSync(p.control, 0o600);
-    console.log(`Serving ${c.public_url} (listening on ${c.listen}), files at ${c.files_url} (on ${c.listen_files}).${s.locked.length ? ` ${s.locked.length} account(s) left locked by an unfinished change: run the same admin command again.` : ""}`);
+    console.log(`Serving ${c.public_url} (listening on ${c.listen}), files at ${c.files_url} (on ${c.listen_files}).${c.relay ? ` The relay is on, for ${relayFor(c.relay)}.` : ""}${s.locked.length ? ` ${s.locked.length} account(s) left locked by an unfinished change: run the same admin command again.` : ""}`);
     const stop = () => {
       // (after a disk error nothing is committed, closed or checkpointed: the process ends as it is)
       if (g.poisoned) return g.kill(`a shutdown after a disk error: ${g.reason}`);
@@ -591,6 +609,9 @@ async function check(argv: string[]) {
     console.log(`note the files hostname is ${reg(ph) === reg(fh) ? "on the same registrable domain as the site (same-site: the site's Origin checks are what protect it; RUNBOOK.md explains)" : "on its own registrable domain (cross-site)"}`);
   }
   say(c.trusted_proxy == null || isIP(c.trusted_proxy) !== 0, `the trusted proxy: ${c.trusted_proxy ?? "none (the socket's peer)"}`);
+  const relayBad = relayProblem(c.relay);
+  if (relayBad) say(false, relayBad);
+  else console.log(c.relay ? `note the relay for people's hosts is on, for ${relayFor(c.relay)}` : "note the relay for people's hosts is off");
   console.log(c.backup_recipient ? `note backups are encrypted to ${c.backup_recipient.slice(0, 12)}…; its key file isn't checked here (keep it off this machine too)` : "note no backup key: run sagebrush-server backup-key before the first backup");
   const dbFile = join(paths(dir).data, "share.sqlite");
   if (!diskGood) console.log("note the databases weren't read: the disk-state record isn't clean (above)");
@@ -657,6 +678,56 @@ function version() {
   console.log(`sagebrush-server: ${what}; Bun ${Bun.version}`);
 }
 
+/** What's wrong with the config's relay part (edited by hand, say), or null: it must never be read as "every account" */
+export function relayProblem(r: unknown): string | null {
+  if (r === undefined) return null;
+  const a = (r as { accounts?: unknown } | null)?.accounts, fix = "set it again with sagebrush-server relay --data DIR on [--accounts EMAIL,EMAIL], or off";
+  if (a === "*") return null;
+  if (!Array.isArray(a) || !a.length) return `config.json: relay.accounts is "*" or a list of emails: ${fix}`;
+  const no = a.find((e) => typeof e !== "string" || canonEmail(e) !== e);
+  return no === undefined ? null : `config.json: relay.accounts: ${JSON.stringify(no)} isn't an email address as this site writes it (lower case): ${fix}`;
+}
+const relayFor = (r: NonNullable<SiteConfig["relay"]>) => (r.accounts === "*" ? "every account" : r.accounts.join(", "));
+
+/** The site's own relay on or off, in the config.  On: a running server reads it at its next start.  Off: a running server
+ * is told now, and ends every host's registration and every open pipe */
+async function relay(argv: string[]) {
+  // (strict: a mistyped --accounts must not turn the relay on for everyone)
+  const usage = "relay --data DIR on [--accounts EMAIL,EMAIL] | off";
+  const opt: Record<string, string> = {}, words: string[] = [];
+  for (let i = 0; i < argv.length; i++) {
+    const at = argv[i], m = /^--([^=]*)(?:=(.*))?$/s.exec(at);
+    if (!m) { words.push(at); continue; }
+    const v = m[2] ?? argv[++i];
+    if (!["data", "accounts"].includes(m[1]) || m[1] in opt || !v || (m[2] === undefined && v.startsWith("--"))) die(`${at}: not understood. ${usage}`);
+    opt[m[1]] = v;
+  }
+  const [want] = words;
+  if (words.length !== 1 || (want !== "on" && want !== "off")) die(`${words.length > 1 ? `${words.slice(1).join(" ")}: not understood. ` : ""}${usage}`);
+  if (want === "off" && "accounts" in opt) die(`--accounts goes with on. ${usage}`);
+  const dir = dataDir(opt.data);
+  const { relay: _, ...c } = readConfig(dir);
+  if (want === "off") {
+    writeConfig(dir, c);
+    const free = takeLock(paths(dir).serverLock);
+    free?.close();
+    if (!free) {
+      const r = await fetch("http://localhost/", { unix: paths(dir).control, method: "POST", headers: { authorization: `Bearer ${c.control_secret}`, "content-type": "application/json" }, body: JSON.stringify({ op: "relay-off" }) } as RequestInit).then((x) => x.json(), () => null) as { ok?: boolean } | null;
+      if (!r?.ok) die("the relay is off in the config, but the running server couldn't be told: restart it, which ends what is open");
+    }
+    return console.log("The relay is off: no host is registered and no pipe is open.");
+  }
+  const bad = originProblems(c);
+  if (bad.length) die(`the relay needs the site's own origin: ${bad.join("; ")}`);
+  let accounts: "*" | string[] = "*";
+  if ("accounts" in opt) {
+    accounts = opt.accounts.split(",").map((e) => e.trim()).filter(Boolean).map((e) => canonEmail(e) ?? die(`--accounts: ${e} isn't an email address this site accepts`));
+    if (!accounts.length) die("--accounts EMAIL,EMAIL");
+  }
+  writeConfig(dir, { ...c, relay: { accounts } });
+  console.log(`The relay is on, for ${relayFor({ accounts })}, at ${c.public_url.replace(/^http/, "ws")}/relay, when the server next starts.${accounts === "*" ? "\nEvery account means strangers too, if people can make their own accounts here: --accounts EMAIL,EMAIL names who may use it." : ""}`);
+}
+
 /** The command line: init, serve, admin, check, --version (the compiled binary's entry calls this too) */
 export async function main(argv: string[]) {
   const [cmd, ...rest] = argv;
@@ -664,8 +735,8 @@ export async function main(argv: string[]) {
     version();
     process.exit(0);
   }
-  const run = { init, serve, admin, check, backup, restore, "backup-key": backupKey, integrity }[cmd as string] ?? null;
-  if (!run) die("usage: sagebrush-server init|serve|admin|check|backup|restore|backup-key ... | --version");
+  const run = { init, serve, admin, relay, check, backup, restore, "backup-key": backupKey, integrity }[cmd as string] ?? null;
+  if (!run) die("usage: sagebrush-server init|serve|admin|relay|check|backup|restore|backup-key ... | --version");
   await run!(rest);
 }
 

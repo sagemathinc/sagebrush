@@ -133,6 +133,22 @@ or an address. Its limits: WebSocket connections per IP and in all, registration
 id open at once and opened per minute (a token bucket), frame size (one Noise message), deadlines to register and to accept, pipe idle time, bytes held before the host
 accepts and bytes buffered for a reader that stopped reading.
 
+The token list (`--tokens FILE`) is a versioned state file. It holds each token's SHA-256, never the token:
+
+```json
+{"v":1,"data":{"tokens":[{"sha256":"<64 hex>","account":"..."}]}}
+```
+
+- `sha256`: `printf %s "$TOKEN" | sha256sum`, 64 lowercase hex digits. A token has at least 16 characters; make one with
+  `openssl rand -base64 32`.
+- `account`: 1 to 200 characters, any name you choose. A client reaches only hosts registered under its own token's
+  account, so give a person's host and their clients the same one.
+- The file is read again when it changes, so adding or removing a line needs no restart. A removed token opens nothing
+  new; what it has open stays open. A bad file stops the relay at start; a bad edit later leaves the last good list.
+
+A self-hosted Sagebrush site can be the relay itself, with no token file
+(`web/cloud/portable/RUNBOOK.md`, section 14).
+
 ## P0, foundations
 
 | file | what |

@@ -9,7 +9,7 @@
 //   terminal or panel, never from a message.
 import { askNote } from "../../workspace/hostlink/loopback";
 import { forgetHost, hostRecords, pairFromLink, type HostRecord } from "../../workspace/hostlink/hosts";
-import { pageRelays, readPairing, scrubbed, type Pairing } from "../../workspace/hostlink/pair-url";
+import { allowedRelay, ownRelay, pageRelays, readPairing, scrubbed, siteServesRelay, type Pairing } from "../../workspace/hostlink/pair-url";
 import { esc, toast } from "./dom";
 import { hooks } from "./hooks";
 
@@ -20,6 +20,14 @@ declare const __SB_RELAY_SELF_HOSTS__: string[] | undefined;
  *  relay under /relay, and 'self' already admits it). */
 export const RELAYS: readonly string[] = pageRelays(typeof __SB_RELAYS__ === "undefined" ? [] : __SB_RELAYS__,
   typeof __SB_RELAY_SELF_HOSTS__ === "undefined" ? [] : __SB_RELAY_SELF_HOSTS__, typeof location === "undefined" ? undefined : location);
+/** RELAYS, and the site's own relay too when `relay` is that one and the site says it serves it (a self-hosted site's
+ *  answer to the page: siteServesRelay). Asked when a relay is about to be used, so the link has long left the address
+ *  bar; while the answer is on its way the person sees the pairing under way, and the code is only in this module. */
+async function relaysFor(relay: string | undefined): Promise<readonly string[]> {
+  const own = ownRelay(location);
+  if (!own || relay !== own || allowedRelay(relay, RELAYS) || !(await siteServesRelay(location))) return RELAYS;
+  return [...RELAYS, own];
+}
 /** The relay's admission: the account's sign-in token for it, when the site has one. TODO: nothing sets it yet, so a
  *  relay admits this page only by its session, on the relay's own origin (web/cloud/hostrelay/README.md, "Known gap"). */
 export const hostLinkAuth: { token?: () => Promise<string | undefined> } = {};
@@ -52,7 +60,7 @@ function hostsList(d: HTMLDialogElement) {
       const id = (b.closest("[data-id]") as HTMLElement).dataset.id!;
       const h = list.find((x) => x.id === id) as HostRecord;
       b.disabled = true; b.textContent = "Forgetting…";
-      const r = await forgetHost(h, { relays: RELAYS, token: hostLinkAuth.token });
+      const r = await forgetHost(h, { relays: await relaysFor(h.relay), token: hostLinkAuth.token });
       hostsList(d);
       toast(r.removedAtHost ? `Forgot ${h.name}: it no longer accepts this browser.` : `Forgot ${h.name} here. ${r.blocked ? "Your browser is blocking this site from reaching apps on this device" : "It couldn't be reached"}, so remove this browser on the host too.`, 4000);
     };
@@ -93,7 +101,7 @@ function askToPair(link: Pairing) {
   yes.onclick = async () => {
     yes.disabled = true; yes.textContent = "Pairing…"; msg.textContent = "";
     let r: Awaited<ReturnType<typeof pairFromLink>>;
-    try { r = await pairFromLink(link, { relays: RELAYS, token: hostLinkAuth.token, name: browserName(), signal: stop.signal, onCode: () => { sent = true; no.disabled = true; } }); }
+    try { r = await pairFromLink(link, { relays: await relaysFor(link.relay), token: hostLinkAuth.token, name: browserName(), signal: stop.signal, onCode: () => { sent = true; no.disabled = true; } }); }
     catch (e) { r = { ok: false, message: String((e as Error)?.message ?? e).slice(0, 300) }; }
     finally { sent = false; no.disabled = false; }
     if (stop.signal.aborted) return;

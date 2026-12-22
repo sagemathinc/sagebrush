@@ -109,3 +109,28 @@ The gardener runs hourly, through the change log, so each of its rewrites can be
 - It archives exact duplicates, keeping the oldest.
 - It never touches the person's confirmed or pinned notes, or a note not written by this host.
 - It never deletes, and never edits text.
+
+## Reading other chats, chat search, context notes (part 3)
+
+**Reading other chats.** An agent may list, read and search the host's other conversations (`chat_list`, `chat_read`, `chat_search`). That way it can see what another agent did or found, without the person carrying it between them.
+
+**The host is the isolation boundary.**
+- Every agent on a host can read that host's conversations and its cloud volume. There's no per-chat hiding.
+- To keep one agent's work from another, use a separate host.
+- Hosts with one Linux user per agent protect auth keys and files outside Sagebrush, not the host's cloud volume.
+
+**The person's controls**
+- `xchat.set {agents}` turns the chat tools on or off for the host. It's on by default for Claude Code and Codex.
+- Open models (P8a) get the chat tools only if the person turns them on per model: they're tagged `uses: ["chats"]` for its strict allowlist. That switch is about sending chat text to a third-party model provider, not isolation.
+- The person's own search (`xchat.search`) covers every chat.
+
+**What an agent reads**
+- What comes back is quoted: every line after `> `, so nothing in it can close the quote.
+- Control and invisible characters are dropped.
+- Credentials (`src/secrets.ts`, and the host's own secrets by value) are replaced by `[key]`.
+
+**Context notes**
+- `chat.send` may carry `context`: what's open beside the chat (`{open: [{address, kind?, shown?}], folder?}`, checked).
+- The agent gets it as a note after the message, facts only: `[Sagebrush: shown beside this chat: "…"; also open: …; current folder: "…".]`.
+- With nothing open and no folder, there's no note at all.
+- The log keeps the message as it was sent.

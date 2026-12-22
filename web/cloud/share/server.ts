@@ -57,6 +57,7 @@
 
 import { purgeRemotes, remoteDeletes } from "../remote/server.ts";
 import { purgeHostRelay } from "../hostrelay/server.ts";
+import { relaySelf, type HostRelayEnv } from "../hostrelay/tokens.ts";
 import { FREE_STORAGE_BYTES, grantTotals, handleGrantsAdmin } from "./grants.ts";
 import { CLASS_RETENTION_S, handleClassesAdmin } from "./classes.ts";
 import { authorizeUrl, exchangeCode, refreshSession, revokeSession, sidOf, verifyAccessToken, type WorkosConfig, type WorkosUser } from "../../share/identity/workos.ts";
@@ -2159,7 +2160,10 @@ async function route(req: Request, env: ShareEnv, ctx: Ctx): Promise<Response | 
     //  newest verified address of one of its identities: WorkOS's own answer, stored at sign-in and each refresh, never
     //  anything a page sent; none, and the menu says only "Your account")
     const a = await env.SHARE_DB.prepare("SELECT name, COALESCE(email, (SELECT i.email FROM identities i WHERE i.account_id = accounts.account_id AND i.email IS NOT NULL ORDER BY i.email_at DESC LIMIT 1)) AS email FROM accounts WHERE account_id = ?1").bind(id).first();
-    return json({ account_id: id, ...a, ...(await breakdown(env, id)), limits: await limits(env, who) });
+    // (relay "self": this site serves its own relay for hosts, and this account may use it: only ever a self-hosted site's
+    // answer, web/cloud/portable/sync-server.ts; the Agents page asks, web/workspace/hostlink/pair-url.ts)
+    const relay = env.AUTH_PROVIDER === "local" && relaySelf(env as HostRelayEnv, id) ? { relay: "self" } : {};
+    return json({ account_id: id, ...a, ...(await breakdown(env, id)), limits: await limits(env, who), ...relay });
   }
   if (p === "/api/share/mine" && m === "GET") return mine(env, id);
   if (m !== "GET" && m !== "PUT" && m !== "DELETE" && !/^application\/json\b/.test(req.headers.get("content-type") ?? "")) return err(415, "JSON only");
