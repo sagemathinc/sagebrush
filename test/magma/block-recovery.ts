@@ -9,6 +9,14 @@ function session(input: string, prompt = false) {
   return r.stdout;
 }
 
+/** The inputs one after another in one session, a marker after each: their outputs. */
+function sessions(inputs: string[], prompt = false) {
+  const out = session(inputs.map((s, i) => `${s}\nprint "-- ${i}";`).join("\n"), prompt);
+  // (at the prompt: each prompt taken away, and the empty line it stands on)
+  const text = prompt ? out.replace(/^(> )+/gm, "").replace(/^\n(?=>> )/gm, "") : out;
+  return text.split(/^-- \d+\n/m).slice(0, -1);
+}
+
 test("a refused where drops the whole if and the session reads the old value", () => {
   const start = "if false then x where x is 1;";
   const block = start + "\nx := 1; end if;";
@@ -18,7 +26,7 @@ test("a refused where drops the whole if and the session reads the old value", (
     "\n>> " + start + "\n                   ^\nUser error: where x is ... (a definition after an expression) is not supported yet\n0\n");
 });
 
-test("parse refusals drop every enclosing block through its terminator", () => {
+test("a statement only Sagebrush refuses drops every enclosing block through its terminator", () => {
   const blocks = [
     ["if false then", "end if;"], ["for i in [1] do", "end for;"], ["while false do", "end while;"],
     ["repeat", "until true;"], ["case 0: when 1:", "end case;"], ["try", "catch e leak := 2; end try;"],
@@ -30,12 +38,13 @@ test("parse refusals drop every enclosing block through its terminator", () => {
   ];
   const refused = [
     // (only forms no open change implements: $1, P<[X]>, two loop variables and case< > are being added elsewhere)
-    "for i in S, j in T do i; end for;",
+    "for i in S, j in T do i; end for;", "y := 1; x: Hex;",
     "load galpols;", "G.-1;", "G.<1,2>;", "x = 1;", "{* 1^^2 *};", "x: Hex;", "x where x is 1;",
     'eval "1";', "try (1); catch e x := 2; end try;", "f := function(x, ...) return x; end function;",
     "random{1,2};", "G.i = 1;", "Z!!1;", "x := 1 \\ + 2;",
-    "error if false, 1; x where x is 1;", "print 1: Bogus;", "1/0;", "&foo [1];", "0x;", "1e;", "'bad name';", "x := ;",
-    "print 1: try;", "print 1: if;", "print 1/0 if;", "'bad\n;", "(".repeat(110) + "1" + ")".repeat(110) + ";", "1+".repeat(2001) + "1;",
+    "error if false, 1; x where x is 1;", "'bad name';", "(".repeat(110) + "1" + ")".repeat(110) + ";", "1+".repeat(2001) + "1;",
+    // (and one Magma reads and then rejects whole)
+    "print 1: Bogus;",
   ];
   for (const [start, end] of blocks) for (const bad of refused) {
     const src = start + "\n" + bad + '\nleak := 1; print "end", "if", ";"; // end if;\n' + end + " after := 4;";
@@ -44,6 +53,85 @@ test("parse refusals drop every enclosing block through its terminator", () => {
     assert.doesNotMatch(py, /leak|_m\._print_line/, src);
     assert.match(py, /after = /, src);
   }
+});
+
+// Input, then Magma 2.18-5's output for it (all of these checked against it): after a syntax error it goes on with the
+// next line, inside a block too, whose other lines are then statements of their own.
+const SYNTAX: [string, string][] = [
+  ["x := 5;\nif x eq 5 then\n  x := 6;\nend;\nx;\ny := 3;\ny;", "\n>> end;\n      ^\nUser error: bad syntax\n5\n3\n"],
+  ["x := 1;\nfor i in [1..3] do\n x := x+1;\nend;\nx;", "\n>> end;\n      ^\nUser error: bad syntax\n1\n"],
+  ["x := 1;\nfor i in [1..3] do\n x := x+1;\nend if;\nx;", "\n>> end if;\n       ^\nUser error: bad syntax\n1\n"],
+  ["x := 1;\nfunction f(a)\n return a;\nend;\nx;", "\n>> end;\n      ^\nUser error: bad syntax\n1\n"],
+  ["x := 1;\nfunction f(a)\n return a;\nend procedure;\nassigned f;", "\n>> end procedure;\n       ^\nUser error: bad syntax\nfalse\n"],
+  ["x := 1;\nprocedure f(a)\n x := 2;\nend function;\nassigned f;", "\n>> end function;\n       ^\nUser error: bad syntax\nfalse\n"],
+  ["x := 1;\nfor i in [1..3] do\nif i eq 1 then\n x := x+1;\nend for;\nx;", "\n>> end for;\n       ^\nUser error: bad syntax\n1\n"],
+  ["x := 1;\nfunction f(a)\nif a eq 1 then\n a := 2;\nend function;\nx;", "\n>> end function;\n       ^\nUser error: bad syntax\n1\n"],
+  ["x := 1;\nif x eq 1 then\n x := x+1;\n}\nx;", "\n>> }\n   ^\nUser error: bad syntax\n1\n"],
+  ["x := 1;\nrepeat\nx := x+1;\nend repeat;\nx;", "\n>> end repeat;\n   ^\nUser error: bad syntax\n1\n"],
+  ["x := 1;\nif true then\nx := x+1;\nuntil true;\nx;", "\n>> until true;\n   ^\nUser error: bad syntax\n1\n"],
+  ["print 1: function();\nprint 42;", "\n>> print 1: function();\n            ^\nUser error: bad syntax\n42\n"],
+  // (Magma's lines after an error in a block run)
+  ["x := 0;\nfor i in [1..3] do\n  y := i +* 2;\n  x := x + 100;\nend for;\nx;",
+    "\n>>   y := i +* 2;\n             ^\nUser error: bad syntax\n\n>> end for;\n   ^\nUser error: bad syntax\n100\n"],
+  ["x := 1;\nif true then\ny := 0x;\nx := 5;\nend if;\nx;",
+    "\n>> y := 0x;\n         ^\nUser error: Invalid hexadecimal integer\n\n>> end if;\n   ^\nUser error: bad syntax\n5\n"],
+  ["if true then\nprint 1/0;\nprint 5;\nend if;\nprint 6;",
+    "\n>> print 1/0;\n           ^\nUser error: Illegal zero denominator\n5\n\n>> end if;\n   ^\nUser error: bad syntax\n6\n"],
+  ["x := 0;\nif false then\nprint 1: end;\nif true then print 1; end if;\nx := 1;\nend if;\nx;",
+    "\n>> print 1: end;\n            ^\nUser error: bad syntax\n1\n\n>> end if;\n   ^\nUser error: bad syntax\n1\n"],
+];
+
+test("a syntax error in a block, a wrong terminator among them, ends the statement at its line, as in Magma", () => {
+  assert.deepEqual(sessions(SYNTAX.map(([src]) => src)), SYNTAX.map(([, out]) => out));
+});
+
+test("the prompt reports a wrong terminator at once and takes the next line", () => {
+  assert.deepEqual(sessions(SYNTAX.map(([src]) => src), true), SYNTAX.map(([, out]) => out.replace(/^\n(?=>> )/gm, "")));
+});
+
+const REFUSED = "y := z where z is 2;";
+const refusal = `\n>> ${REFUSED}\n          ^\nUser error: where x is ... (a definition after an expression) is not supported yet\n`;
+
+test("a syntax error after a refused statement ends the block there, and the session goes on", () => {
+  // the lines after the refused one, and Magma's output for the input (its own where works, so it reports the rest)
+  const rows: [string, string][] = [
+    ["end;\nx;", "\n>> end;\n      ^\nUser error: bad syntax\n0\n"],
+    ["end;\nprint 3; x;", "\n>> end;\n      ^\nUser error: bad syntax\n3\n0\n"],
+    ["}\nx;", "\n>> }\n   ^\nUser error: bad syntax\n0\n"],
+    ["end for;\nx := 3;\nend if;\nx;", "\n>> end for;\n       ^\nUser error: bad syntax\n\n>> end if;\n   ^\nUser error: bad syntax\n3\n"],
+    ["when 3:\nx := 5;\nx;", "\n>> when 3:\n   ^\nUser error: bad syntax\n5\n"],
+    ["until true;\nx;", "\n>> until true;\n   ^\nUser error: bad syntax\n0\n"],
+    ["elsif true then\nx := 3;\nx;", "\n>> elsif true then\n         ^\nUser error: bad syntax\n3\n"],
+    ["end 'if';\nx := 1;\nx;", "\n>> end 'if';\n       ^\nUser error: bad syntax\n1\n"],
+    ["y := [1);\nx := 1;\nx;", "\n>> y := [1);\n          ^\nUser error: bad syntax\n1\n"],
+    ["y := (1;\nx := 1;\nx;", "\n>> y := (1;\n          ^\nUser error: bad syntax\n1\n"],
+    ["y := (1\nend if;\nx;", "\n>> end if;\n   ^\nUser error: bad syntax\n0\n"],
+    ["if (1 eq 1 then x := 4; end if;\nx := 7;\nx;", "\n>> if (1 eq 1 then x := 4; end if;\n              ^\nUser error: bad syntax\n7\n"],
+  ];
+  assert.deepEqual(sessions(rows.map(([rest]) => `x := 0;\nif false then\n${REFUSED}\n${rest}`)), rows.map(([, out]) => refusal + out));
+  assert.equal(session(`x := 0;\nfunction f(a)\n${REFUSED}\nreturn a;\nend procedure;\nassigned f;`),
+    refusal + "\n>> end procedure;\n       ^\nUser error: bad syntax\nfalse\n");
+  assert.equal(session(`x := 0;\nrepeat\n${REFUSED}\nend repeat;\nx;`), refusal + "\n>> end repeat;\n   ^\nUser error: bad syntax\n0\n");
+});
+
+test("what follows a refused statement in its block is read as Magma reads it", () => {
+  // nothing here is a syntax error, and none of it runs
+  const rows = [
+    "y := <1, 2>; if x gt 3 then x := 5; end if; h := func< a | a >;",
+    "h := function(a : b := 1) if a eq b then return 1; end if; return 2; end function;",
+    "h := IsPrime(7 : Proof := false); if true then x := 3; end if;",
+    "h := [* function(a) return a; end function, 3 *]; k := {@ 1, 2 @}; m := {* 1, 1 *};",
+    "h := hom< Integers() -> Integers() | x :-> x >; x := 4;", "case<1 | 1: 2, default: 3>;", "error if x eq 1, 3; x := 5;", "'end' := 3; y := 'end'; x := 1;",
+    "'try' := 3;\n'try';", "'catch' := 3;\n'catch';",
+    "vtime User1: if true then print 1; end if;\nx := 1;", "time if true then x := 5; end if;\nx := 3;",
+    "try\nx := 1;\ncatch e if true then x := 2; end if;\nend try;\nx := 7;",
+    "case 3:\nwhen 1: x := 2;\nelse if true then x := 3; end if; x := 4;\nend case;\nx := 6;",
+    "case 3:\nwhen 1, 2: if true then x := 3; end if;\nelse: if true then x := 3; end if;\nend case;\nx := 6;",
+    "case false:\nwhen x lt 3: if true then x := 3; end if;\nend case;\nx := 6;",
+    "y := true select 1\nelse 2;", "elif x eq 4 then x := 3; else x := 0;",
+  ];
+  const got = sessions(rows.map((rest) => `x := 0;\nif false then\n${REFUSED}\n${rest}\nend if; print 3;\nx;`));
+  rows.forEach((rest, i) => assert.equal(got[i], refusal + "3\n0\n", rest));
 });
 
 test("a keyword in a print level does not open a block or swallow the next line", () => {

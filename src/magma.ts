@@ -16,7 +16,9 @@ export class MagmaSyntaxError extends Error {
   /** how many statements deep the parse was when it failed (Parser.tryLhsList) */
   level = 0;
   /** verbatim: Magma's own words for this error ("User error: " + msg), not "bad syntax" */
-  constructor(msg: string, public line: number, public col: number, public verbatim = false) {
+  /** whole: a statement Magma's grammar takes, refused here (or by Magma, once it has read all of it): a session
+   * drops the whole of it, blocks and all, and not just the line (Parser.blockEnd) */
+  constructor(msg: string, public line: number, public col: number, public verbatim = false, public whole = false) {
     super(msg);
   }
 }
@@ -45,8 +47,9 @@ export const TOO_LONG = "this expression is too long for Sagebrush";
 
 // ------------------------------------------------------------------ lexer
 
-// (quoted: an identifier written 'like this'; bad with a message: a lexical error in Magma's words)
-type Tok = { t: "previous" | "num" | "real" | "id" | "str" | "op" | "kw" | "bad" | "eof"; v: string; line: number; col: number; quoted?: boolean; msg?: string };
+// (quoted: an identifier written 'like this'; bad with a message: a lexical error in Magma's words, or with whole a
+// token only Sagebrush refuses: MagmaSyntaxError)
+type Tok = { t: "previous" | "num" | "real" | "id" | "str" | "op" | "kw" | "bad" | "eof"; v: string; line: number; col: number; quoted?: boolean; msg?: string; whole?: boolean };
 
 export const KEYWORDS = new Set(
   ("and or not xor eq ne lt le gt ge in notin subset notsubset cat div mod join meet diff sdiff is cmpeq cmpne " +
@@ -191,7 +194,7 @@ export function lex(src: string): Tok[] {
       const name = src.slice(i + 1, e);
       // (a name Python can't spell, 'a b' or '', isn't supported yet: said so, never a Python error)
       if (/^[A-Za-z_][A-Za-z0-9_]*$/.test(name)) out.push({ t: "id", v: name, line: L, col: C, quoted: true });
-      else out.push({ t: "bad", v: "'", line: L, col: C, msg: `'${name}' (a literal identifier that isn't a plain name) is not supported yet` });
+      else out.push({ t: "bad", v: "'", line: L, col: C, msg: `'${name}' (a literal identifier that isn't a plain name) is not supported yet`, whole: true });
       adv(e + 1 - i);
       continue;
     }
@@ -376,14 +379,14 @@ class Parser {
     this.i++;
     return t;
   }
-  fail(msg: string, t = this.peek()): never {
+  fail(msg: string, t = this.peek(), whole = false): never {
     // (every ordinary syntax error is raised here, stamped with its statement level for tryLhsList; elsewhere only an
     // error in Magma's words, which nothing parses again: test/magma-malformed.test.ts checks the source)
     // (the failing token a lexical error: Magma reports that, in its words.  Only that token: no parse consumes a bad
     // token without failing at it (next() refuses to), and a lexical error just past the failing token is Magma's
     // "bad syntax" at the failing one, as its parser stops before reading on: `for not 'abc` is bad syntax at `not`)
     parseWork.fails++;
-    const e = t.t === "bad" && t.msg ? new MagmaSyntaxError(t.msg, t.line, t.col, true) : new MagmaSyntaxError(msg, t.line, t.col);
+    const e = t.t === "bad" && t.msg ? new MagmaSyntaxError(t.msg, t.line, t.col, true, t.whole) : new MagmaSyntaxError(msg, t.line, t.col, false, whole);
     e.level = this.stmtLevel;
     throw e;
   }
@@ -410,7 +413,7 @@ class Parser {
   /** the top-level statement refused, at its start, in Magma's form */
   refuse(msg: string): never {
     const t = this.toks[this.stmtFrom];
-    throw new MagmaSyntaxError(msg, t.line, t.col, true);
+    throw new MagmaSyntaxError(msg, t.line, t.col, true, true);
   }
 
   /** A chain of binary operators at one precedence, first op r op r ..., built left to right as Magma evaluates
@@ -507,6 +510,24 @@ class Parser {
    * assignment or anything inside brackets). */
   levelStatement(from: number, k: number): boolean {
     const T = this.toks;
+    // (the statement the ":" is in, which may be inside blocks: past their headers, case labels and parameters)
+    const past = (q: number, close: string) => {
+      for (let depth = 0; q < k; q++) {
+        if (depth === 0 && T[q].v === close) return q + 1;
+        if ("([{".includes(T[q].v[0]) && T[q].t === "op") depth++;
+        else if (/[)\]}]$/.test(T[q].v) && T[q].t === "op") depth--;
+        if (depth === 0 && T[q].v === close) return q + 1;
+      }
+      return from;
+    };
+    for (let q = from; q < k; q++) {
+      const t = T[q];
+      if (t.v === ";" && t.t === "op" || t.t === "kw" && ["then", "do", "else", "repeat"].includes(t.v) || t.t === "id" && !t.quoted && t.v === "try") from = q + 1;
+      else if (t.t === "kw" && (t.v === "function" || t.v === "procedure")) from = past(q + 1, ")");
+      else if (t.t === "kw" && (t.v === "when" || t.v === "case") && q === from) from = past(q + 1, ":");
+      if (from > q + 1) q = from - 1;
+    }
+    if (T[from].v === ":" && T[from - 1]?.v === "else") from++;
     // (a statement that a keyword begins takes no level: return 1 : Magma; is bad syntax, as in Magma)
     if (T[from].t === "kw" && ["print", "printf", "vprint", "return", "assert", "error", "delete", "require"].includes(T[from].v)) return false;
     let depth = 0;
@@ -601,61 +622,100 @@ class Parser {
     this.ind = saved;
   }
 
-  // A parse can fail before it even reaches a block's body (for x, y ...,
-  // try ... catch). Walk the tokens from the start, including any anonymous
-  // functions. A semicolon ends the statement only outside all of them.
-  // null: ordinary line recovery. -1: still waiting for the end at the prompt.
-  blockEnd(): number | null {
-    const blocks: Tok[] = [], brackets: number[] = [];
+  // Where a refused statement ends. The parse can have failed before it even reached a block's body (for x, y ...,
+  // try ... catch), so the tokens are walked from the statement's start, anonymous functions among them. A semicolon
+  // ends the statement only outside all blocks. null: no block, so ordinary line recovery. -1: still waiting for the
+  // end at the prompt. A token: Magma's own bad syntax there (a wrong terminator, an unbalanced bracket), which ends
+  // the statement for Magma as well.
+  blockEnd(): number | Tok | null {
+    const VALUE = new Set(["id", "num", "real", "str", "true", "false", "not", "assigned"]);
+    const CLOSES: Record<string, string> = { ")": "(", "]": "[", "}": "{", "@}": "{@", "*}": "{*", "*]": "[*" };
+    // (base: how many brackets were open where the block began, which it can't close; "<" and ">" are never reported as
+    // unbalanced, as in hom< G -> H | ... > the first ">" closes nothing)
+    const blocks: { t: Tok; base: number }[] = [], brackets: number[] = [];
     const definition = (t: Tok) => t?.t === "kw" && (t.v === "function" || t.v === "procedure");
-    let compound = false, start = true, labelDepth = -1;
+    const inBracket = () => brackets.slice(blocks[blocks.length - 1]?.base ?? 0).some((q) => this.toks[q].v !== "<");
+    let compound = false, start = true, label = -1, timed = false;
+    // Whether the ":" at k ends a case label: not a parameter's inside (...) or <... : a := b>.
+    const labelEnds = (k: number) => {
+      if (brackets.length <= label) return true;
+      if (brackets.slice(label).some((q) => this.toks[q].v !== "<")) return false;
+      let q = k + 1;
+      while (this.toks[q].t !== "eof" && this.toks[q].v !== ";" && this.toks[q].v !== ">") q++;
+      return this.toks[q].v !== ">";
+    };
     for (let k = this.stmtFrom; k < this.toks.length - 1; k++) {
-      const t = this.toks[k], open = blocks[blocks.length - 1];
+      const t = this.toks[k], open = blocks[blocks.length - 1]?.t;
       if (!compound && k > this.stmtFrom && k >= this.i) return null;
       const statement = start;
       start = false;
       if (t.t === "op") {
-        if (t.v === ";" && !open) return compound ? k + 1 : null;
-        if (t.v === ";") start = true;
-        else if (t.v === ":" && open?.v === "case" && (brackets.length === labelDepth || statement)) {
-          labelDepth = -1;
+        if (t.v === ";") {
+          if (compound && inBracket()) return t;
+          if (!open) return compound ? k + 1 : null;
+          brackets.length = blocks[blocks.length - 1].base;
+          label = -1;
+          start = true;
+        } else if (t.v === ":" && ((open?.v === "case" && label >= 0 && labelEnds(k)) || timed)) {
+          brackets.length = Math.min(brackets.length, Math.max(label, blocks[blocks.length - 1]?.base ?? 0));
+          label = -1;
+          timed = false;
           start = true;
         } else if (["(", "[", "{", "{@", "{*", "[*", "<"].includes(t.v)) brackets.push(k);
-        else if ([")", "]", "}", "@}", "*}", "*]", ">"].includes(t.v)) {
-          const i = brackets.pop();
+        else if (t.v === ">") {
+          if (brackets.length && this.toks[brackets[brackets.length - 1]].v === "<") brackets.pop();
+        } else if (CLOSES[t.v]) {
+          while (brackets.length && this.toks[brackets[brackets.length - 1]].v === "<") brackets.pop();
+          const base = blocks[blocks.length - 1]?.base ?? 0;
+          if (brackets.length <= base || this.toks[brackets[brackets.length - 1]].v !== CLOSES[t.v]) return compound ? t : null;
+          const i = brackets.pop()!;
           // The first statement after a definition's parameter list.
-          if (i !== undefined && t.v === ")" && open && definition(open))
-            start = this.toks[i - 1] === open || this.toks[i - 2] === open;
+          if (t.v === ")" && open && definition(open)) start = this.toks[i - 1] === open || this.toks[i - 2] === open;
         } else if (t.v === "|" && open?.v === "case") {
           // Only a statement beginning with case <...> is ambiguous. A
           // case<...> in an expression never opened a block in the first place.
           const i = brackets[brackets.length - 1];
           if (i !== undefined && this.toks[i - 1] === open && this.toks[i].v === "<") {
             blocks.pop();
+            label = -1;
             if (!blocks.length) compound = false;
           }
         }
       } else if (t.t === "kw" && t.v === "end") {
         if (!open) return null;
+        if (open.v === "repeat" || inBracket()) return t;
         const word = this.toks[++k];
-        // A definition with the wrong kind of terminator is still over.
-        if ((word.t === "kw" || (word.t === "id" && !word.quoted && word.v === "try")) &&
-            (word.v === open.v || (definition(word) && definition(open)))) blocks.pop();
-      } else if (t.t === "kw" && t.v === "until" && open?.v === "repeat") {
-        blocks.pop();
-      } else if (t.t === "kw" && t.v === "when" && open?.v === "case") {
-        labelDepth = brackets.length;
-      } else if (t.t === "kw" && (t.v === "then" || t.v === "do" || (statement && (t.v === "else" || t.v === "time")))) {
+        if (word.t === "eof") return -1;
+        if (word.quoted || word.v !== open.v || (word.t !== "kw" && word.v !== "try")) return word;
+        brackets.length = blocks.pop()!.base;
+      } else if (statement && t.t === "id" && !t.quoted && !RESERVED_NAMES.has(t.v) && VALUE.has(this.toks[k + 1].t === "kw" ? this.toks[k + 1].v : this.toks[k + 1].t)) {
+        return this.toks[k + 1]; // (elsif x ...: a name and then a value begins no statement)
+      } else if (t.t === "kw" && (t.v === "then" || t.v === "do")) {
+        if (inBracket()) return t;
         start = true;
+      } else if (t.t === "kw" && t.v === "until" && statement) {
+        if (open?.v !== "repeat") return t;
+        brackets.length = blocks.pop()!.base;
+      } else if (t.t === "kw" && t.v === "when" && statement) {
+        if (open?.v !== "case") return t;
+        label = brackets.length;
+      } else if (t.t === "kw" && (t.v === "else" || t.v === "elif") && statement) {
+        if (open?.v !== "if" && (open?.v !== "case" || t.v === "elif")) return open ? t : null;
+        start = t.v === "else";
+        if (open.v === "case") label = brackets.length; // (else: or else)
+      } else if (t.t === "kw" && t.v === "time" && statement) {
+        start = true;
+      } else if (t.t === "id" && !t.quoted && t.v === "vtime" && statement) {
+        timed = true;
       } else if (open?.v === "try" && t.t === "id" && !t.quoted && t.v === "catch" && this.toks[k + 1].t === "id") {
         k++; // exception variable
         start = true;
       } else if ((statement && ((t.t === "kw" && ["if", "for", "while", "repeat", "case"].includes(t.v)) ||
                  (t.t === "id" && !t.quoted && t.v === "try"))) ||
                  (definition(t) && (statement || this.toks[k + 1].v === "("))) {
-        blocks.push(t);
+        blocks.push({ t, base: brackets.length });
         compound = true;
-        if (t.v === "case") labelDepth = brackets.length;
+        if (t.v === "case") label = brackets.length;
         start = t.v === "repeat" || t.v === "try";
       }
     }
@@ -699,7 +759,7 @@ class Parser {
           this.statement(true);
         });
         // (a statement already rejected emits none of this code, and keeps its own words)
-        if (!this.rejected && tooDeep(this.out.slice(saved.n))) throw new MagmaSyntaxError(TOO_DEEP, t.line, t.col, true);
+        if (!this.rejected && tooDeep(this.out.slice(saved.n))) throw new MagmaSyntaxError(TOO_DEEP, t.line, t.col, true, true);
         this.emit("except Exception as _e:");
         this.block(() => this.emit(`_m._report(_e, ${t.line}, ${t.col})`));
         if (this.rejected) {
@@ -728,12 +788,14 @@ class Parser {
           const said = (u as { verbatim?: string }).verbatim;
           e.message = said ?? `${u.name} is not supported yet`;
           if (said) e.verbatim = true;
+          e.whole = said !== "bad syntax";
           e.line = u.tok.line;
           e.col = u.tok.col;
         }
         if (!(e instanceof MagmaSyntaxError) || this.recover === null) throw e;
-        // A file stops here. A session drops a simple error's line, or
-        // the whole enclosing statement if the error was inside a block.
+        // A file stops here. A session goes on after the line of the error, inside a block too, as Magma does: the
+        // block's other lines are then statements of their own. A statement refused here that Magma reads (e.whole)
+        // is dropped to the end of its block instead, as those lines would never have run on their own.
         this.out = saved.out;
         this.out.length = saved.n;
         this.ind = saved.ind;
@@ -744,13 +806,19 @@ class Parser {
         const atEnd = !e.verbatim && this.peek().t === "eof" && e.line === this.peek().line && e.col === this.peek().col;
         this.emit(`_m._syntax_error(${atEnd ? 0 : e.line}, ${e.col}, ${JSON.stringify(e.message)}${u || e.verbatim ? ", True" : ""})`);
         if (this.recover === "file") break;
-        const end = atEnd ? -1 : this.blockEnd();
-        if (end === -1) {
+        const end = e.whole ? this.blockEnd() : null;
+        if (atEnd || end === -1) {
           this.incomplete = true;
           break;
         }
-        if (end !== null) this.i = end;
-        else while (this.peek().t !== "eof" && this.peek().line <= Math.max(errLine, e.line)) this.i++;
+        if (typeof end === "number") {
+          this.i = end;
+          continue;
+        }
+        // (a syntax error of Magma's in the rest of the block: said too, and the session goes on after its line)
+        if (end) this.emit(`_m._syntax_error(${end.line}, ${end.col}, "bad syntax")`);
+        const line = end ? end.line : Math.max(errLine, e.line);
+        while (this.peek().t !== "eof" && this.peek().line <= line) this.i++;
       }
     }
     return this.out.join("\n") + "\n";
@@ -1106,7 +1174,7 @@ class Parser {
         case "delete": {
           this.next();
           const target = this.tryLhs();
-          if (!target || target.kind === "gens") this.fail("expected a variable or a record field after 'delete'");
+          if (!target || target.kind === "gens") this.fail("expected a variable or a record field after 'delete'", this.peek(), true);
           this.expect(";");
           const last = target.path?.[target.path.length - 1];
           if (last && last.kind === "idx") this.reject(last.tok, "Bad delete argument");
@@ -1463,7 +1531,7 @@ class Parser {
   returnStmt() {
     this.expect("return");
     const fn = this.fns[this.fns.length - 1];
-    if (!fn) this.fail("return outside a function");
+    if (!fn) this.fail("return outside a function", this.peek(), true);
     const vals: string[] = [];
     // _ is a missing value (lib/_magma.py _NOVAL), not a variable
     const val = () => {
@@ -1496,7 +1564,7 @@ class Parser {
       const t = this.peek();
       if (t.t === "id" && RESERVED_NAMES.has(t.v)) this.fail(`'${t.v}' is reserved, not a print level`, t);
       const level = this.ident();
-      if (!PRINT_LEVELS.has(level)) throw new MagmaSyntaxError(`Bad print level "${level}"`, t.line, t.col, true);
+      if (!PRINT_LEVELS.has(level)) throw new MagmaSyntaxError(`Bad print level "${level}"`, t.line, t.col, true, true);
     }
     this.expect(";");
     // (each value's all, as for a, b; at a statement)
@@ -1663,7 +1731,7 @@ class Parser {
             if (h.length) this.out.splice(mark, 0, ...h.map((l) => ind + l));
           }
         }
-        if (this.i !== d.end) this.fail("this optional parameter's default is not supported yet", this.toks[d.at]);
+        if (this.i !== d.end) this.fail("this optional parameter's default is not supported yet", this.toks[d.at], true);
         for (const u of this.uses.slice(u0)) {
           const at = later.findIndex((x, j) => j >= k && x.name === u.name);
           if (at >= 0 && !u.bound && u.tok && !bad.has(u.name)) bad.set(u.name, { read: u.tok, decl: later[at].tok });
@@ -2203,7 +2271,7 @@ class Parser {
         const a = this.args(")");
         this.expect(")");
         if (a.refs.length) {
-          if (!this.refSink) this.fail("reference arguments (~x) are only allowed in a procedure call statement");
+          if (!this.refSink) this.fail("reference arguments (~x) are only allowed in a procedure call statement", this.peek(), true);
           this.refSink.push(...a.refs);
         }
         // a procedure statement's call: the callee is told which arguments
@@ -2364,7 +2432,7 @@ class Parser {
         return `${sf.name}[0]`;
       }
       const fn = this.fns[this.fns.length - 1];
-      if (!fn) this.fail("$$ outside a function");
+      if (!fn) this.fail("$$ outside a function", this.peek(), true);
       return fn.name;
     }
     if (this.at("(")) {
@@ -2460,7 +2528,7 @@ class Parser {
         const made = self.used ? `_m._short_self(lambda ${self.name}: ${lam})` : lam;
         return checks.length ? `(${checks.join(", ")}, ${made})[-1]` : made;
       }
-      this.fail("proc<...> is not supported yet");
+      this.fail("proc<...> is not supported yet", this.peek(), true);
     }
     if (this.at("function") || this.at("procedure")) {
       const ft = this.peek();
@@ -3005,8 +3073,9 @@ interface Target {
  * MagmaSyntaxError and nothing runs.  With "file" (a program file) the
  * statements before the error run, then the error is reported and the
  * program stops; with "session" (input from stdin, like Magma's interactive
- * session) a simple error drops the line, a block error drops the enclosing
- * statement, and runtime errors also let the input continue (lib/_magma.py).
+ * session) the input goes on after the error's line, as Magma's does, or after
+ * the whole statement if it is one Magma reads and Sagebrush refuses; a
+ * runtime error does not stop it either (lib/_magma.py).
  */
 export type Recover = "file" | "session";
 
