@@ -73,3 +73,42 @@ try:
     show(np.hypot(a, b, out=np.empty(6, dtype=np.float64)))
 except Exception as e:
     print(type(e).__name__, str(e))
+
+# Opposite midpoint decisions, including a change of binade. Pin the
+# float32 loop before widening to out, on scalars and masked arrays.
+try:
+    a = np.array([8388862, 8388937, 16777724, 16777874], dtype=np.float32)
+    b = np.array([2896.353271484375, 2896.3662109375, 5792.70654296875, 5792.732421875], dtype=np.float32)
+    for x, y in zip(a, b):
+        print(np.hypot(x, y).tobytes().hex(), np.hypot(y, x, out=np.empty(())).tobytes().hex())
+    print(np.hypot(a, b).tobytes().hex())
+    # Exact halfway norms, with even neighbours on opposite sides.
+    k = np.array([3355445, 3355447], dtype=np.float32)
+    print(np.hypot(1.5 * k, 2. * k).tobytes().hex())
+    out = np.full(4, -1.0)
+    print(np.hypot(b, a, where=[True, True, False, True], out=out).tobytes().hex())
+except Exception as e:
+    print(type(e).__name__, str(e))
+
+# Signaling NaNs, quiet NaNs and infinity. Read the payloads directly:
+# float.hex() loses the sign, quiet bit and payload of a NaN.
+for dt, raw in [(np.float32, "0100807f 020080ff 0700c0ff 0800d27f"),
+                (np.float64, "010000000000f07f 020000000000f0ff 070000000000f8ff 080000000034fa7f")]:
+    try:
+        a = np.frombuffer(bytes.fromhex(raw), dtype=dt)
+        with np.errstate(invalid="ignore"):
+            for x in a:
+                print(np.hypot(x, inf).tobytes().hex(), np.hypot(-inf, x).tobytes().hex(),
+                      np.hypot(x, a[2]).tobytes().hex(), np.hypot(a[1], x).tobytes().hex())
+            print(np.hypot(a, inf).tobytes().hex(), np.hypot(-inf, a).tobytes().hex())
+            print(np.hypot(a, 1.).tobytes().hex(), np.hypot(1., a).tobytes().hex())
+            print(np.hypot(a, a[::-1]).tobytes().hex())
+            out = np.full(4, -1., dtype=dt)
+            print(np.hypot(inf, a, out=out, where=[True, True, True, False]).tobytes().hex())
+            print(np.hypot(a[::-1], 1., out=np.empty(4)).tobytes().hex())
+            # A wider out preserves the loop, a wider operand promotes
+            # float32 (quieting signaling NaNs) before the loop.
+            print(np.hypot(a, inf, out=np.empty(4)).tobytes().hex())
+            print(np.hypot(a, np.float64(inf)).tobytes().hex())
+    except Exception as e:
+        print(type(e).__name__, str(e))
