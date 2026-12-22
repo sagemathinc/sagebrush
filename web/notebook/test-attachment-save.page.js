@@ -455,9 +455,13 @@ window.runClose = async () => {
       const shown = !!pane.el.querySelector(".cell");
       // (longer than the autosave's delay: a save the editor asks for on its own has been made)
       await new Promise((r) => setTimeout(r, 1200));
+      const js = globalThis.__sbTestPaneJournal(), writer = !!js.writer && !js.readOnly;
       const closed = await pane.release();
+      // (the pane doesn't wait for its writer lock to be given back: free before the next opens, so that one may save)
+      await js.release();
+      await navigator.locks.request(N.writerLockName(id), () => {});
       const after = await get(w.main, "notebooks", id);
-      cycles.push({ shown, closed: closed.ok, kept: raw(after) === JSON.stringify(att), same: docValue(after) === docValue(before) });
+      cycles.push({ shown, writer, closed: closed.ok, kept: raw(after) === JSON.stringify(att), same: docValue(after) === docValue(before) });
     }
     const files = (await w.list("/")).map((e) => e.path).filter((p) => p.startsWith(`/raw-close-${kind}`));
     const s = store(id), again = await s.load(); await s.release();
@@ -471,11 +475,12 @@ window.runClose = async () => {
     await pane.ready;
     const shown = pane.el.querySelectorAll(".cell").length;
     if (change) { globalThis.__sbTestStoreSave = () => "not saved: refused by the test"; await change(pane); }
+    const writer = !!globalThis.__sbTestPaneJournal().writer;
     const closed = await pane.release();
     delete globalThis.__sbTestStoreSave;
     const files = (await w.list("/")).map((e) => e.path).filter((p) => p.startsWith(path.replace(".ipynb", ""))).sort();
     const copy = files.length > 1 ? (await w.read(files.find((p) => p !== path))).content.cells.map((c) => [c.type ?? "code", c.code]) : null;
-    return { shown, closed: closed.ok, files, said, copy, cells: (await get(w.main, "notebooks", id)).cells.length };
+    return { shown, writer, closed: closed.ok, files, said, copy, cells: (await get(w.main, "notebooks", id)).cells.length };
   };
   out.untouched = await made("/made-untouched.ipynb");
   out.typed = await made("/made-typed.ipynb", (pane) => {

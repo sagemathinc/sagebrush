@@ -126,12 +126,12 @@ try {
   const cl = await ev("window.runClose()", 120000);
   for (const [k, what] of [["written", "a raw PNG written directly"], ["fresh", "a notebook made with a raw PNG, its first journal open"]]) {
     const c = cl?.[k], all = (f) => c?.cycles?.length === 3 && c.cycles.every(f);
-    check(all((x) => x.shown && x.closed) && c.files.length === 1 && c.said.length === 0, `opened in the pane and closed unchanged three times (${what}): no copy kept beside it`, c);
+    check(all((x) => x.shown && x.writer && x.closed) && c.files.length === 1 && c.said.length === 0, `opened in the pane and closed unchanged three times (${what}): no copy kept beside it`, c);
     check(all((x) => x.kept && x.same) && c.reloaded === true, `opened in the pane and closed unchanged three times (${what}): the content as it was, its PNG too, and after a reload`, c);
   }
   const un = cl?.untouched, ty = cl?.typed;
-  check(un?.shown === 1 && un.closed && un.files.length === 1 && un.said.length === 0 && un.cells === 0, "a notebook just made, closed untouched in the pane: no copy kept beside it (#21857)", un);
-  check(ty?.shown === 1 && ty.closed && ty.files.length === 2 && ty.said.length === 1 && J(ty.copy) === J([["code", "x = 1"]]), "a notebook just made, typed in, its save refused, closed: what was typed kept as a copy", ty);
+  check(un?.shown === 1 && un.writer && un.closed && un.files.length === 1 && un.said.length === 0 && un.cells === 0, "a notebook just made, closed untouched in the pane: no copy kept beside it (#21857)", un);
+  check(ty?.shown === 1 && ty.writer && ty.closed && ty.files.length === 2 && ty.said.length === 1 && J(ty.copy) === J([["code", "x = 1"]]), "a notebook just made, typed in, its save refused, closed: what was typed kept as a copy", ty);
   check(errors.length === 0, "no page errors", errors);
 } catch (e) {
   check(false, "the run threw: " + String(e?.stack ?? e).slice(0, 600));
