@@ -27,7 +27,7 @@
 import { readFileSync } from "node:fs";
 import { createHash } from "node:crypto";
 import { join } from "node:path";
-import { census, censusText, closureSha, GENERATED, generatorClosure, generatorContract, ROOT } from "./arraybuffer-sites.mjs";
+import { census, censusText, GENERATED, generatorClosure, generatorContract, inputShas, ROOT } from "./arraybuffer-sites.mjs";
 
 export const TABLE = "test/arraybuffer-sites.json";
 const sha = (s) => createHash("sha256").update(s).digest("hex");
@@ -314,7 +314,13 @@ export function generatedProblems(cur) {
     const want = GENERATED[g.path];
     if (!g.generator || !want) out.push({ problem: "generated", key: g.path, detail: `${where}, with no reviewed generator` });
     else if (g.contract) out.push({ problem: "generated", key: g.path, detail: `${where}: its generator ${g.generator} breaks the contract (${g.contract})` });
-    else if (g.generator_sha256 !== want.generator_sha256) out.push({ problem: "generated", key: g.path, detail: `${where}: its generator changed (closure ${g.inputs.join(", ")}: sha256 ${g.generator_sha256}, reviewed ${want.generator_sha256}): review it and renew GENERATED` });
+    else {
+      // (each file of the closure against its reviewed row; a file with no row, or a row with no file, fails too)
+      const have = g.input_sha256 ?? {};
+      const files = [...new Set([...Object.keys(have), ...Object.keys(want.inputs)])].sort();
+      const changed = files.filter((f) => !Object.hasOwn(have, f) || !Object.hasOwn(want.inputs, f) || have[f] !== want.inputs[f]);
+      if (changed.length) out.push({ problem: "generated", key: g.path, detail: `${where}: its generator changed (${changed.map((f) => `${f}: sha256 ${Object.hasOwn(have, f) ? have[f] : "none, not in the closure"}, reviewed ${Object.hasOwn(want.inputs, f) ? want.inputs[f] : "none"}`).join("; ")}): review it and renew GENERATED` });
+    }
   }
   return out;
 }
@@ -333,7 +339,7 @@ if (import.meta.url === `file://${process.argv[1]}` && process.argv.includes("--
   // each reviewed generated module's closure and sha256 as this tree has them, for a reviewed renewal
   for (const [path, g] of Object.entries(GENERATED)) {
     const { inputs, missing } = generatorClosure(ROOT, g.generator);
-    console.log(JSON.stringify({ path, generator: g.generator, inputs: inputs.map((i) => i.path), missing, generator_sha256: closureSha(inputs), reviewed: g.generator_sha256, contract: generatorContract(inputs, g.generator, path) }));
+    console.log(JSON.stringify({ path, generator: g.generator, inputs: inputs.map((i) => i.path), missing, input_sha256: inputShas(inputs), reviewed: g.inputs, contract: generatorContract(inputs, g.generator, path) }));
   }
   process.exit(0);
 }
