@@ -480,6 +480,8 @@ try {
     const start = nodes.find((n) => n.role?.value === "button" && n.name?.value === "Run in background");
     return { status: live.some((n) => kids(n).includes(LINE)), described: start?.description?.value ?? "" };
   };
+  // (the browser brings its accessibility tree up to date a moment after the page: waited for, at most 5 s)
+  const axIs = async (f) => { const t = Date.now(); let a = await ax(); while (!f(a) && Date.now() - t < 5000) { await sleep(50); a = await ax(); } return a; };
   const press = async (sel) => {
     const at = await P.ev(`(() => { const e = document.querySelector('dialog.sheet[open] ${sel}'); e.scrollIntoView({ block: 'nearest' }); const r = e.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; })()`);
     for (const type of ["mousePressed", "mouseReleased"]) await P.send("Input.dispatchMouseEvent", { type, ...at, button: "left", clickCount: 1 });
@@ -491,15 +493,15 @@ try {
     const shut = await line();
     ok(shut.text === LINE && !shut.inOptions && shut.folded && shut.seen && shut.startSeen && shut.wide && (!size || shut.w === size.width), name + ": May run code ticked, Options folded: the dialog says so in view, above the button", shut);
     await shot("runs-here-" + name.replace(" ", "-"));
-    const tree = await ax();
+    const tree = await axIs((a) => a.status && a.described === LINE);
     ok(tree.status && tree.described === LINE && await P.ev(`document.activeElement?.textContent === 'Run in background'`), name + ": a status for a screen reader, and the focused button's description", tree);
     await press("details.options summary");
     await press("#delegate-run");
-    const off = await line(), offTree = await ax();
+    const off = await line(), offTree = await axIs((a) => !a.status && !a.described);
     ok(off.text === "" && !(await P.ev(`document.querySelector('#delegate-run').checked`)) && !offTree.status && !offTree.described, name + ": unticked: the line goes", { off, offTree });
     await press("#delegate-run");
     const on = await line();
-    ok(on.text === LINE && (await ax()).status && await P.ev(`document.querySelector('#delegate-run').checked`), name + ": ticked again: the line is back", on);
+    ok(on.text === LINE && (await axIs((a) => a.status)).status && await P.ev(`document.querySelector('#delegate-run').checked`), name + ": ticked again: the line is back", on);
   }
   await P.send("Emulation.clearDeviceMetricsOverride");
   await P.send("Accessibility.disable");

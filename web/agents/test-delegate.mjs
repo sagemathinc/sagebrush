@@ -8,6 +8,7 @@
 import { AgentPairing, parseReloadRecord, RELOAD_KEY } from "../workspace/agent-pair.ts";
 import { DelegateTasks, chipOf, currentOf, chooseDelegate, delegateWanted, dropClaimedChoices, taskNewsText, TASK_NEWS_LIMITS, DELEGATE_MISSING_TEXT, DELEGATE_TEXT, DELEGATE_LIMITS } from "./delegate.ts";
 import { grantField, titleOf } from "./delegate-ui.ts";
+import { TaskClient } from "../workspace/tasks-client.ts";
 import { TASK_RESULTS, taskEntry } from "../workspace/tasks-schema.ts";
 import { delegateHost } from "./test-delegate-host.mjs";
 import { isDone, mergedParams, newRecord, prepare, run } from "./delegate-merge.ts";
@@ -615,16 +616,17 @@ ok(DELEGATE_TEXT.chip.question === "Question" && chipOf({ status: "working", que
     await start(x);
     ok(saved(T.session).join() === p.grant.id && !saved(T.B.local).length, "a grant not remembered: its updates in its own tab's storage only", [saved(T.session), saved(T.B.local)]);
     const batch = x.d.takeNews();
-    H.hold.add("tasks.start");
+    // (a Start whose answer had come, taken up only after the revoke)
+    let answer;
+    TaskClient.of(p).request = () => new Promise((r) => { answer = r; });
     const late = start(x, "Late");
-    await until(() => H.held.length);
-    H.release();
     await p.revoke("revoked by the person");
     ok(!saved(T.session).length, "revoked: its saved updates removed at once");
     batch.done(false);
-    await late.catch(() => {});
+    answer({ task: "a".repeat(32), base: "b".repeat(40), seq: 0 });
+    ok((await late) === "a".repeat(32), "(the late answer was taken)");
     await settle();
-    ok(!saved(T.session).length && ![...T.session.values()].join().includes("Private"), "a message refused, and a Start ended, after the revoke: nothing saved again");
+    ok(!saved(T.session).length && ![...T.session.values()].join().includes("Private"), "a message refused, and a Start answered, after the revoke: nothing saved again");
     H.stop();
   }
   { // expired, connected and not
