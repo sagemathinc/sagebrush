@@ -87,3 +87,16 @@ for name in ("dice", "hamming", "jaccard", "rogerstanimoto", "russellrao", "soka
         row(name, lambda: distance.cdist(bits[:2], bits, name, w=w).tolist())
         row(name, lambda: float(getattr(distance, name)(bits[0], bits[3], w=w)))
     row(name, lambda: distance.pdist(np.empty((3, 0)), name).tolist())
+
+# Weights whose products leave their integer type.
+grid = np.array([[i, j] for i in range(4) for j in range(3)], float)
+for cls in (KDTree, cKDTree):
+    s, t = cls(grid), cls(grid[::2] + .25)
+    for dtype, value in (("int8", 100), ("uint8", 200), ("int16", 30000), ("uint16", 60000),
+                         ("int32", 2 * 10**9), ("uint32", 4 * 10**9), ("int64", 2**40), ("bool", 1)):
+        a, b = np.full(12, value, dtype), np.full(6, value, dtype)
+        row(dtype, lambda: float(s.count_neighbors(t, 1, weights=(a, b))))
+        row(dtype, lambda: s.count_neighbors(t, [.5, 1, 2], weights=(a, b), cumulative=False).tolist())
+        row(dtype, lambda: s.count_neighbors(s, [.5, 1, 2], weights=a).tolist())
+        row(dtype, lambda: float(s.count_neighbors(t, 1, weights=(a, None))))
+        row(dtype, lambda: float(s.count_neighbors(t, 1, weights=(None, b))))
