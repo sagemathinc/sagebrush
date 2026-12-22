@@ -364,6 +364,13 @@ class NumberField_absolute(_ParentMethods):
             sage: K(3), K([1, 2]), K(x^2 + x)
             (3, 2*a + 1, a + 2)
 
+        An element of a relative field converts when it lies in this field. Sage does so
+        only when the top polynomial has an irrational coefficient, though L(a) == a::
+
+            sage: L = K.extension(polygen(K, 'y')^2 - 3, 'e')
+            sage: K(L(a)), L(a) in K, L(a) == a  # sagebrush only
+            (a, True, True)
+
         A real number converts through QQ, as in Sage (the simplest rational at its precision);
         QQ's refusals stand, past its precision bound and for a decimal literal after x + 0 or
         x * 1 whose two readings (as a literal, and as RR) differ::
@@ -390,9 +397,10 @@ class NumberField_absolute(_ParentMethods):
         if _is_unit(x):
             x = x.value()
         if _is_tower_element(x):
-            if x._p.degree() > 0 or any(x._p[0]._c[1:]):
-                raise ValueError("cannot convert this relative element to an absolute field")
-            return self(x._p[0]._c[0])
+            base = x.parent().base_field() == self
+            if x._p.degree() > 0:
+                raise (ValueError if base else TypeError)("cannot convert this relative element to an absolute field")
+            return self._from_model(x._p[0]._c) if base else self(x._p[0])
         if isinstance(x, NumberFieldElement):
             if x._K is not self:
                 # (a conversion, not a coercion, as Sage: an element of another
@@ -528,8 +536,7 @@ class NumberField_absolute(_ParentMethods):
         if _is_unit(x):
             return x.parent().number_field() is self
         if _is_tower_element(x):
-            return (x.parent().base_field() is self and x._p.degree() <= 0
-                    and not any(x._p[0]._c[1:]))
+            return x.parent().base_field() == self and x._p.degree() <= 0
         if isinstance(x, NumberFieldElement):
             return x._K is self
         if isinstance(x, (int, _F, _sa().Rational)):

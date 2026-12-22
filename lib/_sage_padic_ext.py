@@ -1906,6 +1906,9 @@ class Polynomial_padic:
             # original parent retains the relative digits of both
             # coefficients. A common absolute cutoff can erase this root.
             r = -g[0] / g[1]
+            if r.is_zero():
+                # (an uncertain zero can't be told from the exact ones)
+                return [(K(r), i + 1)]
             return out if not K._field and r.valuation() < 0 else out + [(K(r), 1)]
         if g[0].is_zero() or d < 2:
             raise PrecisionError("undetermined constant term")

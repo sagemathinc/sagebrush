@@ -1127,6 +1127,9 @@ class _ResidueField:
         from _sage_nf import _sa
         if isinstance(S, Order):
             return S.number_field() is self._P._K
+        from _sage_ff import IntegerModRing_
+        if isinstance(S, IntegerModRing_) and not isinstance(S, _ResidueField):
+            return S.characteristic() % self._P._p == 0
         return S is self or S is int or S is _sa().ZZ
 
     def __contains__(self, x):

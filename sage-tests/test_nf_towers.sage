@@ -14,7 +14,6 @@ print(T.relative_degree(), T.absolute_degree(), T.relative_polynomial(), T.defin
 print(NumberField((x^2-3, x^2-2), 'b,a') is T)
 print(T.gen(1).parent(), T(K.gen()), K.gen() == a, a == K.gen(), b == x, b == [0,1])
 print(T([1,2]), K(T(2)), K.gen()-b, (b+a)^4, b^2, a^2)
-exception(lambda: K(a))
 exception(lambda: K(b))
 exception(lambda: T([1]))
 exception(lambda: T.gen(2))
@@ -54,7 +53,7 @@ for p,q in [(2*x^2-3,x^2-2), (x^2-QQ(1)/3,x^2+1), (x^2-3,2*x^2-1)]:
 U = NumberField([x^2-2,x-1], 'v')
 B = U.absolute_field('t')
 print(U.gens(), U.absolute_polynomial(), B.structure()[0](B.gen()), U.relative_discriminant())
-print(U.gen(1) in U.base_field(), T(1) in K, a in K)
+print(U.gen(1) in U.base_field(), T(1) in K)
 for q in [2*x^2-4, -3*x^2-1, x^2-QQ(1)/2]:
     V = NumberField([x^2-5,q], 'b,a')
     B = V.absolute_field('z')

@@ -142,6 +142,41 @@ def _poly_action(v, scalar, divide=False):
     return scalar
 
 
+def _scale_poly_vector(v, c, divide=False):
+    """v*c, or v/c, for a vector v over a ring of polynomials (or fractions)
+    and a scalar c: over the ring where the two meet, as Sage; None when v
+    or c is something else, or the rings' meeting isn't modelled."""
+    if not _poly_base(v._ring) or _poly_scalar(c):
+        return None
+    sa = _sa()
+    S = _scalar_field(c) or _ffmat()._scalar_parent(c)
+    if S is None or S is sa.SR:
+        return None
+    if divide:
+        if not c:
+            raise ZeroDivisionError("division by zero")
+        S = sa.QQ if S is sa.ZZ else S
+        c = S(1) / S(c)
+    from _sage_frac import _FractionField
+    if isinstance(v._ring, _FractionField):
+        # (a rational number is in the ring already, over ZZ too)
+        if S is not sa.ZZ and S is not sa.QQ:
+            return None
+        P, c = v._ring, _F(c)
+        c = P(c.numerator) / P(c.denominator)
+    else:
+        try:
+            P = _ffmat()._vector_pushout(v._ring, S)
+        except NotImplementedError:
+            return None
+        if P is None or P is sa.SR:
+            return None
+        c = P(c)
+    w = Vector(P(a) * c for a in v)
+    w._ring = P
+    return w
+
+
 def _scalar_field(o):
     """A scalar extension of ZZ or QQ for matrix and vector operations: a
     number field (for an element of one of its orders too) or a tower."""
@@ -303,6 +338,9 @@ class Vector(list):
             if len(other) != len(self):
                 _different_degrees(self, other, "*")
             return _qq_scalar(_norm(sum(a * b for a, b in zip(self, other))), self, other)
+        w = None if poly else _scale_poly_vector(self, other)
+        if w is not None:
+            return w
         w = Vector(_norm(a * other) for a in self)
         if poly:
             w._ring = other.parent()
@@ -315,6 +353,9 @@ class Vector(list):
         L = self._scalar_lift(other)
         if L is not None:
             return other * L
+        w = _scale_poly_vector(self, other)
+        if w is not None:
+            return w
         return _over_qq(Vector(_norm(other * a) for a in self), self, other)
 
     def __truediv__(self, other):
@@ -335,6 +376,9 @@ class Vector(list):
             return L * (_scalar_field(other)(1) / other)
         if isinstance(other, (int, _F)) and not isinstance(other, bool) and other == 0:
             raise ZeroDivisionError("rational division by zero")
+        w = _scale_poly_vector(self, other, divide=True)
+        if w is not None:
+            return w
         try:
             w = Vector(_norm(_F(a) / _F(other)) for a in self)
         except (TypeError, ValueError):
@@ -347,7 +391,8 @@ class Vector(list):
         else:
             if _is_symbolic_function(other):
                 return NotImplemented
-            return Vector(_norm(a / other) for a in self)
+            w = Vector(_norm(a / other) for a in self)
+            return _over_qq(w, self, other) if _poly_base(self._ring) else w
 
     def __rtruediv__(self, other):
         if type(other) is int and other == 0:
@@ -704,6 +749,11 @@ def _over_qq(r, *operands):
         r._ring = operands[0]._ring
     if len(operands) > 1 and isinstance(operands[1], Vector) and _poly_base(operands[1]._ring):
         r._ring = operands[1]._ring if r._ring is None else _ffmat()._vector_pushout(r._ring, operands[1]._ring)
+    elif len(operands) > 1 and r._ring is not None and len(r):
+        # (a scalar whose ring _scale_poly_vector doesn't know: the entries tell)
+        E = _ffmat()._scalar_parent(list.__getitem__(r, 0))
+        if E is not None and E is not sa.ZZ and E is not sa.QQ:
+            r._ring = E
     if r._ring is not None:
         return r
     if any(_sr_operand(o) for o in operands):
