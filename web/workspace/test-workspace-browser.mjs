@@ -1660,6 +1660,32 @@ try {
     const twice = await ev(`[sagebrush.files.minute(), sagebrush.files.minute()]`);
     check(JSON.stringify(twice) === "[true,false]" && (await ev(`sagebrush.files.minutes()`)) === m0 + 2, "two ticks at once: one refresh, the second starts nothing while it runs: " + JSON.stringify(twice));
   }
+  // In a short window a full chat list used to squeeze the tree to less than a row and clip Trash under the toast.
+  {
+    await ev(`(async () => {
+      localStorage.setItem("sagebrush-agents-preview-v1", JSON.stringify({ threads: [{ id: "a" }, { id: "b" }] }));
+      for (let i = 0; i < 18; i++) await ${W}.mkdir("/Folder " + i);
+    })()`);
+    await send("Emulation.setDeviceMetricsOverride", { width: 800, height: 360, deviceScaleFactor: 1, mobile: false });
+    await go(base);
+    check(await until(`!${S}.hidden && ${S}.querySelectorAll(".thread").length === 2 && !!document.querySelector('${rowSel("/Folder 17")}')`, 60000), "short sidebar: both chats and the folders loaded");
+    const layout = async (toast) => {
+      const l = await ev(`(() => {
+        const s = ${S}, tree = s.querySelector(".ftree").getBoundingClientRect(), row = s.querySelector(".frow").getBoundingClientRect();
+        const trash = s.querySelector(".ffoot button"), r = trash.getBoundingClientRect();
+        return { tree: tree.height, row: row.height, full: row.top >= tree.top && row.bottom <= tree.bottom,
+          toast: !!s.querySelector(".ftoast"), trash: trash.textContent === "Trash" && !trash.disabled &&
+            trash.contains(document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2)) };
+      })()`);
+      check(l.toast === toast && l.row > 0 && l.full && l.trash, `800×360: one full row and Trash clickable ${toast ? "during" : "before"} the toast: ` + JSON.stringify(l));
+    };
+    await layout(false);
+    await click(rowSel("/Folder 17") + " .more");
+    await menu("Move to Trash");
+    await until(`!!${S}.querySelector(".ftoast button")`);
+    await layout(true);
+    await ev(`localStorage.removeItem("sagebrush-agents-preview-v1")`);
+  }
   // a phone: the sidebar over the page
   await send("Emulation.setDeviceMetricsOverride", { width: 390, height: 844, deviceScaleFactor: 2, mobile: true });
   await go(base);
