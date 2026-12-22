@@ -428,7 +428,7 @@ transit through, or at rest on, a Sagebrush-operated system, including in backup
 
 **Requirements:**
 
-1. **Keys.** Secret keys are made on endpoints and never leave them in the clear. Public keys are stored and published
+1. **Keys.** Keys are made on endpoints. Secret keys never leave endpoints in the clear; public keys are published
    by design.
    - A key that must reach another endpoint travels wrapped to that endpoint's key, or through a channel this goal
      already protects.
@@ -444,7 +444,7 @@ transit through, or at rest on, a Sagebrush-operated system, including in backup
    Trust on first use, with warnings when a known key changes, is weaker than this and must be listed as a gap where it
    is used.
    **Revocation:** removing an endpoint rotates every key it held. A server can't undo a removal, or hide one from an
-   endpoint that has already seen it. It can withhold a removal the endpoint hasn't seen yet (requirement 4).
+   endpoint that has already seen it; it can withhold one not yet seen. See requirement 4.
 3. **Channels.** Live channels authenticate both ends against enrolled keys, give forward secrecy, and fail closed. A
    message that is altered, replayed, reordered or dropped ends the channel; it is never skipped. Today that means
    Noise IK, with the responder's key pinned from enrollment.
