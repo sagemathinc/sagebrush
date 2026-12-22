@@ -107,7 +107,7 @@ try {
     check("algorithms-warm-reload", again?.ok && html(again).includes("LOADED") && html(again).includes("1:</span>") && !probs(again).length, again);
     const py = doc(body.replace("ready", "\\py{read()}"), pre + "\\usepackage{pythontex}\n");
     const result = await ask({ text: py, sage: { wrapper: WRAPPER_VERSION, saved: saved(py, ["\\Return done"]) } });
-    check("algorithms-pythontex", result?.ok && html(result).includes("1:</span>") && html(result).includes("<b>return</b>") &&
+    check("algorithms-pythontex", result?.ok && html(result).includes("1:</span>") && html(result).includes(`<span class="b">return</span>`) &&
       html(result).split("done").length === 2 && !probs(result).length, result);
     const failed = await ask({ text: doc(body + pic("\\draw (0,0) -- (1,1);"), pre + B) }, { fail: [file] });
     check("algorithms-failed-kept-under-figures", failed?.ok && probs(failed).filter((p) => p.kind === "algorithms").length === 1 &&
