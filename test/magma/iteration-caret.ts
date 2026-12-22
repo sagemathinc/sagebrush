@@ -30,6 +30,12 @@ test("operand types name functions as Magma does, UserProgram and Intrinsic", ()
   assert.equal(session(readFileSync(file + ".m", "utf8")), readFileSync(file + ".out", "utf8"));
 });
 
+test("an intrinsic that lists its arguments' types itself names a function UserProgram too", () => {
+  const out = session("u := func< x | x >;\nRandom(u, 1);\nQuadraticField(u);\n");
+  assert.match(out, /'Random': Bad argument types\nArgument types given: UserProgram, RngIntElt\n/);
+  assert.match(out, /'QuadraticField': Bad argument types\nArgument types given: UserProgram\n/);
+});
+
 test("a binder's position takes no bracket level of the generated Python: the nesting allowance is unchanged", () => {
   // (12 levels ran before positions were passed, and 13 were refused)
   const nested = (n: number) => `S := [1]; ${"[1 : i in ".repeat(n)}S${"]".repeat(n)};\n`;

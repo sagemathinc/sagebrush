@@ -2485,9 +2485,9 @@ def _iter(s, line=None, col=None):
     t = _type_name(s)
     if (isinstance(s, (int, _Fraction, MReal, _sp.Polynomial, _sp.PolynomialRing_, _MFFPolyRing, _IntegerRing, _RationalField,
                        RealField_, _snf.NumberField_absolute, _MFunRat))
-            or (t and t.endswith("Elt")) or t in _NO_ITERATION):
-        # (an element (a number, a polynomial, a finite field's or a residue ring's), or an infinite structure: Magma's
-        # words, as Magma 2.18-5 says them)
+            or (t and t.endswith("Elt")) or t in _NO_ITERATION or isinstance(s, MMap) or _program_type(s)):
+        # (an element (a number, a polynomial, a finite field's or a residue ring's), an infinite structure, a map or a
+        # function: Magma's words, as Magma 2.18-5 says them)
         raise MagmaError("Iteration is not possible over this object", "for", line is None, None if line is None else (line, col))
     if hasattr(s, "__iter__"):
         return iter(s)
@@ -7923,7 +7923,7 @@ def _type_name(x):
 def _type_of(x):
     """x's type, for messages; Python's name for a type Magma mode doesn't
     name yet."""
-    return _Cat(_type_name(x) or _type(x))
+    return _Cat(_type_name(x) or _program_type(x) or _type(x))
 
 
 def Type(x):
@@ -7962,9 +7962,6 @@ def _type(x):
     return type(x).__name__
 
 
-_IN_MAP_TYPE = [0]
-
-
 def _map_name(x):
     """The map x's type name, Map[domain, codomain], a map that is its domain
     or codomain named in full too, as Magma's (Map[Map[SeqEnum[RngIntElt],
@@ -7997,11 +7994,7 @@ def _map_name(x):
         def part(y):
             if isinstance(y, MMap):
                 return named.get(id(y), "Map")
-            _IN_MAP_TYPE[0] += 1
-            try:
-                return _ext_type(y)
-            finally:
-                _IN_MAP_TYPE[0] -= 1
+            return _ext_type(y)
         t = "Map[%s, %s]" % (part(m.dom), part(m.cod))
         named[id(m)] = t if len(t) <= 4096 else "Map"
         for y in (m.dom, m.cod):
@@ -8020,8 +8013,8 @@ def _ext_type(x):
     set with the type of its elements (SeqEnum[RngIntElt], SeqEnum[Any]
     when empty), a polynomial with its coefficient ring."""
     if isinstance(x, (MSeq, MRange, MSet)):
-        # (while one value is typed for a message, _TYPE_MEMO: a collection held many times, at any depth, is typed
-        # once, by its identity; the value keeps every one alive meanwhile)
+        # (while one message is made, _TYPE_MEMO: a collection held many times, at any depth and in any of its
+        # arguments, is typed once, by its identity; the arguments keep every one alive meanwhile)
         memo = _TYPE_MEMO[-1] if _TYPE_MEMO else None
         if memo is not None and id(x) in memo:
             return memo[id(x)]
@@ -8072,16 +8065,14 @@ def _ext_type(x):
     if isinstance(x, _sp.PolynomialRing_):
         return "RngUPol[%s]" % _ring_cat(x.base_ring())
     if isinstance(x, MMap):
-        # (a map in a collection that is a map's domain or codomain is plain Map, as Magma names it,
-        # Map[SeqEnum[Map], RngInt]; a map that is the domain or codomain itself is named in full, _map_name)
-        return "Map" if _IN_MAP_TYPE[0] else _map_name(x)
+        return _map_name(x)
     if isinstance(x, MRec):
         return "Rec"
     if getattr(type(x), "_lazy_magma_type", None) is not None:
         return getattr(type(x), "_lazy_ext_type", None) or "%s[FldFin]" % _type_name(x)
     if isinstance(x, _smod.EllipticCurve_rational_field):
         return "CrvEll[FldRat]"
-    return _program_type(x) or str(_type_of(x))
+    return str(_type_of(x))
 
 
 def _program_type(x):
@@ -8117,7 +8108,8 @@ def _elt_type(s):
             seen.add(id(y))
         # (a category in a sequence is Cat, its own type Cat[RngIntElt]:
         # SeqEnum[Cat], as Magma's)
-        t = "Cat" if isinstance(y, _Cat) else _ext_type(y)
+        # (a map too, wherever the collection is: [m] is SeqEnum[Map], m itself Map[RngInt, RngInt])
+        t = "Cat" if isinstance(y, _Cat) else "Map" if isinstance(y, MMap) else _ext_type(y)
         if t not in types:
             types.append(t)
     if not types:

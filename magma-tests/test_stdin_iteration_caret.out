@@ -72,3 +72,19 @@ Runtime error in for: Iteration is not possible over this object
 <1, 2>
 <2, 1>
 <2, 2>
+
+>> [ a : a in u ];
+         ^
+Runtime error in for: Iteration is not possible over this object
+
+>> for a in u do a; end for;
+       ^
+Runtime error in for: Iteration is not possible over this object
+
+>> for a in Gcd do a; end for;
+       ^
+Runtime error in for: Iteration is not possible over this object
+
+>> [ a : a in mm ];
+         ^
+Runtime error in for: Iteration is not possible over this object

@@ -82,3 +82,51 @@ Argument types given: Tup, RngIntElt
 Runtime error in 'in': Bad argument types
 Argument types given: BoolElt, RngIntElt
 
+
+>> S + t;
+     ^
+Runtime error in '+': Bad argument types
+Argument types given: SeqEnum[Map], Map[SeqEnum[Map], RngInt]
+
+
+>> t + S;
+     ^
+Runtime error in '+': Bad argument types
+Argument types given: Map[SeqEnum[Map], RngInt], SeqEnum[Map]
+
+
+>> S in <1>;
+     ^
+Runtime error in 'in': Bad argument types
+Argument types given: SeqEnum[Map], Tup
+
+
+>> m + 1;
+     ^
+Runtime error in '+': Bad argument types
+Argument types given: Map[RngInt, RngInt], RngIntElt
+
+
+>> [[m]] + 1;
+         ^
+Runtime error in '+': Bad argument types
+Argument types given: SeqEnum[SeqEnum[Map]], RngIntElt
+
+
+>> {m} + 1;
+       ^
+Runtime error in '+': Bad argument types
+Argument types given: SetEnum[Map], RngIntElt
+
+
+>> {* m *} + 1;
+           ^
+Runtime error in '+': Bad argument types
+Argument types given: SetMulti[Map], RngIntElt
+
+
+>> c + 1;
+     ^
+Runtime error in '+': Bad argument types
+Argument types given: Map[RngInt, SeqEnum[Map]], RngIntElt
+

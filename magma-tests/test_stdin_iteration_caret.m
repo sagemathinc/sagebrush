@@ -19,3 +19,9 @@ for a,
 fab := function(x) for a, b in x do a; end for; return 0; end function;
 fab(3);
 for a, b in [1,2] do <a, b>; end for;
+u := func< x | x >;
+[ a : a in u ];
+for a in u do a; end for;
+for a in Gcd do a; end for;
+mm := map< Integers() -> Integers() | x :-> x >;
+[ a : a in mm ];
