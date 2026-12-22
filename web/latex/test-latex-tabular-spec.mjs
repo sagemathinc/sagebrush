@@ -131,11 +131,11 @@ const table = (h) => (/<table[\s\S]*?<\/table>/.exec(h) ?? [h.slice(0, 400)])[0]
   const p = table(doc("\\begin{tabular}{>{\\bfseries}p{60pt}<{!}l}A&B\\end{tabular}"));
   check(/style="width:60\.00pt;"><span class="b">A!<\/span><\/td><td class="al-l">B/.test(p), "p column declarations keep width and cell scope", p);
   const mc = table(doc("\\begin{tabular}{ll}\\multicolumn{2}{!{[}>{\\bfseries}l<{!}!{]}}{A}\\end{tabular}"));
-  check(/>\[<span class="b">A!<\/span>\]<\/td>/.test(mc) && !/padding-(?:left|right):0/.test(mc), "multicolumn's own !, > and < retain padding and scope", mc);
+  check(/>\[<span style="padding-left:\.5em;padding-right:\.5em;"><span class="b">A!<\/span><\/span>\]<\/td>/.test(mc) && /padding-left:0;padding-right:0;/.test(mc), "multicolumn's own !, > and < retain padding and scope", mc);
   const safe = table(doc("\\begin{tabular}{>{<tag>}l<{\\textbf{!}}!{<sep>}}A\\end{tabular}"));
   check(/&lt;tag&gt;A<span class="b">!<\/span>/.test(safe) && /&lt;sep&gt;/.test(safe) && !/<tag>|<sep>/.test(safe), "inserted text uses the ordinary escaped renderer", safe);
   const spaces = table(doc("\\begin{tabular}{l!{ to }l!{ }}A&B\\end{tabular}"));
-  check(/>&nbsp;to&nbsp;<\/td>/.test(spaces) && />&nbsp;<\/td>/.test(spaces), "! material keeps its boundary spaces", spaces);
+  check(/white-space:pre"> to <\/span>/.test(spaces) && /white-space:pre"> <\/span>/.test(spaces), "! material keeps its boundary spaces", spaces);
   const at = table(doc("\\begin{tabular}{l@{\\textbf{>}}l}A&B\\end{tabular}"));
   check(/<span class="b">&gt;<\/span>/.test(at), "@ material retains its nested command and escaped text", at);
 }
@@ -148,7 +148,7 @@ const table = (h) => (/<table[\s\S]*?<\/table>/.exec(h) ?? [h.slice(0, 400)])[0]
   const r = new Engine({}).update(source, {}), ts = r.chunks.join("").match(/<table[\s\S]*?<\/table>/g) || [];
   check(ts.length === 7 && !r.problems.some((p) => p.kind === "command"), "common column declarations produce no unsupported command text", [ts.length, r.problems]);
   check(/class="al-c"[^>]*>CENTER<\/td><td class="al-l">PLAIN/.test(ts[0]) && /class="al-c"[^>]*>NEXT/.test(ts[0]), "centering/arraybackslash p columns: centered on both rows, no stray text", ts[0]);
-  check(/class="al-c"[^>]*>MID/.test(ts[1]) && /class="al-r">RIGHT/.test(ts[1]) && /class="al-l"[^>]*>LEFT/.test(ts[1]), "m and p columns take centering, raggedleft and raggedright", ts[1]);
+  check(/class="al-c"[^>]*>MID/.test(ts[1]) && /class="al-l">RIGHT/.test(ts[1]) && /class="al-l"[^>]*>LEFT/.test(ts[1]), "paragraph columns take declarations; a fixed l column keeps left alignment", ts[1]);
   check(/class="al-r"[^>]*>LASTRIGHT/.test(ts[2]), "the last alignment declaration wins", ts[2]);
   check(/colspan="2" class="al-r"[^>]*>SPAN/.test(ts[3]), "multicolumn uses its own alignment declaration", ts[3]);
   check((ts[4]?.match(/background:#d00;/g) || []).length === 2 && (ts[4]?.match(/background:rgb\(230,230,230\);/g) || []).length === 2 && !/columncolor|gray\]|0\.9/.test(ts[4]), "columncolor consumes its model and arguments, setting each cell's background", ts[4]);
@@ -156,6 +156,60 @@ const table = (h) => (/<table[\s\S]*?<\/table>/.exec(h) ?? [h.slice(0, 400)])[0]
   check(/class="al-l"[^>]*>PANDOC<\/td>/.test(ts[6]) && !/arraybackslash|real|columnwidth/.test(ts[6]), "pandoc's raggedright/arraybackslash calc-width p column has no stray text", ts[6]);
   const overhang = table(doc("\\begin{tabular}{>{\\columncolor[gray]{0.5}[2pt][3pt]}l}A\\end{tabular}"));
   check(/background:rgb\(128,128,128\);/.test(overhang) && !/2pt|3pt|gray\]/.test(overhang), "columncolor optional overhangs consumed rather than printed", overhang);
+}
+
+
+// Empty math templates are two inline shifts, never an unclosed display; declarations not implemented here
+// should not turn into visible command names on each row.
+{
+  const source = "\\documentclass{article}\\usepackage{array}\\begin{document}\\begin{tabular}{>{$}c<{$}>{$}c<{$}}&x\\\\y&\\end{tabular}\\end{document}";
+  const r = new Engine({}).update(source, {}), h = r.chunks.join("");
+  check(!r.problems.length && (h.match(/<td class="al-c"><\/td>/g) || []).length === 2 && !/not closed|katex-error/.test(h), "empty math-template cells stay blank without an unclosed display", [h, r.problems]);
+  for (const [name, al] of [["RaggedRight", "l"], ["RaggedLeft", "r"], ["Centering", "c"]]) {
+    const t = table(doc("\\begin{tabular}{>{\\" + name + "\\arraybackslash}p{3cm}}A\\\\B\\end{tabular}"));
+    check((t.match(new RegExp('class="al-' + al + '"', 'g')) || []).length === 2 && !t.includes(name), name + " uses the cell's alignment on each row", t);
+  }
+  const v = table(doc("\\begin{tabular}{l!{\\vline}l}A&B\\\\C&D\\end{tabular}"));
+  check(!/vline|unk/.test(v), "vline insertion remains omitted without printing a command name", v);
+  const c = new Engine({}).update("\\begin{document}\\begin{tabular}{>{\\collectcell\\textbf}l<{\\endcollectcell}}A\\\\B\\end{tabular}\\end{document}", {});
+  check(c.problems.filter((p) => p.kind === "not-rendered" && p.name.startsWith("collectcell")).length === 1 && !/collectcell|unk/.test(c.chunks.join("")) && />A<\/td>/.test(c.chunks.join("")) && />B<\/td>/.test(c.chunks.join("")), "unsupported cell collection is diagnosed once per table and keeps plain cell text", c.problems);
+}
+
+
+// pdfLaTeX regression witnesses: whitespace is stripped at cell boundaries, fixed l/c/r alignment stays fixed,
+// multicolumn's template surrounds only its argument, and inserted material keeps explicit spacing.
+{
+  const source = readFileSync(new URL("./test-fixtures/array-material-regressions.tex", import.meta.url), "utf8");
+  const run = (body) => new Engine({}).update("\\documentclass{article}\\usepackage{array}\\begin{document}" + body + "\\end{document}", {});
+  const witness = new Engine({}).update(source, {});
+  const ts = witness.chunks.join("").match(/<table[\s\S]*?<\/table>/g) || [];
+  check(ts.length === 14 && !witness.problems.some((p) => p.kind === "command" || p.kind === "math"), "ordinary regression witnesses contain no command or math errors", [ts.length, witness.problems]);
+  check(/class="al-l">X<\/td>/.test(ts[1]) && /class="al-l">WIDE<\/td>/.test(ts[1]), "raggedleft does not change a fixed l column's alignment", ts[1]);
+  check(/class="al-l"[^>]*>X<\/td>/.test(ts[2]), "a cell's own raggedright overrides its paragraph column's centering", ts[2]);
+  check(/>X<\/td>/.test(ts[3]) && !/bgroup|egroup|unk/.test(ts[3]), "bgroup/egroup in a template provide grouping without printed command names", ts[3]);
+  check(!/vrule|width 1pt|unk/.test(ts[4]), "grouped rules remain omitted without printing their dimension syntax", ts[4]);
+  check(/>\(X\)<\/td><td class="al-l">Y<\/td>/.test(ts[5]), "template parentheses do not preserve source cell boundary spaces", ts[5]);
+  check(/>Hello!<\/td><td class="al-l">Everyone<\/td>/.test(ts[6]), "space before alignment does not precede a suffix declaration", ts[6]);
+  check(/<span class="b">A!<\/span>B<\/td>/.test(ts[7]), "multicolumn's font and suffix do not capture following text", ts[7]);
+  check(/padding-left:0;padding-right:0;/.test(ts[8]) && /\[<span style="padding-left:\.5em;padding-right:\.5em;">A<\/span>\]/.test(ts[8]), "multicolumn ! padding lies inside the inserted brackets", ts[8]);
+  check(/>:</.test(ts[9]) && !/vrule|width 1pt/.test(ts[9]), "omitting a rule preserves its neighbouring colon", ts[9]);
+  check(ts[10] === ts[11] && /§/.test(ts[10]), "control-word terminator spaces do not add insertion padding", [ts[10], ts[11]]);
+  check(/ /.test(ts[12]) && /  /.test(ts[13]) && ts[12] !== ts[13], "quad and qquad preserve one and two em spaces", [ts[12], ts[13]]);
+  check(witness.problems.filter((p) => p.kind === "not-rendered" && p.name.includes("counter-dependent")).length === 1 && /Counter-dependent array column declarations are not rendered/.test(witness.chunks.join("")), "counter-dependent templates visibly decline instead of repeating stale values", witness.problems);
+  const explicit = run("\\newcounter{r}\\begin{tabular}{l}\\stepcounter{r}\\arabic{r}. A\\\\\\stepcounter{r}\\arabic{r}. B\\end{tabular}");
+  check(/1\. A/.test(explicit.chunks.join("")) && /2\. B/.test(explicit.chunks.join("")) && !explicit.problems.length, "explicit row counter commands keep their existing behavior", explicit.problems);
+}
+
+
+{
+  const e = new Engine({});
+  const stateful = "\\newcounter{r}\\begin{document}\\begin{tabular}{>{\\stepcounter{r}\\arabic{r}}l}A\\\\B\\end{tabular}\\end{document}";
+  e.update(stateful, {});
+  const markers = () => e.prev.units.flatMap((u) => u.ev || []).filter((x) => x.k === "colcounter");
+  check(markers().length === 1, "one expansion marker for a counter-dependent template group", markers());
+  const plain = "\\newcounter{r}\\begin{document}{\\stepcounter{r}\\arabic{r}}\\begin{tabular}{>{\\bfseries}l}A\\\\B\\end{tabular}\\end{document}";
+  const r = e.update(plain, {});
+  check(!markers().length && !r.problems.length && !/not rendered/.test(r.chunks.join("")), "ordinary counter calls emit no table markers; an edited template clears the decline", [markers(), r.problems]);
 }
 
 console.log(fails.length ? `FAIL: ${fails.length} of ${checks}:\n  ${fails.join("\n  ")}` : `ok: a tabular's preamble and \\multicolumn, ${checks} checks`);

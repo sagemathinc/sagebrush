@@ -1,0 +1,22 @@
+% Original pdfLaTeX witnesses for declaration grouping, scope, whitespace and spacing.
+\documentclass{article}
+\usepackage{array}
+\newcounter{rownum}
+\pagestyle{empty}
+\begin{document}
+\begin{tabular}{>{$}l<{$}l}&B\end{tabular}\par
+\begin{tabular}{>{\raggedleft}ll}X&A\\WIDE&B\end{tabular}\par
+\begin{tabular}{>{\centering\arraybackslash}p{2cm}}\raggedright X\end{tabular}\par
+\begin{tabular}{>{\bgroup}l<{\egroup}}X\end{tabular}\par
+\begin{tabular}{l!{{\vrule width 1pt}}l}A&B\end{tabular}\par
+\begin{tabular}{>{(}l<{)}l} X & Y\end{tabular}\par
+\begin{tabular}{l<{!}l}Hello & Everyone\end{tabular}\par
+\begin{tabular}{ll}\multicolumn{2}{>{\bfseries}l<{!}}{A}B\end{tabular}\par
+\begin{tabular}{ll}\multicolumn{2}{!{[}l!{]}}{A}\end{tabular}\par
+\begin{tabular}{l!{\vrule width 1pt :}l}A&B\end{tabular}\par
+\begin{tabular}{l!{\S}l}A&B\end{tabular}\par
+\begin{tabular}{l!{\S{}}l}A&B\end{tabular}\par
+\begin{tabular}{l!{\quad}l}A&B\end{tabular}\par
+\begin{tabular}{l!{\qquad}l}A&B\end{tabular}\par
+\begin{tabular}{>{\stepcounter{rownum}\arabic{rownum}. }l}A\\B\end{tabular}
+\end{document}

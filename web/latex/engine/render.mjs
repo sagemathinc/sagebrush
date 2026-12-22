@@ -204,6 +204,7 @@ export function buildTree(events, items = []) {
       case "sec": { const n = { t: "s", cmd: e.cmd, star: !!e.star, short: e.short, runin: e.runin, num: e.num, lvl: e.lvl, nonum: !!e.nonum, kids: [] }; top().kids.push(n); st.push(n); break; }
       case "eot": { let i = st.length - 1; while (i > 0 && st[i].t !== "s") i--; if (i > 0) st.length = i; break; }
       case "verb": top().kids.push({ t: "v", text: e.text }); break;
+      case "colcounter": top().kids.push({ t: "D" }); break;
       case "ctr": top().kids.push({ t: "C", name: e.name, v: e.v, add: e.add }); break;
       case "rsc": top().kids.push({ t: "K", name: e.name, num: e.num }); break;
       case "ctrstep": top().kids.push({ t: "C+", name: e.name }); break;
@@ -1419,12 +1420,14 @@ class Renderer {
     // Keep array's declarations as expanded nodes, including their source positions. The compact placeholders
     // survive *{n}{...} expansion; their braces contain an index, never document text to parse or execute again.
     const material = [];
+    let stateful = false;
+    const hasCounter = (ns) => ns.some((x) => x.t === "D" || (x.t === "g" && hasCounter(x.kids)));
     const specText = (ns) => {
       let out = "", last = "";
       for (const x of ns) {
         if (x.t !== "g") { const t = this.str([x]); out += t; for (const c of t) if (!/\s/.test(c)) last = c; }
         else {
-          if (last === ">" || last === "<" || last === "!") { material.push(x.kids); out += "{" + (material.length - 1) + "}"; }
+          if (last === ">" || last === "<" || last === "!") { stateful ||= hasCounter(x.kids); material.push(x.kids); out += "{" + (material.length - 1) + "}"; }
           else out += "{" + (last === "@" ? this.str(x.kids) : specText(x.kids)) + "}";
           last = "}";
         }
@@ -1436,8 +1439,8 @@ class Renderer {
     for (let s = expandStars(specText(specN)), p = 0; p < s.length; p++) {
       const ch = s[p], q = s[p + 1] === "{" ? braceEnd(s, p + 1) : -1;
       if (ch === "|") { if (slots.length) slots[slots.length - 1].br = (slots[slots.length - 1].br || 0) + 1; else borderL++; continue; }
-      if ("lcrX".includes(ch)) { const c = { col: true, al: ch === "X" ? "l" : ch, x: ch === "X", before }; slots.push(c); cols.push(c); before = []; continue; }
-      if ("pmb".includes(ch) && q > 0) { const c = { col: true, al: "l", w: cssDim(s.slice(p + 2, q).trim().replace(/^\+\s*/, "")), before }; slots.push(c); cols.push(c); before = []; p = q; continue; }
+      if ("lcrX".includes(ch)) { const c = { col: true, al: ch === "X" ? "l" : ch, x: ch === "X", para: ch === "X", before }; slots.push(c); cols.push(c); before = []; continue; }
+      if ("pmb".includes(ch) && q > 0) { const c = { col: true, al: "l", w: cssDim(s.slice(p + 2, q).trim().replace(/^\+\s*/, "")), para: true, before }; slots.push(c); cols.push(c); before = []; p = q; continue; }
       if (ch === "@" && q > 0) { slots.push({ sep: s.slice(p + 2, q) }); p = q; continue; }
       if ("><!".includes(ch) && q > 0) {
         const ns = material[Number(s.slice(p + 2, q))] || [];
@@ -1490,7 +1493,8 @@ class Renderer {
     // (an @ slot's cell; blank (its room only) where a \multicolumn replaced the template it belongs to)
     // These declarations affect the cell's box rather than its inline text. Parse them once per template,
     // consuming columncolor's model, colour and optional overhangs so none of its arguments becomes cell text.
-    const declCache = new Map(), emptyDecl = { nodes: [] };
+    const declCache = new Map(), emptyDecl = { nodes: [] }, saidDecls = new Set();
+    const alignment = { centering: "c", raggedleft: "r", raggedright: "l", Centering: "c", RaggedLeft: "r", RaggedRight: "l" };
     const declarations = (ns) => {
       if (!ns.length) return emptyDecl;
       if (declCache.has(ns)) return declCache.get(ns);
@@ -1498,7 +1502,13 @@ class Renderer {
       for (let k = 0; k < ns.length; k++) {
         const name = this.csName(ns[k]);
         if (name === "arraybackslash") continue; // row splitting has already read \\ and \tabularnewline
-        if (name === "centering" || name === "raggedleft" || name === "raggedright") { d.al = name === "centering" ? "c" : name === "raggedleft" ? "r" : "l"; continue; }
+        if (Object.hasOwn(alignment, name)) { d.al = alignment[name]; continue; }
+        if (name === "collectcell") {
+          k = this.arg(ns, k)[1];
+          if (!saidDecls.has(name)) { saidDecls.add(name); this.problem("not-rendered", "collectcell (cell collection is not rendered)"); }
+          continue;
+        }
+        if (name === "endcollectcell") continue;
         if (name === "columncolor") {
           const [o, j] = this.opt(ns, k), [a, j2] = this.arg(ns, j);
           d.bg = this.colorOf(this.str(a).trim(), o ? this.str(o) : null);
@@ -1508,11 +1518,44 @@ class Renderer {
       }
       declCache.set(ns, d); return d;
     };
+    const stripRules = (ns) => {
+      const out = [];
+      for (let k = 0; k < ns.length; k++) {
+        const x = ns[k], name = this.csName(x);
+        if (x.t === "g") { out.push({ ...x, kids: stripRules(x.kids) }); continue; }
+        if (name === "vline") continue;
+        if (name !== "vrule") { out.push(x); continue; }
+        // Keep neighbouring text. A rule may consume width, height and depth dimensions in any order.
+        for (;;) {
+          let q = k + 1; while (this.isSp(ns[q])) q++;
+          const word = ["width", "height", "depth"].find((w) => [...w].every((c, j) => this.isChar(ns[q + j], c.charCodeAt(0))));
+          if (!word) break;
+          const [, end] = this.dimen(ns, q + word.length - 1);
+          if (end < q + word.length) break;
+          k = end; if (this.isSp(ns[k + 1])) k++;
+        }
+      }
+      return out;
+    };
     const insertHtml = (ns) => {
-      // Vertical rules in inserted material remain omitted, as before; never print their TeX width syntax.
-      if (ns.some((x) => this.csName(x) === "vrule")) return "";
-      const text = this.str(ns), h = this.inline(ns, cctx);
-      return /^\s+$/.test(text) ? "&nbsp;" : (/^\s/.test(text) ? "&nbsp;" : "") + h + (/\s$/.test(text) ? "&nbsp;" : "");
+      // Raw sentinels keep Flow from discarding explicit insertion spaces. The comments cannot come from TeX
+      // text (it is escaped), and disappear before the HTML leaves this helper.
+      const c = Object.assign({}, cctx, { st: Object.assign({}, cctx.st) }), f = new Flow(true), mark = "<!--tabular-insertion-->";
+      f.html(mark, c.st); this.walk(stripRules(ns), c, f); f.html(mark, c.st);
+      const h = f.inlineHtml().split(mark).join("");
+      return /\s/.test(h.replace(/<[^>]*>/g, "")) ? '<span style="white-space:pre">' + h + "</span>" : h;
+    };
+    const trimCell = (ns) => { let a = 0, b = ns.length; while (a < b && this.isSp(ns[a])) a++; while (b > a && this.isSp(ns[b - 1])) b--; return ns.slice(a, b); };
+    const grouped = (ns) => {
+      if (!ns.some((x) => this.csName(x) === "bgroup" || this.csName(x) === "egroup")) return ns;
+      const root = [], stack = [root];
+      for (const x of ns) {
+        const name = this.csName(x);
+        if (name === "bgroup") { const g = { t: "g", kids: [] }; stack[stack.length - 1].push(g); stack.push(g.kids); }
+        else if (name === "egroup" && stack.length > 1) stack.pop();
+        else stack[stack.length - 1].push(x);
+      }
+      return root;
     };
     const sepTd = (sl, blank) => '<td class="tsep" style="padding:0;' + (sl.br && !blank ? "border-right:" + rule(sl.br) + ";" : "") + '">' + (blank ? "" : sl.nodes ? insertHtml(sl.nodes) : atText(sl.sep)) + "</td>";
     // (the @ material between column k's slot and the next column's (or the end): column k's own, as LaTeX's
@@ -1524,7 +1567,7 @@ class Renderer {
       h += "<tr" + (r.top ? ' class="ht"' : "") + (r.bottom ? ' style="border-bottom:1px solid currentColor"' : "") + ">";
       let ci = 0, at = 0;   // (the next column, and the next slot to draw)
       for (const cell of r.cells) {
-        let span = 1, al = (cols[ci] || {}).al || "l", content = cell, mc = null;
+        let span = 1, al = (cols[ci] || {}).al || "l", content = trimCell(cell), mc = null, tail = [];
         const mcLead = [], mcTrail = [];
         let pre = (cols[ci] || {}).before || [], post = (cols[ci] || {}).after || [];
         // \multicolumn{n}{spec}{text}, then what follows it in the cell (its text a group: the span's \bfseries not the
@@ -1550,12 +1593,14 @@ class Renderer {
             sp += ch;
           }
           al = /c/.test(sp) ? "c" : /r/.test(sp) ? "r" : "l";
-          content = [{ t: "g", kids: a3 }].concat(cell.slice(q3 + 1));
+          content = [{ t: "g", kids: a3 }]; tail = cell.slice(q3 + 1);
           const pm = /[pmb]\{([^{}]*)\}/.exec(sp);
-          mc = { l: (/^\|+/.exec(sp) ?? [""])[0].length, r: (/\|+$/.exec(sp) ?? [""])[0].length, w: pm ? cssDim(pm[1].trim().replace(/^\+\s*/, "")) : null };
+          mc = { para: !!pm || /X/.test(sp), l: (/^\|+/.exec(sp) ?? [""])[0].length, r: (/\|+$/.exec(sp) ?? [""])[0].length, w: pm ? cssDim(pm[1].trim().replace(/^\+\s*/, "")) : null };
         }
         const preDecl = declarations(pre), postDecl = declarations(post);
-        al = postDecl.al || preDecl.al || al;
+        const para = mc ? mc.para : cols[ci]?.para;
+        const ownAlign = content.reduce((a, x) => { const name = this.csName(x); return Object.hasOwn(alignment, name) ? alignment[name] : a; }, null);
+        if (para) al = postDecl.al || ownAlign || preDecl.al || al;
         const bg = postDecl.bg || preDecl.bg;
         // (the row's leading @ material, before its first cell: blank under a \multicolumn there, whose own template
         //  replaces the first column's)
@@ -1567,12 +1612,19 @@ class Renderer {
         // (an X column: its share of the width; never narrower than what it holds can't break into (a word, an \mbox, a
         //  spanning heading), so no entry is drawn over the next one: when the shares can't all be kept, the browser
         //  widens the column that needs it, as TeX widens an overfull one)
+        const padL = mc && mcLead.some((x) => x.nodes) && !mcLead.some((x) => x.text !== undefined);
+        const padR = mc && mcTrail.some((x) => x.nodes) && !mcTrail.some((x) => x.text !== undefined);
         const style = (bg ? "background:" + bg + ";" : "") + (tw && nX && span === 1 && !mc ? (col.x ? "width:" + (100 / nX).toFixed(2) + "%;" : w ? "width:" + w + ";min-width:" + w + ";" : "width:0;white-space:nowrap;") : w ? "width:" + w + ";" : "")
           + (bl ? "border-left:" + rule(bl) + ";" : mc && ci === 0 && borderL === 1 ? "border-left:none;" : "") + (br ? "border-right:" + rule(br) + ";" : "")
-          + (mc ? (mcLead.some((x) => x.text !== undefined) ? "padding-left:0;" : "") + (mcTrail.some((x) => x.text !== undefined) ? "padding-right:0;" : "") : (col.padL ? "padding-left:0;" : "") + ((span === 1 ? col.padR : last.padR) ? "padding-right:0;" : ""));
+          + (mc ? (mcLead.length ? "padding-left:0;" : "") + (mcTrail.length ? "padding-right:0;" : "") : (col.padL ? "padding-left:0;" : "") + ((span === 1 ? col.padR : last.padR) ? "padding-right:0;" : ""));
         // (a span takes every slot it covers: its columns and the material between them)
         const cs = Math.max(1, s1 - s0 + 1);
-        h += "<td" + (cs > 1 ? ' colspan="' + cs + '"' : "") + ' class="al-' + al + '"' + (style ? ' style="' + style + '"' : "") + ">" + mcLead.map((x) => x.nodes ? insertHtml(x.nodes) : atText(x.text)).join("") + this.inline(preDecl.nodes.length || postDecl.nodes.length ? preDecl.nodes.concat(content, postDecl.nodes) : content, cctx) + mcTrail.map((x) => x.nodes ? insertHtml(x.nodes) : atText(x.text)).join("") + "</td>";
+        // Array opens and closes inline math around an empty cell too; adjacent template shifts are not $$.
+        const emptyMath = content.every((x) => this.isSp(x)) && preDecl.nodes.length === 1 && postDecl.nodes.length === 1
+          && this.isMathTok(preDecl.nodes[0]) && this.isMathTok(postDecl.nodes[0]);
+        let body = emptyMath ? "" : this.inline(grouped(preDecl.nodes.length || postDecl.nodes.length ? preDecl.nodes.concat(content, postDecl.nodes) : content), cctx);
+        if (padL || padR) body = '<span style="' + (padL ? "padding-left:.5em;" : "") + (padR ? "padding-right:.5em;" : "") + '">' + body + "</span>";
+        h += "<td" + (cs > 1 ? ' colspan="' + cs + '"' : "") + ' class="al-' + al + '"' + (style ? ' style="' + style + '"' : "") + ">" + mcLead.map((x) => x.nodes ? insertHtml(x.nodes) : atText(x.text)).join("") + body + mcTrail.map((x) => x.nodes ? insertHtml(x.nodes) : atText(x.text)).join("") + this.inline(tail, cctx) + "</td>";
         // (the @ material after the cell's last column, its template's: blank under a \multicolumn, whose own spec
         //  replaces it (an r@{\%} column's \multicolumn{1}{r}{250} is 250, not 250%); there even when the row stops here)
         if (lastCol >= ci && lastCol < cols.length) h += sepsAfter(lastCol, !!mc);
@@ -1581,7 +1633,8 @@ class Renderer {
       h += "</tr>";
     }
     h += "</tbody></table>";
-    flow.html(h, ctx.st);
+    if (stateful) { this.problem("not-rendered", "counter-dependent array column declarations"); flow.html('<span class="unk">Counter-dependent array column declarations are not rendered</span>', ctx.st); }
+    else flow.html(h, ctx.st);
   }
   arrayEnv(n, ctx, flow) { flow.html(this.math("\\begin{array}" + this.mathStr(n.kids) + "\\end{array}", false), ctx.st); }
   // (the keys the document cites, \cite's through macros included and \nocite's, outside the bibliography itself (its

@@ -148,6 +148,25 @@ export class Machine extends CoreMachine {
     this.ev = []; this.nev = 0; this.deadline = Date.now() + TIME_LIMIT_MS; this.posFrontier = -1;
     this.installDemoPrimitives();
   }
+  // Counter-dependent table templates cannot be replayed from already-expanded text. Retain one marker per
+  // nested table group; ordinary documents and ungrouped row commands emit no additional events.
+  columnCounter(n) {
+    if (!this.ev || !this.getS("ccreg:" + n)) return;
+    let braces = 0;
+    for (let k = this.groups.length - 1; k >= 0; k--) {
+      const g = this.groups[k];
+      if (g.kind === "brace") braces++;
+      if (/^tabular(?:\*|x)?$/.test(g.env || "")) {
+        if (braces >= 2) {
+          const at = this.groups[this.groups.length - 1], seen = (this.columnCounterGroups ??= new WeakSet());
+          if (!seen.has(at)) { seen.add(at); this.mark({ k: "colcounter" }); }
+        }
+        return;
+      }
+    }
+  }
+  regGet(n) { this.columnCounter(n); return super.regGet(n); }
+  regSet(n, v, global) { this.columnCounter(n); return super.regSet(n, v, global); }
   emit(t) { if (++this.nev > MAX_EVENTS) throw new BoundError("E-BOUND-OUTPUT", "events"); this.ev.push(t); super.emit(t); }
   // (a package or class loaded: its registered commands defined, each only where the document has no meaning of its own
   //  for the name; the load kept in the state ("ld:pkg:x", "ld:cls:x") for loaded())
