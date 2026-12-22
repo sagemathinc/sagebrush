@@ -788,6 +788,23 @@ $\sage{1/0}$ then $\sage{2+2}$.
   const rcite = await run(dir, "render", "cites.tex", "-o", "cites.html");
   const hc = existsSync(join(dir, "cites.html")) ? readFileSync(join(dir, "cites.html"), "utf8").replace(/<[^>]+>/g, "").replace(/\s+/g, " ") : "";
   check("render-cite-in-macro", rcite.code === 0 && /See \[1\]\./.test(hc) && /Bob Writer/.test(hc) && !/Ann Other/.test(hc), { code: rcite.code, err: rcite.err.slice(0, 300), h: hc.slice(0, 300) });
+  // (a package already loaded is nothing again, through the CLI's own bundle, which has no implied-loads table (Codex
+  //  HOLD on #19907 at f67b0f14): hyperref loads url, so a later \usepackage{url} keeps the document's \renewcommand{\url})
+  writeFileSync(join(dir, "edition.sty"), "\\RequirePackage{hyperref}\n");
+  writeFileSync(join(dir, "editionurl.sty"), "\\RequirePackage{url}\n");
+  const urlCases = [
+    ["url-after-required-hyperref", "\\usepackage{edition}\n\\renewcommand{\\url}[1]{See #1}\n\\usepackage{url}"],
+    ["url-in-a-mixed-list", "\\usepackage{edition}\n\\renewcommand{\\url}[1]{See #1}\n\\usepackage{amsmath,url}"],
+    ["url-required-by-a-later-package", "\\usepackage{edition}\n\\renewcommand{\\url}[1]{See #1}\n\\usepackage{editionurl}"],
+    ["url-after-hyperref", "\\usepackage{hyperref}\n\\renewcommand{\\url}[1]{See #1}\n\\usepackage{amsmath,url}"],
+    ["url-after-a-class-that-loads-it", "\\renewcommand{\\url}[1]{See #1}\n\\usepackage{url}", "acmart"],
+  ];
+  for (const [name, pre, cls = "article"] of urlCases) {
+    writeFileSync(join(dir, name + ".tex"), "\\documentclass{" + cls + "}\n" + pre + "\n\\begin{document}\nX \\url{manual.pdf} Y\n\\end{document}\n");
+    const r = await run(dir, "render", name + ".tex", "-o", name + ".html");
+    const h = existsSync(join(dir, name + ".html")) ? readFileSync(join(dir, name + ".html"), "utf8").replace(/<[^>]+>/g, "").replace(/\s+/g, " ") : "";
+    check("render-" + name, r.code === 0 && /See manual\.pdf/.test(h), { code: r.code, err: r.err.slice(0, 300), h: h.slice(0, 200) });
+  }
   rmSync(dir, { recursive: true, force: true });
 }
 const bad = results.filter(([, ok]) => !ok);
