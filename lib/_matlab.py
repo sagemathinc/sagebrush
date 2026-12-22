@@ -11598,6 +11598,10 @@ def _isequal2(a, b, nan_equal):
         return _dims(a) == _dims(b) and sa == sb
     if ta is Handle and tb is Handle:
         return _same_handle(a, b)
+    if ta is HandleArr or tb is HandleArr:
+        # (arrays of handles: the same objects in the same places)
+        return ((ta is HandleArr or isinstance(a, HandleObj)) and (tb is HandleArr or isinstance(b, HandleObj)) and _dims(a) == _dims(b)
+                and all(x is y for x, y in zip(_handles(a), _handles(b))))
     if _iscallable(a) or _iscallable(b) or isinstance(a, HandleObj) or isinstance(b, HandleObj):
         return a is b
     if ta is MException or tb is MException:

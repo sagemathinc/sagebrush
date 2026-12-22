@@ -125,12 +125,15 @@ class GObj(_m.HandleObj):
     """A graphics object: its type, parent, children and properties."""
     _mclass = "matlab.graphics.Graphics"
     TYPE = "graphics"
+    # (whether its color was given, and its place in the axes' color order)
+    fixed_color = False
+    color_at = None
 
     def __init__(self, parent, **props):
         _m.HandleObj.__init__(self)
         self.parent = parent
         self.children = []
-        self.props.update(self.defaults())
+        self.reset_props()
         for k, v in props.items():
             self.props[k] = v
         if parent is not None:
@@ -139,6 +142,34 @@ class GObj(_m.HandleObj):
 
     def defaults(self):
         return {}
+
+    def reset_props(self):
+        """every property at its default: the class's, or the nearest one set on an ancestor (DefaultLineLineWidth)"""
+        d = self.defaults()
+        for k, v in (("HandleVisibility", "on"), ("Tag", ""), ("Visible", "on")):
+            d.setdefault(k, _m.Char(v))
+        d.setdefault("UserData", np.zeros((0, 0)))
+        self.props.clear()
+        self.props.update(d)
+        self.inherit()
+
+    def inherit(self):
+        up = []
+        o = self.parent
+        while o is not None:
+            up.append(o)
+            o = o.parent
+        if _root is not None and _root not in up:
+            up.append(_root)
+        for o in reversed(up):
+            for (t, low), (name, v) in getattr(o, "defaults_set", {}).items():
+                # (an interpreter default of 'latex', which Sagebrush does not draw, leaves the text in 'tex')
+                if t == self.TYPE and not (low == "interpreter" and _m._istext(v) and _m._text(v).lower() == "latex"):
+                    GObj.mset(self, name, _m.cp(v))
+
+    def shown_handle(self):
+        """whether searches (findobj, Children, gca, cla, close) see the object: HandleVisibility is 'on'"""
+        return self.valid and _m._text(self.props["HandleVisibility"]) == "on"
 
     def figure(self):
         o = self
@@ -151,7 +182,12 @@ class GObj(_m.HandleObj):
         if f is not None:
             f.dirty = True
 
+    def check_valid(self):
+        if not self.valid:
+            raise _m._err("Invalid or deleted object.", "MATLAB:class:InvalidHandle")
+
     def mget(self, name):
+        self.check_valid()
         low = name.lower()
         if low == "type":
             return _m.Char(self.TYPE)
@@ -159,14 +195,78 @@ class GObj(_m.HandleObj):
             return self.parent if self.parent is not None else _m.np.zeros((0, 0))
         if low == "children":
             # (newest first, as MATLAB lists them)
-            kids = [c for c in reversed(self.children) if c.valid]
-            return _harr(kids)
+            return _harr([c for c in reversed(self.children) if c.shown_handle()])
+        if low.startswith("default") and len(low) > 7:
+            return self.get_default(name)
         return self.get_prop(self._key(name))
+
+    def get_default(self, name):
+        cls, prop = _default_name(name)
+        o = self
+        while o is not None:
+            if (cls.TYPE, prop.lower()) in getattr(o, "defaults_set", {}):
+                return _m.cp(o.defaults_set[(cls.TYPE, prop.lower())][1])
+            o = o.parent if o.parent is not None or o is _root else _root
+        d = cls.defaults(cls.__new__(cls))
+        for k, v in d.items():
+            if k.lower() == prop.lower() and v is not None:
+                return v
+        raise _m._err("Unrecognized property '%s' for class '%s'." % (name, self._mclass), "MATLAB:class:InvalidProperty")
+
+    def set_default(self, name, value):
+        cls, prop = _default_name(name)
+        d = self.__dict__.setdefault("defaults_set", {})
+        if _m._istext(value) and _m._text(value) in ("remove", "factory"):
+            d.pop((cls.TYPE, prop.lower()), None)
+        else:
+            d[(cls.TYPE, prop.lower())] = (prop, _m.cp(value))
+
+    def set_parent(self, new):
+        if not isinstance(new, self.PARENTS()) or not new.valid:
+            raise _m._err("Parent: a %s object can't be put in that object." % self.TYPE, "MATLAB:hg:InvalidParent")
+        old = self.parent
+        if isinstance(new, TiledLayout):
+            new = new.parent
+        if old is new:
+            return
+        self.touch()
+        if old is not None and self in old.children:
+            old.children.remove(self)
+        if isinstance(old, Figure) and old.current_axes is self:
+            old.current_axes = None
+        self.parent = new
+        new.children.append(self)
+
+    def PARENTS(self):
+        return (Axes,)
+
+    def set_children(self, value):
+        """Children: the same objects in another order (the first is in front)"""
+        new = _m._handles(value)
+        old = [c for c in self.children if c.shown_handle()]
+        if len(new) != len(old) or set(map(id, new)) != set(map(id, old)):
+            raise _m._err("Children: the new value must be the same objects in another order.", "MATLAB:hg:InvalidChildren")
+        self.children = [c for c in self.children if not c.shown_handle()] + new[::-1]
 
     def get_prop(self, k):
         return self.props[k]
 
     def mset(self, name, value):
+        self.check_valid()
+        low = name.lower()
+        if low == "parent":
+            self.set_parent(value)
+            self.touch()
+            return
+        if low == "children":
+            self.set_children(value)
+            self.touch()
+            return
+        if low == "type":
+            raise _m._err("The 'Type' property is read-only.", "MATLAB:class:SetProhibited")
+        if low.startswith("default") and len(low) > 7:
+            self.set_default(name, value)
+            return
         try:
             k = self._key(name)
         except _m.MatlabError:
@@ -174,7 +274,7 @@ class GObj(_m.HandleObj):
             # one set is kept, so that get returns it, and has no effect on the drawing)
             k = name
             self.props[k] = None
-        self.set_prop(k, value)
+        self.set_prop(k, _converted(self, k, value))
         self.touch()
 
     def set_prop(self, k, value):
@@ -193,6 +293,11 @@ def _invalidate(o):
     o.valid = False
     for c in o.children:
         _invalidate(c)
+    if isinstance(o, Figure):
+        # (the layout's title, and sgtitle's)
+        for t in (o.__dict__.get("suptitle"), (o.__dict__.get("tiles") or {}).get("layout")):
+            if isinstance(t, GObj):
+                _invalidate(t)
     # (an axes' title, subtitle and labels are its own, not among its children: deleted with it, Codex final round on
     # #8833)
     for name in ("title", "subtitle", "xlabel", "ylabel", "zlabel"):
@@ -204,6 +309,47 @@ def _invalidate(o):
         t = getattr(o, name, None)
         if isinstance(t, GObj) and t is not o:
             _invalidate(t)
+
+
+def _converted(o, k, value):
+    """a property's value as its object keeps it: a color name, short name or hex code as its RGB triplet, an on/off
+    property's logical or number as 'on' or 'off'; another value for either is refused"""
+    if k.lower().endswith("color") and _m._istext(value):
+        t = _m._text(value).strip().lower()
+        return _m.Char(t) if t in ("none", "auto", "flat", "interp", "texturemap", "factory") else _rgb_value(_color(value))
+    if k == "HandleVisibility":
+        t = _m._text(value).lower() if _m._istext(value) else ""
+        if t not in ("on", "off", "callback"):
+            raise _m._err("HandleVisibility must be 'on', 'callback' or 'off'.", "MATLAB:datatypes:InvalidEnumValueFor")
+        return _m.Char(t)
+    d = o.defaults().get(k) if k != "Visible" else _m.Char("on")
+    if type(d) is _m.Char and _m._text(d) in ("on", "off"):
+        if _m._istext(value):
+            t = _m._text(value).lower()
+            t = {"true": "on", "false": "off"}.get(t, t)
+        else:
+            t = ""
+            if _m._isnumlike(value) and _m._numel(value) == 1:
+                t = "on" if _f(value) else "off"
+        if t not in ("on", "off"):
+            raise _m._err("%s must be 'on' or 'off'." % k, "MATLAB:datatypes:onoffboolean:IncorrectValue")
+        return _m.Char(t)
+    return value
+
+
+def _default_name(name):
+    """(class, property) of a default property's name: DefaultLineLineWidth is a line's LineWidth"""
+    low = name[7:].lower()
+    for cls in sorted((c for c in _gobj_classes(GObj) if low.startswith(c.TYPE) and len(low) > len(c.TYPE)), key=lambda c: -len(c.TYPE)):
+        return cls, name[7 + len(cls.TYPE):]
+    raise _m._err("There is no %s property." % name, "MATLAB:class:InvalidProperty")
+
+
+def _gobj_classes(c):
+    out = []
+    for k in c.__subclasses__():
+        out += [k] + _gobj_classes(k)
+    return out
 
 
 def _harr(objs):
@@ -223,8 +369,17 @@ class Root(GObj):
 
     def get_prop(self, k):
         if k == "CurrentFigure":
-            return _state["fig"] if _state["fig"] is not None else np.zeros((0, 0))
+            f = _current_figure()
+            return f if f is not None else np.zeros((0, 0))
         return self.props[k]
+
+    def set_prop(self, k, value):
+        if k == "CurrentFigure":
+            if not isinstance(value, Figure) or not value.valid:
+                raise _m._err("CurrentFigure must be a figure.")
+            _select(value)
+            return
+        self.props[k] = value
 
 
 class Figure(GObj):
@@ -233,18 +388,51 @@ class Figure(GObj):
 
     def __init__(self, number, **props):
         self.dirty = True
-        GObj.__init__(self, _root, Number=float(number), **props)
         self.current_axes = None
+        GObj.__init__(self, _root, Number=float(number), **props)
 
     def defaults(self):
-        return {"Number": 1.0, "Name": _m.Char(""), "Visible": _m.Char("on"), "Color": _m.Char("w"),
+        return {"Number": 1.0, "Name": _m.Char(""), "Visible": _m.Char("on"), "Color": _rgb_value((1, 1, 1)),
                 "Position": np.array([[100.0], [100.0], [560.0], [420.0]]), "CurrentAxes": None, "NumberTitle": _m.Char("on"),
-                "Units": _m.Char("pixels"), "Tag": _m.Char(""), "UserData": np.zeros((0, 0))}
+                "Units": _m.Char("pixels"), "Tag": _m.Char(""), "UserData": np.zeros((0, 0)), "IntegerHandle": _m.Char("on"),
+                "CloseRequestFcn": _m.Char("closereq")}
 
     def get_prop(self, k):
         if k == "CurrentAxes":
-            return self.current_axes if self.current_axes is not None else np.zeros((0, 0))
+            a = _current_axes(self)
+            return a if a is not None else np.zeros((0, 0))
+        if k == "Number" and _m._text(self.props["IntegerHandle"]) == "off":
+            return np.zeros((0, 0))
         return self.props[k]
+
+    def set_prop(self, k, value):
+        if k == "Number":
+            raise _m._err("Unable to set the 'Number' property of class 'Figure' because it is read-only.", "MATLAB:class:SetProhibited")
+        if k == "CurrentAxes":
+            if not isinstance(value, Axes) or not value.valid or value.figure() is not self:
+                raise _m._err("CurrentAxes must be an axes of the figure.")
+            self.current_axes = value
+            return
+        self.props[k] = value
+
+    def reset_props(self):
+        number = self.props.get("Number", 1.0)
+        GObj.reset_props(self)
+        self.props["Number"] = number
+
+    def set_parent(self, new):
+        if new is not _root:
+            raise _m._err("Parent: a figure's parent is groot.", "MATLAB:hg:InvalidParent")
+
+    def delete(self):
+        _invalidate(self)
+        if self in _state["figs"]:
+            _state["figs"].remove(self)
+        if self in _root.children:
+            _root.children.remove(self)
+        if _state["fig"] is self:
+            _state["fig"] = None
+        _prune_links()
 
     def touch(self):
         self.dirty = True
@@ -309,8 +497,12 @@ class Axes(GObj):
         self.subtitle = Text(None)
         for t in (self.title, self.xlabel, self.ylabel, self.zlabel, self.subtitle):
             t.parent = self
+            t.inherit()
         self.legend = None
         self.colorbar = None
+
+    def PARENTS(self):
+        return (Figure, TiledLayout)
 
     def defaults(self):
         return {"XLim": np.array([[0.0], [1.0]]), "YLim": np.array([[0.0], [1.0]]), "ZLim": np.array([[-1.0], [1.0]]),
@@ -328,6 +520,7 @@ class Axes(GObj):
                 "CLim": np.array([[0.0], [1.0]]), "CLimMode": _m.Char("auto"), "Colormap": None,
                 "DataAspectRatioMode": _m.Char("auto"), "Visible": _m.Char("on"), "XDir": _m.Char("normal"),
                 "YDir": _m.Char("normal"), "Position": np.array([[0.13], [0.11], [0.775], [0.815]]),
+                "InnerPosition": None, "Units": _m.Char("normalized"),
                 "ColorOrder": np.array(COLOR_ORDER).T.copy(), "ColorOrderIndex": 1.0, "View": np.array([[0.0], [90.0]]),
                 "Layer": _m.Char("bottom"), "TickDir": _m.Char("in"), "LineWidth": 0.5,
                 # (properties computed when read: get_prop)
@@ -346,8 +539,22 @@ class Axes(GObj):
             return self.subtitle
         if k == "Legend":
             return self.legend if self.legend is not None else np.zeros((0, 0))
+        if k in ("Position", "InnerPosition"):
+            return _colvec(self.position())
         if k in ("XLim", "YLim", "ZLim") and _m._text(self.props[k + "Mode"]) == "auto":
             return self.auto_limits(k[0])
+        if k in ("XLim", "YLim", "ZLim"):
+            lo, hi = _vec(self.props[k])
+            if math.isinf(lo) or math.isinf(hi):
+                # (an infinite limit is the data's own end there, as it is when the limits are read)
+                r = self.data_range(k[0])
+                if math.isinf(lo):
+                    lo = r[0] if r is not None else 0.0 if hi > 0 else hi - 1
+                    lo = lo if lo < hi else hi - 1
+                if math.isinf(hi):
+                    hi = r[1] if r is not None else 1.0 if lo < 1 else lo + 1
+                    hi = hi if hi > lo else lo + 1
+            return np.array([[lo], [hi]])
         if k == "CLim" and _m._text(self.props["CLimMode"]) == "auto":
             return self.auto_clim()
         if k in ("XTick", "YTick", "ZTick") and _m._text(self.props[k + "Mode"]) == "auto":
@@ -375,6 +582,9 @@ class Axes(GObj):
             v = _vec(value)
             if len(v) != 2 or not v[0] < v[1]:
                 raise _m._err("Value must be a 2-element vector of increasing numeric values.")
+            if k == "CLim":
+                a = _vec(self.auto_clim())
+                v = [a[i] if math.isinf(t) else t for i, t in enumerate(v)]
             self.props[k] = np.array([[v[0]], [v[1]]])
             self.props[k + "Mode"] = _m.Char("manual")
             if k != "CLim":
@@ -394,6 +604,34 @@ class Axes(GObj):
             return
         if k == "ColorOrderIndex":
             self.color_index = int(_f(value)) - 1
+            return
+        if k == "ColorOrder":
+            rows = [tuple(r) for r in _m._mat(value).tolist()] if _m._numel(value) else []
+            if not rows or any(len(r) != 3 or not all(0 <= c <= 1 for c in r) for r in rows):
+                raise _m._err("ColorOrder must be a matrix of 3 columns with values from 0 to 1.")
+            old = [tuple(r) for r in _m._mat(self.props["ColorOrder"]).tolist()]
+            self.props[k] = _m.cp(value)
+            # (what was drawn in an automatic color takes the new ones; a color given on the object stays)
+            for c in self.children:
+                p = _order_color(c)
+                if p is None or c.fixed_color:
+                    continue
+                if c.color_at is None and _rgbof(c.props[p]) in old:
+                    c.color_at = old.index(_rgbof(c.props[p]))
+                if c.color_at is not None:
+                    c.props[p] = _rgb_value(rows[c.color_at % len(rows)])
+            return
+        if k in ("Position", "InnerPosition"):
+            v = _vec(value)
+            if len(v) != 4 or not all(math.isfinite(t) for t in v) or v[2] < 0 or v[3] < 0:
+                raise _m._err("Position must be [left bottom width height], finite, with a width and height that aren't negative.")
+            self.manual_pos = _normalized(v, _m._text(self.props["Units"]).lower(), self.figure())
+            return
+        if k == "Units":
+            t = _m._text(value).lower()
+            if t not in _UNITS:
+                raise _m._err("Units must be 'normalized', 'pixels', 'inches', 'centimeters', 'points' or 'characters'.")
+            self.props[k] = _m.Char(t)
             return
         if k == "LineStyleOrder":
             # (validated before it is installed: a rejected order, an empty one included, leaves the previous one,
@@ -422,6 +660,13 @@ class Axes(GObj):
             return
         self.props[k] = value
 
+    def position(self):
+        """[left bottom width height] in the axes' Units: set, a subplot's, or the default"""
+        p = getattr(self, "manual_pos", None)
+        if not p or len(p) != 4:
+            p = _grid_position(self.grid) if self.grid is not None else [0.13, 0.11, 0.775, 0.815]
+        return _in_units(p, _m._text(self.props["Units"]).lower(), self.figure())
+
     def restyle(self, ln):
         """a line drawn with an automatic style or marker: the LineStyleOrder entry for its series index (the styles
         advance after the colors cycle); the line style and the marker each follow the order unless set on the line
@@ -440,6 +685,13 @@ class Axes(GObj):
         f = self.figure()
         return f.colormap if f is not None and getattr(f, "colormap", None) is not None else colormap_values("parula", 256)
 
+    def reset_props(self):
+        GObj.reset_props(self)
+        f = self.parent
+        if getattr(f, "color_order", None) is not None:
+            # (colororder(C): the figure's, for its axes from then on)
+            self.props["ColorOrder"] = f.color_order
+
     def next_color(self):
         co = _m._mat(self.props["ColorOrder"]).tolist() if _m._numel(self.props["ColorOrder"]) >= 3 else COLOR_ORDER
         c = tuple(co[self.color_index % len(co)])
@@ -455,33 +707,35 @@ class Axes(GObj):
 
     def newplot(self):
         """before a plotting function: with hold off, start over (MATLAB's newplot)"""
-        if not self.holding():
-            for c in list(self.children):
-                c.delete()
-            self.children = []
-            self.color_index = 0
-            self.series_index = 0
-            # (the title and labels too: their defaults, the title bold)
-            for t in (self.title, self.xlabel, self.ylabel, self.zlabel, self.subtitle):
-                t.props.update(t.defaults())
-            self.title.props["FontWeight"] = _m.Char("bold")
-            self.legend = None
-            for k in ("XLimMode", "YLimMode", "ZLimMode", "CLimMode", "XTickMode", "YTickMode", "XTickLabelMode", "YTickLabelMode"):
-                self.props[k] = _m.Char("auto")
-            for k in ("XLimitMethod", "YLimitMethod", "ZLimitMethod"):
-                self.props[k] = _m.Char("tickaligned")
-            # (and the plot box's shape, as axis square left it, to its default, as DataAspectRatioMode is)
-            self.props["PlotBoxAspectRatio"] = np.array([[1.0], [1.0], [1.0]])
-            self.props["PlotBoxAspectRatioMode"] = _m.Char("auto")
-            self.props["XScale"] = _m.Char("linear")
-            self.props["YScale"] = _m.Char("linear")
-            self.props["XDir"] = _m.Char("normal")
-            self.props["YDir"] = _m.Char("normal")
-            self.props["DataAspectRatioMode"] = _m.Char("auto")
-            self.props["View"] = np.array([[0.0], [90.0]])
-            for k in ("XGrid", "YGrid", "ZGrid"):
-                self.props[k] = _m.Char("off")
+        mode = _m._text(self.props["NextPlot"]).lower()
+        if mode == "replacechildren":
+            # (the objects go, the axes' properties, title and labels stay)
+            self.clear_children()
+        elif mode != "add":
+            self.reset()
         self.touch()
+
+    def clear_children(self, hidden=False):
+        """the objects gone (those with hidden handles only if hidden), the colors and styles started again"""
+        for c in list(self.children):
+            if hidden or c.shown_handle():
+                c.delete()
+        self.color_index = 0
+        self.series_index = 0
+        if self.legend is not None:
+            self.legend.delete()
+
+    def reset(self):
+        """cla reset: every object gone, and every property but Position and Units at its default"""
+        self.clear_children(True)
+        if self.colorbar is not None:
+            self.colorbar.delete()
+        units = self.props["Units"]
+        self.reset_props()
+        self.props["Units"] = units
+        for t in (self.title, self.xlabel, self.ylabel, self.zlabel, self.subtitle):
+            t.reset_props()
+        self.title.props["FontWeight"] = _m.Char("bold")
 
     def tight_method(self, axis):
         return _m._text(self.props.get(axis.upper() + "LimitMethod", _m.Char("tickaligned"))) == "tight"
@@ -513,6 +767,9 @@ class Axes(GObj):
         tight = tight or any(a.tight_method(axis) for a in group)
         if lo == hi:
             lo, hi = lo - 1, hi + 1
+        elif any(_m._text(a.props[axis.upper() + "LimitMethod"]) == "padded" for a in group):
+            # (axis padded: a margin of about 7% of the data's range at each end)
+            lo, hi = lo - 0.07 * (hi - lo), hi + 0.07 * (hi - lo)
         elif not tight:
             # (log rounding when any linked axes is log, so the shared range is valid for every one of them: a log
             # axes can't take 0, Codex check on #8833)
@@ -531,6 +788,53 @@ class Axes(GObj):
         if lo == hi:
             lo, hi = lo - 1, hi + 1
         return np.array([[lo], [hi]])
+
+
+_UNITS = {"normalized": None, "pixels": 1.0, "inches": 96.0, "centimeters": 96 / 2.54, "points": 96 / 72, "characters": 7.0}
+
+
+def _fig_size(f):
+    p = _vec(f.props["Position"]) if f is not None else []
+    return (p[2], p[3]) if len(p) == 4 and p[2] > 0 and p[3] > 0 else (560.0, 420.0)
+
+
+def _normalized(v, units, f):
+    """a position in units as fractions of the figure (a pixel position counts from 1)"""
+    if units == "normalized":
+        return list(v)
+    w, h = _fig_size(f)
+    q = _UNITS[units]
+    r = 15.0 if units == "characters" else q
+    one = 1.0 if units == "pixels" else 0.0
+    return [(v[0] * q - one) / w, (v[1] * r - one) / h, v[2] * q / w, v[3] * r / h]
+
+
+def _in_units(p, units, f):
+    if units == "normalized":
+        return list(p)
+    w, h = _fig_size(f)
+    q = _UNITS[units]
+    r = 15.0 if units == "characters" else q
+    one = 1.0 if units == "pixels" else 0.0
+    return [(p[0] * w + one) / q, (p[1] * h + one) / r, p[2] * w / q, p[3] * h / r]
+
+
+def _grid_position(grid):
+    """a subplot's position: the default axes' box shared by the cells, 24% of a column's pitch and 28% of a row's
+    between them, which gives the documented positions of subplot(2,1,1) and subplot(1,2,1)"""
+    m, n, ps = grid
+    rows = [(p - 1) // n for p in ps]
+    cols = [(p - 1) % n for p in ps]
+    dx, dy = 0.775 / (n - 0.24), 0.815 / (m - 0.28)
+    return [0.13 + min(cols) * dx, 0.11 + (m - 1 - max(rows)) * dy, (max(cols) - min(cols) + 0.76) * dx, (max(rows) - min(rows) + 0.72) * dy]
+
+
+def _order_color(c):
+    """the property of c that takes the axes' color order, or None"""
+    if isinstance(c, Histogram) or not isinstance(c, (Line, Bar, Scatter, Area)):
+        return None
+    p = "FaceColor" if isinstance(c, (Bar, Area)) else "CData" if isinstance(c, Scatter) else "Color"
+    return p if _rgbof(c.props[p]) is not None and _m._numel(c.props[p]) == 3 else None
 
 
 def _line_styles(value):
@@ -575,6 +879,8 @@ class Line(GObj):
             self.auto_style = False
         elif k == "Marker":
             self.auto_marker = False
+        elif k in ("Color", "FaceColor"):
+            self.fixed_color = True
         GObj.set_prop(self, k, value)
 
     def defaults(self):
@@ -926,7 +1232,79 @@ class Legend(GObj):
 
     def defaults(self):
         return {"String": _m.Cell([], (1, 0)), "Location": _m.Char("northeast"), "Visible": _m.Char("on"), "FontSize": 9.0,
-                "Box": _m.Char("on"), "Orientation": _m.Char("vertical"), "Title": None, "Interpreter": _m.Char("tex")}
+                "Box": _m.Char("on"), "Orientation": _m.Char("vertical"), "Title": None, "Interpreter": _m.Char("tex"),
+                "AutoUpdate": _m.Char("on"), "Color": _rgb_value((1, 1, 1)), "TextColor": _rgb_value((0, 0, 0)),
+                "EdgeColor": _rgb_value((0.15, 0.15, 0.15))}
+
+    # (the objects listed, and the ids of all those seen: AutoUpdate adds the ones drawn later)
+    items = ()
+    seen = ()
+
+    def shown(self):
+        """the objects the legend lists now: the deleted ones gone, and with AutoUpdate those drawn since added"""
+        self.items = [c for c in self.items if c.valid]
+        ax = self.parent
+        if _m._text(self.props["AutoUpdate"]) == "on" and isinstance(ax, Axes):
+            for c in _legend_objects(ax):
+                if id(c) not in self.seen:
+                    self.seen = set(self.seen) | {id(c)}
+                    self.items.append(c)
+                    if not _m._text(c.props["DisplayName"]):
+                        c.props["DisplayName"] = _m.Char("data%d" % len(self.items))
+        return self.items
+
+    def get_prop(self, k):
+        if k == "String":
+            it = self.shown()
+            return _m.Cell([_m.Char(_m._text(c.props["DisplayName"])) for c in it], (1, len(it)))
+        if k == "Title":
+            if self.props[k] is None:
+                self.props[k] = Text(None, FontWeight=_m.Char("bold"))
+                self.props[k].parent = self
+            return self.props[k]
+        return self.props[k]
+
+    def set_prop(self, k, value):
+        if k == "String":
+            names = _label_list(value)
+            for c, t in zip(self.shown(), names):
+                _tex_checked(self, t)
+                c.props["DisplayName"] = _m.Char(t)
+            return
+        if k == "Title" and not isinstance(value, Text):
+            self.get_prop("Title").props["String"] = value
+            return
+        self.props[k] = value
+
+    def delete(self):
+        _invalidate(self)
+        if isinstance(self.parent, Axes) and self.parent.legend is self:
+            self.parent.legend = None
+        self.touch()
+
+
+def _legend_objects(ax):
+    return [c for c in ax.children if isinstance(c, (Line, Scatter, Bar, Patch, Contour, Histogram, ConstantLine, Quiver)) and c.valid
+            and _m._text(c.props.get("HandleVisibility", _m.Char("on"))) != "off"]
+
+
+def _legend_labels(ax):
+    """{id of an object the axes' legend lists: its text, as the TeX markup it is drawn from}"""
+    lg = ax.legend
+    if lg is None or _m._text(lg.props["Visible"]) == "off":
+        return {}
+    return {id(c): _tex(lg, _m._text(c.props["DisplayName"])) for c in lg.shown()}
+
+
+def _label_list(v):
+    """legend labels: the elements of a cell or string array, or a char matrix's rows"""
+    if type(v) is _m.Cell:
+        return [_m._text(e) for e in v.a]
+    if type(v) is _m.StrArr:
+        return list(v.a)
+    if type(v) is _m.Char and _m._dims(v)[0] > 1:
+        return [r.rstrip(" ") for r in v.rows()]
+    return [_m._text(v)]
 
 
 class Colorbar(GObj):
@@ -934,12 +1312,44 @@ class Colorbar(GObj):
     TYPE = "colorbar"
 
     def defaults(self):
-        return {"Location": _m.Char("eastoutside"), "Label": None, "Limits": np.array([[0.0], [1.0]])}
+        return {"Location": _m.Char("eastoutside"), "Label": None, "Limits": np.array([[0.0], [1.0]]), "Direction": _m.Char("normal")}
+
+    def get_prop(self, k):
+        if k == "Limits" and isinstance(self.parent, Axes):
+            return self.parent.get_prop("CLim")
+        if k == "Label":
+            if self.props[k] is None:
+                self.props[k] = Text(None)
+                self.props[k].parent = self
+            return self.props[k]
+        return self.props[k]
+
+    def set_prop(self, k, value):
+        if k == "Direction":
+            t = _m._text(value).lower() if _m._istext(value) else ""
+            if t not in ("normal", "reverse"):
+                raise _m._err("Direction must be 'normal' or 'reverse'.")
+            value = _m.Char(t)
+        if k == "Limits" and isinstance(self.parent, Axes):
+            self.parent.mset("CLim", value)
+            return
+        if k == "Label" and not isinstance(value, Text):
+            self.get_prop("Label").props["String"] = value
+            return
+        self.props[k] = value
+
+    def delete(self):
+        _invalidate(self)
+        if isinstance(self.parent, Axes) and self.parent.colorbar is self:
+            self.parent.colorbar = None
+        self.touch()
 
 
 class Quiver(GObj):
     _mclass = "matlab.graphics.chart.primitive.Quiver"
     TYPE = "quiver"
+    # (the arrows' length on the axes for UData and VData as given)
+    scale = 1.0
 
     def defaults(self):
         return {"XData": np.zeros((0, 1)), "YData": np.zeros((0, 1)), "UData": np.zeros((0, 1)), "VData": np.zeros((0, 1)),
@@ -950,7 +1360,7 @@ class Quiver(GObj):
         if axis not in "xy":
             return None
         a = _vec(self.props[axis.upper() + "Data"])
-        d = _vec(self.props["UData" if axis == "x" else "VData"])
+        d = [t * self.scale for t in _vec(self.props["UData" if axis == "x" else "VData"])]
         v = [t for t in a + [p + q for p, q in zip(a, d)] if t == t]
         return (min(v), max(v)) if v else None
 
@@ -966,46 +1376,82 @@ class ConstantLine(GObj):
 
 # ------------------------------------------------------------------ the state: figures, the current figure and axes
 
+_root = None
 _root = Root(None)
 _state = {"fig": None, "figs": []}
 
 
+def _select(f):
+    """f the current figure, in front of the others"""
+    _state["fig"] = f
+    if f in _root.children:
+        _root.children.remove(f)
+    _root.children.append(f)
+    return f
+
+
+def _current_figure():
+    """the current figure, or after it is deleted the one in front; None when none is open.  A figure whose handle is
+    hidden is no current figure (HandleVisibility)"""
+    f = _state["fig"]
+    if f is None or not f.shown_handle():
+        f = next((g for g in reversed(_root.children) if g.shown_handle()), None)
+        _state["fig"] = f
+    return f
+
+
+def _current_axes(f):
+    """f's current axes, or after it is deleted the one in front; None when f has none"""
+    a = f.current_axes
+    if a is None or not a.shown_handle():
+        a = next((b for b in reversed(f.children) if isinstance(b, Axes) and b.shown_handle()), None)
+        f.current_axes = a
+    return a
+
+
 def _figure(number=None):
     if number is not None:
+        if not (number == math.floor(number) and 1 <= number <= 2147483647):
+            raise _m._err("Figure number must be a positive integer.", "MATLAB:figure:InvalidFigureNumber")
         for f in _state["figs"]:
-            if _f(f.props["Number"]) == number and f.valid:
-                _state["fig"] = f
-                return f
-    n = number if number is not None else (max([_f(f.props["Number"]) for f in _state["figs"]] + [0.0]) + 1)
+            if f.valid and f.props["Number"] == number and _m._text(f.props["IntegerHandle"]) == "on":
+                return _select(f)
+    # (a new figure takes the smallest number that is free)
+    n = number
+    if n is None:
+        used = set(f.props["Number"] for f in _state["figs"] if _m._text(f.props["IntegerHandle"]) == "on")
+        n = 1.0
+        while n in used:
+            n += 1.0
     f = Figure(n)
     _state["figs"].append(f)
-    _state["fig"] = f
-    return f
+    return _select(f)
 
 
 def gcf():
-    f = _state["fig"]
-    if f is None or not f.valid:
-        f = _figure()
-    return f
+    return _current_figure() or _figure()
 
 
 def gca():
     f = gcf()
-    if f.current_axes is None or not f.current_axes.valid:
-        f.current_axes = Axes(f)
-    return f.current_axes
+    a = _current_axes(f)
+    if a is None:
+        a = f.current_axes = Axes(f)
+    return a
 
 
 def _axes_arg(args):
-    """(axes, remaining args): a plotting function's optional first argument"""
+    """(axes, remaining args): a plotting function's optional first argument, or its 'Parent' property; the current
+    axes stay the current ones"""
+    args = list(args)
     if args and isinstance(args[0], Axes):
-        ax = args[0]
-        f = ax.figure()
-        _state["fig"] = f
-        f.current_axes = ax
-        return ax, list(args[1:])
-    return gca(), list(args)
+        args[0].check_valid()
+        return args[0], args[1:]
+    for i in range(len(args) - 1):
+        if isinstance(args[i + 1], Axes) and _m._istext(args[i]) and _m._text(args[i]).lower() == "parent":
+            args[i + 1].check_valid()
+            return args[i + 1], args[:i] + args[i + 2:]
+    return gca(), args
 
 
 def _split_props(args, start=0):
@@ -1030,10 +1476,7 @@ def _split_props(args, start=0):
 def _apply(obj, props):
     for k, v in props.items():
         if k.lower() == "color" or k.lower().endswith("color") and _m._istext(v) and _m._text(v).lower() not in ("none", "auto", "flat"):
-            try:
-                v = _rgb_value(_color(v))
-            except _m.MatlabError:
-                pass
+            v = _rgb_value(_color(v))
         obj.mset(k, v)
 
 
@@ -1111,6 +1554,10 @@ def _line_args(ax, args, cls=Line):
             c = color if color is not None else ax.next_color()
             ln = cls(ax, XData=_colvec(xs), YData=_colvec(ys), Color=_rgb_value(c),
                      LineStyle=_m.Char(ls if ls else ("none" if marker else "-")), Marker=_m.Char(marker or "none"))
+            if color is None:
+                ln.color_at = ax.color_index - 1
+            else:
+                ln.fixed_color = True
             ln.series = ax.series_index
             ax.series_index += 1
             ln.auto_style = ln.auto_marker = not ls and not marker
@@ -1295,8 +1742,11 @@ def figure_(nargout, args):
     if args and not _m._istext(args[0]):
         if isinstance(args[0], Figure):
             f = args[0]
-            _state["fig"] = f
-            return f
+            f.check_valid()
+            f.mset("Visible", _m.Char("on"))
+            return _select(f)
+        if not _m._isnumlike(args[0]) or _m._numel(args[0]) != 1:
+            raise _m._err("Figure number must be a positive integer.", "MATLAB:figure:InvalidFigureNumber")
         num = _f(args[0])
         args = args[1:]
     f = _figure(num)
@@ -1323,10 +1773,32 @@ def groot_(nargout, args):
 
 @_fn("clf")
 def clf_(nargout, args):
-    f = args[0] if args and isinstance(args[0], Figure) else gcf()
+    """clf: the figure's objects with visible handles deleted; clf reset (clf(f,'reset')): all of them, and the
+    figure's properties but its position to their defaults"""
+    args = list(args)
+    f = None
+    if args and isinstance(args[0], Figure):
+        f = args.pop(0)
+        f.check_valid()
+    elif args and _m._isnumlike(args[0]) and _m._numel(args[0]) == 1:
+        num = _f(args.pop(0))
+        f = next((g for g in _state["figs"] if g.props["Number"] == num), None)
+        if f is None:
+            raise _m._err("clf: there is no figure %g." % num)
+    if args and not (len(args) == 1 and _m._istext(args[0]) and _m._text(args[0]).lower() == "reset"):
+        raise _m._err("clf: the only option is 'reset'.")
+    f = f or gcf()
     for c in list(f.children):
-        c.delete()
+        if args or c.shown_handle():
+            c.delete()
     f.current_axes = None
+    for k in ("suptitle", "tiles", "color_order", "_tl_title"):
+        f.__dict__.pop(k, None)
+    if args:
+        keep = {k: f.props[k] for k in ("Position", "Units", "IntegerHandle", "Visible")}
+        f.reset_props()
+        f.props.update(keep)
+        f.colormap = None
     f.dirty = True
     return f
 
@@ -1338,95 +1810,208 @@ def cla_(nargout, args):
     the axes' properties too, to their defaults (as a new plot's)"""
     args = list(args)
     ax = args.pop(0) if args and isinstance(args[0], Axes) else gca()
+    ax.check_valid()
     if args and not (len(args) == 1 and _m._istext(args[0]) and _m._text(args[0]).lower() == "reset"):
         raise _m._err("cla: the only option is 'reset'.")
     if args:
-        ax.props["NextPlot"] = _m.Char("replace")
-        # (cla reset: the axes' properties to their defaults, LineStyleOrder's '-' among them, Codex check on #8833)
-        ax.props["LineStyleOrder"] = _m.Char("-")
-        ax.newplot()
+        ax.reset()
     else:
-        for c in list(ax.children):
-            c.delete()
-        ax.children = []
-        ax.color_index = 0
-        # (the line styles start again with the colors: the next line takes the order's first entry)
-        ax.series_index = 0
-        ax.legend = None
+        ax.clear_children()
     ax.figure().dirty = True
 
 
 @_fn("close")
 def close_(nargout, args):
+    """close, close(f), close(name), close all [hidden|force]: each figure's CloseRequestFcn decides whether it closes,
+    unless forced; the output says whether every one did"""
+    force = False
+    words = []
     targets = []
+    listed = False
+    for a in args:
+        if type(a) in (_m.Cell, _m.StrArr):
+            words += _label_list(a)
+        elif _m._istext(a):
+            words.append(_m._text(a))
+        elif isinstance(a, GObj) or type(a) is _m.HandleArr:
+            listed = True
+            for o in _m._handles(a):
+                if not isinstance(o, Figure) or not o.valid:
+                    raise _m._err("Invalid figure handle.", "MATLAB:close:InvalidFigureHandle")
+                targets.append(o)
+        elif _m._isnumlike(a):
+            listed = True
+            for v in _vec(a):
+                g = [f for f in _state["figs"] if f.props["Number"] == v and _m._text(f.props["IntegerHandle"]) == "on"]
+                if not g:
+                    raise _m._err("Invalid figure handle.", "MATLAB:close:InvalidFigureHandle")
+                targets += g
+    if words and words[-1].lower() == "force":
+        force = True
+        words.pop()
+    if words and words[-1].lower() == "hidden" or words == ["all"] or force and not words and not listed:
+        hidden = force or words[-1].lower() == "hidden"
+        if words and words[-1].lower() == "hidden":
+            words.pop()
+        if words == ["all"] or not hidden:
+            targets = [f for f in _state["figs"] if hidden or f.shown_handle()]
+            words = []
+        elif not words and not listed:
+            targets = [f for f in _root.children[-1:]]
+    for w in words:
+        # (a figure's name, or as close 2 its number)
+        g = [f for f in _state["figs"] if _m._text(f.props["Name"]) == w]
+        if not g and w.isdigit():
+            g = [f for f in _state["figs"] if f.props["Number"] == float(w)]
+        if not g:
+            raise _m._err("The specified figure does not exist.", "MATLAB:close:WindowNotFound")
+        targets += g
     if not args:
-        if _state["fig"] is not None:
-            targets = [_state["fig"]]
-    elif _m._istext(args[0]) and _m._text(args[0]) == "all":
-        targets = list(_state["figs"])
-    else:
-        for a in args:
-            if isinstance(a, Figure):
-                targets.append(a)
-            elif type(a) is _m.HandleArr:
-                targets.extend(x for x in a.a if isinstance(x, Figure))
-            elif _m._isnumlike(a):
-                ns = set(_vec(a))
-                targets.extend(f for f in _state["figs"] if _f(f.props["Number"]) in ns)
+        f = _current_figure()
+        targets = [f] if f is not None else []
+    ok = True
     for f in targets:
-        _invalidate(f)
-        if f in _state["figs"]:
-            _state["figs"].remove(f)
-        if f in _root.children:
-            _root.children.remove(f)
-    if _state["fig"] in targets:
-        _state["fig"] = _state["figs"][-1] if _state["figs"] else None
-    _prune_links()
+        if f.valid:
+            fn = f.props["CloseRequestFcn"]
+            if not force and _m._iscallable(fn):
+                _m._call(fn, [f, np.zeros((0, 0))], 0)
+                ok = ok and not f.valid
+            elif not force and _m._istext(fn) and _m._text(fn) != "closereq":
+                if _m._text(fn).strip():
+                    raise _m._err("close: a CloseRequestFcn given as text is not supported: use a function handle.")
+                ok = False
+            else:
+                f.delete()
     if nargout:
-        return True
+        return ok
+
+
+def _axes_list(args):
+    """(axes, remaining args): the axes a first argument names, or the current one"""
+    if args and isinstance(args[0], Axes) or args and type(args[0]) is _m.HandleArr:
+        axes = _m._handles(args[0])
+        for a in axes:
+            if not isinstance(a, Axes):
+                raise _m._err("The first argument must be axes.")
+            a.check_valid()
+        return axes, list(args[1:])
+    return [gca()], list(args)
 
 
 @_fn("hold")
 def hold_(nargout, args):
-    ax, args = _axes_arg(args)
-    if not args:
-        ax.props["NextPlot"] = _m.Char("replace" if ax.holding() else "add")
-    else:
-        t = _m._text(args[0]).lower()
-        ax.props["NextPlot"] = _m.Char("add" if t in ("on", "all") else "replace")
+    axes, args = _axes_list(args)
+    if args and not _m._istext(args[0]):
+        raise _m._err("hold: the argument must be 'on' or 'off'.")
+    t = _m._text(args[0]).lower() if args else ""
+    if t not in ("on", "all", "off", ""):
+        raise _m._err("hold: unknown option '%s'; use 'on' or 'off'." % t)
+    for ax in axes:
+        on = t in ("on", "all") or not t and not ax.holding()
+        ax.props["NextPlot"] = _m.Char("add" if on else "replace")
 
 
 @_fn("ishold")
 def ishold_(nargout, args):
-    ax = args[0] if args and isinstance(args[0], Axes) else gca()
-    return ax.holding()
+    axes, _ = _axes_list(args)
+    if len(axes) == 1:
+        return axes[0].holding()
+    return _m._box(np.array([a.holding() for a in axes], dtype=bool).reshape(_m._stored(args[0].shape)))
 
 
 @_fn("subplot")
 def subplot_(nargout, args):
+    """subplot(m,n,p), subplot(mnp), subplot('Position',pos), with 'replace', axes to move there, or axes properties;
+    subplot(ax): ax the current axes"""
+    args = list(args)
+    if len(args) == 1 and isinstance(args[0], Axes):
+        ax = args[0]
+        ax.check_valid()
+        ax.figure().current_axes = ax
+        _select(ax.figure())
+        return ax
     f = gcf()
+    key = pos = None
     if args and _m._istext(args[0]) and _m._text(args[0]).lower() == "position":
-        # (subplot('Position', pos): new axes at pos, as axes('Position', pos) makes them)
-        return _FUNCS["axes"](nargout, [_m.Char("Position")] + list(args[1:]))
-    if len(args) == 1 and not _m._istext(args[0]) and _m._numel(args[0]) == 1:
-        k = int(_f(args[0]))
-        m, n, p = k // 100, (k // 10) % 10, [k % 10]
+        if len(args) < 2:
+            raise _m._err("Not enough input arguments.")
+        pos = _vec(args[1])
+        if len(pos) != 4:
+            raise _m._err("Position must be [left bottom width height].")
+        rest = args[2:]
+    elif args and _m._isnumlike(args[0]) and _m._numel(args[0]) == 1 and (len(args) == 1 or not _m._isnumlike(args[1])):
+        k = _f(args[0])
+        if not (k == math.floor(k) and 111 <= k <= 999):
+            raise _m._err("subplot: the one number is three digits, rows, columns and position, such as 211.")
+        m, n, p = int(k) // 100, (int(k) // 10) % 10, [int(k) % 10]
+        rest = args[1:]
     else:
-        m, n = int(_f(args[0])), int(_f(args[1]))
-        p = [int(v) for v in _vec(args[2])]
-    key = (m, n, tuple(sorted(p)))
-    for ax in f.children:
-        if isinstance(ax, Axes) and ax.grid == key and ax.valid:
-            f.current_axes = ax
-            return ax
+        if len(args) < 3:
+            raise _m._err("Not enough input arguments.")
+        m, n, p = _f(args[0]), _f(args[1]), _vec(args[2])
+        rest = args[3:]
+        if not all(t == math.floor(t) and t >= 1 for t in [m, n] + p) or not p:
+            raise _m._err("subplot: the numbers of rows, columns and the position must be positive integers.", "MATLAB:subplot:SubplotIndexNonInteger")
+        m, n, p = int(m), int(n), [int(v) for v in p]
+    if pos is None:
+        if not (m >= 1 and n >= 1 and 1 <= min(p) and max(p) <= m * n):
+            raise _m._err("subplot: the position is not one of the %d of the grid." % (m * n), "MATLAB:subplot:SubplotIndexTooLarge")
+        key = (m, n, tuple(sorted(set(p))))
+    replace = False
+    moved = None
+    while rest and (isinstance(rest[0], Axes) or _m._istext(rest[0]) and _m._text(rest[0]).lower() in ("replace", "align")):
+        a = rest.pop(0)
+        if isinstance(a, Axes):
+            a.check_valid()
+            moved = a
+        else:
+            replace = replace or _m._text(a).lower() == "replace"
+    if len(rest) % 2:
+        raise _m._err("subplot: properties are given as pairs of a name and a value.")
+    same = lambda a: a.grid == key and getattr(a, "manual_pos", None) is None if key is not None else a.grid is None and _near(getattr(a, "manual_pos", None), pos)
+    ax = moved
+    if ax is None and not replace:
+        ax = next((a for a in f.children if isinstance(a, Axes) and a.valid and same(a)), None)
     # (a new subplot replaces the axes it overlaps)
-    for ax in list(f.children):
-        if isinstance(ax, Axes) and (ax.grid is None or (ax.grid[0], ax.grid[1]) != (m, n) or set(ax.grid[2]) & set(p)):
-            if ax.grid is None or set(_cells(ax.grid)) & set(_cells(key)):
-                ax.delete()
-    ax = Axes(f, key)
+    box = _grid_box(key) if key is not None else pos
+    if ax is None or moved is not None:
+        for a in list(f.children):
+            if isinstance(a, Axes) and a is not moved and _overlap(box, _axes_box(a)):
+                a.delete()
+    if ax is None:
+        ax = Axes(f, key)
+    if moved is not None:
+        ax.set_parent(f)
+        ax.grid = key
+    if ax is moved or key is None:
+        ax.manual_pos = pos
     f.current_axes = ax
+    _apply(ax, {_m._text(rest[i]): rest[i + 1] for i in range(0, len(rest), 2)})
+    ax.touch()
     return ax
+
+
+def _near(a, b):
+    return a is not None and len(a) == len(b) and all(abs(x - y) < 1e-6 for x, y in zip(a, b))
+
+
+def _grid_box(grid):
+    """[left bottom width height] of the cells a subplot covers"""
+    cs = _cells(grid)
+    t, l, b, r = min(c[0] for c in cs), min(c[1] for c in cs), max(c[2] for c in cs), max(c[3] for c in cs)
+    return [l, 1 - b, r - l, b - t]
+
+
+def _axes_box(a):
+    p = getattr(a, "manual_pos", None)
+    if p and len(p) == 4:
+        return p
+    return _grid_box(a.grid) if a.grid is not None else [0.13, 0.11, 0.775, 0.815]
+
+
+def _overlap(a, b):
+    e = 1e-9
+    return a[0] + e < b[0] + b[2] and b[0] + e < a[0] + a[2] and a[1] + e < b[1] + b[3] and b[1] + e < a[1] + a[3]
 
 
 def _cells(grid):
@@ -1509,12 +2094,16 @@ def plot3_(nargout, args):
 
 @_fn("line")
 def line_(nargout, args):
-    ax = gca()
+    ax, args = _axes_arg(args)
     pos, props = _split_props(args, 0)
     if len(pos) >= 2:
         lines = []
-        for xs, ys in _columns(pos[0], pos[1]):
+        zs = [z for _, z in _columns(pos[0], pos[2])] if len(pos) >= 3 else []
+        for i, (xs, ys) in enumerate(_columns(pos[0], pos[1])):
             ln = Line(ax, XData=_colvec(xs), YData=_colvec(ys), Color=_rgb_value(ax.next_color()))
+            ln.color_at = ax.color_index - 1
+            if zs:
+                ln.props["ZData"] = _colvec(zs[i])
             _apply(ln, props)
             lines.append(ln)
         return _harr(lines)
@@ -1777,6 +2366,16 @@ def hist_(nargout, args):
 
 @_fn("stairs")
 def stairs_(nargout, args):
+    if nargout >= 2:
+        # ([xb, yb] = stairs(...): the steps' corners, for plot(xb, yb); nothing is drawn)
+        if args and isinstance(args[0], Axes):
+            args = args[1:]
+        if not args or len(args) > 2 or any(_m._istext(a) for a in args):
+            raise _m._err("stairs: with two outputs the inputs are Y, or X and Y.")
+        cols = _columns(args[0] if len(args) == 2 else None, args[-1])
+        X = [[x[(i + 1) // 2] for i in range(2 * len(x) - 1)] for x, _ in cols]
+        Y = [[y[i // 2] for i in range(2 * len(y) - 1)] for _, y in cols]
+        return [_m._box(np.array(X, dtype=float)), _m._box(np.array(Y, dtype=float))]
     ax, args = _axes_arg(args)
     return _harr(_line_args(ax, args, Stair))
 
@@ -1931,7 +2530,7 @@ def _patch_color(p, c, shape):
 
 @_fn("fill")
 def fill_(nargout, args):
-    ax = gca()
+    ax, args = _axes_arg(args)
     pos, props = _split_props(args, 2)
     if len(pos) == 0 and props:
         p = Patch(ax)
@@ -1952,7 +2551,7 @@ def fill_(nargout, args):
 
 @_fn("pie")
 def pie_(nargout, args):
-    ax = gca()
+    ax, args = _axes_arg(args)
     ax.newplot()
     vals = _vec(args[0])
     labels = None
@@ -2733,16 +3332,32 @@ _FUNCS["mesh"] = lambda nargout, args: _surface(args, True)
 
 @_fn("colorbar")
 def colorbar_(nargout, args):
-    ax = gca()
-    if args and _m._istext(args[0]) and _m._text(args[0]).lower() in ("off", "delete"):
-        ax.colorbar = None
-        ax.touch()
+    if args and isinstance(args[0], Colorbar) and len(args) == 2 and _m._text(args[1]).lower() in ("off", "delete"):
+        args[0].check_valid()
+        args[0].delete()
         return None
-    cb = Colorbar(ax)
-    ax.children.remove(cb)
+    ax, args = _axes_arg(args)
+    word = _m._text(args[0]).lower() if args and _m._istext(args[0]) else ""
+    if word in ("off", "delete"):
+        if ax.colorbar is not None:
+            ax.colorbar.delete()
+        return None
+    cb = Colorbar(None)
+    cb.parent = ax  # (its axes; not shown until ax.colorbar is it)
+    if word in _BAR_PLACES:
+        cb.props["Location"] = _m.Char(word)
+        args = args[1:]
+    if len(args) % 2:
+        raise _m._err("colorbar: properties are given as pairs of a name and a value.")
+    _apply(cb, {_m._text(args[i]): args[i + 1] for i in range(0, len(args), 2)})
+    if ax.colorbar is not None:
+        ax.colorbar.delete()
     ax.colorbar = cb
     ax.touch()
     return cb
+
+
+_BAR_PLACES = tuple(a + b for a in ("north", "south", "east", "west") for b in ("", "outside"))
 
 
 def _colormap_fn(name):
@@ -2762,9 +3377,10 @@ def colormap_(nargout, args):
     if args and isinstance(args[0], (Axes, Figure)):
         target = args[0]
         args = args[1:]
-    f = gcf()
+    f = target if isinstance(target, Figure) else target.figure() if target is not None else gcf()
     if not args:
-        return gca().get_prop("Colormap")
+        ax = target if isinstance(target, Axes) else _current_axes(f)
+        return ax.get_prop("Colormap") if ax is not None else getattr(f, "colormap", None) if getattr(f, "colormap", None) is not None else colormap_values("parula", 256)
     v = args[0]
     if _m._istext(v):
         name = _m._text(v)
@@ -2784,7 +3400,7 @@ def colormap_(nargout, args):
 
 @_fn("caxis", "clim")
 def clim_(nargout, args):
-    ax = gca()
+    ax, args = _axes_arg(args)
     if not args:
         return ax.get_prop("CLim")
     if _m._istext(args[0]):
@@ -2795,8 +3411,13 @@ def clim_(nargout, args):
 
 def _label(prop):
     def g(nargout, args):
-        ax, args = _axes_arg(args)
+        if args and isinstance(args[0], (Legend, TiledLayout)) and (prop == "Title" or isinstance(args[0], TiledLayout)):
+            ax, args = args[0], list(args[1:])
+            ax.check_valid()
+        else:
+            ax, args = _axes_arg(args)
         target = ax.get_prop(prop)
+        subtitle = ax.subtitle if isinstance(ax, Axes) else Text(None)
         sub = None
         if prop == "Title" and len(args) >= 2 and len(args) % 2 == 0:
             # (title(titletext, subtitletext, Name, Value, ...): the even count
@@ -2806,15 +3427,19 @@ def _label(prop):
         if len(pos) > 1:
             raise _m._err("Too many input arguments.")
         # (refused markup or interpreter: the title and subtitle as they were)
-        saved = [(h, dict(h.props)) for h in (target, ax.subtitle)]
+        saved = [(h, dict(h.props)) for h in (target, subtitle)]
         try:
-            target.props["String"] = _m.cp(pos[0]) if pos else _m.Char("")
+            t = _m.cp(pos[0]) if pos else _m.Char("")
+            if not _m._istext(t) and _m._isnumlike(t) and _m._numel(t) == 1:
+                # (a number: its text, 6 significant digits at most)
+                t = _m.Char("%g" % _f(t))
+            target.props["String"] = t
             _apply(target, props)
             if sub is not None:
                 # (title(titletext, subtitletext, Name, Value): the properties are both lines')
-                ax.subtitle.props["String"] = _m.cp(sub)
-                _apply(ax.subtitle, props)
-                _tex_checked(ax.subtitle, _text_value(ax.subtitle.props["String"]))
+                subtitle.props["String"] = _m.cp(sub)
+                _apply(subtitle, props)
+                _tex_checked(subtitle, _text_value(subtitle.props["String"]))
             _tex_checked(target, _text_value(target.props["String"]))
         except BaseException:
             for h, p in saved:
@@ -2822,7 +3447,7 @@ def _label(prop):
                 h.props.update(p)
             raise
         ax.touch()
-        return [target, ax.subtitle] if prop == "Title" and nargout >= 2 else target
+        return [target, subtitle] if prop == "Title" and nargout >= 2 else target
     return g
 
 
@@ -2832,21 +3457,46 @@ for _k, _p in (("title", "Title"), ("xlabel", "XLabel"), ("ylabel", "YLabel"), (
 
 @_fn("sgtitle")
 def sgtitle_(nargout, args):
-    f = gcf()
-    f.suptitle = _text_value(args[0])
+    args = list(args)
+    f = args.pop(0) if args and isinstance(args[0], Figure) else gcf()
+    f.check_valid()
+    if not args:
+        raise _m._err("Not enough input arguments.")
+    t = Text(None, String=_m.cp(args[0]), FontWeight=_m.Char("normal"), HorizontalAlignment=_m.Char("center"))
+    t.parent = f
+    _apply(t, {_m._text(args[i]): args[i + 1] for i in range(1, len(args) - 1, 2)})
+    _tex_checked(t, _text_value(t.props["String"]))
+    f.suptitle = t
     f.dirty = True
+    return t
+
+
+_LEGEND_WORDS = ("location", "orientation", "fontsize", "autoupdate", "box", "numcolumns", "textcolor", "interpreter")
+# (names that are as likely labels: properties only when a value follows and no label came first)
+_LEGEND_MORE = ("color", "edgecolor", "fontname", "fontweight", "fontangle", "linewidth", "position", "units", "string", "visible",
+                "tag", "backgroundalpha", "direction", "iconcolumnwidth")
 
 
 @_fn("legend")
 def legend_(nargout, args):
     ax, args = _axes_arg(args)
-    if args and _m._istext(args[0]) and _m._text(args[0]).lower() in ("off", "hide", "toggle", "show", "boxoff", "boxon"):
+    if args and isinstance(args[0], Legend):
+        args[0].check_valid()
+        ax, args = args[0].parent, args[1:]
+    if len(args) == 1 and _m._istext(args[0]) and _m._text(args[0]).lower() in ("off", "hide", "toggle", "show", "boxoff", "boxon"):
         t = _m._text(args[0]).lower()
+        lg = ax.legend
         if t == "off":
-            ax.legend = None
-        elif t == "show" and ax.legend is None:
-            ax.legend = Legend(None)
-            ax.legend.parent = ax
+            if lg is not None:
+                lg.delete()
+        elif lg is None:
+            if t in ("show", "toggle"):
+                legend_(0, [ax])
+        elif t in ("boxoff", "boxon"):
+            lg.props["Box"] = _m.Char(t[3:])
+        else:
+            on = t == "show" or t == "toggle" and _m._text(lg.props["Visible"]) == "off"
+            lg.props["Visible"] = _m.Char("on" if on else "off")
         ax.touch()
         return None
     names = []
@@ -2855,37 +3505,57 @@ def legend_(nargout, args):
     chosen = None
     if pos and (isinstance(pos[0], GObj) or type(pos[0]) is _m.HandleArr):
         chosen = _m._handles(pos.pop(0))
-    if pos and type(pos[0]) in (_m.Cell, _m.StrArr):
-        names = [_m._text(e) if type(e) is not str else e for e in pos[0].a]
-        pos = pos[1:]
+        for c in chosen:
+            c.check_valid()
+    if pos and (type(pos[0]) in (_m.Cell, _m.StrArr) or type(pos[0]) is _m.Char and _m._dims(pos[0])[0] > 1):
+        names = _label_list(pos.pop(0))
     else:
-        while pos and _m._istext(pos[0]) and _m._text(pos[0]).lower() not in ("location", "orientation", "fontsize", "autoupdate", "box", "numcolumns", "textcolor", "interpreter"):
-            names.append(_m._text(pos.pop(0)))
+        while pos and _m._istext(pos[0]):
+            w = _m._text(pos[0]).lower()
+            if w in _LEGEND_WORDS or w in _LEGEND_MORE and not names and len(pos) % 2 == 0:
+                break
+            names += _label_list(pos.pop(0))
     for i in range(0, len(pos) - 1, 2):
         props[_m._text(pos[i])] = pos[i + 1]
-    plotted = chosen if chosen is not None else [c for c in ax.children if isinstance(c, (Line, Scatter, Bar, Patch, Contour, Histogram, ConstantLine)) and not isinstance(c, Text)
-                                                   and _m._text(c.props.get("HandleVisibility", _m.Char("on"))) != "off"]
-    # (the new names first, checked as the new legend's interpreter says,
-    # before anything changes: a refused call leaves the lines and the old
-    # legend as they were)
+    plotted = chosen if chosen is not None else _legend_objects(ax)
+    # (the new names first, checked as the legend's interpreter says, before anything changes: a refused call leaves
+    # the lines and the old legend as they were)
     new = {}
     for k, c in enumerate(plotted):
         if k < len(names):
             new[id(c)] = names[k]
         elif not names and not _m._text(c.props.get("DisplayName", _m.Char(""))):
             new[id(c)] = "data%d" % (k + 1)
-    shown = plotted[:len(names)] if names else plotted
+    # (an object whose label is given empty is left out)
+    # (unless the objects are given: a blank entry then)
+    if chosen is not None:
+        names = [t or " " for t in names]
+        new = {i: t or " " for i, t in new.items()}
+    shown = [c for k, c in enumerate(plotted) if not names or k < len(names) and names[k]]
     label = lambda c: new.get(id(c), _m._text(c.props.get("DisplayName", _m.Char(""))))
-    lg = Legend(None, String=_m.Cell([_m.Char(label(c)) for c in shown], (1, len(shown))))
+    # (an axes' legend is one object: called again, it keeps its properties)
+    old = ax.legend
+    lg = Legend(None)
     lg.parent = ax  # (its axes, for its properties; not shown until ax.legend is it)
-    lg.items = shown
-    _apply(lg, props)
+    lg.inherit()
+    if old is not None:
+        lg.props.update(old.props)
+        lg.props["Visible"] = _m.Char("on")
+    texts = [v for k, v in props.items() if k.lower() == "string"]
+    _apply(lg, {k: v for k, v in props.items() if k.lower() != "string"})
     for c in shown:
         _tex_checked(lg, label(c))
     for c in plotted:
-        if id(c) in new:
+        if new.get(id(c)):
             c.props["DisplayName"] = _m.Char(new[id(c)])
+    if old is not None:
+        old.props.update(lg.props)
+        lg = old
+    lg.items = shown
+    lg.seen = set(id(c) for c in _legend_objects(ax)) | set(id(c) for c in shown)
     ax.legend = lg
+    if texts:
+        lg.mset("String", texts[-1])
     ax.touch()
     return lg
 
@@ -2928,7 +3598,8 @@ def axis_(nargout, args):
         return None
     ax, args = _axes_arg(args)
     if not args:
-        return _m._box(np.array(_vec(ax.get_prop("XLim")) + _vec(ax.get_prop("YLim"))).reshape((4, 1)))
+        v = _vec(ax.get_prop("XLim")) + _vec(ax.get_prop("YLim")) + (_vec(ax.get_prop("ZLim")) if ax.is3d() else [])
+        return _m._box(np.array(v).reshape((len(v), 1)))
     for a in args:
         if _m._istext(a):
             t = _m._text(a).lower()
@@ -2936,7 +3607,16 @@ def axis_(nargout, args):
                 # (MathWorks: "the same length for the data units along each axis", DataAspectRatio [1 1 1])
                 ax.props["DataAspectRatioMode"] = _m.Char("manual")
                 ax.props["DataAspectRatio"] = np.array([[1.0], [1.0], [1.0]])
+                if t == "equal":
+                    # (MathWorks' axis page: equal fixes the plot box's shape as it is, image leaves it automatic; in
+                    # 3-D equal also fits the limits to the data)
+                    if _m._text(ax.props["PlotBoxAspectRatioMode"]) != "manual":
+                        ax.props["PlotBoxAspectRatio"] = _colvec([1.0, 1.0, 1.0] if ax.is3d() else [1.0, 0.7899, 0.7899])
+                    ax.props["PlotBoxAspectRatioMode"] = _m.Char("manual")
+                    if ax.is3d():
+                        _axis_tight(ax)
                 if t == "image":
+                    ax.props["PlotBoxAspectRatioMode"] = _m.Char("auto")
                     # (MathWorks: axis image also "fit[s] the axes box tightly around the data": axis tight's limits,
                     # the image's half pixel past its first and last centre included, and the plot box, not the
                     # limits, takes their shape, _equal.  The limits were left at their stored [0 1] before, the
@@ -2953,17 +3633,23 @@ def axis_(nargout, args):
                 # ones), so data added later leaves them)
                 for k in ("XLimMode", "YLimMode") + (("ZLimMode",) if ax.is3d() else ()):
                     ax.set_prop(k, _m.Char("manual"))
-            elif t in ("auto", "normal", "fill"):
-                # (all three axes: MathWorks' axis auto makes every limit automatic and tick-aligned, z too after
-                # axis tight manual on a 3-D plot)
-                for k in ("XLim", "YLim", "ZLim"):
-                    ax.props[k[0] + "LimitMethod"] = _m.Char("tickaligned")
-                    for b in _linked(ax, k):
-                        b.props[k[0] + "LimitMethod"] = _m.Char("tickaligned")
-                    ax.set_prop(k + "Mode", _m.Char("auto"))
+            elif t in ("normal", "fill"):
+                # (the automatic shapes; the limits as they are)
                 ax.props["DataAspectRatioMode"] = _m.Char("auto")
-                if t != "auto":
-                    ax.props["PlotBoxAspectRatioMode"] = _m.Char("auto")
+                ax.props["PlotBoxAspectRatioMode"] = _m.Char("auto")
+            elif t in ("tickaligned", "padded") or t[:4] == "auto" and set(t[4:].strip()) <= set("xyz"):
+                # (axis auto: all three axes' limits automatic and tick-aligned, z too after axis tight manual on a
+                # 3-D plot; axis 'auto x': those named; the aspect ratios as they are)
+                method = "padded" if t == "padded" else "tickaligned"
+                for k in ("XLim", "YLim", "ZLim"):
+                    if t[:4] == "auto" and t[4:].strip() and k[0].lower() not in t[4:]:
+                        continue
+                    for b in [ax] + _linked(ax, k):
+                        b.props[k[0] + "LimitMethod"] = _m.Char(method)
+                    ax.set_prop(k + "Mode", _m.Char("auto"))
+            elif t == "vis3d":
+                if ax.is3d():
+                    ax.props["PlotBoxAspectRatioMode"] = _m.Char("manual")
             elif t == "off":
                 ax.props["Visible"] = _m.Char("off")
             elif t == "on":
@@ -2972,12 +3658,18 @@ def axis_(nargout, args):
                 ax.props["YDir"] = _m.Char("reverse")
             elif t == "xy":
                 ax.props["YDir"] = _m.Char("normal")
+            else:
+                raise _m._err("axis: unknown option '%s'." % _m._text(a))
         else:
             v = _vec(a)
+            if len(v) not in (4, 6, 8):
+                raise _m._err("axis: the limits are a vector of 4, 6 or 8 elements.")
             ax.mset("XLim", _colvec(v[0:2]))
             ax.mset("YLim", _colvec(v[2:4]))
             if len(v) >= 6:
                 ax.mset("ZLim", _colvec(v[4:6]))
+            if len(v) == 8:
+                ax.mset("CLim", _colvec(v[6:8]))
     ax.touch()
 
 
@@ -3048,7 +3740,7 @@ def text_(nargout, args):
 
 def _constline(axis):
     def g(nargout, args):
-        ax = gca()
+        ax, args = _axes_arg(args)
         pos, props = _split_props(args, 1)
         spec = _m._text(pos[1]) if len(pos) > 1 and _m._istext(pos[1]) else None
         label = _m._text(pos[2]) if len(pos) > 2 and _m._istext(pos[2]) else ""
@@ -3131,16 +3823,21 @@ def set_(nargout, args):
 @_fn("get")
 def get_(nargout, args):
     objs = _m._handles(args[0])
+    if not objs:
+        return np.zeros((0, 0)) if nargout else _m.NOVAL
     if len(args) == 1:
-        if len(objs) != 1:
-            raise _m._err("get of several objects needs a property name.")
-        o = objs[0]
-        keys = sorted(o.props)
-        return _m._struct1({k: o.mget(k) for k in keys})
+        for o in objs:
+            o.check_valid()
+        if len(set(type(o) for o in objs)) > 1:
+            raise _m._err("get of objects of different types needs a property name.", "MATLAB:hg:InvalidGetOfDifferentTypes")
+        # (every object the same fields: a property set on one that isn't modeled is empty for the others)
+        keys = sorted(set(k for o in objs for k in o.props) | {"Type", "Parent", "Children"})
+        a = [{k: o.mget(k) if k in o.props or k in ("Type", "Parent", "Children") else np.zeros((0, 0)) for k in keys} for o in objs]
+        return _m.Struct(a, (len(objs), 1), keys)
     names = args[1]
     if type(names) is _m.Cell:
         ns = [_m._text(e) for e in names.a]
-        items = [o.mget(n) for o in objs for n in ns]
+        items = [o.mget(n) for n in ns for o in objs]
         return _m.Cell(items, (len(objs), len(ns)))
     n = _m._text(names)
     if len(objs) == 1:
@@ -3148,24 +3845,43 @@ def get_(nargout, args):
     return _m.Cell([o.mget(n) for o in objs], (len(objs), 1))
 
 
-def _valid(nargout, args):
-    v = args[0]
-    if isinstance(v, GObj):
-        return v.valid
-    if type(v) is _m.HandleArr:
-        return _m._box(np.array([x.valid for x in v.a], dtype=bool).reshape(_m._stored(v.shape)))
-    if _m._isnumlike(v):
-        return _m._box(np.zeros(_m._arr(v).shape, dtype=bool))
-    return False
+def _valid(typed):
+    def g(nargout, args):
+        """whether each element is a graphics object that still exists (of the type given); a number is one when it is
+        an open figure's"""
+        if not args:
+            raise _m._err("Not enough input arguments.")
+        if len(args) > (2 if typed else 1):
+            raise _m._err("Too many input arguments.")
+        t = _m._text(args[1]).lower() if len(args) > 1 else None
+        is_a = lambda o: isinstance(o, GObj) and o.valid and (t is None or o.TYPE == t)
+        v = args[0]
+        if isinstance(v, GObj):
+            return is_a(v)
+        if type(v) is _m.HandleArr:
+            return _m._box(np.array([is_a(x) for x in v.a], dtype=bool).reshape(_m._stored(v.shape)))
+        if _m._isnumlike(v) and not _m._istext(v):
+            nums = set(f.props["Number"] for f in _state["figs"] if _m._text(f.props["IntegerHandle"]) == "on") if t in (None, "figure") else set()
+            a = _m._farr(v)
+            return _m._box(np.array([x in nums for x in a.reshape(-1).tolist()], dtype=bool).reshape(a.shape))
+        return False
+    return g
 
 
-_FUNCS["isgraphics"] = _valid
-_FUNCS["ishandle"] = _valid
-_FUNCS["ishghandle"] = _valid
+_FUNCS["isgraphics"] = _valid(True)
+_FUNCS["ishandle"] = _valid(False)
+_FUNCS["ishghandle"] = _valid(True)
 
 
-@_fn("drawnow", "shg", "refresh")
+@_fn("drawnow", "refresh")
 def drawnow_(nargout, args):
+    flush()
+
+
+@_fn("shg")
+def shg_(nargout, args):
+    """shg: the current figure made visible, in front"""
+    gcf().mset("Visible", _m.Char("on"))
     flush()
 
 
@@ -3291,22 +4007,36 @@ def axes_(nargout, args):
     """axes: new axes filling the figure (or at 'Position'); axes(ax): make ax current"""
     if args and isinstance(args[0], Axes):
         ax = args[0]
+        ax.check_valid()
         f = ax.figure()
-        _state["fig"] = f
+        f.mset("Visible", _m.Char("on"))
+        _select(f)
         f.current_axes = ax
+        # (in front of the figure's other objects)
+        f.children.remove(ax)
+        f.children.append(ax)
         return ax
-    f = gcf()
-    if args and isinstance(args[0], Figure):
-        f = args[0]
-        _state["fig"] = f
-        args = args[1:]
+    args = list(args)
+    f = None
+    if args and isinstance(args[0], (Figure, TiledLayout)):
+        f = args.pop(0)
+    for i in range(0, len(args) - 1, 2):
+        if _m._istext(args[i]) and _m._text(args[i]).lower() == "parent" and isinstance(args[i + 1], (Figure, TiledLayout)):
+            f = args[i + 1]
+            del args[i:i + 2]
+            break
+    if f is not None:
+        f.check_valid()
+        f = _select(f.parent if isinstance(f, TiledLayout) else f)
+    f = f or gcf()
     ax = Axes(f)
     f.current_axes = ax
-    for i in range(0, len(args) - 1, 2):
-        name = _m._text(args[i])
-        if name.lower() in ("position", "outerposition", "innerposition"):
-            ax.manual_pos = _vec(args[i + 1])
-        ax.mset(name, args[i + 1])
+    # (Units first: the position is in them)
+    pairs = [(_m._text(args[i]), args[i + 1]) for i in range(0, len(args) - 1, 2)]
+    for name, v in sorted(pairs, key=lambda p: p[0].lower() != "units"):
+        if name.lower() == "outerposition":
+            ax.manual_pos = _vec(v)
+        ax.mset(name, v)
     return ax
 
 
@@ -3316,9 +4046,12 @@ def colororder_(nargout, args):
     target = None
     if args and isinstance(args[0], (Axes, Figure)):
         target, args = args[0], args[1:]
-    ax = target if isinstance(target, Axes) else gca()
     if not args:
-        return _m.cp(ax.props["ColorOrder"])
+        ax = target if isinstance(target, Axes) else _current_axes(target) if target is not None else gca()
+        f = target if ax is None else None
+        M = ax.props["ColorOrder"] if ax is not None else getattr(f, "color_order", None)
+        return _m.cp(M) if M is not None else np.array(COLOR_ORDER).T.copy()
+    ax = target
     v = args[0]
     if _m._istext(v) or type(v) in (_m.StrArr, _m.Cell):
         names = [_m._text(v)] if _m._istext(v) else [_m._text(e) if type(v) is _m.Cell else e for e in v.a]
@@ -3329,17 +4062,15 @@ def colororder_(nargout, args):
     else:
         rows = [tuple(r) for r in _m._mat(v).tolist()]
     M = np.array([[float(c) for c in r] for r in rows]).T.copy()
-    axes = [c for c in target.children if isinstance(c, Axes)] if isinstance(target, Figure) else [ax]
+    if not isinstance(target, Axes):
+        # (the figure's: its axes', those it has and those made later)
+        f = target if target is not None else gcf()
+        axes = [c for c in f.children if isinstance(c, Axes)]
+        f.color_order = M
+    else:
+        axes = [ax]
     for a in axes:
-        a.props["ColorOrder"] = M
-        # (lines already drawn take the new colors, in order)
-        k = 0
-        for c in a.children:
-            if isinstance(c, (Line, Bar, Scatter, Area)) and not isinstance(c, Histogram):
-                col = rows[k % len(rows)]
-                c.props["Color" if isinstance(c, Line) else ("CData" if isinstance(c, Scatter) else "FaceColor")] = _rgb_value(col)
-                k += 1
-        a.touch()
+        a.mset("ColorOrder", M)
 
 
 @_fn("findobj")
@@ -3356,7 +4087,7 @@ def findobj_(nargout, args):
     seen = set()
 
     def walk(o):
-        if id(o) in seen or not getattr(o, "valid", True):
+        if id(o) in seen or not o.shown_handle():
             return
         seen.add(id(o))
         ok = True
@@ -3455,6 +4186,7 @@ def quiver_(nargout, args):
         d = _m._dims(U)
         xs = [float(k // d[0] + 1) for k in range(len(u))]
         ys = [float(k % d[0] + 1) for k in range(len(u))]
+    k = 1.0
     if scale:
         # (MATLAB documents that the arrows are scaled not to overlap, by
         # AutoScaleFactor 0.9; how is Sagebrush's: the longest arrow as long as
@@ -3467,12 +4199,11 @@ def quiver_(nargout, args):
         lengths = [math.hypot(a / dx, b / dy) for a, b in zip(u, v) if a == a and b == b]
         big = max(lengths) if lengths else 0.0
         k = scale / big if big > 0 else 1.0
-        u = [a * k for a in u]
-        v = [b * k for b in v]
     ax.newplot()
     color, ls, marker = _linespec(spec) if spec else (None, None, None)
     q = Quiver(ax, XData=_colvec(xs), YData=_colvec(ys), UData=_colvec(u), VData=_colvec(v),
                Color=_rgb_value(color or ax.next_color()), LineStyle=_m.Char(ls or "-"))
+    q.scale = k
     _apply(q, props)
     return q
 
@@ -3621,7 +4352,7 @@ def render(fig):
     mfig = plt.Figure(figsize=(pos[2] / 100, pos[3] / 100))
     axes = [a for a in fig.children if isinstance(a, Axes) and a.valid]
     for ax in axes:
-        if ax.grid is not None:
+        if ax.grid is not None and not getattr(ax, "manual_pos", None):
             m, n, ps = ax.grid
             if len(ps) == 1:
                 max_ = mfig.add_subplot(m, n, ps[0])
@@ -3631,7 +4362,11 @@ def render(fig):
                 l = min(c[1] for c in cells)
                 b = max(c[2] for c in cells)
                 r = max(c[3] for c in cells)
-                max_ = mfig.add_axes([l + 0.08 * (r - l), 1 - b + 0.1 * (b - t), 0.84 * (r - l), 0.8 * (b - t)])
+                h = 0.8 * (b - t)
+                if t == 0 and getattr(fig, "suptitle", None):
+                    # (room above the top row for the figure's or the layout's title)
+                    h = max(0.5 * h, h - 0.06)
+                max_ = mfig.add_axes([l + 0.08 * (r - l), 1 - b + 0.1 * (b - t), 0.84 * (r - l), h])
         elif getattr(ax, "manual_pos", None) and len(ax.manual_pos) == 4:
             max_ = mfig.add_axes(list(ax.manual_pos))
         else:
@@ -3646,7 +4381,7 @@ def render(fig):
             _draw_axes(ax, max_, mfig)
     if getattr(fig, "suptitle", None):
         mfig._markup = _mtex.MARKUP
-        mfig.suptitle(fig.suptitle)
+        mfig.suptitle(_tex(fig.suptitle, _text_value(fig.suptitle.props["String"])))
     return mfig
 
 
@@ -3697,13 +4432,11 @@ def _draw_axes(ax, mx, mfig):
     # (YDir reverse, as images have: drawn with y negated, the ticks relabeled)
     global _FLIP
     _FLIP = _m._text(ax.props["YDir"]) == "reverse"
-    labels = set()
-    if ax.legend is not None:
-        labels = set(id(c) for c in getattr(ax.legend, "items", []))
+    labels = _legend_labels(ax)
     for c in ax.children:
         if not c.valid or _m._text(c.props.get("Visible", _m.Char("on"))) == "off":
             continue
-        label = _tex(ax.legend, _m._text(c.props.get("DisplayName", _m.Char("")))) if id(c) in labels else None
+        label = labels.get(id(c))
         if isinstance(c, Histogram):
             e = _vec(c.props["BinEdges"])
             v = _vec(c.props["Values"])
@@ -3828,13 +4561,29 @@ def _draw_axes(ax, mx, mfig):
         _plot_box(mx, ax, xl, yl)
     if _m._text(ax.props["Visible"]) == "off":
         mx.axis("off")
-    if ax.legend is not None and _m._text(ax.legend.props["Visible"]) == "on":
-        mx.legend(loc=_LOC.get(_m._text(ax.legend.props["Location"]).lower(), "upper right"))
+    if ax.legend is not None and _m._text(ax.legend.props["Visible"]) == "on" and ax.legend.shown():
+        _draw_legend(ax.legend, mx)
     if ax.colorbar is not None and _m._text(ax.colorbar.props.get("Visible", _m.Char("on"))) == "on":
         # (the shim puts the bar just right of the axes' 82%: room left for its tick labels)
         fx, fy, fw, fh = mx._rect
         mx._rect = (fx, fy, fw * 0.92, fh)
-        mfig.colorbar(_ColorbarBands(cmap, clim), ax=mx)
+        _draw_colorbar(ax.colorbar, cmap, clim, mx, mfig)
+
+
+def _draw_legend(lg, mx):
+    t = lg.props["Title"]
+    title = _tex(t, _text_value(t.props["String"])) if t is not None else ""
+    mx._opts["legend_frame"] = _m._text(lg.props["Box"]) == "on"
+    mx.legend(loc=_LOC.get(_m._text(lg.props["Location"]).lower(), "upper right"), **({"title": title} if title else {}))
+
+
+def _draw_colorbar(cb, cmap, clim, mx, mfig):
+    bar = mfig.colorbar(_ColorbarBands(cmap, clim), ax=mx)
+    t = cb.props["Label"]
+    if t is not None and _text_value(t.props["String"]):
+        bar.set_label(_tex(t, _text_value(t.props["String"])))
+    if _m._text(cb.props["Direction"]) == "reverse":
+        bar.ax.invert_yaxis()
 
 
 class _ColorbarBands:
@@ -4092,6 +4841,7 @@ def _draw_quiver(c, mx, label):
     for x, y, u, v in zip(_vec(c.props["XData"]), _vec(c.props["YData"]), _vec(c.props["UData"]), _vec(c.props["VData"])):
         if u != u or v != v:
             continue
+        u, v = u * c.scale, v * c.scale
         x2, y2 = x + u, y + v
         sx += [x, x2, None]
         sy += [_fy(y), _fy(y2), None]
@@ -4555,13 +5305,12 @@ def _draw_axes3d(ax, mx, mfig, cmap, clim):
     if faces:
         mx._add(_Faces([f[1:] for f in faces]))
     # (the legend's entries, in the children's order, as in 2-D)
-    shown = set()
-    if ax.legend is not None and _m._text(ax.legend.props["Visible"]) == "on":
-        shown = set(id(c) for c in getattr(ax.legend, "items", []))
+    shown = ax.legend is not None and _m._text(ax.legend.props["Visible"]) == "on" and bool(ax.legend.shown())
+    labels = _legend_labels(ax)
     for c in ax.children:
         if not c.valid or _m._text(c.props.get("Visible", _m.Char("on"))) == "off":
             continue
-        label = _tex(ax.legend, _m._text(c.props.get("DisplayName", _m.Char("")))) if id(c) in shown else None
+        label = labels.get(id(c))
         if isinstance(c, (Surface, Patch)):
             if label:
                 mx._add(_LegendSwatch(label, *_surface_swatch(c, cmap, clim)))
@@ -4646,11 +5395,11 @@ def _draw_axes3d(ax, mx, mfig, cmap, clim):
     mx.axis("off")
     _set_title(ax, mx)
     if shown:
-        mx.legend(loc=_LOC.get(_m._text(ax.legend.props["Location"]).lower(), "upper right"))
+        _draw_legend(ax.legend, mx)
     if ax.colorbar is not None and _m._text(ax.colorbar.props.get("Visible", _m.Char("on"))) == "on":
         fx, fy, fw, fh = mx._rect
         mx._rect = (fx, fy, fw * 0.92, fh)
-        mfig.colorbar(_ColorbarBands(cmap, clim), ax=mx)
+        _draw_colorbar(ax.colorbar, cmap, clim, mx, mfig)
 
 
 # ------------------------------------------------------------------ the figure as shown: SVG, and a 3-D scene
@@ -5141,60 +5890,154 @@ class TiledLayout(GObj):
 
     def defaults(self):
         return {"GridSize": np.array([[1.0], [1.0]]), "TileSpacing": _m.Char("loose"), "Padding": _m.Char("loose"),
-                "Title": None, "XLabel": None, "YLabel": None}
+                "Title": None, "Subtitle": None, "XLabel": None, "YLabel": None, "TileIndexing": _m.Char("rowmajor")}
 
     def get_prop(self, k):
         if k == "Title":
-            return self.figure().__dict__.setdefault("_tl_title", Text(None))
+            # (drawn over the tiles, as sgtitle's)
+            f = self.figure()
+            if not isinstance(getattr(f, "suptitle", None), Text):
+                f.suptitle = Text(None)
+                f.suptitle.parent = f
+            return f.suptitle
+        if k in ("XLabel", "YLabel", "Subtitle"):
+            raise _m._err("A tiled layout's %s is not supported yet." % k)
         return self.props[k]
+
+    def set_prop(self, k, value):
+        if k == "Title":
+            t = self.get_prop(k)
+            if isinstance(value, Text):
+                t.props.update(value.props)
+            else:
+                t.props["String"] = value
+            return
+        if k in ("TileSpacing", "Padding"):
+            t = _m._text(value).lower() if _m._istext(value) else ""
+            # (Padding 'normal' and 'none' are the earlier names of 'loose' and 'tight')
+            t = {"normal": "loose", "none": "tight" if k == "Padding" else "none"}.get(t, t)
+            if t not in ("loose", "compact", "tight") + (("none",) if k == "TileSpacing" else ()):
+                raise _m._err("%s must be 'loose', 'compact' or 'tight'%s." % (k, ", or 'none'" if k == "TileSpacing" else ""))
+            value = _m.Char(t)
+        self.props[k] = value
 
 
 @_fn("tiledlayout")
 def tiledlayout_(nargout, args):
-    f = gcf()
+    """tiledlayout(m, n), tiledlayout('flow') and tiledlayout(fig, ...), with properties"""
+    args = list(args)
+    f = args.pop(0) if args and isinstance(args[0], Figure) else gcf()
+    f.check_valid()
+    pos = []
+    while args and not _m._istext(args[0]):
+        pos.append(args.pop(0))
+    flow = not pos and "flow"
+    if args and not pos and _m._istext(args[0]) and _m._text(args[0]).lower() in ("flow", "vertical", "horizontal"):
+        flow = _m._text(args.pop(0)).lower()
+    if len(args) % 2:
+        raise _m._err("tiledlayout: properties are given as pairs of a name and a value.")
+    size = [v for a in pos for v in _vec(a)]
+    if not flow and (len(size) != 2 or not all(v == math.floor(v) and v >= 1 for v in size)):
+        raise _m._err("tiledlayout: the numbers of rows and columns must be positive integers.")
+    m, n = (int(v) for v in size) if not flow else (1, 1)
+    t = TiledLayout(None)
+    t.parent = f
+    _apply(t, {_m._text(args[i]): args[i + 1] for i in range(0, len(args), 2)})
     for c in list(f.children):
         c.delete()
-    pos = [a for a in args if not _m._istext(a)]
-    if len(pos) >= 2:
-        m, n = int(_f(pos[0])), int(_f(pos[1]))
-        flow = False
-    elif len(pos) == 1 and _m._numel(pos[0]) == 2:
-        m, n = [int(v) for v in _vec(pos[0])]
-        flow = False
-    else:
-        m, n = 1, 1
-        flow = True
-    t = TiledLayout(None, GridSize=_colvec([m, n]))
-    t.parent = f
-    f.tiles = {"m": m, "n": n, "next": 0, "flow": flow, "layout": t}
+    f.__dict__.pop("suptitle", None)
+    old = (getattr(f, "tiles", None) or {}).get("layout")
+    if old is not None:
+        _invalidate(old)
+    t.props["GridSize"] = _colvec([m, n])
+    f.tiles = {"m": m, "n": n, "flow": flow, "layout": t}
     f.current_axes = None
     return t
 
 
+def _tile_cells(n, k, r, c):
+    """the tiles an r-by-c span with its top left at tile k covers in a grid of n columns; None past the right edge"""
+    col = (k - 1) % n
+    return None if col + c > n else [k + i * n + j for i in range(r) for j in range(c)]
+
+
+def _first_fit(m, n, used, r, c):
+    k = 1
+    while m is None or k <= m * n:
+        t = _tile_cells(n, k, r, c)
+        if t is not None and (m is None or t[-1] <= m * n) and not used & set(t):
+            return k, t
+        k += 1
+    return None, None
+
+
 @_fn("nexttile")
 def nexttile_(nargout, args):
-    f = gcf()
-    tl = getattr(f, "tiles", None)
-    if tl is None:
-        tiledlayout_(0, [])
-        tl = f.tiles
-    if args and not _m._istext(args[0]):
-        k = int(_f(args[0]))
+    """nexttile, nexttile(k), nexttile([r c]), nexttile(k, [r c]) and nexttile(layout, ...): the axes of the next empty
+    tile, or of the tile given, over r-by-c tiles"""
+    args = list(args)
+    if args and isinstance(args[0], TiledLayout):
+        args[0].check_valid()
+        f = args.pop(0).parent
     else:
-        tl["next"] += 1
-        k = tl["next"]
-    if tl["flow"]:
-        # (a flow layout grows to fit: about square)
-        total = max(k, tl["next"])
-        n = int(math.ceil(math.sqrt(total)))
-        m = int(math.ceil(total / n))
-        if (m, n) != (tl["m"], tl["n"]):
-            for ax in f.children:
-                if isinstance(ax, Axes) and ax.grid is not None:
-                    p = ax.grid[2][0]
-                    ax.grid = (m, n, [p])
+        f = gcf()
+    if getattr(f, "tiles", None) is None:
+        tiledlayout_(0, [f])
+    tl = f.tiles
+    k, r, c = None, 1, 1
+    for a in args:
+        v = _vec(a) if _m._isnumlike(a) and not _m._istext(a) else []
+        if len(v) not in (1, 2) or not all(t == math.floor(t) and t >= 1 for t in v):
+            raise _m._err("nexttile: a tile is a positive integer, and a span two of them.")
+        if len(v) == 1 and k is None:
+            k = int(v[0])
+        else:
+            r, c = (int(t) for t in v) if len(v) == 2 else (r, c)
+    here = [a for a in f.children if isinstance(a, Axes) and a.valid and a.grid is not None]
+    if tl["flow"] and k is None:
+        # (a flow layout grows to fit, about square, its axes placed again in turn)
+        for a in here:
+            a.span = getattr(a, "span", (1, 1))
+        spans = [a.span for a in here] + [(r, c)]
+        total = sum(p * q for p, q in spans)
+        # (a vertical one is a column of tiles, a horizontal one a row)
+        n = max([{"flow": int(math.ceil(math.sqrt(total))), "vertical": 1, "horizontal": sum(q for _, q in spans)}[tl["flow"]]] + [q for _, q in spans])
+        used, cells = set(), []
+        for p, q in spans:
+            cells.append(_first_fit(None, n, used, p, q)[1])
+            used |= set(cells[-1])
+        m = (max(used) + n - 1) // n
+        for a, t in zip(here, cells):
+            a.grid = (m, n, tuple(t))
+        t = cells[-1]
+        tl["m"], tl["n"] = m, n
+    else:
+        m, n = tl["m"], tl["n"]
+        if tl["flow"] and k > m * n:
+            n = max(n, int(math.ceil(math.sqrt(k))))
+            m = int(math.ceil(k / n))
+            for a in here:
+                a.grid = (m, n, tuple(a.grid[2]))
             tl["m"], tl["n"] = m, n
-    return subplot_(1, [float(tl["m"]), float(tl["n"]), float(k)])
+        if k is None:
+            k, t = _first_fit(m, n, set(q for a in here for q in a.grid[2]), r, c)
+            if k is None:
+                raise _m._err("nexttile: there is no empty tile left in the layout.")
+        else:
+            t = _tile_cells(n, k, r, c)
+            if t is None or t[-1] > m * n:
+                raise _m._err("nexttile: tile %d is outside the layout." % k)
+            # (the axes at that tile, whatever its span, when none is given)
+            if len(args) == 1:
+                at = next((a for a in here if min(a.grid[2]) == k), None)
+                if at is not None:
+                    f.current_axes = at
+                    return at
+    tl["layout"].props["GridSize"] = _colvec([m, n])
+    _select(f)
+    ax = subplot_(1, [float(m), float(n), _colvec(t)])
+    ax.span = (r, c)
+    return ax
 
 
 @_fn("peaks")
