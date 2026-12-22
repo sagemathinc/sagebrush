@@ -1673,6 +1673,8 @@ def _lazy(module, name):
             from .apply import ENTRIES
         elif module == "graphics":
             from .graphics import ENTRIES
+        elif module == "plots":
+            from .plots import ENTRIES
         elif module == "pretty":
             from .pretty import ENTRIES
         elif module == "models":
@@ -1778,15 +1780,15 @@ curve_g = _lazy("graphics", "curve")
 hist_g = _lazy("graphics", "hist")
 barplot_g = _lazy("graphics", "barplot")
 boxplot_g = _lazy("graphics", "boxplot")
-legend_g = _lazy("graphics", "legend")
+legend_g = _lazy("plots", "legend")
 layout_g = _lazy("graphics", "layout")
-matplot_g = _lazy("graphics", "matplot")
-matlines_g = _lazy("graphics", "matlines")
-matpoints_g = _lazy("graphics", "matpoints")
-ppoints_g = _lazy("graphics", "ppoints")
-qqnorm_g = _lazy("graphics", "qqnorm")
-qqline_g = _lazy("graphics", "qqline")
-qqplot_g = _lazy("graphics", "qqplot")
+matplot_g = _lazy("plots", "matplot")
+matlines_g = _lazy("plots", "matlines")
+matpoints_g = _lazy("plots", "matpoints")
+ppoints_g = _lazy("plots", "ppoints")
+qqnorm_g = _lazy("plots", "qqnorm")
+qqline_g = _lazy("plots", "qqline")
+qqplot_g = _lazy("plots", "qqplot")
 # (first-hour fh-097: readcsv.py, loaded at the first call; text = only, design §9)
 read_csv_ = _lazy("readcsv", "read.csv")
 # (aggregate(), in rill-more)

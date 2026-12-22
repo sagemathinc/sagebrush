@@ -241,16 +241,17 @@ The routing lands in A1's first PR, with the first `lib/_rill/` source, so later
   | `_rill/dplyr/**`, `_rill/tibble.py` | `rill-dplyr` |
   | the dataset payload, `_rill/data/**` | `rill-data` |
   | base graphics, `_rill/graphics.py` | `rill-graphics` |
+  | legends, matrix, factor, table, formula and quantile plots, `_rill/plots.py` | `rill-plots` |
   | any other `_rill/**` | `rill-more` |
 
-- **Offline ownership.** `web/offline-inventory.mts` `MODES` gains `{ id: "rill", title: "R (Rill)", prefix: "rill", needs: ["python"] }`. Because every Rill group is named with the `rill-` prefix, the Rill item owns all six, and none falls into "Other Python modules". If a measured start closure turns out to import scientific modules, `needs` names them, and the PR says why.
+- **Offline ownership.** `web/offline-inventory.mts` `MODES` gains `{ id: "rill", title: "R (Rill)", prefix: "rill", needs: ["python"] }`. Because every Rill group is named with the `rill-` prefix, the Rill item owns all seven, and none falls into "Other Python modules". If a measured start closure turns out to import scientific modules, `needs` names them, and the PR says why.
 
 ### 6.2 Budget rows and markers
 
 - **New bundles.** A genuinely new measured bundle is authorized by its new `budgets.json` row. Only rows that are actually measured are added:
   - `rill.src` and `rill.pre` (the start is precompiled);
   - `rill-more.src`, plus `.pre` only if the build makes one; it doesn't for files no start compiles;
-  - later each family's `.src` (`rill-ggplot2`, `rill-dplyr`, `rill-data`, `rill-graphics`).
+  - later each family's `.src` (`rill-ggplot2`, `rill-dplyr`, `rill-data`, `rill-graphics`, `rill-plots`).
 - **Growth of existing rows** (the CLI's `lib.gen.js` and `pyjs.cjs`, the TypeScript wiring, and every later increment to a Rill row) is authorized by tight `.growth` markers. They are measured with the exact pull_request gate (Node 24.22.3, bun 1.4.4, equal-length paths) against current master.
 
 ### 6.3 The CLI pays from A1, so it is measured and kept lazy
@@ -260,7 +261,7 @@ The plain words say "in the browser, other modes pay nothing", and that limit to
 - **Plan:** extend `scripts/lazy-lib.mjs` from one shared gzip blob (pathlib's, today) to **keyed family blobs**:
   - one for pathlib, as now;
   - one for Rill's start files;
-  - one each for `rill-more`, `rill-ggplot2`, `rill-dplyr`, `rill-data` and `rill-graphics`.
+  - one each for `rill-more`, `rill-ggplot2`, `rill-dplyr`, `rill-data`, `rill-graphics` and `rill-plots`.
 - **Effect:** each blob is decoded only by the first import of a module in it. A pathlib import then never decodes Rill, and a Python or Sage start never decodes any Rill blob; they pay only the installed bytes.
 - **When:** this goes in A1, with the CLI's lazy-module guard (`web/test-cli-lazy-lib.mjs`) extended to the new families. If the measured cost of the single-blob approach is accepted instead, A1 says so with the numbers.
 

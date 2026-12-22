@@ -33,7 +33,7 @@ writeFileSync(preload, `
 const zlib = require("zlib");
 const fs = require("fs");
 const orig = zlib.gunzipSync;
-const seen = { coeffpoly: 0, coeffpolyNames: null, lazy: 0, lazyNames: null, eagerNames: null, rill: 0, rillNames: null, datasets: 0, datasetsNames: null, dplyr: 0, dplyrNames: null, data: 0, dataNames: null, graphics: 0, graphicsNames: null, sprig: 0, sprigNames: null };
+const seen = { coeffpoly: 0, coeffpolyNames: null, lazy: 0, lazyNames: null, eagerNames: null, rill: 0, rillNames: null, datasets: 0, datasetsNames: null, dplyr: 0, dplyrNames: null, data: 0, dataNames: null, graphics: 0, graphicsNames: null, plots: 0, plotsNames: null, sprig: 0, sprigNames: null };
 zlib.gunzipSync = function (...a) {
   const out = orig.apply(this, a);
   try {
@@ -46,6 +46,7 @@ zlib.gunzipSync = function (...a) {
     else if (t.startsWith("{") && t.includes('"_rill/dplyr/__init__.py":')) { seen.dplyr++; seen.dplyrNames = Object.keys(JSON.parse(t)); }
     else if (t.startsWith("{") && t.includes('"_rill/data/__init__.py":')) { seen.data++; seen.dataNames = Object.keys(JSON.parse(t)); }
     else if (t.startsWith("{") && t.includes('"_rill/graphics.py":')) { seen.graphics++; seen.graphicsNames = Object.keys(JSON.parse(t)); }
+    else if (t.startsWith("{") && t.includes('"_rill/plots.py":')) { seen.plots++; seen.plotsNames = Object.keys(JSON.parse(t)); }
     else if (t.startsWith("{") && t.includes('"_sprig/__init__.py":')) { seen.sprig++; seen.sprigNames = Object.keys(JSON.parse(t)); }
   } catch {}
   return out;
@@ -105,6 +106,12 @@ try {
   check(graphics.stdout === "[1] 1 1\n[1] 1\n" && graphics.seen.graphics === 1 && graphics.seen.datasets === 0 &&
     JSON.stringify(graphics.seen.graphicsNames) === JSON.stringify(["_rill/graphics.py"]),
     `par(): runs and decodes the rill-graphics family once, graphics.py only (${JSON.stringify(graphics.stdout)}, ${graphics.seen.graphics}, rill-more ${graphics.seen.datasets})`);
+  check(graphics.seen.plots === 0, "par(): the rill-plots family stays undecoded");
+  // (the first legend(), matplot(), plot method or quantile plot decodes rill-plots once, only plots.py; ppoints() draws nothing)
+  const plots = run(["--rill", "-c", "ppoints(2); ppoints(1)"]);
+  check(plots.stdout === "[1] 0.2777778 0.7222222\n[1] 0.5\n" && plots.seen.plots === 1 && plots.seen.datasets === 0 &&
+    JSON.stringify(plots.seen.plotsNames) === JSON.stringify(["_rill/plots.py"]),
+    `ppoints(): runs and decodes the rill-plots family once, plots.py only (${JSON.stringify(plots.stdout)}, ${plots.seen.plots}, rill-more ${plots.seen.datasets})`);
   // (library(dplyr) decodes the rill-dplyr family once; a second library() and the verbs decode nothing more)
   const dplyr = run(["--rill", "-c", "suppressPackageStartupMessages(library(dplyr)); library(tibble); nrow(filter(data.frame(x = 1:3), x > 1))"]);
   check(dplyr.stdout === "[1] 2\n" && dplyr.seen.dplyr === 1 && dplyr.seen.rill === 1 && (dplyr.seen.dplyrNames ?? []).includes("_rill/tibble.py") &&
@@ -120,7 +127,7 @@ try {
   check(sprig.seen.sprig === 1 && sprig.seen.lazy === 0 && sprig.seen.rill === 0, `--sprig: Sprig's family decoded once, pathlib's and Rill's 0 times (${sprig.seen.sprig}, ${sprig.seen.lazy}, ${sprig.seen.rill})`);
   const sprigNames = sprig.seen.sprigNames ?? [];
   check(sprigNames.length > 0 && sprigNames.every((n) => familyOf(n) === "sprig"), `Sprig's blob holds only its family's files (${sprigNames.length}: ${sprigNames.join(", ")})`);
-  check(JSON.stringify(Object.keys(LAZY_FAMILIES)) === JSON.stringify(["magma-more", "rill-more", "rill-dplyr", "rill-data", "rill-graphics", "rill", "sprig"]), `the keyed families are the ones with files: ${Object.keys(LAZY_FAMILIES).join(", ")}`);
+  check(JSON.stringify(Object.keys(LAZY_FAMILIES)) === JSON.stringify(["magma-more", "rill-more", "rill-dplyr", "rill-data", "rill-graphics", "rill-plots", "rill", "sprig"]), `the keyed families are the ones with files: ${Object.keys(LAZY_FAMILIES).join(", ")}`);
   const one = run(["-c", "import pathlib; print(pathlib.Path('x').suffix == '')"]);
   check(one.stdout.trim() === "True" && one.seen.lazy === 1, `import pathlib: works, the lazy library decoded exactly once (${one.seen.lazy})`);
   const all = run(["-c", "import pathlib, glob, fnmatch, stat, ntpath, errno, genericpath, os; list(os.scandir('.')); list(os.walk('.')); import pathlib._os; print('all')"]);
