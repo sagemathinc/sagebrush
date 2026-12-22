@@ -33,6 +33,7 @@ export function pageSession(p: PageContext) {
     // version made from the head (this browser's local history, which no other device writes); every later one from
     // the page's base (index.html's "change"))
     p.historyQueue = [{ doc: p.nb.snapshot(), base: "head" }];
+    const store = p.nb.store;
     const hdb = await p.historyDbReady;
     if (!hdb) {
       p.ttUnavailable = "TimeTravel needs this browser's storage, which is not available here (a private window of some browsers?).";
@@ -42,7 +43,7 @@ export function pageSession(p: PageContext) {
     let NotebookHistory: any;
     try { ({ NotebookHistory, textHash: p.textHashFn } = await p.loadHistory()); } catch (e) { return console.warn("history:", e); }
     if (p.current.id !== id) return;
-    const h = new NotebookHistory(new p.IdbPatchStore(hdb, id));
+    const h = new NotebookHistory(new p.IdbPatchStore(hdb, id, { owner: () => store?.historyOwner?.() ?? null }));
     await h.init();
     if (p.current.id !== id) return h.close(); // another notebook opened meanwhile
     p.nbHistory = h;

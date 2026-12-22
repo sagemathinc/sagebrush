@@ -153,6 +153,12 @@ export class CocalcProjectStore {
     this.recorder = null;
     this.historyStatus?.(false);
   }
+  /** Whose a version made now is until it is in the project (web/notebook/stores.js UNSAVED); null: one never saved
+   *  there, a read-only view's or the placeholder's. */
+  historyOwner() {
+    if (!this.writes || this.runOnly || this.placeholderShown) return null;
+    return { project: this.session.projectId, account: this.session.account?.account_id ?? null };
+  }
   async sealHistory({ strict = false } = {}) {
     if (!this.historyReady) return;
     const unsaved = () => { if (strict) throw historyUnsaved(); };

@@ -24,6 +24,7 @@
 import { ENTRY_WRITES } from "./entry-boot.js";
 import { Drafts, idbKv } from "./drafts.js";
 import { sealHistories } from "./history-recorder.js";
+import { readUnsavedHistories } from "../notebook/stores.js";
 
 /** Whether this page is the per-project CoCalc entry. */
 export const isCocalcEntry = (doc = globalThis.document) => !!doc?.querySelector?.('meta[name="sagebrush-entry"][content="cocalc"]');
@@ -107,10 +108,12 @@ const SIGNED_OUT = "Signed out of Sagebrush on this computer. Your files stay in
  * the origin's drafts (with no store: the default, this origin's IndexedDB, web/cocalc/drafts.js); o.clearLocal() the
  * local history's deletion (default deleteLocalHistory); o.root the element the bar goes in; o.doc the document (for
  * createElement); o.path the open file's path in the project (for Open in CoCalc); o.onSignedOut() once signed out;
+ * o.files the project's files where history is kept in the project (none: sign-out looks for no other notebook's), and
+ * o.localHistory() what this browser alone may have of it;
  * o.onDownload() the open notebook's download (offered with the discard path; none: not offered)
  * @returns {el, destroy()}
  */
-export function trustBar({ session, store = null, drafts = null, clearLocal = () => deleteLocalHistory(), root, doc = globalThis.document, path = "", onSignedOut = () => {}, onDownload = null, flushEdits = null, lockEdits = () => {}, shared = null, historyInProject = false }) {
+export function trustBar({ session, store = null, drafts = null, clearLocal = () => deleteLocalHistory(), root, doc = globalThis.document, path = "", onSignedOut = () => {}, onDownload = null, flushEdits = null, lockEdits = () => {}, shared = null, historyInProject = false, files = null, localHistory = readUnsavedHistories }) {
   const el = doc.createElement("div");
   el.className = "sb-trust-bar";
   el.setAttribute?.("role", "region");
@@ -157,6 +160,7 @@ export function trustBar({ session, store = null, drafts = null, clearLocal = ()
   el.append(text, open, signOut, lapse, reconnect, download, discard, status);
   root.append(el);
 
+  const others = files ? { files, local: localHistory } : {};
   // (each button its own flag: a sign-out waiting on a save never keeps Reconnect from working)
   let signingOut = false, reconnecting = false, gone = false, lapsed = false, signedOut = false;
   // (signed out by another tab of the project: set at once on its event, before signedOutElsewhere's own wait)
@@ -261,7 +265,7 @@ export function trustBar({ session, store = null, drafts = null, clearLocal = ()
     let ended = false, stage = "start";
     try {
       // Save any history still in memory before the confirmed discard, that of notebooks left earlier included.
-      if (!session.lapsed && session.caps?.write !== false) await sealHistories(session, store);
+      if (!session.lapsed && session.caps?.write !== false) await sealHistories(session, store, others);
       // A timed-out seal may still be preparing a write, or history may open during cleanup.
       if (store?.writes) store.discardingHistory = true;
       // (the session marker first (web/cocalc/drafts.js): from then on no tab of this project keeps a draft, not even
@@ -372,8 +376,8 @@ export function trustBar({ session, store = null, drafts = null, clearLocal = ()
       //  (read-only here, say), sign-out is refused with the way out offered, before anything else is decided)
       if (await step(editsPending())) { pendingEdits = true; throw fault("UNSYNCED", "not everything is saved to CoCalc yet"); }
       if (store) await step(store.push());
-      // (the open notebook's history and, within the same limits, that of notebooks left earlier in this session)
-      await step(sealHistories(session, store, { strict: true }));
+      // (the open notebook's history and, within the same limits, that of notebooks left earlier or never opened)
+      await step(sealHistories(session, store, { strict: true, ...others }));
       if (outElsewhere) return;
       if (store) {
         stage = "clear";
