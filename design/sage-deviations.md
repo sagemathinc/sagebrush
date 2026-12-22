@@ -367,3 +367,51 @@ Ruling: December 19, 2026 (licensing). Black-box outputs of a GPL system go in t
 go in product code verbatim. The facts both texts share are pinned against Sage 10.10 by
 `sage-tests/test_latex_mathjax.sage`, and Sagebrush's own first line by the doctest of `LatexExamples` in
 `lib/_sage_expr.py`.
+
+## Negative powers modulo a polynomial over AA, QQbar and relative number fields
+
+`pow(f, -n, m)` is the inverse of $f^n$ modulo $m$. Over AA, QQbar and a
+relative number field, Sage 10.10 ignores the modulus when the exponent is negative and gives the fraction $1/f^n$. Sagebrush gives the inverse, and a ZeroDivisionError where $f$
+and $m$ have a common factor, since then no inverse exists.
+
+| Input, with `t = AA['t'].gen()` | Sage 10.10 | Sagebrush |
+|---|---|---|
+| `pow(t, -1, t^2 + 1)` | `1/t` | `-t` |
+| `pow(t, -2, t^2 + 1)` | `1/t^2` | `-1` |
+| `pow(t, -1, t)` | `1/t` | ZeroDivisionError |
+| `pow(t - 1, -1, t^2 - 1)` | `1/(t - 1)` | ZeroDivisionError |
+
+The proof is a multiplication: $t \cdot (-t) = 1 - (t^2 + 1)$, so $-t$ is the inverse of $t$ modulo $t^2 + 1$. A
+zero base raises ZeroDivisionError in both. Pinned by
+`test/sage-deviations.test.ts`.
+
+## Named constants read from strings
+
+`SR('golden_ratio')` and `SR('log2')` are constants, as in Sage, and Sagebrush writes them by their exact values.
+It refuses the constants that it can't compute yet, where it used to make a free variable of the name.
+
+| Input | Sage 10.10 | Sagebrush |
+|---|---|---|
+| `SR('golden_ratio')` | `golden_ratio` | `1/2*sqrt(5) + 1/2` |
+| `SR('log2')` | `log2` | `log(2)` |
+| `SR('catalan')`, and `khinchin`, `glaisher`, `twinprime`, `mertens` | the constant | NotImplementedError |
+
+The values are equal: the golden ratio is $(1 + \sqrt5)/2$. The numbers and equalities are pinned by
+`sage-tests/test_algebraic_conversions.sage`, and the texts by
+`test/sage-deviations.test.ts`. A name the user declared, as `var('catalan')`, stays that variable.
+
+## Integers from exact constants
+
+`Integer(x)` and `ZZ(x)` of a symbolic constant give an integer only when the constant is proved equal to it, and a
+TypeError otherwise, never a truncation. Sagebrush also proves equalities that Sage 10.10 refuses to look for, and it
+takes a number of another Python library (`decimal.Decimal`, `fractions.Fraction`, `mpmath.mpf`, `sympy.Integer`)
+when it equals an integer.
+
+| Input | Sage 10.10 | Sagebrush |
+|---|---|---|
+| `Integer((sqrt(2) + 1)^2 - 2*sqrt(2))` | TypeError | `3` |
+| `Integer(Decimal('2'))` | TypeError | `2` |
+| `Integer(Decimal('2.5'))`, `Integer(pi)` | TypeError | TypeError |
+
+The first row is exact: $(\sqrt2 + 1)^2 - 2\sqrt2 = 2 + 2\sqrt2 + 1 - 2\sqrt2 = 3$. Pinned by
+`test/sage-deviations.test.ts`, and the TypeErrors by `sage-tests/test_algebraic_conversions.sage`.

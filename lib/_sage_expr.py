@@ -294,12 +294,62 @@ def _to_s(v):
     return None
 
 
+# Sage's named constants that the engine has no symbol for: its string parser reads them as constants
+_NAMED_CONSTANTS = frozenset(("golden_ratio", "log2", "catalan", "khinchin", "glaisher", "twinprime", "mertens"))
+
+
+def _prime_logs(e):
+    """e with log(n) for each integer n > 1 (of at most 18 digits) written in
+    logarithms of primes, an equal value: (log(8)/log(2))^2 is then 9.
+
+    EXAMPLES::
+
+        sage: from _sage_expr import _prime_logs  # sagebrush only
+        sage: _prime_logs((log(8)/log(2))^2), _prime_logs(log(12))  # sagebrush only
+        (9, 2*log(2) + log(3))
+    """
+    import sage_all
+    d = {}
+    for n in set(_re.findall(r"\blog\((\d{1,18})\)", str(e))):
+        f = sage_all.factor(sage_all.Integer(n)) if int(n) > 1 else ()
+        if len(f) > 1 or any(k > 1 for _, k in f):
+            d[Expression(_call("parse", "log(%s)" % n)[0])] = sum(
+                int(k) * Expression(_call("parse", "log(%s)" % p)[0]) for p, k in f)
+    return e.subs(d) if d else e
+
+
+def _named_constants(e):
+    """A parsed e with Sage's named constants as their exact values, or
+    refused by name where there is no closed form here; never as free
+    variables.  A name the user declared, var('catalan'), is their variable.
+
+    EXAMPLES::
+
+        sage: SR('golden_ratio'), SR('log2')  # sagebrush only
+        (1/2*sqrt(5) + 1/2, log(2))
+        sage: SR('khinchin')  # sagebrush only
+        Traceback (most recent call last):
+        ...
+        NotImplementedError: the constant khinchin is not available in sagebrush yet (var('khinchin') makes a variable of that name)
+    """
+    found = _NAMED_CONSTANTS.intersection(e._names()).difference(_DECLARED_SYMBOLS)
+    for n in sorted(found):
+        if n == "golden_ratio":
+            value = (1 + Expression(_call("parse", "sqrt(5)")[0])) / 2
+        elif n == "log2":
+            value = Expression(_call("parse", "log(2)")[0])
+        else:
+            raise NotImplementedError("the constant %s is not available in sagebrush yet (var('%s') makes a variable of that name)" % (n, n))
+        e = e.subs({Expression(_sym_s(n)): value})
+    return e
+
+
 def _expr(v):
     """v as an Expression (SR(v)); TypeError if it has no symbolic form."""
     if isinstance(v, Expression):
         return v
     if isinstance(v, str):
-        e = Expression(_call("parse", v)[0])
+        e = _named_constants(Expression(_call("parse", v)[0]))
         _SYM_NAMES.update(e._names())
         return e
     if _is_symbolic_function(v) and not v._vec:
@@ -1388,6 +1438,9 @@ class Expression:
             if t == n or t == _LATEX_SYM[n]:
                 return l
             t = t.replace("\\mathit{%s}" % n, l)
+            if "_{" in _LATEX_SYM[n]:
+                # (an indexed symbol is written so inside an expression too: a_{0}, \\mathit{al}_{0})
+                t = _re.sub(r"(?<![A-Za-z\\])" + _re.escape(_LATEX_SYM[n]), lambda m, l=l: l, t)
         return t
 
     def __format__(self, spec):
@@ -1875,9 +1928,42 @@ class Expression:
         return int(v)
 
     def _integer_(self, ZZ=None):
+        """The integer this constant is, proved exactly (never truncated), else
+        a TypeError.
+
+        EXAMPLES::
+
+            sage: ZZ(SR(7)), ZZ(SR(2.0)), Integer(log(8)/log(2))
+            (7, 2, 3)
+            sage: Integer(pi)
+            Traceback (most recent call last):
+            ...
+            TypeError: unable to convert pi to an integer
+
+        A nested radical that is an integer converts too, by exact algebraic
+        arithmetic (Sage 10.10 raises a TypeError here)::
+
+            sage: ZZ((sqrt(2) + 1)^2 - 2*sqrt(2))  # sagebrush only
+            3
+        """
         v = _py_number(self._s)
         if isinstance(v, int):
             return v
+        if v is not None:
+            import sage_all
+            return sage_all._int_value(v)
+        if not self._names():
+            try:
+                # (the nearest integer, from enough digits for its size; then the exact test)
+                v = self.n()
+                n = int(v.round())
+                if abs(n) >= 2 ** 30 and n.bit_length() <= 4096:
+                    v = self.n(n.bit_length() + 40)
+                    n = int(v.round())
+                if abs(v - n) < 1e-6 and (bool(self == n) or bool(_prime_logs(self) == n)):
+                    return n
+            except (TypeError, ValueError, ArithmeticError, NotImplementedError):
+                pass
         raise TypeError("unable to convert %s to an integer" % self)
 
     def _rational_(self):
@@ -3375,8 +3461,7 @@ class _SymbolicRing:
         _DECLARED_SYMBOLS.update(names)
         vs = tuple(Expression(_sym_s(n)) for n in names)
         if kw.get("latex_name") is not None:
-            for n in names:
-                _LATEX_NAMES[n] = str(kw["latex_name"])
+            _set_latex_names(names, kw)
         if kw.get("domain") in ("positive", "integer", "real", "complex"):
             for v in vs:
                 assume(v, kw["domain"])
@@ -4087,6 +4172,15 @@ _FAST_GLOBALS = {"_m": _M, "_gamma": _gamma, "_sp": _sp, "_sgn": _sgn, "_undefin
 # ------------------------------------------------------------------ constructors
 
 _LATEX_NAMES = {}   # symbol name -> LaTeX (var('th', latex_name=r'\theta'))
+
+
+def _set_latex_names(names, kw):
+    """Record var's latex_name; with n=, each variable's has its own index, as Sage's."""
+    l = str(kw["latex_name"])
+    for k, n in enumerate(names):
+        _LATEX_NAMES[n] = l if kw.get("n") is None else "{%s}_{%d}" % (l, k)
+
+
 _LATEX_SYM = {}     # symbol name -> its LaTeX without a latex_name
 
 
@@ -5099,8 +5193,7 @@ def var(*names, **kw):
     # name: var('z1') after a solve that used z1)
     _FAMILY_INTEGERS.difference_update(names)
     if kw.get("latex_name") is not None:
-        for n in names:
-            _LATEX_NAMES[n] = str(kw["latex_name"])
+        _set_latex_names(names, kw)
     if kw.get("domain") in ("positive", "integer", "real", "complex"):
         for v in vs:
             assume(v, kw["domain"])
@@ -9639,8 +9732,18 @@ class _Latex:
         self._macros = macros
 
     def add_to_preamble(self, s):
-        """Add s to the extra LaTeX preamble."""
-        self._preamble += s
+        """Add s to the extra LaTeX preamble, unless it is there already (a
+        notebook cell run again adds nothing).
+
+        EXAMPLES::
+
+            sage: latex.extra_preamble('')
+            sage: latex.add_to_preamble('P'); latex.add_to_preamble('P'); latex.extra_preamble()
+            'P'
+            sage: latex.extra_preamble('')
+        """
+        if s not in self._preamble:
+            self._preamble += s
 
     def extra_preamble(self, s=None):
         """The extra preamble (a string): set it, or (no argument) get it."""

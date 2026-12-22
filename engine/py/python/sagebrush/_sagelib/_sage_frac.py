@@ -1099,6 +1099,15 @@ def _install_ring_extras(cls):
             setattr(cls, name, f)
 
 
+def _same_number_field(S, K):
+    """Whether K is an absolute number field defined by the quotient ring S's
+    own modulus, QQ[X]/(f) with S's f: generator to generator is then the map."""
+    if K is None or type(S) is not QuotientRing_ or not hasattr(K, "defining_polynomial"):
+        return False
+    import sage_all
+    return S._R.base_ring() is sage_all.QQ and list(K.defining_polynomial().list()) == list(S._f.list())
+
+
 class QuotientRing_:
     """R/(f) for a univariate polynomial ring R.
 
@@ -1139,6 +1148,9 @@ class QuotientRing_:
             if x._S._R == self._R and not (x._S._f % self._f):
                 return QuotientElement(self, x._p % self._f)
             raise TypeError("no natural map from %r to %r" % (x._S, self))
+        if _same_number_field(self, getattr(x, "_K", None)):
+            # (an element of the number field with this modulus)
+            return QuotientElement(self, self._R(x.list()))
         return QuotientElement(self, self._R(x) % self._f)
 
     def gen(self, i=0):
@@ -1413,10 +1425,31 @@ class QuotientElement:
         return not self == o
 
     def __hash__(self):
-        return hash(repr(self))
+        # (its reduced representative's hash: equal to the hash of the constant or polynomial it equals)
+        return hash(self._p)
 
     def __bool__(self):
         return bool(self._p)
+
+    def is_zero(self):
+        """Whether this is 0.
+
+        EXAMPLES::
+
+            sage: R.<x> = QQ[]; S = R.quotient(x^2 - 2, 'u'); (S.gen()^2 - 2).is_zero()
+            True
+        """
+        return not self._p
+
+    def is_one(self):
+        """Whether this is 1.
+
+        EXAMPLES::
+
+            sage: R.<x> = QQ[]; S = R.quotient(x^2 - 2, 'u'); (S.gen()^2/2).is_one()
+            True
+        """
+        return self == 1
 
     def minpoly(self, var="x"):
         """The minimal polynomial over the base field.

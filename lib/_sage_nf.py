@@ -238,6 +238,10 @@ class NumberField_absolute(_ParentMethods):
             u^2 + (2*a)*u*v + 2*v^2
         """
         import _sage_poly
+        if isinstance(names, list):
+            # [['t']]: power series
+            import _sage_series
+            return _sage_series._series_ring_from_list(self, names)
         return _sage_poly._bracket_ring(self, names)
 
     def gen(self, i=0):
@@ -318,6 +322,18 @@ class NumberField_absolute(_ParentMethods):
                     return self(x._c[0])
                 raise TypeError("No compatible natural embeddings found for %s and %s" % (self, x._K))
             return x
+        S = getattr(x, "_S", None)
+        if S is not None and hasattr(x, "lift"):
+            from _sage_frac import QuotientElement, _same_number_field
+            if isinstance(x, QuotientElement):
+                p = x.lift()
+                if S.base_ring() is self and p.degree() <= 0:
+                    # (a relative extension's element that lies in this field)
+                    return self(p[0])
+                if S.base_ring() is self:
+                    raise ValueError("cannot convert %s to %s (regardless of embeddings)" % (x, self))
+                if _same_number_field(S, self):
+                    return self(p.list())
         if isinstance(x, (list, tuple)):
             c = self._from_user([_real_to_q(a) for a in x])
             c += [_F(0)] * (self._n - len(c))

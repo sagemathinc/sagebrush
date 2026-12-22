@@ -88,6 +88,10 @@ class RealDoubleField_(_ParentMethods):
             Univariate Polynomial Ring in t over Real Double Field
         """
         import _sage_poly
+        if isinstance(names, list):
+            # [['t']]: power series
+            import _sage_series
+            return _sage_series._series_ring_from_list(self, names)
         return _sage_poly._bracket_ring(self, names)
 
     def __new__(cls):
@@ -754,6 +758,10 @@ class ComplexDoubleField_(_ParentMethods):
             Univariate Polynomial Ring in t over Complex Double Field
         """
         import _sage_poly
+        if isinstance(names, list):
+            # [['t']]: power series
+            import _sage_series
+            return _sage_series._series_ring_from_list(self, names)
         return _sage_poly._bracket_ring(self, names)
 
     def __new__(cls):

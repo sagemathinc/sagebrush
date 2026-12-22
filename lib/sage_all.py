@@ -2005,12 +2005,26 @@ def _int_value(x=0, base=0):
         # (Sage's own names for the classes it refuses)
         cls = "<class 'complex'>" if type(x) is complex else "<class 'sage.rings.complex_mpfr.ComplexNumber'>"
         raise TypeError("unable to coerce %s to an integer" % cls)
+    if type(x).__name__ == "Expression" and hasattr(x, "_s"):
+        # (exactly, or a TypeError: int() truncated pi to 3, #19427)
+        return x._integer_()
     if not isinstance(x, (bytearray, memoryview)):  # (int() reads those; Sage refuses them)
         try:
-            return int(x)
-        except TypeError:
-            pass
+            v = int(x)
+        except (TypeError, OverflowError):
+            v = None
+        # (a number of another library's, such as Decimal: only one that equals the integer, never truncated, #19420)
+        if v is not None and (hasattr(x, "parent") or _equals_int(x, v)):
+            return v
     raise TypeError("unable to coerce %s to an integer" % type(x))
+
+
+def _equals_int(x, v):
+    """Whether x == v, for a number x that has no Sage parent."""
+    try:
+        return bool(x == v)
+    except Exception:
+        return False
 
 
 def _c_long(base):

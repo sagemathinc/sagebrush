@@ -5071,6 +5071,19 @@ class Polynomial_ff:
                         (self._ring, _parent_name(mod)))
 
     def __pow__(self, e, mod=None):
+        """self^e, modulo mod with three arguments.
+
+        Over AA, QQbar and a relative number field a negative power modulo a polynomial is the power of
+        the inverse modulo it, or an error where there is none::
+
+            sage: t = AA['t'].gen(); m = t^2 + 1
+            sage: pow(t, -1, m), pow(t + 1, -2, m)  # sagebrush only
+            (-t, -1/2*t)
+            sage: pow(t - 1, -1, t^2 - 1)  # sagebrush only
+            Traceback (most recent call last):
+            ...
+            ZeroDivisionError: t - 1 is not invertible modulo t^2 - 1
+        """
         B = self._ring._base
         binary = isinstance(B, IntegerModRing_) and B._n == 2
         if binary and isinstance(e, str):
@@ -5107,9 +5120,17 @@ class Polynomial_ff:
         # A zero base after initial reduction stays zero (except in
         # GF2X). A nonzero base whose power vanishes has no reciprocal.
         if e < 0:
-            if not b and mod is None and getattr(B, "_use_generic_polynomials", False):
-                # (over a field such as AA or QQbar a zero polynomial has no reciprocal, as Sage's)
-                raise ZeroDivisionError("division by zero in algebraic field")
+            if getattr(B, "_use_generic_polynomials", False):
+                if not b and (mod is None or mod.degree() > 0):
+                    # (over a field such as AA or QQbar a zero polynomial has no reciprocal, as Sage's)
+                    raise ZeroDivisionError("division by zero in algebraic field")
+                if mod is not None:
+                    # (the inverse modulo mod, or an error where there is none. Known difference: Sage 10.10
+                    # ignores the modulus of a negative power and gives 1/t for pow(t, -1, t^2 + 1), not -t)
+                    g, s, _ = b.xgcd(mod)
+                    if g.degree() > 0:
+                        raise ZeroDivisionError("%s is not invertible modulo %s" % (b, mod))
+                    return ((s * (1 / g[0])) % mod)._nonnegative_power(-e, mod)
             if not b and not binary:
                 return b
             if not self._ring.is_integral_domain():
@@ -5237,7 +5258,16 @@ class Polynomial_ff:
 
     def __eq__(self, b):
         if _inexact(b) is not None:
-            return refuse_inexact(self, b, "==")
+            r = refuse_inexact(self, b, "==")
+            if r is None:
+                # (over AA or QQbar: a constant compared as the number it is)
+                return len(self._c) <= 1 and bool((self._c[0] if self._c else self._ring._base.zero()) == b)
+            return r
+        if getattr(self._ring._base, "_use_generic_polynomials", False) and _inexact_polynomial(b):
+            # (over AA or QQbar beside RR, CC, ...: coefficient by coefficient)
+            c = b.list()
+            return (b.parent().variable_name() == self._ring._name and len(c) == len(self._c)
+                    and all(bool(x == y) for x, y in zip(self._c, c)))
         if isinstance(b, Polynomial_ff) and b._ring._name != self._ring._name:
             return False
         if (isinstance(b, Polynomial_ff) and b._ring is not self._ring
@@ -5483,7 +5513,11 @@ class Polynomial_ff:
         if not self._c:
             raise ArithmeticError("square-free decomposition of 0 is not defined")
         self._need_field("the squarefree decomposition")
-        return _FFFactorization(_sqf_items(self.monic()), self._c[-1], self._ring)
+        items, unit = _sqf_items(self.monic()), self._c[-1]
+        if getattr(self._ring._base, "_use_generic_polynomials", False) and items and items[0][1] == 1:
+            # (over AA and QQbar Sage puts the leading coefficient in the factor of multiplicity 1)
+            items, unit = [(unit * items[0][0], 1)] + list(items[1:]), self._ring._base.one()
+        return _FFFactorization(items, unit, self._ring)
 
     def radical(self):
         """The product of the squarefree parts, with the leading coefficient
