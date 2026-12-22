@@ -160,6 +160,9 @@ includedSetting("included noend diagnosed", tex`\input{setup}`, tex`\usepackage[
 includedSetting("included classic noend diagnosed", tex`\input{setup}`, tex`\usepackage[noend]{algorithmic}`, endLines.replace(/\\(If|State|EndIf)/g, (_, n) => "\\" + n.toUpperCase()), "algorithmic");
 includedSetting("included section numbering diagnosed", tex`\input{setup}`, tex`\usepackage[section]{algorithm}`, tex`\section{Start}\begin{algorithm}[H]\caption{Choose}\label{a}Work\end{algorithm} See Algorithm~\ref{a}.`, "algorithm");
 includedSetting("included counter diagnosed", tex`\usepackage{algorithm}`, tex`\setcounter{algorithm}{4}\begin{algorithm}[H]\caption{Choose}\label{a}Work\end{algorithm} See Algorithm~\ref{a}.`, tex`\input{setup}`, "algorithm");
+for (const cmd of ["stepcounter", "refstepcounter"]) {
+  includedSetting("included " + cmd + " diagnosed", tex`\usepackage{algorithm}`, "\\" + cmd + tex`{algorithm}\begin{algorithm}[H]\caption{Choose}\label{a}Work\end{algorithm} See Algorithm~\ref{a}.`, tex`\input{setup}`, "algorithm");
+}
 bad("global noend diagnosed", doc(tex`\usepackage{algpseudocode}`, endLines).replace("{article}", "[noend]{article}"), "algpseudocode");
 
 const shadow = new Engine().update(caps, { inputs: { files: new Map(), resolve: () => ({ why: "not read yet" }) } });

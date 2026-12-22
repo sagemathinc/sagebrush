@@ -929,14 +929,20 @@ export class Machine extends CoreMachine {
     //  as LaTeX's does (a caption after \stepcounter{figure} is the next one; \thefigure in a \the reads it)
     { const f = core("stepcounter");
       P.prim("stepcounter", function (t) {
-        const name = this.readArgString(); this.pushArg(name); f.call(this, t);
+        const name = this.readArgString();
+        // (a lazy-owned counter step must be diagnosed just as its set/add request, including in an input)
+        if (LAZY_RENDER_COUNTERS.has(name)) this.mark({ k: "ctrset", name });
+        this.pushArg(name); f.call(this, t);
         if (STEP_FOLLOWED.has(name) && this.counterReg(name) >= 0) this.mark({ k: "ctrstep", name });
       }); }
     //  (a counter the renderer numbers itself, a section's, an item's, an equation's, is left to it, as before; so is one
     //  reset by such a counter other than a section's, [enumi] or [figure], whose value here doesn't follow the renderer's)
     { const f = core("refstepcounter");
       P.prim("refstepcounter", function (t) {
-        const name = this.readArgString(); this.pushArg(name); f.call(this, t);
+        const name = this.readArgString();
+        // (a lazy-owned counter step must be diagnosed just as its set/add request, including in an input)
+        if (LAZY_RENDER_COUNTERS.has(name)) this.mark({ k: "ctrset", name });
+        this.pushArg(name); f.call(this, t);
         if (!RENDER_OWNED.has(name) && this.counterReg(name) >= 0 && !this.resetByRenderer(name)) this.mark({ k: "rsc", name, num: this.theText(name) });
       }); }
     // \setcounter and \addtocounter: the core's, and the counter's new value marked for the renderer, whose own numbering
