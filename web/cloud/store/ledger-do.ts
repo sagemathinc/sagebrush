@@ -14,7 +14,7 @@ interface DoStorage {
   get<T>(key: string): Promise<T | undefined>;
   put(key: string, value: unknown): Promise<void>;
   delete(key: string): Promise<boolean>;
-  list<T>(o: { prefix: string }): Promise<Map<string, T>>;
+  list<T>(o: { prefix: string; limit?: number }): Promise<Map<string, T>>;
   getAlarm(): Promise<number | null>;
   setAlarm(at: number): Promise<void>;
 }
@@ -124,8 +124,6 @@ export class VolumeLedger extends DurableObject<Record<string, unknown>> {
     const b = bucket ? bucketBinding(this.env, bucket) : undefined;
     const look = async (key: string): Promise<Look> => {
       if (!b) return "error";
-      // (a ledger from before it kept its volume's name: the copy of its usage needs it)
-      if (bucket) await this.name(bucket, key);
       try {
         const h = await b.head(key);
         return h ? { etag: h.etag, size: h.size } : null;
@@ -142,6 +140,11 @@ export class VolumeLedger extends DurableObject<Record<string, unknown>> {
 
   /** Copy the usage records that changed (the alarm's work): returns how many are left. */
   async copyUsage(): Promise<number> {
+    // (a ledger from before it kept its volume's name: any key it knows has it)
+    const bk = await this.storage.get<string>("bucket");
+    if (bk && (await this.storage.get("volume")) === undefined) {
+      for (const p of ["k:", "q:"]) { const [k] = (await this.storage.list({ prefix: p, limit: 1 })).keys(); if (k) await this.name(bk, k.slice(2)); }
+    }
     const [bucket, volume] = [await this.storage.get<string>("bucket"), await this.storage.get<string>("volume")];
     const b = bucketBinding(this.env, (this.env.META_BUCKET as string | undefined) ?? "sb");
     if (!bucket || !volume || !b) return (await this.core.uncopied()).length;
