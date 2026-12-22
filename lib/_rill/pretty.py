@@ -45,7 +45,7 @@ u5.bias of more than one value, and pretty()'s eps.correct of more than one valu
 import math
 
 from . import mem
-from .eval import Callback, NotSupported, RError, _Promise
+from .eval import Callback, NotSupported, RError, _alias_frames, _aliased, _as_method, _method_call, _Promise
 from .values import NULL, RList, RVector
 
 EPS = 2.220446049250313e-16
@@ -339,28 +339,30 @@ def _snaps(a):
 def pretty(sess, call, args):
     """pretty(x, n = 5, min.n = n %/% 3, shrink.sml = 0.75, high.u.bias = 1.5, u5.bias = .5 + 1.5*high.u.bias,
     eps.correct = 0, f.min = 2^-20, ...): about n + 1 equally spaced round values covering x's finite range."""
-    return Callback(_as_method_steps(sess, call, _pretty_steps(sess, call, args)))
+    callback = _framed(call, "pretty")
+    callback.steps = _as_method_steps(call, _pretty_steps(sess, call, args, callback))
+    return callback
 
 
-def _as_method_steps(sess, call, steps):
-    """Steps naming the method R dispatches to, as the evaluator does for a builtin that returns at once (they run
-    after it has returned): pretty.default in an error's header and "Calls:" line and in its own warnings."""
-    from .eval import _alias_frames, _as_method, _method_call, _method_of
-    before = len(sess.warnings)
+def _framed(call, name, **options):
+    """The Callback of a function that is a closure in R: what its steps evaluate runs under the call as written and
+    the function's own frame (R 4.5.3: pretty(as.integer("a")) warns in pretty(as.integer("a")); p <- pretty;
+    p(stop("x")) is "Error in p(stop("x")) : x")."""
+    return Callback(None, frame_call=getattr(call, "written", call), frame_names=_aliased(call, (name,)), **options)
+
+
+def _as_method_steps(call, steps):
+    """Steps whose own errors name the method R dispatches to, as the evaluator does for a builtin that returns at
+    once (they run after it has returned): pretty.default in the header and on the "Calls:" line."""
     try:
         return (yield from steps)
     except RError as err:
         _as_method(call, err)
         _alias_frames(call, err)
         raise
-    finally:
-        method = _method_of(call)
-        if method is not None:
-            sess.warnings[before:] = [(_method_call(call, method) if c is call else c, m)
-                                      for c, m in sess.warnings[before:]]
 
 
-def _pretty_steps(sess, call, args):
+def _pretty_steps(sess, call, args, callback):
     x = yield from _forced(args, ("x",))
     x = x.get("x")
     from .values import has_class
@@ -371,6 +373,11 @@ def _pretty_steps(sess, call, args):
     r = _finite_range(sess, x)
     if r is None:
         return RVector("double", [])
+    # (x is forced by the generic's dispatch, the others by the method, whose call and frame their warnings and errors
+    # are under, R 4.5.3: pretty(1:3, n = stop("x")) is "Error in pretty.default(1:3, n = stop("x")) : x",
+    # "Calls: pretty -> pretty.default")
+    call = callback.frame_call = _method_call(call, "pretty.default")
+    callback.frame_names = (*callback.frame_names, "pretty.default")
     a = yield from _forced(args, _FORMALS)
     n, min_n, s, h, f, ec, fm = _args(sess, call, a)
     ns, nu, unit, l, u = pretty_core(r[0], r[1], n, min_n, s, h, f, ec, fm, lambda m: sess.warn(m, call))
@@ -381,7 +388,9 @@ def _pretty_steps(sess, call, args):
 def dot_pretty(sess, call, args):
     """.pretty(x, n = 5L, min.n = n %/% 3, shrink.sml = 0.75, high.u.bias = 1.5, u5.bias = .5 + 1.5*high.u.bias,
     eps.correct = 0L, f.min = 2^-20, bounds = TRUE): list(l, u, n), or with bounds FALSE list(ns, nu, n, unit)."""
-    return Callback(_dot_pretty_steps(sess, call, args), preserve_visibility=True)
+    callback = _framed(call, ".pretty", preserve_visibility=True)
+    callback.steps = _dot_pretty_steps(sess, call, args)
+    return callback
 
 
 def _dot_pretty_steps(sess, call, args):

@@ -157,3 +157,31 @@ pretty(c(1e-16, 2e-16), f.min = 1e308, eps.correct = 0.5)
 typeof(pretty(1:3, f.min = 1e308, eps.correct = 0.5))
 #-- pretty-eps-correct-fraction-no-zeroing
 r <- pretty(c(1, 10), n = 4, eps.correct = 0.5); print(typeof(r)); print(r); r <- pretty(c(-3e-16, 5e-16), f.min = 1e308, eps.correct = 0.5); print(r)
+#-- pretty-x-coercion-warning-call
+pretty(as.integer(c("a", "3", "5"))); pretty(as.integer("a")); f <- function(v) pretty(v, n = 3); f(as.integer(c("a", "3")))
+#-- pretty-x-warning-calls
+pretty(x = {warning("w1"); warning("w2"); 1:3})
+#-- pretty-argument-coercion-warning-call
+pretty(1:3, n = as.integer(c("4", "a"))); pretty(1:3, min.n = as.integer(c("1", "a"))); f <- function(v, k) pretty(v, n = k); f(1:3, as.integer(c("4", "a")))
+#-- pretty-argument-warning-calls
+pretty(1:3, n = {warning("n"); 5}, min.n = {warning("m"); 1}, shrink.sml = {warning("s"); 0.75}, high.u.bias = {warning("h"); 1.5}, u5.bias = {warning("u"); 2}, eps.correct = {warning("e"); 0}, f.min = {warning("f"); 2^-20})
+#-- pretty-x-and-argument-warning-calls
+f <- function() pretty(as.integer(c("a", "3", "5")), n = {warning("w"); as.integer("b"); 4}, f.min = 1e308); f()
+#-- pretty-forwarded-and-aliased-warning-calls
+f <- function(...) pretty(...); f(as.integer(c("a", "3", "5")), n = {warning("w"); 4}); p <- pretty; p(as.integer(c("a", "3", "5")), n = {warning("w"); 4}); lapply(list(1:3), pretty, n = as.integer(c("4", "a")))
+#-- pretty-warning-in-a-called-function
+f <- function() as.integer("a"); pretty(c(1:3, f()), n = c(4, f())); pretty({warning("w", call. = FALSE); 1:3})
+#-- pretty-nested-warning-calls
+pretty(pretty(as.integer(c("a", "3", "5")), n = {warning("i"); 3}), n = {warning("o"); 3})
+#-- pretty-argument-warning-before-error
+pretty(1:3, n = -1, min.n = {warning("w"); 1})
+#-- dot-pretty-warning-calls
+.pretty(as.integer(c("a", "3", "5")))$n; f <- function(...) .pretty(...)$n; f({warning("x"); 1:3}, n = {warning("n"); 4L}, bounds = {as.integer("a"); TRUE}); .pretty(as.integer("a"))
+#-- pretty-x-error-call
+f <- function() pretty(stop("x")); f()
+#-- pretty-argument-error-call
+f <- function() pretty(1:3, n = stop("x")); f()
+#-- pretty-argument-error-in-a-called-function
+g <- function() stop("x"); p <- pretty; p(1:3, n = g())
+#-- dot-pretty-argument-error-call
+f <- function() .pretty(1:3, n = stop("x")); f()

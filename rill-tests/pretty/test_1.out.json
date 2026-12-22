@@ -419,6 +419,90 @@
    "status": 0,
    "stderr": "Warning message:\nIn pretty.default(c(-3e-16, 5e-16), f.min = 1e+308, eps.correct = 0.5) :\n  R_pretty(): very small range 'cell'=1.6e-16, increased to 2.22507\n",
    "stdout": "[1] \"integer\"\n[1]  0  2  4  6  8 10\n[1] -2e+00  5e-16\n"
+  },
+  {
+   "id": "pretty-x-coercion-warning-call",
+   "status": 0,
+   "stderr": "Warning message:\nIn pretty(as.integer(c(\"a\", \"3\", \"5\"))) : NAs introduced by coercion\nWarning message:\nIn pretty(as.integer(\"a\")) : NAs introduced by coercion\nWarning message:\nIn pretty(v, n = 3) : NAs introduced by coercion\n",
+   "stdout": "[1] 3.0 3.5 4.0 4.5 5.0\nnumeric(0)\n[1] 2 4\n"
+  },
+  {
+   "id": "pretty-x-warning-calls",
+   "status": 0,
+   "stderr": "Warning messages:\n1: In pretty(x = { : w1\n2: In pretty(x = { : w2\n",
+   "stdout": "[1] 1.0 1.5 2.0 2.5 3.0\n"
+  },
+  {
+   "id": "pretty-argument-coercion-warning-call",
+   "status": 0,
+   "stderr": "Warning message:\nIn pretty.default(1:3, n = as.integer(c(\"4\", \"a\"))) :\n  NAs introduced by coercion\nWarning message:\nIn pretty.default(1:3, min.n = as.integer(c(\"1\", \"a\"))) :\n  NAs introduced by coercion\nWarning message:\nIn pretty.default(v, n = k) : NAs introduced by coercion\n",
+   "stdout": "[1] 1.0 1.5 2.0 2.5 3.0\n[1] 1.0 1.5 2.0 2.5 3.0\n[1] 1.0 1.5 2.0 2.5 3.0\n"
+  },
+  {
+   "id": "pretty-argument-warning-calls",
+   "status": 0,
+   "stderr": "Warning messages:\n1: In pretty.default(1:3, n = { : n\n2: In pretty.default(1:3, n = { : m\n3: In pretty.default(1:3, n = { : s\n4: In pretty.default(1:3, n = { : h\n5: In pretty.default(1:3, n = { : u\n6: In pretty.default(1:3, n = { : f\n7: In pretty.default(1:3, n = { : e\n",
+   "stdout": "[1] 1.0 1.5 2.0 2.5 3.0\n"
+  },
+  {
+   "id": "pretty-x-and-argument-warning-calls",
+   "status": 0,
+   "stderr": "Warning messages:\n1: In pretty(as.integer(c(\"a\", \"3\", \"5\")), n = { :\n  NAs introduced by coercion\n2: In pretty.default(as.integer(c(\"a\", \"3\", \"5\")), n = { : w\n3: In pretty.default(as.integer(c(\"a\", \"3\", \"5\")), n = { :\n  NAs introduced by coercion\n4: In pretty.default(as.integer(c(\"a\", \"3\", \"5\")), n = { :\n  R_pretty(): very small range 'cell'=0.5, increased to 2.22507\n",
+   "stdout": "[1] 2 4 6\n"
+  },
+  {
+   "id": "pretty-forwarded-and-aliased-warning-calls",
+   "status": 0,
+   "stderr": "Warning messages:\n1: In pretty(...) : NAs introduced by coercion\n2: In pretty.default(...) : w\nWarning messages:\n1: In p(as.integer(c(\"a\", \"3\", \"5\")), n = { : NAs introduced by coercion\n2: In pretty.default(as.integer(c(\"a\", \"3\", \"5\")), n = { : w\nWarning message:\nIn pretty.default(X[[i]], ...) : NAs introduced by coercion\n",
+   "stdout": "[1] 3.0 3.5 4.0 4.5 5.0\n[1] 3.0 3.5 4.0 4.5 5.0\n[[1]]\n[1] 1.0 1.5 2.0 2.5 3.0\n\n"
+  },
+  {
+   "id": "pretty-warning-in-a-called-function",
+   "status": 0,
+   "stderr": "Warning messages:\n1: In f() : NAs introduced by coercion\n2: In f() : NAs introduced by coercion\nWarning message:\nw \n",
+   "stdout": "[1] 1.0 1.5 2.0 2.5 3.0\n[1] 1.0 1.5 2.0 2.5 3.0\n"
+  },
+  {
+   "id": "pretty-nested-warning-calls",
+   "status": 0,
+   "stderr": "Warning messages:\n1: In pretty(as.integer(c(\"a\", \"3\", \"5\")), n = { :\n  NAs introduced by coercion\n2: In pretty.default(as.integer(c(\"a\", \"3\", \"5\")), n = { : i\n3: In pretty.default(pretty(as.integer(c(\"a\", \"3\", \"5\")), n = { : o\n",
+   "stdout": "[1] 3.0 3.5 4.0 4.5 5.0\n"
+  },
+  {
+   "id": "pretty-argument-warning-before-error",
+   "status": 1,
+   "stderr": "Error in pretty.default(1:3, n = -1, min.n = { : invalid 'n' argument\nCalls: pretty -> pretty.default\nIn addition: Warning message:\nIn pretty.default(1:3, n = -1, min.n = { : w\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "dot-pretty-warning-calls",
+   "status": 0,
+   "stderr": "Warning message:\nIn .pretty(as.integer(c(\"a\", \"3\", \"5\"))) : NAs introduced by coercion\nWarning messages:\n1: In .pretty(...) : x\n2: In .pretty(...) : n\n3: In .pretty(...) : NAs introduced by coercion\nWarning message:\nIn .pretty(as.integer(\"a\")) : NAs introduced by coercion\n",
+   "stdout": "[1] 4\n[1] 4\n"
+  },
+  {
+   "id": "pretty-x-error-call",
+   "status": 1,
+   "stderr": "Error in pretty(stop(\"x\")) : x\nCalls: f -> pretty\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "pretty-argument-error-call",
+   "status": 1,
+   "stderr": "Error in pretty.default(1:3, n = stop(\"x\")) : x\nCalls: f -> pretty -> pretty.default\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "pretty-argument-error-in-a-called-function",
+   "status": 1,
+   "stderr": "Error in g() : x\nCalls: p -> pretty.default -> g\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "dot-pretty-argument-error-call",
+   "status": 1,
+   "stderr": "Error in .pretty(1:3, n = stop(\"x\")) : x\nCalls: f -> .pretty\nExecution halted\n",
+   "stdout": ""
   }
  ],
  "file": "rill-tests/pretty/test_1.R",
