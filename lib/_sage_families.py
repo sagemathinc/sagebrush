@@ -317,6 +317,12 @@ class _FunctionBound:
     def __len__(self):
         return _sys.maxsize
 
+    def __eq__(self, other):
+        return isinstance(other, _FunctionBound) and self._f == other._f
+
+    def __hash__(self):
+        return hash(self._f)
+
     def __getitem__(self, i):
         if isinstance(i, slice):
             return [self[j] for j in range(*i.indices(len(self)))]
@@ -343,7 +349,7 @@ class IntegerListsLex(_Family):
                  min_part=0, max_part=None, floor=(), ceiling=(), max_slope=None):
         self._n = _int(n)
         self._min = _nonneg(min_part)
-        self._max = None if max_part is None else _int(max_part)
+        self._max = None if max_part is None or max_part == _sa().oo else _int(max_part)
         self._lo = max(0, _int(length if length is not None else min_length))
         self._slope = None if max_slope is None else _int(max_slope)
         self._floor = _part_bounds(floor)
@@ -353,8 +359,13 @@ class IntegerListsLex(_Family):
         self._hi = None if max_length is None else _int(max_length)
 
     def _eq_key(self):
-        return (self._n, self._min, self._max, self._lo, self._hi,
-                self._slope, self._floor, self._ceiling)
+        key = (self._n, self._min, self._max, self._lo, self._hi,
+               self._slope, self._floor, self._ceiling)
+        # As in Sage, lists with a floor or ceiling equal only themselves
+        # (integer vectors compare their constraints).
+        if type(self) is IntegerListsLex and (self._floor or self._ceiling):
+            key += (id(self),)
+        return key
 
     def __call__(self, c):
         # Construction does not test the constraints. Membership does.
