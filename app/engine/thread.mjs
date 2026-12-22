@@ -39,13 +39,18 @@ g.fetch = async (u) => {
   return answer(new Uint8Array(readFileSync(p)));
 };
 function answer(bytes) {
-  const body = new ReadableStream({ start: (c) => { if (bytes.length) c.enqueue(bytes); c.close(); } });
+  // (given only when it is asked for, so that a read or a cancel is seen: the body is used from then on)
+  let used = false;
+  const body = new ReadableStream({ pull: (c) => { used = true; if (bytes.length) c.enqueue(bytes); c.close(); }, cancel: () => { used = true; } }, { highWaterMark: 0 });
   const headers = new Map([["content-length", String(bytes.length)]]);
-  // (the whole body, once, as a Response gives it: read again, it is refused)
-  const all = async () => (await body.getReader().read()).value ?? new Uint8Array(0);
+  // (the whole body, once, as a Response gives it: used or being read, it is refused)
+  const all = async () => {
+    if (used || body.locked) throw new TypeError("the body is used already");
+    return (await body.getReader().read()).value ?? new Uint8Array(0);
+  };
   const text = async () => new TextDecoder().decode(await all());
   return {
-    ok: true, status: 200, body, text,
+    ok: true, status: 200, body, text, get bodyUsed() { return used; },
     headers: { get: (k) => headers.get(String(k).toLowerCase()) ?? null, has: (k) => headers.has(String(k).toLowerCase()) },
     arrayBuffer: async () => (await all()).buffer,
     json: async () => JSON.parse(await text()),

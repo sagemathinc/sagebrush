@@ -383,15 +383,13 @@ try {
     await e.wait(from("nb1", (m) => m.id === 8 && m.done), 30000, "run 8");
     const out8 = e.msgs.filter((x) => x.from === "nb1" && x.m.id === 8 && x.m.stream).map((x) => x.m.text).join("");
     ok(!e.msgs.some((x) => x.from === "nb1" && x.m.fsChanged === "/late.txt"), `a narrowing during a run: its later change never reaches the page (${out8.trim().split("\n").pop()})`);
-    // an optional package set: its index is read by the interpreter's own fetch, and admitted. The site's own set (the
-    // Terminal's, shell/preview-set.json) has no pandas, so the hint after "import pandas" names the set in use; when
-    // the index can't be read it says that no set is loaded (#11908)
-    const { S } = JSON.parse(readFileSync(join(root, "shell", "preview-set.json"), "utf8"));
+    // an optional package set: the notebooks' own (pkgset/latest.json, in the app's engine too), its index and chunks read
+    // by the interpreter's fetch, so pandas is imported and works; without a set, the hint says that none is loaded (#11908)
     r = await run(9, { code: "import pandas" }, "run 9");
-    ok(r.done.error && r.text.includes("no package set is loaded"), `the control: with no set asked for, the hint says so (${r.text.trim().slice(-300)})`);
-    e.send({ to: "nb1", m: { pkgset: S } });
-    r = await run(10, { code: "import pandas" }, "run 10");
-    ok(r.done.error && r.text.includes(`the package set in use (${S.slice(0, 12)})`), `a package set's index is read and the set is in use (${r.text.trim().slice(-300)})`);
+    ok(r.done.error && r.text.includes("no package set is loaded"), `the control: with no set asked for, no pandas, and the hint says why (${r.text.trim().slice(-300)})`);
+    e.send({ to: "nb1", m: { pkgset: JSON.parse(readFileSync(join(root, "pkgset", "latest.json"), "utf8")).id } });
+    r = await run(10, { code: "import pandas as pd\nprint(pd.DataFrame({'a': [1, 2, 3]}).a.sum())" }, "run 10");
+    ok(!r.done.error && r.text.trim() === "6", `with the notebooks' set, pandas is imported and sums a column (${r.text.trim().slice(-300)})`);
     // two interpreters at once, each its own
     e.send({ open: "nb2", name: "" });
     e.send({ to: "nb2", m: { init: { limits: null } } });

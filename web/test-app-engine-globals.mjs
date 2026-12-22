@@ -48,7 +48,15 @@ await tryIt("fetch own: arrayBuffer", async () => { const b = await (await fetch
 await tryIt("fetch own: text", async () => (await fetch("own.json")).text());
 await tryIt("fetch own: json", async () => (await (await fetch(new URL("own.json", location.href))).json())[0]);
 await tryIt("fetch own: an empty file", async () => { const r = await fetch("empty"); return [r.headers.get("content-length"), (await bytes(r)).length, (await (await fetch("empty")).arrayBuffer()).byteLength].join(); });
-await tryIt("fetch own: read twice", async () => { const r = await fetch("own.json"); await r.text(); return r.text(); });
+// (a body is used by the first read or cancel, whoever does it, not by a reader that let it go unread)
+const again = { text: (r) => r.text(), "a reader": async (r) => { const d = r.body.getReader(); await d.read(); d.releaseLock(); }, cancel: (r) => r.body.cancel(), "a reader's cancel": async (r) => { const d = r.body.getReader(); await d.cancel(); d.releaseLock(); }, "a reader still there": (r) => { r.body.getReader(); } };
+for (const [k, use] of Object.entries(again)) for (const [f, m] of [["own.json", "text"], ["own.json", "arrayBuffer"], ["own.json", "json"], ["empty", "arrayBuffer"]]) {
+  await tryIt("again: " + k + ", " + f + " " + m, async () => {
+    const r = await fetch(f); await use(r);
+    return r[m]().then(() => "the body", (e) => e instanceof TypeError ? "TypeError " + (r.bodyUsed || k === "a reader still there") : e);
+  });
+}
+await tryIt("fetch own: a reader let go unread", async () => { const r = await fetch("own.json"); r.body.getReader().releaseLock(); return [r.bodyUsed, await r.text(), r.bodyUsed].join(); });
 postMessage({ probe: out });
 `);
 const run = (file, data) => new Promise((resolve) => {
@@ -68,7 +76,9 @@ try {
     ok(p["import own"] === "REACHED 42", `an import() of the engine's own file still works: ${p["import own"]}`);
     // (what an interpreter reads of its own files by fetch: a package set's index and the library's chunks)
     for (const [k, want] of [["status, ok, size", "200,true,4,"], ["body", "91,52,50,93"], ["arrayBuffer", "true,91,52,50,93"], ["text", "[42]"], ["json", "42"], ["an empty file", "0,0,0"]]) ok(p["fetch own: " + k] === "REACHED " + want, `fetch of an own file, with Node's Buffer gone, ${k}: ${p["fetch own: " + k]}`);
-    ok(/^refused: .*locked/.test(String(p["fetch own: read twice"])), `a body is read once: ${p["fetch own: read twice"]}`);
+    const again = Object.entries(p).filter(([k]) => k.startsWith("again: "));
+    ok(again.length === 20 && again.every(([, v]) => v === "REACHED TypeError true"), `a body is read once, a TypeError after that: ${JSON.stringify(again.filter(([, v]) => v !== "REACHED TypeError true"))}`);
+    ok(p["fetch own: a reader let go unread"] === "REACHED false,[42],true", `a body no one read is still there: ${p["fetch own: a reader let go unread"]}`);
   }
   // (the control: a thread with nothing removed, loading the same stand-in, reaches Node's modules and the network
   // globals, so the checks above see what they would see without thread.mjs)
