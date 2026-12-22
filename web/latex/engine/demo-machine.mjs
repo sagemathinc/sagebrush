@@ -99,7 +99,8 @@ const PKG_CMDS = [];
 //  API is what brings the table, so a chunk can't register without it; this one refuses before the table is there)
 export function registerPackageCommands(spec) {
   if (!IMPLIED) throw new Error("packageCommands: import it from ./implied.mjs (the implied-loads table isn't installed)");
-  PKG_CMDS.push(spec);
+  // (each command guarded as the machine's own are: an unfinished argument drops the command, never the text after it)
+  PKG_CMDS.push({ ...spec, commands: Object.fromEntries(Object.entries(spec.commands || {}).map(([cs, fn]) => [cs, guardRunaway(cs, fn)])) });
 }
 // (the packages a class or package loads itself, so their registered commands are defined with it: implied.mjs, from
 //  pdfLaTeX's own file list for each (scripts/latex-implied-loads.mjs), each list already whole;
