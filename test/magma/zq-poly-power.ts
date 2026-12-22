@@ -65,3 +65,18 @@ test("ordinary polynomial powers keep their degree, coefficients and ring", () =
   ], 2048, 30000);
   assert.equal(out, "1 x + 1 0 1000 1 1 1000 600 true true true 100000 1 0 0 true true 0 true -1/27*y^3 true continued");
 });
+
+test("a finite field's zero has no inverse for x ^:= -1 either (Magma 2.18-5 leaves 0 there, though its x^-1 is this error)", () => {
+  const out = session(["e := GF(7)!0; e ^:= -1;", "b := GF(4)!0; b ^:= -2;", "f := R!0; f ^:= -1;", "e := GF(7)!3; e ^:= -1; e;"]);
+  assert.equal(out.split("Runtime error in '^:=': Illegal negative power of zero element").length - 1, 2, out);
+  assert.ok(out.endsWith("Runtime error in '^:=': Argument 1 is not invertible 5 continued"), out);
+});
+
+test("IsSquare and Sqrt over GF(p), p = 1 mod 4: a root in the ring, whichever of the two (Magma's choice there is its own)", () => {
+  const out = session([
+    "G<u> := PolynomialRing(GF(101)); b, s := IsSquare((60*u - 2)^2); b; s^2 eq (60*u - 2)^2; Sqrt(4*u^2)^2 eq 4*u^2;",
+    "b, s := IsSquare(2*u^2); b; assigned s;",
+    "H<h> := FunctionField(GF(7)); IsSquare(h);",
+  ]);
+  assert.equal(out, "true true true false false false continued");
+});
