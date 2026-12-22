@@ -14,4 +14,5 @@ for M in (A, B, C):
     show(lambda: M*x, lambda: x*M, lambda: M*v, lambda: v*M, lambda: M*vector([x, 1, 2]))
 show(lambda: A*w, lambda: w*A, lambda: C*w, lambda: w*C, lambda: B*w)
 show(lambda: vector(QQ, [1/2, 2])*vector(Z, [t, 2]), lambda: vector(RR, [1.5, 2])*v, lambda: v*vector(RDF, [1.5, -2]), lambda: vector(RR, [1.5, 2]) + v, lambda: v - vector(RDF, [1.5, -2]), lambda: vector(QQ, [1/2, 2]) + vector(M2, [X, Y]))
-show(lambda: v/matrix([[1, 2], [3, 4]]), lambda: vector(Z, [t, 2])/matrix([[1, 2], [3, 5]]))
+show(lambda: vector(Z, [t, 2])*matrix(RR, [[1, 2], [3, 4]]), lambda: matrix(CDF, [[1, I], [3, 4]])*vector(R, [x, 1]), lambda: A*vector(R, [x, 1]))
+show(lambda: v/matrix([[1, 2], [3, 4]]), lambda: vector(Z, [t, 2])/matrix([[1, 2], [3, 5]]), lambda: v/matrix(RDF, [[1, 2], [3, 4.5]]), lambda: vector(Z, [t, 2])/matrix(RR, [[1, 2], [3, 4.5]]))

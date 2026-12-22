@@ -892,10 +892,11 @@ def _matrix_divide(A, B):
     """
     RA, RB = A.base_ring(), B.base_ring()
     import _sage_matrix
-    if RB in (_sa().ZZ, _sa().QQ) and B.is_square() and (_sage_matrix._poly_base(RA) or _loose(A)):
-        # (over polynomials, by the rational inverse where there is one)
+    exact = RB in (_sa().ZZ, _sa().QQ)
+    if (exact or _num_kind(RB) is not None) and B.is_square() and (_sage_matrix._poly_base(RA) or _loose(A)):
+        # (over polynomials, by the inverse of numbers where there is one)
         try:
-            return A * B.change_ring(_sa().QQ).inverse()
+            return A * (B.change_ring(_sa().QQ) if exact else B).inverse()
         except ZeroDivisionError:
             pass
     # (B's ring first: of RDF and RR, or CDF and CC, B's, as Sage's
@@ -2686,9 +2687,10 @@ class FFMatrix:
         return A, (v if isinstance(v, FFVector) and B is P else FFVector(P, _in_ring(P, v, B)))
 
     def _loose_product(self, v, left):
-        """v * self when left, else self * v, for a vector v whose ring isn't
-        recorded (_loose) of the right length, entry by entry; None for
-        another v.
+        """v * self when left, else self * v, for a vector v of the right
+        length whose ring isn't recorded (_loose), or one over polynomials
+        when this matrix is over a number field or a numerical one, entry by
+        entry; None for another v.
 
         TESTS::
 
@@ -2699,7 +2701,9 @@ class FFMatrix:
             sage: M*y == y*M, (M*y)[0, 0]
             (True, a*x)
         """
-        if not _loose(v) or len(v) != (len(self._rows) if left else self._ncols):
+        from _sage_matrix import _poly_base
+        numbers = _nf_base(self._base) or _num_kind(self._base) is not None
+        if len(v) != (len(self._rows) if left else self._ncols) or not (_loose(v) or numbers and _poly_base(_vec_base(v))):
             return None
         rows = self._rows if not left else [[r[j] for r in self._rows] for j in range(self._ncols)]
         out = []
