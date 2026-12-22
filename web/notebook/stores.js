@@ -598,9 +598,9 @@ export class IdbStore {
           result = { marked: true };
           return;
         }
-        const { j: _j, hash: _h, unjournaled: _u, at: _a, from: _f, proof: _p, ...plain } = doc;
+        const { j: _j, hash: _h, unjournaled: _u, at: _a, from: _f, proof: _p, historyAutosaveId: _aId, ...plain } = doc;
         const j = jw?.keep ? get.result?.j ?? 0 : jw?.j;
-        const rec = (jw && (get.result?.j ?? 0) > j) ? null : revise(get.result, { ...plain, id: this.id, updated: Date.now(), ...(jw ? { j, hash: jw.hash, ...(jw.unjournaled ? { unjournaled: jw.unjournaled } : {}), ...(jw.at ? { at: jw.at, proof: jw.proof } : {}), ...(jw.from ? { from: jw.from, proof: jw.proof } : {}) } : {}) });
+        const rec = (jw && (get.result?.j ?? 0) > j) ? null : revise(get.result, { ...plain, id: this.id, updated: Date.now(), ...(!jw && opts.autosaveId ? { historyAutosaveId: opts.autosaveId } : {}), ...(jw ? { j, hash: jw.hash, ...(jw.unjournaled ? { unjournaled: jw.unjournaled } : {}), ...(jw.at ? { at: jw.at, proof: jw.proof } : {}), ...(jw.from ? { from: jw.from, proof: jw.proof } : {}) } : {}) });
         if (!rec) result = { conflict: get.result };
         else {
           st.put(rec);
@@ -766,7 +766,7 @@ export class IdbPatchStore {
     const rows = both.rows ?? [];
     return { patches: rows.map((r) => r.env), hasMore: false };
   }
-  append(env) {
+  append(env, earliest = "") {
     // (not while the page refuses saves, nor when the fence says no, checked in the write's own transaction)
     if (!this.db || (this.owned && refusal())) return false;
     // (a journal store's: one at a time per version)
@@ -840,8 +840,25 @@ export class IdbPatchStore {
           if (this.fence === undefined) this.bindFence(f.result?.fence);
           const refused = this.owned ? fenceRefusal(f.result?.fence, this.fence, this.phase) : null;
           if (refused) { out = { refused }; return this.stopped(f.result?.fence); }
-          st.put({ nb: this.id, time: env.time, env });
-          out = { kept: true };
+          const put = () => {
+            st.put({ nb: this.id, time: env.time, env });
+            out = { kept: true };
+          };
+          // The ready editor and a loader can both offer this save before
+          // either hears a broadcast. Claim it inside the append transaction.
+          const id = env.meta?.autosaveId;
+          if (!id || typeof id !== "string") return put();
+          // A generated save cannot precede its creation clock, even
+          // when another writer advanced it to follow a later parent.
+          // Older callers provide no lower bound, so check the full range.
+          const range = IDBKeyRange.bound([this.id, earliest], [this.id, "\uffff"]);
+          const r = st.openCursor(range, "prev");
+          r.onsuccess = () => {
+            const c = r.result;
+            if (!c) return put();
+            if (c.value.env?.meta?.autosaveId === id) out = { duplicate: c.value.env };
+            else c.continue();
+          };
         };
         tx.oncomplete = () => {
           t.settle(out ?? { refused: "that version wasn't kept" });

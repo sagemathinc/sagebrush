@@ -738,9 +738,10 @@ try {
     };
     return { page, show, type, ids, close() { nb.destroy(); page.nbHistory?.close(); } };
   }`;
-  for (const delayDb of [false, true]) for (const kind of ["editor", "authored", "resume", "two", "open", "already", "loop", "repeat", "legacy", "fresh", "both", "together", "mid", "mid3"]) {
+  for (const delayDb of [false, true]) for (const kind of ["editor", "authored", "resume", "two", "open", "already", "loop", "repeat", "legacy", "fresh", "both", "together", "mid", "mid3", "readyAuthor", "readyAuthorTwo", "race"]) {
     const repeat = kind === "repeat" || kind === "legacy";
-    const two = ["two", "open", "loop", "repeat", "legacy", "fresh", "both", "together"].includes(kind);
+    const two = ["readyAuthorTwo", "two", "open", "loop", "repeat", "legacy", "fresh", "both", "together"].includes(kind);
+    const ready = ["already", "readyAuthor", "readyAuthorTwo", "race"].includes(kind);
     const mid = kind === "mid" || kind === "mid3";
     const last = kind === "loop" ? "print()" : repeat ? "print(2)" : "print(3)";
     const path = "/delayed-" + delayDb + "-" + kind + ".ipynb";
@@ -778,7 +779,7 @@ try {
       } else await fast.show(${JSON.stringify(ref)});
       return true;
     })()`);
-    if (kind === "already" || mid) await openFast();
+    if (ready || mid) await openFast();
     const revisions = await A.ev(`(async () => {
       const away = awayRef, revisions = [];
       if (${kind === "mid3"}) {
@@ -795,14 +796,32 @@ try {
       while (slow.page.current.id !== away) await new Promise(r => setTimeout(r, 5));
       return revisions;
     })()`);
-    if (kind !== "already" && !mid) await openFast();
+    if (!ready && !mid) await openFast();
+    // Both histories see the autosave before either append can commit.
+    if (kind === "race") await A.ev(`(async () => {
+      await new Promise(held => navigator.locks.request("sagebrush-workspace", () =>
+        new Promise(resolve => { window.unlockReplay = resolve; held(true); })));
+      await new Promise(resolve => {
+        const original = T.IdbPatchStore.prototype.append;
+        T.IdbPatchStore.prototype.append = function(env) {
+          const result = original.call(this, env);
+          if (env.meta?.autosaveId) {
+            T.IdbPatchStore.prototype.append = original;
+            resolve(true);
+          }
+          return result;
+        };
+        releaseHistory();
+      });
+      return true;
+    })()`);
     if (kind === "together") {
       await B.ev(`(async () => { await fast.type("print(4)"); return true; })()`);
       await Promise.all([A.ev("releaseHistory(); true"), B.ev("releaseFast(); true")]);
     }
     await B.ev(`(async () => {
       const ref = ${JSON.stringify(ref)};
-      if (${kind === "already" || mid}) {
+      if (${ready || mid}) {
         for (let i = 0; i < 100 && fast.page.nb.cells()[0].ta.value !== "print(3)"; i++) await new Promise(r => setTimeout(r, 10));
         if (fast.page.nb.cells()[0].ta.value !== "print(3)") throw new Error("second editor missed the save");
       }
@@ -813,7 +832,12 @@ try {
       }
       const h = fast.page.nbHistory;
       await h.store.appending;
-      if (${kind === "authored"}) {
+      if (${kind === "race"}) {
+        window.typing = fast.type("print(4)");
+        if (fast.ids.length !== 1) throw new Error("expected a synchronous flush");
+        return true;
+      }
+      if (${kind === "authored" || kind.startsWith("readyAuthor")}) {
         T.installAgentHistory({ load: async () => T, db: async () => hdb, IdbPatchStore: T.IdbPatchStore,
           shown: id => id === ref ? h : null });
         await w.asAgent(author).write("${path}", { cells: [{ id: "c", code: "print(4)" }] }, { base: (await w.read("${path}")).rev });
@@ -821,6 +845,10 @@ try {
       await h.store.appending;
       return true;
     })()`);
+    if (kind === "race") {
+      await A.ev("unlockReplay(); true");
+      await B.ev(`(async () => { await typing; await fast.page.nbHistory.store.appending; return true; })()`);
+    }
     const after = await A.ev(`(async () => {
       let resumed;
       if (${kind === "resume"}) {
@@ -858,6 +886,20 @@ try {
     check(kept && (!repeat || !!after.ids[1] === (kind !== "legacy")) && JSON.stringify(revisions) === (repeat ? "[3,4]" : kind === "mid3" ? "[2,3,4]" : two ? "[2,3]" : "[2]") && after.saved === expected.at(-1) && [after.live, after.stored, seen].every(v => JSON.stringify(v) === JSON.stringify(expected)),
       "delayed " + (delayDb ? "database" : "module") + " respects another tab's save (" + kind + ") " + JSON.stringify({ revisions, after, seen }));
   }
+  // Distinct patch keys for the same id must also compete, even with
+  // neither editor subscribed. Only the committed winner is a parent.
+  const claimed = await A.ev(`(async () => {
+    const writers = [0, 1].map(() => new T.IdbPatchStore(hdb, "race-autosave-id"));
+    const outcomes = await Promise.all(writers.map(async (store, i) => {
+      const time = "0000000000" + i + "_writer";
+      store.append({ time, parents: [], patch: [], meta: { autosaveId: "one-save" } });
+      return store.appended(time);
+    }));
+    const { patches } = await writers[0].loadInitial();
+    return patches.length === 1 && outcomes.filter(o => o.kept).length === 1 &&
+      outcomes.some(o => o.duplicate?.time === patches[0].time);
+  })()`);
+  check(claimed, "one autosave id admits exactly one patch across independent writers");
   // Unopened notebooks: exercise the actual headless store, including the first recovery.
   await A.ev(`(async () => {
     T.registerJournalWriter("notebooks");
