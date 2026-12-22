@@ -180,6 +180,12 @@ def _ordering(op):
     return compare
 
 
+def _failing(op):
+    """Where the comparison is false. (SciPy takes the opposite one, which nan fails too)"""
+    compare = _ordering(op)
+    return lambda x, y: np.logical_not(compare(x, y))
+
+
 _less = _ordering(operator.lt)
 
 
@@ -1933,7 +1939,7 @@ class _Sparse:
                           % (other, symbol, _comparisons[negated][0]), SparseEfficiencyWarning, stacklevel=3)
             if np.isnan(other):
                 return type(self)(np.ones(self.shape, dtype=bool))
-            return a._scalar_binopt(other, _ordering(negated))._complement()
+            return a._scalar_binopt(other, _failing(op))._complement()
         if not issparse(other):
             if self.dtype.kind == "c" or other.dtype.kind == "c":
                 op = _ordering(op)
@@ -1945,7 +1951,7 @@ class _Sparse:
         warnings.warn("Comparing two sparse matrices using %s is inefficient. Try using %s instead."
                       % (symbol, _comparisons[negated][0]), SparseEfficiencyWarning, stacklevel=3)
         small = a._small_comparison(other, op)
-        return small if small is not None else a._binopt(other, _ordering(negated))._complement()
+        return small if small is not None else a._binopt(other, _failing(op))._complement()
 
     def __eq__(self, other):
         return self._comparison(other, operator.eq)

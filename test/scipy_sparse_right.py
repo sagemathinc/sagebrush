@@ -45,3 +45,14 @@ check("dia product", (s.dia_array((2, 2)) @ s.dia_array(y)).toarray().tolist() =
 a = np.array([[1, 2], [0, 3]])
 check("integer quotients", all((lambda q: q.dtype == float and (q.toarray() == a / 2).all())(cls(a) / 2)
                                for cls in (s.lil_array, s.dok_array, s.lil_matrix, s.dok_matrix)))
+# nan compares false. SciPy takes >= as the complement of <, so it gives True at a stored nan.
+rng = np.random.RandomState(5)
+ok = []
+for shape in ((2, 3), (50, 60)):
+    x, y = (np.where(rng.rand(*shape) < .3, np.nan, np.floor(rng.rand(*shape) * 3)) for _ in range(2))
+    for f in ("csr", "csc", "coo", "lil", "dok", "dia"):
+        a, b = getattr(s, f + "_array")(x), getattr(s, f + "_array")(y)
+        for got, want in ((a >= b, x >= y), (a <= b, x <= y), (a == b, x == y), (a != b, x != y), (a < b, x < y),
+                          (a >= 0, x >= 0), (a <= 1, x <= 1), (a != 1, x != 1), (a >= -1., x >= -1), (a > 0, x > 0)):
+            ok.append(bool((got.toarray() == want).all()))
+check("nan comparisons", len(ok) == 120 and all(ok))
