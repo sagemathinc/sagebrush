@@ -16,3 +16,14 @@ print(factor(1:30), width = 40); print(factor(letters, ordered = TRUE), width = 
 options(width = 40); x <- c("a\nb", "q\"x", "\u4e2d\u6587", "\u00e9", "dddd", "eeeeee", "fffff", "g"); factor(x, levels = x)
 #-- levels-shortened-empty-named-matrix
 factor(character(0), levels = 1:60); setNames(factor(letters), LETTERS); options(width = 30); outer(1, 1:12, "factor")
+#-- apply-list-results
+apply(matrix(1:2, 2), 1, function(r) list(s = sum(r)))
+#-- apply-list-results-named
+m <- matrix(1:4, 2, dimnames = list(c("x", "y"), NULL))
+apply(m, 1, function(r) list(a = r[1], b = "q")); apply(m, 2, function(r) list(sum(r))); sapply(1:2, function(i) list(s = i))
+#-- apply-list-results-mixed
+m <- matrix(1:4, 2)
+apply(m, 1, function(r) if (r[1] == 1) list(1) else 5); apply(m, 1, function(r) if (r[1] == 1) 5 else list(s = 1))
+apply(m, 1, function(r) if (r[1] == 1) list() else NULL)
+#-- apply-list-results-both-margins
+x <- apply(matrix(1:4, 2), 1:2, function(e) list(s = e)); dim(x); length(x)

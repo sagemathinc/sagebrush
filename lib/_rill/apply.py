@@ -164,6 +164,26 @@ def _simplify(result, scalar_names=True):
         return _make(out_type, data, width, n, names_of(first), names)
 
 
+def _simplify_apply(result):
+    """apply()'s own simplification, which isn't sapply()'s (R 4.5.3, rill-tests/apply/test_wrong_1.R).  A list as
+    the first result keeps every result as it is, whatever the others are: apply(matrix(1:2, 2), 1, function(r)
+    list(s = sum(r))) is a list of two lists.  An atomic first result with lists of length 1 after it gives up the
+    lists: 5 and list(s = 1) are list(5, 1)."""
+    first = result.data[0]
+    if isinstance(first, RList):
+        return result
+    if isinstance(first, RVector) and any(isinstance(v, Lang) for v in result.data):
+        # (a call has a length of its own: 1:3 and quote(a + b) make a list matrix)
+        raise NotSupported("simplifying these list results")
+    if isinstance(first, RVector) and len(first) == 1 and any(isinstance(v, RList) for v in result.data) and all(
+            isinstance(v, (RVector, RList)) and len(v) == 1 and not (v.attrs and set(v.attrs) != {"names"})
+            for v in result.data):
+        with mem.reserve(len(result), "list"):
+            return RList([v.data[0] if isinstance(v, RList) else RVector(v.type, v.data) for v in result.data],
+                         _names(names_of(result)))
+    return _simplify(result, scalar_names=False)
+
+
 def _iterate(sess, call, args, name, callback=None):
     options = {"lapply": (), "sapply": ("simplify", "USE.NAMES"), "vapply": ("FUN.VALUE", "USE.NAMES")}
     vals, extra = _args(args, ("X", "FUN", *options[name]))
@@ -510,7 +530,9 @@ def _apply(sess, call, vals, extra):
             out.append((yield _invoke(target, [(None, part)], extra)))
         setting = vals.get("simplify")
         simplified = setting is None or isinstance(setting, RVector) and setting.type == "logical" and (len(setting.data) == 1 and list(setting.data) == [True])
-        result = _simplify(RList(out, _names(names)), scalar_names=False) if simplified else RList(out, _names(names))
+        result = RList(out, _names(names))
+        if simplified:
+            result = _simplify_apply(result)
         if len(margin) == 2:
             # (x's dimnames are kept even when both parts are NULL, R 4.5.3: apply(matrix(1:4, 2, dimnames =
             # list(NULL)), c(1, 2), f) has dimnames list(NULL, NULL))
