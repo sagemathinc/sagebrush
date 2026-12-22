@@ -6,7 +6,6 @@ labels; no multiple edges yet)."""
 
 
 import _sage_graph_search as _search
-from _sage_combinat import EmptySetError
 
 
 def _sa():
@@ -1650,6 +1649,7 @@ class Graph(GenericGraph):
         _search.simple(self)
         path = _search.hamiltonian(self)
         if path is None:
+            from _sage_combinat import EmptySetError
             raise EmptySetError("the given graph is not Hamiltonian")
         g = self.subgraph(edges=zip(path, path[1:]))
         g._weighted = False
