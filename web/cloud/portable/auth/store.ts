@@ -147,6 +147,12 @@ export function touchSession(db: Database, token: string | undefined): { account
 export const sessionLive = (db: Database, hash: string, account: string) =>
   (db.query(`SELECT s.account_id ${LIVE}`).get(hash, nowS()) as Row | null)?.account_id === account;
 
+/** When this account's live session with this hash ends unless it's used (ms), or null: it isn't live */
+export const sessionEnd = (db: Database, hash: string, account: string): number | null => {
+  const r = db.query(`SELECT s.account_id, s.expires ${LIVE}`).get(hash, nowS()) as Row | null;
+  return r?.account_id === account ? Number(r.expires) * 1000 : null;
+};
+
 /** What a sign-in verified: the account and its credential generation as read before scrypt */
 export interface Verified { account_id: string; credential_generation: number }
 /** Whether the account is still exactly as verified (call inside the issuing transaction): active, no change in

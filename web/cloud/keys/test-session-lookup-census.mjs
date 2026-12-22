@@ -85,6 +85,8 @@ const PORTABLE = new Map([
   [`${PORTABLE_STORE}:liveSession`, 1],
   [`${PORTABLE_STORE}:touchSession`, 1],
   [`${PORTABLE_STORE}:sessionLive`, 1],
+  // (when the session a relay pipe was opened with ends: the one its lookup resolved, by its hash and its account together)
+  [`${PORTABLE_STORE}:sessionEnd`, 1],
 ]);
 const LOCAL_PIN = /\bs\.kind = 'local'/;
 

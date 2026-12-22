@@ -39,9 +39,11 @@ const FILES = { G: "cloud/share/grants.ts", C: "cloud/share/classes.ts", A: "clo
 // (share/signer.ts and keys/allow.ts: the signer origin's share pieces, which cloud/share/server.ts imports, and the
 // route table they read)
 // (linux/src/ticket.ts: relay-token.ts's Linux pass tickets, #16718)
-const EXTRA = ["cloud/site/src/admin/lti.ts", "cloud/share/periods-fixtures.json", "cloud/site/src/index.ts", "cloud/site/cloudflare.config.ts", "cloud/site/src/relay-token.ts", "cloud/share/signer.ts", "cloud/keys/allow.ts", "cloud/auth/fresh-grant.ts", "cloud/linux/src/ticket.ts"];
+// (cloud/hostrelay: the relay for agent hosts, which cloud/share/server.ts imports for the purge)
+// (../host/src/relay/wire.ts: outside web/, so the copy has web/ and host/ side by side, as the repository does)
+const EXTRA = ["cloud/hostrelay/server.ts", "cloud/hostrelay/tokens.ts", "../host/src/relay/wire.ts", "cloud/site/src/admin/lti.ts", "cloud/share/periods-fixtures.json", "cloud/site/src/index.ts", "cloud/site/cloudflare.config.ts", "cloud/site/src/relay-token.ts", "cloud/share/signer.ts", "cloud/keys/allow.ts", "cloud/auth/fresh-grant.ts", "cloud/linux/src/ticket.ts"];
 function build(subs = []) {
-  const dir = mkdtempSync(join(tmpdir(), "sb-active-"));
+  const root = mkdtempSync(join(tmpdir(), "sb-active-")), dir = join(root, "web");
   for (const f of [...Object.values(FILES), ...EXTRA]) { mkdirSync(dirname(join(dir, f)), { recursive: true }); cpSync(join(web, f), join(dir, f)); }
   // (the build entry's module graph resolves inside the copy: a module that starts importing another file is named here,
   //  at once, instead of bun build failing to resolve it later (#16718's relay-token.ts -> linux/src/ticket.ts). Only
@@ -61,7 +63,7 @@ function build(subs = []) {
   for (const { name, path } of shareMigrations()) if (!name.startsWith("0008")) { const to = join(dir, relative(web, path)); mkdirSync(dirname(to), { recursive: true }); cpSync(path, to); }
   // (and the packages they import, jose for WorkOS tokens, resolve from core's own node_modules, as in place; rmSync
   // removes the link, never what it points to)
-  symlinkSync(join(web, "..", "node_modules"), join(dir, "node_modules"), "dir");
+  symlinkSync(join(web, "..", "node_modules"), join(root, "node_modules"), "dir");
   for (const [k, find, repl] of subs) {
     const p = join(dir, FILES[k] ?? k), s = readFileSync(p, "utf8"), n = s.split(find).length - 1;
     if (n !== 1) throw new Error(`a control's substitution in ${FILES[k] ?? k} matched ${n} times: ${find.slice(0, 80)}`);
@@ -480,7 +482,7 @@ const CONTROLS = [
 // ---- run
 if (process.env.CHECK_SUBS) {
   let n = 0;
-  for (const [name, subs] of CONTROLS) { try { const b = build(subs); rmSync(b.dir, { recursive: true, force: true }); n++; } catch (e) { console.log(`FAIL ${name}: ${String(e.message).slice(0, 200)}`); } }
+  for (const [name, subs] of CONTROLS) { try { const b = build(subs); rmSync(dirname(b.dir), { recursive: true, force: true }); n++; } catch (e) { console.log(`FAIL ${name}: ${String(e.message).slice(0, 200)}`); } }
   console.log(`substitutions: ${n} of ${CONTROLS.length} build`); process.exit(n === CONTROLS.length ? 0 : 1);
 }
 let bad = 0;
@@ -491,7 +493,7 @@ async function runWith(subs) {
   R = { mf, db, dir: b.dir };
   results.clear(); failNotes = [];
   try { await cases(); } catch (e) { c("threw", false, String(e?.stack ?? e).slice(0, 500)); }
-  await mf.dispose(); rmSync(b.dir, { recursive: true, force: true });
+  await mf.dispose(); rmSync(dirname(b.dir), { recursive: true, force: true });
   return [...results].filter(([, v]) => !v).map(([k]) => k).sort();
 }
 const t0 = Date.now();

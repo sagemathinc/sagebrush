@@ -7,7 +7,7 @@ import { relayBase } from "../relay/address.ts";
 /** The link for `site` (https://sagebrush.space, or a self-hosted site's origin) and pairing()'s `query`. */
 export function pairingUrl(site: string, query: string): string {
   const u = new URL(site);
-  if (u.protocol !== "https:" && !(u.protocol === "http:" && (u.hostname === "127.0.0.1" || u.hostname === "localhost"))) throw new Error("a pairing link's site is https: (or http: on this computer)");
+  if (u.protocol !== "https:" && !(u.protocol === "http:" && (u.hostname === "127.0.0.1" || u.hostname === "localhost" || u.hostname.endsWith(".localhost")))) throw new Error("a pairing link's site is https: (or http: on this computer)");
   return `${u.origin}/agents/#${query}`;
 }
 
