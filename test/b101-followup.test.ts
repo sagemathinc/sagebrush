@@ -65,6 +65,14 @@ g = DirichletGroup(3)
 w = g.gen().gauss_sum_numerical(prec=80, a=0)
 print(w == 0, w.parent() == ComplexField(80), g(1).gauss_sum_numerical(a=0) == 2)
 `, "True True True"],
+  // The list is refused before any square is computed.
+  ["quadratic residues memory guard", `
+print(quadratic_residues(-9))
+try:
+    quadratic_residues(10^13)
+except MemoryError as e:
+    print(type(e).__name__)
+`, "[0, 1, 4, 7]\nSagebrushMemoryError"],
   ["signed modular parents", `
 p, m = Zmod(3), Zmod(-3)
 print(p is m, (p(1)+m(2)).parent() is p, (m(2)+p(1)).parent() is m)
