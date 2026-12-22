@@ -2158,6 +2158,12 @@ check("selftest-latex-names-are-the-judge's", judgeNames.length === 4 && JSON.st
   ]) { const got = see(b); check("theorem-counter-" + n, got === want, got); }
 }
 
+// ---- a \label before anything numbered is defined and empty (issue #18760), as pdflatex prints it; one never made is "??"
+{
+  const h = new Engine().update(String.raw`\documentclass{article}\usepackage{amsmath,amsthm}\newtheorem*{sth}{Star}\begin{document}\label{p}See [\ref{p}], [\eqref{p}], [\ref{missing}]. \section{A}\begin{sth}Q\label{q}\end{sth}[\ref{q}]\end{document}`).chunks.join("").replace(/<[^>]*>/g, "").replace(/\s+/g, " ");
+  check("label-empty", h.includes("See [], [()], [??].") && h.includes("[1]"), h);
+}
+
 const failed = results.filter(([, ok]) => !ok).map(([n]) => n);
 console.log(failed.length ? `FAIL: ${failed.length} of ${results.length}: ${failed.join(", ")}` : `ok: the LaTeX editor's units, ${results.length} checks`);
 process.exit(failed.length ? 1 : 0);
