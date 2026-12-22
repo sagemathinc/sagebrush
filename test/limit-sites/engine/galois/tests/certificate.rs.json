@@ -1,0 +1,17 @@
+{
+ "engine/galois/tests/certificate.rs :: mutants_of_the_m23_certificate_are_refused :: refused(&f, &m, \"a missing maximal subgroup\"); #0": {
+  "class": "none",
+  "owner": "Galois groups and permutation groups (engine/galois, engine/group)",
+  "reason": "maximal subgroups (a word, not a limit), saturating byte counts for the memory ledger (whose reservation refuses what cannot fit), sentinels and float maxima: computations, not limits"
+ },
+ "engine/galois/tests/certificate.rs :: mutants_of_witnesses_and_values_are_refused :: if j != i && groups[fin.maximal[j].0 - 1].has_type(&t) { #0": {
+  "class": "none",
+  "owner": "Galois groups and permutation groups (engine/galois, engine/group)",
+  "reason": "maximal subgroups (a word, not a limit), saturating byte counts for the memory ledger (whose reservation refuses what cannot fit), sentinels and float maxima: computations, not limits"
+ },
+ "engine/galois/tests/certificate.rs :: mutants_of_witnesses_and_values_are_refused :: refused(&f, &m, \"a witness attached to the wrong maximal subgroup\"); #0": {
+  "class": "none",
+  "owner": "Galois groups and permutation groups (engine/galois, engine/group)",
+  "reason": "maximal subgroups (a word, not a limit), saturating byte counts for the memory ledger (whose reservation refuses what cannot fit), sentinels and float maxima: computations, not limits"
+ }
+}

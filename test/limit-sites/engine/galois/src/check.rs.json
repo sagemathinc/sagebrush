@@ -1,0 +1,42 @@
+{
+ "engine/galois/src/check.rs :: check_chain :: ensure!(c.witnesses.len() == fin.maximal.len(), \"{} witnesses for the {} maximal subgroups of {}\", c.witnesses.len(), fin.maximal.len(), fin.label()); #0": {
+  "class": "none",
+  "owner": "Galois groups and permutation groups (engine/galois, engine/group)",
+  "reason": "maximal subgroups (a word, not a limit), saturating byte counts for the memory ledger (whose reservation refuses what cannot fit), sentinels and float maxima: computations, not limits"
+ },
+ "engine/galois/src/check.rs :: check_chain :: ensure!(step.maximal < h.maximal.len(), \"step {}: {} has no maximal subgroup number {}\", si, h.label(), step.maximal); #0": {
+  "class": "none",
+  "owner": "Galois groups and permutation groups (engine/galois, engine/group)",
+  "reason": "maximal subgroups (a word, not a limit), saturating byte counts for the memory ledger (whose reservation refuses what cannot fit), sentinels and float maxima: computations, not limits"
+ },
+ "engine/galois/src/check.rs :: check_chain :: let (j, y) = &fin.maximal[mi]; #0": {
+  "class": "none",
+  "owner": "Galois groups and permutation groups (engine/galois, engine/group)",
+  "reason": "maximal subgroups (a word, not a limit), saturating byte counts for the memory ledger (whose reservation refuses what cannot fit), sentinels and float maxima: computations, not limits"
+ },
+ "engine/galois/src/check.rs :: check_chain :: let (j, y) = &h.maximal[step.maximal]; #0": {
+  "class": "none",
+  "owner": "Galois groups and permutation groups (engine/galois, engine/group)",
+  "reason": "maximal subgroups (a word, not a limit), saturating byte counts for the memory ledger (whose reservation refuses what cannot fit), sentinels and float maxima: computations, not limits"
+ },
+ "engine/galois/src/check.rs :: check_chain :: r.map_err(|e| format!(\"maximal subgroup {} ({}): {}\", mi, m.label(), e))?; #0": {
+  "class": "none",
+  "owner": "Galois groups and permutation groups (engine/galois, engine/group)",
+  "reason": "maximal subgroups (a word, not a limit), saturating byte counts for the memory ledger (whose reservation refuses what cannot fit), sentinels and float maxima: computations, not limits"
+ },
+ "engine/galois/src/check.rs :: cosets :: let bytes = index.saturating_mul(8 * n as u128 + 64).min(u64::MAX as u128) as u64; #0": {
+  "class": "none",
+  "owner": "Galois groups and permutation groups (engine/galois, engine/group)",
+  "reason": "maximal subgroups (a word, not a limit), saturating byte counts for the memory ledger (whose reservation refuses what cannot fit), sentinels and float maxima: computations, not limits"
+ },
+ "engine/galois/src/check.rs :: reserve_precision :: let bytes = ((n as u128 + 8) * d as u128 * (bits as u128 / 8 + 32) * 8).min(u64::MAX as u128) as u64; #0": {
+  "class": "none",
+  "owner": "Galois groups and permutation groups (engine/galois, engine/group)",
+  "reason": "maximal subgroups (a word, not a limit), saturating byte counts for the memory ledger (whose reservation refuses what cannot fit), sentinels and float maxima: computations, not limits"
+ },
+ "engine/galois/src/check.rs :: set_orbit :: let bytes = most.saturating_mul(40).min(u64::MAX as u128) as u64; #0": {
+  "class": "none",
+  "owner": "Galois groups and permutation groups (engine/galois, engine/group)",
+  "reason": "maximal subgroups (a word, not a limit), saturating byte counts for the memory ledger (whose reservation refuses what cannot fit), sentinels and float maxima: computations, not limits"
+ }
+}

@@ -3,5 +3,15 @@
   "class": "3",
   "owner": "Galois groups/data",
   "row": "inv-43"
+ },
+ "engine/galois/src/tables.rs :: structure_seed :: if n > MAX_DEGREE { #0": {
+  "class": "none",
+  "owner": "Galois groups and permutation groups (engine/galois, engine/group)",
+  "reason": "maximal subgroups (a word, not a limit), saturating byte counts for the memory ledger (whose reservation refuses what cannot fit), sentinels and float maxima: computations, not limits"
+ },
+ "engine/galois/src/tables.rs :: structure_seed :: static SEEDS: [OnceLock<std::collections::HashMap<(usize, usize), &'static str>>; MAX_DEGREE + 1] = [const { OnceLock::new() }; MAX_DEGREE + 1]; #0": {
+  "class": "none",
+  "owner": "Galois groups and permutation groups (engine/galois, engine/group)",
+  "reason": "maximal subgroups (a word, not a limit), saturating byte counts for the memory ledger (whose reservation refuses what cannot fit), sentinels and float maxima: computations, not limits"
  }
 }

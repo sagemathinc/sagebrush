@@ -73,10 +73,6 @@ pub fn force_orbit_steps(on: bool) {
 
 /// Steps of at most this index are proven by their integral value.
 const VALUE_INDEX: u128 = 64;
-/// ... or up to this one, when no orbit of sets separates the groups.
-const VALUE_INDEX_FALLBACK: u128 = 5000;
-/// The largest orbit B used.
-const MAX_ORBIT: usize = 4000;
 
 fn identity_t() -> Vec<BigInt> {
     vec![BigInt::zero(), BigInt::one()]
@@ -139,11 +135,10 @@ pub(crate) fn chain(inp: &ChainInput, roots: &Roots) -> Result<cert::Certificate
         } else {
             match orbit_proof(inp.g, roots, rec, &ggens, &kgens, &c) {
                 Ok(o) => cert::StepProof::Orbit(o),
-                Err(e) if rec.index <= VALUE_INDEX_FALLBACK => {
+                Err(e) => {
                     trace(|| format!("cert: {} > {}: {}; by the integral value", h.label(), groups[j - 1].label(), e));
                     value()
                 }
-                Err(e) => return Err(format!("{} > {}: {}", h.label(), groups[j - 1].label(), e)),
             }
         };
         steps.push(cert::Step { maximal: rec.mi, proof });
@@ -198,24 +193,24 @@ fn set_image(s: u64, g: &Perm) -> u64 {
     r
 }
 
-fn set_orbit(s: u64, gens: &[Perm], cap: usize) -> Option<Vec<u64>> {
+fn set_orbit(s: u64, gens: &[Perm]) -> Vec<u64> {
     let mut seen: HashSet<u64> = HashSet::new();
     seen.insert(s);
     let mut out = vec![s];
     let mut i = 0;
     while i < out.len() {
+        if i % 1024 == 0 {
+            sagebrush_interrupt::check();
+        }
         for g in gens {
             let t = set_image(out[i], g);
             if seen.insert(t) {
-                if out.len() >= cap {
-                    return None;
-                }
                 out.push(t);
             }
         }
         i += 1;
     }
-    Some(out)
+    out
 }
 
 /// The k-set (k <= n/2) with the smallest K-orbit that G does not preserve
@@ -546,7 +541,10 @@ fn cofactor(zq: &Zq, f: &[BigInt], g: &[Elt]) -> Vec<Elt> {
 fn orbit_proof(g: &[BigInt], roots: &Roots, rec: &StepRecord, ggens: &[Perm], kgens: &[Perm], c: &Perm) -> Result<cert::OrbitProof, String> {
     let n = g.len() - 1;
     let s0 = structure(n, rec.cur, rec.mi, c, ggens, kgens).ok_or("no orbit of sets separates the groups")?;
-    let b = set_orbit(s0, kgens, MAX_ORBIT).ok_or("the orbit of sets is too large")?;
+    let k0 = s0.count_ones() as u128;
+    let most = (0..k0).fold(1u128, |c, i| c * (n as u128 - i) / (i + 1));
+    let _r = sagebrush_ledger::reserve("an orbit of sets", most.saturating_mul(40).min(u64::MAX as u128) as u64).map_err(|e| e.to_string())?;
+    let b = set_orbit(s0, kgens);
     let m = b.len();
     let k = s0.count_ones() as usize;
     if !b.iter().any(|&s| ggens.iter().any(|x| !b.contains(&set_image(s, x)))) {

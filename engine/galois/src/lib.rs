@@ -34,14 +34,26 @@
 //!    The prime is chosen for cheap arithmetic (small unramified degree D)
 //!    in small degrees, and for a small short coset search in large ones.
 //!
-//! `proven` is true when every step is rigorous: when the cycle types alone
-//! decide, or when each descent step's value is proven to be an integer
-//! (a norm bound with the p-adic precision raised accordingly) and to
-//! differ from the values at all other cosets.  Otherwise (large indices)
-//! the result is what the numerical evidence says (48 bits of p-adic
-//! precision beyond the bound; no probability bound is claimed), like
-//! Magma's GaloisGroup before GaloisProof.  Proof::Always proves every step
-//! or returns an error.
+//! `proven` is true when the result is rigorous: when the cycle types alone
+//! decide, when each descent step's value is proven to be an integer (a
+//! norm bound with the p-adic precision raised accordingly) and to differ
+//! from the values at all other cosets, or when a certificate (cert.rs)
+//! built from the descent (prove.rs) is accepted by the independent checker
+//! (check.rs), which re-derives every claim from f with exact arithmetic.
+//! A step of huge index (A23 over M23) is certified by an exact algebraic
+//! object of small degree instead of a p-adic value: for a K-orbit B of
+//! k-sets of roots that G does not preserve (the 253 heptads of S(4,7,23)),
+//! the polynomial h(y) = prod_{S in B} (y - sum_{i in S} T(r_i)) in Z[y]
+//! and the factorization of f over Q[y]/(h) into prod_{i in S} (x - r_i)
+//! and its cofactor; then Gal(f) permutes B, so Gal(f) <= Stab_G(B) = K.
+//! The lower bound rules out each maximal subgroup of the result by a
+//! Frobenius cycle type, the discriminant, or non-integral invariant values.
+//! With Proof::WhenCheap a certificate is built when a step is not proven
+//! otherwise; Proof::Always always builds and checks one, or returns an
+//! error; Proof::Never gives the descent's answer, unproven beyond the
+//! cycle types (48 bits of p-adic precision beyond the bound for each step;
+//! no probability bound is claimed), like Magma's GaloisGroup before
+//! GaloisProof.
 
 pub mod cert;
 pub mod check;
@@ -1099,9 +1111,11 @@ fn poly_string(t: &[BigInt]) -> String {
 /// How hard to work on proofs of the descent steps.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Proof {
-    /// prove a step when that is cheap (the default)
+    /// prove a step when that is cheap, and certify the result when a step
+    /// is not proven so (the default)
     WhenCheap,
-    /// prove every step, however long it takes, or return an error
+    /// build and check a certificate (cert.rs), however long it takes, or
+    /// return an error
     Always,
     /// never (the answer is the same heuristic one, not proven)
     Never,
