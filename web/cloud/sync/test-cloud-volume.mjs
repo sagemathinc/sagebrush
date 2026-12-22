@@ -566,6 +566,25 @@ try {
       const s = await reopened.sync();
       ok(s.generation === 5 && (await client1.head(v)).generation === 5 && !a.files.has("x"),
         "storage cleared under a running sync: its own base is kept, a remote deletion stays deleted: " + JSON.stringify(s));
+
+      // (the same as first reported: two files through generation 2, one removed there, storage cleared, then this
+      // instance, open all along, syncs; the file it still agrees on isn't sent again either)
+      const v2 = await VolumeSync.create(client1, mockCore, pass);
+      const c = memFiles(), d = memFiles();
+      const sc = new VolumeSync(c, { ...opts, vid: v2, repo: await VolumeSync.open(client1, mockCore, v2, pass) });
+      const sd = new VolumeSync(d, { vid: v2, client: client2, repo: await VolumeSync.open(client2, mockCore, v2, pass), device: "dev-b", store: memStore() });
+      c.put("keep", "k");
+      await sc.sync();
+      await sd.sync();
+      d.put("x", "one");
+      await sd.sync();
+      await sc.sync();
+      d.files.delete("x");
+      await sd.sync();
+      ls.clear();
+      const live = await sc.sync();
+      ok(live.state === "idle" && live.generation === 3 && (await client1.head(v2)).generation === 3 && c.names() === "keep" && c.trash[0]?.[0] === "x" && m.size > 0,
+        "storage cleared under an open sync, then a remote deletion pulled: to Trash, generation 3 stands, the base stored again: " + JSON.stringify(live) + " " + c.names());
     } finally {
       if (saved) Object.defineProperty(globalThis, "localStorage", saved);
       else delete globalThis.localStorage;
