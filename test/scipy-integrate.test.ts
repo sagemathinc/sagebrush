@@ -187,15 +187,13 @@ for cls in (Radau,BDF):
 test("scipy.integrate: unimplemented options raise NotImplementedError", () => {
   const out = py(`
 import numpy as np
-from scipy.integrate import odeint, solve_ivp, quad
+from scipy.integrate import odeint, solve_ivp
 f = lambda y, t: [-y[0]]
 cases = [
     lambda: odeint(f, [1.0], [0, 1], ml=1, mu=1),
     lambda: solve_ivp(lambda t, y: -y, [0, 1], [1.0], method="Radau", jac_sparsity=[[1]]),
     lambda: solve_ivp(lambda t, y: -y, [0, 1], [1.0], method="BDF", jac_sparsity=[[1]]),
     lambda: solve_ivp(lambda t, y: -y, [0, 1], [1.0], method="LSODA"),
-    lambda: quad(lambda x: x, 0, 1, points=[0.5]),
-    lambda: quad(lambda x: x, 0, 1, weight="cos", wvar=2),
 ]
 for c in cases:
     try:
@@ -209,8 +207,6 @@ for c in cases:
     "NotImplementedError Radau: jac_sparsity",
     "NotImplementedError BDF: jac_sparsity",
     "NotImplementedError solve_ivp: method='LSODA' (an implicit method for stiff problems)",
-    "NotImplementedError quad: points (QUADPACK's QAGP)",
-    "NotImplementedError quad: weight='cos' (QUADPACK's weighted rules)",
     "",
   ].join("\n"));
 });
@@ -589,4 +585,177 @@ test("solve_ivp events: master's event handling where SciPy differs (backlog)", 
     "complex NaN imaginary part TypeError: ufunc 'greater' not supported for complex input",
     "complex finite TypeError: ufunc 'greater' not supported for complex input",
   ]);
+});
+
+// CPython 3.14.10, NumPy 2.5.1 (X86_V3), SciPy 1.18.1. Compare tuple
+// reprs verbatim, including estimates much smaller than the tolerance.
+test("quad: integrate guide and QUADPACK rules, estimates and diagnostics", () => {
+  assert.equal(py(`
+import sys
+sys.tracebacklimit = 0
+import math
+import warnings
+import numpy as np
+from scipy import special
+from scipy.integrate import quad, dblquad
+
+def integrand(t, n, x):
+    return np.exp(-x*t) / t**n
+
+def expint(n, x):
+    return quad(integrand, 1, np.inf, args=(n, x))[0]
+
+def gaussian(x):
+    return np.exp(-x**2)
+
+def row(label, f, a, b, **kw):
+    try:
+        with warnings.catch_warnings(record=True) as seen:
+            warnings.simplefilter("always")
+            r = quad(f, a, b, **kw)
+        print(label, repr(r[:2]))
+        if len(r) > 2:
+            info = r[2]
+            key = "lst" if "lst" in info else "last"
+            print("neval", info["neval"], key, info[key])
+            if "pts" in info:
+                print(info["pts"].tolist(), info["ndin"][:-1].tolist(), info["level"][:info[key]].tolist())
+            if "chebmo" in info:
+                print(info["momcom"], info["nnlog"][:info[key]].tolist())
+                print("reuse", repr(quad(f, a, b, wopts=(info["momcom"], info["chebmo"]), **kw)[:2]))
+            if len(r) > 3:
+                print(r[3].splitlines()[0])
+        for w in seen:
+            print(w.category.__name__, str(w.message).splitlines()[0])
+    except Exception as exc:
+        print(type(exc).__name__, str(exc))
+
+row("31", lambda x: special.jv(2.5, x), 0, 4.5)
+row("127", lambda x: expint(3, x), 0, np.inf)
+row("150", gaussian, -np.inf, np.inf)
+row("166", gaussian, -15, 15)
+try:
+    print("187", repr(dblquad(lambda t, x: np.exp(-x*t)/t**4, 0, np.inf, lambda x: 1, lambda x: np.inf)))
+except Exception as exc:
+    print(type(exc).__name__, str(exc))
+
+row("finite", lambda x: x*x, 0, 1, full_output=1)
+row("epsilon", lambda x: 1/math.sqrt(x), 0, 1, full_output=1)
+row("infinite", lambda x: 1/(1+x*x), 0, np.inf, full_output=1)
+row("limit", math.log, 0, 1, limit=2)
+row("points", lambda x: 1/math.sqrt(abs(x-.3)), 0, 1, points=[.3, 2, .3, 0], full_output=1)
+row("points flipped", lambda x: abs(x-.25), 1, 0, points=[.8, .3])
+row("cos", lambda x: x*x, 0, 1, weight="cos", wvar=2, full_output=1)
+row("sin", lambda x: abs(x-.3), 0, 1, weight="sin", wvar=41, full_output=1)
+row("forward moments", lambda x: math.exp(-x), 0, 1, weight="cos", wvar=50)
+row("oscillatory epsilon", math.sqrt, 0, 1, weight="cos", wvar=40, epsabs=1e-12, epsrel=1e-12, full_output=1)
+row("fourier cos", math.exp, -np.inf, 0, weight="cos", wvar=3, full_output=1)
+row("fourier sin", lambda x: 1/(1+x*x), 0, np.inf, weight="sin", wvar=1, full_output=1)
+row("fourier root", lambda x: 1/math.sqrt(x) if x else 0., 0, np.inf, weight="sin", wvar=2, full_output=1)
+row("cycle limit", lambda x: 1/(1+x*x), 0, np.inf, weight="sin", wvar=2, limlst=3, full_output=1)
+row("alg", lambda x: 1., 0, 1, weight="alg", wvar=(-.5, .5), full_output=1)
+for weight in ("alg-loga", "alg-logb", "alg-log"):
+    row(weight, math.exp, 0, 1, weight=weight, wvar=(.3, .2))
+row("pole", lambda x: x, 0, 1, weight="cauchy", wvar=.3, full_output=1)
+row("principal value", lambda x: 1., -1, 1, weight="cauchy", wvar=0, full_output=1)
+row("weighted points", math.exp, 0, 1, weight="cauchy", wvar=.3, points=[.1])
+row("zero frequency", lambda x: math.exp(-x), 0, np.inf, weight="cos", wvar=0, full_output=1)
+row("complex", lambda x: x+1j*x*x, 1, 0, weight="sin", wvar=2, complex_func=True)
+row("endpoint", math.exp, 0, 1, weight="cauchy", wvar=1)
+row("improper points", math.exp, -np.inf, 0, points=[-1])
+try:
+    print("half orders", [float(special.jv(v, x)) for v, x in [(1.5, 1.6125698183954031), (2.5, 4.5), (10.5, 7.2)]])
+except Exception as exc:
+    print(type(exc).__name__, str(exc))
+`), `31 (1.1178179380783253, 7.866317216380692e-09)
+127 (0.33333333325010883, 2.8604069921197956e-09)
+150 (1.7724538509055159, 1.4202636780944923e-08)
+166 (1.772453850905516, 8.47652117767772e-11)
+187 (0.2500000000043577, 1.2983033469368098e-08)
+finite (0.33333333333333337, 3.700743415417189e-15)
+neval 21 last 1
+epsilon (1.9999999999999984, 5.773159728050814e-15)
+neval 231 last 6
+infinite (1.5707963267948966, 2.5777915205519274e-10)
+neval 45 last 2
+limit (-0.9995732638973249, 0.36734468167664214)
+IntegrationWarning The maximum number of subdivisions (2) has been achieved.
+points (2.768765168078443, 2.113864638886298e-13)
+neval 462 last 12
+[0.0, 0.3, 1.0] [1, 1] [5, 5, 1, 1, 2, 2, 3, 3, 4, 4, 5, 5]
+points flipped (-0.31250000000000006, 3.4694469519536147e-16)
+cos (0.01925093843284925, 1.0749408909337594e-15)
+neval 15 last 0
+0 []
+reuse (0.01925093843284925, 1.0749408909337594e-15)
+sin (0.02439290798482461, 8.394338449780958e-09)
+neval 415 last 12
+4 [11, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]
+reuse (0.02439290798482461, 8.394338449780958e-09)
+forward moments (-0.0016717740468664955, 2.9260745854278982e-18)
+oscillatory epsilon (0.015945332318743913, 8.65085780787922e-13)
+neval 355 last 10
+4 [9, 1, 2, 3, 4, 5, 6, 7, 8, 9]
+reuse (0.015945332318743913, 8.65085780787922e-13)
+fourier cos (0.10000000000000005, 5.609665345410465e-10)
+neval 175 lst 5
+fourier sin (0.6467611227365522, 9.457582360675755e-09)
+neval 440 lst 12
+fourier root (0.8862269254303535, 7.252517808531422e-09)
+neval 580 lst 14
+cycle limit (0.5168022791068951, 0.14514694191837757)
+neval 185 lst 3
+The maximum number of cycles allowed has been achieved., e.e.
+alg (1.5707963267948963, 2.7533531010703882e-14)
+neval 50 last 2
+alg-loga (-0.7487957931779974, 5.4221255400796896e-15)
+alg-logb (-1.3033926810695993, 5.70085395843456e-15)
+alg-log (0.39847839464800305, 7.382837066218536e-15)
+pole (1.2541893581161612, 2.220446049250313e-16)
+neval 25 last 1
+principal value (2.220446049250313e-16, 7.273495740812831e-13)
+neval 65 last 2
+weighted points (2.660009960995236, 1.3322676295501878e-15)
+IntegrationWarning Break points cannot be specified when using weighted integrand.
+zero frequency (1.0000000000000002, 5.842606742906004e-11)
+neval 135 lst 1
+complex ((0.4353977749799916+0.3086854225496264j), (4.833886346533496e-15+3.427096634807407e-15j))
+ValueError Parameter 'wvar' must not equal integration limits 'a' or 'b'.
+ValueError Infinity inputs cannot be used with break points.
+half orders [0.4155384329347903, 0.3660617636318584, 0.017834536686258166]
+`);
+});
+
+// CPython 3.14.10, NumPy 2.5.1 (X86_V3), SciPy 1.18.1. test_quad.py runs
+// the same inputs, including complete warnings, against the live oracle.
+test("quad: moment workspace, half orders, nonfinite samples and weight arguments", () => {
+  assert.equal(py(`
+import sys
+sys.tracebacklimit = 0
+sys.path.insert(0, ${JSON.stringify(join(__dirname, "..", "..", "scipy-tests"))})
+from _quad_checks import run
+run()
+`), String.raw`moments (0.01723208378880283, 0.0) 1 True float64 -0.03598791458313316
+original reuse (0.01723208378880283, 0.0)
+no full_output True
+converted False 0.0 True
+converted False 0.0 True
+half order 0.44867797200534043
+Bessel integral (0.8871608212456349, 1.4255834213929552e-08) float float
+near pole (nan, nan) float float
+IntegrationWarning 'The maximum number of subdivisions (50) has been achieved.\n  If increasing the limit yields no improvement it is advised to analyze \n  the integrand in order to determine the difficulties.  If the position of a \n  local difficulty can be determined (singularity, discontinuity) one will \n  probably gain from splitting up the interval and calling the integrator \n  on the subranges.  Perhaps a special-purpose integrator should be used.'
+NaN centre (nan, nan) float float
+315 11 ('The occurrence of roundoff error is detected, which prevents \n  the requested tolerance from being achieved.  The error may be \n  underestimated.',)
+NaN throughout (nan, nan) float float
+IntegrationWarning 'The occurrence of roundoff error is detected, which prevents \n  the requested tolerance from being achieved.  The error may be \n  underestimated.'
+overflow (nan, nan) float float
+IntegrationWarning 'The occurrence of roundoff error is detected, which prevents \n  the requested tolerance from being achieved.  The error may be \n  underestimated.'
+range (0.5, 4.163336342344337e-15) float float
+index (0.8414709848078964, 9.342204618877319e-15) float float
+float maxp1 TypeError 'float' object cannot be interpreted as an integer
+empty wopts IndexError tuple index out of range
+float momcom TypeError 'float' object cannot be interpreted as an integer
+flat moments ValueError object of too small depth for desired array
+extra option (-0.05440211108893698, 0.0) float float
+`);
 });
