@@ -288,9 +288,10 @@ test("weight two defaults to the ordered Farey generators, without the Sage basi
 
 test("a deferred cuspidal basis does not evict the Hecke matrix it is used with", () => {
   // Sage 10.10's polynomial. The basis and T_2 are both live while T_2 is
-  // restricted, so a call is charged the same each time: at 4 * 75264
-  // bytes both calls are refused (dropping T_2 from the ledger let the
-  // first through and refused the second), and with room both succeed.
+  // restricted, so a call is charged the same each time: at 4 * 66000
+  // bytes, just below the threshold, both calls are refused (dropping T_2
+  // from the ledger let the first through and refused the second), and
+  // with room both succeed.
   const code = [
     "import sys",
     "def twice(limit):",
@@ -303,11 +304,66 @@ test("a deferred cuspidal basis does not evict the Hecke matrix it is used with"
     "        except MemoryError:",
     "            out.append('refused')",
     "    return out",
-    "print(twice(4 * 75264))",
+    "print(twice(4 * 66000))",
     "print(twice(4 * 10**6))",
   ].join("\n");
   assert.deepEqual(cli("--sage", "-c", code).trim().split("\n"), [
     "['refused', 'refused']",
     "['x^5 + 3*x^4 - 2*x^3 - 10*x^2 - 3*x + 3', 'x^5 + 3*x^4 - 2*x^3 - 10*x^2 - 3*x + 3']",
   ]);
+});
+
+test("subspaces are split and decomposed by engine elimination, not row by row", () => {
+  // Sage 10.10's dimensions and polynomials. Integer elimination in Python
+  // made a primitive row at every step (15927 at level 210 and 88353 for
+  // the decomposition at level 50, weight 6); the engine's elimination
+  // makes one for each input row. The count, not the time, is checked.
+  const code = [
+    "import _sage_modsym as ms",
+    "from _sagebrush_lib import _engine",
+    "calls, rows = {}, [0]",
+    "call, primitive = _engine.call, ms._primitive",
+    "def counting(fn, **kw):",
+    "    calls[fn] = calls.get(fn, 0) + 1",
+    "    return call(fn, **kw)",
+    "def counted(v):",
+    "    rows[0] += 1",
+    "    return primitive(v)",
+    "_engine.call, ms._primitive = counting, counted",
+    "for N, k, p in [(210, 2, 2), (50, 6, 3)]:",
+    "    M = ModularSymbols(N, k)",
+    "    rows[0] = 0",
+    "    f = M.cuspidal_submodule().hecke_matrix(p).charpoly()",
+    "    print(N, M.dimension(), f.degree(), f(2), rows[0] <= 3 * M.dimension(), calls.get('mat_rref', 0) > 0)",
+    "rows[0] = 0",
+    "D = ModularSymbols(50, 6).decomposition()",
+    "print(sorted(d.dimension() for d in D), rows[0] <= 2000)",
+    "_engine.call, ms._primitive = call, primitive",
+  ].join("\n");
+  assert.deepEqual(cli("--sage", "-c", code).trim().split("\n"), [
+    "210 97 82 4019988717840603673710821376 True True",
+    "50 74 62 25558796759728826701666562730767372999069738331031784227061366784 True True",
+    "[2, 2, 2, 2, 2, 2, 2, 2, 4, 4, 4, 4, 4, 6, 8, 8, 8, 8] True",
+  ]);
+});
+
+test("a Hecke matrix of large weight charges its table of monomial images", () => {
+  // Units of the allowance (a quarter of the heap limit). T_6 at level 23,
+  // weight 12 needs about 657,000; without the table's charge, 477,000.
+  const code = [
+    "import sys",
+    "def attempt(units):",
+    "    M = ModularSymbols(23, 12, 1, use_cache=False)",
+    "    sys._sagebrush_heap_limit = int(4 * units)",
+    "    try:",
+    "        return M.hecke_matrix(6).trace()",
+    "    except MemoryError:",
+    "        return 'refused'",
+    "    finally:",
+    "        sys._sagebrush_heap_limit = int(2)**34",
+    "print(attempt(560000), attempt(900000))",
+    "print(ModularSymbols(23, 12, 1).hecke_matrix(6).trace())",
+  ].join("\n");
+  const [limited, free] = cli("--sage", "-c", code).trim().split("\n");
+  assert.equal(limited, `refused ${free}`);
 });

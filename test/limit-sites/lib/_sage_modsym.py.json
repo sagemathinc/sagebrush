@@ -251,27 +251,7 @@
   "owner": "modular symbols/runtime memory",
   "reason": "bit-size bounds of the rows about to be computed, reserved against the allowance before the arithmetic (the admission's need, LIMITS L1a), not a limit"
  },
- "lib/_sage_modsym.py :: _mat_mul :: bmax = [_maxbits(r) for r in B] #0": {
-  "class": "none",
-  "owner": "modular symbols/runtime memory",
-  "reason": "bit-size bounds of the rows about to be computed (sums of products: the bits of all their terms), reserved against the allowance before the arithmetic (the admission's need), not a limit"
- },
- "lib/_sage_modsym.py :: _mat_mul :: terms = [(_bits(a), bmax[t]) for t, a in enumerate(r) if a] #0": {
-  "class": "none",
-  "owner": "modular symbols/runtime memory",
-  "reason": "bit-size bounds of the rows about to be computed (sums of products: the bits of all their terms), reserved against the allowance before the arithmetic (the admission's need), not a limit"
- },
  "lib/_sage_modsym.py :: _maxbits :: def _maxbits(r): #0": {
-  "class": "none",
-  "owner": "modular symbols/runtime memory",
-  "reason": "bit-size bounds of the rows about to be computed, reserved against the allowance before the arithmetic (the admission's need, LIMITS L1a), not a limit"
- },
- "lib/_sage_modsym.py :: _poly_at :: ab = max((_maxbits(r) for r in A), default=0) + n.bit_length() + 1 #0": {
-  "class": "none",
-  "owner": "modular symbols/runtime memory",
-  "reason": "bit-size bounds of the rows about to be computed, reserved against the allowance before the arithmetic (the admission's need, LIMITS L1a), not a limit"
- },
- "lib/_sage_modsym.py :: _poly_at :: rb = max((_maxbits(r) for r in R), default=0) #0": {
   "class": "none",
   "owner": "modular symbols/runtime memory",
   "reason": "bit-size bounds of the rows about to be computed, reserved against the allowance before the arithmetic (the admission's need, LIMITS L1a), not a limit"
@@ -281,20 +261,20 @@
   "owner": "modular symbols/runtime memory",
   "reason": "bit-size bounds of the rows about to be computed, reserved against the allowance before the arithmetic (the admission's need, LIMITS L1a), not a limit"
  },
- "lib/_sage_modsym.py :: _poly_at :: res = _reserve(ch, n, _maxbits(r)) #0": {
+ "lib/_sage_modsym.py :: _qq_product :: bmax = [_maxbits(r) for r in B] #0": {
   "class": "none",
   "owner": "modular symbols/runtime memory",
   "reason": "bit-size bounds of the rows about to be computed, reserved against the allowance before the arithmetic (the admission's need, LIMITS L1a), not a limit"
  },
- "lib/_sage_modsym.py :: _restrict :: mmax = [_maxbits(r) for r in M] #0": {
+ "lib/_sage_modsym.py :: _qq_product :: held += _reserve(ch, k * m, max(map(_maxbits, B)) + E.bit_length(), False) #0": {
   "class": "none",
   "owner": "modular symbols/runtime memory",
-  "reason": "bit-size bounds of the rows about to be computed (sums of products: the bits of all their terms), reserved against the allowance before the arithmetic (the admission's need), not a limit"
+  "reason": "bit-size bounds of the rows about to be computed, reserved against the allowance before the arithmetic (the admission's need, LIMITS L1a), not a limit"
  },
- "lib/_sage_modsym.py :: _restrict :: terms = [(_bits(b[t]), mmax[t]) for t in range(n) if b[t]] #0": {
+ "lib/_sage_modsym.py :: _qq_product :: terms = [(_bits(a), bmax[t]) for t, a in enumerate(r) if a] #0": {
   "class": "none",
   "owner": "modular symbols/runtime memory",
-  "reason": "bit-size bounds of the rows about to be computed (sums of products: the bits of all their terms), reserved against the allowance before the arithmetic (the admission's need), not a limit"
+  "reason": "bit-size bounds of the rows about to be computed, reserved against the allowance before the arithmetic (the admission's need, LIMITS L1a), not a limit"
  },
  "lib/_sage_modsym.py :: _rref :: pb = _maxbits(P) #0": {
   "class": "none",
@@ -311,22 +291,12 @@
   "owner": "modular symbols/runtime memory",
   "reason": "bit-size bounds of the rows about to be computed, reserved against the allowance before the arithmetic (the admission's need, LIMITS L1a), not a limit"
  },
- "lib/_sage_modsym.py :: _rref_int :: pb = _maxbits(P) #0": {
-  "class": "none",
-  "owner": "modular symbols/runtime memory",
-  "reason": "bit-size bounds of the rows about to be computed, reserved against the allowance before the arithmetic (the admission's need, LIMITS L1a), not a limit"
- },
- "lib/_sage_modsym.py :: _rref_int :: res = _reserve(ch, n, _maxbits(A[i]) + pc.bit_length()) #0": {
-  "class": "none",
-  "owner": "modular symbols/runtime memory",
-  "reason": "bit-size bounds of the rows about to be computed, reserved against the allowance before the arithmetic (the admission's need, LIMITS L1a), not a limit"
- },
  "lib/_sage_modsym.py :: _rref_int :: res = _reserve(ch, n, _maxbits(r) + d.bit_length(), frac=False) #0": {
   "class": "none",
   "owner": "modular symbols/runtime memory",
   "reason": "bit-size bounds of the rows about to be computed, reserved against the allowance before the arithmetic (the admission's need, LIMITS L1a), not a limit"
  },
- "lib/_sage_modsym.py :: _rref_int :: res = _reserve(ch, n, pc.bit_length() + _maxbits(old) + a.bit_length() + pb + 1, frac=False) #0": {
+ "lib/_sage_modsym.py :: _scaled :: held += _reserve(ch, len(r), _maxbits(r) + d.bit_length(), False) #0": {
   "class": "none",
   "owner": "modular symbols/runtime memory",
   "reason": "bit-size bounds of the rows about to be computed, reserved against the allowance before the arithmetic (the admission's need, LIMITS L1a), not a limit"
