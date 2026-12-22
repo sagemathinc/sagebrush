@@ -123,6 +123,8 @@ def colormap(t, name="viridis"):
 def rgb_bytes(c):
     """A color's (r, g, b) bytes (black for one it can't read)."""
     c = to_color(c) or "#000000"
+    if c.startswith("#") and len(c) in (4, 5):  # (#rgb and #rgba: each digit doubled)
+        return tuple(17 * int(d, 16) for d in c[1:4])
     if c.startswith("#") and len(c) >= 7:
         return (int(c[1:3], 16), int(c[3:5], 16), int(c[5:7], 16))
     if c.startswith("rgb"):

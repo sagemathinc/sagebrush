@@ -104,3 +104,11 @@ test("a PDF's points and polygons keep their alpha", () => {
   assert.doesNotMatch(full, / gs\n/);
   assert.match(circle, /\/ca 0\.25/);
 });
+
+test("a PDF draws #rgb colors as #rrggbb", () => {
+  const [short, long, mixed] = drawings("line([(0, 0), (1, 1)], color='#f00')", "line([(0, 0), (1, 1)], color='#ff0000')",
+    "line([(0, 0), (1, 1)], color='#36c')");
+  assert.match(short, /\n1 0 0 RG\n/);
+  assert.equal(short, long);
+  assert.match(mixed, /\n0\.2 0\.4 0\.8 RG\n/);
+});
