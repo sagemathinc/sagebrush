@@ -340,6 +340,23 @@ mod tests {
         assert_eq!(isolate(&f, 64).unwrap().roots.iter().filter(|r| r.real).count(), 0);
     }
 
+    /// Roots past the doubles certify at the first precision tried: the
+    /// starting values are scaled to the size of the roots, so the iteration
+    /// needn't grow to it from the unit circle and double its precision.
+    #[test]
+    fn roots_past_the_doubles_start_at_their_size() {
+        for (f, real) in [(&[-5i64, 0, 1][..], 2), (&[3, 0, 1][..], 0), (&[-2, 0, 0, 1][..], 1), (&[1, 0, 0, 0, 1][..], 0), (&[-7, 3, 0, 2][..], 1)] {
+            let n = f.len() - 1;
+            for s in [1024usize, 3000] {
+                let g: Vec<BigInt> = f.iter().enumerate().map(|(i, &c)| BigInt::from(c) << (s * (n - i))).collect();
+                let cbits = g.iter().map(|c| c.bits()).max().unwrap() as u32;
+                let iso = isolate(&g, 64).unwrap();
+                assert_eq!(iso.roots.iter().filter(|r| r.real).count(), real, "{:?} scaled by 2^{}", f, s);
+                assert_eq!(iso.prec, 96 + cbits, "{:?} scaled by 2^{}: the precision was raised", f, s);
+            }
+        }
+    }
+
     #[test]
     fn real_and_complex_roots() {
         // x^3 - 2: one real root
