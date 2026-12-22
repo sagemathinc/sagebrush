@@ -1,0 +1,147 @@
+Integer Ring False True True False True
+Rational Field False True True False True
+Symbolic Ring False True True False True
+Finite Field of size 5 False True True False True
+Number Field in a with defining polynomial y^2 + 1 False True True False True
+Real Field with 53 bits of precision False True True False True
+False False False True
+False True False False
+zero norm | 0 | Integer Ring
+matrix([v]) | [1 0] | Full MatrixSpace of 1 by 2 dense matrices over Rational Field
+matrix([v, w]) | [1 0] ; [0 1] | Full MatrixSpace of 2 by 2 dense matrices over Rational Field
+matrix([w, v]) | [0 1] ; [1 0] | Full MatrixSpace of 2 by 2 dense matrices over Rational Field
+matrix([w, w]) | [0 1] ; [0 1] | Full MatrixSpace of 2 by 2 dense matrices over Integer Ring
+matrix([v, [1, 2]]) | [1 0] ; [1 2] | Full MatrixSpace of 2 by 2 dense matrices over Rational Field
+matrix(v) | [1 0] | Full MatrixSpace of 1 by 2 dense matrices over Rational Field
+matrix(2, 1, v) | [1] ; [0] | Full MatrixSpace of 2 by 1 dense matrices over Rational Field
+matrix(1, v) | [1 0] | Full MatrixSpace of 1 by 2 dense matrices over Rational Field
+column_matrix(v) | [1] ; [0] | Full MatrixSpace of 2 by 1 dense matrices over Rational Field
+matrix SR vector | [1 2] | Full MatrixSpace of 1 by 2 dense matrices over Symbolic Ring
+matrix SR and QQ vectors | [1 2] ; [1 0] | Full MatrixSpace of 2 by 2 dense matrices over Symbolic Ring
+vector(v) | (1, 0) | Vector space of dimension 2 over Rational Field
+vector SR vector | (1, 2) | Vector space of dimension 2 over Symbolic Ring
+vector([v[0], w[0]]) | (1, 0) | Vector space of dimension 2 over Rational Field
+vector([QQ(1), 2]) | (1, 2) | Vector space of dimension 2 over Rational Field
+vector([4/2]) | (2) | Vector space of dimension 1 over Rational Field
+matrix([[4/2]]) | [2] | Full MatrixSpace of 1 by 1 dense matrices over Rational Field
+matrix(2, 2, [QQ(1), 0, 0, 1]) | [1 0] ; [0 1] | Full MatrixSpace of 2 by 2 dense matrices over Rational Field
+vector([a, 1/2]) | (a, 1/2) | Vector space of dimension 2 over Number Field in a with defining polynomial y^2 + 1
+matrix([[a, 1/2]]) | [  a 1/2] | Full MatrixSpace of 1 by 2 dense matrices over Number Field in a with defining polynomial y^2 + 1
+matrix([vector(K, [a, 2]), v]) | [a 2] ; [1 0] | Full MatrixSpace of 2 by 2 dense matrices over Number Field in a with defining polynomial y^2 + 1
+vector([AA(2), 1]) | (2, 1) | Vector space of dimension 2 over Algebraic Real Field
+matrix([[QQbar(2), 1]]) | [2 1] | Full MatrixSpace of 1 by 2 dense matrices over Algebraic Field
+matrix([1, 2]) | [1 2] | Full MatrixSpace of 1 by 2 dense matrices over Integer Ring
+vector([1/2, 1]) | (1/2, 1) | Vector space of dimension 2 over Rational Field
+matrix(v, {'nrows': 2}) | [1] ; [0] | Full MatrixSpace of 2 by 1 dense matrices over Rational Field
+matrix(v, {'ncols': 1}) | [1] ; [0] | Full MatrixSpace of 2 by 1 dense matrices over Rational Field
+matrix(v, {'nrows': 1}) | [1 0] | Full MatrixSpace of 1 by 2 dense matrices over Rational Field
+matrix(v, {'ncols': 2}) | [1 0] | Full MatrixSpace of 1 by 2 dense matrices over Rational Field
+matrix([1, 2, 3, 4], {'ncols': 2}) | [1 2] ; [3 4] | Full MatrixSpace of 2 by 2 dense matrices over Integer Ring
+matrix([1, 2, 3, 4], {'nrows': 2}) | [1 2] ; [3 4] | Full MatrixSpace of 2 by 2 dense matrices over Integer Ring
+matrix([1, 2, 3, 4], {'nrows': 4}) | [1] ; [2] ; [3] ; [4] | Full MatrixSpace of 4 by 1 dense matrices over Integer Ring
+matrix([1, 2, 3, 4], {'nrows': 2, 'ncols': 2}) | [1 2] ; [3 4] | Full MatrixSpace of 2 by 2 dense matrices over Integer Ring
+matrix([1, 2, 3, 4], {'nrows': 3}) | ERR ValueError
+matrix([1, 2, 3, 4], {'nrows': 2, 'ncols': 3}) | ERR ValueError
+matrix(QQ, [1, 2, 3, 4], ncols=2) | [1 2] ; [3 4] | Full MatrixSpace of 2 by 2 dense matrices over Rational Field
+matrix(GF(5), [1, 2, 3, 4], ncols=2) | [1 2] ; [3 4] | Full MatrixSpace of 2 by 2 dense matrices over Finite Field of size 5
+matrix(SR, [1, 2], nrows=2) | [1] ; [2] | Full MatrixSpace of 2 by 1 dense matrices over Symbolic Ring
+matrix(rows, nrows=2) | [1 2] ; [3 4] | Full MatrixSpace of 2 by 2 dense matrices over Integer Ring
+matrix(rows, nrows=1) | ERR ValueError
+matrix(rows, ncols=4) | ERR ValueError
+matrix(QQ, nrows=2, ncols=2) | [0 0] ; [0 0] | Full MatrixSpace of 2 by 2 dense matrices over Rational Field
+matrix(5, nrows=1, ncols=1) | [5] | Full MatrixSpace of 1 by 1 dense matrices over Integer Ring
+matrix(ZZ, 3, nrows=3) | [3 0 0] ; [0 3 0] ; [0 0 3] | Full MatrixSpace of 3 by 3 dense matrices over Integer Ring
+matrix(2, 2, entries, nrows=2) | ERR TypeError
+matrix(vector(GF(5)), nrows=2) | [1] ; [2] | Full MatrixSpace of 2 by 1 dense matrices over Finite Field of size 5
+True
+z * GF(5)(3) | (3, 0) | Vector space of dimension 2 over Finite Field of size 5
+GF(5)(3) * z | (3, 0) | Vector space of dimension 2 over Finite Field of size 5
+z / GF(5)(3) | (2, 0) | Vector space of dimension 2 over Finite Field of size 5
+M * GF(5)(3) | [3 1] ; [4 2] | Full MatrixSpace of 2 by 2 dense matrices over Finite Field of size 5
+GF(5)(3) * M | [3 1] ; [4 2] | Full MatrixSpace of 2 by 2 dense matrices over Finite Field of size 5
+z * g | (g, 0) | Vector space of dimension 2 over Finite Field in g of size 2^2
+g * z | (g, 0) | Vector space of dimension 2 over Finite Field in g of size 2^2
+z / g | (g + 1, 0) | Vector space of dimension 2 over Finite Field in g of size 2^2
+M * g | [g 0] ; [g 0] | Full MatrixSpace of 2 by 2 dense matrices over Finite Field in g of size 2^2
+g * M | [g 0] ; [g 0] | Full MatrixSpace of 2 by 2 dense matrices over Finite Field in g of size 2^2
+z * Zmod(6)(5) | (5, 0) | Ambient free module of rank 2 over Ring of integers modulo 6
+Zmod(6)(5) * z | (5, 0) | Ambient free module of rank 2 over Ring of integers modulo 6
+z / Zmod(6)(5) | (5, 0) | Ambient free module of rank 2 over Ring of integers modulo 6
+M * Zmod(6)(5) | [5 4] ; [3 2] | Full MatrixSpace of 2 by 2 dense matrices over Ring of integers modulo 6
+Zmod(6)(5) * M | [5 4] ; [3 2] | Full MatrixSpace of 2 by 2 dense matrices over Ring of integers modulo 6
+z * a | (a, 0) | Vector space of dimension 2 over Number Field in a with defining polynomial y^2 + 1
+a * z | (a, 0) | Vector space of dimension 2 over Number Field in a with defining polynomial y^2 + 1
+z / a | (-a, 0) | Vector space of dimension 2 over Number Field in a with defining polynomial y^2 + 1
+M * a | [  a 2*a] ; [3*a 4*a] | Full MatrixSpace of 2 by 2 dense matrices over Number Field in a with defining polynomial y^2 + 1
+a * M | [  a 2*a] ; [3*a 4*a] | Full MatrixSpace of 2 by 2 dense matrices over Number Field in a with defining polynomial y^2 + 1
+a * v | (a, 0) | Vector space of dimension 2 over Number Field in a with defining polynomial y^2 + 1
+z * QQbar(2) | (2, 0) | Vector space of dimension 2 over Algebraic Field
+QQbar(2) * z | (2, 0) | Vector space of dimension 2 over Algebraic Field
+z / QQbar(2) | (1/2, 0) | Vector space of dimension 2 over Algebraic Field
+M * QQbar(2) | [2 4] ; [6 8] | Full MatrixSpace of 2 by 2 dense matrices over Algebraic Field
+QQbar(2) * M | [2 4] ; [6 8] | Full MatrixSpace of 2 by 2 dense matrices over Algebraic Field
+QQbar(2) * v | (2, 0) | Vector space of dimension 2 over Algebraic Field
+z * AA(2) | (2, 0) | Vector space of dimension 2 over Algebraic Real Field
+AA(2) * z | (2, 0) | Vector space of dimension 2 over Algebraic Real Field
+z / AA(2) | (1/2, 0) | Vector space of dimension 2 over Algebraic Real Field
+M * AA(2) | [2 4] ; [6 8] | Full MatrixSpace of 2 by 2 dense matrices over Algebraic Real Field
+AA(2) * M | [2 4] ; [6 8] | Full MatrixSpace of 2 by 2 dense matrices over Algebraic Real Field
+AA(2) * v | (2, 0) | Vector space of dimension 2 over Algebraic Real Field
+z * 1/2 | (1/2, 0) | Vector space of dimension 2 over Rational Field
+1/2 * z | (1/2, 0) | Vector space of dimension 2 over Rational Field
+z / 1/2 | (2, 0) | Vector space of dimension 2 over Rational Field
+M * 1/2 | [1/2   1] ; [3/2   2] | Full MatrixSpace of 2 by 2 dense matrices over Rational Field
+1/2 * M | [1/2   1] ; [3/2   2] | Full MatrixSpace of 2 by 2 dense matrices over Rational Field
+1/2 * v | (1/2, 0) | Vector space of dimension 2 over Rational Field
+z * RR(2) | (2.00000000000000, 0.000000000000000) | Vector space of dimension 2 over Real Field with 53 bits of precision
+RR(2) * z | (2.00000000000000, 0.000000000000000) | Vector space of dimension 2 over Real Field with 53 bits of precision
+z / RR(2) | (0.500000000000000, 0.000000000000000) | Vector space of dimension 2 over Real Field with 53 bits of precision
+M * RR(2) | [2.00000000000000 4.00000000000000] ; [6.00000000000000 8.00000000000000] | Full MatrixSpace of 2 by 2 dense matrices over Real Field with 53 bits of precision
+RR(2) * M | [2.00000000000000 4.00000000000000] ; [6.00000000000000 8.00000000000000] | Full MatrixSpace of 2 by 2 dense matrices over Real Field with 53 bits of precision
+RR(2) * v | (2.00000000000000, 0.000000000000000) | Vector space of dimension 2 over Real Field with 53 bits of precision
+(GF(5)(3) * z) * 2 | (1, 0) | Vector space of dimension 2 over Finite Field of size 5
+(M * GF(5)(3)) * 2 | [1 2] ; [3 4] | Full MatrixSpace of 2 by 2 dense matrices over Finite Field of size 5
+M / GF(7)(3) | [5 3] ; [1 6] | Full MatrixSpace of 2 by 2 dense matrices over Finite Field of size 7
+a + z | ERR TypeError
+a + [1, 0] | ERR TypeError
+a * [1, 0] | ERR TypeError
+vector(Real Field with 53 bits of precision) * GF(5)(2) | ERR TypeError
+GF(5)(2) * vector(Real Field with 53 bits of precision) | ERR TypeError
+matrix(Real Field with 53 bits of precision) * GF(5)(2) | ERR TypeError
+vector(Real Double Field) * GF(5)(2) | ERR TypeError
+GF(5)(2) * vector(Real Double Field) | ERR TypeError
+matrix(Real Double Field) * GF(5)(2) | ERR TypeError
+vector(Complex Field with 53 bits of precision) * GF(5)(2) | ERR TypeError
+GF(5)(2) * vector(Complex Field with 53 bits of precision) | ERR TypeError
+matrix(Complex Field with 53 bits of precision) * GF(5)(2) | ERR TypeError
+vector(RR) * 2 | (2.00000000000000, 0.000000000000000) | Vector space of dimension 2 over Real Field with 53 bits of precision
+z + [1, 2] | ERR TypeError
+[1, 2] + z | ERR TypeError
+z - [1, 2] | ERR TypeError
+z * [1, 2] | ERR TypeError
+[1, 2] * z | ERR TypeError
+z.dot_product([1, 2]) | ERR TypeError
+z + (1, 2) | ERR TypeError
+(1, 2) + z | ERR TypeError
+z - (1, 2) | ERR TypeError
+z * (1, 2) | ERR TypeError
+(1, 2) * z | ERR TypeError
+z.dot_product((1, 2)) | ERR TypeError
+cross_product list | ERR TypeError
+z + w | (1, 1) | Ambient free module of rank 2 over the principal ideal domain Integer Ring
+z * w | 0 | Integer Ring
+v.dot_product(w) | 0 | Rational Field
+cross_product | (0, 0, 1) | Ambient free module of rank 3 over the principal ideal domain Integer Ring
+2 * z | (2, 0) | Ambient free module of rank 2 over the principal ideal domain Integer Ring
+matrix([], nrows=0) | [] | Full MatrixSpace of 0 by 0 dense matrices over Integer Ring
+matrix([], ncols=0) | [] | Full MatrixSpace of 0 by 0 dense matrices over Integer Ring
+z + u | ERR TypeError
+z - u | ERR TypeError
+u + z | ERR TypeError
+vector(SR) * GF(5)(2) | ERR TypeError
+GF(5)(2) * vector(SR) | ERR TypeError
+vector(SR) * a | ERR TypeError
+matrix(SR) * a | ERR TypeError
+vector(SR) * QQbar(2) | (2*X, 0) | Vector space of dimension 2 over Symbolic Ring
+Rational Field Rational Field
+True

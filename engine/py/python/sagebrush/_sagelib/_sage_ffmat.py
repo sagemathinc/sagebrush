@@ -518,6 +518,11 @@ def _admit(B, o):
         return None
     if not _strict_base(B):
         k = _num_kind(B)
+        if k is not None and not isinstance(o, int) and _mod_ring(_scalar_parent(o)):
+            # (an element of GF(q) or Z/n meets no real or complex field in
+            # Sage: vector(RR, [1, 0]) * GF(5)(2) is its TypeError; B(o) made
+            # it the real number 2.0)
+            return None
         if k is not None and not k[0] and _complex_kind(o) is not None:
             # (a complex number meets a real numerical matrix in the complex
             # field, CDF(0)*matrix(RDF, ...) over CDF as Sage: _pushout; not
@@ -1458,8 +1463,8 @@ class FFVector:
             raise TypeError("unsupported operand parent(s) for *: '%s' and '%s'" % (self.parent(), o.parent()))
         c = _admit(self._base, o)
         if c is None:
-            if isinstance(o, _F) or type(o).__name__ == "Rational":
-                # (no coercion of QQ into GF(q), as Sage)
+            if isinstance(o, _F) or type(o).__name__ == "Rational" or _mod_ring(_scalar_parent(o)):
+                # (no coercion of QQ into GF(q), nor of GF(q) into RR, as Sage)
                 raise TypeError("unsupported operand parent(s) for *: '%s' and '%s'" % (self.parent(), _sa().parent(o)))
             return NotImplemented
         return FFVector(self._base, [a * c for a in self._e])
@@ -1484,8 +1489,8 @@ class FFVector:
             return FFVector(K, [c * a for a in v._e])
         c = _admit(self._base, o)
         if c is None:
-            if isinstance(o, _F) or type(o).__name__ == "Rational":
-                # (no coercion of QQ into GF(q), as Sage)
+            if isinstance(o, _F) or type(o).__name__ == "Rational" or _mod_ring(_scalar_parent(o)):
+                # (no coercion of QQ into GF(q), nor of GF(q) into RR, as Sage)
                 raise TypeError("unsupported operand parent(s) for *: '%s' and '%s'" % (_sa().parent(o), self.parent()))
             return NotImplemented
         return FFVector(self._base, [c * a for a in self._e])
@@ -3187,6 +3192,10 @@ class FFMatrix:
             True
         """
         return not any(any(r) for r in self._rows)
+
+    def __bool__(self):
+        # (a matrix is true when nonzero, as Sage: the zero matrix was true)
+        return not self.is_zero()
 
     def augment(self, other):
         """[self | other].
