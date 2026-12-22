@@ -13,3 +13,9 @@ forall{ g : g in gens | g gt 0 };
 for g in gens do g; end for;
 [ g :   g    in   gens ];
 f := func< x | [ y : y in x ] >; f(4);
+for a, b in 5 do a; end for;
+for a,
+   b in 5 do a; end for;
+fab := function(x) for a, b in x do a; end for; return 0; end function;
+fab(3);
+for a, b in [1,2] do <a, b>; end for;

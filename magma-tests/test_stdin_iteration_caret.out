@@ -53,3 +53,22 @@ f(
 >> f := func< x | [ y : y in x ] >; f(4);
                         ^
 Runtime error in for: Iteration is not possible over this object
+
+>> for a, b in 5 do a; end for;
+       ^
+Runtime error in for: Iteration is not possible over this object
+
+>> for a,
+       ^
+Runtime error in for: Iteration is not possible over this object
+
+fab(
+    x: 3
+)
+>> fab := function(x) for a, b in x do a; end for; return 0; end function;
+                          ^
+Runtime error in for: Iteration is not possible over this object
+<1, 1>
+<1, 2>
+<2, 1>
+<2, 2>
