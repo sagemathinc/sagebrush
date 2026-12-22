@@ -436,6 +436,16 @@ def _known(self, n):
     return self._coeffs
 
 
+def _restore_newform(self, state):
+    # Pickles from before eigenvalue fields hold only a rational orbit.
+    from sage_all import QQ
+    self.__dict__.update(state)
+    if "_field" not in state:
+        if self._o.dimension() != 1:
+            raise ValueError("this Newform pickle has no eigenvalue field: recompute it with Newforms")
+        self._field, self._coords, self._coeffs = QQ, None, []
+
+
 def _newform_coefficients(self, X):
     indices = _form_indices(X, newform=True)
     values = self._known(max(indices, default=0))

@@ -37,6 +37,16 @@ def coeffs(space, prec):
     return out
 
 
+# pickle.dumps(Newforms(37)[1], 2) at ad7bf84b, before eigenvalue fields
+OLD_NEWFORM = (
+    "gAJjX3NhZ2VfbW9kdWxhcgpOZXdmb3JtCnEAKYFxAX1xAlgCAAAAX29xA2Nfc2FnZV9tb2R1bGFyCk5ld2Zvcm1PcmJp"
+    "dApxBCmBcQV9cQYoWAIAAABfTnEHSyVYAgAAAF9rcQhLAlgEAAAAX2NoaXEJTlgHAAAAX2xldHRlcnEKWAEAAABicQtY"
+    "BAAAAF9kaW1xDEsBWAcAAABfdHJhY2VzcQ1dcQ4oSwFLAEsBSv7///9LAEsASv////9LAEr+////SwBLA0r+////Svz/"
+    "//9LAEsASwRLBksASwJLAGVYCQAAAF9jaGFycG9seXEPXXEQKEr/////SwFlWAIAAABfVHERXXESKEsCSwGGcRNLA0sB"
+    "hnEUZXVic2Iu"
+)
+
+
 def raises(error, call):
     try:
         call()
@@ -336,7 +346,24 @@ def sage_polynomial_degree(text):
     return int(text.split("x^")[1].split()[0])
 
 
+def check_old_pickle():
+    import base64
+    import pickle
+    from sagebrush.sage import Newforms, QQ
+    f = pickle.loads(base64.b64decode(OLD_NEWFORM))
+    g = Newforms(37)[1]
+    assert f == g and g == f and not (f != g) and f != Newforms(37)[0]
+    assert (f[3], f[0], f.coefficients(30), f.qexp(9)) == (g[3], 0, g.coefficients(30), g.qexp(9))
+    assert f.hecke_eigenvalue_field() is QQ
+    assert pickle.loads(pickle.dumps(f)) == g
+    h = Newforms(23, names="a")[0]
+    assert pickle.loads(pickle.dumps(h)) == h
+    # A nonrational orbit without its field is refused, not misread.
+    raises(ValueError, lambda: type(h).__new__(type(h)).__setstate__({"_o": h._o}))
+
+
 def main():
+    check_old_pickle()
     check_other_generators()
     check_eta_relations()
     check_truncated_cusp_basis()

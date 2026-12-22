@@ -5957,6 +5957,10 @@ class Newform:
             self._field, self._coords = _eigenbasis(orbit, name)
         self._coeffs = []
 
+    def __setstate__(self, state):
+        from _sage_modforms import _restore_newform
+        _restore_newform(self, state)
+
     def _known(self, n):
         if self._coords is None:
             return self._o._known(n)
