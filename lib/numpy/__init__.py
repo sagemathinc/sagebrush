@@ -127,7 +127,13 @@ class generic:
     # (a mapping's subscript, as NumPy's C type has it: no sequence, so iter() refuses the scalar)
     _pyjs_numpy_subscript = __getitem__
 
-    def astype(self, dtype, order="K", casting="unsafe", subok=True, copy=True):
+    # (dt: the first argument's name before it was NumPy's, still taken)
+    def astype(self, dtype=..., order="K", casting="unsafe", subok=True, copy=True, **kw):
+        if kw and (set(kw) != {"dt"} or dtype is not ...):
+            raise TypeError("astype() got an unexpected keyword argument %r" % sorted(kw)[0])
+        dtype = kw.get("dt", dtype)
+        if dtype is ...:
+            raise TypeError("astype() missing required argument 'dtype' (pos 1)")
         # (the casting rule checked as NumPy's scalar astype checks it, in its words)
         if casting != "unsafe" and not can_cast(self.dtype, _dtype_of(dtype), casting):
             raise TypeError("Cannot cast scalar from %r to %r according to the rule %r" % (self.dtype, _dtype_of(dtype), casting))
