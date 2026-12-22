@@ -404,6 +404,13 @@ class Axes3D(Axes):
     def get_autoscalez_on(self):
         return self._autos["z"][0]
 
+    def _set_autoscale(self, a, on):
+        self._autos[a][0] = bool(on)
+
+    def set_autoscalez_on(self, b):
+        """Whether the z axis autoscales, its limits left as they are."""
+        self._set_autoscale("z", b)
+
     def _share3(self, a, other):
         if not isinstance(other, Axes3D):
             raise TypeError("a 3-D Axes shares its %s axis with another 3-D Axes, not %s" % (a, type(other).__name__))
@@ -451,6 +458,38 @@ class Axes3D(Axes):
 
     def get_zmargin(self):
         return self._margin["z"]
+
+    def _set_margin(self, a, m):
+        if m <= -0.5:
+            raise ValueError("margin must be greater than -0.5")
+        self._margin[a] = m
+        self.autoscale_view(**{"scale" + b: b == a for b in _AXES})
+
+    def set_zmargin(self, m):
+        """The room autoscaling leaves on each side of the data on z, as a fraction of its height."""
+        self._set_margin("z", m)
+
+    def set_zbound(self, lower=None, upper=None):
+        """The z limits by their lower and upper values, the axis' direction and autoscaling kept."""
+        self._set_bound("z", lower, upper)
+
+    def get_zinverted(self):
+        """Whether the z axis runs downwards."""
+        return self._is_inverted("z")
+
+    def set_zinverted(self, inverted):
+        """Whether the z axis runs downwards."""
+        if bool(inverted) != self._is_inverted("z"):
+            self._invert("z")
+
+    def _invert(self, a):
+        lo, hi = self._lim[a]
+        self._put_lim(a, hi, lo)
+
+    def get_box_aspect(self):
+        """The lengths of the box's x, y and z sides, as drawn."""
+        import numpy as np
+        return np.array(self._box, dtype=float)
 
     # ticks and labels
     def _box_in(self):

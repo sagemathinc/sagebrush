@@ -1354,5 +1354,1195 @@
     ],
     "status": "partial",
     "upstream_version": "Matplotlib 3.11.1"
+  },
+  {
+    "name": "matplotlib.axes.Axes.get_agg_filter",
+    "kind": "method",
+    "signature": "(self)",
+    "summary": "A filter of the drawn pixels (None: Sagebrush applies none).",
+    "examples": [
+      {
+        "code": "import matplotlib.pyplot as plt\nfig, ax = plt.subplots()\nprint(ax.get_agg_filter())\nplt.close('all')",
+        "expected": "None\n"
+      }
+    ],
+    "differs": [
+      "Not yet reviewed in full against Matplotlib 3.11.1: the signature shown and the examples are what is tested.",
+      "Any value other than None raises NotImplementedError."
+    ],
+    "status": "partial",
+    "upstream_version": "Matplotlib 3.11.1"
+  },
+  {
+    "name": "matplotlib.axes.Axes.get_alpha",
+    "kind": "method",
+    "signature": "(self)",
+    "summary": "The Axes' alpha, or None.",
+    "examples": [
+      {
+        "code": "import matplotlib.pyplot as plt\nax = plt.figure().add_subplot(alpha=0.5)\nprint(ax.get_alpha())\nplt.close('all')",
+        "expected": "0.5\n"
+      }
+    ],
+    "differs": [
+      "Not yet reviewed in full against Matplotlib 3.11.1: the signature shown and the examples are what is tested."
+    ],
+    "status": "partial",
+    "upstream_version": "Matplotlib 3.11.1"
+  },
+  {
+    "name": "matplotlib.axes.Axes.get_anchor",
+    "kind": "method",
+    "signature": "(self)",
+    "summary": "Where an Axes with a fixed aspect is in its place: 'C', 'SW', ... or an (x, y) of fractions.",
+    "examples": [
+      {
+        "code": "import matplotlib.pyplot as plt\nax = plt.figure().add_subplot(anchor='NE')\nprint(ax.get_anchor())\nplt.close('all')",
+        "expected": "NE\n"
+      }
+    ],
+    "differs": [
+      "Not yet reviewed in full against Matplotlib 3.11.1: the signature shown and the examples are what is tested.",
+      "share=True, and an anchor on a 3-D Axes, raise NotImplementedError."
+    ],
+    "status": "partial",
+    "upstream_version": "Matplotlib 3.11.1"
+  },
+  {
+    "name": "matplotlib.axes.Axes.get_animated",
+    "kind": "method",
+    "signature": "(self)",
+    "summary": "Whether the Axes is left to an animation: not drawn with the figure.",
+    "examples": [
+      {
+        "code": "import matplotlib.pyplot as plt\nax = plt.figure().add_subplot(animated=True)\nprint(ax.get_animated())\nplt.close('all')",
+        "expected": "True\n"
+      }
+    ],
+    "differs": [
+      "Not yet reviewed in full against Matplotlib 3.11.1: the signature shown and the examples are what is tested."
+    ],
+    "status": "partial",
+    "upstream_version": "Matplotlib 3.11.1"
+  },
+  {
+    "name": "matplotlib.axes.Axes.get_axes_locator",
+    "kind": "method",
+    "signature": "(self)",
+    "summary": "A function placing the Axes (None: Sagebrush calls none).",
+    "examples": [
+      {
+        "code": "import matplotlib.pyplot as plt\nfig, ax = plt.subplots()\nprint(ax.get_axes_locator())\nplt.close('all')",
+        "expected": "None\n"
+      }
+    ],
+    "differs": [
+      "Not yet reviewed in full against Matplotlib 3.11.1: the signature shown and the examples are what is tested.",
+      "Any value other than None raises NotImplementedError."
+    ],
+    "status": "partial",
+    "upstream_version": "Matplotlib 3.11.1"
+  },
+  {
+    "name": "matplotlib.axes.Axes.get_axisbelow",
+    "kind": "method",
+    "signature": "(self)",
+    "summary": "Whether the ticks and grid are drawn below what is plotted: True, False, or 'line' (below the lines).",
+    "examples": [
+      {
+        "code": "import matplotlib.pyplot as plt\nax = plt.figure().add_subplot(axisbelow=True)\nprint(ax.get_axisbelow())\nplt.close('all')",
+        "expected": "True\n"
+      }
+    ],
+    "differs": [
+      "Not yet reviewed in full against Matplotlib 3.11.1: the signature shown and the examples are what is tested."
+    ],
+    "status": "partial",
+    "upstream_version": "Matplotlib 3.11.1"
+  },
+  {
+    "name": "matplotlib.axes.Axes.get_box_aspect",
+    "kind": "method",
+    "signature": "(self)",
+    "summary": "The height of the Axes' box over its width set_box_aspect fixed, or None.",
+    "examples": [
+      {
+        "code": "import matplotlib.pyplot as plt\nax = plt.figure().add_subplot(box_aspect=0.5)\nprint(ax.get_box_aspect())\nplt.close('all')",
+        "expected": "0.5\n"
+      }
+    ],
+    "differs": [
+      "Not yet reviewed in full against Matplotlib 3.11.1: the signature shown and the examples are what is tested."
+    ],
+    "status": "partial",
+    "upstream_version": "Matplotlib 3.11.1"
+  },
+  {
+    "name": "matplotlib.axes.Axes.get_clip_box",
+    "kind": "method",
+    "signature": "(self)",
+    "summary": "The box the Axes is clipped to (None).",
+    "examples": [
+      {
+        "code": "import matplotlib.pyplot as plt\nfig, ax = plt.subplots()\nprint(ax.get_clip_box())\nplt.close('all')",
+        "expected": "None\n"
+      }
+    ],
+    "differs": [
+      "Not yet reviewed in full against Matplotlib 3.11.1: the signature shown and the examples are what is tested.",
+      "Any value other than None raises NotImplementedError."
+    ],
+    "status": "partial",
+    "upstream_version": "Matplotlib 3.11.1"
+  },
+  {
+    "name": "matplotlib.axes.Axes.get_clip_on",
+    "kind": "method",
+    "signature": "(self)",
+    "summary": "Whether the Axes itself is clipped.",
+    "examples": [
+      {
+        "code": "import matplotlib.pyplot as plt\nax = plt.figure().add_subplot(clip_on=False)\nprint(ax.get_clip_on())\nplt.close('all')",
+        "expected": "False\n"
+      }
+    ],
+    "differs": [
+      "Not yet reviewed in full against Matplotlib 3.11.1: the signature shown and the examples are what is tested."
+    ],
+    "status": "partial",
+    "upstream_version": "Matplotlib 3.11.1"
+  },
+  {
+    "name": "matplotlib.axes.Axes.get_clip_path",
+    "kind": "method",
+    "signature": "(self)",
+    "summary": "The path the Axes is clipped to (None).",
+    "examples": [
+      {
+        "code": "import matplotlib.pyplot as plt\nfig, ax = plt.subplots()\nprint(ax.get_clip_path())\nplt.close('all')",
+        "expected": "None\n"
+      }
+    ],
+    "differs": [
+      "Not yet reviewed in full against Matplotlib 3.11.1: the signature shown and the examples are what is tested.",
+      "Any value other than None raises NotImplementedError."
+    ],
+    "status": "partial",
+    "upstream_version": "Matplotlib 3.11.1"
+  },
+  {
+    "name": "matplotlib.axes.Axes.get_forward_navigation_events",
+    "kind": "method",
+    "signature": "(self)",
+    "summary": "Whether the Axes below pan and zoom with this one, where a figure is interactive.",
+    "examples": [
+      {
+        "code": "import matplotlib.pyplot as plt\nax = plt.figure().add_subplot(forward_navigation_events=True)\nprint(ax.get_forward_navigation_events())\nplt.close('all')",
+        "expected": "True\n"
+      }
+    ],
+    "differs": [
+      "Not yet reviewed in full against Matplotlib 3.11.1: the signature shown and the examples are what is tested."
+    ],
+    "status": "partial",
+    "upstream_version": "Matplotlib 3.11.1"
+  },
+  {
+    "name": "matplotlib.axes.Axes.get_frame_on",
+    "kind": "method",
+    "signature": "(self)",
+    "summary": "Whether the Axes' background and frame are drawn (False for a pie's Axes).",
+    "examples": [
+      {
+        "code": "import matplotlib.pyplot as plt\nax = plt.figure().add_subplot(frame_on=False)\nprint(ax.get_frame_on())\nplt.close('all')",
+        "expected": "False\n"
+      }
+    ],
+    "differs": [
+      "Not yet reviewed in full against Matplotlib 3.11.1: the signature shown and the examples are what is tested."
+    ],
+    "status": "partial",
+    "upstream_version": "Matplotlib 3.11.1"
+  },
+  {
+    "name": "matplotlib.axes.Axes.get_gid",
+    "kind": "method",
+    "signature": "(self)",
+    "summary": "The Axes' group id, a name of the program's own.",
+    "examples": [
+      {
+        "code": "import matplotlib.pyplot as plt\nax = plt.figure().add_subplot(gid='main')\nprint(ax.get_gid())\nplt.close('all')",
+        "expected": "main\n"
+      }
+    ],
+    "differs": [
+      "Not yet reviewed in full against Matplotlib 3.11.1: the signature shown and the examples are what is tested."
+    ],
+    "status": "partial",
+    "upstream_version": "Matplotlib 3.11.1"
+  },
+  {
+    "name": "matplotlib.axes.Axes.get_in_layout",
+    "kind": "method",
+    "signature": "(self)",
+    "summary": "Whether a layout makes room for the Axes.",
+    "examples": [
+      {
+        "code": "import matplotlib.pyplot as plt\nax = plt.figure().add_subplot(in_layout=False)\nprint(ax.get_in_layout())\nplt.close('all')",
+        "expected": "False\n"
+      }
+    ],
+    "differs": [
+      "Not yet reviewed in full against Matplotlib 3.11.1: the signature shown and the examples are what is tested."
+    ],
+    "status": "partial",
+    "upstream_version": "Matplotlib 3.11.1"
+  },
+  {
+    "name": "matplotlib.axes.Axes.get_label",
+    "kind": "method",
+    "signature": "(self)",
+    "summary": "The Axes' label ('' when it has none).",
+    "examples": [
+      {
+        "code": "import matplotlib.pyplot as plt\nax = plt.figure().add_subplot(label='left')\nprint(ax.get_label())\nplt.close('all')",
+        "expected": "left\n"
+      }
+    ],
+    "differs": [
+      "Not yet reviewed in full against Matplotlib 3.11.1: the signature shown and the examples are what is tested."
+    ],
+    "status": "partial",
+    "upstream_version": "Matplotlib 3.11.1"
+  },
+  {
+    "name": "matplotlib.axes.Axes.get_mouseover",
+    "kind": "method",
+    "signature": "(self)",
+    "summary": "Whether the Axes answers the mouse over it, where a figure is interactive.",
+    "examples": [
+      {
+        "code": "import matplotlib.pyplot as plt\nax = plt.figure().add_subplot(mouseover=True)\nprint(ax.get_mouseover())\nplt.close('all')",
+        "expected": "True\n"
+      }
+    ],
+    "differs": [
+      "Not yet reviewed in full against Matplotlib 3.11.1: the signature shown and the examples are what is tested."
+    ],
+    "status": "partial",
+    "upstream_version": "Matplotlib 3.11.1"
+  },
+  {
+    "name": "matplotlib.axes.Axes.get_navigate",
+    "kind": "method",
+    "signature": "(self)",
+    "summary": "Whether the Axes pans and zooms, where a figure is interactive.",
+    "examples": [
+      {
+        "code": "import matplotlib.pyplot as plt\nax = plt.figure().add_subplot(navigate=False)\nprint(ax.get_navigate())\nplt.close('all')",
+        "expected": "False\n"
+      }
+    ],
+    "differs": [
+      "Not yet reviewed in full against Matplotlib 3.11.1: the signature shown and the examples are what is tested."
+    ],
+    "status": "partial",
+    "upstream_version": "Matplotlib 3.11.1"
+  },
+  {
+    "name": "matplotlib.axes.Axes.get_path_effects",
+    "kind": "method",
+    "signature": "(self)",
+    "summary": "The effects the Axes is drawn with (none).",
+    "examples": [
+      {
+        "code": "import matplotlib.pyplot as plt\nfig, ax = plt.subplots()\nprint(ax.get_path_effects())\nplt.close('all')",
+        "expected": "[]\n"
+      }
+    ],
+    "differs": [
+      "Not yet reviewed in full against Matplotlib 3.11.1: the signature shown and the examples are what is tested.",
+      "Any value other than None raises NotImplementedError."
+    ],
+    "status": "partial",
+    "upstream_version": "Matplotlib 3.11.1"
+  },
+  {
+    "name": "matplotlib.axes.Axes.get_picker",
+    "kind": "method",
+    "signature": "(self)",
+    "summary": "What picks the Axes with a mouse, where a figure is interactive.",
+    "examples": [
+      {
+        "code": "import matplotlib.pyplot as plt\nax = plt.figure().add_subplot(picker=True)\nprint(ax.get_picker())\nplt.close('all')",
+        "expected": "True\n"
+      }
+    ],
+    "differs": [
+      "Not yet reviewed in full against Matplotlib 3.11.1: the signature shown and the examples are what is tested."
+    ],
+    "status": "partial",
+    "upstream_version": "Matplotlib 3.11.1"
+  },
+  {
+    "name": "matplotlib.axes.Axes.get_rasterization_zorder",
+    "kind": "method",
+    "signature": "(self)",
+    "summary": "The zorder below which a vector file holds a picture, or None.",
+    "examples": [
+      {
+        "code": "import matplotlib.pyplot as plt\nax = plt.figure().add_subplot(rasterization_zorder=1)\nprint(ax.get_rasterization_zorder())\nplt.close('all')",
+        "expected": "1\n"
+      }
+    ],
+    "differs": [
+      "Not yet reviewed in full against Matplotlib 3.11.1: the signature shown and the examples are what is tested."
+    ],
+    "status": "partial",
+    "upstream_version": "Matplotlib 3.11.1"
+  },
+  {
+    "name": "matplotlib.axes.Axes.get_rasterized",
+    "kind": "method",
+    "signature": "(self)",
+    "summary": "Whether the Axes is a picture in a vector file.",
+    "examples": [
+      {
+        "code": "import matplotlib.pyplot as plt\nax = plt.figure().add_subplot(rasterized=True)\nprint(ax.get_rasterized())\nplt.close('all')",
+        "expected": "True\n"
+      }
+    ],
+    "differs": [
+      "Not yet reviewed in full against Matplotlib 3.11.1: the signature shown and the examples are what is tested."
+    ],
+    "status": "partial",
+    "upstream_version": "Matplotlib 3.11.1"
+  },
+  {
+    "name": "matplotlib.axes.Axes.get_sketch_params",
+    "kind": "method",
+    "signature": "(self)",
+    "summary": "The hand-drawn look of the Axes (None).",
+    "examples": [
+      {
+        "code": "import matplotlib.pyplot as plt\nfig, ax = plt.subplots()\nprint(ax.get_sketch_params())\nplt.close('all')",
+        "expected": "None\n"
+      }
+    ],
+    "differs": [
+      "Not yet reviewed in full against Matplotlib 3.11.1: the signature shown and the examples are what is tested.",
+      "Any value other than None raises NotImplementedError."
+    ],
+    "status": "partial",
+    "upstream_version": "Matplotlib 3.11.1"
+  },
+  {
+    "name": "matplotlib.axes.Axes.get_snap",
+    "kind": "method",
+    "signature": "(self)",
+    "summary": "Whether the Axes is drawn on whole pixels.",
+    "examples": [
+      {
+        "code": "import matplotlib.pyplot as plt\nax = plt.figure().add_subplot(snap=True)\nprint(ax.get_snap())\nplt.close('all')",
+        "expected": "True\n"
+      }
+    ],
+    "differs": [
+      "Not yet reviewed in full against Matplotlib 3.11.1: the signature shown and the examples are what is tested."
+    ],
+    "status": "partial",
+    "upstream_version": "Matplotlib 3.11.1"
+  },
+  {
+    "name": "matplotlib.axes.Axes.get_url",
+    "kind": "method",
+    "signature": "(self)",
+    "summary": "The Axes' link.",
+    "examples": [
+      {
+        "code": "import matplotlib.pyplot as plt\nax = plt.figure().add_subplot(url='https://example.com')\nprint(ax.get_url())\nplt.close('all')",
+        "expected": "https://example.com\n"
+      }
+    ],
+    "differs": [
+      "Not yet reviewed in full against Matplotlib 3.11.1: the signature shown and the examples are what is tested."
+    ],
+    "status": "partial",
+    "upstream_version": "Matplotlib 3.11.1"
+  },
+  {
+    "name": "matplotlib.axes.Axes.get_visible",
+    "kind": "method",
+    "signature": "(self)",
+    "summary": "Whether the Axes is drawn.",
+    "examples": [
+      {
+        "code": "import matplotlib.pyplot as plt\nax = plt.figure().add_subplot(visible=False)\nprint(ax.get_visible())\nplt.close('all')",
+        "expected": "False\n"
+      }
+    ],
+    "differs": [
+      "Not yet reviewed in full against Matplotlib 3.11.1: the signature shown and the examples are what is tested."
+    ],
+    "status": "partial",
+    "upstream_version": "Matplotlib 3.11.1"
+  },
+  {
+    "name": "matplotlib.axes.Axes.get_xbound",
+    "kind": "method",
+    "signature": "(self)",
+    "summary": "The x limits, the lower first whatever the axis' direction.",
+    "examples": [
+      {
+        "code": "import matplotlib.pyplot as plt\nax = plt.figure().add_subplot(xbound=(1, 4))\nprint([float(v) for v in ax.get_xbound()])\nplt.close('all')",
+        "expected": "[1.0, 4.0]\n"
+      }
+    ],
+    "differs": [
+      "Not yet reviewed in full against Matplotlib 3.11.1: the signature shown and the examples are what is tested."
+    ],
+    "status": "partial",
+    "upstream_version": "Matplotlib 3.11.1"
+  },
+  {
+    "name": "matplotlib.axes.Axes.get_xinverted",
+    "kind": "method",
+    "signature": "(self)",
+    "summary": "Whether the x axis runs from right to left.",
+    "examples": [
+      {
+        "code": "import matplotlib.pyplot as plt\nax = plt.figure().add_subplot(xinverted=True)\nprint(bool(ax.get_xinverted()))\nplt.close('all')",
+        "expected": "True\n"
+      }
+    ],
+    "differs": [
+      "Not yet reviewed in full against Matplotlib 3.11.1: the signature shown and the examples are what is tested."
+    ],
+    "status": "partial",
+    "upstream_version": "Matplotlib 3.11.1"
+  },
+  {
+    "name": "matplotlib.axes.Axes.get_xmargin",
+    "kind": "method",
+    "signature": "(self)",
+    "summary": "The room autoscaling leaves on each side of the data, as a fraction of its width.",
+    "examples": [
+      {
+        "code": "import matplotlib.pyplot as plt\nax = plt.figure().add_subplot(xmargin=0.2)\nprint(ax.get_xmargin())\nplt.close('all')",
+        "expected": "0.2\n"
+      }
+    ],
+    "differs": [
+      "Not yet reviewed in full against Matplotlib 3.11.1: the signature shown and the examples are what is tested."
+    ],
+    "status": "partial",
+    "upstream_version": "Matplotlib 3.11.1"
+  },
+  {
+    "name": "matplotlib.axes.Axes.get_ybound",
+    "kind": "method",
+    "signature": "(self)",
+    "summary": "The y limits, the lower first whatever the axis' direction.",
+    "examples": [
+      {
+        "code": "import matplotlib.pyplot as plt\nax = plt.figure().add_subplot(ybound=(1, 4))\nprint([float(v) for v in ax.get_ybound()])\nplt.close('all')",
+        "expected": "[1.0, 4.0]\n"
+      }
+    ],
+    "differs": [
+      "Not yet reviewed in full against Matplotlib 3.11.1: the signature shown and the examples are what is tested."
+    ],
+    "status": "partial",
+    "upstream_version": "Matplotlib 3.11.1"
+  },
+  {
+    "name": "matplotlib.axes.Axes.get_yinverted",
+    "kind": "method",
+    "signature": "(self)",
+    "summary": "Whether the y axis runs from top to bottom.",
+    "examples": [
+      {
+        "code": "import matplotlib.pyplot as plt\nax = plt.figure().add_subplot(yinverted=True)\nprint(bool(ax.get_yinverted()))\nplt.close('all')",
+        "expected": "True\n"
+      }
+    ],
+    "differs": [
+      "Not yet reviewed in full against Matplotlib 3.11.1: the signature shown and the examples are what is tested."
+    ],
+    "status": "partial",
+    "upstream_version": "Matplotlib 3.11.1"
+  },
+  {
+    "name": "matplotlib.axes.Axes.get_ymargin",
+    "kind": "method",
+    "signature": "(self)",
+    "summary": "The room autoscaling leaves above and below the data, as a fraction of its height.",
+    "examples": [
+      {
+        "code": "import matplotlib.pyplot as plt\nax = plt.figure().add_subplot(ymargin=0.2)\nprint(ax.get_ymargin())\nplt.close('all')",
+        "expected": "0.2\n"
+      }
+    ],
+    "differs": [
+      "Not yet reviewed in full against Matplotlib 3.11.1: the signature shown and the examples are what is tested."
+    ],
+    "status": "partial",
+    "upstream_version": "Matplotlib 3.11.1"
+  },
+  {
+    "name": "matplotlib.axes.Axes.get_zorder",
+    "kind": "method",
+    "signature": "(self)",
+    "summary": "The Axes' place in the order a figure draws its Axes in.",
+    "examples": [
+      {
+        "code": "import matplotlib.pyplot as plt\nax = plt.figure().add_subplot(zorder=2)\nprint(ax.get_zorder())\nplt.close('all')",
+        "expected": "2\n"
+      }
+    ],
+    "differs": [
+      "Not yet reviewed in full against Matplotlib 3.11.1: the signature shown and the examples are what is tested."
+    ],
+    "status": "partial",
+    "upstream_version": "Matplotlib 3.11.1"
+  },
+  {
+    "name": "matplotlib.axes.Axes.set_agg_filter",
+    "kind": "method",
+    "signature": "(self, value, /)",
+    "summary": "Set: a filter of the drawn pixels (None: Sagebrush applies none).",
+    "examples": [
+      {
+        "code": "import matplotlib.pyplot as plt\nfig, ax = plt.subplots()\nax.set_agg_filter(None)\nprint(ax.get_agg_filter())\nplt.close('all')",
+        "expected": "None\n"
+      }
+    ],
+    "differs": [
+      "Not yet reviewed in full against Matplotlib 3.11.1: the signature shown and the examples are what is tested.",
+      "Any value other than None raises NotImplementedError."
+    ],
+    "status": "partial",
+    "upstream_version": "Matplotlib 3.11.1"
+  },
+  {
+    "name": "matplotlib.axes.Axes.set_alpha",
+    "kind": "method",
+    "signature": "(self, alpha)",
+    "summary": "The Axes' alpha, from 0 to 1, or None; nothing is drawn with it.",
+    "examples": [
+      {
+        "code": "import matplotlib.pyplot as plt\nfig, ax = plt.subplots()\nax.set_alpha(0.5)\nprint(ax.get_alpha())\nplt.close('all')",
+        "expected": "0.5\n"
+      }
+    ],
+    "differs": [
+      "Not yet reviewed in full against Matplotlib 3.11.1: the signature shown and the examples are what is tested."
+    ],
+    "status": "partial",
+    "upstream_version": "Matplotlib 3.11.1"
+  },
+  {
+    "name": "matplotlib.axes.Axes.set_anchor",
+    "kind": "method",
+    "signature": "(self, anchor, share=False)",
+    "summary": "Where an Axes with a fixed aspect is in its place: 'C', 'SW', ... or an (x, y) of fractions.",
+    "examples": [
+      {
+        "code": "import matplotlib.pyplot as plt\nfig, ax = plt.subplots()\nax.set_anchor('NE')\nprint(ax.get_anchor())\nplt.close('all')",
+        "expected": "NE\n"
+      }
+    ],
+    "differs": [
+      "Not yet reviewed in full against Matplotlib 3.11.1: the signature shown and the examples are what is tested.",
+      "share=True, and an anchor on a 3-D Axes, raise NotImplementedError."
+    ],
+    "status": "partial",
+    "upstream_version": "Matplotlib 3.11.1"
+  },
+  {
+    "name": "matplotlib.axes.Axes.set_animated",
+    "kind": "method",
+    "signature": "(self, value, /)",
+    "summary": "Set: whether the Axes is left to an animation: not drawn with the figure.",
+    "examples": [
+      {
+        "code": "import matplotlib.pyplot as plt\nfig, ax = plt.subplots()\nax.set_animated(True)\nprint(ax.get_animated())\nplt.close('all')",
+        "expected": "True\n"
+      }
+    ],
+    "differs": [
+      "Not yet reviewed in full against Matplotlib 3.11.1: the signature shown and the examples are what is tested."
+    ],
+    "status": "partial",
+    "upstream_version": "Matplotlib 3.11.1"
+  },
+  {
+    "name": "matplotlib.axes.Axes.set_autoscale_on",
+    "kind": "method",
+    "signature": "(self, b)",
+    "summary": "Whether the axes autoscale, their limits left as they are.",
+    "examples": [
+      {
+        "code": "import matplotlib.pyplot as plt\nfig, ax = plt.subplots()\nax.set_autoscale_on(False)\nprint(ax.get_autoscale_on())\nplt.close('all')",
+        "expected": "False\n"
+      }
+    ],
+    "differs": [
+      "Not yet reviewed in full against Matplotlib 3.11.1: the signature shown and the examples are what is tested."
+    ],
+    "status": "partial",
+    "upstream_version": "Matplotlib 3.11.1"
+  },
+  {
+    "name": "matplotlib.axes.Axes.set_autoscalex_on",
+    "kind": "method",
+    "signature": "(self, b)",
+    "summary": "Whether the x axis autoscales, its limits left as they are.",
+    "examples": [
+      {
+        "code": "import matplotlib.pyplot as plt\nfig, ax = plt.subplots()\nax.set_autoscalex_on(False)\nprint(ax.get_autoscalex_on())\nplt.close('all')",
+        "expected": "False\n"
+      }
+    ],
+    "differs": [
+      "Not yet reviewed in full against Matplotlib 3.11.1: the signature shown and the examples are what is tested."
+    ],
+    "status": "partial",
+    "upstream_version": "Matplotlib 3.11.1"
+  },
+  {
+    "name": "matplotlib.axes.Axes.set_autoscaley_on",
+    "kind": "method",
+    "signature": "(self, b)",
+    "summary": "Whether the y axis autoscales, its limits left as they are.",
+    "examples": [
+      {
+        "code": "import matplotlib.pyplot as plt\nfig, ax = plt.subplots()\nax.set_autoscaley_on(False)\nprint(ax.get_autoscaley_on())\nplt.close('all')",
+        "expected": "False\n"
+      }
+    ],
+    "differs": [
+      "Not yet reviewed in full against Matplotlib 3.11.1: the signature shown and the examples are what is tested."
+    ],
+    "status": "partial",
+    "upstream_version": "Matplotlib 3.11.1"
+  },
+  {
+    "name": "matplotlib.axes.Axes.set_axes_locator",
+    "kind": "method",
+    "signature": "(self, value, /)",
+    "summary": "Set: a function placing the Axes (None: Sagebrush calls none).",
+    "examples": [
+      {
+        "code": "import matplotlib.pyplot as plt\nfig, ax = plt.subplots()\nax.set_axes_locator(None)\nprint(ax.get_axes_locator())\nplt.close('all')",
+        "expected": "None\n"
+      }
+    ],
+    "differs": [
+      "Not yet reviewed in full against Matplotlib 3.11.1: the signature shown and the examples are what is tested.",
+      "Any value other than None raises NotImplementedError."
+    ],
+    "status": "partial",
+    "upstream_version": "Matplotlib 3.11.1"
+  },
+  {
+    "name": "matplotlib.axes.Axes.set_axisbelow",
+    "kind": "method",
+    "signature": "(self, b)",
+    "summary": "Whether the ticks and grid are drawn below what is plotted: True, False, or 'line' (below the lines).",
+    "examples": [
+      {
+        "code": "import matplotlib.pyplot as plt\nfig, ax = plt.subplots()\nax.set_axisbelow(True)\nprint(ax.get_axisbelow())\nplt.close('all')",
+        "expected": "True\n"
+      }
+    ],
+    "differs": [
+      "Not yet reviewed in full against Matplotlib 3.11.1: the signature shown and the examples are what is tested."
+    ],
+    "status": "partial",
+    "upstream_version": "Matplotlib 3.11.1"
+  },
+  {
+    "name": "matplotlib.axes.Axes.set_box_aspect",
+    "kind": "method",
+    "signature": "(self, aspect=None)",
+    "summary": "The Axes' box as high as aspect times its width, whatever its limits are; None: the box it is given.",
+    "examples": [
+      {
+        "code": "import matplotlib.pyplot as plt\nfig, ax = plt.subplots()\nax.set_box_aspect(0.5)\nprint(ax.get_box_aspect())\nplt.close('all')",
+        "expected": "0.5\n"
+      }
+    ],
+    "differs": [
+      "Not yet reviewed in full against Matplotlib 3.11.1: the signature shown and the examples are what is tested.",
+      "A number that isn't positive raises NotImplementedError."
+    ],
+    "status": "partial",
+    "upstream_version": "Matplotlib 3.11.1"
+  },
+  {
+    "name": "matplotlib.axes.Axes.set_clip_box",
+    "kind": "method",
+    "signature": "(self, value, /)",
+    "summary": "Set: the box the Axes is clipped to (None).",
+    "examples": [
+      {
+        "code": "import matplotlib.pyplot as plt\nfig, ax = plt.subplots()\nax.set_clip_box(None)\nprint(ax.get_clip_box())\nplt.close('all')",
+        "expected": "None\n"
+      }
+    ],
+    "differs": [
+      "Not yet reviewed in full against Matplotlib 3.11.1: the signature shown and the examples are what is tested.",
+      "Any value other than None raises NotImplementedError."
+    ],
+    "status": "partial",
+    "upstream_version": "Matplotlib 3.11.1"
+  },
+  {
+    "name": "matplotlib.axes.Axes.set_clip_on",
+    "kind": "method",
+    "signature": "(self, value, /)",
+    "summary": "Set: whether the Axes itself is clipped.",
+    "examples": [
+      {
+        "code": "import matplotlib.pyplot as plt\nfig, ax = plt.subplots()\nax.set_clip_on(False)\nprint(ax.get_clip_on())\nplt.close('all')",
+        "expected": "False\n"
+      }
+    ],
+    "differs": [
+      "Not yet reviewed in full against Matplotlib 3.11.1: the signature shown and the examples are what is tested."
+    ],
+    "status": "partial",
+    "upstream_version": "Matplotlib 3.11.1"
+  },
+  {
+    "name": "matplotlib.axes.Axes.set_clip_path",
+    "kind": "method",
+    "signature": "(self, value, /)",
+    "summary": "Set: the path the Axes is clipped to (None).",
+    "examples": [
+      {
+        "code": "import matplotlib.pyplot as plt\nfig, ax = plt.subplots()\nax.set_clip_path(None)\nprint(ax.get_clip_path())\nplt.close('all')",
+        "expected": "None\n"
+      }
+    ],
+    "differs": [
+      "Not yet reviewed in full against Matplotlib 3.11.1: the signature shown and the examples are what is tested.",
+      "Any value other than None raises NotImplementedError."
+    ],
+    "status": "partial",
+    "upstream_version": "Matplotlib 3.11.1"
+  },
+  {
+    "name": "matplotlib.axes.Axes.set_figure",
+    "kind": "method",
+    "signature": "(self, fig)",
+    "summary": "The Axes' figure: the one it is in, no other.",
+    "examples": [
+      {
+        "code": "import matplotlib.pyplot as plt\nfig, ax = plt.subplots()\nax.set_figure(fig)\nprint(ax.figure is fig)\nplt.close('all')",
+        "expected": "True\n"
+      }
+    ],
+    "differs": [
+      "Not yet reviewed in full against Matplotlib 3.11.1: the signature shown and the examples are what is tested."
+    ],
+    "status": "partial",
+    "upstream_version": "Matplotlib 3.11.1"
+  },
+  {
+    "name": "matplotlib.axes.Axes.set_forward_navigation_events",
+    "kind": "method",
+    "signature": "(self, value, /)",
+    "summary": "Set: whether the Axes below pan and zoom with this one, where a figure is interactive.",
+    "examples": [
+      {
+        "code": "import matplotlib.pyplot as plt\nfig, ax = plt.subplots()\nax.set_forward_navigation_events(True)\nprint(ax.get_forward_navigation_events())\nplt.close('all')",
+        "expected": "True\n"
+      }
+    ],
+    "differs": [
+      "Not yet reviewed in full against Matplotlib 3.11.1: the signature shown and the examples are what is tested."
+    ],
+    "status": "partial",
+    "upstream_version": "Matplotlib 3.11.1"
+  },
+  {
+    "name": "matplotlib.axes.Axes.set_frame_on",
+    "kind": "method",
+    "signature": "(self, b)",
+    "summary": "Whether the Axes' background and frame are drawn; its ticks and labels are either way.",
+    "examples": [
+      {
+        "code": "import matplotlib.pyplot as plt\nfig, ax = plt.subplots()\nax.set_frame_on(False)\nprint(ax.get_frame_on())\nplt.close('all')",
+        "expected": "False\n"
+      }
+    ],
+    "differs": [
+      "Not yet reviewed in full against Matplotlib 3.11.1: the signature shown and the examples are what is tested."
+    ],
+    "status": "partial",
+    "upstream_version": "Matplotlib 3.11.1"
+  },
+  {
+    "name": "matplotlib.axes.Axes.set_gid",
+    "kind": "method",
+    "signature": "(self, value, /)",
+    "summary": "Set: the Axes' group id, a name of the program's own.",
+    "examples": [
+      {
+        "code": "import matplotlib.pyplot as plt\nfig, ax = plt.subplots()\nax.set_gid('main')\nprint(ax.get_gid())\nplt.close('all')",
+        "expected": "main\n"
+      }
+    ],
+    "differs": [
+      "Not yet reviewed in full against Matplotlib 3.11.1: the signature shown and the examples are what is tested."
+    ],
+    "status": "partial",
+    "upstream_version": "Matplotlib 3.11.1"
+  },
+  {
+    "name": "matplotlib.axes.Axes.set_in_layout",
+    "kind": "method",
+    "signature": "(self, value, /)",
+    "summary": "Set: whether a layout makes room for the Axes.",
+    "examples": [
+      {
+        "code": "import matplotlib.pyplot as plt\nfig, ax = plt.subplots()\nax.set_in_layout(False)\nprint(ax.get_in_layout())\nplt.close('all')",
+        "expected": "False\n"
+      }
+    ],
+    "differs": [
+      "Not yet reviewed in full against Matplotlib 3.11.1: the signature shown and the examples are what is tested."
+    ],
+    "status": "partial",
+    "upstream_version": "Matplotlib 3.11.1"
+  },
+  {
+    "name": "matplotlib.axes.Axes.set_label",
+    "kind": "method",
+    "signature": "(self, s)",
+    "summary": "The Axes' label, as text.",
+    "examples": [
+      {
+        "code": "import matplotlib.pyplot as plt\nfig, ax = plt.subplots()\nax.set_label('left')\nprint(ax.get_label())\nplt.close('all')",
+        "expected": "left\n"
+      }
+    ],
+    "differs": [
+      "Not yet reviewed in full against Matplotlib 3.11.1: the signature shown and the examples are what is tested."
+    ],
+    "status": "partial",
+    "upstream_version": "Matplotlib 3.11.1"
+  },
+  {
+    "name": "matplotlib.axes.Axes.set_mouseover",
+    "kind": "method",
+    "signature": "(self, mouseover)",
+    "summary": "Whether the Axes answers the mouse over it, where a figure is interactive.",
+    "examples": [
+      {
+        "code": "import matplotlib.pyplot as plt\nfig, ax = plt.subplots()\nax.set_mouseover(True)\nprint(ax.get_mouseover())\nplt.close('all')",
+        "expected": "True\n"
+      }
+    ],
+    "differs": [
+      "Not yet reviewed in full against Matplotlib 3.11.1: the signature shown and the examples are what is tested."
+    ],
+    "status": "partial",
+    "upstream_version": "Matplotlib 3.11.1"
+  },
+  {
+    "name": "matplotlib.axes.Axes.set_navigate",
+    "kind": "method",
+    "signature": "(self, value, /)",
+    "summary": "Set: whether the Axes pans and zooms, where a figure is interactive.",
+    "examples": [
+      {
+        "code": "import matplotlib.pyplot as plt\nfig, ax = plt.subplots()\nax.set_navigate(False)\nprint(ax.get_navigate())\nplt.close('all')",
+        "expected": "False\n"
+      }
+    ],
+    "differs": [
+      "Not yet reviewed in full against Matplotlib 3.11.1: the signature shown and the examples are what is tested."
+    ],
+    "status": "partial",
+    "upstream_version": "Matplotlib 3.11.1"
+  },
+  {
+    "name": "matplotlib.axes.Axes.set_path_effects",
+    "kind": "method",
+    "signature": "(self, value, /)",
+    "summary": "Set: the effects the Axes is drawn with (none).",
+    "examples": [
+      {
+        "code": "import matplotlib.pyplot as plt\nfig, ax = plt.subplots()\nax.set_path_effects(None)\nprint(ax.get_path_effects())\nplt.close('all')",
+        "expected": "None\n"
+      }
+    ],
+    "differs": [
+      "Not yet reviewed in full against Matplotlib 3.11.1: the signature shown and the examples are what is tested.",
+      "Any value other than None raises NotImplementedError."
+    ],
+    "status": "partial",
+    "upstream_version": "Matplotlib 3.11.1"
+  },
+  {
+    "name": "matplotlib.axes.Axes.set_picker",
+    "kind": "method",
+    "signature": "(self, value, /)",
+    "summary": "Set: what picks the Axes with a mouse, where a figure is interactive.",
+    "examples": [
+      {
+        "code": "import matplotlib.pyplot as plt\nfig, ax = plt.subplots()\nax.set_picker(True)\nprint(ax.get_picker())\nplt.close('all')",
+        "expected": "True\n"
+      }
+    ],
+    "differs": [
+      "Not yet reviewed in full against Matplotlib 3.11.1: the signature shown and the examples are what is tested."
+    ],
+    "status": "partial",
+    "upstream_version": "Matplotlib 3.11.1"
+  },
+  {
+    "name": "matplotlib.axes.Axes.set_prop_cycle",
+    "kind": "method",
+    "signature": "(self, *args, **kwargs)",
+    "summary": "The colors the next plots take: a cycler (cycler(color=[...])), ('color', [...]) or color=[...]; None",
+    "examples": [
+      {
+        "code": "import matplotlib.pyplot as plt\nfig, ax = plt.subplots()\nax.set_prop_cycle(color=['r', 'g'])\nprint([ax.plot([1, 2])[0].get_color() for i in range(3)])\nplt.close('all')",
+        "expected": "['r', 'g', 'r']\n"
+      }
+    ],
+    "differs": [
+      "Not yet reviewed in full against Matplotlib 3.11.1: the signature shown and the examples are what is tested.",
+      "Cycles colors only: another property's cycler raises NotImplementedError."
+    ],
+    "status": "partial",
+    "upstream_version": "Matplotlib 3.11.1"
+  },
+  {
+    "name": "matplotlib.axes.Axes.set_rasterized",
+    "kind": "method",
+    "signature": "(self, value, /)",
+    "summary": "Set: whether the Axes is a picture in a vector file.",
+    "examples": [
+      {
+        "code": "import matplotlib.pyplot as plt\nfig, ax = plt.subplots()\nax.set_rasterized(True)\nprint(ax.get_rasterized())\nplt.close('all')",
+        "expected": "True\n"
+      }
+    ],
+    "differs": [
+      "Not yet reviewed in full against Matplotlib 3.11.1: the signature shown and the examples are what is tested."
+    ],
+    "status": "partial",
+    "upstream_version": "Matplotlib 3.11.1"
+  },
+  {
+    "name": "matplotlib.axes.Axes.set_sketch_params",
+    "kind": "method",
+    "signature": "(self, value, /)",
+    "summary": "Set: the hand-drawn look of the Axes (None).",
+    "examples": [
+      {
+        "code": "import matplotlib.pyplot as plt\nfig, ax = plt.subplots()\nax.set_sketch_params(None)\nprint(ax.get_sketch_params())\nplt.close('all')",
+        "expected": "None\n"
+      }
+    ],
+    "differs": [
+      "Not yet reviewed in full against Matplotlib 3.11.1: the signature shown and the examples are what is tested.",
+      "Any value other than None raises NotImplementedError."
+    ],
+    "status": "partial",
+    "upstream_version": "Matplotlib 3.11.1"
+  },
+  {
+    "name": "matplotlib.axes.Axes.set_snap",
+    "kind": "method",
+    "signature": "(self, value, /)",
+    "summary": "Set: whether the Axes is drawn on whole pixels.",
+    "examples": [
+      {
+        "code": "import matplotlib.pyplot as plt\nfig, ax = plt.subplots()\nax.set_snap(True)\nprint(ax.get_snap())\nplt.close('all')",
+        "expected": "True\n"
+      }
+    ],
+    "differs": [
+      "Not yet reviewed in full against Matplotlib 3.11.1: the signature shown and the examples are what is tested."
+    ],
+    "status": "partial",
+    "upstream_version": "Matplotlib 3.11.1"
+  },
+  {
+    "name": "matplotlib.axes.Axes.set_transform",
+    "kind": "method",
+    "signature": "(self, value, /)",
+    "summary": "Set: the Axes' transform (None: its own).",
+    "examples": [
+      {
+        "code": "import matplotlib.pyplot as plt\nfig, ax = plt.subplots()\nprint(ax.set_transform(None))\nplt.close('all')",
+        "expected": "None\n"
+      }
+    ],
+    "differs": [
+      "Not yet reviewed in full against Matplotlib 3.11.1: the signature shown and the examples are what is tested.",
+      "Any value other than None raises NotImplementedError."
+    ],
+    "status": "partial",
+    "upstream_version": "Matplotlib 3.11.1"
+  },
+  {
+    "name": "matplotlib.axes.Axes.set_url",
+    "kind": "method",
+    "signature": "(self, value, /)",
+    "summary": "Set: the Axes' link.",
+    "examples": [
+      {
+        "code": "import matplotlib.pyplot as plt\nfig, ax = plt.subplots()\nax.set_url('https://example.com')\nprint(ax.get_url())\nplt.close('all')",
+        "expected": "https://example.com\n"
+      }
+    ],
+    "differs": [
+      "Not yet reviewed in full against Matplotlib 3.11.1: the signature shown and the examples are what is tested."
+    ],
+    "status": "partial",
+    "upstream_version": "Matplotlib 3.11.1"
+  },
+  {
+    "name": "matplotlib.axes.Axes.set_visible",
+    "kind": "method",
+    "signature": "(self, value, /)",
+    "summary": "Set: whether the Axes is drawn.",
+    "examples": [
+      {
+        "code": "import matplotlib.pyplot as plt\nfig, ax = plt.subplots()\nax.set_visible(False)\nprint(ax.get_visible())\nplt.close('all')",
+        "expected": "False\n"
+      }
+    ],
+    "differs": [
+      "Not yet reviewed in full against Matplotlib 3.11.1: the signature shown and the examples are what is tested."
+    ],
+    "status": "partial",
+    "upstream_version": "Matplotlib 3.11.1"
+  },
+  {
+    "name": "matplotlib.axes.Axes.set_xbound",
+    "kind": "method",
+    "signature": "(self, lower=None, upper=None)",
+    "summary": "The x limits by their lower and upper values, the axis' direction and autoscaling kept.",
+    "examples": [
+      {
+        "code": "import matplotlib.pyplot as plt\nfig, ax = plt.subplots()\nax.set_xbound((1, 4))\nprint([float(v) for v in ax.get_xbound()])\nplt.close('all')",
+        "expected": "[1.0, 4.0]\n"
+      }
+    ],
+    "differs": [
+      "Not yet reviewed in full against Matplotlib 3.11.1: the signature shown and the examples are what is tested."
+    ],
+    "status": "partial",
+    "upstream_version": "Matplotlib 3.11.1"
+  },
+  {
+    "name": "matplotlib.axes.Axes.set_xinverted",
+    "kind": "method",
+    "signature": "(self, inverted)",
+    "summary": "Whether the x axis runs from right to left.",
+    "examples": [
+      {
+        "code": "import matplotlib.pyplot as plt\nfig, ax = plt.subplots()\nax.set_xinverted(True)\nprint(bool(ax.get_xinverted()))\nplt.close('all')",
+        "expected": "True\n"
+      }
+    ],
+    "differs": [
+      "Not yet reviewed in full against Matplotlib 3.11.1: the signature shown and the examples are what is tested."
+    ],
+    "status": "partial",
+    "upstream_version": "Matplotlib 3.11.1"
+  },
+  {
+    "name": "matplotlib.axes.Axes.set_xmargin",
+    "kind": "method",
+    "signature": "(self, m)",
+    "summary": "The room autoscaling leaves on each side of the data, as a fraction of its width.",
+    "examples": [
+      {
+        "code": "import matplotlib.pyplot as plt\nfig, ax = plt.subplots()\nax.set_xmargin(0.2)\nprint(ax.get_xmargin())\nplt.close('all')",
+        "expected": "0.2\n"
+      }
+    ],
+    "differs": [
+      "Not yet reviewed in full against Matplotlib 3.11.1: the signature shown and the examples are what is tested."
+    ],
+    "status": "partial",
+    "upstream_version": "Matplotlib 3.11.1"
+  },
+  {
+    "name": "matplotlib.axes.Axes.set_ybound",
+    "kind": "method",
+    "signature": "(self, lower=None, upper=None)",
+    "summary": "The y limits by their lower and upper values, the axis' direction and autoscaling kept.",
+    "examples": [
+      {
+        "code": "import matplotlib.pyplot as plt\nfig, ax = plt.subplots()\nax.set_ybound((1, 4))\nprint([float(v) for v in ax.get_ybound()])\nplt.close('all')",
+        "expected": "[1.0, 4.0]\n"
+      }
+    ],
+    "differs": [
+      "Not yet reviewed in full against Matplotlib 3.11.1: the signature shown and the examples are what is tested."
+    ],
+    "status": "partial",
+    "upstream_version": "Matplotlib 3.11.1"
+  },
+  {
+    "name": "matplotlib.axes.Axes.set_yinverted",
+    "kind": "method",
+    "signature": "(self, inverted)",
+    "summary": "Whether the y axis runs from top to bottom.",
+    "examples": [
+      {
+        "code": "import matplotlib.pyplot as plt\nfig, ax = plt.subplots()\nax.set_yinverted(True)\nprint(bool(ax.get_yinverted()))\nplt.close('all')",
+        "expected": "True\n"
+      }
+    ],
+    "differs": [
+      "Not yet reviewed in full against Matplotlib 3.11.1: the signature shown and the examples are what is tested."
+    ],
+    "status": "partial",
+    "upstream_version": "Matplotlib 3.11.1"
+  },
+  {
+    "name": "matplotlib.axes.Axes.set_ymargin",
+    "kind": "method",
+    "signature": "(self, m)",
+    "summary": "The room autoscaling leaves above and below the data, as a fraction of its height.",
+    "examples": [
+      {
+        "code": "import matplotlib.pyplot as plt\nfig, ax = plt.subplots()\nax.set_ymargin(0.2)\nprint(ax.get_ymargin())\nplt.close('all')",
+        "expected": "0.2\n"
+      }
+    ],
+    "differs": [
+      "Not yet reviewed in full against Matplotlib 3.11.1: the signature shown and the examples are what is tested."
+    ],
+    "status": "partial",
+    "upstream_version": "Matplotlib 3.11.1"
+  },
+  {
+    "name": "matplotlib.axes.Axes.set_zorder",
+    "kind": "method",
+    "signature": "(self, level)",
+    "summary": "The Axes' place in the order a figure draws its Axes in: a higher one over a lower.",
+    "examples": [
+      {
+        "code": "import matplotlib.pyplot as plt\nfig, ax = plt.subplots()\nax.set_zorder(2)\nprint(ax.get_zorder())\nplt.close('all')",
+        "expected": "2\n"
+      }
+    ],
+    "differs": [
+      "Not yet reviewed in full against Matplotlib 3.11.1: the signature shown and the examples are what is tested."
+    ],
+    "status": "partial",
+    "upstream_version": "Matplotlib 3.11.1"
   }
 ]

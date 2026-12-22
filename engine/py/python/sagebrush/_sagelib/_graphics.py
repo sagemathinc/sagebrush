@@ -3235,6 +3235,8 @@ class Panel:
         floor = 1e-9 if o.get("exact") else 20
         pw, ph = max(floor, w - left - right), max(floor, h - top - bottom)
         ar = o.get("aspect_ratio")
+        # (anchor: where the plot area shrunk to a shape is in its room, from the bottom left; the middle by default)
+        cx, cy = o.get("anchor") or (0.5, 0.5)
         if o.get("fit_aspect") and ar not in (None, "automatic", "auto"):
             # keep the ranges (given or autoscaled) and shrink the plot area
             # to their shape instead
@@ -3244,9 +3246,15 @@ class Panel:
             xr, yr = span(bx[0], bx[1], bx[4]), span(bx[2], bx[3], bx[5]) * float(ar)
             if xr > 0 and yr > 0:
                 k = min(pw / xr, ph / yr)
-                left += (pw - xr * k) / 2
-                top += (ph - yr * k) / 2
+                left += (pw - xr * k) * cx
+                top += (ph - yr * k) * (1 - cy)
                 pw, ph = xr * k, yr * k
+        elif o.get("box_aspect") is not None:
+            # (matplotlib's set_box_aspect: the plot area as high as this times its width, whatever the ranges)
+            k = min(pw, ph / o["box_aspect"])
+            left += (pw - k) * cx
+            top += (ph - k * o["box_aspect"]) * (1 - cy)
+            pw, ph = k, k * o["box_aspect"]
         H = getattr(getattr(self, "_host_panel", None), "_plot_box", None) if o.get("twin_host") else None
         if H is not None:
             # (a twin (matplotlib's twinx): its host's plot area and x axis, the host drawn already; its own y axis)
@@ -3397,7 +3405,7 @@ class Panel:
         o = self.options
         if frame:
             # (frame_hidden: matplotlib's frame off, its ticks still drawn, as a pie's set afterwards)
-            if not o.get("frame_hidden"):
+            if not o.get("frame_hidden") and not o.get("frame_off"):
                 out.append('<rect x="%s" y="%s" width="%s" height="%s" fill="none" stroke="%s" stroke-width="%s"/>' % (
                     _fmt(P.left), _fmt(P.top), _fmt(P.w), _fmt(P.h), _esc(o.get("edgecolor") or "currentColor"), _fmt(o.get("frame_width", 0.8))))
             ax_y, ax_x = P.top + P.h, P.left
@@ -4008,7 +4016,9 @@ def render_frame(panels, width=640, height=480, title=None, markup=None):
             for k in flips:
                 panel.options[k] = not panel.options.get(k)
             panel._mirror = (False, False)
-        body.append(s)
+        if panel.options.get("panel_hidden"):
+            continue  # (a matplotlib Axes not visible: laid out, for a twin drawn in its place, and not drawn)
+        body.append((panel.options.get("panel_z", 0), s))
         if panel.options.get("overlay"):
             continue  # (a figure's legend (Figure.legend), over the plots: not a plot of its own)
         # (a twin's (twinx) description goes with its host's: one plot with a second y axis)
@@ -4018,6 +4028,8 @@ def render_frame(panels, width=640, height=480, title=None, markup=None):
         else:
             hosts[id(panel)] = len(descs)
             descs.append(d)
+    # (drawn in the order of matplotlib's zorders (panel_z), in the order given where they are equal)
+    body = [s for _, s in sorted(body, key=lambda b: b[0])]
     if title:
         body.insert(0, '<text x="%s" y="20" text-anchor="middle" font-size="15" font-weight="600">%s</text>' % (
             _fmt(width / 2), markup.svg(title, 15) if markup else _rich(title)))

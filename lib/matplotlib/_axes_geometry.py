@@ -243,8 +243,13 @@ def position(ax, original=False):
         # (an explicit cax's extensions: its box shortened alike, its aspect its own)
         extend, vertical, frac = ax._cb_extend
         return extend_box(ax, pb, extend, vertical, frac)[0]
+    # (the last colorbar's panchor; panchor=False keeps the one before it, as matplotlib leaves the anchor alone; else
+    # set_anchor's)
+    anchor = next((g["panchor"] for g in reversed(cbs) if g["panchor"] is not False), ax._anchor_xy() or (0.5, 0.5))
     ar = ax._opts.get("aspect_ratio")
     if ar is None or ax.get_adjustable() != "box":
+        if ax.get_box_aspect() is not None and getattr(ax, "name", None) != "3d":
+            return _anchored(_shrunk_to_aspect(pb, ax.get_box_aspect(), fig_aspect), anchor, pb)
         return pb
     (x0, x1), (y0, y1) = ax._xlim(), ax._ylim()
     tx = math.log10 if ax.get_xscale() == "log" else (lambda v: v)
@@ -253,8 +258,6 @@ def position(ax, original=False):
     if not (xsize > 0 and ysize > 0):
         return pb
     box_aspect = float(ar) * (ysize / xsize)
-    # (the last colorbar's panchor; panchor=False keeps the one before it, as matplotlib leaves the anchor alone)
-    anchor = next((g["panchor"] for g in reversed(cbs) if g["panchor"] is not False), (0.5, 0.5))
     return _anchored(_shrunk_to_aspect(pb, box_aspect, fig_aspect), anchor, pb)
 
 
@@ -314,7 +317,7 @@ def apply_aspect(ax):
         (x0, x1), (y0, y1) = [fx(v) for v in ax._xlim()], [fy(v) for v in ax._ylim()]
     except ValueError:  # (limits at or below 0 on a log axis)
         return
-    pos = position(ax, original=True)
+    pos = position(ax, original=ax.get_box_aspect() is None)  # (the box a box aspect leaves)
     fig_aspect = ax.figure._size[1] / ax.figure._size[0]
     data_ratio = fig_aspect * (pos.height / pos.width) / float(ax._opts["aspect_ratio"])
     xmin, xmax, ymin, ymax = min(x0, x1), max(x0, x1), min(y0, y1), max(y0, y1)

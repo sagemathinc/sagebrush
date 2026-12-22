@@ -390,8 +390,9 @@ def tight_layout(fig, pad=1.08, h_pad=None, w_pad=None, rect=None):
         if key not in cells:
             cb = _cell(ax)
             cells[key] = [(r0 * dr, (r0 + 1) * dr), (c0 * dc, (c0 + 1) * dc), (cb.x0, cb.y0, cb.x1, cb.y1), []]
-        cells[key][3].append(axes_tight_bbox(_layout_input(ax, dpi), dpi))
-    cells = [(rs, cs, ab, _union(tbs)) for rs, cs, ab, tbs in cells.values()]
+        if ax.get_visible():  # (an Axes not visible takes no room, as matplotlib's)
+            cells[key][3].append(axes_tight_bbox(_layout_input(ax, dpi), dpi))
+    cells = [(rs, cs, ab, _union(tbs)) for rs, cs, ab, tbs in cells.values() if tbs]
     W, H = fig._size
     sup = None
     if fig._suptitle:

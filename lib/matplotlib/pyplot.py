@@ -3479,6 +3479,46 @@ class _Cell(tuple):
     [left, bottom, width, height])"""
 
 
+def _kept(name, what, default=None):
+    """(get_name, set_name) of an Artist's property an Axes keeps as given, as matplotlib's: one that changes nothing
+    in a figure Sagebrush draws, or that is read where the figure is drawn (Figure._panels)"""
+    key = "_artist_" + name
+
+    def get(self):
+        return self.__dict__.get(key, default)
+
+    def put(self, value, /):
+        self.__dict__[key] = value
+    get.__name__, put.__name__ = "get_" + name, "set_" + name
+    get.__qualname__, put.__qualname__ = "Axes.get_" + name, "Axes.set_" + name
+    get.__doc__, put.__doc__ = what + ".", "Set: " + what[0].lower() + what[1:] + "."
+    return get, put
+
+
+def _only_default(name, what, default=None):
+    """(get_name, set_name) of a property that would change the drawing in a way Sagebrush doesn't draw: its default
+    is taken, another value refused by name"""
+    key = "_artist_" + name
+
+    def get(self):
+        v = self.__dict__.get(key, default)
+        return v if v is None else list(v)
+
+    def put(self, value, /):
+        if value is not None and value != default:
+            raise NotImplementedError("Axes.set_%s(%r) is not in Sagebrush's matplotlib yet" % (name, value))
+        self.__dict__[key] = value
+    get.__name__, put.__name__ = "get_" + name, "set_" + name
+    get.__qualname__, put.__qualname__ = "Axes.get_" + name, "Axes.set_" + name
+    get.__doc__, put.__doc__ = what + ".", "Set: " + what[0].lower() + what[1:] + "."
+    return get, put
+
+
+# (Axes.set_anchor's places, as fractions of the room left)
+_ANCHORS = {"C": (0.5, 0.5), "SW": (0, 0), "S": (0.5, 0), "SE": (1.0, 0), "E": (1.0, 0.5), "NE": (1.0, 1.0),
+            "N": (0.5, 1.0), "NW": (0, 1.0), "W": (0, 0.5)}
+
+
 class Axes:
     __sagebrush_missing__ = _hint_known("matplotlib.axes.Axes", "matplotlib's Axes", _names.AXES)
 
@@ -6566,9 +6606,6 @@ class Axes:
                 for k in keys:
                     self._opts["_" + a + k + "_other"] = bool(kw[other])
 
-    def set_rasterization_zorder(self, z):
-        pass  # (contourf is drawn as a picture already)
-
     def _draw_rect(self):
         """where the panel is drawn, (left, top, width, height) fractions of the figure, after _panel(): its rect;
         a colorbar's beside a 3-D Axes (placed as matplotlib places it) where matplotlib puts it"""
@@ -7287,6 +7324,7 @@ class Axes:
         if self._opts.get("exact"):
             tw._opts["exact"] = self._opts["exact"]
         tw._twin_host = self
+        tw.zorder = self.zorder  # (drawn over its host, whose zorder it takes, as matplotlib's)
         self.figure.axes.append(tw)
         tw._share("x", self)
         for ax in (self, tw):
@@ -7406,18 +7444,266 @@ class Axes:
     # named, so Python's own arity errors and inspect.signature read as matplotlib's)
     axis.__qualname__ = "_AxesBase.axis"
 
+    # ---------------------------------------------------------------- an Artist's properties
+    zorder = 0
+
+    get_gid, set_gid = _kept("gid", "The Axes' group id, a name of the program's own")
+    get_url, set_url = _kept("url", "The Axes' link")
+    get_picker, set_picker = _kept("picker", "What picks the Axes with a mouse, where a figure is interactive")
+    get_snap, set_snap = _kept("snap", "Whether the Axes is drawn on whole pixels")
+    get_in_layout, set_in_layout = _kept("in_layout", "Whether a layout makes room for the Axes", True)
+    get_rasterized, set_rasterized = _kept("rasterized", "Whether the Axes is a picture in a vector file", False)
+    get_clip_on, set_clip_on = _kept("clip_on", "Whether the Axes itself is clipped", True)
+    get_navigate, set_navigate = _kept("navigate", "Whether the Axes pans and zooms, where a figure is interactive", True)
+    get_forward_navigation_events, set_forward_navigation_events = _kept("forward_navigation_events", "Whether the Axes below pan and zoom with this one, where a figure is interactive", "auto")
+    # (not drawn when not visible, or animated: Figure._shown)
+    get_visible, set_visible = _kept("visible", "Whether the Axes is drawn", True)
+    get_animated, set_animated = _kept("animated", "Whether the Axes is left to an animation: not drawn with the figure", False)
+
+    get_agg_filter, set_agg_filter = _only_default("agg_filter", "A filter of the drawn pixels (None: Sagebrush applies none)")
+    get_axes_locator, set_axes_locator = _only_default("axes_locator", "A function placing the Axes (None: Sagebrush calls none)")
+    get_clip_box, set_clip_box = _only_default("clip_box", "The box the Axes is clipped to (None)")
+    get_clip_path, set_clip_path = _only_default("clip_path", "The path the Axes is clipped to (None)")
+    get_path_effects, set_path_effects = _only_default("path_effects", "The effects the Axes is drawn with (none)", [])
+    get_sketch_params, set_sketch_params = _only_default("sketch_params", "The hand-drawn look of the Axes (None)")
+    set_transform = _only_default("transform", "The Axes' transform (None: its own)")[1]
+
     def get_label(self):
+        """The Axes' label ('' when it has none)."""
         return self.__dict__.get("_artist_label", "")
 
     def set_label(self, s):
+        """The Axes' label, as text."""
         # (the Axes' own label, an Artist's: '' none, str() of anything else, as matplotlib's)
         self._artist_label = None if s is None else str(s)
+
+    def get_alpha(self):
+        """The Axes' alpha, or None."""
+        return self.__dict__.get("_artist_alpha")
+
+    def set_alpha(self, alpha):
+        """The Axes' alpha, from 0 to 1, or None; nothing is drawn with it."""
+        # (kept, and nothing drawn with it, as matplotlib's: neither the Axes' patch nor what is plotted reads it)
+        from numbers import Real
+        if alpha is not None and not isinstance(alpha, Real):
+            raise TypeError("alpha must be numeric or None, not %s" % type(alpha))
+        if alpha is not None and not 0 <= alpha <= 1:
+            raise ValueError("alpha (%s) is outside 0-1 range" % alpha)
+        self._artist_alpha = alpha
+
+    def get_rasterization_zorder(self):
+        """The zorder below which a vector file holds a picture, or None."""
+        return self.__dict__.get("_artist_rasterization_zorder")
+
+    def set_rasterization_zorder(self, z):
+        """The zorder below which a vector file holds a picture, or None."""
+        self._artist_rasterization_zorder = z  # (kept: contourf is drawn as a picture already)
+
+    def get_mouseover(self):
+        """Whether the Axes answers the mouse over it, where a figure is interactive."""
+        return self.__dict__.get("_artist_mouseover", False)
+
+    def set_mouseover(self, mouseover):
+        """Whether the Axes answers the mouse over it, where a figure is interactive."""
+        self._artist_mouseover = bool(mouseover)
+
+    def get_zorder(self):
+        """The Axes' place in the order a figure draws its Axes in."""
+        return self.zorder
+
+    def set_zorder(self, level):
+        """The Axes' place in the order a figure draws its Axes in: a higher one over a lower."""
+        self.zorder = type(self).zorder if level is None else level
+
+    def set_figure(self, fig):
+        """The Axes' figure: the one it is in, no other."""
+        if fig is not self.figure:
+            raise RuntimeError("Can not put single artist in more than one figure")
+
+    def get_anchor(self):
+        """Where an Axes with a fixed aspect is in its place: 'C', 'SW', ... or an (x, y) of fractions."""
+        return self.__dict__.get("_anchor", "C")
+
+    def set_anchor(self, anchor, share=False):
+        """Where an Axes with a fixed aspect is in its place: 'C', 'SW', ... or an (x, y) of fractions."""
+        if anchor not in _ANCHORS and not (isinstance(anchor, (tuple, list)) and len(anchor) == 2):
+            raise ValueError("argument must be among %s" % ", ".join(_ANCHORS))
+        if share or getattr(self, "name", None) == "3d" and anchor != "C":
+            raise NotImplementedError("Axes.set_anchor: %s is not in Sagebrush's matplotlib yet"
+                                      % ("share=True" if share else "a 3-D Axes' anchor"))
+        self._anchor = anchor
+
+    def _anchor_xy(self):
+        # (None: centered, as an Axes given no anchor is)
+        a = self.__dict__.get("_anchor", "C")
+        return None if a == "C" else _ANCHORS[a] if isinstance(a, str) else tuple(float(v) for v in a)
+
+    def get_box_aspect(self):
+        """The height of the Axes' box over its width set_box_aspect fixed, or None."""
+        return self.__dict__.get("_box_aspect")
+
+    def set_box_aspect(self, aspect=None):
+        """The Axes' box as high as aspect times its width, whatever its limits are; None: the box it is given."""
+        if aspect is not None:
+            aspect = float(aspect)
+            if not (math.isfinite(aspect) and aspect > 0):
+                raise NotImplementedError("Axes.set_box_aspect(%r): Sagebrush's matplotlib takes a positive number"
+                                          % (aspect,))
+            self.set_adjustable("datalim")  # (as matplotlib's: an aspect of the data moves the limits)
+        self._box_aspect = aspect
+
+    def get_frame_on(self):
+        """Whether the Axes' background and frame are drawn (False for a pie's Axes)."""
+        return self.__dict__.get("_frameon", not self._opts.get("_frame_off"))
+
+    def set_frame_on(self, b):
+        """Whether the Axes' background and frame are drawn; its ticks and labels are either way."""
+        self._frameon = b
+        if b and self._opts.pop("_frame_off", False):
+            # (a pie's frame drawn again, without ticks, as matplotlib's pie takes them away)
+            if not self._opts.get("_axis_off"):
+                self._opts.pop("axes", None)
+            for a in ("x", "y"):
+                if self._opts.get(a + "ticks") is None:
+                    self._opts[a + "ticks"] = []
+
+    def get_axisbelow(self):
+        """Whether the ticks and grid are drawn below what is plotted: True, False, or 'line' (below the lines)."""
+        v = self.__dict__.get("_axisbelow")
+        return rcParams["axes.axisbelow"] if v is None else v
+
+    def set_axisbelow(self, b):
+        """Whether the ticks and grid are drawn below what is plotted: True, False, or 'line' (below the lines)."""
+        if not isinstance(b, str) and b in (True, False):
+            b = bool(b)
+        elif b != "line":
+            v = {"t": True, "y": True, "yes": True, "on": True, "true": True, "1": True, "f": False, "n": False,
+                 "no": False, "off": False, "false": False, "0": False}.get(b.lower()) if isinstance(b, str) else None
+            if v is None:
+                raise ValueError("%r cannot be interpreted as True, False, or \"line\"" % (b,))
+            b = v
+        self._axisbelow = b
+        self._style["grid_above"] = b is False
+
+    def set_prop_cycle(self, *args, **kwargs):
+        """The colors the next plots take: a cycler (cycler(color=[...])), ('color', [...]) or color=[...]; None
+        rcParams' again."""
+        from matplotlib import Cycler, cycler
+        if args and kwargs:
+            raise TypeError("Cannot supply both positional and keyword arguments to this method.")
+        if len(args) == 1 and args[0] is None:
+            cyc = rcParams["axes.prop_cycle"]
+        elif len(args) == 1:
+            cyc = args[0]
+            if not isinstance(cyc, Cycler):
+                raise TypeError("If only one positional argument given, it must be a Cycler instance.")
+        else:
+            cyc = cycler(*args, **kwargs)
+        specs = list(cyc.by_key()["color"])
+        self._style["_cycle"], self._style["_cycle_specs"] = [to_color(c) for c in specs] or list(TAB10), specs
+        self._ci = self._pi = 0
+
+    # (one axis' autoscaling on or off, its limits as they are, as matplotlib's flags)
+    def _set_autoscale(self, a, on):
+        if bool(on) == self._autoscale_on(a):
+            return
+        if on:
+            self._set_lim(a, *(self._xlim() if a == "x" else self._ylim()), auto=True, emit=False)
+        else:
+            self.autoscale(False, axis=a)
+
+    def set_autoscalex_on(self, b):
+        """Whether the x axis autoscales, its limits left as they are."""
+        self._set_autoscale("x", b)
+
+    def set_autoscaley_on(self, b):
+        """Whether the y axis autoscales, its limits left as they are."""
+        self._set_autoscale("y", b)
+
+    def set_autoscale_on(self, b):
+        """Whether the axes autoscale, their limits left as they are."""
+        for a in self._axis_names:
+            self._set_autoscale(a, b)
+
+    def _set_margin(self, a, m):
+        if m <= -0.5:
+            raise ValueError("margin must be greater than -0.5")
+        self._opts[a + "margin"] = m
+        if self._autoscale_on(a):
+            self.autoscale(True, axis=a)
+
+    def set_xmargin(self, m):
+        """The room autoscaling leaves on each side of the data, as a fraction of its width."""
+        self._set_margin("x", m)
+
+    def set_ymargin(self, m):
+        """The room autoscaling leaves above and below the data, as a fraction of its height."""
+        self._set_margin("y", m)
+
+    def _get_margin(self, a):
+        m = self._opts.get(a + "margin")
+        return self._opts.get("margins", 0.05) if m is None else m
+
+    def get_xmargin(self):
+        """The room autoscaling leaves on each side of the data, as a fraction of its width."""
+        return self._get_margin("x")
+
+    def get_ymargin(self):
+        """The room autoscaling leaves above and below the data, as a fraction of its height."""
+        return self._get_margin("y")
+
+    def get_xbound(self):
+        """The x limits, the lower first whatever the axis' direction."""
+        return tuple(sorted(self.get_xlim()))
+
+    def get_ybound(self):
+        """The y limits, the lower first whatever the axis' direction."""
+        return tuple(sorted(self.get_ylim()))
+
+    def _set_bound(self, a, lower, upper):
+        if upper is None and hasattr(lower, "__iter__"):
+            lower, upper = lower
+        lo, hi = getattr(self, "get_%sbound" % a)()
+        lower, upper = lo if lower is None else lower, hi if upper is None else upper
+        getattr(self, "set_%slim" % a)(*sorted((lower, upper), reverse=self._is_inverted(a)), auto=None)
+
+    def set_xbound(self, lower=None, upper=None):
+        """The x limits by their lower and upper values, the axis' direction and autoscaling kept."""
+        self._set_bound("x", lower, upper)
+
+    def set_ybound(self, lower=None, upper=None):
+        """The y limits by their lower and upper values, the axis' direction and autoscaling kept."""
+        self._set_bound("y", lower, upper)
+
+    def _is_inverted(self, a):
+        lo, hi = getattr(self, "get_%slim" % a)()
+        return bool(hi < lo)
+
+    def get_xinverted(self):
+        """Whether the x axis runs from right to left."""
+        return self._is_inverted("x")
+
+    def get_yinverted(self):
+        """Whether the y axis runs from top to bottom."""
+        return self._is_inverted("y")
+
+    def set_xinverted(self, inverted):
+        """Whether the x axis runs from right to left."""
+        if bool(inverted) != self._is_inverted("x"):
+            self._invert("x")
+
+    def set_yinverted(self, inverted):
+        """Whether the y axis runs from top to bottom."""
+        if bool(inverted) != self._is_inverted("y"):
+            self._invert("y")
 
     def set(self, **kw):
         for k, v in kw.items():
             f = getattr(self, "set_" + k, None)
             if f is None:
-                raise AttributeError("Axes.set() got an unexpected keyword argument %r" % k)
+                if "set_" + k in _names.AXES:
+                    raise NotImplementedError("Axes.set_%s is not in Sagebrush's matplotlib yet" % k)
+                raise AttributeError("%s.set() got an unexpected keyword argument %r" % (type(self).__name__, k), name=k)
             f(v)
 
     def cla(self):
@@ -7518,6 +7804,10 @@ class Axes:
                         self._tick_box_busy = False
                 # (signed: a box of negative width, as negative spacing gives, leaves one tick interval, as matplotlib's)
                 w, h, grid = bb.x1 - bb.x0, bb.y1 - bb.y0, None
+        elif self.__dict__.get("_box_aspect") is not None and self.get_adjustable() == "datalim":
+            from matplotlib._axes_geometry import position
+            b = position(self)
+            w, h, grid = b.width, b.height, None
         if grid is not None and not self._opts.get("exact"):
             from matplotlib._axes_geometry import subplot_params
             sp = subplot_params(self.figure)
@@ -7724,6 +8014,11 @@ class Axes:
         # (set_axis_off, axis('off'): no grid or background patch either, as matplotlib's)
         if self._opts.get("_axis_off"):
             o["grid"] = False
+            o.pop("facecolor", None)
+        o["box_aspect"], o["anchor"] = self.__dict__.get("_box_aspect"), self._anchor_xy()
+        if not self.get_frame_on():
+            # (no background and no frame, its ticks and labels still drawn)
+            o["frame_off"] = True
             o.pop("facecolor", None)
         # (a twin (twinx): drawn in its host's plot area (Figure._panels), its y axis on the right, its label read
         # upwards, its x axis and patch not shown, as matplotlib's)
@@ -8170,24 +8465,50 @@ class Figure:
     def __repr__(self):
         return "<Figure size %dx%d with %d Axes>" % (self._size[0] * 100, self._size[1] * 100, len(self.axes))
 
-    def add_axes(self, rect, **kw):
-        """Axes at [left, bottom, width, height] (fractions of the figure); projection='3d' a 3-D Axes."""
-        cls = _projection_class(kw, "add_axes")
-        l, b, w, h = [float(v) for v in rect]
-        ax = cls(self, _Cell((l, 1 - b - h, w, h)))
-        ax._bounds = (l, b, w, h)
-        ax._opts["exact"] = True
-        self.axes.append(ax)
-        if cls is not Axes:
-            _options3d(ax, kw)
-        else:
-            _options2d(ax, kw)
-        # (sharex=/sharey=: the new Axes joins that one's axis, as add_subplot's)
-        if kw.get("sharex") is not None:
-            ax.sharex(kw["sharex"])
-        if kw.get("sharey") is not None:
-            ax.sharey(kw["sharey"])
+    def _select(self, ax):
+        """ax the figure's current Axes, put in the figure again if it was taken out"""
+        if ax.figure is not self:
+            raise ValueError("The Axes must have been created in the present figure")
+        if ax not in self.axes:
+            self.axes.append(ax)
+        self._ca = (ax, len(self.axes))
         return ax
+
+    def _construct(self, cls, kw, rect, place):
+        """A new Axes of class cls at rect, with its constructor options kw, then added to the figure and made
+        current: one whose options raise is never added, as matplotlib's"""
+        ax = cls(self, _Cell(rect))
+        place(ax)
+        try:
+            _axes_options(ax, kw)
+        except BaseException:
+            # (nor left in the group of the Axes it was to share an axis with)
+            for shared in (ax._shared, ax.__dict__.get("_shared3") or {}):
+                for group in shared.values():
+                    if group:
+                        group[:] = [g for g in group if g is not ax]
+            raise
+        # (what plt.subplot compares, to choose this Axes again)
+        ax._projection_init = (cls, kw)
+        return self._select(ax)
+
+    def add_axes(self, rect, **kw):
+        """Axes at [left, bottom, width, height] (fractions of the figure); projection='3d' a 3-D Axes.  Keywords are
+        the Axes' properties (title=, xlim=, facecolor=, ...); sharex= and sharey= an Axes to share an axis with.  An
+        Axes of the figure given as rect is made current."""
+        if isinstance(rect, Axes):
+            return self._select(rect)
+        l, b, w, h = [float(v) for v in rect]
+        if not all(math.isfinite(v) for v in (l, b, w, h)):
+            raise ValueError("all entries in rect must be finite not %s" % (rect,))
+        cls = _projection_class(kw, "add_axes")
+        if w < 0 or h < 0:
+            raise ValueError("Width and height specified must be non-negative")
+
+        def place(ax):
+            ax._bounds = (l, b, w, h)
+            ax._opts["exact"] = True
+        return self._construct(cls, kw, (l, 1 - b - h, w, h), place)
 
     def add_gridspec(self, nrows=1, ncols=1, **kw):
         from matplotlib.gridspec import GridSpec
@@ -8196,46 +8517,44 @@ class Figure:
     def colorbar(self, mappable=None, cax=None, ax=None, **kw):
         return _colorbar(self, mappable, cax, ax, **kw)
 
-    def add_subplot(self, nrows=1, ncols=1, index=1, **kw):
-        # (projection='3d': mpl_toolkits.mplot3d's Axes3D, a new one each time, as matplotlib's add_subplot; from
-        # plt.subplot (_reuse) the one already there when it is a 3-D one)
-        reuse = kw.pop("_reuse", False)
-        given = kw.get("projection") is not None or bool(kw.get("polar"))
-        cls = _projection_class(kw, "add_subplot")
-        ax = self._add_subplot(nrows, ncols, index, cls if given else None, reuse)
-        # (sharex=/sharey=: the new Axes joins that one's axis)
-        if kw.get("sharex") is not None:
-            ax.sharex(kw["sharex"])
-        if kw.get("sharey") is not None:
-            ax.sharey(kw["sharey"])
-        if cls is not Axes:
-            if kw.get("sharez") is not None:
-                ax.sharez(kw["sharez"])
-            _options3d(ax, kw)
-        else:
-            _options2d(ax, kw)
-        return ax
-
-    def _add_subplot(self, nrows, ncols, index, cls=None, reuse=False):
-        # (cls None: no projection asked for, so the Axes already at that place, of either kind, as before)
-        given, cls = cls, cls or Axes
-        if hasattr(nrows, "get_position"):  # a SubplotSpec (gs[i, j])
-            ax = cls(self, _Cell(nrows.get_position(self)))
-            ax._opts["exact"] = True
-            self.axes.append(ax)
-            return ax
-        if isinstance(nrows, int) and nrows > 100 and ncols == 1 and index == 1:
-            nrows, ncols, index = nrows // 100, (nrows // 10) % 10, nrows % 10
+    def _subplot_spec(self, nrows, ncols, index):
+        """a subplot's place, compared by plt.subplot: (grid, first row, last row, first column, last column), the
+        grid a GridSpec, or (nrows, ncols), or the one of that shape the figure has, as matplotlib's SubplotSpec"""
+        if hasattr(nrows, "rowspan"):
+            return (nrows.get_gridspec(), nrows.rowspan[0], nrows.rowspan[-1], nrows.colspan[0], nrows.colspan[-1])
+        from matplotlib.gridspec import GridSpec
+        grid = (nrows, ncols)
+        for ax in self.axes:
+            g = ax.__dict__.get("_spec", (None,))[0]
+            if g == grid or (type(g) is GridSpec and g.get_geometry() == grid):
+                grid = g
+                break
         r, c = (index - 1) // ncols, (index - 1) % ncols
-        rect = (c / ncols, r / nrows, 1 / ncols, 1 / nrows)
-        for a in self.axes:
-            if a._rect == rect and (given is None or (type(a) is given and (given is Axes or reuse))):
-                return a
-        # (a 3-D Axes is added beside the one there, as matplotlib's: nothing is removed)
-        ax = cls(self, _Cell(rect))
-        ax._grid = (nrows, ncols)
-        self.axes.append(ax)
-        return ax
+        return (grid, r, r, c, c)
+
+    def add_subplot(self, nrows=1, ncols=1, index=1, **kw):
+        """A new Axes at a place of a grid: add_subplot(nrows, ncols, index), add_subplot(211) or add_subplot(gs[i, j]);
+        projection='3d' a 3-D Axes.  Keywords are the Axes' properties (title=, xlim=, facecolor=, ...); sharex= and
+        sharey= an Axes to share an axis with.  An Axes of the figure given alone is made current."""
+        if "figure" in kw:
+            raise TypeError("add_subplot() got an unexpected keyword argument 'figure'")
+        if isinstance(nrows, Axes):
+            return self._select(nrows)
+        nrows, ncols, index = _subplot_args(nrows, ncols, index)
+        cls = _projection_class(kw, "add_subplot")
+        spec = self._subplot_spec(nrows, ncols, index)
+        if hasattr(nrows, "get_position"):  # a SubplotSpec (gs[i, j])
+            rect = nrows.get_position(self)
+        else:
+            rect = (spec[3] / ncols, spec[1] / nrows, 1 / ncols, 1 / nrows)
+
+        def place(ax):
+            ax._spec = spec
+            if hasattr(nrows, "get_position"):
+                ax._opts["exact"] = True
+            else:
+                ax._grid = (nrows, ncols)
+        return self._construct(cls, kw, rect, place)
 
     def gca(self):
         # (the Axes plt.axes(ax) selected stays current until another is
@@ -8425,6 +8744,9 @@ class Figure:
                     p.options.pop("exact", None)
                 panels[i] = (p, rect)
         self._align_margins(panels)
+        # (drawn in the order of their zorders, those not shown left out but keeping their room: render_frame)
+        for ax, (p, _) in zip(self.axes, panels):
+            p.options["panel_z"], p.options["panel_hidden"] = ax.zorder, not self._shown(ax)
         # (the figure's legends (legend()), each over the whole figure, its box the figure's, drawn last: nothing of
         # its Axes but the legend)
         for leg in self.legends:
@@ -8434,9 +8756,18 @@ class Figure:
             p = over._panel()
             # (the legend alone: none of an Axes' background or grid, which rcParams would give its overlay)
             p.options.pop("facecolor", None)
-            p.options.update(exact=True, axes=False, overlay=True, grid=False)
+            p.options.update(exact=True, axes=False, overlay=True, grid=False, panel_z=5)  # (a Legend's zorder)
             panels.append((p, (0, 0, 1, 1)))
         return panels or [(Panel([], frame=True), (0, 0, 1, 1))]
+
+    @staticmethod
+    def _shown(ax):
+        # (an animated artist is left to the animation, not drawn with the figure, as matplotlib's)
+        return bool(ax.get_visible()) and not ax.get_animated()
+
+    def _drawn_axes(self):
+        """the Axes a drawing shows, in the order it draws them (render_frame's)"""
+        return sorted((ax for ax in self.axes if self._shown(ax)), key=lambda ax: ax.zorder)
 
     def _align_margins(self, panels):
         """The grid's panels, so that their plot areas line up: each takes the
@@ -8562,7 +8893,7 @@ class Figure:
             # (texts placed as they are drawn (add_artist): placed again in the boxes the Axes were drawn in, and
             # the figure drawn again with them there)
             boxes = _re.findall(r'<g class="sb-panel"[^>]*data-box="([^"]*)"', svg)
-            for ax, b in zip(self.axes, boxes):
+            for ax, b in zip(self._drawn_axes(), boxes):
                 ax.__dict__["_drawn_box"] = tuple(float(v) for v in b.split())
             try:
                 self._predraw(dpi=dpi)
@@ -8773,7 +9104,7 @@ class Figure:
             if old is not None:
                 _pixel_size(old)
         if not transparent:
-            svg = _axes_patches(svg, self.axes)
+            svg = _axes_patches(svg, self._drawn_axes())
         size = self._size
         if tight:
             svg, size, _ = self._tight_svg(svg, dpi, pad_inches)
@@ -9094,7 +9425,9 @@ def _axes_patches(svg, axes):
         out.append(svg[pos:m.end()])
         pos = m.end()
         # (a twin's (twinx) patch not shown: its host's under both)
-        if ax is not None and ax._opts.get("axes", True) and "_twin_host" not in ax.__dict__:
+        # (nor one with frameon off, or with a background color of its own, drawn by its panel, 'none' included)
+        if ax is not None and ax._opts.get("axes", True) and "_twin_host" not in ax.__dict__ and ax.get_frame_on() \
+                and "_facecolor_rgba" not in ax.__dict__:
             x, y, w, h = m.group(1).split()
             out.append('<rect x="%s" y="%s" width="%s" height="%s" fill="#ffffff" stroke="none"/>' % (x, y, w, h))
     out.append(svg[pos:])
@@ -9480,32 +9813,71 @@ def subplots(nrows=1, ncols=1, figsize=None, sharex=False, sharey=False, squeeze
     return fig, _AxesArray(rows, False)
 
 
+def _subplot_args(nrows, ncols, index):
+    # (add_subplot(211) is add_subplot(2, 1, 1))
+    if isinstance(nrows, int) and nrows > 100 and ncols == 1 and index == 1:
+        return nrows // 100, (nrows // 10) % 10, nrows % 10
+    return nrows, ncols, index
+
+
 def subplot(nrows=1, ncols=1, index=1, **kw):
-    # (the Axes there, a new one or one already there, the current Axes, as matplotlib's)
+    """The Axes at a place of the current figure's grid, made current: one already there when no keyword is given, or
+    when it was made with the same ones; else a new one (Figure.add_subplot)."""
     fig = gcf()
-    ax = fig.add_subplot(nrows, ncols, index, _reuse=True, **kw)
-    fig._ca = (ax, len(fig.axes))
-    return ax
+    if isinstance(nrows, Axes):
+        raise ValueError("Single argument to subplot must be a three-digit integer, not %r" % (nrows,))
+    if kw.get("polar"):
+        _projection_class(dict(kw), "add_subplot")  # (its error)
+    kw.pop("polar", None)
+    args = _subplot_args(nrows, ncols, index)
+    spec = fig._subplot_spec(*args)
+    for ax in fig.axes:
+        # (one a colorbar took its room from in the grid has a place of its own since, as matplotlib's)
+        if ax.__dict__.get("_spec") != spec or any(g.get("use_gridspec", True) for g in getattr(ax, "_cbs", None) or ()):
+            continue
+        if kw:
+            rest = dict(kw)
+            cls = _projection_class(rest, "add_subplot")
+            if ax._projection_init != (cls, rest):
+                continue
+        return fig._select(ax)
+    return fig.add_subplot(*args, **kw)
 
 
-def _options3d(ax, kw):
-    """A 3-D Axes' constructor options, as matplotlib's: elev, azim and roll its view (the one view_init() goes back
-    to), the others Axes properties set through Axes.set (title=, zlim=, xlabel=, ...)."""
-    view = [kw.get(k) for k in ("elev", "azim", "roll")]
-    if any(v is not None for v in view):
-        ax._view0 = tuple(d if v is None else v for v, d in zip(view, ax._view0))
-        ax.view_init()
-    rest = {k: v for k, v in kw.items() if k not in ("elev", "azim", "roll", "sharex", "sharey", "sharez", "label")}
-    if rest:
-        ax.set(**rest)
-
-
-def _options2d(ax, kw):
-    """A rectilinear Axes' constructor options (add_subplot, add_axes, plt.subplot), as matplotlib's: Axes
-    properties set through Axes.set (title=, xlabel=, xlim=, label=, ...), an unknown one its AttributeError."""
-    rest = {k: v for k, v in kw.items() if k not in ("sharex", "sharey")}
-    if rest:
-        ax.set(**rest)
+def _axes_options(ax, kw):
+    """An Axes' constructor options, in the order matplotlib's Axes sets them whatever order they are given in:
+    its label and box aspect, the Axes it shares an axis with, its background and frame, its scales (so that limits
+    given with them are a log axis's), a 3-D one's view; then its other properties as given, through Axes.set, an
+    unknown one its AttributeError."""
+    rest, flat = dict(kw), getattr(ax, "name", None) != "3d"
+    if not flat and "frameon" in rest:
+        raise TypeError("matplotlib.axes._base._AxesBase.__init__() got multiple values for keyword argument 'frameon'")
+    ax.set_label(rest.pop("label", ""))
+    aspect = rest.pop("box_aspect", None)
+    if aspect is not None:
+        ax.set_box_aspect(aspect)
+    for a in ("x", "y") if flat else ("x", "y", "z"):
+        other = rest.pop("share" + a, None)
+        if other is not None:
+            getattr(ax, "share" + a)(other)
+    color = rest.pop("facecolor", None)
+    if color is not None:
+        ax.set_facecolor(color)
+    if "frameon" in rest:
+        ax.set_frame_on(rest.pop("frameon"))
+    for a in ("x", "y"):
+        scale = rest.pop(a + "scale", None)
+        if scale:
+            getattr(ax, "set_%sscale" % a)(scale)
+    if not flat:
+        # (elev, azim and roll its view, the one view_init() goes back to)
+        view = [rest.pop(k, None) for k in ("elev", "azim", "roll")]
+        if any(v is not None for v in view):
+            ax._view0 = tuple(d if v is None else v for v, d in zip(view, ax._view0))
+            ax.view_init()
+    ax.set(**rest)
+    if not flat and any(a + "bound" in rest for a in ("x", "y", "z")):
+        ax.autoscale_view()  # (as matplotlib's Axes3D ends: bounds leave autoscaling on, so they go)
 
 
 def _projection_class(kw, where):
@@ -9530,7 +9902,7 @@ def _projection_class(kw, where):
         return Axes3D
     if proj in ("polar", "aitoff", "hammer", "lambert", "mollweide"):
         raise NotImplementedError("%s(projection=%r): Sagebrush draws rectilinear and 3-D Axes only" % (where, proj))
-    raise ValueError("Unknown projection %r" % (proj,))
+    raise ValueError("%r is not a valid value for projection." % (proj,))
 
 
 def axes(arg=None, **kw):
@@ -9538,30 +9910,22 @@ def axes(arg=None, **kw):
     matplotlib's); plt.axes([left, bottom, width, height]) at that place
     (Figure.add_axes); an Axes made current. Keywords are Axes properties
     (xlim=, ylim=, xlabel=, title=, ...), set through Axes.set."""
-    cls = _projection_class(kw, "plt.axes")
+    position = kw.pop("position", None)
     if isinstance(arg, Axes):
+        # (its keywords ignored, as matplotlib's)
         fig = arg.figure
         if fig not in _figs:
             _figs.append(fig)
         _cur[0] = fig
-        if arg not in fig.axes:
-            fig.axes.append(arg)
-        fig._ca = (arg, len(fig.axes))
-        ax = arg
-    elif arg is None:
-        fig = gcf()
-        ax = cls(fig, _Cell((0.0, 0.0, 1.0, 1.0)))
-        ax._grid = (1, 1)
-        fig.axes.append(ax)
-    else:
-        if isinstance(arg, str) or len(arg) != 4:
-            raise TypeError("plt.axes(rect): rect is [left, bottom, width, height], not %r" % (arg,))
-        ax = gcf().add_axes(arg, projection="3d" if cls is not Axes else None)
-    if cls is not Axes and not isinstance(arg, Axes):
-        _options3d(ax, kw)
-    else:
-        ax.set(**kw)
-    return ax
+        return fig._select(arg)
+    _projection_class(dict(kw), "plt.axes")  # (an error of its own names plt.axes)
+    if arg is None:
+        arg = position
+    if arg is None:
+        return gcf().add_subplot(**kw)
+    if isinstance(arg, str) or len(arg) != 4:
+        raise TypeError("plt.axes(rect): rect is [left, bottom, width, height], not %r" % (arg,))
+    return gcf().add_axes(arg, **kw)
 
 
 def sca(ax):
@@ -9676,9 +10040,17 @@ def _scale_lims_kind(scale):
     return scale if scale in ("log", "logit") else "linear"
 
 
+_SCALES = ("asinh", "function", "functionlog", "linear", "log", "logit", "symlog")
+
+
 def _log_base(scale, kw, axis):
     # (a log axis here is base 10: its ticks are powers of 10; another base
     # would label them wrongly, so it is refused)
+    if isinstance(scale, str) and scale not in _SCALES:
+        import difflib
+        near = difflib.get_close_matches(scale, _SCALES, cutoff=0.5)
+        raise ValueError("%r is not a valid value for scale.%s" % (scale, "" if not near else " Did you mean%s: %s?" % (
+            " one of" if len(near) > 1 else "", ", ".join(map(repr, near)))))
     b = kw.get("base", kw.get("base" + axis, 10))
     if scale == "log" and b != 10:
         raise NotImplementedError("a log %s axis of base %r is not supported by sagebrush's matplotlib (base 10 is)" % (axis, b))
