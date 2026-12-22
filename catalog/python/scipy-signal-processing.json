@@ -572,7 +572,8 @@
       }
     ],
     "differs": [
-      "Uses Sagebrush NumPy. Floating-point rounding can differ from SciPy."
+      "Uses Sagebrush NumPy. Floating-point rounding can differ from SciPy.",
+      "With lamb > 1/144, boundary values use the full sums, which SciPy 1.18.1 cuts short."
     ],
     "status": "partial",
     "upstream_version": "SciPy 1.18.1"
@@ -1152,7 +1153,8 @@
       }
     ],
     "differs": [
-      "Uses Sagebrush NumPy. Floating-point rounding can differ from SciPy."
+      "Uses Sagebrush NumPy. Floating-point rounding can differ from SciPy.",
+      "An IIR filter of no samples returns zi as its final state. SciPy 1.18.1 returns uninitialized memory."
     ],
     "status": "partial",
     "upstream_version": "SciPy 1.18.1"
@@ -1851,7 +1853,8 @@
       }
     ],
     "differs": [
-      "Uses Sagebrush NumPy. Floating-point rounding can differ from SciPy."
+      "Uses Sagebrush NumPy. Floating-point rounding can differ from SciPy.",
+      "A strided or Fortran-ordered signal gives what a contiguous copy gives. SciPy 1.18.1 reads neighbouring memory there."
     ],
     "status": "partial",
     "upstream_version": "SciPy 1.18.1"
@@ -1864,11 +1867,12 @@
     "examples": [
       {
         "code": "from scipy import signal as s\ns.symiirorder2(np.arange(32.0), 0.5, 1.0, 0.01)[[0, 1, -2, -1]]",
-        "expected": "array([-0.35696706,  0.61921988, 32.81408919, 35.01908487])\n"
+        "expected": "array([-0.27654534,  0.66971825, 30.33028175, 31.27654534])\n"
       }
     ],
     "differs": [
-      "Uses Sagebrush NumPy. Floating-point rounding can differ from SciPy."
+      "Uses Sagebrush NumPy. Floating-point rounding can differ from SciPy.",
+      "The first and last two samples use the full mirrored sums, and float32 signals are filtered in double. SciPy 1.18.1 cuts those sums short and is wrong at omega = pi and r = 0. The precision only decides whether a short signal is refused."
     ],
     "status": "partial",
     "upstream_version": "SciPy 1.18.1"
