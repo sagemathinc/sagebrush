@@ -144,8 +144,10 @@ def _solve_affine(rows, target):
                 e ^= pe
         if m:
             pivots.append((m, e, m.bit_length() - 1))
+    # in insertion order: each pivot is zero at the earlier pivots' bits,
+    # so a later step never sets a bit an earlier one cleared
     t, e = target, 0
-    for pm, pe, pb in sorted(pivots, key=lambda x: -x[2]):
+    for pm, pe, pb in pivots:
         if t >> pb & 1:
             t ^= pm
             e ^= pe
@@ -570,9 +572,9 @@ def four_descent(g, verbose=False):
     # classes modulo Q(S,2)
     qb = list(modq)
     sub_mod = []
-    for s in sub:
-        if _add_basis(qb, s):
-            sub_mod.append(s)
+    for s_ in sub:
+        if _add_basis(qb, s_):
+            sub_mod.append(s_)
     classes = []
     for k in range(1 << len(sub_mod)):
         classes.append(sol0 ^ _combine(sub_mod, k))
@@ -584,10 +586,42 @@ def four_descent(g, verbose=False):
         return x
     xis = [element(e) for e in classes]
     covs = [quadrics(alg, a, xi) for xi in xis]
+    # one covering per class of E-coverings: classes related by an
+    # automorphism of g (from E(Q)[2] acting on C; Fisher section 5, step 1)
+    # give equivalent coverings of E
+    mq = _span([m for m, _ in modq])
+    def cls(x):
+        return _reduce(express(x), mq)
+    keys = [cls(x) for x in xis]
+    for (A, B), x, k in zip(covs, xis, keys):
+        if cls(lambda_class(alg, a, A, B)) != k:
+            raise ArithmeticError("4-descent: lambda(A, B) differs from xi")
+    keep, seen = [], set()
+    autos = _automorphisms(g)
+    for i, ((A, B), k) in enumerate(zip(covs, keys)):
+        if k in seen:
+            continue
+        keep.append(i)
+        seen.add(k)
+        for (al, be, ga, de) in autos:
+            A2 = [[al * x + ga * y for x, y in zip(r, t)] for r, t in zip(A, B)]
+            B2 = [[be * x + de * y for x, y in zip(r, t)] for r, t in zip(A, B)]
+            seen.add(cls(lambda_class(alg, a, A2, B2)))
+    raw = len(covs)
+    covs = [covs[i] for i in keep]
+    xis = [xis[i] for i in keep]
     for A, B in covs:
         _check_pencil(A, B, g)
-    return {"coverings": covs, "xi": xis, "dim": len(sub_mod), "assumes": assumes, "S": S,
+    return {"coverings": covs, "xi": xis, "dim": len(sub_mod), "raw": raw, "automorphisms": len(autos), "assumes": assumes, "S": S,
             "class_group": d["cyc"], "certified": bool(d.get("certified", False))}
+
+
+def _element_of_chosen(e, chosen, gens, alg):
+    x = [_F(1), _F(0), _F(0), _F(0)]
+    for i, c in enumerate(chosen):
+        if e >> i & 1:
+            x = alg.mul(x, _element_of(c, gens, alg))
+    return x
 
 
 def _element_of(e, gens, alg):
@@ -786,3 +820,79 @@ def point_to_E(a_inv, A, B, g, P):
     if not ec.on_curve(a_inv, (x, y)):
         raise ArithmeticError("4-descent: the covering map left the curve")
     return (x, y)
+
+
+def lambda_class(alg, a, A, B):
+    """Fisher's lambda (formula (6)): the element xi of F with
+    e theta^-1 A + T1 + theta T2 + a theta^2 B = xi l^2 (a rank-1 form),
+    evaluated at a point where it is nonzero; theta = theta'/a_g is a root
+    of g, and a, e are the leading and constant coefficients of
+    det(A X + B)."""
+    T1, T2, gco = covering_map(A, B)
+    lead, const = gco[4], gco[0]
+    ag = a
+    th = [_F(0), 1 / _F(ag), _F(0), _F(0)]
+    thinv = alg.inverse(th)
+    th2 = alg.mul(th, th)
+    for v in ([1, 0, 0, 0], [0, 1, 0, 0], [0, 0, 1, 0], [0, 0, 0, 1], [1, 1, 0, 0], [1, 0, 1, 0], [1, 2, 3, 5], [2, -1, 1, 3]):
+        qa, qt1, qt2, qb = _qf(A, v), _qf(T1, v), _qf(T2, v), _qf(B, v)
+        x = [const * qa * c for c in thinv]
+        x[0] += qt1
+        x = [u + qt2 * w for u, w in zip(x, th)]
+        x = [u + lead * qb * w for u, w in zip(x, th2)]
+        if any(x) and alg.norm(x) != 0:
+            return x
+    raise ArithmeticError("4-descent: lambda found no point with a nonzero value")
+
+
+def _automorphisms(g):
+    """The nontrivial (alpha, beta, gamma, delta) in PGL2(Q) with
+    g(alpha X + beta, gamma X + delta) (homogenised) a constant times g(X):
+    from the complex roots (any three determine the map), each checked
+    exactly."""
+    import mpmath
+    import itertools
+    mpmath.mp.dps = 60
+    roots = mpmath.polyroots([mpmath.mpf(c) for c in reversed(g)], maxsteps=400, extraprec=300)
+    def gh(x, z):
+        return sum(c * x ** i * z ** (4 - i) for i, c in enumerate(g))
+    out = []
+    for perm in itertools.permutations(range(4), 3):
+        if perm == (0, 1, 2):
+            continue
+        # Mobius m with m(roots[perm[i]]) ... we want X -> (alpha X + beta)/(gamma X + delta)
+        # sending root r_i to root s_i: solve (alpha r + beta) = s (gamma r + delta) for i = 0, 1, 2
+        r = [roots[i] for i in range(3)]
+        t = [roots[j] for j in perm]
+        rows = [[r[i], 1, -t[i] * r[i], -t[i]] for i in range(3)]
+        # a null vector of the 3 x 4 system: fix one coordinate to 1
+        nv = None
+        for k in range(4):
+            cols = [j for j in range(4) if j != k]
+            M = mpmath.matrix([[row[j] for j in cols] for row in rows])
+            try:
+                if abs(mpmath.det(M)) < mpmath.mpf(10) ** -40:
+                    continue
+                sol = mpmath.lu_solve(M, mpmath.matrix([-row[k] for row in rows]))
+            except (ZeroDivisionError, TypeError, ValueError):
+                continue          # singular (mpmath's LU fails on an exact zero pivot)
+            nv = [None] * 4
+            nv[k] = mpmath.mpf(1)
+            for j, c in zip(cols, sol):
+                nv[j] = c
+            break
+        if nv is None:
+            continue
+        if any(abs(mpmath.im(x)) > mpmath.mpf(10) ** -30 for x in nv):
+            continue
+        cand = [_F(str(mpmath.nstr(mpmath.re(x), 50))).limit_denominator(10 ** 12) for x in nv]
+        al, be, ga, de = cand
+        if al * de - be * ga == 0:
+            continue
+        # exact check: g(alpha X + beta, gamma X + delta) = c g(X)
+        vals = [(gh(al * x + be, ga * x + de), gh(_F(x), _F(1))) for x in range(5)]
+        ratios = {u / w for u, w in vals if w}
+        if len(ratios) == 1 and all(w or not u for u, w in vals) and (al, be, ga, de) not in out:
+            if not (be == 0 and ga == 0 and al == de):
+                out.append((al, be, ga, de))
+    return out
