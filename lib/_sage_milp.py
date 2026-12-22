@@ -118,6 +118,10 @@ class LinearFunction:
         # Tensor display distinguishes an explicit zero from no constant.
         self._has_constant = not coeffs or bool(self._k)
 
+    def __deepcopy__(self, memo):
+        # never changed, and a program knows its variables by identity
+        return self
+
     def dict(self):
         """The coefficients: index -> coefficient (index -1 is the constant).
 
@@ -464,6 +468,13 @@ class MIPVariable:
             self._dict[key] = LinearFunction({i: 1}, _exact=self._p._ppl)
             self._p._columns.append(self._dict[key])
         return self._dict[key]
+
+    def __copy__(self):
+        return self._copy_for(self._p)
+
+    def __deepcopy__(self, memo):
+        # its variables stay the program's own
+        return self._copy_for(self._p)
 
     def _copy_for(self, p):
         v = MIPVariable(p, self._type, self._nonneg, self._name)
@@ -826,6 +837,9 @@ class MixedIntegerLinearProgram:
             hi = None if hi is None else _norm(hi, self._ppl) - f._k
         except (TypeError, ValueError):
             raise ValueError("min and max arguments are required to be constants") from None
+        for i in f._c:
+            if i >= len(self._types):
+                raise ValueError("invalid variable index %s" % i)
         infinity = 1e20 if self._highs else float("inf")
         if lo is not None and lo <= -infinity:
             lo = None
@@ -972,9 +986,10 @@ class MixedIntegerLinearProgram:
             sage: p = MixedIntegerLinearProgram(); x = p.new_variable(); p.set_binary(x[0]); p.is_binary(x[0])
             True
         """
+        indices = self._indices_of(v)
         if isinstance(v, MIPVariable):
             v._type = "binary"
-        for i in self._indices_of(v):
+        for i in indices:
             self._types[i], self._lo[i], self._hi[i] = "binary", 0, 1
             if self._highs:
                 self._objval = 0.0
@@ -987,9 +1002,10 @@ class MixedIntegerLinearProgram:
             sage: p = MixedIntegerLinearProgram(); x = p.new_variable(); p.set_integer(x[0]); p.is_integer(x[0])
             True
         """
+        indices = self._indices_of(v)
         if isinstance(v, MIPVariable):
             v._type = "integer"
-        for i in self._indices_of(v):
+        for i in indices:
             self._types[i] = "integer"
 
     def set_real(self, v):
@@ -1000,9 +1016,10 @@ class MixedIntegerLinearProgram:
             sage: p = MixedIntegerLinearProgram(); x = p.new_variable(integer=True); p.set_real(x[0]); p.is_real(x[0])
             True
         """
+        indices = self._indices_of(v)
         if isinstance(v, MIPVariable):
             v._type = "real"
-        for i in self._indices_of(v):
+        for i in indices:
             self._types[i] = "real"
             self._lo[i] = 0
             if self._highs:
@@ -1232,7 +1249,13 @@ class MixedIntegerLinearProgram:
         def conv(o, i):
             if self._values is None:
                 raise MIPSolverException("the program has not been solved")
-            v = _number(self._values[i], self._ppl)
+            if i >= len(self._values):
+                if self._ppl:
+                    raise MIPSolverException("the program has not been solved since %s was added" % o)
+                value = _F(0)
+            else:
+                value = self._values[i]
+            v = _number(value, self._ppl)
             if convert is None:
                 return v
             if convert is True and self._types[i] == "real":
@@ -1241,7 +1264,11 @@ class MixedIntegerLinearProgram:
                 raise TypeError("for converting to integers, a tolerance must be provided")
             exact = _frac(v)
             n = round(exact)
-            if abs(exact - n) > _frac(tolerance):
+            try:
+                far = abs(exact - n) > _frac(tolerance)
+            except (TypeError, ValueError, OverflowError):  # infinity, or a symbolic constant
+                far = bool(abs(v - n) > tolerance)
+            if far:
                 raise RuntimeError("variable %s exceeds integrality tolerance %s" % (o, tolerance))
             if convert is not bool:
                 return _sa().Integer(n)

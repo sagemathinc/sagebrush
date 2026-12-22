@@ -96,3 +96,17 @@ for solver in (None, 'GLPK'):
     p, x = program(solver=solver)
     p.add_constraint(x[0] - x[1] >= -1, name='low'); p.add_constraint(x[0] + x[1], min=0, max=5)
     p.show(); p.remove_constraint(0); p.show()
+
+print("families, and variables the program does not have")
+for solver in ('HiGHS', 'GLPK'):
+    p, x = program(solver=solver)
+    p.solve(); print(p.get_values(x[5]), p.get_values(x[1], convert=ZZ, tolerance=oo), p.get_values(x[1], convert=ZZ, tolerance=sqrt(2)/100))
+    q = P(solver=solver); q[0]; n = p.number_of_constraints()
+    for row in (lambda: q.add_constraint(x[5] <= 1), lambda: q.add_constraint(x[5], max=1), lambda: q.add_constraint(q[0] <= x[1]), lambda: q.add_constraint(0*x[1] + q[0] <= 1)):
+        attempt(row)
+    print(q.number_of_constraints())
+p, x = program(solver='GLPK'); d = deepcopy({'p': p, 'x': x}); y = d['x']
+print(d['p'].solve(), d['p'].get_values(y[0], y[1]), y is x, y.mip() is p)
+y[7]; print(len(x), len(y), p.number_of_variables(), d['p'].number_of_variables())
+q = copy(p); x[8]
+attempt(lambda: q.set_integer(x))

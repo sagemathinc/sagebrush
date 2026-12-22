@@ -1,5 +1,5 @@
 # Generated from ../test_milp_solution.sage by Sage's preparser (run_cpython.py --regen).
-_sage_const_1 = Integer(1); _sage_const_0 = Integer(0); _sage_const_3 = Integer(3); _sage_const_2 = Integer(2); _sage_const_6 = Integer(6); _sage_const_5 = Integer(5); _sage_const_7 = Integer(7); _sage_const_4 = Integer(4); _sage_const_1000 = Integer(1000); _sage_const_1en3 = RealNumber('1e-3'); _sage_const_10 = Integer(10); _sage_const_20 = Integer(20); _sage_const_9 = Integer(9)# Copies, solution lookup and conversion, and the choice of the solver by the
+_sage_const_1 = Integer(1); _sage_const_0 = Integer(0); _sage_const_3 = Integer(3); _sage_const_2 = Integer(2); _sage_const_6 = Integer(6); _sage_const_5 = Integer(5); _sage_const_7 = Integer(7); _sage_const_4 = Integer(4); _sage_const_1000 = Integer(1000); _sage_const_1en3 = RealNumber('1e-3'); _sage_const_10 = Integer(10); _sage_const_20 = Integer(20); _sage_const_9 = Integer(9); _sage_const_100 = Integer(100); _sage_const_8 = Integer(8)# Copies, solution lookup and conversion, and the choice of the solver by the
 # base ring, pinned with Sage 10.10. (The copies name GLPK: this Sage's HiGHS
 # cannot copy a program. The same cases run with HiGHS in the docstrings.)
 from copy import deepcopy
@@ -97,3 +97,17 @@ for solver in (None, 'GLPK'):
     p, x = program(solver=solver)
     p.add_constraint(x[_sage_const_0 ] - x[_sage_const_1 ] >= -_sage_const_1 , name='low'); p.add_constraint(x[_sage_const_0 ] + x[_sage_const_1 ], min=_sage_const_0 , max=_sage_const_5 )
     p.show(); p.remove_constraint(_sage_const_0 ); p.show()
+
+print("families, and variables the program does not have")
+for solver in ('HiGHS', 'GLPK'):
+    p, x = program(solver=solver)
+    p.solve(); print(p.get_values(x[_sage_const_5 ]), p.get_values(x[_sage_const_1 ], convert=ZZ, tolerance=oo), p.get_values(x[_sage_const_1 ], convert=ZZ, tolerance=sqrt(_sage_const_2 )/_sage_const_100 ))
+    q = P(solver=solver); q[_sage_const_0 ]; n = p.number_of_constraints()
+    for row in (lambda: q.add_constraint(x[_sage_const_5 ] <= _sage_const_1 ), lambda: q.add_constraint(x[_sage_const_5 ], max=_sage_const_1 ), lambda: q.add_constraint(q[_sage_const_0 ] <= x[_sage_const_1 ]), lambda: q.add_constraint(_sage_const_0 *x[_sage_const_1 ] + q[_sage_const_0 ] <= _sage_const_1 )):
+        attempt(row)
+    print(q.number_of_constraints())
+p, x = program(solver='GLPK'); d = deepcopy({'p': p, 'x': x}); y = d['x']
+print(d['p'].solve(), d['p'].get_values(y[_sage_const_0 ], y[_sage_const_1 ]), y is x, y.mip() is p)
+y[_sage_const_7 ]; print(len(x), len(y), p.number_of_variables(), d['p'].number_of_variables())
+q = copy(p); x[_sage_const_8 ]
+attempt(lambda: q.set_integer(x))

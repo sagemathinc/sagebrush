@@ -491,3 +491,19 @@ Constraints:
 Variables:
   x_0 is a continuous variable (min=0.0, max=2.0)
   x_1 is a continuous variable (min=0.0, max=+oo)
+families, and variables the program does not have
+0.0 3 3
+ValueError invalid variable index 2
+ValueError invalid variable index 2
+ValueError invalid variable index 1
+ValueError invalid variable index 1
+0
+0.0 3 3
+ValueError invalid variable index 2
+ValueError invalid variable index 2
+ValueError invalid variable index 1
+ValueError invalid variable index 1
+0
+6.0 [0.0, 3.0] False True
+2 3 3 2
+KeyError x_3
