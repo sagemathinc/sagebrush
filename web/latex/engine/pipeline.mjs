@@ -106,7 +106,12 @@ async function withChunk(r, what, kind, load, again) {
 /** Every chunk a result needs, in the one order that loses nothing: beamer's (the class decides the rest), PythonTeX's
  *  results pass (a result can make a picture), then the figures' (TikZ's drawing; nothing it draws makes a result or
  *  a class). Each loads once and renders the same text again (again()); a failed one's notice stays on what follows. */
-export async function withChunks(r, { beamer, pythontex, figures, geometry }, again) {
+export async function withChunks(r, {
+  beamer,
+  pythontex,
+  figures,
+  geometry,
+}, again) {
   r = await withBeamer(r, beamer, again);
   if (r && r.needPy) r = await withPythontex(r, pythontex, again);
   if (r && r.needFigures) r = await withFigures(r, figures, again);
@@ -217,7 +222,12 @@ export class Engine {
     this.prev = res; this.text = text;
     return {
       chunks: out.chunks, chunkPos: out.chunkPos, sageItems: out.sageItems, sageStates: out.sageStates || [], imageRefs: out.imageRefs || [], inputRefs: [...inputRefs],
-      frames: out.frames || [], problems: out.problems || [], cites: out.cites, beamer: !!out.beamer, needBeamer: !!out.needBeamer, needFigures: !!out.needFigures, page: out.page ?? null, needGeometry: !!out.needGeometry, needPy: needPy && !resultsPass,
+      frames: out.frames || [], problems: out.problems || [], cites: out.cites, beamer: !!out.beamer,
+      needBeamer: !!out.needBeamer,
+      needFigures: !!out.needFigures,
+      page: out.page ?? null,
+      needGeometry: !!out.needGeometry,
+      needPy: needPy && !resultsPass,
       stats: Object.assign({}, out.stats, {
         mode, outcome, expandMs: +(t1 - t0).toFixed(1), renderMs: +(t2 - t1).toFixed(1), units: res.units.length, events: events.length,
         reused: inc ? inc.stats.reusedUnits : 0, reexpanded: inc ? inc.stats.reexpandedUnits : res.units.length, chars: text.length,

@@ -16,7 +16,12 @@ import { spawn, type ChildProcess } from "child_process";
 import { pathToFileURL } from "url";
 import katex from "katex";
 import { Engine, installPythontex } from "../web/latex/engine/pipeline.mjs";
-import { setKatex, installBeamer, installFigures, installGeometry } from "../web/latex/engine/render.mjs";
+import {
+  setKatex,
+  installBeamer,
+  installFigures,
+  installGeometry,
+} from "../web/latex/engine/render.mjs";
 import * as beamerCode from "../web/latex/engine/beamer.mjs";
 import * as figuresCode from "../web/latex/engine/figures.mjs";
 import * as geometryCode from "../web/latex/engine/geometry.mjs";

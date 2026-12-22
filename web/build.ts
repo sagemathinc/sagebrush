@@ -33,6 +33,29 @@ const LATEX = LATEX_MODE !== "0";
 //  everywhere"; Dec 17: "the latex editor and examples are always available ... I have no idea why one would want to
 //  hide either ever"); SAGEBRUSH_LATEX_PREVIEW=0 still builds without it)
 const LATEX_DEFINE = LATEX ? { __SB_LATEX__: "true", __SB_LATEX_TEST__: String(LATEX_MODE === "test") } : { __SB_LATEX__: "false" };
+// (the LaTeX editor's bundles: each entry in web/latex/ and its file in dist/, which the site serves too. One a line, sorted
+//  by file, so that two changes that each add a chunk don't conflict)
+const LATEX_BUNDLES = [
+  ["agent.ts", "sagebrush-latex-agent.js"],
+  ["engine/beamer.mjs", "sagebrush-latex-beamer.js"],
+  ["bib.ts", "sagebrush-latex-bib.js"],
+  ["comments-doc.ts", "sagebrush-latex-comments-doc.js"],
+  ["comments.ts", "sagebrush-latex-comments.js"],
+  ["doc.ts", "sagebrush-latex-doc.js"],
+  ["engine/figures.mjs", "sagebrush-latex-figures.js"],
+  ["engine/geometry.mjs", "sagebrush-latex-geometry.js"],
+  ["hl.ts", "sagebrush-latex-hl.js"],
+  ["interact.ts", "sagebrush-latex-interact.js"],
+  ["names.ts", "sagebrush-latex-names.js"],
+  ["present.ts", "sagebrush-latex-present.js"],
+  ["engine/pythontex.mjs", "sagebrush-latex-pythontex.js"],
+  ["run-core.mjs", "sagebrush-latex-run.js"],
+  ["share.ts", "sagebrush-latex-share.js"],
+  ["tools.ts", "sagebrush-latex-tools.js"],
+  ["view.ts", "sagebrush-latex-view.js"],
+  ["worker.ts", "sagebrush-latex-worker.js"],
+  ["page.ts", "sagebrush-latex.js"],
+];
 // (the board page, which hasn't the editor itself: whether this build has it, for a .tex in its file panel to open in it)
 const BOARD_TEX = String(LATEX);
 // The 3D view's hooks into the site (web/workspace/space3d.ts: Open in 3D in the file browser, and a .space.json in the
@@ -482,7 +505,7 @@ if (LATEX) {
   // fetched when a document has a tikzpicture; PythonTeX's results pass,
   // engine/pythontex.mjs, the worker's too, fetched when a document has a PythonTeX result to read back; a .bib's
   // reading, bib.ts, the worker's too, fetched when a document has a .bib read)
-  for (const [entry, name] of [["page.ts", "sagebrush-latex.js"], ["doc.ts", "sagebrush-latex-doc.js"], ["share.ts", "sagebrush-latex-share.js"], ["worker.ts", "sagebrush-latex-worker.js"], ["comments.ts", "sagebrush-latex-comments.js"], ["comments-doc.ts", "sagebrush-latex-comments-doc.js"], ["agent.ts", "sagebrush-latex-agent.js"], ["tools.ts", "sagebrush-latex-tools.js"], ["run-core.mjs", "sagebrush-latex-run.js"], ["present.ts", "sagebrush-latex-present.js"], ["interact.ts", "sagebrush-latex-interact.js"], ["engine/beamer.mjs", "sagebrush-latex-beamer.js"], ["engine/figures.mjs", "sagebrush-latex-figures.js"], ["engine/geometry.mjs", "sagebrush-latex-geometry.js"], ["engine/pythontex.mjs", "sagebrush-latex-pythontex.js"], ["bib.ts", "sagebrush-latex-bib.js"], ["names.ts", "sagebrush-latex-names.js"], ["hl.ts", "sagebrush-latex-hl.js"], ["view.ts", "sagebrush-latex-view.js"]]) {
+  for (const [entry, name] of LATEX_BUNDLES) {
     const r = await Bun.build(<any>{ metafile: true, entrypoints: [join(here, "latex", entry)], outdir: join(here, "dist"), naming: name, target: "browser", format: "esm", minify: true, define: LATEX_DEFINE });
     builds.push([`the LaTeX editor (${name})`, r]);
     if (!r.success) { for (const l of r.logs) console.error(l); process.exit(1); }
@@ -1128,7 +1151,7 @@ if (hasSite) {
 }
 // (the LaTeX editor's files, in a LaTeX build only; a stale copy from an earlier one is removed either way)
 if (hasSite) for (const f of readdirSync(join(siteDir, "public"))) if (f.startsWith("sagebrush-latex")) rmSync(join(siteDir, "public", f));
-if (hasSite && LATEX) for (const f of ["sagebrush-latex.js", "sagebrush-latex-doc.js", "sagebrush-latex-share.js", "sagebrush-latex-worker.js", "sagebrush-latex-comments.js", "sagebrush-latex-run.js", "sagebrush-latex-comments-doc.js", "sagebrush-latex-agent.js", "sagebrush-latex-tools.js", "sagebrush-latex-present.js", "sagebrush-latex-beamer.js", "sagebrush-latex-figures.js", "sagebrush-latex-geometry.js", "sagebrush-latex-pythontex.js", "sagebrush-latex-bib.js", "sagebrush-latex-names.js", "sagebrush-latex-interact.js", "sagebrush-latex-hl.js", "sagebrush-latex-view.js"]) copyFileSync(join(here, "dist", f), join(siteDir, "public", f));
+if (hasSite && LATEX) for (const [, f] of LATEX_BUNDLES) copyFileSync(join(here, "dist", f), join(siteDir, "public", f));
 // (the library's chunks)
 if (hasSite) rmSync(join(siteDir, "public", "lib"), { recursive: true, force: true });
 if (hasSite) cpSync(join(here, "dist", "lib"), join(siteDir, "public", "lib"), { recursive: true });
