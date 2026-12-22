@@ -227,6 +227,7 @@ def position(ax, original=False):
             pb = Bbox.from_bounds(*ax._bounds)
     if original:
         return pb
+    ax._check_twins()
     fig_aspect = ax.figure._size[1] / ax.figure._size[0]
     if k is not None:  # (a colorbar's axes: its box aspect, at its anchor, once drawn)
         g = cbs[k]
@@ -248,8 +249,8 @@ def position(ax, original=False):
     anchor = next((g["panchor"] for g in reversed(cbs) if g["panchor"] is not False), ax._anchor_xy() or (0.5, 0.5))
     ar = ax._opts.get("aspect_ratio")
     if ar is None or ax.get_adjustable() != "box":
-        if ax.get_box_aspect() is not None and getattr(ax, "name", None) != "3d":
-            return _anchored(_shrunk_to_aspect(pb, ax.get_box_aspect(), fig_aspect), anchor, pb)
+        if ax.__dict__.get("_box_aspect") is not None:
+            return _anchored(_shrunk_to_aspect(pb, ax._box_aspect, fig_aspect), anchor, pb)
         return pb
     (x0, x1), (y0, y1) = ax._xlim(), ax._ylim()
     tx = math.log10 if ax.get_xscale() == "log" else (lambda v: v)
@@ -317,7 +318,7 @@ def apply_aspect(ax):
         (x0, x1), (y0, y1) = [fx(v) for v in ax._xlim()], [fy(v) for v in ax._ylim()]
     except ValueError:  # (limits at or below 0 on a log axis)
         return
-    pos = position(ax, original=ax.get_box_aspect() is None)  # (the box a box aspect leaves)
+    pos = position(ax, original=ax.__dict__.get("_box_aspect") is None)  # (the box a box aspect leaves)
     fig_aspect = ax.figure._size[1] / ax.figure._size[0]
     data_ratio = fig_aspect * (pos.height / pos.width) / float(ax._opts["aspect_ratio"])
     xmin, xmax, ymin, ymax = min(x0, x1), max(x0, x1), min(y0, y1), max(y0, y1)
@@ -573,12 +574,21 @@ def autoscale(ax, enable, axis, tight=None):
     keeps its view, as matplotlib's autoscale_view."""
     # (autoscaling again gives matplotlib's once-per-autoscale warnings again, of the axes autoscaled)
     from matplotlib.pyplot import _unwarn
+    if enable is not None and not enable:
+        # (the flags alone, the view the last one read, as matplotlib's; tight not read)
+        for a in ("x", "y"):
+            if axis in ("both", a):
+                ax._set_autoscale(a, False)
+        return
+    for a in ("x", "y"):
+        if axis in ("both", a) or enable is None:
+            ax._keep_view(a)
     _unwarn(ax, "xy" if axis == "both" or enable is None else axis)
     # (the views as they are before tight changes the margins: a view autoscaled with them is still the view; which
     # of them only autoscaling made and nothing has read, before reading them)
     # (tight is set before the views are read: a view still pending is computed lazily in matplotlib, so with the
     # _tight given here (no rounding to the ticks or decades))
-    if tight is not None and enable is not False:
+    if tight is not None:
         ax._opts["_tight"] = bool(tight)
     auto_made = {a: ax._opts.get("_" + a + "view_auto") for a in ("x", "y")}
     # (reads matplotlib's autoscale doesn't make: a sibling's limits set apart left as they are, Axes._settle)
@@ -590,6 +600,9 @@ def autoscale(ax, enable, axis, tight=None):
     try:
         views = {a: (ax._xlim() if a == "x" else ax._ylim()) for a in ("x", "y")}
     finally:
+        for a in ("x", "y"):
+            if auto_made[a]:
+                ax._opts["_" + a + "view_auto"] = True  # (still unread)
         _SETTLE_OFF[0] -= 1
         for (_, k), (g, v) in marks.items():
             if v is None:
@@ -601,15 +614,14 @@ def autoscale(ax, enable, axis, tight=None):
         if axis not in ("both", a) and enable is not None:
             continue
         group = ax._group(a)
-        if tight and enable is not False:
+        if tight:
             # (this Axes' margin, as matplotlib's; a shared axis autoscales with the margins of the Axes that asked)
             ax._opts[a + "margin"] = 0.0
-        if tight is not None and enable is not False:
+        if tight is not None:
             ax._opts["_tight"] = bool(tight)  # (matplotlib's _tight: no rounding of the view to its ticks)
-        if enable is not False:
-            ax._request(a)
-            for g in group:
-                g.__dict__["_mfrom_" + a] = ax
+        ax._request(a)
+        for g in group:
+            g.__dict__["_mfrom_" + a] = ax
         if enable is None and ax._opts.get("_" + a + "fixed"):
             continue
         if (enable or enable is None) and any(g._opts.get("_" + a + "fixed") for g in group if g is not ax):
@@ -621,7 +633,7 @@ def autoscale(ax, enable, axis, tight=None):
             # again by the first Axes to read it after new data if that one autoscales, else kept)
             lo, hi = ax._opts.pop(a + "min", None), ax._opts.pop(a + "max", None)
             if lo is not None or hi is not None or ax._opts.get("_" + a + "view") is None:
-                lo, hi = views[a]
+                lo, hi = ax.__dict__.get("_viewat_" + a, views[a])
                 ax._opts[a + "invert"] = bool(hi < lo)
                 ax._opts["_" + a + "view"] = (min(lo, hi), max(lo, hi))
                 ax._opts.pop("_" + a + "view_auto", None)
@@ -652,29 +664,6 @@ def autoscale(ax, enable, axis, tight=None):
                     ax._opts[a + "invert"] = False
                     ax._opts["_" + a + "view_auto"] = True
                 ax._opts["_" + a + "view"] = (min(lo, hi), max(lo, hi))
-        elif enable is False:
-            # (the view as it is, its direction in the limits: no invert flag
-            # left to turn them again; not a read either, as above)
-            _SETTLE_OFF[0] += 1
-            marks = {(id(g), k): (g, g.__dict__.get(k)) for b in ("x", "y") for g in ax._group(b)
-                     for k in ("_aread_x", "_aread_y")}
-            try:
-                lo, hi = ax._xlim() if a == "x" else ax._ylim()
-            finally:
-                _SETTLE_OFF[0] -= 1
-                for (_, k), (g, v) in marks.items():
-                    if v is None:
-                        g.__dict__.pop(k, None)
-                    else:
-                        g.__dict__[k] = v
-            ax._opts[a + "min"], ax._opts[a + "max"] = lo, hi
-            ax._opts["_" + a + "fixed"] = True
-            ax._opts.pop(a + "invert", None)
-            ax._opts.pop("_" + a + "auto_kept", None)
-            # (this Axes' autoscaling alone off: the others sharing the axis still autoscale it, as matplotlib's
-            # flag is each Axes' own; their view is this one's again when they autoscale)
-            ax._opts["_" + a + "off"] = True
-            continue
         ax._sync(a)
 
 

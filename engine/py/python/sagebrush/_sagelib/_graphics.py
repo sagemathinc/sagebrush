@@ -761,12 +761,27 @@ _Z_DEFAULT = {"image": 0, "table": 0, "points": 1, "polygon": 1, "bars": 1, "pat
               "segments": 2, "axline": 2, "text": 3}
 
 
-def _z_order(prims):
+def _z_of(p):
+    return p.options["zorder"] if p.options.get("zorder") is not None else _Z_DEFAULT.get(p.kind, 2)
+
+
+def _z_order(prims, always=False):
     """The order a panel's primitives are drawn in: as they were added, or, when one has a zorder given (its
     "zorder" option), by zorder, matplotlib's default for the others (_Z_DEFAULT), ties as added."""
-    if not any(p.options.get("zorder") is not None for p in prims):
+    if not always and not any(p.options.get("zorder") is not None for p in prims):
         return prims
-    return sorted(prims, key=lambda p: p.options["zorder"] if p.options.get("zorder") is not None else _Z_DEFAULT.get(p.kind, 2))
+    return sorted(prims, key=_z_of)
+
+
+class _GridAt:
+    """a panel's grid lines, drawn among its primitives at a zorder"""
+    kind = "grid"
+
+    def __init__(self, svg, z):
+        self._svg, self.options = svg, {"zorder": z}
+
+    def svg(self, P):
+        return self._svg
 
 
 class Line(Primitive):
@@ -3296,7 +3311,9 @@ class Panel:
             out.append('<rect x="%s" y="%s" width="%s" height="%s" fill="%s" stroke="none"/>' % (
                 _fmt(P.left), _fmt(P.top), _fmt(pw), _fmt(ph), _esc(o["facecolor"])))
         # (what draws under the rest, unclipped: matplotlib's tables, zorder 0)
-        z_mode = _z_order(self.primitives) is not self.primitives
+        # (grid_z: the grid among the primitives by its zorder, matplotlib's axisbelow='line')
+        grid_z = o.get("grid_z") if o.get("grid") else None
+        z_mode = _z_order(self.primitives) is not self.primitives or grid_z is not None
         if not z_mode:
             out += [p.svg(P) for p in self.primitives if p.options.get("under")]
         grid = ""
@@ -3318,7 +3335,7 @@ class Panel:
                     _fmt(o.get("grid_width", 1)), ' stroke-dasharray="%s"' % _esc(o["grid_dash"]) if o.get("grid_dash") else "")
             else:
                 grid = '<path d="%s" stroke="currentColor" stroke-opacity="0.15" stroke-width="1"/>' % "".join(g)
-            if not o.get("grid_above"):
+            if not o.get("grid_above") and grid_z is None:
                 out.append(grid)
         if show_axes:
             out.append(self._axes_svg(P, xt, yt, frame))
@@ -3329,8 +3346,8 @@ class Panel:
                 b = '<g data-nolayout="1">' + b + '<!--/nolayout--></g>'
             return b
 
-        order = _z_order(self.primitives)
-        if order is self.primitives:
+        order = _z_order(self.primitives, z_mode)
+        if not z_mode:
             out.append('<g clip-path="url(#%s)">' % cid)
             free = []  # (what is drawn unclipped: matplotlib's text, unless clip_on=True)
             for p in order:
@@ -3343,6 +3360,8 @@ class Panel:
             # an annotation's zorder among them, text's default 3, as matplotlib's)
             # (what is drawn under the rest (a table) taking its place by its zorder, unclipped)
             clipped = False
+            if grid_z is not None:
+                order = sorted([_GridAt(grid, grid_z)] + order, key=_z_of)
             for p in order:
                 c = p.options.get("clip") is not False and not p.options.get("under")
                 if c != clipped:

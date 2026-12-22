@@ -1402,8 +1402,7 @@
       }
     ],
     "differs": [
-      "Not yet reviewed in full against Matplotlib 3.11.1: the signature shown and the examples are what is tested.",
-      "share=True, and an anchor on a 3-D Axes, raise NotImplementedError."
+      "Not yet reviewed in full against Matplotlib 3.11.1: the signature shown and the examples are what is tested."
     ],
     "status": "partial",
     "upstream_version": "Matplotlib 3.11.1"
@@ -1585,7 +1584,7 @@
     "name": "matplotlib.axes.Axes.get_in_layout",
     "kind": "method",
     "signature": "(self)",
-    "summary": "Whether a layout makes room for the Axes.",
+    "summary": "Whether a layout makes room for the Axes (False once set_position places it).",
     "examples": [
       {
         "code": "import matplotlib.pyplot as plt\nax = plt.figure().add_subplot(in_layout=False)\nprint(ax.get_in_layout())\nplt.close('all')",
@@ -1909,7 +1908,7 @@
   {
     "name": "matplotlib.axes.Axes.set_agg_filter",
     "kind": "method",
-    "signature": "(self, value, /)",
+    "signature": "(self, filter_func)",
     "summary": "Set: a filter of the drawn pixels (None: Sagebrush applies none).",
     "examples": [
       {
@@ -1954,7 +1953,8 @@
     ],
     "differs": [
       "Not yet reviewed in full against Matplotlib 3.11.1: the signature shown and the examples are what is tested.",
-      "share=True, and an anchor on a 3-D Axes, raise NotImplementedError."
+      "An anchor on a 3-D Axes raises NotImplementedError.",
+      "Twinned Axes given different anchors or box aspects raise NotImplementedError when they are placed."
     ],
     "status": "partial",
     "upstream_version": "Matplotlib 3.11.1"
@@ -1962,7 +1962,7 @@
   {
     "name": "matplotlib.axes.Axes.set_animated",
     "kind": "method",
-    "signature": "(self, value, /)",
+    "signature": "(self, b)",
     "summary": "Set: whether the Axes is left to an animation: not drawn with the figure.",
     "examples": [
       {
@@ -2030,7 +2030,7 @@
   {
     "name": "matplotlib.axes.Axes.set_axes_locator",
     "kind": "method",
-    "signature": "(self, value, /)",
+    "signature": "(self, locator)",
     "summary": "Set: a function placing the Axes (None: Sagebrush calls none).",
     "examples": [
       {
@@ -2075,7 +2075,8 @@
     ],
     "differs": [
       "Not yet reviewed in full against Matplotlib 3.11.1: the signature shown and the examples are what is tested.",
-      "A number that isn't positive raises NotImplementedError."
+      "A number that isn't positive raises NotImplementedError.",
+      "Twinned Axes given different anchors or box aspects raise NotImplementedError when they are placed."
     ],
     "status": "partial",
     "upstream_version": "Matplotlib 3.11.1"
@@ -2083,7 +2084,7 @@
   {
     "name": "matplotlib.axes.Axes.set_clip_box",
     "kind": "method",
-    "signature": "(self, value, /)",
+    "signature": "(self, clipbox)",
     "summary": "Set: the box the Axes is clipped to (None).",
     "examples": [
       {
@@ -2101,7 +2102,7 @@
   {
     "name": "matplotlib.axes.Axes.set_clip_on",
     "kind": "method",
-    "signature": "(self, value, /)",
+    "signature": "(self, b)",
     "summary": "Set: whether the Axes itself is clipped.",
     "examples": [
       {
@@ -2118,7 +2119,7 @@
   {
     "name": "matplotlib.axes.Axes.set_clip_path",
     "kind": "method",
-    "signature": "(self, value, /)",
+    "signature": "(self, path, transform=None)",
     "summary": "Set: the path the Axes is clipped to (None).",
     "examples": [
       {
@@ -2153,7 +2154,7 @@
   {
     "name": "matplotlib.axes.Axes.set_forward_navigation_events",
     "kind": "method",
-    "signature": "(self, value, /)",
+    "signature": "(self, forward)",
     "summary": "Set: whether the Axes below pan and zoom with this one, where a figure is interactive.",
     "examples": [
       {
@@ -2187,7 +2188,7 @@
   {
     "name": "matplotlib.axes.Axes.set_gid",
     "kind": "method",
-    "signature": "(self, value, /)",
+    "signature": "(self, gid)",
     "summary": "Set: the Axes' group id, a name of the program's own.",
     "examples": [
       {
@@ -2204,8 +2205,8 @@
   {
     "name": "matplotlib.axes.Axes.set_in_layout",
     "kind": "method",
-    "signature": "(self, value, /)",
-    "summary": "Set: whether a layout makes room for the Axes.",
+    "signature": "(self, in_layout)",
+    "summary": "Set: whether a layout makes room for the Axes (False once set_position places it).",
     "examples": [
       {
         "code": "import matplotlib.pyplot as plt\nfig, ax = plt.subplots()\nax.set_in_layout(False)\nprint(ax.get_in_layout())\nplt.close('all')",
@@ -2255,7 +2256,7 @@
   {
     "name": "matplotlib.axes.Axes.set_navigate",
     "kind": "method",
-    "signature": "(self, value, /)",
+    "signature": "(self, b)",
     "summary": "Set: whether the Axes pans and zooms, where a figure is interactive.",
     "examples": [
       {
@@ -2272,7 +2273,7 @@
   {
     "name": "matplotlib.axes.Axes.set_path_effects",
     "kind": "method",
-    "signature": "(self, value, /)",
+    "signature": "(self, path_effects)",
     "summary": "Set: the effects the Axes is drawn with (none).",
     "examples": [
       {
@@ -2290,7 +2291,7 @@
   {
     "name": "matplotlib.axes.Axes.set_picker",
     "kind": "method",
-    "signature": "(self, value, /)",
+    "signature": "(self, picker)",
     "summary": "Set: what picks the Axes with a mouse, where a figure is interactive.",
     "examples": [
       {
@@ -2325,7 +2326,7 @@
   {
     "name": "matplotlib.axes.Axes.set_rasterized",
     "kind": "method",
-    "signature": "(self, value, /)",
+    "signature": "(self, rasterized)",
     "summary": "Set: whether the Axes is a picture in a vector file.",
     "examples": [
       {
@@ -2342,7 +2343,7 @@
   {
     "name": "matplotlib.axes.Axes.set_sketch_params",
     "kind": "method",
-    "signature": "(self, value, /)",
+    "signature": "(self, scale=None, length=None, randomness=None)",
     "summary": "Set: the hand-drawn look of the Axes (None).",
     "examples": [
       {
@@ -2360,7 +2361,7 @@
   {
     "name": "matplotlib.axes.Axes.set_snap",
     "kind": "method",
-    "signature": "(self, value, /)",
+    "signature": "(self, snap)",
     "summary": "Set: whether the Axes is drawn on whole pixels.",
     "examples": [
       {
@@ -2377,7 +2378,7 @@
   {
     "name": "matplotlib.axes.Axes.set_transform",
     "kind": "method",
-    "signature": "(self, value, /)",
+    "signature": "(self, t)",
     "summary": "Set: the Axes' transform (None: its own).",
     "examples": [
       {
@@ -2395,7 +2396,7 @@
   {
     "name": "matplotlib.axes.Axes.set_url",
     "kind": "method",
-    "signature": "(self, value, /)",
+    "signature": "(self, url)",
     "summary": "Set: the Axes' link.",
     "examples": [
       {
@@ -2412,7 +2413,7 @@
   {
     "name": "matplotlib.axes.Axes.set_visible",
     "kind": "method",
-    "signature": "(self, value, /)",
+    "signature": "(self, b)",
     "summary": "Set: whether the Axes is drawn.",
     "examples": [
       {
@@ -2472,7 +2473,8 @@
       }
     ],
     "differs": [
-      "Not yet reviewed in full against Matplotlib 3.11.1: the signature shown and the examples are what is tested."
+      "Not yet reviewed in full against Matplotlib 3.11.1: the signature shown and the examples are what is tested.",
+      "On an axis shared with other Axes it raises NotImplementedError."
     ],
     "status": "partial",
     "upstream_version": "Matplotlib 3.11.1"
@@ -2523,7 +2525,8 @@
       }
     ],
     "differs": [
-      "Not yet reviewed in full against Matplotlib 3.11.1: the signature shown and the examples are what is tested."
+      "Not yet reviewed in full against Matplotlib 3.11.1: the signature shown and the examples are what is tested.",
+      "On an axis shared with other Axes it raises NotImplementedError."
     ],
     "status": "partial",
     "upstream_version": "Matplotlib 3.11.1"

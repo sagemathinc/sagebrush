@@ -3211,6 +3211,39 @@ class ErrorbarContainer(tuple):
         return "<ErrorbarContainer object of %d artists>" % len(self)
 
 
+def _prop_cycle(args, kwargs):
+    """set_prop_cycle's colors, read and checked as matplotlib's rcsetup.cycler: a Cycler, (property, values) or
+    property=values"""
+    from matplotlib import Cycler, _v_cycle
+    if not args and not kwargs:
+        raise TypeError("cycler() must have positional OR keyword arguments")
+    if len(args) > 2:
+        raise TypeError("cycler() takes 0-2 positional arguments but %d were given" % len(args))
+    if len(args) == 1:
+        cyc = args[0]
+        if not isinstance(cyc, Cycler):
+            raise TypeError("If only one positional argument given, it must be a Cycler instance.")
+    else:
+        colors = None
+        for prop, vals in ([args] if args else kwargs.items()):
+            if prop not in ("color", "c"):
+                if prop in _CYCLED:
+                    raise NotImplementedError("set_prop_cycle(%s=...): Sagebrush cycles colors only" % prop)
+                raise TypeError("Unknown artist property: %s" % (prop,))
+            colors = vals
+        cyc = Cycler("color", colors)
+    try:
+        return list(_v_cycle("axes.prop_cycle", cyc).by_key()["color"])
+    except ValueError as e:
+        raise ValueError(str(e).removeprefix("Key axes.prop_cycle: ")) from None
+
+
+# (the other properties matplotlib cycles)
+_CYCLED = ("linewidth", "linestyle", "facecolor", "edgecolor", "joinstyle", "capstyle", "fillstyle", "markerfacecolor",
+           "markersize", "markeredgewidth", "markeredgecolor", "markevery", "alpha", "marker", "hatch", "hatchcolor",
+           "dashes", "lw", "ls", "fc", "ec", "mfc", "mec", "mew", "ms")
+
+
 def _axes_style():
     """The rc settings an Axes takes when it is made, as matplotlib's do
     (so a style in a with-block stays with the plots made in it): its
@@ -3245,6 +3278,8 @@ def _axes_style():
         st["grid"] = True
     if rcParams["axes.axisbelow"] is False:
         st["grid_above"] = True
+    elif rcParams["axes.axisbelow"] == "line":
+        st["grid_z"] = 1.5
     cyc = g("axes.prop_cycle")
     if cyc is not None:
         st["_cycle"] = [to_color(c) for c in cyc.by_key()["color"]] or list(TAB10)
@@ -3479,44 +3514,13 @@ class _Cell(tuple):
     [left, bottom, width, height])"""
 
 
-def _kept(name, what, default=None):
-    """(get_name, set_name) of an Artist's property an Axes keeps as given, as matplotlib's: one that changes nothing
-    in a figure Sagebrush draws, or that is read where the figure is drawn (Figure._panels)"""
-    key = "_artist_" + name
-
-    def get(self):
-        return self.__dict__.get(key, default)
-
-    def put(self, value, /):
-        self.__dict__[key] = value
-    get.__name__, put.__name__ = "get_" + name, "set_" + name
-    get.__qualname__, put.__qualname__ = "Axes.get_" + name, "Axes.set_" + name
-    get.__doc__, put.__doc__ = what + ".", "Set: " + what[0].lower() + what[1:] + "."
-    return get, put
-
-
-def _only_default(name, what, default=None):
-    """(get_name, set_name) of a property that would change the drawing in a way Sagebrush doesn't draw: its default
-    is taken, another value refused by name"""
-    key = "_artist_" + name
-
-    def get(self):
-        v = self.__dict__.get(key, default)
-        return v if v is None else list(v)
-
-    def put(self, value, /):
-        if value is not None and value != default:
-            raise NotImplementedError("Axes.set_%s(%r) is not in Sagebrush's matplotlib yet" % (name, value))
-        self.__dict__[key] = value
-    get.__name__, put.__name__ = "get_" + name, "set_" + name
-    get.__qualname__, put.__qualname__ = "Axes.get_" + name, "Axes.set_" + name
-    get.__doc__, put.__doc__ = what + ".", "Set: " + what[0].lower() + what[1:] + "."
-    return get, put
-
-
 # (Axes.set_anchor's places, as fractions of the room left)
 _ANCHORS = {"C": (0.5, 0.5), "SW": (0, 0), "S": (0.5, 0), "SE": (1.0, 0), "E": (1.0, 0.5), "NE": (1.0, 1.0),
             "N": (0.5, 1.0), "NW": (0, 1.0), "W": (0, 0.5)}
+
+
+# (above 0: a panel made to look at a view, nothing read or held by it)
+_PEEK = [0]
 
 
 class Axes:
@@ -3543,6 +3547,7 @@ class Axes:
         _rc_margins(self._opts)
         self._ci = self._pi = self._lcx = 0
         self._style = _axes_style()
+        self._axisbelow = rcParams["axes.axisbelow"]  # (as the Axes is made, whatever rcParams becomes)
         # (the labels' font size, rcParams['axes.labelsize'] when the Axes is made, as matplotlib's Axis label)
         self._label_fs = _label_font_now()
         # (get_facecolor's default, read as the Axes is made: a 'C<n>' from the cycle then, a list not followed)
@@ -3567,6 +3572,8 @@ class Axes:
         if c is not None:
             return to_color(c)
         cyc = self._cycle()
+        if not cyc:
+            raise IndexError("list index out of range")  # (a cycle of no colors, as matplotlib's)
         if patch:
             self._pi += 1
             return cyc[(self._pi - 1) % len(cyc)]
@@ -3600,6 +3607,11 @@ class Axes:
 
     def _add(self, p, scalex=True, scaley=True, request=True):
         if request and p.kind not in ("text", "arrow"):
+            if p.kind in ("points", "segments") or p.__dict__.get("_collection", False):
+                self._settle()  # (a collection reads the view before it is added, as matplotlib's add_collection)
+            for a, scale in (("x", scalex), ("y", scaley)):
+                if scale:
+                    self._keep_view(a)
             self._flush_datalim(scalex, scaley)  # (new data asks to autoscale: update_datalim's limits seen then)
             st = self.__dict__.setdefault("_stale_view", set())
             if scalex:
@@ -3683,7 +3695,12 @@ class Axes:
             # (a view this one holds (set, and no finite data to autoscale to) stays, set again nowhere, as
             # matplotlib's autoscale_view returning early)
             act = len(group) > 1 and self._autoscale_on(a) and self._opts.get(a + "min") is None \
-                and self._opts.get(a + "max") is None and self._opts.get("_" + a + "view") is None
+                and self._opts.get(a + "max") is None and (self._opts.get("_" + a + "view") is None
+                                                          or bool(self._opts.get("_" + a + "view_auto")))
+            # (whether that sets the limits: with no finite data a view set stays, as matplotlib's autoscale_view)
+            held = self._opts.get("_" + a + "view")
+            sets = len(group) > 1 and self._autoscale_on(a) and (self._has_data(a) or held is None
+                                                                 or tuple(sorted(held)) == (0.0, 1.0))
             inv = bool(self._opts.get(a + "invert"))
             apart = [ax for ax in group if ax is not self and (ax._opts.get(a + "min") is not None
                      or ax._opts.get(a + "max") is not None or bool(ax._opts.get(a + "invert")) != inv)] if act else []
@@ -3702,6 +3719,11 @@ class Axes:
                         ax._opts[a + "min"], ax._opts[a + "max"] = lo, hi
             # (the request used up, by every Axes sharing the axis, as matplotlib's _unstale_viewLim)
             self._mark_read_axis(a)
+            if sets:
+                self._panel()  # (this Axes' view first, by its own margins; then the others read theirs)
+                for g in group:
+                    if g is not self:
+                        g._limits_set_read("y" if a == "x" else "x")
 
     def _has_data(self, a):
         """whether any artist of the Axes sharing the a axis has a finite value on it"""
@@ -3911,6 +3933,8 @@ class Axes:
         # (a view still to autoscale, not read yet: the limits of an Axes whose autoscaling alone is off stay, as
         # nothing has changed matplotlib's view; an Axes not autoscaling with the others takes the limits as they are)
         off = bool(self._opts.get("_" + a + "off"))
+        # (its own autoscaling off, the others' still to come: only the scale is given)
+        ahead = off and self._pending(a)
         # (a view held while data asked to autoscale it, not read yet, is still to autoscale too)
         pending = not off and not self._opts.get("_" + a + "fixed") and (
             self._opts.get("_" + a + "stale") or self._opts.get("_" + a + "view") is None
@@ -3920,13 +3944,15 @@ class Axes:
                                                                     or not ax._opts.get("_" + a + "fixed"))
         lim = None
         for ax in self._group(a):
-            if ax is not self and convert(ax) and (off or not self._opts.get("_" + a + "fixed")) and not pending:
+            if ax is not self and not ahead and convert(ax) and (off or not self._opts.get("_" + a + "fixed")) and not pending:
                 lim = self._xlim() if a == "x" else self._ylim()
                 break
         for ax in self._group(a):
             if ax is not self:
                 # (a view held, with whether only autoscaling made it)
                 for k in (a + "min", a + "max", a + "invert", a + "scale", "_" + a + "view", "_" + a + "view_auto"):
+                    if ahead and k != a + "scale":
+                        continue
                     if pending and k != a + "scale" and ax._opts.get("_" + a + "off"):
                         continue
                     if k in self._opts:
@@ -5295,6 +5321,7 @@ class Axes:
                     data_bbox=data_bbox)
         # (a log axis's limits from the points filled, not the polygons' crossings, as matplotlib's data limits)
         p._plotted_xs, p._plotted_ys = points
+        p._collection = True
         # (the color as given, for a legend handle's getters: exact, not read back from its CSS)
         given = color if color is not None else kw.get("facecolor")
         if given is not None:
@@ -5422,6 +5449,13 @@ class Axes:
         figure is drawn); limits set stay; tight= changes nothing here, as matplotlib's autoscaled view keeps its
         margins."""
         self._flush_datalim(scalex, scaley)
+        for a, scale in (("x", scalex), ("y", scaley)):
+            if scale and self._autoscale_on(a):
+                # (now, whether or not data asked, so that autoscaling turned off next keeps it)
+                if not self._pending(a) and len(self._group(a)) > 1 and self._has_data(a):
+                    self.autoscale(True, axis=a)
+                self._stale(a)
+                self._settle(a)
         stale = self.__dict__.get("_stale_view", set())
         if scalex:
             stale.discard("x")
@@ -5524,7 +5558,7 @@ class Axes:
         return self._autoscale_on("y")
 
     def get_autoscale_on(self):
-        return self.get_autoscalex_on() and self.get_autoscaley_on()
+        return all(getattr(self, "get_autoscale%s_on" % a)() for a in self._axis_names)
 
     def fill(self, *args, data=None, **kw):
         """Filled polygons: fill(x, y), fill(x, y, 'r'), fill(x1, y1, x2, y2, ...);
@@ -6164,6 +6198,7 @@ class Axes:
             self._set_ticks("x", [], None, {})
             self._set_ticks("y", [], None, {})
             self._opts.update({"axes": False, "_frame_off": True})
+            self._frameon = False
             # (the limits set as matplotlib's set(xlim=, ylim=): autoscaling stopped, and the Axes sharing an axis
             # given them too)
             self._set_lim("x", -1.25 + x_c, 1.25 + x_c)
@@ -6351,6 +6386,7 @@ class Axes:
                 # (as matplotlib's set_extent sets it with set_xlim(auto=None): the axis's requests answered, then the
                 # view given to the Axes sharing it)
                 self._mark_read_axis(a)
+                self._read_others(a)
                 self._sync(a)
         self._opts["_image"] = True
         if aspect is None:
@@ -6636,7 +6672,9 @@ class Axes:
 
     def set_position(self, pos, which="both"):
         from matplotlib._axes_geometry import set_position
-        set_position(self, pos)
+        for ax in self._twins():
+            set_position(ax, pos)
+        self.set_in_layout(False)  # (placed by hand: out of the layout, as matplotlib's)
 
     def contourf(self, *args, levels=None, cmap=None, colors=None, extend="neither", alpha=None, vmin=None, vmax=None, **kw):
         """Filled contours of Z (on its index grid, or over X, Y): drawn as
@@ -6745,6 +6783,8 @@ class Axes:
             # viewLim before the limits set answer the requests)
             self._xlim() if a == "x" else self._ylim()
         self._mark_read_axis(a, group=emit)
+        if emit:
+            self._read_others(a)
         # (a nonpositive limit of a log axis: matplotlib's warning for each, and that limit ignored, the view's kept;
         # then the identical-limits warning, if the limits are now equal)
         if self._opts.get(a + "scale") == "log" and self._opts.get("log_autoscale") != "domain" \
@@ -6927,7 +6967,8 @@ class Axes:
         if _scale_lims_kind(s) != _scale_lims_kind(self._opts.get("xscale", "linear")):
             # (matplotlib autoscales on a scale set only when the major locator's default limits change: linear,
             # symlog and asinh share theirs; log and logit have their own)
-            self._request("x")
+            if self._autoscale_on("x"):
+                self._request("x")
         # (the scale's default locators and formatters, as matplotlib's set_xscale: of every Axes sharing the axis,
         # whose locators are shared (the fixed major ticks go in _rescale_views); the labels' rotation, each Axes' own,
         # kept)
@@ -6935,16 +6976,20 @@ class Axes:
             for k in ("_xminor", "_xminorfmt", "_xfmt", "xticklabels_pos"):
                 ax._opts.pop(k, None)
         old = self._opts.get("xscale", "linear")
+        if _scale_lims_kind(s) != _scale_lims_kind(old) and self._opts.pop("_xview_auto", False):
+            self._opts.pop("_xview", None)  # (a view autoscaled without data and not read yet: the new scale's)
         self._opts["xscale"] = s
         _unwarn(self, "x")
         if _rescale_views(self, "x", old) and self._autoscale_on("x") \
                 and any(g._opts.get("_xoff") for g in self._group("x")):
             # (matplotlib's set_xscale autoscales the shared view now, with an Axes whose autoscaling alone is off)
             self._xlim()
-        if _scale_lims_kind(s) != _scale_lims_kind(old):
+        if _scale_lims_kind(s) != _scale_lims_kind(old) and self._autoscale_on("x"):
             # (and that autoscale reads the view (viewLim), which takes every autoscale pending on both axes of the
             # Axes sharing them, as matplotlib's _unstale_viewLim: nothing is left pending for a later join)
             self._mark_read()
+            self._read_others("x")
+            self._read_others("y")
         self._sync("x")
 
     def set_yscale(self, s, **kw):
@@ -6952,7 +6997,8 @@ class Axes:
         if _scale_lims_kind(s) != _scale_lims_kind(self._opts.get("yscale", "linear")):
             # (matplotlib autoscales on a scale set only when the major locator's default limits change: linear,
             # symlog and asinh share theirs; log and logit have their own)
-            self._request("y")
+            if self._autoscale_on("y"):
+                self._request("y")
         # (the scale's default locators and formatters, as matplotlib's set_yscale: of every Axes sharing the axis,
         # whose locators are shared (the fixed major ticks go in _rescale_views); the labels' rotation, each Axes' own,
         # kept)
@@ -6960,16 +7006,20 @@ class Axes:
             for k in ("_yminor", "_yminorfmt", "_yfmt", "yticklabels_pos"):
                 ax._opts.pop(k, None)
         old = self._opts.get("yscale", "linear")
+        if _scale_lims_kind(s) != _scale_lims_kind(old) and self._opts.pop("_yview_auto", False):
+            self._opts.pop("_yview", None)  # (a view autoscaled without data and not read yet: the new scale's)
         self._opts["yscale"] = s
         _unwarn(self, "y")
         if _rescale_views(self, "y", old) and self._autoscale_on("y") \
                 and any(g._opts.get("_yoff") for g in self._group("y")):
             # (matplotlib's set_yscale autoscales the shared view now, with an Axes whose autoscaling alone is off)
             self._ylim()
-        if _scale_lims_kind(s) != _scale_lims_kind(old):
+        if _scale_lims_kind(s) != _scale_lims_kind(old) and self._autoscale_on("y"):
             # (and that autoscale reads the view (viewLim), which takes every autoscale pending on both axes of the
             # Axes sharing them, as matplotlib's _unstale_viewLim: nothing is left pending for a later join)
             self._mark_read()
+            self._read_others("x")
+            self._read_others("y")
         self._sync("y")
 
     def get_xscale(self):
@@ -7324,11 +7374,21 @@ class Axes:
         if self._opts.get("exact"):
             tw._opts["exact"] = self._opts["exact"]
         tw._twin_host = self
-        tw.zorder = self.zorder  # (drawn over its host, whose zorder it takes, as matplotlib's)
+        # (its place and options, which plt.subplot compares; and the twins, one list for all of them)
+        if "_spec" in self.__dict__:
+            tw._spec = self._spec
+        tw._projection_init = (Axes, {"sharex": self})
+        group = self.__dict__.setdefault("_twin_group", [self])
+        group.append(tw)
+        tw._twin_group = group
+        tw.zorder = self.zorder + 0.0 or 0  # (drawn over its host, whose zorder it takes, as matplotlib's)
         self.figure.axes.append(tw)
         tw._share("x", self)
         for ax in (self, tw):
             ax._opts["_adjustable"] = "datalim"
+        if not self.get_in_layout():
+            # (one placed itself: matplotlib gives the twin its place, for which it applies its aspect now)
+            self.get_position()
         return tw
 
     def set_aspect(self, aspect, **kw):
@@ -7392,6 +7452,8 @@ class Axes:
                     # them first)
                     if arg != "tight":
                         set_aspect(self, "equal", "box")
+                    # (autoscaled now, as matplotlib's autoscale_view here, then off)
+                    self._xlim()
                     self.autoscale(False)
                 elif arg == "square":
                     # (square limits set, for every Axes sharing them, as matplotlib's set_xlim; emit= passed on)
@@ -7447,26 +7509,161 @@ class Axes:
     # ---------------------------------------------------------------- an Artist's properties
     zorder = 0
 
-    get_gid, set_gid = _kept("gid", "The Axes' group id, a name of the program's own")
-    get_url, set_url = _kept("url", "The Axes' link")
-    get_picker, set_picker = _kept("picker", "What picks the Axes with a mouse, where a figure is interactive")
-    get_snap, set_snap = _kept("snap", "Whether the Axes is drawn on whole pixels")
-    get_in_layout, set_in_layout = _kept("in_layout", "Whether a layout makes room for the Axes", True)
-    get_rasterized, set_rasterized = _kept("rasterized", "Whether the Axes is a picture in a vector file", False)
-    get_clip_on, set_clip_on = _kept("clip_on", "Whether the Axes itself is clipped", True)
-    get_navigate, set_navigate = _kept("navigate", "Whether the Axes pans and zooms, where a figure is interactive", True)
-    get_forward_navigation_events, set_forward_navigation_events = _kept("forward_navigation_events", "Whether the Axes below pan and zoom with this one, where a figure is interactive", "auto")
-    # (not drawn when not visible, or animated: Figure._shown)
-    get_visible, set_visible = _kept("visible", "Whether the Axes is drawn", True)
-    get_animated, set_animated = _kept("animated", "Whether the Axes is left to an animation: not drawn with the figure", False)
+    # (kept as given, as matplotlib's: they change nothing in a figure Sagebrush draws, but visible and animated,
+    # Figure._shown)
+    def get_gid(self):
+        """The Axes' group id, a name of the program's own."""
+        return self.__dict__.get("_artist_gid")
 
-    get_agg_filter, set_agg_filter = _only_default("agg_filter", "A filter of the drawn pixels (None: Sagebrush applies none)")
-    get_axes_locator, set_axes_locator = _only_default("axes_locator", "A function placing the Axes (None: Sagebrush calls none)")
-    get_clip_box, set_clip_box = _only_default("clip_box", "The box the Axes is clipped to (None)")
-    get_clip_path, set_clip_path = _only_default("clip_path", "The path the Axes is clipped to (None)")
-    get_path_effects, set_path_effects = _only_default("path_effects", "The effects the Axes is drawn with (none)", [])
-    get_sketch_params, set_sketch_params = _only_default("sketch_params", "The hand-drawn look of the Axes (None)")
-    set_transform = _only_default("transform", "The Axes' transform (None: its own)")[1]
+    def set_gid(self, gid):
+        """Set: the Axes' group id, a name of the program's own."""
+        self._artist_gid = gid
+
+    def get_url(self):
+        """The Axes' link."""
+        return self.__dict__.get("_artist_url")
+
+    def set_url(self, url):
+        """Set: the Axes' link."""
+        self._artist_url = url
+
+    def get_picker(self):
+        """What picks the Axes with a mouse, where a figure is interactive."""
+        return self.__dict__.get("_artist_picker")
+
+    def set_picker(self, picker):
+        """Set: what picks the Axes with a mouse, where a figure is interactive."""
+        self._artist_picker = picker
+
+    def get_snap(self):
+        """Whether the Axes is drawn on whole pixels."""
+        return self.__dict__.get("_artist_snap")
+
+    def set_snap(self, snap):
+        """Set: whether the Axes is drawn on whole pixels."""
+        self._artist_snap = snap
+
+    def get_in_layout(self):
+        """Whether a layout makes room for the Axes (False once set_position places it)."""
+        return self.__dict__.get("_artist_in_layout", True)
+
+    def set_in_layout(self, in_layout):
+        """Set: whether a layout makes room for the Axes (False once set_position places it)."""
+        self._artist_in_layout = in_layout
+
+    def get_rasterized(self):
+        """Whether the Axes is a picture in a vector file."""
+        return self.__dict__.get("_artist_rasterized", False)
+
+    def set_rasterized(self, rasterized):
+        """Set: whether the Axes is a picture in a vector file."""
+        self._artist_rasterized = rasterized
+
+    def get_clip_on(self):
+        """Whether the Axes itself is clipped."""
+        return self.__dict__.get("_artist_clip_on", True)
+
+    def set_clip_on(self, b):
+        """Set: whether the Axes itself is clipped."""
+        self._artist_clip_on = b
+
+    def get_navigate(self):
+        """Whether the Axes pans and zooms, where a figure is interactive."""
+        return self.__dict__.get("_artist_navigate", True)
+
+    def set_navigate(self, b):
+        """Set: whether the Axes pans and zooms, where a figure is interactive."""
+        self._artist_navigate = b
+
+    def get_forward_navigation_events(self):
+        """Whether the Axes below pan and zoom with this one, where a figure is interactive."""
+        return self.__dict__.get("_artist_forward_navigation_events", "auto")
+
+    def set_forward_navigation_events(self, forward):
+        """Set: whether the Axes below pan and zoom with this one, where a figure is interactive."""
+        self._artist_forward_navigation_events = forward
+
+    def get_visible(self):
+        """Whether the Axes is drawn."""
+        return self.__dict__.get("_artist_visible", True)
+
+    def set_visible(self, b):
+        """Set: whether the Axes is drawn."""
+        self._artist_visible = b
+
+    def get_animated(self):
+        """Whether the Axes is left to an animation: not drawn with the figure."""
+        return self.__dict__.get("_artist_animated", False)
+
+    def set_animated(self, b):
+        """Set: whether the Axes is left to an animation: not drawn with the figure."""
+        self._artist_animated = b
+
+    def get_rasterization_zorder(self):
+        """The zorder below which a vector file holds a picture, or None."""
+        return self.__dict__.get("_artist_rasterization_zorder")
+
+    def set_rasterization_zorder(self, z):
+        """Set: the zorder below which a vector file holds a picture, or None."""
+        self._artist_rasterization_zorder = z
+
+    # (what would change the drawing in a way Sagebrush doesn't draw: the default taken, another value refused by name)
+    def _refuse(self, name, value):
+        if value is not None and not (name == "path_effects" and isinstance(value, (list, tuple)) and not value):
+            raise NotImplementedError("Axes.set_%s(%r) is not in Sagebrush's matplotlib yet" % (name, value))
+
+    def get_agg_filter(self):
+        """A filter of the drawn pixels (None: Sagebrush applies none)."""
+        return None
+
+    def set_agg_filter(self, filter_func):
+        """Set: a filter of the drawn pixels (None: Sagebrush applies none)."""
+        self._refuse("agg_filter", filter_func)
+
+    def get_axes_locator(self):
+        """A function placing the Axes (None: Sagebrush calls none)."""
+        return None
+
+    def set_axes_locator(self, locator):
+        """Set: a function placing the Axes (None: Sagebrush calls none)."""
+        self._refuse("axes_locator", locator)
+
+    def get_clip_box(self):
+        """The box the Axes is clipped to (None)."""
+        return None
+
+    def set_clip_box(self, clipbox):
+        """Set: the box the Axes is clipped to (None)."""
+        self._refuse("clip_box", clipbox)
+
+    def get_clip_path(self):
+        """The path the Axes is clipped to (None)."""
+        return None
+
+    def set_clip_path(self, path, transform=None):
+        """Set: the path the Axes is clipped to (None)."""
+        self._refuse("clip_path", path)
+
+    def get_path_effects(self):
+        """The effects the Axes is drawn with (none)."""
+        return self.__dict__.get("_artist_path_effects", [])
+
+    def set_path_effects(self, path_effects):
+        """Set: the effects the Axes is drawn with (none)."""
+        self._refuse("path_effects", path_effects)
+        self._artist_path_effects = path_effects
+
+    def get_sketch_params(self):
+        """The hand-drawn look of the Axes (None)."""
+        return None
+
+    def set_sketch_params(self, scale=None, length=None, randomness=None):
+        """Set: the hand-drawn look of the Axes (None)."""
+        self._refuse("sketch_params", scale)
+
+    def set_transform(self, t):
+        """Set: the Axes' transform (None: its own)."""
+        self._refuse("transform", t)
 
     def get_label(self):
         """The Axes' label ('' when it has none)."""
@@ -7490,14 +7687,6 @@ class Axes:
         if alpha is not None and not 0 <= alpha <= 1:
             raise ValueError("alpha (%s) is outside 0-1 range" % alpha)
         self._artist_alpha = alpha
-
-    def get_rasterization_zorder(self):
-        """The zorder below which a vector file holds a picture, or None."""
-        return self.__dict__.get("_artist_rasterization_zorder")
-
-    def set_rasterization_zorder(self, z):
-        """The zorder below which a vector file holds a picture, or None."""
-        self._artist_rasterization_zorder = z  # (kept: contourf is drawn as a picture already)
 
     def get_mouseover(self):
         """Whether the Axes answers the mouse over it, where a figure is interactive."""
@@ -7528,10 +7717,9 @@ class Axes:
         """Where an Axes with a fixed aspect is in its place: 'C', 'SW', ... or an (x, y) of fractions."""
         if anchor not in _ANCHORS and not (isinstance(anchor, (tuple, list)) and len(anchor) == 2):
             raise ValueError("argument must be among %s" % ", ".join(_ANCHORS))
-        if share or getattr(self, "name", None) == "3d" and anchor != "C":
-            raise NotImplementedError("Axes.set_anchor: %s is not in Sagebrush's matplotlib yet"
-                                      % ("share=True" if share else "a 3-D Axes' anchor"))
-        self._anchor = anchor
+        axes = {id(ax): ax for a in ("x", "y") for ax in self._group(a)} if share else {0: self}
+        for ax in axes.values():
+            ax._anchor = anchor
 
     def _anchor_xy(self):
         # (None: centered, as an Axes given no anchor is)
@@ -7549,12 +7737,34 @@ class Axes:
             if not (math.isfinite(aspect) and aspect > 0):
                 raise NotImplementedError("Axes.set_box_aspect(%r): Sagebrush's matplotlib takes a positive number"
                                           % (aspect,))
-            self.set_adjustable("datalim")  # (as matplotlib's: an aspect of the data moves the limits)
-        self._box_aspect = aspect
+            for ax in self._twins():
+                ax.set_adjustable("datalim")  # (as matplotlib's: an aspect of the data moves the limits)
+        for ax in self._twins():
+            ax._box_aspect = aspect
+
+    def _twins(self):
+        """this Axes and those twinx put in its box, in the order made (matplotlib's _twinned_axes)"""
+        return self.__dict__.get("_twin_group") or [self]
+
+    def _check_twins(self):
+        # (drawn in one box here: twins whose own box aspects or anchors put them in different ones are refused)
+        group = self._twins()
+        if len(group) > 1 and any(ax.__dict__.get("_box_aspect") is not None for ax in group) and \
+                len({(ax.__dict__.get("_box_aspect"), ax._anchor_xy()) for ax in group}) > 1:
+            raise NotImplementedError("twinned Axes with different box aspects or anchors are not in Sagebrush's "
+                                      "matplotlib yet: set them once twinx has made the twin, on each")
+
+    def _has_patch(self):
+        """whether the Axes' background is drawn: of twinned Axes, the lowest one's only, as matplotlib's"""
+        group = self._twins()
+        return bool(self._framed()) and (len(group) < 2 or min(group, key=lambda ax: ax.zorder) is self)
+
+    def _framed(self):
+        return self.__dict__.get("_frameon", True)
 
     def get_frame_on(self):
         """Whether the Axes' background and frame are drawn (False for a pie's Axes)."""
-        return self.__dict__.get("_frameon", not self._opts.get("_frame_off"))
+        return self._framed()
 
     def set_frame_on(self, b):
         """Whether the Axes' background and frame are drawn; its ticks and labels are either way."""
@@ -7569,8 +7779,7 @@ class Axes:
 
     def get_axisbelow(self):
         """Whether the ticks and grid are drawn below what is plotted: True, False, or 'line' (below the lines)."""
-        v = self.__dict__.get("_axisbelow")
-        return rcParams["axes.axisbelow"] if v is None else v
+        return self._axisbelow
 
     def set_axisbelow(self, b):
         """Whether the ticks and grid are drawn below what is plotted: True, False, or 'line' (below the lines)."""
@@ -7583,34 +7792,66 @@ class Axes:
                 raise ValueError("%r cannot be interpreted as True, False, or \"line\"" % (b,))
             b = v
         self._axisbelow = b
-        self._style["grid_above"] = b is False
+        self._style["grid_above"], self._style["grid_z"] = b is False, 1.5 if b == "line" else None
 
     def set_prop_cycle(self, *args, **kwargs):
         """The colors the next plots take: a cycler (cycler(color=[...])), ('color', [...]) or color=[...]; None
         rcParams' again."""
-        from matplotlib import Cycler, cycler
         if args and kwargs:
             raise TypeError("Cannot supply both positional and keyword arguments to this method.")
-        if len(args) == 1 and args[0] is None:
-            cyc = rcParams["axes.prop_cycle"]
-        elif len(args) == 1:
-            cyc = args[0]
-            if not isinstance(cyc, Cycler):
-                raise TypeError("If only one positional argument given, it must be a Cycler instance.")
+        self._put_cycle(None if len(args) == 1 and args[0] is None else _prop_cycle(args, kwargs))
+
+    def _put_cycle(self, colors):
+        # (None: rcParams' now)
+        for k in ("_cycle", "_cycle_specs"):
+            self._style.pop(k, None)
+        if colors is None:
+            self._style.update({k: v for k, v in _axes_style().items() if k in ("_cycle", "_cycle_specs")})
         else:
-            cyc = cycler(*args, **kwargs)
-        specs = list(cyc.by_key()["color"])
-        self._style["_cycle"], self._style["_cycle_specs"] = [to_color(c) for c in specs] or list(TAB10), specs
+            self._style["_cycle"], self._style["_cycle_specs"] = [to_color(c) for c in colors], list(colors)
         self._ci = self._pi = 0
 
-    # (one axis' autoscaling on or off, its limits as they are, as matplotlib's flags)
+    # (autoscaling as matplotlib's: data, a margin or a flag set only ask for it; the view stays the last one read
+    # until the next read, which autoscales the axes whose flag is on then)
+    def _view_now(self, a):
+        """the a axis' view, without counting as a read of it"""
+        o = self._opts
+        if not self._prims and len(self._group(a)) < 2 and o.get(a + "scale", "linear") == "linear" and \
+                not any(o.get(k) is not None for k in (a + "min", a + "max", "_" + a + "view")) and not o.get(a + "invert"):
+            return (0.0, 1.0)
+        _PEEK[0] += 1
+        try:
+            r = self._panel().ranges(500, 400)
+        finally:
+            _PEEK[0] -= 1
+        return (r[0], r[1]) if a == "x" else (r[2], r[3])
+
+    def _read_others(self, a):
+        # (limits given to the Axes sharing the a axis: each reads its view, its other axis' too, as matplotlib's)
+        for g in self._group(a):
+            if g is not self:
+                g._settle("y" if a == "x" else "x")
+
+    def _keep_view(self, a):
+        """before the first request to autoscale the a axis since its view was read: that view kept"""
+        if not self._pending(a):
+            for g in self._group(a):
+                g.__dict__["_viewat_" + a] = g._view_now(a)
+
     def _set_autoscale(self, a, on):
-        if bool(on) == self._autoscale_on(a):
-            return
-        if on:
-            self._set_lim(a, *(self._xlim() if a == "x" else self._ylim()), auto=True, emit=False)
+        if on is None or bool(on) == self._autoscale_on(a):
+            return  # (None: as it is, as matplotlib's)
+        pending = self._pending(a)
+        if on and pending:
+            self.autoscale(True, axis=a)
+        elif on:
+            self._set_lim(a, *self._view_now(a), auto=True, emit=False)
         else:
-            self.autoscale(False, axis=a)
+            lo, hi = self.__dict__.get("_viewat_" + a, (0.0, 1.0)) if pending else self._view_now(a)
+            o = self._opts
+            for k in ("_%sview", "_%sview_auto", "_%sview_rev", "_%sauto_kept", "_%sstale", "%sinvert"):
+                o.pop(k % a, None)
+            o[a + "min"], o[a + "max"], o["_" + a + "fixed"], o["_" + a + "off"] = lo, hi, True, True
 
     def set_autoscalex_on(self, b):
         """Whether the x axis autoscales, its limits left as they are."""
@@ -7628,9 +7869,22 @@ class Axes:
     def _set_margin(self, a, m):
         if m <= -0.5:
             raise ValueError("margin must be greater than -0.5")
+        if len(self._group(a)) > 1:
+            # (which of the Axes sharing the axis reads it first decides whose margin it is)
+            raise NotImplementedError("Axes.set_%smargin on a shared axis is not in Sagebrush's matplotlib yet: set the "
+                                      "margin before the axis is shared" % a)
+        self._keep_view(a)
+        self._request(a)
         self._opts[a + "margin"] = m
-        if self._autoscale_on(a):
+        if not self._autoscale_on(a):
+            return
+        if self._has_data(a) or self._opts.get("_" + a + "view_auto") or \
+                tuple(self.__dict__["_viewat_" + a]) == (0.0, 1.0):
             self.autoscale(True, axis=a)
+        else:
+            # (no data: a view set, or a log axis' own, stays, as matplotlib's mutated viewLim)
+            lo, hi = self.__dict__["_viewat_" + a]
+            self._opts["_" + a + "view"], self._opts[a + "invert"] = (min(lo, hi), max(lo, hi)), bool(hi < lo)
 
     def set_xmargin(self, m):
         """The room autoscaling leaves on each side of the data, as a fraction of its width."""
@@ -7700,8 +7954,8 @@ class Axes:
     def set(self, **kw):
         for k, v in kw.items():
             f = getattr(self, "set_" + k, None)
-            if f is None:
-                if "set_" + k in _names.AXES:
+            if not callable(f):
+                if "set_" + k in _names.AXES and not hasattr(type(self), "set_" + k):
                     raise NotImplementedError("Axes.set_%s is not in Sagebrush's matplotlib yet" % k)
                 raise AttributeError("%s.set() got an unexpected keyword argument %r" % (type(self).__name__, k), name=k)
             f(v)
@@ -7716,7 +7970,13 @@ class Axes:
                 before[a] = {id(ax): (ax._xlim() if a == "x" else ax._ylim()) for ax in group
                              if ax is not self and ax._opts.get(a + "scale") == "log"}
         # (the adjustable and the aspect kept, as matplotlib's)
-        self._prims, self._ci, self._pi, self._lcx = [], 0, 0, 0
+        self._prims, self._lcx = [], 0
+        self._put_cycle(None)  # (rcParams' colors, as matplotlib's clear)
+        self._projection_init = None  # (plt.subplot with keywords makes a new Axes, as matplotlib's)
+        for a in ("x", "y"):
+            if len(self._group(a)) < 2:
+                self._mark_read_axis(a)  # (nothing left to autoscale to)
+                self.__dict__.pop("_viewat_" + a, None)
         for a in self.__dict__.pop("_live_artists", ()):
             a._prim, a.axes = None, None  # (cleared: no longer drawn, as matplotlib's cla removes its artists)
         self._opts = {k: v for k, v in self._opts.items() if k in ("_adjustable", "aspect_ratio", "fit_aspect")}
@@ -7740,9 +8000,11 @@ class Axes:
                     ax._opts.pop(k, None)
             lead = self._share_lead[a]
             if lead is not None:
+                lead._settle()  # (its limits read, to be taken again)
                 lead._sync(a)
                 self._take_fixed(a, lead)
             else:
+                self._read_others(a)
                 # (and all of them autoscale again, as matplotlib's cla of the Axes the others joined: its limits
                 # (0, 1) set on each, auto=True. One still log ignores the 0, with matplotlib's warning (each), and
                 # keeps its view's left limit; then equal limits warn (each) and are widened by the major locator
@@ -7898,8 +8160,9 @@ class Axes:
                          or self._label_drawn("x") or self._label_drawn("y")))
 
     def _panel(self):
-        self._stale("x")  # (drawn: the pending autoscale taken, as matplotlib's draw does)
-        self._stale("y")
+        if not _PEEK[0]:
+            self._stale("x")  # (drawn: the pending autoscale taken, as matplotlib's draw does)
+            self._stale("y")
         o = {k: v for k, v in self._opts.items() if not k.startswith("_")}
         for a in ("x", "y"):
             if o.get(a + "label") and not self._label_drawn(a):
@@ -7984,7 +8247,7 @@ class Axes:
         o["undrawn_prims"] = [p for p in self._prims if p.options.get("hidden")]
         for a in ("x", "y"):
             group = self._group(a)
-            if len(group) > 1 and self._opts.get("_" + a + "off") and o.get(a + "min") is not None \
+            if not _PEEK[0] and len(group) > 1 and self._opts.get("_" + a + "off") and o.get(a + "min") is not None \
                     and o.get(a + "max") is not None:
                 # (this Axes' autoscaling alone off, read first since data came: its view is the group's, the others
                 # not autoscaling again until more data asks them to, as matplotlib's first read of a stale shared
@@ -8000,12 +8263,12 @@ class Axes:
                 # (an Axes of the group whose autoscaling is off takes the view this one autoscaled, as the one view
                 # matplotlib's shared Axes have)
                 lim = (o[a + "max"], o[a + "min"]) if o.get(a + "invert") else (o[a + "min"], o[a + "max"])
-                for g in self._group(a):
+                for g in self._group(a) if not _PEEK[0] else ():
                     if g is not self and g._opts.get("_" + a + "fixed") and g._opts.get("_" + a + "off"):
                         # (its direction in the limits: no invert flag left to turn them again)
                         g._opts[a + "min"], g._opts[a + "max"] = lim
                         g._opts.pop(a + "invert", None)
-                if lazy:
+                if lazy and not _PEEK[0]:
                     _hold_view(self._group(a), a, lim, self)
         for a in ("x", "y"):
             # (none when the Axes' use_sticky_edges is off, as matplotlib's autoscale_view)
@@ -8016,16 +8279,17 @@ class Axes:
             o["grid"] = False
             o.pop("facecolor", None)
         o["box_aspect"], o["anchor"] = self.__dict__.get("_box_aspect"), self._anchor_xy()
-        if not self.get_frame_on():
+        if not self._framed():
             # (no background and no frame, its ticks and labels still drawn)
             o["frame_off"] = True
+        if not self._has_patch():
             o.pop("facecolor", None)
         # (a twin (twinx): drawn in its host's plot area (Figure._panels), its y axis on the right, its label read
         # upwards, its x axis and patch not shown, as matplotlib's)
         if "_twin_host" in self.__dict__:
             o["twin_host"] = True
             o["yaxis_side"], o["ylabel_rotation"] = "right", 90
-            for k in ("facecolor", "xlabel", "xminor", "xminor_seq"):
+            for k in ("xlabel", "xminor", "xminor_seq"):
                 o.pop(k, None)
         return Panel(prims, **o)
 
@@ -8529,6 +8793,8 @@ class Figure:
             if g == grid or (type(g) is GridSpec and g.get_geometry() == grid):
                 grid = g
                 break
+        if isinstance(index, int) and not 1 <= index <= nrows * ncols:
+            raise ValueError("num must be an integer with 1 <= num <= %d, not %r" % (nrows * ncols, index))
         r, c = (index - 1) // ncols, (index - 1) % ncols
         return (grid, r, r, c, c)
 
@@ -8539,6 +8805,8 @@ class Figure:
         if "figure" in kw:
             raise TypeError("add_subplot() got an unexpected keyword argument 'figure'")
         if isinstance(nrows, Axes):
+            if "_spec" not in nrows.__dict__:
+                raise ValueError("Single argument to subplot must be a three-digit integer, not %r" % (nrows,))
             return self._select(nrows)
         nrows, ncols, index = _subplot_args(nrows, ncols, index)
         cls = _projection_class(kw, "add_subplot")
@@ -8724,11 +8992,20 @@ class Figure:
 
     def _panels(self):
         # (a draw reads each Axes' view in figure order, as matplotlib's: Axes._settle)
-        for ax in self.axes:
-            ax._settle()
+        # (an Axes not shown isn't read, nor drawn: an empty panel, unless a twin is drawn in its box)
+        drawn = [self._shown(ax) or any(self._shown(t) for t in ax._twins()) for ax in self.axes]
+        for ax, d in zip(self.axes, drawn):
+            if d:
+                ax._settle()
+                ax._check_twins()
         for ax in self.axes:
             ax._apply_aspect()
-        panels = [self._placed(ax) for ax in self.axes]
+        panels = [self._placed(ax) if d else (Panel([], axes=False, exact=True), (0, 0, 1, 1))
+                  for ax, d in zip(self.axes, drawn)]
+        if self.__dict__.get("_no_faces"):
+            # (savefig(transparent=True): no Axes' background, whatever its color, as matplotlib's)
+            for p, _ in panels:
+                p.options.pop("facecolor", None)
         # (a twin (twinx) in its host's plot area: the host, before it in fig.axes, drawn first, with room on its
         # right for its twins' y axes)
         for i, ax in enumerate(self.axes):
@@ -8821,7 +9098,9 @@ class Figure:
         # (a 3-D Axes places itself, its square box from these parameters too: its _draw_rect)
         # (a figure with a colorbar placed by matplotlib's geometry: its other grid Axes placed by it too, aligned with
         # its parent as matplotlib's subplots are)
-        geometry = self._subplotpars is not None or any(getattr(a, "_cbs", None) for a in self.axes)
+        # (and one with a box aspect or an anchor set, which places its box in matplotlib's)
+        geometry = self._subplotpars is not None or any(getattr(a, "_cbs", None) or a._anchor_xy() is not None or
+                                                        a.__dict__.get("_box_aspect") is not None for a in self.axes)
         if geometry and not getattr(ax, "_cbs", None) and getattr(ax, "_cb_of", None) is None \
                 and getattr(ax, "name", None) != "3d" and not getattr(ax, "_cb_extend", None):
             from matplotlib._axes_geometry import position, _uses_grid
@@ -8861,14 +9140,15 @@ class Figure:
         then each text added with add_artist drawn (its draw(), which may place it now, the limits final) unless
         live is False."""
         k = (self.dpi if dpi is None else dpi) / 72.0
-        for ax in self.axes:
+        for ax in self._drawn_axes():
             for p in ax._prims:
                 patch = p.__dict__.get("_patch")
                 if patch is not None and hasattr(patch, "_dpi_cor"):
                     patch._dpi_cor = k
         if live:
-            for ax in self.axes:
-                for a in ax.__dict__.get("_live_artists", ()):
+            # (those of the Axes shown, in the order they are drawn in)
+            for ax in self._drawn_axes():
+                for a in sorted(ax.__dict__.get("_live_artists", ()), key=lambda a: a.get_zorder()):
                     a.draw(None)
 
     def _patch_shown(self):
@@ -8879,7 +9159,7 @@ class Figure:
     def _svg(self, background=True, grow=True, raster=False, dpi=None):
         # (grow: a legend outside the figure widens it, as a notebook's inline figure; savefig's doesn't; raster:
         # drawn for a PNG, _drawn's)
-        live = any(ax.__dict__.get("_live_artists") for ax in self.axes)
+        live = any(ax.__dict__.get("_live_artists") for ax in self._drawn_axes())
         # (with texts placed as they are drawn, the first drawing only finds the Axes' boxes: their draw() runs once,
         # in the second, as matplotlib draws each artist once a save)
         self._predraw(live=not live, dpi=dpi)
@@ -9010,7 +9290,7 @@ class Figure:
     def _recache_lines(self):
         # (a draw remakes each line's processed data, as matplotlib's recache when drawing: a coordinate set since
         # is read afresh after it)
-        for ax in self.axes:
+        for ax in self._drawn_axes():
             for p in getattr(ax, "_prims", ()):
                 if getattr(p, "_stale", None):
                     p._proc, p._stale = None, set()
@@ -9058,6 +9338,13 @@ class Figure:
         # the axes without their (white) patches
         if transparent is None:
             transparent = rcParams.get("savefig.transparent", False)
+        self._no_faces = bool(transparent)
+        try:
+            self._save(fname, format, transparent, facecolor, tight, pad_inches, dpi, metadata)
+        finally:
+            self._no_faces = False
+
+    def _save(self, fname, format, transparent, facecolor, tight, pad_inches, dpi, metadata):
         given = facecolor is not None
         if facecolor is None:
             facecolor = "none" if transparent else rcParams.get("savefig.facecolor", "auto")
@@ -9424,9 +9711,9 @@ def _axes_patches(svg, axes):
         k += 1
         out.append(svg[pos:m.end()])
         pos = m.end()
-        # (a twin's (twinx) patch not shown: its host's under both)
+        # (of twins (twinx) the lowest one's patch, under both)
         # (nor one with frameon off, or with a background color of its own, drawn by its panel, 'none' included)
-        if ax is not None and ax._opts.get("axes", True) and "_twin_host" not in ax.__dict__ and ax.get_frame_on() \
+        if ax is not None and ax._opts.get("axes", True) and ax._has_patch() \
                 and "_facecolor_rgba" not in ax.__dict__:
             x, y, w, h = m.group(1).split()
             out.append('<rect x="%s" y="%s" width="%s" height="%s" fill="#ffffff" stroke="none"/>' % (x, y, w, h))
@@ -9790,18 +10077,18 @@ def subplots(nrows=1, ncols=1, figsize=None, sharex=False, sharey=False, squeeze
                  **({"edgecolor": kw.pop("edgecolor")} if kw.get("edgecolor") is not None else {}))
     # (subplot_kw: each Axes a 3-D one for projection='3d', with that Axes' other options)
     proj = dict(kw.get("subplot_kw") or {})
-    rows = [[fig.add_subplot(nrows, ncols, r * ncols + c + 1, **proj) for c in builtin_range(ncols)] for r in builtin_range(nrows)]
-    # (shared as matplotlib's: each Axes joins the first of its row, column
-    # or grid; and the tick labels a shared axis repeats are left to the
-    # bottom row and the first column, its label_outer)
-    lead = {"all": lambda r, c: rows[0][0], "row": lambda r, c: rows[r][0], "col": lambda r, c: rows[0][c]}
+    # (shared as matplotlib's: each Axes made sharing with the first of its row, column or grid (None for that one);
+    # and the tick labels a shared axis repeats are left to the bottom row and the first column, its label_outer)
+    rows = [[] for _ in builtin_range(nrows)]
+    lead = {"all": lambda r, c: rows[0][0] if r or c else None, "row": lambda r, c: rows[r][0] if c else None,
+            "col": lambda r, c: rows[0][c] if r else None, "none": lambda r, c: None}
+    for r in builtin_range(nrows):
+        for c in builtin_range(ncols):
+            proj["sharex"], proj["sharey"] = lead[sharex](r, c), lead[sharey](r, c)
+            rows[r].append(fig.add_subplot(nrows, ncols, r * ncols + c + 1, **proj))
     for r in builtin_range(nrows):
         for c in builtin_range(ncols):
             ax = rows[r][c]
-            if sharex != "none" and lead[sharex](r, c) is not ax:
-                ax.sharex(lead[sharex](r, c))
-            if sharey != "none" and lead[sharey](r, c) is not ax:
-                ax.sharey(lead[sharey](r, c))
             if sharex in ("all", "col") and r < nrows - 1:
                 ax._opts["xtick_labels"] = False
             if sharey in ("all", "row") and c > 0:
@@ -9876,8 +10163,6 @@ def _axes_options(ax, kw):
             ax._view0 = tuple(d if v is None else v for v, d in zip(view, ax._view0))
             ax.view_init()
     ax.set(**rest)
-    if not flat and any(a + "bound" in rest for a in ("x", "y", "z")):
-        ax.autoscale_view()  # (as matplotlib's Axes3D ends: bounds leave autoscaling on, so they go)
 
 
 def _projection_class(kw, where):

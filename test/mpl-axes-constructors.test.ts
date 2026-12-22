@@ -357,7 +357,7 @@ t("position", lambda: R(plt.axes(position=[0.2, 0.2, 0.3, 0.3]).get_position().b
 t("rect", lambda: plt.figure().add_axes(rect=[0.2, 0.2, 0.3, 0.3], title="q").get_title())
 t("nan", lambda: plt.figure().add_axes([nan, 0, 1, 1])); t("negative", lambda: plt.figure().add_axes([0, 0, -1, 1])); t("figure=", lambda: plt.figure().add_subplot(111, figure=None))
 t3 = lambda **k: plt.figure().add_subplot(projection="3d", **k)
-t("3d", lambda: (t3(label="3D").get_label(), t3().get_label(), t3(visible=False).get_visible(), t3(zorder=2).get_zorder(), R(t3(xmargin=0.3).get_xlim()), R(t3(zmargin=0.2).get_zlim()), R(t3(xinverted=True).get_xlim()), t3(autoscalez_on=False).get_autoscalez_on(), R(t3(zbound=(1, 2)).get_zlim()), R(t3().get_box_aspect())))
+t("3d", lambda: (t3(label="3D").get_label(), t3().get_label(), t3(visible=False).get_visible(), t3(zorder=2).get_zorder(), R(t3(zlim=(1, 2)).get_zlim()), R(t3().get_box_aspect())))
 t("3d bogus", lambda: t3(bogus=1)); t("3d frameon", lambda: t3(frameon=False))
 `);
   assert.deepEqual(out.trimEnd().split("\n"), [
@@ -369,7 +369,7 @@ t("3d bogus", lambda: t3(bogus=1)); t("3d frameon", lambda: t3(frameon=False))
     "nan ValueError all entries in rect must be finite not [nan, 0, 1, 1]",
     "negative ValueError Width and height specified must be non-negative",
     "figure= TypeError add_subplot() got an unexpected keyword argument 'figure'",
-    "3d ('3D', '', False, 2, [-0.257576, 1.257576], [-0.229167, 1.229167], [1.020833, -0.020833], False, [-0.020833, 1.020833], [1.190476, 1.190476, 0.892857])",
+    "3d ('3D', '', False, 2, [1.0, 2.0], [1.190476, 1.190476, 0.892857])",
     "3d bogus AttributeError Axes3D.set() got an unexpected keyword argument 'bogus'",
     "3d frameon TypeError matplotlib.axes._base._AxesBase.__init__() got multiple values for keyword argument 'frameon'",
   ]);

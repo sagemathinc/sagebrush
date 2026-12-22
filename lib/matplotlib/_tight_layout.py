@@ -361,8 +361,10 @@ def tight_layout(fig, pad=1.08, h_pad=None, w_pad=None, rect=None):
     axes = [ax for ax in fig.axes if getattr(ax, "_cb_of", None) is None]
     if any(getattr(ax, "_cbs", None) or getattr(ax, "_cb_of", None) is not None for ax in fig.axes):
         return
-    grid = [ax for ax in axes if _uses_grid(ax)]
-    others = [ax for ax in axes if not _uses_grid(ax)]
+    # (a subplot given a position is still one: the room it and its labels take past its cell is
+    # measured, as matplotlib's, and then it is put back in the cell)
+    grid = [ax for ax in axes if _uses_grid(ax, bounds=False)]
+    others = [ax for ax in axes if not _uses_grid(ax, bounds=False)]
     if any(getattr(ax, "_bounds", None) is None for ax in others):
         return  # (a GridSpec's Axes)
     if others:
@@ -383,12 +385,12 @@ def tight_layout(fig, pad=1.08, h_pad=None, w_pad=None, rect=None):
             warnings.warn("tight_layout not applied: number of %s in subplot specifications must be multiples of one "
                           "another." % ("rows" if rows % nr else "columns"), UserWarning, stacklevel=3)
             return
-        x, y, w, h = ax._rect
+        x, y, w, h = ax._rect if getattr(ax, "_bounds", None) is None else ax._grid_cell[0]
         r0, c0 = min(nr - 1, int(round(y * nr))), min(nc - 1, int(round(x * nc)))
         key = (nr, nc, r0, c0)
         dr, dc = rows // nr, cols // nc
         if key not in cells:
-            cb = _cell(ax)
+            cb = _cell(ax, bounds=False)
             cells[key] = [(r0 * dr, (r0 + 1) * dr), (c0 * dc, (c0 + 1) * dc), (cb.x0, cb.y0, cb.x1, cb.y1), []]
         if ax.get_visible():  # (an Axes not visible takes no room, as matplotlib's)
             cells[key][3].append(axes_tight_bbox(_layout_input(ax, dpi), dpi))
