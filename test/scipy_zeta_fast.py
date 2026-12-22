@@ -108,6 +108,8 @@ for dtype in (np.float32, np.float64):
 # mpmath, 50 digits. polygamma(1, q) = zeta(2, q).
 assert float(sc.polygamma(1, 0.5)) == 4.934802200544679
 assert sc.polygamma(1, [0.5, 2.]).tolist() == [4.934802200544679, 0.6449340668482264]
+# n = 0 (psi) beside another order; psi(2) = 1 - Euler's constant.
+assert np.allclose(sc.polygamma([0, 1], 2.), [0.42278433509846713, 0.6449340668482264], rtol=1e-15, atol=0)
 # A Python int with a boolean is a default integer first, as in SciPy.
 for args in [(np.array([True]), 2), (2, np.array([True])), (True, 2), (2, np.bool_(True))]:
     assert sc.zeta(*args).dtype == np.float64

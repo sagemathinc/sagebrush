@@ -370,7 +370,10 @@ def polygamma(n, x):
     n, x = np.asarray(n), np.asarray(x)
     with np.errstate(invalid="ignore"):
         fac2 = (-1.0) ** (n + 1) * gamma(n + 1.0) * zeta(n + 1, x)
-    return np.where(n == 0, psi(x), fac2)
+    # (psi is a Python loop, so only for a call that has an n = 0; its dtype
+    # is never wider than fac2's)
+    zero = n == 0
+    return np.where(zero, psi(x) if zero.any() else fac2, fac2)
 
 
 # ------------------------------------------------------------------ zeta, beta, incomplete gamma
