@@ -166,3 +166,22 @@ m[-2147483647.5, 1]
 #-- mi-error-truncated-past-extent
 m <- matrix(1:6, 2)
 m[2147483647.5, 1]
+#-- mi-named-scalar
+m <- matrix(1:4, 2, dimnames = list(rows = c("a", "b"), cols = c("x", "y")))
+m[1, 2]
+m["b", "x"]
+m[1, 2, drop = FALSE]
+names(dimnames(m[1, 2, drop = FALSE]))
+#-- mi-named-bounds
+m <- matrix(1:4, 2, dimnames = list(rows = c("a", "b"), cols = c("x", "y")))
+m[3, 1]
+#-- mi-named-parts
+m <- matrix(1:6, 2, dimnames = list(rows = c("a", "b"), cols = c("x", "y", "z")))
+m[1, ]
+m[, 2]
+m[-1, c(3, 1)]
+m[c(TRUE, NA), ]
+m[integer(0), ]
+h <- matrix(1:6, 2, dimnames = list(rows = c("a", "b"), NULL))
+h[2, , drop = FALSE]
+h[, 1]

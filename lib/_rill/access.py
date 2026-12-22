@@ -275,7 +275,7 @@ def _matrix_index(x, subscripts, call):
         raise RError("incorrect number of dimensions", call)
     i, j = subs
     nr, nc = dims(x)
-    rn, cn = dimnames(x)
+    rn, cn = dimnames(x, named=True)  # (the result keeps those names itself, below)
     has_dn = x.attrs.get("dimnames") is not None
     # (the whole peak, before any position is computed: neither subscript takes more positions than its bound, read
     # without allocating, and the result and its dimnames are as long; the margin covers a position's own integer

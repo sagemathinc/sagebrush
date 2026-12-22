@@ -191,6 +191,24 @@
    "status": 1,
    "stderr": "Error in m[2147483647.5, 1] : subscript out of bounds\nExecution halted\n",
    "stdout": ""
+  },
+  {
+   "id": "mi-named-scalar",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 3\n[1] 2\n    cols\nrows y\n   a 3\n[1] \"rows\" \"cols\"\n"
+  },
+  {
+   "id": "mi-named-bounds",
+   "status": 1,
+   "stderr": "Error in m[3, 1] : subscript out of bounds\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "mi-named-parts",
+   "status": 0,
+   "stderr": "",
+   "stdout": "x y z \n1 3 5 \na b \n3 4 \nz x \n6 2 \n      cols\nrows    x  y  z\n  a     1  3  5\n  <NA> NA NA NA\n      cols\nrows   x y z\n    \nrows [,1] [,2] [,3]\n   b    2    4    6\na b \n1 2 \n"
   }
  ],
  "file": "rill-tests/mat/test_10.R",
