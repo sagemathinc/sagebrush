@@ -1,0 +1,143 @@
+// ci: checks.3 order=138 runner=bun
+// The site's /deploys.json from the share database (web/deploys-db.ts), and what fills it after a deploy
+// (web/cloud/deploy/site-changes.mjs), on a real SQLite with the migration's own tables; GitHub and D1 are local fakes.
+//   bun web/test-deploys-db.mjs
+import { Database } from "bun:sqlite";
+import { readFileSync } from "node:fs";
+import { handleDeploys } from "./deploys-db.ts";
+import { parseDeploys } from "./deploys.ts";
+import { handleChanges } from "./changes.ts";
+import { between, landed, makeD1, notesOf, sync } from "./cloud/deploy/site-changes.mjs";
+import { readNotes } from "../scripts/change-notes/prepare.mjs";
+
+let checks = 0;
+const fails = [];
+const ok = (c, what) => { checks++; if (!c) { fails.push(what); console.log("FAIL " + what); } };
+const throws = async (f, re, what) => { let m = "nothing thrown"; try { await f(); } catch (e) { m = e.message; } ok(re.test(m), `${what}: ${m}`); };
+const sha = (x) => String(x).padStart(40, "0");
+
+const SQL = readFileSync(new URL("./share/migrations/0023_site_changes.sql", import.meta.url), "utf8");
+function database(migrated = true) {
+  const raw = new Database(":memory:");
+  if (migrated) raw.exec(SQL);
+  let reads = 0;
+  const all = (sql, v) => { reads++; const s = raw.prepare(sql); return v.length ? s.all(...v) : s.all(); };
+  const stmt = (sql, v = []) => ({ bind: (...x) => stmt(sql, x), all: async () => ({ results: all(sql, v) }) });
+  return { raw, q: async (sql, v = []) => all(sql, v), db: { prepare: (sql) => stmt(sql) }, reads: () => reads };
+}
+
+// commits: master M0 <- M1 (pull request 11, merged) <- M2 (a batch of 12 and 13, squashed) <- M3 (14, squashed) <- M4 (pins)
+// (each at its own time, the commits of a branch well before their batch lands)
+let clock = 0;
+const c = (id, message, ...parents) => ({ sha: sha(id), parents: parents.map((p) => ({ sha: sha(p) })), commit: { message, committer: { date: `2026-12-20T10:${String(clock++).padStart(2, "0")}:00Z` } } });
+const COMMITS = [
+  c("a1", "Work on #99 (#98)", 100), c(101, "Merge pull request #11 from sagemathinc/some-branch\n\nTitle (#97)", 100, "a1"),
+  c("b1", "One thing (#12)", 101), c("b2", "Another (#13)", "b1"), c("b3", "Merge master into the batch", "b2", 101), c(102, "Merge pull request #50 from sagemathinc/batch/auto-1", 101, "b3"),
+  c(103, "A squash (#14)\n\nSee (#96)", 102), c(104, "Merge pull request #51 from sagemathinc/pins/x", 103, 103), c(105, "A direct commit, see #95", 104),
+  c("d1", "Older base (#15)", 102), c("d2", "Merge pull request #16", "d1"), c("d3", "Merge pull request #17: a title", "d2"), c(106, "Merge pull request #52 from sagemathinc/batch/auto-2", 105, "d3")];
+const got = landed(COMMITS, sha(106)), when = (id) => new Date(COMMITS.find((x) => x.sha === sha(id)).commit.committer.date).toISOString();
+ok([...got].sort((a, b) => a.number - b.number).map((x) => x.number + "@" + x.merged_at).join() === [[11, 101], [12, 102], [13, 102], [14, 103], [15, 106], [16, 106], [17, 106]].map(([n, id]) => n + "@" + when(id)).join() && got[0].merged_at === when(106) && got.at(-1).number === 11, "each at the time its own batch landed, newest first, what a batch was based on not taken for its content: " + JSON.stringify(got));
+ok(landed(COMMITS, sha(105)).map((x) => x.number).sort().join() === "11,12,13,14", "the pull requests that landed: batches followed, not listed; a branch's own commits and mentions left out: " + JSON.stringify(got));
+ok(landed(COMMITS, sha(999)).length === 0, "a head outside the range: none");
+
+const rec = (id, run, core, n, extra = {}) => ({ id, created_at: `2026-12-20T1${id}:00:00Z`, creator: { login: "github-actions[bot]" }, payload: { run_id: String(run), core: sha(core), n, ...extra } });
+function github({ records, states = {}, total = null, status = "ahead" }) {
+  const asked = [];
+  const gh = {
+    asked,
+    get: async (p) => {
+      asked.push(p);
+      const st = /deployments\/(\d+)\/statuses/.exec(p);
+      if (st) return [{ state: states[st[1]] ?? "success" }];
+      const m = /compare\/([0-9a-f]+)\.\.\.([0-9a-f]+)\?per_page=100&page=(\d+)/.exec(p);
+      if (!m) throw new Error("unexpected " + p);
+      const upto = (h) => { const s = new Set(); const go = (x) => { const k = COMMITS.find((y) => y.sha === x); if (k && !s.has(x)) { s.add(x); k.parents.forEach((q) => go(q.sha)); } }; go(h); return s; };
+      const a = upto(m[1]), b = upto(m[2]), only = COMMITS.filter((x) => b.has(x.sha) && !a.has(x.sha));
+      if (!only.length) return { status: "behind", commits: [], total_commits: 0 };
+      const size = 2, k = Number(m[3]);
+      return { status, commits: only.slice((k - 1) * size, k * size), total_commits: total ?? only.length };
+    },
+    list: async (p) => { asked.push(p); return { items: [...records].reverse(), complete: true }; },
+  };
+  return gh;
+}
+const quiet = () => {};
+// (as the workflow hands them over: prepared, written, read back)
+const prepared = (text, hidden = []) => notesOf(JSON.stringify({ format: "sagebrush-notes-1", notes: readNotes(text, new Set(hidden)).notes }));
+const note = (pr, more = {}) => ({ pr, headline: `Change ${pr} for plots`, summary: "It draws faster.", tags: ["plotting"], audience: "user", source: "model", usage: { input_tokens: 5 }, merge_sha: "secret-ish", refused: ["x"], ...more });
+const lines = (...xs) => xs.map((x) => (typeof x === "string" ? x : JSON.stringify(x))).join("\n") + "\n";
+
+{
+  const t = database();
+  const records = [rec(1, 900, 100, 1), rec(2, 901, 102, 2), rec(3, 902, 103, 3), { ...rec(4, 903, 103, 3), payload: { run_id: "903", core: sha(103), reason: "stopped" } }, rec(5, 904, 105, 4), { ...rec(6, 905, 105, 9), creator: { login: "someone" } }];
+  const gh = github({ records, states: { 1: "inactive", 2: "inactive", 3: "failure" } });
+  const r = await sync({ gh, repo: "o/r", mode: "dev", q: t.q, log: quiet, notes: prepared(lines(note(11), note(12), note(13), note(14, { summary: "Reviewed by Codex." }), "not json", { pr: 15, headline: "Update", summary: "", tags: ["internal"], audience: "internal", source: "fallback" }), [13]) });
+  ok(r.deploys === 3 && r.notes === 3 && r.removed === 0, "the past filled in, deploys GitHub has since made inactive too; the failed deploy, the stop and another's record left out; a labelled, a gated and a broken note refused: " + JSON.stringify(r));
+  const res = await handleDeploys(new Request("https://x/deploys.json"), t.db);
+  const file = await res.json(), d = parseDeploys(file);
+  ok(res.status === 200 && file.deploys.length === 3 && d.length === 3 && d.map((x) => x.n).join() === "4,2,1", "/deploys.json is in the page's own format, newest first: " + JSON.stringify(d?.map((x) => x.n)));
+  ok(d[0].prs.map((p) => p.number).join() === "14" && d[1].prs.map((p) => p.number).join() === "13,12,11" && d[2].prs.length === 0 && d[2].previous_core === null && d[0].previous_core === sha(102), "each deploy's changes since the deploy before it that succeeded");
+  ok(d[0].prs[0].note === null && d[1].prs[0].note === null && d[1].prs[1].note.headline === "Change 12 for plots" && d[0].run === "https://github.com/sagemathinc/sagebrush/actions/runs/904", "a note where there is one, none for the refused and the labelled");
+  ok(!/usage|secret-ish|refused|source/.test(JSON.stringify(file)), "nothing of the generator's own is public");
+  const brief = await (await handleDeploys(new Request("https://x/deploys.json?brief=1"), t.db)).json();
+  ok(brief.deploys.map((x) => x.n).join() === "4,2,1" && brief.deploys.every((x) => x.prs.length === 0) && parseDeploys(brief).length === 3, "?brief=1: every deploy, without its changes");
+  const page = await (await handleChanges(new Request("https://x/changes"), () => handleDeploys(new Request("https://x/deploys.json"), t.db))).text();
+  ok(page.includes("Change 12 for plots") && page.includes("Description coming"), "/changes shows them");
+  const reads = t.reads();
+  await handleDeploys(new Request("https://x/deploys.json"), t.db); await handleDeploys(new Request("https://x/deploys.json?brief=1"), t.db);
+  ok(t.reads() === reads, "asked again within the minute: the database isn't");
+  await handleDeploys(new Request("https://x/deploys.json"), t.db, Date.now() + 61_000);
+  ok(t.reads() > reads, "a minute later it is");
+  const before = gh.asked.length;
+  const again = await sync({ gh, repo: "o/r", mode: "dev", q: t.q, log: quiet, notes: prepared(lines(note(12, { headline: "Plots, faster" }))) });
+  ok(again.deploys === 0 && again.removed === 2 && t.raw.prepare("SELECT headline FROM change_notes").all().map((x) => x.headline).join() === "Plots, faster" && !gh.asked.slice(before).some((p) => p.includes("compare")), "run again: no deploy twice, a changed note changed, those gone from the file removed");
+  for (const [text, what] of [["", "an empty file"], ['{"format":"sagebrush-notes-1","notes":[]}', "a file without notes"], [JSON.stringify({ format: "sagebrush-notes-1", notes: [{ ...note(1), number: 1 }] }), "a field more than the five"]]) await throws(async () => notesOf(text), /stay as they are/, `${what} is refused`);
+  ok(t.raw.prepare("SELECT count(*) AS k FROM change_notes").get().k === 1, "and the notes are still there");
+}
+{
+  const t = database(false), bare = database(false);
+  const r = await sync({ gh: github({ records: [rec(1, 900, 100, 1)] }), repo: "o/r", mode: "dev", q: t.q, log: quiet });
+  ok(r.deploys === 0, "a database not migrated yet: nothing written, no error");
+  ok((await handleDeploys(new Request("https://x/deploys.json"), t.db)).status === 503 && (await handleDeploys(new Request("https://x/deploys.json"), undefined)).status === 404, "without the tables: a 503; without a database: a 404");
+  t.raw.exec(SQL); t.raw.exec(`INSERT INTO site_deploys VALUES (1,'1','dev',5,'${sha(1)}',NULL,1,'[null]'), (2,'2','dev',6,'${sha(2)}',NULL,2,'[]')`);
+  const mended = await handleDeploys(new Request("https://x/deploys.json"), t.db);
+  ok(mended.status === 200 && (await mended.json()).deploys.map((x) => x.n).join() === "2", "a failure isn't kept: answered once the database can; a row that can't be read left out alone");
+  ok((await handleDeploys(new Request("https://x/deploys.json"), database().db)).status === 404, "without a deploy: a 404");
+  ok((await handleChanges(new Request("https://x/changes"), () => handleDeploys(new Request("https://x/deploys.json"), t.db))).status === 200, "and /changes still answers");
+  ok((await handleDeploys(new Request("https://x/deploys.json", { method: "POST" }), t.db)) === null && (await handleDeploys(new Request("https://x/other"), t.db)) === null, "no other request is answered");
+  const head = await handleDeploys(new Request("https://x/deploys.json", { method: "HEAD" }), bare.db);
+  ok(head.status === 503 && (await head.text()) === "", "HEAD: no body");
+}
+{
+  const t = database(), records = [rec(1, 900, 100, 1), rec(2, 901, 102, 2)];
+  await throws(() => sync({ gh: github({ records, status: "diverged" }), repo: "o/r", mode: "dev", q: t.q, log: quiet }), /aren't one line/, "commits that don't follow the deploy before");
+  ok(t.raw.prepare("SELECT run_id FROM site_deploys").all().map((x) => x.run_id).join() === "900", "that deploy isn't written, the one before it is");
+  await throws(() => sync({ gh: github({ records, total: 7 }), repo: "o/r", mode: "dev", q: t.q, log: quiet }), /of 7 commits read/, "a list of commits not read to its end");
+  const short = github({ records }); short.list = async () => ({ items: records, complete: false });
+  await throws(() => sync({ gh: short, repo: "o/r", mode: "dev", q: t.q, log: quiet }), /weren't read to their end/, "deploy records not read to their end");
+  ok((await sync({ gh: github({ records }), repo: "o/r", mode: "dev", q: t.q, log: quiet })).deploys === 1, "the next good run makes it up");
+  // (a run made again has a second record; a record whose success is only seen later changes the list after it)
+  const u = database(), late = [rec(1, 900, 100, 1), rec(2, 901, 102, 2), rec(3, 902, 103, 3), rec(4, 900, 105, 4)], seen = () => u.raw.prepare("SELECT id, previous_core p, prs FROM site_deploys ORDER BY at_ms").all().map((r) => `${r.id}:${r.p ? Number(r.p) : "-"}:${JSON.parse(r.prs).map((x) => x.number).sort().join("+")}`).join(" ");
+  await sync({ gh: github({ records: late, states: { 2: "in_progress" } }), repo: "o/r", mode: "dev", q: u.q, log: quiet });
+  ok(seen() === "1:-: 3:100:11+12+13+14 4:103:", "each record a deploy of its own, one not yet a success left out: " + seen());
+  await sync({ gh: github({ records: late }), repo: "o/r", mode: "dev", q: u.q, log: quiet });
+  ok(seen() === "1:-: 2:100:11+12+13 3:102:14 4:103:", "seen later, it takes its changes back from the deploy after it: " + seen());
+  ok((await between(github({ records }), "o/r", sha(105), sha(102))).length === 0, "an older commit deployed again brings nothing");
+}
+ok(readNotes(lines(note(1), note(1, { headline: "See @someone" }))).notes.length === 0, "a refused later line takes an earlier one back");
+ok(readNotes(lines({ pr: 2, headline: "Update", summary: "", tags: ["internal"], audience: "internal", source: "model" })).notes.length === 0, "an empty summary from a model is refused here too");
+{
+  const t = database();
+  for (const [v, what] of [[["1; x", "dev", 1, sha(1), null, 1, "[]"], "a run id"], [["1", "test", 1, sha(1), null, 1, "[]"], "an env"], [["1", "dev", 1, "abc", null, 1, "[]"], "a commit"], [["1", "dev", 1, sha(1), null, 0, "[]"], "a release"], [["1", "dev", 1, sha(1), null, 1, "{"], "the pull requests"]]) {
+    let threw = false;
+    try { t.raw.prepare("INSERT INTO site_deploys VALUES (?,?,?,?,?,?,?,?)").run(1, ...v); } catch { threw = true; }
+    ok(threw, `the table refuses a row with ${what} that isn't one`);
+  }
+}
+{
+  const q = makeD1({ account: "a", id: "d", token: "tok-value", fetch: async () => new Response(JSON.stringify({ success: false, errors: [{ code: 7500, message: "tok-value leaked" }] }), { status: 400 }) });
+  await throws(() => q("SELECT 1"), /^D1 answered 400 \(codes 7500\)$/, "a D1 error says its status and code only");
+}
+
+console.log(fails.length ? `FAIL: ${fails.length} of ${checks} checks` : `ok: ${checks} checks`);
+process.exit(fails.length ? 1 : 0);

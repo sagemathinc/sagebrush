@@ -153,7 +153,7 @@ const fakeEl = () => {
   return e;
 };
 const files = (body, status = 200) => async (url, init) => {
-  if (url !== "/deploys.json" || init?.cache !== "no-store") throw new Error("unexpected request " + url);
+  if (url !== "/deploys.json?brief=1" || init?.cache !== "no-store") throw new Error("unexpected request " + url);
   return new Response(JSON.stringify(body), { status });
 };
 e = fakeEl();

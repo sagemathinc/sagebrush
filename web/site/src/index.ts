@@ -5,6 +5,7 @@ import { syncScheduled, type Env as SyncSiteEnv } from "../../sync/server.ts";
 import * as BUILD_ID from "./build-id.ts";
 import { handleVersion } from "../../version.ts";
 import { handleChanges } from "../../changes.ts";
+import { handleDeploys } from "../../deploys-db.ts";
 import { handleGhPage, handleSharePage } from "./preview.ts";
 
 // Static assets are served before this runs (the atlas isn't served: its pages and data come back later through
@@ -17,8 +18,10 @@ export default {
     // (which build this is, for the stamp the site's pages show: web/version.ts; a build with no release answers nothing)
     const version = handleVersion(request, BUILD_ID);
     if (version) return version;
-    // ("What changed": the deploys, from the site's /deploys.json, as a page: web/changes.ts)
-    const changes = await handleChanges(request, () => (env as any).ASSETS.fetch(new Request(new URL("/deploys.json", request.url))));
+    // (the site's deploys, from the share database: web/deploys-db.ts; and "What changed", the same as a page: web/changes.ts)
+    const deploys = await handleDeploys(request, (env as ShareEnv).SHARE_DB);
+    if (deploys) return deploys;
+    const changes = await handleChanges(request, () => handleDeploys(new Request(new URL("/deploys.json", request.url)), (env as ShareEnv).SHARE_DB));
     if (changes) return changes;
     const shared = await handleShare(request, env as ShareEnv, ctx);
     if (shared) return shared;

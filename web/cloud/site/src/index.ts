@@ -6,6 +6,7 @@ import { BUILD } from "./build-id.ts";
 import * as BUILD_ID from "./build-id.ts";
 import { handleVersion } from "../../../version.ts";
 import { handleChanges } from "../../../changes.ts";
+import { handleDeploys } from "../../../deploys-db.ts";
 import { setServed } from "../../sync/floors.ts";
 
 // (the release this Worker serves (force-reload r7.2 §1; cloud PR A census r3 §5): build-release.sh appends
@@ -41,8 +42,10 @@ export default {
     // build-release.sh appends; first, before the admin page and every other route)
     const version = handleVersion(request, BUILD_ID);
     if (version) return version;
-    // ("What changed": the deploys, from the site's /deploys.json, as a page: web/changes.ts)
-    const changes = await handleChanges(request, () => (env as any).ASSETS.fetch(new Request(new URL("/deploys.json", request.url))));
+    // (the site's deploys, from the share database: web/deploys-db.ts; and "What changed", the same as a page: web/changes.ts)
+    const deploys = await handleDeploys(request, (env as any).SHARE_DB);
+    if (deploys) return deploys;
+    const changes = await handleChanges(request, () => handleDeploys(new Request(new URL("/deploys.json", request.url)), (env as any).SHARE_DB));
     if (changes) return changes;
     const admin = await handleAdmin(request, env as AdminEnv, ctx, { build: BUILD });
     if (admin) return admin;
