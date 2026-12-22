@@ -197,6 +197,8 @@ export class PatchHistory {
   }
   /** The patches, for sending elsewhere (CoCalc). */
   patches() { return this.session?.history() ?? []; }
+  /** The versions in `ids` (a Set) are in the project too (CoCalc). */
+  saved(ids) { this.store.saved?.(ids); }
   /** Forget every version. */
   async clear() {
     this.nextGen();
