@@ -44,12 +44,16 @@ fn main() {
             let t = std::time::Instant::now();
             let v = l_values(&an, n, None, &s, k, prec);
             let ms = t.elapsed().as_secs_f64() * 1e3;
-            // and once more with the root number known and the check skipped
+            // checked again (the tables warm), then with the root number known
+            // and the check skipped
+            let t = std::time::Instant::now();
+            let _ = l_values(&an, n, None, &s, k, prec);
+            let ms_w = t.elapsed().as_secs_f64() * 1e3;
             let t = std::time::Instant::now();
             let u = l_values_checked(&an, n, Some(if an_n == 1 && n != 5077 && n != 37 { 1 } else { -1 }), &s, k, prec, false);
             let ms2 = t.elapsed().as_secs_f64() * 1e3;
             match (v, u) {
-                (Ok(v), Ok(_)) => println!("{:7} s={}+{}i k={} prec={}: {:8.1} ms checked, {:8.1} ms unchecked  wp {}  L^(k) {}", name, re, im, k, prec, ms, ms2, v.wp, v.derivs[k]),
+                (Ok(v), Ok(_)) => println!("{:7} s={}+{}i k={} prec={}: {:7.1} ms checked cold, {:7.1} warm, {:7.1} unchecked  wp {}  L^(k) {}", name, re, im, k, prec, ms, ms_w, ms2, v.wp, v.derivs[k]),
                 (v, u) => println!("{:7} s={}+{}i k={} prec={}: {:?} {:?}", name, re, im, k, prec, v.err(), u.err()),
             }
         }

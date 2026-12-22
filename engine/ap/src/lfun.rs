@@ -676,13 +676,14 @@ struct Powers<T: FNum> {
 }
 
 thread_local! {
-    static POWERS: std::cell::RefCell<Option<std::rc::Rc<dyn std::any::Any>>> = const { std::cell::RefCell::new(None) };
+    static POWERS: std::cell::RefCell<Vec<std::rc::Rc<dyn std::any::Any>>> = const { std::cell::RefCell::new(Vec::new()) };
 }
 
 fn powers<T: FNum>(s0: &CBall, m: usize, wp: u64) -> Option<std::rc::Rc<Powers<T>>> {
     let key = (format!("{:?}", s0.re.mid()), format!("{:?}", s0.im.mid()));
-    // (one table, of the last width used: a different width rebuilds it)
-    if let Some(p) = POWERS.with(|c| c.borrow().clone()).and_then(|a| a.downcast::<Powers<T>>().ok()) {
+    // (one table per width, for the last s0 used with it)
+    let found = POWERS.with(|c| c.borrow().iter().find_map(|a| a.clone().downcast::<Powers<T>>().ok()));
+    if let Some(p) = found {
         if p.key == key && p.wp >= wp && p.lg.len() > m {
             return Some(p);
         }
@@ -717,7 +718,11 @@ fn powers<T: FNum>(s0: &CBall, m: usize, wp: u64) -> Option<std::rc::Rc<Powers<T
         }
     }
     let t = std::rc::Rc::new(Powers { key, wp, lg, pw, pwi });
-    POWERS.with(|c| *c.borrow_mut() = Some(t.clone() as std::rc::Rc<dyn std::any::Any>));
+    POWERS.with(|c| {
+        let mut v = c.borrow_mut();
+        v.retain(|a| !a.is::<Powers<T>>());
+        v.push(t.clone() as std::rc::Rc<dyn std::any::Any>);
+    });
     Some(t)
 }
 
@@ -909,6 +914,7 @@ pub fn l_values(an: &[i64], n: u64, eps: Option<i32>, s0: &CBall, k: usize, prec
 
 pub fn l_values_checked(an: &[i64], n: u64, eps: Option<i32>, s0: &CBall, k: usize, prec: u64, check: bool) -> Result<LValues, LfunError> {
     let check = check || eps.is_none();
+    let check_was_on = check;
     let prec = prec.clamp(16, 4096);
     let t1 = Ball::one();
     let t2 = Ball::exact(BigInt::from(9), -3);
@@ -916,13 +922,40 @@ pub fn l_values_checked(an: &[i64], n: u64, eps: Option<i32>, s0: &CBall, k: usi
     let mut wp = prec + 16 + 3 * k as u64;
     for _rung in 0..3 {
         let (p1, q1) = lambda_parts(an, n, s0, k, &t1, wp).map_err(LfunError::NeedTerms)?.ok_or(LfunError::Unsupported)?;
-        let (p2, q2) = if check {
-            lambda_parts(an, n, s0, k, &t2, wp).map_err(LfunError::NeedTerms)?.ok_or(LfunError::Unsupported)?
-        } else {
-            (p1.clone(), q1.clone())
-        };
         let lam = |p: &Jet, q: &Jet, e: i32| if e == 1 { jadd(p, q, wp) } else { jsub(p, q, wp) };
-        let ok = |e: i32| agree(&lam(&p1, &q1, e), &lam(&p2, &q2, e));
+        // Dokchitser's check: Lambda(s0) again with t = 9/8.  A wrong
+        // conductor, coefficients or root number moves it by about |Lambda|
+        // itself, so a low-precision value at e^0 decides it (rigorously: the
+        // balls either overlap or not); only when that leaves both root
+        // numbers open does the check run at full precision on every
+        // coefficient.
+        let low = (prec.min(48) + 16, true);
+        let mut level = if check { Some(low) } else { None };
+        let (p2, q2, cwp, full) = loop {
+            match level {
+                None => break (p1.clone(), q1.clone(), wp, true),
+                Some((cwp, true)) => {
+                    let (p2, q2) = lambda_parts(an, n, s0, 0, &t2, cwp).map_err(LfunError::NeedTerms)?.ok_or(LfunError::Unsupported)?;
+                    let ok0 = |e: i32| lam(&p1[..1].to_vec(), &q1[..1].to_vec(), e)[0].overlaps(&lam(&p2, &q2, e)[0]);
+                    let open = match eps {
+                        Some(_) => false,
+                        None => ok0(1) && ok0(-1),
+                    };
+                    if open {
+                        level = Some((wp, false));
+                        continue;
+                    }
+                    break (p2, q2, cwp, false);
+                }
+                Some((_, false)) => {
+                    let (p2, q2) = lambda_parts(an, n, s0, k, &t2, wp).map_err(LfunError::NeedTerms)?.ok_or(LfunError::Unsupported)?;
+                    break (p2, q2, wp, true);
+                }
+            }
+        };
+        let _ = cwp;
+        // (the low-precision check compares e^0 only)
+        let ok = |e: i32| if full { agree(&lam(&p1, &q1, e), &lam(&p2, &q2, e)) } else { lam(&p1[..1].to_vec(), &q1[..1].to_vec(), e)[0].overlaps(&lam(&p2, &q2, e)[0]) };
         let e = match eps {
             Some(e) if e == 1 || e == -1 => {
                 if !ok(e) {
@@ -942,6 +975,7 @@ pub fn l_values_checked(an: &[i64], n: u64, eps: Option<i32>, s0: &CBall, k: usi
             },
         };
         let check = lam(&p1, &q1, e).iter().zip(&lam(&p2, &q2, e)).map(|(a, b)| a.sub(b, wp).upper_abs()).fold(Mag::ZERO, Mag::max);
+        let check = if check_was_on { check } else { Mag::ZERO };
         let lam = lam(&p1, &q1, e);
         let len = k + 1;
         let a_ = Ball::from_i64(n as i64).sqrt(wp).and_then(|r| r.div(&pi(wp).mul_2exp(1), wp)).ok_or(LfunError::Unsupported)?;
@@ -1187,5 +1221,22 @@ mod tests {
                 assert!(f[j].overlaps(&g[j]), "2-s, s {} j {}: {} {}", s, j, f[j], g[j]);
             }
         }
+    }
+
+    #[test]
+    fn the_low_precision_check_rejects_wrong_data() {
+        let c389 = anlist([0, 1, 1, -2, 0], 3000, &[(389, 1)]);
+        let s = cb(0.75, 3.0);
+        // right data passes, at 53 and at 128 bits
+        assert!(l_values_checked(&c389, 389, Some(1), &s, 1, 53, true).is_ok());
+        assert!(l_values_checked(&c389, 389, Some(1), &s, 1, 128, true).is_ok());
+        // a wrong root number, a wrong conductor, and a wrong coefficient fail it
+        assert_eq!(l_values_checked(&c389, 389, Some(-1), &s, 1, 128, true).err(), Some(LfunError::CheckFailed));
+        assert_eq!(l_values_checked(&c389, 391, Some(1), &s, 0, 128, true).err(), Some(LfunError::CheckFailed));
+        let mut bad = c389.clone();
+        bad[2] += 1;
+        assert!(matches!(l_values_checked(&bad, 389, None, &s, 0, 128, true), Err(LfunError::CheckFailed)));
+        // unchecked, a wrong root number is not noticed (the caller's promise)
+        assert!(l_values_checked(&c389, 389, Some(-1), &s, 0, 53, false).is_ok());
     }
 }
