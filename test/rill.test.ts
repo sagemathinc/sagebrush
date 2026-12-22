@@ -6375,3 +6375,70 @@ print(json.dumps(out))
     assert.ok(peak > 0 && peak < 64 * 1024, `${code}: allocated ${peak} bytes while checking 70,000 rows or columns`);
   }
 });
+
+test("§8.5: element assignment on a list reserves its peak first, and a refusal leaves the list as it was", () => {
+  const src = `
+import json, sys, tracemalloc
+sys.path.insert(0, "lib")
+import _rill
+from _rill import base, mem
+from _rill.eval import Session
+SETUP = ('l <- as.list(1:20000); l2 <- as.list(1:20000); nm <- paste0("k", 1:20000); m <- setNames(l, nm); '
+         'v <- 1:20000 + 0.5; q <- list(a = m); d <- data.frame(a = 1:20000); i <- 1:20000')
+CASES = ["l[[20001]] <- 1", "l[[40000]] <- 1", "l[[3]] <- NULL", 'l[["new"]] <- 1', 'm[["new"]] <- 1', "m$k7 <- 1", "m$k7 <- NULL",
+         "l[i] <- v", "l[i] <- l2", "l[i] <- NULL", "m[nm] <- l2", "l[nm] <- l2", "l[nm] <- NULL",
+         "q$a$new <- 1", 'q[[c("a", "new")]] <- 1', 'd[["b"]] <- 1:2']
+real_enter, reserved, measured = mem.Reservation.__enter__, [0], []
+def spy(self):
+    r = real_enter(self)
+    reserved[0] = max(reserved[0], mem.open_bytes())
+    return r
+def watched(f):
+    def g(sess, call, args):
+        reserved[0] = 0
+        tracemalloc.start()
+        try:
+            return f(sess, call, args)
+        finally:
+            measured.append((tracemalloc.get_traced_memory()[1], reserved[0]))
+            tracemalloc.stop()
+    return g
+mem.Reservation.__enter__ = spy
+real = mem._allowance
+for name in ("[<-", "[[<-", "$<-"):
+    base.BUILTINS[name] = watched(base.BUILTINS[name])
+mem.SMALL_BYTES = 0
+res = []
+for code in CASES:
+    for tight in (False, True):
+        out = []
+        s = Session(out.append, out.append)
+        _rill._run(s, SETUP, out.append)
+        before = {k: (list(s.globals[k].data), s.globals[k].attrs) for k in "lmqd"}
+        mem._allowance = (lambda: (100000 - mem.open_bytes(), None)) if tight else real
+        del measured[:]
+        st = _rill._run(s, code, out.append)
+        mem._allowance = real
+        same = all(list(s.globals[k].data) == before[k][0] and s.globals[k].attrs == before[k][1] for k in "lmqd")
+        res.append([code, tight, st, max(p for p, _ in measured), max(r for _, r in measured), mem.open_bytes(), same, "".join(out)[:60]])
+print(json.dumps(res))
+`;
+  const r = spawnSync("python3", ["-I", "-c", src], { cwd: ROOT, encoding: "utf8", timeout: 120000 });
+  assert.equal(r.status, 0, r.stderr);
+  const res = JSON.parse(r.stdout.trim().split("\n").pop()!);
+  assert.equal(res.length, 32);
+  for (const [code, tight, st, peak, reserved, open, same, said] of res) {
+    assert.equal(open, 0, `${code}: nothing left open`);
+    if (tight) {
+      assert.equal(st, 1, `${code}: refused at 100,000 bytes`);
+      assert.match(said, /^Error: cannot allocate/, `${code}: ${said}`);
+      assert.ok(peak < 50000, `${code}: refused having held ${peak} bytes`);
+      assert.equal(same, true, `${code}: the list is as it was`);
+    } else {
+      assert.equal(st, 0, `${code}: ${said}`);
+      assert.ok(peak > 100000, `${code}: the measure saw the copy (${peak})`);
+      // (a few kilobytes beside the copy: the call's own objects)
+      assert.ok(peak <= reserved + 4096, `${code}: allocated ${peak} bytes, reserved ${reserved}`);
+    }
+  }
+});

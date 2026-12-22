@@ -9,6 +9,7 @@ Nested lists can be as deep as the evaluator nests calls (options(expressions)),
 Each builtin is called as f(session, call, args), args being (formal or name, value) after R's matching.
 """
 
+import itertools
 import math
 
 from . import mem
@@ -242,6 +243,74 @@ def dollar_list(x, call):
         names = ["NA" if nm is None else nm for nm in names]
     pos = _match_name(names, name, False)
     return NULL if pos is None else x.data[pos]
+
+
+# ---------------------------------------------------------------- replacement (assign.py's helpers)
+
+# (classes whose lists aren't replaced in here: the first line's have replacement methods of their own in R 4.5.3, by
+# methods("$<-"), methods("[[<-") and methods("[<-"); the others' are lists Rill's own code builds and reads by name)
+_OWN_REPLACEMENT = frozenset((
+    "data.frame", "POSIXlt", "POSIXct", "numeric_version", "person", "bibentry", "citation", "raster", "ts", "hashtab",
+    "lm", "mlm", "glm", "summary.lm", "summary.glm", "anova", "qr", "terms", "htest", "warnings"))
+
+
+def replaceable(sess, x, generic):
+    """Refused unless R's default runs for generic (`$<-`, `[[<-` or `[<-`) on list x and Rill knows its result: x's
+    attributes all stay, names following the elements (R 4.5.3), but a list with a dim isn't fitted here."""
+    if not x.attrs or set(x.attrs) == {"names"}:
+        return
+    if "dim" in x.attrs:
+        raise NotSupported("%s of a list with a dim" % generic)
+    cls = x.attrs.get("class")
+    if cls is None:
+        return
+    from .dispatch import method_for
+    if not _OWN_REPLACEMENT.isdisjoint(cls.data) or method_for(sess, generic, x) is not None:
+        raise NotSupported("%s of a list of this class" % generic)
+    for c in cls.data:
+        # (a user's own method, `$<-.account` <- function(x, name, value) ...)
+        if sess._binding("%s.%s" % (generic, c), sess.frame)[0] is not None:
+            raise NotSupported("%s by a method of the list's class" % generic)
+
+
+def name_position(names, s, na):
+    """The first of names a replacement by name s takes, or None: "" matches nothing, nor does an NA name, but with na
+    (x[[s]] <- v) an NA name and "NA" match each other (R 4.5.3)."""
+    if s == "":
+        return None
+    if na and (s is None or s == "NA"):
+        return next((k for k, nm in enumerate(names) if nm is None or nm == "NA"), None)
+    return names.index(s) if s in names else None
+
+
+def set_element(x, at, name, value):
+    """List x with element `at` (0-based; None: a new last one, named name) replaced by value, or, value NULL, removed;
+    at past the end pads with NULL.  x itself is unchanged (R's copy on modify)."""
+    n, old = len(x.data), names_of(x)
+    if value is NULL and (at is None or at >= n):
+        # (nothing to remove: x as it was, no names given to it, R 4.5.3)
+        return x
+    size = n + 1 if at is None else max(n, at + 1)
+    # (the elements, with the room a list growing takes, and names, reserved before anything is copied)
+    with mem.reserve(size, "list", (size // 8 + 1 if size > n else 0, "list"),
+                     *([(size, "character")] if old is not None or at is None else [])):
+        data = list(x.data)
+        data.extend(itertools.repeat(NULL, size - n))
+        names = None
+        if old is not None or at is None:
+            names = list(old.data) if old is not None else [""] * n
+            names.extend(itertools.repeat("", size - n))
+        if at is None:
+            at, names[n] = n, name
+        if value is NULL:
+            del data[at]
+            if names is not None:
+                del names[at]
+        else:
+            data[at] = value
+        attrs = {} if names is None else {"names": RVector("character", names)}
+        attrs.update((k, v) for k, v in (x.attrs or {}).items() if k != "names")
+        return RList(data, attrs or None)
 
 
 # ---------------------------------------------------------------- unlist

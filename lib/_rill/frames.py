@@ -424,45 +424,79 @@ def dollar_assign(sess, call, args):
         from .envs import env_dollar_assign
         return env_dollar_assign(sess, x, name, value, call)
     if x is NULL or (isinstance(x, RList) and not is_df(x)):
-        from .assign import subassign2
-        return subassign2(sess, call, args)
+        from .assign import _list_assign2
+        return _list_assign2(sess, call, x, args[1][1], value, dollar=True)
     if not is_df(x):
         raise NotSupported("$<- on this kind of value")
     old = x.attrs["names"].data
+    at = old.index(name) if name in old else None
+    if value is not NULL and _column_ok(value):
+        n, k = nrow_of(x), len(value.data)
+        # (k rows fit n when k divides n; no rows fit only no rows, and rows never fit none, R 4.5.3)
+        if k != n and (k == 0 or n == 0 or n % k):
+            from .values import Lang, sym
+            shown = _value_expr(value)
+            if shown is None:
+                raise NotSupported("$<- with a value of another length that R's message would show")
+            err = RError("replacement has %d row%s, data has %d" % (k, "" if k == 1 else "s", n),
+                         Lang(sym("$<-.data.frame"), [(None, sym("*tmp*")), (None, sym(name)), ("value", shown)]))
+            err.frames = ("$<-", "$<-.data.frame")
+            raise err
+    return _set_column(x, at, name, value, "$<-")
+
+
+def _set_column(x, at, name, value, what):
+    """Data frame x with column `at` (None: a new last one, named name) replaced by value, recycled to its rows, or,
+    value NULL, removed."""
+    old = x.attrs["names"].data
     if value is NULL:
-        # (the column list and names, at most as many as x's, reserved before the name is looked for or anything
-        # is copied)
+        # (the column list and names, at most as many as x's, reserved before anything is copied)
         with mem.reserve(0, "list", (len(x.data), "list"), (len(old), "character")):
-            if name not in old:
+            if at is None:
                 return x
-            at = old.index(name)
             kept = list(old[:at]) + list(old[at + 1:])
             return RList(x.data[:at] + x.data[at + 1:], dict(x.attrs, names=RVector("character", kept)))
     if not _column_ok(value):
-        raise NotSupported("$<- with this kind of value")
+        raise NotSupported("%s with this kind of value" % what)
     n, k = nrow_of(x), len(value.data)
-    # (k rows fit n when k divides n; no rows fit only no rows, and rows never fit none, R 4.5.3)
     if k != n and (k == 0 or n == 0 or n % k):
-        from .values import Lang, sym
-        shown = _value_expr(value)
-        if shown is None:
-            raise NotSupported("$<- with a value of another length that R's message would show")
-        err = RError("replacement has %d row%s, data has %d" % (k, "" if k == 1 else "s", n),
-                     Lang(sym("$<-.data.frame"), [(None, sym("*tmp*")), (None, sym(name)), ("value", shown)]))
-        err.frames = ("$<-", "$<-.data.frame")
-        raise err
+        # (R's error, "replacement has 3 rows, data has 4", names a call in its method)
+        raise NotSupported("%s with a value whose rows don't fit the data frame's" % what)
     # (the column, recycled when it is shorter, and the column list and names, one more than x's, reserved before
     # anything is copied)
     with mem.reserve(n if k != n else 0, value.type, (len(x.data) + 1, "list"), (len(old) + 1, "character")):
         attrs = {a: v for a, v in value.attrs.items() if a != "names"} if value.attrs else None
         col = RVector(value.type, value.data if k == n else list(value.data) * (n // k), attrs or None)
         cols, names = list(x.data), list(old)
-        if name in old:
-            cols[old.index(name)] = col
+        if at is not None:
+            cols[at] = col
         else:
             cols.append(col)
             names.append(name)
         return RList(cols, dict(x.attrs, names=RVector("character", names)))
+
+
+def double_bracket_assign(sess, x, i, value, call):
+    """d[[name]] <- value and d[[k]] <- value on a data frame (R 4.5.3): the column replaced, added last (by position
+    one past the last, named V and its number) or, value NULL, removed, by `$<-`'s rules for its rows."""
+    if list(x.attrs["class"].data) != ["data.frame"]:
+        # (a tibble's own method recycles only a value of one row)
+        raise NotSupported("[[<- of this class")
+    if not (isinstance(i, RVector) and len(i.data) == 1 and i.data[0] is not None and i.data[0] == i.data[0]
+            and i.data[0] != "" and i.type in ("logical", "integer", "double", "character")):
+        raise NotSupported("[[<- of a data frame with this subscript")
+    old, e = x.attrs["names"].data, i.data[0]
+    if i.type == "character":
+        return _set_column(x, old.index(e) if e in old else None, e, value, "[[<-")
+    if abs(e) == math.inf or e < 1:
+        raise NotSupported("[[<- of a data frame with this subscript")
+    k, n = int(e), len(x.data)
+    if k <= n:
+        return _set_column(x, k - 1, None, value, "[[<-")
+    name = "V%d" % k
+    if value is not NULL and (k > n + 1 or name in old):
+        raise NotSupported("[[<- of a data frame past the column after its last")
+    return _set_column(x, None, name, value, "[[<-")
 
 
 def _subset2_error(message):
