@@ -266,6 +266,28 @@ def check_eta():
     raises(TypeError, lambda: eta_poly_relations([h, h], 2))
 
 
+def check_live_basis():
+    """A subspace's basis counts while T_4 is built (it was left out, so
+    this passed its allowance by the size of the basis)."""
+    import sys
+    from sagebrush.sage import ModularSymbols
+    want = "x^5 - 3*x^4 - 6*x^3 + 10*x^2 + 5*x - 7"  # (Sage 10.10)
+
+    def poly(limit):
+        S = ModularSymbols(65, 2, 1, use_cache=False).cuspidal_submodule()
+        old = getattr(sys, "_sagebrush_heap_limit", None)
+        sys._sagebrush_heap_limit = limit
+        try:
+            return str(S.hecke_matrix(4).charpoly())
+        finally:
+            if old is None:
+                del sys._sagebrush_heap_limit
+            else:
+                sys._sagebrush_heap_limit = old
+    raises(MemoryError, lambda: poly(4 * 80000))
+    assert poly(4 * 120000) == want
+
+
 def check_deviations():
     """Where Sage 10.10's answer is wrong or missing and the right one is
     known: Sage's (as text), and ours."""
@@ -301,6 +323,7 @@ def main():
     check_indices()
     check_slices()
     check_coefficient_requests()
+    check_live_basis()
     check_deviations()
     checked = 0
     for r in DATA["spaces"]:
