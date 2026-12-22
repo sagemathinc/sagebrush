@@ -1639,8 +1639,16 @@ class Polynomial:
             'A power of degree 400 of a polynomial'
             sage: S.<s> = QQ[]; refused(lambda: ((s + 1)/2^256)^400)  # sagebrush only
             'A power of degree 400 of a polynomial'
+            sage: refused(lambda: ((2^1100+1)/2^1100*s^1000 + 1/2^1100)^4)  # sagebrush only
+            'A power of degree 4000 of a polynomial'
+            sage: refused(lambda: (s^1000 + (2^1100+1)/2^1100*s^500 + 1)^4)  # sagebrush only
+            'A power of degree 4000 of a polynomial'
             sage: A.<u> = Zmod(16)[]; refused(lambda: A([0]*350000 + [2])^3)  # sagebrush only
             'A power of degree 1050000 of a polynomial'
+            sage: B.<v> = Zmod(4)[]; refused(lambda: B([0]*349525 + [1, 2])^3)  # sagebrush only
+            'A power of degree 1048576 of a polynomial'
+            sage: (B([0]*349524 + [1, 2])^3).degree()
+            1048573
             sage: (t^1000000).degree(), (-2*t^3)^5
             (1000000, -32*t^15)
 
@@ -1658,13 +1666,23 @@ class Polynomial:
             if not any(self._c[:-1]):
                 return _monomial_power(self, n)
             _admit_power(self, n)
-        r, b = Polynomial(self._ring, [1]), self
-        while n:
-            if n & 1:
-                r = r * b
-            n >>= 1
-            if n:
-                b = b * b
+        r, b, k = Polynomial(self._ring, [1]), self, n
+        try:
+            while k:
+                if k & 1:
+                    r = r * b
+                k >>= 1
+                if k:
+                    b = b * b
+        except ValueError as e:
+            # (a product past the engine's caps, which _admit_power's lower bound let through: the same refusal)
+            m = _re.search(r"(bits [^=]*|points|bytes) = (\d+) is more than (\d+) \(a smaller product per call\)", str(e))
+            if m is None:
+                raise
+            import _memguard
+            need, most = (int(m.group(i)) * 8 // {"bi": 64, "po": 1, "by": 8}[m.group(1)[:2]] for i in (2, 3))
+            raise _memguard.memory_guard("A power of degree %d of a polynomial" % ((len(self._c) - 1) * n),
+                                         need, most, "one polynomial", fixed=True) from None
         return r
 
     @staticmethod
@@ -2861,8 +2879,10 @@ def _admit_power(f, n):
     is prime to P's content), the largest at least M^n / (n deg f + 1), M
     the largest absolute value of P on the unit circle, itself at least
     |P(1)|, |P(-1)| and the 2-norm of P's coefficients (Parseval).  The
-    engine's slot for a coefficient also holds L^n and a numerator, which
-    the n-th power of f's content (its numerators' gcd) divides."""
+    engine's slot for a coefficient also holds the denominators and the
+    largest numerators of the last product's two factors f^i and f^(n - i):
+    together L^n, and a numerator at least the n-th power of f's content
+    (its numerators' gcd), of its first and of its last nonzero one."""
     import math
     d = (len(f._c) - 1) * n
     what = "A power of degree %d of a polynomial" % d
@@ -2890,7 +2910,8 @@ def _admit_power(f, n):
         return k + math.log2(m >> k)
 
     each = n * (lg(max(sum(a * a for a in v), value * value)) / 2 - s + lg(L) - 1e-9) - math.log2(d + 1)
-    each = max(each, n * (lg(L) + lg(content) - 1e-9))
+    ends = max(content, abs(pairs[-1][0]), abs(next(p for p, q in pairs if p)))
+    each = max(each, n * (lg(L) + lg(ends) - 1e-9))
     if each > 0 and (d + 1) * each > _ENGINE_PRODUCT_BITS:
         import _memguard
         raise _memguard.memory_guard(what, int((d + 1) * each) // 8, _ENGINE_PRODUCT_BITS // 8, "one polynomial", fixed=True)

@@ -207,9 +207,11 @@ def square_root(f, where):
     """A square root of f, a polynomial over the integers, the rationals or
     a finite field or a rational function, in f's own ring, or None if it
     has none there.  Of the two, Magma 2.18-5's: over Z and Q its leading
-    coefficient is positive, over a finite field it is Sqrt's of f's; of a
-    rational function over Z or Q the numerator's is negative, over GF(p) it
-    is the smaller of the two residues when the denominator is monic."""
+    coefficient is positive; of a rational function over Z or Q the
+    numerator's is negative, over GF(p) it is the smaller of the two residues
+    when the denominator is monic.  A polynomial's over a finite field is
+    Sqrt's of its leading coefficient, for p = 1 mod 4 not always the one of
+    the two that Magma takes."""
     if isinstance(f, _MFunRatElt):
         n, d = f.v.numerator(), f.v.denominator()
         if not n:
@@ -232,6 +234,13 @@ def square_root(f, where):
         if d.leading_coefficient() > 0:
             r = -r
         return _MFunRatElt(f.F, f.F._frac(r)) / _MFunRatElt(f.F, f.F._frac(d))
+    if isinstance(f, _m._sfrac.FractionFieldElement):
+        # (a quotient of polynomials over Z or Q: the same rule)
+        n, d = f.numerator(), f.denominator()
+        if not n:
+            return f
+        r = square_root(n * d, where)
+        return None if r is None else (-r if d.leading_coefficient() > 0 else r) / d
     ff = isinstance(f, _MFFPoly)
     c = f.p._c if ff else f._c
     if not c:

@@ -5153,6 +5153,10 @@ class Polynomial_ff:
                 b = b * b
                 if mod is not None:
                     b = b % mod
+        if mod is None and _flen(r) > 1:
+            # (over Z/nZ a product of nilpotent and other terms can pass _power_degree's lower bound)
+            from _sage_poly import _admit_terms
+            _admit_terms(_flen(r), "A power of degree %d of a polynomial" % (_flen(r) - 1))
         return r
 
     def _power_degree(self, e):

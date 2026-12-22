@@ -5489,15 +5489,17 @@ def _in_zq(x, integers):
     if isinstance(x, _MNFElt):
         c = x.list()
         return not any(c[1:]) and _in_zq(c[0], integers)
-    if isinstance(x, _MFunRatElt):
-        if x.F._ground is not _ZZ and x.F._ground is not _QQ and not integers:
+    if isinstance(x, (_MFunRatElt, _sfrac.FractionFieldElement)):
+        # (a FractionFieldElement: a quotient of two polynomials over Z or Q)
+        v, ground = (x.v, x.F._ground) if isinstance(x, _MFunRatElt) else (x, _QQ)
+        if ground is not _ZZ and ground is not _QQ and not integers:
             return None
-        n, d = x.v.numerator(), x.v.denominator()
-        if not x.v:
+        n, d = v.numerator(), v.denominator()
+        if not v:
             return True
         if n.degree() > 0 or d.degree() > 0:
             return False
-        return True if isinstance(x.F._ground, _MFinField) else _in_zq(_Fraction(n.leading_coefficient()) / _Fraction(d.leading_coefficient()), integers)
+        return True if isinstance(ground, _MFinField) else _in_zq(_Fraction(n.leading_coefficient()) / _Fraction(d.leading_coefficient()), integers)
     if isinstance(x, (_smat.Matrix, _MFFMat)):
         return False
     return None
@@ -10720,7 +10722,7 @@ def IsSquare(n):
         return _no_root()  # (a negative integer or rational)
     if isinstance(n, MReal):
         return _no_root() if n.m < 0 else _multi([True, _rsqrt(n)])
-    if _zq_poly(n) or isinstance(n, (_MFFPoly, _MFunRatElt)):
+    if _zq_poly(n) or isinstance(n, (_MFFPoly, _MFunRatElt, _sfrac.FractionFieldElement)):
         import _magma_coeffpoly
         r = _magma_coeffpoly.square_root(n, "IsSquare")
         return _no_root() if r is None else _multi([True, r])
@@ -11029,7 +11031,7 @@ def Sqrt(x):
         return _ff_sqrt(x)
     if isinstance(x, MReal):
         return _rsqrt(x)
-    if _zq_poly(x) or isinstance(x, (_MFFPoly, _MFunRatElt)):
+    if _zq_poly(x) or isinstance(x, (_MFFPoly, _MFunRatElt, _sfrac.FractionFieldElement)):
         import _magma_coeffpoly
         r = _magma_coeffpoly.square_root(x, "Sqrt")
         if r is None:
@@ -11790,7 +11792,7 @@ def IsUnit(x):
         return x.p.degree() == 0
     if isinstance(x, MReal):
         return x.m != 0
-    if isinstance(x, _MFunRatElt):
+    if isinstance(x, (_MFunRatElt, _sfrac.FractionFieldElement)):
         return bool(x)
     if isinstance(x, (_smat.Matrix, _MFFMat)):
         if x.nrows() != x.ncols():
