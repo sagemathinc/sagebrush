@@ -180,6 +180,21 @@
   "owner": "univariate polynomials (engine)",
   "reason": "The row norm exponent for the Hadamard bound."
  },
+ "engine/web/src/lib.rs :: poly_xgcd :: held = Some(op_reserve(op, xgcd_reservation(size, token).ok_or(\"poly_xgcd: a memory bound too large\")?)?); #0": {
+  "class": "2",
+  "disposition": {
+   "2": {
+    "route": "memguard"
+   }
+  },
+  "owner": "univariate polynomials (engine)",
+  "reason": "Admit the proved size of the cofactors, the CRT workspace and the reply once an image proves the polynomials coprime. A bound past u64 can't be reserved either."
+ },
+ "engine/web/src/lib.rs :: poly_xgcd :: let extra = 2 * (zpoly::max_bits(&a) + zpoly::max_bits(&b)) + da.bits() + db.bits(); #0": {
+  "class": "none",
+  "owner": "univariate polynomials (engine)",
+  "reason": "Coefficient bit lengths in the bound on a rational cofactor's text, reserved from the memory ledger."
+ },
  "engine/web/src/lib.rs :: prime_pi_op :: const PRIMES_SPAN_MAX: u64 = 1 << 24; #0": {
   "class": "1",
   "disposition": {

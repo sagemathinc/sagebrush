@@ -7,8 +7,11 @@
 //! reservation.  The counters are per thread, so a measurement sees only
 //! its own thread's allocations.
 
+use sagebrush_arith::zpoly::{self, XgcdSize};
+use sagebrush_bigint::BigInt;
 use sagebrush_web::bin_ops::{call_bin, irreducible_reservation, powmod_reservation, reservation, IRRED_MAX_LEN, POWMOD_MAX_EXP, POWMOD_MAX_LEN};
 use sagebrush_web::nmod_ops::{DIV_MAX_LEN, GCD_MAX_LEN, MUL_MAX_LEN};
+use sagebrush_web::{call, xgcd_reservation};
 use sagebrush_wire as wire;
 use std::alloc::{GlobalAlloc, Layout, System};
 use std::cell::Cell;
@@ -167,7 +170,7 @@ fn binary_calls_allocate_only_within_their_reservation() {
     let mut t = good.clone();
     t.push(0);
     bad.push(t);
-    bad.push(frame("nmod_poly_xgcd", &[]));
+    bad.push(frame("nmod_poly_none", &[]));
     bad.push(req("nmod_poly_mul", 100, &[&small, &small]));
     bad.push(req("nmod_poly_mul", 101, &[&small, &[1, 101]]));
     bad.push(req("nmod_poly_mul", 101, &[&small, &[1, 0]]));
@@ -199,6 +202,14 @@ fn binary_calls_allocate_only_within_their_reservation() {
         ("nmod_poly_subresultants", 2, 257, 256),
         ("nmod_poly_resultant", P, GCD_MAX_LEN, GCD_MAX_LEN),
         ("nmod_poly_resultant", (1 << 61) - 1, 65537, 65536),
+        ("nmod_poly_xgcd", P, 1, 1),
+        ("nmod_poly_xgcd", 101, 1, 300),
+        ("nmod_poly_xgcd", P, 1000, 1000),
+        ("nmod_poly_xgcd", P, 20000, 1000),
+        ("nmod_poly_xgcd", P, GCD_MAX_LEN, GCD_MAX_LEN),
+        ("nmod_poly_xgcd", P, GCD_MAX_LEN - 1, 40000),
+        ("nmod_poly_xgcd", NTT_P, 40000, GCD_MAX_LEN + 1),
+        ("nmod_poly_xgcd", (1 << 61) - 1, 65537, 65536),
         ("nmod_poly_gcd", P, 1, 1),
         ("nmod_poly_gcd", P, 1000, 999),
         ("nmod_poly_gcd", P, GCD_MAX_LEN, GCD_MAX_LEN),
@@ -292,6 +303,73 @@ fn powmod_and_irreducibility_allocate_only_within_their_reservations() {
         assert_eq!(first, 8 * f.len(), "is_irreducible {}: the first allocation is the decode", f.len());
         assert!(g <= bound, "is_irreducible {}: growth {g} > reservation {bound}", f.len());
         assert_eq!(sagebrush_web::sb_outstanding_bytes(), held, "is_irreducible: the reservation is released");
+    }
+}
+
+fn int_poly(len: usize, words: usize, s: &mut u64) -> Vec<BigInt> {
+    (0..len)
+        .map(|i| {
+            let mut x = BigInt::from((i * i + *s as usize % 97 + 1) as u64);
+            for _ in 0..words {
+                *s ^= *s << 13;
+                *s ^= *s >> 7;
+                *s ^= *s << 17;
+                x = (x << 64usize) + BigInt::from(*s);
+            }
+            if i % 2 == 0 { x } else { -x }
+        })
+        .collect()
+}
+
+fn hex(p: &[BigInt]) -> String {
+    p.iter().map(|c| c.to_str_radix(16)).collect::<Vec<_>>().join(",")
+}
+
+/// "poly_xgcd" (engine/web lib.rs, the text entry point): its live memory
+/// stays within the reservations it makes, the reply included, over Z and
+/// Q, from tiny inputs to results of megabytes; a refused reservation is
+/// the typed memory reply; and nothing stays reserved.
+#[test]
+fn poly_xgcd_allocates_only_within_its_reservations() {
+    let _ledger = LEDGER.lock().unwrap_or_else(|e| e.into_inner());
+    sagebrush_web::sb_set_memory_total((1u64 << 34) as f64, 0, 0);
+    let held = sagebrush_web::sb_outstanding_bytes();
+    let mut s = 0x2545f4914f6cdd1du64;
+    let d = BigInt::from(720720);
+    for (la, lb, words) in [(2, 3, 0), (2, 2, 40), (1, 9, 30), (17, 17, 1), (3, 70, 2), (65, 60, 1), (120, 120, 3), (9, 8, 300)] {
+        let (a, b) = (int_poly(la, words, &mut s), int_poly(lb, words, &mut s));
+        let mut size = XgcdSize { count: 0, bits: 0 };
+        zpoly::xgcd(&a, &b, &mut |z| { size = z; Ok(()) }).unwrap().expect("coprime");
+        let bits = zpoly::max_bits(&a) + zpoly::max_bits(&b);
+        for q in [false, true] {
+            let mut req = format!("{{\"fn\":\"poly_xgcd\",\"a\":\"{}\",\"b\":\"{}\"", hex(&a), hex(&b));
+            if q {
+                req.push_str(&format!(",\"da\":\"{0:}\",\"db\":\"{0:}\"", d.to_str_radix(16)));
+            }
+            req.push('}');
+            // (serde's copy of the request, before the op, then the op's two)
+            let token = if q { 2 * size.bits + 2 * bits + 2 * d.bits() } else { size.bits };
+            let bound = 2 * req.len() as u64 + 4096 + 64 * (hex(&a).len() + hex(&b).len()) as u64 + xgcd_reservation(size, token).unwrap();
+            let base = live();
+            set_peak(base);
+            let out = call(&req);
+            let growth = (peak() - base) as u64;
+            assert!(out.starts_with("{\"ok\":["), "{la}/{lb}: {}", &out[..out.len().min(200)]);
+            eprintln!("poly_xgcd {la}/{lb} words={words} q={q}: growth {growth} <= {bound}, reply {}", out.len());
+            assert!(growth <= bound, "{la}/{lb} words={words} q={q}: growth {growth} > {bound}");
+            assert_eq!(sagebrush_web::sb_outstanding_bytes(), held);
+        }
+    }
+    // too large for the total: refused with the typed reply, not computed
+    sagebrush_web::sb_set_memory_total((8u64 << 20) as f64, 0, 0);
+    let (a, b) = (int_poly(200, 4, &mut s), int_poly(200, 4, &mut s));
+    let out = call(&format!("{{\"fn\":\"poly_xgcd\",\"a\":\"{}\",\"b\":\"{}\"}}", hex(&a), hex(&b)));
+    assert!(!out.starts_with("{\"ok\"") && out.contains("memory"), "{}", &out[..out.len().min(300)]);
+    assert_eq!(sagebrush_web::sb_outstanding_bytes(), held);
+    // malformed fields are errors, never a panic
+    for (a, b, rest) in [("1", "2,x", ""), ("1,1", "2,1", ",\"da\":\"0\",\"db\":\"1\""), ("0", "2,1", ",\"da\":\"1\",\"db\":\"1\""), ("1", "1", ",\"da\":\"1,2\",\"db\":\"1\"")] {
+        let out = call(&format!("{{\"fn\":\"poly_xgcd\",\"a\":\"{a}\",\"b\":\"{b}\"{rest}}}"));
+        assert!(out.contains("\"error\""), "{out}");
     }
 }
 

@@ -5,6 +5,8 @@
 //! - `nmod_poly_mul(p, a, b)` -> [a b];
 //! - `nmod_poly_divrem(p, a, b)` -> [q, r], a = q b + r, deg r < deg b;
 //! - `nmod_poly_gcd(p, a, b)` -> [the monic gcd];
+//! - `nmod_poly_xgcd(p, a, b)` -> [g, s, t], g = s a + t b the monic gcd (a
+//!   zero result has no words);
 //! - `nmod_poly_subresultants(p, a, b)` -> [row lengths, concatenated coefficients];
 //! - `nmod_poly_resultant(p, a, b)` -> [one word, the resultant];
 //! - `nmod_echelon(p, M, flags)` -> [pivots, det] or [pivots, det, rows]:
@@ -17,7 +19,7 @@
 //! polynomial is a `U641` of its coefficients,
 //! constant term first, each in [0, p), at least one, the last nonzero
 //! (one encoding per polynomial: the caller answers the zero polynomial),
-//! at most the op's length cap (the frame for resultants and subresultants, otherwise
+//! at most the op's length cap (the frame for resultants, subresultants and xgcd, otherwise
 //! the JSON ops' caps, nmod_ops.rs).
 //!
 //! Admission follows the wire format's order (S1, S2): the frame and its
@@ -73,6 +75,7 @@ enum Kind {
     Mul,
     Divrem,
     Gcd,
+    Xgcd,
     Resultant,
     Subresultants,
 }
@@ -92,11 +95,16 @@ const MAX_P: u64 = 1 << 63;
 // allowing for the framing, scalar and longest op name.
 const RESULTANT_MAX_LEN: usize = (wire::FRAME_CAP - request_cap(2, 0).unwrap()) / 16;
 
-static BIN_OPS: [BinOp; 5] = [
+// An xgcd's reply has at most la + lb words (bound, below), so it fits
+// the frame whenever the request does.
+const XGCD_MAX_LEN: usize = RESULTANT_MAX_LEN;
+
+static BIN_OPS: [BinOp; 6] = [
     BinOp { name: "nmod_poly_mul", kind: Kind::Mul, polys: 2, max_len: MUL_MAX_LEN },
     BinOp { name: "nmod_poly_divrem", kind: Kind::Divrem, polys: 2, max_len: DIV_MAX_LEN },
     BinOp { name: "nmod_poly_subresultants", kind: Kind::Subresultants, polys: 2, max_len: RESULTANT_MAX_LEN },
     BinOp { name: "nmod_poly_resultant", kind: Kind::Resultant, polys: 2, max_len: RESULTANT_MAX_LEN },
+    BinOp { name: "nmod_poly_xgcd", kind: Kind::Xgcd, polys: 2, max_len: XGCD_MAX_LEN },
     BinOp { name: "nmod_poly_gcd", kind: Kind::Gcd, polys: 2, max_len: GCD_MAX_LEN },
 ];
 
@@ -211,6 +219,17 @@ fn bound(kind: Kind, la: usize, lb: usize) -> Option<u64> {
             let extra = words(count)?.checked_mul(2)?.checked_add(words(d)?.checked_mul(20)?)?;
             (extra.checked_add(4096)?, reply)
         }
+        // with d = deg g, g has d + 1 words, s at most lb - d - 1 and t at
+        // most la - d - 1 (or 0 and 1, when g is an input): together at
+        // most la + lb
+        Kind::Xgcd => {
+            let frames = nmod_poly::xgcd_frame_bytes(la, lb)?;
+            let reply = wire::ok_u641_len(&[la, lb, 0])?;
+            if reply > wire::FRAME_CAP {
+                return None;
+            }
+            (frames.checked_add(tables(nmod_poly::xgcd_table_len(la, lb))?)?.checked_add(4096)?, reply)
+        }
         Kind::Gcd | Kind::Resultant => {
             let frames = nmod_poly::gcd_frame_bytes(la, lb)?;
             let out = if kind == Kind::Resultant { 1 } else { la.min(lb) };
@@ -291,6 +310,7 @@ fn run_with(req: &[u8], frame_cap: usize) -> Result<Vec<u8>, WireError> {
     let m = Modulus::new(p);
     let a = decode(&a);
     let b = decode(&b);
+    let mut third = None;
     let results: (Vec<u64>, Option<Vec<u64>>) = match op.kind {
         Kind::Mul => {
             let len = nmod_poly::mul_table_len(a.len(), b.len());
@@ -325,6 +345,13 @@ fn run_with(req: &[u8], frame_cap: usize) -> Result<Vec<u8>, WireError> {
             }
             (lengths, Some(coeffs))
         }
+        Kind::Xgcd => {
+            let len = nmod_poly::xgcd_table_len(a.len(), b.len());
+            let lt = (len != 0).then(|| ntt::LocalTables::new(&m, len));
+            let (g, s, t) = nmod_poly::xgcd_owned(a, b, &m, lt.as_ref());
+            third = Some(t);
+            (g, Some(s))
+        }
         Kind::Resultant => (vec![crate::nmod_ops::resultant(&m, a, b)], None),
         Kind::Gcd => {
             let len = nmod_poly::gcd_table_len(a.len(), b.len());
@@ -339,9 +366,9 @@ fn run_with(req: &[u8], frame_cap: usize) -> Result<Vec<u8>, WireError> {
     };
     // S3: the reply at its exact length, within the reservation's bound
     let (x, y) = (&results.0[..], results.1.as_deref());
-    let refs: [&[u64]; 2] = [x, y.unwrap_or(&[])];
-    let n = if y.is_some() { 2 } else { 1 };
-    let counts = [refs[0].len(), refs[1].len()];
+    let refs: [&[u64]; 3] = [x, y.unwrap_or(&[]), third.as_deref().unwrap_or(&[])];
+    let n = 1 + usize::from(y.is_some()) + usize::from(third.is_some());
+    let counts = refs.map(<[u64]>::len);
     let len = wire::ok_u641_len(&counts[..n]).ok_or(fail(Code::Internal, 0, "a result too large to frame"))?;
     let mut out = Vec::with_capacity(len);
     wire::write_ok_u641(&mut out, &refs[..n])?;

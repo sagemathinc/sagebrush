@@ -54,6 +54,21 @@
   "owner": "univariate polynomials (engine)",
   "reason": "Exercise the existing request and allocation bounds for finite-field resultants."
  },
+ "engine/web/tests/bin_alloc.rs :: binary_calls_allocate_only_within_their_reservation :: (\"nmod_poly_xgcd\", NTT_P, 40000, GCD_MAX_LEN + 1), #0": {
+  "class": "none",
+  "owner": "univariate polynomials (engine)",
+  "reason": "Exercise the request and allocation bounds for finite-field xgcds."
+ },
+ "engine/web/tests/bin_alloc.rs :: binary_calls_allocate_only_within_their_reservation :: (\"nmod_poly_xgcd\", P, GCD_MAX_LEN - 1, 40000), #0": {
+  "class": "none",
+  "owner": "univariate polynomials (engine)",
+  "reason": "Exercise the request and allocation bounds for finite-field xgcds."
+ },
+ "engine/web/tests/bin_alloc.rs :: binary_calls_allocate_only_within_their_reservation :: (\"nmod_poly_xgcd\", P, GCD_MAX_LEN, GCD_MAX_LEN), #0": {
+  "class": "none",
+  "owner": "univariate polynomials (engine)",
+  "reason": "Exercise the request and allocation bounds for finite-field xgcds."
+ },
  "engine/web/tests/bin_alloc.rs :: binary_calls_allocate_only_within_their_reservation :: assert_eq!((g, first), (wire::ERROR_REPLY_MAX, \"nmod_poly_mul\".len())); #0": {
   "class": "none",
   "owner": "engine binary transport (sagebrush-wire)",
@@ -83,6 +98,11 @@
   "class": "none",
   "owner": "engine binary transport (sagebrush-wire)",
   "reason": "test code: the binary transport's parser, op and allocation tests; refuses nothing itself"
+ },
+ "engine/web/tests/bin_alloc.rs :: poly_xgcd_allocates_only_within_its_reservations :: let bits = zpoly::max_bits(&a) + zpoly::max_bits(&b); #0": {
+  "class": "none",
+  "owner": "univariate polynomials (engine)",
+  "reason": "Test code: the xgcd reservation measured against a counting allocator; refuses nothing itself."
  },
  "engine/web/tests/bin_alloc.rs :: powmod_and_irreducibility_allocate_only_within_their_reservations :: (101, 10, vec![u64::MAX; POWMOD_MAX_EXP], 9), #0": {
   "class": "none",

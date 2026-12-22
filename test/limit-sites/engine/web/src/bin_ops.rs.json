@@ -178,6 +178,14 @@
   "owner": "univariate polynomials (engine)",
   "reason": "The SBW1 frame bounds the request. Reserve the triangular reply separately at the input lengths."
  },
+ "engine/web/src/bin_ops.rs :: request_cap :: BinOp { name: \"nmod_poly_xgcd\", kind: Kind::Xgcd, polys: 2, max_len: XGCD_MAX_LEN }, #0": {
+  "class": "1",
+  "disposition": {
+   "1": "shared"
+  },
+  "owner": "univariate polynomials (engine)",
+  "reason": "The SBW1 frame bounds the request; an xgcd's reply has no more words than its request. The engine also reserves memory at the actual lengths."
+ },
  "engine/web/src/bin_ops.rs :: request_cap :: assert!(matches!(request_cap(BIN_OPS[i].polys, BIN_OPS[i].max_len), Some(c) if c <= wire::FRAME_CAP)); #0": {
   "class": "none",
   "owner": "engine web + finite-field polynomials",
@@ -198,6 +206,14 @@
   },
   "owner": "univariate polynomials (engine)",
   "reason": "SBW1 frame bytes divided between the two polynomial arguments after framing. The engine also reserves memory at the actual lengths."
+ },
+ "engine/web/src/bin_ops.rs :: request_cap :: const XGCD_MAX_LEN: usize = RESULTANT_MAX_LEN; #0": {
+  "class": "1",
+  "disposition": {
+   "1": "shared"
+  },
+  "owner": "univariate polynomials (engine)",
+  "reason": "The SBW1 frame bounds the request; an xgcd's reply has no more words than its request. The engine also reserves memory at the actual lengths."
  },
  "engine/web/src/bin_ops.rs :: request_cap :: let Some(frame) = (4 + 4 + wire::OP_NAME_MAX + 4 + 12 + 8).checked_add(lengths) else { return None }; #0": {
   "class": "none",

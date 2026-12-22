@@ -227,6 +227,41 @@
   "owner": "univariate polynomials (engine)",
   "reason": "Admit the triangular output, working space and transport against the polynomial or heap share."
  },
+ "lib/_sage_ff.py :: Polynomial_ff.xgcd :: if need > limit: #0": {
+  "class": "2",
+  "disposition": {
+   "2": {
+    "route": "memguard"
+   }
+  },
+  "owner": "univariate polynomials (engine)",
+  "reason": "Reserve a quarter of the host heap for packing at most, checked before building the word arrays and binary request."
+ },
+ "lib/_sage_ff.py :: Polynomial_ff.xgcd :: if p and max(_flen(r0), _flen(r1)) <= _ENGINE_RESULTANT_MAX: #0": {
+  "class": "none",
+  "owner": "univariate polynomials (engine)",
+  "reason": "Select the binary route within the SBW1 frame. Larger inputs retain the Python algorithm."
+ },
+ "lib/_sage_ff.py :: Polynomial_ff.xgcd :: limit = _capacity.heap_figure() // 4 #0": {
+  "class": "2",
+  "disposition": {
+   "2": {
+    "route": "memguard"
+   }
+  },
+  "owner": "univariate polynomials (engine)",
+  "reason": "Reserve a quarter of the host heap for packing at most, checked before building the word arrays and binary request."
+ },
+ "lib/_sage_ff.py :: Polynomial_ff.xgcd :: raise _memguard.memory_guard(\"Packing a polynomial xgcd\", need, limit, \"one polynomial computation\") #0": {
+  "class": "2",
+  "disposition": {
+   "2": {
+    "route": "memguard"
+   }
+  },
+  "owner": "univariate polynomials (engine)",
+  "reason": "Reserve a quarter of the host heap for packing at most, checked before building the word arrays and binary request."
+ },
  "lib/_sage_ff.py :: _eval_str.dec :: _DEC_EXP_MAX // 2, \"a decimal in a polynomial string\", fixed=True) #0": {
   "class": "2",
   "disposition": {
