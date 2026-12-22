@@ -4,6 +4,11 @@
   "owner": "permutation groups",
   "reason": "PermutationGroup.is_isomorphic: groups of order above _ISO_MAX (5040), or a search past _ISO_STEPS, are refused as not available yet (never guessed)"
  },
+ "lib/sage_permgroup.py :: PermutationGroup.cayley_graph.bounded :: raise NotImplementedError(\"a Cayley graph with more than 10000 generators or elements is not supported in Sagebrush\") #0": {
+  "class": "coverage",
+  "owner": "permutation groups",
+  "reason": "PermutationGroup.cayley_graph: graphs of more than 10000 generators or elements are refused as not available, as before."
+ },
  "lib/sage_permgroup.py :: PermutationGroup.is_isomorphic :: if n > _ISO_MAX: #0": {
   "class": "coverage",
   "owner": "permutation groups",

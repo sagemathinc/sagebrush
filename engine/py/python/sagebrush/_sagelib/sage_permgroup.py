@@ -624,9 +624,11 @@ class PermutationGroup:
         group made from generators its gens(), labelled 0, 1, ...; other
         named groups need generators given. simple=True drops the loops and
         the labels; without it, the identity as a generator is Sage's error
-        (a loop). Groups of more than 10000 elements, side='twosided',
-        elements= and repeated generators (a multigraph, which Sagebrush's
-        graphs do not have) are refused.
+        (a loop). elements= gives the graph's vertices, and only the edges
+        between them. side='twosided' has the edges of both sides, labelled
+        (label, side). Graphs of more than 10000 elements and repeated
+        generators (a multigraph, which Sagebrush's graphs do not have) are
+        refused.
 
         EXAMPLES::
 
@@ -649,23 +651,23 @@ class PermutationGroup:
             Traceback (most recent call last):
             ...
             ValueError: cannot add edge from () to () in graph without loops
+            sage: G.cayley_graph(side='twosided').size(), G.cayley_graph(elements=[G.one(), a]).edges(sort=False)
+            (16, [((), (1,2), 1), ((1,2), (), 1)])
         """
         from _sage_graph import DiGraph
         import itertools
-        if side not in ("right", "left"):
-            raise NotImplementedError("cayley_graph with side=%r is not supported in Sagebrush (only 'right' and 'left')" % (side,))
-        if elements is not None:
-            raise NotImplementedError("cayley_graph with elements= is not supported in Sagebrush")
+        if side not in ("right", "left", "twosided"):
+            raise ValueError("side must be 'right', 'left' or 'twosided', not %r" % (side,))
         if generators is not None and connecting_set is not None:
             raise ValueError("give generators or connecting_set, not both")
         given = generators if generators is not None else connecting_set
-        if self.order() > 10000:
+        if elements is None and self.order() > 10000:
             raise NotImplementedError("the Cayley graph of a group of more than 10000 elements is not supported in Sagebrush")
 
         def bounded(xs):
             out = list(itertools.islice(iter(xs), 10001))
             if len(out) > 10000:
-                raise NotImplementedError("a Cayley graph with more than 10000 generators is not supported in Sagebrush")
+                raise NotImplementedError("a Cayley graph with more than 10000 generators or elements is not supported in Sagebrush")
             return out
         # (label, generator) pairs: Sage's defaults, a mapping, or a list
         if given is None:
@@ -683,10 +685,36 @@ class PermutationGroup:
         gens = [g for _, g in pairs]
         if not simple and len(set(gens)) != len(gens):
             raise NotImplementedError("a Cayley graph with a repeated generator has multiple edges, which Sagebrush's graphs do not have")
-        if len(gens) * self.order() > 200000:
+        sides = ("right", "left") if side == "twosided" else (side,)
+        if elements is not None:
+            elts = list(dict.fromkeys(bounded(elements)))
+            if not all(isinstance(g, PermutationGroupElement) for g in elts):
+                raise TypeError("elements must be a list of permutations")
+        if len(gens) * len(sides) * (self.order() if elements is None else len(elts)) > 200000:
             raise NotImplementedError("a Cayley graph of more than 200000 edges is not supported in Sagebrush")
         G = DiGraph()
-        elts = self.list()
+        if elements is None:
+            elts = self.list()
+        if elements is not None or side == "twosided":
+            # (of two edges between the same elements, Sage keeps the later
+            # generator's, and the right one of the same generator)
+            vertices, edges = set(elts), {}
+            for g in elts:
+                G.add_vertex(g)
+                for label, s in reversed(pairs):
+                    for hand in sides:
+                        h = g * s if hand == "right" else s * g
+                        if h not in vertices or (g, h) in edges or simple and h == g:
+                            continue
+                        if h == g:
+                            raise ValueError("cannot add edge from %s to %s in graph without loops" % (g, h))
+                        edges[g, h] = None if simple else (label, hand) if side == "twosided" else label
+            for (g, h), label in edges.items():
+                if simple:
+                    G.add_edge(g, h)
+                else:
+                    G.add_edge(g, h, label)
+            return G
         for g in elts:
             G.add_vertex(g)
         for g in elts:
