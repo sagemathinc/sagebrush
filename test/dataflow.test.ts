@@ -389,6 +389,28 @@ test("Sage var(): names of any script define; a private one with keywords is the
   }
 });
 
+test("a private name a function declares `global` is the cell's wherever the function binds it", () => {
+  const names = (code: string) => {
+    const tree = parse(code, "exec"), out: string[] = [];
+    mangleLocals(tree, "c");
+    const walk = (n: any): void => {
+      if (Array.isArray(n)) return n.forEach(walk);
+      if (!n || typeof n !== "object") return;
+      if (n._type === "Name") out.push(n.id);
+      if (n._type === "Global") out.push(...n.names);
+      if (n._type === "alias") out.push(n.asname);
+      for (const k of Object.keys(n)) if (k !== "_type") walk(n[k]);
+    };
+    walk(tree.body);
+    return [...new Set(out.filter((n) => /_n$/.test(n)))];
+  };
+  for (const body of ["_n = 1", "_n += 1", "for _n in (1, 2): pass", "import m as _n", "del _n", "(_n := 1)", "_n = _n + 1\n    return lambda: _n"])
+    assert.deepEqual(names(`_n = 0\ndef f():\n    global _n\n    ${body}\nf()\nprint(_n)`), ["_cell_c_n"], body);
+  assert.deepEqual(names("class C:\n    global _n\n    _n = 1"), ["_cell_c_n"]);
+  // (without the declaration: the function's own)
+  assert.deepEqual(names("def f():\n    _n = 1\n    return _n"), ["_n"]);
+});
+
 test("import * is refused in Sagebrush's words: why, and the way forward (no 'marimo')", () => {
   const msg = (code: string) => {
     try {

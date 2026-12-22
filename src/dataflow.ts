@@ -300,7 +300,11 @@ class Visitor {
   constructor(public id: string, public strict = false) {}
 
   mangle(name: string, ignoreScope = false): string {
-    return isLocal(name) && (this.blocks.length === 1 || ignoreScope) ? `_${this.id}${name}` : name;
+    if (!isLocal(name)) return name;
+    const mangled = `_${this.id}${name}`;
+    // (ours: and a name bound in a function or a class that declares it `global`: the cell's, as the declaration is)
+    const global = !this.strict && this.blocks[this.blocks.length - 1].globalNames.has(mangled);
+    return this.blocks.length === 1 || ignoreScope || global ? mangled : name;
   }
   // (ours) the index of the class block whose body reads `name` here, when that body binds it anywhere (Block.binds),
   // else -1: the blocks between it and the module are not seen
