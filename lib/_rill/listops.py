@@ -10,14 +10,15 @@ The rules, observed:
 - as numbers or logicals (as.numeric, ==  with a number, cumsum, sprintf's %f) each element is at most one value,
   converted on its own with its own warning (none, or a list, is NA); else "'list' object cannot be coerced to type 'double'";
 - functions that pick elements (rev, rep, head, tail) or join them (c) give a list;
-- sum, max, median, arithmetic and cat refuse one, each with its own message.
+- sum, max, median, arithmetic and cat refuse one, each with its own message;
+- a Date or time difference beside a list is its numbers in a comparison, and an element of one its number as text.
 
 Where R's error names a call inside its own code, the error here names none ("Error: 'x' must be atomic").
 """
 
 from . import mem
 from .eval import NotSupported, RError
-from .values import NULL, Lang, RBuiltin, RClosure, RList, RVector, ShownCall, Sym, cplx_parts
+from .values import NULL, Lang, RBuiltin, RClosure, RList, RVector, ShownCall, Sym, cplx_parts, has_class
 
 # (an element's text made from its parts: refused past this many, a list shared many times over deparses to more)
 _PARTS = 100000
@@ -197,11 +198,32 @@ COMPARISONS = frozenset(("==", "!=", "<", ">", "<=", ">="))
 ARITHMETIC = frozenset(("+", "-", "*", "/", "^", "%%", "%/%"))
 
 
+def _is_time(v):
+    from .dates import is_time
+    return is_time(v) and "dim" not in v.attrs
+
+
+def _within(sess, e, run):
+    """run()'s value, its errors and warnings those of code inside one of R's methods: given by their message alone."""
+    before = len(sess.warnings)
+    try:
+        return run()
+    except RError as err:
+        err.call, err.frames, err.bare = None, None, True
+        raise
+    finally:
+        sess.warnings[before:] = [(None if c is e else c, m) for c, m in sess.warnings[before:]]
+
+
 def _compare(sess, name, f, e, args):
     if len(args) != 2:
         raise _Keep
     a, b = args[0][1], args[1][1]
     other = b if isinstance(a, RList) else a
+    if _is_time(other):
+        # (by its numbers, whatever its unit, and a string in the list too: list("2024-01-05") == d is NA, R 4.5.3)
+        plain = RVector(other.type, other.data, {"names": _names(other)} if _names(other) is not None else None)
+        return _within(sess, e, lambda: _compare(sess, name, f, e, [(k, plain if v is other else v) for k, v in args]))
     if other is NULL:
         return RVector("logical", [])
     if not isinstance(other, RList) and not (isinstance(other, RVector) and "class" not in (other.attrs or ())):
@@ -233,6 +255,9 @@ def _compare(sess, name, f, e, args):
 
 def _arithmetic(sess, name, f, e, args):
     vals = [v for _, v in args]
+    if len(vals) == 2 and name in ("+", "-") and any(map(_is_time, vals)):
+        from .dates import _bare as own
+        raise own("non-numeric argument to binary operator")
     if any(not (v is NULL or isinstance(v, RList) or isinstance(v, RVector) and "class" not in (v.attrs or ()))
            for v in vals):
         raise _Keep
@@ -250,6 +275,10 @@ def _not(sess, name, f, e, args):
 
 
 def _logic(sess, name, f, e, args):
+    timed = next((v for _, v in args if _is_time(v)), None)
+    if timed is not None:
+        from .dates import _bare as own, logic_error
+        raise own('%s not defined for "Date" objects' % name) if has_class(timed, "Date") else logic_error(e, timed)
     if any(not (isinstance(v, RList) or _bare(v) and v.data) for _, v in args):
         raise _Keep
     raise RError("operations are possible only for numeric, logical or complex types", e)
@@ -544,8 +573,14 @@ def _pick(formal, names=True):
 def join(args):
     """c() of values of which one is a list: a list of every element, a vector's each a vector of one."""
     from .base import _c_names
-    first = next((v for _, v in args if v is not NULL), NULL)
+    # (by the class of the first value, a NULL too: r <- NULL; c(r, as.Date(1), list(2)) is a list of numbers, R 4.5.3)
+    first = args[0][1]
     if isinstance(first, RVector) and "class" in (first.attrs or ()):
+        before = [v for _, v in args[:next(i for i, (_, v) in enumerate(args) if isinstance(v, RList))]]
+        if has_class(first, "Date") and all(k not in ("recursive", "use.names") for k, _ in args) and \
+                all(v is NULL or _is_time(v) or _bare(v) and v.type != "character" for v in before):
+            from .dates import _bare as own
+            raise own("do not know how to convert 'e' to class \u201cDate\u201d")
         raise _Keep
     total = boxes = 0
     for k, v in args:
@@ -659,41 +694,111 @@ def _seq(sess, name, f, e, args):
         return RVector("integer", list(range(1, n + 1)))
 
 
-def _data_frame(sess, name, f, e, args):
-    """data.frame(v = <list>): a column for each element, named v.<its name, or its text>."""
+def _column_text(v):
+    """The name data.frame() gives a list's unnamed column: its deparse, integers with their L, a class as
+    structure() writes it."""
     from . import fmt
-    out = []
-    for i, (k, v) in enumerate(args):
-        if k in ("row.names", "check.names", "stringsAsFactors"):
-            if k == "check.names":
-                raise _Keep
-            out.append((k, v))
-            continue
-        if not isinstance(v, RList) or not _plain(v):
-            if k is None and not isinstance(v, RList):
-                # (named by its expression, as data.frame() itself names it)
-                expr = e.args[i][1]
-                k = fmt.deparse(expr) if isinstance(expr, RVector) else fmt.deparse_call_line(expr)
-            out.append((k, v))
-            continue
-        own, texts = _names(v), []
-        if not v.data:
+    if v.type == "complex":
+        raise _Keep
+    data, names, t = v.data, _names(v), v.type
+    if names is not None and not any(names.data):
+        raise _Keep
+    budget = [_PARTS]
+    if not data or t in ("double", "character", "logical") and (None not in data or t == "logical"):
+        s = _deparsed(RVector(t, data, {"names": names} if names is not None else None), budget)
+    else:
+        whole = {"integer": "NA_integer_", "double": "NA_real_", "character": "NA_character_"}[t]
+        if len(data) > 60 and (t != "integer" or None in data):
             raise _Keep
-        for j, c in enumerate(v.data):
-            if not _bare(c) or not c.data or c.type == "complex" or c.attrs:
-                raise _Keep
+        s = _deparsed(RVector(t, data), budget) if t == "integer" and len(data) > 1 else ""
+        if ":" not in s or names is not None:
+            each = [(whole if set(data) == {None} else "NA") if x is None else
+                    str(x) + "L" if t == "integer" else _quoted(x, t) for x in data]
+            if names is not None:
+                if None in names.data:
+                    raise _Keep
+                each = ["%s = %s" % (fmt.deparse_symbol(nm), x) if nm else x for nm, x in zip(names.data, each)]
+            s = each[0] if len(each) == 1 and names is None else "c(%s)" % ", ".join(each)
+    more = {k: a for k, a in (v.attrs or {}).items() if k != "names"}
+    if more:
+        s = "structure(%s)" % ", ".join([s] + ["%s = %s" % (k, _deparsed(more[k], budget))
+                                               for k in ("levels", "class", "units") if k in more])
+    if len(s) > 60:
+        # (R breaks a longer one into lines)
+        raise _Keep
+    return s
+
+
+def _data_frame(sess, name, f, e, args):
+    """data.frame(v = <list>): the data frame of the list's elements, each named by its name or its text, its columns
+    then v.<name>, or their own where there is one."""
+    from . import fmt
+    from .factors import is_factor
+    strings = [(k, v) for k, v in args if k == "stringsAsFactors"]
+
+    def framed(x, depth=0):
+        items, own = [], _names(x)
+        if depth > 50:
+            raise _Keep
+        for j, c in enumerate(x.data):
             nm = own.data[j] if own is not None else ""
             if nm is None:
                 raise _Keep
-            if c.type != "logical" and None in c.data or c.type == "integer" and len(c.data) > 1 and ":" not in _deparsed(c, [9]):
+            if type(c) is RList and _plain(c):
+                c = framed(c, depth + 1)
+            elif not nm and c is not NULL and isinstance(c, RVector):
+                if not (_bare(c) or _is_time(c) or is_factor(c)):
+                    raise _Keep
+                nm = _column_text(c)
+            items.append((nm or None, c))
+        inner = Lang(Sym(name), items)
+        return _within(sess, inner, lambda: f(sess, inner, items + [("check.names", RVector("logical", [False]))] + strings))
+
+    out = []
+    for i, (k, v) in enumerate(args):
+        if type(v) is RList and _plain(v) and k not in ("row.names", "check.names", "stringsAsFactors"):
+            if leaves_of(v) > _PARTS:
                 raise _Keep
-            t = nm or _deparsed(c, [_PARTS]) + ("L" if c.type == "integer" and len(c.data) == 1 else "")
-            if len(t) > 40:
-                raise _Keep
-            texts.append(t if k is None or len(v.data) == 1 else "%s.%s" % (k, t))
-        out.extend(zip(texts, v.data))
+            v = framed(v)
+        elif k is None:
+            # (named by its expression, as data.frame() itself names it)
+            expr = e.args[i][1]
+            k = fmt.deparse(expr) if isinstance(expr, RVector) else fmt.deparse_call_line(expr)
+        out.append((k, v))
     # (the call as written names an error; its arguments are those its lists became)
     return f(sess, ShownCall(e.fn, out, e), out)
+
+
+def _as_date(sess, name, f, e, args):
+    """as.Date() of a list is R's error, which shows the argument as written."""
+    from . import fmt
+    from .dates import _bare as own
+    if len(args) != 1 or not isinstance(e.fn, Sym) or e.fn.name != "as.Date" or len(e.args) != 1 or \
+            e.args[0][0] not in (None, "x"):
+        raise _Keep
+    raise own("do not know how to convert '%s' to class \u201cDate\u201d" % fmt.deparse_call_line(e.args[0][1]))
+
+
+def choose(test, mask, used):
+    """ifelse()'s value where a branch it takes is a list: a list, a vector's elements each a vector of one without its
+    class, an NA of the first branch's type while that is a vector's (R 4.5.3); of the test's attributes only its
+    names."""
+    if test.attrs and not set(test.attrs) <= {"names", "dim", "dimnames"}:
+        raise NotSupported("ifelse with a test of this class and a list")
+    if any(isinstance(v, RList) and not _plain(v) for v in used.values()):
+        raise NotSupported("ifelse with a branch of this class")
+    n, yes = len(mask), used.get(True)
+    na = yes.type if isinstance(yes, RVector) else "logical"
+    with mem.reserve(n, "list", extra_bytes=256 * n):
+        out = []
+        for i, flag in enumerate(mask):
+            v = used.get(flag)
+            if isinstance(v, RList):
+                out.append(v.data[i % len(v.data)] if v.data else NULL)
+            else:
+                out.append(RVector(na, [None]) if v is None else
+                           RVector(v.type, [v.data[i % len(v.data)] if v.data else None]))
+        return RList(out, {"names": _names(test)} if _names(test) is not None else None)
 
 
 def leaves_of(x):
@@ -722,6 +827,7 @@ _HANDLERS = {
     "is.na": _is_na_of, "is.nan": _no_default, "is.finite": _no_default, "is.infinite": _no_default,
     "rev": _pick("x"), "rep": _pick("x"), "head": _pick("x"), "tail": _pick("x"), "rep_len": _pick("x", False),
     "c": _c, "unique": _unique, "duplicated": _duplicated, "match": _match, "%in%": _match, "seq_along": _seq, "seq": _seq, "data.frame": _data_frame,
+    "as.Date": _as_date,
 }
 _HANDLERS.update((k, _compare) for k in COMPARISONS)
 _HANDLERS.update((k, _arithmetic) for k in ARITHMETIC)

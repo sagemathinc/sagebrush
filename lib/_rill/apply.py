@@ -578,10 +578,16 @@ def ifelse(sess, call):
                 raise RError('argument "%s" is missing, with no default' % name, call)
             value = yield vals[name]
             if value is NULL:
-                value = lgl([])
-            if not isinstance(value, RVector):
+                # (R repeats the branch, which warns, then finds nothing to put there, R 4.5.3)
+                from .dates import _bare
+                sess.warn("'x' is NULL so the result will be NULL", None)
+                raise _bare("replacement has length zero")
+            if not isinstance(value, (RVector, RList)):
                 raise NotSupported("ifelse with a non-atomic branch")
             used[which] = value
+        if any(isinstance(v, RList) for v in used.values()):
+            from .listops import choose
+            return choose(test, mask, used)
         kind = max((v.type for v in used.values()), key=RANK.__getitem__, default="logical")
         # (a numeric branch made strings is its text, long at a large scipen, mem.text_extra; a branch shorter than
         # the test is recycled, its text counted as often)

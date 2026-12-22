@@ -37,6 +37,13 @@ def _value_expr(v):
     return Lang(sym("c"), [(None, RVector(v.type, [e])) for e in v.data])
 
 
+def _wrong_rows(k, n):
+    """R's error for a column of k rows in a data frame of n, by its message alone: R names a call of its own."""
+    err = RError("replacement has %d row%s, data has %d" % (k, "" if k == 1 else "s", n))
+    err.bare = True
+    return err
+
+
 def dollar_column(x, name, value):
     """`$<-`(x, name, value) on a data frame (R 4.5.3, rill-tests/df/): the column of that exact name replaced,
     else added last; NULL removes it (a name it lacks, nothing); a value of one or more rows recycled when the
@@ -50,8 +57,8 @@ def dollar_column(x, name, value):
         if k != n and (k == 0 or n == 0 or n % k):
             shown = _value_expr(value)
             if shown is None:
-                raise NotSupported("$<- with a value of another length that R's message would show")
-            err = RError("replacement has %d row%s, data has %d" % (k, "" if k == 1 else "s", n),
+                raise _wrong_rows(k, n)
+            err = RError(_wrong_rows(k, n).message,
                          Lang(sym("$<-.data.frame"), [(None, sym("*tmp*")), (None, sym(name)), ("value", shown)]))
             err.frames = ("$<-", "$<-.data.frame")
             raise err
@@ -75,8 +82,7 @@ def _set_column(x, at, name, value, what):
         raise NotSupported("%s with this kind of value" % what)
     n, k = nrow_of(x), len(value.data)
     if k != n and (k == 0 or n == 0 or n % k):
-        # (R's error, "replacement has 3 rows, data has 4", names a call in its method)
-        raise NotSupported("%s with a value whose rows don't fit the data frame's" % what)
+        raise _wrong_rows(k, n)
     # (the column, recycled when it is shorter, and the column list and names, one more than x's, reserved before
     # anything is copied)
     with mem.reserve(n if k != n else 0, value.type, (len(x.data) + 1, "list"), (len(old) + 1, "character")):
@@ -101,20 +107,18 @@ def double_bracket_assign(sess, x, i, value, call):
             and i.data[0] != "" and i.type in ("logical", "integer", "double", "character")):
         raise NotSupported("[[<- of a data frame with this subscript")
     old, e = x.attrs["names"].data, i.data[0]
+    put = set_column if isinstance(value, RList) else _set_column
     if i.type == "character":
-        at = old.index(e) if e in old else None
-        if isinstance(value, RList):
-            return set_column(x, at, e, value, "[[<-")
-        return _set_column(x, at, e, value, "[[<-")
+        return put(x, old.index(e) if e in old else None, e, value, "[[<-")
     if abs(e) == math.inf or e < 1:
         raise NotSupported("[[<- of a data frame with this subscript")
     k, n = int(e), len(x.data)
     if k <= n:
-        return _set_column(x, k - 1, None, value, "[[<-")
+        return put(x, k - 1, None, value, "[[<-")
     name = "V%d" % k
     if value is not NULL and (k > n + 1 or name in old):
         raise NotSupported("[[<- of a data frame past the column after its last")
-    return _set_column(x, None, name, value, "[[<-")
+    return put(x, None, name, value, "[[<-")
 
 
 class ListFrame(RList):
@@ -133,7 +137,9 @@ def set_column(x, at, name, value, what):
     n = nrow_of(x)
     if _plain(value) and list(x.attrs["class"].data) == ["data.frame"]:
         k = len(value.data)
-        if not k or not n or n % k:
+        if k != n and (not k or not n or n % k):
+            raise _wrong_rows(k, n)
+        if not k:
             raise NotSupported("%s with a value whose rows don't fit the data frame's" % what)
         with mem.reserve(n if k != n else 0, "list", (len(old) + 1, "list"), (2 * n + len(old), "character")):
             names = value.attrs["names"].data if value.attrs else None
