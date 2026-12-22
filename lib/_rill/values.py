@@ -266,7 +266,9 @@ INTERNAL_ATTRS = frozenset((
     "dataClasses", "contrasts", "tzone", "tsp", "assign", "qr", "comment", "label", "rank", "call", "specials",
     "srcref", "contrasts.arg", "xlevels", "scaled:center", "scaled:scale",
     # (the datasets' own: Puromycin's reference, ...; datasets.py)
-    "reference", "automatic"))
+    "reference", "automatic",
+    # (try()'s value's condition, tries.py; warnings()'s dots, warnings.py)
+    "condition", "dots"))
 # the classes Rill's own code makes or treats as its own, and the implicit ones
 INTERNAL_CLASSES = frozenset((
     "Date", "POSIXct", "POSIXlt", "POSIXt", "data.frame", "exclude", "omit", "fail", "factor", "ordered", "formula",
@@ -275,7 +277,10 @@ INTERNAL_CLASSES = frozenset((
     "environment", "call", "name", "raw", "simple.list", "tbl_df", "tbl", "grouped_df", "rlang_data_pronoun",
     "ts", "mts", "dist", "hclust", "density", "ecdf", "stepfun", "anova", "aov", "nls", "qr", "rle", "by",
     "packageVersion", "numeric_version", "Rcpp", "S4", "expression", "dataframe", "listof", "warning", "error",
-    "condition", "simpleError", "simpleWarning", "simpleCondition", "simpleMessage", "message", "try-error"))
+    "condition", "simpleError", "simpleWarning", "simpleCondition", "simpleMessage", "message", "try-error",
+    # (connections, conns.py: each is c(kind, "connection"); the kinds R's ?connections documents)
+    "connection", "terminal", "file", "url", "gzfile", "bzfile", "xzfile", "unz", "pipe", "fifo", "gzcon",
+    "textConnection", "rawConnection"))
 
 
 # the classes with a method, in R 4.5.3's default namespaces, for a generic a user-marked value may reach (print,
