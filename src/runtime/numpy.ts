@@ -155,7 +155,7 @@ function checkRecord(spec: any) {
   if (spec instanceof Obj.PyDict) {
     const keys = spec.$m.get("names"), formats = spec.$m.get("formats");
     if (Array.isArray(keys) && Array.isArray(formats)) {
-      if (keys.length !== formats.length) raise(T.ValueError, "'names', 'formats', 'offsets', and 'titles' dict entries must have the same length");
+      if (formats.length < keys.length) raise(T.ValueError, "'names', 'formats', 'offsets', and 'titles' dict entries must have the same length");
       for (let i = 0; i < keys.length; i++) {
         if (!strLike(keys[i])) raise(T.ValueError, "field names must be strings");
         if (names.has(keys[i])) raise(T.ValueError, "name already used as a name or title");
