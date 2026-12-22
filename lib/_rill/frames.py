@@ -139,7 +139,7 @@ def _flag(v, what):
 def _written_name(e):
     """The name data.frame() makes, before check.names, for an argument written as e: the first line of its deparse.
     A vector do.call() passed is written as itself, do.call(data.frame, list(1:2, c(3, 5))) has the columns X1.2 and
-    c.3..5. (R 4.5.3, rill-tests/apply/test_wrong_1.R)."""
+    c.3..5. (R 4.5.3, rill-tests/apply/test_2.R)."""
     if e is None:
         raise NotSupported("data.frame() called by this function")
     if isinstance(e, Sym):

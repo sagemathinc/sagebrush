@@ -281,9 +281,51 @@
    "status": 1,
    "stderr": "Error in cbind(...) : number of rows of matrices must match (see arg 2)\nCalls: f -> cbind\nExecution halted\n",
    "stdout": ""
+  },
+  {
+   "id": "list-tag-backtick",
+   "status": 0,
+   "stderr": "",
+   "stdout": "$`a`b`\n[1] 1\n\n$``q``\n$``q``[[1]]\n[1] 2\n\n\n$k\n$k$`a`b`\n[1] 1\n\n$k$``q``\n$k$``q``[[1]]\n[1] 2\n\n\n\n$`c\\\\d e`\n[1] 3\n\n"
+  },
+  {
+   "id": "not-of-arrays",
+   "status": 0,
+   "stderr": "",
+   "stdout": "    a     b     c \n TRUE FALSE FALSE \n     a     b\nr TRUE FALSE\n[1]  TRUE FALSE\n"
+  },
+  {
+   "id": "not-of-a-numeric-array-with-dimnames",
+   "status": 0,
+   "stderr": "",
+   "stdout": "    a     b \n TRUE FALSE \nattr(,\"names\")\n[1] \"a\" \"b\"\n"
+  },
+  {
+   "id": "with-as-a-callback",
+   "status": 0,
+   "stderr": "",
+   "stdout": "a b \n7 7 \n[1] 1 2\n"
+  },
+  {
+   "id": "with-as-a-callback-of-an-expression",
+   "status": 0,
+   "stderr": "",
+   "stdout": " a  b \n 3 12 \n"
+  },
+  {
+   "id": "transform-as-a-callback",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 6 6\n"
+  },
+  {
+   "id": "transform-as-a-callback-of-an-expression",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 6 8\n"
   }
  ],
- "file": "rill-tests/apply/test_wrong_1.R",
+ "file": "rill-tests/apply/test_2.R",
  "format": "rill-out",
  "v": 1
 }

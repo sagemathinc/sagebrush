@@ -672,6 +672,9 @@ def logic(sess, call, args):
         _check_attrs(x)
         if x.type not in ("logical", "integer", "double", "complex"):
             raise RError("invalid argument type", call)
+        if x.type != "logical" and x.attrs and "dimnames" in x.attrs and len(x.attrs["dim"].data) == 1:
+            # (R 4.5.3 drops the dim of a number's array and prints its names as an attribute; a logical one's stays)
+            raise NotSupported("! of a numeric array of one dimension with dimnames")
         with mem.reserve(len(x.data), "logical", (len(x.data), "logical")):
             return RVector("logical", [None if e is None else not e for e in _logical_data(x)],
                            _result_attrs(len(x.data), x))
@@ -1390,8 +1393,8 @@ def _list_tag_width(nm, i):
         return len("[[]]") + len(str(i + 1))
     if fmt.syntactic(nm):
         return 1 + len(nm)
-    # ($`name` with print()'s escapes inside: fmt.deparse_symbol, counted by fmt.escaped_length)
-    return 3 + fmt.escaped_length(nm, "`")
+    # ($`name` with print()'s escapes inside, except a backtick's: `$`a`b``, R 4.5.3)
+    return 3 + fmt.escaped_length(nm, "")
 
 
 def _list_tag(nm, i):
@@ -1400,7 +1403,7 @@ def _list_tag(nm, i):
         return "$<NA>"
     if nm == "":
         return "[[%d]]" % (i + 1)
-    return "$" + fmt.deparse_symbol(nm)
+    return "$" + (nm if fmt.syntactic(nm) else "`" + fmt.escape_string(nm, "") + "`")
 
 
 def _write_list(v, write, opts, right=False):

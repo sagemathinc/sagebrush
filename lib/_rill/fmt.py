@@ -322,7 +322,7 @@ def print_factor(labels, line, ordered, names, write, opts=DEFAULT, right=False)
 
 
 def levels_line(levels, ordered, line_width):
-    """The "Levels:" line under a factor (R 4.5.3, rill-tests/apply/test_wrong_1.R).  The levels that fit are counted
+    """The "Levels:" line under a factor (R 4.5.3, rill-tests/apply/test_2.R).  The levels that fit are counted
     from the first, each with its separator, in line_width - 15 columns.  When that isn't all of them, the line gives
     their number, all but one of those that fit (at least one), " ... " and the last level: factor(1:26) at width 60
     is "26 Levels: 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 ... 26".  Where only one fits, or none, the last is left

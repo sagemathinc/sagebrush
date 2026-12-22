@@ -173,7 +173,7 @@ def _simplify(result, scalar_names=True):
 
 
 def _simplify_apply(result):
-    """apply()'s own simplification, which isn't sapply()'s (R 4.5.3, rill-tests/apply/test_wrong_1.R).  A list as
+    """apply()'s own simplification, which isn't sapply()'s (R 4.5.3, rill-tests/apply/test_2.R).  A list as
     the first result keeps every result as it is, whatever the others are: apply(matrix(1:2, 2), 1, function(r)
     list(s = sum(r))) is a list of two lists.  Results all of length 0 are combined, without names: NULL for NULLs,
     integer(0) for a NULL and an integer(0).  An atomic first result with lists of length 1 after it gives up the

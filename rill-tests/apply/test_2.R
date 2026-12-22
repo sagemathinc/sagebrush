@@ -127,3 +127,17 @@ do.call(data.frame, list(quote(`my var`)))
 Reduce(rbind, list(matrix(1:4, 2), matrix(1:6, 2)))
 #-- error-forwarded-bind-frames
 f <- function(...) cbind(...); f(matrix(1:4, 2), matrix(1:6, 3))
+#-- list-tag-backtick
+l <- list(1, list(2)); names(l) <- c("a`b", "`q`"); l; l <- list(k = l, `c\\d e` = 3); l
+#-- not-of-arrays
+x <- array(1:3, 3, list(c("a", "b", "c"))); !(x > 1); !matrix(c(0, 2), 1, dimnames = list("r", c("a", "b"))); !array(0:1, 2)
+#-- not-of-a-numeric-array-with-dimnames
+!array(c(0, 2.5), 2, list(c("a", "b")))
+#-- with-as-a-callback
+l <- list(a = data.frame(v = 1:2), b = data.frame(v = 3:5)); sapply(l, with, 7); do.call(with, list(l$a, quote(v)))
+#-- with-as-a-callback-of-an-expression
+l <- list(a = data.frame(v = 1:2), b = data.frame(v = 3:5)); sapply(l, with, sum(v))
+#-- transform-as-a-callback
+l <- list(a = data.frame(v = 1:2), b = data.frame(v = 3:4)); Map(transform, l, w = 5:6)[[2]]$w
+#-- transform-as-a-callback-of-an-expression
+l <- list(a = data.frame(v = 1:2), b = data.frame(v = 3:4)); lapply(l, transform, w = v * 2)[[2]]$w
