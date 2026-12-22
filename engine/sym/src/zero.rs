@@ -32,21 +32,43 @@ pub enum Zero {
     Unknown,
 }
 
-/// The most products of terms one expansion of the normal form may take (an
-/// estimate made before it starts); past it the test answers unknown. A count
-/// of work, not of time: the same input always gives the same answer.
-const MAX_WORK: u64 = 100_000;
+/// The work of one test, all its parts together: products of terms formed (an
+/// estimate made before each expansion) and nodes and atoms looked at; past
+/// it the test answers unknown. A count, not a time: the same input always
+/// gives the same answer.
+const MAX_WORK: u64 = 200_000;
 
 /// The largest power of a sum of exponentials entered: (z + 1/z)^n takes at
 /// least 2 n (n + 1) products, past MAX_WORK from here on.
-const MAX_POWER: u64 = 223;
+const MAX_POWER: u64 = 315;
+
+/// What is left of MAX_WORK.
+struct Work(std::cell::Cell<u64>);
+
+impl Work {
+    fn new() -> Work {
+        Work(std::cell::Cell::new(MAX_WORK))
+    }
+
+    fn spend(&self, n: u64) -> Option<()> {
+        let left = self.0.get().checked_sub(n);
+        self.0.set(left.unwrap_or(0));
+        left.map(|_| ())
+    }
+
+    /// e expanded, its cost paid first.
+    fn expand(&self, e: &Expr) -> Option<Expr> {
+        self.spend(cost(e)?.1)?;
+        Some(crate::expand::expand(e))
+    }
+}
 
 /// Nested radicals of a constant enclosed: the enclosure's cost doubles with
 /// each level.
 const MAX_DEPTH: usize = 12;
 
 pub fn zero_test(e: &Expr) -> Zero {
-    if is_zero(e) {
+    if e.is_zero() || crate::simplify::simplify_full(e).is_zero() {
         return Zero::Proved;
     }
     if !exact(e) {
@@ -55,27 +77,29 @@ pub fn zero_test(e: &Expr) -> Zero {
     if free_symbols(e).is_empty() && nonzero_constant(e) {
         return Zero::Nonzero;
     }
-    match normal_form(e) {
-        Some((form, n, _)) if nonzero_polynomial(&n, &form) => Zero::Nonzero,
-        _ => Zero::Unknown,
-    }
+    by_normal_form(e)
 }
 
 /// Whether e is proved identically zero.
 pub fn is_zero(e: &Expr) -> bool {
-    if e.is_zero() || crate::simplify::simplify_full(e).is_zero() {
-        return true;
-    }
-    if !has_trig(e) || !exact(e) {
-        return false;
-    }
-    let Some((form, n, _)) = normal_form(e) else { return false };
+    e.is_zero() || crate::simplify::simplify_full(e).is_zero() || has_trig(e) && exact(e) && by_normal_form(e) == Zero::Proved
+}
+
+fn by_normal_form(e: &Expr) -> Zero {
+    let w = Work::new();
+    let Some((form, n, _)) = normal_form(e, &w) else { return Zero::Unknown };
     if n.is_zero() {
-        return true;
+        return Zero::Proved;
+    }
+    if form.nonzero(&n) {
+        return Zero::Nonzero;
     }
     // (e is defined, and a merged kernel equals the one it replaces)
-    let m = if form.opaque.len() < 2 { e.clone() } else { merge_kernels(e) };
-    m != *e && (m.is_zero() || normal_form(&m).is_some_and(|(_, n, _)| n.is_zero()))
+    let m = if form.opaque.len() < 2 { return Zero::Unknown } else { merge_kernels(e, &w) };
+    if m != *e && (m.is_zero() || normal_form(&m, &w).is_some_and(|(_, n, _)| n.is_zero())) {
+        return Zero::Proved;
+    }
+    Zero::Unknown
 }
 
 /// Finite, with exact numbers only.
@@ -92,7 +116,10 @@ fn depth(e: &Expr) -> usize {
 }
 
 fn nonzero_constant(e: &Expr) -> bool {
-    depth(e) <= MAX_DEPTH && crate::domain::certified_nonzero(e)
+    match &e.kind {
+        Kind::Num(n) => matches!(n, Num::Exact(..)) && !e.is_zero(),
+        _ => depth(e) <= MAX_DEPTH && crate::domain::certified_nonzero(e),
+    }
 }
 
 // ------------------------------------------------------------------ exponential normal form
@@ -127,11 +154,8 @@ struct Exponent {
 /// u (times i if `turned`) as an exponent. Real and imaginary multiples of an
 /// atom t are kept apart, as multiples of t and of i*t. None for an inexact
 /// coefficient.
-fn exponent(u: &Expr, turned: bool) -> Option<Exponent> {
-    if cost(u)?.1 > MAX_WORK {
-        return None;
-    }
-    let u = crate::expand::expand(u);
+fn exponent(u: &Expr, turned: bool, w: &Work) -> Option<Exponent> {
+    let u = w.expand(u)?;
     let ts = match &u.kind {
         Kind::Add(v) => v.clone(),
         _ => vec![u.clone()],
@@ -178,7 +202,7 @@ const MAX_KERNELS: usize = 12;
 /// root, ...) made one where they are the same function of arguments proved
 /// equal: log(sin(2*x)) and log(2*sin(x)*cos(x)). A replaced kernel equals
 /// the other wherever both are defined, so a zero found this way is proved.
-fn merge_kernels(e: &Expr) -> Expr {
+fn merge_kernels(e: &Expr, w: &Work) -> Expr {
     fn collect(e: &Expr, out: &mut Vec<Expr>) {
         let opaque = kernel(e).is_none()
             && match &e.kind {
@@ -196,7 +220,7 @@ fn merge_kernels(e: &Expr) -> Expr {
     if ks.len() < 2 || ks.len() > MAX_KERNELS {
         return e.clone();
     }
-    let same = |a: &Expr, b: &Expr| a == b || normal_form(&sub(a, b)).is_some_and(|(_, n, _)| n.is_zero());
+    let same = |a: &Expr, b: &Expr| a == b || normal_form(&sub(a, b), w).is_some_and(|(_, n, _)| n.is_zero());
     let mut rules: Vec<(Expr, Expr)> = vec![];
     for (j, b) in ks.iter().enumerate() {
         let first = ks[..j].iter().find_map(|a| match (&a.kind, &b.kind) {
@@ -205,7 +229,7 @@ fn merge_kernels(e: &Expr) -> Expr {
             }
             // v = c*u with c > 0: v^p = c^p u^p on every branch, as the
             // engine itself takes 2 out of sqrt(2*u)
-            (Kind::Pow(u, p), Kind::Pow(v, q)) if p == q => positive_ratio(v, u).map(|c| {
+            (Kind::Pow(u, p), Kind::Pow(v, q)) if p == q => positive_ratio(v, u, w).map(|c| {
                 // (2^(-1/2), not sqrt(1/2), which stays apart from sqrt(2))
                 mul(vec![pow(&big(c.numer().clone()), p), pow(&big(c.denom().clone()), &neg(p)), a.clone()])
             }),
@@ -228,7 +252,9 @@ fn has_trig(e: &Expr) -> bool {
 struct Form {
     /// atom, common denominator of its multiples, its variable
     atoms: Vec<(Expr, BigInt, Expr)>,
-    /// what was inverted, in the variables: each must be proved not zero
+    /// the arguments of the kernels entered
+    entered: Vec<Expr>,
+    /// what was inverted, in the variables
     inverted: Vec<Expr>,
     /// the kernels not entered
     opaque: Vec<Expr>,
@@ -238,24 +264,29 @@ impl Form {
     /// Only sums, products and integer powers are entered: any other function
     /// or power (a square root, say) is one opaque kernel, so no branch is
     /// crossed.
-    fn collect(&mut self, e: &Expr) -> Option<()> {
+    fn collect(&mut self, e: &Expr, w: &Work) -> Option<()> {
         sagebrush_interrupt::check();
+        w.spend(1)?;
         if let Some((u, turned)) = kernel(e) {
-            for (t, c) in exponent(u, turned)?.terms {
+            for (t, c) in exponent(u, turned, w)?.terms {
+                w.spend(self.atoms.len() as u64)?;
                 match self.atoms.iter_mut().find(|(a, _, _)| *a == t) {
                     Some((_, d, _)) => *d = d.lcm(c.denom()),
                     None => self.atoms.push((t, c.denom().clone(), zero())),
                 }
             }
+            if !self.entered.contains(u) {
+                self.entered.push(u.clone());
+            }
             return Some(());
         }
         match &e.kind {
-            Kind::Add(v) | Kind::Mul(v) => v.iter().try_for_each(|t| self.collect(t)),
+            Kind::Add(v) | Kind::Mul(v) => v.iter().try_for_each(|t| self.collect(t, w)),
             Kind::Pow(b, x) if x.as_int().is_some() => {
                 if has_kernel(b) && x.as_int()?.abs() > BigInt::from(MAX_POWER) {
                     return None;
                 }
-                self.collect(b)
+                self.collect(b, w)
             }
             Kind::Fun(..) | Kind::Pow(..) => {
                 if !self.opaque.contains(e) {
@@ -287,9 +318,9 @@ impl Form {
     }
 
     /// e in the variables.
-    fn rewrite(&mut self, e: &Expr) -> Option<Expr> {
+    fn rewrite(&mut self, e: &Expr, w: &Work) -> Option<Expr> {
         if let Some((u, turned)) = kernel(e) {
-            let x = exponent(u, turned)?;
+            let x = exponent(u, turned, w)?;
             let p = self.exponential(&x, false)?;
             let Kind::Fun(f, _) = &e.kind else { return Some(p) };
             let q = self.exponential(&x, true)?;
@@ -306,10 +337,10 @@ impl Form {
             return Some(div(&n, &d));
         }
         Some(match &e.kind {
-            Kind::Add(v) => add(v.iter().map(|t| self.rewrite(t)).collect::<Option<_>>()?),
-            Kind::Mul(v) => mul(v.iter().map(|t| self.rewrite(t)).collect::<Option<_>>()?),
+            Kind::Add(v) => add(v.iter().map(|t| self.rewrite(t, w)).collect::<Option<_>>()?),
+            Kind::Mul(v) => mul(v.iter().map(|t| self.rewrite(t, w)).collect::<Option<_>>()?),
             Kind::Pow(b, x) if x.as_int().is_some() => {
-                let b = self.rewrite(b)?;
+                let b = self.rewrite(b, w)?;
                 if x.as_int()?.is_negative() {
                     self.inverted.push(b.clone());
                 }
@@ -319,23 +350,31 @@ impl Form {
         })
     }
 
-    /// Whether e is defined at all, but for isolated points: what it inverts
-    /// is not the zero function, and the argument of each function not
-    /// entered takes many values, or is a constant away from its poles.
-    fn defined(&self) -> Option<()> {
+    /// Whether the expression is proved to be defined, but for isolated
+    /// points: the arguments of the kernels entered are defined, what is
+    /// inverted is not the zero function, and the kernels not entered are away
+    /// from their singularities.
+    fn defined(&self, w: &Work) -> Option<()> {
+        for u in &self.entered {
+            normal_form(u, w)?;
+        }
         for b in &self.inverted {
             let (n, _) = crate::simplify::together(b);
-            if cost(&n)?.1 > MAX_WORK || !nonzero_polynomial(&crate::expand::expand(&n), self) {
+            if !self.nonzero(&w.expand(&n)?) {
                 return None;
             }
         }
         for k in &self.opaque {
-            let constant = |u: &Expr| free_symbols(u).is_empty();
+            let nonzero = |u: &Expr| if free_symbols(u).is_empty() { nonzero_constant(u) } else { varies(u, w) };
             let ok = match &k.kind {
-                _ if constant(k) && !has_trig(k) => true, // (evaluated when it was built)
-                Kind::Pow(b, x) => (varies(b) || constant(b) && nonzero_constant(b)) && (constant(x) && !has_trig(x) || varies(x)),
-                Kind::Fun(Fun::Log, a) if constant(&a[0]) => nonzero_constant(&a[0]),
-                Kind::Fun(_, a) => a.iter().all(|u| constant(u) && !has_trig(u) || varies(u)),
+                // u^p is defined where u is not 0, and so is log(u)
+                Kind::Pow(u, p) => nonzero(u) && normal_form(p, w).is_some(),
+                Kind::Fun(Fun::Log, a) => nonzero(&a[0]),
+                // entire functions: defined where the argument is
+                Kind::Fun(Fun::Sin | Fun::Cos | Fun::Sinh | Fun::Cosh, a) => normal_form(&a[0], w).is_some(),
+                // any other function may be singular at some values: a number
+                // was tried when it was built, a varying argument moves on
+                Kind::Fun(f, a) => !binds(f) && a.iter().all(|u| u.is_num() || varies(u, w)),
                 _ => false,
             };
             if !ok {
@@ -344,21 +383,99 @@ impl Form {
         }
         Some(())
     }
+
+    /// Whether the atoms are independent: z = e^(t/D) for different monomials
+    /// t in the symbols (and i*t apart from t), which are linearly independent
+    /// over Q modulo constants, so that the z and the symbols satisfy no
+    /// polynomial relation. Atoms such as sin(x)^2 and cos(x)^2, whose sum is
+    /// 1, are not of this kind.
+    fn independent(&self) -> bool {
+        self.atoms.iter().all(|(t, _, _)| {
+            !free_symbols(t).is_empty() && factors(t).iter().all(|f| base_exp(f).0.as_sym().is_some() && base_exp(f).1.as_int().is_some())
+        })
+    }
+
+    /// Whether the expanded e is a nonzero polynomial with exact coefficients
+    /// in independent variables, and nothing else.
+    fn polynomial(&self, e: &Expr) -> bool {
+        !e.is_zero()
+            && terms(e).iter().all(|t| matches!(split_coeff(t).0, Num::Exact(..)) && factors(t).iter().all(variable_power))
+            && (self.independent() || e.is_num())
+    }
+
+    /// Whether the expanded e, of an expression proved to be defined, is
+    /// proved not to be the zero function.
+    fn nonzero(&self, e: &Expr) -> bool {
+        if self.polynomial(e) {
+            return true;
+        }
+        // one term: a product of factors none of which is zero (the root of
+        // something `defined` proved not zero, or the logarithm of a varying
+        // argument)
+        let ts = terms(e);
+        let [t] = ts.as_slice() else { return false };
+        !e.is_zero()
+            && matches!(split_coeff(t).0, Num::Exact(..))
+            && factors(t).iter().all(|f| {
+                let (b, x) = base_exp(f);
+                let root = x.as_rat().is_some_and(|x| !x.is_integer()) && self.opaque.iter().any(|k| base_exp(k).0 == b && base_exp(k).1.as_int().is_none());
+                let log = matches!(b.kind, Kind::Fun(Fun::Log, _)) && self.opaque.contains(&b) && !free_symbols(&b).is_empty() && x.as_int().is_some();
+                // (a root of unity, from a multiple of pi, for one)
+                let number = b.is_num() && !b.is_zero() && x.as_rat().is_some();
+                variable_power(f) || root || log || number || free_symbols(f).is_empty() && nonzero_constant(f)
+            })
+    }
+}
+
+/// Functions with a variable of their own, or whose value may not exist.
+fn binds(f: &Fun) -> bool {
+    matches!(f, Fun::Integral | Fun::Limit)
+}
+
+fn terms(e: &Expr) -> Vec<Expr> {
+    match &e.kind {
+        Kind::Add(v) => v.clone(),
+        _ => vec![e.clone()],
+    }
+}
+
+/// The factors of a term, without its coefficient.
+fn factors(t: &Expr) -> Vec<Expr> {
+    let t = split_coeff(t).1;
+    match &t.kind {
+        Kind::Mul(v) => v.clone(),
+        _ => vec![t],
+    }
+}
+
+/// 1, or a positive integer power of a symbol.
+fn variable_power(f: &Expr) -> bool {
+    let (b, x) = base_exp(f);
+    f.is_one() || b.as_sym().is_some() && x.as_int().is_some_and(|x| x.is_positive())
 }
 
 fn has_kernel(e: &Expr) -> bool {
     kernel(e).is_some() || e.children().iter().any(has_kernel)
 }
 
-/// Whether u is proved not to be a constant function.
-fn varies(u: &Expr) -> bool {
-    if u.as_sym().is_some() {
-        return true;
+/// Whether u is proved to be defined and not to be a constant function: a
+/// symbol, a root or the logarithm of something that varies, or a quotient of
+/// polynomials in independent variables. No sum or product with a root in it
+/// is taken: sqrt(x)*sqrt(1/x) does not vary.
+fn varies(u: &Expr, w: &Work) -> bool {
+    match &u.kind {
+        Kind::Sym(_) => return true,
+        Kind::Fun(Fun::Log, a) => return varies(&a[0], w),
+        Kind::Pow(b, x) if x.as_int().is_none() && x.as_rat().is_some() => return varies(b, w),
+        _ => {}
     }
-    let Some((form, n, d)) = normal_form(u) else { return false };
+    let Some((form, n, d)) = normal_form(u, w) else { return false };
+    if !form.opaque.is_empty() || !form.polynomial(&d) || !(n.is_zero() || form.polynomial(&n)) {
+        return false;
+    }
     // u = c would make n = c*d, term by term
     let c = div(&num(first_coefficient(&n)), &num(first_coefficient(&d)));
-    nonzero_polynomial(&crate::expand::expand(&sub(&n, &mul2(&c, &d))), &form)
+    w.expand(&sub(&n, &mul2(&c, &d))).is_some_and(|r| form.polynomial(&r))
 }
 
 fn first_coefficient(e: &Expr) -> Num {
@@ -370,10 +487,13 @@ fn first_coefficient(e: &Expr) -> Num {
 
 /// Each expression as an expanded (numerator, denominator) in one set of
 /// variables, all proved to be defined and the denominators not to vanish
-/// identically. None if that is not proved, or past the budget.
-fn normal_forms(es: &[&Expr]) -> Option<(Form, Vec<(Expr, Expr)>)> {
-    let mut form = Form { atoms: vec![], inverted: vec![], opaque: vec![] };
-    es.iter().try_for_each(|e| form.collect(e))?;
+/// identically. None if that is not proved, or past the work.
+fn normal_forms(es: &[&Expr], w: &Work) -> Option<(Form, Vec<(Expr, Expr)>)> {
+    let mut form = Form { atoms: vec![], entered: vec![], inverted: vec![], opaque: vec![] };
+    es.iter().try_for_each(|e| form.collect(e, w))?;
+    // (over a common denominator each term may meet each atom)
+    let size: u64 = es.iter().map(|e| crate::simplify::size(e) as u64).sum();
+    w.spend(size.checked_mul(form.atoms.len() as u64)?)?;
     let mut taken: Vec<String> = es.iter().flat_map(|e| free_symbols(e)).collect();
     for a in &mut form.atoms {
         let z = fresh("z", &taken);
@@ -383,88 +503,41 @@ fn normal_forms(es: &[&Expr]) -> Option<(Form, Vec<(Expr, Expr)>)> {
     let mut out = vec![];
     for e in es {
         // (soft: a part that vanishes may stand under a negative power)
-        let r = crate::err::soft(|| form.rewrite(e))?;
+        let r = crate::err::soft(|| form.rewrite(e, w))?;
         if !exact(&r) {
             return None;
         }
         let (n, d) = crate::simplify::together(&r);
-        if cost(&n)?.1.checked_add(cost(&d)?.1)? > MAX_WORK {
+        let d = w.expand(&d)?;
+        if !form.nonzero(&d) {
             return None;
         }
-        let d = crate::expand::expand(&d);
-        if !nonzero_polynomial(&d, &form) {
-            return None;
-        }
-        out.push((crate::expand::expand(&n), d));
+        out.push((w.expand(&n)?, d));
     }
-    form.defined()?;
+    form.defined(w)?;
     Some((form, out))
 }
 
-fn normal_form(e: &Expr) -> Option<(Form, Expr, Expr)> {
-    let (form, mut v) = normal_forms(&[e])?;
+fn normal_form(e: &Expr, w: &Work) -> Option<(Form, Expr, Expr)> {
+    let (form, mut v) = normal_forms(&[e], w)?;
     let (n, d) = v.pop()?;
     Some((form, n, d))
 }
 
 /// The positive rational c with a = c*b, if that is proved.
-fn positive_ratio(a: &Expr, b: &Expr) -> Option<Q> {
+fn positive_ratio(a: &Expr, b: &Expr, w: &Work) -> Option<Q> {
     if a == b {
         return Some(Q::one());
     }
-    let (_, v) = normal_forms(&[a, b])?;
-    let (l, r) = (mul2(&v[0].0, &v[1].1), mul2(&v[1].0, &v[0].1));
-    if cost(&l)?.1.checked_add(cost(&r)?.1)? > MAX_WORK {
-        return None;
-    }
-    let (l, r) = (crate::expand::expand(&l), crate::expand::expand(&r));
+    let (_, v) = normal_forms(&[a, b], w)?;
+    let (l, r) = (w.expand(&mul2(&v[0].0, &v[1].1))?, w.expand(&mul2(&v[1].0, &v[0].1))?);
     let (Num::Exact(p, p1), Num::Exact(q, q1)) = (first_coefficient(&l), first_coefficient(&r)) else { return None };
     if q.is_zero() && q1.is_zero() {
         return None;
     }
     // (a common factor i in both is fine: the ratio must be real)
     let c = if q.is_zero() { p1 / q1 } else { p / q };
-    (c.is_positive() && sub(&l, &crate::expand::expand(&mul2(&qnum(c.clone()), &r))).is_zero()).then_some(c)
-}
-
-/// Whether the expanded e (a numerator or denominator) is proved not to be
-/// the zero function: one term, a
-/// product of powers that vanish nowhere identically, or a polynomial with
-/// exact coefficients in independent variables.
-fn nonzero_polynomial(e: &Expr, form: &Form) -> bool {
-    let ts = match &e.kind {
-        Kind::Add(v) => v.clone(),
-        _ => vec![e.clone()],
-    };
-    let factors = |t: &Expr| match &split_coeff(t).1.kind {
-        Kind::Mul(v) => v.clone(),
-        _ => vec![split_coeff(t).1],
-    };
-    let power = |f: &Expr| {
-        let (b, x) = base_exp(f);
-        f.is_one() || (b.as_sym().is_some() && x.as_int().is_some_and(|x| x.is_positive()))
-    };
-    if e.is_zero() || !ts.iter().all(|t| matches!(split_coeff(t).0, Num::Exact(..))) {
-        return false;
-    }
-    if let [t] = ts.as_slice() {
-        // (a root of, or the logarithm of, an argument that `defined` finds
-        // to vary, or of a nonzero constant for the root, is not zero)
-        return factors(t).iter().all(|f| {
-            let (b, x) = base_exp(f);
-            let root = form.opaque.contains(f) || form.opaque.contains(&recip(f));
-            power(f)
-                || free_symbols(f).is_empty() && nonzero_constant(f)
-                || root && x.as_int().is_none()
-                || x.as_int().is_some() && form.opaque.contains(&b) && matches!(b.kind, Kind::Fun(Fun::Log, _)) && !free_symbols(&b).is_empty()
-        });
-    }
-    // z = e^(t/D) for different monomials t in the symbols (and i*t apart
-    // from t): these t are linearly independent over Q modulo constants, so
-    // the z and the symbols satisfy no polynomial relation. Atoms such as
-    // sin(x)^2 and cos(x)^2, whose sum is 1, are not of this kind.
-    let monomial = |t: &Expr| !free_symbols(t).is_empty() && factors(t).iter().all(|f| base_exp(f).0.as_sym().is_some() && int_exponent(&base_exp(f).1).is_some());
-    form.atoms.iter().all(|(t, _, _)| monomial(t)) && ts.iter().all(|t| factors(t).iter().all(power))
+    (c.is_positive() && sub(&l, &w.expand(&mul2(&qnum(c.clone()), &r))?).is_zero()).then_some(c)
 }
 
 /// (terms, products of terms formed) of expanding e, from above and before

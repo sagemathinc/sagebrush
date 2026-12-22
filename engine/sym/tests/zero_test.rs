@@ -1,6 +1,6 @@
 //! The three-valued zero test (zero.rs). Each identity below holds as an identity of functions (checked by hand and,
 //! where Sage 10.10 decides it, against Sage's is_zero()); each expression of the second list takes a nonzero value.
-use sagebrush_sym::{parse::parse, zero::{is_zero, zero_test, Zero}};
+use sagebrush_sym::{expr::{fun, int, mul2, sym, Fun}, parse::parse, zero::{is_zero, zero_test, Zero}};
 
 const IDENTITIES: &[&str] = &[
     "sin(2*x) - 2*sin(x)*cos(x)",
@@ -110,6 +110,56 @@ fn undefined_is_not_zero() {
     ];
     for s in &rows {
         assert_eq!(sagebrush_sym::err::catch(|| zero_test(&parse(s))), Ok(Zero::Unknown), "{s}");
+    }
+}
+
+/// The same, hidden inside a function's argument, a root, a logarithm or a constant; next to each kind, the ones that are
+/// defined and must stay proved.
+#[test]
+fn definedness_is_proved_not_assumed() {
+    const W: &str = "(sinh(2*x) - 2*sinh(x)*cosh(x))";
+    const C: &str = "(cosh(1)^2 - sinh(1)^2)"; // 1
+    const H: &str = "(sqrt(2) + sqrt(3) - sqrt(5 + 2*sqrt(6)))"; // 0
+    let undefined = [
+        format!("{W}*exp(1/{W})"),
+        format!("exp(1/{W}) - cosh(1/{W}) - sinh(1/{W})"),
+        format!("{W}*cosh(log({W}))"),
+        format!("{W}*sinh(1/{W})"),
+        format!("{W}*log({C}^x - 1)"),
+        format!("{W}*(sqrt({C}) - 1)^(-1/2)"),
+        format!("{W}*log(sinh(2*x)^(1/3)*(2*sinh(x)*cosh(x))^(-1/3) - 1)"),
+        format!("{W}*log(sqrt(x)*sqrt(1/x) - 1)"),
+        format!("{W}*psi(sqrt({C}) - 1)"),
+        format!("{W}*log({H})"),
+        format!("{W}/sqrt({H})"),
+        format!("exp(x)/sqrt({H})"),
+        format!("{W}*psi({H})"),
+        format!("1 + {W}*{H}^(-1/2)"),
+    ];
+    for s in &undefined {
+        assert_eq!(sagebrush_sym::err::catch(|| (is_zero(&parse(s)), zero_test(&parse(s)))), Ok((false, Zero::Unknown)), "{s}");
+    }
+    // (built, as the parser reads integral(...) as a symbolic function)
+    let divergent = fun(Fun::Integral, vec![parse("1/x"), sym("x"), int(0), int(1)]);
+    assert_eq!(zero_test(&mul2(&parse(W), &divergent)), Zero::Unknown);
+    for s in [format!("{W}*log(x)"), format!("{W}*log(x + 1)"), format!("{W}/log(2)"), format!("{W}*log(cos(1) - 1)")] {
+        assert_eq!(zero_test(&parse(&s)), Zero::Proved, "{s}");
+    }
+}
+
+/// Many kernels not entered, or many atoms: one work count for the whole test, so no part starts afresh for each of them.
+#[test]
+fn many_kernels_are_answered() {
+    let p: Vec<String> = (1..=6).map(|i| format!("(1 + cosh(t{i}))")).collect();
+    let roots: Vec<String> = (1..=12).map(|j| format!("sqrt({} + {j})", p.join("*"))).collect();
+    let sines: Vec<String> = (1..=1000).map(|i| format!("sin({i}*x)")).collect();
+    for s in [roots.join(" + "), sines.join(" + ")] {
+        let e = parse(&s);
+        let t = std::time::Instant::now();
+        let f = sagebrush_sym::simplify::simplify_full(&e);
+        let before = t.elapsed();
+        assert!(!is_zero(&e) && zero_test(&e) != Zero::Proved && !f.is_zero());
+        eprintln!("simplify_full {before:?}, with both zero tests {:?}", t.elapsed());
     }
 }
 
