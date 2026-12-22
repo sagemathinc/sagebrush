@@ -1397,7 +1397,7 @@ export const PRINT_CSS = `
   html.tex-print .tex-preview .pc { content-visibility: visible !important; contain-intrinsic-size: none !important; }
   html.tex-print .tex-preview .ch.sync-flash { outline: none !important; }
   html.tex-print .tex-preview h1, html.tex-print .tex-preview h2, html.tex-print .tex-preview h3, html.tex-print .tex-preview h4 { break-after: avoid; page-break-after: avoid; }
-  html.tex-print .tex-preview .dmath, html.tex-print .tex-preview .float, html.tex-print .tex-preview table.tabular, html.tex-print .tex-preview img.graphic, html.tex-print .tex-preview .titleblock, html.tex-print .tex-preview .thmhead { break-inside: avoid; page-break-inside: avoid; }
+  html.tex-print .tex-preview .dmath, html.tex-print .tex-preview .float, html.tex-print .tex-preview .algorithm, html.tex-print .tex-preview table.tabular, html.tex-print .tex-preview img.graphic, html.tex-print .tex-preview .titleblock, html.tex-print .tex-preview .thmhead { break-inside: avoid; page-break-inside: avoid; }
   html.tex-print .tex-preview .dmath { overflow: visible !important; }
   html.tex-print .tex-preview h1.chapter, html.tex-print .tex-preview h1.part { break-before: page; }
   html.tex-print .tex-preview section.slide { break-before: page; break-inside: avoid; margin: 0 !important; border: 0 !important; box-shadow: none !important; }

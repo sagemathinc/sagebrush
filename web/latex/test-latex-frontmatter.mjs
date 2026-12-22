@@ -6,8 +6,9 @@
 // \corref, \cortext, \sep, keyword and acknowledgments were unknown.
 //   bun web/latex/test-latex-frontmatter.mjs
 import katex from "katex";
-import { setKatex, installFrontmatter } from "./engine/render.mjs";
+import { setKatex, installFrontmatter, installNatbib } from "./engine/render.mjs";
 import { Engine, declaresFrontmatter } from "./engine/pipeline.mjs";
+import * as natbibCode from "./engine/natbib.mjs";
 import * as frontmatterCode from "./engine/frontmatter.mjs";
 
 setKatex(katex.renderToString, katex.__renderToHTMLTree);
@@ -54,6 +55,17 @@ const t1 = (cls, front) => text(html(doc(cls, front)));
   // (the review's documents: TeX 'A∗ and B†', 'X', '∗ N', '† E')
   const c4 = t1("[aps,prb]{revtex4-2}", "\\title{T}\\author{A}\\thanks{N}\\author{B}\\email{E}\\affiliation{X}\\maketitle");
   check("revtex: \\thanks and \\email marked on the authors they follow, no stray mark before the title", c4.startsWith("T A ^∗ and B ^† X ∗ N † E"), c4);
+  const pc = t1("[aps,prb]{revtex4-2}", "\\providecommand{\\affiliation}[1]{}\\title{T}\\author{A}\\affiliation{X}\\maketitle");
+  check("revtex: a \\providecommand of the class's \\affiliation is nothing", pc.startsWith("T A X"), pc);
+  // (elsarticle's title block at its front matter's end, its abstract typeset before it: longnamesfirst's first citation)
+  installNatbib(natbibCode);
+  const lnf = (abs) => t1("[authoryear,longnamesfirst]{elsarticle}", "\\begin{frontmatter}" + abs + "\\title{On \\citet{a}}\\author{A}\\address{X}\\end{frontmatter}See \\citet{a}.\\begin{thebibliography}{9}\\bibitem[Ann(2000)Ann and Al]{a} A.\\end{thebibliography}");
+  const sq = (s) => s.replace(/\( /g, "(").replace(/ \)/g, ")");
+  const l1 = lnf(""), l2 = lnf("\\begin{abstract}Abs \\citet{a}\\end{abstract}");
+  check("elsarticle: longnamesfirst, the title's citation first", sq(l1).startsWith("On Ann and Al (2000) A X See Ann (2000)."), l1);
+  check("elsarticle: longnamesfirst, the abstract's citation before the title's", sq(l2).startsWith("On Ann (2000) A X Abstract Abs Ann and Al (2000) See Ann (2000)."), l2);
+  const oa = t1("{article}", "\\providecommand{\\affiliation}[1]{(#1)}\\affiliation{X}");
+  check("an article's own \\affiliation is its own", oa.startsWith("(X)"), oa);
   const c5 = t1("[aps,prb]{revtex4-2}", "\\title{T}\\author{A}\\affiliation{X}\\altaffiliation{Y}\\maketitle");
   check("revtex: \\altaffiliation after an affiliation marks it, the note the place alone", c5.startsWith("T A X ^∗ ∗ Y"), c5);
   const c6 = t1("[aps,prb]{revtex4-2}", "\\title{T}\\author{A}\\email[Contact: ]{E}\\author{B}\\altaffiliation[Now at ]{Y}\\affiliation{X}\\maketitle");

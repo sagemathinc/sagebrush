@@ -1428,6 +1428,13 @@ check("selftest-latex-names-are-the-judge's", judgeNames.length === 4 && JSON.st
       check("astronomy-journal-abbreviations-not-aastex6-under-aastex5", !/ApJL|PhRvD/.test(txt(old)) && ["apjl", "prd"].every((n) => old.problems.some((p) => p.kind === "command" && p.name === n)), [txt(old), old.problems.map((p) => p.name)]);
       check("astronomy-journal-abbreviations-aastex62-and-701", txt(a62) === txt(aas) && txt(a701) === txt(aas), [txt(a62), txt(a701)]);
     }
+    // (a class's own commands have a meaning before they are drawn: \ifdefined, \let, \providecommand, as pdflatex)
+    {
+      const run = (cls, pre, b) => txt(new Engine().update("\\documentclass{" + cls + "}\n" + pre + "\n\\begin{document}\n" + b + "\n\\end{document}\n", { cold: true }));
+      const b = "\\ifdefined\\apj YES\\else NO\\fi. \\apj. \\alias. \\apjl.", pre = "\\let\\alias\\apj\\providecommand{\\apjl}{Fallback}";
+      const got = [run("aastex631", pre, b), run("article", "\\providecommand{\\apjl}{Fallback}", "\\ifdefined\\apj YES\\else NO\\fi. \\apjl."), run("mnras", "\\renewcommand{\\apj}{Mine}", "\\apj."), run("aastex631", "\\providecommand{\\affiliation}[1]{none}", "\\ifdefined\\affiliation YES\\else NO\\fi")];
+      check("class-commands-have-a-meaning", JSON.stringify(got) === JSON.stringify(["YES. ApJ. ApJ. ApJL.", "NO. Fallback.", "Mine.", "YES"]), got);
+    }
     check("astronomy-journal-abbreviations-undefined-in-article", ["apj", "aap", "prd"].every((n) => art.problems.some((p) => p.kind === "command" && p.name === n)), art.problems.map((p) => p.name));
     // (Codex's final round of #19610: a note's own macros expanded, as LaTeX typesets it, and a journal's name in a note in
     //  its class's form, each line pdflatex's)
@@ -1629,6 +1636,13 @@ check("selftest-latex-names-are-the-judge's", judgeNames.length === 4 && JSON.st
           ["{article}", "\\usepackage[longnamesfirst]{natbib}\\title{On \\citet{a}}\\author{By \\citet{a}}\\date{}", "\\maketitle \\citet{a}", E(L), "On Ann and Al (2000) By Ann (2000) Ann (2000) References A."],
           ["{article}", "\\usepackage[longnamesfirst]{natbib}\\date{}", "\\title{On \\citet{a}} \\citet{a} \\maketitle", E(L), "Ann and Al (2000) On Ann (2000) References A."],
           ["{article}", N, "\\citep*{a} \\citet*{a}", E(["a", "Ann(2000){}"]), "(Ann, 2000) Ann (2000) References A."],
+          // (the options passed on to natbib)
+          ["{article}", "\\PassOptionsToPackage{numbers}{natbib}\\usepackage{natbib}", "\\citep{a,b} \\citet{b,a}", E(A, B), "[1, 2] Bob [2], Ann [1] References [1] A. [2] B."],
+          ["{article}", "\\PassOptionsToPackage{numbers}{natbib}\\usepackage[authoryear]{natbib}", "\\citep{a,b}", E(A, B), "(Ann, 2000; Bob, 2001) References A. B."],
+          ["{article}", "\\PassOptionsToPackage{square,comma}{natbib}\\usepackage[round]{natbib}", "\\citep{a,b} \\citet{b,a}", E(A, B), "[Ann, 2000, Bob, 2001] Bob [2001], Ann [2000] References A. B."],
+          ["{article}", "\\usepackage{natbib}\\PassOptionsToPackage{numbers}{natbib}", "\\citep{a,b}", E(A, B), "(Ann, 2000; Bob, 2001) References A. B."],
+          ["{article}", "\\PassOptionsToPackage{numbers}{url,natbib}\\usepackage{url,natbib}", "\\citep{a,b}", E(A, B), "(Ann, 2000; Bob, 2001) References A. B."],
+          ["{article}", "\\def\\o{square}\\PassOptionsToPackage{\\o}{natbib}\\usepackage{natbib}", "\\citep{a}", E(A), "[Ann, 2000] References A."],
           ["{article}", "\\usepackage[longnamesfirst]{natbib}", "\\citep{a}", E(["a", "Ann(2000){}"]), "(Ann, 2000) References A."],
           ["{article}", N, PT + "\\citet[see][p. 2]{a} \\citep[see][p. 2]{a}", E(["a", "Ann()"], B), "(Ann; Bob, 2001) Ann; Bob (2001) Ann, p. 2 (see Ann, p. 2) References A. B."],
           ["{article}", N, PT, yr("2020A", "2020B"), "(Ann, 2020A,B) Ann (2020A,B) References A. B."],

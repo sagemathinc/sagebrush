@@ -1,7 +1,7 @@
 // The demo pipeline: text -> D4 expansion (cold, or incremental from the previous version) -> events -> HTML chunks.
 // Used by the Web Worker (worker.mjs) and by the node CLI (tools/render-file.mjs).
 import { coldRun, incremental } from "./incremental-demo.mjs";
-import { render, installStale, algorithms, docNames } from "./render.mjs";
+import { render, installStale, algorithms, docNames, frontmatter } from "./render.mjs";
 import { setPosEpoch, setInputResolver, setPyResults, Machine, BoundError, setLocalSty, localStyRead } from "./demo-machine.mjs";
 import { itemOf, itemKey, isPy, isCodeEnv, STALE_TITLE } from "./sagetex.mjs";
 
@@ -164,6 +164,7 @@ export class Engine {
     // A newly installed package command can change expansion from the preamble
     // onwards. Invalidate this engine's checkpoints and results pass together.
     if (this.docNames !== docNames) { this.docNames = docNames; cold = true; this.rp = null; }
+    if (this.frontmatter !== frontmatter) { this.frontmatter = frontmatter; cold = true; this.rp = null; }
     if (this.algorithms !== algorithms) { this.algorithms = algorithms; cold = true; this.rp = null; }
     if (sage !== undefined) this.opts = Object.assign({}, this.opts, { sage });
     if (inputs !== undefined) {
@@ -222,7 +223,7 @@ export class Engine {
     }
     // (only the package exclusion flags reach the renderer, for unsupported options/customizations; it retains no
     //  source text and neither this option nor the renderer's opts participates in an expansion or chunk-cache key)
-    const renderOpts = { ...this.opts, algorithmExcluded: algorithms?.exclusions(text, events) };
+    const renderOpts = { ...this.opts, algorithmExcluded: algorithms?.exclusions(events) };
     let out = render(events, res.intern, renderOpts), outcome = res.outcome;
     // (the page as the results pass draws it, when there are PythonTeX results to read back; the same text and results:
     //  the last one's, not expanded again)

@@ -10,7 +10,7 @@
 let renderToString = null, renderToHTMLTree = null;
 // (renderToHTMLTree, optional: KaTeX's layout, read for the sizes of TikZ node text; without it they are estimated)
 export function setKatex(f, tree) { renderToString = f; renderToHTMLTree = tree || null; }
-import { CAT, isCs, catOf, codeOf, mkChar, meaning, depthOf, setExtKnown, setDocNames, impliedBy } from "./demo-machine.mjs";
+import { CAT, isCs, catOf, codeOf, mkChar, meaning, depthOf, setExtKnown, setDocNames, addClassNames, impliedBy } from "./demo-machine.mjs";
 // (a command KaTeX draws, for \let to it (core/machine.mjs extMean): asked of KaTeX once per name)
 const KATEX_KNOWN = new Map();
 setExtKnown((name) => {
@@ -109,8 +109,8 @@ export function installFigures(m) { m.install(Renderer.prototype); figures = tru
 // journal classes' front matter (revtex, aastex, elsarticle) is engine/frontmatter.mjs, installed as beamer's is: until
 // then such a document's title block is the article's, and the render says it needs it (needFrontmatter)
 const FM_CLASS = /^(revtex4-[12]|aastex\d*|elsarticle)$/;
-let frontmatter = false;
-export function installFrontmatter(m) { m.install(Renderer.prototype, CMDS, { esc, Flow }); frontmatter = true; }
+export let frontmatter = false;
+export function installFrontmatter(m) { if (!frontmatter) addClassNames(m.CLASS_COMMANDS); m.install(Renderer.prototype, CMDS, { esc, Flow }); frontmatter = true; }
 // geometry's options (engine/geometry.mjs) are a chunk too, installed by the host (installGeometry): until then a
 // document that loads geometry has its class's page and the render says it needs it (needGeometry)
 let geometry = null;
@@ -246,7 +246,7 @@ export function buildTree(events, items = []) {
       case "doc": st.length = 1; root.kids.push({ t: "doc" }); break;
       case "cls": top().kids.push({ t: "cls", cls: e.cls, opt: e.opt }); break;
       case "algEnv": if (at.env === e.env && !before) { at.user = false; at.algorithm = true; } break;
-      case "algCmd": top().kids.push({ t: "x", v: e.v, algCmd: e.cmd }); break;
+      case "algCmd": top().kids.push({ t: "x", v: e.v, algCmd: e.cmd, own: e.own }); break;
       case "natbib": top().kids.push({ t: "natbib", opt: e.opt }); break;
       case "nm": { const n = { t: "nm", name: e.name, lang: e.lang, kids: [] }; top().kids.push(n); if (e.lang === undefined) st.push(n); break; }
       case "geom": top().kids.push({ t: "geom", opt: e.opt }); break;
@@ -892,8 +892,8 @@ class Renderer {
         // (a counter set or added to (\setcounter, \addtocounter): the renderer's own numbering follows it; enumi..enumiv,
         //  the enclosing enumerate of that depth)
         case "C": {
-          if (Object.hasOwn(this.ctr, n.name)) this.ctr[n.name] = n.v;
-          if (n.add !== undefined && this.thms.theorem) this.thmCtr.theorem = (n.add ? this.thmCtr.theorem || 0 : 0) + n.v;
+          if (Object.hasOwn(this.ctr, n.name)) this.ctr[n.name] = (n.add ? this.ctr[n.name] : 0) + n.v;
+          if (n.add !== undefined && n.name === "theorem" && this.thms.theorem) this.thmCtr.theorem = (n.add ? this.thmCtr.theorem || 0 : 0) + n.v;
           // (secnumdepth: which levels are numbered, as in LaTeX: 0 none below chapter, 4 and 5 \paragraph and \subparagraph)
           if (n.name === "secnumdepth") this.secnumdepth = n.v;
           const d = { enumi: 1, enumii: 2, enumiii: 3, enumiv: 4 }[n.name], L = d && this.lists.filter((x) => x.kind === "enum")[d - 1];

@@ -187,6 +187,20 @@ test("page-slices-ink-not-cut", () => {
   assert.deepEqual(pageSlices(400, [], 179, 60, [[10, 20], [100, 180, true]], [20]).map((p) => p.y), [0, 100]);
   assert.deepEqual(pageSlices(1100, [], 990, 60, [[10, 30], [985, 1000], [900, 980, true], [900, 1000, true]], [30, 1000]).map((p) => p.y), [0, 900]);
 });
+test("page-slices-first-thing-after-a-tall-space", () => {
+  // (a \\vspace taller than the page, then a line, or a rule: TeX drops the space at the page's top, one page)
+  assert.deepEqual(pageSlices(1200, [], 1056, 60, [[1046, 1070]], [1070]), [{ y: 1046, h: 154 }]);
+  assert.deepEqual(pageSlices(1200, [], 1056, 60, [[1013, 1133, true]], []), [{ y: 1013, h: 187 }]);
+  // (a picture taller than the page at its top is cut by the page's height, as before)
+  assert.deepEqual(pageSlices(1500, [], 1000, 60, [[0, 1500, true]], []).map((p) => p.y), [0, 1000]);
+  assert.deepEqual(pageSlices(2900, [], 1000, 60, [[500, 2900, true]], []).map((p) => p.y), [500, 1500, 2500]);
+});
+test("page-slices-algorithm-is-solid", () => {
+  const asked = [];
+  const ownerDocument = { createTreeWalker: () => ({ nextNode: () => null }), createRange: () => ({}) };
+  measurePage({ ownerDocument, getBoundingClientRect: () => ({ top: 0, height: 10 }), querySelectorAll: (s) => { asked.push(s); return []; } });
+  assert.ok(asked.some((s) => s.includes("img") && s.split(", ").includes(".algorithm")), asked.join("\n"));
+});
 test("page-slices-whole-lines", () => {
   const slices = (ink, ph, h, most = 60) => {
     const node = { nodeValue: "text" }, top = 18;

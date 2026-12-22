@@ -9,6 +9,13 @@
 // SageTeX: a field's items are shown (so run) only when the block that prints them is printed, as the core's title
 // fields are (render.mjs captured/sageShown): each field here is captured, and its items marked shown by fmBlock.
 let esc = null, Flow = null;
+// (the commands each class defines, as pdfLaTeX's \ifdefined has them: a document's \providecommand of one is nothing)
+const SHARED = ["affiliation", "address"], AASREV = ["affiliation", "altaffiliation", "email", "keywords", "collaboration"];
+export const CLASS_COMMANDS = [
+  [/^revtex4-[12]$/, [...AASREV, "address", "homepage", "noaffiliation", "pacs", "preprint"]],
+  [/^aastex\d*$/, [...AASREV, "correspondingauthor"]],
+  [/^elsarticle$/, [...SHARED, "ead", "corref", "cortext", "sep", "tnoteref", "tnotetext", "fnref", "fntext"]],
+];
 
 // (the footnote marks, in order: revtex's and aastex's ∗ † ‡ ...; elsarticle's corresponding marks ∗, ∗∗, ...)
 const MARKS = ["∗", "†", "‡", "§", "¶", "‖"];

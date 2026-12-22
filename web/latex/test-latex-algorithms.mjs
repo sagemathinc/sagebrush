@@ -145,7 +145,10 @@ bad("missing test", article("algpseudocode", tex`\begin{algorithmic}\While\State
 bad("invalid placement", article("algorithm", tex`\begin{algorithm}[weird]x\end{algorithm}`), "algorithm");
 bad("mixed dialects", article("algpseudocode,algorithmic", tex`\begin{algorithmic}\State x\end{algorithmic}`), "algorithmic");
 bad("counter override", article("algorithm", tex`\setcounter{algorithm}{9}\begin{algorithm}\caption{Ten}\end{algorithm}`), "algorithm");
-bad("custom keywords", caps.replace("\\begin{document}", tex`\renewcommand{\algorithmicrequire}{Given:}\begin{document}`), "algorithmic");
+bad("custom float number", article("algorithm", tex`\renewcommand{\thealgorithm}{\Roman{algorithm}}\begin{algorithm}\caption{Ten}\end{algorithm}`), "algorithm");
+bad("custom float name", article("algorithm", tex`x\end{document}`).replace("\\begin{document}", tex`\floatname{algorithm}{Procedure}\begin{document}\begin{algorithm}\caption{Ten}\end{algorithm}`), "algorithm");
+bad("custom line number", article("algpseudocode", tex`\algrenewcommand{\alglinenumber}[1]{#1.}\begin{algorithmic}[1]\State x\end{algorithmic}`), "algorithmic");
+bad("custom statement", article("algpseudocode", tex`\algnewcommand{\Input}{\State}\begin{algorithmic}[1]\State x\end{algorithmic}`), "algnewcommand");
 bad("passed options", mixed.replace("\\usepackage", tex`\PassOptionsToPackage{noend}{algpseudocode}\usepackage`), "algpseudocode");
 bad("passed options, the package named by a macro", mixed.replace("\\usepackage", tex`\def\p{algpseudocode}\PassOptionsToPackage{noend}{\p}\usepackage`), "algpseudocode");
 bad("undeclared plain list", article("", tex`\begin{algorithmic}x\end{algorithmic}`), "algorithmic");
@@ -223,6 +226,37 @@ check("body collision", duplicate.problems.length === 1 && duplicate.problems[0]
   duplicate.text.endsWith("1: return x") && !duplicate.text.includes("BAD"), duplicate.text);
 const undefinedRow = output(doc(load + tex`\let\State\undefined`, list));
 check("undefined row stays visible", !undefinedRow.html.includes("algline") && undefinedRow.problems.some((p) => p.name === "State"), undefinedRow.problems);
+// Line counters, a row's own words, \Return and skipped declarations: what pdfLaTeX (TeX Live 2025) prints.
+const px = load, cl = tex`\usepackage{algorithmic}`, alg = (s, n = "[1]") => "\\begin{algorithmic}" + n + s + "\\end{algorithmic}";
+const input = tex`\renewcommand{\algorithmicrequire}{\textbf{Input:}}`;
+guard("line set", px, alg(tex`\State a\setcounter{ALG@line}{9}\State b\label{x}`) + tex` See \ref{x}.`, "1: a 10: b See 10 .");
+guard("line set, algorithmic", cl, alg(tex`\STATE a\setcounter{ALC@line}{9}\STATE b\label{x}`) + tex` See \ref{x}.`, "1: a 10: b See 10 .");
+guard("line set first", px, alg(tex`\setcounter{ALG@line}{9}\State b\State c`), "10: b 11: c");
+guard("line set in a row", px, alg(tex`\State\setcounter{ALG@line}{9}a\State b`), "1: a 10: b");
+guard("line added to", px, alg(tex`\State a\addtocounter{ALG@line}{-1}\State b`), "1: a 1: b");
+guard("line stepped", px, alg(tex`\State a\stepcounter{ALG@line}\State b\refstepcounter{ALG@line}\State c`), "1: a 3: b 5: c");
+guard("line set before the list", px, tex`\setcounter{ALG@line}{9}` + alg(tex`\State a\State b`), "1: a 2: b");
+guard("line set, every second", px, alg(tex`\State a\setcounter{ALG@line}{9}\State b\State c`, "[2]"), "a 10: b c");
+guard("own words", px + input, alg(tex`\Require a\Ensure b\If{x}\State b\EndIf`), "Input: a Ensure: b 1: if x then 2: b 3: end if");
+guard("own words, algorithmic", cl + input + tex`\renewcommand{\algorithmicensure}{\textbf{Output:}}`, alg(tex`\REQUIRE a\ENSURE b\STATE b`), "Input: a Output: b 1: b");
+guard("own words, \\algrenewcommand", px + tex`\algrenewcommand\algorithmicrequire{\textbf{Input:}}`, alg(tex`\Require a\State b`), "Input: a 1: b");
+guard("own words in every row", px + tex`\renewcommand{\algorithmicif}{\textbf{si}}\renewcommand{\algorithmicthen}{\textbf{alors}}\renewcommand{\algorithmicend}{\textbf{fin}}\renewcommand{\algorithmicelse}{\textbf{sinon}}\renewcommand{\algorithmicreturn}{\textbf{rendre}}`,
+  alg(tex`\If{x}\State b\ElsIf{y}\State c\Else\State \Return d\EndIf\For{z}\State e\EndFor\While{w}\State f\EndWhile`),
+  "1: si x alors 2: b 3: sinon si y alors 4: c 5: sinon 6: rendre d 7: fin si 8: for z do 9: e 10: fin for 11: while w do 12: f 13: fin while");
+guard("own words in every row, algorithmic", cl + tex`\renewcommand{\algorithmicif}{\textbf{si}}\renewcommand{\algorithmicthen}{\textbf{alors}}\renewcommand{\algorithmicendif}{\textbf{finsi}}\renewcommand{\algorithmicelse}{\textbf{sinon}}\renewcommand{\algorithmicreturn}{\textbf{rendre}}`,
+  alg(tex`\IF{x}\STATE b\ELSIF{y}\STATE c\ELSE\RETURN d\ENDIF\FOR{z}\STATE e\ENDFOR\WHILE{w}\STATE f\ENDWHILE`),
+  "1: si x alors 2: b 3: sinon si y alors 4: c 5: sinon 6: rendre d 7: finsi 8: for z do 9: e 10: end for 11: while w do 12: f 13: end while");
+guard("own else-if", cl + tex`\renewcommand{\algorithmicelsif}{\textbf{ousi}}\renewcommand{\algorithmicend}{\textbf{fin}}`, alg(tex`\IF{x}\STATE b\ELSIF{y}\STATE c\ENDIF`), "1: if x then 2: b 3: ousi y then 4: c 5: fin if");
+guard("own words in a group", px, "{" + input + alg(tex`\Require a\State b`) + "}" + alg(tex`\Require a\State b`), "Input: a 1: b Require: a 1: b");
+guard("own words in the list", px, alg(input + tex`\Require a\State b`), "Input: a 1: b");
+guard("return in a row", px, alg(tex`\State A \Return B\State \Return C\If{x} \Return D\EndIf\State {\Return E}\State\Return\State f`),
+  "1: A return B 2: return C 3: if x then return D 4: end if 5: return E 6: return 7: f");
+guard("return in a group", px, alg(tex`\State \textit{A \Return B} c`), "1: A return B c");
+guard("skipped options", tex`\iffalse\usepackage[noend]{algpseudocode}\fi` + px, alg(tex`\State a\State b`), "1: a 2: b");
+guard("commented settings", px + "\n%\\algnewcommand{\\X}{}\n", alg(tex`\State a`), "1: a");
+{ const files = new Map([["setup.tex", input]]), r = new Engine().update(doc(px + tex`\input{setup}`, alg(tex`\Require a\State b`)), { inputs: { files, resolve: (n) => /^setup/.test(n) ? { key: "setup.tex" } : { why: "not found" } } });
+  check("own words from an input", !r.problems.length && text(r.chunks.join("")) === "Input: a 1: b", text(r.chunks.join(""))); }
+{ const r = output(doc("", tex`A\setcounter{ALG@line}{9}B`)); check("line counter without the package", r.text === "AB", [r.text, r.problems]); }
 const included = new Engine().update(doc(tex`\input{setup}`, list), { inputs: {
   files: new Map([["setup.tex", load]]), resolve: (n) => /^setup(?:\.tex)?$/.test(n) ? { key: "setup.tex" } : { why: "not found" },
 } });

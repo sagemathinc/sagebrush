@@ -5,12 +5,29 @@
 import { packageCommands } from "./implied.mjs";
 
 const algorithmPackages = new Map();
+// ("{", "}" and a space as the machine's character tokens, category and code: this chunk doesn't carry the machine)
+const token = (cat, code) => (cat << 21) | code, B = token(1, 123), E = token(2, 125), SP = token(10, 32);
+// The words of a row, as \algorithmic... commands name them; two of them in one place as a list.
+const WORDS = { Require: ["require"], Ensure: ["ensure"], If: ["if", "then"], ElsIf: [["else", "if"], "then"], Else: ["else"], EndIf: [["end", "if"]],
+  For: ["for", "do"], EndFor: [["end", "for"]], While: ["while", "do"], EndWhile: [["end", "while"]] };
+const CLASSIC = { ElsIf: ["elsif", "then"], EndIf: ["endif"], EndFor: ["endfor"], EndWhile: ["endwhile"], Return: ["return"] };
+const COMPOUND = { elsif: ["else", "if"], endif: ["end", "if"], endfor: ["end", "for"], endwhile: ["end", "while"] };
+const TEXT = { require: "Require:", ensure: "Ensure:", if: "", then: "", else: "", for: "", do: "", while: "", end: "", return: "", elsif: "", endif: "", endfor: "", endwhile: "" };
+// (a word the document has given a meaning of its own, or one made of such words)
+const ownWord = (m, w) => { const d = m.getS("m:algorithmic" + w); return !d?.pkg || (COMPOUND[w] || []).some((x) => ownWord(m, x)); };
+// (what a document may define that this layout doesn't follow: a number's form, the indent)
+const UNFOLLOWED = { algorithm: ["thealgorithm"], algorithmic: ["alglinenumber", "algorithmicindent", "theALG@line", "theALC@line"] };
+// (a setting the preview doesn't follow: shown as an unsupported command, and the package's layout declined)
+const custom = (pkg) => function (t) { this.mark({ k: "algCustom", pkg }); this.emit(t); };
 function register(pkg, env, names) {
   const commands = {
     [env]: function (t) {
       // A package-defined environment runs this primitive just inside its group.
       // A document's own begin macro runs instead and never emits the marker.
-      if (this.groups.at(-1)?.env === env) this.mark({ k: "algEnv", env });
+      if (this.groups.at(-1)?.env === env) {
+        if (UNFOLLOWED[env].some((n) => !this.unset(n))) this.mark({ k: "algCustom", pkg });
+        this.mark({ k: "algEnv", env });
+      }
       else this.emit(t);
     },
     ["end" + env]: function (t) { if (this.groups.at(-1)?.env !== env) this.emit(t); },
@@ -18,7 +35,25 @@ function register(pkg, env, names) {
   for (const name of names) {
     // Keep the command name for ordinary diagnostics outside a supported list.
     const cs = pkg === "algorithmic" ? name.toUpperCase() : name;
-    commands[cs] = function () { this.mark({ k: "algCmd", v: this.csTok(cs), cmd: name }); };
+    // (a document's own words (\renewcommand{\algorithmicrequire}{\textbf{Input:}}): each word of the row as a group
+    //  after the marker, in the order the row prints them)
+    commands[cs] = function () {
+      const words = (pkg === "algorithmic" ? CLASSIC[name] : undefined) ?? WORDS[name] ?? [], set = words.flat().some((w) => ownWord(this, w));
+      this.mark({ k: "algCmd", v: this.csTok(cs), cmd: name, own: set ? words.length : 0 });
+      if (set) this.pushList(words.flatMap((w) => [B, ...[w].flat().flatMap((x, k) => [...(k ? [SP] : []), this.csTok("algorithmic" + x)]), E]));
+    };
+  }
+  if (!names.length) commands.floatname = commands.floatstyle = commands.restylefloat = custom(pkg);
+  else {
+    for (const w of Object.keys(TEXT)) if (pkg === "algorithmic" || !/^(elsif|end.+)$/.test(w))
+      commands["algorithmic" + w] = pkg === "algorithmic" && COMPOUND[w] ? function () { this.pushList(COMPOUND[w].flatMap((x, k) => [...(k ? [SP] : []), this.csTok("algorithmic" + x)])); }
+        : function () { this.pushList([this.csTok("textbf"), B, ...this.str2toks(TEXT[w] || w), E]); };
+    if (pkg === "algpseudocode") {
+      // (\Return is text there, wherever it stands in a row: the word and a space)
+      commands.Return = function () { this.pushList([this.csTok("algorithmicreturn"), SP]); };
+      commands.algrenewcommand = function () { this.pushList([this.csTok("renewcommand")]); };
+      for (const n of ["algnewcommand", "algdef", "algnewlanguage", "alglanguage", "algnewtext", "algrenewtext"]) commands[n] = custom(pkg);
+    }
   }
   algorithmPackages.set(pkg, commands);
   packageCommands({ packages: [pkg], commands });
@@ -36,23 +71,18 @@ export function ownsCommand(r, name) {
 
 // (effective package/class options and counter requests come from expansion, including inputs and taken branches;
 //  these bounded flags decline unsupported layout and never install a command)
-export function exclusions(source, events = []) {
+export function exclusions(events) {
   const excluded = new Set();
   for (const e of events) {
     if ((e.k === "pkg" || e.k === "pkgopt") && e.opt?.trim()) {
       for (const name of e.names || []) if (algorithmPackages.has(name)) excluded.add(name);
     }
-    if (e.k === "ctrset" && e.name === "algorithm") return new Set(algorithmPackages.keys());
+    if (e.k === "algCustom") excluded.add(e.pkg);
+    if (e.k === "ctrset") return new Set(algorithmPackages.keys());
     if (e.k === "cls" && /(?:^|,)\s*(?:noend|end|section|subsection|chapter|part|plain|ruled|boxed)\s*(?:,|$)|\\/.test(e.opt || "")) {
       for (const name of algorithmPackages.keys()) excluded.add(name);
     }
   }
-  const options = /%[^\n]*|\\(?:usepackage|RequirePackage)\s*\[[^\]\\]*\]\s*\{([^{}]*)\}|\\PassOptionsToPackage\s*\{[^{}]*\}\s*\{([^{}]*)\}/g;
-  for (const m of source.matchAll(options)) {
-    if (m[0][0] !== "%") for (const name of (m[1] || m[2]).split(",")) if (algorithmPackages.has(name.trim())) excluded.add(name.trim());
-  }
-  const custom = /%[^\n]*|\\(?:alg(?:new|renew|def|language)|floatname|floatstyle|restylefloat)|\\(?:renewcommand\*?\s*(?:\{\s*)?|def\s*)\\(?:algorithmic[a-z]+|thealgorithm)|\\(?:setcounter|addtocounter|stepcounter|refstepcounter)\s*\{algorithm\}/g;
-  for (const m of source.matchAll(custom)) if (m[0][0] !== "%") return new Set(["algorithm", "algorithmic", "algpseudocode"]);
   return excluded;
 }
 
@@ -94,7 +124,7 @@ function float(r, kids, ctx, flow, noHt) {
 // conditions, stay whole. An invalid block takes the usual unknown-environment path
 // with all its content, diagnostics and side effects still to be walked once.
 function lines(r, kids, classic) {
-  const rows = [], stack = [];
+  const rows = [], stack = [], first = [];
   let row, math;
   for (let i = 0; i < kids.length; i++) {
     const n = kids[i], cs = r.csName(n), token = r.isMathTok(n) ? "$" : cs;
@@ -105,8 +135,10 @@ function lines(r, kids, classic) {
       continue;
     }
     if (token === "[" || n.t === "e" || n.cmd === "caption") return null;
+    // (a counter set before the first row: walked before it)
+    if (!row && (n.t === "C" || cs === "relax")) { first.push(n); continue; }
     const cmd = n.algCmd;
-    if (!cmd || (!classic && cmd === "Return")) {
+    if (!cmd) {
       if (!row && !r.isSp(n)) return null;
       continue;
     }
@@ -120,7 +152,9 @@ function lines(r, kids, classic) {
       const start = stack.pop();
       if (cmd.slice(3) !== (start === "Else" ? "If" : start)) return null;
     }
-    row = { cmd, depth: stack.length - Number(branch), start: i + 1, end: kids.length, node: n };
+    // (a row's own words, the groups after its marker)
+    row = { cmd, depth: stack.length - Number(branch), start: i + 1 + n.own, end: kids.length, node: n, words: n.own ? kids.slice(i + 1, i + 1 + n.own) : null };
+    i += n.own;
     if (cmd === "If" || cmd === "For" || cmd === "While" || cmd === "ElsIf") {
       while (r.isSp(kids[i + 1])) i++;
       if (kids[++i]?.t !== "g") return null;
@@ -130,46 +164,41 @@ function lines(r, kids, classic) {
     }
     rows.push(row);
   }
-  return rows.length && !stack.length && !math ? rows : null;
+  return rows.length && !stack.length && !math ? { rows, first } : null;
 }
 
 function pseudocode(r, kids, ctx, flow, frequency) {
   const classic = r.dialect === "algorithmic";
   // Measured between enclosing and inner keywords in algorithms p.17 and algorithmicx p.7.
   const indent = classic ? 1 : 1.5;
-  const rows = lines(r, kids, classic);
-  if (!rows) return false;
+  const list = lines(r, kids, classic);
+  if (!list) return false;
   const box = flow.open("div", ' class="algorithmic" style="margin:0.4em 0;text-align:left"');
-  let line = 0;
-  for (const { cmd, depth, start, end, condition, node } of rows) {
+  // (the line's counter, which the document may set or add to between rows)
+  const counter = classic ? "ALC@line" : "ALG@line";
+  r.ctr[counter] = 0;
+  r.inline(list.first, ctx);
+  for (const { cmd, depth, start, end, condition, node, words } of list.rows) {
     if (node.p !== undefined) r.lastPos = node.p;
     if (node.fp !== undefined) r.lastFile = node.fp;
     const given = cmd === "Require" || cmd === "Ensure";
     const id = r.nid("algline");
+    let line = 0;
     if (!given) {
-      r.setTarget(++line, id, "algline");
+      r.setTarget(line = ++r.ctr[counter], id, "algline");
       r.target.local = true; // a label after the list again names the enclosing float
     }
     let prefix = "";
-    if (given) prefix = "<b>" + cmd + ":</b> ";
+    const word = (k) => r.inline(words[k].kids, ctx) + " ";
+    if (words) prefix = word(0) + (condition ? r.inline(condition, ctx) + " " + word(1) : "");
+    else if (given) prefix = "<b>" + cmd + ":</b> ";
     else if (condition) {
       const test = cmd === "If" || cmd === "ElsIf";
       prefix = "<b>" + (cmd === "ElsIf" ? "else if" : cmd.toLowerCase()) + "</b> " + r.inline(condition, ctx) + (test ? " <b>then</b> " : " <b>do</b> ");
     } else if (cmd !== "State") prefix = "<b>" + cmd.replace(/^End/, "end ").toLowerCase() + "</b> ";
-    let from = start;
-    if (!classic && cmd === "State") {
-      // A saved PythonTeX result follows its item marker. Keep the marker in
-      // the walk even when the result starts with the inline return keyword.
-      let j = start;
-      while (kids[j]?.t === "S" && kids[j].it.mode === "py") j++;
-      if (kids[j]?.algCmd === "Return") {
-        prefix = (j === start ? "" : r.inline(kids.slice(start, j), ctx)) + "<b>return</b> ";
-        from = j + 1;
-      }
-    }
     const number = !given && frequency && line % frequency === 0 ? line + ":" : "";
     const gutter = frequency && !given ? '<span style="flex:0 0 1.5em;text-align:right;padding-right:0.625em;font-size:0.8em">' + number + '</span>' : "";
-    flow.block('<div id="' + id + '" style="display:flex">' + gutter + '<div class="algline" style="padding-left:' + (indent * depth) + 'em">' + prefix + r.inline(kids.slice(from, end), ctx) + '</div></div>');
+    flow.block('<div id="' + id + '" style="display:flex">' + gutter + '<div class="algline" style="padding-left:' + (indent * depth) + 'em">' + prefix + r.inline(kids.slice(start, end), ctx) + '</div></div>');
   }
   flow.close(box);
   return true;

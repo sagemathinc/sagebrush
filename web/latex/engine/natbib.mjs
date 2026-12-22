@@ -26,6 +26,12 @@ class Natbib {
     const cite = (n) => { const first = n.key.split(",").map((k) => k.trim()).filter((k) => k && !seen.has(k)); for (const k of first) seen.add(k); if (first.length) n.first = first; };
     // (late: null where text is set; a title's field when it is given, false, read for its lists and style only; when it
     //  is printed, a list, of the \thanks notes met, set after the whole title)
+    // (the title block: its fields' citations, then their notes')
+    const block = () => {
+      const fields = FIELDS.flatMap((f) => title.get(f) || []), notes = []; title.clear();
+      for (const a of fields) walk(a, notes);
+      for (const k of notes) walk(k, []);
+    };
     const walk = (nodes, late = null) => {
       for (let i = 0; i < nodes.length; i++) {
         const n = nodes[i], cs = this.csName(n);
@@ -35,13 +41,11 @@ class Natbib {
           walk(a, false);
           if (cs === "author" && title.has(cs)) title.get(cs).push(a); else title.set(cs, [a]);
           i = Math.max(i, j);
-        } else if (late === null && (cs === "maketitle" || cs === "titlepage")) {
-          const fields = FIELDS.flatMap((f) => title.get(f) || []), notes = []; title.clear();
-          for (const a of fields) walk(a, notes);
-          for (const k of notes) walk(k, []);
-        } else if (n.t === "R" && late !== false && /^cite/.test(n.cmd)) cite(n);
+        } else if (late === null && (cs === "maketitle" || cs === "titlepage")) block(); else if (n.t === "R" && late !== false && /^cite/.test(n.cmd)) cite(n);
         if (n.t === "e" && n.env === "thebibliography") n.kids.forEach((k, m) => { if (d.ay && this.csName(k) === "bibitem") { const o = this.opt(n.kids, m)[0]; d.ay = !!o && !!this.ayLabel(o); } });
         if (n.kids) { if (n.cmd === "thanks" && late) late.push(n.kids); else walk(n.kids, late); }
+        // (elsarticle prints the title block at the front matter's end; its abstract is typeset before it, where written)
+        if (n.env === "frontmatter" && late === null && this.cls === "elsarticle") block();
       }
     };
     walk(this.nodes);
