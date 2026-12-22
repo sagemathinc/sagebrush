@@ -36,11 +36,11 @@ export function ownsCommand(r, name) {
 
 // Package events carry no options. Use literal options and unsupported
 // customizations only as reasons to decline layout, never to install a command.
-function exclusions(source) {
+export function exclusions(source) {
   const excluded = new Set();
   const options = /%[^\n]*|\\(?:usepackage|RequirePackage)\s*\[[^\]\\]*\]\s*\{([^{}]*)\}|\\PassOptionsToPackage\s*\{[^{}]*\}\s*\{([^{}]*)\}/g;
   for (const m of source.matchAll(options)) {
-    if (m[0][0] !== "%") for (const name of (m[1] || m[2]).split(",")) excluded.add(name.trim());
+    if (m[0][0] !== "%") for (const name of (m[1] || m[2]).split(",")) if (algorithmPackages.has(name.trim())) excluded.add(name.trim());
   }
   const custom = /%[^\n]*|\\(?:alg(?:new|renew|def|language)|floatname|floatstyle|restylefloat)|\\(?:renewcommand\*?\s*(?:\{\s*)?|def\s*)\\(?:algorithmic[a-z]+|thealgorithm)|\\(?:setcounter|addtocounter|stepcounter|refstepcounter)\s*\{algorithm\}/g;
   for (const m of source.matchAll(custom)) if (m[0][0] !== "%") return new Set(["algorithm", "algorithmic", "algpseudocode"]);
@@ -51,8 +51,8 @@ const conflicting = (r) => r.loaded("pkg", "algorithmic") && r.loaded("pkg", "al
 
 export function declare(r, name) {
   if (!r.inPreamble || r.cls !== "article") return false;
-  const excluded = r.algorithmExcluded ??= exclusions(r.opts.source || "");
-  if (excluded.has(name)) return false;
+  const excluded = r.opts.algorithmExcluded;
+  if (excluded?.has(name)) return false;
   if (name !== "algorithm" && conflicting(r)) return false;
   if (name === "algorithm") r.ctr.algorithm ??= 0;
   else r.dialect = name;

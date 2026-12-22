@@ -188,7 +188,10 @@ export class Engine {
       if (typeof e !== "number" && e.k === "inref" && inputRefs.size < 256) inputRefs.add(e.name);
       events.push(e);
     }
-    let out = render(events, res.intern, { ...this.opts, source: text }), outcome = res.outcome;
+    // (only the package exclusion flags reach the renderer, for unsupported options/customizations; it retains no
+    //  source text and neither this option nor the renderer's opts participates in an expansion or chunk-cache key)
+    const renderOpts = { ...this.opts, algorithmExcluded: algorithms?.exclusions(text) };
+    let out = render(events, res.intern, renderOpts), outcome = res.outcome;
     // (the page as the results pass draws it, when there are PythonTeX results to read back; the same text and results:
     //  the last one's, not expanded again)
     const tk = this.inputsKey + "\u0000" + text;
@@ -198,7 +201,7 @@ export class Engine {
     this.rp = rp && Object.assign(rp, { tk });
     if (rp) {
       const S = out;
-      out = render(rp.ev, rp.res.intern, Object.assign({}, this.opts, { source: text, sage: { states: rp.states } }));
+      out = render(rp.ev, rp.res.intern, Object.assign({}, renderOpts, { sage: { states: rp.states } }));
       out.sageItems = S.sageItems; out.sageStates = S.sageStates;
       if (rp.res.outcome !== "ok") outcome = rp.res.outcome;
       for (const e of rp.ev) if (typeof e !== "number" && e.k === "inref" && inputRefs.size < 256) inputRefs.add(e.name);
