@@ -68,6 +68,7 @@
   "test_name_errors.py",
   "test_nat_arith.py",
   "test_numpy_methods.py",
+  "test_object_sum.py",
   "test_options.py",
   "test_options_more.py",
   "test_qcut.py",

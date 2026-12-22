@@ -186,6 +186,9 @@ def reduce_column(col, op, skipna):
         return np.float64(float(_scalar(r)))
     # (str and object: Python values)
     vals = col._pd_values
+    if skipna and op == "sum" and d is not STR and vals and any(is_missing(x) for x in vals) and not all(is_missing(x) for x in vals):
+        # (pandas' nansum: an object column's missing values are added as 0, so a str beside one is Python's TypeError)
+        return functools.reduce(operator.add, [0 if is_missing(x) else x for x in vals])
     if d is STR and op == "mean":
         raise TypeError("Cannot perform reduction 'mean' with string dtype")
     if skipna:
