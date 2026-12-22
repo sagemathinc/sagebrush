@@ -260,6 +260,16 @@
   "class": "2",
   "owner": "python"
  },
+ "lib/_sage_ffmat.py :: _check_base_extend :: except NotImplementedError: #0": {
+  "class": "none",
+  "owner": "Sage-mode matrices",
+  "reason": "Catches the refusal of a common ring that is not modelled and lets the conversion itself decide."
+ },
+ "lib/_sage_ffmat.py :: _coerced_eq :: except (TypeError, NotImplementedError): #0": {
+  "class": "none",
+  "owner": "Sage-mode matrices",
+  "reason": "Catches the refusal of a common ring of polynomials that is not modelled and compares the entries as they are; any other ring's refusal is raised."
+ },
  "lib/_sage_ffmat.py :: _engine_echelon_prime :: if not isinstance(base, _ff.IntegerModRing_) or not (0 < nrows <= _ENGINE_ECHELON_MAX_DIM and 0 < ncols <= _ENGINE_ECHELON_MAX_DIM): #0": {
   "class": "1+3",
   "owner": "engine web + finite-field matrices",
@@ -314,5 +324,10 @@
  "lib/_sage_ffmat.py :: _refusal :: e.need_bytes, e.limit_bytes, e.capacity = need, cap, _capacity.capacity() #0": {
   "class": "2",
   "owner": "python"
+ },
+ "lib/_sage_ffmat.py :: _vector_pushout :: raise NotImplementedError(\"vectors over %r and %r are not available together in sagebrush yet\" % (R, S)) #2": {
+  "class": "coverage",
+  "owner": "Sage-mode matrices",
+  "reason": "The fraction field of a polynomial ring with inexact coefficients isn't available, whatever the size."
  }
 }
