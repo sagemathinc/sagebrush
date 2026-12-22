@@ -474,6 +474,9 @@ pub struct LValues {
     pub eps: i32,
     pub derivs: Vec<CBall>,
     pub wp: u64,
+    /// The largest |Lambda_t1 - Lambda_t2| over the coefficients, an upper
+    /// bound (Dokchitser's check: it would be 0 in exact arithmetic).
+    pub check: Mag,
 }
 
 fn agree(a: &Jet, b: &Jet) -> bool {
@@ -522,6 +525,7 @@ pub fn l_values(an: &[i64], n: u64, eps: Option<i32>, s0: &CBall, k: usize, prec
                 }
             },
         };
+        let check = lam(&p1, &q1, e).iter().zip(&lam(&p2, &q2, e)).map(|(a, b)| a.sub(b, wp).upper_abs()).fold(Mag::ZERO, Mag::max);
         let lam = lam(&p1, &q1, e);
         let len = k + 1;
         let a_ = Ball::from_i64(n as i64).sqrt(wp).and_then(|r| r.div(&pi(wp).mul_2exp(1), wp)).ok_or(LfunError::Unsupported)?;
@@ -542,7 +546,7 @@ pub fn l_values(an: &[i64], n: u64, eps: Option<i32>, s0: &CBall, k: usize, prec
             })
             .collect();
         if tight(&derivs, prec) {
-            return Ok(LValues { eps: e, derivs, wp });
+            return Ok(LValues { eps: e, derivs, wp, check });
         }
         wp *= 2;
     }

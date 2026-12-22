@@ -4681,6 +4681,42 @@ class EllipticCurveModularSymbol:
         return scale * (vals[0] - zero)
 
 
+class _Dokchitser:
+    """L(E, s), its derivatives and Dokchitser's check, on balls."""
+
+    def __init__(self, E, prec=53):
+        self._E = E
+        self._prec = int(prec)
+
+    def __repr__(self):
+        return "Dokchitser L-function of the %r" % (self._E,)
+
+    def _value(self, s, k):
+        import _sage_ec as _ec
+        from sage_all import RR, CC
+        z = complex(s)
+        v = _ec.lseries_values(self._E, z, k, self._prec)["derivs"][k][4]
+        return RR(v.real) if z.imag == 0 else CC(v.real, v.imag)
+
+    def __call__(self, s):
+        return self._value(s, 0)
+
+    def derivative(self, s, k=1):
+        """The k-th derivative L^(k)(E, s)."""
+        if int(k) != k or k < 0:
+            raise ValueError("k must be a non-negative integer")
+        return self._value(s, int(k))
+
+    def check_functional_equation(self):
+        """An upper bound for |Lambda_1(s) - Lambda_2(s)| at s = 1/2 + i/5, where
+        Lambda_t is the series split at t (t = 1 and t = 9/8): 0 in exact
+        arithmetic, tiny when the conductor, root number and coefficients
+        are right.  (A wrong one makes the evaluation raise ArithmeticError.)"""
+        import _sage_ec as _ec
+        from sage_all import RR
+        return RR(float(_ec.lseries_values(self._E, complex(0.5, 0.2), 0, self._prec)["check"]))
+
+
 class _LSeries:
     def __init__(self, E):
         self._E = E
@@ -4689,7 +4725,10 @@ class _LSeries:
         return "Complex L-series of the %r" % (self._E,)
 
     def __call__(self, s):
-        """L(E, s), at s = 1 only for now.
+        """L(E, s) at any complex s: a real number for real s, else a complex
+        one.  Away from s = 1 by Dokchitser's method on balls
+        (engine/ap/src/lfun.rs): the value is enclosed, and the functional
+        equation is checked at two splitting points on every call.
 
         EXAMPLES::
 
@@ -4697,13 +4736,42 @@ class _LSeries:
             0.253841860855911
             sage: EllipticCurve('37a1').lseries()(1)  # abs tol 1e-12
             0.000000000000000
+            sage: L = EllipticCurve('11a1').lseries()
+            sage: abs(L(1.0) - 0.253841860855911) < 1e-14  # the ball route at s = 1.0
+            True
+
+        The completed L-function Lambda(s) = N^(s/2) (2 pi)^(-s) Gamma(s) L(E, s)
+        satisfies Lambda(s) = w Lambda(2 - s)::
+
+            sage: E = EllipticCurve('37a1'); L = E.lseries()
+            sage: Lam = lambda s: (37**(s/2) * (2*pi)**(-s) * gamma(s) * L(s)).n()
+            sage: abs(Lam(0.3 + 4*I) + Lam(1.7 - 4*I)) < 1e-12
+            True
         """
         import _sage_ec as _ec
-        from sage_all import RR
-        if s != 1:
-            raise NotImplementedError("L(E, s) is implemented at s = 1 only")
-        ld = self._E._ldata()
-        return RR(_ec.L1(ld, _ec.root_number(ld)))
+        from sage_all import RR, CC
+        if s == 1:
+            ld = self._E._ldata()
+            return RR(_ec.L1(ld, _ec.root_number(ld)))
+        z = complex(s)
+        v = _ec.lseries_values(self._E, z, 0)["derivs"][0][4]
+        return RR(v.real) if z.imag == 0 else CC(v.real, v.imag)
+
+    def dokchitser(self, prec=53):
+        """The L-function as an object with values, derivatives and
+        Dokchitser's functional-equation check (engine/ap/src/lfun.rs).
+
+        EXAMPLES::
+
+            sage: L = EllipticCurve('389a1').lseries().dokchitser()
+            sage: L.derivative(1, 2)  # abs tol 1e-12
+            1.51863300057685
+            sage: abs(L.derivative(1, 1)) < 1e-15
+            True
+            sage: L.check_functional_equation() < 1e-15  # sagebrush only
+            True
+        """
+        return _Dokchitser(self._E, prec)
 
     def L_ratio_interval(self):
         """(lo, hi): exact Fractions with lo <= L(E,1)/Omega_E <= hi, proved
