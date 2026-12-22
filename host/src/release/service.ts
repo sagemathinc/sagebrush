@@ -283,11 +283,11 @@ async function locked<T>(dir: string, f: () => Promise<T>, waitMs = 30_000): Pro
       // (made, but not written: a full disk)
       if (e?.code !== "EEXIST") { rmSync(file, { force: true }); throw new Error(`can't change anything in ${dir}: ${e?.message ?? e}`); }
     }
-    let over = false;
+    let over = false, text = "";
     pid = NaN;
     try {
       if (!lstatSync(file).isFile()) bad("it isn't a file: something else put it there");
-      const text = readFileSync(file, "utf8");
+      text = readFileSync(file, "utf8");
       const m = LOCK_TEXT.exec(text);
       if (!m) bad("sagebrush-host didn't write it");
       pid = Number(m?.[1] ?? NaN);
@@ -298,9 +298,10 @@ async function locked<T>(dir: string, f: () => Promise<T>, waitMs = 30_000): Pro
       throw new Error(`can't use the install lock ${file}: ${e?.message ?? e}. Nothing was changed. If no install is running, delete it`);
     }
     if (over) {
-      // (moved aside first: of two that find it left over, one takes it)
+      // (moved aside first: of two that find it left over, one takes it; what the other moved is that one's new lock, not
+      //  what was read here, and goes back)
       const aside = `${file}.tmp-${randomBytes(4).toString("hex")}`;
-      try { renameSync(file, aside); if (readFileSync(aside, "utf8") !== lockText(pid) && !Number.isNaN(pid)) renameSync(aside, file); else unlinkSync(aside); } catch {}
+      try { renameSync(file, aside); if (readFileSync(aside, "utf8") !== text) renameSync(aside, file); else unlinkSync(aside); } catch {}
       await sleep(20);
       continue;
     }
@@ -560,6 +561,8 @@ async function installLocked(dir: string, got: Record<string, string | true>, mu
       if (why) return undo(`NOT STARTED: ${why}`);
       b = await waitUp(dir, old?.pid, upMs);
     }
+    // (the port may be free since: then what comes next counts, a start or an end)
+    if (b?.is === "waiting" && b.s.waiting!.port === portWas && (!(await adminCall(dir, "status"))?.waiting || !portWas || !portTaken(portWas))) b = await waitUp(dir, undefined, upMs);
     if (!b || b.is === "gone") return undo(`NOT STARTED: the host didn't come up${canAsk ? "" : ` within ${upMs / 1000} seconds`}.`);
     if (b.is === "waiting") {
       const w = b.s.waiting!;
@@ -738,7 +741,10 @@ async function waitRestart(dir: string, pid: number, to: string, seconds: number
     await sleep(1000);
     const s = await adminCall(dir, "status"), old = s ? null : oldHost(dir);
     if (old && old.pid !== pid) return { is: "old", version: old.version, s: {} };
+    // (one that waited for its port, and then ended: it got the port, and couldn't start)
+    if (!s) { blocked = null; since = 0; }
     if (s && s.pid !== pid) {
+      gone = 0;
       if (!s.waiting) return { is: "up", s };
       if (Date.now() - (since ||= Date.now()) > PORT_MS) return { is: "waiting", s };
       blocked = s;

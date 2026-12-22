@@ -6,7 +6,7 @@
 //   bun host/test/test-release-e2e.mjs
 // ci: checks.1 order=70 runner=bun
 import { generateKeyPairSync, createHash } from "node:crypto";
-import { appendFileSync, copyFileSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, readlinkSync, rmSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
+import { appendFileSync, copyFileSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, readlinkSync, renameSync, rmSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { buildHost } from "../build.ts";
 import { FORMAT, exeOf, linkVersion, layout, platformKey, readFailed, readNote, readPending, signManifest, switchTo, writePending } from "../src/release/upgrade.ts";
@@ -155,6 +155,15 @@ if (process.platform === "linux") {
   mkdirSync(join(dirL, "bin"), { recursive: true }); symlinkSync(toI, join(dirL, "bin", "current"));
   r = await exec(v1, ["install", "--no-start", "--dir", dirL, "--name", "held"]);
   ok(r.code !== 0 && /Nothing was changed/.test(r.out) && readlinkSync(join(dirL, "bin", "current")) === toI && readdirSync(dirL).join() === "bin", "install into a folder whose bin/current leads into another host's: refused, the link as it was", r.out);
+  // (nor a bin, or another of its folders, that's another host's)
+  const shot = () => ["current", "previous"].map((n) => { try { return readlinkSync(join(dirI, "bin", n)); } catch { return null; } }).join();
+  for (const n of ["bin", "versions", "state"]) {
+    const d = join(home, `held-shared-${n}`), was = shot();
+    mkdirSync(d); symlinkSync(join(dirI, n), join(d, n));
+    r = await exec(v2, ["install", "--no-start", "--dir", d, "--name", "held"]);
+    ok(r.code !== 0 && /leads to .*outside/.test(r.out) && /Nothing was changed/.test(r.out) && shot() === was && !existsSync(join(dirI, "versions", "0.1.2")) && !existsSync(join(dirI, "state", "install.lock")) && readdirSync(d).join() === n && !existsSync(unitPath("held", home)), `install into a folder whose ${n} is a link to another host's: refused, that host's links and versions as they were`, r.out);
+    if (n === "bin") { let e = ""; mkdirSync(join(d, "versions", "0.1.2"), { recursive: true }); copyFileSync(v2, exeOf(d, "0.1.2")); try { switchTo(d, "0.1.2"); } catch (x) { e = x.message; } ok(/outside/.test(e) && shot() === was, "…and no link is ever written there", e); }
+  }
   // (what an install that was killed left isn't in the way of the next)
   const dirQ = join(home, "quit");
   mkdirSync(join(dirQ, "versions", "0.1.1"), { recursive: true }); mkdirSync(join(dirQ, "state"));
@@ -508,6 +517,23 @@ esac`);
   sq.stop(true);
   s = await until(async () => { const x = await st(); return x && !x.waiting && x; }, 10000, 100);
   ok(s?.version === "0.1.2" && s.port === P2 && !readPending(D) && !readFailed(D).includes("0.1.3") && linkVersion(layout(D).current) === "0.1.2", "the port free again: the new version starts, on it", s);
+  // (its port taken only until the new process waits for it, which then can't start for another reason: rolled back)
+  {
+    const odd = join(h, "sagebrush-open-models"), F = files(), had = existsSync(odd), p = s.pid;
+    if (had) renameSync(odd, `${odd}.aside`);
+    writeFileSync(odd, "a file in the way");
+    let sq2 = null, waited = false;
+    atExit = () => { if (!waited) sq2 ??= Bun.listen({ hostname: "127.0.0.1", port: P2, socket: { data() {} } }); };
+    const go = inst(v2, ["install", "--work=", "--wait", "7"]);
+    waited = !!(await until(async () => (await st())?.waiting?.port === P2, 20000, 50));
+    sq2?.stop(true);
+    r = await go;
+    atExit = () => {};
+    s = await until(async () => { const x = await st(); return x && !x.waiting && x; }, 10000, 100);
+    ok(waited && r.code === 1 && /NOT STARTED: the host didn't come up/.test(r.out) && /it runs again/.test(r.out) && !/^NOT STARTED: port/m.test(r.out) && files() === F && s?.port === P2 && s.pid !== p, "its port free again as the new process waits, which then can't start: the options from before are put back, and the host runs", { out: r.out, s, waited });
+    rmSync(odd);
+    if (had) renameSync(`${odd}.aside`, odd);
+  }
   await halt();
 
   // (its port taken, the host stopped: known at once)
