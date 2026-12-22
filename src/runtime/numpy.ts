@@ -10248,6 +10248,11 @@ newBuiltinModule("_numpy", (m) => {
     }
     return new Obj.PyBytes(view);
   });
+  // (a string or object array has no raw bytes in this layout: refused, never read item by item)
+  O.ndarrayBytes.of = (x, simple) => {
+    if (x instanceof NDArray) return simple && !cContig(x) ? null : m._tobytes(x).a;
+    return x instanceof StrArray || x instanceof ObjArray ? null : undefined;
+  };
   fn("astype", (a: any, dtype: any, order: any = "K") => dtypeScope(() => {
     if (a instanceof ObjArray) return objAstype(a, dtype);
     if ((a instanceof NDArray || a instanceof StrArray) && objSpec(dtype)) return toObj(a);

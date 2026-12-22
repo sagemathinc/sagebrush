@@ -4204,6 +4204,10 @@ function toBytes(x: any, encoding: any = undefined, errors: any = undefined, arr
   }
   const buf = O.bufferOf(x);
   if (buf !== undefined) return buf.slice();
+  // (an ndarray is a buffer in NumPy: its raw bytes, never its items one byte each; null, it has none here)
+  const raw = O.ndarrayBytes.of?.(x, extend);
+  if (raw === null) raise(T.TypeError, extend ? `can't set bytearray slice from ${typeName(x)}` : `cannot convert '${typeName(x)}' object to ${array ? "bytearray" : "bytes"}`);
+  if (raw !== undefined) return raw;
   // (bytes() consults __bytes__ before this, bytesFromDunder; bytearray() never does)
   // (an object whose iterator can't be had for a TypeError, whatever raised it: "cannot convert", as CPython's
   // (bytearray.extend's "can't extend"), not iter()'s own TypeError)
