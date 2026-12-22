@@ -76,7 +76,7 @@ def operand(v, d, T, checked=True):
 
 
 def _torch_dt(v, T):
-    return v.dtype if isinstance(v, T.Tensor) else None
+    return v.dtype if isinstance(v, T.Tensor) else T.bool if isinstance(v, T._torch_bool) else None
 
 
 _torch_BOOL_REFUSED = {"floordiv": '"div_floor_cpu"', "mod": '"remainder_cpu"', "pow": '"pow"'}
@@ -87,6 +87,9 @@ _torch_MASK = ("Subtraction, the `-` operator, with a bool tensor is not support
 def binary(op, x, y, T, alpha=NO_ALPHA):
     """x op y (x + alpha * y for add and sub) for a tensor and a tensor or Python number (either side): the numpy
     array of the result and its dtype."""
+    x, y = T._torch_number(x), T._torch_number(y)
+    if alpha is not NO_ALPHA:
+        alpha = T._torch_real64(alpha)
     d = result_type((x, y), T)
     broadcast_check([np.shape(x._torch_a if isinstance(x, T.Tensor) else x),
                      np.shape(y._torch_a if isinstance(y, T.Tensor) else y)])
@@ -98,10 +101,14 @@ def binary(op, x, y, T, alpha=NO_ALPHA):
     if d is T.bool and op in _torch_BOOL_REFUSED:
         raise NotImplementedError("%s not implemented for 'Bool'" % _torch_BOOL_REFUSED[op])
     if alpha is not NO_ALPHA:
-        if d._torch_kind in "biu" and isinstance(alpha, T._torch_float):
+        if d._torch_kind in "biu" and isinstance(alpha, (T._torch_float, complex)):
             raise RuntimeError("For integral input tensors, argument alpha must not be a floating point number.")
         if type(alpha) is T._torch_bool and d is not T.bool:
             raise RuntimeError("Boolean alpha only supported for Boolean results.")
+        if isinstance(alpha, complex) and not d.is_complex:
+            raise RuntimeError("For non-complex input tensors, argument alpha must not be a complex number.")
+        if not T._torch_fits(d, alpha):
+            T._torch_overflow(d)
     if op == "truediv" and d._torch_kind in "biu":
         d = T.get_default_dtype()
     if op in ("and", "or", "xor") and d._torch_kind in "fc":
@@ -117,7 +124,9 @@ def binary(op, x, y, T, alpha=NO_ALPHA):
     e = result_type((x, y), T) if cmp or op == "truediv" else d
     if op == "truediv":
         e = d
-    xa, ya = operand(x, e, T, op == "pow"), operand(y, e, T, op == "pow")
+    # (pow's exponent is checked for an integer dtype only, and its base never)
+    with np.errstate(all="ignore"):
+        xa, ya = operand(x, e, T, False), operand(y, e, T, op == "pow" and e._torch_kind in "biu")
     if op in ("floordiv", "mod") and e._torch_kind in "iu" and np.asarray(xa).size and np.any(ya == 0):
         raise RuntimeError("ZeroDivisionError")
     with np.errstate(all="ignore"):
@@ -133,7 +142,7 @@ def binary(op, x, y, T, alpha=NO_ALPHA):
                 w = np.dtype(e._torch_np)
                 r = xa.astype(w) + (np.asarray(sign * alpha).astype(w) * ya.astype(w))
             else:
-                r = xa + sign * (np.asarray(alpha).astype(np.int64) * ya.astype(np.int64)).astype(e._torch_np)
+                r = _torch_NP[op](xa, (np.asarray(alpha).astype(np.int64) * ya.astype(np.int64)).astype(e._torch_np))
         elif op == "pow" and e._torch_kind in "iu" and np.any(ya < 0):
             # (an integer to a negative integer power: 1 for 1, +-1 for -1, else 0, as PyTorch's integral pow)
             neg = ya < 0

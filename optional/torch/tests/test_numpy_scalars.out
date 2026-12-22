@@ -1,0 +1,1229 @@
+tensor([1.0000, 0.1000]) tensor([1.0000, 0.1000])
+where bool torch.bool torch.float32 [1.0, 0.0]
+where bool torch.uint8 torch.float32 [1.0, 2.0]
+where bool torch.int8 torch.float32 [1.0, 2.0]
+where bool torch.int64 torch.float32 [1.0, 2.0]
+where bool torch.float32 torch.float32 [1.0, 2.5]
+where bool torch.float64 torch.float64 [1.0, 2.5]
+where bool torch.complex64 torch.complex64 [(1+0j), (2+0j)]
+where bool torch.int16 torch.float32 [1.0, 2.0]
+where bool torch.float64 torch.float64 [1.0, 2.5]
+where bool True torch.float32 [1.0, 1.0]
+where bool 2 torch.float32 [1.0, 2.0]
+where bool 0.1 torch.float32 [1.0, 0.10000000149011612]
+where bool 1j torch.complex64 [(1+0j), 1j]
+where bool bool torch.float32 [1.0, 1.0]
+where bool int8 torch.float32 [1.0, 3.0]
+where bool uint8 torch.float32 [1.0, 3.0]
+where bool int32 torch.float32 [1.0, 3.0]
+where bool int64 torch.float32 [1.0, 3.0]
+where bool uint64 torch.float32 [1.0, 3.0]
+where bool float32 torch.float32 [1.0, 0.10000000149011612]
+where bool float64 torch.float32 [1.0, 0.10000000149011612]
+where bool complex128 torch.complex64 [(1+0j), (2+1j)]
+where int8 torch.bool torch.int64 [3, 0]
+where int8 torch.uint8 torch.uint8 [3, 2]
+where int8 torch.int8 torch.int8 [3, 2]
+where int8 torch.int64 torch.int64 [3, 2]
+where int8 torch.float32 torch.float32 [3.0, 2.5]
+where int8 torch.float64 torch.float64 [3.0, 2.5]
+where int8 torch.complex64 torch.complex64 [(3+0j), (2+0j)]
+where int8 torch.int16 torch.int16 [3, 2]
+where int8 torch.float64 torch.float64 [3.0, 2.5]
+where int8 True torch.int64 [3, 1]
+where int8 2 torch.int64 [3, 2]
+where int8 0.1 torch.float32 [3.0, 0.10000000149011612]
+where int8 1j torch.complex64 [(3+0j), 1j]
+where int8 bool torch.float32 [3.0, 1.0]
+where int8 int8 torch.int64 [3, 3]
+where int8 uint8 torch.int64 [3, 3]
+where int8 int32 torch.int64 [3, 3]
+where int8 int64 torch.int64 [3, 3]
+where int8 uint64 torch.int64 [3, 3]
+where int8 float32 torch.float32 [3.0, 0.10000000149011612]
+where int8 float64 torch.float32 [3.0, 0.10000000149011612]
+where int8 complex128 torch.complex64 [(3+0j), (2+1j)]
+where uint8 torch.bool torch.int64 [3, 0]
+where uint8 torch.uint8 torch.uint8 [3, 2]
+where uint8 torch.int8 torch.int8 [3, 2]
+where uint8 torch.int64 torch.int64 [3, 2]
+where uint8 torch.float32 torch.float32 [3.0, 2.5]
+where uint8 torch.float64 torch.float64 [3.0, 2.5]
+where uint8 torch.complex64 torch.complex64 [(3+0j), (2+0j)]
+where uint8 torch.int16 torch.int16 [3, 2]
+where uint8 torch.float64 torch.float64 [3.0, 2.5]
+where uint8 True torch.int64 [3, 1]
+where uint8 2 torch.int64 [3, 2]
+where uint8 0.1 torch.float32 [3.0, 0.10000000149011612]
+where uint8 1j torch.complex64 [(3+0j), 1j]
+where uint8 bool torch.float32 [3.0, 1.0]
+where uint8 int8 torch.int64 [3, 3]
+where uint8 uint8 torch.int64 [3, 3]
+where uint8 int32 torch.int64 [3, 3]
+where uint8 int64 torch.int64 [3, 3]
+where uint8 uint64 torch.int64 [3, 3]
+where uint8 float32 torch.float32 [3.0, 0.10000000149011612]
+where uint8 float64 torch.float32 [3.0, 0.10000000149011612]
+where uint8 complex128 torch.complex64 [(3+0j), (2+1j)]
+where int32 torch.bool torch.int64 [3, 0]
+where int32 torch.uint8 torch.uint8 [3, 2]
+where int32 torch.int8 torch.int8 [3, 2]
+where int32 torch.int64 torch.int64 [3, 2]
+where int32 torch.float32 torch.float32 [3.0, 2.5]
+where int32 torch.float64 torch.float64 [3.0, 2.5]
+where int32 torch.complex64 torch.complex64 [(3+0j), (2+0j)]
+where int32 torch.int16 torch.int16 [3, 2]
+where int32 torch.float64 torch.float64 [3.0, 2.5]
+where int32 True torch.int64 [3, 1]
+where int32 2 torch.int64 [3, 2]
+where int32 0.1 torch.float32 [3.0, 0.10000000149011612]
+where int32 1j torch.complex64 [(3+0j), 1j]
+where int32 bool torch.float32 [3.0, 1.0]
+where int32 int8 torch.int64 [3, 3]
+where int32 uint8 torch.int64 [3, 3]
+where int32 int32 torch.int64 [3, 3]
+where int32 int64 torch.int64 [3, 3]
+where int32 uint64 torch.int64 [3, 3]
+where int32 float32 torch.float32 [3.0, 0.10000000149011612]
+where int32 float64 torch.float32 [3.0, 0.10000000149011612]
+where int32 complex128 torch.complex64 [(3+0j), (2+1j)]
+where int64 torch.bool torch.int64 [3, 0]
+where int64 torch.uint8 torch.uint8 [3, 2]
+where int64 torch.int8 torch.int8 [3, 2]
+where int64 torch.int64 torch.int64 [3, 2]
+where int64 torch.float32 torch.float32 [3.0, 2.5]
+where int64 torch.float64 torch.float64 [3.0, 2.5]
+where int64 torch.complex64 torch.complex64 [(3+0j), (2+0j)]
+where int64 torch.int16 torch.int16 [3, 2]
+where int64 torch.float64 torch.float64 [3.0, 2.5]
+where int64 True torch.int64 [3, 1]
+where int64 2 torch.int64 [3, 2]
+where int64 0.1 torch.float32 [3.0, 0.10000000149011612]
+where int64 1j torch.complex64 [(3+0j), 1j]
+where int64 bool torch.float32 [3.0, 1.0]
+where int64 int8 torch.int64 [3, 3]
+where int64 uint8 torch.int64 [3, 3]
+where int64 int32 torch.int64 [3, 3]
+where int64 int64 torch.int64 [3, 3]
+where int64 uint64 torch.int64 [3, 3]
+where int64 float32 torch.float32 [3.0, 0.10000000149011612]
+where int64 float64 torch.float32 [3.0, 0.10000000149011612]
+where int64 complex128 torch.complex64 [(3+0j), (2+1j)]
+where uint64 torch.bool torch.int64 [3, 0]
+where uint64 torch.uint8 torch.uint8 [3, 2]
+where uint64 torch.int8 torch.int8 [3, 2]
+where uint64 torch.int64 torch.int64 [3, 2]
+where uint64 torch.float32 torch.float32 [3.0, 2.5]
+where uint64 torch.float64 torch.float64 [3.0, 2.5]
+where uint64 torch.complex64 torch.complex64 [(3+0j), (2+0j)]
+where uint64 torch.int16 torch.int16 [3, 2]
+where uint64 torch.float64 torch.float64 [3.0, 2.5]
+where uint64 True torch.int64 [3, 1]
+where uint64 2 torch.int64 [3, 2]
+where uint64 0.1 torch.float32 [3.0, 0.10000000149011612]
+where uint64 1j torch.complex64 [(3+0j), 1j]
+where uint64 bool torch.float32 [3.0, 1.0]
+where uint64 int8 torch.int64 [3, 3]
+where uint64 uint8 torch.int64 [3, 3]
+where uint64 int32 torch.int64 [3, 3]
+where uint64 int64 torch.int64 [3, 3]
+where uint64 uint64 torch.int64 [3, 3]
+where uint64 float32 torch.float32 [3.0, 0.10000000149011612]
+where uint64 float64 torch.float32 [3.0, 0.10000000149011612]
+where uint64 complex128 torch.complex64 [(3+0j), (2+1j)]
+where float32 torch.bool torch.float32 [0.10000000149011612, 0.0]
+where float32 torch.uint8 torch.float32 [0.10000000149011612, 2.0]
+where float32 torch.int8 torch.float32 [0.10000000149011612, 2.0]
+where float32 torch.int64 torch.float32 [0.10000000149011612, 2.0]
+where float32 torch.float32 torch.float32 [0.10000000149011612, 2.5]
+where float32 torch.float64 torch.float64 [0.10000000149011612, 2.5]
+where float32 torch.complex64 torch.complex64 [(0.10000000149011612+0j), (2+0j)]
+where float32 torch.int16 torch.float32 [0.10000000149011612, 2.0]
+where float32 torch.float64 torch.float64 [0.10000000149011612, 2.5]
+where float32 True torch.float32 [0.10000000149011612, 1.0]
+where float32 2 torch.float32 [0.10000000149011612, 2.0]
+where float32 0.1 torch.float32 [0.10000000149011612, 0.10000000149011612]
+where float32 1j torch.complex64 [(0.10000000149011612+0j), 1j]
+where float32 bool torch.float32 [0.10000000149011612, 1.0]
+where float32 int8 torch.float32 [0.10000000149011612, 3.0]
+where float32 uint8 torch.float32 [0.10000000149011612, 3.0]
+where float32 int32 torch.float32 [0.10000000149011612, 3.0]
+where float32 int64 torch.float32 [0.10000000149011612, 3.0]
+where float32 uint64 torch.float32 [0.10000000149011612, 3.0]
+where float32 float32 torch.float32 [0.10000000149011612, 0.10000000149011612]
+where float32 float64 torch.float32 [0.10000000149011612, 0.10000000149011612]
+where float32 complex128 torch.complex64 [(0.10000000149011612+0j), (2+1j)]
+where float64 torch.bool torch.float32 [0.10000000149011612, 0.0]
+where float64 torch.uint8 torch.float32 [0.10000000149011612, 2.0]
+where float64 torch.int8 torch.float32 [0.10000000149011612, 2.0]
+where float64 torch.int64 torch.float32 [0.10000000149011612, 2.0]
+where float64 torch.float32 torch.float32 [0.10000000149011612, 2.5]
+where float64 torch.float64 torch.float64 [0.1, 2.5]
+where float64 torch.complex64 torch.complex64 [(0.10000000149011612+0j), (2+0j)]
+where float64 torch.int16 torch.float32 [0.10000000149011612, 2.0]
+where float64 torch.float64 torch.float64 [0.1, 2.5]
+where float64 True torch.float32 [0.10000000149011612, 1.0]
+where float64 2 torch.float32 [0.10000000149011612, 2.0]
+where float64 0.1 torch.float32 [0.10000000149011612, 0.10000000149011612]
+where float64 1j torch.complex64 [(0.10000000149011612+0j), 1j]
+where float64 bool torch.float32 [0.10000000149011612, 1.0]
+where float64 int8 torch.float32 [0.10000000149011612, 3.0]
+where float64 uint8 torch.float32 [0.10000000149011612, 3.0]
+where float64 int32 torch.float32 [0.10000000149011612, 3.0]
+where float64 int64 torch.float32 [0.10000000149011612, 3.0]
+where float64 uint64 torch.float32 [0.10000000149011612, 3.0]
+where float64 float32 torch.float32 [0.10000000149011612, 0.10000000149011612]
+where float64 float64 torch.float32 [0.10000000149011612, 0.10000000149011612]
+where float64 complex128 torch.complex64 [(0.10000000149011612+0j), (2+1j)]
+where complex128 torch.bool torch.complex64 [(2+1j), 0j]
+where complex128 torch.uint8 torch.complex64 [(2+1j), (2+0j)]
+where complex128 torch.int8 torch.complex64 [(2+1j), (2+0j)]
+where complex128 torch.int64 torch.complex64 [(2+1j), (2+0j)]
+where complex128 torch.float32 torch.complex64 [(2+1j), (2.5+0j)]
+where complex128 torch.float64 torch.complex128 [(2+1j), (2.5+0j)]
+where complex128 torch.complex64 torch.complex64 [(2+1j), (2+0j)]
+where complex128 torch.int16 torch.complex64 [(2+1j), (2+0j)]
+where complex128 torch.float64 torch.complex128 [(2+1j), (2.5+0j)]
+where complex128 True torch.complex64 [(2+1j), (1+0j)]
+where complex128 2 torch.complex64 [(2+1j), (2+0j)]
+where complex128 0.1 torch.complex64 [(2+1j), (0.10000000149011612+0j)]
+where complex128 1j torch.complex64 [(2+1j), 1j]
+where complex128 bool torch.complex64 [(2+1j), (1+0j)]
+where complex128 int8 torch.complex64 [(2+1j), (3+0j)]
+where complex128 uint8 torch.complex64 [(2+1j), (3+0j)]
+where complex128 int32 torch.complex64 [(2+1j), (3+0j)]
+where complex128 int64 torch.complex64 [(2+1j), (3+0j)]
+where complex128 uint64 torch.complex64 [(2+1j), (3+0j)]
+where complex128 float32 torch.complex64 [(2+1j), (0.10000000149011612+0j)]
+where complex128 float64 torch.complex64 [(2+1j), (0.10000000149011612+0j)]
+where complex128 complex128 torch.complex64 [(2+1j), (2+1j)]
+float64 where bool torch.float64 [1.0, 1.0]
+float64 where int8 torch.int64 [1, 3]
+float64 where uint8 torch.int64 [1, 3]
+float64 where int32 torch.int64 [1, 3]
+float64 where int64 torch.int64 [1, 3]
+float64 where uint64 torch.int64 [1, 3]
+float64 where float32 torch.float64 [1.0, 0.10000000149011612]
+float64 where float64 torch.float64 [1.0, 0.1]
+float64 where complex128 torch.complex128 [(1+0j), (2+1j)]
+add bool torch.float32 [2.0, 3.0]
+add bool, first torch.float32 [2.5, 3.5]
+sub bool torch.float32 [0.0, 1.0]
+sub bool, first torch.float32 [-0.5, -1.5]
+mul bool torch.float32 [1.0, 2.0]
+mul bool, first torch.float32 [1.5, 2.5]
+truediv bool torch.float32 [1.0, 2.0]
+truediv bool, first torch.float32 [0.5, 0.25]
+eq bool torch.bool [True, False]
+eq bool, first torch.bool [False, False]
+ne bool torch.bool [False, True]
+ne bool, first torch.bool [True, True]
+lt bool torch.bool [False, False]
+lt bool, first torch.bool [True, True]
+ge bool torch.bool [True, True]
+ge bool, first torch.bool [False, False]
+alpha bool torch.float32 [3.0, 5.0]
+clamp bool torch.float32 [1.0, 2.0]
+full bool torch.float32 [1.0, 1.0]
+full_like bool torch.int64 [1, 1]
+arange bool torch.float32 [0.0]
+linspace bool torch.float32 [0.0, 1.0]
+result_type bool torch.float32
+add int8 torch.int64 [4, 5]
+add int8, first torch.float32 [4.5, 5.5]
+sub int8 torch.int64 [-2, -1]
+sub int8, first torch.float32 [1.5, 0.5]
+mul int8 torch.int64 [3, 6]
+mul int8, first torch.float32 [4.5, 7.5]
+truediv int8 torch.float32 [0.3333333432674408, 0.6666666865348816]
+truediv int8, first torch.float32 [1.5, 0.75]
+eq int8 torch.bool [False, False]
+eq int8, first torch.bool [False, False]
+ne int8 torch.bool [True, True]
+ne int8, first torch.bool [True, True]
+lt int8 torch.bool [True, True]
+lt int8, first torch.bool [False, False]
+ge int8 torch.bool [False, False]
+ge int8, first torch.bool [True, True]
+alpha int8 torch.float32 [6.0, 10.0]
+clamp int8 torch.int64 [3, 3]
+full int8 torch.int64 [3, 3]
+full_like int8 torch.int64 [3, 3]
+arange int8 torch.int64 [0, 1, 2]
+linspace int8 torch.float32 [0.0, 3.0]
+result_type int8 torch.int64
+add uint8 torch.int64 [4, 5]
+add uint8, first torch.float32 [4.5, 5.5]
+sub uint8 torch.int64 [-2, -1]
+sub uint8, first torch.float32 [1.5, 0.5]
+mul uint8 torch.int64 [3, 6]
+mul uint8, first torch.float32 [4.5, 7.5]
+truediv uint8 torch.float32 [0.3333333432674408, 0.6666666865348816]
+truediv uint8, first torch.float32 [1.5, 0.75]
+eq uint8 torch.bool [False, False]
+eq uint8, first torch.bool [False, False]
+ne uint8 torch.bool [True, True]
+ne uint8, first torch.bool [True, True]
+lt uint8 torch.bool [True, True]
+lt uint8, first torch.bool [False, False]
+ge uint8 torch.bool [False, False]
+ge uint8, first torch.bool [True, True]
+alpha uint8 torch.float32 [6.0, 10.0]
+clamp uint8 torch.int64 [3, 3]
+full uint8 torch.int64 [3, 3]
+full_like uint8 torch.int64 [3, 3]
+arange uint8 torch.int64 [0, 1, 2]
+linspace uint8 torch.float32 [0.0, 3.0]
+result_type uint8 torch.int64
+add int32 torch.int64 [4, 5]
+add int32, first torch.float32 [4.5, 5.5]
+sub int32 torch.int64 [-2, -1]
+sub int32, first torch.float32 [1.5, 0.5]
+mul int32 torch.int64 [3, 6]
+mul int32, first torch.float32 [4.5, 7.5]
+truediv int32 torch.float32 [0.3333333432674408, 0.6666666865348816]
+truediv int32, first torch.float32 [1.5, 0.75]
+eq int32 torch.bool [False, False]
+eq int32, first torch.bool [False, False]
+ne int32 torch.bool [True, True]
+ne int32, first torch.bool [True, True]
+lt int32 torch.bool [True, True]
+lt int32, first torch.bool [False, False]
+ge int32 torch.bool [False, False]
+ge int32, first torch.bool [True, True]
+alpha int32 torch.float32 [6.0, 10.0]
+clamp int32 torch.int64 [3, 3]
+full int32 torch.int64 [3, 3]
+full_like int32 torch.int64 [3, 3]
+arange int32 torch.int64 [0, 1, 2]
+linspace int32 torch.float32 [0.0, 3.0]
+result_type int32 torch.int64
+add int64 torch.int64 [4, 5]
+add int64, first torch.float32 [4.5, 5.5]
+sub int64 torch.int64 [-2, -1]
+sub int64, first torch.float32 [1.5, 0.5]
+mul int64 torch.int64 [3, 6]
+mul int64, first torch.float32 [4.5, 7.5]
+truediv int64 torch.float32 [0.3333333432674408, 0.6666666865348816]
+truediv int64, first torch.float32 [1.5, 0.75]
+eq int64 torch.bool [False, False]
+eq int64, first torch.bool [False, False]
+ne int64 torch.bool [True, True]
+ne int64, first torch.bool [True, True]
+lt int64 torch.bool [True, True]
+lt int64, first torch.bool [False, False]
+ge int64 torch.bool [False, False]
+ge int64, first torch.bool [True, True]
+alpha int64 torch.float32 [6.0, 10.0]
+clamp int64 torch.int64 [3, 3]
+full int64 torch.int64 [3, 3]
+full_like int64 torch.int64 [3, 3]
+arange int64 torch.int64 [0, 1, 2]
+linspace int64 torch.float32 [0.0, 3.0]
+result_type int64 torch.int64
+add uint64 torch.int64 [4, 5]
+add uint64, first torch.float32 [4.5, 5.5]
+sub uint64 torch.int64 [-2, -1]
+sub uint64, first torch.float32 [1.5, 0.5]
+mul uint64 torch.int64 [3, 6]
+mul uint64, first torch.float32 [4.5, 7.5]
+truediv uint64 torch.float32 [0.3333333432674408, 0.6666666865348816]
+truediv uint64, first torch.float32 [1.5, 0.75]
+eq uint64 torch.bool [False, False]
+eq uint64, first torch.bool [False, False]
+ne uint64 torch.bool [True, True]
+ne uint64, first torch.bool [True, True]
+lt uint64 torch.bool [True, True]
+lt uint64, first torch.bool [False, False]
+ge uint64 torch.bool [False, False]
+ge uint64, first torch.bool [True, True]
+alpha uint64 torch.float32 [6.0, 10.0]
+clamp uint64 torch.int64 [3, 3]
+full uint64 torch.int64 [3, 3]
+full_like uint64 torch.int64 [3, 3]
+arange uint64 torch.int64 [0, 1, 2]
+linspace uint64 torch.float32 [0.0, 3.0]
+result_type uint64 torch.int64
+add float32 torch.float32 [1.100000023841858, 2.0999999046325684]
+add float32, first torch.float32 [1.600000023841858, 2.5999999046325684]
+sub float32 torch.float32 [0.8999999761581421, 1.899999976158142]
+sub float32, first torch.float32 [-1.399999976158142, -2.4000000953674316]
+mul float32 torch.float32 [0.10000000149011612, 0.20000000298023224]
+mul float32, first torch.float32 [0.15000000596046448, 0.25]
+truediv float32 torch.float32 [10.0, 20.0]
+truediv float32, first torch.float32 [0.05000000074505806, 0.02500000037252903]
+eq float32 torch.bool [False, False]
+eq float32, first torch.bool [False, False]
+ne float32 torch.bool [True, True]
+ne float32, first torch.bool [True, True]
+lt float32 torch.bool [False, False]
+lt float32, first torch.bool [True, True]
+ge float32 torch.bool [True, True]
+ge float32, first torch.bool [False, False]
+alpha float32 torch.float32 [1.649999976158142, 2.75]
+clamp float32 torch.float32 [1.0, 2.0]
+full float32 torch.float32 [0.10000000149011612, 0.10000000149011612]
+full_like float32 torch.int64 [0, 0]
+arange float32 torch.float32 [0.0]
+linspace float32 torch.float32 [0.0, 0.10000000149011612]
+result_type float32 torch.float32
+add float64 torch.float32 [1.100000023841858, 2.0999999046325684]
+add float64, first torch.float32 [1.600000023841858, 2.5999999046325684]
+sub float64 torch.float32 [0.8999999761581421, 1.899999976158142]
+sub float64, first torch.float32 [-1.399999976158142, -2.4000000953674316]
+mul float64 torch.float32 [0.10000000149011612, 0.20000000298023224]
+mul float64, first torch.float32 [0.15000000596046448, 0.25]
+truediv float64 torch.float32 [10.0, 20.0]
+truediv float64, first torch.float32 [0.05000000074505806, 0.02500000037252903]
+eq float64 torch.bool [False, False]
+eq float64, first torch.bool [False, False]
+ne float64 torch.bool [True, True]
+ne float64, first torch.bool [True, True]
+lt float64 torch.bool [False, False]
+lt float64, first torch.bool [True, True]
+ge float64 torch.bool [True, True]
+ge float64, first torch.bool [False, False]
+alpha float64 torch.float32 [1.649999976158142, 2.75]
+clamp float64 torch.float32 [1.0, 2.0]
+full float64 torch.float32 [0.10000000149011612, 0.10000000149011612]
+full_like float64 torch.int64 [0, 0]
+arange float64 torch.float32 [0.0]
+linspace float64 torch.float32 [0.0, 0.10000000149011612]
+result_type float64 torch.float32
+add complex128 torch.complex64 [(3+1j), (4+1j)]
+add complex128, first torch.complex64 [(3.5+1j), (4.5+1j)]
+sub complex128 torch.complex64 [(-1-1j), -1j]
+sub complex128, first torch.complex64 [(0.5+1j), (-0.5+1j)]
+mul complex128 torch.complex64 [(2+1j), (4+2j)]
+mul complex128, first torch.complex64 [(3+1.5j), (5+2.5j)]
+truediv complex128 torch.complex64 [(0.4000000059604645-0.20000000298023224j), (0.800000011920929-0.4000000059604645j)]
+truediv complex128, first torch.complex64 [(1+0.5j), (0.5+0.25j)]
+eq complex128 torch.bool [False, False]
+eq complex128, first torch.bool [False, False]
+ne complex128 torch.bool [True, True]
+ne complex128, first torch.bool [True, True]
+lt complex128 NotImplementedError "lt_cpu" not implemented for 'ComplexFloat'
+lt complex128, first NotImplementedError "gt_cpu" not implemented for 'ComplexFloat'
+ge complex128 NotImplementedError "ge_cpu" not implemented for 'ComplexFloat'
+ge complex128, first NotImplementedError "le_cpu" not implemented for 'ComplexFloat'
+alpha complex128 RuntimeError For non-complex input tensors, argument alpha must not be a complex number.
+clamp complex128 NotImplementedError clamp is not supported for complex types
+full complex128 torch.complex64 [(2+1j), (2+1j)]
+full_like complex128 RuntimeError value cannot be converted to type int64_t without overflow
+arange complex128 torch.int64 0
+linspace complex128 torch.int64 0
+result_type complex128 torch.complex64
+tensor int8 torch.int8
+tensor float64 torch.float64
+tensor float32 torch.float32
+tensor complex128 torch.complex128
+tensor bool torch.bool
+tensor([4, 5]) tensor([ True, False]) tensor([4])
+range TypeError an integer is required
+range TypeError an integer is required
+range TypeError an integer is required
+range RuntimeError value cannot be converted to type float without overflow
+range RuntimeError value cannot be converted to type uint8_t without overflow
+beyond False True False
+add(bool, torch.int64) torch.float32 [2.0, 3.0]
+sub(bool, torch.int64) torch.float32 [0.0, -1.0]
+mul(bool, torch.int64) torch.float32 [1.0, 2.0]
+add(bool, torch.float32) torch.float32 [2.0, 3.0]
+sub(bool, torch.float32) torch.float32 [0.0, -1.0]
+mul(bool, torch.float32) torch.float32 [1.0, 2.0]
+add(bool, torch.bool) torch.float32 [2.0, 1.0]
+sub(bool, torch.bool) NotImplementedError Subtraction, the `-` operator, with a bool tensor is not supported. If you are trying to invert a mask, use the `~` or `logical_not()` operator instead.
+mul(bool, torch.bool) torch.float32 [1.0, 0.0]
+add(bool, torch.uint8) torch.float32 [6.0, 8.0]
+sub(bool, torch.uint8) torch.float32 [-4.0, -6.0]
+mul(bool, torch.uint8) torch.float32 [5.0, 7.0]
+add(bool, torch.uint8) torch.float32 3.0
+sub(bool, torch.uint8) torch.float32 -1.0
+mul(bool, torch.uint8) torch.float32 2.0
+add(bool, torch.float32) torch.float32 3.0
+sub(bool, torch.float32) torch.float32 -1.0
+mul(bool, torch.float32) torch.float32 2.0
+add(bool, 2) torch.float32 3.0
+sub(bool, 2) torch.float32 -1.0
+mul(bool, 2) torch.float32 2.0
+add(bool, 0.5) torch.float32 1.5
+sub(bool, 0.5) torch.float32 0.5
+mul(bool, 0.5) torch.float32 0.5
+div(bool, t) torch.float32 [0.5, 0.25]
+add(2, 3, alpha=bool) RuntimeError For integral input tensors, argument alpha must not be a floating point number.
+add(int8, torch.int64) torch.int64 [4, 5]
+sub(int8, torch.int64) torch.int64 [2, 1]
+mul(int8, torch.int64) torch.int64 [3, 6]
+add(int8, torch.float32) torch.float32 [4.0, 5.0]
+sub(int8, torch.float32) torch.float32 [2.0, 1.0]
+mul(int8, torch.float32) torch.float32 [3.0, 6.0]
+add(int8, torch.bool) torch.int64 [4, 3]
+sub(int8, torch.bool) NotImplementedError Subtraction, the `-` operator, with a bool tensor is not supported. If you are trying to invert a mask, use the `~` or `logical_not()` operator instead.
+mul(int8, torch.bool) torch.int64 [3, 0]
+add(int8, torch.uint8) torch.uint8 [8, 10]
+sub(int8, torch.uint8) torch.uint8 [254, 252]
+mul(int8, torch.uint8) torch.uint8 [15, 21]
+add(int8, torch.uint8) torch.uint8 5
+sub(int8, torch.uint8) torch.uint8 1
+mul(int8, torch.uint8) torch.uint8 6
+add(int8, torch.float32) torch.float32 5.0
+sub(int8, torch.float32) torch.float32 1.0
+mul(int8, torch.float32) torch.float32 6.0
+add(int8, 2) torch.int64 5
+sub(int8, 2) torch.int64 1
+mul(int8, 2) torch.int64 6
+add(int8, 0.5) torch.float32 3.5
+sub(int8, 0.5) torch.float32 2.5
+mul(int8, 0.5) torch.float32 1.5
+div(int8, t) torch.float32 [1.5, 0.75]
+add(2, 3, alpha=int8) torch.int64 11
+add(uint8, torch.int64) torch.int64 [4, 5]
+sub(uint8, torch.int64) torch.int64 [2, 1]
+mul(uint8, torch.int64) torch.int64 [3, 6]
+add(uint8, torch.float32) torch.float32 [4.0, 5.0]
+sub(uint8, torch.float32) torch.float32 [2.0, 1.0]
+mul(uint8, torch.float32) torch.float32 [3.0, 6.0]
+add(uint8, torch.bool) torch.int64 [4, 3]
+sub(uint8, torch.bool) NotImplementedError Subtraction, the `-` operator, with a bool tensor is not supported. If you are trying to invert a mask, use the `~` or `logical_not()` operator instead.
+mul(uint8, torch.bool) torch.int64 [3, 0]
+add(uint8, torch.uint8) torch.uint8 [8, 10]
+sub(uint8, torch.uint8) torch.uint8 [254, 252]
+mul(uint8, torch.uint8) torch.uint8 [15, 21]
+add(uint8, torch.uint8) torch.uint8 5
+sub(uint8, torch.uint8) torch.uint8 1
+mul(uint8, torch.uint8) torch.uint8 6
+add(uint8, torch.float32) torch.float32 5.0
+sub(uint8, torch.float32) torch.float32 1.0
+mul(uint8, torch.float32) torch.float32 6.0
+add(uint8, 2) torch.int64 5
+sub(uint8, 2) torch.int64 1
+mul(uint8, 2) torch.int64 6
+add(uint8, 0.5) torch.float32 3.5
+sub(uint8, 0.5) torch.float32 2.5
+mul(uint8, 0.5) torch.float32 1.5
+div(uint8, t) torch.float32 [1.5, 0.75]
+add(2, 3, alpha=uint8) torch.int64 11
+add(int32, torch.int64) torch.int64 [4, 5]
+sub(int32, torch.int64) torch.int64 [2, 1]
+mul(int32, torch.int64) torch.int64 [3, 6]
+add(int32, torch.float32) torch.float32 [4.0, 5.0]
+sub(int32, torch.float32) torch.float32 [2.0, 1.0]
+mul(int32, torch.float32) torch.float32 [3.0, 6.0]
+add(int32, torch.bool) torch.int64 [4, 3]
+sub(int32, torch.bool) NotImplementedError Subtraction, the `-` operator, with a bool tensor is not supported. If you are trying to invert a mask, use the `~` or `logical_not()` operator instead.
+mul(int32, torch.bool) torch.int64 [3, 0]
+add(int32, torch.uint8) torch.uint8 [8, 10]
+sub(int32, torch.uint8) torch.uint8 [254, 252]
+mul(int32, torch.uint8) torch.uint8 [15, 21]
+add(int32, torch.uint8) torch.uint8 5
+sub(int32, torch.uint8) torch.uint8 1
+mul(int32, torch.uint8) torch.uint8 6
+add(int32, torch.float32) torch.float32 5.0
+sub(int32, torch.float32) torch.float32 1.0
+mul(int32, torch.float32) torch.float32 6.0
+add(int32, 2) torch.int64 5
+sub(int32, 2) torch.int64 1
+mul(int32, 2) torch.int64 6
+add(int32, 0.5) torch.float32 3.5
+sub(int32, 0.5) torch.float32 2.5
+mul(int32, 0.5) torch.float32 1.5
+div(int32, t) torch.float32 [1.5, 0.75]
+add(2, 3, alpha=int32) torch.int64 11
+add(int64, torch.int64) torch.int64 [4, 5]
+sub(int64, torch.int64) torch.int64 [2, 1]
+mul(int64, torch.int64) torch.int64 [3, 6]
+add(int64, torch.float32) torch.float32 [4.0, 5.0]
+sub(int64, torch.float32) torch.float32 [2.0, 1.0]
+mul(int64, torch.float32) torch.float32 [3.0, 6.0]
+add(int64, torch.bool) torch.int64 [4, 3]
+sub(int64, torch.bool) NotImplementedError Subtraction, the `-` operator, with a bool tensor is not supported. If you are trying to invert a mask, use the `~` or `logical_not()` operator instead.
+mul(int64, torch.bool) torch.int64 [3, 0]
+add(int64, torch.uint8) torch.uint8 [8, 10]
+sub(int64, torch.uint8) torch.uint8 [254, 252]
+mul(int64, torch.uint8) torch.uint8 [15, 21]
+add(int64, torch.uint8) torch.uint8 5
+sub(int64, torch.uint8) torch.uint8 1
+mul(int64, torch.uint8) torch.uint8 6
+add(int64, torch.float32) torch.float32 5.0
+sub(int64, torch.float32) torch.float32 1.0
+mul(int64, torch.float32) torch.float32 6.0
+add(int64, 2) torch.int64 5
+sub(int64, 2) torch.int64 1
+mul(int64, 2) torch.int64 6
+add(int64, 0.5) torch.float32 3.5
+sub(int64, 0.5) torch.float32 2.5
+mul(int64, 0.5) torch.float32 1.5
+div(int64, t) torch.float32 [1.5, 0.75]
+add(2, 3, alpha=int64) torch.int64 11
+add(uint64, torch.int64) torch.int64 [4, 5]
+sub(uint64, torch.int64) torch.int64 [2, 1]
+mul(uint64, torch.int64) torch.int64 [3, 6]
+add(uint64, torch.float32) torch.float32 [4.0, 5.0]
+sub(uint64, torch.float32) torch.float32 [2.0, 1.0]
+mul(uint64, torch.float32) torch.float32 [3.0, 6.0]
+add(uint64, torch.bool) torch.int64 [4, 3]
+sub(uint64, torch.bool) NotImplementedError Subtraction, the `-` operator, with a bool tensor is not supported. If you are trying to invert a mask, use the `~` or `logical_not()` operator instead.
+mul(uint64, torch.bool) torch.int64 [3, 0]
+add(uint64, torch.uint8) torch.uint8 [8, 10]
+sub(uint64, torch.uint8) torch.uint8 [254, 252]
+mul(uint64, torch.uint8) torch.uint8 [15, 21]
+add(uint64, torch.uint8) torch.uint8 5
+sub(uint64, torch.uint8) torch.uint8 1
+mul(uint64, torch.uint8) torch.uint8 6
+add(uint64, torch.float32) torch.float32 5.0
+sub(uint64, torch.float32) torch.float32 1.0
+mul(uint64, torch.float32) torch.float32 6.0
+add(uint64, 2) torch.int64 5
+sub(uint64, 2) torch.int64 1
+mul(uint64, 2) torch.int64 6
+add(uint64, 0.5) torch.float32 3.5
+sub(uint64, 0.5) torch.float32 2.5
+mul(uint64, 0.5) torch.float32 1.5
+div(uint64, t) torch.float32 [1.5, 0.75]
+add(2, 3, alpha=uint64) torch.int64 11
+add(float32, torch.int64) torch.float32 [1.100000023841858, 2.0999999046325684]
+sub(float32, torch.int64) torch.float32 [-0.8999999761581421, -1.899999976158142]
+mul(float32, torch.int64) torch.float32 [0.10000000149011612, 0.20000000298023224]
+add(float32, torch.float32) torch.float32 [1.100000023841858, 2.0999999046325684]
+sub(float32, torch.float32) torch.float32 [-0.8999999761581421, -1.899999976158142]
+mul(float32, torch.float32) torch.float32 [0.10000000149011612, 0.20000000298023224]
+add(float32, torch.bool) torch.float32 [1.100000023841858, 0.10000000149011612]
+sub(float32, torch.bool) NotImplementedError Subtraction, the `-` operator, with a bool tensor is not supported. If you are trying to invert a mask, use the `~` or `logical_not()` operator instead.
+mul(float32, torch.bool) torch.float32 [0.10000000149011612, 0.0]
+add(float32, torch.uint8) torch.float32 [5.099999904632568, 7.099999904632568]
+sub(float32, torch.uint8) torch.float32 [-4.900000095367432, -6.900000095367432]
+mul(float32, torch.uint8) torch.float32 [0.5, 0.699999988079071]
+add(float32, torch.uint8) torch.float32 2.0999999046325684
+sub(float32, torch.uint8) torch.float32 -1.899999976158142
+mul(float32, torch.uint8) torch.float32 0.20000000298023224
+add(float32, torch.float32) torch.float32 2.0999999046325684
+sub(float32, torch.float32) torch.float32 -1.899999976158142
+mul(float32, torch.float32) torch.float32 0.20000000298023224
+add(float32, 2) torch.float32 2.0999999046325684
+sub(float32, 2) torch.float32 -1.899999976158142
+mul(float32, 2) torch.float32 0.20000000298023224
+add(float32, 0.5) torch.float32 0.6000000238418579
+sub(float32, 0.5) torch.float32 -0.4000000059604645
+mul(float32, 0.5) torch.float32 0.05000000074505806
+div(float32, t) torch.float32 [0.05000000074505806, 0.02500000037252903]
+add(2, 3, alpha=float32) RuntimeError For integral input tensors, argument alpha must not be a floating point number.
+add(float64, torch.int64) torch.float32 [1.100000023841858, 2.0999999046325684]
+sub(float64, torch.int64) torch.float32 [-0.8999999761581421, -1.899999976158142]
+mul(float64, torch.int64) torch.float32 [0.10000000149011612, 0.20000000298023224]
+add(float64, torch.float32) torch.float32 [1.100000023841858, 2.0999999046325684]
+sub(float64, torch.float32) torch.float32 [-0.8999999761581421, -1.899999976158142]
+mul(float64, torch.float32) torch.float32 [0.10000000149011612, 0.20000000298023224]
+add(float64, torch.bool) torch.float32 [1.100000023841858, 0.10000000149011612]
+sub(float64, torch.bool) NotImplementedError Subtraction, the `-` operator, with a bool tensor is not supported. If you are trying to invert a mask, use the `~` or `logical_not()` operator instead.
+mul(float64, torch.bool) torch.float32 [0.10000000149011612, 0.0]
+add(float64, torch.uint8) torch.float32 [5.099999904632568, 7.099999904632568]
+sub(float64, torch.uint8) torch.float32 [-4.900000095367432, -6.900000095367432]
+mul(float64, torch.uint8) torch.float32 [0.5, 0.699999988079071]
+add(float64, torch.uint8) torch.float32 2.0999999046325684
+sub(float64, torch.uint8) torch.float32 -1.899999976158142
+mul(float64, torch.uint8) torch.float32 0.20000000298023224
+add(float64, torch.float32) torch.float32 2.0999999046325684
+sub(float64, torch.float32) torch.float32 -1.899999976158142
+mul(float64, torch.float32) torch.float32 0.20000000298023224
+add(float64, 2) torch.float32 2.0999999046325684
+sub(float64, 2) torch.float32 -1.899999976158142
+mul(float64, 2) torch.float32 0.20000000298023224
+add(float64, 0.5) torch.float32 0.6000000238418579
+sub(float64, 0.5) torch.float32 -0.4000000059604645
+mul(float64, 0.5) torch.float32 0.05000000074505806
+div(float64, t) torch.float32 [0.05000000074505806, 0.02500000037252903]
+add(2, 3, alpha=float64) RuntimeError For integral input tensors, argument alpha must not be a floating point number.
+add(complex128, torch.int64) torch.complex64 [(3+1j), (4+1j)]
+sub(complex128, torch.int64) torch.complex64 [(1+1j), 1j]
+mul(complex128, torch.int64) torch.complex64 [(2+1j), (4+2j)]
+add(complex128, torch.float32) torch.complex64 [(3+1j), (4+1j)]
+sub(complex128, torch.float32) torch.complex64 [(1+1j), 1j]
+mul(complex128, torch.float32) torch.complex64 [(2+1j), (4+2j)]
+add(complex128, torch.bool) torch.complex64 [(3+1j), (2+1j)]
+sub(complex128, torch.bool) NotImplementedError Subtraction, the `-` operator, with a bool tensor is not supported. If you are trying to invert a mask, use the `~` or `logical_not()` operator instead.
+mul(complex128, torch.bool) torch.complex64 [(2+1j), 0j]
+add(complex128, torch.uint8) torch.complex64 [(7+1j), (9+1j)]
+sub(complex128, torch.uint8) torch.complex64 [(-3+1j), (-5+1j)]
+mul(complex128, torch.uint8) torch.complex64 [(10+5j), (14+7j)]
+add(complex128, torch.uint8) torch.complex64 (4+1j)
+sub(complex128, torch.uint8) torch.complex64 1j
+mul(complex128, torch.uint8) torch.complex64 (4+2j)
+add(complex128, torch.float32) torch.complex64 (4+1j)
+sub(complex128, torch.float32) torch.complex64 1j
+mul(complex128, torch.float32) torch.complex64 (4+2j)
+add(complex128, 2) torch.complex64 (4+1j)
+sub(complex128, 2) torch.complex64 1j
+mul(complex128, 2) torch.complex64 (4+2j)
+add(complex128, 0.5) torch.complex64 (2.5+1j)
+sub(complex128, 0.5) torch.complex64 (1.5+1j)
+mul(complex128, 0.5) torch.complex64 (1+0.5j)
+div(complex128, t) torch.complex64 [(1+0.5j), (0.5+0.25j)]
+add(2, 3, alpha=complex128) RuntimeError For integral input tensors, argument alpha must not be a floating point number.
+add(bool, torch.int64) torch.int64 [2, 3]
+sub(bool, torch.int64) NotImplementedError Subtraction, the `-` operator, with a bool tensor is not supported. If you are trying to invert a mask, use the `~` or `logical_not()` operator instead.
+mul(bool, torch.int64) torch.int64 [1, 2]
+add(bool, torch.float32) torch.float32 [2.0, 3.0]
+sub(bool, torch.float32) NotImplementedError Subtraction, the `-` operator, with a bool tensor is not supported. If you are trying to invert a mask, use the `~` or `logical_not()` operator instead.
+mul(bool, torch.float32) torch.float32 [1.0, 2.0]
+add(bool, torch.bool) torch.bool [True, True]
+sub(bool, torch.bool) NotImplementedError Subtraction, the `-` operator, with two bool tensors is not supported. Use the `^` or `logical_xor()` operator instead.
+mul(bool, torch.bool) torch.bool [True, False]
+add(bool, torch.uint8) torch.uint8 [6, 8]
+sub(bool, torch.uint8) NotImplementedError Subtraction, the `-` operator, with a bool tensor is not supported. If you are trying to invert a mask, use the `~` or `logical_not()` operator instead.
+mul(bool, torch.uint8) torch.uint8 [5, 7]
+add(bool, torch.uint8) torch.uint8 3
+sub(bool, torch.uint8) NotImplementedError Subtraction, the `-` operator, with a bool tensor is not supported. If you are trying to invert a mask, use the `~` or `logical_not()` operator instead.
+mul(bool, torch.uint8) torch.uint8 2
+add(bool, torch.float32) torch.float32 3.0
+sub(bool, torch.float32) NotImplementedError Subtraction, the `-` operator, with a bool tensor is not supported. If you are trying to invert a mask, use the `~` or `logical_not()` operator instead.
+mul(bool, torch.float32) torch.float32 2.0
+add(bool, 2) torch.int64 3
+sub(bool, 2) NotImplementedError Subtraction, the `-` operator, with a bool tensor is not supported. If you are trying to invert a mask, use the `~` or `logical_not()` operator instead.
+mul(bool, 2) torch.int64 2
+add(bool, 0.5) torch.float32 1.5
+sub(bool, 0.5) NotImplementedError Subtraction, the `-` operator, with a bool tensor is not supported. If you are trying to invert a mask, use the `~` or `logical_not()` operator instead.
+mul(bool, 0.5) torch.float32 0.5
+div(bool, t) torch.float32 [0.5, 0.25]
+add(2, 3, alpha=bool) RuntimeError Boolean alpha only supported for Boolean results.
+add(int, torch.int64) torch.int64 [3, 4]
+sub(int, torch.int64) torch.int64 [1, 0]
+mul(int, torch.int64) torch.int64 [2, 4]
+add(int, torch.float32) torch.float32 [3.0, 4.0]
+sub(int, torch.float32) torch.float32 [1.0, 0.0]
+mul(int, torch.float32) torch.float32 [2.0, 4.0]
+add(int, torch.bool) torch.int64 [3, 2]
+sub(int, torch.bool) NotImplementedError Subtraction, the `-` operator, with a bool tensor is not supported. If you are trying to invert a mask, use the `~` or `logical_not()` operator instead.
+mul(int, torch.bool) torch.int64 [2, 0]
+add(int, torch.uint8) torch.uint8 [7, 9]
+sub(int, torch.uint8) torch.uint8 [253, 251]
+mul(int, torch.uint8) torch.uint8 [10, 14]
+add(int, torch.uint8) torch.uint8 4
+sub(int, torch.uint8) torch.uint8 0
+mul(int, torch.uint8) torch.uint8 4
+add(int, torch.float32) torch.float32 4.0
+sub(int, torch.float32) torch.float32 0.0
+mul(int, torch.float32) torch.float32 4.0
+add(int, 2) torch.int64 4
+sub(int, 2) torch.int64 0
+mul(int, 2) torch.int64 4
+add(int, 0.5) torch.float32 2.5
+sub(int, 0.5) torch.float32 1.5
+mul(int, 0.5) torch.float32 1.0
+div(int, t) torch.float32 [1.0, 0.5]
+add(2, 3, alpha=int) torch.int64 8
+add(float, torch.int64) torch.float32 [1.5, 2.5]
+sub(float, torch.int64) torch.float32 [-0.5, -1.5]
+mul(float, torch.int64) torch.float32 [0.5, 1.0]
+add(float, torch.float32) torch.float32 [1.5, 2.5]
+sub(float, torch.float32) torch.float32 [-0.5, -1.5]
+mul(float, torch.float32) torch.float32 [0.5, 1.0]
+add(float, torch.bool) torch.float32 [1.5, 0.5]
+sub(float, torch.bool) NotImplementedError Subtraction, the `-` operator, with a bool tensor is not supported. If you are trying to invert a mask, use the `~` or `logical_not()` operator instead.
+mul(float, torch.bool) torch.float32 [0.5, 0.0]
+add(float, torch.uint8) torch.float32 [5.5, 7.5]
+sub(float, torch.uint8) torch.float32 [-4.5, -6.5]
+mul(float, torch.uint8) torch.float32 [2.5, 3.5]
+add(float, torch.uint8) torch.float32 2.5
+sub(float, torch.uint8) torch.float32 -1.5
+mul(float, torch.uint8) torch.float32 1.0
+add(float, torch.float32) torch.float32 2.5
+sub(float, torch.float32) torch.float32 -1.5
+mul(float, torch.float32) torch.float32 1.0
+add(float, 2) torch.float32 2.5
+sub(float, 2) torch.float32 -1.5
+mul(float, 2) torch.float32 1.0
+add(float, 0.5) torch.float32 1.0
+sub(float, 0.5) torch.float32 0.0
+mul(float, 0.5) torch.float32 0.25
+div(float, t) torch.float32 [0.25, 0.125]
+add(2, 3, alpha=float) RuntimeError For integral input tensors, argument alpha must not be a floating point number.
+add(complex, torch.int64) torch.complex64 [(1+1j), (2+1j)]
+sub(complex, torch.int64) torch.complex64 [(-1+1j), (-2+1j)]
+mul(complex, torch.int64) torch.complex64 [1j, 2j]
+add(complex, torch.float32) torch.complex64 [(1+1j), (2+1j)]
+sub(complex, torch.float32) torch.complex64 [(-1+1j), (-2+1j)]
+mul(complex, torch.float32) torch.complex64 [1j, 2j]
+add(complex, torch.bool) torch.complex64 [(1+1j), 1j]
+sub(complex, torch.bool) NotImplementedError Subtraction, the `-` operator, with a bool tensor is not supported. If you are trying to invert a mask, use the `~` or `logical_not()` operator instead.
+mul(complex, torch.bool) torch.complex64 [1j, 0j]
+add(complex, torch.uint8) torch.complex64 [(5+1j), (7+1j)]
+sub(complex, torch.uint8) torch.complex64 [(-5+1j), (-7+1j)]
+mul(complex, torch.uint8) torch.complex64 [5j, 7j]
+add(complex, torch.uint8) torch.complex64 (2+1j)
+sub(complex, torch.uint8) torch.complex64 (-2+1j)
+mul(complex, torch.uint8) torch.complex64 2j
+add(complex, torch.float32) torch.complex64 (2+1j)
+sub(complex, torch.float32) torch.complex64 (-2+1j)
+mul(complex, torch.float32) torch.complex64 2j
+add(complex, 2) torch.complex64 (2+1j)
+sub(complex, 2) torch.complex64 (-2+1j)
+mul(complex, 2) torch.complex64 2j
+add(complex, 0.5) torch.complex64 (0.5+1j)
+sub(complex, 0.5) torch.complex64 (-0.5+1j)
+mul(complex, 0.5) torch.complex64 0.5j
+div(complex, t) torch.complex64 [0.5j, 0.25j]
+add(2, 3, alpha=complex) RuntimeError For integral input tensors, argument alpha must not be a floating point number.
+sub alpha 0 tensor([5, 7], dtype=torch.uint8) tensor([5, 7], dtype=torch.uint8) tensor([5, 7], dtype=torch.uint8) tensor([4, 5])
+sub alpha 1 tensor([0, 0], dtype=torch.uint8) tensor([2, 4], dtype=torch.uint8) tensor([10, 14], dtype=torch.uint8) tensor([0, 0])
+sub alpha 2 tensor([251, 249], dtype=torch.uint8) tensor([255,   1], dtype=torch.uint8) tensor([15, 21], dtype=torch.uint8) tensor([-4, -5])
+sub alpha -1 tensor([10, 14], dtype=torch.uint8) tensor([ 8, 10], dtype=torch.uint8) tensor([0, 0], dtype=torch.uint8) tensor([ 8, 10])
+sub alpha 2 tensor([251, 249], dtype=torch.uint8) tensor([255,   1], dtype=torch.uint8) tensor([15, 21], dtype=torch.uint8) tensor([-4, -5])
+iadd torch.int64 int8 torch.int64 [10, 4]
+isub torch.int64 int8 torch.int64 [4, -2]
+imul torch.int64 int8 torch.int64 [21, 3]
+itruediv torch.int64 int8 RuntimeError result type Float can't be cast to the desired output type Long
+ifloordiv torch.int64 int8 torch.int64 [2, 0]
+imod torch.int64 int8 torch.int64 [1, 1]
+ipow torch.int64 int8 torch.int64 [343, 1]
+iand torch.int64 int8 torch.int64 [3, 1]
+ior torch.int64 int8 torch.int64 [7, 3]
+ixor torch.int64 int8 torch.int64 [4, 2]
+iadd torch.float32 int8 torch.float32 [10.0, 4.0]
+isub torch.float32 int8 torch.float32 [4.0, -2.0]
+imul torch.float32 int8 torch.float32 [21.0, 3.0]
+itruediv torch.float32 int8 torch.float32 [2.3333332538604736, 0.3333333432674408]
+ifloordiv torch.float32 int8 torch.float32 [2.0, 0.0]
+imod torch.float32 int8 torch.float32 [1.0, 1.0]
+ipow torch.float32 int8 torch.float32 [343.0, 1.0]
+iand torch.float32 int8 NotImplementedError "bitwise_and_cpu" not implemented for 'Float'
+ior torch.float32 int8 NotImplementedError "bitwise_or_cpu" not implemented for 'Float'
+ixor torch.float32 int8 NotImplementedError "bitwise_xor_cpu" not implemented for 'Float'
+iadd torch.uint8 int8 torch.uint8 [10, 4]
+isub torch.uint8 int8 torch.uint8 [4, 254]
+imul torch.uint8 int8 torch.uint8 [21, 3]
+itruediv torch.uint8 int8 RuntimeError result type Float can't be cast to the desired output type Byte
+ifloordiv torch.uint8 int8 torch.uint8 [2, 0]
+imod torch.uint8 int8 torch.uint8 [1, 1]
+ipow torch.uint8 int8 torch.uint8 [87, 1]
+iand torch.uint8 int8 torch.uint8 [3, 1]
+ior torch.uint8 int8 torch.uint8 [7, 3]
+ixor torch.uint8 int8 torch.uint8 [4, 2]
+iadd torch.bool int8 RuntimeError result type Long can't be cast to the desired output type Bool
+isub torch.bool int8 NotImplementedError Subtraction, the `-` operator, with a bool tensor is not supported. If you are trying to invert a mask, use the `~` or `logical_not()` operator instead.
+imul torch.bool int8 RuntimeError result type Long can't be cast to the desired output type Bool
+itruediv torch.bool int8 RuntimeError result type Float can't be cast to the desired output type Bool
+ifloordiv torch.bool int8 RuntimeError result type Long can't be cast to the desired output type Bool
+imod torch.bool int8 RuntimeError result type Long can't be cast to the desired output type Bool
+iand torch.bool int8 RuntimeError result type Long can't be cast to the desired output type Bool
+ior torch.bool int8 RuntimeError result type Long can't be cast to the desired output type Bool
+ixor torch.bool int8 RuntimeError result type Long can't be cast to the desired output type Bool
+iadd torch.int64 float64 RuntimeError result type Float can't be cast to the desired output type Long
+isub torch.int64 float64 RuntimeError result type Float can't be cast to the desired output type Long
+imul torch.int64 float64 RuntimeError result type Float can't be cast to the desired output type Long
+itruediv torch.int64 float64 RuntimeError result type Float can't be cast to the desired output type Long
+ifloordiv torch.int64 float64 RuntimeError result type Float can't be cast to the desired output type Long
+imod torch.int64 float64 RuntimeError result type Float can't be cast to the desired output type Long
+ipow torch.int64 float64 RuntimeError result type Float can't be cast to the desired output type Long
+iand torch.int64 float64 RuntimeError result type Float can't be cast to the desired output type Long
+ior torch.int64 float64 RuntimeError result type Float can't be cast to the desired output type Long
+ixor torch.int64 float64 RuntimeError result type Float can't be cast to the desired output type Long
+iadd torch.float32 float64 torch.float32 [9.0, 3.0]
+isub torch.float32 float64 torch.float32 [5.0, -1.0]
+imul torch.float32 float64 torch.float32 [14.0, 2.0]
+itruediv torch.float32 float64 torch.float32 [3.5, 0.5]
+ifloordiv torch.float32 float64 torch.float32 [3.0, 0.0]
+imod torch.float32 float64 torch.float32 [1.0, 1.0]
+ipow torch.float32 float64 torch.float32 [49.0, 1.0]
+iand torch.float32 float64 NotImplementedError "bitwise_and_cpu" not implemented for 'Float'
+ior torch.float32 float64 NotImplementedError "bitwise_or_cpu" not implemented for 'Float'
+ixor torch.float32 float64 NotImplementedError "bitwise_xor_cpu" not implemented for 'Float'
+iadd torch.uint8 float64 RuntimeError result type Float can't be cast to the desired output type Byte
+isub torch.uint8 float64 RuntimeError result type Float can't be cast to the desired output type Byte
+imul torch.uint8 float64 RuntimeError result type Float can't be cast to the desired output type Byte
+itruediv torch.uint8 float64 RuntimeError result type Float can't be cast to the desired output type Byte
+ifloordiv torch.uint8 float64 RuntimeError result type Float can't be cast to the desired output type Byte
+imod torch.uint8 float64 RuntimeError result type Float can't be cast to the desired output type Byte
+ipow torch.uint8 float64 RuntimeError result type Float can't be cast to the desired output type Byte
+iand torch.uint8 float64 RuntimeError result type Float can't be cast to the desired output type Byte
+ior torch.uint8 float64 RuntimeError result type Float can't be cast to the desired output type Byte
+ixor torch.uint8 float64 RuntimeError result type Float can't be cast to the desired output type Byte
+iadd torch.bool float64 RuntimeError result type Float can't be cast to the desired output type Bool
+isub torch.bool float64 NotImplementedError Subtraction, the `-` operator, with a bool tensor is not supported. If you are trying to invert a mask, use the `~` or `logical_not()` operator instead.
+imul torch.bool float64 RuntimeError result type Float can't be cast to the desired output type Bool
+itruediv torch.bool float64 RuntimeError result type Float can't be cast to the desired output type Bool
+ifloordiv torch.bool float64 RuntimeError result type Float can't be cast to the desired output type Bool
+imod torch.bool float64 RuntimeError result type Float can't be cast to the desired output type Bool
+iand torch.bool float64 RuntimeError result type Float can't be cast to the desired output type Bool
+ior torch.bool float64 RuntimeError result type Float can't be cast to the desired output type Bool
+ixor torch.bool float64 RuntimeError result type Float can't be cast to the desired output type Bool
+iadd torch.int64 bool RuntimeError result type Float can't be cast to the desired output type Long
+isub torch.int64 bool RuntimeError result type Float can't be cast to the desired output type Long
+imul torch.int64 bool RuntimeError result type Float can't be cast to the desired output type Long
+itruediv torch.int64 bool RuntimeError result type Float can't be cast to the desired output type Long
+ifloordiv torch.int64 bool RuntimeError result type Float can't be cast to the desired output type Long
+imod torch.int64 bool RuntimeError result type Float can't be cast to the desired output type Long
+ipow torch.int64 bool RuntimeError result type Float can't be cast to the desired output type Long
+iand torch.int64 bool RuntimeError result type Float can't be cast to the desired output type Long
+ior torch.int64 bool RuntimeError result type Float can't be cast to the desired output type Long
+ixor torch.int64 bool RuntimeError result type Float can't be cast to the desired output type Long
+iadd torch.float32 bool torch.float32 [8.0, 2.0]
+isub torch.float32 bool torch.float32 [6.0, 0.0]
+imul torch.float32 bool torch.float32 [7.0, 1.0]
+itruediv torch.float32 bool torch.float32 [7.0, 1.0]
+ifloordiv torch.float32 bool torch.float32 [7.0, 1.0]
+imod torch.float32 bool torch.float32 [0.0, 0.0]
+ipow torch.float32 bool torch.float32 [7.0, 1.0]
+iand torch.float32 bool NotImplementedError "bitwise_and_cpu" not implemented for 'Float'
+ior torch.float32 bool NotImplementedError "bitwise_or_cpu" not implemented for 'Float'
+ixor torch.float32 bool NotImplementedError "bitwise_xor_cpu" not implemented for 'Float'
+iadd torch.uint8 bool RuntimeError result type Float can't be cast to the desired output type Byte
+isub torch.uint8 bool RuntimeError result type Float can't be cast to the desired output type Byte
+imul torch.uint8 bool RuntimeError result type Float can't be cast to the desired output type Byte
+itruediv torch.uint8 bool RuntimeError result type Float can't be cast to the desired output type Byte
+ifloordiv torch.uint8 bool RuntimeError result type Float can't be cast to the desired output type Byte
+imod torch.uint8 bool RuntimeError result type Float can't be cast to the desired output type Byte
+ipow torch.uint8 bool RuntimeError result type Float can't be cast to the desired output type Byte
+iand torch.uint8 bool RuntimeError result type Float can't be cast to the desired output type Byte
+ior torch.uint8 bool RuntimeError result type Float can't be cast to the desired output type Byte
+ixor torch.uint8 bool RuntimeError result type Float can't be cast to the desired output type Byte
+iadd torch.bool bool RuntimeError result type Float can't be cast to the desired output type Bool
+isub torch.bool bool NotImplementedError Subtraction, the `-` operator, with a bool tensor is not supported. If you are trying to invert a mask, use the `~` or `logical_not()` operator instead.
+imul torch.bool bool RuntimeError result type Float can't be cast to the desired output type Bool
+itruediv torch.bool bool RuntimeError result type Float can't be cast to the desired output type Bool
+ifloordiv torch.bool bool RuntimeError result type Float can't be cast to the desired output type Bool
+imod torch.bool bool RuntimeError result type Float can't be cast to the desired output type Bool
+iand torch.bool bool RuntimeError result type Float can't be cast to the desired output type Bool
+ior torch.bool bool RuntimeError result type Float can't be cast to the desired output type Bool
+ixor torch.bool bool RuntimeError result type Float can't be cast to the desired output type Bool
+iadd torch.int64 complex128 RuntimeError result type ComplexFloat can't be cast to the desired output type Long
+isub torch.int64 complex128 RuntimeError result type ComplexFloat can't be cast to the desired output type Long
+imul torch.int64 complex128 RuntimeError result type ComplexFloat can't be cast to the desired output type Long
+itruediv torch.int64 complex128 RuntimeError result type ComplexFloat can't be cast to the desired output type Long
+ifloordiv torch.int64 complex128 RuntimeError result type ComplexFloat can't be cast to the desired output type Long
+imod torch.int64 complex128 RuntimeError result type ComplexFloat can't be cast to the desired output type Long
+ipow torch.int64 complex128 RuntimeError result type ComplexFloat can't be cast to the desired output type Long
+iand torch.int64 complex128 RuntimeError result type ComplexFloat can't be cast to the desired output type Long
+ior torch.int64 complex128 RuntimeError result type ComplexFloat can't be cast to the desired output type Long
+ixor torch.int64 complex128 RuntimeError result type ComplexFloat can't be cast to the desired output type Long
+iadd torch.float32 complex128 RuntimeError result type ComplexFloat can't be cast to the desired output type Float
+isub torch.float32 complex128 RuntimeError result type ComplexFloat can't be cast to the desired output type Float
+imul torch.float32 complex128 RuntimeError result type ComplexFloat can't be cast to the desired output type Float
+itruediv torch.float32 complex128 RuntimeError result type ComplexFloat can't be cast to the desired output type Float
+ifloordiv torch.float32 complex128 RuntimeError result type ComplexFloat can't be cast to the desired output type Float
+imod torch.float32 complex128 RuntimeError result type ComplexFloat can't be cast to the desired output type Float
+ipow torch.float32 complex128 RuntimeError result type ComplexFloat can't be cast to the desired output type Float
+iand torch.float32 complex128 RuntimeError result type ComplexFloat can't be cast to the desired output type Float
+ior torch.float32 complex128 RuntimeError result type ComplexFloat can't be cast to the desired output type Float
+ixor torch.float32 complex128 RuntimeError result type ComplexFloat can't be cast to the desired output type Float
+iadd torch.uint8 complex128 RuntimeError result type ComplexFloat can't be cast to the desired output type Byte
+isub torch.uint8 complex128 RuntimeError result type ComplexFloat can't be cast to the desired output type Byte
+imul torch.uint8 complex128 RuntimeError result type ComplexFloat can't be cast to the desired output type Byte
+itruediv torch.uint8 complex128 RuntimeError result type ComplexFloat can't be cast to the desired output type Byte
+ifloordiv torch.uint8 complex128 RuntimeError result type ComplexFloat can't be cast to the desired output type Byte
+imod torch.uint8 complex128 RuntimeError result type ComplexFloat can't be cast to the desired output type Byte
+ipow torch.uint8 complex128 RuntimeError result type ComplexFloat can't be cast to the desired output type Byte
+iand torch.uint8 complex128 RuntimeError result type ComplexFloat can't be cast to the desired output type Byte
+ior torch.uint8 complex128 RuntimeError result type ComplexFloat can't be cast to the desired output type Byte
+ixor torch.uint8 complex128 RuntimeError result type ComplexFloat can't be cast to the desired output type Byte
+iadd torch.bool complex128 RuntimeError result type ComplexFloat can't be cast to the desired output type Bool
+isub torch.bool complex128 NotImplementedError Subtraction, the `-` operator, with a bool tensor is not supported. If you are trying to invert a mask, use the `~` or `logical_not()` operator instead.
+imul torch.bool complex128 RuntimeError result type ComplexFloat can't be cast to the desired output type Bool
+itruediv torch.bool complex128 RuntimeError result type ComplexFloat can't be cast to the desired output type Bool
+ifloordiv torch.bool complex128 RuntimeError result type ComplexFloat can't be cast to the desired output type Bool
+imod torch.bool complex128 RuntimeError result type ComplexFloat can't be cast to the desired output type Bool
+iand torch.bool complex128 RuntimeError result type ComplexFloat can't be cast to the desired output type Bool
+ior torch.bool complex128 RuntimeError result type ComplexFloat can't be cast to the desired output type Bool
+ixor torch.bool complex128 RuntimeError result type ComplexFloat can't be cast to the desired output type Bool
+iadd torch.int64 int torch.int64 [10, 4]
+isub torch.int64 int torch.int64 [4, -2]
+imul torch.int64 int torch.int64 [21, 3]
+itruediv torch.int64 int RuntimeError result type Float can't be cast to the desired output type Long
+ifloordiv torch.int64 int torch.int64 [2, 0]
+imod torch.int64 int torch.int64 [1, 1]
+ipow torch.int64 int torch.int64 [343, 1]
+iand torch.int64 int torch.int64 [3, 1]
+ior torch.int64 int torch.int64 [7, 3]
+ixor torch.int64 int torch.int64 [4, 2]
+iadd torch.float32 int torch.float32 [10.0, 4.0]
+isub torch.float32 int torch.float32 [4.0, -2.0]
+imul torch.float32 int torch.float32 [21.0, 3.0]
+itruediv torch.float32 int torch.float32 [2.3333332538604736, 0.3333333432674408]
+ifloordiv torch.float32 int torch.float32 [2.0, 0.0]
+imod torch.float32 int torch.float32 [1.0, 1.0]
+ipow torch.float32 int torch.float32 [343.0, 1.0]
+iand torch.float32 int NotImplementedError "bitwise_and_cpu" not implemented for 'Float'
+ior torch.float32 int NotImplementedError "bitwise_or_cpu" not implemented for 'Float'
+ixor torch.float32 int NotImplementedError "bitwise_xor_cpu" not implemented for 'Float'
+iadd torch.uint8 int torch.uint8 [10, 4]
+isub torch.uint8 int torch.uint8 [4, 254]
+imul torch.uint8 int torch.uint8 [21, 3]
+itruediv torch.uint8 int RuntimeError result type Float can't be cast to the desired output type Byte
+ifloordiv torch.uint8 int torch.uint8 [2, 0]
+imod torch.uint8 int torch.uint8 [1, 1]
+ipow torch.uint8 int torch.uint8 [87, 1]
+iand torch.uint8 int torch.uint8 [3, 1]
+ior torch.uint8 int torch.uint8 [7, 3]
+ixor torch.uint8 int torch.uint8 [4, 2]
+iadd torch.bool int RuntimeError result type Long can't be cast to the desired output type Bool
+isub torch.bool int NotImplementedError Subtraction, the `-` operator, with a bool tensor is not supported. If you are trying to invert a mask, use the `~` or `logical_not()` operator instead.
+imul torch.bool int RuntimeError result type Long can't be cast to the desired output type Bool
+itruediv torch.bool int RuntimeError result type Float can't be cast to the desired output type Bool
+ifloordiv torch.bool int RuntimeError result type Long can't be cast to the desired output type Bool
+imod torch.bool int RuntimeError result type Long can't be cast to the desired output type Bool
+iand torch.bool int RuntimeError result type Long can't be cast to the desired output type Bool
+ior torch.bool int RuntimeError result type Long can't be cast to the desired output type Bool
+ixor torch.bool int RuntimeError result type Long can't be cast to the desired output type Bool
+iadd torch.int64 float RuntimeError result type Float can't be cast to the desired output type Long
+isub torch.int64 float RuntimeError result type Float can't be cast to the desired output type Long
+imul torch.int64 float RuntimeError result type Float can't be cast to the desired output type Long
+itruediv torch.int64 float RuntimeError result type Float can't be cast to the desired output type Long
+ifloordiv torch.int64 float RuntimeError result type Float can't be cast to the desired output type Long
+imod torch.int64 float RuntimeError result type Float can't be cast to the desired output type Long
+ipow torch.int64 float RuntimeError result type Float can't be cast to the desired output type Long
+iand torch.int64 float RuntimeError result type Float can't be cast to the desired output type Long
+ior torch.int64 float RuntimeError result type Float can't be cast to the desired output type Long
+ixor torch.int64 float RuntimeError result type Float can't be cast to the desired output type Long
+iadd torch.float32 float torch.float32 [9.0, 3.0]
+isub torch.float32 float torch.float32 [5.0, -1.0]
+imul torch.float32 float torch.float32 [14.0, 2.0]
+itruediv torch.float32 float torch.float32 [3.5, 0.5]
+ifloordiv torch.float32 float torch.float32 [3.0, 0.0]
+imod torch.float32 float torch.float32 [1.0, 1.0]
+ipow torch.float32 float torch.float32 [49.0, 1.0]
+iand torch.float32 float NotImplementedError "bitwise_and_cpu" not implemented for 'Float'
+ior torch.float32 float NotImplementedError "bitwise_or_cpu" not implemented for 'Float'
+ixor torch.float32 float NotImplementedError "bitwise_xor_cpu" not implemented for 'Float'
+iadd torch.uint8 float RuntimeError result type Float can't be cast to the desired output type Byte
+isub torch.uint8 float RuntimeError result type Float can't be cast to the desired output type Byte
+imul torch.uint8 float RuntimeError result type Float can't be cast to the desired output type Byte
+itruediv torch.uint8 float RuntimeError result type Float can't be cast to the desired output type Byte
+ifloordiv torch.uint8 float RuntimeError result type Float can't be cast to the desired output type Byte
+imod torch.uint8 float RuntimeError result type Float can't be cast to the desired output type Byte
+ipow torch.uint8 float RuntimeError result type Float can't be cast to the desired output type Byte
+iand torch.uint8 float RuntimeError result type Float can't be cast to the desired output type Byte
+ior torch.uint8 float RuntimeError result type Float can't be cast to the desired output type Byte
+ixor torch.uint8 float RuntimeError result type Float can't be cast to the desired output type Byte
+iadd torch.bool float RuntimeError result type Float can't be cast to the desired output type Bool
+isub torch.bool float NotImplementedError Subtraction, the `-` operator, with a bool tensor is not supported. If you are trying to invert a mask, use the `~` or `logical_not()` operator instead.
+imul torch.bool float RuntimeError result type Float can't be cast to the desired output type Bool
+itruediv torch.bool float RuntimeError result type Float can't be cast to the desired output type Bool
+ifloordiv torch.bool float RuntimeError result type Float can't be cast to the desired output type Bool
+imod torch.bool float RuntimeError result type Float can't be cast to the desired output type Bool
+iand torch.bool float RuntimeError result type Float can't be cast to the desired output type Bool
+ior torch.bool float RuntimeError result type Float can't be cast to the desired output type Bool
+ixor torch.bool float RuntimeError result type Float can't be cast to the desired output type Bool
+iadd torch.int64 bool torch.int64 [8, 2]
+isub torch.int64 bool NotImplementedError Subtraction, the `-` operator, with a bool tensor is not supported. If you are trying to invert a mask, use the `~` or `logical_not()` operator instead.
+imul torch.int64 bool torch.int64 [7, 1]
+itruediv torch.int64 bool RuntimeError result type Float can't be cast to the desired output type Long
+ifloordiv torch.int64 bool torch.int64 [7, 1]
+imod torch.int64 bool torch.int64 [0, 0]
+ipow torch.int64 bool torch.int64 [7, 1]
+iand torch.int64 bool torch.int64 [1, 1]
+ior torch.int64 bool torch.int64 [7, 1]
+ixor torch.int64 bool torch.int64 [6, 0]
+iadd torch.float32 bool torch.float32 [8.0, 2.0]
+isub torch.float32 bool NotImplementedError Subtraction, the `-` operator, with a bool tensor is not supported. If you are trying to invert a mask, use the `~` or `logical_not()` operator instead.
+imul torch.float32 bool torch.float32 [7.0, 1.0]
+itruediv torch.float32 bool torch.float32 [7.0, 1.0]
+ifloordiv torch.float32 bool torch.float32 [7.0, 1.0]
+imod torch.float32 bool torch.float32 [0.0, 0.0]
+ipow torch.float32 bool torch.float32 [7.0, 1.0]
+iand torch.float32 bool NotImplementedError "bitwise_and_cpu" not implemented for 'Float'
+ior torch.float32 bool NotImplementedError "bitwise_or_cpu" not implemented for 'Float'
+ixor torch.float32 bool NotImplementedError "bitwise_xor_cpu" not implemented for 'Float'
+iadd torch.uint8 bool torch.uint8 [8, 2]
+isub torch.uint8 bool NotImplementedError Subtraction, the `-` operator, with a bool tensor is not supported. If you are trying to invert a mask, use the `~` or `logical_not()` operator instead.
+imul torch.uint8 bool torch.uint8 [7, 1]
+itruediv torch.uint8 bool RuntimeError result type Float can't be cast to the desired output type Byte
+ifloordiv torch.uint8 bool torch.uint8 [7, 1]
+imod torch.uint8 bool torch.uint8 [0, 0]
+ipow torch.uint8 bool torch.uint8 [7, 1]
+iand torch.uint8 bool torch.uint8 [1, 1]
+ior torch.uint8 bool torch.uint8 [7, 1]
+ixor torch.uint8 bool torch.uint8 [6, 0]
+iadd torch.bool bool torch.bool [True, True]
+isub torch.bool bool NotImplementedError Subtraction, the `-` operator, with two bool tensors is not supported. Use the `^` or `logical_xor()` operator instead.
+imul torch.bool bool torch.bool [True, True]
+itruediv torch.bool bool RuntimeError result type Float can't be cast to the desired output type Bool
+ifloordiv torch.bool bool NotImplementedError "div_floor_cpu" not implemented for 'Bool'
+imod torch.bool bool NotImplementedError "remainder_cpu" not implemented for 'Bool'
+iand torch.bool bool torch.bool [True, True]
+ior torch.bool bool torch.bool [True, True]
+ixor torch.bool bool torch.bool [False, False]
+iadd torch.int64 Tensor torch.int64 [10, 3]
+isub torch.int64 Tensor torch.int64 [4, -1]
+imul torch.int64 Tensor torch.int64 [21, 2]
+itruediv torch.int64 Tensor RuntimeError result type Float can't be cast to the desired output type Long
+ifloordiv torch.int64 Tensor torch.int64 [2, 0]
+imod torch.int64 Tensor torch.int64 [1, 1]
+ipow torch.int64 Tensor torch.int64 [343, 1]
+iand torch.int64 Tensor torch.int64 [3, 0]
+ior torch.int64 Tensor torch.int64 [7, 3]
+ixor torch.int64 Tensor torch.int64 [4, 3]
+iadd torch.float32 Tensor torch.float32 [10.0, 3.0]
+isub torch.float32 Tensor torch.float32 [4.0, -1.0]
+imul torch.float32 Tensor torch.float32 [21.0, 2.0]
+itruediv torch.float32 Tensor torch.float32 [2.3333332538604736, 0.5]
+ifloordiv torch.float32 Tensor torch.float32 [2.0, 0.0]
+imod torch.float32 Tensor torch.float32 [1.0, 1.0]
+ipow torch.float32 Tensor torch.float32 [343.0, 1.0]
+iand torch.float32 Tensor NotImplementedError "bitwise_and_cpu" not implemented for 'Float'
+ior torch.float32 Tensor NotImplementedError "bitwise_or_cpu" not implemented for 'Float'
+ixor torch.float32 Tensor NotImplementedError "bitwise_xor_cpu" not implemented for 'Float'
+iadd torch.uint8 Tensor torch.uint8 [10, 3]
+isub torch.uint8 Tensor torch.uint8 [4, 255]
+imul torch.uint8 Tensor torch.uint8 [21, 2]
+itruediv torch.uint8 Tensor RuntimeError result type Float can't be cast to the desired output type Byte
+ifloordiv torch.uint8 Tensor torch.uint8 [2, 0]
+imod torch.uint8 Tensor torch.uint8 [1, 1]
+ipow torch.uint8 Tensor torch.uint8 [87, 1]
+iand torch.uint8 Tensor torch.uint8 [3, 0]
+ior torch.uint8 Tensor torch.uint8 [7, 3]
+ixor torch.uint8 Tensor torch.uint8 [4, 3]
+iadd torch.bool Tensor RuntimeError result type Long can't be cast to the desired output type Bool
+isub torch.bool Tensor NotImplementedError Subtraction, the `-` operator, with a bool tensor is not supported. If you are trying to invert a mask, use the `~` or `logical_not()` operator instead.
+imul torch.bool Tensor RuntimeError result type Long can't be cast to the desired output type Bool
+itruediv torch.bool Tensor RuntimeError result type Float can't be cast to the desired output type Bool
+ifloordiv torch.bool Tensor RuntimeError result type Long can't be cast to the desired output type Bool
+imod torch.bool Tensor RuntimeError result type Long can't be cast to the desired output type Bool
+iand torch.bool Tensor RuntimeError result type Long can't be cast to the desired output type Bool
+ior torch.bool Tensor RuntimeError result type Long can't be cast to the desired output type Bool
+ixor torch.bool Tensor RuntimeError result type Long can't be cast to the desired output type Bool
+iadd torch.int64 Tensor RuntimeError result type Float can't be cast to the desired output type Long
+isub torch.int64 Tensor RuntimeError result type Float can't be cast to the desired output type Long
+imul torch.int64 Tensor RuntimeError result type Float can't be cast to the desired output type Long
+itruediv torch.int64 Tensor RuntimeError result type Float can't be cast to the desired output type Long
+ifloordiv torch.int64 Tensor RuntimeError result type Float can't be cast to the desired output type Long
+imod torch.int64 Tensor RuntimeError result type Float can't be cast to the desired output type Long
+ipow torch.int64 Tensor RuntimeError result type Float can't be cast to the desired output type Long
+iand torch.int64 Tensor RuntimeError result type Float can't be cast to the desired output type Long
+ior torch.int64 Tensor RuntimeError result type Float can't be cast to the desired output type Long
+ixor torch.int64 Tensor RuntimeError result type Float can't be cast to the desired output type Long
+iadd torch.float32 Tensor torch.float32 [9.0, 3.0]
+isub torch.float32 Tensor torch.float32 [5.0, -1.0]
+imul torch.float32 Tensor torch.float32 [14.0, 2.0]
+itruediv torch.float32 Tensor torch.float32 [3.5, 0.5]
+ifloordiv torch.float32 Tensor torch.float32 [3.0, 0.0]
+imod torch.float32 Tensor torch.float32 [1.0, 1.0]
+ipow torch.float32 Tensor torch.float32 [49.0, 1.0]
+iand torch.float32 Tensor NotImplementedError "bitwise_and_cpu" not implemented for 'Float'
+ior torch.float32 Tensor NotImplementedError "bitwise_or_cpu" not implemented for 'Float'
+ixor torch.float32 Tensor NotImplementedError "bitwise_xor_cpu" not implemented for 'Float'
+iadd torch.uint8 Tensor RuntimeError result type Float can't be cast to the desired output type Byte
+isub torch.uint8 Tensor RuntimeError result type Float can't be cast to the desired output type Byte
+imul torch.uint8 Tensor RuntimeError result type Float can't be cast to the desired output type Byte
+itruediv torch.uint8 Tensor RuntimeError result type Float can't be cast to the desired output type Byte
+ifloordiv torch.uint8 Tensor RuntimeError result type Float can't be cast to the desired output type Byte
+imod torch.uint8 Tensor RuntimeError result type Float can't be cast to the desired output type Byte
+ipow torch.uint8 Tensor RuntimeError result type Float can't be cast to the desired output type Byte
+iand torch.uint8 Tensor RuntimeError result type Float can't be cast to the desired output type Byte
+ior torch.uint8 Tensor RuntimeError result type Float can't be cast to the desired output type Byte
+ixor torch.uint8 Tensor RuntimeError result type Float can't be cast to the desired output type Byte
+iadd torch.bool Tensor RuntimeError result type Float can't be cast to the desired output type Bool
+isub torch.bool Tensor NotImplementedError Subtraction, the `-` operator, with a bool tensor is not supported. If you are trying to invert a mask, use the `~` or `logical_not()` operator instead.
+imul torch.bool Tensor RuntimeError result type Float can't be cast to the desired output type Bool
+itruediv torch.bool Tensor RuntimeError result type Float can't be cast to the desired output type Bool
+ifloordiv torch.bool Tensor RuntimeError result type Float can't be cast to the desired output type Bool
+imod torch.bool Tensor RuntimeError result type Float can't be cast to the desired output type Bool
+iand torch.bool Tensor RuntimeError result type Float can't be cast to the desired output type Bool
+ior torch.bool Tensor RuntimeError result type Float can't be cast to the desired output type Bool
+ixor torch.bool Tensor RuntimeError result type Float can't be cast to the desired output type Bool
+clamp tensor([2., 3.]) tensor([1., 2.]) tensor(2.)
+pow tensor([1., inf]) tensor([1., inf]) tensor([inf, 1.]) tensor([ 44, 192], dtype=torch.uint8) tensor([0., inf])
+pow RuntimeError value cannot be converted to type uint8_t without overflow
+tensor([True, True])
+maximum TypeError maximum(): argument 'input' (position 1) must be Tensor, not int
+minimum TypeError minimum(): argument 'input' (position 1) must be Tensor, not int
+alpha 300 torch.uint8 RuntimeError value cannot be converted to type uint8_t without overflow
+alpha 300 torch.int8 RuntimeError value cannot be converted to type int8_t without overflow
+alpha 300 torch.float32 torch.float32 [-1495.0, -897.0]
+alpha 300 torch.float64 torch.float64 [-1495.0, -897.0]
+alpha 300 torch.complex64 torch.complex64 [(-1495+0j), (-897+0j)]
+alpha -200 torch.uint8 torch.uint8 [237, 91]
+alpha -200 torch.int8 RuntimeError value cannot be converted to type int8_t without overflow
+alpha -200 torch.float32 torch.float32 [1005.0, 603.0]
+alpha -200 torch.float64 torch.float64 [1005.0, 603.0]
+alpha -200 torch.complex64 torch.complex64 [(1005+0j), (603+0j)]
+alpha 1099511627776 torch.uint8 RuntimeError value cannot be converted to type uint8_t without overflow
+alpha 1099511627776 torch.int8 RuntimeError value cannot be converted to type int8_t without overflow
+alpha 1099511627776 torch.float32 torch.float32 [-5497558138880.0, -3298534883328.0]
+alpha 1099511627776 torch.float64 torch.float64 [-5497558138875.0, -3298534883325.0]
+alpha 1099511627776 torch.complex64 torch.complex64 [(-5497558138880+0j), (-3298534883328+0j)]
+alpha 1e+300 torch.uint8 RuntimeError For integral input tensors, argument alpha must not be a floating point number.
+alpha 1e+300 torch.int8 RuntimeError For integral input tensors, argument alpha must not be a floating point number.
+alpha 1e+300 torch.float32 RuntimeError value cannot be converted to type float without overflow
+alpha 1e+300 torch.float64 torch.float64 [-5e+300, -3e+300]
+alpha 1e+300 torch.complex64 RuntimeError value cannot be converted to type c10::complex<float> without overflow
+alpha inf torch.uint8 RuntimeError For integral input tensors, argument alpha must not be a floating point number.
+alpha inf torch.int8 RuntimeError For integral input tensors, argument alpha must not be a floating point number.
+alpha inf torch.float32 torch.float32 [-inf, -inf]
+alpha inf torch.float64 torch.float64 [-inf, -inf]
+alpha inf torch.complex64 torch.complex64 [(-inf+nanj), (-inf+nanj)]
+alpha (2+0j) torch.uint8 RuntimeError For integral input tensors, argument alpha must not be a floating point number.
+alpha (2+0j) torch.int8 RuntimeError For integral input tensors, argument alpha must not be a floating point number.
+alpha (2+0j) torch.float32 RuntimeError For non-complex input tensors, argument alpha must not be a complex number.
+alpha (2+0j) torch.float64 RuntimeError For non-complex input tensors, argument alpha must not be a complex number.
+alpha (2+0j) torch.complex64 torch.complex64 [(-5+0j), (-3+0j)]
+iadd shift RuntimeError unsupported operation: some elements of the input tensor and the written-to tensor refer to a single memory location. Please clone() the tensor before performing the operation.
+tensor([8., 4., 2., 3., 5., 6.])
+itruediv shift RuntimeError unsupported operation: some elements of the input tensor and the written-to tensor refer to a single memory location. Please clone() the tensor before performing the operation.
+tensor([8., 4., 2., 3., 5., 6.])
+ifloordiv shift RuntimeError unsupported operation: some elements of the input tensor and the written-to tensor refer to a single memory location. Please clone() the tensor before performing the operation.
+tensor([8., 4., 2., 3., 5., 6.])
+ipow shift RuntimeError unsupported operation: some elements of the input tensor and the written-to tensor refer to a single memory location. Please clone() the tensor before performing the operation.
+tensor([8., 4., 2., 3., 5., 6.])
+iadd interleaved torch.float32 [12.0, 5.0, 11.0]
+tensor([12.,  4.,  5.,  3., 11.,  6.])
+itruediv interleaved torch.float32 [2.0, 0.6666666865348816, 0.8333333134651184]
+tensor([2.0000, 4.0000, 0.6667, 3.0000, 0.8333, 6.0000])
+ifloordiv interleaved torch.float32 [2.0, 0.0, 0.0]
+tensor([2., 4., 0., 3., 0., 6.])
+ipow interleaved torch.float32 [4096.0, 8.0, 15625.0]
+tensor([4.0960e+03, 4.0000e+00, 8.0000e+00, 3.0000e+00, 1.5625e+04, 6.0000e+00])
+iadd halves torch.float32 [11.0, 9.0, 8.0]
+tensor([11.,  9.,  8.,  3.,  5.,  6.])
+itruediv halves torch.float32 [2.6666667461395264, 0.800000011920929, 0.3333333432674408]
+tensor([2.6667, 0.8000, 0.3333, 3.0000, 5.0000, 6.0000])
+ifloordiv halves torch.float32 [2.0, 0.0, 0.0]
+tensor([2., 0., 0., 3., 5., 6.])
+ipow halves torch.float32 [512.0, 1024.0, 64.0]
+tensor([ 512., 1024.,   64.,    3.,    5.,    6.])
+iadd gaps torch.float32 [16.0, 6.0, 7.0]
+tensor([16.,  6.,  7.,  3.,  5.,  6.])
+itruediv gaps torch.float32 [1.0, 2.0, 0.4000000059604645]
+tensor([1.0000, 2.0000, 0.4000, 3.0000, 5.0000, 6.0000])
+ifloordiv gaps torch.float32 [1.0, 2.0, 0.0]
+tensor([1., 2., 0., 3., 5., 6.])
+ipow gaps torch.float32 [16777216.0, 16.0, 32.0]
+tensor([1.6777e+07, 1.6000e+01, 3.2000e+01, 3.0000e+00, 5.0000e+00, 6.0000e+00])
+iadd same torch.float32 [8.0, 4.0, 6.0]
+tensor([8., 8., 4., 6., 5., 6.])
+itruediv same torch.float32 [1.0, 1.0, 1.0]
+tensor([8., 1., 1., 1., 5., 6.])
+ifloordiv same torch.float32 [1.0, 1.0, 1.0]
+tensor([8., 1., 1., 1., 5., 6.])
+ipow same torch.float32 [256.0, 4.0, 27.0]
+tensor([  8., 256.,   4.,  27.,   5.,   6.])
+iadd element RuntimeError unsupported operation: some elements of the input tensor and the written-to tensor refer to a single memory location. Please clone() the tensor before performing the operation.
+tensor([8., 4., 2., 3., 5., 6.])
+itruediv element RuntimeError unsupported operation: some elements of the input tensor and the written-to tensor refer to a single memory location. Please clone() the tensor before performing the operation.
+tensor([8., 4., 2., 3., 5., 6.])
+ifloordiv element RuntimeError unsupported operation: some elements of the input tensor and the written-to tensor refer to a single memory location. Please clone() the tensor before performing the operation.
+tensor([8., 4., 2., 3., 5., 6.])
+ipow element RuntimeError unsupported operation: some elements of the input tensor and the written-to tensor refer to a single memory location. Please clone() the tensor before performing the operation.
+tensor([8., 4., 2., 3., 5., 6.])
+iadd 0-d torch.float32 8.0
+tensor([8., 8., 2., 3., 5., 6.])
+itruediv 0-d torch.float32 1.0
+tensor([8., 1., 2., 3., 5., 6.])
+ifloordiv 0-d torch.float32 1.0
+tensor([8., 1., 2., 3., 5., 6.])
+ipow 0-d torch.float32 256.0
+tensor([  8., 256.,   2.,   3.,   5.,   6.])
+iadd one RuntimeError unsupported operation: some elements of the input tensor and the written-to tensor refer to a single memory location. Please clone() the tensor before performing the operation.
+tensor([8., 4., 2., 3., 5., 6.])
+itruediv one RuntimeError unsupported operation: some elements of the input tensor and the written-to tensor refer to a single memory location. Please clone() the tensor before performing the operation.
+tensor([8., 4., 2., 3., 5., 6.])
+ifloordiv one RuntimeError unsupported operation: some elements of the input tensor and the written-to tensor refer to a single memory location. Please clone() the tensor before performing the operation.
+tensor([8., 4., 2., 3., 5., 6.])
+ipow one RuntimeError unsupported operation: some elements of the input tensor and the written-to tensor refer to a single memory location. Please clone() the tensor before performing the operation.
+tensor([8., 4., 2., 3., 5., 6.])
+iadd added dim RuntimeError unsupported operation: some elements of the input tensor and the written-to tensor refer to a single memory location. Please clone() the tensor before performing the operation.
+tensor([8., 4., 2., 3., 5., 6.])
+itruediv added dim RuntimeError unsupported operation: some elements of the input tensor and the written-to tensor refer to a single memory location. Please clone() the tensor before performing the operation.
+tensor([8., 4., 2., 3., 5., 6.])
+ifloordiv added dim RuntimeError unsupported operation: some elements of the input tensor and the written-to tensor refer to a single memory location. Please clone() the tensor before performing the operation.
+tensor([8., 4., 2., 3., 5., 6.])
+ipow added dim RuntimeError unsupported operation: some elements of the input tensor and the written-to tensor refer to a single memory location. Please clone() the tensor before performing the operation.
+tensor([8., 4., 2., 3., 5., 6.])

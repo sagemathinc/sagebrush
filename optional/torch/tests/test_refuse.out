@@ -19,3 +19,5 @@ False None tensor([1., 2.]) tensor([1., 2.]) False
 NotImplementedError out= a view or a NumPy array's tensor that the result doesn't fit (resizing its storage) is not in Sagebrush's torch (CPU tensors without autograd only)
 RuntimeError Trying to resize storage that is not resizable
 tensor([0., 0., 0.]) [0. 0.]
+tensor([1.+0.j, 2.+1.j]) tensor([2.+1.j, 4.+2.j]) tensor([3.5000+1.j]) tensor([2.+1.j, 2.+1.j]) tensor([0.+0.j, 2.+1.j]) torch.complex64
+tensor([4.5000]) tensor([0., 1., 2.]) tensor([0., 1.])

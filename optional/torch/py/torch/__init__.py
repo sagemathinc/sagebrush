@@ -252,6 +252,69 @@ def _torch_scan_seq(data, depth, shape, found, first=True):
 _torch_CAT = {"b": 0, "u": 1, "i": 1, "f": 2, "c": 3}
 
 
+def _torch_number(v):
+    """A NumPy scalar given as a number, as PyTorch reads one: by its kind and not its dtype. An integer is an int, a
+    float (and a bool) a float, a complex a complex. (PyTorch reads a complex64's real part only, with NumPy's
+    ComplexWarning: here none of it is lost.) Anything else is given back as it is. A tensor made from a NumPy
+    scalar, torch.tensor's, has its dtype."""
+    if not isinstance(v, np.generic):
+        return v
+    kind = v.dtype.kind
+    if kind in "iu":
+        v = _torch_int(v)
+        if v > 9223372036854775807:
+            raise TypeError("an integer is required")
+        return v
+    return complex(v) if kind == "c" else _torch_float(v) if kind in "bf" else v
+
+
+def _torch_real(v):
+    # (a complex number with no imaginary part, where a real one is wanted)
+    return v.real if isinstance(v, complex) and v.imag == 0 else v
+
+
+def _torch_real64(v):
+    # (a complex64 with no imaginary part as a real number, as PyTorch reads it, where a real one is wanted)
+    return _torch_float(v.real) if isinstance(v, np.complex64) and v.imag == 0 else _torch_number(v)
+
+
+def _torch_dense(a):
+    n = a.itemsize
+    for st, k in sorted((st, k) for st, k in zip(a.strides, a.shape) if k != 1):
+        if st != n:
+            return False
+        n *= k
+    return True
+
+
+def _torch_overlap(x, y):
+    # (whether y's memory is partly x's, as PyTorch tells it: one storage, both without gaps, and not the same elements
+    # in the same order; with gaps, as interleaved slices, it doesn't tell)
+    a, b = x._torch_a, y._torch_a
+    if x is y or x._torch_np is not y._torch_np or _torch_root(a) is not _torch_root(b) or not (
+            a.size and b.size and _torch_dense(a) and _torch_dense(b)):
+        return False
+    s, t = _torch_storage(a), _torch_storage(b)
+    if s is None or t is None:
+        return False
+    if s[1] == t[1] and a.shape == b.shape and a.strides == b.strides:
+        return False
+    return s[1] < t[1] + b.size and t[1] < s[1] + a.size
+
+
+def _torch_operand(v):
+    # (what an operator takes; the rest is left to the other operand, as a NumPy integer beyond int64 or a time is)
+    if isinstance(v, np.generic):
+        return v.dtype.kind in "bifc" or (v.dtype.kind == "u" and v <= 9223372036854775807)
+    return isinstance(v, (Tensor, _torch_bool, _torch_int, _torch_float, complex))
+
+
+def _torch_iop(op):
+    def f(self, o):
+        return self._torch_inplace(op, o) if _torch_operand(o) else NotImplemented
+    return f
+
+
 def _torch_promote(a, b):
     """c10's promoteTypes: an integer with a floating or complex dtype gives that dtype, whatever the integer's
     width; uint8 with int8 gives int16; the rest as numpy promotes."""
@@ -322,8 +385,7 @@ def _torch_cast(v, d):
     # (a Python number in dtype d: an integer through int64 so that a negative one wraps in an unsigned dtype)
     if d._torch_kind == "u" and isinstance(v, _torch_int) and v < 0:
         return np.array(v, dtype=np.int64).astype(d._torch_np)
-    if d is bool and isinstance(v, complex) and not isinstance(v, np.generic):
-        # (a Python complex is true when nonzero; a NumPy one by its real part, as PyTorch reads it)
+    if d is bool and isinstance(v, complex):
         return np.array(v != 0)
     return np.array(v).astype(d._torch_np) if not isinstance(v, complex) or d.is_complex else np.array(v.real).astype(d._torch_np)
 
@@ -491,7 +553,7 @@ class Tensor:
     __str__ = __repr__
 
     def _torch_bin(self, op, other, reverse=False):
-        if not isinstance(other, (Tensor, _torch_bool, _torch_int, _torch_float, complex)):
+        if not _torch_operand(other):
             return NotImplemented
         a, d = _torch_ops.binary(op, other, self, _torch_mod) if reverse else _torch_ops.binary(op, self, other, _torch_mod)
         return _torch_wrap(a)
@@ -589,12 +651,18 @@ class Tensor:
         return _torch_wrap(~self._torch_a)
 
     def _torch_inplace(self, op, o, alpha=_torch_ops.NO_ALPHA):
-        a, d = _torch_ops.binary(op, self, o, _torch_mod, alpha)
-        t = self.dtype
-        if (d.is_complex and not t.is_complex) or (d.is_floating_point and not (t.is_floating_point or t.is_complex)) \
-                or (t is bool and d is not bool):
-            raise RuntimeError("result type %s can't be cast to the desired output type %s"
-                               % (_torch_TYPENAME[d.name], _torch_TYPENAME[self.dtype.name]))
+        t, d = self.dtype, _torch_ops.result_type((self, _torch_number(o)), _torch_mod)
+        if op == "truediv" and not (d.is_floating_point or d.is_complex):
+            d = get_default_dtype()
+        if op != "sub" or t is not bool:  # (that refusal comes first)
+            if (d.is_complex and not t.is_complex) or (d.is_floating_point and not (t.is_floating_point or t.is_complex)) \
+                    or (t is bool and d is not bool):
+                raise RuntimeError("result type %s can't be cast to the desired output type %s"
+                                   % (_torch_TYPENAME[d.name], _torch_TYPENAME[t.name]))
+        if isinstance(o, Tensor) and _torch_overlap(self, o):
+            raise RuntimeError("unsupported operation: some elements of the input tensor and the written-to tensor refer to a "
+                               "single memory location. Please clone() the tensor before performing the operation.")
+        a = _torch_ops.binary(op, self, o, _torch_mod, alpha)[0]
         if a.shape != self._torch_a.shape:
             raise RuntimeError("output with shape [%s] doesn't match the broadcast shape [%s]"
                                % (", ".join(str(n) for n in self._torch_a.shape), ", ".join(str(n) for n in a.shape)))
@@ -613,7 +681,9 @@ class Tensor:
     def div_(self, o):
         return self._torch_inplace("truediv", o)
 
-    __iadd__, __isub__, __imul__, __itruediv__ = add_, sub_, mul_, div_
+    __iadd__, __isub__, __imul__, __itruediv__ = [_torch_iop(op) for op in ("add", "sub", "mul", "truediv")]
+    __ifloordiv__, __imod__, __ipow__ = [_torch_iop(op) for op in ("floordiv", "mod", "pow")]
+    __iand__, __ior__, __ixor__ = [_torch_iop(op) for op in ("and", "or", "xor")]
 
     def add(self, o, alpha=_torch_ops.NO_ALPHA):
         return _torch_wrap(_torch_ops.binary("add", self, o, _torch_mod, alpha)[0])
@@ -1328,8 +1398,7 @@ def empty(*size, out=None, dtype=None, device=None, requires_grad=False, **kw):
 
 
 def _torch_fill_number(fill_value, fn):
-    if isinstance(fill_value, Tensor) and fill_value.dim() == 0:
-        fill_value = fill_value.item()
+    fill_value = fill_value.item() if isinstance(fill_value, Tensor) and fill_value.dim() == 0 else _torch_number(fill_value)
     if _torch_scalar_dtype(fill_value) is None:
         raise TypeError("%s(): argument 'fill_value' (position 2) must be Number, not %s" % (fn, type(fill_value).__name__))
     return fill_value
@@ -1346,13 +1415,8 @@ def full(size, fill_value, dtype=None, device=None, requires_grad=False, *, out=
     if not isinstance(size, (list, tuple)):
         raise TypeError("full(): argument 'size' (position 1) must be tuple of ints, not %s" % type(size).__name__)
     # (PyTorch's order: the fill's type, then dtype's and out's, out's dtype, out resized, then the fill's range)
-    _torch_fill_number(fill_value, "full")
+    v = fill_value = _torch_fill_number(fill_value, "full")
     _torch_dtype_arg(dtype, "full")
-    v = fill_value.item() if isinstance(fill_value, Tensor) and fill_value.dim() == 0 else fill_value
-    # (a fill's dtype by its kind only, as PyTorch infers a Scalar: a NumPy float64 or int16 is a float or an int)
-    if isinstance(v, np.generic) and not isinstance(fill_value, Tensor):
-        # (a NumPy bool as PyTorch reads it here: a number, the default float)
-        v = _torch_float(v) if isinstance(v, np.bool_) else v.item()
     # (into out=, the fill in out's dtype)
     d = (dtype or _torch_scalar_dtype(v) or get_default_dtype()) if out is None else _torch_out_dtype(out, dtype, "full")
     if out is not None:
@@ -1608,7 +1672,7 @@ def __getattr__(name):
 
 
 def result_type(a, b):
-    return _torch_ops.result_type((a, b), _torch_mod)
+    return _torch_ops.result_type((_torch_number(a), _torch_number(b)), _torch_mod)
 
 
 def promote_types(a, b):
@@ -1619,20 +1683,21 @@ def _torch_t(x):
     return x if isinstance(x, Tensor) else tensor(x)
 
 
+# (a number first is a number here too, not the tensor of its dtype)
 def add(a, b, alpha=_torch_ops.NO_ALPHA):
-    return _torch_t(a).add(b, alpha=alpha)
+    return _torch_wrap(_torch_ops.binary("add", a, b, _torch_mod, alpha)[0])
 
 
 def sub(a, b, alpha=_torch_ops.NO_ALPHA):
-    return _torch_t(a).sub(b, alpha=alpha)
+    return _torch_wrap(_torch_ops.binary("sub", a, b, _torch_mod, alpha)[0])
 
 
 def mul(a, b):
-    return _torch_t(a) * b
+    return _torch_wrap(_torch_ops.binary("mul", a, b, _torch_mod)[0])
 
 
 def div(a, b):
-    return _torch_t(a) / b
+    return _torch_wrap(_torch_ops.binary("truediv", a, b, _torch_mod)[0])
 
 
 def pow(a, b):
@@ -1691,12 +1756,16 @@ Tensor.floor, Tensor.ceil, Tensor.relu = floor, ceil, relu
 
 
 def maximum(a, b):
+    if not isinstance(a, Tensor):
+        raise TypeError("maximum(): argument 'input' (position 1) must be Tensor, not %s" % type(a).__name__)
     if not isinstance(b, Tensor):
         raise TypeError("maximum(): argument 'other' (position 2) must be Tensor, not %s" % type(b).__name__)
     return _torch_wrap(_torch_ops.binary("max", a, b, _torch_mod)[0])
 
 
 def minimum(a, b):
+    if not isinstance(a, Tensor):
+        raise TypeError("minimum(): argument 'input' (position 1) must be Tensor, not %s" % type(a).__name__)
     if not isinstance(b, Tensor):
         raise TypeError("minimum(): argument 'other' (position 2) must be Tensor, not %s" % type(b).__name__)
     return _torch_wrap(_torch_ops.binary("min", a, b, _torch_mod)[0])
@@ -1712,8 +1781,11 @@ def clamp(x, min=None, max=None):
         raise NotImplementedError('"%s_scalar_cpu" not implemented for \'Bool\'' % kernel)
     if x.dtype.is_complex:
         raise NotImplementedError("clamp is not supported for complex types")
+    min, max = [_torch_real(b) if x.dtype.is_floating_point else b for b in (_torch_number(min), _torch_number(max))]
     bounds = [b for b in (min, max) if b is not None]
     d = _torch_ops.result_type([x] + bounds, _torch_mod)
+    if d.is_complex:
+        raise NotImplementedError("clamp is not supported for complex types")
     w = np.float64 if d._torch_kind in "fb" or _torch_any(isinstance(b, _torch_float) for b in bounds) else np.int64
     a = x._torch_a.astype(w)
     for b, op in ((min, "max"), (max, "min")):
@@ -1732,6 +1804,7 @@ def _torch_where3(condition, x, y):
     if condition.dtype is not bool:
         raise RuntimeError("where expected condition to be a boolean tensor, but got a tensor with dtype "
                            + _torch_TYPENAME[condition.dtype.name])
+    x, y = _torch_number(x), _torch_number(y)
     d = _torch_ops.result_type((x, y), _torch_mod)
     _torch_ops.broadcast_check([condition._torch_a.shape] + [np.shape(v._torch_a if isinstance(v, Tensor) else v)
                                                              for v in (x, y)])
@@ -1742,12 +1815,14 @@ def _torch_where3(condition, x, y):
 def arange(start=0, end=None, step=1, dtype=None, device=None, requires_grad=False):
     _torch_dtype_arg(dtype, "arange")
     _torch_check(device, requires_grad)
+    start, end, step = [v if dtype is None else _torch_real(v) for v in map(_torch_number, (start, end, step))]
     return _torch_wrap(_torch_ops.arange(start, end, step, dtype, _torch_mod)[0])
 
 
 def linspace(start, end, steps, dtype=None, device=None, requires_grad=False):
     _torch_dtype_arg(dtype, "linspace")
     _torch_check(device, requires_grad)
+    start, end = [(_torch_number if dtype is None else _torch_real64)(v) for v in (start, end)]
     return _torch_wrap(_torch_ops.linspace(start, end, steps, dtype, _torch_mod)[0])
 
 

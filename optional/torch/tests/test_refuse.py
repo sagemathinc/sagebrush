@@ -38,3 +38,9 @@ try:
 except RuntimeError as e:
     print(type(e).__name__, e)
 print(x, n)
+# A complex64 as a number is the whole number (PyTorch reads its real part only, with a ComplexWarning)
+z = np.complex64(2 + 1j)
+print(torch.where(torch.tensor([True, False]), torch.tensor([1, 2]), z), torch.tensor([1, 2]) * z, z + torch.tensor([1.5]),
+      torch.full((2,), z), torch.linspace(0, z, 2), torch.result_type(torch.tensor([1]), z))
+print(torch.add(torch.tensor([1.5]), torch.tensor([1.5]), alpha=np.complex64(2)), torch.linspace(0, np.complex64(2), 3, dtype=torch.float32),
+      torch.arange(np.complex64(2), dtype=torch.float32))

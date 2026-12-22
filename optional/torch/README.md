@@ -18,6 +18,10 @@ to its source), a byte tensor is a mask, a negative step is refused, and an assi
 hold raises PyTorch's overflow error. `numpy()` and `from_numpy` share the data but not the shape.
 `torch.no_grad()` is accepted and does nothing; `torch.cuda.is_available()` is False.
 
+A NumPy scalar used as a number counts by its kind, not its dtype, as in PyTorch: `torch.where(c, ints, np.float64(0.1))`
+has the default float dtype. One difference: PyTorch keeps only the real part of an `np.complex64` there (with a
+warning); here it is the whole complex number.
+
 Every operation reads and writes the numpy array in a tensor's `_torch_a`, so that another backend could hold the
 data instead; nothing else depends on numpy's layout.
 
