@@ -422,6 +422,9 @@ async function races(seed, count) {
       if (r === "done") { if (d.f.text(to) !== undefined) t.made.add(to); count.copies++; log.push(`${d.name} keeps ${from} as ${to}`); }
       return r;
     };
+    // (…and one the sync removed again, for another device had, is none to report)
+    const { remove } = files;
+    files.remove = async (p, sha) => { const r = await remove(p, sha); if (r) for (const x of d.tabs) x.made.delete(p); return r; };
     const repo = await VolumeSync.open(base, mockCore, vid, pass), edit = repo.edit.bind(repo);
     repo.edit = (from, changes, ...rest) => {
       if (most && changes.filter((c) => c.bytes !== null).length > most) { count.splits++; return Promise.reject(new CoreError("TooLarge", "split")); }

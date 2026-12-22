@@ -227,7 +227,7 @@ class Journal {
   /** the store's journal of `base`, as an attempt starts */
   open(base: Base | null) {
     this.flush();
-    if (this.overtaken && base) this.moved(base, true);
+    this.yield(base);
     const first = Journal.line(base), same = first === this.first, text = this.store.get(this.key) ?? "";
     const kept = this.refused && same ? this.did : null;
     this.generation = base?.generation ?? 0;
@@ -245,6 +245,12 @@ class Journal {
     this.did = this.read(text.slice(first.length));
     if (kept) Journal.also(this.did, kept);
     this.text = text;
+  }
+  /** what an attempt overtaken did, handed to the base that overtook it: at once, for later it would be old news */
+  yield(base: Base | null) {
+    if (!this.overtaken || !base) return;
+    this.moved(base, true);
+    this.overtaken = false;
   }
   /** the lines still to be written, as an attempt ends without its base */
   flush() {
@@ -589,7 +595,7 @@ export class VolumeSync {
     const attempts = this.o.attempts ?? 5;
     try {
       for (let i = 0; i < attempts; ) {
-        const r = await this.attempt().catch((e) => { this.journal.flush(); if (e instanceof Moved) return "moved" as const; throw e; });
+        const r = await this.attempt().catch((e) => { this.journal.flush(); this.journal.yield(this.loadBase()); if (e instanceof Moved) return "moved" as const; throw e; });
         // (a push split because the core refused it whole: the rest is pushed next, not counted as a retry)
         if (r === "more") continue;
         if (r !== "moved") return r;
