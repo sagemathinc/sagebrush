@@ -5,6 +5,7 @@
 //   node scripts/test-change-notes.mjs
 import { existsSync, readFileSync } from "node:fs";
 import { TAGS, LIMITS, validate, gate, forUsers, parseAnswer, makeNote, fallback, prompt, newestMerged, sentences, plain, privateNames } from "./change-notes/notes.mjs";
+import { badLines, utf8 } from "./change-notes/prepare.mjs";
 
 let checks = 0;
 const fails = [];
@@ -78,13 +79,14 @@ ok(plain(" a\u00a0\u00a0b\u200b ") === "a b", "plain: one space, nothing hidden"
 ok(privateNames("\ufeff- Zyx\r\n* \"Acme Institute\",\n\n'Q Lab';\nAcme Inc.\nC++\n---\n\u200b\n-Wyx\n").join("|") === "Zyx|Acme Institute|Q Lab|Acme Inc|C++|Wyx", "a private list's bullets, quotes and end punctuation aren't the names'");
 
 ok(privateNames('1. Zyx\n+ Zyx\n**Zyx**\n- [ ] Zyx\n"Zyx" ,\n2) O\'Acme\n3M\n> _Zyx_\n').join("|") === "Zyx|Zyx|Zyx|Zyx|Zyx|O'Acme|3M|Zyx", "a private list's numbers, check boxes and emphasis aren't the names'");
-for (const l of ["Zyx (customer)", "Zyx, Wyx", '"Zyx" "Wyx"', "name = Zyx", "Zyx # x", "Zyx - x", "Zyx: x", "| Zyx | x |", "# Zyx", "# a comment"]) {
+for (const l of ["Zyx (customer)", "Zyx, Wyx", '"Zyx" "Wyx"', "name = Zyx", "Zyx # x", "Zyx - x", "Zyx: x", "| Zyx | x |", "# Zyx", "# a comment", "Zyx #old", "Zyx //old", "Zyx -old", "Zyx \u2014 old", "#Zyx", "//Zyx"]) {
   let m = ""; try { privateNames("A\n" + l); } catch (e) { m = e.message; }
   ok(/line 2 isn't one name/.test(m) && !/Zyx/.test(m), `a private list's line that isn't one name is an error, its text not said: ${JSON.stringify(l)}: ${m}`);
 }
 
+for (const e of ["\x0b", "\x0c", "\x85", "\u2028", "\u2029"]) ok(privateNames("Zyx" + e + "Wyx").join("|") === "Zyx|Wyx", "a private list's names after any line end: " + JSON.stringify(e));
 for (const t of ["Z\ufffdyx\n", "Z\0y\0x\0"]) { let m = ""; try { privateNames(t); } catch (e) { m = e.message; } ok(/isn't UTF-8/.test(m), "a private list that isn't UTF-8 is an error"); }
-for (const t of ["a\0b", "a\x1bb", "\x7f"]) ok(validate({ ...good, headline: "Plots " + t }).includes("a control character") && validate({ ...good, summary: "Plots " + t }).includes("a control character"), "a control character is refused: " + JSON.stringify(t));
+for (const t of ["a\0b", "a\x1bb", "\x7f", "a\x85b", "\x9b"]) ok(validate({ ...good, headline: "Plots " + t }).includes("a control character") && validate({ ...good, summary: "Plots " + t }).includes("a control character"), "a control character is refused: " + JSON.stringify(t));
 for (const t of ["Used at Acme of Placeholders, Some Town.", "Used at Acme of Placeholders Some Town."]) ok(gate({ ...good, summary: t }, ["Acme of Placeholders Some Town"]).length === 1, "a name listed without its comma is found with it: " + t);
 
 ok(["The blueorbit data set.", "Tableau, borb."].every((t) => gate({ ...good, summary: t }, ["Blue Orb", "Q L"]).length === 0), "a short private name inside a longer word: not refused");
@@ -282,17 +284,20 @@ ok(exact.join() === "101", "a cap the proof fits within: the answer");
       const prep = (rows, have, names = "Acme Institute\n") => {
         writeFileSync(src, rows); writeFileSync(list, names); if (have === null) rmSync(out, { force: true }); else writeFileSync(out, have);
         const r = spawnSync(process.execPath, [join(import.meta.dirname, "change-notes", "prepare.mjs"), src, list, out], { encoding: "utf8", env: { ...process.env, REPO: "o/r", PATH: dir + ":" + process.env.PATH } });
-        return { ...r, file: existsSync(out) ? readFileSync(out, "utf8") : null };
+        return { ...r, file: existsSync(out) ? readFileSync(out, "utf8") : null, raw: existsSync(out) ? readFileSync(out) : null };
       };
       const A = { summary: "Plots for Acme Institute." };
       ok(prep(row(9) + row(7) + row(41) + row(8, A), null).file === old(7) + old(9), "prepare: a new file, in order, the five fields alone; a labelled and a private one left out");
       ok(prep(row(9, { number: 3 }), null).file === old(9), "prepare: a generated line's own pull request, whatever else it carries");
       const more = prep(row(8) + row(5, { headline: "Newer" }) + row(6, { headline: "Internal change", summary: "", tags: ["internal"], audience: "internal", source: "fallback" }), old(5) + old(6) + old(7, A) + old(42));
       ok(more.status === 0 && more.file === old(5, { headline: "Newer" }) + old(6) + old(8), "prepare: added to the file; a newer note wins, a fallback takes none away, old ones are gated and looked up again: " + more.stderr + more.file);
-      for (const [rows, have, names, re, what] of [[row(1), old(2), "\n", /no names/, "a list without names"], [row(1), old(2), "M\ufffdx\n", /UTF-8/, "a list that isn't UTF-8"], [row(1), old(2) + "<<<<<<< x\n", "Zyx\n", /line 2 of the notes file/, "a merge's marker in the file"], [row(1), "\ufeff" + old(2), "Zyx\n", /line 1 of the notes file/, "a byte order mark"], [row(41), old(42), "Zyx\n", /no usable note/, "no note left"]]) {
+      for (const [rows, have, names, re, what] of [[row(1), old(2), "\n", /no names/, "a list without names"], [row(1), old(2), "M\ufffdx\n", /UTF-8/, "a list that isn't UTF-8"], [row(1), old(2) + "<<<<<<< x\n", "Zyx\n", /line 2 of the notes file/, "a merge's marker in the file"], [row(1), "\ufeff" + old(2), "Zyx\n", /line 1 of the notes file/, "a byte order mark"], [row(1), old(2) + "\n", "Zyx\n", /line 2 of the notes file/, "a blank line in the file"], [row(1), old(2).replace("{", '{"number":3,'), "Zyx\n", /line 1 of the notes file/, "a field twice"], [row(1), old(2).replace("{", '{"pr":3,'), "Zyx\n", /line 1 of the notes file/, "a pull request beside the number"], [row(1), old(2).trim(), "Zyx\n", /line 1 of the notes file/, "a file cut short"], [row(1), Buffer.concat([Buffer.from(old(2)), Buffer.from([0xff, 10])]), "Zyx\n", /encod|utf-8/i, "a file that isn't UTF-8"], [row(41), null, "Zyx\n", /no usable note/, "no note, and no file"]]) {
         const r = prep(rows, have, names);
-        ok(r.status === 1 && r.file === have && re.test(r.stderr), `prepare: ${what} is an error, the file as it was: ` + r.stderr.slice(-200));
+        ok(r.status === 1 && (have === null ? r.raw === null : r.raw.equals(Buffer.from(have))) && re.test(r.stderr), `prepare: ${what} is an error, the file as it was: ` + r.stderr.slice(-200));
       }
+      const last = prep("", old(42));
+      ok(last.status === 0 && last.file === "" && /every note off/.test(last.stdout), "prepare: the last note labelled since: an empty file, and it says so: " + last.stderr.slice(-200));
+      ok(prep(row(3), "").file === old(3), "prepare: a note added to an empty file");
       writeFileSync(join(dir, "gh"), gh);
     }
     // a runner that fails (a sign-in that expired, say): no row at all, not a batch of "Internal change", and exit 1
@@ -326,24 +331,21 @@ ok(exact.join() === "101", "a cap the proof fits within: the answer");
 // prepare.mjs's to check, since they aren't in the repository
 {
   const file = new URL("./change-notes/notes.jsonl", import.meta.url), check = (text) => {
-    const bad = [];
+    const bad = badLines(text).map((n) => `line ${n}: not a note as prepare.mjs writes it`);
     let last = 0;
-    if (!text.endsWith("\n")) bad.push("no line end at its end");
-    for (const [i, l] of text.replace(/\n$/, "").split("\n").entries()) {
-      let o = null;
-      try { o = JSON.parse(l); } catch {}
-      if (Object.keys(o ?? {}).sort().join() !== "audience,headline,number,summary,tags" || !Number.isSafeInteger(o.number)) { bad.push(`line ${i + 1}: not a note's five fields`); continue; }
-      if (o.number <= last) bad.push(`line ${i + 1}: not in order, or twice`);
-      last = o.number;
-      const { number, ...note } = o, p = [...validate(note), ...gate(note)];
+    if (!bad.length) for (const [i, l] of text.split("\n").slice(0, -1).entries()) {
+      const { number, ...note } = JSON.parse(l), p = [...validate(note), ...gate(note)];
+      if (number <= last) p.push("not in order, or twice");
+      last = number;
       if (p.length) bad.push(`line ${i + 1} (#${number}): ${p.join("; ")}`);
     }
     return bad;
   };
   const L = (number, more = {}) => JSON.stringify({ number, ...good, ...more }) + "\n";
+  ok(check("").length === 0, "an empty notes file passes: no notes");
   ok(check(L(1) + L(2)).length === 0, "a notes file's good lines pass: " + check(L(1) + L(2)));
-  for (const [t, what] of [[L(2) + L(1), "out of order"], [L(1) + L(1), "twice"], [L(1, { source: "model" }), "another field"], [L(1, { summary: "Reviewed by Codex." }), "gated"], [L(1, { summary: "" }), "empty"], ["", "no line"], [L(1).trim(), "cut short"]]) ok(check(t).length > 0, "a notes file's bad line is refused: " + what);
-  if (existsSync(file)) { const bad = check(readFileSync(file, "utf8")); ok(bad.length === 0, "scripts/change-notes/notes.jsonl: " + bad.slice(0, 20).join(" | ")); }
+  for (const [t, what] of [[L(2) + L(1), "out of order"], [L(1) + L(1), "twice"], [L(1, { source: "model" }), "another field"], [L(1, { summary: "Reviewed by Codex." }), "gated"], [L(1, { summary: "" }), "empty"], ["\n", "a blank line"], [L(1) + "\n", "a blank line at the end"], [L(1).trim(), "cut short"], [L(1).replace("{", '{"number":2,'), "a field twice"], [L(1).replace("{", '{"pr":2,'), "a pull request beside the number"], ["\ufeff" + L(1), "a byte order mark"], [L(0), "number 0"]]) ok(check(t).length > 0, "a notes file's bad line is refused: " + what);
+  if (existsSync(file)) { const bad = check(utf8(file)); ok(bad.length === 0, "scripts/change-notes/notes.jsonl: " + bad.slice(0, 20).join(" | ")); }
 }
 
 console.log(fails.length ? `FAIL: ${fails.length} of ${checks} checks` : `ok: ${checks} checks`);

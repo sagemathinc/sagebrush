@@ -88,7 +88,7 @@ const lines = (...xs) => xs.map((x) => (typeof x === "string" ? x : JSON.stringi
   const records = [rec(1, 900, 100, 1), rec(2, 901, 102, 2), rec(3, 902, 103, 3), { ...rec(4, 903, 103, 3), payload: { run_id: "903", core: sha(103), reason: "stopped" } }, rec(5, 904, 105, 4), { ...rec(6, 905, 105, 9), creator: { login: "someone" } }];
   const gh = github({ records, states: { 1: "inactive", 2: "inactive", 3: "failure" } });
   gh.labelled = [13];
-  const r = await sync({ gh, repo: "o/r", mode: "dev", q: t.q, log: quiet, text: prepared(lines(note(11), note(12), note(13), note(14, { summary: "Reviewed by Codex." }), "not json", { pr: 15, headline: "Update", summary: "", tags: ["internal"], audience: "internal", source: "fallback" })) });
+  const r = await sync({ gh, repo: "o/r", mode: "dev", q: t.q, log: quiet, read: () => prepared(lines(note(11), note(12), note(13), note(14, { summary: "Reviewed by Codex." }), "not json", { pr: 15, headline: "Update", summary: "", tags: ["internal"], audience: "internal", source: "fallback" })) });
   ok(r.deploys === 3 && r.notes === 2 && r.removed === 0, "the past filled in, deploys GitHub has since made inactive too; the failed deploy, the stop and another's record left out; a labelled, a gated and a broken note refused, a fallback left out: " + JSON.stringify(r));
   const res = await handleDeploys(new Request("https://x/deploys.json"), t.db);
   const file = await res.json(), d = parseDeploys(file);
@@ -106,20 +106,29 @@ const lines = (...xs) => xs.map((x) => (typeof x === "string" ? x : JSON.stringi
   await handleDeploys(new Request("https://x/deploys.json"), t.db, Date.now() + 61_000);
   ok(t.reads() > reads, "a minute later it is");
   const before = gh.asked.length;
-  const again = await sync({ gh, repo: "o/r", mode: "dev", q: t.q, log: quiet, text: prepared(lines(note(12, { headline: "Plots, faster" }))) });
+  const again = await sync({ gh, repo: "o/r", mode: "dev", q: t.q, log: quiet, read: () => prepared(lines(note(12, { headline: "Plots, faster" }))) });
   ok(again.deploys === 0 && again.removed === 1 && t.raw.prepare("SELECT headline FROM change_notes").all().map((x) => x.headline).join() === "Plots, faster" && !gh.asked.slice(before).some((p) => p.includes("compare")), "run again: no deploy twice, a changed note changed, those gone from the file removed");
-  const N = { number: 1, headline: "A note", summary: "It works.", tags: ["python"], audience: "user" }, L = JSON.stringify(N), run = (text) => sync({ gh, repo: "o/r", mode: "dev", q: t.q, log: quiet, text });
+  const N = { number: 1, headline: "A note", summary: "It works.", tags: ["python"], audience: "user" }, L = JSON.stringify(N), run = (text) => sync({ gh, repo: "o/r", mode: "dev", q: t.q, log: quiet, read: () => text });
   ok(notesOf(`${L}\n${JSON.stringify({ ...N, number: 2 })}\n`).length === 2, "a notes file is read whole");
-  for (const [text, what] of [["", "an empty file"], ["\n", "a file without notes"], [JSON.stringify({ ...N, summary: "a\0b" }), "a NUL"], [`${L}\n${JSON.stringify({ ...N, number: 2, usage: 1 })}`, "a field more than the five"], [`${L}\n${L}`, "a number twice"], [`${L}\n{"number":2`, "a line cut short"], [`[${L}]`, "a list"], [JSON.stringify({ ...N, audience: "all" }), "another audience"], [`${L}\nnull`, "a null"]]) await throws(() => run(text), /stay as they are/, `${what} is refused`);
+  const shown = (line) => parseDeploys({ format: "sagebrush-deploys-1", deploys: [{ at: "2026-12-20T10:00:00.000Z", env: "dev", core: sha(1), previous_core: null, n: 1, prs: [{ merged_at: "2026-12-20T10:00:00.000Z", ...JSON.parse(line) }] }] })[0].prs[0].note;
+  ok(shown(L) !== null, "the page shows a right note");
+  // (what the page wouldn't show is refused here, for the whole file)
+  for (const [more, what] of [[{ summary: " " }, "a blank summary"], [{ headline: " " }, "a blank headline"], [{ tags: ["python", "python"] }, "a tag twice"], [{ tags: ["internal"] }, "an internal tag for users"], [{ audience: "internal" }, "an internal note without its tag"], [{ audience: "all" }, "another audience"], [{ tags: [] }, "no tag"], [{ summary: "x".repeat(451) }, "too long a summary"]]) {
+    const line = JSON.stringify({ ...N, ...more });
+    ok(shown(line) === null, "the page doesn't show " + what);
+    await throws(() => run(line + "\n"), /line 1 isn't a note.*stay as they are/, `${what} is refused`);
+  }
+  for (const [text, n, what] of [["\n", 1, "a blank line"], [`${L}\n\n`, 2, "a blank line at the end"], [JSON.stringify({ ...N, summary: "a\0b" }) + "\n", 1, "a NUL"], [JSON.stringify({ ...N, summary: "a\x85b" }) + "\n", 1, "a C1 control character"], [`${L}\n${JSON.stringify({ ...N, number: 2, usage: 1 })}\n`, 2, "a field more than the five"], [`${L}\n${L}\n`, 2, "a number twice"], [`${L}\n{"number":2\n`, 2, "a line cut short"], [L, 1, "a last line without its end"], [`[${L}]\n`, 1, "a list"], [`${L}\nnull\n`, 2, "a null"],
+    [L.replace("{", '{"number":7,') + "\n", 1, "a field twice"], [L.replace("{", '{"pr":7,') + "\n", 1, "a pull request beside the number"], [L.replace(":", ": ") + "\n", 1, "a space more"], ["\ufeff" + L + "\n", 1, "a byte order mark"]]) await throws(() => run(text), new RegExp(`line ${n} isn't a note.*stay as they are`), `${what} is refused`);
   gh.whole = false;
-  await throws(() => run(L), /stay as they are/, "the labelled pull requests not read to their end: no note is written");
+  await throws(() => run(L + "\n"), /stay as they are/, "the labelled pull requests not read to their end: no note is written");
   gh.whole = true;
   gh.labelled = ["x"];
-  await throws(() => run(L), /stay as they are/, "a labelled pull request without a number: no note is written");
+  await throws(() => run(L + "\n"), /stay as they are/, "a labelled pull request without a number: no note is written");
   gh.labelled = [];
   ok((await sync({ gh, repo: "o/r", mode: "dev", q: t.q, log: quiet })).notes === 0 && t.raw.prepare("SELECT count(*) AS k FROM change_notes").get().k === 1, "no notes file: the notes stay");
   const v = database();
-  await throws(() => sync({ gh, repo: "o/r", mode: "dev", q: v.q, log: quiet, text: "bad" }), /stay as they are/, "a bad notes file with new deploys");
+  await throws(() => sync({ gh, repo: "o/r", mode: "dev", q: v.q, log: quiet, read: () => "bad" }), /stay as they are/, "a bad notes file with new deploys");
   ok(v.raw.prepare("SELECT count(*) AS k FROM site_deploys").get().k === 3, "costs the list no deploy");
   // the script itself, its requests answered here: the notes come from the file that prepare.mjs writes
   ok(NOTES_FILE === PREPARED, "one notes file");
@@ -130,13 +139,31 @@ const lines = (...xs) => xs.map((x) => (typeof x === "string" ? x : JSON.stringi
       const u = new URL(url), p = u.pathname + u.search, auth = o.headers.authorization;
       if (u.host === "api.cloudflare.com") { const b = JSON.parse(o.body); ok(auth === "Bearer c", "D1's token to D1 alone"); return Response.json({ success: true, result: [{ results: await w.q(b.sql, b.params) }] }); }
       if (u.host !== "api.github.com" || auth !== "Bearer g") throw new Error("unexpected " + url);
-      const paged = /[?&]per_page=100&page=1$/;
-      return Response.json(/\/(deployments\?|issues)/.test(p) ? (await gh.list(p.replace(paged, ""))).items : await gh.get(p));
+      const paged = /[?&]per_page=100&page=(\d+)$/.exec(p);
+      return Response.json(/\/(deployments\?|issues)/.test(p) ? (paged[1] === "1" ? (await gh.list(p.slice(0, paged.index))).items : []) : await gh.get(p));
     };
     ok((await main("dev", env, { fetch, file, log: quiet })).notes === 0, "the script without a notes file: the deploys alone");
     writeFileSync(file, L + "\n");
     const r = await main("dev", env, { fetch, file, log: quiet });
     ok(r.notes === 1 && r.deploys === 0 && w.raw.prepare("SELECT headline FROM change_notes").get().headline === "A note", "and with one: its notes stored");
+    writeFileSync(file, Buffer.concat([Buffer.from(L.replace("works.", "works")), Buffer.from([0xff, 10])]));
+    await throws(() => main("dev", env, { fetch, file, log: quiet }), /encod|utf-8/i, "a notes file that isn't UTF-8");
+    ok(w.raw.prepare("SELECT count(*) AS k FROM change_notes").get().k === 1, "takes no note away");
+    // (a path that can't be read as a file: the deploys are written all the same)
+    const y = database(), first = w.q; w.q = y.q;
+    await throws(() => main("dev", env, { fetch, file: dir, log: quiet }), /EISDIR/, "a notes file that can't be read");
+    ok(y.raw.prepare("SELECT count(*) AS k FROM site_deploys").get().k === 3, "costs the list no deploy either");
+    w.q = first;
+    // (more labelled than one short page: read on until a page has none)
+    writeFileSync(file, L + "\n" + JSON.stringify({ ...N, number: 5 }) + "\n");
+    const short = async (url, o) => {
+      const m = /\/issues\?.*[?&]page=(\d+)$/.exec(url);
+      return m ? Response.json(m[1] === "1" ? Array.from({ length: 99 }, (_, i) => ({ number: 100 + i })) : m[1] === "2" ? [{ number: 5 }] : []) : fetch(url, o);
+    };
+    ok((await main("dev", env, { fetch: short, file, log: quiet })).notes === 1 && w.raw.prepare("SELECT number FROM change_notes").all().map((x) => x.number).join() === "1", "a labelled pull request after a short page has no note");
+    writeFileSync(file, "");
+    const none = await main("dev", env, { fetch, file, log: quiet });
+    ok(none.notes === 0 && none.removed === 1 && w.raw.prepare("SELECT count(*) AS k FROM change_notes").get().k === 0, "an empty file: the last note is taken out too");
     await throws(() => main("dev", { ...env, REPO: "" }, { fetch, file }), /REPO isn't set/, "a variable missing");
   } finally { rmSync(dir, { recursive: true, force: true }); }
   ok(t.raw.prepare("SELECT count(*) AS k FROM change_notes").get().k === 1, "and the notes are still there");

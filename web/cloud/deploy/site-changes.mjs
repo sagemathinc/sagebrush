@@ -8,9 +8,9 @@
 //     nothing: the commit subjects do.  A batch (TRAINS) is followed into the commits it brought and isn't listed itself;
 //   notes: scripts/change-notes/notes.jsonl of this checkout, a file reviewed like any other (scripts/change-notes/prepare.mjs
 //     writes it, and scripts/test-change-notes.mjs checks and gates every line of it in CI).  Here only its shape is
-//     checked: a file with a line that isn't exactly number, headline, summary, tags and audience is refused whole.  A
+//     checked: a file with a line that isn't a note exactly as that script writes it is refused whole.  A
 //     pull request labelled no-change-note now has its note left out, whatever the file says; a note that is no longer in
-//     the file is taken out of the table.  Without the file the notes stay as they are.
+//     the file is taken out of the table, all of them when the file is empty.  Without the file the notes stay as they are.
 // FAIL CLOSED: a list not read to its end, a deploy whose commits don't follow the one before, or an answer that isn't
 // as expected stops the run before that deploy is written; a deploy is one statement, whole or not at all.
 //   node web/cloud/deploy/site-changes.mjs dev|prod      (env GITHUB_TOKEN, REPO, CLOUDFLARE_API_TOKEN,
@@ -92,7 +92,7 @@ export async function between(gh, repo, from, to) {
 /** The mode's successful deploys, oldest first: { id, run_id, at_ms, core, n }, id the record's own (a run made again
  * has a record each time).  `known`: ids whose status isn't asked for again (they are in the table, so they succeeded). */
 export async function deploysOf(gh, repo, mode, known = new Set()) {
-  const { items, complete } = await gh.list(`/repos/${repo}/deployments?environment=${mode}-site`, null, { maxPages: 50 });
+  const { items, complete } = await gh.list(`/repos/${repo}/deployments?environment=${mode}-site`, null, { maxPages: 50, toEmpty: true });
   if (!complete) throw new Error("the deploy records weren't read to their end");
   const out = [];
   for (const d of [...items].sort((a, b) => Date.parse(a.created_at) - Date.parse(b.created_at) || a.id - b.id)) {
@@ -110,20 +110,33 @@ export async function deploysOf(gh, repo, mode, known = new Set()) {
   return out;
 }
 
-/** The notes in the file's text (JSON lines), or an error: every line one of them, with these five fields and no other. */
+/** The notes in the file's text, or an error: every line one of them, exactly as prepare.mjs writes it (so no field twice,
+ * none but these five), and one the page would show (web/deploys.ts parseNote).  [] for an empty file: none any more. */
 export function notesOf(text) {
-  const s = (x, min, max) => typeof x === "string" && x.length >= min && x.length <= max && !x.includes("\0");
-  const good = (x) => x && typeof x === "object" && Object.keys(x).sort().join() === "audience,headline,number,summary,tags" && Number.isSafeInteger(x.number) && x.number > 0 && s(x.headline, 1, 100) && s(x.summary, 0, 450)
-    && Array.isArray(x.tags) && x.tags.length >= 1 && x.tags.length <= 4 && x.tags.every((t) => s(t, 1, 24)) && (x.audience === "user" || x.audience === "internal");
-  let notes = [];
-  try { notes = text.split("\n").filter((l) => l.trim()).map((l) => JSON.parse(l)); } catch { notes = []; }
-  if (!notes.length || !notes.every(good) || new Set(notes.map((x) => x.number)).size !== notes.length) throw new Error("the notes file isn't at least one line, each a note: the notes stay as they are");
+  const s = (x, max) => typeof x === "string" && x.trim() !== "" && x.length <= max && !/[^\P{Cc}\t\n\r]/u.test(x);
+  const good = (x) => x && typeof x === "object" && Number.isSafeInteger(x.number) && x.number > 0 && s(x.headline, 100) && s(x.summary, 450)
+    && Array.isArray(x.tags) && x.tags.length >= 1 && x.tags.length <= 4 && x.tags.every((t) => s(t, 24)) && new Set(x.tags).size === x.tags.length
+    && (x.audience === "user" || x.audience === "internal") && (x.audience === "internal") === x.tags.includes("internal");
+  const bad = (n) => { throw new Error(`the notes file's line ${n} isn't a note as it is written, or is a second one: the notes stay as they are`); };
+  const notes = [], seen = new Set(), lines = text.split("\n");
+  // (each line ends in a line end; the text after the last is empty)
+  if (lines.pop() !== "") bad(lines.length + 1);
+  for (const [i, l] of lines.entries()) {
+    let x = null;
+    try { x = JSON.parse(l); } catch {}
+    if (!good(x) || seen.has(x.number) || l !== JSON.stringify({ number: x.number, headline: x.headline, summary: x.summary, tags: x.tags, audience: x.audience })) bad(i + 1);
+    seen.add(x.number);
+    notes.push(x);
+  }
   return notes;
 }
 
+/** The notes file's text, or null when there is no such file; an error when it can't be read or isn't UTF-8. */
+export const textOf = (file) => (existsSync(file) ? new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(readFileSync(file)) : null);
+
 /** The pull requests that have no note, labelled so now: all of them, or an error (a list cut short would publish one). */
 export async function hiddenNow(gh, repo) {
-  const { items, complete } = await gh.list(`/repos/${repo}/issues?state=all&labels=no-change-note`, null, { maxPages: 50 });
+  const { items, complete } = await gh.list(`/repos/${repo}/issues?state=all&labels=no-change-note`, null, { maxPages: 50, toEmpty: true });
   if (!complete || !items.every((x) => Number.isSafeInteger(x?.number))) throw new Error("the pull requests without a note weren't read to their end: the notes stay as they are");
   return new Set(items.map((x) => x.number));
 }
@@ -143,9 +156,9 @@ const PUT_NOTES = `INSERT INTO change_notes (number, headline, summary, tags, au
 SELECT value->>'$.number', value->>'$.headline', value->>'$.summary', value->'$.tags', value->>'$.audience' FROM json_each(?1) WHERE true
 ON CONFLICT (number) DO UPDATE SET headline = excluded.headline, summary = excluded.summary, tags = excluded.tags, audience = excluded.audience`;
 
-/** `text`: the notes file's, or null when there is none.  It is read only once the deploys are written, so a file refused
- * costs the list no deploy. */
-export async function sync({ gh, repo, mode, q, text = null, log = console.log }) {
+/** `read`: gives the notes file's text, or null when there is none.  It is called only once the deploys are written, so a
+ * file that can't be read, or is refused, costs the list no deploy. */
+export async function sync({ gh, repo, mode, q, read = () => null, log = console.log }) {
   const tables = await q("SELECT name FROM sqlite_master WHERE type = 'table' AND name IN ('site_deploys', 'change_notes')");
   if (tables.length !== 2) { log("the tables aren't in this database yet (0023_site_changes.sql): nothing written"); return { deploys: 0, notes: 0, removed: 0 }; }
   const known = new Map((await q("SELECT id, previous_core FROM site_deploys")).map((r) => [r.id, r.previous_core]));
@@ -160,6 +173,7 @@ export async function sync({ gh, repo, mode, q, text = null, log = console.log }
     added++;
     log(`deploy ${d.n} (${d.core.slice(0, 8)}, run ${d.run_id}): ${prs.length} pull requests`);
   }
+  const text = read();
   if (text === null) { log("no notes file: the notes stay as they are"); return { deploys: added, notes: 0, removed: 0 }; }
   const file = notesOf(text), hidden = await hiddenNow(gh, repo), notes = file.filter((x) => !hidden.has(x.number));
   const gone = await q("DELETE FROM change_notes WHERE number NOT IN (SELECT value FROM json_each(?1)) RETURNING number", [JSON.stringify(notes.map((x) => x.number))]);
@@ -172,7 +186,7 @@ export async function main(mode, e, { fetch = globalThis.fetch, file = NOTES_FIL
   for (const k of ["GITHUB_TOKEN", "REPO", "CLOUDFLARE_API_TOKEN", "CLOUDFLARE_ACCOUNT_ID"]) if (!e[k]) throw new Error(`${k} isn't set`);
   const ids = dbIds(readFileSync(CONFIG, "utf8"), mode);
   if (ids.reason) throw new Error(ids.reason);
-  return sync({ gh: makeGitHub({ token: e.GITHUB_TOKEN, fetch }), repo: e.REPO, mode, q: makeD1({ account: e.CLOUDFLARE_ACCOUNT_ID, id: ids.share, token: e.CLOUDFLARE_API_TOKEN, fetch }), text: existsSync(file) ? readFileSync(file, "utf8") : null, log });
+  return sync({ gh: makeGitHub({ token: e.GITHUB_TOKEN, fetch }), repo: e.REPO, mode, q: makeD1({ account: e.CLOUDFLARE_ACCOUNT_ID, id: ids.share, token: e.CLOUDFLARE_API_TOKEN, fetch }), read: () => textOf(file), log });
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
