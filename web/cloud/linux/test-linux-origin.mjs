@@ -64,7 +64,7 @@ for (const origin of [SITE + ".evil.tld", "https://dev.sagebrush.space", "null",
 }
 for (const [label, p, opts] of [
   ["bad signature", pass.replace("disk", "dusk")], ["expired", signed("linux-pass-v1", "a", NOW)],
-  ["too far ahead", signed("linux-pass-v1", "a", NOW + 601)], ["another version", signed("linux-pass-v2")],
+  ["too far ahead", signed("linux-pass-v1", "a", NOW + 606)], ["another version", signed("linux-pass-v2")],
   ["reserved account", signed("linux-pass-v1", "proto")], ["invalid account", signed("linux-pass-v1", "a+b")],
   ["long account", signed("linux-pass-v1", "a".repeat(65))], ["fractional expiry", signed("linux-pass-v1", "a", NOW + 1.5)],
   ["relay token", relay], ["cookie", value], ["invalid JSON", pass, { body: "{" }], ["wrong type", [pass]],
@@ -85,6 +85,16 @@ ok(r.status === 204 && !r.body && r.headers.get("cache-control") === "no-store" 
 ok(value !== relay && value !== pass, "cookie is neither a relay token nor a pass");
 r = await post(signed("linux-pass-v1", "b".repeat(64), NOW + 1));
 ok(r.status === 204 && r.headers.get("set-cookie").endsWith("Max-Age=1"), "a pass with one second left: no extension");
+// This Worker's clock 1 to 5 s behind the site's: a fresh pass and its cookie both work, and neither lives longer.
+for (const behind of [1, 5]) {
+  const early = signed("linux-pass-v1", "a", NOW + 600 + behind), kept = "__Host-sb_linux=" + signed("linux-asset-v1", "a", NOW + 600 + behind);
+  r = await post(early);
+  ok(r.status === 204 && r.headers.get("set-cookie") === kept + "; Path=/; Secure; HttpOnly; SameSite=Strict; Max-Age=600", `clock ${behind} s behind: a fresh pass is exchanged, Max-Age still 600`);
+  r = await request("/linux/assets/xterm-6.0.0/xterm.mjs", { method: "HEAD", headers: { cookie: kept } });
+  ok(r.status === 200, `clock ${behind} s behind: its cookie opens the assets at once`);
+}
+r = await request("/linux/assets/xterm-6.0.0/xterm.mjs", { method: "HEAD", headers: { cookie: "__Host-sb_linux=" + signed("linux-asset-v1", "a", NOW + 606) } });
+ok(r.status === 401, "a cookie 6 s too far ahead: refused");
 
 const X = "/linux/assets/xterm-6.0.0/xterm.mjs", XS = ASSETS["xterm-6.0.0/xterm.mjs"].size;
 // A sibling can set Domain=.sagebrush.space. Only the name/value arrive in Cookie.
