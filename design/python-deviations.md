@@ -305,7 +305,8 @@ matrix.  Sagebrush's are the factors of the matrix, the same as for its C-ordere
 |---|---|---|
 | `p, l, u = lu(np.asfortranarray([[20, 3], [7, 25]])); p @ l @ u` | `[[20, 3], [63, 32.95]]` | `[[20, 3], [7, 25]]`, to rounding |
 
-Ruling: December 22, 2026.  The product is the check.  Pinned by `test/python-deviations.test.ts`.
+Under the standing rule of December 22, 2026 (give the provably right answer where the reference is wrong), without a
+ruling on this item.  The product is the check.  Pinned by `test/python-deviations.test.ts`.
 
 ## NumPy functions that give a wrong value for a numpy.matrix
 
@@ -322,4 +323,5 @@ if it had one dimension.  Sagebrush gives the value the function has for the sam
 | `np.ediff1d(m)` | an empty matrix | `matrix([[1, 1, 1]])` |
 | `np.append(m, m)`, `np.concatenate([m, m], axis=None)` | `ValueError` | `matrix([[1, 2, 3, 4, 1, 2, 3, 4]])` |
 
-Ruling: December 22, 2026.  The check is the value for `np.asarray(m)`.  Pinned by `test/python-deviations.test.ts`.
+Under the standing rule of December 22, 2026 (give the provably right answer where the reference is wrong), without a
+ruling on this item.  The check is the value for `np.asarray(m)`.  Pinned by `test/python-deviations.test.ts`.
