@@ -82,15 +82,15 @@ check(sz('\uFEFF<?xml version="1.0"?>\n<!-- a plot -->\n<svg width="1" height="2
 check(["<svg/>", '<svg width="50%" height="10"/>', '<svg width="10em" height="10"/>', '<svg width="0" height="10"/>', '<svg width="-5" height="10"/>', '<svg viewBox="0 0 0 10"/>', '<svg width="Infinity" height="1"/>',
   '<!DOCTYPE svg [<!ENTITY a "b">]><svg width="1" height="1"/>', '<html><svg width="1" height="1"/></html>', '<svgx width="1" height="1"/>', '<svg width="1" height="1"'].every((t) => svgSize(t) === null), "no size, another unit, a DOCTYPE, another root or an unclosed tag: refused");
 // (a width or height that is there but not a plain length, a character reference or another unit: refused,
-// never sized from the viewBox (astra's SVG-SIZE-1))
+// never sized from the viewBox (the correctness review's SVG-SIZE-1))
 const refs = '<svg xmlns="http://www.w3.org/2000/svg" width="&#57;6" height="&#54;4" viewBox="0 0 1 1"/>';
 check([refs, '<svg width="72pt" height="48pt" viewBox="0 0 1 1"/>', '<svg width="100%" viewBox="0 0 1 1"/>', '<svg height="2em" viewBox="0 0 1 1"/>'].every((t) => svgSize(t) === null), "a width or height not read: refused, not the viewBox's size");
 check(svgDataUrl(refs) === null && pictureSize("image/svg+xml", b64(new TextEncoder().encode(refs))) === null, "so too as a data: URL and as a picture's size");
-// (base64 in its one form only: other pad bits that decode the same are refused, daybreak3's SVG-BASE64-CANON-1)
+// (base64 in its one form only: other pad bits that decode the same are refused, the hardening review's SVG-BASE64-CANON-1)
 const canon1 = "PHN2ZyB3aWR0aD0iMSIgaGVpZ2h0PSIxIi8+Cg==", loose1 = "PHN2ZyB3aWR0aD0iMSIgaGVpZ2h0PSIxIi8+Ch==";
 check(atob(canon1) === atob(loose1) && svgText(canon1) === '<svg width="1" height="1"/>\n' && svgText(loose1) === null && svgText(canon1.slice(0, -2)) === null, "base64 that isn't the one form (pad bits, no padding): refused");
 check(pictureSize("image/svg+xml", loose1) === null && svgDataUrl("data:image/svg+xml;base64," + loose1) === "data:image/svg+xml;base64," + canon1, "so too as a picture's size; a data: URL is read in the one form");
-// (grader's r791 pins: a comment holding ">" before the root; a duplicate width, the first read; the stored form
+// (the test review's r791 pins: a comment holding ">" before the root; a duplicate width, the first read; the stored form
 // lower-case only; base64 at exactly SVG_MAX_BYTES with its padding admitted, one byte over refused)
 check(sz('<!-- a > b --><svg width="10" height="20"/>') === '{"w":10,"h":20}', "a comment with > before the root (V6)");
 check(sz('<svg width="10" width="900" height="5"/>') === '{"w":10,"h":5}', "a duplicate width: the first (V7)");
@@ -101,7 +101,7 @@ check(sz('<svg width="10" width="900" height="5"/>') === '{"w":10,"h":5}', "a du
   const cap = at(SVG_MAX_BYTES), over = at(SVG_MAX_BYTES + 1);
   check(cap.endsWith("=") && svgText(cap) !== null && svgText(over) === null, "exactly SVG_MAX_BYTES with padding: admitted; one byte over: refused (V28)");
 }
-// (base64 that decodes past 2 MB is refused from its length, before anything decodes it: astra's preflight note)
+// (base64 that decodes past 2 MB is refused from its length, before anything decodes it: the correctness review's preflight note)
 {
   const real = globalThis.atob; let calls = 0;
   globalThis.atob = (x) => { calls++; return real(x); };
@@ -146,7 +146,7 @@ check((await prepare(svgFile(notUtf8))) === null, "an SVG file with a byte that 
 check((await prepare(svgFile(new TextEncoder().encode('<svg xmlns="http://www.w3.org/2000/svg" width="9000" height="10"/>')))) === null, "an SVG file past MAX_SIDE: refused");
 check((await prepare(svgFile(new TextEncoder().encode('<svg xmlns="http://www.w3.org/2000/svg" width="8000" height="8000"/>')))) === null, "an SVG file past MAX_PIXELS: refused");
 check((await prepare(svgFile(new TextEncoder().encode(refs)))) === null, "an SVG file whose width is a character reference: refused (SVG-SIZE-1)");
-// (an SVG file past SVG_MAX_BYTES: refused before its bytes are read; at the cap, read and taken: grader's V20)
+// (an SVG file past SVG_MAX_BYTES: refused before its bytes are read; at the cap, read and taken: the test review's V20)
 {
   let reads = 0;
   class Counted extends Blob { arrayBuffer() { reads++; return super.arrayBuffer(); } }

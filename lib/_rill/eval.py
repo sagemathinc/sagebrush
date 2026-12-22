@@ -61,7 +61,7 @@ EMPTY_ARGS = {"[", "outer", "%o%", "list", "library", "require", "array", "setNa
 # .pretty force x first, and with no finite value nothing else: .pretty(NA, n = stop("x")) is NULL, pretty.py)
 CALLBACK_DOTS = {"apply", "lapply", "sapply", "vapply", "eapply", "assign", "get", "get0", "exists", "ls", "sample", "sample.int",
                  "pretty", ".pretty"}
-LAZY_DOTS = {"outer", "rm", "with", "transform", "subset", "det", "aggregate", "plot"} | CALLBACK_DOTS
+LAZY_DOTS = {"outer", "rm", "with", "transform", "subset", "det", "aggregate", "plot", "boxplot"} | CALLBACK_DOTS
 # builtins (closures in R) with formals R forces only where the body reads them, or never: those reach the builtin
 # unevaluated too (eigen(Inf, symmetric = absent) is the matrix's error; eigen's EISPACK is never read)
 LAZY_FORMALS = {"eigen": {"symmetric", "only.values", "EISPACK"}}

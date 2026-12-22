@@ -1,8 +1,8 @@
 # test_matrix_sr_eigen: known divergences from Sage 10.10, NOT in the test
 
-test_matrix_sr_eigen.out is Sage 10.10's output, verbatim (`/scratch/sage-oracle/sage/sage`; the
+test_matrix_sr_eigen.out is Sage 10.10's output, verbatim (the local Sage oracle; the
 bare `sage`, 10.9, has no working Maxima for these). The cases below diverge from it, so they are
-left out of the pin (ruling by @sagebrush-sage2 and @sagebrush-daybreak3 on #781 98448386). They are
+left out of the pin (ruling by the engine review and the hardening review on #781 98448386). They are
 recorded here as follow-ups. None of them is a wrong value.
 
 **Order.** Sage lists the eigenvalues of a matrix over SR in Maxima's order. No simple rule
@@ -39,5 +39,5 @@ The two are the same set for every `x`.
 **Missing.** `charpoly()` of a matrix over SR raises `NotImplementedError` (polynomial rings over SR
 are not available yet). Sage gives `x^2 - 4*x + 3` for `[[2, 1], [1, 2]]`.
 
-Evidence: `/scratch/matlab-tmp/pr781-r2-evidence` (order2, collide, and Sage's and Sagebrush's
+Evidence: a local evidence folder (`pr781-r2-evidence`) (order2, collide, and Sage's and Sagebrush's
 outputs).
