@@ -674,6 +674,905 @@ paretovariate 1.1654821191375553 True True
 weibullvariate 1.4775920127802225 True True
 binomialvariate 24 True True
 True
+# subclasses of int, float, str and bytes as arguments
+0 a5ec417d [True, True] [True]
+  True  True  True
+1 99841352 [True, True] [True]
+  True  True  True
+-1 99841352 [True, True] [True]
+  True  True  True
+5 9e8c0172 [True, True] [True]
+  True  True  True
+-5 9e8c0172 [True, True] [True]
+  True  True  True
+2147483648 c91e972e [True, True] [True]
+  True  True  True
+-2147483648 c91e972e [True, True] [True]
+  True  True  True
+4294967296 93ce31d2 [True, True] [True]
+  True  True  True
+9007199254740993 c985102d [True, True] [True]
+  True  True  True
+2305843009213693950 4b822beb [True, True] [True]
+  True  True  True
+2305843009213693951 f6b3b214 [True, True] [True]
+  True  True  True
+2305843009213693952 91f9514a [True, True] [True]
+  True  True  True
+-2305843009213693951 f6b3b214 [True, True] [True]
+  True  True  True
+18446744073709551615 986be54f [True, True] [True]
+  True  True  True
+18446744073709551616 f3a75f64 [True, True] [True]
+  True  True  True
+-18446744073709551616 f3a75f64 [True, True] [True]
+  True  True  True
+1180591620717411303425 93255d24 [True, True] [True]
+  True  True  True
+-1180591620717411303424 259b36c5 [True, True] [True]
+  True  True  True
+1606938044258990275541962092341162602522202993782792835301379 0ec6536b [True, True] [True]
+  True  True  True
+E <E.A: -5> 1 None 9e8c0172; E <E.A: -5> 2 None 9e8c0172; E <E.A: -5> 3 None 9e8c0172; 
+E <E.B: 1180591620717411303424> 1 None 259b36c5; E <E.B: 1180591620717411303424> 2 None 259b36c5; E <E.B: 1180591620717411303424> 3 None 259b36c5; 
+E <E.C: 7> 1 None f81a91e4; E <E.C: 7> 2 None f81a91e4; E <E.C: 7> 3 None f81a91e4; 
+E <E.D: 2305843009213693951> 1 None f6b3b214; E <E.D: 2305843009213693951> 2 None f6b3b214; E <E.D: 2305843009213693951> 3 None f6b3b214; 
+F <F.A: 1> 1 None 99841352; F <F.A: 1> 2 None 99841352; F <F.A: 1> 3 None 99841352; 
+F <F.B: 36893488147419103232> 1 None 00268ce4; F <F.B: 36893488147419103232> 2 None 00268ce4; F <F.B: 36893488147419103232> 3 None 00268ce4; 
+F <F.A|B: 36893488147419103233> 1 None 577ab3c0; F <F.A|B: 36893488147419103233> 2 None 577ab3c0; F <F.A|B: 36893488147419103233> 3 None 577ab3c0; 
+F <F.B|36893488147419103230: 73786976294838206462> 1 None f8268edc; F <F.B|36893488147419103230: 73786976294838206462> 2 None f8268edc; F <F.B|36893488147419103230: 73786976294838206462> 3 None f8268edc; 
+bool True 1 None 99841352; bool True 2 None 99841352; bool True 3 None 99841352; 
+bool False 1 None a5ec417d; bool False 2 None a5ec417d; bool False 3 None a5ec417d; 
+SF 1.5 1 None efdd2282; SF 1.5 2 None efdd2282; SF 1.5 3 None efdd2282; 
+SF -2.25 1 None d8e400e3; SF -2.25 2 None d8e400e3; SF -2.25 3 None d8e400e3; 
+SF 3.0 1 None 05923b7b; SF 3.0 2 None 05923b7b; SF 3.0 3 None 05923b7b; 
+SF -0.0 1 None a5ec417d; SF -0.0 2 None a5ec417d; SF -0.0 3 None a5ec417d; 
+SF 1e+300 1 None 8cc6ec88; SF 1e+300 2 None 8cc6ec88; SF 1e+300 3 None 8cc6ec88; 
+SF inf 1 None 7879c356; SF inf 2 None 7879c356; SF inf 3 None 7879c356; 
+HF 1.5 1 None 6d1eb180; HF 1.5 2 None 6d1eb180; HF 1.5 3 None 6d1eb180; 
+ST '' 1 None a5ec417d; ST '' 2 None b46254fe; 
+ST 'a' 1 None 13d4ce67; ST 'a' 2 None dc23d998; 
+ST 'héllo' 1 None 481b4e18; ST 'héllo' 2 None 752b899d; 
+BT b'' 1 None a5ec417d; BT b'' 2 None b46254fe; 
+BT b'a\xff' 1 None 655b8981; BT b'a\xff' 2 None ababf78f; 
+BA BA(b'abc') 1 TypeError: unhashable type: 'BA' a5ec417d; BA BA(b'abc') 2 None f41f8506; BA BA(b'abc') 3 TypeError: unhashable type: 'BA' a5ec417d; 
+ST '5' 1 None 1d4b1de5; ST '5' 2 None a60f391e; 
+0.6229016948897019 0.6229016948897019 0.2327882718301838 0.13436424411240122
+getrandbits(0,) | 0 | 0 | 9e8c0172
+getrandbits(40,) | 281848216645 | 394027974809 | f7288fc0
+getrandbits(40,) | 281848216645 | 394027974809 | f7288fc0
+getrandbits(<E.C: 7>,) | 79 | 32 | 8432f64a
+getrandbits(<E.A: -5>,) | ValueError: Cannot convert negative int | ValueError: Cannot convert negative int | 9e8c0172
+getrandbits(<E.B: 1180591620717411303424>,) | OverflowError: Python int too large for C uint64_t | OverflowError: Python int too large for C uint64_t | 9e8c0172
+getrandbits(3.0,) | TypeError: 'SF' object cannot be interpreted as an integer | TypeError: 'SF' object cannot be interpreted as an integer | 9e8c0172
+randbytes(5,) | b'E|v\x9fA' | b'\x99\xc0\xe5\xbd[' | f7288fc0
+randbytes(5,) | b'E|v\x9fA' | b'\x99\xc0\xe5\xbd[' | f7288fc0
+randbytes(<E.C: 7>,) | b'E|v\x9f\xd8dA' | b'\x99\xc0\xe5\xbd\xfb\xc8[' | f7288fc0
+randbytes(<E.A: -5>,) | ValueError: Cannot convert negative int | ValueError: Cannot convert negative int | 9e8c0172
+randrange(9,) | 4 | 5 | f7288fc0
+randrange(9,) | 4 | 5 | f7288fc0
+randrange(<E.C: 7>,) | 4 | 2 | 8432f64a
+randrange(<E.B: 1180591620717411303424>,) | 1103859587130241901295 | 589250926268681369719 | ff8b84ab
+randrange(<E.A: -5>,) | ValueError: empty range for randrange() | ValueError: empty range for randrange() | 9e8c0172
+randrange(3, 90, 7) | 66 | 31 | 8432f64a
+randrange(3, 90, 7) | 66 | 31 | 8432f64a
+randrange(0, 99, 1) | 79 | 32 | 8432f64a
+randrange(<E.A: -5>, <E.C: 7>) | 4 | -1 | 8432f64a
+randrange(5.0,) | TypeError: 'SF' object cannot be interpreted as an integer | TypeError: 'SF' object cannot be interpreted as an integer | 9e8c0172
+randrange(0, 5.0) | TypeError: 'SF' object cannot be interpreted as an integer | TypeError: 'SF' object cannot be interpreted as an integer | 9e8c0172
+randint(1, 6) | 5 | 3 | 8432f64a
+randint(1, 6) | 5 | 3 | 8432f64a
+randint(<E.A: -5>, <E.C: 7>) | 4 | -1 | 8432f64a
+randint(<E.C: 7>, <E.A: -5>) | ValueError: empty range in randint(7, -5) | ValueError: empty range in randint(7, -5) | 9e8c0172
+randint(True, 4) | 3 | 3 | f7288fc0
+randint(1.0, 6) | TypeError: 'SF' object cannot be interpreted as an integer | TypeError: 'SF' object cannot be interpreted as an integer | 9e8c0172
+sample(range(0, 50), 4) | [39, 16, 47, 22] | [44, 47, 41, 33] | 6aa50e35
+sample(range(0, 50), 4) | [39, 16, 47, 22] | [44, 47, 41, 33] | 6aa50e35
+sample(range(0, 50), <E.C: 7>) | [39, 16, 47, 22, 44, 41, 33] | [1, 29, 15, 41, 3, 10, 7] | 96e9a175
+sample(range(0, 50), <E.A: -5>) | ValueError: Sample larger than population or is negative | ValueError: Sample larger than population or is negative | 9e8c0172
+sample(range(0, 50), 3.0) | TypeError: can't multiply sequence by non-int of type 'SF' | TypeError: can't multiply sequence by non-int of type 'SF' | 9e8c0172
+sample(range(0, 50), 4) | [39, 16, 47, 22] | [44, 47, 41, 33] | 6aa50e35
+sample('abc', 4){'counts': [2, 3, 4]} | ['b', 'c', 'c', 'c'] | ['c', 'a', 'c', 'b'] | 0ec463fc
+sample('abc', 4){'counts': [2, 3, 4]} | ['b', 'c', 'c', 'c'] | ['c', 'a', 'c', 'b'] | 0ec463fc
+sample('abc', 3){'counts': [<E.C: 7>, True, <E.C: 7>]} | ['c', 'a', 'c'] | ['a', 'c', 'c'] | d9dea746
+sample('abc', 1){'counts': [2.0, 1, 1]} | TypeError: Counts must be integers | TypeError: Counts must be integers | 9e8c0172
+sample('abcdef', 3) | ['e', 'c', 'f'] | ['f', 'e', 'a'] | 7dde1a76
+sample(b'abcdef', 3) | [101, 99, 102] | [102, 101, 97] | 7dde1a76
+sample(BA(b'abcdef'), 3) | [101, 99, 102] | [102, 101, 97] | 7dde1a76
+choices('abc',){'k': 4} | ['b', 'c', 'c', 'c'] | ['c', 'c', 'a', 'b'] | 37495f39
+choices('abc',){'k': 4} | ['b', 'c', 'c', 'c'] | ['c', 'c', 'a', 'b'] | 37495f39
+choices('abc',){'k': <E.C: 7>} | ['b', 'c', 'c', 'c', 'c', 'c', 'a'] | ['b', 'c', 'b', 'c', 'a', 'b', 'a'] | 14bc3fa8
+choices('abc',){'k': <E.A: -5>} | [] | [] | 9e8c0172
+choices('abc',){'k': 2.0} | TypeError: 'SF' object cannot be interpreted as an integer | TypeError: 'SF' object cannot be interpreted as an integer | 9e8c0172
+choices('abc', [1, 2, <E.C: 7>]){'k': 5} | ['c', 'c', 'c', 'c', 'c'] | ['c', 'a', 'c', 'c', 'c'] | af649db0
+choices('abc', [1, 2, 3]){'k': 5} | ['c', 'c', 'c', 'c', 'c'] | ['c', 'a', 'b', 'c', 'c'] | af649db0
+choices('abc', [0.5, 1.5, 2]){'k': 5} | ['c', 'c', 'c', 'c', 'c'] | ['c', 'a', 'b', 'c', 'c'] | af649db0
+choices('abc',){'cum_weights': [0.5, <E.C: 7>, 9], 'k': 5} | ['b', 'b', 'c', 'c', 'b'] | ['c', 'a', 'b', 'c', 'b'] | af649db0
+choices('abc', 3) | TypeError: The number of choices must be a keyword argument: k=3 | TypeError: The number of choices must be a keyword argument: k=3 | 9e8c0172
+choices('abc', <E.C: 7>) | TypeError: The number of choices must be a keyword argument: k=<E.C: 7> | TypeError: The number of choices must be a keyword argument: k=<E.C: 7> | 9e8c0172
+choices('abc', 3) | TypeError: The number of choices must be a keyword argument: k=3 | TypeError: The number of choices must be a keyword argument: k=3 | 9e8c0172
+choices('abc', 3.0) | TypeError: 'SF' object is not iterable | TypeError: 'SF' object is not iterable | 9e8c0172
+choice('abc',) | 'c' | 'b' | 8432f64a
+choice(b'abc',) | 99 | 98 | 8432f64a
+choice(BA(b'abc'),) | 99 | 98 | 8432f64a
+binomialvariate(100, 0.4) | 42 | 50 | af649db0
+binomialvariate(100, 0.4) | 42 | 50 | af649db0
+binomialvariate(<E.C: 7>, 0.4) | 6 | 4 | f288ccbc
+binomialvariate(<E.A: -5>, 0.4) | ValueError: n must be non-negative | ValueError: n must be non-negative | 9e8c0172
+binomialvariate(9, 1) | 9 | 9 | 9e8c0172
+binomialvariate(9, <E.A: -5>) | ValueError: p must be in the range 0.0 <= p <= 1.0 | ValueError: p must be in the range 0.0 <= p <= 1.0 | 9e8c0172
+binomialvariate(9.0, 0.4) | 6 | 4 | f288ccbc
+uniform (1.5, 9) [True, True, True] 6.1717627116727645 float True
+triangular (1, 9.5, 3) [True, True, True] 4.935497687880533 float True
+gauss (1, 2.5) [True, True, True] -1.9471043780766792 float True
+normalvariate (1, 2.5) [True, True, True] 3.04135018167799 float True
+lognormvariate (1, 0.5) [True, True, True] 4.08887567565325 float True
+expovariate (2,) [True, True, True] 0.4876246846321968 float True
+vonmisesvariate (1, 4) [True, True, True] 1.710121526878439 float True
+gammavariate (2.5, 3) [True, True, True] 9.639260772143954 float True
+gammavariate (0.5, 3) [True, True, True] 0.0035377978434038768 float True
+gammavariate (1, 3) [True, True, True] 2.925748107793181 float True
+betavariate (2, 3.5) [True, True, True] 0.3049892696128755 float True
+paretovariate (3,) [True, True, True] 1.3841456956636897 float True
+weibullvariate (2, 1.5) [True, True, True] 1.9668615076077267 float True
+None True None True
+# choices: k past a C ssize_t, and random() below 0
+choices('abc',){'k': 9223372036854775808} | OverflowError: Python int too large to convert to C ssize_t | OverflowError: Python int too large to convert to C ssize_t | 9e8c0172
+choices('abc',){'k': 1180591620717411303424} | OverflowError: Python int too large to convert to C ssize_t | OverflowError: Python int too large to convert to C ssize_t | 9e8c0172
+choices('abc',){'k': -9223372036854775809} | OverflowError: Python int too large to convert to C ssize_t | OverflowError: Python int too large to convert to C ssize_t | 9e8c0172
+choices('abc',){'k': -1180591620717411303424} | OverflowError: Python int too large to convert to C ssize_t | OverflowError: Python int too large to convert to C ssize_t | 9e8c0172
+choices('abc',){'k': -9223372036854775808} | [] | [] | 9e8c0172
+choices('abc',){'k': -1} | [] | [] | 9e8c0172
+choices('abc',){'k': Index(2)} | ['b', 'c'] | ['c', 'c'] | 111c7cd4
+choices('abc',){'k': Index(1180591620717411303424)} | OverflowError: Python int too large to convert to C ssize_t | OverflowError: Python int too large to convert to C ssize_t | 9e8c0172
+choices('abc',){'k': '3'} | TypeError: 'str' object cannot be interpreted as an integer | TypeError: 'str' object cannot be interpreted as an integer | 9e8c0172
+choices('abc', [1, 2, 3]){'k': 9223372036854775808} | OverflowError: Python int too large to convert to C ssize_t | OverflowError: Python int too large to convert to C ssize_t | 9e8c0172
+choices('abc', [1, 2, 3]){'k': 1180591620717411303424} | OverflowError: Python int too large to convert to C ssize_t | OverflowError: Python int too large to convert to C ssize_t | 9e8c0172
+choices('abc', [1, 2, 3]){'k': -9223372036854775809} | OverflowError: Python int too large to convert to C ssize_t | OverflowError: Python int too large to convert to C ssize_t | 9e8c0172
+choices('abc', [1, 2, 3]){'k': -1180591620717411303424} | OverflowError: Python int too large to convert to C ssize_t | OverflowError: Python int too large to convert to C ssize_t | 9e8c0172
+choices('abc', [1, 2, 3]){'k': -9223372036854775808} | [] | [] | 9e8c0172
+choices('abc', [1, 2, 3]){'k': -1} | [] | [] | 9e8c0172
+choices('abc', [1, 2, 3]){'k': Index(2)} | ['c', 'c'] | ['c', 'c'] | 111c7cd4
+choices('abc', [1, 2, 3]){'k': Index(1180591620717411303424)} | OverflowError: Python int too large to convert to C ssize_t | OverflowError: Python int too large to convert to C ssize_t | 9e8c0172
+choices('abc', [1, 2, 3]){'k': '3'} | TypeError: 'str' object cannot be interpreted as an integer | TypeError: 'str' object cannot be interpreted as an integer | 9e8c0172
+choices('abc', [0, 0, 0]){'k': 1180591620717411303424} | ValueError: Total of weights must be greater than zero | ValueError: Total of weights must be greater than zero | 9e8c0172
+choices((),){'k': 1180591620717411303424} | OverflowError: Python int too large to convert to C ssize_t | OverflowError: Python int too large to convert to C ssize_t | 9e8c0172
+choices(5,){'k': 1180591620717411303424} | TypeError: object of type 'int' has no len() | TypeError: object of type 'int' has no len() | 9e8c0172
+['e', 'e'] ['a', 'a'] -0.3
+['e', 'e'] ['e', 'e'] ['a', 'f'] ['a', 'f']
+# draws at the edges: a generator that gives these in turn
+gammavariate (2.0, 1.0) (0.0, 1e-08, 1e-07, 0.9999999999999999, 0.9999999, 0.99999995, 0.3, 0.6, 0.5, 0.5) 1.2262485295850871 left 2
+gammavariate (2.0, 1.0) (1.1e-07, 0.5, 0.4, 0.5, 0.5) 1.5825726640713356 left 1
+gammavariate (0.5, 1.0) (1.1102230246251565e-16, 0.0, 0.5, 0.5) 1.727744988603609e-32 left 2
+betavariate (0.001, 2.0) (0.0, 0.0, 0.5) 0.0 left 1
+binomialvariate (9, 0.3) (0.0, 0.3, 0.0, 0.6, 0.0, 1e-09) 2 left 0
+binomialvariate (9, 0.3) (0.9999999999999999, 0.01, 0.01, 0.01) 1 left 2
+binomialvariate (100, 0.4) (0.0, 0.3, 0.5, 0.5) 37 left 1
+binomialvariate (100, 0.4) (1.1102230246251565e-16, 0.9999999999999999, 0.5, 0.5, 0.5) 40 left 1
+binomialvariate (100, 0.4) (0.07, 0.8, 0.5, 0.5, 0.5, 0.5) 40 left 2
+binomialvariate (25, 0.4) (0.0695, 0.348354361608802, 0.5, 0.5, 0.5, 0.5) 6 left 4
+binomialvariate (25, 0.4) (0.0695, 0.34835436360880206, 0.5, 0.5, 0.5, 0.5) 6 left 4
+binomialvariate (100, 0.1) (0.0695, 0.4394507999153318, 0.5, 0.5, 0.5, 0.5) 5 left 4
+binomialvariate (100, 0.1) (0.0695, 0.43945080191533187, 0.5, 0.5, 0.5, 0.5) 5 left 4
+binomialvariate (100, 0.4) (0.0695, 0.6099091579272157, 0.5, 0.5, 0.5, 0.5) 31 left 4
+binomialvariate (100, 0.4) (0.0695, 0.6099091599272156, 0.5, 0.5, 0.5, 0.5) 31 left 4
+binomialvariate (1000000, 0.3) (0.0695, 0.9163809992019156, 0.5, 0.5, 0.5, 0.5) 299145 left 4
+binomialvariate (1000000, 0.3) (0.0695, 0.9163810012019156, 0.5, 0.5, 0.5, 0.5) 299145 left 4
+binomialvariate (25, 0.4) (0.07, 0.348354361608802, 0.5, 0.5, 0.5, 0.5) 6 left 4
+binomialvariate (25, 0.4) (0.07, 0.34835436360880206, 0.5, 0.5, 0.5, 0.5) 6 left 4
+binomialvariate (100, 0.1) (0.07, 0.4394507999153318, 0.5, 0.5, 0.5, 0.5) 5 left 4
+binomialvariate (100, 0.1) (0.07, 0.43945080191533187, 0.5, 0.5, 0.5, 0.5) 5 left 4
+binomialvariate (100, 0.4) (0.07, 0.6099091579272157, 0.5, 0.5, 0.5, 0.5) 31 left 4
+binomialvariate (100, 0.4) (0.07, 0.6099091599272156, 0.5, 0.5, 0.5, 0.5) 31 left 4
+binomialvariate (1000000, 0.3) (0.07, 0.9163809992019156, 0.5, 0.5, 0.5, 0.5) 299148 left 4
+binomialvariate (1000000, 0.3) (0.07, 0.9163810012019156, 0.5, 0.5, 0.5, 0.5) 299148 left 4
+binomialvariate (25, 0.4) (0.0705, 0.348354361608802, 0.5, 0.5, 0.5, 0.5) 6 left 4
+binomialvariate (25, 0.4) (0.0705, 0.34835436360880206, 0.5, 0.5, 0.5, 0.5) 6 left 4
+binomialvariate (100, 0.1) (0.0705, 0.4394507999153318, 0.5, 0.5, 0.5, 0.5) 5 left 4
+binomialvariate (100, 0.1) (0.0705, 0.43945080191533187, 0.5, 0.5, 0.5, 0.5) 5 left 4
+binomialvariate (100, 0.4) (0.0705, 0.6099091579272157, 0.5, 0.5, 0.5, 0.5) 31 left 4
+binomialvariate (100, 0.4) (0.0705, 0.6099091599272156, 0.5, 0.5, 0.5, 0.5) 31 left 4
+binomialvariate (1000000, 0.3) (0.0705, 0.9163809992019156, 0.5, 0.5, 0.5, 0.5) 299152 left 4
+binomialvariate (1000000, 0.3) (0.0705, 0.9163810012019156, 0.5, 0.5, 0.5, 0.5) 299152 left 4
+binomialvariate (25, 0.4) (0.0725, 0.348354361608802, 0.5, 0.5, 0.5, 0.5) 6 left 4
+binomialvariate (25, 0.4) (0.0725, 0.34835436360880206, 0.5, 0.5, 0.5, 0.5) 6 left 4
+binomialvariate (100, 0.1) (0.0725, 0.4394507999153318, 0.5, 0.5, 0.5, 0.5) 5 left 4
+binomialvariate (100, 0.1) (0.0725, 0.43945080191533187, 0.5, 0.5, 0.5, 0.5) 5 left 4
+binomialvariate (100, 0.4) (0.0725, 0.6099091579272157, 0.5, 0.5, 0.5, 0.5) 31 left 4
+binomialvariate (100, 0.4) (0.0725, 0.6099091599272156, 0.5, 0.5, 0.5, 0.5) 31 left 4
+binomialvariate (1000000, 0.3) (0.0725, 0.9163809992019156, 0.5, 0.5, 0.5, 0.5) 299165 left 4
+binomialvariate (1000000, 0.3) (0.0725, 0.9163810012019156, 0.5, 0.5, 0.5, 0.5) 299165 left 4
+binomialvariate (25, 0.4) (0.0745, 0.348354361608802, 0.5, 0.5, 0.5, 0.5) 6 left 4
+binomialvariate (25, 0.4) (0.0745, 0.34835436360880206, 0.5, 0.5, 0.5, 0.5) 6 left 4
+binomialvariate (100, 0.1) (0.0745, 0.4394507999153318, 0.5, 0.5, 0.5, 0.5) 5 left 4
+binomialvariate (100, 0.1) (0.0745, 0.43945080191533187, 0.5, 0.5, 0.5, 0.5) 5 left 4
+binomialvariate (100, 0.4) (0.0745, 0.6099091579272157, 0.5, 0.5, 0.5, 0.5) 31 left 4
+binomialvariate (100, 0.4) (0.0745, 0.6099091599272156, 0.5, 0.5, 0.5, 0.5) 31 left 4
+binomialvariate (1000000, 0.3) (0.0745, 0.9163809992019156, 0.5, 0.5, 0.5, 0.5) 299178 left 4
+binomialvariate (1000000, 0.3) (0.0745, 0.9163810012019156, 0.5, 0.5, 0.5, 0.5) 299178 left 4
+binomialvariate (25, 0.4) (0.0755, 0.348354361608802, 0.5, 0.5, 0.5, 0.5) 6 left 4
+binomialvariate (25, 0.4) (0.0755, 0.34835436360880206, 0.5, 0.5, 0.5, 0.5) 6 left 4
+binomialvariate (100, 0.1) (0.0755, 0.4394507999153318, 0.5, 0.5, 0.5, 0.5) 5 left 4
+binomialvariate (100, 0.1) (0.0755, 0.43945080191533187, 0.5, 0.5, 0.5, 0.5) 5 left 4
+binomialvariate (100, 0.4) (0.0755, 0.6099091579272157, 0.5, 0.5, 0.5, 0.5) 31 left 4
+binomialvariate (100, 0.4) (0.0755, 0.6099091599272156, 0.5, 0.5, 0.5, 0.5) 31 left 4
+binomialvariate (1000000, 0.3) (0.0755, 0.9163809992019156, 0.5, 0.5, 0.5, 0.5) 299185 left 4
+binomialvariate (1000000, 0.3) (0.0755, 0.9163810012019156, 0.5, 0.5, 0.5, 0.5) 299185 left 4
+binomialvariate (25, 0.4) (0.9245, 0.348354361608802, 0.5, 0.5, 0.5, 0.5) 14 left 4
+binomialvariate (25, 0.4) (0.9245, 0.34835436360880206, 0.5, 0.5, 0.5, 0.5) 14 left 4
+binomialvariate (100, 0.1) (0.9245, 0.4394507999153318, 0.5, 0.5, 0.5, 0.5) 15 left 4
+binomialvariate (100, 0.1) (0.9245, 0.43945080191533187, 0.5, 0.5, 0.5, 0.5) 15 left 4
+binomialvariate (100, 0.4) (0.9245, 0.6099091579272157, 0.5, 0.5, 0.5, 0.5) 49 left 4
+binomialvariate (100, 0.4) (0.9245, 0.6099091599272156, 0.5, 0.5, 0.5, 0.5) 49 left 4
+binomialvariate (1000000, 0.3) (0.9245, 0.9163809992019156, 0.5, 0.5, 0.5, 0.5) 300815 left 4
+binomialvariate (1000000, 0.3) (0.9245, 0.9163810012019156, 0.5, 0.5, 0.5, 0.5) 300815 left 4
+binomialvariate (25, 0.4) (0.9255, 0.348354361608802, 0.5, 0.5, 0.5, 0.5) 14 left 4
+binomialvariate (25, 0.4) (0.9255, 0.34835436360880206, 0.5, 0.5, 0.5, 0.5) 14 left 4
+binomialvariate (100, 0.1) (0.9255, 0.4394507999153318, 0.5, 0.5, 0.5, 0.5) 15 left 4
+binomialvariate (100, 0.1) (0.9255, 0.43945080191533187, 0.5, 0.5, 0.5, 0.5) 15 left 4
+binomialvariate (100, 0.4) (0.9255, 0.6099091579272157, 0.5, 0.5, 0.5, 0.5) 49 left 4
+binomialvariate (100, 0.4) (0.9255, 0.6099091599272156, 0.5, 0.5, 0.5, 0.5) 49 left 4
+binomialvariate (1000000, 0.3) (0.9255, 0.9163809992019156, 0.5, 0.5, 0.5, 0.5) 300822 left 4
+binomialvariate (1000000, 0.3) (0.9255, 0.9163810012019156, 0.5, 0.5, 0.5, 0.5) 300822 left 4
+binomialvariate (25, 0.4) (0.9275, 0.348354361608802, 0.5, 0.5, 0.5, 0.5) 14 left 4
+binomialvariate (25, 0.4) (0.9275, 0.34835436360880206, 0.5, 0.5, 0.5, 0.5) 14 left 4
+binomialvariate (100, 0.1) (0.9275, 0.4394507999153318, 0.5, 0.5, 0.5, 0.5) 15 left 4
+binomialvariate (100, 0.1) (0.9275, 0.43945080191533187, 0.5, 0.5, 0.5, 0.5) 15 left 4
+binomialvariate (100, 0.4) (0.9275, 0.6099091579272157, 0.5, 0.5, 0.5, 0.5) 49 left 4
+binomialvariate (100, 0.4) (0.9275, 0.6099091599272156, 0.5, 0.5, 0.5, 0.5) 49 left 4
+binomialvariate (1000000, 0.3) (0.9275, 0.9163809992019156, 0.5, 0.5, 0.5, 0.5) 300835 left 4
+binomialvariate (1000000, 0.3) (0.9275, 0.9163810012019156, 0.5, 0.5, 0.5, 0.5) 300835 left 4
+binomialvariate (25, 0.4) (0.9295, 0.348354361608802, 0.5, 0.5, 0.5, 0.5) 14 left 4
+binomialvariate (25, 0.4) (0.9295, 0.34835436360880206, 0.5, 0.5, 0.5, 0.5) 14 left 4
+binomialvariate (100, 0.1) (0.9295, 0.4394507999153318, 0.5, 0.5, 0.5, 0.5) 15 left 4
+binomialvariate (100, 0.1) (0.9295, 0.43945080191533187, 0.5, 0.5, 0.5, 0.5) 15 left 4
+binomialvariate (100, 0.4) (0.9295, 0.6099091579272157, 0.5, 0.5, 0.5, 0.5) 49 left 4
+binomialvariate (100, 0.4) (0.9295, 0.6099091599272156, 0.5, 0.5, 0.5, 0.5) 49 left 4
+binomialvariate (1000000, 0.3) (0.9295, 0.9163809992019156, 0.5, 0.5, 0.5, 0.5) 300848 left 4
+binomialvariate (1000000, 0.3) (0.9295, 0.9163810012019156, 0.5, 0.5, 0.5, 0.5) 300848 left 4
+binomialvariate (25, 0.4) (0.9305, 0.348354361608802, 0.5, 0.5, 0.5, 0.5) 14 left 4
+binomialvariate (25, 0.4) (0.9305, 0.34835436360880206, 0.5, 0.5, 0.5, 0.5) 14 left 4
+binomialvariate (100, 0.1) (0.9305, 0.4394507999153318, 0.5, 0.5, 0.5, 0.5) 15 left 4
+binomialvariate (100, 0.1) (0.9305, 0.43945080191533187, 0.5, 0.5, 0.5, 0.5) 15 left 4
+binomialvariate (100, 0.4) (0.9305, 0.6099091579272157, 0.5, 0.5, 0.5, 0.5) 49 left 4
+binomialvariate (100, 0.4) (0.9305, 0.6099091599272156, 0.5, 0.5, 0.5, 0.5) 49 left 4
+binomialvariate (1000000, 0.3) (0.9305, 0.9163809992019156, 0.5, 0.5, 0.5, 0.5) 300855 left 4
+binomialvariate (1000000, 0.3) (0.9305, 0.9163810012019156, 0.5, 0.5, 0.5, 0.5) 300855 left 4
+randrange (6755399441055744,) (0.75, 0.5, 0.25) 4503599627370496 left 1
+randrange (6755399441055744,) (0.9999999999999999, 0.7499999999999999, 0.25) 6755399441055743 left 1
+randrange (6755399441055744,) (0.9, 0.8, 0.1) 900719925474099 left 0
+randrange (10,) (0.9999999999999999, 0.5, 0.25) 6 left 1
+sample (range(0, 6755399441055744), 2) (0.75, 0.75, 0.1, 0.1, 0.2, 0.3) [900719925474099, 1801439850948198] left 1
+normalvariate () (1.1102230246251565e-16, 0.9999999999999999, 0.5, 0.5) 0.0 left 0
+vonmisesvariate (1, 1e-06) (0.25, 0.5, 0.5, 0.5) 1.5707963267948966 left 3
+vonmisesvariate (1, 2) (0.0, 0.5, 0.75) 1.0 left 0
+triangular (1, 5, 2) (0.25, 0.5) 2.0 left 1
+choices ('abc', [1, 2, 3]) (0.9999999999999999, 0.5) ['c'] left 1
+0x1.fffffffffffffp-1 9007199254740991 255 511 1 b'\xff\xff\xff'
+0x0.0p+0 0 0 0 0 b'\x00\x00\x00'
+0x1.23456789abcd8p-4 640511947003803 18 36 0 b'\x124V'
+0x1.0000000000000p-53 1 0 0 0 b'\x00\x00\x00'
+# __class__ and __bases__
+random.Random -> random.Random | 'random.Random'
+random.Random -> _random.Random | TypeError: __class__ assignment: '_random.Random' deallocator differs from 'Random'
+random.Random -> random.SystemRandom | 'random.SystemRandom'
+random.Random -> __main__.P1 | '__main__.P1'
+random.Random -> __main__.P2 | '__main__.P2'
+random.Random -> __main__.P3 | '__main__.P3'
+random.Random -> __main__.X1 | TypeError: __class__ assignment: 'X1' object layout differs from 'Random'
+random.Random -> __main__.X2 | TypeError: __class__ assignment: 'X2' object layout differs from 'Random'
+random.Random -> __main__.Y1 | TypeError: __class__ assignment: 'Y1' object layout differs from 'Random'
+random.Random -> __main__.N1 | '__main__.N1'
+random.Random -> __main__.C1 | '__main__.C1'
+random.Random -> __main__.C2 | '__main__.C2'
+random.Random -> __main__.CN1 | TypeError: __class__ assignment: 'CN1' object layout differs from 'Random'
+random.Random -> __main__.CN2 | TypeError: __class__ assignment: 'CN2' object layout differs from 'Random'
+random.Random -> __main__.CX | TypeError: __class__ assignment: 'CX' object layout differs from 'Random'
+random.Random -> __main__.Plain | TypeError: __class__ assignment: 'Plain' object layout differs from 'Random'
+random.Random -> __main__.Dict | TypeError: __class__ assignment: 'Dict' object layout differs from 'Random'
+random.Random -> __main__.Int | TypeError: __class__ assignment: 'Int' object layout differs from 'Random'
+random.Random -> __main__.Err | TypeError: __class__ assignment: 'Err' object layout differs from 'Random'
+random.Random -> builtins.object | TypeError: __class__ assignment only supported for mutable types or ModuleType subclasses
+random.Random -> builtins.dict | TypeError: __class__ assignment only supported for mutable types or ModuleType subclasses
+random.Random -> builtins.int | TypeError: __class__ assignment only supported for mutable types or ModuleType subclasses
+random.Random -> builtins.type | TypeError: __class__ assignment only supported for mutable types or ModuleType subclasses
+random.Random -> builtins.module | TypeError: __class__ assignment only supported for mutable types or ModuleType subclasses
+random.Random -> 5 | TypeError: __class__ must be set to a class, not 'int' object
+random.Random -> None | TypeError: __class__ must be set to a class, not 'NoneType' object
+_random.Random -> random.Random | TypeError: __class__ assignment: 'Random' deallocator differs from '_random.Random'
+_random.Random -> _random.Random | '_random.Random'
+_random.Random -> random.SystemRandom | TypeError: __class__ assignment: 'SystemRandom' deallocator differs from '_random.Random'
+_random.Random -> __main__.P1 | TypeError: __class__ assignment: 'P1' deallocator differs from '_random.Random'
+_random.Random -> __main__.P2 | TypeError: __class__ assignment: 'P2' deallocator differs from '_random.Random'
+_random.Random -> __main__.P3 | TypeError: __class__ assignment: 'P3' deallocator differs from '_random.Random'
+_random.Random -> __main__.X1 | TypeError: __class__ assignment: 'X1' deallocator differs from '_random.Random'
+_random.Random -> __main__.X2 | TypeError: __class__ assignment: 'X2' deallocator differs from '_random.Random'
+_random.Random -> __main__.Y1 | TypeError: __class__ assignment: 'Y1' deallocator differs from '_random.Random'
+_random.Random -> __main__.N1 | TypeError: __class__ assignment: 'N1' deallocator differs from '_random.Random'
+_random.Random -> __main__.C1 | TypeError: __class__ assignment: 'C1' deallocator differs from '_random.Random'
+_random.Random -> __main__.C2 | TypeError: __class__ assignment: 'C2' deallocator differs from '_random.Random'
+_random.Random -> __main__.CN1 | TypeError: __class__ assignment: 'CN1' deallocator differs from '_random.Random'
+_random.Random -> __main__.CN2 | TypeError: __class__ assignment: 'CN2' deallocator differs from '_random.Random'
+_random.Random -> __main__.CX | TypeError: __class__ assignment: 'CX' deallocator differs from '_random.Random'
+_random.Random -> __main__.Plain | TypeError: __class__ assignment: 'Plain' deallocator differs from '_random.Random'
+_random.Random -> __main__.Dict | TypeError: __class__ assignment: 'Dict' deallocator differs from '_random.Random'
+_random.Random -> __main__.Int | TypeError: __class__ assignment: 'Int' deallocator differs from '_random.Random'
+_random.Random -> __main__.Err | TypeError: __class__ assignment: 'Err' deallocator differs from '_random.Random'
+_random.Random -> builtins.object | TypeError: __class__ assignment only supported for mutable types or ModuleType subclasses
+_random.Random -> builtins.dict | TypeError: __class__ assignment only supported for mutable types or ModuleType subclasses
+_random.Random -> builtins.int | TypeError: __class__ assignment only supported for mutable types or ModuleType subclasses
+_random.Random -> builtins.type | TypeError: __class__ assignment only supported for mutable types or ModuleType subclasses
+_random.Random -> builtins.module | TypeError: __class__ assignment only supported for mutable types or ModuleType subclasses
+_random.Random -> 5 | TypeError: __class__ must be set to a class, not 'int' object
+_random.Random -> None | TypeError: __class__ must be set to a class, not 'NoneType' object
+random.SystemRandom -> random.Random | 'random.Random'
+random.SystemRandom -> _random.Random | TypeError: __class__ assignment: '_random.Random' deallocator differs from 'SystemRandom'
+random.SystemRandom -> random.SystemRandom | 'random.SystemRandom'
+random.SystemRandom -> __main__.P1 | '__main__.P1'
+random.SystemRandom -> __main__.P2 | '__main__.P2'
+random.SystemRandom -> __main__.P3 | '__main__.P3'
+random.SystemRandom -> __main__.X1 | TypeError: __class__ assignment: 'X1' object layout differs from 'SystemRandom'
+random.SystemRandom -> __main__.X2 | TypeError: __class__ assignment: 'X2' object layout differs from 'SystemRandom'
+random.SystemRandom -> __main__.Y1 | TypeError: __class__ assignment: 'Y1' object layout differs from 'SystemRandom'
+random.SystemRandom -> __main__.N1 | '__main__.N1'
+random.SystemRandom -> __main__.C1 | '__main__.C1'
+random.SystemRandom -> __main__.C2 | '__main__.C2'
+random.SystemRandom -> __main__.CN1 | TypeError: __class__ assignment: 'CN1' object layout differs from 'SystemRandom'
+random.SystemRandom -> __main__.CN2 | TypeError: __class__ assignment: 'CN2' object layout differs from 'SystemRandom'
+random.SystemRandom -> __main__.CX | TypeError: __class__ assignment: 'CX' object layout differs from 'SystemRandom'
+random.SystemRandom -> __main__.Plain | TypeError: __class__ assignment: 'Plain' object layout differs from 'SystemRandom'
+random.SystemRandom -> __main__.Dict | TypeError: __class__ assignment: 'Dict' object layout differs from 'SystemRandom'
+random.SystemRandom -> __main__.Int | TypeError: __class__ assignment: 'Int' object layout differs from 'SystemRandom'
+random.SystemRandom -> __main__.Err | TypeError: __class__ assignment: 'Err' object layout differs from 'SystemRandom'
+random.SystemRandom -> builtins.object | TypeError: __class__ assignment only supported for mutable types or ModuleType subclasses
+random.SystemRandom -> builtins.dict | TypeError: __class__ assignment only supported for mutable types or ModuleType subclasses
+random.SystemRandom -> builtins.int | TypeError: __class__ assignment only supported for mutable types or ModuleType subclasses
+random.SystemRandom -> builtins.type | TypeError: __class__ assignment only supported for mutable types or ModuleType subclasses
+random.SystemRandom -> builtins.module | TypeError: __class__ assignment only supported for mutable types or ModuleType subclasses
+random.SystemRandom -> 5 | TypeError: __class__ must be set to a class, not 'int' object
+random.SystemRandom -> None | TypeError: __class__ must be set to a class, not 'NoneType' object
+__main__.P1 -> random.Random | 'random.Random'
+__main__.P1 -> _random.Random | TypeError: __class__ assignment: '_random.Random' deallocator differs from 'P1'
+__main__.P1 -> random.SystemRandom | 'random.SystemRandom'
+__main__.P1 -> __main__.P1 | '__main__.P1'
+__main__.P1 -> __main__.P2 | '__main__.P2'
+__main__.P1 -> __main__.P3 | '__main__.P3'
+__main__.P1 -> __main__.X1 | TypeError: __class__ assignment: 'X1' object layout differs from 'P1'
+__main__.P1 -> __main__.X2 | TypeError: __class__ assignment: 'X2' object layout differs from 'P1'
+__main__.P1 -> __main__.Y1 | TypeError: __class__ assignment: 'Y1' object layout differs from 'P1'
+__main__.P1 -> __main__.N1 | '__main__.N1'
+__main__.P1 -> __main__.C1 | '__main__.C1'
+__main__.P1 -> __main__.C2 | '__main__.C2'
+__main__.P1 -> __main__.CN1 | TypeError: __class__ assignment: 'CN1' object layout differs from 'P1'
+__main__.P1 -> __main__.CN2 | TypeError: __class__ assignment: 'CN2' object layout differs from 'P1'
+__main__.P1 -> __main__.CX | TypeError: __class__ assignment: 'CX' object layout differs from 'P1'
+__main__.P1 -> __main__.Plain | TypeError: __class__ assignment: 'Plain' object layout differs from 'P1'
+__main__.P1 -> __main__.Dict | TypeError: __class__ assignment: 'Dict' object layout differs from 'P1'
+__main__.P1 -> __main__.Int | TypeError: __class__ assignment: 'Int' object layout differs from 'P1'
+__main__.P1 -> __main__.Err | TypeError: __class__ assignment: 'Err' object layout differs from 'P1'
+__main__.P1 -> builtins.object | TypeError: __class__ assignment only supported for mutable types or ModuleType subclasses
+__main__.P1 -> builtins.dict | TypeError: __class__ assignment only supported for mutable types or ModuleType subclasses
+__main__.P1 -> builtins.int | TypeError: __class__ assignment only supported for mutable types or ModuleType subclasses
+__main__.P1 -> builtins.type | TypeError: __class__ assignment only supported for mutable types or ModuleType subclasses
+__main__.P1 -> builtins.module | TypeError: __class__ assignment only supported for mutable types or ModuleType subclasses
+__main__.P1 -> 5 | TypeError: __class__ must be set to a class, not 'int' object
+__main__.P1 -> None | TypeError: __class__ must be set to a class, not 'NoneType' object
+__main__.P2 -> random.Random | 'random.Random'
+__main__.P2 -> _random.Random | TypeError: __class__ assignment: '_random.Random' deallocator differs from 'P2'
+__main__.P2 -> random.SystemRandom | 'random.SystemRandom'
+__main__.P2 -> __main__.P1 | '__main__.P1'
+__main__.P2 -> __main__.P2 | '__main__.P2'
+__main__.P2 -> __main__.P3 | '__main__.P3'
+__main__.P2 -> __main__.X1 | TypeError: __class__ assignment: 'X1' object layout differs from 'P2'
+__main__.P2 -> __main__.X2 | TypeError: __class__ assignment: 'X2' object layout differs from 'P2'
+__main__.P2 -> __main__.Y1 | TypeError: __class__ assignment: 'Y1' object layout differs from 'P2'
+__main__.P2 -> __main__.N1 | '__main__.N1'
+__main__.P2 -> __main__.C1 | '__main__.C1'
+__main__.P2 -> __main__.C2 | '__main__.C2'
+__main__.P2 -> __main__.CN1 | TypeError: __class__ assignment: 'CN1' object layout differs from 'P2'
+__main__.P2 -> __main__.CN2 | TypeError: __class__ assignment: 'CN2' object layout differs from 'P2'
+__main__.P2 -> __main__.CX | TypeError: __class__ assignment: 'CX' object layout differs from 'P2'
+__main__.P2 -> __main__.Plain | TypeError: __class__ assignment: 'Plain' object layout differs from 'P2'
+__main__.P2 -> __main__.Dict | TypeError: __class__ assignment: 'Dict' object layout differs from 'P2'
+__main__.P2 -> __main__.Int | TypeError: __class__ assignment: 'Int' object layout differs from 'P2'
+__main__.P2 -> __main__.Err | TypeError: __class__ assignment: 'Err' object layout differs from 'P2'
+__main__.P2 -> builtins.object | TypeError: __class__ assignment only supported for mutable types or ModuleType subclasses
+__main__.P2 -> builtins.dict | TypeError: __class__ assignment only supported for mutable types or ModuleType subclasses
+__main__.P2 -> builtins.int | TypeError: __class__ assignment only supported for mutable types or ModuleType subclasses
+__main__.P2 -> builtins.type | TypeError: __class__ assignment only supported for mutable types or ModuleType subclasses
+__main__.P2 -> builtins.module | TypeError: __class__ assignment only supported for mutable types or ModuleType subclasses
+__main__.P2 -> 5 | TypeError: __class__ must be set to a class, not 'int' object
+__main__.P2 -> None | TypeError: __class__ must be set to a class, not 'NoneType' object
+__main__.P3 -> random.Random | 'random.Random'
+__main__.P3 -> _random.Random | TypeError: __class__ assignment: '_random.Random' deallocator differs from 'P3'
+__main__.P3 -> random.SystemRandom | 'random.SystemRandom'
+__main__.P3 -> __main__.P1 | '__main__.P1'
+__main__.P3 -> __main__.P2 | '__main__.P2'
+__main__.P3 -> __main__.P3 | '__main__.P3'
+__main__.P3 -> __main__.X1 | TypeError: __class__ assignment: 'X1' object layout differs from 'P3'
+__main__.P3 -> __main__.X2 | TypeError: __class__ assignment: 'X2' object layout differs from 'P3'
+__main__.P3 -> __main__.Y1 | TypeError: __class__ assignment: 'Y1' object layout differs from 'P3'
+__main__.P3 -> __main__.N1 | '__main__.N1'
+__main__.P3 -> __main__.C1 | '__main__.C1'
+__main__.P3 -> __main__.C2 | '__main__.C2'
+__main__.P3 -> __main__.CN1 | TypeError: __class__ assignment: 'CN1' object layout differs from 'P3'
+__main__.P3 -> __main__.CN2 | TypeError: __class__ assignment: 'CN2' object layout differs from 'P3'
+__main__.P3 -> __main__.CX | TypeError: __class__ assignment: 'CX' object layout differs from 'P3'
+__main__.P3 -> __main__.Plain | TypeError: __class__ assignment: 'Plain' object layout differs from 'P3'
+__main__.P3 -> __main__.Dict | TypeError: __class__ assignment: 'Dict' object layout differs from 'P3'
+__main__.P3 -> __main__.Int | TypeError: __class__ assignment: 'Int' object layout differs from 'P3'
+__main__.P3 -> __main__.Err | TypeError: __class__ assignment: 'Err' object layout differs from 'P3'
+__main__.P3 -> builtins.object | TypeError: __class__ assignment only supported for mutable types or ModuleType subclasses
+__main__.P3 -> builtins.dict | TypeError: __class__ assignment only supported for mutable types or ModuleType subclasses
+__main__.P3 -> builtins.int | TypeError: __class__ assignment only supported for mutable types or ModuleType subclasses
+__main__.P3 -> builtins.type | TypeError: __class__ assignment only supported for mutable types or ModuleType subclasses
+__main__.P3 -> builtins.module | TypeError: __class__ assignment only supported for mutable types or ModuleType subclasses
+__main__.P3 -> 5 | TypeError: __class__ must be set to a class, not 'int' object
+__main__.P3 -> None | TypeError: __class__ must be set to a class, not 'NoneType' object
+__main__.X1 -> random.Random | TypeError: __class__ assignment: 'Random' object layout differs from 'X1'
+__main__.X1 -> _random.Random | TypeError: __class__ assignment: '_random.Random' deallocator differs from 'X1'
+__main__.X1 -> random.SystemRandom | TypeError: __class__ assignment: 'SystemRandom' object layout differs from 'X1'
+__main__.X1 -> __main__.P1 | TypeError: __class__ assignment: 'P1' object layout differs from 'X1'
+__main__.X1 -> __main__.P2 | TypeError: __class__ assignment: 'P2' object layout differs from 'X1'
+__main__.X1 -> __main__.P3 | TypeError: __class__ assignment: 'P3' object layout differs from 'X1'
+__main__.X1 -> __main__.X1 | '__main__.X1'
+__main__.X1 -> __main__.X2 | '__main__.X2'
+__main__.X1 -> __main__.Y1 | TypeError: __class__ assignment: 'Y1' object layout differs from 'X1'
+__main__.X1 -> __main__.N1 | TypeError: __class__ assignment: 'N1' object layout differs from 'X1'
+__main__.X1 -> __main__.C1 | TypeError: __class__ assignment: 'C1' object layout differs from 'X1'
+__main__.X1 -> __main__.C2 | TypeError: __class__ assignment: 'C2' object layout differs from 'X1'
+__main__.X1 -> __main__.CN1 | TypeError: __class__ assignment: 'CN1' object layout differs from 'X1'
+__main__.X1 -> __main__.CN2 | TypeError: __class__ assignment: 'CN2' object layout differs from 'X1'
+__main__.X1 -> __main__.CX | TypeError: __class__ assignment: 'CX' object layout differs from 'X1'
+__main__.X1 -> __main__.Plain | TypeError: __class__ assignment: 'Plain' object layout differs from 'X1'
+__main__.X1 -> __main__.Dict | TypeError: __class__ assignment: 'Dict' object layout differs from 'X1'
+__main__.X1 -> __main__.Int | TypeError: __class__ assignment: 'Int' object layout differs from 'X1'
+__main__.X1 -> __main__.Err | TypeError: __class__ assignment: 'Err' object layout differs from 'X1'
+__main__.X1 -> builtins.object | TypeError: __class__ assignment only supported for mutable types or ModuleType subclasses
+__main__.X1 -> builtins.dict | TypeError: __class__ assignment only supported for mutable types or ModuleType subclasses
+__main__.X1 -> builtins.int | TypeError: __class__ assignment only supported for mutable types or ModuleType subclasses
+__main__.X1 -> builtins.type | TypeError: __class__ assignment only supported for mutable types or ModuleType subclasses
+__main__.X1 -> builtins.module | TypeError: __class__ assignment only supported for mutable types or ModuleType subclasses
+__main__.X1 -> 5 | TypeError: __class__ must be set to a class, not 'int' object
+__main__.X1 -> None | TypeError: __class__ must be set to a class, not 'NoneType' object
+__main__.X2 -> random.Random | TypeError: __class__ assignment: 'Random' object layout differs from 'X2'
+__main__.X2 -> _random.Random | TypeError: __class__ assignment: '_random.Random' deallocator differs from 'X2'
+__main__.X2 -> random.SystemRandom | TypeError: __class__ assignment: 'SystemRandom' object layout differs from 'X2'
+__main__.X2 -> __main__.P1 | TypeError: __class__ assignment: 'P1' object layout differs from 'X2'
+__main__.X2 -> __main__.P2 | TypeError: __class__ assignment: 'P2' object layout differs from 'X2'
+__main__.X2 -> __main__.P3 | TypeError: __class__ assignment: 'P3' object layout differs from 'X2'
+__main__.X2 -> __main__.X1 | '__main__.X1'
+__main__.X2 -> __main__.X2 | '__main__.X2'
+__main__.X2 -> __main__.Y1 | TypeError: __class__ assignment: 'Y1' object layout differs from 'X2'
+__main__.X2 -> __main__.N1 | TypeError: __class__ assignment: 'N1' object layout differs from 'X2'
+__main__.X2 -> __main__.C1 | TypeError: __class__ assignment: 'C1' object layout differs from 'X2'
+__main__.X2 -> __main__.C2 | TypeError: __class__ assignment: 'C2' object layout differs from 'X2'
+__main__.X2 -> __main__.CN1 | TypeError: __class__ assignment: 'CN1' object layout differs from 'X2'
+__main__.X2 -> __main__.CN2 | TypeError: __class__ assignment: 'CN2' object layout differs from 'X2'
+__main__.X2 -> __main__.CX | TypeError: __class__ assignment: 'CX' object layout differs from 'X2'
+__main__.X2 -> __main__.Plain | TypeError: __class__ assignment: 'Plain' object layout differs from 'X2'
+__main__.X2 -> __main__.Dict | TypeError: __class__ assignment: 'Dict' object layout differs from 'X2'
+__main__.X2 -> __main__.Int | TypeError: __class__ assignment: 'Int' object layout differs from 'X2'
+__main__.X2 -> __main__.Err | TypeError: __class__ assignment: 'Err' object layout differs from 'X2'
+__main__.X2 -> builtins.object | TypeError: __class__ assignment only supported for mutable types or ModuleType subclasses
+__main__.X2 -> builtins.dict | TypeError: __class__ assignment only supported for mutable types or ModuleType subclasses
+__main__.X2 -> builtins.int | TypeError: __class__ assignment only supported for mutable types or ModuleType subclasses
+__main__.X2 -> builtins.type | TypeError: __class__ assignment only supported for mutable types or ModuleType subclasses
+__main__.X2 -> builtins.module | TypeError: __class__ assignment only supported for mutable types or ModuleType subclasses
+__main__.X2 -> 5 | TypeError: __class__ must be set to a class, not 'int' object
+__main__.X2 -> None | TypeError: __class__ must be set to a class, not 'NoneType' object
+__main__.Y1 -> random.Random | TypeError: __class__ assignment: 'Random' object layout differs from 'Y1'
+__main__.Y1 -> _random.Random | TypeError: __class__ assignment: '_random.Random' deallocator differs from 'Y1'
+__main__.Y1 -> random.SystemRandom | TypeError: __class__ assignment: 'SystemRandom' object layout differs from 'Y1'
+__main__.Y1 -> __main__.P1 | TypeError: __class__ assignment: 'P1' object layout differs from 'Y1'
+__main__.Y1 -> __main__.P2 | TypeError: __class__ assignment: 'P2' object layout differs from 'Y1'
+__main__.Y1 -> __main__.P3 | TypeError: __class__ assignment: 'P3' object layout differs from 'Y1'
+__main__.Y1 -> __main__.X1 | TypeError: __class__ assignment: 'X1' object layout differs from 'Y1'
+__main__.Y1 -> __main__.X2 | TypeError: __class__ assignment: 'X2' object layout differs from 'Y1'
+__main__.Y1 -> __main__.Y1 | '__main__.Y1'
+__main__.Y1 -> __main__.N1 | TypeError: __class__ assignment: 'N1' object layout differs from 'Y1'
+__main__.Y1 -> __main__.C1 | TypeError: __class__ assignment: 'C1' object layout differs from 'Y1'
+__main__.Y1 -> __main__.C2 | TypeError: __class__ assignment: 'C2' object layout differs from 'Y1'
+__main__.Y1 -> __main__.CN1 | TypeError: __class__ assignment: 'CN1' object layout differs from 'Y1'
+__main__.Y1 -> __main__.CN2 | TypeError: __class__ assignment: 'CN2' object layout differs from 'Y1'
+__main__.Y1 -> __main__.CX | TypeError: __class__ assignment: 'CX' object layout differs from 'Y1'
+__main__.Y1 -> __main__.Plain | TypeError: __class__ assignment: 'Plain' object layout differs from 'Y1'
+__main__.Y1 -> __main__.Dict | TypeError: __class__ assignment: 'Dict' object layout differs from 'Y1'
+__main__.Y1 -> __main__.Int | TypeError: __class__ assignment: 'Int' object layout differs from 'Y1'
+__main__.Y1 -> __main__.Err | TypeError: __class__ assignment: 'Err' object layout differs from 'Y1'
+__main__.Y1 -> builtins.object | TypeError: __class__ assignment only supported for mutable types or ModuleType subclasses
+__main__.Y1 -> builtins.dict | TypeError: __class__ assignment only supported for mutable types or ModuleType subclasses
+__main__.Y1 -> builtins.int | TypeError: __class__ assignment only supported for mutable types or ModuleType subclasses
+__main__.Y1 -> builtins.type | TypeError: __class__ assignment only supported for mutable types or ModuleType subclasses
+__main__.Y1 -> builtins.module | TypeError: __class__ assignment only supported for mutable types or ModuleType subclasses
+__main__.Y1 -> 5 | TypeError: __class__ must be set to a class, not 'int' object
+__main__.Y1 -> None | TypeError: __class__ must be set to a class, not 'NoneType' object
+__main__.N1 -> random.Random | 'random.Random'
+__main__.N1 -> _random.Random | TypeError: __class__ assignment: '_random.Random' deallocator differs from 'N1'
+__main__.N1 -> random.SystemRandom | 'random.SystemRandom'
+__main__.N1 -> __main__.P1 | '__main__.P1'
+__main__.N1 -> __main__.P2 | '__main__.P2'
+__main__.N1 -> __main__.P3 | '__main__.P3'
+__main__.N1 -> __main__.X1 | TypeError: __class__ assignment: 'X1' object layout differs from 'N1'
+__main__.N1 -> __main__.X2 | TypeError: __class__ assignment: 'X2' object layout differs from 'N1'
+__main__.N1 -> __main__.Y1 | TypeError: __class__ assignment: 'Y1' object layout differs from 'N1'
+__main__.N1 -> __main__.N1 | '__main__.N1'
+__main__.N1 -> __main__.C1 | '__main__.C1'
+__main__.N1 -> __main__.C2 | '__main__.C2'
+__main__.N1 -> __main__.CN1 | TypeError: __class__ assignment: 'CN1' object layout differs from 'N1'
+__main__.N1 -> __main__.CN2 | TypeError: __class__ assignment: 'CN2' object layout differs from 'N1'
+__main__.N1 -> __main__.CX | TypeError: __class__ assignment: 'CX' object layout differs from 'N1'
+__main__.N1 -> __main__.Plain | TypeError: __class__ assignment: 'Plain' object layout differs from 'N1'
+__main__.N1 -> __main__.Dict | TypeError: __class__ assignment: 'Dict' object layout differs from 'N1'
+__main__.N1 -> __main__.Int | TypeError: __class__ assignment: 'Int' object layout differs from 'N1'
+__main__.N1 -> __main__.Err | TypeError: __class__ assignment: 'Err' object layout differs from 'N1'
+__main__.N1 -> builtins.object | TypeError: __class__ assignment only supported for mutable types or ModuleType subclasses
+__main__.N1 -> builtins.dict | TypeError: __class__ assignment only supported for mutable types or ModuleType subclasses
+__main__.N1 -> builtins.int | TypeError: __class__ assignment only supported for mutable types or ModuleType subclasses
+__main__.N1 -> builtins.type | TypeError: __class__ assignment only supported for mutable types or ModuleType subclasses
+__main__.N1 -> builtins.module | TypeError: __class__ assignment only supported for mutable types or ModuleType subclasses
+__main__.N1 -> 5 | TypeError: __class__ must be set to a class, not 'int' object
+__main__.N1 -> None | TypeError: __class__ must be set to a class, not 'NoneType' object
+__main__.C1 -> random.Random | 'random.Random'
+__main__.C1 -> _random.Random | TypeError: __class__ assignment: '_random.Random' deallocator differs from 'C1'
+__main__.C1 -> random.SystemRandom | 'random.SystemRandom'
+__main__.C1 -> __main__.P1 | '__main__.P1'
+__main__.C1 -> __main__.P2 | '__main__.P2'
+__main__.C1 -> __main__.P3 | '__main__.P3'
+__main__.C1 -> __main__.X1 | TypeError: __class__ assignment: 'X1' object layout differs from 'C1'
+__main__.C1 -> __main__.X2 | TypeError: __class__ assignment: 'X2' object layout differs from 'C1'
+__main__.C1 -> __main__.Y1 | TypeError: __class__ assignment: 'Y1' object layout differs from 'C1'
+__main__.C1 -> __main__.N1 | '__main__.N1'
+__main__.C1 -> __main__.C1 | '__main__.C1'
+__main__.C1 -> __main__.C2 | '__main__.C2'
+__main__.C1 -> __main__.CN1 | TypeError: __class__ assignment: 'CN1' object layout differs from 'C1'
+__main__.C1 -> __main__.CN2 | TypeError: __class__ assignment: 'CN2' object layout differs from 'C1'
+__main__.C1 -> __main__.CX | TypeError: __class__ assignment: 'CX' object layout differs from 'C1'
+__main__.C1 -> __main__.Plain | TypeError: __class__ assignment: 'Plain' object layout differs from 'C1'
+__main__.C1 -> __main__.Dict | TypeError: __class__ assignment: 'Dict' object layout differs from 'C1'
+__main__.C1 -> __main__.Int | TypeError: __class__ assignment: 'Int' object layout differs from 'C1'
+__main__.C1 -> __main__.Err | TypeError: __class__ assignment: 'Err' object layout differs from 'C1'
+__main__.C1 -> builtins.object | TypeError: __class__ assignment only supported for mutable types or ModuleType subclasses
+__main__.C1 -> builtins.dict | TypeError: __class__ assignment only supported for mutable types or ModuleType subclasses
+__main__.C1 -> builtins.int | TypeError: __class__ assignment only supported for mutable types or ModuleType subclasses
+__main__.C1 -> builtins.type | TypeError: __class__ assignment only supported for mutable types or ModuleType subclasses
+__main__.C1 -> builtins.module | TypeError: __class__ assignment only supported for mutable types or ModuleType subclasses
+__main__.C1 -> 5 | TypeError: __class__ must be set to a class, not 'int' object
+__main__.C1 -> None | TypeError: __class__ must be set to a class, not 'NoneType' object
+__main__.C2 -> random.Random | 'random.Random'
+__main__.C2 -> _random.Random | TypeError: __class__ assignment: '_random.Random' deallocator differs from 'C2'
+__main__.C2 -> random.SystemRandom | 'random.SystemRandom'
+__main__.C2 -> __main__.P1 | '__main__.P1'
+__main__.C2 -> __main__.P2 | '__main__.P2'
+__main__.C2 -> __main__.P3 | '__main__.P3'
+__main__.C2 -> __main__.X1 | TypeError: __class__ assignment: 'X1' object layout differs from 'C2'
+__main__.C2 -> __main__.X2 | TypeError: __class__ assignment: 'X2' object layout differs from 'C2'
+__main__.C2 -> __main__.Y1 | TypeError: __class__ assignment: 'Y1' object layout differs from 'C2'
+__main__.C2 -> __main__.N1 | '__main__.N1'
+__main__.C2 -> __main__.C1 | '__main__.C1'
+__main__.C2 -> __main__.C2 | '__main__.C2'
+__main__.C2 -> __main__.CN1 | TypeError: __class__ assignment: 'CN1' object layout differs from 'C2'
+__main__.C2 -> __main__.CN2 | TypeError: __class__ assignment: 'CN2' object layout differs from 'C2'
+__main__.C2 -> __main__.CX | TypeError: __class__ assignment: 'CX' object layout differs from 'C2'
+__main__.C2 -> __main__.Plain | TypeError: __class__ assignment: 'Plain' object layout differs from 'C2'
+__main__.C2 -> __main__.Dict | TypeError: __class__ assignment: 'Dict' object layout differs from 'C2'
+__main__.C2 -> __main__.Int | TypeError: __class__ assignment: 'Int' object layout differs from 'C2'
+__main__.C2 -> __main__.Err | TypeError: __class__ assignment: 'Err' object layout differs from 'C2'
+__main__.C2 -> builtins.object | TypeError: __class__ assignment only supported for mutable types or ModuleType subclasses
+__main__.C2 -> builtins.dict | TypeError: __class__ assignment only supported for mutable types or ModuleType subclasses
+__main__.C2 -> builtins.int | TypeError: __class__ assignment only supported for mutable types or ModuleType subclasses
+__main__.C2 -> builtins.type | TypeError: __class__ assignment only supported for mutable types or ModuleType subclasses
+__main__.C2 -> builtins.module | TypeError: __class__ assignment only supported for mutable types or ModuleType subclasses
+__main__.C2 -> 5 | TypeError: __class__ must be set to a class, not 'int' object
+__main__.C2 -> None | TypeError: __class__ must be set to a class, not 'NoneType' object
+__main__.CN1 -> random.Random | TypeError: __class__ assignment: 'Random' object layout differs from 'CN1'
+__main__.CN1 -> _random.Random | TypeError: __class__ assignment: '_random.Random' deallocator differs from 'CN1'
+__main__.CN1 -> random.SystemRandom | TypeError: __class__ assignment: 'SystemRandom' object layout differs from 'CN1'
+__main__.CN1 -> __main__.P1 | TypeError: __class__ assignment: 'P1' object layout differs from 'CN1'
+__main__.CN1 -> __main__.P2 | TypeError: __class__ assignment: 'P2' object layout differs from 'CN1'
+__main__.CN1 -> __main__.P3 | TypeError: __class__ assignment: 'P3' object layout differs from 'CN1'
+__main__.CN1 -> __main__.X1 | TypeError: __class__ assignment: 'X1' object layout differs from 'CN1'
+__main__.CN1 -> __main__.X2 | TypeError: __class__ assignment: 'X2' object layout differs from 'CN1'
+__main__.CN1 -> __main__.Y1 | TypeError: __class__ assignment: 'Y1' object layout differs from 'CN1'
+__main__.CN1 -> __main__.N1 | TypeError: __class__ assignment: 'N1' object layout differs from 'CN1'
+__main__.CN1 -> __main__.C1 | TypeError: __class__ assignment: 'C1' object layout differs from 'CN1'
+__main__.CN1 -> __main__.C2 | TypeError: __class__ assignment: 'C2' object layout differs from 'CN1'
+__main__.CN1 -> __main__.CN1 | '__main__.CN1'
+__main__.CN1 -> __main__.CN2 | '__main__.CN2'
+__main__.CN1 -> __main__.CX | TypeError: __class__ assignment: 'CX' object layout differs from 'CN1'
+__main__.CN1 -> __main__.Plain | TypeError: __class__ assignment: 'Plain' object layout differs from 'CN1'
+__main__.CN1 -> __main__.Dict | TypeError: __class__ assignment: 'Dict' object layout differs from 'CN1'
+__main__.CN1 -> __main__.Int | TypeError: __class__ assignment: 'Int' object layout differs from 'CN1'
+__main__.CN1 -> __main__.Err | TypeError: __class__ assignment: 'Err' object layout differs from 'CN1'
+__main__.CN1 -> builtins.object | TypeError: __class__ assignment only supported for mutable types or ModuleType subclasses
+__main__.CN1 -> builtins.dict | TypeError: __class__ assignment only supported for mutable types or ModuleType subclasses
+__main__.CN1 -> builtins.int | TypeError: __class__ assignment only supported for mutable types or ModuleType subclasses
+__main__.CN1 -> builtins.type | TypeError: __class__ assignment only supported for mutable types or ModuleType subclasses
+__main__.CN1 -> builtins.module | TypeError: __class__ assignment only supported for mutable types or ModuleType subclasses
+__main__.CN1 -> 5 | TypeError: __class__ must be set to a class, not 'int' object
+__main__.CN1 -> None | TypeError: __class__ must be set to a class, not 'NoneType' object
+__main__.CN2 -> random.Random | TypeError: __class__ assignment: 'Random' object layout differs from 'CN2'
+__main__.CN2 -> _random.Random | TypeError: __class__ assignment: '_random.Random' deallocator differs from 'CN2'
+__main__.CN2 -> random.SystemRandom | TypeError: __class__ assignment: 'SystemRandom' object layout differs from 'CN2'
+__main__.CN2 -> __main__.P1 | TypeError: __class__ assignment: 'P1' object layout differs from 'CN2'
+__main__.CN2 -> __main__.P2 | TypeError: __class__ assignment: 'P2' object layout differs from 'CN2'
+__main__.CN2 -> __main__.P3 | TypeError: __class__ assignment: 'P3' object layout differs from 'CN2'
+__main__.CN2 -> __main__.X1 | TypeError: __class__ assignment: 'X1' object layout differs from 'CN2'
+__main__.CN2 -> __main__.X2 | TypeError: __class__ assignment: 'X2' object layout differs from 'CN2'
+__main__.CN2 -> __main__.Y1 | TypeError: __class__ assignment: 'Y1' object layout differs from 'CN2'
+__main__.CN2 -> __main__.N1 | TypeError: __class__ assignment: 'N1' object layout differs from 'CN2'
+__main__.CN2 -> __main__.C1 | TypeError: __class__ assignment: 'C1' object layout differs from 'CN2'
+__main__.CN2 -> __main__.C2 | TypeError: __class__ assignment: 'C2' object layout differs from 'CN2'
+__main__.CN2 -> __main__.CN1 | '__main__.CN1'
+__main__.CN2 -> __main__.CN2 | '__main__.CN2'
+__main__.CN2 -> __main__.CX | TypeError: __class__ assignment: 'CX' object layout differs from 'CN2'
+__main__.CN2 -> __main__.Plain | TypeError: __class__ assignment: 'Plain' object layout differs from 'CN2'
+__main__.CN2 -> __main__.Dict | TypeError: __class__ assignment: 'Dict' object layout differs from 'CN2'
+__main__.CN2 -> __main__.Int | TypeError: __class__ assignment: 'Int' object layout differs from 'CN2'
+__main__.CN2 -> __main__.Err | TypeError: __class__ assignment: 'Err' object layout differs from 'CN2'
+__main__.CN2 -> builtins.object | TypeError: __class__ assignment only supported for mutable types or ModuleType subclasses
+__main__.CN2 -> builtins.dict | TypeError: __class__ assignment only supported for mutable types or ModuleType subclasses
+__main__.CN2 -> builtins.int | TypeError: __class__ assignment only supported for mutable types or ModuleType subclasses
+__main__.CN2 -> builtins.type | TypeError: __class__ assignment only supported for mutable types or ModuleType subclasses
+__main__.CN2 -> builtins.module | TypeError: __class__ assignment only supported for mutable types or ModuleType subclasses
+__main__.CN2 -> 5 | TypeError: __class__ must be set to a class, not 'int' object
+__main__.CN2 -> None | TypeError: __class__ must be set to a class, not 'NoneType' object
+__main__.CX -> random.Random | TypeError: __class__ assignment: 'Random' object layout differs from 'CX'
+__main__.CX -> _random.Random | TypeError: __class__ assignment: '_random.Random' deallocator differs from 'CX'
+__main__.CX -> random.SystemRandom | TypeError: __class__ assignment: 'SystemRandom' object layout differs from 'CX'
+__main__.CX -> __main__.P1 | TypeError: __class__ assignment: 'P1' object layout differs from 'CX'
+__main__.CX -> __main__.P2 | TypeError: __class__ assignment: 'P2' object layout differs from 'CX'
+__main__.CX -> __main__.P3 | TypeError: __class__ assignment: 'P3' object layout differs from 'CX'
+__main__.CX -> __main__.X1 | TypeError: __class__ assignment: 'X1' object layout differs from 'CX'
+__main__.CX -> __main__.X2 | TypeError: __class__ assignment: 'X2' object layout differs from 'CX'
+__main__.CX -> __main__.Y1 | TypeError: __class__ assignment: 'Y1' object layout differs from 'CX'
+__main__.CX -> __main__.N1 | TypeError: __class__ assignment: 'N1' object layout differs from 'CX'
+__main__.CX -> __main__.C1 | TypeError: __class__ assignment: 'C1' object layout differs from 'CX'
+__main__.CX -> __main__.C2 | TypeError: __class__ assignment: 'C2' object layout differs from 'CX'
+__main__.CX -> __main__.CN1 | TypeError: __class__ assignment: 'CN1' object layout differs from 'CX'
+__main__.CX -> __main__.CN2 | TypeError: __class__ assignment: 'CN2' object layout differs from 'CX'
+__main__.CX -> __main__.CX | '__main__.CX'
+__main__.CX -> __main__.Plain | TypeError: __class__ assignment: 'Plain' object layout differs from 'CX'
+__main__.CX -> __main__.Dict | TypeError: __class__ assignment: 'Dict' object layout differs from 'CX'
+__main__.CX -> __main__.Int | TypeError: __class__ assignment: 'Int' object layout differs from 'CX'
+__main__.CX -> __main__.Err | TypeError: __class__ assignment: 'Err' object layout differs from 'CX'
+__main__.CX -> builtins.object | TypeError: __class__ assignment only supported for mutable types or ModuleType subclasses
+__main__.CX -> builtins.dict | TypeError: __class__ assignment only supported for mutable types or ModuleType subclasses
+__main__.CX -> builtins.int | TypeError: __class__ assignment only supported for mutable types or ModuleType subclasses
+__main__.CX -> builtins.type | TypeError: __class__ assignment only supported for mutable types or ModuleType subclasses
+__main__.CX -> builtins.module | TypeError: __class__ assignment only supported for mutable types or ModuleType subclasses
+__main__.CX -> 5 | TypeError: __class__ must be set to a class, not 'int' object
+__main__.CX -> None | TypeError: __class__ must be set to a class, not 'NoneType' object
+__main__.Plain -> random.Random | TypeError: __class__ assignment: 'Random' object layout differs from 'Plain'
+__main__.Plain -> _random.Random | TypeError: __class__ assignment: '_random.Random' deallocator differs from 'Plain'
+__main__.Plain -> random.SystemRandom | TypeError: __class__ assignment: 'SystemRandom' object layout differs from 'Plain'
+__main__.Plain -> __main__.P1 | TypeError: __class__ assignment: 'P1' object layout differs from 'Plain'
+__main__.Plain -> __main__.P2 | TypeError: __class__ assignment: 'P2' object layout differs from 'Plain'
+__main__.Plain -> __main__.P3 | TypeError: __class__ assignment: 'P3' object layout differs from 'Plain'
+__main__.Plain -> __main__.X1 | TypeError: __class__ assignment: 'X1' object layout differs from 'Plain'
+__main__.Plain -> __main__.X2 | TypeError: __class__ assignment: 'X2' object layout differs from 'Plain'
+__main__.Plain -> __main__.Y1 | TypeError: __class__ assignment: 'Y1' object layout differs from 'Plain'
+__main__.Plain -> __main__.N1 | TypeError: __class__ assignment: 'N1' object layout differs from 'Plain'
+__main__.Plain -> __main__.C1 | TypeError: __class__ assignment: 'C1' object layout differs from 'Plain'
+__main__.Plain -> __main__.C2 | TypeError: __class__ assignment: 'C2' object layout differs from 'Plain'
+__main__.Plain -> __main__.CN1 | TypeError: __class__ assignment: 'CN1' object layout differs from 'Plain'
+__main__.Plain -> __main__.CN2 | TypeError: __class__ assignment: 'CN2' object layout differs from 'Plain'
+__main__.Plain -> __main__.CX | TypeError: __class__ assignment: 'CX' object layout differs from 'Plain'
+__main__.Dict -> random.Random | TypeError: __class__ assignment: 'Random' object layout differs from 'Dict'
+__main__.Dict -> _random.Random | TypeError: __class__ assignment: '_random.Random' deallocator differs from 'Dict'
+__main__.Dict -> random.SystemRandom | TypeError: __class__ assignment: 'SystemRandom' object layout differs from 'Dict'
+__main__.Dict -> __main__.P1 | TypeError: __class__ assignment: 'P1' object layout differs from 'Dict'
+__main__.Dict -> __main__.P2 | TypeError: __class__ assignment: 'P2' object layout differs from 'Dict'
+__main__.Dict -> __main__.P3 | TypeError: __class__ assignment: 'P3' object layout differs from 'Dict'
+__main__.Dict -> __main__.X1 | TypeError: __class__ assignment: 'X1' object layout differs from 'Dict'
+__main__.Dict -> __main__.X2 | TypeError: __class__ assignment: 'X2' object layout differs from 'Dict'
+__main__.Dict -> __main__.Y1 | TypeError: __class__ assignment: 'Y1' object layout differs from 'Dict'
+__main__.Dict -> __main__.N1 | TypeError: __class__ assignment: 'N1' object layout differs from 'Dict'
+__main__.Dict -> __main__.C1 | TypeError: __class__ assignment: 'C1' object layout differs from 'Dict'
+__main__.Dict -> __main__.C2 | TypeError: __class__ assignment: 'C2' object layout differs from 'Dict'
+__main__.Dict -> __main__.CN1 | TypeError: __class__ assignment: 'CN1' object layout differs from 'Dict'
+__main__.Dict -> __main__.CN2 | TypeError: __class__ assignment: 'CN2' object layout differs from 'Dict'
+__main__.Dict -> __main__.CX | TypeError: __class__ assignment: 'CX' object layout differs from 'Dict'
+__main__.Int -> random.Random | TypeError: __class__ assignment: 'Random' object layout differs from 'Int'
+__main__.Int -> _random.Random | TypeError: __class__ assignment: '_random.Random' deallocator differs from 'Int'
+__main__.Int -> random.SystemRandom | TypeError: __class__ assignment: 'SystemRandom' object layout differs from 'Int'
+__main__.Int -> __main__.P1 | TypeError: __class__ assignment: 'P1' object layout differs from 'Int'
+__main__.Int -> __main__.P2 | TypeError: __class__ assignment: 'P2' object layout differs from 'Int'
+__main__.Int -> __main__.P3 | TypeError: __class__ assignment: 'P3' object layout differs from 'Int'
+__main__.Int -> __main__.X1 | TypeError: __class__ assignment: 'X1' object layout differs from 'Int'
+__main__.Int -> __main__.X2 | TypeError: __class__ assignment: 'X2' object layout differs from 'Int'
+__main__.Int -> __main__.Y1 | TypeError: __class__ assignment: 'Y1' object layout differs from 'Int'
+__main__.Int -> __main__.N1 | TypeError: __class__ assignment: 'N1' object layout differs from 'Int'
+__main__.Int -> __main__.C1 | TypeError: __class__ assignment: 'C1' object layout differs from 'Int'
+__main__.Int -> __main__.C2 | TypeError: __class__ assignment: 'C2' object layout differs from 'Int'
+__main__.Int -> __main__.CN1 | TypeError: __class__ assignment: 'CN1' object layout differs from 'Int'
+__main__.Int -> __main__.CN2 | TypeError: __class__ assignment: 'CN2' object layout differs from 'Int'
+__main__.Int -> __main__.CX | TypeError: __class__ assignment: 'CX' object layout differs from 'Int'
+__main__.Err -> random.Random | TypeError: __class__ assignment: 'Random' object layout differs from 'Err'
+__main__.Err -> _random.Random | TypeError: __class__ assignment: '_random.Random' deallocator differs from 'Err'
+__main__.Err -> random.SystemRandom | TypeError: __class__ assignment: 'SystemRandom' object layout differs from 'Err'
+__main__.Err -> __main__.P1 | TypeError: __class__ assignment: 'P1' object layout differs from 'Err'
+__main__.Err -> __main__.P2 | TypeError: __class__ assignment: 'P2' object layout differs from 'Err'
+__main__.Err -> __main__.P3 | TypeError: __class__ assignment: 'P3' object layout differs from 'Err'
+__main__.Err -> __main__.X1 | TypeError: __class__ assignment: 'X1' object layout differs from 'Err'
+__main__.Err -> __main__.X2 | TypeError: __class__ assignment: 'X2' object layout differs from 'Err'
+__main__.Err -> __main__.Y1 | TypeError: __class__ assignment: 'Y1' object layout differs from 'Err'
+__main__.Err -> __main__.N1 | TypeError: __class__ assignment: 'N1' object layout differs from 'Err'
+__main__.Err -> __main__.C1 | TypeError: __class__ assignment: 'C1' object layout differs from 'Err'
+__main__.Err -> __main__.C2 | TypeError: __class__ assignment: 'C2' object layout differs from 'Err'
+__main__.Err -> __main__.CN1 | TypeError: __class__ assignment: 'CN1' object layout differs from 'Err'
+__main__.Err -> __main__.CN2 | TypeError: __class__ assignment: 'CN2' object layout differs from 'Err'
+__main__.Err -> __main__.CX | TypeError: __class__ assignment: 'CX' object layout differs from 'Err'
+__main__.Mod -> random.Random | TypeError: __class__ assignment: 'Random' object layout differs from 'Mod'
+__main__.Mod -> _random.Random | TypeError: __class__ assignment: '_random.Random' deallocator differs from 'Mod'
+__main__.Mod -> random.SystemRandom | TypeError: __class__ assignment: 'SystemRandom' object layout differs from 'Mod'
+__main__.Mod -> __main__.P1 | TypeError: __class__ assignment: 'P1' object layout differs from 'Mod'
+__main__.Mod -> __main__.P2 | TypeError: __class__ assignment: 'P2' object layout differs from 'Mod'
+__main__.Mod -> __main__.P3 | TypeError: __class__ assignment: 'P3' object layout differs from 'Mod'
+__main__.Mod -> __main__.X1 | TypeError: __class__ assignment: 'X1' object layout differs from 'Mod'
+__main__.Mod -> __main__.X2 | TypeError: __class__ assignment: 'X2' object layout differs from 'Mod'
+__main__.Mod -> __main__.Y1 | TypeError: __class__ assignment: 'Y1' object layout differs from 'Mod'
+__main__.Mod -> __main__.N1 | TypeError: __class__ assignment: 'N1' object layout differs from 'Mod'
+__main__.Mod -> __main__.C1 | TypeError: __class__ assignment: 'C1' object layout differs from 'Mod'
+__main__.Mod -> __main__.C2 | TypeError: __class__ assignment: 'C2' object layout differs from 'Mod'
+__main__.Mod -> __main__.CN1 | TypeError: __class__ assignment: 'CN1' object layout differs from 'Mod'
+__main__.Mod -> __main__.CN2 | TypeError: __class__ assignment: 'CN2' object layout differs from 'Mod'
+__main__.Mod -> __main__.CX | TypeError: __class__ assignment: 'CX' object layout differs from 'Mod'
+builtins.dict -> random.Random | TypeError: __class__ assignment only supported for mutable types or ModuleType subclasses
+builtins.dict -> _random.Random | TypeError: __class__ assignment only supported for mutable types or ModuleType subclasses
+builtins.dict -> random.SystemRandom | TypeError: __class__ assignment only supported for mutable types or ModuleType subclasses
+builtins.dict -> __main__.P1 | TypeError: __class__ assignment only supported for mutable types or ModuleType subclasses
+builtins.dict -> __main__.P2 | TypeError: __class__ assignment only supported for mutable types or ModuleType subclasses
+builtins.dict -> __main__.P3 | TypeError: __class__ assignment only supported for mutable types or ModuleType subclasses
+builtins.dict -> __main__.X1 | TypeError: __class__ assignment only supported for mutable types or ModuleType subclasses
+builtins.dict -> __main__.X2 | TypeError: __class__ assignment only supported for mutable types or ModuleType subclasses
+builtins.dict -> __main__.Y1 | TypeError: __class__ assignment only supported for mutable types or ModuleType subclasses
+builtins.dict -> __main__.N1 | TypeError: __class__ assignment only supported for mutable types or ModuleType subclasses
+builtins.dict -> __main__.C1 | TypeError: __class__ assignment only supported for mutable types or ModuleType subclasses
+builtins.dict -> __main__.C2 | TypeError: __class__ assignment only supported for mutable types or ModuleType subclasses
+builtins.dict -> __main__.CN1 | TypeError: __class__ assignment only supported for mutable types or ModuleType subclasses
+builtins.dict -> __main__.CN2 | TypeError: __class__ assignment only supported for mutable types or ModuleType subclasses
+builtins.dict -> __main__.CX | TypeError: __class__ assignment only supported for mutable types or ModuleType subclasses
+builtins.object -> random.Random | TypeError: __class__ assignment only supported for mutable types or ModuleType subclasses
+builtins.object -> _random.Random | TypeError: __class__ assignment only supported for mutable types or ModuleType subclasses
+builtins.object -> random.SystemRandom | TypeError: __class__ assignment only supported for mutable types or ModuleType subclasses
+builtins.object -> __main__.P1 | TypeError: __class__ assignment only supported for mutable types or ModuleType subclasses
+builtins.object -> __main__.P2 | TypeError: __class__ assignment only supported for mutable types or ModuleType subclasses
+builtins.object -> __main__.P3 | TypeError: __class__ assignment only supported for mutable types or ModuleType subclasses
+builtins.object -> __main__.X1 | TypeError: __class__ assignment only supported for mutable types or ModuleType subclasses
+builtins.object -> __main__.X2 | TypeError: __class__ assignment only supported for mutable types or ModuleType subclasses
+builtins.object -> __main__.Y1 | TypeError: __class__ assignment only supported for mutable types or ModuleType subclasses
+builtins.object -> __main__.N1 | TypeError: __class__ assignment only supported for mutable types or ModuleType subclasses
+builtins.object -> __main__.C1 | TypeError: __class__ assignment only supported for mutable types or ModuleType subclasses
+builtins.object -> __main__.C2 | TypeError: __class__ assignment only supported for mutable types or ModuleType subclasses
+builtins.object -> __main__.CN1 | TypeError: __class__ assignment only supported for mutable types or ModuleType subclasses
+builtins.object -> __main__.CN2 | TypeError: __class__ assignment only supported for mutable types or ModuleType subclasses
+builtins.object -> __main__.CX | TypeError: __class__ assignment only supported for mutable types or ModuleType subclasses
+P2 2 [1] 0.5 633256 96 -0.26369624678278075
+True [1] 0.47405353654712656 74 39419b27 AttributeError: 'Random' object has no attribute 'who' True
+8 0.23796462709189137 X2
+['__main__.P2'] | (['Moved', 'P2', 'Random', 'Random', 'object'], 0.5)
+['__main__.P1', '__main__.P2'] | (['Moved', 'P1', 'P2', 'Random', 'Random', 'object'], 0.5)
+['__main__.P1'] | (['Moved', 'P1', 'Random', 'Random', 'object'], 0.23796462709189137)
+['random.Random'] | (['Moved', 'Random', 'Random', 'object'], 0.23796462709189137)
+['_random.Random'] | TypeError: __bases__ assignment: '_random.Random' deallocator differs from 'P1'
+['__main__.C1'] | (['Moved', 'C1', 'Random', 'object'], 0.23796462709189137)
+['__main__.Plain'] | TypeError: __bases__ assignment: 'Plain' object layout differs from 'P1'
+['__main__.X1'] | TypeError: __bases__ assignment: 'X1' object layout differs from 'P1'
+['__main__.N1'] | (['Moved', 'N1', 'Random', 'Random', 'object'], 0.23796462709189137)
+['random.SystemRandom', '__main__.P1'] | (['Moved', 'SystemRandom', 'P1', 'Random', 'Random', 'object'
+['builtins.dict'] | TypeError: __bases__ assignment: 'dict' object layout differs from 'P1'
+# _random.Random's subclasses: copy, pickle
+Random copy TypeError: cannot pickle '_random.Random' object
+Random deepcopy TypeError: cannot pickle '_random.Random' object
+Random 0 TypeError: cannot pickle 'Random' object
+Random 1 TypeError: cannot pickle 'Random' object
+Random 2 TypeError: cannot pickle '_random.Random' object
+Random 3 TypeError: cannot pickle '_random.Random' object
+Random 4 TypeError: cannot pickle '_random.Random' object
+Random 5 TypeError: cannot pickle '_random.Random' object
+Random None
+G0 copy TypeError: cannot pickle 'G0' object
+G0 deepcopy TypeError: cannot pickle 'G0' object
+G0 0 TypeError: cannot pickle 'Random' object
+G0 1 TypeError: cannot pickle 'Random' object
+G0 2 TypeError: cannot pickle 'G0' object
+G0 3 TypeError: cannot pickle 'G0' object
+G0 4 TypeError: cannot pickle 'G0' object
+G0 5 TypeError: cannot pickle 'G0' object
+G0 None
+G1 copy ('G1', 0.3259061440625364, None)
+G1 deepcopy ('G1', 0.3259061440625364, None)
+G1 0 TypeError: cannot pickle 'Random' object
+G1 1 TypeError: cannot pickle 'Random' object
+G1 2 ('G1', 0.3259061440625364, None)
+G1 3 ('G1', 0.3259061440625364, None)
+G1 4 ('G1', 0.3259061440625364, None)
+G1 5 ('G1', 0.3259061440625364, None)
+G1 None
+G2 copy ('G2', 0.0, None)
+G2 deepcopy ('G2', 0.0, None)
+G2 0 TypeError: cannot pickle 'Random' object
+G2 1 TypeError: cannot pickle 'Random' object
+G2 2 ('G2', 0.0, None)
+G2 3 ('G2', 0.0, None)
+G2 4 ('G2', 0.0, None)
+G2 5 ('G2', 0.0, None)
+G2 None
+G3 copy ('G3', 0.23604808973743452, None)
+G3 deepcopy ('G3', 0.23604808973743452, None)
+G3 0 ('G3', 0.23604808973743452, None)
+G3 1 ('G3', 0.23604808973743452, None)
+G3 2 ('G3', 0.23604808973743452, None)
+G3 3 ('G3', 0.23604808973743452, None)
+G3 4 ('G3', 0.23604808973743452, None)
+G3 5 ('G3', 0.23604808973743452, None)
+G3 None
+G4 copy ('G4', 0.0, 5)
+G4 deepcopy ('G4', 0.0, 5)
+G4 0 TypeError: cannot pickle 'Random' object
+G4 1 TypeError: cannot pickle 'Random' object
+G4 2 ('G4', 0.0, 5)
+G4 3 ('G4', 0.0, 5)
+G4 4 ('G4', 0.0, 5)
+G4 5 ('G4', 0.0, 5)
+G4 (None, {'x': 5})
+G5 copy ('G5', 0.0, None)
+G5 deepcopy ('G5', 0.0, None)
+G5 0 TypeError: cannot pickle 'Random' object
+G5 1 TypeError: cannot pickle 'Random' object
+G5 2 ('G5', 0.0, None)
+G5 3 ('G5', 0.0, None)
+G5 4 ('G5', 0.0, None)
+G5 5 ('G5', 0.0, None)
+G5 None
+G6 copy ('G6', 0.3259061440625364, None)
+G6 deepcopy ('G6', 0.3259061440625364, None)
+G6 0 TypeError: cannot pickle 'Random' object
+G6 1 TypeError: cannot pickle 'Random' object
+G6 2 ('G6', 0.3259061440625364, None)
+G6 3 ('G6', 0.3259061440625364, None)
+G6 4 ('G6', 0.3259061440625364, None)
+G6 5 ('G6', 0.3259061440625364, None)
+G6 None
+G7 copy ('G7', 0.3259061440625364, None)
+G7 deepcopy ('G7', 0.3259061440625364, None)
+G7 0 ('G7', 0.3259061440625364, None)
+G7 1 ('G7', 0.3259061440625364, None)
+G7 2 ('G7', 0.3259061440625364, None)
+G7 3 ('G7', 0.3259061440625364, None)
+G7 4 ('G7', 0.3259061440625364, None)
+G7 5 ('G7', 0.3259061440625364, None)
+G7 None
+C1 copy TypeError: cannot pickle 'C1' object
+C1 deepcopy TypeError: cannot pickle 'C1' object
+C1 0 TypeError: cannot pickle 'Random' object
+C1 1 TypeError: cannot pickle 'Random' object
+C1 2 TypeError: cannot pickle 'C1' object
+C1 3 TypeError: cannot pickle 'C1' object
+C1 4 TypeError: cannot pickle 'C1' object
+C1 5 TypeError: cannot pickle 'C1' object
+C1 None
+CN1 copy TypeError: cannot pickle 'CN1' object
+CN1 deepcopy TypeError: cannot pickle 'CN1' object
+CN1 0 TypeError: cannot pickle 'Random' object
+CN1 1 TypeError: cannot pickle 'Random' object
+CN1 2 TypeError: cannot pickle 'CN1' object
+CN1 3 TypeError: cannot pickle 'CN1' object
+CN1 4 TypeError: cannot pickle 'CN1' object
+CN1 5 TypeError: cannot pickle 'CN1' object
+CN1 None
+# names and docs
+TypeError: descriptor 'random' for '_random.Random' objects doesn't apply to a 'int' object TypeError: _random.Random.__new__(int): int is not a subtype of _random.Random TypeError: _random.Random.__new__(X): X is not a type object (int) TypeError: _random.Random.__new__(): not enough arguments
+AttributeError: '_random.Random' object has no attribute 'x' and no __dict__ for setting new attributes AttributeError: '_random.Random' object has no attribute 'x' AttributeError: '_random.Random' object has no attribute '__dict__' TypeError: vars() argument must have __dict__ attribute TypeError: unsupported operand type(s) for +: '_random.Random' and 'int' TypeError: '_random.Random' object is not callable TypeError: object of type '_random.Random' has no len()
+<_random.Random object <class '_random.Random'> <__main__.C1 object TypeError: super(type, obj): obj (instance of int) is not an instance or subtype of type (Random). TypeError: descriptor 'random' for '_random.Random' objects doesn't apply to a 'int' object TypeError: _random.Random.__new__(int): int is not a subtype of _random.Random
+TypeError: Random() takes no keyword arguments TypeError: Random() takes no keyword arguments TypeError: Random() takes no keyword arguments TypeError: Random expected at most 1 argument, got 2 TypeError: Random() takes no keyword arguments TypeError: Random expected at most 1 argument, got 2
+'Random() -> create a random number generator with its own internal state.' 'Module implements the Mersenne Twister random number generator.'
+seed 'seed([n]) -> None.\n\nDefaults to use urandom and falls back to a combination\nof the current time and the process identifier.' ($self, n=None, /) '(self, n=None, /)' '(a=None, version=2)' Random.seed
+random 'random() -> x in the interval [0, 1).' ($self, /) '(self, /)' '()' Random.random
+getrandbits 'getrandbits(k) -> x.  Generates an int with k random bits.' ($self, k, /) '(self, k, /)' '(k, /)' Random.getrandbits
+getstate 'getstate() -> tuple containing the current state.' ($self, /) '(self, /)' '()' Random.getstate
+setstate 'setstate(state) -> None.  Restores generator state.' ($self, state, /) '(self, state, /)' '(state)' Random.setstate
 # drawn calls
 24 9811d651
 49 f89f4402

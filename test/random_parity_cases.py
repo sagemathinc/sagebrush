@@ -299,6 +299,281 @@ v = random.random()
 random.setstate(st)
 print(v == random.random())
 
+print("# subclasses of int, float, str and bytes as arguments")
+import enum
+
+
+class SI(int):
+    pass
+
+
+class HI(int):
+    # (none of these is asked: an int subclass is its own value)
+    def __hash__(self):
+        return 5
+
+    def __abs__(self):
+        return 6
+
+    def __index__(self):
+        return 7
+
+
+class SF(float):
+    pass
+
+
+class HF(float):
+    # (a float's hash is asked)
+    def __hash__(self):
+        return -12345
+
+
+class ST(str):
+    pass
+
+
+class BT(bytes):
+    pass
+
+
+class BA(bytearray):
+    pass
+
+
+class E(enum.IntEnum):
+    A = -5
+    B = 2**70
+    C = 7
+    D = 2**61 - 1
+
+
+class F(enum.IntFlag):
+    A = 1
+    B = 2**65
+
+
+INTS = (0, 1, -1, 5, -5, 2**31, -2**31, 2**32, 2**53 + 1, 2**61 - 2, 2**61 - 1, 2**61, 1 - 2**61, 2**64 - 1, 2**64, -2**64, 2**70 + 1, -2**70, 2**200 + 3)
+for v in INTS:
+    plain = state(random.Random(v))
+    print(v, plain, [state(random.Random(c(v))) == plain for c in (SI, HI)], [state(random.Random(v)) == plain for v in (enum.IntEnum("X", {"V": v}).V,)])
+    for version in (1, 2, 3):
+        r = random.Random(0)
+        r.seed(SI(v), version)
+        print(" ", state(r) == plain, end="")
+    print()
+for v in (E.A, E.B, E.C, E.D, F.A, F.B, F.A | F.B, ~F.A, True, False, SF(1.5), SF(-2.25), SF(3.0), SF(-0.0), SF(1e300), SF(INF), HF(1.5), ST(""), ST("a"), ST("héllo"), BT(b""), BT(b"a\xff"), BA(b"abc"), ST("5")):
+    for version in (1, 2, 3):
+        if version == 3 and isinstance(v, (str, bytes)):
+            continue  # (its hash(), made new for each process)
+        r = random.Random(0)
+        print(type(v).__name__, repr(v), version, outcome(r.seed, v, version), state(r), end="; ")
+    print()
+random.seed(E.A)
+print(random.random(), random._random.Random(E.A).random(), random._random.Random(SI(-2**70)).random(), random._random.Random(True).random())
+each("getrandbits", (SI(0),), (SI(40),), (HI(40),), (E.C,), (E.A,), (E.B,), (SF(3.0),))
+each("randbytes", (SI(5),), (HI(5),), (E.C,), (E.A,))
+each("randrange", (SI(9),), (HI(9),), (E.C,), (E.B,), (E.A,), (SI(3), SI(90), SI(7)), (HI(3), HI(90), HI(7)), (0, 99, HI(1)), (E.A, E.C), (SF(5.0),), (0, SF(5.0)))
+each("randint", (SI(1), SI(6)), (HI(1), HI(6)), (E.A, E.C), (E.C, E.A), (True, SI(4)), (SF(1.0), 6))
+each("sample", (range(50), SI(4)), (range(50), HI(4)), (range(50), E.C), (range(50), E.A), (range(50), SF(3.0)), (range(SI(50)), 4), ("abc", 4, K({"counts": [SI(2), SI(3), SI(4)]})), ("abc", 4, K({"counts": [HI(2), HI(3), HI(4)]})), ("abc", 3, K({"counts": [E.C, True, E.C]})), ("abc", 1, K({"counts": [SF(2.0), 1, 1]})), (ST("abcdef"), 3), (BT(b"abcdef"), 3), (BA(b"abcdef"), 3))
+each("choices", ("abc", K({"k": SI(4)})), ("abc", K({"k": HI(4)})), ("abc", K({"k": E.C})), ("abc", K({"k": E.A})), ("abc", K({"k": SF(2.0)})), ("abc", [SI(1), SI(2), E.C], K({"k": 5})), ("abc", [HI(1), HI(2), HI(3)], K({"k": 5})), ("abc", [SF(0.5), SF(1.5), 2], K({"k": 5})), ("abc", K({"cum_weights": [SF(0.5), E.C, SI(9)], "k": 5})), ("abc", SI(3)), ("abc", E.C), ("abc", HI(3)), ("abc", SF(3.0)))
+each("choice", (ST("abc"),), (BT(b"abc"),), (BA(b"abc"),))
+each("binomialvariate", (SI(100), SF(0.4)), (HI(100), 0.4), (E.C, 0.4), (E.A, 0.4), (SI(9), SI(1)), (SI(9), E.A), (SF(9.0), 0.4))
+for name, args in (("uniform", (1.5, 9)), ("triangular", (1, 9.5, 3)), ("gauss", (1, 2.5)), ("normalvariate", (1, 2.5)), ("lognormvariate", (1, 0.5)), ("expovariate", (2,)), ("vonmisesvariate", (1, 4)), ("gammavariate", (2.5, 3)), ("gammavariate", (0.5, 3)), ("gammavariate", (1, 3)), ("betavariate", (2, 3.5)), ("paretovariate", (3,)), ("weibullvariate", (2, 1.5))):
+    a, b = random.Random(5), random.Random(5)
+    v = [(getattr(a, name)(*args), getattr(b, name)(*[SF(x) if type(x) is float else SI(x) for x in args])) for _ in range(3)]
+    print(name, args, [x == y for x, y in v], v[0][1], type(v[0][1]).__name__, state(a) == state(b))
+st = random.Random(5).getstate()
+r = random.Random(1)
+print(outcome(r.setstate, (SI(3), tuple(SI(x) for x in st[1]), None)), r.getstate() == st, outcome(r.setstate, (3, tuple(HI(x) for x in st[1]), None)), r.getstate() == st)
+
+print("# choices: k past a C ssize_t, and random() below 0")
+each("choices", *[("abc", *w, K({"k": k})) for w in ((), ([1, 2, 3],)) for k in (2**63, 2**70, -2**63 - 1, -2**70, -2**63, -1, Index(2), Index(2**70), "3")])
+each("choices", ("abc", [0, 0, 0], K({"k": 2**70})), ((), K({"k": 2**70})), (5, K({"k": 2**70})))
+r = random.Random(1)
+r.random = lambda: -0.3
+print(r.choices("abcdef", k=2), r.choices("abcdef", [1] * 6, k=2), r.uniform(0, 1))
+class Prop(random.Random):
+    @property
+    def random(self):
+        return lambda: -0.3
+class Getattr(random.Random):
+    def __getattribute__(self, name):
+        return (lambda: -0.3) if name == "random" else super().__getattribute__(name)
+class Renamed(random.Random):
+    random = random.Random.random
+r = random.Random(1)
+r.random = random.Random(1).random
+print(Prop(1).choices("abcdef", k=2), Getattr(1).choices("abcdef", k=2), Renamed(1).choices("abcdef", k=2), r.choices("abcdef", k=2))
+
+print("# draws at the edges: a generator that gives these in turn")
+class Script(random.Random):
+    def __init__(self, *v):
+        self.v = list(v)
+        super().__init__(1)
+
+    def random(self):
+        return self.v.pop(0)
+def script(name, args, *v):
+    r = Script(*v)
+    print(name, args, v, outcome(getattr(r, name), *args), "left", len(r.v))
+LOW, HIGH = 2.0**-53, 1 - 2.0**-53
+script("gammavariate", (2.0, 1.0), 0.0, 1e-8, 1e-7, HIGH, 0.9999999, 0.99999995, 0.3, 0.6, 0.5, 0.5)
+script("gammavariate", (2.0, 1.0), 1.1e-7, 0.5, 0.4, 0.5, 0.5)
+script("gammavariate", (0.5, 1.0), LOW, 0.0, 0.5, 0.5)
+script("betavariate", (0.001, 2.0), 0.0, 0.0, 0.5)
+script("binomialvariate", (9, 0.3), 0.0, 0.3, 0.0, 0.6, 0.0, 1e-9)
+script("binomialvariate", (9, 0.3), HIGH, 0.01, 0.01, 0.01)
+script("binomialvariate", (100, 0.4), 0.0, 0.3, 0.5, 0.5)
+script("binomialvariate", (100, 0.4), LOW, HIGH, 0.5, 0.5, 0.5)
+script("binomialvariate", (100, 0.4), 0.07, 0.8, 0.5, 0.5, 0.5, 0.5)
+for u in (0.0695, 0.07, 0.0705, 0.0725, 0.0745, 0.0755, 0.9245, 0.9255, 0.9275, 0.9295, 0.9305):
+    for n, p in ((25, 0.4), (100, 0.1), (100, 0.4), (10**6, 0.3)):
+        # (v just at and just past the squeeze's 0.92 - 4.2 / b)
+        vr = 0.92 - 4.2 / (1.15 + 2.53 * (n * p * (1 - p)) ** 0.5)
+        script("binomialvariate", (n, p), u, vr - 1e-9, 0.5, 0.5, 0.5, 0.5)
+        script("binomialvariate", (n, p), u, vr + 1e-9, 0.5, 0.5, 0.5, 0.5)
+script("randrange", (3 * 2**51,), 0.75, 0.5, 0.25)
+script("randrange", (3 * 2**51,), HIGH, 0.75 - LOW, 0.25)
+script("randrange", (3 * 2**51,), 0.9, 0.8, 0.1)
+script("randrange", (10,), HIGH, 0.5, 0.25)
+script("sample", (range(3 * 2**51), 2), 0.75, 0.75, 0.1, 0.1, 0.2, 0.3)
+script("normalvariate", (), LOW, HIGH, 0.5, 0.5)
+script("vonmisesvariate", (1, 1e-6), 0.25, 0.5, 0.5, 0.5)
+script("vonmisesvariate", (1, 2), 0.0, 0.5, 0.75)
+script("triangular", (1, 5, 2), 0.25, 0.5)
+script("choices", ("abc", [1, 2, 3]), HIGH, 0.5)
+s = random.SystemRandom()
+for v in (b"\xff" * 7, b"\0" * 7, b"\x12\x34\x56\x78\x9a\xbc\xde", b"\0\0\0\0\0\0\x0f"):
+    random._urandom = lambda n: (v * 5)[:n]
+    print(s.random().hex(), s.getrandbits(53), s.getrandbits(8), s.getrandbits(9), s.getrandbits(1), s.randbytes(3))
+import os
+random._urandom = os.urandom
+
+print("# __class__ and __bases__")
+B = random._random.Random
+class P1(random.Random):
+    who = 1
+class P2(random.Random):
+    who = 2
+
+    def random(self):
+        return 0.5
+class P3(P1):
+    pass
+class X1(random.Random):
+    __slots__ = ("x",)
+class X2(random.Random):
+    __slots__ = ("x",)
+class Y1(random.Random):
+    __slots__ = ("y",)
+class N1(random.Random):
+    __slots__ = ()
+class C1(B):
+    pass
+class C2(B):
+    pass
+class CN1(B):
+    __slots__ = ()
+class CN2(B):
+    __slots__ = ()
+class CX(B):
+    __slots__ = ("x",)
+class Plain:
+    pass
+class Dict(dict):
+    pass
+class Int(int):
+    pass
+class Err(Exception):
+    pass
+class Mod(type(sys)):
+    pass
+CLASSES = [random.Random, B, random.SystemRandom, P1, P2, P3, X1, X2, Y1, N1, C1, C2, CN1, CN2, CX]
+OTHERS = [Plain, Dict, Int, Err, object, dict, int, type, type(sys)]
+def full(c):
+    return f"{c.__module__}.{c.__name__}"
+def assign(a, c):
+    a.__class__ = c
+    return full(type(a))
+for old in CLASSES:
+    for new in CLASSES + OTHERS + [5, None]:
+        a = old(3)
+        print(full(old), "->", full(new) if isinstance(new, type) else new, "|", outcome(assign, a, new))
+for old, args in ((Plain, ()), (Dict, ()), (Int, (3,)), (Err, ()), (Mod, ("m",)), (dict, ()), (object, ())):
+    for new in CLASSES:
+        print(full(old), "->", full(new), "|", outcome(assign, old(*args), new))
+a = P1(3)
+a.extra = [1]
+v = a.random(), a.gauss()
+a.__class__ = P2
+print(type(a).__name__, a.who, a.extra, a.random(), a.getrandbits(20), a.randrange(100), a.gauss_next)
+a.__class__ = random.Random
+print(type(a) is random.Random, a.extra, a.random(), a.randrange(100), state(a), outcome(lambda: a.who), pickle.loads(pickle.dumps(a)).getstate() == a.getstate())
+x = X1(3)
+x.x = 8
+x.__class__ = X2
+print(x.x, x.random(), type(x).__name__)
+def rebase(c, *bases):
+    c.__bases__ = bases
+    return [k.__name__ for k in c.__mro__], c(3).random()
+for bases in ((P2,), (P1, P2), (P1,), (random.Random,), (B,), (C1,), (Plain,), (X1,), (N1,), (random.SystemRandom, P1), (dict,)):
+    class Moved(P1):
+        pass
+    got = outcome(rebase, Moved, *bases)
+    print([full(b) for b in bases], "|", got if bases[0] is not random.SystemRandom else got.split("], ")[0])
+
+print("# _random.Random's subclasses: copy, pickle")
+class G0(B):
+    pass
+class G1(B):
+    def __getstate__(self):
+        return self.getstate()
+
+    def __setstate__(self, s):
+        self.setstate(s)
+class G2(B):
+    def __getnewargs__(self):
+        return (9,)
+
+    def __init__(self, *a):
+        super().__init__(9)
+class G3(B):
+    def __reduce__(self):
+        return G3, (4,)
+class G4(B):
+    __slots__ = ("x",)
+
+    def __getstate__(self):
+        return None, {"x": 5}
+class G5(B):
+    def __getnewargs_ex__(self):
+        return (9,), {}
+class G6(G1):
+    pass
+class G7(random.Random):
+    def __getstate__(self):
+        return "never asked"
+for c in (B, G0, G1, G2, G3, G4, G5, G6, G7, C1, CN1):
+    x = c(77)
+    x.random()
+    for label, how in [("copy", copy.copy), ("deepcopy", copy.deepcopy)] + [(p, lambda x, p=p: pickle.loads(pickle.dumps(x, p))) for p in range(pickle.HIGHEST_PROTOCOL + 1)]:
+        def go():
+            y = how(x)
+            return type(y).__name__, y.random(), getattr(y, "x", None)
+        print(c.__name__, label, outcome(go))
+    print(c.__name__, outcome(lambda: x.__getstate__() if c is not G1 and c is not G6 and c is not G7 else None))
+
+print("# names and docs")
+print(outcome(lambda: B.random(3)), outcome(lambda: B.__new__(int)), outcome(lambda: B.__new__(3)), outcome(lambda: B.__new__()))
+print(outcome(lambda: setattr(B(1), "x", 1)), outcome(lambda: B(1).x), outcome(lambda: B(1).__dict__), outcome(lambda: vars(B(1))), outcome(lambda: B(1) + 1), outcome(lambda: B(1)()), outcome(lambda: len(B(1))))
+print(repr(B(1)).split(" at ")[0], repr(B), repr(C1(1)).split(" at ")[0], outcome(lambda: random.Random.seed(3)), outcome(lambda: random.Random.random(3)), outcome(lambda: random.Random.__new__(int)))
+print(outcome(lambda: B(x=1)), outcome(lambda: B.__init__(B(1), x=1)), outcome(lambda: B.__init__(C1(1), 1, x=1)), outcome(lambda: B(1, 2)), outcome(lambda: C1(x=1)), outcome(lambda: B.__init__(B(1), 1, 2)))
+import inspect
+print(repr(B.__doc__), repr(random._random.__doc__))
+for n in ("seed", "random", "getrandbits", "getstate", "setstate"):
+    print(n, repr(getattr(B, n).__doc__), getattr(B, n).__text_signature__, outcome(lambda: str(inspect.signature(getattr(B, n)))), outcome(lambda: str(inspect.signature(getattr(random.Random(1), n)))), getattr(B, n).__qualname__)
+
 print("# drawn calls")
 g = random.Random(20261222)
 

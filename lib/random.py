@@ -1,6 +1,8 @@
 # Ported from CPython 3.14.10 Lib/random.py (PSF License; see cdn/LICENSE-CPython.txt): see NOTICE.md. The changes,
 # marked "(Sagebrush: ...)": in a reactive notebook's cell, the module's generator starts from the cell's seed, and a
-# generator made or reseeded without a seed draws its seed from it; choices() loops over a range and truncates with int.
+# generator made or reseeded without a seed draws its seed from it; choices() loops over a range and truncates with int;
+# and what few programs need of os, itertools and _collections_abc is imported at its first use,
+# an int's __index__ isn't asked, and the module's functions are set in a loop.
 # Left out: the timing test, the hook after os.fork, and the command line (there is no fork or argparse here).
 """Random variable generators.
 
@@ -58,10 +60,7 @@ from math import log as _log, exp as _exp, pi as _pi, e as _e, ceil as _ceil
 from math import sqrt as _sqrt, acos as _acos, cos as _cos, sin as _sin
 from math import tau as TWOPI, floor as _floor, isfinite as _isfinite
 from math import lgamma as _lgamma, fabs as _fabs, log2 as _log2
-from os import urandom as _urandom
-from _collections_abc import Sequence as _Sequence
-from operator import index as _index
-from itertools import accumulate as _accumulate, repeat as _repeat
+from _operator import index as _index
 from bisect import bisect as _bisect
 import _random
 
@@ -101,6 +100,37 @@ BPF = 53        # Number of bits in a float
 RECIP_BPF = 2 ** -BPF
 _ONE = 1
 _sha512 = None
+
+
+# (Sagebrush: imported at their first use, as they take ten times as long to load as this module, which most programs
+# import for functions that need none of them. random._urandom and the others are still there to read or replace)
+_LATER = {"_urandom": ("os", "urandom"), "_Sequence": ("_collections_abc", "Sequence"),
+          "_accumulate": ("itertools", "accumulate"), "_repeat": ("itertools", "repeat")}
+
+
+def __getattr__(name):
+    try:
+        module, attr = _LATER[name]
+    except KeyError:
+        raise AttributeError(f"module {__name__!r} has no attribute {name!r}") from None
+    value = globals()[name] = getattr(__import__(module), attr)
+    return value
+
+
+def _later(name):
+    return globals().get(name) or __getattr__(name)
+
+
+# (Sagebrush: the builtin sequences, known without _collections_abc)
+_SEQUENCES = (list, range, tuple, str, bytes, bytearray, memoryview)
+
+
+# (Sagebrush: k as itertools.repeat(None, k) takes it, a C ssize_t, for a range, which is faster here)
+def _times(k):
+    k = _index(k)
+    if not -1 << 63 <= k < 1 << 63:
+        raise OverflowError("Python int too large to convert to C ssize_t")
+    return range(k)
 
 
 # (Sagebrush: in a reactive notebook's cell, a generator made or reseeded without a seed draws from the cell's seed, one
@@ -324,7 +354,7 @@ class Random(_random.Random):
 
         # This code is a bit messy to make it fast for the
         # common case while still doing adequate error checking.
-        istart = _index(start)
+        istart = start if type(start) is int else _index(start)  # (Sagebrush: faster for an int, the same)
         if stop is None:
             # We don't check for "step != 1" because it hasn't been
             # type checked and converted to an integer yet.
@@ -335,9 +365,9 @@ class Random(_random.Random):
             raise ValueError("empty range for randrange()")
 
         # Stop argument supplied.
-        istop = _index(stop)
+        istop = stop if type(stop) is int else _index(stop)
         width = istop - istart
-        istep = _index(step)
+        istep = step if type(step) is int else _index(step)
         # Fast path.
         if istep == 1:
             if width > 0:
@@ -358,8 +388,10 @@ class Random(_random.Random):
     def randint(self, a, b):
         """Return random integer in range [a, b], including both end points.
         """
-        a = _index(a)
-        b = _index(b)
+        if type(a) is not int:  # (Sagebrush: faster for an int, the same)
+            a = _index(a)
+        if type(b) is not int:
+            b = _index(b)
         if b < a:
             raise ValueError(f"empty range in randint({a}, {b})")
         return a + self._randbelow(b - a + 1)
@@ -438,12 +470,12 @@ class Random(_random.Random):
         # too many calls to _randbelow(), making them slower and
         # causing them to eat more entropy than necessary.
 
-        if not isinstance(population, _Sequence):
+        if not isinstance(population, _SEQUENCES) and not isinstance(population, _later("_Sequence")):
             raise TypeError("Population must be a sequence.  "
                             "For dicts or sets, use sorted(d).")
         n = len(population)
         if counts is not None:
-            cum_counts = list(_accumulate(counts))
+            cum_counts = list(_later("_accumulate")(counts))
             if len(cum_counts) != n:
                 raise ValueError('The number of counts does not match the population')
             total = cum_counts.pop() if cum_counts else 0
@@ -492,11 +524,11 @@ class Random(_random.Random):
         if cum_weights is None:
             if weights is None:
                 # (Sagebrush: int, the same as floor for the generator's own random(), at least 0 and faster here)
-                floor = int if type(self).random is _random.Random.random else _floor
+                floor = int if random == super().random else _floor
                 n += 0.0    # convert to float for a small speed improvement
-                return [population[floor(random() * n)] for i in range(k)]  # (Sagebrush: range, faster than repeat here)
+                return [population[floor(random() * n)] for i in _times(k)]
             try:
-                cum_weights = list(_accumulate(weights))
+                cum_weights = list(_later("_accumulate")(weights))
             except TypeError:
                 if not isinstance(weights, int):
                     raise
@@ -516,7 +548,7 @@ class Random(_random.Random):
         bisect = _bisect
         hi = n - 1
         return [population[bisect(cum_weights, random() * total, 0, hi)]
-                for i in range(k)]
+                for i in _times(k)]
 
 
     ## -------------------- real-valued distributions  -------------------
@@ -929,21 +961,21 @@ class SystemRandom(Random):
 
     def random(self):
         """Get the next random number in the range 0.0 <= X < 1.0."""
-        return (int.from_bytes(_urandom(7)) >> 3) * RECIP_BPF
+        return (int.from_bytes(_later("_urandom")(7)) >> 3) * RECIP_BPF
 
     def getrandbits(self, k):
         """getrandbits(k) -> x.  Generates an int with k random bits."""
         if k < 0:
             raise ValueError('number of bits must be non-negative')
         numbytes = (k + 7) // 8                       # bits / 8 and rounded up
-        x = int.from_bytes(_urandom(numbytes))
+        x = int.from_bytes(_later("_urandom")(numbytes))
         return x >> (numbytes * 8 - k)                # trim excess bits
 
     def randbytes(self, n):
         """Generate n random bytes."""
         # os.urandom(n) fails with ValueError for n < 0
         # and returns an empty bytes string for n == 0.
-        return _urandom(n)
+        return _later("_urandom")(n)
 
     def seed(self, *args, **kwds):
         "Stub method.  Not used for a system random number generator."
@@ -963,27 +995,8 @@ class SystemRandom(Random):
 # instantiate their own Random() instance.
 
 _inst = Random(_cell_seed())  # (Sagebrush: the cell's seed)
-seed = _inst.seed
-random = _inst.random
-uniform = _inst.uniform
-triangular = _inst.triangular
-randint = _inst.randint
-choice = _inst.choice
-randrange = _inst.randrange
-sample = _inst.sample
-shuffle = _inst.shuffle
-choices = _inst.choices
-normalvariate = _inst.normalvariate
-lognormvariate = _inst.lognormvariate
-expovariate = _inst.expovariate
-vonmisesvariate = _inst.vonmisesvariate
-gammavariate = _inst.gammavariate
-gauss = _inst.gauss
-betavariate = _inst.betavariate
-binomialvariate = _inst.binomialvariate
-paretovariate = _inst.paretovariate
-weibullvariate = _inst.weibullvariate
-getstate = _inst.getstate
-setstate = _inst.setstate
-getrandbits = _inst.getrandbits
-randbytes = _inst.randbytes
+# (Sagebrush: in a loop, as a line for each costs more at import)
+for _name in __all__:
+    if _name not in ("Random", "SystemRandom"):
+        globals()[_name] = getattr(_inst, _name)
+del _name

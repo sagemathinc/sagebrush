@@ -1,8 +1,10 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { readFileSync } from "node:fs";
+import { copyFileSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { pathToFileURL } from "node:url";
 
 // The random module (lib/random.py, CPython's over src/runtime/modules.ts's _random.Random) against CPython 3.14.10:
 // every public function's results, errors and the generator's state after each call, subclasses, pickles, and 6000
@@ -63,6 +65,48 @@ TypeError 'float' object cannot be interpreted as an integer
 TypeError 'str' object cannot be interpreted as an integer
 TypeError 'NoneType' object cannot be interpreted as an integer
 OverflowError Python int too large to convert to C ssize_t
+`);
+});
+
+test("os.urandom of a size past memory is a MemoryError naming it; a large one is made in parts, each random", () => {
+  assert.match(run(`import os
+try: os.urandom(2**62)
+except MemoryError as e: print(e)
+n = 2**26 + 40
+b = os.urandom(n)
+print(len(b) == n, len(set(b[-40:])) > 5, len(set(b[:40])) > 5, len(set(b[2**26 - 40:2**26])) > 5)`), /^urandom\(4611686018427387904\) needs about \d+ MiB, more than this session's \d+ MiB\nTrue True True True\n$/);
+});
+
+test("the browser's randomBytes fills more than the 65536 bytes one getRandomValues call may", () => {
+  // (a copy named .mts, which node reads as a TypeScript module; the last 40 bytes are drawn, not left 0)
+  const dir = mkdtempSync(join(tmpdir(), "sb-random-"));
+  try {
+    copyFileSync(join(ROOT, "web/shims/crypto.ts"), join(dir, "crypto.mts"));
+    const code = `const { randomBytes } = await import(${JSON.stringify(pathToFileURL(join(dir, "crypto.mts")).href)});
+for (const n of [0, 5, 65536, 65600, 200000]) { const b = randomBytes(n); console.log(b.length, n < 9 || new Set(b.subarray(-40)).size > 5); }`;
+    assert.equal(execFileSync(process.execPath, ["--input-type=module", "-e", code], { encoding: "utf8" }), "0 true\n5 true\n65536 true\n65600 true\n200000 true\n");
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("import random loads neither _collections_abc, itertools, operator nor os; what it takes from them is there when asked", () => {
+  assert.equal(run(`import sys
+import random
+print([m for m in ("_collections_abc", "itertools", "operator", "os", "abc", "warnings", "hashlib") if m in sys.modules])
+r = random.Random(5)
+print(r.sample(range(22), 4), r.choices("abc", k=2), r.randrange(9), "_collections_abc" in sys.modules)
+try: r.sample({1, 2}, 1)
+except TypeError as e: print(e)
+from random import _urandom
+import os, itertools, collections.abc
+print(_urandom is os.urandom, random._Sequence is collections.abc.Sequence, random._accumulate is itertools.accumulate, random._repeat is itertools.repeat)
+try: random.nothing
+except AttributeError as e: print(e)`), `[]
+[19, 8, 11, 20] ['c', 'a'] 7 False
+Population must be a sequence.  For dicts or sets, use sorted(d).
+True True True True
+module 'random' has no attribute 'nothing'
 `);
 });
 

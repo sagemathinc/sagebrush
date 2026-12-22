@@ -2280,9 +2280,12 @@ export class MT {
   }
   seed(x: any) {
     let v: bigint;
+    // (an int subclass, an IntEnum's member say, is its own value, as CPython's PyLong_Check: not its hash, which is
+    // another number below 0 and from 2^61 - 1 up)
+    if (isinstance(x, T.int)) x = O.index(x);
     // seed(None): 256 bits of os.urandom, as CPython (it was the clock)
     if (x === null || x === undefined) v = [...(require("crypto").randomBytes(32) as Uint8Array)].reduce((a, b) => (a << 8n) | BigInt(b), 0n);
-    else if (O.isPyInt(x)) v = BigInt(typeof x === "boolean" ? +x : x);
+    else if (O.isPyInt(x)) v = BigInt(x);
     // (anything else, a float say: its hash cast to unsigned, as CPython's random_seed; the exact hash, never a
     // double's rounding of it: hash(1.5) is 2^60 + 1)
     else v = BigInt.asUintN(64, BigInt(O.hashExact(x)));
@@ -2320,6 +2323,7 @@ export class MT {
 // _random.Random's instances: the generator behind a `$` name, so an attribute a subclass's instance sets (`mt`,
 // `random`) is the instance's own, never the runtime's.
 export class PyRandom {
+  // (a class over it adds no JS layout: bases together, and __class__ assignment; object.ts's objectType)
   static $joins = true;
   $g = new MT();
 }
@@ -2343,21 +2347,25 @@ newBuiltinModule("_random", (m) => {
     seed(r, "Random", args);
     return r;
   });
+  (RandomType as any).$tpName = "_random.Random";
   Ty.subclassable(RandomType, PyRandom);
   Ty.allocator(RandomType, (cls: any, ..._args: any[]) => make(cls), (pos) => make(pos[0]));
   const noKeywords = (names: string[]) => {
     if (names.length) raise(T.TypeError, "Random() takes no keyword arguments");
   };
   (RandomType as any).$kw = (pos: any[], names: string[], _values: any[]) => (noKeywords(names), RandomType(...pos));
+  // (the methods' own help, CPython's __doc__ and __text_signature__)
+  const documented = (f: any, signature: string, doc: string) => ((f.__text_signature__ = signature), (f.__doc__ = doc), f);
   const init = Ty.method(RandomType, "__init__", (r: PyRandom, ...args: any[]) => seed(r, "Random", args));
   (init as any).$kw = (pos: any[], names: string[], _values: any[]) => (noKeywords(names), init(...pos));
-  Ty.method(RandomType, "seed", (r: PyRandom, ...args: any[]) => seed(r, "seed", args));
+  documented(Ty.method(RandomType, "seed", (r: PyRandom, ...args: any[]) => seed(r, "seed", args)), "($self, n=None, /)",
+    "seed([n]) -> None.\n\nDefaults to use urandom and falls back to a combination\nof the current time and the process identifier.");
   // (a wrong count named as CPython's METH_O and METH_NOARGS do, "Random.random() takes no arguments")
-  const counted = (name: string, f: any) => Ty.method(RandomType, name, f, null, undefined, `Random.${name}`);
-  counted("random", (r: PyRandom) => O.mkfloat(r.$g.random()));
+  const counted = (name: string, signature: string, doc: string, f: any) => documented(Ty.method(RandomType, name, f, null, undefined, `Random.${name}`), signature, doc);
+  counted("random", "($self, /)", "random() -> x in the interval [0, 1).", (r: PyRandom) => O.mkfloat(r.$g.random()));
   // (k an index, as CPython's uint64_t argument: a float or a str a TypeError, a negative one or one past 64 bits a
   // ValueError or OverflowError in its words; a large one a MemoryError, getrandbits's admission)
-  counted("getrandbits", (r: PyRandom, k: any) => {
+  counted("getrandbits", "($self, k, /)", "getrandbits(k) -> x.  Generates an int with k random bits.", (r: PyRandom, k: any) => {
     const i = O.index(k);
     if (i < 0) raise(T.ValueError, "Cannot convert negative int");
     if (BigInt(i) >= 1n << 64n) raise(T.OverflowError, "Python int too large for C uint64_t");
@@ -2365,8 +2373,8 @@ newBuiltinModule("_random", (m) => {
   });
   // (random_getstate and random_setstate: a flat tuple of the 624 words and the index, checked whole before any of the
   // state changes; a word is a C unsigned long, its low 32 bits kept)
-  counted("getstate", (r: PyRandom) => tuple([...r.$g.mt, r.$g.mti]));
-  counted("setstate", (r: PyRandom, st: any) => {
+  counted("getstate", "($self, /)", "getstate() -> tuple containing the current state.", (r: PyRandom) => tuple([...r.$g.mt, r.$g.mti]));
+  counted("setstate", "($self, state, /)", "setstate(state) -> None.  Restores generator state.", (r: PyRandom, st: any) => {
     if (!isinstance(st, T.tuple)) raise(T.TypeError, "state vector must be a tuple");
     if (st.length !== 625) raise(T.ValueError, "state vector is the wrong size");
     const mt = new Uint32Array(624);
@@ -2385,12 +2393,8 @@ newBuiltinModule("_random", (m) => {
     r.$g.mti = Number(at);
     return null;
   });
-  // (its state is in no __dict__: copied or pickled without a __reduce__ of its own, random.Random's, it would come back
-  // unseeded; refused in CPython's words)
-  Ty.method(RandomType, "__reduce__", (r: PyRandom) => {
-    const t: any = typeOf(r);
-    raise(T.TypeError, `cannot pickle '${t === RandomType ? "_random.Random" : t.$name}' object`);
-  });
+  RandomType.$dict.set("__doc__", "Random() -> create a random number generator with its own internal state.");
+  m.__doc__ = "Module implements the Mersenne Twister random number generator.";
   m.Random = RandomType;
 });
 
@@ -3209,8 +3213,13 @@ newBuiltinModule("os", (m) => {
     if (i >= 1n << 63n || i < -(1n << 63n)) raise(T.OverflowError, "Python int too large to convert to C ssize_t");
     const size = Number(i);
     if (size < 0) raise(T.ValueError, "negative argument not allowed");
-    admitHeap(size, `urandom(${size})`);
-    return new PyBytes(new Uint8Array(require("crypto").randomBytes(size)));
+    admitHeap(size, `urandom(${i})`);
+    // (in parts: node's randomBytes makes at most 2^31 - 1 at once)
+    const { randomBytes } = require("crypto"), most = 2 ** 26;
+    if (size <= most) return new PyBytes(new Uint8Array(randomBytes(size)));
+    const out = new Uint8Array(size);
+    for (let at = 0; at < size; at += most) out.set(randomBytes(Math.min(most, size - at)), at);
+    return new PyBytes(out);
   });
   fn(m, "fspath", (p: any) => {
     // (a str or bytes, subclasses included, as it is; a bytearray is neither)
