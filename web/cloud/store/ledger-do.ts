@@ -58,8 +58,10 @@ export class VolumeLedger extends DurableObject<Record<string, unknown>> {
 
   // The object has one alarm for two jobs: each keeps when it's due, and the alarm is set for the earlier.
   private async due(job: "settleAt" | "copyAt", at: number, move = false) {
-    if (!move && (await this.storage.get<number>(job)) !== undefined) return;
-    await this.storage.put(job, at);
+    // (a job already due keeps its time, but its alarm is looked for all the same: one that kept failing is dropped)
+    const was = move ? undefined : await this.storage.get<number>(job);
+    if (was === undefined) await this.storage.put(job, at);
+    else at = was;
     const cur = await this.storage.getAlarm();
     if (cur === null || cur > at) await this.storage.setAlarm(at);
   }

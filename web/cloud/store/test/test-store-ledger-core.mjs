@@ -491,6 +491,19 @@ try {
       await L.reconcile(async () => null); const s = await L.state();
       ok(s.bytes === 0 && s.objects === 0, "a write that a delete took, with another delete taken back: uncounted", s);
     }
+    {
+      // the Durable Object over a storage in memory: an alarm that was dropped is set again by the next call
+      const { plugin } = await import("bun");
+      plugin({ name: "workers", setup(b) { b.module("cloudflare:workers", () => ({ loader: "object", exports: { DurableObject: class { constructor(ctx, env) { this.ctx = ctx; this.env = env; } } } })); } });
+      const { VolumeLedger } = await import("../ledger-do.ts");
+      const m = new Map(); let alarm = null;
+      const storage = { get: async (k) => structuredClone(m.get(k)), put: async (k, v) => { m.set(k, structuredClone(v)); }, delete: async (k) => m.delete(k),
+        list: async ({ prefix }) => new Map([...m].filter(([k]) => k.startsWith(prefix)).sort(([a], [b]) => (a < b ? -1 : 1))), getAlarm: async () => alarm, setAlarm: async (t) => { alarm = t; } };
+      const o = new VolumeLedger({ storage }, {}), write = async (k) => { const r = await o.reserve({ bucket: "sb", key: "vols/v/" + k, bytes: 1, epoch: 0, limits: many }); return () => o.commit({ id: r.id, etag: k, size: 1 }); };
+      await (await write("a"))(); const set = alarm, late = await write("b"); alarm = null;
+      await late();
+      ok(set !== null && alarm !== null && alarm <= set && m.has("copyAt") && m.has("settleAt"), "a job is due and its alarm was dropped: the next call sets it again, for the same time", { set, alarm });
+    }
     // the same request counted once however its answer and the looks cross, and in its role
     {
       let t = Date.UTC(2026, 11, 19); const day = "2026-12-19";
