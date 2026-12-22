@@ -646,6 +646,12 @@ test("PROD's list of deploys: removed, able to fail the deploy, before the recor
   assert.ok(at > 0 && end > at);
   const re = /list of deploys isn't exactly the reviewed step/;
   refusesProd(pOnce(STEP, ""), re);
+  refusesProd(pOnce(STEP, STEP.replace(/^.*\n/, "      - if: always()\n")), re);
+  // (what keeps a run cancelled while the list is written from recording the deploy as failed)
+  const MARK = '          echo recorded > "$RUNNER_TEMP/step"\n', GUARD = `          if [ "$STEP" = recorded ]; then echo "the deploy is recorded: nothing to note"; exit 0; fi\n`, GET = '          STEP=$(cat "$RUNNER_TEMP/step" 2>/dev/null || echo setup)\n';
+  for (const to of ["", MARK.replace("recorded", "record"), "          # " + MARK.trim() + "\n", MARK + "          echo later\n"]) refusesProd(pOnce(MARK, to), /doesn't end by marking the deploy recorded/);
+  for (const to of ["", "          # " + GUARD.trim() + "\n", GUARD.replace("exit 0", "true"), "          echo first\n" + GUARD]) refusesProd(pOnce(GUARD, to), /doesn't start by stopping when the deploy is recorded/);
+  refusesProd(pOnce(GET, "          node web/cloud/deploy/issue.mjs x y\n" + GET), /doesn't start by stopping when the deploy is recorded/);
   refusesProd(pOnce(STEP, STEP.replace("        continue-on-error: true\n", "")), re);
   refusesProd(pOnce(STEP, STEP.replace("        timeout-minutes: 5\n", "")), re);
   refusesProd(pOnce(STEP, "").replace(REC, STEP + REC), re);

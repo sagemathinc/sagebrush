@@ -398,6 +398,13 @@ export function checkProd(text) {
   for (const [i, l] of lines.entries()) for (const m of l.matchAll(/secrets\s*[.[]\s*['"]?([A-Za-z0-9_]+)/g)) if (!(m[1] in PROD_SECRETS)) fail(`line ${i + 1}: secret ${m[1]}, not one of ${Object.keys(PROD_SECRETS).join(", ")}`);
   // (the list of deploys: the one other step with the D1 token, after the record's, exactly as reviewed)
   const list = steps.findIndex((st) => st.some((l) => l.includes("site-changes.mjs"))), rec = steps.findIndex((st) => st.some((l) => l.includes("record.mjs success")));
+  // (the record's step ends by saying that it is recorded, and the failure's does nothing once it says so: a run cancelled
+  // while the list is written would otherwise record a deploy that succeeded as failed)
+  const code = (st) => (st ?? []).filter((l) => l.trim() && !/^\s*#/.test(l)), failed = steps.findIndex((st) => st.some((l) => l.includes("record.mjs failure"))), run = code(steps[failed]);
+  if (code(steps[rec]).at(-1) !== '          echo recorded > "$RUNNER_TEMP/step"') fail("the record's step doesn't end by marking the deploy recorded");
+  const g = run.indexOf('          STEP=$(cat "$RUNNER_TEMP/step" 2>/dev/null || echo setup)');
+  if (g < 1 || run[g - 1] !== "        run: |" || run[g + 1] !== '          if [ "$STEP" = recorded ]; then echo "the deploy is recorded: nothing to note"; exit 0; fi') fail("the failure's step doesn't start by stopping when the deploy is recorded");
+  if (list >= 0 && !steps[list][0].startsWith("      - name: the site's list of deploys (")) fail("the site's list of deploys isn't exactly the reviewed step: its first line isn't its name");
   if (list < 0 || list !== rec + 1 || rec < 0 || JSON.stringify(steps[list].slice(1).filter((l) => l.trim())) !== JSON.stringify(siteChangesStep("prod", "CF_PROD_D1_TOKEN")) || lines.filter((l) => l.includes("site-changes.mjs")).length !== 1) fail("the site's list of deploys isn't exactly the reviewed step, right after the deploy's record");
   for (const [s, marker] of Object.entries(PROD_SECRETS)) {
     const n = lines.filter((l) => new RegExp(`secrets\\s*[.[]\\s*['"]?${s}\\b`).test(l)).length;

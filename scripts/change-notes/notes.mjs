@@ -248,7 +248,7 @@ export function forUsers(body) {
     if (shown[i].code) continue;
     const l = lines[i], h = heading(l);
     if (start < 0) { if (h && l[0] === "#" && !shown[i].late && !shown[i].html && h.level === 2 && /^for users:?$/i.test(h.text)) start = i + 1; continue; }
-    if (h || (/^\s*(?:\*\*|__)[^*_]+(?:\*\*|__):?\s*$/.test(l) && lines.slice(start, i).some((x) => x.trim()))) { end = i; break; }
+    if (h || (/^\s*(\*\*|__)(?=\S)(?:(?!\1).)+\1:?\s*$/.test(l) && lines.slice(start, i).some((x) => x.trim()))) { end = i; break; }
     if (/^\W{0,8}Generated with (?:\[|\W?Claude Code)|^(?:co-authored-by|signed-off-by):|^\s*(?:(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?|refs?|part of)[ :]{1,3}(?:#\d+\.?|https:\/\/github\.com\/[^\s,;]+)(?:[\s,;]+|$))+$/i.test(l) || /^ {0,3}(?:\*[ \t]*){3,}$|^ {0,3}(?:_[ \t]*){3,}$|^ {0,3}(?:-[ \t]+){2,}-[ \t]*$/.test(l)) { end = i; break; }
     // (a line of = or - under a paragraph makes the paragraph a heading; alone, - is a rule)
     if (/^ {0,3}(?:=+|-{2,})[ \t]*$/.test(l)) {

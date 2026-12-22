@@ -23,7 +23,7 @@ export async function deploysFile(db: D1Reads, brief = false): Promise<{ format:
   if (!rows.length) return null;
   const notes = new Map<number, NoteRow>();
   if (!brief) {
-    const q = "SELECT number, headline, summary, tags, audience FROM change_notes WHERE number IN (SELECT json_extract(p.value, '$.number') FROM (SELECT prs FROM site_deploys ORDER BY at_ms DESC, n DESC LIMIT ?1) d, json_each(d.prs) p)";
+    const q = "SELECT number, headline, summary, tags, audience FROM change_notes WHERE number IN (SELECT CASE WHEN p.type = 'object' THEN json_extract(p.value, '$.number') END FROM (SELECT prs FROM site_deploys ORDER BY at_ms DESC, n DESC LIMIT ?1) d, json_each(d.prs) p)";
     for (const r of (await db.prepare(q).bind(MAX).all<NoteRow>()).results) notes.set(r.number, r);
   }
   return {
@@ -34,6 +34,7 @@ export async function deploysFile(db: D1Reads, brief = false): Promise<{ format:
         return [{
           at: new Date(r.at_ms).toISOString(), env: r.env, core: r.core, previous_core: r.previous_core, n: r.n, run: RUN + r.run_id,
           prs: brief ? [] : (JSON.parse(r.prs) as { number: number; merged_at: string }[]).map((p) => {
+            if (!Number.isSafeInteger(p.number) || typeof p.merged_at !== "string") throw new Error("not a pull request");
             const c = notes.get(p.number);
             return { number: p.number, url: PULL + p.number, merged_at: p.merged_at, ...(c ? { headline: c.headline, summary: c.summary, tags: JSON.parse(c.tags), audience: c.audience } : {}) };
           }),
