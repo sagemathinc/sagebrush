@@ -715,6 +715,36 @@
    "reason": "A1.6: zero-digit fg scientific carries explicitly refused; context-dependent oracle output, Audit #3376",
    "sha256": "2d2c271208de677cc333886d940b7b9260fb1680d26da4d7e12c88b200c83a3e"
   },
+  "rill-tests/print/test_17230.R#fmtc-17230-d-of-nonfinite": {
+   "class": "internal-call",
+   "reason": "R's header shows an expression of formatC()'s own code; Rill names the user's call (clean room), the message the same",
+   "sha256": "7199f31f98926041210bd49edf9d25433a81079154e4971f8151e279bf0962ae"
+  },
+  "rill-tests/print/test_17230.R#fmtc-17230-negative-width-zero": {
+   "class": "r-inexact",
+   "reason": "a deliberate deviation: R pads a left-justified number with zeros on the right, which changes its value; C's printf says \"-\" overrides \"0\", so Rill pads with spaces (design/rill.md §14)",
+   "sha256": "702d150281ff58c8c2e15b01a841676370401b6234e906abc46e1f3ba43f6a14"
+  },
+  "rill-tests/print/test_18312.R#negative-text-width-infinite": {
+   "class": "internal-call",
+   "reason": "R's header shows an expression of formatC()'s own code; Rill names the user's call (clean room), the message the same",
+   "sha256": "3e7b2201d6be574d69401ad05bba287acff3fcddb3e4c23ff8eddc7ad1cfa03f"
+  },
+  "rill-tests/print/test_18312.R#negative-text-width-missing": {
+   "class": "internal-call",
+   "reason": "R's header shows an expression of formatC()'s own code; Rill names the user's call (clean room), the message the same",
+   "sha256": "1a136326fd4a57890af66e48cdf87241938c368d2f1ad7becb97d05032cf7133"
+  },
+  "rill-tests/print/test_18312.R#negative-text-width-outside-integer-range": {
+   "class": "internal-call",
+   "reason": "R's header shows an expression of formatC()'s own code; Rill names the user's call (clean room), the message the same",
+   "sha256": "9625d7f5b1569a1da975c26fb87eceac1ba0c25072f9f5a322a812de2110f2e8"
+  },
+  "rill-tests/print/test_22297.R#fmtc-22297-negative-width-zero-flag": {
+   "class": "r-inexact",
+   "reason": "a deliberate deviation: R pads a left-justified number with zeros on the right, which changes its value; C's printf says \"-\" overrides \"0\", so Rill pads with spaces (design/rill.md §14)",
+   "sha256": "bc6d357d7c9b456478729c4668d001116c347efff60d8c27c6617eaa4bdd6c4b"
+  },
   "rill-tests/print/test_4.R#pval-out-dec": {
    "class": "not-implemented",
    "reason": "options(OutDec =) other than \".\" is refused until printing honours it (A1.6)",
@@ -740,6 +770,11 @@
    "reason": "options(OutDec =) other than \".\" is refused until printing honours it (A1.6)",
    "sha256": "01085e615f9b82314b301979751740defcf606237a2d48536a0d65826a71563d"
   },
+  "rill-tests/print/test_6.R#formatc-left-zero": {
+   "class": "r-inexact",
+   "reason": "a deliberate deviation: R pads a left-justified number with zeros on the right, which changes its value; C's printf says \"-\" overrides \"0\", so Rill pads with spaces (design/rill.md §14)",
+   "sha256": "65953b35b977a95539c5251335c86b32fc189c1dd56318a26bc06f00c340a8cb"
+  },
   "rill-tests/props/test_1.R#public-round-trip": {
    "class": "not-implemented",
    "reason": "Public parse/deparse are not implemented yet (A1.6).",
@@ -764,6 +799,16 @@
    "class": "not-implemented",
    "reason": "strsplit isn't implemented yet (A3: strings, the next strings PR)",
    "sha256": "33f8ecf75c06d455302ed8a03936d52cf46b95ee8349dee605278c3e4e3e5353"
+  },
+  "rill-tests/str/test_14.R#formatC-string-width-compared-as-string": {
+   "class": "internal-call",
+   "reason": "R's header shows an expression of formatC()'s own code; Rill names the user's call (clean room), the message the same",
+   "sha256": "38056b85bb3dcfb49cbfa3512ed7f7a1817dd9a033c0c08504ce473a320b720d"
+  },
+  "rill-tests/str/test_14.R#formatC-string-width-leading-space": {
+   "class": "internal-call",
+   "reason": "R's header shows an expression of formatC()'s own code; Rill names the user's call (clean room), the message the same",
+   "sha256": "eb671d04a38934ac1c328f834063b08d8a3449b95e2ebe0bbd288fbd3fbe3100"
   },
   "rill-tests/str/test_3.R#sprintf-s-precision-mid-character": {
    "class": "not-implemented",
@@ -864,6 +909,26 @@
    "class": "not-implemented",
    "reason": "`[<-`(f, i, v) with the value unnamed: R 4.5.3's `[<-.factor` errors (\"value\" missing) under the method's call (not fitted); refused (B)",
    "sha256": "2c91f937b62419bef327dadef67368a8a962ab79b63faeebe24a8fff9618ad61"
+  },
+  "rill-tests/fac/test_16984.R#fac-16984-duplicated-levels-error": {
+   "class": "internal-call",
+   "reason": "R's header shows an expression of factor()'s own code; Rill names the user's call (clean room), the message the same",
+   "sha256": "4854fb64a8fda32e99c7e1f1513eb8b38ef6ec50bc65bfc289a47de1829d921f"
+  },
+  "rill-tests/fac/test_16984.R#fac-16984-duplicated-levels-error-in-function": {
+   "class": "internal-call",
+   "reason": "R's header shows an expression of factor()'s own code; Rill names the user's call (clean room), the message the same",
+   "sha256": "8be3cdc8406cb915c55123d4e8de0cee30ae5b4b65e97d5d850fbedc57f3c33c"
+  },
+  "rill-tests/fac/test_16984.R#fac-16984-duplicated-levels-error-later": {
+   "class": "internal-call",
+   "reason": "R's header shows an expression of factor()'s own code; Rill names the user's call (clean room), the message the same",
+   "sha256": "86d8988af6466acb11c0ef9c012407650bd075b4775e586c96f970c34e9f23cf"
+  },
+  "rill-tests/fac/test_16984.R#fac-16984-duplicated-levels-error-ordered": {
+   "class": "internal-call",
+   "reason": "R's header shows an expression of factor()'s own code; Rill names the user's call (clean room), the message the same",
+   "sha256": "bfaa6c28cb0f99ec145a2173652f4eeafe6483be4f28bbf04ec1010d08ae9e14"
   },
   "rill-tests/arr/test_1.R#subassign-matrix-coordinates-refused": {
    "class": "not-implemented",
