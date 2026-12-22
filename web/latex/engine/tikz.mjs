@@ -666,7 +666,7 @@ class Picture {
   path(cmd, toks, st0) { return this.styleGroup(() => this.path1(cmd, toks, st0)); }
   path1(cmd, toks, st0) {
     // (use as bounding box is the path's own: its options' (or \useasboundingbox's), never a scope's or the picture's)
-    let st = { ...st0, arrows: { ...st0.arrows }, useAsBox: false, clipPath: false };
+    let st = { ...st0, arrows: { ...st0.arrows }, grid: false, useAsBox: false, clipPath: false };
     st.doDraw = cmd === "draw" || cmd === "filldraw";
     st.doFill = cmd === "fill" || cmd === "filldraw";
     this.every("path", st);
@@ -918,6 +918,7 @@ class Picture {
         placeInline(); lastSeg = before; settle(p, q[2]); i = q[1]; continue;
       }
       if (isWord(toks, i, "grid")) {
+        st.grid = true;
         i += 4;
         let gst = st;
         if (toks[i]?.t === "o") { gst = this.options(toks[i].v, { ...st }); i++; }
@@ -1148,7 +1149,9 @@ class Picture {
     for (const s of st.rounded > 0 ? roundCorners(page, st.rounded) : page) d += s[0] + s.slice(1).map(xy).join(" ");
     const pad = st.doDraw ? st.lw / 2 : 0;
     bx = [bx[0] - pad, bx[1] - pad, bx[2] + pad, bx[3] + pad];
-    if (st.doDraw) for (const [name, at] of [[st.arrows.end, endTangent(segs, false)], [st.arrows.start, endTangent(segs, true)]]) {
+    // (tips only on an open path, at its last part's two ends: none on one with a closed part or a grid, as pgf's)
+    const last = segs.findLastIndex((s) => s[0] === "M"), tail = segs.slice(Math.max(0, last)), tips = st.doDraw && !st.grid && (st.arrows.end || st.arrows.start) && !segs.some((s) => s[0] === "Z");
+    if (tips) for (const [name, at] of [[st.arrows.end, endTangent(tail, false)], [st.arrows.start, endTangent(tail, true)]]) {
       const [tip, wide, size] = this.tipOf(name, st);
       if (!tip || !wide || !at) continue;
       const E = apply(m, at[0]), B = apply(m, at[1]), dx = E[0] - B[0], dy = E[1] - B[1], len = Math.hypot(dx, dy);
@@ -1158,7 +1161,7 @@ class Picture {
     }
     // (a fixed box takes nothing more; the path is painted only if drawn or filled)
     if (!st.bb?.frozen) this.addBox(bx);
-    if (st.doDraw || st.doFill) this.paths.push({ d, st, clip: st.cf?.clip });
+    if (st.doDraw || st.doFill) this.paths.push({ d, st, clip: st.cf?.clip, tips: tips && (last > 0 ? (st.rounded > 0 ? roundCorners(page.slice(last), st.rounded) : page.slice(last)).map((s) => s[0] + s.slice(1).map(xy).join(" ")).join("") : d) });
     if (st.clipPath) this.addClip(d, st);
   }
   // a clipping path: what follows it in its pgf scope is painted inside it and inside the clips before it (an SVG clipPath,
@@ -1175,14 +1178,14 @@ class Picture {
   //  #18630): its {start, end}, each a name or ""
   arrows(a) { return { start: a.start || null, end: a.end || null }; }
   // a tip's name at draw time: [the shape painted, whether it widens the box, the shape whose size the box takes]. > and <
-  //  are the default tip (>=, "to" unless set); >> and << it doubled: painted as two heads (to2, as before, Codex on
-  //  #18630), the box as wide as the default tip
+  //  are the default tip (>=, "to" unless set); >> and << it doubled: painted as two of that head, the box
+  //  as wide as one
   tipOf(name, st) {
     if (!name) return [null, false, null];
     // (st.defaultName: the >= option's tip, unset for TikZ's own default, arrows.meta's > when that library is loaded)
     const def = st.defaultName;
     if (name === ">" || name === "<") return !def || def === ">" || def === "<" ? ["to", true, "to"] : this.tipOf(def, { ...st, defaultName: null });
-    if (name === ">>" || name === "<<") { const [, wide, size] = this.tipOf(">", st); return ["to2", wide, size]; }
+    if (name === ">>" || name === "<<") { const [tip, wide, size] = this.tipOf(">", st); return [/^to/.test(tip) ? "to2" : tip.replace(/\*.*/, "") + "*" + fmtNum(tipGap(tip, wide, st.lw)), wide, size]; }
     return [TIPS[name], !LEGACY_TIPS.has(name), TIPS[name]];
   }
   marker(tip, color, lw) {
@@ -1228,21 +1231,23 @@ class Picture {
     for (const p of this.paths) {
       const st = p.st;
       const stroke = st.doDraw ? st.draw ?? st.color : "none", fill = st.doFill ? st.fill ?? st.color : "none";
-      const d = p.d.replace(/(-?\d+(?:\.\d+)?),(-?\d+(?:\.\d+)?)/g, (_, a, b) => X(+a) + "," + Y(+b));
+      const at = (t) => t.replace(/(-?\d+(?:\.\d+)?),(-?\d+(?:\.\d+)?)/g, (_, a, b) => X(+a) + "," + Y(+b)), d = at(p.d);
+      let tips = "";
       let a = '<path d="' + d + '" fill="' + fill + '" stroke="' + stroke + '"' + (p.clip ? ' clip-path="url(#' + p.clip.id + ')"' : "");
       if (st.doDraw) {
         a += ' stroke-width="' + fmtNum(st.lw) + '"';
         if (st.dash) a += ' stroke-dasharray="' + st.dash.map((v) => fmtNum(v === "lw" ? Math.max(st.lw, 0.01) : v)).join(" ") + '"';
         if (st.cap) a += ' stroke-linecap="' + st.cap + '"';
         if (st.join) a += ' stroke-linejoin="' + st.join + '"';
-        const endTip = this.tipOf(st.arrows.end, st)[0], startTip = this.tipOf(st.arrows.start, st)[0];
-        if (endTip) a += ' marker-end="url(#' + this.marker(endTip, stroke, st.lw) + ')"';
-        if (startTip) a += ' marker-start="url(#' + this.marker(startTip, stroke, st.lw) + ')"';
+        const [endTip, startTip] = p.tips ? [this.tipOf(st.arrows.end, st)[0], this.tipOf(st.arrows.start, st)[0]] : [];
+        if (endTip) tips += ' marker-end="url(#' + this.marker(endTip, stroke, st.lw) + ')"';
+        if (startTip) tips += ' marker-start="url(#' + this.marker(startTip, stroke, st.lw) + ')"';
       }
       const dop = st.dop ?? st.op, fop = st.fop ?? st.op;
       if (dop < 1 && st.doDraw) a += ' stroke-opacity="' + fmtNum(dop) + '"';
       if (fop < 1 && st.doFill) a += ' fill-opacity="' + fmtNum(fop) + '"';
-      body += a + "/>";
+      // (a path of several parts: the last one again, unpainted, to carry the tips)
+      body += tips && p.tips !== p.d ? a + '/><path d="' + at(p.tips) + '" fill="none" stroke="none"' + (p.clip ? ' clip-path="url(#' + p.clip.id + ')"' : "") + tips + (dop < 1 ? ' opacity="' + fmtNum(dop) + '"' : "") + "/>" : a + tips + "/>";
     }
     // (each clip, inside the one before it in its scope: an SVG clipPath, its own clip-path the outer one)
     for (const c of this.clips) defs += '<clipPath id="' + c.id + '"' + (c.parent ? ' clip-path="url(#' + c.parent.id + ')"' : "") + '><path d="' + c.d.replace(/(-?\d+(?:\.\d+)?),(-?\d+(?:\.\d+)?)/g, (_, a, b) => X(+a) + "," + Y(+b)) + '"/></clipPath>';
@@ -1368,6 +1373,8 @@ function tipSize(tip, lw) {
   const t = { to: [1.677, 1.806, 2.08], to2: [1.677, 1.806, 2.08], stealth: [1.125, 1.1875, 3.6], latex: [1.125, 1.1875, 3.6], bar: [1.5, 1.5, 0] }[tip] || [1.677, 1.806, 2.08];
   return { hw: t[0] + t[1] * lw, back: t[2] * (lw / 0.4) ** 0.5 };
 }
+// how far behind a doubled tip's head the second one is, in pt, measured as tipSize is (arrows.meta's, then the legacy ones)
+const tipGap = (tip, meta, lw) => (/^bar/.test(tip) ? lw : meta ? 3 + 4.5 * lw : /^stealth/.test(tip) ? 2.24 + 2.4 * lw : 2.8 + 3 * lw);
 // the path's end (or start) point and the point it comes from, in user space: [end, from], or null
 function endTangent(segs, start) {
   const pts = [];
@@ -1581,7 +1588,8 @@ function roundCorners(segs, r) {
 // an arrow tip as an SVG marker, its size following the line width (markerUnits strokeWidth), its colour the stroke's
 // (in the picture's units, pt, not the stroke's: TeX's tips grow as a + b·lw, not in proportion to the line, so each is
 //  drawn from tipSize, the numbers the box uses: half width hw, the wide end `back` behind the end point)
-function markerSvg(id, tip, color, lw) {
+function markerSvg(id, spec, color, lw) {
+  const [tip, gap] = spec.split("*");   // (stealth*4.8: two of them, the second 4.8 pt behind)
   const { hw, back } = tipSize(tip, lw), f = fmtNum, line = ' fill="none" stroke="' + color + '" stroke-width="' + f(lw) + '" stroke-linecap="round" stroke-linejoin="round"/>';
   // (`to`: two arms curving into the end point, as the legacy tip; ->> a second one behind it)
   const arms = (dx) => "M" + f(dx - back) + " " + f(-hw) + "C" + f(dx - back * 0.73) + " " + f(-hw * 0.39) + " " + f(dx - back * 0.3) + " " + f(-hw * 0.11) + " " + f(dx) + " 0C" + f(dx - back * 0.3) + " " + f(hw * 0.11) + " " + f(dx - back * 0.73) + " " + f(hw * 0.39) + " " + f(dx - back) + " " + f(hw);
@@ -1593,7 +1601,7 @@ function markerSvg(id, tip, color, lw) {
     latex: '<path d="M' + f(-B) + " " + f(-H) + "C" + f(-B * 0.55) + " " + f(-H * 0.62) + " " + f(-B * 0.15) + " " + f(-H * 0.2) + " " + f(lw / 2) + " 0C" + f(-B * 0.15) + " " + f(H * 0.2) + " " + f(-B * 0.55) + " " + f(H * 0.62) + " " + f(-B) + " " + f(H) + 'Z" fill="' + color + '"/>',
     bar: '<path d="M0 ' + f(-hw) + "L0 " + f(hw) + '" stroke="' + color + '" stroke-width="' + f(lw) + '" stroke-linecap="square"/>',
   };
-  return '<marker id="' + id + '" markerUnits="userSpaceOnUse" refX="0" refY="0" orient="auto-start-reverse" overflow="visible">' + shapes[tip] + "</marker>";
+  return '<marker id="' + id + '" markerUnits="userSpaceOnUse" refX="0" refY="0" orient="auto-start-reverse" overflow="visible">' + (gap ? shapes[tip].replace("<path ", '<path transform="translate(-' + gap + ' 0)" ') : "") + shapes[tip] + "</marker>";
 }
 
 /** The picture's SVG (in a span.tikz), or throws TikzError naming what the preview doesn't draw. `styles`: the
