@@ -49,3 +49,23 @@ p, q = np.array([[100, -100], [-100, 100]], np.int8)
 assert repr((D.cityblock(p, q), D.chebyshev(p, q))) == "(np.int64(400), np.int64(200))"
 `);
 });
+
+test("undefined distances and correlations are NaN", () => {
+  run(`
+import warnings
+import numpy as np
+from scipy import stats
+from scipy.spatial import distance as D
+
+warnings.simplefilter("ignore")
+nan = np.nan
+a, b = [nan, 1, 2], [5, nan, 0]
+assert np.isnan(D.jensenshannon(a, b))
+assert np.isnan(D.pdist([a, b], "jensenshannon")).all()
+assert np.isnan(D.cdist([a], [b], "jensenshannon")).all()
+for alternative in ("two-sided", "less", "greater"):
+    omitted = stats.spearmanr([1, nan, 3, 4, 6], [2, 5, 2, 2, 2], nan_policy="omit", alternative=alternative)
+    dropped = stats.spearmanr([1, 3, 4, 6], [2, 2, 2, 2], alternative=alternative)
+    assert np.isnan([omitted.statistic, omitted.pvalue, dropped.statistic, dropped.pvalue]).all()
+`);
+});

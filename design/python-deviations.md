@@ -319,3 +319,24 @@ With `u, v = np.array([[10, 250], [20, 240]], np.uint8)`, `p, q = np.array([[100
 | `canberra(np.int8([-128, 5]), [1, 2])` | `-0.5871766029246344` | `1.4285714285714286` | `1.4285714285714286` |
 
 Checked against exact integer arithmetic by `test/scipy-deviations.test.ts`.
+
+## Undefined scipy statistics and distances are NaN, not 0
+
+In two places SciPy returns 0 for a value that has no definition, and its own neighbouring path returns NaN for the
+same data.  Sagebrush returns NaN in both.
+
+- `pdist` and `cdist` with `'jensenshannon'`, for two rows that each hold a NaN: SciPy's kernel skips every term that
+  isn't positive, all of them once both sums are NaN, and an empty sum is distance 0, that of identical rows.  SciPy's
+  `jensenshannon(u, v)` returns NaN.
+- `stats.spearmanr(..., nan_policy='omit')` where one sample is constant once the NaNs are dropped: the ranks have
+  zero variance, so the coefficient is 0/0.  SciPy's masked path reads the data under the mask, 0.0, and tests it as a
+  correlation of 0.  The same samples without the NaN give NaN and a `ConstantInputWarning`.
+
+| Input | SciPy 1.18.1 | Sagebrush |
+|---|---|---|
+| `pdist([[nan, 1, 2], [5, nan, 0]], 'jensenshannon')` | `[0.0]` | `[nan]` |
+| `jensenshannon([nan, 1, 2], [5, nan, 0])` | `nan` | the same |
+| `spearmanr([1, nan, 3, 4, 6], [2, 5, 2, 2, 2], nan_policy='omit')` | statistic `0.0`, p-value `1.0` | `nan`, `nan` |
+| `spearmanr([1, 3, 4, 6], [2, 2, 2, 2])` | `nan`, `nan` | the same |
+
+Pinned by `test/scipy-deviations.test.ts`.
