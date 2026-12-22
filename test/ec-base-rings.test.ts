@@ -20,7 +20,7 @@ show(lambda: L.clear()); show(lambda: L.__delitem__(0))
 L += [E(0)]; print(len(L), len(M))
 P = EllipticCurve(ZZ, [-1, 0])(1, 0)
 print(P + 0, P - P, 2*P); show(lambda: P + P.curve()(0, 0))
-print(EllipticCurve([-1, 0]).ap(5.0), 3.0*EllipticCurve([-1, 0])(1, 0))
+print(EllipticCurve([-1, 0]).ap(QQ(5)), 3.0*EllipticCurve([-1, 0])(1, 0))
 for c in (sqrt(2), SR(1), CC(1), QuadraticField(-1, 'a')(1)): show(lambda: EllipticCurve([c, 2]))
 `);
   assert.equal(r.stderr, "");
@@ -41,6 +41,17 @@ NotImplementedError
 NotImplementedError
 NotImplementedError
 `);
+});
+
+test("elliptic curves: an index that is not an exact integer is refused, not truncated", () => {
+  const r = run(SHOW + `E = EllipticCurve('11a1')
+for v in (5/2, 5.5, float(5.5), 5.0, float(2), RDF(5), RealField(100)(5), SR(5)/2, SR(5.0), pi, '5/2', None):
+    show(lambda: E.an(v)); show(lambda: E.ap(v))
+for v in (5/2, 5.5, pi): show(lambda: E.anlist(v)); show(lambda: E.aplist(v)); show(lambda: v*E(0))
+for v in (5, int(5), QQ(5), SR(5), '5'): print(E.an(v), E.ap(v))
+`);
+  assert.equal(r.stderr, "");
+  assert.equal(r.stdout, "TypeError\n".repeat(24 + 9) + "1 1\n".repeat(5));
 });
 
 test("polyhedra: infinite and NaN data are refused; an integral representative over ZZ", () => {

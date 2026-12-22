@@ -191,6 +191,7 @@ class _PeriodLattice:
 
 def construct(x, y, j, minimal_twist):
     import re as _re
+    from fractions import Fraction
     import _sage_ff
     from _sage_modular import _coefficients
     from _sage_poly import QQ, ZZ
@@ -201,8 +202,9 @@ def construct(x, y, j, minimal_twist):
         if x is None and isinstance(j, (_sage_ff.IntegerMod, _sage_ff.FiniteFieldElement, float)):
             from sage_all import RR, parent
             x = RR if isinstance(j, float) else parent(j)
-        if x is None or x is QQ:
-            return EllipticCurve_rational_field(ec.from_j(_qfrac(j), minimal_twist))
+        if x is None or x is QQ or x is ZZ:
+            a = ec.from_j(_qfrac(j), minimal_twist)
+            return EllipticCurve(ZZ, a) if x is ZZ else EllipticCurve_rational_field(a)
         if not (_is_RR(x) or isinstance(x, (_sage_ff.IntegerModRing_, _sage_ff.FiniteField_ext))):
             raise NotImplementedError("j construction requires QQ, RR or a finite field")
         j = x(j)
@@ -223,11 +225,17 @@ def construct(x, y, j, minimal_twist):
         if _is_RR(x):
             import _sage_ec_rr
             return _sage_ec_rr.EllipticCurve_real_field(_coefficients(y))
-        if x is QQ or x is ZZ:
+        if x is ZZ:
+            from _sage_ec_ring import EllipticCurve_generic_with_category
+            return EllipticCurve_generic_with_category(ZZ, _coefficients(list(map(ZZ, y))))
+        if x is QQ:
             x, y = list(map(x, y)), None
         else:
             import _sage_ec_ff
             return _sage_ec_ff.elliptic_curve(x, y)
+    if isinstance(y, str) and (x is QQ or x is ZZ):
+        E = EllipticCurve(y)
+        return EllipticCurve(ZZ, E.a_invariants()) if x is ZZ else E
     if y is not None:
         x = [x, y]
     if isinstance(x, (list, tuple)):
@@ -235,7 +243,7 @@ def construct(x, y, j, minimal_twist):
         for t in x:
             if isinstance(t, (_sage_ff.IntegerMod, _sage_ff.FiniteFieldElement)):
                 import _sage_ec_ff
-                return _sage_ec_ff.elliptic_curve(t.parent(), x, explicit=False)
+                return _sage_ec_ff.elliptic_curve(_sage_ec_ff.common_ring(x), x, explicit=False)
         if any(isinstance(t, float) for t in x):
             from _sage_ec_rr import EllipticCurve_real_field
             return EllipticCurve_real_field(_coefficients(x))
@@ -256,10 +264,18 @@ def construct(x, y, j, minimal_twist):
     if any(isinstance(t, _sage_expr.Expression) and t._s in ("c+", "c-") for t in x):
         # (Sage's curve arithmetic meets oo*0 or oo - oo)
         raise _sage_expr.SignError("cannot multiply infinity by zero")
+    for t in x:
+        if isinstance(t, (int, Fraction)) or type(t).__module__ == "numpy":
+            continue
+        # (an element of another ring, a rational one too, is refused: the
+        # curve is over that ring, and sqrt(2) in SR was read as a float)
+        if callable(getattr(t, "parent", None)):
+            raise NotImplementedError("elliptic curves over %s are not available in Sagebrush yet" % (t.parent(),))
+        raise TypeError("%r is not a coefficient of an elliptic curve" % (t,))
     a = _coefficients(x)
     E = EllipticCurve_rational_field(a)
     if E.discriminant() == 0:
-        raise ArithmeticError("invariants %s define a singular curve" % (tuple(a),))
+        raise ArithmeticError("%s defines a singular curve" % E._equation())
     return E
 
 

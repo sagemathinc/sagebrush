@@ -115,7 +115,11 @@ def _qfrac(t):
     from fractions import Fraction
     n = getattr(t, "numerator", None)
     if callable(n):
-        return Fraction(int(n()), int(t.denominator()))
+        n, d = n(), t.denominator()
+        # (int() truncates a symbolic constant: pi was read as 3)
+        if int(n) != n or int(d) != d:
+            raise TypeError("%s is not a rational number" % (t,))
+        return Fraction(int(n), int(d))
     return Fraction(t)
 
 
@@ -125,6 +129,18 @@ def _exact_int(x, what):
     if q.denominator != 1:
         raise TypeError("%s must be an integer, not %s" % (what, x))
     return int(q.numerator)
+
+
+def _exact_index(x, what):
+    """_exact_int for an argument that must be an exact integer: 5.0 is
+    refused, as in Sage's ap and an."""
+    from fractions import Fraction
+    n = _exact_int(x, what)
+    y = x.pyobject() if hasattr(x, "pyobject") else x
+    if not (isinstance(y, (str, Fraction)) or hasattr(y, "__index__")):
+        raise TypeError("%s must be an exact integer, not %s" % (what, x))
+    return n
+
 
 class _Cyc:
     """An element of Q(zeta_m) in the power basis 1, zeta_m, ...,
@@ -4366,8 +4382,12 @@ class EllipticCurve_rational_field:
             sage: E = EllipticCurve('11a1')
             sage: [E.ap(p) for p in [2, 3, 5, 7, 11, 13]]
             [-2, -1, 1, -2, 1, 4]
+            sage: E.ap(5.0)  # sagebrush only
+            Traceback (most recent call last):
+            ...
+            TypeError: p must be an exact integer, not 5.00000000000000
         """
-        p = _exact_int(p, "p")
+        p = _exact_index(p, "p")
         # (from a minimal model: a model's own bad primes need not be the
         # curve's; 0 at 2 for a model of 37a1 scaled by 2: the systematic
         # review's EC-F2)
@@ -4445,8 +4465,30 @@ class EllipticCurve_rational_field:
 
             sage: EllipticCurve('11a1').an(25)
             -4
+            sage: EllipticCurve('11a1').an(2*(10^12 + 39))
+            -3478820
+            sage: EllipticCurve('11a1').an(5/2)  # sagebrush only
+            Traceback (most recent call last):
+            ...
+            TypeError: n must be an integer, not 5/2
         """
-        return self.anlist(int(n))[int(n)]
+        n = _exact_index(n, "n")
+        if n <= 0:
+            return 0
+        if not self._is_minimal():
+            return self.minimal_model().an(n)
+        # a_n is multiplicative, with a_{p^(k+1)} = a_p a_{p^k} - p a_{p^(k-1)}
+        # at a good p, and a_p^k at a bad one
+        from sage_all import factor
+        disc = int(self.discriminant())
+        r = 1
+        for p, k in factor(n):
+            ap = self.ap(p)
+            prev, cur = 0, 1
+            for _ in range(k):
+                prev, cur = cur, ap * cur - (p * prev if disc % p else 0)
+            r *= cur
+        return r
 
     def sato_tate_moments(self, n, kmax=4):
         """(number of good primes p <= n, [mean (a_p^2/p)^k, k = 1..kmax]);

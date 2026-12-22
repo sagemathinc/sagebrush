@@ -7,6 +7,8 @@ Every line of test_ec_base_rings.out is Sage 10.10's. The following inputs are n
 - `cardinality(algorithm='subfield')` gives the count whatever the j-invariant (Sage: a ValueError when j is not in a subfield), and an unknown algorithm is always refused (Sage: only when the count isn't cached yet).
 - `del L[0]` and `L.clear()` on `L = E.points()` are refused as every other change in place is (Sage lets both through, although the sequence says it is immutable). `L += M` makes L a new list.
 - Over ZZ and Zmod(n), n composite: `P + 0`, `P - P` and `2*P` for P = -P are computed (the identity, and an inverse, need no division). Sage refuses every sum when 6 is not a unit. Other sums are refused in both when 6 is not a unit; Sagebrush refuses them also when it is.
-- `E.ap(5.0)`, `3.0*P` over QQ: an integral float is its integer. Sage raises PariError and TypeError.
+- `3.0*P` over QQ: an integral float is its integer. Sage raises TypeError.
+- `E.an(5/2)`, `E.an(5.5)`, `E.an(5.0)` and `E.ap(float(5))` are a TypeError (Sage: PariError; `E.ap(5.0)` is an ArithmeticError). `E.ap(QQ(5))` is a_5, as `E.an(QQ(5))` is in both (Sage: ArithmeticError, "p must be prime").
+- `E.aplist(x)` and `E.anlist(x)` refuse a non-integer x such as 5/2 or pi. Sage truncates it.
 - `analytic_rank('rubinstein', leading_coefficient=True)` gives the leading coefficient (Sage: NotImplementedError). Every algorithm name runs Sagebrush's own computation.
 - A curve with coefficients in a number field, SR, CC, Qp or another ring Sagebrush has no curves over is refused (NotImplementedError). Coefficients in SR used to be read as rational approximations.
