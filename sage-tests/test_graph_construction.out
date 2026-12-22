@@ -1,0 +1,350 @@
+1 [1, 1, 1, 1, 2]
+2 (False, [(0, 1, 'b')], 'b', False, [(0, 1, 'b')])
+3 ([(0, 1, 'z')], False)
+4 ValueError
+5 ValueError
+6 ValueError
+7 ValueError
+8 (False, False, False, False, False, False, False)
+9 (False, False, True, True)
+10 ValueError
+11 ValueError
+12 ValueError
+13 ValueError
+14 ValueError
+15 [(0, 0, None)]
+16 [(0, 0, None), (0, 0, None)]
+17 [(0, 1, None)]
+18 [(0, 1, 'b')]
+19 ValueError
+20 [(0, 1, None)]
+21 [(0, 1, None), (0, 1, None)]
+22 [(0, 0, None)]
+23 [(0, 1, None)]
+24 ValueError
+25 ValueError
+26 [(0, 1, None), (1, 2, None)]
+27 ValueError
+28 []
+29 [(0, 1, None), (0, 2, None), (1, 2, None)]
+30 [(0, 1, None), (1, 2, None)]
+31 [(0, 1, None), (1, 2, None)]
+32 [(0, 1, None), (1, 2, None)]
+33 ValueError
+34 ValueError
+35 ValueError
+36 [(0, 1, None)]
+37 [(0, 1, -1), (0, 2, 1), (1, 2, 1)]
+38 ValueError
+39 ValueError
+40 ValueError
+41 Graph on 2 vertices
+42 ValueError
+43 Graph on 2 vertices
+44 [(0, 1, 1/2)]
+45 (True, [(0, 1, -3)])
+46 (True, [(0, 1, 3)])
+47 (False, [(0, 1, 3), (1, 0, -1)])
+48 [(0, 1, 3)]
+49 [(0, 1, 3)]
+50 ValueError
+51 ValueError
+52 [(0, 1, None)]
+53 [(0, 1, 1), (1, 0, 1)]
+54 [(0, 1, None), (1, 2, None)]
+55 [(0, 1, None), (1, 2, None)]
+56 [5, 6]
+57 [(5, 6, None), (7, 8, None)]
+58 [(5, 6, None), (7, 8, None)]
+59 ValueError
+60 [(5, 6, None)]
+61 [(1, 2, None)]
+62 ValueError
+63 [(0, 1, 'x')]
+64 [(0, 0), (0, 1), (0, 2), (1, 1), (1, 2), (2, 2)]
+65 [(0, 0), (0, 1), (0, 2), (1, 1), (1, 2), (2, 2)]
+66 [(0, 0), (0, 1), (0, 2), (1, 1), (1, 2), (2, 2)]
+67 [(1, 2), (1, 3), (1, 4), (2, 4)]
+68 [(1, 2), (1, 3), (1, 4), (2, 4)]
+69 ([(1, 1), (1, 2), (1, 3), (2, 2), (3, 3)], True)
+70 ([(1, 1), (1, 2), (1, 3), (2, 2), (3, 3)], True)
+71 ([(1, 1), (1, 2), (1, 3), (2, 1), (2, 2), (2, 3), (3, 1), (3, 2), (3, 3)], True)
+72 ValueError
+73 0
+74 0
+75 [(1, 2, 3)]
+76 [(1, 2, None)]
+77 ValueError
+78 ValueError
+79 ValueError
+80 [('a', 'b', None)]
+81 [('a', 'b', None), ('c', 'd', None)]
+82 [(0, 1)]
+83 [(0, 1), (0, 4), (1, 2), (2, 3), (3, 4)]
+84 True
+85 [(0, 1)]
+86 Looped multi-graph on 2 vertices
+87 RuntimeError
+88 Graph on 0 vertices
+89 IndexError
+90 [(0, 1)]
+91 2
+92 2
+93 RuntimeError
+94 RuntimeError
+95 [(0, 1), (1, 2), (2, 0)]
+96 Graph on 2 vertices
+97 [(0, 1), (0, 2), (1, 2), (5, 6)]
+98 (True, True)
+99 TypeError
+100 TypeError
+101 TypeError
+102 ValueError
+103 TypeError
+104 (True, False, False, False, False)
+105 (True, True)
+106 1
+107 TypeError
+108 TypeError
+109 {0: (0, 0), 1: (1, 1)}
+110 (True, True, True)
+111 TypeError
+112 None
+113 ValueError
+114 ValueError
+115 ValueError
+116 +Infinity
+117 []
+118 ValueError
+119 ValueError
+120 [0]
+121 ValueError
+122 4
+123 1
+124 [0, 1]
+125 ValueError
+126 ValueError
+127 ValueError
+128 [0, 1]
+129 [0, 2, 1]
+130 2
+131 2
+132 2
+133 [0, 2]
+134 [0, 1, 2]
+135 nan
+136 ['Looped graph on 2 vertices', 'Multi-graph on 2 vertices', 'Looped multi-digraph on 2 vertices', 'Multi-digraph on 2 vertices', 'X: Looped graph on 1 vertex', 'Graph on 2 vertices', 'Graph on 1 vertex']
+137 ValueError
+138 [('a', 'b', None), ('c', 'd', None)]
+139 ValueError
+140 ValueError
+141 3
+142 [(5, 6, 7), (8, 9, None)]
+143 ValueError
+144 ValueError
+145 ValueError
+146 ValueError
+147 2
+148 2
+149 [(0, 1, None)]
+150 [(1, 2, None), (2, 3, None)]
+151 5
+152 ValueError
+153 3
+154 1
+155 0
+156 ValueError
+157 ValueError
+158 [(0, 5, None)]
+159 [(0, 5, None)]
+160 [(0, 1, None)]
+161 [(0, 1, None), (1, 2, None), (2, 3, None)]
+162 ValueError
+163 [(1, 2, 'x')]
+164 None
+165 [(1, 2, None)]
+166 [((1, 2), (3, 4), None)]
+167 [((1, 2), (3, 4), None), ((1, 2), (5, 6), 'z')]
+168 ValueError
+169 ValueError
+170 None
+171 ValueError
+172 None
+173 [(0, 1, None)]
+174 (['c', 'b', 'a'], [(0, 1, 'c'), (0, 1, 'b'), (0, 1, 'a')], [(0, 1, 'a'), (0, 1, 'b'), (0, 1, 'c')], 3, [3, 3], [1], {0: [1], 1: [0]}, [0 3]
+[3 0], True, True, False)
+175 (False, [(0, 1, 'a'), (1, 2, 'b')])
+176 [(0, 1, 'a'), (0, 1, 'b')]
+177 (True, [(0, 1, 'a')])
+178 [(0, 1, ['a', 'b'])]
+179 ValueError
+180 [(0, 0, 'a')]
+181 ValueError
+182 1
+183 2
+184 1
+185 2
+186 3
+187 [(0, 1, 'b')]
+188 ValueError
+189 ValueError
+190 [(0, 1, {})]
+191 0
+192 ValueError
+193 [(1, 2, None)]
+194 ([(0, 1, None)], [(0, 1, None)], [(0, 1, 'b')])
+195 ([(0, 1, 'b')], False)
+196 Cycle graph
+197 x
+198 False
+199 True
+200 False
+201 Graph on 1 vertex
+202 Graph on 2 vertices
+203 [(0, 0, 'a')]
+204 (True, True)
+205 True
+206 False
+207 True
+208 (True, 0)
+209 False
+210 ValueError
+211 ValueError
+212 ValueError
+213 ValueError
+214 ValueError
+215 [0 1]
+[1 0]
+216 [0 0]
+[1 0]
+217 TypeError
+218 [['a', 1]]
+219 ['a']
+220 ['a', 'b', 2]
+221 [0 1]
+[1 0]
+222 [ 1 -1]
+[-1  1]
+223 {'a': [1], 1: ['a']}
+224 [1, 1]
+225 Graph on 2 vertices
+226 1
+227 0
+228 [0, 0, 1, 3]
+229 ValueError
+230 Path graph
+231 0
+232 [0, 0]
+233 Complete graph
+234 [0, 1, 2]
+235 ValueError
+236 0
+237 ValueError
+238 ZeroDivisionError
+239 [('0', '1', None)]
+240 ValueError
+241 ValueError
+242 [(0, 1, None), (1, 2, None)]
+243 [((0, 0), (1, 0), None)]
+244 [(0, 0, None)]
+245 ValueError
+246 [(0, 0), (0, 1), (1, 2), (3, 3), (6, 4), (8, 5)]
+247 [('0', '0', '0'), ('0', '1', '1'), ('1', '0', '0'), ('1', '1', '1')]
+248 [('', '', '0'), ('', '', '1')]
+249 ValueError
+250 ValueError
+251 0
+252 (False, True, True)
+253 (1, False)
+254 [(2, 2), (4, 4)]
+255 ['a', 1]
+256 [(0, 0, 'a'), (0, 0, 'a')]
+257 [(0, 0, 'a'), (0, 0, 'a')]
+258 ValueError
+259 ValueError
+260 ValueError
+261 ValueError
+262 [('a', 'b', None), ('b', 'c', None)]
+263 [(1, 2, None)]
+264 ValueError
+265 [0, 3, 0]
+266 ValueError
+267 ValueError
+268 [1, 0]
+269 2
+270 2
+271 1
+272 2
+273 0
+274 3
+275 None
+276 1
+277 []
+278 False
+279 {0: (0, 0)}
+280 (True, False)
+281 [1/2, -1/2, -1/2, 1/2]
+282 [0, -1, 0, 1]
+283 1
+284 0
+285 1
+286 [0]
+287 ValueError
+288 TypeError
+289 ValueError
+290 ValueError
+291 ValueError
+292 1
+293 1
+294 1
+295 7: Graph on 2 vertices
+296 ValueError
+297 [2, 0, -3, 1/2, 1000000000000000000000000000000]
+298 (1, True, x)
+299 x^3 + 2*x^2 + 2*x*y + y^2 + x + y
+300 2
+301 1
+302 {0: (2, 3)}
+303 {0: (0, 0)}
+304 [{(0, 0): (0, 0), (0, 1): (1, 0), (1, 0): (0, -1), (1, 1): (1, -1)}, {0: (-1, 0), 1: (1, 0), 2: (-1, 1), 3: (1, 1), 4: (0, 2)}, {'00': (0.0, 0.0), '01': (0.0, 1.0), '10': (1.0, 0.0), '11': (1.0, 1.0)}]
+305 0
+306 (1, 1)
+307 ValueError
+308 ValueError
+309 x^987
+310 [0, 1, 2]
+311 ([2, -2, -2, 2], 2)
+312 ([1, 1, 1, 1], -1/2*sqrt(2))
+313 (True, True)
+314 (True, False)
+315 [(0, 1), (1, 0)]
+316 1
+317 False
+318 ([], [])
+319 NotImplementedError
+320 [1, 2, 5]
+321 {'a': (1, 1), 'b': (2, 2)}
+322 (121, [0, 1, 2, 3])
+323 (0, [0], 1)
+324 (0, 1)
+325 ([(0, 1, None)], 1, 1, 1)
+326 2
+327 TypeError
+328 TypeError
+329 (None, [(0, 1, None)])
+330 ([0], True)
+331 ValueError
+332 [1/2, -1/2, -1/2, 1/2]
+333 TypeError
+334 ([((1, 2), 0, 'red')], [((1, 2), 0, 'red')], [((1, 2), 0, 'red')], [((1, 2), 0, 'red')])
+335 5
+336 9
+337 (True, True)
+338 (1, 1)
+orientation True
+orientation True
+orientation True
+orientation True
+orientation True
+orientation True
+seeded 1 1
