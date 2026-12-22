@@ -646,13 +646,6 @@ class OdeSolver:
     _fun_rule = "solve_ivp"
     _keep_first = False
 
-    # (each solver has its own y and fun, from __init__; the class has them for the Core API's record of its members)
-    y = None
-
-    def fun(self, t, y):
-        self.nfev += 1
-        return self.fun_single(t, y)
-
     def __init__(self, fun, t0, y0, t_bound, vectorized, support_complex=False):
         self._set_state(t0, y0, t_bound, support_complex)
         self.vectorized = vectorized
@@ -776,7 +769,6 @@ class OdeSolver:
 
 class _RungeKutta(OdeSolver):
     _tab = None
-    y_old = None
 
     def __init__(self, fun, t0, y0, t_bound, max_step=math.inf, rtol=1e-3, atol=1e-6, vectorized=False,
                  first_step=None, **extraneous):
@@ -801,6 +793,7 @@ class _RungeKutta(OdeSolver):
 
     def _begin(self, t0, t_bound):
         first_step = self._first_step
+        self._class_f = hasattr(type(self), "f")
         # (vode and lsoda keep only what the very first call of f after set_initial_value changes in place)
         self._keep = self._fun_rule in ("solve_ivp", "dopri")
         fun = self._stage_fun()
@@ -822,24 +815,31 @@ class _RungeKutta(OdeSolver):
         self._error_exponent = -1 / (tab["err_order"] + 1)
         self.h_previous = None
 
-    # The derivative at the state: the list _f, and the array f that users see. When fun returned an array, f is that
-    # array and the steps read it (_f_list); otherwise it is made when asked for.
+    # The derivative at the state: the list _f, and the array f that users see. f is an attribute of the solver only, as
+    # in SciPy (a class that has one, a property of a subclass or a mixin, is given each new f). When fun returned an
+    # array (_fa), f is that array and the steps read it (_f_list); otherwise it is made when asked for.
     def _set_f(self, fun, values):
         self._f = values
         self._fa = fun.lead[1]
+        self.__dict__.pop("f", None)
+        if self._class_f:
+            self.f = self._f_array()
+
+    def _f_array(self):
+        return np.array(self._f, dtype=complex if self._complex else float) if self._fa is None else self._fa
 
     def _f_list(self):
-        return self._f if self._fa is None else _values(self._fa, self.n)
+        f = self.f if self._class_f else self.__dict__.get("f", self._fa)
+        return self._f if f is None else _values(f, self.n)
 
-    @property
-    def f(self):
-        if self._fa is None:
-            self._fa = np.array(self._f, dtype=complex if self._complex else float)
-        return self._fa
-
-    @f.setter
-    def f(self, v):
-        self._fa = v
+    def __getattr__(self, name):
+        if name == "f" and "_fa" in self.__dict__ and not self._class_f:
+            f = self.f = self._f_array()
+            return f
+        other = getattr(super(), "__getattr__", None)
+        if other is not None:
+            return other(name)
+        raise AttributeError("%r object has no attribute %r" % (type(self).__name__, name))
 
     def _step_impl(self):
         t, y, tab, n = self.t, self.y, self._tab, self.n
@@ -980,6 +980,11 @@ class _Implicit(OdeSolver):
                 f[:, i] = col
             return f
 
+        def counted(t, y):
+            self.nfev += 1
+            return self.fun_single(t, y)
+
+        self.fun = counted
         self.fun_single = single
         self.fun_vectorized = batch
         if max_step <= 0:
@@ -1003,6 +1008,10 @@ class _Implicit(OdeSolver):
             raise ValueError("`atol` must be positive.")
         y = self.y
         f = self.fun(self.t, y)
+        if self._reuse_f:
+            # (Radau: the first step size and Jacobian read s.f, which a property may have changed)
+            self.f = f
+            f = self.f
         if first_step is None:
             self.h_abs = _ivp.initial_step(self.fun, self.t, y, f, self.direction, self._initial_order,
                                            self.rtol, self.atol, abs(self.t_bound - self.t), self.max_step)
@@ -1057,10 +1066,6 @@ class _Implicit(OdeSolver):
                                  % ((self.n, self.n), self.J.shape))
         self.I = np.eye(self.n, dtype=dtype)
         self._start(y, f)
-
-    def fun(self, t, y):
-        self.nfev += 1
-        return self.fun_single(t, y)
 
     def lu(self, a):
         self.nlu += 1

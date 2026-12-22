@@ -480,3 +480,52 @@ for name in ("dopri5", "dop853"):
                       ("y[None]", lambda t, y: y[None])):
             show("ode %s returns %s:" % (name, nm), lambda: r(
                 ode(f).set_integrator(name, first_step=step).set_initial_value([1.0, 2.0]).integrate(0.125)))
+
+
+# ---- a mixin after the solver class in the inheritance order keeps its own state and derivative
+class Save:
+    y_old = property(lambda s: s.prev, lambda s, v: setattr(s, "prev", None if v is None else v.copy()))
+class Rules:
+    y = property(lambda s: s.state, lambda s, v: setattr(s, "state", np.maximum(v, 0.)))
+    fun = property(lambda s: s.f, lambda s, g: setattr(s, "f", lambda t, y: 2 * np.asarray(g(t, y))))
+class ScaledEuler(OdeSolver, Rules):
+    def _step_impl(self):
+        self.y = self.y + .5 * self.fun(self.t, self.y)
+        self.t += .5
+        return True, None
+for c in (RK23, RK45, DOP853):
+    s = type("Snapshot", (c, Save), {})(lambda t, y: [1.], 0., [1.], 1., first_step=.5)
+    a = s.y
+    s.step()
+    a[0] = 7.
+    print(c.__name__, s.y_old.tolist(), s.dense_output()(.25).round(8).tolist())
+for rate in (-2., 1.):
+    print(solve_ivp(lambda t, y: [rate], (0, 1), [.5], method=ScaledEuler).y.tolist())
+class Twice:
+    fun = property(lambda s: s.g, lambda s, g: setattr(s, "g", lambda t, y: 2 * np.asarray(g(t, y))))
+class Clip:
+    f = property(lambda s: s.kept, lambda s, v: setattr(s, "kept", np.minimum(v, 0.5)))
+class Asked:
+    def __getattr__(self, name):
+        if name.startswith("_") or name == "f":
+            raise AttributeError(name)
+        return "asked for " + name
+for c in (RK23, RK45, DOP853, Radau, BDF):
+    s = type("Doubled", (c, Twice), {})(lambda t, y: [1. + t], 0., [1.], 1., first_step=.5)
+    s.step()
+    print(c.__name__, "a mixin's fun:", r(s.y), s.nfev)
+    for bases in ((c, Clip), (Clip, c)) if c is not BDF else ():  # (BDF has no f)
+        s = type("Clipped", bases, {})(lambda t, y: [1. + t], 0., [1.], 1., first_step=.5)
+        s.step(), s.step()
+        print(c.__name__, "a mixin's f:", r(s.y), r(s.f))
+    s = type("Asking", (c, Asked), {})(lambda t, y: [1. + t], 0., [1.], 1., first_step=.5)
+    s.step()
+    print(c.__name__, "a mixin's __getattr__:", s.colour, c is BDF or (r(s.f), s.f is s.f))
+    s = c(lambda t, y: [1. + t], 0., [1.], 1., first_step=.5)
+    print(c is BDF or s.f is s.f, "y" in vars(s), "fun" in vars(s))
+    if c in (RK23, RK45, DOP853):
+        s.f = np.array([5.])
+        s.step()
+        print(c.__name__, "from another f:", r(s.y), r(s.f))
+for c in (OdeSolver, RK23, RK45, DOP853, Radau, BDF):
+    print(c.__name__, [k for k in ("fun", "t", "t_old", "y", "y_old", "f", "nfev", "status") if hasattr(c, k)])
