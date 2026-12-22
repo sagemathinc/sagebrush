@@ -617,7 +617,7 @@ export class Machine extends CoreMachine {
         const off = (cls === "acmart" && lastClassOpt(co, "natbib") === "false") || (cls === "elsarticle" && lastClassOpt(co, "nonatbib") !== null);
         // (elsarticle passes its sort, compress and sort&compress on to natbib, as pdflatex's [see 1–3, p. 5] shows)
         const pass = cls === "elsarticle" ? ["sort", "compress", "sort&compress"].filter((o) => lastClassOpt(co, o) !== null) : [];
-        if (!off) { this.setS("sb:natbib", "1", true); if (cls === "elsarticle" && lastClassOpt(co, "authoryear") === null) this.mark({ k: "natbib", opt: ["numbers", ...pass].join(",") }); }
+        if (!off) { this.setS("sb:natbib", "1", true); this.mark({ k: "natbib", opt: cls === "elsarticle" && lastClassOpt(co, "authoryear") === null ? ["numbers", ...pass].join(",") : null }); }
       }
       if (cls === "book") for (const nm of ["frontmatter", "mainmatter", "backmatter"]) this.defineMacro(nm, meaning("macro", { pre: [], delims: [], body: [this.csTok("sb@" + nm)], long: false, prot: false }), true);
       { const u = urlOwners(URL_CLASSES, cls); if (u) this.defineUrl(u); this.urlLoads(URL_CLASSES, cls); }
@@ -859,6 +859,8 @@ export class Machine extends CoreMachine {
         if (ctr && !star && !nonum && this.counterReg(ctr) >= 0) this.stepCounterRef(ctr);
         // (the short form, \section[short]{..}, as written: beamer's headlines show it)
         this.mark({ k: "sec", cmd: nm, star, short: o ? this.toks2str(o) : null, ...(nonum ? { nonum } : {}) });
+        // (its short form, for the contents and the lists of figures and tables: expanded too, a title in the title)
+        if (o && ctr !== "footnote" && nm !== "thanks" && (nm === "caption" || !/^(beamer|ams(art|book|proc))$/.test(this.getS("sb:cls")))) { this.mark({ k: "sec", cmd: "short" }); this.pushList(o.concat([this.csTok("sb@eot")], arg, [this.csTok("sb@eot")])); return; }
         this.pushList(arg.concat([this.csTok("sb@eot")]));
       });
     }

@@ -1029,6 +1029,45 @@ check("hl-blank-ends-math", run("", "M").end === "N" && run("  \t", "D").end ===
   check("tag-one-token", tdoc("\\begin{align}a&=b\\tag Z\\label{e}\\end{align}\nSee \\ref{e}.").startsWith("See Z."), tdoc("\\begin{align}a&=b\\tag Z\\label{e}\\end{align}\nSee \\ref{e}."));
   check("tag-empty", tdoc("\\begin{equation}a\\tag{}\\label{e}\\end{equation}\nSee [\\ref{e}], \\eqref{e}.").startsWith("See [], ()."), tdoc("\\begin{equation}a\\tag{}\\label{e}\\end{equation}\nSee [\\ref{e}], \\eqref{e}."));
   check("tag-starred-display-is-an-equation", tdoc("\\section{S}\\begin{equation*}x\\tag{Z}\\label{e}\\end{equation*}\nSee \\autoref{e}.", "\\usepackage{hyperref}").startsWith("See Equation Z.") && tdoc("\\section{S}\\begin{equation*}x\\tag{Z}\\label{e}\\end{equation*}\nSee \\cref{e}.", "\\usepackage{cleveref}").startsWith("See eq. (Z)."), [tdoc("\\section{S}\\begin{equation*}x\\tag{Z}\\label{e}\\end{equation*}\nSee \\autoref{e}.", "\\usepackage{hyperref}"), tdoc("\\section{S}\\begin{equation*}x\\tag{Z}\\label{e}\\end{equation*}\nSee \\cref{e}.", "\\usepackage{cleveref}")]);
+  // (numbers as pdflatex prints them, each document's text: a \bibitem with its own label takes no number; a minipage's
+  //  footnotes are lettered, at its foot, and the page's own numbers go on after it; the contents: short forms,
+  //  \addcontentsline, tocdepth, no starred heading but in the AMS classes)
+  {
+    const words = (body, cls = "article", pre = "") => shown(new Engine().update("\\documentclass{" + cls + "}" + pre + "\\begin{document}" + body + "\\end{document}").chunks.join("")).replace(/\s+/g, " ").trim();
+    const is = (name, got, want) => check(name, got.replace(/ /g, "") === want.replace(/ /g, ""), got);
+    is("bibitem-label-takes-no-number", words("\\cite{a} \\cite{b} \\cite{c}\\begin{thebibliography}{9}\\bibitem{a}A\\bibitem[Lab]{b}B\\bibitem{c}C\\end{thebibliography}"), "[1] [Lab] [2] References [1] A [Lab] B [2] C");
+    is("bibitem-labels-revtex-counts-all", words("\\cite{b}\\begin{thebibliography}{9}\\bibitem[Knuth(1984)]{a}A\\bibitem{b}B\\end{thebibliography}", "revtex4-2").slice(0, 3), "[2]");
+    is("bibitem-labels-natbib-numbers", words("\\cite{b}\\begin{thebibliography}{9}\\bibitem[A(2001)]{a}A\\bibitem[B(2002)]{b}B\\end{thebibliography}", "article", "\\usepackage[numbers]{natbib}"), "[2] References [1] A [2] B");
+    is("minipage-footnotes-are-its-own", words("p\\footnote{P} \\begin{minipage}{5cm}x\\footnote{M}y\\footnote{N\\label{m}}\\end{minipage} q\\footnote{Q\\label{q}} \\ref{m} \\ref{q}"), "p1 xa yb a M b N q2 b 2 1 P 2 Q");
+    const toc = (body, cls, pre) => words("\\tableofcontents" + body, cls, pre).split("|")[0];
+    const S = "|\\section[Short]{A}\\subsection{B}\\subsubsection{C}\\paragraph{D}\\section*{Star}";
+    is("toc-short-form-and-depth", toc(S), "Contents 1 Short 1.1 B 1.1.1 C");
+    is("toc-tocdepth", toc(S, "article", "\\setcounter{tocdepth}{1}"), "Contents 1 Short");
+    is("toc-unnumbered-headings", toc(S, "article", "\\setcounter{secnumdepth}{0}"), "Contents Short B C");
+    is("toc-ams-starred", toc(S, "amsart"), "Contents 1 A 1.1 B Star");
+    is("toc-addcontentsline", toc("|\\section*{N}\\addcontentsline{toc}{section}{Added}\\addcontentsline{toc}{section}{\\protect\\numberline{X}Y}\\addcontentsline{lof}{section}{No}"), "Contents Added X Y");
+    const F = "\\begin{figure}A\\caption[Sh]{Long}\\label{a}\\end{figure}\\begin{figure}B\\caption*{Un}\\end{figure}\\begin{figure}C\\caption{Two}\\label{b}\\end{figure}\\ref{a} \\ref{b}", P = "\\usepackage{caption}";
+    is("caption-star-takes-no-number", words(F, "article", P), "A Figure 1: Long B Un C Figure 2: Two 1 2");
+    is("caption-star-without-the-package", words(F), "A Figure 1: Long B Figure 2: * Un C Figure 3: Two 1 3");
+    is("list-of-figures", words("\\listoffigures\\listoftables " + F + "\\addcontentsline{lof}{figure}{Added}\\begin{table}\\caption{Tab}\\end{table}", "article", P), "List of Figures 1 Sh 2 Two Added List of Tables 1 Tab A Figure 1: Long B Un C Figure 2: Two 1 2 Table 1: Tab");
+    is("captionof-and-continued", words("\\captionof{figure}{Out}\\label{a}\\captionof{table}[s]{T}\\captionof*{figure}{N}\\begin{figure}\\ContinuedFloat\\caption{C}\\end{figure}\\ref{a}", "article", P), "Figure 1: Out Table 1: T N Figure 1: C 1");
+    is("toc-short-form-expanded", toc("|\\section[Over $\\Q$, \\foo\\ and Erd\\H{o}s \\ref{a}]{Long\\label{a}}", "article", "\\newcommand{\\Q}{Q}\\newcommand{\\foo}{Foo}"), "Contents 1 Over Q, Foo and Erdős 1");
+    is("toc-ams-long-form", toc("|\\section[Short]{Long}", "amsart"), "Contents 1 Long");
+    is("toc-beamer-long-form", words("\\begin{frame}\\tableofcontents\\end{frame}\\section[Shrt]{Long name}", "beamer").includes("Shrt") ? "short" : "long", "long");
+    is("toc-depth-where-it-stands", toc("|\\section{A}\\subsection{B}\\setcounter{tocdepth}{1}\\subsection{C}"), "Contents 1 A 1.1 B 1.2 C");
+    for (const [cls, want] of [["llncs", "1 A 1.1 B"], ["acmart", "1 A 1.1 B"], ["amsproc", "1 A"], ["elsarticle", "1 A 1.1 B 1.1.1 C"], ["scrartcl", "1 A 1.1 B 1.1.1 C"]]) is("toc-depth-" + cls, toc("|\\section{A}\\subsection{B}\\subsubsection{C}\\paragraph{D}x", cls), "Contents " + want);
+    is("toc-names", toc("|\\section*{\\refname}\\addcontentsline{toc}{section}{\\refname}"), "Contents References");
+    is("bibitem-labels-natbib-counts-all", words("\\cite{b}\\begin{thebibliography}{9}\\bibitem[Knuth(1984)]{a}A\\bibitem{b}B\\end{thebibliography}", "article", "\\usepackage{natbib}").slice(0, 3), "[2]");
+    const fg = (t) => "\\begin{figure}[h]" + t + "\\end{figure}", cp = "\\usepackage{caption}";
+    is("continued-float-without-a-number", words(fg("\\caption{A}") + fg("\\ContinuedFloat\\caption*{Go}") + fg("\\caption{C}\\label{c}") + "see \\ref{c}", "article", cp), "Figure 1: A Go Figure 2: C see 2");
+    is("continued-float-star", words(fg("\\caption{A}") + fg("\\ContinuedFloat*\\caption{B}") + fg("\\ContinuedFloat\\caption{C}") + fg("\\caption{D}"), "article", cp), "Figure 1: A Figure 2: B Figure 2: C Figure 3: D");
+    is("captionof-other-kinds", words(fg("\\caption{F}") + "\\captionof{algorithm}{Al}\\captionof{lstlisting}{Ls}" + fg("\\caption{G}\\label{g}") + "\\ref{g}", "article", cp), "Figure 1: F Algorithm 1: Al Listing 1: Ls Figure 2: G 2");
+    is("caption-star-subfig-acmart", words(fg("\\caption*{P}") + fg("\\caption{N}"), "article", "\\usepackage{subfig}") + "|" + words(fg("\\caption*{P}") + fg("\\caption{N}"), "acmart"), "P Figure 1: N|P Figure 1: N");
+    is("longtable-caption-is-a-tables", words("\\listoffigures\\listoftables" + fg("\\caption{F}") + "\\begin{longtable}{l}\\caption{LL}\\\\a\\end{longtable}" + fg("\\caption{G}") + "\\begin{longtable}{l}\\caption*{NN}\\\\b\\end{longtable}", "article", "\\usepackage{longtable}"), "List of Figures 1 F 2 G List of Tables 1 LL Figure 1: F Table 1: LL a Figure 2: G NN b");
+    is("subfigures-not-in-the-list", "" + /List of Figures\s*\d\s*Main(?!.*List)/.test(words("\\listoffigures" + fg("\\begin{subfigure}{2cm}\\caption{Sa}\\end{subfigure}\\caption{Main}"), "article", "\\usepackage{subcaption}")), "true");
+    is("toc-revtex", toc("|\\section{A}\\subsection{B}\\subsubsection{C}\\paragraph{D}", "revtex4-2").replace(/[^A-D]/g, ""), "CABC");
+    is("toc-starred-chapter", toc("|\\chapter{K}\\chapter*{Pre}", "report"), "Contents 1 K");
+  }
   const tt = shown(new Engine().update("\\documentclass{article}\n\\usepackage{amsmath}\n\\DeclareMathOperator{\\foo}{A\\cite{tr}}\n\\title{On $\\foo$}\\author{A}\\date{}\n\\begin{document}\n\\maketitle\n$\\foo$\n\\begin{thebibliography}{9}\n\\bibitem{tr} T.\n\\end{thebibliography}\n\\end{document}\n").chunks.join(""));
   check("cite-in-declared-operator-in-title", tt.includes("On A[1]") && !tt.includes("[?]"), tt.slice(0, 120));
   // (a title that names itself through math: rendered, ?? as LaTeX's first run)
