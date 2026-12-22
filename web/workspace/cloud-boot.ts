@@ -2,7 +2,7 @@
 import type { Workspace } from "./api.ts";
 import { mockCore } from "./cloud-core-mock.ts";
 import { wasmCore } from "./cloud-core-wasm.ts";
-import type { Core } from "./cloud-core.ts";
+import { MAX_FILE_BYTES, type Core } from "./cloud-core.ts";
 import { cloudParam, mountCloud, PASSPHRASE_COPY, type MountHost } from "./cloud-mount.ts";
 import { CloudClient, CloudError } from "./cloud-client.ts";
 // (the chunk's own CloudError and CloudClient, for its tests: volumeGone compares by class)
@@ -128,15 +128,19 @@ export function cloudHost(ws: Workspace, o: { device: string; onState?: (s: Sync
 
 type Mounted = { vid: string; sync: VolumeSync };
 
-/** What the person is asked when a mounted volume is gone from the server (deleted elsewhere, or swept): everything in
- *  its folder is still here; how many files would go up to a new drive, and that notebooks and boards stay only in this
- *  browser (a drive doesn't sync them yet). */
-export function recreateQuestion(vid: string, n: { files: number; documents: number } = { files: 0, documents: 0 }): string {
+/** What the person is asked when a volume is gone from the server (deleted elsewhere, or swept): everything in its
+ *  folder is still here; how many files would go up to a new drive, and what stays only in this browser: files over the
+ *  per-file limit (and, perhaps, those whose size isn't known), notebooks and boards (a drive doesn't sync them yet). */
+export function recreateQuestion(vid: string, n: { files: number; documents: number; large?: number; unknown?: number } = { files: 0, documents: 0 }): string {
   const files = `${n.files} file${n.files === 1 ? "" : "s"}`;
   const docs = n.documents === 1 ? " Its 1 notebook or board stays only in this browser: a cloud drive doesn't sync those yet."
     : n.documents > 1 ? ` Its ${n.documents} notebooks and boards stay only in this browser: a cloud drive doesn't sync those yet.` : "";
+  const mib = MAX_FILE_BYTES / (1024 * 1024), large = n.large ?? 0, unknown = n.unknown ?? 0;
+  const big = large === 1 ? ` Its 1 file over ${mib} MiB stays only in this browser: a cloud drive doesn't sync files that big.`
+    : large > 1 ? ` Its ${large} files over ${mib} MiB stay only in this browser: a cloud drive doesn't sync files that big.` : "";
+  const unsized = unknown > 0 ? ` Its ${unknown} file${unknown === 1 ? "" : "s"} of unknown size may stay only in this browser: a cloud drive doesn't sync files over ${mib} MiB.` : "";
   return `The cloud drive ${vid} no longer exists on the server. Everything in ${cloudFolder(vid)} is still here, in this browser. ` +
-    `Make a new cloud drive and upload its ${files} to it?${docs} You'll choose a passphrase for it. If you don't, nothing here changes and nothing is synced.`;
+    `Make a new cloud drive and upload its ${files} to it?${big}${unsized}${docs} You'll choose a passphrase for it. If you don't, nothing here changes and nothing is synced.`;
 }
 
 /** Whether a volume is gone from the server: its own config, asked for directly, answers 404 or 410. Anything else (the
@@ -159,7 +163,10 @@ export async function recreateVolume(ws: Workspace, gone: string, host: MountHos
   const folder = await ws.stat(cloudFolder(gone));
   if (!folder || folder.kind !== "folder") return null;
   const inside = (await ws.list(folder.path, { recursive: true })).filter((e) => !e.trashed);
-  const n = { files: inside.filter((e) => e.kind === "file").length, documents: inside.filter((e) => e.kind === "notebook" || e.kind === "board").length };
+  // (by the size each entry has: a file over the limit isn't sent, and one of unknown size isn't promised)
+  const files = inside.filter((e) => e.kind === "file");
+  const large = files.filter((e) => e.size !== undefined && e.size > MAX_FILE_BYTES).length, unknown = files.filter((e) => e.size === undefined).length;
+  const n = { files: files.length - large - unknown, large, unknown, documents: inside.filter((e) => e.kind === "notebook" || e.kind === "board").length };
   if (!o.ask(recreateQuestion(gone, n))) return null;
   let made: string | null = null;
   const mounted = await (o.mount ?? mountCloud)("new", {
@@ -191,7 +198,11 @@ export async function bootCloud(ws: Workspace, o: { search: string; device?: str
     const client = new CloudClient("");
     const host: MountHost = { ...cloudHost(ws, { device: o.device ?? deviceName(), onState, ask }), client };
     const gone = o.gone ?? ((vid: string) => volumeGone(client, vid));
-    const mounted = await mount(param, host);
+    // (reopened after it went: asked before its passphrase, and only when this browser has its folder. Any answer but
+    //  gone, a failed check too, opens it as usual. No, or a passphrase cancelled, leaves the line saying it's gone)
+    const lost = param !== "new" && (await ws.stat(cloudFolder(param)))?.kind === "folder" && (await gone(param));
+    if (lost) onState({ state: "volume-missing", status: 404 });
+    const mounted = lost ? await recreateVolume(ws, param, host, { ask, mount }) : await mount(param, host);
     let current: Mounted | null = mounted;
     // (a sync that says the volume is missing: checked first with the volume's own config; only when that too says it's
     //  gone (404 or 410) is its sync stopped and the person asked, once, whether to make a new one from what's here.
