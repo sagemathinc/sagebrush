@@ -277,6 +277,76 @@ print(json.dumps([repr(float(eval(c))) for c in ${JSON.stringify(cases.map((c) =
   assert.equal(cases.length, 75);
 });
 
+test("binomial and chi-square densities at large parameters, the incomplete beta function at a tiny shape and erf and digamma beside an axis: within each row's bound of mpmath's value (SciPy's own log pmf and chi2 density are off by up to 1.8e2 relative there)", () => {
+  // (each [call, mpmath's 60-digit value rounded once, bound].  SciPy's betainc(1e-20, 1e-300, x) isn't b/(a + b),
+  // the mass at 1 when all of it is at 0 and 1; beta(inf, inf) is 0 since 0 < B(a, b) <= 1/max(a, b) for a, b >= 1;
+  // binom(inf, 20) is the limit of a polynomial in n with a positive leading coefficient: SciPy gives nan at both)
+  const cases: [string, string, string][] = [
+    ["st.binom.pmf(500000, 1000000, 0.5)", "0.0007978843613317501", "1.6e-16"],
+    ["st.binom.logpmf(500000, 1000000, 0.5)", "-7.133546881626865", "1.4e-12"],
+    ["st.binom.pmf(500000000000, 1000000000000, 0.5)", "7.978845608026659e-07", "1.6e-19"],
+    ["st.binom.logpmf(500000000000, 1000000000000, 0.5)", "-14.041301910609251", "2.8e-12"],
+    ["st.binom.pmf(500001000000, 1000000000000, 0.5)", "1.0798193302642109e-07", "2.2e-20"],
+    ["st.binom.logpmf(500001000000, 1000000000000, 0.5)", "-16.041301910608585", "3.2e-12"],
+    ["st.binom.pmf(300, 1000000000, 3e-07)", "0.023026549603170052", "4.6e-15"],
+    ["st.binom.logpmf(300, 1000000000, 3e-07)", "-3.7711073982076484", "7.5e-13"],
+    ["st.binom.pmf(4503599627370496, 9007199254740992, 0.5)", "8.407079928334896e-09", "1.7e-21"],
+    ["st.binom.logpmf(4503599627370496, 9007199254740992, 0.5)", "-18.594191637483277", "3.7e-12"],
+    ["st.binom.pmf(333, 1000, 0.3)", "0.0021057548642836412", "4.2e-16"],
+    ["st.binom.logpmf(333, 1000, 0.3)", "-6.1630812707709275", "1.2e-12"],
+    ["st.binom.pmf(1, 1000000, 1e-06)", "0.3678796251112702", "7.4e-14"],
+    ["st.binom.logpmf(1, 1000000, 1e-06)", "-0.9999994999998333", "2e-13"],
+    ["st.binom.pmf(999999, 1000000, 0.999999)", "0.3678796251112702", "7.4e-14"],
+    ["st.binom.logpmf(999999, 1000000, 0.999999)", "-0.9999994999998333", "2e-13"],
+    ["st.chi2.pdf(10000.0, 10000.0)", "0.002820900902332011", "5.6e-16"],
+    ["st.chi2.logpdf(10000.0, 10000.0)", "-5.870698976139381", "1.2e-12"],
+    ["st.chi2.pdf(1000000.0, 1000000.0)", "0.0002820947447580834", "5.6e-17"],
+    ["st.chi2.logpdf(1000000.0, 1000000.0)", "-8.173267569133449", "1.6e-12"],
+    ["st.chi2.pdf(1001000.0, 1000000.0)", "0.0002195126869725629", "4.4e-17"],
+    ["st.chi2.logpdf(1001000.0, 1000000.0)", "-8.424100527699949", "1.7e-12"],
+    ["st.chi2.pdf(1e+16, 1e+16)", "2.8209479177387815e-09", "5.6e-22"],
+    ["st.chi2.logpdf(1e+16, 1e+16)", "-19.68619286743701", "3.9e-12"],
+    ["st.chi2.pdf(10000100000.0, 10000000000.0)", "2.1969381394902695e-06", "4.4e-19"],
+    ["st.chi2.logpdf(10000100000.0, 10000000000.0)", "-13.028445921767375", "2.6e-12"],
+    ["st.chi2.pdf(9000.0, 10000.0)", "7.176843376959231e-15", "1.4e-27"],
+    ["st.chi2.logpdf(9000.0, 10000.0)", "-32.56791674961306", "6.5e-12"],
+    ["sp.betaincc(1e-10, 1.0, 0.5)", "6.931471805359227e-11", "6.9e-25"],
+    ["sp.betainc(1e-10, 1.0, 0.5)", "0.9999999999306853", "1e-14"],
+    ["sp.betainc(1.0, 1e-10, 0.5)", "6.931471805359227e-11", "6.9e-25"],
+    ["sp.betaincc(1e-05, 3.5, 0.3)", "1.921250139102206e-06", "1.9e-20"],
+    ["sp.betainc(1e-05, 3.5, 0.3)", "0.9999980787498609", "1e-14"],
+    ["sp.betainc(3.5, 1e-05, 0.3)", "5.536448679029975e-08", "5.5e-22"],
+    ["sp.betaincc(1e-15, 2.0, 0.9)", "5.3605156578263045e-18", "5.4e-32"],
+    ["sp.betainc(1e-15, 2.0, 0.9)", "1.0", "1e-14"],
+    ["sp.betainc(2.0, 1e-15, 0.9)", "1.4025850929940453e-15", "1.4e-29"],
+    ["sp.betaincc(1e-20, 1e-20, 0.75)", "0.5", "5e-15"],
+    ["sp.betainc(1e-20, 1e-20, 0.75)", "0.5", "5e-15"],
+    ["sp.betainc(1e-20, 1e-20, 0.75)", "0.5", "5e-15"],
+    ["sp.betainc(1e-20, 1e-300, 0.75)", "1.0000000000000001e-280", "2e-293"],
+    ["sp.beta(inf, inf)", "0", "0"],
+    ["sp.betaln(inf, inf)", "-inf", "0"],
+    ["sp.binom(inf, 20)", "inf", "0"],
+    ["sp.erf((-1e-13+1.5j)).real", "-1.070576346065248e-12", "1.1e-26"],
+    ["sp.erf((1e-09+3j)).real", "9.143351093102547e-06", "9.1e-20"],
+    ["sp.erf((1e-12+0.7j)).real", "1.8418716167097457e-12", "1.8e-26"],
+    ["sp.digamma(3.5+1e-12j).imag", "3.3035775610023486e-13", "3.3e-27"],
+  ];
+  const got: string[] = JSON.parse(py(`
+import json
+import scipy.special as sp, scipy.stats as st
+inf = float("inf")
+print(json.dumps([repr(float(eval(c))) for c in ${JSON.stringify(cases.map((c) => c[0]))}]))
+`));
+  const bad: string[] = [];
+  cases.forEach(([expr, truth, bound], i) => {
+    const num = (r: string) => (r === "inf" ? Infinity : r === "-inf" ? -Infinity : Number(r));
+    const v = num(got[i]), t = num(truth);
+    if (!(Number.isFinite(t) && t !== 0 ? Math.abs(v - t) <= Number(bound) : v === t)) bad.push(`${expr}: ${got[i]} vs mpmath ${truth}`);
+  });
+  assert.deepEqual(bad, []);
+  assert.equal(cases.length, 48);
+});
+
 test("scipy.stats and scipy.special rows tracked in #2585 and #2591: no further from mpmath than pinned, in ulps", () => {
   // (each [call, mpmath's value, the allowed error in units in the last place of it, the issue]: a quantile at a
   // subnormal target or an F log density that is further from mpmath than master's, or out of tolerance on master

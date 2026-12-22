@@ -17,7 +17,7 @@ docstring states is measured against mpmath in test/special.test.ts.
 
 import math as _math
 
-from _special import (NotCovered, _B2K, _PI, _STIRLING_R, _betaln_pos, _elementwise, _exp_or_inf, _gammainc1, _gammainc_logd, _gammainc_pq, _isnan, _lgamma_diff, _log1pmx, _stirling_mu)
+from _special import (NotCovered, _B2K, _PI, _STIRLING_R, _betaln_pos, _elementwise, _exp_or_inf, _gammainc1, _gammainc_logd, _gammainc_pq, _isnan, _lgamma1p, _lgamma_diff, _log1pmx, _stirling_mu, polygamma, psi)
 
 
 def _gammainc_deriv(a, x):
@@ -441,10 +441,43 @@ def _betainc_pq(a, b, x, y):
     power series for b x <= 1 and x <= 0.95, else incbcf's continued
     fraction (DLMF 8.17.22) or incbd's, in x/(1 - x), by the sign of
     x (a + b - 2) - (a - 1); and the prefactor x^a y^b / B(a, b) by
-    _betainc_logpre"""
+    _betainc_logpre.  A tiny a (or b) has all but a tail of order a beside 0
+    (beside 1), which 1 - t would round away: _betainc_tiny"""
+    if a < _BETAINC_TINY and b * x <= 1 and x <= 0.95:
+        return _betainc_tiny(a, b, x)
+    if b < _BETAINC_TINY and a * y <= 1 and 0 < y <= 0.95:
+        return _betainc_tiny(b, a, y)[::-1]
     swap, t = _betainc_direct(a, b, x, y)
     t = min(max(t, 0.0), 1.0)
     return (1 - t, t) if swap else (t, 1 - t)
+
+
+_BETAINC_TINY = 1e-3
+
+
+def _betainc_tiny(a, b, x):
+    """(I_x(a, b), 1 - I_x(a, b)) for a < _BETAINC_TINY, b x <= 1 and x <= 0.95, where I is about 1 and its
+    complement about a.  Cephes's series (_betainc_series) is e^L (1 + a S) with e^L = x^a / (a B(a, b)) and
+    S = sum_{n >= 1} (1 - b)_n x^n / (n! (a + n)), so the complement is -expm1(L) - a e^L S; L, of order a, is formed
+    without cancellation: log Gamma(a + b) - log Gamma(b) by its Taylor series in a, the polygamma functions'"""
+    c, d = b, 0.0
+    if b < 1:
+        # (DLMF 5.5.1: Gamma(b) = Gamma(b + 1) / b)
+        c, d = b + 1, -_math.log1p(a / b)
+    s = 0.0
+    for n in range(5, 0, -1):
+        s = a * (polygamma(n, c) + s) / (n + 1)
+    L = a * _math.log(x) + d + a * (psi(c) + s) - _lgamma1p(a)
+    t, S, n = 1.0, 0.0, 0
+    while n < 100000:
+        n += 1
+        t *= (n - b) * x / n
+        v = t / (a + n)
+        S += v
+        if abs(v) <= 1e-17 * abs(S):
+            break
+    p = _math.exp(L)
+    return p * (1 + a * S), -_math.expm1(L) - a * p * S
 
 
 def _betainc_direct(a, b, x, y, log=False):
@@ -481,6 +514,10 @@ def _betainc_direct(a, b, x, y, log=False):
 def _betainc_logtail(a, b, x, upper):
     """log I_x(a, b) or (upper) log(1 - I_x(a, b)), 0 < x < 1: the directly computed tail in logs, the other as
     log1p of minus it (at least about 0.3 there)"""
+    if min(a, b) < _BETAINC_TINY:
+        t = _betainc_pq(a, b, x, 1 - x)[1 if upper else 0]
+        if t > 1e-300:
+            return _math.log(t) if t < 1 else 0.0
     swap, lt = _betainc_direct(a, b, x, 1 - x, True)
     lt = min(lt, 0.0)
     if swap == upper:
