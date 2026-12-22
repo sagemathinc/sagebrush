@@ -317,7 +317,7 @@ export function install(proto, CMDS, deps) {
     const [o, j0] = this.opt(nodes, i), [a, j] = this.arg(nodes, j0);
     if (this.str(a).split(",").some((t) => t.trim() === "metropolis")) {
       // (an option given twice: its last value, as keyval reads them)
-      const op = (k, d) => [...(o ? this.str(o) : "").matchAll(new RegExp("(?:^|,)\\s*" + k + "\\s*=\\s*([a-z]+)", "g"))].pop()?.[1] ?? d;
+      const op = (k, d) => [...(o ? this.str(o) : "").matchAll(new RegExp("(?:^|,)\\s*" + k + "\\s*=[\\s{]*([a-z]+)", "g"))].pop()?.[1] ?? d;
       this.bmetro = { bar: op("progressbar", "none"), num: op("numbering", "counter") };
       this.itemLbls = ["•", "•", "•", "•"];   // (its items' marks: a round bullet at every level)
       return j;
@@ -344,6 +344,7 @@ export function install(proto, CMDS, deps) {
     for (const kv of this.str(b).split(",")) {
       const m = /^\s*(fg|bg)\s*=\s*(.*?)\s*$/.exec(kv);
       if (!m) continue;
+      m[2] = m[2].replace(/^\{\s*([^{}]*?)\s*\}$/, "$1");
       if (!m[2]) c[m[1]] = m[1] === "bg" ? "transparent" : "inherit";
       else { const v = this.colorOf(m[2], null); if (v) c[m[1]] = v; }
     }

@@ -55,6 +55,6 @@ export const SIZES = { tiny: "sz-tiny", scriptsize: "sz-script", footnotesize: "
   Large: "sz-Large", LARGE: "sz-LARGE", huge: "sz-huge", Huge: "sz-Huge" };
 
 // colors: a fixed allowlist of names (xcolor base) -> CSS; \definecolor values are validated numbers
-export const COLORS = { black: "#000", white: "#fff", red: "#d00", green: "#080", blue: "#00c", cyan: "#0aa", magenta: "#c0c", yellow: "#cc0",
-  gray: "#808080", grey: "#808080", darkgray: "#404040", lightgray: "#bfbfbf", brown: "#963", lime: "#bf0", olive: "#880", orange: "#f80",
-  pink: "#fbb", purple: "#a0a", teal: "#088", violet: "#808" };
+export const COLORS = { black: "#000", white: "#fff", red: "#f00", green: "#0f0", blue: "#00f", cyan: "#0ff", magenta: "#f0f", yellow: "#ff0",
+  gray: "#808080", grey: "#808080", darkgray: "#404040", lightgray: "#bfbfbf", brown: "#bf8040", lime: "#bfff00", olive: "#808000", orange: "#ff8000",
+  pink: "#ffbfbf", purple: "#bf0040", teal: "#008080", violet: "#800080" };

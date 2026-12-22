@@ -52,7 +52,7 @@ check(p(doc("Plain \\bfseries bold")) === 'Plain <span class="b">bold</span>', "
 {
   const D = (b) => new Engine({}).update("\\documentclass{article}\n\\usepackage{tabularx}\\usepackage{color}\\usepackage{hyperref}\n\\begin{document}\n" + b + "\n\\end{document}\n", {}).chunks.join("");
   const l = D("{\\color{red} Before \\href{https://example.org}{Linked text} After}");
-  check(/<a [^>]*>(<span style="color:#d00">)?Linked text/.test(l) && /color:#d00/.test(l.slice(l.indexOf("<a "), l.indexOf("</a>"))), "\\href in red text: the link's text red too", l.slice(l.indexOf("<a ") - 60, l.indexOf("</a>") + 4));
+  check(/<a [^>]*>(<span style="color:#f00">)?Linked text/.test(l) && /color:#f00/.test(l.slice(l.indexOf("<a "), l.indexOf("</a>"))), "\\href in red text: the link's text red too", l.slice(l.indexOf("<a ") - 60, l.indexOf("</a>") + 4));
   const f = D("\\begin{tabularx}{300pt}{@{\\extracolsep{\\fill}}p{50pt}p{50pt}}one two & three four\\end{tabularx}");
   check(/<table class="tabular">/.test(f) && /style="width:50\.00pt;(padding-left:0;)?">one two/.test(f), "\\extracolsep{\\fill} with p columns: no table width, each p its own", f.slice(f.indexOf("<table"), f.indexOf("<table") + 200));
   const b = D("\\begin{tabularx}{300pt}{XX}\\mbox{An indivisible box} & Another entry\\end{tabularx}");

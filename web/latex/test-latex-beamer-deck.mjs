@@ -156,7 +156,7 @@ const html = (r) => r.chunks.join("");
 // [t] column beside a [b] row shares its baseline (inline blocks: [t] its first line's, [b] its last line's)
 {
   const w = (pre, x) => (/class="minipage[^"]*" style="width:([^";]+)/.exec(html(deck(pre, "\\begin{frame}{F}\\begin{columns}" + x + "\\end{columns}\\end{frame}"))) ?? [])[1];
-  check(w("\\newlength{\\w}\\setlength{\\w}{\\textwidth}\n", "\\begin{column}{\\w}\\centering Centered\\end{column}") === "100%" && w("", "\\column{--,4\\textwidth}A") === "40.00%", "a named length's column: full width, as base; repeated signs read", [w("\\newlength{\\w}\\setlength{\\w}{\\textwidth}\n", "\\begin{column}{\\w}X\\end{column}"), w("", "\\column{--,4\\textwidth}A")]);
+  check(w("\\newlength{\\w}\\setlength{\\w}{\\textwidth}\n", "\\begin{column}{\\w}\\centering Centered\\end{column}") === "100.00%" && w("", "\\column{--,4\\textwidth}A") === "40.00%", "a named length's column: full width, as base; repeated signs read", [w("\\newlength{\\w}\\setlength{\\w}{\\textwidth}\n", "\\begin{column}{\\w}X\\end{column}"), w("", "\\column{--,4\\textwidth}A")]);
   const c = html(deck("", "\\begin{frame}{F}\\begin{columns}\\column<2->{.4\\textwidth}\\centering Alpha\\\\Again\\column{.4\\textwidth}Beta\\end{columns}\\end{frame}"));
   check(/<div class="ov" data-ov="2-" data-ovm="uncover"><div class="p al-c">Alpha/.test(c), "a column's overlay: its \\centering still centres", c.slice(c.indexOf("bcols"), c.indexOf("bcols") + 300));
   const al = html(deck("", "\\begin{frame}{F}\\begin{columns}\\column<alert@2>{.4\\textwidth}Alpha\\column{.4\\textwidth}Beta\\end{columns}\\end{frame}"));

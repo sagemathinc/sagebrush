@@ -105,21 +105,24 @@ const fr = (t, b = "Some words.") => "\\begin{frame}{" + t + "}\n" + b + "\n\\en
   // (7) \setbeamercolor* starts afresh, and an empty key removes it
   for (const reset of ["\\setbeamercolor*{frametitle}{fg=blue}", "\\setbeamercolor{frametitle}{bg=}"]) {
     const r7 = sl(M("") + "\\setbeamercolor{frametitle}{bg=yellow}\n" + reset + "\n", fr("A"))[0];
-    check(/<header[^>]*background:transparent/.test(r7) && !/<header[^>]*#cc0/.test(r7), "a colour reset (" + reset + "): no fill, neither the yellow nor the theme's", /<header[^>]*>/.exec(r7)?.[0]);
+    check(/<header[^>]*background:transparent/.test(r7) && !/<header[^>]*#ff0/.test(r7), "a colour reset (" + reset + "): no fill, neither the yellow nor the theme's", /<header[^>]*>/.exec(r7)?.[0]);
   }
+  // (option and colour values in braces)
+  const br = sl("\\usetheme[progressbar={foot},numbering={fraction}]{metropolis}\\setbeamercolor{frametitle}{bg={yellow},fg={ blue }}\n", fr("A") + fr("B"));
+  check(/1\s*\/\s*2/.test(br[0].replace(/<[^>]*>/g, "")) && /mprog/.test(br[0]) && /slide-title" style="background:#ff0;color:#00f/.test(br[0]), "values in braces: a fraction, a bar in the footer, blue on yellow", br[0].slice(0, 700));
   // (8) xcolor mixes: red!50 half red and white; blue!50!red between them
   const m8 = sl(M("progressbar=frametitle") + "\\setbeamercolor{frametitle}{bg=red!50}\n\\setbeamercolor{progress bar}{fg=blue!50!red}\n", fr("A"))[0];
-  check(/<header class="slide-title" style="background:rgb\(238,128,128\)/.test(m8) && /background:rgb\(111,0,102\)"><\/div>/.test(m8), "red!50 and blue!50!red mixed as xcolor mixes", m8.slice(0, 500));
+  check(/<header class="slide-title" style="background:rgb\(255,128,128\)/.test(m8) && /background:rgb\(128,0,128\)"><\/div>/.test(m8), "red!50 and blue!50!red mixed as xcolor mixes", m8.slice(0, 500));
   // (9) a colour set in a frame or a group is its own
   const s9 = sl(M("progressbar=frametitle") + "\\setbeamercolor{progress bar}{fg=blue}\n", fr("A") + fr("B", "\\setbeamercolor{progress bar}{fg=red}X") + fr("C"));
   const bar = (x) => (/width:[\d.]+%;background:([^"]+)"/.exec(x) ?? [])[1];
   const g9 = html(deck("", fr("A", "Lead {\\setbeamercolor{alerted text}{fg=red}\\alert{one}} \\alert{two}")));
-  check(bar(s9[0]) === "#00c" && bar(s9[1]) === "#d00" && bar(s9[2]) === "#00c" && /class="alert" style="color:#d00">one<\/span> <span class="alert">two/.test(g9), "a frame's or a group's colour: its own only", [s9.map(bar), g9.slice(g9.indexOf("slide-body"), g9.indexOf("slide-body") + 200)]);
+  check(bar(s9[0]) === "#00f" && bar(s9[1]) === "#f00" && bar(s9[2]) === "#00f" && /class="alert" style="color:#f00">one<\/span> <span class="alert">two/.test(g9), "a frame's or a group's colour: its own only", [s9.map(bar), g9.slice(g9.indexOf("slide-body"), g9.indexOf("slide-body") + 200)]);
   const r9 = html(deck(M("") + "\\title{T}\n", "\\maketitle\n\\setbeamercolor{progress bar}{fg=blue}\n" + fr("A")));
   check(/class="mrule" style="background:#eb811b"/.test(r9), "a colour set after \\maketitle: the rule keeps the colour it had", /class="mrule"[^>]*>/.exec(r9)?.[0]);
   // (10) standout: palette primary (normal text's fg the background), not the canvas
   const s10 = sl(M("") + "\\setbeamercolor{normal text}{fg=blue}\n\\setbeamercolor{background canvas}{bg=yellow}\n", "\\begin{frame}[standout]\nW\n\\end{frame}\n")[0];
-  check(/mstand" [^>]*style="[^"]*;background:#00c"/.test(s10), "standout: normal text's fg as its background", s10.slice(0, 260));
+  check(/mstand" [^>]*style="[^"]*;background:#00f"/.test(s10), "standout: normal text's fg as its background", s10.slice(0, 260));
   // (12) a footline the document sets: no number, no foot bar
   const f12 = sl(M("progressbar=foot,numbering=fraction") + "\\setbeamertemplate{footline}{}\n", fr("A"))[0];
   check(!f12.includes("mfoot") && !f12.includes("mprog"), "\\setbeamertemplate{footline}{}: no number nor bar", f12.slice(-200));
@@ -153,17 +156,17 @@ const fr = (t, b = "Some words.") => "\\begin{frame}{" + t + "}\n" + b + "\n\\en
   // (5) the rule of each title page in the colour at it, \titlepage too
   const t5 = html(deck(M("") + "\\title{T}\n\\setbeamercolor{progress bar}{fg=blue}\n", "\\begin{frame}\\titlepage\\end{frame}\n\\setbeamercolor{progress bar}{fg=red}\n\\maketitle\n"));
   const rules = [...t5.matchAll(/class="mrule" style="background:([^"]+)"/g)].map((m) => m[1]);
-  check(rules.join() === "#00c,#d00", "title rules: blue at \\titlepage, red at the later \\maketitle", rules);
+  check(rules.join() === "#00f,#f00", "title rules: blue at \\titlepage, red at the later \\maketitle", rules);
   // (7) \begingroup ... \endgroup: a colour set inside ends there
   const a7 = html(deck("\\setbeamercolor{alerted text}{fg=blue}\n", fr("A", "Lead \\begingroup\\setbeamercolor{alerted text}{fg=red}\\alert{A}\\endgroup\\alert{B}")));
-  check(/style="color:#d00">A<\/span>/.test(a7) && /style="color:#00c">B<\/span>/.test(a7), "\\begingroup ... \\endgroup: red A, blue B", a7.slice(a7.indexOf("slide-body"), a7.indexOf("slide-body") + 260));
+  check(/style="color:#f00">A<\/span>/.test(a7) && /style="color:#00f">B<\/span>/.test(a7), "\\begingroup ... \\endgroup: red A, blue B", a7.slice(a7.indexOf("slide-body"), a7.indexOf("slide-body") + 260));
 }
 // ---- colours through the boxes the merge with #9144 changed: \alert's text takes the alert's colour, not the text's
 //      around it; an overlay span keeps the text's
 {
   const h = html(deck(M(""), fr("Colours", "Lead.\n\n{\\color{blue} A \\alert{BBB} C} {\\color{red} D \\uncover<2>{EEE} F} {\\color{red} \\alert{\\only<1->{III}}}")));
   check(/<span class="alert">BBB<\/span>/.test(h), "\\alert inside \\color{blue}: its text in the alert's colour, no blue span inside it", h.slice(h.indexOf("Lead."), h.indexOf("Lead.") + 500));
-  check(/<span style="color:#d00">D <span class="ov" data-ov="2" data-ovm="uncover">(?:<span style="color:#d00">)?EEE/.test(h), "\\uncover inside \\color{red}: inside the red span (its text red)", h.slice(h.indexOf("D "), h.indexOf("D ") + 200));
+  check(/<span style="color:#f00">D <span class="ov" data-ov="2" data-ovm="uncover">(?:<span style="color:#f00">)?EEE/.test(h), "\\uncover inside \\color{red}: inside the red span (its text red)", h.slice(h.indexOf("D "), h.indexOf("D ") + 200));
   const g = html(deck(M("") + "\\setbeamercolor{alerted text}{fg=green}\n", fr("Colours", "Lead.\n\n{\\color{blue} A \\alert{GGG} C}")));
   check(/<span class="alert" style="color:[^"]+">GGG<\/span>/.test(g), "\\setbeamercolor{alerted text}: \\alert inside \\color{blue} in the alerted colour, no blue span inside", g.slice(g.indexOf("Lead."), g.indexOf("Lead.") + 300));
   check(/<span class="alert"><span class="ov" data-ov="1-" data-ovm="only">III<\/span><\/span>/.test(h), "\\alert{\\only{..}} in red text: the alert's colour, the overlay adding none", h.slice(h.indexOf("III") - 160, h.indexOf("III") + 40));
