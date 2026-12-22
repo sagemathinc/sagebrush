@@ -1,0 +1,55 @@
+{
+ "cases": [
+  {
+   "id": "range-recursive-is-a-repeated-argument",
+   "status": 1,
+   "stderr": "Error in c(..., recursive = TRUE) : repeated formal argument 'recursive'\nCalls: range -> .rangeNum\nExecution halted\n",
+   "stdout": "repeated formal argument 'recursive' \nrepeated formal argument 'recursive' \nrepeated formal argument 'recursive' \nrepeated formal argument 'recursive' \nrepeated formal argument 'recursive' \nrepeated formal argument 'recursive' \nrepeated formal argument 'recursive' \nrepeated formal argument 'recursive' \n"
+  },
+  {
+   "id": "range-rec-is-just-a-value",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1 4\n"
+  },
+  {
+   "id": "range-factor-recursive-is-summary-factor",
+   "status": 1,
+   "stderr": "Error in Summary.factor(1L, recursive = TRUE, na.rm = FALSE) : \n  ‘range’ not meaningful for factors\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "range-recursive-null-after-the-first-is-dropped",
+   "status": 1,
+   "stderr": "Error in Summary.factor(1L, recursive = NULL, na.rm = FALSE) : \n  ‘range’ not meaningful for factors\nExecution halted\n",
+   "stdout": "[1] 3 4\n[1] 3 4\n[1] 3 4\n[1] \"b\" \"b\"\nrepeated formal argument 'recursive' \nrepeated formal argument 'recursive' \nrepeated formal argument 'recursive' \nrepeated formal argument 'recursive' \n"
+  },
+  {
+   "id": "range-recursive-null-position-counts-other-than-na-rm-and-finite",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 3 4\n[1] 3 4\n[1] 3 4\nrepeated formal argument 'recursive' \nrepeated formal argument 'recursive' \n"
+  },
+  {
+   "id": "range-recursive-dispatch-follows-the-first-argument",
+   "status": 1,
+   "stderr": "Error in c(..., recursive = TRUE) : repeated formal argument 'recursive'\nCalls: range -> .rangeNum\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "range-factor-keeps-recursive-null-in-its-call",
+   "status": 1,
+   "stderr": "Error in Summary.factor(1L, recursive = NULL, na.rm = FALSE) : \n  ‘range’ not meaningful for factors\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "range-recursive-with-factors",
+   "status": 1,
+   "stderr": "Error in c(..., recursive = TRUE) : repeated formal argument 'recursive'\nCalls: range -> .rangeNum\nExecution halted\n",
+   "stdout": "'range' is only meaningful for ordered factors if all arguments have the same level sets \n'range' is only meaningful for ordered factors if all arguments have the same level sets \nrepeated formal argument 'recursive' \n"
+  }
+ ],
+ "file": "rill-tests/vec/test_12.R",
+ "format": "rill-out",
+ "v": 1
+}
