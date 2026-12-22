@@ -76,8 +76,8 @@ function whyNotRun(all) {
 /** Whether the answer ends with the line it was asked for, `Printed: 42` (Markdown's marks apart), and no other line of it
  *  that says what was printed says otherwise. */
 const reports42 = (text) => {
-  const lines = text.replace(/[*_`]/g, "").split("\n").map((l) => l.trim()).filter(Boolean), said = lines.filter((l) => /^printed\s*:/i.test(l));
-  return said.length > 0 && said.at(-1) === lines.at(-1) && said.every((l) => /^printed\s*:\s*42$/i.test(l));
+  const lines = text.split("\n").map((l) => l.trim()).filter((l) => /[^`]/.test(l)), said = lines.filter((l) => /^[*_`]*printed[*_`]*\s*:/i.test(l));
+  return said.length > 0 && said.at(-1) === lines.at(-1) && said.every((l) => /^[*_`]*printed[*_`]*\s*:[*_`]*\s*[*_`]*42[*_`]*$/i.test(l));
 };
 
 /** Whether the person sees it: this very notebook shown, and under its one cell with 6*7 an output that is 42. */

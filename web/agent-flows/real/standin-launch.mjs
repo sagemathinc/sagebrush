@@ -4,6 +4,7 @@
 //   unmarked            a child with an environment of its own, its parent ended first (by the Ctrl-C the child ignores)
 //   unmarked-orphan     the same, its parent gone before the end
 //   unmarked-at-once    the same, its parent gone at once, before anything could see the child
+//   grouped             the same, and the whole group told to stop at that moment, as timeout(1) does
 //   signalled           the agent ended by a signal of its own: that is what its end is said to be
 //   reused-pid          the agent gone, and its pid, and one seen before, another process's now
 //   environment         which variables the agent is given
@@ -12,7 +13,7 @@ import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { launchAgent, sleep } from "./smoke.mjs";
 
-const MODE = process.env.SMOKE_FAULT, PACKAGE = JSON.stringify(join(import.meta.dirname, "standin-package.mjs"));
+const MODE = process.env.SMOKE_FAULT, SIGNAL = process.env.GROUP_SIGNAL, PACKAGE = JSON.stringify(join(import.meta.dirname, "standin-package.mjs"));
 let dir;
 const start = (code) => launchAgent("node", (d) => { dir = d; return ["--input-type=module", "-e", code]; });
 process.on("SIGUSR2", () => { if (MODE === "throws") throw new Error("nothing catches this"); go(); });
@@ -39,6 +40,14 @@ if (MODE === "throws") {
   await told;
   if (code !== 7) { console.log("FAIL its exit code: " + code); process.exit(1); }
   say(agent);
+} else if (MODE === "grouped") {
+  // (told once the test has seen the first process left behind; the second is begun, and its parent gone, just before)
+  const agent = start(`import { existsSync } from "node:fs"; import { leaveBehind, startUnmarked } from ${PACKAGE}; leaveBehind(); setInterval(() => { if (existsSync("go")) { startUnmarked().unref(); process.exit(0); } }, 5);`);
+  await told;
+  writeFileSync(join(dir, "go"), "");
+  await agent.exited;
+  process.kill(0, SIGNAL);
+  setInterval(() => {}, 1000);
 } else if (MODE === "signalled") {
   const agent = start(`process.kill(process.pid, "SIGTERM"); setInterval(() => {}, 1000);`), how = await agent.exited, gone = await launchAgent("no-such-program", () => []).exited;
   console.log("its end: " + how + ", " + gone);

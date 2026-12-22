@@ -37,6 +37,7 @@ const RUNS = {
   "mcp: a failed run, and an answer that claims 42": [M, "failed-run-claimed", [/by the tools' results/]],
   "mcp: a wrong answer": [M, "wrong-answer", [/answer reports the output/]],
   "mcp: a negative answer": [M, "negative-answer", [/answer reports the output/]],
+  "mcp: an answer with a mark inside": [M, "product-answer", [/answer reports the output/]],
   "mcp: an answer taken back": [M, "corrected-answer", [/answer reports the output/]],
   "mcp: the cell made twice": [M, "two-cells", [/the person sees/, /by the tools' results/], { env: { SEEN_MS: "5000" } }],
   "mcp: the cell made twice, run by itself": [M, "two-cells-automatic", [/the person sees/, /by the tools' results/], { env: { SEEN_MS: "5000" } }],
@@ -58,6 +59,7 @@ const RUNS = {
   "agent: a child with its own environment, its parent ended first": [L, "unmarked", [], { at: "", signal: "SIGUSR2", says: /all of them ended/ }],
   "agent: a child with its own environment, its parent gone before": [L, "unmarked-orphan", [], { at: "", signal: "SIGUSR2", says: /all of them ended/ }],
   "agent: a child with its own environment, its parent gone at once": [L, "unmarked-at-once", [], { at: "", signal: "SIGUSR2", says: /all of them ended/ }],
+  ...Object.fromEntries(["SIGTERM", "SIGHUP", "SIGINT"].map((s) => [`agent: ${s} to the whole group, a child's parent just gone`, [L, "grouped", [], { at: "", signal: "SIGUSR2", code: 128 + constants.signals[s], env: { GROUP_SIGNAL: s }, group: true }]])),
   "agent: ended by a signal, or not there": [L, "signalled", [], { leaves: false, says: /^its end: SIGTERM, 127$/m }],
   "agent: its pid another process's by then": [L, "reused-pid", [], { leaves: false, says: /neither other process/ }],
   "agent: the environment it is given": [L, "environment", [], { leaves: false, env: { SMOKE_NAMES: NAMES.join(" "), ...Object.fromEntries(NAMES.map((n) => [n, "x"])) }, says: /^the agent has: ANTHROPIC_MODEL CLAUDE_CODE_OAUTH_TOKEN CLAUDE_CONFIG_DIR$/m }],
@@ -96,11 +98,12 @@ chmodSync(mcp, 0o755);
 chmodSync(join(real, "standin-claude.mjs"), 0o755);
 
 const running = new Set();
-async function one(name, [argv, fault, want, { env = {}, at, chrome, signal, says, leaves = true, by = "node", code = want.length ? 1 : 0 } = {}]) {
+async function one(name, [argv, fault, want, { env = {}, at, chrome, signal, says, leaves = true, group = false, by = "node", code = want.length ? 1 : 0 } = {}]) {
   const id = randomUUID().replaceAll("-", ""), t0 = Date.now();
   // (the id is a variable's name, so a run inside a run carries both)
   const child = spawn(by, argv, {
     stdio: ["ignore", "pipe", "pipe"],
+    detached: group, // (a group of its own, to be signalled whole)
     env: { ...process.env, ORIGIN: site.origin, SMOKE_FAULT: fault, SMOKE_ID: id, [`SMOKE_TEST_${id}`]: "1", SAGEBRUSH_MCP_WARM_UP: "0", CLAUDE: join(real, "standin-claude.mjs"), MCP: mcp, AGENT: `bun ${join(real, "standin-sagebrush-agent.mjs")}`, ...env },
   });
   let out = "", exit = null;

@@ -26,7 +26,9 @@ const live = new Set();
 
 /** The agent's parent on Linux, a Python program: the command after it, run, its exit code or minus its signal written to
  *  file 3. It is a subreaper (prctl(2)): a process below it whose parent ends becomes its child, not init's. It stays
- *  until it is killed, or this process is gone; it isn't told Ctrl-C, and keeps none of the agent's output open. */
+ *  until it is killed, or this process is gone (which ends the keeper alone). What tells the whole group to stop (Ctrl-C,
+ *  timeout(1), a terminal closed) doesn't end it, so this process can still end the rest. It keeps none of the agent's
+ *  output open. */
 const KEEPER = `
 import ctypes, os, signal, sys
 prctl = ctypes.CDLL(None, use_errno=True).prctl
@@ -36,10 +38,11 @@ if os.getppid() != parent: sys.exit(1)
 agent = os.fork()
 if agent == 0:
     os.close(3)
+    for s in (signal.SIGPIPE, signal.SIGXFSZ): signal.signal(s, signal.SIG_DFL) # (Python ignores them)
     try: os.execvp(sys.argv[1], sys.argv[1:])
     except OSError as e:
         sys.stderr.write(f"{sys.argv[1]}: {e.strerror}\\n"); sys.stderr.flush(); os._exit(127)
-signal.signal(signal.SIGINT, signal.SIG_IGN)
+for s in (signal.SIGINT, signal.SIGTERM, signal.SIGHUP): signal.signal(s, signal.SIG_IGN)
 null = os.open(os.devnull, os.O_RDWR)
 os.dup2(null, 1); os.dup2(null, 2)
 while True:

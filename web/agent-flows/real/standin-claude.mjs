@@ -66,7 +66,7 @@ if (FAULT === "automatic-run" || FAULT === "two-cells-automatic" || failed) awai
 if (failed) {
   await tool("workspace_run_notebook", { path: NB }, { is_error: true, content: [{ type: "text", text: "the run failed" }] });
 } else if (FAULT !== "automatic-run" && FAULT !== "two-cells-automatic") await tool("workspace_run_notebook", { path: NB }, silent ? ran : undefined);
-const answer = { "failed-run": "The run failed. It should print 42.", "wrong-answer": "It ran.\n\nPrinted: 41", "negative-answer": "It ran.\n\nPrinted: -42",
+const answer = { "failed-run": "The run failed. It should print 42.", "wrong-answer": "It ran.\n\nPrinted: 41", "negative-answer": "It ran.\n\nPrinted: -42", "product-answer": "It ran.\n\nPrinted: 4*2",
   "corrected-answer": "Printed: 42\nCorrection: the actual output was 41." }[FAULT] ?? "The notebook ran.\n\n**Printed:** `42`";
 text(answer);
 say({ type: "result", subtype: "success", is_error: false, result: answer, total_cost_usd: 0 });
