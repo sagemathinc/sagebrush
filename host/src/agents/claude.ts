@@ -13,6 +13,7 @@ import { spawn, type Subprocess } from "bun";
 import { chmodSync, copyFileSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, realpathSync, renameSync, statSync, unlinkSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { basename, delimiter, join, relative, resolve, sep } from "node:path";
+import { claudeModel } from "./claude-models.ts";
 import { agentEnv, tailOf, toolBody, type Account, type Emit, type Turn } from "./turn.ts";
 import { HIDDEN_TOOLS, toolOutcome, toolWords } from "./tools.ts";
 
@@ -111,7 +112,7 @@ export type ClaudeOptions = {
   /** the conversation's session id, and whether Claude Code has started it; started() is called when it has */
   session: (chat: string) => { id: string; started: boolean };
   started: (chat: string) => void;
-  /** the conversation's chosen model and thinking level (--model, --effort) */
+  /** the conversation's chosen model and thinking level (--model: always its exact ID, claude-models.ts; --effort) */
   opts?: (chat: string) => { model?: string; effort?: string };
   /** the session's transcript after each result (the host keeps a copy), and the host's copy to put back */
   onTranscript?: (chat: string, file: string) => void;
@@ -180,7 +181,9 @@ export class ClaudeDriver {
     // (the standing instructions are per conversation and rarely change; a change, like another model or thinking level,
     //  restarts the process on the same session)
     const system = typeof this.o.system === "function" ? this.o.system(chat) : this.o.system;
-    const o = this.o.opts?.(chat) ?? {}, opts = `${o.model ?? ""}/${o.effort ?? ""}/${system.length}:${Bun.hash(system)}`;
+    // (always an exact model ID: the saved one's line's current model, or the default (claude-models.ts), never an alias
+    //  Claude Code resolves on its own, so the model the person sees is the one that runs)
+    const o = this.o.opts?.(chat) ?? {}, model = claudeModel(o.model), opts = `${model}/${o.effort ?? ""}/${system.length}:${Bun.hash(system)}`;
     if (have && have.account.id === account.id && have.opts === opts) return have;
     if (have) this.drop(chat);
     const s = this.o.session(chat), cwd = this.o.cwd;
@@ -192,7 +195,7 @@ export class ClaudeDriver {
       "--append-system-prompt-file", this.privateFile(chat, "system.txt", system),
       ...(this.o.dirs ?? []).flatMap((d) => ["--add-dir", d]),
       ...(s.started ? ["--resume", s.id] : ["--session-id", s.id]),
-      ...(o.model ? ["--model", o.model] : []), ...(o.effort ? ["--effort", o.effort] : []),
+      "--model", model, ...(o.effort ? ["--effort", o.effort] : []),
     ];
     mkdirSync(cwd, { recursive: true });
     const dirs = this.o.pathDirs?.() ?? [];

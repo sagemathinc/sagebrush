@@ -21,7 +21,7 @@ import { dirname, join, resolve } from "node:path";
 const argv = process.argv.slice(2);
 const out = (m) => process.stdout.write(JSON.stringify(m) + "\n");
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-if (argv[0] === "--version") { console.log("2.1.347 (Claude Code)"); process.exit(0); }
+if (argv[0] === "--version") { console.log("2.1.354 (Claude Code)"); process.exit(0); }
 if (argv[0] === "auth" && argv[1] === "status") {
   console.log(JSON.stringify(process.env.STUB_SIGNED_IN === "0" ? { loggedIn: false } : { loggedIn: true, email: "person@example.com", subscriptionType: "max" }));
   process.exit(0);

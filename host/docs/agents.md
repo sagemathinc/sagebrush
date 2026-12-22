@@ -78,6 +78,24 @@ and for the session lookup a result needs.
 - A rate limit marks the turn `limited` and is passed to the pool for that account, so the conversation can move to
   another subscription.
 
+## Claude's models
+
+The host offers the Claude models in `src/agents/claude-models.ts`, each by its exact API ID, and only the newest of
+each line. The table changes with each Claude Code pin bump; today, with 2.1.354:
+
+| model | ID |
+|---|---|
+| Opus 5.6 (the default) | `claude-opus-5-6` |
+| Fable 5.2 | `claude-fable-5-2` |
+| Sonnet 5.6 | `claude-sonnet-5-6` |
+| Haiku 5.5 | `claude-haiku-5-5` |
+
+Claude Code is always started with one of these exact IDs (`--model`), never an alias it resolves on its own, so the
+model a client shows is the model that runs. A conversation's saved model counts as its line's current one: an alias
+(`opus`), an older ID (`claude-opus-5-5`) or a dated one runs as `claude-opus-5-6`, and no model at all as the
+default, Opus 5.6. Codex's models and open models are their own, untouched by this. Clients get the list from
+`chat.list` (`claudeModels`, [chats.md](chats.md)).
+
 ## Sessions and threads
 
 Each conversation has its own Claude Code session, kept across processes:

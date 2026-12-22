@@ -1,17 +1,22 @@
 // The verbs of conversations (P2): what the person's clients do with the host's chats (chats/chats.ts). Every call is
 // from a paired device of the person's (the transport checks that before any verb runs); a peer host can't call these.
 //   chat.create {agent: "claude"|"codex"|"open", title?}   -> {conversation}   (its meta; "open": an open model, chat.set model: its id)
-//   chat.list {}                                           -> {chats: [meta + last, running, queued]}
+//   chat.list {}                                           -> {chats: [meta + last, running, queued], claudeModels}
+//                                                             (claudeModels: the Claude models the host offers, for the
+//                                                             menu, [{id, label, line}], the default first; a Claude
+//                                                             conversation's model is always one of their ids)
 //   chat.send {conversation, id, text, steer?}             -> {state: started|delivered|queued|duplicate}
 //   chat.events {conversation, after, max?}                -> {events, last}   (in order, a page at most max events and
 //                                                             about 4 MiB; ask again after the last one given)
 //   chat.interrupt {conversation}                          -> {interrupted}
-//   chat.set {conversation, title?, model?, effort?, agent?} -> {conversation}
+//   chat.set {conversation, title?, model?, effort?, agent?} -> {conversation}   (a Claude conversation's model: kept as
+//                                                             its line's exact id, "opus" or an older id as its line's)
 //   chat.remove {conversation}                             -> {removed}
 // Notifications to every paired client: chat.event {event} (each new event, as chat.events gives it) and chat.list
 // {chats} (when the list changes). A client that missed some (it was offline) asks chat.events after its last seq.
 import type { Chats } from "../chats/chats.ts";
 import { CHAT_ID_RE } from "../chats/log.ts";
+import { claudeModelList } from "../agents/claude-models.ts";
 import { CHAT_AGENTS, type ChatAgent } from "../agents/programs.ts";
 import { ERR } from "../protocol.ts";
 import { int, obj, str, VerbError, type VerbTable } from "../verbs.ts";
@@ -39,7 +44,7 @@ export function registerChatVerbs(t: VerbTable, chats: Chats) {
     params: (raw) => { const o = obj(raw); return { agent: agentOf(o.agent), title: str(o, "title", { max: 200, def: "" }) }; },
     handler: (p) => ({ conversation: plain(() => chats.create(p.agent, p.title)) }),
   });
-  t.register({ name: "chat.list", params: (raw) => (obj(raw), {}), handler: () => ({ chats: chats.list() }) });
+  t.register({ name: "chat.list", params: (raw) => (obj(raw), {}), handler: () => ({ chats: chats.list(), claudeModels: claudeModelList() }) });
   t.register({
     name: "chat.send",
     params: (raw) => {
