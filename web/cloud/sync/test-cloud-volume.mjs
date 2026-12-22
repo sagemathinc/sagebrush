@@ -408,6 +408,8 @@ async function races(seed, count) {
     files.rename = async (from, to, sha) => {
       kept.add(sha);
       const r = await rename(from, to, sha);
+      // (a copy moved aside again has the new name from here on, whichever tab made it)
+      if (r === "done") for (const x of d.tabs) x.made.delete(from);
       if (r === "done") { if (d.f.text(to) !== undefined) t.made.add(to); count.copies++; log.push(`${d.name} keeps ${from} as ${to}`); }
       return r;
     };
@@ -1632,7 +1634,25 @@ try {
       const s = await rest(d.open(), d.sa);
       ok(first.state === "error" && brought === "one" && s.state === "idle" && all(d.a) === "q=beside it" && all(d.b) === "q=beside it", folder + ": a failed pull's file, deleted here, then a reload: deleted there: " + JSON.stringify({ s, a: all(d.a), b: all(d.b) }));
     }
-    // (a store that takes the first of a pull's lines and no more: the same tab still knows what it wrote)
+    // (a pull that failed at a change, which there was undone since: what the person did to that file here stands, for the
+    // volume has what was agreed)
+    for (const mine of ["edited", null]) {
+      const d = await pair(folder);
+      d.a.put("x", "one");
+      await d.sa.sync();
+      await d.sb.sync();
+      d.a.put("x", "two");
+      await d.sa.sync();
+      const write = d.b.sync.write;
+      d.b.sync.write = async (...args) => { d.b.sync.write = write; await write(...args); throw new Error("the disk failed"); };
+      const first = await d.sb.sync();
+      if (mine === null) d.b.del("x"); else d.b.put("x", mine);
+      d.a.put("x", "one");
+      await d.sa.sync();
+      const s = await rest(d.open(), d.sa), want = mine === null ? "" : "x=edited";
+      ok(first.state === "error" && s.state === "idle" && s.conflicts.length === 0 && all(d.a) === want && all(d.b) === want, `${folder}: a change that failed, undone there, x ${mine ?? "deleted"} here since: that stands: ` + JSON.stringify({ s, a: all(d.a), b: all(d.b) }));
+    }
+    // (a store that takes the first of a pull's lines and no more, for good: the same tab still knows what it wrote)
     {
       const m = memStore();
       let lines = Infinity;
@@ -1648,7 +1668,6 @@ try {
       d.repo.read = read;
       for (const p of ["p", "w", "z"]) d.a.put(p, "one");
       await d.sa.sync();
-      lines = Infinity;
       const s = await rest(d.sb, d.sa);
       ok(first.state === "error" && brought === "p=two w=two z=one" && s.state === "idle" && s.conflicts.length === 0 && all(d.a) === "p=one w=one z=one" && all(d.b) === "p=one w=one z=one", folder + ": a journal cut short, all put back there: back here: " + JSON.stringify({ first, brought, s, a: all(d.a), b: all(d.b) }));
     }

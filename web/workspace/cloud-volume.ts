@@ -687,7 +687,9 @@ export class VolumeSync {
         }
         agreed[p] = sha;
         away.delete(p);
-        if (known(p).every((x) => x === sha) && !(p in owed)) continue; // (not changed there since: whatever changed here stands)
+        // (not changed there since: whatever changed here stands. Where it isn't sure what the sync itself left here, that is
+        // what the person surely changed)
+        if (!(p in owed) && (known(p).every((x) => x === sha) || (sha === baseFiles[p] && ours.has(p)))) continue;
         // (each step only if the file is still what was just read here: an edit landing in between starts the file again)
         for (let tries = 0; ; tries++) {
           if (tries === FILE_TRIES) throw new Error(`${p} couldn't be written: it kept changing here, or something that isn't synced has its name`);
