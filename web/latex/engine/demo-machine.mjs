@@ -119,6 +119,8 @@ const owns = (spec, kind, name) => kind === "pkg" ? (spec.packages || []).includ
 // (the document's own packages: read while LOCAL_STY is on; the names read, for the pipeline, which renders the document
 //  again without them when one of them takes the expansion past a bound, pipeline.mjs)
 let LOCAL_STY = true, STY_READ = [];
+// (the names url and hyperref define, \url and \href)
+const URL_NAMES = ["url", "href"];
 export function setLocalSty(on) { LOCAL_STY = !!on; STY_READ = []; }
 export function localStyRead() { return STY_READ.slice(); }
 export function setInputResolver(f, jobname = null) { INPUT_RESOLVE = f; INPUT_JOB = typeof jobname === "string" && jobname ? jobname : null; }
@@ -305,7 +307,9 @@ export class Machine extends CoreMachine {
     this.openFile(r.key);
   }
   // (a \usepackage line's package at its turn: its \url or \href (url, hyperref), then its registered commands)
-  ownPkg(st) { if (st.url) this.defineUrl(st.url); this.loadOwner("pkg", st.name); }
+  //  (a \url or \href an earlier package file gave, \providecommand's fallback, is replaced, as the later package's own
+  //  definition replaces it in TeX; the document's own, outside any package file, is kept)
+  ownPkg(st) { if (st.url) this.defineUrl(st.url, this.styUrl); this.loadOwner("pkg", st.name); }
   nextPkg() {
     const fr = this.pkgFrames?.at(-1);
     if (!fr) return;
@@ -315,9 +319,11 @@ export class Machine extends CoreMachine {
       if (k && !st.opened && !read.has(k)) {
         st.opened = true;
         if (this.stack.filter((f) => f.kind === "file").length > INPUT_NEST) this.mark({ k: "err", code: "input", name: k.split("/").pop(), text: "nested more than " + INPUT_NEST + " deep" });
-        else { read.add(k); this.pushList([this.csTok("sb@nextpkg")]); this.openFile(k); return; }
+        else { read.add(k); st.urlBefore = URL_NAMES.map((nm) => this.getS("m:" + nm)); this.pushList([this.csTok("sb@nextpkg")]); this.openFile(k); return; }
       }
       // (its file read (or none): its registered commands now)
+      // (a \url or \href its file defined: the package's, for a later package to replace)
+      if (st.urlBefore) URL_NAMES.forEach((nm, i) => { if (this.getS("m:" + nm) !== st.urlBefore[i]) (this.styUrl ??= new Set()).add(nm); });
       fr.steps.shift(); this.ownPkg(st);
     }
     this.pkgFrames.pop();
@@ -1022,7 +1028,8 @@ export class Machine extends CoreMachine {
     const URL_PACKAGES = [[/^(hyperref|doi)$/, BOTH], [/^(url|xurl|biblatex|uri)$/, URL_ONLY]];
     const urlOwners = (table, name) => table.find(([re]) => re.test(name))?.[1] ?? null;
     // (the package's or class's: each defined once, as a global meaning, unless the document defined its own first)
-    P.defineUrl = function (names) { for (const nm of names) if (this.getS("m:" + nm) === undefined) this.setS("m:" + nm, meaning("prim", { name: nm, fn: URL_FNS[nm] }), true); };
+    //  (or over a package file's own, \providecommand's fallback: those in over)
+    P.defineUrl = function (names, over) { for (const nm of names) if (this.getS("m:" + nm) === undefined || over?.has(nm)) { this.setS("m:" + nm, meaning("prim", { name: nm, fn: URL_FNS[nm] }), true); over?.delete(nm); } };
     for (const nm of ["index", "glossary"]) P.prim(nm, function (t) {
       const cps = [...(this.getS("svchars") ?? "")].map((c) => c.codePointAt(0));
       const saved = cps.map((cp) => this.cat(cp)); for (const cp of cps) this.setS("cat:" + cp, CAT.OTHER, true);

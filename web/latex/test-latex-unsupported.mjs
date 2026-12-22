@@ -352,6 +352,16 @@ check(NAMES.COMMANDS.has("c" + "up") && NAMES.COMMANDS.has("usepackage") && NAME
   const ul = (l) => new Engine({}).update(d("article", "\\usepackage{" + l + "}\n", "X\\edition Y"), { inputs: { files: ufiles, resolve: (n) => (ufiles.has(n) ? { key: n } : { why: "not found" }), jobname: "main" } }).chunks.join("").replace(/<[^>]+>/g, " ");
   for (const l of ["edition,hyperref", "edition,url"]) check(/Print/.test(ul(l)), "\\usepackage{" + l + "}: edition.sty doesn't see the later package's command", ul(l).slice(0, 80));
   for (const l of ["hyperref,edition", "url,edition"]) check(/Online/.test(ul(l)), "\\usepackage{" + l + "}: edition.sty sees the earlier package's command", ul(l).slice(0, 80));
+  // (a package file's \providecommand fallback for \href or \url is replaced by a later package's own, as in TeX (Codex
+  //  HOLD on #19907 at 5794da4c); the document's own definition, outside any package file, is kept)
+  const pfiles = new Map([["edition.sty", "\\providecommand{\\href}[2]{#1}\\providecommand{\\url}[1]{#1}"]]);
+  const pl = (pre) => new Engine({}).update(d("article", pre, "X \\href{ABC}{Read more} \\url{guide%20file.pdf} Y"), { inputs: { files: pfiles, resolve: (n) => (pfiles.has(n) ? { key: n } : { why: "not found" }), jobname: "main" } }).chunks.join("").replace(/<[^>]+>/g, " ");
+  for (const pre of ["\\usepackage{edition,hyperref}\n", "\\usepackage{edition}\n\\usepackage{hyperref}\n"]) {
+    const o = pl(pre);
+    check(/Read more/.test(o) && !/ABC/.test(o) && /guide%20file\.pdf/.test(o), JSON.stringify(pre) + ": hyperref's \\href and \\url replace edition.sty's fallbacks", o.slice(0, 120));
+  }
+  const ownHref = pl("\\newcommand{\\href}[2]{#1}\n\\usepackage{hyperref}\n");
+  check(/ABC/.test(ownHref) && !/Read more/.test(ownHref), "the document's own \\href before \\usepackage{hyperref} is kept", ownHref.slice(0, 120));
   const e3 = lo("\\usepackage{sbtestpkg,edition,after}\n");
   check(/EDITION/.test(e3), "a list of two local packages: both read in order", e3.replace(/<[^>]+>/g, " ").slice(0, 120));
 }
