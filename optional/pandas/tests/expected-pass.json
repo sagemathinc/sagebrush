@@ -92,6 +92,7 @@
   "test_repr_escape.py",
   "test_repr_html.py",
   "test_repr_text.py",
+  "test_series_ufunc.py",
   "test_setitem.py",
   "test_setting_hold_align.py",
   "test_setting_null_labels.py",

@@ -3364,16 +3364,16 @@ class EllipticCurve_rational_field:
 
         INPUT:
 
-        - ``proof`` -- (default: False) if True, return only ranks that are
-          proved: 0 and 1 (nothing has to vanish then: root number -1 forces
-          L(E,1) = 0).  The root number and L(E,1) or L'(E,1) are enclosed
-          on balls (engine/ap/src/lcert.rs: every exponential and E_1
-          enclosed, the tails bounded with |a_n| <= 2n), so a nonzero
-          enclosure proves rank 0 (Kolyvagin) or 1 (Gross-Zagier, Kolyvagin)
-          with no floating-point assumption.  For r >= 2 it raises NotImplementedError, since
-          showing that L^(k)(E,1) is exactly 0 for k < r is a separate
-          problem: possible for r = 2, 3 (modular symbols, Gross-Zagier),
-          not implemented here, and open for every curve when r >= 4.
+        - ``proof`` -- (default: False) if True, return only a proved order
+          of vanishing.  For 0 and 1 the root number and L(E,1) or L'(E,1)
+          are enclosed on balls (engine/ap/src/lcert.rs: every exponential
+          and E_1 enclosed, the tails bounded with |a_n| <= 2n), so a nonzero
+          enclosure proves it with no floating-point assumption.  For r >= 2
+          it is the certified rank (see rank()): the order of vanishing of
+          L(E,s) at s = 1 equals the rank of E(Q) for every E/Q, proved in
+          the preprint cited in rank().  A numerically small L^(k)(E,1) is
+          never taken to be 0; when the rank is not certified this raises
+          NotImplementedError.
         - ``leading_coefficient`` -- (default: False) if True, return
           (r, L^(r)(E,1)), as Sage does.
 
@@ -3389,36 +3389,39 @@ class EllipticCurve_rational_field:
             sage: EllipticCurve('37a1').analytic_rank(proof=True)  # sagebrush only
             1
             sage: EllipticCurve('389a1').analytic_rank(proof=True)  # sagebrush only
-            Traceback (most recent call last):
-            ...
-            NotImplementedError: analytic rank 2 is only numerical: ...
+            2
 
-        OPEN PROBLEM: prove that some elliptic curve over Q has analytic rank
-        at least 4, for instance 234446a1 = [1, -1, 0, -79, 289], the curve of
-        rank 4 with the smallest conductor.  Numerically L(E,s) vanishes to
-        order 4 at s = 1, and E(Q) has rank 4; no proof that L^(k)(E,1) = 0
-        for k < 4 is known for any curve.  (For rank 3 it was done for 5077a1
-        by Buhler, Gross and Zagier, using Gross-Zagier.)  A proof would be a
-        major advance on the Birch and Swinnerton-Dyer conjecture::
+        Analytic rank 4, for 234446a1 = [1, -1, 0, -79, 289], the curve of
+        rank 4 with the smallest conductor, was out of reach before the rank
+        part of BSD was proved: no L^(k)(E,1) = 0 had been shown for k >= 3
+        beyond 5077a1 (Buhler, Gross and Zagier).  It is now the rank::
 
             sage: E = EllipticCurve([1, -1, 0, -79, 289])
             sage: E.conductor()
             234446
             sage: E.analytic_rank()    # numerical: proof=False is the default  # long time
             4
-            sage: E.analytic_rank(proof=True)    # an open problem  # long time  # sagebrush only
-            Traceback (most recent call last):
-            ...
-            NotImplementedError: analytic rank 4 is only numerical: ...
+            sage: E.analytic_rank(proof=True)    # long time  # sagebrush only
+            4
         """
         import _sage_ec as _ec
         ld = self._ldata()
         r, v = _ec.analytic_rank_numerical(ld, _ec.root_number(ld))
         if proof and r >= 2:
-            raise NotImplementedError(
-                "analytic rank %d is only numerical: L^(k)(E,1) for k < %d are merely small "
-                "(use proof=False)" % (r, r))
-        if proof and _ec.certified_low_rank(ld) != r:
+            # (the order of vanishing is the rank, a theorem: the rank, when
+            # certified, is the analytic rank; small numerical values of
+            # L^(k)(E,1) are never taken as zeros)
+            try:
+                rc = self.rank(proof=True)
+            except NotImplementedError as e:
+                raise NotImplementedError(
+                    "analytic rank %d is only numerical: the rank, equal to it, is not certified here (%s); "
+                    "use proof=False" % (r, e))
+            if rc != r and leading_coefficient:
+                raise NotImplementedError("analytic rank %d (the certified rank) but the numerics gave %d: "
+                                          "the leading coefficient is not computed" % (rc, r))
+            r = rc
+        elif proof and _ec.certified_low_rank(ld) != r:
             raise NotImplementedError("analytic rank %d: the error bounds do not decide it (use proof=False)" % r)
         if leading_coefficient:
             from sage_all import RR
@@ -3426,12 +3429,12 @@ class EllipticCurve_rational_field:
         return r
 
     def _proven_analytic_rank(self):
-        """The analytic rank if it is 0 or 1 (then equal to the rank, by
-        Gross-Zagier and Kolyvagin), else None."""
-        try:
-            return self.analytic_rank(proof=True)
-        except NotImplementedError:
-            return None
+        """The analytic rank if it is 0 or 1, decided on balls (then equal to
+        the rank, by Gross-Zagier and Kolyvagin), else None.  (Never through
+        analytic_rank(proof=True), which for r >= 2 asks rank(), which asks
+        this.)"""
+        import _sage_ec as _ec
+        return _ec.certified_low_rank(self._ldata())
 
     def lseries(self):
         """The L-series of E (value at s = 1 and L_ratio()).
@@ -3995,15 +3998,27 @@ class EllipticCurve_rational_field:
 
     def rank(self, only_use_mwrank=True, proof=None):
         """The rank of E(Q): from Cremona's table (conductor < 1000), else the
-        analytic rank when it is 0 or 1 (equal to the rank by Gross-Zagier and
-        Kolyvagin), else 2-descent (via 2-isogeny, or general) when its
-        bounds meet.  The general 2-descent's upper bound comes from the
-        class group of a cubic field. A certificate relying only on GRH
-        suffices. Only proof=False accepts further assumptions, including
-        floating-point quartic classes without a cubic cross-check.
-        With proof=False, falls back to the numerical analytic
-        rank (assuming the Birch and Swinnerton-Dyer rank conjecture) when
-        these do not decide.
+        analytic rank when it is 0 or 1 (certified on balls), else 2-descent
+        (via 2-isogeny, or general) narrowed by parity, when the bounds meet.
+        The general 2-descent's upper bound comes from the class group of a
+        cubic field. A certificate relying only on GRH suffices. Only
+        proof=False accepts further assumptions, including floating-point
+        quartic classes without a cubic cross-check.  With proof=False, falls
+        back to the numerical analytic rank when these do not decide.
+
+        Theorems used: the rank of E(Q) equals the order of vanishing of
+        L(E,s) at s = 1, and Sha(E/Q) is finite, for every E/Q: "On the
+        Birch and Swinnerton-Dyer Conjecture for elliptic curves over Q" and
+        "Finiteness of Tate-Shafarevich groups of abelian varieties over
+        number fields" (preprints, December 19 2026, in
+        https://github.com/openai/math/tree/main/preprints; Lean
+        formalizations in
+        https://github.com/openai/math/tree/main/lean/OAI/NumberTheory/BSD).
+        With Sha finite, the p-parity
+        theorem of T. and V. Dokchitser gives rank = (1 - w)/2 mod 2 for the
+        root number w, which is decided on balls (engine/ap/src/lcert.rs):
+        a lower bound of the wrong parity goes up by one, an upper bound of
+        the wrong parity down by one.
 
         EXAMPLES::
 
@@ -4024,6 +4039,7 @@ class EllipticCurve_rational_field:
             lo, hi = self.rank_bounds()
         except NotImplementedError:
             lo, hi = 0, None
+        lo, hi = self._parity_bounds(lo, hi)
         if lo == hi:
             if self.descent_assumptions() and proof is not False:
                 raise NotImplementedError("the rank is %d assuming %s (the 2-Selmer group); proof=False accepts it" % (lo, "; ".join(self.descent_assumptions())))
@@ -4068,8 +4084,11 @@ class EllipticCurve_rational_field:
         return d["rank_bounds"]
 
     def rank_bounds(self):
-        """(lower, upper) bounds for the rank (2-isogeny descent; lower bound
-        also from the analytic rank when it is 0 or 1).
+        """(lower, upper) bounds for the rank from 2-descent: the general
+        descent's alone, as Sage's (571a1: (0, 2), Sha[2] of order 4).  With a
+        rational point of order 2 the descent is via 2-isogeny, weaker than
+        Sage's full 2-descent, and a certified analytic rank 0 or 1 gives
+        the bounds instead, as Sage's descent finds them there.
 
         EXAMPLES::
 
@@ -4077,13 +4096,41 @@ class EllipticCurve_rational_field:
             (2, 2)
             sage: EllipticCurve([0, 0, 1, -7, 6]).rank_bounds()  # sagebrush only
             (3, 3)
+            sage: E = EllipticCurve('571a1'); E.rank_bounds(), E.rank()
+            ((0, 2), 0)
+            sage: [EllipticCurve([-n*n, 0]).rank_bounds() for n in [33, 79]]
+            [(0, 0), (1, 1)]
+
+        A known difference: 960d1 has a point of order 2 and Sha[2] of order
+        4.  Sage's full 2-descent gives (0, 2); here the analytic rank 0
+        gives (0, 0), also correct (sage-tests/test_ec_rank_ord.deviations.md)::
+
+            sage: EllipticCurve('960d1').rank_bounds()  # sagebrush only; Sage 10.10: (0, 2)
+            (0, 0)
         """
-        r = self._proven_analytic_rank()
-        if r is not None:
-            return (r, r)
         if self.torsion_order() % 2 == 0:
+            r = self._proven_analytic_rank()
+            if r is not None:
+                return (r, r)
             return self.two_descent_by_two_isogeny()
         return self._general_two_descent()["rank_bounds"]
+
+    def _parity_bounds(self, lo, hi):
+        """(lo, hi) narrowed by parity: rank = (1 - w)/2 mod 2 (Sha is finite,
+        and the Dokchitsers' p-parity theorem), when the root number w is
+        decided on balls; as they are when it is not."""
+        import _sage_ec as _ec
+        lv = _ec.l_value_ball(self._ldata())
+        if lv is None:
+            return lo, hi
+        e = 0 if lv[0] == 1 else 1
+        if (lo - e) % 2:
+            lo += 1
+        if hi is not None and (hi - e) % 2:
+            hi -= 1
+        if hi is not None and lo > hi:
+            raise ArithmeticError("rank bounds %d <= r <= %d contradict the root number %d" % (lo, hi, lv[0]))
+        return lo, hi
 
     def _general_two_descent(self, max_candidates=1e10, algorithm=None):
         if getattr(self, "_two_descent", None) is None or (algorithm is not None and self._two_descent.get("algorithm", "quartic") != algorithm):
@@ -5260,6 +5307,18 @@ def EllipticCurve(x=None, y=None, j=None, minimal_twist=True):
 # formalized.
 _BSD_RANK_LE_1 = ('the full BSD formula in analytic rank <= 1, claimed in "Exact Birch-Swinnerton-Dyer '
                   'Formula from Low Selmer Corank" (OpenAI, October 2026: unrefereed, not yet formalized)')
+
+# The rank part of BSD over Q (rank E(Q) = ord_{s=1} L(E,s)) and the finiteness
+# of Sha, proved December 19 2026 (preprints in github.com/openai/math, with Lean
+# formalizations in its lean/OAI/NumberTheory/BSD).  With the p-parity theorem of
+# T. and V. Dokchitser (finite Sha gives rank = (1 - w)/2 mod 2), the rank of
+# every E/Q is computable: see EllipticCurve_rational.rank().
+_OPENAI_MATH = "https://github.com/openai/math/blob/main/preprints/"
+_BSD_RANK_EQ_ORD = ('"On the Birch and Swinnerton-Dyer Conjecture for elliptic curves over Q" (December 19 2026, '
+                    + _OPENAI_MATH + 'On-the-Birch-and-Swinnerton-Dyer-Conjecture-for-elliptic-curves-over-Q-December-19-2026/paper.pdf)')
+_SHA_FINITE = ('"Finiteness of Tate-Shafarevich groups of abelian varieties over number fields" (December 19 2026, '
+               + _OPENAI_MATH + 'Finiteness-of-Tate-Shafarevich-groups-of-abelian-varieties-over-number-fields-December-19-2026/paper.pdf)')
+_BSD_LEAN = "https://github.com/openai/math/tree/main/lean/OAI/NumberTheory/BSD"
 
 
 def _nonneg(n):
