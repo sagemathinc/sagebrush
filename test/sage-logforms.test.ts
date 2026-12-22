@@ -43,6 +43,27 @@ print(forms._side(a))
   assert.equal(output, "True\nFalse\n1\n");
 });
 
+test("an exact constant converts to an integer only by proof", () => {
+  // Sage 10.10 refuses all of the first list (and 33 of the 132 powers): test_integer_symbolic.deviations.md.
+  const output = execFileSync(process.execPath, [__dirname + "/../src/cli.js", "--sage", "-c", `
+print(all(Integer(log(b^k)/log(b)) == k for b in range(2, 13) for k in range(1, 13)))
+print([Integer(x) for x in [log(2^1000)/log(2), log(1/8)/log(2), log(8)/log(1/2), log(9)/log(sqrt(3)),
+    log(6)/log(2) - log(3)/log(2), log(6) - log(2) - log(3), (sqrt(2)+1)*(sqrt(2)-1), sqrt(3+2*sqrt(2)) - sqrt(2),
+    (1+sqrt(5))/2*(sqrt(5)-1)/2, sin(1)^2 + cos(1)^2, 4099*log(2)/log(2^4099)]])
+print(inverse_mod(SR(3), 7), inverse_mod(log(243)/log(3), 7))
+print(Integer(log(2^(10^6))/log(2)))
+near = [pi*10^20, pi*10^30, log(2^1000+1)/log(2), log(2^(10^5)+1)/log(2), log(2^(10^5)+1)/log(2) + 1,
+    log((1+1/10^30)^7+1/10^300)/log(1+1/10^30), 3 + exp(SR(-300)), 1 - exp(-exp(SR(20))), exp(exp(SR(50))),
+    tanh(SR(100)), cos(1/SR(10)^30), erf(SR(30)), exp(pi*sqrt(163)), log(36)/log(216)]
+for x in near:
+    try: print("a value", Integer(x))
+    except TypeError: pass
+`], { encoding: "utf8", timeout: 120000 });
+  assert.deepEqual(output.trim().split("\n"), [
+    "True", "[1000, -3, -3, 4, 1, 0, 1, 1, 1, 1, 1]", "5 3", "1000000",
+  ]);
+});
+
 test("seed 1215 logarithm differential against Sage 10.10", async t => {
   // Each line pins both Sage zero tests followed by their common input.
   const root = __dirname + "/../../";

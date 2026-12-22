@@ -1875,10 +1875,8 @@ class Expression:
         return int(v)
 
     def _integer_(self, ZZ=None):
-        v = _py_number(self._s)
-        if isinstance(v, int):
-            return v
-        raise TypeError("unable to convert %s to an integer" % self)
+        import sage_all as sa
+        return sa._int_value(self)
 
     def _rational_(self):
         v = _py_number(self._s)

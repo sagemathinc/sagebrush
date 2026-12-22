@@ -2010,6 +2010,10 @@ def _int_value(x=0, base=0):
         # truncates its float, so Integer(pi) was 3)
         from _sage_expr import _py_number
         v = _py_number(x._s)
+        if v is None:
+            # (an exact constant: its integer only when that is proved)
+            from _sage_expr_more import _exact_integer
+            v = _exact_integer(x)
         if v is None or isinstance(v, complex):
             raise TypeError("unable to convert %s to an integer" % x)
         return _int_value(v)

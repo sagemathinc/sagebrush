@@ -1,0 +1,41 @@
+2 [True, True, True, True, True, True, True, True, True, True, True, True]
+3 [True, True, True, True, True, True, True, True, True, True, True, True]
+4 [True, True, True, True, True, True, True, True, True, True, True, True]
+5 [True, True, True, True, True, True, True, True, True, True, True, True]
+6 [True, True, True, True, True, True, True, True, True, True, True]
+7 [True, True, True, True, True, True, True, True, True, True]
+8 [True, True, True, True, True, True, True, True, True, True]
+9 [True, True, True, True, True, True, True, True, True]
+10 [True, True, True, True, True, True, True, True, True]
+11 [True]
+12 [True]
+Integer(4*sinh(log(2))) -> 3
+Integer(4*cosh(log(2))) -> 5
+Integer(5*tanh(log(2))) -> 3
+Integer(5*tanh(log(3))) -> 4
+DihedralGroup(log(243)/log(3)).order() -> 10
+ZZ(log(243)/log(3)) -> 5
+ZZ(SR(2.0)) -> 2
+Integer(SR(2.5)) !! TypeError
+Integer(3*log(4)/log(8)) -> 2
+Integer(log(4)/log(8)) !! TypeError
+Integer(log(10)/log(3)) !! TypeError
+Integer(log(3^40+1)/log(3)) !! TypeError
+Integer(log(2^1000+1)/log(2)) !! TypeError
+Integer(-log(243)/log(3)) -> -5
+Integer(log(243)/log(3)+1) -> 6
+Integer(10^20*log(243)/log(3)) -> 500000000000000000000
+Integer(2^(log(5)/log(2))) -> 5
+Integer(exp(2*log(5))) -> 25
+Integer(log(8.0)/log(2)) !! TypeError
+Integer(pi*10^20) !! TypeError
+Integer(exp(pi*sqrt(163))) !! TypeError
+Integer(3+exp(SR(-300))) !! TypeError
+Integer(tanh(SR(100))) !! TypeError
+Integer(euler_gamma) !! TypeError
+Integer(I) !! TypeError
+Integer(SR(oo)) !! TypeError
+Integer(SR(x)) !! TypeError
+Integer(sqrt(2)*sqrt(8)) -> 4
+GF(log(243)/log(3)).order() -> 5
+Mod(2,6) % (log(243)/log(3)-2) -> 2
