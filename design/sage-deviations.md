@@ -15,6 +15,11 @@ runs.
 |---|---|---|
 | `f'''{1.5 # := comment\n + 2r}'''` | `f'''{RealNumber('1.5') # := comment\n + 2r}'''` | `f'''{RealNumber('1.5') # := comment\n + 2}'''` |
 
+The same holds for `f'''{1 # := comment` and `+ 2r}'''` on two lines (`3`), for a field with a bare carriage return
+after such a comment, and for a named escape inside a nested f-string, `f'{f"\N{CJK UNIFIED IDEOGRAPH-4E00}"}'`
+(U+4E00). Sage 10.10 raises `SyntaxError` for all three; CPython 3.14 gives Sagebrush's value for the same text without
+the `r` suffixes.
+
 Ruling: December 15, 2026 (Sage's text is invalid Python, so Sagebrush keeps the result that runs).  Pinned by
 `test/sage-deviations.test.ts`, and the Sagebrush text by `test/sagepre-statements.test.ts`.
 
@@ -393,6 +398,13 @@ Sagebrush gives the answer that can be proved, and Sage 10.10 gives an error, an
 | `GF(9, 'b')['x']({2: '1/2'})` | `0` | `2*x^2` | In characteristic 3, $1/2 = 2$; Sage's own `GF(9, 'b')(1)/2` is `2` |
 | `N((1 + 1/10^40)^pi - 1)` | `0.000000000000000` | `3.14159265358979e-40` | $(1+e)^\pi - 1 = \pi e + O(e^2)$; Sage gives this too at 400 bits |
 | `N(log_gamma(1 - cos(10^-12)))` and `N(psi(1 - cos(10^-12)))` | `NaN + NaN*I` and `NaN` | `55.9551894124170` and `-2.00000000000000e24` | Sage gives these values at 1200 bits |
+| `QQ(7.450580596923828e-9)` | `134217728/18014398509481985` | `1/134217728` | The double is exactly $2^{-27}$; Sage's fraction only rounds to it |
+| `QQ['x,y']({(2^32,0): 1})` | `OverflowError` | `x^4294967296` | That is the monomial asked for; $2^{32} = 4294967296$ |
+| `GF(9, 'b')('1/2')` | `0` | `2` | $2 \cdot 2 = 1$ in characteristic 3 |
+| `GF(2^17, 'e')([1, 2])` | `e^2 + 1` | `1` | $2 = 0$ in characteristic 2; Sage's own `GF(2^8, 'e')([1, 2])` is `1` |
+| `GF(7)['x']({1: 2^63})` and `Zmod(8)['x']({1: 10^30})` | `OverflowError` | `x` and `0` | $2^{63} = 8^{21} \equiv 1 \pmod 7$, and $8$ divides $10^{30}$ |
+| `GF(65536, 'a')(['1', SR(QQ(1)/3)])` | `TypeError` | `a + 1` | $1/3 = 1$ in characteristic 2 |
+| `x = var('x'); assume(0 < x); x.is_real()` | `False` | `True` | Only a real number is greater than 0; Sage gives `True` for `assume(x > 0)` |
 
 In one case both answers are right. The Jordan form of `[[u, 1], [0, -u]]` with $u^2 = 2$, over a relative extension of
 $\mathbb{Q}(u)$, is diagonal; Sage lists the block of $-u$ first and Sagebrush that of $u$. The order of the blocks
