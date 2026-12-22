@@ -14,6 +14,8 @@
 // library modules are imported here first, in the order the page always loaded them, so their own load-time effects
 // keep that order.
 
+// (before anything opens a database: page/leave-whole.ts)
+import { databasesOpen } from "./page/leave-whole";
 // (first: the pairing code leaves the address bar before anything else runs)
 // (first: whether the next UI is on, before anything draws; page/ui-flag.ts)
 import { uiNext } from "./page/ui-flag";
@@ -100,12 +102,6 @@ import { LINUX_PROTO, STORE, draftOf, fullscreen, openArtifact, pairing, setChat
 // (the build this site serves, under the chat list, for whoever tests it: web/version.ts; first, before anything that
 // waits, so it shows even while the workspace opens; nothing where the site doesn't say)
 void mountVersionStamp(document.getElementById("sbversion"));
-
-// (left before its databases have opened (a first visit, as they're made), a page frozen in the back/forward cache holds
-//  them, and every later page's open waits on it: with an unload listener, there only until they're open, the page is let
-//  go instead; as chats-early.js does for its own)
-const leavesWhole = () => {};
-addEventListener("unload", leavesWhole);
 
 // (the LaTeX editor, in builds that have it: web/build.ts's define)
 declare const __SB_LATEX__: boolean | undefined;
@@ -403,7 +399,7 @@ async function openWorkspace(again = false): Promise<boolean> {
   return !!workspace;
 }
 await openWorkspace();
-removeEventListener("unload", leavesWhole);
+databasesOpen();
 
 // (Chat here's section of the Connect dialog: your computers; its attempts adopt their pairing into agentUi)
 const chatHereSection = chatHere({
