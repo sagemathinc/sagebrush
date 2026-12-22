@@ -323,14 +323,19 @@ def lseries_values(E, s, k=0, prec=53, check=False):
     # (the check runs on a curve's first evaluation; later ones reuse its
     # root number and skip the second splitting point)
     eps = getattr(ld, "lfun_eps", None)
+    # (a root number taken from root_number(), in doubles, is verified by a
+    # check forced on every evaluation that uses it)
+    guessed = False
     # (each rung of the engine's precision may ask for more a_n: at most a
     # few dozen requests, the list growing each time)
     for _ in range(40):
+        mode = "always" if (check == "always" or guessed) else (eps is None or check)
         try:
-            r = _apm.lfun(ld.an, ld.N, s, k, prec, eps, check=check if check == "always" else (eps is None or check))
+            r = _apm.lfun(ld.an, ld.N, s, k, prec, eps, check=mode)
         except ArithmeticError as e:
             if eps is None and "RootNumberUndecided" in str(e):
                 eps = root_number(ld)
+                guessed = True
                 continue
             raise
         if "need" not in r:
@@ -341,27 +346,54 @@ def lseries_values(E, s, k=0, prec=53, check=False):
 
 
 def analytic_rank_balls(E, max_rank=12):
-    """(r, L^(r)(E,1)): the order of vanishing at s = 1 from the enclosures
-    of the derivatives (engine/ap/src/lfun.rs): the first r, of the parity of
-    the root number, whose ball for L^(r)(E,1) excludes 0 (each L^(k)(E,1)
-    with k < r of that parity then has a ball containing 0, as an exact zero
-    must).  The precision rises until a ball excludes 0: it terminates,
-    the order of vanishing being attained (the value at r is nonzero).  A
-    ball containing 0 is evidence that L^(k)(E,1) vanishes, not a proof: r is
-    numerical (the proved rank is analytic_rank(proof=True)'s).  Returns the
-    value L^(r)(E,1) as a double near the enclosure."""
+    """(r, L^(r)(E,1), bits): the order of vanishing at s = 1 from the
+    enclosures of the derivatives (engine/ap/src/lfun.rs).  r is the first k,
+    of the parity of the root number, whose ball for L^(k)(E,1) excludes 0,
+    the precision rising (53 to 848 bits) until one does.  Before r is
+    returned, every lower derivative of that parity is evaluated again at
+    twice the precision, and if one of them then excludes 0 the search starts
+    over from there: bits is the precision at which each lower derivative's
+    ball still contains 0, so |L^(k)(E,1)| < 2^(1 - bits) roughly, relative
+    to max(1, |value|), for k < r.  A ball containing 0 is evidence that
+    L^(k)(E,1) vanishes, not a proof: r is numerical (the proved rank is
+    analytic_rank(proof=True)'s).  ArithmeticError when no derivative up to
+    max_rank excludes 0 at 848 bits.  The value L^(r)(E,1) is a double near
+    the enclosure."""
+    precs = (53, 106, 212, 424, 848)
+
+    def first_nonzero(k, prec):
+        r = lseries_values(E, 1.0, k, prec)
+        parity = 0 if r["eps"] == 1 else 1
+        for j in range(parity, k + 1, 2):
+            lo, hi = r["derivs"][j][0], r["derivs"][j][1]
+            if lo > 0 or hi < 0:
+                return j, r["derivs"][j][4].real
+        return None
+
     k = 3
-    for prec in (53, 106, 212, 424, 848):
+    for i, prec in enumerate(precs):
         while True:
-            r = lseries_values(E, 1.0, k, prec)
-            parity = 0 if r["eps"] == 1 else 1
-            for j in range(parity, k + 1, 2):
-                lo, hi = r["derivs"][j][0], r["derivs"][j][1]
-                if lo > 0 or hi < 0:
-                    return j, r["derivs"][j][4].real
+            found = first_nonzero(k, prec)
+            if found is not None:
+                break
             if k >= max_rank:
                 break
             k = min(max_rank, k + 4)
+        if found is None:
+            continue
+        j, v = found
+        # (the lower derivatives again at twice the precision: one that was a
+        # small nonzero number, hidden in its ball, shows up here)
+        check_prec = 2 * prec
+        again = first_nonzero(j, check_prec)
+        if again is not None and again[0] < j:
+            j, v = again
+            again = first_nonzero(j, 2 * check_prec)
+            if again is not None and again[0] < j:
+                raise ArithmeticError("L(E,s) at s = 1: the order of vanishing changes with the precision (a "
+                                      "derivative below %d is nonzero but tiny); use a higher precision" % j)
+            check_prec *= 2
+        return j, v, check_prec
     raise ArithmeticError("L(E,s) seems to vanish to order > %d at s = 1 (no derivative's enclosure excludes 0 "
                           "at 848 bits)" % max_rank)
 

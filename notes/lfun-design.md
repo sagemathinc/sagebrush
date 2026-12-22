@@ -107,7 +107,7 @@ No PARI, Sage or lcalc source has been read.
 - `E.lseries()(s)` at any $s$ (the old $s = 1$ path unchanged);
 - `E.lseries().dokchitser()` with `derivative(s, k)` and `check_functional_equation()`.
 
-`analytic_rank` is unchanged (still the $G_r$ series): moving it is the next PR, once the evaluator is fast enough.
+`analytic_rank` was unchanged in the first PR (still the $G_r$ series); the next one decides it on the balls where the doubles rest on a threshold (see `analytic_rank_balls` in `lib/_sage_ec.py`).
 
 **Tests:**
 - $\Gamma$ jets against the recurrence, reflection and special values, and the regular part at the poles 0 and $-1$;
