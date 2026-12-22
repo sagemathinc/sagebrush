@@ -971,7 +971,6 @@ class IntegerMod:
     # ---- coercion
     def _coerce_pair(self, b, op, rev=False):
         """(ring, a, b) in the common quotient for a binary operation."""
-        refuse_inexact(self, b, op, rev)
         if isinstance(b, IntegerMod):
             A, B = self._parent, b._parent
             if A is B:
@@ -988,11 +987,14 @@ class IntegerMod:
             return R, self._v % n, b._v % n
         if isinstance(b, int):
             return self._parent, self._v, int(b) % self._parent._n
+        refuse_inexact(self, b, op, rev)
         if isinstance(b, _F):
             _no_coercion(op, b, self) if rev else _no_coercion(op, self, b)
         return None
 
     def _reduce_mod(self, modulus):
+        if isinstance(modulus, (str, bytes)):
+            raise TypeError("unsupported modulus: %s" % type(modulus).__name__)
         n = abs(_Integer(modulus))
         if n == 0:
             raise TypeError("unsupported operand parent(s) for %: 'The Infinity Ring' and 'The Infinity Ring'")
@@ -1107,7 +1109,8 @@ class IntegerMod:
             raise _ring_exponent_error(e)
         # (a fractional exponent of any type is Integer's TypeError: int()
         # truncated it)
-        e = int(_Integer(e))
+        if type(e) is not int:
+            e = int(_Integer(e))
         n = self._parent._n
         if e < 0:
             return _elt(self._parent, pow(self._inverse_value(self._v, n), -e, n))
@@ -1147,6 +1150,10 @@ class IntegerMod:
         return self ** -1
 
     def __eq__(self, b):
+        if isinstance(b, IntegerMod) and b._parent is self._parent:
+            return self._v == b._v
+        if type(b) is int:
+            return self._v == b % self._parent._n
         if getattr(b, "_is_ffmatrix", False):
             return NotImplemented  # (the matrix compares: a == A as A == a)
         if _inexact(b) is not None:
@@ -5370,6 +5377,11 @@ class Polynomial_ff:
             sage: R.<x> = GF(7)[]; (x + 1).inverse_mod(x^2 + 1)
             3*x + 4
         """
+        from _sage_nt_more import _check_modulus
+        if not (isinstance(self._ring._base, FiniteField_ext) and type(m).__name__ == "Polynomial"):
+            # (over GF(p^k), Sage reads a polynomial over ZZ or QQ in
+            # another variable as a constant)
+            _check_modulus(self, m)
         m = self._coerce(m)
         g, s, _ = self.xgcd(m)
         if g.degree() != 0:

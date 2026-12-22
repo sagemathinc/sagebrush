@@ -2005,6 +2005,14 @@ def _int_value(x=0, base=0):
         # (Sage's own names for the classes it refuses)
         cls = "<class 'complex'>" if type(x) is complex else "<class 'sage.rings.complex_mpfr.ComplexNumber'>"
         raise TypeError("unable to coerce %s to an integer" % cls)
+    if isinstance(x, _Expr):
+        # (the number the expression is, converted by its own rule: int()
+        # truncates its float, so Integer(pi) was 3)
+        from _sage_expr import _py_number
+        v = _py_number(x._s)
+        if v is None or isinstance(v, complex):
+            raise TypeError("unable to convert %s to an integer" % x)
+        return _int_value(v)
     if not isinstance(x, (bytearray, memoryview)):  # (int() reads those; Sage refuses them)
         try:
             return int(x)
@@ -3850,6 +3858,12 @@ def power_mod(a, k, m):
         sage: power_mod(2, 100, 101), power_mod(3, -1, 7)
         (1, 5)
     """
+    if _exact_int(a) and _exact_int(k) and _exact_int(m) and (k > 0 and m or k and m > 1):
+        try:
+            r = pow(int(a), int(k), int(m))
+            return r if type(a) is int and type(m) is int else _Integer(r)
+        except ValueError:
+            pass  # (not invertible: refused below)
     from _sage_nt_more import power_mod as _impl
     return _impl(a, k, m)
 

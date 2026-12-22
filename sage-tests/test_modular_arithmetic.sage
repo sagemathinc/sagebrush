@@ -175,3 +175,58 @@ show("denominator divisible by the second prime", lambda: solve_mod(x/3 == 1, 12
 show("large real congruence coefficient", lambda: solve_mod(1e20*x - 1, 7))
 show("transcendental congruence", lambda: solve_mod(sin(x) == 1, 5))
 show("congruence from an inequality", lambda: solve_mod(x < 2, 5))
+
+# A failure whose message names the implementation's classes: the exception only.
+def refuse(label, f):
+    try:
+        print(label, "->", f())
+    except Exception as e:
+        print(label, "!!", type(e).__name__)
+
+# A residue with a native int modulus: its lift is inverted.
+show("native modulus inverse", lambda: inverse_mod(Mod(3, 7), int(7)))
+show("native modulus power", lambda: power_mod(Mod(3, 7), -3, int(7)))
+show("native modulus from a length", lambda: inverse_mod(Mod(3, 7), len("abcdefg")))
+show("native modulus literal", lambda: (inverse_mod(Mod(3, 7), 7r), power_mod(Mod(3, 7), -3, 7r)))
+show("native moduli from a range", lambda: [inverse_mod(Mod(3, 7), m) for m in range(7, 9)])
+show("native modulus and a nonunit residue", lambda: inverse_mod(Mod(2, 14), int(7)))
+show("native modulus of a prime-field element", lambda: inverse_mod(GF(5)(2), int(7)))
+show("native modulus of a prime-subfield element", lambda: inverse_mod(GF(9, 'c')(2), int(7)))
+refuse("native modulus and a noninvertible lift", lambda: inverse_mod(Mod(3, 14), int(6)))
+refuse("native modulus outside the prime subfield", lambda: inverse_mod(GF(9, 'c').gen(), int(7)))
+
+# Constants with a polynomial modulus.
+G = GF(9, 'c'); c = G.gen()
+S = G['k']; k = S.gen()
+show("extension-field constant modulo a variable", lambda: inverse_mod(S(c), k), True)
+show("extension-field constant modulo a quadratic", lambda: inverse_mod(S(c), k^2+c), True)
+show("extension-field constant power", lambda: power_mod(c, 5, k^2+c), True)
+show("extension-field constant negative power", lambda: power_mod(c, -1, k^2+c), True)
+show("prime-field constant modulo a quadratic", lambda: inverse_mod(GF(7)(3), p^2+1), True)
+show("prime-field polynomial constant", lambda: inverse_mod(P(3), p^2+1), True)
+refuse("rational constant power", lambda: power_mod(QQ(3)/2, -3, q^2+1))
+show("extension-field polynomial power", lambda: power_mod(k+c, 5, k^2+c), True)
+show("method with a modulus over the integers", lambda: S(k+c).inverse_mod(z), True)
+
+# Zero exponents: 0 for the modulus 1 only.
+show("zero exponent modulo a composite unit", lambda: power_mod(p+1, 0, 4), True)
+show("zero exponent modulo zero in the base ring", lambda: power_mod(k+c, 0, 7), True)
+show("zero exponent modulo minus one", lambda: power_mod(p+1, 0, -1), True)
+show("zero exponent modulo a polynomial one", lambda: power_mod(p+1, 0, P(1)), True)
+show("zero exponent of a constant", lambda: power_mod(GF(8, 'b').gen(), 0, 2*z+1), True)
+show("real power modulo one", lambda: power_mod(2.5, 5, 1), True)
+show("real residues", lambda: crt(1.0, 2, 3, 5), True)
+
+# Numbers that are not integers, and rings without a common parent.
+refuse("transcendental modulus", lambda: inverse_mod(2, pi))
+refuse("transcendental exponent", lambda: power_mod(2, pi, 7))
+refuse("transcendental remainder", lambda: Mod(2, 6) % pi)
+refuse("algebraic exponent", lambda: power_mod(2, sqrt(2), 7))
+refuse("constant to integer", lambda: Integer(pi))
+refuse("negative real expression to integer", lambda: Integer(-exp(1)))
+refuse("half as an expression to integer", lambda: Integer(SR(QQ(1)/2)))
+show("integral expressions to integer", lambda: (Integer(SR(6)), Integer(sqrt(SR(4))), Integer(SR(2.0))), False)
+refuse("polynomial power modulo another ring", lambda: power_mod(k+c, 5, z^2+1))
+refuse("polynomial inverse modulo another variable", lambda: P(3).inverse_mod(z^2+1))
+refuse("number-field polynomial inverse power modulo a real", lambda: power_mod(y+1, -1, 7.0))
+refuse("string base", lambda: power_mod("3", 5, 7))

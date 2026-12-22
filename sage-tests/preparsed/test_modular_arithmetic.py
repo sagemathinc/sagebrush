@@ -1,5 +1,5 @@
 # Generated from ../test_modular_arithmetic.sage by Sage's preparser (run_cpython.py --regen).
-_sage_const_7 = Integer(7); _sage_const_2 = Integer(2); _sage_const_1 = Integer(1); _sage_const_3 = Integer(3); _sage_const_5 = Integer(5); _sage_const_0 = Integer(0); _sage_const_6 = Integer(6); _sage_const_4 = Integer(4); _sage_const_2p5 = RealNumber('2.5'); _sage_const_2p0 = RealNumber('2.0'); _sage_const_9 = Integer(9); _sage_const_8 = Integer(8); _sage_const_21 = Integer(21); _sage_const_14 = Integer(14); _sage_const_65536 = Integer(65536); _sage_const_105 = Integer(105); _sage_const_512 = Integer(512); _sage_const_1009 = Integer(1009); _sage_const_1013 = Integer(1013); _sage_const_1019 = Integer(1019); _sage_const_1021 = Integer(1021); _sage_const_1031 = Integer(1031); _sage_const_1033 = Integer(1033); _sage_const_1039 = Integer(1039); _sage_const_1049 = Integer(1049); _sage_const_1051 = Integer(1051); _sage_const_1061 = Integer(1061); _sage_const_1063 = Integer(1063); _sage_const_1069 = Integer(1069); _sage_const_24 = Integer(24); _sage_const_12 = Integer(12); _sage_const_20 = Integer(20); _sage_const_1023 = Integer(1023); _sage_const_19 = Integer(19); _sage_const_64 = Integer(64); _sage_const_5000 = Integer(5000); _sage_const_11 = Integer(11); _sage_const_700 = Integer(700); _sage_const_1200 = Integer(1200); _sage_const_10 = Integer(10); _sage_const_1e20 = RealNumber('1e20')# Sage 10.10 modular arithmetic, including the parents of coerced results.
+_sage_const_7 = Integer(7); _sage_const_2 = Integer(2); _sage_const_1 = Integer(1); _sage_const_3 = Integer(3); _sage_const_5 = Integer(5); _sage_const_0 = Integer(0); _sage_const_6 = Integer(6); _sage_const_4 = Integer(4); _sage_const_2p5 = RealNumber('2.5'); _sage_const_2p0 = RealNumber('2.0'); _sage_const_9 = Integer(9); _sage_const_8 = Integer(8); _sage_const_21 = Integer(21); _sage_const_14 = Integer(14); _sage_const_65536 = Integer(65536); _sage_const_105 = Integer(105); _sage_const_512 = Integer(512); _sage_const_1009 = Integer(1009); _sage_const_1013 = Integer(1013); _sage_const_1019 = Integer(1019); _sage_const_1021 = Integer(1021); _sage_const_1031 = Integer(1031); _sage_const_1033 = Integer(1033); _sage_const_1039 = Integer(1039); _sage_const_1049 = Integer(1049); _sage_const_1051 = Integer(1051); _sage_const_1061 = Integer(1061); _sage_const_1063 = Integer(1063); _sage_const_1069 = Integer(1069); _sage_const_24 = Integer(24); _sage_const_12 = Integer(12); _sage_const_20 = Integer(20); _sage_const_1023 = Integer(1023); _sage_const_19 = Integer(19); _sage_const_64 = Integer(64); _sage_const_5000 = Integer(5000); _sage_const_11 = Integer(11); _sage_const_700 = Integer(700); _sage_const_1200 = Integer(1200); _sage_const_10 = Integer(10); _sage_const_1e20 = RealNumber('1e20'); _sage_const_1p0 = RealNumber('1.0'); _sage_const_7p0 = RealNumber('7.0')# Sage 10.10 modular arithmetic, including the parents of coerced results.
 def show(label, f, with_parent=False):
     try:
         value = f()
@@ -176,3 +176,58 @@ show("denominator divisible by the second prime", lambda: solve_mod(x/_sage_cons
 show("large real congruence coefficient", lambda: solve_mod(_sage_const_1e20 *x - _sage_const_1 , _sage_const_7 ))
 show("transcendental congruence", lambda: solve_mod(sin(x) == _sage_const_1 , _sage_const_5 ))
 show("congruence from an inequality", lambda: solve_mod(x < _sage_const_2 , _sage_const_5 ))
+
+# A failure whose message names the implementation's classes: the exception only.
+def refuse(label, f):
+    try:
+        print(label, "->", f())
+    except Exception as e:
+        print(label, "!!", type(e).__name__)
+
+# A residue with a native int modulus: its lift is inverted.
+show("native modulus inverse", lambda: inverse_mod(Mod(_sage_const_3 , _sage_const_7 ), int(_sage_const_7 )))
+show("native modulus power", lambda: power_mod(Mod(_sage_const_3 , _sage_const_7 ), -_sage_const_3 , int(_sage_const_7 )))
+show("native modulus from a length", lambda: inverse_mod(Mod(_sage_const_3 , _sage_const_7 ), len("abcdefg")))
+show("native modulus literal", lambda: (inverse_mod(Mod(_sage_const_3 , _sage_const_7 ), 7 ), power_mod(Mod(_sage_const_3 , _sage_const_7 ), -_sage_const_3 , 7 )))
+show("native moduli from a range", lambda: [inverse_mod(Mod(_sage_const_3 , _sage_const_7 ), m) for m in range(_sage_const_7 , _sage_const_9 )])
+show("native modulus and a nonunit residue", lambda: inverse_mod(Mod(_sage_const_2 , _sage_const_14 ), int(_sage_const_7 )))
+show("native modulus of a prime-field element", lambda: inverse_mod(GF(_sage_const_5 )(_sage_const_2 ), int(_sage_const_7 )))
+show("native modulus of a prime-subfield element", lambda: inverse_mod(GF(_sage_const_9 , 'c')(_sage_const_2 ), int(_sage_const_7 )))
+refuse("native modulus and a noninvertible lift", lambda: inverse_mod(Mod(_sage_const_3 , _sage_const_14 ), int(_sage_const_6 )))
+refuse("native modulus outside the prime subfield", lambda: inverse_mod(GF(_sage_const_9 , 'c').gen(), int(_sage_const_7 )))
+
+# Constants with a polynomial modulus.
+G = GF(_sage_const_9 , 'c'); c = G.gen()
+S = G['k']; k = S.gen()
+show("extension-field constant modulo a variable", lambda: inverse_mod(S(c), k), True)
+show("extension-field constant modulo a quadratic", lambda: inverse_mod(S(c), k**_sage_const_2 +c), True)
+show("extension-field constant power", lambda: power_mod(c, _sage_const_5 , k**_sage_const_2 +c), True)
+show("extension-field constant negative power", lambda: power_mod(c, -_sage_const_1 , k**_sage_const_2 +c), True)
+show("prime-field constant modulo a quadratic", lambda: inverse_mod(GF(_sage_const_7 )(_sage_const_3 ), p**_sage_const_2 +_sage_const_1 ), True)
+show("prime-field polynomial constant", lambda: inverse_mod(P(_sage_const_3 ), p**_sage_const_2 +_sage_const_1 ), True)
+refuse("rational constant power", lambda: power_mod(QQ(_sage_const_3 )/_sage_const_2 , -_sage_const_3 , q**_sage_const_2 +_sage_const_1 ))
+show("extension-field polynomial power", lambda: power_mod(k+c, _sage_const_5 , k**_sage_const_2 +c), True)
+show("method with a modulus over the integers", lambda: S(k+c).inverse_mod(z), True)
+
+# Zero exponents: 0 for the modulus 1 only.
+show("zero exponent modulo a composite unit", lambda: power_mod(p+_sage_const_1 , _sage_const_0 , _sage_const_4 ), True)
+show("zero exponent modulo zero in the base ring", lambda: power_mod(k+c, _sage_const_0 , _sage_const_7 ), True)
+show("zero exponent modulo minus one", lambda: power_mod(p+_sage_const_1 , _sage_const_0 , -_sage_const_1 ), True)
+show("zero exponent modulo a polynomial one", lambda: power_mod(p+_sage_const_1 , _sage_const_0 , P(_sage_const_1 )), True)
+show("zero exponent of a constant", lambda: power_mod(GF(_sage_const_8 , 'b').gen(), _sage_const_0 , _sage_const_2 *z+_sage_const_1 ), True)
+show("real power modulo one", lambda: power_mod(_sage_const_2p5 , _sage_const_5 , _sage_const_1 ), True)
+show("real residues", lambda: crt(_sage_const_1p0 , _sage_const_2 , _sage_const_3 , _sage_const_5 ), True)
+
+# Numbers that are not integers, and rings without a common parent.
+refuse("transcendental modulus", lambda: inverse_mod(_sage_const_2 , pi))
+refuse("transcendental exponent", lambda: power_mod(_sage_const_2 , pi, _sage_const_7 ))
+refuse("transcendental remainder", lambda: Mod(_sage_const_2 , _sage_const_6 ) % pi)
+refuse("algebraic exponent", lambda: power_mod(_sage_const_2 , sqrt(_sage_const_2 ), _sage_const_7 ))
+refuse("constant to integer", lambda: Integer(pi))
+refuse("negative real expression to integer", lambda: Integer(-exp(_sage_const_1 )))
+refuse("half as an expression to integer", lambda: Integer(SR(QQ(_sage_const_1 )/_sage_const_2 )))
+show("integral expressions to integer", lambda: (Integer(SR(_sage_const_6 )), Integer(sqrt(SR(_sage_const_4 ))), Integer(SR(_sage_const_2p0 ))), False)
+refuse("polynomial power modulo another ring", lambda: power_mod(k+c, _sage_const_5 , z**_sage_const_2 +_sage_const_1 ))
+refuse("polynomial inverse modulo another variable", lambda: P(_sage_const_3 ).inverse_mod(z**_sage_const_2 +_sage_const_1 ))
+refuse("number-field polynomial inverse power modulo a real", lambda: power_mod(y+_sage_const_1 , -_sage_const_1 , _sage_const_7p0 ))
+refuse("string base", lambda: power_mod("3", _sage_const_5 , _sage_const_7 ))

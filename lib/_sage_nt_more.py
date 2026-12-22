@@ -132,7 +132,8 @@ def _crt_pair(a, b, m, n):
     else:
         if not g and isinstance(g, int):
             raise ZeroDivisionError("Integer division by zero")
-        q, r = divmod(delta, g)
+        q, r = delta.quo_rem(g) if _is_poly(delta) or isinstance(delta, _Expr) else (
+            divmod(delta, g) if _real_kind(delta) is not None else (delta // g, delta % g))
     if r:
         raise ValueError("no solution to crt problem since gcd(%s,%s) does not divide %s-%s" % (m, n, a, b))
     modulus = lcm(m, n)
@@ -184,24 +185,53 @@ def CRT_list(values, moduli=None):
     a, m = pairs[0]
     return Mod(a, m) if residue_result else a
 
+def _is_poly(f):
+    # A univariate polynomial over ZZ or QQ, a finite ring or a number field.
+    from _sage_ff import Polynomial_ff
+    from _sage_nfpoly import Polynomial_nf
+    return isinstance(f, (_Polynomial, Polynomial_ff, Polynomial_nf))
+
+def _no_parent(a, m):
+    raise TypeError("no common canonical parent for objects with parents: '%s' and '%s'" % (parent(a), parent(m)))
+
+def _check_modulus(a, m):
+    # A polynomial a takes a polynomial modulus in its own variable, or an
+    # exact number. (Reduction into another ring can give 0: a wrong value.)
+    from _sage_ff import Polynomial_ff
+    if _is_poly(m):
+        if m.variable_name() != a.variable_name():
+            _no_parent(a, m)
+    elif isinstance(m, (str, bytes, _Expr)) or (_real_kind(m) is not None and isinstance(a, Polynomial_ff)):
+        _no_parent(a, m)
+
 def _inverse_mod_general(a, m):
     # inverse_mod beyond a pair of ints with a nonzero modulus.
     from _sage_ff import FiniteFieldElement, IntegerMod
-    if (isinstance(a, (Rational, FiniteFieldElement))
-            and isinstance(m, (int, _Fraction)) and hasattr(m, "parent") and m == 1):
+    residue = isinstance(a, (IntegerMod, FiniteFieldElement))
+    if (residue or isinstance(a, Rational)) and isinstance(m, (int, _Fraction)) and m == 1:
         return a.parent()(1)
-    if isinstance(a, IntegerMod):
-        # A Sage modulus is passed to the element's ideal inversion. A
-        # native Python integer instead selects inversion of the lift in ZZ.
-        if hasattr(m, "parent"):
-            if m == 1:
-                return a.parent().one()
-            if isinstance(m, int):
-                raise TypeError("argument of type 'sage.rings.integer.Integer' is not iterable")
-            if isinstance(m, Rational) and a.is_unit():
-                return ~a
-            raise NotImplementedError("inverse_mod: unsupported ideal for a residue")
-        a = a.lift()
+    if residue:
+        if isinstance(m, int):
+            # The lift is inverted. (A plain int and an Integer can be the
+            # same type here; Sage refuses the Integer.)
+            if isinstance(a, IntegerMod):
+                return inverse_mod(Integer(a.lift()), m)
+            c = a.polynomial().list()
+            if len(c) > 1:
+                raise TypeError("not in prime subfield")
+            return inverse_mod(Integer(int(c[0]) if c else 0), m)
+        if (isinstance(m, _Fraction) or _is_poly(m)) and m:
+            # A unit of the ring of constants is invertible modulo any ideal.
+            if not a.is_unit():
+                if not a.parent().is_field():
+                    raise NotImplementedError("inverse_mod: a nonunit of %s modulo %s" % (a.parent(), m))
+                raise ValueError("an element of a proper ideal does not have an inverse modulo that ideal")
+            return ~a
+        if m is None:
+            raise ZeroDivisionError("inverse of Mod(%s, 0) does not exist" % a)
+        raise TypeError("inverse_mod: unsupported modulus %s for an element of %s" % (m, a.parent()))
+    if isinstance(a, _Fraction) and not isinstance(m, (int, _Fraction)) and m is not None:
+        raise TypeError("inverse_mod: unsupported modulus %s for a rational" % (m,))
     if not isinstance(a, (int, _Fraction)) and hasattr(a, "inverse_mod"):
         return a.inverse_mod(m)
     a, m = Integer(a), Integer(m)
@@ -251,28 +281,25 @@ def power_mod(a, k, m):
         sage: refused(lambda: with_allowance(lambda: power_mod(b, 24, q^12 - 1), 2048))  # sagebrush only
         'power_mod with exponent 24'
     """
-    from _sage_ff import IntegerMod, Polynomial_ff
+    from _sage_ff import FiniteFieldElement, IntegerMod, Polynomial_ff
+    if isinstance(a, (str, bytes)):
+        raise TypeError("power_mod: unsupported base of type %s" % type(a).__name__)
     if not m:
         raise ZeroDivisionError("modulus must be nonzero")
     k = Integer(k)
     if isinstance(m, IntegerMod) and isinstance(a, int):
         a = m.parent()(a)
     if isinstance(a, IntegerMod):
+        if isinstance(m, Polynomial_ff) and m.base_ring() is a.parent() and m.degree() > 0:
+            return a ** k
         b = a._reduce_mod(m)
         if k >= 0 or m == 1:
             return b ** k
         a = inverse_mod(b, m)
         return a if k == -1 else power_mod(a, -k, m)
-    if isinstance(a, Polynomial_ff) and isinstance(m, _Fraction):
-        raise TypeError("no common canonical parent for objects with parents: '%s' and 'Rational Field'" % a.parent())
-    if isinstance(a, _Polynomial) and isinstance(m, _Fraction):
-        a = a.change_ring(QQ)
     if isinstance(a, (int, _Fraction)) and isinstance(m, (int, _Fraction)):
-        plain = type(a) is int and type(m) is int and not hasattr(a, "parent")
         m = int(Integer(m))
         if m == 1 or (k == 0 and not isinstance(a, _Fraction)):
-            if plain:
-                raise AttributeError("'int' object has no attribute 'parent'")
             return Integer(m != 1)
         a = (QQ(a) if isinstance(a, _Fraction) else a) % m
         if k == 0:
@@ -282,25 +309,49 @@ def power_mod(a, k, m):
             if k == -1:
                 return a
             k = -k
-        r = pow(int(a), int(k), m)
-        return r if plain else Integer(r)
+        return Integer(pow(int(a), int(k), m))
+    # (before the modulus is reduced into the base's ring)
+    trivial = m == 1
+    if trivial and _real_kind(a) is not None:
+        return parent(a)(0)
+    if _is_poly(m):
+        if isinstance(a, FiniteFieldElement):
+            # (the modulus read over the base's field)
+            R = a.parent()[m.variable_name()]
+            if m.parent() is not R:
+                if m.base_ring() is not ZZ:
+                    _no_parent(a, m)
+                m = R([int(c) for c in m.list()])
+            a = R(a)
+        elif _real_kind(a) is not None and m.degree() > 0 and not isinstance(m, Polynomial_ff):
+            return a ** k
+    if _is_poly(a):
+        _check_modulus(a, m)
+        if isinstance(a, Polynomial_ff):
+            a, m = a._power_modulus(m, False)
+        elif isinstance(a, _Polynomial) and isinstance(m, _Fraction):
+            a = a.change_ring(QQ)
+        elif k < 0 and _real_kind(m) is not None and not isinstance(a, _Polynomial):
+            _no_parent(a, m)
     b = a % m
+    if k == 0:
+        return parent(b)(0 if trivial else 1)
     if k < 0:
         b = inverse_mod(b, m)
         if k == -1:
             return b
         k = -k
-    if k >= 2:
+        if isinstance(b, int):
+            return power_mod(b, k, m)
+    if k >= 2 and _real_kind(b) is None:
         _admit_power_mod(b, k, m)
-        if isinstance(b, Polynomial_ff):
-            M = b._coerce(m)
-            if M._ring is b._ring and M.degree() > 0:
-                # (one engine call over a prime field)
-                return b._nonnegative_power(int(k), M)
-    r = parent(b)(1) % m
+        if isinstance(b, Polynomial_ff) and m.degree() > 0:
+            # (one engine call over a prime field)
+            return b._nonnegative_power(int(k), m)
+    r = None
     while k:
         if k & 1:
-            r = (r * b) % m
+            r = b if r is None else (r * b) % m
         k >>= 1
         if k:
             b = (b * b) % m
@@ -417,6 +468,9 @@ def cyclotomic_polynomial(n, var='x'):
 
 def _cyclotomic_coeffs(n):
     """Return the integer coefficients of the cyclotomic polynomial."""
+    from _sage_ff import FiniteFieldElement, IntegerMod
+    if n is None or isinstance(n, (str, bytes, _Expr, IntegerMod, FiniteFieldElement)):
+        raise TypeError("the order of a cyclotomic polynomial must be a number, not %s" % type(n).__name__)
     if n <= 0:
         raise ArithmeticError("n=%s must be positive" % n)
     if isinstance(n, _Fraction) and n.denominator != 1:
@@ -500,7 +554,8 @@ def _poly_inverse_mod_integer(self, modulus):
     if modulus == 0 and self.degree() > 0:
         raise ArithmeticError("element is non-invertible")
     if self.degree() <= 0:
-        return R(inverse_mod(self[0], modulus))
+        c = int(inverse_mod(self[0], modulus))
+        return R(c - modulus if 2 * c > modulus else c)
     # Over ZZ/m a unit has an invertible constant coefficient and all
     # other coefficients nilpotent. Test the latter without factoring m.
     common = reduce(gcd, islice(self._c, 1, None), modulus)
@@ -528,7 +583,10 @@ def _poly_inverse_mod_integer(self, modulus):
 
 def _poly_inverse_mod(self, modulus):
     # Polynomial.inverse_mod over ZZ and QQ.
-    m = self._qq_ring()(modulus) if isinstance(modulus, _Fraction) else self._coerce(modulus)
+    _check_modulus(self, modulus)
+    if isinstance(modulus, _Fraction):
+        modulus = Integer(modulus) if self._ring._base is ZZ else self._qq_ring()(modulus)
+    m = self._coerce(modulus)
     if m is None:
         raise TypeError("inverse_mod requires a polynomial modulus")
     over_zz = self._ring._base is ZZ and m._ring._base is ZZ

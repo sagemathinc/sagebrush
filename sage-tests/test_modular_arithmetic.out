@@ -130,3 +130,41 @@ denominator divisible by the second prime !! ZeroDivisionError inverse of Mod(0,
 large real congruence coefficient -> [(4,)]
 transcendental congruence !! TypeError self must be a numeric expression
 congruence from an inequality !! ValueError Unable to represent as a polynomial
+native modulus inverse -> 5
+native modulus power -> 6
+native modulus from a length -> 5
+native modulus literal -> (5, 6)
+native moduli from a range -> [5, 3]
+native modulus and a nonunit residue -> 4
+native modulus of a prime-field element -> 4
+native modulus of a prime-subfield element -> 4
+native modulus and a noninvertible lift !! ZeroDivisionError
+native modulus outside the prime subfield !! TypeError
+extension-field constant modulo a variable -> c + 2 | Univariate Polynomial Ring in k over Finite Field in c of size 3^2
+extension-field constant modulo a quadratic -> c + 2 | Univariate Polynomial Ring in k over Finite Field in c of size 3^2
+extension-field constant power -> 2*c | Univariate Polynomial Ring in k over Finite Field in c of size 3^2
+extension-field constant negative power -> c + 2 | Univariate Polynomial Ring in k over Finite Field in c of size 3^2
+prime-field constant modulo a quadratic -> 5 | Finite Field of size 7
+prime-field polynomial constant -> 5 | Univariate Polynomial Ring in p over Finite Field of size 7
+rational constant power !! TypeError
+extension-field polynomial power -> (2*c + 1)*k | Univariate Polynomial Ring in k over Finite Field in c of size 3^2
+method with a modulus over the integers -> 0 | Univariate Polynomial Ring in k over Finite Field in c of size 3^2
+zero exponent modulo a composite unit -> 1 | Univariate Polynomial Ring in p over Finite Field of size 7
+zero exponent modulo zero in the base ring -> 1 | Univariate Polynomial Ring in k over Finite Field in c of size 3^2
+zero exponent modulo minus one -> 1 | Univariate Polynomial Ring in p over Finite Field of size 7
+zero exponent modulo a polynomial one -> 0 | Univariate Polynomial Ring in p over Finite Field of size 7
+zero exponent of a constant -> 1 | Univariate Polynomial Ring in z over Finite Field in b of size 2^3
+real power modulo one -> 0.000000000000000 | Real Field with 53 bits of precision
+real residues -> 7.00000000000000 | Real Field with 53 bits of precision
+transcendental modulus !! TypeError
+transcendental exponent !! TypeError
+transcendental remainder !! TypeError
+algebraic exponent !! TypeError
+constant to integer !! TypeError
+negative real expression to integer !! TypeError
+half as an expression to integer !! TypeError
+integral expressions to integer -> (6, 2, 2)
+polynomial power modulo another ring !! TypeError
+polynomial inverse modulo another variable !! TypeError
+number-field polynomial inverse power modulo a real !! TypeError
+string base !! TypeError
