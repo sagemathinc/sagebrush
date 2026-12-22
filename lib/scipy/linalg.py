@@ -456,13 +456,16 @@ def lu(a, permute_l=False, overwrite_a=False, check_finite=True, p_indices=False
     M, N = a.shape[-2:]
     K = min(M, N)
     lead = a.shape[:-2]
+    if a.size == 0:
+        # (SciPy's: no rows to permute, even where a has some, or an empty stack of them)
+        L, U = _back(np.zeros(lead + (M, K)), single), _back(np.zeros(lead + (K, N)), single)
+        if permute_l:
+            return L, U
+        return np.zeros(lead + (0,), dtype=np.int32) if p_indices else _back(np.zeros(lead + (0, 0)), single), L, U
     stack = _work(a).reshape((-1, M, N))
     P, L, U = [], [], []
     for i in range(stack.shape[0]):
-        if K:
-            f, perm = _lu_one(stack[i])
-        else:
-            f, perm = np.zeros((M, N)), list(range(M))
+        f, perm = _lu_one(stack[i])
         L.append(np.tril(f[:, :K], -1) + np.eye(M, K))
         U.append(np.triu(f[:K, :]))
         P.append(perm)
@@ -489,11 +492,14 @@ def lu_factor(a, overwrite_a=False, check_finite=True):
     l below the diagonal (its unit diagonal not stored) and u on and above
     it; row i was interchanged with row piv[i]."""
     a = _lu_checks(a, check_finite)
+    if a.size == 0 and a.ndim:
+        # (SciPy's: a itself, in its own type, and no interchanges)
+        if 0 in a.shape[:-2]:
+            raise ValueError("`lu_factor` does not support zero-size batches.")
+        return a.copy(), np.zeros(a.shape[:-2] + (0,), dtype=np.int32)
     if a.ndim != 2:
         raise _unsupported("lu_factor of an array that is not a matrix")
     M, N = a.shape
-    if min(M, N) == 0:
-        return _back(np.zeros((M, N)), _single(a)), np.zeros(0, dtype=np.int32)
     f, perm = _lu_one(_work(a))
     # (LAPACK's interchanges from the final row order: at step i, the row now at i came from piv[i])
     cur = list(range(M))
@@ -525,6 +531,10 @@ def lu_solve(lu_and_piv, b, trans=0, overwrite_b=False, check_finite=True):
         raise ValueError("Shapes of lu %s and b %s are incompatible" % (lu_.shape, core))
     if lu_.dtype.kind == "c" or b1.dtype.kind == "c":
         raise _unsupported("lu_solve with complex factors or right-hand sides")
+    if b1.size == 0:
+        if 0 in b1.shape[:-2]:
+            raise ValueError("`_lu_solve` does not support zero-size batches.")
+        return _back(np.zeros(b1.shape), _single(lu_) and _single(b1))
     f = lu_.astype(np.float64)
     moved = np.moveaxis(b1, -2, 0) if b1.ndim > 2 else b1
     x = moved.astype(np.float64).reshape(n, -1).copy()
