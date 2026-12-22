@@ -118,3 +118,10 @@ CyclotomicField(3) Laurent QQ[y].gen t*q | ERR TypeError
 CyclotomicField(3) Laurent QQ[y].gen q+t | ERR TypeError
 CyclotomicField(3) Laurent QQ[y].gen t+q | ERR TypeError
 CyclotomicField(3) Laurent QQ[y].gen t-q | ERR TypeError
+Power Series Ring in q over Real Field with 53 bits of precision 1.00000000000000 + 3.00000000000000*q 2.00000000000000 False True False
+Power Series Ring in q over Complex Field with 53 bits of precision 1.00000000000000 + 3.00000000000000*q 2.00000000000000 False True False
+Power Series Ring in q over Real Double Field 1.0 + 3.0*q 2.0 False True False
+Power Series Ring in q over Complex Field with 53 bits of precision 1.00000000000000 + 3.00000000000000*q 2.00000000000000 False True False
+Power Series Ring in q over Complex Field with 53 bits of precision 1.00000000000000 + 3.00000000000000*q 2.00000000000000 False True False
+Power Series Ring in q over Complex Double Field 1.0 + 3.0*q 2.0 False True False
+Power Series Ring in q over Real Field with 80 bits of precision 1.0000000000000000000000 + 3.0000000000000000000000*q 2.0000000000000000000000 False True False
