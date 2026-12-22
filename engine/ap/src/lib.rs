@@ -15,6 +15,7 @@ pub mod ec;
 pub mod fp;
 pub mod height;
 pub mod lcert;
+pub mod lfun;
 pub mod quartic;
 pub mod search;
 

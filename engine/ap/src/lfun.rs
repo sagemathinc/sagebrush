@@ -1,0 +1,582 @@
+//! L(E, s) of an elliptic curve over Q at any complex s, with derivatives,
+//! on balls (sagebrush-ball): Dokchitser's method for one gamma factor.
+//!
+//! With A = sqrt(N) / (2 pi) and Lambda(s) = A^s Gamma(s) L(E, s), so that
+//! Lambda(s) = eps Lambda(2 - s), splitting the Mellin integral of
+//! theta(y) = sum a_n e^(-n y / A) at any t > 0 gives
+//!
+//!   Lambda(s) = sum_n a_n [ (A/n)^s Gamma(s, n t / A)
+//!                           + eps (A/n)^(2-s) Gamma(2 - s, n / (t A)) ],
+//!
+//! the same value for every t (Dokchitser 2004; the check below).
+//! Everything is a truncated power series ("jet") in e, s = s0 + e, so
+//! L^(k)(E, s0) = k! [e^k] L.  Every coefficient is enclosed: the
+//! arithmetic by the balls, each truncation by a bound added to the
+//! radius, the bounds on the circle |e| = 1/2 turned into coefficient
+//! bounds by Cauchy's estimate.
+//!
+//! * Gamma(s) and 1/Gamma(s): Stirling's series for log Gamma(s + m),
+//!   Re(s + m) large, the remainder bounded by the first neglected term
+//!   times sec^(2K)(arg z / 2) <= 2^K (DLMF 5.11(ii)), then the recurrence.
+//! * Gamma(s, x) = Gamma(s) - gamma(s, x), gamma(s, x) = sum_k (-1)^k
+//!   x^(s+k) / (k! (s+k)) (DLMF 8.7.1); at s0 a pole -m0 of Gamma the two
+//!   poles cancel and the regular parts are taken (`GammaJet::pole`).
+//! * The n sum's tail: |a_n| <= d(n) sqrt(n) <= 2n, |Gamma(s, x)| <=
+//!   Gamma(Re s, x) <= 2 x^(Re s - 1) e^(-x) for x >= 2 max(Re s - 1, 1),
+//!   and a sum of a decreasing function bounded by its integral.
+
+use num_traits::{One, ToPrimitive, Zero};
+use sagebrush_ball::{bernoulli, pi, Ball, CBall, Mag};
+use sagebrush_bigint::BigInt;
+
+/// A truncated power series in e: coefficients of e^0 .. e^(len-1).
+pub type Jet = Vec<CBall>;
+
+/// The radius of the circle |e| = RHO on which truncation bounds are taken.
+const RHO_LOG2: i64 = -1;
+
+fn one() -> CBall {
+    CBall::real(Ball::one())
+}
+
+fn zeros(n: usize) -> Jet {
+    vec![CBall::zero(); n]
+}
+
+fn jadd(a: &Jet, b: &Jet, wp: u64) -> Jet {
+    a.iter().zip(b).map(|(x, y)| x.add(y, wp)).collect()
+}
+
+fn jsub(a: &Jet, b: &Jet, wp: u64) -> Jet {
+    a.iter().zip(b).map(|(x, y)| x.sub(y, wp)).collect()
+}
+
+fn jscale(a: &Jet, z: &CBall, wp: u64) -> Jet {
+    a.iter().map(|x| x.mul(z, wp)).collect()
+}
+
+fn jscale_real(a: &Jet, z: &Ball, wp: u64) -> Jet {
+    a.iter().map(|x| x.scale(z, wp)).collect()
+}
+
+fn jmul(a: &Jet, b: &Jet, wp: u64) -> Jet {
+    let n = a.len();
+    let mut c = zeros(n);
+    for i in 0..n {
+        for j in 0..n - i {
+            c[i + j] = c[i + j].add(&a[i].mul(&b[j], wp), wp);
+        }
+    }
+    c
+}
+
+/// exp(g): f' = g' f, so f_k = (1/k) sum_(j=1..k) j g_j f_(k-j).
+fn jexp(g: &Jet, wp: u64) -> Option<Jet> {
+    let n = g.len();
+    let mut f = zeros(n);
+    f[0] = g[0].exp(wp)?;
+    for k in 1..n {
+        let mut s = CBall::zero();
+        for j in 1..=k {
+            s = s.add(&g[j].mul(&f[k - j], wp).scale(&Ball::from_i64(j as i64), wp), wp);
+        }
+        f[k] = s.div_i64(k as i64, wp);
+    }
+    Some(f)
+}
+
+/// 1/a (None if a_0 may be 0).
+fn jrecip(a: &Jet, wp: u64) -> Option<Jet> {
+    let n = a.len();
+    let mut b = zeros(n);
+    b[0] = a[0].recip(wp)?;
+    for k in 1..n {
+        let mut s = CBall::zero();
+        for j in 1..=k {
+            s = s.add(&a[j].mul(&b[k - j], wp), wp);
+        }
+        b[k] = s.mul(&b[0], wp).neg();
+    }
+    Some(b)
+}
+
+/// The jet of the linear function c + e.
+fn linear(c: &CBall, n: usize) -> Jet {
+    let mut j = zeros(n);
+    j[0] = c.clone();
+    if n > 1 {
+        j[1] = one();
+    }
+    j
+}
+
+/// [e^j] exp(l e) = l^j / j!, for a real l.
+fn exp_lin(l: &Ball, n: usize, wp: u64) -> Jet {
+    let mut j = zeros(n);
+    let mut p = Ball::one();
+    for (k, c) in j.iter_mut().enumerate() {
+        if k > 0 {
+            p = p.mul(l, wp).div_i64(k as i64, wp);
+        }
+        *c = CBall::real(p.clone());
+    }
+    j
+}
+
+/// Adds err / RHO^j to coefficient j: the Cauchy estimate of a function
+/// bounded by err on |e| = RHO.
+fn add_cauchy(a: &mut Jet, err: Mag) {
+    for (j, c) in a.iter_mut().enumerate() {
+        *c = c.add_error(err.mul_2exp(-RHO_LOG2 * j as i64));
+    }
+}
+
+/// The jet with each coefficient j multiplied by (-1)^j: f(-e) from f(e).
+fn reflect(a: &Jet) -> Jet {
+    a.iter().enumerate().map(|(j, c)| if j % 2 == 1 { c.neg() } else { c.clone() }).collect()
+}
+
+fn half() -> Ball {
+    Ball::exact(BigInt::one(), -1)
+}
+
+/// x^e for real balls x > 0: exp(e log x) (None if x may be <= 0).
+fn rpow(x: &Ball, e: &Ball, wp: u64) -> Option<Ball> {
+    x.log(wp)?.mul(e, wp).exp(wp)
+}
+
+/// log Gamma(z0 + e) by Stirling's series, for Re z0 large (z0 - RHO
+/// at least wp/2 or so: None if the terms do not get small enough).
+fn stirling_jet(z0: &CBall, n: usize, wp: u64) -> Option<Jet> {
+    let zr = z0.recip(wp)?;
+    // log(z0 + e) = log z0 + sum_(j>=1) (-1)^(j+1) e^j / (j z0^j);
+    // 1/(z0 + e) = sum_j (-1)^j e^j / z0^(j+1)
+    let mut lz = zeros(n);
+    let mut zinv = zeros(n);
+    lz[0] = z0.log(wp)?;
+    let mut p = one(); // zr^j
+    for j in 0..n {
+        if j >= 1 {
+            let v = p.div_i64(j as i64, wp);
+            lz[j] = if j % 2 == 1 { v } else { v.neg() };
+        }
+        p = p.mul(&zr, wp);
+        zinv[j] = if j % 2 == 1 { p.neg() } else { p.clone() };
+    }
+    let z = linear(z0, n);
+    let mut zh = z.clone();
+    zh[0] = zh[0].sub(&CBall::real(half()), wp);
+    let half_log_2pi = pi(wp).mul_2exp(1).log(wp)?.mul_2exp(-1);
+    let mut sum = jsub(&jmul(&zh, &lz, wp), &z, wp);
+    sum[0] = sum[0].add(&CBall::real(half_log_2pi), wp);
+    // the remainder after k - 1 terms is at most |B_2k| / (2k (2k-1)
+    // |z|^(2k-1)) 2^k on the circle, where |z| >= Re z0 - RHO
+    let zmin = {
+        let lo = z0.re.sub(&Ball::exact(BigInt::one(), RHO_LOG2), wp);
+        if !lo.is_positive() {
+            return None;
+        }
+        lo.lower_abs()
+    };
+    let zinv2 = jmul(&zinv, &zinv, wp);
+    let mut pw = zinv; // (z0 + e)^-(2k-1)
+    let goal = Mag::pow2(-(wp as i64));
+    let mut zpow = zmin; // zmin^(2k-1)
+    let zmin2 = zmin.mul_down(zmin);
+    let kmax = wp as usize / 2 + 64;
+    let bern = bernoulli(2 * kmax);
+    let mut k = 1usize;
+    loop {
+        if k > kmax {
+            return None;
+        }
+        let b = &bern[2 * k];
+        let bb = Ball::from_rational(b.numer(), b.denom(), wp).div_i64((2 * k * (2 * k - 1)) as i64, wp);
+        let bound = bb.upper_abs().div(zpow).mul_2exp(k as i64);
+        if bound <= goal {
+            add_cauchy(&mut sum, bound);
+            return Some(sum);
+        }
+        sum = jadd(&sum, &jscale_real(&pw, &bb, wp), wp);
+        pw = jmul(&pw, &zinv2, wp);
+        zpow = zpow.mul_down(zmin2);
+        k += 1;
+    }
+}
+
+/// Gamma(s0 + e) and 1/Gamma(s0 + e) as jets of length n.  At a pole
+/// s0 = -m0, `gamma` holds the regular part Gamma(s) - c/e with
+/// c = (-1)^m0 / m0!, and `pole` is Some(m0).
+pub struct GammaJet {
+    pub gamma: Jet,
+    pub rgamma: Jet,
+    pub pole: Option<usize>,
+}
+
+/// s0 as -m0 if it is exactly a non-positive integer.
+fn pole_index(s0: &CBall) -> Option<usize> {
+    if !s0.re.is_exact() || !s0.im.is_exact() || !s0.im.mid().0.is_zero() {
+        return None;
+    }
+    let (m, e) = s0.re.mid();
+    if m.is_zero() {
+        return Some(0);
+    }
+    if m > BigInt::zero() {
+        return None;
+    }
+    let v = if e >= 0 {
+        m << e as u64
+    } else {
+        let sh = (-e) as u64;
+        let q = &m >> sh;
+        if (&q << sh) != m {
+            return None;
+        }
+        q
+    };
+    (-v).to_usize()
+}
+
+pub fn gamma_jet(s0: &CBall, n: usize, wp: u64) -> Option<GammaJet> {
+    // shift to Re z >= wp/2 + 4 (a heuristic choice: the bounds are rigorous)
+    let re = s0.re.to_f64_approx();
+    let target = (wp / 2 + 4) as f64;
+    let m = if re >= target { 0 } else { (target - re).ceil() as usize };
+    let pole = pole_index(s0);
+    // one more coefficient for the regular part at a pole
+    let nn = if pole.is_some() { n + 1 } else { n };
+    let z0 = s0.add(&CBall::real(Ball::from_i64(m as i64)), wp);
+    let lg = stirling_jet(&z0, nn, wp)?;
+    // P = s (s + 1) ... (s + m - 1); at a pole, Q = P / e
+    let mut p = zeros(nn);
+    p[0] = one();
+    let mut q = p.clone();
+    for j in 0..m {
+        let f = linear(&s0.add(&CBall::real(Ball::from_i64(j as i64)), wp), nn);
+        p = jmul(&p, &f, wp);
+        if pole != Some(j) {
+            q = jmul(&q, &f, wp);
+        }
+    }
+    let neg_lg: Jet = lg.iter().map(|c| c.neg()).collect();
+    let rgamma: Jet = jmul(&p, &jexp(&neg_lg, wp)?, wp).into_iter().take(n).collect();
+    let g = jexp(&lg, wp)?;
+    let gamma = match pole {
+        None => jmul(&g, &jrecip(&p, wp)?, wp),
+        Some(_) => {
+            let h = jmul(&g, &jrecip(&q, wp)?, wp);
+            h[1..].to_vec()
+        }
+    };
+    Some(GammaJet { gamma, rgamma, pole })
+}
+
+/// Gamma(s0 + e, x) for a real x > 0 (gam = gamma_jet(s0)).  The series
+/// sum_k (-1)^k x^(s+k) / (k! (s+k)) is summed until k >= 2x,
+/// k >= 2(|s0| + RHO) + 2 and the tail bound is below 2^-wp; terms from K
+/// on are at most x^k/k! * 2/k on the circle, a geometric series of ratio
+/// at most 1/2, times sup |x^s| = x^Re(s0) max(x^RHO, x^-RHO).
+pub fn inc_gamma_jet(s0: &CBall, gam: &GammaJet, x: &Ball, wp: u64) -> Option<Jet> {
+    let n = gam.gamma.len();
+    let lx = x.log(wp)?;
+    let xs0 = s0.scale(&lx, wp).exp(wp)?;
+    let xe = exp_lin(&lx, n, wp);
+    let mut s = zeros(n);
+    let mut c = Ball::one(); // (-x)^k / k!
+    let s0abs = s0.upper_abs().mul_2exp(1).add(Mag::pow2(RHO_LOG2 + 1)).add(Mag::pow2(1));
+    let xb = x.upper_abs().mul_2exp(1);
+    let goal = Mag::pow2(-(wp as i64));
+    let rsq = x.sqrt(wp)?;
+    let xsup_f = rsq.upper_abs().max(rsq.recip(wp)?.upper_abs());
+    let xs0abs = xs0.upper_abs();
+    let mut k = 0usize;
+    loop {
+        if k > 0 {
+            c = c.mul(x, wp).div_i64(-(k as i64), wp);
+        }
+        if k >= 1 && Mag::from_u64(k as u64) >= xb && Mag::from_u64(k as u64) >= s0abs {
+            // tail from k on: 2 |c_k| 2/k
+            let tail = c.upper_abs().mul_2exp(2).div(Mag::from_u64(k as u64)).mul(xs0abs).mul(xsup_f);
+            if tail <= goal {
+                let mut g = jmul(&xe, &s, wp);
+                g = jscale(&g, &xs0, wp);
+                add_cauchy(&mut g, tail);
+                if let Some(m0) = gam.pole {
+                    // + (-1)^m0 / m0! (x^e - 1) / e: coefficients (log x)^(j+1) / (j+1)!
+                    let mut f = Ball::one();
+                    for i in 1..=m0 {
+                        f = f.div_i64(i as i64, wp);
+                    }
+                    if m0 % 2 == 1 {
+                        f = f.neg();
+                    }
+                    let e1 = exp_lin(&lx, n + 1, wp);
+                    for j in 0..n {
+                        g[j] = g[j].add(&e1[j + 1].scale(&f, wp), wp);
+                    }
+                }
+                return Some(jsub(&gam.gamma, &g, wp));
+            }
+        }
+        if k > 64 * wp as usize + 1000 {
+            return None;
+        }
+        sagebrush_interrupt::check();
+        if gam.pole != Some(k) {
+            // c / (s0 + k + e): coefficients c (-1)^j / (s0 + k)^(j+1)
+            let r = s0.add(&CBall::real(Ball::from_i64(k as i64)), wp).recip(wp)?;
+            let mut p = r.scale(&c, wp);
+            for (j, sj) in s.iter_mut().enumerate() {
+                *sj = if j % 2 == 1 { sj.sub(&p, wp) } else { sj.add(&p, wp) };
+                p = p.mul(&r, wp);
+            }
+        }
+        k += 1;
+    }
+}
+
+/// The bound for sum_(n>M) of the circle-supremum of the first kind of
+/// term: 4 t^(a-1) A^(1-2 rho) * 2 M^(2 rho) e^(-b M) / b with a =
+/// sigma + rho, b = t/A; None unless M >= A, b M >= 2 max(a - 1, 1) and
+/// b M >= 4 rho (the conditions of the estimates).
+fn tail_bound(sigma: &Ball, t: &Ball, a_: &Ball, m: u64, wp: u64) -> Option<Mag> {
+    let mb = Ball::from_i64(m as i64);
+    let a = sigma.add(&half(), wp);
+    let b = t.div(a_, wp)?;
+    let bm = b.mul(&mb, wp);
+    let two = Ball::from_i64(2);
+    let need = a.sub(&Ball::one(), wp).mul_2exp(1);
+    if mb.sub(a_, wp).is_negative() || !bm.sub(&two, wp).is_positive() || !bm.sub(&need, wp).is_positive() {
+        return None;
+    }
+    // (2 rho = 1: M^(2 rho) = M, A^(1 - 2 rho) = 1)
+    let v = rpow(t, &a.sub(&Ball::one(), wp), wp)?.mul_i64(8, wp).mul(&mb, wp).mul(&bm.neg().exp(wp)?, wp).div(&b, wp)?;
+    Some(v.upper_abs())
+}
+
+/// The number of a_n the sums at s0 with this t need (an estimate; the
+/// enclosure does not depend on it).
+pub fn terms_needed(n: u64, s0_re: f64, t: f64, wp: u64) -> u64 {
+    let a = (n as f64).sqrt() / (2.0 * std::f64::consts::PI);
+    let b = (t / a).min(1.0 / (t * a));
+    let sig = s0_re.abs() + 2.0;
+    let target = wp as f64 * std::f64::consts::LN_2 + 8.0;
+    // e^(-b M) (b M)^sig ~ 2^-wp: solve for x = b M
+    let mut x = target.max(2.0 * sig + 2.0);
+    for _ in 0..50 {
+        x = target + sig * x.ln() + (8.0 * a).ln().max(0.0);
+    }
+    ((x / b).ceil() as u64).max(a.ceil() as u64 + 1)
+}
+
+/// Lambda(s0 + e) as a jet of length k+1, for the curve with coefficients
+/// an = [_, a_1, ..., a_M], conductor n and root number eps, splitting at
+/// t (an exact positive ball).  Err(M) if more a_n are needed.
+pub fn lambda_jet(an: &[i64], n: u64, eps: i32, s0: &CBall, k: usize, t: &Ball, wp: u64) -> Result<Option<Jet>, u64> {
+    let len = k + 1;
+    let tf = t.to_f64_approx();
+    let m = terms_needed(n, s0.re.to_f64_approx(), tf, wp);
+    if (an.len() as u64) <= m {
+        return Err(m);
+    }
+    Ok((|| {
+        let a_ = Ball::from_i64(n as i64).sqrt(wp)?.div(&pi(wp).mul_2exp(1), wp)?;
+        let s1 = s0.clone();
+        let s2 = CBall::real(Ball::from_i64(2)).sub(s0, wp);
+        let g1 = gamma_jet(&s1, len, wp)?;
+        let g2 = gamma_jet(&s2, len, wp)?;
+        let tinv = t.recip(wp)?;
+        let mut acc = zeros(len);
+        for (i, &a) in an.iter().enumerate().take(m as usize + 1).skip(1) {
+            if a == 0 {
+                continue;
+            }
+            sagebrush_interrupt::check();
+            let nb = Ball::from_i64(i as i64);
+            let an_over = a_.div(&nb, wp)?; // A/n
+            let lan = an_over.log(wp)?;
+            // (A/n)^(s1 + e) Gamma(s1 + e, n t / A)
+            let y1 = jscale(&exp_lin(&lan, len, wp), &s1.scale(&lan, wp).exp(wp)?, wp);
+            let x1 = nb.mul(t, wp).div(&a_, wp)?;
+            let p1 = jmul(&y1, &inc_gamma_jet(&s1, &g1, &x1, wp)?, wp);
+            // (A/n)^(s2 + d) Gamma(s2 + d, n / (t A)), d = -e
+            let y2 = jscale(&exp_lin(&lan, len, wp), &s2.scale(&lan, wp).exp(wp)?, wp);
+            let x2 = nb.mul(&tinv, wp).div(&a_, wp)?;
+            let p2 = reflect(&jmul(&y2, &inc_gamma_jet(&s2, &g2, &x2, wp)?, wp));
+            let term = if eps == 1 { jadd(&p1, &p2, wp) } else { jsub(&p1, &p2, wp) };
+            acc = jadd(&acc, &jscale_real(&term, &Ball::from_i64(a), wp), wp);
+        }
+        let tail = tail_bound(&s1.re, t, &a_, m, 64)?.add(tail_bound(&s2.re, &tinv, &a_, m, 64)?);
+        add_cauchy(&mut acc, tail);
+        Some(acc)
+    })())
+}
+
+/// L(E, s0 + e) as a jet: Lambda A^(-s) / Gamma(s).
+pub fn l_jet(an: &[i64], n: u64, eps: i32, s0: &CBall, k: usize, t: &Ball, wp: u64) -> Result<Option<Jet>, u64> {
+    let lam = match lambda_jet(an, n, eps, s0, k, t, wp)? {
+        Some(l) => l,
+        None => return Ok(None),
+    };
+    Ok((|| {
+        let len = k + 1;
+        let a_ = Ball::from_i64(n as i64).sqrt(wp)?.div(&pi(wp).mul_2exp(1), wp)?;
+        let la = a_.log(wp)?;
+        let ainv = jscale(&exp_lin(&la.neg(), len, wp), &s0.scale(&la.neg(), wp).exp(wp)?, wp);
+        let g = gamma_jet(s0, len, wp)?;
+        Some(jmul(&jmul(&lam, &ainv, wp), &g.rgamma, wp))
+    })())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn cb(re: f64, im: f64) -> CBall {
+        CBall::new(Ball::from_f64_exact(re).unwrap(), Ball::from_f64_exact(im).unwrap())
+    }
+
+    fn approx(z: &CBall) -> (f64, f64) {
+        (z.re.to_f64_approx(), z.im.to_f64_approx())
+    }
+
+    #[test]
+    fn gamma_values_and_recurrence() {
+        let wp = 128;
+        // Gamma(1/2) = sqrt(pi); Gamma(5) = 24; Gamma(1 + e) = 1 - gamma e + ...
+        let g = gamma_jet(&cb(0.5, 0.0), 3, wp).unwrap();
+        assert!((g.gamma[0].re.to_f64_approx() - std::f64::consts::PI.sqrt()).abs() < 1e-15);
+        assert!(g.gamma[0].re.rad_f64_approx() < 1e-30, "{}", g.gamma[0]);
+        let g = gamma_jet(&cb(5.0, 0.0), 2, wp).unwrap();
+        assert!((g.gamma[0].re.to_f64_approx() - 24.0).abs() < 1e-13);
+        let g = gamma_jet(&cb(1.0, 0.0), 2, wp).unwrap();
+        assert!((g.gamma[1].re.to_f64_approx() + 0.577_215_664_901_532_9).abs() < 1e-15);
+        // Gamma(s + 1) = s Gamma(s) at a complex s, as jets
+        let s = cb(0.3, 7.0);
+        let a = gamma_jet(&s, 4, wp).unwrap();
+        let b = gamma_jet(&s.add(&one(), wp), 4, wp).unwrap();
+        let sa = jmul(&linear(&s, 4), &a.gamma, wp);
+        for j in 0..4 {
+            assert!(sa[j].overlaps(&b.gamma[j]), "{} {} {}", j, sa[j], b.gamma[j]);
+            assert!(sa[j].re.rad_f64_approx() < 1e-25);
+        }
+        // Gamma * rGamma = 1
+        let p = jmul(&a.gamma, &a.rgamma, wp);
+        assert!(p[0].overlaps(&one()) && p[1].overlaps(&CBall::zero()) && p[3].overlaps(&CBall::zero()));
+    }
+
+    #[test]
+    fn gamma_at_poles_is_the_regular_part() {
+        let wp = 128;
+        // Gamma(e) = 1/e - gamma + ...: regular part at 0 starts at -gamma
+        let g = gamma_jet(&cb(0.0, 0.0), 2, wp).unwrap();
+        assert_eq!(g.pole, Some(0));
+        assert!((g.gamma[0].re.to_f64_approx() + 0.577_215_664_901_532_9).abs() < 1e-15);
+        // 1/Gamma(e) = e + gamma e^2 + ...
+        assert!(g.rgamma[0].overlaps(&CBall::zero()));
+        assert!((g.rgamma[1].re.to_f64_approx() - 1.0).abs() < 1e-15);
+        // Gamma(-1 + e) = -1/e + (gamma - 1) + ...
+        let g = gamma_jet(&cb(-1.0, 0.0), 2, wp).unwrap();
+        assert_eq!(g.pole, Some(1));
+        assert!((g.gamma[0].re.to_f64_approx() - (0.577_215_664_901_532_9 - 1.0)).abs() < 1e-15);
+    }
+
+    #[test]
+    fn incomplete_gamma_recurrence_and_e1() {
+        let wp = 160;
+        // Gamma(0, x) = E_1(x)
+        let x = Ball::from_i64(3).div_i64(2, wp);
+        let g0 = gamma_jet(&cb(0.0, 0.0), 3, wp).unwrap();
+        let v = inc_gamma_jet(&cb(0.0, 0.0), &g0, &x, wp).unwrap();
+        let e1 = sagebrush_ball::e1(&x, wp).unwrap();
+        assert!(v[0].overlaps(&CBall::real(e1.clone())), "{} {}", v[0], e1);
+        assert!(v[0].re.rad_f64_approx() < 1e-30);
+        // Gamma(s + 1, x) = s Gamma(s, x) + x^s e^-x, as jets, at a complex s
+        for &(re, im, xv) in &[(0.4, 3.0, 0.7), (1.0, 0.0, 5.0), (-0.5, 14.0, 20.0), (2.0, 0.0, 0.05)] {
+            let s = cb(re, im);
+            let x = Ball::from_f64_exact(xv).unwrap();
+            let s1 = s.add(&one(), wp);
+            let a = inc_gamma_jet(&s, &gamma_jet(&s, 4, wp).unwrap(), &x, wp).unwrap();
+            let b = inc_gamma_jet(&s1, &gamma_jet(&s1, 4, wp).unwrap(), &x, wp).unwrap();
+            let lx = x.log(wp).unwrap();
+            let xs = jscale(&exp_lin(&lx, 4, wp), &s.scale(&lx, wp).exp(wp).unwrap(), wp);
+            let rhs = jadd(&jmul(&linear(&s, 4), &a, wp), &jscale_real(&xs, &x.neg().exp(wp).unwrap(), wp), wp);
+            for j in 0..4 {
+                assert!(rhs[j].overlaps(&b[j]), "s {} {} x {} j {}: {} {}", re, im, xv, j, rhs[j], b[j]);
+                assert!(b[j].re.rad_f64_approx() < 1e-20, "{}", b[j]);
+            }
+        }
+    }
+
+    fn anlist(a: [i64; 5], n: usize, bad: &[(usize, i64)]) -> Vec<i64> {
+        let e = crate::EllipticCurve::new(a).unwrap();
+        let mut an = vec![0i64; n + 1];
+        an[1] = 1;
+        let mut ap = std::collections::HashMap::new();
+        for (p, v) in crate::aplist(&e, n as u64) {
+            ap.insert(p as usize, v);
+        }
+        for (&p, v) in &ap {
+            let (good, a_p) = match v {
+                Some(x) => (true, *x),
+                None => (false, bad.iter().find(|b| b.0 == p).expect("bad prime listed").1),
+            };
+            let (mut pk, mut prev, mut cur) = (p, 1i64, a_p);
+            while pk <= n {
+                an[pk] = cur;
+                let next = if good { a_p * cur - p as i64 * prev } else { a_p * cur };
+                prev = cur;
+                cur = next;
+                pk *= p;
+            }
+        }
+        for k in 2..=n {
+            let mut m = k;
+            let mut p = 2;
+            while p * p <= m && m % p != 0 {
+                p += 1;
+            }
+            if p * p > m {
+                continue;
+            }
+            let mut pk = 1;
+            while m % p == 0 {
+                m /= p;
+                pk *= p;
+            }
+            if m > 1 {
+                an[k] = an[pk] * an[m];
+            }
+        }
+        an
+    }
+
+    #[test]
+    fn l_values_agree_with_lcert_and_do_not_depend_on_t() {
+        let wp = 128;
+        // 11a1 (w = 1, a_11 = 1), 37a1 (w = -1, a_37 = -1)
+        let c11 = anlist([0, -1, 1, -10, -20], 400, &[(11, 1)]);
+        let c37 = anlist([0, 0, 1, -1, 0], 800, &[(37, -1)]);
+        let one_ = cb(1.0, 0.0);
+        let t1 = Ball::one();
+        let t2 = Ball::from_i64(11).div_i64(10, wp);
+        let l11 = l_jet(&c11, 11, 1, &one_, 2, &t1, wp).unwrap().unwrap();
+        assert!((l11[0].re.to_f64_approx() - 0.253_841_860_855_910_684_3).abs() < 1e-15, "{}", l11[0]);
+        assert!(l11[0].re.rad_f64_approx() < 1e-25, "{}", l11[0]);
+        let l37 = l_jet(&c37, 37, -1, &one_, 2, &t1, wp).unwrap().unwrap();
+        assert!(l37[0].overlaps(&CBall::zero()));
+        assert!((l37[1].re.to_f64_approx() - 0.305_999_773_834_052_301_8).abs() < 1e-15, "{}", l37[1]);
+        // the two-t check at a complex point, and the wrong root number fails it
+        let s = cb(0.75, 6.0);
+        let a = lambda_jet(&c37, 37, -1, &s, 2, &t1, wp).unwrap().unwrap();
+        let b = lambda_jet(&c37, 37, -1, &s, 2, &t2, wp).unwrap().unwrap();
+        for j in 0..3 {
+            assert!(a[j].overlaps(&b[j]), "{}: {} {}", j, a[j], b[j]);
+        }
+        let a = lambda_jet(&c37, 37, 1, &s, 0, &t1, wp).unwrap().unwrap();
+        let b = lambda_jet(&c37, 37, 1, &s, 0, &t2, wp).unwrap().unwrap();
+        assert!(!a[0].overlaps(&b[0]), "a wrong root number must fail the check");
+        eprintln!("L(37a1, 0.75 + 6i) Lambda {:?}", approx(&a[0]));
+    }
+}

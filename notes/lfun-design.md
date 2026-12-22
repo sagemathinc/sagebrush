@@ -1,0 +1,92 @@
+# General L-functions (Dokchitser's method): design
+
+## Contract
+
+- **Inputs:** an elliptic curve $E/\mathbb{Q}$ of conductor $N$, its coefficients $a_n$, and its root number $\varepsilon$.
+- **Outputs:** $\Lambda(s)$, $L(E,s)$ and $L^{(k)}(E,s)$ at any complex $s$, for $0 \le k \le K$, as complex balls:
+  - each ball **encloses** the true value;
+  - the working precision and the truncation are chosen so that the radius is below $2^{-p}$ relative to the result's scale, for the requested $p$.
+- **Analytic rank:** the first $r$, of the parity of $\varepsilon$, whose ball $L^{(r)}(E,1)$ excludes 0, reported with the balls of $L^{(k)}(E,1)$ for $k<r$. Those balls contain 0, which is evidence, not proof, that they vanish.
+  - "Proved" stays where it is today: ranks 0 and 1 (`lcert.rs`; Kolyvagin, Gross–Zagier), plus whatever the separate rank-equals-order route certifies.
+  - The evaluator itself never claims that a value vanishes.
+- **Speed:** within $3\times$ PARI `lfun` at conductor $\le 10^5$, at 53-bit and 128-bit output, measured on a quiet VM. The first version may be slower; later rounds close the gap.
+- **Later steps (separate PRs):**
+  - zeros to height 60, with counts checked by Turing's method;
+  - Dirichlet and modular-form L-functions on the same core;
+  - Heegner points.
+
+## Mathematics
+
+Let $A = \sqrt{N}/(2\pi)$ and $\Lambda(s) = A^s\,\Gamma(s)\,L(E,s)$, so that $\Lambda(s) = \varepsilon\Lambda(2-s)$.
+
+With $\theta(y) = \sum_n a_n e^{-ny/A}$ we have:
+- $\Lambda(s) = \int_0^\infty \theta(y)\,y^{s-1}\,dy$;
+- $\theta(1/y) = \varepsilon\, y^2\, \theta(y)$.
+
+Splitting the integral at any $t>0$ gives, for every $t$,
+
+$$\Lambda(s) = \sum_{n\ge1} a_n\left[\left(\tfrac{A}{n}\right)^{s}\Gamma\!\left(s,\tfrac{nt}{A}\right) + \varepsilon\left(\tfrac{A}{n}\right)^{2-s}\Gamma\!\left(2-s,\tfrac{n}{tA}\right)\right].$$
+
+This is Dokchitser's method for one gamma factor; the inverse Mellin transform of $\Gamma(s)$ is $e^{-x}$.
+
+**Checks** that come free with this formula:
+1. **Independence of $t$:** at two values of $t$ (say $t=1$ and $t=11/10$), the enclosures must overlap. This is Dokchitser's `checkfeq`.
+2. **The root number:** solve the two-$t$ system for $\varepsilon$ and compare with the exact local root number.
+3. **The functional equation:** $\Lambda(s) - \varepsilon\Lambda(2-s)$ at random $s$ must contain 0.
+
+**Derivatives:** compute everything as truncated power series (jets) in $\epsilon$, where $s = s_0 + \epsilon$. Then $L^{(k)}(s_0) = k!\,[\epsilon^k]\bigl(\Lambda / (A^s\Gamma(s))\bigr)$.
+
+**Pieces, on complex-ball jets:**
+- $x^{s} = \exp(s\log x)$, a jet, and similarly $(A/n)^s$.
+- $\Gamma(s)$ jets: Stirling's series for $\log\Gamma(s+m)$ after shifting by $m$. Use the remainder bound of DLMF 5.11(ii), and Cauchy's estimate on a circle of radius $\rho$ for the jet coefficients of the remainder. Then the recurrence back down, then exp.
+- $\Gamma(s,x)$ for real $x>0$, as $\Gamma(s) - \gamma(s,x)$, with Kummer's series $\gamma(s,x) = x^s e^{-x}\sum_{k\ge0} x^k/(s)_{k+1}$. The tail is bounded by a geometric series once $k > 2x$. The cancellation for large $x$ (about $x/\ln 2$ bits) is paid in working precision, which the balls track automatically.
+  - First version: one routine, correct for all $x$.
+  - Later round: the continued fraction or asymptotics for large $x$, and Taylor in $x$ on a grid (Dokchitser's own speed trick).
+- **Truncation of the $n$ sum:** with $\sigma = \operatorname{Re} s$ we have $|\Gamma(s,x)| \le \Gamma(\sigma,x)$. Jet coefficients are bounded by Cauchy on the circle $|\epsilon|=\rho$: $|\Gamma(\sigma+\rho,x)|/\rho^k$.
+  - For $x \ge 2\max(\sigma+\rho-1,1)$: $\Gamma(\sigma',x) \le 2x^{\sigma'-1}e^{-x}$.
+  - With $|a_n| \le d(n)\sqrt n \le 2n$, the tail $n>M$ is bounded by a geometric series.
+
+## Where it goes
+
+- **`engine/ball/src/complex.rs`:** add `exp`, `log` and `pow` of a real positive ball (enclosures).
+- **`engine/ball/src/jet.rs` (new):** complex-ball jets: `+ - * /`, `exp`, `log`, composition with scalar shifts.
+- **`engine/ap/src/lfun.rs` (new):**
+  - `lambda_jet(an, N, eps, s0, K, t, prec)`;
+  - `l_jet(...)`;
+  - `check_feq(...)`;
+  - `analytic_rank(...)`.
+- **`engine/web` call `ec_lfun`, plus `sagebrush.ap.lfun`:**
+  - `lib/_sage_ec.py`: `L(E,s)` for any `s`, `derivative(s, k)`, and `analytic_rank` moved onto the balls;
+  - the Sage-facing API in `lib/_sage_modular.py` (`lseries()(s)`, `lseries().dokchitser()`-style checks);
+  - existing doctests unchanged.
+
+## Tests
+
+1. **Identities, no oracle:**
+   - independence of $t$;
+   - the functional equation at random complex $s$;
+   - two methods at $s=1$: the jets against `lcert.rs`'s $L(E,1)$ and $L'(E,1)$, and against the $G_r$ series for $k \le 4$;
+   - $\Gamma$ jets against $\Gamma(s+1) = s\Gamma(s)$ and the reflection formula;
+   - $\Gamma(s,x)$ against $\Gamma(s+1,x) = s\Gamma(s,x) + x^s e^{-x}$.
+2. **Held-out oracle (PARI `lfun` / Sage):** a TESTS lane generates expected values on a VM and keeps them. I see only pass or fail per id and the timings.
+3. **Mutants:** a wrong $\varepsilon$, a dropped tail bound and an off-by-one in the Kummer series must each fail a check.
+4. **wasm:** the built engine through `sb_call` (`test/*-wasm.test.ts`); no `Instant` on the production path.
+5. **Resources:** the $n$ sum is metered (work debit, interrupt check); the jets are $O(K)$ memory per term.
+
+## Risks
+
+- Speed: a BigInt-mantissa ball per term is slow. Plan: a correct ball version first, then an f64 or double-double fast path whose result is certified a posteriori by one ball evaluation at the end, and Dokchitser's grid trick for $\Gamma(s,x)$.
+- Large $|\operatorname{Im} s|$ (zeros to height 60): $\Gamma(s)$ decays like $e^{-\pi|t|/2}$, and so does $\Lambda$, so relative precision needs about $\pi|t|/(2\ln 2)$ extra bits. Shifting the $t$ parameter onto a complex ray is Dokchitser's remedy. It's needed for the zeros step, not the first PR.
+
+## Sources
+
+- T. Dokchitser, *Computing special values of motivic L-functions*, Experiment. Math. 13 (2004): the method and checkfeq.
+- J. Cremona, *Algorithms for Modular Elliptic Curves*, §2.13: $L^{(r)}(E,1)$ via $G_r$.
+- DLMF 5.11 (Stirling remainder), 8.7 and 8.11 (incomplete gamma series and bounds).
+- A. Booker, *Artin's conjecture, Turing's method and the Riemann hypothesis*, Experiment. Math. 15 (2006): Turing's method (zeros step).
+
+No PARI, Sage or lcalc source has been read.
+
+## As built
+
+(to fill in)
