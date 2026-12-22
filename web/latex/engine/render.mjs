@@ -203,7 +203,7 @@ export function buildTree(events, items = []) {
       //  IEEEtran's \linebreakand writes it, else such an environment took the rest of the document into the group. One
       //  that an \end closes later stays open, as LaTeX keeps it: beamer's \only<1>{\begin{description}} ... \end)
       case "c": { let i = st.length - 1; while (i > 0 && st[i].t === "e" && st[i].unended) i--; if (i > 0 && st[i].t === "g") st.length = i; break; }
-      case "be": { const n = { t: "e", env: e.env, user: !!e.user, kids: [] }; if (unended.has(e)) n.unended = true; top().kids.push(n); st.push(n); break; }
+      case "be": { const n = { t: "e", env: e.env, user: !!e.user, ...(e.ns ? { ns: e.ns } : {}), kids: [] }; if (unended.has(e)) n.unended = true; top().kids.push(n); st.push(n); break; }
       case "ee": { let i = st.length - 1; while (i > 0 && !(st[i].t === "e" && st[i].env === e.env)) i--; if (i > 0) st.length = i; break; }
       case "sec": { const n = { t: "s", cmd: e.cmd, star: !!e.star, short: e.short, runin: e.runin, num: e.num, lvl: e.lvl, nonum: !!e.nonum, kids: [] }; top().kids.push(n); st.push(n); break; }
       case "eot": { let i = st.length - 1; while (i > 0 && st[i].t !== "s") i--; if (i > 0) st.length = i; break; }
@@ -226,7 +226,6 @@ export function buildTree(events, items = []) {
       case "doc": st.length = 1; root.kids.push({ t: "doc" }); break;
       case "cls": top().kids.push({ t: "cls", cls: e.cls, opt: e.opt }); break;
       case "natbib": top().kids.push({ t: "natbib", opt: e.opt, more: e.more }); break;
-      case "natset": top().kids.push({ t: "natset", ns: e.ns }); break;
       case "geom": top().kids.push({ t: "geom", opt: e.opt }); break;
       case "pkg": top().kids.push({ t: "pkg", names: e.names, where: e.where || {} }); break;
       // (a Magma name the document defines itself: ours is off for it, said once by check and the editor)
@@ -904,8 +903,6 @@ class Renderer {
         //  brackets instead of round, comma instead of colon (";") between citations, longnamesfirst (a key's first
         //  citation with every author))
         case "natbib": if (natbib) this.natOpts(n.opt, n.more); else this.needNatbib = true; break;
-        // (\setcitestyle and its like, for the lists after it; a citation has its own, resolveRef)
-        case "natset": if (natbib && this.nat) this.nat = this.natSet(n.ns); break;
         // (a package the preview neither draws nor ignores: a "package" problem at its \usepackage, preamble or not,
         //  made exact by check (packages.ts classify): not found, or not supported yet)
         //  (a harmless one: "quietpackage", never said, so that check knows a command may be its)
@@ -1562,6 +1559,8 @@ class Renderer {
   }
   bibliography(n, ctx, flow) {
     this.bibSeen = true; this.inBib = true;
+    // (under the \setcitestyle in force where it begins, as a citation: resolveRef)
+    if (this.natBase) this.nat = n.ns ? this.natSet(n.ns) : this.natBase;
     const [w, j] = this.arg(n.kids, -1);
     const kids = n.kids.slice(j + 1);
     flow.block('<h2 class="bibhead">' + (this.book ? "Bibliography" : "References") + "</h2>");

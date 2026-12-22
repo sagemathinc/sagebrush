@@ -526,7 +526,7 @@ export class Machine extends CoreMachine {
         if (this.getS("m:magma") !== ourMagma) this.mark({ k: "own", name: "magma" });
         for (const e of MAGMA_ENVS) if (this.getS("m:" + e) !== undefined) this.mark({ k: "own", name: e });
       }
-      else this.mark({ k: "be", env, user: this.getS("m:" + env) !== undefined });
+      else { const ns = env === "thebibliography" && this.getS("sb:nst"); this.mark({ k: "be", env, user: this.getS("m:" + env) !== undefined, ...(ns ? { ns } : {}) }); }
       this.pushArg(env);
       coreBegin.call(this, t);
       if (env === "document") { this.setS("sb:indoc", 1, true); const h = this.getS("m:sb@bdhook"); if (h) this.pushList(h.body); }
@@ -650,13 +650,13 @@ export class Machine extends CoreMachine {
     const NAT_SET = { setcitestyle: 1, bibpunct: 6, citestyle: 1 };
     const natAlts = (m) => { for (const nm of [...NAT_ALT, ...Object.keys(NAT_SET)]) m.setS("m:" + nm, m.getS("m:sb@" + nm), true); };
     // (natbib's \setcitestyle, \bibpunct and \citestyle: those in force, [name, 1 in the document, its arguments], kept with
-    //  the group as LaTeX keeps them, and each citation marked with its own (ns; natbib.mjs natSet reads them). One given
+    //  the group as LaTeX keeps them, and each citation and list marked with its own (ns; natbib.mjs natSet reads them). One given
     //  again counts where it is last, so the list never outgrows the source)
     for (const nm in NAT_SET) P.prim("sb@" + nm, function () {
       const o = nm === "bibpunct" ? this.readOptRaw() : null, a = Array.from({ length: NAT_SET[nm] }, () => this.toks2str(this.readArgRaw()));
       const op = JSON.stringify([nm, this.getS("sb:indoc") ? 1 : 0, o && this.toks2str(o), ...a]);
       const ns = JSON.stringify([...JSON.parse(this.getS("sb:nst") || "[]").filter((x) => x !== op), op].slice(-64));
-      this.setS("sb:nst", ns); this.mark({ k: "natset", ns });
+      this.setS("sb:nst", ns);
     });
     // (elsarticle's \biboptions: more of natbib's own options)
     P.prim("sb@biboptions", function () { this.mark({ k: "natbib", opt: this.toks2str(this.readArgRaw()), more: true }); });

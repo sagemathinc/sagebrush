@@ -1661,7 +1661,13 @@ check("selftest-latex-names-are-the-judge's", judgeNames.length === 4 && JSON.st
       ["[authoryear]{elsarticle}", "\\biboptions{square,comma,sort}", 0, "[Ann, 2000, Bob et al., 2001]; Ann [2000, p. 2]; [Eve, 2002a,b, 2003]; [see Ann, 2000, Bob et al., 2001, p. 2]; Ann, 2000, Bob et al., 2001."],
       ["{elsarticle}", "\\biboptions{authoryear}", "\\citep{a,b}; \\citet[p. 2]{a}; \\citep[see][p. 2]{b,a}", "(Ann, 2000; Bob et al., 2001); Ann (2000, p. 2); (see Bob et al., 2001; Ann, 2000, p. 2)."],
       ["{article}", "\\usepackage{natbib}", "\\citep{a}; {\\setcitestyle{square}\\citep{a}}; \\citep{a}\\footnote{F \\citep{a}.} \\setcitestyle{numbers}\\citep{a}", "(Ann, 2000); [Ann, 2000]; (Ann, 2000)1 (1)."],
+      ["{article}", "\\usepackage{natbib}\\setcitestyle{comma}\\setcitestyle{semicolon}", 0, "(Ann, 2000; Bob et al., 2001); Ann (2000, p. 2); (Eve, 2002a,b, 2003); (see Bob et al., 2001; Ann, 2000, p. 2); Ann, 2000; Bob et al., 2001."],
+      ["{article}", "\\usepackage{natbib}\\setcitestyle{aysep={;},citesep={,},round}", 0, "(Ann; 2000, Bob et al.; 2001); Ann (2000, p. 2); (Eve; 2002a,b, 2003); (see Bob et al.; 2001, Ann; 2000, p. 2); Ann; 2000, Bob et al.; 2001."],
+      ["{article}", "\\usepackage{natbib}", "\\citep{a}; {\\setcitestyle{numbers}\\citep{a,b}, \\citet{b}}; \\citep{b}", "(Ann, 2000); (1; 2), Bob et al. (2); (Bob et al., 2001)."],
       ]) { const got = lineOf(new Engine().update(docOf(cls, pre, body), { cold: true })); check("natbib-setcitestyle " + cls + pre, got === want.replace(/\s+/g, ""), got); }
+      // (the list, under the one in force where it begins: numbered or not, one in a group before it nothing to it)
+      const lists = ["\\setcitestyle{numbers}", "\\setcitestyle{numbers}\\setcitestyle{authoryear}", ""].map((x) => /class="biblab"/.test(new Engine().update(docOf("{article}", "\\usepackage{natbib}" + x, "{\\setcitestyle{numbers}\\citep{a}}"), { cold: true }).chunks.join("")));
+      check("natbib-setcitestyle-the-list", lists.join() === "true,false,false", lists);
       // (an edit of the preamble's, then of one in the text: as a cold run's)
       const e = new Engine(), D = [docOf("{article}", "\\usepackage{natbib}\\setcitestyle{square}"), docOf("{article}", "\\usepackage{natbib}\\setcitestyle{numbers}"), docOf("{article}", "\\usepackage{natbib}", "\\citep{a} \\setcitestyle{square}\\citep{a}"), docOf("{article}", "\\usepackage{natbib}", "\\citep{a} \\setcitestyle{curly}\\citep{a}"), docOf("{article}", "\\usepackage{natbib}", "\\citep{a} \\citep{a}")];
       const seq = D.map((x, i) => lineOf(e.update(x, i ? {} : { cold: true }))), cold = D.map((x) => lineOf(new Engine().update(x, { cold: true })));
