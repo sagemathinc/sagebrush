@@ -2032,6 +2032,17 @@ check("selftest-latex-names-are-the-judge's", judgeNames.length === 4 && JSON.st
   // (without natbib's numbers, a \bibitem's own label, as before)
   check("natbib-labels-kept", /\[Ann\(2001\)\]/.test(plain(new Engine().update(NAT("sort").replace("\\usepackage[sort]{natbib}", ""), { cold: true }).chunks.join(""))), null);
 }
+// ---- a \sage in a natbib label is run only where a citation prints it (code the reader can't see is never run)
+{
+  const seen = (opt, body, label) => new Engine().update(String.raw`\documentclass{article}\usepackage${opt}{natbib}\usepackage{sagetex}\begin{document}` + body + String.raw`\begin{thebibliography}{9}\bibitem[` + label + "]{a} A.\\end{thebibliography}\\end{document}", { cold: true }).sageItems.map((x) => x.err ?? "shown").join();
+  const LONG = "Ann(2000)Ann and \\sage{2+3}", SHORT = "Ann\\sage{2+3}(2000)", YEAR = "Ann(\\sage{2+3}0)";
+  const rows = [["", "\\citep{a}", LONG, "hidden"], ["", "\\citep*{a}", LONG, "shown"], ["", "\\citep{a} \\citet*{a}", LONG, "shown"], ["[longnamesfirst]", "\\citep{a}", LONG, "shown"], ["", "\\citet{a}", SHORT, "shown"], ["", "x", SHORT, "hidden"],
+    ["", "\\citep{a}", YEAR, "shown"], ["", "$\\citep{a}$", SHORT, "shown"], ["", "\\title{\\citet{a}}x", SHORT, "hidden"], ["", "\\title{\\citet{a}}\\maketitle x", SHORT, "shown"],
+    ["[numbers]", "\\citep{a}", SHORT, "hidden"], ["[numbers]", "\\citet{a}", SHORT, "shown"], ["[numbers]", "\\citet{a}", LONG, "hidden"], ["[numbers]", "\\citet*{a}", LONG, "shown"], ["[numbers]", "\\citet{a}", YEAR, "hidden"], ["[numbers]", "\\cite{a}", "A\\sage{1}", "shown"],
+    ["[super]", "\\citep{a}", SHORT, "hidden"], ["[super]", "\\citet{a}", SHORT, "shown"]];
+  const bad = rows.filter(([o, b, l, want]) => seen(o, b, l) !== want);
+  check("natbib-label-code-shown-or-hidden", bad.length === 0, bad.map((r) => [...r, seen(...r)]));
+}
 
 // ---- latex check: a problem in an \input file is reported at that file and its own line (and the main file's line it
 // was read from, input_line), in reading order; text after the \input on the same line is the main file's again; the

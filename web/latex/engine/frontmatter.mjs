@@ -129,13 +129,11 @@ export function install(proto, CMDS, deps) {
       if (env === "abstract") {
         if (this.titleSeen) return false;
         const head = kind === "aas" ? '<div class="abshead">ABSTRACT</div>' : kind === "els" ? '<div class="abshead" style="text-align:left">Abstract</div>' : "";
-        // (aastex's: its SageTeX items shown only with the block; revtex's and elsarticle's are shown wherever printed)
+        // (its SageTeX items are shown only with the block that prints it)
         const walkAbs = () => { const f = new Flow(false), b = f.open("div", ' class="abstract"', head); this.walk(n.kids, ctx, f); f.close(b); return f.finish().join(""); };
-        if (kind === "aas") { const [h, keys] = this.captured(walkAbs); const F = fa(this); (F.abs ??= []).push(h); (F.absKeys ??= []).push(...keys); return true; }
-        const h = walkAbs();
-        // (aastex: printed only with its title block, at the first section or \maketitle; revtex and elsarticle: in the
-        //  block where \maketitle or the frontmatter's end prints it, else where written)
-        (this.abstracts ??= []).push(h); flow.block("\u0001A" + (this.abstracts.length - 1) + "\u0002");
+        // (printed only with the title block: aastex's at the first section or \maketitle, revtex's and elsarticle's at
+        //  \maketitle or the frontmatter's end)
+        const [h, keys] = this.captured(walkAbs), F = fa(this); (F.abs ??= []).push(h); (F.absKeys ??= []).push(...keys);
         return true;
       }
       // (elsarticle: the front matter's end prints the title block, the abstract and keywords in it)
@@ -235,8 +233,8 @@ export function install(proto, CMDS, deps) {
       for (const e of F.ead || []) show(e.keys);
       const eadNotes = [...(eads.length ? [(eads.length > 1 ? "Email addresses: " : "Email address: ") + eads.map((e) => e.h).join(", ")] : []), ...(urls.length ? ["URL: " + urls.map((e) => e.h).join(", ")] : [])];
       const all = [...corrNotes, ...notes.map((n, k) => markOf(k) + " " + n.h), ...eadNotes, ...F.plain.map((p) => p.h)];
-      // (the abstracts written so far: here, and empty where written; aastex's, kept for its block, its items shown here)
-      const abs = [...(this.abstracts || []), ...(F.abs || [])].join(""); if (this.abstracts) this.abstracts = this.abstracts.map(() => ""); F.abs = [];
+      // (the abstracts written so far, and their items)
+      const abs = (F.abs || []).join(""); F.abs = [];
       show(F.absKeys); F.absKeys = [];
       for (const k of shown) this.sageShown.add(k);
       return '<div class="titleblock">' + (title ? '<div class="title">' + title + "</div>" : "") + block + (date ? '<div class="date">(Dated: ' + date + ")</div>" : "") +
