@@ -5526,19 +5526,57 @@ def atleast_3d(*arys):
     return res[0] if len(res) == 1 else res
 
 
-def _join_operands(arrays, dtype, out=None):
+def _join_operands(arrays, dtype, out=None, fit=None):
+    # (fit: joins the operands as objects, for its error alone: shapes that don't fit are NumPy's ValueError before a
+    # cast that isn't allowed)
     if out is not None and not isinstance(out, ndarray):
         raise TypeError("'out' must be an array")
     if dtype is not None:
         dtype = _np_dtype(dtype)
         if out is not None:
             raise TypeError("concatenate() only takes `out` or `dtype` as an argument, but both were provided.")
-    return _np._stack_operands(arrays, out.dtype if out is not None else dtype)
+    try:
+        return _np._stack_operands(arrays, out.dtype if out is not None else dtype)
+    except (TypeError, NotImplementedError):
+        if fit is not None:
+            fit([a.astype(object) for a in arrays])
+        raise
+
+
+def _join_inferred(arrays):
+    """The operands as arrays, read together before any is reshaped: an object operand keeps the others' bytes items as
+    they are, a str one decodes them, and only a join whose result would be a bytes array is refused."""
+    return _np._stack_operands([_np._operand_array(a) for a in arrays], None)
+
+
+def _join_reshaped(arrays, reshape, axis):
+    """concatenate of the operands after _join_inferred, each reshaped; axis may depend on the first one. Operands whose
+    shapes don't fit are NumPy's ValueError even where the result would be a refused bytes array."""
+    ops = [_np._operand_array(a) for a in arrays]
+    try:
+        arrs = _np._stack_operands(ops, None)
+    except NotImplementedError:
+        arrs = [reshape(a.astype(object)) for a in ops]
+        concatenate(arrs, axis=axis(arrs) if callable(axis) else axis)
+        raise
+    arrs = [reshape(a) for a in arrs]
+    return concatenate(arrs, axis=axis(arrs) if callable(axis) else axis)
 
 
 def concatenate(arrays, axis=0, out=None, dtype=None):
     if dtype is not None or out is not None:
-        arrays = _join_operands([_np._operand_array(a) for a in arrays], dtype, out)
+        arrays = list(arrays)
+        ops = [_np._operand_array(a) for a in arrays]
+        if (dtype is None) != (out is None):
+            if out is None:
+                dtype = to = _np_dtype(dtype)  # (read once, as NumPy does)
+            else:
+                to = getattr(out, "dtype", None)
+            if to is not None and to.kind in "iub":
+                # (a bare Python int has no dtype of its own: NumPy casts it to the destination, wrapping, where it
+                # refuses an int64 array or np.int64)
+                ops = [o.astype(to) if type(a) is int and o.dtype.kind in "iu" else o for a, o in zip(arrays, ops)]
+        arrays = _join_operands(ops, dtype, out, lambda arrs: _np.concatenate(arrs, _axis_arg(axis)))
     return _concatenate(arrays, axis, out)
 
 
@@ -5609,6 +5647,12 @@ def _index_join(arrays, axis):
     return _np._own(out.transpose([perm.index(i) for i in range(nd)]), True)
 
 
+def _r_operands(key, skip):
+    # (np.r_'s items that have a dtype of their own: not slices, directives or the inferred-bytes items)
+    return [_np._operand_array(k) for k in key
+            if not isinstance(k, (slice, str)) and not _builtins.any(k is b for b in skip)]
+
+
 class _AxisConcatenator:
     """Translates slice objects to concatenation along an axis: the class of
     np.r_ and np.c_.  Ported from NumPy 2.5.1's lib/_index_tricks_impl.py
@@ -5626,7 +5670,7 @@ class _AxisConcatenator:
         if not isinstance(key, tuple):
             key = (key,)
         trans1d, ndmin, axis = self.trans1d, self.ndmin, self.axis
-        objs, result_type_objs = [], []
+        objs, result_type_objs, bytes_items = [], [], []
         for k, item in enumerate(key):
             scalar = False
             if isinstance(item, slice):
@@ -5664,9 +5708,14 @@ class _AxisConcatenator:
             elif type(item) in (int, float, complex, bool, bytes, memoryview) or isinstance(item, generic):
                 scalar = True
                 newobj = item
+                if isinstance(item, bytes):
+                    bytes_items.append(item)
             else:
                 item_ndim = ndim(item)
-                newobj = array(asarray(item), copy=False, subok=True, ndmin=ndmin)
+                newobj, inferred_bytes = _np._isin_operand(item)
+                if inferred_bytes:
+                    bytes_items.append(item)
+                newobj = array(newobj, copy=False, subok=True, ndmin=ndmin)
                 if trans1d != -1 and item_ndim < ndmin:
                     # (a lower-dimensional item's own axes moved to trans1d, the new ones around them)
                     k2 = ndmin - item_ndim
@@ -5678,6 +5727,10 @@ class _AxisConcatenator:
             objs.append(newobj)
             result_type_objs.append(item if scalar else newobj.dtype)
         if result_type_objs:
+            if bytes_items and not _builtins.any(isinstance(o, ndarray) and o.dtype == object for o in _r_operands(key, bytes_items)):
+                # (no object item: the result would be a bytes array, refused by name once the shapes fit)
+                _index_join([array(o, dtype=object, ndmin=ndmin) for o in objs], axis)
+                asarray(bytes_items[0])
             final_dtype = result_type(*result_type_objs)
             for i, obj in enumerate(objs):
                 if not isinstance(obj, ndarray):
@@ -5962,7 +6015,7 @@ def _block_depth(arrays, path=()):
         raise TypeError(f"{_block_path(path)} is a tuple. Only lists can be used to arrange blocks, "
                         "and np.block does not allow implicit conversion from tuple to ndarray.")
     if not isinstance(arrays, list):
-        a = asarray(arrays)
+        a = _np._operand_array(arrays)
         return path, a.ndim, a.size
     if not arrays:
         return path + (None,), 0, 0
@@ -5987,6 +6040,28 @@ def _block_join(arrays, depth, rank):
     if not depth:
         return array(asarray(arrays), ndmin=rank, copy=False)
     return _index_join([_block_join(a, depth - 1, rank) for a in arrays], -depth)
+
+
+def _block_leaves(arrays, depth):
+    if not depth:
+        yield arrays
+    else:
+        for a in arrays:
+            yield from _block_leaves(a, depth - 1)
+
+
+def _block_join_bytes(arrays, depth, rank, plain=False):
+    """_block_join when a leaf is inferred as bytes: (array, whether it is still such bytes, held as objects). Each level
+    joins as NumPy's: beside an object block the items stay bytes, beside a str one they are decoded. plain: every block
+    as objects, for the shape errors alone."""
+    if not depth:
+        a, held = _np._isin_operand(arrays)
+        return array(a.astype(object) if plain else a, ndmin=rank, copy=False), held and not plain
+    parts = [_block_join_bytes(a, depth - 1, rank, plain) for a in arrays]
+    held = [h for _, h in parts]
+    if _builtins.any(held) and not _builtins.all(held) and not _builtins.any(a.dtype == object for a, h in parts if not h):
+        return _index_join(_np._stack_operands([_np._operand_array(a.tolist()) if h else a for a, h in parts], None), -depth), False
+    return _index_join([a for a, _ in parts], -depth), _builtins.all(held)
 
 
 def _block_layout(arrays, depth, rank):
@@ -6016,6 +6091,16 @@ def block(arrays):
         raise ValueError(f"List at {_block_path(leaf)} cannot be empty")
     depth = len(leaf)
     rank = _builtins.max(rank, depth)
+    if _builtins.any(_np._isin_operand(a)[1] for a in _block_leaves(arrays, depth) if isinstance(a, (bytes, tuple))
+                     or not isinstance(a, (ndarray, int, float, complex, str))):
+        try:
+            r, held = _block_join_bytes(arrays, depth, rank)
+        except NotImplementedError:
+            # (blocks that don't fit are NumPy's ValueError, before the refusal)
+            _block_join_bytes(arrays, depth, rank, True)
+            raise
+        # (all bytes: refused by name)
+        return asarray(r.tolist()) if held else r
     # NumPy's crossover changes observable promotion: the slicing path
     # combines all leaf dtypes at once and casts each leaf directly.
     if depth * total <= 2 * 512 * 512:
@@ -6174,12 +6259,17 @@ def vstack(tup, *, dtype=None):
         r = _np._stack_f64(tup, True)
         if r is not None:
             return r
-    else:
-        tup = _join_operands([_np._operand_array(a) for a in tup], dtype)
-    return concatenate([atleast_2d(a) for a in tup], axis=0)
+        return _join_reshaped(tup, atleast_2d, 0)
+    fit = lambda arrs: concatenate([atleast_2d(a) for a in arrs], axis=0)
+    return fit(_join_operands([_np._operand_array(a) for a in tup], dtype, None, fit))
 
 
 row_stack = _removed_alias(vstack, "row_stack", "np.vstack")
+
+
+def _hstack_axis(arrs):
+    # (no arrays: concatenate's own ValueError, as NumPy's)
+    return 0 if arrs and arrs[0].ndim == 1 else 1
 
 
 def hstack(tup, *, dtype=None):
@@ -6188,23 +6278,19 @@ def hstack(tup, *, dtype=None):
         r = _np._stack_f64(tup, False)
         if r is not None:
             return r
-    else:
-        tup = _join_operands([_np._operand_array(a) for a in tup], dtype)
-    arrs = [atleast_1d(a) for a in tup]
-    # (no arrays: concatenate's own ValueError, as NumPy's)
-    return concatenate(arrs, axis=0 if arrs and arrs[0].ndim == 1 else 1)
+        return _join_reshaped(tup, atleast_1d, _hstack_axis)
+    def fit(arrs):
+        arrs = [atleast_1d(a) for a in arrs]
+        return concatenate(arrs, axis=_hstack_axis(arrs))
+    return fit(_join_operands([_np._operand_array(a) for a in tup], dtype, None, fit))
 
 
 def dstack(tup):
-    return concatenate([atleast_3d(a) for a in tup], axis=2)
+    return _join_reshaped(tup, atleast_3d, 2)
 
 
 def column_stack(tup):
-    arrs = []
-    for a in tup:
-        a = asarray(a)
-        arrs.append(a.reshape(-1, 1) if a.ndim < 2 else a)
-    return concatenate(arrs, axis=1)
+    return _join_reshaped(tup, lambda a: a.reshape(-1, 1) if a.ndim < 2 else a, 1)
 
 
 def array_split(ary, indices_or_sections, axis=0):
@@ -6547,10 +6633,7 @@ def broadcast_shapes(*args):
 
 
 def append(arr, values, axis=None):
-    arr = asarray(arr)
-    if axis is None:
-        return concatenate([arr.ravel(), asarray(values).ravel()])
-    return concatenate([arr, values], axis=axis)
+    return _join_reshaped([arr, values], ravel if axis is None else lambda a: a, 0 if axis is None else axis)
 
 
 def insert(arr, obj, values, axis=None):
@@ -6627,7 +6710,16 @@ def where(condition, x=None, y=None):
         return nonzero(condition)
     if x is None or y is None:
         raise ValueError("either both or neither of x and y should be given")
-    return _np.where3(asarray(condition, bool_), x, y)
+    a, b = x, y
+    held = False
+    if isinstance(x, (bytes, list, tuple)):
+        a, held = _np._isin_operand(x)
+    if isinstance(y, (bytes, list, tuple)):
+        b, h = _np._isin_operand(y)
+        held = held or h
+    if held:
+        a, b = _join_inferred([x, y])
+    return _np.where3(asarray(condition, bool_), a, b)
 
 
 def nonzero(a):
@@ -6964,8 +7056,18 @@ def _in1d(ar1, ar2, assume_unique=False, invert=False, *, kind=None):
 in1d = _removed_alias(_in1d, "in1d", "np.isin")
 
 
+def _set_operands(a, b):
+    # (both read before either is refused: beside an object array, bytes items are compared as they are)
+    x, bx = _np._isin_operand(a)
+    y, by = _np._isin_operand(b)
+    if (bx or by) and not (not bx and x.dtype == object or not by and y.dtype == object):
+        x, y = _join_inferred([a, b])
+    return x, y, bx
+
+
 def intersect1d(a, b, assume_unique=False):
-    return unique(array(sorted(set(asarray(a).ravel().tolist()) & set(asarray(b).ravel().tolist())), dtype=result_type(asarray(a), asarray(b))))
+    a, b, _ = _set_operands(a, b)
+    return unique(array(sorted(set(a.ravel().tolist()) & set(b.ravel().tolist())), dtype=result_type(a, b)))
 
 
 def union1d(a, b):
@@ -6973,8 +7075,18 @@ def union1d(a, b):
 
 
 def setdiff1d(a, b, assume_unique=False):
-    bs = set(asarray(b).ravel().tolist())
-    return unique(array([v for v in asarray(a).ravel().tolist() if v not in bs], dtype=asarray(a).dtype))
+    x, bytes_a = _np._isin_operand(a)
+    y, bytes_b = _np._isin_operand(b)
+    if bytes_b and not bytes_a and x.dtype != object:
+        # (isin's own rule for str or numbers against bytes, which changes with their lengths as NumPy's)
+        x = unique(x)
+        return x[isin(x, sorted(set(y.ravel().tolist())), assume_unique=True, invert=True)]
+    x, y, bytes_a = _set_operands(a, b)
+    if bytes_a:
+        # (the result would be a bytes array: refused by name)
+        asarray(a)
+    bs = set(y.ravel().tolist())
+    return unique(array([v for v in x.ravel().tolist() if v not in bs], dtype=x.dtype))
 
 
 def _iter_axes(*operands):
@@ -8303,7 +8415,13 @@ def allclose(a, b, rtol=1e-05, atol=1e-08, equal_nan=False):
 
 
 def array_equal(a1, a2, equal_nan=False):
-    a1, a2 = _np._operand_array(a1), _np._operand_array(a2)
+    try:
+        a1, a2 = _np._operand_array(a1), _np._operand_array(a2)
+    except (NotImplementedError, MemoryError):
+        raise
+    except Exception:
+        # (as NumPy's: what can't be read as an array equals nothing)
+        return False
     if a1.shape != a2.shape:
         return False
     if not equal_nan:
@@ -8319,7 +8437,13 @@ def array_equal(a1, a2, equal_nan=False):
 
 def array_equiv(a1, a2):
     try:
-        return _builtins.bool(_all0(_np._operand_array(a1) == _np._operand_array(a2)))
+        a1, a2 = _np._operand_array(a1), _np._operand_array(a2)
+    except (NotImplementedError, MemoryError):
+        raise
+    except Exception:
+        return False
+    try:
+        return _builtins.bool(_all0(a1 == a2))
     except ValueError:
         return False
 
@@ -8362,7 +8486,13 @@ def vectorize(pyfunc, otypes=None, excluded=None, signature=None):
     def f(*args):
         if not args:
             return pyfunc()
-        arrs = broadcast_arrays(*[asarray(a) for a in args])
+        # (the items as they are, as NumPy's object conversion: bytes beside str stay bytes, 1 beside 2.5 stays an int)
+        if ots is None:
+            # (NumPy first reads them with their own dtype, for the first call: ragged data is its ValueError)
+            for a in args:
+                if isinstance(a, (list, tuple)):
+                    _np._operand_array(a)
+        arrs = broadcast_arrays(*[a if isinstance(a, ndarray) else asarray(a, dtype=object) for a in args])
         shape = arrs[0].shape
         # (as NumPy's: without otypes, the outputs' number and types come from
         # the first call, so an empty input is an error)
@@ -8407,6 +8537,8 @@ def piecewise(x, condlist, funclist, *args, **kw):
 
 
 def select(condlist, choicelist, default=0):
+    if _builtins.any(isinstance(v, (bytes, list, tuple)) and _np._isin_operand(v)[1] for v in [*choicelist, default]):
+        *choicelist, default = _join_inferred([*choicelist, default])
     res = asarray(default)
     for c, v in reversed(list(zip(condlist, choicelist))):
         res = where(c, v, res)

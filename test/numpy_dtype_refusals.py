@@ -291,6 +291,68 @@ for fmt, size in (("('S',np.array(3))", 3), ("('V',('i4',1))", 4), ("('i4',range
           f"ValueError: NumPy dtype descriptor requires {size} bytes, cannot override to smaller itemsize of {size-1}")
 check("np.dtype(dict(names=['x'],formats=[('i4',(2**30,0))],itemsize=0))", "|V0", record)
 
+# Joins, blocks, choices and set operations read every operand before any is
+# converted alone: an object operand keeps the others' bytes items.
+obj = np.array([b'a', None], dtype=object)
+for expr, want in (
+    ("np.append(obj, b'z')", [b'a', None, b'z']),
+    ("np.append(b'z', obj)", [b'z', b'a', None]),
+    ("np.append(obj, [b'z'], axis=0)", [b'a', None, b'z']),
+    ("np.hstack([obj, [b'z']])", [b'a', None, b'z']),
+    ("np.hstack([b'z', obj])", [b'z', b'a', None]),
+    ("np.vstack([[None, 1], [b'x', b'y']])", [[None, 1], [b'x', b'y']]),
+    ("np.vstack([[b'x', b'y'], obj])", [[b'x', b'y'], [b'a', None]]),
+    ("np.dstack([obj, [b'x', b'y']])", [[[b'a', b'x'], [None, b'y']]]),
+    ("np.column_stack([obj, [b'x', b'y']])", [[b'a', b'x'], [None, b'y']]),
+    ("np.block([obj, b'z'])", [b'a', None, b'z']),
+    ("np.block([[b'x', b'y'], [obj]])", [[b'x', b'y'], [b'a', None]]),
+    ("np.r_[obj, [b'z']]", [b'a', None, b'z']),
+    ("np.c_[obj, [b'x', b'y']]", [[b'a', b'x'], [None, b'y']]),
+    ("np.where([True, False], obj, [b'x', b'y'])", [b'a', b'y']),
+    ("np.where([True, False], b'z', obj)", [b'z', None]),
+    ("np.select([[True, False]], [obj], b'z')", [b'a', b'z']),
+    ("np.select([[True, False]], [[b'x', b'y']], obj)", [b'x', None]),
+):
+    check(expr, ("|O", want))
+check("np.setdiff1d(np.array([b'a', b'c'], dtype=object), [b'a'])", ("|O", [b'c']))
+check("np.setdiff1d(['a', 'bb'], [b'a'])", ("<U2", ['a', 'bb']))
+check("np.setdiff1d([1, 2], [b'1'])", ("<i8", [1, 2]))
+check("np.setdiff1d([b'a'], ['b'])", ("|S1", [b'a']), flexible("S1"))
+check("np.hstack([['s'], [b'z']])", ("<U1", ['s', 'z']))
+check("np.block([['s'], [b'z']])", ("<U1", [['s'], ['z']]))
+check("np.hstack([[b'x'], [b'yy']])", ("|S2", [b'x', b'yy']), flexible("S2"))
+check("np.block([[b'x'], [b'yy']])", ("|S2", [[b'x'], [b'yy']]), flexible("S2"))
+# Shapes that don't fit are reported before a refusal or a cast error.
+for expr in ("np.vstack([[1, 2], [b'z']])", "np.block([[1, 2], [b'z']])", "np.vstack([[1, 2], [3]], dtype='u1')"):
+    check(expr, "ValueError: all the input array dimensions except for the concatenation axis must match exactly, but along dimension 1, the array at index 0 has size 2 and the array at index 1 has size 1")
+
+# A bare Python int takes the destination's dtype, wrapping. An int64 doesn't.
+u1 = np.array([1, 2], 'u1')
+check("np.concatenate([u1, 3], axis=None, dtype='u1')", ("|u1", [1, 2, 3]))
+check("np.concatenate([u1, 300], axis=None, dtype='u1')", ("|u1", [1, 2, 44]))
+check("np.concatenate([u1, -1], axis=None, out=np.empty(3, 'u1'))", ("|u1", [1, 2, 255]))
+for bad_scalar, dt in (("3.5", "float64"), ("np.int64(3)", "int64")):
+    try:
+        eval(f"np.concatenate([u1, {bad_scalar}], axis=None, dtype='u1')")
+        got = None
+    except TypeError as e:
+        got = f"from dtype('{dt}') to dtype('uint8') according to the rule 'same_kind'" in str(e)
+    check("got", True)
+
+# vectorize's function gets the items as they are.
+kind = np.vectorize(lambda v: type(v).__name__)
+check("kind([b'a', 'b'])", ("<U5", ['bytes', 'str']))
+check("kind([b'a', 1, None])", ("<U8", ['bytes', 'int', 'NoneType']))
+check("kind([1, 2.5])", ("<U5", ['int', 'float']))
+check("np.vectorize(len)([b'x', b'yy'])", ("<i8", [1, 2]))
+check("np.vectorize(len)([b'b', 3, 'a'])", "TypeError: object of type 'int' has no len()")
+check("type(np.vectorize(len)([b'a', 'b'], ).tolist()[0]) is int", True)
+
+# What can't be read as an array equals nothing.
+check(r"np.array_equal([b'\xff', 'a'], [1])", False)
+check(r"np.array_equiv([1], [b'\xff', 'a'])", False)
+check("np.array_equal([[1], [1, 2]], [1])", False)
+
 print(count, "rows,", failed, "failed")
 if failed:
     sys.exit(1)
