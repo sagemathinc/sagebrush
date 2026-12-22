@@ -437,6 +437,42 @@ test("section 3.1: a same-file producer change stales a sink; every non-constant
   assert.equal(ra.fingerprint, "local-incomplete");
 });
 
+// #22707: numpy.ts's and modules.ts's buffer calls are in five small functions, each with a reviewed entry bound to its own
+// text, also where the library alone would classify the call: an edit of one needs a review, an edit elsewhere doesn't
+test("the byte helpers' entries are bound to their own text: an edit of one stales it, an unrelated edit doesn't", () => {
+  // [file, function, an edit of it]
+  const HELPERS: [string, string, string, string][] = [
+    ["src/runtime/modules.ts", "hookBytes", "new Uint8Array(b)", "new Uint8Array(b).slice()"],
+    ["src/runtime/modules.ts", "fileBytes", "new Uint8Array(fs.readFileSync(path))", "new Uint8Array(fs.readFileSync(path)).slice()"],
+    ["src/runtime/modules.ts", "urandomBytes", "randomBytes(n)", "randomBytes(n + 1)"],
+    ["src/runtime/numpy.ts", "rawBytesView", "raw.byteOffset + off", "raw.byteOffset"],
+    ["src/runtime/numpy.ts", "elementBytesView", "d.byteOffset + offset", "d.byteOffset + 1 + offset"],
+  ];
+  const text = (file: string, name: string) => {
+    const all = readFileSync(join(ROOT, file), "utf8").match(new RegExp(`^function ${name}\\([^]*?\\n}\\n`, "gm")) ?? [];
+    assert.equal(all.length, 1, name);
+    return all[0]!;
+  };
+  const tree = (edited: string | null, more: string) => {
+    const files: Record<string, string> = {};
+    for (const [file, name, from, to] of HELPERS) {
+      const t = text(file, name);
+      assert.equal(t.split(from).length, 2, `${name}: the edited text`);
+      files[file] = (files[file] ?? `export {};\n${more}`) + (name === edited || edited === "all" ? t.replace(from, to) : t);
+    }
+    return fixture(files);
+  };
+  const table = G.readTable(ROOT);
+  const keys = Object.keys(table.sites).filter((k) => HELPERS.some(([file, name]) => k.startsWith(`${file} :: ${name} :: `)));
+  assert.equal(keys.length, HELPERS.length, "an entry each");
+  const sites = Object.fromEntries(keys.map((k) => [k, table.sites[k]]));
+  const stale = (c: any) => G.classify(c, { lib: table.lib, sites }, {}).problems.filter((p: any) => p.problem === "stale" && p.what === "site entry").map((p: any) => p.key).sort();
+  assert.deepEqual(stale(tree(null, "")), []);
+  assert.deepEqual(stale(tree(null, "export const unrelated = (x: number) => x + 1;\n")), []);
+  assert.deepEqual(stale(tree("all", "")), [...keys].sort());
+  assert.deepEqual(stale(tree("rawBytesView", "")), keys.filter((k) => k.includes(":: rawBytesView ::")));
+});
+
 // section 1 (since Dec 1 2026): two trees' generated records compared, as CI does for a pull request and its base
 test("section 1: a kind changed, a store gone or made clean and a newly allocating declaration need a sign-off; the rest is reported", () => {
   const D = (decl: string, cls: string, via?: string) => ({ decl, class: cls, ...(via ? { via } : {}) });
