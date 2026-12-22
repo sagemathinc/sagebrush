@@ -60,6 +60,10 @@ EMPTY_ARGS = {"[", "outer", "%o%", "list", "library", "require", "array", "setNa
 # (sample and sample.int force their arguments in R's order, which depends on the population: rng.py)
 CALLBACK_DOTS = {"apply", "lapply", "sapply", "vapply", "eapply", "assign", "get", "get0", "exists", "ls", "sample", "sample.int"}
 LAZY_DOTS = {"outer", "rm", "with", "transform", "subset", "det", "aggregate", "plot"} | CALLBACK_DOTS
+# builtins (closures in R) that get every argument as a promise and force it when R would: match.fun looks the
+# callback up before the other arguments are forced (R 4.5.3: f <- 1; Map(f, { f <- sum; 2 }) is "object 'f' of
+# mode 'function' was not found", and Map(3, stop("x")) is the non-function error, not x)
+PROMISED_ARGS = {"mapply", "Map", "Filter", "Reduce"}
 # builtins that read every argument unevaluated, as LazyArg, under the formal it matched (library(pkg) names its
 # package by its symbol; packages.py)
 UNEVALUATED = {"library", "require", "suppressPackageStartupMessages", "suppressWarnings", "warnings",
@@ -1422,7 +1426,7 @@ class Session:
         if name in UNEVALUATED or getattr(f, "unevaluated", False):
             # (named as written: library(...) forwarding `...` is "library(...)" in R's messages)
             return self._apply_now(f, written, _named([(tag, LazyArg(value)) for tag, value in args], plan), konts)
-        if name in CALLBACK_DOTS or name == "mapply":
+        if name in CALLBACK_DOTS or name in PROMISED_ARGS:
             # The callback generator forces these promises in the function's
             # order, not the syntactic order of its actual arguments.
             return self._apply_now(f, e, _named([(tag, self._promise(value)) for tag, value in args], plan), konts)

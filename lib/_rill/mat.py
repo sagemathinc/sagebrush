@@ -12,7 +12,7 @@ NA).  Every result's size is reserved before it is built (§8.5).
 
 from . import fmt, mem
 from .eval import LazyArg, NotSupported, RError, _argument_order, _named, force_arg
-from .values import MISSING, NULL, Lang, RBuiltin, RList, RVector, Sym, cplx_of, cplx_parts, sym
+from .values import MISSING, NULL, Lang, RBuiltin, RClosure, RList, RVector, Sym, cplx_of, cplx_parts, sym
 
 RANK = {"logical": 0, "integer": 1, "double": 2, "complex": 3, "character": 4}
 
@@ -1382,7 +1382,7 @@ def outer(sess, call, args):
     xn, yn = _names_of(xs), _names_of(ys)
     if star:
         return _outer_product(sess, x, y, xs, ys, nx, ny, xn, yn)
-    name = _match_fun(sess, fun)
+    name = _match_fun(sess, fun, _written_fun(call))
     f = sess.function(name, call)
     # (X repeated as a whole, Y element by element; a factor stays one, names don't survive)
     keep = lambda v: {k: a for k, a in v.attrs.items() if k != "names"} if v.attrs else None
@@ -1513,12 +1513,62 @@ def _outer_result(t, data, nx, ny, xn, yn):
     return RVector(t, data, attrs)
 
 
-def _match_fun(sess, fun):
+def _written_fun(call):
+    """FUN's expression as outer's call writes it, where that is plain: tagged FUN, else the untagged argument after
+    X and Y; None where a `...` or a partial tag could move it."""
+    if call is None or not isinstance(call, Lang):
+        return None
+    tags = [t for t, _ in call.args if t is not None]
+    if any(isinstance(a, Sym) and a.name == "..." for _, a in call.args) or any(
+            t not in ("X", "Y", "FUN") and any(f.startswith(t) for f in ("X", "Y", "FUN")) for t in tags):
+        return None
+    for t, a in call.args:
+        if t == "FUN":
+            return a
+    untagged = [a for t, a in call.args if t is None]
+    at = 2 - sum(t in ("X", "Y") for t in tags)
+    return untagged[at] if len(untagged) > at else None
+
+
+def _bound_function(sess, name):
+    """The function a name is bound to in the caller's frames, as match.fun's get(mode = "function") finds it:
+    a binding that isn't a function is passed over (sum <- NULL; outer(1, 1, sum) is base's sum)."""
+    from .eval import _Promise
+    scoped = sess._data_function(name)
+    if scoped is not None:
+        return scoped
+    frame = sess.frame
+    while True:
+        target, owner = sess._binding(name, frame)
+        if isinstance(target, _Promise):
+            target = sess.evaluate(target)
+        if isinstance(target, (RBuiltin, RClosure)):
+            return target
+        if owner is None:
+            return None
+        frame = owner.parent
+
+
+def _match_fun(sess, fun, written=None):
     """Find the builtin that outer can apply to its two extended operands."""
     if isinstance(fun, RBuiltin):
         return fun.name
-    if isinstance(fun, RVector) and fun.type == "character" and len(fun.data) == 1 and fun.data[0] is not None:
-        name = fun.data[0]
+    if (not isinstance(fun, (Sym, RVector)) or isinstance(fun, RVector) and not (
+            fun.type == "character" and len(fun.data) == 1)) and isinstance(written, Sym) and (
+            fun is NULL or isinstance(fun, RVector)):
+        # match.fun looks a written name up as a function's whatever its value (x <- NULL; outer(1, 1, x) is
+        # "object 'x' of mode 'function' was not found")
+        fun = written
+    if isinstance(fun, Sym) or (isinstance(fun, RVector) and fun.type == "character" and len(fun.data) == 1
+                                and fun.data[0] is not None):
+        # A symbol is looked up by its name, as a string is (outer(1:2, 1:2, quote(paste))), in the caller's frames
+        # first: a function bound there masks the builtin (sum <- prod; outer(3, 2, quote(sum)) is 6).
+        name = fun.name if isinstance(fun, Sym) else fun.data[0]
+        bound = _bound_function(sess, name)
+        if isinstance(bound, RBuiltin):
+            return bound.name
+        if bound is not None:
+            raise NotSupported("outer(FUN =) of this kind of value")
         if name in sess.builtins:
             return name
         from .eval import _later
@@ -1529,7 +1579,7 @@ def _match_fun(sess, fun):
         err = RError("object '%s' of mode 'function' was not found" % name, get)
         err.frames = ["outer", "match.fun", "get"]
         raise err
-    text = fmt.deparse_constant(fun) if isinstance(fun, RVector) else None
+    text = fmt.deparse_constant(fun) if isinstance(fun, RVector) else "NULL" if fun is NULL else None
     if text is None:
         raise NotSupported("outer(FUN =) of this kind of value")
     err = RError("'%s' is not a function, character or symbol" % text, Lang(sym("match.fun"), [(None, sym("FUN"))]))
