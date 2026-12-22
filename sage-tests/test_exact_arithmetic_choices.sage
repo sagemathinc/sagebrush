@@ -30,3 +30,4 @@ show("singular values of a singular matrix", lambda: [matrix(RDF, [[t, t], [t, t
 show("subnormal singular value", lambda: matrix(RDF, [[0, 1, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0], [-5e-324, 0, 5e-324, -5e-324]]).singular_values())
 show("factor(-12) * (-3)", lambda: factor(-12) * (-3))
 show("factor(12) * 0", lambda: factor(12) * 0)
+show("factor(48*49, limit=1), limit=2, limit=3", lambda: [factor(48*49, limit=b) for b in (1, 2, 3)])

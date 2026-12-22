@@ -34,6 +34,11 @@
   "owner": "Sage-mode matrices (shape and exponent checks)",
   "reason": "Sage's TypeError for a matrix over a finite field (or Z/n) with one over QQ or another ring that does not coerce into it, or of incompatible shapes (Sage's parent wording); the other was taken as a scalar entry by entry, a wrong answer; refuses nothing Sage computes"
  },
+ "lib/_sage_ffmat.py :: FFMatrix._solve_unchecked :: equations of a maximal set of independent rows.\"\"\" #0": {
+  "class": "none",
+  "owner": "Sage kernel",
+  "reason": "factor's limit= argument, the function max, a docstring's words, or an except clause that passes to another reading: refuses nothing"
+ },
  "lib/_sage_ffmat.py :: FFMatrix._uncoerced :: raise TypeError(\"unsupported operand parent(s) for %s: '%r' and '%r'\" % ((op,) + pair)) #0": {
   "class": "none",
   "owner": "Sage-mode matrices (shape and exponent checks)",
@@ -269,6 +274,11 @@
   "class": "2",
   "owner": "linear algebra/runtime memory",
   "row": "inv-6"
+ },
+ "lib/_sage_ffmat.py :: _extension_pushout :: except NotImplementedError: #0": {
+  "class": "none",
+  "owner": "Sage kernel",
+  "reason": "factor's limit= argument, the function max, a docstring's words, or an except clause that passes to another reading: refuses nothing"
  },
  "lib/_sage_ffmat.py :: _heap_budget :: (lib/_capacity.py) where there is one, else _heap_limit().\"\"\" #0": {
   "class": "2",

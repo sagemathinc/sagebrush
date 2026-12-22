@@ -3344,15 +3344,16 @@ def _factor_limited(n, limit):
         raise ArithmeticError("factorization of 0 is not defined")
     limit = int(limit)
     out, m, d = [], abs(n), 2
-    while d <= limit and d * d <= m:
-        if d > 10 ** 7:
-            raise NotImplementedError("factor(n, limit=%d): trial division past 10^7 is not available in sagebrush yet" % limit)
+    prime = is_prime(m)
+    while d <= limit and d * d <= m and not prime:
         if m % d == 0:
             e = 0
             while m % d == 0:
                 m //= d
                 e += 1
             out.append((d, e))
+            # (a prime cofactor ends it: no division past it finds anything)
+            prime = is_prime(m)
         d += 1 if d == 2 else 2
     # (m has no prime factor <= limit here, or is itself prime or 1)
     if m > 1:

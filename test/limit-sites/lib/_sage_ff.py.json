@@ -34,6 +34,11 @@
   "owner": "finite fields + configuration",
   "row": "inv-1"
  },
+ "lib/_sage_ff.py :: GF :: raise NotImplementedError(\"named moduli (%r)\" % modulus) #1": {
+  "class": "coverage",
+  "owner": "Sage kernel",
+  "reason": "an option Sage has and Sagebrush has not yet: a refusal of a feature, not a cap"
+ },
  "lib/_sage_ff.py :: IntegerMod.nth_root :: raise NotImplementedError(\"nth_root for large moduli\") #1": {
   "class": "coverage",
   "owner": "Sage finite rings",
@@ -131,6 +136,11 @@
  "lib/_sage_ff.py :: Polynomial_ff.splitting_field :: most EMBED_MAX elements (ff.embed_max, unlimited by default) checked on #0": {
   "class": "none",
   "owner": "finite fields + configuration"
+ },
+ "lib/_sage_ff.py :: _converts_to_equal :: except (TypeError, ValueError, ArithmeticError, NotImplementedError): #0": {
+  "class": "none",
+  "owner": "Sage kernel",
+  "reason": "factor's limit= argument, the function max, a docstring's words, or an except clause that passes to another reading: refuses nothing"
  },
  "lib/_sage_ff.py :: _eval_str.dec :: _DEC_EXP_MAX // 2, \"a decimal in a polynomial string\", fixed=True) #0": {
   "class": "2",

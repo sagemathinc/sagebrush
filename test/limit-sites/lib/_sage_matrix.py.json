@@ -188,6 +188,11 @@
   "owner": "Sage-mode matrices (shape and exponent checks)",
   "reason": "Sage's NotImplementedError for a matrix power with a non-integral exponent (the same message); it was truncated to an integer, a wrong answer; refuses nothing Sage computes"
  },
+ "lib/_sage_matrix.py :: Matrix._pivot_solution :: \"\"\"(rref, right-hand sides) of the equations of a maximal set of #0": {
+  "class": "none",
+  "owner": "Sage kernel",
+  "reason": "factor's limit= argument, the function max, a docstring's words, or an except clause that passes to another reading: refuses nothing"
+ },
  "lib/_sage_matrix.py :: Matrix._same_shape :: raise TypeError(\"unsupported operand parent(s) for %s: '%s' and '%s'\" % (op, self.parent(), other.parent())) #0": {
   "class": "none",
   "owner": "Sage-mode matrices (shape and exponent checks)",
@@ -207,6 +212,11 @@
   "class": "coverage",
   "owner": "Sage kernel",
   "reason": "a method's refusal outside what this release covers (another base ring, or an option not implemented), not a cap"
+ },
+ "lib/_sage_matrix.py :: Matrix.right_kernel_matrix :: raise NotImplementedError(\"right_kernel_matrix(basis='LLL') is not available in sagebrush yet\") #0": {
+  "class": "coverage",
+  "owner": "Sage kernel",
+  "reason": "an option Sage has and Sagebrush has not yet: a refusal of a feature, not a cap"
  },
  "lib/_sage_matrix.py :: Vector.__mul__ :: raise TypeError(\"unsupported operand parent(s) for *: '%s' and '%s'\" % (self.parent(), other.parent())) #0": {
   "class": "none",

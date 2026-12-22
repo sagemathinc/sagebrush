@@ -13,7 +13,7 @@ left | True
 complex | True
 real, complex rhs | True
 infinite entry | ERR ValueError array must not contain infs or NaNs
-square, singular | ERR LinAlgError 
+square, singular | ERR LinAlgError
 CDF solve | True
 CDF inverse | True
 CDF eigenvalues | True
@@ -21,7 +21,7 @@ CDF singular values | True
 CDF rank | (2, 1)
 CDF 4 x 4 det | True
 CDF singular inverse | ERR ZeroDivisionError input matrix must be nonsingular
-CDF singular solve | ERR LinAlgError 
+CDF singular solve | ERR LinAlgError
 CC inverse | True
 RDF singular inverse | ERR ZeroDivisionError input matrix must be nonsingular
 RR 1e310 solve | (1.00000000000000)

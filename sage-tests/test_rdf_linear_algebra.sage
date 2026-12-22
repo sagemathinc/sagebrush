@@ -9,7 +9,7 @@ def show(label, f):
     try:
         print(label, "|", f())
     except Exception as e:
-        print(label, "| ERR", type(e).__name__, "" if type(e).__name__ == "LinAlgError" else str(e)[:110])
+        print(label, "| ERR", type(e).__name__ if type(e).__name__ == "LinAlgError" else type(e).__name__ + " " + str(e)[:110])
 
 # least squares: the normal equations A^T A x = A^T b, and of their solutions the one in the row space of A
 A = matrix(RDF, [[1, 2], [3, 4], [5, 6]])

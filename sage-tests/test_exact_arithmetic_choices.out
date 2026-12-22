@@ -19,3 +19,4 @@ singular values of a singular matrix | [0.0, 0.0]
 subnormal singular value | [1.0, 1e-323, 0.0, 0.0]
 factor(-12) * (-3) | 2^2 * 3^2
 factor(12) * 0 | ERR ArithmeticError factorization of 0 is not defined
+factor(48*49, limit=1), limit=2, limit=3 | [2352, 2^4 * 147, 2^4 * 3 * 49]

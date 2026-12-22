@@ -64,6 +64,11 @@
   "owner": "Sage numerics",
   "reason": "The symbolic maximum is a mathematical operation."
  },
+ "lib/sage_all.py :: Factorization.lcm :: return Factorization(self._merged(other, max)) #0": {
+  "class": "none",
+  "owner": "Sage kernel",
+  "reason": "factor's limit= argument, the function max, a docstring's words, or an except clause that passes to another reading: refuses nothing"
+ },
  "lib/sage_all.py :: Primes.__getitem__ :: raise NotImplementedError(\"Primes()[a:b] needs 0 <= a <= b (a finite slice)\") #0": {
   "class": "coverage",
   "owner": "Sage kernel",
@@ -331,6 +336,31 @@
   "owner": "continued fractions",
   "row": "inv-16"
  },
+ "lib/sage_all.py :: _factor_limited :: \"\"\"factor(n, limit=limit): trial division by the primes <= limit, and #0": {
+  "class": "none",
+  "owner": "Sage kernel",
+  "reason": "factor's limit= argument, the function max, a docstring's words, or an except clause that passes to another reading: refuses nothing"
+ },
+ "lib/sage_all.py :: _factor_limited :: def _factor_limited(n, limit): #0": {
+  "class": "none",
+  "owner": "Sage kernel",
+  "reason": "factor's limit= argument, the function max, a docstring's words, or an except clause that passes to another reading: refuses nothing"
+ },
+ "lib/sage_all.py :: _factor_limited :: if limit <= 0: #0": {
+  "class": "none",
+  "owner": "Sage kernel",
+  "reason": "factor's limit= argument, the function max, a docstring's words, or an except clause that passes to another reading: refuses nothing"
+ },
+ "lib/sage_all.py :: _factor_limited :: limit = int(limit) #0": {
+  "class": "none",
+  "owner": "Sage kernel",
+  "reason": "factor's limit= argument, the function max, a docstring's words, or an except clause that passes to another reading: refuses nothing"
+ },
+ "lib/sage_all.py :: _factor_limited :: while d <= limit and d * d <= m and not prime: #0": {
+  "class": "none",
+  "owner": "Sage kernel",
+  "reason": "factor's limit= argument, the function max, a docstring's words, or an except clause that passes to another reading: refuses nothing"
+ },
  "lib/sage_all.py :: _load_file :: raise NotImplementedError(\"load() of a Cython file (%s) is not available in Sagebrush\" % ext) #0": {
   "class": "coverage",
   "owner": "Sage kernel",
@@ -393,6 +423,11 @@
   "owner": "Sage kernel",
   "reason": "Rational(s, base): a base beyond a C unsigned int is Sage's OverflowError (parser protection, as Sage refuses it; not a user work limit)"
  },
+ "lib/sage_all.py :: _readings_agree :: except (TypeError, ValueError, NotImplementedError): #0": {
+  "class": "none",
+  "owner": "Sage kernel",
+  "reason": "factor's limit= argument, the function max, a docstring's words, or an except clause that passes to another reading: refuses nothing"
+ },
  "lib/sage_all.py :: _simplest_rational :: if p > _SIMPLEST_MAX_PREC: #0": {
   "class": "3",
   "owner": "real/rational arithmetic",
@@ -407,6 +442,31 @@
   "class": "none",
   "owner": "Sage layer (binomial)",
   "reason": "a real k whose exact rational can't be had (exact_rational's exponent limit) counts as not fractional, as Sage's binomial(True, RR(2)^-2097152): catches, refuses nothing"
+ },
+ "lib/sage_all.py :: factor :: if k not in (\"limit\", \"algorithm\", \"int_\", \"verbose\"): #0": {
+  "class": "none",
+  "owner": "Sage kernel",
+  "reason": "factor's limit= argument, the function max, a docstring's words, or an except clause that passes to another reading: refuses nothing"
+ },
+ "lib/sage_all.py :: factor :: if kwds.get(\"limit\") is not None: #0": {
+  "class": "none",
+  "owner": "Sage kernel",
+  "reason": "factor's limit= argument, the function max, a docstring's words, or an except clause that passes to another reading: refuses nothing"
+ },
+ "lib/sage_all.py :: factor :: limit= is trial division by the primes up to that bound: what is left #0": {
+  "class": "none",
+  "owner": "Sage kernel",
+  "reason": "factor's limit= argument, the function max, a docstring's words, or an except clause that passes to another reading: refuses nothing"
+ },
+ "lib/sage_all.py :: factor :: return _factor_limited(int(n), kwds[\"limit\"]) #0": {
+  "class": "none",
+  "owner": "Sage kernel",
+  "reason": "factor's limit= argument, the function max, a docstring's words, or an except clause that passes to another reading: refuses nothing"
+ },
+ "lib/sage_all.py :: factor :: sage: factor(2*3*49, limit=3), factor(49, limit=7) #0": {
+  "class": "none",
+  "owner": "Sage kernel",
+  "reason": "factor's limit= argument, the function max, a docstring's words, or an except clause that passes to another reading: refuses nothing"
  },
  "lib/sage_all.py :: is_prime :: raises a resource error. #0": {
   "class": "none",

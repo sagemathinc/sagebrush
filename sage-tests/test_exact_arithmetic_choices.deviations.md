@@ -29,3 +29,5 @@ The `.out` file is Sagebrush's output. Sage's is quoted below; each entry says w
   singular values are 1 and sqrt(3)*t. The double nearest to 1.73*t is 2*t, printed 1e-323; Sage prints t, 5e-324.
 - `factor(-12) * (-3)`: Sage prints `-1 * -3 * 2^2 * 3`, with -3 as a prime beside 3; the product is 36 = 2^2 * 3^2.
   `factor(12) * 0`: Sage prints `0 * 2^2 * 3`; 0 has no factorization, and `factor(0)` is an ArithmeticError in both.
+- `factor(48*49, limit=1)` and `limit=2`: Sage takes out the 3 (and the 2) as well. The limit is documented as the
+  bound on the primes of the trial division: there is no prime <= 1, and only 2 is <= 2.
