@@ -380,6 +380,11 @@ pub fn lambda_jet(an: &[i64], n: u64, eps: i32, s0: &CBall, k: usize, t: &Ball, 
     if (an.len() as u64) <= m {
         return Err(m);
     }
+    // working precision: the series for gamma(s, x) cancel down from
+    // about e^x (x up to b M), and Gamma(s) shrinks like e^(-pi |Im s| / 2)
+    let af = (n as f64).sqrt() / (2.0 * std::f64::consts::PI);
+    let xmax = m as f64 * tf.max(1.0 / tf) / af;
+    let wp = wp + (xmax * std::f64::consts::LOG2_E) as u64 + (2.3 * s0.im.to_f64_approx().abs()) as u64 + 32;
     Ok((|| {
         let a_ = Ball::from_i64(n as i64).sqrt(wp)?.div(&pi(wp).mul_2exp(1), wp)?;
         let s1 = s0.clone();
