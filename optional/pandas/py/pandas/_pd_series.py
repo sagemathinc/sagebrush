@@ -124,7 +124,7 @@ def _string_us(v):
     reads holds, _never_a_time, and has no digits on both sides of a date
     or time separator; a D/M/YYYY whose day can't be a month is
     read day first, a YYYY/MM/DD as ISO).  Any other string Sagebrush
-    doesn't read ("Jan 1 2024", "2024-01", "2024Q1", "12 a.m.", "1hour",
+    doesn't read ("Jan 1 2024", "2024Q1", "12 a.m.", "1hour",
     "today") is its NotImplementedError: pandas may read it, and counting
     it as no time would silently match nothing."""
     import re
@@ -1417,23 +1417,8 @@ class Series(object):
             refuse_complex([value])
         # (an empty Series takes the value's own dtype where its dtype can't hold it: enlarge_empty)
         col, warn = (enlarge_column if len(self) else enlarge_empty)(self._pd_col, value, False)
-        datetime_label = False
-        if isinstance(self._pd_index, DatetimeIndex) and isinstance(label, str) and (label == "" or label.strip()):
-            from ._pd_datetime import Timestamp
-            try:
-                parsed = Timestamp(label)
-                # Padded NaT tokens are literal labels, unlike padded date strings or the empty token.
-                if parsed is not NaT or label == label.strip():
-                    label = parsed
-                    datetime_label = True
-            except (TypeError, ValueError):
-                pass
         self._pd_col = col
-        if datetime_label:
-            # (a date string on a DatetimeIndex is a Timestamp label, the index still datetime64)
-            self._pd_index = Index(column_from(self._pd_index.tolist() + [label], DT), name=self._pd_index.name)
-        else:
-            self._pd_index = appended(self._pd_index, label, "insert")
+        self._pd_index = appended(self._pd_index, label, "insert")
         if warn:
             enlarge_warn(str(dtype_object(old)), warn)
 
@@ -2299,7 +2284,7 @@ def aligned(value, labels):
     if isinstance(src, DatetimeIndex) and not isinstance(labels, DatetimeIndex) and labels.dtype is STR:
         # (pandas' reindex first parses string labels as dates on a DatetimeIndex: all of them or none (' ' none), a
         # missing one NaT, so it takes the value at NaT; s[mask] = value joins without parsing, _mask_aligned.  A
-        # date format Sagebrush doesn't parse ('2024-01', '2024/01/01') stays refused (DatetimeIndex's
+        # date format Sagebrush doesn't parse ('2024/01/01') stays refused (DatetimeIndex's
         # NotImplementedError), never looked up as a string)
         if not any(_reads_nat_alone(v) for v in labels.tolist()):
             try:

@@ -717,8 +717,6 @@ dtype: int64
 !! NotImplementedError: pandas: Categorical[list] is not in Sagebrush's pandas 0.x subset
 == align.str-target-month-name
 !! NotImplementedError: pandas: reading the time 'Jan 1 2024' (only ISO dates and times, M/D/YYYY and YYYYMMDD are read) is not in Sagebrush's pandas 0.x subset
-== align.str-target-year-month
-!! NotImplementedError: pandas: reading the time '2024-01' (only ISO dates and times, M/D/YYYY and YYYYMMDD are read) is not in Sagebrush's pandas 0.x subset
 == align.str-target-quarter
 !! NotImplementedError: pandas: reading the time '2024Q1' (only ISO dates and times, M/D/YYYY and YYYYMMDD are read) is not in Sagebrush's pandas 0.x subset
 == align.str-target-am-pm
@@ -885,14 +883,6 @@ dtype: int64
 !! NotImplementedError: pandas.setting a value into one column of a frame derived from another, where pandas sets it in one go only if it holds the frame in one block (pandas' result depends on its internal block layout, which Sagebrush knows only for a frame as the constructor built it, then columns set by df[label] = value) is not in Sagebrush's pandas 0.x subset
 == setting.upcast-fraction-dropped.iloc-one-value.state
 "refused | 'x': [8.0, nan, 3.0] float64, 'y': [8.0, nan, 6.0] float64"
-== align.dates-format-month.loc
-!! NotImplementedError: pandas: reading the time '2024-01' (only ISO dates and times, M/D/YYYY and YYYYMMDD are read) is not in Sagebrush's pandas 0.x subset
-== align.dates-format-month.loc.state
-[[1.0, 2.0]]
-== align.dates-format-month.ctor
-!! NotImplementedError: pandas: reading the time '2024-01' (only ISO dates and times, M/D/YYYY and YYYYMMDD are read) is not in Sagebrush's pandas 0.x subset
-== align.dates-format-month.column
-!! NotImplementedError: pandas: reading the time '2024-01' (only ISO dates and times, M/D/YYYY and YYYYMMDD are read) is not in Sagebrush's pandas 0.x subset
 == align.dates-format-slash.loc
 !! NotImplementedError: pandas: reading the time '2024/01/01' (only ISO dates and times, M/D/YYYY and YYYYMMDD are read) is not in Sagebrush's pandas 0.x subset
 == align.dates-format-slash.loc.state

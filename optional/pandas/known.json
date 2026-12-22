@@ -1702,11 +1702,6 @@
       "reason": "#15967: a constructor aligning on a DatetimeIndex reads a target of strings as times only when every string reads as one; pandas reads 'Jan 1 2024' (Series(s, index=['2024-01-01', 'Jan 1 2024']) gives [1, 1]), Sagebrush's parser doesn't read that format yet, and counting it as not a time would match nothing, a silent wrong result, so it refuses"
     },
     {
-      "case": "align.str-target-year-month",
-      "message": "pandas: reading the time '2024-01' (only ISO dates and times, M/D/YYYY and YYYYMMDD are read) is not in Sagebrush's pandas 0.x subset",
-      "reason": "#15967: as align.str-target-month-name: pandas reads '2024-01' as 2024-01-01 (Series(s, index=['2024-01-01', '2024-01']) gives [1, 1]); Sagebrush's parser doesn't read a year and month alone yet, so the alignment refuses rather than match nothing"
-    },
-    {
       "case": "align.str-target-quarter",
       "message": "pandas: reading the time '2024Q1' (only ISO dates and times, M/D/YYYY and YYYYMMDD are read) is not in Sagebrush's pandas 0.x subset",
       "reason": "#15967 (Codex HOLD at 070a4889): as align.str-target-month-name: pandas reads a quarter ('2024Q1', '2024q1', '2024-Q1', '1Q2024', '1Q24', '24Q1', '1Q-2024', ...) as its first day (Series(s, index=['2024-01-01', '2024Q1']) gives [1, 1]); Sagebrush's parser doesn't read quarters, and 'q' is a word of pandas' parser, not one in _pd_series._NEVER (the words no time pandas reads holds, measured on the oracle), so the alignment refuses rather than match nothing; test_unsupported's align.str-target-parser-words-refused checks all 53 of the HOLD's strings refuse"
@@ -1990,21 +1985,6 @@
       "case": "setting.upcast-fraction-dropped.iloc-one-value",
       "message": "pandas.setting a value into one column of a frame derived from another, where pandas sets it in one go only if it holds the frame in one block (pandas' result depends on its internal block layout, which Sagebrush knows only for a frame as the constructor built it, then columns set by df[label] = value) is not in Sagebrush's pandas 0.x subset",
       "reason": "a constructor's int64 frame, then g.loc[[0, 1]] = S([8., 9.5], index=[0, 2]) (set column by column, upcasting both columns to float64, as pandas does), then .iloc[:, 0] = S([5]): pandas splits the block when it upcasts column by column, and which blocks it then holds Sagebrush doesn't model, so the layout is no longer known and Sagebrush raises before any write, the frame's values and dtypes kept (its .state row; Codex round 8)"
-    },
-    {
-      "case": "align.dates-format-month.loc",
-      "message": "pandas: reading the time '2024-01' (only ISO dates and times, M/D/YYYY and YYYYMMDD are read) is not in Sagebrush's pandas 0.x subset",
-      "reason": ".loc[:] = of the Series on a DatetimeIndex, aligned on string labels like '2024-01': pandas parses the labels as dates (all of them or none) and finds the values; Sagebrush doesn't read this date format, so it refuses before any write rather than look the labels up as strings, which would set NaN silently (#18463 Codex round 2)"
-    },
-    {
-      "case": "align.dates-format-month.ctor",
-      "message": "pandas: reading the time '2024-01' (only ISO dates and times, M/D/YYYY and YYYYMMDD are read) is not in Sagebrush's pandas 0.x subset",
-      "reason": "Series(Series, index=) on a DatetimeIndex, aligned on string labels like '2024-01': pandas parses the labels as dates (all of them or none) and finds the values; Sagebrush doesn't read this date format, so it refuses before any write rather than look the labels up as strings, which would set NaN silently (#18463 Codex round 2)"
-    },
-    {
-      "case": "align.dates-format-month.column",
-      "message": "pandas: reading the time '2024-01' (only ISO dates and times, M/D/YYYY and YYYYMMDD are read) is not in Sagebrush's pandas 0.x subset",
-      "reason": "df[col] = of the Series on a DatetimeIndex, aligned on string labels like '2024-01': pandas parses the labels as dates (all of them or none) and finds the values; Sagebrush doesn't read this date format, so it refuses before any write rather than look the labels up as strings, which would set NaN silently (#18463 Codex round 2)"
     },
     {
       "case": "align.dates-format-slash.loc",

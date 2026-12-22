@@ -17,7 +17,7 @@ import numpy as np
 
 from ._pd_errors import unsupported_name, NotInSagebrushYet, context, hint
 from ._pd_column import Column, column_from
-from ._pd_dtypes import is_missing, infer, STR, INTS, FLOATS
+from ._pd_dtypes import is_missing, infer, resolve_dtype, STR, INTS, FLOATS
 from ._pd_datetime import DT, NAT_INT, as_us, is_time, Timestamp, NaT
 
 __all__ = ["Index", "RangeIndex", "DatetimeIndex", "default_index", "ensure_index"]
@@ -330,6 +330,8 @@ class DatetimeIndex(Index):
     def __init__(self, data=None, dtype=None, copy=False, name=None, freq=None):
         if freq is not None:
             raise NotImplementedError("pandas: DatetimeIndex(freq=) is not in Sagebrush's pandas 0.x subset")
+        if dtype is not None and resolve_dtype(dtype) is not DT:
+            raise NotImplementedError("pandas: DatetimeIndex(dtype=%r) is not in Sagebrush's pandas 0.x subset" % (dtype,))
         if not isinstance(data, (Index, Column)):
             from ._pd_datetime import to_datetime
             data = to_datetime([] if data is None else list(data))
@@ -347,7 +349,8 @@ class DatetimeIndex(Index):
 
     def _pd_scalar_positions(self, label):
         """The positions of one label looked up alone, as pandas' get_loc:
-        a NaT, None or NaN finds the NaTs (one its row, several their rows),
+        a string that names a longer period than the index's own times (a
+        day, on an index of hours) every time in it (_pd_period); a NaT, None or NaN finds the NaTs (one its row, several their rows),
         else _pd_positions. Only scalar lookups (.loc[x], s[x], x in index,
         get_loc) read a missing label as NaT; lists, alignment, drop and the
         other label checks keep _pd_positions' miss, as pandas does."""
@@ -356,7 +359,37 @@ class DatetimeIndex(Index):
                 return Index._pd_positions(self, NaT)
             except KeyError:
                 raise KeyError(label) from None
+        if isinstance(label, str):
+            hits = self._pd_period(label)
+            if hits is not None:
+                return hits
         return self._pd_positions(label)
+
+    def _pd_period(self, label):
+        """pandas' _partial_date_slice: the positions of the times in the
+        period the string names, None where that isn't longer than the
+        index's resolution (the longest of a day, an hour, ... that divides
+        all its times); KeyError where it lies outside a sorted index's
+        times."""
+        from ._pd_datetime import string_bounds
+        if not label:
+            return None
+        try:
+            bounds = string_bounds(label)
+        except ValueError:
+            raise KeyError(label) from None
+        if bounds is None:
+            return None
+        lo, hi = bounds
+        v = self._pd_col._pd_values
+        t = v[v != NAT_INT]
+        unit = next(u for u in (86400 * 10 ** 6, 3600 * 10 ** 6, 60 * 10 ** 6, 10 ** 6, 1000, 1) if not (t % u).any())
+        if hi - lo + 1 <= unit:
+            return None
+        if len(v) and len(t) == len(v) and (hi < min(v[0], v[-1]) or lo > max(v[0], v[-1])) and (
+                (v[1:] >= v[:-1]).all() or (v[1:] <= v[:-1]).all()):
+            raise KeyError(label)
+        return ((v >= lo) & (v <= hi)).nonzero()[0].tolist()
 
     def get_loc(self, key):
         p = self._pd_scalar_positions(key)
@@ -1059,6 +1092,13 @@ def appended(index, label, how):
     if how == "new":
         return Index([label], name=name)
     vals = index.tolist()
+    if how == "insert" and isinstance(index, DatetimeIndex) and isinstance(label, str) and (label == "" or label.strip()):
+        # (a date string on a DatetimeIndex is a Timestamp label, the index still datetime64; "concat" keeps the string)
+        try:
+            t = Timestamp(label)
+            return Index(column_from(vals + [t], DT), name=name)
+        except (TypeError, ValueError):
+            pass
     if how == "insert":
         if isinstance(index, RangeIndex) and _is_number(label):
             n, step = len(index), index._pd_step

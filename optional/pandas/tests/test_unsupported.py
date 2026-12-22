@@ -565,7 +565,6 @@ case("categorical.getitem-list", lambda: pd.Categorical(["a", "b"])[[0, 1]])
 # (test_dict_series_labels' "item1"), so only these refuse rather than match nothing
 _on_time = pd.Series([1], index=[pd.Timestamp("2024-01-01")])
 case("align.str-target-month-name", lambda: pd.Series(_on_time, index=["2024-01-01", "Jan 1 2024"]))
-case("align.str-target-year-month", lambda: pd.Series(_on_time, index=["2024-01-01", "2024-01"]))
 # (and with a word of pandas' parser, the Codex HOLD at 070a4889: a quarter, am/pm, an hour word, a word alone)
 case("align.str-target-quarter", lambda: pd.Series(_on_time, index=["2024-01-01", "2024Q1"]))
 case("align.str-target-am-pm", lambda: pd.Series(_on_time, index=["2024-01-01", "2024-01-01 12 a.m."]))
@@ -808,11 +807,11 @@ for _fname, _first in _UP:
         _run, _after = _derived(_upcast(_first), _write)
         case("setting.upcast-%s.%s" % (_fname, _nname), _run)
         case("setting.upcast-%s.%s.state" % (_fname, _nname), _after)
-# A Series on a DatetimeIndex aligned on string labels in a date format Sagebrush doesn't parse ('2024-01',
-# '2024/01/01'): pandas parses them and finds the dates; Sagebrush refuses, never looks them up as strings (which
+# A Series on a DatetimeIndex aligned on string labels in a date format Sagebrush doesn't parse
+# ('2024/01/01'): pandas parses them and finds the dates; Sagebrush refuses, never looks them up as strings (which
 # would set NaN silently, #18463 Codex round 2), and .loc[:] = keeps the target's values (the .state rows)
 _ALIGN_DT = lambda: pd.Series([10, 20], index=pd.DatetimeIndex(["2024-01-01", "2024-02-01"]))
-for _aname, _alabels in [("month", ["2024-01", "2024-02"]), ("slash", ["2024/01/01", "2024/02/01"])]:
+for _aname, _alabels in [("slash", ["2024/01/01", "2024/02/01"])]:
     def _aloc(_alabels=_alabels, _keep=None):
         d = pd.Series([1., 2.], index=_alabels)
         try:
