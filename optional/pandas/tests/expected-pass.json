@@ -27,6 +27,7 @@
   "test_compare.py",
   "test_complex_object.py",
   "test_concat.py",
+  "test_concat_blocks.py",
   "test_concat_divergences.py",
   "test_construct.py",
   "test_construct_missing.py",
