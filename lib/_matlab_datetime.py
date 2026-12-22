@@ -459,7 +459,18 @@ class Datetime(_m.ValueObj):
         return _texts(self)[0]
 
     def texts(self, fmt=None):
-        """the elements as text (string, char, cellstr), in fmt or the array's format"""
+        """the elements as text (string, char, cellstr), in fmt or the array's format; fmt is checked as the Format
+        property is, and the named formats ('default', 'defaultdate', 'preserveinput') are the array's"""
+        if fmt is not None:
+            low = fmt.lower()
+            if low == "defaultdate":
+                fmt = DEFAULT_DATE
+            elif low == "default":
+                fmt = Datetime(self.a, self.shape, None, self.dateonly).format_()
+            elif low == "preserveinput":
+                fmt = self.format_()
+            else:
+                _check_format(fmt)
         return _texts(self, fmt)
 
     def missing(self):
@@ -648,9 +659,22 @@ class CalDuration(_m.ValueObj):
 
     def texts(self, fmt=None):
         if fmt is not None:
+            order = "yqmwdt"
+            ks = [order.find(c) for c in fmt]
+            if fmt and -1 not in ks and ks == sorted(set(ks)) and not all(c in fmt for c in "mdt"):
+                # (the conversion pages show 'ym'; the Format property requires m, d and t: a format that leaves
+                # units out, whose values would be dropped from the text, is refused until MATLAB's rule is known)
+                raise _err("A calendarDuration format without m, d and t ('%s') is not supported in Sagebrush yet."
+                           % fmt)
             _check_cal_format(fmt)
         f = fmt or self.format_()
-        return [_cal_text(r, f, "0mo" if r[0] and not r[1] and not r[2] else "0d") for r in self.a.tolist()]
+        # (a zero shows the unit the array's other values use, as the display does: 0mo among months alone)
+        return [_cal_text(r, f, self._zero()) for r in self.a.tolist()]
+
+    def _zero(self):
+        a = self.a
+        fin = np.isfinite(a).all(axis=1)
+        return "0mo" if bool(np.any(a[fin, 0] != 0)) and not np.any(a[fin, 1:] != 0) else "0d"
 
     def missing(self):
         return np.isnan(self.a).any(axis=1)
@@ -1879,6 +1903,8 @@ def split_(nargout, t, units=None, *rest):
         raise _err("Not enough input arguments.", "MATLAB:minrhs")
     if rest:
         raise _err("Too many input arguments.", "MATLAB:TooManyInputs")
+    if type(units) is Char and _m._dims(units)[0] > 1:
+        raise _err("The units must be a character vector, a cell array of character vectors or a string array.")
     if type(units) is Cell:
         names = [_m._text(u) for u in units.a]
     elif type(units) is StrArr:

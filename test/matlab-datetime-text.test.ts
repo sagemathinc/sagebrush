@@ -82,3 +82,25 @@ test("string of NaT or NaN and non-English locales are refused with a clear erro
     "Locale 'fr_FR' is not supported in Sagebrush: only English locales ('en_US', 'system').",
   ]);
 });
+
+test("text conversion follows the display's zero unit, the Format checks and named formats, and argument shapes", () => {
+  assert.deepEqual(lines([
+    "disp(string(calmonths(0:3))), c = cellstr(calmonths(0:3)); disp(c{1})",
+    "t = datetime(2024,2,29,13,14,15,123); disp(string(t,'defaultdate')), disp(string(t,'default'))",
+    "try, string(t,'ss.SSSSSSSSSS'), catch e, disp(e.message), end",
+    "try, string(datetime(2024,1,1),['yy';'MM']), catch e, disp(e.message), end",
+    "try, split(calmonths(15),['mon';'ths']), catch e, disp(e.message), end",
+    "try, string(datetime(2024,1,1),'yyyy','enough'), catch e, disp(e.message), end",
+    "disp(string(datetime(2024,1,1),'yyyy','en_GB'))",
+    "try, string(calmonths(15),'ym'), catch e, disp(e.message), end",
+  ].join("\n")), [
+    "\"0mo\"    \"1mo\"    \"2mo\"    \"3mo\"", "0mo",
+    "29-Feb-2024", "29-Feb-2024 13:14:15",
+    "The datetime format 'ss.SSSSSSSSSS' has more than nine digits of fractional seconds (S).",
+    "The format must be a character vector or a string scalar.",
+    "The units must be a character vector, a cell array of character vectors or a string array.",
+    "The locale must be 'system' or a locale code such as 'en_US'.",
+    "2024",
+    "A calendarDuration format without m, d and t ('ym') is not supported in Sagebrush yet.",
+  ]);
+});

@@ -50,13 +50,15 @@ text in the value's own format, exactly:
 ## Text out
 
 `string`, `char` and `cellstr` of the three classes give each element's text in the array's `Format`, or in a format
-given as the second argument (`[]` keeps the array's own). `char` makes one row per element in column order, and NaT
+given as the second argument (`[]` keeps the array's own). A datetime format is checked as the `Format` property is,
+with the named formats `'default'`, `'defaultdate'` and `'preserveinput'`. `char` makes one row per element in column order, and NaT
 and NaN show as the text `NaT` and `NaN`. Two cases are refused with a clear error:
 
 | case | MATLAB | Sagebrush |
 |---|---|---|
 | `string` of an array holding NaT or NaN | a `<missing>` string | refused: Sagebrush's string functions don't carry `<missing>` strings yet |
 | a third argument (locale) other than English | month and day names in that language | refused; `'en_…'` and `'system'` are accepted |
+| a calendarDuration format without `m`, `d` and `t` (`string(calmonths(15),'ym')`) | the conversion pages show `'ym'`, while the `Format` property requires `m`, `d` and `t` | refused until MATLAB's rule for the units left out is known |
 
 `split(t, units)` of a calendarDuration array returns one output per unit of `'years'`, `'quarters'`, `'months'`,
 `'weeks'`, `'days'` and `'time'`, given largest first. Months carry into the larger units asked for and days into

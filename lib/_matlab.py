@@ -5858,14 +5858,21 @@ def _value_texts(x, rest):
     is English only ('en_…' or 'system'), and [] stands for the format"""
     if len(rest) > 2:
         raise _err("Too many input arguments.", "MATLAB:TooManyInputs")
+    def row_text(v):
+        # (a character vector or a string scalar: a character matrix or a string array is not one)
+        return type(v) is Str or (type(v) is Char and _dims(v)[0] <= 1)
+
     fmt = None
     if rest and not (_isnumlike(rest[0]) and not _istext(rest[0]) and _numel(rest[0]) == 0):
-        if not _istext(rest[0]):
+        if not row_text(rest[0]):
             raise _err("The format must be a character vector or a string scalar.")
         fmt = _text(rest[0])
     if len(rest) == 2:
-        loc = _text(rest[1]) if _istext(rest[1]) else ""
-        if loc != "system" and not loc.lower().startswith("en"):
+        import re as _re
+        loc = _text(rest[1]) if row_text(rest[1]) else None
+        if loc is None or (loc != "system" and not _re.fullmatch(r"[a-z]{2}[_-][A-Z]{2}", loc)):
+            raise _err("The locale must be 'system' or a locale code such as 'en_US'.")
+        if loc != "system" and not loc.startswith("en"):
             raise _err("Locale '%s' is not supported in Sagebrush: only English locales ('en_US', 'system')." % loc)
     return x.texts(fmt)
 
