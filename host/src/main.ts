@@ -9,10 +9,12 @@
 //     its minimum version); with none, a turn says so and the pinned one is installed;
 //   - the agents' tools (tools/): an MCP server each agent starts, relaying to the host's loopback tool endpoint,
 //     where each conversation's own token says which conversation a call is from.
-// It prints a one-time pairing link in this terminal, and only here (never in a message): the person opens it in the
-// browser they want to pair.
+// Run in a terminal it prints a one-time pairing link there, and only there (never in a message): the person opens it in
+// the browser they want to pair. Under its service its output is a log, which others may be able to read: no link is made
+// then, and it names the command that makes one (sagebrush-host pair).
 //   sagebrush-host [run] [--dir <state folder>] [--name <host name>] [--work <agents' folder>] [--port <loopback port>]
 //                        [--origin <page origin>]... [--relay <wss url>] [--site <page url>] [--update-url <release url>]
+//   (without --port, the loopback port is the one this host's folder keeps: link/port.ts)
 //   (from source: bun host/src/cli.ts run ...; installing it as a service, and upgrades: release/service.ts)
 //   (a relay's sign-in token comes from the environment, SB_RELAY_TOKEN, or the file install keeps it in, never the
 //    command line; SB_CLAUDE and
@@ -20,7 +22,6 @@
 import { chmodSync, copyFileSync, existsSync, mkdirSync, readFileSync, realpathSync, renameSync, writeFileSync } from "node:fs";
 import { homedir, hostname } from "node:os";
 import { join, resolve, sep } from "node:path";
-import { parseArgs } from "node:util";
 import { accountChoice } from "./agents/accounts.ts";
 import { agentName, agentPrograms, MIN_VERSION, type AgentKind, type ProgramsOptions } from "./agents/programs.ts";
 import { Chats } from "./chats/chats.ts";
@@ -36,8 +37,12 @@ import { startTransport } from "./transport.ts";
 import { loadKeys } from "./link/keys.ts";
 import { startAdmin, type Admin } from "./release/admin.ts";
 import { builtInChannel, builtInKeys, type Channel } from "./release/key.ts";
+import { awayFrom, command, linkText, userName } from "./release/advice.ts";
+import { plain } from "./release/ask.ts";
+import { choosePort, keepPort, keptPort, portHelp, portTaken, portWhy } from "./link/port.ts";
+import { DEFAULT_ORIGINS, dirOf, runOptions, siteNotAllowed } from "./options.ts";
 import { readConfig, relayTokenFile } from "./release/service.ts";
-import { RESTART_CODE, Updater, markHealthy, readFailed, readNote, startupCheck } from "./release/upgrade.ts";
+import { RESTART_CODE, Updater, markHealthy, readFailed, readNote, startFailed, startupCheck, trialWaits } from "./release/upgrade.ts";
 import { VERSION } from "./release/version.ts";
 import { registerChatVerbs } from "./verbs/chat.ts";
 import { registerMemoryVerbs } from "./verbs/memory.ts";
@@ -57,7 +62,7 @@ import type { PiSpec } from "./agents/openmodel/pi.ts";
 import type { ModelEntry } from "./agents/openmodel/models.ts";
 import { registerModelVerbs } from "./verbs/models.ts";
 
-export const DEFAULT_ORIGINS = ["https://sagebrush.space", "https://dev.sagebrush.space"];
+export { DEFAULT_ORIGINS, dirOf };
 export const SYSTEM_TEXT = [
   "You are an agent on the person's own computer, run by Sagebrush's agent host. You work in their files, with their tools.",
   "When you need the person (a decision, something only they know, or to look at something), use the ask_person tool: it never waits, so ask, then finish your turn; their answer comes as their next message.",
@@ -77,8 +82,9 @@ export type HostOptions = {
   given?: Partial<Record<AgentKind, string>>;
   /** the MCP server's program (default: this runtime running tools/server.ts) */
   server?: ServerCommand;
-  /** upgrades (release/): the admin endpoint, and the updater when there's an update URL */
-  release?: { version: string; updateUrl?: string; keys: { active: string; recovery: string }; channel: Channel; service?: boolean; exit?: (code: number) => void; checkAfterMs?: number };
+  /** upgrades (release/): the admin endpoint, and the updater when there's an update URL (a function: asked at each
+   *  check, so a new address is used without a restart) */
+  release?: { version: string; updateUrl?: string | (() => string | undefined); keys: { active: string; recovery: string }; channel: Channel; service?: boolean; exit?: (code: number) => void; checkAfterMs?: number };
   /** open models (agents/openmodel/): strict mode (the person's per-host opt-in), the step cap, and for tests a
    *  stand-in OpenRouter or model */
   openModels?: { strict?: boolean; maxSteps?: number; openRouterBase?: string; spec?: (m: ModelEntry, web: () => boolean) => PiSpec };
@@ -180,6 +186,8 @@ export function startHost(o: HostOptions) {
   const endpoint = startToolEndpoint({ tools, known: (c) => !!chats?.get(c), log });
   // (upgrades: the updater downloads, the admin endpoint and host.upgrade install; host.status for the page)
   let updater: Updater | null = null, admin: Admin | null = null;
+  // (a pairing link: the pairing goes in the fragment, never the query)
+  const pairingLink = (t: ReturnType<typeof startTransport>) => { const p = t.pairing(); return { link: `${o.site.replace(/\/+$/, "")}/agents/#${p.query}`, code: p.code, expires: p.expires }; };
   let place: Place | null = null, files: ReturnType<typeof registerFsVerbs> | null = null;
   try {
     const verbs = new VerbTable(log);
@@ -240,9 +248,11 @@ export function startHost(o: HostOptions) {
     memory.onChange((note) => transport?.notify("memory.note", { note }));
     registerModelVerbs(verbs, { models, strict: hostStrict, log });
     if (o.release) {
-      const r = o.release, ch = chats;
-      if (r.updateUrl) updater = new Updater({ dir: o.dir, version: r.version, url: () => r.updateUrl, keys: r.keys, channel: r.channel, log, failed: () => readFailed(o.dir, log), onStatus: () => transport?.notify("host.status", admin?.status()) });
-      admin = startAdmin({ dir: o.dir, version: r.version, chats: ch, updater, service: r.service, exit: r.exit, log, onStatus: (s) => transport?.notify("host.status", s), beforeRestart: () => { transport?.stop(); ch.stopAll(); endpoint.stop(); } });
+      const r = o.release, ch = chats, from = r.updateUrl;
+      if (from) updater = new Updater({ dir: o.dir, version: r.version, url: typeof from === "function" ? from : () => from, keys: r.keys, channel: r.channel, log, failed: () => readFailed(o.dir, log), onStatus: () => transport?.notify("host.status", admin?.status()) });
+      admin = startAdmin({ dir: o.dir, version: r.version, chats: ch, updater, service: r.service, exit: r.exit, log, port: () => transport?.loopbackPort,
+        pair: () => { if (!transport) return null; const { link, expires } = pairingLink(transport); return { link, expires, relay: !!o.relay, port: transport.loopbackPort }; },
+        onStatus: (s) => transport?.notify("host.status", s), beforeRestart: () => { transport?.stop(); ch.stopAll(); endpoint.stop(); } });
       verbs.register({ name: "host.status", params: () => ({}), handler: () => admin!.status() });
       verbs.register({
         name: "host.upgrade",
@@ -271,75 +281,109 @@ export function startHost(o: HostOptions) {
   updater?.start(o.release?.checkAfterMs ?? 60_000);
   return {
     transport: t, chats: c, tools, endpoint, programs, accounts, admin, updater, memory, checker, messages: messages!, garden, models, place: place!, files: files!,
-    /** A one-time pairing link for this terminal only: the pairing goes in the fragment, never the query. */
-    pairingLink() { const p = t.pairing(); return { link: `${o.site.replace(/\/+$/, "")}/agents/#${p.query}`, code: p.code, expires: p.expires }; },
+    /** A one-time pairing link for this terminal only. */
+    pairingLink: () => pairingLink(t),
     stop() { garden.stop(); messages?.stop(); updater?.stop(); admin?.stop(); t.stop(); files?.stop(); c.stopAll(); endpoint.stop(); },
   };
 }
 
-const RUN_OPTIONS = {
-  dir: { type: "string" }, name: { type: "string" }, work: { type: "string" }, port: { type: "string" },
-  origin: { type: "string", multiple: true }, relay: { type: "string" }, site: { type: "string" }, "update-url": { type: "string" },
-  "open-models-strict": { type: "boolean" },
-} as const;
-
-/** The host's folder from its arguments (--dir D or --dir=D), read before anything else is: a new version that rejects
- *  its options must still count the start (and so be rolled back). */
-export function dirOf(argv: string[]): string {
-  let d: string | undefined;
-  for (let i = 0; i < argv.length; i++) {
-    if (argv[i] === "--dir" && i + 1 < argv.length) d = argv[++i];
-    else if (argv[i].startsWith("--dir=")) d = argv[i].slice(6);
-  }
-  return resolve(d ?? process.env.SB_HOST_DIR ?? join(homedir(), ".sagebrush-host"));
-}
+/** How often a host that waits for its port tries again, and says again that it waits. */
+const RETRY_MS = 3000, SAY_MS = 3_600_000;
 
 /** `sagebrush-host [run]`: the host in this terminal, or under its service (service.ts). Before anything else, a pending
  *  upgrade is counted (release/upgrade.ts startupCheck), and one that never came up healthy is rolled back. */
-export function runHost(argv: string[]) {
+export async function runHost(argv: string[]) {
   // (a pending upgrade counted first, before the options are even read: every failed start counts)
-  const service = !!process.env.SB_HOST_SERVICE;
-  const start = startupCheck(dirOf(argv), VERSION);
+  const service = !!process.env.SB_HOST_SERVICE, dir = dirOf(argv);
+  const start = startupCheck(dir, VERSION);
   if (start.action === "rolled-back") {
-    console.log(`[upgrade] ${start.to} didn't come up healthy: back to ${start.from}${service ? ", restarting" : " (start the host again)"}`);
+    console.log(`[upgrade] ${readNote(dir)?.text ?? `${start.to} didn't come up healthy: back to ${start.from}`}${service ? " (restarting)" : " (start the host again)"}`);
     process.exit(service ? RESTART_CODE : 1);
   }
   if (start.action === "trial") console.log(`[upgrade] ${VERSION}: start ${start.attempts} after the upgrade`);
   const v = (() => {
-    try { return parseArgs({ args: argv, options: RUN_OPTIONS }).values; }
-    catch (e: any) { console.error(`sagebrush-host: ${e?.message ?? e}`); process.exit(2); }
+    try { return runOptions(argv); }
+    catch (e: any) { startFailed(dir, VERSION, String(e?.message ?? e)); console.error(`sagebrush-host: ${e?.message ?? e}`); process.exit(2); }
   })();
-  const port = v.port === undefined ? 0 : Number(v.port);
-  if (!Number.isInteger(port) || port < 0 || port > 65535) { console.error("--port: a port number"); process.exit(2); }
-  if (v.relay && !/^wss?:\/\//.test(v.relay)) { console.error("--relay: a ws:// or wss:// URL"); process.exit(2); }
-  const dir = dirOf(argv);
-  let cfg: { update_url?: string } = {};
-  try { cfg = readConfig(dir); }
-  catch (e: any) { console.error(`[upgrade] ${e?.message ?? e}: running without it (no update URL from it)`); }
-  const updateUrl = v["update-url"] ?? process.env.SB_UPDATE_URL ?? (typeof cfg.update_url === "string" ? cfg.update_url : undefined);
+  let urlSaid = false;
+  // (read again at each check: an install with another --update-url needs no restart)
+  const updateUrl = () => {
+    if (v.updateUrl ?? process.env.SB_UPDATE_URL) return v.updateUrl ?? process.env.SB_UPDATE_URL;
+    try { const u = readConfig(dir).update_url; urlSaid = false; return u; }
+    catch (e: any) { if (!urlSaid) console.error(`[upgrade] ${e?.message ?? e}: running without it (no update URL from it)`); urlSaid = true; }
+  };
   // (the relay's sign-in token: the environment, else the file install keeps it in; never the command line)
   let token = process.env.SB_RELAY_TOKEN?.trim() || undefined;
   if (!token && existsSync(relayTokenFile(dir))) token = readFileSync(relayTokenFile(dir), "utf8").trim() || undefined;
-  const host = startHost({
+  const options: HostOptions = {
     dir,
     name: (v.name ?? hostname()).slice(0, 80),
-    work: resolve(v.work ?? homedir()),
-    port,
-    origins: v.origin?.length ? v.origin : DEFAULT_ORIGINS,
+    work: v.work,
+    origins: v.origins,
     relay: v.relay ? { url: v.relay, ...(token ? { token } : {}) } : undefined,
-    openModels: { strict: v["open-models-strict"] === true || process.env.SB_OPEN_MODELS_STRICT === "1" },
-    site: v.site ?? DEFAULT_ORIGINS[0],
+    openModels: { strict: v.strict || process.env.SB_OPEN_MODELS_STRICT === "1" },
+    site: v.site,
     given: { ...(process.env.SB_CLAUDE ? { claude: process.env.SB_CLAUDE } : {}), ...(process.env.SB_CODEX ? { codex: process.env.SB_CODEX } : {}) },
     release: { version: VERSION, updateUrl, keys: builtInKeys(), channel: builtInChannel(), service },
-  });
-  const p = host.pairingLink();
-  console.log(`Sagebrush agent host ${VERSION} "${host.transport.keys.id}" is running${host.transport.loopbackPort ? ` (loopback port ${host.transport.loopbackPort})` : ""}.`);
-  console.log(`To pair a browser, open this link in it (it works once, for 5 minutes; never send it to anyone):\n  ${p.link}`);
-  if (markHealthy(dir, VERSION)) console.log(`[upgrade] ${readNote(dir)?.text}`);
-  const stop = () => { host.stop(); process.exit(0); };
+  };
+  const other = siteNotAllowed(v);
+  if (other) console.error(`[loopback] ${other} (--site) isn't one of the pages that may connect over loopback (${v.origins.join(" ")}): over loopback its page is refused. To allow it, give --origin=${other} too`);
+
+  // (the port given, else the one kept, else, at the first start, one chosen now: link/port.ts. It's kept before any link
+  //  names it: a host that couldn't would be on another port at its next start)
+  type Blocked = { why: string; help?: string; port?: number };
+  const ready = (): Blocked | { port: number } => {
+    let kept: number | null = null;
+    try { kept = keptPort(dir); }
+    catch (e: any) { if (v.port === null) return { why: `the port this host keeps can't be read: ${e?.message ?? e}`, help: portHelp(dir, 0, "") }; }
+    try {
+      const port = v.port ?? kept ?? choosePort(), code = port ? portTaken(port) : null;
+      if (code) return { why: portWhy(dir, port, code), help: portHelp(dir, port, code), port };
+      if (port && port !== kept) try { keepPort(dir, port); } catch (e: any) { return { why: `couldn't keep the loopback port: ${e?.message ?? e}` }; }
+      return { port };
+    } catch (e: any) { return { why: String(e?.message ?? e) }; }
+  };
+  let host: ReturnType<typeof startHost> | null = null, waits: { why: string; said: number; admin: Admin } | null = null;
+  const stop = () => { waits?.admin.stop(); host?.stop(); process.exit(0); };
   process.on("SIGINT", stop);
   process.on("SIGTERM", stop);
+  while (!host) {
+    let r = ready();
+    if (!("why" in r)) {
+      waits?.admin.stop();
+      if (waits) { trialWaits(dir, VERSION, false); console.log("The host can start now."); waits = null; }
+      try { host = startHost({ ...options, port: r.port }); break; }
+      catch (e: any) {
+        // (taken in the moment between: wait for it again)
+        if (e?.code !== "EADDRINUSE") { startFailed(dir, VERSION, String(e?.message ?? e)); throw e; }
+        r = { why: portWhy(dir, r.port, e.code), help: portHelp(dir, r.port, e.code), port: r.port };
+      }
+    }
+    const b = r as Blocked;
+    if (!service) {
+      startFailed(dir, VERSION, b.why);
+      console.error(`sagebrush-host: ${b.why}: not started.${b.help ? `\n${b.help}` : ""}`);
+      process.exit(1);
+    }
+    // (under the service: nothing here is the version's fault, or gets better by starting again. The host waits, its start
+    //  not counted against a new version, says so once and then once an hour, and can be asked to restart: admin.ts)
+    if (!waits || waits.why !== b.why) {
+      if (!waits) trialWaits(dir, VERSION, true);
+      waits?.admin.stop();
+      console.error(`sagebrush-host: ${b.why}: not started yet. It tries again every few seconds, and starts by itself once it can.${b.help ? `\n${b.help}` : ""}`);
+      waits = { why: b.why, said: Date.now(), admin: startAdmin({ dir, version: VERSION, updater: null, service, waiting: { why: plain(b.why), port: b.port }, chats: { busy: () => 0, interruptAll() {}, paused: null }, log: (s) => console.log(s) }) };
+    } else if (Date.now() - waits.said > SAY_MS) { waits.said = Date.now(); console.error(`sagebrush-host: still not started: ${b.why}`); }
+    await new Promise((ok) => setTimeout(ok, RETRY_MS));
+  }
+  const port = host.transport.loopbackPort;
+  console.log(`Sagebrush agent host ${VERSION} "${host.transport.keys.id}" is running${port ? ` (loopback port ${port})` : ""}.`);
+  if (service) console.log(`For a link that pairs a browser with it:\n  ${command(dir, "pair")}`);
+  else {
+    console.log(linkText({ link: host.pairingLink().link, relay: !!options.relay, port }, { dir, away: awayFrom(), user: userName() }));
+    console.log(`For another link (each new one ends the one before):\n  ${command(dir, "pair")}`);
+  }
+  if (markHealthy(dir, VERSION)) console.log(`[upgrade] ${readNote(dir)?.text}`);
   return host;
 }
 
-if (import.meta.main) runHost(process.argv.slice(2));
+if (import.meta.main) void runHost(process.argv.slice(2));

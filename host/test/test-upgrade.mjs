@@ -5,16 +5,18 @@
 //   bun host/test/test-upgrade.mjs
 // ci: checks.1 order=66 runner=bun
 import { generateKeyPairSync, createHash } from "node:crypto";
-import { chmodSync, existsSync, mkdirSync, readFileSync, readlinkSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, readlinkSync, utimesSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { startAdmin } from "../src/release/admin.ts";
+import { adminCall, checkDone, checkStatus, makePrivateFolder, oldHost, socketFolders } from "../src/release/ask.ts";
 import { PRODUCTION, PROTOTYPE_KEY, builtInChannel, builtInKeys } from "../src/release/key.ts";
+import { startFailed, trialWaits } from "../src/release/upgrade.ts";
 import {
   Drain, FORMAT, KEYS_FORMAT, MAX_ATTEMPTS, acceptStatement, acceptedKeys, savedStatement, verifyKeyStatement, RESTART_CODE, Updater, compareVersions, downloadVerified, exeOf, installedVersions, isInstalled, layout,
   linkVersion, markHealthy, platformKey, readFailed, readNote, readPending, signManifest, startupCheck, switchTo, verifyManifest, writePending,
 } from "../src/release/upgrade.ts";
 import { upgradeCli } from "../src/release/service.ts";
-import { check, tempHome, until } from "./kit.mjs";
+import { check, freePort, tempHome, until } from "./kit.mjs";
 
 const { ok, done } = check("upgrade");
 const keys = () => {
@@ -267,19 +269,23 @@ const ready = { ready: "0.1.3", snapshot: () => ({ version: "0.1.2", status: "re
 const exits = [];
 const call = async (adm, path, body, auth) => {
   const a = JSON.parse(readFileSync(layout(A).admin, "utf8"));
-  const res = await fetch(`http://127.0.0.1:${a.port}/admin/${path}`, { method: "POST", headers: { authorization: auth ?? `Bearer ${a.token}` }, body: JSON.stringify(body ?? {}) });
+  const res = await fetch(`http://host/admin/${path}`, { unix: a.socket, method: "POST", headers: { authorization: auth ?? `Bearer ${a.token}` }, body: JSON.stringify(body ?? {}) });
   return { status: res.status, json: res.ok ? await res.json() : null };
 };
 let adm = startAdmin({ dir: A, version: "0.1.2", chats, updater: ready, service: false, exit: (c) => exits.push(c) });
 const af = layout(A).admin;
 ok(existsSync(af) && (Bun.file(af).size > 0) && ((await import("node:fs")).statSync(af).mode & 0o077) === 0, "the admin endpoint's address and token are in a file only this user can read");
+{
+  const { statSync } = await import("node:fs"), j = JSON.parse(readFileSync(af, "utf8")), st = statSync(j.socket);
+  ok(st.isSocket() && (st.mode & 0o777) === 0o600 && j.socket.startsWith(join(A, "state", "admin-")) && (statSync(join(A, "state")).mode & 0o077) === 0 && j.port === undefined, "…and it's a socket of this user's in the host's private state folder, never a TCP port", j);
+}
 ok((await call(adm, "status", {}, "Bearer wrong")).status === 403 && (await call(adm, "status", {}, "")).status === 403, "no token, or a wrong one: refused");
 let a = await call(adm, "status");
 ok(a.status === 200 && a.json.version === "0.1.2" && a.json.ready === "0.1.3" && a.json.service === false, "status: the version, what's ready, whether under a service", a.json);
 a = await call(adm, "upgrade", { when: "idle" });
 ok(a.json.ok === false && /service/.test(a.json.error) && chats.paused === null, "not under a service: an upgrade is refused (nothing would start the host again)", a.json);
 adm.stop();
-ok(!existsSync(af), "stopping removes the admin file");
+ok(!existsSync(af) && !readdirSync(join(A, "state")).some((n) => n.endsWith(".sock")), "stopping removes the admin file and the socket");
 adm = startAdmin({ dir: A, version: "0.1.2", chats, updater: ready, service: true, exit: (c) => exits.push(c) });
 a = await call(adm, "upgrade", { when: "idle" });
 ok(a.json.ok && a.json.to === "0.1.3" && a.json.waiting === 1 && /restarting/.test(chats.paused), "under a service: the upgrade starts, waits for the running turn, and takes no new messages", a.json);
@@ -296,6 +302,7 @@ a = await call(adm, "upgrade", { when: "now" });
 await until(() => exits.length > 0, 5000);
 ok(exits[0] === RESTART_CODE && chats.interrupted === 1, "now: the running turn is interrupted, and the host exits 75 for its service", exits);
 ok(linkVersion(layout(A).current) === "0.1.3" && linkVersion(layout(A).previous) === "0.1.2", "current is switched before the exit");
+ok(!existsSync(af), "the admin file is gone before the exit: nothing names a host that isn't there");
 const p = readPending(A);
 ok(p && p.from === "0.1.2" && p.to === "0.1.3" && p.attempts === 0, "the pending upgrade is recorded, for the new version's health check", p);
 adm.stop();
@@ -303,12 +310,40 @@ adm = startAdmin({ dir: A, version: "0.1.3", chats: { ...chats, n: 0, paused: nu
 a = await call(adm, "upgrade", { rollback: true, when: "idle" });
 await until(() => exits.length > 1, 5000);
 ok(a.json.ok && a.json.to === "0.1.2" && exits[1] === RESTART_CODE && linkVersion(layout(A).current) === "0.1.2", "a rollback goes to previous the same way", a.json);
-a = await call(adm, "upgrade", {});
 adm.stop();
 adm = startAdmin({ dir: A, version: "0.1.2", chats, updater: null, service: true, exit: () => {} });
 a = await call(adm, "upgrade", {});
 ok(a.json.ok === false && /no new version/.test(a.json.error), "nothing downloaded: nothing to upgrade to", a.json);
 adm.stop();
+// (a pairing link, and an install's restart, through the same endpoint)
+let made = 0;
+chats.n = 0; chats.paused = null;
+adm = startAdmin({ dir: A, version: "0.1.2", chats, updater: null, service: true, exit: (c) => exits.push(c), pair: () => (made++ ? { link: `L${made}`, expires: 1, relay: false, port: 5 } : null) });
+ok((await call(adm, "pair", {}, "Bearer wrong")).status === 403 && made === 0, "pair without the token: refused, no link made");
+ok((await call(adm, "pair")).status === 503, "pair before the host is up: no link");
+a = await call(adm, "pair");
+ok(a.json?.link === "L2" && a.json.port === 5, "pair: the new link, and what it goes through", a.json);
+a = await call(adm, "restart", { to: "0.9.9" });
+const a2 = await call(adm, "restart", {});
+ok(a.json.ok === false && a2.json.ok === false && chats.paused === null, "restart into a version that isn't there, or none: refused", [a.json, a2.json]);
+chats.n = 1;
+a = await call(adm, "restart", { to: "0.1.3" });
+ok(a.json.ok && a.json.waiting === 1 && (await call(adm, "status")).json.turns === 1 && /restarting/.test(chats.paused), "restart into the version installed waits for the running turn, as an upgrade does", a.json);
+a = await call(adm, "restart", { to: "0.1.2" });
+ok(a.json.ok === false && /0\.1\.3 is under way/.test(a.json.error), "…and isn't turned into a restart into another", a.json);
+const e0 = exits.length;
+chats.n = 0;
+await until(() => exits.length > e0, 5000);
+ok(exits.at(-1) === RESTART_CODE && linkVersion(layout(A).current) === "0.1.3" && readPending(A)?.to === "0.1.3", "once it ends: switched, with the upgrade's health check pending", readPending(A));
+adm.stop();
+chats.paused = null;
+startupCheck(A, "0.1.2"); // (the pending record cleared)
+adm = startAdmin({ dir: A, version: "0.1.3", chats, updater: null, service: true, exit: (c) => exits.push(c) });
+a = await call(adm, "restart", { to: "0.1.3" });
+await until(() => exits.length > e0 + 1, 5000);
+ok(a.json.ok && exits.length === e0 + 2 && !readPending(A) && linkVersion(layout(A).previous) === "0.1.2", "the same version again (new options): restarted, with no upgrade pending and bin/previous as it was");
+adm.stop();
+chats.paused = null;
 
 // ---- review round 1: what an upgrade under way, a failed release, and a second host may not break
 {
@@ -408,21 +443,36 @@ adm.stop();
   ok(existsSync(exeOf(H, "0.1.2")) && readFileSync(exeOf(H, "0.1.2"), "utf8") === "#!/bin/sh\necho original\n" && !st3.ready && /not replaced/.test(st3.status), "bin/previous's executable isn't replaced by other bytes under its number (nor deleted when the download fails), and isn't offered", st3);
 
   // (12) a second host on the same folder leaves the first's admin file alone; a host removes only its own
-  const S = host("two");
-  const sleeper = Bun.spawn(["sleep", "30"]);
+  const S = host("two"), theirSock = join(S, "state", "admin-0000aaaa.sock");
   mkdirSync(join(S, "state"), { recursive: true, mode: 0o700 });
-  const theirs = JSON.stringify({ port: 1, token: "theirs", pid: sleeper.pid }) + "\n";
+  const sleeper = Bun.spawn([process.execPath, "-e", `Bun.serve({ unix: ${JSON.stringify(theirSock)}, fetch: () => new Response("x") }); setInterval(() => {}, 1000)`]);
+  await until(() => existsSync(theirSock), 5000);
+  const theirs = JSON.stringify({ socket: theirSock, token: "theirs", pid: sleeper.pid }) + "\n";
   writeFileSync(layout(S).admin, theirs, { mode: 0o600 });
   const logs2 = [];
   ad = startAdmin({ dir: S, version: "0.1.1", chats: busyChats(), updater: null, service: true, exit: () => {}, log: (l) => logs2.push(l) });
+  await until(() => logs2.length, 5000);
   ok(readFileSync(layout(S).admin, "utf8") === theirs && !ad.reachable && logs2.some((l) => /another host/.test(l)), "a second host on a folder whose host is alive doesn't take over its admin file, and says so", logs2);
   ad.stop();
   ok(existsSync(layout(S).admin) && readFileSync(layout(S).admin, "utf8") === theirs, "…and stopping it leaves the other's file");
+  // (a file from before this computer started, left by a power cut: whatever has that pid now isn't the host)
+  utimesSync(layout(S).admin, new Date(0), new Date(0));
+  ad = startAdmin({ dir: S, version: "0.1.1", chats: busyChats(), updater: null, service: true, exit: () => {} });
+  ok(ad.reachable, "an admin file from before the last boot is taken over, though its pid is some program's");
+  ad.stop();
+  // (a killed host's file, its pid some other program's since: in a container started again, say)
+  for (const at of [{ socket: join(S, "state", "admin-0000bbbb.sock") }, { port: await freePort() }]) {
+    writeFileSync(layout(S).admin, JSON.stringify({ ...at, token: "theirs", pid: sleeper.pid }) + "\n", { mode: 0o600 });
+    ad = startAdmin({ dir: S, version: "0.1.1", chats: busyChats(), updater: null, service: true, exit: () => {} });
+    ok(await until(() => ad.reachable, 5000) && (await adminCall(S, "status"))?.pid === process.pid, `a killed host's admin file (its ${Object.keys(at)[0]}), its pid another program's by now: taken over, since nothing listens there`);
+    ad.stop();
+  }
+  writeFileSync(layout(S).admin, theirs, { mode: 0o600 });
   sleeper.kill();
   await sleeper.exited;
   ad = startAdmin({ dir: S, version: "0.1.1", chats: busyChats(), updater: null, service: true, exit: () => {} });
   ok(ad.reachable, "a dead host's admin file is taken over");
-  writeFileSync(layout(S).admin, JSON.stringify({ port: 1, token: "newer", pid: process.pid }) + "\n", { mode: 0o600 });
+  writeFileSync(layout(S).admin, JSON.stringify({ socket: "/nowhere/y.sock", token: "newer", pid: process.pid }) + "\n", { mode: 0o600 });
   ad.stop();
   ok(existsSync(layout(S).admin), "a host stopping removes the admin file only if it's still its own");
 
@@ -455,6 +505,98 @@ adm.stop();
   ad.stop();
   blocked = new Set();
   srv2.stop(true);
+
+  // (why a start failed is in the note of the rollback, and how to install it anyway; a start that only waited for its
+  //  port isn't counted)
+  H = host("why");
+  mkdirSync(join(H, "versions", "0.1.2"), { recursive: true }); writeFileSync(exeOf(H, "0.1.2"), "#!/bin/sh\n", { mode: 0o755 });
+  switchTo(H, "0.1.2"); writePending(H, { from: "0.1.1", to: "0.1.2", attempts: 0, at: Date.now() });
+  for (let i = 0; i < 5; i++) { startupCheck(H, "0.1.2"); trialWaits(H, "0.1.2", true); }
+  ok(readPending(H)?.attempts === 0 && linkVersion(layout(H).current) === "0.1.2", "starts that wait for something outside the version aren't counted against it", readPending(H));
+  trialWaits(H, "0.1.2", false);
+  ok(readPending(H)?.attempts === 1, "…and one that goes on is");
+  startupCheck(H, "0.1.2"); startFailed(H, "0.1.2", "the disk is\n full");
+  ok(startupCheck(H, "0.1.2").action === "rolled-back" && /failed: the disk is full; rolled back to 0\.1\.1/.test(readNote(H).text) && /install\.sh again installs it anyway/.test(readNote(H).text), "a rollback's note says why the last start failed, and that install.sh installs that version anyway", readNote(H));
+}
+
+// ---- asking the host: what the command line trusts, and what it does with an answer (ask.ts)
+{
+  const { statSync, symlinkSync } = await import("node:fs");
+  const chat = { busy: () => 0, interruptAll() {}, paused: null };
+  const KEY = "A".repeat(43), CODE = "A".repeat(26), link = `https://s.example/agents/#pair=${CODE}&host=h1&key=${KEY}&port=5000`;
+  const D = join(tempHome("sbask-"), "h");
+  let p = { link, expires: 1, relay: false, port: 5000 };
+  const ad = startAdmin({ dir: D, version: "0.1.1", chats: chat, updater: null, service: true, port: () => 5000, pair: () => p, exit: () => {} });
+  ok((await adminCall(D, "status"))?.port === 5000 && (await adminCall(D, "pair"))?.link === link, "asked: the status with its port, and a link");
+  const esc = "\x1b]0;x\x07";
+  for (const [what, x] of [["a port that's an option", { port: "-oProxyCommand=touch /tmp/x" }], ["a port out of range", { port: 70000 }], ["a port out of range, in the link too", { port: 70000, link: link.replace("port=5000", "port=70000") }], ["a port that isn't the link's", { port: 5001 }], ["a link with an escape code", { link: link + esc }], ["a link with a line break", { link: link + "\nssh" }], ["a link to run", { link: "javascript:alert(1)" }], ["a link with a name before the site", { link: link.replace("s.example", "s.example@evil.example") }], ["a link of another shape", { link: "https://s.example/" }]]) {
+    p = { link, expires: 1, relay: false, port: 5000, ...x };
+    ok((await adminCall(D, "pair")) === null, `an answer with ${what}: not taken`);
+  }
+  const st = { version: "0.1.1", dir: "/d", pid: 5, service: true, installed: true, status: "x", started: 1, turns: 0 };
+  const no = (f, x) => { try { f(x); return false; } catch { return true; } };
+  ok(no(checkStatus, { ...st, pid: "999" }) && no(checkStatus, { ...st, version: "0.1.1" + esc }) && no(checkStatus, { ...st, turns: -1 }) && no(checkStatus, { ...st, port: "-oProxyCommand=x" }) && no(checkStatus, { ...st, port: 0 }) && no(checkStatus, { ...st, draining: { to: "x", waiting: 0 } }) && no(checkDone, { ok: true, to: "$(x)" }) && no(checkStatus, []), "a status or a restart's answer with a field that can't be one: not taken");
+  const s1 = checkStatus({ ...st, status: `up${esc} to\ndate`, note: { text: "a\u202eb" } });
+  ok(!/[\p{Cc}\p{Cf}]/u.test(JSON.stringify(s1)) && /^up/.test(s1.status) && checkDone({ ok: false, error: `no${esc}` }).error.startsWith("no") && !/\x1b/.test(checkDone({ ok: false, error: `no${esc}` }).error), "texts in an answer: no control characters are left in them", s1);
+  // (what the file and the socket must be)
+  const file = layout(D).admin, was = readFileSync(file, "utf8"), j = JSON.parse(was);
+  chmodSync(file, 0o644);
+  const open = await adminCall(D, "status");
+  chmodSync(file, 0o600); chmodSync(join(D, "state"), 0o755);
+  const folder = await adminCall(D, "status");
+  chmodSync(join(D, "state"), 0o700);
+  ok(open === null && folder === null && (await adminCall(D, "status")) !== null, "an admin file others can read, or a socket in a folder others can enter: not used");
+  const via = join(D, "..", "via");
+  symlinkSync(join(D, "state"), via);
+  writeFileSync(file, JSON.stringify({ ...j, socket: join(via, j.socket.split("/").at(-1)) }), { mode: 0o600 });
+  ok((await adminCall(D, "status")) === null, "a socket in a folder that's a symlink: not used");
+  // (a host from before the socket: a TCP port in the file. It's never sent anything)
+  let asked = 0;
+  const tcp = Bun.serve({ hostname: "127.0.0.1", port: 0, fetch: () => { asked++; return Response.json(st); } });
+  const child = Bun.spawn(["sleep", "30"]);
+  writeFileSync(file, JSON.stringify({ port: tcp.port, token: "t", pid: child.pid }), { mode: 0o600 });
+  ok((await adminCall(D, "status")) === null && (await adminCall(D, "pair")) === null && oldHost(D)?.pid === child.pid && asked === 0, "a host from before the socket: known from this user's own file alone, and never asked", { old: oldHost(D), asked });
+  child.kill(); await child.exited;
+  ok(oldHost(D) === null, "…and once its process is gone, there's none");
+  tcp.stop(true);
+  writeFileSync(file, was, { mode: 0o600 });
+  ad.stop();
+  // (a path too long for a socket: the user's private run folder, or their home; never TCP)
+  const base = tempHome("sblong-"), long = join(base, "x".repeat(120), "h"), run = join(base, "run"), home = join(base, "home");
+  mkdirSync(run, { mode: 0o700 }); mkdirSync(home);
+  ok(socketFolders(long, { XDG_RUNTIME_DIR: run }, home).join() === [join(long, "state"), join(run, "sagebrush-host"), join(home, ".sagebrush-host-run")].join(), "where a host's socket may go");
+  chmodSync(run, 0o755);
+  ok(!socketFolders(long, { XDG_RUNTIME_DIR: run }, home).some((f) => f.startsWith(run)) && !socketFolders(long, { XDG_RUNTIME_DIR: "/etc" }, home).includes("/etc/sagebrush-host"), "…never under a run folder that isn't this user's alone");
+  const inHome = join(home, ".sagebrush-host-run");
+  let L = startAdmin({ dir: long, version: "0.1.1", chats: chat, updater: null, service: true, exit: () => {}, folders: [join(long, "state"), inHome] });
+  ok(L.socket?.startsWith(inHome + "/") && (statSync(inHome).mode & 0o777) === 0o700 && (await adminCall(long, "status"))?.pid === process.pid, "a folder whose path is too long for a socket: it goes in the next, and the command line finds it", L.socket);
+  L.stop();
+  ok(!existsSync(inHome), "…which goes with the last socket in it");
+  mkdirSync(join(base, "theirs"), { mode: 0o755 }); symlinkSync(join(base, "theirs"), inHome);
+  chmodSync(join(base, "theirs"), 0o755);
+  ok(makePrivateFolder(inHome) === false && (statSync(join(base, "theirs")).mode & 0o777) === 0o755, "a run folder that's a symlink: refused, and the folder it leads to keeps its mode");
+  const theirMode = statSync(join(base, "theirs")).mode;
+  const said = [];
+  L = startAdmin({ dir: long, version: "0.1.1", chats: chat, updater: null, service: true, exit: () => {}, folders: [join(long, "state"), inHome], log: (x) => said.push(x) });
+  ok(L.socket === null && !L.reachable && statSync(join(base, "theirs")).mode === theirMode && !existsSync(layout(long).admin) && said.some((x) => /no place for this host's own socket/.test(x)), "a run folder that's a symlink isn't used: no endpoint at all then, said, never a TCP one", said);
+  L.stop();
+  // (a socket left by a host that was killed goes at the next start; one in use stays)
+  const D3 = join(tempHome("sbstale-"), "h"), sock = join(D3, "state", "admin-0123abcd.sock");
+  mkdirSync(join(D3, "state"), { recursive: true, mode: 0o700 });
+  const dead = Bun.spawn([process.execPath, "-e", `Bun.serve({ unix: ${JSON.stringify(sock)}, fetch: () => new Response("x") }); console.log("up"); setInterval(() => {}, 1000)`], { stdout: "pipe" });
+  await until(() => existsSync(sock), 5000);
+  let S3 = startAdmin({ dir: D3, version: "0.1.1", chats: chat, updater: null, service: true, exit: () => {} });
+  await new Promise((r) => setTimeout(r, 200));
+  const stays = existsSync(sock);
+  S3.stop(); dead.kill("SIGKILL"); await dead.exited;
+  const left = existsSync(sock);
+  S3 = startAdmin({ dir: D3, version: "0.1.1", chats: chat, updater: null, service: true, exit: () => {} });
+  ok(stays && left && await until(() => !existsSync(sock), 5000) && (await adminCall(D3, "status")) !== null, "a socket a killed host left is removed at the next start; another that's in use isn't");
+  S3.stop();
+  // (a host that waits for its port can be asked to restart)
+  const W = startAdmin({ dir: D3, version: "0.1.1", chats: chat, updater: null, service: true, exit: () => {}, waiting: { why: "port 5 is taken", port: 5 } });
+  ok((await adminCall(D3, "status"))?.waiting?.port === 5 && (await adminCall(D3, "pair")) === null, "a host that isn't up says what it waits for, and gives no link");
+  W.stop();
 }
 
 done();

@@ -1,16 +1,19 @@
 // A release, end to end, with real executables (host/build.ts, this computer's platform, trusting a test key): adopt
 // 0.1.1 into a host folder; run it under a stand-in service (restart on exit, SB_HOST_SERVICE=1, as the units and the
 // Docker entrypoint do); publish 0.1.2 with a signed manifest; `sagebrush-host upgrade --check` downloads it, `upgrade
-// --now` restarts into it and the new version marks itself healthy; `rollback` goes back to 0.1.1.
+// --now` restarts into it and the new version marks itself healthy; `rollback` goes back to 0.1.1. Then install,
+// uninstall and pair as a person runs them, over a host already running too, systemd's part played by stand-ins.
 //   bun host/test/test-release-e2e.mjs
 // ci: checks.1 order=70 runner=bun
 import { generateKeyPairSync, createHash } from "node:crypto";
-import { existsSync, mkdirSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
+import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { buildHost } from "../build.ts";
 import { FORMAT, exeOf, linkVersion, layout, platformKey, readFailed, readNote, readPending, signManifest, switchTo, writePending } from "../src/release/upgrade.ts";
+import { adminCall } from "../src/release/ask.ts";
 import { serviceOwner, unitPath } from "../src/release/service.ts";
-import { check, spawnTracked, tempHome, until } from "./kit.mjs";
+import { newDevice, pairedClient } from "./client.mjs";
+import { badCommands, check, freePort, spawnTracked, tempHome, until } from "./kit.mjs";
 
 const { ok, done } = check("release-e2e");
 const { privateKey, publicKey } = generateKeyPairSync("ed25519");
@@ -21,8 +24,11 @@ const home = tempHome("sbrel-"), out = join(home, "build"), dir = join(home, "ho
 const keys = { active: testKey, recovery };
 const [v1] = buildHost({ version: "0.1.1", out: join(out, "1"), targets: [platformKey()], keys });
 const [v2] = buildHost({ version: "0.1.2", out: join(out, "2"), targets: [platformKey()], keys });
-const exec = async (bin, args, env = {}, cwd = undefined) => {
-  const p = Bun.spawn([bin, ...args], { cwd, env: { HOME: home, PATH: process.env.PATH, ...env }, stdout: "pipe", stderr: "pipe" });
+const linkOf = (out) => { const l = /https:\/\/\S+\/agents\/#\S+/g; return [...out.matchAll(l)].at(-1)?.[0]; };
+let basePath = process.env.PATH;
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const exec = async (bin, args, env = {}, cwd = undefined, input = undefined) => {
+  const p = Bun.spawn([bin, ...args], { cwd, stdin: input === undefined ? "ignore" : Buffer.from(input), env: { HOME: home, PATH: basePath, ...env }, stdout: "pipe", stderr: "pipe" });
   const [o, e, code] = await Promise.all([new Response(p.stdout).text(), new Response(p.stderr).text(), p.exited]);
   return { code, out: o + e };
 };
@@ -55,7 +61,9 @@ start();
 const status = async () => (await exec(layout(dir).current, ["upgrade", "--status", "--dir", dir])).out;
 await until(async () => /0\.1\.1 on/.test(await status()), 15000, 200);
 ok(/sagebrush-host 0\.1\.1 on .*under its service/.test(await status()), "0.1.1 is running under the service", await status());
-ok(/agents\/#pair=/.test(starts[0].text), "it printed its pairing link, the pairing in the fragment", starts[0].text.slice(0, 300));
+ok(/is running/.test(starts[0].text) && !/#pair=/.test(starts[0].text) && starts[0].text.includes(`\n  ${layout(dir).current} pair --dir ${dir}\n`), "it says it runs, and how to get a pairing link: none is in the log", starts[0].text.slice(0, 300));
+r = await exec(layout(dir).current, ["pair"]);
+ok(r.code === 0 && linkOf(r.out), "pair prints one (the folder's own executable needs no --dir)", r.out);
 r = await exec(layout(dir).current, ["upgrade", "--check", "--dir", dir]);
 ok(/ready 0\.1\.2/.test(r.out) && existsSync(exeOf(dir, "0.1.2")), "upgrade --check: the signed 0.1.2 is downloaded and ready", r.out);
 ok(linkVersion(layout(dir).current) === "0.1.1", "and nothing is installed yet");
@@ -88,14 +96,17 @@ ok(linkVersion(layout(dir).current) === "0.1.1" && readFailed(dir).includes("0.1
 
 // ---- install and uninstall (systemd --user; no service started: --no-start, and a stand-in systemctl)
 if (process.platform === "linux") {
-  const caller = join(home, "caller"), dirI = join(home, "inst"), unit = unitPath("sagebrush-host", home);
-  mkdirSync(caller, { recursive: true });
+  const caller = join(home, "caller"), dirI = join(home, "inst"), unit = unitPath("sagebrush-host", home), stubs = join(home, "stubs");
+  mkdirSync(caller, { recursive: true }); mkdirSync(stubs, { recursive: true });
+  writeFileSync(join(stubs, "systemctl"), "#!/bin/sh\nexit 1\n", { mode: 0o755 });
+  writeFileSync(join(stubs, "loginctl"), "#!/bin/sh\necho no\n", { mode: 0o755 });
+  basePath = `${stubs}:${process.env.PATH}`;
   r = await exec(v1, ["install", "--no-start", "--dir", "inst", "--work", "./project"], {}, home);
   const cfgOf = (d) => JSON.parse(readFileSync(join(d, "config.json"), "utf8"));
   ok(r.code === 0 && existsSync(unit) && serviceOwner(readFileSync(unit, "utf8")) === dirI, "install: the unit is written for its host folder (a relative --dir from where it ran)", r.out);
   r = await exec(v1, ["install", "--no-start", "--dir", dirI, "--work", "./project"], { SB_CALLER_CWD: caller }, home);
   const args = cfgOf(dirI).data?.service?.args ?? [];
-  ok(r.code === 0 && args.includes("--work") && args[args.indexOf("--work") + 1] === join(caller, "project"), "a relative --work is from the caller's folder (SB_CALLER_CWD), made absolute for the service", { args, out: r.out });
+  ok(r.code === 0 && args.includes(`--work=${join(caller, "project")}`), "a relative --work is from the caller's folder (SB_CALLER_CWD), made absolute for the service", { args, out: r.out });
   // (a unit this installer didn't write, or another host's: refused, nothing changed)
   const foreign = join(home, ".config", "systemd", "user", "other.service"), theirs = "[Unit]\nDescription=someone else's\n[Service]\nExecStart=/usr/bin/true\n";
   writeFileSync(foreign, theirs);
@@ -116,8 +127,6 @@ if (process.platform === "linux") {
   // (uninstall: only a host installed from that folder; a service that won't stop is left installed)
   r = await exec(v1, ["uninstall", "--dir", join(home, "nowhere")]);
   ok(r.code !== 0 && existsSync(unit), "uninstall from a folder with no host installed: refused, the default host's unit untouched", r.out);
-  const stubs = join(home, "stubs");
-  mkdirSync(stubs, { recursive: true });
   writeFileSync(join(stubs, "systemctl"), "#!/bin/sh\necho 'Failed to connect to bus' >&2\nexit 1\n", { mode: 0o755 });
   r = await exec(v1, ["uninstall", "--dir", dirI], { PATH: `${stubs}:${process.env.PATH}` });
   ok(r.code !== 0 && /didn't stop/.test(r.out) && existsSync(unit) && cfgOf(dirI).data?.service, "uninstall when the service won't stop: nothing removed, it says how to go on", r.out);
@@ -128,6 +137,45 @@ if (process.platform === "linux") {
   // (one service per host folder: a second name while the first is installed would strand the first)
   r = await exec(v1, ["install", "--no-start", "--dir", dirI, "--name", "second"], { PATH: `${stubs}:${process.env.PATH}` });
   ok(r.code !== 0 && /already installed as the service sagebrush-host/.test(r.out) && !existsSync(unitPath("second", home)) && cfgOf(dirI).data?.service?.name === "sagebrush-host", "install of the same folder under a second name: refused, the first service and its record kept", r.out);
+  // (a second host's own executable, without --dir: its own host, never the usual one)
+  const dirM = join(home, "mine"), unitM = unitPath("mine", home);
+  r = await exec(v1, ["install", "--no-start", "--dir", dirM, "--name", "mine"], { PATH: `${stubs}:${process.env.PATH}` });
+  r = await exec(layout(dirM).current, ["uninstall"], { PATH: `${stubs}:${process.env.PATH}` });
+  ok(r.code === 0 && !existsSync(unitM) && existsSync(unit) && cfgOf(dirI).data.service, "a second host's own bin/current uninstall, without --dir: its own service, not the first's", r.out);
+  // (three first installs at once: one after the other, each whole)
+  const dirP = join(home, "atonce");
+  const three = await Promise.all([1, 2, 3].map(() => exec(v1, ["install", "--no-start", "--dir", dirP, "--name", "atonce"], { PATH: `${stubs}:${process.env.PATH}` })));
+  ok(three.every((x) => x.code === 0) && linkVersion(layout(dirP).current) === "0.1.1" && readdirSync(join(dirP, "versions", "0.1.1")).join() === "sagebrush-host" && !existsSync(join(dirP, "state", "install.lock")), "three installs at once on a new folder: each works, one after the other", three.map((x) => x.out));
+  mkdirSync(join(dirP, "state"), { recursive: true }); writeFileSync(join(dirP, "state", "install.lock"), "4194305\n");
+  r = await exec(v1, ["uninstall", "--dir", dirP], { PATH: `${stubs}:${process.env.PATH}` });
+  ok(r.code === 0 && !existsSync(join(dirP, "state", "install.lock")), "a lock left by one that was killed doesn't hold the next", r.out);
+  // (one that's still running does: nothing is made meanwhile)
+  writeFileSync(join(dirP, "state", "install.lock"), `${process.pid}\n`);
+  const held = exec(v1, ["install", "--no-start", "--dir", dirP, "--name", "atonce"], { PATH: `${stubs}:${process.env.PATH}` });
+  await sleep(2000);
+  const early = existsSync(unitPath("atonce", home));
+  rmSync(join(dirP, "state", "install.lock"));
+  r = await held;
+  ok(!early && r.code === 0 && existsSync(unitPath("atonce", home)) && r.out.includes(`Waiting for another install on ${dirP} to end (process ${process.pid})`), "an install while another runs on the folder: it says so, waits, and goes on after it", { early, out: r.out });
+  // (a line break in an option, or in the environment)
+  const dirB = join(home, "breaks");
+  for (const [what, opts, env] of [["--name-host", ["--name-host", "a\nExecStartPost=/bin/evil"], {}], ["SB_CLAUDE", [], { SB_CLAUDE: "/bin/x\nExecStartPost=/bin/evil" }]]) {
+    r = await exec(v1, ["install", "--no-start", "--dir", dirB, "--name", "breaks", ...opts], { PATH: `${stubs}:${process.env.PATH}`, ...env });
+    ok(r.code !== 0 && r.out.includes(`${what} has a line break`) && !existsSync(dirB) && !existsSync(unitPath("breaks", home)), `a line break in ${what}: refused before the folder is made, by its name`, r.out);
+  }
+  // (a copy that fails leaves nothing of itself, and what was there as it was)
+  mkdirSync(join(dirI, "versions", "0.1.2", "sagebrush-host"), { recursive: true });
+  const cfgI = readFileSync(join(dirI, "config.json"), "utf8"), unitI = readFileSync(unit, "utf8");
+  r = await exec(v2, ["install", "--no-start", "--dir", dirI, "--port", "20001"], { PATH: `${stubs}:${process.env.PATH}` });
+  ok(r.code !== 0 && /as it was/.test(r.out) && readdirSync(join(dirI, "versions", "0.1.2")).join() === "sagebrush-host" && readFileSync(join(dirI, "config.json"), "utf8") === cfgI && readFileSync(unit, "utf8") === unitI && linkVersion(layout(dirI).current) === "0.1.1", "an executable that can't be put in place: nothing of the copy is left, the config and the unit as they were", r.out);
+  rmSync(join(dirI, "versions", "0.1.2"), { recursive: true });
+  // (folders a host can't have)
+  const docs = join(home, "docs");
+  mkdirSync(docs); writeFileSync(join(docs, "thesis.tex"), "mine");
+  for (const d of [home, "/", docs]) {
+    r = await exec(v1, ["install", "--no-start", "--dir", d, "--name", "bad"], { PATH: `${stubs}:${process.env.PATH}` });
+    ok(r.code !== 0 && /Nothing was changed/.test(r.out) && !existsSync(unitPath("bad", home)) && !existsSync(join(d, "versions")), `--dir ${d === docs ? "a folder with other things in it" : d === home ? "the home folder" : d}: refused, nothing changed`, r.out);
+  }
   r = await exec(v1, ["uninstall", "--dir", dirI], { PATH: `${stubs}:${process.env.PATH}` });
   ok(r.code === 0 && !existsSync(unit) && cfgOf(dirI).v === 1 && !cfgOf(dirI).data.service, "uninstall once it stops: the unit and the service's record removed", r.out);
   // (the same folder under another spelling is still the same folder: installed as work through a directory symlink,
@@ -148,5 +196,332 @@ if (process.platform === "linux") {
   ok(r.code === 0 && cfgOf(realL).data?.service?.name === "work" && existsSync(unitW), "install as work again through the real path: the same folder's own service, replaced", r.out);
   r = await exec(v1, ["uninstall", "--dir", "../hostL-link", "--name", "work"], { PATH }, caller);
   ok(r.code === 0 && !existsSync(unitW) && !cfgOf(realL).data.service, "uninstall of work through the symlink, by a relative path with ..: the unit and its record removed", r.out);
+}
+
+// ---- installing over a running host, its port, and pairing links (the service manager's part played by stand-ins: a
+//      systemctl, or a launchctl, that only leaves notes, which this suite acts on as the real one would; loginctl and
+//      journalctl too, so nothing here reaches this computer's own)
+if (process.platform === "linux") {
+  const h = join(home, "svc"), sd = join(h, "sd"), bin = join(h, "bin"), D = join(h, ".sagebrush-host"), hold = join(h, "hold");
+  for (const d of [sd, bin, join(h, "work")]) mkdirSync(d, { recursive: true });
+  const stub = (name, body) => writeFileSync(join(bin, name), `#!/bin/sh\n${body}\n`, { mode: 0o755 });
+  stub("systemctl", `cd "${sd}"; echo "$*" >> calls
+[ -e nobus ] && { echo "Failed to connect to bus: No medium found" >&2; exit 1; }
+case $2 in
+  daemon-reload) cp "${h}/.config/systemd/user/sagebrush-host.service" loaded ;;
+  enable) [ "$3" != --now ] || echo r > want ;;
+  restart) echo r > want ;;
+  disable) echo s > want ;;
+  is-active) if [ -e active ]; then echo active; else echo inactive; exit 3; fi ;;
+esac`);
+  stub("loginctl", `if [ "$1" = enable-linger ]; then echo yes > "${sd}/linger"; else cat "${sd}/linger"; fi`);
+  stub("sudo", `exec "$@"`);
+  stub("journalctl", `cat "${sd}/journal"`);
+  writeFileSync(join(sd, "linger"), "no\n");
+  // (an agent whose "slow" turns last as long as the file \`hold\` is there)
+  const agent = join(bin, "agent");
+  writeFileSync(agent, readFileSync(new URL("./stubs/claude", import.meta.url), "utf8").replace("await sleep(1500)", `while (existsSync(${JSON.stringify(hold)})) await sleep(50)`), { mode: 0o755 });
+  const PATH = `${bin}:${process.env.PATH}`, unitF = unitPath("sagebrush-host", h), printed = [];
+  const inst = async (exe, args = [], env = {}) => { const r = await exec(exe, args, { HOME: h, PATH, SB_CLAUDE: agent, DISPLAY: ":0", ...env }); printed.push(r.out); return r; };
+  // (systemd's part: the unit as it was at the last daemon-reload, started again 100 ms after any exit)
+  let kid = null, on = true, extra = () => [], atExit = () => {};
+  const say = (d) => appendFileSync(join(sd, "journal"), d);
+  const unitOf = () => { const t = readFileSync(join(sd, "loaded"), "utf8"); return { words: /^ExecStart=(.*)$/m.exec(t)[1].split(" "), env: Object.fromEntries([...t.matchAll(/^Environment="([^=]+)=(.*)"$/gm)].map((m) => [m[1], m[2]])) }; };
+  const run1 = () => {
+    const u = unitOf();
+    const p = kid = spawnTracked(u.words[0], [...u.words.slice(1), ...extra(u.words)], { env: { HOME: h, ...u.env } });
+    writeFileSync(join(sd, "active"), "");
+    p.stdout.on("data", say); p.stderr.on("data", say);
+    p.on("exit", () => { atExit(); rmSync(join(sd, "active"), { force: true }); if (kid === p) kid = null; if (on) setTimeout(() => { if (on && !kid) run1(); }, 100); });
+  };
+  const poll = setInterval(() => {
+    let w; try { w = readFileSync(join(sd, "want"), "utf8").trim(); } catch { return; }
+    rmSync(join(sd, "want"), { force: true });
+    on = w === "r";
+    if (kid) kid.kill("SIGTERM"); else if (on) run1();
+  }, 30);
+  const halt = async () => { on = false; kid?.kill("SIGTERM"); await until(() => !kid, 5000); };
+  const st = () => adminCall(D, "status");
+  const port = () => JSON.parse(readFileSync(join(D, "state", "loopback-port.json"), "utf8")).data.port;
+  const cfg = () => readFileSync(join(D, "config.json"), "utf8");
+  const args = () => JSON.parse(cfg()).data.service.args.join(" ");
+  const files = () => [cfg(), readFileSync(unitF, "utf8"), linkVersion(layout(D).current)].join("\n");
+  const pairWith = async (link, device = newDevice()) => {
+    const q = new URLSearchParams(new URL(link).hash.slice(1));
+    const c = await pairedClient({ url: `ws://127.0.0.1:${q.get("port")}/sagebrush`, hostId: q.get("host"), hostKey: new Uint8Array(Buffer.from(q.get("key"), "base64url")), device }, { kind: "browser", code: q.get("pair") });
+    return { ...c, device, at: { hostId: q.get("host"), hostKey: new Uint8Array(Buffer.from(q.get("key"), "base64url")) } };
+  };
+  const H = join(D, "bin", "current");
+  const calls = () => readFileSync(join(sd, "calls"), "utf8");
+
+  // (no user session: nothing starts, and it says what works; what it prints, pasted whole, does)
+  writeFileSync(join(sd, "nobus"), "");
+  r = await inst(v1, ["install", "--work", join(h, "work"), "--origin", "https://one.example/"]);
+  const user = Bun.spawnSync(["id", "-un"]).stdout.toString().trim();
+  ok(r.code === 1 && /NOT STARTED/.test(r.out) && !/Started:|#pair=/.test(r.out) && r.out.includes(`\n  sudo loginctl enable-linger ${user} && sudo systemctl start user@${process.getuid()}.service\n`) && r.out.includes(`\n  export XDG_RUNTIME_DIR=/run/user/${process.getuid()}\n`), "install with no user session bus: exit 1, not \"Started\", and what works", r.out);
+  rmSync(join(sd, "nobus"));
+  const blocks = r.out.split(/\n(?!  )/).map((b) => b.split("\n").filter((l) => /^  \S/.test(l)).join("\n")).filter(Boolean);
+  const here = blocks.find((b) => /export XDG/.test(b));
+  r = await exec("/bin/sh", ["-c", blocks.find((b) => /^  sudo/.test(b))], { HOME: h, PATH });
+  ok(r.code === 0 && readFileSync(join(sd, "linger"), "utf8") === "yes\n", "…the first of its commands, pasted", r.out);
+  r = await exec("/bin/sh", [], { HOME: h, PATH, DISPLAY: ":0" }, undefined, here + "\n");
+  ok(r.code === 0 && linkOf(r.out), "…and the rest pasted at once: the host starts, and pair, waiting for it, prints a link", [here, r.out]);
+  writeFileSync(join(sd, "linger"), "no\n");
+  await halt();
+
+  // (a start over ssh, no lingering)
+  r = await inst(v1, ["install", "--work", join(h, "work"), "--origin", "https://one.example", "--update-url", "http://127.0.0.1:9/none"], { DISPLAY: "", SSH_CONNECTION: "192.0.2.1 5 192.0.2.2 22" });
+  const P1 = port();
+  ok(r.code === 0 && /Started: sagebrush-host 0\.1\.1 \(process \d+\)/.test(r.out) && linkOf(r.out)?.endsWith(`port=${P1}`) && P1 >= 20000 && P1 < 32768, "installed: the host answers, then \"Started\" and its link; its port chosen (below the OS's outgoing ports) and kept", { out: r.out, P1 });
+  ok(/works only in a browser on THIS computer/.test(r.out) && r.out.includes(`\n  ssh -L ${P1}:127.0.0.1:${P1} ${user}@ADDRESS\n`), "over ssh with no relay: the link works only here, with the ssh port forward for the kept port", r.out);
+  ok(/STOP when you log out/.test(r.out) && /won't start at boot/.test(r.out) && r.out.includes(`\n  loginctl enable-linger ${user}\n`), "lingering off: it says the host stops at logout, won't start at boot, and the command", r.out);
+  ok(r.out.includes(`\n  ${H} upgrade`) && existsSync(H) && /--site.*isn't one of the pages/.test(r.out), "commands name the executable by its path; a --site with no --origin for it is warned of", r.out);
+
+  // (pairing links from the running host)
+  const first = await pairWith(linkOf(r.out));
+  ok(first.reply?.result?.paired === "new", "the link install printed pairs", first.reply ?? first.failed);
+  first.client?.close();
+  const pid0 = (await st()).pid;
+  const L1 = linkOf((await inst(H, ["pair"])).out), r2 = await inst(H, ["pair"]), L2 = linkOf(r2.out);
+  ok(L1 && L2 && L1 !== L2 && r2.code === 0 && (await st()).pid === pid0, "pair, twice: two different links, from the host as it runs (no restart)", { L1, L2 });
+  let c = await pairWith(L1);
+  ok(!c.reply?.result && /`~\/\.sagebrush-host\/bin\/current pair`/.test(c.reply?.error?.message ?? ""), "the first of them died with the second; the refusal names the command", c.reply);
+  c = await pairWith(L2);
+  ok(c.reply?.result?.paired === "new", "the second pairs", c.reply); c.client?.close();
+  c = await pairWith(L2);
+  ok(!c.reply?.result && /already used/.test(c.reply?.error?.message ?? ""), "…once", c.reply);
+  const L3 = linkOf((await inst(H, ["pair"])).out), wrong = L3.replace(/pair=[A-Z2-7]+/, "pair=AAAAAAAAAAAAAAAAAAAAAAAAAA");
+  for (let i = 0; i < 5; i++) c = await pairWith(wrong);
+  const shut = await pairWith(L3);
+  ok(/locked/.test(c.reply?.error?.message ?? "") && /locked/.test(shut.reply?.error?.message ?? ""), "five wrong codes lock pairing: the right link is refused too", shut.reply);
+  c = await pairWith(linkOf((await inst(H, ["pair"])).out));
+  ok(c.reply?.result?.paired === "new", "a link made on the host with pair ends the lock", c.reply); c.client?.close();
+  ok(!/#pair=/.test(readFileSync(join(sd, "journal"), "utf8")), "no pairing link is ever in the host's log, at its starts either");
+
+  // (the port kept: a crash, then an install over it, from a shell with another PATH)
+  kid.kill("SIGKILL");
+  await until(async () => { const s = await st(); return s && s.pid !== pid0; }, 15000, 100);
+  ok(port() === P1 && linkOf((await inst(H, ["pair"])).out)?.endsWith(`port=${P1}`), "killed, and started again: the same port, and its new socket is found");
+  const pid1 = (await st()).pid, unit1 = readFileSync(unitF, "utf8");
+  r = await inst(v1, ["install"], { PATH: `${bin}:/usr/bin:/bin:/opt/other`, SB_CLAUDE: undefined, LANG: "C" });
+  ok(r.code === 0 && /Already running/.test(r.out) && !/Started:/.test(r.out) && (await st()).pid === pid1 && linkOf(r.out) && readFileSync(unitF, "utf8") === unit1 && unit1.includes(`SB_CLAUDE=${agent}`) && r.out.includes(`\n  ${H} install --new-path\n`), "installed again with nothing new, from a shell with another PATH: not restarted, the PATH and programs it had kept, and it says so", r.out);
+  r = await inst(v1, ["install"], { SB_RELAY_TOKEN: "s3cret-token" });
+  ok(r.code === 0 && /Started:/.test(r.out) && (await st()).pid !== pid1 && readFileSync(join(D, "state", "relay-token"), "utf8") === "s3cret-token\n" && !readFileSync(unitF, "utf8").includes("s3cret") && !cfg().includes("s3cret"), "a new relay token: the host restarts to use it (it's in its own private file only)", r.out);
+  // (a new release folder, the same version: used without a restart)
+  let hits = 0;
+  const folder = Bun.serve({ hostname: "127.0.0.1", port: 0, fetch() { hits++; return new Response("no", { status: 404 }); } });
+  const pidU = (await st()).pid;
+  r = await inst(v1, ["install", "--update-url", `http://127.0.0.1:${folder.port}/new/`]);
+  await inst(H, ["upgrade", "--check"]);
+  ok(r.code === 0 && /Already running/.test(r.out) && /from its next check on/.test(r.out) && hits > 0 && (await st()).pid === pidU, "another --update-url: the running host checks there from then on, with no restart", { out: r.out, hits });
+  folder.stop(true);
+
+  // (what can't work is found before anything is touched)
+  const F0 = files(), C0 = () => calls().split("\n").filter((l) => /restart|reload/.test(l)).length, c0 = C0(), busyPort = Bun.listen({ hostname: "127.0.0.1", port: 0, socket: { data() {} } });
+  const tries = [["a port another program has", ["--port", String(busyPort.port)], /is taken/], ["a port 0", ["--port", "0"], /1 to 65535/], ["a relay that's no relay", ["--relay", "https://r.example"], /--relay/], ["a work folder it can't make", ["--work", "/proc/none/x"], /can't work in/], ["a work folder that's a file", ["--work", agent], /can't work in/], ["an origin with a path", ["--origin", "https://a.example/x"], /--origin/], ["a site that's no address", ["--site", "sage.example.edu"], /--site/], ["a line break in an option", ["--name-host", "a\nb"], /line break/], ["a wait that's no number", ["--wait", "soon"], /--wait/]];
+  const eacces = (() => { try { Bun.listen({ hostname: "127.0.0.1", port: 1, socket: { data() {} } }).stop(true); return false; } catch (e) { return e.code === "EACCES"; } })();
+  if (eacces) tries.push(["a port this user can't have", ["--port", "1"], /isn't this user's/]);
+  for (const [what, opts, why] of tries) {
+    r = await inst(v2, ["install", ...opts]);
+    ok(r.code !== 0 && why.test(r.out) && !/own host may be running/.test(r.out) && files() === F0 && C0() === c0 && (await st())?.pid === pidU, `${what}: refused, and nothing was touched`, r.out);
+  }
+  busyPort.stop(true);
+
+  // (a newer version)
+  writeFileSync(join(sd, "linger"), "yes\n");
+  r = await inst(v2, ["install"]);
+  let s = await st();
+  ok(r.code === 0 && /Started: sagebrush-host 0\.1\.2/.test(r.out) && s.version === "0.1.2" && s.pid !== pidU && linkVersion(layout(D).current) === "0.1.2" && linkVersion(layout(D).previous) === "0.1.1", "a newer version installed over a running host: it restarts into it", { out: r.out, s });
+  ok(args() === `--dir=${D} --origin=https://one.example --work=${join(h, "work")}` && /Options kept.*--origin=https:\/\/one\.example/.test(r.out) && port() === P1, "…keeping the options and the port it had", { args: args(), out: r.out });
+  ok(/lingering is on/.test(r.out) && !/STOP when you log out/.test(r.out), "lingering on: it says the host keeps running", r.out);
+  const back = await pairedClient({ url: `ws://127.0.0.1:${P1}/sagebrush`, ...first.at, device: first.device }, { kind: "browser" });
+  ok(back.reply?.result?.paired === "known", "a browser paired before the upgrade finds the host where it was", back.reply ?? back.failed);
+  // (an older one)
+  const F1 = files(), pidD = s.pid;
+  r = await inst(v1, ["install"]);
+  ok(r.code !== 0 && /older than the 0\.1\.2/.test(r.out) && /--allow-downgrade/.test(r.out) && files() === F1 && (await st()).pid === pidD, "an older version: refused, nothing touched, and it says how to go back anyway", r.out);
+
+  // (installing during a turn)
+  const cl = back.client, chat = (await cl.call("chat.create", { agent: "claude", title: "t" })).result?.conversation?.id;
+  let cl2 = cl;
+  const turn = async (id) => { writeFileSync(hold, ""); await cl2.call("chat.send", { conversation: chat, id, text: "slow one" }); return until(async () => (await st())?.turns === 1, 8000, 50); };
+  const again = async () => { cl2 = (await pairedClient({ url: `ws://127.0.0.1:${P1}/sagebrush`, ...first.at, device: first.device }, { kind: "browser" })).client; };
+  ok(await turn("t1"), "(a turn is running)");
+  const pid2 = (await st()).pid;
+  const down = inst(v1, ["install", "--allow-downgrade", "--name-host", "later"]);
+  await until(async () => (await st())?.draining, 15000, 50);
+  s = await st();
+  ok(s.draining.to === "0.1.1" && s.draining.waiting === 1 && s.pid === pid2 && linkVersion(layout(D).current) === "0.1.2", "an install during a turn: the turn goes on, and bin/current stays the running version's until it ends", s);
+  r = await inst(H, ["upgrade", "--cancel"]);
+  r = await down;
+  s = await st();
+  ok(r.code === 1 && /waiting for 1 running turn/.test(r.out) && r.out.includes(`\n  ${H} upgrade --now\n`) && r.out.includes(`\n  ${H} upgrade --cancel\n`) && !/Started:/.test(r.out) && !s.draining && s.pid === pid2 && s.turns === 1 && files() === F1, "upgrade --cancel: the host goes on as it was, and the install puts back the options it had", { out: r.out, s });
+  r = await inst(H, ["install", "--origin", "https://two.example", "--wait", "3"]);
+  s = await st();
+  ok(r.code === 1 && /still will, once its turns end/.test(r.out) && s.pid === pid2 && s.turns === 1, "--wait over with the turn still running: it says the host still will restart, and claims no start", { out: r.out, s });
+  const waiting = inst(H, ["install"]);
+  await sleep(1500);
+  rmSync(hold);
+  r = await waiting; s = await st();
+  ok(r.code === 0 && /Started: sagebrush-host 0\.1\.2/.test(r.out) && s.pid !== pid2 && args().includes("--origin=https://two.example") && !args().includes("one.example") && kid.spawnargs.includes("--origin=https://two.example"), "install again: once the turn ends it restarts, with the new options (new origins replace the old)", { out: r.out, args: args() });
+  await again();
+  ok(await turn("t2"), "(another turn)");
+  const pid3 = (await st()).pid;
+  r = await inst(H, ["install", "--name-host", "-desk", "--now"]);
+  s = await st();
+  ok(r.code === 0 && s.pid !== pid3 && args().includes("--name=-desk"), "with --now: the turn is stopped and the host restarts at once (a name that starts with a dash is a name)", { out: r.out, s });
+  rmSync(hold, { force: true });
+
+  // (a port given is kept)
+  const P2 = await freePort();
+  r = await inst(H, ["install", "--port", String(P2)]);
+  ok(r.code === 0 && linkOf(r.out)?.endsWith(`port=${P2}`) && port() === P2, "--port N: the host moves to it", r.out);
+  r = await inst(H, ["install", "--port="]);
+  ok(r.code === 0 && !args().includes("--port") && linkOf(r.out)?.endsWith(`port=${P2}`), "…and keeps it, even once the option is dropped (--port=)", { out: r.out, args: args() });
+
+  // (new options the host won't start with after all: the ones before come back)
+  extra = (words) => (words.includes("--name=broken") ? ["--no-such-option"] : []);
+  const F2 = files();
+  r = await inst(H, ["install", "--name-host", "broken", "--wait", "6"]);
+  s = await st();
+  ok(r.code === 1 && /NOT STARTED/.test(r.out) && /no-such-option/.test(r.out) && /it runs again: sagebrush-host 0\.1\.2/.test(r.out) && !/Started:/.test(r.out) && files() === F2 && s?.version === "0.1.2" && s.port === P2, "options the host doesn't come up with: the unit and config from before are put back, and the host runs again", { out: r.out, s });
+  // (a new version that won't start: rolled back, its reason in the note, and the options before it back too)
+  extra = (words) => (linkVersion(layout(D).current) === "0.1.2" && words.includes("--name=new") ? ["--no-such-option"] : []);
+  await inst(H, ["rollback", "--now"]);
+  s = await st();
+  ok(s?.version === "0.1.1", "(back on 0.1.1)", s);
+  const A1 = args();
+  r = await inst(v2, ["install", "--name-host", "new"]);
+  s = await st();
+  ok(r.code === 1 && /back on 0\.1\.1/.test(r.out) && /failed: Unknown option '--no-such-option'/.test(r.out) && !/Started:/.test(r.out) && s.version === "0.1.1" && args() === A1 && !kid.spawnargs.includes("--name=new"), "a version that won't start: rolled back, with the real reason; install says which one runs, puts its options back and exits 1", { out: r.out, s, args: args() });
+  // (the same with the host stopped first: --now over one that can't be asked goes this way too)
+  await halt();
+  r = await inst(v2, ["install", "--name-host", "new"]);
+  s = await st();
+  ok(r.code === 1 && /back on 0\.1\.1/.test(r.out) && s?.version === "0.1.1" && args() === A1, "…and one installed over a stopped host is rolled back the same way", { out: r.out, s, args: args() });
+  extra = () => [];
+
+  // (its port taken while it restarts into a new version: it waits, the version isn't blamed, and it starts by itself)
+  let sq = null;
+  atExit = () => { sq ??= Bun.listen({ hostname: "127.0.0.1", port: P2, socket: { data() {} } }); };
+  const t0 = Date.now();
+  r = await inst(v2, ["install"]);
+  atExit = () => {};
+  s = await st();
+  ok(r.code === 1 && r.out.includes(`port ${P2} on 127.0.0.1 is taken`) && /starts by itself once it can/.test(r.out) && !/Started:|#pair=/.test(r.out) && s.version === "0.1.2" && s.waiting?.port === P2 && Date.now() - t0 < 40_000, "its port taken during an upgrade: it waits for it, and install says so", { out: r.out, s });
+  const lines = readFileSync(join(sd, "journal"), "utf8").split(`port ${P2} on 127.0.0.1 is taken`).length - 1;
+  r = await inst(H, ["pair"]);
+  const r4 = await inst(H, ["install"]);
+  ok(r.code === 1 && /isn't up yet: port/.test(r.out) && r4.code === 1 && /is taken/.test(r4.out) && r4.out.includes(`\n  ${H} install --port N`) && lines === 1, "…pair and install say why, and how to move it; the log says it once", { pair: r.out, install: r4.out, lines });
+  sq.stop(true);
+  s = await until(async () => { const x = await st(); return x && !x.waiting && x; }, 10000, 100);
+  ok(s?.version === "0.1.2" && s.port === P2 && !readPending(D) && !readFailed(D).includes("0.1.3") && linkVersion(layout(D).current) === "0.1.2", "the port free again: the new version starts, on it", s);
+  await halt();
+
+  // (its port taken, the host stopped: known at once)
+  sq = Bun.listen({ hostname: "127.0.0.1", port: P2, socket: { data() {} } });
+  const t1 = Date.now(), F3 = files();
+  r = await inst(v2, ["install"]);
+  ok(r.code === 1 && r.out.includes(`port ${P2} on 127.0.0.1 is taken`) && r.out.split("never moves").length === 2 && !/Started:/.test(r.out) && files() === F3 && Date.now() - t1 < 8000, "its port taken before it starts: said at once, nothing changed, never on another", r.out);
+  sq.stop(true);
+
+  // (a host that can't be asked: nothing is done to it unasked)
+  let asked = 0;
+  const old = Bun.serve({ hostname: "127.0.0.1", port: 0, fetch: () => { asked++; return Response.json({ version: "0.1.0", pid: 1, service: true, dir: D }); } });
+  writeFileSync(join(sd, "active"), "");
+  const c1 = C0();
+  // (its file is there a moment later: it has only just been started)
+  setTimeout(() => writeFileSync(layout(D).admin, JSON.stringify({ port: old.port, token: "t", pid: process.pid }), { mode: 0o600 }), 1500);
+  r = await inst(v2, ["install", "--name-host", "x"]);
+  ok(r.code !== 0 && /too old to be asked/.test(r.out) && /--now/.test(r.out) && r.out.includes(`${H} upgrade --check && ${H} upgrade --no-wait`) && C0() === c1 && files() === F3 && asked === 0, "a running host from before the socket: left alone, nothing changed, and how to force it; its port is never asked anything", r.out);
+  r = await inst(v2, ["pair"]);
+  ok(r.code !== 0 && /from before/.test(r.out) && !linkOf(r.out) && asked === 0, "pair with such a host: no link, and it isn't asked for one", r.out);
+  old.stop(true);
+  rmSync(layout(D).admin, { force: true });
+  r = await inst(v2, ["install", "--name-host", "x"]);
+  ok(r.code !== 0 && /its host doesn't answer/.test(r.out) && C0() === c1 && files() === F3, "a service that runs with a host that doesn't answer: left alone too", r.out);
+  rmSync(join(sd, "active"));
+  const t2 = Date.now();
+  r = await inst(H, ["pair"]);
+  ok(r.code !== 0 && Date.now() - t2 < 8000 && /no sagebrush-host is running/.test(r.out) && r.out.includes(`\n  ${H} install`), "pair with no host running: it says so at once, and how to start it", r.out);
+  // (its service just started, the host not up yet)
+  writeFileSync(join(sd, "active"), "");
+  const early = inst(H, ["pair"]);
+  await sleep(1500);
+  on = true; run1();
+  r = await early;
+  ok(r.code === 0 && linkOf(r.out) && /Waiting for the host to start/.test(r.out), "pair while the service starts: it waits for the host, then prints a link", r.out);
+  await halt();
+  // (one run by hand on the same folder)
+  const own = spawnTracked(H, ["run", "--dir", D], { env: { HOME: h, PATH, SB_CLAUDE: agent }, stdio: "ignore" });
+  await until(async () => (await st())?.port, 10000, 100);
+  r = await inst(v2, ["install"]);
+  ok(r.code !== 0 && /by itself, not as its service/.test(r.out) && C0() === c1 && files() === F3, "a host running by itself, not as the service: refused, nothing changed", r.out);
+  own.kill("SIGTERM");
+  await until(() => own.exitCode !== null, 5000);
+
+  // (uninstall names what it leaves)
+  for (const d of [".sagebrush-host-private", "sagebrush-open-models"]) mkdirSync(join(h, d), { recursive: true });
+  r = await inst(H, ["uninstall"]);
+  ok(r.code === 0 && [D, join(h, ".sagebrush-host-private"), join(h, "sagebrush-open-models")].every((d) => existsSync(d) && r.out.includes(`- ${d}:`)) && r.out.includes(`\n  rm -rf ${D} ${join(h, ".sagebrush-host-private")}`), "uninstall: every folder it leaves is named, with how to delete the host's own, and none is deleted", r.out);
+  const wrongs = printed.flatMap(badCommands);
+  ok(wrongs.length === 0 && printed.length > 40, "every command printed in this section is on a line of its own, and every block of them is shell", wrongs);
+  clearInterval(poll);
+}
+
+// ---- a Mac's launchd (a stand-in launchctl; the executable thinks it's on a Mac: stubs/mac-cli.ts). launchd starts a
+//      service again with the plist it loaded, whatever the file says since
+if (process.platform === "linux") {
+  const h = join(home, "mac"), sd = join(h, "sd"), bin = join(h, "bin"), D = join(h, ".sagebrush-host");
+  for (const d of [sd, bin, join(h, "work")]) mkdirSync(d, { recursive: true });
+  const [mac] = buildHost({ version: "0.1.1", out: join(out, "mac"), targets: [platformKey()], keys, entry: new URL("./stubs/mac-cli.ts", import.meta.url).pathname });
+  writeFileSync(join(bin, "launchctl"), `#!/bin/sh
+cd "${sd}"; echo "$*" >> calls
+case $1 in
+  bootstrap) cp "$3" loaded; echo r > want ;;
+  bootout) [ -e pid ] || { echo "Boot-out failed: 3: No such process" >&2; exit 3; }; echo s > want; while [ -e pid ]; do sleep 0.05; done ;;
+  print) [ -e loaded ] || exit 113; [ -e pid ] && echo "	pid = $(cat pid)"; exit 0 ;;
+esac
+`, { mode: 0o755 });
+  let kid = null, on = false;
+  const run1 = () => {
+    const t = readFileSync(join(sd, "loaded"), "utf8"), un = (x) => x.replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&amp;/g, "&");
+    const words = [.../<key>ProgramArguments<\/key>\s*<array>([\s\S]*?)<\/array>/.exec(t)[1].matchAll(/<string>(.*?)<\/string>/g)].map((m) => un(m[1]));
+    const env = Object.fromEntries([.../<key>EnvironmentVariables<\/key>\s*<dict>([\s\S]*?)<\/dict>/.exec(t)[1].matchAll(/<key>(.*?)<\/key><string>(.*?)<\/string>/g)].map((m) => [un(m[1]), un(m[2])]));
+    const p = kid = spawnTracked(words[0], words.slice(1), { env: { HOME: h, ...env }, stdio: "ignore" });
+    writeFileSync(join(sd, "pid"), String(p.pid));
+    p.on("exit", () => { rmSync(join(sd, "pid"), { force: true }); if (kid === p) kid = null; if (on) setTimeout(() => { if (on && !kid) run1(); }, 100); });
+  };
+  const poll = setInterval(() => {
+    let w; try { w = readFileSync(join(sd, "want"), "utf8").trim(); } catch { return; }
+    rmSync(join(sd, "want"), { force: true });
+    on = w === "r";
+    if (on && !kid) run1(); else if (!on) kid?.kill("SIGTERM");
+  }, 30);
+  const go = (args, env = {}) => exec(mac, args, { HOME: h, PATH: `${bin}:${process.env.PATH}`, ...env });
+  const st = () => adminCall(D, "status"), H = join(D, "bin", "current");
+  r = await go(["install", "--work", join(h, "work")]);
+  ok(r.code === 0 && /Started:/.test(r.out) && linkOf(r.out) && kid?.spawnargs.includes(`--dir=${D}`), "macOS: a first install loads the LaunchAgent, and the host answers", r.out);
+  const p0 = (await st()).pid;
+  r = await go(["install"]);
+  ok(r.code === 0 && /Already running/.test(r.out) && (await st()).pid === p0, "…again with nothing new: not restarted", r.out);
+  r = await go(["install", "--name-host", "one"]);
+  ok(r.code === 0 && kid.spawnargs.includes("--name=one"), "…with new options: loaded again, and the host has them", kid?.spawnargs);
+  // (an install stopped while it waited: the plist is written, launchd still has the one before)
+  const plist = join(h, "Library", "LaunchAgents", "space.sagebrush.host.plist"), cf = join(D, "config.json"), j = JSON.parse(readFileSync(cf, "utf8"));
+  writeFileSync(plist, readFileSync(plist, "utf8").replace("--name=one", "--name=two"));
+  j.data.service.args = j.data.service.args.map((a) => a.replace("--name=one", "--name=two"));
+  writeFileSync(cf, JSON.stringify(j));
+  r = await go(["install"]);
+  ok(r.code === 0 && !/Already running/.test(r.out) && /Started:/.test(r.out) && kid.spawnargs.includes("--name=two"), "macOS: a plist written but never loaded (an install interrupted): the next install loads it, and doesn't say its options run before they do", { out: r.out, args: kid?.spawnargs });
+  // (a running host that doesn't answer isn't restarted unasked)
+  const am = readFileSync(layout(D).admin, "utf8"), p1 = kid.pid;
+  rmSync(layout(D).admin);
+  r = await go(["install", "--name-host", "three"]);
+  ok(r.code !== 0 && /doesn't answer/.test(r.out) && kid.pid === p1 && !readFileSync(plist, "utf8").includes("three"), "macOS: a running host that doesn't answer is left alone without --now", r.out);
+  writeFileSync(layout(D).admin, am, { mode: 0o600 });
+  r = await exec(H, ["uninstall"], { HOME: h, PATH: `${bin}:${process.env.PATH}` });
+  ok(r.code === 0 && !existsSync(plist) && !kid, "macOS: uninstall unloads and removes it", r.out);
+  clearInterval(poll);
 }
 done();
