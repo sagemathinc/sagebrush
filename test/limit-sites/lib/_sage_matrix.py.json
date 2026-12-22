@@ -188,6 +188,16 @@
   "owner": "Sage-mode matrices (shape and exponent checks)",
   "reason": "Sage's NotImplementedError for a matrix power with a non-integral exponent (the same message); it was truncated to an integer, a wrong answer; refuses nothing Sage computes"
  },
+ "lib/_sage_matrix.py :: Matrix._residue_lift :: TypeError: unsupported operand parent(s) for *: 'Ring of integers modulo 6' and 'Full MatrixSpace of 1 by 2 dense matrices over Rational Field' #0": {
+  "class": "none",
+  "owner": "Sage-mode matrices",
+  "reason": "Sage's own TypeError for operands with no common parent, or its documentation"
+ },
+ "lib/_sage_matrix.py :: Matrix._residue_lift :: raise TypeError(\"unsupported operand parent(s) for %s: '%s' and '%s'\" % (op, a, b)) #0": {
+  "class": "none",
+  "owner": "Sage-mode matrices",
+  "reason": "Sage's own TypeError for operands with no common parent, or its documentation"
+ },
  "lib/_sage_matrix.py :: Matrix._same_shape :: raise TypeError(\"unsupported operand parent(s) for %s: '%s' and '%s'\" % (op, self.parent(), other.parent())) #0": {
   "class": "none",
   "owner": "Sage-mode matrices (shape and exponent checks)",
