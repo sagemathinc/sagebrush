@@ -1,0 +1,7 @@
+{
+ "src/jit/python.ts :: call :: if (kind === \"min\" || kind === \"max\") { #0": {
+  "class": "none",
+  "owner": "jit",
+  "reason": "Names of Python builtins and compile report text, no resource limit"
+ }
+}
