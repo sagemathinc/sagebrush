@@ -57,3 +57,16 @@ Reduce(rbind, list(1:2, 1:3))
 Reduce(function(a, b) stop("x"), 1:3)
 #-- error-reduce-call-right
 h <- function() Reduce(function(a, b) stop("x"), 1:3, right = TRUE); h()
+#-- do-call-data-frame-names
+do.call(data.frame, list(1:2, 3:4)); do.call("data.frame", list(x = 1:2, c(2.5, 3), c("a", "b"), 1:2))
+#-- do-call-data-frame-names-values
+n <- function(...) names(do.call(data.frame, list(..., check.names = FALSE)))
+n(c(TRUE, NA), c(3L, 5L), 2:1, c(NA_real_, NA), c("a\"b", NA), 1e5, -1L, NA, "x", c(0.1, 1/3))
+n(c(a = 1.5, b = 2)); n(letters); n((1:200)^2); n(integer(0)); n(numeric(0))
+n(c(aaaaaaaaaaaaaaaaaaaa = 1, bbbbbbbbbbbbbbbbbbbbbb = 2, cccccccccc = 3))
+#-- apply-family-data-frame-names
+names(lapply(1:2, data.frame, 5)[[1]]); names(Map(data.frame, 1:2, 3:4)[[2]]); names(Reduce(data.frame, list(1:2, 3:4)))
+names(mapply(data.frame, 1:2, 3:4, MoreArgs = list(5, 1:2), SIMPLIFY = FALSE)[[2]])
+names(apply(matrix(1:4, 2), 1, data.frame, simplify = FALSE)[[1]])
+#-- forwarded-dots-data-frame-names
+f <- function(...) data.frame(...); a <- 1:2; f(a, b = 3, a * 2, c("x", "y")); do.call(f, list(1:2, 3:4))

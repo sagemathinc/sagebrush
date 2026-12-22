@@ -12,7 +12,7 @@ import math
 import re
 
 from . import fmt, mem
-from .eval import NotSupported, RError
+from .eval import NotSupported, RError, argument_expr
 from .values import MISSING, NULL, REnv, RList, RVector
 
 
@@ -136,6 +136,26 @@ def _flag(v, what):
     raise NotSupported("%s other than TRUE or FALSE" % what)
 
 
+def _written_name(e):
+    """The name data.frame() makes, before check.names, for an argument written as e: the first line of its deparse.
+    A vector do.call() passed is written as itself, do.call(data.frame, list(1:2, c(3, 5))) has the columns X1.2 and
+    c.3..5. (R 4.5.3, rill-tests/apply/test_wrong_1.R)."""
+    if e is None:
+        raise NotSupported("data.frame() called by this function")
+    if not isinstance(e, RVector):
+        return fmt.deparse_call_line(e)
+    nm = e.attrs.get("names") if e.attrs else None
+    if e.attrs and (nm is None or len(e.attrs) > 1):
+        # (R writes structure(...), of a factor's codes and levels)
+        raise NotSupported("data.frame() of an unnamed argument with attributes in do.call()")
+    if nm is not None and (not e.data or e.type == "integer" or not all(n and fmt.syntactic(n) for n in nm.data)):
+        # (named consecutive integers are structure(1:2, names = ...), and a name may be quoted, c("a b" = 1))
+        raise NotSupported("data.frame() of an unnamed argument with these names in do.call()")
+    if not e.data:
+        return "%s(0)" % ("numeric" if e.type == "double" else e.type)
+    return fmt.deparse_call_line(fmt.vector_expr(e, nm))
+
+
 def data_frame(sess, call, args):
     """data.frame(..., row.names = NULL, check.names = TRUE, stringsAsFactors = FALSE)."""
     f = _factors()
@@ -185,7 +205,7 @@ def data_frame(sess, call, args):
         framed.append(False)
         lengths.append(len(v.data))
         if name is None:
-            name = fmt.deparse_call_line(expr) if not isinstance(expr, RVector) else fmt.deparse(expr)
+            name = _written_name(argument_expr(expr))
         names.append(name)
     if check_names:
         names = _repair_names(names)
