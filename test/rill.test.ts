@@ -519,7 +519,7 @@ test("seq() refuses the factor arguments whose NA arithmetic it doesn't make", (
 });
 
 test("order(method = \"radix\") refuses a complex key beside a classed one", () => {
-  // (R 4.5.3 stops in a call of its own, on the keys' xtfrm() values, which its error names)
+  // (R 4.5.3 stops with an error)
   for (const src of ['order(factor(c("a", "a")), c(2i, 1i), method = "radix")',
                      'order(I(c(1, 1)), c(2i, 1i), method = "radix")']) {
     const r = rill(src, ROOT);
@@ -5851,6 +5851,21 @@ test("warnings: a builtin or callback a builtin called inside a function is neve
       'Warning message:\nIn do.call("as.integer", list("a")) : NAs introduced by coercion\n'],
     ['f <- function() sapply(1, function(i) as.integer("h")); x <- f()', "Warning message:\nNAs introduced by coercion \n"]]) {
     assert.deepEqual(rill(src, ROOT), { stdout: "", stderr, status: 0 }, src);
+  }
+});
+
+test("as.environment(-1) inside tryCatch(), try(), local() and suppressWarnings(), and syntax names on the search path, are refused", () => {
+  // (R 4.5.3 evaluates those arguments in frames of its own, and calls an attached `(` or `if`)
+  for (const src of ['f <- function() { x <- 2; tryCatch(as.environment(-1)$x, error = function(e) 0) }; f()',
+                     'f <- function() { x <- 2; try(as.environment(-1)$x) }; f()',
+                     'f <- function() { x <- 2; local({ x <- 3; as.environment(-1)$x }) }; f()',
+                     'f <- function() { x <- 2; suppressWarnings(as.environment(-1)$x) }; f()',
+                     'attach(list(k = 1)); assign("(", function(x) 99, pos = 2); (1)',
+                     'attach(list(k = 1)); assign("if", function(...) 99, pos = 2); if (TRUE) 1']) {
+    const r = rill(src, ROOT);
+    assert.equal(r.status, 1, src);
+    assert.equal(r.stdout, "", src);
+    assert.match(r.stderr, /^Error: Sagebrush's R doesn't support .* yet\n$/, src);
   }
 });
 

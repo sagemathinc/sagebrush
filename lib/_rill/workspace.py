@@ -108,7 +108,7 @@ def ls(sess, call, args):
         if name not in ("name", "pos", "envir", "all.names", "pattern", "sorted"):
             raise NotSupported("ls() with the argument %s" % (name or "given by position"))
     from .eval import Callback
-    return Callback(envs.framed(_ls(sess, call, args), call, "ls"))
+    return Callback(envs.framed(_ls(sess, call, args), call, "ls"), depth=1)
 
 
 def _ls(sess, call, args):
@@ -194,7 +194,7 @@ def exists(sess, call, args):
         if name not in ("x", "inherits", "envir", "where", "mode"):
             raise NotSupported("exists() with %s" % name)
     from .eval import Callback
-    return Callback(envs.framed(_exists(sess, call, args), call, "exists"))
+    return Callback(envs.framed(_exists(sess, call, args), call, "exists"), depth=1)
 
 
 def _exists(sess, call, args):

@@ -218,10 +218,21 @@ The order of an environment's names, which as.list(), eapply(), names() and ls(s
   and checked against R on random names, insertions and removals; Rill replays it from the bindings' order, so
   after rm() has taken a binding out of a hashed environment the order is refused.
 
-Refused, among others: the search path (attach(), pos and where other than the current or the global
-environment; part 2), environments that aren't new.env()'s, the global one, base's, the empty one or a
-function's, printing an environment R prints by its address, and code evaluated in an environment whose parents
-end at base or the empty environment.
+The search path: a position or an entry's name (as.environment(), pos.to.env(), pos and where) is the global
+environment, an attached object's own environment (its bindings are the map lookup reads), or a marker for a
+package's, which has a name and a parent but whose bindings are refused.  An attached object's names are listed in
+R's order up to 24 of them.  searchpaths() puts R's own packages in R.home()'s library, a fixed constant, and is
+refused with any other package attached.
+
+Code evaluated in an attached object's environment finds names past it as R does, never in the global environment:
+where Rill's lookup, along the whole search path, may find a name R's wouldn't, it is refused, and once the object is
+detached only base's names are past it (base_names.py).  A function named as syntax ("(", "if") can't be assigned
+there.  as.environment(-1) is where the innermost function running was called from, R's own closures included: an
+argument R forces in the function's own frame is known, and one inside tryCatch(), try(), local() or
+suppressWarnings(), or in a tryCatch() handler, is refused.
+
+Refused, among others: environments that aren't new.env()'s, the global one, base's, the empty one, an attached
+object's or a function's, printing an environment R prints by its address, and code evaluated in an environment whose parents end at base or the empty environment.
 
 Memory (design section 8.5): every result that holds one element per binding is reserved before it is built.
 

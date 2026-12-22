@@ -1286,6 +1286,10 @@
    "decision": "internal",
    "why": "removes such a copy from the session's search path (searchpath.py): no host effect"
   },
+  "builtin:searchpaths": {
+   "decision": "internal",
+   "why": "lists the search path, R's own packages under the session's fixed R_HOME constant (sysenv.py); nothing read from the host"
+  },
   "preflight:library": {
    "decision": "refused",
    "why": "every argument but package, character.only, logical.return, quietly and warn.conflicts (lib.loc, pos, help and the rest) is refused before any argument is evaluated"
@@ -1404,7 +1408,11 @@
   },
   "builtin:as.environment": {
    "decision": "internal",
-   "why": "returns Rill's own environments only (the global one, base's, the empty one, or one made from a list); every other search path entry is refused, never a host module"
+   "why": "returns Rill's own environments only (the global one, base's, the empty one, an attached object's, a marker for a package's, or one made from a list), never a host module"
+  },
+  "builtin:pos.to.env": {
+   "decision": "internal",
+   "why": "returns the environment at a position of Rill's own search path, as as.environment does: never a host module"
   },
   "builtin:local": {
    "decision": "internal",

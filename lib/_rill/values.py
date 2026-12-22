@@ -167,6 +167,12 @@ class SpecialFrame:
         self.name = name
 
 
+class PathFrame(SpecialFrame):
+    """The frame of a package's environment on the search path, "package:stats", or of Autoloads (envs.py): a marker
+    too, one for each name."""
+    __slots__ = ()
+
+
 BASE_ENV = REnv(SpecialFrame("base"))
 EMPTY_ENV = REnv(SpecialFrame("R_EmptyEnv"))
 

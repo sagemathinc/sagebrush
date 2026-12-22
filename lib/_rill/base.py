@@ -1062,7 +1062,10 @@ def print_value(sess, v, digits=None, width=None, max_print=None, gap=1, quote=T
         print_formula(sess, v)
         return
     if isinstance(v, REnv):
-        from .values import SpecialFrame
+        from .values import PathFrame, SpecialFrame
+        if isinstance(v.frame, PathFrame):
+            # (R prints its attributes too, the directory the package is installed in among them)
+            raise NotSupported("printing a package's environment")
         if isinstance(v.frame, SpecialFrame):
             # (base's environment and the empty one, R 4.5.3: <environment: base>)
             sess.write_out("<environment: %s>\n" % v.frame.name)
@@ -1944,6 +1947,7 @@ exists_ = _lazy("workspace", "exists")
 new_env_ = _lazy("envs", "new.env")
 list2env_ = _lazy("envs", "list2env")
 as_environment_ = _lazy("envs", "as.environment")
+pos_to_env_ = _lazy("envs", "pos.to.env")
 local_ = _lazy("envs", "local")
 assign_ = _lazy("envs", "assign")
 get_ = _lazy("envs", "get")
@@ -2218,6 +2222,7 @@ FORMALS["exists"] = Closure("x", "where", "envir", "frame", "mode", "inherits", 
 FORMALS["new.env"] = Closure("hash", "parent", "size")
 FORMALS["list2env"] = Closure("x", "envir", "parent", "hash", "size", required=("x",))
 FORMALS["as.environment"] = Primitive("x")
+FORMALS["pos.to.env"] = Primitive("x")
 FORMALS["local"] = Closure("expr", "envir")
 FORMALS["assign"] = Closure("x", "value", "pos", "envir", "inherits", "immediate", required=("x",))
 FORMALS["get"] = Closure("x", "pos", "envir", "mode", "inherits", required=("x",))
@@ -2313,6 +2318,7 @@ BUILTINS["exists"] = exists_
 BUILTINS["new.env"] = new_env_
 BUILTINS["list2env"] = list2env_
 BUILTINS["as.environment"] = as_environment_
+BUILTINS["pos.to.env"] = pos_to_env_
 BUILTINS["local"] = local_
 BUILTINS["assign"] = assign_
 BUILTINS["get"] = get_
@@ -2343,10 +2349,13 @@ BUILTINS["search"] = search
 # attach's name is what = as written and detach(d) names d)
 attach_ = _lazy("searchpath", "attach")
 detach_ = _lazy("searchpath", "detach")
+searchpaths_ = _lazy("searchpath", "searchpaths")
 BUILTINS["attach"] = attach_
 BUILTINS["detach"] = detach_
+BUILTINS["searchpaths"] = searchpaths_
 FORMALS["attach"] = Closure("what", "pos", "name", "warn.conflicts")
 FORMALS["detach"] = Closure("name", "pos", "unload", "character.only", "force")
+FORMALS["searchpaths"] = Closure()
 BUILTINS["suppressPackageStartupMessages"] = suppress_startup_
 FORMALS["library"] = Closure("package", "help", "pos", "lib.loc", "character.only", "logical.return", "warn.conflicts",
                              "quietly", "verbose", "mask.ok", "exclude", "include.only", "attach.required")

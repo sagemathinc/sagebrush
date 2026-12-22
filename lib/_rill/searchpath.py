@@ -1,8 +1,9 @@
-"""attach() and detach() of a data frame, list or environment: a copy of its objects on the search path, found after
-the global environment's (R 4.5.3, fitted black-box: its documentation and observed output only).
+"""attach() and detach() of a data frame, list or environment, and searchpaths() (R 4.5.3, fitted black-box: its
+documentation and observed output only).
 
-An attached object is a map at the front of sess.values, beside the attached packages' (library.py), and its name
-is an entry of sess.attached (a Database, where a package is a plain name), so search() lists it at its position."""
+An attached object is a copy of its objects, found after the global environment's: a map at the front of sess.values,
+beside the attached packages' (library.py).  Its name is an entry of sess.attached (a Database, where a package is a
+plain name), so search() lists it at its position."""
 
 import collections
 
@@ -11,11 +12,12 @@ from .values import NULL, Lang, RList, RVector, Sym, REnv, has_class
 
 
 class Database:
-    """An attached data frame, list or environment: its name on the search path."""
-    __slots__ = ("name",)
+    """An attached data frame, list or environment: its name on the search path, and its environment's frame."""
+    __slots__ = ("name", "frame")
 
-    def __init__(self, name):
+    def __init__(self, name, frame):
         self.name = name
+        self.frame = frame
 
     def __repr__(self):
         return "Database(%r)" % self.name
@@ -78,14 +80,6 @@ def _deparse(sess, expr):
     return " ".join(deparse_lines(expr, cutoff=500))
 
 
-def _env_of_map(objects):
-    """The environment attach() and detach() return (invisibly): one holding the attached objects."""
-    from .eval import EnvFrame
-    frame = EnvFrame(None, None)
-    frame.bindings = objects
-    return REnv(frame)
-
-
 def _plural(names):
     return "The following object is" if len(names) == 1 else "The following objects are"
 
@@ -140,13 +134,14 @@ def attach(sess, call, args):
     with mem.reserve(2 * len(objects), "list"):
         objects = dict(objects)
     maps = sess.values.maps if isinstance(sess.values, collections.ChainMap) else [sess.values]
-    entry = Database(name)
+    from .envs import AttachedFrame
+    entry = Database(name, AttachedFrame(sess, name, objects, isinstance(what, REnv)))
     sess.attached.insert(k, entry)
     sess.values = collections.ChainMap(*(maps[:k] + [objects] + maps[k:]))
     if warn:
         _conflicts(sess, entry, objects, k)
     sess.visible = False
-    return _env_of_map(objects)
+    return REnv(entry.frame)
 
 
 def _conflicts(sess, entry, objects, k):
@@ -247,11 +242,25 @@ def detach(sess, call, args):
     if k < 0 or k >= len(sess.attached) or not isinstance(sess.attached[k], Database):
         raise NotSupported("detach() of a package or the global environment")
     maps = list(sess.values.maps)
-    objects = maps.pop(k)
+    maps.pop(k)
     entry = sess.attached.pop(k)
     sess.values = collections.ChainMap(*maps)
     sess.visible = False
-    return _env_of_map(objects)
+    return REnv(entry.frame)
 
 
-ENTRIES = {"attach": attach, "detach": detach}
+def searchpaths(sess, call, args):
+    """searchpaths(): search(), each package as the directory it is installed in.  R's own packages are in R.home()'s
+    library, at the R_HOME every session starts with (sysenv.py; Sys.setenv() doesn't move them); a package library()
+    attached has no directory here."""
+    from .packages import DEFAULT, search
+    from .sysenv import ENVIRONMENT
+    if any(isinstance(a, str) for a in sess.attached):
+        raise NotSupported("searchpaths() with a package library() attached")
+    library = dict(ENVIRONMENT)["R_HOME"] + "/library/"
+    n = len(sess.attached) + 1
+    names = search(sess, call, []).data
+    return RVector("character", names[:n] + [library + p for p in DEFAULT[:-1]] + ["Autoloads", library + "base"])
+
+
+ENTRIES = {"attach": attach, "detach": detach, "searchpaths": searchpaths}
