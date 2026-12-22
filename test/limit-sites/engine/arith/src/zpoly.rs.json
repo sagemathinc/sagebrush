@@ -18,5 +18,15 @@
   "class": "none",
   "owner": "univariate polynomials (engine)",
   "reason": "Largest coefficient size in the integer Hadamard bound for CRT reconstruction."
+ },
+ "engine/arith/src/zpoly.rs :: resultant_small_prime_tree :: let bound = 16 * (u128::from(max_bits(&a).max(max_bits(&b))) + 2); #0": {
+  "class": "none",
+  "owner": "univariate polynomials (engine)",
+  "reason": "Coefficient bit lengths for digit powers or an independent CRT test bound. No refusal."
+ },
+ "engine/arith/src/zpoly.rs :: resultant_small_primes :: let words = max_bits(a).max(max_bits(b)).div_ceil(64) as usize; #0": {
+  "class": "none",
+  "owner": "univariate polynomials (engine)",
+  "reason": "Coefficient bit lengths for digit powers or an independent CRT test bound. No refusal."
  }
 }
