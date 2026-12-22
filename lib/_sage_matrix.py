@@ -106,12 +106,18 @@ def _sr_rational_form(x):
 def _sr_denominator(x):
     """Reduce one entry before combining it with the matrix denominator."""
     fraction, restore = _sr_rational_form(x)
-    den = fraction.factor().denominator()
+    factored = fraction.factor()
+    den = factored.denominator()
     # Keep a common denominator in its original form, e.g. x^2 - 1.
     if fraction._op()[0] == "add":
         raw = _sa().SR(1)
         for term in fraction.operands():
             raw = _sr_lcm(raw, term.denominator(), entry=True)
+        if factored._op()[0] == "add":
+            # factor() leaves some sums uncombined, e.g. 1/x - 1. Their
+            # terms are polynomials after multiplying by the denominators.
+            numerator = sum((t * raw).simplify_rational() for t in fraction.operands())
+            den = (numerator.expand() / raw).factor().denominator()
         scale = _sr_rational((raw / den).factor())
         if isinstance(scale, (int, _F)):
             if scale == 1:

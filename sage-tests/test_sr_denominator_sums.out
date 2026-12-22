@@ -1,0 +1,14 @@
+1/x - 1 | x | True
+-1/x - 1 | x | True
+2/x - 1 | x | True
+1/2/x - 1 | 2*x | True
+1/(x + 1) - 1 | x + 1 | True
+-1/(x + 1) - 1 | x + 1 | True
+1/(x*y) - 1 | x*y | True
+1/(x^2 - 1) - 1 | x^2 - 1 | True
+1/(x - 1) - 1 | x - 1 | True
+y/x - 1 | x | True
+1/x^2 - 1 | x^2 | True
+1/(x + y) - 1 | x + y | True
+1/(y + 1) - 1 | y + 1 | True
+1/sin(x) - 1 | sin(x) | True
