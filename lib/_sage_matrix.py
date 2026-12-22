@@ -4199,17 +4199,17 @@ def vector(*args):
         elif ring is None:
             raise TypeError("unable to find a common ring for all elements")
     if ring is None:
-        ring = _inferred_field([entries])
+        ring = _inferred_field([entries], adapt=False)
         if _sage_ffmat._is_ff(ring):
             return _sage_ffmat.vector(ring, _inferred_rows(ring, [entries])[0])
         if ring is sa.SR:
-            v = Vector(_sr_entry(x) for x in entries)
+            v = Vector(_sr_entry(x, False) for x in entries)
             v._ring = ring
             return v
     if ring is sa.SR:
         # (a number in SR as Sage converts it, as a matrix over SR does: a
-        # Python float stays one; it was made an exact rational, and a
-        # number field's element was kept unconverted)
+        # Python float or complex stays one; it was made an exact rational,
+        # and a number field's element was kept unconverted)
         number = lambda x: type(x) in (float, complex) or _inexact_parent(x) is not None or _algebraic_element(x)
         v = Vector(_sr_entry(x) if number(x) else _norm(x) for x in entries)
     else:
@@ -4448,11 +4448,24 @@ def _row_rings(data):
     return [ring(data)] if isinstance(data, (Vector, _sage_ffmat.FFVector)) else [ring(r) for r in data] if isinstance(data, (list, tuple)) else []
 
 
-def _inferred_field(rows, extra=()):
+def _inferred_field(rows, extra=(), adapt=True):
     """Resolve the common parent when entries include a modular or inexact
-    scalar; extra: rings of the rows that meet it too (_row_rings)."""
+    scalar; extra: rings of the rows that meet it too (_row_rings).
+
+    The rule, as Sage's matrix(): the rows' rings and the entries' parents
+    meet in order, row by row, each row's ring before its entries, the first
+    of two rings that coerce into each other kept (RR then RDF: RR; RDF then
+    RR: RDF). A Python float or complex entry (adapt; not in vector(list),
+    where it is RDF or CDF) meets as a parent of its own below RDF (CDF): a
+    ring RDF (CDF) coerces into keeps it (RR, CC, RDF, CDF), any other meets
+    it as RDF (CDF), and where they meet in RDF (CDF) itself it stays a
+    Python float (complex) (ZZ, RealField(100)); left at the end it is RDF
+    (CDF). So [0.1r, RR(1)] and [RR(1), 0.1r] are over RR, [complex(1, 2),
+    RR(1), CC(1)] over CC, [RealField(100)(1), 0.1r, RR(1)] over RR,
+    [0.1r, ComplexField(100)(1)] over CC."""
     import _sage_ff
     import _sage_ffmat
+    import _sage_rdf
     from itertools import chain
 
     if not any(isinstance(x, (_sage_ff.IntegerMod, _sage_ff.FiniteFieldElement, float, complex))
@@ -4463,7 +4476,19 @@ def _inferred_field(rows, extra=()):
 
     sa = _sa()
 
+    py = lambda P: P is float or P is complex
+
     def meet(B, R):
+        if py(B) or py(R):
+            if py(B) and py(R):
+                return complex if complex in (B, R) else float
+            f, P = (B, R) if py(B) else (R, B)
+            D = _sage_rdf.CDF if f is complex else _sage_rdf.RDF
+            k = _sage_ffmat._num_kind(P)
+            if k is not None and (k[0] or f is float) and k[2] <= 53:
+                return P
+            M = meet(D, P) if f is B else meet(P, D)
+            return f if M is D else M
         # (SR meets a number field with an embedding in SR, one without none,
         # as Sage's matrix of such rows: TypeError)
         kinds = {_sage_ffmat._ring_class(B), _sage_ffmat._ring_class(R)}
@@ -4472,9 +4497,6 @@ def _inferred_field(rows, extra=()):
             return sa.SR if getattr(K, "_emb", None) else None
         return _sage_ffmat._vector_pushout(B, R)
 
-    # (in order, row by row, each row's own ring before its entries: the
-    # first of two rings that coerce into each other is kept, as Sage, RR
-    # before RDF over RR and RDF before RR over RDF)
     rows = list(rows)
     aligned = len(extra) == len(rows)
     base = sa.ZZ
@@ -4483,7 +4505,7 @@ def _inferred_field(rows, extra=()):
         if aligned and extra[k] is not None:
             parents.append(extra[k])
         for x in row:
-            parent = _sage_ffmat._scalar_parent(x)
+            parent = type(x) if adapt and type(x) in (float, complex) else _sage_ffmat._scalar_parent(x)
             if parent is None:
                 raise TypeError("unable to find a common ring for all elements")
             parents.append(parent)
@@ -4491,7 +4513,7 @@ def _inferred_field(rows, extra=()):
         base = meet(base, parent)
         if base is None:
             raise TypeError("unable to find a common ring for all elements")
-    return base
+    return _sage_rdf.RDF if base is float else _sage_rdf.CDF if base is complex else base
 
 
 def _algebraic_element(x):
@@ -4505,14 +4527,22 @@ def _algebraic_element(x):
     return P is not None and f._ring_class(P) in ("nf", "AA", "QQbar")
 
 
-def _sr_entry(x):
-    """x as an entry of a matrix or vector over SR, as Sage converts it: a
-    Python float stays one (SR(0.1r) is 0.1), an element of a quadratic
+def _sr_entry(x, keep=True):
+    """x as an entry over SR, as Sage converts it. keep (a matrix, or
+    vector(SR, ...)): a Python float or complex stays one (0.1, inf,
+    (1+2j)), one with a nan part is SR's NaN; else (vector(list) over SR): a
+    finite float stays one, another is SR's NaN, +infinity or -infinity, and
+    a complex is SR's complex number (1.0 + 2.0*I). An element of a quadratic
     field with its standard embedding is c + d*sqrt(D); an element SR has no
     exact form for here is NotImplementedError, never kept unconverted."""
     sa = _sa()
-    if type(x) is float:
+    if type(x) in (float, complex):
         import _sage_expr
+        if type(x) is complex and not keep:
+            import _sage_rdf
+            return sa.SR(_sage_rdf.CDF(x))
+        if x != x or (not keep and x - x != 0):
+            return sa.SR(x if x == x else float("nan"))
         return _sage_expr._ObjectExpression(x)
     import _sage_nf
     if isinstance(x, _sage_nf.NumberFieldElement):
