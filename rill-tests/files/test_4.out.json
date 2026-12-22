@@ -89,6 +89,30 @@
    "status": 0,
    "stderr": "",
    "stdout": "[1] 0\n[1] \"invalid first filename\"\n[1] \"invalid first filename\"\nlogical(0)\n"
+  },
+  {
+   "id": "cat-file-argument-fails",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"no\"\ncharacter(0)\n"
+  },
+  {
+   "id": "cat-file-reads-itself",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"\"  \"c\"\n"
+  },
+  {
+   "id": "write-read-before-close",
+   "status": 0,
+   "stderr": "",
+   "stdout": "character(0)\n[1] \"a\"\n"
+  },
+  {
+   "id": "write-interleaved-appends",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"1\" \"3\" \"2\"\n"
   }
  ],
  "file": "rill-tests/files/test_4.R",

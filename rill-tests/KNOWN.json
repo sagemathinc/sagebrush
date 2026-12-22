@@ -934,6 +934,26 @@
    "class": "not-implemented",
    "reason": "a user's `function` forcing its formals, R's pairlist (length 2): Rill has no pairlist value and refuses (#16812) (A1.1's evaluator)",
    "sha256": "ec76ab21f75a4dbfb61c86b91b3e68e3b962993c8e7204690a12d760714cd491"
+  },
+  "rill-tests/files/test_4.R#cat-file-argument-fails": {
+   "class": "file-safety",
+   "reason": "cat() to a file whose arguments fail: R has emptied the file already, Rill keeps it (design section 14)",
+   "sha256": "6092cfd1075421a428b17b14941eb557e60d9951dd29cdd4d01f4c99b32af820"
+  },
+  "rill-tests/files/test_4.R#cat-file-reads-itself": {
+   "class": "file-safety",
+   "reason": "cat() to a file its own arguments read: R empties it first and loses it, Rill reads it whole (design section 14)",
+   "sha256": "33ebaa418465ae58dc0ce2e778762f62d2eb278569b98c621c5c823c2ee610aa"
+  },
+  "rill-tests/files/test_4.R#write-read-before-close": {
+   "class": "file-safety",
+   "reason": "a connection's output is in the file at once; R holds it until close() (design section 14, RILL-SEC-1)",
+   "sha256": "327a3eaab3e3be5c15b245fff1e0b50f5c26c9aea3bfea8a0b7149521506b867"
+  },
+  "rill-tests/files/test_4.R#write-interleaved-appends": {
+   "class": "file-safety",
+   "reason": "two append connections: written in call order; R writes each one's buffer at close() (design section 14, RILL-SEC-1)",
+   "sha256": "965b9cc73139b281e0dec1de8827e5bd0254994c47859fa810b825c8ec54faf0"
   }
  },
  "format": 1

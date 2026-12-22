@@ -139,3 +139,35 @@ print(unlink(NULL))
 e(file.remove())
 e(file.remove(1))
 file.remove(character(0))
+
+# (the next four are KNOWN, class file-safety: design/rill.md section 14's two deliberate deviations)
+#-- cat-file-argument-fails
+p <- tempfile()
+writeLines("keep", p)
+tryCatch(cat("a", stop("no"), file = p), error = function(e) conditionMessage(e))
+readLines(p)
+
+#-- cat-file-reads-itself
+p <- tempfile()
+writeLines(c("a", "b"), p)
+cat(readLines(p), "c", file = p, sep = "\n")
+readLines(p, warn = FALSE)
+
+#-- write-read-before-close
+p <- tempfile()
+f <- file(p, "w")
+writeLines("a", f)
+readLines(p)
+close(f)
+readLines(p)
+
+#-- write-interleaved-appends
+p <- tempfile()
+a <- file(p, "a")
+b <- file(p, "a")
+writeLines("1", a)
+writeLines("2", b)
+writeLines("3", a)
+close(a)
+close(b)
+readLines(p)
