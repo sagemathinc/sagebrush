@@ -164,9 +164,9 @@
   "owner": "python",
   "reason": "an option of SciPy's function that Sagebrush doesn't implement (a method object, more than two variables, a dtype, an interpolation)"
  },
- "lib/_scipy_stats_py.py :: ttest_ind :: raise NotImplementedError(\"scipy.stats.ttest_ind: permutations, trim, method and keepdims are not supported in Sagebrush\") #0": {
+ "lib/_scipy_stats_py.py :: ttest_ind :: raise NotImplementedError(\"scipy.stats.ttest_ind: permutations and method are not supported in Sagebrush\") #0": {
   "class": "coverage",
   "owner": "python",
-  "reason": "an option of SciPy's function that Sagebrush doesn't implement (keepdims, axis of a 2-d input, method=, permutations, trim): raised before any work, never a guessed result; not a cap"
+  "reason": "an option of SciPy's function that Sagebrush doesn't implement (method=, permutations): raised before any work, never a guessed result; not a cap"
  }
 }

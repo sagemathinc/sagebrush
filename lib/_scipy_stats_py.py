@@ -567,6 +567,9 @@ def _stdtr(df, t):
     t = np.asarray(t)
     df = np.asarray(df)
     dt = np.result_type(t, df, 1.0)
+    if dt.kind == "c":
+        raise TypeError("ufunc 'stdtr' not supported for the input types, and the inputs could not be safely coerced "
+                        "to any supported types according to the casting rule ''safe''")
     tt, dd = np.broadcast_arrays(t, df)
     out = np.empty(tt.shape, dtype=dt)
     flat_t, flat_d, flat_o = tt.reshape(-1), dd.reshape(-1), out.reshape(-1)
@@ -1311,81 +1314,67 @@ def linregress(x, y, alternative="two-sided", *, axis=0, nan_policy="propagate",
 
 def ttest_ind(a, b, axis=0, equal_var=True, nan_policy="propagate", permutations=None, random_state=None,
               alternative="two-sided", trim=0, method=None, *, keepdims=False):
-    """the t-test of two independent samples' means: pooled variance (equal_var) or Welch's, as SciPy's; the p-value
-    from t on its degrees of freedom; along axis, one test a slice (axis=None: the samples flattened)"""
-    if permutations is not None or trim or method is not None or keepdims:
-        raise NotImplementedError("scipy.stats.ttest_ind: permutations, trim, method and keepdims are not supported in Sagebrush")
-    _check_nan_policy(nan_policy)
-    # (the axis checked first, against the samples' larger dimension, a scalar's counted as 1, as SciPy's)
-    if axis is not None:
-        nd = max(np.ndim(a), np.ndim(b), 1)
-        if not -nd <= axis < nd:
-            raise AxisError("`axis` is out of bounds for array of dimension %d" % nd)
-    if axis is None or (np.ndim(a) <= 1 and np.ndim(b) <= 1):
-        return _ttest_ind_1d(np.asarray(a, dtype=float).reshape(-1), np.asarray(b, dtype=float).reshape(-1),
-                             equal_var, nan_policy, alternative)
-    # (n-d samples: one test a slice along axis, as SciPy's: the samples left-padded with dimensions of length 1 to
-    # the same rank first, then the axis taken, then the other dimensions broadcast against each other)
-    pa, pb = np.asarray(a, dtype=float), np.asarray(b, dtype=float)
-    pa = pa.reshape((1,) * (nd - pa.ndim) + pa.shape)
-    pb = pb.reshape((1,) * (nd - pb.ndim) + pb.shape)
-    xa, shape_a = _array(pa, axis)
-    xb, shape_b = _array(pb, axis)
-    try:
-        shape = tuple(np.broadcast_shapes(shape_a, shape_b))
-    except ValueError:
-        raise ValueError("Array shapes are incompatible for broadcasting.") from None
-    xa = np.broadcast_to(xa, shape + (xa.shape[-1],))
-    xb = np.broadcast_to(xb, shape + (xb.shape[-1],))
-    ra = xa.reshape(int(np.prod(shape)), xa.shape[-1])
-    rb = xb.reshape(int(np.prod(shape)), xb.shape[-1])
-    res = [_ttest_ind_1d(x, y, equal_var, nan_policy, alternative) for x, y in zip(ra, rb)]
-    def field(get):
-        return np.array([float(get(r_)) for r_ in res], dtype=float).reshape(shape)
-    return TtestResult(field(lambda r_: r_[0]), field(lambda r_: r_[1]), field(lambda r_: r_._df),
-                       field(lambda r_: r_._estimate), field(lambda r_: r_._se), alternative)
+    """the t-test of two independent samples' means: pooled variance (equal_var) or Welch's, trim > 0 Yuen's on
+    trimmed means and Winsorized variances, as SciPy's, in the samples' type; the p-value from t on its degrees of
+    freedom; axis an int, a tuple or None (the samples flattened), nan_policy, keepdims"""
+    if permutations is not None or method is not None:
+        raise NotImplementedError("scipy.stats.ttest_ind: permutations and method are not supported in Sagebrush")
+    # (the sixth output, SciPy's integer code of the alternative, makes the results of samples taken slice by slice
+    # float64, float32 samples' too)
+    return _axis_nan_policy(_ttest_ind, lambda *r: TtestResult(*r[:5], alternative), [a, b],
+                            {"equal_var": equal_var, "alternative": alternative, "trim": trim}, axis, nan_policy,
+                            keepdims, n_out=6)
 
 
-def _ttest_ind_1d(x, y, equal_var, nan_policy, alternative):
-    import scipy.stats as st
-    for v in (x, y):
-        if np.any(v != v) and nan_policy == "raise":
-            raise ValueError("The input contains nan values")
-    if nan_policy == "omit":
-        x, y = x[x == x], y[y == y]
-    n1, n2 = x.size, y.size
-    nan = np.float64(_NAN)
-    # (an empty sample, or a NaN under nan_policy 'propagate': every result undefined, as SciPy's)
-    if n1 == 0 or n2 == 0 or (nan_policy == "propagate" and (bool(np.any(x != x)) or bool(np.any(y != y)))):
-        if alternative not in ("two-sided", "less", "greater"):
-            raise ValueError("alternative must be 'less', 'greater' or 'two-sided'")
-        return TtestResult(nan, nan, nan, nan, nan, alternative)
-    m1, m2 = np.float64(np.mean(x)), np.float64(np.mean(y))
-    # (SciPy's: the second moment times n/(n-1), NaN for one sample; the arithmetic below IEEE's, in float64)
-    v1 = np.float64(np.var(x, ddof=1)) if n1 > 1 else nan
-    v2 = np.float64(np.var(y, ddof=1)) if n2 > 1 else nan
-    f1, f2 = np.float64(n1), np.float64(n2)
+def _ttest_ind(a, b, equal_var=True, alternative="two-sided", trim=0, axis=-1):
+    """SciPy's ttest_ind body, along the last axis: (statistic, pvalue, df, estimate, standard error,
+    the alternative's code)"""
+    a, b = _promote_float(a, b)
+    if not 0 <= trim < .5:
+        raise ValueError("Trimming percentage should be 0 <= `trim` < .5.")
     with np.errstate(divide="ignore", invalid="ignore"):
+        (v1, m1, n1), (v2, m2, n2) = _ttest_moments(a, trim), _ttest_moments(b, trim)
         if equal_var:
             # (a sample of one adds no squared deviations: its (n - 1) v is 0, so the pooled variance is defined)
-            if n1 == 1:
-                v1 = np.float64(0.0)
-            if n2 == 1:
-                v2 = np.float64(0.0)
-            df = f1 + f2 - 2.0
-            svar = ((f1 - 1) * v1 + (f2 - 1) * v2) / df
-            se = np.sqrt(svar * (1.0 / f1 + 1.0 / f2))
+            v1 = np.zeros_like(v1) if n1 == 1 else v1
+            v2 = np.zeros_like(v2) if n2 == 1 else v2
+            df = n1 + n2 - 2.0
+            svar = ((n1 - 1) * v1 + (n2 - 1) * v2) / np.float64(df).astype(v1.dtype)
+            se = np.sqrt(svar * (1.0 / n1 + 1.0 / n2))
+            df = np.asarray(df, dtype=se.dtype)
         else:
-            vn1, vn2 = v1 / f1, v2 / f2
-            df = (vn1 + vn2) ** 2 / (vn1 ** 2 / (f1 - 1) + vn2 ** 2 / (f2 - 1))
-            # (an undefined df: both variances zero, where df doesn't matter; SciPy's 1)
-            if df != df:
-                df = np.float64(1.0)
+            vn1, vn2 = v1 / n1, v2 / n2
+            # (n - 1 = 0: an infinite or undefined term, as NumPy's, not Python's error)
+            d1, d2 = (np.asarray(n - 1, dtype=v1.dtype) for n in (n1, n2))
+            df = (vn1 + vn2) ** 2 / (vn1 ** 2 / d1 + vn2 ** 2 / d2)
+            # (an undefined df: both variances zero, where df doesn't matter)
+            df = np.where(np.isnan(df), np.asarray(1.0, dtype=df.dtype), df)
             se = np.sqrt(vn1 + vn2)
         d = m1 - m2
         t = d / se
-    p = np.float64(_alt_p(st.t, float(t), alternative, float(df))) if t == t else nan
-    return TtestResult(np.float64(t), p, np.float64(df), np.float64(d), np.float64(se), alternative)
+    df = np.broadcast_to(df, np.shape(t))
+    p = _get_pvalue(t, lambda v: _stdtr(df, v), lambda v: _stdtr(df, -v), alternative)
+    code = np.full(np.shape(t), {"less": -1, "two-sided": 0, "greater": 1}[alternative])
+    return tuple(_sq(np.asarray(v)) for v in (t, p, df, d, se, code))
+
+
+def _ttest_moments(a, trim):
+    """(variance, mean, count) of a sample along the last axis: with trim, SciPy's _ttest_trim_var_mean_len: the
+    Winsorized variance, the trimmed mean and the count left"""
+    n = a.shape[-1]
+    if trim == 0:
+        return np.asarray(_central_var(a, 1)), np.mean(a, axis=-1), n
+    # (each in the sample's memory layout, as NumPy's sort and copy: their sums round in its order)
+    a = _lay(np.sort(a, axis=-1), a)
+    g = int(n * trim)
+    if g == 0:
+        v = _central_var(a, 1)
+    else:
+        w = _lay(a.copy(), a)
+        w[..., :g] = w[..., g:g + 1]
+        w[..., -g:] = w[..., -g - 1:-g]
+        v = _central_var(w, 2 * g + 1)
+    return np.asarray(v), _trim_mean(a, trim), n - 2 * g
 
 
 # ------------------------------------------------------------------ k-sample variance tests
