@@ -122,6 +122,8 @@ export class VolumeLedger extends DurableObject<Record<string, unknown>> {
     const b = bucket ? bucketBinding(this.env, bucket) : undefined;
     const look = async (key: string): Promise<Look> => {
       if (!b) return "error";
+      // (a ledger from before it kept its volume's name: the copy of its usage needs it)
+      if (bucket) await this.name(bucket, key);
       try {
         const h = await b.head(key);
         return h ? { etag: h.etag, size: h.size } : null;

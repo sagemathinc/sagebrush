@@ -34,8 +34,11 @@ import { addDay, emptyDay, oneCount, utcDay, type DayCounts, type DayRecord, typ
 
 export interface Budget { q?: number; b?: number; l?: number; snapshot?: string }
 export interface LedgerState { epoch: number; bytes: number; objects: number; nextId: number; outstanding: number; open: number; checking: number; budget: Budget; ceiling: number | null }
-export interface Reservation { id: number; key: string; bytes: number; newObject: boolean; epoch: number; at: number; h?: string; role?: string }
-export interface KeyRec { size: number; etag: string; h?: string }
+export interface Reservation { id: number; key: string; bytes: number; newObject: boolean; epoch: number; at: number; h?: string; role?: string; u?: 1 }
+// (role: whose write it was; del: whose delete crossed it, until a look tells which came last. was: a look found this
+//  object while writes on the key were open, so it's stored but not yet a day's; `was` bytes are what the days have here.
+//  unsure: it may be a write the days have already)
+export interface KeyRec { size: number; etag: string; h?: string; role?: string; del?: string; was?: number; unsure?: true }
 // (seq: the key's sequence when the delete was marked)
 interface Deleting { at: number; seq: number }
 export interface Limits { bytes: number; objects: number }
@@ -178,7 +181,7 @@ export class LedgerCore {
       return { ok: false, why: "objects", message: `the volume's quota is ${limits.objects} objects` };
     }
     const id = m.nextId, at = this.now();
-    await this.s.put(R + id, { id, key: o.key, bytes: o.bytes, newObject, epoch: o.epoch, at, ...(o.bindH ? { h: o.bindH } : {}), ...(o.role ? { role: o.role } : {}) } satisfies Reservation);
+    await this.s.put(R + id, { id, key: o.key, bytes: o.bytes, newObject, epoch: o.epoch, at, ...(o.bindH ? { h: o.bindH } : {}), ...(o.role ? { role: o.role } : {}), u: 1 } satisfies Reservation);
     await this.s.put(META, { ...m, ...(o.pruning ? { pruneBase: base, pruneObjects: baseObjects, pruneCap: cap, pruneCapObjects: o.limits.objects } : {}), nextId: id + 1 });
     return { ok: true, id, deadline: at + this.graceMs - DEADLINE_MARGIN_MS };
   }
@@ -198,7 +201,7 @@ export class LedgerCore {
     // (…and reconcile has counted what it found of this write: only what is stored may need correcting. The request goes
     //  uncounted if it found nothing of it, never counted twice)
     const same = late?.etag === o.etag && late.size === o.size;
-    await this.record(k, o.etag, o.size, late?.h ?? o.h ?? r?.h, r ? { role: o.role ?? r.role } : same ? null : "correct");
+    await this.record(k, o.etag, o.size, late?.h ?? o.h ?? r?.h, r ? (r.u ? { role: o.role ?? r.role } : null) : !same ? { fix: true, role: o.role } : late!.was === undefined ? null : { role: o.role });
     if (r) await this.s.delete(R + o.id);
     if (doubt) await this.check(k);
   }
@@ -232,7 +235,8 @@ export class LedgerCore {
     const d = await this.s.get<Deleting>(D + key + "\n" + id);
     if (!d) return;
     await this.s.delete(D + key + "\n" + id);
-    if ((await this.s.get(C + key)) === -id && (await this.marks(key)).size === 0) await this.s.delete(C + key);
+    // (its mark is kept if a write was counted since, or is open: another delete, answered since, may have crossed it)
+    if ((await this.s.get(C + key)) === -id && (await this.marks(key)).size === 0 && d.seq === (await this.seq(key)) && (await this.openOn(key)).length === 0) await this.s.delete(C + key);
   }
 
   /**
@@ -252,6 +256,7 @@ export class LedgerCore {
     //  tell which came last)
     if (k && id !== undefined && d?.seq !== seq) {
       // (moved: a look already on its way was made before this answer, and may have seen what the delete took)
+      await this.s.put(K + key, { ...k, ...(role ? { del: role } : {}) } satisfies KeyRec);
       await this.bump(key);
       await this.tally(role, { A });
       await this.check(key);
@@ -328,11 +333,25 @@ export class LedgerCore {
       // An identical overwrite of an inventoried record can lose its commit
       // too. In doubt preserve the only admitted host, even for equal bytes.
       if (l && (!rec || rec.etag !== l.etag || rec.size !== l.size || (r.h && !rec.h))) {
-        // (on a key never counted here, an object of another length than any write on it: stored before, not by this write)
-        const older = !rec && before === 0 && !(await this.openOn(r.key)).some((x) => x.bytes === l.size);
-        await this.record(r.key, l.etag, l.size, r.h ?? rec?.h, older ? null : { role: r.role });
+        const others = await this.openOn(r.key, r.id), fits = l.size === r.bytes;
+        // Whose write is it?
+        const theirs = others.some((x) => x.bytes === l.size), doubt = !!rec && rec.was === undefined && (await this.s.get(C + r.key)) !== undefined;
+        const by =
+          // an object from before: on a key never counted here, and of no open write's length
+          !rec && before === 0 && !fits && !theirs ? null
+          // perhaps another open write's: its commit, or its own turn here, will say (after a crossing, its commit only)
+          : theirs || (others.length > 0 && (doubt || !fits)) ? { found: true as const, unsure: doubt || !!rec?.unsure }
+          // one already counted, which came last after all; never counted twice
+          : doubt || !fits ? { fix: true as const, role: rec?.role }
+          // this one's (one from before `u` was counted elsewhere)
+          : r.u ? { role: r.role } : null;
+        await this.record(r.key, l.etag, l.size, r.h ?? rec?.h, by);
         committed++;
-      } else released++;
+      } else {
+        // (found by an earlier look, and of this write's length: this write's)
+        if (rec?.was !== undefined && !rec.unsure && rec.size === r.bytes && !(await this.openOn(r.key, r.id)).some((x) => x.bytes === rec.size)) await this.settleFound(r.key, rec, r.u ? { role: r.role } : null);
+        released++;
+      }
       await this.s.delete(R + r.id);
       // (another write on the key is open: it may have landed before this one, and its commit can't tell once this is gone)
       if ((await this.openOn(r.key)).length > 0) await this.check(r.key);
@@ -352,14 +371,15 @@ export class LedgerCore {
       // (a delete marked before or during the look: there, it may land yet; gone, it's uncounted, but an inventory may
       //  have listed it before. Looked at again once the delete's mark is gone)
       if ((await this.marks(key)).size > 0) {
-        if (!l && rec) await this.unrecord(key, rec, undefined, 0);
+        if (!l && rec) await this.unrecord(key, rec, rec.del ?? rec.role, 0);
         remaining++;
         continue;
       }
       // (a key never counted here, and there: an inventory met it, so it was stored before, not written now)
       // (every write and delete here was counted as a request when it was answered or lapsed: a look corrects bytes only)
-      if (l && (!rec || rec.etag !== l.etag || rec.size !== l.size)) await this.record(key, l.etag, l.size, rec?.h, before === 0 ? null : "correct");
-      else if (!l && rec) await this.unrecord(key, rec, undefined, 0);
+      if (l && (!rec || rec.etag !== l.etag || rec.size !== l.size)) await this.record(key, l.etag, l.size, rec?.h, before === 0 ? null : { fix: true, role: rec?.role });
+      else if (!l && rec) await this.unrecord(key, rec, rec.del ?? rec.role, 0);
+      else if (l && rec && (rec.was !== undefined || rec.del !== undefined)) await this.settleFound(key, rec, { fix: true, role: rec.role });
       if (held) { remaining++; continue; }
       await this.s.delete(C + key);
       checked++;
@@ -425,24 +445,36 @@ export class LedgerCore {
     await this.bump(key);
     await this.s.put(META, { ...m, bytes: Math.max(0, m.bytes - rec.size), objects: Math.max(0, m.objects - 1) });
     await this.s.put(W + "total", 1);
-    await this.tally(role, { A, bytesRemoved: rec.size });
+    await this.tally(role, { A, bytesRemoved: rec.was ?? rec.size });
   }
 
-  // (`by`: whose write to count; null for an object that was there already; "correct" when the writes on the key are
-  //  counted, but another of them than recorded came last: only what it replaced changes)
-  private async record(key: string, etag: string, size: number, h?: string, by: { role?: string } | "correct" | null = {}) {
+  // (the object is as recorded, and its key's writes and deletes are settled: count what a look found)
+  private async settleFound(key: string, { was, unsure: _u, del: _d, ...rec }: KeyRec, by: { role?: string; fix?: true } | null) {
+    await this.s.put(K + key, { ...rec, ...(by?.role ? { role: by.role } : {}) } satisfies KeyRec);
+    if (was !== undefined && by) await this.tallyWrite(by, was, rec.size);
+  }
+
+  // (`fix`: no request, and what was added is counted: only what it replaced. Less may have been removed than counted; no
+  //  count goes below zero, so past midnight it's an addition)
+  private async tallyWrite(by: { role?: string; fix?: true }, before: number, size: number) {
+    if (!by.fix) return this.tally(by.role, { A: 1, bytesAdded: size, bytesRemoved: before });
+    const removed = before - size, day = await this.s.get<DayUsage>(U + utcDay(this.now()));
+    const counted = Math.min(day?.bytesRemoved ?? 0, by.role ? day?.roles[by.role]?.bytesRemoved ?? 0 : Infinity);
+    await this.tally(by.role, removed >= 0 || counted >= -removed ? { bytesRemoved: removed } : { bytesAdded: -removed });
+  }
+
+  // (`by`: whose write to count; null for an object that was there already; `fix` when the writes on the key are counted,
+  //  but another of them than recorded came last, so only what was replaced changes; `found`: counted later, KeyRec.was)
+  private async record(key: string, etag: string, size: number, h: string | undefined, by: { role?: string; fix?: true; found?: true; unsure?: boolean } | null) {
     const m = await this.meta();
     const prev = await this.s.get<KeyRec>(K + key);
-    const keepH = h ?? prev?.h;
-    await this.s.put(K + key, { size, etag, ...(keepH ? { h: keepH } : {}) } satisfies KeyRec);
+    const keepH = h ?? prev?.h, before = prev ? prev.was ?? prev.size : 0;
+    const role = by?.role ?? (by?.found ? prev?.role : undefined);
+    await this.s.put(K + key, { size, etag, ...(keepH ? { h: keepH } : {}), ...(role ? { role } : {}), ...(by?.found ? { was: before, ...(by.unsure ? { unsure: true as const } : {}) } : {}) } satisfies KeyRec);
     await this.bump(key);
     await this.s.put(META, { ...m, bytes: Math.max(0, m.bytes - (prev?.size ?? 0) + size), objects: m.objects + (prev ? 0 : 1) });
     await this.s.put(W + "total", 1);
-    if (by === "correct") {
-      const removed = (prev?.size ?? 0) - size, day = await this.s.get<DayUsage>(U + utcDay(this.now()));
-      // (less was removed than counted; a day never goes below zero, so past midnight it's an addition)
-      await this.tally(undefined, removed >= 0 || (day?.bytesRemoved ?? 0) >= -removed ? { bytesRemoved: removed } : { bytesAdded: -removed });
-    } else if (by) await this.tally(by.role, { A: 1, bytesAdded: size, bytesRemoved: prev?.size ?? 0 });
+    if (by && !by.found) await this.tallyWrite(by, before, size);
   }
 }
 

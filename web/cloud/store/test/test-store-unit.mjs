@@ -195,17 +195,24 @@ try {
 
   // ---------- a ranged read costs one R2 read; a log line names nothing ----------
   {
-    let calls = [], replaced = false;
+    let calls = [];
     const obj = (size, o) => ({ key: "k", size, etag: "e" + size, uploaded: new Date(0), body: new ReadableStream({ start(c) { c.close(); } }), range: o });
     const r2 = { async head() { calls.push("head"); return obj(10); }, async get(_, o) { calls.push("get"); if (o?.range?.offset >= 10) throw new Error("get: The requested range is not satisfiable (10039)");
-      if (replaced) { if (calls.length === 1) throw new Error("get: Network connection lost."); return obj(5); } return obj(10, o?.range); } };
+      return obj(10, o?.range); } };
     const be = new R2Backend(() => r2);
     let g = await be.get("sb", "k", { start: 2, end: 5 });
     ok(calls.join() === "get" && g.range.start === 2 && g.range.end === 5, "R2: a satisfiable range is one get, no head", calls);
     calls = []; g = await be.get("sb", "k", { start: 20 });
     ok(calls.join() === "get,head" && g.unsatisfiable && g.body === null && g.size === 10, "R2: a refused range reads the size once, for the 416", calls);
-    calls = []; replaced = true; g = await be.get("sb", "k", { start: 2, end: 9 });
-    ok(calls.join() === "get,head,get" && g.size === 5 && g.range.end === 4, "R2: a failed ranged get is tried once more, and one replaced meanwhile gives its own size", [calls, g.range]);
+    {
+      // the first get fails, and the object is replaced between the head and the next get
+      const old = "0123456789", next = "0123456789ABCD", log = []; let now2 = old;
+      const at = (v, o) => { const off = o?.suffix !== undefined ? v.length - o.suffix : o?.offset ?? 0; return { key: "k", size: v.length, etag: "e" + v.length, uploaded: new Date(0), body: v.slice(off, o?.length === undefined ? undefined : off + o.length) }; };
+      const r3 = { async head() { log.push("head"); const h = at(now2); delete h.body; now2 = next; return h; },
+        async get(_, o) { log.push("get"); if (log.length === 1) throw new Error("get: Network connection lost."); const x = at(now2, o.range); if (o.onlyIf && o.onlyIf.etagMatches !== x.etag) delete x.body; return x; } };
+      const g = await new R2Backend(() => r3).get("sb", "k", { suffix: 3 });
+      ok(log.join() === "get,head,get,head,get" && g.body === "BCD" && g.size === 14 && g.range.start === 11 && g.range.end === 13, "R2: a failed ranged get is tried again, and one replaced meanwhile gives the new object's own range", [log, g]);
+    }
     const e = new Error("_sb/usage/sb/v_abcdefghijklmnopqrstuv/total.json: kept changing; no R2 binding for bucket private-name; /home/someone/x.ts; SBT1.1." + "k".repeat(60));
     e.stack = "Error: x\n    at async R2Backend.put (file:///home/someone/store/script-0.mjs:1590:11)\n    at /home/someone/y.mjs:1:1";
     const l = errorLine(e);
@@ -215,6 +222,8 @@ try {
   }
   {
     const l = errorLine(new Error("volume vm-prod is over; host web-1 gone; get vols%2Fvm-prod%2Frepo%2Fx failed"));
+    const q = [errorLine(new Error("open 'it's my secret plan' failed: EIO")), errorLine(new Error("open 'Alice Smith tax return " + "x ".repeat(900) + "'"))];
+    ok(!/secret|plan|Smith|tax/.test(q.join()) && /EIO/.test(q[0]), "a log line leaves out a name with a quote in it, or cut short", q);
     ok(/is over/.test(l) && /failed/.test(l) && !/prod|web-1/.test(l), "a log line leaves out a short volume or host name, and an encoded key", l);
   }
   {

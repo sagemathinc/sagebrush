@@ -8,7 +8,7 @@ interface R2Object { key: string; size: number; etag: string; uploaded: Date; ht
 interface R2ObjectBody extends R2Object { body: ReadableStream<Uint8Array> }
 export interface R2Bucket {
   head(key: string): Promise<R2Object | null>;
-  get(key: string, o?: { range?: { offset: number; length?: number } | { suffix: number } }): Promise<R2ObjectBody | null>;
+  get(key: string, o?: { range?: { offset: number; length?: number } | { suffix: number }; onlyIf?: { etagMatches?: string } }): Promise<R2ObjectBody | null>;
   put(key: string, body: ReadableStream | ArrayBuffer | Uint8Array | string | null, o?: {
     onlyIf?: { etagMatches?: string } | Headers; httpMetadata?: { contentType?: string }; sha256?: string;
   }): Promise<R2Object | null>;
@@ -57,14 +57,17 @@ export class R2Backend implements Backend {
   }
 
   private async rangeAfterHead(b: R2Bucket, key: string, range: RangeReq): Promise<GetResult | null> {
-    const h = await b.head(key);
-    if (!h) return null;
-    const r = resolveRange(range, h.size);
-    if (!r) return { ...meta(h), body: null, unsatisfiable: true };
-    const o = await b.get(key, { range: { offset: r.start, length: r.end - r.start + 1 } });
-    if (!o) return null;
-    // (an object replaced between the head and the get: its own size, the range clipped to it)
-    return { ...meta(o), body: o.body, range: { start: r.start, end: Math.min(r.end, o.size - 1) } };
+    // (the get is of the object the head saw: one replaced in between has another size, so perhaps another range)
+    for (let i = 0; ; i++) {
+      const h = await b.head(key);
+      if (!h) return null;
+      const r = resolveRange(range, h.size);
+      if (!r) return { ...meta(h), body: null, unsatisfiable: true };
+      const o = await b.get(key, { range: { offset: r.start, length: r.end - r.start + 1 }, onlyIf: { etagMatches: h.etag } });
+      if (!o) return null;
+      if (o.body) return { ...meta(o), body: o.body, range: r };
+      if (i === 2) throw new Error("get: the object was replaced three times while a range of it was read");
+    }
   }
 
   async put(bucket: string, key: string, body: ReadableStream<Uint8Array> | Uint8Array | null, o: PutOpts): Promise<PutResult> {

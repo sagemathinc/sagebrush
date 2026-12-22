@@ -3,9 +3,10 @@
 
 export function errorLine(e: unknown): string {
   if (!(e instanceof Error)) return "a thrown " + typeof e;
-  // (cut first: the patterns below then have little to go over. Quoted text goes whole: a path with spaces is quoted)
+  // (cut first: the patterns below then have little to go over. From the first quote to the last goes whole, or to the end:
+  //  a path with spaces is quoted, may hold a quote itself, and may have been cut)
   const msg = e.message.slice(0, 1000)
-    .replace(/'[^']*'|"[^"]*"|`[^`]*`/g, "<name>")
+    .replace(/['"`].*['"`]/s, "<name>").replace(/['"`].*/s, "<name>")
     .replace(/\bSB(?:T\d|Owner|Admin)\S*(?:\s+[A-Za-z0-9_:.-]{20,})?/g, "<token>")
     .replace(/(?:[a-z]+:\/\/|[A-Za-z]:\\)?\S*[/\\]\S*/g, "<path>")
     .replace(/\S*%(?:2f|5c)\S*/gi, "<path>")

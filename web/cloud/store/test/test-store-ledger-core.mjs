@@ -482,29 +482,55 @@ try {
       }
     }
 
+    {
+      // a delete taken back must not take the check another one left
+      const L = new LedgerCore(new MemStore(), () => Date.UTC(2026, 11, 19), 600_000), open = (bytes) => L.reserve({ key: "k", bytes, epoch: 0, limits: many });
+      const a = await open(5); await L.commit({ id: a.id, etag: "a", size: 5 });
+      const w = await open(9), d1 = await L.deleting("k", 0), d2 = await L.deleting("k", 0);
+      await L.deleted("k", d2); await L.undelete("k", d1); await L.commit({ id: w.id, etag: "w", size: 9 });
+      await L.reconcile(async () => null); const s = await L.state();
+      ok(s.bytes === 0 && s.objects === 0, "a write that a delete took, with another delete taken back: uncounted", s);
+    }
+    // the same request counted once however its answer and the looks cross, and in its role
+    {
+      let t = Date.UTC(2026, 11, 19); const day = "2026-12-19";
+      const fresh = () => { t = Date.UTC(2026, 11, 19); const L = new LedgerCore(new MemStore(), () => t, 1000); return { L, open: (bytes) => L.reserve({ key: "k", bytes, epoch: 0, limits: many, role: "r" }) }; };
+      const is = (u, A, added, removed) => [u, u.roles.r].every((x) => x.A === A && x.bytesAdded === added && x.bytesRemoved === removed);
+      { const { L, open } = fresh(); await open(7); t += 999; const b = await open(10); t += 1; await L.reconcile(async () => ({ etag: "b", size: 10 })); await L.commit({ id: b.id, etag: "b", size: 10 }); await L.reconcile(async () => ({ etag: "b", size: 10 }));
+        const u = await L.usage(day), s = await L.state(); ok(is(u, 1, 10, 0) && s.bytes === 10, "usage: a lapsed write that never landed isn't credited with the one after it", { u, s }); }
+      { const { L, open } = fresh(), a = await open(10), b = await open(100); await L.commit({ id: b.id, etag: "b", size: 100 }); await L.commit({ id: a.id, etag: "a", size: 10 }); await L.reconcile(async () => ({ etag: "b", size: 100 }));
+        const u = await L.usage(day); ok(is(u, 2, 110, 10), "usage: a correction is made in the role too", u); }
+      { const { L, open } = fresh(), w = await open(5), d = await L.deleting("k", 0); await L.commit({ id: w.id, etag: "w", size: 5 }); await L.deleted("k", d, "r"); await L.reconcile(async () => null);
+        const u = await L.usage(day); ok(is(u, 2, 5, 5), "usage: …and so is what a crossing delete took", u); }
+      { const { L, open } = fresh(), w = await open(4); await L.commit({ id: w.id, etag: "w", size: 4 }); t += 500; await L.deleting("k", 0); t += 501; await L.reconcile(async () => null); const r = await L.reconcile(async () => null); t += 500; await L.reconcile(async () => null);
+        const u = await L.usage(day); ok(r.remaining > 0 && u.A === 2 && u.bytesRemoved === 4, "usage: a delete whose answer is lost is a request, though a look came before its mark lapsed", { u, r }); }
+    }
     // random interleavings of writes, deletes, their answers (some lost) and looks, against a model of the store
     {
       const FUZZ = Number(process.env.LEDGER_FUZZ ?? 1500), bad = [];
       for (let seed = 1; seed <= FUZZ && bad.length < 3; seed++) {
-        let x = seed * 2654435761 >>> 0, t = Date.UTC(2026, 11, 19), etag = 0, sent = 0, lost = 0, looking = null, rec = null;
+        let x = seed * 2654435761 >>> 0, t = Date.UTC(2026, 11, 19), etag = 0, sent = 0, lost = 0, added = 0, looking = null, rec = null;
         const rnd = (n) => { x ^= x << 13; x >>>= 0; x ^= x >>> 17; x ^= x << 5; x >>>= 0; return x % n; };
         const L = new LedgerCore(new MemStore(), () => t, 600_000), there = new Map(), ops = [], trace = [], old = rnd(2) === 0, settle = () => new Promise((r) => setImmediate(r));
         // (the answer to a look is what was there when it was asked, given some steps later)
-        const look = (k) => new Promise((r) => { const v = there.get(k) ?? null; looking = () => { looking = null; r(v); }; });
+        const look = (k) => new Promise((r) => { const v = rnd(8) === 0 ? "error" : there.get(k) ?? null; looking = () => { looking = null; r(v); }; });
         // (half of them start with objects from before the ledger, which inventories count: listed now, adopted some steps later)
         if (old) for (const k of ["k0", "k1"]) if (rnd(3)) there.set(k, { etag: "old" + k, size: 100 });
         let listed = null;
         for (let i = 0; i < 24; i++) {
           if (old && rnd(4) === 0) { trace.push(listed ? "adopt" : "list"); if (listed) await L.adopt(listed); listed = listed ? null : [...there].map(([key, o]) => ({ key, ...o })); }
           const what = rnd(6), k = "k" + rnd(2);
-          if (what === 0) { const size = 1 + rnd(3) * 7, r = await L.reserve({ key: k, bytes: size, epoch: 0, limits: many }); if (r.ok) { ops.push({ put: r.id, k, size }); trace.push(`put${r.id} ${k} ${size}`); } }
+          if (what === 0) { const size = 1 + rnd(3) * 7, r = await L.reserve({ key: k, bytes: size, epoch: 0, limits: many, role: "r" }); if (r.ok) { ops.push({ put: r.id, k, size }); trace.push(`put${r.id} ${k} ${size}`); } }
           else if (what === 1) { const id = await L.deleting(k, 0, rnd(2) === 0); if (typeof id === "number") { ops.push({ del: id, k }); trace.push(`del${id} ${k}`); } }
           else if (what === 2 && !rec) { trace.push("look"); rec = L.reconcile(look).then(() => { rec = null; }); await settle(); }
           else if (what === 3 && looking) { trace.push("looked"); looking(); await settle(); }
           else if (ops.length) {
             const n = rnd(ops.length), o = ops[n];
-            if (!o.landed) { o.landed = true; sent++; trace.push("land" + (o.put ?? o.del)); if (o.put) { o.etag = "e" + ++etag; there.set(o.k, { etag: o.etag, size: o.size }); } else there.delete(o.k); }
-            else { ops.splice(n, 1); if (rnd(5) === 0) { lost++; trace.push("lose" + (o.put ?? o.del)); } else { trace.push("answer" + (o.put ?? o.del)); if (o.put) await L.commit({ id: o.put, etag: o.etag, size: o.size }, o.k); else await L.deleted(o.k, o.del); } }
+            // (a write given up before it was sent, its reservation left to lapse)
+            if (o.put && !o.landed && rnd(6) === 0) { ops.splice(n, 1); trace.push("drop" + o.put); }
+            else if (o.del && !o.landed && rnd(6) === 0) { ops.splice(n, 1); trace.push("undelete" + o.del); await L.undelete(o.k, o.del); }
+            else if (!o.landed) { o.landed = true; sent++; if (o.put) added += o.size; trace.push("land" + (o.put ?? o.del)); if (o.put) { o.etag = "e" + ++etag; there.set(o.k, { etag: o.etag, size: o.size }); } else there.delete(o.k); }
+            else { ops.splice(n, 1); if (rnd(5) === 0) { lost++; trace.push("lose" + (o.put ?? o.del)); } else { trace.push("answer" + (o.put ?? o.del)); if (o.put) await L.commit({ id: o.put, etag: o.etag, size: o.size }, o.k); else await L.deleted(o.k, o.del, "r"); } }
           }
           // (time passes the grace only when nothing sent is still on its way, as the deadlines ensure)
           if (rnd(8) === 0 && ops.every((o) => o.landed)) { lost += ops.length; listed = null; t += 601_000; trace.push("grace"); }
@@ -515,9 +541,9 @@ try {
         if (old) await L.adopt([...there].map(([key, o]) => ({ key, ...o })));
         for (let i = 0; i < 3; i++) { t += 601_000; await L.reconcile(async (k) => there.get(k) ?? null); }
         const s = await L.state(), u = (await L.usage("2026-12-19")) ?? { A: 0, bytesAdded: 0, bytesRemoved: 0 }, bytes = [...there.values()].reduce((n, o) => n + o.size, 0);
-        if (s.bytes !== bytes || s.objects !== there.size || s.open + s.checking > 0 || (!old && u.bytesAdded - u.bytesRemoved !== bytes) || u.A > sent || (!lost && u.A !== sent)) bad.push({ seed, bytes, s, u, sent, lost, trace: trace.join(", ") });
+        if (s.bytes !== bytes || s.objects !== there.size || s.open + s.checking > 0 || (!old && u.bytesAdded - u.bytesRemoved !== bytes) || u.A > sent || (!lost && (u.A !== sent || (!old && (u.bytesAdded !== added || (sent && ["A", "bytesAdded", "bytesRemoved"].some((f) => u.roles.r[f] !== u[f]))))))) bad.push({ seed, bytes, added, s, u, sent, lost, trace: trace.join(", ") });
       }
-      ok(bad.length === 0, `${FUZZ} random interleavings: the ledger ends at what is stored, the day adds up to it, and no request is counted twice`, bad[0]);
+      ok(bad.length === 0, `${FUZZ} random interleavings: the ledger ends at what is stored, the day adds up to it, and each request is counted once`, bad[0]);
     }
 
     // records from before the ledger kept usage: added once, whatever fails around it
