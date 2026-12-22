@@ -127,13 +127,19 @@ try {
     await until(`document.readyState === 'complete' && !!document.querySelector('#editor .mb')`);
     await sleep(500);
   };
-  const say = async (text, wait, ms = 30000) => {
-    if (!(await ev(`!!document.querySelector('#editor textarea')`))) {
-      const [x, y] = await ev(`(() => { const r = document.querySelector('#editor .mb-block').getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; })()`);
-      for (const type of ["mousePressed", "mouseReleased"]) await send("Input.dispatchMouseEvent", { type, x, y, button: "left", clickCount: 1 });
-    }
+  /** A real click (trusted) at an element's middle. */
+  const click = async (sel) => {
+    const [x, y] = await ev(`(() => { const e = document.querySelector(${JSON.stringify(sel)}); e.scrollIntoView({ block: "nearest" }); const r = e.getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; })()`);
+    for (const type of ["mousePressed", "mouseReleased"]) await send("Input.dispatchMouseEvent", { type, x, y, button: "left", clickCount: 1 });
+  };
+  /** The composer's field, focused. */
+  const field = async () => {
+    if (!(await ev(`!!document.querySelector('#editor textarea')`))) await click("#editor .mb-block");
     await until(`!!document.querySelector('#editor textarea')`);
     await ev(`document.querySelector('#editor textarea').focus()`);
+  };
+  const say = async (text, wait, ms = 30000) => {
+    await field();
     await send("Input.insertText", { text });
     for (const type of ["keyDown", "keyUp"]) await send("Input.dispatchKeyEvent", { type, key: "Enter", code: "Enter", modifiers: 8, windowsVirtualKeyCode: 13 });
     if (wait) await until(wait, ms);
@@ -153,12 +159,15 @@ try {
   // (a file in this browser to work on, made through the location, as the person's Files section would)
   await ev(`${REG}.create('/notes.md', new TextEncoder().encode('alpha\\nbeta\\n')).then(() => true)`);
   // (the chat's model: chosen from the header's popover)
-  await ev(`(document.getElementById('who').click(), document.querySelector('#who-info .om-who-use').click(), true)`);
-  await until(`!!document.querySelector('.om-dlg .om-item')`);
-  await ev(`(document.querySelector('.om-dlg .om-item[data-id="tiny/agent-1b"]').click(), true)`);
-  await until(`!document.querySelector('.om-dlg .om-use').disabled`);
-  await ev(`(document.querySelector('.om-dlg .om-use').click(), true)`);
-  await until(`!document.querySelector('.om-dlg') && /Agent 1B/.test(document.getElementById('who').textContent)`);
+  const useModel = async () => {
+    await ev(`(document.getElementById('who').click(), document.querySelector('#who-info .om-who-use').click(), true)`);
+    await until(`!!document.querySelector('.om-dlg .om-item')`);
+    await ev(`(document.querySelector('.om-dlg .om-item[data-id="tiny/agent-1b"]').click(), true)`);
+    await until(`!document.querySelector('.om-dlg .om-use').disabled`);
+    await ev(`(document.querySelector('.om-dlg .om-use').click(), true)`);
+    await until(`!document.querySelector('.om-dlg') && /Agent 1B/.test(document.getElementById('who').textContent)`);
+  };
+  await useModel();
 
   // ---- a read by address: its row in the turn; the file's text and revision back to the model
   await say("please READIT", `/done READIT after 1 tool calls/.test(${TEXT}(document.getElementById('log'))) && document.querySelector('#stop').hidden`);
@@ -284,6 +293,29 @@ try {
   await until(`!!document.querySelector('dialog.om-set-dlg .om-write-hosts')`);
   ok("F-write-hosts-kept", (await ev(`document.querySelector('dialog.om-set-dlg .om-write-hosts').checked`)) === true, "…turned on, it's kept for this chat's model");
   await ev(`(document.querySelector('dialog.om-set-dlg').close(), true)`);
+
+  // ---- a chat named by a note, its first turn failed before it had a working folder (no key), its context cleared, then
+  //      Retry: nothing was sent since the clear, and the folder the model is told of isn't named by the note
+  await open("&ui=next", null);
+  await ev(`(document.getElementById('new').click(), true)`);
+  await until(`!document.querySelector('#log .turn, #log .user')`);
+  await useModel();
+  await field();
+  await send("Input.insertText", { text: "Garden party draft" });
+  for (const type of ["keyDown", "keyUp"]) await send("Input.dispatchKeyEvent", { type, key: "Enter", code: "Enter", modifiers: 2, windowsVirtualKeyCode: 13 });
+  await until(`/Garden party draft/.test(document.getElementById('log').innerText)`);
+  const KEYS = "sb-open-model-keys-v1", keys = await ev(`localStorage.getItem('${KEYS}')`);
+  await ev(`(localStorage.removeItem('${KEYS}'), true)`);
+  await say("List four colors", `!!document.querySelector('#log .turn button.retry')`);
+  await ev(`(localStorage.setItem('${KEYS}', ${JSON.stringify(keys)}), true)`);
+  await say("/clear", `!!document.querySelector('.cl-dlg .cl-clear-go')`);
+  await click(".cl-dlg .cl-clear-go");
+  await until(`/Context cleared/.test(document.getElementById('log').innerText)`);
+  const before = asked.length;
+  await click("#log .turn button.retry");
+  await until(`/done chat after 0 tool calls/.test(document.getElementById('log').innerText) && document.querySelector('#stop').hidden`);
+  const retried = asked.slice(before), told = /Your working folder is [^\n]*?\/:/.exec(retried[0]?.system ?? "")?.[0] ?? "";
+  ok("F-retry-note", retried.length === 1 && /List four colors/.test(retried[0].text) && /^Your working folder is browser:\/Agents\/chat [\w-]+\/:$/.test(told) && !/Garden/.test(JSON.stringify(retried)), "Retry after Clear context: the message again, the folder with a neutral name, nothing of the note", { told, text: retried[0]?.text });
 
   // ---- the classic UI: images only, as before
   await open("&ui=classic", null);

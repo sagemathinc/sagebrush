@@ -176,7 +176,7 @@ Object.defineProperty(globalThis.navigator, "gpu", { value: {}, configurable: tr
   {
     setWorkerUrl("stand-in.js");
     FakeWorker.script = { cached: true, chats: [] };
-    const t = { id: "w", title: "x", entries: [], artifacts: [], applied_seq: 0, openModel: { provider: "webllm", model: m.model, name: m.name, context: 2048 } };
+    const t = { id: "w", title: "x", entries: [{ kind: "user", id: "m1", text: "x", mode: "sent", time: 1 }], artifacts: [], applied_seq: 0, openModel: { provider: "webllm", model: m.model, name: m.name, context: 2048 } };
     const om = openModels({ thread: (id) => (id === "w" ? t : undefined), save() {}, files: {} });
     const evs = [];
     await om.turn("hi", (d) => evs.push(d), "w").done;
@@ -213,7 +213,7 @@ Object.defineProperty(globalThis.navigator, "gpu", { value: {}, configurable: tr
     setPythonWorker(() => new Py());
     const step = (tool, args) => JSON.stringify({ thought: "", tool, args });
     FakeWorker.script = { cached: true, chats: [], steps: [step("run_python", { code: "import matplotlib.pyplot as plt\nplt.savefig('spiral.png')" }), step("write", { path: "browser:/Agents/Spiral w2/how.md", content: "a spiral" }), step("write", { path: "browser:/notes.md", content: "blind" }), step("final", { answer: "drew it" })] };
-    const t = { id: "w2", title: "Spiral", entries: [], artifacts: [], applied_seq: 0, openModel: { provider: "webllm", model: m.model, name: m.name } };
+    const t = { id: "w2", title: "Spiral", entries: [{ kind: "user", id: "m1", text: "Spiral", mode: "sent", time: 1 }], artifacts: [], applied_seq: 0, openModel: { provider: "webllm", model: m.model, name: m.name } };
     const om = openModels({ thread: (id) => (id === "w2" ? t : undefined), save() {}, files: { locations: () => [L], person: () => "Pat" } });
     const evs = [];
     await om.turn("draw a spiral", (d) => evs.push(d), "w2").done;

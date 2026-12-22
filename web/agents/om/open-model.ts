@@ -208,14 +208,14 @@ export const OM_TOOLS_LEAN: ToolSpec[] = [...FILE_TOOLS_LEAN, ...PY_TOOLS_LEAN];
 
 /** What a chat's working folder is named by, as the model is told the name: the first message sent since the context was
  *  last cleared, its first line (a new chat's title), never the title itself, which may be a note's, or the name of the
- *  chat it was cloned from. The title where nothing was sent. */
-const sentName = (t: { title?: string; entries?: Thread["entries"] }) => {
+ *  chat it was cloned from. Nothing sent since (Retry of a message from before the clear): no name, so "chat". */
+const sentName = (t: { entries?: Thread["entries"] }): string => {
   const es = t.entries ?? [], cut = es.findLastIndex((e) => e.kind === "user" && e.marker === "context-cleared");
-  const first = es.slice(cut + 1).find((e) => e.kind === "user" && e.mode !== "note" && !e.marker);
-  return first?.kind === "user" ? first.text.split("\n")[0].slice(0, 48) : t.title;
+  const first = es.slice(cut + 1).find((e) => e.kind === "user" && e.mode !== "note" && e.mode !== "queued" && !e.marker);
+  return first?.kind === "user" ? first.text.split("\n")[0].slice(0, 48) : "";
 };
 /** A chat's working folder in this browser (a path): /Agents/<its name, then its id's start>, named once and kept. */
-export const folderFor = (t: { id: string; title?: string; entries?: Thread["entries"] }) => `/Agents/${(sentName(t) || "chat").replace(/[^\w .()-]+/g, " ").replace(/\s+/g, " ").trim().slice(0, 40).trim().replace(/^\.+/, "") || "chat"} ${t.id.replace(/[^\w-]/g, "").slice(0, 4) || "0000"}`;
+export const folderFor = (t: { id: string; entries?: Thread["entries"] }) => `/Agents/${(sentName(t) || "chat").replace(/[^\w .()-]+/g, " ").replace(/\s+/g, " ").trim().slice(0, 40).trim().replace(/^\.+/, "") || "chat"} ${t.id.replace(/[^\w-]/g, "").slice(0, 4) || "0000"}`;
 
 /** The history's budget on this browser's GPU (characters, about 3 a token): the context less a step's reply and a
  *  margin. fitMsgs counts the system prompt in it (with the tools' list, which jsonStepStreamFn adds to it, and which it
