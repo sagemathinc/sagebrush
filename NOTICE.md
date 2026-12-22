@@ -240,8 +240,10 @@ polynomial routines, `poly`, `roots`, `polyint`, `polyder`, `polyfit`,
 `r_` and `c_` from its `AxisConcatenator`, and `ix_`, `index_exp`, `s_`,
 `ndindex` and `ndenumerate` in `numpy/lib/_index_tricks_impl.py`,
 `block` from `numpy/_core/shape_base.py`, the complex-step points of `r_` and `c_`
-as `linspace` computes them
-(`numpy/_core/function_base.py`)), `lib/numpy/polynomial/` (NumPy's
+as `linspace` computes them, and `linspace`, `logspace` and `geomspace`
+(`numpy/_core/function_base.py`), `cumulative_sum` and `cumulative_prod` from `_cumulative_func` in
+`numpy/_core/fromnumeric.py`, and `arange`'s length over NumPy scalars and objects from `_calc_length` in
+`numpy/_core/src/multiarray/ctors.c`), `lib/numpy/polynomial/` (NumPy's
 `numpy/polynomial` package, its docstrings removed), `src/runtime/numpy.ts` (array printing;
 complex powers, `cmul`, `cdiv` and `cpow`, from `npy_cpow` in
 `numpy/_core/src/npymath/npy_math_complex.c.src`; the complex64 scalar product in float, `cmul32`, as NumPy's `nc_prod`
