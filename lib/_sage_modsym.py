@@ -887,18 +887,38 @@ class Space:
                 # (the products of the row sums), summed over H for vec.
                 bits = (self.k - 2) * (2*n).bit_length() + len(H).bit_length() + 1
                 entry = _SLOT + _INT + (bits + 7) // 8
-                ch.take((self.k - 1) * 2 * entry)  # _act and its filtered copy
+                # (each matrix's images of the monomials the basis uses, as
+                # _act forms them, computed once rather than for every
+                # symbol: at most w + 1 terms each)
+                w, N, np = self.k - 2, self.N, self._np
+                used = sorted({i for i, _ in self.basis})
+                ch.take(len(H) * len(used) * (2 * _SLOT + (w + 1) * (2 * _SLOT + entry)))
+                images = [_monomial_images(h, w, used) for h in H]
+                # (the normalized point of each bottom row mod N met, or
+                # None off P^1; charged as met, not to the matrix)
+                points, extra = {}, 0
                 M = []
                 start = ch.used
                 for i, (c, d) in self.basis:
                     vec = {}
-                    for h in H:
-                        for key, v in self._act(i, c, d, h).items():
+                    for (a, b, gc, gd), rows in zip(H, images):
+                        pair = ((c * a + d * gc) % N, (c * b + d * gd) % N)
+                        q = points.get(pair, -1)
+                        if q == -1:
+                            ch.take(4 * _SLOT + 3 * _INT)
+                            extra += 4 * _SLOT + 3 * _INT
+                            q = None if N > 1 and _gcd(_gcd(*pair), N) != 1 else self._pidx[self._norm(*pair)]
+                            points[pair] = q
+                        if q is None:
+                            continue
+                        for e, v in rows[i]:
+                            key = e * np + q
                             if key not in vec:
                                 ch.take(entry)
                             vec[key] = vec.get(key, 0) + v
                     M.append(self.coordinates(vec))
                     ch.give(len(vec) * entry)
+                start += extra
         size = ch.used - start
         # (the cache: the oldest evicted while the space and its cache would
         # pass half the allowance with this one)
@@ -906,6 +926,26 @@ class Space:
         self._hecke[n] = M
         self._hecke_bytes[n] = size
         return M
+
+
+def _monomial_images(g, w, used):
+    """For g = [a, b; c, d], the images (a X + b Y)^i (c X + d Y)^(w-i) of
+    the monomials X^i Y^(w-i), i in used: {i: list of (power of X, nonzero
+    coefficient)}, in the order Space._act forms them."""
+    a, b, gc, gd = g
+    rows = {}
+    for i in used:
+        out = {}
+        for s in range(i + 1):
+            cs = _comb(i, s) * a ** s * b ** (i - s)
+            if not cs:
+                continue
+            for t in range(w - i + 1):
+                v = cs * _comb(w - i, t) * gc ** t * gd ** (w - i - t)
+                if v:
+                    out[s + t] = out.get(s + t, 0) + v
+        rows[i] = [(e, v) for e, v in out.items() if v]
+    return rows
 
 
 def _relations(buckets, ch):
