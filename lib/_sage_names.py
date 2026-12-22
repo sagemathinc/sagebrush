@@ -12,6 +12,7 @@ runs --check (see that script for what it verifies).
 NAMES = {
     'AA': '_sage_qqbar',
     'AbelianGroup': '_sage_groups',
+    'AffineSpace': '_sage_mpoly',
     'AlphabeticStrings': '_sage_coding',
     'AlternatingGroup': 'sage_permgroup',
     'Animation': 'sage_plot',
@@ -25,6 +26,7 @@ NAMES = {
     'ComplexField': '_sage_real',
     'ComplexNumber': '_sage_real',
     'Compositions': '_sage_combinat',
+    'Curve': '_sage_mpoly',
     'Cusp': '_sage_modular',
     'CuspForms': '_sage_modular',
     'CyclicPermutationGroup': 'sage_permgroup',
@@ -332,6 +334,7 @@ ALIASES = {
 ALL = (
     'AA',
     'AbelianGroup',
+    'AffineSpace',
     'AlphabeticStrings',
     'AlternatingGroup',
     'Animation',
@@ -347,6 +350,7 @@ ALL = (
     'ComplexField',
     'ComplexNumber',
     'Compositions',
+    'Curve',
     'Cusp',
     'CuspForms',
     'CyclicPermutationGroup',
