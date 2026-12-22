@@ -1975,10 +1975,10 @@ def galois_group(f, proof=None):
     """The Galois group of an irreducible polynomial over QQ (degree <= 13, or 17, 19, 23),
     given by its integer coefficients (constant term first), as a
     TransitiveGroup.  G.proven tells whether the result is proven
-    (proof=None proves the steps that are cheap to prove, and builds a
-    certificate when one is not; proof=True always builds a certificate,
-    raising an error when it cannot; proof=False proves nothing beyond the
-    cycle types).  A certificate is checked by an independent checker that
+    (proof=None builds a certificate when the descent through the
+    transitive groups took a step, and leaves the result unproven if it
+    cannot; proof=True always builds one, raising an error when it cannot;
+    proof=False proves nothing beyond the cycle types).  A certificate is checked by an independent checker that
     re-derives every claim from the polynomial (exact arithmetic only);
     G.certificate is a summary of it, or None.  G.galois_log() says how the
     group was found.

@@ -35,11 +35,13 @@
 //!    in small degrees, and for a small short coset search in large ones.
 //!
 //! `proven` is true when the result is rigorous: when the cycle types alone
-//! decide, when each descent step's value is proven to be an integer (a
-//! norm bound with the p-adic precision raised accordingly) and to differ
-//! from the values at all other cosets, or when a certificate (cert.rs)
-//! built from the descent (prove.rs) is accepted by the independent checker
-//! (check.rs), which re-derives every claim from f with exact arithmetic.
+//! decide, when the descent took no step (each candidate subgroup ruled out
+//! by non-integral values), or when a certificate (cert.rs) built from the
+//! descent (prove.rs) is accepted by the independent checker (check.rs),
+//! which re-derives every claim from f with exact arithmetic: for a step of
+//! small index, that the value is an integer (a norm bound with the p-adic
+//! precision raised accordingly) and differs from the values at all other
+//! cosets.
 //! A step of huge index (A23 over M23) is certified by an exact algebraic
 //! object of small degree instead of a p-adic value: for a K-orbit B of
 //! k-sets of roots that G does not preserve (the 253 heptads of S(4,7,23)),
@@ -48,9 +50,9 @@
 //! and its cofactor; then Gal(f) permutes B, so Gal(f) <= Stab_G(B) = K.
 //! The lower bound rules out each maximal subgroup of the result by a
 //! Frobenius cycle type, the discriminant, or non-integral invariant values.
-//! With Proof::WhenCheap a certificate is built when a step is not proven
-//! otherwise; Proof::Always always builds and checks one, or returns an
-//! error; Proof::Never gives the descent's answer, unproven beyond the
+//! With Proof::WhenCheap a certificate is built when the descent took a
+//! step (unproven if it is refused); Proof::Always always builds and checks
+//! one, or returns an error; Proof::Never gives the descent's answer, unproven beyond the
 //! cycle types (48 bits of p-adic precision beyond the bound for each step;
 //! no probability bound is claimed), like Magma's GaloisGroup before
 //! GaloisProof.
@@ -1049,7 +1051,6 @@ fn powers(zq: &Zq, roots: &[Elt], max_exp: u8) -> Vec<Vec<Elt>> {
 // ------------------------------------------------------------ the descent
 
 const PROOF_INDEX: usize = 20_000;
-const PROOF_BITS: f64 = 150_000.0;
 const SAFETY_BITS: f64 = 48.0;
 
 /// Seconds since some fixed time, for traces (0 in WebAssembly, which has no clock).
@@ -1111,8 +1112,8 @@ fn poly_string(t: &[BigInt]) -> String {
 /// How hard to work on proofs of the descent steps.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Proof {
-    /// prove a step when that is cheap, and certify the result when a step
-    /// is not proven so (the default)
+    /// certify the result when the descent took a step; unproven if the
+    /// certificate cannot be built or is refused (the default)
     WhenCheap,
     /// build and check a certificate (cert.rs), however long it takes, or
     /// return an error
@@ -1367,36 +1368,13 @@ pub fn galois_group_with(f: &[BigInt], proof: Proof) -> Result<GaloisGroup, Stri
                 let i = good[0];
                 let s = fixed[i].clone();
                 let value = zq.small_integer(&vals[i], bound.ceil() as u64 + 1).unwrap();
-                // rigor: the value differs from those at all other cosets, and is an integer
-                let mut step_proven = false;
-                // the proof works at precision index * bound bits in a ring of degree D
-                let dd = roots.fq.degree() as f64;
-                // (proofs need the values at all cosets, compared above; with
-                // Proof::Always, and when this is not cheap, the certificate
-                // proves the step instead)
-                let all_compared = all.is_some() && index <= PROOF_INDEX;
-                let cheap = index as f64 * (bound + 1.0) * dd.powf(1.5) < PROOF_BITS;
-                if all_compared && proof == Proof::WhenCheap && cheap {
-                    // The resolvent R has integral coefficients and roots of
-                    // absolute value at most B, so if theta = value is not a
-                    // root, 0 < |R(theta)| <= (B + |theta|)^index, while p^k1
-                    // divides R(theta): k1 bits beyond that prove R(theta) = 0.
-                    // (|theta| may exceed B: recognition allows a few more bits.)
-                    let t_proof = clock();
-                    let per = bound.max(value.abs().bits() as f64) + 1.0;
-                    let k1 = ((index as f64 * per + 2.0) / (p as f64).log2()).ceil() as u32;
-                    let t_p = clock();
-                    let (zq1, rts1) = roots.lifted(k1.max(k));
-                    let pows1 = powers(&zq1, &rts1, inv.max_exp);
-                    let v1 = evaluate(&zq1, &pows1, &inv, &s);
-                    step_proven = zq1.small_integer(&v1, bound.ceil() as u64 + 1) == Some(value.clone());
-                    prof(6, t_p);
-                    trace(|| format!("  proof at precision p^{}: {} in {:.2}s", k1, step_proven, clock() - t_proof));
-                }
-                proven &= step_proven;
+                // (a step is proven by the certificate built after the descent:
+                // the checker re-derives its integrality and separation, or
+                // the factorization certificate of an orbit of sets)
+                proven = false;
                 steps_rec.push(prove::StepRecord { cur, mi, inv: inv.clone(), tsch: roots.tsch.clone(), value: value.clone(), index: index_big });
                 log.push(format!(
-                    "{} -> {} (index {}, {} of {} Frobenius-fixed cosets integral, invariant of degree {} with {} terms, value {}){}",
+                    "{} -> {} (index {}, {} of {} Frobenius-fixed cosets integral, invariant of degree {} with {} terms, value {})",
                     h.label(),
                     kt.label(),
                     index_big,
@@ -1404,8 +1382,7 @@ pub fn galois_group_with(f: &[BigInt], proof: Proof) -> Result<GaloisGroup, Stri
                     fixed.len(),
                     inv.degree,
                     inv.terms.len(),
-                    value,
-                    if step_proven { ", proven" } else { "" }
+                    value
                 ));
                 // in the numbering r o s, Gal(f) <= K itself
                 roots.renumber(&s);
