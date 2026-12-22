@@ -8,7 +8,7 @@
 //    elsewhere is never written over. With no unsaved edits here the page follows it; with them, saving stops and the
 //    bar says so, offering Reload (theirs) or Save mine as a copy. Each save keeps the old bytes as a version (the
 //    workspace's write), so nothing is lost.
-//  - The text is only ever set as text (tokens.ts drawTokens, textarea.value): no file's bytes reach innerHTML (astra).
+//  - The text is only ever set as text (tokens.ts drawTokens, textarea.value): no file's bytes reach innerHTML (the correctness review).
 //  - Opened up to CODE.openBytes; editable up to CODE.editBytes, if it can be written back exactly (latex/save.ts);
 //    highlighted live while editing up to CODE.liveBytes, in View up to CODE.viewBytes, plain above.
 import type { Workspace, Entry } from "../workspace/api";
@@ -195,7 +195,7 @@ export async function mount(root: HTMLElement, host: Host): Promise<void> {
 
   // ---- saving as you type: over the revision read or saved, never over another's change. One write at a time, in a
   // loop: after each write the text is checked again, and an edit made while it was written (its timer fired into the
-  // write in flight) is written next, so the latest text always reaches the file (daybreak3, #773: it was dropped)
+  // write in flight) is written next, so the latest text always reaches the file (the hardening review, #773: it was dropped)
   let saveTimer: any = null, saving: Promise<void> | null = null, stopped = false;
   const live = () => (mode === "edit" ? ta.value : text);
   const dirty = () => (mode === "edit" ? ta.value : text) !== saved;
@@ -303,7 +303,7 @@ export async function mount(root: HTMLElement, host: Host): Promise<void> {
     if (dirty()) { stop("This file was changed elsewhere while you were editing it here."); return; }
     // (what this page has before the read: if any of it changed while the read waited (an edit typed, a save of this
     //  page's own), the read's bytes aren't installed: an edit stops following with the draft kept, anything else
-    //  checks again; astra on #773)
+    //  checks again; the correctness review on #773)
     const before = { live: live(), saved, rev, stopped, mode };
     await (globalThis as any).__sbCodeBeforeRead?.();
     const fresh = await ws.readUpTo(r.path, CODE.openBytes).catch(() => null);

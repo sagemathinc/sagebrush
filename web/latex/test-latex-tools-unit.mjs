@@ -14,6 +14,7 @@ import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { previewResult } from "./preview-result.ts";
 import { latexCheck } from "./tools.ts";
+import { pageSlices } from "./pages.ts";
 import { TALK, OV, SAGE, BIG } from "./latex-tools-fixtures.mjs";
 
 setKatex(katex.renderToString, katex.__renderToHTMLTree); installBeamer(beamer);
@@ -134,6 +135,64 @@ test("worker-reply-past-bound", async () => {
     const tl = r.check.problems.filter((x) => x.kind === "toolong");
     assert.equal(tl.length, 1); assert.equal(lineOf(src.slice(0, tl[0].at) + "\uffff", "\uffff"), line);
   } finally { rmSync(dir, { recursive: true, force: true }); }
+});
+
+// (a document's pages, pages.ts: cut at each page break, then by the page height; a part or a piece with nothing drawn
+//  is no page; whole pixels)
+test("page-slices-breaks-then-height", () => {
+  const P = 1000;
+  assert.deepEqual(pageSlices(600, [], P, 60), [{ y: 0, h: 600 }], "no break, shorter than a page: one page");
+  assert.deepEqual(pageSlices(2500, [], P, 60).map((p) => p.h), [1000, 1000, 500], "no break: cut by the height");
+  // (two \newpage's in a short document: three pages, not the one its 600 px make)
+  assert.deepEqual(pageSlices(600, [[180, 200], [380, 400]], P, 60), [{ y: 0, h: 180 }, { y: 200, h: 180 }, { y: 400, h: 200 }]);
+  // (a part taller than a page: cut again)
+  assert.deepEqual(pageSlices(1700, [[1500, 1520]], P, 60).map((p) => [p.y, p.h]), [[0, 1000], [1000, 500], [1520, 180]]);
+  // (out of order, and at most `most`; none when most is 0)
+  assert.deepEqual(pageSlices(600, [[380, 400], [180, 200]], P, 60).map((p) => p.y), [0, 200, 400]);
+  assert.equal(pageSlices(100000, [], P, 7).length, 7);
+  assert.deepEqual(pageSlices(600, [], P, 0), []);
+  // (whole pixels: a fractional remainder is its own piece, never 0 high)
+  const f = pageSlices(1000.4, [[999.6, 1000.2]], P, 60);
+  assert.ok(f.every((p) => p.h >= 1 && Number.isInteger(p.y) && Number.isInteger(p.h)), JSON.stringify(f));
+});
+test("page-slices-nothing-drawn-no-page", () => {
+  const P = 1000;
+  // (A, then 1077 px of \vspace, a break, B: two pages, the space's own piece dropped)
+  assert.deepEqual(pageSlices(1200, [[1110, 1130]], P, 60, [[50, 70], [1140, 1160]]).map((p) => p.y), [0, 1130]);
+  // (a break at the end, or the start, with nothing after or before it: one page)
+  assert.equal(pageSlices(300, [[100, 120]], P, 60, [[50, 70]]).length, 1);
+  assert.equal(pageSlices(300, [[100, 120]], P, 60, [[150, 170]]).length, 1);
+  // (A, a break, only a \bigskip, a break, B: two pages)
+  assert.equal(pageSlices(400, [[100, 120], [160, 180]], P, 60, [[50, 70], [200, 220]]).length, 2);
+  // (nothing drawn at all: the one page the preview shows)
+  assert.equal(pageSlices(300, [], P, 60, []).length, 1);
+});
+test("newpage-twocolumn-is-a-column-break", () => {
+  const html = (cls, body) => new Engine({}).update("\\documentclass" + cls + "\n\\begin{document}\n" + body + "\n\\end{document}\n", {}).chunks.join("");
+  const n = (h) => (h.match(/class="newpage"/g) || []).length;
+  assert.equal(n(html("{article}", "A\\newpage B")), 1, "one column: a page break");
+  assert.equal(n(html("[twocolumn]{article}", "A\\newpage B")), 0, "two columns: \\newpage ends the column");
+  assert.equal(n(html("[twocolumn]{article}", "A\\clearpage B")), 1, "two columns: \\clearpage still ends the page");
+  // (the second column's \newpage ends the page; after \onecolumn, \newpage ends the page again; \twocolumn begins a
+  //  page in its first column)
+  assert.equal(n(html("[twocolumn]{article}", "A\\newpage B\\newpage C")), 1, "two columns, A | B, then C on page 2");
+  assert.equal(n(html("[twocolumn]{article}", "A\\newpage B\\newpage C\\newpage D\\newpage E")), 2, "two columns: A|B, C|D, E");
+  assert.equal(n(html("[twocolumn]{article}", "Paper\\clearpage\\onecolumn Appendix A\\newpage Appendix B")), 2, "after \\onecolumn: each \\newpage a page");
+  assert.equal(n(html("{article}", "A\\twocolumn B\\newpage C\\newpage D")), 2, "\\twocolumn: a page, then B | C, then D");
+  // (\twocolumn[...]: its text drawn at the top, across the page: \twocolumn[\maketitle]'s title and author, a
+  //  \section*'s heading)
+  const tit = html("[twocolumn]{article}", "\\title{The Title}\\author{An Author}\\twocolumn[\\maketitle]Body.");
+  assert.ok(/The Title/.test(tit) && /An Author/.test(tit) && /Body\./.test(tit), "\\twocolumn[\\maketitle]: title and author drawn");
+  const sec = html("{article}", "Intro.\\twocolumn[\\section*{Wide heading}]Body.");
+  assert.ok(/Wide heading/.test(sec) && n(sec) === 1, "\\twocolumn[\\section*{...}]: the heading drawn, after the page break");
+  // (its text in a group and a paragraph of its own: the declarations end with it, the body a paragraph after it)
+  const iso = html("[twocolumn]{article}", "\\twocolumn[\\centering\\Large\\bfseries Annual Report]Body text.");
+  const paras = [...iso.matchAll(/<div class="p([^"]*)">([\s\S]*?)<\/div>/g)].map((m) => [m[1], m[2].replace(/<[^>]+>/g, "")]);
+  const title = paras.find((p) => /Annual Report/.test(p[1])), body = paras.find((p) => /Body text/.test(p[1]));
+  assert.ok(title && body && title !== body, "the title and the body: two paragraphs, not 'Annual ReportBody text.'");
+  assert.ok(/al-c/.test(title[0]) && !/al-c/.test(body[0]), "\\centering: the title's paragraph only");
+  const bodyHtml = iso.slice(iso.indexOf("Body text") - 200, iso.indexOf("Body text"));
+  assert.ok(!/sz-Large|class="b"/.test(bodyHtml.slice(bodyHtml.lastIndexOf('<div class="p'))), "\\Large and \\bfseries: not on the body");
 });
 
 const only = process.argv[2];

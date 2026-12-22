@@ -1,0 +1,2105 @@
+[
+  {
+    "name": "scipy.constants",
+    "kind": "module",
+    "signature": "",
+    "summary": "Physical constants, SI and binary prefixes, unit factors and conversions.",
+    "doc": "Multiply by a unit factor to convert to SI units, or divide to convert back. Use find to search the current CODATA keys and physical_constants to look up values, units and uncertainties.",
+    "examples": [
+      {
+        "code": "from scipy import constants as c\n(c.c, c.kilo, c.inch)",
+        "expected": "(299792458.0, 1000.0, 0.0254)\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.constants.Btu",
+    "kind": "constant",
+    "signature": "",
+    "summary": "One International Table British thermal unit in joules.",
+    "aliases": [
+      "scipy.constants.Btu_IT"
+    ],
+    "examples": [
+      {
+        "code": "from scipy import constants as c\nc.Btu",
+        "expected": "1055.05585262\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.constants.Btu_th",
+    "kind": "constant",
+    "signature": "",
+    "summary": "One thermochemical British thermal unit in joules.",
+    "examples": [
+      {
+        "code": "from scipy import constants as c\nc.Btu_th",
+        "expected": "1054.3502644888888\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.constants.ConstantWarning",
+    "kind": "class",
+    "signature": "()",
+    "summary": "Warning category for lookups of superseded physical constants.",
+    "examples": [
+      {
+        "code": "from scipy import constants as c\nissubclass(c.ConstantWarning, DeprecationWarning)",
+        "expected": "True\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.constants.G",
+    "kind": "constant",
+    "signature": "",
+    "summary": "Newtonian gravitational constant in cubic metres per kilogram per second squared.",
+    "aliases": [
+      "scipy.constants.gravitational_constant"
+    ],
+    "examples": [
+      {
+        "code": "from scipy import constants as c\nc.G",
+        "expected": "6.6743e-11\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.constants.Julian_year",
+    "kind": "constant",
+    "signature": "",
+    "summary": "One Julian year in seconds.",
+    "examples": [
+      {
+        "code": "from scipy import constants as c\nc.Julian_year",
+        "expected": "31557600.0\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.constants.N_A",
+    "kind": "constant",
+    "signature": "",
+    "summary": "Avogadro constant in inverse moles.",
+    "aliases": [
+      "scipy.constants.Avogadro"
+    ],
+    "examples": [
+      {
+        "code": "from scipy import constants as c\nc.N_A",
+        "expected": "6.02214076e+23\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.constants.R",
+    "kind": "constant",
+    "signature": "",
+    "summary": "Molar gas constant in joules per mole per kelvin.",
+    "aliases": [
+      "scipy.constants.gas_constant"
+    ],
+    "examples": [
+      {
+        "code": "from scipy import constants as c\nc.R",
+        "expected": "8.31446261815324\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.constants.Rydberg",
+    "kind": "constant",
+    "signature": "",
+    "summary": "Rydberg constant in inverse metres.",
+    "examples": [
+      {
+        "code": "from scipy import constants as c\nc.Rydberg",
+        "expected": "10973731.568157\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.constants.Wien",
+    "kind": "constant",
+    "signature": "",
+    "summary": "Wavelength displacement constant in metre kelvins.",
+    "examples": [
+      {
+        "code": "from scipy import constants as c\nc.Wien",
+        "expected": "0.0028977719551851727\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.constants.acre",
+    "kind": "constant",
+    "signature": "",
+    "summary": "One acre in square metres.",
+    "examples": [
+      {
+        "code": "from scipy import constants as c\nc.acre",
+        "expected": "4046.8564223999992\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.constants.alpha",
+    "kind": "constant",
+    "signature": "",
+    "summary": "Dimensionless fine-structure constant.",
+    "aliases": [
+      "scipy.constants.fine_structure"
+    ],
+    "examples": [
+      {
+        "code": "from scipy import constants as c\nc.alpha",
+        "expected": "0.0072973525643\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.constants.angstrom",
+    "kind": "constant",
+    "signature": "",
+    "summary": "One angstrom in metres.",
+    "examples": [
+      {
+        "code": "from scipy import constants as c\nc.angstrom",
+        "expected": "1e-10\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.constants.arcminute",
+    "kind": "constant",
+    "signature": "",
+    "summary": "One arcminute in radians.",
+    "aliases": [
+      "scipy.constants.arcmin"
+    ],
+    "examples": [
+      {
+        "code": "from scipy import constants as c\nc.arcminute",
+        "expected": "0.0002908882086657216\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.constants.arcsecond",
+    "kind": "constant",
+    "signature": "",
+    "summary": "One arcsecond in radians.",
+    "aliases": [
+      "scipy.constants.arcsec"
+    ],
+    "examples": [
+      {
+        "code": "from scipy import constants as c\nc.arcsecond",
+        "expected": "4.84813681109536e-06\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.constants.astronomical_unit",
+    "kind": "constant",
+    "signature": "",
+    "summary": "One astronomical unit in metres.",
+    "aliases": [
+      "scipy.constants.au"
+    ],
+    "examples": [
+      {
+        "code": "from scipy import constants as c\nc.astronomical_unit",
+        "expected": "149597870700.0\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.constants.atm",
+    "kind": "constant",
+    "signature": "",
+    "summary": "One standard atmosphere in pascals.",
+    "aliases": [
+      "scipy.constants.atmosphere"
+    ],
+    "examples": [
+      {
+        "code": "from scipy import constants as c\nc.atm",
+        "expected": "101325.0\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.constants.atto",
+    "kind": "constant",
+    "signature": "",
+    "summary": "SI multiplier for the prefix atto.",
+    "examples": [
+      {
+        "code": "from scipy import constants as c\nc.atto",
+        "expected": "1e-18\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.constants.bar",
+    "kind": "constant",
+    "signature": "",
+    "summary": "One bar in pascals.",
+    "examples": [
+      {
+        "code": "from scipy import constants as c\nc.bar",
+        "expected": "100000.0\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.constants.barrel",
+    "kind": "constant",
+    "signature": "",
+    "summary": "One oil barrel in cubic metres.",
+    "aliases": [
+      "scipy.constants.bbl"
+    ],
+    "examples": [
+      {
+        "code": "from scipy import constants as c\nc.barrel",
+        "expected": "0.15898729492799998\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.constants.blob",
+    "kind": "constant",
+    "signature": "",
+    "summary": "One blob in kilograms.",
+    "aliases": [
+      "scipy.constants.slinch"
+    ],
+    "examples": [
+      {
+        "code": "from scipy import constants as c\nc.blob",
+        "expected": "175.12683524647636\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.constants.c",
+    "kind": "constant",
+    "signature": "",
+    "summary": "Speed of light in vacuum in metres per second.",
+    "aliases": [
+      "scipy.constants.speed_of_light"
+    ],
+    "examples": [
+      {
+        "code": "from scipy import constants as c\nc.c",
+        "expected": "299792458.0\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.constants.calorie",
+    "kind": "constant",
+    "signature": "",
+    "summary": "One thermochemical calorie in joules.",
+    "aliases": [
+      "scipy.constants.calorie_th"
+    ],
+    "examples": [
+      {
+        "code": "from scipy import constants as c\nc.calorie",
+        "expected": "4.184\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.constants.calorie_IT",
+    "kind": "constant",
+    "signature": "",
+    "summary": "One International Table calorie in joules.",
+    "examples": [
+      {
+        "code": "from scipy import constants as c\nc.calorie_IT",
+        "expected": "4.1868\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.constants.carat",
+    "kind": "constant",
+    "signature": "",
+    "summary": "One carat in kilograms.",
+    "examples": [
+      {
+        "code": "from scipy import constants as c\nc.carat",
+        "expected": "0.0002\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.constants.centi",
+    "kind": "constant",
+    "signature": "",
+    "summary": "SI multiplier for the prefix centi.",
+    "examples": [
+      {
+        "code": "from scipy import constants as c\nc.centi",
+        "expected": "0.01\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.constants.codata",
+    "kind": "module",
+    "signature": "",
+    "summary": "Deprecated namespace for CODATA lookups. Import directly from scipy.constants instead.",
+    "examples": [
+      {
+        "code": "from scipy import constants as c\n'c' in dir(c.codata)",
+        "expected": "True\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.constants.constants",
+    "kind": "module",
+    "signature": "",
+    "summary": "Deprecated namespace for unit factors and conversions. Import directly from scipy.constants instead.",
+    "examples": [
+      {
+        "code": "from scipy import constants as c\n'c' in dir(c.constants)",
+        "expected": "True\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.constants.convert_temperature",
+    "kind": "function",
+    "signature": "(val, old_scale, new_scale)",
+    "summary": "Convert a scalar or array of temperatures between Celsius, Kelvin, Fahrenheit and Rankine.",
+    "doc": "Use full scale names or C, K, F and R in either case. The conversion goes through Kelvin.",
+    "examples": [
+      {
+        "code": "from scipy import constants as c\nc.convert_temperature(np.array([-40, 40]), 'Celsius', 'Kelvin')",
+        "expected": "array([233.15, 313.15])\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.constants.day",
+    "kind": "constant",
+    "signature": "",
+    "summary": "One day in seconds.",
+    "examples": [
+      {
+        "code": "from scipy import constants as c\nc.day",
+        "expected": "86400.0\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.constants.deci",
+    "kind": "constant",
+    "signature": "",
+    "summary": "SI multiplier for the prefix deci.",
+    "examples": [
+      {
+        "code": "from scipy import constants as c\nc.deci",
+        "expected": "0.1\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.constants.degree",
+    "kind": "constant",
+    "signature": "",
+    "summary": "One degree in radians.",
+    "examples": [
+      {
+        "code": "from scipy import constants as c\nc.degree",
+        "expected": "0.017453292519943295\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.constants.degree_Fahrenheit",
+    "kind": "constant",
+    "signature": "",
+    "summary": "Temperature interval of one Fahrenheit degree in kelvins.",
+    "examples": [
+      {
+        "code": "from scipy import constants as c\nc.degree_Fahrenheit",
+        "expected": "0.5555555555555556\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.constants.deka",
+    "kind": "constant",
+    "signature": "",
+    "summary": "SI multiplier for the prefix deka.",
+    "examples": [
+      {
+        "code": "from scipy import constants as c\nc.deka",
+        "expected": "10.0\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.constants.dyne",
+    "kind": "constant",
+    "signature": "",
+    "summary": "One dyne in newtons.",
+    "aliases": [
+      "scipy.constants.dyn"
+    ],
+    "examples": [
+      {
+        "code": "from scipy import constants as c\nc.dyne",
+        "expected": "1e-05\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.constants.e",
+    "kind": "constant",
+    "signature": "",
+    "summary": "Elementary charge in coulombs.",
+    "aliases": [
+      "scipy.constants.elementary_charge"
+    ],
+    "examples": [
+      {
+        "code": "from scipy import constants as c\nc.e",
+        "expected": "1.602176634e-19\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.constants.eV",
+    "kind": "constant",
+    "signature": "",
+    "summary": "One electron volt in joules.",
+    "aliases": [
+      "scipy.constants.electron_volt"
+    ],
+    "examples": [
+      {
+        "code": "from scipy import constants as c\nc.eV",
+        "expected": "1.602176634e-19\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.constants.epsilon_0",
+    "kind": "constant",
+    "signature": "",
+    "summary": "Vacuum permittivity in farads per metre.",
+    "examples": [
+      {
+        "code": "from scipy import constants as c\nc.epsilon_0",
+        "expected": "8.8541878188e-12\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.constants.erg",
+    "kind": "constant",
+    "signature": "",
+    "summary": "One erg in joules.",
+    "examples": [
+      {
+        "code": "from scipy import constants as c\nc.erg",
+        "expected": "1e-07\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.constants.exa",
+    "kind": "constant",
+    "signature": "",
+    "summary": "SI multiplier for the prefix exa.",
+    "examples": [
+      {
+        "code": "from scipy import constants as c\nc.exa",
+        "expected": "1e+18\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.constants.exbi",
+    "kind": "constant",
+    "signature": "",
+    "summary": "Binary multiplier for the prefix exbi.",
+    "examples": [
+      {
+        "code": "from scipy import constants as c\nc.exbi",
+        "expected": "1152921504606846976\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.constants.femto",
+    "kind": "constant",
+    "signature": "",
+    "summary": "SI multiplier for the prefix femto.",
+    "examples": [
+      {
+        "code": "from scipy import constants as c\nc.femto",
+        "expected": "1e-15\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.constants.fermi",
+    "kind": "constant",
+    "signature": "",
+    "summary": "One fermi in metres.",
+    "examples": [
+      {
+        "code": "from scipy import constants as c\nc.fermi",
+        "expected": "1e-15\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.constants.find",
+    "kind": "function",
+    "signature": "(sub=None, disp=False)",
+    "summary": "Search current CODATA names for a case-insensitive substring.",
+    "doc": "Return matching names in sorted order. Omit sub to include all current names. With disp=True, print one name per line and return None.",
+    "examples": [
+      {
+        "code": "from scipy import constants as c\nc.find('boltzmann')",
+        "expected": "['Boltzmann constant', 'Boltzmann constant in Hz/K', 'Boltzmann constant in eV/K', 'Boltzmann constant in inverse meter per kelvin', 'Stefan-Boltzmann constant']\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.constants.fluid_ounce",
+    "kind": "constant",
+    "signature": "",
+    "summary": "One US fluid ounce in cubic metres.",
+    "aliases": [
+      "scipy.constants.fluid_ounce_US"
+    ],
+    "examples": [
+      {
+        "code": "from scipy import constants as c\nc.fluid_ounce",
+        "expected": "2.9573529562499998e-05\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.constants.fluid_ounce_imp",
+    "kind": "constant",
+    "signature": "",
+    "summary": "One imperial fluid ounce in cubic metres.",
+    "examples": [
+      {
+        "code": "from scipy import constants as c\nc.fluid_ounce_imp",
+        "expected": "2.84130625e-05\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.constants.foot",
+    "kind": "constant",
+    "signature": "",
+    "summary": "One foot in metres.",
+    "examples": [
+      {
+        "code": "from scipy import constants as c\nc.foot",
+        "expected": "0.30479999999999996\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.constants.g",
+    "kind": "constant",
+    "signature": "",
+    "summary": "Standard gravity in metres per second squared.",
+    "examples": [
+      {
+        "code": "from scipy import constants as c\nc.g",
+        "expected": "9.80665\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.constants.gallon",
+    "kind": "constant",
+    "signature": "",
+    "summary": "One US liquid gallon in cubic metres.",
+    "aliases": [
+      "scipy.constants.gallon_US"
+    ],
+    "examples": [
+      {
+        "code": "from scipy import constants as c\nc.gallon",
+        "expected": "0.0037854117839999997\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.constants.gallon_imp",
+    "kind": "constant",
+    "signature": "",
+    "summary": "One imperial gallon in cubic metres.",
+    "examples": [
+      {
+        "code": "from scipy import constants as c\nc.gallon_imp",
+        "expected": "0.00454609\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.constants.gibi",
+    "kind": "constant",
+    "signature": "",
+    "summary": "Binary multiplier for the prefix gibi.",
+    "examples": [
+      {
+        "code": "from scipy import constants as c\nc.gibi",
+        "expected": "1073741824\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.constants.giga",
+    "kind": "constant",
+    "signature": "",
+    "summary": "SI multiplier for the prefix giga.",
+    "examples": [
+      {
+        "code": "from scipy import constants as c\nc.giga",
+        "expected": "1000000000.0\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.constants.golden",
+    "kind": "constant",
+    "signature": "",
+    "summary": "Golden ratio.",
+    "aliases": [
+      "scipy.constants.golden_ratio"
+    ],
+    "examples": [
+      {
+        "code": "from scipy import constants as c\nc.golden",
+        "expected": "1.618033988749895\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.constants.grain",
+    "kind": "constant",
+    "signature": "",
+    "summary": "One grain in kilograms.",
+    "examples": [
+      {
+        "code": "from scipy import constants as c\nc.grain",
+        "expected": "6.479891e-05\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.constants.gram",
+    "kind": "constant",
+    "signature": "",
+    "summary": "One gram in kilograms.",
+    "examples": [
+      {
+        "code": "from scipy import constants as c\nc.gram",
+        "expected": "0.001\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.constants.h",
+    "kind": "constant",
+    "signature": "",
+    "summary": "Planck constant in joule seconds.",
+    "aliases": [
+      "scipy.constants.Planck"
+    ],
+    "examples": [
+      {
+        "code": "from scipy import constants as c\nc.h",
+        "expected": "6.62607015e-34\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.constants.hbar",
+    "kind": "constant",
+    "signature": "",
+    "summary": "Reduced Planck constant in joule seconds.",
+    "examples": [
+      {
+        "code": "from scipy import constants as c\nc.hbar",
+        "expected": "1.0545718176461565e-34\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.constants.hectare",
+    "kind": "constant",
+    "signature": "",
+    "summary": "One hectare in square metres.",
+    "examples": [
+      {
+        "code": "from scipy import constants as c\nc.hectare",
+        "expected": "10000.0\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.constants.hecto",
+    "kind": "constant",
+    "signature": "",
+    "summary": "SI multiplier for the prefix hecto.",
+    "examples": [
+      {
+        "code": "from scipy import constants as c\nc.hecto",
+        "expected": "100.0\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.constants.horsepower",
+    "kind": "constant",
+    "signature": "",
+    "summary": "One horsepower in watts.",
+    "aliases": [
+      "scipy.constants.hp"
+    ],
+    "examples": [
+      {
+        "code": "from scipy import constants as c\nc.horsepower",
+        "expected": "745.6998715822701\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.constants.hour",
+    "kind": "constant",
+    "signature": "",
+    "summary": "One hour in seconds.",
+    "examples": [
+      {
+        "code": "from scipy import constants as c\nc.hour",
+        "expected": "3600.0\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.constants.inch",
+    "kind": "constant",
+    "signature": "",
+    "summary": "One inch in metres.",
+    "examples": [
+      {
+        "code": "from scipy import constants as c\nc.inch",
+        "expected": "0.0254\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.constants.k",
+    "kind": "constant",
+    "signature": "",
+    "summary": "Boltzmann constant in joules per kelvin.",
+    "aliases": [
+      "scipy.constants.Boltzmann"
+    ],
+    "examples": [
+      {
+        "code": "from scipy import constants as c\nc.k",
+        "expected": "1.380649e-23\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.constants.kibi",
+    "kind": "constant",
+    "signature": "",
+    "summary": "Binary multiplier for the prefix kibi.",
+    "examples": [
+      {
+        "code": "from scipy import constants as c\nc.kibi",
+        "expected": "1024\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.constants.kilo",
+    "kind": "constant",
+    "signature": "",
+    "summary": "SI multiplier for the prefix kilo.",
+    "examples": [
+      {
+        "code": "from scipy import constants as c\nc.kilo",
+        "expected": "1000.0\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.constants.kilogram_force",
+    "kind": "constant",
+    "signature": "",
+    "summary": "One kilogram force in newtons.",
+    "aliases": [
+      "scipy.constants.kgf"
+    ],
+    "examples": [
+      {
+        "code": "from scipy import constants as c\nc.kilogram_force",
+        "expected": "9.80665\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.constants.kmh",
+    "kind": "constant",
+    "signature": "",
+    "summary": "One kilometre per hour in metres per second.",
+    "examples": [
+      {
+        "code": "from scipy import constants as c\nc.kmh",
+        "expected": "0.2777777777777778\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.constants.knot",
+    "kind": "constant",
+    "signature": "",
+    "summary": "One knot in metres per second.",
+    "examples": [
+      {
+        "code": "from scipy import constants as c\nc.knot",
+        "expected": "0.5144444444444445\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.constants.lambda2nu",
+    "kind": "function",
+    "signature": "(lambda_)",
+    "summary": "Convert wavelengths in metres to frequencies in hertz for light in vacuum.",
+    "examples": [
+      {
+        "code": "from scipy import constants as c\nc.lambda2nu(np.array((1, c.speed_of_light)))",
+        "expected": "array([2.99792458e+08, 1.00000000e+00])\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.constants.light_year",
+    "kind": "constant",
+    "signature": "",
+    "summary": "One light year in metres.",
+    "examples": [
+      {
+        "code": "from scipy import constants as c\nc.light_year",
+        "expected": "9460730472580800.0\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.constants.litre",
+    "kind": "constant",
+    "signature": "",
+    "summary": "One litre in cubic metres.",
+    "aliases": [
+      "scipy.constants.liter"
+    ],
+    "examples": [
+      {
+        "code": "from scipy import constants as c\nc.litre",
+        "expected": "0.001\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.constants.long_ton",
+    "kind": "constant",
+    "signature": "",
+    "summary": "One long ton in kilograms.",
+    "examples": [
+      {
+        "code": "from scipy import constants as c\nc.long_ton",
+        "expected": "1016.0469088\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.constants.m_e",
+    "kind": "constant",
+    "signature": "",
+    "summary": "Electron mass in kilograms.",
+    "aliases": [
+      "scipy.constants.electron_mass"
+    ],
+    "examples": [
+      {
+        "code": "from scipy import constants as c\nc.m_e",
+        "expected": "9.1093837139e-31\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.constants.m_n",
+    "kind": "constant",
+    "signature": "",
+    "summary": "Neutron mass in kilograms.",
+    "aliases": [
+      "scipy.constants.neutron_mass"
+    ],
+    "examples": [
+      {
+        "code": "from scipy import constants as c\nc.m_n",
+        "expected": "1.67492750056e-27\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.constants.m_p",
+    "kind": "constant",
+    "signature": "",
+    "summary": "Proton mass in kilograms.",
+    "aliases": [
+      "scipy.constants.proton_mass"
+    ],
+    "examples": [
+      {
+        "code": "from scipy import constants as c\nc.m_p",
+        "expected": "1.67262192595e-27\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.constants.m_u",
+    "kind": "constant",
+    "signature": "",
+    "summary": "Atomic mass constant in kilograms.",
+    "aliases": [
+      "scipy.constants.u",
+      "scipy.constants.atomic_mass"
+    ],
+    "examples": [
+      {
+        "code": "from scipy import constants as c\nc.m_u",
+        "expected": "1.66053906892e-27\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.constants.mach",
+    "kind": "constant",
+    "signature": "",
+    "summary": "Reference speed of sound in air in metres per second.",
+    "aliases": [
+      "scipy.constants.speed_of_sound"
+    ],
+    "examples": [
+      {
+        "code": "from scipy import constants as c\nc.mach",
+        "expected": "340.5\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.constants.mebi",
+    "kind": "constant",
+    "signature": "",
+    "summary": "Binary multiplier for the prefix mebi.",
+    "examples": [
+      {
+        "code": "from scipy import constants as c\nc.mebi",
+        "expected": "1048576\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.constants.mega",
+    "kind": "constant",
+    "signature": "",
+    "summary": "SI multiplier for the prefix mega.",
+    "examples": [
+      {
+        "code": "from scipy import constants as c\nc.mega",
+        "expected": "1000000.0\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.constants.metric_ton",
+    "kind": "constant",
+    "signature": "",
+    "summary": "One metric ton in kilograms.",
+    "examples": [
+      {
+        "code": "from scipy import constants as c\nc.metric_ton",
+        "expected": "1000.0\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.constants.micro",
+    "kind": "constant",
+    "signature": "",
+    "summary": "SI multiplier for the prefix micro.",
+    "examples": [
+      {
+        "code": "from scipy import constants as c\nc.micro",
+        "expected": "1e-06\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.constants.micron",
+    "kind": "constant",
+    "signature": "",
+    "summary": "One micron in metres.",
+    "examples": [
+      {
+        "code": "from scipy import constants as c\nc.micron",
+        "expected": "1e-06\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.constants.mil",
+    "kind": "constant",
+    "signature": "",
+    "summary": "One thousandth of an inch in metres.",
+    "examples": [
+      {
+        "code": "from scipy import constants as c\nc.mil",
+        "expected": "2.5399999999999997e-05\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.constants.mile",
+    "kind": "constant",
+    "signature": "",
+    "summary": "One mile in metres.",
+    "examples": [
+      {
+        "code": "from scipy import constants as c\nc.mile",
+        "expected": "1609.3439999999998\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.constants.milli",
+    "kind": "constant",
+    "signature": "",
+    "summary": "SI multiplier for the prefix milli.",
+    "examples": [
+      {
+        "code": "from scipy import constants as c\nc.milli",
+        "expected": "0.001\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.constants.minute",
+    "kind": "constant",
+    "signature": "",
+    "summary": "One minute in seconds.",
+    "examples": [
+      {
+        "code": "from scipy import constants as c\nc.minute",
+        "expected": "60.0\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.constants.mmHg",
+    "kind": "constant",
+    "signature": "",
+    "summary": "One millimetre of mercury in pascals.",
+    "examples": [
+      {
+        "code": "from scipy import constants as c\nc.mmHg",
+        "expected": "133.32236842105263\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.constants.mph",
+    "kind": "constant",
+    "signature": "",
+    "summary": "One mile per hour in metres per second.",
+    "examples": [
+      {
+        "code": "from scipy import constants as c\nc.mph",
+        "expected": "0.44703999999999994\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.constants.mu_0",
+    "kind": "constant",
+    "signature": "",
+    "summary": "Vacuum permeability in henries per metre.",
+    "examples": [
+      {
+        "code": "from scipy import constants as c\nc.mu_0",
+        "expected": "1.25663706127e-06\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.constants.nano",
+    "kind": "constant",
+    "signature": "",
+    "summary": "SI multiplier for the prefix nano.",
+    "examples": [
+      {
+        "code": "from scipy import constants as c\nc.nano",
+        "expected": "1e-09\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.constants.nautical_mile",
+    "kind": "constant",
+    "signature": "",
+    "summary": "One nautical mile in metres.",
+    "examples": [
+      {
+        "code": "from scipy import constants as c\nc.nautical_mile",
+        "expected": "1852.0\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.constants.nu2lambda",
+    "kind": "function",
+    "signature": "(nu)",
+    "summary": "Convert frequencies in hertz to wavelengths in metres for light in vacuum.",
+    "examples": [
+      {
+        "code": "from scipy import constants as c\nc.nu2lambda(np.array((1, c.speed_of_light)))",
+        "expected": "array([2.99792458e+08, 1.00000000e+00])\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.constants.ounce",
+    "kind": "constant",
+    "signature": "",
+    "summary": "One ounce in kilograms.",
+    "aliases": [
+      "scipy.constants.oz"
+    ],
+    "examples": [
+      {
+        "code": "from scipy import constants as c\nc.ounce",
+        "expected": "0.028349523124999998\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.constants.parsec",
+    "kind": "constant",
+    "signature": "",
+    "summary": "One parsec in metres.",
+    "examples": [
+      {
+        "code": "from scipy import constants as c\nc.parsec",
+        "expected": "3.085677581491367e+16\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.constants.pebi",
+    "kind": "constant",
+    "signature": "",
+    "summary": "Binary multiplier for the prefix pebi.",
+    "examples": [
+      {
+        "code": "from scipy import constants as c\nc.pebi",
+        "expected": "1125899906842624\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.constants.peta",
+    "kind": "constant",
+    "signature": "",
+    "summary": "SI multiplier for the prefix peta.",
+    "examples": [
+      {
+        "code": "from scipy import constants as c\nc.peta",
+        "expected": "1000000000000000.0\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.constants.physical_constants",
+    "kind": "constant",
+    "signature": "",
+    "summary": "A dictionary mapping CODATA names to (value, unit, absolute uncertainty) tuples.",
+    "examples": [
+      {
+        "code": "from scipy import constants as c\nc.physical_constants['classical electron radius']",
+        "expected": "(2.8179403205e-15, 'm', 1.3e-24)\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.constants.pi",
+    "kind": "constant",
+    "signature": "",
+    "summary": "Ratio of circumference to diameter.",
+    "examples": [
+      {
+        "code": "from scipy import constants as c\nc.pi",
+        "expected": "3.141592653589793\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.constants.pico",
+    "kind": "constant",
+    "signature": "",
+    "summary": "SI multiplier for the prefix pico.",
+    "examples": [
+      {
+        "code": "from scipy import constants as c\nc.pico",
+        "expected": "1e-12\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.constants.point",
+    "kind": "constant",
+    "signature": "",
+    "summary": "One typographic point in metres.",
+    "aliases": [
+      "scipy.constants.pt"
+    ],
+    "examples": [
+      {
+        "code": "from scipy import constants as c\nc.point",
+        "expected": "0.00035277777777777776\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.constants.pound",
+    "kind": "constant",
+    "signature": "",
+    "summary": "One pound in kilograms.",
+    "aliases": [
+      "scipy.constants.lb"
+    ],
+    "examples": [
+      {
+        "code": "from scipy import constants as c\nc.pound",
+        "expected": "0.45359236999999997\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.constants.pound_force",
+    "kind": "constant",
+    "signature": "",
+    "summary": "One pound force in newtons.",
+    "aliases": [
+      "scipy.constants.lbf"
+    ],
+    "examples": [
+      {
+        "code": "from scipy import constants as c\nc.pound_force",
+        "expected": "4.4482216152605\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.constants.precision",
+    "kind": "function",
+    "signature": "(key)",
+    "summary": "Divide a physical constant’s absolute uncertainty by its signed value.",
+    "examples": [
+      {
+        "code": "from scipy import constants as c\nc.precision('proton mass')",
+        "expected": "3.1088914472088803e-10\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.constants.psi",
+    "kind": "constant",
+    "signature": "",
+    "summary": "One pound per square inch in pascals.",
+    "examples": [
+      {
+        "code": "from scipy import constants as c\nc.psi",
+        "expected": "6894.757293168361\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.constants.quecto",
+    "kind": "constant",
+    "signature": "",
+    "summary": "SI multiplier for the prefix quecto.",
+    "examples": [
+      {
+        "code": "from scipy import constants as c\nc.quecto",
+        "expected": "1e-30\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.constants.quetta",
+    "kind": "constant",
+    "signature": "",
+    "summary": "SI multiplier for the prefix quetta.",
+    "examples": [
+      {
+        "code": "from scipy import constants as c\nc.quetta",
+        "expected": "1e+30\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.constants.ronna",
+    "kind": "constant",
+    "signature": "",
+    "summary": "SI multiplier for the prefix ronna.",
+    "examples": [
+      {
+        "code": "from scipy import constants as c\nc.ronna",
+        "expected": "1e+27\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.constants.ronto",
+    "kind": "constant",
+    "signature": "",
+    "summary": "SI multiplier for the prefix ronto.",
+    "examples": [
+      {
+        "code": "from scipy import constants as c\nc.ronto",
+        "expected": "1e-27\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.constants.short_ton",
+    "kind": "constant",
+    "signature": "",
+    "summary": "One short ton in kilograms.",
+    "examples": [
+      {
+        "code": "from scipy import constants as c\nc.short_ton",
+        "expected": "907.1847399999999\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.constants.sigma",
+    "kind": "constant",
+    "signature": "",
+    "summary": "Stefan-Boltzmann constant in watts per square metre per kelvin to the fourth power.",
+    "aliases": [
+      "scipy.constants.Stefan_Boltzmann"
+    ],
+    "examples": [
+      {
+        "code": "from scipy import constants as c\nc.sigma",
+        "expected": "5.6703744191844314e-08\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.constants.slug",
+    "kind": "constant",
+    "signature": "",
+    "summary": "One slug in kilograms.",
+    "examples": [
+      {
+        "code": "from scipy import constants as c\nc.slug",
+        "expected": "14.593902937206364\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.constants.stone",
+    "kind": "constant",
+    "signature": "",
+    "summary": "One stone in kilograms.",
+    "examples": [
+      {
+        "code": "from scipy import constants as c\nc.stone",
+        "expected": "6.3502931799999995\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.constants.survey_foot",
+    "kind": "constant",
+    "signature": "",
+    "summary": "One survey foot in metres.",
+    "examples": [
+      {
+        "code": "from scipy import constants as c\nc.survey_foot",
+        "expected": "0.3048006096012192\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.constants.survey_mile",
+    "kind": "constant",
+    "signature": "",
+    "summary": "One survey mile in metres.",
+    "examples": [
+      {
+        "code": "from scipy import constants as c\nc.survey_mile",
+        "expected": "1609.3472186944373\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.constants.tebi",
+    "kind": "constant",
+    "signature": "",
+    "summary": "Binary multiplier for the prefix tebi.",
+    "examples": [
+      {
+        "code": "from scipy import constants as c\nc.tebi",
+        "expected": "1099511627776\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.constants.tera",
+    "kind": "constant",
+    "signature": "",
+    "summary": "SI multiplier for the prefix tera.",
+    "examples": [
+      {
+        "code": "from scipy import constants as c\nc.tera",
+        "expected": "1000000000000.0\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.constants.test",
+    "kind": "function",
+    "signature": "(label='fast', verbose=1, extra_argv=None, doctests=False, coverage=False, tests=None, parallel=None)",
+    "summary": "The SciPy test runner is unavailable in Sagebrush.",
+    "examples": [
+      {
+        "code": "from scipy import constants as c\nc.test()",
+        "expected": "NotImplementedError: scipy.constants.test: running SciPy's tests is not supported in Sagebrush\n"
+      }
+    ],
+    "differs": [
+      "SciPy's pytest suite is not bundled."
+    ],
+    "status": "stub-error",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.constants.ton_TNT",
+    "kind": "constant",
+    "signature": "",
+    "summary": "One ton of TNT in joules.",
+    "examples": [
+      {
+        "code": "from scipy import constants as c\nc.ton_TNT",
+        "expected": "4184000000.0\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.constants.torr",
+    "kind": "constant",
+    "signature": "",
+    "summary": "One torr in pascals.",
+    "examples": [
+      {
+        "code": "from scipy import constants as c\nc.torr",
+        "expected": "133.32236842105263\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.constants.troy_ounce",
+    "kind": "constant",
+    "signature": "",
+    "summary": "One troy ounce in kilograms.",
+    "examples": [
+      {
+        "code": "from scipy import constants as c\nc.troy_ounce",
+        "expected": "0.031103476799999998\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.constants.troy_pound",
+    "kind": "constant",
+    "signature": "",
+    "summary": "One troy pound in kilograms.",
+    "examples": [
+      {
+        "code": "from scipy import constants as c\nc.troy_pound",
+        "expected": "0.37324172159999996\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.constants.unit",
+    "kind": "function",
+    "signature": "(key)",
+    "summary": "Look up the unit string for a physical constant.",
+    "examples": [
+      {
+        "code": "from scipy import constants as c\nc.unit('proton mass')",
+        "expected": "'kg'\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.constants.value",
+    "kind": "function",
+    "signature": "(key)",
+    "summary": "Look up a physical constant by its exact CODATA name.",
+    "examples": [
+      {
+        "code": "from scipy import constants as c\nc.value('elementary charge')",
+        "expected": "1.602176634e-19\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.constants.week",
+    "kind": "constant",
+    "signature": "",
+    "summary": "One week in seconds.",
+    "examples": [
+      {
+        "code": "from scipy import constants as c\nc.week",
+        "expected": "604800.0\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.constants.yard",
+    "kind": "constant",
+    "signature": "",
+    "summary": "One yard in metres.",
+    "examples": [
+      {
+        "code": "from scipy import constants as c\nc.yard",
+        "expected": "0.9143999999999999\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.constants.year",
+    "kind": "constant",
+    "signature": "",
+    "summary": "One 365-day year in seconds.",
+    "examples": [
+      {
+        "code": "from scipy import constants as c\nc.year",
+        "expected": "31536000.0\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.constants.yobi",
+    "kind": "constant",
+    "signature": "",
+    "summary": "Binary multiplier for the prefix yobi.",
+    "examples": [
+      {
+        "code": "from scipy import constants as c\nc.yobi",
+        "expected": "1208925819614629174706176\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.constants.yocto",
+    "kind": "constant",
+    "signature": "",
+    "summary": "SI multiplier for the prefix yocto.",
+    "examples": [
+      {
+        "code": "from scipy import constants as c\nc.yocto",
+        "expected": "1e-24\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.constants.yotta",
+    "kind": "constant",
+    "signature": "",
+    "summary": "SI multiplier for the prefix yotta.",
+    "examples": [
+      {
+        "code": "from scipy import constants as c\nc.yotta",
+        "expected": "1e+24\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.constants.zebi",
+    "kind": "constant",
+    "signature": "",
+    "summary": "Binary multiplier for the prefix zebi.",
+    "examples": [
+      {
+        "code": "from scipy import constants as c\nc.zebi",
+        "expected": "1180591620717411303424\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.constants.zepto",
+    "kind": "constant",
+    "signature": "",
+    "summary": "SI multiplier for the prefix zepto.",
+    "examples": [
+      {
+        "code": "from scipy import constants as c\nc.zepto",
+        "expected": "1e-21\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.constants.zero_Celsius",
+    "kind": "constant",
+    "signature": "",
+    "summary": "Ice point of water in kelvins.",
+    "examples": [
+      {
+        "code": "from scipy import constants as c\nc.zero_Celsius",
+        "expected": "273.15\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.constants.zetta",
+    "kind": "constant",
+    "signature": "",
+    "summary": "SI multiplier for the prefix zetta.",
+    "examples": [
+      {
+        "code": "from scipy import constants as c\nc.zetta",
+        "expected": "1e+21\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "upstream_version": "SciPy 1.18.1"
+  }
+]

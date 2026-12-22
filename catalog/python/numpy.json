@@ -867,6 +867,136 @@
     "upstream_version": "NumPy 2.5.1"
   },
   {
+    "name": "numpy.ix_",
+    "kind": "function",
+    "signature": "(*args)",
+    "summary": "Builds an open mesh from vectors of indices or boolean masks for selecting all combinations of positions.",
+    "examples": [
+      {
+        "code": "np.arange(10).reshape(2, 5)[np.ix_([0, 1], [2, 4])]",
+        "expected": "array([[2, 4],\n       [7, 9]])\n"
+      }
+    ],
+    "differs": [
+      "Indices must be representable by Sagebrush's integer arrays."
+    ],
+    "status": "partial",
+    "upstream_version": "NumPy 2.5.1"
+  },
+  {
+    "name": "numpy.index_exp",
+    "kind": "constant",
+    "signature": "",
+    "summary": "Captures indexing syntax as a tuple, even for one slice.",
+    "examples": [
+      {
+        "code": "np.index_exp[2::2]",
+        "expected": "(slice(2, None, 2),)\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "upstream_version": "NumPy 2.5.1"
+  },
+  {
+    "name": "numpy.s_",
+    "kind": "constant",
+    "signature": "",
+    "summary": "Captures indexing syntax for reuse, leaving a single slice unwrapped.",
+    "examples": [
+      {
+        "code": "np.s_[2::2]",
+        "expected": "slice(2, None, 2)\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "upstream_version": "NumPy 2.5.1"
+  },
+  {
+    "name": "numpy.ndindex",
+    "kind": "class",
+    "signature": "(*shape)",
+    "summary": "Iterates over index tuples of a shape with the last coordinate changing fastest.",
+    "examples": [
+      {
+        "code": "list(np.ndindex(2, 2))",
+        "expected": "[(0, 0), (0, 1), (1, 0), (1, 1)]\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "upstream_version": "NumPy 2.5.1"
+  },
+  {
+    "name": "numpy.ndenumerate",
+    "kind": "class",
+    "signature": "(arr)",
+    "summary": "Yields index tuples paired with their array elements in row-major order.",
+    "examples": [
+      {
+        "code": "list(np.ndenumerate([5, 8]))",
+        "expected": "[((0,), np.int64(5)), ((1,), np.int64(8))]\n"
+      }
+    ],
+    "differs": [
+      "The underlying flat iterator is not exposed as an iter attribute."
+    ],
+    "status": "partial",
+    "upstream_version": "NumPy 2.5.1"
+  },
+  {
+    "name": "numpy.unravel_index",
+    "kind": "function",
+    "signature": "(indices, shape, order='C')",
+    "summary": "Converts flat indices to coordinates in row-major or column-major order.",
+    "examples": [
+      {
+        "code": "np.unravel_index([22, 41, 37], (7, 6))",
+        "expected": "(array([3, 6, 6]), array([4, 5, 1]))\n"
+      }
+    ],
+    "differs": [
+      "Indices must be representable by Sagebrush's integer arrays."
+    ],
+    "status": "partial",
+    "upstream_version": "NumPy 2.5.1"
+  },
+  {
+    "name": "numpy.ravel_multi_index",
+    "kind": "function",
+    "signature": "(multi_index, dims, mode='raise', order='C')",
+    "summary": "Combines broadcast coordinates into flat indices, with optional wrapping or clipping per axis.",
+    "examples": [
+      {
+        "code": "np.ravel_multi_index(([3, 6, 6], [4, 5, 1]), (7, 6), order='F')",
+        "expected": "array([31, 41, 13])\n"
+      }
+    ],
+    "differs": [
+      "Indices must be representable by Sagebrush's integer arrays."
+    ],
+    "status": "partial",
+    "upstream_version": "NumPy 2.5.1"
+  },
+  {
+    "name": "numpy.block",
+    "kind": "function",
+    "signature": "(arrays)",
+    "summary": "Joins nested lists of array blocks, starting along the last axis and prepending singleton dimensions as needed.",
+    "examples": [
+      {
+        "code": "np.block([[np.eye(2)], [np.ones(2)]])",
+        "expected": "array([[1., 0.],\n       [0., 1.],\n       [1., 1.]])\n"
+      }
+    ],
+    "differs": [
+      "Array subclasses are converted to ordinary arrays."
+    ],
+    "status": "partial",
+    "upstream_version": "NumPy 2.5.1"
+  },
+  {
     "name": "numpy.stack",
     "kind": "function",
     "signature": "(arrays, axis=0)",
