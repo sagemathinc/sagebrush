@@ -596,19 +596,26 @@ def four_descent(g, verbose=False):
     for (A, B), x, k in zip(covs, xis, keys):
         if cls(lambda_class(alg, a, A, B)) != k:
             raise ArithmeticError("4-descent: lambda(A, B) differs from xi")
-    keep, seen = [], set()
     autos = _automorphisms(g)
+    orbit = {}
     for i, ((A, B), k) in enumerate(zip(covs, keys)):
-        if k in seen:
-            continue
-        keep.append(i)
-        seen.add(k)
+        o = {k}
         for (al, be, ga, de) in autos:
             A2 = [[al * x + ga * y for x, y in zip(r, t)] for r, t in zip(A, B)]
             B2 = [[be * x + de * y for x, y in zip(r, t)] for r, t in zip(A, B)]
-            seen.add(cls(lambda_class(alg, a, A2, B2)))
+            o.add(cls(lambda_class(alg, a, A2, B2)))
+        orbit[i] = min(o)
+    # minimise (odd primes) and reduce every model, then keep the smallest
+    # model of each orbit
+    tidy = [_tidy(A, B, g) for A, B in covs]
+    best = {}
+    for i, (A, B) in enumerate(tidy):
+        size = max(abs(c) for M in (A, B) for r in M for c in r)
+        if orbit[i] not in best or size < best[orbit[i]][0]:
+            best[orbit[i]] = (size, i)
+    keep = sorted(i for _, i in best.values())
     raw = len(covs)
-    covs = [covs[i] for i in keep]
+    covs = [tidy[i] for i in keep]
     xis = [xis[i] for i in keep]
     for A, B in covs:
         _check_pencil(A, B, g)
@@ -896,3 +903,279 @@ def _automorphisms(g):
             if not (be == 0 and ga == 0 and al == de):
                 out.append((al, be, ga, de))
     return out
+
+
+# ------------------------------------------------------------ minimisation
+#
+# Cremona, Fisher and Stoll, "Minimisation and reduction of 2-, 3- and
+# 4-coverings of elliptic curves" (Algebra & Number Theory 4, 2010), 4.3:
+# Womack's lemma, at odd primes.  A model is a pair of symmetric matrices
+# (A, B) of quadratic forms x^T A x, x^T B x; its level at p is v_p(lambda)
+# where det(A X + B) = lambda g.  Situations 1 and 2 lower the level by 2;
+# situation 3 (the "flip-flop") keeps it and changes the common nullity.
+# Minimisation never affects correctness (every model is equivalent and
+# checked by the pencil identity); it makes the coefficients, and so the
+# point search, small.
+
+def _modp(M, p):
+    return [[(int(c.numerator) * pow(int(c.denominator), -1, p)) % p for c in r] for r in M]
+
+
+def _kernel_fp(Ms, p):
+    """A basis of the common kernel of the matrices Ms over F_p."""
+    rows = [r for M in Ms for r in M]
+    n = len(rows[0])
+    R = [list(r) for r in rows]
+    piv = []
+    rk = 0
+    for c in range(n):
+        pr = next((i for i in range(rk, len(R)) if R[i][c] % p), None)
+        if pr is None:
+            continue
+        R[rk], R[pr] = R[pr], R[rk]
+        iv = pow(R[rk][c], -1, p)
+        R[rk] = [x * iv % p for x in R[rk]]
+        for i in range(len(R)):
+            if i != rk and R[i][c] % p:
+                f = R[i][c]
+                R[i] = [(x - f * y) % p for x, y in zip(R[i], R[rk])]
+        piv.append(c)
+        rk += 1
+    free = [c for c in range(n) if c not in piv]
+    out = []
+    for fc in free:
+        v = [0] * n
+        v[fc] = 1
+        for i, c in enumerate(piv):
+            v[c] = (-R[i][fc]) % p
+        out.append(v)
+    return out
+
+
+def _unimodular_with_columns(cols, p):
+    """An integer matrix N with det N = +-1 whose first len(cols) columns
+    are congruent mod p to multiples of cols (vectors mod p, independent),
+    by completing their integer lifts (made primitive) through an
+    elimination over Z."""
+    n = 4
+    import itertools
+    # lift and complete: try the standard basis vectors as complements,
+    # then fix the determinant to be prime to p by adding multiples of p
+    lifts = [[int(x) for x in c] for c in cols]
+    for comp in itertools.combinations(range(n), n - len(cols)):
+        M = lifts + [[int(i == j) for i in range(n)] for j in comp]
+        d = _det([[_F(M[j][i]) for j in range(n)] for i in range(n)])
+        if d % p:
+            # N = M (columns), det prime to p: invertible over Z_(p), which
+            # is all the local transformation needs
+            return [[_F(M[j][i]) for j in range(n)] for i in range(n)]
+    raise ArithmeticError("4-descent minimisation: no completion")
+
+
+def _apply(A, B, N, D=None, scale=1):
+    """(N D)^T A (N D) / scale, likewise B (D diagonal, as a list)."""
+    n = 4
+    ND = [[N[i][j] * (D[j] if D else 1) for j in range(n)] for i in range(n)]
+    def tr(M):
+        T = [[sum(ND[k][i] * M[k][l] * ND[l][j] for k in range(n) for l in range(n)) for j in range(n)] for i in range(n)]
+        return [[c / scale for c in r] for r in T]
+    return tr(A), tr(B)
+
+
+def _form_on(M, basis):
+    """The Gram matrix of x^T M x restricted to the span of basis."""
+    return [[sum(u[k] * M[k][l] * v[l] for k in range(4) for l in range(4)) for v in basis] for u in basis]
+
+
+def _level(A, B, g, p):
+    dets = [_det([[A[i][j] * x + B[i][j] for j in range(4)] for i in range(4)]) for x in range(5)]
+    for x in range(5):
+        gv = sum(c * x ** i for i, c in enumerate(g))
+        if gv:
+            return _vq(dets[x] / gv, p)
+    raise ArithmeticError("4-descent minimisation: g vanishes at 0..4")
+
+
+def _p_integral(A, B, p):
+    """(A, B) scaled by a power of p to be p-integral and p-primitive."""
+    vals = [_vq(c, p) for M in (A, B) for r in M for c in r if c]
+    m = min(vals)
+    s = _F(p) ** (-m)
+    return [[c * s for c in r] for r in A], [[c * s for c in r] for r in B]
+
+
+def _find_plane(Q1, Q2, p, vars_):
+    """A linear form l (a vector over F_p supported on vars_) with
+    Q1 = Q2 = 0 on {l = 0}, or None (Q1, Q2 mod p)."""
+    import itertools
+    k = len(vars_)
+    for coef in itertools.product(range(p), repeat=k):
+        if not any(coef):
+            continue
+        lead = next(c for c in coef if c)
+        if lead != 1:
+            continue
+        l = [0] * 4
+        for v, c in zip(vars_, coef):
+            l[v] = c
+        # a basis of {l = 0} in F_p^4
+        piv = next(i for i in range(4) if l[i])
+        basis = []
+        for j in range(4):
+            if j == piv:
+                continue
+            u = [0] * 4
+            u[j] = 1
+            u[piv] = (-l[j] * pow(l[piv], -1, p)) % p
+            basis.append(u)
+        ok = True
+        for M in (Q1, Q2):
+            G = [[sum(u[a] * M[a][b] * w[b] for a in range(4) for b in range(4)) % p for w in basis] for u in basis]
+            if any(x for r in G for x in r):
+                ok = False
+                break
+        if ok:
+            return l
+    return None
+
+
+def minimise_at(A, B, g, p, steps=200):
+    """Womack's lemma at an odd prime p (CFS 4.3), applied until the level
+    is below 2 or the model is critical; returns (A, B) (equivalent)."""
+    if p == 2:
+        return A, B
+    A, B = _p_integral(A, B, p)
+    for _ in range(steps):
+        if _level(A, B, g, p) < 2:
+            return A, B
+        Ab, Bb = _modp(A, p), _modp(B, p)
+        ker = _kernel_fp([Ab, Bb], p)
+        s = len(ker)
+        moved = False
+        if s >= 1:
+            # move the common kernel to the last s coordinates
+            N = _unimodular_with_columns(ker, p)
+            perm = list(range(s, 4)) + list(range(s))   # kernel columns last
+            N = [[N[i][perm[j]] for j in range(4)] for i in range(4)]
+            A, B = _apply(A, B, N)
+            A, B = _p_integral(A, B, p)
+            Ab, Bb = _modp(A, p), _modp(B, p)
+        if s == 0 or s >= 1:
+            # situation 2: a kernel point x with Q1(x) = Q2(x) = 0 mod p^2
+            if s >= 1:
+                for t in range(4 - s, 4):
+                    if _vq(A[t][t], p) >= 2 and _vq(B[t][t], p) >= 2 or (A[t][t] == 0 and B[t][t] == 0):
+                        D = [_F(1)] * 4
+                        D[t] = 1 / _F(p)
+                        A, B = _apply(A, B, [[_F(int(i == j)) for j in range(4)] for i in range(4)], D)
+                        moved = True
+                        break
+            if moved:
+                continue
+            # situation 1: a plane on the reduction
+            l = _find_plane(Ab, Bb, p, list(range(4))) if p <= 31 or s >= 1 else None
+            if l is not None:
+                # move {l = 0} to {x_t = 0}: N^-1 has first row l
+                t = next(i for i in range(4) if l[i])
+                L = [[_F(int(i == j)) for j in range(4)] for i in range(4)]
+                L[t] = [_F(c) for c in l]
+                N = _inverse(L)
+                D = [_F(1)] * 4
+                D[t] = _F(p)
+                A, B = _apply(A, B, N, D, scale=p)
+                continue
+            # situation 3 (flip-flop) when the kernel has dimension 2 and the
+            # binary forms on the complement have no common zero
+            if s == 2:
+                D = [_F(p), _F(p), _F(1), _F(1)]
+                A, B = _apply(A, B, [[_F(int(i == j)) for j in range(4)] for i in range(4)], D, scale=p)
+                A, B = _p_integral(A, B, p)
+                Ab, Bb = _modp(A, p), _modp(B, p)
+                l = _find_plane(Ab, Bb, p, list(range(4)))
+                if l is not None:
+                    continue
+            return A, B          # critical, or not handled here: equivalent, not minimal
+    raise ArithmeticError("4-descent minimisation: no progress at p = %d" % p)
+
+
+# --------------------------------------------------------------- reduction
+#
+# CFS section 6.4: with theta_j the roots of f(X) = det(A X + B), the
+# rank-1 forms alpha_j G_j^2 = e theta_j^-1 A + M1 + theta_j M2 + a theta_j^2 B
+# (Fisher; a, e the leading and constant coefficients, M1, M2 as in
+# covering_map) give the reduction covariant
+#     sum_j |alpha_j| |f'(theta_j)|^(-1/2) |G_j|^2,
+# a positive definite form; an LLL-reduced basis for it is the reduced
+# model.  Floating point only chooses the basis change, which is
+# unimodular and exact, so it cannot affect correctness.
+
+def reduce_model(A, B):
+    """An equivalent (A, B) by an exact unimodular change of coordinates."""
+    import mpmath
+    from _sage_ec_cubic import _lll_exact
+    mpmath.mp.dps = 50
+    T1, T2, gco = covering_map(A, B)
+    a, e = gco[4], gco[0]
+    f = [mpmath.mpf(c.numerator) / c.denominator for c in gco]
+    roots = mpmath.polyroots(list(reversed(f)), maxsteps=400, extraprec=300)
+    def fprime(t):
+        return sum(i * f[i] * t ** (i - 1) for i in range(1, 5))
+    H = [[mpmath.mpf(0)] * 4 for _ in range(4)]
+    for t in roots:
+        R = [[mpmath.mpf(e.numerator) / e.denominator / t * (mpmath.mpf(A[i][j].numerator) / A[i][j].denominator)
+              + mpmath.mpf(T1[i][j].numerator) / T1[i][j].denominator
+              + t * mpmath.mpf(T2[i][j].numerator) / T2[i][j].denominator
+              + mpmath.mpf(a.numerator) / a.denominator * t * t * mpmath.mpf(B[i][j].numerator) / B[i][j].denominator
+              for j in range(4)] for i in range(4)]
+        k = max(range(4), key=lambda i: abs(R[i][i]))
+        if abs(R[k][k]) == 0:
+            return A, B
+        w = [R[i][k] for i in range(4)]
+        c = 1 / (abs(R[k][k]) * mpmath.sqrt(abs(fprime(t))))
+        for i in range(4):
+            for j in range(4):
+                H[i][j] += c * w[i] * mpmath.conj(w[j])
+    G = [[_F(str(mpmath.nstr(mpmath.re(H[i][j]), 30))) for j in range(4)] for i in range(4)]
+    # symmetrise and check positive definiteness through leading minors
+    G = [[(G[i][j] + G[j][i]) / 2 for j in range(4)] for i in range(4)]
+    if any(_det([r[:k] for r in G[:k]]) <= 0 for k in range(1, 5)):
+        return A, B
+    U = _lll_exact(G)
+    N = [[U[j][i] for j in range(4)] for i in range(4)]       # columns: the new basis
+    if abs(_det(N)) != 1:
+        raise ArithmeticError("4-descent reduction: not unimodular")
+    return _apply(A, B, N)
+
+
+
+def _primitive(A, B):
+    """(A, B) times the rational making the quadratic forms integral
+    (diagonal and doubled off-diagonal entries) and primitive."""
+    ent = [A[i][i] for i in range(4)] + [B[i][i] for i in range(4)]
+    ent += [2 * M[i][j] for M in (A, B) for i in range(4) for j in range(i + 1, 4)]
+    den, num = 1, 0
+    for c in ent:
+        den = den * c.denominator // _gcd(den, c.denominator)
+    for c in ent:
+        num = _gcd(num, int(c * den))
+    sc = _F(den, num or 1)
+    return [[c * sc for c in r] for r in A], [[c * sc for c in r] for r in B]
+
+
+def _tidy(A, B, g):
+    """Integral and primitive, minimised at the odd primes of the level,
+    then reduced; repeated until no odd prime has level 2 or more (or no
+    progress).  Checked by the pencil identity."""
+    for _ in range(4):
+        A, B = _primitive(A, B)
+        T1, T2, gco = covering_map(A, B)
+        lam = gco[4] / g[4]
+        odd = [p for p in _factor_small(lam.numerator * lam.denominator) if p != 2 and _vq(lam, p) >= 2]
+        if not odd:
+            break
+        for p in odd:
+            A, B = minimise_at(A, B, g, p)
+    A, B = reduce_model(A, B)
+    A, B = _primitive(A, B)
+    _check_pencil(A, B, g)
+    return A, B
