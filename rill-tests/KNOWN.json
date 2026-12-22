@@ -527,8 +527,8 @@
   },
   "rill-tests/graphics/test_3.R#boxplot-formula-environment-values": {
    "class": "not-implemented",
-   "reason": "boxplot() of a formula made inside a function that has returned: Rill doesn't keep that environment, so variables data doesn't have are refused.",
-   "sha256": "8b03584ecc2895c28be175fd5df0faf9b80c7ac250f5ef23cfce3a5a88d6871e"
+   "reason": "A5 graphics: boxplot() of a formula made in a function that has returned; its environment is not kept, so variables data does not have are refused.",
+   "sha256": "99062bdb6297a1e3150fddc25ddae677d5dc03502e3719305c5de3ca6906624d"
   },
   "rill-tests/inspect/test_3.R#str-extra-not-evaluated": {
    "class": "not-implemented",
