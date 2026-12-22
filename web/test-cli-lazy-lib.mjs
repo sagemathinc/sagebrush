@@ -3,7 +3,7 @@
 // files LAZY_LIB lists are a second gzip blob in the bundle, decoded the first time one of them is read, never at
 // startup. Counted from outside, with nothing added to the runtime: a --require preload wraps zlib.gunzipSync (the
 // decoder lib-embed.ts calls through the zlib module) and counts the decodes whose output is the lazy blob's JSON
-// (its own files' names, and none of the eager library's), reported at exit. Checked (daybreak2's and daybreak3's
+// (its own files' names, and none of the eager library's), reported at exit. Checked (the hardening review's and the hardening review's
 // requirements on the design):
 //   - every CLI start path decodes it 0 times: -c, a .py file, -m, the REPL, --sage, --magma, --matlab;
 //   - importing pathlib decodes it exactly once, and pathlib, glob, fnmatch, stat, ntpath, errno and os's lazy part

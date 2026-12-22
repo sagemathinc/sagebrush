@@ -1,6 +1,6 @@
 // ci: web-runner order=125 runner=bun chrome
 // The isolated output renderer's harness (OUT-ISO plan r3, phase 1), local evidence only
-// (astra, Nov 7: the hosted site's headers, URLs and cookie-free loading are separate gates):
+// (the correctness review, Nov 7: the hosted site's headers, URLs and cookie-free loading are separate gates):
 // web/output-shell (the shell and its packaged srcdoc) and web/notebook/output-frames.js (the
 // host side), in headless Chromium, on a page of their own:
 //   - a render commits once per generation, a same-height replacement too, with the frame
@@ -13,7 +13,7 @@
 //   - EVICT-LAYOUT-1 under a small cap: never more live frames than the cap, placeholders
 //     keep their heights, scrolling back replays, the anchor stays within a pixel;
 //   - the hosted variant, genuinely cross-site (the page on localhost, the shell on 127.0.0.1,
-//     daybreak3's ruling): served with web/output-shell/build.mts's own headers, no redirect, no
+//     the hardening review's ruling): served with web/output-shell/build.mts's own headers, no redirect, no
 //     cookie sent or readable, refused under an ancestor it doesn't list; and every
 //     environment's shell URL still empty (web/output-shell/sites.mts);
 //   - 50 and 200 areas, scrolled under the cap and dense with none: the figures that freeze the

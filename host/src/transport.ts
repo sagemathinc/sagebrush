@@ -1,0 +1,185 @@
+// How clients reach this host (P1): its keys (link/keys.ts), the relay link and the loopback way in, both carrying the
+// Noise channel (link/conn.ts), and on each connection JSON-RPC 2.0 to the verb table (verbs.ts):
+//   - a connection's first call is hello (verbs/device.ts), and nothing else is read before it: at most helloBytes,
+//     within helloMs; a refused hello closes the connection;
+//   - after it, every call is checked against sessions.ts first: a device removed (or let go as idle) is refused at
+//     its next call and its connection closed, and device.remove closes all of its connections at once;
+//   - a connection that sends nothing for connIdleMs is closed; calls in flight per connection are bounded;
+//   - a new device is said on every other connected device (device.added) and in the host's log, by its fingerprint;
+//   - JSON-RPC 2.0's errors: text that isn't JSON is -32700, a request that isn't one (no jsonrpc "2.0", a method
+//     that isn't a string, params neither an object nor a list, an id that isn't a short string or an integer) is
+//     -32600 and never run, and a reply too large for the channel is -32603 instead;
+//   - the log never stops any of this (a logger that throws is ignored), and a start that fails leaves nothing
+//     running: no relay registration, no loopback listener.
+// The pairing code is made here, for the host's own terminal or panel (pairing()), never by a verb.
+import { join } from "node:path";
+import { MAX_TEXT } from "./link/channel.mjs";
+import { noiseServer, type Conn, type ConnHandlers } from "./link/conn.ts";
+import { loadKeys } from "./link/keys.ts";
+import { startLoopback } from "./link/loopback.ts";
+import { relayLink } from "./link/relaylink.ts";
+import { DEFAULTS } from "./defaults.ts";
+import { ERR } from "./protocol.ts";
+import { b64u } from "./relay/wire.ts";
+import { fingerprint, Sessions, type SessionEvent, type SessionsOptions } from "./sessions.ts";
+import { registerDeviceVerbs } from "./verbs/device.ts";
+import { CLIENT_KINDS, type CallContext, type ClientKind, type VerbTable } from "./verbs.ts";
+
+
+export type TransportOptions = {
+  stateDir: string;
+  verbs: VerbTable;
+  host: { name: string };
+  relay?: { url: string; token?: string };
+  loopback?: { port: number; origins: string[] };
+  log?: (s: string) => void;
+  sessions?: Omit<SessionsOptions, "path" | "onChange">;
+  connIdleMs?: number;
+  helloMs?: number;
+  maxInflight?: number;
+};
+
+type Live = { conn: Conn; paired: boolean; kind?: ClientKind; protocol: number; inflight: number; busy: boolean; aborts: Set<AbortController>; idle?: ReturnType<typeof setTimeout>; hello?: ReturnType<typeof setTimeout> };
+
+export function startTransport(o: TransportOptions) {
+  const out = o.log ?? ((s: string) => console.log(`[transport] ${s}`));
+  const log = (s: string) => { try { out(s); } catch {} };
+  const keys = loadKeys(o.stateDir, log);
+  const states = new Map<Conn, Live>();
+  const byKey = new Map<string, Set<Live>>();
+  const connIdleMs = o.connIdleMs ?? DEFAULTS.connIdleMs, helloMs = o.helloMs ?? DEFAULTS.helloMs, maxInflight = o.maxInflight ?? DEFAULTS.maxInflight;
+
+  /** One message to a connection. False if it couldn't go (too large for the channel, or the connection is gone). */
+  const send = (l: Live, m: unknown): boolean => {
+    let text: string;
+    try { text = JSON.stringify(m); } catch { return false; }
+    // (the channel refuses a text over MAX_TEXT bytes by throwing, before any piece goes)
+    try { l.conn.send(text); return true; } catch { return false; }
+  };
+  const notify = (method: string, params: unknown, except?: Live) => { for (const l of states.values()) if (l.paired && l !== except) send(l, { jsonrpc: "2.0", method, params }); };
+  const kill = (l: Live, code: number, reason: string) => { l.conn.close(code, reason); };
+
+  function onChange(e: SessionEvent) {
+    if (e.type === "added") {
+      const fp = fingerprint(e.device.key);
+      log(`a new device (${e.device.kind}, ${fp}) ${e.device.via === "pair" ? "paired with the one-time code" : `added and confirmed by ${e.device.addedBy}`}`);
+      notify("device.added", { fingerprint: fp, kind: e.device.kind, name: e.device.name, via: e.device.via, added: e.device.added });
+    } else if (e.type === "removed") {
+      const set = byKey.get(e.key);
+      log(`a device (${fingerprint(e.key)}) removed; ${set?.size ?? 0} connection(s) ended`);
+      // (closed once what is already running has had its turn: a device removing itself still gets its reply)
+      for (const l of [...(set ?? [])]) setTimeout(() => kill(l, 4403, "this device was removed"), 0);
+    } else log("pairing locked after too many wrong codes: make a new link on the host");
+  }
+  const sessions = new Sessions({ ...o.sessions, path: join(o.stateDir, "sessions.json"), onChange });
+  registerDeviceVerbs(o.verbs, { sessions, host: { id: keys.id, name: o.host.name } });
+
+  const touch = (l: Live) => { clearTimeout(l.idle); l.idle = setTimeout(() => kill(l, 4408, "idle"), connIdleMs); };
+
+  async function call(l: Live, id: string | number, method: string, params: unknown) {
+    const ac = new AbortController();
+    l.aborts.add(ac); l.inflight++;
+    const conn = l.conn;
+    const ctx: CallContext = {
+      peer: { kind: l.kind ?? (CLIENT_KINDS.includes((params as any)?.client?.kind) ? (params as any).client.kind : "browser"), id: conn.key },
+      protocol: l.protocol,
+      signal: ac.signal,
+      conn: {
+        key: conn.key, via: conn.via,
+        get paired() { return l.paired; },
+        pair: (kind, protocol) => {
+          l.paired = true; l.kind = kind; l.protocol = protocol;
+          clearTimeout(l.hello);
+          conn.setLimit(MAX_TEXT);
+          const set = byKey.get(conn.key) ?? new Set();
+          set.add(l); byKey.set(conn.key, set);
+        },
+      },
+    };
+    try {
+      const r = await o.verbs.call(method, params, ctx);
+      if (states.get(conn) !== l) return;
+      if ("error" in r) send(l, { jsonrpc: "2.0", id, error: r.error });
+      else if (!send(l, { jsonrpc: "2.0", id, result: r.result ?? null }))
+        send(l, { jsonrpc: "2.0", id, error: { code: -32603, message: `the reply is larger than the channel's ${MAX_TEXT} bytes` } });
+    } finally { l.aborts.delete(ac); l.inflight--; }
+  }
+
+  const handlers: ConnHandlers = {
+    open(conn) {
+      const l: Live = { conn, paired: false, protocol: 0, inflight: 0, busy: false, aborts: new Set() };
+      states.set(conn, l);
+      conn.setLimit(DEFAULTS.helloBytes);
+      l.hello = setTimeout(() => { if (!l.paired) kill(l, 4408, "hello first"); }, helloMs);
+      touch(l);
+    },
+    text(conn, text) {
+      const l = states.get(conn);
+      if (!l) return;
+      touch(l);
+      let m: any = null, parsed = true;
+      try { m = JSON.parse(text); } catch { parsed = false; }
+      const id = m?.id;
+      const okId = (typeof id === "string" && id.length <= 64) || (Number.isSafeInteger(id));
+      const request = parsed && !!m && typeof m === "object" && !Array.isArray(m) && m.jsonrpc === "2.0" && typeof m.method === "string"
+        && (m.params === undefined || (typeof m.params === "object" && m.params !== null)) && (id === undefined || okId);
+      if (!request) {
+        if (!l.paired) { kill(l, 4400, "hello first"); return; }
+        if (!parsed) send(l, { jsonrpc: "2.0", id: null, error: { code: -32700, message: "not JSON" } });
+        else send(l, { jsonrpc: "2.0", id: okId ? id : null, error: { code: -32600, message: "a JSON-RPC 2.0 request: {jsonrpc: \"2.0\", id, method, params}" } });
+        return;
+      }
+      if (!l.paired) {
+        // (one hello, and nothing before or beside it)
+        if (m.method !== "hello" || !okId || l.busy) { kill(l, 4400, "hello first"); return; }
+        l.busy = true;
+        void call(l, id, "hello", m.params).then(() => { l.busy = false; if (!l.paired) kill(l, 4401, "not paired"); });
+        return;
+      }
+      // (every call: is this device still one of the host's? removed or idle: refused, and the connection closed)
+      if (!sessions.allowed(conn.key)) {
+        if (okId) send(l, { jsonrpc: "2.0", id, error: { code: ERR.NOT_ALLOWED, message: "this device isn't one of this host's any more", data: { reason: "removed" } } });
+        kill(l, 4403, "this device was removed");
+        return;
+      }
+      if (id === undefined) return; // (no notifications from clients in protocol 1)
+      if (l.inflight >= maxInflight) { send(l, { jsonrpc: "2.0", id, error: { code: ERR.NOT_ALLOWED, message: `at most ${maxInflight} calls at once on a connection` } }); return; }
+      void call(l, id, m.method, m.params);
+    },
+    close(conn) {
+      const l = states.get(conn);
+      if (!l) return;
+      states.delete(conn);
+      clearTimeout(l.idle); clearTimeout(l.hello);
+      for (const ac of l.aborts) ac.abort();
+      const set = byKey.get(conn.key);
+      set?.delete(l);
+      if (set && !set.size) byKey.delete(conn.key);
+    },
+  };
+
+  // (loopback first: if its port is taken, the start fails before the host registers anywhere; and if the relay
+  // link can't start, the listener is stopped again)
+  const loop = o.loopback ? startLoopback({ keys, port: o.loopback.port, origins: o.loopback.origins, handlers, log }) : null;
+  let link: ReturnType<typeof relayLink> | null = null;
+  try { link = o.relay ? relayLink({ relay: o.relay.url, token: o.relay.token, keys, log, accept: (raw) => noiseServer(keys, "relay", raw, handlers, log) }) : null; }
+  catch (e) { loop?.stop(); throw e; }
+
+  return {
+    keys, sessions, link,
+    loopbackPort: loop?.port,
+    /** A new pairing code, and the link's parameters, for the host's own terminal or panel only. */
+    pairing() {
+      const { code, expires } = sessions.newCode();
+      const q = new URLSearchParams({ pair: code, host: keys.id, key: b64u(keys.noise.raw) });
+      if (o.relay) q.set("relay", o.relay.url);
+      if (loop) q.set("port", String(loop.port));
+      return { code, expires, query: q.toString() };
+    },
+    notify,
+    /** connections open now, paired or not */
+    connections: () => states.size,
+    stop() { link?.stop(); loop?.stop(); for (const l of [...states.values()]) kill(l, 4410, "the host is stopping"); },
+  };
+}
+export type Transport = ReturnType<typeof startTransport>;
