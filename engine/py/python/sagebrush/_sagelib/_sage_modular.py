@@ -2253,8 +2253,10 @@ class _Basis(list):
 
 
 class _FormBasis(_Basis):
-    """Form bases use column display even inside other objects."""
+    """Form bases print as a column even inside other objects; the prompt
+    shows them as lists, as Sage does (sage_all._pretty_sequences)."""
 
+    _display_as_list = True
     __repr__ = _Basis.__str__
 
 
@@ -2372,10 +2374,7 @@ def victor_miller_basis(k, prec=10, cusp_only=False, var="q"):
     EXAMPLES::
 
         sage: victor_miller_basis(12, 4)
-        [
-        1 + 196560*q^2 + 16773120*q^3 + O(q^4),
-        q - 24*q^2 + 252*q^3 + O(q^4)
-        ]
+        [1 + 196560*q^2 + 16773120*q^3 + O(q^4), q - 24*q^2 + 252*q^3 + O(q^4)]
     """
     import _sage_modforms as forms
     return forms._victor_miller_basis(k, prec, cusp_only, var)
@@ -2641,14 +2640,9 @@ class _QSpace:
         EXAMPLES::
 
             sage: CuspForms(11, 2).basis()
-            [
-            q - 2*q^2 - q^3 + 2*q^4 + q^5 + O(q^6)
-            ]
+            [q - 2*q^2 - q^3 + 2*q^4 + q^5 + O(q^6)]
             sage: CuspForms(37, 2).basis()
-            [
-            q + q^3 - 2*q^4 + O(q^6),
-            q^2 + 2*q^3 - 2*q^4 + q^5 + O(q^6)
-            ]
+            [q + q^3 - 2*q^4 + O(q^6), q^2 + 2*q^3 - 2*q^4 + q^5 + O(q^6)]
             sage: print(ModularForms(11, 2).basis())
             [
             q - 2*q^2 - q^3 + 2*q^4 + q^5 + O(q^6),
@@ -2657,9 +2651,7 @@ class _QSpace:
             sage: [f.is_cuspidal() for f in ModularForms(37, 2).basis()]
             [True, True, False]
             sage: CuspForms(11, 3).basis(), ModularForms(11, 1).dimension()
-            ([
-            <BLANKLINE>
-            ], 0)
+            ([], 0)
             sage: CuspForms(DirichletGroup(13).0^2, 2).basis()  # sagebrush only
             Traceback (most recent call last):
             ...
@@ -2730,9 +2722,7 @@ class _QSpace:
             q^2 + 2*q^3 - 2*q^4 + q^5 - 3*q^6 - 4*q^9 + O(q^10)
             ]
             sage: CuspForms(11, 2).q_expansion_basis(1)
-            [
-            O(q^1)
-            ]
+            [O(q^1)]
         """
         prec = 6 if prec is None else _prec_arg(prec)
         return _FormBasis(_series(r, prec) for r in self._qrows(max(prec, 1)))
