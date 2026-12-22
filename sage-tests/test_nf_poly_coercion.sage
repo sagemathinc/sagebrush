@@ -21,9 +21,21 @@ for kn, k in [("a", a), ("b", b + 1), ("c", c)]:
     show(kn + " horner", lambda: (k*t + k)*t + k)
     show(kn + " at", lambda: (x^2 - k*x + 1)(k))
     show(kn + " square", lambda: (x + k)^2)
-    # (the entries: the base ring of these products is not checked here)
     print(kn, "vectors |", list(k * vector(QQ, [1, 2])), list(vector(ZZ, [1, 2]) * k))
     print(kn, "matrix |", (k * matrix(QQ, [[1, 2], [3, 4]])).list())
+    # (a product or quotient of a vector or matrix over ZZ or QQ is over the field, a rational element's too)
+    K = k.parent()
+    for e in (k, K(3), K(0)):
+        for v in (vector([1, 2]), vector(QQ, [1/2, 2]), vector(QQ, [])):
+            V = vector(K, list(v)).parent()
+            for w in (e * v, v * e, v / (e + 5), -(e * v), e * v + v, v - e * v):
+                print(kn, e, v, "|", w, w.base_ring() is K, w.parent() == V)
+            print(kn, e, v, "eq |", e * v == v, (e * v) * v)
+        for M in (matrix([[1, 2], [3, 4]]), matrix(QQ, [[1/2, 2]]), matrix(ZZ, 0, 2)):
+            for W in (e * M, M * e, M / (e + 5), -(e * M), e * M + M, M - e * M):
+                print(kn, e, M.dimensions(), "|", W.list(), W.base_ring() is K, W.parent() == M.change_ring(K).parent())
+    M = k * matrix([[1, 2], [3, 4]])
+    print(kn, "matrix ops |", M.det(), M.rank(), (M * M).list(), M * vector([1, 1]), vector([1, 1]) * M, (M + 1).list(), (M^-1 * M).list())
     for on, op in ops:
         show(kn + " " + on + " list", lambda: op(k, [1, 2]))
         show(kn + " " + on + " tuple", lambda: op((1, 2), k))

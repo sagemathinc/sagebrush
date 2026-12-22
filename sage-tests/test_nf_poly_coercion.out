@@ -58,6 +58,124 @@ a at | 1 | Number Field in a with defining polynomial x^2 - 2 with a = 1.4142135
 a square | x^2 + 2*a*x + 2 | Univariate Polynomial Ring in x over Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
 a vectors | [a, 2*a] [a, 2*a]
 a matrix | [a, 2*a, 3*a, 4*a]
+a a (1, 2) | (a, 2*a) True True
+a a (1, 2) | (a, 2*a) True True
+a a (1, 2) | (-1/23*a + 5/23, -2/23*a + 10/23) True True
+a a (1, 2) | (-a, -2*a) True True
+a a (1, 2) | (a + 1, 2*a + 2) True True
+a a (1, 2) | (-a + 1, -2*a + 2) True True
+a a (1, 2) eq | False 5*a
+a a (1/2, 2) | (1/2*a, 2*a) True True
+a a (1/2, 2) | (1/2*a, 2*a) True True
+a a (1/2, 2) | (-1/46*a + 5/46, -2/23*a + 10/23) True True
+a a (1/2, 2) | (-1/2*a, -2*a) True True
+a a (1/2, 2) | (1/2*a + 1/2, 2*a + 2) True True
+a a (1/2, 2) | (-1/2*a + 1/2, -2*a + 2) True True
+a a (1/2, 2) eq | False 17/4*a
+a a () | () True True
+a a () | () True True
+a a () | () True True
+a a () | () True True
+a a () | () True True
+a a () | () True True
+a a () eq | True 0
+a a (2, 2) | [a, 2*a, 3*a, 4*a] True True
+a a (2, 2) | [a, 2*a, 3*a, 4*a] True True
+a a (2, 2) | [-1/23*a + 5/23, -2/23*a + 10/23, -3/23*a + 15/23, -4/23*a + 20/23] True True
+a a (2, 2) | [-a, -2*a, -3*a, -4*a] True True
+a a (2, 2) | [a + 1, 2*a + 2, 3*a + 3, 4*a + 4] True True
+a a (2, 2) | [-a + 1, -2*a + 2, -3*a + 3, -4*a + 4] True True
+a a (1, 2) | [1/2*a, 2*a] True True
+a a (1, 2) | [1/2*a, 2*a] True True
+a a (1, 2) | [-1/46*a + 5/46, -2/23*a + 10/23] True True
+a a (1, 2) | [-1/2*a, -2*a] True True
+a a (1, 2) | [1/2*a + 1/2, 2*a + 2] True True
+a a (1, 2) | [-1/2*a + 1/2, -2*a + 2] True True
+a a (0, 2) | [] True True
+a a (0, 2) | [] True True
+a a (0, 2) | [] True True
+a a (0, 2) | [] True True
+a a (0, 2) | [] True True
+a a (0, 2) | [] True True
+a 3 (1, 2) | (3, 6) True True
+a 3 (1, 2) | (3, 6) True True
+a 3 (1, 2) | (1/8, 1/4) True True
+a 3 (1, 2) | (-3, -6) True True
+a 3 (1, 2) | (4, 8) True True
+a 3 (1, 2) | (-2, -4) True True
+a 3 (1, 2) eq | False 15
+a 3 (1/2, 2) | (3/2, 6) True True
+a 3 (1/2, 2) | (3/2, 6) True True
+a 3 (1/2, 2) | (1/16, 1/4) True True
+a 3 (1/2, 2) | (-3/2, -6) True True
+a 3 (1/2, 2) | (2, 8) True True
+a 3 (1/2, 2) | (-1, -4) True True
+a 3 (1/2, 2) eq | False 51/4
+a 3 () | () True True
+a 3 () | () True True
+a 3 () | () True True
+a 3 () | () True True
+a 3 () | () True True
+a 3 () | () True True
+a 3 () eq | True 0
+a 3 (2, 2) | [3, 6, 9, 12] True True
+a 3 (2, 2) | [3, 6, 9, 12] True True
+a 3 (2, 2) | [1/8, 1/4, 3/8, 1/2] True True
+a 3 (2, 2) | [-3, -6, -9, -12] True True
+a 3 (2, 2) | [4, 8, 12, 16] True True
+a 3 (2, 2) | [-2, -4, -6, -8] True True
+a 3 (1, 2) | [3/2, 6] True True
+a 3 (1, 2) | [3/2, 6] True True
+a 3 (1, 2) | [1/16, 1/4] True True
+a 3 (1, 2) | [-3/2, -6] True True
+a 3 (1, 2) | [2, 8] True True
+a 3 (1, 2) | [-1, -4] True True
+a 3 (0, 2) | [] True True
+a 3 (0, 2) | [] True True
+a 3 (0, 2) | [] True True
+a 3 (0, 2) | [] True True
+a 3 (0, 2) | [] True True
+a 3 (0, 2) | [] True True
+a 0 (1, 2) | (0, 0) True True
+a 0 (1, 2) | (0, 0) True True
+a 0 (1, 2) | (1/5, 2/5) True True
+a 0 (1, 2) | (0, 0) True True
+a 0 (1, 2) | (1, 2) True True
+a 0 (1, 2) | (1, 2) True True
+a 0 (1, 2) eq | False 0
+a 0 (1/2, 2) | (0, 0) True True
+a 0 (1/2, 2) | (0, 0) True True
+a 0 (1/2, 2) | (1/10, 2/5) True True
+a 0 (1/2, 2) | (0, 0) True True
+a 0 (1/2, 2) | (1/2, 2) True True
+a 0 (1/2, 2) | (1/2, 2) True True
+a 0 (1/2, 2) eq | False 0
+a 0 () | () True True
+a 0 () | () True True
+a 0 () | () True True
+a 0 () | () True True
+a 0 () | () True True
+a 0 () | () True True
+a 0 () eq | True 0
+a 0 (2, 2) | [0, 0, 0, 0] True True
+a 0 (2, 2) | [0, 0, 0, 0] True True
+a 0 (2, 2) | [1/5, 2/5, 3/5, 4/5] True True
+a 0 (2, 2) | [0, 0, 0, 0] True True
+a 0 (2, 2) | [1, 2, 3, 4] True True
+a 0 (2, 2) | [1, 2, 3, 4] True True
+a 0 (1, 2) | [0, 0] True True
+a 0 (1, 2) | [0, 0] True True
+a 0 (1, 2) | [1/10, 2/5] True True
+a 0 (1, 2) | [0, 0] True True
+a 0 (1, 2) | [1/2, 2] True True
+a 0 (1, 2) | [1/2, 2] True True
+a 0 (0, 2) | [] True True
+a 0 (0, 2) | [] True True
+a 0 (0, 2) | [] True True
+a 0 (0, 2) | [] True True
+a 0 (0, 2) | [] True True
+a 0 (0, 2) | [] True True
+a matrix ops | -4 2 [14, 20, 30, 44] (3*a, 7*a) (4*a, 6*a) [a + 1, 2*a, 3*a, 4*a + 1] [1, 0, 0, 1]
 a + list | ERR TypeError
 a + tuple | ERR TypeError
 a + str | ERR TypeError
@@ -130,6 +248,124 @@ b at | 1 | Number Field in b with defining polynomial x^3 - 2
 b square | x^2 + (2*b + 2)*x + b^2 + 2*b + 1 | Univariate Polynomial Ring in x over Number Field in b with defining polynomial x^3 - 2
 b vectors | [b + 1, 2*b + 2] [b + 1, 2*b + 2]
 b matrix | [b + 1, 2*b + 2, 3*b + 3, 4*b + 4]
+b b + 1 (1, 2) | (b + 1, 2*b + 2) True True
+b b + 1 (1, 2) | (b + 1, 2*b + 2) True True
+b b + 1 (1, 2) | (1/218*b^2 - 3/109*b + 18/109, 1/109*b^2 - 6/109*b + 36/109) True True
+b b + 1 (1, 2) | (-b - 1, -2*b - 2) True True
+b b + 1 (1, 2) | (b + 2, 2*b + 4) True True
+b b + 1 (1, 2) | (-b, -2*b) True True
+b b + 1 (1, 2) eq | False 5*b + 5
+b b + 1 (1/2, 2) | (1/2*b + 1/2, 2*b + 2) True True
+b b + 1 (1/2, 2) | (1/2*b + 1/2, 2*b + 2) True True
+b b + 1 (1/2, 2) | (1/436*b^2 - 3/218*b + 9/109, 1/109*b^2 - 6/109*b + 36/109) True True
+b b + 1 (1/2, 2) | (-1/2*b - 1/2, -2*b - 2) True True
+b b + 1 (1/2, 2) | (1/2*b + 1, 2*b + 4) True True
+b b + 1 (1/2, 2) | (-1/2*b, -2*b) True True
+b b + 1 (1/2, 2) eq | False 17/4*b + 17/4
+b b + 1 () | () True True
+b b + 1 () | () True True
+b b + 1 () | () True True
+b b + 1 () | () True True
+b b + 1 () | () True True
+b b + 1 () | () True True
+b b + 1 () eq | True 0
+b b + 1 (2, 2) | [b + 1, 2*b + 2, 3*b + 3, 4*b + 4] True True
+b b + 1 (2, 2) | [b + 1, 2*b + 2, 3*b + 3, 4*b + 4] True True
+b b + 1 (2, 2) | [1/218*b^2 - 3/109*b + 18/109, 1/109*b^2 - 6/109*b + 36/109, 3/218*b^2 - 9/109*b + 54/109, 2/109*b^2 - 12/109*b + 72/109] True True
+b b + 1 (2, 2) | [-b - 1, -2*b - 2, -3*b - 3, -4*b - 4] True True
+b b + 1 (2, 2) | [b + 2, 2*b + 4, 3*b + 6, 4*b + 8] True True
+b b + 1 (2, 2) | [-b, -2*b, -3*b, -4*b] True True
+b b + 1 (1, 2) | [1/2*b + 1/2, 2*b + 2] True True
+b b + 1 (1, 2) | [1/2*b + 1/2, 2*b + 2] True True
+b b + 1 (1, 2) | [1/436*b^2 - 3/218*b + 9/109, 1/109*b^2 - 6/109*b + 36/109] True True
+b b + 1 (1, 2) | [-1/2*b - 1/2, -2*b - 2] True True
+b b + 1 (1, 2) | [1/2*b + 1, 2*b + 4] True True
+b b + 1 (1, 2) | [-1/2*b, -2*b] True True
+b b + 1 (0, 2) | [] True True
+b b + 1 (0, 2) | [] True True
+b b + 1 (0, 2) | [] True True
+b b + 1 (0, 2) | [] True True
+b b + 1 (0, 2) | [] True True
+b b + 1 (0, 2) | [] True True
+b 3 (1, 2) | (3, 6) True True
+b 3 (1, 2) | (3, 6) True True
+b 3 (1, 2) | (1/8, 1/4) True True
+b 3 (1, 2) | (-3, -6) True True
+b 3 (1, 2) | (4, 8) True True
+b 3 (1, 2) | (-2, -4) True True
+b 3 (1, 2) eq | False 15
+b 3 (1/2, 2) | (3/2, 6) True True
+b 3 (1/2, 2) | (3/2, 6) True True
+b 3 (1/2, 2) | (1/16, 1/4) True True
+b 3 (1/2, 2) | (-3/2, -6) True True
+b 3 (1/2, 2) | (2, 8) True True
+b 3 (1/2, 2) | (-1, -4) True True
+b 3 (1/2, 2) eq | False 51/4
+b 3 () | () True True
+b 3 () | () True True
+b 3 () | () True True
+b 3 () | () True True
+b 3 () | () True True
+b 3 () | () True True
+b 3 () eq | True 0
+b 3 (2, 2) | [3, 6, 9, 12] True True
+b 3 (2, 2) | [3, 6, 9, 12] True True
+b 3 (2, 2) | [1/8, 1/4, 3/8, 1/2] True True
+b 3 (2, 2) | [-3, -6, -9, -12] True True
+b 3 (2, 2) | [4, 8, 12, 16] True True
+b 3 (2, 2) | [-2, -4, -6, -8] True True
+b 3 (1, 2) | [3/2, 6] True True
+b 3 (1, 2) | [3/2, 6] True True
+b 3 (1, 2) | [1/16, 1/4] True True
+b 3 (1, 2) | [-3/2, -6] True True
+b 3 (1, 2) | [2, 8] True True
+b 3 (1, 2) | [-1, -4] True True
+b 3 (0, 2) | [] True True
+b 3 (0, 2) | [] True True
+b 3 (0, 2) | [] True True
+b 3 (0, 2) | [] True True
+b 3 (0, 2) | [] True True
+b 3 (0, 2) | [] True True
+b 0 (1, 2) | (0, 0) True True
+b 0 (1, 2) | (0, 0) True True
+b 0 (1, 2) | (1/5, 2/5) True True
+b 0 (1, 2) | (0, 0) True True
+b 0 (1, 2) | (1, 2) True True
+b 0 (1, 2) | (1, 2) True True
+b 0 (1, 2) eq | False 0
+b 0 (1/2, 2) | (0, 0) True True
+b 0 (1/2, 2) | (0, 0) True True
+b 0 (1/2, 2) | (1/10, 2/5) True True
+b 0 (1/2, 2) | (0, 0) True True
+b 0 (1/2, 2) | (1/2, 2) True True
+b 0 (1/2, 2) | (1/2, 2) True True
+b 0 (1/2, 2) eq | False 0
+b 0 () | () True True
+b 0 () | () True True
+b 0 () | () True True
+b 0 () | () True True
+b 0 () | () True True
+b 0 () | () True True
+b 0 () eq | True 0
+b 0 (2, 2) | [0, 0, 0, 0] True True
+b 0 (2, 2) | [0, 0, 0, 0] True True
+b 0 (2, 2) | [1/5, 2/5, 3/5, 4/5] True True
+b 0 (2, 2) | [0, 0, 0, 0] True True
+b 0 (2, 2) | [1, 2, 3, 4] True True
+b 0 (2, 2) | [1, 2, 3, 4] True True
+b 0 (1, 2) | [0, 0] True True
+b 0 (1, 2) | [0, 0] True True
+b 0 (1, 2) | [1/10, 2/5] True True
+b 0 (1, 2) | [0, 0] True True
+b 0 (1, 2) | [1/2, 2] True True
+b 0 (1, 2) | [1/2, 2] True True
+b 0 (0, 2) | [] True True
+b 0 (0, 2) | [] True True
+b 0 (0, 2) | [] True True
+b 0 (0, 2) | [] True True
+b 0 (0, 2) | [] True True
+b 0 (0, 2) | [] True True
+b matrix ops | -2*b^2 - 4*b - 2 2 [7*b^2 + 14*b + 7, 10*b^2 + 20*b + 10, 15*b^2 + 30*b + 15, 22*b^2 + 44*b + 22] (3*b + 3, 7*b + 7) (4*b + 4, 6*b + 6) [b + 2, 2*b + 2, 3*b + 3, 4*b + 5] [1, 0, 0, 1]
 b + list | ERR TypeError
 b + tuple | ERR TypeError
 b + str | ERR TypeError
@@ -202,6 +438,124 @@ c at | 1 | Cyclotomic Field of order 5 and degree 4
 c square | x^2 + 2*zeta5*x + zeta5^2 | Univariate Polynomial Ring in x over Cyclotomic Field of order 5 and degree 4
 c vectors | [zeta5, 2*zeta5] [zeta5, 2*zeta5]
 c matrix | [zeta5, 2*zeta5, 3*zeta5, 4*zeta5]
+c zeta5 (1, 2) | (zeta5, 2*zeta5) True True
+c zeta5 (1, 2) | (zeta5, 2*zeta5) True True
+c zeta5 (1, 2) | (-1/521*zeta5^3 + 4/521*zeta5^2 - 21/521*zeta5 + 104/521, -2/521*zeta5^3 + 8/521*zeta5^2 - 42/521*zeta5 + 208/521) True True
+c zeta5 (1, 2) | (-zeta5, -2*zeta5) True True
+c zeta5 (1, 2) | (zeta5 + 1, 2*zeta5 + 2) True True
+c zeta5 (1, 2) | (-zeta5 + 1, -2*zeta5 + 2) True True
+c zeta5 (1, 2) eq | False 5*zeta5
+c zeta5 (1/2, 2) | (1/2*zeta5, 2*zeta5) True True
+c zeta5 (1/2, 2) | (1/2*zeta5, 2*zeta5) True True
+c zeta5 (1/2, 2) | (-1/1042*zeta5^3 + 2/521*zeta5^2 - 21/1042*zeta5 + 52/521, -2/521*zeta5^3 + 8/521*zeta5^2 - 42/521*zeta5 + 208/521) True True
+c zeta5 (1/2, 2) | (-1/2*zeta5, -2*zeta5) True True
+c zeta5 (1/2, 2) | (1/2*zeta5 + 1/2, 2*zeta5 + 2) True True
+c zeta5 (1/2, 2) | (-1/2*zeta5 + 1/2, -2*zeta5 + 2) True True
+c zeta5 (1/2, 2) eq | False 17/4*zeta5
+c zeta5 () | () True True
+c zeta5 () | () True True
+c zeta5 () | () True True
+c zeta5 () | () True True
+c zeta5 () | () True True
+c zeta5 () | () True True
+c zeta5 () eq | True 0
+c zeta5 (2, 2) | [zeta5, 2*zeta5, 3*zeta5, 4*zeta5] True True
+c zeta5 (2, 2) | [zeta5, 2*zeta5, 3*zeta5, 4*zeta5] True True
+c zeta5 (2, 2) | [-1/521*zeta5^3 + 4/521*zeta5^2 - 21/521*zeta5 + 104/521, -2/521*zeta5^3 + 8/521*zeta5^2 - 42/521*zeta5 + 208/521, -3/521*zeta5^3 + 12/521*zeta5^2 - 63/521*zeta5 + 312/521, -4/521*zeta5^3 + 16/521*zeta5^2 - 84/521*zeta5 + 416/521] True True
+c zeta5 (2, 2) | [-zeta5, -2*zeta5, -3*zeta5, -4*zeta5] True True
+c zeta5 (2, 2) | [zeta5 + 1, 2*zeta5 + 2, 3*zeta5 + 3, 4*zeta5 + 4] True True
+c zeta5 (2, 2) | [-zeta5 + 1, -2*zeta5 + 2, -3*zeta5 + 3, -4*zeta5 + 4] True True
+c zeta5 (1, 2) | [1/2*zeta5, 2*zeta5] True True
+c zeta5 (1, 2) | [1/2*zeta5, 2*zeta5] True True
+c zeta5 (1, 2) | [-1/1042*zeta5^3 + 2/521*zeta5^2 - 21/1042*zeta5 + 52/521, -2/521*zeta5^3 + 8/521*zeta5^2 - 42/521*zeta5 + 208/521] True True
+c zeta5 (1, 2) | [-1/2*zeta5, -2*zeta5] True True
+c zeta5 (1, 2) | [1/2*zeta5 + 1/2, 2*zeta5 + 2] True True
+c zeta5 (1, 2) | [-1/2*zeta5 + 1/2, -2*zeta5 + 2] True True
+c zeta5 (0, 2) | [] True True
+c zeta5 (0, 2) | [] True True
+c zeta5 (0, 2) | [] True True
+c zeta5 (0, 2) | [] True True
+c zeta5 (0, 2) | [] True True
+c zeta5 (0, 2) | [] True True
+c 3 (1, 2) | (3, 6) True True
+c 3 (1, 2) | (3, 6) True True
+c 3 (1, 2) | (1/8, 1/4) True True
+c 3 (1, 2) | (-3, -6) True True
+c 3 (1, 2) | (4, 8) True True
+c 3 (1, 2) | (-2, -4) True True
+c 3 (1, 2) eq | False 15
+c 3 (1/2, 2) | (3/2, 6) True True
+c 3 (1/2, 2) | (3/2, 6) True True
+c 3 (1/2, 2) | (1/16, 1/4) True True
+c 3 (1/2, 2) | (-3/2, -6) True True
+c 3 (1/2, 2) | (2, 8) True True
+c 3 (1/2, 2) | (-1, -4) True True
+c 3 (1/2, 2) eq | False 51/4
+c 3 () | () True True
+c 3 () | () True True
+c 3 () | () True True
+c 3 () | () True True
+c 3 () | () True True
+c 3 () | () True True
+c 3 () eq | True 0
+c 3 (2, 2) | [3, 6, 9, 12] True True
+c 3 (2, 2) | [3, 6, 9, 12] True True
+c 3 (2, 2) | [1/8, 1/4, 3/8, 1/2] True True
+c 3 (2, 2) | [-3, -6, -9, -12] True True
+c 3 (2, 2) | [4, 8, 12, 16] True True
+c 3 (2, 2) | [-2, -4, -6, -8] True True
+c 3 (1, 2) | [3/2, 6] True True
+c 3 (1, 2) | [3/2, 6] True True
+c 3 (1, 2) | [1/16, 1/4] True True
+c 3 (1, 2) | [-3/2, -6] True True
+c 3 (1, 2) | [2, 8] True True
+c 3 (1, 2) | [-1, -4] True True
+c 3 (0, 2) | [] True True
+c 3 (0, 2) | [] True True
+c 3 (0, 2) | [] True True
+c 3 (0, 2) | [] True True
+c 3 (0, 2) | [] True True
+c 3 (0, 2) | [] True True
+c 0 (1, 2) | (0, 0) True True
+c 0 (1, 2) | (0, 0) True True
+c 0 (1, 2) | (1/5, 2/5) True True
+c 0 (1, 2) | (0, 0) True True
+c 0 (1, 2) | (1, 2) True True
+c 0 (1, 2) | (1, 2) True True
+c 0 (1, 2) eq | False 0
+c 0 (1/2, 2) | (0, 0) True True
+c 0 (1/2, 2) | (0, 0) True True
+c 0 (1/2, 2) | (1/10, 2/5) True True
+c 0 (1/2, 2) | (0, 0) True True
+c 0 (1/2, 2) | (1/2, 2) True True
+c 0 (1/2, 2) | (1/2, 2) True True
+c 0 (1/2, 2) eq | False 0
+c 0 () | () True True
+c 0 () | () True True
+c 0 () | () True True
+c 0 () | () True True
+c 0 () | () True True
+c 0 () | () True True
+c 0 () eq | True 0
+c 0 (2, 2) | [0, 0, 0, 0] True True
+c 0 (2, 2) | [0, 0, 0, 0] True True
+c 0 (2, 2) | [1/5, 2/5, 3/5, 4/5] True True
+c 0 (2, 2) | [0, 0, 0, 0] True True
+c 0 (2, 2) | [1, 2, 3, 4] True True
+c 0 (2, 2) | [1, 2, 3, 4] True True
+c 0 (1, 2) | [0, 0] True True
+c 0 (1, 2) | [0, 0] True True
+c 0 (1, 2) | [1/10, 2/5] True True
+c 0 (1, 2) | [0, 0] True True
+c 0 (1, 2) | [1/2, 2] True True
+c 0 (1, 2) | [1/2, 2] True True
+c 0 (0, 2) | [] True True
+c 0 (0, 2) | [] True True
+c 0 (0, 2) | [] True True
+c 0 (0, 2) | [] True True
+c 0 (0, 2) | [] True True
+c 0 (0, 2) | [] True True
+c matrix ops | -2*zeta5^2 2 [7*zeta5^2, 10*zeta5^2, 15*zeta5^2, 22*zeta5^2] (3*zeta5, 7*zeta5) (4*zeta5, 6*zeta5) [zeta5 + 1, 2*zeta5, 3*zeta5, 4*zeta5 + 1] [1, 0, 0, 1]
 c + list | ERR TypeError
 c + tuple | ERR TypeError
 c + str | ERR TypeError
