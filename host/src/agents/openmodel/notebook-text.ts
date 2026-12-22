@@ -138,11 +138,29 @@ export function cellsOfText(name: string, text: string): Cell[] {
   return d.cells.filter((c, i) => !(d.cells.length === 1 && i === 0 && c.type === "markdown" && !c.code)).map((c) => ({ id: c.id, ...(c.type ? { type: c.type } : {}), code: c.code, ...(c.metadata && Object.keys(c.metadata).length ? { metadata: c.metadata } : {}) }));
 }
 
+/** The outputs' comments in a notebook's text form, each by the cell (its place among `n`) it's written after. */
+function outputsSaid(name: string, text: string, n: number): Map<number, string> {
+  const out = new Map<number, string>(), lines = text.replace(/\r\n?/g, "\n").split("\n");
+  // (each is placed by reading the text up to it: only where that is quick; without them, the headings tell)
+  if (lines.filter((l) => l.startsWith(OUT)).length * text.length > 60_000_000) return out;
+  for (let i = 0; i < lines.length; i++) {
+    if (!lines[i].startsWith(OUT)) continue;
+    let j = i + 1;
+    while (j < lines.length && lines[j].trim() !== "-->") j++;
+    let at = -1;
+    try { at = cellsOfText(name, lines.slice(0, i).join("\n")).length - 1; } catch {}
+    if (at >= 0 && at < n && !out.has(at)) out.set(at, lines.slice(i + 1, j).join("\n").trim());
+    i = j;
+  }
+  return out;
+}
+
 /** The .ipynb text of the plain text `text`, the file's cells as it is now (`old`, its .ipynb text; null: a new
  *  notebook) matched to keep their ids, metadata and outputs. kept: how many cells at its start and end an edit left alone
- *  (editKeepsCells): each is the same one as before, by its place. Without it (a whole text written), the cells the same
- *  from the start, and then from the end, are; between, the longest run of cells the same in order. So of two cells with
- *  the same text, the one that changed is never taken for the other. */
+ *  (editKeepsCells): each is the same one as before, by its place. The others (all of them, in a whole text written) are
+ *  the longest run of cells the same in order; where the same text is there more than once, the one whose last outputs
+ *  are those written after it, else the one after the same cell (its heading), else the one at the same place in as many
+ *  cells, else the first. */
 export function notebookFromText(name: string, text: string, old: string | null, kept?: { before: number; after: number }): string {
   let was: Doc | null = null;
   if (old && old.trim()) { try { was = fromFile(name, old) as Doc; } catch { was = null; } }
@@ -155,15 +173,26 @@ export function notebookFromText(name: string, text: string, old: string | null,
   const keys = cells.map(key), pkeys = prev.map(key);
   let lo = 0, hi = 0;
   const same = (i: number, j: number) => keys[i] === pkeys[j], most = Math.min(n, m);
-  while (lo < (kept?.before ?? most) && lo < most && same(lo, lo)) lo++;
-  while (hi < (kept?.after ?? most) && lo + hi < most && same(n - 1 - hi, m - 1 - hi)) hi++;
+  // (a huge notebook's: matched from each end first, then as below)
+  const ends = kept ?? (n * m > 4_000_000 ? { before: most, after: most } : { before: 0, after: 0 });
+  while (lo < ends.before && lo < most && same(lo, lo)) lo++;
+  while (hi < ends.after && lo + hi < most && same(n - 1 - hi, m - 1 - hi)) hi++;
   for (let i = 0; i < lo; i++) pairs.push([i, i]);
   const N = n - hi, M = m - hi, w = M - lo;
   if ((N - lo) * w <= 4_000_000) {
     // (the longest run of cells the same in order: kept whole; its table n by m, so only for notebooks of a sane size)
+    //  (one more cell matched always counts for more than how well the others are: each well-matched one adds under 1)
+    const said = new Set(pkeys).size < m ? outputsSaid(name, text, n) : new Map<number, string>();
+    const last = prev.map((c) => (said.size && !c.type ? outputsText(c.outputs ?? []).trim() : null));
+    const unit = 8 * (Math.min(N - lo, w) + 1);
+    const fit = (i: number, j: number) => {
+      if (!same(i, j)) return 0;
+      const s = said.get(i);
+      return unit + (s !== undefined && s === last[j] ? 4 : 0) + ((i && j ? same(i - 1, j - 1) : i === j) ? 2 : 0) + (n === m && i === j ? 1 : 0);
+    };
     const L: number[][] = Array.from({ length: N - lo + 1 }, () => new Array(w + 1).fill(0));
-    for (let i = N - lo - 1; i >= 0; i--) for (let j = w - 1; j >= 0; j--) L[i][j] = same(lo + i, lo + j) ? L[i + 1][j + 1] + 1 : Math.max(L[i + 1][j], L[i][j + 1]);
-    for (let i = 0, j = 0; i < N - lo && j < w; ) { if (same(lo + i, lo + j)) { pairs.push([lo + i, lo + j]); i++; j++; } else if (L[i + 1][j] >= L[i][j + 1]) i++; else j++; }
+    for (let i = N - lo - 1; i >= 0; i--) for (let j = w - 1; j >= 0; j--) { const f = fit(lo + i, lo + j); L[i][j] = Math.max(f ? f + L[i + 1][j + 1] : 0, L[i + 1][j], L[i][j + 1]); }
+    for (let i = 0, j = 0; i < N - lo && j < w; ) { const f = fit(lo + i, lo + j); if (f && L[i][j] === f + L[i + 1][j + 1]) { pairs.push([lo + i, lo + j]); i++; j++; } else if (L[i][j] === L[i + 1][j]) i++; else j++; }
   } else {
     // (a huge notebook: matched greedily in order, in linear memory)
     const at = new Map<string, number[]>();

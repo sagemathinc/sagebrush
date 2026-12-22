@@ -652,6 +652,26 @@ try {
     ws.stop();
   }
   {
+    // (a link in its folder, the day's log: pointed at the next one, the watch goes with it; pointed out of its folder,
+    //  or at the host's own, it's refused and nothing of that file is said)
+    for (const [to, model] of [["top/out.log", strict], [null, strict], ["box/two.log", open]]) {
+      const { ws, delivered } = setup(`reach-rotate-${to ? to.replace(/\W/g, "") : "host"}`, model);
+      file("box/one.log"); file("box/two.log"); file("top/out.log", "SECRET\n");
+      const link = join(box, "current.log"), point = (t) => { rmSync(link, { force: true }); symlinkSync(t, link); };
+      point("one.log");
+      const armed = ws.add("c1", { kind: "file", path: model.strict ? "current.log" : "/box/current.log" });
+      ws.tick();
+      point("two.log"); writeFileSync(join(box, "two.log"), "from two\n"); appendFileSync(join(box, "one.log"), "from one\n"); ws.tick(); await settle();
+      ok(armed.ok && /"from two"/.test(all(delivered)) && !/from one/.test(all(delivered)) && ws.list("c1")[0].spec.path === "/box/current.log", `a watch on a link${model.strict ? " (a strict model)" : ""}: pointed at another file in the folder, that file's lines are said and the old one's aren't`, { armed, d: all(delivered) });
+      if (model.strict) {
+        point(to ? join(real, to) : join(hostDir, "host-keys.json")); if (to) appendFileSync(join(real, to), "SECRET again\n"); ws.tick(); await settle(); ws.tick(); await settle();
+        const w = ws.list("c1")[0];
+        ok(!/SECRET/.test(all(delivered) + JSON.stringify(ws.list("c1")) + JSON.stringify(ws.overview())) && (w.state === "ended" || ws.overview()[0].checked?.ok === false), `…then pointed ${to ? "out of its folder" : "at the host's own file"}: refused, nothing of it said`, { w, o: ws.overview(), d: all(delivered) });
+      }
+      ws.stop(); rmSync(link, { force: true });
+    }
+  }
+  {
     const { ws, delivered } = setup("reach-run", open);
     writeFileSync(join(home, "beyond.log"), ""); symlinkSync(join(home, "beyond.log"), join(real, "top", "beyond.log"));
     const no = ["../beyond.log", "/top/beyond.log", "/.host/host-keys.json"].map((path) => ws.add("c1", { kind: "file", path }));
