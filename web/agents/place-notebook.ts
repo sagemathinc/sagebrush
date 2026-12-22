@@ -32,6 +32,8 @@ export type PlaceNotebook = {
   interrupt(): void;
   /** Some of the person's edits aren't in the file (typed, refused, or asked about): leaving the page asks first. */
   unsaved(): boolean;
+  /** the version of the file its edits came from; null: not known, or the file as it is now can't be shown */
+  baseSha(): string | null;
   keepMine(): Promise<void>;
   reloadTheirs(): Promise<void>;
   download(): { name: string; text: string; type: string } | null;
@@ -61,6 +63,8 @@ export function mountPlaceNotebook(o: {
   let fileText = "";
   // (a text of the file read before the component was there to show it)
   let pending: string | null = null;
+  // (…and one waited for: the file read first isn't a notebook)
+  let again: ((t: string) => void) | null = null;
   // (the file as it is now isn't a notebook: edits over the one shown are asked about, never written over it)
   let unreadable = false;
   // (edited since it was last shown or saved, as far as is known without writing the whole notebook out at each key)
@@ -122,6 +126,8 @@ export function mountPlaceNotebook(o: {
       else if (st.kind === "saving") chrome.saved("Saving…");
       else if (st.kind === "failed") chrome.saved(`Not saved: ${st.why}`);
       else if (st.kind === "clean") chrome.saved(loc.writable() ? `Saved in ${loc.label}` : "Read only");
+      // (replaced by what isn't text: nothing typed here could be kept with it)
+      if (st.kind === "gone" && doc.baseSha() === null) { comp?.setReadOnly?.(true); if (comp) chrome.warn(`${name}: ${st.why} now in ${loc.label}.`); }
       if (owed && st.kind === "clean") queueMicrotask(caughtUp);
       o.state();
     },
@@ -153,7 +159,7 @@ export function mountPlaceNotebook(o: {
    *  refreshes live); after Reload theirs, shown as it is. */
   function theirs(text: string) {
     if (!alive) return;
-    if (!comp || !mod) { pending = text; return; }
+    if (!comp || !mod) { if (again) { const f = again; again = null; f(text); } else pending = text; return; }
     // (the same file, read again: nothing to show)
     if (!reloading && !unreadable && text === fileText && now() === shownText) return;
     let d: any;
@@ -166,6 +172,7 @@ export function mountPlaceNotebook(o: {
     shownText = now();
     fileText = text;
     dirty = false;
+    if (!closing) comp.setReadOnly?.(!loc.writable());
     chrome.mode();
     chrome.saved("Updated from the file");
     o.edited?.(false);
@@ -180,8 +187,15 @@ export function mountPlaceNotebook(o: {
     //  once as valid .ipynb, so the file is a notebook from now on, here and for any other program)
     if (!text.trim() && doc.writable()) { text = emptyNotebook(); doc.edit(text); await doc.save(); }
     let d: any;
-    try { d = docOf(text); }
-    catch (e) { throw new Error(`${name} isn't a notebook this page can read (${String((e as Error)?.message ?? e).slice(0, 160)}).`); }
+    // (not a notebook (being written, say): said, and opened once it is)
+    for (;;) {
+      try { d = docOf(text); break; }
+      catch (e) { chrome.saved(""); chrome.warn(`Couldn't open it: ${name} isn't a notebook this page can read (${String((e as Error)?.message ?? e).slice(0, 160)}).`); }
+      text = pending ?? (await new Promise<string>((f) => { again = f; }));
+      pending = null;
+      if (!alive) return;
+      chrome.unwarn();
+    }
     // (the kernel: this browser's, started on the first Run, not before; Python's files given to each new interpreter,
     //  and what it writes kept with them)
     const k = (kernel = new mod.WorkerKernel({
@@ -289,6 +303,7 @@ export function mountPlaceNotebook(o: {
     text: () => (comp && mod ? mod.toIpynb(comp.snapshot()) : doc.text()),
     isRunning: () => running > 0,
     interrupt: () => comp?.interrupt(),
+    baseSha: () => (unreadable ? null : doc.baseSha()),
     // (while it closes too: until the close has written or copied it, the edit is only here)
     unsaved: () => alive && (doc.unsaved() || doc.state().kind === "conflict" || doc.state().kind === "failed" || dirty),
     // (Keep mine: the person's notebook written over the version there now; then saved as usual)
@@ -299,7 +314,7 @@ export function mountPlaceNotebook(o: {
     },
     // (Reload theirs: the file as it is now, the person's unsaved edits dropped by their choice)
     reloadTheirs: async () => { reloading = true; await doc.reloadTheirs(); if (doc.state().kind !== "clean") reloading = false; },
-    download: () => (keptText === null ? null : { name: name.replace(/\.ipynb$/i, "") + " (copy).ipynb", text: keptText, type: "application/x-ipynb+json" }),
+    download: () => (keptText === null ? null : { name: name.replace(/\.ipynb$/i, "") + " (copy).ipynb", text: me.text(), type: "application/x-ipynb+json" }),
   };
   return me;
 }

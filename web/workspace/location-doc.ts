@@ -122,6 +122,7 @@ export class LocationDoc {
   private sent: Flight[] = []; // (writes of ours that may have landed, or may yet, without an answer)
   private readMs = 0; // (how long the slowest read of it took: a big file on a slow line isn't given up on)
   private unknown = false; // (one of them since the file was last looked at: what it has isn't known)
+  private disputed: string | null = null; // (the version the view can't show, asked about: the text here didn't come from it)
   private choice = 0; // (each click on the question numbered: the last one counts)
   private asks = 0; // (each time the person is asked numbered)
   private closing: Promise<{ text: string; why: string } | null> | null = null;
@@ -138,7 +139,7 @@ export class LocationDoc {
   /** the person's text now, as the file would have it (its line endings and byte-order mark): for a download */
   fileText(): string { return this.form ? (this.form.bom ? BOM : "") + withEndings(this.form, this.latest) : this.latest; }
   /** the sha the person's text came from (to keep unsaved text across a reload: restore) */
-  baseSha(): string | null { return this.draft ? this.draft.base : this.base?.sha ?? null; }
+  baseSha(): string | null { return this.draft ? this.draft.base : this.base && this.base.sha !== this.disputed ? this.base.sha : null; }
   /** whether some of the person's text isn't in the file */
   unsaved(): boolean { return this.draft !== null || (this.base !== null && (this.latest !== this.saved || this.unknown)); }
   /** the last write of ours that hasn't answered, if any (kept with unsaved text over a reload of the page: restore) */
@@ -248,7 +249,15 @@ export class LocationDoc {
 
   /** The person typed: their text is `t`. Written after the caller's debounce, with save(). */
   edit(t: string) {
-    if (!this.alive || this.st.kind === "gone" || (this.st.kind === "loading" && !this.draft) || (this.base === null && this.draft === null)) return;
+    if (!this.alive) return;
+    // (typed over a file that went: asked (Save as new), never dropped, nor taken for saved if the file comes back)
+    if (this.st.kind === "gone" && this.base && lf(t) !== this.latest) {
+      this.latest = lf(t);
+      this.theirs = null;
+      this.set({ kind: "conflict", why: "missing" });
+      return;
+    }
+    if (this.st.kind === "gone" || (this.st.kind === "loading" && !this.draft) || (this.base === null && this.draft === null)) return;
     this.latest = lf(t);
   }
 
@@ -273,6 +282,7 @@ export class LocationDoc {
   dispute() {
     if (!this.alive || !this.base || this.st.kind === "conflict") return;
     this.writeNo++;
+    this.disputed = this.base.sha;
     this.theirs = { ...this.base };
     this.set({ kind: "conflict", why: "changed" });
   }

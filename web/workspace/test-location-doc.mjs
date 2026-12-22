@@ -642,6 +642,14 @@ for (const gone of [false, true]) {
   { const L = stand({ "/u11.txt": "A" }); let p = page(L, "/u11.txt"); await clean(p.d); p.type("A1"); p.d.dispose();
     p = page(L, "/u11.txt"); p.d.edit("A12"); void p.d.save(); await p.back; await clean(p.d);
     ok(p.d.text() === "A12" && L.now("/u11.txt") === "A12", "L9f: typed on before the file is read again: written with the rest", { file: L.now("/u11.txt"), text: p.d.text() }); }
+  // (a version the view can't show, asked about, then the text put back: still asked, though the file is that version)
+  { const L = stand({ "/u13.txt": "A" }); let p = page(L, "/u13.txt"); await clean(p.d); await L.theirs("/u13.txt", "odd"); await clean(p.d); p.d.edit("mine"); p.d.dispute();
+    const kept = { text: p.d.text(), base: p.d.baseSha() }; p.d.dispose(); const { d } = open(L, "/u13.txt"); void d.restore(kept.text, kept.base); await asked(d, "changed");
+    ok(L.now("/u13.txt") === "odd" && d.text() === "mine", "L15: asked about a version the view can't show, put back after a rename: asked again", { file: L.now("/u13.txt"), st: d.state() }); }
+  // (gone, typed over, back)
+  { const L = stand({ "/u14.txt": "A" }); const { d } = open(L, "/u14.txt"); await clean(d); await L.theirs("/u14.txt", null); await until(() => d.state().kind === "gone"); d.edit("AB");
+    ok(d.state().kind === "conflict" && d.state().why === "missing" && d.unsaved(), "L16: typed over a file that went: asked (Save as new)", d.state());
+    await d.saveAsNew(); await clean(d); ok(L.now("/u14.txt") === "AB", "…Save as new: written", L.now("/u14.txt")); }
   // (its place connected again: read and written through that one, the old one never again)
   { const L = stand({ "/u12.txt": "A" }), N = stand({ "/u12.txt": "A" }); const { d } = open(L, "/u12.txt"); await clean(d);
     await d.connect(N); d.edit("AB"); await d.save(); await clean(d);

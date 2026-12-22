@@ -230,6 +230,44 @@ try {
       await T(`t.slowRead = 3000`); await rename("notes.ipynb", "kept.ipynb"); await sleep(150);
       ok("FE-nb-leave-reading", (await held()) && !(await ev(barText)), "a renamed notebook with edits, its file still being read: leaving the page asks", await ev(barText));
     },
+    async renameHidden() {
+      await press("code.py"); await editText("# mine\n"); await T(`t.theirs("/code.py", "print('theirs')\\n")`); await until(`/changed elsewhere/.test(${barText})`, 8000);
+      await press("pic.png"); await until(`!!${shown}?.querySelector('.host-img')`, 10000); const a = await held(); await rename("code.py", "b.py"); await sleep(300);
+      ok("FE-rename-hidden", a && (await held()), "a file with a question open, renamed once behind another tab: leaving the page still asks", { a, b: await held() });
+    },
+    async renameHiddenNotebook() {
+      await notebook(); await T(`t.theirs("/notes.ipynb", ${JSON.stringify(nb([["c1", "x = 5"]]))}, true)`); await type(cell, "0"); await until(`/changed elsewhere/.test(${barText})`, 10000);
+      await press("pic.png"); await until(`!!${shown}?.querySelector('.host-img')`, 10000); await rename("notes.ipynb", "b.ipynb"); await sleep(400);
+      ok("FE-rename-hidden-notebook", await held(), "…a notebook: the same");
+    },
+    async unreadableMoved() {
+      await notebook(); await T(`t.theirs("/notes.ipynb", "in progress")`); await until(`/can't be read as a notebook/.test(${shown}.innerText)`, 8000); await type(cell, "0"); await until(`/changed elsewhere/.test(${barText})`, 6000);
+      await T(`t.away()`); await sleep(300); await T(`t.connect()`); await sleep(1800);
+      const a = { file: await file("/notes.ipynb"), bar: await ev(barText), held: await held() };
+      ok("FE-unreadable-reconnect", a.file === "in progress" && /changed elsewhere/.test(a.bar) && a.held, "edits over a file that can't be read as a notebook, its place connected again: still asked, the file as it is", a);
+      await rename("notes.ipynb", "b.ipynb"); await sleep(2000);
+      const b = { file: await file("/b.ipynb"), bar: await ev(barText), held: await held(), cells: await ev(cells) };
+      ok("FE-unreadable-rename", b.file === "in progress" && /changed elsewhere/.test(b.bar) && b.held && b.cells === "x = 10", "…renamed: the same, the edits shown", b);
+    },
+    async goneBack() {
+      await notebook(); const was = await file("/notes.ipynb"); await T(`t.files.delete("/notes.ipynb"); t.tell()`); await sleep(400); await type(cell, "0"); await sleep(200); await T(`t.theirs("/notes.ipynb", ${JSON.stringify(nb([["c1", "x = 1"]]))})`);
+      await until(`/x = 10/.test(window.__t.text("/notes.ipynb"))`, 5000).catch(() => {}); const a = { back: was.length, file: await file("/notes.ipynb"), bar: await ev(barText), held: await held() };
+      ok("FE-nb-gone-back", /x = 10/.test(a.file) || (/changed elsewhere|deleted/.test(a.bar) && a.held), "its file gone, a cell typed in, the file back: the edit written or asked about", a);
+    },
+    async goneOther() {
+      await notebook(); await T(`t.files.delete("/notes.ipynb"); t.tell()`); await sleep(400); await type(cell, "0"); await sleep(1200); const a = await ev(barText); await T(`t.theirs("/notes.ipynb", ${JSON.stringify(nb([["c1", "x = 5"]]))})`); await sleep(1500);
+      const b = { file: await file("/notes.ipynb"), cells: await ev(cells), bar: await ev(barText), held: await held() };
+      ok("FE-nb-gone-other", /deleted/.test(a) && /x = 5/.test(b.file) && b.cells === "x = 10" && !!b.bar && b.held, "…another version back: asked, neither text lost", { a, b });
+    },
+    async becomesNotebook() {
+      await T(`t.theirs("/notes.ipynb", "unfinished")`); await press("notes.ipynb"); await until(`/isn't a notebook/.test(${shown}?.innerText ?? "")`, 15000);
+      await T(`t.theirs("/notes.ipynb", ${JSON.stringify(nb([["c1", "x = 8"]]))})`); await until(`${cells} === "x = 8"`, 8000).catch(() => {});
+      ok("FE-nb-becomes", (await ev(cells)) === "x = 8" && !/isn't a notebook/.test(await ev(`${shown}.innerText`)), "a file that isn't a notebook yet: opened once it is", await ev(cells));
+    },
+    async becomesBinary() {
+      await notebook(); await T(`t.theirs("/notes.ipynb", "a\\0b")`); await until(`${cell}?.readOnly`, 5000).catch(() => {});
+      ok("FE-nb-becomes-binary", await ev(`${cell}?.readOnly === true && /not a text file/.test(${shown}.innerText)`), "a notebook replaced by what isn't text: said, and nothing more is typed in it");
+    },
     async lookedAt() {
       const plain = nb([["c1", "x = 1"]]); await notebook(); await press("pic.png");
       await until(`!!${shown}?.querySelector('.host-img')`, 10000); await sleep(300);
