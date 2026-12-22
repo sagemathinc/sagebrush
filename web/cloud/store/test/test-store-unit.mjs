@@ -340,9 +340,10 @@ try {
   }
   // ---------- the pre-review's findings, each as a row ----------
   {
-    const { Usage } = await import("../usage.ts");
+    const { FileLedgers } = await import("../ledger-disk.ts");
+    const { usageKey } = await import("../usage.ts");
     const { ipKey } = await import("../handler.ts");
-    const env = mkEnv();
+    const ledgers = new FileLedgers(null, () => clock), env = mkEnv({ ledger: (b, v) => ledgers.for(b, v) });
     const vol = await newVolume(env);
     const rw = await mint(env, vol, "rw"), pr = await mint(env, vol, "prune");
     const P = `vols/${vol.volume}/`;
@@ -351,33 +352,59 @@ try {
       const ts = Math.floor(clock / 1000);
       return (await handle(new Request(B + `/v1/usage?volume=${vol.volume}`, { headers: { "x-sb-time": String(ts), authorization: "SBOwner " + ownerSig(vol.ownerKey, `sb-usage\n${vol.volume}\n${ts}`) } }), env)).json();
     };
-    // (1) a flush with nothing to do doesn't stop later flushes
+    const disk = env.backend;
+    const read = async (b, v, name) => { const g = await disk.get("sb", usageKey(b, v, name)); return g ? JSON.parse(await new Response(g.body).text()) : null; };
+    let writes = 0, fail = false;
+    const copy = () => ledgers.copyUsageAll(read, async (b, v, name, x) => {
+      writes++;
+      if (fail) throw new Error("transient");
+      const body = new TextEncoder().encode(JSON.stringify(x));
+      await disk.put("sb", usageKey(b, v, name), body, { size: body.length });
+    });
+    // (1) copies follow the ledger; one with nothing changed writes nothing
     await s3(env, rw, "PUT", P + "repo/data/aa/u1", { body: "x".repeat(100), headers: { "if-none-match": "*" } });
-    await usageNow(); await usageNow();
+    await copy(); await copy();
+    ok(writes === 2, "usage: the day and the total are copied once, and not again while nothing changes", writes);
     await s3(env, rw, "PUT", P + "repo/data/aa/u2", { body: "y".repeat(200), headers: { "if-none-match": "*" } });
-    await usageNow();
-    ok((await total()).bytes === 300, "usage: a flush with nothing pending doesn't stop later ones (the total has both writes)", await total());
+    await copy();
+    ok((await total()).bytes === 300, "usage: the next copy has both writes", await total());
 
-    // (2) a failed day-record merge doesn't count the total twice
+    // (2) 32 uploads at once: exact, and the meta bucket's records are not rewritten for each (R2: one write a second per key)
     {
-      const disk = env.backend;
-      let failDay = true;
-      const flaky = Object.create(disk);
-      flaky.put = (b, k, body, o) => (failDay && /\/\d{4}-\d{2}-\d{2}\.json$/.test(k) ? (failDay = false, Promise.reject(new Error("transient"))) : disk.put(b, k, body, o));
-      const U = new Usage(flaky, "sb", () => clock);
-      U.count("sb", "vZ", undefined, "A", { added: 1000, objects: 1 });
-      await U.flush(); await U.flush();
-      const t = JSON.parse(await new Response((await disk.get("sb", "_sb/usage/sb/vZ/total.json")).body).text());
-      ok(t.bytes === 1000 && t.objects === 1, "usage: a day record that fails once leaves the total counted once", t);
+      const v = await newVolume(env), t = await mint(env, v, "rw", { extra: { role: "home" } });
+      let puts = 0;
+      const put = disk.put;
+      disk.put = function (b, k, ...a) { if (k.startsWith("_sb/usage/")) puts++; return put.call(this, b, k, ...a); };
+      const st = await Promise.all(Array.from({ length: 32 }, (_, i) => s3(env, t, "PUT", `vols/${v.volume}/repo/data/bb/${i}`, { body: "z".repeat(10 + i), headers: { "if-none-match": "*" } })));
+      const again = await s3(env, t, "PUT", `vols/${v.volume}/repo/data/bb/0`, { body: "z", headers: { "if-none-match": "*" } });
+      await new Promise((r) => setTimeout(r, 100));
+      await copy();
+      delete disk.put;
+      if (disk.put !== put) disk.put = put;
+      const bytes = 32 * 10 + (31 * 32) / 2, d = await read("sb", v.volume, "2026-12-18"), tot = await read("sb", v.volume, "total");
+      ok(st.every((r) => r.status === 200) && again.status === 412 && puts <= 2, "usage: 32 uploads at once write each usage record once, not once per upload", puts);
+      ok(tot.bytes === bytes && tot.objects === 32 && d.bytesAdded === bytes && d.A === 33 && d.roles.home.A === 33 && d.roles.home.bytesAdded === bytes && !("seeded" in d),
+        "usage: …and count them exactly, the refused one as a request only", { d, tot });
+      // (reads: in memory until handed over, no ledger call for each)
+      let calls = 0;
+      const e2 = { ...env, ledger: (b, x) => { const l = ledgers.for(b, x); return { ...l, count: (days) => { calls++; return l.count(days); } }; } };
+      for (let i = 0; i < 20; i++) await s3(e2, t, "GET", `vols/${v.volume}/repo/data/bb/1`);
+      const ts = String(Math.floor(clock / 1000));
+      const u = await (await handle(new Request(B + `/v1/usage?volume=${v.volume}`, { headers: { "x-sb-time": ts, authorization: "SBOwner " + ownerSig(v.ownerKey, `sb-usage\n${v.volume}\n${ts}`) } }), e2)).json();
+      ok(u.B === 20 && u.roles.home.B === 20 && calls === 1 && !("seeded" in u), "usage: 20 reads reach the ledger in one call, and GET /v1/usage has them", { u, calls });
     }
 
-    // (3) totals never go below zero
+    // (3) a copy that fails is late, never wrong
     {
-      const U = new Usage(env.backend, "sb", () => clock);
-      U.count("sb", "vN", undefined, "A", { removed: 9000, objects: -9 });
-      await U.flush();
-      const t = await U.stored("sb", "vN");
-      ok(t.bytes === 0 && t.objects === 0, "usage: a total that drifted below zero is kept at zero", t);
+      fail = true;
+      await s3(env, pr, "DELETE", P + "repo/data/aa/u2");
+      await copy();
+      ok((await total()).bytes === 300, "usage: a copy that fails leaves the last one", await total());
+      fail = false;
+      await copy(); await copy();
+      const d = await read("sb", vol.volume, "2026-12-18");
+      ok((await total()).bytes === 100 && (await total()).objects === 1 && d.bytesAdded === 300 && d.bytesRemoved === 200 && d.A === 3, "usage: …and the next is exact, nothing counted twice", { t: await total(), d });
+      ok((await usageNow()).bytesAdded === 300, "usage: GET /v1/usage answers the same from the ledger");
     }
 
     // (4) a long Content-Type doesn't break the object or its listing

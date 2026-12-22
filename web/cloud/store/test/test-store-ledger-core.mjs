@@ -7,7 +7,7 @@
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { LedgerCore, MemStore } from "../ledger.ts";
+import { LedgerCore, MemStore, copyUsage } from "../ledger.ts";
 import { FileLedgers } from "../ledger-disk.ts";
 
 let failures = 0, passes = 0;
@@ -350,6 +350,78 @@ try {
     const n = await L.adopt([{ key: "a", etag: "a", size: 7 }, { key: "a", etag: "a", size: 7 }, { key: "busy", etag: "b", size: 5 }]);
     const s = await L.state();
     ok(n === 1 && s.bytes === 7 && s.objects === 1 && s.checking === 1 && w.ok, "adopt: an unknown object counted once; one with a write in flight marked to check", { n, s });
+  }
+  // ---- usage: counted with the stored total, by day; copied out whole ----
+  {
+    const day0 = Date.UTC(2026, 11, 18, 23, 59, 59), was = clock;
+    clock = day0;
+    const root = join(T, "usage"), many = { bytes: 10_000, objects: 100 };
+    let F = new FileLedgers(root, now, 60_000), L = F.for("sb", "vU");
+    const put = async (key, size, etag = key) => { const r = await L.reserve({ key, bytes: size, epoch: 0, limits: many, role: "home" }); await L.commit({ id: r.id, etag, size }, key); return r; };
+    await put("a", 100);
+    clock += 2000;
+    await put("b", 50); await put("a", 30, "a2"); await L.deleted("b", undefined, "prune");
+    await L.adopt([{ key: "old", etag: "o", size: 7 }]);
+    F.close();
+    F = new FileLedgers(root, now, 60_000); L = F.for("sb", "vU");
+    const d1 = await L.usage("2026-12-18"), d2 = await L.usage("2026-12-19"), s = await L.state();
+    ok(d1.A === 1 && d1.bytesAdded === 100 && d1.bytesRemoved === 0 && d2.A === 3 && d2.bytesAdded === 80 && d2.bytesRemoved === 150 && d2.roles.home.A === 2 && d2.roles.prune.bytesRemoved === 50,
+      "usage: each write and delete in its UTC day and role, across midnight and a restart", { d1, d2 });
+    ok(s.bytes === 37 && d1.bytesAdded + d2.bytesAdded - d2.bytesRemoved + 7 === s.bytes, "usage: what the days add up to is what is stored (an inventoried object is no write)", s);
+
+    // a write whose commit is lost, settled by reconcile, and its commit arriving after all: counted once
+    const c = await L.reserve({ key: "c", bytes: 9, epoch: 0, limits: many, role: "home" });
+    clock += 61_000;
+    await F.reconcileAll(async () => ({ etag: "c", size: 9 }));
+    await L.commit({ id: c.id, etag: "c", size: 9 }, "c");
+    const d3 = await L.usage("2026-12-19");
+    ok(d3.bytesAdded === 89 && d3.bytesRemoved === 150 && d3.A === 4 && d3.roles.home.bytesAdded === 89, "usage: a write settled by reconcile is counted once, in its role", d3);
+
+    // a delete of a key the ledger never knew, and one of nothing at all: requests, no bytes
+    const x = await L.deleting("never", 0);
+    await L.deleted("never", x, "prune"); await L.deleted("c", await L.deleting("c", 0), "prune"); await L.deleted("c", await L.deleting("c", 0), "prune");
+    const d4 = await L.usage("2026-12-19"), s4 = await L.state();
+    ok(d4.A === 7 && d4.bytesRemoved === 159 && d4.roles.prune.A === 4 && s4.bytes === 37, "usage: a delete of a key the ledger doesn't know is a request that removed nothing", { d4, s4 });
+    const back = await L.reserve({ key: "c", bytes: 9, epoch: 0, limits: many });
+    await L.commit({ id: back.id, etag: "c", size: 9 }, "c");
+
+    // a delete that crossed a write, settled by a look: one request each, and the bytes once, whichever came last
+    for (const [last, removed] of [["the write", 5], ["the delete", 14]]) {
+      const L = new LedgerCore(new MemStore(), () => Date.UTC(2026, 11, 19), 10), put = async (k, size, etag) => { const r = await L.reserve({ key: k, bytes: size, epoch: 0, limits: many }); return () => L.commit({ id: r.id, etag, size }); };
+      await (await put("l", 5, "l1"))();
+      const w = await put("l", 9, "l2"), d = await L.deleting("l", 0);
+      await w(); await L.deleted("l", d, "prune");
+      const look = async () => (last === "the write" ? { etag: "l2", size: 9 } : null);
+      await L.reconcile(look); await L.reconcile(look);
+      const u = await L.usage("2026-12-19"), s = await L.state();
+      ok(u.A === 3 && u.roles.prune.A === 1 && u.bytesAdded === 14 && u.bytesRemoved === removed && s.bytes === 14 - removed, `usage: a delete crossing a write, ${last} landing last: counted once`, { u, s });
+    }
+    {
+      const L = new LedgerCore(new MemStore(), () => Date.UTC(2026, 11, 19), 10), id = await L.deleting("u", 0, true);
+      await L.adopt([{ key: "u", size: 50, etag: "u1" }]); await L.undelete("u", id);
+      await L.reconcile(async () => ({ etag: "u1", size: 50 }));
+      ok((await L.state()).bytes === 50 && !(await L.usage("2026-12-19"))?.bytesAdded, "usage: an object an inventory met and a look counted wasn't written that day", await L.usage("2026-12-19"));
+    }
+
+    // records from before the ledger kept usage: added once, whatever fails around it
+    const before = { bytesAdded: 1000, bytesRemoved: 0, A: 5, B: 6, roles: { home: { bytesAdded: 1000, bytesRemoved: 0, A: 5, B: 6 } } };
+    const R2 = new Map([["2026-12-18", before]]);
+    let fail = true;
+    const copy = () => F.copyUsageAll(async (_b, _v, n) => R2.get(n) ?? null, async (_b, _v, n, x) => { R2.set(n, structuredClone(x)); if (fail) throw new Error("the answer was lost"); });
+    await copy(); await copy(); fail = false; await copy();
+    const r1 = R2.get("2026-12-18"), t = R2.get("total");
+    ok(r1.bytesAdded === 1100 && r1.A === 6 && r1.B === 6 && r1.roles.home.A === 6 && !("seeded" in r1), "usage: an older day record is added once, though two copies landed with their answers lost", r1);
+    ok(t.bytes === 46 && t.objects === 3, "usage: the total copied is the ledger's", t);
+    F.close();
+
+    // a change while a record is being copied: it's left to copy again
+    const M = new LedgerCore(new MemStore(), now);
+    await M.count({ "2026-12-19": { bytesAdded: 0, bytesRemoved: 0, A: 0, B: 1, roles: {} } });
+    let copies = 0, last;
+    const w = async (_n, x) => { copies++; last = x; if (copies === 1) await M.count({ "2026-12-19": { bytesAdded: 0, bytesRemoved: 0, A: 0, B: 2, roles: {} } }); };
+    const left = [await copyUsage(M, async () => null, w), await copyUsage(M, async () => null, w), await copyUsage(M, async () => null, w)];
+    ok(left.join() === "1,0,0" && copies === 2 && last.B === 3, "usage: a record that changes while it's copied is copied again, then no more", { left, copies, last });
+    clock = was;
   }
 } finally {
   rmSync(T, { recursive: true, force: true });

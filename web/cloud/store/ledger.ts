@@ -24,11 +24,17 @@
 //
 // A bases/<client>.json record is bound to the host claim of its first writer: only that host may write it again.
 //
+// It also keeps the volume's usage by day (usage.ts): bytes and objects are counted in the same step that changes the
+// stored total. copyUsage writes those records out.
+//
 // The ledger counts the objects it has seen written: an object stored before the ledger existed isn't in its records.
+
+import { errorLine } from "./log.ts";
+import { addDay, emptyDay, oneCount, utcDay, type DayCounts, type DayRecord, type Totals } from "./usage.ts";
 
 export interface Budget { q?: number; b?: number; l?: number; snapshot?: string }
 export interface LedgerState { epoch: number; bytes: number; objects: number; nextId: number; outstanding: number; open: number; checking: number; budget: Budget; ceiling: number | null }
-export interface Reservation { id: number; key: string; bytes: number; newObject: boolean; epoch: number; at: number; h?: string }
+export interface Reservation { id: number; key: string; bytes: number; newObject: boolean; epoch: number; at: number; h?: string; role?: string }
 export interface KeyRec { size: number; etag: string; h?: string }
 // (seq: the key's sequence when the delete was marked)
 interface Deleting { at: number; seq: number }
@@ -67,8 +73,13 @@ export const ceilingFrom = (b: Budget): number | null =>
 // (prune*: the usage and the limit prune's allowance was last counted from)
 interface Meta { pruneBase?: number; pruneObjects?: number; pruneCap?: number; pruneCapObjects?: number; epoch: number; bytes: number; objects: number; nextId: number; budget?: Budget }
 // (r: open reservations; k: what the ledger counts for a key; q: a key's sequence; c: keys to check;
-//  d: deletes on their way, by key and id)
-const META = "meta", R = "r:", K = "k:", Q = "q:", C = "c:", D = "d:";
+//  d: deletes on their way, by key and id; u: a day's usage; w: the usage records changed since they were last copied
+//  out, by name: a day, or "total")
+const META = "meta", R = "r:", K = "k:", Q = "q:", C = "c:", D = "d:", U = "u:", W = "w:";
+
+/** A day's usage; `seeded` once a record copied out before this ledger had the day has been added to it. */
+export interface DayUsage extends DayRecord { seeded?: boolean }
+const plainDay = ({ seeded: _s, ...d }: DayUsage): DayRecord => d;
 
 export class LedgerCore {
   constructor(private s: LedgerStore, private now: () => number = Date.now, private graceMs = GRACE_MS) {}
@@ -119,7 +130,7 @@ export class LedgerCore {
     return epoch >= (await this.meta()).epoch;
   }
 
-  async reserve(o: { key: string; bytes: number; epoch: number; limits: Limits; bindH?: string | null; pruning?: boolean }): Promise<ReserveResult> {
+  async reserve(o: { key: string; bytes: number; epoch: number; limits: Limits; bindH?: string | null; pruning?: boolean; role?: string }): Promise<ReserveResult> {
     const m = await this.meta();
     if (o.epoch < m.epoch) return { ok: false, why: "epoch", message: "the token predates the volume's current epoch; mint a new one" };
     // (a write admitted now could be stored before the delete lands, and be deleted by it)
@@ -164,7 +175,7 @@ export class LedgerCore {
       return { ok: false, why: "objects", message: `the volume's quota is ${limits.objects} objects` };
     }
     const id = m.nextId, at = this.now();
-    await this.s.put(R + id, { id, key: o.key, bytes: o.bytes, newObject, epoch: o.epoch, at, ...(o.bindH ? { h: o.bindH } : {}) } satisfies Reservation);
+    await this.s.put(R + id, { id, key: o.key, bytes: o.bytes, newObject, epoch: o.epoch, at, ...(o.bindH ? { h: o.bindH } : {}), ...(o.role ? { role: o.role } : {}) } satisfies Reservation);
     await this.s.put(META, { ...m, ...(o.pruning ? { pruneBase: base, pruneObjects: baseObjects, pruneCap: cap, pruneCapObjects: o.limits.objects } : {}), nextId: id + 1 });
     return { ok: true, id, deadline: at + this.graceMs - DEADLINE_MARGIN_MS };
   }
@@ -174,20 +185,23 @@ export class LedgerCore {
    * (another write or a delete on the key is in flight, or this reservation was already settled) recorded as a best
    * guess and the key marked to check.
    */
-  async commit(o: { id: number; etag: string; size: number; h?: string }, key?: string): Promise<void> {
+  async commit(o: { id: number; etag: string; size: number; h?: string; role?: string }, key?: string): Promise<void> {
     const r = await this.s.get<Reservation>(R + o.id);
     const k = r?.key ?? key;
     if (!k) return;
     const doubt = !r || (await this.openOn(k, o.id)).length > 0 || (await this.s.get(C + k)) !== undefined;
     // (a commit whose reservation was already settled can't take a record from the host it was bound to since)
-    const bound = r ? undefined : (await this.s.get<KeyRec>(K + k))?.h;
-    await this.record(k, o.etag, o.size, bound ?? o.h ?? r?.h);
+    const late = r ? undefined : await this.s.get<KeyRec>(K + k);
+    // (…and when it finds the object as recorded, reconcile has counted this write)
+    const counted = late?.etag === o.etag && late.size === o.size;
+    await this.record(k, o.etag, o.size, late?.h ?? o.h ?? r?.h, counted ? null : { role: o.role ?? r?.role });
     if (r) await this.s.delete(R + o.id);
     if (doubt) await this.check(k);
   }
 
-  /** The write surely didn't happen: release its reservation. */
-  async abandon(id: number): Promise<void> {
+  /** The write surely didn't happen: release its reservation. `refused`: the store answered it (412), a request to count. */
+  async abandon(id: number, refused = false): Promise<void> {
+    if (refused) await this.tally((await this.s.get<Reservation>(R + id))?.role, { A: 1 });
     await this.s.delete(R + id);
   }
 
@@ -221,20 +235,21 @@ export class LedgerCore {
    * key). It stays marked to check while a write on it is open, and when the ledger never knew it (an inventory may have
    * listed it before it went).
    */
-  async deleted(key: string, id?: number): Promise<number | null> {
+  async deleted(key: string, id?: number, role?: string): Promise<number | null> {
     const k = await this.s.get<KeyRec>(K + key);
     const seq = await this.seq(key), known = !!k || seq > 0;
     const d = id === undefined ? undefined : await this.s.get<Deleting>(D + key + "\n" + id);
     if (id !== undefined) await this.s.delete(D + key + "\n" + id);
     else for (const x of (await this.marks(key)).keys()) await this.s.delete(x);
     // (a write already open when the delete began was counted since: only a look can tell which came last)
-    if (k && d && d.seq !== seq) { await this.check(key); return null; }
-    if (k) {
-      const m = await this.meta();
-      await this.s.delete(K + key);
-      await this.bump(key);
-      await this.s.put(META, { ...m, bytes: Math.max(0, m.bytes - k.size), objects: Math.max(0, m.objects - 1) });
+    if (k && d && d.seq !== seq) {
+      // (0: this request is counted now, so the look counts bytes only)
+      await this.tally(role, { A: 1 });
+      await this.s.put(C + key, 0);
+      return null;
     }
+    if (k) await this.unrecord(key, k, role);
+    else await this.tally(role, { A: 1 });
     if (known && (await this.openOn(key)).length === 0 && (await this.marks(key)).size === 0) await this.s.delete(C + key);
     return k ? k.size : null;
   }
@@ -256,7 +271,7 @@ export class LedgerCore {
       if (await this.s.get<KeyRec>(K + it.key)) continue;
       // (one the ledger has known and uncounted was perhaps deleted since the listing: looked at too)
       if ((await this.openOn(it.key)).length > 0 || (await this.s.get(C + it.key)) !== undefined || (await this.seq(it.key)) > 0) { await this.check(it.key); continue; }
-      await this.record(it.key, it.etag, it.size);
+      await this.record(it.key, it.etag, it.size, undefined, null);
       n++;
     }
     // (what an inventory finds was stored before: prune's allowance is counted from it too)
@@ -303,13 +318,13 @@ export class LedgerCore {
       // An identical overwrite of an inventoried record can lose its commit
       // too. In doubt preserve the only admitted host, even for equal bytes.
       if (l && (!rec || rec.etag !== l.etag || rec.size !== l.size || (r.h && !rec.h))) {
-        await this.record(r.key, l.etag, l.size, r.h ?? rec?.h);
+        await this.record(r.key, l.etag, l.size, r.h ?? rec?.h, { role: r.role });
         committed++;
       } else released++;
       await this.s.delete(R + r.id);
     }
     for (const [d, x] of await this.s.list<Deleting>(D)) if (this.now() - x.at >= this.graceMs) await this.s.delete(d);
-    for (const ck of (await this.s.list<number>(C)).keys()) {
+    for (const [ck, mark] of await this.s.list<number>(C)) {
       const key = ck.slice(C.length);
       if ((await this.openOn(key)).length > 0) { remaining++; continue; }
       const before = await this.seq(key);
@@ -318,27 +333,105 @@ export class LedgerCore {
       // (still there while a delete on it may yet land: looked at again later)
       if (l && await this.beingDeleted(key)) { remaining++; continue; }
       const rec = await this.s.get<KeyRec>(K + key);
-      if (l && (!rec || rec.etag !== l.etag || rec.size !== l.size)) await this.record(key, l.etag, l.size, rec?.h);
-      else if (!l && rec) {
-        const m = await this.meta();
-        await this.s.delete(K + key);
-        await this.bump(key);
-        await this.s.put(META, { ...m, bytes: Math.max(0, m.bytes - rec.size), objects: Math.max(0, m.objects - 1) });
-      }
+      // (a key never counted here, and there: an inventory met it, so it was stored before, not written now)
+      if (l && (!rec || rec.etag !== l.etag || rec.size !== l.size)) await this.record(key, l.etag, l.size, rec?.h, before === 0 ? null : {});
+      else if (!l && rec) await this.unrecord(key, rec, undefined, mark === 0 ? 0 : 1);
       await this.s.delete(C + key);
       checked++;
     }
     return { committed, released, checked, remaining };
   }
 
-  private async record(key: string, etag: string, size: number, h?: string) {
+  /** Count these requests (a store's reads and lists, handed over by day). */
+  async count(days: Record<string, DayRecord>): Promise<void> {
+    for (const [day, d] of Object.entries(days)) {
+      const cur = (await this.s.get<DayUsage>(U + day)) ?? emptyDay();
+      addDay(cur, d);
+      await this.s.put(U + day, cur);
+      await this.s.put(W + day, 1);
+    }
+  }
+
+  private tally(role: string | undefined, c: Partial<DayCounts>) {
+    return this.count({ [utcDay(this.now())]: oneCount(role, c) });
+  }
+
+  /**
+   * A day's usage, or null if this ledger has none. `old` is the record found in the meta bucket (null: none there): it
+   * is added once, to a day that hasn't been seeded. Nothing is copied out over it before that.
+   */
+  async usage(day: string, old?: DayRecord | null): Promise<DayUsage | null> {
+    const cur = await this.s.get<DayUsage>(U + day);
+    if (!cur) return null;
+    if (!cur.seeded && old !== undefined) {
+      if (old) addDay(cur, old);
+      cur.seeded = true;
+      await this.s.put(U + day, cur);
+    }
+    return cur;
+  }
+
+  /** The names of the usage records that changed since they were copied out. */
+  async uncopied(): Promise<string[]> {
+    return [...(await this.s.list(W)).keys()].map((k) => k.slice(W.length));
+  }
+
+  /** The record `name` as it is now: whole, to be written over the copy. */
+  async usageRecord(name: string): Promise<DayRecord | Totals> {
+    if (name !== "total") return plainDay((await this.s.get<DayUsage>(U + name)) ?? emptyDay());
+    const { bytes, objects } = await this.meta();
+    return { bytes, objects };
+  }
+
+  /** `v` was copied out as `name`: false if the record has changed since, so there's another to copy. */
+  async copied(name: string, v: DayRecord | Totals): Promise<boolean> {
+    if (JSON.stringify(await this.usageRecord(name)) !== JSON.stringify(v)) return false;
+    await this.s.delete(W + name);
+    return true;
+  }
+
+  private async unrecord(key: string, rec: KeyRec, role?: string, A = 1) {
+    const m = await this.meta();
+    await this.s.delete(K + key);
+    await this.bump(key);
+    await this.s.put(META, { ...m, bytes: Math.max(0, m.bytes - rec.size), objects: Math.max(0, m.objects - 1) });
+    await this.s.put(W + "total", 1);
+    await this.tally(role, { A, bytesRemoved: rec.size });
+  }
+
+  // (`by`: whose write to count; null for an object that was there already)
+  private async record(key: string, etag: string, size: number, h?: string, by: { role?: string } | null = {}) {
     const m = await this.meta();
     const prev = await this.s.get<KeyRec>(K + key);
     const keepH = h ?? prev?.h;
     await this.s.put(K + key, { size, etag, ...(keepH ? { h: keepH } : {}) } satisfies KeyRec);
     await this.bump(key);
     await this.s.put(META, { ...m, bytes: Math.max(0, m.bytes - (prev?.size ?? 0) + size), objects: m.objects + (prev ? 0 : 1) });
+    await this.s.put(W + "total", 1);
+    if (by) await this.tally(by.role, { A: 1, bytesAdded: size, bytesRemoved: prev?.size ?? 0 });
   }
+}
+
+/**
+ * Copy the usage records that changed out to the meta bucket, each step its own call on the ledger, so it isn't held
+ * while the bucket answers. A day is seeded (and that is kept) before its first copy, so a copy is never added to
+ * itself. Returns how many are left to copy: failed, or changed meanwhile.
+ */
+export async function copyUsage(l: Pick<LedgerCore, "uncopied" | "usage" | "usageRecord" | "copied">, read: (name: string) => Promise<DayRecord | null>,
+    write: (name: string, v: DayRecord | Totals) => Promise<void>): Promise<number> {
+  let left = 0;
+  for (const name of await l.uncopied()) {
+    try {
+      if (name !== "total" && !(await l.usage(name))?.seeded) await l.usage(name, await read(name));
+      const v = await l.usageRecord(name);
+      await write(name, v);
+      if (!(await l.copied(name, v))) left++;
+    } catch (e) {
+      left++;
+      console.error("sb-store: usage copy failed: " + errorLine(e));
+    }
+  }
+  return left;
 }
 
 /** An in-memory LedgerStore (tests). */
@@ -359,19 +452,22 @@ export interface Ledger {
   state(): Promise<LedgerState>;
   epoch(): Promise<number>;
   current(epoch: number): Promise<boolean>;
-  reserve(o: { key: string; bytes: number; epoch: number; limits: Limits; bindH?: string | null; pruning?: boolean }): Promise<ReserveResult>;
+  reserve(o: { key: string; bytes: number; epoch: number; limits: Limits; bindH?: string | null; pruning?: boolean; role?: string }): Promise<ReserveResult>;
   setBudget(b: { q?: number | null; b?: number | null; l?: number | null; snapshot?: string | null }): Promise<Budget>;
   adopt(items: { key: string; etag: string; size: number }[]): Promise<number>;
-  commit(o: { id: number; etag: string; size: number; h?: string }, key?: string): Promise<void>;
-  abandon(id: number): Promise<void>;
+  commit(o: { id: number; etag: string; size: number; h?: string; role?: string }, key?: string): Promise<void>;
+  abandon(id: number, refused?: boolean): Promise<void>;
   deleting(key: string, epoch: number, alone?: boolean): Promise<false | "busy" | number>;
   undelete(key: string, id: number): Promise<void>;
-  deleted(key: string, id?: number): Promise<number | null>;
+  deleted(key: string, id?: number, role?: string): Promise<number | null>;
+  count(days: Record<string, DayRecord>): Promise<void>;
+  usage(day: string, old?: DayRecord | null): Promise<DayUsage | null>;
   key(key: string): Promise<KeyRec | null>;
   fence(): Promise<number>;
 }
 
-/** Ledgers kept in memory, one call at a time per volume (the handler's default: tests, and a store with no ledger). */
+/** Ledgers kept in memory, one call at a time per volume (the handler's default: tests, and a store with no ledger).
+ *  Their usage isn't copied out. */
 export class MemLedgers {
   private stores = new Map<string, { core: LedgerCore; chain: Promise<unknown> }>();
   constructor(private now: () => number = Date.now, private graceMs = GRACE_MS) {}
@@ -393,10 +489,12 @@ export class MemLedgers {
       setBudget: (b) => run((c) => c.setBudget(b)),
       adopt: (items) => run((c) => c.adopt(items)),
       commit: (o, key) => run((c) => c.commit(o, key)),
-      abandon: (id) => run((c) => c.abandon(id)),
+      abandon: (id, refused) => run((c) => c.abandon(id, refused)),
       deleting: (key, epoch, alone) => run((c) => c.deleting(key, epoch, alone)),
       undelete: (key, id) => run((c) => c.undelete(key, id)),
-      deleted: (key, id) => run((c) => c.deleted(key, id)),
+      deleted: (key, id, role) => run((c) => c.deleted(key, id, role)),
+      count: (days) => run((c) => c.count(days)),
+      usage: (day, old) => run((c) => c.usage(day, old)),
       key: (key) => run((c) => c.key(key)),
       fence: () => run((c) => c.fence()),
     };
