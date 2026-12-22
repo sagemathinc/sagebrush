@@ -5,6 +5,9 @@
 //
 // An answer is never believed: R2 may say 200 and keep an object, or report some keys in <Error>.  What is deleted is
 // what a later listing no longer shows (R2 lists are strongly consistent).
+//
+// This is for whole volumes.  Pruning a live one (A1) must also refuse a batch that names anything a kept snapshot still
+// references (§6); that check belongs with the prune, which knows them, and isn't here.
 import { amzDateOf, authorization, deleteCredential, hex, r2Host, sha256 } from "./r2-auth.mjs";
 
 /** keys in one DeleteObjects at most (S3's limit) */
@@ -41,28 +44,38 @@ export async function deleteBatch(c, vid, keys, { fetch: send = fetch, now = Dat
  * leaves a volume whose HEAD still says what it was).  At most `batches` batches a call.  Resolves to
  * - `{ done: true }`: a listing after the last delete shows nothing under either prefix;
  * - `{ done: false, stuck: false }`: more to do, call again;
- * - `{ done: false, stuck: true }`: a batch was sent and a key of it is still listed (try later; nothing is claimed).
+ * - `{ done: false, stuck: true, status }`: a batch was sent and a key of it is still listed (R2 answered `status`: a
+ *   403 is a credential it no longer takes; a 200, an object it kept).  Nothing is claimed; try later.
  * `list` is the bucket binding's; `send` one deleteBatch.
  * @param {string} vid
- * @param {(o: { prefix: string, limit: number }) => Promise<{ objects: { key: string }[] }>} list
- * @param {(keys: string[]) => Promise<unknown>} send
+ * @param {(o: { prefix: string, limit: number, cursor?: string }) => Promise<{ objects: { key: string }[], truncated: boolean, cursor?: string }>} list
+ * @param {(keys: string[]) => Promise<number>} send
  * @param {number} [batches]
- * @returns {Promise<{ done: true } | { done: false, stuck: boolean }>}
+ * @returns {Promise<{ done: true } | { done: false, stuck: false } | { done: false, stuck: true, status: number }>}
  */
 export async function deleteVolume(vid, list, send, batches = 20) {
   const head = `v/${vid}/HEAD`;
+  // (a page may hold fewer keys than its limit, even none, and not be the last: only `truncated` says)
+  const next = async (prefix) => {
+    let sawHead = false;
+    for (let cursor; ; ) {
+      const page = await list({ prefix, limit: DELETE_BATCH, cursor });
+      const keys = page.objects.map((o) => o.key).filter((k) => k !== head || !(sawHead = true));
+      if (keys.length) return keys;
+      if (!page.truncated) return sawHead ? [head] : [];
+      cursor = page.cursor;
+    }
+  };
   /** @type {Set<string>} */
   let last = new Set();
+  let status = 0;
   for (let n = 0; ; n++) {
-    let page = (await list({ prefix: `up/${vid}/`, limit: DELETE_BATCH })).objects.map((o) => o.key);
-    if (page.length === 0) {
-      page = (await list({ prefix: `v/${vid}/`, limit: DELETE_BATCH })).objects.map((o) => o.key);
-      if (page.length > 1) page = page.filter((k) => k !== head);
-    }
-    if (page.length === 0) return { done: true };
-    if (page.some((k) => last.has(k))) return { done: false, stuck: true };
+    let keys = await next(`up/${vid}/`);
+    if (keys.length === 0) keys = await next(`v/${vid}/`);
+    if (keys.length === 0) return { done: true };
+    if (keys.some((k) => last.has(k))) return { done: false, stuck: true, status };
     if (n >= batches) return { done: false, stuck: false };
-    await send(page);
-    last = new Set(page);
+    status = await send(keys);
+    last = new Set(keys);
   }
 }

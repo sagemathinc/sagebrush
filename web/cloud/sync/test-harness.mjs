@@ -157,6 +157,10 @@ addEventListener("unhandledrejection", () => unhandled++);
 export class SyncVolume extends Volume {
   async testUnhandled() { return unhandled; }
   async testFailCopy() { this.failCopy = true; }
+  // (the next get throws, as a transient bucket failure)
+  async testFailGet() { this.failGet = true; }
+  // (the object stopped where it is, what it stored kept: its next call starts it again)
+  async testRestart() { await this.ctx.storage.sync(); this.ctx.abort("restarted by a test"); }
   // (the next put whose key ends with \`suffix\` throws, as a transient bucket failure; or its bytes are altered in
   // transit, its options (a checksum) kept)
   async testFailPut(a) { this.failPut = a.suffix; }
@@ -169,7 +173,11 @@ export class SyncVolume extends Volume {
         if (String(a[0]).endsWith("/HEAD") && this.gates.has("create-check") && !this.waitingAt.has("create-check")) await this.gate("create-check");
         return b.head(...a);
       },
-      get: (...a) => b.get(...a), list: (...a) => b.list(...a), delete: (...a) => b.delete(...a),
+      get: async (...a) => {
+        if (this.failGet) { this.failGet = false; throw new Error("get failed"); }
+        return b.get(...a);
+      },
+      list: (...a) => b.list(...a), delete: (...a) => b.delete(...a),
       put: async (key, value, options) => {
         if (this.failPut && key.endsWith(this.failPut)) {
           this.failPut = null;

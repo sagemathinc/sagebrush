@@ -7,6 +7,7 @@
 //
 //   node web/cloud/sync/test-cloud-delete.mjs
 import { createHash, createHmac } from "node:crypto";
+import { request } from "node:http";
 import { startCloud } from "./test-harness.mjs";
 import { authorization, r2Config } from "./r2-auth.mjs";
 import { deleteBatch, deleteVolume } from "./r2-delete.mjs";
@@ -73,17 +74,25 @@ async function s3(req) {
 {
   const store = new Set([`v/${V1}/HEAD`, `v/${V1}/config`, `up/${V1}/p/x`, `v/${V2}/HEAD`]);
   for (let i = 0; i < 2500; i++) store.add(`v/${V1}/data/${i}`);
-  const list = async ({ prefix, limit }) => ({ objects: [...store].filter((k) => k.startsWith(prefix)).sort().slice(0, limit).map((key) => ({ key })) });
+  const list = async ({ prefix, limit }) => ({ objects: [...store].filter((k) => k.startsWith(prefix)).sort().slice(0, limit).map((key) => ({ key })), truncated: false });
   const batches = [];
-  const send = async (ks) => { batches.push(ks); for (const k of ks) store.delete(k); };
+  const send = async (ks) => { batches.push(ks); for (const k of ks) store.delete(k); return 200; };
   const first = await deleteVolume(V1, list, send, 2);
   ok(!first.done && !first.stuck && batches.length === 2 && store.has(`v/${V1}/HEAD`), "two batches allowed: not done, HEAD still there");
   ok((await deleteVolume(V1, list, send)).done && store.size === 1 && store.has(`v/${V2}/HEAD`), "called again: done, and the other volume untouched");
   ok(batches.at(-1).join() === `v/${V1}/HEAD`, "HEAD went last, alone");
+  // (R2 may answer a short page, HEAD alone or nothing, and have more)
+  for (const k of ["HEAD", "config", "data/1"]) store.add(`v/${V1}/${k}`);
+  const short = async ({ prefix, cursor }) => {
+    const all = [...store].filter((k) => k.startsWith(prefix)).sort(), i = Number(cursor ?? -1);
+    return { objects: i < 0 ? [] : all.slice(i, i + 1).map((key) => ({ key })), truncated: i + 1 < all.length, cursor: String(i + 1) };
+  };
+  batches.length = 0;
+  ok((await deleteVolume(V1, short, send)).done && store.size === 1 && batches.length === 3 && batches[2].join() === `v/${V1}/HEAD`, "pages of one key, the first empty: everything still goes, HEAD last: " + JSON.stringify(batches));
 }
 
 const A = "c1c1c1c1-0001-4c1c-8c1c-c1c1c1c1c101", B = "c1c1c1c1-0002-4c1c-8c1c-c1c1c1c1c102";
-const h = await startCloud({ accounts: [A, B], cloud: true, bindings: R2, outbound: s3 });
+const h = await startCloud({ accounts: [A, B], cloud: true, bindings: { ...R2, TEST_CLOUD_PUT_MS: "1500" }, outbound: s3 });
 try {
   r2.bucket = await h.mf.getR2Bucket("CLOUD_BUCKET", "sync");
   const ns = await h.mf.getDurableObjectNamespace("SYNC_VOLUME", "sync");
@@ -96,7 +105,7 @@ try {
     const vid = Array.from(createHash("sha256").update("vol" + n++).digest(), (x) => "abcdefghijklmnopqrstuvwxyz234567"[x & 31]).join("").slice(0, 26), v = at(vid);
     await v.create({ ...own, vid, sealed_meta: "m", config: b64("config"), key_commitment: "kc", key: b64("key " + vid) });
     if (old) await v.testAhead({ ms: 3 * DAY });
-    return { vid, v, sweep: (owner = own.owner) => v.sweep({ vid, owner }), purge: (owner = own.owner) => v.purge({ vid, owner }) };
+    return { vid, v, sweep: (owner = own.owner) => v.sweep({ vid, owner, created_ms: 0 }), purge: (owner = own.owner) => v.purge({ vid, owner }) };
   };
   const stage = async (vid, push, bytes) => { await r2.bucket.put(`up/${vid}/${push}/${sha(bytes)}`, bytes, { sha256: sha(bytes) }); return sha(bytes); };
   const commit = async (x, base = 0) => {
@@ -116,6 +125,7 @@ try {
     ok(r2.requests.every((q) => JSON.stringify(q.cred.paths) === JSON.stringify({ prefixPaths: [`v/${x.vid}/`, `up/${x.vid}/`], objectPaths: [] })), "each credential reaches this volume only");
     const st = async (p) => (await p).error?.status;
     ok(await st(x.v.head(own)) === 410 && await st(x.v.push({ ...own, base_generation: 0 })) === 410 && await st(x.v.keyIds(own)) === 410, "every call on it: 410");
+    ok((await x.v.head(own)).error.code === "deleted", "with a code of its own, so a device sees a missing volume (cloud-volume.ts), not a lost lease");
     ok(await st(x.v.create({ ...own, vid: x.vid, sealed_meta: "m", config: b64("c"), key_commitment: "k" })) === 409, "its id isn't created again");
     ok((await x.sweep()).ok?.state === "deleted", "swept again: still deleted");
   }
@@ -143,13 +153,16 @@ try {
     x = await make();
     const other = await x.sweep("acct-b");
     ok(kept(other, "owner") && other.ok.forget === true && await whole(x), "another account's registry row: kept, and that row is to be forgotten");
-    ok((await x.v.sweep({ vid: V2, owner: own.owner })).error?.status === 400 && await whole(x), "another volume's id: refused");
+    ok((await x.v.sweep({ vid: V2, owner: own.owner, created_ms: 0 })).error?.status === 400 && await whole(x), "another volume's id: refused");
 
     x = await make();
     await r2.bucket.put(`v/${x.vid}/HEAD`, "not json");
     ok(kept(await x.sweep(), "unreadable") && (await under(x.vid)).length === 3, "an unreadable HEAD: kept");
     await r2.bucket.put(`v/${x.vid}/HEAD`, "{}");
     ok(kept(await x.sweep(), "unreadable"), "a HEAD without a generation: kept");
+    x = await make();
+    await x.v.testFailGet();
+    ok(kept(await x.sweep(), "unreadable") && await whole(x), "R2 not answering for HEAD: kept, and it works on");
     await r2.bucket.delete(`v/${x.vid}/HEAD`);
     ok(kept(await x.sweep(), "unreadable") && (await under(x.vid)).length === 2, "an owned volume with no HEAD: kept");
   }
@@ -159,14 +172,28 @@ try {
     const cut = async (vid, names, ahead) => {
       for (const k of names) await r2.bucket.put(`v/${vid}/${k}`, k === "HEAD" ? '{"generation":0}' : "x");
       await at(vid).testAhead({ ms: ahead });
-      return at(vid).sweep({ vid, owner: own.owner });
+      return at(vid).sweep({ vid, owner: own.owner, created_ms: Date.now() - DAY });
     };
     const id = (c) => c.repeat(26);
     ok(kept(await cut(id("c"), ["config"], HOUR), "young"), "config an hour ago: kept");
     ok((await cut(id("c"), [], 2 * DAY)).ok?.state === "deleted" && !(await under(id("c"))).length, "two days on: swept");
     ok((await cut(id("d"), ["config", "keys/" + sha("k"), "HEAD"], 2 * DAY)).ok?.state === "deleted" && !(await under(id("d"))).length, "config, key and HEAD without an owner: swept");
     ok(kept(await cut(id("e"), ["config", "data/aa/" + sha("p")], 2 * DAY), "unreadable") && (await under(id("e"))).length === 2, "a pack beside it: unexplained, kept");
-    ok((await cut(id("f"), [], 0)).ok?.state === "deleted", "nothing written at all: nothing to keep");
+    ok((await cut(id("f"), [], HOUR)).ok?.state === "deleted", "a day-old row and nothing written at all: nothing to keep");
+    const create = (vid) => at(vid).create({ ...own, vid, sealed_meta: "m", config: b64("config"), key_commitment: "kc" });
+    ok((await create(id("f"))).error?.status === 409 && !(await under(id("f"))).length, "and that id can't be created any more");
+    const g = at(id("g")), row = { vid: id("g"), owner: own.owner, created_ms: Date.now() };
+    ok(kept(await g.sweep(row), "young") && "ok" in (await create(id("g"))), "a new row whose create hasn't started: kept, and the create works");
+    ok((await g.sweep({ ...row, created_ms: undefined })).error?.status === 400, "no created_ms: refused");
+    // (a create stopped just before HEAD: neither a sweep nor a purge runs under it)
+    const v = at(id("j"));
+    await v.testHold({ name: "create" });
+    const creating = create(id("j"));
+    await v.testReached();
+    ok(kept(await v.sweep({ ...row, vid: id("j"), created_ms: 0 }), "creating"), "a create in progress: the sweep keeps it");
+    ok((await v.purge({ vid: id("j"), owner: own.owner })).ok?.state === "deleting" && (await under(id("j"))).length === 1, "and a purge says call again, deleting nothing yet");
+    await v.testOpen({ name: "create" });
+    ok("ok" in (await creating) && (await v.purge({ vid: id("j"), owner: own.owner })).ok?.state === "deleting" && !(await under(id("j"))).length, "the create finished, the purge called again: gone");
   }
 
   // ---- a sweep and a first commit at once: one or the other
@@ -187,6 +214,16 @@ try {
     ok((await x.v.push({ ...own, base_generation: 0 })).error?.status === 410 && "ok" in (await x.v.head(own)), "while it decides: no new push, reads still answered");
     await x.v.testOpen({ name: "sweep" });
     ok((await deciding).ok?.state === "deleted" && !(await under(x.vid)).length, "the sweep first: the volume goes");
+
+    // the object restarted while a sweep decides: nothing was decided, and the volume takes a commit again
+    x = await make();
+    await x.v.testHold({ name: "sweep" });
+    const lost = x.sweep().then(() => false, () => true);
+    await x.v.testReached();
+    await x.v.testRestart().catch(() => {});
+    ok(await lost, "the sweep is cut off by a restart");
+    x.v = at(x.vid);
+    ok((await (await commit(x)).run()).ok?.generation === 1 && await whole(x, 4), "the volume works on after it");
   }
 
   // ---- R2's word is not taken: a kept object is never reported deleted
@@ -195,6 +232,7 @@ try {
     Object.assign(r2, { mode, keep: "config" });
     const r = await x.sweep();
     ok(r.ok?.state === "deleting" && r.ok.stuck === true && (await under(x.vid)).some((k) => k.endsWith("/HEAD")), `config kept (${mode === "ok" ? "a 200 that says nothing" : mode === "errors" ? "named in <Error>" : "a 503"}): deleting, stuck, HEAD still there: ${JSON.stringify(r)}`);
+    ok(r.ok.status === (mode === "fail" ? 503 : 200), "with R2's status: " + r.ok.status);
     Object.assign(r2, { mode: "ok", keep: null });
     ok((await x.sweep()).ok?.state === "deleted" && !(await under(x.vid)).length, "called again when R2 obeys: deleted");
   }
@@ -206,16 +244,54 @@ try {
     const p = (await x.v.push({ ...own, base_generation: 1 })).ok.push_id;
     await stage(x.vid, p, "half a push");
     ok((await x.purge("acct-b")).error?.status === 403 && await whole(x, 5), "another account: 403, nothing deleted");
-    ok((await x.v.purge({ vid: y.vid, owner: own.owner })).error?.status === 400 && (await at(id26("z")).purge({ vid: id26("z"), owner: own.owner })).error?.status === 404, "another volume's id: 400; no such volume: 404");
+    ok((await x.v.purge({ vid: y.vid, owner: own.owner })).error?.status === 400 && await whole(y), "another volume's id: 400");
+    // (never "deleted" or "missing" while objects are there)
+    await r2.bucket.put(`v/${id26("z")}/config`, "x");
+    const z = at(id26("z")), zp = () => z.purge({ vid: id26("z"), owner: own.owner });
+    await r2.bucket.put(`v/${id26("z")}/snapshots/${sha("s")}`, "x");
+    ok((await zp()).error?.status === 409 && (await under(id26("z"))).length === 2, "objects no account is recorded for, beyond a cut-short create's: refused, kept");
+    await r2.bucket.delete(`v/${id26("z")}/snapshots/${sha("s")}`);
+    await z.testFailGet();
+    ok((await zp()).error?.status === 503 && (await under(id26("z"))).length === 1, "R2 not answering for HEAD: 503, call again");
+    ok((await zp()).ok?.state === "deleting" && !(await under(id26("z"))).length, "a cut-short create's: gone at once, whatever its age");
+    // (a commit under way finishes first; then everything goes)
+    const w = await make(false), wc = await commit(w);
+    await w.v.testHold({ name: "swap" });
+    const committing = wc.run();
+    await w.v.testReached();
+    const purging = w.purge();
+    await Promise.race([purging, new Promise((r) => setTimeout(r, 500))]);
+    ok((await under(w.vid)).length === 5, "a purge asked for during a commit deletes nothing before it ends");
+    await w.v.testOpen({ name: "swap" });
+    ok((await committing).ok?.generation === 1 && (await purging).ok?.state === "deleting" && !(await under(w.vid)).length, "a purge during a commit: the commit finishes, then all of it goes");
     const r = await x.purge();
     ok(r.ok?.state === "deleting" && r.ok.stuck === false && !(await under(x.vid)).length, "everything gone, but an upload URL may still work: not done: " + JSON.stringify(r));
     ok((await x.v.renew({ ...own, push_id: p })).error?.status === 410 && (await x.v.lease({ ...own, push_id: p })).error?.status === 410, "its push is over: no more URLs");
     await stage(x.vid, p, "a late PUT");
     await x.v.testAhead({ ms: 600_000 });
     ok((await x.purge()).ok?.state === "deleting" && !(await under(x.vid)).length, "the late PUT is deleted; still not done at 10 minutes");
-    await x.v.testAhead({ ms: 661_000 });
-    ok((await x.purge()).ok?.state === "deleted", "past the last URL's life: deleted");
+    await x.v.testAhead({ ms: 4_199_000 - 60_000 });
+    ok((await x.purge()).ok?.state === "deleting", "nor an hour later, for a slow PUT begun at the last second");
+    await x.v.testAhead({ ms: 4_201_000 });
+    ok((await x.purge()).ok?.state === "deleted", "past the last URL's life and that hour: deleted");
     ok(await whole(y) && r2.refused.length === 0, "the other volume untouched; no request refused");
+  }
+
+  // ---- the proxied PUT has a deadline: a body that stalls is dropped, and nothing is stored
+  {
+    const cookie = await h.signIn(A), site = { cookie, origin: h.url };
+    const { token } = await (await h.fetchAt(h.url, "/api/cloud/v1/token", { headers: site })).json();
+    const post = async (path, json) => { const body = JSON.stringify(json); return (await h.fetchAt(h.url, "/api/cloud/v1/" + path, { method: "POST", headers: { ...site, authorization: "Bearer " + token, "content-type": "application/json", "content-length": String(body.length) }, body })).json(); };
+    const { vid } = await post("volumes", { sealed_meta: "m", config: b64("config"), key_commitment: "kc" });
+    const { push_id } = await post(`volumes/${vid}/pushes`, { base_generation: 0 });
+    const bytes = Buffer.alloc(1000, 7);
+    const status = await new Promise((resolve, reject) => {
+      const q = request(`${h.url}/api/cloud/v1/volumes/${vid}/pushes/${push_id}/objects/${sha(bytes)}`, { method: "PUT", headers: { ...site, authorization: "Bearer " + token, "content-length": bytes.length } }, (r) => { r.resume(); resolve(r.statusCode); q.destroy(); });
+      q.on("error", reject);
+      q.setTimeout(20_000, () => { resolve("no answer"); q.destroy(); });
+      q.write(bytes.subarray(0, 500)); // (and never the rest)
+    });
+    ok(status === 408 && !(await r2.bucket.list({ prefix: `up/${vid}/` })).objects.length, "half a body, then silence: 408 at the deadline, nothing stored: " + status);
   }
 } finally {
   await h.stop();
@@ -228,7 +304,7 @@ try {
     const ns = await h.mf.getDurableObjectNamespace("SYNC_VOLUME", "sync"), v = ns.get(ns.idFromName("vol:" + V1)), own = { owner: "acct-a", device: "dev" };
     await v.create({ ...own, vid: V1, sealed_meta: "m", config: b64("config"), key_commitment: "kc" });
     await v.testAhead({ ms: 3 * DAY });
-    const s = await v.sweep({ vid: V1, owner: own.owner }), p = await v.purge({ vid: V1, owner: own.owner });
+    const s = await v.sweep({ vid: V1, owner: own.owner, created_ms: 0 }), p = await v.purge({ vid: V1, owner: own.owner });
     ok([s, p].every((r) => r.error?.status === 503 && /R2_ACCOUNT_ID/.test(r.error.message)) && "ok" in (await v.push({ ...own, base_generation: 0 })), "sweep and purge: 503 naming R2_ACCOUNT_ID, and the volume works on");
   } finally {
     await h.stop();
