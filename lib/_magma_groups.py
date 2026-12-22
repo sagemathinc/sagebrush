@@ -333,11 +333,23 @@ def collected(items, kind, comp):
 
 
 def universe(s):
-    """The permutation group the collection s is over, declared or its elements'; None when it is over none."""
+    """The permutation group the collection s is over, declared or its elements'; None when it is over none.  One
+    made without a universe is given its elements' here, for good: found from all of them, never the first alone,
+    since the others are taken for elements of it from then on (into)."""
     U = getattr(s, "universe", None)
     if U is None:
         x = _m._first_defined(s) if isinstance(s, MSeq) else s.items[0] if isinstance(s, MSet) and s.items else None
-        return x.G if isinstance(x, _MPerm) else None
+        if not isinstance(x, _MPerm):
+            return None
+        items = s if isinstance(s, MSeq) else s.items
+        U = x.G
+        for y in items:
+            if y is not _m._UNDEF and (not isinstance(y, _MPerm) or y.G is not U):
+                y, U = collected(list(items), "seq" if isinstance(s, MSeq) else s.kind, False)
+                items[:] = y
+                break
+        s.universe = U
+        return U
     return U if _m._is_perm_group(U) else None
 
 
