@@ -119,10 +119,13 @@ test("ours (not strict): marimo's analysis, plus the reads of a name's previous 
   // (a handler may run after any part of the try's body: what the body deletes is unbound there, rebound or not)
   assert.deepEqual(refs("class C:\n    x = 1\n    try:\n        del x\n        f()\n        x = 2\n    except ValueError: del x\n    except TypeError: result = x"), ["TypeError", "ValueError", "f", "x"]);
   assert.deepEqual(refs("class C:\n    x = 1\n    try:\n        del x\n        x = 2\n    except E: pass\n    else: result = x"), ["E"]);
-  // (after the try, a body that completes has bound them again: a `_` name stays the class's, PR #10110's review)
+  // (after the try, a body that completes has bound them again, a handler not surely: a `_` name is looked up as Python
+  // does, in the class's namespace, else the cell's own, #15415)
+  const either = (n: any) => [n._type, n.test.left.value, n.test.ops[0]._type, n.test.comparators[0].func.id, n.body.id, n.orelse.id];
+  const eitherX = ["IfExp", "_x", "In", "locals", "_x", "_cell_c_x"];
   const tt = parse("_x = 10\nclass C:\n    _x = 1\n    try:\n        del _x\n        _x = 2\n    except ValueError:\n        pass\n    result = _x", "exec");
   mangleLocals(tt, "c");
-  assert.equal(tt.body[1].body[2].value.id, "_x");
+  assert.deepEqual(either(tt.body[1].body[2].value), eitherX);
   // (a `:=` in a method's default maybe binds the class's name)
   assert.deepEqual(refs("class C:\n    def method(self, p=True or (x := 1)): pass\n    if flag: del x\n    else: result = x"), ["flag", "x"]);
   // (`except*`'s handlers may all run, in turn; the else still excludes them)
@@ -132,10 +135,73 @@ test("ours (not strict): marimo's analysis, plus the reads of a name's previous 
   assert.deepEqual([...analyzeCell("class C:\n    x = 1\n    try:\n        del x\n        f()\n        x = 2\n    except ValueError: del x").deleted], []);
   assert.deepEqual([...analyzeCell("class C:\n    try: del x\n    except NameError: result = x").deleted], []);
   assert.deepEqual([...analyzeCell("class C:\n    global x\n    del x").deleted], ["x"]);
-  // (a `_` name the class may not have bound is the cell's, renamed)
+  // (a `_` name the class may not have bound: either)
   const t = parse("_x = 10\nclass C:\n    if flag: _x = 1\n    if flag: del _x\n    else: result = _x", "exec");
   mangleLocals(t, "c");
-  assert.equal(t.body[1].body[1].orelse[0].value.id, "_cell_c_x");
+  assert.deepEqual(either(t.body[1].body[1].orelse[0].value), eitherX);
+  // (a name the class surely bound is its own, one it surely didn't the cell's; an unconditional `:=` binds, #15415)
+  const priv = (code: string) => {
+    const tree = parse(code, "exec");
+    mangleLocals(tree, "c");
+    const body = tree.body[tree.body.length - 1].body;
+    const last = body[body.length - 1];
+    return (last._type === "If" ? last.orelse[0] : last).value;
+  };
+  assert.equal(priv("class C:\n    def m(self, p=(_x := 1)): pass\n    if flag: del _x\n    else: result = _x").id, "_x");
+  assert.equal(priv("class C:\n    _x = 1\n    del _x\n    result = _x").id, "_cell_c_x");
+  assert.deepEqual(either(priv("class C:\n    if flag: _x = 1\n    result = _x")), eitherX);
+  // (a cell that binds `locals`: the class's)
+  assert.equal(priv("def f(locals): pass\nclass C:\n    if flag: _x = 1\n    result = _x").id, "_x");
+  // (a class in a function: never the function's x, which it doesn't see)
+  assert.deepEqual(refs("def f():\n    class C:\n        if flag: x = 1\n        r = x\n    x = 5\n    return C.r"), ["flag", "x"]);
+  assert.deepEqual(refs("def f():\n    class C:\n        r = x\n    x = 5\n    return C.r"), []);
+  // (a method reads the cell's, not the class's)
+  assert.equal(priv("class C:\n    _x = 1\n    f = lambda: _x").body.id, "_cell_c_x");
+  // (what the body may not have bound, or may have deleted, is the module's too: #17023, #15413, #15414)
+  for (const [body, want] of [
+    ["if flag: x = 1\nr = x", ["flag", "x"]],
+    ["if flag: x = 1\nelse: x = 2\nr = x", ["flag"]],
+    ["if flag: x = 1\nelse: raise E\nr = x", ["E", "flag"]],
+    ["flag and (x := 1)\nr = x", ["flag", "x"]],
+    ["(x := 1) and flag\nr = x", ["flag"]],
+    ["y = flag and (x := 1) and x", ["flag"]],
+    ["(x := 1) if flag else (x := 2)\nr = x", ["flag"]],
+    ["(x := 1) if flag else 0\nr = x", ["flag", "x"]],
+    ["0 < flag < (x := 1)\nr = x", ["flag", "x"]],
+    ["assert flag, (x := 1)\nr = x", ["flag", "x"]],
+    ["def m(self, p=flag and (x := 1)): pass\nr = x", ["flag", "x"]],
+    ["x = 1\ntry:\n    del x\n    x = 2\n    raise V\nexcept V: del x\nr = x", ["V", "x"]],
+    ["x = 1\ntry:\n    del x\n    x = f()\nexcept V: pass\nr = x", ["V", "f", "x"]],
+    ["try: x = f()\nexcept V: x = 0\nr = x", ["V", "f"]],
+    ["try: x = f()\nexcept V: raise\nr = x", ["V", "f"]],
+    ["try: x = f()\nexcept V: pass\nr = x", ["V", "f", "x"]],
+    ["try: x = f()\nfinally: r = x", ["f", "x"]],
+    ["try: x = f()\nfinally: pass\nr = x", ["f"]],
+    ["try: f()\nfinally: x = 1\nr = x", ["f"]],
+    ["x = 1\ntry: f()\nexcept V as x: pass\nr = x", ["V", "f", "x"]],
+    ["try: f()\nexcept V as x: r = x", ["V", "f"]],
+    ["try: f()\nexcept x as x: r = x", ["f", "x"]],
+    ["try: f()\nexcept V as x:\n    del x\n    r = x", ["V", "f", "x"]],
+    ["x = 1\ntry:\n    try:\n        del x\n        f()\n        x = 2\n    finally: pass\nfinally: r = x", ["f", "x"]],
+    ["for i in s: x = i\nr = x", ["s", "x"]],
+    ["for x in x: pass", ["x"]],
+    ["for x in s: r = x", ["s"]],
+    ["x = 1\nfor i in s:\n    r = x\n    del x\n    x = i", ["s", "x"]],
+    ["x = 1\nfor i in s:\n    if i: continue\n    x = 2\nr = x", ["s"]],
+    ["while (x := f()): pass\nr = x", ["f"]],
+    ["with s: x = f()\nr = x", ["f", "s", "x"]],
+    ["with s as x: pass\nr = x", ["s"]],
+    ["match v:\n    case [x]: pass\nr = x", ["v", "x"]],
+    ["match v:\n    case [x]: r = x", ["v"]],
+    ["match v:\n    case [x]: pass\n    case x: pass\nr = x", ["v"]],
+    ["match v:\n    case [x]: pass\n    case _: r = x", ["v", "x"]],
+  ] as [string, string[]][])
+    assert.deepEqual(refs("class C:\n" + body.replace(/^/gm, "    ")), want, body);
+  // (and a class's body of many ifs stays linear)
+  const manyIn = "class C:\n" + Array.from({ length: 20000 }, (_, i) => `    v${i} = 1\n    if flag: v${i} = 2\n`).join("");
+  const t1 = Date.now();
+  assert.deepEqual(sorted(analyzeCell(manyIn).refs), ["flag"]);
+  assert.ok(Date.now() - t1 < 8000, `${Date.now() - t1} ms`);
   // (the arms are followed only in a class's body: a cell of many ifs stays linear)
   const many = Array.from({ length: 30000 }, (_, i) => `v${i} = 1\nif flag: pass\n`).join("");
   const t0 = Date.now();
