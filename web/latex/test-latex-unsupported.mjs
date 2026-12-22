@@ -44,12 +44,32 @@ check(NAMES.COMMANDS.has("c" + "up") && NAMES.COMMANDS.has("usepackage") && NAME
   check(html.includes("[psmatrix (pst-node): not drawn by the preview]") && html.includes("[tikzcd (tikz-cd): not drawn by the preview]") && !html.includes("katex-error") && !html.includes("psset"),
     "in \\[...\\], a placeholder naming the environment and its package, not KaTeX's red source", html.slice(0, 400));
   // (a TikZ picture inside math (an equation's, a gather*'s, \[...\]): a mark where it stands and check's not-rendered
-  //  problem, one per picture, the rest of the formula drawn; never silent, never its \draw as an unknown command)
+  //  problem, one per picture, at the picture's own line, the rest of the formula drawn; never silent, never its \draw
+  //  as an unknown command; its contents still read for what they do elsewhere (Codex round 1 on #22056))
   {
     const t = render(doc("\\usepackage{tikz}\n", "\\[ \\begin{tikzpicture} \\draw (0,0) -- (1,1); \\node at (0,0) {A}; \\end{tikzpicture} \\]\n\\begin{gather*} x = \\begin{tikzpicture} \\draw (0,0) -- (1,0); \\end{tikzpicture} + y \\end{gather*}\nText."));
     const k = kinds(t.problems);
     check(k.filter((x) => x === "not-rendered:tikzpicture inside math").length === 2 && !k.some((x) => /^mathcommand:(draw|node)$/.test(x)), "a tikzpicture in math: one not-rendered problem each, no \\draw or \\node as unknown math", k);
-    check(t.html.split("[tikzpicture]").length >= 3 && !t.html.includes("katex-error") && /x.*\+.*y/s.test(t.html.replace(/<[^>]+>/g, "")), "a tikzpicture in math: marked where it stands, the formula around it drawn", t.html.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").slice(0, 200));
+    // (each formula's visible mark, in KaTeX's drawing, not its MathML copy or TeX annotation)
+    const vis = t.html.split('class="katex-html"').slice(1).map((h) => h.split('class="katex-mathml"')[0]);
+    check(vis.length === 2 && vis.every((h) => h.includes("[tikzpicture]")) && !t.html.includes("katex-error") && /x.*\+.*y/s.test(vis[1].replace(/<[^>]+>/g, "")), "a tikzpicture in math: each formula's own visible mark, the formula around it drawn", vis.map((h) => h.replace(/<[^>]+>/g, "").slice(0, 60)));
+    // (a \label, a \cite and a nested picture inside one: the label's number, the citation and the inner picture's own warning)
+    const u = render(doc("\\usepackage{tikz}\n", "\\begin{equation}x=\\begin{tikzpicture}\\node {A\\label{eq}};\\end{tikzpicture}+y\\end{equation} See \\ref{eq}.\n\\[1+\\begin{tikzpicture}\\node {\\cite{a}\\begin{tikzpicture}\\node {B};\\end{tikzpicture}};\\end{tikzpicture}+3\\] See \\cite{b}.\n\\begin{thebibliography}{9}\\bibitem{a} Alpha.\\bibitem{b} Beta.\\end{thebibliography}"));
+    const ut = u.html.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ");
+    check(/See 1\s*\./.test(ut) && !/\?\?/.test(ut), "a \\label inside a picture in an equation: \\ref gives the equation's number", ut.slice(0, 160));
+    check(/See \[\s*2\s*\]/.test(ut) && /Alpha/.test(ut) && /Beta/.test(ut), "a \\cite inside a picture in math: cited, numbered first, kept in the list", ut.slice(-160));
+    check(kinds(u.problems).filter((x) => x === "not-rendered:tikzpicture inside math").length === 3, "a picture nested in a picture in math: its own warning", kinds(u.problems));
+    // (a \cite inside a picture in math with BibTeX's list: test-latex-cli.mjs, where the CLI runs BibTeX)
+    // (a SageTeX item in a picture in math: still an item, and a later one not blocked by it)
+    const sg = new Engine({}).update(doc("\\usepackage{tikz}\\usepackage{sagetex}\n", "\\[\\begin{tikzpicture}\\node {\\sage{1+2}};\\end{tikzpicture}\\] After \\sage{2+3}."), {});
+    check(sg.sageItems.length === 2 && sg.sageItems.every((it) => !it.err), "a \\sage inside a picture in math: both items runnable", sg.sageItems.map((it) => [it.code, it.err]));
+    // (the warning at the picture's own line: an \input file's, with its name; an align* row's, not the formula's opening)
+    const files = new Map([["/p/pic.tex", "\\begin{tikzpicture}\\draw (0,0)--(1,1);\\end{tikzpicture}\n"]]);
+    const resolve = (n) => (files.has("/p/" + n) ? { key: "/p/" + n } : files.has("/p/" + n + ".tex") ? { key: "/p/" + n + ".tex" } : { why: "not found" });
+    const lsrc = "\\documentclass{article}\n\\usepackage{tikz}\n\\begin{document}\nText.\n\\[\nx=\\input{pic}\n+y\n\\]\n\\begin{align*}\na&=1\\\\\nb&=\\begin{tikzpicture}\\draw (0,0)--(1,0);\\end{tikzpicture}\n\\end{align*}\n\\end{document}\n";
+    const lr = new Engine({}).update(lsrc, { inputs: { files, resolve, jobname: "main" } });
+    const nr = lr.problems.filter((p) => p.kind === "not-rendered");
+    check(nr.length === 2 && /pic/.test(String(nr[0].file)) && nr[1].at === lsrc.indexOf("b&=") && !nr[1].file, "the warning at the picture: in pic.tex (named), and at the align* row's line, not the formula's opening", nr);
   }
   const res = checkResult("cd.tex", doc(pre, "x"), { outcome: "ok", beamer: false, problems: problems.filter((p) => !p.kind.startsWith("not-")), frames: [], sage: [] }, []);
   check(JSON.stringify(res.problems.map((p) => [p.line, p.severity, p.message])) === JSON.stringify([

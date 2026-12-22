@@ -747,6 +747,12 @@ $\sage{1/0}$ then $\sage{2+2}$.
   const rcite = await run(dir, "render", "cites.tex", "-o", "cites.html");
   const hc = existsSync(join(dir, "cites.html")) ? readFileSync(join(dir, "cites.html"), "utf8").replace(/<[^>]+>/g, "").replace(/\s+/g, " ") : "";
   check("render-cite-in-macro", rcite.code === 0 && /See \[1\]\./.test(hc) && /Bob Writer/.test(hc) && !/Ann Other/.test(hc), { code: rcite.code, err: rcite.err.slice(0, 300), h: hc.slice(0, 300) });
+  // (a \cite inside a TikZ picture in math (Codex round 1 on #22056): cited, so BibTeX's list keeps its entry; plain's
+  //  order is by author, so the later \cite{other} is [1] and tr's entry [2]; without the fix, tr's entry is missing)
+  writeFileSync(join(dir, "picite.tex"), "\\documentclass{article}\n\\usepackage{tikz}\n\\begin{document}\n\\[\\begin{tikzpicture}\\node {\\cite{tr}};\\end{tikzpicture}\\]\nSee \\cite{other}.\n\\bibliographystyle{plain}\n\\bibliography{refs}\n\\end{document}\n");
+  const rpc = await run(dir, "render", "picite.tex", "-o", "picite.html");
+  const hpc = existsSync(join(dir, "picite.html")) ? readFileSync(join(dir, "picite.html"), "utf8").replace(/<[^>]+>/g, "").replace(/\s+/g, " ") : "";
+  check("render-cite-in-tikz-in-math", rpc.code === 0 && /See \[1\]\./.test(hpc) && /Bob Writer/.test(hpc) && /Ann Other/.test(hpc), { code: rpc.code, err: rpc.err.slice(0, 300), h: hpc.slice(-300) });
   rmSync(dir, { recursive: true, force: true });
 }
 const bad = results.filter(([, ok]) => !ok);
