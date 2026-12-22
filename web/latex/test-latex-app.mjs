@@ -6,7 +6,8 @@
 // doesn't offer is said, not done: Share disabled with its reason, no Agent; Run (its button, then Shift+Enter) runs the
 // SageTeX item in the app's interpreter (#1540: its engine, here the page's own worker, as where the engine doesn't
 // start, this bridge having none), \sage{1+1} shown as 2; the banner's article on sagebrush.space. Then as the phone apps have it (no
-// __SB_DESKTOP_APP__): no LaTeX document under New, and the same .tex's ?tex= link says the editor isn't on here.
+// __SB_DESKTOP_APP__): the editor is on there too (no host list: William, Nov 2 and Dec 17 2026), LaTeX document under
+// New, and the same .tex's ?tex= link opens it.
 //   bun web/build.ts && node app/build-frontend.mjs && bun web/latex/test-latex-app.mjs
 import { spawn } from "node:child_process";
 import { mkdtempSync, rmSync, existsSync } from "node:fs";
@@ -101,11 +102,12 @@ try {
   await send("Page.addScriptToEvaluateOnNewDocument", { source: TAURI });
   await send("Page.navigate", { url: base });
   check(!!(await started()), "phone: the app's page started");
+  // (the editor is on everywhere a build has it, the phone apps included: William, Nov 2 and Dec 17 2026)
   const phoneItem = await evaluate(latexItem);
-  check(phoneItem === "none" || phoneItem === "hidden", `phone: no LaTeX document under New (${phoneItem})`);
+  check(phoneItem === "shown", `phone: LaTeX document is under New (${phoneItem})`);
   await send("Page.navigate", { url: texUrl });
-  const off = await until(`/The LaTeX editor isn't enabled here/.test(document.body.textContent) && !document.querySelector(".tex-src")`, 30000);
-  check(!!off, "phone: the .tex's link says the editor isn't on here, and no editor opens");
+  const on = await until(`!!document.querySelector(".tex-src")`, 30000);
+  check(!!on, "phone: the .tex's link opens the editor");
   ws.close();
 } finally {
   try { if (chrome?.pid) process.kill(-chrome.pid, "SIGKILL"); } catch {}

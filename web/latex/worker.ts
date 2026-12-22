@@ -7,11 +7,12 @@
 //   pos: per group, the source offset where it begins (-1: none known), for keeping source and preview in sync.
 // KaTeX's renderToString and layout tree come from the site's shared sagebrush-math.js, imported once (no copy of KaTeX here).
 import "./engine/shim.mjs";
-import { Engine, withBeamer, withPythontex, installPythontex, once, declaresBeamer } from "./engine/pipeline.mjs";
-import { setKatex, installBeamer } from "./engine/render.mjs";
+import { Engine, withChunks, installPythontex, once, declaresBeamer, declaresFigures } from "./engine/pipeline.mjs";
+import { setKatex, installBeamer, installFigures } from "./engine/render.mjs";
 import { previewResult } from "./preview-result";
 import { WRAPPER_VERSION } from "./engine/sagetex.mjs";
 import { engineInputs, inputsVersion, renderInputs, type Known } from "./inputs";
+import { needsNames, unclassified } from "./engine/packages.mjs";
 
 
 let eng: any = null;
@@ -21,11 +22,19 @@ const ready = import(/* @vite-ignore */ new URL("sagebrush-math.js", self.locati
 // (beamer's code, engine/beamer.mjs: a chunk of its own beside this worker (same origin, the same dist/ as the worker
 //  itself), fetched once, when a render first says it needs it; a failed fetch stays failed until a reload)
 const loadBeamer = once(() => import(/* @vite-ignore */ new URL("sagebrush-latex-beamer.js", self.location.href).href).then(installBeamer));
+// (TikZ's drawing, engine/figures.mjs: a chunk of its own too, fetched with KaTeX's when the text has a tikzpicture, else
+//  when a render first meets one (needFigures); a failed fetch stays failed until a reload)
+const loadFigures = once(() => import(/* @vite-ignore */ new URL("sagebrush-latex-figures.js", self.location.href).href).then(installFigures));
 // (PythonTeX's results pass, engine/pythontex.mjs: a chunk of its own too, fetched only when a document has a PythonTeX
 //  result to read back (the update's needPy); then the same text rendered again, not expanded again)
 // (a .bib's reading, bib.ts: a chunk of its own too, fetched when a document has a .bib read (and no .bbl): inputs.ts
 //  makes the .bbl from it; a failed fetch leaves the placeholder, as with no .bib)
 const loadBib = once(() => import(/* @vite-ignore */ new URL("sagebrush-latex-bib.js", self.location.href).href).then((m: any) => m.bblFor));
+// (the names of TeX Live's packages and LaTeX's commands, tex-names.ts: a chunk of its own, fetched when a render has a
+//  package the preview doesn't list or a command it doesn't know, and classify.mjs that uses them (names.ts); a failed
+//  fetch says the package as unsupported and the command as before)
+let names: any = null;
+const loadNames = once(() => import(/* @vite-ignore */ new URL("sagebrush-latex-names.js", self.location.href).href).then((m: any) => (names = m)));
 const loadPythontex = once(() => import(/* @vite-ignore */ new URL("sagebrush-latex-pythontex.js", self.location.href).href).then(installPythontex));
 
 self.onmessage = async (e: MessageEvent) => {
@@ -34,7 +43,8 @@ self.onmessage = async (e: MessageEvent) => {
   try {
     // (a document that declares beamer: its chunk fetched with KaTeX's, before the first render, so that render is the
     //  only one; a failed fetch is withBeamer's below, the notice)
-    await Promise.all([ready, declaresBeamer(String(m.text ?? "")) && loadBeamer().catch(() => {})]);
+    const t0 = String(m.text ?? "");
+    await Promise.all([ready, declaresBeamer(t0) && loadBeamer().catch(() => {}), declaresFigures(t0) && loadFigures().catch(() => {})]);
     // (saved results only of this wrapper: sagetex.mjs's WRAPPER_VERSION is part of every item's key too)
     const sage = m.sage && m.sage.wrapper === WRAPPER_VERSION && Array.isArray(m.sage.saved) ? { saved: m.sage.saved.slice(0, 1000) } : undefined;
     // (run: the page can run the code (its Run button), so a code item not run yet says how: sagetex.mjs RUN_HINT)
@@ -52,10 +62,24 @@ self.onmessage = async (e: MessageEvent) => {
       const got = renderInputs((cited) => engineInputs(inputs!.docPath, inputs!.known, false, text, makeBbl, cited), (x) => { const o = optsOf(x); const res = eng!.update(text, { cold: !!m.cold, ...o }); opts = o; return res; });
       r = got.r;
     } else r = eng.update(text, { cold: !!m.cold });
-    // (rendered again with beamer's code: the same text, so not expanded again)
-    r = await withBeamer(r, loadBeamer, () => eng.update(text, opts));
-    if (r.needPy) r = await withPythontex(r, loadPythontex, () => eng.update(text, opts));
-    (self as any).postMessage(Object.assign(echo, previewResult(r, text)));
+    // (beamer's, PythonTeX's and the figures' chunks, as the result needs them, in pipeline.mjs's order; the same text
+    //  rendered again after each, not expanded again)
+    r = await withChunks(r, { beamer: loadBeamer, pythontex: loadPythontex, figures: loadFigures }, () => eng.update(text, opts));
+    // (the problems made exact with the names; the first time they are needed, the reply doesn't wait for their chunk: it
+    //  goes now with the problems as far as known (unclassified), and a check-only reply for the same request follows
+    //  once the chunk came, which the editor takes if the source is still the same)
+    let later: any[] | null = null;
+    if (needsNames(r.problems || [])) {
+      if (names) r.problems = names.classify(r.problems, names);
+      else { later = r.problems; r.problems = unclassified(r.problems); }
+    } else r.problems = unclassified(r.problems || []);   // (a harmless package's note, for the names only: never said)
+    const reply = previewResult(r, text);
+    (self as any).postMessage(Object.assign(echo, reply));
+    // (the check-only reply: the classified problems, then previewResult's own (a too-large piece, the cut) after them)
+    if (later) {
+      const raw = later, own = reply.check.problems.slice(r.problems.length);
+      loadNames().then((m: any) => (self as any).postMessage({ doc: echo.doc, rev: echo.rev, ok: true, checkOnly: true, check: { ...reply.check, problems: m.classify(raw, m).concat(own) } })).catch(() => {});
+    }
   } catch (err: any) {
     eng = null;
     (self as any).postMessage(Object.assign(echo, { ok: false, error: String((err && err.message) || err).slice(0, 300) }));

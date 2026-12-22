@@ -14,6 +14,7 @@ import math
 from . import collate, factors, fmt, frames, lists, mem
 from .packages import preflight_library, search
 from .factors import as_vector, cut, droplevels, factor, is_factor_, is_ordered, levels, nlevels, ordered
+from .gl import gl
 from .frames import data_frame, dim_, dimnames_, dollar_assign, head, ncol, nrow, tail
 from .lists import double_bracket, is_list, list_, unlist_
 from .access import (option_refused, as_character, as_complex, as_double, as_integer, as_logical, character_, complex_, dollar,
@@ -1119,6 +1120,10 @@ def print_value(sess, v, digits=None, width=None, max_print=None, gap=1, quote=T
         with mem.reserve(0, "character", (strings, "character"), extra_bytes=extra):
             frames.print_df(v, sess.write_out, opts, omitted)
         return
+    if isinstance(v, RList) and v.attrs and "class" in v.attrs and "warnings" in v.attrs["class"].data:
+        from .warnings import print_warnings
+        print_warnings(sess, v)
+        return
     if isinstance(v, RList) and v.attrs and "class" in v.attrs and "lm" in v.attrs["class"].data:
         from .lm import print_lm
         print_lm(sess, v, digits)
@@ -1549,6 +1554,11 @@ def _preflight_raw(call, plan):
     raise NotSupported("raw vectors")
 
 
+def _preflight_warning(call, plan):
+    if "domain" in plan:
+        raise NotSupported("warning(domain =)")
+
+
 def _preflight_options(call, plan):
     # (the option a call names decides its refusal, so it comes before any value is evaluated)
     if not call.args:
@@ -1573,11 +1583,30 @@ def _preflight_plot(call, plan):
     match(call, PLOT_GENERIC, "plot")
 
 
-PREFLIGHT = {"cat": _preflight_cat, "print": _preflight_print}
+def _preflight_connection(call, plan):
+    # Refuse unsupported options before evaluating the path or any other argument.
+    from .conns import preflight
+    preflight(call, plan)
+
+
+def _refuse_connection(call, plan):
+    # gate: URL, process and compressed connections refused before evaluating any arguments
+    raise NotSupported(call.fn.name + "()")
+
+
+def _unsupported_connection(sess, call, args):
+    _refuse_connection(call, None)
+
+
+PREFLIGHT = {"cat": _preflight_cat, "print": _preflight_print, "scan": _preflight_connection}
+PREFLIGHT["file"] = _preflight_connection
+PREFLIGHT["readLines"] = _preflight_connection
+PREFLIGHT["writeLines"] = _preflight_connection
 PREFLIGHT["plot"] = _preflight_plot
 PREFLIGHT["raw"] = _preflight_raw
 PREFLIGHT["as.raw"] = _preflight_raw
 PREFLIGHT["options"] = _preflight_options
+PREFLIGHT["warning"] = _preflight_warning
 
 
 def _preflight_index(call, plan):
@@ -1660,8 +1689,18 @@ def _lazy(module, name):
             from .readcsv import ENTRIES
         elif module == "withdata":
             from .withdata import ENTRIES
+        elif module == "setnames":
+            from .setnames import ENTRIES
+        elif module == "subset":
+            from .subset import ENTRIES
         elif module == "rowcol":
             from .rowcol import ENTRIES
+        elif module == "messages":
+            from .messages import ENTRIES
+        elif module == "tries":
+            from .tries import ENTRIES
+        elif module == "assertions":
+            from .assertions import ENTRIES
         elif module == "mathfn":
             from .mathfn import ENTRIES
         elif module == "equal":
@@ -1670,12 +1709,22 @@ def _lazy(module, name):
             from .workspace import ENTRIES
         elif module == "lm":
             from .lm import ENTRIES
+        elif module == "warnings":
+            from .warnings import ENTRIES
+        elif module == "specfn":
+            from .specfn import ENTRIES
         elif module == "binfn":
             from .binfn import ENTRIES
         elif module == "library":
             from .library import ENTRIES
         elif module == "sysenv":
             from .sysenv import ENTRIES
+        elif module == "conns":
+            from .conns import ENTRIES
+        elif module == "paths":
+            from .paths import ENTRIES
+        elif module == "searchpath":
+            from .searchpath import ENTRIES
         elif module == "envs":
             from .envs import ENTRIES
         elif module == "helpstub":
@@ -1690,6 +1739,9 @@ def _lazy(module, name):
     return run
 
 
+warning_ = _lazy("warnings", "warning")
+warnings_ = _lazy("warnings", "warnings")
+suppress_warnings_ = _lazy("warnings", "suppressWarnings")
 apply_ = _lazy("apply", "apply")
 lapply_ = _lazy("apply", "lapply")
 sapply_ = _lazy("apply", "sapply")
@@ -1725,6 +1777,16 @@ aggregate_ = _lazy("aggregate", "aggregate")
 # (first-hour fh-053: withdata.py, loaded at the first call)
 with_ = _lazy("withdata", "with")
 transform_ = _lazy("withdata", "transform")
+# (messages.py, loaded at the first call: message)
+message_ = _lazy("messages", "message")
+# (tries.py, loaded at the first call: try)
+try_ = _lazy("tries", "try")
+# (setNames(): setnames.py, loaded at the first call)
+set_names_ = _lazy("setnames", "setNames")
+# (subset(): subset.py, loaded at the first call)
+subset_ = _lazy("subset", "subset")
+# (assertions.py, loaded at the first call: stopifnot)
+stopifnot_ = _lazy("assertions", "stopifnot")
 # (rowcol.py, loaded at the first call: colSums and the rest, colnames and rownames)
 col_sums_ = _lazy("rowcol", "colSums")
 col_means_ = _lazy("rowcol", "colMeans")
@@ -1766,6 +1828,22 @@ units_ = _lazy("dates", "units")
 sys_date_ = _lazy("dates", "Sys.Date")
 sys_time_ = _lazy("dates", "Sys.time")
 sysenv_Sys_getenv = _lazy("sysenv", "Sys.getenv")
+# (R-80 family #9: read-only files, text connections and the console, conns.py)
+conns_file = _lazy("conns", "file")
+conns_file_exists = _lazy("conns", "file.exists")
+conns_textConnection = _lazy("conns", "textConnection")
+conns_readLines = _lazy("conns", "readLines")
+conns_writeLines = _lazy("conns", "writeLines")
+conns_close = _lazy("conns", "close")
+conns_stdout = _lazy("conns", "stdout")
+conns_stderr = _lazy("conns", "stderr")
+conns_scan = _lazy("conns", "scan")
+# (R-80 family #9's first slice: paths, no file touched, paths.py)
+paths_tempfile = _lazy("paths", "tempfile")
+paths_tempdir = _lazy("paths", "tempdir")
+paths_basename = _lazy("paths", "basename")
+paths_dirname = _lazy("paths", "dirname")
+paths_path_expand = _lazy("paths", "path.expand")
 sysenv_Sys_setenv = _lazy("sysenv", "Sys.setenv")
 sysenv_Sys_unsetenv = _lazy("sysenv", "Sys.unsetenv")
 sysenv_R_Version = _lazy("sysenv", "R.Version")
@@ -1860,6 +1938,7 @@ signif_ = _lazy("mathfn", "signif")
 isTRUE_ = _lazy("equal", "isTRUE")
 isFALSE_ = _lazy("equal", "isFALSE")
 all_equal_ = _lazy("equal", "all.equal")
+identical_ = _lazy("equal", "identical")
 ls_ = _lazy("workspace", "ls")
 rm_ = _lazy("workspace", "rm")
 exists_ = _lazy("workspace", "exists")
@@ -2009,6 +2088,7 @@ FORMALS = {
     "is.factor": Closure("x", required=("x",)),
     "is.ordered": Closure("x", required=("x",)),
     "droplevels": Closure("x", DOTS, required=("x",)),
+    "gl": Closure("n", "k", "length", "labels", "ordered", required=("n", "k")),
     "as.vector": Closure("x", "mode", required=("x",)),
     "cut": Closure("x", "breaks", "labels", "include.lowest", "right", "dig.lab", "ordered_result", DOTS,
                    required=("x",)),
@@ -2032,6 +2112,9 @@ FORMALS = {
     "proportions": Closure("x", "margin", required=("x",)),
     "matrix": Closure("data", "nrow", "ncol", "byrow", "dimnames"),
     "t": Closure("x", required=("x",)),
+    "message": Closure(DOTS, "domain", "appendLF"),
+    "try": Closure("expr", "silent", "outFile"),
+    "stopifnot": Closure(DOTS, "exprs", "exprObject", "local"),
     "colSums": Closure("x", "na.rm", "dims", required=("x",)),
     "colMeans": Closure("x", "na.rm", "dims", required=("x",)),
     "rowSums": Closure("x", "na.rm", "dims", required=("x",)),
@@ -2055,6 +2138,8 @@ FORMALS = {
     "read.csv": Closure("file", "header", "sep", "quote", "dec", "fill", "comment.char", DOTS),
     "with": Closure("data", DOTS, required=("data",)),
     "transform": Closure("_data", DOTS, required=("_data",)),
+    "setNames": Closure("object", "nm", required=("nm",)),
+    "subset": Closure("x", DOTS, required=("x",)),
     "median": Closure("x", "na.rm", DOTS, required=("x",)),
     "quantile": Closure("x", "probs", "na.rm", "names", "type", "digits", "fuzz", DOTS, required=("x",)),
     "pretty": Closure("x", "n", "min.n", "shrink.sml", "high.u.bias", "u5.bias", "eps.correct", "f.min", DOTS,
@@ -2127,6 +2212,8 @@ FORMALS["Re"] = Primitive("z")
 FORMALS["isTRUE"] = Closure("x", required=("x",))
 FORMALS["isFALSE"] = Closure("x", required=("x",))
 FORMALS["all.equal"] = Closure("target", "current", DOTS, required=("target",))
+FORMALS["identical"] = Closure("x", "y", "num.eq", "single.NA", "attrib.as.set", "ignore.bytecode", "ignore.environment",
+                               "ignore.srcref", "extptr.as.ref")
 FORMALS["ls"] = Closure("name", "pos", "envir", "all.names", "pattern", "sorted")
 FORMALS["rm"] = Closure(DOTS, "list", "pos", "envir", "inherits")
 FORMALS["exists"] = Closure("x", "where", "envir", "frame", "mode", "inherits", required=("x",))
@@ -2208,9 +2295,20 @@ BUILTINS["is.integer"] = is_integer
 BUILTINS["is.double"] = is_double
 BUILTINS["is.complex"] = is_complex
 BUILTINS["Re"] = Re_
+# (plan80 family 2: Mod, Arg and Conj, cplx.py)
+Mod_ = _lazy("cplx", "Mod")
+Arg_ = _lazy("cplx", "Arg")
+Conj_ = _lazy("cplx", "Conj")
+BUILTINS["Mod"] = Mod_
+BUILTINS["Arg"] = Arg_
+BUILTINS["Conj"] = Conj_
+FORMALS["Mod"] = Primitive("z")
+FORMALS["Arg"] = Primitive("z")
+FORMALS["Conj"] = Primitive("z")
 BUILTINS["isTRUE"] = isTRUE_
 BUILTINS["isFALSE"] = isFALSE_
 BUILTINS["all.equal"] = all_equal_
+BUILTINS["identical"] = identical_
 BUILTINS["ls"] = ls_
 BUILTINS["rm"] = rm_
 BUILTINS["exists"] = exists_
@@ -2243,6 +2341,14 @@ BUILTINS["library"] = library_
 BUILTINS["data"] = data_
 BUILTINS["require"] = require_
 BUILTINS["search"] = search
+# (attach() and detach() of a data frame, list or environment: searchpath.py; their arguments read unevaluated, as
+# attach's name is what = as written and detach(d) names d)
+attach_ = _lazy("searchpath", "attach")
+detach_ = _lazy("searchpath", "detach")
+BUILTINS["attach"] = attach_
+BUILTINS["detach"] = detach_
+FORMALS["attach"] = Closure("what", "pos", "name", "warn.conflicts")
+FORMALS["detach"] = Closure("name", "pos", "unload", "character.only", "force")
 BUILTINS["suppressPackageStartupMessages"] = suppress_startup_
 FORMALS["library"] = Closure("package", "help", "pos", "lib.loc", "character.only", "logical.return", "warn.conflicts",
                              "quietly", "verbose", "mask.ok", "exclude", "include.only", "attach.required")
@@ -2278,6 +2384,11 @@ BUILTINS["merge"] = merge_
 BUILTINS["read.csv"] = read_csv_
 BUILTINS["with"] = with_
 BUILTINS["transform"] = transform_
+BUILTINS["message"] = message_
+BUILTINS["try"] = try_
+BUILTINS["setNames"] = set_names_
+BUILTINS["subset"] = subset_
+BUILTINS["stopifnot"] = stopifnot_
 BUILTINS["colSums"] = col_sums_
 BUILTINS["colMeans"] = col_means_
 BUILTINS["rowSums"] = row_sums_
@@ -2312,6 +2423,37 @@ BUILTINS["ceiling"] = ceiling_
 BUILTINS["trunc"] = trunc_
 BUILTINS["round"] = round_
 BUILTINS["signif"] = signif_
+# (plan80 family 2, the elementary functions: mathfn.py)
+sin_ = _lazy("mathfn", "sin")
+cos_ = _lazy("mathfn", "cos")
+tan_ = _lazy("mathfn", "tan")
+asin_ = _lazy("mathfn", "asin")
+acos_ = _lazy("mathfn", "acos")
+atan_ = _lazy("mathfn", "atan")
+sinpi_ = _lazy("mathfn", "sinpi")
+cospi_ = _lazy("mathfn", "cospi")
+tanpi_ = _lazy("mathfn", "tanpi")
+sign_ = _lazy("mathfn", "sign")
+BUILTINS["sin"] = sin_
+BUILTINS["cos"] = cos_
+BUILTINS["tan"] = tan_
+BUILTINS["asin"] = asin_
+BUILTINS["acos"] = acos_
+BUILTINS["atan"] = atan_
+BUILTINS["sinpi"] = sinpi_
+BUILTINS["cospi"] = cospi_
+BUILTINS["tanpi"] = tanpi_
+BUILTINS["sign"] = sign_
+FORMALS["sin"] = Primitive("x")
+FORMALS["cos"] = Primitive("x")
+FORMALS["tan"] = Primitive("x")
+FORMALS["asin"] = Primitive("x")
+FORMALS["acos"] = Primitive("x")
+FORMALS["atan"] = Primitive("x")
+FORMALS["sinpi"] = Primitive("x")
+FORMALS["cospi"] = Primitive("x")
+FORMALS["tanpi"] = Primitive("x")
+FORMALS["sign"] = Primitive("x")
 BUILTINS["cor"] = cor_
 BUILTINS["cov"] = cov_
 BUILTINS["lm"] = lm_
@@ -2352,6 +2494,7 @@ BUILTINS["is.ordered"] = is_ordered
 BUILTINS["droplevels"] = droplevels
 BUILTINS["as.vector"] = as_vector
 BUILTINS["cut"] = cut
+BUILTINS["gl"] = gl
 # A3: lists (lists.py)
 BUILTINS["list"] = list_
 BUILTINS["is.list"] = is_list
@@ -2420,6 +2563,54 @@ BUILTINS["units"] = units_
 BUILTINS["Sys.Date"] = sys_date_
 # (the session's functions, sysenv.py: X3-R)
 BUILTINS["Sys.getenv"] = sysenv_Sys_getenv
+BUILTINS["file"] = conns_file
+BUILTINS["file.exists"] = conns_file_exists
+FORMALS["file"] = Closure("description", "open", "blocking", "encoding", "raw", "method", "headers")
+FORMALS["file.exists"] = Closure(DOTS)
+BUILTINS["url"] = _unsupported_connection
+BUILTINS["pipe"] = _unsupported_connection
+BUILTINS["fifo"] = _unsupported_connection
+BUILTINS["gzfile"] = _unsupported_connection
+BUILTINS["bzfile"] = _unsupported_connection
+BUILTINS["xzfile"] = _unsupported_connection
+BUILTINS["zstdfile"] = _unsupported_connection
+BUILTINS["unz"] = _unsupported_connection
+BUILTINS["gzcon"] = _unsupported_connection
+PREFLIGHT["url"] = _refuse_connection
+PREFLIGHT["pipe"] = _refuse_connection
+PREFLIGHT["fifo"] = _refuse_connection
+PREFLIGHT["gzfile"] = _refuse_connection
+PREFLIGHT["bzfile"] = _refuse_connection
+PREFLIGHT["xzfile"] = _refuse_connection
+PREFLIGHT["zstdfile"] = _refuse_connection
+PREFLIGHT["unz"] = _refuse_connection
+PREFLIGHT["gzcon"] = _refuse_connection
+BUILTINS["textConnection"] = conns_textConnection
+BUILTINS["readLines"] = conns_readLines
+BUILTINS["writeLines"] = conns_writeLines
+BUILTINS["close"] = conns_close
+BUILTINS["stdout"] = conns_stdout
+BUILTINS["stderr"] = conns_stderr
+BUILTINS["scan"] = conns_scan
+FORMALS["textConnection"] = Closure("object", "open", "local", "name", "encoding")
+FORMALS["readLines"] = Closure("con", "n", "ok", "warn", "encoding", "skipNul")
+FORMALS["writeLines"] = Closure("text", "con", "sep", "useBytes", required=("text",))
+FORMALS["close"] = Closure("con", DOTS, required=("con",))
+FORMALS["stdout"] = Closure()
+FORMALS["stderr"] = Closure()
+FORMALS["scan"] = Closure("file", "what", "nmax", "n", "sep", "quote", "dec", "skip", "nlines", "na.strings", "flush",
+                          "fill", "strip.white", "quiet", "blank.lines.skip", "multi.line", "comment.char",
+                          "allowEscapes", "fileEncoding", "encoding", "text", "skipNul")
+BUILTINS["tempfile"] = paths_tempfile
+BUILTINS["tempdir"] = paths_tempdir
+BUILTINS["basename"] = paths_basename
+BUILTINS["dirname"] = paths_dirname
+BUILTINS["path.expand"] = paths_path_expand
+FORMALS["tempfile"] = Closure("pattern", "tmpdir", "fileext")
+FORMALS["tempdir"] = Closure("check")
+FORMALS["basename"] = Closure("path", required=("path",))
+FORMALS["dirname"] = Closure("path", required=("path",))
+FORMALS["path.expand"] = Closure("path", required=("path",))
 BUILTINS["Sys.setenv"] = sysenv_Sys_setenv
 BUILTINS["Sys.unsetenv"] = sysenv_Sys_unsetenv
 BUILTINS["R.Version"] = sysenv_R_Version
@@ -2476,6 +2667,19 @@ def is_function(sess, call, args):
 
 
 FORMALS["is.function"] = Primitive("x")
+# (plan80 family 2, gamma, factorial, choose and zapsmall: specfn.py, loaded at the first call)
+gamma_ = _lazy("specfn", "gamma")
+factorial_ = _lazy("specfn", "factorial")
+choose_ = _lazy("specfn", "choose")
+zapsmall_ = _lazy("specfn", "zapsmall")
+BUILTINS["gamma"] = gamma_
+BUILTINS["factorial"] = factorial_
+BUILTINS["choose"] = choose_
+BUILTINS["zapsmall"] = zapsmall_
+FORMALS["gamma"] = Primitive("x")
+FORMALS["factorial"] = Closure("x", required=("x",))
+FORMALS["choose"] = Closure("n", "k", required=("n", "k"))
+FORMALS["zapsmall"] = Closure("x", "digits", "mFUN", "min.d", required=("x",))
 BUILTINS["is.function"] = is_function
 # (plan80 family 2: pmin, pmax, tabulate, findInterval, .bincode, nextn and the bitw functions, binfn.py)
 pmin_ = _lazy("binfn", "pmin")
@@ -2530,6 +2734,12 @@ BUILTINS["do.call"] = do_call_
 FORMALS["conditionMessage"] = Closure("c", required=("c",))
 BUILTINS["conditionMessage"] = condition_message
 BUILTINS["stop"] = stop
+FORMALS["warning"] = Closure(DOTS, "call.", "immediate.", "noBreaks.", "domain")
+FORMALS["suppressWarnings"] = Closure("expr", "classes", required=("expr",))
+FORMALS["warnings"] = Closure(DOTS)
+BUILTINS["warning"] = warning_
+BUILTINS["suppressWarnings"] = suppress_warnings_
+BUILTINS["warnings"] = warnings_
 # formulas (formula.py; `~` itself is the evaluator's)
 BUILTINS["class"] = class__
 BUILTINS["inherits"] = inherits_
@@ -2586,7 +2796,8 @@ TABLE_BUILTINS = frozenset((
     "rep_len", "seq", "seq_along", "seq_len", "startsWith", "substr", "substring", "sum", "table", "terms",
     "tolower", "toupper", "trimws", "typeof", "unique", "unlist", "which", "which.max", "which.min", "%in%", "$",
     # (the mathematical functions: a table's counts, its dim, dimnames and class kept, mathfn.py)
-    "sqrt", "exp", "expm1", "log", "log10", "log2", "log1p", "floor", "ceiling", "trunc", "round", "signif"))
+    "sqrt", "exp", "expm1", "log", "log10", "log2", "log1p", "floor", "ceiling", "trunc", "round", "signif",
+    "sin", "cos", "tan", "asin", "acos", "atan", "sinpi", "cospi", "tanpi", "sign"))
 
 # (the builtins an array of one dimension or of three and more may reach, each checked on one against R 4.5.3:
 # rill-tests/arr/; eval._array_checked refuses the rest)

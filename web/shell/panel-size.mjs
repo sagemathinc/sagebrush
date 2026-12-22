@@ -1,4 +1,4 @@
-// The Terminal's size gate (plan-term-xterm r2.7 §4, daybreak2's ruling): the actual built web/dist/shell/terminal.js,
+// The Terminal's size gate (plan-term-xterm r2.7 §4, the hardening review's ruling): the actual built web/dist/shell/terminal.js,
 // as web/build.ts made it (CI's pinned bun), never a synthetic bundle: its raw bytes and Node's gzip -9 bytes, each
 // under its own absolute ceiling.  It replaces E5.6's figure for the panel's own code, which stopped meaning anything
 // once the chunk carries xterm.  Also pinned: the chunk is a lazy module of its own (index.html only names it for a
@@ -10,15 +10,15 @@ import { execFileSync } from "node:child_process";
 import { join } from "node:path";
 import { readPage } from "../../scripts/notebook-page.mjs";
 
-// (daybreak2 rules the ceilings from the landing measurement with CI's bun 1.4.4: PR 2 r4 (e8153082) measured 459 209 B
-// raw and 127 554 B gzip -9 (Node 24.21.0's zlib); daybreak2 approved 460 600 / 127 970 on r4, headroom 1 391 / 416,
+// (the hardening review rules the ceilings from the landing measurement with CI's bun 1.4.4: PR 2 r4 (e8153082) measured 459 209 B
+// raw and 127 554 B gzip -9 (Node 24.21.0's zlib); the hardening review approved 460 600 / 127 970 on r4, headroom 1 391 / 416,
 // about 0.3%.  r3's were 457 400 / 126 790 for 456 001 / 126 381.  The Terminal commands' hook (ShellHost's commands
 // and size options, each command's narrow port into its run) measured 462 055 / 128 381 on master 7ebd72f4's
-// 460 540 / 127 822 (+1 515 / +559); daybreak2 ruled the ceilings at that measurement + 64.  Tab staying in the
+// 460 540 / 127 822 (+1 515 / +559); the hardening review ruled the ceilings at that measurement + 64.  Tab staying in the
 // Terminal, with Esc then Tab as the way out (the key row's too), measured 462 134 / 128 412 merged on master 760c4bdd:
 // the ceilings at that measurement + 64)
 // (the Terminal's more and less, the pager and its line scan: measured 466 305 / 130 005 on master f5e10d8b's
-// 462 134 / 128 412 (+4 171 / +1 593, bun 1.4.4, Node 24.21.0's gzip -9); daybreak2 ruled the ceilings at that
+// 462 134 / 128 412 (+4 171 / +1 593, bun 1.4.4, Node 24.21.0's gzip -9); the hardening review ruled the ceilings at that
 // measurement + 64.  With no pager opened after Stop or the end during a paged command's stderr, and less's back
 // keeping the replaced screen in the scrollback: 466 427 / 130 041 merged on master 06ebf6d5's 462 134 / 128 412
 // (+4 293 / +1 629); the ceilings at that measurement + 64)

@@ -738,7 +738,7 @@ ok(actorOf("Claude Code", "claude-code") === "agent:Claude-Code" && actorOf("", 
     await P.revoke(); S.srv.stop(true);
   }
 }
-// ---- A14 r2: astra's S3 (the live grant is never cut to fit) and S4 (allow() after its await)
+// ---- A14 r2: the correctness review's S3 (the live grant is never cut to fit) and S4 (allow() after its await)
 {
   const SESSION = "A".repeat(42) + "w";
   const pair43 = (ws, m) => ws.send(JSON.stringify({ jsonrpc: "2.0", id: m.id, result: { protocol: 1, agent: { name: "Claude Code", client: "claude-code", version: "2.0" }, wants: { write: true, run: false }, ...("code" in m.params ? { session: SESSION } : {}) } }));
@@ -779,7 +779,7 @@ ok(actorOf("Claude Code", "claude-code") === "agent:Claude-Code" && actorOf("", 
     release();
     await pending.catch(() => {});
     // (at once, as the allow() settles, before the socket's close event could close it again (sock.onclose → end()),
-    //  and again after: a mutant whose allow() goes on is caught in either order (the grader's K14-ae ruling))
+    //  and again after: a mutant whose allow() goes on is caught in either order (the test review's K14-ae ruling))
     const right = P.state;
     await sleep(100);
     ok(right === "closed" && P.state === "closed" && P.grant === null && st.m.size === 0 && W.store.size === 0, "U-13.pending-kept: a revoke while a remembered allow() waits on its store wins: still closed, with no remembered material, after the store goes on", { right, state: P.state });

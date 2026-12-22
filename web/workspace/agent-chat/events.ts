@@ -34,7 +34,7 @@ export type TurnEvent = { seq: number; turn_id: string } & (
     }
   | { type: "attention"; id: string; kind: string; state: "open" | "approved" | "denied"; title: string; summary?: string; detail?: string; instance?: string }
   | { type: "artifact"; id: string; kind: "markdown" | "code" | "diff" | "notebook" | "board"; title: string; lang?: string; body: string; path?: string }
-  | { type: "turn_usage"; usage: { input_tokens: number; output_tokens: number } }
+  | { type: "turn_usage"; usage: { input_tokens: number; output_tokens: number; cache_read_tokens?: number; cache_write_tokens?: number } }
   // (W3: the model and thinking level the turn runs with, as the agent's backend reported them; either may be absent)
   | { type: "turn_info"; model?: string; effort?: string }
   | { type: "turn_error"; code: string; message: string }
@@ -57,8 +57,14 @@ export interface UserEntry {
   //  "rejected" are final)
   receipt?: "steering" | "delivered" | "queued" | "rejected";
   receipt_reason?: string;
+  // (an in-browser agent's message: its own chat's agent, bound when sent or queued and again as it goes out (the chat
+  //  switched agents meanwhile: the new one runs it); never the agent of the chat the person is looking at)
+  agent?: string;
   // (a steer still without a receipt when a turn ended: no longer said to be on its way)
   settled?: boolean;
+  // (a line across the chat, never sent: the agent's context was cleared here (C8), or the chat switched agents (C7)
+  //  with or without the conversation so far; a note entry, so nothing that sends or exports messages takes it)
+  marker?: "context-cleared" | "agent-switched";
 }
 
 export interface ToolCall {
@@ -107,7 +113,10 @@ export type Part =
   | { kind: "message"; id: string; revision: number; text: string; truncated: boolean }
   | { kind: "tool"; call: string }
   | { kind: "attention"; id: string }
-  | { kind: "artifact"; id: string };
+  | { kind: "artifact"; id: string }
+  // (the person's message steered into this turn, where it went in: the turn shows it there (William, Dec 15: "The
+  //  steer message needs to be shown inline in the right spot in the conversation"); the UserEntry of that id)
+  | { kind: "steer"; id: string };
 
 export interface Turn {
   kind: "turn";
@@ -118,7 +127,7 @@ export interface Turn {
   attention: Record<string, Attention>;
   outcome?: TurnOutcome;
   error?: { code: string; message: string };
-  usage?: { input_tokens: number; output_tokens: number };
+  usage?: { input_tokens: number; output_tokens: number; cache_read_tokens?: number; cache_write_tokens?: number };
   // (W3: the model and thinking level of this turn, from its turn_info events: each field as the last one that carried
   //  it said; absent until one comes, and never carried from another turn)
   info?: { model?: string; effort?: string };
@@ -134,6 +143,8 @@ export interface Turn {
 export interface Thread {
   id: string;
   title: string;
+  /** pinned by the person: listed under Pinned, above the recent chats */
+  pinned?: boolean;
   entries: (UserEntry | Turn)[];
   artifacts: Artifact[];
   applied_seq: number;
@@ -144,8 +155,6 @@ export interface Thread {
   /** #1792: the artifacts whose tabs the person closed (their ids): kept with the chat; opening one again brings its tab
    *  back */
   closed?: string[];
-  /** a conversation read back from the account's mirror (M2): shown, read-only; nothing in it is ever sent to an agent */
-  source?: "mirror";
 }
 
 export function newThread(id: string, title: string): Thread {
@@ -165,6 +174,22 @@ function turnOf(thread: Thread, turn_id: string, time: number): Turn {
 function messagePart(turn: Turn, id: string) {
   for (const p of turn.parts) if (p.kind === "message" && p.id === id) return p;
   return undefined;
+}
+
+// (the message's text as it goes on: its last part; if the person's steer went in after that part, the rest of the
+//  message continues in a new part after the steer, so the turn reads "before → steer → after", not "before after →
+//  steer". A revision of the message starts it over: its continuations go, and its first part is emptied)
+function messageTail(turn: Turn, id: string): Extract<Part, { kind: "message" }> | undefined {
+  let tail = -1, steer = -1;
+  turn.parts.forEach((p, i) => { if (p.kind === "message" && p.id === id) tail = i; else if (p.kind === "steer") steer = i; });
+  if (tail < 0) return undefined;
+  const last = turn.parts[tail] as Extract<Part, { kind: "message" }>;
+  if (steer > tail) {
+    const next: Extract<Part, { kind: "message" }> = { kind: "message", id, revision: last.revision, text: "", truncated: false };
+    turn.parts.push(next);
+    return next;
+  }
+  return last;
 }
 
 // What an event may carry into the thread, checked as it's applied (turn events come from the agent's side): the kinds
@@ -224,18 +249,19 @@ export function apply(thread: Thread, e: TurnEvent, time = Date.now()): boolean 
         part.revision = e.revision;
         part.text = "";
         part.truncated = false;
+        turn.parts = turn.parts.filter((p) => !(p.kind === "message" && p.id === e.message && p !== part));
       } else {
         turn.parts.push({ kind: "message", id: e.message, revision: e.revision, text: "", truncated: false });
       }
       break;
     }
     case "text_delta": {
-      const part = messagePart(turn, e.message);
-      if (part && part.revision === e.revision) part.text += e.text;
+      const first = messagePart(turn, e.message);
+      if (first && first.revision === e.revision) messageTail(turn, e.message)!.text += e.text;
       break;
     }
     case "message_truncated": {
-      const part = messagePart(turn, e.message);
+      const part = [...turn.parts].reverse().find((p): p is Extract<Part, { kind: "message" }> => p.kind === "message" && p.id === e.message);
       if (part) part.truncated = true;
       break;
     }
@@ -272,9 +298,14 @@ export function apply(thread: Thread, e: TurnEvent, time = Date.now()): boolean 
     case "artifact": {
       if (!oneOf(e.kind, ARTIFACT_KINDS)) break;
       const existing = thread.artifacts.find((a) => a.id === e.id);
-      const value: Artifact = { id: e.id, kind: e.kind, title: e.title, lang: langOf(e.lang), body: e.body, turn_id: e.turn_id, ...(e.path ? { path: e.path } : {}) };
+      // (an agent's artifact is always its turn's: one the event doesn't name a turn for is this turn's, so it is never
+      //  taken for one the person opened from the sidebar (turn_id "": a board's live frame rather than its card))
+      const value: Artifact = { id: e.id, kind: e.kind, title: e.title, lang: langOf(e.lang), body: e.body, turn_id: e.turn_id || turn.turn_id, ...(e.path ? { path: e.path } : {}) };
+      // (one the person had opened from the sidebar, now written by the agent: it becomes the agent's, with its card here)
+      const personOpened = !!existing && !existing.turn_id;
       if (existing) Object.assign(existing, value);
-      else {
+      if (personOpened && !turn.parts.some((p) => p.kind === "artifact" && p.id === e.id)) turn.parts.push({ kind: "artifact", id: e.id });
+      if (!existing) {
         thread.artifacts.push(value);
         turn.parts.push({ kind: "artifact", id: e.id });
       }
@@ -282,7 +313,11 @@ export function apply(thread: Thread, e: TurnEvent, time = Date.now()): boolean 
     }
     case "turn_usage":
       // (a fresh object of the two counts, each finite and not negative; without an output count, none)
-      if (count(e.usage?.output_tokens) !== undefined) turn.usage = { input_tokens: count(e.usage.input_tokens) ?? 0, output_tokens: count(e.usage.output_tokens)! };
+      if (count(e.usage?.output_tokens) !== undefined) {
+        // (the cache counts only when the agent reports them (C12: the breakdown behind the token count))
+        const cr = count(e.usage.cache_read_tokens), cw = count(e.usage.cache_write_tokens);
+        turn.usage = { input_tokens: count(e.usage.input_tokens) ?? 0, output_tokens: count(e.usage.output_tokens)!, ...(cr !== undefined ? { cache_read_tokens: cr } : {}), ...(cw !== undefined ? { cache_write_tokens: cw } : {}) };
+      }
       break;
     case "turn_info": {
       if (turn.outcome) break; // (a finished turn's info is what it ran with: nothing said after its end)

@@ -1,0 +1,127 @@
+== drop-repeated-str-list
+
+2020-01-01    10
+2020-01-01    20
+2020-01-02    30
+dtype: int64
+== drop-repeated-str
+
+2020-01-01    10
+2020-01-01    20
+2020-01-02    30
+dtype: int64
+== drop-repeated-timestamp
+
+2020-01-02    30
+dtype: int64
+== drop-repeated-mixed
+'KeyError'
+== drop-repeated-mixed-ignore
+
+2020-01-02    30
+dtype: int64
+== drop-repeated-missing-str
+!! KeyError: "['2020-01-05'] not found in axis"
+== drop-repeated-missing-ignore
+
+2020-01-01    10
+2020-01-01    20
+2020-01-02    30
+dtype: int64
+== drop-unique-str
+
+2020-01-02    20
+dtype: int64
+== drop-repeated-strs-nat-ignore
+
+2020-01-01    10
+2020-01-01    20
+dtype: int64
+== drop-repeated-strs-nat
+'KeyError'
+== drop-repeated-str-nat-ignore
+
+2020-01-01    10
+2020-01-01    20
+dtype: int64
+== drop-repeated-str-ts-none-ignore
+
+NaT    30
+dtype: int64
+== drop-repeated-str-none
+
+2020-01-01    10
+2020-01-01    20
+NaT           30
+dtype: int64
+== drop-repeated-str-nan
+
+2020-01-01    10
+2020-01-01    20
+NaT           30
+dtype: int64
+== drop-repeated-none-first
+
+2020-01-01    10
+2020-01-01    20
+NaT           30
+dtype: int64
+== drop-repeated-str-none-no-nat
+'KeyError'
+== drop-repeated-str-none-no-nat-ignore
+
+2020-01-01    10
+2020-01-01    20
+2020-01-02    30
+dtype: int64
+== drop-repeated-missing-str-none
+'KeyError'
+== frame-drop-columns-strs-nat
+
+   2020-01-01  2020-01-01
+0           1           2
+== frame-drop-columns-strs-nat-inplace
+
+   2020-01-01  2020-01-01
+0           1           2
+== frame-drop-repeated-str
+
+             v
+2020-01-01  10
+2020-01-01  20
+2020-01-02  30
+== frame-drop-repeated-timestamp
+
+             v
+2020-01-01  10
+2020-01-01  20
+== drop-repeated-str-index
+
+b    3
+dtype: int64
+== reset-object-named
+(['index', 'x'], 'fields', 'object')
+== reset-str-named
+(['index', 'x'], 'fields', 'str')
+== reset-int-named
+(['index', 5, 6], 'n', 'object')
+== reset-level0-named
+(['level_0', 'index'], 'f', 'str')
+== reset-object-unnamed
+(['index', 'x'], None, 'object')
+== reset-str
+(['index', 'x'], None, 'str')
+== reset-range
+(['index', 0, 1], None, 'object')
+== reset-empty-columns
+(['index'], None, 'str')
+== reset-no-columns
+(['index'], None, 'str')
+== reset-named-index
+(['key', 'x'], None, 'str')
+== reset-drop
+(['x'], 'fields', 'object')
+== reset-frame
+
+fields  index  x
+0           0  1

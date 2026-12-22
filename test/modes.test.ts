@@ -176,7 +176,7 @@ test("the board format: its mode, Python by default and not written; a code item
   const modes = [...BOARD_MODES, "cpython", "gnur"];
   assert.deepEqual(ITEM_MODES, modes);
   // (any import form: `from "../../src/…"`, a bare `import "../../src/…"`, or a dynamic `import("../../src/…")`;
-  // grader's #842 note, widened in Rill A1.1)
+  // the test review's #842 note, widened in Rill A1.1)
   for (const f of readdirSync(join(repo, "web", "board")).filter((f) => f.endsWith(".ts")))
     assert.doesNotMatch(text(`web/board/${f}`), /(?:\bfrom\s*|\bimport\s*\(?\s*)["'](?:\.\.\/)+src\//, f);
   // (R is a notebook's mode, not a board's: a board's answer checks have no R form yet)

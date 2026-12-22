@@ -1336,7 +1336,7 @@
   },
   "import:random": {
    "decision": "gated",
-   "why": "Sagebrush's random module (lib/random.py), used only for 32 bits to seed a stream with no (valid) .Random.seed: true entropy, or a reactive notebook cell's seed (src/notebook-session.ts); the bits are only ever the seed, never shown"
+   "why": "Sagebrush's random module (lib/random.py), used only for 32 bits to seed a stream with no (valid) .Random.seed: true entropy, or a reactive notebook cell's seed (src/notebook-session.ts); the bits are only ever the seed, never shown; and paths.py's tempfile()/tempdir() names (random letters in a path string, never a file made: R-80 #9)"
   },
   "import:bisect": {
    "decision": "internal",
@@ -1501,6 +1501,350 @@
   "builtin:bitwXor": {
    "decision": "internal",
    "why": "computes on R values and invokes only Rill callables in the session"
+  },
+  "builtin:suppressWarnings": {
+   "decision": "internal",
+   "why": "evaluates the expression in Rill with session warnings suppressed"
+  },
+  "builtin:warning": {
+   "decision": "internal",
+   "why": "queues text in the session's pending warnings"
+  },
+  "builtin:warnings": {
+   "decision": "internal",
+   "why": "reads the session's last reported warnings as an R list"
+  },
+  "preflight:warning": {
+   "decision": "refused",
+   "why": "refuses translation domains before evaluating arguments"
+  },
+  "builtin:message": {
+   "decision": "internal",
+   "why": "writes its arguments' text to the session's stderr stream; R values only"
+  },
+  "builtin:try": {
+   "decision": "internal",
+   "why": "evaluates an expression in the caller's frame under tryCatch() and turns an R error into a try-error value; R values only"
+  },
+  "builtin:identical": {
+   "decision": "internal",
+   "why": "compares two R values (types, elements, attributes) and answers TRUE or FALSE; R values only"
+  },
+  "builtin:stopifnot": {
+   "decision": "internal",
+   "why": "evaluates its arguments in the caller's frame and raises an R error when one is not all TRUE; R values only"
+  },
+  "builtin:attach": {
+   "decision": "internal",
+   "why": "copies a data frame's, list's or environment's objects onto the session's search path (searchpath.py, in-memory tables): no host effect"
+  },
+  "builtin:detach": {
+   "decision": "internal",
+   "why": "removes such a copy from the session's search path (searchpath.py): no host effect"
+  },
+  "import:cmath": {
+   "decision": "internal",
+   "why": "complex arithmetic only (sqrt of a complex number, cplx.py)"
+  },
+  "builtin:tempfile": {
+   "decision": "internal",
+   "why": "makes a path string only: no file or directory is created or read (the session's temporary directory is not made; a later write goes through the page's write gate, design §9); names are random (paths.py)"
+  },
+  "builtin:tempdir": {
+   "decision": "internal",
+   "why": "makes a path string only: no file or directory is created or read (the session's temporary directory is not made; a later write goes through the page's write gate, design §9); names are random (paths.py)"
+  },
+  "builtin:basename": {
+   "decision": "internal",
+   "why": "string computation on R values (paths.py); `~` expands to the session's synthetic HOME (sysenv.py), never the host's, and `~user` is kept"
+  },
+  "builtin:dirname": {
+   "decision": "internal",
+   "why": "string computation on R values (paths.py); `~` expands to the session's synthetic HOME (sysenv.py), never the host's, and `~user` is kept"
+  },
+  "builtin:path.expand": {
+   "decision": "internal",
+   "why": "string computation on R values (paths.py); `~` expands to the session's synthetic HOME (sysenv.py), never the host's, and `~user` is kept"
+  },
+  "builtin:Mod": {
+   "decision": "internal",
+   "why": "computes on R values and invokes only Rill callables in the session"
+  },
+  "builtin:Arg": {
+   "decision": "internal",
+   "why": "computes on R values and invokes only Rill callables in the session"
+  },
+  "builtin:Conj": {
+   "decision": "internal",
+   "why": "computes on R values and invokes only Rill callables in the session"
+  },
+  "builtin:gamma": {
+   "decision": "internal",
+   "why": "computes on R values and invokes only Rill callables in the session"
+  },
+  "builtin:factorial": {
+   "decision": "internal",
+   "why": "computes on R values and invokes only Rill callables in the session"
+  },
+  "builtin:choose": {
+   "decision": "internal",
+   "why": "computes on R values and invokes only Rill callables in the session"
+  },
+  "builtin:zapsmall": {
+   "decision": "internal",
+   "why": "computes on R values and invokes only Rill callables in the session"
+  },
+  "builtin:sin": {
+   "decision": "internal",
+   "why": "computes on R values and invokes only Rill callables in the session"
+  },
+  "builtin:cos": {
+   "decision": "internal",
+   "why": "computes on R values and invokes only Rill callables in the session"
+  },
+  "builtin:tan": {
+   "decision": "internal",
+   "why": "computes on R values and invokes only Rill callables in the session"
+  },
+  "builtin:asin": {
+   "decision": "internal",
+   "why": "computes on R values and invokes only Rill callables in the session"
+  },
+  "builtin:acos": {
+   "decision": "internal",
+   "why": "computes on R values and invokes only Rill callables in the session"
+  },
+  "builtin:atan": {
+   "decision": "internal",
+   "why": "computes on R values and invokes only Rill callables in the session"
+  },
+  "builtin:sinpi": {
+   "decision": "internal",
+   "why": "computes on R values and invokes only Rill callables in the session"
+  },
+  "builtin:cospi": {
+   "decision": "internal",
+   "why": "computes on R values and invokes only Rill callables in the session"
+  },
+  "builtin:tanpi": {
+   "decision": "internal",
+   "why": "computes on R values and invokes only Rill callables in the session"
+  },
+  "builtin:sign": {
+   "decision": "internal",
+   "why": "computes on R values and invokes only Rill callables in the session"
+  },
+  "builtin:gl": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "builtin:subset": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "builtin:setNames": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "builtin:textConnection": {
+   "decision": "internal",
+   "why": "read-only text in the session table, with write modes refused"
+  },
+  "builtin:readLines": {
+   "decision": "gated",
+   "why": "reads session text or buffered lines. Implicit opens use the Python read gate on each call"
+  },
+  "builtin:writeLines": {
+   "decision": "internal",
+   "why": "writes to the session's own output, stdout() or stderr() (conns.py); any other connection is refused (gate:writeLines() to a file or text connection)"
+  },
+  "builtin:close": {
+   "decision": "internal",
+   "why": "drops the session entry and any buffered lines. There is no host descriptor or flush"
+  },
+  "builtin:stdout": {
+   "decision": "internal",
+   "why": "R's console output connection value (conns.py): the session's own output, no host stream"
+  },
+  "builtin:stderr": {
+   "decision": "internal",
+   "why": "R's console error connection value (conns.py): the session's own error output, no host stream"
+  },
+  "builtin:scan": {
+   "decision": "gated",
+   "why": "reads session text or buffered lines. Implicit opens use the Python read gate on each call"
+  },
+  "preflight:scan": {
+   "decision": "internal",
+   "why": "checks supported arguments and literal options before evaluation. Computed options are checked before file access"
+  },
+  "gate:writeLines() to a file or text connection": {
+   "decision": "refused",
+   "why": "a file route: an R error before any effect until the file slices go through the file gates (design §9)"
+  },
+  "gate:write-mode text connections": {
+   "decision": "refused",
+   "why": "textConnection(open = \"w\"/\"a\") binds a variable as output: refused until a later slice"
+  },
+  "builtin:file": {
+   "decision": "gated",
+   "why": "records a path in the session. An explicit read mode opens it immediately through the Python file layer"
+  },
+  "preflight:file": {
+   "decision": "internal",
+   "why": "checks supported arguments and literal options before evaluation. Computed options are checked before file access"
+  },
+  "preflight:writeLines": {
+   "decision": "internal",
+   "why": "rejects literal file destinations before evaluating the text"
+  },
+  "preflight:readLines": {
+   "decision": "internal",
+   "why": "checks supported arguments and literal options before evaluation. Computed options are checked before file access"
+  },
+  "builtin:file.exists": {
+   "decision": "gated",
+   "why": "one Python stat per nonempty path, expanding only the session HOME"
+  },
+  "gate:file.exists metadata": {
+   "decision": "gated",
+   "why": "metadata through the Python file layer only"
+  },
+  "gate:regular file reads": {
+   "decision": "gated",
+   "why": "read-only, size reserved before open, growth checked, descriptor closed within the call"
+  },
+  "import:os": {
+   "decision": "gated",
+   "why": "conns.py uses only the listed read-only operations through the Python file layer"
+  },
+  "import:stat": {
+   "decision": "internal",
+   "why": "tests mode bits for directories and regular files"
+  },
+  "host:os.stat": {
+   "decision": "gated",
+   "why": "path existence, type and size before a read"
+  },
+  "host:os.open": {
+   "decision": "gated",
+   "why": "read-only nonblocking open after reservation"
+  },
+  "host:os.fstat": {
+   "decision": "gated",
+   "why": "verify that the opened object is a regular file"
+  },
+  "host:os.read": {
+   "decision": "gated",
+   "why": "bounded by the reserved size plus one byte to detect growth"
+  },
+  "host:os.close": {
+   "decision": "gated",
+   "why": "release the read-only descriptor in finally"
+  },
+  "host:os.O_RDONLY": {
+   "decision": "internal",
+   "why": "read-only flag"
+  },
+  "host:os.O_NONBLOCK": {
+   "decision": "internal",
+   "why": "avoid blocking on a substituted FIFO"
+  },
+  "gate:file write and non-text modes": {
+   "decision": "refused",
+   "why": "only ordinary UTF-8 text files can be read"
+  },
+  "gate:non-default file encodings": {
+   "decision": "refused",
+   "why": "only ordinary UTF-8 text files can be read"
+  },
+  "gate:standard input and clipboard connections": {
+   "decision": "refused",
+   "why": "special connection descriptions cannot name local files"
+  },
+  "gate:URL and pipe paths": {
+   "decision": "refused",
+   "why": "only ordinary UTF-8 text files can be read"
+  },
+  "gate:compressed file data": {
+   "decision": "refused",
+   "why": "only ordinary UTF-8 text files can be read"
+  },
+  "gate:URL, process and compressed connections": {
+   "decision": "refused",
+   "why": "no network, process, FIFO or decompressor access"
+  },
+  "builtin:url": {
+   "decision": "refused",
+   "why": "unsupported connection, refused before arguments run"
+  },
+  "preflight:url": {
+   "decision": "refused",
+   "why": "unsupported connection, refused before arguments run"
+  },
+  "builtin:pipe": {
+   "decision": "refused",
+   "why": "unsupported connection, refused before arguments run"
+  },
+  "preflight:pipe": {
+   "decision": "refused",
+   "why": "unsupported connection, refused before arguments run"
+  },
+  "builtin:fifo": {
+   "decision": "refused",
+   "why": "unsupported connection, refused before arguments run"
+  },
+  "preflight:fifo": {
+   "decision": "refused",
+   "why": "unsupported connection, refused before arguments run"
+  },
+  "builtin:gzfile": {
+   "decision": "refused",
+   "why": "unsupported connection, refused before arguments run"
+  },
+  "preflight:gzfile": {
+   "decision": "refused",
+   "why": "unsupported connection, refused before arguments run"
+  },
+  "builtin:bzfile": {
+   "decision": "refused",
+   "why": "unsupported connection, refused before arguments run"
+  },
+  "preflight:bzfile": {
+   "decision": "refused",
+   "why": "unsupported connection, refused before arguments run"
+  },
+  "builtin:xzfile": {
+   "decision": "refused",
+   "why": "unsupported connection, refused before arguments run"
+  },
+  "preflight:xzfile": {
+   "decision": "refused",
+   "why": "unsupported connection, refused before arguments run"
+  },
+  "builtin:zstdfile": {
+   "decision": "refused",
+   "why": "unsupported connection, refused before arguments run"
+  },
+  "preflight:zstdfile": {
+   "decision": "refused",
+   "why": "unsupported connection, refused before arguments run"
+  },
+  "builtin:unz": {
+   "decision": "refused",
+   "why": "unsupported connection, refused before arguments run"
+  },
+  "preflight:unz": {
+   "decision": "refused",
+   "why": "unsupported connection, refused before arguments run"
+  },
+  "builtin:gzcon": {
+   "decision": "refused",
+   "why": "unsupported connection, refused before arguments run"
+  },
+  "preflight:gzcon": {
+   "decision": "refused",
+   "why": "unsupported connection, refused before arguments run"
   }
  }
 }

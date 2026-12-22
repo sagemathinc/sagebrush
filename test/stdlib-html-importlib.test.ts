@@ -21,13 +21,14 @@ for (const name of ["html_cases.py", "importlib_cases.py"])
 // runtime does not do is refused (NotImplementedError), never approximated.
 // No distribution here declares an entry point: entry_points() is empty,
 // whatever CPython has installed.
-test("importlib.metadata: a curated package's pinned version, no entry points; the rest of its API, and reloading a library module, refused", () => {
+test("importlib.metadata: a curated package's pinned version and its wheel's entry points; the rest of its API, and reloading a library module, refused", () => {
   const code = [
     "import importlib, importlib.metadata as md, json",
     "print(md.version('sortedcontainers'), md.version('SortedContainers'))",
     "for label, f in [",
     "    ('not curated', lambda: md.version('numpy')),",
     "    ('another normalization', lambda: md.version('sorted-containers')),",
+    "    ('files', lambda: md.files('tabulate')),",
     "    ('entry_points', lambda: md.entry_points()),",
     "    (\"networkx's backends\", lambda: md.entry_points(group='networkx.backends')),",
     "    ('from-import of distribution', lambda: __import__('importlib.metadata', fromlist=['distribution']).distribution),",
@@ -44,8 +45,10 @@ test("importlib.metadata: a curated package's pinned version, no entry points; t
     "2.4.0 2.4.0",
     "not curated PackageNotFoundError No package metadata was found for numpy",
     "another normalization PackageNotFoundError No package metadata was found for sorted-containers",
-    "entry_points returned EntryPoints(())",
-    "networkx's backends returned EntryPoints(())",
+    "files NotImplementedError importlib.metadata.files is not supported here: only version(), entry_points() and PackageNotFoundError, for the curated PyPI packages",
+    // (the curated wheels' own entry_points.txt, as CPython lists them with those wheels installed)
+    "entry_points returned EntryPoints((EntryPoint(name='nx_loopback', value='networkx.classes.tests.dispatch_interface:backend_interface', group='networkx.backends'), EntryPoint(name='tabulate', value='tabulate:_main', group='console_scripts')))",
+    "networkx's backends returned EntryPoints((EntryPoint(name='nx_loopback', value='networkx.classes.tests.dispatch_interface:backend_interface', group='networkx.backends'),))",
     "from-import of distribution NotImplementedError importlib.metadata.distribution is not supported here: only version(), entry_points() and PackageNotFoundError, for the curated PyPI packages",
     "not an API AttributeError module 'importlib.metadata' has no attribute 'no_such_api'",
     "reload NotImplementedError importlib.reload(json): the module has no source file Sagebrush can read again (a builtin or library module, or one made in memory)",
@@ -79,7 +82,7 @@ test("importlib.metadata.version() calls the registry reader once per call (dayb
   assert.deepEqual(cli(["-c", code]).trim().split("\n"), ["2.4.0 1", "not found 2", "no registry: not found"]);
 });
 
-// (astra's CORR-C0F-1..3, each in a fresh process on both sides, compared
+// (the correctness review's CORR-C0F-1..3, each in a fresh process on both sides, compared
 // with CPython: __import__'s fromlist imports a package's children; a
 // replaced importlib.__import__ or builtins.__import__ is not what
 // import_module uses (with builtins.__import__ replaced, only cached

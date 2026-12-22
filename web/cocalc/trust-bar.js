@@ -109,15 +109,31 @@ const SIGNED_OUT = "Signed out of Sagebrush on this computer. Your files stay in
  * o.onDownload() the open notebook's download (offered with the discard path; none: not offered)
  * @returns {el, destroy()}
  */
-export function trustBar({ session, store = null, drafts = null, clearLocal = () => deleteLocalHistory(), root, doc = globalThis.document, path = "", onSignedOut = () => {}, onDownload = null, flushEdits = null, lockEdits = () => {}, historyInProject = false }) {
+export function trustBar({ session, store = null, drafts = null, clearLocal = () => deleteLocalHistory(), root, doc = globalThis.document, path = "", onSignedOut = () => {}, onDownload = null, flushEdits = null, lockEdits = () => {}, shared = null, historyInProject = false }) {
   const el = doc.createElement("div");
   el.className = "sb-trust-bar";
   el.setAttribute?.("role", "region");
   el.setAttribute?.("aria-label", "Sagebrush in CoCalc");
   const text = doc.createElement("span");
+  const noticeKey = "sb-cocalc-input-notice-v1";
+  let checked = false, student = "";
   const setHistory = (inProject, notice) => {
+    // This entry has a project origin of its own. If storage is unavailable,
+    // show the notice again on the next open. Keep it through status updates.
+    let showing = false;
+    if (!inProject) student = "";
+    if (inProject && store?.recorder?.input && !checked) {
+      checked = true;
+      if (!shared?.getItem(noticeKey)) {
+        showing = true;
+        student = " Sagebrush records your edit history, including how and when text was typed or pasted. Your instructor can see it." +
+          " It's kept in this project's hidden folder .local/share/sagebrush, readable by anyone with access to the project." +
+          " CoCalc's own TimeTravel separately keeps the edits made in CoCalc.";
+      }
+    }
     text.textContent = trustText(String(session.project?.title ?? ""), String(session.account?.name ?? ""), { historyInProject: inProject })
-      + (notice ? " " + notice : "");
+      + student + (notice ? " " + notice : "");
+    if (showing) shared?.setItem(noticeKey, "1");
   };
   setHistory(historyInProject);
   const open = doc.createElement("a");
@@ -242,6 +258,8 @@ export function trustBar({ session, store = null, drafts = null, clearLocal = ()
     try {
       // Save any history still in memory before the confirmed discard.
       if (store?.historyReady && !session.lapsed && session.caps?.write !== false) await store.sealHistory();
+      // A timed-out seal may still be preparing a write, or history may open during cleanup.
+      if (store?.writes) store.discardingHistory = true;
       // (the session marker first (web/cocalc/drafts.js): from then on no tab of this project keeps a draft, not even
       //  an autosave already queued, so the one scan after it finds every draft there is; nothing after the session
       //  goes touches this computer's storage, so a done sign-out is never reported as not done)
@@ -267,6 +285,7 @@ export function trustBar({ session, store = null, drafts = null, clearLocal = ()
       //  discard is enabled again, for when this tab keeps edits not saved)
       if (outElsewhere && !outBefore) { discard.disabled = false; return; }
       // (not signed out: drafts may be kept again, and the editor edited again, as before)
+      if (store?.writes) store.discardingHistory = false;
       if (ended) d.startSession().catch(() => {});
       lock(false);
       if (!gone) {

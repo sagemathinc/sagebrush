@@ -27,9 +27,9 @@ let fail = 0;
 // self-test's COI diagnosis, loaded by selftest() only under
 // SAGEBRUSH_APP_SELFTEST, web/notebook/selftest-diagnose.js)
 const APP_ONLY = ["sagebrush-selftest.js", "sagebrush-desktop.js"];
-// (and the site-only: the LaTeX editor's page module, which the page names but only fetches on the site's own hosts
-// (web/latex/boot.ts latexOn, web/build.ts: sagebrush.space, dev.sagebrush.space), never on the CLI's 127.0.0.1, where
-// the editor is off; the CLI doesn't carry it, so it must be 404 here, as an app-only file is)
+// (the LaTeX editor's modules, sagebrush-latex*.js, are the CLI's now: its sidecar beside the bundle carries them,
+// scripts/cli-sidecar.mjs, #18145; William: "the latex editor and examples are always available", so each is checked
+// as a page file, 200)
 // (and the terminal on your computer, T-3: it talks to a relay through the site's session, which the CLI's page can't
 // reach; the site and the app carry it, web/build.ts SITE_FILES and app/build-frontend.mjs)
 // (and the notebook page's agent chunk, #919: fetched only by its Agent button, which the page never shows on the CLI's
@@ -38,7 +38,7 @@ const APP_ONLY = ["sagebrush-selftest.js", "sagebrush-desktop.js"];
 // (and the 3D view's hooks, fetched only on the hosts web/build.ts lists for them, never the CLI's 127.0.0.1)
 // (and the Files panel's PDF preview, the chunk PDF.js is in: the CLI doesn't carry it yet (its size), so a PDF's
 // preview there says it can't be shown)
-const SITE_ONLY = ["sagebrush-pdf.js", "sagebrush-pdf-worker.js", "sagebrush-pdf-cmaps.bin", "sagebrush-pdf-openjpeg.wasm", "sagebrush-pdf-jbig2.wasm", "sagebrush-latex.js", "sagebrush-remote-terminal.js", "sagebrush-agent.js", "sagebrush-agent-run.js", "sagebrush-review.js", "sagebrush-space3d.js", "sagebrush-e2e.js"];
+const SITE_ONLY = ["sagebrush-pdf.js", "sagebrush-pdf-worker.js", "sagebrush-pdf-cmaps.bin", "sagebrush-pdf-openjpeg.wasm", "sagebrush-pdf-jbig2.wasm", "sagebrush-remote-terminal.js", "sagebrush-agent.js", "sagebrush-agent-run.js", "sagebrush-review.js", "sagebrush-space3d.js", "sagebrush-e2e.js"];
 // (and the math frame's KaTeX, #4884: the page names output-shell-math.js and .css (web/build.ts __SB_OUTPUT_MATH__), but
 // the CLI keeps a remote kernel's math as its text (its bundle's size gate, #4862), so it doesn't carry them: each must
 // be 404 here, and found in the page, so one the CLI starts serving, or a new one, can't go unnoticed)
@@ -47,7 +47,7 @@ const absent = (name) => APP_ONLY.includes(name) || SITE_ONLY.includes(name) || 
 const verdict = (name, status) => (absent(name) ? status === 404 : status === 200);
 // (the verdict's own control: an app-only file served, or a page file
 // missing, must fail)
-for (const [n, s, want] of [["sagebrush-selftest.js", 404, true], ["sagebrush-selftest.js", 200, false], ["sagebrush-history.js", 200, true], ["sagebrush-history.js", 404, false], ["sagebrush-latex.js", 404, true], ["sagebrush-latex.js", 200, false], ["sagebrush-agent.js", 404, true], ["sagebrush-agent.js", 200, false], ["output-shell-math.css", 404, true], ["output-shell-math.css", 200, false]]) {
+for (const [n, s, want] of [["sagebrush-selftest.js", 404, true], ["sagebrush-selftest.js", 200, false], ["sagebrush-history.js", 200, true], ["sagebrush-history.js", 404, false], ["sagebrush-latex.js", 200, true], ["sagebrush-latex.js", 404, false], ["sagebrush-pdf.js", 404, true], ["sagebrush-pdf.js", 200, false], ["sagebrush-agent.js", 404, true], ["sagebrush-agent.js", 200, false], ["output-shell-math.css", 404, true], ["output-shell-math.css", 200, false]]) {
   if (verdict(n, s) !== want) { fail++; console.log(`FAIL the verdict's control: ${n} ${s}`); }
 }
 try {
@@ -75,8 +75,9 @@ try {
   const names = [...new Set(page.match(/(?:sagebrush-[a-z0-9]+\.js|output-shell-[a-z0-9-]+\.(?:js|css))\b/g) ?? [])].filter((n) => !["sagebrush-worker.js", "sagebrush-notebook.js"].includes(n));
   // (and the files the page names only through its code, lazily: the export's chunk and its worker, whose hyphenated
   // name the pattern above can't catch (grader's N-1 on E1); each must be served; and the terminal on your computer's
-  // chunk, T-3, site-only below: named here so its 404 is checked)
-  for (const f of ["sagebrush-export.js", "sagebrush-export-worker.js", "sagebrush-remote-terminal.js"]) if (!names.includes(f)) names.push(f);
+  // chunk, T-3, site-only below: named here so its 404 is checked; and the examples gallery's panel, the sidecar's since
+  // #18145)
+  for (const f of ["sagebrush-export.js", "sagebrush-export-worker.js", "sagebrush-remote-terminal.js", "sagebrush-examples-panel.js"]) if (!names.includes(f)) names.push(f);
   // (each app-only file must be one the page names: otherwise its 404 proves nothing)
   for (const n of [...APP_ONLY, ...NOT_IN_CLI]) {
     const named = names.includes(n);

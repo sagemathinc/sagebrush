@@ -46,3 +46,56 @@ test("sparse (audit B2063): a single solve that rounds to zero stores no entry; 
     "1 2 3",
   ]);
 });
+
+test("spdiags(B, d, m, n): complex and empty sizes refused, huge sizes beyond the maximum array size (#16736)", () => {
+  // (3+1i was read as its real part, 3; [] raised an index error; 1e20 overflowed with "Python int too large to convert
+  // to C long")
+  const out = run([
+    "for s = {3+1i, []}, try, spdiags(1, 0, s{1}, 3); disp('accepted'), catch e, disp(e.identifier), end, end",
+    "try, spdiags(1, 0, 3, 3+1i); disp('accepted'), catch e, disp(e.identifier), end",
+    "for s = {\"3\", '3', sparse(1, 1, 3+1i, 2^40, 1), sparse([3 3])}, try, spdiags(1, 0, s{1}, 3); disp('accepted'), catch e, disp(e.identifier), end, end",
+    "try, spdiags(1, 0, 3, sparse(1, 1, 3+1i, 2^40, 1)); disp('accepted'), catch e, disp(e.identifier), end",
+    "fprintf('%d %d\\n', size(spdiags(1, 0, sparse(3), 2)));",
+    "try, spdiags(1, 0, 1e20, 3); disp('accepted'), catch e, disp(e.message), end",
+    "try, spdiags(1, 0, 3, 1e20); disp('accepted'), catch e, disp(e.message), end",
+    "try, spdiags(1, 0, 1e20, 0); disp('accepted'), catch e, disp(e.message), end",
+    "fprintf('%d %d\\n', size(spdiags(1, 0, 3, 4)));",
+  ].join("\n"));
+  assert.deepEqual(lines(out), [
+    "MATLAB:spdiags:InvalidSize",
+    "MATLAB:spdiags:InvalidSize",
+    "MATLAB:spdiags:InvalidSize",
+    "MATLAB:spdiags:InvalidSize",
+    "MATLAB:spdiags:InvalidSize",
+    "MATLAB:spdiags:InvalidSize",
+    "MATLAB:spdiags:InvalidSize",
+    "MATLAB:spdiags:InvalidSize",
+    "3 2",
+    "Requested 1e+20x3 sparse matrix exceeds the maximum allowed size.",
+    "Requested 3x1e+20 sparse matrix exceeds the maximum allowed size.",
+    "Requested 1e+20x0 sparse matrix exceeds the maximum allowed size.",
+    "3 4",
+  ]);
+});
+
+test("sparse(i, j, v) with single values: a single sparse matrix, summed duplicates single too (#16572)", () => {
+  // (sparse's page: the values are double, single or logical; both triplet forms raised MATLAB:UndefinedFunction)
+  const out = run([
+    "S = sparse(1, 2, single(42)); fprintf('%s %d %d %d %g\\n', class(S), size(S), issparse(S), full(S(1, 2)));",
+    "E = sparse([], [], single([]), 3, 4); fprintf('%s %d %d %d\\n', class(E), size(E), nnz(E));",
+    "D = sparse([1 1 2], [1 1 2], single([1.5 2.5 3]), 2, 2); fprintf('%s %g %g %s %s\\n', class(D), full(D(1, 1)), full(D(2, 2)), class(D * 2), class(D + 1));",
+    "C = sparse([1 1], [1 1], single([1+2i 3i])); fprintf('%s %g %g\\n', class(C), real(full(C)), imag(full(C)));",
+    "A = sparse([1 1], [1 1], [0.1 0.2]); fprintf('%s %.17g\\n', class(A), full(A));",
+    "try, sparse(1, 1, int8(3)); disp('accepted'), catch e, disp(e.identifier), end",
+    "O = sparse([1 1], [1 1], single([3e38 3e38])); fprintf('%s %g\\n', class(O), full(O));",
+  ].join("\n"));
+  assert.deepEqual(lines(out), [
+    "single 1 2 1 42",
+    "single 3 4 0",
+    "single 4 3 single single",
+    "single 1 5",
+    "double 0.30000000000000004",
+    "MATLAB:UndefinedFunction",
+    "single Inf",
+  ]);
+});

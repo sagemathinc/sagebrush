@@ -49,6 +49,36 @@
   "owner": "python",
   "reason": "an option of SciPy's function that Sagebrush doesn't implement (a method object, more than two variables, a dtype, an interpolation)"
  },
+ "lib/_scipy_stats_py.py :: _pearsonr_1d :: if not (_math.isfinite(xmax) and _math.isfinite(ymax)): #0": {
+  "class": "none",
+  "owner": "python",
+  "reason": "matched text (max as a statistic: the samples' largest |deviation| in pearsonr's fast path, its norms scaled by it) that refuses nothing"
+ },
+ "lib/_scipy_stats_py.py :: _pearsonr_1d :: normxm = xmax * np.sqrt(np.sum(ux * ux)) #0": {
+  "class": "none",
+  "owner": "python",
+  "reason": "matched text (max as a statistic: the samples' largest |deviation| in pearsonr's fast path, its norms scaled by it) that refuses nothing"
+ },
+ "lib/_scipy_stats_py.py :: _pearsonr_1d :: normym = ymax * np.sqrt(np.sum(uy * uy)) #0": {
+  "class": "none",
+  "owner": "python",
+  "reason": "matched text (max as a statistic: the samples' largest |deviation| in pearsonr's fast path, its norms scaled by it) that refuses nothing"
+ },
+ "lib/_scipy_stats_py.py :: _pearsonr_1d :: ux, uy = xm / xmax, ym / ymax #0": {
+  "class": "none",
+  "owner": "python",
+  "reason": "matched text (max as a statistic: the samples' largest |deviation| in pearsonr's fast path, its norms scaled by it) that refuses nothing"
+ },
+ "lib/_scipy_stats_py.py :: _pearsonr_1d :: xmax = np.max(np.abs(xm)) #0": {
+  "class": "none",
+  "owner": "python",
+  "reason": "matched text (max as a statistic: the samples' largest |deviation| in pearsonr's fast path, its norms scaled by it) that refuses nothing"
+ },
+ "lib/_scipy_stats_py.py :: _pearsonr_1d :: ymax = np.max(np.abs(ym)) #0": {
+  "class": "none",
+  "owner": "python",
+  "reason": "matched text (max as a statistic: the samples' largest |deviation| in pearsonr's fast path, its norms scaled by it) that refuses nothing"
+ },
  "lib/_scipy_stats_py.py :: _quantile_last :: raise NotImplementedError(\"scipy.stats.iqr: interpolation='harrell-davis' is not supported in Sagebrush\") #0": {
   "class": "coverage",
   "owner": "python",

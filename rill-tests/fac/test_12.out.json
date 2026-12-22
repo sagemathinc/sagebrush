@@ -1,0 +1,43 @@
+{
+ "cases": [
+  {
+   "id": "gl-1",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1 1 1 2 2 2 3 3 3\nLevels: 1 2 3\n[1] 1 1 1 1 2 2 2 2\nLevels: 1 2\n[1] 1 2 3 1 2 3 1 2 3\nLevels: 1 2 3\n[1] 1 1 1 2 2 2 1\nLevels: 1 2\n"
+  },
+  {
+   "id": "gl-2",
+   "status": 0,
+   "stderr": "",
+   "stdout": " [1] Ctl Ctl Ctl Ctl Ctl Ctl Ctl Ctl Ctl Ctl Trt Trt Trt Trt Trt Trt Trt Trt Trt\n[20] Trt\nLevels: Ctl Trt\n [1] apple  apple  salad  salad  orange orange apple  apple  salad  salad \n[11] orange orange\nLevels: apple salad orange\n[1] 0 4 8 0 4 8\nLevels: 0 4 8\n[1] C B A\nLevels: C B A\n[1] 1e+05 0.1  \nLevels: 1e+05 0.1\n[1] TRUE  FALSE\nLevels: TRUE FALSE\n"
+  },
+  {
+   "id": "gl-3",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1 1 2 2\nLevels: 1 < 2\n[1] TRUE\n[1] 2\n[1] \"1\" \"2\"\n[1] 1 1 2 2\n[1] \"integer\"\n[1] \"ordered\" \"factor\" \n[1] x y x y\nLevels: x y\n"
+  },
+  {
+   "id": "gl-4",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1 2\nLevels: 1 2\n[1] 1 2 1\nLevels: 1 2\n[1] 1 2 1\nLevels: 1 2\n[1] 1 2 1\nLevels: 1 2\nfactor()\nLevels: \nfactor()\nLevels: 1 2\n[1] <NA> <NA> <NA>\nLevels: 1 2\n[1] 1 1\nLevels: 1\n"
+  },
+  {
+   "id": "gl-5",
+   "status": 0,
+   "stderr": "",
+   "stdout": "g\na b c \n4 4 4 \n [1] 1 1 1 1 2 2 2 2 3 3 3 3\na b c \n4 4 4 \n  y g\n5 8 b\n6 7 b\n7 9 b\n8 8 b\n[1] \"a\" \"b\" \"c\"\n"
+  },
+  {
+   "id": "gl-6",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1 1 2 2\nLevels: 1 2\n[1] p q r\nLevels: p q r\n"
+  }
+ ],
+ "file": "rill-tests/fac/test_12.R",
+ "format": "rill-out",
+ "v": 1
+}
