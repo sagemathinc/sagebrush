@@ -1,0 +1,12 @@
+{
+ "lib/_sage_permgroup_more.py :: _elements :: return [tuple(g) for g in G._q(\"elements\", limit=order)] #0": {
+  "class": "none",
+  "owner": "permutation groups",
+  "reason": "The limit given to the engine is the group's own order, after its memory is admitted: it refuses nothing."
+ },
+ "lib/_sage_permgroup_more.py :: cosets :: members = sorted(_pad(h, n)[:n] for h in S._q(\"elements\", limit=int(S.order()))) #0": {
+  "class": "none",
+  "owner": "permutation groups",
+  "reason": "The limit given to the engine is the group's own order, after its memory is admitted: it refuses nothing."
+ }
+}

@@ -1081,6 +1081,20 @@ class PermutationGroup:
                 return False
         raise NotImplementedError("is_simple: undecided for this perfect group (every normal closure tried is the whole group)")
 
+    def cosets(self, S, side="right"):
+        """The right or left cosets of a subgroup, as lists of elements.
+
+        EXAMPLES::
+
+            sage: G = SymmetricGroup(3); H = G.subgroup([G('(2,3)')])
+            sage: G.cosets(H)
+            [[(), (2,3)], [(1,2), (1,2,3)], [(1,3,2), (1,3)]]
+            sage: G.cosets(H, side='left')
+            [[(), (2,3)], [(1,2), (1,3,2)], [(1,2,3), (1,3)]]
+        """
+        from _sage_permgroup_more import cosets
+        return cosets(self, S, side)
+
     def cycle_type_counts(self, limit=200000, samples=10000):
         """{cycle type: number of elements}, exact when the order is at most
         limit.  Otherwise a CycleTypeSample: {cycle type: number among
