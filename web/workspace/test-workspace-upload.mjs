@@ -178,8 +178,11 @@ try {
   check((await ev(`${W}.list("/").then((l) => l.find((e) => e.ref === ${JSON.stringify(boardHere)})).then((e) => ${W}.read(e.path)).then((r) => r.content.nodes.length)`)) === 0, "…the board that was open untouched");
   // a JSON Canvas: its copy says, when it opens, that it was converted
   await upload(BD, [file("k.canvas", JSON.stringify({ nodes: [{ id: "c1", type: "text", text: "Canvas note", x: 0, y: 0, width: 200, height: 60 }], edges: [] }))]);
-  check(await until(`${W}.stat("/k.board.json").then((e) => e?.kind === "board")`) && (await stat("/k.canvas"))?.kind === "file", "one .canvas, accepted: k.board.json beside it, k.canvas kept");
+  check(await until(`${W}.stat("/k.board.json").then((e) => e?.kind === "board")`), "one .canvas, accepted: k.board.json beside it");
   check(await until(`/local:/.test(location.search) && /Converted from a JSON Canvas/.test(document.querySelector("[data-sbb=say]")?.textContent ?? "")`, 30000), "…opened, saying it was converted (what the conversion said, carried to the copy)");
+  // (looked up on the copy's page: the page goes there as soon as the copy is made, and a lookup under way as it
+  // goes is answered by nothing at all, which read as "not kept")
+  check(await until(`!!${W}`) && (await stat("/k.canvas"))?.kind === "file", "…k.canvas kept");
   await shot("board-converted-copy");
   // declined on the board page: kept, nothing converted, the board as it was
   acceptConfirm = false;
@@ -192,8 +195,9 @@ try {
   // a .board.json dropped on the board: a board of its own, opened
   await drop("#board", "h.board.json", boardJson("H"));
   check(await until(`${W}.stat("/h.board.json").then((e) => e?.kind === "board")`), "a .board.json dropped on the board: a document of its own");
-  check((await ev(`${W}.stat("/h.board.json").then((e) => e?.made)`)) === "elsewhere", "…from elsewhere (provenance), never the person's own");
   check(await until(`window.sagebrush?.board?.snapshot()?.doc?.title === "H"`, 30000), "…opened, not poured into the open board");
+  // (looked up on its own page, as k.canvas above)
+  check(await until(`!!${W}`) && (await ev(`${W}.stat("/h.board.json").then((e) => e?.made)`)) === "elsewhere", "…from elsewhere (provenance), never the person's own");
   // a single board brought in: opened; in the runner (a sandbox: nothing of the person's in reach) its code runs, as
   // any board's does there (web/board/capability.ts, William's ruling of Nov 28; the interim pause of a board brought
   // in from a file is gone with it). Unconfined it waits for Run: web/board/test-board-follows-writes.mjs
