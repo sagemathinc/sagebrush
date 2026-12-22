@@ -56,7 +56,7 @@ pub type Op = Vec<(QPrime, i64)>;
 /// about dim^3 per divisor space (measured at 1.6 ns per dim^3 natively,
 /// dimensions 200 to 1252), so about 15 s at the limit. Checked before
 /// new_charpoly's primes are used, and cumulatively over the attempts of
-/// the separating-operator search (daybreak HARD-3AE-4).
+/// the separating-operator search (the hardening review HARD-3AE-4).
 pub const MAX_MODULAR_WORK: u128 = 1 << 33;
 
 type OpKey = Vec<((i128, i128, i128), i64)>;
@@ -143,7 +143,7 @@ impl Newspaces {
     /// checked first, from the factorization of N alone (at most
     /// definite::MAX_DIVISORS divisors and MAX_TOTAL_P1 points of P^1 in
     /// all), and H times the points (MAX_TOTAL_POINTS) right after the class
-    /// set (daybreak HARD-3AE-4).
+    /// set (the hardening review HARD-3AE-4).
     pub fn new(order: &MaximalOrder, level: &QIdeal) -> Result<Newspaces, String> {
         let f = *order.alg().field();
         f.check(level)?;
@@ -473,7 +473,7 @@ impl Newspaces {
     /// and mu2 ramified, and then the central character mu1 mu2 would be
     /// ramified. Where P exactly divides N, a_P depends on the normalization
     /// of U_P when P is not narrowly principal: it need not be +-1 (Q(sqrt
-    /// 10), N = (5, sqrt 10): a_P^2 = -1, as in Magma; @sagebrush-astra's
+    /// 10), N = (5, sqrt 10): a_P^2 = -1, as in Magma; the correctness review agent's
     /// CORR-6F0-1), and it is not checked.
     pub fn eigenvalue(&self, es: &OrbitEigenspace, p: &QPrime) -> Result<Eigenvalue, String> {
         let a = es.eigenvalue_from(&*self.hecke(&self.level, p)?)?;

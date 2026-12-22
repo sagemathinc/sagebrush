@@ -90,3 +90,36 @@ test("independent exact equations reject negated solutions", () => {
     assert.throws(() => canonicalSolves(c, got), /independent solve equation failed/);
   }
 });
+
+// The generator's guard must hold under `python -O` too, which strips assert statements (#4287).
+test("Sage 002 generator refuses dropped rows and duplicated IDs, with and without -O", () => {
+  const control = String.raw`
+import json, runpy, sys
+g = runpy.run_path(sys.argv[1])  # not __main__: builds the cases without writing cases.json
+cases, check = g["cases"], g["check"]
+saved = [{k: v for k, v in c.items() if k != "solve_rhs"} for c in json.load(open(sys.argv[2]))]
+def refusal(cs):
+    try: check(cs)
+    except SystemExit as e: return str(e)
+    return None
+dup = [dict(c) for c in cases]; dup[1]["id"] = dup[0]["id"]
+extra = cases[:-1] + [dict(cases[0])]
+print(json.dumps([cases == saved, refusal(cases), refusal(cases[:-1]), refusal(dup), refusal(extra)]))
+`;
+  for (const flags of [[], ["-O"]]) {
+    const r = spawnSync("python3", ["-I", "-B", ...flags, "-c", control, join(dir, "generate.py"), join(dir, "cases.json")], { encoding: "utf8" });
+    assert.ifError(r.error);
+    assert.equal(r.status, 0, r.stderr);
+    assert.deepEqual(JSON.parse(r.stdout), [
+      true,
+      null,
+      "generate.py: expected 150 cases, got 149",
+      "generate.py: duplicate case IDs: S002-empty-zz-0x0",
+      "generate.py: duplicate case IDs: S002-empty-zz-0x0",
+    ], `flags ${JSON.stringify(flags)}`);
+  }
+  const noAsserts = "import ast,sys\nfor f in sys.argv[1:]:\n print(sum(isinstance(n, ast.Assert) for n in ast.walk(ast.parse(open(f).read()))))";
+  const r = spawnSync("python3", ["-I", "-c", noAsserts, join(dir, "generate.py"), join(dir, "record.py")], { encoding: "utf8" });
+  assert.equal(r.status, 0, r.stderr);
+  assert.equal(r.stdout, "0\n0\n", "generate.py and record.py must not rely on assert statements");
+});

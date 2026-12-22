@@ -738,6 +738,9 @@ test("ack_sync: a person's dispatch deploys past core's sync change only acknowl
   test("adopt_run: the run's attempt and failed-rollback records, both the workflow's, name its live deploy; every gate stays the real baseline's", () => {
     assert.deepEqual(adoptionOf(REC, RUN), { run_id: RUN, run_attempt: "1", message: MSG, cloud: AD, core: AD, outcome: "rollback failed", deployed_version: null });
     assert.equal(adoptionOf([later, { ...failRec, deployed_version: V1 }, attemptRec, seed], RUN).deployed_version, V1);
+    // (an unknown outcome that names its version, deployed true and halted: adoptable; plan.mjs then proves the version from
+    // the run's own log and prior requires it live)
+    assert.deepEqual(adoptionOf([later, { ...failRec, outcome: "unknown", deployed_version: V1 }, attemptRec, seed], RUN), { run_id: RUN, run_attempt: "1", message: MSG, cloud: AD, core: AD, outcome: "unknown", deployed_version: V1 });
     const d = by();
     assert.equal(d.action, "deploy", d.reason);
     assert.match(d.reason, new RegExp(`over the baseline bbbbbbbb \\(the seed\\), adopting run ${RUN}'s live deploy \\(${V1}, its rollback failed\\) for the prior-state check, resuming after the halt`));
@@ -808,7 +811,12 @@ test("ack_sync: a person's dispatch deploys past core's sync change only acknowl
     const someone = "someone";
     for (const [records, re, run] of [
       [[later, failRec, seed], /isn't the newest deploy attempt after the baseline bbbbbbbb \(there is none\)/],
-      [[later, attemptRec, seed], /no failure record of the run after its attempt with deployed true and outcome rollback failed or restore check failed \(none\)/],
+      [[later, attemptRec, seed], /no failure record of the run after its attempt with deployed true and outcome rollback failed or restore check failed, or unknown with its deployed_version \(none\)/],
+      // (an unknown outcome is adoptable only WITH its version: run 48350159035's kind, Dec 9, written before recover named it)
+      [[later, { ...failRec, outcome: "unknown" }, attemptRec, seed], /no failure record .*\(unknown without version\)/],
+      [[later, { ...failRec, outcome: "unknown", deployed_version: "x" }, attemptRec, seed], /no failure record .*\(unknown without version\)/],
+      [[later, { ...failRec, outcome: "unknown", deployed: "unknown", deployed_version: V1 }, attemptRec, seed], /no failure record .*\(unknown with version\)/],
+      [[later, { ...failRec, outcome: "unknown", halt: false, deployed_version: V1 }, attemptRec, seed], /no failure record/],
       [[later, { ...failRec, creator: someone }, attemptRec, seed], /written by someone, not github-actions\[bot\]/],
       [[later, failRec, { ...attemptRec, creator: someone }, seed], /written by someone/],
       [[{ ...failRec, creator: someone, state: "success" }, attemptRec, seed], /written by someone/],
@@ -895,6 +903,8 @@ test("payload: a failure carries its step, deployed, outcome and halt; success i
   assert.equal(p.adopted_run, undefined, "no adopt_run: the record as before");
   // (a failure after cf deploy names the version this run deployed, when recover identified it, for adopt_run)
   assert.equal(run("failure", "x", "post-deploy-checks", out({ outcome: "rollback failed", deployed: "true", halt: true, version: V })).deployed_version, V);
+  // (recover's "the prior version is live, but this run's version exists": unknown, deployed true, with its version)
+  assert.equal(run("failure", "x", "post-deploy-checks", out({ outcome: "unknown", deployed: "true", halt: true, version: V })).deployed_version, V);
   assert.equal(run("failure", "x", "post-deploy-checks", out({ outcome: "unknown", deployed: "unknown", halt: true, version: V })).deployed_version, undefined);
   assert.equal(run("failure", "x", "post-deploy-checks", out({ outcome: "rollback failed", deployed: "true", halt: true, version: "x" })).deployed_version, undefined);
   // (a deploy with adopt_run notes the run it adopted: an audit note only)

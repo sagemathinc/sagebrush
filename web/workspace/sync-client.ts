@@ -15,7 +15,7 @@
 // - This device's echo in an `index` (its device, a dseq in the outbox, the same op) confirms its record
 //   (Outbox.confirmed).  Step 3 applies nothing else from the server and keeps no cursor: the cursor is in memory
 //   only, and other devices' ops go to `onIndex`, which step 4 gives (with the confirmed index and its cursor,
-//   written in one transaction, C3).  The log is read only as far as it must be (daybreak3's LIMIT-PR58-3): from just
+//   written in one transaction, C3).  The log is read only as far as it must be (the hardening review's LIMIT-PR58-3): from just
 //   before the oldest record accepted and awaiting its echo (else from the in-memory cursor), up to a fixed target,
 //   the newest such record's seq (and, with onIndex, welcome's index_head), in pulls paced by a bucket, at most
 //   CLIENT.replayPages pages a connection; a `more` page that doesn't move the cursor is refused.
@@ -314,7 +314,7 @@ export class SyncClient {
   private cancels = new Set<() => void>();
   /** (P0 #3) the waits for the connection's timer: ended early when the network comes back (netBack) */
   private netWaits = new Set<() => void>();
-  /** the wake-ups scheduled, at most one per kind (daybreak3's LIMIT-PR58-1) */
+  /** the wake-ups scheduled, at most one per kind (the hardening review's LIMIT-PR58-1) */
   private wakes = new Map<string, { at: number; cancel: () => void }>();
   private pullBucket: Bucket;
   private conn: Conn | null = null;
@@ -1215,11 +1215,11 @@ export class SyncClient {
     // (nothing else is sent on this connection while the announce is pending: the pull waits for its answer, its
     // target and discovery kept (r5, CORR-D11-R4-1))
     if (this.announcing(c)) return this.defer(c, "pull");
-    // (a slice's pages read: the rest of the way after a rest, on this connection (daybreak3's question 2 on
+    // (a slice's pages read: the rest of the way after a rest, on this connection (the hardening review's question 2 on
     // LIMIT-PR58-3); at most CLIENT.replayPages pages, 64 MiB, a rest and a slice)
     if (c.pages >= CLIENT.replayPages) {
       // (the first rest's end stands until the slice resumes: a pull asked for meanwhile (each ack asks) never moves
-      // it later, astra's narrowed CORR-PR58-4)
+      // it later, the correctness review's narrowed CORR-PR58-4)
       if (this.wakes.has("replay")) return;
       return this.wake(c, "replay", this.clock.now() + CLIENT.replayRestMs, () => this.onChain(c, () => {
         c.pages = 0;
@@ -1340,7 +1340,7 @@ export class SyncClient {
       if (code === "readonly" || code === "deleting") {
         c.writable = false;
         // (document sync stops writing on this connection too: told the link is gone, as at its end; the next writable
-        // welcome connects it again (astra's CORR-2C3-4))
+        // welcome connects it again (the correctness review's CORR-2C3-4))
         this.opts.docs?.disconnected();
         this.say({ state: "paused", ns: c.ns, reason: code === "readonly" ? "read-only" : "deleting" });
         return;
@@ -1355,7 +1355,7 @@ export class SyncClient {
       // (a server without `rebuilt` answers "unknown message": it can't reset this device's refusals.  An obligation
       // that needs no reset (a refusal, a divergence) completes, with no new floor; the server's refusal limit
       // (`invalid`) can't be lifted without one, so it halts, stably and said, recorded against its counter so no
-      // reconnect rebuilds or sends again (astra's CORR-PR65-IMPL-2))
+      // reconnect rebuilds or sends again (the correctness review's CORR-PR65-IMPL-2))
       if (code === "invalid" && /unknown message/.test(detail.message ?? "")) {
         const ob = await this.metaGet<{ why: string; n: number }>(key(c.ns, "rebuild"));
         if (ob?.why !== "invalid") return this.rebuiltAck(c, { rebuilt: { floor: 0, count: 0 } });
@@ -1753,7 +1753,7 @@ export class SyncClient {
     // size × COPIES: every writer of fileBytes and versionBytes stores a value in the same transaction as metadata
     // made from that value's own length, so they agree (api.ts: write, create, adopt's move, the migrator's move,
     // putVersion).  IndexedDB gives no value's length without reading it whole, so a value changed outside the
-    // workspace's own verbs is found only by reading it: as the migrator's rule has it (daybreak2), that costs one
+    // workspace's own verbs is found only by reading it: as the migrator's rule has it (the hardening review), that costs one
     // read past the reservation, once.  Here reads go one at a time, so at most one such value is held at once,
     // and the first found marks this workspace's stored bytes untrusted, durably: every upload's read after that
     // takes the largest reservation, LEGACY_MAX × COPIES, which has the page's reservation to itself.  So in a
@@ -1770,7 +1770,7 @@ export class SyncClient {
         const bytes = await this.oneRead(async () => {
           if (!wide && (await this.untrusted())) return "widen" as const;
           // (a narrow read is announced durably first: one that never ends (the page killed while it held the
-          // value) leaves this mark, and the next start then reads wide, daybreak3's third round)
+          // value) leaves this mark, and the next start then reads wide, the hardening review's third round)
           if (!wide) await this.metaPut(READING, { ns: c.ns, dseq: r.dseq });
           return bytesFor(this.w, r, token, { mismatch: mismatchKey(c.ns, r.dseq), untrusted: UNTRUSTED, reading: READING, ns: c.ns, dseq: r.dseq });
         });
@@ -1815,7 +1815,7 @@ export class SyncClient {
           this.stats.putsAtOnce--;
         }
         // (an answer for a connection that is no longer the current one changes nothing: no pause, timer, status or
-        // wake-up of the next one, whatever it says, astra's narrowed CORR-PR58-1)
+        // wake-up of the next one, whatever it says, the correctness review's narrowed CORR-PR58-1)
         if (this.conn !== c) return "wait";
         if (res.ok) {
           await this.timerOk(c.ns, "upload");
@@ -2485,7 +2485,7 @@ export class SyncClient {
    * per kind (LIMIT-PR58-1).  Ended with the connection, on success of its kind, and by stop(). */
   private wake(c: Conn, kind: string, at: number, f: () => void) {
     // (only for the current connection: a late answer to an older one sets, replaces or cancels nothing of the
-    // next one's, astra's narrowed CORR-PR58-1)
+    // next one's, the correctness review's narrowed CORR-PR58-1)
     if (this.conn !== c) return;
     const cur = this.wakes.get(kind);
     if (cur && cur.at === at) return;

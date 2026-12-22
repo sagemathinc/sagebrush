@@ -1,4 +1,4 @@
-// The sync ledger's storage at the global cap (#128, daybreak3's storage decision r2): a measurement, not a test of
+// The sync ledger's storage at the global cap (#128, the hardening review's storage decision r2): a measurement, not a test of
 // behaviour, run only by hand (on a VM).  Each trial is a fresh Chrome process and profile, a fresh origin (its own
 // server port) and a fresh database; it writes the actual global cap, three legal maximum-width namespaces of 70,000
 // maximum-width, high-entropy rows each (210,000), each namespace's id constant across its rows, in committed
@@ -144,7 +144,7 @@ try {
   }
   const ok = trials.filter((r) => !r.error);
   const P = Math.max(...ok.map((r) => r.peakDelta / (NAMESPACES * ROWS)));
-  // (daybreak3's ruling r3: the floor of 960 applies)
+  // (the hardening review's ruling r3: the floor of 960 applies)
   const A = Math.max(960, Math.ceil((1.25 * P) / 64) * 64);
   const summary = { trials: TRIALS, namespaces: NAMESPACES, rowsPerNamespace: ROWS, rowsPerCommit: STEP, completed: ok.length, rowsPerTrial: NAMESPACES * ROWS, peakBytesPerRow: ok.map((r) => r.peakBytesPerRow), steadyBytesPerRow: ok.map((r) => r.steadyBytesPerRow), P: +P.toFixed(1), A, perNamespaceMiB: +((A * ROWS) / 2 ** 20).toFixed(1), globalMiB: +((A * NAMESPACES * ROWS) / 2 ** 20).toFixed(1), candidate: ALLOWANCE, peaksExceedingCandidate: ok.filter((r) => r.peakDelta / (NAMESPACES * ROWS) > ALLOWANCE).map((r) => r.trial) };
   console.log("summary " + JSON.stringify(summary));

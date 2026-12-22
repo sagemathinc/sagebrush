@@ -19,7 +19,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { devtoolsPort } from "../test-port.mjs";
 
-// (with its trailing "/": pages are its paths, base + "board/…"; daybreak's SB_URL without one made every
+// (with its trailing "/": pages are its paths, base + "board/…"; the hardening review's SB_URL without one made every
 // board address invalid, and the page stayed where it was)
 const base = (process.env.SB_URL ?? "http://127.0.0.1:8765/").replace(/\/?$/, "/");
 const shots = process.env.SHOT_DIR;
@@ -128,7 +128,7 @@ try {
   check(await until(`${W}.stat("/a (2).ipynb").then((e) => !!e)`), "the same name again: a (2).ipynb, never written over");
   check((await ev(`${W}.read("/a.ipynb").then((r) => r.content.cells.map((c) => c.code).join())`)) === "1 + 1", "…a.ipynb untouched");
   check(await until(`sagebrush.notebook.store?.id === ${JSON.stringify((await stat("/a (2).ipynb"))?.ref)}`), "…one document made: opened");
-  // several files, one a board with code and one refused: nothing opened, nothing run, the refusal said (astra's CORR-4B3-1)
+  // several files, one a board with code and one refused: nothing opened, nothing run, the refusal said (the correctness review's CORR-4B3-1)
   const stay = await nbRef();
   const runBoard = (title) => JSON.stringify({ format: "sagebrush-board", version: 1, title, nodes: [{ id: "c", code: "print('RAN_' + 'MARKER')" }] });
   await upload(NB, [file("run.board.json", runBoard("Run")), file("bad.ipynb", "{ not json")]);
@@ -138,7 +138,7 @@ try {
   check((await nbRef()) === stay && !(await ev(`location.pathname`)).startsWith("/board") && (await until(`(${toast}).includes("bad.ipynb")`)), "…nothing opened, and the refusal of bad.ipynb said: " + JSON.stringify([(await nbRef()) === stay, await ev(`location.pathname`), await ev(toast)]));
   await sleep(9000);
   check((await ev(toast)).includes("bad.ipynb"), "…and still said after the toast's usual 8 seconds (until closed)");
-  // the limits: a notebook over 64 MiB refused before it is read; a .sbreplay that unpacks too far, or holds too long a history, refused before anything of it is kept (daybreak2's LIMIT-4B3-1/2)
+  // the limits: a notebook over 64 MiB refused before it is read; a .sbreplay that unpacks too far, or holds too long a history, refused before anything of it is kept (the hardening review's LIMIT-4B3-1/2)
   writeFileSync(join(dir, "huge.ipynb"), Buffer.alloc(65 * 2 ** 20, 32));
   await upload(NB, [join(dir, "huge.ipynb")]);
   check(await until(`(document.querySelector("#status")?.textContent ?? "").includes("huge.ipynb (over 64 MB)")`) && !(await stat("/huge.ipynb")), "a notebook over 64 MiB: refused before it is read");
@@ -202,7 +202,7 @@ try {
   await upload(NB, [file("runs.board.json", runBoard("Runs"))]);
   check(await until(`location.pathname.startsWith("/board") && window.sagebrush?.board?.snapshot()?.doc?.title === "Runs"`, 60000), "one board uploaded from the notebook page: opened");
   check(await until(`document.body.innerText.includes("RAN_MARKER")`, 90000) && (await ev(`crossOriginIsolated === true && document.querySelector("[data-sbb=runpaused]").hidden`)), "…in the runner, its code runs by itself, no Run asked for");
-  // an in-place edit under way when a file is dropped: kept before the page goes (astra's CORR-4B3-2)
+  // an in-place edit under way when a file is dropped: kept before the page goes (the correctness review's CORR-4B3-2)
   const edited = await ev(`${W}.create("/Edited.board.json", { content: { title: "Edited board", nodes: [{ id: "a", title: "Before", text: "body", x: 0, y: 0 }] } }).then((e) => e.ref)`);
   await go(base + "board/?doc=local:" + edited);
   if (!(await until(`window.sagebrush?.board?.snapshot()?.doc?.title === "Edited board"`, 60000))) throw new Error(`the board ${edited} didn't open: at ${await ev("location.href")}`);
@@ -233,7 +233,7 @@ try {
     if (!(await until(`window.sagebrush?.board?.snapshot()?.doc?.title === "Edited board"`, 60000))) throw new Error(`the board ${ref} didn't open: at ${await ev("location.href")}`);
     return ref;
   };
-  // the same, the file dropped on the sidebar's file tree: every way of leaving the board keeps it (astra's CORR-BCD-1)
+  // the same, the file dropped on the sidebar's file tree: every way of leaving the board keeps it (the correctness review's CORR-BCD-1)
   await freshBoard("/Sidebar.board.json");
   await ev(`(() => { const b = document.querySelector("[data-sbb=files]"); if (b?.getAttribute("aria-pressed") !== "true") b?.click(); return 1; })()`);
   check(await until(`!!document.querySelector(".ftree")`, 5000), "(the sidebar's file tree shown)");
@@ -241,7 +241,7 @@ try {
   await drop(".ftree", "Fourth.board.json", boardJson("Fourth"));
   check(await until(`window.sagebrush?.board?.snapshot()?.doc?.title === "Fourth"`, 30000), "a board dropped on the sidebar while an item is written: opened");
   check(await until(`${W}.read("/Sidebar.board.json").then((r) => r.content.nodes[0].title === "WRITTEN_BEFORE_THE_SIDEBAR_DROP")`), "…what was being written kept first");
-  // typing while the dropped file is still being read: kept too, as the page goes (astra's CORR-BCD-1)
+  // typing while the dropped file is still being read: kept too, as the page goes (the correctness review's CORR-BCD-1)
   await freshBoard("/Typed.board.json");
   await ev(`(() => { window.__gate = new Promise((r) => (window.__open = r)); const ab = Blob.prototype.arrayBuffer, tx = Blob.prototype.text; Blob.prototype.arrayBuffer = async function () { await window.__gate; return ab.call(this); }; Blob.prototype.text = async function () { await window.__gate; return tx.call(this); }; return 1; })()`);
   await drop("#board", "Fifth.board.json", boardJson("Fifth"));
@@ -251,7 +251,7 @@ try {
   check(await until(`${W}.read("/Typed.board.json").then((r) => r.content.nodes[0].title === "TYPED_WHILE_UPLOADING")`), "…what was written meanwhile kept first");
   // the File menu's New board, Duplicate, New notebook and Trash: each makes where it goes, then
   // goes; whatever is tried while it is made (the workspace's lock held meanwhile) is not lost:
-  // nothing can be written then, or it is kept (astra's CORR-134-1)
+  // nothing can be written then, or it is kept (the correctness review's CORR-134-1)
   for (const [item, gone] of [["newboard", `location.search.includes("doc=local:") && !location.search.includes(REF)`], ["duplicate", `location.search.includes("doc=local:") && !location.search.includes(REF)`], ["newnotebook", `location.pathname === "/"`], ["deleteboard", `!location.search.includes(REF)`]]) {
     const ref = await freshBoard(`/Leaving-${item}.board.json`);
     await ev(`(() => { window.__entered = false; navigator.locks.request("sagebrush-workspace", () => { window.__entered = true; return new Promise((r) => (window.__release = r)); }); return 1; })()`);
@@ -267,7 +267,7 @@ try {
     else check(!opened || title === "TYPED_WHILE_LEAVING", `${item}: what was written while it was made is kept (opened: ${opened}, title: ${title})`);
   }
   // Undo and Redo while the page is leaving (New board, Trash): nothing changes, with both an undo
-  // and a redo to make; the board is left as it was, and nothing is lost (astra's CORR-59D-1)
+  // and a redo to make; the board is left as it was, and nothing is lost (the correctness review's CORR-59D-1)
   const key = (shift) => ev(`(() => { window.dispatchEvent(new KeyboardEvent("keydown", { key: ${shift ? '"Z"' : '"z"'}, code: "KeyZ", ctrlKey: true, shiftKey: ${!!shift}, bubbles: true, cancelable: true })); return 1; })()`);
   const title = () => ev(`sagebrush.board.snapshot().doc.nodes[0].title`);
   for (const item of ["deleteboard", "newboard"]) {
@@ -301,7 +301,7 @@ try {
   }
   // the workspace's lock never given up (another tab holding it for good): New board and Trash
   // give up waiting, say so, make nothing and move nothing, the board writable again; and the
-  // lock given up later doesn't run what was abandoned (daybreak2's LIMIT-59D-1)
+  // lock given up later doesn't run what was abandoned (the hardening review's LIMIT-59D-1)
   const boards = () => ev(`${W}.list("/").then((l) => l.filter((e) => e.kind === "board").length)`);
   for (const item of ["newboard", "deleteboard"]) {
     const ref = await freshBoard(`/Stuck-${item}.board.json`), here = await ev(`location.search`), before = await boards();
@@ -321,7 +321,7 @@ try {
   }
   // two departures at once (New board waiting for the lock; Trash, and New board again, asked for
   // meanwhile): the second and third are refused, saying so; only the first holds the board, so its
-  // giving up releases it with nothing else waiting; then nothing more happens (astra's CORR-BF8-1)
+  // giving up releases it with nothing else waiting; then nothing more happens (the correctness review's CORR-BF8-1)
   {
     await freshBoard("/Concurrent.board.json");
     const here = await ev(`location.search`), before = await boards(), d0 = dialogs.length;

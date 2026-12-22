@@ -1,17 +1,17 @@
 {
  "engine/mp/src/elefun.rs ::  :: const MAX_LOG_INT_CACHE: i64 = 2000; #0": {
   "class": "none",
-  "owner": "mpmath core (@sagebrush-sage2)",
+  "owner": "mpmath core",
   "reason": "a test, a cache's size bound or a saturation: refuses nothing"
  },
  "engine/mp/src/elefun.rs :: caches :: const DENSE_MAX: usize = 1 << 15; #0": {
   "class": "none",
-  "owner": "mpmath core (@sagebrush-sage2)",
+  "owner": "mpmath core",
   "reason": "a test, a cache's size bound or a saturation: refuses nothing"
  },
  "engine/mp/src/elefun.rs :: log_int_fixed :: Some(k) if k < MAX_LOG_INT_CACHE => { #0": {
   "class": "none",
-  "owner": "mpmath core (@sagebrush-sage2)",
+  "owner": "mpmath core",
   "reason": "a test, a cache's size bound or a saturation: refuses nothing"
  },
  "engine/mp/src/elefun.rs :: pow_directed_side :: if next / 64 + 8 > crate::nat::max_limbs() as u64 / 4 { #0": {
@@ -26,7 +26,7 @@
  },
  "engine/mp/src/elefun.rs :: put :: if i >= DENSE_MAX { #0": {
   "class": "none",
-  "owner": "mpmath core (@sagebrush-sage2)",
+  "owner": "mpmath core",
   "reason": "a test, a cache's size bound or a saturation: refuses nothing"
  }
 }

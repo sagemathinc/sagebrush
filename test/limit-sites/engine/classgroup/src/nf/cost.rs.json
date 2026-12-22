@@ -4,10 +4,10 @@
   "owner": "estimates",
   "reason": "the estimator's cost model (nf/cost.rs): information only, it runs, limits and refuses nothing (estimates plan r3 PR 2a)"
  },
- "engine/classgroup/src/nf/cost.rs ::  :: use super::factor::{ecm_levels_before_siqs, RHO_ITERS, SPLIT_BITS_MAX, TRIAL_BOUND}; #0": {
+ "engine/classgroup/src/nf/cost.rs ::  :: use super::factor::{ecm_before_siqs, ECM_BEFORE_SIQS, RHO_ITERS, SPLIT_BITS_MAX, TRIAL_BOUND}; #0": {
   "class": "none",
   "owner": "estimates",
-  "reason": "the estimator's cost model (nf/cost.rs): information only, it runs, limits and refuses nothing; the quadratic sieve's stage and its range"
+  "reason": "the estimator's cost model (nf/cost.rs): information only, it runs, limits and refuses nothing; the quadratic sieve's stage, the ECM curves before it and its range"
  },
  "engine/classgroup/src/nf/cost.rs :: counts_are_exact_or_unknown :: assert!(prp_cost(8_989_696).unwrap() <= u64::MAX as u128); #0": {
   "class": "none",
@@ -39,6 +39,11 @@
   "owner": "estimates",
   "reason": "the estimator's cost model (nf/cost.rs): information only, it runs, limits and refuses nothing; the quadratic sieve's stage and its range"
  },
+ "engine/classgroup/src/nf/cost.rs :: factor_estimate :: condition: Some(format!(\"if {} found no factor and the cofactor has {} to {} bits\", earlier, from, siqs::MAX_BITS)), #0": {
+  "class": "none",
+  "owner": "estimates",
+  "reason": "the estimator's cost model (nf/cost.rs): information only, it runs, limits and refuses nothing; the quadratic sieve's stage, the ECM curves before it and its range"
+ },
  "engine/classgroup/src/nf/cost.rs :: factor_estimate :: if bits > SPLIT_BITS_MAX { #0": {
   "class": "none",
   "owner": "estimates",
@@ -54,11 +59,6 @@
   "owner": "estimates",
   "reason": "the estimator's cost model (nf/cost.rs): information only, it runs, limits and refuses nothing; the quadratic sieve's stage and its range"
  },
- "engine/classgroup/src/nf/cost.rs :: factor_estimate :: let before = ecm_levels_before_siqs(bits.min(siqs::MAX_BITS)); #0": {
-  "class": "none",
-  "owner": "estimates",
-  "reason": "the estimator's cost model (nf/cost.rs): information only, it runs, limits and refuses nothing; the quadratic sieve's stage and its range"
- },
  "engine/classgroup/src/nf/cost.rs :: factor_estimate :: let max_digits = ((bits as f64 / 2.0) * 2f64.log10()).ceil() as u32; #0": {
   "class": "none",
   "owner": "estimates",
@@ -69,20 +69,25 @@
   "owner": "estimates",
   "reason": "the estimator's cost model (nf/cost.rs): information only, it runs, limits and refuses nothing; the quadratic sieve's stage and its range"
  },
+ "engine/classgroup/src/nf/cost.rs :: factor_estimate :: let range = format!(\"the cofactor has {} to {} bits\", siqs::MIN_BITS, siqs::MAX_BITS); #0": {
+  "class": "none",
+  "owner": "estimates",
+  "reason": "the estimator's cost model (nf/cost.rs): information only, it runs, limits and refuses nothing; the quadratic sieve's stage, the ECM curves before it and its range"
+ },
  "engine/classgroup/src/nf/cost.rs :: factor_estimate :: let sqrt_bound = if bits / 2 + 1 >= 64 { u64::MAX } else { 1u64 << (bits / 2 + 1) }; #0": {
   "class": "none",
   "owner": "estimates",
   "reason": "the estimator's cost model (nf/cost.rs): information only, it runs, limits and refuses nothing (estimates plan r3 PR 2a)"
  },
+ "engine/classgroup/src/nf/cost.rs :: factor_estimate :: let top = bits.min(siqs::MAX_BITS); #0": {
+  "class": "none",
+  "owner": "estimates",
+  "reason": "the estimator's cost model (nf/cost.rs): information only, it runs, limits and refuses nothing; the quadratic sieve's stage, the ECM curves before it and its range"
+ },
  "engine/classgroup/src/nf/cost.rs :: factor_estimate :: limbs: limbs(SPLIT_BITS_MAX), #0": {
   "class": "none",
   "owner": "estimates",
   "reason": "the estimator's cost model (nf/cost.rs): information only, it runs, limits and refuses nothing (estimates plan r3 PR 2a)"
- },
- "engine/classgroup/src/nf/cost.rs :: factor_estimate :: memory: Some(siqs::memory_bound(bits.min(siqs::MAX_BITS))), #0": {
-  "class": "none",
-  "owner": "estimates",
-  "reason": "the estimator's cost model (nf/cost.rs): information only, it runs, limits and refuses nothing; the quadratic sieve's stage and its range"
  },
  "engine/classgroup/src/nf/cost.rs :: factor_estimate :: name: format!(\"Pollard-Brent rho, ECM and the quadratic sieve on a cofactor of at most {} bits\", SPLIT_BITS_MAX), #0": {
   "class": "none",
@@ -95,11 +100,6 @@
   "reason": "the estimator's cost model (nf/cost.rs): information only, it runs, limits and refuses nothing; the quadratic sieve's stage and its range"
  },
  "engine/classgroup/src/nf/cost.rs :: factor_estimate :: siqs::MAX_BITS #0": {
-  "class": "none",
-  "owner": "estimates",
-  "reason": "the estimator's cost model (nf/cost.rs): information only, it runs, limits and refuses nothing; the quadratic sieve's stage and its range"
- },
- "engine/classgroup/src/nf/cost.rs :: factor_estimate :: siqs::MAX_BITS #1": {
   "class": "none",
   "owner": "estimates",
   "reason": "the estimator's cost model (nf/cost.rs): information only, it runs, limits and refuses nothing; the quadratic sieve's stage and its range"
@@ -149,19 +149,34 @@
   "owner": "estimates",
   "reason": "the estimator's cost model (nf/cost.rs): information only, it runs, limits and refuses nothing (estimates plan r3 PR 2a)"
  },
- "engine/classgroup/src/nf/cost.rs :: the_sieve_is_a_stage_of_unknown_work :: assert_eq!(e.ecm.is_empty(), bits <= siqs::MAX_BITS, \"{}\", bits); #0": {
+ "engine/classgroup/src/nf/cost.rs :: the_sieve_follows_the_first_ecm_curves :: assert_eq!(e.ecm.is_empty(), bits <= siqs::MAX_BITS, \"{}\", bits); #0": {
   "class": "none",
   "owner": "estimates",
-  "reason": "the estimator's cost model (nf/cost.rs): information only, it runs, limits and refuses nothing; the quadratic sieve's stage and its range"
+  "reason": "the estimator's cost model (nf/cost.rs): information only, it runs, limits and refuses nothing; the quadratic sieve's stage, the ECM curves before it and its range"
  },
- "engine/classgroup/src/nf/cost.rs :: the_sieve_is_a_stage_of_unknown_work :: assert_eq!(s.memory, Some(siqs::memory_bound(bits.min(siqs::MAX_BITS)))); #0": {
+ "engine/classgroup/src/nf/cost.rs :: the_sieve_follows_the_first_ecm_curves :: assert_eq!(s.condition, Some(format!(\"if {} found no factor and the cofactor has {} to {} bits\", who, from[i], siqs::MAX_BITS))); #0": {
   "class": "none",
   "owner": "estimates",
-  "reason": "the estimator's cost model (nf/cost.rs): information only, it runs, limits and refuses nothing; the quadratic sieve's stage and its range"
+  "reason": "the estimator's cost model (nf/cost.rs): information only, it runs, limits and refuses nothing; the quadratic sieve's stage, the ECM curves before it and its range"
  },
- "engine/classgroup/src/nf/cost.rs :: the_sieve_is_a_stage_of_unknown_work :: for bits in [siqs::MIN_BITS, 160, siqs::MAX_BITS, 300, 1024] { #0": {
+ "engine/classgroup/src/nf/cost.rs :: the_sieve_follows_the_first_ecm_curves :: assert_eq!(s.condition, Some(format!(\"if {} the cofactor has {} to {} bits\", who, siqs::MIN_BITS, siqs::MAX_BITS)), \"{}\", bits); #0": {
   "class": "none",
   "owner": "estimates",
-  "reason": "the estimator's cost model (nf/cost.rs): information only, it runs, limits and refuses nothing; the quadratic sieve's stage and its range"
+  "reason": "the estimator's cost model (nf/cost.rs): information only, it runs, limits and refuses nothing; the quadratic sieve's stage, the ECM curves before it and its range"
+ },
+ "engine/classgroup/src/nf/cost.rs :: the_sieve_follows_the_first_ecm_curves :: for bits in siqs::MIN_BITS..siqs::MAX_BITS { #0": {
+  "class": "none",
+  "owner": "estimates",
+  "reason": "the estimator's cost model (nf/cost.rs): information only, it runs, limits and refuses nothing; the quadratic sieve's stage, the ECM curves before it and its range"
+ },
+ "engine/classgroup/src/nf/cost.rs :: the_sieve_follows_the_first_ecm_curves :: let sizes = [siqs::MIN_BITS, 130, 160, 180, 200, 229, 240, siqs::MAX_BITS, 300, 1024]; #0": {
+  "class": "none",
+  "owner": "estimates",
+  "reason": "the estimator's cost model (nf/cost.rs): information only, it runs, limits and refuses nothing; the quadratic sieve's stage, the ECM curves before it and its range"
+ },
+ "engine/classgroup/src/nf/cost.rs :: the_sieve_follows_the_first_ecm_curves :: let top = bits.min(siqs::MAX_BITS); #0": {
+  "class": "none",
+  "owner": "estimates",
+  "reason": "the estimator's cost model (nf/cost.rs): information only, it runs, limits and refuses nothing; the quadratic sieve's stage, the ECM curves before it and its range"
  }
 }

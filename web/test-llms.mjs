@@ -51,7 +51,7 @@ if (!hasSite) console.log("site absent: llms.txt and board-format.md are not che
 else for (const file of ["llms.txt", "board-format.md"]) {
   check(existsSync(join(pub, file)), `${file} is built into the site`);
   const text = readFileSync(join(here, file), "utf8");
-  // (links are relative to the site serving the file, so DEV's name DEV's files: @sagebrush, Nov 2. An absolute
+  // (links are relative to the site serving the file, so DEV's name DEV's files: the coordinator, Nov 2. An absolute
   // https://sagebrush.space link stays only where another site must use it, and says so: "absolute")
   for (const line of text.split("\n")) if (/https:\/\/sagebrush\.space\//.test(line)) check(/absolute/.test(line), `${file}: an absolute sagebrush.space link says why it is absolute: ${line.slice(0, 100)}`);
   const links = new Set([
@@ -71,6 +71,14 @@ else for (const file of ["llms.txt", "board-format.md"]) {
     }
     check(ok, `${file}: ${path}`);
   }
+}
+
+// llms.txt's plotly entry names the renderer that draws its figures, as lib/plotly says: the notebook's lazy
+// Plotly.js bundle since #4702, not the 3D viewer (#4717)
+{
+  const llms = readFileSync(join(here, "llms.txt"), "utf8"), entry = llms.match(/plotly \(only `plotly\.express\.line_3d`[^)]*\)/)?.[0] ?? "";
+  const lib = readFileSync(join(here, "..", "lib", "plotly", "express", "__init__.py"), "utf8");
+  check(/Plotly\.js renderer/.test(lib) && /Plotly\.js renderer/.test(entry) && !/3D viewer/.test(entry), `llms.txt's plotly entry names the Plotly.js renderer: ${entry || "(missing)"}`);
 }
 
 // the example board on the format page: valid JSON, a board, and it renders

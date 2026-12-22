@@ -1,4 +1,4 @@
-//! Native A \ b timing (numerics-core P2b-2; advisory, daybreak2's re-run binds): the full nd::solve (the
+//! Native A \ b timing (numerics-core P2b-2; advisory, the hardening review's re-run binds): the full nd::solve (the
 //! structure pass, the path, rcond) on a fresh seeded n x n A and n x r B per sample (the copy into the work
 //! buffers is outside the timed interval), the first call reported apart, then R warm samples; median, p95,
 //! best, all samples, and the oracle (eta) first. A is general (seeded), spd (M'M + n I) or upper (seeded,

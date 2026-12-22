@@ -1,5 +1,5 @@
 // ci: checks.2 order=60 runner=bun
-// The runs' chunk's size gate (chat plan PR 4a; daybreak2's binding ruling on packet r3, "Code placement and size
+// The runs' chunk's size gate (chat plan PR 4a; the hardening review's binding ruling on packet r3, "Code placement and size
 // gates"): the shipped web/dist/sagebrush-agent-run.js, as web/build.ts made it with CI's bun, never a synthetic bundle.
 //   - its raw bytes and Node's gzip -9 bytes, each under its committed cap (the first reviewed measurement + 64), and
 //     both under the absolute ceiling, 64 KiB raw / 24 KiB gzip;
@@ -18,13 +18,13 @@ import { readPage } from "../../scripts/notebook-page.mjs";
 import { latexModeName, expectsLatex } from "../latex/build-mode.mjs";
 
 const CEILING_RAW = 64 * 1024, CEILING_GZIP = 24 * 1024;
-// (the committed caps: the first reviewed measurement plus 64 bytes each, daybreak2's rule)
+// (the committed caps: the first reviewed measurement plus 64 bytes each, the hardening review's rule)
 // (measured at r3 (r2's reviews: the startup deadline, the documents' permission changes, the queue's count and
 //  metadata) on master 733c626a, bun 1.4.4 / node 24.21.0: 17,021 B raw, 6,882 B gzip -9; r2's were 16,372 / 6,653 with
 //  caps 16,436 / 6,717, r1's 14,560 / 6,074 with caps 14,624 / 6,138)
 // (r7, the fit as a function of its own (fitCells, tested at its boundary), on master 2b09667c: 17,413 / 7,005, caps
 //  17,477 / 7,069; r6's were 17,348 / 6,978 with caps 17,412 / 7,042)
-// (PR 4b, latex_build's orchestration added (daybreak2's Q1: here, with the LaTeX chunks it uses), on master 4d5e8600:
+// (PR 4b, latex_build's orchestration added (the hardening review's Q1: here, with the LaTeX chunks it uses), on master 4d5e8600:
 //  21,770 / 8,540; after the review's fixes (the report fitted within the result, its final check and its last fallback): 23,171 / 9,031)
 // (the review page's run note: a finished run in a branch notes its target's blob id (the canonical bytes under the
 //  branch's canon, from the run's own snapshot) and wakes the branch's subscribers: 23,171 / 9,031 -> 25,150 / 9,659
@@ -33,9 +33,12 @@ const CEILING_RAW = 64 * 1024, CEILING_GZIP = 24 * 1024;
 //  measured by CI on the shipped build, the head merged with master 79d8ac8a; + 64)
 // (28,377 / 10,626: Nov 20 2026, a page's run_notebook handed to today's run when the page takes it and then can't
 //  (PageRun.inputs()'s "fallback"), master 595eb958: 28,313 / 10,562 measured on the shipped build, + 64)
-const CAP_RAW = 28377, CAP_GZIP = 10626;
+// (28,504 / 10,692: Dec 14 2026, reactive notebooks numbered by position (run-verbs.ts reports each code cell's n and
+//  maps ids to numbers), PR #15106: 28,440 / 10,628 measured by CI on the shipped build at 66bf9034 (+127 / +66 over
+//  28,313 / 10,562), + 64)
+const CAP_RAW = 28504, CAP_GZIP = 10692;
 // (latex_build's first use: this chunk and the three LaTeX chunks it fetches (the page module, its tools, Run's code),
-//  together, so that moving code between them can't hide growth (daybreak2's Q1 aggregate cap: the landing measurement
+//  together, so that moving code between them can't hide growth (the hardening review's Q1 aggregate cap: the landing measurement
 //  + 64 each), measured on master 4d4225f9 after the review's fixes: 23,171 + 88,703 + 16,494 + 17,241 = 145,609 raw,
 //  9,031 + 30,596 + 6,881 + 7,049 = 53,557 gzip -9)
 const LATEX_FIRST_USE = ["sagebrush-agent-run.js", "sagebrush-latex.js", "sagebrush-latex-tools.js", "sagebrush-latex-run.js"];
@@ -46,17 +49,17 @@ const LATEX_FIRST_USE = ["sagebrush-agent-run.js", "sagebrush-latex.js", "sagebr
 //  eager glue in the page module; + 64)
 // (renewed for the review page's run note, in this chunk alone: 147,506 / 54,193 -> 149,443 / 54,802, +1,937 / +609,
 //  measured by CI on the head merged with master 48f0b854; + 64)
-// (renewed for running code while presenting, daybreak2, Nov 12, after its review fixes: 149,443 / 54,803 -> 150,267 /
+// (renewed for running code while presenting, the hardening review, Nov 12, after its review fixes: 149,443 / 54,803 -> 150,267 /
 //  55,145, +824 / +342, the Run chunk's kept values and the page's stop while presenting, measured on master 4e69d8e4; + 64)
-// (renewed for a shared talk's Run on the share page, daybreak2, Nov 12: 150,267 / 55,145 -> 151,131 / 55,371, +864 /
+// (renewed for a shared talk's Run on the share page, the hardening review, Nov 12: 150,267 / 55,145 -> 151,131 / 55,371, +864 /
 //  +226, Run's chunk +793 / +205 and the page module's +71 / +21, measured on master 8431bd54; + 64; renewed after its
 //  review fixes: 151,310 / 55,404, Run's chunk +179 / +33 more, measured on master 9534e419; + 64)
-// (renewed for the editor's File ▸ Share…, daybreak2, Nov 12: 151,310 / 55,404 -> 151,420 / 55,457, +110 / +53, the
+// (renewed for the editor's File ▸ Share…, the hardening review, Nov 12: 151,310 / 55,404 -> 151,420 / 55,457, +110 / +53, the
 //  page module's, measured on master 831ff4eb; + 64)
 // (renewed for the editor's bar in the notebook's colours, with its Sagebrush name, Share and the File caret, and math
 //  typeset in the same step as its text: 151,420 / 55,457 -> 153,968 / 56,242, +2,548 / +785, the page module's, measured
 //  by CI on the shipped build, the head merged with master 4176831e; + 64)
-// (renewed for an edit written before the LaTeX page is left, daybreak2, Nov 17: 153,968 / 56,242 -> 154,446 / 56,395,
+// (renewed for an edit written before the LaTeX page is left, the hardening review, Nov 17: 153,968 / 56,242 -> 154,446 / 56,395,
 //  +478 / +153, the page module's (91,967 / 31,667 -> 92,445 / 31,820), measured on the shipped build, master 79dccfff;
 //  + 64)
 // (154,774 / 56,580: Nov 19 2026, a reload record that doesn't prove a reload of its own tab discarded, said as not a
@@ -117,7 +120,71 @@ const LATEX_FIRST_USE = ["sagebrush-agent-run.js", "sagebrush-latex.js", "sagebr
 //  shares with the site's sanitizer, its caches bounded and holding copies of their own) and its paint contained, the
 //  page scrolling across inside its clip, in the page module: 173,897 / 63,629 measured on the shipped build at 4548a0ba
 //  plus that CSS (+11,360 / +4,372 over master's 162,537 / 59,257), + 64)
-const AGG_RAW = 173961, AGG_GZIP = 63693;
+// (174,337 / 63,774: Dec 9 2026, beamer's columns as a talk writes them (a column's own alignment's CSS in the page's
+//  styles): 174,273 / 63,710 measured on the shipped build at 2026-12-10's head (+376 / +81 over 173,897 / 63,629), + 64)
+// (174,660 / 63,932: Dec 13 2026, #10125's LaTeX parser change on its merge with master 1c6d53d6: 174,596 / 63,868
+//  measured on the shipped build (bun 1.4.5, node 24.21.0; +323 / +158 over 174,273 / 63,710), + 64)
+// (176,236 / 64,164: Dec 9 2026, beamer's metropolis theme (its slides' styles in the page's): 176,172 / 64,100 measured
+//  on the shipped build of its merge with master 7052dae8 (after #7878) + 64 (the cap before: 173,961 / 63,693))
+// (176,559 / 64,323: Dec 14 2026, notebook HTML's integer attributes in safe-markup.ts merged with master (beamer's metropolis theme above): 176,495 / 64,259
+//  measured on the shipped build, + 64)
+// (174,467 / 63,818: Dec 13 2026, a control sequence KaTeX doesn't know in math said at its line (#5907, render.mjs and
+//  latex_check's message): 174,403 / 63,754 measured on the shipped build of its merge with master (+130 / +44 over
+//  174,273 / 63,710), + 64)
+// (176,689 / 64,323: Dec 15 2026, a control sequence KaTeX doesn't know in math said at its line merged with master (after
+//  the parser change and notebook HTML's integer attributes above): 176,625 / 64,303 measured on the shipped build, + 64 raw;
+//  the gzip fits master's cap)
+// (176,734 / 64,395: Dec 15 2026, a control sequence KaTeX doesn't know in math said at its line merged with master after
+//  the .bib stop after its last line (#5734): 176,670 / 64,331 measured on the shipped build, + 64)
+// (174,943 / 63,977: Dec 13 2026, the TeX Live class names a \documentclass is checked against (#10220): 174,879 /
+//  63,913 measured on the shipped build (+542 / +139 over 174,337 / 63,774), + 64)
+// (177,193 / 64,605: Dec 16 2026, the TeX Live class names a \documentclass is checked against merged with master after
+//  #5907 and #5734: 177,129 / 64,541 measured on the shipped build (master 321d08ee: 176,523 / 64,353), + 64)
+// (176,411 / 64,278: Dec 14 2026, reactive notebooks numbered by position (PR #15106: run-verbs.ts reports each code
+//  cell's n) in sagebrush-agent-run.js: 176,347 / 64,214 measured by CI on the shipped build of its merge with master
+//  81d9657a, 31b35b03 (+175 / +114 over 176,172 / 64,100), + 64)
+// (176,574 / 64,429: Dec 16 2026, PR #15106 (reactive notebooks numbered by position) on its merge with master ee55da45,
+//  f774eed970: 176,510 / 64,365 measured on the shipped build (bun web/build.ts on a VM; +15 / +106 over master's 176,495 /
+//  64,259 above), + 64)
+// (177,310 / 64,661: Dec 17 2026, PR #15106 (reactive notebooks numbered by position) merged with master 0aa95005 after
+//  #10220 above: 177,246 / 64,597 measured by CI on the shipped build (checks job 154117439703), + 64)
+// (177,404 / 64,703: Dec 18 2026, #18185 (the LaTeX editor on the CLI's notebook page: its URLs on that page's own
+//  path, web/latex/boot.ts): 177,340 / 64,639 measured by CI on the shipped build (checks job 155015524242), + 64)
+// (178,291 / 65,276: Dec 7 2026, how unsupported things fail (William): the source's own marks and gutter for a missing
+//  or unsupported package and an undefined control sequence in the page module (diags.ts, the editor), their messages
+//  in the tools chunk: 178,227 / 65,212 measured on the shipped build of its merge with master 99e5fdfd (after R0; +4,330 /
+//  +1,583 over master's 173,897 / 63,629), + 64)
+// (178,717 / 65,433: Dec 14 2026, how unsupported things fail (#5837) on master: 178,653 / 65,369 measured on the shipped
+//  build of its merge with master, + 64)
+// (178,785 / 65,567: Dec 14 2026, #5837's source-mark code moved from the page module to the tools chunk (#15468): both
+//  are in this first use, so it pays the split's own +68 / +134 (178,721 / 65,503 measured, + 64); every .tex open
+//  fetches 2,215 / 820 less)
+// (180,684 / 65,961: Dec 15 2026, #5837 on master after #9143: 180,620 / 65,897 measured on the shipped build of its
+//  merge with master (+4,448 / +1,797 over master's 176,172 / 64,100), + 64)
+// (180,994 / 66,069: Dec 15 2026, #5837 on master after #10125 and #10215: 180,930 / 66,005 measured on the shipped
+//  build of its merge with master (+4,435 / +1,746 over master's 176,495 / 64,259), + 64)
+// (181,582 / 66,329: Dec 17 2026, #5837 merged with master after #10220 and #10779: 181,518 / 66,265 measured on the
+//  shipped build (+4,389 / +1,724 over master's 177,129 / 64,541), + 64)
+// (181,760 / 66,485: Dec 17 2026, #5837's source-mark styles and drawing moved from the page module to the tools chunk
+//  (the +8% line on the LaTeX group): both are in this first use, so it pays the move's own +178 / +156 (page -1,070 /
+//  -304, tools +1,248 / +460, measured at the same toolchain): 181,696 / 66,421, + 64)
+// (181,877 / 66,520: Dec 18 2026, #5837 merged with master after #15106: CI measured 181,696 / 66,400 at 1e1fef6d
+//  (checks job 154816909900), plus #15106's own +117 / +56 in sagebrush-agent-run.js (a file #5837 doesn't touch, so
+//  the sums add): 181,813 / 66,456, + 64)
+// (181,971 / 66,562: Dec 18 2026, #5837 merged with master after #18185: 181,907 / 66,498 measured by CI on the shipped
+//  build at 4ab99d6c (checks job 155517634524), + 64)
+// (182,191 / 66,658: Dec 20 2026, #19488 (the document's page, engine/page.mjs in the main LaTeX group; #19960 moves
+//  geometry's reader to a lazy chunk): 182,127 / 66,594 measured by CI on the shipped build of its merge with master
+//  at 2d14524e, + 64)
+// (182,705 / 66,805: Dec 20 2026, #19573 (a package file beside the .tex that stops the preview: said in latex_check, the
+//  localpkg warning and its \usepackage line, in the tools chunk) merged with master after #19488: 182,641 / 66,741
+//  measured by CI on the shipped build at 9836a7cb (checks job 156371392398), + 64)
+// (184,965 / 67,640: Dec 21 2026, #19470 (latex_build's page count: pages.ts's measurePage and pageSlices, and the
+//  page's measuring frame, in the tools chunk) merged with master after #19573: 184,901 / 67,576 measured by CI on the
+//  shipped build at b509f0b2 (checks job 156870596134), + 64)
+// (185,035 / 67,672: Dec 22 2026, #22072's permitted-image placement hook: 184,971 / 67,608 measured by CI on the
+//  shipped build at head b25abffd (checks job 157429534797, core 93c07bda3d4c), + 64 each)
+const AGG_RAW = 185035, AGG_GZIP = 67672;
 // (the reviewed inputs, relative to web/: the entry and what it imports)
 // (the review page's run line: a finished run's note in its branch, canon-doc.ts's canonical bytes and blob id, and branch-wake.ts's
 //  wake, which needs sha256-hex.ts for the branch store's name)
@@ -234,7 +301,7 @@ if (existsSync(join(web, "site", "public", "index.html"))) {
   const site = join(web, "site", "public", "sagebrush-agent-run.js");
   if (!existsSync(site) || !readFileSync(site).equals(js)) fails.push("web/site/public/sagebrush-agent-run.js isn't the built chunk");
 }
-// (pinned in the app's build, statically: its site-only list names the chunk, so the app never ships it (daybreak2's
+// (pinned in the app's build, statically: its site-only list names the chunk, so the app never ships it (the hardening review's
 //  SIZE-APP-4); and, where the app is built, its output has none)
 const appBuild = readFileSync(join(web, "..", "app", "build-frontend.mjs"), "utf8");
 const siteOnly = /const SITE_ONLY = new Set\(\[([^\]]*)\]\)/.exec(appBuild)?.[1] ?? "";

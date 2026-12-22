@@ -104,7 +104,7 @@ try {
   // else null after 4 torn reads; `load` reads word k (Atomics.load, or a
   // test's forced torn state).  Decoded: word 1 bit 0 in use, words 2-3 the
   // call's id, word 7 the op, word 9's low 16 bits the stage index, words
-  // 10-11 done.  (astra2's CORR-PR147-2: separate loads could pair a new
+  // 10-11 done.  (the correctness review's CORR-PR147-2: separate loads could pair a new
   // stage index with the previous stage's done)
   await ev(`window.kdSlot = (load, i) => {
     const b = i * 24;

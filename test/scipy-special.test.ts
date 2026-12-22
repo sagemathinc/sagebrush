@@ -71,7 +71,7 @@ for f in [lambda: sc.zeta(2, -1000000.5), lambda: sc.zeta(2, -1e12 - 0.5), lambd
 });
 
 test("scipy.special: a call's total variable work beyond the bound is refused before any element", () => {
-  // (daybreak3's R5 ruling: 10**6 terms over the whole broadcast, admitted
+  // (the hardening review's R5 ruling: 10**6 terms over the whole broadcast, admitted
   // before any element begins, non-finite entries charging nothing but
   // never letting a finite one through; _work_started counts the elements begun, and
   // each refusal must leave it unchanged and come within 0.5 s)
@@ -232,6 +232,67 @@ print(lpmv(-1, 0, float.fromhex("0x1.364c207753cd6p-1")).hex())
   assert.ok(Date.now() - t0 < 60000);
 });
 
+test("scipy.special.expit and logit: SciPy's NaN signs (x86-64), expit's flipped from x's and logit's at +-inf negative", () => {
+  // (xsf's expit, 1 / (1 + exp(-x)), carries -x's NaN through; its logit's inf / -inf at +-inf is x86's default NaN, sign
+  // bit set; signbit reads the result's bits, where tolist may lose a NaN's sign, #5545)
+  const out = py(`
+import numpy as np
+from scipy.special import expit, logit
+nan, inf = float("nan"), float("inf")
+print(np.signbit(expit(np.array([nan, -nan, 0.0]))).tolist(), bool(np.signbit(expit(nan))), bool(np.signbit(expit(-nan))))
+print(np.signbit(logit(np.array([inf, -inf, nan, 0.5]))).tolist(), bool(np.signbit(logit(inf))), bool(np.signbit(logit(-inf))))
+print(expit(np.array([0.0, 1.0])).tolist(), logit(np.array([0.25, 1.0])).tolist())
+`);
+  assert.equal(out, [
+    "[True, False, False] True False",
+    "[True, True, False, False] True True",
+    "[0.5, 0.7310585786300049] [-1.0986122886681098, inf]",
+    "",
+  ].join("\n"));
+});
+
+test("scipy.special.expit of a NaN: x's payload, sign bit flipped and quiet bit set, in any call order (SciPy, x86-64)", () => {
+  // (xsf's exp(-x) carries -x's NaN through, quieted: a signaling NaN comes back quiet with its payload; scalar calls
+  // first, as a NaN carried as a JavaScript number may lose its sign or payload)
+  const out = py(`
+import struct
+import numpy as np
+from scipy.special import expit
+h = lambda v: struct.pack(">d", float(v)).hex()
+d = lambda s: struct.unpack(">d", bytes.fromhex(s))[0]
+n = float("nan")
+print([h(expit(x)) for x in [n, -n, n, -n]])
+xs = ["fff0000000001234", "7ff0000000001234", "fff8000000001234", "7ff8000000001234"]
+print([h(expit(d(s))) for s in xs])
+print(expit(np.array([d(s) for s in xs])).tobytes().hex())
+print(expit(np.array([n, -n, 0.0], dtype=np.float32)).tobytes().hex())
+`);
+  assert.equal(out, [
+    "['fff8000000000000', '7ff8000000000000', 'fff8000000000000', '7ff8000000000000']",
+    "['7ff8000000001234', 'fff8000000001234', '7ff8000000001234', 'fff8000000001234']",
+    "341200000000f87f341200000000f8ff341200000000f87f341200000000f8ff",
+    "0000c0ff0000c07f0000003f",
+    "",
+  ].join("\n"));
+});
+
+test("scipy.special.expit with NaNs: a writeable result, in time linear in the NaNs", () => {
+  // (the NaN results are written from the input's bytes: the array is a copy, not frombuffer's read-only view, and
+  // the bytes are joined once, not copied per NaN)
+  const out = py(`
+import time
+import numpy as np
+from scipy.special import expit
+r = expit(np.array([float("nan"), 0.0]))
+r[0] = 1.0
+print(r.flags.writeable, r.tolist())
+t = time.time()
+y = expit(np.full(100000, float("nan")))
+print(y.shape, bool(np.isnan(y).all()), bool(np.signbit(y).all()), time.time() - t < 5)
+`);
+  assert.equal(out, "True [1.0, 0.5]\n(100000,) True True True\n");
+});
+
 test("scipy.special.expit: the subnormal tail below -709.78 is exp(x), where SciPy's 1 / (1 + inf) flushes it to 0", () => {
   // (the correctly rounded value there: 1 + exp(x) rounds to 1, so expit(x) = exp(x) / (1 + exp(x)) = exp(x) exactly)
   const out = py(`
@@ -242,4 +303,51 @@ t = [-709.79, -710.0, -720.0, -740.0, -745.0, -745.13, -745.14, -1000.0]
 print([bool(expit(x) == math.exp(x)) for x in t], expit(np.array(t)).tolist()[:2], bool(expit(-745.0) > 0))
 `);
   assert.equal(out, "[True, True, True, True, True, True, True, True] [5.522296106702186e-309, 4.47628622567513e-309] True\n");
+});
+
+test("scipy.special: unsupported loops, keywords and recurrence work are refused by name", () => {
+  const out = py(`
+import numpy as np
+import scipy.special as sc
+
+def refused(name, *args, **kw):
+    try:
+        getattr(sc, name)(*args, **kw)
+    except NotImplementedError as e:
+        assert "scipy.special." + name in str(e), str(e)
+        return
+    raise AssertionError(name)
+
+for name in ("airy", "airye", "fresnel"):
+    refused(name, 1+2j)
+    refused(name, 1., out=None)
+for name in ("iv", "ive", "kv", "kve", "hankel1", "hankel2"):
+    refused(name, [4, 4.5, 5], 1+2j)
+for name in ("eval_chebyt", "eval_laguerre"):
+    refused(name, 2, 1j)
+    refused(name, 2.5, 1.)
+refused("eval_jacobi", 2, .5, .5, 1j)
+refused("eval_jacobi", 2, -1, 1, .25)
+refused("assoc_legendre_p", 2, 1, 1j)
+refused("legendre_p", [1, 2], [0., .5, 1.])
+refused("assoc_legendre_p", [1, 2], 1, [0., .5, 1.])
+refused("sph_harm_y", [1, 2], 1, [0., .5, 1.], 0.)
+refused("assoc_legendre_p", 2, 1, .25, branch_cut=3)
+refused("sph_harm_y", 2, 1, 1., .5, diff_n=1)
+refused("spherical_jn", 3, 2j)
+refused("spherical_jn", 0, 1e-10+1e-10j)
+refused("spherical_yn", 0, 1e-10j, True)
+refused("hankel1", 100, 1.)
+refused("hankel2", 100, 1.)
+refused("spherical_yn", 1, np.float32(.2))
+refused("struve", 0, 100.)
+refused("expn", 2**32, 1.)
+refused("ellipj", 1, .5, None)
+refused("eval_chebyt", [1, 10**9], 1.)
+refused("jn_zeros", 1, 10**9)
+refused("roots_legendre", 10**9)
+refused("roots_hermite", 10**9)
+print("ok")
+`);
+  assert.equal(out, "ok\n");
 });
