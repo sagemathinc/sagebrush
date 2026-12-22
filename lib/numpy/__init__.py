@@ -438,7 +438,7 @@ class float64(float, floating):
     __hash__ = float.__hash__
 
     def __new__(cls, v=0.0):
-        if isinstance(v, (list, tuple, ndarray)):
+        if isinstance(v, (list, tuple, range, ndarray, _np.flatiter)):
             # (as NumPy: a sequence gives an array, a 0-d array a scalar, of the subclass asked for)
             r = asarray(v, float64)[()]
             return r if cls is float64 or isinstance(r, ndarray) else float.__new__(cls, r)
@@ -569,7 +569,7 @@ class float32(float, floating):
     __hash__ = float.__hash__
 
     def __new__(cls, v=0.0):
-        if isinstance(v, (list, tuple, ndarray)):
+        if isinstance(v, (list, tuple, range, ndarray, _np.flatiter)):
             r = asarray(v, float32)[()]
             return r if cls is float32 or isinstance(r, ndarray) else float.__new__(cls, r)
         if cls is float32 and isinstance(v, float32) and float.__ne__(v, v):
@@ -658,6 +658,11 @@ class bool(int, generic):
     _pyjs_not_an_index = "numpy.bool"
 
     def __new__(cls, v=False):
+        if isinstance(v, (list, tuple, range, ndarray, _np.flatiter)):
+            # (a sequence or an array: the array of its elements' truths, as NumPy's)
+            r = array(v, dtype=bool_)
+            if r.ndim:
+                return r
         return int.__new__(cls, 1 if _builtins.bool(v) else 0)
 
     def __repr__(self):
@@ -754,6 +759,8 @@ class complex64(complex, complexfloating):
         real = args[0] if args else 0
         imag = args[1] if len(args) == 2 else _NO_IMAG
         if imag is _NO_IMAG:
+            if isinstance(real, (range, _np.flatiter)):
+                return asarray(real, complex64)
             if isinstance(real, (list, tuple)):
                 return asarray(_c64_texts(real), complex64)
             if isinstance(real, ndarray) and real.ndim:

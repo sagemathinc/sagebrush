@@ -10139,7 +10139,14 @@ newBuiltinModule("_numpy", (m) => {
       }
       // (the object loop's result can't be cast back into a numeric array: NumPy's error)
       if (!isOperand(o) && stdNumber(o) && !isS(a)) raise(T.UFuncTypeError ?? T.TypeError, `Cannot cast ufunc '${op}' output from dtype('O') to dtype('${a.dt.name}') with casting rule 'same_kind'`);
-      if (!isOperand(o)) return NotImplemented;
+      if (!isOperand(o)) {
+        // (a 0-d array and text or an object with the reflected operator: Python would bind the name to its result,
+        // where NumPy's can't be cast back into the array)
+        const t = Obj.typeOf(o);
+        if (a.ndim === 0 && !isS(a) && (Obj.lookupType(t, `__r${py}__`) != null || (py === "mul" && Obj.lookupType(t, "__mul__") != null)))
+          ufuncTypeError(`Cannot cast ufunc '${op}' output from dtype('O') to dtype('${a.dt.name}') with casting rule 'same_kind'`);
+        return NotImplemented;
+      }
       // (the target is the output: NumPy's words, before any computing)
       if (py === "mul" && computed64.has(a)) return binary("multiply", a, o);
       outWritable(a);
@@ -10186,12 +10193,21 @@ newBuiltinModule("_numpy", (m) => {
     // (no divmod ufunc to ask an override through: its own reflected method, where it has one)
     if (au !== undefined && au !== true && Obj.lookupType(Obj.typeOf(o), "__rdivmod__") !== undefined) return NotImplemented;
     o = bufferArray(o);
-    if (au === null || au === DEFER || priorityDefers(o) || !isOperand(unflat(o))) return NotImplemented;
+    if ((au !== undefined && au !== true) || priorityDefers(o) || !isOperand(unflat(o))) return NotImplemented;
     return tuple([ret0(binaryK("floor_divide", a, o)), ret0(binaryK("remainder", a, o))]);
   });
   M("__rdivmod__", (a: NDArray, o: any) => {
+    // (an override that refuses, or one of its own, which has no divmod ufunc to be asked through)
+    const au = overrideOf(o);
+    if (au === null) auRefuse(o);
+    if (au !== undefined && au !== true) return NotImplemented;
     o = bufferArray(o);
     return !isOperand(unflat(o)) ? NotImplemented : tuple([ret0(binaryK("floor_divide", o, a)), ret0(binaryK("remainder", o, a))]);
+  });
+  O.registerArrayBytes((x: any) => {
+    if (!(x instanceof NDArray) || !(x as NDArray).isC()) return undefined;
+    const b = Obj.callObj(Obj.getattr(x, "tobytes"), []);
+    return b instanceof Obj.PyBytes ? b.a.subarray(0, b.n) : undefined;
   });
   const CMPS: [string, string][] = [["eq", "equal"], ["ne", "not_equal"], ["lt", "less"], ["le", "less_equal"], ["gt", "greater"], ["ge", "greater_equal"]];
   const CMP_PY: Record<string, (x: any, y: any) => any> = { eq: O.eq, ne: O.ne, lt: O.lt, le: O.le, gt: O.gt, ge: O.ge };
@@ -11730,6 +11746,7 @@ newBuiltinModule("_numpy", (m) => {
   // (np.float64's operator fast path in ops.ts, once lib/numpy's methods are final, #4191)
   fn("register_float64_fast", (cls: any, t: any, f: any) => {
     O.registerFloat64Fast(cls, t, f);
+    for (const n of Object.keys(scalarCtors)) if (D[n].isInt || D[n].kind === "b") O.registerNpInt(scalarCtors[n]);
     return null;
   });
   // (scipy.integrate's Runge-Kutta arithmetic, native and bit-identical to its Python loops; rk.ts, #4220)

@@ -51,6 +51,7 @@
   "test_float_int_cast_positions.py",
   "test_float_int_cast_warn.py",
   "test_float_power_complex.py",
+  "test_float_vs_int_scalars.py",
   "test_fromiter_count.py",
   "test_genfromtxt.py",
   "test_imatmul_inplace.py",

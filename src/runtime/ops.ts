@@ -152,6 +152,54 @@ export function f64Make(r: number): any {
   o.$v = mkfloat(r);
   return o;
 }
+// NumPy's integer and bool scalar classes, each with its version when registered (lib/numpy's register_scalar): one of
+// them compared with a Python float, complex or bool as NumPy compares them, as doubles, whatever the integer's size
+const npInts = new Map<any, number>();
+export function registerNpInt(cls: any): void {
+  npInts.set(cls, cls.$ver);
+}
+// (an array's bytes in C order if it is contiguous, else undefined: a bytearray on the left compares them, as CPython's
+// buffer comparison does)
+let arrayBytes: (x: any) => Uint8Array | null | undefined = () => undefined;
+export function registerArrayBytes(f: (x: any) => Uint8Array | null | undefined): void {
+  arrayBytes = f;
+}
+// The comparison of a Python float, complex or bool with a NumPy integer or bool, on either side (undefined for any
+// other pair)
+function npIntCompare(a: any, b: any, ta: any, tb: any, op: string): any {
+  if (npInts.size === 0 || f64True === null) return undefined;
+  const pa = ta === T.float || ta === T.bool || ta === T.complex, pb = tb === T.float || tb === T.bool || tb === T.complex;
+  if (pa === pb) return undefined;
+  const nt = pa ? tb : ta;
+  if (npInts.get(nt) !== nt.$ver) return undefined;
+  const u = unbox(pa ? b : a), w = pa ? a : b;
+  if (typeof u !== "number" && typeof u !== "bigint" && typeof u !== "boolean") return undefined;
+  const n = Number(u);
+  let r: boolean;
+  if (typeOf(w) === T.complex) {
+    // (ordered by the real parts, then the imaginary ones, false with a NaN, as NumPy orders complex numbers)
+    const xr = pa ? w.re : n, xi = pa ? w.im : 0, yr = pa ? n : w.re, yi = pa ? 0 : w.im, clean = xi === xi && yi === yi;
+    switch (op) {
+      case "__eq__": r = xr === yr && xi === yi; break;
+      case "__ne__": r = xr !== yr || xi !== yi; break;
+      case "__lt__": r = (xr < yr && clean) || (xr === yr && xi < yi); break;
+      case "__le__": r = (xr < yr && clean) || (xr === yr && xi <= yi); break;
+      case "__gt__": r = (xr > yr && clean) || (xr === yr && xi > yi); break;
+      default: r = (xr > yr && clean) || (xr === yr && xi >= yi);
+    }
+    return r ? f64True : f64False;
+  }
+  const v = w instanceof FloatBox ? w.v : Number(w), x = pa ? v : n, y = pa ? n : v;
+  switch (op) {
+    case "__eq__": r = x === y; break;
+    case "__ne__": r = x !== y; break;
+    case "__lt__": r = x < y; break;
+    case "__le__": r = x <= y; break;
+    case "__gt__": r = x > y; break;
+    default: r = x >= y;
+  }
+  return r ? f64True : f64False;
+}
 function fv2(a: any, b: any): [number | undefined, number | undefined] {
   if (!isNumLike(a) || !isNumLike(b)) return [undefined, undefined];
   return [fv(a), fv(b)];
@@ -1381,6 +1429,16 @@ export function richCompare(a: any, b: any, op: string): any {
     return op === "__eq__" ? same : !same;
   }
   const ta = typeOf(a), tb = typeOf(b);
+  const ni = npIntCompare(a, b, ta, tb, op);
+  if (ni !== undefined) return ni;
+  if (ta === T.bytearray && (op === "__eq__" || op === "__ne__")) {
+    const m = arrayBytes(b);
+    if (m !== undefined && m !== null) {
+      let same = m.length === a.n;
+      for (let i = 0; same && i < m.length; i++) same = a.a[i] === m[i];
+      return same === (op === "__eq__");
+    }
+  }
   const rop = REFLECT[op];
   // (the right operand's type a proper subtype of the left's: its reflected method first, overridden or inherited,
   // as CPython's do_richcompare, which asks only that the subtype have a tp_richcompare)
