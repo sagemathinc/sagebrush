@@ -1850,7 +1850,7 @@ class FFMatrix:
         TypeError: unsupported operand type(s) for *: 'complex' and 'FFMatrix'
     """
 
-    __slots__ = ("_base", "_rows_", "_ncols", "_subdiv", "_immutable", "_w", "_nr", "_bits")
+    __slots__ = ("_base", "_rows_", "_ncols", "_subdiv", "_immutable", "_w", "_nr", "_bits", "_held")
 
     # (the entries: rows of elements in _rows_, or, for a matrix over a
     # prime field the engine takes built from plain ints or returned by the
@@ -1859,11 +1859,15 @@ class FFMatrix:
     # _w is dropped, so the two forms never coexist. The words are never
     # written after the matrix is made: setting an entry reads the rows
     # first, as before). A GF(2) product can instead hold immutable bit
-    # rows in _w. A multiplication caches those rows on its factors in
-    # _bits. Discard this derived cache whenever mutable rows escape,
-    # including through assignment, row and column operations and pickle.
+    # rows in _w. A multiplication caches those rows on a factor in _bits,
+    # which counts only until the rows of elements are first handed out:
+    # from then on their holder can write at any time (in a second thread,
+    # or from an entry whose conversion multiplies this matrix). _held says
+    # so. It is never cleared, so a product racing with a write can't leave
+    # old entries behind for a later one.
     @property
     def _rows(self):
+        self._held = True
         self._bits = None
         r = self._rows_
         if r is None:
@@ -1872,9 +1876,10 @@ class FFMatrix:
 
     @_rows.setter
     def _rows(self, v):
-        self._bits = None
+        self._held = True
         self._rows_ = v
         self._w = None
+        self._bits = None
 
     def __init__(self, base, rows, ncols=None):
         # read boundedly, within the heap budget, and check the shape and
@@ -1891,6 +1896,7 @@ class FFMatrix:
             self._rows = [charge.row([base(x) for x in r]) for r in rows]
         else:
             self._rows = [[base(x) for x in r] for r in rows]
+        self._held = False  # (the lists were made here)
         self._ncols = ncols
         self._subdiv = None
 
@@ -1918,9 +1924,8 @@ class FFMatrix:
     def __getstate__(self):
         # (a packed matrix pickles as its rows, as any other: the state never
         # holds the words)
-        if self._rows_ is None:
-            self._rows
-        return None, {k: getattr(self, k) for k in FFMatrix.__slots__ if k not in ("_nr", "_bits") and hasattr(self, k)}
+        self._rows
+        return None, {k: getattr(self, k) for k in FFMatrix.__slots__ if k not in ("_nr", "_bits", "_held") and hasattr(self, k)}
 
     def nrows(self):
         """The number of rows.
@@ -2128,7 +2133,7 @@ class FFMatrix:
         # == 1 was False
         if isinstance(o, FFMatrix) and self._base is o._base:
             a, b = self._bits, o._bits
-            if a and b:
+            if a and b and not self._held and not o._held:
                 return self.dimensions() == o.dimensions() and a.pieces == b.pieces
         return _coerced_eq(self, o)
 
@@ -2612,6 +2617,8 @@ class FFMatrix:
     def __getattr__(self, name):
         if name == "_bits":  # pickles hold only the rows
             return None
+        if name == "_held":
+            return True
         # numerical matrices (RDF, CDF, RR, CC): eigenvalues, SVD, ... by numpy
         base = object.__getattribute__(self, "_base")
         if getattr(base, "_numeric", False):
@@ -3604,18 +3611,32 @@ class _BitRows:
 
     def rows(self, c):
         # A small lookup table avoids constructing a field element per bit.
+        # Only the bytes that hold entries are read, not a row's padding.
         values = self.values
         table = [tuple(values[(x >> j) & 1] for j in range(4)) for x in range(16)]
+        used = (c + 7) // 8
         out = []
         row = []
+        at = 0  # the next byte's place in its row
         for piece in self.pieces:
-            for b in piece:
-                row.extend(table[b & 15])
-                row.extend(table[b >> 4])
-                if len(row) == 8 * self.stride:
-                    del row[c:]
-                    out.append(row)
+            i, n = 0, len(piece)
+            while i < n:
+                if at < used:
+                    part = piece[i:i + used - at]
+                    for b in part:
+                        row.extend(table[b & 15])
+                        row.extend(table[b >> 4])
+                    at += len(part)
+                    i += len(part)
+                    if at < used:
+                        break
+                    out.append(row[:c])
                     row = []
+                step = min(self.stride - at, n - i)
+                at += step
+                i += step
+                if at == self.stride:
+                    at = 0
         return out
 
 
@@ -3630,6 +3651,7 @@ def _packed(base, nrows, ncols, w):
     M._rows_ = None
     M._w = w
     M._bits = w if type(w) is _BitRows else None
+    M._held = False
     return M
 
 

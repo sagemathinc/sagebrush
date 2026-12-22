@@ -266,6 +266,45 @@ def case_bits():
         X.set_immutable()
         Y.set_immutable()
         assert hash(X) == hash(Y)
+    # A product started by an entry's own conversion, while the assignment
+    # already holds the row, must not leave old entries cached.
+    class Entries(list):
+        def __getitem__(self, i):
+            M * one
+            return list.__getitem__(self, i)
+
+    class Entry:
+        def __int__(self):
+            M * one
+            return 1
+        __index__ = __int__
+
+    one = matrix(F, 16, 16, [int(i % 17 == 0) for i in range(256)])
+    for key, value in [(0, Entries([1] * 16)), ((slice(0, 1), slice(None)), [Entries([1] * 16)]),
+                       ((slice(0, 1), slice(None)), [[Entry()] * 16])]:
+        for warm in (False, True):
+            M = matrix(F, 16, 16, [0] * 256)
+            if warm:
+                M = M * one
+                M * one
+            M[key] = value
+            assert [int(x) for x in M[0]] == [1] * 16
+            assert (M * one).list() == M.list() and M * one == M
+    # Rows taken before a product and written after it.
+    M = matrix(F, 16, 16, [0] * 256)
+    for rows in (M._rows, M.__getstate__()[1]["_rows_"]):
+        assert M * one == M
+        rows[0][0] += 1
+        assert (M * one).list() == M.list()
+    # Rows of elements keep no padding, across reply pieces too.
+    for r, c in [(3, 1), (3, 8), (3, 33), (3, 64), (3, 65), (8193, 9), (2, 600000)]:
+        want = [(i * i + 3 * i) % 7 < 3 for i in range(r * c)]
+        X = matrix(F, r, r, [int(i % (r + 1) == 0) for i in range(r * r)]) if r < 9 else None
+        Y = matrix(F, r, c, [int(x) for x in want])
+        P = X * Y if X is not None else Y * matrix(F, c, c, [int(i % (c + 1) == 0) for i in range(c * c)])
+        assert [len(row) for row in P._rows] == [c] * r
+        assert [bool(x) for x in P.list()] == want
+
     ok("Sage 10.10, mutations, equality, copy, transpose, echelon and hash")
 
 

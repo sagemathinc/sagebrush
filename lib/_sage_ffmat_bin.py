@@ -744,10 +744,14 @@ def _gf2_read(rd, base, r, c, single=True):
 
 
 def _gf2_bits(M, base, r, c, shape):
-    """Cache the conversion once, within the existing word-frame admission.
-    A reader of mutable rows invalidates even an in-progress conversion."""
+    """M's bit rows, within the existing word-frame admission. Kept on M
+    until its mutable rows are handed out (M._held); from then on they are
+    packed again for each product."""
+    w = M._w
+    if isinstance(w, _fm._BitRows):
+        return w
     bits = M._bits
-    if bits:
+    if bits and not M._held:
         return bits
     if shape is None:
         # A rank-only request normally has no matrix reply. Account for
@@ -756,11 +760,6 @@ def _gf2_bits(M, base, r, c, shape):
         if _ech_need(r, c, True, out) > _ech_bound():
             return None
     import array
-    pending = []
-    M._bits = pending
-    w = M._w
-    if isinstance(w, _fm._BitRows):
-        return w
     pieces = [b"SBW1" + (12).to_bytes(4, "little") + b"gf2_mat_pack" + (1).to_bytes(4, "little"), _mat_head(r, c)]
     buf = _mul_fill(pieces, [], M._rows_ if w is None else w, r, c)
     if buf:
@@ -770,7 +769,7 @@ def _gf2_bits(M, base, r, c, shape):
         return None
     del pieces
     bits = _gf2_read(rd, base, r, c)
-    if M._bits is pending:
+    if not M._held:
         M._bits = bits
     return bits
 
@@ -827,7 +826,7 @@ def _mul_bin_call(arows, brows, base, r, k, c, p):
     if p == 2:
         shape = (r, k, c)
         a = _gf2_bits(arows, base, r, k, shape)
-        b = _gf2_bits(brows, base, k, c, shape) if a else None
+        b = a if brows is arows else _gf2_bits(brows, base, k, c, shape) if a else None
         if b:
             pieces = [_gf2_head(b"gf2_mat_mul", c), a.head]
             pieces.extend(a.pieces)

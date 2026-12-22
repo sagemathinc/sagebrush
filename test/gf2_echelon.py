@@ -46,7 +46,8 @@ def compare(a, ref, r, c, state):
         finally:
             fm._ECH_BIN_ENABLED = True
         assert got == want, (r, c, state, i)
-    assert a._bits is not None
+    # (after a write the rows of elements are out: nothing packed is kept)
+    assert (a._bits is not None) == (state == 0)
 
 
 for low in (2, 64):
