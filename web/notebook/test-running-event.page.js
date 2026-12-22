@@ -165,6 +165,90 @@ window.run = async () => {
   nb1.destroy();
   await st1.release();
   root1.remove();
+  // (cells with errors opened with their saved outputs (#2891): a syntax error, two cells in a cycle, a
+  //  syntax error with nothing saved, and a cell with no error)
+  {
+    const text = (t) => [{ output_type: "stream", name: "stdout", text: t }];
+    const cells = [{ id: "bad", code: "x=", n: "7", outputs: text("saved\n") }, { id: "p", code: "p = q", n: "8", outputs: text("P\n") }, { id: "q", code: "q = p", n: "9", outputs: text("Q\n") },
+      { id: "none", code: "w = (", n: null, outputs: [] }, { id: "ok", code: "1+1", n: "5", outputs: text("OK\n") }];
+    const st = new Kit.JournalStore(w.main, hdb, crypto.randomUUID(), { name: "open-errors", mode: "python", cells }, H);
+    const root = document.body.appendChild(document.createElement("div"));
+    // (an interpreter of its own, as a notebook opened has: its first load analyses every cell)
+    const interpreter = () => {
+      const w1 = { terminate() {}, postMessage(m) {
+        if (m.code === undefined) return;
+        w1.onmessage({ data: { id: m.id, start: true } });
+        if (m.code === "x=") w1.onmessage({ data: { id: m.id, stream: "stderr", text: "its own SyntaxError\n" } });
+        setTimeout(() => w1.onmessage({ data: { id: m.id, done: true, ms: 1 } }), 20);
+      } };
+      const k = new WorkerKernel({ createWorker: () => w1 });
+      k.start();
+      return k;
+    };
+    const k1 = interpreter();
+    const nb = createNotebook(root, { kernel: k1, reactive: true, analyzer: { analyze: async (code, mode) => {
+      try { return analysisToWire(analyzeCell(code, "c", { mode })); } catch (e) { return { error: { kind: "syntax", message: String(e?.message ?? e) } }; }
+    } } });
+    await nb.attach(st);
+    await sleep(200);
+    const at = (doc) => doc.cells.map((c) => [c.id, c.n, (c.outputs ?? []).map((o) => o.text ?? "").join("")]);
+    const said = () => nb.cells().map((c) => c.el.querySelector(".problem")?.textContent ?? null);
+    const shot = () => ({ cells: at(nb.snapshot()), said: said(), error: nb.cells().map((c) => c.el.classList.contains("error")) });
+    const o = (out.openErrors = { opened: shot(), exported: JSON.parse(IP.toIpynb(nb.snapshot())).cells.map((c) => [c.execution_count, c.outputs.map((x) => x.text.join("")).join("")]) });
+    // (another cell run, saved: the errors reported again)
+    await nb.run(nb.cells()[4]);
+    await sleep(800);
+    o.otherRun = shot();
+    o.record = at(await st.loadRecord());
+    // (another notebook shown, with its own interpreter, then this one again, and a cell run)
+    const stB = new Kit.JournalStore(w.main, hdb, crypto.randomUUID(), { name: "open-errors-b", mode: "python", cells: [{ id: "z", code: "1" }] }, H);
+    nb.setKernel(interpreter());
+    await nb.attach(stB);
+    await sleep(100);
+    nb.setKernel(k1);
+    await nb.attach(st);
+    await sleep(200);
+    o.back = shot();
+    await nb.run(nb.cells()[4]);
+    await sleep(800);
+    o.backRun = { ...shot(), record: at(await st.loadRecord()) };
+    await stB.release();
+    // (the cell itself run: its saved output goes, its error is its output; said once when another cell is run)
+    await nb.run(nb.cells().find((c) => c.id === "bad")).catch(() => {});
+    await sleep(100);
+    o.itselfRun = shot();
+    await nb.run(nb.cells()[4]);
+    await sleep(100);
+    o.saidOnce = shot();
+    // (mended and run: no notice left)
+    const bad = nb.cells().find((c) => c.id === "bad");
+    bad.ta.value = "x = 1"; bad.ta.dispatchEvent(new Event("input"));
+    await sleep(50);
+    await nb.run(bad);
+    await sleep(100);
+    o.mended = shot();
+    // (valid cells with saved outputs, one edited and run into a cycle with the other: that one's output kept)
+    const stC = new Kit.JournalStore(w.main, hdb, crypto.randomUUID(), { name: "open-errors-c", mode: "python", cells: [{ id: "u", code: "u = 1", outputs: text("U\n") }, { id: "v", code: "v = u", outputs: text("V\n") }, { id: "m", code: "m = (", outputs: text("M\n") }] }, H);
+    nb.setKernel(interpreter());
+    await nb.attach(stC);
+    await sleep(200);
+    const u = nb.cells()[0];
+    u.ta.value = "u = v"; u.ta.dispatchEvent(new Event("input"));
+    await sleep(50);
+    await nb.run(u).catch(() => {});
+    await sleep(100);
+    o.made = { ...shot(), problem: nb.problemOf?.(nb.cells()[1]) };
+    // (a cell with an error made Markdown: nothing said over it)
+    nb.setType(nb.cells()[2], "markdown");
+    o.markdown = said();
+    // (the reactive notebook turned off: no notice)
+    nb.setReactive(false);
+    o.off = shot();
+    nb.destroy();
+    await st.release();
+    await stC.release();
+    root.remove();
+  }
   out.late = late;
   const journal = (id, doc) => new Kit.JournalStore(w.main, hdb, id, doc, H);
   for (const action of ["unnumbered", "oldCount", "parkPython"])

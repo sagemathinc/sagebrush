@@ -69,6 +69,20 @@ try {
   check(r?.reactive?.queued === 2 && r.reactive.queuedEnd === 0, "reactive Run all: a cell the scheduler queued counts while the first runs; none after", r?.reactive);
   check(r?.reactive?.deleted?.beforeDelete === 2 && r.reactive.deleted.end === 0, "a queued cell deleted while it waits: its count goes; none once the run ends", r?.reactive?.deleted);
   check(r?.reactive?.button?.beforeButton === 2 && r.reactive.button.end === 0, "a queued cell deleted with its Delete button: its count goes; none once the run ends", r?.reactive?.button);
+  // Opening a notebook runs nothing and loses nothing: cells with errors keep their saved output, the error said over it.
+  // (the reactive notebook numbers its cells by position)
+  const oe = r?.openErrors, keptBad = [["bad", "1", "saved\n"], ["p", "2", "P\n"], ["q", "3", "Q\n"], ["none", "4", ""]];
+  const told = (v) => /SyntaxError/.test(v?.said[0]) && /in a cycle/.test(v?.said[1]) && /in a cycle/.test(v?.said[2]) && /SyntaxError/.test(v?.said[3]) && v.said[4] === null && J(v.error) === J([true, true, true, true, false]);
+  check(J(oe?.opened.cells) === J([...keptBad, ["ok", "5", "OK\n"]]) && told(oe?.opened), "cells with a syntax error or in a cycle, opened: their saved outputs kept, the error said over them (#2891)", oe?.opened);
+  check(J(oe?.exported) === J([[1, "saved\n"], [2, "P\n"], [3, "Q\n"], [4, ""], [5, "OK\n"]]), "...and in the download", oe?.exported);
+  check(J(oe?.otherRun.cells.slice(0, 4)) === J(keptBad) && told(oe?.otherRun) && J(oe?.record.slice(0, 4)) === J(keptBad), "...kept when another cell is run, on the page and in the saved notebook", { run: oe?.otherRun, record: oe?.record });
+  check(J(oe?.back.cells) === J(oe?.otherRun.cells) && J(oe?.backRun.cells.slice(0, 4)) === J(keptBad) && told(oe?.backRun) && J(oe?.backRun.record.slice(0, 4)) === J(keptBad), "...and after another notebook is shown and this one again, a cell run and saved", { back: oe?.back, run: oe?.backRun });
+  check(oe?.itselfRun.cells[0][2] === "its own SyntaxError\n" && oe?.itselfRun.said[0] === null && J(oe?.itselfRun.cells.slice(1, 4)) === J(keptBad.slice(1)), "the cell itself run: its saved output replaced, the others' kept", oe?.itselfRun);
+  check(J(oe?.saidOnce.cells[0]) === J(["bad", "1", "its own SyntaxError\n"]) && oe.saidOnce.said[0] === null, "...said once: its own output, no line over it, when another cell is run", oe?.saidOnce);
+  check(oe?.mended.said[0] === null && oe.mended.error[0] === false && /in a cycle/.test(oe.mended.said[1]), "the cell mended and run: its error gone", oe?.mended);
+  check(oe?.made.cells[1][2] === "V\n" && /in a cycle/.test(oe.made.problem) && oe.made.error[1] && !/U/.test(oe.made.cells[0][2]) && /in a cycle/.test(oe.made.cells[0][2]), "a cell run into a cycle with one nobody ran: its own output is the error, the other's saved output kept", oe?.made);
+  check(oe?.markdown.length === 3 && oe.markdown[2] === null, "a cell with an error made Markdown: nothing said over it", oe?.markdown);
+  check(oe?.off.said.every((x) => x === null), "the reactive notebook turned off: no notices", oe?.off);
   const so = r?.switchOwner, ends = so?.events?.filter((e) => !e.on) ?? [];
   check(so?.shownB === true && ends.length === 1 && ends[0].a === true && ends[0].b === false && ends[0].shownB === true && so.afterAttach === 1 && so.end === 0, "a run started in notebook A that ends after B is attached: still counted once B is shown, and its running false comes after, while B is shown, naming A's store, never B's (#12690)", so);
   check(r?.owned === true, "each running event names the store whose document the cell is in", r?.owned);
