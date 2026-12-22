@@ -6,9 +6,9 @@ import { mountAccount } from "../../workspace/account";
 
 let mounted = false;
 /** The account in the sidebar's foot (#acctslot), once. */
-export function mountSideAccount() {
+export function mountSideAccount(beforeNavigate: () => Promise<boolean>) {
   const slot = document.getElementById("acctslot");
   if (mounted || !slot) return;
   mounted = true;
-  mountAccount(slot);
+  mountAccount(slot, { beforeNavigate });
 }

@@ -485,6 +485,11 @@
   body.ui-next nav.side .sec-hrow { display: flex; align-items: center; gap: 2px; flex: none; } body.ui-next nav.side .sec-hrow .sec-h { flex: 1; }
   /* (a folded section is its heading, never less: without this a long open Files list shrank a folded Agents below its
      heading's height, the two headings drawn into each other (William, Dec 20)) */
+  /* On a shorter window the chat list yields to the Files heading and footer. Only the heading sets
+     the minimum space for Files, regardless of the length of the tree. */
+  body.ui-next nav.side #side-agents.open { flex-shrink: 1; }
+  body.ui-next nav.side #side-files.open { flex: 1 0 auto; }
+  body.ui-next nav.side #side-files .sec-b { contain: size; }
   body.ui-next nav.side .side-sec:not(.open) { flex: 0 0 auto; }
   /* (the separators lie over the column to their RIGHT, 2 px over the left one: the column to their left has its
      scrollbar at that edge (William, Dec 20: dragging the chat's scrollbar beside an open pane moved the divider)) */
