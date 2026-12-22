@@ -87,21 +87,21 @@ export function roundTrips(name: string, ipynb: string, text: string): boolean {
 
 /** Whether an edit of a notebook's text form (`text`, one that round-trips; its [at, end) replaced, giving `next`)
  *  keeps every cell it doesn't touch: the cells wholly before the lines it changes, and those wholly after, the same
- *  (kind and text) in `next`. A cell is counted by reading the text up to a line's start, so the cells around the
+ *  (kind and text) in `next`; how many of each, or null when it doesn't. A cell is counted by reading the text up to a line's start, so the cells around the
  *  edit's lines count as touched. */
-export function editKeepsCells(name: string, text: string, at: number, end: number, next: string): boolean {
+export function editKeepsCells(name: string, text: string, at: number, end: number, next: string): { before: number; after: number } | null {
   let was: Cell[], now: Cell[], upTo: number, through: number;
   try {
     was = cellsOfText(name, text); now = cellsOfText(name, next);
     const from = text.lastIndexOf("\n", at - 1) + 1, nl = text.indexOf("\n", Math.max(at, end - 1)), to = nl < 0 ? text.length : nl + 1;
     upTo = Math.max(0, cellsOfText(name, text.slice(0, from)).length - 1);
     through = to >= text.length ? was.length : cellsOfText(name, text.slice(0, to)).length;
-  } catch { return false; }
+  } catch { return null; }
   const after = Math.max(0, was.length - through);
-  if (now.length < upTo + after) return false;
-  for (let i = 0; i < upTo; i++) if (cellKey(now[i]) !== cellKey(was[i])) return false;
-  for (let i = 1; i <= after; i++) if (cellKey(now[now.length - i]) !== cellKey(was[was.length - i])) return false;
-  return true;
+  if (now.length < upTo + after) return null;
+  for (let i = 0; i < upTo; i++) if (cellKey(now[i]) !== cellKey(was[i])) return null;
+  for (let i = 1; i <= after; i++) if (cellKey(now[now.length - i]) !== cellKey(was[was.length - i])) return null;
+  return { before: upTo, after };
 }
 
 /** Where the text form is read only: its head line, and each outputs' comment (offsets into `text`). */
@@ -139,8 +139,11 @@ export function cellsOfText(name: string, text: string): Cell[] {
 }
 
 /** The .ipynb text of the plain text `text`, the file's cells as it is now (`old`, its .ipynb text; null: a new
- *  notebook) matched to keep their ids, metadata and outputs. */
-export function notebookFromText(name: string, text: string, old: string | null): string {
+ *  notebook) matched to keep their ids, metadata and outputs. kept: how many cells at its start and end an edit left alone
+ *  (editKeepsCells): each is the same one as before, by its place. Without it (a whole text written), the cells the same
+ *  from the start, and then from the end, are; between, the longest run of cells the same in order. So of two cells with
+ *  the same text, the one that changed is never taken for the other. */
+export function notebookFromText(name: string, text: string, old: string | null, kept?: { before: number; after: number }): string {
   let was: Doc | null = null;
   if (old && old.trim()) { try { was = fromFile(name, old) as Doc; } catch { was = null; } }
   const cells = cellsOfText(name, text);
@@ -150,18 +153,25 @@ export function notebookFromText(name: string, text: string, old: string | null)
   const n = cells.length, m = prev.length;
   const pairs: [number, number][] = [];
   const keys = cells.map(key), pkeys = prev.map(key);
-  if (n * m <= 4_000_000) {
+  let lo = 0, hi = 0;
+  const same = (i: number, j: number) => keys[i] === pkeys[j], most = Math.min(n, m);
+  while (lo < (kept?.before ?? most) && lo < most && same(lo, lo)) lo++;
+  while (hi < (kept?.after ?? most) && lo + hi < most && same(n - 1 - hi, m - 1 - hi)) hi++;
+  for (let i = 0; i < lo; i++) pairs.push([i, i]);
+  const N = n - hi, M = m - hi, w = M - lo;
+  if ((N - lo) * w <= 4_000_000) {
     // (the longest run of cells the same in order: kept whole; its table n by m, so only for notebooks of a sane size)
-    const L: number[][] = Array.from({ length: n + 1 }, () => new Array(m + 1).fill(0));
-    for (let i = n - 1; i >= 0; i--) for (let j = m - 1; j >= 0; j--) L[i][j] = keys[i] === pkeys[j] ? L[i + 1][j + 1] + 1 : Math.max(L[i + 1][j], L[i][j + 1]);
-    for (let i = 0, j = 0; i < n && j < m; ) { if (keys[i] === pkeys[j]) { pairs.push([i, j]); i++; j++; } else if (L[i + 1][j] >= L[i][j + 1]) i++; else j++; }
+    const L: number[][] = Array.from({ length: N - lo + 1 }, () => new Array(w + 1).fill(0));
+    for (let i = N - lo - 1; i >= 0; i--) for (let j = w - 1; j >= 0; j--) L[i][j] = same(lo + i, lo + j) ? L[i + 1][j + 1] + 1 : Math.max(L[i + 1][j], L[i][j + 1]);
+    for (let i = 0, j = 0; i < N - lo && j < w; ) { if (same(lo + i, lo + j)) { pairs.push([lo + i, lo + j]); i++; j++; } else if (L[i + 1][j] >= L[i][j + 1]) i++; else j++; }
   } else {
     // (a huge notebook: matched greedily in order, in linear memory)
     const at = new Map<string, number[]>();
-    pkeys.forEach((k, j) => { const a = at.get(k); if (a) a.push(j); else at.set(k, [j]); });
+    pkeys.slice(0, M).forEach((k, j) => { if (j < lo) return; const a = at.get(k); if (a) a.push(j); else at.set(k, [j]); });
     let last = -1;
-    keys.forEach((k, i) => { const js = at.get(k); while (js?.length && js[0] <= last) js.shift(); const j = js?.shift(); if (j !== undefined) { pairs.push([i, j]); last = j; } });
+    keys.slice(0, N).forEach((k, i) => { if (i < lo) return; const js = at.get(k); while (js?.length && js[0] <= last) js.shift(); const j = js?.shift(); if (j !== undefined) { pairs.push([i, j]); last = j; } });
   }
+  for (let i = N; i < n; i++) pairs.push([i, M + i - N]);
   const out: Cell[] = cells.map((c) => ({ ...c, id: cellId(), ...(c.type ? {} : { outputs: [], n: null }) }));
   const used = new Set<number>();
   const keep = (i: number, j: number, same: boolean) => {

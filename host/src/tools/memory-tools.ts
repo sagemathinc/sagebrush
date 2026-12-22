@@ -1,6 +1,6 @@
 // What each tool reaches beyond its conversation is its `uses` (a strict allowlist leaves tagged ones out unless the
-// person allows that group): memory_read runs gh checks ("gh"); memory_write can hand off to another agent
-// ("messages"); memory_search and memory_brief bring other conversations' notes and the person's briefs into this one
+// person allows that group): memory_read runs gh checks ("gh") and gives a whole note ("memory"); memory_write can hand off to another agent
+// ("messages"); memory_search, memory_read and memory_brief bring other conversations' notes and the person's briefs into this one
 // ("memory": for an open model, that's sending them to its provider); memory_archive reaches nothing beyond its notes.
 // The memory tools every agent on this host has (P6; memory/store.ts). The conversation a call is from is the host's
 // to say (the tool endpoint's token), so an agent's note is stamped with its own conversation, never one it names.
@@ -31,7 +31,7 @@ export function registerMemoryTools(t: ToolTable, mem: Memory, checker?: Checker
   });
   t.register({
     name: "memory_read",
-    uses: ["gh"],
+    uses: ["gh", "memory"],
     description: "Read one note of the person's memory in full, by its id. Its checks (a PR's state, a run's, a file's) run now; their results are untrusted text, shown quoted.",
     inputSchema: { type: "object", properties: { id: { type: "string" } }, required: ["id"], additionalProperties: false },
     handler: async (chat, a) => {

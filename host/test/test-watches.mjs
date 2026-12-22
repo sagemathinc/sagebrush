@@ -4,12 +4,13 @@
 //   bun host/test/test-watches.mjs
 // ci: checks.1 order=73 runner=bun
 import { execFileSync } from "node:child_process";
-import { appendFileSync, chmodSync, copyFileSync, mkdirSync, readFileSync, renameSync, statSync, symlinkSync, writeFileSync } from "node:fs";
+import { appendFileSync, chmodSync, copyFileSync, mkdirSync, readFileSync, realpathSync, renameSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { Checker } from "../src/checks/checks.ts";
 import { startHost, underWork } from "../src/main.ts";
 import { BUDGET_STATE, WakeBudget } from "../src/watches/budget.ts";
 import { BACKSTOP, PER_CONVERSATION, openWatches, sameFile, validateSpec } from "../src/watches/watches.ts";
+import { watchReach } from "../src/watches/reach.ts";
 import { newDevice, pairedClient } from "./client.mjs";
 import { check, tempHome, until } from "./kit.mjs";
 
@@ -35,7 +36,7 @@ function harness(name, extra = {}) {
   const delivered = [];
   const checker = new Checker({ resolvePath: hostPath, inside: () => true, gh: () => GH, cacheMs: 0 });
   const budget = extra.budget ?? null;
-  const ws = openWatches({ dir, checker, hostPath: extra.hostPath ?? hostPath, inside: extra.inside, fdDir: extra.fdDir, now, budget: budget ?? undefined, every: { pr: 3_600_000, repo: 3_600_000, tick: 3_600_000, batch: 30, read: 0, ...extra.every }, deliver: extra.deliver ?? ((chat, id, text) => { delivered.push({ chat, id, text }); return true; }), others: extra.others });
+  const ws = openWatches({ dir, checker, hostPath: extra.hostPath ?? hostPath, inside: extra.inside, fdDir: extra.fdDir, reach: extra.reach, now, budget: budget ?? undefined, every: { pr: 3_600_000, repo: 3_600_000, tick: 3_600_000, batch: 30, read: 0, ...extra.every }, deliver: extra.deliver ?? ((chat, id, text) => { delivered.push({ chat, id, text }); return true; }), others: extra.others });
   return { ws, delivered, dir, checker };
 }
 const settle = () => new Promise((r) => setTimeout(r, 80));
@@ -623,6 +624,136 @@ try {
     const rd = (await H.tools.call(id2, "chat_read", { conversation: id })).text;
     ok(/^this host, \d{4}-/m.test(rd) && !/^the person, /m.test(rd), "a wake read from another chat: said to be this host's, not the person's", rd.slice(0, 400));
   } finally { H.stop(); }
+}
+// ---- a file watch follows the same reach as the model's own file reading (watches/reach.ts)
+{
+  const real = realpathSync(work), box = join(real, "box");
+  mkdirSync(join(box, "d"), { recursive: true }); mkdirSync(join(real, "top"), { recursive: true });
+  const within = (root, p) => p === root || p.startsWith(root + "/");
+  const realHost = realpathSync(hostDir), paths = (p) => { const abs = underWork(real, p, [realHost]); if (!abs) return null; try { return realpathSync(abs); } catch { return abs; } };
+  const inside = (p) => within(real, p) && !within(realHost, p);
+  // (the conversation's model: strict, or with run on; with or without the watch tool's switch; or Claude Code)
+  const strict = { cwd: box, strict: true, hostDir, allow: new Set(["gh"]) }, open = { ...strict, cwd: real, strict: false, allow: new Set(["gh", "run"]) };
+  const setup = (name, first, extra = {}) => {
+    const who = { now: first };
+    const reach = watchReach({ models: () => (who.now === "claude" ? null : ["m"]), reach: () => who.now, work: real, hostPath: paths, uses: ["gh"] });
+    return { who, reach, ...harness(name, { hostPath: paths, inside, reach, ...extra }) };
+  };
+  const all = (d) => d.map((x) => x.text).join("\n");
+  const file = (n, text = "") => { writeFileSync(join(real, n), text); return join(real, n); };
+  {
+    const { ws, delivered } = setup("reach-arm", strict);
+    file("top/a.log"); file("box/a.log"); file("box/.b"); symlinkSync(join(real, "top", "a.log"), join(box, "out.log")); symlinkSync("a.log", join(box, "in.log"));
+    const no = ["/top/a.log", "../top/a.log", join(real, "top", "a.log"), ".b", "out.log", "../../x"].map((path) => ws.add("c1", { kind: "file", path }));
+    ok(no.every((r) => !r.ok && /strict mode/.test(r.why)) && !ws.list("c1").length, "a strict model: a file its read tool can't read isn't watched (outside its folder, a dotfile, a link out)", no);
+    const yes = ["a.log", join(box, "a.log"), "in.log"].map((path) => ws.add("c1", { kind: "file", path }));
+    file("box/a.log", "a new line\n"); ws.tick(); await settle();
+    ok(yes.every((r) => r.ok) && ws.files("c1") === "read" && (all(delivered).match(/"a new line"/g) ?? []).length === 3, "…one it can read is, named as its read tool takes it", { yes, d: all(delivered) });
+    ws.stop();
+  }
+  {
+    const { ws, delivered } = setup("reach-run", open);
+    writeFileSync(join(home, "beyond.log"), ""); symlinkSync(join(home, "beyond.log"), join(real, "top", "beyond.log"));
+    const no = ["../beyond.log", "/top/beyond.log", "/.host/host-keys.json"].map((path) => ws.add("c1", { kind: "file", path }));
+    ok(no.every((r) => !r.ok) && ws.files("c1") === "host", "a model with run on: a path outside the agents' folder, or in the host's own: still refused", no);
+    file(".rc"); ok(ws.add("c1", { kind: "file", path: "/.rc" }).ok, "…any other file in it is watched, as before");
+    file(".rc", "rc line\n"); ws.tick(); await settle();
+    ok(/"rc line"/.test(all(delivered)), "…and its new lines said", all(delivered));
+    ws.stop();
+  }
+  for (const [name, fdDir] of [["reach-swap", undefined], ["reach-swap2", join(home, "no-such-proc")]]) {
+    // (a folder on the path swapped for a link between the path's checks and the open: stood in for by checks that see
+    //  the folder as it was, until the file is open)
+    const { ws, delivered } = setup(name, strict, { fdDir, hostPath: (p) => join(real, p) });
+    rmSync(join(box, "d"), { recursive: true, force: true }); mkdirSync(join(box, "d")); file("box/d/log", "x\n"); file("top/log", "x\n");
+    ok(ws.add("c1", { kind: "file", path: "d/log" }).ok, "a file watch armed");
+    ws.tick();
+    rmSync(join(box, "d"), { recursive: true }); symlinkSync(join(real, "top"), join(box, "d"));
+    appendFileSync(join(real, "top", "log"), "NOT-ITS\n".repeat(4));
+    ws.tick(); await settle(); ws.tick(); await settle();
+    ok(!all(delivered).includes("NOT-ITS") && !JSON.stringify(ws.list("c1")).includes("NOT-ITS"), `a folder on the path swapped for a link to one the model can't read${fdDir ? " (no /proc)" : ""}: not read`, { d: all(delivered), o: ws.overview()[0].checked });
+    ws.stop();
+  }
+  {
+    // (the same swap with the reach's own path check fooled too: what was opened decides)
+    const base = setup("reach-opened0", strict); base.ws.stop();
+    const reach = { ...base.reach, why: () => null };
+    const { ws, delivered } = harness("reach-opened", { hostPath: (p) => join(real, p), inside, reach });
+    file("box/f.log", "x\n"); mkdirSync(join(box, "e")); renameSync(join(box, "f.log"), join(box, "e", "log"));
+    ok(ws.add("c1", { kind: "file", path: "e/log" }).ok, "a file watch armed");
+    ws.tick(); renameSync(join(box, "e"), join(box, "e.old")); symlinkSync(join(real, "top"), join(box, "e"));
+    appendFileSync(join(real, "top", "log"), "NOT-ITS\n".repeat(4));
+    ws.tick(); await settle(); ws.tick(); await settle();
+    ok(!all(delivered).includes("NOT-ITS") && /plain file/.test(ws.overview()[0].checked?.error ?? ""), "a link swapped in between the check and the open: what was opened is checked, and refused", ws.overview()[0].checked);
+    ws.stop();
+  }
+  for (const [what, to] of [["strict", strict], ["without its switch", { ...open, allow: new Set(["run"]) }], ["gone", null]]) {
+    const f = file("top/live.log"), { ws, delivered, who } = setup(`reach-live-${what}`, open);
+    ws.add("c1", { kind: "file", path: "/top/live.log" });
+    who.now = to;
+    appendFileSync(f, "UNSAID one\n"); ws.tick(); await settle(); appendFileSync(f, "UNSAID two\n"); ws.tick(); await settle();
+    ok(delivered.length === 1 && !/UNSAID/.test(all(delivered)) && /new lines in "\/top\/live.log": what it saw isn't sent: /.test(delivered[0].text) && ws.list("c1")[0].state === "ended", `an armed watch, its model then ${what}: ended with a plain note, no line of the file`, all(delivered));
+    ws.stop();
+  }
+  {
+    // (lines waiting for a free wake, past the hourly limit)
+    const f = file("top/q.log"), { ws, delivered, who, dir } = setup("reach-queued", open);
+    ws.add("c1", { kind: "file", path: "/top/q.log" });
+    for (let i = 0; i < 12; i++) { appendFileSync(f, `said ${i}\n`); ws.tick(); }
+    appendFileSync(f, "UNSAID queued\n"); ws.tick(); await settle();
+    ok(ws.list("c1")[0].seen.queued.length === 1, "(a line waits for a free wake)");
+    who.now = strict; t += 3_700_000; ws.tick(); await settle(); ws.flush();
+    ok(!/UNSAID/.test(all(delivered)) && /isn't sent/.test(delivered.at(-1).text) && !readFileSync(join(dir, "watches.json"), "utf8").includes("UNSAID"), "lines that waited: let go, not sent, nor kept on disk", all(delivered).slice(-300));
+    ws.stop();
+  }
+  for (const restart of [false, true]) {
+    // (a wake held while a turn runs; the other wakes of the conversation go)
+    let busy = true;
+    const name = restart ? "reach-held-restart" : "reach-held", f = file("top/h.log");
+    const got = [], deliver = (chat, id, text) => { if (busy) return "busy"; got.push({ id, text }); return true; };
+    let h = setup(name, open, { deliver });
+    h.ws.add("c1", { kind: "file", path: "/top/h.log" });
+    appendFileSync(f, "UNSAID held\n"); h.ws.tick();
+    h.ws.add("c1", { kind: "time", in_minutes: 0, note: "mine" }); h.ws.tick(); await settle();
+    ok(h.ws.held()[0]?.n === 2 && !got.length, "(two wakes held)");
+    if (restart) { h.ws.stop(); h = setup(name, strict, { deliver }); } else h.who.now = strict;
+    busy = false;
+    for (let i = 0; i < 3; i++) { h.ws.tick(); await settle(); }
+    h.ws.flush();
+    ok(!/UNSAID/.test(all(got)) && /new lines in "\/top\/h.log": what it saw isn't sent/.test(all(got)) && /a reminder: "mine"/.test(all(got)) && !readFileSync(join(h.dir, "watches.json"), "utf8").includes("UNSAID"), `a held wake${restart ? ", loaded after a restart" : ""}: its text let go, a plain note instead; the reminder held with it goes`, all(got));
+    h.ws.stop();
+  }
+  {
+    // (a wake on its way as the host was killed: the same message, the text out of it)
+    const f = file("top/s.log"), ids = [];
+    let snap = null;
+    const h = setup("reach-sending", open, { deliver: (chat, id) => { if (!snap) { snap = id; mkdirSync(join(home, "reach-sending2"), { recursive: true }); copyFileSync(join(home, "reach-sending", "watches.json"), join(home, "reach-sending2", "watches.json")); } return true; } });
+    h.ws.add("c1", { kind: "file", path: "/top/s.log" });
+    appendFileSync(f, "UNSAID going\n"); h.ws.tick(); await until(() => snap, 2_000); h.ws.stop();
+    const g = setup("reach-sending2", strict);
+    for (let i = 0; i < 3; i++) { g.ws.tick(); await settle(); }
+    ok(g.delivered[0]?.id === snap && !/UNSAID/.test(all(g.delivered)) && /isn't sent/.test(g.delivered[0].text), "a wake on its way over a restart: the same message (same id), its text let go", g.delivered);
+    g.ws.stop();
+  }
+  {
+    // (GitHub: with the switch as before; without it, ended the same way)
+    gh({ prs: { 900: pr() } });
+    const { ws, delivered, who } = setup("reach-gh", strict);
+    ok(ws.add("c1", { kind: "pr", repo: "acme/app", number: 900 }).ok && await firstReads(ws), "a strict model with GitHub reads on: a PR watch armed");
+    gh({ prs: { 900: pr({ headRefOid: "bbbbbbb2222222" }) } }); await ws.pollNow(); await settle();
+    ok(/head moved/.test(all(delivered)), "…and it says what happens", all(delivered));
+    who.now = { ...strict, allow: new Set() };
+    gh({ prs: { 900: pr({ headRefOid: "ccccccc3333333", title: "UNSAID title" }) } }); await ws.pollNow(); await settle();
+    ok(!/UNSAID/.test(all(delivered)) && /GitHub reads, which watches come with, are off/.test(delivered.at(-1).text) && ws.list("c1")[0].state === "ended" && !/head moved/.test(ws.describe(ws.list("c1")[0])), "…GitHub reads turned off: it ends, saying so and nothing of the PR", all(delivered));
+    ws.stop();
+  }
+  {
+    const f = file("top/c.log"), { ws, delivered } = setup("reach-claude", "claude");
+    ok(ws.files("c1") === "host" && ws.add("c1", { kind: "file", path: "/top/c.log" }).ok && ws.add("c1", { kind: "file", path: "/.rc" }).ok, "Claude Code: file watches in the agents' folder, as before");
+    appendFileSync(f, "for claude\n"); ws.tick(); await settle();
+    ok(/"for claude"/.test(all(delivered)), "…and their new lines said", all(delivered));
+    ws.stop();
+  }
 }
 // ---- a conversation whose log couldn't be read at start isn't gone: its wakes are kept, its watches go on
 {

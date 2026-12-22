@@ -68,6 +68,8 @@ export function pathFor(raw: unknown, cwd: string, strict: boolean, hostDir?: st
 export type OpenToolsOptions = {
   cwd: string;
   strict: () => boolean;
+  /** the conversation (what it's told of a host tool can depend on it) */
+  chat?: string;
   /** the host's tools for agents, called for this conversation */
   table?: ToolTable;
   /** the reaches this model is allowed (the tags of tools/table.ts `uses` it may get: "gh", "chats", "run"); a host tool
@@ -84,7 +86,7 @@ export type OpenToolsOptions = {
 export function toolSpecs(o: OpenToolsOptions): ToolSpec[] {
   const allow = o.allow ?? new Set<string>();
   // (a tool that doesn't say what it reaches (no `uses`) is never offered: a forgotten tag fails closed)
-  const host = (o.table?.withUses() ?? []).filter((t) => t.uses !== null && t.uses.every((u) => allow.has(u))).map((t) => {
+  const host = (o.table?.withUses(o.chat) ?? []).filter((t) => t.uses !== null && t.uses.every((u) => allow.has(u))).map((t) => {
     const s = t.inputSchema as { properties?: Record<string, unknown>; required?: string[] };
     return { name: t.name, args: s.properties ?? {}, required: s.required ?? [], doc: t.description };
   });
@@ -228,8 +230,9 @@ function edit(p: string, a: Record<string, unknown>): ToolOut {
   let text = next;
   // (an edit changes only the cells it touches: one that would merge or drop another (an unclosed ``` fence in
   //  Markdown takes in the cells after it) is refused, so no cell or output is lost to it)
-  if (nb !== null && !editKeepsCells(nameOf(p), nb, at, at + a.old_string.length, next)) return { text: `${p}: that edit would merge or drop cells it doesn't touch (a \`\`\` fence left open in Markdown takes in the cells after it): close the fence, or edit those cells too: nothing changed`, isError: true };
-  if (nb !== null) text = notebookFromText(nameOf(p), next, raw);
+  const kept = nb === null ? null : editKeepsCells(nameOf(p), nb, at, at + a.old_string.length, next);
+  if (nb !== null && !kept) return { text: `${p}: that edit would merge or drop cells it doesn't touch (a \`\`\` fence left open in Markdown takes in the cells after it): close the fence, or edit those cells too: nothing changed`, isError: true };
+  if (nb !== null) text = notebookFromText(nameOf(p), next, raw, kept!);
   else if (isNotebook(p) && notebookText(nameOf(p), raw) !== null) { const why = notebookJson(p, next); if (why) return { text: `${p}: after that edit the notebook ${why}: nothing changed`, isError: true }; }
   put(p, text);
   return { text: `Edited ${p} (revision ${revOf(text)})` };

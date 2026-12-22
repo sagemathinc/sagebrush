@@ -54,7 +54,8 @@ import { contextNote, validateContext } from "./xchat/context-note.ts";
 import { Checker } from "./checks/checks.ts";
 import { WakeBudget } from "./watches/budget.ts";
 import { openWatches, type Watches } from "./watches/watches.ts";
-import { registerWatchTools } from "./tools/watch-tools.ts";
+import { watchReach } from "./watches/reach.ts";
+import { registerWatchTools, WATCH_USES } from "./tools/watch-tools.ts";
 import { registerSensorApprovalVerbs, registerSensorVerbs } from "./verbs/sensor.ts";
 import { openSensors, type Sensors } from "./sensors/sensors.ts";
 import { registerSensorTools } from "./tools/sensor-tools.ts";
@@ -143,8 +144,15 @@ export function startHost(o: HostOptions) {
   const secrets = () => [...models.keys(), ...(o.relay?.token ? [o.relay.token] : [])];
   // (strict mode's working folder: never the whole home folder (its dotfiles are what other programs run and trust),
   //  so a host working in the home folder gives open models a folder of their own in it)
-  const omStrictWork = resolve(o.work) === resolve(homedir()) ? join(homedir(), "sagebrush-open-models") : o.work;
+  const omStrictWork = resolve(o.work) === resolve(o.home ?? homedir()) ? join(o.home ?? homedir(), "sagebrush-open-models") : o.work;
   mkdirSync(omStrictWork, { recursive: true });
+  // (an open model's folder, and the host's tools it may get: those that reach nothing beyond the conversation, and
+  //  those whose every reach the person turned on for this model; none of them on a host that refuses all reaches. Its
+  //  tools and its conversation's watches (watches/reach.ts) both go by this)
+  const openReach = (m: ModelEntry, isStrict = strict(m)) => ({
+    cwd: isStrict ? omStrictWork : o.work, strict: isStrict, hostDir: o.dir,
+    allow: new Set(hostStrict() ? [] : Object.entries(SWITCH_OF).filter(([, k]) => m[k] === true).map(([tag]) => tag)),
+  });
   const server = o.server ?? defaultServer();
   const chatsDir = join(o.dir, "chats");
   // (the program's own record of a conversation, kept in the conversation's folder: written whole, then renamed in)
@@ -221,10 +229,7 @@ export function startHost(o: HostOptions) {
         models, standing: SYSTEM_TEXT, hostName: o.name, strict, maxSteps: o.openModels?.maxSteps, secrets, log,
         ...(o.openModels?.spec ? { spec: o.openModels.spec } : {}),
         tools: (chat, isStrict, m) => {
-          // (the host's tools it may get: those that reach nothing beyond the conversation, and those whose every reach
-          //  the person turned on for this model; none of them on a host that refuses all reaches)
-          const allow = new Set(hostStrict() ? [] : Object.entries(SWITCH_OF).filter(([, k]) => m[k] === true).map(([tag]) => tag));
-          const t = { cwd: isStrict ? omStrictWork : o.work, strict: () => isStrict, table: tools, secrets, hostDir: o.dir, allow };
+          const t = { ...openReach(m, isStrict), strict: () => isStrict, chat, table: tools, secrets };
           return { tools: openTools(chat, t), specs: toolSpecs(t) };
         },
       },
@@ -266,7 +271,9 @@ export function startHost(o: HostOptions) {
       if (!abs) return null;
       try { const r = realpathSync(abs); return within(work, r) && !hidden.some((h) => within(h, r)) ? r : null; } catch { return abs; }
     };
-    watches = openWatches({ dir: wdir, checker, hostPath, inside: (real) => within(work, real) && !hidden.some((h) => within(h, real)), budget, deliver: (chat, id, text) => ch.wake(chat, { id, text }), others: () => sensors?.live() ?? 0, log, changed: () => transport?.notify("sensor.changed", {}) });
+    // (and only what the conversation's own agent may read now, for an open model)
+    const reach = watchReach({ models: (chat) => ch.openModelsOf(chat), reach: (id) => { const m = models.get(id); return m ? openReach(m) : null; }, work, hostPath, uses: WATCH_USES });
+    watches = openWatches({ dir: wdir, checker, hostPath, reach, inside: (real) => within(work, real) && !hidden.some((h) => within(h, real)), budget, deliver: (chat, id, text) => ch.wake(chat, { id, text }), others: () => sensors?.live() ?? 0, log, changed: () => transport?.notify("sensor.changed", {}) });
     registerWatchTools(tools, watches);
     // (sensors: an agent proposes, the person approves the exact spec, and only the host's approved copy runs)
     const ss = (sensors = openSensors({ dir: join(o.dir, "sensors"), watches, cwd: work, macKey: loadKeys(o.dir, log).derive("sensor approvals"), log, changed: () => transport?.notify("sensor.changed", {}) }));
