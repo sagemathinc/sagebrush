@@ -1,0 +1,14 @@
+7 8 9
+ImportError
+ImportError
+ImportError
+I True True
+[] abs(x)
+[]
+['x > 0', 'y > 0'] y
+['y > 0']
+['x > 0']
+['x > 0']
+['x < 10', 'x < 5', 'x > 0']
+['x < 10', 'x > 0']
+['x > 0']
