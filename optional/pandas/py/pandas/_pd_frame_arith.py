@@ -3,10 +3,11 @@ unary -, +, abs, and the named methods with axis and fill_value), as pandas
 3.1 computes it: column by column with Series arithmetic, so the dtypes,
 weak scalars and division by zero are the Series' (_pd_arith). Unlike a
 Series' named methods, a frame's keep pandas' zero-division masks, except
-with fill_value and an operand other than a scalar (then numpy's own).
+where they fill: fill_value with a list-like, a 2-D array, a Series or a
+frame calls numpy's op on the filled arrays (pandas' _combine_frame).
 
-- a number is a weak scalar for every column, as is an operator's 0-d
-  array; a named method's 0-d array is a numpy scalar of its dtype;
+- a number (or a 0-d array) is a weak scalar for every column; a named
+  method leaves a 0-d array a numpy scalar of its own dtype (strong);
 - a list, tuple, range, Index or 1-D array is a row of values for the
   columns (axis='columns') or a column for the rows (axis='index'), as a
   Series of its inferred dtype (an Index's own): an array, not a weak
@@ -17,7 +18,7 @@ with fill_value and an operand other than a scalar (then numpy's own).
 - a Series lines up with the columns (axis='columns', the default; the
   same labels in another order put both in sorted order) or, with
   axis='index', with the rows, aligned as Series arithmetic aligns;
-- another frame lines up on both axes: rows on the sorted union of their
+- another frame lines up on both axes: rows on the outer join of their
   labels when they differ, each column with the other's column of that
   label (a zero-column frame's rows: pandas' outer join, repeated labels
   included).
@@ -32,14 +33,9 @@ are matched by label.
 import numpy as np
 
 from ._pd_column import Column, column_from
-from ._pd_dtypes import is_missing
+from ._pd_dtypes import INTS, FLOATS, is_missing
 from ._pd_index import Index
-
-
-# (numpy dtypes a 0-d array or an Index operand keeps as an array of its own)
-_STRONG_DTYPES = ("bool", "int8", "int16", "int32", "int64", "uint8", "uint16", "uint32", "float32", "float64")
-# (a named method's 0-d array: those, and uint64, which promotes int64 to float64 as numpy's uint64 does)
-_STRONG_ZERODIM = _STRONG_DTYPES + ("uint64",)
+from . import _pd_combine as CB
 
 
 def _unsupported(what):
@@ -50,6 +46,12 @@ def _axis(axis):
     if axis is None:
         # (pandas' default: the columns)
         return 1
+    try:
+        hash(axis)
+    except TypeError:
+        # (pandas looks the axis up in a dict)
+        t = type(axis).__name__
+        raise TypeError("cannot use '%s' as a dict key (unhashable type: '%s')" % (t, t))
     if axis in (0, "index", "rows"):
         return 0
     if axis in (1, "columns"):
@@ -66,28 +68,15 @@ def _series_of(f, j):
     return f._pd_column_series(j)
 
 
-class _Strong(object):
-    """A named method's 0-d array operand: pandas unpacks it only when it
-    computes, so it is a numpy scalar of its dtype, promoting as numpy's
-    scalars do (bool - uint8 255 is uint8 1), not the weak Python number an
-    operator (or a numpy number) is; still a scalar for fill_value and the
-    zero-division masks."""
-
-    __slots__ = ("value",)
-
-    def __init__(self, value):
-        self.value = value
-
-
 def _apply(f, op, reflected, fill_value, rights):
     """Each column's Series op its right operand (a scalar, an array of the
     frame's length, or a Series): the result frame, columns kept.
 
     With fill_value and an operand that isn't a scalar, pandas lines the
     operand up as a frame and applies the bare numpy operator to each pair
-    of filled columns, so // and % by 0 are numpy's (an integer 0), not the
-    masks; with a scalar it fills the frame first, a missing scalar
-    included, and keeps the masks."""
+    of filled columns (pandas' _combine_frame), so // and % by 0 are
+    numpy's (an integer 0), not the masks; with a scalar it fills the frame
+    first, a missing scalar included, and keeps the masks."""
     from ._pd_series import Series
     from . import _pd_reshape as RS
     from . import _pd_arith as A
@@ -102,8 +91,6 @@ def _apply(f, op, reflected, fill_value, rights):
         elif not isinstance(right, Series) and fill_value is not None:
             left = Series._pd_new(RS.fill_column(left._pd_col, fill_value), left._pd_index, left._pd_name)
         if not isinstance(right, Series):
-            if isinstance(right, _Strong):
-                right = np.full(len(left), right.value, dtype=right.value.dtype)
             s = track.run(lambda: left._pd_arith(right, op, reflected))
             cols.append(s._pd_col)
             continue
@@ -186,6 +173,22 @@ def _unique_columns(f, owner):
 
 
 def binary(f, other, op, reflected=False, fill_value=None, axis="columns", level=None, method=False):
+    """f op other as pandas 3.1 computes it, block by block: the result keeps f's blocks (and, with another
+    frame, its too), so it is split where they are."""
+    from ._pd_frame import DataFrame
+    out = _binary(f, other, op, reflected, fill_value, axis, level, method)
+    if isinstance(out, DataFrame) and out is not f:
+        # (each result column in the block of the column it came from, where the columns are f's in f's order, or
+        # the other frame's in its; otherwise taken as consolidated)
+        src = f if f._pd_held_split() else other if isinstance(other, DataFrame) and other._pd_held_split() else None
+        if src is not None and len(out._pd_cols) == len(src._pd_cols) and out._pd_columns.equals(src._pd_columns):
+            src._pd_keep_split(out)
+        else:
+            out._pd_split = False
+    return out
+
+
+def _binary(f, other, op, reflected=False, fill_value=None, axis="columns", level=None, method=False):
     from . import _pd_arith as A
     from ._pd_frame import DataFrame
     from ._pd_series import Series
@@ -193,24 +196,31 @@ def binary(f, other, op, reflected=False, fill_value=None, axis="columns", level
     if level is not None:
         raise _unsupported("%s(level=) (a MultiIndex)" % owner)
     ax = _axis(axis)
-    # (a range or a tuple warns with the operators' wording, the named methods' too; a 0-d array is its value, a
-    # strong numpy scalar for a named method)
-    if method and isinstance(other, np.ndarray) and other.ndim == 0 and str(other.dtype) in _STRONG_ZERODIM:
-        return _apply(f, op, reflected, fill_value, [_Strong(other[()])] * len(f._pd_cols))
+    if method and isinstance(other, np.ndarray) and other.ndim == 0 and other.dtype.kind in "biuf":
+        # (a named method leaves a 0-d array to the array op, a numpy scalar of its own dtype there: strong, where
+        # an operator's (and a numpy number's) is its Python value; a complex one, which no column holds, is its
+        # Python value as with the operators)
+        other = A.Strong(other[()])
+    # (a range or a tuple warns with the operators' wording, the named methods' too; a 0-d array is its value)
     other = A.operand(other, owner, False)
     k = len(f._pd_cols)
     if isinstance(other, DataFrame):
         return _with_frame(f, other, op, reflected, fill_value, owner)
     if isinstance(other, Series):
         if ax == 0:
-            if not k:
-                # (no columns to carry the alignment: the rows are still the outer join, as in pandas; a frame
-                # with repeated row labels can't be reindexed to another)
-                rows = outer_rows(f._pd_index, other._pd_index)
-                fi = f._pd_index
-                if not fi.is_unique and not fi.equals(other._pd_index) and not (
-                        _increasing(fi) and _increasing(other._pd_index) and rows.equals(fi)):
+            rows = f._pd_index.copy()
+            if not f._pd_index.equals(other._pd_index):
+                # (pandas reindexes the frame to the rows' join by its indexer: refused where its rows repeat, unless
+                # the join is the frame's own rows, each once in order)
+                # (labels_only for repeated rows: pandas then refuses any reindexing, so only the join's labels count)
+                joined, lidx, _ = CB.join_outer(f._pd_index, other._pd_index, labels_only=not f._pd_index.is_unique)
+                if lidx is not None and not f._pd_index.is_unique:
                     raise ValueError("cannot reindex on an axis with duplicate labels")
+                if lidx is not None:
+                    # (where the join takes the frame's rows whole, pandas leaves the frame, its own index too)
+                    rows = joined
+            if not k:
+                # (no columns to carry the alignment: the rows are still the rows' outer join, as in pandas)
                 return _frame([], f._pd_columns.copy(), rows)
             return _apply(f, op, reflected, fill_value, [other] * k)
         _unique_columns(f, owner)
@@ -218,13 +228,9 @@ def binary(f, other, op, reflected=False, fill_value=None, axis="columns", level
             if not other._pd_index.is_unique or set(other._pd_index.tolist()) != set(f._pd_columns.tolist()):
                 raise _unsupported("%s with a Series whose labels aren't the frame's columns (pandas' added "
                                    "all-missing columns)" % owner)
-            # (the same labels in another order: pandas aligns both on the outer join, the sorted labels)
-            from . import _pd_combine as CB
-            labels = CB.join_labels([f._pd_columns, other._pd_index], "outer", True, align=True)
-            # (the frame's columns' name, as pandas' join keeps the left one's)
-            labels._pd_name = CB.join_name(f._pd_columns, other._pd_index)
-            f = _take_columns(f, labels)
-            other = other._pd_reindex(labels)
+            # (both on the columns' outer join, as pandas aligns them: sorted where the orders differ)
+            f = _columns_at(f, CB.outer_join(f._pd_columns, other._pd_index))
+            other = other._pd_reindex(f._pd_columns)
         return _apply(f, op, reflected, fill_value, _series_row(f, other, owner))
     if isinstance(other, Index):
         # (an Index is a row or column of its own dtype, as pandas makes it a Series: a float32 one stays float32)
@@ -237,7 +243,7 @@ def binary(f, other, op, reflected=False, fill_value=None, axis="columns", level
                 raise ValueError("Unable to coerce to Series, length must be %d: given %d" % (k, len(col)))
             row = Series._pd_new(col.copy(), Index(range(k)), None)
             return _apply(f, op, reflected, fill_value, _series_row(f, row, owner))
-        other = col._pd_values.copy() if str(col.dtype) in _STRONG_DTYPES else other.tolist()
+        other = _index_values(other)
     if isinstance(other, range):
         other = list(other)
     if isinstance(other, np.ndarray) and other.ndim == 2:
@@ -254,18 +260,10 @@ def binary(f, other, op, reflected=False, fill_value=None, axis="columns", level
     return _apply(f, op, reflected, fill_value, [other] * k)
 
 
-def _take_columns(f, labels):
-    # (the frame's columns in the order of labels, a permutation of its unique columns)
-    pos = dict((lab, j) for j, lab in enumerate(f._pd_columns.tolist()))
-    return _frame([f._pd_cols[pos[lab]] for lab in labels.tolist()], labels, f._pd_index.copy())
-
-
-def _block_values(f, arr, ax=1):
-    """A 2-D array's columns, as pandas' _align_for_op takes it: the
-    frame's shape as it is, (rows, 1) broadcast across the columns, and
-    (1, columns) as its one row, a list-like for the axis: on the rows
-    (axis='index') it must have one value per row."""
-    from ._pd_series import Series
+def _block_values(f, arr, ax):
+    # (pandas' _align_for_op of a 2-D array: the frame's shape, or (rows, 1) broadcast across the columns, or
+    # (1, columns), its one row made a Series on the axis: a row for the columns, or with axis='index' a column for
+    # the rows, which needs as many rows as columns)
     n, k = len(f), len(f._pd_cols)
     r, c = arr.shape
     if (r, c) == (n, k):
@@ -274,9 +272,34 @@ def _block_values(f, arr, ax=1):
         return [arr[:, 0].copy() for j in range(k)]
     if (r, c) == (1, k):
         if ax == 0:
-            return [_column_values(f, arr[0, :].copy())] * k
+            if n != k:
+                raise ValueError("Unable to coerce to Series, length must be %d: given %d" % (n, k))
+            return [arr[0, :].copy() for j in range(k)]
         return [np.full(n, arr[0, j], dtype=arr.dtype) for j in range(k)]
     raise ValueError("Unable to coerce to DataFrame, shape must be (%d, %d): given (%d, %d)" % (n, k, r, c))
+
+
+def _index_values(ix):
+    # (an Index operand as pandas' to_series takes it: its array, of its own dtype for numbers and bools)
+    c = ix._pd_column()
+    if c.dtype in INTS or c.dtype in FLOATS or c.dtype == "bool":
+        return c._pd_values.copy()
+    return ix.tolist()
+
+
+def _columns_at(f, labels):
+    # (the frame with its columns in the order of labels, a permutation of them)
+    if labels is None:
+        return f
+    pos = dict((lab, j) for j, lab in enumerate(f._pd_columns.tolist()))
+    return _frame([f._pd_cols[pos[lab]] for lab in labels.tolist()], labels, f._pd_index)
+
+
+def _rows_join(a, b, owner):
+    # (the rows' outer join where no column carries them: a kept when equal, else pandas' join)
+    if a.equals(b):
+        return a.copy()
+    return CB.join_outer(a, b, labels_only=True)[0]
 
 
 def _with_frame(f, g, op, reflected, fill_value, owner):
@@ -289,24 +312,33 @@ def _with_frame(f, g, op, reflected, fill_value, owner):
     if set(lc.tolist()) != set(rc.tolist()):
         raise _unsupported("%s of frames with different columns (pandas' added all-missing columns take a dtype "
                            "from its internal blocks)" % owner)
-    from . import _pd_combine as CB
-    labels = CB.join_labels([lc, rc], "outer", True, align=True)
+    labels = CB.outer_join(lc, rc)
     if labels is None:
         labels = lc.copy()
+    from ._pd_series import Series, align_rows
+    from ._pd_index import DatetimeIndex
+    # (pandas' _align_frame: the rows' join (never the left one's own index in its place), each side's columns
+    # taken on it by the same alignment, a DatetimeIndex's with dates or times converted as a Series' are)
+    if f._pd_index.equals(g._pd_index):
+        index, lidx, ridx = f._pd_index.copy(), None, None
+    elif not len(labels) and isinstance(f._pd_index, DatetimeIndex) == isinstance(g._pd_index, DatetimeIndex):
+        # (no columns to take: the join's labels alone, repeated rows in any order)
+        index, lidx, ridx = _rows_join(f._pd_index, g._pd_index, owner), None, None
+    else:
+        index, lidx, ridx, _ = align_rows(f._pd_index, g._pd_index, owner, "frames")
     cols = []
-    index = None
     lpos = dict((lab, j) for j, lab in enumerate(lc.tolist()))
     rpos = dict((lab, j) for j, lab in enumerate(rc.tolist()))
     track = _Blocks()
     for lab in labels.tolist():
         left = _series_of(f, lpos[lab])
         right = _series_of(g, rpos[lab])
+        left = Series._pd_new(left._pd_taken(lidx), index, left._pd_name)
+        right = Series._pd_new(right._pd_taken(ridx), index, right._pd_name)
+        # (with fill_value, pandas' _combine_frame fills and calls the op on the arrays: numpy's // and % by zero)
         s = track.run(lambda: left._pd_arith(right, op, reflected, fill_value, method=fill_value is not None))
         cols.append(s._pd_col)
-        index = s._pd_index
     track.check(op, reflected)
-    if index is None:
-        index = outer_rows(f._pd_index, g._pd_index)
     return _frame(cols, labels, index)
 
 
@@ -353,7 +385,7 @@ _MISSING = object()
 
 def unary(f, op):
     from . import _pd_arith as A
-    return _frame([A.unary(c, op) for c in f._pd_cols], f._pd_columns.copy(), f._pd_index.copy())
+    return f._pd_keep_split(_frame([A.unary(c, op) for c in f._pd_cols], f._pd_columns.copy(), f._pd_index.copy()))
 
 
 # --- comparisons ---------------------------------------------------------------
@@ -400,10 +432,9 @@ def compare(f, other, op, axis="columns", level=None, method=False):
                           f._pd_index.copy())
         _unique_columns(f, owner)
         _unique_columns(other, owner)
-        labels = CB.join_labels([f._pd_columns, other._pd_columns], "outer", True, align=True)
+        labels = CB.outer_join(f._pd_columns, other._pd_columns)
         labels = f._pd_columns.copy() if labels is None else labels
-        rows = CB.join_labels([f._pd_index, other._pd_index], "outer", True, align=True)
-        index = f._pd_index.copy() if rows is None else rows
+        index = _rows_join(f._pd_index, other._pd_index, owner)
         lpos = dict((lab, j) for j, lab in enumerate(f._pd_columns.tolist()))
         rpos = dict((lab, j) for j, lab in enumerate(other._pd_columns.tolist()))
         cols = []
@@ -417,8 +448,7 @@ def compare(f, other, op, axis="columns", level=None, method=False):
     if isinstance(other, Series):
         if ax == 0:
             if not k:
-                rows = CB.join_labels([f._pd_index, other._pd_index], "outer", True, align=True)
-                return _frame([], f._pd_columns.copy(), f._pd_index.copy() if rows is None else rows)
+                return _frame([], f._pd_columns.copy(), _rows_join(f._pd_index, other._pd_index, owner))
             cols = []
             index = f._pd_index.copy()
             for j in range(k):
@@ -435,7 +465,7 @@ def compare(f, other, op, axis="columns", level=None, method=False):
         _unique_columns(f, owner)
         if not other._pd_index.is_unique:
             raise _unsupported("%s with a Series of repeated labels" % owner)
-        labels = CB.join_labels([f._pd_columns, other._pd_index], "outer", True, align=True)
+        labels = CB.outer_join(f._pd_columns, other._pd_index)
         labels = f._pd_columns.copy() if labels is None else labels
         lpos = dict((lab, j) for j, lab in enumerate(f._pd_columns.tolist()))
         rvals = _row_compare_columns(f, other)
@@ -452,7 +482,7 @@ def compare(f, other, op, axis="columns", level=None, method=False):
     if isinstance(other, range):
         other = list(other)
     if isinstance(other, np.ndarray) and other.ndim == 2:
-        return _frame([R.compare(c, column_from(a), op) for c, a in zip(f._pd_cols, _block_values(f, other))],
+        return _frame([R.compare(c, column_from(a), op) for c, a in zip(f._pd_cols, _block_values(f, other, ax))],
                       f._pd_columns.copy(), f._pd_index.copy())
     if isinstance(other, np.ndarray) and other.ndim > 2:
         raise _unsupported("%s with a %d-dimensional array" % (owner, other.ndim))

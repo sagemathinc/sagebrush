@@ -51,7 +51,7 @@ const one = (c: any, text: string) => {
 // (train-16, r9, r10) the tracked tree only: each kind of reference into build/, built and not
 const GEN = "scripts/build-cli.mjs";
 const LM = "build/cli/lib-meta.gen.js";
-const GEN_INPUTS: { path: string; text: string }[] = ["scripts/build-cli.mjs", "scripts/build-id.mjs", "scripts/check-no-server-imports.mjs", "scripts/lazy-lib.mjs", "scripts/packages.mjs", "scripts/plotly-notices.mjs", "scripts/sandbox-env.mjs"].map((path) => ({ path, text: readFileSync(join(ROOT, path), "utf8") }));
+const GEN_INPUTS: { path: string; text: string }[] = ["scripts/build-cli.mjs", "scripts/build-id.mjs", "scripts/check-no-server-imports.mjs", "scripts/cli-sidecar.mjs", "scripts/examples-lib.mjs", "scripts/lazy-lib.mjs", "scripts/packages.mjs", "scripts/plotly-notices.mjs", "scripts/sandbox-env.mjs"].map((path) => ({ path, text: readFileSync(join(ROOT, path), "utf8") }));
 const GEN_FILES = Object.fromEntries(GEN_INPUTS.map((i) => [i.path, i.text]));
 const LIB_META = 'globalThis.__SAGEBRUSH_BUILD_ID__ = "b";\nglobalThis.__SAGEBRUSH_VERSION__ = "v";\nglobalThis.__SAGEBRUSH_NOTICES__ = [];\n';
 const FX_OPTS = JSON.parse(readFileSync(join(ROOT, "tsconfig.json"), "utf8")).compilerOptions;
@@ -73,7 +73,7 @@ const REFERENCE_CASES: [string, Record<string, string>, Record<string, string>, 
   ["a tracked symlink in an include directory, nothing importing it (the roots' src/runtime/**)", { "src/runtime/gen": link("../../build/rt"), "web/worker.ts": "export const w = 1;\n" }, { "build/rt/a.ts": STORE }, ["src/runtime/gen"]],
   ["a path through a hidden link back out of build/", { "web/d": link("../build"), "web/visible/v.ts": STORE, "web/worker.ts": 'import { a } from "./d/back/v";\nexport const y = a;\n' }, { "build/back": link("../web/visible") }, ["web/d", "web/d/back/v"]],
   ["a tsconfig include into build/", { "tsconfig.json": JSON.stringify({ compilerOptions: FX_OPTS, include: ["src/**/*.ts", "web/**/*.ts", "build/**/*.ts"] }), "web/worker.ts": "export const w = 1;\n" }, { "build/inc.ts": STORE }, ["build"]],
-  // (r11, astra2 P1) the tsconfig's explicit and inherited files roots
+  // (r11, the correctness review P1) the tsconfig's explicit and inherited files roots
   ["an explicit files root that is a symlink into build/", { "tsconfig.json": JSON.stringify({ compilerOptions: FX_OPTS, files: ["src/runtime/link.ts", "web/worker.ts"], include: [] }), "src/runtime/link.ts": link("../../build/hidden.ts"), "web/worker.ts": "export const w = 1;\n" }, { "build/hidden.ts": STORE }, ["src/runtime/link.ts"]],
   ["an explicit files root in build/", { "tsconfig.json": JSON.stringify({ compilerOptions: FX_OPTS, files: ["build/hidden.ts", "web/worker.ts"], include: [] }), "web/worker.ts": "export const w = 1;\n" }, { "build/hidden.ts": STORE }, ["build/hidden.ts"]],
   ["an inherited files root", { "tsconfig.json": JSON.stringify({ extends: "./tsconfig.base.json", include: [] }), "tsconfig.base.json": JSON.stringify({ compilerOptions: FX_OPTS, files: ["src/runtime/link.ts", "web/worker.ts"] }), "src/runtime/link.ts": link("../../build/hidden.ts"), "web/worker.ts": "export const w = 1;\n" }, { "build/hidden.ts": STORE }, ["src/runtime/link.ts"]],
@@ -226,7 +226,7 @@ test("train-16: a generated module is bound to its generator's whole input closu
     ["no write of it", edit(frag, ""), /0 writes of lib-meta\.gen\.js, not one/],
     ["another directory", fragEdit("join(out, ", "join(root, "), /its directory isn't the generator's one `out`/],
     ["out moved", edit('const out = join(root, "build", "cli");', 'const out = join(root, "build", "other");'), /`out` isn't join\(root, "build", "cli"\)/],
-    // outside the write: semantic changes (astra2's r9 controls)
+    // outside the write: semantic changes (the correctness review's r9 controls)
     ["an appendFileSync to the output after the write", after('appendFileSync(join(out, "lib-meta.gen.js"), "globalThis.f = () => new Uint8Array(1);\\n");'), /lib-meta\.gen\.js is named 2 times in the closure's strings \(scripts\/build-cli\.mjs:\d+, scripts\/build-cli\.mjs:\d+\), not once/],
     ["a copyFileSync onto the output", after('copyFileSync(join(root, "x.js"), `${out}/lib-meta.gen.js`);'), /is named 2 times/],
     ["JSON.stringify reassigned before the write", edit(frag, `JSON.stringify = (v) => "new Uint8Array(1)";\n${frag}`), /scripts\/build-cli\.mjs assigns to JSON: JSON\.stringify = /],
@@ -261,7 +261,7 @@ test("train-16: a generated module is bound to its generator's whole input closu
     writeFileSync(join(dir, GEN), `import "./extra.mjs";\n${main}`);
     writeFileSync(join(dir, "scripts/extra.mjs"), 'import "./deeper.mjs";\n');
     const c = S.generatorClosure(dir, GEN);
-    assert.deepEqual(c.inputs.map((i: any) => i.path), ["scripts/build-cli.mjs", "scripts/build-id.mjs", "scripts/check-no-server-imports.mjs", "scripts/extra.mjs", "scripts/lazy-lib.mjs", "scripts/packages.mjs", "scripts/plotly-notices.mjs", "scripts/sandbox-env.mjs"]);
+    assert.deepEqual(c.inputs.map((i: any) => i.path), ["scripts/build-cli.mjs", "scripts/build-id.mjs", "scripts/check-no-server-imports.mjs", "scripts/cli-sidecar.mjs", "scripts/examples-lib.mjs", "scripts/extra.mjs", "scripts/lazy-lib.mjs", "scripts/packages.mjs", "scripts/plotly-notices.mjs", "scripts/sandbox-env.mjs"]);
     assert.deepEqual(c.missing, ["scripts/deeper.mjs"]);
     // an input that's a link into build/ is missing, never read
     mkdirSync(join(dir, "build"));
@@ -276,7 +276,7 @@ test("train-16: a generated module is bound to its generator's whole input closu
   // the gate: each way it fails, and the reviewed one passing
   const cur = (g: object) => ({ header: { generated: [{ path: LM, from: ["web/worker.ts"], generator: GEN, inputs: GEN_INPUTS.map((i) => i.path), generator_sha256: want, contract: null, ...g }] } });
   assert.deepEqual(G.generatedProblems(cur({})), []);
-  assert.match(G.generatedProblems(cur({ generator_sha256: "0".repeat(64) }))[0].detail, /its generator changed \(closure scripts\/build-cli\.mjs, scripts\/build-id\.mjs, scripts\/check-no-server-imports\.mjs, scripts\/lazy-lib\.mjs, scripts\/packages\.mjs, scripts\/plotly-notices\.mjs, scripts\/sandbox-env\.mjs: sha256 0+, reviewed \w+\): review it and renew GENERATED/);
+  assert.match(G.generatedProblems(cur({ generator_sha256: "0".repeat(64) }))[0].detail, /its generator changed \(closure scripts\/build-cli\.mjs, scripts\/build-id\.mjs, scripts\/check-no-server-imports\.mjs, scripts\/cli-sidecar\.mjs, scripts\/examples-lib\.mjs, scripts\/lazy-lib\.mjs, scripts\/packages\.mjs, scripts\/plotly-notices\.mjs, scripts\/sandbox-env\.mjs: sha256 0+, reviewed \w+\): review it and renew GENERATED/);
   assert.match(G.generatedProblems(cur({ contract: "x" }))[0].detail, /breaks the contract \(x\)/);
   assert.match(G.generatedProblems(cur({ generator: null }))[0].detail, /with no reviewed generator/);
   assert.match(G.generatedProblems({ header: { generated: [{ path: "build/cli/other.gen.js", from: ["web/worker.ts"], generator: GEN, inputs: [], generator_sha256: want, contract: null }] } })[0].detail, /with no reviewed generator/);
@@ -683,7 +683,7 @@ export function otherComputed(o: Other, key: string): any { return o[key as "byt
 });
 
 // one protocol-member form per fixture, each with a non-allocating twin: nothing else in
-// the fixture allocates, so no other member can mask the result (astra2 C2b)
+// the fixture allocates, so no other member can mask the result (the correctness review C2b)
 const C2B: [string, (alloc: string) => string, string][] = [
   ["a class field arrow toJSON", (a) => `export class F { toJSON = () => ${a}; }`, "json"],
   ["a class field function-expression valueOf", (a) => `export class F { valueOf = function () { return ${a}; }; }`, "coerce"],
@@ -743,7 +743,7 @@ test("a protocol member the census can't resolve is a fail-closed obligation, re
   // a string key could: an obligation
   const sk = fixture(files("declare function mkFn(): any;\nexport function put(o: any, k: string): void { o[k] = mkFn(); }"));
   assert.equal(sk.obligations.length, 1);
-  // only literals are exempt by syntax: lib calls typed any and new-expressions are obligations (astra2 X1)
+  // only literals are exempt by syntax: lib calls typed any and new-expressions are obligations (the correctness review X1)
   const plain = fixture(files("declare const src: any;\nexport function put(o: any, k: string): void {\n  o[k] = { a: 1 };\n  o[k] = [src];\n  o[k] = Object.create(null);\n  o[k] = JSON.parse(\"{}\");\n  o[k] = new Map();\n}"));
   assert.deepEqual(plain.obligations.map((o: any) => o.line).sort(), [5, 6, 7], "Object.create, JSON.parse and new Map; not the two literals");
   // known, non-callable or non-protocol names: no obligation
@@ -802,11 +802,13 @@ test("E1.1: typescript-api is named only by the gates' scripts and their tests (
   // (test/local-gateway.test.ts: test-only static analysis with the pinned typescript-api, its L41 import-closure check;
   // scripts/test-blob-census.mjs: test-only too, the workspace blob stores' static census;
   // test/magma-malformed.test.ts: the same, the Magma parser's recursion audit;
+  // web/preview/test-preview.mjs: the same, the preview Worker's deploy configs (wrangler.jsonc as JSONC, and the R2
+  // bindings cloudflare.config.ts wires into defineConfig's worker.env), parsed to compare them with the deploy guide;
   // and, in the MS-RSL tree (CLOUD; this MIT file may not spell its path), the keys Worker's test-session-lookup-census.mjs
   // and test-signer-gate-census.mjs: test-only too, the signer gate's two static censuses (the one session lookup and its
   // kind sets; SignerGate's binding and its context's maker and sinks), which read every SQL statement and config whole
   // with the parser)
-  assert.deepEqual(out.filter((p) => !CLOUD.test(p)), ["scripts/arraybuffer-sites.mjs", "scripts/site-asset-budget.mjs", "scripts/test-blob-census.mjs", "scripts/test-line3-measure.mjs", "scripts/test-line3-size.mjs", "test/arraybuffer-sites.test.ts", "test/local-gateway.test.ts", "test/magma-malformed.test.ts"]);
+  assert.deepEqual(out.filter((p) => !CLOUD.test(p)), ["scripts/arraybuffer-sites.mjs", "scripts/site-asset-budget.mjs", "scripts/test-blob-census.mjs", "scripts/test-line3-measure.mjs", "scripts/test-line3-size.mjs", "test/arraybuffer-sites.test.ts", "test/local-gateway.test.ts", "test/magma-malformed.test.ts", "web/preview/test-preview.mjs"]);
   assert.deepEqual(out.filter((p) => CLOUD.test(p)).map((p) => p.split("/").slice(2).join("/")), ["keys/test-session-lookup-census.mjs", "keys/test-signer-gate-census.mjs"]);
   const pkg = JSON.parse(readFileSync(join(ROOT, "node_modules/typescript-api/package.json"), "utf8"));
   assert.equal(pkg.version, "5.9.3");

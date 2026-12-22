@@ -94,8 +94,8 @@ impl NttWord for u64 {
         (root, m.inv(root).unwrap())
     }
     #[inline(always)]
-    fn shoup(w: Self, p: Self) -> Self {
-        crate::nmod::shoup(w, p)
+    fn shoup(w: Self, m: Self::Modulus) -> Self {
+        m.shoup(w)
     }
     #[inline(always)]
     fn mul_shoup_lazy(a: Self, w: Self, wp: Self, p: Self) -> Self {
@@ -1292,8 +1292,10 @@ mod tests {
 
     #[test]
     fn pointwise_accepts_lazy_endpoints() {
-        for p in PRIMES.map(|(p, _)| p).into_iter().chain([4294967311]) {
-            for n in [1, 2, 4096, 1 << 18] {
+        // For p = 3 or 5 mod 8 the Newton seed p has exactly three
+        // correct bits. Four doublings give only 48 of the required 64.
+        for p in PRIMES.map(|(p, _)| p).into_iter().chain([4294967311, 4294967371, 4294967357]) {
+            for n in [1, 2, 4, 4096, 1 << 18] {
                 let product = u64::pointwise(n, p);
                 let values = [0, 1, p - 1, p, p + 1, 2 * p - 1];
                 for x in values {

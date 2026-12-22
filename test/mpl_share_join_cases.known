@@ -1,0 +1,2 @@
+# Cases of test/mpl_share_join_cases.py where Sagebrush differs from Matplotlib 3.11.1: none since #13451 was
+# fixed. The test fails if a case differs from Matplotlib; a known difference would be listed here, one case a line.

@@ -13,7 +13,7 @@
 // and a page under /agents/ that allows 'self', each a case of its own.
 // And scripts (security audit G-2): no rule's script-src names another site, only 'self', its pages' hashes,
 // 'wasm-unsafe-eval', and blob: and 'unsafe-eval' on the rules that have them (the runner's, the frame's, the
-// shell worker's), with a control for each wrong shape.
+// shell worker's), with a control for each wrong shape; the examples gallery's (/examples/, data only), none at all.
 // And nosniff (security audit G-3a): the /* rule of every page set, and every atlas response (C-H, C-A).
 //   bun web/test-frame-ancestors.mjs
 import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -49,8 +49,8 @@ export function parseHeaders(text) {
   }
   return rules;
 }
-// Cloudflare's matching: an exact path, or a splat at the end
-const matches = (pattern, url) => url === pattern || (pattern.endsWith("*") && url.startsWith(pattern.slice(0, -1)));
+// Cloudflare's matching: an exact path, a splat (*) and placeholders (:name, the gallery's /examples/latex/:slug/)
+const { matches } = await import(join(here, "csp.ts"));
 // the headers a URL gets: every matching rule's
 export const effective = (rules, url) => rules.filter(([p]) => matches(p, url)).flatMap(([, h]) => h);
 
@@ -103,16 +103,19 @@ const SCRIPT_SRC = {
   shell: ["'self'", "blob:"], // shellWorkerPolicy
   runner: ["'unsafe-eval'", "'wasm-unsafe-eval'", "blob:"], // runnerPolicy (/runner/*, /engine/*)
   frame: ["'self'", "'unsafe-eval'", "'wasm-unsafe-eval'", "blob:"], // framePolicy (/frame/*)
-  // fallbackPolicy (/fallback/*): the two pinned runtime directories, the only hosts anywhere here
+  // fallbackPolicy (/fallback/*): the two pinned runtime directories, the only script hosts (connect-src also allows
+  // webR's package repository; FALLBACK_POLICY below pins every directive)
   fallback: ["'unsafe-eval'", "'wasm-unsafe-eval'", "blob:", "https://cdn.jsdelivr.net/pyodide/v314.0.8/full/", "https://webr.r-wasm.org/v0.6.1/"],
   srcdoc: ["'unsafe-inline'", "'unsafe-eval'", "'wasm-unsafe-eval'", "blob:"], // web/notebook/files-runner.js's meta
   preview: ["'self'", "blob:", "'unsafe-eval'", "'wasm-unsafe-eval'"], // web/preview/worker.mjs SCRIPT_POLICY
 };
 const HASHED = ["page", "runner", "frame", "fallback"];
 // (a _headers rule's policy: by its path, as web/csp.ts chooses it)
-const kindOf = (pattern) => (pattern === "/frame/*" ? "frame" : pattern === "/fallback/*" ? "fallback" : pattern === "/runner/*" || pattern === "/engine/*" ? "runner" : pattern === "/shell/worker-boot.js" ? "shell" : "page");
+const kindOf = (pattern) => (pattern.startsWith("/examples/") ? "data" : pattern === "/frame/*" ? "frame" : pattern === "/fallback/*" ? "fallback" : pattern === "/runner/*" || pattern === "/engine/*" ? "runner" : pattern === "/shell/worker-boot.js" ? "shell" : "page");
 export function scriptSrcProblems(kind, csp) {
   const d = csp.split(";").map((x) => x.trim()).filter((x) => /^script-src\b/i.test(x));
+  // (the examples gallery's pages, data only (csp-policy.mts examplesPolicy): no script-src, default-src 'none')
+  if (kind === "data") return [...(d.length ? [`script-src on a data page`] : []), ...(/(^|;)\s*default-src 'none'\s*(;|$)/.test(csp) ? [] : ["default-src not 'none'"])];
   if (d.length !== 1) return [`script-src given ${d.length} times`];
   // (exactly: nothing beyond the policy's set and its hashes, nothing of the set missing, nothing twice)
   const tokens = d[0].split(/\s+/).slice(1);
@@ -144,7 +147,26 @@ export function nosniffProblems(rules, urls) {
   return !star || !has(star[1]) || urls.some((u) => !has(effective(rules, u))) ? ["nosniff missing"] : [];
 }
 
+// The sandbox allow- tokens a rule may carry, by its policy: the runtime frames' own (framePolicy, fallbackPolicy), and
+// the examples gallery's one, allow-downloads (its Download (ZIP) link, csp-policy.mts examplesPolicy); no other
+// rule has any
+const ALLOW = { frame: "sandbox allow-scripts allow-popups allow-popups-to-escape-sandbox allow-downloads", fallback: "sandbox allow-scripts" };
+export function allowProblems(policies) {
+  return policies.flatMap(([p, v]) => {
+    const tokens = (v.match(/\ballow-[a-z-]+/g) ?? []).join(" "), sandbox = v.split(";").map((d) => d.trim()).filter((d) => /^sandbox\b/.test(d));
+    const want = p.startsWith("/examples/") ? (sandbox.length && sandbox[0] !== "sandbox" ? "sandbox allow-downloads" : sandbox.join(" ")) : ALLOW[kindOf(p)];
+    return tokens === "" && (!want || !/allow-/.test(want)) ? [] : sandbox.length === 1 && sandbox[0] === want ? [] : [`${p}: ${sandbox.join(" ") || tokens}`];
+  });
+}
+// Cloudflare reads at most 100 rules of a _headers file (web/cloud/portable/assets.ts parseHeaders) and drops the rest:
+// a site's stays at most 90, room kept
+export const RULES_MAX = 90;
+export const ruleCount = (text) => text.split("\n").filter((l) => l && !/^\s|^#/.test(l)).length;
 function checkSite(dir, label) {
+  const count = ruleCount(headersFor(dir));
+  ok(count <= RULES_MAX, `${label}: ${count} _headers rules, at most ${RULES_MAX} (Cloudflare reads 100)`);
+  const al = allowProblems(policiesOf(headersFor(dir)));
+  ok(al.length === 0, `${label}: allow- tokens only in the sandboxes that have them (${al.join("; ") || "none elsewhere"})`);
   const { urls, wrong } = wrongOf(dir);
   for (const [u, p] of wrong.slice(0, 20)) console.log(`     ${label} ${u}: ${p.join("; ")}`);
   ok(urls.length > 0 && wrong.length === 0, `${label}: all ${urls.length} HTML URLs say who may frame them (${wrong.length} wrong)`);
@@ -165,7 +187,7 @@ const FALLBACK_POLICY = [
   "default-src 'none'",
   "script-src 'unsafe-eval' 'wasm-unsafe-eval' blob: https://cdn.jsdelivr.net/pyodide/v314.0.8/full/ https://webr.r-wasm.org/v0.6.1/",
   "worker-src blob: https://cdn.jsdelivr.net/pyodide/v314.0.8/full/ https://webr.r-wasm.org/v0.6.1/",
-  "connect-src https://cdn.jsdelivr.net/pyodide/v314.0.8/full/ https://webr.r-wasm.org/v0.6.1/",
+  "connect-src blob: https://cdn.jsdelivr.net/pyodide/v314.0.8/full/ https://webr.r-wasm.org/v0.6.1/ https://repo.r-wasm.org/",
   "img-src blob: data:",
   "base-uri 'none'",
   "form-action 'none'",
@@ -202,17 +224,17 @@ const same = (a, b) => JSON.stringify([...a].sort()) === JSON.stringify([...b].s
 const fx = mkdtempSync(join(tmpdir(), "frame-anc-"));
 try {
   const page = (p) => { mkdirSync(dirname(join(fx, p)), { recursive: true }); writeFileSync(join(fx, p), "<!doctype html><html><head><title>t</title></head><body><p>x</p></body></html>"); };
-  for (const p of ["index.html", "agents/index.html", "agents/help.html", "board/index.html", "s/index.html", "w/index.html", "frame/board/index.html", "runner/index.html", "about.html"]) page(p);
+  for (const p of ["index.html", "agents/index.html", "agents/help.html", "board/index.html", "s/index.html", "w/index.html", "frame/board/index.html", "runner/index.html", "about.html", "examples/index.html", "examples/notebook/n/index.html", "examples/latex/index.html", "examples/latex/d/index.html", "examples/latex/d/preview.html"]) page(p);
   mkdirSync(join(fx, "shell"));
   writeFileSync(join(fx, "shell", "worker-boot.js"), "// worker\n");
   checkSite(fx, "fixture");
   const text = headersFor(fx), rules = policiesOf(text);
   const pageRules = rules.filter(([p]) => kindOf(p) === "page").map(([p]) => p);
-  ok(rules.some(([p]) => kindOf(p) === "shell") && rules.some(([p]) => kindOf(p) === "frame") && rules.some(([p]) => kindOf(p) === "runner") && pageRules.length > 0, "fixture: a policy of each kind (page, shell, runner, frame)");
+  ok(rules.some(([p]) => kindOf(p) === "shell") && rules.some(([p]) => kindOf(p) === "frame") && rules.some(([p]) => kindOf(p) === "runner") && rules.some(([p]) => kindOf(p) === "data") && pageRules.length > 0, "fixture: a policy of each kind (page, shell, runner, frame, data)");
   // the agents host's policies, as the publisher writes them: script-src as allowed, and exactly the build's
   const meta = previewPolicies(fx, text), pagesMeta = meta.filter(([f]) => previewKind(f) === "page").map(([f]) => f);
   const scriptOf = (csp) => csp.split(";").map((x) => x.trim()).find((x) => /^script-src\b/.test(x));
-  const ruleFor = (f) => rules.find(([p]) => p === (f === "shell/worker-boot.js" ? "/shell/worker-boot.js" : f.includes("/") ? "/" + f.split("/")[0] + "/*" : "/" + f))?.[1];
+  const ruleFor = (f) => rules.find(([p]) => matches(p, "/" + f))?.[1];
   ok(meta.length > 0 && previewWrong(fx, text).length === 0, `preview metadata: all ${meta.length} policies' script-src exactly as allowed`);
   ok(meta.every(([f, v]) => ruleFor(f) && scriptOf(v) === scriptOf(ruleFor(f))), "preview metadata: each script-src is the build's own (the publisher changes connect-src only)");
   // the files-runner's srcdoc (its own meta policy) and the preview Worker's scripts
@@ -226,7 +248,7 @@ try {
   {
     const m = await mutated((s) => once(s, "    `frame-ancestors ${frameAncestors}`,\n", ""), "(frame-ancestors out of pagePolicy)");
     const { urls, wrong } = wrongOf(fx, m.headersFor);
-    const want = urls.filter((u) => !u.startsWith("/frame/") && !u.startsWith("/runner/"));
+    const want = urls.filter((u) => !u.startsWith("/frame/") && !u.startsWith("/runner/") && !u.startsWith("/examples/"));
     ok(want.length > 0 && JSON.stringify(wrong.map(([u]) => u)) === JSON.stringify(want), `control: without frame-ancestors in pagePolicy, exactly its ${want.length} URLs fail (${wrong.length} did)`);
     m.done();
   }
@@ -249,6 +271,7 @@ try {
     ["C-G2d (blob: in pagePolicy)", (s) => once(s, PAGE_SRC, `"script-src 'self' 'wasm-unsafe-eval' blob:"`), pageRules, null],
     ["C-G2e ('wasm-unsafe-eval' out of pagePolicy: exact, not only no extras)", (s) => once(s, PAGE_SRC, `"script-src 'self'"`), pageRules, pagesMeta],
     ["C-G2f (blob: out of framePolicy)", (s) => once(s, FRAME_SRC, `"script-src 'self' 'unsafe-eval' 'wasm-unsafe-eval'"`), ["/frame/*"], null],
+    ["C-G2g (script-src 'self' in the examples gallery's)", (s) => once(s, `const EXAMPLES_DATA = ["default-src 'none'",`, `const EXAMPLES_DATA = ["default-src 'none'", "script-src 'self'",`), rules.filter(([p, v]) => kindOf(p) === "data" && v !== "sandbox; default-src 'none'").map(([p]) => p), meta.filter(([f]) => previewKind(f) === "data").map(([f]) => f)],
   ]) {
     const m = await mutated(edit, name), t = m.headersFor(fx), w = scriptWrong(t);
     ok(same(w, want), `control ${name}: exactly ${want.join(", ")} fail (${w.join(", ") || "none"} did)`);
@@ -326,6 +349,86 @@ async function atlasLacking(server) {
   ok(JSON.stringify(scriptSrcProblems("page", "script-src 'self'")) === `["script-src lacks 'wasm-unsafe-eval'"]` && JSON.stringify(scriptSrcProblems("runner", "script-src 'unsafe-eval' 'wasm-unsafe-eval'")) === `["script-src lacks blob:"]` && JSON.stringify(scriptSrcProblems("srcdoc", "script-src 'self'")) === `["script-src 'self'","script-src lacks 'unsafe-inline'","script-src lacks 'unsafe-eval'","script-src lacks 'wasm-unsafe-eval'","script-src lacks blob:"]`, "checker: a policy missing a token of its set is refused (exact, not only no extras)");
   ok(JSON.stringify(scriptSrcProblems("page", `${P} 'self'`)) === `["script-src 'self' twice"]` && scriptSrcProblems("page", `${P} 'sha256-abc=' 'sha256-abc='`).length === 1, "checker: a token given twice is refused");
   ok(scriptSrcProblems("page", "default-src 'self'").length === 1, "checker: a policy without script-src is refused");
+  ok(allowProblems([["/x", "default-src 'self'; sandbox allow-scripts"]]).length === 1 && allowProblems([["/examples/notebook/*", "sandbox allow-downloads allow-scripts; default-src 'none'"]]).length === 1 && allowProblems([["/examples/notebook/*", "sandbox allow-downloads; default-src 'none'"], ["/examples/index.json", "sandbox; default-src 'none'"], ["/frame/*", "sandbox allow-scripts allow-popups allow-popups-to-escape-sandbox allow-downloads; frame-ancestors *"]]).length === 0, "checker: an allow- token on another route, or another one in the gallery's sandbox, is refused; the gallery's and the frames' own pass");
+  ok(ruleCount(Array.from({ length: 91 }, (_, i) => `# r${i}\n/r${i}\n  X-A: b`).join("\n")) === 91 && ruleCount("/*\n  X: y\n# c\n/a\n  X: y\n") === 2, "checker: rules are counted by their path lines (91 is over the limit), never comments or headers");
+}
+
+// The framed runtime pages the preview publishes as built (prepare.mjs's UNINJECTED_DIRS: no /preview-config.js,
+// no banner script, no <head>/<body> required) are exactly the routes web/csp.ts gives a runtime policy of its own
+// (runnerPolicy, framePolicy, fallbackPolicy), found by what headersFor does, so a new framed page can't break a
+// publish ("Preview page lacks head/body", as /fallback/ did) or get a script its policy refuses
+{
+  const { UNINJECTED_DIRS } = await import(join(here, "..", "scripts", "preview", "prepare.mjs"));
+  // (csp.ts's runtime routes, by what headersFor does rather than how csp.ts spells it: every "/x/*" route csp.ts names
+  //  anywhere (any quote) gets the same page in a fixture site, and is a runtime route when headersFor gives that page
+  //  a policy other than an ordinary page's. /agents/ and /space/ have policies of their own too, but are ordinary
+  //  pages with <head>/<body> that take the preview's script: named here, so a new route of either kind is decided)
+  const SPECIAL_PAGES = ["agents", "space"];
+  const routesIn = (text) => [...new Set([...text.matchAll(/["'`]\/([a-z0-9-]+)\/\*["'`]/g)].map((m) => m[1]))];
+  // (one fixture per route, beside an ordinary dir: a route csp.ts already gives rules of its own beyond a page's,
+  //  as /gh/*, refuses a page there and is set aside, never counted as a runtime route)
+  const runtimeRoutes = (headers, names) => {
+    const out = new Set();
+    for (const n of names.filter((x) => !SPECIAL_PAGES.includes(x))) {
+      const dir = mkdtempSync(join(tmpdir(), "csp-routes-"));
+      try {
+        writeFileSync(join(dir, "index.html"), "<!doctype html><html><head></head><body></body></html>");
+        for (const m of [n, "zz-ordinary"]) { mkdirSync(join(dir, m)); writeFileSync(join(dir, m, "index.html"), "<!doctype html><html><head></head><body><script src=\"a.js\"></script></body></html>"); }
+        let text;
+        try { text = headers(dir); } catch { continue; }
+        const csp = new Map(policiesOf(text));
+        if (csp.get(`/${n}/*`) !== csp.get("/zz-ordinary/*")) out.add(n);
+      } finally { rmSync(dir, { recursive: true, force: true }); }
+    }
+    return out;
+  };
+  const src = readFileSync(join(here, "csp.ts"), "utf8");
+  const routed = runtimeRoutes(headersFor, routesIn(src));
+  // (the reader itself, on csp.ts changed as a new runtime route would change it, however it is spelled: an arm of its
+  //  own across lines with its own parameter name, a route sharing an existing arm, a route joining the runner
+  //  condition on its own line, a single-quoted route)
+  const mutants = [
+    ["a frame-policy arm of its own, across lines", "lab", src.replace('g.patterns[0] === "/frame/*" ?', 'g.patterns[0] === "/lab/*"\n        ? (hashes: string[]) => framePolicy(hashes, runnerScriptHash)\n        : g.patterns[0] === "/frame/*" ?')],
+    ["a route sharing the fallback arm", "lab", src.replace('g.patterns[0] === "/fallback/*" ? fallbackPolicy', '(g.patterns[0] === "/lab/*" || g.patterns[0] === "/fallback/*") ? fallbackPolicy')],
+    ["a route on its own line of the runner condition", "lab", src.replace(/(const runner\s*=[^;]*?)(;)/, '$1 ||\n      g.patterns[0] === "/lab/*"$2')],
+    ["a single-quoted route in the runner condition", "lab", src.replace(/(const runner\s*=[^;]*?)(;)/, "$1 || g.patterns[0] === '/lab/*'$2")],
+  ];
+  for (const [what, name, text] of mutants) {
+    const f = join(here, `.csp-mutant-${process.pid}.ts`);
+    let seen = false;
+    try { writeFileSync(f, text); const m = await import(f + `?${Math.random()}`); seen = runtimeRoutes(m.headersFor, routesIn(text)).has(name); }
+    catch (e) { console.log(`     mutant (${what}): ${e.message}`); }
+    finally { rmSync(f, { force: true }); }
+    ok(text !== src && seen, `checker: ${what} is a runtime route`);
+  }
+  ok(routed.size >= 4, `csp.ts's runtime routes, by headersFor's policies: ${[...routed].sort().join(", ")}`);
+  // (the one deliberate exception, uninjected but no runtime route: the examples gallery, whose pages run no script
+  //  at all, their policies having no script-src (csp-policy.mts examplesPolicy), so the preview's script would be refused)
+  const NO_SCRIPT_DIRS = ["examples"];
+  ok(JSON.stringify([...routed, ...NO_SCRIPT_DIRS].sort()) === JSON.stringify([...UNINJECTED_DIRS].sort()), `the preview's uninjected dirs (${[...UNINJECTED_DIRS].sort().join(", ")}) are csp.ts's runtime routes, and the examples gallery`);
+  {
+    const dir = mkdtempSync(join(tmpdir(), "csp-noscript-"));
+    try {
+      for (const p of ["index.html", ...NO_SCRIPT_DIRS.map((x) => `${x}/index.html`)]) { mkdirSync(dirname(join(dir, p)), { recursive: true }); writeFileSync(join(dir, p), "<!doctype html><html><head></head><body></body></html>"); }
+      const own = policiesOf(headersFor(dir)).filter(([p]) => NO_SCRIPT_DIRS.some((x) => p.startsWith(`/${x}/`)));
+      ok(own.length > 0 && own.every(([, v]) => !/(^|;)\s*script-src/.test(v) && /(^|;)\s*default-src 'none'/.test(v)), `and the gallery's pages run no script: none of its ${own.length} policies has a script-src`);
+    } finally { rmSync(dir, { recursive: true, force: true }); }
+  }
+  // (and it is what prepare does: a page with no <head>/<body> in each of them is published as built; elsewhere refused)
+  const d = mkdtempSync(join(tmpdir(), "preview-uninjected-"));
+  try {
+    writeFileSync(join(d, "index.html"), "<!doctype html><html><head></head><body></body></html>");
+    for (const dir of UNINJECTED_DIRS) { mkdirSync(join(d, dir)); writeFileSync(join(d, dir, "index.html"), "<!doctype html>\n<title>x</title>\n<script src=\"a.js\"></script>\n"); }
+    writeFileSync(join(d, "_headers"), headersFor(d));
+    let files = null, err = "";
+    try { files = prepare(d, "agents.sagebrush.cloud", []).files; } catch (e) { err = e.message; }
+    ok(files && UNINJECTED_DIRS.every((dir) => files.get(`${dir}/index.html`)?.bytes.toString("utf8") === readFileSync(join(d, dir, "index.html"), "utf8")), `prepare publishes a head/body-less page in ${UNINJECTED_DIRS.join("/, ")}/ as built${err ? `: ${err}` : ""}`);
+    mkdirSync(join(d, "docs")); writeFileSync(join(d, "docs", "index.html"), "<!doctype html>\n<title>x</title>\n");
+    writeFileSync(join(d, "_headers"), headersFor(d));
+    let refused = "";
+    try { prepare(d, "agents.sagebrush.cloud", []); } catch (e) { refused = e.message; }
+    ok(refused === "Preview page lacks head/body", `prepare still refuses a head/body-less page elsewhere (docs/): ${refused || "accepted"}`);
+  } finally { rmSync(d, { recursive: true, force: true }); }
 }
 
 if (bad) { console.log("FAIL: test-frame-ancestors"); process.exit(1); }

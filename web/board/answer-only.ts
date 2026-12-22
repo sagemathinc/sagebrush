@@ -1,4 +1,4 @@
-// What a reader's answer may change on a board in View (documents open in View, web/doc-mode.ts; @sagebrush's ruling
+// What a reader's answer may change on a board in View (documents open in View, web/doc-mode.ts; the coordinator's ruling
 // on #658: answering is a reader's interaction, like running code, so a quiz is answered without Edit, bound tightly):
 // only the answer state of one question item (its answer, the reader's own words, its attempts and verdict), never
 // its design (prompt, options, check), never another item, never the pages.

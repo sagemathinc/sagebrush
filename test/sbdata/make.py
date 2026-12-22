@@ -1,5 +1,5 @@
 # The replay layer's test vectors (replay-layer r2, 3973f5ae, plus the
-# grader's X1-X5): ONE source for every fixture and for expected.json.
+# the test review's X1-X5): ONE source for every fixture and for expected.json.
 # Synthetic only: no corpus data, no real credentials.  Run under CPython:
 #   python3 -I test/sbdata/make.py OUTDIR
 # OUTDIR/expected.json: {row: {"family", "root", "cwd", "program", "expect"}},
@@ -325,13 +325,13 @@ C("C10b", "URLERROR invalid-blob canary=0", fifo)
 rows["C10b"]["fifo_writer"] = BODY.decode()
 # (C10c: an EMPTY entry whose blob is a FIFO with no writer: only the
 # regular-file check refuses it; without it, the read (a 1-byte buffer)
-# returns 0 bytes at EOF, which match size 0 and sha256(b"") (grader ruling
+# returns 0 bytes at EOF, which match size 0 and sha256(b"") (the test review ruling
 # on the 0fc0bfe4 DEV pass: C10b alone no longer kills M-regular-file)
 C("C10c", "URLERROR invalid-blob canary=0", fifo, body=b"")
 C("C11", "SERVED %s " % sha(b""), body=b"")
 C("C12", "SERVED %s " % S, hardlink_inside)
 C("C13", "URLERROR invalid-blob canary=0", entries=[entry(U, BODY, size=len(BODY) + 1)])
-# (C14a/b: astra X3 937c14f9: an outside-root hard link is served when the
+# (C14a/b: the correctness review X3 937c14f9: an outside-root hard link is served when the
 # bytes verify (inode provenance not guaranteed, disclosed); changed, a miss)
 C("C14a", "SERVED %s " % S, hardlink_outside)
 C("C14b", "URLERROR invalid-blob canary=0", lambda d, h: (hardlink_outside(d, h), open(os.path.join(d, "..", "outside-same-bytes"), "r+b").write(b"Z")))
@@ -388,7 +388,7 @@ D("D11", "URLERROR outside-root canary=0", lambda b: (snap_at(os.path.join(b, "r
 D("D12", "URLERROR outside-root canary=0", lambda b: (snap_at(os.path.join(b, "root")), snap_at(os.path.join(b, "out")), os.symlink(os.path.join(b, "out"), os.path.join(b, "root/link"))), cwd="root/link")
 # (D12w: D12's layout run in the launcher's worker realm, where os.chdir keeps
 # a LOGICAL cwd (no process.chdir in a Worker): realpath decides containment;
-# the test runs rows marked "worker" as H2b does; grader ruling pending)
+# the test runs rows marked "worker" as H2b does; the test review ruling pending)
 row("D12w", "D", "import os\nos.chdir('link')\nfetch(%r)\n" % U, "URLERROR outside-root canary=0",
     setup=lambda b: (snap_at(os.path.join(b, "root")), snap_at(os.path.join(b, "out")), os.symlink(os.path.join(b, "out"), os.path.join(b, "root/link"))))
 rows["D12w"]["worker"] = True
@@ -492,9 +492,9 @@ F("F13", "fetch(%r, method='HEAD')\n" % U, "SERVED %s " % sha(b""), setup=pin_he
 F("F14", "fetch(%r, method='HEAD')\n" % U, "URLERROR not-pinned canary=0")
 
 # ---------------------------------------------------------------- R: the review fixes
-# (RP-SEC-1, astra: lstat_kind is "none" only for ENOENT; RP-SEC-2: ASCII
-# digits only; LIMIT-M1-1, daybreak3: read_nofollow's max checked natively
-# before any open; grader's row rulings for each)
+# (RP-SEC-1, the correctness review: lstat_kind is "none" only for ENOENT; RP-SEC-2: ASCII
+# digits only; LIMIT-M1-1, the hardening review: read_nofollow's max checked natively
+# before any open; the test review's row rulings for each)
 
 
 def R(rid, program, exp, setup=None):
@@ -577,7 +577,7 @@ rn("R29", "f.txt", "float('-inf')", "bad-max")
 rn("R30", "missing", "50000001", "bad-max")
 rn("R31", "missing", "5", "unreadable")
 
-# (R32-R41: astra3 RP-CODE-3: an escaped lone or reversed surrogate in a url,
+# (R32-R41: the correctness review RP-CODE-3: an escaped lone or reversed surrogate in a url,
 # an entry key or a meta field is refused by the parser (never an uncaught
 # UnicodeEncodeError); a valid pair is a character: the controls)
 HI, LO, PAIR = "\ud800", "\udc00", "\U0001f600"
@@ -602,7 +602,7 @@ sur("R39", "REFUSED surrogate", k="GET " + U + LO + "\ud83d")
 sur("R40", "OK 1", recorded_by="fixture" + PAIR)
 sur("R41", "REFUSED bad-value:url", url=U + PAIR)
 
-# (R42-R51, grader P2: each DIGITS line reached with a non-ASCII digit.
+# (R42-R51, the test review P2: each DIGITS line reached with a non-ASCII digit.
 # R42, R47-R51: version, revision and size, each written both as 1\u0663 and
 # as 1\u00b2 (an ASCII first digit, then a non-ASCII one), so the number LOOP
 # meets the non-ASCII digit; R6-R11 stop at the number start.  R43-R46:

@@ -1,7 +1,7 @@
 # The delay-equation lab: solve-only time within 2× of CPython (spec)
 
 Status: spec for review, **revision 2** (Dec 6, 2026), on PR #4280. Owner: **ode1**. Authors: Codex, one PR per work
-item, after review (numeric-review CLEARed revision 1; Codex HOLD at 2b1fa852 is answered below). Speed tracking:
+item, after review (the numeric review CLEARed revision 1; Codex HOLD at 2b1fa852 is answered below). Speed tracking:
 #4220. Target: **2× by Dec 20**, as the aggregate solve-only time of the lab's seven solve cells against CPython 3.14
 + SciPy 1.18.1.
 

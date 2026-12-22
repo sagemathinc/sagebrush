@@ -1,4 +1,14 @@
 {
+ "lib/_matlab.py ::  :: \"maxk\", \"mink\")) #0": {
+  "class": "none",
+  "owner": "MATLAB front end",
+  "reason": "refuses nothing: the census matches 'max' in the names maxk and movmax, in the list of _matlab_data's built-ins that _matlab stubs for lazy loading"
+ },
+ "lib/_matlab.py ::  :: \"writematrix\", \"movsum\", \"movmean\", \"movprod\", \"movmax\", \"movmin\", \"movmedian\", \"movvar\", \"movstd\", #0": {
+  "class": "none",
+  "owner": "MATLAB front end",
+  "reason": "refuses nothing: the census matches 'max' in the names maxk and movmax, in the list of _matlab_data's built-ins that _matlab stubs for lazy loading"
+ },
  "lib/_matlab.py ::  :: @_bi(\"cummax\") #0": {
   "class": "none",
   "owner": "matlab",

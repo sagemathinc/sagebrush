@@ -79,7 +79,7 @@ try {
   check(await until("/can't run here/.test(document.querySelector('[data-sbb=say]').textContent) && /did not start/.test(document.querySelector('[data-sbb=say]').textContent)", 30000), "no worker ever starts: the board says the code can't run here, and why: " + (await ev("document.querySelector('[data-sbb=say]').textContent")).slice(0, 200));
   const settled = await ev(`Promise.race([${B}.outputs().then(() => 'settled'), new Promise((r) => setTimeout(() => r('pending'), 10000))])`, 20000);
   check(settled === "settled", "...and outputs() settles, not waiting for good: " + settled);
-  // closed while its start is waited for (daybreak2's HARD-9BB-1): what
+  // closed while its start is waited for (the hardening review's HARD-9BB-1): what
   // waits on it settles at once, nothing is started again after its deadline
   // (no new worker), and a board mounted afterwards runs as any other
   await open(1, 4000);

@@ -229,7 +229,21 @@ export function checkTick(text, { enabled = false } = {}) {
   const problems = [];
   const fail = (m) => problems.push(m);
   if (text === null) return enabled === true ? ["the switch is on, but there's no cloud-dev-tick.yml"] : [];
-  const code = text.split("\n").filter((l) => !/^\s*#/.test(l)).join("\n");
+  // (a comment: after ASCII spaces or tabs only, as the shell has it (a line led by U+00A0 is a command); and no
+  // expression in a run: script, its comments included: Actions substitutes ${{ }} before the shell runs, so a value
+  // with a newline ends a comment's line and runs the rest (#5843).  A run: value is its line and every line after it
+  // that is blank or indented past the run: key; a YAML comment outside one is dropped by the parser, never substituted.
+  // A CR before the LF is YAML's line break (CRLF), not content.)
+  const code = text.split("\n").filter((l) => !/^[ \t]*#/.test(l)).join("\n");
+  const tl = text.split("\n"), inRun = [];
+  for (let i = 0, k = -1; i < tl.length; i++) {
+    const r = /^( *(?:- )?)run:/.exec(tl[i]);
+    if (r) k = r[1].length;
+    else if (k >= 0 && !/^[ \t]*\r?$/.test(tl[i]) && !tl[i].startsWith(" ".repeat(k + 1))) k = -1;
+    if (k >= 0) inRun.push(tl[i]);
+  }
+  const others = inRun.filter((l) => /\$\{\{/.test(l));
+  if (others.length) fail(`an expression in a run: script (Actions substitutes it into the script before the shell runs): ${JSON.stringify(others.map((l) => l.trim()))}`);
   const on = /\non:\n((?: {2}.*\n|\s*\n)+)/.exec(code)?.[1] ?? "";
   const triggers = [...on.matchAll(/^ {2}([a-z_]+):/gm)].map((m) => m[1]);
   const scheduled = triggers.includes("schedule");
@@ -249,7 +263,12 @@ export function checkTick(text, { enabled = false } = {}) {
   if (/\$\{\{\s*(?:github\.event|inputs)/.test(code)) fail("an event or input expression");
   // (the whole line: nothing appended, nothing before it)
   const dispatches = code.split("\n").filter((l) => /gh workflow run/.test(l));
-  if (dispatches.length !== 1 || dispatches[0].trim() !== TICK_DISPATCH) fail(`the dispatch isn't exactly once, as the whole line: ${TICK_DISPATCH} (${JSON.stringify(dispatches.map((l) => l.trim()))})`);
+  if (dispatches.length !== 1 || dispatches[0].replace(/^ +|[ \t]*\r?$/g, "") !== TICK_DISPATCH) fail(`the dispatch isn't exactly once, as the whole line: ${TICK_DISPATCH} (${JSON.stringify(dispatches.map((l) => l.trim()))})`);
+  // (and the last line: only blank lines (ASCII spaces or tabs, and CRLF's CR: U+00A0 is a command to the shell) or
+  // comments after it, so nothing runs after the dispatch and the step's status is the dispatch's; a line appended to its script, with or
+  // without a final newline or after a whitespace line, stays in YAML's block scalar (#5843))
+  const cl = code.split("\n"), after = cl.slice(cl.findIndex((l) => /gh workflow run/.test(l)) + 1).filter((l) => !/^[ \t]*\r?$/.test(l));
+  if (dispatches.length && after.length) fail(`something after the dispatch, which must be the workflow's last line: ${JSON.stringify(after.map((l) => l.replace(/^[ \t]+/, "")))}`);
   if ((code.match(/gh workflow run/g) ?? []).length !== 1 || /gh api [^\n]*(?:-X|--method)\b/.test(code) || /\bgh (?:run|pr|issue|release|secret|variable|repo)\b/.test(code)) fail("a gh call besides reading cloud-dev.yml's runs and the one dispatch");
   if (!code.includes('gh api "repos/$GITHUB_REPOSITORY/actions/workflows/cloud-dev.yml/runs?status=$s&per_page=1" --jq .total_count') || !/for s in queued in_progress waiting requested pending; do/.test(code)) fail("tick doesn't read cloud-dev.yml's runs in every active status (queued in_progress waiting requested pending) before it dispatches");
   return problems;

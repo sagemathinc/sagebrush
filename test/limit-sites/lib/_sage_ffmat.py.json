@@ -1,4 +1,9 @@
 {
+ "lib/_sage_ffmat.py ::  :: _DET_DF_MAX = 24 #0": {
+  "class": "none",
+  "owner": "Sage-mode matrices (numerical linear algebra)",
+  "reason": "an algorithm switch, not a refusal: a RealField(p) determinant the core finds numerically singular is Sage's own O(n^4) arithmetic to 24 x 24, the exact determinant of the entries rounded once past it (never the core's tolerance 0)"
+ },
  "lib/_sage_ffmat.py ::  :: _ENGINE_CHARPOLY_MAX_N = 512 #0": {
   "class": "1+3",
   "owner": "engine web + finite-field matrices",
@@ -34,6 +39,11 @@
   "owner": "Sage-mode matrices (shape and exponent checks)",
   "reason": "Sage's TypeError text for a scalar over QQ or a coprime Z/m with a finite-field matrix, which Sage refuses too; not a cap"
  },
+ "lib/_sage_ffmat.py :: FFMatrix.det :: if self.nrows() <= _DET_DF_MAX: #0": {
+  "class": "none",
+  "owner": "Sage-mode matrices (numerical linear algebra)",
+  "reason": "an algorithm switch, not a refusal: a RealField(p) determinant the core finds numerically singular is Sage's own O(n^4) arithmetic to 24 x 24, the exact determinant of the entries rounded once past it (never the core's tolerance 0)"
+ },
  "lib/_sage_ffmat.py :: FFVector.__mul__ :: raise TypeError(\"unsupported operand parent(s) for *: '%s' and '%s'\" % (self.parent(), _sa().parent(o))) #0": {
   "class": "none",
   "owner": "pcimc quick wins 3",
@@ -63,6 +73,11 @@
   "class": "none",
   "owner": "matrices over inexact fields",
   "reason": "Sage's refusal (TypeError) of a vector divided by anything that has no inverse (a str, a list, an object with its own __rtruediv__), in Sage's text; refuses nothing for size"
+ },
+ "lib/_sage_ffmat.py :: FFVectorSpace.__contains__ :: except (TypeError, NotImplementedError, AttributeError): #0": {
+  "class": "none",
+  "owner": "sage",
+  "reason": "a membership test: a ring whose coercion query fails is not in the space; refuses nothing for size (audit B1407)"
  },
  "lib/_sage_ffmat.py :: _AlgCharge :: against the budget for one matrix. A charge per entry alone admitted #0": {
   "class": "2",

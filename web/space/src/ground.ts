@@ -20,7 +20,14 @@ const ROW_D = 8, LEVEL_GAP = 3, FLAT_Z = 1.4;
 export const standY = (h) => Math.max(SIGN, h / 2 + 1.2);
 
 export function groundPlan(nodes, { room = false, P2 = null } = {}) {
-  return room && nodes.some((n) => n.ground) ? roomPlan(nodes) : flatPlan(nodes, P2);
+  const plan = room && nodes.some((n) => n.ground) ? roomPlan(nodes) : flatPlan(nodes, P2);
+  // Apply these last. A move mustn't change the scale of the plan or the places of its neighbours.
+  nodes.forEach((n, i) => {
+    if (!n.groundPosition) return;
+    const [x, z] = n.groundPosition;
+    plan.P.set([x, supportAt(plan.blocks, x, z) + standY(sizeOf(n)[1]), z], i * 3);
+  });
+  return plan;
 }
 
 // (an object an agent placed: where it said, its height kept relative to eye height)
@@ -47,7 +54,7 @@ function flatPlan(nodes, P2) {
     else if (Array.isArray(n.position)) P.set(placedOnGround(n), 3 * i);
     else P.set([0, standY(h), 0], 3 * i);
   });
-  const blocks = nodes.flatMap((n, i) => (planned.includes(i) ? [] : moundFor(n, [P[3 * i], P[3 * i + 1], P[3 * i + 2]])));
+  const blocks = nodes.flatMap((n, i) => (n.groundPosition || planned.includes(i) ? [] : moundFor(n, [P[3 * i], P[3 * i + 1], P[3 * i + 2]])));
   if (planned.length > 1) {
     const near = planned.map((i) => {
       let d = Infinity;

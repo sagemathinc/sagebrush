@@ -1,0 +1,50 @@
+// The same workspace as the other pages, opened only on an explicit copy or when opening a person's file.
+// A chat's frame writes through its parent, which alone knows the workspace, path and current revision.
+import { checkSpace, LIMITS } from "./read.ts";
+import type { Entry, Workspace } from "../../workspace/api.ts";
+
+let workspace: Promise<Workspace> | undefined;
+function files() {
+  return workspace ??= import(new URL("/sagebrush-share-copy.js", location.href).href)
+    .then((m) => m.openWorkspace()).catch((e) => { workspace = undefined; throw e; });
+}
+
+export type WriteSpace = (space: unknown) => Promise<void>;
+function writer(ws: Workspace, path: string, entry: Entry): WriteSpace {
+  return async (space) => {
+    const result = await ws.write(path, JSON.stringify(checkSpace(space)), { base: entry.rev, fid: entry.fid });
+    entry = { ...result.entry, rev: result.rev };
+  };
+}
+
+export async function readOwn(path: string) {
+  if (!/\.space\.json$/i.test(path)) throw new Error("choose a .space.json file");
+  const ws = await files(), { entry, content } = await ws.readUpTo(path, LIMITS.bytes);
+  return { data: JSON.parse(new TextDecoder().decode(content)), write: writer(ws, path, entry) };
+}
+
+export async function copyOwn(name: string, data) {
+  if (!name || /[/\\]/.test(name)) throw new Error("Choose a file name without slashes.");
+  const path = "/" + name + (/\.space\.json$/i.test(name) ? "" : ".space.json");
+  const ws = await files(), entry = await ws.create(path, { content: JSON.stringify(checkSpace(data)) });
+  return { path, write: writer(ws, path, entry) };
+}
+
+let seq = 0;
+export function hostWriter(revision: number): WriteSpace {
+  return (space) => new Promise((resolve, reject) => {
+    const id = ++seq;
+    const finish = (error?: string) => {
+      clearTimeout(timer);
+      removeEventListener("message", reply);
+      if (error) reject(new Error(error)); else resolve();
+    };
+    const reply = (e: MessageEvent) => {
+      const m = e.data;
+      if (e.source === parent && e.origin === location.origin && m?.version === 1 && m.sagebrush === "space-saved" && m.id === id) finish(m.error);
+    };
+    const timer = setTimeout(() => finish("The page didn't answer."), 60000);
+    addEventListener("message", reply);
+    parent.postMessage({ sagebrush: "space-save", version: 1, id, revision, space }, location.origin);
+  });
+}

@@ -51,6 +51,13 @@ export function texCandidates(arg: string, docPath: string, root = "/"): { ok: t
   return candidates(arg, docPath, [], root, (base) => (base.toLowerCase().endsWith(".tex") ? [base] : [base + ".tex", base]));
 }
 
+/** The workspace paths a \documentclass's file ("name.cls") may be: that exact name, as TeX looks for a name with its
+ * extension (never "name.cls.tex"), then with its file name in lower case, as kpathsea's case-folding finds it on a
+ * case-sensitive disk. */
+export function clsCandidates(arg: string, docPath: string, root = "/"): { ok: true; paths: string[]; searched: string[] } | { ok: false; why: string } {
+  return candidates(arg, docPath, [], root, (base) => { const i = base.lastIndexOf("/") + 1, lc = base.slice(0, i) + base.slice(i).toLowerCase(); return lc === base ? [base] : [base, lc]; });
+}
+
 /** The workspace paths a \bibliography name may be, as BibTeX looks for it: with ".bib" added unless written, found
  * as an \input is (the file's folder, ../, a leading "/"). */
 export function bibCandidates(arg: string, docPath: string, root = "/"): { ok: true; paths: string[]; searched: string[] } | { ok: false; why: string } {

@@ -1,0 +1,12 @@
+{
+ "lib/_pyjs_open.py :: TextFile.seek :: raise io.UnsupportedOperation(\"can't do nonzero cur-relative seeks\") #0": {
+  "class": "none",
+  "owner": "python",
+  "reason": "TextIOWrapper.seek's own errors for a nonzero cur- or end-relative seek: behaviour as CPython's, not a Sagebrush limit"
+ },
+ "lib/_pyjs_open.py :: TextFile.seek :: raise io.UnsupportedOperation(\"can't do nonzero end-relative seeks\") #0": {
+  "class": "none",
+  "owner": "python",
+  "reason": "TextIOWrapper.seek's own errors for a nonzero cur- or end-relative seek: behaviour as CPython's, not a Sagebrush limit"
+ }
+}

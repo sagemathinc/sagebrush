@@ -247,6 +247,10 @@ async function cases() {
     c("W4.registrations", pg.status === 200 && pg.text.includes(rid) && /approved/.test(pg.text), `the owner's registrations: ${pg.status}`);
     // W7.policy-shown: the whole policy staff approve, next to its digest (every field, escaped)
     c("W7.policy-shown", ["auth_endpoint", "https://lms.vmtest/auth", "framing_origins", "jwks_uri", "token_deployment_claim"].every((x) => pg.text.includes(x)) && pg.text.includes("&quot;issuer&quot;"), "the registrations page shows the policy itself");
+    // (and an audience on another origin than the token endpoint is flagged, not left inside the policy dump)
+    r = await act(a, "manual", { owner_ref: "ownerW", owner_kind: "organization", client_id: "client-w", deployments: "dep-1", policy: JSON.stringify({ ...JSON.parse(POLICY("w")), token_aud: "https://other.vmtest/" }) });
+    const wpg = await tokens(a, `/admin/lti/registrations?owner=ownerW`);
+    c("W7.policy-shown", r.status === 200 && /Audience on another origin: https:\/\/other\.vmtest\//.test(wpg.text) && !/Audience on another origin/.test(pg.text), `an audience on another origin is flagged on the registrations page (${r.status})`);
     const none = await tokens(a, `/admin/lti/registrations?owner=nobody`);
     c("W4.registrations", none.status === 200 && /0 registration/.test(none.text), `another owner's: none (${none.status})`);
     // policy: a new version, pending again
@@ -254,6 +258,14 @@ async function cases() {
     const pv = answer(r);
     c("W4.policy", ok(r) && pv?.state === "pending" && pv.policy_version === 2, `policy: ${r.status} ${JSON.stringify(pv)}`);
     pg = await tokens(a, regsPage);
+    // (and on the pending row, the one staff approve: the new version's whole policy, inside that row (up to its </tr>),
+    // beside its approve forms; the policy shown parses back to exactly POLICY("b"), every field)
+    const row = /<tr><td class="l">([0-9a-f]{32})<\/td>([\s\S]*?)<\/tr>/g, sorted = (v) => Array.isArray(v) ? v.map(sorted) : v && typeof v === "object" ? Object.fromEntries(Object.keys(v).sort().map((k) => [k, sorted(v[k])])) : v;
+    const mine = [...pg.text.matchAll(row)].find((m) => m[1] === rid)?.[2] ?? "";
+    const shown = answer({ text: mine });
+    c("W7.policy-shown", /<td class="l">pending<\/td>/.test(mine) && /action="\/admin\/lti\/staff-approve"/.test(mine) && /action="\/admin\/lti\/approve"/.test(mine)
+      && JSON.stringify(sorted(shown)) === JSON.stringify(sorted(JSON.parse(POLICY("b")))),
+      `the pending row shows the whole policy it asks staff to approve: ${JSON.stringify(shown)} in ${mine.slice(0, 300)}`);
     r = await post(a, "policy", { owner_ref: "ownerA", rid, policy: "{\"issuer\":1}", form_token: pg.out.policy[0] });
     c("W4.policy", r.status === 400, `policy, a bad one: ${r.status}`);
     // staff approval of the pending digest, then approval of that version
@@ -441,6 +453,11 @@ const CONTROLS = [
   ["K13", [[L, '.split(/\\r?\\n/).filter((s) => s !== "");', '.split(/\\r?\\n/).map((s) => s.trim()).filter(Boolean);']], ["W7.verbatim"]],
   ["K14", [[L, "/^-?(?:0|[1-9][0-9]*)(?:\\.[0-9]+)?(?:[eE][+-]?[0-9]+)?$/", "/^-?[0-9]{1,15}$/"]], ["W7.fraction"]],
   ["K15", [[L, "${esc(r.policy_digest)}${policy}", "${esc(r.policy_digest)}"]], ["W7.policy-shown"]],
+  // (#5636: the policy hidden only on a pending row, the one staff approve)
+  ["K19", [[L, "${esc(r.policy_digest)}${policy}", "${esc(r.policy_digest)}${r.state === \"pending\" ? \"\" : policy}"]], ["W7.policy-shown"]],
+  // (#10014's review: a field left out of the policy shown; the policy moved out of its row, after the </tr>)
+  ["K20", [[L, "esc(JSON.stringify(r.policy ?? null, null, 2))", "esc(JSON.stringify(r.policy ?? null, (k, v) => (k === \"token_endpoint\" ? undefined : v), 2))"]], ["W7.policy-shown"]],
+  ["K21", [[L, "${esc(r.policy_digest)}${policy}", "${esc(r.policy_digest)}"], [L, "</td></tr>`);", "</td></tr>${policy}`);"]], ["W7.policy-shown"]],
   ["K16", [[L, "export const FORM_TOKENS_MAX = 1000;", "export const FORM_TOKENS_MAX = 200;"]], ["W8.many"]],
   ["K17", [[L, "a.status >= 500 ? 502 : a.status >= 400 ? a.status : 502, req.method", "200, req.method"]], ["W9.passthrough"]],
   ["K18", [[L, '(who.kind === "local" ? who.created * 1000 : who.reauthMs)', "who.reauthMs"]], ["W10.local"]],

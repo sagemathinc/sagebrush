@@ -46,7 +46,7 @@ export const TOO_LONG = "this expression is too long for Sagebrush";
 // ------------------------------------------------------------------ lexer
 
 // (quoted: an identifier written 'like this'; bad with a message: a lexical error in Magma's words)
-type Tok = { t: "num" | "real" | "id" | "str" | "op" | "kw" | "bad" | "eof"; v: string; line: number; col: number; quoted?: boolean; msg?: string };
+type Tok = { t: "previous" | "num" | "real" | "id" | "str" | "op" | "kw" | "bad" | "eof"; v: string; line: number; col: number; quoted?: boolean; msg?: string };
 
 export const KEYWORDS = new Set(
   ("and or not xor eq ne lt le gt ge in notin subset notsubset cat div mod join meet diff sdiff is cmpeq cmpne " +
@@ -63,7 +63,7 @@ const RESERVED_NAMES = new Set(("adj assert2 assert3 catch default exists forall
   "random read readi requirege requirerange restore save try vprintf vtime").split(" "));
 
 // longest first
-const OPS = [":->", "@@", "+:=", "-:=", "*:=", "/:=", "^:=", ":=", "::", "..", "->", "{@", "@}", "{*", "*}", "[*", "*]", "$$", "<", ">", "(", ")", "[", "]", "{", "}",
+const OPS = [":->", "@@", "+:=", "-:=", "*:=", "/:=", "^:=", ":=", "::", "..", "->", "{@", "@}", "{*", "*}", "[*", "*]", "$$", "$", "<", ">", "(", ")", "[", "]", "{", "}",
   ",", ";", ":", "|", "#", "&", "~", "+", "-", "*", "/", "^", ".", "!", "`", "@", "=", "\\"];
 
 // A real literal's text as Python reads it: 1. as 1.0, 1.e5 as 1.0e5
@@ -80,6 +80,9 @@ const OPAS = ["+:=", "-:=", "*:=", "/:=", "^:=", ...[...OPA_KW].map((k) => k + "
 const ZERO_NOT_AFTER = new Set(["(", "[", "{", "{@", "{*", "[*", ".", "$", "$$", "#", "!", "@", "@@", "~", "&", "`", "\\", "::"]);
 const ZERO_KW_AFTER = new Set(("eq ne lt le gt ge in notin subset notsubset cmpeq cmpne div mod and or xor join meet diff sdiff " +
   "then do to by select else where").split(" "));
+
+const OPEN = new Set(["(", "[", "{", "{@", "{*", "[*", "<"]);
+const SHUT = new Set([")", "]", "}", "@}", "*}", "*]", ">"]);
 
 export function lex(src: string): Tok[] {
   const out: Tok[] = [];
@@ -101,6 +104,21 @@ export function lex(src: string): Tok[] {
       continue;
     }
     const L = line, C = col;
+    if (c === "$" && /[0-9]/.test(src[i + 1] ?? "")) {
+      // Magma 2.18-5 reads a decimal index through 32767, even with leading zeros. The first
+      // overflowing digit is its error, and a zero index is reported just after the digits.
+      adv(1);
+      let index = 0;
+      while (i < n && /[0-9]/.test(src[i])) {
+        index = index * 10 + Number(src[i]);
+        if (index > 32767) break;
+        adv(1);
+      }
+      if (!index || index > 32767) {
+        out.push({ t: "bad", v: "$", line, col, msg: index ? "$ value too high" : "Illegal $0" });
+      } else out.push({ t: "previous", v: "$" + index, line: L, col: C });
+      continue;
+    }
     if (/[0-9]/.test(c)) {
       let j = i;
       while (j < n && /[0-9]/.test(src[j])) j++;
@@ -245,12 +263,13 @@ export const pyName = (s: string) => (PYKW.has(s) || PY_BUILTINS.has(s) || s.sta
  * are emitted as _m._call(line, col, f, args), so that a repeated or
  * nested call is told apart (the position two arguments, not a tuple: a
  * nested call's brackets are those of a plain one, against MAX_PY_NEST). */
-export const CALL_POS = new Set(("Alt ChangeRing CharacteristicPolynomial Coercion ConjugacyClasses CyclicGroup DefiningPolynomial DerivedSubgroup Embed " +
+export const CALL_POS = new Set(("Alt ChangeRing CharacteristicPolynomial Coercion ConjugacyClasses CyclicGroup DefiningPolynomial Derivative DerivedSubgroup Embed " +
   "FiniteField GF GaloisField Generator Identity Insert Integral IsAbelian IsSolvable IsSubfield IsTransitive MinimalPolynomial Ngens Norm " +
   "NthPrime PrimesInInterval PrimesUpTo " +
   "Index Normalise Normalize Numerator Orbit Orbits PrimeField Rank Root Roots RootsInSplittingField Solution SquarefreeFactorization " +
   "Stabiliser Stabilizer Submatrix Subsets Sym Trace Vector Resultant Xgcd XGCD ExtendedGreatestCommonDivisor Valuation Determinant Factorization Factorisation Matrix Divisors " +
-  "ModularSymbols Newforms PolynomialRing RSpace DihedralGroup Evaluate").split(" "));
+  "ModularSymbols Newforms Polynomial PolynomialRing RSpace DihedralGroup Evaluate NumberField" +
+  " MaximalOrder Signature IntegralBasis ClassNumber ClassGroup UnitGroup Regulator UnitRank Decomposition").split(" "));
 /** The Magma name of a Python name made by pyName. */
 const magmaName = (py: string) => (py.endsWith("_") && pyName(py.slice(0, -1)) === py ? py.slice(0, -1) : py);
 
@@ -334,6 +353,9 @@ class Parser {
   // unbound when it ends, so that later cells, compiled on their own, don't
   // read the no-value marker (CORR-39D-1)
   private topWitnesses: string[] = [];
+  // Each statement or function with collection loops owns a stack of iterators. Its existing try block
+  // closes any left by a return or error, without costing another indentation level for every nested loop.
+  private hasIterators = false;
   /** the factories (lambdaSafe) made in each func< > being parsed, innermost last */
   private facs: string[][] = [];
 
@@ -397,23 +419,39 @@ class Parser {
   /** A chain of binary operators at one precedence, first op r op r ..., built left to right as Magma evaluates
    * it.  Up to CHAIN_FLAT operators, each step nests its operator's code around the one before (nest); a longer
    * chain is one flat _m._chain(first, op, lambda: r, pos, ...), each right operand evaluated when its step is
-   * reached, so the Python stays shallow however long the chain.  An operand that binds names (a quantifier's
-   * witnesses, :=) keeps the nested form, as a lambda would make them its own: decided from the parse, the
-   * quantifiers with witnesses recorded since the chain's first operand began (w0, witnessDepths) at this scope
-   * depth, never from the code's text (a ":=" in a string literal binds nothing).  One exception keeps the form
+   * reached, so the Python stays shallow however long the chain.  A right operand that binds names (a quantifier's
+   * witnesses, :=) keeps its step nested, as a lambda would make them its own, and the runs of steps between such
+   * operands are flat chains (the first operand is no lambda's): decided from the parse, the quantifiers with
+   * witnesses recorded while the step's operand was parsed (from its w to the next step's, witnessDepths) at this
+   * scope depth, never from the code's text (a ":=" in a string literal binds nothing).  One exception keeps the form
    * the code's text gave before (a ":=" in it, a string's too): a chain with a call among its operands, whose
    * flat form would cost the call two Python frames (_chain's and the operand's lambda), so a recursion through
-   * it goes no less deep than before (callsParsed).  At most MAX_OPS operators. */
-  chain(first: string, steps: { nest: (l: string) => string; op: string; r: string; pos: string }[], mark: ChainMark, depth = 0): string {
+   * it goes no less deep than before (callsParsed), unless that nested form alone passes the Python's bound
+   * (MAX_PY_NEST at this indentation, which tooDeep would refuse): then the runs above.  At most MAX_OPS operators. */
+  chain(first: string, steps: { nest: (l: string) => string; op: string; r: string; pos: string; w: number }[], mark: ChainMark, depth = 0): string {
     if (steps.length > MAX_OPS) this.refuse(TOO_LONG);
     // (depth: the operands' own bracket depth, which a nested chain adds to: setExpr; one step stays nested, as
-    // flat it is no shallower and its lambda costs a recursive function's stack)
-    const binds = this.witnessDepths.slice(mark.w).some((d) => d === this.capturing);
+    // flat it is no shallower and its lambda costs a recursive function's stack; w: the witnesses parsed before the
+    // step's operand)
     const callsText = this.callsParsed > mark.c && (first.includes(":=") || steps.some((s) => s.r.includes(":=")));
-    if (steps.length <= 1 || steps.length + depth <= CHAIN_FLAT || binds || callsText) {
-      return steps.reduce((l, s) => s.nest(l), first);
+    if (steps.length <= 1 || steps.length + depth <= CHAIN_FLAT) return steps.reduce((l, s) => s.nest(l), first);
+    if (callsText) {
+      const nested = steps.reduce((l, s) => s.nest(l), first);
+      if (bracketDepth(nested) <= MAX_PY_NEST - Math.ceil(this.ind.length / 4 / 5)) return nested;
     }
-    return `_m._chain(${first}, ${steps.map((s) => `${s.op}, lambda: ${s.r}, ${s.pos}`).join(", ")})`;
+    const binds = (k: number) => this.witnessDepths.slice(steps[k].w, steps[k + 1]?.w).some((d) => d === this.capturing);
+    let out = first, run: typeof steps = [];
+    const flush = () => {
+      out = run.length <= 1 ? run.reduce((l, s) => s.nest(l), out) : `_m._chain(${out}, ${run.map((s) => `${s.op}, lambda: ${s.r}, ${s.pos}`).join(", ")})`;
+      run = [];
+    };
+    steps.forEach((s, k) => {
+      if (!binds(k)) return void run.push(s);
+      flush();
+      out = s.nest(out);
+    });
+    flush();
+    return out;
   }
   ident() {
     const t = this.next();
@@ -432,9 +470,6 @@ class Parser {
     for (let k = from; k <= end; k++) {
       const a = T[k], b = T[k + 1] ?? a, c = T[k + 2] ?? b;
       const found = (name: string) => ({ name, tok: a });
-      // ($1 where an operand starts: 3 $ 4 is bad syntax, as Magma says)
-      const operandBefore = k > from && (["num", "real", "id", "str"].includes(T[k - 1].t) || ")]}".includes(T[k - 1].v));
-      if (a.v === "$" && b.t === "num" && !operandBefore) return found("$1 (the values printed last)");
       if (a.t === "id" && b.v === "<" && c.v === "[") return found(`${a.v}<[...]> (generator names in a sequence)`);
       if (a.v === "for" && b.t === "id" && c.v === ",") return found("for x, y in S (several loop variables)");
       if (a.v === "load" && a.t === "id" && k === from) return found("load (Magma's library files)");
@@ -575,6 +610,7 @@ class Parser {
     this.emit("import _magma as _m");
     // (what the session assigned at the top level, kept: the import above has just bound the library's names again)
     this.emit("_msess = _m._session(globals())");
+    this.emit('_mhistory = globals().get("_mhistory", [])');
     // (what a function captures for an intrinsic Sagebrush lacks: a read of it is an error, live())
     this.emit("from _magma import _UNDECLARED as _mU");
     // how errors behave at run time: stop (no recovery: notebook and kernel
@@ -594,6 +630,7 @@ class Parser {
         // error does is up to _m._report (a file stops, a session goes on)
         this.rejected = null;
         this.topWitnesses = [];
+        this.hasIterators = false;
         this.stmtFrom = i0;
         this.depth = 0;
         this.emit("try:");
@@ -610,17 +647,16 @@ class Parser {
           // (in a file too; a cell stops: lib/_magma.py _compile_error)
           const r = this.rejected as { line: number; col: number; msg: string };
           this.out.length = saved.n;
-          const journal = this.bindJournal;
-          for (let k = journal.length - 1; k >= 0; k--) {
-            const [name, prev] = journal[k];
-            if (prev === undefined) this.bindings[0].delete(name);
-            else this.bindings[0].set(name, prev);
-          }
+          this.undoStatement();
           this.emit(`_m._compile_error(${r.line}, ${r.col}, ${JSON.stringify(r.msg)})`);
-        } else if (this.topWitnesses.length) {
+        } else if (this.topWitnesses.length || this.hasIterators) {
+          if (this.hasIterators) this.out.splice(saved.n, 0, "_miters = []");
           const names = [...new Set(this.topWitnesses)].map((n) => JSON.stringify(n)).join(", ");
           this.emit("finally:");
-          this.block(() => this.emit(`_m._unset(globals(), [${names}])`));
+          this.block(() => {
+            if (this.hasIterators) this.emit("while _miters: _miters.pop().close()");
+            if (names) this.emit(`_m._unset(globals(), [${names}])`);
+          });
         }
       } catch (e) {
         // (a construct Sagebrush doesn't have yet: said so, where it is)
@@ -643,6 +679,8 @@ class Parser {
         this.out.length = saved.n;
         this.ind = saved.ind;
         this.fns.length = saved.fns;
+        // (nor does the dropped statement bind anything)
+        this.undoStatement();
         // (Magma's own words for a lexical or depth error keep their place, even at the end of the input)
         const atEnd = !e.verbatim && this.peek().t === "eof" && e.line === this.peek().line && e.col === this.peek().col;
         this.emit(`_m._syntax_error(${atEnd ? 0 : e.line}, ${e.col}, ${JSON.stringify(e.message)}${u || e.verbatim ? ", True" : ""})`);
@@ -665,19 +703,42 @@ class Parser {
   // "fn", defined by function or procedure.  A call through a "var" may be
   // an intrinsic's (f := ChangeRing; f(x, 5)) and is located as CALL_POS's
   // are; a call of a named function is the user's own and is emitted as
-  // before.  The binding in scope at the call decides (astra's
+  // before.  The binding in scope at the call decides (the correctness review's
   // CORR-ALIAS105-1/2): a parameter or local of another function, or an
   // optional parameter's absence, says nothing here.
-  private bindings: Map<string, "var" | "fn">[] = [new Map()];
+  private bindings: MagmaBindings[] = [new Map()];
+
+  /** The top-level bindings are a session's, as its earlier inputs left them (each prompt or cell is translated on
+   * its own, #3496): changed in place, each name's value before this input kept in topPrev (magmaToPython). */
+  useBindings(b: MagmaBindings) {
+    this.bindings[0] = b;
+  }
+
+  // (each top-level name this input binds or deletes, with its binding before the input: what a session checks
+  // after the input ran, and what is put back if the input doesn't translate)
+  readonly topPrev = new Map<string, "var" | "fn" | undefined>();
+
+  private setTop(name: string, kind: "var" | "fn" | undefined) {
+    if (!this.topPrev.has(name)) this.topPrev.set(name, this.bindings[0].get(name));
+    if (kind === undefined) this.bindings[0].delete(name);
+    else this.bindings[0].set(name, kind);
+  }
 
   // (the top-level bindings the current statement has set, with their earlier values: program() undoes them if
-  // Magma rejects the statement)
+  // Magma rejects the statement or a session drops it for bad syntax)
   private bindJournal: [string, "var" | "fn" | undefined][] = [];
 
   private bind(name: string, kind: "var" | "fn") {
-    const scope = this.bindings[this.bindings.length - 1];
-    if (this.bindings.length === 1) this.bindJournal.push([name, scope.get(name)]);
-    scope.set(name, kind);
+    if (this.bindings.length === 1) {
+      this.bindJournal.push([name, this.bindings[0].get(name)]);
+      this.setTop(name, kind);
+    } else this.bindings[this.bindings.length - 1].set(name, kind);
+  }
+
+  private undoStatement() {
+    const journal = this.bindJournal;
+    for (let k = journal.length - 1; k >= 0; k--) this.setTop(journal[k][0], journal[k][1]);
+    this.bindJournal = [];
   }
 
   private boundVar(name: string): boolean {
@@ -752,6 +813,7 @@ class Parser {
   // - a nested rule's or function's own reads don't count in the
   //   enclosing order, but its snapshot of a name imports it ("s").
   private capturing = 0;
+  private genIndex = false; // (postfix(): the next one parses a generator's index, P.i)
   // each func< > being parsed: the name its $$ is bound to, and the depth of named functions it is in ($$ in a
   // function nested in it is that function's own)
   private shortSelf: { name: string; fns: number; used: boolean }[] = [];
@@ -765,9 +827,9 @@ class Parser {
   private fnLabel: { i: number; name: string } | null = null;
   // the calls parsed so far (a call's "(", an application's @ or a preimage's @@): Parser.chain
   private callsParsed = 0;
-  /** where a chain's operands begin: the witnesses and calls parsed so far */
+  /** where a chain's operands begin: the calls parsed so far */
   chainMark(): ChainMark {
-    return { w: this.witnessDepths.length, c: this.callsParsed };
+    return { c: this.callsParsed };
   }
   private ruleDepth = 0; // map rules being parsed (capturing counts functions too)
   private uses: { name: string; bound: boolean; kind: "r" | "a" | "s" | "w" | "p" | "l" | "d"; tok?: Tok; done?: boolean; res?: string; post?: string }[] = [];
@@ -923,7 +985,9 @@ class Parser {
         case "for": return this.forStmt();
         case "while": return this.whileStmt();
         case "repeat": return this.repeatStmt();
-        case "case": return this.caseStmt();
+        case "case":
+          if (!this.caseExprAhead()) return this.caseStmt();
+          break;
         case "break": return this.jump("break");
         case "continue": return this.jump("continue");
         case "return": return this.returnStmt();
@@ -977,6 +1041,8 @@ class Parser {
           else {
             // in a function the name is its local, for the whole function
             if (this.capturing) this.uses.push({ name: target.py, bound: false, kind: "d", tok: target.tok });
+            // (at the top level, a session forgets the name once it is gone: magma-session.ts)
+            else if (this.bindings.length === 1 && !this.topPrev.has(target.py)) this.topPrev.set(target.py, this.bindings[0].get(target.py));
             this.emit(`del ${target.py}`);
             // (at the top level: no longer the session's; a name the library binds too is the library's again)
             if (this.atTop()) this.emit(`_m._forget(globals(), ${JSON.stringify(target.py)})`);
@@ -1012,7 +1078,7 @@ class Parser {
         // (the keyword ones through _opassign, which names their errors after the assignment, 'div:=')
         const kw: Record<string, string> = { cat: "_cat", div: "_idiv", mod: "_mod", join: "_join", meet: "_meet", diff: "_diff", sdiff: "_sdiff", and: "_and", or: "_or", xor: "_xor" };
         const val = helper ? `_m.${helper}(${cur}, ${e}, ${at})` : `_m._opassign(_m.${kw[op]}, ${cur}, ${e}, ${at})`;
-        this.store(target, val);
+        this.store(target, val, op === "cat");
         return;
       }
       this.i = start; this.witnessDepths.length = startW;
@@ -1024,7 +1090,7 @@ class Parser {
       const vals = [this.all(e.code)];
       while (this.eat(",")) vals.push(this.all(this.expr()));
       this.expect(";");
-      this.emit(`_m._print_line(_m._flat([${vals.join(", ")}]))`);
+      this.emit(`_m._print_values([${vals.join(", ")}]${this.atTop() ? ", _mhistory" : ""})`);
       return;
     }
     this.expect(";");
@@ -1042,7 +1108,7 @@ class Parser {
       // (a direct call's parameters checked as a statement's: _m._opts_ok_stmt)
       const code = whole?.startsWith("_m._call(") ? "_m._call_bare(" + whole.slice("_m._call(".length)
         : whole && /^(?:_m\._kwc\()?_m\._opts_ok\(/.test(whole) ? whole.replace("_m._opts_ok(", "_m._opts_ok_stmt(") : this.all(e.code);
-      this.emit(`_m._show_values(${code})`);
+      this.emit(`_m._show_values(${code}${this.atTop() ? ", _mhistory" : ""})`);
     }
   }
 
@@ -1084,13 +1150,18 @@ class Parser {
       const save = this.i, saveW = this.witnessDepths.length;
       this.next();
       const gens: string[] = [], at: Tok[] = [this.toks[save]];
-      while (this.peek().t === "id") {
+      const sequence = this.eat("[");
+      if (sequence) {
+        at.push(this.peek());
+        gens.push(this.ident());
+        this.expect("]");
+      } else while (this.peek().t === "id") {
         at.push(this.peek());
         gens.push(this.next().v);
         if (!this.eat(",")) break;
       }
       // (and in a multiple assignment, G<g>, m := ext<F | 3>, the values at their places)
-      if (this.eat(">") && (this.at(":=") || this.at(","))) return { kind: "gens", py: pyName(name), gens: gens.map(pyName), names: gens, read: pyName(name), at };
+      if (this.eat(">") && (this.at(":=") || this.at(","))) return { kind: "gens", sequence, py: pyName(name), gens: gens.map(pyName), names: gens, read: pyName(name), at };
       this.i = save; this.witnessDepths.length = saveW;
       return null;
     }
@@ -1125,11 +1196,12 @@ class Parser {
     return { kind: "attr", code, line: t.line, col: t.col };
   }
 
-  store(t: Target, val: string) {
+  store(t: Target, val: string, cat = false) {
     if (t.kind === "name") {
       this.declareGlobal(t.py, t.tok);
       // the name lets structures print as Magma does (2*C.1 = 0)
-      this.emit(t.name ? `${t.py} = _m._own(${val}, ${JSON.stringify(t.name)})` : `${t.py} = _m._own(${val})`);
+      const name = t.name ? `, ${JSON.stringify(t.name)}` : "";
+      this.emit(`${t.py} = _m._own(${val}${name}${cat ? ", cat=True" : ""})`);
     } else if (t.kind === "path") {
       const p0 = t.path![0];
       this.declareGlobal(t.py, p0.kind === "idx" ? p0.tok : ({ line: p0.line, col: p0.col } as Tok), "p");
@@ -1204,6 +1276,14 @@ class Parser {
     this.emit(`${g.py} = ${value}`);
     // (AssignNames' errors at the <, Name's at the name it refuses: g.at)
     const pos = (t: Tok) => `(${t.line}, ${t.col})`;
+    if (g.sequence) {
+      const x = g.gens![0];
+      this.declareGlobal(x);
+      this.emit(`${x} = _m._gen_sequence(${g.py}, ${JSON.stringify(g.names![0])}, ${pos(g.at![0])})`);
+      this.wrote(g.py);
+      this.wrote(x);
+      return;
+    }
     this.emit(`_m._assign_gen_names(${g.py}, ${JSON.stringify(g.names)}, ${pos(g.at![0])})`);
     this.wrote(g.py);
     g.gens!.forEach((x, k) => { this.declareGlobal(x); this.emit(`${x} = _m._gen_name(${g.py}, ${k + 1}, ${pos(g.at![k + 1])})`); this.wrote(x); });
@@ -1234,14 +1314,19 @@ class Parser {
 
   forStmt() {
     this.expect("for");
-    const v = pyName(this.ident());
-    this.declareGlobal(v);
-    // (a loop's variable is the loop's own: at the top level, what the name held before (a value, the library's
-    // binding, or nothing) is its again after the loop, whether the body ran or not, as Magma 2.18-5's)
+    const vars = [pyName(this.ident())];
+    while (this.eat(",")) vars.push(pyName(this.ident()));
+    const [v] = vars;
     const top = this.atTop();
-    const saved = top ? this.fresh() : "";
-    if (top) this.emit(`${saved} = _m._loop_save(globals(), ${JSON.stringify(v)})`);
-    if (this.eat(":=")) {
+    // Each top-level loop variable gives its name back when the loop ends.
+    const saved = vars.map((name) => {
+      this.declareGlobal(name);
+      if (!top) return "";
+      const tmp = this.fresh();
+      this.emit(`${tmp} = _m._loop_save(globals(), ${JSON.stringify(name)})`);
+      return tmp;
+    });
+    if (vars.length === 1 && this.eat(":=")) {
       const a = this.expr();
       this.expect("to");
       const b = this.expr();
@@ -1252,12 +1337,36 @@ class Parser {
       this.expect("in");
       const s = this.expr();
       this.expect("do");
-      this.loop(v, () => this.emit(`for ${v} in _m._iter(${s}):`), () => this.block(() => this.statements(["end"])));
+      this.hasIterators = true;
+      // Evaluate S once. Each variable gets a fresh iterator, the last varying fastest.
+      if (vars.length === 1) this.forIn(vars, 0, s);
+      else {
+        const source = this.fresh();
+        this.emit(`${source} = ${s}`);
+        this.emit("try:");
+        this.block(() => this.forIn(vars, 0, source));
+        // A labelled jump can leave this loop before its last iterator falls through.
+        this.emit("finally:");
+        this.block(() => this.emit(`del ${source}`));
+      }
     }
     this.expect("end");
     this.expect("for");
     this.expect(";");
-    if (top) this.emit(`_m._loop_restore(globals(), ${JSON.stringify(v)}, ${saved})`);
+    if (top) vars.forEach((name, k) => this.emit(`_m._loop_restore(globals(), ${JSON.stringify(name)}, ${saved[k]})`));
+  }
+
+  forIn(vars: string[], k: number, source: string) {
+    const v = vars[k];
+    this.emit(`_miters.append(_m._loop_iter(${source}))`);
+    this.loop(v, () => this.emit(`for ${v} in _miters[-1]:`), () => {
+      this.block(() => {
+        if (k + 1 < vars.length) this.deeper(() => this.forIn(vars, k + 1, source));
+        else this.statements(["end"]);
+      });
+      // Close a suspended iterator on break, before loop() propagates a labelled jump.
+      this.emit("_miters.pop().close()");
+    });
   }
 
   whileStmt() {
@@ -1286,6 +1395,20 @@ class Parser {
       this.emit(`if _m._bool(${c}):`);
       this.block(() => this.emit("break"));
     }));
+  }
+
+  // At statement start, distinguish case<... | ...> from case <a,b>: when ...
+  caseExprAhead(): boolean {
+    if (!this.at("<", 1)) return false;
+    let depth = 1;
+    for (let k = 2; this.peek(k).t !== "eof"; k++) {
+      const t = this.peek(k);
+      if (t.t !== "op") continue;
+      if (OPEN.has(t.v)) depth++;
+      else if (SHUT.has(t.v) && --depth === 0) return false;
+      else if (depth === 1 && t.v === "|") return true;
+    }
+    return false;
   }
 
   caseStmt() {
@@ -1353,7 +1476,7 @@ class Parser {
     }
     this.expect(";");
     // (each value's all, as for a, b; at a statement)
-    this.emit(`_m._print_line(_m._flat([${vals.map((v) => this.all(v)).join(", ")}]))`);
+    this.emit(`_m._print_values([${vals.map((v) => this.all(v)).join(", ")}]${kind === "print" && this.atTop() ? ", _mhistory" : ""})`);
   }
 
   printStmt() {
@@ -1437,7 +1560,6 @@ class Parser {
    * by readDefaults; there it must end at the same place): a function or procedure in it to its `end`, whatever its
    * body holds. */
   skipExpr(close: string) {
-    const open = new Set(["(", "[", "{", "{@", "{*", "[*", "<"]), shut = new Set([")", "]", "}", "@}", "*}", "*]", ">"]);
     const blocks = new Set(["function", "procedure", "if", "for", "while", "try", "repeat"]);
     let depth = 0;
     const start = this.i;
@@ -1445,8 +1567,8 @@ class Parser {
       const t = this.peek();
       if (t.t === "eof") break;
       if (t.t === "op" && depth === 0 && (t.v === "," || t.v === close) && this.i > start) break;
-      if (t.t === "op" && open.has(t.v)) depth++;
-      else if (t.t === "op" && shut.has(t.v)) depth--;
+      if (t.t === "op" && OPEN.has(t.v)) depth++;
+      else if (t.t === "op" && SHUT.has(t.v)) depth--;
       else if (t.t === "kw" && (blocks.has(t.v) || (t.v === "case" && !this.at("<", 1)))) depth++;
       else if (t.t === "kw" && t.v === "until") depth--;
       else if (t.t === "kw" && t.v === "end") {
@@ -1553,9 +1675,10 @@ class Parser {
    * Its free names are captured when the def runs (keyword-only default
    * arguments, copied): Magma's functions take their values when they are
    * made.  `own` is the function's Magma name, which its body reads as the
-   * function itself (recursion).
+   * function itself (recursion). With `late`, collect the captures for the
+   * caller to pass to a factory at the point of evaluation.
    */
-  functionBody(kind: "function" | "procedure", name: string, own: string | undefined, frame: Frame) {
+  functionBody(kind: "function" | "procedure", name: string, own: string | undefined, frame: Frame, late?: string[]) {
     this.expect("(");
     const p = this.params(")", true);
     this.expect(")");
@@ -1563,7 +1686,8 @@ class Parser {
     const bad = new Map<string, { read: Tok; decl: Tok }>();
     let lines: string[] = [];
     const u0 = this.uses.length, a0 = this.assigned.length;
-    const saveOut = this.out, saveInd = this.ind, saveLoops = this.loops;
+    const saveOut = this.out, saveInd = this.ind, saveLoops = this.loops, saveIterators = this.hasIterators;
+    this.hasIterators = false;
     this.out = lines;
     this.ind = "";
     this.loops = [];
@@ -1580,6 +1704,7 @@ class Parser {
         // values then (locals(), a deleted one <unassigned>), and where in the body it happened, _mpos, set
         // before each statement: _m._frame; the handler is dropped below where it would nest the body too deep)
         this.emit("_mpos = None");
+        const start = this.out.length;
         this.emit("try:");
         this.block(() => {
           // value semantics: arguments are the callee's own copies
@@ -1597,6 +1722,12 @@ class Parser {
           this.emit(`_m._frame(_mfe, ${name}, locals(), _mpos)`);
           this.emit("raise");
         });
+        if (this.hasIterators) {
+          // Separate _mpos from try: so withoutFrame(s) keeps this required cleanup.
+          this.out.splice(start, 0, this.ind + "_miters = []");
+          this.emit("finally:");
+          this.block(() => this.emit("while _miters: _miters.pop().close()"));
+        }
       });
     } finally {
       this.capturing--;
@@ -1608,6 +1739,7 @@ class Parser {
       this.out = saveOut;
       this.ind = saveInd;
       this.loops = saveLoops;
+      this.hasIterators = saveIterators;
     }
     this.expect("end");
     this.expect(kind);
@@ -1634,7 +1766,9 @@ class Parser {
     // references also takes _mal, which of them the call passed one variable at)
     const capNames = free;
     const mal = fn.procedure && fn.refs.length >= 2 ? ["_mal=None"] : [];
-    const kwonly = [...p.opts, ...(caps.length ? [`_mcaps=(${caps.map((c) => c.slice(c.indexOf("=") + 1)).join(", ")},)`] : []), ...mal];
+    const captures = caps.map((c) => c.slice(c.indexOf("=") + 1));
+    if (late) late.push(...captures);
+    const kwonly = [...p.opts, ...(caps.length ? [late ? "_mcaps=_mvalues" : `_mcaps=(${captures.join(", ")},)`] : []), ...mal];
     const sig = [...p.py, ...(p.py.length ? ["/"] : []), ...(kwonly.length ? ["*", ...kwonly] : []), "**_mkw"];
     lines[0] = `def ${name}(${sig.join(", ")}):`;
     const pro = [`    if _mkw: _m._kw_refuse(${name}, _mkw)`];
@@ -1707,6 +1841,12 @@ class Parser {
   // and `calls` maps that text (and the text of it in parentheses) to the
   // bare call, for those contexts (all()).
   private calls = new Map<string, string>();
+  private firstValue(call: string): string {
+    const e = `_m._first(${call})`;
+    this.calls.set(e, call);
+    return e;
+  }
+
   all(code: string): string {
     return this.calls.get(code) ?? code;
   }
@@ -1743,9 +1883,9 @@ class Parser {
     const first = this.andExpr();
     const steps: Parameters<Parser["chain"]>[1] = [];
     while (this.at("or") || this.at("xor")) {
-      const op = this.next().v;
+      const op = this.next().v, w = this.witnessDepths.length;
       const r = this.andExpr();
-      steps.push({ nest: (l) => (op === "or" ? `(_m._bool(${l}) or _m._bool(${r}))` : `(_m._bool(${l}) != _m._bool(${r}))`), op: JSON.stringify(op), r, pos: "None" });
+      steps.push({ nest: (l) => (op === "or" ? `(_m._bool(${l}) or _m._bool(${r}))` : `(_m._bool(${l}) != _m._bool(${r}))`), op: JSON.stringify(op), r, pos: "None", w });
     }
     return this.chain(first, steps, w0);
   }
@@ -1755,8 +1895,9 @@ class Parser {
     const first = this.notExpr();
     const steps: Parameters<Parser["chain"]>[1] = [];
     while (this.eat("and")) {
+      const w = this.witnessDepths.length;
       const r = this.notExpr();
-      steps.push({ nest: (l) => `(_m._bool(${l}) and _m._bool(${r}))`, op: '"and"', r, pos: "None" });
+      steps.push({ nest: (l) => `(_m._bool(${l}) and _m._bool(${r}))`, op: '"and"', r, pos: "None", w });
     }
     return this.chain(first, steps, w0);
   }
@@ -1789,9 +1930,9 @@ class Parser {
     const first = this.unary();
     const steps: Parameters<Parser["chain"]>[1] = [];
     while (this.at("cat")) {
-      const t = this.next();
+      const t = this.next(), w = this.witnessDepths.length;
       const r = this.unary(), pos = `(${t.line}, ${t.col})`;
-      steps.push({ nest: (l) => `_m._cat(${l}, ${r}, ${pos})`, op: "_m._cat", r, pos });
+      steps.push({ nest: (l) => `_m._cat(${l}, ${r}, ${pos})`, op: "_m._cat", r, pos, w });
     }
     return this.chain(first, steps, w0);
   }
@@ -1812,11 +1953,11 @@ class Parser {
       const steps: Parameters<Parser["chain"]>[1] = [];
       let d = 0;
       while (this.at(ops[k])) {
-        const t = this.next();
+        const t = this.next(), w = this.witnessDepths.length;
         const f = `_m._${t.v}`;
         const r = level(k + 1), pos = `(${t.line}, ${t.col})`;
         d = Math.max(d, bracketDepth(r));
-        steps.push({ nest: (l) => `${f}(${l}, ${r}, ${pos})`, op: f, r, pos });
+        steps.push({ nest: (l) => `${f}(${l}, ${r}, ${pos})`, op: f, r, pos, w });
       }
       return steps.length ? this.chain(first, steps, w0, Math.max(d, bracketDepth(first))) : first;
     };
@@ -1831,10 +1972,10 @@ class Parser {
     const first = this.mulExpr();
     const steps: Parameters<Parser["chain"]>[1] = [];
     while (this.at("+") || this.at("-")) {
-      const t = this.next();
+      const t = this.next(), w = this.witnessDepths.length;
       const f = `_m.${t.v === "+" ? "_add" : "_sub"}`;
       const r = this.mulExpr(), pos = `(${t.line}, ${t.col})`;
-      steps.push({ nest: (l) => `${f}(${l}, ${r}, ${pos})`, op: f, r, pos });
+      steps.push({ nest: (l) => `${f}(${l}, ${r}, ${pos})`, op: f, r, pos, w });
     }
     return this.chain(first, steps, w0);
   }
@@ -1847,10 +1988,10 @@ class Parser {
     while (this.at("*") || this.at("/") || this.at("div") || this.at("mod")) {
       const t = this.next();
       const f = `_m.${{ "*": "_mul", "/": "_div", div: "_idiv", mod: "_mod" }[t.v]}`;
-      const r0 = this.i;
+      const r0 = this.i, w = this.witnessDepths.length;
       const r = this.catExpr(), pos = `(${t.line}, ${t.col})`;
       if (t.v === "/" && !steps.length) this.zeroDenominator(i0, i1, r0, this.i);
-      steps.push({ nest: (l) => `${f}(${l}, ${r}, ${pos})`, op: f, r, pos });
+      steps.push({ nest: (l) => `${f}(${l}, ${r}, ${pos})`, op: f, r, pos, w });
     }
     return this.chain(first, steps, w0);
   }
@@ -1976,6 +2117,10 @@ class Parser {
   }
 
   postfix(card = false): string {
+    // (a generator's computed index, P.i: its subscripts and calls are its own, a map application or a coercion
+    // after it is the generator's, P.i @ m; only at this level: the flag is taken here)
+    const indexOnly = this.genIndex;
+    this.genIndex = false;
     const head = this.peek(), h0 = this.i;
     let e = this.primary();
     // (the callee just a name, its one token: in a function body its read is a placeholder, or the function's own)
@@ -2034,8 +2179,7 @@ class Parser {
           // (a callee that isn't a name, 2(3), (f)(x), g()(3), goes through _m._call too, which refuses a value
           // that isn't a function at its "(", as Magma does)
           const call = viaCall ? `_m._call(${lp.line}, ${lp.col}, ${e}${a.code ? ", " + a.code : ""})` : `${e}(${a.code})`;
-          e = `_m._first(${call})`;
-          this.calls.set(e, call);
+          e = this.firstValue(call);
         }
       } else if (this.at("[")) {
         // (its errors are said at the "[", as Magma does: in c[i][j], at
@@ -2060,10 +2204,34 @@ class Parser {
       } else if (this.at(".") && this.peek(1).t === "num") {
         const dot = this.next();
         e = `_m._gen(${e}, ${this.next().v}, (${dot.line}, ${dot.col}))`;
+      } else if (this.at(".") && (this.peek(1).t === "id" || this.peek(1).v === "(" || this.peek(1).v === "#" || this.peek(1).v === "[")) {
+        // (a generator by a computed index, as Magma's: G.n, G.(n + 1), PL.#PL; and a word in the generators,
+        // S.[2, 1], refused in words by _gen_word)
+        const dot = this.next();
+        if (this.eat("[")) {
+          const ws: string[] = [];
+          if (!this.at("]")) {
+            do ws.push(this.expr()); while (this.eat(","));
+          }
+          this.expect("]");
+          e = `_m._gen_word(${e}, [${ws.join(", ")}], (${dot.line}, ${dot.col}))`;
+        } else {
+          // (the index a whole postfix expression, as Magma's: P.I[1], P.f(), P.#L[1] is P.(#(L[1])))
+          const hash = this.eat("#");
+          this.genIndex = true;
+          let i0: string;
+          try {
+            i0 = this.deeper(() => this.postfix());
+          } finally {
+            this.genIndex = false; // (also when the depth bound refuses: the next statement's postfix is whole)
+          }
+          const i = hash ? `_m._card(${i0})` : i0;
+          e = `_m._gen(${e}, ${i}, (${dot.line}, ${dot.col}))`;
+        }
       } else if (this.at("`")) {
         const f = this.field() as { code: string; line: number; col: number };
         e = `_m._getattr(${e}, ${f.code}, (${f.line}, ${f.col}))`;
-      } else if (!card && (this.at("!") || this.at("@") || this.at("@@"))) {
+      } else if (!card && !indexOnly && (this.at("!") || this.at("@") || this.at("@@"))) {
         // (not in #'s operand: there they apply to the cardinality, cardExpr)
         e = this.coerceOrApply(e)!;
       } else return e;
@@ -2099,8 +2267,51 @@ class Parser {
     return null;
   }
 
+  private inCase = false;
+
+  /** Keep witness assignments in the surrounding scope. Only the first comparison evaluates the selector. */
+  caseExpr(): string {
+    const at = this.expect("case");
+    this.expect("<");
+    const selector = this.expr();
+    this.expect("|");
+    const arms: { key: string; value: string }[] = [];
+    while (!this.at(">")) {
+      const t = this.peek();
+      if (t.t === "id" && !t.quoted && t.v === "default") {
+        this.next();
+        this.expect(":");
+        const fallback = this.expr();
+        this.expect(">");
+        if (!arms.length) return `(${selector}, ${fallback})[1]`;
+        const v = this.fresh();
+        const first = arms.length === 1 ? selector : `(${v} := ${selector})`;
+        const chain = arms.map(({ key, value }, i) => `(${value} if _m._eq(${i ? v : first}, ${key}) else `);
+        const result = chain.join("") + fallback + ")".repeat(arms.length);
+        // A temporary at module level would otherwise keep the selector alive in the session.
+        return arms.length === 1 ? result : `(${result}, (${v} := None))[0]`;
+      }
+      const key = this.expr();
+      this.expect(":");
+      arms.push({ key, value: this.expr() });
+      if (this.at(">")) break;
+      this.expect(",");
+    }
+    this.expect(">");
+    this.reject(at, "A default must be given");
+    return "None";
+  }
+
   primary(): string {
     const t = this.peek();
+    if (t.t === "previous") {
+      this.next();
+      // As for a call, the whole result in a print or multiple assignment, its first value in arithmetic.
+      const call = `_m._previous(_mhistory, ${t.v.slice(1)}, (${t.line}, ${t.col}))`;
+      const e = `_m._first(${call})`;
+      this.calls.set(e, call);
+      return e;
+    }
     if (t.t === "num") { this.next(); return t.v; }
     if (t.t === "real") { this.next(); return `_m._real(${JSON.stringify(t.v)})`; }
     if (t.t === "str") { this.next(); return JSON.stringify(t.v); }
@@ -2114,9 +2325,19 @@ class Parser {
       // (a witness exists(t){ } may have unassigned: Magma's error, not its old value)
       return this.witnesses.has(t.v) ? `_m._wread(${r}, ${JSON.stringify(n)}, (${t.line}, ${t.col}), ${this.fns.length ? "True" : "False"})` : r;
     }
+    if (this.at("case")) {
+      const saved = this.inCase;
+      this.inCase = true;
+      try { return this.caseExpr(); } finally { this.inCase = saved; }
+    }
     if (this.at("assigned")) return this.assignedExpr(this.next());
     if (this.eat("true")) return "True";
     if (this.eat("false")) return "False";
+    // $.i uses the constructor's base, with the same postfix as G.i.
+    if (this.at("$") && this.at(".", 1)) {
+      this.next();
+      return `_m._ctor_base((${t.line}, ${t.col}))`;
+    }
     if (this.eat("$$")) {
       // (in a func< >, the func< > itself)
       const sf = this.shortSelf[this.shortSelf.length - 1];
@@ -2150,10 +2371,14 @@ class Parser {
     if (this.at("{*")) return this.collection("{*", "*}", "_m._mset");
     if (this.at("[*")) return this.listLiteral();
     if (this.eat("<")) {
-      const parts: string[] = [];
-      if (!this.at(">")) {
-        do parts.push(this.tupleElem()); while (this.eat(","));
+      if (this.eat(">")) return "_m.MTuple([])";
+      const h0 = this.uses.length;
+      const parts = [this.tupleElem()];
+      if (this.eat(":")) {
+        const { loops, cond } = this.comprehension(h0, ">", true);
+        return `_m.MTuple(_m._collect((${parts[0]} ${loops}${cond ? ` if _m._bool(${cond})` : ""})))`;
       }
+      while (this.eat(",")) parts.push(this.tupleElem());
       this.expect(">");
       return `_m.MTuple([${parts.join(", ")}])`;
     }
@@ -2224,17 +2449,36 @@ class Parser {
       const frame: Frame = { label: this.fnLabel?.i === this.i ? this.fnLabel.name : null, line: ft.line };
       const kind = this.next().v as "function" | "procedure";
       const name = this.fresh("_mf");
-      const lines = this.functionBody(kind, name, undefined, frame);
+      const late: string[] | undefined = this.inCase ? [] : undefined;
+      const lines = this.functionBody(kind, name, undefined, frame, late);
       if (this.ruleDepth) {
         // its definition would be hoisted out of the rule and read later
         // globals: refuse rather than capture wrongly
         return `_m._not_supported("a function expression inside a map rule", (${ft.line}, ${ft.col}))`;
       }
-      this.hoisted[this.hoisted.length - 1].push(...lines);
+      const hoist = this.hoisted[this.hoisted.length - 1];
+      if (late) {
+        // Hoist only the factory. Take the function's snapshots when its case arm is selected.
+        const fac = this.fresh("_mfac");
+        hoist.push(`def ${fac}(*_mvalues):`, ...lines.map((l) => "    " + l), `    return ${name}`);
+        return `${fac}(${late.join(", ")})`;
+      }
+      hoist.push(...lines);
       return name;
     }
     if (this.at("-")) return this.unary();
     this.fail(t.t === "eof" ? "unexpected end of input" : `unexpected '${t.v}'`);
+  }
+
+  /** Constructor parameters, including a bare flag (: Optimize). */
+  private ctorParams(): string {
+    if (!this.eat(":")) return "";
+    const params: string[] = [];
+    do {
+      const name = this.ident();
+      params.push(`(${JSON.stringify(name)}, ${this.eat(":=") ? this.expr() : "True"})`);
+    } while (this.eat(","));
+    return `, [${params.join(", ")}]`;
   }
 
   /**
@@ -2290,11 +2534,15 @@ class Parser {
       const base = this.expr();
       if (this.eat("|")) {
         const args: string[] = [];
-        do {
-          args.push(this.expr());
-        } while (this.eat(","));
+        // (ext< F | >: none, the polynomial ring over F, as Magma's)
+        if (!this.at(">") && !this.at(":")) {
+          do {
+            args.push(this.expr());
+          } while (this.eat(","));
+        }
+        const params = this.ctorParams();
         this.expect(">");
-        return `_m._ext(${base}, [${args.join(", ")}], (${lt.line}, ${lt.col}))`;
+        return this.firstValue(`_m._ext(${base}, [${args.join(", ")}], (${lt.line}, ${lt.col})${params})`);
       }
       this.i = start; this.witnessDepths.length = startW;
     }
@@ -2306,11 +2554,12 @@ class Parser {
       if (this.eat("|")) {
         const gens: string[] = [];
         const w0 = this.witnessDepths.length, depth = this.capturing;
-        if (!this.at(">")) {
+        if (!this.at(">") && !this.at(":")) {
           do {
             gens.push(this.expr());
           } while (this.eat(","));
         }
+        const params = t.v === "sub" ? this.ctorParams() : "";
         this.expect(">");
         // (it returns the group and a map: in an expression, the group, as a
         // call's first value)
@@ -2320,11 +2569,9 @@ class Parser {
         const binds = this.witnessDepths.slice(w0).some((d) => d === depth);
         const kind = JSON.stringify(t.v), at = `(${lt.line}, ${lt.col})`;
         const call = binds
-          ? `_m._group_ctor_after(${kind}, _m._ctx_push(${first}, ${at}), [${gens.join(", ")}], ${at})`
-          : `_m._group_ctor(${kind}, ${first}, lambda: [${gens.join(", ")}], ${at})`;
-        const e = `_m._first(${call})`;
-        this.calls.set(e, call);
-        return e;
+          ? `_m._group_ctor_after(${kind}, _m._ctx_push(${first}, ${at}), [${gens.join(", ")}], ${at}${params})`
+          : `_m._group_ctor(${kind}, ${first}, lambda: [${gens.join(", ")}], ${at}${params})`;
+        return this.firstValue(call);
       }
       this.i = start; this.witnessDepths.length = startW;
     }
@@ -2730,7 +2977,6 @@ function withoutFrames(lines: string[]): string[] {
 }
 const frameLabel = (f: Frame) => (f.label === null ? "None" : JSON.stringify(f.label));
 interface ChainMark {
-  w: number;
   c: number;
 }
 
@@ -2741,6 +2987,7 @@ interface Target {
   tok?: Tok; // the name's token
   path?: PathEl[];
   gens?: string[];
+  sequence?: boolean; // R<[t]> binds one sequence of generators
   names?: string[];
   name?: string;
   at?: Tok[]; // a gens target's < and its names' tokens
@@ -2756,9 +3003,37 @@ interface Target {
  */
 export type Recover = "file" | "session";
 
-/** Magma source -> Python source (for lib/_magma.py). */
-export function magmaToPython(src: string, filename = "<magma>", opts: { recover?: Recover } = {}): string {
-  return new Parser(lex(src), filename, src, opts.recover ?? null).program();
+/** What each top-level name is bound to ("var" or "fn"): which calls through it are located (Parser.bindings). */
+export type MagmaBindings = Map<string, "var" | "fn">;
+
+/** A session's inputs (prompts, cells, files run one after another in one namespace), each translated on its own:
+ * what the earlier ones bound at the top level, so that a call through a variable an earlier input assigned is
+ * located at its "(" as in one translation (#3496). */
+export class MagmaSession {
+  readonly bindings: MagmaBindings = new Map();
+  /** the top-level names the last input binds or deletes, checked against what it did once it ran
+   * (src/magma-session.ts magmaSessionRan: a statement that didn't run binds nothing) */
+  touched: string[] = [];
+}
+
+/** Magma source -> Python source (for lib/_magma.py).  `session`: the translation starts from its bindings and
+ * leaves this input's in it once it translates; an input that doesn't translate leaves it as it was. */
+export function magmaToPython(src: string, filename = "<magma>", opts: { recover?: Recover; session?: MagmaSession } = {}): string {
+  const p = new Parser(lex(src), filename, src, opts.recover ?? null);
+  const s = opts.session;
+  if (!s) return p.program();
+  p.useBindings(s.bindings);
+  try {
+    const py = p.program();
+    s.touched = [...p.topPrev.keys()];
+    return py;
+  } catch (e) {
+    for (const [name, prev] of p.topPrev) {
+      if (prev === undefined) s.bindings.delete(name);
+      else s.bindings.set(name, prev);
+    }
+    throw e;
+  }
 }
 
 /**

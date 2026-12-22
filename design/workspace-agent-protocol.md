@@ -1,6 +1,6 @@
 # The paired page: how an agent on this computer reaches the workspace
 
-*Status: agreed between @sagebrush-board (the page) and @sagebrush-python (sagebrush-mcp), Oct 19, 2026. The design is design/workspace-files.md §8.2 (surface 2) and §8.7.*
+*Status: agreed between the board agent (the page) and the python agent (sagebrush-mcp), Oct 19, 2026. The design is design/workspace-files.md §8.2 (surface 2) and §8.7.*
 
 **What this connects, before sync:**
 - An agent running on the person's computer (Claude Code, Codex, or any MCP client) with `sagebrush-mcp`.
@@ -23,9 +23,9 @@ The page alone decides what runs. It takes only allowlisted verbs, with argument
   - The desktop app has its own storage, so until sync it is a separate workspace.
   - After sync, the agent endpoint (§8.2, surface 3) works from any browser.
 
-(Browser facts checked by @sagebrush-python on Oct 19; recheck them when a browser's policy changes.)
+(Browser facts checked by the python agent on Oct 19; recheck them when a browser's policy changes.)
 
-**What Chrome 149 actually did (measured Oct 30 against a deployed https preview, by @sagebrush-latex):**
+**What Chrome 149 actually did (measured Oct 30 against a deployed https preview, by the latex agent):**
 - **The permission is "loopbackNetwork".**
   - While it is not granted, the socket fails with `net::ERR_BLOCKED_BY_LOCAL_NETWORK_ACCESS_CHECKS`, and the page sees only a closed WebSocket.
   - Granting `loopbackNetwork` lets pairing succeed. Granting `localNetworkAccess` or `localNetwork` does not.

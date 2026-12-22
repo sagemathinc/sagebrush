@@ -22,11 +22,32 @@ test("casing a string whose worst-case output would not fit but whose result doe
 });
 
 // (the second review: a large two-byte string the host maps unchanged was built chunk by chunk and could exhaust
-// the heap; the host maps such a string at once, in one flat string, as the base did)
-test("lowercasing, uppercasing and capitalizing a large string the host maps whole, under a small heap: CPython's result", () => {
+// the heap; the host maps such a string at once, in one flat string, as the base did. The way it is cased is asserted
+// directly, by caseStats (#13227): a 96 MiB cap that told the two ways apart sat 18 MiB above the host's need on Node
+// 24.21 and 1 MiB less on 26.14, so the cap below only guards against a crash)
+test("a large string the host maps unchanged is lowercased, uppercased and capitalized by the host at once, never character by character (#13227)", () => {
+  // (21,500,000 too: a fallback to the character loop for large strings only (the Codex review) must fail here, not only
+  //  under a heap cap)
+  for (const n of [3, 100, 70_000, 21_500_000]) {
+    const s = "\u4e00".repeat(n);
+    for (const [mode, units] of [["lower", 0], ["upper", 0], ["capitalize", 1]] as const) {
+      const before = caseStats.charLoopUnits;
+      assert.equal(mapCase(s, mode), s, `${mode}, ${n}`);
+      // (capitalize's first character is title-cased on its own, one unit; the rest, and lower and upper whole, by the host)
+      assert.equal(caseStats.charLoopUnits - before, units, `${mode}, ${n}: units cased character by character`);
+    }
+  }
+  // (the control: swapcase has no host way, so its whole string counts)
+  const before = caseStats.charLoopUnits;
+  mapCase("\u4e00".repeat(100), "swapcase");
+  assert.equal(caseStats.charLoopUnits - before, 100, "the control counts its 100 units");
+});
+
+test("lowercasing, uppercasing and capitalizing a large string the host maps whole: CPython's result", () => {
   for (const mode of ["lower", "upper", "capitalize"]) {
     const code = `out = getattr("\\u4e00" * 21_500_000, "${mode}")()\nprint(len(out), ord(out[0]), ord(out[-1]))`;
-    const got = execFileSync(process.execPath, ["--max-old-space-size=96", join(__dirname, "..", "src", "cli.js"), "-c", code], { encoding: "utf8", timeout: 120000 });
+    // (a crash guard, not the test: far above either way's need on any Node 24.x or 26.x)
+    const got = execFileSync(process.execPath, ["--max-old-space-size=1024", join(__dirname, "..", "src", "cli.js"), "-c", code], { encoding: "utf8", timeout: 120000 });
     assert.equal(got, "21500000 19968 19968\n", mode);
   }
 });

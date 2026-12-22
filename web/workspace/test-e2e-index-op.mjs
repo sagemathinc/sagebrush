@@ -1,18 +1,17 @@
-// ci: web-runner order=356 runner=bun chrome
-// One index op, sealed and signed (e2e/index-op.ts; design e2e-encryption.md §4, §4.1), in headless Chromium with its
-// real WebCrypto. Each envelope is opened again here in the runner by an independent oracle (Node's HKDF and AES-GCM,
+// ci: web-runner order=356 runner=bun
+// One index op, sealed and signed (e2e/index-op.ts; design e2e-encryption.md §4, §4.1), with the runtime's own
+// WebCrypto (no page: nothing here is a browser behaviour; the code each row ran in the page runs unchanged here).
+// Each envelope is opened again here in the runner by an independent oracle (Node's HKDF and AES-GCM,
 // the layout and AAD written out by hand), and each signature checked by Node's Ed25519 over the signed bytes written
 // out by hand. Then every way of tampering with an envelope or its context, the size and reference bounds (the
 // server's own: protocol.ts's LIMITS and checkSealedOp), and keys that aren't an epoch's.
-//   CHROME=google-chrome bun web/workspace/test-e2e-index-op.mjs
+//   bun web/workspace/test-e2e-index-op.mjs
 import { createCipheriv, createDecipheriv, createHash, createPublicKey, hkdfSync, verify } from "node:crypto";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
-import { tmpdir } from "node:os";
-import { browser } from "../agents/a14-cases.mjs";
+import * as e2eModule from "./e2e/index.ts";
+import { fleetCore as fleetCoreOf } from "./fleet/install.ts";
+import { sealedOpMessage as sealedOpMessageOf } from "./e2e/sealed-op.mjs";
 import { LIMITS, checkSealedOp } from "../sync-protocol/protocol.ts";
 
-const here = new URL(".", import.meta.url).pathname;
 let failures = 0;
 const ok = (c, msg, detail) => { console.log((c ? "ok   " : "FAIL ") + msg + (!c && detail !== undefined ? "  " + JSON.stringify(detail).slice(0, 600) : "")); if (!c) failures++; };
 
@@ -69,37 +68,20 @@ const hx = (b) => Buffer.from(b).toString("hex");
 const unhx = (h) => Buffer.from(h, "hex");
 const J = (v) => JSON.stringify(v);
 
-// ---- the page: e2e/, bundled for Chromium
-const dir = mkdtempSync(join(tmpdir(), "sb-e2e-op-"));
-const entry = join(dir, "entry.ts");
-writeFileSync(entry, [
-  `export * as e2e from ${J(join(here, "e2e", "index.ts"))};`,
-  `export { fleetCore } from ${J(join(here, "fleet", "install.ts"))};`,
-  `export { sealedOpMessage } from ${J(join(here, "e2e", "sealed-op.mjs"))};`,
-].join("\n"));
-const built = await Bun.build({ entrypoints: [entry], target: "browser", format: "esm" });
-rmSync(dir, { recursive: true, force: true });
-if (!built.success) throw new Error("e2e/ didn't build: " + built.logs.join("\n"));
-const js = await built.outputs[0].text();
-const html = `<!doctype html><script type="module">import * as m from "/e2e.js"; Object.assign(window, m);
-window.hx = (b) => Array.from(new Uint8Array(b), (x) => x.toString(16).padStart(2, "0")).join("");
-window.unhx = (h) => Uint8Array.from(h.match(/../g) ?? [], (x) => parseInt(x, 16));
-window.code = async (f) => { try { await f(); return "ok"; } catch (e) { return e?.code ?? String(e?.message ?? e); } };
-window.keys = (account = ${J(ACCT)}, n = ${EPOCH}) => e2e.deriveEpochKeys(unhx("${hx(S)}"), account, n);
-window.signer = () => fleetCore().keyFromSeed(new Uint8Array(32).fill(5));
-window.ready = true;</script>`;
-const server = Bun.serve({ port: 0, hostname: "127.0.0.1", fetch: (r) => {
-  if (new URL(r.url).pathname === "/e2e.js") return new Response(js, { headers: { "content-type": "text/javascript" } });
-  return new Response(html, { headers: { "content-type": "text/html" } });
-} });
-const site = `http://127.0.0.1:${server.port}`;
-const B = await browser();
-const settle = async (P, before) => { for (const t = Date.now(); P.loads === before && Date.now() - t < 10000; ) await new Promise((r) => setTimeout(r, 50)); await P.until(`window.ready === true`, 10000); };
-const page = async () => { const P = await B.tab(); const n = P.loads; await P.send("Page.navigate", { url: site + "/" }); await settle(P, n); return P; };
+// ---- what the page had in scope, as globals: each row's code runs unchanged, in this process (P.ev: an indirect eval,
+// so it sees only these globals, as the page's script saw only its window)
+Object.assign(globalThis, {
+  e2e: e2eModule, fleetCore: fleetCoreOf, sealedOpMessage: sealedOpMessageOf,
+  hx: (b) => Array.from(new Uint8Array(b), (x) => x.toString(16).padStart(2, "0")).join(""),
+  unhx: (h) => Uint8Array.from(h.match(/../g) ?? [], (x) => parseInt(x, 16)),
+  code: async (f) => { try { await f(); return "ok"; } catch (e) { return e?.code ?? String(e?.message ?? e); } },
+});
+globalThis.keys = (account = ACCT, n = EPOCH) => e2eModule.deriveEpochKeys(Uint8Array.from(S), account, n);
+globalThis.signer = () => fleetCoreOf().keyFromSeed(new Uint8Array(32).fill(5));
+const page = async () => ({ ev: async (src) => (0, eval)(src) });
 
 try {
   const P = await page();
-  console.log(`# in ${await P.ev(`navigator.userAgent`)}`);
   // (seal in the page: the envelope's hex)
   const seal = (op, at, commit, k = "await keys()") => P.ev(`(async () => hx(await e2e.sealIndexOp(${k}, ${J(at)}, ${J(op)}, { prev: ${commit.prev ? `unhx(${J(hx(commit.prev))})` : "null"}, adds: ${J(commit.adds)}, releases: ${J(commit.releases)} })))()`);
   const open = (envHex, at, commit, k = "await keys()") => P.ev(`(async () => { try { return { op: await e2e.openIndexOp(${k}, ${J(at)}, unhx(${J(envHex)}), { prev: ${commit.prev ? `unhx(${J(hx(commit.prev))})` : "null"}, adds: ${J(commit.adds)}, releases: ${J(commit.releases)} }) }; } catch (e) { return { code: e?.code ?? String(e?.message ?? e) }; } })()`);
@@ -286,9 +268,6 @@ try {
   }
 } catch (e) {
   ok(false, "the test ran to its end: " + (e?.stack ?? e));
-} finally {
-  await B.close();
-  server.stop(true);
 }
 console.log(failures ? `${failures} FAILED` : "all passed");
 process.exit(failures ? 1 : 0);

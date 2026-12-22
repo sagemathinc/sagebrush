@@ -151,7 +151,7 @@ check("engine total, MemTotal from /proc", (_t["status"], _t["basis"], _t["joint
 C._set_sources()
 
 # every row that constrains the engine's domain, not only the least ones
-# (no-cliffs plan C r17 section 1): astra2's probe, in pyjs's domains (the
+# (no-cliffs plan C r17 section 1): the correctness review's probe, in pyjs's domains (the
 # engine's own WebAssembly memory), through the real helpers
 import sys as _sys2
 _NOLIM = {"RLIMIT_AS": (-1, -1), "RLIMIT_DATA": (-1, -1)}  # (readable: no limit set)
@@ -179,7 +179,7 @@ try:
     check("a machine row is joint for the WebAssembly engine", C.engine_uncertified(), True)
 finally:
     del _sys2._sagebrush_heap_limit
-# engine-only means EXACTLY the engine's domain (astra2's CORR-C2A-2): any
+# engine-only means EXACTLY the engine's domain (the correctness review's CORR-C2A-2): any
 # other domain, wasm-instance and child included, makes a row joint, and so
 # does a domain this module doesn't know (dropped from the list, flagged)
 _real_capacity = C.capacity
@@ -410,7 +410,7 @@ for _name, _f in _native_calls().items():
     check("%s: two simultaneous callers each get their own exception" % _name, _two_native_callers(_f), True)
 
 # a retained control exception is delivered on EVERY exit of the body: a
-# Rust panic and a Stop too (astra2's CORR-C2CI-3), and never to the next
+# Rust panic and a Stop too (the correctness review's CORR-C2CI-3), and never to the next
 # call; without one, a body panic and a Stop raise as before.  The hook is
 # in wheels built with the test-hooks feature only (the VM runs; CI's
 # release-mode wheel skips these rows).
@@ -434,7 +434,7 @@ if hasattr(_native, "_test_guarded"):
     _stand_in(_raising(_exc))
     _t2.sleep(0.15)
     check("the outer entry refreshes a stale total: the source's SystemExit is delivered", _raised(_outcome(lambda: _native._test_guarded("ok")), _exc), True)
-    # astra2's two-owner schedule, causally ordered (HP-E1): owner A
+    # the correctness review's two-owner schedule, causally ordered (HP-E1): owner A
     # refreshes at entry and is held at a gate; owner B, on another thread,
     # then publishes Unreadable (the total is None), and only after B's call
     # returned is A released into one wrapper entry on its own thread, with

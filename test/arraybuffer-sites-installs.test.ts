@@ -4,7 +4,7 @@ import { mkdtempSync, mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSyn
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 
-// The install matrix (astra2 R1/R2, round 3): every way a value becomes a property,
+// The install matrix (the correctness review R1/R2, round 3): every way a value becomes a property,
 // crossed with every kind of value.  Each case is checked against the registration it
 // makes, so cases can share a fixture without masking each other:
 //   fn        the function is registered as the member (or accessor)
@@ -45,7 +45,7 @@ export const KINDS: [string, string, string][] = [
   ["number", "1", "none"],
   ["a string-typed value", "k", "none"],
   ["a type parameter constrained to string", "gp", "none"],
-  // object-capable types and new-expressions are not proof (astra2 X1, X2): each may be a function
+  // object-capable types and new-expressions are not proof (the correctness review X1, X2): each may be a function
   ["a new instance of a scanned class", "new Plain()", "oblig"],
   ["a new whose constructor returns a function (X1)", "new Factory()", "oblig"],
   ["a type parameter constrained to an array (X2)", "ga", "oblig"],
@@ -54,7 +54,7 @@ export const KINDS: [string, string, string][] = [
   ["an intersection", "inter", "oblig"],
   ["a class-instance-typed value", "pl", "oblig"],
   ["a Date-typed value", "dt", "oblig"],
-  // void is not proof (astra2 V1): a () => void function may return a function
+  // void is not proof (the correctness review V1): a () => void function may return a function
   ["a void-typed value", "vd", "oblig"],
   ["a type parameter constrained to void", "gv", "oblig"],
   ["a number-or-void union", "nv", "oblig"],

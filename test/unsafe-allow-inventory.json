@@ -112,6 +112,12 @@
    "audit": "Can it produce or alter an Obligations, Operation, Reservation, Growth or Context (directly, generically or through a pointer)? No. sagebrush-arith (deps: bigint, interrupt, par, wire) does not depend on sagebrush-ledger directly, and no crate re-exports a ledger type (par only uses them privately), so it cannot name those types, and it reinterprets an i64 slice as u64 / calls an AVX2-compiled copy of a safe kernel, on its own numeric slices. (Premises machine-checked by scripts/unsafe-inventory.mjs: premises.no_ledger_dep against the manifests, no ledger re-export anywhere, and the pinned proc-macro/build-script closure.)"
   },
   {
+   "file": "engine/arith/tests/charpoly_alloc.rs",
+   "item": "impl GlobalAlloc for Counting",
+   "hash": "288c6281672cdb8eef99026977a4bfaa0bc9e73cadbbc361e9ab45e2026bb091",
+   "audit": "Can it produce or alter an Obligations, Operation, Reservation, Growth or Context (directly, generically or through a pointer)? No. Test glue: a System-forwarding counting allocator (the integer characteristic polynomial's reserved bytes against its live-heap peak). alloc, dealloc and realloc pass the caller's own pointer, layout and size to System unchanged; the counting only updates two process-wide atomics (LIVE, PEAK) with fetch_add, fetch_sub and fetch_max (no allocation, no locks), and touches no memory the allocator hands out. Token-identical (same hash) to the audited allocator in engine/arith/tests/compose_alloc.rs."
+  },
+  {
    "file": "engine/arith/tests/compose_alloc.rs",
    "item": "impl GlobalAlloc for Counting",
    "hash": "288c6281672cdb8eef99026977a4bfaa0bc9e73cadbbc361e9ab45e2026bb091",
@@ -122,6 +128,12 @@
    "item": "impl GlobalAlloc for Counting",
    "hash": "fc89395d11661cb5f1db6ebe1f02b9940e134ef9692eb28c96eb8dfe01401891",
    "audit": "Can it produce or alter an Obligations, Operation, Reservation, Growth or Context (directly, generically or through a pointer)? No. Test glue: a System-forwarding counting allocator (the fast product's peak against its planned words). alloc, dealloc and realloc pass the caller's own pointer, layout and size to System unchanged; the counting only updates this thread's const-initialized Cell counters (no allocation, try_with so a thread's exit is safe), and touches no memory the allocator hands out."
+  },
+  {
+   "file": "engine/arith/tests/resultant_const_alloc.rs",
+   "item": "impl GlobalAlloc for Counting",
+   "hash": "288c6281672cdb8eef99026977a4bfaa0bc9e73cadbbc361e9ab45e2026bb091",
+   "audit": "Can it produce or alter an Obligations, Operation, Reservation, Growth or Context (directly, generically or through a pointer)? No. Test glue: a System-forwarding counting allocator (the constant-operand resultant's live peak against the bytes the library admits). alloc, dealloc and realloc pass the caller's own pointer, layout and size to System unchanged; the counting only updates two process-wide atomics (LIVE, PEAK) with fetch_add, fetch_sub and fetch_max (no allocation, no locks), and touches no memory the allocator hands out. Token-identical (same hash) to the audited allocator in engine/arith/tests/compose_alloc.rs."
   },
   {
    "file": "engine/arith/tests/wire_decode_alloc.rs",
@@ -140,6 +152,12 @@
    "item": "impl GlobalAlloc for Counting",
    "hash": "fc89395d11661cb5f1db6ebe1f02b9940e134ef9692eb28c96eb8dfe01401891",
    "audit": "Can it produce or alter an Obligations, Operation, Reservation, Growth or Context (directly, generically or through a pointer)? No. Test glue: a System-forwarding counting allocator (the local NTT product's peak). alloc, dealloc and realloc pass the caller's own pointer, layout and size to System unchanged; the counting only updates this thread's const-initialized Cell counters (no allocation, try_with so a thread's exit is safe), and touches no memory the allocator hands out."
+  },
+  {
+   "file": "engine/classgroup/tests/ecm_peak.rs",
+   "item": "impl GlobalAlloc for Counting",
+   "hash": "fc89395d11661cb5f1db6ebe1f02b9940e134ef9692eb28c96eb8dfe01401891",
+   "audit": "Can it produce or alter an Obligations, Operation, Reservation, Growth or Context (directly, generically or through a pointer)? No. Test glue, in the classgroup crate's ecm_peak test binary only: a System-forwarding counting allocator (each pre-sieve ECM stage's peak against its charged bound), the same code as siqs_peak.rs. alloc, dealloc and realloc pass the caller's own pointer, layout and size to System unchanged; the counting only updates this thread's const-initialized Cell counters (no allocation, try_with so a thread's exit is safe), and touches no memory the allocator hands out."
   },
   {
    "file": "engine/classgroup/tests/siqs_peak.rs",
@@ -358,6 +376,18 @@
    "audit": "Can it produce or alter an Obligations, Operation, Reservation, Growth or Context (directly, generically or through a pointer)? No. The audit allocator (feature ledger-audit, tests/CI only) forwards to the inner allocator; it reads the thread's CHAIN and COVER cells and the O/RES mirror atomics and writes only its own counters. It constructs, moves or mutates no ledger object; it is not generic over any ledger type."
   },
   {
+   "file": "engine/ledger/src/live.rs",
+   "item": "impl GlobalAlloc for LiveAllocator",
+   "hash": "5e01b5f5c513ebf9a3310121391536334f6dd1870096d4e0c2d00a306f640a01",
+   "audit": "Can it produce or alter an Obligations, Operation, Reservation, Growth or Context (directly, generically or through a pointer)? No. Forwards the original arguments to System and updates only its byte counters. In unit tests a one-shot atomic flag can substitute null for a realloc call, leaving the original block untouched. No locks, callbacks or ledger objects."
+  },
+  {
+   "file": "engine/ledger/src/live.rs",
+   "item": "fn failed_realloc_keeps_the_original_block_counted",
+   "hash": "da099b65ea344c904b973ee22e2af73e342dbd264cb29ef507f4f7510f77e13f",
+   "audit": "Can it produce or alter an Obligations, Operation, Reservation, Growth or Context (directly, generically or through a pointer)? No. The native unit test allocates a private block, requests one failed reallocation and frees the unchanged block with its original layout. It accesses only the test lock and allocator state."
+  },
+  {
    "file": "engine/ledger/tests/alloc_moving.rs",
    "item": "impl GlobalAlloc for Moving",
    "hash": "a19703cfb1dcb31344e5388402365066fdab5d9b5ba8d7d3428929679170cfa2",
@@ -494,6 +524,12 @@
    "item": "impl<'a, F : Fn ( u64) -> u64 + Sync> DenseJob<'a, F> > fn run_with",
    "hash": "a6f37fec84df5806997a27c6f49028b1e6f280ae964bd43ba6cd7fdc5aa6bf03",
    "audit": "Can it produce or alter an Obligations, Operation, Reservation, Growth or Context (directly, generically or through a pointer)? No. Re-audited for sagebrush-mpoly's direct sagebrush-ledger dependency (lib.rs reserve_dense: a safe call of sagebrush_ledger::reserve whose Reservation the gcd and factorization entry points hold by value): this item names no ledger type; it is generic only over Accum (a crate-private trait implemented for i64, i128 and Acc) and a tail Fn(u64) -> u64 called outside the unchecked block, and its unchecked indexing is into numeric accumulator slices."
+  },
+  {
+   "file": "engine/mpoly/src/rdense.rs",
+   "item": "mod tests > impl GlobalAlloc for Counting",
+   "hash": "fc89395d11661cb5f1db6ebe1f02b9940e134ef9692eb28c96eb8dfe01401891",
+   "audit": "Can it produce or alter an Obligations, Operation, Reservation, Growth or Context (directly, generically or through a pointer)? No. Test glue, in the crate's cfg(test) module only: a System-forwarding counting allocator (the guarded GCD's live-heap peak against what its ledger holds). alloc, dealloc and realloc pass the caller's own pointer, layout and size to System unchanged; the counting only updates this thread's const-initialized Cell counters (no allocation, try_with so a thread's exit is safe), and touches no memory the allocator hands out. Token-identical (same hash) to the audited allocators in engine/arith/tests/nmod_fast_alloc.rs and engine/bigint/tests/ntt_local_peak.rs."
   },
   {
    "file": "engine/mpoly/tests/frames_alloc.rs",
