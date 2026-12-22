@@ -9,6 +9,7 @@ import { $, esc, toast } from "./dom";
 import type { Released } from "./files";
 import { hooks } from "./hooks";
 import { mountHost } from "./pane-hosts";
+import { textWaits } from "./location-file";
 import { FILES, fileMode, leaveFiles, openInHome, paneOf, placeRender, saveHome, toHomeable } from "./home";
 import { uiNext } from "./ui-flag";
 import { current, save } from "./session";
@@ -204,6 +205,9 @@ const TAB_COPY = { stillRunning: "A cell is still running in this notebook, so i
 async function closeTab(threadId: string, id: string) {
   if (paneOf().id !== threadId) return;
   const k = hostKey(threadId, id);
+  // (text of the person's waits for a view of this tab's (its file moved while another was shown): shown first, so its
+  //  close saves it, or asks)
+  if (!hosts.has(k)) { const w = paneOf().artifacts.find((x) => x.id === id); if (w && textWaits(w)) { setOpenArtifact(id); renderArtifacts(); } }
   {
     const h = hosts.get(k);
     if (h?.nb?.isRunning()) {

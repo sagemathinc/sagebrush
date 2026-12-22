@@ -248,7 +248,7 @@ export class LocationDoc {
 
   /** The person typed: their text is `t`. Written after the caller's debounce, with save(). */
   edit(t: string) {
-    if (!this.alive || this.st.kind === "gone" || this.st.kind === "loading" || (this.base === null && this.draft === null)) return;
+    if (!this.alive || this.st.kind === "gone" || (this.st.kind === "loading" && !this.draft) || (this.base === null && this.draft === null)) return;
     this.latest = lf(t);
   }
 

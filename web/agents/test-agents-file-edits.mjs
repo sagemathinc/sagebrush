@@ -170,6 +170,56 @@ try {
       await until(`/x = 10/.test(window.__t.text("/kept.ipynb"))`, 5000).catch(() => {});
       ok("FE-rename-notebook-keep", /x = 10/.test(await file("/kept.ipynb")) && (await file("/notes.ipynb")) === null, "…Keep mine: written to it as it's named now", await file("/kept.ipynb"));
     },
+    async renameTwice() {
+      // (the tab renamed isn't the one shown: its text waits for its view, through a second rename)
+      await press("code.py"); await editText("# mine\n"); await T(`t.theirs("/code.py", "print('theirs')\\n")`); await until(`/changed elsewhere/.test(${barText})`, 8000);
+      await press("notes.ipynb"); await until(`${cells} === "x = 1"`, 20000);
+      await rename("code.py", "b.py"); await sleep(200); await rename("b.py", "c.py"); await sleep(200);
+      const a = await held(); await press("c.py"); await until(`/changed elsewhere/.test(${barText})`, 5000).catch(() => {});
+      const s = await ev(`({ text: ${area}?.value ?? "", bar: ${barText} })`);
+      await sleep(700); await button("/Keep mine/"); await until(`/# mine/.test(window.__t.text("/c.py"))`, 5000).catch(() => {}); await sleep(200);
+      ok("FE-rename-twice", a && /# mine/.test(s.text) && /changed elsewhere/.test(s.bar) && /# mine/.test(await file("/c.py")) && !(await held()), "renamed twice behind another tab: the text and the question there when it's shown, leaving asks till it's settled", { a, s, file: await file("/c.py") });
+    },
+    async closeWaiting() {
+      await press("code.py"); await editText("# mine\n"); await T(`t.theirs("/code.py", "print('theirs')\\n")`); await until(`/changed elsewhere/.test(${barText})`, 8000);
+      await press("notes.ipynb"); await until(`${cells} === "x = 1"`, 20000); await rename("code.py", "b.py"); await sleep(300);
+      await ev(`([...document.querySelectorAll('#artifacts [data-close]')].find((b) => /b\\.py/.test(b.dataset.close)).click(), true)`); await sleep(1500);
+      const copy = await file("/b (copy).py");
+      ok("FE-close-waiting", /# mine/.test(copy ?? "") && !(await held()), "…or its tab closed without being shown: its text kept as a copy", { copy, held: await held() });
+    },
+    async notebookHome() {
+      await notebook(); await T(`t.theirs("/notes.ipynb", ${JSON.stringify(nb([["c1", "x = 5"]]))}, true)`); await type(cell, "0"); await until(`/changed elsewhere/.test(${barText})`, 10000);
+      await ev(`(${row("notes.ipynb")}.focus(), true)`); await key("x", "KeyX", 88, 2); await ev(`(${place("browser")}.focus(), true)`); await key("v", "KeyV", 86, 2);
+      await until(`${REG}.list("/").then((es) => es.some((e) => /notes \\(copy\\)/.test(e.path)))`, 10000).catch(() => {}); await sleep(500);
+      const s = await ev(`(async () => { const L = ${REG}, r = async (p) => { try { return new TextDecoder().decode((await L.read(p)).bytes); } catch { return null; } }; return { it: await r("/notes.ipynb"), copy: await r("/notes (copy).ipynb") }; })()`);
+      ok("FE-move-notebook-home", /x = 5/.test(s.it ?? "") && /x = 10/.test(s.copy ?? "") && !(await held()), "a machine's notebook with edits not saved there, moved to This browser: theirs moved, the edits kept as a copy", s);
+    },
+    async typeWhileMoving() {
+      await press("code.py"); await editText("# a\n"); await until(`/# a/.test(window.__t.text("/code.py"))`, 5000);
+      await T(`const l = globalThis[Symbol.for("sagebrush.file-locations.v1")].registered.get("machine:test"), w = l.trash; l.trash = async (p) => { await new Promise((r) => setTimeout(r, 1500)); return w(p); }`);
+      await ev(`(${row("code.py")}.focus(), true)`); await key("x", "KeyX", 88, 2); await ev(`(${place("browser")}.focus(), true)`); await key("v", "KeyV", 86, 2); await sleep(700);
+      const still = await file("/code.py") !== null; await ev(`(${area}?.focus(), true)`); await send("Input.insertText", { text: "# late\n" }); await sleep(100); const took = await ev(`/late/.test(${area}?.value ?? "")`);
+      await until(`window.__t.text("/code.py") === null`, 8000); await until(`!!${shown}?.querySelector('.code-view')`, 8000).catch(() => {});
+      ok("FE-type-while-moving", still && !took && /# a/.test(await ev(`${shown}?.textContent ?? ""`)), "while a file is copied to another place, it takes no typing (which would go to the one left behind)", { still, took });
+    },
+    async texHome() {
+      await latex(); await ev(`(${row("paper.tex")}.focus(), true)`); await key("x", "KeyX", 88, 2); await ev(`(${place("browser")}.focus(), true)`); await key("v", "KeyV", 86, 2);
+      await until(`window.__t.text("/paper.tex") === null`, 8000); await until(`/Hello/.test(${texSrc}?.value ?? "") && /This browser/.test(${shown}.querySelector('.place-head')?.textContent ?? "")`, 20000).catch(() => {});
+      const a = await ev(`!!${texSrc} && /This browser/.test(${shown}.querySelector('.place-head')?.textContent ?? "")`); await press("paper.tex", "browser"); await sleep(400); const t = await tabs();
+      ok("FE-tex-home", a && t.length === 1, "a machine's LaTeX document moved to This browser: in the LaTeX editor, and one tab for it", { a, t });
+    },
+    async typeAtOnce() {
+      await notebook(); await T(`t.theirs("/notes.ipynb", ${JSON.stringify(nb([["c1", "x = 5"]]))}, true)`); await type(cell, "0"); await until(`/changed elsewhere/.test(${barText})`, 10000);
+      await T(`t.slowRead = 2500`); await rename("notes.ipynb", "kept.ipynb"); await until(`${cells} === "x = 10"`, 10000); await type(cell, "0"); await sleep(900); const a = await held();
+      await until(`/changed elsewhere/.test(${barText})`, 8000); await T(`t.slowRead = 0`); await sleep(700); await button("/Keep mine/"); await until(`/x = 100/.test(window.__t.text("/kept.ipynb"))`, 6000).catch(() => {});
+      ok("FE-nb-type-at-once", a && /x = 100/.test(await file("/kept.ipynb")), "typed in a renamed notebook before its file is read there: not said as saved, and written with the rest", { a, file: (await file("/kept.ipynb")).slice(0, 200) });
+    },
+    async failedClose() {
+      await notebook(); await T(`t.theirs("/notes.ipynb", ${JSON.stringify(nb([["c1", "x = 5"]]))}, true)`); await type(cell, "0"); await until(`/changed elsewhere/.test(${barText})`, 10000);
+      await T(`globalThis[Symbol.for("sagebrush.file-locations.v1")].registered.get("machine:test").create = async () => { throw new Error("offline"); }`);
+      await ev(`(document.querySelector('#artifacts [data-close]').click(), true)`); await until(`/kept as a copy/.test(${barText})`, 9000);
+      ok("FE-nb-failed-close", (await held()) && (await ev(cells)) === "x = 10", "a close that could neither save nor keep a copy: it stays, and leaving the page asks", await ev(cells));
+    },
     async lookedAt() {
       const plain = nb([["c1", "x = 1"]]); await notebook(); await press("pic.png");
       await until(`!!${shown}?.querySelector('.host-img')`, 10000); await sleep(300);

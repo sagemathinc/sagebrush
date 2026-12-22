@@ -61,6 +61,16 @@ export function placeArtifact(place: string, path: string): Artifact {
   return TEXT_KINDS.has(ext) ? { id, kind: "markdown", title, path: path, location: place, body: "", turn_id: "" } : ext === "ipynb" ? { id, kind: "notebook", title, path: path, location: place, body: "", turn_id: "" } : /\.board\.json$/i.test(path) ? { id, kind: "board", title, path: path, location: place, body: "", turn_id: "" } : { id, kind: "code", title, path: path, location: place, body: "", turn_id: "", lang: ext };
 }
 
+/** The tab of a file moved to `path` of `place` from another place: as the Files tree opens it there (This browser's
+ *  Markdown, code and .tex in its own editors: side.ts openFromSide). */
+export function movedArtifact(place: string, path: string): Artifact {
+  const ext = extOf(path), a = placeArtifact(place, path);
+  if (place !== "browser" || !uiNext() || !a.location) return a;
+  const { location: _l, ...own } = a;
+  if (TEXT_KINDS.has(ext)) return { ...own, id: path };
+  return (ext === "tex" ? __SB_LATEX__ : langOf(path)) ? { ...own, id: path, kind: "code", lang: ext } : a;
+}
+
 /** A place that isn't connected in this page now, as a FileLocation: everything asked of it says so. */
 const isAway = new WeakSet<FileLocation>();
 function awayPlace(l: FileLocation): FileLocation {
@@ -100,14 +110,64 @@ const keptKey = (locId: string, path: string) => KEPT + JSON.stringify([locId, p
 // (…and what a renamed or moved file's view handed to the one opened for it now, whatever room sessionStorage has; till
 //  that one is shown (its chat isn't, say), leaving the page asks first)
 const handed = new Map<string, Kept>();
-function handTo(k: string, v: Kept | null) {
-  if (!v) return;
+function handTo(k: string, v: Kept) {
+  letWait(k);
   handed.set(k, v);
   writeKept(k, v);
   const f = () => handed.has(k);
   leftBehind.set(k, f);
   unsavedDocs.add(f);
 }
+/** What waits at `k`, taken from there. */
+function letWait(k: string): Kept | null {
+  const v = handed.get(k) ?? readKept(k), f = leftBehind.get(k);
+  handed.delete(k);
+  leftBehind.delete(k);
+  if (f) unsavedDocs.delete(f);
+  writeKept(k, null);
+  return v;
+}
+/** The view a file has in a tab (mount below): "text", "notebook", or null, one that takes no text kept from another. */
+const viewOf = (a: Artifact): "text" | "notebook" | null => {
+  const p = a.path!, other = a.location !== "browser";
+  if (!a.location) return null;
+  if (extOf(p) === "ipynb" && other) return "notebook";
+  return (extOf(p) === "tex" && other && __SB_LATEX__) || (/\.board\.json$/i.test(p) && other) || SHOWN.test(extOf(p)) ? null : "text";
+};
+/** The person's unsaved text of a file that's at `path` of `place` now: to the view opened for it there, which asks or
+ *  writes; where that view can't take it (another kind of file now, or this browser's own editors), kept as a copy
+ *  beside the file, said. `out`: the text as the file would have it. */
+async function handOn(place: string, path: string, v: Kept, view: "text" | "notebook", same: boolean, out = v.text): Promise<void> {
+  if (viewOf(same ? placeArtifact(place, path) : movedArtifact(place, path)) === view) return handTo(keptKey(place, path), v);
+  const loc = locations().find((l) => l.id === place), m = /^(.*?)(\.[^./]*)?$/.exec(path)!;
+  let why = "that place isn't connected here now";
+  for (let i = 1; loc && i <= 50; i++) {
+    const p = `${m[1]} (copy${i > 1 ? ` ${i}` : ""})${m[2] ?? ""}`;
+    try { await loc.create(p, new TextEncoder().encode(out)); toast(`${path}: your last changes weren't saved there; they're kept as ${p}.`, 8000); return; }
+    catch (e) { why = String((e as Error)?.message ?? e); if ((e as { code?: string }).code !== "exists") break; }
+  }
+  // (kept nowhere there: with this page, which asks before it's left)
+  handTo(keptKey(place, path), v);
+  toast(`${path}: your last changes aren't saved (${why}); they're kept in this page till you open it.`, 8000);
+}
+/** Text waiting for a file (its tab's view not made since it was handed over, or its place away) that was renamed or
+ *  moved again, or is under a folder that was: it waits at the new path. */
+export function movedKept(from: { place: string; path: string }, to: { place: string; path: string }) {
+  const keys = new Set(handed.keys());
+  try { for (let i = 0; i < sessionStorage.length; i++) { const k = sessionStorage.key(i)!; if (k.startsWith(KEPT)) keys.add(k); } } catch {}
+  for (const k of keys) {
+    let place = "", path = "";
+    try { [place, path] = JSON.parse(k.slice(KEPT.length)); } catch { continue; }
+    if (place !== from.place || !(path === from.path || path.startsWith(from.path === "/" ? "/" : from.path + "/"))) continue;
+    // (one with a view open hands its own over)
+    if ([...hosts.keys()].some((h) => h.endsWith("\u0000" + locationArtifactId(place, path)))) continue;
+    const v = letWait(k);
+    if (v) void handOn(to.place, to.path + path.slice(from.path.length), v, extOf(path) === "ipynb" ? "notebook" : "text", from.place === to.place);
+  }
+  guardLeave();
+}
+/** Unsaved text waits for this tab's view. */
+export const textWaits = (a: Artifact) => !!a.location && !!a.path && handed.has(keptKey(a.location, a.path));
 function readKept(k: string): Kept | null {
   try { const v = JSON.parse(sessionStorage.getItem(k) ?? "null"); return v && typeof v.text === "string" ? v : null; } catch { return null; } }
 function writeKept(k: string, v: Kept | null) {
@@ -243,8 +303,9 @@ function mount(threadId: string, a: Artifact, h: Host, carry: Carry | null = nul
       edit: async () => ({ ok: false, code: "busy", why: "a notebook of another place isn't edited by cell here" }),
       runCreated: () => false, canRun: () => false, pageRun: () => { throw new Error("not here"); },
     } as unknown as NotebookHost;
-    use({ text: nb.text, flush: nb.flush, release: async () => { const r = await nb.release(); if (r.ok) gone(); return r; }, dispose: async () => { gone(); await nb.dispose(); }, download: nb.download });
-    h.handOver = async (place, to) => { handTo(keptKey(place, to), nbNow()); gone(); await nb.dispose(); };
+    use({ text: nb.text, flush: nb.flush, release: async () => { const r = await nb.release(); if (r.ok) gone(); else guardLeave(); return r; }, dispose: async () => { gone(); await nb.dispose(); }, download: nb.download });
+    const from = a.location;
+    h.handOver = async (place, to) => { const v = nbNow(); gone(); const kept = v && handOn(place, to, v, "notebook", place === from); await nb.dispose(); await kept; };
     return;
   }
   // (a .tex: the LaTeX editor's own page in a frame, its source and PDF side by side)
@@ -423,8 +484,10 @@ function mountText(a: Artifact, h: Host, loc: FileLocation, head: ReturnType<typ
   };
   h.dispose = async () => { letGo(); writeKept(key, null); doc.dispose(); await shownAsIs?.dispose(); };
   h.handOver = async (place, to) => {
-    handTo(keptKey(place, to), !shownAsIs && isUnsaved() ? keptNow() : null);
-    letGo(); writeKept(key, null); doc.dispose(); await shownAsIs?.dispose();
+    const v = !shownAsIs && isUnsaved() ? keptNow() : null, out = doc.fileText();
+    letGo(); writeKept(key, null); doc.dispose();
+    if (v) await handOn(place, to, v, "text", place === loc.id, out);
+    await shownAsIs?.dispose();
   };
   h.download = () => (notKept ? { name: copyName(path), text: doc.fileText(), type: "text/plain;charset=utf-8" } : null);
 }

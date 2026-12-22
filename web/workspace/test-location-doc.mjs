@@ -638,6 +638,16 @@ for (const gone of [false, true]) {
     p = page(L, "/u10.txt"); await p.back; await asked(p.d, "missing");
     L.quiet = true; await L.theirs("/u10.txt", "c\r\nb\r\n"); await p.d.saveAsNew(); await asked(p.d, "changed"); await p.d.keepMine(); await clean(p.d);
     ok(L.now("/u10.txt") === "a\r\nb2\r\n", "L9e: Keep mine over a file first read after a page reload: its line endings kept", { file: L.now("/u10.txt"), st: p.d.state() }); }
+  // (typed on after a reload of the page, before the file is read again)
+  { const L = stand({ "/u11.txt": "A" }); let p = page(L, "/u11.txt"); await clean(p.d); p.type("A1"); p.d.dispose();
+    p = page(L, "/u11.txt"); p.d.edit("A12"); void p.d.save(); await p.back; await clean(p.d);
+    ok(p.d.text() === "A12" && L.now("/u11.txt") === "A12", "L9f: typed on before the file is read again: written with the rest", { file: L.now("/u11.txt"), text: p.d.text() }); }
+  // (its place connected again: read and written through that one, the old one never again)
+  { const L = stand({ "/u12.txt": "A" }), N = stand({ "/u12.txt": "A" }); const { d } = open(L, "/u12.txt"); await clean(d);
+    await d.connect(N); d.edit("AB"); await d.save(); await clean(d);
+    ok(N.now("/u12.txt") === "AB" && L.now("/u12.txt") === "A", "L14: its place connected again: written there, never through the old one", { old: L.now("/u12.txt"), now: N.now("/u12.txt") });
+    d.edit("ABC"); const M = stand({ "/u12.txt": "other" }); await d.connect(M); await asked(d, "changed");
+    ok(M.now("/u12.txt") === "other" && d.text() === "ABC", "…another text there: asked, nothing written over it", { file: M.now("/u12.txt"), st: d.state() }); }
   { const L = stand({ "/u8.txt": "A" }); const { d } = open(L, "/u8.txt"); await clean(d);
     d.edit("mine"); await L.theirs("/u8.txt", null); await asked(d, "missing");
     const create = L.create; L.create = async (...x) => { L.create = create; await create(...x); throw new Error("no answer"); };

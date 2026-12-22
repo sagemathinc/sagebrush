@@ -213,6 +213,7 @@ export function mountPlaceNotebook(o: {
         const st = doc.state();
         owed = st.kind !== "clean";
         if (st.kind === "conflict") return { policy: "ask", conflict: null };
+        if (st.kind === "loading") return "not saved: its file isn't read yet";
         if (st.kind === "failed" || st.kind === "away" || st.kind === "gone") return `not saved: ${st.why}`;
         shownText = out;
         fileText = text;

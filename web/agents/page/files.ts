@@ -12,7 +12,7 @@ import { md, typeset } from "./render";
 import { hosts, openArtifact, workspace } from "./state";
 import { FILES, paneOf, saveHome } from "./home";
 import { hostKey, renderArtifacts, type Host } from "./pane";
-import { placeArtifact } from "./location-file";
+import { movedArtifact, movedKept } from "./location-file";
 import { save, state } from "./session";
 import { setHeadKey, setOpenArtifact } from "./state";
 import { hooks } from "./hooks";
@@ -403,8 +403,10 @@ export function mountFilesTree(container: HTMLElement, how: TreeOpen) {
     moving: async (a) => {
       const under = (p: string | null) => p !== null && (p === a.path || p.startsWith(a.path === "/" ? "/" : a.path + "/"));
       const pathOfId = (id: string) => (id.startsWith(`loc:${a.place}:`) ? id.slice(`loc:${a.place}:`.length) : a.place === "browser" && id.startsWith("/") ? id : null);
-const open = [...hosts.entries()].filter(([key]) => under(pathOfId(key.slice(key.indexOf("\u0000") + 1)))).map(([, h]) => h);
-      const back = () => { for (const h of open) h.stay?.(); };
+      const open = [...hosts.entries()].filter(([key]) => under(pathOfId(key.slice(key.indexOf("\u0000") + 1)))).map(([, h]) => h);
+      // (nothing typed in it from here till it's moved: it would go to the file as it was, left behind)
+      const back = () => { for (const h of open) { h.el.inert = false; h.stay?.(); } };
+      for (const h of open) h.el.inert = true;
       try { await Promise.all(open.map((h) => (h.settle ? h.settle() : h.flush?.().catch(() => {})))); } catch (e) { back(); throw e; }
       return back;
     },
@@ -412,14 +414,15 @@ const open = [...hosts.entries()].filter(([key]) => under(pathOfId(key.slice(key
     //  its new place, path, title and view (read again from where it is now), what wasn't written yet with it)
     moved: (from, to) => {
       const under = (p: string) => p === from.path || p.startsWith(from.path === "/" ? "/" : from.path + "/");
+      movedKept(from, to);
       for (const t of [FILES, ...state.threads]) {
         let changed = false;
         for (const art of t.artifacts) {
           if (!art.path || (art.location ?? "browser") !== from.place || !under(art.path)) continue;
           const now = to.path + art.path.slice(from.path.length), was = art.id;
-          const there = from.place === to.place ? null : placeArtifact(to.place, now);
+          const there = from.place === to.place ? null : movedArtifact(to.place, now);
           const id = there ? there.id : art.location ? `loc:${art.location}:${now}` : art.id === art.path ? now : art.id;
-          if (t.artifacts.some((x) => x.id === id && x !== art)) continue;
+          if (t.artifacts.some((x) => x.id === id && x !== art)) { const h = hosts.get(hostKey(t.id, was)); if (h) h.el.inert = false; continue; }
           const k = hostKey(t.id, was), h = hosts.get(k);
           if (h) { hosts.delete(k); h.el.remove(); void letGo(h, art, to.place, now); }
           if (there) { delete art.location; Object.assign(art, there, { turn_id: art.turn_id }); }
