@@ -863,6 +863,24 @@ try {
     s = await d.sb.sync();
     ok(s.state === "idle" && d.b.text("x") === "typed at the removal" && !d.b.trashed("x").length, folder + ": an edit just before a remote removal: kept, not in Trash: " + JSON.stringify({ s, trash: d.b.trashed("x") }));
 
+    // (…and in the same sync, the edit goes back up, wherever between the listing and the removal it landed)
+    for (const when of ["after the listing", "at the removal"]) {
+      d = await pair(folder);
+      d.a.put("x", "one");
+      await d.sa.sync();
+      await d.sb.sync();
+      d.a.del("x");
+      await d.sa.sync();
+      const edit = () => d.b.put("x", "typed on b");
+      if (when === "at the removal") d.b.before.remove = edit;
+      else d.b.onList = edit;
+      s = await d.sb.sync();
+      const g = await d.gen();
+      await d.sa.sync();
+      ok(s.state === "idle" && s.generation === 3 && g === 3 && d.b.text("x") === "typed on b" && !d.b.trashed("x").length && d.a.text("x") === "typed on b",
+        folder + ": removed there, edited here " + when + ": kept, not in Trash, pushed by the same sync: " + JSON.stringify({ s, g, a: d.a.text("x") }));
+    }
+
     d = await pair(folder);
     d.a.put("x", "one");
     await d.sa.sync();

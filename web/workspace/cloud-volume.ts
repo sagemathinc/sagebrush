@@ -311,8 +311,11 @@ export class VolumeSync {
         if (d.kind === "removed") {
           delete agreed[p];
           if (ours.has(p)) continue; // (changed here, removed there: ours is pushed again)
-          // (only what was listed goes to Trash: an edit made since stays)
-          if (local.has(p)) await this.files.remove(p, local.get(p)!);
+          // (only what was listed goes to Trash: an edit made since stays, and is pushed again as any other)
+          if (local.has(p) && !(await this.files.remove(p, local.get(p)!))) {
+            const now = await this.files.sha(p);
+            if (now !== null) ours.set(p, now);
+          }
           continue;
         }
         const bytes = await repo.read(headSnap, p, this.fetch);
