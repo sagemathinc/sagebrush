@@ -123,7 +123,10 @@ def double_bracket(sess, call, args):
     if is_df(x):
         return double_bracket_df(x, i, call, exact)
     if is_list:
-        _only_names(x, "[[", simple_list=True)
+        cls = x.attrs.get("class") if x.attrs else None
+        # (eigen()'s list has no [[ method of its own: its element comes out plain, R 4.5.3)
+        if not (cls is not None and set(x.attrs) == {"names", "class"} and list(cls.data) == ["eigen"]):
+            _only_names(x, "[[", simple_list=True)
     elif x.attrs and set(x.attrs) != {"names"}:
         # (a vector's summary, class summaryDefault and table, has no [[ method of its own: its element comes out
         # plain, R 4.5.3)
@@ -225,7 +228,7 @@ def dollar_list(x, call):
     list matches partially, silently).  A model's list (classes with no $ method of their own: lm, summary.lm,
     qr) is read as a list."""
     cls = x.attrs.get("class") if x.attrs else None
-    if not (cls is not None and set(x.attrs) <= {"names", "class"} and set(cls.data) <= {"lm", "summary.lm", "qr"}):
+    if not (cls is not None and set(x.attrs) <= {"names", "class"} and set(cls.data) <= {"lm", "summary.lm", "qr", "eigen"}):
         _only_names(x, "$", simple_list=True)
     f = call.args[1][1]
     if isinstance(f, Sym):
