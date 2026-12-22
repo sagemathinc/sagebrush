@@ -385,47 +385,128 @@ def _local_image(alg, a, g, p, loc):
     return out
 
 
+def _sturm(f):
+    """The Sturm sequence of f (Fractions, constant term first)."""
+    def deriv(p):
+        return [i * c for i, c in enumerate(p)][1:]
+    def rem(p, q):
+        p = list(p)
+        while len(p) >= len(q) and any(p):
+            c = p[-1] / q[-1]
+            k = len(p) - len(q)
+            for i, qc in enumerate(q):
+                p[k + i] -= c * qc
+            p.pop()
+            while p and p[-1] == 0:
+                p.pop()
+        return p
+    seq = [list(f), deriv(f)]
+    while True:
+        r = rem(seq[-2], seq[-1])
+        if not r:
+            return seq
+        seq.append([-c for c in r])
+
+
+def _peval(f, x):
+    v = _F(0)
+    for c in reversed(f):
+        v = v * x + c
+    return v
+
+
+def _sign_changes(seq, x):
+    signs = [v for v in (_peval(p, x) for p in seq) if v != 0]
+    return sum(1 for u, w in zip(signs, signs[1:]) if (u < 0) != (w < 0))
+
+
+def _real_roots_isolated(f):
+    """Disjoint rational intervals (lo, hi), increasing, each holding
+    exactly one real root of the squarefree f, its ends not roots (Sturm)."""
+    seq = _sturm(f)
+    B = 1 + sum(abs(c) for c in f[:-1]) / abs(f[-1])        # Cauchy's bound
+    out = []
+    stack = [(-B, B)]
+    while stack:
+        lo, hi = stack.pop()
+        n = _sign_changes(seq, lo) - _sign_changes(seq, hi)
+        if n == 0:
+            continue
+        if n == 1:
+            out.append((lo, hi))
+            continue
+        mid = (lo + hi) / 2
+        if _peval(f, mid) == 0:
+            mid += (hi - lo) / 7
+        stack += [(lo, mid), (mid, hi)]
+    return sorted(out), seq
+
+
+def _refine(f, seq, iv):
+    lo, hi = iv
+    mid = (lo + hi) / 2
+    if _peval(f, mid) == 0:
+        mid += (hi - lo) / 7
+    if _sign_changes(seq, lo) - _sign_changes(seq, mid) == 1:
+        return (lo, mid)
+    return (mid, hi)
+
+
+def _interval_eval(x, lo, hi):
+    """An enclosure of the polynomial x (constant first) on [lo, hi]."""
+    vlo = vhi = _F(0)
+    for c in reversed(x):
+        cands = [vlo * lo, vlo * hi, vhi * lo, vhi * hi]
+        vlo, vhi = min(cands) + c, max(cands) + c
+    return vlo, vhi
+
+
 def _real_image(alg, a, g, gens):
-    """The real place: (sign vectors of the generators at the real roots,
-    the image of C(R)), modulo the all-ones vector (R* = +-1)."""
-    import mpmath
-    mp = mpmath.mp.clone() if hasattr(mpmath.mp, "clone") else mpmath.mp
-    mp.dps = 120
+    """The real place, exactly: (sign vectors of the generators at the real
+    roots of h, the image of C(R)), modulo the all-ones vector (R* = +-1).
+    The real roots are isolated by Sturm sequences over Q; a sign at a root
+    is read off an exact interval enclosure, refining the root's interval
+    until the enclosure misses 0 (it does: the generators are units)."""
     h = alg.h
-    coeffs = [float(c) for c in reversed(h)]
-    roots = [r for r in mpmath.polyroots([mpmath.mpf(c.numerator) / c.denominator for c in reversed(h)], maxsteps=400, extraprec=400)]
-    real = sorted([mpmath.re(r) for r in roots if abs(mpmath.im(r)) < mpmath.mpf(10) ** -60])
-    nr = len(real)
+    ivs, seq = _real_roots_isolated(h)
+    nr = len(ivs)
     allones = (1 << nr) - 1
     def sign_vec(x):
         m = 0
-        for i, r in enumerate(real):
-            val = sum(mpmath.mpf(c.numerator) / c.denominator * r ** j for j, c in enumerate(x))
-            if abs(val) < mpmath.mpf(10) ** -80:
-                raise ArithmeticError("4-descent: a real sign too close to zero")
-            if val < 0:
+        for i in range(nr):
+            iv = ivs[i]
+            for _ in range(4000):
+                lo, hi = _interval_eval(x, *iv)
+                if lo > 0 or hi < 0:
+                    break
+                iv = _refine(h, seq, iv)
+            else:
+                raise ArithmeticError("4-descent: no sign found at a real root")
+            ivs[i] = iv
+            if hi < 0:
                 m |= 1 << i
         return m
     def modq(m):
         return min(m, m ^ allones) if nr else 0
     gsig = [modq(sign_vec(x)) for x in gens]
     img = set()
-    # points: x between consecutive real roots of g (theta = theta'/a), and x = oo
-    xr = sorted([r / a for r in real])
-    cands = []
-    if xr:
-        cands.append(xr[0] - 1)
-        cands.append(xr[-1] + 1)
-        for u, w in zip(xr, xr[1:]):
-            cands.append((u + w) / 2)
+    # points x with a x in each gap between the isolated roots theta'_i of h
+    # (the roots of g are theta'_i / a), and x = oo
+    ts = []
+    if ivs:
+        ts.append(ivs[0][0] - 1)
+        ts.append(ivs[-1][1] + 1)
+        for (l1, h1), (l2, h2) in zip(ivs, ivs[1:]):
+            ts.append((h1 + l2) / 2)
     else:
-        cands.append(mpmath.mpf(0))
-    for x in cands:
-        gv = sum(mpmath.mpf(c.numerator) / c.denominator * x ** i for i, c in enumerate(g))
-        if gv > 0:
+        ts.append(_F(0))
+    for t in ts:
+        x = t / a
+        if _peval([_F(c) for c in g], x) > 0:
             m = 0
-            for i, r in enumerate(real):
-                if a * x - r < 0:
+            for i, (lo, hi) in enumerate(ivs):
+                # t lies outside every interval: sign of t - theta'_i
+                if t < lo:
                     m |= 1 << i
             img.add(modq(m))
     if a > 0:
