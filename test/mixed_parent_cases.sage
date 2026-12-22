@@ -126,3 +126,25 @@ for nb, B in [("ZZ", ZZ), ("QQ", QQ)]:
 for nb, B in [("GF(5)", GF(5)), ("Zmod(6)", Zmod(6)), ("ZZ", ZZ)]:
     for na, s in ([("frac", P(B).fraction_field())] if nb != "Zmod(6)" else []) + [("quo", P(B).quotient(P(B).gen()^2 + 2, 't'))]:
         print(nb, na, [(s(c) == z, z == s(c), s(c) != z) for c in (0, 5) for z in (0.0r, -0.0r, 0jr, 5.0r)])
+print("# a quotient ring and an operand over another base: the quotient ring over the base where they meet")
+def answer(f):
+    try:
+        r = f()
+        return "%s in %s" % (r, r.parent())
+    except (TypeError, ValueError) as e:
+        return type(e).__name__
+    except ArithmeticError:
+        return "ArithmeticError"  # (its subclass ZeroDivisionError here)
+operands = [("QQ 1/2", 1/2), ("QQ 3", QQ(3)), ("QQ[x]", P(QQ)([1/3, 1, 2, 1]))]
+for nb, B in [("GF(5)", GF(5)), ("GF(25)", GF(25, 'b')), ("GF(7)", GF(7)), ("Zmod(5)", Zmod(5)), ("Zmod(6)", Zmod(6)), ("Zmod(10)", Zmod(10)), ("Zmod(25)", Zmod(25)), ("Zmod(42)", Zmod(42))]:
+    operands += [(nb + " 3", B(3)), (nb + "[x] 3", P(B)(3)), (nb + "[x]", P(B)([3, 1, 0, 1]))]
+operands.append(("GF(25) b", GF(25, 'b').gen()))
+for nq, B in [("ZZ", ZZ), ("QQ", QQ), ("GF(5)", GF(5)), ("GF(25)", GF(25, 'b')), ("Zmod(5)", Zmod(5)), ("Zmod(6)", Zmod(6)), ("Zmod(10)", Zmod(10)), ("Zmod(30)", Zmod(30))]:
+    S = P(B).quotient(P(B).gen()^2 + 2, 't')
+    for na, s in [("3", S(3)), ("t+1", S.gen() + 1)]:
+        for nt, t in operands:
+            print("%s[x]/(x^2+2) %s, %s: ==" % (nq, na, nt), s == t, t == s, "+", answer(lambda: s + t), "r-", answer(lambda: t - s), "*", answer(lambda: s * t), "/", answer(lambda: s / t), "r/", answer(lambda: t / s))
+for nb, B in [("K", Rw), ("RDF", RDF), ("CC", CC), ("CDF", CDF), ("QQbar", QQbar), ("Qp(5)", Qp(5))]:
+    S = P(QQ).quotient(P(QQ).gen()^2 + 2, 't')
+    y = P(B).gen()
+    print(nb, [(s == p, p == s, p != s) for s in (S.gen(), -2*S.gen(), S(-2), S(4)) for p in (y, y^2, y^3, y^4)])

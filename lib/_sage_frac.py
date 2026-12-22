@@ -186,11 +186,29 @@ def _pair(a, b, op, reverse=False):
     wider = _wider_coefficients(R, b)
     if wider is not None:
         # (Sage computes in the quotient ring over b's field, which Sagebrush doesn't have here: == only needs the coefficients)
-        c = a._p.list()
-        if op != "==" or len(wider) > a._S._f.degree():
+        if op != "==":
             _not_together(a, b, reverse)
+        c, f = a._p.list(), a._S._f.list()
+        while len(wider) >= len(f):
+            # (modulo f, as Sage's quotient ring does)
+            q = wider.pop() / f[-1]
+            for i, u in enumerate(f[:-1], len(wider) + 1 - len(f)):
+                wider[i] -= q * u
         n = max(len(c), len(wider))
         return a, a if all(x == y for x, y in zip(c + [0] * (n - len(c)), wider + [0] * (n - len(wider)))) else None
+    ff = _sys.modules.get("_sage_ff")
+    if op == "/" and not reverse and ff is not None and isinstance(b, ff.Polynomial_ff) and not _base_is_domain(b.base_ring()):
+        raise TypeError("self must be an integral domain")
+    C = _wider_base(R, b, op)
+    if C is not None:
+        P = R.change_ring(C)
+        Q = P.quotient(a._S._f.change_ring(C), a._S._name)
+        if _is_any_polynomial(b):
+            v = b.change_ring(C)
+        else:
+            # (between two extension fields, by their embedding)
+            v = P(ff._ff_pair(C.zero(), b, op)[1] if ff is not None and isinstance(b.parent(), ff.FiniteField_ext) else C(b))
+        return Q(a._p.change_ring(C)), Q(v)
     if not isinstance(b, QuotientElement) and not _finite_polynomial(R, b) and not _maps_into(R, b):
         return _no_common_parent(a, b, op, reverse) if hasattr(b, "parent") else (a, None)
     if not _finite_polynomial(R, b):
@@ -241,6 +259,39 @@ def _wider_exact_field(R, b):
     return K if type(K).__name__.startswith("NumberField") or repr(K) in ("Algebraic Field", "Algebraic Real Field") else None
 
 
+def _is_any_polynomial(b):
+    from _sage_poly import _is_polynomial
+    ff = _sys.modules.get("_sage_ff")
+    return _is_polynomial(b) or (ff is not None and isinstance(b, ff.Polynomial_ff))
+
+
+def _wider_base(R, b, op):
+    """The ring C where the base of R and that of b, a polynomial in R's variable, a residue, a finite
+    field's element or a rational number, meet, if it isn't R's own: GF(25) for GF(5) and GF(25), Zmod(5)
+    for Zmod(10) and Zmod(5), QQ for ZZ and QQ.  Else None."""
+    from _sage_poly import ZZ, QQ
+    ff = _sys.modules.get("_sage_ff")
+    B = R.base_ring()
+    if _is_any_polynomial(b):
+        if b.parent().variable_name() != R.variable_name():
+            return None
+        if _finite_polynomial(R, b):
+            return None  # (_pair decides)
+        A = b.base_ring()
+        z = A(0)
+    elif ff is not None and isinstance(b, (ff.IntegerMod, ff.FiniteFieldElement)):
+        A, z = b.parent(), b
+    elif isinstance(b, _F) and hasattr(b, "parent"):
+        A, z = QQ, b
+    else:
+        return None
+    known = lambda K: K is ZZ or K is QQ or (ff is not None and ff._is_ff_base(K))
+    if A is B or A is ZZ or not known(A) or not known(B):
+        return None
+    C = _common_base(B, A, B(0), z, op, False)
+    return None if C is B else C
+
+
 def _wider_coefficients(R, b):
     """The coefficients of b, an inexact number, a number field's element or a polynomial in R's variable
     over such a field, for R over ZZ or QQ; None for anything else, and for b over RealField(p), which
@@ -249,7 +300,7 @@ def _wider_coefficients(R, b):
     if (R.base_ring() is not ZZ and R.base_ring() is not QQ) or isinstance(b, (int, _F, QuotientElement)):
         return None
     if type(b).__name__.startswith("Polynomial"):
-        K = b.base_ring()
+        K = b.parent().base_ring()
         if b.parent().variable_name() != R.variable_name() or K is ZZ or K is QQ or K.characteristic() != 0:
             return None
         coefficients = b.list()
@@ -1670,7 +1721,7 @@ class QuotientElement:
             # over QQ and reduce the unique inverse if its denominators
             # are units. Only reflected division can reach this case.
             B = a._S.base_ring()
-            if not B.is_field():
+            if reverse and not B.is_field():
                 from _sage_poly import QQ
                 inv = _inverse_mod(self._p.change_ring(QQ), self._S._f.change_ring(QQ))
                 return a * a._S(inv.change_ring(B))
