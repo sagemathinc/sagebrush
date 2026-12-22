@@ -1,4 +1,6 @@
 # Modular symbols: cuspidal, Eisenstein and new subspaces (Sage mode), as Sage gives them.
+# Request the reference basis only in Sagebrush.
+options = {"sagemath_basis": True} if hasattr(ModularSymbols, "_key") else {}
 M = ModularSymbols(11, 2)
 M33 = ModularSymbols(33, 2)
 M37 = ModularSymbols(37, 2, sign=1)
@@ -53,6 +55,6 @@ show('ModularSymbols(22, 4).new_submodule().hecke_matrix(3).charpoly()', lambda:
 show('ModularSymbols(36, 2, sign=-1).new_submodule().dimension()', lambda: ModularSymbols(36, 2, sign=-1).new_submodule().dimension())
 show('ModularSymbols(45, 2, sign=1).new_submodule().hecke_matrix(2).charpoly()', lambda: ModularSymbols(45, 2, sign=1).new_submodule().hecke_matrix(2).charpoly())
 show('ModularSymbols(30, 4, sign=1).new_submodule().hecke_matrix(7).charpoly()', lambda: ModularSymbols(30, 4, sign=1).new_submodule().hecke_matrix(7).charpoly())
-show('ModularSymbols(26, 2).new_submodule().hecke_matrix(3)', lambda: ModularSymbols(26, 2).new_submodule().hecke_matrix(3))
+show('ModularSymbols(26, 2).new_submodule().hecke_matrix(3)', lambda: ModularSymbols(26, 2, **options).new_submodule().hecke_matrix(3))
 show('ModularSymbols(18, 4).new_submodule().dimension()', lambda: ModularSymbols(18, 4).new_submodule().dimension())
 show('ModularSymbols(20, 6, sign=-1).new_submodule().hecke_matrix(3).charpoly()', lambda: ModularSymbols(20, 6, sign=-1).new_submodule().hecke_matrix(3).charpoly())

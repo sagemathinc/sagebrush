@@ -327,8 +327,8 @@ except SyntaxError as e:
     print("SyntaxError", e)
 `);
   assert.equal(out, [
-    "NotImplementedError savefig: Sagebrush saves PNG and SVG files, not pdf",
-    "NotImplementedError savefig: Sagebrush saves PNG and SVG files, not jpg",
+    "NotImplementedError savefig: Sagebrush saves PNG and SVG files, not pdf; save it as .png or .svg instead (for example savefig('figure.png'))",
+    "NotImplementedError savefig: Sagebrush saves PNG and SVG files, not jpg; save it as .png or .svg instead (for example savefig('figure.png'))",
     "NotImplementedError savefig: bbox_inches=[0, 0, 1, 1] is not implemented in Sagebrush",
     "NotImplementedError savefig: orientation is not implemented in Sagebrush",
     "NotImplementedError savefig: metadata for SVG is not implemented in Sagebrush",

@@ -93,7 +93,7 @@ const compared = (got: any, k?: { differs: Record<string, unknown> }) => ({
   ...("calls" in (k?.differs ?? {}) ? { calls: got.calls } : {}),
 });
 
-// (grader's GRADER-PR116-1: the inlined versions are just-bash's own lockfile's;
+// (the test review's PR116-1: the inlined versions are just-bash's own lockfile's;
 // what the bundle states about itself must agree with them)
 test("the bundle's own license banner names only inlined packages, at the versions vendor.json records", () => {
   const text = readFileSync(JUST_BASH, "utf8");

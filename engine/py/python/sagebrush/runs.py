@@ -215,7 +215,7 @@ def _write_atomic(path, data, durable=False, tmp=None):
             os.close(fd)
         os.replace(tmp, path)
     except BaseException:
-        # (a failed write, fsync or replace leaves no temporary behind, daybreak2 PR120-FIX-1)
+        # (a failed write, fsync or replace leaves no temporary behind, the hardening review PR120-FIX-1)
         try:
             os.unlink(tmp)
         except OSError:
@@ -352,7 +352,7 @@ class Store:
         _, total = self._free()
         return max(GiB, total // 20)
 
-    # ---- the one accounting formula (daybreak2 HPR-RES-R3-1)
+    # ---- the one accounting formula (the hardening review HPR-RES-R3-1)
     def walk_total(self):
         """The store's charge, walked: every committed file at its physical
         size; a live reservation at its declared bytes plus its record's
@@ -377,13 +377,13 @@ class Store:
                 excluded.add(_key(r["target"]))
                 legacy_targets.add(_key(r["target"]))
         # (every entry at its own physical size, lstat: a link is charged as
-        # the link, never its target, and never descended into, daybreak2
+        # the link, never its target, and never descended into, the hardening review
         # PR136-ACCOUNT-1; reservations/ too, its records once, above, and
-        # any other file in it at its size, astra2 RESOURCE-PR136-1)
+        # any other file in it at its size, the correctness review RESOURCE-PR136-1)
         for dirpath, dirnames, filenames in os.walk(self.root):
             # (a link to a directory: charged once, as the entry, by the same
             # rules as a file; one in reservations/ is a record already
-            # charged above, astra2 RESOURCE-PR136-R2-1)
+            # charged above, the correctness review RESOURCE-PR136-R2-1)
             for name in dirnames:
                 k = _key(os.path.join(dirpath, name))
                 if os.path.islink(k) and k not in records and k not in excluded:
@@ -436,7 +436,7 @@ class Store:
         if _key(r["target"]) != _key(want):
             return "invalid"
         # (the run's directory itself, not a link out of the store: its
-        # paths are then the store's, daybreak2 PR136-RECOVERY-1)
+        # paths are then the store's, the hardening review PR136-RECOVERY-1)
         d = os.path.dirname(want)
         if os.path.lexists(d) and not _real_dir(d):
             return "invalid"
@@ -492,7 +492,7 @@ class Store:
             # recovered, _owner_gone)
             rec = json.dumps({"bytes": nbytes, "target": target, "temp": temp, "owner": dict(self.owner, host=_HOST)}).encode()
             # (the formula's whole charge: the declared bytes and the
-            # reservation record's own physical size, daybreak2 PR120-1)
+            # reservation record's own physical size, the hardening review PR120-1)
             self.admit(nbytes + self.physical(len(rec)), "data")
             used = self.used()
             _write_atomic(p, rec, durable=True)
@@ -556,7 +556,7 @@ class Store:
         with self.lock:
             before = _charge(p)
             # (the whole new file: it exists beside the old one until the
-            # replace, daybreak2 PR120-FIX-1)
+            # replace, the hardening review PR120-FIX-1)
             self.admit(self.physical(len(data)), kind)
             _write_atomic(p, data, durable)
             t = self._total()
@@ -628,7 +628,7 @@ class Store:
             return r
         return _read_json(os.path.join(self.root, "gone", handle + ".json"))
 
-    # ---- the active index (daybreak2 HPR-RES-R3-2)
+    # ---- the active index (the hardening review HPR-RES-R3-2)
     def _index_path(self):
         return os.path.join(self.root, "active.json")
 
@@ -670,7 +670,7 @@ class Store:
             return  # (no room even for the index: the old one stays, repaired at a later cleanup)
         _write_atomic(self._index_path(), data)
 
-    # ---- session slots (daybreak2 PR120-FIX-2)
+    # ---- session slots (the hardening review PR120-FIX-2)
     def _slots_path(self):
         return os.path.join(self.root, "slots.json")
 
@@ -873,7 +873,7 @@ class Store:
                 total = self.walk_total()
             self._prune_tombstones(now)
             # (the index repaired here too: an entry left by a crash between a
-            # terminal record and its index update, daybreak2 PR120-2)
+            # terminal record and its index update, the hardening review PR120-2)
             self._rebuild_index()
             self._set_total(self.walk_total())
             return sorted(removed)

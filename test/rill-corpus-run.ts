@@ -4,7 +4,7 @@
 // the only normalization is dropping Rscript's final "Execution halted" line).  A case listed in rill-tests/KNOWN.json
 // must still give our recorded output (its sha256) and must still differ from R's (§7.3, both ways); a scoped case
 // that is neither exact nor listed fails.  A fixed 5% of the cases (by id hash) also runs one process per case through
-// `--rill -c`, and must give the same result (§7.5's fresh-session equivalence).  grader's SCOPE conditions (Nov 7):
+// `--rill -c`, and must give the same result (§7.5's fresh-session equivalence).  the test review's SCOPE conditions (Nov 7):
 // whole files only, no held-out file, no file twice, every listed file present; KNOWN's not-implemented entries name
 // the PR that implements them.
 //   RILL_KNOWN_UPDATE=1 node --test dist/test/rill-corpus-<n>.test.js   rewrites the sha256 of KNOWN entries in that
@@ -79,13 +79,16 @@ export function runFile(file: string): Record<string, Outcome> {
   }
 }
 
-/** One case through `--rill -c`, in a process of its own (the host's path, not run_cases). */
+/** One case through `--rill -c`, in a process of its own (the host's path, not run_cases).  Its figures aren't shown
+ * (SAGEBRUSH_RILL_FIGURES=off), as run_cases' sessions show none: the command line's figure lines ("Plot: ...", "Saved
+ * <temporary file>") are the host's, not R's output, and are tested on their own (test/rill.test.ts). */
 export function runAlone(src: string): Outcome {
-  const r = spawnSync(process.execPath, [CLI, "--rill", "-c", src], { encoding: "utf8", maxBuffer: 1 << 28, timeout: 600000 });
+  const env = { ...process.env, SAGEBRUSH_RILL_FIGURES: "off" };
+  const r = spawnSync(process.execPath, [CLI, "--rill", "-c", src], { encoding: "utf8", maxBuffer: 1 << 28, timeout: 600000, env });
   return { stdout: r.stdout, stderr: r.stderr, status: r.status ?? -1 };
 }
 
-/** The checks on SCOPE.json and KNOWN.json themselves (grader's conditions). */
+/** The checks on SCOPE.json and KNOWN.json themselves (the test review's conditions). */
 export function checkScopeAndKnown() {
   const files = scope();
   assert.equal(new Set(files).size, files.length, "SCOPE.json lists a file twice");

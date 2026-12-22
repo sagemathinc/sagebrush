@@ -366,9 +366,16 @@ def qcut(x, q, labels=None, retbins=False, precision=3, duplicates="raise"):
     values, boxed = _values(x)
     qs = _quantiles(q)
     if values is _NO_STRINGS:
+        # (before duplicates= and the number of quantiles, as pandas 3.1)
         # (pandas' quantiles of it are NaN, a StringArray it can't build; with no quantiles an empty float64 array, whose dtype it names)
         raise ValueError("StringArray requires a sequence of strings or pandas.NA"
                          + (". Got 'float64' dtype instead." if not len(qs) else ""))
+    if not len(qs):
+        # (no quantiles, of anything but a str column without strings: pandas 3.1 checks duplicates=, then reads
+        # the first bin edge of none, before looking at x or the labels)
+        if duplicates not in ("raise", "drop"):
+            raise ValueError("invalid value for 'duplicates' parameter, valid options are: raise, drop")
+        raise IndexError("index 0 is out of bounds for axis 0 with size 0")
     if values is None:
         if len(qs):
             raise TypeError("unsupported operand type(s) for -: 'str' and 'str'")

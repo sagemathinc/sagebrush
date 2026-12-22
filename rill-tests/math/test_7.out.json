@@ -1,0 +1,85 @@
+{
+ "cases": [
+  {
+   "id": "cplx-mod-arg-conj",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 5\n[1]  1.570796 -1.570796  3.141593\n[1] 3-4i\n   a \n1-1i\nz w \n5 1 \n"
+  },
+  {
+   "id": "cplx-mod-arg-conj-real",
+   "status": 0,
+   "stderr": "",
+   "stdout": "a b \n3 4 \n[1] \"double\"\n[1] 0.000000 3.141593 0.000000 0.000000       NA\n[1] 3.141593\n[1] -2\n[1] \"double\"\n[1] 2.5\n[1] 1\n"
+  },
+  {
+   "id": "cplx-mod-arg-na",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] NA\n[1] NA\n[1] NA\n[1] NaN\n[1] Inf\n[1] NaN\n"
+  },
+  {
+   "id": "cplx-mod-string",
+   "status": 1,
+   "stderr": "Error in Mod(\"a\") : non-numeric argument to function\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "cplx-sqrt",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 0+2i\n                   a                    b \n0.0000000+2.0000000i 0.7071068+0.7071068i\n[1] NA\n     [,1] [,2]\n[1,] 0+1i 2+0i\n[1] 2+1i\n[1] 2-3i\n"
+  },
+  {
+   "id": "cplx-sqrt-edges",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 0+0i\n[1] 0+Infi\n[1] 0-2i\n[1] 1.0+1.0i 2.0-2.0i 0.5+0.5i\n"
+  },
+  {
+   "id": "cplx-exp",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 0.5403023+0.841471i\n[1] 1.000000+0.000000i 1.468694+2.287355i 0.000000+0.000000i\n[1] -1+1.224647e-16i\n                 a \n3.992324-6.217676i\n"
+  },
+  {
+   "id": "cplx-exp-edges",
+   "status": 0,
+   "stderr": "Warning message:\nIn exp(complex(real = 1, imaginary = Inf)) :\n  NaNs produced in function \"exp\"\n",
+   "stdout": "[1] Inf+0i\n[1] Inf+Infi\n[1] NA\n[1] NaN+NaNi\n"
+  },
+  {
+   "id": "cplx-str",
+   "status": 0,
+   "stderr": "",
+   "stdout": " cplx 1+2i\n cplx [1:3] 1+2i NA 3.5-1i\n cplx(0) \n Named cplx 0+1i\n - attr(*, \"names\")= chr \"a\"\n cplx [1:20] 1+1i 2+1i 3+1i ...\n"
+  },
+  {
+   "id": "cplx-str-formats",
+   "status": 0,
+   "stderr": "",
+   "stdout": " cplx [1:2] 1.23+2.5i 0+3i\n cplx 3.14+1i\n cplx [1:4] 1+1i 2+2i 3+3i ...\n cplx [1:2] 1e+10+1i 0e+00+2i\n cplx [1:5] 1.23e-03+1i 1.00e+02+0.5i 0.00+3i ...\n"
+  },
+  {
+   "id": "cplx-str-more",
+   "status": 0,
+   "stderr": "",
+   "stdout": " cplx [1:2] -1.5-2.25i 0+0.001i\n cplx 123456+1i\n Named cplx [1:2] 1+2i 0+3i\n - attr(*, \"names\")= chr [1:2] \"a\" \"b\"\nList of 2\n $ a: int [1:3] 1 2 3\n $ z: cplx [1:2] 0+1i 2+0i\n cplx [1:3] 1.5+2i NaN+1i Inf-1i\n cplx 0.333+0.667i\n"
+  },
+  {
+   "id": "cplx-sqrt-subnormal-axis",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1.571728e-162+1.571728e-162i\n[1] 7.071068e-156-7.071068e-156i\n"
+  },
+  {
+   "id": "cplx-str-imaginary-magnitudes",
+   "status": 0,
+   "stderr": "",
+   "stdout": " cplx [1:3] -6+8.90e+04i -6511-2.11i 0+6.01e-01i\n cplx [1:2] 1-1e-03i 2+3e+02i\n"
+  }
+ ],
+ "file": "rill-tests/math/test_7.R",
+ "format": "rill-out",
+ "v": 1
+}

@@ -88,7 +88,12 @@ def warning_call(sess):
             raise NotSupported("a warning inside with() while %s()'s arguments are evaluated" % name)
         # (a copy: the generic's own call, which its method's renaming of its warnings doesn't reach)
         return Lang(c.fn, c.args)
-    return EVAL_CALL
+    scope = sess.scopes[-1][0]
+    # (subset()'s scopes name their own eval() call: subset.py)
+    own = getattr(scope, "eval_call", None)
+    if own is not None:
+        return own
+    return TRANSFORM_EVAL_CALL if isinstance(scope, TransformScope) else EVAL_CALL
 
 
 class NullScope(dict):
@@ -187,4 +192,91 @@ def with_(sess, call, args):
             sess.scopes.pop()
 
 
-ENTRIES = {"with": with_}
+# ---------------------------------------------------------------- transform()
+
+def _syntactic(name):
+    from .readcsv import _make_name
+    return _make_name(name) == name
+
+
+# (data.frame()'s own arguments: given to transform() they are options, not columns)
+_FRAME_OPTIONS = frozenset(("row.names", "check.rows", "check.names", "fix.empty.names", "stringsAsFactors"))
+TRANSFORM_EVAL_CALL = Lang(sym("eval"), [(None, Lang(sym("substitute"), [(None, Lang(sym("list"), [(None, sym("..."))]))])),
+                                        (None, sym("_data")), (None, Lang(sym("parent.frame"), []))])
+
+
+class TransformScope(dict):
+    """transform()'s scope: its warnings name eval(substitute(list(...)), `_data`, parent.frame()), R 4.5.3."""
+
+
+def _jumps(e):
+    """Whether expression e calls return, break or next outside a function it defines."""
+    if isinstance(e, Lang):
+        name = getattr(e.fn, "name", None)
+        if name in ("return", "break", "next"):
+            return True
+        if name == "function":
+            return False
+        return _jumps(e.fn) or any(_jumps(a) for _, a in e.args)
+    return getattr(e, "name", None) in ("break", "next")
+
+
+def transform_(sess, call, args):
+    """transform(`_data`, ...) of a data frame at top level, as R 4.5.3 gives it: each named argument evaluated as
+    with() evaluates (in an environment of the frame's original columns, so a later one doesn't see an earlier
+    one's value); a name the frame has replaces that column in place, the others are added after, in order; a value
+    of length one, or one dividing the rows, is recycled (a factor too); the result, always visible, is a plain data
+    frame (a tibble's too) keeping the row names.  Refused: unnamed arguments, repeated or non-syntactic names,
+    data.frame()'s options (row.names =, stringsAsFactors = and the rest), values with element names (R takes row
+    names from them, or warns), values that aren't plain atomic vectors or factors, lengths that don't fit (any
+    value for a frame of no rows), return, break or next, and an error inside an argument."""
+    from .factors import is_factor
+    from .frames import is_df, make_df, nrow_of
+    data = next((v for n, v in args if n == "_data"), None)
+    if data is None:
+        raise NotSupported("transform() without data")
+    if not is_df(data):
+        raise NotSupported("transform() of something other than a data frame")
+    dots = [(n, v.expr if isinstance(v, LazyArg) else v) for n, v in args if n != "_data"]
+    names = list(data.attrs["names"].data)
+    if any(n is None for n, _ in dots):
+        raise NotSupported("transform() with an unnamed argument")
+    tags = [n for n, _ in dots]
+    if any(t in _FRAME_OPTIONS for t in tags):
+        raise NotSupported("transform() with data.frame()'s options")
+    if len(set(tags)) != len(tags) or not all(_syntactic(n) for n in tags + names) or len(set(names)) != len(names):
+        raise NotSupported("transform() with repeated or non-syntactic names")
+    if any(_jumps(e) for _, e in dots):
+        raise NotSupported("return, break or next inside transform()")
+    n = nrow_of(data)
+    with mem.reserve(len(data.data), "character"):
+        scope = TransformScope(_scope(data))
+        sess.scopes.append((scope, len(sess.stacks)))
+        try:
+            values = [(tag, sess.evaluate(e) if not isinstance(e, (RVector, RList)) else e) for tag, e in dots]
+        except (RError, _LoopJump):
+            raise NotSupported("an error inside transform()")
+        finally:
+            sess.scopes.pop()
+    cols, cnames = list(data.data), list(names)
+    for tag, v in values:
+        if not isinstance(v, RVector) or (v.attrs and not is_factor(v) and set(v.attrs) - {"names"}):
+            raise NotSupported("transform() with a value that isn't an atomic vector or a factor")
+        if v.attrs and v.attrs.get("names") is not None:
+            raise NotSupported("transform() with a value that has element names")
+        k = len(v.data)
+        if n == 0 or k == 0 or n % k:
+            raise NotSupported("transform() with a value whose length doesn't fit the rows")
+        with mem.reserve(n, v.type):
+            data_n = list(v.data) if k == n else [v.data[i % k] for i in range(n)]
+            col = RVector(v.type, data_n, dict(v.attrs) if is_factor(v) else None)
+        if tag in cnames:
+            cols[cnames.index(tag)] = col
+        else:
+            cols.append(col)
+            cnames.append(tag)
+    sess.visible = True
+    return make_df(cols, cnames, data.attrs["row.names"])
+
+
+ENTRIES = {"with": with_, "transform": transform_}

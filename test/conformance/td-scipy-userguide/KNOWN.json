@@ -2,85 +2,25 @@
   "format": 1,
   "validated_base": "171b6294b4710cefcfddde178ea1d84e8e671223",
   "cases": {
-    "linalg-inverse": {
-      "reason": "Missing scipy.linalg submodule.",
-      "observed": {
-        "error": {
-          "class": "ImportError",
-          "message": "cannot import name 'linalg' from 'scipy': scipy.linalg is not in Sagebrush yet (to find what is: sagebrush --search linalg --mode python, or the search box)",
-          "phase": "setup"
-        },
-        "id": "linalg-inverse",
-        "warnings": []
-      }
-    },
-    "linalg-solve": {
-      "reason": "Missing scipy.linalg submodule.",
-      "observed": {
-        "error": {
-          "class": "ImportError",
-          "message": "cannot import name 'linalg' from 'scipy': scipy.linalg is not in Sagebrush yet (to find what is: sagebrush --search linalg --mode python, or the search box)",
-          "phase": "setup"
-        },
-        "id": "linalg-solve",
-        "warnings": []
-      }
-    },
-    "linalg-determinant": {
-      "reason": "Missing scipy.linalg submodule.",
-      "observed": {
-        "error": {
-          "class": "ImportError",
-          "message": "cannot import name 'linalg' from 'scipy': scipy.linalg is not in Sagebrush yet (to find what is: sagebrush --search linalg --mode python, or the search box)",
-          "phase": "setup"
-        },
-        "id": "linalg-determinant",
-        "warnings": []
-      }
-    },
-    "linalg-norms": {
-      "reason": "Missing scipy.linalg submodule.",
-      "observed": {
-        "error": {
-          "class": "ImportError",
-          "message": "cannot import name 'linalg' from 'scipy': scipy.linalg is not in Sagebrush yet (to find what is: sagebrush --search linalg --mode python, or the search box)",
-          "phase": "setup"
-        },
-        "id": "linalg-norms",
-        "warnings": []
-      }
-    },
-    "linalg-eigen": {
-      "reason": "Missing scipy.linalg submodule.",
-      "observed": {
-        "error": {
-          "class": "ImportError",
-          "message": "cannot import name 'linalg' from 'scipy': scipy.linalg is not in Sagebrush yet (to find what is: sagebrush --search linalg --mode python, or the search box)",
-          "phase": "setup"
-        },
-        "id": "linalg-eigen",
-        "warnings": []
-      }
-    },
     "linalg-svd": {
-      "reason": "Missing scipy.linalg submodule.",
+      "reason": "scipy.linalg.diagsvd is not in Sagebrush yet.",
       "observed": {
         "error": {
-          "class": "ImportError",
-          "message": "cannot import name 'linalg' from 'scipy': scipy.linalg is not in Sagebrush yet (to find what is: sagebrush --search linalg --mode python, or the search box)",
-          "phase": "setup"
+          "class": "AttributeError",
+          "message": "module 'scipy.linalg' has no attribute 'diagsvd': scipy.linalg.diagsvd is not in Sagebrush yet (to find what is: sagebrush --search diagsvd --mode python, or the search box)",
+          "phase": "expression"
         },
         "id": "linalg-svd",
         "warnings": []
       }
     },
     "linalg-overwrite": {
-      "reason": "Missing scipy.linalg submodule.",
+      "reason": "numpy.shares_memory is not in Sagebrush yet.",
       "observed": {
         "error": {
-          "class": "ImportError",
-          "message": "cannot import name 'linalg' from 'scipy': scipy.linalg is not in Sagebrush yet (to find what is: sagebrush --search linalg --mode python, or the search box)",
-          "phase": "setup"
+          "class": "AttributeError",
+          "message": "module 'numpy' has no attribute 'shares_memory': numpy.shares_memory is not in Sagebrush yet (to find what is: sagebrush --search shares_memory --mode python, or the search box)",
+          "phase": "expression"
         },
         "id": "linalg-overwrite",
         "warnings": []

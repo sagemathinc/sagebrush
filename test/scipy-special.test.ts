@@ -71,7 +71,7 @@ for f in [lambda: sc.zeta(2, -1000000.5), lambda: sc.zeta(2, -1e12 - 0.5), lambd
 });
 
 test("scipy.special: a call's total variable work beyond the bound is refused before any element", () => {
-  // (daybreak3's R5 ruling: 10**6 terms over the whole broadcast, admitted
+  // (the hardening review's R5 ruling: 10**6 terms over the whole broadcast, admitted
   // before any element begins, non-finite entries charging nothing but
   // never letting a finite one through; _work_started counts the elements begun, and
   // each refusal must leave it unchanged and come within 0.5 s)

@@ -42,7 +42,7 @@ A_SAFE = 1 << 31
 E = min(E_TIME, A_SAFE // 32)
 assert A_SAFE >= 32 * E
 
-# (the first-use fix, plan r3 section 2; @sagebrush's ruling of Oct 29: an authorized admission exemption for
+# (the first-use fix, plan r3 section 2; the coordinator's ruling of Oct 29: an authorized admission exemption for
 # unmanaged allocations, NOT a safety guarantee) full() and the not-big dense solve whose whole peak need, counted as
 # their admitted routes count it plus each fill's chunk transients, is at most SMALL_NEED bytes run the same chunked
 # code with no capacity record, Ledger or _matlab_lu import (master never checked them either).  Larger needs, and
@@ -108,6 +108,7 @@ def make(m, n, rows, cols, vals, combine="sum"):
                 key, vals = key[last], vals[last]
             else:
                 uk, inv = np.unique(key, return_inverse=True)
+                dt = vals.dtype
                 if vals.dtype.kind == "b":
                     vals = np.bincount(inv, weights=vals.astype(np.float64), minlength=uk.size) > 0
                 elif vals.dtype.kind == "c":
@@ -115,6 +116,11 @@ def make(m, n, rows, cols, vals, combine="sum"):
                                     np.bincount(inv, weights=vals.imag, minlength=uk.size))
                 else:
                     vals = np.bincount(inv, weights=vals, minlength=uk.size)
+                if dt in (np.float32, np.complex64):
+                    # (bincount sums in double: single values stay single, each sum rounded once, #16572; a sum
+                    # beyond single's range is Inf, without NumPy's overflow warning)
+                    with np.errstate(over="ignore"):
+                        vals = vals.astype(dt)
                 key = uk
         keep = vals != 0
         if not np.all(keep):
@@ -1417,7 +1423,7 @@ def legacy_band_route(n, kl, ku):
     return (2 * kl + ku + 1) * n <= MAX_FULL and n * (kl + 1) * (kl + ku + 1) <= MAX_BAND_WORK
 
 
-# MASTER'S LU, kept verbatim as an interim (@sagebrush's ruling (d) on M1b,
+# MASTER'S LU, kept verbatim as an interim (the coordinator's ruling (d) on M1b,
 # Oct 26 2026): where the capacity record does not cover the js-heap and
 # js-arraybuffer domains (the browser worker today), memory can't be
 # admitted, so the LU path keeps master's fixed caps and behaviour (no
@@ -2172,10 +2178,29 @@ def _spdiags_b(nargout, *args):
         drop = np.isin(_cols(A) - A.ir, np.array(ds, dtype=_I))
         rows, cols, vals = [A.ir[~drop]], [_cols(A)[~drop]], [_fvals(A)[~drop]]
     else:
-        # (checked as given, before int(): int(-0.5) is 0, which would pass a check made after it)
-        m, n = _m._scalar(args[2]), _m._scalar(args[3])
+        # (checked as given, before int(): int(-0.5) is 0, which would pass a check made after it; a size is one real
+        # number, so an empty or complex one is refused too rather than read as its real part or an index error, #16736)
+        # (text first, before any numeric conversion, whose own error would come first; a sparse size by its
+        # dimensions and class, never expanded: a huge one would allocate its full form; Codex on #18492)
+        sz = []
+        for a in (args[2], args[3]):
+            if _m._istext(a):
+                raise _err("Size inputs must be nonnegative integers.", "MATLAB:spdiags:InvalidSize")
+            if type(a) is Sparse:
+                if a.m * a.n != 1 or a.pr.dtype.kind == "c":
+                    raise _err("Size inputs must be nonnegative integers.", "MATLAB:spdiags:InvalidSize")
+                a = full(a)
+            v = _m._arr(a)
+            if v.size != 1 or v.dtype.kind == "c":
+                raise _err("Size inputs must be nonnegative integers.", "MATLAB:spdiags:InvalidSize")
+            sz.append(_m._scalar(a))
+        m, n = sz
         if not all(0 <= v < _math.inf and v == _math.floor(v) for v in (m, n)):
             raise _err("Size inputs must be nonnegative integers.", "MATLAB:spdiags:InvalidSize")
+        if m * n > 2 ** 48 - 1 or max(m, n) > 2 ** 48 - 1:
+            # (the limit sparse(i, j, v, m, n) reports, on either dimension too, since 1e20-by-0 has no elements;
+            # 1e20 overflowed int() below)
+            raise _err("Requested %.15gx%.15g sparse matrix exceeds the maximum allowed size." % (m, n))
         m, n = int(m), int(n)
         rows, cols, vals = [], [], []
     if B.ndim == 1:
@@ -2448,7 +2473,9 @@ def sparse_(nargout, *args):
     if n not in (3, 5, 6):
         raise _err("Too many input arguments." if n > 6 else "Not enough input arguments.")
     iv, jv, vv = (_ijv(a) for a in args[:3])
-    if _m.class_(args[2]) not in ("double", "logical"):
+    vcls = _m.class_(args[2])
+    # (sparse's page: the values are double, single or logical; single values give a single sparse matrix, #16572)
+    if vcls not in ("double", "single", "logical"):
         raise _err("Undefined function 'sparse' for input arguments of type '%s'." % _m.class_(args[2]), "MATLAB:UndefinedFunction")
     for v in (iv, jv):
         if v.dtype.kind == "c" or (v.size and (np.any(v != np.floor(v)) or np.any(v < 1))):
@@ -2470,7 +2497,7 @@ def sparse_(nargout, *args):
         n0 = int(np.max(jv)) if jv.size else 0
         iv, jv = np.zeros(0), np.zeros(0)
         # (no entries, but logical values still give a logical matrix)
-        vv = np.zeros(0, dtype=bool if _m.class_(args[2]) == "logical" else np.float64)
+        vv = np.zeros(0, dtype={"logical": bool, "single": np.float32}.get(vcls, np.float64))
     else:
         iv, jv, vv = parts
     if n >= 5:
@@ -2651,6 +2678,10 @@ def _expanding(b):
         if _has_sparse(args):
             args = [full(a) if type(a) is Sparse else a for a in args]
         return f(nargout, *args)
+    g._expanding = True
+    # (the built-in's documentation stays its own: the documentation search reads the built-in's function, which is
+    # this wrapper once sparse matrices are active; #17190)
+    g.__doc__ = f.__doc__
     return g
 
 
@@ -2660,7 +2691,24 @@ def activate():
         return
     _active[0] = True
     for name, b in list(_m._B.items()):
-        if name in _NATIVE or name in _PASS:
+        if name in _NATIVE or name in _PASS or getattr(b.f, "_lazy_family", False):
+            # a lazy family's stub stays as it is: its first call imports the family, whose real built-ins late()
+            # wraps, so the real built-in's argument counts are checked before sparse arguments are expanded, as
+            # when the family is loaded first (Codex on #17202: optimget(sparse(1e6,1e5)) must be MATLAB:minrhs)
+            continue
+        _FULL[name] = b.f
+        b.f = _expanding(b)
+
+
+def late(names):
+    """a lazily loaded family's built-ins, registered after activate(): wrapped as activate() wraps the start's,
+    so that a family moved out of the start (_matlab._lazy_family) sees sparse arguments as it did there, on its
+    first call and after (Codex on #17162: eigs's sparse B meant one thing through the stub, another after)"""
+    if not _active[0]:
+        return
+    for name in names:
+        b = _m._B.get(name)
+        if b is None or name in _NATIVE or name in _PASS or getattr(b.f, "_expanding", False):
             continue
         _FULL[name] = b.f
         b.f = _expanding(b)

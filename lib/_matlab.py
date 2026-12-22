@@ -207,9 +207,15 @@ def begin(name, text):
         _src_path[0] = _os.path.abspath(name) if name.endswith(".m") and _os.path.isfile(name) else ""
     except (OSError, ValueError, TypeError):
         _src_path[0] = ""
+    # (and the private folder its code sees first: the one beside it, or its own folder in a private folder; the
+    # translator passes it only when the host found one, src/cli.ts)
+    d = _os.path.dirname(_src_path[0]) if _src_path[0] else ""
+    _prog_pv[0] = (d if _os.path.basename(d) == "private" else _os.path.join(d, "private")) if d else None
 
 
 _src_path = [""]
+# (the private folder of the program's own file, for its lookups (src/matlab.ts pvArg), or None for a program in no file)
+_prog_pv = [None]
 
 
 def _program_file():
@@ -219,25 +225,28 @@ def _program_file():
 _mfilename_fns = {}
 
 
-def mfilename_in(path, cls=None, top=True):
+def mfilename_in(path, cls=None, top=True, pv=None):
     """mfilename for the code of the file at path ("" for code in no file), in class cls's file (or, for a method file
     of an @-folder, its class): the built-in each call of it there makes, one per file. top: named at the top level,
     not in a function"""
-    key = (path, cls, top)
+    key = (path, cls, top, pv)
     f = _mfilename_fns.get(key)
     if f is None:
         if cls is None:
             folder = _os.path.basename(_os.path.dirname(path)) if path else ""
             cls = folder[1:] if folder.startswith("@") else ""
-        f = _mfilename_fns[key] = Builtin(lambda nargout, *args: _mfilename_or_own(nargout, path, args, cls, top),
+        f = _mfilename_fns[key] = Builtin(lambda nargout, *args: _mfilename_or_own(nargout, path, args, cls, top, pv),
                                           "mfilename", (0, None))
     return f
 
 
-def _mfilename_or_own(nargout, path, args, cls, top=True):
+def _mfilename_or_own(nargout, path, args, cls, top=True, pv=None):
     """mfilename, or a program's own mfilename.m on the search path, which comes before the built-in (the translator
     names this built-in directly, so the file is looked for here, Codex round 1 on #9949); a script mfilename.m named
     in a function is refused there, as any script is, never run in the base workspace (Codex train review on #12160)"""
+    own = _own_private(pv, "mfilename")
+    if own is not None:
+        return own.call(nargout, list(args))
     own = _path_cache.get("mfilename", _MISS)
     if own is _MISS:
         own = _from_path("mfilename")
@@ -312,7 +321,7 @@ def report(e, line):
     for k, (fname, ln) in enumerate(frames + ([(_scriptname(), line)] if line else [])):
         out.append("")
         out.append("Error in %s (line %d)" % (fname, ln))
-        fl = _file_lines.get(fname, lines) if k < len(frames) else lines
+        fl = (getattr(fname, "lines", None) or _file_lines.get(fname, lines)) if k < len(frames) else lines
         if 0 < ln <= len(fl):
             out.append(fl[ln - 1].strip())
     _sys.stderr.write("\n".join(out) + "\n")
@@ -2307,11 +2316,18 @@ def _handle_target(name):
     return _fn_tail(name)
 
 
-def handle(name, cls=None):
+def handle(name, cls=None, pv=None, imports=None, top=False):
     """@name: resolved when it is made, if the name is a function then, so the handle keeps that function even if the
     search path changes before its first call (MATLAB's handle stores the file it found, Codex round 1 on #9949); a
     name that isn't one yet (a class's method only, say) is resolved at the first call, as before"""
     h = Handle(None, name, cls)
+    if pv is not None:
+        # (an imported function, else a private function of the code making it: the handle keeps it, wherever it is
+        # called; with top, made at the top level, the workspace's imports, TESTS review on #18631)
+        f = _imported_or_private(name, top, imports, pv)
+        if f is not None:
+            h.target = f
+            return h
     try:
         h.target = _handle_target(name)
     except Exception:
@@ -2386,15 +2402,25 @@ def _workspace():
     return m.__dict__ if m is not None else {}
 
 
-def fn(name, top=False, imports=None, cls=None):
+def fn(name, top=False, imports=None, cls=None, pv=None):
     """the function a name refers to, when the code runs.  top: named at the top level, where a
     script can run (it sees the workspace); imports: the import list of the code naming it (a
-    function's or a script's, src/matlab.ts), else at the top level the workspace's"""
+    function's or a script's, src/matlab.ts), else at the top level the workspace's; pv: the private folder the
+    code naming it sees (the one beside its file), whose name.m comes after the imports and before class methods,
+    the current folder and the path, as MATLAB's function precedence order puts private functions. top is True for
+    the workspace's code, whose imports are the workspace's (import statements run there), and 2 for a script file's,
+    whose own imports the translator passes, never the caller's (src/matlab.ts topLit, #18654)"""
+    if pv is not None:
+        # (code beside a private folder: an import first, then the folder's function, before the workspace's
+        # functions, which are another file's local functions, file-scoped in MATLAB, Codex round 1 on #18631)
+        f = _imported_or_private(name, top, imports, pv)
+        if f is not None:
+            return f
     ws = _workspace()
     v = ws.get(name)
     if type(v) is Function:
         return v
-    if imports is None and top and _base_imports:
+    if imports is None and top is True and _base_imports:
         imports = _base_imports
     if imports:
         host = _path_files()
@@ -2435,6 +2461,58 @@ def _fn_tail(name, top=False, imports=None):
 
 # (a name not looked up yet in _path_cache)
 _MISS = object()
+
+
+def _own_private(pv, name):
+    """the function in name.m of the private folder pv (None: no folder), or None"""
+    if pv is None:
+        return None
+    f = _path_cache.get((pv, name), _MISS)
+    if f is _MISS:
+        f = _private(pv, name)
+    return f
+
+
+def _imported_or_private(name, top, imports, pv):
+    """for code beside a private folder: the function its imports give the name (an explicit ns.name, then ns.*),
+    else the private folder's, else None, in MATLAB's function precedence order"""
+    if imports is None and top is True and _base_imports:
+        imports = _base_imports
+    if imports:
+        host = _path_files()
+        f = host.imported(name, imports) if host is not None else None
+        if f is not None:
+            return f
+    return _own_private(pv, name)
+
+
+def _private(pv, name):
+    """the function in name.m of the private folder pv, or None; cached as (pv, name) in _path_cache, which cd, addpath,
+    rmpath and clear functions clear, and which rehash keeps while the file is unchanged, as for the path's files"""
+    host = _path_files() if "." not in name else None
+    f = host.load_private(pv, name) if host is not None else None
+    _path_cache[(pv, name)] = f
+    return f
+
+
+class _PrivateFrame(str):
+    """the name of a private file's function in an error's frames (trace), with its file's lines, which _file_lines,
+    by function name, keeps for the path's functions of the name (Codex round 1 on #18631)"""
+    __slots__ = ("lines",)
+
+
+_private_lines = {}
+_private_frames = {}
+
+
+def pframe(name, path):
+    """a private file's function's frame name (src/matlab.ts), with the lines its loader read"""
+    k = (name, path)
+    f = _private_frames.get(k)
+    if f is None:
+        f = _private_frames[k] = _PrivateFrame(name)
+    f.lines = _private_lines.get(path)
+    return f
 
 # the folders addpath put on the search path, in order (absolute: lib/_matlab_files.py)
 _search_path = []
@@ -2515,10 +2593,14 @@ def val(v):
     return v
 
 
-def capf(v, name):
-    """a name an anonymous function captured: a value, or (NOVAR) a function"""
+def capf(v, name, pv=None, imports=None, top=False):
+    """a name an anonymous function captured: a value, or (NOVAR) a function (pv: the private folder of the code
+    making it, and imports its import list, which comes first, or with top, the workspace's, Codex final round on
+    #18631)"""
     if v is NOVAR:
-        return fn(name)
+        if pv is not None and imports is None and top:
+            imports = _base_imports
+        return fn(name, False, imports, pv=pv)
     return v
 
 
@@ -5983,6 +6065,9 @@ def round_(nargout, x, n=None, kind=None):
         raise _err("round: with a number of digits, X must be single or double, not %s." % cls)
     A = _farr(x)
     sig = t == "significant"
+    if sig and d < 1:
+        # (round's page: with 'significant', N must be a positive integer; N = 0 rounded 5.18 to 10 and N = -1 to 0)
+        raise _err("round: with 'significant', the number of digits must be a positive integer.")
     if A.dtype.kind == "c":
         # (each part rounded on its own, as the real path rounds it, its own decade for
         # 'significant', as round's page says complex parts are rounded independently)
@@ -8689,7 +8774,7 @@ def chol_(nargout, x, *args):
         try:
             L = np.linalg._chol(M, False, False)
         except np.linalg.LinAlgError as e:
-            # (MATLAB's words and identifier, real MATLAB R2026b, /scratch/matlab-tmp/o20 rows 1 and 6)
+            # (MATLAB's words and identifier, real MATLAB R2026b, a local run's rows 1 and 6)
             if "not positive definite" not in str(e):
                 raise
             raise _err("Matrix must be positive definite.", "MATLAB:posdef")
@@ -11662,15 +11747,23 @@ def _rehash_path():
     host = _path_files()
     for k in list(_path_cache):
         v = _path_cache[k]
-        if type(k) is tuple or v is None:
+        private = type(k) is tuple and k[0] != "+"
+        if (type(k) is tuple and not private) or v is None:
             # (a namespace, or a name that wasn't found: looked up again)
             del _path_cache[k]
             continue
         info = _path_loaded.get(k)
         if info is None or info[2] == "class":
+            if private:
+                del _path_cache[k]
             continue
         p, mt, _, fns = info
-        now = host.find(k) if host is not None else None
+        # (a private folder's function, (folder, name): kept while its file is there and unchanged, as a path file is,
+        # so a handle to it stays equal to a new one, Codex round 1 on #18631)
+        if private:
+            now = p if _os.path.isfile(p) else None
+        else:
+            now = host.find(k) if host is not None else None
         try:
             # (another file now found first, or this one changed and not older than what was read: MATLAB reads a
             # newer file again; the text is compared too, as a rewrite within the clock's tick keeps the time)
@@ -11834,27 +11927,31 @@ def _ws_vars(ns):
     return out
 
 
-def ws_call(name, ns, args, nargout, decl=None):
+def ws_call(name, ns, args, nargout, decl=None, pv=None):
     """functions that see the caller's variables; one that gives no value where one is
     asked for (x = save) is MATLAB's error, raised before the call for those with no
     outputs at all, as MATLAB's, so nothing is written or cleared (_ws_call, after a program's own file of the
     name, which may give one)"""
-    r = _ws_call(name, ns, args, nargout, decl)
+    r = _ws_call(name, ns, args, nargout, decl, pv)
     if nargout == 1 and r is NOVAL:
         raise _err("Too many output arguments.", "MATLAB:TooManyOutputs")
     return r
 
 
-def ws_own(name):
-    """a program's own file of a workspace function's name (clear.m, save.m, ...) on the search path, else None"""
+def ws_own(name, pv=None):
+    """a program's own file of a workspace function's name (clear.m, save.m, ...) in the private folder of the code
+    calling it (pv) or on the search path, else None"""
+    f = _own_private(pv, name)
+    if f is not None:
+        return f
     f = _path_cache.get(name, _MISS)
     if f is _MISS:
         f = _from_path(name)
     return f
 
 
-def _ws_call(name, ns, args, nargout, decl=None):
-    f = ws_own(name)
+def _ws_call(name, ns, args, nargout, decl=None, pv=None):
+    f = ws_own(name, pv)
     if f is not None:
         # (a program's own exist.m, which.m, ... on the search path comes before the built-in, as for any name: the
         # translator routes these names here, so the file is looked for here too, Codex round 1 on #9949; a script
@@ -14073,11 +14170,13 @@ def _exact_int(v):
     return v
 
 
-def declit(text, cls):
+def declit(text, cls, pv=None):
     """int64 or uint64 of a decimal integer literal: its exact value (saturated), not the
     nearest double's. A program's own int64.m or uint64.m (the workspace's function, or a file on the search path)
     comes before the built-in, as for any name: called with the literal's double (Codex train review on #12160)"""
-    own = _workspace().get(cls)
+    own = _own_private(pv, cls)
+    if own is None:
+        own = _workspace().get(cls)
     if type(own) is not Function:
         own = _path_cache.get(cls, _MISS)
         if own is _MISS:
@@ -14749,7 +14848,29 @@ def _lazy_builtin(module, name):
         if real.f is g:
             raise _err("%s: %s does not define it." % (name, module))
         return real.call(nargout, list(args))
+    g._lazy_module = module  # (the family it stands for: the registration guards compare it with _LAZY_FAMILIES)
     return Builtin(g, name)
+
+
+_LAZY_FAMILIES = {}
+
+
+def _lazy_family(module, names):
+    """the built-ins of a family moved out of MATLAB mode's start into a lazy chunk (matlab.pre audit): stubs that
+    import it on the first call; its names are kept so that, loaded after a sparse matrix has activated the
+    expanding wrappers, it is wrapped as the start's built-ins are (_lazy_loaded)"""
+    _LAZY_FAMILIES[module] = tuple(names)
+    for n in names:
+        b = _B[n] = _lazy_builtin(module, n)
+        b.f._lazy_family = True  # left unwrapped by _matlab_sparse.activate(): _lazy_loaded wraps the real one
+
+
+def _lazy_loaded(module):
+    """called at the end of a lazy family's module: its real built-ins wrapped as the start's are, if sparse
+    matrices are already active (else activate() will wrap them with the rest)"""
+    sp = _sys.modules.get("_matlab_sparse")
+    if sp is not None:
+        sp.late(_LAZY_FAMILIES.get(module, ()))
 
 
 # (lib/_matlab_files.py, the search path's built-ins: in the lazy matlab-more chunk too)
@@ -14990,9 +15111,19 @@ def _handle_blocks(v):
 
 import _matlab_sparse as _sp  # noqa: E402  (it registers its built-ins)
 import _matlab_numeric  # noqa: E402,F401  (more numerical built-ins)
-import _matlab_data  # noqa: E402,F401  (data analysis and signal functions)
-import _matlab_ode  # noqa: E402,F401  (odeset, odeget, ode45, ode23, deval)
-import _matlab_funfun  # noqa: E402,F401  (function functions: optimization options and solvers)
-import _matlab_eigs  # noqa: E402,F401  (eigs)
+# (lib/_matlab_data.py, data analysis and signal functions: lazy, its own chunk matlab-data (web/lib-chunks.mts),
+# imported by the first call of one of its built-ins; design/matlab.md, one lazy group per family)
+_lazy_family("_matlab_data", ("filter", "conv2", "filter2", "gradient", "del2", "detrend", "cov", "corrcoef", "prctile", "quantile",
+           "normalize", "rescale", "zscore", "smoothdata", "fillmissing", "rmmissing", "curl", "divergence",
+           "writematrix", "movsum", "movmean", "movprod", "movmax", "movmin", "movmedian", "movvar", "movstd",
+           "maxk", "mink"))
+# (lib/_matlab_ode.py, odeset, odeget, ode45, ode23 and deval: lazy, its own chunk matlab-ode (web/lib-chunks.mts))
+_lazy_family("_matlab_ode", ("deval", "ode23", "ode45", "odeget", "odeset"))
+# (lib/_matlab_funfun.py, the function functions, optimization options and solvers: lazy, its own chunk
+# matlab-funfun (web/lib-chunks.mts), imported by the first call of one of its built-ins)
+_lazy_family("_matlab_funfun", ("fminbnd", "fminsearch", "fzero", "integral", "integral2", "integral3", "lsqnonneg", "optimget",
+           "optimset", "quad", "quadgk"))
+# (lib/_matlab_eigs.py, eigs: lazy, its own chunk matlab-eigs (web/lib-chunks.mts), imported by its first call)
+_lazy_family("_matlab_eigs", ("eigs",))
 import _matlab_special  # noqa: E402,F401  (special functions)
 import _matlab_more  # noqa: E402,F401  (split, replace, dec2bin and the others, sub2ind, ind2sub, mat2cell)

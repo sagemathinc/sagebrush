@@ -279,7 +279,7 @@ function boardAndRaw(posted: Posted): { d: BoardDoc | string; raw: unknown } {
  * objects, each with a name that says what it means (once), `about` a
  * string of at most 2000 characters if given, `next` the id of an item of
  * the question's page if given.  What `sagebrush board check` refuses,
- * refused here, never cleaned into something else (astra's CORR-F10-1). */
+ * refused here, never cleaned into something else (the correctness review's CORR-F10-1). */
 export function rawDecideProblem(decide: unknown, pageIds: Set<string>): string | null {
   if (!Array.isArray(decide)) return "its decide is not a list";
   if (decide.length > ASK_LIMITS.decide) return `more than ${ASK_LIMITS.decide} things to decide among`;

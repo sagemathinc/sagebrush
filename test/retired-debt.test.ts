@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { RetiredDebt, type Register } from "../src/runtime/retired-debt";
 
 // The retired instances' debt (src/runtime/retired-debt.ts, the engine's R_ret mechanism for the runtime's other
-// modules; the design note sklearn-trees r3 §6, LIMITS' L2): charged at retirement, at the memory's size then;
+// modules; the the decision-tree design note r3 §6, LIMITS' L2): charged at retirement, at the memory's size then;
 // removed only when BOTH the memory and its last buffer are reported collected; repeats and unknown ids are no-ops;
 // an inexact sum fails closed for good; without finalizers the debt only grows.
 function fake(): { reg: Register; ids: Map<object, number> } {

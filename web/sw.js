@@ -59,7 +59,11 @@ self.addEventListener("install", (ev) => {
 
 const scope = new URL(self.registration.scope);
 const shellPaths = new Set([...SHELL, ...LAZY].map((p) => new URL(p, scope).pathname));
-const wanted = new Map(Object.entries(DIGESTS).map(([p, d]) => [new URL(p, scope).pathname, d]));
+// (an entry without headers, every file but a page, is served with the default ones: its type by its extension, as
+// web/build.ts's MIME (the build asserts TYPES is that table), and cross-origin isolated, as web/_headers' /*)
+const TYPES = {"tzif":"application/octet-stream","bin":"application/octet-stream","html":"text/html; charset=utf-8","js":"text/javascript","json":"application/json","wasm":"application/wasm","css":"text/css","woff2":"font/woff2","png":"image/png","svg":"image/svg+xml","webmanifest":"application/manifest+json"};
+const headersOf = (p, d) => d.headers ?? { "Content-Type": TYPES[p.split(".").pop()], "Cross-Origin-Opener-Policy": "same-origin", "Cross-Origin-Embedder-Policy": "require-corp" };
+const wanted = new Map(Object.entries(DIGESTS).map(([p, d]) => [new URL(p, scope).pathname, { ...d, headers: headersOf(p, d) }]));
 const MiB = 1 << 20;
 // (timers are N * timeScale; the test build's hook alone may change it, or the estimate it reads)
 let timeScale = 1, estimateFn = () => navigator.storage?.estimate?.();
@@ -565,10 +569,11 @@ function offlineSerial(f) {
 // files checked in this worker's lifetime (in memory, never stored, §4)
 const offlineVerified = new Set();
 
-// the catalog, its caps checked again here (§3)
+// the catalog, its caps checked again here (§3; web/offline-inventory.mts OFFLINE_CAPS: 600 files, 72 MiB stored, 16 MiB an entry;
+// the 64 MiB above is the separate buffering budget, unchanged)
 const lazyKey = new Map(LAZY.map((p) => [new URL(p, scope).pathname, new URL(p, scope).href]));
 const lazyPaths = [...lazyKey.keys()];
-const catalogOk = lazyPaths.length <= 600 && lazyPaths.every((p) => wanted.get(p)?.size <= 16 * MiB) && lazyPaths.reduce((t, p) => t + wanted.get(p).size, 0) <= 64 * MiB;
+const catalogOk = lazyPaths.length <= 600 && lazyPaths.every((p) => wanted.get(p)?.size <= 16 * MiB) && lazyPaths.reduce((t, p) => t + wanted.get(p).size, 0) <= 72 * MiB;
 
 // the probe (§16): a cached same-origin body read with this script's own buffer, once, before any ingestion
 let probed;

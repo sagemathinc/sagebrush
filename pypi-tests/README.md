@@ -48,7 +48,11 @@ excludes exactly those names under both CPython and Sagebrush and refuses stale,
 duplicate, malformed or unexplained entries. Exclusions therefore do not count
 as parity results and cannot hide a Sagebrush-only failure.
 
-**One exception: mpmath.** Its suite (341 tests) already runs on every PR in
+**Two exceptions.** mpmath, below, and networkx.
+
+**networkx (temporary).** Its suite (292 files) is pytest classes, fixtures and `parametrize`, which this harness doesn't run yet. Until it does, networkx 3.6.1 is listed on `test/networkx_cases.py`: rows compared with CPython 3.14.10 and networkx 3.6.1 (`test/networkx.test.ts`, which re-checks the recording where `python3` has networkx 3.6.1). Issue #7228 extends the harness and adds networkx's suite with its `excluded.json`; this exception ends when it lands.
+
+**mpmath.** Its suite (341 tests) already runs on every PR in
 CI's numeric group, in parallel, through `bench/mpmath/compare.py`, which is its
 gate. Running it here as well, serially, would add 7+ minutes and no coverage.
 So `pypi-tests/mpmath/` is the pinned listing (SOURCE.json, expected.out and

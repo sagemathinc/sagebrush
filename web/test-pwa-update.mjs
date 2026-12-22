@@ -397,7 +397,7 @@ try {
   const last = "[...document.querySelectorAll('.cell')].filter(c => c.querySelector('textarea').value.trim()).at(-1)";
   const runCode = cellRunner({
     start: (code) => ev(`(() => { const cs = [...document.querySelectorAll('.cell')]; let c = cs.at(-1); if (c.querySelector('textarea').value.trim()) { document.querySelector('#add').click(); c = [...document.querySelectorAll('.cell')].at(-1); } const ta = c.querySelector('textarea'); ta.value = ${JSON.stringify(code)}; ta.dispatchEvent(new Event('input', {bubbles: true})); c.querySelector('[data-a=run]').click(); })()`),
-    finished: () => until(`(() => /\\[\\d+\\]/.test(${last}.querySelector('.n').textContent))()`, 90000),
+    finished: () => until(`(() => ${last}.querySelector('.time').textContent.endsWith(' ms'))()`, 90000),
     output: () => ev(`${last}.querySelector('.out').textContent`),
     diagnose,
     fail: (why) => ok(false, why),

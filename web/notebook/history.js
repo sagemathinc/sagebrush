@@ -187,12 +187,24 @@ export class NotebookHistory extends PatchHistory {
   }
   /** The head as a document (no outputs): the base of a catch-up of the history to a document that is newer. */
   docOfHead() { const c = this.committed(); return c && (c.get({ type: "settings" }).length || c.get({ type: "cell" }).length) ? fromRecords(c) : NO_VERSIONS; }
+  // Count replacements once per changed span, using the same diff and
+  // textarea offsets as mergeTextAt. No changed text leaves the history.
+  changedChars(from, to) {
+    if (!from || !to) return from.length + to.length;
+    let n = 0, added = 0, removed = 0;
+    for (const [op, text] of diffMain(from, to)) {
+      if (op === 0) { n += Math.max(added, removed); added = removed = 0; }
+      else if (op > 0) added += text.length;
+      else removed += text.length;
+    }
+    return n + Math.max(added, removed);
+  }
   /** Add journal records (one patch, which is not a version). */
-  journal(records) {
+  journal(records, meta) {
     if (!this.session || !records.length) return null;
     let next = this.committed();
     for (const r of records) next = next.set(r);
-    return this.commit(next, { journal: true });
+    return this.commit(next, { ...meta, journal: true });
   }
   /** The document at a version. */
   docAt(time) { return fromRecords(this.valueAt(time)); }

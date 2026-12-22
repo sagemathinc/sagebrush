@@ -1,5 +1,5 @@
-# Builtins' argument checks as CPython 3.14's: @sagebrush-astra3's sweep
-# (/scratch/sagebrush-reviews/sweeps/python-wrong-answers-astra3.md,
+# Builtins' argument checks as CPython 3.14's: the correctness review's sweep
+# (a review evidence folder,
 # A01-A14) and the inputs around each; compared with CPython by
 # test/builtin-args.test.ts
 
@@ -160,7 +160,7 @@ t("A14 '%c' str", lambda: ("%c" % "a", "%c" % "ab"))
 t("A14 b'%c'", lambda: (b"%c" % 65, b"%c" % 256, b"%c" % -1, b"%c" % b"a"))
 
 
-# @sagebrush-astra's review probe of 3c703280 (CORR-3C7-1..5)
+# the correctness review's review probe of 3c703280 (CORR-3C7-1..5)
 def show(label, f):
     try: print(label, repr(f()))
     except Exception as e: print(label, type(e).__name__, str(e))
@@ -226,7 +226,7 @@ for spec in ('0<10', '0^10', '#', '+12', 'z', 'z.2f'):
     show('format complex '+spec,lambda spec=spec:format(complex(-0.0,1.25),spec))
 
 
-# (daybreak2's HARD-3C7-1: Py_ssize_t and C int arguments within their
+# (the hardening review's HARD-3C7-1: Py_ssize_t and C int arguments within their
 # bounds, CPython's OverflowError past them, promptly; a width past what can
 # be allocated a MemoryError (bytes: "byte string is too large" at the
 # Py_ssize_t limit), never a host error or a hang)
@@ -251,7 +251,7 @@ for s in ("x", b"x", bytearray(b"x")):
         t("HARD %s.split(%d)" % (n, v), lambda s=s, v=v: s.split(None, v))
         t("HARD %s.rsplit(%d)" % (n, v), lambda s=s, v=v: s.rsplit(None, v))
         t("HARD %s.replace(%d)" % (n, v), lambda s=s, v=v: s.replace(s[:1], s[:1], v))
-# (daybreak2's LIMIT-3C7-2: a very long fill refused without walking it)
+# (the hardening review's LIMIT-3C7-2: a very long fill refused without walking it)
 t("LIMIT long fill", lambda: "x".ljust(5, "ab" * 10**6))
 t("LIMIT long fill str", lambda: "x".center(1, "\U0001f600" * 10**6))
 t("LIMIT one astral fill", lambda: "x".center(3, "\U0001f600"))

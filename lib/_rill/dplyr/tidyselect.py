@@ -161,6 +161,10 @@ def positions(sess, e, names):
         v = sess.evaluate(e.args[0][1])
         if not (isinstance(v, RVector) and v.type == "character"):
             raise NotSupported("%s() of something other than strings" % name)
+        if v.attrs and v.attrs.get("names") is not None:
+            # (its names rename the columns in select() and are an error where renaming isn't allowed (drop_na());
+            # neither is done here yet: refused rather than the names dropped)
+            raise NotSupported("%s() of a named vector" % name)
         out = []
         for s in v.data:
             if s in names:

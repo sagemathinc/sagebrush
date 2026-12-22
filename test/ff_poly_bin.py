@@ -119,4 +119,22 @@ assert refused(b"SBW1ok" + (9).to_bytes(4, "little"))
 er = b"SBW1er" + (6).to_bytes(2, "little") + (0).to_bytes(8, "little") + (3).to_bytes(2, "little") + b"abc"
 assert not refused(er)
 assert refused(er[:-1]) and refused(er + b"x")
+# the request header cache: a rejected request of another argument count
+# (an op takes p and two polynomials) leaves the cache right for every
+# later call, whatever its field and count; (p, count) pairs once collided
+# in its key
+# (from an empty cache, so the earlier cases' entries don't hide a collision)
+FF._SBW1_HEAD.clear()
+R2, R3 = PolynomialRing(GF(2), "x"), PolynomialRing(GF(3), "x")
+for n in (1, 3, 10, 17):
+    try:
+        FF._engine_bin("nmod_poly_mul", 2, *([R2(1)] * n))
+    except ValueError:
+        pass
+b3 = R3([1] + [0] * 14 + [1])
+assert b3 * b3 == R3([1] + [0] * 14 + [2] + [0] * 14 + [1]), b3 * b3
+b2 = R2([1] * 20)
+assert b2 * b2 == R2([1 if i % 2 == 0 else 0 for i in range(39)]), b2 * b2
+checked += 1
+
 print("ok ff_poly_bin: %d cases" % checked)

@@ -34,7 +34,6 @@ import { PixelBudget } from "../image-size";
 
 declare const __SB_PRELOAD__: PreloadTable;
 declare const __SB_LATEX__: boolean;
-declare const __SB_LATEX_HOSTS__: string[];
 
 // (a file is checked by one hash: a share's SHA-256, or a GitHub listing's git blob id, web/gh/source.ts)
 interface File { path: string; sha256?: string; gitSha1?: string; size: number }
@@ -99,7 +98,7 @@ const hex = (b: ArrayBuffer) => [...new Uint8Array(b)].map((x) => x.toString(16)
 //  unread)
 const INPUT_READ_MAX = 4 * 2 ** 20;
 const NOTEBOOK = /\.(ipynb|py|sage)$/i;
-const TALKS = __SB_LATEX__ && __SB_LATEX_HOSTS__.includes(location.hostname);
+const TALKS = __SB_LATEX__;
 const isTalk = (path: string) => TALKS && /\.tex$/i.test(path);
 const openable = (path: string) => NOTEBOOK.test(path) || isTalk(path);
 // (where each reader's copies are: collection id and file path -> the copy's path in the reader's files)

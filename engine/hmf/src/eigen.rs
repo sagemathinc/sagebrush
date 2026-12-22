@@ -156,7 +156,7 @@ pub(crate) fn orbit_eigenspace_core<K: std::hash::Hash + Eq + Clone>(t: &[Vec<i6
             // (the cache's lock is never held while computing: the
             // characteristic polynomial polls Stop, and an interrupt
             // unwinding through a held lock poisoned it, so every later use
-            // of this cache panicked; astra2's report.  An entry is inserted
+            // of this cache panicked; the correctness review's report.  An entry is inserted
             // only once complete, so a lock poisoned elsewhere still guards
             // whole entries, and is taken over)
             let lock = || cache.lock().unwrap_or_else(|e| e.into_inner());
