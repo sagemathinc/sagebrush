@@ -139,6 +139,19 @@ try {
       `another account's versions: written under no account, still here, sign-out refused; the confirmed discard goes on, writing them nowhere (${r.status})`);
   }
   {
+    // (bob opens the very notebook ann's versions are of: #22721)
+    await fresh();
+    const v = await earlier(), a = await at(N, { account: "bob" });
+    const shown = await a.ev("T.versions()"), own = await a.ev(`(async () => { T.edit("y = 1"); await T.main.recorder.seal(); return T.versions(); })()`);
+    const r = await a.ev("T.signOut()"), saved = await a.ev("T.saved()"), left = await a.ev("T.rows(true)");
+    await a.gone(); open.splice(open.indexOf(a), 1);
+    const b = await at(M), r2 = await b.ev("T.signOut()"), all = await b.ev("T.saved()");
+    ok(!shown.some((t) => v.includes(t)) && same(times(saved, N), own) && saved[N].every((e) => e.by === "bob") && /of "n\.ipynb" \(kept by another account\)/.test(r.status) &&
+      Object.entries(left).some(([id, n]) => /^cocalc\/[^/]*\/ann:/.test(id) && n >= v.length) &&
+      r2.out && same(all[N].filter((e) => e.by === "ann").map((e) => e.time), v) && same(all[N].filter((e) => e.by === "bob").map((e) => e.time), own),
+      `another account opening the same notebook: neither shown nor saved as its own, sign-out refused; ann's saved by ann (${JSON.stringify([v, own, all[N], r.status, r2.status])})`);
+  }
+  {
     const [a] = await fresh(N);
     const rows = "(async () => { await T.kept(); return T.rows(); })()";
     await a.ev(`T.edit("x = 1")`);

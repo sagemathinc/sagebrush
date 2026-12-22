@@ -16,7 +16,7 @@
 // notebook's applyRemote, through subscribe(), which keeps carets and a running cell's output); otherwise the state
 // becomes "diskChanged" and the page asks (S3).  A version is compared only for equality: size, mtime and inode.
 import { fromFile, toIpynb } from "../notebook/ipynb.js";
-import { accountOf, HistoryRecorder, historyUnsaved, saving } from "./history-recorder.js";
+import { accountOf, historyId, HistoryRecorder, historyUnsaved, saving } from "./history-recorder.js";
 import { InputJournal } from "./input-journal.js";
 import { placeholderShape, RECOVERY_KEEP_MS } from "./drafts.js";
 
@@ -153,6 +153,8 @@ export class CocalcProjectStore {
     this.recorder = null;
     this.historyStatus?.(false);
   }
+  /** The notebook's id in this browser's history; undefined: the page's own, for a view. */
+  get historyId() { return this.writes ? historyId(this.session, this.path) : undefined; }
   /** Whose a version made now is until it is in the project (web/notebook/stores.js UNSAVED); null: one never saved
    *  there, a read-only view's or the placeholder's. */
   historyOwner() {

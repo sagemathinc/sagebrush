@@ -79,14 +79,20 @@ const whyLeft = ({ store, notice, trying, session }) => (session.caps?.write ===
 // ends. running: the recorders retiring now (each at most its two limits), with their ends. left: by folder, the
 // versions a retirement ended without saving, as data with no recorder, and the store only weakly, until they are saved.
 const sessions = new WeakMap();
+// A project notebook's id in this browser's history: its project's and account's own while it may be saved there, so no
+// account's versions are shown or saved as another's (#22721). A view's, never saved, is `VIEW` and the path.
+const VIEW = "cocalc:";
+export const historyId = ({ projectId, account }, path) => `cocalc/${projectId}/${account?.account_id ?? ""}:${path}`;
+// (the path of either id, null for any other document's)
+const pathIn = (id) => /^cocalc(?::|\/[^/:]*\/[^/:]*:)([^]*)$/.exec(id)?.[1] ?? null;
 function keptOf(session) {
   if (sessions.has(session)) return sessions.get(session);
   const kept = { running: new Map(), left: new Map() };
   sessions.set(session, kept);
   // (TimeTravel cleared on purpose: what is still held of it here is never saved after all)
   onHistoryCleared((id) => {
-    for (const [queue, o] of kept.left) if (id === ID + o.path) kept.left.delete(queue);
-    for (const r of [kept.held, ...kept.running.keys()]) if (id === ID + r?.path) r.finalPatches = [];
+    for (const [queue, o] of kept.left) if (id === (o.id ?? historyId(session, o.path))) kept.left.delete(queue);
+    for (const r of [kept.held, ...kept.running.keys()]) if (r && id === historyId(session, r.path)) r.finalPatches = [];
   });
   return kept;
 }
@@ -119,11 +125,7 @@ function unsavedIn({ running, left }) {
   for (const r of running.keys()) if (r.fresh().length) found.set(r.queue, { path: r.path, why: "still being saved" });
   return [...found.values()];
 }
-// (a project notebook's id in this browser's history, before its path)
-const ID = "cocalc:";
-const dropForeign = ({ left }) => {
-  for (const [queue, o] of left) if (o.foreign) { if (o.prev) left.set(queue, o.prev); else left.delete(queue); }
-};
+const dropForeign = ({ left }) => { for (const [key, o] of left) if (o.foreign) left.delete(key); };
 // What this browser has of the project's notebooks and no recorder does (`local`, web/notebook/stores.js
 // readUnsavedHistories: left before their history opened, or by an earlier page): each is left as a retirement's would
 // be, for the same retry (#22262). Another account's or project's is never written: only refused.
@@ -134,15 +136,18 @@ async function leaveLocal(kept, session, store, files, local) {
   const all = await Promise.race([local(), late]).finally(() => env.clearTimeout(timer));
   dropForeign(kept);
   for (const { id, marks, envs } of all) {
-    const path = id.slice(ID.length), queue = folderQueue(files, path);
+    const path = pathIn(id);
+    if (path === null) continue;
+    const queue = folderQueue(files, path);
     // (the open notebook's recorder has its own)
-    if (!id.startsWith(ID) || (store?.recorder && store.path === path) || marks.every((m) => queue.ids.has(m.time))) continue;
-    const prev = left.get(queue);
+    if ((store?.recorder && id === historyId(session, store.path)) || marks.every((m) => queue.ids.has(m.time))) continue;
     const foreign = !account || marks.some(({ owner }) => owner?.project !== session.projectId || owner.account !== account);
+    // (beside this account's own of the same folder, never with them)
+    const key = foreign ? { ids: queue.ids } : queue;
     // (every version, not only those marked: they build on each other, and the retry skips what the project has)
-    const o = { files, path, env, foreign, prev, why: foreign ? "kept by another account" : undefined,
-      envs: new Map([...envs.map((e) => [e.time, e]), ...(prev?.envs ?? [])]) };
-    left.set(queue, o);
+    const o = { files, path, env, id, foreign, why: foreign ? "kept by another account" : undefined,
+      envs: new Map([...envs.map((e) => [e.time, e]), ...(left.get(key)?.envs ?? [])]) };
+    left.set(key, o);
     if (!foreign) found.push(o);
   }
   // (a file that is gone is written nothing, as when it was open; nor one that can't be looked at now)

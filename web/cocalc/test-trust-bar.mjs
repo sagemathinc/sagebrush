@@ -1308,7 +1308,7 @@ for (const at of ["the history's seal", "the last check"]) {
 // What this browser has of notebooks no recorder was ever made for (#22262): left before their history opened, or by an
 // earlier page. `t.local` is the marked versions as web/notebook/stores.js reads them (the real store: the suite
 // test-signout-tabs-browser.mjs).
-const localOf = (t, path, ids, { owner = {}, marked = ids } = {}) => ({ id: "cocalc:" + path, envs: ids.map((time, i) => ({ time, wall: i + 1 })),
+const localOf = (t, path, ids, { owner = {}, marked = ids } = {}) => ({ id: `cocalc/${owner.project ?? t.f.session.projectId}/${"account" in owner ? owner.account ?? "" : t.f.session.account.account_id}:${path}`, envs: ids.map((time, i) => ({ time, wall: i + 1 })),
   marks: marked.map((time) => ({ time, owner: { project: t.f.session.projectId, account: t.f.session.account.account_id, ...owner } })) });
 const localCase = async (opts, ...left) => {
   const t = leftCase(opts);
@@ -1455,6 +1455,18 @@ for (const full of [false, true]) {
   t.f.session.account = { account_id: null, name: null };
   await t.signOut().done;
   ok(t.refused(' of "a.ipynb" (kept by another account)') && !t.begun.includes("a"), "no account known, for the versions or here: never taken as the same");
+}
+{
+  // (the open notebook's, another account's: its own recorder saves this account's alone)
+  const t = await localCase({}, ["open.ipynb", ["x"], { owner: { account: "someone-else" } }]);
+  await t.signOut().done;
+  ok(t.refused(' of "open.ipynb" (kept by another account)') && t.saved() === "o" && !t.begun.some((b) => b.includes("x")), "another account's versions of the open notebook: never written, refused");
+}
+{
+  // (this account's and another's of one notebook: each by itself)
+  const t = await localCase({}, ["a.ipynb", ["x"], { owner: { account: "someone-else" } }], ["a.ipynb", ["a"]], ["a.ipynb", ["y"], { owner: { project: "another" } }]);
+  await t.signOut().done;
+  ok(t.refused(' of "a.ipynb" (kept by another account) and 1 more notebook') && t.saved() === "a,o", "one notebook's versions by two accounts: this account's saved, the others refused");
 }
 {
   let looked = 0;

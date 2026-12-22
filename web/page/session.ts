@@ -43,7 +43,7 @@ export function pageSession(p: PageContext) {
     let NotebookHistory: any;
     try { ({ NotebookHistory, textHash: p.textHashFn } = await p.loadHistory()); } catch (e) { return console.warn("history:", e); }
     if (p.current.id !== id) return;
-    const h = new NotebookHistory(new p.IdbPatchStore(hdb, id, { owner: () => store?.historyOwner?.() ?? null }));
+    const h = new NotebookHistory(new p.IdbPatchStore(hdb, store?.historyId ?? id, { owner: () => store?.historyOwner?.() ?? null }));
     await h.init();
     if (p.current.id !== id) return h.close(); // another notebook opened meanwhile
     p.nbHistory = h;

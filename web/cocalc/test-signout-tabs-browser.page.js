@@ -111,12 +111,13 @@ Object.assign(T, {
     for (const v of Object.values(out)) v.sort((a, b) => (a.time < b.time ? -1 : 1));
     return out;
   },
-  /** The rows of this browser's history: [nb, how many], none if it is deleted. */
-  async rows() {
+  /** The rows of this browser's history: [nb, how many], none if it is deleted; a project's and account's own id read as
+   *  a view's unless `whole`. */
+  async rows(whole = false) {
     if (!(await indexedDB.databases()).some((d) => d.name === "sagebrush-history")) return null;
     const db = await openHistoryDb(), keys = await req(db.transaction("history").objectStore("history").getAllKeys()), out = {};
     db.close();
-    for (const [nb] of keys) out[nb] = (out[nb] ?? 0) + 1;
+    for (const [key] of keys) { const nb = whole ? key : key.replace(/cocalc\/[^/]*\/[^/]*:/, "cocalc:"); out[nb] = (out[nb] ?? 0) + 1; }
     return out;
   },
   async clear() { await p.nbHistory.clear(doc); },
