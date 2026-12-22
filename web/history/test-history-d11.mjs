@@ -1,6 +1,6 @@
 // ci: web-runner order=260 runner=bun chrome
 // A confirmed large move's publication tokens (Stage A layer 1; design stage-a-l1 r2.2 addenda A1 + A1.1; the
-// grader's rows A1-T1..T13) in headless Chromium, with real IndexedDB: this build's workspace and its mutants, each made
+// the test review's rows A1-T1..T13) in headless Chromium, with real IndexedDB: this build's workspace and its mutants, each made
 // here by exact patches of a copy of web/, each of which must FAIL the rows that guard against it:
 //   noA1        no publication tokens (L1 without A1)                       -> T1, T2
 //   sepTx       the publication's tokens in a later, separate transaction   -> T2 (closed connection tolerated: the mutant's own noise isn't a page error)
@@ -26,7 +26,9 @@ const build = async (entry, naming) => {
 };
 // (what the copy of web/ takes: not node_modules, and no dot-named entry but the tracked .gitignore files, so a
 // suite's in-tree temp dir (scripts/test-temp-dirs.mjs's allowances, all dot-named), made or removed meanwhile, isn't copied)
-const copyable = (p) => !/node_modules/.test(p) && !/^\.(?!gitignore$)/.test(basename(p));
+// (not another test's scratch files: web/workspace/test-run-verbs-page.mjs and test-latex-build-page.mjs write
+// web/dist/__test-*-<pid>.js and delete them while this copy runs in parallel, and cpSync then fails with ENOENT)
+const copyable = (p) => !/node_modules/.test(p) && !/^\.(?!gitignore$)/.test(basename(p)) && !/^__test-/.test(basename(p));
 // (each mutant: exact patches of one or more files of a copy of web/, each applying exactly once, else the run fails)
 const PUB = "      if (await historyActive(tx0)) {\n";
 const MUTANTS = {

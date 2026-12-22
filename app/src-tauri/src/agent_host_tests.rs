@@ -653,7 +653,7 @@ fn the_bundle_bundle_mjs_built_passes() {
     assert_eq!(nodes.len(), 1, "one Node in binaries/: {nodes:?}");
     let v = verify_bundle(dir, &nodes[0], sha, NodeCheck::Bytes).unwrap();
     assert_eq!(v.claude_code, None, "no Claude Code in this build");
-    assert_eq!(v.node, "24.21.0");
+    assert_eq!(v.node, "24.22.3");
     // (and one byte of a real module changed is refused)
     let f = dir.join("agent/package/lib/fleet/bytes.mjs");
     let f = if f.exists() { f } else { dir.join("agent/package/bin/sagebrush-agent.mjs") };

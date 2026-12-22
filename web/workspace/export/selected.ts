@@ -3,7 +3,7 @@
 // is (zip.ts hand).  The page gives the members already named and frozen, each with a read of its own: nothing here
 // lists the workspace or decides what goes in.
 //
-// Every name is checked first, all of them, before any body is read (astra's DEP2B-ZIPNAME-1, the rules of
+// Every name is checked first, all of them, before any body is read (the correctness review's DEP2B-ZIPNAME-1, the rules of
 // EXPORT-ZIPNAME-1, names.ts): one unsafe or repeated name refuses the download, never renamed.  The caps hold on the
 // actual bytes as they are read and written (a file, the total, the Blob's bound), not only on the sizes listed.
 import { BlobSink, ExportStopped, hand, Spool, ZipWriter } from "./zip";

@@ -1,0 +1,17 @@
+\begin{thebibliography}{1}
+
+\bibitem{c1}
+Jane Doe.
+\newblock Child.
+\newblock In {\em Collected Work\/} \cite{p}.
+
+\bibitem{c2}
+Jane Doe.
+\newblock Child two.
+\newblock In Label \cite{p}.
+
+\bibitem{p}
+Jane Doe, editor.
+\newblock {\em Collected Work}, 2001.
+
+\end{thebibliography}

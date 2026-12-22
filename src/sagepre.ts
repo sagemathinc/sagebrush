@@ -6,11 +6,66 @@
 //
 //   [a..b], [a,b..c], (a..b)   ellipsis_range(a,Ellipsis,b), ellipsis_iter(...)
 //   100r, 1.5r                 raw Python literals: 100, 1.5
+//   2j, 1e-400j                ComplexNumber(0, '2'), ComplexNumber(0, '1e-400')
+//   2jr, 2rj                   a raw Python complex literal: 2j
 //   1.5, 2e3                   RealNumber('1.5'), RealNumber('2e3')
 //   12.factor()                (12).factor()
 //   R.0                        R.gen(0)
 //   R.<x,y> = ...              R = ...; (x, y,) = R._first_ngens(2)
 //   f(x, y) = expr             __tmp__=var("x,y"); f = symbolic_expression(expr).function(x,y)
+
+/** The end of the comment or string literal that starts at code[i] (a # or a quote).
+ *
+ *  field: code[i] is in an f-string's replacement field, where a comment also ends at a bare carriage return, and an
+ *  f-string's own fields are skipped whole, so a quote they reuse (PEP 701) does not end it: f"{ ":" }" in a field. */
+function literalEnd(code: string, i: number, field = false): number {
+  const n = code.length, c = code[i];
+  if (c === "#") {
+    const m = (field ? /[\r\n]/g : /\n/g);
+    m.lastIndex = i;
+    const e = m.exec(code);
+    return e ? e.index : n;
+  }
+  const triple = code.startsWith(c.repeat(3), i);
+  const q = triple ? c.repeat(3) : c;
+  let k = i;
+  while (k && /[A-Za-z]/.test(code[k - 1])) k--;
+  const fstr = field && ["f", "rf", "fr"].includes(code.slice(k, i).toLowerCase());
+  let j = i + q.length;
+  while (j < n) {
+    if (code[j] === "\\") { j += 2; continue; } // r"\"" is still a quote inside, raw or not
+    if (code.startsWith(q, j)) return j + q.length;
+    if (!triple && code[j] === "\n") break; // unterminated: leave it to the parser
+    if (fstr && code[j] === "{") {
+      j = code[j + 1] === "{" ? j + 2 : fieldEnd(code, j);
+      continue;
+    }
+    j++;
+  }
+  return j;
+}
+
+/** The end of the f-string replacement field that starts at code[j] (a {), with the fields nested in its spec. */
+function fieldEnd(code: string, j: number): number {
+  const n = code.length;
+  let depth = 0;
+  for (j++; j < n; j++) {
+    const d = code[j];
+    if (d === "#" || d === "'" || d === '"') { j = literalEnd(code, j, true) - 1; continue; }
+    if ("([{".includes(d)) depth++;
+    else if (")]}".includes(d)) {
+      if (!depth) break;
+      depth--;
+    } else if (!depth && (d === ":" || (d === "!" && code[j + 1] !== "="))) break;
+  }
+  // (its conversion and format spec: a { starts a nested field, a } ends this one)
+  while (j < n) {
+    if (code[j] === "{") { j = fieldEnd(code, j); continue; }
+    if (code[j] === "}") return j + 1;
+    j++;
+  }
+  return n;
+}
 
 /** Replace string literals and comments by placeholders \0N\0; returns the
  *  code and the literals (restored by `restore`). */
@@ -21,28 +76,9 @@ export function stripLiterals(code: string): [string, string[]] {
   const n = code.length;
   while (i < n) {
     const c = code[i];
-    if (c === "#") {
-      const j = code.indexOf("\n", i);
-      const e = j < 0 ? n : j;
-      lits.push(code.slice(i, e));
-      out += `\0${lits.length - 1}\0`;
-      i = e;
-      continue;
-    }
-    if (c === "'" || c === '"') {
+    if (c === "#" || c === "'" || c === '"') {
       // a string prefix (r, b, f, u, rb, ...) stays in the code
-      const triple = code.startsWith(c.repeat(3), i);
-      const q = triple ? c.repeat(3) : c;
-      let raw = false;
-      for (let k = out.length - 1; k >= 0 && /[rRbBuUfF]/.test(out[k]); k--) if (/[rR]/.test(out[k])) raw = true;
-      let j = i + q.length;
-      while (j < n) {
-        if (!raw && code[j] === "\\") { j += 2; continue; }
-        if (raw && code[j] === "\\") { j += 2; continue; } // r"\"" is still a quote inside
-        if (code.startsWith(q, j)) { j += q.length; break; }
-        if (!triple && code[j] === "\n") break; // unterminated: leave it to the parser
-        j++;
-      }
+      const j = literalEnd(code, i);
       lits.push(code.slice(i, j));
       out += `\0${lits.length - 1}\0`;
       i = j;
@@ -56,30 +92,51 @@ export function stripLiterals(code: string): [string, string[]] {
 
 export const restore = (code: string, lits: string[]) => code.replace(/\0(\d+)\0/g, (_, k) => lits[+k]);
 
+// (a backslash and the \\ or \N{...} name after it, in an f-string that isn't raw: \N{EM DASH} is text, not a field)
+const FSTRING_ESCAPE = /\\(?:\\|N\{[^{}]*\})/y;
+
 /** An f-string's replacement fields, preparsed (not their format specs). */
-function preparseFString(lit: string, f: (code: string) => string): string {
-  let out = "", i = 0;
+function preparseFString(lit: string, raw: boolean, f: (code: string) => string): string {
+  // (fields: how many replacement fields are open past their expression, in a conversion or format spec, where a {
+  // always starts a nested field and a } ends the field: {{ and }} are escapes only in the literal text, so
+  // f'{x:{{8}.pop()}}' has the nested field {{8}.pop()})
+  let out = "", i = 0, fields = 0;
   while (i < lit.length) {
     const c = lit[i];
-    if ((c === "{" || c === "}") && lit[i + 1] === c) {
+    if (c === "\\" && !raw) {
+      FSTRING_ESCAPE.lastIndex = i;
+      const esc = FSTRING_ESCAPE.exec(lit);
+      if (esc) {
+        out += esc[0];
+        i += esc[0].length;
+        continue;
+      }
+    }
+    if ((c === "{" || c === "}") && lit[i + 1] === c && !fields) {
       out += c + c;
       i += 2;
       continue;
     }
+    if (c === "}" && fields) fields--;
     if (c !== "{") {
       out += c;
       i++;
       continue;
     }
-    // the expression runs to a top-level !, : or }
+    fields++;
+    // the expression runs to a top-level !, : or }; a string or comment in it is skipped whole (its :, ! or brackets
+    // are not the field's)
     let depth = 0, j = i + 1;
     for (; j < lit.length; j++) {
       const d = lit[j];
+      if (d === "#" || d === "'" || d === '"') { j = literalEnd(lit, j, true) - 1; continue; }
       if ("([{".includes(d)) depth++;
       else if (")]".includes(d)) depth--;
       else if (d === "}" && depth === 0) break;
       else if (d === "}") depth--;
-      else if ((d === ":" || d === "!") && depth === 0 && lit[j + 1] !== "=") break;
+      // (a top-level : always starts the format spec, f'{x:=>8}': a walrus in a field is parenthesised)
+      else if (d === ":" && depth === 0) break;
+      else if (d === "!" && depth === 0 && lit[j + 1] !== "=") break;
     }
     out += "{" + f(lit.slice(i + 1, j));
     i = j;
@@ -213,17 +270,23 @@ export function parseEllipsis(code: string): string {
 
 // A number not preceded by an identifier character (of any script: xʹ2 is a
 // name) or a dot.
-const NUM = /(?<![\p{L}\p{N}\p{Mn}_.\0])((?:\d[\d_]*\.(?:\d[\d_]*)?|\.\d[\d_]*|\d[\d_]*)(?:[eE][+-]?\d[\d_]*)?)([rRjJ]?)(?![\p{L}\p{N}_])/gu;
+const NUM = /(?<![\p{L}\p{N}\p{Mn}_.\0])((?:\d[\d_]*\.(?:\d[\d_]*)?|\.\d[\d_]*|\d[\d_]*)(?:[eE][+-]?\d[\d_]*)?)([jJ][rR]|[rR][jJ]|[rRjJ]|)(?![\p{L}\p{N}_])/gu;
 
 /** Numeric literals: raw suffixes, reals as RealNumber, 12.factor(). */
 export function preparseNumbers(code: string): string {
-  // 12.factor() -> (12).factor(), but not 1.e5 or 1.5
-  code = code.replace(/(?<![\p{L}\p{N}\p{Mn}_.\0])(\d[\d_]*)\.(?=[A-Za-z_])(?![eE][+-]?\d)/gu, "($1).");
+  // 12.factor() -> (12).factor(), but not 1.e5, 1.5 or 3.j
+  code = code.replace(/(?<![\p{L}\p{N}\p{Mn}_.\0])(\d[\d_]*)\.(?=[A-Za-z_])(?![eE][+-]?\d)(?![jJ][rR]?(?![\p{L}\p{N}_]))/gu, "($1).");
   return code.replace(NUM, (all, num: string, suffix: string) => {
     if (suffix === "r" || suffix === "R") return num; // a raw Python literal
-    if (suffix) return all; // complex: Python's
+    if (suffix.length === 2) return num + "j"; // 2jr: a raw Python complex
+    // (an imaginary literal is Sage's, as its preparser makes it: not a Python complex, which rounds 1e-400j to 0 and
+    // 1e400j to infj before Sage sees it)
+    // (one whose underscores Python refuses, 1__2j or 1_j, stays: its SyntaxError, as Sage's)
+    if (suffix) return /__|^_|_$|_(?!\d)|(?<!\d)_/.test(num) ? all : `ComplexNumber(0, '${num}')`;
     if (/^0[xXoObB]/.test(num)) return all;
-    if (/[.eE]/.test(num)) return `RealNumber('${num.replace(/_/g, "")}')`;
+    // (a real keeps its underscores, as Sage writes it: f"{1_000.5=}" shows RealNumber('1_000.5'); one whose
+    // underscores Python refuses, 1__0.5, stays, for its SyntaxError)
+    if (/[.eE]/.test(num)) return /__|^_|_$|_(?!\d)|(?<!\d)_/.test(num) ? all : `RealNumber('${num}')`;
     return num;
   });
 }
@@ -231,29 +294,55 @@ export function preparseNumbers(code: string): string {
 // (names as Python allows them: letters of any script, e.g. the reactive
 // notebook's page-order scoping renames K to Kʹ2)
 const GENS = /^(\s*)([\p{L}_][\p{L}\p{N}_]*)\.<\s*([\p{L}_][\p{L}\p{N}_\s,]*)>\s*=\s*(.+?)\s*$/u;
-function generators(line: string): string {
-  const m = GENS.exec(line);
-  if (!m) {
-    // (a declaration after other statements on the line, as Sage allows:
-    // z = 1; R.<t> = PolynomialRing(QQ))
-    const cut = line.includes(".<") ? topLevelSemicolon(line) : -1;
-    return cut < 0 ? line : line.slice(0, cut + 1) + " " + generators(line.slice(cut + 1).trimStart());
-  }
+function generators(line: string, lits?: string[]): string {
+  // (a comment after the declaration stays after it: P.<t> = QQ[]  # c; it
+  // was part of the constructor, which then took no names)
+  const hash = commentStart(line, lits);
+  const code = hash < 0 ? line : line.slice(0, hash).trimEnd();
+  if (!code.includes(".<")) return line;
+  // (each statement of the line, as Sage: z = 1; P.<t> = QQ[]; S.<u> = QQ[])
+  const parts = statements(code);
+  const out = parts.map(generator);
+  return out.every((o, i) => o === parts[i]) ? line : out.join(";") + (hash < 0 ? "" : line.slice(hash));
+}
+
+function generator(stmt: string): string {
+  const m = GENS.exec(stmt);
+  if (!m) return stmt;
   const [, indent, name, gens, all] = m;
   const names = gens.split(",").map((g) => g.trim()).filter(Boolean);
   // (the generators' printed names are as written: the reactive notebook's
   // page-order scoping binds aʹ2 to a generator still called a)
-  const shown = (n: string) => n.replace(/\u02b9\d+$/, "");
+  const shown = (n: string) => n.replace(/ʹ\d+$/, "");
   const tuple = `(${names.map((n) => `'${shown(n)}'`).join(", ")},)`;
-  const cut = topLevelSemicolon(all);
-  // (and the following statements: R.<x> = QQ[]; S.<y> = QQ[])
-  const rest = cut < 0 ? "" : "; " + generators(all.slice(cut + 1).trimStart());
-  let rhs = (cut < 0 ? all : all.slice(0, cut)).trimEnd();
+  let rhs = all.trimEnd();
   if (rhs.endsWith("[[]]")) rhs = rhs.slice(0, -4) + `[[${names.map((n) => `'${shown(n)}'`).join(", ")}]]`;
   else if (rhs.endsWith("[]")) rhs = rhs.slice(0, -2) + `[${tuple}]`;
   else if (rhs.endsWith("()")) rhs = rhs.slice(0, -1) + `names=${tuple})`;
   else if (rhs.endsWith(")")) rhs = rhs.slice(0, -1) + `, names=${tuple})`;
-  return `${indent}${name} = ${rhs}; (${names.join(", ")},) = ${name}._first_ngens(${names.length})${rest}`;
+  return `${indent}${name} = ${rhs}; (${names.join(", ")},) = ${name}._first_ngens(${names.length})`;
+}
+
+/** A line's statements: split at each ';' outside brackets and strings (and
+ *  before a comment), in one pass; joined with ';' they are the line again. */
+function statements(s: string): string[] {
+  const out: string[] = [];
+  let depth = 0, quote = "", at = 0;
+  for (let i = 0; i < s.length; i++) {
+    const c = s[i];
+    if (quote) {
+      if (c === "\\") i++;
+      else if (c === quote) quote = "";
+    } else if (c === "'" || c === '"') quote = c;
+    else if (c === "(" || c === "[" || c === "{") depth++;
+    else if (c === ")" || c === "]" || c === "}") depth--;
+    else if (c === ";" && depth === 0) {
+      out.push(s.slice(at, i));
+      at = i + 1;
+    } else if (c === "#") break;
+  }
+  out.push(s.slice(at));
+  return out;
 }
 
 /** The index of a '#' starting a comment (outside strings), or -1; with
@@ -277,40 +366,25 @@ function commentStart(s: string, lits?: string[]): number {
   return -1;
 }
 
-/** The index of the first ';' outside brackets and strings, or -1. */
-function topLevelSemicolon(s: string): number {
-  let depth = 0;
-  let quote = "";
-  for (let i = 0; i < s.length; i++) {
-    const c = s[i];
-    if (quote) {
-      if (c === "\\") i++;
-      else if (c === quote) quote = "";
-    } else if (c === "'" || c === '"') quote = c;
-    else if (c === "(" || c === "[" || c === "{") depth++;
-    else if (c === ")" || c === "]" || c === "}") depth--;
-    else if (c === ";" && depth === 0) return i;
-    else if (c === "#") return -1;
-  }
-  return -1;
-}
-
 // f(x,y) = expr at the start of a statement (Sage's preparse_calculus).
 const CALC = /^(\s*)([\p{L}_][\p{L}\p{N}_]*)\s*\(([^()=]+)\)\s*=(?!=)\s*(.+)$/u;
 function calculus(line: string, lits?: string[]): string {
-  const m = CALC.exec(line);
-  if (!m) return line;
-  const [, indent, f, args, rhs] = m;
+  // (a comment after the definition stays after it: f(x) = x^2  # c)
+  const hash = commentStart(line, lits);
+  const code = hash < 0 ? line : line.slice(0, hash);
+  // (each statement of the line, as Sage: z = 1; f(t) = t^2; g(u) = u)
+  const parts = statements(code);
+  const out = parts.map(definition);
+  return out.every((o, i) => o === parts[i]) ? line : out.join(";") + (hash < 0 ? "" : "  " + line.slice(hash));
+}
+
+function definition(stmt: string): string {
+  const m = CALC.exec(stmt);
+  if (!m) return stmt;
+  const [, indent, f, args, expr] = m;
   const vars = args.split(",").map((v) => v.trim());
-  if (!vars.every((v) => /^[\p{L}_][\p{L}\p{N}_]*$/u.test(v))) return line;
-  // f(x) = x^2; f: the definition ends at a top-level ';' or a comment
-  const hash = commentStart(rhs, lits);
-  const body = hash < 0 ? rhs : rhs.slice(0, hash);
-  const comment = hash < 0 ? "" : "  " + rhs.slice(hash);
-  const semi = topLevelSemicolon(body);
-  const expr = semi < 0 ? body : body.slice(0, semi);
-  const rest = semi < 0 ? "" : body.slice(semi);
-  return `${indent}__tmp__=var("${vars.join(",")}"); ${f} = symbolic_expression(${expr.trim()}).function(${vars.join(",")})${rest}${comment}`;
+  if (!vars.every((v) => /^[\p{L}_][\p{L}\p{N}_]*$/u.test(v))) return stmt;
+  return `${indent}__tmp__=var("${vars.join(",")}"); ${f} = symbolic_expression(${expr.trim()}).function(${vars.join(",")})`;
 }
 
 function expression(code: string): string {
@@ -327,8 +401,32 @@ export function preparse(source: string): string {
   if (!/\.\.|\d|\.<|\)\s*=(?!=)/.test(source)) return source;
   const [code, lits] = stripLiterals(source);
   let L = expression(code);
-  L = L.split("\n").map((line) => calculus(generators(line), lits)).join("\n");
-  // f-strings: their fields are code (prefix letters stay before the placeholder)
-  return L.replace(/([rRbBuUfF]*)\0(\d+)\0/g, (_, prefix: string, k: string) =>
-    prefix + (/[fF]/.test(prefix) ? preparseFString(lits[+k], (c) => expression(stripLiterals(c)[0]) === c ? c : restore(expression(stripLiterals(c)[0]), stripLiterals(c)[1])) : lits[+k]));
+  L = L.split("\n").map((line) => calculus(generators(line, lits), lits)).join("\n");
+  return restoreLiterals(L, lits);
+}
+
+/** The literals put back. f-strings: their fields are code (prefix letters stay before the placeholder), and so
+ *  are the fields of an f-string in a field, f'{f"{1.5}"}', as Sage preparses them. quotes: in a field, the quotes
+ *  of the f-strings around it that end with one character (undefined: not in a field). */
+function restoreLiterals(code: string, lits: string[], quotes?: string): string {
+  return code.replace(/([rRbBuUfF]*)\0(\d+)\0/g, (_, prefix: string, k: string) => {
+    const lit = lits[+k];
+    if (!/[fF]/.test(prefix)) return prefix + lit;
+    // (the quotes its fields' strings can't use when it is in a field: its own, if one character, and those around it)
+    const inside = (quotes ?? "") + (lit.startsWith(lit[0].repeat(3)) ? "" : lit[0]);
+    return prefix + preparseFString(lit, /[rR]/.test(prefix), (c) => {
+      const [s, ls] = stripLiterals(c);
+      const e = expression(s);
+      return restoreLiterals(quotes === undefined ? e : requote(e, inside), ls, inside);
+    });
+  });
+}
+
+/** The strings the preparser added to a field, RealNumber('1.5'), in a quote none of the f-strings around it ends
+ *  with, as Sage writes them: the other quote, or str().join(map(chr, [49, 46, 53])) when both are taken. */
+function requote(code: string, quotes: string): string {
+  if (!quotes.includes("'")) return code;
+  if (!quotes.includes('"')) return code.replace(/'/g, '"');
+  return code.replace(/'([^']*)'/g, (_, t: string) =>
+    `str().join(map(chr, [${[...t].map((ch) => ch.codePointAt(0)).join(", ")}]))`);
 }

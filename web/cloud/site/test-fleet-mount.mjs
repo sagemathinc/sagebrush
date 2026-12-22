@@ -29,8 +29,8 @@ ok(idDecl && idDecl[2] === "", "PROD's FLEET_DB_ID is empty: nothing is bound in
 const setDecl = /const LEASE_KEY_SET: \{ dev: boolean; prod: boolean \} = \{ dev: (true|false), prod: (true|false) \};/.exec(cfg);
 ok(setDecl, "LEASE_KEY_SET is declared once, as a literal of two booleans");
 // (a deploy refuses a declared secret that has no value, auto-dev run 46485380320: the lease secrets are declared only
-//  once the lease-seed command has set them, in the commit after it; none has run yet)
-ok(setDecl && setDecl[1] === "false" && setDecl[2] === "false", "LEASE_KEY_SET is false in both modes: no lease secret is declared before it is set");
+//  once the lease-seed command has set them, in the commit after it; DEV's has run, PROD's hasn't)
+ok(setDecl && setDecl[1] === "true" && setDecl[2] === "false", "LEASE_KEY_SET: DEV's lease secrets are set and declared; PROD's are not");
 const fnText = /const fleetBindings = \(dev: boolean\) => \{\n([\s\S]*?)\n\};\n/.exec(cfg);
 ok(fnText, "fleetBindings is declared once");
 ok((cfg.match(/FLEET_DB:|FLEET_AUD:|LEASE_KEY_ID:|LEASE_KEY_SEED:/g) ?? []).length === 4, "the four fleet bindings appear only inside fleetBindings");

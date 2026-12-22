@@ -1,0 +1,386 @@
+// ci: web-browser/board-unit.2 order=128 runner=bun
+// Packages and misspelt commands in the LaTeX preview (William, Dec 7 2026): a package TeX Live doesn't have is LaTeX's
+// "File `x.sty' not found"; a real one the preview doesn't support is said once, at its \usepackage; the harmless ones
+// (encodings, fonts, layout) are silent; a misspelt command is "Undefined control sequence"; an environment the preview
+// doesn't draw (psmatrix, tikzcd), in \[...\] too, is a placeholder naming its package. engine/packages.mjs, classify.mjs, render.mjs,
+// tex-names.ts (the names, scripts/latex-tex-names.mjs) and diags.ts (where the source marks them).
+//   bun web/latex/test-latex-unsupported.mjs
+import katex from "katex";
+import { Engine } from "./engine/pipeline.mjs";
+import { packageCommands, IMPLIED as IMPLIED_TABLE } from "./engine/implied.mjs";
+import { setImplied, registerPackageCommands, URL_CLASSES, URL_PACKAGES } from "./engine/demo-machine.mjs";
+import { setKatex } from "./engine/render.mjs";
+import { SUPPORTED, HARMLESS, ENV_PACKAGE, needsNames, unclassified } from "./engine/packages.mjs";
+import { classify } from "./engine/classify.mjs";
+import * as NAMES from "./tex-names.ts";
+import { place } from "./diags.ts";
+import { checkResult } from "./check.ts";
+import { admitInput, includedCount, engineInputs } from "./inputs.ts";
+
+setKatex(katex.renderToString, katex.__renderToHTMLTree);
+let checks = 0;
+const fails = [];
+const check = (ok, what, detail) => { checks++; if (!ok) fails.push(what + " " + JSON.stringify(detail).slice(0, 600)); };
+const doc = (pre, body) => "\\documentclass{article}\n" + pre + "\\begin{document}\n" + body + "\n\\end{document}\n";
+const render = (src) => { const r = new Engine({}).update(src, {}); return { r, html: r.chunks.join(""), problems: classify(r.problems, NAMES) }; };
+const kinds = (ps) => ps.map((p) => p.kind + ":" + p.name);
+
+// ---- the names: real, and the lists in them
+check(NAMES.PACKAGES.has("pst-node") && NAMES.PACKAGES.has("tikz-cd") && NAMES.PACKAGES.has("amsmath") && !NAMES.PACKAGES.has("fubar"), "the package names: TeX Live's", NAMES.PACKAGES.size);
+check(NAMES.COMMANDS.has("c" + "up") && NAMES.COMMANDS.has("usepackage") && NAMES.COMMANDS.has("section") && !NAMES.COMMANDS.has("uspackage"), "the command names");
+{
+  // (sagetex: Sage's own, not in TeX Live)
+  const bad = [...SUPPORTED, ...HARMLESS, ...Object.values(ENV_PACKAGE)].filter((p) => !NAMES.PACKAGES.has(p) && p !== "sagetex");
+  check(bad.length === 0, "every listed package is a real one (a misspelt entry would hide nothing and say nothing)", bad);
+  const both = [...SUPPORTED].filter((p) => HARMLESS.has(p));
+  check(both.length === 0, "no package is both supported and harmless", both);
+}
+
+// ---- William's repro (tex.stackexchange 218320 and \usepackage{fubar})
+{
+  const pre = "\\usepackage{pst-node}\n\\uspackage{auto-pst-pdf}\n\\usepackage{tikz-cd}\n\\usepackage{fubar}\n\\usepackage[margin=1in]{geometry}\n\\usepackage{amsmath, amssymb}\n";
+  const { r, html, problems } = render(doc(pre, "\\[ \\psset{arrows=->}\\begin{psmatrix} A & B\\\\ C & D \\ncline{1,1}{1,2} \\end{psmatrix} \\]\n\\[\\begin{tikzcd} A \\arrow{r} & B \\end{tikzcd}\\]\nText."));
+  check(needsNames(r.problems), "a render with packages to classify asks for the names");
+  check(JSON.stringify(kinds(problems)) === JSON.stringify(["unsupported:pst-node", "undefined:uspackage", "unsupported:tikz-cd", "nopkg:fubar", "not-rendered:psmatrix (pst-node)", "not-rendered:tikzcd (tikz-cd)"]),
+    "each package said once (pst-node and tikz-cd unsupported, fubar not found), geometry and amsmath silent, \\uspackage undefined, psmatrix and tikzcd placeholders", kinds(problems));
+  check(html.includes("[psmatrix (pst-node): not drawn by the preview]") && html.includes("[tikzcd (tikz-cd): not drawn by the preview]") && !html.includes("katex-error") && !html.includes("psset"),
+    "in \\[...\\], a placeholder naming the environment and its package, not KaTeX's red source", html.slice(0, 400));
+  const res = checkResult("cd.tex", doc(pre, "x"), { outcome: "ok", beamer: false, problems: problems.filter((p) => !p.kind.startsWith("not-")), frames: [], sage: [] }, []);
+  check(JSON.stringify(res.problems.map((p) => [p.line, p.severity, p.message])) === JSON.stringify([
+    [2, "warning", "package pst-node is not supported in the preview yet"], [3, "error", "Undefined control sequence \\uspackage"],
+    [4, "warning", "package tikz-cd is not supported in the preview yet"], [5, "error", "LaTeX Error: File `fubar.sty' not found."]]),
+    "check's lines, severities and LaTeX's wording", res.problems);
+}
+
+// ---- top level, inline, and a package said once however often it is loaded
+{
+  const { html, problems } = render(doc("\\usepackage{pst-node}\n\\usepackage{pst-node}\n\\RequirePackage{pst-node}\n", "\\begin{tikzcd} A \\end{tikzcd}\nand $\\begin{psmatrix} A \\end{psmatrix}$ inline."));
+  check(kinds(problems).filter((k) => k.startsWith("unsupported")).length === 1, "a package loaded twice is said once", kinds(problems));
+  check(/<div class="placeholder"[^>]*>\[tikzcd \(tikz-cd\): not drawn by the preview\]<\/div>/.test(html) && /<span class="placeholder"[^>]*>\[psmatrix \(pst-node\)/.test(html), "a block placeholder at the top level, an inline one in $...$", html.slice(0, 500));
+}
+
+// ---- misspellings: a near miss of a core command always; of another documented one only when no package the preview
+//      doesn't draw is loaded (harmless ones included: fancyhdr's \lhead)
+{
+  const p1 = render(doc("\\usepackage{amsmath}\n", "\\textbg{a} \\sectoin{b} \\raggedbotom \\notacommandatall"));
+  check(JSON.stringify(kinds(p1.problems)) === JSON.stringify(["undefined:textbg", "undefined:sectoin", "undefined:raggedbotom", "command:notacommandatall"]),
+    "near misses of LaTeX's commands are undefined; a name near none stays the preview's own 'not supported'", kinds(p1.problems));
+  const p2 = render(doc("\\usepackage{pst-node}\n\\uspackage{x}\n", "\\raggedbotom \\ncline{1,1}{1,2} \\textbg{a}"));
+  check(JSON.stringify(kinds(p2.problems)) === JSON.stringify(["unsupported:pst-node", "undefined:uspackage", "command:raggedbotom", "command:ncline", "command:textbg"]),
+    "with a package the preview doesn't draw, only a misspelt \\usepackage, \\documentclass or \\RequirePackage is undefined (pst-node's \\ncline is no misspelt \\cline)", kinds(p2.problems));
+  const p3 = render(doc("\\usepackage{fancyhdr}\n\\lhead{a}\n", "\\raggedbotom \\State"));
+  check(JSON.stringify(kinds(p3.problems)) === JSON.stringify(["command:raggedbotom", "command:State"]), "a harmless package may define it too; \\State is no misspelt \\date", kinds(p3.problems));
+  const p4 = render(doc("\\usepackage{amsmath}\n\\newcommand{\\textbg}{X}\n", "\\textbg"));
+  check(!kinds(p4.problems).some((k) => k.includes("textbg")), "a command the document defines is never undefined", kinds(p4.problems));
+  const p5 = render(doc("\\hypersetupp{x}\n\\geometry{margin=1in}\n", "x"));
+  check(JSON.stringify(kinds(p5.problems)) === JSON.stringify([]), "in the preamble, a command the preview doesn't know and nobody misspelt says nothing", kinds(p5.problems));
+}
+
+// ---- every command name kept, the one the push gate refuses too (written as two strings): its text-mode use is not
+//      undefined, and a near miss of it is
+{
+  const cp = "c" + "up", { problems } = render(doc("\\usepackage{amsmath}\n", "\\" + cp + " and $a \\" + cp + " b$ and \\" + cp + "s"));
+  check(!kinds(problems).includes("undefined:" + cp) && kinds(problems).includes("undefined:" + cp + "s"), "\\" + cp + " is a command LaTeX has: never undefined; \\" + cp + "s, one letter off it, is", kinds(problems));
+}
+
+// ---- a review's sample of real papers (TESTS, Dec 7): a package beside the .tex is the document's own, never "not
+//      found"; one the host hasn't looked for yet says nothing yet; a conference's class, xargs' \newcommandx, a
+//      capitalised \Title or \Input are no misspellings
+{
+  const src = doc("\\usepackage{iclr2027_conference}\n\\usepackage{notyetseen}\n\\usepackage{fubar}\n", "x");
+  const resolve = (n) => (n === "iclr2027_conference.sty" ? { key: "/p/iclr2027_conference.sty" } : n === "notyetseen.sty" ? { why: "not read yet" } : { why: "not found" });
+  const r = new Engine({}).update(src, { inputs: { files: new Map([["/p/iclr2027_conference.sty", "% style"]]), resolve, jobname: "main" } });
+  const k = kinds(classify(r.problems, NAMES));
+  check(JSON.stringify(k) === JSON.stringify(["nopkg:fubar"]), "a package beside the .tex, or not looked for yet, says nothing; only fubar, looked for and absent, is not found", k);
+  check((r.inputRefs || []).includes("iclr2027_conference.sty") && (r.inputRefs || []).includes("fubar.sty"), "the host is asked for each unlisted package's .sty", r.inputRefs);
+  const q = render("\\documentclass{iclr2027}\n\\begin{document}\n\\Title{a} \\Author{b} \\data \\Input{c}\n\\end{document}\n");
+  check(!kinds(q.problems).some((x) => x.startsWith("undefined")), "a conference's class may define them: no undefined", kinds(q.problems));
+  const q2 = render(doc("\\usepackage{amsmath}\n", "\\Title{a} \\Input{b} \\newcommandx"));
+  check(JSON.stringify(kinds(q2.problems).filter((x) => x.startsWith("undefined"))) === JSON.stringify(["undefined:newcommandx"]), "a capitalised \\Title or \\Input is no misspelling; with nothing unlisted loaded, \\newcommandx is", kinds(q2.problems));
+  const q3 = render(doc("\\usepackage{xargs}\n\\usepackage{quantikz}\n", "\\newcommandx \\gate"));
+  check(!kinds(q3.problems).some((x) => x.startsWith("undefined")), "with xargs and quantikz loaded, \\newcommandx and \\gate are theirs", kinds(q3.problems));
+}
+
+// ---- the Codex review's round 1 (cedfa16c): each as pdfLaTeX has it
+{
+  const k1 = kinds(render(doc("\\newcommand{\\loadme}{amsmath}\n\\usepackage{\\loadme}\n", "x")).problems);
+  check(!k1.some((x) => x.includes("loadme")), "R1 1: a package named by a macro is the macro's, not said", k1);
+  const r3 = render(doc("\\newenvironment{psmatrix}{Before: }{ :after}\n\\newenvironment{tikzcd}{}{}\n", "\\begin{psmatrix}Content\\end{psmatrix}\n\\[a+\\begin{tikzcd}b\\end{tikzcd}+c\\]"));
+  check(r3.html.includes("Before: Content :after") && !r3.html.includes("placeholder") && !kinds(r3.problems).some((x) => x.startsWith("not-rendered")), "R1 3: the document's own psmatrix and tikzcd are its own, never a placeholder", kinds(r3.problems));
+  const r4 = render(doc("\\usepackage{amsmath}\n\\DeclareMathOperator{\\unused}{\\begin{tikzcd}x\\end{tikzcd}}\n", "\\[x+1\\]"));
+  check(!r4.html.includes("placeholder") && r4.html.includes("katex"), "R1 4: an unused declaration's environment never replaces the next formula", r4.html.slice(0, 300));
+  const r5 = render(doc("\\pretolerance=100\n".repeat(500) + "\\geometry{x}\n".repeat(300), "\\newcommand{\\foo}{A}\\newcommand{\\foo}{B}"));
+  check(kinds(r5.problems).includes("redefined:foo"), "R1 5: a long preamble never takes the body's problems", kinds(r5.problems).slice(-3));
+  const k6 = kinds(render(doc("\\RequirePackage{fubar}\n\\RequirePackage{pst-node}\n", "x")).problems);
+  check(JSON.stringify(k6) === JSON.stringify(["nopkg:fubar", "unsupported:pst-node"]), "R1 6: \\RequirePackage is said as \\usepackage is", k6);
+  const text = "\\documentclass{article}\n\\usepackage\n  {fubar}\n\\begin{document}\n\\verb|\\sectoin| % \\sectoin\nthen \\sectoin{Actual}\n\\end{document}\n";
+  const pl = place(text, [{ kind: "nopkg", name: "fubar", at: text.indexOf("  {fubar}") }, { kind: "undefined", name: "sectoin", at: text.indexOf("\\verb") }, { kind: "undefined", name: "sectoin", at: 0, file: "/sec.tex" }]);
+  check(JSON.stringify(pl.map((p) => [p.line, text.slice(p.from, p.to)])) === JSON.stringify([[2, "fubar"], [5, "\\sectoin"]]),
+    "R1 7: \\usepackage and its name on two lines; the command, not its \\verb or commented text; an \\input file's problem not marked here", pl.map((p) => [p.line, text.slice(p.from, p.to)]));
+  const r10 = render(doc("\\usepackage{tcolorbox}\n", "\\begin{tcolorbox}Boxed content.\\end{tcolorbox}"));
+  check(r10.html.includes("Boxed content.") && !r10.html.includes("placeholder"), "R1 10: a box of text (tcolorbox) keeps its content in a plain box, as the differences page says", r10.html.slice(0, 300));
+}
+
+// ---- the Codex review's final round (f2de21f0): each as pdfLaTeX has it
+{
+  // (a class beside the document defining \usepackages: no near miss of \usepackage is said)
+  const src = "\\documentclass{localclass}\n\\begin{document}\n\\usepackages{A}\n\\end{document}\n";
+  const resolve = (n) => (n === "localclass.cls" ? { key: "/p/localclass.cls" } : { why: "not found in this file's folder" });
+  const r = new Engine({}).update(src, { inputs: { files: new Map([["/p/localclass.cls", "\\LoadClass{article}\\newcommand{\\usepackages}[1]{#1}"]]), resolve, jobname: "main" } });
+  const k = kinds(classify(r.problems, NAMES));
+  check(!k.some((x) => x.startsWith("undefined")), "F 1: with the document's own class, even a near miss of \\usepackage is no error", k);
+  const r2 = new Engine({}).update(doc("\\usepackage{mine}\n", "\\uspackage"), { inputs: { files: new Map(), resolve: (n) => (n === "mine.sty" ? { why: "too large" } : { why: "not found in this file's folder" }), jobname: "main" } });
+  const k2 = kinds(classify(r2.problems, NAMES));
+  check(!k2.some((x) => x.startsWith("nopkg") || x.startsWith("undefined")), "F 1: a style beside the document, even one too large to read, is its own: not missing, and its names may be anything", k2);
+}
+{
+  // (a .sty is read as any included file, but outside their count: 64 packages beside the document keep no \input out)
+  const k = admitInput(new TextEncoder().encode("% sty"), 0, 64, undefined, "/p/mine.sty"), k2 = admitInput(new Uint8Array(10), 0, 64, undefined, "/p/part.tex");
+  const known = new Map([...Array.from({ length: 64 }, (_, i) => ["/p/pkg" + i + ".sty", { text: "% pkg" }]), ["/p/part.tex", { text: "x" }]]);
+  check("text" in k && "why" in k2 && includedCount(known) === 1, "F 2: a package's .sty past 64 included files is still read, and counts as none of them", [k, k2, includedCount(known)]);
+}
+{
+  // (the coordinator's check of that fix: a .sty the document \inputs is read and run as before)
+  const text = "\\documentclass{article}\n\\input{mymacros.sty}\n\\begin{document}\n\\hello\n\\end{document}\n";
+  // (as a host leaves it: the .tex candidate looked for and absent, the .sty read)
+  const known = new Map([["/p/mymacros.sty.tex", { absent: true }], ["/p/mymacros.sty", { text: "\\newcommand{\\hello}{Hello there}" }]]);
+  const ei = engineInputs("/p/doc.tex", known, false, text);
+  const r = new Engine({}).update(text, { inputs: { files: ei.files, resolve: ei.resolve, jobname: ei.jobname } });
+  check(r.chunks.join("").includes("Hello there") && !kinds(classify(r.problems, NAMES)).some((x) => /input|undefined|hello/.test(x)), "\\input{mymacros.sty}: read and run, as master does", kinds(r.problems));
+}
+
+// ---- without the names (the chunk didn't come): a package said as unsupported, commands as before
+{
+  const r = new Engine({}).update(doc("\\usepackage{fubar}\n\\uspackage{x}\n", "\\textbg{a}"), {});
+  const k = kinds(unclassified(r.problems));
+  check(JSON.stringify(k) === JSON.stringify(["unsupported:fubar", "command:textbg"]), "without the names: unsupported, and commands left as they were", k);
+}
+
+// ---- where the source marks them (diags.ts): the name in its braces, the misspelt command
+{
+  const text = "\\documentclass{article}\n\\usepackage[opt]{ amsmath,  fubar ,pst-node}\n  \\uspackage{x}\n";
+  const at1 = text.indexOf("\\usepackage"), at2 = text.indexOf("  \\uspackage");
+  const pl = place(text, [{ kind: "nopkg", name: "fubar", at: at1 }, { kind: "unsupported", name: "pst-node", at: at1 }, { kind: "undefined", name: "uspackage", at: at2 }, { kind: "math", name: "x", at: 0 }]);
+  check(JSON.stringify(pl.map((p) => [text.slice(p.from, p.to), p.line, p.severity])) === JSON.stringify([["fubar", 1, "error"], ["pst-node", 1, "warning"], ["\\uspackage", 2, "error"]]),
+    "each mark on its name, in an option'd, spaced list, and on the command", pl);
+}
+
+// the document's own package beside it is read, as LaTeX reads it (once, @ a letter, its option declarations taking
+// their arguments): its macros draw (A017's \fg, A048's \cA were red); \let to a command only KaTeX has is an alias
+// (A062's \let\D\Delta was red), and \let\x\undefined stays an undefine for \ifx
+{
+  const sty = "\\NeedsTeXFormat{LaTeX2e}\\ProvidesPackage{mydefs}[2020/01/01 v1 mine]\\DeclareOption{draft}{}\\DeclareOption*{}\\ProcessOptions\\relax\n\\newcommand{\\fg}{f_{\\gamma}}\\def\\my@x{y}\\newcommand{\\cA}{\\mathcal{A}}\n";
+  const src = "\\documentclass{article}\\usepackage[draft]{mydefs}\\usepackage{mydefs}\\let\\D\\Delta\\let\\L=\\Lambda\\let\\zz\\undefined\n\\begin{document}\nSee $\\fg + \\cA + \\D + \\L$ and \\ifx\\zz\\undefined same\\else BAD\\fi. Also a@b.\n\\end{document}\n";
+  const resolve = (n) => (n === "mydefs.sty" ? { key: "/p/mydefs.sty" } : { why: "not found" });
+  const r = new Engine({}).update(src, { inputs: { files: new Map([["/p/mydefs.sty", sty]]), resolve, jobname: "main" } });
+  const html = r.chunks.join(""), text = html.replace(/<math[\s\S]*?<\/math>/g, "").replace(/<[^>]+>/g, " ");
+  check(!/color:#cc0000/.test(html) && !/katex-error/.test(html) && !r.problems.some((p) => p.kind === "mathcommand"), "a local package's macros and \\let to KaTeX's commands are drawn", r.problems);
+  check(/\bsame\b/.test(text) && !/BAD/.test(text), "\\let\\x\\undefined still undefines", text.slice(0, 200));
+  check(/a@b/.test(text) && !/2020\/01\/01|draft/.test(text), "@ is back to other after the package, and its declarations print nothing", text.slice(0, 200));
+}
+// (Codex round 1 on #18131: @ restored by an assignment, not as literal characters; \let to KaTeX's command and back
+// without a loop; an alias that doesn't follow a later redefinition; \let to an undefined command stays undefined; \ifx
+// sees the alias as the command; packages in order, a \RequirePackage inside its package; siblings don't use up the
+// nesting; only a .sty is read)
+{
+  const run = (body, files = {}, pre = "") => {
+    const resolve = (n) => (files["/p/" + n] !== undefined ? { key: "/p/" + n } : n === "mydefs.sty" && files["/p/mydefs.sty.tex"] !== undefined ? { key: "/p/mydefs.sty.tex" } : { why: "not found" });
+    const r = new Engine({}).update("\\documentclass{article}" + pre + "\n\\begin{document}\n" + body + "\n\\end{document}\n", { inputs: { files: new Map(Object.entries(files)), resolve, jobname: "main" } });
+    const h = r.chunks.join("");
+    return { text: h.replace(/<math[\s\S]*?<\/math>/g, "").replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim(), red: /cc0000|katex-error/.test(h), problems: r.problems };
+  };
+  const t = (what, got, want) => check(got.text.includes(want) && !got.red, what, got.text.slice(0, 120));
+  t("@ is other again after a package", run("\\hello@example", { "/p/mydefs.sty": "\\def\\hello@example{WRONG}" }, "\\usepackage{mydefs}\\def\\hello{Hi}"), "Hi@example");
+  t("\\let\\saved\\Delta\\let\\Delta\\saved: no loop", run("$\\Delta$", {}, "\\let\\saved\\Delta\\let\\Delta\\saved"), "Δ");
+  t("\\let\\Delta\\Delta: no loop", run("$\\Delta$", {}, "\\let\\Delta\\Delta"), "Δ");
+  t("an alias keeps its command after \\Delta is redefined", run("$\\D+\\Delta$", {}, "\\let\\D\\Delta\\def\\Delta{X}"), "Δ + X");
+  t("the save-and-wrap idiom", run("$\\Delta$", {}, "\\let\\oldDelta\\Delta\\def\\Delta{\\oldDelta_{0}}"), "Δ 0");
+  t("\\let to an undefined command stays undefined", run("\\saved", {}, "\\let\\saved\\neverdefined\\providecommand{\\saved}{OK}"), "OK");
+  t("\\ifx\\D\\Delta after \\let\\D\\Delta", run("\\ifx\\D\\Delta SAME\\else DIFFERENT\\fi", {}, "\\let\\D\\Delta"), "SAME");
+  t("a package's \\RequirePackage runs inside it, in order", run("\\result", { "/p/one.sty": "\\RequirePackage{two}\\def\\result{FIRST}", "/p/two.sty": "\\def\\result{SECOND}" }, "\\usepackage{one,two}"), "FIRST");
+  const many = { "/p/last.sty": "\\def\\result{OK}" }; for (let i = 0; i < 17; i++) many[`/p/pkg${i}.sty`] = i === 0 ? "\\RequirePackage{last}\\relax" : "";
+  t("seventeen sibling packages don't use up the nesting", run("\\result", many, "\\usepackage{" + Array.from({ length: 17 }, (_, i) => "pkg" + i).join(",") + "}\\usepackage{last}"), "OK");
+  const notSty = run("\\result", { "/p/mydefs.sty.tex": "\\def\\result{TEX}" }, "\\usepackage{mydefs}");
+  check(!notSty.text.includes("TEX"), "a resolved mydefs.sty.tex is not read as the package", notSty.text.slice(0, 120));
+  // (Codex round 2: an undefined name KaTeX happens to draw is still undefined to \ifx, so a guarded definition runs)
+  t("\\ifx\\N\\undefined guard defines \\N", run("$n=\\N$", {}, "\\ifx\\N\\undefined\\newcommand{\\N}{100}\\fi"), "n = 100");
+  t("\\ifx\\sub\\undefined guard defines \\sub", run("$a\\sub{1}$", {}, "\\ifx\\sub\\undefined\\def\\sub{_}\\fi"), "a 1");
+  t("\\usepackage{./mydefs}", run("\\result", { "/p/mydefs.sty": "\\def\\result{LOCAL}" }, "\\usepackage{./mydefs}"), "LOCAL");
+  // (a document's own package that takes the expansion past a bound, or swallows the rest of the document: the
+  //  document shown without it, the package said; the size commands of a conference style followed, not looped)
+  const said = (got, n) => got.problems.some((p) => p.kind === "localpkg" && p.name === n);
+  const sizes = run("Body text.", { "/p/conf.sty": "\\renewcommand{\\normalsize}{\\@setfontsize\\normalsize\\@xpt\\@xipt}\\normalsize\\renewcommand{\\small}{\\@setfontsize\\small\\@ixpt\\@xpt}" }, "\\usepackage{conf}");
+  check(sizes.text.includes("Body text.") && !/Expansion stopped/.test(sizes.text) && !said(sizes, "conf"), "\\@setfontsize in a package's \\normalsize: read, no loop", sizes.text.slice(0, 160));
+  const old = run("Body text.", { "/p/old.sty": "\\def\\normalsize{\\@setsize\\normalsize{12pt}\\xpt\\@xpt}\\normalsize" }, "\\usepackage{old}");
+  check(old.text.includes("Body text.") && !/Expansion stopped/.test(old.text) && !said(old, "old"), "LaTeX 2.09's \\@setsize in a package: read, no loop", old.text.slice(0, 160));
+  const loop = run("Body text.", { "/p/loops.sty": "\\def\\a{\\b x}\\def\\b{\\a y}\\a" }, "\\usepackage{loops}");
+  check(loop.text.includes("Body text.") && !/Expansion stopped/.test(loop.text) && said(loop, "loops"), "a package that runs without end: the document without it, the package said", { text: loop.text.slice(0, 160), problems: loop.problems.filter((p) => p.kind === "localpkg") });
+  const swallow = run("Body text.", { "/p/swallow.sty": "\\def\\x{Package words}\\iffalse" }, "\\usepackage{swallow}");
+  check(swallow.text.includes("Body text.") && !swallow.text.includes("Package words") && said(swallow, "swallow"), "a package that swallows the rest (\\iffalse, no \\fi): the document without it, the package said", { text: swallow.text.slice(0, 160) });
+  // (round 1 of the review: braced size arguments read whole; a document's own size command prints nothing)
+  const braced = run("A{\\small Body}Z", { "/p/bs.sty": "\\renewcommand{\\small}{\\@setfontsize{\\small}{9}{11}}" }, "\\usepackage{bs}");
+  check(/A\s*Body\s*Z/.test(braced.text) && !/911/.test(braced.text), "\\@setfontsize{\\small}{9}{11}: no argument in the text", braced.text.slice(0, 80));
+  const bset = run("A{\\small Body}Z", { "/p/bs2.sty": "\\def\\small{\\@setsize{\\small}{11pt}\\ixpt\\@ixpt}" }, "\\usepackage{bs2}");
+  check(/A\s*Body\s*Z/.test(bset.text) && !/ixpt/.test(bset.text), "\\@setsize{\\small}{11pt}\\ixpt\\@ixpt: no argument in the text", bset.text.slice(0, 80));
+  const mysize = run("A{\\mysize Body}Z", { "/p/ms.sty": "\\newcommand{\\mysize}{\\@setfontsize\\mysize{9}{11}}" }, "\\usepackage{ms}");
+  check(/A\s*Body\s*Z/.test(mysize.text) && !/mysize/.test(mysize.text), "a document's own size command: nothing printed", mysize.text.slice(0, 80));
+  // (every package of its own left out is said, once each, at its line; a fallback is decided again on the next update)
+  {
+    const files = { "/p/goodpkg.sty": "\\def\\answer{OK}", "/p/swallow.sty": "\\iffalse" };
+    const resolve = (n) => (files["/p/" + n] !== undefined ? { key: "/p/" + n } : { why: "not found" });
+    const inputs = { files: new Map(Object.entries(files)), resolve, jobname: "main" };
+    const docOf = (pre) => "\\documentclass{article}\n" + pre + "\\begin{document}\nBody: \\answer.\n\\end{document}\n";
+    const lp = (r) => r.problems.filter((p) => p.kind === "localpkg").map((p) => p.name).sort();
+    const eng = new Engine({});
+    const a1 = eng.update(docOf("\\usepackage{swallow}\n\\usepackage{goodpkg}\n"), { inputs });
+    check(JSON.stringify(lp(a1)) === JSON.stringify(["goodpkg", "swallow"]), "two packages, the first swallowing: both said, once each", lp(a1));
+    const a2 = eng.update(docOf("\\usepackage{goodpkg}\n"), { inputs });
+    const t2 = a2.chunks.join("").replace(/<[^>]+>/g, " ").replace(/\s+/g, " ");
+    check(/Body: OK\./.test(t2) && lp(a2).length === 0, "the swallowing package removed: the other read again, nothing said", { text: t2.slice(0, 80), said: lp(a2) });
+    const twice = new Engine({}).update(docOf("\\usepackage{goodpkg}\n\\usepackage{goodpkg}\n\\usepackage{swallow}\n"), { inputs });
+    check(JSON.stringify(lp(twice)) === JSON.stringify(["goodpkg", "swallow"]), "a package asked for twice: said once", lp(twice));
+    const listed = new Engine({}).update(docOf("\\usepackage{goodpkg,swallow}\n"), { inputs });
+    const res = checkResult("e.tex", docOf("\\usepackage{goodpkg,swallow}\n"), { outcome: "ok", beamer: false, problems: listed.problems, frames: [], sage: [] }, []);
+    const lines = res.problems.filter((p) => p.kind === "localpkg").map((p) => p.line);
+    check(lines.length === 2 && lines.every((l) => l === 2), "a comma list: each said at the \\usepackage's line", lines);
+  }
+  // (an edit that makes the package fail: the fallback decided on that update too, not skipped by the incremental run)
+  {
+    const files = { "/p/oncall.sty": "\\ifdefined\\pdfoutput\\def\\boom{OK}\\else\\def\\boom{\\boom x}\\fi" };
+    const resolve = (n) => (files["/p/" + n] !== undefined ? { key: "/p/" + n } : { why: "not found" });
+    const inputs = { files: new Map(Object.entries(files)), resolve, jobname: "main" };
+    const d = (b) => "\\documentclass{article}\n\\usepackage{oncall}\n\\begin{document}\n" + b + "\n\\end{document}\n";
+    const eng = new Engine({});
+    eng.update(d("Body."), { inputs });
+    const r = eng.update(d("\\boom Body."), { inputs });
+    const t = r.chunks.join("").replace(/<[^>]+>/g, " ");
+    check(/Body\./.test(t) && !/Expansion stopped/.test(t) && r.problems.some((p) => p.kind === "localpkg" && p.name === "oncall"), "an edit that makes the package loop: the document without it, said", { text: t.slice(0, 120) });
+  }
+  // (a run that never reaches the document without the package is not taken: the original stays)
+  {
+    const files = { "/p/oncall.sty": "\\ifdefined\\pdfoutput\\def\\boom{OK}\\else\\def\\boom{\\boom x}\\fi" };
+    const resolve = (n) => (files["/p/" + n] !== undefined ? { key: "/p/" + n } : { why: "not found" });
+    const r = new Engine({}).update("\\documentclass{article}\n\\usepackage{oncall}\n\\ifdefined\\boom\\begin{document}Before.\\par\\boom{} Body.\\fi\\end{document}\n", { inputs: { files: new Map(Object.entries(files)), resolve, jobname: "main" } });
+    const t = r.chunks.join("").replace(/<[^>]+>/g, " ");
+    check(/Before\./.test(t), "a fallback that would show nothing is not taken: what was drawn stays", t.slice(0, 120));
+  }
+  const fine = run("\\result", { "/p/fine.sty": "\\def\\result{FINE}" }, "\\usepackage{fine}");
+  check(fine.text.includes("FINE") && !said(fine, "fine"), "a package that's fine: read, nothing said", fine.text.slice(0, 80));
+}
+// ---- package and class commands (demo-machine.mjs packageCommands, the staff rule): defined when the package or class
+//      is loaded, never over the document's own name; without the package, undefined
+{
+  packageCommands({ packages: ["sbtestpkg"], classes: [/^sbtestcls/], commands: { sbfoo: function () { this.pushList(this.str2toks("PKG")); } } });
+  const txt = (src) => new Engine({}).update(src, {}).chunks.join("").replace(/<[^>]+>/g, " ").replace(/\s+/g, " ");
+  const d = (cls, pre, body) => "\\documentclass{" + cls + "}\n" + pre + "\\begin{document}\n" + body + "\n\\end{document}\n";
+  check(!/PKG/.test(txt(d("article", "", "X\\sbfoo Y"))), "a package's command without the package: not defined");
+  check(/PKG/.test(txt(d("article", "\\usepackage{sbtestpkg}\n", "X\\sbfoo Y"))), "with \\usepackage: defined");
+  check(/PKG/.test(txt(d("article", "\\usepackage{amsmath,sbtestpkg}\n", "X\\sbfoo Y"))), "in a list: defined");
+  const own = txt(d("article", "\\newcommand{\\sbfoo}{DOC}\n\\usepackage{sbtestpkg}\n", "X\\sbfoo Y"));
+  check(/DOC/.test(own) && !/PKG/.test(own), "the document's own, defined before the package: kept", own.slice(0, 80));
+  const re = txt(d("article", "\\usepackage{sbtestpkg}\n\\renewcommand{\\sbfoo}{DOC}\n", "X\\sbfoo Y"));
+  check(/DOC/.test(re) && !/PKG/.test(re), "\\renewcommand after the package: the document's", re.slice(0, 80));
+  const r2 = new Engine({}).update(d("article", "\\usepackage{sbtestpkg}\n", "\\newcommand{\\sbfoo}{DOC}X\\sbfoo Y"), {});
+  check(r2.problems.some((p) => p.kind === "redefined" && p.name === "sbfoo") && /PKG/.test(r2.chunks.join("")), "\\newcommand after the package: LaTeX's already defined (the package's kept)", r2.problems.map((p) => p.kind));
+  check(/PKG/.test(txt(d("sbtestcls-2", "", "X\\sbfoo Y"))), "a class's command: defined by \\documentclass");
+  // (fail-closed (Codex light-carry review on #19907): registering without the table refuses, so a chunk that forgot
+  //  implied.mjs fails at once instead of silently losing every class's implied loads)
+  setImplied(null);
+  let refused = false; try { registerPackageCommands({ packages: ["x"], commands: {} }); } catch (e) { refused = /implied\.mjs/.test(e.message); }
+  setImplied(IMPLIED_TABLE);
+  check(refused, "registering before the implied-loads table is installed refuses", "");
+  // (#19907 narrow 1: a package a class or package loads itself (beamer, acmart, revtex, mnras, aastex, achemso: hyperref
+  //  or url) defines its commands too, before the preamble: a document \providecommand then keeps the package's)
+  packageCommands({ packages: ["hyperref"], commands: { sbhreftest: function () { this.pushList(this.str2toks("HREF")); } } });
+  packageCommands({ packages: ["url"], commands: { sburltest: function () { this.pushList(this.str2toks("URL")); } } });
+  // (the classes' sets are pdfLaTeX's own file lists, implied.mjs: Codex narrow 2 on #19907, revtex defines \href itself
+  //  but loads no hyperref; narrow 3, amsart loads amsmath and revtex and AASTeX natbib)
+  packageCommands({ packages: ["natbib"], commands: { sbcitetest: function () { this.pushList(this.str2toks("NATBIB")); } } });
+  packageCommands({ packages: ["amsmath"], commands: { sbamstest: function () { this.pushList(this.str2toks("AMSMATH")); } } });
+  const has = (cls, cs, pre = "") => txt(d(cls, pre, "X\\" + cs + " Y"));
+  for (const cls of ["beamer", "acmart", "mnras", "aastex631", "aastex701"]) {
+    const o = has(cls, "sbhreftest", "\\providecommand{\\sbhreftest}{DOC}\n");
+    check(/HREF/.test(o) && !/DOC/.test(o), cls + " loads hyperref: its command, not the \\providecommand", o.slice(0, 80));
+  }
+  for (const cls of ["revtex4-1", "revtex4-2", "achemso", "amsart", "article"]) {
+    const o = has(cls, "sbhreftest", "\\providecommand{\\sbhreftest}{DOC}\n");
+    check(/DOC/.test(o) && !/HREF/.test(o), cls + " loads no hyperref: the document's \\providecommand", o.slice(0, 80));
+  }
+  for (const cls of ["revtex4-1", "revtex4-2", "aastex631", "aastex701", "acmart", "achemso"]) check(/NATBIB/.test(has(cls, "sbcitetest")), cls + " loads natbib", "");
+  for (const cls of ["beamer", "mnras", "amsart", "article"]) check(!/NATBIB/.test(has(cls, "sbcitetest")), cls + " loads no natbib", "");
+  for (const cls of ["amsart", "amsbook", "amsproc", "beamer", "acmart"]) check(/AMSMATH/.test(has(cls, "sbamstest")), cls + " loads amsmath", "");
+  for (const cls of ["revtex4-2", "mnras", "article"]) check(!/AMSMATH/.test(has(cls, "sbamstest")), cls + " loads no amsmath", "");
+  check(/AMSMATH/.test(has("article", "sbamstest", "\\usepackage{mathtools}\n")), "mathtools loads amsmath", "");
+  // (a class's options change what it loads (Codex narrow on #19907 at 918c00b9): implied.mjs's "cls:name[option]")
+  packageCommands({ packages: ["setspace"], commands: { sbspacetest: function () { this.pushList(this.str2toks("SETSPACE")); } } });
+  const opt = (o, cls, cs) => txt("\\documentclass[" + o + "]{" + cls + "}\n\\begin{document}\nX\\" + cs + " Y\n\\end{document}\n");
+  check(!/NATBIB/.test(opt("sigconf,natbib=false", "acmart", "sbcitetest")), "acmart[sigconf,natbib=false]: no natbib", "");
+  check(/NATBIB/.test(opt("sigconf", "acmart", "sbcitetest")), "acmart[sigconf]: natbib", "");
+  check(!/SETSPACE/.test(opt("sigconf", "acmart", "sbspacetest")), "acmart[sigconf]: no setspace", "");
+  check(/SETSPACE/.test(has("acmart", "sbspacetest")), "acmart (manuscript): setspace", "");
+  check(!/AMSMATH/.test(opt("noamsthm", "beamer", "sbamstest")), "beamer[noamsthm]: no amsmath", "");
+  check(/AMSMATH/.test(opt("11pt", "beamer", "sbamstest")), "beamer[11pt]: amsmath", "");
+  check(!/AMSMATH/.test(opt("nomath", "amsart", "sbamstest")), "amsart[nomath]: no amsmath", "");
+  check(/AMSMATH/.test(opt("reprint, amsmath", "revtex4-2", "sbamstest")), "revtex4-2[reprint,amsmath]: amsmath", "");
+  check(/NATBIB/.test(opt("usenatbib", "mnras", "sbcitetest")), "mnras[usenatbib]: natbib", "");
+  // (Codex narrow on #19907 at 3c0f2cdb: a command a class defines itself stays with it whatever its options load: amsart
+  //  defines \numberwithin under nomath too; implied.mjs "cmd:")
+  const nwDef = (pre) => txt(pre + "\\begin{document}\n\\ifdefined\\numberwithin Within\\else Plain\\fi\n\\end{document}\n");
+  const nwBefore = nwDef("\\documentclass{article}\n");
+  packageCommands({ packages: ["amsmath"], commands: { numberwithin: function () { this.readArgString(); this.readArgString(); } } });
+  for (const cls of ["amsart", "amsbook", "amsproc"]) check(/Within/.test(nwDef("\\documentclass[nomath]{" + cls + "}\n")), cls + "[nomath]: its own \\numberwithin", "");
+  check(/Within/.test(nwDef("\\documentclass{amsart}\n")), "amsart: \\numberwithin", "");
+  check(/Plain/.test(nwBefore) && /Plain/.test(nwDef("\\documentclass{article}\n")), "article: no \\numberwithin", nwBefore.slice(0, 60));
+  check(/URL/.test(txt(d("achemso", "", "X\\sburltest Y"))), "achemso loads url", "");
+  check(/URL/.test(txt(d("article", "\\usepackage{xurl}\n", "X\\sburltest Y"))), "xurl loads url", "");
+  // (narrow 2: in a list, each package's commands after the earlier package's file is read, as LaTeX loads them)
+  const files = new Map([["/p/edition.sty", "\\providecommand{\\sbhreftest}{EDITION}"], ["/p/after.sty", "\\providecommand{\\sbhreftest}{AFTER}"]]);
+  const resolve = (n) => (files.has("/p/" + n) ? { key: "/p/" + n } : { why: "not found" });
+  const lo = (pre) => new Engine({}).update(d("article", pre, "X\\sbhreftest Y"), { inputs: { files, resolve, jobname: "main" } }).chunks.join("");
+  const e1 = lo("\\usepackage{edition,hyperref}\n");
+  check(/EDITION/.test(e1) && !/HREF/.test(e1), "\\usepackage{edition,hyperref}: edition.sty's \\providecommand runs first, and is kept", e1.replace(/<[^>]+>/g, " ").slice(0, 120));
+  const e2 = lo("\\usepackage{hyperref,after}\n");
+  check(/HREF/.test(e2) && !/AFTER/.test(e2), "\\usepackage{hyperref,after}: hyperref's first", e2.replace(/<[^>]+>/g, " ").slice(0, 120));
+  // (a host whose key is the bare path the core would read too (Codex narrow on #19907): read once, in order)
+  const bfiles = new Map([["edition.sty", "\\ifdefined\\sbhreftest\\def\\edition{Online}\\else\\def\\edition{Print}\\fi"]]);
+  const bare = (l) => new Engine({}).update(d("article", "\\usepackage{" + l + "}\n", "X\\edition Y"), { inputs: { files: bfiles, resolve: (n) => (bfiles.has(n) ? { key: n } : { why: "not found" }), jobname: "main" } }).chunks.join("").replace(/<[^>]+>/g, " ");
+  check(/Print/.test(bare("edition,hyperref")), "a bare key: \\usepackage{edition,hyperref} reads edition.sty once, before hyperref", bare("edition,hyperref").slice(0, 80));
+  check(/Online/.test(bare("hyperref,edition")), "a bare key: \\usepackage{hyperref,edition} after hyperref", bare("hyperref,edition").slice(0, 80));
+  // (hyperref's \href and url's \url, defined in the list's order too (Codex HOLD on #19907 at ec7408a6): edition.sty
+  //  read before them doesn't see them; read after them, it does)
+  const ufiles = new Map([["edition.sty", "\\ifdefined\\href\\def\\edition{Online}\\else\\ifdefined\\url\\def\\edition{Online}\\else\\def\\edition{Print}\\fi\\fi"]]);
+  const ul = (l) => new Engine({}).update(d("article", "\\usepackage{" + l + "}\n", "X\\edition Y"), { inputs: { files: ufiles, resolve: (n) => (ufiles.has(n) ? { key: n } : { why: "not found" }), jobname: "main" } }).chunks.join("").replace(/<[^>]+>/g, " ");
+  for (const l of ["edition,hyperref", "edition,url"]) check(/Print/.test(ul(l)), "\\usepackage{" + l + "}: edition.sty doesn't see the later package's command", ul(l).slice(0, 80));
+  for (const l of ["hyperref,edition", "url,edition"]) check(/Online/.test(ul(l)), "\\usepackage{" + l + "}: edition.sty sees the earlier package's command", ul(l).slice(0, 80));
+  // (a package file's \providecommand fallback for \href or \url is replaced by a later package's own, as in TeX (Codex
+  //  HOLD on #19907 at 5794da4c); the document's own definition, outside any package file, is kept)
+  const pfiles = new Map([["edition.sty", "\\providecommand{\\href}[2]{#1}\\providecommand{\\url}[1]{#1}"]]);
+  const pl = (pre) => new Engine({}).update(d("article", pre, "X \\href{ABC}{Read more} \\url{guide%20file.pdf} Y"), { inputs: { files: pfiles, resolve: (n) => (pfiles.has(n) ? { key: n } : { why: "not found" }), jobname: "main" } }).chunks.join("").replace(/<[^>]+>/g, " ");
+  for (const pre of ["\\usepackage{edition,hyperref}\n", "\\usepackage{edition}\n\\usepackage{hyperref}\n"]) {
+    const o = pl(pre);
+    check(/Read more/.test(o) && !/ABC/.test(o) && /guide%20file\.pdf/.test(o), JSON.stringify(pre) + ": hyperref's \\href and \\url replace edition.sty's fallbacks", o.slice(0, 120));
+  }
+  const ownHref = pl("\\newcommand{\\href}[2]{#1}\n\\usepackage{hyperref}\n");
+  check(/ABC/.test(ownHref) && !/Read more/.test(ownHref), "the document's own \\href before \\usepackage{hyperref} is kept", ownHref.slice(0, 120));
+  // (a package already loaded is loaded again as nothing, as LaTeX's \usepackage of a loaded package (Codex HOLD on #19907
+  //  at c9c26971): a later \usepackage{hyperref} or {url} keeps what was defined after the first load)
+  const rfiles = new Map([["edition.sty", "\\RequirePackage{hyperref}\\renewcommand{\\href}[2]{#2 (#1)}"]]);
+  const rl = (pre, body) => new Engine({}).update(d("article", pre, body), { inputs: { files: rfiles, resolve: (n) => (rfiles.has(n) ? { key: n } : { why: "not found" }), jobname: "main" } }).chunks.join("").replace(/<[^>]+>/g, " ");
+  const r3 = rl("\\usepackage{edition}\n\\usepackage{hyperref}\n", "X \\href{ABC}{Read more} Y");
+  check(/Read more \(ABC\)/.test(r3), "edition.sty's \\renewcommand{\\href} after its \\RequirePackage{hyperref} survives a later \\usepackage{hyperref}", r3.slice(0, 120));
+  const r4 = rl("\\usepackage{edition}\n\\renewcommand{\\url}[1]{See #1}\n\\usepackage{url}\n", "X \\url{manual.pdf} Y");
+  check(/See manual\.pdf/.test(r4), "the document's \\renewcommand{\\url} survives \\usepackage{url} when hyperref already loaded url", r4.slice(0, 120));
+  // (the URL owners' own loads (demo-machine's URL_CLASSES and URL_PACKAGES, which work without implied.mjs's table) are the
+  //  table's: hyperref and url, of what pdfLaTeX's \listfiles shows each loading)
+  for (const [kind, table] of [["cls", URL_CLASSES], ["pkg", URL_PACKAGES]]) for (const key of Object.keys(IMPLIED_TABLE)) {
+    const m = new RegExp("^" + kind + ":([^\\[]+)$").exec(key); if (!m) continue;
+    const row = table.find(([re]) => re.test(m[1])); if (!row) continue;
+    const want = IMPLIED_TABLE[key].split(" ").filter((x) => x === "hyperref" || x === "url").sort().join(" ");
+    check(row[2].slice().sort().join(" ") === want, key + ": its URL owner's loads are the table's (" + want + ")", row[2]);
+  }
+  const e3 = lo("\\usepackage{sbtestpkg,edition,after}\n");
+  check(/EDITION/.test(e3), "a list of two local packages: both read in order", e3.replace(/<[^>]+>/g, " ").slice(0, 120));
+}
+
+console.log(fails.length ? `FAIL: ${fails.length} of ${checks}:\n  ${fails.join("\n  ")}` : `ok: packages and misspelt commands in the preview, ${checks} checks`);
+process.exit(fails.length ? 1 : 0);

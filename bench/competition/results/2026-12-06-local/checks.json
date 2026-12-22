@@ -1,0 +1,274 @@
+{
+ "zmul": {
+  "sagebrush": {
+   "status": "ok",
+   "time": 0.0421364870000005,
+   "verdict": "ok"
+  },
+  "sage": {
+   "status": "ok",
+   "time": 0.0009882899466902018,
+   "verdict": "ok"
+  }
+ },
+ "zgcd": {
+  "sagebrush": {
+   "status": "ok",
+   "time": 0.041282157000000375,
+   "verdict": "ok"
+  },
+  "sage": {
+   "status": "ok",
+   "time": 0.0007971100276336074,
+   "verdict": "ok"
+  }
+ },
+ "zfactor.a": {
+  "sagebrush": {
+   "status": "ok",
+   "time": 0.9842162529999996,
+   "verdict": "ok"
+  },
+  "sage": {
+   "status": "ok",
+   "time": 0.041083517018705606,
+   "verdict": "ok"
+  }
+ },
+ "zfactor.b": {
+  "sagebrush": {
+   "status": "ok",
+   "time": 0.005982920000000558,
+   "verdict": "ok"
+  },
+  "sage": {
+   "status": "ok",
+   "time": 0.008462300058454275,
+   "verdict": "ok"
+  }
+ },
+ "zfactor.c": {
+  "sagebrush": {
+   "status": "ok",
+   "time": 0.05453080599999982,
+   "verdict": "ok"
+  },
+  "sage": {
+   "status": "ok",
+   "time": 0.005398349021561444,
+   "verdict": "ok"
+  }
+ },
+ "fpfactor": {
+  "sagebrush": {
+   "status": "ok",
+   "time": 1.0828110659999997,
+   "verdict": "ok"
+  },
+  "sage": {
+   "status": "ok",
+   "time": 0.09373967291321605,
+   "verdict": "ok"
+  }
+ },
+ "fpmul": {
+  "sagebrush": {
+   "status": "ok",
+   "time": 0.1284636309999998,
+   "verdict": "ok"
+  },
+  "sage": {
+   "status": "ok",
+   "time": 0.01177910901606083,
+   "verdict": "ok"
+  }
+ },
+ "det": {
+  "sagebrush": {
+   "status": "ok",
+   "time": 0.025653999000000205,
+   "verdict": "ok"
+  },
+  "sage": {
+   "status": "ok",
+   "time": 0.007039248943328857,
+   "verdict": "ok"
+  }
+ },
+ "rank": {
+  "sagebrush": {
+   "status": "ok",
+   "time": 2.307440993,
+   "verdict": "ok"
+  },
+  "sage": {
+   "status": "ok",
+   "time": 0.2803223809460178,
+   "verdict": "ok"
+  }
+ },
+ "snf": {
+  "sagebrush": {
+   "status": "ok",
+   "time": 0.08908751400000092,
+   "verdict": "ok"
+  },
+  "sage": {
+   "status": "ok",
+   "time": 0.008390718954615295,
+   "verdict": "ok"
+  }
+ },
+ "lll40": {
+  "sagebrush": {
+   "status": "ok",
+   "time": 0.21995209500000001,
+   "verdict": "ok"
+  },
+  "sage": {
+   "status": "ok",
+   "time": 0.08463924401439726,
+   "verdict": "ok"
+  }
+ },
+ "lll80": {
+  "sagebrush": {
+   "status": "ok",
+   "time": 1.055834528,
+   "verdict": "ok"
+  },
+  "sage": {
+   "status": "ok",
+   "time": 0.24263135297223926,
+   "verdict": "ok"
+  }
+ },
+ "mgcd": {
+  "sagebrush": {
+   "status": "ok",
+   "time": 0.07835781499999683,
+   "verdict": "ok"
+  },
+  "sage": {
+   "status": "ok",
+   "time": 0.006522789015434682,
+   "verdict": "ok"
+  }
+ },
+ "mfactor": {
+  "sagebrush": {
+   "status": "ok",
+   "time": 0.10861149199999964,
+   "verdict": "ok"
+  },
+  "sage": {
+   "status": "ok",
+   "time": 0.047358867013826966,
+   "verdict": "ok"
+  }
+ },
+ "cyclic5": {
+  "sagebrush": {
+   "status": "ok",
+   "time": 0.03890933799999985,
+   "verdict": "ok"
+  },
+  "sage": {
+   "status": "ok",
+   "time": 0.0017612599767744541,
+   "verdict": "ref"
+  }
+ },
+ "cyclic6": {
+  "sagebrush": {
+   "status": "ok",
+   "time": 0.19234571699999936,
+   "verdict": "ok"
+  },
+  "sage": {
+   "status": "ok",
+   "time": 0.08930907398462296,
+   "verdict": "ref"
+  }
+ },
+ "integrate": {
+  "sagebrush": {
+   "status": "ok",
+   "time": 0.019317539000000217,
+   "verdict": "ok"
+  },
+  "sage": {
+   "status": "ok",
+   "time": 0.013846739078871906,
+   "verdict": "ok"
+  }
+ },
+ "factorint": {
+  "sagebrush": {
+   "status": "ok",
+   "time": 0.8188166839999997,
+   "verdict": "ok"
+  },
+  "sage": {
+   "status": "ok",
+   "time": 0.03461836697533727,
+   "verdict": "ok"
+  }
+ },
+ "isprime": {
+  "sagebrush": {
+   "status": "not supported"
+  },
+  "sage": {
+   "status": "ok",
+   "time": 2.372072478989139,
+   "verdict": "ok"
+  }
+ },
+ "classgroup": {
+  "sagebrush": {
+   "status": "ok",
+   "time": 1.5434139340000002,
+   "verdict": "ok"
+  },
+  "sage": {
+   "status": "ok",
+   "time": 0.08523041498847306,
+   "verdict": "ref"
+  }
+ },
+ "classnum3": {
+  "sagebrush": {
+   "status": "ok",
+   "time": 1.1140700540000004,
+   "verdict": "ok"
+  },
+  "sage": {
+   "status": "ok",
+   "time": 0.39164503396023065,
+   "verdict": "ref"
+  }
+ },
+ "s2_389": {
+  "sagebrush": {
+   "status": "ok",
+   "time": 1.4557339110000003,
+   "verdict": "ok"
+  },
+  "sage": {
+   "status": "ok",
+   "time": 0.9147157180123031,
+   "verdict": "ref"
+  }
+ },
+ "unit94": {
+  "sagebrush": {
+   "status": "not supported"
+  },
+  "sage": {
+   "status": "ok",
+   "time": 0.1186130220303312,
+   "verdict": "ref"
+  }
+ }
+}

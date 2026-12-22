@@ -117,7 +117,7 @@ try {
     }
     await ev("window.__b.destroy().then(() => { window.__b = null; return 1; })");
   }
-  // a board destroyed while one of its notes is dragged (CORR-1D9-1, daybreak): the drag's listeners go with it, and letting go afterwards does nothing
+  // a board destroyed while one of its notes is dragged (CORR-1D9-1, the hardening review): the drag's listeners go with it, and letting go afterwards does nothing
   {
     const mouse = (type, x, y) => send("Input.dispatchMouseEvent", { type, x, y, button: "left", buttons: type === "mouseReleased" ? 0 : 1, clickCount: 1 });
     await ev("import('/board/board.js').then((m) => { window.__b = m.mountBoard(document.getElementById('board'), m.host); return 1; })");

@@ -36,10 +36,11 @@ test("RealField(p) numbers in symbolic expressions: complex, infinite and undefi
     "arccosh(SR(R('inf')))", "tanh(SR(R('inf')))", "exp(SR(R('-inf')))", "gamma(SR(R(0)))", "factorial(SR(R(-2)))",
     "exp(SR(R(10)**40))", "exp(SR(-R(2)**70))", "gamma(SR(ComplexField(100)(1, 2)))", "arcsin(SR(ComplexField(100)(1, 2)))",
     "SR(ComplexField(100)(1, 2))**(10**6)", "exp(SR(ComplexField(100)(10**40, 1)))",
-    // (a ComplexField(p) number meeting a 53-bit one in CC, beyond the doubles: Sage's CC holds it, sagebrush's doesn't;
-    // exact parts, as eval reads a literal 1e400 as Python's float)
+    // (a ComplexField(p) number meeting a 53-bit one in CC, a result beyond the doubles: Sage's CC holds it, sagebrush's
+    // doesn't; exact parts, as eval reads a literal 1e400 as Python's float.  One within them is Sage's value, as
+    // ComplexField(100)(QQ(10)**-320, 1) + RR(1), 1 + I: the next test)
     "ComplexField(100)(QQ(10)**400, 0) + RR(1)", "ComplexField(100)(QQ(10)**400, 0) * RR(1)", "ComplexField(100)(2**2000, 2**-2000) * CC(1, 1)",
-    "ComplexField(100)(QQ(10)**-320, 1) + RR(1)", "ComplexField(100)(1, QQ(10)**-330) + RR(1)", "CC(1, 1) + ComplexField(100)(QQ(10)**400, 0)",
+    "ComplexField(100)(1, QQ(10)**-330) + RR(1)", "CC(1, 1) + ComplexField(100)(QQ(10)**400, 0)",
     "RDF(3) * ComplexField(100)(QQ(10)**-320, 1)", "RealField(100)(QQ(10)**400) * CC(1, 1)",
   ];
   const src = ["R = RealField(100)", "for s in " + JSON.stringify(cases) + ":", "    try:", "        print(s, eval(s))",
@@ -53,28 +54,46 @@ test("RealField(p) numbers in symbolic expressions: complex, infinite and undefi
 
 // A ComplexField(p) number meeting a 53-bit one in CC with a part past the doubles' normal range (rounded to 53 bits:
 // 2^1024 and the tie that rounds to it, below the smallest normal, a subnormal, an underflow), in either part, either
-// sign, either side, is refused: Sage's CC holds it (MPFR's exponents), sagebrush's CC of doubles doesn't, and a double
-// would be infinite or lose bits.  The values just inside are Sage's: sage-tests/test_complexfield_range.sage.  (CC on
-// the left of a product meets it in CC's 53-bit field instead, as Sage, a result of doubles kept: test_b77_complex.)
-test("ComplexField(p) numbers meeting CC beyond the doubles' range: refused", () => {
+// sign, either side, meets it in CC's 53-bit field, as Sage (MPFR's exponents): a result with a double form is Sage
+// 10.10's value (1 + 2^-1075 rounds to 1), one without (an infinite double, or a part that would lose bits) is refused,
+// as sagebrush's CC holds doubles.  The values just inside are Sage's: sage-tests/test_complexfield_range.sage.
+test("ComplexField(p) numbers meeting CC beyond the doubles' range: Sage's value, or refused past it", () => {
   const src = [
     "C = ComplexField(100)",
     "MAXD = (2 - QQ(2)^-52) * 2^1023",
     "vals = [MAXD + QQ(2)^970, QQ(2)^1024, QQ(2)^-1022 - QQ(2)^-1076 - QQ(2)^-1110, QQ(2)^-1074, QQ(2)^-1075, QQ(2)^-1100]",
-    "n = r = 0",
     "for v in vals:",
     "    for sgn in [1, -1]:",
     "        for z in [C(sgn * v, 1), C(1, sgn * v)]:",
     "            for f in [lambda: z + RR(1), lambda: RDF(1) + z, lambda: z * RDF(2), lambda: RR(1) - z]:",
-    "                n += 1",
     "                try:",
-    "                    print('NOT REFUSED', f())",
+    "                    print(f())",
     "                except NotImplementedError as _err:",
-    "                    r += 'beyond the double range' in str(_err) and str(_err).endswith('not available in sagebrush yet')",
-    "print(n, r)",
+    "                    print('R' if 'the double range' in str(_err) and 'not available in sagebrush yet' in str(_err) else 'BAD ' + str(_err))",
+    "print(ComplexField(100)(QQ(10)**-320, 1) + RR(1))",
   ].join("\n");
   const out = execFileSync(process.execPath, [__dirname + "/../src/cli.js", "--sage", "-c", src], { encoding: "utf8", timeout: 120000 });
-  assert.equal(out, "96 96\n");
+  // Sage 10.10's values, in order: per v (as listed), per sign, C(sgn*v, 1) then C(1, sgn*v), the four operations
+  const p11 = "1.00000000000000 + 1.00000000000000*I", p1m1 = "1.00000000000000 - 1.00000000000000*I", R4 = ["R", "R", "R", "R"];
+  const want = [
+    ...Array(8).fill(R4),
+    [p11, p11, "4.45014771701440e-308 + 2.00000000000000*I", p1m1],
+    ["R", "R", "2.00000000000000 + 4.45014771701440e-308*I", "R"],
+    [p11, p11, "-4.45014771701440e-308 + 2.00000000000000*I", p1m1],
+    ["R", "R", "2.00000000000000 - 4.45014771701440e-308*I", "R"],
+    [p11, p11, "9.88131291682493e-324 + 2.00000000000000*I", p1m1],
+    ["2.00000000000000 + 4.94065645841247e-324*I", "2.00000000000000 + 4.94065645841247e-324*I", "2.00000000000000 + 9.88131291682493e-324*I", "-4.94065645841247e-324*I"],
+    [p11, p11, "-9.88131291682493e-324 + 2.00000000000000*I", p1m1],
+    ["2.00000000000000 - 4.94065645841247e-324*I", "2.00000000000000 - 4.94065645841247e-324*I", "2.00000000000000 - 9.88131291682493e-324*I", "4.94065645841247e-324*I"],
+    [p11, p11, "4.94065645841247e-324 + 2.00000000000000*I", p1m1],
+    ["R", "R", "2.00000000000000 + 4.94065645841247e-324*I", "R"],
+    [p11, p11, "-4.94065645841247e-324 + 2.00000000000000*I", p1m1],
+    ["R", "R", "2.00000000000000 - 4.94065645841247e-324*I", "R"],
+    [p11, p11, "R", p1m1], R4,
+    [p11, p11, "R", p1m1], R4,
+    [p11],
+  ].flat();
+  assert.equal(out, want.join("\n") + "\n");
 });
 
 // CC on the left of a product with the same ComplexField(p) numbers: it meets them in CC's 53-bit field, as Sage

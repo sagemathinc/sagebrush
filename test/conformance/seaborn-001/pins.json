@@ -1,0 +1,19 @@
+{
+  "format": 1,
+  "reference_release": {
+    "name": "seaborn",
+    "version": "0.13.2",
+    "requires_python": ">=3.8",
+    "metadata_url": "https://pypi.org/pypi/seaborn/json",
+    "metadata_sha256": "2a29ca030db359f3d1b513f4589fd05de337ba0efa3c42ba39f0c3f2e59198b2",
+    "retrieved_utc": "2026-12-05T07:36:58.997515+00:00",
+    "basis": "No package/catalog pin found at frozen target. Exact current public reference-release metadata, to be asserted in the oracle. Not a target catalog pin."
+  },
+  "python": "3.14.10",
+  "numpy": "2.5.1",
+  "pandas": "3.1.0",
+  "matplotlib": "3.11.1",
+  "scipy": "1.18.0",
+  "randomized_confidence_intervals": false,
+  "kde": false
+}

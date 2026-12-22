@@ -14,7 +14,8 @@ import { join } from "node:path";
 //   freed at entry; and nmod_echelon at its 1024 x 1024 envelope within
 //   ECH_PEAK = 50,369,536 bytes the same way;
 // - the shared transform cache, filled by another op (poly_divexact's check
-//   product) to its 64-table policy and to its 2^28-byte policy, is neither used nor changed by them, and
+//   product) to its 64-table policy and to its 2^28-byte policy, is not used by them. A parse under
+//   pressure evicts the tables before retrying, and
 //   100 NTT primes in a row do not grow memory;
 // - Stop: the host's interrupt flag is asked at least once per 2^16
 //   multiply-adds, and a Stop at the middle of a run traps;
@@ -111,17 +112,19 @@ const COUNT_FILL = divexactFill(Array.from({ length: 1400 }, () => BigInt("1" + 
 function fillCount(e: any) {
   const n = call(e, COUNT_FILL).length;
   assert.ok(n > LONGEST_NMOD_REPLY, `the prior reply has ${n} bytes`);
-  assert.equal(stats(e)[1], 64, "the shared cache at its 64-table policy");
 }
 
-// the byte policy (2^28 bytes): a check product of length 2^19 + 32 (2^20
-// points, 32 MiB tables) needing 9 primes leaves 8 tables; a reply of about
-// 80 MB
-const BYTE_FILL = divexactFill(Array.from({ length: 1 << 19 }, () => BigInt("1" + digits(8))));
+// The check product still has length 2^19 + 32 (2^20 points, 32 MiB
+// tables). Only the leading coefficient needs 153 digits to require nine
+// primes. Shorter remaining coefficients keep the JSON parse small and
+// still give a 22 MB reply. Sage 10.10: (b*q).quo_rem(b) == (q, 0).
+const BYTE_Q = Array<bigint>(1 << 19).fill(10n ** 40n);
+BYTE_Q[BYTE_Q.length - 1] = 10n ** 152n;
+const BYTE_FILL = divexactFill(BYTE_Q);
 function fillBytes(e: any) {
-  const n = call(e, BYTE_FILL).length;
-  assert.ok(n > LONGEST_NMOD_REPLY, `the prior reply has ${n} bytes`);
-  assert.deepEqual(stats(e).slice(1), [8, 1 << 28], "the shared cache at its 2^28-byte policy");
+  const reply = call(e, BYTE_FILL);
+  assert.ok(reply.length > LONGEST_NMOD_REPLY, `the prior reply has ${reply.length} bytes: ${reply.slice(0, 256)}`);
+  assert.ok(reply === `{"ok":"${BYTE_Q.join(",")}"}`, "the exact quotient in CSV");
 }
 
 // (175 s on master: a slow test, test/slow-tests.ts)
@@ -153,21 +156,94 @@ test("the nmod ops' largest requests stay within their peaks in wasm, after a la
   for (const [label, peak, req] of cases) {
     const e = instance();
     fillCount(e);
-    const cache = stats(e);
+    // stats itself replaces the prior reply. Check all three counters
+    // after the op: 133 lookups, 64 retained 2048-point tables.
+    const cache = [133, 64, 64 * 2048 * 32];
     const before = e.memory.buffer.byteLength;
     assert.ok(call(e, req) === replies[label], `${label}: a different reply with the cache at its count policy`);
     assert.ok(e.memory.buffer.byteLength - before < peak * 1.25, label);
     assert.deepEqual(stats(e), cache, `${label}: the shared cache at its count policy`);
   }
-  // and with the cache at its byte policy (one long-lived instance, every
-  // op right after the fill): the same replies, the cache unchanged
+  // At the byte policy the tables alone exceed the nominal share.
+  // Each next parse must evict them. Querying stats before the op would
+  // itself evict them and replace the large prior reply.
   const f = instance();
+  let lookups = 0;
   for (const [label, , req] of cases) {
     fillBytes(f);
-    const cache = stats(f);
+    assert.ok(f.sb_live_estimate() >= (1 << 28) + f.sb_reply_len());
+    lookups += 9;
     // (compared without printing megabytes on a failure)
     assert.ok(call(f, req) === replies[label], `${label}: a different reply with the cache at its byte policy`);
-    assert.deepEqual(stats(f), cache, `${label}: the shared cache at its byte policy`);
+    assert.deepEqual(stats(f), [lookups, 0, 0], `${label}: eviction without another lookup`);
+  }
+});
+
+test("a second large exact division fits after a byte-policy fill on the nominal total", { timeout: 900_000, skip: slowSkip }, () => {
+  const e = instance();
+  fillBytes(e);
+  const committed = e.memory.buffer.byteLength;
+  const held = e.sb_live_estimate();
+  assert.ok(held >= (1 << 28) + e.sb_reply_len() && held < committed);
+  // Sage 10.10: with b = 1 + ... + x^32 and q as below,
+  // (b*q).quo_rem(b) == (q, 0). The input and its plain copy are live
+  // together. Even on a fresh instance 21/8 on both would refuse them.
+  const q = Array<bigint>(1 << 19).fill(125n * 10n ** 150n);
+  const request = divexactFill(q);
+  assert.equal(request.length, 81_269_699);
+  const reply = call(e, request);
+  assert.ok(reply === `{"ok":"${q.join(",")}"}`, reply.slice(0, 256));
+  assert.equal(e.sb_outstanding_bytes(), 0);
+  // The stats query drops the reply and encounters a full cache again.
+  assert.deepEqual(stats(e), [18, 0, 0]);
+  const freed = e.sb_live_estimate();
+  assert.ok(freed < held - (1 << 28));
+  console.log("wasm committed and live after fill", committed, held, "after release", e.memory.buffer.byteLength, freed);
+});
+
+test("a large constant resultant fits on the nominal total", { timeout: 900_000, skip: slowSkip }, () => {
+  const e = instance();
+  // Sage 10.10: resultant(16^(2^23), x^2 + 1) = 16^(2^24) (hex wire).
+  // const_pow builds its own transform tables and drops them as it goes.
+  const reply = call(e, JSON.stringify({ fn: "poly_resultant", a: "1" + "0".repeat(2 ** 23), b: "1,0,1" }));
+  assert.ok(reply === `{"ok":"1${"0".repeat(2 ** 24)}"}`, reply.slice(0, 256));
+  assert.equal(e.sb_outstanding_bytes(), 0);
+});
+
+test("a small division evicts the wasm32 integer transform tables on the nominal total", () => {
+  const e = instance();
+  const initial = e.sb_live_estimate();
+  // Sage 10.10: [10^50000] * [10^50000] = [10^100000]. The 1x1 product
+  // uses the shared cache: 5191 words per factor, three 2^14-point tables.
+  const a = "1" + "0".repeat(50_000);
+  const reply = call(e, JSON.stringify({ fn: "mat_mul", a, b: a, wire: "csv" }));
+  assert.ok(reply === `{"ok":"1${"0".repeat(100_000)}"}`, reply.slice(0, 256));
+  const tables = 3 * (1 << 14) * 16;
+  // Sage 10.10: (x^2 + 2*x + 1).quo_rem(x + 1) = (x + 1, 0).
+  const small = JSON.stringify({ fn: "poly_divexact", a: "1,2,1", b: "1,1", wire: "csv" });
+  // Drop the large reply without pressure so both live readings include
+  // the same small reply. The tables must survive this first division.
+  assert.equal(call(e, small), '{"ok":"1,1"}');
+  // 1 GiB / 4 / (21/8) admits 97.52 MiB. With initial and retired pages
+  // at 97 MiB, the next parse fits only after evicting the 768 KiB cache.
+  assert.equal(e.sb_set_retired_bytes(97 * MIB - initial, 0), 0);
+  const held = e.sb_live_estimate();
+  assert.ok(held >= initial + tables + e.sb_reply_len());
+  assert.equal(call(e, small), '{"ok":"1,1"}');
+  assert.ok(held - e.sb_live_estimate() >= tables);
+  assert.equal(e.sb_outstanding_bytes(), 0);
+  assert.equal(call(e, small), '{"ok":"1,1"}');
+});
+
+test("host reservations still observe wasm32 and the host total", () => {
+  const e = instance();
+  e.sb_set_memory_total(2 ** 40, 0, 0);
+  for (const [row, need] of [["instance", 2 ** 32], ["shared", 1 << 20]] as const) {
+    if (row === "shared") e.sb_set_memory_total(1 << 20, 0, 0);
+    assert.equal(e.sb_reserve(0, 0, need), 0);
+    const m = JSON.parse(new TextDecoder().decode(new Uint8Array(e.memory.buffer, e.sb_reply_ptr(), e.sb_reply_len()))).memory;
+    assert.deepEqual([m.row, m.need, m.outstanding], [row, need, 0]);
+    assert.equal(e.sb_outstanding_bytes(), 0);
   }
 });
 
@@ -223,6 +299,7 @@ test("100 NTT primes in a row: no memory growth, the shared cache untouched", (t
   const e = instance();
   if (call(e, preq("gcd", 7n, "1,1", "1")).includes("unknown fn")) return t.skip("this engine build predates the nmod ops");
   fillCount(e);
+  assert.equal(stats(e)[1], 64, "the shared cache at its 64-table policy");
   const primes: bigint[] = [];
   for (let c = 1n << 21n; primes.length < 100; c++) if (isPrime((c << 20n) + 1n)) primes.push((c << 20n) + 1n);
   const run = (p: bigint) => {

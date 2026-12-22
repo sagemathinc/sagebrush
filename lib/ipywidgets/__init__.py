@@ -42,13 +42,13 @@ def _abbrev(name, default, initial=None):
         v = default
         if isinstance(v, int):
             lo, hi = (-v, 3 * v) if v > 0 else (3 * v, -v) if v < 0 else (0, 10)
-            return _interact.slider(lo, hi, 1, v)
+            return _interact._Slider(lo, hi, 1, v)
         lo, hi = (-v, 3 * v) if v > 0 else (3 * v, -v) if v < 0 else (0.0, 1.0)
-        return _interact.slider(lo, hi, (hi - lo) / 100, v)
+        return _interact._Slider(lo, hi, (hi - lo) / 100, v)
     if isinstance(default, dict):
         default = list(default.keys())
-    c = _interact._control(name, default, initial)
-    if isinstance(c, _interact.selector):
+    c = _interact._ipy_control(name, default, initial)
+    if isinstance(c, _interact._Selector):
         c.buttons = False  # ipywidgets: a list is a Dropdown
     return c
 
@@ -198,7 +198,7 @@ class IntSlider(_Widget):
         self.min, self.max, self.step = min, max, step
 
     def _control(self):
-        return _interact.slider(int(self.min), int(self.max), int(self.step), int(self.value), label=self.description or None)
+        return _interact._Slider(int(self.min), int(self.max), int(self.step), int(self.value), label=self.description or None)
 
 
 class FloatSlider(IntSlider):
@@ -206,19 +206,33 @@ class FloatSlider(IntSlider):
         super().__init__(value, min, max, step, description)
 
     def _control(self):
-        return _interact.slider(float(self.min), float(self.max), float(self.step), float(self.value), label=self.description or None)
+        return _interact._Slider(float(self.min), float(self.max), float(self.step), float(self.value), label=self.description or None)
 
 
 class IntRangeSlider(IntSlider):
+    _cast = int
+
     def __init__(self, value=(25, 75), min=0, max=100, step=1, description="", **kw):
-        _Widget.__init__(self, tuple(value), description)
+        # (as ipywidgets: the numbers made the slider's type first, as its CInt and CFloat ("2" is 2), max at least
+        # min, and each end clipped to them)
+        cast = type(self)._cast
+        value, min, max = tuple(cast(v) for v in value), cast(min), cast(max)
+        max = max if max >= min else min
+        _Widget.__init__(self, tuple(min if v < min else max if v > max else v for v in value), description)
         self.min, self.max, self.step = min, max, step
 
     def _control(self):
-        return _interact.range_slider(self.min, self.max, self.step, self.value, label=self.description or None)
+        # (an IntRangeSlider's numbers are ints, as ipywidgets' CInt: step=1.5 is 1, Decimal ends exact)
+        return _interact._RangeSlider(int(self.min), int(self.max), int(self.step), tuple(int(v) for v in self.value),
+                                      label=self.description or None)
 
 
-FloatRangeSlider = IntRangeSlider
+class FloatRangeSlider(IntRangeSlider):
+    _cast = float
+
+    def _control(self):
+        return _interact._RangeSlider(float(self.min), float(self.max), float(self.step), tuple(float(v) for v in self.value),
+                                      label=self.description or None)
 
 
 class Dropdown(_Widget):
@@ -231,7 +245,7 @@ class Dropdown(_Widget):
         super().__init__(value if value is not None else (self.values[0] if self.values else None), description)
 
     def _control(self):
-        c = _interact.selector(self.values, label=self.description or None, default=self.value, buttons=self._buttons)
+        c = _interact._Selector(self.values, label=self.description or None, default=self.value, buttons=self._buttons)
         c.spec_labels = self.labels
         return c
 
@@ -261,7 +275,7 @@ class Text(_Widget):
         super().__init__(value, description)
 
     def _control(self):
-        return _interact.input_box(self.value, label=self.description or None, type=self._type)
+        return _interact._InputBox(self.value, label=self.description or None, type=self._type)
 
 
 class IntText(Text):
@@ -277,12 +291,12 @@ class ColorPicker(_Widget):
         super().__init__(value, description)
 
     def _control(self):
-        return _interact.color_selector(self.value, label=self.description or None)
+        return _interact._ColorSelector(self.value, label=self.description or None)
 
 
 class Label(_Widget):
     def _control(self):
-        return _interact.text_control(self.value)
+        return _interact._TextControl(self.value)
 
 
 HTML = HTMLMath = Label

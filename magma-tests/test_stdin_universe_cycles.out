@@ -1,0 +1,182 @@
+3
+[
+    (1, 2),
+    (3, 4, 5)
+]
+{}
+[ 2, 3 ]
+[
+    (1, 2)
+]
+6
+[
+    (1, 2),
+    (1, 3),
+    (1, 4)
+]
+3
+
+>> L := [ H | (1,2) ];
+        ^
+Runtime error in [ ... ]: Coerce failed for sequence element
+
+
+>> M := { H | (1,2) };
+        ^
+Runtime error in { ... }: Cannot coerce argument 1 into the universe
+
+
+>> A := { H | (1,2,3), (1,2) };
+        ^
+Runtime error in { ... }: Cannot coerce argument 2 into the universe
+
+
+>> B := {@ H | (1,2,3), (1,2) @};
+        ^
+Runtime error in {@ ... @}: Cannot coerce argument 2 into the universe
+
+
+>> C := {* H | (1,2,3), (1,2) *};
+        ^
+Runtime error in sub< ... >: Cannot coerce argument 2 into the universe
+
+
+>> D := [ H | (1,2,i) : i in [3..4] ];
+        ^
+Runtime error in sequence construction: Cannot coerce element into the universe
+
+>> E := { H | (1,2,i) : i in [3..4] };
+        ^
+Runtime error in set construction: Cannot coerce element into the universe
+
+>> E := {@ H | (1,2,i) : i in [3..4] @};
+        ^
+Runtime error in indexed set construction: Cannot coerce element into the 
+universe
+
+>> E := {* H | (1,2,i) : i in [3..4] *};
+        ^
+Runtime error in multiset construction: Cannot coerce element into the universe
+
+>> E := [ G | (1,2)(1,5) ];
+                   ^
+Runtime error in elt< ... >: Bad arguments to cycle or commutator construction
+
+
+>> E := [ G | (1,2)(1,"two") ];
+                   ^
+Runtime error: No constructor provided for this type of object
+
+
+>> E := [ G | (1,2)(3,4)(1,9) ];
+                        ^
+Runtime error in elt< ... >: Bad arguments to cycle or commutator construction
+
+
+>> E := [ G | (1,2)(1,2/3) ];
+                   ^
+Runtime error in elt< ... >: Bad arguments
+
+
+>> E := [ G | (1,5)(1,"two") ];
+              ^
+Runtime error in elt< ... >: Bad arguments to cycle or commutator construction
+
+
+>> x := G!(1,2)(1,5);
+               ^
+Runtime error in elt< ... >: Bad arguments to cycle or commutator construction
+
+
+>> x := G!(1,5)(1,"two");
+          ^
+Runtime error in elt< ... >: Bad arguments to cycle or commutator construction
+
+
+>> E := [ G | (1,2)(1,"two")(1,1 div 0) ];
+                   ^
+Runtime error: No constructor provided for this type of object
+
+
+>> E := [ G | (1,2)(1,"two")(1,pt()) ];
+                   ^
+Runtime error: No constructor provided for this type of object
+
+
+>> E := [ G | (1,5)(1,pt()) ];
+              ^
+Runtime error in elt< ... >: Bad arguments to cycle or commutator construction
+
+
+>> E := [ G | (1,5), pt() ];
+              ^
+Runtime error in elt< ... >: Bad arguments to cycle or commutator construction
+
+point evaluated
+
+>> E := [ G | (1,pt(),5) ];
+              ^
+Runtime error in elt< ... >: Bad arguments to cycle or commutator construction
+
+
+>> x := G!(1,5)(1,pt());
+          ^
+Runtime error in elt< ... >: Bad arguments to cycle or commutator construction
+
+
+>> r := sub< G | (1,5)(1,"two") >;
+                 ^
+Runtime error in elt< ... >: Bad arguments to cycle or commutator construction
+
+
+>> r := PermutationGroup< 4 | (1,5)(1,"two") >;
+                              ^
+Runtime error in elt< ... >: Bad arguments to cycle or commutator construction
+
+
+>> r := PermutationGroup< 0 | (1,2)(1,"two") >;
+                        ^
+Runtime error in 'SymmetricGroup': Argument 1 (0) should be >= 1
+
+(1, 2)(3, 4)
+
+>> F := [ G | (1,5) ];
+              ^
+Runtime error in elt< ... >: Bad arguments to cycle or commutator construction
+
+
+>> I := [ G | (1,1) ];
+              ^
+Runtime error in elt< ... >: Bad arguments to cycle or commutator construction
+
+
+>> J := [ H | (1,2,3), (1,2) ];
+        ^
+Runtime error in [ ... ]: Coerce failed for sequence element
+
+
+>> x := (1,2);
+        ^
+Runtime error in elt< ... >: No permutation group context in which to create 
+cycle
+
+(1, 3)
+(1, 3)
+(1, 4, 3)
+[
+    (1, 3),
+    (1, 4, 3, 2)
+]
+(1, 3)
+(1, 3, 2)
+true
+{
+    (1, 3, 2)
+}
+true
+
+>> L5 := [ H3 | (1,2)^-1 ];
+         ^
+Runtime error in [ ... ]: Coerce failed for sequence element
+
+END

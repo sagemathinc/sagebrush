@@ -1,8 +1,9 @@
-"""Generates web/interrupt-matrix.json: one entry per census name (web/interrupt-census.mjs),
+"""Generates the interrupt matrix: one entry per census name (web/interrupt-census.mjs),
 each a case (with a fixture), a planned case (family and owner, fixture still to write), or a
 cheap candidate (excluded only once its evidence, an enforced input bound or a measured poll
 gap at the supported maximum, is recorded; plan-interrupt-harness r4 §5).  Rerun after a
-census change:  node web/interrupt-census.mjs --names > /tmp/c.json && python3 web/interrupt-matrix-gen.py /tmp/c.json"""
+census change.  A generated record, never committed (scripts/records.mjs builds it into build/records/):
+  node web/interrupt-census.mjs --names > /tmp/c.json && python3 web/interrupt-matrix-gen.py /tmp/c.json OUT.json"""
 import json, sys
 
 census = json.load(open(sys.argv[1]))
@@ -84,6 +85,12 @@ FAMILY = [  # (name test, family, owner)
     (lambda n: n in ("galois_group", "transitive_group"), "E10 Galois", "groups/Galois"),
     (lambda n: n in ("prime_pi", "primes", "zeta_zeros", "siegel"), "E14 primes", "the primes engine"),
     (lambda n: n.startswith("series_") or n == "sigma_table", "E15 series", "series ops"),
+    # (integer gcd, xgcd and inverse: the half-gcd polls for Stop at each level)
+    (lambda n: n.startswith("zz_"), "E16 integer gcd", "integer arithmetic"),
+    # (the Bernoulli table: its tangent-number recurrence polls for Stop at each row)
+    (lambda n: n == "bernoulli", "E17 exact constants", "integer arithmetic"),
+    # (p(n) by Hardy-Ramanujan-Rademacher: Stop polled every 64 terms and inside the binary splittings)
+    (lambda n: n == "partitions_p", "E17 exact constants", "integer arithmetic"),
 ]
 entries = list(CASES)
 def add(transport, name):
@@ -123,6 +130,8 @@ out = dict(
     fingerprints=census["fingerprints"],
     entries=entries,
 )
-json.dump(out, open("web/interrupt-matrix.json", "w"), indent=1)
+if len(sys.argv) != 3:
+    sys.exit("usage: interrupt-matrix-gen.py CENSUS.json OUT.json")
+json.dump(out, open(sys.argv[2], "w"), indent=1)
 from collections import Counter
-print(Counter(e["status"] for e in entries), len(entries))
+print(Counter(e["status"] for e in entries), len(entries), file=sys.stderr)

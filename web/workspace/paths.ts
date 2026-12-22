@@ -92,7 +92,7 @@ export function uploadAs(name: string): DocKind | "replay" | "file" {
 export function openableAs(name: string): DocKind | null {
   const n = name.toLowerCase();
   if (uploadAs(n) !== "file") return null;
-  if (/\.(py|sage|m|mag)$/.test(n)) return "notebook";
+  if (/\.(py|sage|m|mag|r)$/.test(n)) return "notebook";
   if (/\.(json|canvas|mmd|mermaid|md|html|htm|board|slides)$/.test(n)) return "board";
   return null;
 }

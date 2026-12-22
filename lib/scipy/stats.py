@@ -2,9 +2,10 @@
 QRPM book corpus uses (norm, t, f, chi2, cauchy, levy and binom), as SciPy
 1.18's: frozen or not, loc and scale, NumPy's broadcasting, SciPy's values at
 the support's ends and nan for an invalid parameter.  The statistics
-functions (skew, kurtosis, pearsonr, spearmanr, rankdata, ttest_ind, levene,
-jarque_bera, describe, zscore) are lib/_scipy_stats_py.py's, a chunk of its
-own, imported at the first call of one of them.  (Under CPython, use SciPy
+functions (skew, kurtosis, pearsonr, spearmanr, linregress, rankdata,
+ttest_ind, levene, bartlett, fligner, fisher_exact, jarque_bera, describe,
+zscore, iqr, sem, kendalltau) are lib/_scipy_stats_py.py's,
+a chunk of its own, imported at the first call of one of them.  (Under CPython, use SciPy
 itself.)
 
 The values come from scipy.special (lib/_special.py and
@@ -13,6 +14,11 @@ the other: a cdf of 1e-300 or an sf of 1e-300 keeps its digits.  Where
 Sagebrush computes no value (levy_stable, the fit methods, ...) it raises
 NotImplementedError, never a guess."""
 
+try:
+    from _not_yet import missing as _missing
+except ImportError:  # (this file under CPython, loaded by path: the plain AttributeError)
+    def _missing(msg, name, mod):
+        return AttributeError(msg)
 import math as _math
 
 import numpy as np
@@ -21,8 +27,9 @@ import scipy.special as _sc
 
 __all__ = ["norm", "t", "f", "chi2", "cauchy", "levy", "binom",
            "rv_continuous", "rv_discrete", "rv_frozen", "levy_stable", "genextreme", "genpareto",
-           "skew", "kurtosis", "pearsonr", "spearmanr", "rankdata", "ttest_ind", "levene", "jarque_bera",
-           "describe", "zscore", "bootstrap", "BootstrapResult", "DegenerateDataWarning"]
+           "skew", "kurtosis", "pearsonr", "spearmanr", "linregress", "rankdata", "ttest_ind", "levene", "bartlett",
+           "fligner", "fisher_exact", "jarque_bera", "describe", "zscore", "iqr", "sem", "kendalltau", "bootstrap", "BootstrapResult",
+           "DegenerateDataWarning"]
 
 _NAN = float("nan")
 _INF = float("inf")
@@ -1481,19 +1488,33 @@ skew = _py("skew")
 kurtosis = _py("kurtosis")
 pearsonr = _py("pearsonr")
 spearmanr = _py("spearmanr")
+linregress = _py("linregress")
 rankdata = _py("rankdata")
 ttest_ind = _py("ttest_ind")
 levene = _py("levene")
+bartlett = _py("bartlett")
+fligner = _py("fligner")
+fisher_exact = _py("fisher_exact")
 jarque_bera = _py("jarque_bera")
 describe = _py("describe")
 zscore = _py("zscore")
+iqr = _py("iqr")
+sem = _py("sem")
+kendalltau = _py("kendalltau")
 bootstrap = _py("bootstrap")
 
 
 def __getattr__(name):
     # (the bootstrap's result and warning classes, from the statistics chunk when first asked for)
-    if name in ("BootstrapResult", "DegenerateDataWarning"):
+    if name in ("BootstrapResult", "DegenerateDataWarning", "ConstantInputWarning", "NearConstantInputWarning"):
         import _scipy_stats_py
         return getattr(_scipy_stats_py, name)
-    raise AttributeError("module 'scipy.stats' has no attribute %r" % (name,))
+    msg = "module 'scipy.stats' has no attribute %r" % (name,)
+    raise _missing(msg, name, __name__)
 
+
+
+try:
+    __import__("_not_yet").install(__name__)
+except ImportError:  # (this file under CPython, loaded by path: no hook to install)
+    pass

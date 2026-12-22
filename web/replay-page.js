@@ -215,7 +215,7 @@ export function createJournal(o) {
           const data = e.file.hash === null ? null : await getBlob(db, e.file.hash);
           if (e.file.hash !== null && !data) report.diverged.push({ n: e.file.n, reason: `the file ${e.file.path} is not in this browser` });
           // (with its version's token, so a run of the resumed session that reads it carries it in a later bundle:
-          // notebook/bundle-blobs.mjs; astra's follow-up on #445)
+          // notebook/bundle-blobs.mjs; the correctness review's follow-up on #445)
           o.kernel.post({ fsPut: e.file.path, data: data ?? null, ...(typeof e.file.tok === "string" ? { tok: e.file.tok } : {}) });
           continue;
         }
@@ -227,7 +227,7 @@ export function createJournal(o) {
           const cell = r.cell ? o.nb.cells().find((c) => c.id === r.cell) : null;
           const box = cell?.out ?? document.createElement("div");
           if (cell) { o.nb.output.forget(box); box.replaceChildren(); cell.n.textContent = "[*]"; }
-          await new Promise((resolve) => o.kernel.execute(e.code, { mode: r.mode, repl: r.repl, cell: r.cell, clock: r.clock ?? [], forget: r.forget, mangle: !!r.mangle, seed: r.seed, figures: r.figures, ...(Array.isArray(r.above) ? { above: r.above } : {}) }, {
+          await new Promise((resolve) => o.kernel.execute(e.code, { mode: r.mode, repl: r.repl, cell: r.cell, count: k + 1, clock: r.clock ?? [], forget: r.forget, mangle: !!r.mangle, seed: r.seed, figures: r.figures, ...(Array.isArray(r.above) ? { above: r.above } : {}) }, {
             start() {},
             ...o.nb.output.sink(box),
             done() { k++; if (cell) cell.n.textContent = `[${k}]`; resolve(); },

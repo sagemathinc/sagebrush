@@ -35,7 +35,7 @@ const LATE = "de71ce00-0005-4e2e-8e2e-e2e2e2e2e205";
 // (one whose append fails while another device's genesis lands first)
 const OTHER = "de71ce00-0006-4e2e-8e2e-e2e2e2e2e206";
 // (genesis whose page goes before the person confirms they saved the code)
-const UNSAVED = "de71ce00-0007-4e2e-8e2e-e2e2e2e2e207", RESETFIRST = "de71ce00-0008-4e2e-8e2e-e2e2e2e2e208";
+const UNSAVED = "de71ce00-0007-4e2e-8e2e-e2e2e2e2e207", RESETFIRST = "de71ce00-0008-4e2e-8e2e-e2e2e2e2e208", ZOK = "de71ce00-0009-4e2e-8e2e-e2e2e2e2e209", ZFAIL = "de71ce00-000a-4e2e-8e2e-e2e2e2e2e20a";
 const script = execFileSync("bun", ["build", join(here, "../sync/test-entry.ts"), "--format", "esm", "--target", "browser", "--external", "cloudflare:workers"], { encoding: "utf8", maxBuffer: 64 << 20 });
 const plan = { storage_bytes: 1 << 30, max_file_bytes: 1 << 20, sync: { enabled: true, version_bytes: 1 << 20, read_bytes_per_day: 1 << 30 } };
 const rl = (id) => ({ SYNC_PREAUTH: { namespace_id: id, simple: { limit: 1_000_000, period: 60 } }, SYNC_INGRESS_IP: { namespace_id: "8" + id, simple: { limit: 1_000_000, period: 60 } }, SYNC_ACCOUNT_INGRESS: { namespace_id: "9" + id, simple: { limit: 1_000_000, period: 60 } }, SYNC_ADMIN_LIMIT: { namespace_id: "7" + id, simple: { limit: 1_000_000, period: 60 } } });
@@ -44,7 +44,7 @@ const mf = new Miniflare(convertV4MiniflareOptions({
     modules: true, script, compatibilityDate: "2026-10-01", d1Databases: ["SHARE_DB"], r2Buckets: ["SHARE_BUCKET"],
     name: "on", routes: ["sagebrush.test/*"], outboundService: async () => Response.json(plan), ratelimits: rl("4301"),
     durableObjects: { SYNC_ACCOUNT: { className: "SyncAccount", useSQLite: true }, SYNC_DOC: { className: "SyncDoc", useSQLite: true } },
-    bindings: { SESSION_KEY: "session-key", SHARE_DEV: "1", DEV_AUTH_TOKEN: "dev-token", COCALC_ORIGIN: "https://cocalc.test", COCALC_CLIENT_SECRET: "client-secret", PURGE_KEY: "purge-key", LIMITS_KEY: "limits-key", SYNC_ACCOUNTS: [A, LOST, REFUSED, DARK, LATE, OTHER, UNSAVED, RESETFIRST].join(","), SYNC_E2E: "1", SYNC_TEST_PIN_MS: "1000" },
+    bindings: { SESSION_KEY: "session-key", SHARE_DEV: "1", DEV_AUTH_TOKEN: "dev-token", COCALC_ORIGIN: "https://cocalc.test", COCALC_CLIENT_SECRET: "client-secret", PURGE_KEY: "purge-key", LIMITS_KEY: "limits-key", SYNC_ACCOUNTS: [A, LOST, REFUSED, DARK, LATE, OTHER, UNSAVED, RESETFIRST, ZOK, ZFAIL].join(","), SYNC_E2E: "1", SYNC_TEST_PIN_MS: "1000" },
   }],
 }));
 const db = await mf.getD1Database("SHARE_DB", "on");
@@ -56,7 +56,7 @@ const db = await mf.getD1Database("SHARE_DB", "on");
 const at = (path, init = {}) => dispatch(mf, SITE + path, { redirect: "manual", ...init });
 const signIn = async (id) => (await at("/auth/dev", { method: "POST", headers: { origin: SITE, "content-type": "application/json" }, body: J({ token: "dev-token", account_id: id }) })).headers.getSetCookie().map((c) => c.split(";")[0]).find((c) => c.startsWith("__Host-sb_session="));
 const sessions = {};
-for (const [k, id] of Object.entries({ A, LOST, REFUSED, DARK, LATE, OTHER, UNSAVED, RESETFIRST })) {
+for (const [k, id] of Object.entries({ A, LOST, REFUSED, DARK, LATE, OTHER, UNSAVED, RESETFIRST, ZOK, ZFAIL })) {
   sessions[k] = await signIn(id);
   ok((await at("/api/sync/v1/enable", { method: "POST", headers: { cookie: sessions[k], origin: SITE, "content-type": "application/json" }, body: "{}" })).status === 200, `(sync on for ${k})`);
 }
@@ -101,7 +101,7 @@ window.transport = (as, f = {}) => async (method, path, body) => {
   return { status: r.status, json };
 };
 // (each test account's E2E id, as the page derives it from the account's hash: what load and create are given)
-window.idOf = async (as) => e2eAccountOf(await accountHash(${J({ A, LOST, REFUSED, DARK, LATE, OTHER, UNSAVED, RESETFIRST })}[as]));
+window.idOf = async (as) => e2eAccountOf(await accountHash(${J({ A, LOST, REFUSED, DARK, LATE, OTHER, UNSAVED, RESETFIRST, ZOK, ZFAIL })}[as]));
 window.ready = true;</script>`;
 let requests = 0;
 const server = createServer(async (req, res) => {
@@ -324,10 +324,10 @@ try {
       const chain = await (await fetch("/api/sync/v1/e2e/chain?from=0")).json();
       const ctx = { aud: chain.aud, account: chain.account };
       const state = await E.replayFrom(chain.entries.map((e) => new TextEncoder().encode(e)), ctx);
-      const rk = await E.recoveryKeys(E.seedOfCode(${J(made.code)}), ctx.account);
+      const rk = await E.recoveryKeys(E.seedOfCode(${J(made.code)}), ctx.account, ctx.aud);
       const rw = await (await fetch("/api/sync/v1/e2e/wrapper?kind=recovery")).json();
       const { S } = await E.openWrapper({ hpke, state, ctx, bytes: new TextEncoder().encode(rw.wrapper), me: { kind: "recovery", id: ctx.account, recipient: rk.kem }, seen: () => false });
-      const rk2 = await E.recoveryKeys(E.newRecoverySeed(), ctx.account);
+      const rk2 = await E.recoveryKeys(E.newRecoverySeed(), ctx.account, ctx.aud);
       const draft = E.nextBody(state, ctx, "replace-recovery", { recovery: { sign: b64(rk2.sign.raw), kem: b64(rk2.kem.publicRaw) }, pop: null });
       const pre = await E.preEntryHash(draft);
       const ch = await E.challenge(hpke, rk2.kem.publicRaw, pre);
@@ -415,9 +415,9 @@ try {
       const pair = await crypto.subtle.generateKey("Ed25519", true, ["sign", "verify"]);
       const raw = new Uint8Array(await crypto.subtle.exportKey("raw", pair.publicKey));
       const signer = await asKey(raw, async (m) => new Uint8Array(await crypto.subtle.sign("Ed25519", pair.privateKey, m)));
-      const rk = await E.recoveryKeys(E.newRecoverySeed(), acct);
+      const rk = await E.recoveryKeys(E.newRecoverySeed(), acct, ctx.aud);
       // (the device's own X25519 public key: any fresh one, here another recovery key's)
-      const dk = await E.recoveryKeys(E.newRecoverySeed(), acct);
+      const dk = await E.recoveryKeys(E.newRecoverySeed(), acct, ctx.aud);
       const id = ${J(made.id)};
       const body = E.nextBody(null, ctx, "genesis", { device: { id, name: "another", kind: "browser", sign: b64(raw), kem: b64(dk.kem.publicRaw) }, recovery: { sign: b64(rk.sign.raw), kem: b64(rk.kem.publicRaw) }, epoch: { n: 0, suite: 1, commit: await E.epochCommit(E.newEpochSecret(), acct, 0), keyring: null } });
       const genesis = new TextDecoder().decode(await E.sealEntry(E.deviceSigner(id, signer), body, signer, { recovery: rk.sign }));
@@ -462,6 +462,27 @@ try {
   {
     const r = await P.ev(`(async () => { const k = await K.DeviceKeys.load(await idOf("LOST"), transport("LOST")); await k.epochKeys(0); return Object.keys(k).sort(); })()`);
     ok(!r.some((x) => /secret|current|derived|seen/i.test(x)), `no epoch secret or key cache is an ordinary property of the object (${J(r)})`);
+  }
+  // ---- the recovery seed is zeroed once its keys and code are made, on success and on a failed genesis (and the epoch
+  // secret too, when genesis fails): every 32-byte buffer the CSPRNG filled during create is watched
+  {
+    const r = await P.ev(`(async () => {
+      const E = e2eCore(), orig = crypto.getRandomValues.bind(crypto), seen = [];
+      crypto.getRandomValues = (a) => { const out = orig(a); if (a.length === 32) seen.push({ a, copy: Uint8Array.from(a) }); return out; };
+      const zero = (a) => a.every((x) => x === 0);
+      try {
+        const made = await K.DeviceKeys.create("z", await idOf("ZOK"), transport("ZOK"));
+        const flat = made.recoveryCode.replace(/-/g, "");
+        const seed = seen.find((x) => E.codeOfSeed(x.copy) === flat);
+        const ok = { found: !!seed, zeroed: seed ? zero(seed.a) : null };
+        seen.length = 0;
+        let code = null; try { await K.DeviceKeys.create("z", await idOf("ZFAIL"), transport("ZFAIL", { refuse: 400 })); } catch (e) { code = e.code; }
+        const fail = { code, n: seen.length, allZero: seen.length >= 2 && seen.every((x) => zero(x.a) && !zero(x.copy)) };
+        return { ok, fail };
+      } finally { crypto.getRandomValues = orig; }
+    })()`);
+    ok(r.ok.found && r.ok.zeroed === true, "genesis: the recovery seed's buffer is zeroed once its keys and code are made (the code is still returned)", r.ok);
+    ok(r.fail.code === "server" && r.fail.allZero, "a failed genesis: the recovery seed and the epoch secret are both zeroed", r.fail);
   }
   ok(requests > 0, `(the page's requests went to the server: ${requests})`);
 } catch (e) {

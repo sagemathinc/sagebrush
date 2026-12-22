@@ -17,7 +17,7 @@ const py = (code: string, cwd: string) => execFileSync(process.execPath, [cli, "
 test("a big scene's fresh page: written whole by jupyter_bundle, and .sagebrush holds only it", () => {
   const dir = mkdtempSync(join(tmpdir(), "sb-plot3d-"));
   try {
-    // (daybreak's probe: Jupyter on, an empty working directory, a scene just past the inline bound)
+    // (the hardening review's probe: Jupyter on, an empty working directory, a scene just past the inline bound)
     const out = py(
       [
         "import builtins, os, sage_plot3d as p3",
@@ -33,6 +33,208 @@ test("a big scene's fresh page: written whole by jupyter_bundle, and .sagebrush 
     assert.match(names[0], /^plot3d-v2-[0-9a-f]{8}-[0-9a-f]+\.html$/);
     assert.equal(out, `['text/html', 'text/plain'] True\n['${names[0]}']\n`);
     assert.equal(readFileSync(join(dir, ".sagebrush", names[0]), "utf8"), "<html>ok</html>");
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("the same scene at another figure size gets its own page, never the first size's", () => {
+  const dir = mkdtempSync(join(tmpdir(), "sb-plot3d-size-"));
+  try {
+    // (the same line at the default size, then at figsize=(7, 5), each past the inline bound: each page's fallback
+    // picture its own size's)
+    const out = py(
+      [
+        "import builtins, re, sage_plot3d as p3",
+        "from sage_plot3d import line3d",
+        "builtins.__sagebrush_jupyter__ = True",
+        "p3.JUPYTER_INLINE = 100",
+        "for kw in ({}, {'figsize': (7, 5)}):",
+        "    b = line3d([(0, 0, 0), (1, 1, 1)], **kw)._repr_mimebundle_()",
+        "    path = re.search(r'\\.sagebrush/plot3d-v2-[0-9a-f-]+\\.html', b['text/html']).group(0)",
+        "    print(path, re.search(r'viewBox=\"([^\"]+)\"', open(path).read()).group(1))",
+      ].join("\n"),
+      dir,
+    );
+    const lines = out.trim().split("\n").map((l) => l.split(" "));
+    assert.equal(lines.length, 2, out);
+    assert.notEqual(lines[0][0], lines[1][0], out);
+    assert.deepEqual(lines.map((l) => l.slice(1).join(" ")), ["0 0 560 460", "0 0 700 500"], out);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("a page's key: options the base rendered never raise, and sizes that differ never share a page", () => {
+  const dir = mkdtempSync(join(tmpdir(), "sb-plot3d-key-"));
+  try {
+    const out = py(
+      [
+        "import builtins, re, sage_plot3d as p3",
+        "from sage_plot3d import line3d",
+        "builtins.__sagebrush_jupyter__ = True",
+        "p3.JUPYTER_INLINE = 100",
+        "def page(g):",
+        "    b = g._repr_mimebundle_()",
+        "    path = re.search(r'\\.sagebrush/plot3d-v2-[0-9a-f-]+\\.html', b['text/html']).group(0)",
+        "    return path, re.search(r'viewBox=\"([^\"]+)\"', open(path).read()).group(1)",
+        "pts = [(0, 0, 0), (1, 1, 1)]",
+        // (axis labels with mixed dict keys, and a self-referential list: a bundle, as the base gave)
+        "a = []; a.append(a)",
+        "print(page(line3d(pts, axes_labels=[{0: 'X', 'k': 'V'}, 'y', 'z']))[1])",
+        "print(page(line3d(pts, axes_labels=[a, 'y', 'z']))[1])",
+        // (two sizes whose old 32-bit checksums collided)
+        "p, q = page(line3d(pts, figsize=(8.144, 10.034))), page(line3d(pts, figsize=(9.128, 6.578)))",
+        "print(p[0] != q[0], p[1], q[1])",
+        // (a size held in a buffer that changes between two displays of one figure)
+        "buf = bytearray([7, 5]); g = line3d(pts, figsize=memoryview(buf))",
+        "p = page(g); buf[:] = bytes([8, 6]); q = page(g)",
+        "print(p[0] != q[0], p[1], q[1])",
+        // (an iterator as an axis label: displayed, and still whole after)
+        "label = iter(range(4)); page(line3d(pts, figsize=(7, 5), axes_labels=[label, 'y', 'z']))",
+        "print(list(label))",
+        // (a size held in a 0-d NumPy array, changed past what its repr shows)
+        "import numpy as np",
+        "width = np.array(7.0000499999); g = line3d(pts, figsize=(width, 5))",
+        "p = page(g); width[...] = 7.0000500001; q = page(g)",
+        "print(p[0] != q[0])",
+      ].join("\n"),
+      dir,
+    );
+    assert.deepEqual(out.trim().split("\n"), [
+      "0 0 560 460",
+      "0 0 560 460",
+      "True 0 0 814.4 1003.4 0 0 912.8 657.8",
+      "True 0 0 700 500 0 0 800 600",
+      "[0, 1, 2, 3]",
+      "True",
+    ], out);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("a mesh's edge color, read only by the picture, keys its page: red then blue never share one", () => {
+  const dir = mkdtempSync(join(tmpdir(), "sb-plot3d-edge-"));
+  try {
+    // (the scene JSON has no edge_color, so the same mesh in red then blue once got the red page)
+    const out = py(
+      [
+        "import builtins, re, sage_plot3d as p3",
+        "builtins.__sagebrush_jupyter__ = True",
+        "p3.JUPYTER_INLINE = 100",
+        "for c in ('red', 'blue', 'red'):",
+        "    g = p3.Graphics3d([p3.Mesh([(0, 0, 0), (1, 0, 0), (0, 1, 1)], [(0, 1, 2)], color='gray', edge_color=c)])",
+        "    b = g._repr_mimebundle_()",
+        "    path = re.search(r'\\.sagebrush/plot3d-v2-[0-9a-f-]+\\.html', b['text/html']).group(0)",
+        "    page = open(path).read()",
+        "    print(path, 'stroke=\"#f00\"' in page, 'stroke=\"#00f\"' in page)",
+      ].join("\n"),
+      dir,
+    );
+    const lines = out.trim().split("\n").map((l) => l.split(" "));
+    assert.equal(lines.length, 3, out);
+    assert.notEqual(lines[0][0], lines[1][0], out);
+    assert.equal(lines[0][0], lines[2][0], out);
+    assert.deepEqual(lines.map((l) => l.slice(1).join(" ")), ["True False", "False True", "True False"], out);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("every primitive's SVG-only option keys the page, past 4,096 of them: an edge color and a hidden line", () => {
+  const dir = mkdtempSync(join(tmpdir(), "sb-plot3d-edge-many-"));
+  try {
+    // (4,097 red-edged meshes and a line; then the last mesh's edge blue; then the line left out of the picture)
+    const out = py(
+      [
+        "import builtins, re, sage_plot3d as p3",
+        "builtins.__sagebrush_jupyter__ = True",
+        "tri = lambda k, c: p3.Mesh([(k, 0, 0), (k + 1, 0, 0), (k, 1, 1)], [(0, 1, 2)], color='gray', edge_color=c)",
+        "ms = [tri(k, 'red') for k in range(4097)]",
+        "line = p3.Lines([(0, 0, 0), (1, 1, 1)], color='lime')",
+        "for case in ('red', 'blue', 'hidden'):",
+        "    if case == 'blue':",
+        "        ms[-1] = tri(4096, 'blue')",
+        "    if case == 'hidden':",
+        "        line = p3.Lines([(0, 0, 0), (1, 1, 1)], color='lime', svg=False)",
+        "    b = p3.Graphics3d(ms + [line])._repr_mimebundle_()",
+        "    path = re.search(r'\\.sagebrush/plot3d-v2-[0-9a-f-]+\\.html', b['text/html']).group(0)",
+        "    page = open(path).read()",
+        "    print(path, page.count('stroke=\"#f00\"'), page.count('stroke=\"#00f\"'), 'stroke=\"#00ff00\"' in page)",
+      ].join("\n"),
+      dir,
+    );
+    const lines = out.trim().split("\n").map((l) => l.split(" "));
+    assert.equal(lines.length, 3, out);
+    assert.equal(new Set(lines.map((l) => l[0])).size, 3, out);
+    assert.deepEqual(lines.map((l) => l.slice(1).join(" ")), ["4097 0 True", "4096 1 True", "4096 1 False"], out);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("an edge color object keys the page by the color it gives now: its rgb() changed, a page of its own", () => {
+  const dir = mkdtempSync(join(tmpdir(), "sb-plot3d-edge-obj-"));
+  try {
+    const out = py(
+      [
+        "import builtins, re, sage_plot3d as p3",
+        "builtins.__sagebrush_jupyter__ = True",
+        "p3.JUPYTER_INLINE = 100",
+        "class C:",
+        "    def __init__(self): self.c = (1, 0, 0)",
+        "    def rgb(self): return self.c",
+        "c = C()",
+        "g = p3.Graphics3d([p3.Mesh([(0, 0, 0), (1, 0, 0), (0, 1, 1)], [(0, 1, 2)], color='gray', edge_color=c)])",
+        "for rgb in ((1, 0, 0), (0, 0, 1)):",
+        "    c.c = rgb",
+        "    b = g._repr_mimebundle_()",
+        "    path = re.search(r'\\.sagebrush/plot3d-v2-[0-9a-f-]+\\.html', b['text/html']).group(0)",
+        "    page = open(path).read()",
+        "    print(path, 'stroke=\"#f00\"' in page, 'stroke=\"#00f\"' in page)",
+      ].join("\n"),
+      dir,
+    );
+    const lines = out.trim().split("\n").map((l) => l.split(" "));
+    assert.equal(lines.length, 2, out);
+    assert.notEqual(lines[0][0], lines[1][0], out);
+    assert.deepEqual(lines.map((l) => l.slice(1).join(" ")), ["True False", "False True"], out);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("an edge color read once per display: a color that changes at each read keys and draws the same color", () => {
+  const dir = mkdtempSync(join(tmpdir(), "sb-plot3d-edge-stream-"));
+  try {
+    // (rgb() gives red, then blue, then red, ...: the page keyed by one read and drawn by another once served a blue
+    // picture for a constant red mesh shown after it)
+    const out = py(
+      [
+        "import builtins, re, sage_plot3d as p3",
+        "builtins.__sagebrush_jupyter__ = True",
+        "class Stream:",
+        "    n = 0",
+        "    def rgb(self):",
+        "        self.n += 1",
+        "        return (1, 0, 0) if self.n % 2 else (0, 0, 1)",
+        "tri = lambda c: p3.Graphics3d([p3.Mesh([(0, 0, 0), (1, 0, 0), (0, 1, 1)], [(0, 1, 2)], color='gray', edge_color=c)])",
+        "print('inline', 'stroke=\"#f00\"' in tri(Stream())._repr_mimebundle_()['image/svg+xml'])",
+        "p3.JUPYTER_INLINE = 100",
+        "for c in (Stream(), 'red'):",
+        "    b = tri(c)._repr_mimebundle_()",
+        "    path = re.search(r'\\.sagebrush/plot3d-v2-[0-9a-f-]+\\.html', b['text/html']).group(0)",
+        "    page = open(path).read()",
+        "    print(path, 'stroke=\"#f00\"' in page, 'stroke=\"#00f\"' in page)",
+      ].join("\n"),
+      dir,
+    );
+    const lines = out.trim().split("\n").map((l) => l.split(" "));
+    assert.equal(lines.length, 3, out);
+    assert.deepEqual(lines[0], ["inline", "True"], out);
+    assert.equal(lines[1][0], lines[2][0], out);
+    assert.deepEqual(lines.slice(1).map((l) => l.slice(1).join(" ")), ["True False", "True False"], out);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
@@ -115,7 +317,7 @@ test("_write_page's guards: another writer's removal is retried, never swallowed
   }
 });
 
-// (astra's PLOT694-WRITER-1: Sagebrush's Node workers share one pid, and _thread.get_ident() is always 1, so two
+// (the correctness review's PLOT694-WRITER-1: Sagebrush's Node workers share one pid, and _thread.get_ident() is always 1, so two
 // writers in one folder differ in nothing but their random part.  Their schedule, deterministic: writer A is paused
 // right after its open, writer B writes its page whole and renames it, then A goes on.  Both pages must be whole and
 // each its own, with the draws distinct, and with B's first draw A's own (the exclusive open then draws again))
@@ -187,7 +389,7 @@ test("an interrupt in the middle of a write: no page, and the write's own tempor
   }
 });
 
-// (astra's PLOT694-OWNERSHIP-2: once the page is published, the temporary's name is free and another writer may take
+// (the correctness review's PLOT694-OWNERSHIP-2: once the page is published, the temporary's name is free and another writer may take
 // it; an interrupt in the directory cleanup after that must not remove that writer's file)
 test("after the rename, an interrupt in the cleanup removes nothing of another writer's", () => {
   const dir = mkdtempSync(join(tmpdir(), "sb-plot3d-"));

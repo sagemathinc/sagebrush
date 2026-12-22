@@ -61,7 +61,7 @@ show("min where all false", lambda: np.min(np.array([1.0, 5.0]), where=np.array(
 show("max where 2-D axis=1", lambda: np.max(np.arange(6.0).reshape(2, 3), axis=1, where=np.array([[True, False, True], [False, False, False]]), initial=-1))
 show("ndarray.max where", lambda: np.arange(4.0).max(where=np.array([True, False, False, False]), initial=-1))
 show("max out=", lambda: np.max(np.zeros((0, 3)), axis=0, initial=2, out=np.empty(3)))
-# where= masks that exclude the extreme and a NaN, flat and along an axis (grader #654 M13/M14)
+# where= masks that exclude the extreme and a NaN, flat and along an axis (the test review #654 M13/M14)
 w = np.array([1.0, np.nan, -5.0, 3.0, 9.0])
 m = np.array([True, False, False, True, False])
 W = np.array([[1.0, np.nan, 9.0], [-5.0, 2.0, np.nan]])
@@ -75,7 +75,7 @@ show("nanmin where initial", lambda: np.nanmin(w, where=m, initial=10))
 show("nanmax where initial axis=1", lambda: np.nanmax(W, axis=1, where=M, initial=-10))
 show("nanmin where initial axis=0", lambda: np.nanmin(W, axis=0, where=M, initial=10))
 show("nanmax where all-nan kept", lambda: np.nanmax(np.array([np.nan, 1.0]), where=np.array([True, False]), initial=-3))
-# where= without initial: the where-mask error, before any count, with nanmax/nanmin's fmax/fmin (daybreak3 NP654-NANWHERE-1)
+# where= without initial: the where-mask error, before any count, with nanmax/nanmin's fmax/fmin (the hardening review NP654-NANWHERE-1)
 for f in ("nanmax", "nanmin"):
     show(f + " where no initial nonempty", lambda: getattr(np, f)(np.array([1.0, 2.0]), where=np.array([True, False])))
     show(f + " where no initial empty", lambda: getattr(np, f)(np.zeros(0), where=np.zeros(0, bool)))
@@ -99,7 +99,7 @@ show("int64 max where initial", lambda: np.max(np.array([-4, 9, 2]), where=np.ar
 show("bool max where initial", lambda: np.max(np.array([False, True]), where=np.array([True, False]), initial=False))
 show("int64 max initial big", lambda: np.max(np.array([1, 2]), initial=2 ** 62))
 show("float32 min initial", lambda: np.min(np.array([1.5, 2.5], np.float32), initial=0.1))
-# signed-zero ties (daybreak3 NP654-WHEREZERO-2): a masked element takes no part; maximum/minimum keep the later
+# signed-zero ties (the hardening review NP654-WHEREZERO-2): a masked element takes no part; maximum/minimum keep the later
 # operand of a tie, fmax/fmin (nanmax/nanmin) the accumulator. (Long contiguous or strided nanmax/nanmin are not
 # pinned: NumPy's own SIMD loops give either zero there, by length and CPU.)
 def sgn(x):
@@ -157,7 +157,7 @@ for f in ("nanmax", "nanmin"):
                 continue  # (NumPy's SIMD fmax/fmin loop, unpinned as above)
             print("signbit %s %s initial=%r -> %s" % (f, " ".join("nan" if v != v else sgn(v) for v in arr), ini,
                   sgn(getattr(np, f)(np.array(arr), initial=ini))))
-# (out= without initial: the result is written to out, and out is what comes back; grader F7)
+# (out= without initial: the result is written to out, and out is what comes back; the test review F7)
 for f in ("nanmax", "nanmin"):
     o = np.zeros(())
     r = getattr(np, f)(np.array([nan, 3.0, 0.5]), out=o)

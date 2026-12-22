@@ -38,10 +38,20 @@ function transcript(lines: string[], out: string): string | null {
 // One fresh session: its transcript, or null with how the session ended.
 // (Under a loaded npm test a session once printed nothing: its exit code,
 // signal, stderr and any error writing its input say why.)
+// A session gets SESSION_MS: every example ends in a few seconds, and a
+// session that hung once held the whole set until the test's 900 s timeout,
+// with nothing to say which example it was.  Past SESSION_MS it is killed,
+// and it ends like a death: run once more, then reported with its name.
+const SESSION_MS = 120_000;
 type Run = { transcript: string | null; how: string };
 function session(lines: string[]): Promise<Run> {
   return new Promise((resolve) => {
     const p = spawn(process.execPath, [cli, "--magma"], { stdio: ["pipe", "pipe", "pipe"] });
+    let timedOut = false;
+    const timer = setTimeout(() => {
+      timedOut = true;
+      p.kill("SIGKILL");
+    }, SESSION_MS);
     let out = "";
     let err = "";
     let stdinError = "";
@@ -51,10 +61,14 @@ function session(lines: string[]): Promise<Run> {
     // (a session that dies before reading its input: EPIPE here, not an
     // uncaught error in the test)
     p.stdin.on("error", (e) => (stdinError = String(e)));
-    p.on("error", (e) => resolve({ transcript: null, how: `could not start: ${e}` }));
+    p.on("error", (e) => {
+      clearTimeout(timer);
+      resolve({ transcript: null, how: `could not start: ${e}` });
+    });
     p.on("close", (code, signal) => {
-      const t = transcript(lines, out);
-      const how = `exit code ${code}, signal ${signal}${stdinError ? `, writing its input: ${stdinError}` : ""}; ${out.length} characters of output; stderr: ${err.trim() || "(none)"}`;
+      clearTimeout(timer);
+      const t = timedOut ? null : transcript(lines, out);
+      const how = `${timedOut ? `killed after ${SESSION_MS / 1000} s, ` : ""}exit code ${code}, signal ${signal}${stdinError ? `, writing its input: ${stdinError}` : ""}; ${out.length} characters of output; stderr: ${err.trim() || "(none)"}`;
       resolve({ transcript: t, how });
     });
     p.stdin.end(program(lines));
@@ -78,7 +92,12 @@ async function sagebrush(lines: string[]): Promise<string> {
 // Each example in a fresh session, 8 at once.  The whole set took 596 s on a green master run (42597347825, node-tests
 // (7)), so it is a slow test (test/slow-tests.ts: CI's long tier, or SAGEBRUSH_SLOW_TESTS=1); every pull request runs a
 // fixed sample of PR_SAMPLE spread over the sorted names.
+// The whole set runs in PARTS tests, example k of the sorted names in part k % PARTS, each with its own 900 s.  As one
+// test it took 430-510 s on green nightly runs, and on a runner about 3.5 times slower than those (every other test of
+// its shard slower by as much) it ran out of its 900 s with every example right; the index also grows with each
+// intrinsic Magma mode binds.  A part is about a sixth of the set, so such a runner still finishes each with room.
 const PR_SAMPLE = 12;
+const PARTS = 6;
 async function checkExamples(names: string[]) {
   const bad: string[] = [];
   let next = 0;
@@ -93,11 +112,18 @@ async function checkExamples(names: string[]) {
   assert.deepEqual(bad, []);
 }
 
-test("every Magma index example prints what it shows, in a fresh session", { timeout: 900_000, skip: slowSkip }, async () => {
-  const names = Object.keys(examples).sort();
+test("the Magma index has its examples, at least 158", () => {
+  const names = Object.keys(examples);
   assert.ok(names.length >= 158, `${names.length} examples`);
-  await checkExamples(names);
 });
+
+for (let part = 0; part < PARTS; part++) {
+  test(`every Magma index example prints what it shows, in a fresh session (part ${part + 1} of ${PARTS})`, { timeout: 900_000, skip: slowSkip }, async () => {
+    const names = Object.keys(examples).sort().filter((_, k) => k % PARTS === part);
+    assert.ok(names.length > 0, `part ${part + 1}: no examples`);
+    await checkExamples(names);
+  });
+}
 
 test(`a fixed sample of ${PR_SAMPLE} Magma index examples prints what each shows, in a fresh session (every pull request)`, { skip: sampleSkip }, async () => {
   const names = Object.keys(examples).sort();

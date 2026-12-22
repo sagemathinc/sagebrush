@@ -11,7 +11,7 @@ from IPython.lib.display import IFrame, VimeoVideo, YouTubeVideo
 
 def display(*objs, **kw):
     for obj in objs:
-        builtins.__pyjs_display__(obj)
+        builtins.__pyjs_display__(obj, True)  # publish text/plain alone too
 
 
 def clear_output(wait=False):

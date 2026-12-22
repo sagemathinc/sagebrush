@@ -1,0 +1,60 @@
+== limits
+(100, 50)
+== cm-10-labels
+(10, 10)
+== cm-11-labels
+!! MemoryError: confusion_matrix's 11 x 11 matrix needs 121 elements, over Sagebrush's limit 'sklearn.matrix_cells' (100): set a larger one, or use fewer
+== cm-labels-given
+!! MemoryError: confusion_matrix's 11 x 11 matrix needs 121 elements, over Sagebrush's limit 'sklearn.matrix_cells' (100): set a larger one, or use fewer
+== skf-9x11
+9
+== skf-10x11
+!! MemoryError: StratifiedKFold's 10 splits x 11 classes allocation needs 110 elements, over Sagebrush's limit 'sklearn.matrix_cells' (100): set a larger one, or use fewer
+== dummy-proba-10x10
+(10, 10)
+== dummy-proba-11x10
+!! MemoryError: DummyClassifier.predict_proba's 11 samples x 10 classes needs 110 elements, over Sagebrush's limit 'sklearn.matrix_cells' (100): set a larger one, or use fewer
+== dummy-predict-101
+!! MemoryError: DummyClassifier.predict's 101 x 1 predictions needs 101 elements, over Sagebrush's limit 'sklearn.matrix_cells' (100): set a larger one, or use fewer
+== dummy-constant-list-50x2
+(100,)
+== dummy-constant-list-51x2
+!! MemoryError: DummyClassifier.predict's 51 x 2 predictions needs 102 elements, over Sagebrush's limit 'sklearn.matrix_cells' (100): set a larger one, or use fewer
+== dummy-reg-50x2
+(50, 2)
+== dummy-reg-51x2
+!! MemoryError: DummyRegressor.predict's 51 x 2 predictions needs 102 elements, over Sagebrush's limit 'sklearn.matrix_cells' (100): set a larger one, or use fewer
+== resample-50
+50
+== resample-51
+!! MemoryError: resample's 51 samples from 10 needs 51 elements, over Sagebrush's limit 'sklearn.resample_samples' (50): set a larger one, or use fewer
+== resample-input-sized
+200
+== shuffle-input-sized
+200
+== dummy-constant-list-int64-rows
+('MemoryError', "DummyClassifier.predict's 4611686018427387904 x 2 predictions needs 9223372036854775808 elements, over Sagebrush's limit 'sklearn.matrix_cells' (100): set a larger one, or use fewer", [])
+== dummy-proba-int64-rows
+('MemoryError', "DummyClassifier.predict_proba's 4611686018427387904 samples x 2 classes needs 9223372036854775808 elements, over Sagebrush's limit 'sklearn.matrix_cells' (100): set a larger one, or use fewer", [])
+== dummy-most-frequent-int64-rows
+('MemoryError', "DummyClassifier.predict's 4611686018427387904 x 2 predictions needs 9223372036854775808 elements, over Sagebrush's limit 'sklearn.matrix_cells' (100): set a larger one, or use fewer", [])
+== dummy-reg-int64-rows
+('MemoryError', "DummyRegressor.predict's 4611686018427387904 x 2 predictions needs 9223372036854775808 elements, over Sagebrush's limit 'sklearn.matrix_cells' (100): set a larger one, or use fewer", [])
+== budget-int64-factors
+!! MemoryError: two NumPy integer factors needs 18446744073709551616 elements, over Sagebrush's limit 'sklearn.matrix_cells' (100): set a larger one, or use fewer
+== poly-5x20
+(5, 20)
+== poly-6x20
+!! MemoryError: PolynomialFeatures output needs 120 elements, over Sagebrush's limit 'sklearn.matrix_cells' (100): set a larger one, or use fewer
+== poly-powers-35x3
+!! MemoryError: PolynomialFeatures.powers_ needs 105 elements, over Sagebrush's limit 'sklearn.matrix_cells' (100): set a larger one, or use fewer
+== poly-trimmed
+!! MemoryError: PolynomialFeatures output needs 114 elements, over Sagebrush's limit 'sklearn.matrix_cells' (100): set a larger one, or use fewer
+== onehot-10x10
+(10, 10)
+== onehot-11x10
+!! MemoryError: OneHotEncoder output needs 110 elements, over Sagebrush's limit 'sklearn.matrix_cells' (100): set a larger one, or use fewer
+== onehot-string-dtype
+('NotImplementedError', "sklearn.preprocessing.OneHotEncoder(dtype=dtype('<U1000')) is not in Sagebrush's sklearn 0.x subset: use a numeric dtype such as np.float64", [])
+== onehot-shaped-dtype
+('TypeError', "Cannot interpret '(<class 'numpy.float64'>, (1000,))' as a data type", [])

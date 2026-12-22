@@ -91,19 +91,6 @@
     ]
   },
   {
-    "name": "datetime",
-    "kind": "function",
-    "signature": "t = datetime('now')\nt = datetime(Y, M, D)",
-    "summary": "Dates and times as an array type, with arithmetic, formats and time zones.",
-    "examples": [],
-    "differs": [],
-    "status": "absent",
-    "alternative": "clock gives the date and time as [year month day hour minute seconds]; tic and toc time an interval.",
-    "tags": [
-      "dates and times"
-    ]
-  },
-  {
     "name": "digraph",
     "kind": "class",
     "signature": "G = digraph(s, t, weights)",
@@ -130,19 +117,6 @@
     ]
   },
   {
-    "name": "duration",
-    "kind": "function",
-    "signature": "d = duration(H, MI, S)",
-    "summary": "Lengths of time as an array type.",
-    "examples": [],
-    "differs": [],
-    "status": "absent",
-    "alternative": "Plain numbers of seconds (tic and toc give seconds).",
-    "tags": [
-      "dates and times"
-    ]
-  },
-  {
     "name": "eval",
     "kind": "function",
     "signature": "eval(expression)",
@@ -164,6 +138,19 @@
     "differs": [],
     "status": "absent",
     "alternative": "Pass values as arguments and return them as outputs.",
+    "tags": [
+      "language-dynamic"
+    ]
+  },
+  {
+    "name": "evalc",
+    "kind": "function",
+    "signature": "results = evalc(expression)",
+    "summary": "Runs MATLAB code given as text and returns what it would print.",
+    "examples": [],
+    "differs": [],
+    "status": "absent",
+    "alternative": "sprintf, num2str or mat2str for the text a value prints as; call disp or fprintf directly for output.",
     "tags": [
       "language-dynamic"
     ]
@@ -590,19 +577,6 @@
     "alternative": "No byte reinterpretation in Sagebrush.",
     "tags": [
       "data types"
-    ]
-  },
-  {
-    "name": "validateattributes",
-    "kind": "function",
-    "signature": "validateattributes(A, classes, attributes)",
-    "summary": "Checks that an array has a given class and attributes, erroring otherwise.",
-    "examples": [],
-    "differs": [],
-    "status": "absent",
-    "alternative": "isa, size, isreal and the is* functions, with error and a message.",
-    "tags": [
-      "language-dynamic"
     ]
   },
   {

@@ -18,8 +18,8 @@ const s = await startSyncServer({
   port,
   metrics: true,
   groupCommit: process.env.PORTABLE_GROUP_COMMIT !== "0",
-  vars: { SESSION_KEY: randomBytes(32).toString("hex"), SHARE_DEV: "1", DEV_AUTH_TOKEN: token, SYNC_ADMIT: "all", SYNC_URL_KEY: randomBytes(16).toString("hex"), PURGE_KEY: randomBytes(16).toString("hex"), LIMITS_KEY: randomBytes(16).toString("hex") },
-  limits: { SYNC_INGRESS_IP: [1_000_000, 60], SYNC_PREAUTH: [1_000_000, 60], SYNC_ACCOUNT_INGRESS: [1_000_000, 60], SYNC_ADMIN_LIMIT: [1_000_000, 60], SYNC_FILES_LIMIT: [1_000_000, 60] },
+  vars: { SESSION_KEY: randomBytes(32).toString("hex"), SHARE_DEV: "1", DEV_AUTH_TOKEN: token, SYNC_ADMIT: "all", SYNC_URL_KEY: randomBytes(16).toString("hex") },
+  limits: { SYNC_INGRESS_IP: [1_000_000, 60], SYNC_PREAUTH: [1_000_000, 60], SYNC_ACCOUNT_INGRESS: [1_000_000, 60], SYNC_FILES_LIMIT: [1_000_000, 60] },
 });
 // (the bench's self-test only: the ready line comes late, so the driver's readiness timeout must fire)
 if (process.env.SB_SERVER_READY_DELAY_MS) await Bun.sleep(Number(process.env.SB_SERVER_READY_DELAY_MS));

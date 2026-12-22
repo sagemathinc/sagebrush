@@ -1,0 +1,23 @@
+{
+ "recall": 0.7931,
+ "stray": 11,
+ "problems": 7,
+ "strayTokens": [
+  "affiliation\u00d72",
+  "and\u00d71",
+  "city\u00d71",
+  "country\u00d72",
+  "institution\u00d72",
+  "key\u00d71",
+  "phrases\u00d71",
+  "words\u00d71"
+ ],
+ "missingTokens": [
+  "ada\u00d72",
+  "example\u00d72",
+  "keywords\u00d71",
+  "org\u00d71"
+ ],
+ "furniture": [],
+ "note": "what the preview shows (Dec 2 2026), exactly, with no date in the title block, as TeX's \\maketitle for this class; a change that shows more or less records it here"
+}
