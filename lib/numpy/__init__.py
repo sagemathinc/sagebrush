@@ -121,8 +121,8 @@ class generic:
     def copy(self):
         return asarray(self)[()]
 
-    def view(self):
-        return asarray(self)[()]
+    def view(self, *args, **kwargs):
+        return asarray(self).view(*args, **kwargs)[()]
 
     def __getitem__(self, key):
         items = key if isinstance(key, tuple) else (key,)
@@ -133,8 +133,8 @@ class generic:
 
     __iter__ = None
 
-    def astype(self, dt):
-        return array(self).astype(dt)[()]
+    def astype(self, dtype, order="K", casting="unsafe", subok=True, copy=True):
+        return array(self).astype(dtype, order, casting, subok, copy)[()]
 
     def tobytes(self, order="C"):
         """The scalar's bytes in memory, as a 0-d array of its dtype holds them."""
@@ -328,6 +328,13 @@ def _binop(name, rev=False):
 
     def f(self, other):
         if not isinstance(other, (int, float, complex, ndarray, generic)):
+            if isinstance(other, (list, tuple, range)):
+                # (a sequence is an array to NumPy, and the operation an array's; but times one is Python's
+                # repetition for an integer scalar, its TypeError for any other)
+                if name == "multiply":
+                    return NotImplemented
+                other = asarray(other)
+                return pyop(other, asarray(self)) if rev else pyop(asarray(self), other)
             # (a complex scalar's // and %: NumPy declines them, so Python's TypeError names the scalar's own type,
             # np.complex64(0) // None)
             no_loop = name in _NO_COMPLEX_LOOP and isinstance(self, complex)
@@ -398,7 +405,7 @@ class float64(float, floating):
 
     def __new__(cls, v=0.0):
         if isinstance(v, (list, tuple, ndarray)):
-            return asarray(v, float64)  # as NumPy: a sequence gives an array
+            return asarray(v, float64)[()]  # as NumPy: a sequence gives an array, a 0-d array a scalar
         return float.__new__(cls, v)
 
     def __repr__(self):
@@ -527,7 +534,7 @@ class float32(float, floating):
 
     def __new__(cls, v=0.0):
         if isinstance(v, (list, tuple, ndarray)):
-            return asarray(v, float32)
+            return asarray(v, float32)[()]
         if cls is float32 and isinstance(v, float32) and float.__ne__(v, v):
             # (a NaN keeps its bits, as NumPy's: through an array, which holds them; float's own comparison, not one
             # a subclass defines, and a subclass of float32 made as before)
@@ -618,10 +625,10 @@ class bool(int, generic):
         return int(self) != 0
 
     def __and__(self, o):
-        return _np.binary("logical_and", self, o) if isinstance(o, (_builtins.bool, bool_)) else _np.binary("bitwise_and", self, o)
+        return _np.binary("logical_and", self, o) if isinstance(o, (_builtins.bool, bool_)) else _bool_and(self, o)
 
     def __or__(self, o):
-        return _np.binary("logical_or", self, o) if isinstance(o, (_builtins.bool, bool_)) else _np.binary("bitwise_or", self, o)
+        return _np.binary("logical_or", self, o) if isinstance(o, (_builtins.bool, bool_)) else _bool_or(self, o)
 
     def __invert__(self):
         return bool_(not self)
@@ -630,6 +637,7 @@ class bool(int, generic):
         return format(_builtins.bool(self), spec)
 
 
+_bool_and, _bool_or = _binop("bitwise_and"), _binop("bitwise_or")
 bool_ = bool  # NumPy 2 calls it np.bool, with np.bool_ an alias
 
 
@@ -1401,7 +1409,13 @@ def _arange_objects(start, stop, step, dtype):
     return out
 
 
+def _scalar_arg(x):
+    """An argument read as one number: a 0-d array as its element, anything else as it is"""
+    return x[()] if isinstance(x, ndarray) and x.ndim == 0 else x
+
+
 def arange(start, stop=None, step=None, dtype=None, *, like=None):
+    start, stop, step = _scalar_arg(start), _scalar_arg(stop), _scalar_arg(step)
     if _arange_object(start) or _arange_object(stop) or _arange_object(step):
         return _arange_objects(start, stop, step, dtype)
     return _np.arange(start, stop, step, dtype)
@@ -1595,6 +1609,7 @@ def identity(n, dtype=None, *, like=None):
 
 
 def diag(v, k=0):
+    k = _operator.index(k)
     v = asarray(v)
     if v.ndim != 1 and v.ndim != 2:
         raise ValueError("Input must be 1- or 2-d.")
@@ -6399,6 +6414,7 @@ def column_stack(tup):
 def array_split(ary, indices_or_sections, axis=0):
     a = asarray(ary)
     n = a.shape[axis]
+    indices_or_sections = _scalar_arg(indices_or_sections)
     if isinstance(indices_or_sections, int):
         k = indices_or_sections
         each, extra = divmod(n, k)
@@ -6416,6 +6432,7 @@ def array_split(ary, indices_or_sections, axis=0):
 
 
 def split(ary, indices_or_sections, axis=0):
+    indices_or_sections = _scalar_arg(indices_or_sections)
     if isinstance(indices_or_sections, int) and asarray(ary).shape[axis] % indices_or_sections:
         raise ValueError("array split does not result in an equal division")
     return array_split(ary, indices_or_sections, axis)
@@ -6658,7 +6675,7 @@ def roll(a, shift, axis=None):
 
 def rot90(m, k=1, axes=(0, 1)):
     m = asarray(m)
-    k %= 4
+    k = _scalar_arg(k) % 4
     a0, a1 = axes
     if k == 0:
         return m.copy()
@@ -6747,6 +6764,7 @@ def insert(arr, obj, values, axis=None):
         arr, axis = arr.ravel(), 0
     axis = _normalize_axis_index(axis, arr.ndim)
     n = arr.shape[axis]
+    obj = _scalar_arg(obj)
     i = obj if obj >= 0 else obj + n
     before = take(arr, arange(0, i), axis)
     after = take(arr, arange(i, n), axis)
@@ -6782,7 +6800,10 @@ def resize(a, new_shape):
 
 def pad(array, pad_width, mode="constant", constant_values=0):
     a = asarray(array)
-    pw = pad_width
+    # (a 0-d array, the width or one of a pair, as its element)
+    pw = _scalar_arg(pad_width)
+    if isinstance(pw, (tuple, list)):
+        pw = [tuple(_scalar_arg(x) for x in p) if isinstance(p, (tuple, list)) else _scalar_arg(p) for p in pw]
     if isinstance(pw, int):
         pw = [(pw, pw)] * a.ndim
     elif isinstance(pw, (tuple, list)) and len(pw) == 2 and isinstance(pw[0], int):
@@ -7677,6 +7698,7 @@ def correlate(a, v, mode="valid"):
 def histogram(a, bins=10, range=None, density=None, weights=None):
     import bisect
     a = asarray(a).ravel()
+    bins = _scalar_arg(bins)
     if isinstance(bins, int):
         if range is None:
             lo, hi = (float(_amin0(a)), float(_amax0(a))) if a.size else (0.0, 1.0)
@@ -7786,6 +7808,7 @@ def histogram_bin_edges(a, bins=10, range=None, weights=None):
 
 def bincount(x, weights=None, minlength=0):
     xs = asarray(x).tolist()
+    minlength = _scalar_arg(minlength)
     n = _builtins.max((_builtins.max(xs) + 1) if xs else 0, minlength)
     if weights is None:
         res = [0] * n
@@ -8074,6 +8097,7 @@ def outer(a, b, out=None):
 
 def tensordot(a, b, axes=2):
     a, b = asarray(a), asarray(b)
+    axes = _scalar_arg(axes)
     if isinstance(axes, int):
         axa = list(range(a.ndim - axes, a.ndim))
         axb = list(range(axes))
@@ -10138,6 +10162,32 @@ def _plain_arg(v):
     return t is tuple and _builtins.all(_builtins.any(type(e) is k for k in (_builtins.int,) + _INT_SCALARS) for e in v)
 
 
+def _may_signal(v, name, decimals, ddof, dt):
+    """The floating-point errors NumPy may report for a scalar's sum, mean, round, ...: (), or their np.errstate names.
+    One finite value summed, averaged or multiplied by the identity signals nothing."""
+    every = ("divide", "over", "under", "invalid")
+    parts = (v.real, v.imag) if isinstance(v, complex) else (v,)
+    parts = [_builtins.abs(p.item() if isinstance(p, generic) else p) for p in parts]
+    finite = _builtins.all(_math.isfinite(p) for p in parts)
+    if dt is not None and dt.kind != "b":
+        # (the value cast first: quiet well inside the dtype's range)
+        small = _builtins.all(p == 0 or 1e-30 < p < 1e30 for p in parts) if dt.kind == "f" else (
+            _builtins.all(p <= 100 for p in parts) and (dt.kind == "i" or not v < 0))
+        if not finite or not small:
+            return every
+    if name in ("std", "var"):
+        if ddof is not None and not (type(ddof) in (_builtins.int, _builtins.float) and ddof < 1):
+            return ("divide", "invalid")
+        return () if finite or _builtins.any(p != p for p in parts) and not isinstance(v, complex) else ("invalid",)
+    if name == "round":
+        # (scaled by a power of ten and back)
+        if decimals is None or (type(decimals) is _builtins.int and (decimals == 0 or (
+                _builtins.abs(decimals) <= 20 and _builtins.all(p == 0 or 1e-280 < p < 1e280 for p in parts)))):
+            return ()
+        return every
+    return () if finite or not isinstance(v, complex) or name in ("sum", "prod") else every
+
+
 # (the scalar methods that compute nothing in floating point: NumPy signals no error for them, NaN and infinity included)
 _NEVER_SIGNAL = ("any", "all", "min", "max", "argmin", "argmax")
 
@@ -10165,11 +10215,6 @@ def _scalar_via_0d(name, npos, kws):
                 type(kwargs["ddof"]) is k for k in _INT_SCALARS):
             # (a NumPy integer ddof as its int: the 0-d array's var would promote a float32's result to float64)
             kwargs["ddof"] = _builtins.int(kwargs["ddof"])
-        if name not in _NEVER_SIGNAL and _errstate_raises():
-            # (NumPy raises FloatingPointError, or calls the handler, on an overflow or invalid value here; the 0-d
-            # array's reductions don't follow np.errstate yet, so refused by name rather than a silent inf or nan)
-            raise NotImplementedError("numpy: %s.%s() under np.errstate(...='raise') or 'call' is not supported yet"
-                                      % (type(self).__name__, name))
         dt = kwargs.get("dtype", args[1] if pos else None)
         if dt is not None:
             t = type(dt)
@@ -10189,6 +10234,14 @@ def _scalar_via_0d(name, npos, kws):
                 kwargs["dtype"] = dt
             else:
                 args = args[:1] + (dt,) + args[2:]
+        if name not in _NEVER_SIGNAL and _errstate_raises():
+            modes = geterr()
+            for k in _may_signal(self, name, args[0] if args else kwargs.get("decimals"), kwargs.get("ddof"), dt):
+                if modes[k] in ("raise", "call"):
+                    # (where NumPy may raise FloatingPointError or call the handler: the 0-d array's reductions don't
+                    # follow np.errstate for every error yet, so refused by name rather than a silent inf or nan)
+                    raise NotImplementedError("numpy: %s.%s() under np.errstate(%s=%r) is not supported yet for %r"
+                                              % (type(self).__name__, name, k, modes[k], self.item()))
         # The complex scalar product includes the identity, even for infinities.
         complex_prod = name == "prod" and isinstance(self, complexfloating) and dt is None
         if complex_prod:
@@ -10197,10 +10250,6 @@ def _scalar_via_0d(name, npos, kws):
         if complex_prod:
             # The identity's imaginary zero multiplies each component.
             _fp_report("reduce", invalid=_math.isinf(self.real) or _math.isinf(self.imag))
-        if name not in _NEVER_SIGNAL and _errstate_raises():
-            # (again after the call: an argument's __index__ or __float__ may have changed the error state)
-            raise NotImplementedError("numpy: %s.%s() under np.errstate(...='raise') or 'call' is not supported yet"
-                                      % (type(self).__name__, name))
         return r[()] if isinstance(r, ndarray) and r.ndim == 0 else r
     f.__name__ = name
     return f
@@ -10217,8 +10266,8 @@ def _scalar_attr_0d(name):
 _RED = ("axis", "dtype", "keepdims")
 _SCALAR_METHODS = {
     "all": (1, ("axis", "keepdims")), "any": (1, ("axis", "keepdims")), "argmax": (1, ("axis", "keepdims")),
-    "argmin": (1, ("axis", "keepdims")), "max": (1, ("axis", "keepdims")), "mean": (2, _RED),
-    "min": (1, ("axis", "keepdims")), "prod": (2, _RED), "round": (1, ("decimals",)), "std": (2, _RED + ("ddof",)),
+    "argmin": (1, ("axis", "keepdims")), "max": (1, ("axis", "keepdims", "initial")), "mean": (2, _RED),
+    "min": (1, ("axis", "keepdims", "initial")), "prod": (2, _RED + ("initial",)), "round": (1, ("decimals",)), "std": (2, _RED + ("ddof",)),
     "sum": (2, _RED + ("initial",)), "var": (2, _RED + ("ddof",))}
 _INT_SCALARS = tuple(_g[_n] for _n in _INT_NAMES)
 _DTYPE_TYPES = (_builtins.float, _builtins.int, _builtins.complex, _builtins.bool, float64, float32, complex128,
@@ -10241,11 +10290,60 @@ for _cls in (float64, float32, complex128, complex64, bool_) + _INT_SCALARS:
         _cls.conj = _cls.conjugate = lambda self: self
         _attrs = ("T", "nbytes", "itemsize")
     else:
-        # (a float or complex scalar keeps its builtin base's real, imag and conjugate, as on master)
+        # (NumPy's scalars too, as of a 0-d array: its elements' own precision)
         _attrs = ("T", "nbytes", "itemsize")
+        if _cls in (float64, float32):
+            _cls.real = property(lambda self: type(self)(self))
+            _cls.imag = property(lambda self: type(self)(0.0))
+            _cls.conj = _cls.conjugate = lambda self: type(self)(self)
+        else:
+            _half = float64 if _cls is complex128 else float32
+            _cls.real = property(lambda self, _t=_half: _t(complex.real.__get__(self)))
+            _cls.imag = property(lambda self, _t=_half: _t(complex.imag.__get__(self)))
+            _cls.conj = _cls.conjugate = lambda self: type(self)(complex.conjugate(self))
     for _a in _attrs:
         if hasattr(ndarray, _a):
             setattr(_cls, _a, _scalar_attr_0d(_a))
+
+
+def _scalar_method_0d(name):
+    def f(self, *args, **kwargs):
+        r = getattr(array(self), name)(*args, **kwargs)
+        return r[()] if isinstance(r, ndarray) and r.ndim == 0 else r
+    f.__name__ = name
+    return f
+
+
+# (the ndarray methods and attributes NumPy's scalars have besides: each a 0-d array's, on a copy of the scalar)
+for _m in ("byteswap", "choose", "clip", "compress", "diagonal", "fill", "put", "resize", "searchsorted",
+           "setflags", "sort", "argsort", "squeeze", "swapaxes", "trace"):
+    if hasattr(ndarray, _m) and not hasattr(number, _m):
+        setattr(number, _m, _scalar_method_0d(_m))
+        if not hasattr(bool_, _m):
+            setattr(bool_, _m, number.__dict__[_m])
+
+
+def _scalar_nonzero(self):
+    raise ValueError("Calling nonzero on 0d arrays is not allowed. Use np.atleast_1d(scalar).nonzero() instead. "
+                     "If the context of this error is of the form `arr[nonzero(cond)]`, just use `arr[cond]`.")
+
+
+number.nonzero = bool_.nonzero = _scalar_nonzero
+number.base = bool_.base = property(lambda self: None)
+
+
+def _scalar_flags(self):
+    # (a scalar's memory is never written)
+    a = array(self)
+    a.setflags(write=False)
+    return a.flags
+
+
+number.flags = bool_.flags = property(_scalar_flags)
+for _a in ("flat", "data"):
+    if hasattr(ndarray, _a):
+        setattr(number, _a, _scalar_attr_0d(_a))
+        setattr(bool_, _a, number.__dict__[_a])
 
 
 from numpy import linalg, random, fft, testing  # noqa: E402

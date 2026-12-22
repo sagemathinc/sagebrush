@@ -364,7 +364,7 @@
   "owner": "NumPy shim",
   "reason": "matched text that refuses nothing of a cap: argmax, the reduction's name"
  },
- "src/runtime/numpy.ts :: plainOperand :: const i = normAxis(Number(x), a.ndim, \"axis1\"), j = normAxis(Number(y), a.ndim, \"axis2\"); #0": {
+ "src/runtime/numpy.ts :: plainOperand :: const i = normAxis(intNum(x), a.ndim, \"axis1\"), j = normAxis(intNum(y), a.ndim, \"axis2\"); #0": {
   "class": "none",
   "owner": "NumPy shim",
   "reason": "matched text that refuses nothing: normAxis's 'max' and set_printoptions's threshold parameter"
