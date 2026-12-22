@@ -146,6 +146,8 @@ def _written_name(e):
         # (as it is, without the backticks a deparse has: `my var` is my.var, "my var" with check.names = FALSE)
         return e.name
     if not isinstance(e, RVector):
+        if fmt.warning_call(e) is None:
+            raise NotSupported("data.frame() of an unnamed argument with attributes in do.call()")
         return fmt.deparse_call_line(e)
     nm = e.attrs.get("names") if e.attrs else None
     if e.attrs and (nm is None or len(e.attrs) > 1):

@@ -116,13 +116,14 @@ _PAST_GLOBAL = object()
 
 class _Promise:
     """An expression in its original environment, forced at most once successfully."""
-    __slots__ = ("expr", "env", "value", "forcing", "interrupted")
+    # (outside: an argument in `...` that a data mask's expression passes on, which never sees the data's columns)
+    __slots__ = ("expr", "env", "value", "forcing", "interrupted", "outside")
 
     def __init__(self, expr, env):
         self.expr = expr
         self.env = env
         self.value = UNFORCED
-        self.forcing = self.interrupted = False
+        self.forcing = self.interrupted = self.outside = False
 
 
 class _ReturnJump(Exception):
@@ -531,6 +532,9 @@ class Session:
                                 if e.interrupted:
                                     self.warn("restarting interrupted promise evaluation")
                                 e.forcing = True
+                                if e.outside and (self.scopes or self.data_columns is not None):
+                                    konts.append(("environment", self.frame, self.scopes, self.data_columns, UNFORCED))
+                                    self.scopes, self.data_columns = [], None
                                 konts.append(("promise", e, self.frame))
                                 self.depth += 1
                                 self.frame, expr = e.env, e.expr
@@ -890,6 +894,11 @@ class Session:
         with reserve(len(args) + occurrences * (len(dots) - 1), "list", (len(dots), "list")):
             if builtin:
                 dots = [(tag, EMPTY_DOT if arg is MISSING else arg) for tag, arg in dots]
+            if self.scopes or self.data_columns is not None:
+                # (mutate(d, z = sum(...)) in f <- function(d, ...): the argument is f's caller's, dplyr 1.2.1)
+                for _, arg in dots:
+                    if isinstance(arg, _Promise):
+                        arg.outside = True
             expanded = []
             for tag, arg in args:
                 if isinstance(arg, Sym) and arg.name == "...":

@@ -351,6 +351,10 @@ def _run_statements(sess, src, write_err, error):
                 from .base import print_value
                 print_value(sess, value)
         except RError as e:
+            if not hasattr(e, "top_level") and e.call is not None and fmt.warning_call(e.call) is None:
+                # (a call of values, do.call(data.frame, list(1:2, 1:3)): R shows the function's own source there)
+                what = _not_supported("an error in a call made with values")
+                return fail(what[len("Error: "):], what + "\n")
             # (a package's rlang-style error: its own header and bullets, dplyr/rlang.py's RlangError)
             text = (e.top_level() if hasattr(e, "top_level") else
                     _error_text(e.message, e.call, e.frames, sess.options["scipen"] if e.scipen is None else e.scipen)) + "\n"

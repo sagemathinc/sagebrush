@@ -34,7 +34,7 @@ per element of data, are reserved (as strings) for as long as expr runs.
 """
 
 from . import mem
-from .eval import Forcing, LazyArg, NotSupported, RError, _LoopJump, _Promise, pending_calls
+from .eval import Forcing, LazyArg, NotSupported, RError, _dot_index, _LoopJump, _Promise, pending_calls
 from .values import NULL, Lang, RList, RVector, Sym, sym
 
 # (R 4.5.3's primitives among Rill's builtins and evaluator forms, recorded from the oracle with is.primitive():
@@ -131,12 +131,32 @@ def _scope(data):
     raise NotSupported("with() of this kind of value")
 
 
-def _own_expression(expr, what):
-    """Refuses an expression that came through a callback's `...`: sapply(frames, with, sum(v)) hands every call one
-    promise, whose value the first frame fixes, where R evaluates the expression afresh among each frame's columns
-    (subset() refuses it too).  A constant is the same in every call."""
-    if isinstance(expr, _Promise) and isinstance(expr.expr, (Sym, Lang)):
+# (the variables of R's functions that call a callback, which its expression would see: lapply(d, with, X) gives lapply's)
+_CALLER_NAMES = frozenset(("X", "FUN", "FUN.VALUE", "USE.NAMES", "simplify", "i", "..."))
+
+
+def _own_expression(sess, expr, data, what):
+    """An expression with() or transform() evaluates.  One that came through a callback's `...`, sapply(frames, with,
+    sum(v)), reaches every call as one promise, but R evaluates it afresh in each, among that frame's columns: here
+    its expression, where the callback was given at top level and names none of the calling function's own
+    variables, which R would find (lapply's X); else it is refused."""
+    if not isinstance(expr, _Promise) or not isinstance(expr.expr, (Sym, Lang, _Promise)):
+        return expr
+    while isinstance(expr.expr, _Promise):
+        expr = expr.expr
+    if not isinstance(expr.expr, (Sym, Lang)):
+        return expr
+    columns = data.attrs.get("names") if isinstance(data, RList) and data.attrs else None
+    if expr.env is not None or sess.frame is not None or _uses(expr.expr, _CALLER_NAMES - set(columns.data if columns else ())):
         raise NotSupported("%s() called by lapply() or another function's callback" % what)
+    return expr.expr
+
+
+def _uses(e, names):
+    """Whether e has a symbol among names, or one like ..1."""
+    if isinstance(e, Lang):
+        return _uses(e.fn, names) or any(_uses(a, names) for _, a in e.args)
+    return isinstance(e, Sym) and (e.name in names or _dot_index(e.name) is not None)
 
 
 def _match_expr(call, rest):
@@ -164,7 +184,7 @@ def with_(sess, call, args):
     expr = _match_expr(call, rest)
     if data is None:
         raise NotSupported("with() without data")
-    _own_expression(expr, "with")
+    given, expr = expr, _own_expression(sess, expr, data, "with")
     # (its environment: a name and a binding per element of data, the vectors themselves shared, never copied;
     # reserved while expr runs, as it lives that long)
     with mem.reserve(len(data.data) if isinstance(data, RList) else 0, "character"):
@@ -179,6 +199,9 @@ def with_(sess, call, args):
         sess.scopes.append((scope, len(sess.stacks)))
         try:
             return sess.evaluate(expr)
+        except (RError, _LoopJump) if expr is not given else ():
+            # (R's frames begin with the callback's: lapply -> FUN -> with.default)
+            raise NotSupported("an error inside with() called by lapply() or another function's callback")
         except _LoopJump:
             # (break or next with no loop inside expr: R's eval() has none to jump to)
             err = RError("no loop for break/next, jumping to top level", EVAL_CALL)
@@ -253,8 +276,7 @@ def transform_(sess, call, args):
     if not is_df(data):
         raise NotSupported("transform() of something other than a data frame")
     dots = [(n, v.expr if isinstance(v, LazyArg) else v) for n, v in args if n != "_data"]
-    for _, e in dots:
-        _own_expression(e, "transform")
+    dots = [(n, _own_expression(sess, e, data, "transform")) for n, e in dots]
     names = list(data.attrs["names"].data)
     if any(n is None for n, _ in dots):
         raise NotSupported("transform() with an unnamed argument")

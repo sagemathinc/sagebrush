@@ -72,6 +72,8 @@ def _name(tag, expr, level):
         return expr.name
     if level == 2 and isinstance(expr, RVector) and fmt.deparse_constant(expr) is None:
         raise NotSupported("table(deparse.level = 2) of a vector passed by do.call()")
+    if level == 2 and fmt.warning_call(expr) is None:
+        raise NotSupported("table(deparse.level = 2) of a value passed by do.call()")
     return fmt.deparse(expr) if level == 2 else ""
 
 
@@ -317,11 +319,12 @@ def _cells(v, opts):
     return [" " * w if m else s for m, s in zip(missing, cells)]
 
 
-def print_table(sess, v, opts, max_print=None, gap=1):
+def print_table(sess, v, opts, max_print=None, gap=1, left=False):
     """print() of a table of one or two factors (R 4.5.3, rill-tests/table/): "< table of extent 0 >" for one
     with no cells; one factor as a named vector of its counts under the factor's name (an empty line for ""); two
     as a matrix of the counts formatted together, the row factor's name over its levels, which are indented by
-    two, and the column factor's name over the column heads.  An NA or NaN count prints blank."""
+    two, and the column factor's name over the column heads.  An NA or NaN count prints blank.  left: the heads and
+    counts of a two-way table are justified left (print(right = FALSE))."""
     extents, levels, names = _parts(v)
     if v.type not in ("logical", "integer", "double"):
         raise NotSupported("printing a table of %s values" % v.type)
@@ -416,10 +419,10 @@ def print_table(sess, v, opts, max_print=None, gap=1):
                     end += 1
                 write(" " * rw + cols_name + "\n")
                 write(fmt._pad(rows_name, rw, True)
-                      + "".join(" " * gap + fmt._pad(heads[j], widths[j], False) for j in range(start, end)) + "\n")
+                      + "".join(" " * gap + fmt._pad(heads[j], widths[j], left) for j in range(start, end)) + "\n")
                 for i in range(rows):
                     write(fmt._pad(fmt._pad(rlab[i], lw, True), rw, False)
-                          + "".join(" " * gap + fmt._pad(cells[j * nr + i], widths[j], False)
+                          + "".join(" " * gap + fmt._pad(cells[j * nr + i], widths[j], left)
                                     for j in range(start, end)) + "\n")
                 if end == shown_nc:
                     break

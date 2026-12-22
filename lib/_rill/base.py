@@ -921,18 +921,22 @@ def _frame_print_args(call, args):
     """print(<a data frame>)'s arguments that count.  print.data.frame has digits, quote, right, row.names and max after
     its `...`, so only their full names reach them: print(d, dig = 3), print(d, 3) and print(d, qu = TRUE) print as
     print(d) does (R 4.5.3).  What `...` passes on is still checked, print(d, dig = 0) is "invalid printing digits 0":
-    a value that isn't valid digits is refused, and so are two such arguments where one has no name."""
-    kept, passed = [], []
+    a value that isn't valid digits is refused, and so are two such arguments that print.default reads by position."""
+    kept, named, unnamed = [], [], 0
     for (name, v), (tag, _) in zip(args, call.args):
         if name not in ("digits", "quote") or tag == name:
             kept.append((name, v))
             continue
-        passed.append(tag)
+        if tag:
+            named.append(tag)
+        else:
+            unnamed += 1
         if name == "digits" or not tag:
             d, warning = _digits_integer(v)
             if v is not NULL and (warning or d is None or not 1 <= d <= 22):
                 raise NotSupported("print() of a data frame with this argument")
-    if len(passed) > 1 and not all(passed):
+    if unnamed > 1 or unnamed and any("digits".startswith(t) for t in named):
+        # (print.default takes the second by position: R's error is "invalid 'na.print' specification")
         raise NotSupported("print() of a data frame with these arguments")
     return kept
 
@@ -972,6 +976,7 @@ def print_(sess, call, args):
         args = _frame_print_args(call, args)
     # (a Date prints by print.Date: digits and a TRUE or FALSE quote, nothing else yet)
     date = any(name == "x" and has_class(a, "Date") for name, a in args)
+    factor = any(name == "x" and factors.is_factor(a) for name, a in args)
     for name, a in _print_control_order(args):
         if name == "x":
             v = a
@@ -990,6 +995,13 @@ def print_(sess, call, args):
             if d is None or not 1 <= d <= 22:
                 raise _print_error("invalid printing digits %d" % (-2147483648 if d is None else d), method)
             digits = d
+        elif name == "width" and factor:
+            # (print.factor's own: the levels line's, any number, print(f, width = 1); R's errors for others come
+            # after the labels)
+            if not (isinstance(a, RVector) and a.type in ("double", "integer", "logical") and len(a.data) == 1
+                    and not a.attrs and a.data[0] is not None and a.data[0] == a.data[0]):
+                raise NotSupported("print() of a factor with this width")
+            width = a.data[0]
         elif name == "width" and a is not NULL:
             width, warning = _digits_integer(a)
             if warning:
@@ -1023,7 +1035,7 @@ def print_(sess, call, args):
         if name in ("print.gap", "na.print") and not table:
             raise NotSupported("print(%s =) of this kind of value" % name)
     summary_lm = _list_class(v, "summary.lm")
-    if quote and (table and v.data or factors.is_factor(v) or summary_lm):
+    if quote and (table and v.data or factor and (v.data or factors.levels_of(v)) or summary_lm):
         # (R quotes a factor's labels and levels, and a table's and a summary's numbers)
         raise NotSupported("print(quote = TRUE) of this kind of value")
     if quote is False and not date and not table and not frames.is_df(v) and (not isinstance(v, RVector) or v.type == "character" or v.attrs) and not (
@@ -1038,11 +1050,10 @@ def print_(sess, call, args):
             # (strings with a class, more than two extents or other attributes aren't fitted; a list's are justified
             # element by element)
             isinstance(v, (RVector, RList)) and (set(v.attrs or ()) <= {"names"} or isinstance(v, RVector)
-            and "dim" in v.attrs and len(v.attrs["dim"].data) == 2 and set(v.attrs) <= {"dim", "dimnames"})):
+            and ("dim" in v.attrs and len(v.attrs["dim"].data) <= 2 and set(v.attrs) <= {"dim", "dimnames"}
+                 or has_class(v, "AsIs") and len(v.attrs["class"].data) == 1 and set(v.attrs) <= {"names", "class"}))):
         raise NotSupported("print(right = TRUE) of this kind of value")
-    if right is False and (summary_lm or table and v.type != "character" and "dim" in v.attrs
-                           and len(v.attrs["dim"].data) > 1):
-        # (their heads are justified left, a one-way table's not)
+    if right is False and summary_lm:
         raise NotSupported("print(right = FALSE) of this kind of value")
     print_value(sess, v, digits, width, max_print, gap, quote=quote, right=right)
     sess.visible = False
@@ -1173,7 +1184,7 @@ def print_value(sess, v, digits=None, width=None, max_print=None, gap=1, quote=N
         return
     if _is_table_class(v):
         from .tables import print_table
-        print_table(sess, v, opts, sess.options["max.print"] if max_print is None else max_print, gap)
+        print_table(sess, v, opts, sess.options["max.print"] if max_print is None else max_print, gap, right is False)
         return
     if frames.is_df(v):
         # (only the rows print() shows are formatted and reserved: past max.print, print_head's)
@@ -1224,7 +1235,7 @@ def print_value(sess, v, digits=None, width=None, max_print=None, gap=1, quote=N
         print_value(sess, RVector(v.type, v.data, {k: a for k, a in v.attrs.items() if k != "class"}), digits)
         return
     if isinstance(v, RVector) and v.attrs and "class" in v.attrs and "dim" not in v.attrs:
-        _print_classed(sess, v, digits)
+        _print_classed(sess, v, digits, right)
         return
     if isinstance(v, RVector) and v.attrs and "dim" in v.attrs and set(v.attrs) - {"dim", "dimnames"}:
         _print_with_attributes(sess, v, digits)
@@ -1245,6 +1256,9 @@ def print_value(sess, v, digits=None, width=None, max_print=None, gap=1, quote=N
             return
         if len(v.attrs["dim"].data) > 2 and len(v.data) > limit:
             raise NotSupported("printing an array longer than max.print")
+    if right and isinstance(v, RVector) and v.attrs and set(v.attrs) == {"dim"} and len(v.attrs["dim"].data) == 1:
+        # (an array of one extent without dimnames is justified as its vector is)
+        v = RVector(v.type, v.data)
     with _print_reservation(v):
         if fmt.print_value(v, sess.write_out, opts, right=bool(right)) is None:
             raise NotSupported("printing this value")
@@ -1275,14 +1289,14 @@ def _print_prefix(sess, v, opts, limit):
 PRINTED_CLASSES = {"omit", "exclude"}
 
 
-def _print_classed(sess, v, digits):
+def _print_classed(sess, v, digits, right=None):
     """A classed vector without a print method of its own: the vector with its names, then attr(,"class"); an AsIs
     vector without it."""
     cls = list(v.attrs["class"].data)
     if set(v.attrs) - {"names", "class"} or not (cls == ["AsIs"] or (len(cls) == 1 and cls[0] in PRINTED_CLASSES)):
         raise NotSupported("printing this value")
     plain = RVector(v.type, v.data, {"names": v.attrs["names"]} if "names" in v.attrs else None)
-    print_value(sess, plain, digits)
+    print_value(sess, plain, digits, right=right)
     if cls != ["AsIs"]:
         sess.write_out('attr(,"class")\n')
         print_value(sess, v.attrs["class"])

@@ -181,9 +181,14 @@ def _simplify_apply(result):
     first = result.data[0]
     if isinstance(first, RList):
         return result
-    if isinstance(first, RVector) and any(isinstance(v, Lang) for v in result.data):
-        # (a call has a length of its own: 1:3 and quote(a + b) make a list matrix)
-        raise NotSupported("simplifying these list results")
+    if any(isinstance(v, Lang) for v in result.data):
+        # (a call has a length of its own, its function and arguments: 1:3 and quote(a + b) make a list matrix, 5 and
+        # quote(a + b), of different lengths, stay as they are)
+        sizes = {1 + len(v.args) if isinstance(v, Lang) else len(v) if isinstance(v, (RVector, RList)) else 1
+                 for v in result.data}
+        if len(sizes) == 1 and isinstance(first, RVector) and len(first) > 1:
+            raise NotSupported("simplifying these list results")
+        return result
     if all(v is NULL or isinstance(v, (RVector, RList)) and not len(v) for v in result.data):
         if any(isinstance(v, RList) for v in result.data):
             return RList([])
@@ -401,6 +406,15 @@ def _has_jump(v):
     return False
 
 
+def _quoted(v):
+    """base::quote(v), as do.call(quote = TRUE) writes an argument: a vector as it deparses."""
+    from . import fmt
+    whole = v
+    if isinstance(v, RVector) and v.data and (not v.attrs or set(v.attrs) == {"names"}):
+        whole = fmt.vector_expr(v, (v.attrs or {}).get("names")) or v
+    return Lang(Lang(sym("::"), [(None, sym("base")), (None, sym("quote"))]), [(None, whole)])
+
+
 def _do_call(sess, call, vals):
     env = vals.get("envir")
     if env is not None and not isinstance(env, REnv):
@@ -429,8 +443,10 @@ def _do_call(sess, call, vals):
         if _has_na_name(arguments):
             keep = yield from _na_tag_target(sess, target, env.frame if env is not None else sess.frame, "do.call()")
         tagged = _tagged(arguments, keep)
-        # (the values themselves are the call's arguments: do.call(data.frame, list(1:2)) has a column X1.2)
-        invocation = Callback.call(target, tagged, values=not quote, written=[v for _, v in tagged])
+        # (the values themselves are the call's arguments: do.call(data.frame, list(1:2)) has a column X1.2; with
+        # quote = TRUE each is base::quote(1:2), R 4.5.3)
+        invocation = Callback.call(target, tagged, values=not quote,
+                                   written=[_quoted(v) if quote else v for _, v in tagged])
         if not quote:
             for i, (tag, v) in enumerate(tagged):
                 if isinstance(v, (Lang, Sym)):

@@ -141,3 +141,85 @@ l <- list(a = data.frame(v = 1:2), b = data.frame(v = 3:5)); sapply(l, with, sum
 l <- list(a = data.frame(v = 1:2), b = data.frame(v = 3:4)); Map(transform, l, w = 5:6)[[2]]$w
 #-- transform-as-a-callback-of-an-expression
 l <- list(a = data.frame(v = 1:2), b = data.frame(v = 3:4)); lapply(l, transform, w = v * 2)[[2]]$w
+#-- with-callback-1
+d <- data.frame(v=1:2); e <- data.frame(v=3:4)
+sapply(list(d, e), with, sum(v)); v <- 100; sapply(list(d, data.frame(w=3:4)), with, sum(v)); vapply(list(d, e), with, 0, sum(v))
+#-- with-callback-2
+d <- data.frame(v=1:2); e <- data.frame(v=3:4)
+r <- lapply(list(d, e), with, v * 2); r; k <- 0; sapply(list(d, e), with, {k <<- k + 1; sum(v) + k}); k; sapply(list(d, e), with, expr = max(v))
+#-- with-callback-3
+d <- data.frame(v=1:2); e <- data.frame(v=3:4)
+r <- lapply(list(d, e), transform, z = v * 2, w = 1); r[[1]]; r[[2]]; lapply(list(d), transform, z = 1:2)[[1]]
+#-- with-callback-4
+d <- data.frame(v=1:2); e <- data.frame(v=3:4)
+sapply(list(d, e), with, sum(as.integer("a"), v))
+#-- with-callback-5
+d <- data.frame(v=1:2); e <- data.frame(v=3:4)
+sapply(list(d, e), with, 5); sapply(list(d,e), with, v[1])
+#-- with-callback-6
+d <- data.frame(v=1:2); e <- data.frame(v=3:4)
+Map(with, list(d, e), 3); mapply(with, list(d, e), 3:4)
+#-- with-callback-7
+d <- data.frame(v=1:2); e <- data.frame(v=3:4)
+x <- 5; sapply(list(d), with, sum(v) + x)
+#-- with-callback-8
+d <- data.frame(v=1:2); e <- data.frame(v=3:4)
+sapply(list(list(a=1,b=2), list(a=3,b=4)), with, a + b); sapply(list(list(x=1), list(x=3)), with, x)
+#-- with-callback-9
+d <- data.frame(v=1:2); e <- data.frame(v=3:4)
+sapply(c(1,2), function(i) i); do.call(with, list(d, quote(sum(v))))
+#-- with-callback-10
+d <- data.frame(v=1:2); e <- data.frame(v=3:4)
+lapply(list(d), transform, v = v + 1, v2 = v)[[1]]
+#-- review-1
+show <- function(e) tryCatch(print(e), error=function(e) cat("ERR", conditionMessage(e), "\n")); d <- data.frame(v=1:2)
+do.call(table, list(1:2, deparse.level=2), quote=TRUE); do.call(table, list(1L, deparse.level=2), quote=TRUE)
+#-- review-2
+show <- function(e) tryCatch(print(e), error=function(e) cat("ERR", conditionMessage(e), "\n")); d <- data.frame(v=1:2)
+names(do.call(data.frame, list(100000:100001))); options(scipen=-10); names(do.call(data.frame, list(1:2))); names(do.call(data.frame, list(c(1,3))))
+#-- review-3
+show <- function(e) tryCatch(print(e), error=function(e) cat("ERR", conditionMessage(e), "\n")); d <- data.frame(v=1:2)
+names(do.call(data.frame, list(99999:100001))); names(do.call(data.frame, list(-1:1))); names(do.call(data.frame, list(1000000:999999))); names(do.call(data.frame, list(c(100000L,100002L))))
+#-- review-4
+show <- function(e) tryCatch(print(e), error=function(e) cat("ERR", conditionMessage(e), "\n")); d <- data.frame(v=1:2)
+f <- factor(1:5); print(f, width=9); print(f, width=1); print(f, width=30); print(f, width=10); print(f, width=0); print(f, width=-5)
+#-- review-5
+show <- function(e) tryCatch(print(e), error=function(e) cat("ERR", conditionMessage(e), "\n")); d <- data.frame(v=1:2)
+Reduce(data.frame, list(1:2, 1:3))
+#-- review-6
+show <- function(e) tryCatch(print(e), error=function(e) cat("ERR", conditionMessage(e), "\n")); d <- data.frame(v=1:2)
+Reduce(table, list(1:2, 1:3))
+#-- review-7
+show <- function(e) tryCatch(print(e), error=function(e) cat("ERR", conditionMessage(e), "\n")); d <- data.frame(v=1:2)
+Reduce(sum, list(1, "a"))
+#-- review-8
+show <- function(e) tryCatch(print(e), error=function(e) cat("ERR", conditionMessage(e), "\n")); d <- data.frame(v=1:2)
+lapply(list(1:2), table, 1:3)
+#-- review-9
+show <- function(e) tryCatch(print(e), error=function(e) cat("ERR", conditionMessage(e), "\n")); d <- data.frame(v=1:2)
+g <- function() Reduce(data.frame, list(1:2, 1:3)); g()
+#-- review-10
+show <- function(e) tryCatch(print(e), error=function(e) cat("ERR", conditionMessage(e), "\n")); d <- data.frame(v=1:2)
+Reduce(function(a, b) data.frame(a, b), list(1:2, 1:3))
+#-- review-11
+show <- function(e) tryCatch(print(e), error=function(e) cat("ERR", conditionMessage(e), "\n")); d <- data.frame(v=1:2)
+sapply(list(1:2), data.frame, 1:3)
+#-- review-14
+show <- function(e) tryCatch(print(e), error=function(e) cat("ERR", conditionMessage(e), "\n")); d <- data.frame(v=1:2)
+sapply(list(d, data.frame(v=3:4)), with, sum(v))
+#-- review-15
+show <- function(e) tryCatch(print(e), error=function(e) cat("ERR", conditionMessage(e), "\n")); d <- data.frame(v=1:2)
+v <- 100; sapply(list(d, data.frame(w=3:4)), with, sum(v))
+#-- review-16
+show <- function(e) tryCatch(print(e), error=function(e) cat("ERR", conditionMessage(e), "\n")); d <- data.frame(v=1:2)
+t2 <- table(x=c(1,2),yyyy=c(1,1)); print(t2, right=FALSE); print(t2, right=TRUE); print(table(c(100,2,3),c("a","bbbbbb","a")), right=FALSE)
+#-- review-17
+show <- function(e) tryCatch(print(e), error=function(e) cat("ERR", conditionMessage(e), "\n")); d <- data.frame(v=1:2)
+print(array(c("a","bbb"), 2), right=TRUE); print(array(c("a","bbb"), 2, list(c("x","y"))), right=TRUE); print(I(c("a","bbb")), right=TRUE); print(I(c("a","bbb"))); print(I(c(x="a",y="bbb")), right=TRUE)
+#-- review-18
+show <- function(e) tryCatch(print(e), error=function(e) cat("ERR", conditionMessage(e), "\n")); d <- data.frame(v=1:2)
+print(table(c("a","b","b")), right=FALSE); print(table(c("a","b","b")), right=TRUE)
+#-- error-of-a-call-of-values
+do.call(data.frame, list(1:2, 1:3))
+#-- with-callback-of-the-callers-name
+i <- 5; sapply(list(data.frame(v = 1:2)), with, sum(v) + i)

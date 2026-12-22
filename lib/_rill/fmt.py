@@ -483,8 +483,9 @@ def vector_expr(value, nm=None):
     vals = value.data
     if value.type == "integer" and len(vals) > 1 and nm is None and None not in vals and \
             (all(b == a + 1 for a, b in zip(vals, vals[1:])) or all(b == a - 1 for a, b in zip(vals, vals[1:]))):
-        # (consecutive integers, up or down: R deparses 7:8 and 2:1)
-        return Lang(sym(":"), [(None, RVector("double", [float(vals[0])])), (None, RVector("double", [float(vals[-1])]))])
+        # (consecutive integers, up or down: R deparses 7:8 and 2:1, always in digits, 100000:100001)
+        return ShownCall(sym(":"), [(None, RVector("integer", [vals[0]])), (None, RVector("integer", [vals[-1]]))],
+                         "%d:%d" % (vals[0], vals[-1]))
     if len(vals) == 1 and nm is None:
         return RVector(value.type, vals)
     if value.type not in ("character", "logical", "integer", "double", "complex"):
@@ -671,7 +672,8 @@ def deparse_lines(e, cutoff=DEPARSE_CUTOFF, first_only=False, scipen=None):
                 cur, width = ["    "], 4
             continue
         cur.append(p)
-        width += len(p)
+        # (R counts bytes: rep("é", 20) breaks after ten, rep("ab", 20) after eleven, R 4.5.3)
+        width += len(p) if p.isascii() else len(p.encode("utf-8", "surrogatepass"))
     lines.append("".join(cur))
     return lines
 
