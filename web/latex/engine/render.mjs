@@ -103,6 +103,10 @@ export function installBeamer(m) { m.install(Renderer.prototype, CMDS, { esc, OV
 // tikzpicture is a placeholder and the render says it needs the figures (needFigures), and the host renders it again
 let figures = false;
 export function installFigures(m) { m.install(Renderer.prototype); figures = true; }
+// geometry's options (engine/geometry.mjs) are a chunk too, installed by the host (installGeometry): until then a
+// document that loads geometry has its class's page and the render says it needs it (needGeometry)
+let geometry = null;
+export function installGeometry(m) { geometry = m.install(); }
 // (a preamble as LaTeX reads it: the spaces between its entries dropped (inside braces they are the entries' own),
 //  then each *{n}{cols} at brace depth 0 repeated, nested ones too, n at most 50, in at most 4,000 characters)
 function expandStars(s) {
@@ -2403,5 +2407,5 @@ export function render(events, intern, opts) {
   for (let k = 0; k < chunks.length; k++) if (chunks[k].includes('<span id="h')) chunks[k] = chunks[k].replace(HT_SPAN, (m) => (seen.has(m) ? "" : (seen.add(m), m)));
   const cites = R.cites ? { all: R.cites.all, keys: [...R.cites.keys.values()], over: R.cites.over, ...(R.cites.allAt !== undefined ? { allAt: R.cites.allAt } : {}) } : { all: false, keys: [], over: false };
   const unknown = [...R.unknown].sort((a, b) => b[1] - a[1]).slice(0, 40);
-  return { chunks, chunkPos: R.chunkPos, sageItems: R.sageItems, sageStates: R.sageStates, imageRefs: [...R.imageRefs], inputMisses: R.inputMisses, frames: R.frameList, problems: R.pre.concat(R.problems), cites, beamer: R.cls === "beamer", needBeamer: !beamer && (R.cls === "beamer" || !!R.needBeamer), needFigures: !figures && !!R.needFigures, page: R.cls === "beamer" ? null : pageOf(R.cls, R.clsOpt, R.geom ?? null), stats: Object.assign({}, R.stats, { unknown, labels: R.labels.size, refs: R.refs.length, toc: R.toc.length, sageItems: R.sageItems.length }) };
+  return { chunks, chunkPos: R.chunkPos, sageItems: R.sageItems, sageStates: R.sageStates, imageRefs: [...R.imageRefs], inputMisses: R.inputMisses, frames: R.frameList, problems: R.pre.concat(R.problems), cites, beamer: R.cls === "beamer", needBeamer: !beamer && (R.cls === "beamer" || !!R.needBeamer), needFigures: !figures && !!R.needFigures, page: R.cls === "beamer" ? null : pageOf(R.cls, R.clsOpt, R.geom ?? null, geometry), needGeometry: !geometry && !!R.geom && R.cls !== "beamer", stats: Object.assign({}, R.stats, { unknown, labels: R.labels.size, refs: R.refs.length, toc: R.toc.length, sageItems: R.sageItems.length }) };
 }
