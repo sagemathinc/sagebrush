@@ -12,3 +12,4 @@ export { authorFor, missedNotice } from "../agents/om/open-model";
 export { createNotebook } from "../notebook/notebook.js";
 export { WorkerKernel } from "../notebook/worker-kernel.js";
 export { pageSession } from "../page/session";
+export { createJournal } from "../replay-page.js";
