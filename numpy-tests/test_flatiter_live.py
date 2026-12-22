@@ -286,3 +286,16 @@ for case in (lambda: np.add(f, o), lambda: np.equal(o, f, where=True), lambda: f
         print("flat dispatch", case())
     except Exception as e:
         print("flat dispatch", type(e).__name__)
+
+
+# A retained reader and writer share a permuted array. Repetition and partial
+# writes before a bad index must be visible through the reader immediately.
+a = np.arange(6).reshape(2, 3).T
+reader, writer = a.flat, a.flat
+a[0, 0] = 42
+writer[1::2] = [7, 8]
+print("live repeat", reader[:].tolist())
+try:
+    writer[[2, 6]] = [9, 10]
+except IndexError as e:
+    print("live partial", type(e).__name__, reader[:].tolist())

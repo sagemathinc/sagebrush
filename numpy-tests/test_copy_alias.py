@@ -1,6 +1,6 @@
 # np.array(copy=None|False|True), np.asarray (dtype, order, copy), np.asanyarray and ndarray.astype(copy=False) as
 # NumPy 2's: the input itself where no copy is needed (its dtype the one asked for, its layout satisfying the order),
-# so writes through the result reach it; else a copy laid out as the order asks (but K: see desc); copy=False refused
+# so writes through the result reach it; else a copy laid out as the order asks; copy=False refused
 # where a copy is needed (np.array and asarray; astype copies); ndmin a view with axes in front (#14615, found by
 # the NumPy differential fuzzer, #14608)
 import numpy as np
@@ -27,18 +27,15 @@ def shares(a, r):
     return s
 
 
-def desc(a, r, kish):
-    # (a copy's layout shown where Sagebrush lays it out as NumPy does: order C, F and A, and K of a C-contiguous
-    # input; K's copy of another is C-contiguous here, where NumPy keeps the input's axis order (#14643))
+def desc(a, r):
+    # Check the layout of copies too, including K and A casts of permuted inputs.
     s = "is=%s share=%s dt=%s own=%s shape=%s" % (r is a, shares(a, r), r.dtype, r.flags.owndata, r.shape)
-    if r is a or shares(a, r) or not kish or not isinstance(a, np.ndarray) or a.flags.c_contiguous:
-        s += " C=%s F=%s strides=%s" % (r.flags.c_contiguous, r.flags.f_contiguous, r.strides)
-    return s
+    return s + " C=%s F=%s strides=%s" % (r.flags.c_contiguous, r.flags.f_contiguous, r.strides)
 
 
-def run(label, f, a, kish=True):
+def run(label, f, a):
     try:
-        print(label, desc(a, f(), kish))
+        print(label, desc(a, f()))
     except Exception as e:
         print(label, type(e).__name__, e)
 
@@ -62,12 +59,10 @@ for name, a in inputs():
     for dt in [None, a.dtype, a.dtype.str, "float32", "int64"]:
         for order in ["K", "A", "C", "F"]:
             for copy in [None, False, True]:
-                # (np.array's A with a cast lays the copy out as K)
-                kish = order == "K" or (order == "A" and dt is not None and np.dtype(dt) != a.dtype)
-                run("array %s dt=%s o=%s c=%s" % (name, dt, order, copy), lambda: np.array(a, dtype=dt, copy=copy, order=order), a, kish)
-                run("asarray %s dt=%s o=%s c=%s" % (name, dt, order, copy), lambda: np.asarray(a, dtype=dt, copy=copy, order=order), a, kish)
-                run("asanyarray %s dt=%s o=%s c=%s" % (name, dt, order, copy), lambda: np.asanyarray(a, dtype=dt, copy=copy, order=order), a, kish)
-                run("astype %s dt=%s o=%s c=%s" % (name, dt, order, copy), lambda: a.astype(a.dtype if dt is None else dt, order=order, copy=copy), a, order == "K")
+                run("array %s dt=%s o=%s c=%s" % (name, dt, order, copy), lambda: np.array(a, dtype=dt, copy=copy, order=order), a)
+                run("asarray %s dt=%s o=%s c=%s" % (name, dt, order, copy), lambda: np.asarray(a, dtype=dt, copy=copy, order=order), a)
+                run("asanyarray %s dt=%s o=%s c=%s" % (name, dt, order, copy), lambda: np.asanyarray(a, dtype=dt, copy=copy, order=order), a)
+                run("astype %s dt=%s o=%s c=%s" % (name, dt, order, copy), lambda: a.astype(a.dtype if dt is None else dt, order=order, copy=copy), a)
         for nd in [0, 1, 3, 4]:
             for copy in [None, False, True]:
                 run("ndmin %s dt=%s nd=%d c=%s" % (name, dt, nd, copy), lambda: np.array(a, dtype=dt, copy=copy, ndmin=nd), a)
@@ -79,8 +74,8 @@ for name, a in inputs():
     run("asarray-dtype %s" % name, lambda: np.asarray(a, dtype=np.float32), a)
     run("asanyarray-default %s" % name, lambda: np.asanyarray(a), a)
     run("astype-order-None %s" % name, lambda: a.astype(np.float64, order=None, copy=False), a)
-    run("astype-order-C %s" % name, lambda: a.astype(np.float32, order="C"), a, False)
-    run("astype-order-F %s" % name, lambda: a.astype(np.float32, order="F"), a, False)
+    run("astype-order-C %s" % name, lambda: a.astype(np.float32, order="C"), a)
+    run("astype-order-F %s" % name, lambda: a.astype(np.float32, order="F"), a)
     run("array-order-None %s" % name, lambda: np.array(a, order=None, copy=None), a)
 
 # (ndmin's views: their base the array (or its own base), writes through them reaching it)
@@ -146,7 +141,7 @@ for tag, mk in [("array(m.T)", lambda: np.array(m.T)), ("asarray(m.T, float)", l
     print(tag, "->", r.tolist(), m.tolist())
 
 # (ndmin's axes in front with an order: their stride the itemsize for order F, a 0-d array or an F-ordered one, else
-# the first axis's extent; K and A shown where nothing is copied, or the input is C-contiguous)
+# the first axis's extent)
 ins = {"1d": np.arange(3.0), "0d": np.array(5.0), "row": np.arange(3.0).reshape(1, 3), "C": np.arange(6.0).reshape(2, 3),
        "F": np.asfortranarray(np.arange(6.0).reshape(2, 3)), "rev": np.arange(4.0)[::-1], "strided": np.arange(12.0).reshape(3, 4)[:, ::2],
        "empty": np.zeros((0, 3)), "col": np.arange(3.0).reshape(3, 1), "bcast": np.broadcast_to(np.arange(3.0), (2, 3))}
@@ -154,8 +149,6 @@ for name, a in ins.items():
     for o in "KACF":
         for c in [None, True]:
             for dt in [None, "float32"]:
-                if o in "KA" and (dt is not None or c) and not a.flags.c_contiguous:
-                    continue
                 try:
                     r = np.array(a, ndmin=3, order=o, copy=c, dtype=dt)
                     print("ndmin-order", name, o, c, dt, r.strides, r.flags.c_contiguous, r.flags.f_contiguous)
