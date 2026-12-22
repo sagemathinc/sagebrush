@@ -217,7 +217,9 @@ export function trustBar({ session, store = null, drafts = null, clearLocal = ()
     // (signed out by another of the project's tabs, #6318: this tab is signed out too. Its notebook goes, as its own
     //  sign-out's does, unless it has edits not saved, which are kept, the editor locked, with Download and the
     //  confirmed discard offered: never lost to another tab's sign-out)
-    //  (a sign-out under way here ends at once: the other tab has cleared this origin and ended its drafts' session)
+    //  (a sign-out under way here ends at once, its session gone: that tab has deleted the local history and its own
+    //  account's drafts. Another account's sign-out ends this one too when storage couldn't record whose it was; this
+    //  account's drafts then stay, as when no sign-out was under way here)
     session.on("signedOut", (e) => { if (e?.elsewhere) { outElsewhere = true; void signedOutElsewhere(); lapseDuringSignOut?.(); } }),
   ];
   async function signedOutElsewhere() {

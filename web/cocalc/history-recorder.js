@@ -67,8 +67,9 @@ export function historyUnsaved(left = []) {
   }
   return Object.assign(new Error(`edit history${of} hasn't been saved to the project yet`), { code: "HISTORY_UNSAVED" });
 }
-// (a recorder's notice says why after its colon, when it knows; a deleted file is written nothing, and sets no notice)
-const whyLeft = ({ store, notice }) => (store?.state === "missing" || store?.diskSeen?.()?.missing ? "the file isn't there any more" : notice?.split(": ")[1]);
+// (a recorder's notice says why after its colon, when it knows, but is an earlier try's while one is still out; a deleted
+//  file is written nothing, and sets no notice)
+const whyLeft = ({ store, notice, trying }) => (store?.state === "missing" || store?.diskSeen?.()?.missing ? "the file isn't there any more" : trying ? undefined : notice?.split(": ")[1]);
 
 // What the notebooks left in a session still have to put in the project, for its sign-out, which holds only the open
 // notebook's store. Kept by session: a notebook's store is dropped when it is left, and the session is what sign-out
@@ -87,7 +88,9 @@ function retiring(recorder) {
     const prev = kept.left.get(queue), envs = new Map(prev?.envs);
     for (const e of recorder.fresh()) envs.set(e.time, e);
     const { files, path, store } = recorder;
-    kept.left.set(queue, { files, path, env, envs, why: whyLeft(recorder) ?? prev?.why, store: store && new WeakRef(store) });
+    // (an earlier reason stands only while these versions haven't been tried again)
+    const tried = recorder.trying !== undefined && recorder.fresh().length > 0;
+    kept.left.set(queue, { files, path, env, envs, why: whyLeft(recorder) ?? (tried ? undefined : prev?.why), store: store && new WeakRef(store) });
     unsavedIn(kept);
     ended();
   };
@@ -285,6 +288,7 @@ export class HistoryRecorder {
       try {
         // Leave the notebook's own write first in line, including a coalesced save.
         if (!this.available()) return this.schedule();
+        this.trying = true; // (false once it has ended; not set: never tried)
         try { await this.record(reason); }
         catch (e) {
           if (!["EEXIST", "CONFLICT"].includes(e?.code) || !await this.resumeChain()) throw e;
@@ -302,7 +306,7 @@ export class HistoryRecorder {
           "Edit history couldn't be saved to the project";
         if (this.overLimit) this.reset();
         else if (!this.closed) this.schedule();
-      }
+      } finally { if (this.trying) this.trying = false; }
       if (!this.closed && before !== this.notice) this.onNotice(this.notice);
     };
     // (a retirement's final seal follows the work queued before it, and is the queue's end itself: retire)

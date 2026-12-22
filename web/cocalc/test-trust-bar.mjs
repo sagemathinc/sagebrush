@@ -782,6 +782,34 @@ for (const hung of [false, true]) {
   await t.signOut().done;
   ok(t.refused(` of "<img src=x>${"é".repeat(48)}…" (disk full) and 2 more notebooks`), "several left unsaved: the first named, a long name cut and kept as text, the others counted");
 }
+// (the reason is the last try's)
+{
+  const t = leftCase();
+  t.failing.set("a", "DISK_FULL");
+  await t.bar();
+  const a = await t.show("a.ipynb", "a"), r = a.recorder;
+  a.detachHistory(); await t.until(() => r.closed);
+  a.inflight = {}; // (a save of its notebook that never ends: the retry isn't begun)
+  const s1 = t.signOut();
+  await t.until(() => s1.over || t.saved() === "o"); await t.advance(10_000); await t.until(() => s1.over);
+  const kept = t.refused(' of "a.ipynb" (disk full)') && t.begun.filter((b) => b === "a").length === 1;
+  a.inflight = null; t.failing.clear(); t.hold("a");
+  const s2 = t.signOut();
+  await t.until(() => s2.over || t.begun.filter((b) => b === "a").length === 2); await t.advance(10_000); await t.until(() => s2.over);
+  ok(kept && t.refused(' of "a.ipynb"'), "a full disk, then a retry that only times out: no longer said to be full; kept while no retry has begun");
+}
+{
+  const t = leftCase();
+  t.failing.set("a", "DISK_FULL");
+  await t.bar();
+  const a = await t.show("a.ipynb", "a"), r = a.recorder;
+  await r.flush();
+  const full = /disk full/.test(r.notice);
+  t.failing.clear(); t.hold("a"); a.detachHistory();
+  const s = t.signOut(), n = t.begun.length;
+  await t.until(() => s.over || t.begun.length > n); await t.advance(10_000); await t.until(() => s.over);
+  ok(full && t.refused(' of "a.ipynb"'), "a full disk while the notebook was open, its last save then timing out: not said to be full");
+}
 // (the open notebook's history while the others are waited for)
 for (const how of ["saved", "fails", "hangs"]) {
   const t = leftCase(), release = t.hold("a");
@@ -827,7 +855,7 @@ const ELSEWHERE = "Signed out of Sagebrush in another tab of this project. Your 
   await t.until(() => s.over || t.saved() === "a,o");
   t.f.signOutElsewhere(); await settle();
   release(); await s.done; await settle();
-  ok(t.cleared === null && t.outs === 1 && t.st.closed && t.status() === ELSEWHERE && !t.locks.includes(false), "signed out in another tab, the wait then succeeding: this sign-out stops, and the page is told once");
+  ok(t.cleared === null && t.outs === 1 && t.st.closed && t.status() === ELSEWHERE && !t.locks.includes(false), "signed out in another tab during the wait: this sign-out stops at once, and the page is told once");
 }
 {
   const t = leftCase();
@@ -835,9 +863,33 @@ const ELSEWHERE = "Signed out of Sagebrush in another tab of this project. Your 
   await t.bar();
   const end = t.drafts.endSession.bind(t.drafts), start = t.drafts.startSession.bind(t.drafts);
   t.drafts.startSession = (...a) => { starts++; return start(...a); };
-  t.drafts.endSession = async () => { await end(); t.f.signOutElsewhere(); t.drafts.unconfirmed = async () => { throw new Error("disk error"); }; };
+  // (the marker written and the step done; the event comes with the last check, which fails)
+  let last = false;
+  t.drafts.endSession = async () => { await end(); t.drafts.unconfirmed = async () => { last = true; t.f.signOutElsewhere(); throw new Error("disk error"); }; };
   await t.signOut().done; await settle();
-  ok(!starts && t.outs === 1 && t.status() === ELSEWHERE && !t.locks.includes(false), "signed out in another tab, a later step then failing: the drafts' marker not put back, the status and lock kept");
+  ok(last && !starts && t.outs === 1 && t.status() === ELSEWHERE && !t.locks.includes(false), "signed out in another tab, a later step then failing: the drafts' marker not put back, the status and lock kept");
+}
+// (the event in the same turn as a step ends, the step's race already won: at each of the microtasks after it)
+for (const at of ["the history's seal", "the last check"]) {
+  const late = [], wrong = [];
+  for (let n = 0; n < 16; n++) {
+    const t = leftCase(), next = at === "the last check" ? [t.f.session, "signOut"] : null;
+    await t.bar();
+    let event = false;
+    const emit = async () => { for (let i = 0; i < n; i++) await null; if (!t.f.signedOut) { event = true; t.f.signOutElsewhere(); } };
+    // (`f` run as it is, the event following its end)
+    const then = (o, k) => { const f = o[k].bind(o); o[k] = (...a) => { const p = f(...a); p.then(emit); return p; }; };
+    if (next) {
+      const end = t.drafts.endSession.bind(t.drafts);
+      t.drafts.endSession = async () => { await end(); then(t.drafts, "unconfirmed"); };
+    } else then(t.st, "sealHistory");
+    // (what comes after the step: begun before the event, or, wrongly, after it)
+    const [o, k] = next ?? [t.st, "clearOrigin"], go = o[k].bind(o);
+    o[k] = (...a) => { (event ? wrong : late).push(n); return go(...a); };
+    await t.signOut().done; await settle();
+    if (t.outs !== 1 || (event && (t.status() !== ELSEWHERE || t.locks.includes(false)))) wrong.push(n);
+  }
+  ok(!wrong.length && late.length > 0 && late.length < 16, `signed out in another tab in the turn ${at} ends: nothing after it is begun (${wrong})`);
 }
 {
   const t = leftCase();
