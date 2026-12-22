@@ -5,6 +5,7 @@ use std::io::{self, BufRead};
 use sagebrush_nd::chol::{potrf, potrf_work_len, potrs, potrs_work_len};
 use sagebrush_nd::cond::{cond_work_len, gecon, pocon};
 use sagebrush_nd::gemm::Kernel;
+use sagebrush_nd::qr::{geqrf, orgqr, ormqr, qr_work_len};
 use sagebrush_nd::lu::{getrf, getrf_work_len, getrs, getrs_work_len};
 use sagebrush_nd::solve::{solve, solve_work_len, Mode, Status};
 
@@ -27,12 +28,33 @@ fn write_matrix(data: &[f64], rows: usize) {
     }
 }
 
+/// A = QR: prints the kernel, tau, the factored A, Q (m x m) and Q'B.
+fn qr(kernel: Kernel, m: usize, n: usize, nrhs: usize, a: &mut [f64], b: &mut [f64]) {
+    let (ld, k) = (m + 1, m.min(n));
+    let mut tau = vec![f64::NAN; k];
+    let mut q = vec![f64::NAN; ld * m];
+    let mut work = vec![f64::NAN; qr_work_len(m).unwrap()];
+    assert!(geqrf(kernel, a, m, n, ld, &mut tau, &mut work).unwrap());
+    orgqr(kernel, a, m, k, ld, &tau, &mut q, m, ld, &mut work).unwrap();
+    ormqr(kernel, true, a, m, k, ld, &tau, b, nrhs, ld, &mut work).unwrap();
+    print!("{}", kernel.name());
+    for t in tau {
+        print!(" {t:.17e}");
+    }
+    write_matrix(a, m);
+    write_matrix(&q, m);
+    write_matrix(b, m);
+    println!();
+}
+
 fn main() {
     for line in io::stdin().lock().lines() {
         let line = line.unwrap();
         let mut fields = line.split_whitespace();
-        let chol = match fields.next().unwrap() {
+        let kind = fields.next().unwrap();
+        let chol = match kind {
             "chol" => true,
+            "qr" => false,
             "lu" => false,
             kind => panic!("unknown factorization {kind}"),
         };
@@ -48,6 +70,10 @@ fn main() {
         let mut a = read_matrix(&mut fields, m, n);
         let mut b = read_matrix(&mut fields, m, nrhs);
         assert!(fields.next().is_none());
+        if kind == "qr" {
+            qr(kernel, m, n, nrhs, &mut a, &mut b);
+            continue;
+        }
 
         let anorm = (0..n)
             .map(|j| {

@@ -4,7 +4,7 @@
   "owner": "matlab",
   "reason": "engine/nd Wasm boundary: Rust's slice-length bound (isize::MAX bytes) and its native test value (i32::MAX, wasm32's); a soundness rule for any slice, not a policy cap"
  },
- "engine/nd/src/boundary.rs :: check_potrf :: const L: Facts = Facts { mem: 1 << 32, floor: 1 << 20, max_len: i32::MAX as u64, frame: 5 << 20 }; #0": {
+ "engine/nd/src/boundary.rs :: check_qr :: const L: Facts = Facts { mem: 1 << 32, floor: 1 << 20, max_len: i32::MAX as u64, frame: 5 << 20 }; #0": {
   "class": "none",
   "owner": "matlab",
   "reason": "engine/nd tests: deliberately overflowing sizes (u32::MAX, usize::MAX) that must be refused, and wasm32's limits in a test Facts; refuses no user work"
@@ -31,6 +31,16 @@
   "reason": "engine/nd's thread pool: min(cores - 1, 8) helpers per product, and the module's bound of 16 participants; they share the machine's cores and change a product's time, never its bits"
  },
  "engine/nd/src/boundary.rs :: potrf_layouts :: refused(\"n overflowing\", 3, u32::MAX); #0": {
+  "class": "none",
+  "owner": "matlab",
+  "reason": "engine/nd tests: deliberately overflowing sizes (u32::MAX, usize::MAX) that must be refused, and wasm32's limits in a test Facts; refuses no user work"
+ },
+ "engine/nd/src/boundary.rs :: qr_layouts :: (\"m overflowing\", 5, u32::MAX), #0": {
+  "class": "none",
+  "owner": "matlab",
+  "reason": "engine/nd tests: deliberately overflowing sizes (u32::MAX, usize::MAX) that must be refused, and wasm32's limits in a test Facts; refuses no user work"
+ },
+ "engine/nd/src/boundary.rs :: qr_layouts :: (\"n overflowing\", 6, u32::MAX), #0": {
   "class": "none",
   "owner": "matlab",
   "reason": "engine/nd tests: deliberately overflowing sizes (u32::MAX, usize::MAX) that must be refused, and wasm32's limits in a test Facts; refuses no user work"

@@ -1,0 +1,7 @@
+{
+ "engine/nd/src/qr.rs :: refusals_and_empties :: assert_eq!(qr_work_len(usize::MAX / 16), None); #0": {
+  "class": "none",
+  "owner": "matlab",
+  "reason": "engine/nd tests: deliberately overflowing sizes (u32::MAX, usize::MAX) that must be refused, and wasm32's limits in a test Facts; refuses no user work"
+ }
+}

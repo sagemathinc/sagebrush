@@ -8,7 +8,7 @@ python3 -m pytest -v engine/nd/check
 
 The runner builds a native adapter and the default `sagebrush-nd` library with
 `rustc`. It runs the scalar and selected native kernels on the same seeded
-inputs. The five mutation tests rebuild temporary copies of the kernel source.
+inputs. The mutation tests rebuild temporary copies of the kernel source.
 They require the clean result to pass and the changed result to fail the
 corresponding rational inequality.
 
@@ -22,6 +22,12 @@ envelope allows for separate multiply/add operations, reciprocal scaling and
 gradual underflow. The solve bound composes the two triangular backward errors
 with the measured factorization error. This keeps cancellation and pivot
 growth in the error model.
+
+For QR, the reflectors stored below the diagonal and in tau are multiplied out
+exactly. The product P is checked for orthogonality, and A = PR, the formed Q
+and Q'B are checked against it, each column relative to its own norm (Higham,
+theorem 19.4), so a column near 1e-300 beside one near 1e300 is held to its own
+scale. The orders go to 9, with one 34 x 33 matrix across the block boundary.
 
 For reciprocal condition, exact Gauss–Jordan elimination supplies the inverse
 of the original matrix in factor row order. The estimator interval uses its

@@ -282,6 +282,69 @@ pub fn check_potrf(desc: u64, d: &[u32; POTRF_DESC_WORDS], l: &Facts) -> Option<
     Some(PotrfJob { a: u(a)?, work: u(work)?, report: u(report)?, n: nu, lda: ldau, work_len: wu })
 }
 
+/// The QR descriptor (`nd_qr`), u32s at `desc` (4-aligned): [a, tau, c, work, report, m, n, nc, lda, ldc, work_len,
+/// arena_lo, arena_hi, op] (byte addresses; A m x n, tau min(m, n), C m x nc, f64; report [`QR_REPORT_WORDS`]
+/// u32s). `op`: 1 factors A; 3 also forms Q's first nc columns in C (min(m, n) <= nc <= m); 5 also overwrites C by
+/// Q'C; 8 overwrites C by Q C from an A and tau already factored. Without a C (op 1) nc is 0.
+pub const QR_DESC_WORDS: usize = 14;
+/// The QR report: [status, kernel name address, kernel name length].
+pub const QR_REPORT_WORDS: usize = 3;
+
+/// A QR job that passed [`check_qr`]: byte addresses and sizes.
+pub struct QrJob {
+    pub a: usize,
+    pub tau: usize,
+    pub c: usize,
+    pub work: usize,
+    pub report: usize,
+    pub m: usize,
+    pub n: usize,
+    pub nc: usize,
+    pub lda: usize,
+    pub ldc: usize,
+    pub work_len: usize,
+    pub op: u32,
+}
+
+/// Every boundary rule for a QR job, as [`check_solve`]'s for its five regions (A, tau, C, work, report); lda, ldc
+/// >= max(m, 1); work at least `qr_work_len(m)`; an op and its nc as [`QR_DESC_WORDS`] states them.
+pub fn check_qr(desc: u64, d: &[u32; QR_DESC_WORDS], l: &Facts) -> Option<QrJob> {
+    let rd = desc_region_of(desc, QR_DESC_WORDS, l)?;
+    let [a, tau, c, work, report, m, n, nc, lda, ldc, work_len, lo, hi, op] = d.map(u64::from);
+    let u = |x: u64| usize::try_from(x).ok();
+    let (mu, nu, ncu, ldau, ldcu, wu) = (u(m)?, u(n)?, u(nc)?, u(lda)?, u(ldc)?, u(work_len)?);
+    if [a, tau, c, work].iter().any(|x| x % 8 != 0) || report % 4 != 0 {
+        return None;
+    }
+    let shape = match op {
+        1 => nc == 0,
+        3 => m.min(n) <= nc && nc <= m,
+        5 | 8 => true,
+        _ => false,
+    };
+    if !shape || wu < crate::qr::qr_work_len(mu)? {
+        return None;
+    }
+    let arena = span(lo, hi.checked_sub(lo).filter(|&len| len > 0)?, l, l.mem)?;
+    let bytes = |cols: usize, ld: usize| crate::gemm::span(mu, cols, ld).and_then(|e| (e as u64).checked_mul(8));
+    let regions = [
+        region(a, bytes(nu, ldau)?, l)?,
+        region(tau, m.min(n).checked_mul(8)?, l)?,
+        region(c, bytes(ncu, ldcu)?, l)?,
+        region(work, work_len.checked_mul(8)?, l)?,
+        region(report, (QR_REPORT_WORDS * 4) as u64, l)?,
+    ];
+    if overlap(rd, arena) || l.frame >= arena.0 {
+        return None;
+    }
+    for (i, r) in regions.iter().enumerate() {
+        if !within(*r, arena) || regions[i + 1..].iter().any(|q| overlap(*r, *q)) {
+            return None;
+        }
+    }
+    Some(QrJob { a: u(a)?, tau: u(tau)?, c: u(c)?, work: u(work)?, report: u(report)?, m: mu, n: nu, nc: ncu, lda: ldau, ldc: ldcu, work_len: wu, op: op as u32 })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -441,6 +504,69 @@ mod tests {
         e[3] = 0;
         e[5] = crate::chol::potrf_work_len(0).unwrap() as u32;
         assert!(check_potrf(DESC, &e, &L).is_some());
+    }
+
+    /// A good QR layout: 10 x 6 with lda 12 and Q's 8 columns formed with ldc 11, all in the arena from LO.
+    fn good_qr() -> [u32; QR_DESC_WORDS] {
+        let (m, n, nc, lda, ldc) = (10u64, 6u64, 8u64, 12u64, 11u64);
+        let wl = crate::qr::qr_work_len(m as usize).unwrap() as u64;
+        let a = LO;
+        let tau = a + 8 * (lda * (n - 1) + m);
+        let c = tau + 8 * n;
+        let work = c + 8 * (ldc * (nc - 1) + m);
+        let report = work + 8 * wl;
+        let hi = report + 4 * QR_REPORT_WORDS as u64;
+        [a, tau, c, work, report, m, n, nc, lda, ldc, wl, LO, hi, 3].map(|x| x as u32)
+    }
+
+    #[test]
+    fn qr_layouts() {
+        let g = good_qr();
+        assert!(check_qr(DESC, &g, &L).is_some());
+        let with = |edits: &[(usize, u32)]| {
+            let mut d = g;
+            edits.iter().for_each(|&(i, v)| d[i] = v);
+            check_qr(DESC, &d, &L).is_some()
+        };
+        for (what, i, v) in [
+            ("A misaligned", 0, g[0] + 4),
+            ("tau misaligned", 1, g[1] + 4),
+            ("C misaligned", 2, g[2] + 4),
+            ("work misaligned", 3, g[3] + 4),
+            ("report misaligned", 4, g[4] + 2),
+            ("A at 0", 0, 0),
+            ("tau at 0", 1, 0),
+            ("report below the floor", 4, 64),
+            ("lda < m", 8, 9),
+            ("ldc < m", 9, 9),
+            ("work one short", 10, g[10] - 1),
+            ("m overflowing", 5, u32::MAX),
+            ("n overflowing", 6, u32::MAX),
+            ("fewer columns of Q than reflectors", 7, 5),
+            ("more columns of Q than rows", 7, 11),
+            ("op 0", 13, 0),
+            ("op 2", 13, 2),
+            ("op 9", 13, 9),
+            ("a C with op 1", 13, 1),
+            ("report past the arena", 12, g[12] - 4),
+            ("A before the arena", 11, g[0] + 8),
+            ("an empty arena", 12, g[11]),
+        ] {
+            assert!(!with(&[(i, v)]), "{what}");
+        }
+        // (each pair of the five regions, overlapping by placing one on the other)
+        for i in 0..5 {
+            for j in 0..5 {
+                assert!(i == j || !with(&[(i, g[j])]), "region {i} placed on region {j}");
+            }
+        }
+        // (the controls: every op, Q'C and Q C with any number of columns, no C at all, an empty matrix)
+        assert!(with(&[(13, 5)]) && with(&[(13, 8)]) && with(&[(13, 5), (7, 1)]) && with(&[(13, 1), (7, 0)]));
+        assert!(with(&[(5, 0), (6, 0), (7, 0)]));
+        assert!(check_qr(g[0] as u64 + 8, &g, &L).is_none(), "the descriptor on A");
+        assert!(check_qr(0, &g, &L).is_none(), "the descriptor at 0");
+        assert!(check_qr(DESC + 2, &g, &L).is_none(), "the descriptor misaligned");
+        assert!(check_qr(DESC, &g, &Facts { frame: LO + 64, ..L }).is_none(), "the frame in the arena");
     }
 
     // a pool below the descriptor: the control words at 2 MiB, four 256 KiB stacks from 3 MiB

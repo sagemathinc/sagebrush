@@ -81,6 +81,39 @@ def check_factor(a, left, right):
     return growth, error
 
 
+def check_qr(a, packed, tau, q, b, qtb):
+    """Check A = Q R, Q'Q = I, the formed Q and Q'B against the exact product of the stored reflectors.
+
+    P = H_1 ... H_k is formed over Q from the vectors below the diagonal and tau, so nothing of the kernel's own
+    arithmetic is trusted. Each column's error is bounded relative to that column (Higham, 2nd ed., theorem 19.4 and
+    lemma 19.3), with gamma(16 (m + 2) k) in place of the unspecified gamma-tilde(mk). Norms are compared squared.
+    """
+    m, n, k = len(a), len(a[0]), len(tau)
+    g = gamma(16 * (m + 2) * k)
+    floor = (64 * (m + n) * TINY) ** 2
+    p = [[Q(i == j) for j in range(m)] for i in range(m)]
+    for j in reversed(range(k)):
+        v = [Q(0)] * j + [Q(1)] + [packed[i][j] for i in range(j + 1, m)]
+        w = [tau[j] * sum(v[i] * p[i][c] for i in range(j, m)) for c in range(m)]
+        for i in range(j, m):
+            p[i] = [x - v[i] * y for x, y in zip(p[i], w)]
+    pt = list(zip(*p))
+
+    def off(x, y):
+        return [sum((xi - yi) ** 2 for xi, yi in zip(xc, yc)) for xc, yc in zip(zip(*x), zip(*y))]
+
+    eye = [[Q(i == j) for j in range(m)] for i in range(m)]
+    assert sum(off(matmul(pt, p), eye)) <= g**2 * m, "reflectors not orthogonal"
+    r = [[packed[i][j] if i <= j else Q(0) for j in range(n)] for i in range(m)]
+    for name, got, want, size in [
+        ("QR residual", matmul(p, r), a, a),
+        ("formed Q", q, p, eye),
+        ("Q'B", qtb, matmul(pt, b), b),
+    ]:
+        for j, (e, col) in enumerate(zip(off(got, want), zip(*size))):
+            assert e <= 2 * g**2 * sum(x * x for x in col) + 2 * floor, f"{name} exceeds rounding bound in column {j}"
+
+
 def solve_error(left, right, growth, error):
     """Model |b - Ax| <= D |x| + f for two triangular substitutions.
 
