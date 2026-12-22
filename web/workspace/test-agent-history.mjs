@@ -501,9 +501,11 @@ try {
   // real editor autosave in that interval and a second one once it has settled.
   // Also abort the result append with two pending edits. Neither edit may
   // rely on the refused parent or overwrite the other.
-  for (const abort of [false, true]) {
+  // Switch away with two autosaves blocked, ending back at the authored
+  // text. A snapshot on reopen cannot recover the intermediate version.
+  for (const leave of [false, true]) for (const abort of [false, true]) {
     const overlapRef = await A.ev(`(async () => {
-      const { ref } = await w.create("/overlap-${abort}.ipynb", { content: { mode: "python", cells: [{ id: "c", code: "print(1)" }] } });
+      const { ref } = await w.create("/overlap-${leave}-${abort}.ipynb", { content: { mode: "python", cells: [{ id: "c", code: "${leave ? "print()" : "print(1)"}" }] } });
       return ref;
     })()`);
     await B.ev(`(async () => {
@@ -511,11 +513,12 @@ try {
       return true;
     })()`);
     const overlap = await A.ev(`(async () => {
-      const path = "/overlap-${abort}.ipynb", ref = await refOf(path);
+      const path = "/overlap-${leave}-${abort}.ipynb", ref = await refOf(path);
       const kernel = new T.WorkerKernel({ createWorker: () => ({ terminate() {}, postMessage() {} }) });
       kernel.start();
       const nb = T.createNotebook(document.body.appendChild(document.createElement("div")), { kernel, reactive: false });
       await nb.attach(new T.IdbStore(w.main, ref));
+      const other = ${leave} && await w.create("/other-${abort}.ipynb", { content: { mode: "python", cells: [{ id: "d", code: "other" }] } });
       let held, unlock;
       const ready = new Promise(resolve => { held = resolve; });
       class Held extends T.IdbPatchStore {
@@ -526,7 +529,7 @@ try {
         }
       }
       const h = await new T.NotebookHistory(new Held(hdb, ref)).init();
-      T.installAgentHistory({ load: async () => T, db: async () => hdb, IdbPatchStore: T.IdbPatchStore,
+      const hook = T.installAgentHistory({ load: async () => T, db: async () => hdb, IdbPatchStore: T.IdbPatchStore,
         shown: id => id === ref ? h : null });
       const changes = [];
       nb.on("change", (doc, base) => {
@@ -550,14 +553,20 @@ try {
         return req;
       };
       const third = type("print(3)");
-      const extra = ${abort} ? type("print(30)") : null;
+      const extra = ${leave} ? type("print(2)") : ${abort} ? type("print(30)") : null;
       const during = changes.length;
+      let returning;
+      if (other) {
+        await nb.attach(new T.IdbStore(w.main, other.ref));
+        h.close();
+        returning = hook.idle(ref).then(() => versionsOf(ref));
+      }
       unlock();
       const result = await write.finally(() => { IDBObjectStore.prototype.put = put; });
       await Promise.all([third, extra]);
-      await type("print(4)");
+      if (!other) await type("print(4)");
       await h.store.appending;
-      const live = h.versions().map(v => h.docAt(v.time).cells[0].code);
+      const live = other ? (await returning).map(v => v.cells[0]) : h.versions().map(v => h.docAt(v.time).cells[0].code);
       nb.destroy();
       h.close();
       const saved = (await w.read(path)).content.cells[0].code;
@@ -566,17 +575,20 @@ try {
         steps: reopened.map(v => v.meta?.step ?? null) };
     })()`);
     const seenOverlap = await B.ev(`(async () => {
-      for (let i = 0; i < 50 && subscribed.versions().length < 4; i++) await new Promise(r => setTimeout(r, 20));
+      for (let i = 0; i < 50 && subscribed.versions().length < ${leave && abort ? 3 : 4}; i++) await new Promise(r => setTimeout(r, 20));
       const texts = subscribed.versions().map(v => subscribed.docAt(v.time).cells[0]?.code);
       subscribed.close();
       return texts;
     })()`);
-    const wanted = abort ? ["print(1)", "print(3)", "print(30)", "print(4)"] : ["print(1)", "print(2)", "print(3)", "print(4)"];
+    const wanted = [leave ? "print()" : "print(1)", ...(abort ? [] : ["print(2)"]), "print(3)"];
+    if (!leave && abort) wanted.push("print(30)");
+    wanted.push(leave ? "print(2)" : "print(4)");
+    const steps = wanted.map((_, i) => i === 0 ? "before" : i === 1 && !abort ? "after" : null);
     const ordered = codes => JSON.stringify(codes) === JSON.stringify(wanted);
-    check(overlap.shown === "print(2)" && overlap.during === (abort ? 2 : 1) && !!overlap.late === abort && overlap.saved === "print(4)" &&
-      JSON.stringify(overlap.steps) === JSON.stringify(["before", abort ? null : "after", null, null]) && ordered(overlap.live) && ordered(overlap.texts),
+    check(overlap.shown === "print(2)" && overlap.during === (leave || abort ? 2 : 1) && !!overlap.late === abort && overlap.saved === wanted.at(-1) &&
+      JSON.stringify(overlap.steps) === JSON.stringify(steps) && ordered(overlap.live) && ordered(overlap.texts),
       "autosave during an authored append keeps every version and its author, live and reopened: " + JSON.stringify(overlap));
-    check(ordered(seenOverlap), "subscribed history sees the same four saves: " + JSON.stringify(seenOverlap));
+    check(ordered(seenOverlap), "subscribed history sees the same saves: " + JSON.stringify(seenOverlap));
   }
   // Unopened notebooks: exercise the actual headless store, including the first recovery.
   await A.ev(`(async () => {
