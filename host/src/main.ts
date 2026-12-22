@@ -26,6 +26,10 @@ import { agentName, agentPrograms, MIN_VERSION, type AgentKind, type ProgramsOpt
 import { Chats } from "./chats/chats.ts";
 import { claudeMcpConfig, codexMcpEnv, codexMcpOverrides, defaultServer, type ServerCommand } from "./tools/agent-config.ts";
 import { registerChatTools } from "./tools/chat-tools.ts";
+import { registerFileTools } from "./tools/file-tools.ts";
+import { Place } from "./files/place.ts";
+import { registerFsVerbs } from "./verbs/fs.ts";
+import { placeOf } from "./address.ts";
 import { startToolEndpoint } from "./tools/endpoint.ts";
 import { ToolTable } from "./tools/table.ts";
 import { startTransport } from "./transport.ts";
@@ -57,6 +61,11 @@ import { registerSensorTools } from "./tools/sensor-tools.ts";
 import { obj, str, VerbError } from "./verbs.ts";
 import { ERR } from "./protocol.ts";
 import { VerbTable } from "./verbs.ts";
+import { ModelStore, SWITCH_OF } from "./agents/openmodel/models.ts";
+import { openTools, toolSpecs } from "./agents/openmodel/tools.ts";
+import type { PiSpec } from "./agents/openmodel/pi.ts";
+import type { ModelEntry } from "./agents/openmodel/models.ts";
+import { registerModelVerbs } from "./verbs/models.ts";
 
 export const DEFAULT_ORIGINS = ["https://sagebrush.space", "https://dev.sagebrush.space"];
 export const SYSTEM_TEXT = [
@@ -70,6 +79,8 @@ export type HostOptions = {
   dir: string;
   name: string;
   work: string;
+  /** the person's home folder (default: this OS user's): the Files tree and "~/" addresses start there */
+  home?: string;
   port?: number;
   origins: string[];
   relay?: { url: string; token?: string };
@@ -79,6 +90,9 @@ export type HostOptions = {
   server?: ServerCommand;
   /** upgrades (release/): the admin endpoint, and the updater when there's an update URL */
   release?: { version: string; updateUrl?: string; keys: { active: string; recovery: string }; channel: Channel; service?: boolean; exit?: (code: number) => void; checkAfterMs?: number };
+  /** open models (agents/openmodel/): strict mode (the person's per-host opt-in), the step cap, and for tests a
+   *  stand-in OpenRouter or model */
+  openModels?: { strict?: boolean; maxSteps?: number; openRouterBase?: string; spec?: (m: ModelEntry, web: () => boolean) => PiSpec };
   /** how programs are found and pinned (tests: a stand-in PATH or registry) */
   programs?: Pick<ProgramsOptions, "which" | "pins" | "platform">;
   log?: (s: string) => void;
@@ -118,6 +132,19 @@ export function startHost(o: HostOptions) {
   };
   const dirs = (k: AgentKind) => () => programs.find(k)?.pathDirs ?? [];
   const accounts = accountChoice(o.dir, log);
+  const models = new ModelStore(o.dir, { openRouterBase: o.openModels?.openRouterBase });
+  // (open models are strict unless the person turned run on for that model; this host may refuse run to all of them)
+  const hostStrict = () => !!o.openModels?.strict;
+  const strict = (m: ModelEntry) => hostStrict() || m.run !== true;
+  // (the isolation profile, said plainly at every start: docs/openmodels.md)
+  log(hostStrict()
+    ? "[open models] strict on this host: their file tools work in the working folder only, and none can run commands"
+    : "[open models] strict by default: their file tools work in the working folder only, and they can't run commands; run is the person's per-model choice, and on this shared host (profile 1) a model with run runs as this user and can read this host's keys and the stored model keys");
+  const secrets = () => [...models.keys(), ...(o.relay?.token ? [o.relay.token] : [])];
+  // (strict mode's working folder: never the whole home folder (its dotfiles are what other programs run and trust),
+  //  so a host working in the home folder gives open models a folder of their own in it)
+  const omStrictWork = resolve(o.work) === resolve(homedir()) ? join(homedir(), "sagebrush-open-models") : o.work;
+  mkdirSync(omStrictWork, { recursive: true });
   const server = o.server ?? defaultServer();
   const chatsDir = join(o.dir, "chats");
   // (the program's own record of a conversation, kept in the conversation's folder: written whole, then renamed in)
@@ -140,9 +167,10 @@ export function startHost(o: HostOptions) {
   const hidden = [hostDir];
   const checker = new Checker({ resolvePath: (p) => underWork(work, p, hidden), inside: (real) => within(work, real) && !hidden.some((h) => within(h, real)), log });
   let messages: Messages | null = null, xchat: Xchat | null = null, watches: Watches | null = null, sensors: Sensors | null = null;
-  // (the host's own secrets, by value: its relay token and its agents' tool tokens; never in a note or a message)
-  const knownSecrets = () => [...(o.relay?.token ? [o.relay.token] : []), ...(chats ? chats.list().map((m) => endpoint.tokenFor(m.id)) : [])];
-  const memory = openMemory({ dir: join(o.dir, "memory"), host: o.name, checker, macKey: loadKeys(o.dir, log).derive("memory notes"), handleExists: (h) => !!messages?.handleExists(h), mayHandOff: (conv, to) => !!messages?.mayHandOff(conv, to), known: knownSecrets, log });
+  // (the host's own secrets, by value: its relay token, its open models' keys and its agents' tool tokens; never in a
+  //  note or a message)
+  const knownSecrets = () => [...secrets(), ...(chats ? chats.list().map((m) => endpoint.tokenFor(m.id)) : [])];
+  const memory = openMemory({ dir: join(o.dir, "memory"), host: o.name, checker, macKey: loadKeys(o.dir, log).derive("memory notes"), handleExists: (h) => !!messages?.handleExists(h), mayHandOff: (conv, to) => !!messages?.mayHandOff(conv, to), tagsOfHandle: (h) => messages?.tagsOfHandle(h) ?? [], tagsOf: (c) => messages?.tagsOf(c) ?? [], known: knownSecrets, log });
   // (what a conversation's agent sees of memory: global, this host's, and the groups its tags name (messages.ts))
   const scopesOf = (chat: string) => memory.scopesFor(messages?.tagsOf(chat) ?? []);
   // (a Codex conversation's standing notes go with its next message whenever they change; Claude Code's are in its
@@ -165,6 +193,7 @@ export function startHost(o: HostOptions) {
   const endpoint = startToolEndpoint({ tools, known: (c) => !!chats?.get(c), log });
   // (upgrades: the updater downloads, the admin endpoint and host.upgrade install; host.status for the page)
   let updater: Updater | null = null, admin: Admin | null = null;
+  let place: Place | null = null, files: ReturnType<typeof registerFsVerbs> | null = null;
   try {
     const verbs = new VerbTable(log);
     chats = new Chats({
@@ -188,6 +217,17 @@ export function startHost(o: HostOptions) {
         },
         onRateLimit: (account, info) => accounts.report("codex", account, info),
       },
+      open: {
+        models, standing: SYSTEM_TEXT, hostName: o.name, strict, maxSteps: o.openModels?.maxSteps, secrets, log,
+        ...(o.openModels?.spec ? { spec: o.openModels.spec } : {}),
+        tools: (chat, isStrict, m) => {
+          // (the host's tools it may get: those that reach nothing beyond the conversation, and those whose every reach
+          //  the person turned on for this model; none of them on a host that refuses all reaches)
+          const allow = new Set(hostStrict() ? [] : Object.entries(SWITCH_OF).filter(([, k]) => m[k] === true).map(([tag]) => tag));
+          const t = { cwd: isStrict ? omStrictWork : o.work, strict: () => isStrict, table: tools, secrets, hostDir: o.dir, allow };
+          return { tools: openTools(chat, t), specs: toolSpecs(t) };
+        },
+      },
       account: (meta) => accounts.account(meta),
       onLimited: (meta) => accounts.limited(meta),
       onEvent: (e) => transport?.notify("chat.event", { event: e }),
@@ -200,6 +240,11 @@ export function startHost(o: HostOptions) {
     });
     registerChatTools(tools, chats);
     registerChatVerbs(verbs, chats);
+    // (this host's files: the person's clients (fs.*) and the agents' tools; the host's own folder is never reachable)
+    place = new Place({ home: o.home ?? homedir(), dir: o.dir });
+    const placeName = () => placeOf(o.name);
+    files = registerFsVerbs(verbs, { place, placeName, log });
+    registerFileTools(tools, { place, placeName });
     const ch = chats;
     messages = openMessages({ dir: join(o.dir, "messages"), chats, log, known: knownSecrets, alert: (conv, text) => { try { ch.notice(conv, text); } catch (e) { log(`[messages] the person couldn't be told: ${(e as Error).message}`); } } });
     registerMemoryTools(tools, memory, checker, (chat) => messages!.handleOf(chat), scopesOf);
@@ -228,6 +273,7 @@ export function startHost(o: HostOptions) {
     registerSensorTools(tools, ss);
     registerSensorVerbs(verbs, watches, budget, [(id) => ss.end(null, id)]);
     registerSensorApprovalVerbs(verbs, ss);
+    registerModelVerbs(verbs, { models, strict: hostStrict, log });
     if (o.release) {
       const r = o.release, ch = chats;
       if (r.updateUrl) updater = new Updater({ dir: o.dir, version: r.version, url: () => r.updateUrl, keys: r.keys, channel: r.channel, log, failed: () => readFailed(o.dir, log), onStatus: () => transport?.notify("host.status", admin?.status()) });
@@ -251,6 +297,7 @@ export function startHost(o: HostOptions) {
     try { sensors?.stop(); } catch {}
     try { admin?.stop(); } catch {}
     try { transport?.stop(); } catch {}
+    try { files?.stop(); } catch {}
     try { chats?.stopAll(); } catch {}
     endpoint.stop();
     throw e;
@@ -260,16 +307,17 @@ export function startHost(o: HostOptions) {
   garden.start();
   updater?.start(o.release?.checkAfterMs ?? 60_000);
   return {
-    transport: t, chats: c, tools, endpoint, programs, accounts, admin, updater, memory, checker, messages: messages!, xchat: xchat!, watches: watches!, sensors: sensors!, garden,
+    transport: t, chats: c, tools, endpoint, programs, accounts, admin, updater, memory, checker, messages: messages!, xchat: xchat!, watches: watches!, sensors: sensors!, garden, models, place: place!, files: files!,
     /** A one-time pairing link for this terminal only: the pairing goes in the fragment, never the query. */
     pairingLink() { const p = t.pairing(); return { link: `${o.site.replace(/\/+$/, "")}/agents/#${p.query}`, code: p.code, expires: p.expires }; },
-    stop() { garden.stop(); messages?.stop(); sensors?.stop(); watches?.stop(); updater?.stop(); admin?.stop(); t.stop(); c.stopAll(); endpoint.stop(); },
+    stop() { garden.stop(); messages?.stop(); sensors?.stop(); watches?.stop(); updater?.stop(); admin?.stop(); t.stop(); files?.stop(); c.stopAll(); endpoint.stop(); },
   };
 }
 
 const RUN_OPTIONS = {
   dir: { type: "string" }, name: { type: "string" }, work: { type: "string" }, port: { type: "string" },
   origin: { type: "string", multiple: true }, relay: { type: "string" }, site: { type: "string" }, "update-url": { type: "string" },
+  "open-models-strict": { type: "boolean" },
 } as const;
 
 /** The host's folder from its arguments (--dir D or --dir=D), read before anything else is: a new version that rejects
@@ -316,6 +364,7 @@ export function runHost(argv: string[]) {
     port,
     origins: v.origin?.length ? v.origin : DEFAULT_ORIGINS,
     relay: v.relay ? { url: v.relay, ...(token ? { token } : {}) } : undefined,
+    openModels: { strict: v["open-models-strict"] === true || process.env.SB_OPEN_MODELS_STRICT === "1" },
     site: v.site ?? DEFAULT_ORIGINS[0],
     given: { ...(process.env.SB_CLAUDE ? { claude: process.env.SB_CLAUDE } : {}), ...(process.env.SB_CODEX ? { codex: process.env.SB_CODEX } : {}) },
     release: { version: VERSION, updateUrl, keys: builtInKeys(), channel: builtInChannel(), service },

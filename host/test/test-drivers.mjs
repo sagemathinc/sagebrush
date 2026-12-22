@@ -612,5 +612,31 @@ const textOf = (ev) => { const by = new Map(); for (const e of ev) if (e.type ==
     X.stopAll();
     delete process.env.STUB_STRICT_RESUME;
   }
+  // (17b: account A's start is slow and its first turn is interrupted; "remember apricot" joins the same starting
+  //  process; the process is dropped while it still starts; "what fruit" on account B: apricot. A turn that joins a
+  //  starting process counts as wanting it, so its thread is recorded)
+  {
+    process.env.STUB_STRICT_RESUME = "1";
+    const th = new Map(), keptJ = join(home, "r3-kept17b.jsonl");
+    let relJ = null;
+    const X = new CodexDriver({ cwd: join(home, "r3-cx"), bin: () => join(STUBS, "codex"), overrides: [], thread: (c) => th.get(c), setThread: (c, t) => th.set(c, t),
+      onRollout: (chat, f, rel) => { copyFileSync(f, keptJ); relJ = rel; }, kept: () => (relJ ? { file: keptJ, rel: relJ } : undefined) });
+    const A = { id: "acct17c", configDir: join(home, "r3-cx17c") }, B = { id: "acct17d", configDir: join(home, "r3-cx17d") };
+    process.env.STUB_INIT_DELAY_MS = "750";
+    const t1 = X.turn("x17b", "a", "slow hello", collect().emit, A);
+    delete process.env.STUB_INIT_DELAY_MS;
+    await sleep(100);
+    t1.interrupt();
+    await within(t1.done, 2000);
+    const c2 = collect();
+    const t2 = X.turn("x17b", "b", "remember apricot", c2.emit, A);
+    await sleep(100);
+    X.drop("x17b");
+    ok((await within(t2.done)) === "completed", "Codex (17b): 'remember apricot' joins the still-starting process, which is then dropped: it completes");
+    const c3 = collect();
+    ok((await within(X.turn("x17b", "c", "what fruit", c3.emit, B).done)) === "completed" && own(c3, "codex reply to: what fruit: apricot"), "Codex (17b): 'what fruit' on account B: apricot (the joining turn's thread was recorded)", [...textOf(c3.ev).values()]);
+    X.stopAll();
+    delete process.env.STUB_STRICT_RESUME;
+  }
 }
 done();
