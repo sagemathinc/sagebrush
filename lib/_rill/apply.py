@@ -22,7 +22,7 @@ APPLY_ARGS = (Lang(sym("["), [(None, sym("newX")), (None, MISSING), (None, sym("
 # (the frames each of these closures of R's adds on the "Calls:" line, outermost first, R 4.5.3: "sapply -> lapply
 # -> FUN", "vapply -> FUN", "Map -> mapply -> <Anonymous>", "do.call -> f")
 FRAMES = {"lapply": ("lapply",), "sapply": ("sapply", "lapply"), "vapply": ("vapply",), "Map": ("Map", "mapply"),
-          "mapply": ("mapply",), "do.call": ("do.call",), "Reduce": ("Reduce",)}
+          "mapply": ("mapply",), "do.call": ("do.call",)}
 
 
 def _data(value, caller):
