@@ -12,7 +12,7 @@ Clean room: only the user-visible input (the `sage:` lines) and the reported beh
 is reduced to its exception type: traceback lines quote Sage's source, which is never read or stored. Linked PRs,
 comments and diffs are never fetched (see fetch.py).
 """
-import io, json, os, re, sys, tokenize
+import ast, io, json, os, re, sys, tokenize
 
 if sys.version_info < (3, 12):
     # (code_lines relies on the tokenizer's f-string rules, which changed in Python 3.12)
@@ -54,7 +54,7 @@ UNSAFE = re.compile(r"\w*random\w*|\brand(int|range|om)\b|\b(shuffle|sample|choi
                     r"maxima|mathematica|maple|magma|macaulay2|octave|giac|gp|gap|gap3|version|banner|copying|license|kash|lie|matlab|mupad|qepcad|"
                     r"scilab|singular|polymake|frobby|four_ti_2|latte|qsieve|ecm|maxima_calculus|axiom|fricas)\b|"
                     r"^\s*%|\?\s*$|\bid\(|__import__|\b(exec|eval|compile)\b(?!\s*=[^=])|"
-                    r"\blibgap\.eval\b|\bsage_eval\b|\bgetattr\b|__getattribute__|"
+                    r"\bpari\s*\.\s*\w+\s*\(|\blibgap\.eval\b|\bsage_eval\b|\bgetattr\b|__getattribute__|"
                     r"\bpreparse\b|"
                     r"\._")
 NOT_EXPR = re.compile(r"^(\w[\w\.]*(\[[^\]]*\])?\s*(,\s*\w+\s*)*=[^=]|def |class |for |while |if |with |try:|import |"
@@ -127,8 +127,16 @@ def names_in(prompt):
     code = split_code_comment(prompt.strip())[0].strip()
     if re.fullmatch(r"\w+", code):
         return {code}
-    m = re.fullmatch(r"(?:\w+\s*=\s*)?(?:SR\.)?var\s*\(\s*(['\"])(\w+)\1\s*(?:,.*)?\)", code)
-    return {m.group(2)} if m else set()
+    # (parsed, not matched by a regex: in var('X', domain='real').n() the value is the chained call's, not X)
+    try:
+        body = ast.parse(code).body
+    except (SyntaxError, ValueError):
+        return set()
+    call = body[0].value if len(body) == 1 and isinstance(body[0], (ast.Expr, ast.Assign)) else None
+    if not (isinstance(call, ast.Call) and ast.unparse(call.func) in ("var", "SR.var") and call.args):
+        return set()
+    name = call.args[0].value if isinstance(call.args[0], ast.Constant) else None
+    return {name} if isinstance(name, str) and re.fullmatch(r"\w+", name) else set()
 
 
 def reported_value(rep, prompt=""):

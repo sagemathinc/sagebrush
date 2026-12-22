@@ -338,6 +338,17 @@ def test_20_codex_19288_round_1_witnesses():
     assert extract.case_of([["(1 + # first\n2)", ["3"]]]) is None
 
 
+def test_21_chained_declarations_and_pari_methods():
+    # a call chained after var() gives the prompt its own value: an exception there is an exception
+    for final in ("var('TypeError', domain='real').n()", "var('TypeError').n()"):
+        assert extract.case_of([[final, ["TypeError"]]])["reported"] == "!TypeError", final
+    for final in ("var('TypeError', domain='real')", "var ('TypeError')", "t = SR.var('TypeError')", "TypeError"):
+        assert extract.names_in(final) == {"TypeError"}, final
+    # a method called on pari itself is refused; a method of a pari value is not
+    assert extract.case_of([["pari.allocatemem(10)", ["1"]]]) is None
+    assert extract.case_of([["pari(2).sqrt()", ["1.41"]]])
+
+
 def test_4b_dynamic_code_is_refused():
     for final in ("__import__('os').getcwd()", "eval('1+1')", "exec('x=1')", "compile('1', 'f', 'eval')",
                   "pari('1+1')", "pari( \"1+1\")", "libgap.eval('1+1')", "sage_eval('1+1')", "getattr(1, 'real')",
