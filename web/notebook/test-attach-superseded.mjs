@@ -82,8 +82,24 @@ window.run = async () => {
   await nb.attach(cloud); nb.setInput(nb.cells()[0], "7 pages"); nb.flush();
   await nb.attach(new MemoryStore({ mode: "python", cells: [] }));
   const quick = await Promise.race([nb.attach(cloud).then(() => "opened"), new Promise((r) => setTimeout(() => r("waited"), 1000))]);
+  // (…nor does a browser notebook wait for that one's save, still out: its own save lands and it opens again as saved)
+  const local = new MemoryStore({ name: "local", mode: "python", cells: [{ id: "c", code: "2 pages" }] });
+  await nb.attach(local); nb.setInput(nb.cells()[0], "7 pages"); nb.flush();
+  await nb.attach(new MemoryStore({ mode: "python", cells: [] }));
+  const beside = await Promise.race([nb.attach(local).then(() => codes()[0]), new Promise((r) => setTimeout(() => r("waited"), 1000))]);
   cloud.letSave();
-  const r6 = { plain, byId, quick };
+  // (the page lets go the notebook shown first: nothing can be typed into it while the wait lasts, and the next one is
+  //  editable; one overtaken meanwhile is never read)
+  const slowSave = held("2 pages"); let reads = 0; const load = slowSave.load.bind(slowSave); slowSave.load = () => { reads++; return load(); };
+  await nb.attach(slowSave); nb.setInput(nb.cells()[0], "7 pages"); nb.flush(); nb.detach();
+  const waiting = nb.attach(slowSave).then(() => "attached", (e) => (e?.navWon ? "navWon" : String(e)));
+  await settle();
+  const during = nb.cells()[0].ta.readOnly;
+  nb.detach();
+  const next = nb.attach(slowSave).then(() => "attached", (e) => String(e));
+  await settle(); slowSave.letSave();
+  const hold = { during, first: await waiting, second: await next, reads, after: nb.cells()[0].ta.readOnly, code: codes()[0] };
+  const r6 = { plain, byId, quick, beside, hold };
   nb.destroy(); root.remove();
   return { r1, r2, r3, r4, r5, r6 };
 };
@@ -129,6 +145,8 @@ try {
     check(x?.left === "other" && x?.early === null && x?.opened === "8 pages" && x?.stored === "8 pages" && x?.end === "8 pages!", `a notebook opened again during its own save (${what}): shown as that save left it, and edited from there; another opens meanwhile`, x);
   }
   check(r?.r6?.quick === "opened", "a store that shows its queued edits itself opens without waiting for its save", r?.r6?.quick);
+  check(r?.r6?.beside === "7 pages", "another notebook's save still out holds up neither this one's save nor its opening", r?.r6?.beside);
+  check(J(r?.r6?.hold) === J({ during: true, first: "navWon", second: "attached", reads: 2, after: false, code: "7 pages" }), "opened again during its save: read-only meanwhile, editable once shown; an opening overtaken never reads", r?.r6?.hold);
   check(errors.length === 0, "no page errors", errors);
 } catch (e) {
   check(false, "the run threw: " + String(e?.stack ?? e).slice(0, 600));

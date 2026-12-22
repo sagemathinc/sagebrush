@@ -3287,9 +3287,10 @@ export function createNotebook(root, opts = {}) {
   // document, and sent again as it was by the next saved(), whether that document is still shown or was left;
   // nothing of it is lost while another tab holds the lock)
   const busy = new Map();
-  // (each stored notebook's latest save not yet answered, whichever showing of it asked: attach() reads after it)
+  // (each stored notebook's latest save not yet answered, whichever showing of it asked: its next save runs after it,
+  // and attach() reads after it; never another notebook's, whose save may be waiting for a connection)
   const unsettled = new Map();
-  const saveKey = (st) => st.id ?? st;
+  const saveKey = (st) => st.id ?? st.saveKey ?? st;
   function queueSave(mine, st, doc, json, seen, afterMerge) {
     {
       // (this document's saves numbered: a busy one is kept only if no later save of it was asked for since, and
@@ -3301,7 +3302,7 @@ export function createNotebook(root, opts = {}) {
       mine.inflight = (mine.inflight ?? 0) + 1;
       outstanding.add(mine);
       leftChanged();
-      // saves run one after another (a slow earlier write cannot land after
+      // saves of a notebook run one after another (a slow earlier write cannot land after
       // a later one), and a failed save is retried by the next flush; each
       // is made from the synced revision when it starts (stores.js)
       // (the document and its base taken together, when the save starts: the base is the one the document derives
@@ -3321,11 +3322,12 @@ export function createNotebook(root, opts = {}) {
       // (the document's stamp, from its store: one order per store across every showing of it, I1)
       let stamp;
       try { stamp = st.stamp?.(); } catch {}
-      if (savesPending) { try { st.noteQueued?.(doc, stamp); } catch { /* (a store's own error: the save still follows) */ } }
-      // (started at once when no earlier save is pending)
-      const p = savesPending ? saveChain.then(start) : start();
-      savesPending++;
-      saveChain = p.then((t) => {
+      const key = saveKey(st), before = unsettled.get(key);
+      if (before) { try { st.noteQueued?.(doc, stamp); } catch { /* (a store's own error: the save still follows) */ } }
+      // (started at once when no earlier save of this notebook is pending)
+      const p = before ? before.then(start) : start();
+      const others = savesPending++ ? saveChain : null;
+      const done = p.then((t) => {
         // (an older busy one, superseded by this save: its error no longer stands, and it isn't sent again)
         if ((busy.get(mine) ?? Infinity) <= seq) busy.delete(mine);
         if (mine.busyError && mine.busySeq <= seq) mine.busyError = null;
@@ -3388,8 +3390,9 @@ export function createNotebook(root, opts = {}) {
         saveFailed(mine, st, sent, json, seq, afterMerge, e ?? new Error("not saved"));
         emit("saved", "not saved: " + (e?.message ?? e));
       }).finally(() => { savesPending--; mine.inflight--; leftSettled(mine); guard(); });
-      const key = saveKey(st), pending = saveChain.catch(() => {}).then(() => { if (unsettled.get(key) === pending) unsettled.delete(key); });
+      const pending = done.catch(() => {}).then(() => { if (unsettled.get(key) === pending) unsettled.delete(key); });
       unsettled.set(key, pending);
+      saveChain = others ? Promise.all([others, done]) : done;
     }
   }
   // Every change so far saved: resolves once the saves asked for (this one
@@ -4102,18 +4105,32 @@ export function createNotebook(root, opts = {}) {
       const my = ++attachSeq;
       let finish;
       const opening = attaching = { store: s, done: new Promise((resolve) => { finish = resolve; }) };
+      let unhold = () => {};
+      const overtaken = async () => {
+        unhold();
+        if (s.journaled && s !== store && s !== attaching?.store) try { await s.release(); } catch {}
+        finish(false);
+        throw Object.assign(new Error("another notebook was opened here meanwhile"), { navWon: true });
+      };
       if (timer) flush();
       // This notebook's own saves still under way, a late result's too, must land before the read (and release its
       // journal lock), else what they hold is shown as it was before, as saved, and the next edit saved over it. A store
       // told of what is queued (noteQueued) shows that itself, and a save to a project may take long, or be offline.
       // (Those asked for by now only: a result that ends from here on waits for this opening to finish.)
-      if (!s.noteQueued) await unsettled.get(saveKey(s));
+      const own = s.noteQueued ? null : unsettled.get(saveKey(s));
+      if (own) {
+        // (the page has let go the notebook still shown: nothing typed into it until the next one is would be kept)
+        if (!store) { api.lockEdits(true); unhold = () => { unhold = () => {}; api.lockEdits(false); }; }
+        await own;
+        if (my !== attachSeq) return overtaken();
+      }
       // (while the next document loads, the one shown stays shown, editable, and attached to its own store: an edit typed
       //  meanwhile is saved to it, never dropped (a Codex review: a keystroke in B lost mid-switch))
       let doc;
       try { doc = await s.load(); }
       catch (e) {
         if (attaching === opening) attaching = null;
+        unhold();
         finish(false);
         throw e;
       }
@@ -4121,16 +4138,13 @@ export function createNotebook(root, opts = {}) {
       //  project file read again on reconnect) never replaces the notebook opened meanwhile, #6278)
       //  A journal's store overtaken so is let go (its writer lock, its history), as the page lets go a store it leaves
       //  (switchJournal): never shown, nothing else would; not when it is the store shown or attaching now
-      if (my !== attachSeq) {
-        if (s.journaled && s !== store && s !== attaching?.store) try { await s.release(); } catch {}
-        finish(false);
-        throw Object.assign(new Error("another notebook was opened here meanwhile"), { navWon: true });
-      }
+      if (my !== attachSeq) return overtaken();
       attaching = null;
       if (timer) flush();
       unsubscribe?.();
       unsubscribe = null;
       store = null;
+      unhold();
       load(doc, s);
       store = s;
       finish(true);

@@ -3350,6 +3350,7 @@ async function bindDiskFile(o, doc = null) {
     const f = asDiskFile(o), { path, name } = f, io = hostFile(f);
     diskFile = f;
     const store = new TextFileStore(name, () => io.readText(), (text) => io.writeText(text), name);
+    store.saveKey = "file:" + path; // (a new store each time the file is opened: its saves still in one order)
     if (doc) { for (const f of beforeSwitch) await f(); await nb.mayLeave(); nb.detach(); current = { id: "file:" + path, kind: "file" }; await store.save({ ...nb.snapshot(), name: name.replace(/\.ipynb$/i, "") }); }
     await open(store, "file:" + path, "file");
     try { await TAURI.window.getCurrentWindow().setTitle(name + " — Sagebrush"); } catch {}
