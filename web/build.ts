@@ -767,8 +767,9 @@ const SHIPPED_BOARDS = JSON.stringify(Object.fromEntries(boardFiles().filter(([f
   if (!r.success) { for (const l of r.logs) console.error(l); process.exit(1); }
   builds.push(["the Agents page's open models (agents/open-models.js)", r]);
   // (WebLLM, for a model on this browser's GPU: its worker, a file of its own (/agents/webllm-worker.js, ~6 MB), fetched
-  //  only when a chat uses such a model; never in agents.js or open-models.js)
-  const w = await Bun.build(<any>{ metafile: true, entrypoints: [join(here, "agents", "om", "webllm", "worker.ts")], outdir: join(DIST, ".agents-om"), naming: "webllm-worker.js", target: "browser", format: "esm", minify: true });
+  //  only when a chat uses such a model; never in agents.js or open-models.js. __dirname, which Bun inlines as the
+  //  package's absolute directory in this checkout: undefined, as for the engine worker above; only Node would use it)
+  const w = await Bun.build(<any>{ metafile: true, entrypoints: [join(here, "agents", "om", "webllm", "worker.ts")], outdir: join(DIST, ".agents-om"), naming: "webllm-worker.js", target: "browser", format: "esm", minify: true, define: { __dirname: "undefined" } });
   if (!w.success) { for (const l of w.logs) console.error(l); process.exit(1); }
   builds.push(["the Agents page's in-browser models (agents/webllm-worker.js)", w]);
 }
