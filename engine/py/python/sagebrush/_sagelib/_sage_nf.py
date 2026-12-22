@@ -283,7 +283,7 @@ class NumberField_absolute(_ParentMethods):
     def __getstate__(self):
         # Derived groups and residue fields can contain local classes
         # and functions. Recompute them on demand after unpickling.
-        return {k: v for k, v in self.__dict__.items() if k not in ("_galois", "_residue_fields", "_root_cache")}
+        return {k: v for k, v in self.__dict__.items() if k not in ("_galois", "_residue_fields", "_root_cache", "_unit_arith", "_units_found")}
 
     def __setstate__(self, state):
         self._latex = self._embedding_key = self._root_cache = None
@@ -1086,21 +1086,36 @@ class NumberField_absolute(_ParentMethods):
         the generator greater than one at the positive square root. For a
         cubic with one real place choose the unit in (0, 1) there. As in
         Sage, the generator is determined only up to sign and inversion.
+        Other fields get a basis whose index is proven to be 1: its
+        regulator, enclosed by interval arithmetic, is less than twice the
+        field's (lib/_sage_nf_classgroup.py, _general_units). It is reduced
+        in log space and may differ from Sage's by a change of basis of
+        determinant +-1. Fields with large regulators (thousands) may raise
+        NotImplementedError.
+
+        EXAMPLES::
+
+            sage: x = polygen(QQ, 'x')
+            sage: NumberField(x^5 - x - 1, 'a').units()  # sagebrush only
+            (a, a^3 - a)
         """
         from _sage_nf_classgroup import _quartic_cyclotomic_unit
         U = self.unit_group(proof=proof, unconditional=unconditional)
         if not U.rank():
             return ()
         if self._n == 4 and U.rank() == 1:
-            return (_quartic_cyclotomic_unit(self),)
+            try:
+                return (_quartic_cyclotomic_unit(self),)
+            except NotImplementedError:
+                pass
         if self._n == 3 and U.rank() == 1:
             R = self.regulator(proof=proof, unconditional=unconditional)
             try:
                 return (self._cubic_unit(float(R)),)
-            except (ArithmeticError, ValueError) as e:
-                raise NotImplementedError("fundamental cubic unit recovery failed: %s" % e) from e
+            except (ArithmeticError, ValueError):
+                pass
         if self._n != 2:
-            raise NotImplementedError("explicit fundamental units outside quadratic and rank-one cubic fields are not available yet")
+            return self._general_units(proof, unconditional)
         # log(epsilon) = R. Allow two bits per nat and room for the
         # convergents and temporary integers before expanding the unit.
         import _capacity, _memguard
@@ -1131,6 +1146,20 @@ class NumberField_absolute(_ParentMethods):
         index = self._nfdata()["index"]
         sqrt_D = (2 * self._d * self.gen() + self._f[1]) / index
         return ((2 * p - t * q + q * sqrt_D) / 2,)
+
+    def _general_units(self, proof, unconditional):
+        # Proven of index 1 against the regulator of the same proof policy;
+        # cached per regulator string.
+        from _sage_nf_classgroup import _general_units
+        R = (self._bnf_checked(proof, "units", unconditional) if _proof_required(proof) else self._bnf_conditional())["regulator"]
+        cache = self.__dict__.setdefault("_units_found", {})
+        if R not in cache:
+            A, units = _general_units(self, R)
+            out = tuple(self._from_model(A.y(u)) for u in units)
+            if any(not u.is_integral() or abs(u.norm()) != 1 for u in out):
+                raise RuntimeError("a computed fundamental unit is not a unit")
+            cache[R] = out
+        return cache[R]
 
     def _cubic_unit(self, R):
         # In signature (1,1), a fundamental unit has absolute values

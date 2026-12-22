@@ -1,6 +1,7 @@
 """Ideal class groups, narrow groups, units and S-units of number fields."""
 
 from fractions import Fraction as _F
+import math as _math
 
 
 def _cyc_repr(cyc):
@@ -462,6 +463,13 @@ def _quartic_cyclotomic_unit(K):
     raise NotImplementedError("a fundamental unit in this quartic field is unavailable")
 
 
+def _quartic_unit_or_none(K):
+    try:
+        return _quartic_cyclotomic_unit(K)
+    except NotImplementedError:
+        return None
+
+
 def _cyclotomic_real_norm(u):
     """u times its conjugate for a cyclotomic integral model."""
     K = u.parent()
@@ -513,6 +521,504 @@ def _unit_power(v, e):
     if need > allowance:
         raise _memguard.memory_guard("A power of a unit", need, allowance, "one power")
     return v ** e
+
+
+# ---- fundamental units of a general field
+#
+# Units are quotients a/b of elements of equal small norm generating the same
+# principal ideal. The elements are rows of LLL-reduced bases of O_K, with the
+# places weighted at random as in Buchmann's relation search (H. Cohen, A Course
+# in Computational Algebraic Number Theory, 6.5). They are kept as a basis of
+# the lattice they span in log space. A basis is returned only once its
+# regulator, enclosed by interval arithmetic, is below twice the field's
+# regulator: Reg(basis) = [U : <basis, torsion>] R, so the index is 1.
+
+_LN2 = 0.6931471805599453
+
+
+def _qsolve(M, b):
+    """x with x M = b, exactly over Q (M square and invertible)."""
+    n = len(M)
+    A = [[_F(M[j][i]) for j in range(n)] + [_F(b[i])] for i in range(n)]
+    for c in range(n):
+        p = next(i for i in range(c, n) if A[i][c])
+        A[c], A[p] = A[p], A[c]
+        for i in range(n):
+            if i != c and A[i][c]:
+                t = A[i][c] / A[c][c]
+                A[i] = [x - t * y for x, y in zip(A[i], A[c])]
+    return [A[i][n] / A[i][i] for i in range(n)]
+
+
+def _zdet(M):
+    """The determinant of an integer matrix (Bareiss)."""
+    A = [list(r) for r in M]
+    n, sign, prev = len(A), 1, 1
+    for k in range(n - 1):
+        if not A[k][k]:
+            p = next((i for i in range(k + 1, n) if A[i][k]), None)
+            if p is None:
+                return 0
+            A[k], A[p], sign = A[p], A[k], -sign
+        for i in range(k + 1, n):
+            for j in range(k + 1, n):
+                A[i][j] = (A[i][j] * A[k][k] - A[i][k] * A[k][j]) // prev
+        prev = A[k][k]
+    return sign * A[n - 1][n - 1]
+
+
+def _fdet(M):
+    """The determinant of a small real or rational matrix."""
+    A = [list(r) for r in M]
+    n, d = len(A), 1
+    for c in range(n):
+        p = max(range(c, n), key=lambda i: abs(A[i][c]))
+        if not A[p][c]:
+            return 0 * d
+        if p != c:
+            A[c], A[p], d = A[p], A[c], -d
+        d *= A[c][c]
+        for i in range(c + 1, n):
+            t = A[i][c] / A[c][c]
+            A[i] = [x - t * y for x, y in zip(A[i], A[c])]
+    return d
+
+
+class _Arith:
+    """O_K in its integral basis: exact products and fixed-point embeddings."""
+
+    def __init__(self, K):
+        d = K._nfdata()
+        self.K, self.n = K, K._n
+        self.g = [int(c) for c in K._f]
+        self.B, self.den = d["basis"], d["den"]
+        self.r1, self.r2 = K.signature()
+        self.e = [1] * self.r1 + [2] * self.r2
+        n = self.n
+        self._Bq = [[_F(x, self.den) for x in row] for row in self.B]
+        unit = [[int(i == j) for j in range(n)] for i in range(n)]
+        self.T = [[self.exact(self._ymul(self.y(a), self.y(b))) for b in unit] for a in unit]
+        self.one = self.exact([1] + [0] * (n - 1))
+        self.prec = 0
+
+    def y(self, c):
+        """Model (power basis of y) coordinates of basis coordinates c."""
+        return [_F(sum(a * row[i] for a, row in zip(c, self.B)), self.den) for i in range(self.n)]
+
+    def exact(self, yc):
+        """Basis coordinates of an integral element given in the model."""
+        c = _qsolve(self._Bq, yc)
+        if any(x.denominator != 1 for x in c):
+            raise ValueError("not integral")
+        return [int(x) for x in c]
+
+    def _ymul(self, a, b):
+        n, g = self.n, self.g
+        p = [0] * (2 * n - 1)
+        for i, x in enumerate(a):
+            for j, z in enumerate(b):
+                p[i + j] += x * z
+        for k in range(2 * n - 2, n - 1, -1):
+            t = p[k]
+            if t:
+                for i in range(n):
+                    p[k - n + i] -= t * g[i]
+        return p[:n]
+
+    def mul(self, a, b):
+        out = [0] * self.n
+        for i, x in enumerate(a):
+            if x:
+                Ti = self.T[i]
+                for j, z in enumerate(b):
+                    if z:
+                        t = x * z
+                        for k, w in enumerate(Ti[j]):
+                            if w:
+                                out[k] += t * w
+        return out
+
+    def matrix(self, a):
+        n = self.n
+        return [[sum(a[j] * self.T[j][i][k] for j in range(n)) for k in range(n)] for i in range(n)]
+
+    def norm(self, a):
+        return _zdet(self.matrix(a))
+
+    def adjoint(self, a, N):
+        """Basis coordinates of N/a for N the norm of a."""
+        return [int(t) for t in _qsolve(self.matrix(a), [N * c for c in self.one])]
+
+    def power(self, a, e):
+        if e < 0:
+            N = self.norm(a)
+            a, e = [N * t for t in self.adjoint(a, N)], -e
+        out = self.one
+        while e:
+            if e & 1:
+                out = self.mul(out, a)
+            e >>= 1
+            if e:
+                a = self.mul(a, a)
+        return out
+
+    def _set_prec(self, P):
+        # Root approximations to 2^-P (with margin), then each basis element
+        # at each place as fixed-point integers (real, imaginary) * 2^P.
+        from _sage_nf import _nf
+        roots = [(_F(re), _F(im)) for re, im, _ in _nf().complex_roots(self.g, int(P * 0.302) + 12)]
+        places = roots[:self.r1] + [z for z in roots[self.r1:] if z[1] > 0]
+        if len(places) != self.r1 + self.r2:
+            raise ArithmeticError("could not order the places")
+        S = 1 << P
+        self.phi = []
+        for x, yy in places:
+            pw, rows = [(_F(1), _F(0))], []
+            for _ in range(self.n - 1):
+                a, b = pw[-1]
+                pw.append((a * x - b * yy, a * yy + b * x))
+            for row in self.B:
+                re = sum(c * p[0] for c, p in zip(row, pw)) / self.den
+                im = sum(c * p[1] for c, p in zip(row, pw)) / self.den
+                rows.append((round(re * S), round(im * S)))
+            self.phi.append(rows)
+        self.prec = P
+
+    def logs(self, c):
+        """Approximate log |sigma(c)| at each place (None for zero)."""
+        if not any(c):
+            return None
+        size = sum(abs(t) for t in c) + 1
+        while True:
+            if self.prec < size.bit_length() + 120:
+                self._set_prec(max(2 * self.prec, size.bit_length() + 240))
+            out = []
+            for rows in self.phi:
+                re = sum(a * r[0] for a, r in zip(c, rows))
+                im = sum(a * r[1] for a, r in zip(c, rows))
+                s = re * re + im * im
+                if s <= (size * size) << 60:
+                    break
+                out.append(0.5 * _math.log(s) - self.prec * _LN2)
+            else:
+                return out
+            if self.prec > 1 << 16:
+                raise ArithmeticError("an embedding is too close to zero")
+            self._set_prec(2 * self.prec)
+
+    def rows(self, v, bits=40):
+        """The basis embedded with weights exp(v) at the places, then coordinates."""
+        n, P = self.n, self.prec
+        cols = []
+        for k, rows in enumerate(self.phi):
+            w = round(_math.exp(v[k]) * (1 << 30))
+            cols.append([(r[0] * w) >> (P + 30 - bits) for r in rows])
+            if k >= self.r1:
+                cols.append([(r[1] * w) >> (P + 30 - bits) for r in rows])
+        return [[col[j] for col in cols] + [int(i == j) for i in range(n)] for j in range(n)]
+
+    def product(self, units, exps):
+        w = self.one
+        for u, e in zip(units, exps):
+            if e:
+                w = self.mul(w, self.power(u, e))
+        return w
+
+
+def _complement(k):
+    """Rows completing the primitive part of the integer vector k to a basis
+    of Z^m: Euclid's algorithm on k, applying the inverse steps to the rows."""
+    m = len(k)
+    g = _math.gcd(*k)
+    k = [t // g for t in k]
+    W = [[int(i == j) for j in range(m)] for i in range(m)]
+    while True:
+        nz = [i for i in range(m) if k[i]]
+        i = min(nz, key=lambda j: abs(k[j]))
+        if len(nz) == 1:
+            return [W[j] for j in range(m) if j != i]
+        for j in nz:
+            if j != i:
+                q = k[j] // k[i]
+                k[j] -= q * k[i]
+                W[i] = [a + q * b for a, b in zip(W[i], W[j])]
+
+
+def _nf_lll(rows):
+    from _sage_nf import _nf
+    return _nf().lll(rows)
+
+
+def _log_regulator(A, logs):
+    r = len(logs)
+    return abs(_fdet([[A.e[k] * l[k] for k in range(r)] for l in logs]))
+
+
+def _enclose_log(m2lo, m2hi, prec=40):
+    """Bounds for log(t)/2 given rationals 0 < m2lo <= t <= m2hi."""
+    import decimal
+    out = []
+    for q, mode, sgn in ((m2lo, decimal.ROUND_FLOOR, -1), (m2hi, decimal.ROUND_CEILING, 1)):
+        ctx = decimal.Context(prec=prec, rounding=mode)
+        x = ctx.divide(decimal.Decimal(q.numerator), decimal.Decimal(q.denominator))
+        # ln is correctly rounded to nearest: one unit in the last place covers it.
+        y = x.ln(ctx)
+        ulp = decimal.Decimal(1).scaleb(y.adjusted() - prec + 1)
+        out.append(_F(y) / 2 + sgn * _F(ulp))
+    return out
+
+
+def _regulator_bounds(R_str):
+    """The field's regulator from its decimal string, widened by two units in
+    the last place."""
+    s = R_str.strip().lower()
+    mant, _, ex = s.partition("e")
+    ulp = _F(1, 10 ** len(mant.split(".")[1])) if "." in mant else _F(1)
+    if ex:
+        ulp *= _F(10) ** int(ex)
+    R = _F(s)
+    return R - 2 * ulp, R + 2 * ulp
+
+
+def _certify_units(A, units, R_str, digits):
+    """Bounds for [U : <units, torsion>] = Reg(units)/R, or None when the
+    precision does not separate the embeddings from zero."""
+    from _sage_qqbar import _separated_roots
+    disks, _ = _separated_roots(A.g, digits)
+    real = [z for z in disks if not z[1]]
+    cplx = [z for z in disks if z[1] > z[2]]
+    if len(real) != A.r1 or len(cplx) != A.r2:
+        return None
+    places = real + cplx
+    r = len(units)
+    mids, rads = [], []
+    for u in units:
+        yc = A.y(u)
+        row_m, row_r = [], []
+        for k, (x, yy, delta) in enumerate(places[:r]):
+            # The value at the disk's center, and a bound for the change
+            # to any point of the disk (the derivative's bound times delta).
+            re, im = _F(0), _F(0)
+            for c in reversed(yc):
+                re, im = re * x - im * yy + c, re * yy + im * x
+            rad = abs(x) + abs(yy) + delta
+            err, rk = _F(0), _F(1)
+            for i in range(1, len(yc)):
+                err += i * abs(yc[i]) * delta * rk
+                rk *= rad
+            m2, mag = re * re + im * im, abs(re) + abs(im)
+            lo2, hi2 = m2 - 2 * err * mag, m2 + 2 * err * mag + err * err
+            if lo2 <= 0:
+                return None
+            lo, hi = _enclose_log(lo2, hi2)
+            row_m.append(A.e[k] * (lo + hi) / 2)
+            row_r.append(A.e[k] * (hi - lo) / 2)
+        mids.append(row_m)
+        rads.append(row_r)
+
+    def upper_norm(v):
+        s = sum(t * t for t in v)
+        return _F(_math.isqrt(s.numerator * (1 << 200) // s.denominator) + 1, 1 << 100)
+    # det(M + E) - det(M) expands into products of rows of M and E; by
+    # Hadamard's inequality its size is at most prod(|m_i| + |e_i|) - prod |m_i|.
+    pa, pab = _F(1), _F(1)
+    for m, e in zip(mids, rads):
+        x, y = upper_norm(m), upper_norm(e)
+        pa, pab = pa * x, pab * (x + y)
+    D, slack = abs(_fdet(mids)), pab - pa
+    Rlo, Rhi = _regulator_bounds(R_str)
+    if D <= slack or Rlo <= 0:
+        return None
+    return (D - slack) / Rhi, (D + slack) / Rlo
+
+
+def _normalize_units(A, basis):
+    """Reduce the basis in log space; per unit the smaller of u and 1/u, with
+    a positive leading coefficient in the power basis."""
+    r = len(basis)
+    rows = [[round(t * (1 << 40)) for t in l] + [int(i == j) for j in range(r)] for i, (_, l) in enumerate(basis)]
+    out = []
+    for row in _nf_lll(rows):
+        w = A.product([u for u, _ in basis], row[-r:])
+        wi = A.power(w, -1)
+        if sum(abs(t) for t in wi) < sum(abs(t) for t in w):
+            w = wi
+        if next(t for t in reversed(A.y(w)) if t) < 0:
+            w = [-t for t in w]
+        out.append(w)
+    return out
+
+
+def _general_units(K, R_str, rounds=None):
+    """A basis of the units modulo torsion (basis coordinates), proven of
+    index 1 against the regulator R_str."""
+    import random
+    A = _Arith(K)
+    r = A.r1 + A.r2 - 1
+    Rf = float(R_str)
+    rng = random.Random(20261222)
+    rounds = rounds or 300 * r
+    A._set_prec(256)
+    basis, buckets = [], {}
+
+    def add(u):
+        l = A.logs(u)
+        if max(abs(t) for t in l) < 1e-6:
+            return
+        cand = basis + [(u, l)]
+        if len(basis) < r:
+            # independent: the Gram determinant is not small against the lengths
+            vs = [x[1] for x in cand]
+            G = [[sum(a * b for a, b in zip(p, q)) for q in vs] for p in vs]
+            size = 1.0
+            for i in range(len(vs)):
+                size *= G[i][i]
+            if _fdet(G) > 1e-12 * size:
+                basis.append((u, l))
+            return
+        # One relation among r + 1 units: LLL on (scaled logs | identity)
+        # puts it first and leaves a basis of the lattice they span.
+        k = len(l)
+        rows = [[round(t * (1 << 40)) for t in x[1]] + [int(i == j) for j in range(r + 1)] for i, x in enumerate(cand)]
+        red = _nf_lll(rows)
+        small = [row[k:] for row in red if all(abs(t) < (1 << 20) for t in row[:k])]
+        if len(small) != 1:
+            return
+        # The exponent vectors modulo the relation, LLL-reduced in log space.
+        W = _complement(small[0])
+        logs = [[sum(e * x[1][t] for e, x in zip(w, cand)) for t in range(k)] for w in W]
+        new = []
+        for row in _nf_lll([[round(t * (1 << 40)) for t in l] + w for l, w in zip(logs, W)]):
+            if max(abs(t) for t in row[k:]) > 10 ** 6:
+                return
+            w = A.product([x[0] for x in cand], row[k:])
+            new.append((w, A.logs(w)))
+        if _log_regulator(A, [x[1] for x in new]) < 0.999 * _log_regulator(A, [x[1] for x in basis]):
+            basis[:] = new
+
+    span = max(1.0, Rf ** (1.0 / r))
+    tried = None
+    for it in range(rounds):
+        scale = span * (it % 8) / 4
+        v = [rng.uniform(-scale, scale) for _ in range(r + 1)]
+        mean = sum(e * t for e, t in zip(A.e, v)) / A.n
+        for row in _nf_lll(A.rows([t - mean for t in v])):
+            c = row[-A.n:]
+            l = A.logs(c)
+            if l is None or sum(e * t for e, t in zip(A.e, l)) > 40:
+                continue
+            N = A.norm(c)
+            m = abs(N)
+            if m == 1:
+                add(c)
+                continue
+            bucket = buckets.setdefault(m, [])
+            for c2, adj2, N2 in bucket:
+                q = A.mul(c, adj2)
+                if all(t % m == 0 for t in q):
+                    add([t // N2 for t in q])
+                    break
+            else:
+                if len(bucket) < 24:
+                    bucket.append((c, A.adjoint(c, N), N))
+        if len(basis) == r and _log_regulator(A, [x[1] for x in basis]) < 1.5 * Rf:
+            units = _normalize_units(A, basis)
+            if units == tried:
+                continue
+            tried = units
+            digits = 40
+            while digits <= 2560:
+                box = _certify_units(A, units, R_str, digits)
+                if box is not None and box[1] - box[0] < _F(1, 4):
+                    if box[1] < 1:
+                        raise RuntimeError("units of regulator below the field's regulator %s" % R_str)
+                    if box[1] < 2:
+                        return A, units
+                    break
+                digits *= 2
+    raise NotImplementedError("fundamental units of this field: no basis of index 1 was proven within %d searches" % rounds)
+
+
+def _arith(K):
+    A = K.__dict__.get("_unit_arith")
+    if A is None:
+        A = K.__dict__["_unit_arith"] = _Arith(K)
+    return A
+
+
+def _general_log(U, u):
+    """(torsion exponent, free exponents) of a unit u in U's generators."""
+    K = U._K
+    A = _arith(K)
+    try:
+        c = A.exact(u._c)
+    except ValueError:
+        raise ValueError("not a unit of this group") from None
+    if abs(A.norm(c)) != 1:
+        raise ValueError("not a unit of this group")
+    eps = [A.exact(v._c) for v in U.fundamental_units()]
+    r = len(eps)
+    L = [A.logs(v)[:r] for v in eps]
+    lu = A.logs(c)[:r]
+    # x L = lu over the reals, then exactly: u / prod eps^x is torsion.
+    x = [float(t) for t in _qsolve([[_F(t) for t in row] for row in L], [_F(t) for t in lu])]
+    if any(abs(t - round(t)) > 0.1 for t in x):
+        raise ArithmeticError("unit coordinates were not resolved")
+    x = [-round(t) for t in x]
+    t = K._from_model(A.y(A.mul(c, A.product(eps, x))))
+    for i, z in enumerate(U.roots_of_unity(), 1):
+        if z == t:
+            return (i % U.torsion_generator_order(),) + tuple(-e for e in x)
+    raise ArithmeticError("unit coordinates were not resolved")
+
+
+def _short_vectors(A, bound):
+    """Basis coordinates of the nonzero elements with T2 = sum |sigma(x)|^2 at
+    most bound (Fincke and Pohst, on an LLL-reduced basis; floating point, a
+    small margin added: callers check what they use)."""
+    n = A.n
+    if not A.prec:
+        A._set_prec(256)
+    red = [row[-n:] for row in _nf_lll(A.rows([0] * (A.r1 + A.r2)))]
+    S = float(1 << A.prec)
+    emb = [[sum(c * complex(r[0] / S, r[1] / S) for c, r in zip(b, rows)) for rows in A.phi] for b in red]
+    G = [[sum(e * (p * q.conjugate()).real for e, p, q in zip(A.e, u, v)) for v in emb] for u in emb]
+    # G = sum_i q_ii (x_i + sum_{j>i} q_ij x_j)^2
+    q = [row[:] for row in G]
+    for i in range(n):
+        for j in range(i + 1, n):
+            q[j][i] = q[i][j]
+            q[i][j] /= q[i][i]
+        for k in range(i + 1, n):
+            for l in range(k, n):
+                q[k][l] -= q[k][i] * q[i][l]
+    out, x = [], [0] * n
+    bound *= 1 + 1e-9
+
+    def rec(i, left):
+        c = -sum(q[i][j] * x[j] for j in range(i + 1, n))
+        t = (left / q[i][i]) ** 0.5
+        for v in range(_math.ceil(c - t - 1e-9), _math.floor(c + t + 1e-9) + 1):
+            x[i] = v
+            rest = left - q[i][i] * (v - c) ** 2
+            if i:
+                rec(i - 1, rest)
+            elif any(x):
+                out.append([sum(a * b[k] for a, b in zip(x, red)) for k in range(n)])
+        x[i] = 0
+    rec(n - 1, bound)
+    return out
+
+
+def _short_root_of_unity(K, w):
+    """A primitive w-th root of unity: an element with T2 equal to the degree
+    (Kronecker), among the short vectors."""
+    from _sage_nf import _sa
+    A = _arith(K)
+    for c in _short_vectors(A, A.n):
+        if A.power(c, w) == A.one and all(A.power(c, w // p) != A.one for p, _ in _sa().factor(w)):
+            return K._from_model(A.y(c))
+    return None
 
 
 class UnitGroup(_AbelianGroup):
@@ -586,6 +1092,9 @@ class UnitGroup(_AbelianGroup):
             for z in (a, -a):
                 if all(z ** (w // p) != 1 for p, _ in _sa().factor(w)):
                     return z
+        z = _short_root_of_unity(K, w)
+        if z is not None:
+            return z
         raise NotImplementedError("a primitive root of unity in this field is unavailable")
 
     def roots_of_unity(self):
@@ -638,14 +1147,14 @@ class UnitGroup(_AbelianGroup):
                     return (i % w,) + (0,) * self.rank()
         if self._K.degree() == 2 and self.rank() == 1:
             return _quadratic_log(u, self.fundamental_units()[0])
-        if self._K.degree() == 4 and self.rank() == 1:
+        if self._K.degree() == 4 and self.rank() == 1 and self.fundamental_units()[0] == _quartic_unit_or_none(self._K):
             v = _quartic_cyclotomic_unit(self._K)
             _, e = _quadratic_log(_cyclotomic_real_norm(u), _cyclotomic_real_norm(v))
             torsion = u / _unit_power(v, e)
             for i, z in enumerate(self.roots_of_unity(), 1):
                 if z == torsion:
                     return (i % w, e)
-        raise NotImplementedError("free unit coordinates in this field are unavailable")
+        return _general_log(self, u)
 
     def __call__(self, u):
         if isinstance(u, _UnitElement) and u.parent() == self:

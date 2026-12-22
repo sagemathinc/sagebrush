@@ -9,11 +9,6 @@
   "owner": "number fields",
   "reason": "The roots of unity count alone does not give a primitive element in this presentation."
  },
- "lib/_sage_nf_classgroup.py :: UnitGroup.log :: raise NotImplementedError(\"free unit coordinates in this field are unavailable\") #0": {
-  "class": "coverage",
-  "owner": "number fields",
-  "reason": "The free coordinates require a verified explicit unit basis."
- },
  "lib/_sage_nf_classgroup.py :: _IdealClass.ideal :: raise NotImplementedError(\"no prime representative for this product\") #0": {
   "class": "coverage",
   "owner": "number fields",
@@ -49,6 +44,11 @@
   "owner": "number fields",
   "reason": "Quadratic forms and local norm characters only certify representatives for some class groups."
  },
+ "lib/_sage_nf_classgroup.py :: _general_units :: raise NotImplementedError(\"fundamental units of this field: no basis of index 1 was proven within %d searches\" % rounds) #0": {
+  "class": "coverage",
+  "owner": "number fields",
+  "reason": "The search for units by equal-norm elements of the same principal ideal finds too few collisions when the regulator is large (thousands); a basis is returned only when its index is proven 1, so it refuses instead."
+ },
  "lib/_sage_nf_classgroup.py :: _narrow_class_group :: raise NotImplementedError(\"narrow class group needs the unit signatures\") #0": {
   "class": "coverage",
   "owner": "number fields",
@@ -63,6 +63,11 @@
   "class": "coverage",
   "owner": "number fields",
   "reason": "Explicit quartic units currently require a cyclotomic model."
+ },
+ "lib/_sage_nf_classgroup.py :: _quartic_unit_or_none :: except NotImplementedError: #0": {
+  "class": "none",
+  "owner": "number fields",
+  "reason": "Catches the refusal of a special-case construction and continues with the general one."
  },
  "lib/_sage_nf_classgroup.py :: _s_generator :: raise NotImplementedError(\"S-units at split primes need ideal relations\") #0": {
   "class": "coverage",
