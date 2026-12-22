@@ -550,6 +550,61 @@ try {
   const disclosure = await P.ev(`document.querySelector('#log .user details.told pre')?.textContent`);
   ok(disclosure?.includes('Task "Original task" started.') && message?.text === disclosure + "\n\nOriginal task" &&
     await P.ev(`document.querySelector('#log .user .bubble')?.textContent.trim() === 'Original task'`), "Pair receives the folded task updates separately from the typed bubble");
+
+  // ---- saved task updates and the remembered choice go with their grant, in two tabs with a grant each
+  const news = (T) => T.ev(`(() => { const ids = (s) => Object.keys(s).filter((k) => k.startsWith('sb-delegate-tasks-v1:') && k.includes(':news:')).map((k) => k.split(':news:')[1]); return { tab: ids(sessionStorage), browser: ids(localStorage), choices: Object.keys(localStorage).filter((k) => k.startsWith('sb-delegate-wanted')) }; })()`);
+  const newsIs = async (T, f, ms = 10000) => { const t = Date.now(); let n = await news(T); while (!f(n) && Date.now() - t < ms) { await sleep(50); n = await news(T); } return n; };
+  const startTask = async (T, text) => {
+    await T.draft(text);
+    await T.ev(`document.querySelector('#delegate').click()`);
+    await T.until(`!!document.querySelector('dialog.sheet[open]')`);
+    await T.ev(`(() => { document.querySelector('#delegate-add').value = 'work/notes.txt'; document.querySelector('dialog.sheet[open] button[type=submit]').click(); })()`);
+    await T.until(`!document.querySelector('dialog.sheet[open]') && document.querySelector('#task-view h2')?.textContent === ${JSON.stringify(text)}`);
+  };
+  const connected = (T) => T.until(`document.querySelector('#connect').textContent === 'Connected' && !!document.querySelector('#delegate-switch')?.offsetParent`, 30000);
+  const revoke = (T) => T.ev(`(() => { document.querySelector('.sbag-bar .chip').click(); document.querySelector('.sbag-bar .menu button.danger').click(); })()`);
+  await startTask(P, "Secret in the first tab");
+  const mine = await newsIs(P, (n) => n.tab.length === 1);
+  ok(mine.tab.length === 1 && !mine.browser.length, "a grant not remembered: its saved updates in its tab's storage only", mine);
+
+  const H2 = delegateHost({ version: "0.8.13", session: "T".repeat(43) });
+  const Q = await Br.tab();
+  await Q.navigate(`${site}/agents/?pair=123-456&port=${H2.port}`);
+  await Q.until(`[...document.querySelectorAll('.sbag-dlg button')].some((b) => b.textContent === 'Connect')`, 30000);
+  await Q.ev(`[...document.querySelectorAll('.sbag-dlg button')].find((b) => b.textContent === 'Connect').click()`);
+  await Q.until(`[...document.querySelectorAll('.sbag-dlg button')].some((b) => b.textContent === 'Allow')`, 30000);
+  await Q.ev(`(() => { const d = [...document.querySelectorAll('.sbag-dlg')].at(-1), box = (t) => [...d.querySelectorAll('label')].find((l) => l.textContent.startsWith(t)).querySelector('input'); for (const t of ['Tasks', 'Remember this agent']) if (!box(t).checked) box(t).click(); [...d.querySelectorAll('button')].find((b) => b.textContent === 'Allow').click(); })()`);
+  await connected(Q);
+  await Q.until(`document.querySelector('#delegate-switch').textContent === 'Tasks: on'`);
+  await startTask(Q, "Secret in the second tab");
+  const theirs = await newsIs(Q, (n) => n.browser.length === 1);
+  ok(theirs.browser.length === 1 && !theirs.tab.length && theirs.choices.length === 1 && /^sb-delegate-wanted-v2:[0-9a-f]{24}$/.test(theirs.choices[0]), "a second tab, its grant remembered: its updates in this browser's storage, and the choice under the pairing's id", theirs);
+
+  // (each reloads: both grants come back, so both keep theirs; one no grant is left for is removed at page start)
+  await P.ev(`(() => { const k = Object.keys(localStorage).find((k) => k.includes(':news:')); localStorage.setItem(k.split(':news:')[0] + ':news:' + 'e'.repeat(32), localStorage.getItem(k)); sessionStorage.setItem(k.split(':news:')[0] + ':news:' + 'f'.repeat(32), localStorage.getItem(k)); })()`);
+  await P.navigate(`${site}/agents/`);
+  await connected(P);
+  const p1 = await newsIs(P, (n) => n.browser.length === 1 && n.tab.length === 1);
+  ok(p1.tab.join() === mine.tab.join() && p1.browser.join() === theirs.browser.join() && H.grant?.delegate === true, "back on the page: this tab's grant and the other tab's keep their updates; updates no grant is left for are removed", p1);
+  await Q.navigate(`${site}/agents/`);
+  await connected(Q);
+  const q1 = await news(Q);
+  ok(q1.browser.join() === theirs.browser.join() && q1.choices.join() === theirs.choices.join() && (await Q.ev(`document.querySelector('#delegate-switch').textContent`)) === "Tasks: off" && !H2.grant?.delegate && !(await Q.ev(`!!document.querySelector('.sbag-dlg')`)), "the remembered agent back: its updates and choice kept, no dialog, and Tasks off until the person turns it on", q1);
+
+  await revoke(P);
+  const p2 = await newsIs(P, (n) => !n.tab.length);
+  ok(!p2.tab.length && p2.browser.join() === theirs.browser.join(), "revoked in the first tab: its updates gone, the second tab's kept", p2);
+  await P.navigate(`${site}/agents/?again`);
+  await P.until(`!!document.querySelector('#connect')`);
+  await sleep(500);
+  ok((await news(P)).browser.join() === theirs.browser.join(), "the first tab opened again with no grant: the second tab's still kept");
+  await revoke(Q);
+  const q2 = await newsIs(Q, (n) => !n.browser.length && !n.choices.length);
+  ok(!q2.browser.length && !q2.choices.length, "revoked in the second tab: its updates and its choice gone", q2);
+  const left = await P.ev(`JSON.stringify([Object.entries(localStorage), Object.entries(sessionStorage)].flat().filter(([k]) => k.includes(':news:')))`);
+  ok(left === "[]", "no saved update is left in either storage", left);
+  ok(Q.errors.length === 0, "no page errors in the second tab", Q.errors);
+  H2.stop();
   ok(P.errors.length === 0, "no page errors", P.errors);
 } catch (e) {
   ok(false, "the test ran to its end: " + (e?.stack ?? e));

@@ -16,7 +16,7 @@
 //   `delegate`, always, whatever happened to those.
 // - A proposal's files (ProposalSource): only the proposal commit named and its base, each file's bytes checked against
 //   the blob id tasks.diff gave for that path at that commit (its git blob id, recomputed here).
-import { AgentError, type AgentPairing } from "../workspace/agent-pair";
+import { AgentError, type AgentPairing, type Kept } from "../workspace/agent-pair";
 import { BRIEF_FEATURE, DELEGATE_FEATURE, RUN_FEATURE, TaskClient } from "../workspace/tasks-client";
 import { TASK_LIMITS, TASK_RESULTS, blobId, briefResult, contentBytes, taskEntry, taskLog, taskNotice, type DiffFile, type TaskEntry, type TaskEvent, type TaskLogEntry, type TaskResult } from "../workspace/tasks-schema";
 import type { MergedParams } from "./delegate-merge";
@@ -190,8 +190,9 @@ class TaskUpdates {
   readonly seen = new Map<string, string>();
   private pending: { line: string; held?: boolean }[] = [];
   private dropped = 0;
+  private over = false;
 
-  constructor(private storage: Pick<Storage, "getItem" | "setItem" | "removeItem"> | undefined, private key: string) {
+  constructor(private storage: Store | null | undefined, private key: string) {
     try {
       const saved = JSON.parse(storage?.getItem(key) ?? "null");
       if (!Array.isArray(saved?.lines) || saved.lines.length > TASK_NEWS_LIMITS.updates ||
@@ -202,7 +203,15 @@ class TaskUpdates {
     } catch { /* no saved updates */ }
   }
 
+  /** Their grant is over: nothing kept, and nothing late (a batch refused, a Start answered) is saved again. */
+  end() {
+    this.over = true;
+    this.pending = [];
+    try { this.storage?.removeItem(this.key); } catch { /* (no storage) */ }
+  }
+
   private save() {
+    if (this.over) return;
     try {
       if (!this.pending.length) this.storage?.removeItem(this.key);
       else this.storage?.setItem(this.key, JSON.stringify({ lines: this.pending.map(x => x.line), dropped: this.dropped }));
@@ -210,6 +219,7 @@ class TaskUpdates {
   }
 
   push(n: TaskNews) {
+    if (this.over) return;
     this.pending.push({ line: newsLine(n) });
     if (this.pending.length > TASK_NEWS_LIMITS.updates) {
       this.pending.shift();
@@ -238,6 +248,17 @@ class TaskUpdates {
   }
 }
 
+/** Where a grant's updates are kept, and which grants may still come back. A remembered grant can return in any tab of
+ * this browser, so its updates are in the browser's storage; any other returns only by the reload record in its own tab's
+ * sessionStorage, so its updates are there too (`tab`): no other tab sees or removes them, and they go with the tab. */
+export type KeepFor = {
+  tab?: Store | null;
+  /** the remembered grants, by pairing id (Workspace.agentGrants) */
+  remembered?: () => Promise<Record<string, unknown>>;
+  /** the ids of the unremembered grants this tab may still restore; null while one is being tried or offered */
+  returning?: () => string[] | null;
+};
+
 export class DelegateTasks {
   /** the tasks, newest first */
   tasks: DelegateTask[] = [];
@@ -247,15 +268,19 @@ export class DelegateTasks {
   private wasOn = false;
   private loading = new Map<string, Promise<void>>();
   // (where the last list is kept between visits: this browser's storage, under the workspace's key)
-  private keepAt: { storage: Pick<Storage, "getItem" | "setItem" | "removeItem">; key: string } | null = null;
+  private keepAt: ({ storage: Store; key: string } & KeepFor) | null = null;
   private updates = new Map<string, TaskUpdates>();
   private activeGrant?: string;
+  // (each grant's own end, by its id: its updates go then, connected or not)
+  private ends = new Map<string, { at: number; timer: ReturnType<typeof setTimeout> }>();
+  private sweptAt = "";
 
   constructor(private o: { changed: () => void; closeMs?: number }) {}
 
-  /** Keep the last list the agent gave in `storage` under `key` (#1622): shown, marked, while it isn't connected. */
-  keepIn(storage: Pick<Storage, "getItem" | "setItem" | "removeItem"> | null, key: string) {
-    this.keepAt = storage ? { storage, key } : null;
+  /** Keep the last list the agent gave in `storage` under `key` (#1622): shown, marked, while it isn't connected; and
+   * the updates Pair hasn't heard yet, each grant's where that grant itself comes back from (KeepFor). */
+  keepIn(storage: Store | null, key: string, o: KeepFor = {}) {
+    this.keepAt = storage ? { storage, key, ...o } : null;
     this.o.changed();
   }
   /** The last list the agent gave, newest first, while it isn't connected (none while it is): its entries only, each
@@ -269,13 +294,58 @@ export class DelegateTasks {
     } catch { return []; }
   }
 
+  private newsPrefix() { return `${this.keepAt?.key}:news:`; }
   private news() {
     const id = this.p?.grant?.id;
     if (!id || id !== this.activeGrant) return;
-    const key = `${this.keepAt?.key}:news:${id}`;
-    let updates = this.updates.get(key);
-    if (!updates) this.updates.set(key, updates = new TaskUpdates(this.keepAt?.storage, key));
+    let updates = this.updates.get(id);
+    if (!updates) this.updates.set(id, updates = new TaskUpdates(this.p!.remembers ? this.keepAt?.storage : this.keepAt?.tab, this.newsPrefix() + id));
     return updates;
+  }
+
+  /** A grant is over: its updates go, from this page and from storage. */
+  private forget(id: string) {
+    clearTimeout(this.ends.get(id)?.timer);
+    this.ends.delete(id);
+    this.updates.get(id)?.end();
+    this.updates.delete(id);
+    for (const s of [this.keepAt?.storage, this.keepAt?.tab]) try { s?.removeItem(this.newsPrefix() + id); } catch { /* (no storage) */ }
+  }
+  private forgetAt(id: string, at: number | null) {
+    if (this.ends.get(id)?.at === at) return;
+    clearTimeout(this.ends.get(id)?.timer);
+    this.ends.delete(id);
+    if (at === null) return;
+    // (a timer holds at most 2^31 - 1 ms, and may fire a moment early: asked again until the end itself)
+    const wait = () => setTimeout(() => {
+      if (Date.now() < at) end.timer = wait();
+      else this.forget(id);
+    }, Math.min(Math.max(0, at - Date.now()), 2 ** 31 - 1));
+    const end = { at, timer: wait() };
+    this.ends.set(id, end);
+  }
+
+  /** Remove the saved updates (and choices of Tasks) of grants that are over: at page start, and as this page's
+   * connection moves. Kept: the grant in force here; in this tab's storage, one a return may still restore
+   * (`returning`); in this browser's, every remembered grant until its own end, whichever tab it is in. While either
+   * can't be told, nothing of it is removed. */
+  async sweep(): Promise<void> {
+    // (after the listeners of the change that asked for it, so the page's own records have moved too)
+    await null;
+    const k = this.keepAt;
+    if (!k) return;
+    const live = () => this.p?.grant?.id;
+    const back = k.returning?.();
+    if (back) for (const id of idsUnder(k.tab, this.newsPrefix())) if (id !== live() && !back.includes(id)) this.forget(id);
+    // (what is saved listed first, the grants read after: a grant is kept before any update of it is saved, so another
+    //  tab's new one is never taken for one that is gone)
+    const saved = idsUnder(k.storage, this.newsPrefix()), choices = idsUnder(k.storage, WANTED);
+    if (!k.remembered || !(saved.length || choices.length)) return;
+    let kept: [string, Kept][];
+    try { kept = Object.entries(await k.remembered()) as [string, Kept][]; } catch { return; }
+    kept = kept.filter(([, g]) => g?.grant && (g.grant.expires === null || Date.now() < g.grant.expires));
+    for (const id of saved) if (id !== live() && !kept.some(([, g]) => g.grant.id === id)) this.forget(id);
+    for (const id of choices) if (!kept.some(([pairing]) => pairing === id)) try { k.storage.removeItem(WANTED + id); } catch { /* (no storage) */ }
   }
 
   takeNews() {
@@ -341,8 +411,12 @@ export class DelegateTasks {
 
   // (the pairing moved: a switch turned on reads the list; without the switch, no tasks are shown)
   private moved() {
-    const grant = this.p?.grant?.id;
+    const p = this.p, grant = p?.grant?.id;
+    if (p?.grant) this.forgetAt(p.grant.id, p.grant.expires);
     if (this.activeGrant !== grant) {
+      // (this grant revoked, by the person or at its end (AgentPairing.revoke): its updates go at once; a connection
+      //  only lost keeps them, for the grant's return)
+      if (this.activeGrant && !grant && p?.cleanup) this.forget(this.activeGrant);
       this.activeGrant = grant;
       this.tasks = [];
       this.wasOn = false;
@@ -353,6 +427,8 @@ export class DelegateTasks {
     if (!on && this.state() !== "turning-off" && this.tasks.length) this.tasks = [];
     this.wasOn = on;
     this.changed();
+    const at = `${p?.id}:${p?.state}:${p?.cleanup}:${grant}`;
+    if (at !== this.sweptAt) { this.sweptAt = at; void this.sweep(); }
   }
 
   private client(): TaskClient {

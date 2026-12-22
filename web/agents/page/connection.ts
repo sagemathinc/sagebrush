@@ -1,6 +1,6 @@
 // The Agents page (web/agents/page.ts): the connection to the agent, and the pairing.
 import type { Thread } from "../../workspace/agent-chat/events";
-import type { Kept } from "../../workspace/agent-pair";
+import { parseReloadRecord, RELOAD_KEY, type Kept } from "../../workspace/agent-pair";
 import { mountAgentPairing, RELEASED, type RestoreState } from "../../workspace/agent-ui";
 import { runVerbsFor } from "../../workspace/run-holder";
 import * as gitBranches from "../../workspace/git-branch";
@@ -204,8 +204,21 @@ $("#conn-x").onclick = () => {
 };
 }
 
+// (an earlier grant of this tab being tried again: whether it comes back isn't known yet)
+let restoring = false;
+/** The grants not remembered that a reload or a return may still restore in this tab: its reload record's, until that
+ * grant's own end; null while one is being tried, or kept for the bar's [Reconnect]. */
+function returning(): string[] | null {
+  if (restoring || agentUi?.canReconnect) return null;
+  try {
+    const g = parseReloadRecord(sessionStorage.getItem(RELOAD_KEY))?.grant;
+    return g?.id && (g.expires === null || Date.now() < g.expires) ? [g.id] : [];
+  } catch { return null; }
+}
 function onRestore(s: RestoreState) {
   setConnectedHere(true);
+  restoring = s.kind === "restoring";
+  if (!restoring) void delegateTasks.sweep();
   if (s.kind === "restoring") {
     // (the bar's own [Reconnect] keeps its button, and focus on it, while it runs: C3)
     if (!reconnecting) setConn({ kind: "restoring", alert: false, action: null });
@@ -226,9 +239,10 @@ function onRestore(s: RestoreState) {
 let offAgent: (() => void) | null = null;
 export function mountPairing(ws: Workspace) {
   // (Delegate's last task list, kept in this browser for this workspace: shown while the agent isn't connected, #1622)
-  let kept: Storage | null = null;
+  let kept: Storage | null = null, tab: Storage | null = null;
   try { kept = localStorage; } catch { kept = null; }
-  delegateTasks.keepIn(kept, `sb-delegate-tasks-v1:${ws.identity.workspace}`);
+  try { tab = sessionStorage; } catch { tab = null; }
+  delegateTasks.keepIn(kept, `sb-delegate-tasks-v1:${ws.identity.workspace}`, { tab, remembered: () => ws.agentGrants(), returning });
   dropClaimedChoices(kept);
   hooks.preface = () => delegateTasks.takeNews();
   agentUi = mountAgentPairing(ws, {
@@ -275,6 +289,7 @@ export function mountPairing(ws: Workspace) {
         if (p.state === "paired" || p.state === "granted") setConnectedHere(true);
         if (p.state === "granted" && !granted) {
           granted = true;
+          restoring = false; // (this grant is the page's now, whatever was being tried)
           // (what this page missed while it was away, from the agent's log; an agent without one: away turns end)
           session.resume();
           if (connBar) setConn(null);
@@ -309,6 +324,8 @@ export function mountPairing(ws: Workspace) {
       renderHeader();
     },
   });
+  // (task updates left by grants that are over; after the reload record, if any, is taken and said, in onRestore)
+  void delegateTasks.sweep();
 }
 // (and asks the same of the others: while another Agents tab has the agent and this one has none, the bar says so, and
 //  goes once that tab no longer does; asked at load, each time this tab is shown again, and every few seconds while
