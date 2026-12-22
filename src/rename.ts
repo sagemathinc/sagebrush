@@ -1386,6 +1386,11 @@ export const initLine = (to: string, from: string) => `if '${from}' in (lambda: 
  * its line numbers are the cell's as written.
  */
 export function takeInitLines(code: string): { code: string; inits: [string, string, number, number?][] } {
+  // (the lexer takes a U+FEFF off the start: its lines and columns are of the text after it, #17782)
+  if (code.charCodeAt(0) === 0xfeff && code.charCodeAt(1) !== 0xfeff) {
+    const r = takeInitLines(code.slice(1));
+    return { code: "\ufeff" + r.code, inits: r.inits };
+  }
   const inits: [string, string, number, number?][] = [];
   const N = "[\\p{L}_][\\p{L}\\p{N}\\p{Mn}\\p{Mc}_\\u02b9]*";
   const re = new RegExp(`^if '(${N})' in \\(lambda: 0\\)\\.__globals__ or '\\1' in \\(lambda: 0\\)\\.__builtins__: (${N}) = \\(lambda: \\1\\)\\(\\)  # page-order scoping$`, "u");
@@ -1490,6 +1495,7 @@ function maskMagics(source: string, name: string | null): string | null {
 export function renameInCell(source: string, name: string, to: string, opts: { mode?: Mode; from?: "all" | "definition"; before?: string; rebound?: boolean; octave?: boolean; types?: Set<string> } = {}): string | null {
   // (the lexer takes a U+FEFF off the start of a source: its columns on the first line are of the text after it, #17782)
   if (source.charCodeAt(0) === 0xfeff && opts.mode !== "matlab" && opts.mode !== "magma") {
+    if (source.charCodeAt(1) === 0xfeff) return null; // (only one is taken off: a second is a syntax error)
     const r = renameInCell(source.slice(1), name, to, opts);
     return r === null ? null : "\ufeff" + r;
   }

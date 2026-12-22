@@ -24,6 +24,11 @@ show("plain", ev(f"'{F}a'"))
 show("bad token", ev(f"1 + {F}2"))
 show("bad later line", lambda: compile(f"a = 1\nb = f'''\n{F}q''' $ 2\n", "s", "exec"))
 show("bad after feff line", lambda: compile(f"s = '''\n{F}z''' + $\n", "s", "exec"))
+# (an unexpected indent stands, whatever invalid character comes after it)
+for c in (F, "\u200b", "\u00a0", "$", "\u20ac"):
+    show("indent then " + ascii(c), lambda: compile(f"x = 1\n    {c}x = 2\n", "s", "exec"))
+    show("indent, later " + ascii(c), lambda: compile(f"x = 1\n    y\nz = {c}1\n", "s", "exec"))
+    show("no indent " + ascii(c), lambda: compile(f"if 1:\n{c}x = 2\n", "s", "exec"))
 show("comment", lambda: compile(f"#{F}hi\n{'y'} = 1\n", "s", "exec") and "ok")
 import ast
 show("ast", lambda: ast.dump(ast.parse(f"f'{F}abc{{x}}'")))

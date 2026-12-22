@@ -1,11 +1,11 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { analyzeCell } from "../src/dataflow";
-import { renameRedefinitions } from "../src/rename";
+import { renameInCell, renameRedefinitions } from "../src/rename";
 
 // U+FEFF where a slice of the source starts (an f- or t-string's literal part, its format spec, a token): kept, as CPython
 // 3.14.10 keeps it, never dropped as a byte order mark (#17782). test/feff_cases.py; its .out is CPython's (python3 -I).
@@ -43,6 +43,37 @@ test("page-order renaming on a line that starts with U+FEFF renames the names th
   assert.equal(renamed("\ufeffx = 5; y = x"), "\ufeffx_3 = 5; y = x_3");
   assert.equal(renamed("\ufeffprint(x)"), "\ufeffprint(x_2)");
   assert.equal(renamed("y = f'''\n\ufeff{x}'''; x = x"), "y = f'''\n\ufeff{x_2}'''; x_3 = x_2");
+});
+
+test("page-order renaming takes one leading U+FEFF off, and refuses a cell with two, which doesn't parse", () => {
+  assert.equal(renameInCell("\ufeffx = 2", "x", "x_2"), "\ufeffx_2 = 2");
+  assert.equal(renameInCell("\ufeff\ufeffx = 2", "x", "x_2"), null);
+  assert.equal(renameInCell("\ufeff".repeat(10000) + "x = 2", "x", "x_2"), null);
+});
+
+// (a notebook run in page order prints what its cells do one after another in CPython, each given as UTF-8 bytes)
+test("page-order notebooks whose cells start with U+FEFF: values and line numbers, as CPython 3.14.10", () => {
+  const dir = mkdtempSync(join(tmpdir(), "feff-nb-"));
+  try {
+    const run = (cells: string[]) => {
+      const nb = { cells: cells.map((source, i) => ({ cell_type: "code", id: `c${i}`, metadata: {}, source, outputs: [], execution_count: null })), metadata: {}, nbformat: 4, nbformat_minor: 5 };
+      writeFileSync(join(dir, "n.ipynb"), JSON.stringify(nb));
+      return spawnSync(process.execPath, [CLI, "notebook", "run", join(dir, "n.ipynb")], { encoding: "utf8", cwd: dir }).stdout.replace(/\d+ ms/g, "ms");
+    };
+    const F = "\ufeff";
+    // (the initialization put inside a line, after a docstring, goes where the statement starts)
+    const doc = ["x = 1; flag=True", `${F}"doc"; y = (x := 4) if flag else 0`, "print('got', x)", "x = 9"];
+    assert.match(run(doc), /got 4/);
+    const comp = ["x = 1", `${F}"doc"; y = [(x := v) for v in [7]]`, "print('got', x)", "x = 9"];
+    assert.match(run(comp), /got 7/);
+    // (the initialization line is no line of the cell)
+    const line = ["x = 1", `${F}if False: x=4\ndef f(): pass\nprint('line', f.__code__.co_firstlineno)`, "print('got', x)", "x = 9"];
+    const out = run(line);
+    assert.match(out, /line 2/); assert.match(out, /got 1/);
+    for (const cells of [doc, comp, line]) assert.equal(run(cells), run(cells.map((c) => c.replace(F, ""))), "as without the mark");
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 });
 
 // (a real byte order mark, at the start of a file or of bytes, is still taken off, once)
