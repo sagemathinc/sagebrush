@@ -162,8 +162,10 @@ export class Machine extends CoreMachine {
     //  AMS classes' \numberwithin under nomath too)
     const own = kind === "cls" && IMPLIED ? new Set((IMPLIED["cmd:" + name] || "").split(" ")) : null;
     for (const spec of PKG_CMDS) for (const [cs, fn] of Object.entries(spec.commands || {})) if (owns(spec, kind, name) || own?.has(cs))
-      if (this.getS("m:" + cs) === undefined) this.setS("m:" + cs, meaning("prim", { name: cs, fn }), true);
+      if (this.unset(cs)) this.setS("m:" + cs, meaning("prim", { name: cs, fn }), true);
   }
+  // (a name LaTeX's \newcommand and \providecommand define: one without a meaning, or \relax, as \csname leaves it)
+  unset(cs) { const m = this.getS("m:" + cs); return m === undefined || (m.type === "prim" && m.name === "relax"); }
   loaded(kind, name) { return !!this.getS("ld:" + kind + ":" + name); }
   mark(o) { if (++this.nev > MAX_EVENTS) throw new BoundError("E-BOUND-OUTPUT", "events"); this.ev.push(o); this.reserve(32); }
   // where an item's command was read (R3.1-1 "at"): each frame's read point, bottom up, the main file's relative to H
@@ -767,7 +769,7 @@ export class Machine extends CoreMachine {
       const s0 = this.skipSpacesRaw(); const star = s0 === mkChar(CAT.OTHER, 42); if (!star && s0 !== null) this.back(s0);
       const cs = this.csArg(); if (cs === null) return;
       // (\magma, ours, gives way to the document's: Magma is a Sagebrush extension, not a package's command)
-      if (this.getS("m:" + this.intern.name(cs)) !== undefined && !(this.intern.name(cs) === "magma" && this.getS("m:magma") === ourMagma)) {
+      if (!this.unset(this.intern.name(cs)) && !(this.intern.name(cs) === "magma" && this.getS("m:magma") === ourMagma)) {
         this.d("E-ALREADY-DEFINED"); this.readOptRaw(); this.readOptRaw(); this.readArgRaw(); this.finishAssignment();
         this.mark({ k: "err", code: "already-defined", name: this.intern.name(cs) });
         return;

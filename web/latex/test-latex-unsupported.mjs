@@ -382,5 +382,17 @@ check(NAMES.COMMANDS.has("c" + "up") && NAMES.COMMANDS.has("usepackage") && NAME
   check(/EDITION/.test(e3), "a list of two local packages: both read in order", e3.replace(/<[^>]+>/g, " ").slice(0, 120));
 }
 
+// ---- a package's commands beside TeX's own rules (the late review of #19907): each result is pdfLaTeX's, with the same
+//      command given by a package file
+{
+  const run = (pre, body, cls = "article") => { const r = new Engine({}).update("\\documentclass{" + cls + "}\n" + pre + "\n\\begin{document}\n" + body + "\n\\end{document}\n", {}); return { t: r.chunks.join("").replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim(), p: r.problems.map((p) => p.kind + ":" + (p.name ?? "")) }; };
+  const is = (pre, body, want, what, cls) => { const r = run(pre, body, cls); check(r.t.replace(/ /g, "") === want.replace(/ /g, ""), what, [r.t.slice(0, 120), r.p]); return r; };
+  // \relax is no meaning to \providecommand or \newcommand
+  is("\\let\\sbfoo\\relax\\usepackage{sbtestpkg}", "X\\sbfoo", "XPKG", "a name let to \\relax before the package: the package's");
+  is("\\expandafter\\ifx\\csname sbfoo\\endcsname\\relax\\fi\\usepackage{sbtestpkg}", "X\\sbfoo", "XPKG", "a name \\csname made before the package: the package's");
+  const rl = is("\\let\\mine\\relax\\newcommand{\\mine}{OWN}", "X\\mine", "XOWN", "\\newcommand on a name that is \\relax defines it");
+  check(!rl.p.length, "and isn't said to be already defined", rl.p);
+}
+
 console.log(fails.length ? `FAIL: ${fails.length} of ${checks}:\n  ${fails.join("\n  ")}` : `ok: packages and misspelt commands in the preview, ${checks} checks`);
 process.exit(fails.length ? 1 : 0);
