@@ -27,6 +27,8 @@ What R does, observed with the corpus oracle as a black box:
   and its result is always visible ("[.foo" <- function(x, i) y <- 1; f[1] prints [1] 1).
 - on an error's "Calls:" line the generic comes before the method (mean -> mean.foo), but for the operators and the
   Math, Summary and complex functions (UNFRAMED); an autoprint's or a list element's is <Anonymous> -> print.foo.
+- f[i] <- v calls "[<-.foo"(`*tmp*`, i, value = v), and area(x) <- v the user's own "area<-"(`*tmp*`, value = v),
+  the value evaluated first and an index when the function asks for it (Session._repl_enter).
 
 The evaluator enters a method through _Method (eval.py), which carries what NextMethod() needs in the frame.
 """
@@ -233,7 +235,7 @@ def _actuals(sess, e, args):
 def builtin_method(sess, name, e, args):
     """The user's method a call e of builtin name, its arguments evaluated to args, goes to (a _Method), or None."""
     if name not in DISPATCHES or not args or getattr(e.fn, "name", None) in ("<-", "=", "<<-"):
-        # (a replacement's method was looked for by replacement_method)
+        # (a replacement's method was looked for by target_method)
         return None
     if GROUP.get(name) == "Ops":
         found = [_users(sess, name, v) for _, v in args[:2]]
@@ -322,20 +324,31 @@ def _dotted(args):
     return any(isinstance(a, Sym) and a.name == "..." for _, a in args)
 
 
-def replacement_method(sess, lv, x, args, value):
-    """The user's method for a replacement: lv is the target call (x[i], x$name, names(x)), or None."""
-    name = lv.fn.name + "<-"
-    found = _users(sess, name, x) if name in DISPATCHES else None
+def target_method(sess, name, lv, x, value, written):
+    """The user's method for one level of a replacement's target, x[i], x$name or names(x), to be entered before its
+    arguments are evaluated: name is "[<-" with the value to store, or "[" when the level is read (value None);
+    written, the level's arguments as written.  None: no method, or one that builtin_method finds."""
+    if name not in DISPATCHES or value is None and name != "$" and name not in LAZY:
+        return None
+    if value is None and name not in ("[", "[[", "$") and position(name, lv) != 0:
+        return None
+    found = _users(sess, name, x)
     if found is None:
         return None
-    f, method, classes = found
+    given = [(t, MISSING if a is MISSING else sess._promise(a)) for t, a in lv.args[1:]]
     if lv.fn.name == "$":
         from .eval import _dollar_name
-        args = [(None, chr_([_dollar_name(lv.args[1][1])]))]
-    given = [(None, x)] + list(args) + [("value", value)]
-    return _Method(f, Lang(sym(method), [(None, sym("*tmp*"))] + list(lv.args[1:]) + [("value", value)]),
-                   [(t, v if v is MISSING else _forced(sym("*tmp*") if i == 0 else v, sess.frame, v))
-                    for i, (t, v) in enumerate(given)], name, classes, sess.frame)
+        field = chr_([_dollar_name(lv.args[1][1])])
+        given = [(None, _forced(field, sess.frame, field))]
+    elif not given and lv.fn.name in ("[", "[[") and not _dotted(written):
+        # (f[] <- 3 has an empty index: three arguments, R 4.5.3)
+        given = [(None, MISSING)]
+    shown = [(None, sym("*tmp*"))] + written[1:]
+    actuals = [(None, _forced(sym("*tmp*"), sess.frame, x))] + given
+    if value is not None:
+        shown.append(("value", _Literal(value)))
+        actuals.append(("value", _forced(value, sess.frame, value)))
+    return _entered(sess, name, lv, found, values_call(found[1], shown), actuals)
 
 
 def print_method(sess, v):

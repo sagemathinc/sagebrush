@@ -1404,29 +1404,27 @@ class Session:
         runs, as R does (R 4.5.3: x[a][b][c] <- v evaluates v, a, b, c, b, a).  The variable is assigned only at
         the end, so a failure leaves it as it was.  Returns (the next expression or None, st)."""
         if st is None:
-            levels, t = [], e.args[0][1]
+            levels, written, t = [], [], e.args[0][1]
             while isinstance(t, Lang):
                 if not isinstance(t.fn, Sym) or not t.args:
                     raise NotSupported("this replacement target")
-                levels.append(t)
+                written.append(t.args)
+                levels.append(Lang(t.fn, t.args[:1] + self._expand_dots(t.args[1:])))
                 t = t.args[0][1]
             if isinstance(t, Sym):
                 var = t.name
             elif isinstance(t, RVector) and t.type == "character" and len(t.data) == 1:
-                var = t.data[0]
+                # (R 4.5.3: names("y") <- "a" names no variable, though "y" <- 1 does)
+                raise RError("target of assignment expands to non-language object", e)
             else:
                 raise RError("invalid (do_set) left-hand side to assignment", e)
-            setters = []
-            for k, lv in enumerate(levels):
-                if lv.fn.name == "$" and (k or len(lv.args) != 2 or _dollar_name(lv.args[1][1]) is None):
-                    # (x$name <- value, outermost only: `$` as a getter inside a target reads its name from the
-                    # call it is part of)
+            for lv in levels:
+                if lv.fn.name == "$" and (len(lv.args) != 2 or _dollar_name(lv.args[1][1]) is None):
                     raise NotSupported("this replacement target")
-                f = self.builtins.get(lv.fn.name + "<-")
-                if f is None:
-                    # (R's message, with the note for a replacement function R has and Rill doesn't yet)
-                    raise RError('could not find function "%s<-"' % lv.fn.name + _later(lv.fn.name + "<-"), e)
-                setters.append(f)
+                name = lv.fn.name + "<-"
+                if name not in self.builtins and _later(name) and self._user_function(name) is None:
+                    # (a replacement function R has and Rill doesn't yet: refused before anything runs)
+                    raise RError('could not find function "%s"' % name + _later(name), e)
             n = len(levels)
             # levels[0] is the outermost call, levels[-1] the one on x itself; objs[k] is what level k works on
             objs = [None] * n
@@ -1442,8 +1440,11 @@ class Session:
             else:
                 objs[-1] = self.lookup(var)
             steps = [("get", k) for k in range(n - 1, 0, -1)] + [("set", k) for k in range(n)]
-            st = {"value": val, "new": val, "levels": levels, "setters": setters, "var": var, "objs": objs, "frame": frame,
-                  "steps": steps, "cur": None, "pending": [], "args": [], "at": None}
+            st = {"value": val, "new": val, "levels": levels, "setter": None, "var": var, "objs": objs, "frame": frame,
+                  "steps": steps, "cur": None, "pending": [], "args": [], "at": None, "written": written}
+        elif st["at"] is None:
+            # (the value of a function of the user's this step entered: _repl_enter)
+            self._repl_done(st, val)
         else:
             k, j = st["at"]
             st["args"].append((st["levels"][k].args[j][0], val))
@@ -1454,25 +1455,35 @@ class Session:
                 return nxt, st
             if st["cur"] is not None:
                 what, k = st["cur"]
-                lv, objs = st["levels"][k], st["objs"]
-                if what == "get":
-                    objs[k - 1] = self._applied(self.function(lv.fn.name, e), lv, [(None, objs[k])] + st["args"], e)
+                lv, args = st["levels"][k], [(None, st["objs"][k])] + st["args"]
+                if what == "set":
+                    v = self._apply(st["setter"], e, args + [("value", st["new"])])
                 else:
-                    method = None
-                    if getattr(objs[k], "attrs", None):
+                    if getattr(args[0][1], "attrs", None):
                         from .values import user_marked
-                        if user_marked(objs[k]):
-                            from .s3 import replacement_method
-                            method = replacement_method(self, lv, objs[k], st["args"], st["new"])
-                    st["new"] = self.evaluate(method) if method is not None else self._apply(
-                        st["setters"][k], e, [(None, objs[k])] + st["args"] + [("value", st["new"])])
-                st["cur"] = None
+                        if user_marked(args[0][1]):
+                            from .s3 import builtin_method
+                            method = builtin_method(self, lv.fn.name, lv, args)
+                            if method is not None:
+                                konts.append(("repl", e, st))
+                                return method, st
+                    # (under the getter's own call, on R's *tmp*: "Error in `*tmp*`[[3]] : subscript out of bounds")
+                    got = Lang(lv.fn, [(None, sym("*tmp*"))] + st["written"][k][1:])
+                    v = self._apply(self.function(lv.fn.name, e), got, args)
+                if isinstance(v, Callback):
+                    raise NotSupported("this replacement target")
+                self._repl_done(st, v)
             if not st["steps"]:
                 self._bind(st["frame"], st["var"], st["new"])
                 return None, st
             st["cur"] = st["steps"].pop(0)
-            k = st["cur"][1]
-            if st["cur"][0] == "set" and st["levels"][k].fn.name == "[" and has_class(st["objs"][k], "Date") and \
+            what, k = st["cur"]
+            method = self._repl_enter(e, st, what, k)
+            if method is not None:
+                st["pending"], st["at"] = [], None
+                konts.append(("repl", e, st))
+                return method, st
+            if what == "set" and st["levels"][k].fn.name == "[" and has_class(st["objs"][k], "Date") and \
                     (st["new"] is NULL or (isinstance(st["new"], (RVector, RList)) and not st["new"].data)) and \
                     not any(name in ("x", "value") for name, _ in st["levels"][k].args[1:]):
                 # (`[<-.Date` returns x for a value of length zero before its subscripts are forced, R 4.5.3:
@@ -1481,6 +1492,64 @@ class Session:
                 continue
             st["pending"] = list(range(1, len(st["levels"][k].args)))
             st["args"] = []
+
+    @staticmethod
+    def _repl_done(st, v):
+        """The current step's value: what the next level reads, or the value the next one stores."""
+        what, k = st["cur"]
+        if what == "get":
+            st["objs"][k - 1] = v
+        else:
+            st["new"] = v
+        st["cur"] = None
+
+    def _repl_enter(self, e, st, what, k):
+        """The user's own function for this step, to enter in the evaluator's own loop, or None for a builtin: a
+        function of the user's of that name (area(x, 2) <- 16 calls `area<-`(`*tmp*`, 2, value = 16), its arguments
+        evaluated when it asks for them, R 4.5.3), or the user's method for a class of the user's."""
+        lv, x = st["levels"][k], st["objs"][k]
+        name = lv.fn.name + "<-" if what == "set" else lv.fn.name
+        f = self._user_function(name)
+        value = st["new"] if what == "set" else None
+        if isinstance(f, RClosure):
+            if self.scopes or self.data_columns is not None:
+                raise NotSupported("a user closure called inside a data environment")
+            tmp = _Promise(sym("*tmp*"), self.frame)
+            tmp.value = x
+            actuals = [(None, tmp)] + [(t, self._promise(a)) for t, a in lv.args[1:]]
+            shown = [(None, sym("*tmp*"))] + st["written"][k][1:]
+            if value is not None:
+                actuals.append(("value", _Promise(value, self.frame)))
+                actuals[-1][1].value = value
+                shown.append(("value", _Literal(value)))
+            return _Method(f, values_call(name, shown), actuals, None, (), self.frame)
+        if what == "set":
+            st["setter"] = self.builtins.get(f.name if isinstance(f, RBuiltin) else name)
+            if st["setter"] is None:
+                raise RError('could not find function "%s"' % name, e)
+        elif isinstance(f, RBuiltin) and f.name != name or name in SYNTAX_CALLS:
+            raise NotSupported("this replacement target")
+        if getattr(x, "attrs", None):
+            from .values import user_marked
+            if user_marked(x):
+                from .s3 import target_method
+                return target_method(self, f.name if isinstance(f, RBuiltin) else name, lv, x, value, st["written"][k])
+        return None
+
+    def _user_function(self, name):
+        """The function bound to name outside base, from where the evaluator is outwards; or None."""
+        f = self._data_function(name)
+        frame = self.frame
+        while f is None:
+            f, owner = self._binding(name, frame)
+            if isinstance(f, _Promise):
+                f = self.evaluate(f)
+            if isinstance(f, (RClosure, RBuiltin)):
+                return f
+            if owner is None:
+                return self.attached_function(name)
+            f, frame = None, owner.parent
+        return f
 
     def _repl_next(self, st):
         """The current step's next argument to evaluate (an empty one, as in x[] <- v, is taken as it is)."""
@@ -1852,17 +1921,6 @@ class Session:
                 return False
         from .s3 import DISPATCHES
         return name in DISPATCHES
-
-    def _applied(self, f, lv, args, e):
-        """x$a or x[i] read inside a replacement's target: a user's own method for it, else the builtin's value."""
-        if getattr(args[0][1], "attrs", None):
-            from .values import user_marked
-            if user_marked(args[0][1]):
-                from .s3 import builtin_method
-                method = builtin_method(self, lv.fn.name, lv, args)
-                if method is not None:
-                    return self.evaluate(method)
-        return self._apply(f, e, args)
 
     def _apply(self, f, e, args):
         self.visible = True
