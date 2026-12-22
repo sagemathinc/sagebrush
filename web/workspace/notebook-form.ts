@@ -26,8 +26,9 @@ export function cellForm(c: any): Record<string, unknown> {
 export function hasRawAttachments(doc: any): boolean {
   return doc.cells.some((c: any) => c?.type === "raw" && c.attachments && Object.keys(c.attachments).length > 0);
 }
-/** What a store keeps beside a notebook's content, for itself (its record's envelope), and its name (its path's). */
-export const ENVELOPE = ["id", "rev", "updated", "baseRev", "name", "j", "hash", "unjournaled", "at", "from", "proof"];
+/** What a store keeps beside a notebook's content, for itself (its record's envelope; `historyAutosaveId`: a save's
+ * outside sync's journal, stores.js), and its name (its path's). */
+export const ENVELOPE = ["id", "rev", "updated", "baseRev", "name", "j", "hash", "unjournaled", "at", "from", "proof", "historyAutosaveId"];
 /** A whole document's value: every field but the envelope (its language too unless `withMode` is false), each cell
  * whole in the notebook's form: equal for a document and the record a save of it leaves. */
 export function docValue(d: any, withMode = true): string {

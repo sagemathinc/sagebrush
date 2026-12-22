@@ -424,6 +424,44 @@ window.runClipboard = async () => {
   }
   return out;
 };
+const quiet = (said) => ({ saved() {}, bar: (b) => b && said.push(b.text), agentName: () => "", running() {}, notice: (t) => said.push(t) });
+// (a notebook made in `w` at `path`, mounted in the pane, changed (its saves refused unless `refuse` is false: a page's
+// tests hook), and closed: what was said, its files and copy, and its record)
+const closeOnce = (w) => async (path, change, content, refuse = true) => {
+  const id = (await w.create(path, content ? { content } : {})).ref, said = [];
+  const pane = mountNotebook(w, path, document.body.appendChild(document.createElement("div")), quiet(said), Promise.resolve(null));
+  await pane.ready;
+  const shown = pane.el.querySelectorAll(".cell").length;
+  if (change && refuse) globalThis.__sbTestStoreSave = () => "not saved: refused by the test";
+  if (change) await change(pane);
+  const writer = !!globalThis.__sbTestPaneJournal?.()?.writer;
+  const closed = await pane.release();
+  delete globalThis.__sbTestStoreSave;
+  const files = (await w.list("/")).map((e) => e.path).filter((p) => p.startsWith(path.replace(".ipynb", ""))).sort();
+  const copy = files.length > 1 ? (await w.read(files.find((p) => p !== path))).content : null, rec = await get(w.main, "notebooks", id);
+  return { shown, writer, closed: closed.ok, files, said, copy: copy && copy.cells.map((c) => [c.type ?? "code", c.code]), cells: rec.cells.length,
+    codes: rec.cells.map((c) => c.code), marked: "historyAutosaveId" in rec, copyMarked: !!copy && "historyAutosaveId" in copy };
+};
+// Notebooks saved without sync's journal (called before anything here turns it on: the origin's history keeps that):
+// a change the autosave stored, then closed (#22281); and one after a stored one, refused, still kept as a copy.
+window.runCloseOff = async () => {
+  const made = closeOnce(await W.Workspace.open({ name: "raw-close-off", mainName: "raw-close-off-main" }));
+  const type = async (pane, text) => {
+    const ta = pane.el.querySelector(".cell textarea");
+    ta.value = text;
+    ta.dispatchEvent(new Event("input", { bubbles: true }));
+    // (longer than the autosave's delay)
+    await new Promise((r) => setTimeout(r, 1200));
+  };
+  return {
+    saved: await made("/off-saved.ipynb", (pane) => type(pane, "x = 2"), null, false),
+    refused: await made("/off-refused.ipynb", async (pane) => {
+      await type(pane, "x = 3");
+      globalThis.__sbTestStoreSave = () => "not saved: refused by the test";
+      await type(pane, "x = 4");
+    }, null, false),
+  };
+};
 // A notebook with a raw cell's PNG opened in the artifact pane and closed unchanged, three times (#21920): the pane
 // (web/agents/notebook-artifact.ts) keeps a copy beside it when what it shows isn't what the store has, so an editor
 // that shows less than the record leaves a copy, without the PNG, at every close. `written`: the PNG put there by a
@@ -436,7 +474,6 @@ window.runClose = async () => {
   const att = { "image.png": { "image/png": "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGNgYPgPAAEDAQAIicLsAAAAAElFTkSuQmCC" } };
   const raw = (d) => JSON.stringify(d?.cells?.find((c) => c.id === "raw")?.attachments ?? null);
   const store = (id) => new Kit.JournalStore(w.main, hdb, id, null, H);
-  const quiet = (said) => ({ saved() {}, bar: (b) => b && said.push(b.text), agentName: () => "", running() {}, notice: (t) => said.push(t) });
   const out = {};
   for (const kind of ["written", "fresh"]) {
     const path = `/raw-close-${kind}.ipynb`;
@@ -469,19 +506,7 @@ window.runClose = async () => {
   }
   // A notebook just made, no cells yet (the pane shows a blank one), closed untouched (#21857); then the same with that
   // cell changed, the store refusing the save (a page's tests hook): its own content is still kept as a copy.
-  const made = async (path, change, content) => {
-    const id = (await w.create(path, content ? { content } : {})).ref, said = [];
-    const pane = mountNotebook(w, path, document.body.appendChild(document.createElement("div")), quiet(said), Promise.resolve(null));
-    await pane.ready;
-    const shown = pane.el.querySelectorAll(".cell").length;
-    if (change) { globalThis.__sbTestStoreSave = () => "not saved: refused by the test"; await change(pane); }
-    const writer = !!globalThis.__sbTestPaneJournal().writer;
-    const closed = await pane.release();
-    delete globalThis.__sbTestStoreSave;
-    const files = (await w.list("/")).map((e) => e.path).filter((p) => p.startsWith(path.replace(".ipynb", ""))).sort();
-    const copy = files.length > 1 ? (await w.read(files.find((p) => p !== path))).content.cells.map((c) => [c.type ?? "code", c.code]) : null;
-    return { shown, writer, closed: closed.ok, files, said, copy, cells: (await get(w.main, "notebooks", id)).cells.length };
-  };
+  const made = closeOnce(w);
   out.untouched = await made("/made-untouched.ipynb");
   out.typed = await made("/made-typed.ipynb", (pane) => {
     const ta = pane.el.querySelector(".cell textarea");
@@ -502,6 +527,10 @@ window.runClose = async () => {
     ta.value += "\nz = 3";
     ta.dispatchEvent(new Event("input", { bubbles: true }));
   }, crlf);
+  // (every cell deleted: the editor shows one blank cell, as for a notebook with none, but the record has its cells)
+  out.emptied = await made("/made-emptied.ipynb", (pane) => {
+    for (let n = pane.el.querySelectorAll(".cell").length; n > 0; n--) pane.el.querySelector('.cell [data-a="del"]').click();
+  }, { mode: "python", cells: [{ id: "a", code: "x = 1" }, { id: "b", code: "y = 2" }] });
   return out;
 };
 window.ready = true;

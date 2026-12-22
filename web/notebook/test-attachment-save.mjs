@@ -67,6 +67,10 @@ try {
   await send("Runtime.enable");
   await send("Page.navigate", { url: `http://127.0.0.1:${server.port}/` });
   for (let i = 0; i < 200 && !(await ev("window.ready === true").catch(() => false)); i++) await sleep(50);
+  // (first: nothing here has turned sync's journal on yet)
+  const off = await ev("window.runCloseOff()", 60000), os = off?.saved, or = off?.refused;
+  check(os?.marked && !os.writer && os.closed && J(os.codes) === J(["x = 2"]) && os.files.length === 1 && os.said.length === 0, "saved without sync's journal, a change its autosave stored, then closed: no copy kept beside it (#22281)", off);
+  check(or?.marked && or.closed && J(or.codes) === J(["x = 3"]) && or.files.length === 2 && J(or.copy) === J([["code", "x = 4"]]) && !or.copyMarked && or.said.length > 0, "the same, a later change's save refused, closed: that change kept as a copy, without the store's own mark", or);
   const results = await ev("window.run()", 120000);
   check(Array.isArray(results) && results.length === 5, "five attachment-only edits saved and reloaded", results);
   for (const r of results ?? []) {
@@ -136,6 +140,7 @@ try {
   check(keptAs(cl?.retyped, [["markdown", ""]]), "a notebook just made, its blank cell made Markdown, the save refused, closed: kept as a copy", cl?.retyped);
   check(cl?.crlf?.writer && cl.crlf.closed && cl.crlf.shown === 2 && cl.crlf.files.length === 1 && cl.crlf.said.length === 0, "a notebook with Windows line endings, closed untouched: no copy kept beside it", cl?.crlf);
   check(keptAs(cl?.crlfTyped, [["markdown", "One\nTwo"], ["code", "x = 1\ny = 2\nz = 3"]]), "the same, typed in, its save refused, closed: what was typed kept as a copy", cl?.crlfTyped);
+  check(keptAs(cl?.emptied, [["code", ""]]), "every cell deleted, the save refused, closed: kept as a copy, and said", cl?.emptied);
   check(errors.length === 0, "no page errors", errors);
 } catch (e) {
   check(false, "the run threw: " + String(e?.stack ?? e).slice(0, 600));
