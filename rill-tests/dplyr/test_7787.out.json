@@ -1073,6 +1073,150 @@
    "status": 0,
    "stderr": "",
    "stdout": "  v g TRUE & !v > 1\n1 1 1          TRUE\n2 2 1         FALSE\n3 3 2         FALSE\n4 4 2         FALSE\n"
+  },
+  {
+   "id": "each-group-1",
+   "status": 0,
+   "stderr": "",
+   "stdout": "# A tibble: 2 × 2\n  g         s\n  <chr> <dbl>\n1 a         3\n2 b        30\n# A tibble: 2 × 2\n  g         s\n  <chr> <dbl>\n1 a         6\n2 b        60\n"
+  },
+  {
+   "id": "each-group-2",
+   "status": 0,
+   "stderr": "",
+   "stdout": "# A tibble: 3 × 3\n# Groups:   g [2]\n  g         v     s\n  <chr> <dbl> <dbl>\n1 a         1  -0.5\n2 a         2   0.5\n3 b        30   0  \n# A tibble: 3 × 3\n# Groups:   g [2]\n  g         v     s\n  <chr> <dbl> <dbl>\n1 a         1  -0.5\n2 a         2   0.5\n3 b        30   0  \n"
+  },
+  {
+   "id": "each-group-3",
+   "status": 0,
+   "stderr": "",
+   "stdout": "# A tibble: 2 × 2\n  g         s\n  <chr> <dbl>\n1 a         6\n2 b        60\n"
+  },
+  {
+   "id": "each-group-4",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  g  v  z\n1 a  1  2\n2 a  2  4\n3 b 30 60\n  g  v  z\n1 a  1  4\n2 a  2  6\n3 b 30 62\n"
+  },
+  {
+   "id": "each-group-5",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  g  v\n1 b 30\n2 a  2\n3 a  1\n  g  v\n1 a  1\n2 a  2\n3 b 30\n"
+  },
+  {
+   "id": "each-group-6",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  g  v v * 2 v * 2 + 1\n1 a  1     2         3\n2 a  2     4         5\n3 b 30    60        61\n"
+  },
+  {
+   "id": "each-group-7",
+   "status": 0,
+   "stderr": "",
+   "stdout": "# A tibble: 1 × 1\n      a\n  <dbl>\n1     3\n"
+  },
+  {
+   "id": "each-group-8",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  g  v   z\n1 a  1  12\n2 a  2  17\n3 b 30 157\n"
+  },
+  {
+   "id": "each-group-9",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  g  v   z\n1 a  1 100\n2 a  2 100\n3 b 30 100\n"
+  },
+  {
+   "id": "each-group-10",
+   "status": 0,
+   "stderr": "",
+   "stdout": "# A tibble: 2 × 4\n  g         m     k     n\n  <chr> <dbl> <int> <int>\n1 a         4     1     2\n2 b        60     1     1\n"
+  },
+  {
+   "id": "each-group-11",
+   "status": 0,
+   "stderr": "",
+   "stdout": "# A tibble: 2 × 2\n# Groups:   g [2]\n  g         v\n  <chr> <dbl>\n1 a         2\n2 b        30\n"
+  },
+  {
+   "id": "each-group-12",
+   "status": 0,
+   "stderr": "",
+   "stdout": "# A tibble: 2 × 2\n# Groups:   g [2]\n  g         v\n  <chr> <dbl>\n1 a         2\n2 b        30\n"
+  },
+  {
+   "id": "each-group-13",
+   "status": 0,
+   "stderr": "",
+   "stdout": "# A tibble: 3 × 3\n# Groups:   g [2]\n  g         v     z\n  <chr> <dbl> <dbl>\n1 a         1 0.333\n2 a         2 0.667\n3 b        30 1    \n"
+  },
+  {
+   "id": "each-group-14",
+   "status": 0,
+   "stderr": "",
+   "stdout": "# A tibble: 3 × 4\n# Groups:   g [2]\n  g         v     a     b\n  <chr> <dbl> <dbl> <dbl>\n1 a         1   2.5   4.5\n2 a         2   2.5   5.5\n3 b        30  31    62  \n"
+  },
+  {
+   "id": "each-group-15",
+   "status": 0,
+   "stderr": "",
+   "stdout": "# A tibble: 3 × 3\n# Groups:   g [2]\n  g         v     b\n  <chr> <dbl> <dbl>\n1 a         0     1\n2 a         0     1\n3 b         0     1\n"
+  },
+  {
+   "id": "each-group-16",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  g v b c\n1 a 5 1 6\n2 a 5 1 6\n3 b 5 1 6\n"
+  },
+  {
+   "id": "each-group-17",
+   "status": 0,
+   "stderr": "",
+   "stdout": "# A tibble: 2 × 2\n  g         s\n  <chr> <dbl>\n1 a         8\n2 b        61\n"
+  },
+  {
+   "id": "each-group-18",
+   "status": 0,
+   "stderr": "",
+   "stdout": "# A tibble: 2 × 3\n  g         s     t\n  <chr> <dbl> <dbl>\n1 a         3     3\n2 b        30    60\n"
+  },
+  {
+   "id": "each-group-19",
+   "status": 0,
+   "stderr": "",
+   "stdout": "once\n# A tibble: 2 × 2\n  g         s\n  <chr> <dbl>\n1 a         4\n2 b        31\n"
+  },
+  {
+   "id": "each-group-20",
+   "status": 0,
+   "stderr": "",
+   "stdout": "# A tibble: 2 × 2\n  g         s\n  <chr> <dbl>\n1 a       1.5\n2 b      30  \n"
+  },
+  {
+   "id": "each-group-21",
+   "status": 0,
+   "stderr": "",
+   "stdout": "# A tibble: 2 × 2\n  g     s    \n  <chr> <chr>\n1 a     2-4  \n2 b     60   \n"
+  },
+  {
+   "id": "each-group-22",
+   "status": 0,
+   "stderr": "",
+   "stdout": "# A tibble: 2 × 2\n  g         s\n  <chr> <dbl>\n1 a         2\n2 b        30\n"
+  },
+  {
+   "id": "each-group-23",
+   "status": 0,
+   "stderr": "",
+   "stdout": "# A tibble: 2 × 2\n  g         s\n  <chr> <dbl>\n1 a      2.41\n2 b      5.48\n"
+  },
+  {
+   "id": "each-group-24",
+   "status": 0,
+   "stderr": "",
+   "stdout": "# A tibble: 2 × 2\n  g         s\n  <chr> <dbl>\n1 a       101\n2 b       101\n"
   }
  ],
  "file": "rill-tests/dplyr/test_7787.R",

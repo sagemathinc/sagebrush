@@ -386,10 +386,10 @@
    "r_sha256": "90c146a5fdd7aa286ad4f3b41940da432873b6a9f06b54e95d5fccee358160c8"
   },
   "rill-tests/dplyr/test_7787.R": {
-   "cases": 179,
+   "cases": 203,
    "glibc": "glibc 2.43",
    "locale": "C.UTF-8",
-   "out_sha256": "a01d38b776a1ce18f520ecd8410c1ab7f532e8fc2c7c5c9012391b00da1f3fed",
+   "out_sha256": "41cc766a74035abe9af3d9065f274f9fee75d43fcf923418b528be9fe5b47788",
    "packages": {
     "dplyr": "1.2.1",
     "pillar": "1.11.1",
@@ -399,7 +399,7 @@
     "tidyverse": "2.0.0",
     "vctrs": "0.7.3"
    },
-   "r_sha256": "5f856720049478caeb1af36a11eccead4cba73d11e806ca0ae45193cfd09b011"
+   "r_sha256": "d707eeba3ec57c312dadab3c5c62a0608669084d5375b4521bdb6708babc5f20"
   },
   "rill-tests/env/test_1.R": {
    "cases": 30,

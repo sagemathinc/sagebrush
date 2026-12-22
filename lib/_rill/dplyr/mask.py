@@ -12,7 +12,7 @@ An argument of a function around the verb is a promise, forced in its caller's e
 Scoped to the verbs' arguments: no general rlang (no quosures as values, !! or across()).
 """
 
-from ..eval import NotSupported, RError, _Promise
+from ..eval import UNFORCED, NotSupported, RError, _Promise
 from ..fmt import deparse, deparse_call_line
 from ..values import Lang, RList, RVector, Sym
 from .rlang import RlangError
@@ -70,6 +70,8 @@ class Embraced(_Promise):
     """{{ arg }}: arg's expression in its caller's environment, where the mask's columns are variables too; deparsed
     as that expression.  Evaluated each time it is used (once for each group), it keeps no value."""
     __slots__ = ()
+    # (each group's own: summarise(group_by(d, g), s = sum({{ x }})) with x v * 2, dplyr 1.2.1)
+    value = property(lambda self: UNFORCED, lambda self, value: None)
 
 
 # (how tightly R's binary operators bind, loosest first: R's deparse puts an operand that binds less in parentheses)

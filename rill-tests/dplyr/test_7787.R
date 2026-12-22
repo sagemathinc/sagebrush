@@ -905,3 +905,51 @@ library(dplyr, warn.conflicts = FALSE)
 v <- 100; d <- data.frame(v = 1:4, g = c(1, 1, 2, 2))
 f<-function(d,e) mutate(d,TRUE&!{{e}})
 f(d,v>1)
+#-- each-group-1
+library(dplyr, warn.conflicts = FALSE); d <- data.frame(g=c("a","a","b"), v=c(1,2,30)); f <- function(d, x) summarise(group_by(d, g), s = sum({{ x }})); f(d, v); f(d, v * 2)
+#-- each-group-2
+library(dplyr, warn.conflicts = FALSE); d <- data.frame(g=c("a","a","b"), v=c(1,2,30)); f <- function(d, x) mutate(group_by(d, g), s = {{ x }} - mean({{ x }})); f(d, v); f(d, v + 1)
+#-- each-group-3
+library(dplyr, warn.conflicts = FALSE); d <- data.frame(g=c("a","a","b"), v=c(1,2,30)); f <- function(d, ...) summarise(group_by(d, g), ...); f(d, s = sum(v * 2))
+#-- each-group-4
+library(dplyr, warn.conflicts = FALSE); d <- data.frame(g=c("a","a","b"), v=c(1,2,30)); f <- function(d, ...) mutate(d, ...); h <- function(d, x) f(d, z = {{ x }} * 2); h(d, v); h(d, v + 1)
+#-- each-group-5
+library(dplyr, warn.conflicts = FALSE); d <- data.frame(g=c("a","a","b"), v=c(1,2,30)); f <- function(d, x) arrange(d, desc({{ x }})); f(d, v); f(d, -v)
+#-- each-group-6
+library(dplyr, warn.conflicts = FALSE); d <- data.frame(g=c("a","a","b"), v=c(1,2,30)); f <- function(d, x) mutate(d, {{ x }}, {{ x }} + 1); f(d, v * 2)
+#-- each-group-7
+library(dplyr, warn.conflicts = FALSE); d <- data.frame(g=c("a","a","b"), v=c(1,2,30)); f <- function(x) tibble(a = {{ x }}); f(3)
+#-- each-group-8
+library(dplyr, warn.conflicts = FALSE); d <- data.frame(g=c("a","a","b"), v=c(1,2,30)); n <- 5; f <- function(d, x) { n <- 7; mutate(d, z = {{ x }} + n) }; f(d, v * n)
+#-- each-group-9
+library(dplyr, warn.conflicts = FALSE); d <- data.frame(g=c("a","a","b"), v=c(1,2,30)); f <- function(d, ...) mutate(d, z = sum(...)); v <- 100; f(d, v)
+#-- each-group-10
+library(dplyr, warn.conflicts = FALSE); d <- group_by(data.frame(g=c("a","a","b"), v=c(1,2,30)), g); f <- function(d, x) summarise(d, m = max({{ x }}), k = sum({{ x }} > 2), n = n()); f(d, v * 2)
+#-- each-group-11
+library(dplyr, warn.conflicts = FALSE); d <- group_by(data.frame(g=c("a","a","b"), v=c(1,2,30)), g); f <- function(d, x) filter(d, {{ x }} == max({{ x }})); f(d, v * 2)
+#-- each-group-12
+library(dplyr, warn.conflicts = FALSE); d <- group_by(data.frame(g=c("a","a","b"), v=c(1,2,30)), g); f <- function(d, ...) filter(d, ...); f(d, v == max(v))
+#-- each-group-13
+library(dplyr, warn.conflicts = FALSE); d <- group_by(data.frame(g=c("a","a","b"), v=c(1,2,30)), g); f <- function(d, ...) mutate(d, ...); f(d, z = v / sum(v))
+#-- each-group-14
+library(dplyr, warn.conflicts = FALSE); d <- group_by(data.frame(g=c("a","a","b"), v=c(1,2,30)), g); f <- function(d, x) mutate(d, a = mean({{ x }}), b = a + {{ x }}); f(d, v + 1)
+#-- each-group-15
+library(dplyr, warn.conflicts = FALSE); d <- group_by(data.frame(g=c("a","a","b"), v=c(1,2,30)), g); f <- function(d, x) mutate(d, v = 0, b = {{ x }}); f(d, v + 1)
+#-- each-group-16
+library(dplyr, warn.conflicts = FALSE); d <- data.frame(g=c("a","a","b"), v=c(1,2,30)); f <- function(d, x) mutate(d, v = 0, b = {{ x }}, v = 5, c = {{ x }}); f(d, v + 1)
+#-- each-group-17
+library(dplyr, warn.conflicts = FALSE); d <- group_by(data.frame(g=c("a","a","b"), v=c(1,2,30)), g); h <- function(d, y) f(d, {{ y }} + 1); f <- function(d, x) summarise(d, s = sum({{ x }})); h(d, v * 2)
+#-- each-group-18
+library(dplyr, warn.conflicts = FALSE); d <- group_by(data.frame(g=c("a","a","b"), v=c(1,2,30)), g); h <- function(d, ...) f(d, ...); f <- function(d, ...) summarise(d, ...); h(d, s = sum(v), t = mean(v * 2))
+#-- each-group-19
+library(dplyr, warn.conflicts = FALSE); d <- group_by(data.frame(g=c("a","a","b"), v=c(1,2,30)), g); f <- function(d, e) summarise(d, s = sum(v) + e); f(d, {cat("once\n"); 1})
+#-- each-group-20
+library(dplyr, warn.conflicts = FALSE); d <- group_by(data.frame(g=c("a","a","b"), v=c(1,2,30)), g); f <- function(d, x) summarise(d, s = if (n() > 1) mean({{ x }}) else {{ x }}); f(d, v)
+#-- each-group-21
+library(dplyr, warn.conflicts = FALSE); d <- group_by(data.frame(g=c("a","a","b"), v=c(1,2,30)), g); f <- function(d, x) summarise(d, s = paste({{ x }}, collapse = "-")); f(d, v * 2)
+#-- each-group-22
+library(dplyr, warn.conflicts = FALSE); d <- group_by(data.frame(g=c("a","a","b"), v=c(1,2,30)), g); f <- function(d, x) summarise(d, s = sum(ifelse({{ x }} > 1, {{ x }}, 0))); f(d, v)
+#-- each-group-23
+library(dplyr, warn.conflicts = FALSE); d <- group_by(data.frame(g=c("a","a","b"), v=c(1,2,30)), g); f <- function(d, x) summarise(d, s = sum(sapply({{ x }}, sqrt))); f(d, v * 1)
+#-- each-group-24
+library(dplyr, warn.conflicts = FALSE); d <- group_by(data.frame(g=c("a","a","b"), v=c(1,2,30)), g); f <- function(d, ...) summarise(d, s = sum(...)); v <- 100; f(d, v, 1)
