@@ -3305,6 +3305,7 @@ export function createNotebook(root, opts = {}) {
       // a later one that succeeds supersedes it, so an older edit is never sent again over a newer one: the correctness review's
       // CORR-9D7-1)
       const seq = mine.saveSeq = (mine.saveSeq ?? 0) + 1;
+      mine.autosaveId = autosaveId;
       busy.delete(mine);
       let sent = doc;
       mine.inflight = (mine.inflight ?? 0) + 1;
@@ -4188,6 +4189,8 @@ export function createNotebook(root, opts = {}) {
     /** The document shown now, as a key (a new one each time a document is shown): the `left` of what saved() rejects
      * with, when it names a notebook left. */
     get docKey() { return shown; },
+    // A run can start after flush() and before this version reaches TimeTravel.
+    get pendingAutosaveId() { return store?.onHistoryCommit && shown.inflight ? shown.autosaveId : undefined; },
     /** Why the saves of the document `key` (docKey, taken while it was shown) aren't made, said as saved() says it, or
      * that a copy of it couldn't be kept; null if neither (saved, or still to save): saved() names only one notebook. */
     saveFailure(key) {
