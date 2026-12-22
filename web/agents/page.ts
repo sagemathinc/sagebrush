@@ -101,6 +101,12 @@ import { LINUX_PROTO, STORE, draftOf, fullscreen, openArtifact, pairing, setChat
 // waits, so it shows even while the workspace opens; nothing where the site doesn't say)
 void mountVersionStamp(document.getElementById("sbversion"));
 
+// (left before its databases have opened (a first visit, as they're made), a page frozen in the back/forward cache holds
+//  them, and every later page's open waits on it: with an unload listener, there only until they're open, the page is let
+//  go instead; as chats-early.js does for its own)
+const leavesWhole = () => {};
+addEventListener("unload", leavesWhole);
+
 // (the LaTeX editor, in builds that have it: web/build.ts's define)
 declare const __SB_LATEX__: boolean | undefined;
 
@@ -397,6 +403,7 @@ async function openWorkspace(again = false): Promise<boolean> {
   return !!workspace;
 }
 await openWorkspace();
+removeEventListener("unload", leavesWhole);
 
 // (Chat here's section of the Connect dialog: your computers; its attempts adopt their pairing into agentUi)
 const chatHereSection = chatHere({
