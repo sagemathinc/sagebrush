@@ -243,7 +243,8 @@ def _fun_name(sess, path, v, forced):
             # (a name resolved to eigen itself is refused where track/r, which lacked eigen, refused it; a binding of
             # that name to another function resolved above is called as that function; _fun's error is for eigen
             # given as a function)
-            raise NotSupported('aggregate(FUN = "eigen")')
+            raise NotSupported('aggregate(FUN = "eigen")%s' % (
+                "" if path.method == "aggregate.data.frame" else " through the default or formula method"))
         if name not in sess.builtins:
             if _later(name):
                 raise NotSupported('aggregate(FUN = "%s")' % name)
