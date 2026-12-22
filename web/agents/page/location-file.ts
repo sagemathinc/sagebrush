@@ -20,7 +20,7 @@ import { mountPlaceNotebook } from "../place-notebook";
 import type { NotebookHost } from "../notebook-artifact";
 import { esc, toast } from "./dom";
 import { hooks } from "./hooks";
-import { type Host, renderArtifacts, renderBar, shownHost, leavingThread } from "./pane";
+import { type Host, saveDownload, renderArtifacts, renderBar, shownHost, leavingThread } from "./pane";
 import { md, typeset } from "./render";
 import { save, state } from "./session";
 import { FILES, paneOf, saveHome } from "./home";
@@ -162,8 +162,8 @@ export function movedKept(from: { place: string; path: string }, to: { place: st
     let place = "", path = "";
     try { [place, path] = JSON.parse(k.slice(KEPT.length)); } catch { continue; }
     if (place !== from.place || !(path === from.path || path.startsWith(from.path === "/" ? "/" : from.path + "/"))) continue;
-    // (one with a view open hands its own over)
-    if ([...hosts.keys()].some((h) => h.endsWith("\u0000" + locationArtifactId(place, path)))) continue;
+    // (one with a view open hands its own over; one still waiting is one its view couldn't take)
+    if (!handed.has(k) && [...hosts.keys()].some((h) => h.endsWith("\u0000" + locationArtifactId(place, path)))) continue;
     const v = letWait(k);
     if (v) void handOn(to.place, to.path + path.slice(from.path.length), v, v.as ?? (extOf(path) === "ipynb" ? "notebook" : "text"), from.place === to.place);
   }
@@ -241,6 +241,7 @@ function mount(threadId: string, a: Artifact, h: Host, carry: Carry | null = nul
   if (takes) handed.delete(key);
   const left = takes ? leftBehind.get(key) : undefined;
   if (left) { leftBehind.delete(key); unsavedDocs.delete(left); }
+  if (waits && !takes) setBar({ kind: "refused", text: `Your last changes to ${path}, from before it had this name, aren't saved and can't be shown in this view.`, actions: [{ label: "Download a copy", run: () => { saveDownload({ name: copyName(path), text: waits.text, type: "text/plain;charset=utf-8" }); letWait(key); guardLeave(); setBar(null); } }] });
   // (this tab drawn again for the place as it's registered now)
   const again = (c: Carry | null) => { h.el.replaceChildren(); mount(threadId, a, h, c); };
   if (!loc) {

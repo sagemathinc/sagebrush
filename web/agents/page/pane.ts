@@ -105,7 +105,7 @@ export async function releaseHosts(threadId: string | null): Promise<boolean> {
 }
 
 /** A file downloaded from text (a Blob and an <a download>): works where the workspace can't store anything. */
-function saveDownload(f: { name: string; text: string; type: string } | null) {
+export function saveDownload(f: { name: string; text: string; type: string } | null) {
   if (!f) return;
   const url = URL.createObjectURL(new Blob([f.text], { type: f.type }));
   const a = Object.assign(document.createElement("a"), { href: url, download: f.name });

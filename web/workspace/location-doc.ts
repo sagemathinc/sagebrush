@@ -277,6 +277,12 @@ export class LocationDoc {
 
   private hear() { const t = this.ev.typed?.(); if (t !== null && t !== undefined) this.edit(t); }
 
+  /** The version read just now can't be shown by the view (not a notebook, say): the text there didn't come from it, so
+   *  nothing is written over it unasked. */
+  cantShow() { if (this.base) this.disputed = this.base.sha; }
+  /** Whether the file is still a version the view can't show. */
+  unshown(): boolean { return this.base !== null && this.base.sha === this.disputed; }
+
   /** The file as it is now can't be shown by the view (not a notebook, say), and the person has edits over an earlier one:
    *  asked, as any change elsewhere is, before anything is written over it. */
   dispute() {

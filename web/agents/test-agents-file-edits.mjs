@@ -259,6 +259,26 @@ try {
       const b = { file: await file("/notes.ipynb"), cells: await ev(cells), bar: await ev(barText), held: await held() };
       ok("FE-nb-gone-other", /deleted/.test(a) && /x = 5/.test(b.file) && b.cells === "x = 10" && !!b.bar && b.held, "…another version back: asked, neither text lost", { a, b });
     },
+    async unreadableAtOnce() {
+      await notebook(); await T(`t.theirs("/notes.ipynb", "in progress")`); await until(`/can't be read as a notebook/.test(${shown}.innerText)`, 8000); await type(cell, "0"); await T(`t.connect()`); await sleep(1500);
+      const a = { file: await file("/notes.ipynb"), bar: await ev(barText) };
+      ok("FE-unreadable-at-once", a.file === "in progress" && /changed elsewhere/.test(a.bar), "a file that can't be read as a notebook, its place connected again right after a key: asked, the file as it is", a);
+      await sleep(700); await button("/Keep mine/"); await type(cell, "0"); await until(`/x = 100/.test(window.__t.text("/notes.ipynb"))`, 6000).catch(() => {}); await sleep(400);
+      const b = { bar: await ev(barText), warn: await ev(`/can't be read/.test(${shown}.innerText)`), held: await held(), file: await file("/notes.ipynb") };
+      ok("FE-unreadable-kept", !b.bar && !b.warn && !b.held && /x = 100/.test(b.file), "…Keep mine, typing on: written, the warning gone, nothing more asked", b);
+    },
+    async unreadableReload() {
+      await notebook(); await T(`t.theirs("/notes.ipynb", "in progress")`); await until(`/can't be read as a notebook/.test(${shown}.innerText)`, 8000); await type(cell, "0"); await until(`/changed elsewhere/.test(${barText})`, 6000);
+      await sleep(700); await button("/Reload theirs/"); await sleep(1500);
+      ok("FE-unreadable-reload", !(await ev(barText)) && !(await held()) && (await file("/notes.ipynb")) === "in progress", "…Reload theirs: settled, the file as it is", await ev(barText));
+    },
+    async binaryBack() {
+      await notebook(); const was = await file("/notes.ipynb"); await T(`t.theirs("/notes.ipynb", "a\\0b")`); await until(`${cell}?.readOnly`, 5000); await T(`t.theirs("/notes.ipynb", ${JSON.stringify(nb([["c1", "x = 1"]]))})`); await sleep(500);
+      const a = await ev(`({ ro: ${cell}.readOnly, warn: /not a text file/.test(${shown}.innerText) })`);
+      await T(`t.files.delete("/notes.ipynb"); t.tell()`); await sleep(300); await T(`t.connect()`); await sleep(300); await T(`t.theirs("/notes.ipynb", ${JSON.stringify(nb([["c1", "x = 1"]]))})`); await sleep(500);
+      const b = await ev(`${cell}.readOnly`); await type(cell, "0"); await until(`/x = 10/.test(window.__t.text("/notes.ipynb"))`, 5000).catch(() => {});
+      ok("FE-nb-back-writable", !!was && !a.ro && !a.warn && !b && /x = 10/.test(await file("/notes.ipynb")), "a notebook's file replaced or gone, then as it was: written in again, no warning left", { a, b });
+    },
     async becomesNotebook() {
       await T(`t.theirs("/notes.ipynb", "unfinished")`); await press("notes.ipynb"); await until(`/isn't a notebook/.test(${shown}?.innerText ?? "")`, 15000);
       await T(`t.theirs("/notes.ipynb", ${JSON.stringify(nb([["c1", "x = 8"]]))})`); await until(`${cells} === "x = 8"`, 8000).catch(() => {});
