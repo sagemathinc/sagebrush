@@ -221,15 +221,19 @@ def _check_path(path):
         raise NotSupported("URL or pipe connections")
 
 
-def _exists(home, path):
+def _exists(home, path, tdir=None):
     if not path:
         return False
     try:
+        full = _expand(home, path)
         # gate: file.exists metadata gated by the Python file layer
-        os.stat(_expand(home, path))
+        os.stat(full)
         return True
     except (OSError, ValueError):
-        return False
+        # (the session's temporary directory exists for R from the start; Rill makes it only when a write needs it,
+        # under the write gate (paths.py), so until then it is an empty directory that file.exists sees, as R 4.5.3:
+        # file.exists(tempdir()) is TRUE)
+        return tdir is not None and full is not None and full.rstrip("/") == tdir
 
 
 def file_exists(sess, call, args):
@@ -250,7 +254,8 @@ def file_exists(sess, call, args):
     home = _home(sess)
     # The list slots plus growth, and the expanded name, slice and encoded name.
     with mem.reserve(n, "logical", (n, "list"), extra_bytes=12 * (longest + len(home))):
-        return RVector("logical", [_exists(home, p) for _, v in args if v is not NULL for p in v.data])
+        tdir = getattr(sess, "r_tempdir", None)
+        return RVector("logical", [_exists(home, p, tdir) for _, v in args if v is not NULL for p in v.data])
 
 
 def _description(path):

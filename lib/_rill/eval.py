@@ -64,7 +64,7 @@ LAZY_DOTS = {"outer", "rm", "with", "transform", "det", "aggregate", "plot"} | C
 # package by its symbol; packages.py)
 UNEVALUATED = {"library", "require", "suppressPackageStartupMessages", "curve", "data", "local", "delayedAssign",
                # (colSums and the rest force x, then dims, then na.rm, as R's closures do: rowcol.py)
-               "colSums", "colMeans", "rowSums", "rowMeans"} | HELP_FORMS
+               "colSums", "colMeans", "rowSums", "rowMeans", "stopifnot"} | HELP_FORMS
 UNFORCED = object()
 EMPTY_DOT = object()
 

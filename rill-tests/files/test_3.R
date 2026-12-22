@@ -116,3 +116,11 @@ close(f)
 e(readLines(f, TRUE))
 e(scan(f, what = list()))
 e(readLines("rill-tests/files/data/absent", TRUE))
+
+#-- file-exists-tempdir
+p <- tempfile(fileext = ".csv")
+file.exists(c(dirname(p), p))
+file.exists(tempdir(check = TRUE))
+file.exists(tempdir())
+file.exists(paste0(tempdir(), "/"))
+file.exists(paste0(tempdir(), "/nothing"))

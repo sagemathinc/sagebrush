@@ -1046,6 +1046,10 @@
    "decision": "internal",
    "why": "a data frame's named values evaluated in an environment of its columns, as with(); binds only there"
   },
+  "builtin:stopifnot": {
+   "decision": "internal",
+   "why": "evaluates its arguments in the caller's frame and raises an R error when one is not all TRUE; R values only"
+  },
   "builtin:colSums": {
    "decision": "internal",
    "why": "sums of a matrix's or data frame's columns, computed in R values only"

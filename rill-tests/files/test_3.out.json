@@ -89,6 +89,12 @@
    "status": 0,
    "stderr": "Warning message:\nIn file(con, \"r\") :\n  cannot open file 'rill-tests/files/data/absent': No such file or directory\n",
    "stdout": "[1] \"BZhello\"\n[1] \"invalid connection\"\n[1] \"invalid connection\"\n[1] \"cannot open the connection\"\n"
+  },
+  {
+   "id": "file-exists-tempdir",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1]  TRUE FALSE\n[1] TRUE\n[1] TRUE\n[1] TRUE\n[1] FALSE\n"
   }
  ],
  "file": "rill-tests/files/test_3.R",
