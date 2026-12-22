@@ -201,6 +201,14 @@ def _pair(a, b, op, reverse=False):
     return S(a._p.change_ring(B)), S(b)
 
 
+def _array_operand(o):
+    """Whether o is a list, tuple, vector or matrix: arithmetic never reads
+    its entries as coefficients (a vector or matrix scales itself)."""
+    mat, ff = _sys.modules.get("_sage_matrix"), _sys.modules.get("_sage_ffmat")
+    return (isinstance(o, (list, tuple, dict, str)) or (mat is not None and isinstance(o, mat.Matrix))
+            or (ff is not None and isinstance(o, (ff.FFVector, ff.FFMatrix))))
+
+
 def _foreign_nf_operand(o, R):
     """Whether o is another number field's element, or something nonzero over
     one (a zero series or polynomial converts, as on master), while R is over
@@ -359,7 +367,7 @@ class FractionFieldElement:
             # a rational number in Frac(ZZ[x]): F(x) + 1/2 is (2*x + 1)/2
             q = _F(o)
             return FractionFieldElement(R(q.numerator), R(q.denominator), False)
-        if _foreign_nf_operand(o, R):
+        if _foreign_nf_operand(o, R) or _array_operand(o):
             return None
         try:
             return FractionFieldElement(R(o), R(1), False)
@@ -1321,6 +1329,8 @@ class QuotientElement:
     def _coerce(self, o):
         if isinstance(o, QuotientElement):
             return o if o._S == self._S else None
+        if _array_operand(o):
+            return None
         try:
             return self._S(o)
         except (TypeError, ValueError, ArithmeticError):

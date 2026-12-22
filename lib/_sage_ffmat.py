@@ -980,6 +980,10 @@ def _coerced_eq(x, y):
     # A nonconstant polynomial cannot equal a matrix of constants.
     # Compare constant polynomials by their scalar coefficients.
     import _sage_matrix
+    if isinstance(x, (FFVector, _sage_matrix.Vector)) and (_sage_matrix._poly_scalar(y) or isinstance(y, _ff.Polynomial_ff)):
+        # (a polynomial or fraction never coerces into a free module:
+        # unequal, a zero one too)
+        return False
     if _sage_matrix._poly_scalar(y):
         frac = _sys.modules.get("_sage_frac")
         if frac is not None and isinstance(y, frac.FractionFieldElement):
@@ -1408,11 +1412,16 @@ class FFVector:
     # dimensions and rings checked first, _vector_op; a list or tuple is not
     # a vector, as in Sage)
     def __add__(self, o):
+        if type(o) is int and o == 0:
+            # (the integer 0 is the zero vector, as Sage: sum() of vectors)
+            return FFVector(self._base, list(self._e))
         if _vec_base(o) is None:
             return NotImplemented
         return _vector_op(self, o, "+")
 
     def __radd__(self, o):
+        if type(o) is int and o == 0:
+            return FFVector(self._base, list(self._e))
         if _vec_base(o) is None:
             return NotImplemented
         return _vector_op(o, self, "+")
@@ -1421,11 +1430,15 @@ class FFVector:
         return FFVector(self._base, [-a for a in self._e])
 
     def __sub__(self, o):
+        if type(o) is int and o == 0:
+            return FFVector(self._base, list(self._e))
         if _vec_base(o) is None:
             return NotImplemented
         return _vector_op(self, o, "-")
 
     def __rsub__(self, o):
+        if type(o) is int and o == 0:
+            return -self
         if _vec_base(o) is None:
             return NotImplemented
         return _vector_op(o, self, "-")
@@ -1483,6 +1496,23 @@ class FFVector:
         T = o.parent()
         return FFVector(T, [T(a) for a in self._e])
 
+    def _poly_scaled(self, o, f, divide=False):
+        """The vector of f(a, o) for the entries a when o is a polynomial or
+        fraction over this vector's base ring, as Sage: over o's ring, or its
+        fraction field for a fraction or a quotient; else None."""
+        import _sage_ff
+        import _sage_frac
+        from _sage_matrix import Vector
+        frac = isinstance(o, _sage_frac.FractionFieldElement)
+        p = o._num if frac else o
+        if not isinstance(p, _sage_ff.Polynomial_ff) or p.parent().base_ring() != self._base:
+            return None
+        R = p.parent()
+        S = R.fraction_field() if frac or divide else R
+        w = Vector(S(f(R(a), o)) for a in self._e)
+        w._ring = S
+        return w
+
     def __mul__(self, o):
         if _nf_base(self._base):
             import _sage_matrix
@@ -1491,6 +1521,9 @@ class FFVector:
             v = self._in_tower(o)
             if v is not None:
                 return v * o
+        v = self._poly_scaled(o, lambda a, c: a * c)
+        if v is not None:
+            return v
         if _vec_base(o) is not None:
             return _vector_op(self, o, "*")
         m = self._inexact_meet(o) or self._finite_meet(o)
@@ -1536,6 +1569,9 @@ class FFVector:
             v = self._in_tower(o)
             if v is not None:
                 return v * o
+        v = self._poly_scaled(o, lambda a, c: c * a)
+        if v is not None:
+            return v
         if _vec_base(o) is not None:
             return _vector_op(o, self, "*")
         m = self._inexact_meet(o) or self._finite_meet(o)
@@ -1568,6 +1604,9 @@ class FFVector:
             import _sage_matrix
             if _sage_matrix._poly_scalar(o):
                 return _sage_matrix.Vector.__truediv__(self, o)
+        v = self._poly_scaled(o, lambda a, c: a / c, True)
+        if v is not None:
+            return v
         if isinstance(o, (FFMatrix, Matrix)):
             # (by a matrix: X with X*M = v, as Sage)
             return _matrix_divide(self, o)

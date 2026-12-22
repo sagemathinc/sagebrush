@@ -111,8 +111,10 @@ def _poly_base(B):
     poly = _sys.modules.get("_sage_poly")
     nfp = _sys.modules.get("_sage_nfpoly")
     frac = _sys.modules.get("_sage_frac")
+    ff = _sys.modules.get("_sage_ff")
     return ((poly is not None and isinstance(B, poly.PolynomialRing_)) or
             (nfp is not None and isinstance(B, nfp.PolynomialRing_nf_)) or
+            (ff is not None and isinstance(B, ff.PolynomialRing_ff_)) or
             (frac is not None and isinstance(B, frac._FractionField)))
 
 
@@ -184,6 +186,13 @@ def _scalar_field(o):
     if nf is not None and (isinstance(o, nf.NumberFieldElement) or nf._is_tower_element(o)):
         return o._K if isinstance(o, nf.NumberFieldElement) else o.parent()
     return _inexact_parent(o)
+
+
+def _vector_operand(a, b, op, reverse=False):
+    # (a list or tuple is not a vector, as Sage: no sum, difference or dot product)
+    o = a if reverse else b
+    if isinstance(o, (list, tuple)) and not isinstance(o, Vector):
+        raise TypeError("unsupported operand parent(s) for %s: '%s' and '%s'" % (op, _sa().parent(a), _sa().parent(b)))
 
 
 class Vector(list):
@@ -281,6 +290,10 @@ class Vector(list):
             return NotImplemented
         if _is_ffvector(other):
             return _ffmat()._vector_op(self, other, "+")
+        if type(other) is int and other == 0:
+            # (the integer 0 is the zero vector, as Sage: sum() of vectors)
+            return self + self * 0
+        _vector_operand(self, other, "+")
         if len(other) != len(self):
             _different_degrees(self, other, "+")
         return _over_qq(Vector(_norm(a + b) for a, b in zip(self, other)), self, other)
@@ -290,6 +303,9 @@ class Vector(list):
             return NotImplemented
         if _is_ffvector(other):
             return _ffmat()._vector_op(self, other, "-")
+        if type(other) is int and other == 0:
+            return self + self * 0
+        _vector_operand(self, other, "-")
         if len(other) != len(self):
             _different_degrees(self, other, "-")
         return _over_qq(self + (-Vector(other)), self, other)
@@ -335,6 +351,7 @@ class Vector(list):
             return w
         if isinstance(other, (list, tuple)):
             # the dot product
+            _vector_operand(self, other, "*")
             if len(other) != len(self):
                 _different_degrees(self, other, "*")
             return _qq_scalar(_norm(sum(a * b for a, b in zip(self, other))), self, other)
@@ -347,9 +364,22 @@ class Vector(list):
             return w
         return _over_qq(w, self, other)
 
+    def __radd__(self, other):
+        if type(other) is int and other == 0:
+            return self + other
+        _vector_operand(other, self, "+", True)
+        return NotImplemented
+
+    def __rsub__(self, other):
+        if type(other) is int and other == 0:
+            return -self
+        _vector_operand(other, self, "-", True)
+        return NotImplemented
+
     def __rmul__(self, other):
         if _poly_scalar(other):
             return self * other
+        _vector_operand(other, self, "*", True)
         L = self._scalar_lift(other)
         if L is not None:
             return other * L
@@ -3928,6 +3958,11 @@ class _AmbientOther:
     def __repr__(self):
         if repr(self._R) == "Symbolic Ring":
             return "Vector space of dimension %d over Symbolic Ring" % self._n
+        if _poly_base(self._R) and not self._R.is_field():
+            # (a polynomial ring: a free module, as Sage, over a principal
+            # ideal domain when its coefficients are a field)
+            kind = "principal ideal domain" if self._R.base_ring().is_field() else "integral domain"
+            return "Ambient free module of rank %d over the %s %r" % (self._n, kind, self._R)
         return "Vector space of dimension %d over %r" % (self._n, self._R)
 
     def base_ring(self):
@@ -4204,6 +4239,15 @@ def vector(*args):
         # a vector of power series (the D_p-valued p-adic L-series): the
         # entries in the ring, the ring kept through arithmetic
         return SeriesVector(ring, entries)
+    if ring is not None and _poly_base(ring):
+        # (over a polynomial ring or its fraction field: the entries in it,
+        # the ring kept)
+        v = Vector(ring(x) for x in entries)
+        if any(x.parent() != ring for x in v):
+            # (ZZ['s'](1/2) is over QQ: not an entry of a vector over ZZ['s'])
+            raise TypeError("entries are not in %r" % (ring,))
+        v._ring = ring
+        return v
     if any(isinstance(x, str) or x is None for x in entries):
         if ring is sa.QQ or ring is sa.ZZ:
             # (converted as QQ(s) and ZZ(s) do, None as 0, else Sage's

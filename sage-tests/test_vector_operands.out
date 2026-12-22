@@ -1,0 +1,127 @@
+v/gx  =>  (1/x, 2/x)
+v*(1/(gx+1))  =>  (1/(x + 1), 2/(x + 1))
+(1/(gx+1))*v  =>  (1/(x + 1), 2/(x + 1))
+1/(gx+1)+v  =>  TypeError
+v+1/(gx+1)  =>  TypeError
+v-1/(gx+1)  =>  TypeError
+1/(gx+1)-v  =>  TypeError
+(gx/gx)==vector([1])  =>  False
+(gx/gx)==vector(GF(5),[1])  =>  False
+v/(gx+1)  =>  (1/(x + 1), 2/(x + 1))
+v*gx  =>  (x, 2*x)
+gx*v  =>  (x, 2*x)
+v/(1/gx)  =>  (x, 2*x)
+w*[1,2]  =>  TypeError
+w*(1,2)  =>  TypeError
+w+[1,2]  =>  TypeError
+[1,2]+w  =>  TypeError
+u*[1,2]  =>  TypeError
+[1,2]*u  =>  TypeError
+v*[1,2]  =>  TypeError
+w+1/(t+1)  =>  TypeError
+u/(t+1)  =>  (1/(x + 1), 2/(x + 1))
+w*[1,2,3]  =>  TypeError
+w*[]  =>  TypeError
+qb+v  =>  TypeError
+v+qb  =>  TypeError
+qb==vector(GF(5),[0,1])  =>  False
+gx*v  =>  (x, 2*x)
+v*gx  =>  (x, 2*x)
+v/gx  =>  (1/x, 2/x)
+(gx^2+1)*v  =>  (x^2 + 1, 2*x^2 + 2)
+v*(gx/(gx+1))  =>  (x/(x + 1), 2*x/(x + 1))
+(gx/(gx+1))*v  =>  (x/(x + 1), 2*x/(x + 1))
+(v/gx).parent()  =>  Vector space of dimension 2 over Fraction Field of Univariate Polynomial Ring in x over Finite Field of size 5
+(v*gx).parent()  =>  Ambient free module of rank 2 over the principal ideal domain Univariate Polynomial Ring in x over Finite Field of size 5
+(gx*v).parent()  =>  Ambient free module of rank 2 over the principal ideal domain Univariate Polynomial Ring in x over Finite Field of size 5
+v4*y  =>  (g*y, y)
+v4/y  =>  (g/y, 1/y)
+y*v4  =>  (g*y, y)
+v4*(1/(y+g))  =>  (g/(y + g), 1/(y + g))
+(1/(y+g))+v4  =>  TypeError
+v6*z6  =>  (z, 5*z)
+z6*v6  =>  (z, 5*z)
+w-[1,2]  =>  TypeError
+(1,2)+w  =>  TypeError
+w+(1,2)  =>  TypeError
+sum([w,w])  =>  (2, 4)
+w+w  =>  (2, 4)
+(1,2)*u  =>  TypeError
+u*(1,2)  =>  TypeError
+u-(1,2)  =>  TypeError
+t*w  =>  (x, 2*x)
+[1,2]*(t/(t+1))  =>  TypeError
+(gx/(gx+1))*[1,2]  =>  TypeError
+(gx/(gx+1))+(1,2)  =>  TypeError
+(1/(gx+1))*w  =>  (1/(x + 1), 2/(x + 1))
+v/GF(7)["x"].gen()  =>  TypeError
+vector(GF(5),[])*gx  =>  ()
+vector(GF(5),[])/gx  =>  ()
+sum([w,w])  =>  (2, 4)
+sum([u,u])  =>  (2, 4)
+sum([v,v])  =>  (2, 4)
+sum([s,s])  =>  (2, 4)
+sum([vK,vK])  =>  (2*a, 2)
+sum([vR,vR])  =>  (2.00000000000000, 4.00000000000000)
+0+w  =>  (1, 2)
+w+0  =>  (1, 2)
+0-w  =>  (-1, -2)
+w-0  =>  (1, 2)
+0+v  =>  (1, 2)
+v-0  =>  (1, 2)
+0-v  =>  (4, 3)
+(0+u).parent()  =>  Ambient free module of rank 2 over the principal ideal domain Integer Ring
+(w+0).parent()  =>  Vector space of dimension 2 over Rational Field
+(0+v).parent()  =>  Vector space of dimension 2 over Finite Field of size 5
+(0-vK).parent()  =>  Vector space of dimension 2 over Number Field in a with defining polynomial x^2 + 5
+0+vK  =>  (a, 1)
+sum([w,w]).parent()  =>  Vector space of dimension 2 over Rational Field
+sum([u,w])  =>  (2, 4)
+(v*gx).parent()  =>  Ambient free module of rank 2 over the principal ideal domain Univariate Polynomial Ring in x over Finite Field of size 5
+(gx*v).parent()  =>  Ambient free module of rank 2 over the principal ideal domain Univariate Polynomial Ring in x over Finite Field of size 5
+(v/gx).parent()  =>  Vector space of dimension 2 over Fraction Field of Univariate Polynomial Ring in x over Finite Field of size 5
+(v*(1/gx)).parent()  =>  Vector space of dimension 2 over Fraction Field of Univariate Polynomial Ring in x over Finite Field of size 5
+(w*t).parent()  =>  Ambient free module of rank 2 over the principal ideal domain Univariate Polynomial Ring in x over Rational Field
+(t*w).parent()  =>  Ambient free module of rank 2 over the principal ideal domain Univariate Polynomial Ring in x over Rational Field
+(u*s).parent()  =>  Ambient free module of rank 2 over the integral domain Univariate Polynomial Ring in x over Integer Ring
+(u*t).parent()  =>  Ambient free module of rank 2 over the principal ideal domain Univariate Polynomial Ring in x over Rational Field
+(w*s).parent()  =>  Ambient free module of rank 2 over the principal ideal domain Univariate Polynomial Ring in x over Rational Field
+(v4*y).parent()  =>  Ambient free module of rank 2 over the principal ideal domain Univariate Polynomial Ring in y over Finite Field in g of size 2^2
+(v4/y).parent()  =>  Vector space of dimension 2 over Fraction Field of Univariate Polynomial Ring in y over Finite Field in g of size 2^2
+v*gx + v*gx  =>  (2*x, 4*x)
+v*gx - v  =>  (x + 4, 2*x + 3)
+(v*gx)*gx  =>  (x^2, 2*x^2)
+(v*gx)/gx  =>  (1, 2)
+(v/gx)*gx  =>  (1, 2)
+(v*gx)[0].parent()  =>  Univariate Polynomial Ring in x over Finite Field of size 5
+(v/gx)[1].parent()  =>  Fraction Field of Univariate Polynomial Ring in x over Finite Field of size 5
+(v*gx) == vector(GF(5)["x"], [gx, 2*gx])  =>  True
+(v*gx).base_ring()  =>  Univariate Polynomial Ring in x over Finite Field of size 5
+(v/gx).base_ring()  =>  Fraction Field of Univariate Polynomial Ring in x over Finite Field of size 5
+(v*gx).list()  =>  [x, 2*x]
+2*(v*gx)  =>  (2*x, 4*x)
+(v*gx)*v  =>  0
+vector(R, [gx, 1]).parent()  =>  Ambient free module of rank 2 over the principal ideal domain Univariate Polynomial Ring in x over Finite Field of size 5
+vector(F, [1/gx, 1]).parent()  =>  Vector space of dimension 2 over Fraction Field of Univariate Polynomial Ring in x over Finite Field of size 5
+vector(S, [1, 2]).parent()  =>  Ambient free module of rank 2 over the principal ideal domain Univariate Polynomial Ring in t over Rational Field
+vector(S, [t, 1/2])  =>  (t, 1/2)
+vector(Z, [s, 1/2])  =>  TypeError
+vector(Z, [s, 2]).parent()  =>  Ambient free module of rank 2 over the integral domain Univariate Polynomial Ring in s over Integer Ring
+vector(S.fraction_field(), [1/t, 2])  =>  (1/t, 2)
+vector(R, [gx, 1]) / gx  =>  (1, 1/x)
+vector(S, [t, 1]) * t  =>  TypeError
+vector(S, [t, 1]) + vector(QQ, [1, 2])  =>  (t + 1, 3)
+vector(S, [1, 2])[0].parent()  =>  Univariate Polynomial Ring in t over Rational Field
+vector(R, [gx, 1]).base_ring()  =>  Univariate Polynomial Ring in x over Finite Field of size 5
+vector(S, [t, 1]).list()  =>  [t, 1]
+vector(GF(5),[1,2])+0  =>  (1, 2)
+(vector(GF(5),[1,2])+0).parent()  =>  Vector space of dimension 2 over Finite Field of size 5
+vector(ZZ,[0,0]) == ZZ["x"](0)  =>  False
+ZZ["x"](0) == vector(ZZ,[0,0])  =>  False
+vector(GF(5),[0,0]) == GF(5)["x"](0)  =>  False
+GF(5)["x"](0) == vector(GF(5),[0,0])  =>  False
+vector(QQ,[0,0]) == QQ["x"](0)/QQ["x"](1)  =>  False
+vector(GF(5),[0,0]) == GF(5)["x"](0)/GF(5)["x"].gen()  =>  False
+vector(QQ,[0,0]) == 0  =>  True
+vector(GF(5),[0,0]) == 0  =>  True
+vector(QQ,[1,0]) == QQ["x"](1)  =>  False
