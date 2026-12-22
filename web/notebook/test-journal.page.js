@@ -128,6 +128,30 @@ async function saves() {
   hdb.close();
 }
 
+// (heldFor: a writer's save made by a caller holding the workspace's lock (the workspace's own verbs, inside lockedFor), with
+// another tab's exclusive request (Empty Trash) waiting behind it: its T1 and T2 written without asking for the lock again,
+// which would wait behind that request; without heldFor, the same save waits until the hold ends)
+async function heldForSave() {
+  const { w, hdb } = await active();
+  const { id, st } = await loadNew(w, hdb, [["a", "1"]]);
+  const LOCK = "sagebrush-workspace", race = (p, ms) => Promise.race([p, new Promise((r) => setTimeout(() => r("timeout"), ms))]);
+  let rec = await rawGet(w.main, "notebooks", id), held, plain;
+  await navigator.locks.request(LOCK, { mode: "shared" }, async () => {
+    void navigator.locks.request(LOCK, { mode: "exclusive" }, () => {});
+    await sleep(20);
+    held = await race(W.heldFor([st, st.patches], () => st.save({ ...rec, cells: [{ id: "a", code: "held" }], baseRev: rec.rev }, { lockHeld: true })), 5000);
+    rec = await rawGet(w.main, "notebooks", id);
+    plain = race(st.save({ ...rec, cells: [{ id: "a", code: "after" }], baseRev: rec.rev }), 300);
+    plain = await plain;
+  });
+  const p = await persisted(w, hdb, id);
+  check(!!held?.saved && rec.cells[0].code === "held" && rec.j === 2, "heldFor: a save inside the caller's hold of the workspace lock, an exclusive request waiting: T1 and T2 written, j 2: " + J({ held: held === "timeout" ? held : !!held?.saved, j: rec.j }));
+  check(plain === "timeout", "…without heldFor the same save waits for the lock (behind the exclusive request) while the hold lasts");
+  await st.settle();
+  check(p.jOk && p.hashOk && (await histRows(hdb, id)).length >= 2, "…the history and the record consistent afterwards: " + J({ j: p.rec.j, versions: (await histRows(hdb, id)).length }));
+  await close(st, w);
+  hdb.close();
+}
 async function replayModel() {
   // design r4 §3.1's replay, pure: the traces of §5
   const it = (j, srev, value) => ({ j, srev, value });
@@ -2434,7 +2458,7 @@ async function idlessWithHistoryLeft() {
   await close(w);
   hdb.close();
 }
-const CASES = [syncEmptyTrash, syncReleaseOrder, syncSharedDebt, idlessGetsIdsBeforeHistory, idlessConflictNormalizedAgain, idlessWithHistoryLeft, unknownSlotIsForeign, otherTagNoProof, catchUpMarkedKeepsProof, markedAtProofRead, recordWinsOverOwnOrphans, plainNeverWrites, keptT1Base, arrivingSays, unackedCount, workspaceMade, inactive, saves, replayModel, tracesNormal, tracesPaused, crashPoints, atCapacity, noIntentProducers, catchUpInterleaved, pruneAndConcurrency, oldCodeWrite, budgetsAndDrop, backlogFull, fencedWrites, dropRefused, oneWriter, takeoverRace, killedHolder, noWebLocks, lockOrderings, takeoverRefusesTheViewersState, controls, kindLaw, pageStartHistory, viewerHistoryWrites, takeoverFails, takeoverFailsInRecovery, releaseWaitsForLoad, lifetimeP1P2, clearCheckedAtItsTurn, reloadFails, fallbackSaves, coalescedVersions, markRule, markTable, lifetimeWithMarks, clearAgainstTheProof, reloadDuringClear, syncStart, syncStartAtomic, syncDebt, syncPausedRemote, syncRotation, syncIdentity, syncGrantDuringLoad, syncWireRows, switchReopenFails, switchReopenOk, switchReopenNoStore, switchReloadState, switchActivationFails, switchReplayOwns, switchReloadQueued,
+const CASES = [syncEmptyTrash, syncReleaseOrder, syncSharedDebt, idlessGetsIdsBeforeHistory, idlessConflictNormalizedAgain, idlessWithHistoryLeft, unknownSlotIsForeign, otherTagNoProof, catchUpMarkedKeepsProof, markedAtProofRead, recordWinsOverOwnOrphans, plainNeverWrites, keptT1Base, arrivingSays, unackedCount, workspaceMade, inactive, saves, heldForSave, replayModel, tracesNormal, tracesPaused, crashPoints, atCapacity, noIntentProducers, catchUpInterleaved, pruneAndConcurrency, oldCodeWrite, budgetsAndDrop, backlogFull, fencedWrites, dropRefused, oneWriter, takeoverRace, killedHolder, noWebLocks, lockOrderings, takeoverRefusesTheViewersState, controls, kindLaw, pageStartHistory, viewerHistoryWrites, takeoverFails, takeoverFailsInRecovery, releaseWaitsForLoad, lifetimeP1P2, clearCheckedAtItsTurn, reloadFails, fallbackSaves, coalescedVersions, markRule, markTable, lifetimeWithMarks, clearAgainstTheProof, reloadDuringClear, syncStart, syncStartAtomic, syncDebt, syncPausedRemote, syncRotation, syncIdentity, syncGrantDuringLoad, syncWireRows, switchReopenFails, switchReopenOk, switchReopenNoStore, switchReloadState, switchActivationFails, switchReplayOwns, switchReloadQueued,
   // (last: its pull's page writes a cursor row, which the early cases' recount of every row doesn't measure)
   arrivingStarted, startTooLarge, bundleSynced];
 export async function run() {

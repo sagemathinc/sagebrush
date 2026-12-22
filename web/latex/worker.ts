@@ -7,8 +7,8 @@
 //   pos: per group, the source offset where it begins (-1: none known), for keeping source and preview in sync.
 // KaTeX's renderToString and layout tree come from the site's shared sagebrush-math.js, imported once (no copy of KaTeX here).
 import "./engine/shim.mjs";
-import { Engine, withChunks, installPythontex, once, declaresBeamer, declaresExam, declaresBoxes, declaresFigures } from "./engine/pipeline.mjs";
-import { setKatex, installBeamer, installExam, installBoxes, installFigures } from "./engine/render.mjs";
+import { Engine, withChunks, installPythontex, once, declaresBeamer, declaresExam, declaresBoxes, declaresFigures, declaresGeometry } from "./engine/pipeline.mjs";
+import { setKatex, installBeamer, installExam, installBoxes, installFigures, installGeometry } from "./engine/render.mjs";
 import { previewResult } from "./preview-result";
 import { WRAPPER_VERSION } from "./engine/sagetex.mjs";
 import { engineInputs, inputsVersion, renderInputs, type Known } from "./inputs";
@@ -27,6 +27,9 @@ const loadBoxes = once(() => import(/* @vite-ignore */ new URL("sagebrush-latex-
 // (TikZ's drawing, engine/figures.mjs: a chunk of its own too, fetched with KaTeX's when the text has a tikzpicture, else
 //  when a render first meets one (needFigures); a failed fetch stays failed until a reload)
 const loadFigures = once(() => import(/* @vite-ignore */ new URL("sagebrush-latex-figures.js", self.location.href).href).then(installFigures));
+// (geometry's options, engine/geometry.mjs: a chunk of its own, fetched with KaTeX's when the text loads geometry, else
+//  when a render says so (needGeometry))
+const loadGeometry = once(() => import(/* @vite-ignore */ new URL("sagebrush-latex-geometry.js", self.location.href).href).then(installGeometry));
 // (PythonTeX's results pass, engine/pythontex.mjs: a chunk of its own too, fetched only when a document has a PythonTeX
 //  result to read back (the update's needPy); then the same text rendered again, not expanded again)
 // (a .bib's reading, bib.ts: a chunk of its own too, fetched when a document has a .bib read (and no .bbl): inputs.ts
@@ -46,7 +49,7 @@ self.onmessage = async (e: MessageEvent) => {
     // (a document that declares beamer, exam or boxes: its chunk fetched with KaTeX's, before the first render, so that render is the
     //  only one; a failed fetch is withChunks' below, the notice)
     const t0 = String(m.text ?? "");
-    await Promise.all([ready, declaresBeamer(t0) && loadBeamer().catch(() => {}), declaresExam(t0) && loadExam().catch(() => {}), declaresBoxes(t0) && loadBoxes().catch(() => {}), declaresFigures(t0) && loadFigures().catch(() => {})]);
+    await Promise.all([ready, declaresBeamer(t0) && loadBeamer().catch(() => {}), declaresExam(t0) && loadExam().catch(() => {}), declaresBoxes(t0) && loadBoxes().catch(() => {}), declaresFigures(t0) && loadFigures().catch(() => {}), declaresGeometry(t0) && loadGeometry().catch(() => {})]);
     // (saved results only of this wrapper: sagetex.mjs's WRAPPER_VERSION is part of every item's key too)
     const sage = m.sage && m.sage.wrapper === WRAPPER_VERSION && Array.isArray(m.sage.saved) ? { saved: m.sage.saved.slice(0, 1000) } : undefined;
     // (run: the page can run the code (its Run button), so a code item not run yet says how: sagetex.mjs RUN_HINT)
@@ -66,7 +69,7 @@ self.onmessage = async (e: MessageEvent) => {
     } else r = eng.update(text, { cold: !!m.cold });
     // (beamer's, PythonTeX's, exam's, boxes' and the figures' chunks, as the result needs them, in pipeline.mjs's order; the same text
     //  rendered again after each. A late boxes import adds definitions and refreshes expansion once.)
-    r = await withChunks(r, { beamer: loadBeamer, exam: loadExam, boxes: loadBoxes, pythontex: loadPythontex, figures: loadFigures }, () => eng.update(text, opts));
+    r = await withChunks(r, { beamer: loadBeamer, exam: loadExam, boxes: loadBoxes, pythontex: loadPythontex, figures: loadFigures, geometry: loadGeometry }, () => eng.update(text, opts));
     // (the problems made exact with the names; the first time they are needed, the reply doesn't wait for their chunk: it
     //  goes now with the problems as far as known (unclassified), and a check-only reply for the same request follows
     //  once the chunk came, which the editor takes if the source is still the same)

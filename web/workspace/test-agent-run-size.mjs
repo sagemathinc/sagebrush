@@ -176,9 +176,17 @@ const LATEX_FIRST_USE = ["sagebrush-agent-run.js", "sagebrush-latex.js", "sagebr
 // (182,191 / 66,658: Dec 20 2026, #19488 (the document's page, engine/page.mjs in the main LaTeX group; #19960 moves
 //  geometry's reader to a lazy chunk): 182,127 / 66,594 measured by CI on the shipped build of its merge with master
 //  at 2d14524e, + 64)
-// (182,329 / 66,714: Dec 21 2026, the boxes chunk's wiring on top of #19488's page: 182,265 / 66,650 measured on the
-//  shipped build at the merge with the exam branch (Node zlib level 9; CI's row to confirm), + 64)
-const AGG_RAW = 182329, AGG_GZIP = 66714;
+// (182,705 / 66,805: Dec 20 2026, #19573 (a package file beside the .tex that stops the preview: said in latex_check, the
+//  localpkg warning and its \usepackage line, in the tools chunk) merged with master after #19488: 182,641 / 66,741
+//  measured by CI on the shipped build at 9836a7cb (checks job 156371392398), + 64)
+// (184,965 / 67,640: Dec 21 2026, #19470 (latex_build's page count: pages.ts's measurePage and pageSlices, and the
+//  page's measuring frame, in the tools chunk) merged with master after #19573: 184,901 / 67,576 measured by CI on the
+//  shipped build at b509f0b2 (checks job 156870596134), + 64)
+// (185,035 / 67,672: Dec 22 2026, #22072's permitted-image placement hook: 184,971 / 67,608 measured by CI on the
+//  shipped build at head b25abffd (checks job 157429534797, core 93c07bda3d4c), + 64 each)
+// (185,173 / 67,723: Dec 22 2026, the boxes chunk's wiring and warnings: 185,109 / 67,659 measured on the shipped
+//  build (Node zlib level 9; CI's row to confirm), + 64 each)
+const AGG_RAW = 185173, AGG_GZIP = 67723;
 // (the reviewed inputs, relative to web/: the entry and what it imports)
 // (the review page's run line: a finished run's note in its branch, canon-doc.ts's canonical bytes and blob id, and branch-wake.ts's
 //  wake, which needs sha256-hex.ts for the branch store's name)
