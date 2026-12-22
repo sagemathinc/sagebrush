@@ -52,7 +52,7 @@ def _flag(args, name, default, call):
 
 
 def _invoke(target, args, extra=(), shown=None, written=()):
-    return Callback.call(target, [*args, *extra], shown, written)
+    return Callback.call(target, [*args, *extra], shown, written=written)
 
 
 def _framed(call, name, steps):
