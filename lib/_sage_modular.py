@@ -315,6 +315,13 @@ def _space_base_ring(m):
     return CyclotomicField(m)
 
 
+def _is_finite_field(R):
+    try:
+        return bool(R.is_field() and R.is_finite())
+    except (AttributeError, NotImplementedError):
+        return False
+
+
 def _check_base_ring(base_ring, chi):
     """Only the default coefficient field is supported: refuse any other
     base ring rather than compute over QQ and ignore it."""
@@ -2699,6 +2706,8 @@ class _QSpace:
 
     def _check_trivial(self):
         A = self._amb()
+        if A._F is not None:
+            raise NotImplementedError("modular forms over %r: only dimensions and bounds" % (A._F,))
         if A._gamma1:
             raise NotImplementedError("bases of modular forms for Gamma1")
         if A._chi is not None and not A._chi.is_trivial():
@@ -3111,7 +3120,18 @@ class ModularForms(_QSpace):
         2
         sage: ModularForms(11, 2)
         Modular Forms space of dimension 2 for Congruence Subgroup Gamma0(11) of weight 2 over Rational Field
+
+    Over a finite field, dimensions and bounds only::
+
+        sage: ModularForms(11, 2, base_ring=GF(5))
+        Modular Forms space of dimension 2 for Congruence Subgroup Gamma0(11) of weight 2 over Finite Field of size 5
+        sage: ModularForms(11, 2, base_ring=GF(5)).basis()  # sagebrush only
+        Traceback (most recent call last):
+        ...
+        NotImplementedError: modular forms over Finite Field of size 5: only dimensions and bounds
     """
+
+    _F = None  # a finite coefficient field, else the character's
 
     def __init__(self, group=1, weight=2, base_ring=None):
         from sage_all import ZZ
@@ -3122,7 +3142,10 @@ class ModularForms(_QSpace):
             raise NotImplementedError("weight must be at least 1")
         if self._chi is not None and self._chi.order() == 1:
             self._chi = None
-        _check_base_ring(base_ring, self._chi)
+        if base_ring is not None and self._chi is None and _is_finite_field(base_ring):
+            self._F = base_ring
+        else:
+            _check_base_ring(base_ring, self._chi)
         self._d = None
 
     def _dims(self):
@@ -3260,6 +3283,8 @@ class ModularForms(_QSpace):
     def _check_new(self):
         if self._gamma1:
             raise NotImplementedError("newforms and new subspaces for Gamma1")
+        if self._F is not None:
+            raise NotImplementedError("newforms and new subspaces over %r" % (self._F,))
 
     def _new_eisenstein_dim(self):
         from _sage_modforms import _new_eisenstein_dim
@@ -3273,6 +3298,8 @@ class ModularForms(_QSpace):
             sage: ModularForms(37, 2).newforms('a')
             [q - 2*q^2 - 3*q^3 + 2*q^4 - 2*q^5 + O(q^6), q + q^3 - 2*q^4 + O(q^6)]
         """
+        if self._F is not None:
+            raise ValueError("Space cannot be defined over %r" % (self._F,))
         self._check_new()
         return Newforms(self._chi or self._N, self._k, names=names)
 
@@ -3295,7 +3322,7 @@ class ModularForms(_QSpace):
             sage: ModularForms(11, 2).base_ring() is QQ
             True
         """
-        return _character_ring(self._chi)
+        return self._F if self._F is not None else _character_ring(self._chi)
 
     def _key(self):
         # (the coefficient ring too: equal characters with values in different fields give distinct spaces)
@@ -3303,8 +3330,8 @@ class ModularForms(_QSpace):
 
     def _ambient_repr(self):
         if self._chi is None:
-            return "Modular Forms space of dimension %d for %s of weight %d over Rational Field" % (
-                self.dimension(), self.group(), self._k)
+            return "Modular Forms space of dimension %d for %s of weight %d over %s" % (
+                self.dimension(), self.group(), self._k, self.base_ring())
         vals = _char_part(self._chi)
         return "Modular Forms space of dimension %d, character [%s] and weight %d over %s" % (
             self.dimension(), ", ".join(vals), self._k, self.base_ring())
@@ -6359,6 +6386,8 @@ def Newforms(group, weight=2, base_ring=None, names=None):
         [1, a0, -2*a0 - 1]
     """
     if base_ring is not None and repr(base_ring) != "Rational Field":
+        if _is_finite_field(base_ring):
+            raise ValueError("Space cannot be defined over %r" % (base_ring,))
         raise NotImplementedError("Newforms: base_ring %r is not supported" % (base_ring,))
     orbits = newform_orbits(group, weight, prec=20)
     from _sage_modforms import _newforms
