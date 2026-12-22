@@ -6,7 +6,7 @@
 //   bun host/test/test-release-e2e.mjs
 // ci: checks.1 order=70 runner=bun
 import { generateKeyPairSync, createHash } from "node:crypto";
-import { appendFileSync, copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, readlinkSync, rmSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
+import { appendFileSync, copyFileSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, readlinkSync, rmSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { buildHost } from "../build.ts";
 import { FORMAT, exeOf, linkVersion, layout, platformKey, readFailed, readNote, readPending, signManifest, switchTo, writePending } from "../src/release/upgrade.ts";
@@ -134,6 +134,22 @@ if (process.platform === "linux") {
     r = await exec(v1, ["install", "--no-start", "--dir", d, "--name", "held"]);
     ok(r.code !== 0 && /Nothing was changed/.test(r.out) && r.out.includes(f.split("/")[0]) && readFileSync(join(d, f), "utf8") === text && readdirSync(d).join() === f.split("/")[0] && !existsSync(unitPath("held", home)), `install into a folder with ${f}, that isn't a host's: refused, nothing in it changed`, r.out);
   }
+  // (a lock that's a number alone may be any program's: kept, also when the options are wrong)
+  for (const [i, extra] of [[1, []], [2, ["--site", "https://sage.test/a/path"]]]) {
+    const d = join(home, `held-lock${i}`), f = join(d, "state", "install.lock");
+    mkdirSync(join(d, "state"), { recursive: true }); writeFileSync(f, "9999999999"); utimesSync(f, new Date(Date.now() - 60_000), new Date(Date.now() - 60_000));
+    r = await exec(v1, ["install", "--no-start", "--dir", d, "--name", "held", ...extra]);
+    ok(r.code !== 0 && readFileSync(f, "utf8") === "9999999999" && readdirSync(d).join() === "state", `install into a folder whose install.lock is another program's${extra.length ? ", with a wrong --site" : ""}: refused, the lock kept`, r.out);
+  }
+  // (nor is anything read that isn't a plain file: a pipe would hold the command for good)
+  for (const f of ["versions/0.1.1/manifest.json", "versions/0.1.1/manifest.sig", "host-keys.json", "config.json", "state/install.lock", "state/relay-token"]) {
+    const d = join(home, `held-pipe-${f.replace(/\W/g, "-")}`);
+    mkdirSync(join(d, f, ".."), { recursive: true }); mkdirSync(join(d, "versions", "0.1.1"), { recursive: true });
+    copyFileSync(v1, exeOf(d, "0.1.1"));
+    ok((await exec("/usr/bin/mkfifo", [join(d, f)])).code === 0, "(a pipe made)");
+    r = await exec("/usr/bin/timeout", ["20", v1, "install", "--no-start", "--dir", d, "--name", "held"]);
+    ok(r.code === 1 && lstatSync(join(d, f)).isFIFO(), `install into a folder whose ${f} is a pipe: refused at once, not waited on`, { code: r.code, out: r.out });
+  }
   // (a link into another host's folder isn't this one's)
   const dirL = join(home, "held-link"), toI = join(dirI, "versions", "0.1.1", "sagebrush-host");
   mkdirSync(join(dirL, "bin"), { recursive: true }); symlinkSync(toI, join(dirL, "bin", "current"));
@@ -142,7 +158,7 @@ if (process.platform === "linux") {
   // (what an install that was killed left isn't in the way of the next)
   const dirQ = join(home, "quit");
   mkdirSync(join(dirQ, "versions", "0.1.1"), { recursive: true }); mkdirSync(join(dirQ, "state"));
-  copyFileSync(v1, exeOf(dirQ, "0.1.1")); writeFileSync(`${exeOf(dirQ, "0.1.1")}.part-0123abcd`, "half"); writeFileSync(join(dirQ, "state", "install.lock"), "999999999\n"); writeFileSync(join(dirQ, "config.json"), JSON.stringify({ v: 1, data: {} }));
+  copyFileSync(v1, exeOf(dirQ, "0.1.1")); writeFileSync(`${exeOf(dirQ, "0.1.1")}.part-0123abcd`, "half"); writeFileSync(join(dirQ, "state", "install.lock"), "sagebrush-host 999999999\n"); writeFileSync(join(dirQ, "config.json"), JSON.stringify({ v: 1, data: {} }));
   r = await exec(v1, ["install", "--no-start", "--dir", dirQ, "--name", "quit"]);
   ok(r.code === 0 && linkVersion(layout(dirQ).current) === "0.1.1", "install where an install before was killed half way: goes on", r.out);
   // (a lock that can't be one: said at once, never waited on or spun on)
@@ -187,11 +203,11 @@ if (process.platform === "linux") {
   const dirP = join(home, "atonce");
   const three = await Promise.all([1, 2, 3].map(() => exec(v1, ["install", "--no-start", "--dir", dirP, "--name", "atonce"], { PATH: `${stubs}:${process.env.PATH}` })));
   ok(three.every((x) => x.code === 0) && linkVersion(layout(dirP).current) === "0.1.1" && readdirSync(join(dirP, "versions", "0.1.1")).join() === "sagebrush-host" && !existsSync(join(dirP, "state", "install.lock")), "three installs at once on a new folder: each works, one after the other", three.map((x) => x.out));
-  mkdirSync(join(dirP, "state"), { recursive: true }); writeFileSync(join(dirP, "state", "install.lock"), "4194305\n");
+  mkdirSync(join(dirP, "state"), { recursive: true }); writeFileSync(join(dirP, "state", "install.lock"), "sagebrush-host 4194305\n");
   r = await exec(v1, ["uninstall", "--dir", dirP], { PATH: `${stubs}:${process.env.PATH}` });
   ok(r.code === 0 && !existsSync(join(dirP, "state", "install.lock")), "a lock left by one that was killed doesn't hold the next", r.out);
   // (one that's still running does: nothing is made meanwhile)
-  writeFileSync(join(dirP, "state", "install.lock"), `${process.pid}\n`);
+  writeFileSync(join(dirP, "state", "install.lock"), `sagebrush-host ${process.pid}\n`);
   const held = exec(v1, ["install", "--no-start", "--dir", dirP, "--name", "atonce"], { PATH: `${stubs}:${process.env.PATH}` });
   await sleep(2000);
   const early = existsSync(unitPath("atonce", home));

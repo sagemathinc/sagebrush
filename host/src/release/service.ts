@@ -34,7 +34,7 @@ import { readState, writeFileAtomic, writeState, type StateFormat } from "../sta
 import { SERVICE_ENV } from "./admin.ts";
 import { awayFrom, command, inContainer, lines, lingerText, lingering, linkText, noBusText, noUserBus, shellWord, userName } from "./advice.ts";
 import { adminCall, beforeBoot, oldHost, plain, type HostStatus } from "./ask.ts";
-import { folderProblem, LOCK_TEXT, isHostFolder, ownEntries } from "./own.ts";
+import { folderProblem, isHostFolder, LOCK_TEXT, lockText, ownEntries } from "./own.ts";
 import { compareVersions, defaultDir, exeOf, isInstalled, layout, linkVersion, switchTo, writePending } from "./upgrade.ts";
 import { VERSION } from "./version.ts";
 
@@ -278,7 +278,7 @@ async function locked<T>(dir: string, f: () => Promise<T>, waitMs = 30_000): Pro
     if (Date.now() > until) bad(`another install or uninstall is running on ${dir}${Number.isNaN(pid) ? "" : ` (process ${pid})`}: nothing was changed. If it's waiting for running turns to end, this stops them:${lines(command(dir, "upgrade", "--now"))}\nIf none is running, delete ${file}`);
     // (each time: the one that had the lock may have removed a folder it made)
     mkdirSync(state, { recursive: true, mode: 0o700 });
-    try { writeFileSync(file, `${process.pid}\n`, { flag: "wx", mode: 0o600 }); break; } catch (e: any) {
+    try { writeFileSync(file, lockText(process.pid), { flag: "wx", mode: 0o600 }); break; } catch (e: any) {
       if (e?.code === "ENOENT") { await sleep(20); continue; }
       // (made, but not written: a full disk)
       if (e?.code !== "EEXIST") { rmSync(file, { force: true }); throw new Error(`can't change anything in ${dir}: ${e?.message ?? e}`); }
@@ -288,8 +288,9 @@ async function locked<T>(dir: string, f: () => Promise<T>, waitMs = 30_000): Pro
     try {
       if (!lstatSync(file).isFile()) bad("it isn't a file: something else put it there");
       const text = readFileSync(file, "utf8");
-      if (!LOCK_TEXT.test(text)) bad("sagebrush-host didn't write it");
-      pid = Number(text.trim() || NaN);
+      const m = LOCK_TEXT.exec(text);
+      if (!m) bad("sagebrush-host didn't write it");
+      pid = Number(m?.[1] ?? NaN);
       over = Number.isSafeInteger(pid) ? !alive(pid) || beforeBoot(file) : statSync(file).mtimeMs < Date.now() - 10_000;
     } catch (e: any) {
       // (gone between the two: try again)
@@ -299,7 +300,7 @@ async function locked<T>(dir: string, f: () => Promise<T>, waitMs = 30_000): Pro
     if (over) {
       // (moved aside first: of two that find it left over, one takes it)
       const aside = `${file}.tmp-${randomBytes(4).toString("hex")}`;
-      try { renameSync(file, aside); if (Number(readFileSync(aside, "utf8").trim() || NaN) !== pid && !Number.isNaN(pid)) renameSync(aside, file); else unlinkSync(aside); } catch {}
+      try { renameSync(file, aside); if (readFileSync(aside, "utf8") !== lockText(pid) && !Number.isNaN(pid)) renameSync(aside, file); else unlinkSync(aside); } catch {}
       await sleep(20);
       continue;
     }
@@ -308,7 +309,7 @@ async function locked<T>(dir: string, f: () => Promise<T>, waitMs = 30_000): Pro
   }
   try { return await f(); }
   finally {
-    try { if (readFileSync(file, "utf8").trim() === String(process.pid)) unlinkSync(file); } catch {}
+    try { if (readFileSync(file, "utf8") === lockText(process.pid)) unlinkSync(file); } catch {}
     for (const d of made) try { rmdirSync(d); } catch {}
   }
 }

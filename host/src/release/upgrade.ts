@@ -34,6 +34,8 @@ export const EXE = "sagebrush-host";
 /** No executable bigger than this is accepted. */
 export const MAX_BYTES = 400 << 20;
 export const MANIFEST_MAX = 64 << 10, SIG_MAX = 1 << 10;
+/** Whether `text` has a signature's form (kept as it came, with its newline). */
+export const isSignature = (text: string) => SIG_RE.test(text.trim());
 /** A manifest may claim to be valid at most this long (a bound on what one signing can promise). */
 export const MAX_VALIDITY_MS = 400 * 86_400_000;
 export const VERSION_RE = /^(\d{1,6})\.(\d{1,6})\.(\d{1,15})(?:-([A-Za-z0-9.]{1,30}))?$/;
