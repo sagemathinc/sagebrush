@@ -71,3 +71,11 @@ test("clock is the local time; cputime, verLessThan, version, beep and randperm'
     "beep off; s = beep; disp(s)", "try, randperm(1, 2), catch, disp('refused'), end",
   ], { TZ: "Asia/Tokyo" }), ["     1     6     0", "   1", "   1   1   0", "2023a", "off", "refused"]);
 });
+
+test("clock is the time in the system's zone, ten hours behind UTC in Etc/GMT+10 (issue #9986)", () => {
+  const hour = (t: number) => new Date(t - 10 * 3600e3).getUTCHours();
+  const before = hour(Date.now());
+  const got = Number(run(["c = clock; disp(c(4))"], { TZ: "Etc/GMT+10" })[0]);
+  // (the hour may turn while it runs)
+  assert.ok(got === before || got === hour(Date.now()), `clock gave hour ${got}, the zone's is ${before}`);
+});
