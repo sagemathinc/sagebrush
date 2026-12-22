@@ -31,7 +31,8 @@
 //     show       { on }                  show or hide the frame's panel (sign-in, Hide)
 //     event      { turn, draft }         one of a turn's events (the chat's Draft)
 //     steerable  { turn, on }            whether a steer can go into the turn now
-//     steerLost  { turn }                a steer that arrived after its turn ended (not delivered)
+//     steerLost  { turn }                a steer not delivered: it arrived after its turn ended, or the agent didn't take
+//                                        it (one message per such steer, after the turn's end when the turn was running)
 //     catalog    { codex: [{ slug, name, efforts, isDefault, defaultEffort }] }   Codex's models, from Codex itself
 //     call       { id, chat, actor, name, args }   a guest's tool call, only a granted tool, only during that chat's turn
 //     refused    { why }
@@ -213,9 +214,9 @@ const jsonSize = (v) => { try { return JSON.stringify(v).length; } catch { retur
 /** The rules for what the page sends (see the header). */
 const IN = {
   grant: (g) => keysAre(g, ["tools", "instructions"]) && str(g.instructions, 16384) && Array.isArray(g.tools) && g.tools.length <= 64 &&
-    g.tools.every((t) => keysAre(t, ["name", "description", "inputSchema"]) && TOOL_NAME.test(t.name) && str(t.description, 8192) && isObj(t.inputSchema) && jsonSize(t.inputSchema) <= 65536) &&
+    g.tools.every((t) => keysAre(t, ["name", "description", "inputSchema"]) && typeof t.name === "string" && TOOL_NAME.test(t.name) && str(t.description, 8192) && isObj(t.inputSchema) && jsonSize(t.inputSchema) <= 65536) &&
     new Set(g.tools.map((t) => t.name)).size === g.tools.length,
-  turn: (t) => keysAre(t, ["id", "chat", "agent", "model", "effort", "prompt"]) && int(t.id) && okChat(t.chat) && Object.hasOwn(AGENTS, t.agent) &&
+  turn: (t) => keysAre(t, ["id", "chat", "agent", "model", "effort", "prompt"]) && int(t.id) && okChat(t.chat) && typeof t.agent === "string" && Object.hasOwn(AGENTS, t.agent) &&
     (t.model === "" || okArg(t.model)) && (t.effort === "" || okArg(t.effort)) && str(t.prompt, 1 << 20) && t.prompt.length > 0,
   steer: (s) => keysAre(s, ["turn", "text"]) && int(s.turn) && str(s.text, 1 << 20) && s.text.length > 0,
   interrupt: (s) => keysAre(s, ["turn"]) && int(s.turn),
@@ -367,8 +368,12 @@ async function terminal(vm, cmd, env) {
 
 // ---- an agent made ready: installed (the pinned release, at first use) and signed in, once per frame
 const ready = new Map();
+// (the agent whose sign-in is in the terminal now, and how to show it again: one sign-in at a time, so a second agent's
+//  never replaces the first's terminal; the second waits, still checking whether it got signed in meanwhile)
+let signing = null;
 function ensureAgent(id) {
-  if (ready.has(id)) return ready.get(id);
+  // (a turn waiting on this agent's sign-in, again (Stop, then a retry): the sign-in is shown again)
+  if (ready.has(id)) { if (signing?.id === id) signing.ask(); return ready.get(id); }
   const agent = AGENTS[id];
   const p = (async () => {
     const vm = await bootLinux();
@@ -378,21 +383,22 @@ function ensureAgent(id) {
     mark(id);
     const ver = agent.versionOf(v.stdout);
     const signedIn = async () => (await vm.exec("bash", ["-c", agent.signedInTest]).catch(() => ({ exitCode: 1 }))).exitCode === 0;
-    if (!(await signedIn())) {
-      // (its own sign-in in the terminal, here on the Linux origin: the turn waits for it)
-      await terminal(vm, agent.terminal, agent.env);
-      show(true);
-      status(`${agent.product} ${ver} is running (Linux in ${T.boot} s). ${agent.signIn}`, null, `${agent.product}: sign in`);
-      xt.focus();
-      while (!(await signedIn())) await new Promise((r) => setTimeout(r, 2000));
-      await terminal(vm, "exec bash -l", {});
+    // (its own sign-in in the terminal, here on the Linux origin: the turn waits for it)
+    const ask = () => { show(true); status(`${agent.product} ${ver} is running (Linux in ${T.boot} s). ${agent.signIn}`, null, `${agent.product}: sign in`); xt.focus(); };
+    while (!(await signedIn())) {
+      if (!signing) { signing = { id, ask }; await terminal(vm, agent.terminal, agent.env); ask(); }
+      await new Promise((r) => setTimeout(r, 2000));
     }
-    status(`${agent.product} ${ver} is signed in and running (Linux in ${T.boot} s, ${agent.product} ready at ${T[id]} s). Chat in the Agents page; ${agent.firstAnswer}.`, null, `${agent.product} ${ver} · signed in`);
-    show(false);
+    // (the terminal back to a shell before another agent's sign-in may take it)
+    if (signing?.id === id) { await terminal(vm, "exec bash -l", {}); signing = null; }
+    if (!signing) {
+      status(`${agent.product} ${ver} is signed in and running (Linux in ${T.boot} s, ${agent.product} ready at ${T[id]} s). Chat in the Agents page; ${agent.firstAnswer}.`, null, `${agent.product} ${ver} · signed in`);
+      show(false);
+    }
     if (id === "codex") await codexCatalog(vm);
     return vm;
   })();
-  p.catch((e) => { ready.delete(id); failed(e); });
+  p.catch((e) => { ready.delete(id); if (signing?.id === id) signing = null; failed(e); });
   ready.set(id, p);
   return p;
 }
@@ -402,13 +408,18 @@ function ensureAgent(id) {
 function chatOf(id) { try { return (okChat(id) && JSON.parse(localStorage.getItem(`lf-chat-${id}`) ?? "{}")) || {}; } catch { return {}; } }
 function putChat(id, c) { try { if (okChat(id)) localStorage.setItem(`lf-chat-${id}`, JSON.stringify(c)); } catch {} }
 /** The chat's agent forgets: a new session (Claude) or thread (Codex) at its next turn; its processes here end. */
+// (each chat's clears so far: a process that was starting when its chat was cleared is never kept, as it may resume the
+//  session the clear dropped)
+const clears = new Map();
 function clearChat(id) {
+  clears.set(id, (clears.get(id) ?? 0) + 1);
   try { localStorage.removeItem(`lf-chat-${id}`); } catch {}
   dropProcs(id);
 }
 function dropProcs(id) {
   const me = procs.get(id);
-  if (me) { procs.delete(id); if (me.owner) me.stale = true; else { try { me.p.kill("SIGKILL"); } catch {} } }
+  // (one in a turn ends when its turn does: release finds the chat no longer has it)
+  if (me) { procs.delete(id); if (!me.owner) killClaude(me); }
   const cx = codexProcs.get(id);
   if (cx) { codexProcs.delete(id); if (cx.turn) cx.stale = true; else { cx.dead = true; try { cx.p.kill("SIGKILL"); } catch {} } }
 }
@@ -478,13 +489,15 @@ function newTurn(id, code, chat, agent) {
   const done = new Promise((r) => (finish = r));
   const emit = (draft) => post({ event: { turn: id, draft } });
   const t = {
-    id, agent, emit, calls: new Map(), ended: false, done,
+    // (lost: the steers the agent didn't take, each said lost once the turn has ended)
+    id, agent, emit, calls: new Map(), ended: false, done, lost: 0,
     end(outcome, message) {
       if (t.ended) return;
       t.ended = true;
       post({ steerable: { turn: id, on: false } });
       if (message && outcome === "error") emit({ type: "turn_error", code, message: String(message).slice(0, 2000) });
       emit({ type: "turn_finished", outcome });
+      for (; t.lost > 0; t.lost--) post({ steerLost: { turn: id } });
       if (turns.get(chat) === t) turns.delete(chat);
       handles.delete(id);
       finish();
@@ -538,34 +551,70 @@ function readLines(stream, onLine, onEnd) {
   })();
 }
 
-// Claude Code in print mode, stream-json both ways, one process per chat kept for its next messages (at most
-// CLAUDE_PROCS). A steer is one more user line into the running process. The turn ends when every line written in it has
-// had its result, or, after a result with a steer still unanswered, when nothing more comes for STEER_IDLE_MS.
-const procs = new Map();
+// Claude Code in print mode, stream-json both ways, one process per chat kept for its next messages. At most CLAUDE_PROCS
+// live at once, those starting included: an idle one is ended for a new one; when every one is in a turn, a new turn
+// waits for one to end. A steer is one more user line into the running process. The turn ends when every line written in
+// it has had its result, or, after a result with a steer still unanswered, when nothing more comes for STEER_IDLE_MS.
+const procs = new Map(); // chat -> its process, for its next turns
+const live = new Set(); // every process not yet ended (a cleared chat's one in its turn still counts)
+let starting = 0;
 const CLAUDE_PROCS = 2;
 const STEER_IDLE_MS = 15000;
-async function ensureClaude(vm, id, model, effort) {
-  const c = chatOf(id);
+let slotWaiters = [];
+/** A process ended or freed: the turns waiting for a place look again. */
+const wake = () => { const w = slotWaiters; slotWaiters = []; for (const r of w) r(); };
+function killClaude(me) { live.delete(me); try { me.p.kill("SIGKILL"); } catch {} wake(); }
+/** Its turn is over: kept for the chat's next turn, or ended if the chat no longer has it (cleared, or broken). */
+function release(me) {
+  me.owner = null;
+  clearTimeout(me.idle);
+  if (procs.get(me.chat) !== me) killClaude(me); else wake();
+}
+// (one start at a time per chat: a stopped turn's start that is still running never leaves a second process behind)
+const claudeStarts = new Map();
+function ensureClaude(vm, t, id, model, effort) {
+  const run = (claudeStarts.get(id) ?? Promise.resolve()).then(() => startClaude(vm, t, id, model, effort));
+  claudeStarts.set(id, run.catch(() => {}));
+  return run;
+}
+/** The chat's process, now owned by turn t; null if t ended first. */
+async function startClaude(vm, t, id, model, effort) {
   const key = `${model}/${effort}`;
-  let me = procs.get(id);
-  if (me && me.key !== key && !me.owner) { procs.delete(id); try { me.p.kill("SIGKILL"); } catch {} me = null; }
-  if (me) { me.used = Date.now(); return me; }
-  for (const [k, x] of [...procs].filter(([, x]) => !x.owner).sort((a, b) => a[1].used - b[1].used)) { if (procs.size < CLAUDE_PROCS) break; procs.delete(k); try { x.p.kill("SIGKILL"); } catch {} }
-  if (!c.claudeSession) { c.claudeSession = crypto.randomUUID(); putChat(id, c); }
-  const session = c.claudeStarted ? ["--resume", c.claudeSession] : ["--session-id", c.claudeSession];
-  const args = ["-p", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose", "--dangerously-skip-permissions", "--mcp-config", mcpConfig(id), "--append-system-prompt", systemNote(), "--model", model, ...(okArg(effort) && CLAUDE_EFFORTS.includes(effort) ? ["--effort", effort] : []), ...session];
-  const p = await vm.spawn(CLAUDE, args, { pty: false, env: CLAUDE_ENV });
-  me = { p, owner: null, pending: 0, idle: 0, key, chat: id, used: Date.now(), model: null };
-  procs.set(id, me);
-  readLines(p.stdout, (x) => claudeLine(me, x), () => { if (procs.get(id) === me) procs.delete(id); me.owner?.end("error", "Claude Code stopped."); });
-  void p.stderr?.cancel?.().catch?.(() => {});
-  return me;
+  let said = false;
+  for (;;) {
+    if (t.ended) return null;
+    let me = procs.get(id);
+    if (me && me.key !== key && !me.owner) { procs.delete(id); killClaude(me); me = null; }
+    if (me && !me.owner) { me.used = Date.now(); me.owner = t; return me; }
+    if (me) throw new Error("this chat's Claude Code is in another turn");
+    for (const [k, x] of [...procs].filter(([, x]) => !x.owner).sort((a, b) => a[1].used - b[1].used)) { if (live.size + starting < CLAUDE_PROCS) break; procs.delete(k); killClaude(x); }
+    if (live.size + starting >= CLAUDE_PROCS) {
+      if (!said) { said = true; t.emit({ type: "thinking_delta", text: `Waiting for another chat's turn to end (at most ${CLAUDE_PROCS} Claude Code processes run in this tab)…` }); }
+      await new Promise((r) => { slotWaiters.push(r); void t.done.then(r); });
+      continue;
+    }
+    const c = chatOf(id), cleared = clears.get(id) ?? 0;
+    if (!c.claudeSession) { c.claudeSession = crypto.randomUUID(); putChat(id, c); }
+    const session = c.claudeStarted ? ["--resume", c.claudeSession] : ["--session-id", c.claudeSession];
+    const args = ["-p", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose", "--dangerously-skip-permissions", "--mcp-config", mcpConfig(id), "--append-system-prompt", systemNote(), "--model", model, ...(effort ? ["--effort", effort] : []), ...session];
+    let p;
+    starting++;
+    try { p = await vm.spawn(CLAUDE, args, { pty: false, env: CLAUDE_ENV }); } finally { starting--; wake(); }
+    me = { p, owner: null, pending: 0, idle: 0, key, chat: id, session: c.claudeSession, used: Date.now(), model: null };
+    // (the chat was cleared while it started: it may resume the dropped session, so it ends, and a fresh one starts)
+    if ((clears.get(id) ?? 0) !== cleared) { killClaude(me); continue; }
+    live.add(me);
+    procs.set(id, me);
+    readLines(p.stdout, (x) => claudeLine(me, x), () => { live.delete(me); if (procs.get(id) === me) procs.delete(id); me.owner?.end("error", "Claude Code stopped."); wake(); });
+    void p.stderr?.cancel?.().catch?.(() => {});
+  }
 }
 function claudeLine(me, m) {
   const t = me.owner;
   if (m.type === "system" && m.subtype === "init") {
     if (typeof m.model === "string") me.model = m.model.slice(0, 64);
-    const c = chatOf(me.chat); if (!c.claudeStarted) { c.claudeStarted = true; putChat(me.chat, c); }
+    // (only for the session it was started with: a cleared chat's new session is never marked started by the old one)
+    const c = chatOf(me.chat); if (c.claudeSession === me.session && !c.claudeStarted) { c.claudeStarted = true; putChat(me.chat, c); }
   }
   if (!t || t.ended) return;
   clearTimeout(me.idle);
@@ -578,12 +627,19 @@ function claudeLine(me, m) {
   } else if (m.type === "user" && Array.isArray(m.message?.content)) {
     for (const c of m.message.content) if (c.type === "tool_result") t.finished(c.tool_use_id, !c.is_error, typeof c.content === "string" ? c.content : (c.content ?? []).map((x) => x.text ?? "").join(""));
   } else if (m.type === "result") {
-    if (m.usage) t.emit({ type: "turn_usage", usage: { input_tokens: m.usage.input_tokens ?? 0, output_tokens: m.usage.output_tokens ?? 0, cache_read_tokens: m.usage.cache_read_input_tokens ?? 0, cache_write_tokens: m.usage.cache_creation_input_tokens ?? 0 } });
+    // (a result for each line written in the turn, the prompt and each steer: the turn's usage is their sum, sent as the
+    //  running total, since the chat keeps a turn's last usage)
+    if (m.usage) {
+      const u = (t.usage ??= { input_tokens: 0, output_tokens: 0, cache_read_tokens: 0, cache_write_tokens: 0 });
+      const n = (v) => (Number.isSafeInteger(v) && v > 0 ? v : 0);
+      u.input_tokens += n(m.usage.input_tokens); u.output_tokens += n(m.usage.output_tokens);
+      u.cache_read_tokens += n(m.usage.cache_read_input_tokens); u.cache_write_tokens += n(m.usage.cache_creation_input_tokens);
+      t.emit({ type: "turn_usage", usage: { ...u } });
+    }
     me.pending = Math.max(0, me.pending - 1);
-    if (m.is_error) { me.owner = null; t.end("error", String(m.result ?? m.subtype ?? "error")); }
-    else if (me.pending === 0) { me.owner = null; t.end("completed"); }
-    if (me.stale && !me.owner) { try { me.p.kill("SIGKILL"); } catch {} }
-    else me.idle = setTimeout(() => { if (me.owner === t) { me.owner = null; me.pending = 0; t.end("completed"); } }, STEER_IDLE_MS);
+    if (m.is_error) { release(me); t.end("error", String(m.result ?? m.subtype ?? "error")); }
+    else if (me.pending === 0) { release(me); t.end("completed"); }
+    else me.idle = setTimeout(() => { if (me.owner === t) { me.pending = 0; release(me); t.end("completed"); } }, STEER_IDLE_MS);
   }
 }
 const userLine = (text) => new TextEncoder().encode(JSON.stringify({ type: "user", message: { role: "user", content: text } }) + "\n");
@@ -593,29 +649,43 @@ function writeLine(me, text) {
   me.writes = next.catch(() => {});
   return next;
 }
-function claudeTurn({ id: tid, chat: id, model: wanted, effort, prompt }) {
+function claudeTurn({ id: tid, chat: id, model: wanted, effort: asked, prompt }) {
   const t = newTurn(tid, "claude", id, "claude");
   const model = claudeModel(wanted);
+  // (the thinking level Claude Code is started with, and only that one is reported: another is Claude Code's default)
+  const effort = CLAUDE_EFFORTS.includes(asked) ? asked : "";
   t.emit({ type: "turn_info", model, ...(effort ? { effort } : {}) });
   let mine = null;
   (async () => {
     if (!ready.has("claude")) t.emit({ type: "thinking_delta", text: "Starting Claude Code in this tab…" });
     const vm = await ensureAgent("claude");
     if (t.ended) return;
-    mine = await ensureClaude(vm, id, model, effort);
-    if (t.ended) return;
-    mine.owner = t;
+    mine = await ensureClaude(vm, t, id, model, effort);
+    if (!mine) return;
+    if (t.ended) { release(mine); return; }
     t.steerable(true);
     mine.pending++;
     await writeLine(mine, prompt);
-  })().catch((e) => t.end("error", `Couldn't reach Claude Code: ${e?.message ?? e}`));
+  })().catch((e) => {
+    // (its stdin broken: the process isn't kept)
+    if (mine?.owner === t) { if (procs.get(id) === mine) procs.delete(id); release(mine); }
+    t.end("error", `Couldn't reach Claude Code: ${e?.message ?? e}`);
+  });
   return {
-    interrupt() { const me = mine; if (me) { if (procs.get(id) === me) procs.delete(id); me.owner = null; try { me.p.kill("SIGKILL"); } catch {} } t.end("interrupted"); },
+    interrupt() { const me = mine; if (me && me.owner === t) { if (procs.get(id) === me) procs.delete(id); me.owner = null; clearTimeout(me.idle); killClaude(me); } t.end("interrupted"); },
     steer(text) {
-      if (t.ended || !mine || mine.owner !== t || procs.get(id) !== mine) return false;
-      mine.pending++;
-      clearTimeout(mine.idle);
-      writeLine(mine, text).catch(() => {});
+      const me = mine;
+      if (t.ended || !me || me.owner !== t || procs.get(id) !== me) return false;
+      me.pending++;
+      clearTimeout(me.idle);
+      writeLine(me, text).catch(() => {
+        // (not delivered: said lost, and the turn no longer waits for its answer; the process isn't kept)
+        if (procs.get(id) === me) procs.delete(id);
+        if (t.ended || me.owner !== t) { post({ steerLost: { turn: tid } }); return; }
+        t.lost++;
+        me.pending = Math.max(0, me.pending - 1);
+        if (me.pending === 0) { release(me); t.end("completed"); }
+      });
       return true;
     },
   };
@@ -690,6 +760,8 @@ function codexTurn({ id: tid, chat: id, model, effort: wanted, prompt }) {
   const textOf = (x) => Array.isArray(x) ? x.map((y) => (typeof y === "string" ? y : y?.text ?? "")).join("\n") : typeof x === "string" ? x : "";
   const finish = (st, err) => {
     if (t.ended) return;
+    // (follow-ups not delivered (their steer refused, and the turn didn't complete): said lost)
+    if (st !== "completed") t.lost += followUps.splice(0).length;
     if (mine?.turn === hooks) mine.turn = null;
     if (mine?.stale && !mine.turn) { mine.dead = true; try { mine.p.kill("SIGKILL"); } catch {} }
     if (usedAny) {
@@ -727,15 +799,16 @@ function codexTurn({ id: tid, chat: id, model, effort: wanted, prompt }) {
   };
   function settle() {
     if (t.ended || !ended || steering > 0) return;
-    if (ended.status === "completed" && followUps.length) { ended = null; void start(followUps.splice(0).join("\n\n")); return; }
+    if (ended.status === "completed" && followUps.length) { ended = null; const n = followUps.length; void start(followUps.splice(0).join("\n\n"), n); return; }
     finish(ended.status, ended.err);
   }
-  async function start(text) {
+  // (carried: how many steers text carries, said lost if it doesn't start)
+  async function start(text, carried = 0) {
     turnId = null; early = [];
     const r = await mine.req("turn/start", { threadId: mine.thread, input: [{ type: "text", text }], ...(okArg(model) ? { model } : {}), ...(effort ? { effort } : {}) });
-    if (r.error) return finish("failed", r.error.message);
+    if (r.error) { t.lost += carried; return finish("failed", r.error.message); }
     turnId = r.result?.turn?.id ?? null;
-    if (!turnId) return finish("failed", "Codex didn't start a turn");
+    if (!turnId) { t.lost += carried; return finish("failed", "Codex didn't start a turn"); }
     t.steerable(true);
     const held = early; early = [];
     for (const m of held) { const pr = m.params ?? {}; const of = pr.turnId ?? pr.turn?.id; if (!of || of === turnId) hooks.onNote(m); }
@@ -755,6 +828,7 @@ function codexTurn({ id: tid, chat: id, model, effort: wanted, prompt }) {
       if (me && turnId) me.req("turn/interrupt", { threadId: me.thread, turnId }).then((r) => { if (r.error) { try { me.p.kill("SIGKILL"); } catch {} } });
       else if (me) { try { me.p.kill("SIGKILL"); } catch {} }
       if (me?.turn === hooks) me.turn = null;
+      t.lost += followUps.splice(0).length;
       t.end("interrupted");
     },
     steer(text) {
@@ -762,7 +836,8 @@ function codexTurn({ id: tid, chat: id, model, effort: wanted, prompt }) {
       steering++;
       mine.req("turn/steer", { threadId: mine.thread, expectedTurnId: turnId, input: [{ type: "text", text }] }).then((r) => {
         steering--;
-        if (r.error) followUps.push(text);
+        // (refused: kept for a follow-up turn if this one completes; said lost if the turn is over or ends otherwise)
+        if (r.error) { if (t.ended) post({ steerLost: { turn: tid } }); else followUps.push(text); }
         settle();
       });
       return true;

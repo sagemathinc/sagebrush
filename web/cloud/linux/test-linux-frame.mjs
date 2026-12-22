@@ -14,6 +14,12 @@
 //     or by the other agent's server, is refused in the frame and never reaches the page;
 //   - a granted call during a turn reaches the page with its chat and actor, and its answer reaches the guest;
 //   - a turn's events, its model and thinking level on the agent's command line, steer and Stop;
+//   - a steered turn's usage is the sum of its lines' results; a thinking level Claude Code doesn't take is neither on its
+//     command line nor reported;
+//   - Clear while a resumed process is still starting: the next message goes to a fresh session;
+//   - a steer the agent doesn't take (Claude Code's stdin, Codex's turn/steer) is said lost, never quietly dropped;
+//   - at most two Claude Code processes at once: a third chat's turn waits for one to end;
+//   - two agents signing in at once: one sign-in in the terminal at a time, none stranded; a retry shows it again;
 //   - the app origin can't see the guest's storage (a credential canary written in the frame).
 //   CHROME=/usr/bin/chromium bun web/cloud/linux/test-linux-frame.mjs
 import { createHmac, randomBytes } from "node:crypto";
@@ -33,7 +39,9 @@ const KEY = randomBytes(32);
 const FAKE_SDK = String.raw`
 const enc = new TextEncoder(), dec = new TextDecoder();
 const commands = new Map();
-const F = globalThis.__fake = { commands, spawns: [], prompts: [], kills: 0 };
+// (got: each line a Claude Code process read, by its index in spawns; live: Claude Code processes not killed; ptys: the
+//  terminal's shells; claude, codex: each chat's latest process, to finish a turn from the test)
+const F = globalThis.__fake = { commands, spawns: [], prompts: [], got: [], kills: 0, live: 0, ptys: [], claude: {}, codex: {}, codexPrompts: [] };
 export async function checkSupport() { return { ok: true, problems: [] }; }
 export class MemoryFs { writeFile() {} }
 function stream() { let c; const s = new ReadableStream({ start(x) { c = x; } }); return { s, c }; }
@@ -50,13 +58,19 @@ F.mcp = (name, args = [], env = {}) => {
     close: () => { inp.c.close(); return done; },
   };
 };
-function fakeClaude(args) {
+function fakeClaude(args, idx) {
   const chat = JSON.parse(args[args.indexOf("--mcp-config") + 1]).mcpServers.sagebrush.args[0];
   const out = stream();
   const send = (o) => { try { out.c.enqueue(enc.encode(JSON.stringify(o) + "\n")); } catch {} };
-  let first = true, waiting = 0, mcp = null;
+  let first = true, waiting = 0, mcp = null, alive = true;
+  F.live++;
+  // (the results of the lines it holds, as if each had been answered)
+  F.claude[chat] = { flush() { for (; waiting > 0; waiting--) send({ type: "result", usage: { input_tokens: 1, output_tokens: 1 } }); } };
   async function onUser(text) {
+    // (a line its stdin doesn't take)
+    if (text === "unwritable") throw new Error("stdin closed");
     F.prompts.push(text);
+    F.got.push({ p: idx, text });
     if (first) { first = false; send({ type: "system", subtype: "init", model: args[args.indexOf("--model") + 1] }); }
     if (text.startsWith("call ")) {
       const c = JSON.parse(text.slice(5));
@@ -73,8 +87,34 @@ function fakeClaude(args) {
     send({ type: "result", usage: { input_tokens: 3, output_tokens: 5 } });
   }
   const stdin = new WritableStream({ async write(chunk) { for (const l of dec.decode(chunk).split("\n").filter(Boolean)) await onUser(JSON.parse(l).message.content); } });
+  return { stdin, stdout: out.s, stderr: new ReadableStream(), kill() { F.kills++; if (alive) { alive = false; F.live--; } try { out.c.close(); } catch {} } };
+}
+/** Codex's app-server for a chat: JSON-RPC lines; "wait" runs until the test ends it; a steer refused on request. */
+function fakeCodex(chat) {
+  const out = stream();
+  const send = (o) => { try { out.c.enqueue(enc.encode(JSON.stringify(o) + "\n")); } catch {} };
+  let buf = "", n = 0, cur = null;
+  const me = F.codex[chat] = { end(status, message) { send({ jsonrpc: "2.0", method: "turn/completed", params: { threadId: "th-" + chat, turn: { id: cur, status, error: message ? { message } : null } } }); } };
+  function onMsg(m) {
+    if (m.id === undefined || !m.method) return;
+    const reply = (result) => send({ jsonrpc: "2.0", id: m.id, result });
+    if (m.method === "initialize") reply({});
+    else if (m.method === "thread/start" || m.method === "thread/resume") reply({ thread: { id: "th-" + chat } });
+    else if (m.method === "turn/start") {
+      const text = m.params.input[0].text;
+      cur = "turn-" + (++n); F.codexPrompts.push(text); reply({ turn: { id: cur } });
+      if (text !== "wait") { send({ jsonrpc: "2.0", method: "item/completed", params: { threadId: "th-" + chat, turnId: cur, item: { type: "agentMessage", id: "i" + n, text: "codex: " + text } } }); me.end("completed"); }
+    } else if (m.method === "turn/steer") {
+      if (globalThis.__codexSteer === "reject") send({ jsonrpc: "2.0", id: m.id, error: { code: -32600, message: "no active turn to steer" } });
+      else reply({ turnId: cur });
+    } else if (m.method === "turn/interrupt") { reply({}); me.end("interrupted"); }
+    else send({ jsonrpc: "2.0", id: m.id, error: { code: -32601, message: "no" } });
+  }
+  const stdin = new WritableStream({ write(chunk) { buf += dec.decode(chunk); let i; while ((i = buf.indexOf("\n")) >= 0) { const l = buf.slice(0, i); buf = buf.slice(i + 1); if (l.trim()) onMsg(JSON.parse(l)); } } });
   return { stdin, stdout: out.s, stderr: new ReadableStream(), kill() { F.kills++; try { out.c.close(); } catch {} } };
 }
+// (an agent signed in unless the test lists it in globalThis.__signedOut)
+const signedIn = (id) => ({ exitCode: (globalThis.__signedOut ?? []).includes(id) ? 1 : 0, stdout: "", stderr: "" });
 export async function createKernel(opts) {
   F.opts = JSON.parse(JSON.stringify(opts));
   return {
@@ -82,12 +122,19 @@ export async function createKernel(opts) {
       const s = [cmd, ...args].join(" ");
       if (cmd === "uname") return { exitCode: 0, stdout: "aarch64\n", stderr: "" };
       if (/claude --version|\.local\/bin\/claude --version/.test(s)) return { exitCode: 0, stdout: "2.1.354 (Claude Code)\n", stderr: "" };
+      if (s.includes(".claude/.credentials.json")) return signedIn("claude");
+      if (s.includes(".codex/auth.json")) return signedIn("codex");
       return { exitCode: 0, stdout: "", stderr: "" };
     },
     async spawn(cmd, args, o) {
       F.spawns.push({ cmd, args, pty: o?.pty });
-      if (cmd.endsWith("/.local/bin/claude")) return fakeClaude(args);
-      return { output: new ReadableStream(), write() {}, resize() {}, kill() {} };
+      const idx = F.spawns.length - 1;
+      // (a Claude Code start the test holds back until it says)
+      if (cmd.endsWith("/.local/bin/claude")) { if (globalThis.__holdSpawn) await globalThis.__holdSpawn; return fakeClaude(args, idx); }
+      if (o?.pty === false && cmd === "bash" && String(args[1]).includes("app-server")) return fakeCodex(o.env.SB_CHAT);
+      const rec = { cmd: String(args[1] ?? ""), killed: false };
+      F.ptys.push(rec);
+      return { output: new ReadableStream(), write() {}, resize() {}, kill() { rec.killed = true; } };
     },
     async addCommand(name, h) { commands.set(name, h); },
     async mount() { return { unmount: async () => {} }; },
@@ -257,11 +304,13 @@ try {
   for (const bad of ["'x'", "null", "[]", "{}", "{ a: 1, b: 2 }", "{ nope: {} }", "{ turn: { id: 'x' } }", "{ grant: { tools: 'x', instructions: '' } }",
     "{ grant: { tools: [{ name: 'Bad Name', description: '', inputSchema: {} }], instructions: '' } }", "{ turn: { id: 9, chat: 'c/../x', agent: 'claude', model: '', effort: '', prompt: 'hi' } }",
     "{ turn: { id: 9, chat: 'c9', agent: 'bash', model: '', effort: '', prompt: 'hi' } }", "{ turn: { id: 9, chat: 'c9', agent: 'claude', model: '$(rm -rf ~)', effort: '', prompt: 'hi' } }",
-    "{ result: { id: 1, content: [{ type: 'html', text: '<b>' }] } }", "{ terminal: { cmd: 'sh' } }", "{ steer: { turn: 1, text: 'x'.repeat((1 << 20) + 1) } }"]) {
+    "{ result: { id: 1, content: [{ type: 'html', text: '<b>' }] } }", "{ terminal: { cmd: 'sh' } }", "{ steer: { turn: 1, text: 'x'.repeat((1 << 20) + 1) } }",
+    // (values a string check by coercion would let through: an agent as a one-element array, a tool named null)
+    "{ turn: { id: 9, chat: 'c9', agent: ['codex'], model: '', effort: '', prompt: 'hi' } }", "{ grant: { tools: [{ name: null, description: '', inputSchema: {} }], instructions: '' } }"]) {
     await ev(`__h.port.postMessage(${bad})`);
   }
-  await until(() => ev(`__h.log.filter((m) => m.refused).length >= ${refusedBefore + 15}`), 3000);
-  ok((await ev("__h.log.filter((m) => m.refused).length")) === refusedBefore + 15, "15 malformed messages: 15 refusals", await ev("JSON.stringify(__h.log.filter((m) => m.refused))"));
+  await until(() => ev(`__h.log.filter((m) => m.refused).length >= ${refusedBefore + 17}`), 3000);
+  ok((await ev("__h.log.filter((m) => m.refused).length")) === refusedBefore + 17, "17 malformed messages: 17 refusals (an agent ['codex'] and a tool named null among them)", await ev("JSON.stringify(__h.log.filter((m) => m.refused))"));
   ok((await ev("__h.log.some((m) => m.event)")) === false && (await evalIn(F, "globalThis.__fake?.spawns?.length ?? 0")) === 0, "  ...and none acted on: no turn, no process");
 
   // ---- the grant, and the guest's MCP server: exactly the grant
@@ -315,6 +364,9 @@ try {
   await ev(`__h.port.postMessage({ steer: { turn: 3, text: "and more" } })`);
   ok(await until(() => ev("__h.log.some((m) => m.event?.turn === 3 && m.event.draft.type === 'turn_finished' && m.event.draft.outcome === 'completed')")), "steer: the message goes into the running turn, which completes");
   ok((await evalIn(F, "JSON.stringify(__fake.prompts.slice(-2))")) === JSON.stringify(["wait", "and more"]), "  ...as one more line to the same Claude Code process");
+  // (each line had its own result, (1 in, 1 out) then (3, 5): the chat keeps a turn's last usage, so that is their sum)
+  const u3 = JSON.parse(await ev("JSON.stringify(__h.log.filter((m) => m.event?.turn === 3 && m.event.draft.type === 'turn_usage').at(-1)?.event.draft.usage ?? null)"));
+  ok(u3?.input_tokens === 4 && u3?.output_tokens === 6, "a steered turn's usage: the sum of its lines' results (10 tokens), not the last one's", u3);
   await ev(`__h.port.postMessage({ steer: { turn: 3, text: "late" } })`);
   ok(await until(() => ev("__h.log.some((m) => m.steerLost?.turn === 3)")), "a steer after its turn ended: said lost, never quietly dropped");
   // Stop
@@ -323,12 +375,100 @@ try {
   const kills = await evalIn(F, "__fake.kills");
   await ev(`__h.port.postMessage({ interrupt: { turn: 4 } })`);
   ok(await until(() => ev("__h.log.some((m) => m.event?.turn === 4 && m.event.draft.type === 'turn_finished' && m.event.draft.outcome === 'interrupted')")) && (await evalIn(F, "__fake.kills")) === kills + 1, "Stop: the turn ends interrupted, its process killed");
+  const finished = (i, outcome) => ev(`__h.log.some((m) => m.event?.turn === ${i} && m.event.draft.type === 'turn_finished'${outcome ? ` && m.event.draft.outcome === '${outcome}'` : ""})`);
+  const steerOn = (i) => ev(`__h.log.some((m) => m.steerable?.turn === ${i} && m.steerable.on)`);
+  const turn = (id, chat, effort, prompt, agent = "claude") => ev(`__h.port.postMessage({ turn: ${JSON.stringify({ id, chat, agent, model: "", effort, prompt })} })`);
+
+  // ---- a thinking level Claude Code doesn't take: not on its command line, and not reported as the turn's
+  await turn(50, "e1", "minimal", "hello");
+  ok(await until(() => finished(50, "completed")), "a turn asking for thinking level minimal: completed");
+  const info50 = JSON.parse(await ev("JSON.stringify(__h.log.filter((m) => m.event?.turn === 50 && m.event.draft.type === 'turn_info').map((m) => m.event.draft))"));
+  const a50 = JSON.parse(await evalIn(F, "JSON.stringify(__fake.spawns.findLast((s) => s.cmd.endsWith('/claude')).args)"));
+  ok(info50.length === 1 && !("effort" in info50[0]) && !a50.includes("--effort"), "  ...minimal isn't on Claude Code's command line, and the turn doesn't report it", { info50, effort: a50.includes("--effort") });
+
+  // ---- Clear while a resumed Claude Code is still starting: the next message goes to a fresh session
+  await turn(51, "k1", "high", "hello");
+  await until(() => finished(51, "completed"));
+  const s51 = JSON.parse(await evalIn(F, "localStorage.getItem('lf-chat-k1')"))?.claudeSession;
+  await evalIn(F, "globalThis.__holdSpawn = new Promise((r) => (globalThis.__release = r)); true");
+  const n52 = await evalIn(F, "__fake.spawns.length");
+  await turn(52, "k1", "low", "wait");
+  await until(() => evalIn(F, `__fake.spawns.length > ${n52}`));
+  const held = JSON.parse(await evalIn(F, "JSON.stringify(__fake.spawns.at(-1).args)"));
+  ok(!!s51 && held[held.indexOf("--resume") + 1] === s51, "another thinking level: Claude Code started again, resuming the chat's session (held starting)", held.slice(-2));
+  await ev(`__h.port.postMessage({ interrupt: { turn: 52 } })`);
+  await until(() => finished(52, "interrupted"));
+  await ev(`__h.port.postMessage({ clear: { chat: "k1" } })`);
+  await sleep(100);
+  await evalIn(F, "globalThis.__holdSpawn = null; globalThis.__release(); true");
+  await sleep(300);
+  await turn(53, "k1", "low", "after clear");
+  ok(await until(() => finished(53, "completed")), "Stop, Clear, the held start ends, then a message: completed");
+  const got53 = JSON.parse(await evalIn(F, "JSON.stringify((() => { const g = __fake.got.findLast((x) => x.text === 'after clear'); return g ? __fake.spawns[g.p].args : null; })())"));
+  ok(!!got53 && !got53.includes("--resume") && got53[got53.indexOf("--session-id") + 1] !== s51, "  ...it went to a fresh session, never to the process resuming the cleared one", got53?.slice(-2));
+
+  // ---- a steer Claude Code's stdin doesn't take: said lost; the turn ends with its prompt's result
+  await turn(54, "s1", "", "wait");
+  await until(() => steerOn(54));
+  await ev(`__h.port.postMessage({ steer: { turn: 54, text: "unwritable" } })`);
+  await sleep(200);
+  await evalIn(F, "__fake.claude.s1.flush(); true");
+  ok(await until(() => ev("__h.log.some((m) => m.steerLost?.turn === 54)"), 4000) && await finished(54, "completed"), "a steer Claude Code's stdin refused: said lost, and the turn completes with its prompt's result (not after the steer wait)");
+
+  // ---- three chats' turns at once: at most two Claude Code processes; the third waits for one to end
+  for (const [i, c] of [[60, "q1"], [61, "q2"], [62, "q3"]]) await turn(i, c, "", "wait");
+  await until(async () => [await steerOn(60), await steerOn(61), await steerOn(62)].filter(Boolean).length >= 2);
+  await sleep(500);
+  const ons = [await steerOn(60), await steerOn(61), await steerOn(62)];
+  const live3 = await evalIn(F, "__fake.live");
+  ok(live3 <= 2 && ons.filter(Boolean).length === 2, "three chats' turns at once: at most two Claude Code processes, the third waits", { live: live3, steerable: ons });
+  const runningOne = [60, 61, 62].find((_, k) => ons[k]), waitingOne = [60, 61, 62].find((_, k) => !ons[k]);
+  await ev(`__h.port.postMessage({ interrupt: { turn: ${runningOne} } })`);
+  ok(waitingOne !== undefined && await until(() => steerOn(waitingOne), 4000) && (await evalIn(F, "__fake.live")) <= 2, "  ...it starts when one of them is stopped, still at most two");
+  for (const i of [60, 61, 62]) await ev(`__h.port.postMessage({ interrupt: { turn: ${i} } })`);
+  ok(await until(async () => (await finished(60)) && (await finished(61)) && (await finished(62))) && (await evalIn(F, "__fake.live")) <= 1, "  ...each stopped, their processes ended");
 
   // ---- the guest's storage stays on the Linux origin: a credential canary
   await evalIn(F, `(async () => { localStorage.setItem("lf-canary", "sk-canary"); await new Promise((r) => { const q = indexedDB.open("canary-db"); q.onsuccess = () => { q.result.close(); r(); }; }); })()`);
   ok(await evalIn(F, `localStorage.getItem("lf-canary")`) === "sk-canary" && !!(await evalIn(F, "localStorage.getItem('lf-chat-c1')")), "the frame keeps its own storage (the canary, the chat's session)");
   const seen = await ev(`(async () => { const names = ((await indexedDB.databases?.()) ?? []).map((d) => d.name); let ls = "ok"; try { void __h.frame.contentWindow.localStorage; ls = "readable"; } catch { ls = "refused"; } return JSON.stringify({ local: localStorage.getItem("lf-canary"), chat: localStorage.getItem("lf-chat-c1"), idb: names.includes("canary-db"), doc: __h.frame.contentDocument === null, ls }); })()`);
   ok(seen === JSON.stringify({ local: null, chat: null, idb: false, doc: true, ls: "refused" }), "the app origin sees none of it: not its localStorage or IndexedDB, not the frame's document or storage", seen);
+
+  // ---- a fresh Agents page with neither agent signed in: two chats signing in at once
+  contexts.clear();
+  await send("Page.navigate", { url: APP + "/agents/" });
+  ok(await until(() => ev("__h.hello.length > 0")), "a fresh Agents page: the frame says hello");
+  const G = await frameOf("/linux/frame");
+  await ev("__h.connect()");
+  ok(await until(() => ev("__h.log.some((m) => m.ready)")), "  ...ready on its port");
+  await evalIn(G, "globalThis.__signedOut = ['claude', 'codex']; true");
+  const signInPty = (agent) => evalIn(G, `JSON.stringify((globalThis.__fake?.ptys ?? []).find((p) => p.cmd.startsWith(${JSON.stringify(agent === "claude" ? "claude;" : "codex login")})) ?? null)`).then(JSON.parse);
+  await turn(70, "a1", "", "hello");
+  ok(await until(async () => !!(await signInPty("claude")), 10000), "Claude Code not signed in: its sign-in in the terminal");
+  await turn(71, "a2", "", "hello", "codex");
+  await sleep(2500);
+  const clPty = await signInPty("claude"), cxPty = await signInPty("codex");
+  ok(clPty && !clPty.killed && cxPty === null, "Codex not signed in either, at the same time: it waits; Claude Code's sign-in keeps the terminal", { clPty, cxPty });
+  // (Codex gets signed in meanwhile; then Stop and retry the chat still waiting for Claude Code)
+  await evalIn(G, "globalThis.__signedOut = ['claude']; true");
+  ok(await until(() => finished(71, "completed"), 10000), "Codex signed in meanwhile: its turn runs");
+  ok((await signInPty("claude"))?.killed === false, "  ...and Claude Code's sign-in is still in the terminal");
+  await ev(`__h.port.postMessage({ interrupt: { turn: 70 } })`);
+  await until(() => finished(70, "interrupted"));
+  const shows = await ev("__h.log.filter((m) => m.show).length");
+  await turn(72, "a1", "", "hello again");
+  ok(await until(() => ev(`__h.log.filter((m) => m.show).slice(${shows}).some((m) => m.show.on === true)`), 3000), "Stop, then retry: Claude Code's sign-in shown again");
+  await evalIn(G, "globalThis.__signedOut = []; true");
+  ok(await until(() => finished(72, "completed"), 10000) && (await signInPty("claude"))?.killed === true, "signed in: the retry's turn runs, the terminal back to a shell");
+
+  // ---- a steer Codex refuses, then its turn fails: said lost
+  await evalIn(G, "globalThis.__codexSteer = 'reject'; true");
+  await turn(73, "a2", "", "wait", "codex");
+  ok(await until(() => steerOn(73), 5000), "a Codex turn that waits: steerable");
+  await ev(`__h.port.postMessage({ steer: { turn: 73, text: "more" } })`);
+  await sleep(300);
+  await evalIn(G, "__fake.codex.a2.end('failed', 'boom'); true");
+  ok(await until(() => finished(73), 3000) && await until(() => ev("__h.log.some((m) => m.steerLost?.turn === 73)"), 1000), "a steer Codex refused, then the turn failed: said lost, not quietly dropped");
   code = failures ? 1 : 0;
 } catch (e) {
   console.log("FAIL " + (e?.stack ?? e));
