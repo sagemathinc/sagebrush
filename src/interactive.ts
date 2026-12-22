@@ -77,7 +77,7 @@ export function complete(main: any, line: string, moduleNames: () => string[]): 
  * [matches, the text they replace]. */
 export function completeIn(mode: string, main: any, line: string, moduleNames: () => string[]): [string[], string] {
   if (mode === "matlab") return matlabCompletions(main, line);
-  // (Magma's names: src/magma-complete.ts, @sagebrush-magma's, joins here; until then nothing, as before)
+  // (Magma's names: src/magma-complete.ts, the magma agent's, joins here; until then nothing, as before)
   if (mode === "magma") return magmaCompletions(main, line);
   // (R's names, lib/_rill: the session's and Rill's, never Python's)
   if (mode === "r") return rillCompletions(line);
