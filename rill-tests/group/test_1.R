@@ -158,3 +158,13 @@ c(o, o); c(o, factor("S"))
 sapply(list(a = factor("q"), b = factor(c("r", "s"))), levels); sapply(list(a = factor("q"), b = factor(c("r", "s"))), nlevels)
 #-- str-nested-data-frame
 str(list(d = data.frame(a = 1:2, b = c("x", "y")))); str(split(data.frame(a = 1:3, g = c("x", "y", "x")), c("x", "y", "x")))
+#-- order-of-arguments
+ave({cat("x\n"); 1:4}, {cat("g\n"); c(1, 1, 2, 2)}, FUN = {cat("F\n"); mean})
+unsplit({cat("v\n"); list(1:2, 3:4)}, {cat("f\n"); factor(c(1, 1, 2, 2))}, drop = {cat("d\n"); TRUE})
+interaction({cat("a\n"); 1:2}, {cat("b\n"); 1:2}, sep = {cat("s\n"); "-"}, lex.order = {cat("l\n"); TRUE}, drop = {cat("d\n"); TRUE})
+split({cat("x\n"); 1:4}, {cat("g\n"); list(c(1, 1, 2, 2), c(1, 2, 1, 2))}, drop = {cat("d\n"); TRUE}, sep = {cat("s\n"); "-"}, lex.order = {cat("l\n"); TRUE})
+tapply({cat("x\n"); 1:4}, {cat("g\n"); factor(c(1, 1, 2, 2), levels = 1:3)}, {cat("F\n"); mean}, simplify = {cat("s\n"); TRUE}, default = {cat("d\n"); 0})
+#-- interaction-drop-before-sep
+interaction(1:2, 1:2, sep = stop("s"), drop = stop("d"))
+#-- unsplit-drop-error
+unsplit(list(1, 2), list(1:2, 1:2), drop = stop("d"))
