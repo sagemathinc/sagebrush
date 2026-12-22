@@ -10,7 +10,7 @@
 let renderToString = null, renderToHTMLTree = null;
 // (renderToHTMLTree, optional: KaTeX's layout, read for the sizes of TikZ node text; without it they are estimated)
 export function setKatex(f, tree) { renderToString = f; renderToHTMLTree = tree || null; }
-import { CAT, isCs, catOf, codeOf, depthOf, setExtKnown, impliedBy } from "./demo-machine.mjs";
+import { CAT, isCs, catOf, codeOf, depthOf, setExtKnown, impliedBy, mkChar } from "./demo-machine.mjs";
 // (a command KaTeX draws, for \let to it (core/machine.mjs extMean): asked of KaTeX once per name)
 const KATEX_KNOWN = new Map();
 setExtKnown((name) => {
@@ -98,7 +98,7 @@ const OV_STEPS_MAX = 100;   // (a frame's steps, at most)
 // the CLI and the tests at once. Until then they render as an unknown environment or command would
 const BEAMER_CMDS = new Set(["only", "uncover", "visible", "invisible", "pause", "onslide", "alt"]);
 let beamer = false;
-export function installBeamer(m) { m.install(Renderer.prototype, CMDS, { esc, OV_STEPS_MAX, labelFill }); beamer = true; }
+export function installBeamer(m) { m.install(Renderer.prototype, CMDS, { esc, OV_STEPS_MAX, labelFill, charNode: (c) => ({ t: "x", v: mkChar(CAT.OTHER, c.codePointAt(0)) }) }); beamer = true; }
 // TikZ's drawing is engine/figures.mjs (tikz.mjs), installed by the host (installFigures) as beamer's is: until then a
 // tikzpicture is a placeholder and the render says it needs the figures (needFigures), and the host renders it again
 let figures = false;
@@ -204,7 +204,7 @@ export function buildTree(events, items = []) {
       case "sec": { const n = { t: "s", cmd: e.cmd, star: !!e.star, short: e.short, runin: e.runin, num: e.num, lvl: e.lvl, nonum: !!e.nonum, kids: [] }; top().kids.push(n); st.push(n); break; }
       case "eot": { let i = st.length - 1; while (i > 0 && st[i].t !== "s") i--; if (i > 0) st.length = i; break; }
       case "verb": top().kids.push({ t: "v", text: e.text }); break;
-      case "ctr": top().kids.push({ t: "C", name: e.name, v: e.v, add: e.add }); break;
+      case "ctr": top().kids.push({ t: "C", name: e.name, v: e.v, add: e.add, from: e.from, base: e.base }); break;
       case "rsc": top().kids.push({ t: "K", name: e.name, num: e.num }); break;
       case "ctrstep": top().kids.push({ t: "C+", name: e.name }); break;
       case "verbenv": {
@@ -855,14 +855,19 @@ class Renderer {
         case "v": flow.html('<code class="verb">' + esc(n.text) + "</code>", ctx.st); break;
         // (a counter set or added to (\setcounter, \addtocounter): the renderer's own numbering follows it; enumi..enumiv,
         //  the enclosing enumerate of that depth)
+        // (from: another counter's value, a theorem's, which only the renderer has: \setcounter{old}{\value{thm}} and back)
         case "C": {
-          if (Object.hasOwn(this.ctr, n.name)) this.ctr[n.name] = n.v;
+          let v = n.v;
+          if (n.from !== undefined) v = Object.hasOwn(this.thms, n.from) ? this.thmCtr[this.thms[n.from].shared || n.from] || 0 : this.enumOf(n.from)?.n ?? this.savedCtr?.[n.from];
+          if (v === undefined) break;
+          if (n.base !== undefined) { const S = (this.savedCtr ??= Object.create(null)); v = S[n.name] = (n.add ? this.enumOf(n.name)?.n ?? S[n.name] ?? n.base : 0) + v; }
+          if (Object.hasOwn(this.ctr, n.name)) this.ctr[n.name] = v;
           // (a theorem's own counter, numbered here; one that shares another's has none, as LaTeX's \newtheorem{b}[a])
-          if (n.add !== undefined && Object.hasOwn(this.thms, n.name) && (this.thms[n.name].shared || n.name) === n.name && !this.thms[n.name].star) this.thmCtr[n.name] = (n.add ? this.thmCtr[n.name] || 0 : 0) + n.v;
+          if (n.add !== undefined && Object.hasOwn(this.thms, n.name) && (this.thms[n.name].shared || n.name) === n.name && !this.thms[n.name].star) this.thmCtr[n.name] = (n.add ? this.thmCtr[n.name] || 0 : 0) + v;
           // (secnumdepth: which levels are numbered, as in LaTeX: 0 none below chapter, 4 and 5 \paragraph and \subparagraph)
-          if (n.name === "secnumdepth") this.secnumdepth = n.v;
-          const d = { enumi: 1, enumii: 2, enumiii: 3, enumiv: 4 }[n.name], L = d && this.lists.filter((x) => x.kind === "enum")[d - 1];
-          if (L) L.n = n.v;
+          if (n.name === "secnumdepth") this.secnumdepth = v;
+          const L = this.enumOf(n.name);
+          if (L) L.n = v;
           break;
         }
         case "V":
@@ -985,7 +990,7 @@ class Renderer {
   // LaTeX stops at it and a label is the section's
   displayMath(m, flow, tags) {
     const row = {}, before = this.target, had = this.labelKeys.length;
-    this.carried = null;
+    if (tags) this.carried = null;
     const src = this.mathStr(m, row), id = tags && row.tag ? this.nid("eq") : "";
     if (id) this.tagLabels(src, had, id, before);
     flow.par();
@@ -1351,7 +1356,7 @@ class Renderer {
     if (this.ov) { const [o, oj] = this.opt(lead, -1); if (o && this.isChar(o[0], 60)) { dflt = this.str(o).trim().replace(/^<|>$/g, ""); lead = lead.slice(oj + 1); } }
     // (enumitem's options: read, not shown; label= and ref= give each item's label and what \ref names it by)
     let eo = null;
-    if (dflt === null) { const [o, oj] = this.opt(lead, -1); if (o && !this.isChar(o[0], 60)) { eo = enumitemOpts(this.str(o)); if (eo) lead = lead.slice(oj + 1); } }
+    if (dflt === null) { const [o, oj] = this.opt(lead, -1); if (o && (o.length ? !this.isChar(o[0], 60) : this.cls !== "beamer")) { eo = enumitemOpts(this.str(o)); if (eo) lead = lead.slice(oj + 1); } }
     if (!eo && kind === "enum" && this.cls === "beamer" && this.enumOpt) lead = this.enumOpt(lead, L);
     const tpl = eo ? eo.label ?? eo["label*"] ?? null : null;
     L.refTpl = eo?.ref ?? tpl;
@@ -1380,7 +1385,7 @@ class Renderer {
         const t = this.lists.filter((x) => x.kind === "enum").map((x) => this.theOf(x));
         const pre = d === 1 ? "" : d === 2 ? t[0] : t[0] + "(" + t[1] + ")" + (d >= 4 ? t[2] : "");
         // (an item of a list with its own label= or ref= is that alone, as enumitem gives it: Sa), not T1)Sa))
-        this.setTarget(L.refTpl != null ? t[t.length - 1] : this.cls === "beamer" ? (L.mini ? labelFill(L.mini[1], L.n) : L.n) : pre + t[t.length - 1], "", "item");
+        this.setTarget(L.refTpl != null ? t[t.length - 1] : this.cls === "beamer" ? (L.mini?.f ? labelFill("\\" + L.mini.f + "*", L.n) : L.n) : pre + t[t.length - 1], "", "item");
       } else if (kind === "item") lbl = tpl !== null ? this.labelHtml(tpl, false) : (this.itemLbls ?? ["•", "–", "∗", "·"])[Math.min(depth, 4) - 1];
       else lbl = "";
       const id = this.nid("it"); if (kind === "enum" && !o) this.target.id = id;
@@ -1391,6 +1396,8 @@ class Renderer {
     }
     if (L.li) flow.close(L.li);
     flow.close(b);
+    // (its counter keeps its value after the list, for \setcounter{sv}{\value{enumi}})
+    if (kind === "enum") (this.savedCtr ??= Object.create(null))["enum" + roman(this.lists.filter((x) => x.kind === "enum").length)] = L.n;
     this.lists.pop();
   }
   // Shared by ordinary proofs and beamer's proof blocks. \qedhere places the symbol once, even in math.
@@ -1631,6 +1638,8 @@ class Renderer {
   theOf(X) { return X.refTpl != null ? this.labelHtml(labelFill(X.refTpl, X.n), true) : X.depth === 1 ? String(X.n) : X.depth === 2 ? alph(X.n) : X.depth === 3 ? roman(X.n) : Alph(X.n); }
   // (a list label from enumitem's template, its number put in: the shape switches \textup, \upshape, \normalfont and the
   //  like dropped, \textbf and \textit or \emph kept, the rest as a citation's note is typeset; plain: the text alone)
+  // (the enclosing enumerate whose counter is enumi, enumii, enumiii or enumiv, if one is open)
+  enumOf(name) { const d = { enumi: 1, enumii: 2, enumiii: 3, enumiv: 4 }[name]; return d && this.lists.filter((x) => x.kind === "enum")[d - 1]; }
   labelHtml(t, plain) {
     t = t.replace(/\\(?:upshape|normalfont|rmfamily|mdseries|itshape|bfseries|scshape|small|footnotesize)(?![A-Za-z]) */g, "").replace(/\\(?:textup|textnormal|textrm|textmd) *\{([^{}]*)\}/g, "$1");
     const parts = t.split(/(\\(?:textbf|textit|emph) *\{[^{}]*\})/);

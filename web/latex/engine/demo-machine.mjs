@@ -931,27 +931,45 @@ export class Machine extends CoreMachine {
       P.prim("refstepcounter", function (t) {
         const name = this.readArgString(); this.pushArg(name); f.call(this, t);
         if (this.counterReg(name) < 0) this.mark({ k: "ctr", name, v: 1, add: true });
+        else if (this.getS("thc:" + name) === "1") this.mark({ k: "ctr", name, v: 1, add: true, base: 0 });
         else if (!RENDER_OWNED.has(name) && !this.resetByRenderer(name)) this.mark({ k: "rsc", name, num: this.theText(name) });
       }); }
     { const f = core("stepcounter");
       P.prim("stepcounter", function (t) {
         const name = this.readArgString(); this.pushArg(name); f.call(this, t);
         if (this.counterReg(name) < 0) this.mark({ k: "ctr", name, v: 1, add: true });
+        else if (this.getS("thc:" + name) === "1") this.mark({ k: "ctr", name, v: 1, add: true, base: 0 });
       }); }
     // \setcounter and \addtocounter: the core's, and the counter's new value marked for the renderer, whose own numbering
     // (sections, figures, tables, equations, footnotes, enumerate's items) follows it (the correctness review's fidelity digest, gap 1)
     for (const nm of ["setcounter", "addtocounter"]) {
       const f = core(nm);
       P.prim(nm, function (t) {
-        const name = this.readArgString();
-        // (a theorem's counter is the renderer's, none here: additions passed as they are, not as totals)
-        if (this.counterReg(name) < 0) {
-          this.pushList(this.readArgRaw().concat(this.csTok("relax")));
-          this.mark({ k: "ctr", name, v: this.scanInt(), add: nm === "addtocounter" });
+        const name = this.readArgString(), raw = this.readArgRaw(), src = this.toks2str(raw).trim(), r = this.counterReg(name), add = nm === "addtocounter";
+        // (a value that is one counter's, \value{c}, \the\value{c}, \arabic{c} or \thec. A theorem's counter and an
+        //  item's are the renderer's: such a value is passed by its name (from), and so is one kept from it,
+        //  \setcounter{old}{\value{thm}})
+        const m = /^(?:\\the *)?\\value *\{ *([^{}\\]+?) *\}$|^\\arabic *\{ *([^{}\\]+?) *\}$|^\\the([A-Za-z]+)$/.exec(src);
+        let from = m && (m[1] ?? m[2] ?? m[3]);
+        const fr = from ? this.counterReg(from) : -1, kept = from && (/^enumi{1,3}v?$/.test(from) || this.getS("thc:" + from) === "1");
+        if (m?.[3] && !kept && (fr >= 0 || this.getS("m:the" + from) !== undefined)) from = null;
+        if (from && (kept || fr < 0)) {
+          this.mark({ k: "ctr", name, v: 0, from, add, ...(r >= 0 ? { base: this.regGet(r) } : {}) });
+          if (r >= 0) this.setS("thc:" + name, "1", true);
           return;
         }
+        if (r < 0 || (add && (/^enumi{1,3}v?$/.test(name) || this.getS("thc:" + name) === "1"))) {
+          // (the additions to a theorem's counter as they are, not as totals; a value only LaTeX's arithmetic on such a
+          //  counter gives isn't read here: the numbering then goes on as if it weren't set)
+          if (!from && /\\(?:value|arabic|the|numexpr)(?![A-Za-z])/.test(src)) return;
+          if (!from) this.pushList(raw.concat(this.csTok("relax")));
+          this.mark({ k: "ctr", name, v: from ? this.regGet(fr) : this.scanInt(), add, ...(r >= 0 ? { base: 0 } : {}) });
+          return;
+        }
+        if (from) this.pushArg(String(this.regGet(fr))); else this.pushList([mkChar(CAT.BGROUP, 123), ...raw, mkChar(CAT.EGROUP, 125)]);
+        if (!add) this.setS("thc:" + name, "", true);
         this.pushArg(name); f.call(this, t);
-        const r = this.counterReg(name); if (r >= 0) this.mark({ k: "ctr", name, v: this.regGet(r) });
+        this.mark({ k: "ctr", name, v: this.regGet(r) });
       });
     }
     // inline verbatim: the text is kept
