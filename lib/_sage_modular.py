@@ -1434,6 +1434,19 @@ class ModularSymbols:
         cls._parents[key] = ref(self, discard)
         return self
 
+    def __reduce__(self):
+        # Rebuild from the constructor arguments: __new__ without them
+        # would return (and overwrite) the cached level one space.
+        group = self._gamma1 or (self._N if self._chi is None else self._chi)
+        return _modsym_rebuild, (group, self._k, self._sign, self._sagemath_basis, self._use_cache)
+
+    def __copy__(self):
+        # A cached space is unique; an uncached copy is independent.
+        return self if self._use_cache else _modsym_rebuild(*self.__reduce__()[1])
+
+    def __deepcopy__(self, memo):
+        return self.__copy__()
+
     def __add__(self, other):
         if isinstance(other, ModularSymbols):
             if other != self:
@@ -1688,6 +1701,11 @@ class ModularSymbols:
         vals = _char_part(self._chi)
         return "Modular Symbols space of dimension %d and level %d, weight %d, character [%s], sign %d, over %s" % (
             self.dimension(), self._N, self._k, ", ".join(vals), self._sign, self.base_ring())
+
+
+def _modsym_rebuild(group, weight, sign, sagemath_basis, use_cache):
+    """Copies and pickles of ModularSymbols (its __reduce__)."""
+    return ModularSymbols(group, weight, sign, sagemath_basis=sagemath_basis, use_cache=use_cache)
 
 
 class _Printed(str):

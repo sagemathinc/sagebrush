@@ -1,0 +1,26 @@
+copy space -> (True, 3, 1, 0, 0)
+copy uncached -> (False, True, False, 7)
+copy character -> (True, 3)
+copy Gamma1 -> (True, 15)
+copy subspace -> (True, x^4 + 4*x^3 + 4*x^2, 6)
+copy boundary -> True
+copy element -> (True, True)
+copy level one -> (True, 1, 0, [11, 11, 22])
+deepcopy space -> (True, 3, 1, 0, 0)
+deepcopy uncached -> (False, True, False, 7)
+deepcopy character -> (True, 3)
+deepcopy Gamma1 -> (True, 15)
+deepcopy subspace -> (True, x^4 + 4*x^3 + 4*x^2, 6)
+deepcopy boundary -> True
+deepcopy element -> (True, True)
+deepcopy level one -> (True, 1, 0, [11, 11, 22])
+pickle space -> (True, 3, 1, 0, 0)
+pickle uncached -> (False, True, False, 7)
+pickle character -> (True, 3)
+pickle Gamma1 -> (True, 15)
+pickle subspace -> (True, x^4 + 4*x^3 + 4*x^2, 6)
+pickle boundary -> True
+pickle element -> (True, True)
+pickle level one -> (True, 1, 0, [11, 11, 22])
+copy factors -> [(True, -1, x + 3), (True, -1, x - 1), (True, 1, x + 3), (True, 1, x - 1)]
+pickle factors -> [(True, -1, x + 3), (True, -1, x - 1), (True, 1, x + 3), (True, 1, x - 1)]
