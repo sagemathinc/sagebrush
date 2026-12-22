@@ -1,0 +1,61 @@
+{
+ "cases": [
+  {
+   "id": "nalev-print",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] b    <NA> a    <NA> b   \nLevels: a b <NA>\n[1] lo   <NA> hi  \nLevels: lo < <NA> < hi\n   p    q    r \n   1 <NA>    3 \nLevels: 1 3 <NA>\n[1] NA   <NA> x   \nLevels: NA x <NA>\n[1] <NA>\nLevels: <NA>\nfactor()\nLevels: <NA>\n [1] alpha <NA>  gamma alpha <NA>  gamma alpha <NA>  gamma alpha <NA>  gamma\n[13] alpha <NA>  gamma alpha <NA>  gamma alpha <NA>  gamma alpha <NA>  gamma\n[25] alpha <NA>  gamma alpha <NA>  gamma alpha <NA>  gamma alpha <NA>  gamma\n[37] alpha <NA>  gamma alpha <NA>  gamma\nLevels: alpha gamma <NA>\n[1] x    <NA>\nLevels: x <NA>\n[1] a    <NA> <NA>\nLevels: <NA> a\n"
+  },
+  {
+   "id": "nalev-levels-codes",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"a\" NA  \"b\"\n[1] 3\n[1]  3  2  1 NA\n[1] FALSE FALSE FALSE  TRUE\n[1] FALSE  TRUE FALSE\n[1] \"b\" NA  \"a\" NA \n[1] FALSE  TRUE FALSE  TRUE\n[1] \"b\" NA  \"a\" NA \n[1] 4\n[1] \"b\" NA  \"a\" NA \n[1] \"b\"\n[1] NA\n[1] \"a\"\n[1] NA\n[1] \"b\"  \"NA\" \"a\"  \"NA\"\n[1] FALSE  TRUE FALSE  TRUE\n[1] 2\n[1] 3 2 1 2\n[1] FALSE FALSE FALSE FALSE\n[1] b    <NA> a    <NA>\nLevels: a <NA> b\n[1] a    <NA> b   \nLevels: a <NA> b\n[1] 3 2 1 4\n[1] <NA> a    <NA> b   \nLevels: a <NA> b\n[1] b    <NA> a    <NA> b    <NA> a    <NA>\nLevels: a <NA> b\n"
+  },
+  {
+   "id": "nalev-str-summary",
+   "status": 0,
+   "stderr": "",
+   "stdout": " Factor w/ 3 levels \"a\",NA,\"b\": 3 2 1 NA\n   a <NA>    b NA's \n   1    1    1    1 \n[1] FALSE  TRUE FALSE FALSE\n(Other)    NA's \n      3       1 \n'data.frame':\t4 obs. of  1 variable:\n $ f: Factor w/ 3 levels \"a\",NA,\"b\": 3 2 1 NA\n    f           n       \n a   :1   Min.   :1.00  \n NA  :1   1st Qu.:1.75  \n b   :1   Median :2.50  \n NA's:1   Mean   :2.50  \n          3rd Qu.:3.25  \n          Max.   :4.00  \n  f    \n NA:2  \n NA:1  \n"
+  },
+  {
+   "id": "nalev-table",
+   "status": 0,
+   "stderr": "",
+   "stdout": "f\n   a <NA>    b \n   1    1    1 \nf\n   a <NA>    b \n   1    2    1 \nf\n   a <NA>    b \n   1    2    1 \nf\n   a <NA>    b \n   1    1    1 \nf\n   a <NA>    b \n   1    2    1 \ng\n   b <NA> \n   1    2 \n      g\ng      b <NA>\n  b    1    0\n  <NA> 0    2\n      \ng      1 2 3 <NA>\n  b    1 0 0    0\n  <NA> 0 1 1    0\n[1] \"b\" NA \ng\n        b      <NA> \n0.3333333 0.6666667 \n\n   a <NA> \n   1    0 \n"
+  },
+  {
+   "id": "nalev-table-text-nan",
+   "status": 0,
+   "stderr": "",
+   "stdout": "\na \n1 \n\n   a  NaN <NA> \n   1    1    1 \n\n  a NaN \n  1   1 \n   \n    x\n  a 0\n\n  a NaN \n  1   1 \n"
+  },
+  {
+   "id": "nalev-refactor",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] a    <NA> <NA>\nLevels: a\n[1]  1 NA NA\n[1] a    <NA> <NA>\nLevels: <NA> a\n[1] 2 1 1\n[1] a    <NA>\nLevels: a <NA>\n[1] 1 2\n[1] <NA> <NA> <NA>\nLevels: <NA>\n[1] NA  1  1\n[1] L2 L1 L1\nLevels: L1 L2\n[1] 2 1 1\n[1] a    <NA> <NA>\nLevels: <NA> a\n[1] 2 1 1\n[1] <NA>\nLevels: <NA>\n[1] 1\n[1] a\nLevels: a\n[1] 1\n[1] <NA>\nLevels: <NA>\n[1] 1\n[1] <NA> <NA>\nLevels: <NA> a\n[1]  1 NA\n[1] <NA>\nLevels: <NA> a\n[1] NA\n[1] a    <NA> <NA>\nLevels: <NA> < a\n[1] 2 1 1\n"
+  },
+  {
+   "id": "nalev-assign",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] <NA> <NA> a   \nLevels: a b <NA>\n[1] 3 3 1\n[1] b    <NA> <NA>\nLevels: a b <NA>\n[1] 2 3 3\n[1] b a a\nLevels: a b <NA>\n[1] 2 1 1\n[1] b    <NA> a    <NA> b   \nLevels: a b <NA>\n[1]  2  3  1 NA  2\n[1] <NA> <NA> a   \nLevels: a b <NA>\n[1] 3 3 1\n"
+  },
+  {
+   "id": "nalev-extremes",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] hi\nLevels: lo < hi\n[1] 2\n[1] lo\nLevels: lo < hi\n[1] 1\n[1] lo hi\nLevels: lo < hi\n[1] 1 2\n[1] <NA>\nLevels: lo < hi\n[1] NA\n[1] lo   <NA>\nLevels: lo < hi\n[1]  1 NA\n[1] <NA>\nLevels: lo < hi\n[1] NA\n"
+  },
+  {
+   "id": "nalev-frames-models",
+   "status": 0,
+   "stderr": "",
+   "stdout": "     f n\n1    b 1\n2 <NA> 2\n3    a 3\n4 <NA> 4\n     f n\n3    a 3\n1    b 1\n2 <NA> 2\n4 <NA> 4\n[1] f n\n<0 rows> (or 0-length row.names)\n     f n\n1    a 3\n2    b 1\n3 <NA> 6\n     g x\n1    a 3\n2    b 1\n3 <NA> 6\n  (Intercept) fb fNA\n1           1  1   0\n2           1  0   1\n3           1  0   0\n4           1  0   1\nattr(,\"assign\")\n[1] 0 1 1\nattr(,\"contrasts\")\nattr(,\"contrasts\")$f\n[1] \"contr.treatment\"\n\n  fa fb fNA\n1  0  1   0\n2  0  0   1\n3  1  0   0\n4  0  0   1\nattr(,\"assign\")\n[1] 1 1 1\nattr(,\"contrasts\")\nattr(,\"contrasts\")$f\n[1] \"contr.treatment\"\n\n"
+  }
+ ],
+ "file": "rill-tests/fac/test_14.R",
+ "format": "rill-out",
+ "v": 1
+}

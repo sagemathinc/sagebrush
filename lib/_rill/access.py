@@ -246,10 +246,12 @@ def _index_factor(sess, call, args):
             err = RError("malformed factor", parse("as.character.factor(x)")[0])
             err.frames = ["[ ... [.factor", "factor", "as.character", "as.character.factor"]
             raise err
-        # (only the levels the elements use, in level order; NA stays NA)
-        used = sorted({c for c in codes if c is not None})
+        # (only the levels the elements use, in level order; NA stays NA, or is the level NA when there is one,
+        # R 4.5.3: factor("q", levels = NA, exclude = NULL)[1, drop = TRUE] is code 1)
+        na = levels.index(None) + 1 if None in levels else None
+        used = sorted({na if c is None else c for c in codes} - {None})
         remap = {c: j + 1 for j, c in enumerate(used)}
-        return make([None if c is None else remap[c] for c in codes], [levels[c - 1] for c in used], ordered,
+        return make([remap.get(na if c is None else c) for c in codes], [levels[c - 1] for c in used], ordered,
                     picked_names)
 
 

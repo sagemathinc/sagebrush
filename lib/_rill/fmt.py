@@ -298,13 +298,18 @@ def print_value(v, write, opts=DEFAULT, quote=True):
     return True
 
 
+def levels_line(levels, ordered):
+    """The line of a factor's levels under its values, NA as a level <NA> (R 4.5.3)."""
+    return "Levels: " + (" < " if ordered else " ").join("<NA>" if l is None else escape_string(l, "") for l in levels)
+
+
 def print_factor(labels, levels, ordered, names, write, opts=DEFAULT):
     """print() of a factor (R 4.5.3, rill-tests/fac/): its labels unquoted, NA as <NA>, laid out as a character
     vector (left-justified, or under its names), then "Levels:" and the levels, " < " between them for an ordered
     one; an empty factor is factor() (ordered() for an ordered one).  Labels and levels are escaped as print()
     escapes a string, without quotes: a newline is \\n.  A levels line wider than `width` is refused (R shortens
     it, by rules Rill doesn't model yet); it is checked before anything is written."""
-    line = "Levels: " + (" < " if ordered else " ").join(escape_string(l, "") for l in levels)
+    line = levels_line(levels, ordered)
     if width(line) > opts.width:
         return None
     if not labels:

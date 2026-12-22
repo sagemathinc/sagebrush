@@ -1,0 +1,38 @@
+# Factors holding NA as a level (exclude = NULL): printing, levels, codes, is.na, str, summary, table, `[`, assignment,
+# dropping levels, extremes, data frames and model matrices (R 4.5.3).
+#-- nalev-print
+factor(c("b", NA, "a", NA, "b"), exclude = NULL); factor(c("lo", NA, "hi"), levels = c("lo", NA, "hi"), exclude = NULL, ordered = TRUE)
+factor(c(p = 1, q = NA, r = 3), exclude = NULL); factor(c("NA", NA, "x"), exclude = NULL); factor(NA, exclude = NULL)
+factor(character(0), levels = NA, exclude = NULL); factor(rep(c("alpha", NA, "gamma"), 14), exclude = NULL)
+factor(c(1, 2), labels = c("x", NA)); factor(c("a", "q", NA), levels = c(NA, "a"), exclude = NULL)
+#-- nalev-levels-codes
+f <- factor(c("b", NA, "a", "zz"), levels = c("a", NA, "b"), exclude = NULL)
+levels(f); nlevels(f); as.integer(f); is.na(f); is.na(levels(f)); as.character(f); is.na(as.character(f)); as.vector(f); length(f)
+levels(f)[f]; for (e in f) print(e); paste(f); f %in% NA; match(NA, f); match(f, levels(f)); duplicated(f); unique(f); sort(f); order(f); rev(f); rep(f, 2)
+#-- nalev-str-summary
+f <- factor(c("b", NA, "a", "zz"), levels = c("a", NA, "b"), exclude = NULL)
+str(f); summary(f); is.na(names(summary(f))); summary(f, maxsum = 2); str(data.frame(f = f)); summary(data.frame(f = f, n = 1:4))
+summary(data.frame(f = factor(c("NA", NA, "NA"), exclude = NULL)))
+#-- nalev-table
+f <- factor(c("b", NA, "a", "zz"), levels = c("a", NA, "b"), exclude = NULL); g <- factor(c("b", NA, NA), exclude = NULL)
+table(f); table(f, useNA = "ifany"); table(f, useNA = "always"); table(f, useNA = "no"); table(f, exclude = NULL)
+table(g); table(g, g); table(g, 1:3, useNA = "always"); names(table(g)); prop.table(table(g)); table(factor("a", levels = c("a", NA), exclude = NULL))
+#-- nalev-table-text-nan
+table(c("NaN", "a", NA)); table(c("NaN", "a", NA), useNA = "ifany"); table(c("NaN", "a"), exclude = NA); table(c("NaN", "a"), c("x", "NaN")); table(factor(c("NaN", "a")))
+#-- nalev-refactor
+f <- factor(c("a", "q", NA), levels = c(NA, "a"), exclude = NULL)
+q <- function(g) { print(g); print(as.integer(g)) }
+q(factor(f)); q(factor(f, exclude = NULL)); q(factor(f[1:2], exclude = NULL)); q(factor(f, exclude = "a")); q(factor(f, labels = "L", exclude = NULL))
+q(droplevels(f)); q(droplevels(f[2])); q(f[1, drop = TRUE]); q(f[2, drop = TRUE]); q(f[c(3, NA)]); q(f[is.na(f)]); q(ordered(f, exclude = NULL))
+#-- nalev-assign
+q <- function(g) { print(g); print(as.integer(g)) }
+f <- factor(c("b", NA, "a"), exclude = NULL)
+g <- f; g[1] <- NA; q(g); g <- f; g[[3]] <- NA; q(g); g <- f; g[2] <- "a"; q(g); g <- f; g[5] <- "b"; q(g); g <- f; g[1] <- f[2]; q(g)
+#-- nalev-extremes
+o <- factor(c("lo", NA, "hi"), levels = c("lo", NA, "hi"), exclude = NULL, ordered = TRUE)
+q <- function(g) { print(g); print(as.integer(g)) }
+q(max(o)); q(min(o)); q(range(o)); q(max(o[1:2])); q(range(o[1:2], na.rm = TRUE)); q(min(o[2]))
+#-- nalev-frames-models
+f <- factor(c("b", NA, "a", NA), exclude = NULL); d <- data.frame(f = f, n = 1:4)
+d; d[order(d$f), ]; subset(d, is.na(f)); aggregate(n ~ f, data = d, FUN = sum); aggregate(d$n, by = list(g = f), FUN = sum)
+model.matrix(~ f); model.matrix(~ f - 1)

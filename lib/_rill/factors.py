@@ -131,11 +131,13 @@ def droplevels(sess, call, args):
         raise NotSupported("droplevels() with more arguments")
     n = len(x.data)
     with mem.reserve(n, "integer", (len(levels_of(x)), "character")):
-        used = sorted({c for c in x.data if c is not None})
-        new = {c: k + 1 for k, c in enumerate(used)}
         lev = levels_of(x)
+        # (an NA is the level NA when there is one, as in `[`'s drop = TRUE)
+        na = lev.index(None) + 1 if None in lev else None
+        used = sorted({na if c is None else c for c in x.data} - {None})
+        new = {c: k + 1 for k, c in enumerate(used)}
         names = x.attrs.get("names")
-        return make([None if c is None else new[c] for c in x.data], [lev[c - 1] for c in used], "ordered" in _class(x),
+        return make([new.get(na if c is None else c) for c in x.data], [lev[c - 1] for c in used], "ordered" in _class(x),
                     names)
 
 

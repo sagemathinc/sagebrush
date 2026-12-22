@@ -75,6 +75,7 @@
   "rill-tests/fac/test_11.R",
   "rill-tests/fac/test_12.R",
   "rill-tests/fac/test_13.R",
+  "rill-tests/fac/test_14.R",
   "rill-tests/inspect/test_1.R",
   "rill-tests/inspect/test_2.R",
   "rill-tests/inspect/test_3.R",

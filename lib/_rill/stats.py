@@ -1178,6 +1178,7 @@ def _summary_df_cells(sess, df, d, m, qtype, call, cols, heads):
     for col, name in zip(df.data, df.attrs["names"].data):
         if _is_factor(col):
             names, counts = _factor_counts(col, m if isinstance(m, (int, float)) else _number(m, "summary(maxsum =)"))
+            names = ["NA" if nm is None else nm for nm in names]
             vals = [str(c) for c in counts]
             w = max([len(v) for v in vals] + [0])
             vals = [v.rjust(w) for v in vals]

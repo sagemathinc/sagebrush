@@ -251,7 +251,8 @@ def _codes(v, label):
     if f.is_factor(v):
         if "ordered" in v.attrs["class"].data:
             raise NotSupported("model.matrix() of an ordered factor (polynomial contrasts)")
-        levels = list(f.levels_of(v))
+        # (NA as a level names its columns "NA", R 4.5.3)
+        levels = ["NA" if l is None else l for l in f.levels_of(v)]
         codes = [None if c is None else c - 1 for c in v.data]
     elif v.type == "logical":
         levels = ["FALSE", "TRUE"]

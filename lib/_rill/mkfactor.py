@@ -90,7 +90,7 @@ def factor(sess, call, args, force_ordered=False):
                 levels = list(dict.fromkeys(_sorted_unique(x, skey)))
             # (NA follows the values' own levels, but NaN, last too, when it comes first in x: R 4.5.3, factor(c(NA,
             # NaN, 5), exclude = NULL, labels = "B") is codes 2 3 1; the default exclude = drops NA)
-            if None in values:
+            if None in values and None not in levels:
                 nan_later = x.type == "double" and "NaN" in values and values.index(None) < values.index("NaN")
                 levels.insert(len(levels) - nan_later, None)
         else:
@@ -161,9 +161,6 @@ def factor(sess, call, args, force_ordered=False):
                     levels = ["%s%d" % (prefix, i + 1) for i in range(k)]
             else:
                 raise RError("invalid 'labels'; length %d should be 1 or %d" % (len(labels), k), call)
-        if None in levels:
-            # (NA as a level of its own, which Rill doesn't model yet; refused, never a level lost)
-            raise NotSupported("factor() with NA as a level")
         return make(codes, levels, ordered, RVector("character", list(names.data)) if names is not None else None)
 
 

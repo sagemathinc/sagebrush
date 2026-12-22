@@ -221,7 +221,7 @@ def _factor_line(f):
     for l in lev:
         if shown and used >= LEVEL_BUDGET:
             break
-        q = '"' + fmt.escape_string(l) + '"'
+        q = "NA" if l is None else '"' + fmt.escape_string(l) + '"'
         shown.append(q)
         # (each level counts its escaped width and its quotes and separator)
         used += fmt.width(q) + 1
@@ -352,8 +352,8 @@ def _factor_bound(f, depth):
     for l in lev:
         if chars > LINE_WORDS and used >= LEVEL_BUDGET:
             break
-        chars += 3 + ESCAPED * len(l)
-        used += fmt.width(l) + 3
+        chars += 3 + ESCAPED * len(l or "NA")
+        used += fmt.width(l) + 3 if l is not None else 3
     extra = _names_bound(f, depth)
     return (2 if extra else 1), chars + 10 * (VALUE_WIDTH + 1) + extra
 

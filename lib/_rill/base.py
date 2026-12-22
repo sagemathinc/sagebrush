@@ -1268,8 +1268,7 @@ def _print_factor(sess, v, opts):
             raise NotSupported("printing a factor array")
         attrs = {k: a for k, a in v.attrs.items() if k in ("dim", "dimnames")}
         m = RVector("character", ["<NA>" if s is None else s for s in labels], attrs)
-        line = "Levels: " + (" < " if "ordered" in v.attrs["class"].data else " ").join(
-            fmt.escape_string(l, "") for l in factors.levels_of(v))
+        line = fmt.levels_line(factors.levels_of(v), "ordered" in v.attrs["class"].data)
         if fmt.width(line) > opts.width:
             raise NotSupported("printing a factor whose levels are wider than the line")
         with _print_reservation(m):

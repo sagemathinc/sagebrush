@@ -450,11 +450,6 @@
    "reason": "max() of an ordered factor whose codes arithmetic left non-integer: refused, never a level picked from them (A3)",
    "sha256": "cb753c4b6f93d682375366901bec48bc7b11ddee7cd9e36ae4ef6f2b8b0cb109"
   },
-  "rill-tests/fac/test_6.R#fac-exclude-keeps-na-print": {
-   "class": "not-implemented",
-   "reason": "NA as a level of its own (an exclude = without NA keeps it, sorted last): Rill refuses until factors model an NA level (A3)",
-   "sha256": "77566c9ce63fb0168db8416a78c1864987ca36cb75a29fa0bbe2a9f96989496d"
-  },
   "rill-tests/formula/test_2.R#mf-as-formula-from-with-refused": {
    "class": "not-implemented",
    "reason": "a formula made inside with() has with()'s environment in R, which Rill doesn't capture (B)",

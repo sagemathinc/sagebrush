@@ -84,16 +84,18 @@ def _levels(v, use_na, drop_nan, exclude):
         if exclude is not MISSING and exclude is not NULL:
             raise NotSupported("table(exclude =) of a factor")
         levels = list(factors.levels_of(v))
-        where = {l: k for k, l in enumerate(levels)}
-        keys = [None if s is None else where[s] for s in factors.labels_of(v)]
+        factors.labels_of(v)    # (R's "malformed factor")
+        keys = [None if c is None else c - 1 for c in v.data]
     else:
         if not isinstance(v, RVector) or v.type == "complex" or (v.attrs and set(v.attrs) != {"names"}):
             raise NotSupported("table() of this kind of value")
         if drop_nan and v.type != "double" and exclude is not MISSING:
             raise NotSupported("table(exclude = NaN) of a %s vector" % v.type)
         levels, where = [], {}
+        # (the default leaves the string "NaN" out as it does the number, R 4.5.3: table(c("NaN", "a")) counts "a")
+        text_nan = drop_nan and v.type == "character"
         for s in factors._sorted_unique(v):
-            if s != "NaN" or v.type != "double":
+            if s != "NaN" or v.type != "double" and not text_nan:
                 if s not in where:
                     where[s] = len(levels)
                     levels.append(s)
@@ -101,7 +103,7 @@ def _levels(v, use_na, drop_nan, exclude):
         for e in v.data:
             if e is None:
                 keys.append(None)
-            elif v.type == "double" and e != e:
+            elif v.type == "double" and e != e or text_nan and e == "NaN":
                 keys.append("NaN")
             else:
                 keys.append(where[coerce_elt(e, v.type, "character")])
@@ -115,6 +117,11 @@ def _levels(v, use_na, drop_nan, exclude):
     if use_na == "always" and None not in special:
         special.append(None)
     at = {}
+    if None in levels:
+        # (NA as a level of the factor's own is the one NA counted, R 4.5.3)
+        if None in special:
+            special.remove(None)
+            at[None] = levels.index(None)
     for s in special:
         at[s] = len(levels)
         levels.append(s)

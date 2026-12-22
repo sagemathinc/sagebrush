@@ -104,7 +104,8 @@ def class_value(sess, x, value, call, double=False):
             if mcall is None:
                 raise NotSupported("[<- of a factor with a value not among its levels, in this form")
             sess.warn("invalid factor level, NA generated", mcall)
-        return RVector("integer", [where.get(s) if s is not None else None for s in labels])
+        # (NA is the level NA when there is one, R 4.5.3)
+        return RVector("integer", [where.get(s) for s in labels])
     if has_class(x, "Date"):
         if has_class(value, "Date"):
             return RVector(value.type, value.data)
