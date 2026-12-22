@@ -722,6 +722,7 @@ the Agents pane's frame of the LaTeX editor, /?tex=&embed=1, which is the editor
 <dialog id="runsdlg" class="pick" aria-labelledby="runstitle">
   <form method="dialog" style="display:flex;justify-content:space-between;align-items:center"><b id="runstitle">Where code runs</b><button aria-label="Close">✕</button></form>
   <p id="octave-info" hidden>GNU Octave (GPL-3.0-or-later) runs in this browser. Stop restarts it and clears its variables. <a href="__OCTAVE_BASE__LICENSES" target="_blank" rel="noopener">Licenses</a> · <a href="__OCTAVE_BASE__source/SOURCES.md" target="_blank" rel="noopener">Source downloads</a> · <a href="__OCTAVE_BASE__source/lock.json" target="_blank" rel="noopener">Build lock</a></p>
+  <p id="octave-missing" hidden>GNU Octave isn't available in this build. This notebook's cells can't run here in that language.</p>
   <p id="runsdlghere"><b>Browser</b>: this notebook's code runs in this browser tab, with your workspace's files.</p>
   <p><b>Remote: NAME</b>: this notebook's cells run in Python on that computer, through <code>sagebrush remote</code>.</p>
   <ul>
@@ -871,7 +872,7 @@ import { mountVersionStamp } from "./version.ts";
 (window.requestIdleCallback ?? ((f) => setTimeout(f, 1)))(() => void mountVersionStamp(document.getElementById("sbversion")));
 import { WorkerKernel } from "./notebook/worker-kernel.js";
 import { fallbackFiles } from "./notebook/fallback-files.js";
-import { FALLBACK_MODES, FALLBACK_TITLES, fallbackMenus, isFallbackMode, routeNotebookKernel, restartFallbacks } from "./notebook/fallback-kernel.js";
+import { FALLBACK_MODES, FALLBACK_TITLES, OCTAVE_UNAVAILABLE, fallbackMenus, isFallbackMode, routeNotebookKernel, restartFallbacks } from "./notebook/fallback-kernel.js";
 import "./notebook/octave-names.js";
 import "./notebook/kernel-live.js"; // (live data's page default: seaborn's example datasets)
 import { RunnerWorker } from "./notebook/runner-worker.js";
@@ -973,13 +974,20 @@ const MODE_TITLE = {
 //  menu with ?fallback-runtimes, once in this browser (kept), or when a notebook already uses one. Only ever chosen
 //  explicitly, never switched to by themselves: web/notebook/fallback-kernel.js)
 const FALLBACK_ON = fallbackMenus();
+// (the Octave files are in this build, and in this copy of it: the desktop app and the CoCalc entry leave them out)
+const OCTAVE_HERE = __SB_OCTAVE__ && !ENTRY && !tauri();
+if (!OCTAVE_HERE) MODE_TITLE.octave = OCTAVE_UNAVAILABLE;
+// (a new notebook never starts in a language that can't run here)
+const newMode = (m) => m === "octave" && !OCTAVE_HERE ? FALLBACK_MODES.octave.base : m;
 // (each interpreter's own fallback kernel, made when it first needs one: routeFallback)
 const fallbackStores = new WeakMap();
 const offerFallbacks = (selected) => {
   for (const [m, f] of Object.entries(FALLBACK_MODES)) {
     const option = modeEl.querySelector(`option[value="${m}"]`);
-    if (m === "octave" && !__SB_OCTAVE__ && selected !== m) option?.remove();
-    else if (!option) modeEl.append(Object.assign(document.createElement("option"), { value: m, textContent: f.label, title: MODE_TITLE[m] }));
+    const missing = m === "octave" && !OCTAVE_HERE;
+    if (missing && selected !== m) option?.remove();
+    // (label: what the menu shows; the text stays the language's name, for printing)
+    else if (!option) modeEl.append(Object.assign(document.createElement("option"), { value: m, textContent: f.label, title: MODE_TITLE[m], ...(missing ? { label: "MATLAB (GNU Octave, not available)" } : {}) }));
   }
 };
 if (FALLBACK_ON) offerFallbacks();
@@ -988,7 +996,8 @@ if (FALLBACK_ON) offerFallbacks();
 function showMode(m) {
   if (isFallbackMode(m) || FALLBACK_ON) offerFallbacks(m);
   else for (const o of [...modeEl.options]) if (isFallbackMode(o.value)) o.remove();
-  $("#octave-info").hidden = m !== "octave";
+  $("#octave-info").hidden = m !== "octave" || !OCTAVE_HERE;
+  $("#octave-missing").hidden = m !== "octave" || OCTAVE_HERE;
   modeEl.value = m;
   modeEl.title = MODE_TITLE[modeEl.value] ?? "";
 }
@@ -2112,7 +2121,7 @@ const nb = createNotebook($("#cells"), { kernel: null, staleOnLoad: true, analyz
 //  Sagebrush, as before: fallback-kernel.js routeFallback)
 {
   const set = nb.setKernel;
-  nb.setKernel = (k, o) => set.call(nb, routeNotebookKernel(k, kernel, fallbackStores), o);
+  nb.setKernel = (k, o) => set.call(nb, routeNotebookKernel(k, kernel, fallbackStores, OCTAVE_HERE), o);
 }
 // Where this browser's reader was in each notebook (design/view-state.md):
 // the top cell and its offset resist reflow; the fraction is a fallback if
@@ -4761,7 +4770,7 @@ fileMenu.addEventListener("click", async (e) => {
       // (the gallery's panel, the only list of examples; where this page can't reach it, said)
       if (!(await openGallery(ws, (e) => openEntry(e), "notebook"))) announce(statusEl.textContent = "The examples aren't available here.");
       break;
-    case "new": saveNow(); await openNew("Untitled", nb.mode, [""], true); cells()[0].ta.focus(); break;
+    case "new": saveNow(); await openNew("Untitled", newMode(nb.mode), [""], true); cells()[0].ta.focus(); break;
     case "newlatex": if (ws) { saveNow(); await texNew(ws); } break;
     // (a new board in the notebook's language, opened in Edit; this notebook stays saved: board/page.ts ?new=)
     case "whiteboard": await toBoard("/board/?new=" + encodeURIComponent(nb.mode)); break;
@@ -4868,7 +4877,7 @@ fileMenu.addEventListener("click", async (e) => {
         try { await nb.mayLeave(); } catch (err) { statusEl.textContent = `not moved to Trash: ${err?.message ?? err}`; break; }
         // (another notebook opened in its place, and checked to be open: else this one stays)
         const others = (await recentOpened(ws, { kind: "notebook", ref: id })).filter((x) => x.kind === "notebook" && x.ref !== id);
-        try { if (others.length) await openId(others[0].ref); else await openNew("Untitled", nb.mode, [""], true); }
+        try { if (others.length) await openId(others[0].ref); else await openNew("Untitled", newMode(nb.mode), [""], true); }
         catch (err) { statusEl.textContent = `not moved to Trash: ${err?.message ?? err}`; break; }
         if (current.kind === "browser" && current.id === id) { statusEl.textContent = "not moved to Trash: it is still open"; break; }
         try {
@@ -4889,7 +4898,7 @@ fileMenu.addEventListener("click", async (e) => {
       const hdb = await historyDbReady;
       if (hdb) await new IdbPatchStore(hdb, current.id).drop();
       const rest = ((await idb(db, "notebooks", "readonly", (st) => st.getAll())) ?? []).filter((d) => d.id !== FENCE).sort((a, b) => b.updated - a.updated);
-      if (rest.length) await openId(rest[0].id); else await openNew("Untitled", nb.mode, [""], true);
+      if (rest.length) await openId(rest[0].id); else await openNew("Untitled", newMode(nb.mode), [""], true);
       announce("Notebook deleted");
       break;
     }
@@ -6431,7 +6440,7 @@ function wsShowFiles(on) {
             if (edits === seen) break;
             if (round >= 3) return "it kept changing while it was being saved (is a cell running?), so nothing was moved.";
           }
-          try { if (others.length) await openId(others[0].ref, { expect: id }); else await openNew("Untitled", nb.mode, [""], true, { expect: id }); }
+          try { if (others.length) await openId(others[0].ref, { expect: id }); else await openNew("Untitled", newMode(nb.mode), [""], true, { expect: id }); }
           catch (err) { return err?.navWon ? "another notebook was opened here meanwhile, so nothing was moved." : `another notebook couldn't be opened in its place (${err?.message ?? err}).`; }
           wsTrackCurrent();
           if (trashTest.pause) await trashTest.pause("switched");
@@ -6549,7 +6558,7 @@ const historyDbReady = openHistoryDb({ onVersionChange: () => { nbHistory?.close
   }
   startNotebookAgent();
   let mode = "python";
-  try { mode = localStorage.getItem("sagebrush-mode") || mode; } catch {}
+  try { mode = newMode(localStorage.getItem("sagebrush-mode") || mode); } catch {}
   // a shared link opens as a new notebook; else the last one; else the welcome
   let shared = null, last = null;
   try { shared = await fromLink(location.hash); } catch {}

@@ -175,6 +175,34 @@ window.prepareTabs = () => {
   };
 };
 
+// GNU Octave through the kernel's own frame and downloads (the server answers them), beside Sagebrush's cells and
+// Python (CPython)'s, which stay on the stand-in: `again` is a second cell run after the first failed.
+window.octaveCells = async (o = {}, only = null) => {
+  const direct = window.fetch;
+  if (only) window.fetch = (url, init) => (String(url).startsWith("/vendor/octave/") && url !== only
+    ? Promise.resolve(new Response(new ReadableStream({}))) : direct(url, init));
+  const real = new FallbackKernel(o), stub = maker()();
+  const connect = real.connect;
+  real.connect = (runtime, ...rest) => (runtime === "octave" ? connect(runtime, ...rest) : stub.connect(runtime, ...rest));
+  const router = routeFallback(innerKernel(), () => real);
+  const frames = () => document.querySelectorAll('iframe[src="/fallback/"]').length;
+  router.warm("octave");
+  const nb = notebook(router, "octave", ["disp(1)", "disp(2)"]);
+  await runCell(nb, 0);
+  const r = { out: outOf(nb, 0), state: stateOf(nb, 0), frames: frames() };
+  await runCell(nb, 1);
+  r.again = outOf(nb, 1);
+  const py = notebook(router, "python", ["1"]), cp = notebook(router, "cpython", ["set v 42", "get v"]);
+  await runCell(py, 0);
+  await runCell(cp, 0);
+  await runCell(cp, 1);
+  Object.assign(r, { inner: outOf(py, 0), innerState: stateOf(py, 0), cpython: outOf(cp, 1), cpythonState: stateOf(cp, 1) });
+  router.restart();
+  await sleep(300); // (its frame closed)
+  window.fetch = direct;
+  return r;
+};
+
 window.run = async () => {
   const r = {};
 

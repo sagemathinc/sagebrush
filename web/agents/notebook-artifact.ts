@@ -103,9 +103,15 @@ export function fenceMoved(f: Fence, seen: Fence): boolean {
 function lazyKernel(mod: any, closing: () => boolean = () => false) {
   const k = new mod.WorkerKernel({ createWorker: () => new Worker(new URL("sagebrush-worker.js", SITE), { type: "module" }) });
   const execute = k.execute.bind(k);
-  k.execute = (code: string, o: unknown, sink: any) => {
+  k.execute = (code: string, o: any, sink: any) => {
     // (a notebook closing runs nothing, by whatever path a Run came: ART-C2b r4)
     if (closing()) return sink?.stopped?.("\nNot run: this notebook is closing.\n");
+    // (this pane has only Sagebrush's own interpreter, which would take GNU Octave's code for Python)
+    if (o?.mode === "octave") {
+      sink?.start?.();
+      sink?.out?.("GNU Octave isn't available in this pane. Open the notebook in its own page to run it.\n", true);
+      return sink?.done?.(0, { error: true });
+    }
     if (!k.worker) k.start();
     return execute(code, o, sink);
   };

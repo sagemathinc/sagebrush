@@ -14,16 +14,42 @@
 import { version, files } from "../vendor/octave/manifest.json";
 
 export const OCTAVE_BASE = "/vendor/octave/" + version + "/";
+// (the whole message where the build has no Octave files, whether the build says so or its server does)
+export const OCTAVE_UNAVAILABLE = "GNU Octave isn't available in this build";
 // The opaque frame has no persistent storage or stable HTTP cache partition.
 // Only the notebook fetches these fixed paths. Check even a cache hit, before
 // handing bytes (never a URL to fetch) to the sandbox.
 async function octaveFiles(signal) {
-  const entries = await Promise.all(Object.entries(files).map(async ([name, { wire }]) => {
-    const r = await fetch(OCTAVE_BASE + wire + ".bin", { signal, cache: "force-cache", credentials: "omit", redirect: "error" });
-    if (!r.ok) throw new Error(`${name}: HTTP ${r.status}`);
-    const bytes = await r.arrayBuffer();
+  const ask = async (name, wire, cache) => {
+    try { return await fetch(OCTAVE_BASE + wire + ".bin", { signal, cache, credentials: "omit", redirect: "error" }); }
+    catch (e) { throw new Error(`its runtime file ${name} couldn't be downloaded (${e?.message ?? e})`); }
+  };
+  // (a server may answer a missing file with its home page)
+  const there = (r) => r.ok && !/^text\/html/i.test(r.headers.get("content-type") ?? "");
+  const list = Object.entries(files);
+  // A cached "not found" must not outlive the missing file, so ask the server itself before saying so.
+  const answers = list.map(async ([name, { wire }]) => {
+    const r = await ask(name, wire, "force-cache");
+    return there(r) ? r : ask(name, wire, "reload");
+  });
+  // One missing file is a broken copy, named. All of them missing is a build without Octave.
+  const some = Promise.any(answers.map(async (a) => { if (!there(await a)) throw new Error("missing"); }));
+  some.catch(() => {});
+  const read = async (name, wire, r) => {
+    if (!there(r)) {
+      await some.catch(() => { throw Object.assign(new Error(OCTAVE_UNAVAILABLE), { unavailable: true }); });
+      throw new Error(`its runtime file ${name} is missing from this site (HTTP ${r.status})`);
+    }
+    let bytes;
+    try { bytes = await r.arrayBuffer(); }
+    catch (e) { throw new Error(`its runtime file ${name} couldn't be downloaded (${e?.message ?? e})`); }
     const hash = new Uint8Array(await crypto.subtle.digest("SHA-256", bytes));
-    if (Array.from(hash, (b) => b.toString(16).padStart(2, "0")).join("") !== wire) throw new Error(`Octave SHA-256 mismatch: ${name}`);
+    return Array.from(hash, (b) => b.toString(16).padStart(2, "0")).join("") === wire ? bytes : null;
+  };
+  const entries = await Promise.all(list.map(async ([name, { wire }], i) => {
+    // (wrong bytes may be the browser's copy: the server's own, once, before refusing)
+    const bytes = await read(name, wire, await answers[i]) ?? await read(name, wire, await ask(name, wire, "reload"));
+    if (!bytes) throw new Error(`Octave SHA-256 mismatch: ${name}`);
     return [name, bytes];
   }));
   return Object.fromEntries(entries);
@@ -81,9 +107,9 @@ export function fallbackMenus() {
 }
 export const isFallbackMode = (m) => Object.prototype.hasOwnProperty.call(FALLBACK_MODES, m);
 
-/** The runtime's page in a hidden sandboxed frame: (runtime, opened) -> {port, close}; `opened()` once the page is
- *  there and has been given its port. */
-export const frameConnect = (src) => (runtime, opened) => {
+/** The runtime's page in a hidden sandboxed frame: (runtime, opened, failed) -> {port, close}; `opened()` once the page
+ *  is there and has been given its port; `failed(text, unavailable)` when its files can't be had, whatever the page says. */
+export const frameConnect = (src) => (runtime, opened, failed) => {
   const iframe = document.createElement("iframe");
   iframe.sandbox = "allow-scripts";
   // (cross-origin isolated like the page, so webR gets its SharedArrayBuffer channel: R starts in seconds, not a
@@ -99,7 +125,13 @@ export const frameConnect = (src) => (runtime, opened) => {
     opened();
     if (runtime === "octave") octaveFiles(loading.signal).then(
       (files) => ch.port1.postMessage({ op: "octave-files", files }, Object.values(files)),
-      (err) => ch.port1.postMessage({ op: "octave-files", error: String(err.message ?? err) }),
+      (err) => {
+        if (loading.signal.aborted) return; // (closed)
+        const error = String(err.message ?? err);
+        failed(error, err.unavailable === true);
+        ch.port1.postMessage({ op: "octave-files", error }); // (its worker ends)
+        loading.abort(); // (the other downloads too)
+      },
     );
   }, { once: true });
   document.body.append(iframe);
@@ -147,8 +179,10 @@ export class FallbackKernel {
   /** src: the frame page's URL (web/fallback/index.html, built to /fallback/); connect: how a runtime's page is reached
    *  (frameConnect(src); a test's own); silentMs: how long an opened page may say nothing before its cells fail;
    *  files: an optional per-run snapshot and save operation bound to this notebook;
-   *  stopMs: how long a Stop waits for the run to end before it restarts the runtime; completeMs: Tab deadline. */
-  constructor({ files = null, src = "/fallback/", connect = frameConnect(src), silentMs = 15000, stopMs = 2000, completeMs = 2000 } = {}) {
+   *  stopMs: how long a Stop waits for the run to end before it restarts the runtime; completeMs: Tab deadline;
+   *  octave: false where the build has no Octave files (its cells say so, and nothing is loaded). */
+  constructor({ octave = true, files = null, src = "/fallback/", connect = frameConnect(src), silentMs = 15000, stopMs = 2000, completeMs = 2000 } = {}) {
+    this.octave = octave;
     this.files = files;
     this.queue = Promise.resolve();
     this.connect = connect;
@@ -180,7 +214,7 @@ export class FallbackKernel {
     const c = this.connect(runtime, () => {
       if (this.frames.get(runtime) !== f) return;
       f.silent = setTimeout(() => this.heard(runtime, f, { t: "failed", text: "its page didn't answer (the fallback runtimes are available on the website only)" }), this.silentMs);
-    });
+    }, (text, unavailable) => { if (this.frames.get(runtime) === f) this.heard(runtime, f, { t: "failed", text, unavailable }); });
     f.port = c.port;
     f.close = c.close;
     f.port.onmessage = (m) => this.heard(runtime, f, m.data);
@@ -226,10 +260,11 @@ export class FallbackKernel {
     if (d.t === "ready") { f.ready = true; this.emit("loading", null); this.emit("status", `${runtime} ready (${d.ms} ms)`); this.emit("ready", runtime, d.ms); return; }
     if (d.t === "failed") {
       if (f.failed) return;
-      f.failed = String(d.text ?? "the runtime didn't load");
+      const text = String(d.text ?? "the runtime didn't load");
+      f.failed = d.unavailable ? `${text}.\n` : `${FALLBACK_LABEL[runtime]} couldn't start: ${text}\n`;
       this.emit("loading", null);
       for (const finish of f.questions.values()) finish();
-      for (const [id, s] of f.runs) { s.out(`${FALLBACK_LABEL[runtime]} couldn't start: ${f.failed}\n`, true); s.done(0, { error: true }); f.runs.delete(id); }
+      for (const [id, s] of f.runs) { s.out(f.failed, true); s.done(0, { error: true }); f.runs.delete(id); }
       return;
     }
     if (!sink || sink.queued || sink.saving) return;
@@ -286,6 +321,12 @@ export class FallbackKernel {
   executeNow(code, opts, sink) {
     const mode = FALLBACK_MODES[opts?.mode];
     if (!mode) { sink.out(`not a fallback language: ${opts?.mode}\n`, true); sink.done(0); return; }
+    if (mode.runtime === "octave" && !this.octave) {
+      sink.start?.();
+      sink.out(OCTAVE_UNAVAILABLE + ".\n", true);
+      sink.done(0, { error: true });
+      return;
+    }
     // (the reactive notebook's forget: names a rerun no longer defines, removed from the runtime's globals first. Every
     //  run carries the list, often empty; a forget alone comes as a run with no code)
     const forget = Array.isArray(opts.forget) ? opts.forget.filter((x) => typeof x === "string") : [];
@@ -297,7 +338,7 @@ export class FallbackKernel {
     }
     const f = this.frame(mode.runtime);
     sink.start?.();
-    if (f.failed) { sink.out(`${mode.label} couldn't start: ${f.failed}\n`, true); sink.done(0, { error: true }); return; }
+    if (f.failed) { sink.out(f.failed, true); sink.done(0, { error: true }); return; }
     const forgetId = forget.length && code.trim() ? ++this.n : null;
     const forgetNames = mode.runtime === "octave" && octaveNames ? forget.map(octaveNames.octaveName) : forget;
     const id = ++this.n;
@@ -360,7 +401,7 @@ export class FallbackKernel {
   /** The language was chosen: its runtime starts loading now, before a cell runs. */
   warm(mode) {
     const m = FALLBACK_MODES[mode];
-    if (m) this.frame(m.runtime);
+    if (m && (m.runtime !== "octave" || this.octave)) this.frame(m.runtime);
   }
   // Tab never opens a frame or queues behind a run or another question: while one is in the runtime (until its reply,
   // even one past the deadline), the next is declined at once. Questions have their own deadline and don't count as
@@ -453,9 +494,9 @@ export function restartFallbacks(k, message = "Restarted") {
 
 // A remote selection changes the interpreter, but fallback cells still
 // run here. Capture the notebook's file authority now, before lazy startup.
-export function routeNotebookKernel(inner, local, stores) {
+export function routeNotebookKernel(inner, local, stores, octave = true) {
   const files = stores.get(inner) ?? stores.get(local);
-  return routeFallback(inner, () => new FallbackKernel({ files }));
+  return routeFallback(inner, () => new FallbackKernel({ files, octave }));
 }
 
 export function routeFallback(inner, makeFallback) {

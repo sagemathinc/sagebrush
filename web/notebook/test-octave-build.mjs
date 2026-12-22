@@ -1,0 +1,74 @@
+// ci: web-browser/notebook order=250
+// GNU Octave in the built notebook page, at every way in: the language menu (with ?fallback-runtimes), a notebook saved
+// in that language, a reload, a new notebook. In a build without the runtime (CI's), the menu doesn't offer it, and a
+// saved notebook keeps its language and says "GNU Octave isn't available in this build", loading nothing. In a build with
+// it (scripts/vendor-octave.mjs), the menu offers it, and with one of its files missing the cell names the file.
+// Either way, a Python notebook opened next still runs.
+// Serve web/dist first (python3 web/serve.py 8765), then
+//   node web/notebook/test-octave-build.mjs
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { browser } from "../board/test-board-journal-lib.mjs";
+
+const base = process.env.SB_URL ?? "http://127.0.0.1:8765/";
+const pin = JSON.parse(readFileSync(new URL("../vendor/octave/manifest.json", import.meta.url), "utf8"));
+const [file, { wire }] = Object.entries(pin.files)[0];
+const path = `/vendor/octave/${pin.version}/${wire}.bin`;
+const page = await fetch(new URL(path, base), { method: "HEAD" });
+const built = page.ok && !/^text\/html/.test(page.headers.get("content-type") ?? "");
+console.log(`(a build ${built ? "with" : "without"} GNU Octave)`);
+
+const J = JSON.stringify;
+const UNAVAILABLE = "GNU Octave isn't available in this build";
+const expected = built ? `MATLAB (GNU Octave) couldn't start: its runtime file ${file} couldn't be downloaded` : UNAVAILABLE + ".";
+const br = await browser();
+const check = (ok, name, detail) => { assert.ok(ok, name + (detail === undefined ? "" : " " + J(detail))); console.log("ok   " + name); };
+try {
+  const t = await br.tab();
+  await t.send("Network.enable");
+  if (built) await t.send("Network.setBlockedURLs", { urls: ["*" + path] });
+  const open = async (query) => {
+    await t.go(base + query);
+    await t.until('window.sagebrush?.notebook?.store && !!document.querySelector("#cells textarea:not([readonly])")', 60000);
+  };
+  const menu = () => t.ev(`(() => {
+    const m = document.querySelector("#mode"), o = m.querySelector("option[value=octave]"), shown = (id) => !document.querySelector(id).hidden;
+    return { value: m.value, title: m.title, offered: !!o, label: o?.label, text: o?.textContent, info: shown("#octave-info"), missing: shown("#octave-missing") };
+  })()`);
+  const requests = () => t.ev('performance.getEntriesByType("resource").map((e) => new URL(e.name).pathname).filter((p) => /^\\/(vendor\\/octave|fallback)\\//.test(p))');
+  const run = (i = 0) => t.ev(`(async () => {
+    const nb = sagebrush.notebook, c = nb.cells()[${i}];
+    await nb.run(c);
+    return { out: c.out.textContent.trim(), state: nb.graph()[${i}].state };
+  })()`, 60000);
+
+  // 1. the language menu
+  await open("?fallback-runtimes");
+  const offered = await menu();
+  check(offered.offered === built, built ? "the menu offers GNU Octave" : "the menu doesn't offer GNU Octave", offered);
+  check(await t.ev('!!document.querySelector("#mode option[value=cpython]") && !!document.querySelector("#mode option[value=gnur]")'), "the menu offers the other runtimes");
+
+  // 2. a notebook saved in that language, and 3. its reload
+  const ref = await t.ev(`sagebrush.workspace.create("/octave.ipynb", { mode: "octave", content: { mode: "octave", cells: [{ id: "a", code: "disp(6 * 7)" }, { id: "b", code: "disp(8)" }] } }).then((e) => e.ref)`);
+  for (const how of ["saved notebook", "reload"]) {
+    await open("?nb=" + encodeURIComponent(ref));
+    await t.until(`sagebrush.notebook.store.id === ${J(ref)}`);
+    const m = await menu();
+    check(m.value === "octave" && m.text === "MATLAB (GNU Octave)", how + ": its language is kept", m);
+    check(built ? m.info && !m.missing : m.missing && !m.info && m.title === UNAVAILABLE && /not available/.test(m.label), how + ": the menu and About say whether it can run", m);
+    const r = await run();
+    check(r.out.startsWith(expected) && r.state === "failed" && (built || r.out === expected), how + ": running a cell says why it can't", r);
+    if (!built) check((await requests()).length === 0, how + ": nothing is loaded for it", await requests());
+  }
+
+  // 4. a new notebook made from there, and a Python one beside it
+  await t.ev(`document.querySelector("#filemenu [data-f=new]").click()`);
+  await t.until(`sagebrush.notebook.store.id !== ${J(ref)} && sagebrush.notebook.cells().length === 1`);
+  check(await t.ev("sagebrush.notebook.mode") === (built ? "octave" : "matlab"), built ? "a new notebook keeps the language" : "a new notebook starts in Sagebrush's own MATLAB");
+  const py = await t.ev(`sagebrush.workspace.create("/python.ipynb", { mode: "python", content: { mode: "python", cells: [{ id: "p", code: "print(6 * 7)" }] } }).then((e) => e.ref)`);
+  await open("?nb=" + encodeURIComponent(py));
+  await t.until(`sagebrush.notebook.store.id === ${J(py)}`);
+  const p = await run();
+  check(p.out === "42", "a Python notebook still runs", p);
+} finally { await br.close(); }
+console.log("ok: GNU Octave's availability said at every way in");

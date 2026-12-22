@@ -7,7 +7,7 @@ import { existsSync, mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { gzipSync } from "node:zlib";
-import { checkRuntime, checkWire, distribution, mirror, publishSources, sourceManifest, verifyRecipes } from "./octave-sources.mjs";
+import { checkRuntime, checkWire, distribution, mirror, publishSources, releaseAssets, releaseBase, runtimeFile, sourceManifest, verifyRecipes } from "./octave-sources.mjs";
 import expected from "./octave-build/expected.json" with { type: "json" };
 import lock from "./octave-build/lock.json" with { type: "json" };
 import pin from "../web/vendor/octave/manifest.json" with { type: "json" };
@@ -111,6 +111,42 @@ try {
   console.log("ok   changed or missing patch, incorrect raw content and altered gzip timestamp rejected");
 } finally {
   rmSync(dir, { recursive: true, force: true });
+}
+
+// The published Release: flat asset names, every byte checked, a missing or changed file named.
+assert.equal(releaseBase, "https://github.com/sagemathinc/sagebrush/releases/download/octave-runtime-10.3.0-abd048e1");
+assert.deepEqual(releaseAssets(), {
+  "bin/xoctave.js": "xoctave.js",
+  "bin/xoctave.wasm": "xoctave.wasm",
+  "libxeus.so": "libxeus.so",
+  "xoctave/liboctinterp.so": "liboctinterp.so",
+  "xoctave/liboctave.so": "liboctave.so",
+  "xoctave/libz.so": "libz.so",
+  "kernel_packages/mount_0.tar.gz": "mount_0.tar.gz",
+  "kernel_packages/mount_1.tar.gz": "mount_1.tar.gz",
+});
+assert.throws(() => releaseAssets(["bin/a.so", "lib/a.so"]), /same release asset name/);
+{
+  const raw = Buffer.from("runtime"), sha256 = createHash("sha256").update(raw).digest("hex");
+  const asked = [];
+  const get = body => async url => { asked.push(url); return body === null ? new Response("Not Found", { status: 404 }) : new Response(body); };
+  for (const name of Object.keys(pin.files)) {
+    const asset = `${releaseBase}/${releaseAssets()[name]}`, named = e => e.message.includes(`${name} `) && e.message.includes(asset);
+    assert.deepEqual(await runtimeFile(name, { sha256 }, "", get(raw)), raw);
+    assert.equal(asked.at(-1), asset);
+    await assert.rejects(runtimeFile(name, { sha256 }, "", get(null)), e => named(e) && /couldn't be downloaded.*HTTP 404/.test(e.message));
+    await assert.rejects(runtimeFile(name, { sha256 }, "", get("changed")), e => named(e) && /SHA-256 mismatch/.test(e.message));
+  }
+  await runtimeFile("xoctave/libz.so", { sha256 }, "https://mirror.example/octave/", get(raw));
+  assert.equal(asked.at(-1), "https://mirror.example/octave/xoctave/libz.so");
+  const local = mkdtempSync(join(tmpdir(), "octave-runtime-"));
+  try {
+    mkdirSync(join(local, "bin"));
+    writeFileSync(join(local, "bin/xoctave.js"), raw);
+    assert.deepEqual(await runtimeFile("bin/xoctave.js", { sha256 }, local), raw);
+    await assert.rejects(runtimeFile("bin/xoctave.wasm", { sha256 }, local), /bin\/xoctave\.wasm couldn't be read: ENOENT/);
+  } finally { rmSync(local, { recursive: true, force: true }); }
+  console.log("ok   release assets mapped to their build paths, a missing or changed runtime file named");
 }
 
 const base = `/vendor/octave/${pin.version}/`;

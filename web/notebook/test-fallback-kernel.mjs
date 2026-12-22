@@ -6,7 +6,8 @@
 // above, scoped names) reach the runtime; a restart (history replay) restarts the runtime and makes outputs stale;
 // Stop interrupts with variables kept, skips what was queued, restarts a run that doesn't stop, and ends a cell once;
 // choosing the language starts its runtime; output is capped; R's stale marks survive switching notebooks; GNU R's Run
-// all stops at a cell that fails.
+// all stops at a cell that fails; GNU Octave's files missing (one, or all, as in a build without it) said in the cell,
+// with the other cells working, and found again after Restart once they are back.
 // The runtimes themselves (Pyodide, webR, from their CDNs): web/fallback/test-fallback-runtimes.mjs.
 //   CHROME=google-chrome bun web/notebook/test-fallback-kernel.mjs
 import { spawn } from "node:child_process";
@@ -33,8 +34,25 @@ try {
   copyFileSync(join(here, "test-fallback-kernel.page.js"), join(site, "page.js"));
   writeFileSync(join(site, "index.html"), '<!doctype html><script type="module" src="/page.js"></script>');
   const files = { "/": "index.html", "/all.js": "all.js", "/page.js": "page.js" };
+  // (GNU Octave's files, for the kernel's own downloads: each one's answer set by the page's run)
+  const octave = JSON.parse(readFileSync(join(web, "vendor/octave/manifest.json"), "utf8"));
+  const first = Object.keys(octave.files)[0];
+  let answer = () => "missing";
+  const asked = [];
+  const octaveFile = (path) => {
+    const name = Object.keys(octave.files).find((k) => path === `/vendor/octave/${octave.version}/${octave.files[k].wire}.bin`);
+    if (!name) return new Response(null, { status: 404 });
+    asked.push(name);
+    const how = answer(name), headers = { "content-type": "application/octet-stream", "cache-control": "public, max-age=31536000, immutable" };
+    if (how === "missing") return new Response("Not Found", { status: 404, headers });
+    if (how === "home") return new Response("<!doctype html><title>home</title>", { headers: { ...headers, "content-type": "text/html" } });
+    return new Response("other bytes", { headers });
+  };
   server = Bun.serve({ port: 0, hostname: "127.0.0.1", fetch: (req) => {
-    const f = files[new URL(req.url).pathname];
+    const path = new URL(req.url).pathname;
+    if (path.startsWith("/vendor/octave/")) return octaveFile(path);
+    if (path === "/fallback/") return new Response("<!doctype html><title>runtime page</title>", { headers: { "content-type": "text/html" } });
+    const f = files[path];
     return f ? new Response(Bun.file(join(site, f)), { headers: { "content-type": f.endsWith(".html") ? "text/html" : f.endsWith(".css") ? "text/css" : "text/javascript" } }) : new Response(null, { status: 404 });
   } });
   chrome = spawn(process.env.CHROME ?? "chromium", ["--headless", "--no-sandbox", "--remote-debugging-port=0", `--user-data-dir=${profile}`, "about:blank"], { stdio: "ignore", detached: true });
@@ -80,6 +98,32 @@ try {
   check(r?.octave === "k__sb2__ = [1 2]'; # kʹ2\n%{\nkʹ2\n%}\ndisp('kʹ2'); disp(k__sb2__)", "Octave: only identifiers change across transpose, comments and strings", r?.octave);
   check(J(r.octaveScoped) === J({ k__sb2__: "k" }) && J(r.octaveForget) === J(["old__sb10__", "x"]),
     "Octave: scoped output and forgotten names use the same spelling", r);
+  // GNU Octave's files: the kernel's own frame and downloads
+  const label = "MATLAB (GNU Octave) couldn't start: ";
+  // (`one`: only the first file is asked of the server; the page holds the others open, each a download that never ends,
+  //  so a missing file is reported without waiting for them)
+  const firstPath = `/vendor/octave/${octave.version}/${octave.files[first].wire}.bin`;
+  const octaveRun = (how, one = true) => { answer = () => how; asked.length = 0; return ev(`octaveCells({}, ${one ? J(firstPath) : null})`); };
+  const works = (o) => o.inner === "inner" && o.innerState === "ok" && o.cpython === "42" && o.cpythonState === "ok";
+  const one = await octaveRun("missing");
+  check(one.out === `${label}its runtime file ${first} is missing from this site (HTTP 404)` && one.state === "failed" && one.again === one.out, "Octave: one missing file is named in the cell, and in the next one run", one);
+  check(works(one), "…the notebook's Python and Python (CPython) cells keep working", one);
+  const restored = await octaveRun("wrong");
+  check(restored.out === `${label}Octave SHA-256 mismatch: ${first}`, "…once the file is back, the browser's cached 404 is not believed (its bytes are read, and checked)", restored);
+  const home = await octaveRun("home");
+  check(home.out === `${label}its runtime file ${first} is missing from this site (HTTP 200)`, "Octave: a home page sent for a missing file is not a runtime file", home);
+  const back = await octaveRun("wrong");
+  const again = await octaveRun("missing");
+  check(back.out === restored.out && again.out === one.out, "Octave: wrong bytes the browser kept are asked for again too", { back, again });
+  await send("Network.clearBrowserCache");
+  const unavailable = "GNU Octave isn't available in this build.";
+  const none = await octaveRun("missing", false);
+  check(none.out === unavailable && none.state === "failed" && none.again === unavailable, "Octave: no file there at all: not in this build", none);
+  check(works(none), "…the other cells keep working", none);
+  answer = () => "wrong"; asked.length = 0;
+  const off = await ev("octaveCells({ octave: false })");
+  check(off.out === unavailable && off.state === "failed" && off.again === unavailable && off.frames === 0 && asked.length === 0, "Octave left out by the build: said at once, no frame and no download, chosen or run", { off, asked });
+  check(works(off), "…the other cells keep working", off);
   const s = r?.separate;
   check(s?.a === "42" && /NameError/.test(s?.b) && s?.bState === "failed", "separate notebooks: one defines v, the other doesn't see it (NameError, failed)", s);
   check(s?.two === true && s?.same === true && s?.routerOfRouter === true && s?.inner === 0, "…each interpreter's router has its own fallback kernel, the same router for the same interpreter, a router never routed again; Sagebrush's interpreter asked nothing", s);
@@ -139,8 +183,8 @@ try {
   const recompute = page.slice(page.indexOf("async function recompute("), page.indexOf("async function recompute(") + 1200);
   check(/restartFallbacks\(nb\.kernel\)/.test(recompute) && /restartFallbacks\(kernel\)/.test(recompute), "the page: a recomputed version restarts the fallback runtimes of the notebook's interpreter (a remote one too) and the page's", recompute.slice(0, 300));
   const router = readFileSync(join(here, "fallback-kernel.js"), "utf8");
-  check(/nb\.setKernel = \(k, o\) => set\.call\(nb, routeNotebookKernel\(k, kernel, fallbackStores\), o\)/.test(page) &&
-    /routeFallback\(inner, \(\) => new FallbackKernel\(\{ files \}\)\)/.test(router),
+  check(/nb\.setKernel = \(k, o\) => set\.call\(nb, routeNotebookKernel\(k, kernel, fallbackStores, OCTAVE_HERE\), o\)/.test(page) &&
+    /routeFallback\(inner, \(\) => new FallbackKernel\(\{ files, octave \}\)\)/.test(router),
     "the page: each interpreter gets its own fallback kernel with the notebook's file store");
   check((page.match(/o\.kernel\.close\(\);\s*restartFallbacks\(o\.kernel\)/g) ?? []).length === 2, "the page: an interpreter closed (evicted, or all at once) ends its fallback runtimes too");
   check(/if \(isFallbackMode\(m\) \|\| FALLBACK_ON\) offerFallbacks\(m\);\s*else for \(const o of \[\.\.\.modeEl\.options\]\) if \(isFallbackMode\(o\.value\)\) o\.remove\(\);/.test(page), "the page: with the flag off, the options leave every notebook not using one");
