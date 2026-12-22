@@ -765,13 +765,18 @@ pub fn lambda_parts(an: &[i64], n: u64, s0: &CBall, k: usize, t: &Ball, wp: u64)
     // shrinks like e^(-pi |Im s| / 2)
     let af = (n as f64).sqrt() / (2.0 * std::f64::consts::PI);
     let b4 = 4.0 * tf.max(1.0 / tf) / af;
-    let wp = wp + 2 * (64 - m.leading_zeros() as u64) + (b4 * std::f64::consts::LOG2_E) as u64 + (2.3 * s0.im.to_f64_approx().abs()) as u64 + 32;
+    let extra = (b4 * std::f64::consts::LOG2_E) as u64 + (2.3 * s0.im.to_f64_approx().abs()) as u64;
+    // the fixed-width path: its arithmetic is 120 bits whatever wp is, and
+    // needs the target, the M terms' rounding and the cancellation
+    let arith = wp + (64 - m.leading_zeros() as u64) + extra + 16;
+    let fast = arith <= FAST_WP;
+    let wp = if fast { arith } else { wp + 2 * (64 - m.leading_zeros() as u64) + extra + 32 };
     Ok((|| {
         let a_ = Ball::from_i64(n as i64).sqrt(wp)?.div(&pi(wp).mul_2exp(1), wp)?;
         let la = a_.log(wp)?;
         let s2 = CBall::real(Ball::from_i64(2)).sub(s0, wp);
         let tinv = t.recip(wp)?;
-        let ps = if wp <= FAST_WP { part_sum_fast } else { part_sum };
+        let ps = if fast { part_sum_fast } else { part_sum };
         let mut p = ps(an, m as usize, s0, &la, &t.div(&a_, wp)?, len, wp)?;
         let mut q = reflect(&ps(an, m as usize, &s2, &la, &tinv.div(&a_, wp)?, len, wp)?);
         add_cauchy(&mut p, tail_bound(&s0.re, t, &a_, m, 64)?);
