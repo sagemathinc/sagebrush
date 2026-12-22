@@ -812,7 +812,7 @@ const turnOf = (t, id) => t.entries.find((e) => e.kind === "turn" && e.turn_id =
 // a reconnect: what comes live before the replay brings the messages before it waits for them, and the text reads in
 // the log's order (A B C, never A C), each number once, nothing lost, repeated or sent again
 {
-  const { HELD_MAX, HELD_MS, AGAIN_MS } = await import("./session.ts");
+  const { HELD_MAX, HELD_MS, AGAIN_MS, ASKS } = await import("./session.ts");
   const RUN = "aaaaaaaaaaaaaaaa";
   const text = (t) => (turnOf(t, "T1")?.parts ?? []).filter((p) => p.kind === "message").map((p) => p.text).join("");
   const delta = (text) => ({ type: "text_delta", message: "m1", revision: 1, text });
@@ -927,7 +927,10 @@ const turnOf = (t, id) => t.entries.find((e) => e.kind === "turn" && e.turn_id =
       check(text(t) === "AC" && !s.isAway(t) && s.isRunning(t), "the ask refused: a live event is applied at once, and its turn runs", { text: text(t), turn: turnOf(t, "T1") });
       room = true;
       c.by(AGAIN_MS);
-      check(asks(sent) === 1 && sent[0][1].after === 7, "and the ask goes once there is room, from the last number", sent);
+      check(asks(sent) === 1 && sent[0][1].after === 4, "and the ask goes once there is room, from before what came live", sent);
+      s.onAgent(...replay(t, 7, [entry(t, 5, "T1", delta("B")), entry(t, 7, "T1", delta("C"))], { running: ["T1"] }));
+      s.onAgent(...ev(t, 8, "T1", delta("D")));
+      check(text(t) === "ACD" && s.isRunning(t), "text missed inside a turn that went on isn't put in the wrong place, nor what it has doubled", text(t));
     } finally { c.real(); }
   }
   {
@@ -1085,6 +1088,151 @@ const turnOf = (t, id) => t.entries.find((e) => e.kind === "turn" && e.turn_id =
     const { s, t, sent } = setup({ queued: ["after it"] });
     s.onAgent(...replay(t, 5, [end(t, 5)], { running: ["T1"] }));
     check(messages(sent) === "after it", "a turn the log has ended doesn't hold the queue", sent);
+  }
+  // an ask the connection refuses: live text shows at once, but the queue waits for the log, asked for from before it
+  const busyAsks = (sent) => { const p = { ...resumable(RUN, sent), link: {}, full: true, notifyWhy(m, x) { if (p.full && m === "chat.resume") return "full"; sent.push([m, x]); return "ok"; } }; return p; };
+  {
+    const c = clock();
+    try {
+      const { h, t: was } = setup({ queued: ["after it"] });
+      const q = was.entries.at(-1).id, sent = [], p = busyAsks(sent), { h: h2, s, t } = reload(h, p);
+      s.resume();
+      s.onAgent(...ev(t, 20, "T2", { type: "message_revised", message: "m2", revision: 1 }));
+      s.onAgent(...ev(t, 21, "T2", { type: "text_delta", message: "m2", revision: 1, text: "live" }));
+      check(turnOf(t, "T2")?.parts[0]?.text === "live" && s.isRunning(t), "the ask refused, a message queued: what comes live shows at once", t.entries.at(-1));
+      s.onAgent(...ev(t, 22, "T2", { type: "turn_finished", outcome: "completed" }));
+      check(messages(sent) === "", "its turn ends before the log is in: the queued message waits", sent);
+      // (and the page reloaded just then still asks from before it)
+      const again = [], r = reload(h2, resumable(RUN, again));
+      r.s.resume();
+      check(again[0]?.[1].after === 4, "a page loaded again meanwhile asks from before it too", again);
+      p.full = false;
+      c.by(AGAIN_MS);
+      check(sent.at(-1)[0] === "chat.resume" && sent.at(-1)[1].after === 4, "the ask goes again from the number before what came live", sent);
+      const log = (x) => replay(x, 22, [entry(x, 5, "T1", delta("B")), entry(x, 6, "T1", { type: "turn_finished", outcome: "completed" }), said(x, 7, q, "after it"), entry(x, 8, "T2", { type: "turn_started" }), entry(x, 20, "T2", { type: "message_revised", message: "m2", revision: 1 }), entry(x, 21, "T2", { type: "text_delta", message: "m2", revision: 1, text: "live" }), entry(x, 22, "T2", { type: "turn_finished", outcome: "completed" })]);
+      for (const [name, x] of [["", { s, t, sent }], [" (after a reload)", { s: r.s, t: r.t, sent: again }]]) {
+        x.s.onAgent(...log(x.t));
+        c.by(10 * AGAIN_MS);
+        check(messages(x.sent) === "" && x.t.entries.find((e) => e.id === q).mode === "sent" && !x.t.queue, `the log says the agent has the queued message: it isn't sent again${name}`, x.sent);
+        check(text(x.t) === "AB" && turnOf(x.t, "T1").outcome === "completed" && turnOf(x.t, "T2").parts.map((p) => p.text).join() === "live" && !x.s.isRunning(x.t) && !x.t.agent_gap && x.t.agent_seq === 22, `what the page missed of the earlier turn goes in, what it had isn't doubled${name}`, x.t);
+      }
+    } finally { c.real(); }
+  }
+  {
+    // (a turn and another tab's message that the page missed, asked for after a later turn began here: before it)
+    const c = clock();
+    try {
+      const sent = [], p = busyAsks(sent), { h } = setup(), { s, t } = reload(h, p);
+      s.resume();
+      s.onAgent(...ev(t, 30, "T3", { type: "turn_started" }));
+      p.full = false;
+      c.by(AGAIN_MS);
+      const card = { type: "artifact", id: "a9", kind: "markdown", title: "S", body: "missed" };
+      s.onAgent(...replay(t, 30, [entry(t, 5, "T1", { type: "turn_finished", outcome: "completed" }), said(t, 6, "other", "elsewhere"), entry(t, 7, "T2", { type: "turn_started" }), entry(t, 8, "T2", { type: "turn_finished", outcome: "completed" }), entry(t, 29, "T3", card), entry(t, 30, "T3", { type: "turn_started" })], { running: ["T3"] }));
+      check(t.entries.map((e) => e.turn_id ?? e.text).join() === "go,T1,elsewhere,T2,T3" && s.isRunning(t) && t.artifacts[0]?.body === "missed", "a missed turn and message go before the turn that began here, which still runs", t.entries.map((e) => e.turn_id ?? e.text));
+    } finally { c.real(); }
+  }
+  {
+    // (a replay in parts, the ask for the rest refused)
+    const c = clock();
+    try {
+      const { h, t: was } = setup({ queued: ["after it"] });
+      const q = was.entries.at(-1).id, sent = [], p = busyAsks(sent), { s, t } = reload(h, p);
+      p.full = false;
+      s.resume();
+      p.full = true;
+      s.onAgent(...replay(t, 7, [entry(t, 5, "T1", { type: "turn_finished", outcome: "completed" })], { done: false, running: ["T2"] }));
+      c.by(HELD_MS + 5 * AGAIN_MS);
+      check(messages(sent) === "" && t.entries.at(-1).mode === "queued", "a replay in parts, the ask for the rest refused: the queued message waits for it, however long", sent);
+      p.full = false;
+      c.by(AGAIN_MS);
+      s.onAgent(...replay(t, 7, [said(t, 6, q, "after it"), entry(t, 7, "T2", { type: "turn_started" })], { running: ["T2"] }));
+      check(messages(sent) === "" && !t.queue, "and isn't sent, once the rest says the agent has it", sent);
+    } finally { c.real(); }
+  }
+  {
+    // (100 chats over a send queue of 64 messages, as a runner's: no ask is refused, and the chat shown is first)
+    const c = clock();
+    try {
+      const { h, host: hs } = host();
+      h.kept = { threads: Array.from({ length: 100 }, (_, i) => ({ id: "c" + i, title: "", entries: [], artifacts: [], applied_seq: 0, agent: true, agent_instance: RUN, agent_seq: 1 })), current: "c70" };
+      h.kept.threads[90].entries = [{ kind: "user", id: "u90", text: "waiting", mode: "queued", time: 1 }];
+      h.kept.threads[90].queue = ["u90"];
+      const s = new ChatSession(hs), line = [], asked = [];
+      let refused = 0, most = 0, others = 0;
+      h.pairing = { ...resumable(), link: {}, notifyWhy(m, p) { if (line.length + others >= 64) { refused++; return "full"; } line.push([m, p]); most = Math.max(most, line.length); if (m === "chat.resume") asked.push(p.conversation); return "ok"; } };
+      s.resume();
+      check(asked[0] === "c70" && asked[1] === "c90" && asked.length === ASKS && refused === 0, "100 chats: some asked at a time, the one shown first, then one with a message waiting", { asked: asked.slice(0, 3), n: asked.length, refused });
+      const answer = () => { const [m, p] = line.shift(); if (m === "chat.resume") s.onAgent("chat.replay", { conversation: p.conversation, instance: RUN, last: 1, done: true, running: [], events: [] }); return m === "chat.message" ? p.text : null; };
+      const got = [];
+      for (let i = 0; i < 20; i++) got.push(answer());
+      // (the queue full of other messages for a while)
+      others = 64;
+      for (let i = 0; i < 5; i++) got.push(answer());
+      c.by(5 * AGAIN_MS);
+      const tried = refused;
+      others = 0;
+      c.by(AGAIN_MS);
+      while (line.length) got.push(answer());
+      check(new Set(asked).size === 100 && asked.length === 100 && most <= ASKS + 1 && tried > 0 && tried < 20, "each is asked for once in the end, also after the queue was full, and not all tried again each time", { asked: asked.length, most, tried });
+      check(got.filter(Boolean).join() === "waiting", "and the waiting message goes once", got.filter(Boolean));
+    } finally { c.real(); }
+  }
+
+  // the agent's log no longer reaches back: a message that waited since before this page may have gone already
+  for (const [what, instance, events] of [["entries gone", RUN, (t) => [entry(t, 50, "T8", { type: "turn_started" }), entry(t, 51, "T8", { type: "turn_finished", outcome: "completed" })]], ["the agent started again", "bbbbbbbbbbbbbbbb", () => []]]) {
+    const { h } = setup({ queued: ["after it"] });
+    const sent = [], { h: h2, s, t } = reload(h, resumable(instance, sent));
+    s.resume();
+    s.onAgent(...replay(t, 51, events(t), { reset: true, instance }));
+    const e = t.entries.find((e) => e.text === "after it"), view = () => t.entries.find((x) => x.id === e.id);
+    check(messages(sent) === "" && view().unsent === true && view().mode === "queued" && !t.queue && h2.stored.threads[0].entries.some((x) => x.unsent), `the log doesn't reach back (${what}): a restored message isn't sent, and stays, marked`, view());
+    s.sendUnsent(t, e.id);
+    s.sendUnsent(t, e.id);
+    check(messages(sent) === "after it" && !view().unsent && view().mode === "sent", `the person sends it: it goes, once (${what})`, sent);
+  }
+  {
+    const { h, t: was } = setup({ queued: ["after it"] });
+    const q = was.entries.at(-1).id, sent = [], { s, t } = reload(h, resumable(RUN, sent));
+    s.resume();
+    s.onAgent(...replay(t, 51, [said(t, 50, q, "after it")], { reset: true }));
+    check(t.entries.at(-1).mode === "sent" && !t.entries.at(-1).unsent && messages(sent) === "", "what is left of the log has the message: it was sent, and nothing asks", t.entries.at(-1));
+  }
+  {
+    // (the page closed before the agent had answered anything, and the agent started again meanwhile)
+    const { h, host: hs } = host(), s0 = new ChatSession(hs);
+    h.pairing = resumable();
+    s0.submit("go", "sent");
+    s0.submit("after it", "queued");
+    const sent = [], { s, t } = reload(h, resumable("bbbbbbbbbbbbbbbb", sent));
+    s.resume();
+    check(sent[0][1].instance === RUN, "the log is asked for with the run the first message went to", sent);
+    s.onAgent(...replay(t, 0, [], { reset: true, instance: "bbbbbbbbbbbbbbbb" }));
+    check(messages(sent) === "" && t.entries.at(-1).unsent === true, "another run answers: the restored message is left to the person", sent);
+  }
+  {
+    // (queued on this page, never closed: only this page could have sent it)
+    const { h, s, t } = setup({ queued: ["after it"] });
+    s.endLive(true);
+    const sent = [];
+    h.pairing = resumable("bbbbbbbbbbbbbbbb", sent);
+    s.resume();
+    s.onAgent(...replay(t, 0, [], { reset: true, instance: "bbbbbbbbbbbbbbbb" }));
+    check(messages(sent) === "after it", "a message queued on this page goes on after the agent started again", sent);
+  }
+  {
+    // (the agent starts again behind the same connection, as a runner's can: its earlier run's messages are dropped)
+    const c = clock();
+    try {
+      const { h, s, t, sent } = setup();
+      s.onAgent(...ev(t, 7, "T9", { type: "turn_started" }));
+      h.pairing.hello = { ...h.pairing.hello, log: { instance: "bbbbbbbbbbbbbbbb" } };
+      s.onAgent(...ev(t, 2, "N1", { type: "turn_started" }));
+      c.by(AGAIN_MS);
+      const n = asks(sent);
+      s.onAgent(...replay(t, 2, [entry(t, 2, "N1", { type: "turn_started" })], { reset: true, instance: "bbbbbbbbbbbbbbbb", running: ["N1"] }));
+      check(!turnOf(t, "T9") && !!turnOf(t, "N1") && s.isRunning(t) && turnOf(t, "T1").outcome === "interrupted" && n === 2, "the agent started again on the same connection: nothing of its earlier run is applied, and the new log is asked for", { entries: t.entries.map((e) => e.turn_id), n });
+    } finally { c.real(); }
   }
 }
 

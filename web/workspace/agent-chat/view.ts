@@ -28,7 +28,8 @@ export function steerTag(e: UserEntry): string {
   return "Steering: the agent reads it at its next step";
 }
 
-export function userNode(e: UserEntry, md: (src: string) => string): HTMLElement {
+/** `send`: what sends a message the page wouldn't send by itself (`unsent`), where the page can. */
+export function userNode(e: UserEntry, md: (src: string) => string, send?: () => void): HTMLElement {
   const div = document.createElement("div");
   if (e.marker) {
     div.className = "marker";
@@ -39,9 +40,18 @@ export function userNode(e: UserEntry, md: (src: string) => string): HTMLElement
   div.className = `user ${cls(e.mode, ["sent", "queued", "note", "steer"])}`;
   div.innerHTML =
     `<div class="bubble board-text">${md(e.text)}</div>` +
-    (e.mode === "queued" ? `<div class="tag">Queued: sent when the current turn ends</div>` : "") +
+    (e.unsent ? `<div class="tag">Not sent: the agent can't say whether it already has this message</div>` : e.mode === "queued" ? `<div class="tag">Queued: sent when the current turn ends</div>` : "") +
     (e.mode === "note" ? `<div class="tag">Note: not sent to the agent</div>` : "") +
     (e.mode === "steer" ? `<div class="tag">${steerTag(e)}</div>` : "");
+  if (e.unsent && send) {
+    const row = document.createElement("div"), b = document.createElement("button");
+    row.className = "att-actions";
+    b.type = "button";
+    b.textContent = "Send";
+    b.onclick = send;
+    row.append(b);
+    div.append(row);
+  }
   return div;
 }
 

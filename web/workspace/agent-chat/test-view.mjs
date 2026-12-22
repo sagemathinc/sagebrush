@@ -3,7 +3,7 @@
 // the thread is checked as it's applied (states and kinds from their sets, an artifact's language a short name, counts
 // numbers), and the view escapes and checks again what it draws, for a thread kept from before (localStorage).
 //   bun web/workspace/agent-chat/test-view.mjs
-const fakeEl = () => ({ className: "", innerHTML: "", querySelectorAll: () => [] });
+const fakeEl = (tagName) => { const e = { tagName, className: "", innerHTML: "", children: [], append: (...x) => void e.children.push(...x), querySelectorAll: () => [] }; return e; };
 globalThis.document = { createElement: fakeEl };
 const { apply, newThread, errorLine } = await import("./events.ts");
 const { turnNode, userNode, toolHtml, artifactLabel } = await import("./view.ts");
@@ -60,6 +60,14 @@ check(u.className === "user other", "a kept message with a hostile mode: class o
   check(tag({ receipt: "queued", receipt_reason: "not_steerable" }) === "Queued until this turn ends: this turn can't take guidance", "queued by a turn that refuses guidance (a review or a compaction): said so");
   check(tag({ receipt: "queued", receipt_reason: HOSTILE }) === "Queued, runs next" && tag({ receipt: HOSTILE }) === "Steering: the agent reads it at its next step", "a hostile receipt or reason: fixed words only");
   check(userNode({ kind: "user", id: "s", mode: "steer", text: "go" }, hooks.md).className === "user steer", "class steer");
+  {
+    // (a message only the person may send again: said, with Send where the page can)
+    const e = { kind: "user", id: "u", mode: "queued", unsent: true, text: "go" };
+    let sent = 0;
+    const node = userNode(e, hooks.md, () => sent++), find = (n, tag) => (n.tagName === tag ? n : n.children.map((c) => find(c, tag)).find(Boolean));
+    find(node, "button")?.onclick();
+    check(/Not sent/.test(node.innerHTML) && !/Queued/.test(node.innerHTML) && sent === 1 && !find(userNode(e, hooks.md), "button") && !find(userNode({ ...e, unsent: undefined }, hooks.md, () => {}), "button"), "an unsent message says so, with Send where the page can send it", node.innerHTML);
+  }
   check(tag({ receipt: "rejected" }) === "Not delivered: the agent dropped it when the turn ended", "rejected: fixed words", tag({ receipt: "rejected" }));
   check(tag({ receipt: "rejected", receipt_reason: "busy" }) === "Not delivered: the agent had too many messages waiting" && tag({ receipt: "rejected", receipt_reason: HOSTILE }) === "Not delivered: the agent dropped it when the turn ended", "rejected (busy), and a hostile reason: fixed words only");
   check(tag({ settled: true }) === "Sent during the turn" && tag({ receipt: "steering", settled: true }) === "Sent during the turn", "settled without a final receipt: Sent during the turn");

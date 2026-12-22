@@ -34,7 +34,7 @@ export const COPY = {
 // gets 409 before the upgrade while a page is paired, :136); the session secret from a code hello, a session hello
 // checked against it; a refused hello answered, then the socket closed (:192-193); chats by conversation. Unlike it,
 // the code here stays valid (it's single use there, :188): the cases that pair again use the same one.
-export function fakeAgent({ name = "Claude", client = "claude-agent-sdk", features } = {}) {
+export function fakeAgent({ name = "Claude", client = "claude-agent-sdk", features, log } = {}) {
   const A = { secret: randomBytes(32).toString("base64url"), live: new Set(), rejected: 0, upgrades: 0, hellos: 0, notes: [], resume: new Map(), silent: false, port: 0, server: null, pending: new Map(), n: 0, page: null, delay: 0, busyHello: false, busied: 0, hold: false };
   const start = (port) => {
     A.server = Bun.serve({
@@ -67,7 +67,7 @@ export function fakeAgent({ name = "Claude", client = "claude-agent-sdk", featur
               return void ws.close(1008, "refused");
             }
             A.page = ws;
-            const answer = () => ws.send(JSON.stringify({ jsonrpc: "2.0", id: m.id, result: { protocol: 1, agent: { name, client, version: "0.3.0" }, wants: { folders: ["/"], write: true, run: false }, ...(features ? { features } : {}), ...(typeof p.code === "string" ? { session: A.secret } : {}) } }));
+            const answer = () => ws.send(JSON.stringify({ jsonrpc: "2.0", id: m.id, result: { protocol: 1, agent: { name, client, version: "0.3.0" }, wants: { folders: ["/"], write: true, run: false }, ...(features ? { features } : {}), ...(log ? { log: { instance: log } } : {}), ...(typeof p.code === "string" ? { session: A.secret } : {}) } }));
             // (an answer held for A.delay ms: the attempt lasts past a rendering update, so focus effects are seen)
             if (A.delay > 0) setTimeout(answer, A.delay); else answer();
           } else if (m.id && A.pending.has(m.id)) {
@@ -75,6 +75,8 @@ export function fakeAgent({ name = "Claude", client = "claude-agent-sdk", featur
             A.pending.delete(m.id);
           } else if (m.method) {
             A.notes.push(m);
+            // (`log`: the run its log is of, in which it has nothing yet)
+            if (m.method === "chat.resume" && log) ws.send(JSON.stringify({ jsonrpc: "2.0", method: "chat.replay", params: { conversation: m.params.conversation, instance: log, last: 0, running: [], reset: true, events: [], done: true } }));
             if (m.method === "chat.message") {
               const c = m.params.conversation;
               if (!A.resume.has(c)) A.resume.set(c, "resume-" + randomBytes(4).toString("hex"));
@@ -680,6 +682,25 @@ export async function runA14({ site, ok, want = () => true }) {
     await sleep(4000);
     ok(moved && !(await P.connected()) && (await P.users()) === users && users >= 1 && P.errors.length === 0 && A.live.size === 1, "A14-3e: released during a running turn: the first tab keeps its chat and throws nothing late, and stays let go; the second is connected", { moved, users, now: await P.users(), errors: P.errors.slice(0, 3), live: A.live.size });
     A.hold = false;
+  });
+  await run("A14-unsent", async (B, plain) => {
+    // (a message that waited as the page closed, and an agent whose log no longer says whether it went: it stays, marked,
+    //  and goes when the person presses its Send, once)
+    const A = fakeAgent({ features: ["chat.resume"], log: "bbbbbbbbbbbbbbbb" });
+    try {
+      const P = await B.tab({ retry: true });
+      const kept = { threads: [{ id: "c1", title: "Kept", entries: [{ kind: "user", id: "u1", text: "first", mode: "sent", time: 1 }, { kind: "turn", turn_id: "T1", state: "completed", outcome: "completed", parts: [], tools: {}, attention: {}, started: 1, agent: "Claude" }, { kind: "user", id: "u2", text: "the waiting one", mode: "queued", time: 2 }], artifacts: [], applied_seq: 3, agent: true, agent_instance: "aaaaaaaaaaaaaaaa", agent_seq: 9, queue: ["u2"] }], current: "c1" };
+      // (written as the next load begins, after this page's own save)
+      await P.send("Page.addScriptToEvaluateOnNewDocument", { source: `if (!sessionStorage.__kept) { sessionStorage.__kept = "1"; localStorage.setItem("sagebrush-agents-preview-v1", ${JSON.stringify(JSON.stringify(kept))}); }` });
+      await pair(P, A, site, "3600000", true);
+      const row = `[...document.querySelectorAll('.user')].find((e) => /the waiting one/.test(e.textContent))`;
+      await P.until(`/Not sent/.test(${row}?.textContent ?? '')`, 10000);
+      await sleep(500);
+      ok(A.messages().length === 0 && !(await P.ev(`/Queued/.test(${row}.textContent)`)), "A14-unsent: a message the agent can't say it has stays, marked not sent, and isn't sent by itself", A.messages());
+      await P.ev(`[...${row}.querySelectorAll('button')].find((b) => b.textContent === 'Send').click()`);
+      await sleep(1000);
+      ok(A.messages().length === 1 && A.messages()[0].id === "u2" && !(await P.ev(`/Not sent|Queued/.test(${row}.textContent) || [...${row}.querySelectorAll('button')].some((b) => b.textContent === 'Send')`)), "A14-unsent: its Send sends it, once", { sent: A.messages(), row: await P.ev(`${row}.textContent`) });
+    } finally { A.stop(); }
   });
   await run("A14-3e-two", async (B, A) => {
     // (two remembered agents in this browser: the second tab says which one it connected; the first only that it let go)

@@ -62,6 +62,8 @@ export interface UserEntry {
   agent?: string;
   // (a steer still without a receipt when a turn ended: no longer said to be on its way)
   settled?: boolean;
+  // (it was waiting as the page closed, and the agent's log no longer says whether it went: only the person sends it)
+  unsent?: true;
   // (a line across the chat, never sent: the agent's context was cleared here (C8), or the chat switched agents (C7)
   //  with or without the conversation so far; a note entry, so nothing that sends or exports messages takes it)
   marker?: "context-cleared" | "agent-switched";
@@ -140,6 +142,13 @@ export interface Turn {
   away?: true;
 }
 
+/** Live messages applied while the log before them was still to come (its ask was refused): the last number from before
+ *  them, and their turns, each with its last number here and, if it began here, its first. */
+export interface Gap {
+  after: number;
+  turns: { id: string; from?: number; last: number }[];
+}
+
 export interface Thread {
   id: string;
   title: string;
@@ -152,6 +161,8 @@ export interface Thread {
   // came from; the page's applied_seq above is its own, separate from these
   agent_seq?: number;
   agent_instance?: string;
+  /** what the page still has to ask the log for, before agent_seq */
+  agent_gap?: Gap;
   /** the messages waiting to go to the agent, first to go first (their ids): kept, so a reload sends each in its turn */
   queue?: string[];
   /** #1792: the artifacts whose tabs the person closed (their ids): kept with the chat; opening one again brings its tab
