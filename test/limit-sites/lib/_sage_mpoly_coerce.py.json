@@ -1,0 +1,10 @@
+{
+ "lib/_sage_mpoly_coerce.py :: _embeds :: except (TypeError, ValueError, ArithmeticError, NotImplementedError, AttributeError): #0": {
+  "class": "none",
+  "owner": "python"
+ },
+ "lib/_sage_mpoly_coerce.py :: equal_embedded :: raise NotImplementedError(\"comparing an irrational number field coefficient with one of %s is not available in sagebrush yet\" % (B,)) #0": {
+  "class": "coverage",
+  "owner": "python"
+ }
+}

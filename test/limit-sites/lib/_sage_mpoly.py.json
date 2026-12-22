@@ -94,6 +94,10 @@
   "owner": "ideals/varieties",
   "row": "inv-12"
  },
+ "lib/_sage_mpoly.py :: MPolynomialIdeal.groebner_basis :: raise NotImplementedError(\"groebner_basis with deg_bound or mult_bound (a truncated basis) is not available in sagebrush yet\") #0": {
+  "class": "coverage",
+  "owner": "python"
+ },
  "lib/_sage_mpoly.py :: MPolynomialIdeal.normal_basis :: def normal_basis(self, _limit=None): #0": {
   "class": "2+3",
   "owner": "ideals/varieties",

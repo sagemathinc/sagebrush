@@ -1,0 +1,1425 @@
+GF7 + QQ :: TypeError
+QQ - GF7 :: TypeError
+GF7 * QQ :: TypeError
+GF7 == QQ :: (False, True, False)
+GF7 + ZZ :: (3*x + 1, Multivariate Polynomial Ring in x, z over Finite Field of size 7)
+ZZ - GF7 :: -x - 1
+GF7 * ZZ :: Multivariate Polynomial Ring in x, z over Finite Field of size 7
+GF7 == ZZ :: (True, False, True)
+GF7 + Z14 :: (3*x + 1, Multivariate Polynomial Ring in x, z over Finite Field of size 7)
+Z14 - GF7 :: -x - 1
+GF7 * Z14 :: Multivariate Polynomial Ring in x, z over Finite Field of size 7
+GF7 == Z14 :: (True, False, True)
+GF7 + F49 :: (3*x + 1, Multivariate Polynomial Ring in x, z over Finite Field in a of size 7^2)
+F49 - GF7 :: -x - 1
+GF7 * F49 :: Multivariate Polynomial Ring in x, z over Finite Field in a of size 7^2
+GF7 == F49 :: (True, False, True)
+GF7 + GF5 :: TypeError
+GF5 - GF7 :: TypeError
+GF7 * GF5 :: TypeError
+GF7 == GF5 :: (False, True, False)
+GF7 + NF :: TypeError
+NF - GF7 :: TypeError
+GF7 * NF :: TypeError
+GF7 == NF :: (False, True, False)
+GF7 + xw :: TypeError
+xw - GF7 :: TypeError
+GF7 * xw :: TypeError
+GF7 == xw :: (False, True, False)
+GF7 + xzw :: TypeError
+xzw - GF7 :: TypeError
+GF7 * xzw :: TypeError
+GF7 == xzw :: (False, True, False)
+GF7 + zx :: (2*x + z + 1, Multivariate Polynomial Ring in x, z over Finite Field of size 7)
+zx - GF7 :: -2*x + z - 1
+GF7 * zx :: Multivariate Polynomial Ring in x, z over Finite Field of size 7
+GF7 == zx :: (False, True, True)
+GF7 + RR :: TypeError
+GF7 * RR :: TypeError
+GF7 == RR :: (False, True, False)
+GF7 + Z4 :: TypeError
+GF7 * Z4 :: TypeError
+GF7 == Z4 :: (False, True, False)
+GF7 + Z6 :: TypeError
+Z6 - GF7 :: TypeError
+GF7 * Z6 :: TypeError
+GF7 == Z6 :: (False, True, False)
+GF7 + uQQ :: TypeError
+uQQ - GF7 :: TypeError
+GF7 * uQQ :: TypeError
+GF7 == uQQ :: (False, True, False)
+GF7 + uZZ :: (3*x + 1, Multivariate Polynomial Ring in x, z over Finite Field of size 7)
+uZZ - GF7 :: -x - 1
+GF7 * uZZ :: Multivariate Polynomial Ring in x, z over Finite Field of size 7
+GF7 == uZZ :: (True, False, True)
+GF7 + uGF7 :: (3*x + 1, Multivariate Polynomial Ring in x, z over Finite Field of size 7)
+uGF7 - GF7 :: -x - 1
+GF7 * uGF7 :: Multivariate Polynomial Ring in x, z over Finite Field of size 7
+GF7 == uGF7 :: (True, False, True)
+GF7 + uw :: TypeError
+uw - GF7 :: TypeError
+GF7 * uw :: TypeError
+GF7 == uw :: (False, True, False)
+GF7 + uRR :: TypeError
+GF7 * uRR :: TypeError
+GF7 == uRR :: (False, True, False)
+QQ + GF7 :: TypeError
+GF7 - QQ :: TypeError
+QQ * GF7 :: TypeError
+QQ == GF7 :: (False, True, False)
+QQ + ZZ :: (3*x + 1, Multivariate Polynomial Ring in x, z over Rational Field)
+ZZ - QQ :: -x - 1
+QQ * ZZ :: Multivariate Polynomial Ring in x, z over Rational Field
+QQ == ZZ :: (True, False, True)
+QQ + Z14 :: TypeError
+Z14 - QQ :: TypeError
+QQ * Z14 :: TypeError
+QQ == Z14 :: (False, True, False)
+QQ + F49 :: TypeError
+F49 - QQ :: TypeError
+QQ * F49 :: TypeError
+QQ == F49 :: (False, True, False)
+QQ + GF5 :: TypeError
+GF5 - QQ :: TypeError
+QQ * GF5 :: TypeError
+QQ == GF5 :: (False, True, False)
+QQ + NF :: (3*x + 1, Multivariate Polynomial Ring in x, z over Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095?)
+NF - QQ :: -x - 1
+QQ * NF :: Multivariate Polynomial Ring in x, z over Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095?
+QQ == NF :: (True, False, True)
+QQ + xw :: TypeError
+xw - QQ :: TypeError
+QQ * xw :: TypeError
+QQ == xw :: (False, True, False)
+QQ + xzw :: (3*x + 1, Multivariate Polynomial Ring in x, z, w over Rational Field)
+xzw - QQ :: -x - 1
+QQ * xzw :: Multivariate Polynomial Ring in x, z, w over Rational Field
+QQ == xzw :: (True, False, True)
+QQ + zx :: (2*x + z + 1, Multivariate Polynomial Ring in x, z over Rational Field)
+zx - QQ :: -2*x + z - 1
+QQ * zx :: Multivariate Polynomial Ring in x, z over Rational Field
+QQ == zx :: (False, True, True)
+QQ + RR :: (3.00000000000000*x + 1.00000000000000, Multivariate Polynomial Ring in x, z over Real Field with 53 bits of precision)
+QQ * RR :: Multivariate Polynomial Ring in x, z over Real Field with 53 bits of precision
+QQ == RR :: (True, False, True)
+QQ + Z4 :: TypeError
+QQ * Z4 :: TypeError
+QQ == Z4 :: (False, True, False)
+QQ + Z6 :: TypeError
+Z6 - QQ :: TypeError
+QQ * Z6 :: TypeError
+QQ == Z6 :: (False, True, False)
+QQ + uQQ :: (3*x + 1, Multivariate Polynomial Ring in x, z over Rational Field)
+uQQ - QQ :: -x - 1
+QQ * uQQ :: Multivariate Polynomial Ring in x, z over Rational Field
+QQ == uQQ :: (True, False, True)
+QQ + uZZ :: (3*x + 1, Multivariate Polynomial Ring in x, z over Rational Field)
+uZZ - QQ :: -x - 1
+QQ * uZZ :: Multivariate Polynomial Ring in x, z over Rational Field
+QQ == uZZ :: (True, False, True)
+QQ + uGF7 :: TypeError
+uGF7 - QQ :: TypeError
+QQ * uGF7 :: TypeError
+QQ == uGF7 :: (False, True, False)
+QQ + uw :: TypeError
+uw - QQ :: TypeError
+QQ * uw :: TypeError
+QQ == uw :: (False, True, False)
+QQ + uRR :: (3.00000000000000*x + 1.00000000000000, Multivariate Polynomial Ring in x, z over Real Field with 53 bits of precision)
+QQ * uRR :: Multivariate Polynomial Ring in x, z over Real Field with 53 bits of precision
+QQ == uRR :: (True, False, True)
+ZZ + GF7 :: (3*x + 1, Multivariate Polynomial Ring in x, z over Finite Field of size 7)
+GF7 - ZZ :: -x - 1
+ZZ * GF7 :: Multivariate Polynomial Ring in x, z over Finite Field of size 7
+ZZ == GF7 :: (True, False, True)
+ZZ + QQ :: (3*x + 1, Multivariate Polynomial Ring in x, z over Rational Field)
+QQ - ZZ :: -x - 1
+ZZ * QQ :: Multivariate Polynomial Ring in x, z over Rational Field
+ZZ == QQ :: (True, False, True)
+ZZ + Z14 :: (3*x + 1, Multivariate Polynomial Ring in x, z over Ring of integers modulo 14)
+Z14 - ZZ :: 13*x + 13
+ZZ * Z14 :: Multivariate Polynomial Ring in x, z over Ring of integers modulo 14
+ZZ == Z14 :: (True, False, True)
+ZZ + F49 :: (3*x + 1, Multivariate Polynomial Ring in x, z over Finite Field in a of size 7^2)
+F49 - ZZ :: -x - 1
+ZZ * F49 :: Multivariate Polynomial Ring in x, z over Finite Field in a of size 7^2
+ZZ == F49 :: (True, False, True)
+ZZ + GF5 :: (-2*x + 1, Multivariate Polynomial Ring in x, z over Finite Field of size 5)
+GF5 - ZZ :: -x - 1
+ZZ * GF5 :: Multivariate Polynomial Ring in x, z over Finite Field of size 5
+ZZ == GF5 :: (True, False, True)
+ZZ + NF :: (3*x + 1, Multivariate Polynomial Ring in x, z over Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095?)
+NF - ZZ :: -x - 1
+ZZ * NF :: Multivariate Polynomial Ring in x, z over Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095?
+ZZ == NF :: (True, False, True)
+ZZ + xw :: TypeError
+xw - ZZ :: TypeError
+ZZ * xw :: TypeError
+ZZ == xw :: (False, True, False)
+ZZ + xzw :: (3*x + 1, Multivariate Polynomial Ring in x, z, w over Rational Field)
+xzw - ZZ :: -x - 1
+ZZ * xzw :: Multivariate Polynomial Ring in x, z, w over Rational Field
+ZZ == xzw :: (True, False, True)
+ZZ + zx :: (2*x + z + 1, Multivariate Polynomial Ring in x, z over Integer Ring)
+zx - ZZ :: z - 2*x - 1
+ZZ * zx :: Multivariate Polynomial Ring in x, z over Integer Ring
+ZZ == zx :: (False, True, True)
+ZZ + RR :: (3.00000000000000*x + 1.00000000000000, Multivariate Polynomial Ring in x, z over Real Field with 53 bits of precision)
+ZZ * RR :: Multivariate Polynomial Ring in x, z over Real Field with 53 bits of precision
+ZZ == RR :: (True, False, True)
+ZZ + Z4 :: (0, Multivariate Polynomial Ring in x, z over Ring of integers modulo 4)
+ZZ * Z4 :: Multivariate Polynomial Ring in x, z over Ring of integers modulo 4
+ZZ == Z4 :: (True, False, True)
+ZZ + Z6 :: (3*x + 1, Multivariate Polynomial Ring in x, z over Ring of integers modulo 6)
+Z6 - ZZ :: 5*x + 5
+ZZ * Z6 :: Multivariate Polynomial Ring in x, z over Ring of integers modulo 6
+ZZ == Z6 :: (True, False, True)
+ZZ + uQQ :: (3*x + 1, Multivariate Polynomial Ring in x, z over Rational Field)
+uQQ - ZZ :: -x - 1
+ZZ * uQQ :: Multivariate Polynomial Ring in x, z over Rational Field
+ZZ == uQQ :: (True, False, True)
+ZZ + uZZ :: (3*x + 1, Multivariate Polynomial Ring in x, z over Integer Ring)
+uZZ - ZZ :: -x - 1
+ZZ * uZZ :: Multivariate Polynomial Ring in x, z over Integer Ring
+ZZ == uZZ :: (True, False, True)
+ZZ + uGF7 :: (3*x + 1, Multivariate Polynomial Ring in x, z over Finite Field of size 7)
+uGF7 - ZZ :: -x - 1
+ZZ * uGF7 :: Multivariate Polynomial Ring in x, z over Finite Field of size 7
+ZZ == uGF7 :: (True, False, True)
+ZZ + uw :: TypeError
+uw - ZZ :: TypeError
+ZZ * uw :: TypeError
+ZZ == uw :: (False, True, False)
+ZZ + uRR :: (3.00000000000000*x + 1.00000000000000, Multivariate Polynomial Ring in x, z over Real Field with 53 bits of precision)
+ZZ * uRR :: Multivariate Polynomial Ring in x, z over Real Field with 53 bits of precision
+ZZ == uRR :: (True, False, True)
+Z14 + GF7 :: (3*x + 1, Multivariate Polynomial Ring in x, z over Finite Field of size 7)
+GF7 - Z14 :: -x - 1
+Z14 * GF7 :: Multivariate Polynomial Ring in x, z over Finite Field of size 7
+Z14 == GF7 :: (True, False, True)
+Z14 + QQ :: TypeError
+QQ - Z14 :: TypeError
+Z14 * QQ :: TypeError
+Z14 == QQ :: (False, True, False)
+Z14 + ZZ :: (3*x + 1, Multivariate Polynomial Ring in x, z over Ring of integers modulo 14)
+ZZ - Z14 :: 13*x + 13
+Z14 * ZZ :: Multivariate Polynomial Ring in x, z over Ring of integers modulo 14
+Z14 == ZZ :: (True, False, True)
+Z14 + F49 :: (3*x + 1, Multivariate Polynomial Ring in x, z over Finite Field in a of size 7^2)
+F49 - Z14 :: -x - 1
+Z14 * F49 :: Multivariate Polynomial Ring in x, z over Finite Field in a of size 7^2
+Z14 == F49 :: (True, False, True)
+Z14 + GF5 :: TypeError
+GF5 - Z14 :: TypeError
+Z14 * GF5 :: TypeError
+Z14 == GF5 :: (False, True, False)
+Z14 + NF :: TypeError
+NF - Z14 :: TypeError
+Z14 * NF :: TypeError
+Z14 == NF :: (False, True, False)
+Z14 + xw :: TypeError
+xw - Z14 :: TypeError
+Z14 * xw :: TypeError
+Z14 == xw :: (False, True, False)
+Z14 + xzw :: TypeError
+xzw - Z14 :: TypeError
+Z14 * xzw :: TypeError
+Z14 == xzw :: (False, True, False)
+Z14 + zx :: (2*x + z + 1, Multivariate Polynomial Ring in x, z over Ring of integers modulo 14)
+zx - Z14 :: 12*x + z + 13
+Z14 * zx :: Multivariate Polynomial Ring in x, z over Ring of integers modulo 14
+Z14 == zx :: (False, True, True)
+Z14 + RR :: TypeError
+Z14 * RR :: TypeError
+Z14 == RR :: (False, True, False)
+Z14 + Z4 :: (0, Multivariate Polynomial Ring in x, z over Ring of integers modulo 2)
+Z14 * Z4 :: Multivariate Polynomial Ring in x, z over Ring of integers modulo 2
+Z14 == Z4 :: (True, False, True)
+Z14 + Z6 :: (x + 1, Multivariate Polynomial Ring in x, z over Ring of integers modulo 2)
+Z6 - Z14 :: x + 1
+Z14 * Z6 :: Multivariate Polynomial Ring in x, z over Ring of integers modulo 2
+Z14 == Z6 :: (True, False, True)
+Z14 + uQQ :: TypeError
+uQQ - Z14 :: TypeError
+Z14 * uQQ :: TypeError
+Z14 == uQQ :: (False, True, False)
+Z14 + uZZ :: (3*x + 1, Multivariate Polynomial Ring in x, z over Ring of integers modulo 14)
+uZZ - Z14 :: 13*x + 13
+Z14 * uZZ :: Multivariate Polynomial Ring in x, z over Ring of integers modulo 14
+Z14 == uZZ :: (True, False, True)
+Z14 + uGF7 :: (3*x + 1, Multivariate Polynomial Ring in x, z over Finite Field of size 7)
+uGF7 - Z14 :: -x - 1
+Z14 * uGF7 :: Multivariate Polynomial Ring in x, z over Finite Field of size 7
+Z14 == uGF7 :: (True, False, True)
+Z14 + uw :: TypeError
+uw - Z14 :: TypeError
+Z14 * uw :: TypeError
+Z14 == uw :: (False, True, False)
+Z14 + uRR :: TypeError
+Z14 * uRR :: TypeError
+Z14 == uRR :: (False, True, False)
+F49 + GF7 :: (3*x + 1, Multivariate Polynomial Ring in x, z over Finite Field in a of size 7^2)
+GF7 - F49 :: -x - 1
+F49 * GF7 :: Multivariate Polynomial Ring in x, z over Finite Field in a of size 7^2
+F49 == GF7 :: (True, False, True)
+F49 + QQ :: TypeError
+QQ - F49 :: TypeError
+F49 * QQ :: TypeError
+F49 == QQ :: (False, True, False)
+F49 + ZZ :: (3*x + 1, Multivariate Polynomial Ring in x, z over Finite Field in a of size 7^2)
+ZZ - F49 :: -x - 1
+F49 * ZZ :: Multivariate Polynomial Ring in x, z over Finite Field in a of size 7^2
+F49 == ZZ :: (True, False, True)
+F49 + Z14 :: (3*x + 1, Multivariate Polynomial Ring in x, z over Finite Field in a of size 7^2)
+Z14 - F49 :: -x - 1
+F49 * Z14 :: Multivariate Polynomial Ring in x, z over Finite Field in a of size 7^2
+F49 == Z14 :: (True, False, True)
+F49 + GF5 :: TypeError
+GF5 - F49 :: TypeError
+F49 * GF5 :: TypeError
+F49 == GF5 :: (False, True, False)
+F49 + NF :: TypeError
+NF - F49 :: TypeError
+F49 * NF :: TypeError
+F49 == NF :: (False, True, False)
+F49 + xw :: TypeError
+xw - F49 :: TypeError
+F49 * xw :: TypeError
+F49 == xw :: (False, True, False)
+F49 + xzw :: TypeError
+xzw - F49 :: TypeError
+F49 * xzw :: TypeError
+F49 == xzw :: (False, True, False)
+F49 + zx :: (2*x + z + 1, Multivariate Polynomial Ring in x, z over Finite Field in a of size 7^2)
+zx - F49 :: -2*x + z - 1
+F49 * zx :: Multivariate Polynomial Ring in x, z over Finite Field in a of size 7^2
+F49 == zx :: (False, True, True)
+F49 + RR :: TypeError
+F49 * RR :: TypeError
+F49 == RR :: (False, True, False)
+F49 + Z4 :: TypeError
+F49 * Z4 :: TypeError
+F49 == Z4 :: (False, True, False)
+F49 + Z6 :: TypeError
+Z6 - F49 :: TypeError
+F49 * Z6 :: TypeError
+F49 == Z6 :: (False, True, False)
+F49 + uQQ :: TypeError
+uQQ - F49 :: TypeError
+F49 * uQQ :: TypeError
+F49 == uQQ :: (False, True, False)
+F49 + uZZ :: (3*x + 1, Multivariate Polynomial Ring in x, z over Finite Field in a of size 7^2)
+uZZ - F49 :: -x - 1
+F49 * uZZ :: Multivariate Polynomial Ring in x, z over Finite Field in a of size 7^2
+F49 == uZZ :: (True, False, True)
+F49 + uGF7 :: (3*x + 1, Multivariate Polynomial Ring in x, z over Finite Field in a of size 7^2)
+uGF7 - F49 :: -x - 1
+F49 * uGF7 :: Multivariate Polynomial Ring in x, z over Finite Field in a of size 7^2
+F49 == uGF7 :: (True, False, True)
+F49 + uw :: TypeError
+uw - F49 :: TypeError
+F49 * uw :: TypeError
+F49 == uw :: (False, True, False)
+F49 + uRR :: TypeError
+F49 * uRR :: TypeError
+F49 == uRR :: (False, True, False)
+GF5 + GF7 :: TypeError
+GF7 - GF5 :: TypeError
+GF5 * GF7 :: TypeError
+GF5 == GF7 :: (False, True, False)
+GF5 + QQ :: TypeError
+QQ - GF5 :: TypeError
+GF5 * QQ :: TypeError
+GF5 == QQ :: (False, True, False)
+GF5 + ZZ :: (-2*x + 1, Multivariate Polynomial Ring in x, z over Finite Field of size 5)
+ZZ - GF5 :: -x - 1
+GF5 * ZZ :: Multivariate Polynomial Ring in x, z over Finite Field of size 5
+GF5 == ZZ :: (True, False, True)
+GF5 + Z14 :: TypeError
+Z14 - GF5 :: TypeError
+GF5 * Z14 :: TypeError
+GF5 == Z14 :: (False, True, False)
+GF5 + F49 :: TypeError
+F49 - GF5 :: TypeError
+GF5 * F49 :: TypeError
+GF5 == F49 :: (False, True, False)
+GF5 + NF :: TypeError
+NF - GF5 :: TypeError
+GF5 * NF :: TypeError
+GF5 == NF :: (False, True, False)
+GF5 + xw :: TypeError
+xw - GF5 :: TypeError
+GF5 * xw :: TypeError
+GF5 == xw :: (False, True, False)
+GF5 + xzw :: TypeError
+xzw - GF5 :: TypeError
+GF5 * xzw :: TypeError
+GF5 == xzw :: (False, True, False)
+GF5 + zx :: (2*x + z + 1, Multivariate Polynomial Ring in x, z over Finite Field of size 5)
+zx - GF5 :: -2*x + z - 1
+GF5 * zx :: Multivariate Polynomial Ring in x, z over Finite Field of size 5
+GF5 == zx :: (False, True, True)
+GF5 + RR :: TypeError
+GF5 * RR :: TypeError
+GF5 == RR :: (False, True, False)
+GF5 + Z4 :: TypeError
+GF5 * Z4 :: TypeError
+GF5 == Z4 :: (False, True, False)
+GF5 + Z6 :: TypeError
+Z6 - GF5 :: TypeError
+GF5 * Z6 :: TypeError
+GF5 == Z6 :: (False, True, False)
+GF5 + uQQ :: TypeError
+uQQ - GF5 :: TypeError
+GF5 * uQQ :: TypeError
+GF5 == uQQ :: (False, True, False)
+GF5 + uZZ :: (-2*x + 1, Multivariate Polynomial Ring in x, z over Finite Field of size 5)
+uZZ - GF5 :: -x - 1
+GF5 * uZZ :: Multivariate Polynomial Ring in x, z over Finite Field of size 5
+GF5 == uZZ :: (True, False, True)
+GF5 + uGF7 :: TypeError
+uGF7 - GF5 :: TypeError
+GF5 * uGF7 :: TypeError
+GF5 == uGF7 :: (False, True, False)
+GF5 + uw :: TypeError
+uw - GF5 :: TypeError
+GF5 * uw :: TypeError
+GF5 == uw :: (False, True, False)
+GF5 + uRR :: TypeError
+GF5 * uRR :: TypeError
+GF5 == uRR :: (False, True, False)
+NF + GF7 :: TypeError
+GF7 - NF :: TypeError
+NF * GF7 :: TypeError
+NF == GF7 :: (False, True, False)
+NF + QQ :: (3*x + 1, Multivariate Polynomial Ring in x, z over Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095?)
+QQ - NF :: -x - 1
+NF * QQ :: Multivariate Polynomial Ring in x, z over Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095?
+NF == QQ :: (True, False, True)
+NF + ZZ :: (3*x + 1, Multivariate Polynomial Ring in x, z over Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095?)
+ZZ - NF :: -x - 1
+NF * ZZ :: Multivariate Polynomial Ring in x, z over Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095?
+NF == ZZ :: (True, False, True)
+NF + Z14 :: TypeError
+Z14 - NF :: TypeError
+NF * Z14 :: TypeError
+NF == Z14 :: (False, True, False)
+NF + F49 :: TypeError
+F49 - NF :: TypeError
+NF * F49 :: TypeError
+NF == F49 :: (False, True, False)
+NF + GF5 :: TypeError
+GF5 - NF :: TypeError
+NF * GF5 :: TypeError
+NF == GF5 :: (False, True, False)
+NF + xw :: TypeError
+xw - NF :: TypeError
+NF * xw :: TypeError
+NF == xw :: (False, True, False)
+NF + xzw :: (3*x + 1, Multivariate Polynomial Ring in x, z, w over Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095?)
+xzw - NF :: -x - 1
+NF * xzw :: Multivariate Polynomial Ring in x, z, w over Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095?
+NF == xzw :: (True, False, True)
+NF + zx :: (2*x + z + 1, Multivariate Polynomial Ring in x, z over Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095?)
+zx - NF :: -2*x + z - 1
+NF * zx :: Multivariate Polynomial Ring in x, z over Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095?
+NF == zx :: (False, True, True)
+NF + Z4 :: TypeError
+NF * Z4 :: TypeError
+NF == Z4 :: (False, True, False)
+NF + Z6 :: TypeError
+Z6 - NF :: TypeError
+NF * Z6 :: TypeError
+NF == Z6 :: (False, True, False)
+NF + uQQ :: (3*x + 1, Multivariate Polynomial Ring in x, z over Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095?)
+uQQ - NF :: -x - 1
+NF * uQQ :: Multivariate Polynomial Ring in x, z over Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095?
+NF == uQQ :: (True, False, True)
+NF + uZZ :: (3*x + 1, Multivariate Polynomial Ring in x, z over Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095?)
+uZZ - NF :: -x - 1
+NF * uZZ :: Multivariate Polynomial Ring in x, z over Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095?
+NF == uZZ :: (True, False, True)
+NF + uGF7 :: TypeError
+uGF7 - NF :: TypeError
+NF * uGF7 :: TypeError
+NF == uGF7 :: (False, True, False)
+NF + uw :: TypeError
+uw - NF :: TypeError
+NF * uw :: TypeError
+NF == uw :: (False, True, False)
+xw + GF7 :: TypeError
+GF7 - xw :: TypeError
+xw * GF7 :: TypeError
+xw == GF7 :: (False, True, False)
+xw + QQ :: TypeError
+QQ - xw :: TypeError
+xw * QQ :: TypeError
+xw == QQ :: (False, True, False)
+xw + ZZ :: TypeError
+ZZ - xw :: TypeError
+xw * ZZ :: TypeError
+xw == ZZ :: (False, True, False)
+xw + Z14 :: TypeError
+Z14 - xw :: TypeError
+xw * Z14 :: TypeError
+xw == Z14 :: (False, True, False)
+xw + F49 :: TypeError
+F49 - xw :: TypeError
+xw * F49 :: TypeError
+xw == F49 :: (False, True, False)
+xw + GF5 :: TypeError
+GF5 - xw :: TypeError
+xw * GF5 :: TypeError
+xw == GF5 :: (False, True, False)
+xw + NF :: TypeError
+NF - xw :: TypeError
+xw * NF :: TypeError
+xw == NF :: (False, True, False)
+xw + xzw :: (3*x + 1, Multivariate Polynomial Ring in x, z, w over Rational Field)
+xzw - xw :: -x - 1
+xw * xzw :: Multivariate Polynomial Ring in x, z, w over Rational Field
+xw == xzw :: (True, False, True)
+xw + zx :: (z + 2*x + 1, Multivariate Polynomial Ring in z, x, w over Rational Field)
+zx - xw :: z - 2*x - 1
+xw * zx :: Multivariate Polynomial Ring in z, x, w over Rational Field
+xw == zx :: (False, True, True)
+xw + RR :: TypeError
+xw * RR :: TypeError
+xw == RR :: (False, True, False)
+xw + Z4 :: TypeError
+xw * Z4 :: TypeError
+xw == Z4 :: (False, True, False)
+xw + Z6 :: TypeError
+Z6 - xw :: TypeError
+xw * Z6 :: TypeError
+xw == Z6 :: (False, True, False)
+xw + uQQ :: (3*x + 1, Multivariate Polynomial Ring in x, w over Rational Field)
+uQQ - xw :: -x - 1
+xw * uQQ :: Multivariate Polynomial Ring in x, w over Rational Field
+xw == uQQ :: (True, False, True)
+xw + uZZ :: (3*x + 1, Multivariate Polynomial Ring in x, w over Rational Field)
+uZZ - xw :: -x - 1
+xw * uZZ :: Multivariate Polynomial Ring in x, w over Rational Field
+xw == uZZ :: (True, False, True)
+xw + uGF7 :: TypeError
+uGF7 - xw :: TypeError
+xw * uGF7 :: TypeError
+xw == uGF7 :: (False, True, False)
+xw + uw :: (2*x + w + 1, Multivariate Polynomial Ring in x, w over Rational Field)
+uw - xw :: -2*x + w - 1
+xw * uw :: Multivariate Polynomial Ring in x, w over Rational Field
+xw == uw :: (False, True, True)
+xw + uRR :: (3.00000000000000*x + 1.00000000000000, Multivariate Polynomial Ring in x, w over Real Field with 53 bits of precision)
+xw * uRR :: Multivariate Polynomial Ring in x, w over Real Field with 53 bits of precision
+xw == uRR :: (True, False, True)
+xzw + GF7 :: TypeError
+GF7 - xzw :: TypeError
+xzw * GF7 :: TypeError
+xzw == GF7 :: (False, True, False)
+xzw + QQ :: (3*x + 1, Multivariate Polynomial Ring in x, z, w over Rational Field)
+QQ - xzw :: -x - 1
+xzw * QQ :: Multivariate Polynomial Ring in x, z, w over Rational Field
+xzw == QQ :: (True, False, True)
+xzw + ZZ :: (3*x + 1, Multivariate Polynomial Ring in x, z, w over Rational Field)
+ZZ - xzw :: -x - 1
+xzw * ZZ :: Multivariate Polynomial Ring in x, z, w over Rational Field
+xzw == ZZ :: (True, False, True)
+xzw + Z14 :: TypeError
+Z14 - xzw :: TypeError
+xzw * Z14 :: TypeError
+xzw == Z14 :: (False, True, False)
+xzw + F49 :: TypeError
+F49 - xzw :: TypeError
+xzw * F49 :: TypeError
+xzw == F49 :: (False, True, False)
+xzw + GF5 :: TypeError
+GF5 - xzw :: TypeError
+xzw * GF5 :: TypeError
+xzw == GF5 :: (False, True, False)
+xzw + NF :: (3*x + 1, Multivariate Polynomial Ring in x, z, w over Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095?)
+NF - xzw :: -x - 1
+xzw * NF :: Multivariate Polynomial Ring in x, z, w over Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095?
+xzw == NF :: (True, False, True)
+xzw + xw :: (3*x + 1, Multivariate Polynomial Ring in x, z, w over Rational Field)
+xw - xzw :: -x - 1
+xzw * xw :: Multivariate Polynomial Ring in x, z, w over Rational Field
+xzw == xw :: (True, False, True)
+xzw + zx :: (2*x + z + 1, Multivariate Polynomial Ring in x, z, w over Rational Field)
+zx - xzw :: -2*x + z - 1
+xzw * zx :: Multivariate Polynomial Ring in x, z, w over Rational Field
+xzw == zx :: (False, True, True)
+xzw + RR :: (3.00000000000000*x + 1.00000000000000, Multivariate Polynomial Ring in x, z, w over Real Field with 53 bits of precision)
+xzw * RR :: Multivariate Polynomial Ring in x, z, w over Real Field with 53 bits of precision
+xzw == RR :: (True, False, True)
+xzw + Z4 :: TypeError
+xzw * Z4 :: TypeError
+xzw == Z4 :: (False, True, False)
+xzw + Z6 :: TypeError
+Z6 - xzw :: TypeError
+xzw * Z6 :: TypeError
+xzw == Z6 :: (False, True, False)
+xzw + uQQ :: (3*x + 1, Multivariate Polynomial Ring in x, z, w over Rational Field)
+uQQ - xzw :: -x - 1
+xzw * uQQ :: Multivariate Polynomial Ring in x, z, w over Rational Field
+xzw == uQQ :: (True, False, True)
+xzw + uZZ :: (3*x + 1, Multivariate Polynomial Ring in x, z, w over Rational Field)
+uZZ - xzw :: -x - 1
+xzw * uZZ :: Multivariate Polynomial Ring in x, z, w over Rational Field
+xzw == uZZ :: (True, False, True)
+xzw + uGF7 :: TypeError
+uGF7 - xzw :: TypeError
+xzw * uGF7 :: TypeError
+xzw == uGF7 :: (False, True, False)
+xzw + uw :: (2*x + w + 1, Multivariate Polynomial Ring in x, z, w over Rational Field)
+uw - xzw :: -2*x + w - 1
+xzw * uw :: Multivariate Polynomial Ring in x, z, w over Rational Field
+xzw == uw :: (False, True, True)
+xzw + uRR :: (3.00000000000000*x + 1.00000000000000, Multivariate Polynomial Ring in x, z, w over Real Field with 53 bits of precision)
+xzw * uRR :: Multivariate Polynomial Ring in x, z, w over Real Field with 53 bits of precision
+xzw == uRR :: (True, False, True)
+zx + GF7 :: (x + 2*z + 1, Multivariate Polynomial Ring in x, z over Finite Field of size 7)
+GF7 - zx :: x - 2*z - 1
+zx * GF7 :: Multivariate Polynomial Ring in x, z over Finite Field of size 7
+zx == GF7 :: (False, True, True)
+zx + QQ :: (x + 2*z + 1, Multivariate Polynomial Ring in x, z over Rational Field)
+QQ - zx :: x - 2*z - 1
+zx * QQ :: Multivariate Polynomial Ring in x, z over Rational Field
+zx == QQ :: (False, True, True)
+zx + ZZ :: (2*z + x + 1, Multivariate Polynomial Ring in z, x over Integer Ring)
+ZZ - zx :: x - 2*z - 1
+zx * ZZ :: Multivariate Polynomial Ring in z, x over Integer Ring
+zx == ZZ :: (False, True, True)
+zx + Z14 :: (x + 2*z + 1, Multivariate Polynomial Ring in x, z over Ring of integers modulo 14)
+Z14 - zx :: x + 12*z + 13
+zx * Z14 :: Multivariate Polynomial Ring in x, z over Ring of integers modulo 14
+zx == Z14 :: (False, True, True)
+zx + F49 :: (x + 2*z + 1, Multivariate Polynomial Ring in x, z over Finite Field in a of size 7^2)
+F49 - zx :: x - 2*z - 1
+zx * F49 :: Multivariate Polynomial Ring in x, z over Finite Field in a of size 7^2
+zx == F49 :: (False, True, True)
+zx + GF5 :: (x + 2*z + 1, Multivariate Polynomial Ring in x, z over Finite Field of size 5)
+GF5 - zx :: x - 2*z - 1
+zx * GF5 :: Multivariate Polynomial Ring in x, z over Finite Field of size 5
+zx == GF5 :: (False, True, True)
+zx + NF :: (x + 2*z + 1, Multivariate Polynomial Ring in x, z over Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095?)
+NF - zx :: x - 2*z - 1
+zx * NF :: Multivariate Polynomial Ring in x, z over Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095?
+zx == NF :: (False, True, True)
+zx + xw :: (2*z + x + 1, Multivariate Polynomial Ring in z, x, w over Rational Field)
+xw - zx :: -2*z + x - 1
+zx * xw :: Multivariate Polynomial Ring in z, x, w over Rational Field
+zx == xw :: (False, True, True)
+zx + xzw :: (x + 2*z + 1, Multivariate Polynomial Ring in x, z, w over Rational Field)
+xzw - zx :: x - 2*z - 1
+zx * xzw :: Multivariate Polynomial Ring in x, z, w over Rational Field
+zx == xzw :: (False, True, True)
+zx + Z4 :: (0, Multivariate Polynomial Ring in x, z over Ring of integers modulo 4)
+zx * Z4 :: Multivariate Polynomial Ring in x, z over Ring of integers modulo 4
+zx == Z4 :: (False, True, True)
+zx + Z6 :: (x + 2*z + 1, Multivariate Polynomial Ring in x, z over Ring of integers modulo 6)
+Z6 - zx :: x + 4*z + 5
+zx * Z6 :: Multivariate Polynomial Ring in x, z over Ring of integers modulo 6
+zx == Z6 :: (False, True, True)
+zx + uQQ :: (2*z + x + 1, Multivariate Polynomial Ring in z, x over Rational Field)
+uQQ - zx :: -2*z + x - 1
+zx * uQQ :: Multivariate Polynomial Ring in z, x over Rational Field
+zx == uQQ :: (False, True, True)
+zx + uZZ :: (2*z + x + 1, Multivariate Polynomial Ring in z, x over Integer Ring)
+uZZ - zx :: -2*z + x - 1
+zx * uZZ :: Multivariate Polynomial Ring in z, x over Integer Ring
+zx == uZZ :: (False, True, True)
+zx + uGF7 :: (2*z + x + 1, Multivariate Polynomial Ring in z, x over Finite Field of size 7)
+uGF7 - zx :: -2*z + x - 1
+zx * uGF7 :: Multivariate Polynomial Ring in z, x over Finite Field of size 7
+zx == uGF7 :: (False, True, True)
+zx + uw :: TypeError
+uw - zx :: TypeError
+zx * uw :: TypeError
+zx == uw :: (False, True, False)
+zx + uRR :: (2.00000000000000*z + x + 1.00000000000000, Multivariate Polynomial Ring in z, x over Real Field with 53 bits of precision)
+zx * uRR :: Multivariate Polynomial Ring in z, x over Real Field with 53 bits of precision
+zx == uRR :: (False, True, True)
+RR + GF7 :: TypeError
+RR * GF7 :: TypeError
+RR == GF7 :: (False, True, False)
+RR + QQ :: (3.00000000000000*x + 1.00000000000000, Multivariate Polynomial Ring in x, z over Real Field with 53 bits of precision)
+RR * QQ :: Multivariate Polynomial Ring in x, z over Real Field with 53 bits of precision
+RR == QQ :: (True, False, True)
+RR + ZZ :: (3.00000000000000*x + 1.00000000000000, Multivariate Polynomial Ring in x, z over Real Field with 53 bits of precision)
+RR * ZZ :: Multivariate Polynomial Ring in x, z over Real Field with 53 bits of precision
+RR == ZZ :: (True, False, True)
+RR + Z14 :: TypeError
+RR * Z14 :: TypeError
+RR == Z14 :: (False, True, False)
+RR + F49 :: TypeError
+RR * F49 :: TypeError
+RR == F49 :: (False, True, False)
+RR + GF5 :: TypeError
+RR * GF5 :: TypeError
+RR == GF5 :: (False, True, False)
+RR + xw :: TypeError
+RR * xw :: TypeError
+RR == xw :: (False, True, False)
+RR + xzw :: (3.00000000000000*x + 1.00000000000000, Multivariate Polynomial Ring in x, z, w over Real Field with 53 bits of precision)
+RR * xzw :: Multivariate Polynomial Ring in x, z, w over Real Field with 53 bits of precision
+RR == xzw :: (True, False, True)
+RR + Z4 :: TypeError
+RR * Z4 :: TypeError
+RR == Z4 :: (False, True, False)
+RR + Z6 :: TypeError
+RR * Z6 :: TypeError
+RR == Z6 :: (False, True, False)
+RR + uQQ :: (3.00000000000000*x + 1.00000000000000, Multivariate Polynomial Ring in x, z over Real Field with 53 bits of precision)
+RR * uQQ :: Multivariate Polynomial Ring in x, z over Real Field with 53 bits of precision
+RR == uQQ :: (True, False, True)
+RR + uZZ :: (3.00000000000000*x + 1.00000000000000, Multivariate Polynomial Ring in x, z over Real Field with 53 bits of precision)
+RR * uZZ :: Multivariate Polynomial Ring in x, z over Real Field with 53 bits of precision
+RR == uZZ :: (True, False, True)
+RR + uGF7 :: TypeError
+RR * uGF7 :: TypeError
+RR == uGF7 :: (False, True, False)
+RR + uw :: TypeError
+RR * uw :: TypeError
+RR == uw :: (False, True, False)
+RR + uRR :: (3.00000000000000*x + 1.00000000000000, Multivariate Polynomial Ring in x, z over Real Field with 53 bits of precision)
+RR * uRR :: Multivariate Polynomial Ring in x, z over Real Field with 53 bits of precision
+RR == uRR :: (True, False, True)
+Z4 + GF7 :: TypeError
+Z4 * GF7 :: TypeError
+Z4 == GF7 :: (False, True, False)
+Z4 + QQ :: TypeError
+Z4 * QQ :: TypeError
+Z4 == QQ :: (False, True, False)
+Z4 + ZZ :: (0, Multivariate Polynomial Ring in x, z over Ring of integers modulo 4)
+Z4 * ZZ :: Multivariate Polynomial Ring in x, z over Ring of integers modulo 4
+Z4 == ZZ :: (True, False, True)
+Z4 + Z14 :: (0, Multivariate Polynomial Ring in x, z over Ring of integers modulo 2)
+Z4 * Z14 :: Multivariate Polynomial Ring in x, z over Ring of integers modulo 2
+Z4 == Z14 :: (True, False, True)
+Z4 + F49 :: TypeError
+Z4 * F49 :: TypeError
+Z4 == F49 :: (False, True, False)
+Z4 + GF5 :: TypeError
+Z4 * GF5 :: TypeError
+Z4 == GF5 :: (False, True, False)
+Z4 + NF :: TypeError
+Z4 * NF :: TypeError
+Z4 == NF :: (False, True, False)
+Z4 + xw :: TypeError
+Z4 * xw :: TypeError
+Z4 == xw :: (False, True, False)
+Z4 + xzw :: TypeError
+Z4 * xzw :: TypeError
+Z4 == xzw :: (False, True, False)
+Z4 + zx :: (0, Multivariate Polynomial Ring in x, z over Ring of integers modulo 4)
+Z4 * zx :: Multivariate Polynomial Ring in x, z over Ring of integers modulo 4
+Z4 == zx :: (False, True, True)
+Z4 + RR :: TypeError
+Z4 * RR :: TypeError
+Z4 == RR :: (False, True, False)
+Z4 + Z6 :: (0, Multivariate Polynomial Ring in x, z over Ring of integers modulo 2)
+Z4 * Z6 :: Multivariate Polynomial Ring in x, z over Ring of integers modulo 2
+Z4 == Z6 :: (True, False, True)
+Z4 + uQQ :: TypeError
+Z4 * uQQ :: TypeError
+Z4 == uQQ :: (False, True, False)
+Z4 + uZZ :: (0, Multivariate Polynomial Ring in x, z over Ring of integers modulo 4)
+Z4 * uZZ :: Multivariate Polynomial Ring in x, z over Ring of integers modulo 4
+Z4 == uZZ :: (True, False, True)
+Z4 + uGF7 :: TypeError
+Z4 * uGF7 :: TypeError
+Z4 == uGF7 :: (False, True, False)
+Z4 + uw :: TypeError
+Z4 * uw :: TypeError
+Z4 == uw :: (False, True, False)
+Z4 + uRR :: TypeError
+Z4 * uRR :: TypeError
+Z4 == uRR :: (False, True, False)
+Z6 + GF7 :: TypeError
+GF7 - Z6 :: TypeError
+Z6 * GF7 :: TypeError
+Z6 == GF7 :: (False, True, False)
+Z6 + QQ :: TypeError
+QQ - Z6 :: TypeError
+Z6 * QQ :: TypeError
+Z6 == QQ :: (False, True, False)
+Z6 + ZZ :: (3*x + 1, Multivariate Polynomial Ring in x, z over Ring of integers modulo 6)
+ZZ - Z6 :: 5*x + 5
+Z6 * ZZ :: Multivariate Polynomial Ring in x, z over Ring of integers modulo 6
+Z6 == ZZ :: (True, False, True)
+Z6 + Z14 :: (x + 1, Multivariate Polynomial Ring in x, z over Ring of integers modulo 2)
+Z14 - Z6 :: x + 1
+Z6 * Z14 :: Multivariate Polynomial Ring in x, z over Ring of integers modulo 2
+Z6 == Z14 :: (True, False, True)
+Z6 + F49 :: TypeError
+F49 - Z6 :: TypeError
+Z6 * F49 :: TypeError
+Z6 == F49 :: (False, True, False)
+Z6 + GF5 :: TypeError
+GF5 - Z6 :: TypeError
+Z6 * GF5 :: TypeError
+Z6 == GF5 :: (False, True, False)
+Z6 + NF :: TypeError
+NF - Z6 :: TypeError
+Z6 * NF :: TypeError
+Z6 == NF :: (False, True, False)
+Z6 + xw :: TypeError
+xw - Z6 :: TypeError
+Z6 * xw :: TypeError
+Z6 == xw :: (False, True, False)
+Z6 + xzw :: TypeError
+xzw - Z6 :: TypeError
+Z6 * xzw :: TypeError
+Z6 == xzw :: (False, True, False)
+Z6 + zx :: (2*x + z + 1, Multivariate Polynomial Ring in x, z over Ring of integers modulo 6)
+zx - Z6 :: 4*x + z + 5
+Z6 * zx :: Multivariate Polynomial Ring in x, z over Ring of integers modulo 6
+Z6 == zx :: (False, True, True)
+Z6 + RR :: TypeError
+Z6 * RR :: TypeError
+Z6 == RR :: (False, True, False)
+Z6 + Z4 :: (0, Multivariate Polynomial Ring in x, z over Ring of integers modulo 2)
+Z6 * Z4 :: Multivariate Polynomial Ring in x, z over Ring of integers modulo 2
+Z6 == Z4 :: (True, False, True)
+Z6 + uQQ :: TypeError
+uQQ - Z6 :: TypeError
+Z6 * uQQ :: TypeError
+Z6 == uQQ :: (False, True, False)
+Z6 + uZZ :: (3*x + 1, Multivariate Polynomial Ring in x, z over Ring of integers modulo 6)
+uZZ - Z6 :: 5*x + 5
+Z6 * uZZ :: Multivariate Polynomial Ring in x, z over Ring of integers modulo 6
+Z6 == uZZ :: (True, False, True)
+Z6 + uGF7 :: TypeError
+uGF7 - Z6 :: TypeError
+Z6 * uGF7 :: TypeError
+Z6 == uGF7 :: (False, True, False)
+Z6 + uw :: TypeError
+uw - Z6 :: TypeError
+Z6 * uw :: TypeError
+Z6 == uw :: (False, True, False)
+Z6 + uRR :: TypeError
+Z6 * uRR :: TypeError
+Z6 == uRR :: (False, True, False)
+methods Multivariate Polynomial Ring in x, z over Finite Field of size 7 | Multivariate Polynomial Ring in x, z over Rational Field :: TypeError
+methods Multivariate Polynomial Ring in x, z over Rational Field | Multivariate Polynomial Ring in x, z over Finite Field of size 7 :: TypeError
+methods Multivariate Polynomial Ring in x, z over Integer Ring | Multivariate Polynomial Ring in x, z over Rational Field :: [x, 2*x, (2, 0), 0, True, 2, 0]
+methods Multivariate Polynomial Ring in x, z over Rational Field | Multivariate Polynomial Ring in x, z over Integer Ring :: [x, 2*x, (2, 0), 0, True, 2, 0]
+methods Multivariate Polynomial Ring in x, z over Integer Ring | Multivariate Polynomial Ring in x, z over Finite Field of size 7 :: [x, 2*x, (2, 0), 0, True, 2, 0]
+methods Multivariate Polynomial Ring in x, z over Rational Field | Multivariate Polynomial Ring in x, w over Rational Field :: TypeError
+methods Multivariate Polynomial Ring in x, w over Rational Field | Multivariate Polynomial Ring in x, z over Rational Field :: TypeError
+methods Multivariate Polynomial Ring in x, z over Rational Field | Multivariate Polynomial Ring in x, z, w over Rational Field :: [x, 2*x, (2, 0), 0, True, 2, 0]
+methods Multivariate Polynomial Ring in x, z over Finite Field of size 7 | Multivariate Polynomial Ring in x, z over Finite Field in a of size 7^2 :: [x, 2*x, (2, 0), 0, True, 2, 0]
+S scalar 1/2 :: TypeError
+S scalar + 1/2 :: TypeError
+S == 1/2 :: (False, False)
+S scalar 3 :: TypeError
+S scalar + 3 :: TypeError
+S == 3 :: (False, False)
+S scalar 2.00000000000000 :: TypeError
+S scalar + 2.00000000000000 :: TypeError
+S == 2.00000000000000 :: (False, False)
+S scalar 0.500000000000000 :: TypeError
+S scalar + 0.500000000000000 :: TypeError
+S == 0.500000000000000 :: (False, False)
+S scalar 2.0 :: TypeError
+S scalar + 2.0 :: TypeError
+S == 2.0 :: (False, False)
+S scalar 2 :: TypeError
+S scalar + 2 :: TypeError
+S == 2 :: (False, False)
+S scalar a :: (a*x, Multivariate Polynomial Ring in x, z over Finite Field in a of size 7^2)
+S scalar + a :: (x + a, Multivariate Polynomial Ring in x, z over Finite Field in a of size 7^2)
+S == a :: (False, False)
+S scalar 2 + O(5^3) :: TypeError
+S scalar + 2 + O(5^3) :: TypeError
+S == 2 + O(5^3) :: (False, False)
+S scalar 1.414213562373095? :: TypeError
+S scalar + 1.414213562373095? :: TypeError
+S == 1.414213562373095? :: (False, False)
+Q scalar 1/2 :: (1/2*x, Multivariate Polynomial Ring in x, z over Rational Field)
+Q scalar + 1/2 :: (x + 1/2, Multivariate Polynomial Ring in x, z over Rational Field)
+Q == 1/2 :: (False, False)
+Q scalar 3 :: (3*x, Multivariate Polynomial Ring in x, z over Rational Field)
+Q scalar + 3 :: (x + 3, Multivariate Polynomial Ring in x, z over Rational Field)
+Q == 3 :: (True, False)
+Q scalar 2.00000000000000 :: (2.00000000000000*x, Multivariate Polynomial Ring in x, z over Real Field with 53 bits of precision)
+Q scalar + 2.00000000000000 :: (x + 2.00000000000000, Multivariate Polynomial Ring in x, z over Real Field with 53 bits of precision)
+Q == 2.00000000000000 :: (False, False)
+Q scalar 0.500000000000000 :: (0.500000000000000*x, Multivariate Polynomial Ring in x, z over Real Field with 53 bits of precision)
+Q scalar + 0.500000000000000 :: (x + 0.500000000000000, Multivariate Polynomial Ring in x, z over Real Field with 53 bits of precision)
+Q == 0.500000000000000 :: (False, False)
+Q scalar 2.0 :: (2.0*x, Multivariate Polynomial Ring in x, z over Real Double Field)
+Q scalar + 2.0 :: (x + 2.0, Multivariate Polynomial Ring in x, z over Real Double Field)
+Q == 2.0 :: (False, False)
+Q scalar 2 :: (2*x, Multivariate Polynomial Ring in x, z over Finite Field of size 5)
+Q scalar + 2 :: TypeError
+Q == 2 :: (False, False)
+Q scalar a :: (a*x, Multivariate Polynomial Ring in x, z over Finite Field in a of size 7^2)
+Q scalar + a :: TypeError
+Q == a :: (False, False)
+Q scalar 2 + O(5^3) :: ((2 + O(5^3))*x, Multivariate Polynomial Ring in x, z over 5-adic Field with capped relative precision 3)
+Q scalar + 2 + O(5^3) :: (True, Multivariate Polynomial Ring in x, z over 5-adic Field with capped relative precision 3)
+Q == 2 + O(5^3) :: (False, False)
+Q scalar 1.414213562373095? :: (1.414213562373095?*x, Multivariate Polynomial Ring in x, z over Algebraic Real Field)
+Q scalar + 1.414213562373095? :: (x + 1.414213562373095?, Multivariate Polynomial Ring in x, z over Algebraic Real Field)
+Q == 1.414213562373095? :: (False, False)
+Z scalar 1/2 :: (1/2*x, Multivariate Polynomial Ring in x, z over Rational Field)
+Z scalar + 1/2 :: (x + 1/2, Multivariate Polynomial Ring in x, z over Rational Field)
+Z == 1/2 :: (False, False)
+Z scalar 3 :: (3*x, Multivariate Polynomial Ring in x, z over Rational Field)
+Z scalar + 3 :: (x + 3, Multivariate Polynomial Ring in x, z over Rational Field)
+Z == 3 :: (True, False)
+Z scalar 2.00000000000000 :: (2.00000000000000*x, Multivariate Polynomial Ring in x, z over Real Field with 53 bits of precision)
+Z scalar + 2.00000000000000 :: (x + 2.00000000000000, Multivariate Polynomial Ring in x, z over Real Field with 53 bits of precision)
+Z == 2.00000000000000 :: (False, False)
+Z scalar 0.500000000000000 :: (0.500000000000000*x, Multivariate Polynomial Ring in x, z over Real Field with 53 bits of precision)
+Z scalar + 0.500000000000000 :: (x + 0.500000000000000, Multivariate Polynomial Ring in x, z over Real Field with 53 bits of precision)
+Z == 0.500000000000000 :: (False, False)
+Z scalar 2.0 :: (2.0*x, Multivariate Polynomial Ring in x, z over Real Double Field)
+Z scalar + 2.0 :: (x + 2.0, Multivariate Polynomial Ring in x, z over Real Double Field)
+Z == 2.0 :: (False, False)
+Z scalar 2 :: (2*x, Multivariate Polynomial Ring in x, z over Finite Field of size 5)
+Z scalar + 2 :: (x + 2, Multivariate Polynomial Ring in x, z over Finite Field of size 5)
+Z == 2 :: (False, False)
+Z scalar a :: (a*x, Multivariate Polynomial Ring in x, z over Finite Field in a of size 7^2)
+Z scalar + a :: (x + a, Multivariate Polynomial Ring in x, z over Finite Field in a of size 7^2)
+Z == a :: (False, False)
+Z scalar 2 + O(5^3) :: ((2 + O(5^3))*x, Multivariate Polynomial Ring in x, z over 5-adic Field with capped relative precision 3)
+Z scalar + 2 + O(5^3) :: (True, Multivariate Polynomial Ring in x, z over 5-adic Field with capped relative precision 3)
+Z == 2 + O(5^3) :: (False, False)
+Z scalar 1.414213562373095? :: (1.414213562373095?*x, Multivariate Polynomial Ring in x, z over Algebraic Real Field)
+Z scalar + 1.414213562373095? :: (x + 1.414213562373095?, Multivariate Polynomial Ring in x, z over Algebraic Real Field)
+Z == 1.414213562373095? :: (False, False)
+GF7 of 0.500000000000000 :: TypeError
+GF7 of 1.90000000000000 :: TypeError
+GF7 of 2.00000000000000 :: 2
+GF7 of 2.0 :: 2
+GF7 of 1.00000000000000 :: TypeError
+GF7 of 1/2 :: -3
+names x,y | y,z degrevlex :: (x + 2*z, Multivariate Polynomial Ring in x, y, z over Rational Field, False, True)
+names x,y | y,z lex :: TypeError
+names y,z | x,y degrevlex :: (3*y, Multivariate Polynomial Ring in x, y, z over Rational Field, True, True)
+names y,z | x,y lex :: TypeError
+names x,y | z,w degrevlex :: TypeError
+names x,y | z,w lex :: TypeError
+names x,y,z | y,z,w degrevlex :: (x + 2*z, Multivariate Polynomial Ring in x, y, z, w over Rational Field, False, True)
+names x,y,z | y,z,w lex :: TypeError
+names a,b,c | c,d,a degrevlex :: TypeError
+names a,b,c | c,d,a lex :: TypeError
+names a,b,c | b,d degrevlex :: TypeError
+names a,b,c | b,d lex :: TypeError
+names c,d | a,b,c degrevlex :: (2*b + c, Multivariate Polynomial Ring in a, b, c, d over Rational Field, False, True)
+names c,d | a,b,c lex :: TypeError
+names x,y | y,x degrevlex :: (3*x, Multivariate Polynomial Ring in x, y over Rational Field, True, True)
+names x,y | y,x lex :: (3*x, Multivariate Polynomial Ring in x, y over Rational Field, True, True)
+-- division
+x | x + y | 0 | x
+x | x - y | 0 | x
+x | x^2 + y | 0 | x
+x | 2*x | 1/2 | 0
+x | x*y + 1 | 0 | x
+x | 2 | 1/2*x | 0
+y | x + y | 1 | -x
+y | x - y | -1 | x
+y | x^2 + y | 1 | -x^2
+y | 2*x | 0 | y
+y | x*y + 1 | 0 | y
+y | 2 | 1/2*y | 0
+x + y | x + y | 1 | 0
+x + y | x - y | -1 | 2*x
+x + y | x^2 + y | 1 | -x^2 + x
+x + y | 2*x | 1/2 | y
+x + y | x*y + 1 | 0 | x + y
+x + y | 2 | 1/2*x + 1/2*y | 0
+x^2*y + x*y^2 + y^2 | x + y | x*y - x + y | x^2
+x^2*y + x*y^2 + y^2 | x - y | -2*x^2 - x*y - x - y | 2*x^3 + x^2
+x^2*y + x*y^2 + y^2 | x^2 + y | -x^3 + x*y + y | x^5
+x^2*y + x*y^2 + y^2 | 2*x | 1/2*x*y + 1/2*y^2 | y^2
+x^2*y + x*y^2 + y^2 | x*y + 1 | x + y | y^2 - x - y
+x^2*y + x*y^2 + y^2 | 2 | 1/2*x^2*y + 1/2*x*y^2 + 1/2*y^2 | 0
+x^3 - y^3 | x + y | -x^2 + x*y - y^2 | 2*x^3
+x^3 - y^3 | x - y | x^2 + x*y + y^2 | 0
+x^3 - y^3 | x^2 + y | -x^4 + x^2*y - y^2 | x^6 + x^3
+x^3 - y^3 | 2*x | 1/2*x^2 | -y^3
+x^3 - y^3 | x*y + 1 | 0 | x^3 - y^3
+x^3 - y^3 | 2 | 1/2*x^3 - 1/2*y^3 | 0
+3 | x + y | 0 | 3
+3 | x - y | 0 | 3
+3 | x^2 + y | 0 | 3
+3 | 2*x | 0 | 3
+3 | x*y + 1 | 0 | 3
+3 | 2 | 3/2 | 0
+x | x + y | 0 | x
+x | x - y | 0 | x
+x | x^2 + y | 0 | x
+x | 2*x | 1/2 | 0
+x | x*y + 1 | 0 | x
+x | 2 | 1/2*x | 0
+y | x + y | 1 | -x
+y | x - y | -1 | x
+y | x^2 + y | 1 | -x^2
+y | 2*x | 0 | y
+y | x*y + 1 | 0 | y
+y | 2 | 1/2*y | 0
+x + y | x + y | 1 | 0
+x + y | x - y | -1 | 2*x
+x + y | x^2 + y | 1 | -x^2 + x
+x + y | 2*x | 1/2 | y
+x + y | x*y + 1 | 0 | x + y
+x + y | 2 | 1/2*x + 1/2*y | 0
+x^2*y + x*y^2 + y^2 | x + y | x*y - x + y | x^2
+x^2*y + x*y^2 + y^2 | x - y | -2*x^2 - x*y - x - y | 2*x^3 + x^2
+x^2*y + x*y^2 + y^2 | x^2 + y | -x^3 + x*y + y | x^5
+x^2*y + x*y^2 + y^2 | 2*x | 1/2*x*y + 1/2*y^2 | y^2
+x^2*y + x*y^2 + y^2 | x*y + 1 | x + y | -x + y^2 - y
+x^2*y + x*y^2 + y^2 | 2 | 1/2*x^2*y + 1/2*x*y^2 + 1/2*y^2 | 0
+x^3 - y^3 | x + y | -x^2 + x*y - y^2 | 2*x^3
+x^3 - y^3 | x - y | x^2 + x*y + y^2 | 0
+x^3 - y^3 | x^2 + y | -x^4 + x^2*y - y^2 | x^6 + x^3
+x^3 - y^3 | 2*x | 1/2*x^2 | -y^3
+x^3 - y^3 | x*y + 1 | 0 | x^3 - y^3
+x^3 - y^3 | 2 | 1/2*x^3 - 1/2*y^3 | 0
+3 | x + y | 0 | 3
+3 | x - y | 0 | 3
+3 | x^2 + y | 0 | 3
+3 | 2*x | 0 | 3
+3 | x*y + 1 | 0 | 3
+3 | 2 | 3/2 | 0
+x | y + x | 0 | x
+x | -y + x | 0 | x
+x | y + x^2 | 0 | x
+x | 2*x | 1/2 | 0
+x | 1 + x*y | 0 | x
+x | 2 | 1/2*x | 0
+y | y + x | 1 | -x
+y | -y + x | -1 | x
+y | y + x^2 | 1 | -x^2
+y | 2*x | 0 | y
+y | 1 + x*y | 0 | y
+y | 2 | 1/2*y | 0
+y + x | y + x | 1 | 0
+y + x | -y + x | -1 | 2*x
+y + x | y + x^2 | 1 | x - x^2
+y + x | 2*x | 1/2 | y
+y + x | 1 + x*y | 0 | y + x
+y + x | 2 | 1/2*y + 1/2*x | 0
+y^2 + x*y^2 + x^2*y | y + x | y - x + x*y | x^2
+y^2 + x*y^2 + x^2*y | -y + x | -y - x - x*y - 2*x^2 | x^2 + 2*x^3
+y^2 + x*y^2 + x^2*y | y + x^2 | y + x*y - x^3 | x^5
+y^2 + x*y^2 + x^2*y | 2*x | 1/2*y^2 + 1/2*x*y | y^2
+y^2 + x*y^2 + x^2*y | 1 + x*y | y + x | -y + y^2 - x
+y^2 + x*y^2 + x^2*y | 2 | 1/2*y^2 + 1/2*x*y^2 + 1/2*x^2*y | 0
+-y^3 + x^3 | y + x | -y^2 + x*y - x^2 | 2*x^3
+-y^3 + x^3 | -y + x | y^2 + x*y + x^2 | 0
+-y^3 + x^3 | y + x^2 | -y^2 + x^2*y - x^4 | x^3 + x^6
+-y^3 + x^3 | 2*x | 1/2*x^2 | -y^3
+-y^3 + x^3 | 1 + x*y | 0 | -y^3 + x^3
+-y^3 + x^3 | 2 | -1/2*y^3 + 1/2*x^3 | 0
+3 | y + x | 0 | 3
+3 | -y + x | 0 | 3
+3 | y + x^2 | 0 | 3
+3 | 2*x | 0 | 3
+3 | 1 + x*y | 0 | 3
+3 | 2 | 3/2 | 0
+x | x + y | 0 | x
+x | x - y | 0 | x
+x | x^2 + y | 0 | x
+x | 2*x | -3 | 0
+x | x*y + 1 | 0 | x
+x | 2 | -3*x | 0
+y | x + y | 1 | -x
+y | x - y | -1 | x
+y | x^2 + y | 1 | -x^2
+y | 2*x | 0 | y
+y | x*y + 1 | 0 | y
+y | 2 | -3*y | 0
+x + y | x + y | 1 | 0
+x + y | x - y | -1 | 2*x
+x + y | x^2 + y | 1 | -x^2 + x
+x + y | 2*x | -3 | y
+x + y | x*y + 1 | 0 | x + y
+x + y | 2 | -3*x - 3*y | 0
+x^2*y + x*y^2 + y^2 | x + y | x*y - x + y | x^2
+x^2*y + x*y^2 + y^2 | x - y | -2*x^2 - x*y - x - y | 2*x^3 + x^2
+x^2*y + x*y^2 + y^2 | x^2 + y | -x^3 + x*y + y | x^5
+x^2*y + x*y^2 + y^2 | 2*x | -3*x*y - 3*y^2 | y^2
+x^2*y + x*y^2 + y^2 | x*y + 1 | x + y | y^2 - x - y
+x^2*y + x*y^2 + y^2 | 2 | -3*x^2*y - 3*x*y^2 - 3*y^2 | 0
+x^3 - y^3 | x + y | -x^2 + x*y - y^2 | 2*x^3
+x^3 - y^3 | x - y | x^2 + x*y + y^2 | 0
+x^3 - y^3 | x^2 + y | -x^4 + x^2*y - y^2 | x^6 + x^3
+x^3 - y^3 | 2*x | -3*x^2 | -y^3
+x^3 - y^3 | x*y + 1 | 0 | x^3 - y^3
+x^3 - y^3 | 2 | -3*x^3 + 3*y^3 | 0
+3 | x + y | 0 | 3
+3 | x - y | 0 | 3
+3 | x^2 + y | 0 | 3
+3 | 2*x | 0 | 3
+3 | x*y + 1 | 0 | 3
+3 | 2 | -2 | 0
+x | x + y | 0 | x
+x | x - y | 0 | x
+x | x^2 + y | 0 | x
+x | 2*x | -3 | 0
+x | x*y + 1 | 0 | x
+x | 2 | -3*x | 0
+y | x + y | 1 | -x
+y | x - y | -1 | x
+y | x^2 + y | 1 | -x^2
+y | 2*x | 0 | y
+y | x*y + 1 | 0 | y
+y | 2 | -3*y | 0
+x + y | x + y | 1 | 0
+x + y | x - y | -1 | 2*x
+x + y | x^2 + y | 1 | -x^2 + x
+x + y | 2*x | -3 | y
+x + y | x*y + 1 | 0 | x + y
+x + y | 2 | -3*x - 3*y | 0
+x^2*y + x*y^2 + y^2 | x + y | x*y - x + y | x^2
+x^2*y + x*y^2 + y^2 | x - y | -2*x^2 - x*y - x - y | 2*x^3 + x^2
+x^2*y + x*y^2 + y^2 | x^2 + y | -x^3 + x*y + y | x^5
+x^2*y + x*y^2 + y^2 | 2*x | -3*x*y - 3*y^2 | y^2
+x^2*y + x*y^2 + y^2 | x*y + 1 | x + y | -x + y^2 - y
+x^2*y + x*y^2 + y^2 | 2 | -3*x^2*y - 3*x*y^2 - 3*y^2 | 0
+x^3 - y^3 | x + y | -x^2 + x*y - y^2 | 2*x^3
+x^3 - y^3 | x - y | x^2 + x*y + y^2 | 0
+x^3 - y^3 | x^2 + y | -x^4 + x^2*y - y^2 | x^6 + x^3
+x^3 - y^3 | 2*x | -3*x^2 | -y^3
+x^3 - y^3 | x*y + 1 | 0 | x^3 - y^3
+x^3 - y^3 | 2 | -3*x^3 + 3*y^3 | 0
+3 | x + y | 0 | 3
+3 | x - y | 0 | 3
+3 | x^2 + y | 0 | 3
+3 | 2*x | 0 | 3
+3 | x*y + 1 | 0 | 3
+3 | 2 | -2 | 0
+x | y + x | 0 | x
+x | -y + x | 0 | x
+x | y + x^2 | 0 | x
+x | 2*x | -3 | 0
+x | 1 + x*y | 0 | x
+x | 2 | -3*x | 0
+y | y + x | 1 | -x
+y | -y + x | -1 | x
+y | y + x^2 | 1 | -x^2
+y | 2*x | 0 | y
+y | 1 + x*y | 0 | y
+y | 2 | -3*y | 0
+y + x | y + x | 1 | 0
+y + x | -y + x | -1 | 2*x
+y + x | y + x^2 | 1 | x - x^2
+y + x | 2*x | -3 | y
+y + x | 1 + x*y | 0 | y + x
+y + x | 2 | -3*y - 3*x | 0
+y^2 + x*y^2 + x^2*y | y + x | y - x + x*y | x^2
+y^2 + x*y^2 + x^2*y | -y + x | -y - x - x*y - 2*x^2 | x^2 + 2*x^3
+y^2 + x*y^2 + x^2*y | y + x^2 | y + x*y - x^3 | x^5
+y^2 + x*y^2 + x^2*y | 2*x | -3*y^2 - 3*x*y | y^2
+y^2 + x*y^2 + x^2*y | 1 + x*y | y + x | -y + y^2 - x
+y^2 + x*y^2 + x^2*y | 2 | -3*y^2 - 3*x*y^2 - 3*x^2*y | 0
+-y^3 + x^3 | y + x | -y^2 + x*y - x^2 | 2*x^3
+-y^3 + x^3 | -y + x | y^2 + x*y + x^2 | 0
+-y^3 + x^3 | y + x^2 | -y^2 + x^2*y - x^4 | x^3 + x^6
+-y^3 + x^3 | 2*x | -3*x^2 | -y^3
+-y^3 + x^3 | 1 + x*y | 0 | -y^3 + x^3
+-y^3 + x^3 | 2 | 3*y^3 - 3*x^3 | 0
+3 | y + x | 0 | 3
+3 | -y + x | 0 | 3
+3 | y + x^2 | 0 | 3
+3 | 2*x | 0 | 3
+3 | 1 + x*y | 0 | 3
+3 | 2 | -2 | 0
+x | x + y | 0 | x
+x | x - y | 0 | x
+x | x^2 + y | 0 | x
+x | -x | -1 | 0
+x | x*y + 1 | 0 | x
+x | -1 | -x | 0
+y | x + y | 1 | -x
+y | x - y | -1 | x
+y | x^2 + y | 1 | -x^2
+y | -x | 0 | y
+y | x*y + 1 | 0 | y
+y | -1 | -y | 0
+x + y | x + y | 1 | 0
+x + y | x - y | -1 | -x
+x + y | x^2 + y | 1 | -x^2 + x
+x + y | -x | -1 | y
+x + y | x*y + 1 | 0 | x + y
+x + y | -1 | -x - y | 0
+x^2*y + x*y^2 + y^2 | x + y | x*y - x + y | x^2
+x^2*y + x*y^2 + y^2 | x - y | x^2 - x*y - x - y | -x^3 + x^2
+x^2*y + x*y^2 + y^2 | x^2 + y | -x^3 + x*y + y | x^5
+x^2*y + x*y^2 + y^2 | -x | -x*y - y^2 | y^2
+x^2*y + x*y^2 + y^2 | x*y + 1 | x + y | y^2 - x - y
+x^2*y + x*y^2 + y^2 | -1 | -x^2*y - x*y^2 - y^2 | 0
+x^3 - y^3 | x + y | -x^2 + x*y - y^2 | -x^3
+x^3 - y^3 | x - y | x^2 + x*y + y^2 | 0
+x^3 - y^3 | x^2 + y | -x^4 + x^2*y - y^2 | x^6 + x^3
+x^3 - y^3 | -x | -x^2 | -y^3
+x^3 - y^3 | x*y + 1 | 0 | x^3 - y^3
+x^3 - y^3 | -1 | -x^3 + y^3 | 0
+0 | x + y | 0 | 0
+0 | x - y | 0 | 0
+0 | x^2 + y | 0 | 0
+0 | -x | 0 | 0
+0 | x*y + 1 | 0 | 0
+0 | -1 | 0 | 0
+x | x + y | 0 | x
+x | x - y | 0 | x
+x | x^2 + y | 0 | x
+x | -x | -1 | 0
+x | x*y + 1 | 0 | x
+x | -1 | -x | 0
+y | x + y | 1 | -x
+y | x - y | -1 | x
+y | x^2 + y | 1 | -x^2
+y | -x | 0 | y
+y | x*y + 1 | 0 | y
+y | -1 | -y | 0
+x + y | x + y | 1 | 0
+x + y | x - y | -1 | -x
+x + y | x^2 + y | 1 | -x^2 + x
+x + y | -x | -1 | y
+x + y | x*y + 1 | 0 | x + y
+x + y | -1 | -x - y | 0
+x^2*y + x*y^2 + y^2 | x + y | x*y - x + y | x^2
+x^2*y + x*y^2 + y^2 | x - y | x^2 - x*y - x - y | -x^3 + x^2
+x^2*y + x*y^2 + y^2 | x^2 + y | -x^3 + x*y + y | x^5
+x^2*y + x*y^2 + y^2 | -x | -x*y - y^2 | y^2
+x^2*y + x*y^2 + y^2 | x*y + 1 | x + y | -x + y^2 - y
+x^2*y + x*y^2 + y^2 | -1 | -x^2*y - x*y^2 - y^2 | 0
+x^3 - y^3 | x + y | -x^2 + x*y - y^2 | -x^3
+x^3 - y^3 | x - y | x^2 + x*y + y^2 | 0
+x^3 - y^3 | x^2 + y | -x^4 + x^2*y - y^2 | x^6 + x^3
+x^3 - y^3 | -x | -x^2 | -y^3
+x^3 - y^3 | x*y + 1 | 0 | x^3 - y^3
+x^3 - y^3 | -1 | -x^3 + y^3 | 0
+0 | x + y | 0 | 0
+0 | x - y | 0 | 0
+0 | x^2 + y | 0 | 0
+0 | -x | 0 | 0
+0 | x*y + 1 | 0 | 0
+0 | -1 | 0 | 0
+x | y + x | 0 | x
+x | -y + x | 0 | x
+x | y + x^2 | 0 | x
+x | -x | -1 | 0
+x | 1 + x*y | 0 | x
+x | -1 | -x | 0
+y | y + x | 1 | -x
+y | -y + x | -1 | x
+y | y + x^2 | 1 | -x^2
+y | -x | 0 | y
+y | 1 + x*y | 0 | y
+y | -1 | -y | 0
+y + x | y + x | 1 | 0
+y + x | -y + x | -1 | -x
+y + x | y + x^2 | 1 | x - x^2
+y + x | -x | -1 | y
+y + x | 1 + x*y | 0 | y + x
+y + x | -1 | -y - x | 0
+y^2 + x*y^2 + x^2*y | y + x | y - x + x*y | x^2
+y^2 + x*y^2 + x^2*y | -y + x | -y - x - x*y + x^2 | x^2 - x^3
+y^2 + x*y^2 + x^2*y | y + x^2 | y + x*y - x^3 | x^5
+y^2 + x*y^2 + x^2*y | -x | -y^2 - x*y | y^2
+y^2 + x*y^2 + x^2*y | 1 + x*y | y + x | -y + y^2 - x
+y^2 + x*y^2 + x^2*y | -1 | -y^2 - x*y^2 - x^2*y | 0
+-y^3 + x^3 | y + x | -y^2 + x*y - x^2 | -x^3
+-y^3 + x^3 | -y + x | y^2 + x*y + x^2 | 0
+-y^3 + x^3 | y + x^2 | -y^2 + x^2*y - x^4 | x^3 + x^6
+-y^3 + x^3 | -x | -x^2 | -y^3
+-y^3 + x^3 | 1 + x*y | 0 | -y^3 + x^3
+-y^3 + x^3 | -1 | y^3 - x^3 | 0
+0 | y + x | 0 | 0
+0 | -y + x | 0 | 0
+0 | y + x^2 | 0 | 0
+0 | -x | 0 | 0
+0 | 1 + x*y | 0 | 0
+0 | -1 | 0 | 0
+3*x | 2*x | 1 | x
+3*x | -2*x | -1 | x
+3*x | 2 | x | x
+3*x | -2 | -x | x
+3*x | 2*x + y | 1 | x - y
+3*x | x + y | 3 | -3*y
+3*x | -2*x + 3*y + 1 | -1 | x + 3*y + 1
+3*x | 4*y | 0 | 3*x
+-3*x | 2*x | -1 | -x
+-3*x | -2*x | 1 | -x
+-3*x | 2 | -x | -x
+-3*x | -2 | x | -x
+-3*x | 2*x + y | -2 | x + 2*y
+-3*x | x + y | -3 | 3*y
+-3*x | -2*x + 3*y + 1 | 2 | x - 6*y - 2
+-3*x | 4*y | 0 | -3*x
+5*x + 3*y | 2*x | 2 | x + 3*y
+5*x + 3*y | -2*x | -2 | x + 3*y
+5*x + 3*y | 2 | 2*x + y | x + y
+5*x + 3*y | -2 | -2*x - y | x + y
+5*x + 3*y | 2*x + y | 2 | x + y
+5*x + 3*y | x + y | 5 | -2*y
+5*x + 3*y | -2*x + 3*y + 1 | -2 | x + 9*y + 2
+5*x + 3*y | 4*y | 0 | 5*x + 3*y
+7*x^2 + 5*x*y - 9*y | 2*x | 3*x + 2*y | x^2 + x*y - 9*y
+7*x^2 + 5*x*y - 9*y | -2*x | -3*x - 2*y | x^2 + x*y - 9*y
+7*x^2 + 5*x*y - 9*y | 2 | 3*x^2 + 2*x*y - 4*y | x^2 + x*y - y
+7*x^2 + 5*x*y - 9*y | -2 | -3*x^2 - 2*x*y + 4*y | x^2 + x*y - y
+7*x^2 + 5*x*y - 9*y | 2*x + y | 3*x + y | x^2 - y^2 - 9*y
+7*x^2 + 5*x*y - 9*y | x + y | 7*x - 2*y | 2*y^2 - 9*y
+7*x^2 + 5*x*y - 9*y | -2*x + 3*y + 1 | -3*x - 7*y - 1 | x^2 + 21*y^2 + x + y + 1
+7*x^2 + 5*x*y - 9*y | 4*y | x - 2 | 7*x^2 + x*y - y
+x^2 + 3 | 2*x | 0 | x^2 + 3
+x^2 + 3 | -2*x | -x | -x^2 + 3
+x^2 + 3 | 2 | 1 | x^2 + 1
+x^2 + 3 | -2 | -1 | x^2 + 1
+x^2 + 3 | 2*x + y | 0 | x^2 + 3
+x^2 + 3 | x + y | x - y | y^2 + 3
+x^2 + 3 | -2*x + 3*y + 1 | 0 | x^2 + 3
+x^2 + 3 | 4*y | 0 | x^2 + 3
+-7 | 2*x | 0 | -7
+-7 | -2*x | 0 | -7
+-7 | 2 | -3 | -1
+-7 | -2 | 3 | -1
+-7 | 2*x + y | 0 | -7
+-7 | x + y | 0 | -7
+-7 | -2*x + 3*y + 1 | 0 | -7
+-7 | 4*y | 0 | -7
+-x^2 + 3*x | 2*x | 1 | -x^2 + x
+-x^2 + 3*x | -2*x | -1 | -x^2 + x
+-x^2 + 3*x | 2 | x | -x^2 + x
+-x^2 + 3*x | -2 | -x | -x^2 + x
+-x^2 + 3*x | 2*x + y | 1 | -x^2 + x - y
+-x^2 + 3*x | x + y | -x + y + 3 | -y^2 - 3*y
+-x^2 + 3*x | -2*x + 3*y + 1 | -1 | -x^2 + x + 3*y + 1
+-x^2 + 3*x | 4*y | 0 | -x^2 + 3*x
+-x^2 - x | 2*x | -x - 1 | x^2 + x
+-x^2 - x | -2*x | 0 | -x^2 - x
+-x^2 - x | 2 | -x^2 - x | x^2 + x
+-x^2 - x | -2 | 0 | -x^2 - x
+-x^2 - x | 2*x + y | 0 | -x^2 - x
+-x^2 - x | x + y | -x + y - 1 | -y^2 + y
+-x^2 - x | -2*x + 3*y + 1 | 0 | -x^2 - x
+-x^2 - x | 4*y | 0 | -x^2 - x
+6*x*y + 4 | 2*x | 3*y | 4
+6*x*y + 4 | -2*x | -3*y | 4
+6*x*y + 4 | 2 | 3*x*y + 2 | 0
+6*x*y + 4 | -2 | -3*x*y - 2 | 0
+6*x*y + 4 | 2*x + y | 3*y | -3*y^2 + 4
+6*x*y + 4 | x + y | 6*y | -6*y^2 + 4
+6*x*y + 4 | -2*x + 3*y + 1 | -3*y | 9*y^2 + 3*y + 4
+6*x*y + 4 | 4*y | x | 2*x*y + 4
+by 0 :: ZeroDivisionError
+-- resultant, gcd, lcm
+x + y | x - y | -2*y | 2*x
+y + 1 | x - y | y + 1 | x + 1
+y | z | 1 | z
+2 | x + y | 2 | 2
+y^2 + z | z^2 + y | 1 | z^4 + z
+x*y + 1 | x - z | -y*z - 1 | x - z
+0 | x | 0 | 0
+x | 0 | 0 | 0
+2*x | 3*x | x | 6*x
+x | -x | x | -x
+2*x + 2*y | x | 1 | 2*x^2 + 2*x*y
+-x*y | 2*y | y | -2*x*y
+2 | x | 1 | 2*x
+0 | 2*x | 2*x | 0
+-2*x | 0 | -2*x | 0
+2*x + 4*y | y | 1 | 2*x*y + 4*y^2
+x + y | x - y | -2*y | 2*x
+y + 1 | x - y | y + 1 | x + 1
+y | z | 1 | z
+2 | x + y | 2 | 2
+y^2 + z | z^2 + y | 1 | z^4 + z
+x*y + 1 | x - z | -y*z - 1 | x - z
+0 | x | 0 | 0
+x | 0 | 0 | 0
+2*x | 3*x | x | 6*x
+x | -x | x | -x
+2*x + 2*y | x | 1 | 2*x^2 + 2*x*y
+-x*y | 2*y | y | -2*x*y
+2 | x | 1 | 2*x
+0 | 2*x | 2*x | 0
+-2*x | 0 | -2*x | 0
+2*x + 4*y | y | 1 | 2*x*y + 4*y^2
+x + y | x - y | -2*y | 2*x
+y + 1 | x - y | y + 1 | x + 1
+y | z | 1 | z
+2 | x + y | 2 | 2
+y^2 + z | z^2 + y | 1 | z^4 + z
+x*y + 1 | x - z | -y*z - 1 | x - z
+0 | x | 0 | 0
+x | 0 | 0 | 0
+2*x | 3*x | x | -x
+x | -x | x | -x
+2*x + 2*y | x | 1 | 2*x^2 + 2*x*y
+-x*y | 2*y | y | -2*x*y
+2 | x | 1 | 2*x
+0 | 2*x | 2*x | 0
+-2*x | 0 | -2*x | 0
+2*x - 3*y | y | 1 | 2*x*y - 3*y^2
+x + y | x - y | -2*y | 2*x
+y + 1 | x - y | y + 1 | x + 1
+y | z | 1 | z
+2 | x + y | 2 | 2
+y^2 + z | z^2 + y | 1 | z^4 + z
+x*y + 1 | x - z | -y*z - 1 | x - z
+0 | x | 0 | 0
+x | 0 | 0 | 0
+2*x | 3*x | x | 6*x
+x | -x | x | -x
+2*x + 2*y | x | 1 | 2*x^2 + 2*x*y
+-x*y | 2*y | y | -2*x*y
+2 | x | 1 | 2*x
+0 | 2*x | 2*x | 0
+-2*x | 0 | -2*x | 0
+2*x + 4*y | y | 1 | 2*x*y + 4*y^2
+-- coefficient parents
+[Rational Field, Rational Field, Rational Field, Rational Field, Rational Field, Rational Field]
+{Rational Field} 3/2
+monomial :: x^2*y^3
+monomial -1 :: OverflowError
+monomial short :: TypeError
+monomial long :: TypeError
+True False True
+4 [True, False, True, False, True, False]
+36 [True, True, False, True, False]
+order :: (False, Weighted degree reverse lexicographic term order with weights (1, 1))
+-- ideals
+bogus :: NameError
+std :: [x^2 + y, x*y - 1, y^2 + x]
+dims :: [+Infinity, 0, 2]
+neglex [1 - x] [1] True True True 0
+neglex [x - x^2] [x] True True False +Infinity
+neglex [y + x, -y + x] [y, x] True True True 1
+neglex [x^2 + x^3, y] [y, x^2] False True True 2
+neglex [y^3 + x^2, x*y] [y^3 + x^2, x*y, x^3] False True False 5
+neglex [y^2 + x*y, y^3 + x^2] [y^2 + x*y, x^2] False True False 4
+neglex [y^2 + x^2 - x^3] [y^2 + x^2 - x^3] False False False +Infinity
+neglex [y^2 + x, y + x^2] [y, x] True True True 1
+neglex [2 + y + x] [1] True True True 0
+neglex [x^2*y + x^3, x*y^2 + x^4, x^5] [x*y^2, x^2*y + x^3, x^4] False True False +Infinity
+neglex [x - x^2, y + x*y] [y, x] True True True 1
+negdegrevlex [1 - x] [1] True True True 0
+negdegrevlex [x - x^2] [x] True True False +Infinity
+negdegrevlex [x + y, x - y] [x, y] True True True 1
+negdegrevlex [x^2 + x^3, y] [y, x^2] False True True 2
+negdegrevlex [x^2 + y^3, x*y] [x^2 + y^3, x*y, y^4] False True False 5
+negdegrevlex [x*y + y^2, x^2 + y^3] [x^2, x*y + y^2, y^3] False True False 4
+negdegrevlex [x^2 + y^2 - x^3] [x^2 + y^2 - x^3] False False False +Infinity
+negdegrevlex [x + y^2, y + x^2] [x, y] True True True 1
+negdegrevlex [2 + x + y] [1] True True True 0
+negdegrevlex [x^3 + x^2*y, x*y^2 + x^4, x^5] [x^3 + x^2*y, x*y^2] False True False +Infinity
+negdegrevlex [x - x^2, y + x*y] [x, y] True True True 1
+negdeglex [1 - x] [1] True True True 0
+negdeglex [x - x^2] [x] True True False +Infinity
+negdeglex [x + y, x - y] [x, y] True True True 1
+negdeglex [x^2 + x^3, y] [y, x^2] False True True 2
+negdeglex [x^2 + y^3, x*y] [x^2 + y^3, x*y, y^4] False True False 5
+negdeglex [x*y + y^2, x^2 + y^3] [x^2, x*y + y^2, y^3] False True False 4
+negdeglex [x^2 + y^2 - x^3] [x^2 + y^2 - x^3] False False False +Infinity
+negdeglex [x + y^2, y + x^2] [x, y] True True True 1
+negdeglex [2 + x + y] [1] True True True 0
+negdeglex [x^3 + x^2*y, x*y^2 + x^4, x^5] [x^3 + x^2*y, x*y^2] False True False +Infinity
+negdeglex [x - x^2, y + x*y] [x, y] True True True 1
