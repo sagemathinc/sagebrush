@@ -494,7 +494,7 @@ def _tex_svg(tex):
     def render(ts, style, nested=True):
         # (a group's contents: {...}, a style, a script, an accent.  There a
         # fraction cannot see its neighbours, so it is always grouped:
-        # 2{\\frac{1}{3}} is 2(1/3), {\\frac{a}{b}}^2 is (a/b)^2, astra's
+        # 2{\\frac{1}{3}} is 2(1/3), {\\frac{a}{b}}^2 is (a/b)^2, the correctness review's
         # CORR-578-1; a fraction's own parts are judged by _tex_simple)
         style = dict(style, nested=nested)
         sub = list(ts)
@@ -560,7 +560,7 @@ def _tex_svg(tex):
                     out.append(render(group(), style) + mark)
                 elif name == "frac":
                     # inline, as a/b, grouped wherever a slash alone would
-                    # read as another expression (astra's CORR-578-1:
+                    # read as another expression (the correctness review's CORR-578-1:
                     # \\frac{x+1}{y+1} was drawn x + 1/y + 1)
                     na, nb = group(), group()
                     a, b = render(na, style, False), render(nb, style, False)
@@ -572,7 +572,7 @@ def _tex_svg(tex):
                     # (and the whole fraction grouped when a factor or a
                     # script is next to it: 2\\frac{1}{3} is 2(1/3), not 21/3)
                     # (spacing skipped on both sides: 1/\\,\\frac{a}{b} is
-                    # 1/(a/b), astra's CORR-578-1)
+                    # 1/(a/b), the correctness review's CORR-578-1)
                     rest = [t for t in toks[pos[0]:] if not t.isspace() and t not in _TEX_SPACING]
                     import re
                     before = re.sub(r"<[^>]*>", "", "".join(out)).rstrip("\u200b\u2009\u2005\u2003\u00a0 ")
@@ -609,11 +609,26 @@ def _tex_svg(tex):
     return run({"it": True})
 
 
+def _kept(t, first=True, last=True):
+    """Escaped text t with the spaces an SVG text drops kept, as no-break spaces: runs of them, and those at the
+    text's start (first) and end (last). Matplotlib draws every space written; an SVG text collapses a run to one
+    and drops them at its ends (#13693). A single space within the text is left as it is."""
+    if "  " not in t and not (first and t.startswith(" ")) and not (last and t.endswith(" ")):
+        return t
+    import re
+    n = len(t)
+    return re.sub(r" +", lambda m: m.group() if len(m.group()) == 1 and (m.start() or not first)
+                  and (m.end() < n or not last) else "\u00a0" * len(m.group()), t)
+
+
 def _rich(s):
-    """Text for SVG, its $...$ parts typeset (as matplotlib does)."""
+    """Text for SVG, its $...$ parts typeset (as matplotlib does), the spaces outside them all kept (in one line:
+    several lines in one SVG text, a title's, are drawn as one line, where kept spaces would widen it past
+    matplotlib's lines)."""
     s = str(s)
+    _kept = globals()["_kept"] if "\n" not in s else (lambda t, first=True, last=True: t)
     if "$" not in s:
-        return _esc(s)
+        return _kept(_esc(s))
     parts, out, i = [], [], 0
     # split on unescaped $
     buf, math = "", False
@@ -630,10 +645,10 @@ def _rich(s):
             buf += c
         i += 1
     if math:  # an unbalanced $: plain text
-        return _esc(s)
+        return _kept(_esc(s))
     parts.append((buf, False))
-    for text, m in parts:
-        out.append(_tex_svg(text) if m else _esc(text))
+    for k, (text, m) in enumerate(parts):
+        out.append(_tex_svg(text) if m else _kept(_esc(text), k == 0, k == len(parts) - 1))
     return "".join(out)
 
 
@@ -738,6 +753,20 @@ def _coords(points):
         xs.append(_finite(x))
         ys.append(_finite(y))
     return xs, ys
+
+
+# (matplotlib's default zorder of each kind of artist, for a panel where one was given: an image 0; a patch, a
+# scatter's points, bars and a quiver 1; a line and a line collection 2; a text 3)
+_Z_DEFAULT = {"image": 0, "table": 0, "points": 1, "polygon": 1, "bars": 1, "patches": 1, "quiver": 1, "arrow": 1, "line": 2,
+              "segments": 2, "axline": 2, "text": 3}
+
+
+def _z_order(prims):
+    """The order a panel's primitives are drawn in: as they were added, or, when one has a zorder given (its
+    "zorder" option), by zorder, matplotlib's default for the others (_Z_DEFAULT), ties as added."""
+    if not any(p.options.get("zorder") is not None for p in prims):
+        return prims
+    return sorted(prims, key=lambda p: p.options["zorder"] if p.options.get("zorder") is not None else _Z_DEFAULT.get(p.kind, 2))
 
 
 class Line(Primitive):
@@ -851,28 +880,53 @@ class Points(Primitive):
         if self._refresh is not None:
             self._refresh()
         o = self.options
+        if o.get("late") is not None:
+            # (colors read when drawn: scatter's alpha per point, from a buffer that may change before)
+            o = dict(o, **o["late"]())
         if o.get("later") is not None and float(o.get("size", 3.5) or 0) > 0:
             # (what matplotlib refuses when it draws the markers, of a size above 0: a step line's markevery)
             raise o["later"][0](*o["later"][1:])
+        r = o.get("size", 3.5)
+        sz = o.get("sizes")
+        r0 = r if sz is None else sz[0] if len(sz) == 1 else 0.0
+        if o.get("finite_size") and not math.isfinite(r0):
+            # (scatter's, where it asks (finite_size): as matplotlib's drawing refuses its one marker size when it
+            # isn't finite or is negative (a NaN radius here))
+            raise ValueError("a marker size must be finite and not negative, not %r" % (r0,))
         # (a step line's markers at its data points, not its steps' corners)
         mx, my = getattr(self, "marker_xs", None), getattr(self, "marker_ys", None)
         face, edge = _marker_colors(o, to_color(o.get("color"), "#1f77b4"))
         return _markers(P, self.xs if mx is None else mx, self.ys if my is None else my, o.get("marker", "o"), o.get("size", 3.5),
                         o.get("colors") or face, o.get("alpha"),
-                        o.get("sizes"), edge or to_color(o.get("edgecolor")),
+                        o.get("sizes"), edge or _edge_css(o.get("edgecolor")),
                         o.get("marker_edge_width", o.get("linewidth")), _line_stroke(o, edge))
 
     def describe(self):
-        n = len(self.xs)
+        # (scatter's points left out (its count option) not counted, though they keep their places in the lists)
+        n = self.options.get("count", len(self.xs))
         return "%d point%s%s" % (n, "" if n == 1 else "s", _label(self))
 
 
+def _edge_css(edge):
+    """a markers' edge color as drawn: one, or a list of one per point"""
+    return [to_color(e) for e in edge] if isinstance(edge, list) else to_color(edge)
+
+
 def _markers(P, xs, ys, marker, r, color, alpha, sizes=None, edge=None, ew=None, line_stroke=None):
-    # (ew: the edge's width, matplotlib's linewidths; 0.8 unless given)
-    ew = 0.8 if ew is None else abs(ew)
+    # (ew: the edge's width, matplotlib's linewidths; 0.8 unless given; edge one color, or a list of one per point;
+    # every list (colors, sizes, edges, widths) read at the point's own index, cycled, a point left out (no position)
+    # keeping its place, as matplotlib draws a collection's masked points)
+    widths = isinstance(ew, list)
+    ew = [abs(w) for w in ew] if widths else 0.8 if ew is None else abs(ew)
     out = []
     many = isinstance(color, list)
-    plain = not many and sizes is None and marker in (",", "o", ".", None, True, "circle", "s", "square")
+    if marker != "," and sizes is None and isinstance(r, (int, float)) and not math.isfinite(r):
+        return ""  # (markers of a NaN or infinite size: not drawn, as matplotlib draws none)
+    # (an edge color per point, scatter's edgecolors as a list: each marker drawn on its own, cycling them; an empty
+    # list no edge)
+    edges = edge if isinstance(edge, list) else None
+    plain = not many and edges is None and not widths and sizes is None and marker in (
+        ",", "o", ".", None, True, "circle", "s", "square")
     # (circles: their centers' text in one loop, _mapped_text, where it applies)
     sx, sy = _mapped_text(P, xs, ys) if plain and marker not in (",", "s", "square") else (None, None)
     pts = None if sx is not None else P.map_all(xs, ys) if hasattr(P, "map_all") else [P.map(x, y) for x, y in zip(xs, ys)]
@@ -911,7 +965,8 @@ def _markers(P, xs, ys, marker, r, color, alpha, sizes=None, edge=None, ew=None,
                 if p is not None:
                     out.append('<rect x="' + f(p[0] - r) + '" y="' + f(p[1] - r) + tail)
         else:
-            tail = '" r="%s" fill="%s"%s/>' % (f(max(1.0, r * 0.45)) if marker == "." else f(r), c, st)
+            # (a '.' at least a unit across, but none at size 0, as matplotlib's)
+            tail = '" r="%s" fill="%s"%s/>' % (f(max(1.0, r * 0.45) if r > 0 else 0.0) if marker == "." else f(r), c, st)
             if sx is not None:
                 for a, b in zip(sx, sy):
                     if a is not None:
@@ -925,10 +980,13 @@ def _markers(P, xs, ys, marker, r, color, alpha, sizes=None, edge=None, ew=None,
             if p is None:
                 continue
             rr = sizes[i] if sizes is not None else r
+            if marker != "," and isinstance(rr, (int, float)) and not math.isfinite(rr):
+                continue  # (a NaN or infinite size: not drawn)
             c = color[i % len(color)] if many else color
             if c is None:  # (a point whose color is masked: not drawn, edge and all, as matplotlib's)
                 continue
-            out.append(_marker(marker, p[0], p[1], rr, c, edge, ew, line_stroke))
+            e = (edges[i % len(edges)] if edges else None) if edges is not None else edge
+            out.append(_marker(marker, p[0], p[1], rr, c, e, ew[i % len(ew)] if widths else ew, line_stroke))
     if not out:
         return ""
     return "<g%s>%s</g>" % (_alpha_each(alpha), "".join(out))
@@ -1065,7 +1123,7 @@ def _marker(m, x, y, r, color, edge=None, ew=0.8, line_stroke=None):
     X, Y, R = _fmt(x), _fmt(y), _fmt(r)
     if m in ("o", ".", None, True, "circle"):
         if m == ".":
-            R = _fmt(max(1.0, r * 0.45))
+            R = _fmt(max(1.0, r * 0.45) if r > 0 else 0.0)
         return '<circle cx="%s" cy="%s" r="%s" fill="%s"%s/>' % (X, Y, R, c, st)
     if m in ("s", "square"):
         return '<rect x="%s" y="%s" width="%s" height="%s" fill="%s"%s/>' % (
@@ -1141,13 +1199,19 @@ class Polygon(Primitive):
         # painted twice, never cancelled by the other's winding)
         return "".join(self._svg_ring(P, xs, ys) for xs, ys in self.rings())
 
-    def _svg_ring(self, P, xs, ys):
-        o = self.options
+    def _svg_ring(self, P, xs, ys, o=None, close=True):
+        if o is None:
+            o = self.options
+            if o.get("open") and to_color(o.get("edgecolor")):
+                # (an open outline (matplotlib's Polygon(closed=False)): the face filled as closed, the edge stroked
+                # without its closing segment)
+                face = "" if not o.get("fill", True) else self._svg_ring(P, xs, ys, dict(o, edgecolor=None))
+                return face + self._svg_ring(P, xs, ys, dict(o, fill=False), close=False)
         pts = [P.map(x, y) for x, y in zip(xs, ys)]
         pts = [p for p in pts if p is not None]
         if len(pts) < 2:
             return ""
-        d = "M" + "L".join(_fmt(x) + " " + _fmt(y) for x, y in pts) + "Z"
+        d = "M" + "L".join(_fmt(x) + " " + _fmt(y) for x, y in pts) + ("Z" if close else "")
         fill = to_color(o.get("color"), "#1f77b4") if o.get("fill", True) else "none"
         edge = to_color(o.get("edgecolor"))
         a = o.get("alpha")
@@ -1548,7 +1612,8 @@ class Text(Primitive):
         return (self.x, self.x, self.y, self.y)
 
     def legend(self):
-        return None
+        # (an arrow drawn for a labelled FancyArrowPatch: its legend entry, a patch's swatch; option patch_label)
+        return self.options.get("patch_label")
 
     def svg(self, P):
         o = self.options
@@ -1562,6 +1627,8 @@ class Text(Primitive):
                 return ""
         if o.get("error") is not None:
             raise o["error"][0](*o["error"][1:])
+        if o.get("hidden"):
+            return ""  # (an artist set not visible: nothing drawn, as matplotlib's)
         if o.get("only_inside") is not None and not _inside(P, _anchor(P, *o["only_inside"])):
             return ""  # (an annotation of a point outside the axes, as matplotlib's annotation_clip)
         if o.get("later") is not None:
@@ -1662,7 +1729,8 @@ class Text(Primitive):
                 ' transform="rotate(%s %s %s)"' % (_fmt(-float(rot)), _fmt(p[0]), _fmt(p[1])) if rot else "")
         return box + "".join('<text x="%s" y="%s" font-size="%s" text-anchor="%s" dominant-baseline="%s"%s%s>%s</text>' % (
             _fmt(x), _fmt(y), _fmt(fs), a, base,
-            ' fill="%s"' % _esc(color) if color else "",
+            (' fill="%s"' % _esc(color) if color else "") + (
+                ' opacity="%s"' % _fmt(float(o["alpha"])) if o.get("alpha") is not None else ""),
             ' transform="rotate(%s %s %s)"' % (_fmt(-float(rot)), _fmt(p[0]), _fmt(p[1])) if rot else "", body)
             for x, y, body, base, a in texts)
 
@@ -2534,7 +2602,8 @@ class Panel:
     def _data_prims(self):
         # (the primitives drawn, and those not drawn that still count for the data limits: invisible artists, as
         # matplotlib's data limits keep them; option undrawn_prims)
-        return list(self.primitives) + list(self.options.get("undrawn_prims") or ())
+        # (a collection added with autolim=False: drawn, not in the data limits; option nolimits)
+        return [p for p in list(self.primitives) + list(self.options.get("undrawn_prims") or ()) if not p.options.get("nolimits")]
 
     def ranges(self, w, h):
         o = self.options
@@ -2909,6 +2978,8 @@ class Panel:
             return True
         if a is None:
             return self._axes_room("x", guess) or self._axes_room("y", guess)
+        if o.get(a + "label"):
+            return True  # (a frameless axis's label takes its room, ticks in view or not, as matplotlib's, #17038)
         lo, hi = sorted(guess[0:2] if a == "x" else guess[2:4])
         # (ticks with neither a mark nor a label drawn (tick_params bottom=False, labelbottom=False) take none)
         shown = lambda k: o.get(a + k + "_marks") is not False or o.get(a + k + "_labels") is not False
@@ -3217,7 +3288,9 @@ class Panel:
             out.append('<rect x="%s" y="%s" width="%s" height="%s" fill="%s" stroke="none"/>' % (
                 _fmt(P.left), _fmt(P.top), _fmt(pw), _fmt(ph), _esc(o["facecolor"])))
         # (what draws under the rest, unclipped: matplotlib's tables, zorder 0)
-        out += [p.svg(P) for p in self.primitives if p.options.get("under")]
+        z_mode = _z_order(self.primitives) is not self.primitives
+        if not z_mode:
+            out += [p.svg(P) for p in self.primitives if p.options.get("under")]
         grid = ""
         if o.get("grid"):
             g = []
@@ -3241,24 +3314,35 @@ class Panel:
                 out.append(grid)
         if show_axes:
             out.append(self._axes_svg(P, xt, yt, frame))
-        out.append('<g clip-path="url(#%s)">' % cid)
-        free = []  # (what is drawn unclipped: matplotlib's text, unless clip_on=True)
-        for p in self.primitives:
-            if not p.options.get("under"):
-                body = p.svg(P)
-                if p.options.get("no_layout") and body:
-                    # (in_layout=False: drawn, but marked so a tight bounding box leaves it out, as matplotlib's)
-                    body = '<g data-nolayout="1">' + body + '<!--/nolayout--></g>'
-                if p.options.get("clip") is False:
-                    free.append((p, body))
-                else:
-                    out.append(body)
-        out.append("</g>")
-        if any(p.options.get("zorder") is not None for p, _ in free):
-            # (an annotation's zorder: drawn in zorder order, the rest as added (text's default 3), as matplotlib's)
-            free.sort(key=lambda v: (3 if v[0].kind == "text" else 2) if v[0].options.get("zorder") is None
-                      else float(v[0].options["zorder"]))
-        out += [v for _, v in free]
+        def body(p):
+            b = p.svg(P)
+            if p.options.get("no_layout") and b:
+                # (in_layout=False: drawn, but marked so a tight bounding box leaves it out, as matplotlib's)
+                b = '<g data-nolayout="1">' + b + '<!--/nolayout--></g>'
+            return b
+
+        order = _z_order(self.primitives)
+        if order is self.primitives:
+            out.append('<g clip-path="url(#%s)">' % cid)
+            free = []  # (what is drawn unclipped: matplotlib's text, unless clip_on=True)
+            for p in order:
+                if not p.options.get("under"):
+                    (free if p.options.get("clip") is False else out).append(body(p))
+            out.append("</g>")
+            out += free
+        else:
+            # (by zorder: the clipped and the unclipped in that one order, each run of clipped ones in a clipped group;
+            # an annotation's zorder among them, text's default 3, as matplotlib's)
+            # (what is drawn under the rest (a table) taking its place by its zorder, unclipped)
+            clipped = False
+            for p in order:
+                c = p.options.get("clip") is not False and not p.options.get("under")
+                if c != clipped:
+                    out.append('<g clip-path="url(#%s)">' % cid if c else "</g>")
+                    clipped = c
+                out.append(body(p))
+            if clipped:
+                out.append("</g>")
         if grid and o.get("grid_above"):
             out.append(grid)
         if show_axes and frame and any(isinstance(p, Patches) for p in self.primitives):
@@ -4200,23 +4284,25 @@ def save_svg(svg, filename):
 
 
 def save_figure(svg, filename, dpi=None, transparent=False):
-    """Sage's Graphics.save: an SVG file, or a PNG (the SVG drawn by
-    Sagebrush's PNG module, lib/_png.py: dpi pixels per inch, 100 SVG units
-    to the inch, default 100, on white unless transparent).  The other
-    formats Sage writes (.eps, .pdf, .pgf, .ps, .sobj) are NotImplementedError;
-    any other extension is Sage's ValueError."""
+    """Sage's Graphics.save: SVG, vector PDF, or PNG at dpi pixels per inch.
+    Unknown extensions raise ValueError."""
+    if filename is None:
+        raise TypeError("expected str, bytes or os.PathLike object, not NoneType")
     name = filename if hasattr(filename, "write") else str(filename)
     ext = name.rsplit(".", 1)[-1].lower() if isinstance(name, str) and "." in name else "svg"
     if ext == "svg":
         return save_svg(svg, filename)
-    if ext == "png":
-        png = svg_png(svg, dpi, transparent)
-        with open(name, "wb") as f:
-            f.write(png)
-        return
-    if ext in ("eps", "pdf", "pgf", "ps", "sobj"):
+    if ext == "pdf":
+        from _pdf import figure_pdf
+        data = figure_pdf(svg, transparent)
+    elif ext == "png":
+        data = svg_png(svg, dpi, transparent)
+    elif ext in ("eps", "pgf", "ps", "sobj"):
         raise NotImplementedError("saving a picture as .%s is not implemented in Sagebrush: use .svg or .png" % ext)
-    raise ValueError("allowed file extensions for images are '.eps', '.pdf', '.pgf', '.png', '.ps', '.sobj', '.svg'!")
+    else:
+        raise ValueError("allowed file extensions for images are '.eps', '.pdf', '.pgf', '.png', '.ps', '.sobj', '.svg'!")
+    with open(name, "wb") as f:
+        f.write(data)
 
 
 # ------------------------------------------------------------------ sampling

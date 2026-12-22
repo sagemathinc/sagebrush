@@ -203,6 +203,55 @@ or written.
 
 Ruling: December 11, 2026 (audit B1532 P1 #6).  Pinned by `test/python-deviations.test.ts`.
 
+## A file not yet closed shows what it holds before its file is opened for reading
+
+CPython's reference counting closes a file object as soon as its last reference goes, so
+`json.dump(x, open(p, "w"))` followed by `json.load(open(p))` reads back what was written. Sagebrush has no reference
+counts, so it cannot tell a dropped file from one still held.
+
+Before a file is opened for reading (`"r"` or `"rb"`, without `+`), each unclosed writer that would write it (not an
+appender) writes what it holds there, as its `flush()` would, and stays unwritten. Its own `flush()` or `close()`, or
+the end of the cell or program, writes it again as before, so the files a program leaves are master's. Only what a read
+sees changes. Only a writer of the very file being opened shows, the file it opened (by device and inode), so a
+file removed, renamed or replaced since then is not written by a read, nor is another file now at the writer's name;
+only if the file has not been opened for writing (`"w"`, by `open()` or an `open(F, "w").write(S)` statement) since,
+which CPython's dropped writer would have been written before and truncated by; and only while the file holds what that
+writer last left there, so a file another writer or statement has written since keeps that newer data for the read.
+
+For a dropped file this is CPython's result. A file still held shows too, where CPython's buffer would hold a small
+write back:
+
+| Input | CPython | Sagebrush |
+|---|---|---|
+| `json.dump({"a": 1}, open(p, "w")); json.load(open(p))` | `{'a': 1}` | the same |
+| `f = open(p, "w"); f.write("x"); del f; open(p).read()` | `'x'` | the same |
+| `h = open(p, "w"); h.write("x"); open(p).read()` (h still held) | `''` | `'x'` |
+
+Ruling: December 12, 2026 (#13676, accepted: CPython's result for a held writer depends on its buffer size, and
+showing the written bytes cannot lose data). On December 13, after review rounds on #13680, the change was narrowed to
+this. A model of a writer's lifetime (writing early before a write, following renames, CPython's buffer timeline) kept
+producing data loss without a refcount-timed close; that is the lifetime design, #14002, with #14006 and #13865. A
+differential fuzzer over CPython, this change and master (test/file-fuzz.test.ts) pins that the files a program leaves
+are master's. Pinned by `test/file-dropped.test.ts` and the divergence test in `test/file-once.test.ts` (row 8).
+
+## Text-file positions are characters
+
+CPython's text files give `tell()` an opaque cookie, which is the byte offset for a stateless encoding. Sagebrush's
+`tell()`, `seek()` and `truncate(size)` count positions in the text's characters, after newline translation.
+
+These are the same for ASCII text without `"\r\n"`. In other text they differ: `'café'` is at 4 here and at 5 in
+CPython, and a `"\r\n"` read as `"\n"` is one position here and two in CPython. A position `tell()` gave is still the
+same place when it is passed back to `seek()` or `truncate()`, so saving a position and returning to it cuts nothing
+written before it.
+
+`truncate(size)` with a size counted in bytes cuts at that many characters instead. So rolling an append back to
+`os.path.getsize` keeps the size's count of characters: after `'café\n'`, `truncate(6)` keeps `'café\ne'` here, where
+CPython keeps `'café\n'`. A size from `tell()` or `seek()` is in the same units, before or after a reopen. A size past the text's end is the file's length in bytes, as CPython's, with zero bytes only past the file's bytes, so `truncate(len(s.encode()))` after a rewrite of `s` adds nothing.
+
+This was so on master already. `test/file_dropped_cases.py` pins the round trip in four encodings, and a position from
+`seek(0, 2)` or one saved before a reopen; `test/file-dropped.test.ts` pins the byte-counted results above. Making
+positions CPython's byte cookies, `tell()`, `seek()` and `truncate()` together, is its own change (#15565).
+
 ## Drawing an infinite hist bar adds no "invalid value encountered in dot" warning
 
 When `plt.hist(..., density=True)` makes an infinite density (an `overflow` or `divide by zero` in NumPy's
@@ -221,3 +270,28 @@ are Matplotlib's exactly.
 Ruling: December 14, 2026 (review of #7017, issue #4025): the bar rows stay bars and pin Sagebrush's output, with
 Matplotlib's quoted beside them, rather than being redrawn as steps.  Pinned by `test/python-deviations.test.ts`, and
 row by row in `test/pyplot-hist-numpy-rules.test.ts` (listed in `test/pyplot-hist-numpy-rules.deviations.md`).
+
+## autoscale(False) keeps the view the data give, not the view last resolved
+
+Matplotlib computes an autoscaled view lazily: adding data only marks the view stale, and the view is resolved when
+something reads it (`get_xlim()`, a draw, `axis()`).  `autoscale(False)` then freezes
+the view as it was last resolved, so data added since the last read is not in it, and an Axes nothing has read keeps
+the initial 0 to 1.  Sagebrush freezes the view the axis's data give at the moment of the call.  The common pattern,
+plot, read the limits, `autoscale(False)`, add more data, is Matplotlib's (`test/mpl-autoscale-off.test.ts`: both
+axes, x, y; read by `get_xlim`, `get_ylim` or `axis()`).  These differ:
+
+| Input (`a = plt.subplots()[1]`, unless shared) | Matplotlib 3.11.1 | Sagebrush |
+|---|---|---|
+| `_, (a, b) = plt.subplots(2, sharex=True); b.plot([0, 5], [0, 5]); b.get_xlim(); a.set_xlim(1, 2, emit=False); b.plot([1, 10], [1, 5]); b.autoscale(False, axis='x'); b.get_xlim()` | `(-0.25, 5.25)` | `(-0.5, 10.5)` |
+| `a.plot([0, 5], [0, 5]); a.autoscale(False); a.plot([1, 10], [1, 20]); a.get_xlim(), a.get_ylim()` (no read before) | `(0, 1), (0, 1)` | `(-0.25, 5.25), (-0.25, 5.25)` |
+| the same with `a.autoscale(False, axis='x')` | `(0, 1), (-1, 21)` | `(-0.25, 5.25), (-1, 21)` |
+| `a.set_xlim(2, 4, auto=True); a.get_xlim(); a.plot([1, 10], [1, 10]); a.autoscale(False); a.get_xlim()` | `(2, 4)` | `(0.55, 10.45)` |
+| the same with `a.set_xticks([-2, 2])` first | `(-2, 2)` | `(0.55, 10.45)` |
+| `a.plot([0, 5], [0, 5]); a.get_xlim(); a.autoscale(tight=True); a.plot([1, 10], [1, 10]); a.autoscale(False); a.get_xlim()` | `(-0.25, 5.25)` | `(0, 10)` |
+| `a.plot([0, 5], [0, 5]); a.imshow([[1, 2], [3, 4]]); a.get_xlim(); a.plot([1, 10], [1, 10]); a.autoscale(False); a.get_xlim()` | `(-0.5, 1.5)` | `(-0.5, 10.525)` |
+| `_, (a, b) = plt.subplots(2, sharex=True); a.plot([0, 5], [0, 5]); a.get_xlim(); b.plot([1, 10], [1, 10]); a.autoscale(False, 'x'); b.autoscale(False, 'x')`: both x limits | `(-0.25, 5.25)` | `(-0.5, 10.5)` |
+| `a.invert_xaxis(); a.set_xscale('log'); a.get_xlim(); a.plot([1, 10], [1, 10]); a.autoscale(False); a.get_xlim()` | `(1, 0)` | `(11.220185, 0.891251)` |
+
+Ruling: December 19, 2026 (issue #7354): no change to the limits model before launch, as keeping Matplotlib's last
+resolved view means tracking every call that resolves it (the attempt in #19326 was held).  Pinned by
+`test/python-deviations.test.ts`.

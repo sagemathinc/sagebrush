@@ -77,7 +77,7 @@ def runner_version():
 
 
 _NEED = re.compile(r"\d{1,6}(\.\d{1,6}){0,3}")  # (a minimum: a release's numbers, nothing else)
-# (a runner's version: this subset of PEP 440's canonical form, whole, or "dev" (astra's VERSION-2): numbers, then
+# (a runner's version: this subset of PEP 440's canonical form, whole, or "dev" (the correctness review's VERSION-2): numbers, then
 # optionally a pre-release (aN, bN, rcN), a post-release (.postN), a dev release (.devN) and a local part (+x.y))
 _VERSION = re.compile(r"(\d{1,6}(?:\.\d{1,6}){0,3})((?:a|b|rc)\d{1,6})?(\.post\d{1,6})?(\.dev\d{1,6})?(\+[A-Za-z0-9]{1,16}(?:\.[A-Za-z0-9]{1,16}){0,3})?")
 
@@ -87,7 +87,7 @@ def version_at_least(v, need):
     checkout) always is; a pre-release (0.9.0rc1, 0.9.0a2, 0.9.0.dev3) is below its release; a post-release or a local
     version (0.9.0.post1, 0.9.0+x) is not."""
     if not isinstance(need, str) or not _NEED.fullmatch(need):
-        return False  # (a malformed minimum never passes, not even for "dev" (daybreak3's VERSION-3))
+        return False  # (a malformed minimum never passes, not even for "dev" (the hardening review's VERSION-3))
     if v == "dev":
         return True
     m = _VERSION.fullmatch(v) if isinstance(v, str) else None
@@ -426,7 +426,7 @@ class _Protocol(asyncio.Protocol):
             return  # (refused already)
         self.head += data
         end = self.head.find(b"\r\n\r\n")
-        # (the head's own length bounds it, wherever its end falls in what arrived (astra's R763-HEAD-2): at most
+        # (the head's own length bounds it, wherever its end falls in what arrived (the correctness review's R763-HEAD-2): at most
         # httpHead bytes before the blank line, and no more than httpHead + 3 retained while looking for it)
         if (end < 0 and len(self.head) > PAIR_LIMITS["httpHead"] + 3) or end > PAIR_LIMITS["httpHead"]:
             self.head = bytearray()
@@ -560,7 +560,7 @@ class PairServer:
         attached without one (tests), it takes its own."""
         c = Conn(transport, self)
         self.conns.add(c)
-        # (the hello's deadline is the connection's, from its TCP admission (astra's #763 r2 note): an upgrade passes
+        # (the hello's deadline is the connection's, from its TCP admission (the correctness review's #763 r2 note): an upgrade passes
         # on what is left of it, never a fresh helloMs)
         left = PAIR_LIMITS["helloMs"]
         if proto is not None and proto.reserved:
@@ -686,7 +686,7 @@ class PairServer:
 
     def _paired(self, c, rid, jkt, session, needs=None):
         self.timers.clear_timeout(c.hello_timer)
-        # (astra's NEEDS-1: only an authenticated hello's minimum is said, and only one of a release's numbers, so no
+        # (the correctness review's NEEDS-1: only an authenticated hello's minimum is said, and only one of a release's numbers, so no
         # page text reaches this terminal; the page will refuse this runner, and the person is looking here too)
         if isinstance(needs, str) and _NEED.fullmatch(needs) and not version_at_least(VERSION, needs):
             self.err("This page needs sagebrush %s or newer; this is %s. %s\n" % (needs, VERSION, UPGRADE))
@@ -813,7 +813,7 @@ def main(argv):
         sys.stderr.write("sagebrush remote: not on Windows yet; run it in WSL (Windows Subsystem for Linux), where it works as "
                          "on Linux, and pair this browser with it as usual\n")
         return 2
-    # (an ordinary check, never assert: python -O removes asserts (daybreak3's R763-CLI-1))
+    # (an ordinary check, never assert: python -O removes asserts (the hardening review's R763-CLI-1))
     try:
         port = int(port)
     except ValueError:

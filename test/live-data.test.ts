@@ -6,7 +6,7 @@ import { INTR, INTR_GRADING } from "../src/runtime/interrupt";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
-// src/live-data.ts, the bridge's closed grammar and its wait (design-data-access r3.1 §1; grader's four edges
+// src/live-data.ts, the bridge's closed grammar and its wait (design-data-access r3.1 §1; the test review's four edges
 // and B6): the parameters' bounds, the answer's, the deadline (an injected clock), a Stop winning over an answer,
 // and a late answer reaching no later call.
 

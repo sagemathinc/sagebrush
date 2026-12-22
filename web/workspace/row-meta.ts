@@ -1,5 +1,5 @@
 // The Files list's words beside a row (browser.ts), as a pure function of the entry and of which documents' contents
-// are in this browser (Workspace.contentIds), so a suite can check them without the sidebar (P0 #1, the grader's
+// are in this browser (Workspace.contentIds), so a suite can check them without the sidebar (P0 #1, the test review's
 // G-AD-1).
 import type { Entry } from "./api";
 

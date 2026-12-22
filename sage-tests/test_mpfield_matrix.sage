@@ -37,7 +37,7 @@ B4 = matrix(C, 4, 4, [C(i + 1, j) + (3 if i == j else 0) for i in range(4) for j
 T('C200 4 det', lambda: c(B4.det()))
 T('C200 4 rank', lambda: B4.rank())
 T('C200 one', lambda: C.one())
-# solve_right and solve_left check the right-hand side's size first, as Sage (astra's CORR-DCF-1: a short vector or
+# solve_right and solve_left check the right-hand side's size first, as Sage (the correctness review's CORR-DCF-1: a short vector or
 # matrix was solved as if its missing equations did not exist, and a 3 x 0 matrix gave a 2 x 0 solution)
 def TM(name, fun):
     try: print(name, '::', fun())

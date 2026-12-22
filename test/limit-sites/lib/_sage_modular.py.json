@@ -59,6 +59,21 @@
   "owner": "elliptic curves/modular arithmetic",
   "row": "inv-29"
  },
+ "lib/_sage_modular.py :: EllipticCurve_rational_field.analytic_rank :: NotImplementedError. #0": {
+  "class": "none",
+  "owner": "elliptic curves/modular arithmetic",
+  "reason": "refusal when the rank (equal to the analytic rank, a theorem) is not certified; not a resource limit"
+ },
+ "lib/_sage_modular.py :: EllipticCurve_rational_field.analytic_rank :: except NotImplementedError as e: #0": {
+  "class": "none",
+  "owner": "elliptic curves/modular arithmetic",
+  "reason": "refusal when the rank (equal to the analytic rank, a theorem) is not certified; not a resource limit"
+ },
+ "lib/_sage_modular.py :: EllipticCurve_rational_field.analytic_rank :: raise NotImplementedError(\"analytic rank %d (the certified rank) but the numerics gave %d: \" #0": {
+  "class": "none",
+  "owner": "elliptic curves/modular arithmetic",
+  "reason": "refusal when the rank (equal to the analytic rank, a theorem) is not certified; not a resource limit"
+ },
  "lib/_sage_modular.py :: EllipticCurve_rational_field.base_extend :: NotImplementedError: elliptic curves over Complex Field with 53 bits of precision are not available in Sagebrush yet #0": {
   "class": "coverage",
   "owner": "curves over QQ",
@@ -139,6 +154,21 @@
   "owner": "curves over QQ",
   "reason": "E.plot()'s x range (xmin/xmax, Sage's ranges), now in lib/_sage_ec_plot.py: matched words, no limit"
  },
+ "lib/_sage_modular.py :: EllipticCurve_rational_field.point_search :: raise NotImplementedError(\"point_search requires an integral model\") #0": {
+  "class": "coverage",
+  "owner": "elliptic curves",
+  "reason": "Elliptic curve arithmetic for a model, field or algorithm outside the supported cases."
+ },
+ "lib/_sage_modular.py :: EllipticCurve_rational_field.sato_tate_moments :: return self.minimal_model().sato_tate_moments(n, kmax) #0": {
+  "class": "none",
+  "owner": "elliptic curves",
+  "reason": "Delegate to the minimal equation on nonintegral input."
+ },
+ "lib/_sage_modular.py :: EllipticCurve_rational_field.selmer_rank :: raise NotImplementedError(\"the 2-Selmer rank assumes %s\" % \"; \".join(d[\"assumes\"])) #0": {
+  "class": "coverage",
+  "owner": "elliptic curves/modular arithmetic",
+  "reason": "The Selmer dimension needs a certified cubic count with no outstanding assumptions."
+ },
  "lib/_sage_modular.py :: ModularFormElement.__mul__ :: raise NotImplementedError(\"products of modular forms: not yet\") #0": {
   "class": "coverage",
   "owner": "modular forms (Sage mode)",
@@ -153,6 +183,11 @@
   "class": "none",
   "owner": "Sage-mode modular forms",
   "reason": "Sage's own refusal of a weight below 1 (NotImplementedError: weight must be at least 1), input validation, not a cap"
+ },
+ "lib/_sage_modular.py :: ModularSymbols.dimension :: except NotImplementedError: #0": {
+  "class": "none",
+  "owner": "modular symbols",
+  "reason": "A typed unavailable operation selects the existing presentation."
  },
  "lib/_sage_modular.py :: _QSpace._check_trivial :: raise NotImplementedError(_NONTRIVIAL) #0": {
   "class": "coverage",

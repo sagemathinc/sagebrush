@@ -41,8 +41,8 @@ const ok = (c, msg) => { console.log((c ? "ok   " : "FAIL ") + msg); if (!c) pro
 const ready = () => until("document.querySelector('#status')?.textContent.startsWith('ready')");
 async function runCode(code) {
   await ev(`(() => { const cs = [...document.querySelectorAll('.cell')]; let c = cs.at(-1); if (c.querySelector('textarea').value.trim()) { document.querySelector('#add').click(); c = [...document.querySelectorAll('.cell')].at(-1); } const ta = c.querySelector('textarea'); ta.value = ${JSON.stringify(code)}; ta.dispatchEvent(new Event('input', {bubbles: true})); c.querySelector('[data-a=run]').click(); })()`);
-  // (done: a prompt number; or, in the reactive notebook, not run: waiting for a cell, or an error in the graph)
-  await until("(() => { const c = [...document.querySelectorAll('.cell')].filter(c => c.querySelector('textarea').value.trim()).at(-1); return /\\[\\d+\\]/.test(c.querySelector('.n').textContent) || c.classList.contains('cancelled') || c.classList.contains('error'); })()");
+  // (done: the elapsed time; or, in the reactive notebook, not run: waiting for a cell, or an error in the graph)
+  await until("(() => { const c = [...document.querySelectorAll('.cell')].filter(c => c.querySelector('textarea').value.trim()).at(-1); return c.querySelector('.time').textContent.endsWith(' ms') || c.classList.contains('cancelled') || c.classList.contains('error'); })()");
   return ev("[...document.querySelectorAll('.cell')].filter(c => c.querySelector('textarea').value.trim()).at(-1).querySelector('.out').textContent");
 }
 // Start a cell, press Stop after `ms`, and return its output once it settles.
@@ -85,7 +85,7 @@ try {
     const m = await ev("(() => { const b = document.querySelector('#filebtn').getBoundingClientRect(), r = document.querySelector('#filemenu').getBoundingClientRect(); return { open: !document.querySelector('#filemenu').hidden, below: Math.round(r.top - b.bottom), inView: r.top >= 0 && r.top < innerHeight }; })()");
     ok(m.open && m.below === 4 && m.inView, "...and its File menu opens under its button, in view: " + JSON.stringify(m));
     await ev("document.querySelector('#filebtn').click(), 1");
-    // (a menu opened before the toolbar sticks stays under its button as the page scrolls, astra's UI-CA2-2)
+    // (a menu opened before the toolbar sticks stays under its button as the page scrolls, the correctness review's UI-CA2-2)
     await ev("scrollTo(0, 0), document.querySelector('#filebtn').click(), 1");
     await sleep(100);
     await ev("scrollTo(0, 2000), 1");
@@ -108,7 +108,7 @@ try {
       await ev(`document.querySelector('${btn}').click(), 1`);
     }
     // (the function search is always in the toolbar, with no More tools row)
-    // (the function search's results, from the toolbar's middle, within the window at laptop widths, astra's UI-CA2-1)
+    // (the function search's results, from the toolbar's middle, within the window at laptop widths, the correctness review's UI-CA2-1)
     for (const width of [1100, 1024]) {
       await send("Emulation.setDeviceMetricsOverride", { width, height: 800, deviceScaleFactor: 1, mobile: false });
       await sleep(300);
@@ -445,7 +445,7 @@ try {
   ok(true, "⋯ Whiteboard: the latest board in the notebook's language");
   // leaving for the whiteboard waits for the notebook's saves: an edit made
   // just before, with a slow save, is kept; a save that fails keeps the
-  // notebook open, saying so (CORR-7F9-1, after astra's probe)
+  // notebook open, saying so (CORR-7F9-1, after the correctness review's probe)
   await send("Page.navigate", { url: url });
   await ready();
   await ev("document.querySelector('[data-f=new]').click(), 1");
@@ -465,7 +465,7 @@ try {
   const kept = await ev(docsIn);
   ok(JSON.stringify(kept) === JSON.stringify([["latest edit kept"]]), "New whiteboard with a slow save: the edit made just before is saved before leaving: " + JSON.stringify(kept));
   // (written elsewhere before each of its first n saves: a real conflict,
-  // merged and saved again, after astra's probe)
+  // merged and saved again, after the correctness review's probe)
   const conflictStore = (n) => ev(`import('/sagebrush-notebook.js').then(async (m) => { const db = await m.openDb(); const docs = await new Promise((r) => { const q = db.transaction('notebooks', 'readonly').objectStore('notebooks').getAll(); q.onsuccess = () => r(q.result); }); const d = docs.find((x) => x.name === 'WB save'); const store = new m.IdbStore(db, d.id), other = new m.IdbStore(db, d.id), save = store.save.bind(store); let k = 0; store.save = async (doc) => { if (k++ < ${n}) { const cur = await other.load(); await other.save({ ...cur, baseRev: cur.rev, other_writer: k }); } return save(doc); }; await window.sagebrush.notebook.attach(store); return 1; })`);
   const editAndGo = (text, sel) => ev(`(() => { const ta = window.sagebrush.notebook.cells()[0].ta; ta.value = ${JSON.stringify(text)}; ta.dispatchEvent(new Event('input', { bubbles: true })); document.querySelector(${JSON.stringify(sel)}).click(); return 1; })()`);
   // written elsewhere each time, more often than it tries: the notebook

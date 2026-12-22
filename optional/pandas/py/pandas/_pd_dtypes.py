@@ -116,8 +116,12 @@ def is_missing(v):
     if isinstance(v, (np.floating, np.complexfloating)):
         return bool(v != v)
     if isinstance(v, decimal.Decimal):
-        # (v != v, not is_nan(): a signaling NaN raises InvalidOperation in the default context, as in pandas)
-        return v != v
+        # (a signaling NaN compared, so it raises InvalidOperation in the default context, as in pandas; any other
+        # Decimal by is_nan(), which is what pandas' v != v answers through C Decimal's own __ne__: a subclass that
+        # overrides only __eq__ keeps that __ne__ in CPython, while _pydecimal has none to inherit)
+        if v.is_snan():
+            return v != v
+        return v.is_nan()
     return False
 
 
@@ -135,9 +139,8 @@ def checknull(v, quiet=False):
         return True
     if isinstance(v, (complex, np.complexfloating)):
         return bool(v != v)
-    from decimal import Decimal
-    if isinstance(v, Decimal):
-        return v.is_nan() if quiet else v != v
+    # (a Decimal is_missing didn't take is no NaN: is_missing compares only a signaling one, so that a subclass's
+    # own __eq__ never decides here, as C Decimal's __ne__ doesn't call it in pandas)
     return False
 
 

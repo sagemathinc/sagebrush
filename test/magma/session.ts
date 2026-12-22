@@ -118,3 +118,66 @@ test("the Magma prompt and notebook cells locate a call through a map an unrun r
   assert.match(out(3), /Runtime error: stop/, out(3));
   assert.match(out(4), /line 1, column 2:\n>> q\(Q\);\n {4}\^\n/, out(4));
 });
+
+// Magma 2.18-5. A comma-separated print is one entry: $1 replays the line, but in $2 + $1
+// only its first value participates, so after "8 7" the sum is 8 + 8.
+function previousValues(input: string) {
+  const { spawnSync } = require("node:child_process");
+  const r = spawnSync(process.execPath, [CLI, "--magma"], { input, encoding: "utf8", timeout: WALL(60000) });
+  assert.equal(r.status, 0, r.stdout + r.stderr);
+  return r.stdout;
+}
+
+test("Magma previous values follow expression statements and print, skipping assignments", () => {
+  const input = [
+    "2+3;", "$1;", "$1 * 10;", "7; 8;", "$1, $2;", "$2 + $1;", "x := 5;", "$1;",
+    "print 11;", "$1;", "[1,2,3];", "#$1;", "Factorization(12);", "$1[1];",
+  ];
+  assert.equal(previousValues(input.join("\n") + "\n"),
+    "5\n5\n50\n7\n8\n8 7\n16\n16\n11\n11\n[ 1, 2, 3 ]\n3\n[ <2, 2>, <3, 1> ]\n<2, 2>\n");
+});
+
+test("Magma previous values keep three top-level results, including multiple values and snapshots", () => {
+  const input = [
+    "$1;", "2;", "$2;", "3; 4; 5;", "$4;", "$3;", "9, 6;", "$1;", "a,b := $1;", "a+b;",
+    "print 4, 7;", "$1, $2;", "$1+1;", "Maximum([3,7,4]);", "$1;", "a := [1,2]; a; a[1] := 8; $1;",
+    "procedure p() print 101; end procedure;", "p();", 'printf "x\\n";', "$1;", "$0;", "$0001;", "$32768;",
+  ];
+  assert.equal(previousValues(input.join("\n") + "\n"), [
+    "", ">> $1;", "   ^", "Runtime error: Previous value number (1) should be in the range [1 .. 0]", "",
+    "2", "", ">> $2;", "   ^", "Runtime error: Previous value number (2) should be in the range [1 .. 1]", "",
+    "3", "4", "5", "", ">> $4;", "   ^", "Runtime error: Previous value number (4) should be in the range [1 .. 3]", "",
+    "3", "9 6", "9 6", "15", "4 7", "4 7 15", "5", "7 2", "7 2", "[ 1, 2 ]", "[ 1, 2 ]", "101", "x", "[ 1, 2 ]",
+    "", ">> $0;", "     ^", "User error: Illegal $0", "[ 1, 2 ]",
+    "", ">> $32768;", "        ^", "User error: $ value too high", "",
+  ].join("\n"));
+});
+
+test("Magma previous values copy recalled containers, allow discarded results and track loop prints", () => {
+  const input = [
+    "R := recformat< a >; r := rec< R | >; [1,2]; r`a := $1; r`a[1] := 9; $1;",
+    "Factorization(12); F, _ := $1; F;",
+    "9; for i in [1..2] do print i; end for; $1;",
+    "function F(:x := [0]) x[1] := 99; return x; end function; [1,2]; t := F(:x := $1); $1;",
+  ];
+  assert.equal(previousValues(input.join("\n") + "\n"), [
+    "[ 1, 2 ]", "[ 1, 2 ]",
+    "[ <2, 2>, <3, 1> ]", "[ <2, 2>, <3, 1> ]",
+    "9", "1", "2", "2",
+    "[ 1, 2 ]", "[ 1, 2 ]", "",
+  ].join("\n"));
+  assert.match(previousValues("Factorization(12); _, sign := $1;\n"), /assigning hidden results from a previous print/);
+});
+
+test("Magma previous values persist across separately translated notebook cells", async () => {
+  const { notebookSession } = require("../../src/notebook-session");
+  const msgs: any[] = [];
+  const s = notebookSession((m: any) => msgs.push(m), { captureStreams: true });
+  await s.ready;
+  await s.handle({ id: 1, code: "7; 8;", magma: true });
+  await s.handle({ id: 2, code: "$1, $2;", magma: true });
+  await s.handle({ id: 3, code: "$2 + $1;", magma: true });
+  const out = (id: number) => msgs.filter((m) => m.id === id && m.stream === "stdout").map((m) => m.text).join("");
+  assert.equal(out(2), "8 7\n");
+  assert.equal(out(3), "16\n");
+});
