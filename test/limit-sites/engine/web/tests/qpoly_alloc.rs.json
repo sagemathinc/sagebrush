@@ -1,0 +1,7 @@
+{
+ "engine/web/tests/qpoly_alloc.rs :: admitted_clear_peak :: let mut m = sagebrush_arith::coprime::Meter::new(plan.limit); #0": {
+  "class": "none",
+  "owner": "qpoly_clear",
+  "reason": "qpoly_clear's derived bounds, plumbing (the meter's limit, the plan's sizes), an internal invariant or a test assertion: refuses nothing itself"
+ }
+}

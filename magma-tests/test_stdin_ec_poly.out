@@ -1,0 +1,6 @@
+Elliptic Curve defined by y^2 = x^3 + x over Rational Field
+Elliptic Curve defined by y^2 + x*y = x^3 + x over Rational Field
+Elliptic Curve defined by y^2 + x*y + y = x^3 - 2*x^2 + 5 over Rational Field
+[ 0, 0, 0, -1, 1 ]
+32
+END

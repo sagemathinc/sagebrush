@@ -8,8 +8,11 @@
 // A data file opens its preview, with its earlier versions; a folder's ⋯
 // deletes older versions in it; the foot's meter opens the Storage panel
 // (preview.ts, step 2b).
+// On a CoCalc project's files (project-files.ts, Sagebrush in a cocalc.ai project, plan S7) the tree is the project's,
+// read folder by folder as they open; what only this browser's workspace has (sync, versions and the file preview,
+// the Storage panel, Open in 3D) isn't offered, nor, while the project's files are read-only here, any write.
 import { Workspace, WorkspaceError, LIMITS, type Entry, type TrashGate } from "./api";
-import { TRASH, freePath, join, nameOf, parentOf, splitExt, within, type DocKind } from "./paths";
+import { TRASH, freePath, join, kindOf, nameOf, parentOf, splitExt, within, type DocKind } from "./paths";
 import { fileHead, openableAsFile } from "./upload";
 import { dropFolderVersions, estimate, fmtBytes, openPreview, openStorage } from "./preview";
 import { SyncOwner } from "./sync-owner";
@@ -18,16 +21,21 @@ import { rowIcons, ROWICON } from "./sync-rows";
 import { fileRowMeta, fileRowTitle, fmtSize, isElsewhere } from "./row-meta";
 import { fileLabel, NEW_ITEMS } from "./filemenu";
 import { agentsIcon, modeSwitch } from "./mode-switch";
+import { inApp as tauriApp } from "../tauri-ipc";
+import { spaceOffered } from "./space-gate";
+import { serialRefresh } from "./serial-refresh";
+import type { ProjectFiles } from "./project-files";
+// (a board copy's pictures not copied as files: kept in this browser, which the copy shows them from)
+import { keepHere } from "../board/images";
 // (built with __SB_NO_SYNC__ (the board frame and exports, web/build.ts): no sync owner, panel or client is in that
 // copy; elsewhere the define is absent or false, and everything is as before)
 declare const __SB_NO_SYNC__: boolean | undefined;
 // (the LaTeX editor's define: true only in a build with it, web/build.ts; false or absent, its hooks fold away)
 declare const __SB_LATEX__: boolean | undefined;
 const NO_SYNC = typeof __SB_NO_SYNC__ !== "undefined" && __SB_NO_SYNC__;
-// (the 3D view's hooks, Open in 3D: offered only in a build with them and on its listed hosts, matched exactly (web/build.ts
-// SPACE_DEFINE: DEV only for now); their code is a chunk of its own, sagebrush-space3d.js (./space3d.ts), fetched when chosen)
+// (the 3D view's hooks, Open in 3D: offered where ./space-gate.ts says (a build with them, a host of web/build.ts
+// SPACE_HOSTS, never the desktop app); their code is a chunk of its own, sagebrush-space3d.js (./space3d.ts), fetched when chosen)
 declare const __SB_SPACE__: boolean | undefined;
-declare const __SB_SPACE_HOSTS__: string[];
 // (each use tests the define first, so a build without them drops the use whole; openIn3D is at the end of this file)
 
 /** Empty Trash's question.  In the desktop app, whose Trash is a folder on the computer (.Trash in Sagebrush's
@@ -38,7 +46,10 @@ export const emptyTrashQuestion = (desktop: boolean) =>
     : "Delete everything in Trash for good? This can't be undone: their histories and old versions go too.";
 
 export type BrowserHost = {
-  ws: Workspace;
+  /** This browser's workspace, or a CoCalc project's files (project-files.ts). */
+  ws: Workspace | ProjectFiles;
+  /** The heading over the tree ("This browser" if none: a CoCalc project's page names the project). */
+  heading?: string;
   /** The document open in the page, if any: known by its id, wherever it is
    * moved to meanwhile (here, or in another tab). */
   current?: () => { kind: "notebook" | "board"; ref: string } | undefined;
@@ -49,7 +60,10 @@ export type BrowserHost = {
   /** A file the page opens in an editor of its own rather than the file preview (the board page: a .tex file in the
    * LaTeX editor, on the notebook page's /?tex=); true if it took the file. (The notebook page's own hook, __sbTex,
    * is web/latex/boot.ts's.) */
-  openFile?(e: Entry, tab: boolean): boolean;
+  openFile?(e: Entry, tab: boolean, anyText?: boolean): boolean;
+  /** openFile is asked first, before the LaTeX and code editors' own hooks (the agents page: a file opens beside the
+   *  chat rather than on its own page, and the hooks take only what openFile declines). */
+  openFileFirst?: boolean;
   /** New ▸ LaTeX document, in `folder` (the page's LaTeX editor: web/latex/boot.ts); none: not offered (U0). */
   newLatex?(folder: string): void;
   /** New ▸ From an example… (the page's examples); none: not offered (U0). */
@@ -81,6 +95,9 @@ export type BrowserHost = {
   /** The Storage panel's "Export all current files (.zip)" (export plan E1 r2c): where the lazy export chunk's files
    * are, and this tab's open documents saved first; without exportUrl, not offered. */
   exportUrl?: (file: string) => string;
+  /** Where the page's lazy chunks are, for a file's preview (a PDF's, preview.ts PDF_CHUNK); without it, a PDF is only
+   * downloaded. */
+  assetUrl?: (file: string) => string;
   /** Share folder… on a folder's ⋯ (book links B2): the page's dialog; without it, not offered */
   shareFolder?: (e: Entry) => void;
   saveOpen?: () => Promise<void>;
@@ -98,6 +115,8 @@ export type BrowserHost = {
 export type TrashMoved = { entry: Entry; dropped(name: string, open: () => Promise<unknown>): void };
 
 const OPEN_KEY = "sagebrush-files-open";
+/** New ▸ File…'s words (the file panel's New, and a folder's ⋯ as "New file here…") */
+export const NEW_FILE = "File…";
 /** Recent's lengths to choose from (clicking Recent), the first the default; kept in this browser. */
 export const RECENT_CHOICES = [5, 10, 20, 50];
 const RECENT_KEY = "sagebrush-files-recent";
@@ -141,6 +160,7 @@ const STYLE = `
 .sbfiles .fh { display: flex; gap: 4px; padding: 10px 10px 6px; align-items: center; }
 .sbfiles .fh .sb-mode { margin-left: 4px; }
 .sbfiles .fh b { flex: 1; }
+.sbfiles .fwho { padding: 0 12px 6px; font-size: 12px; color: #5a615a; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .sbfiles .ib { border: 0; background: none; padding: 3px 7px; border-radius: 5px; color: #5d645f; font: inherit; font-size: 15px; line-height: 1; cursor: pointer; }
 .sbfiles .ib:hover, .sbfiles .ib:focus-visible { background: #e6e5de; }
 /* (U2, William: "Selecting a checkbox MUST NOT move the checkbox or row". The search box and the selection bar share
@@ -229,6 +249,7 @@ const STYLE = `
 :root[data-theme="dark"] .sbfmenu button.danger:hover, :root[data-theme="dark"] .sbfmenu button.danger:focus-visible { background: #4a2724; }
 :root[data-theme="dark"] .sbfmenu hr { border-top-color: #39403a; }
 :root[data-theme="dark"] .sbfiles .fagents { background: #262b27; border-color: #39403a; }
+:root[data-theme="dark"] .sbfiles .fwho { color: #b3bab2; }
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) .sbfiles { --sbf-bg: #1d211e; --sbf-fg: #e4e6e1; }
   :root:not([data-theme="light"]) .sbfiles .fsearch { background: #161917; color: #e4e6e1; border-color: #39403a; }
@@ -239,6 +260,7 @@ const STYLE = `
   :root:not([data-theme="light"]) .sbfmenu button.danger:hover, :root:not([data-theme="light"]) .sbfmenu button.danger:focus-visible { background: #4a2724; }
   :root:not([data-theme="light"]) .sbfmenu hr { border-top-color: #39403a; }
   :root:not([data-theme="light"]) .sbfiles .fagents { background: #262b27; border-color: #39403a; }
+  :root:not([data-theme="light"]) .sbfiles .fwho { color: #b3bab2; }
 }
 `;
 let styled = false;
@@ -305,23 +327,37 @@ export type Browser = { el: HTMLElement; refresh(): Promise<void>; destroy(): vo
 
 export function mountBrowser(container: HTMLElement, host: BrowserHost): Browser {
   // (the desktop app, #1541: "tab" opens a window of the app's own; the page says so, or the app's markers do)
-  const inApp = host.windows ?? ((globalThis as any).__SB_DESKTOP_APP__ === true && !!(globalThis as any).__TAURI__);
+  const inApp = host.windows ?? ((globalThis as any).__SB_DESKTOP_APP__ === true && tauriApp());
   style();
   const w = host.ws;
+  // (a CoCalc project's files, known by their own mark (a test's stand-in for the workspace stays one); else this
+  //  browser's workspace, `ws`, null on a project's, where its own features aren't, and writes only once the project's
+  //  tree says they are)
+  const remote = (w as ProjectFiles).project === true ? (w as ProjectFiles) : null;
+  const ws = remote ? null : (w as Workspace);
+  const writable = remote ? remote.writable : true;
   let entries: Entry[] = [], trashView = false, query = "", toast: { text: string; undo?: () => unknown; sticky?: boolean; error?: boolean; label?: string } | null = null;
   const open = new Set<string>(JSON.parse((() => { try { return localStorage.getItem(OPEN_KEY) ?? "[]"; } catch { return "[]"; } })()));
   const saveOpen = () => { try { localStorage.setItem(OPEN_KEY, JSON.stringify([...open].slice(-500))); } catch {} };
 
   const root = h("aside", { className: "sbfiles" });
   root.setAttribute("aria-label", "Files");
+  // (whose files these are, said in the heading itself: on a page whose notebook can run on one of your machines
+  //  (?host=), the browser's own panel and the machine's are told apart at a glance, William Dec 9)
+  // (the desktop app's workspace is real files on the computer (#1539), not this browser's storage)
+  const where = host.heading ?? (host.where || inApp ? "This computer" : "This browser");
   const head = h("div", { className: "fh" }, h("b", { textContent: "Files" }));
-  const newBtn = h("button", { className: "ib", textContent: "＋", title: "New notebook, board or folder" });
+  const whose = h("div", { className: "fwho", textContent: where === "This browser" ? "In this browser" : where === "This computer" ? "On this computer" : where, title: `The files shown here: ${where}` });
+  const newBtn = h("button", { className: "ib", textContent: "＋", title: "New notebook, board, file or folder" });
   const upBtn = h("button", { className: "ib", textContent: "⇪", title: "Upload files from this computer" });
   const moreBtn = h("button", { className: "ib", textContent: "⋯", title: "Trash, Storage" });
   newBtn.setAttribute("aria-label", "New");
   upBtn.setAttribute("aria-label", "Upload");
   moreBtn.setAttribute("aria-label", "More");
   head.append(newBtn, upBtn, moreBtn);
+  newBtn.hidden = upBtn.hidden = !writable;
+  // (⋯ offers Trash and Storage (this browser's workspace), else only what the page adds: none, no button)
+  moreBtn.hidden = !ws && !writable && !host.reveal && !host.exportUrl;
   // (the page's side panel: the Files | Agents switch where its ✕ was; the corner toggle hides the panel, William Nov 12.
   // Only where the page gives a way to the agents page: none (the desktop app, which has no agents page yet, #1542),
   // no switch, as no Agents… below)
@@ -360,7 +396,7 @@ export function mountBrowser(container: HTMLElement, host: BrowserHost): Browser
   // (Agents…, above the foot, where the page gives a way to the agents page)
   const agentsBtn = host.agents ? h("button", { className: "fagents", type: "button", title: "Chat with an agent (Claude, Codex) about your files" }, agentsIcon(), "Agents…") : null;
   if (agentsBtn) agentsBtn.onclick = () => host.agents!();
-  root.append(head, h("div", { className: "ftop" }, search, selBar), tree, toastEl, ...(agentsBtn ? [agentsBtn] : []), foot, picker);
+  root.append(head, whose, h("div", { className: "ftop" }, search, selBar), tree, toastEl, ...(agentsBtn ? [agentsBtn] : []), foot, picker);
   container.append(root);
 
   // (a toast that isn't sticky goes after 10 s, but never while it is pointed at or holds the focus: its Undo is still
@@ -402,8 +438,8 @@ export function mountBrowser(container: HTMLElement, host: BrowserHost): Browser
   // a read is drawn only if no newer draw began meanwhile)
   let syncGen = 0, sideNb: { state: string; nb: Notebooks | undefined } | null = null;
   function showSync() {
-    if (NO_SYNC) { syncEl.hidden = true; return; }
-    const o = SyncOwner.of(w), v = o.view().s, gen = ++syncGen;
+    if (NO_SYNC || !ws) { syncEl.hidden = true; return; }
+    const o = SyncOwner.of(ws), v = o.view().s, gen = ++syncGen;
     const draw = (nb: Notebooks | undefined) => {
       syncEl.textContent = sidebarLine(v, Date.now(), nb);
       syncEl.title = sidebarTitle(v) ?? "Sync: opens the Storage panel";
@@ -420,11 +456,11 @@ export function mountBrowser(container: HTMLElement, host: BrowserHost): Browser
   // (the rows drawn by the last render, and that render's icons: an older read never paints a newer render's rows)
   let drawnRows: { e: Entry; si: HTMLElement }[] = [], iconGen = 0;
   function paintIcons() {
-    if (!NO_SYNC) {
+    if (!NO_SYNC && ws) {
       const rows = drawnRows, gen = ++iconGen;
       const ids = rows.map((r) => r.e.ident).filter((x): x is string => !!x).slice(0, ROWICON.max);
       if (!rows.length) return;
-      rowIcons(w, ids, rows.map((r) => r.e.path)).then((ic) => {
+      rowIcons(ws, ids, rows.map((r) => r.e.path)).then((ic) => {
         if (gen !== iconGen) return;
         for (const { e, si } of rows) {
           const marks: string[] = [];
@@ -444,19 +480,21 @@ export function mountBrowser(container: HTMLElement, host: BrowserHost): Browser
   // (P0 #1: the documents whose content is in this browser, read at each refresh, so another device's that hasn't
   // arrived reads "on another device", and stops as soon as it is here)
   let here: { notebook: Set<string>; board: Set<string> } = { notebook: new Set(), board: new Set() };
-  // (one refresh at a time: one asked for while another runs is made once more after it, so an older list, answered
-  // late, never draws over a newer one, and each caller's promise ends after a list read since its call. `refreshing`
-  // is cleared in the same step as the last `again` is read, never a microtask later: one asked for in between
-  // would get a promise no read follows)
-  let refreshing: Promise<void> | null = null, again = false;
-  function refresh(): Promise<void> {
-    if (refreshing) { again = true; return refreshing; }
-    refreshing = (async () => { try { do { again = false; await refreshOnce(); } while (again); } finally { refreshing = null; } })();
-    return refreshing;
-  }
+  // (one refresh at a time: serial-refresh.ts. An older list, answered late, never draws over a newer one, and each
+  // caller's promise ends after a list read since its call)
+  const refresh = serialRefresh(() => refreshOnce());
   async function refreshOnce() {
-    try { entries = await w.list(trashView ? TRASH : "/", { recursive: true }); } catch (e) { fail(e); }
+    // (a project's tree: the folders open here only, each read as it opens (toggle); what's drawn is the project's
+    //  record of each folder's latest listing (project-files.ts tree), whichever reply came last)
+    const top = trashView ? TRASH : "/";
+    try { entries = await (ws ? ws.list(top, { recursive: true }) : remote!.list(top, { recursive: true, open })); } catch (e) { fail(e); }
     if (entries.some((e) => e.remote && (e.kind === "notebook" || e.kind === "board"))) here = await w.contentIds().catch(() => here);
+    index();
+    render();
+    meter(false);
+  }
+  // (each folder's entries from `entries`, sorted; the open document's path)
+  function index() {
     byParent = new Map();
     for (const e of entries) {
       const p = parentOf(e.path);
@@ -464,12 +502,10 @@ export function mountBrowser(container: HTMLElement, host: BrowserHost): Browser
       if (!l) byParent.set(p, (l = []));
       l.push(e);
     }
-    const byTime = sortBy() === "modified";
+    const byTime = !remote && sortBy() === "modified";
     for (const l of byParent.values()) l.sort((a, b) => (a.kind === "folder" ? 0 : 1) - (b.kind === "folder" ? 0 : 1) || (byTime && a.kind !== "folder" ? b.updated - a.updated : 0) || a.path.localeCompare(b.path));
     const cur = host.current?.();
     curPath = cur ? entries.find((e) => e.kind === cur.kind && e.ref === cur.ref)?.path : undefined;
-    render();
-    meter(false);
   }
   const children = (folder: string) => byParent.get(folder) ?? [];
   // (the open document's path, as of the latest refresh)
@@ -494,7 +530,8 @@ export function mountBrowser(container: HTMLElement, host: BrowserHost): Browser
     const ic = h("span", { className: "ic", innerHTML: iconOf(e) });
     const name = h("span", { className: "n", textContent: nameOf(e.path) });
     // (the name's hover: why it reads as it does, and its exact last-modified time: row-meta.ts)
-    name.title = fileRowTitle(e, here, fmtExact);
+    // (a project's files have no times here (its listing gives none): said so, never as 1970)
+    name.title = fileRowTitle(e, here, remote ? () => "not known" : fmtExact);
     if (opts.dir) {
       const d = parentOf(e.path);
       name.classList.add("withdir");
@@ -516,6 +553,8 @@ export function mountBrowser(container: HTMLElement, host: BrowserHost): Browser
       r.dataset.sel = "1";
       if (selected.has(e.path)) r.classList.add("picked");
       r.append(cb);
+    }
+    if (selectable && writable) {
       // (U4: a row dragged onto a folder moves there; a selected row carries the whole selection)
       r.draggable = true;
       r.addEventListener("dragstart", (ev) => {
@@ -527,7 +566,7 @@ export function mountBrowser(container: HTMLElement, host: BrowserHost): Browser
       r.addEventListener("dragend", () => { dragging = null; tree.querySelectorAll(".drop").forEach((x) => x.classList.remove("drop")); });
     }
     // (its last-modified time, in the folder list: Recent's kind line shows it already)
-    const when = opts.recent ? null : h("span", { className: "t", textContent: e.kind === "folder" ? "" : fmtWhen(e.updated) });
+    const when = opts.recent ? null : h("span", { className: "t", textContent: e.kind === "folder" || remote ? "" : fmtWhen(e.updated) });
     r.append(chev, ic, name, si, meta, ...(when ? [when] : []), more);
     if (!trashView) drawnRows.push({ e, si });
     r.onclick = (ev) => {
@@ -537,9 +576,12 @@ export function mountBrowser(container: HTMLElement, host: BrowserHost): Browser
       if (e.kind === "folder") { toggle(e.path); return; }
       if (trashView) return;
       // (a .tex file: the LaTeX editor, in a build with it and when it is on; web/latex/boot.ts)
-      if (typeof __SB_LATEX__ !== "undefined" && __SB_LATEX__ && e.kind === "file" && (globalThis as any).__sbTex?.(e, ev.ctrlKey || ev.metaKey || ev.button === 1)) return;
+      // (both editors open this browser's workspace files: not a project's, whose file the page's own hook, openFile,
+      //  takes if it can)
+      if (host.openFileFirst && e.kind === "file" && host.openFile?.(e, ev.ctrlKey || ev.metaKey || ev.button === 1)) return;
+      if (typeof __SB_LATEX__ !== "undefined" && __SB_LATEX__ && ws && e.kind === "file" && (globalThis as any).__sbTex?.(e, ev.ctrlKey || ev.metaKey || ev.button === 1)) return;
       // (a code or text file: the code page, where the notebook page has installed it; web/code/boot.ts)
-      if (e.kind === "file" && (globalThis as any).__sbCode?.(e, ev.ctrlKey || ev.metaKey || ev.button === 1)) return;
+      if (ws && e.kind === "file" && (globalThis as any).__sbCode?.(e, ev.ctrlKey || ev.metaKey || ev.button === 1)) return;
       // (U1: a page with an editor of its own for the file, the board page's .tex)
       if (e.kind === "file" && host.openFile?.(e, ev.ctrlKey || ev.metaKey || ev.button === 1)) return;
       if (e.kind === "file") { preview(e); return; }
@@ -552,6 +594,7 @@ export function mountBrowser(container: HTMLElement, host: BrowserHost): Browser
       if (ev.button === 1 && e.kind === "file") {
         if (trashView) return;
         const latex = typeof __SB_LATEX__ !== "undefined" && __SB_LATEX__, g = globalThis as any;
+        if (!ws) { host.openFile?.(e, true); return; }
         if (!(latex && g.__sbTex?.(e, true)) && !g.__sbCode?.(e, true) && !latex) host.openFile?.(e, true);
         return;
       }
@@ -560,8 +603,8 @@ export function mountBrowser(container: HTMLElement, host: BrowserHost): Browser
     r.onkeydown = (ev) => {
       if (ev.target !== r) return;
       if (ev.key === "Enter") r.click();
-      else if (ev.key === "F2" && !trashView) startRename(r, e);
-      else if (ev.key === "Delete" && !trashView) toTrash(e);
+      else if (ev.key === "F2" && !trashView && writable) startRename(r, e);
+      else if (ev.key === "Delete" && !trashView && writable) toTrash(e);
       else if (ev.key === " " && selectable) { ev.preventDefault(); pick1(e.path, !selected.has(e.path), ev.shiftKey); }
       else if (ev.key === "Escape" && selected.size) clearSel();
       else if (ev.key === "ArrowRight" && e.kind === "folder" && !open.has(e.path)) toggle(e.path);
@@ -574,7 +617,7 @@ export function mountBrowser(container: HTMLElement, host: BrowserHost): Browser
     };
     r.oncontextmenu = (ev) => { ev.preventDefault(); rowMenu(r, e); };
     more.onclick = (ev) => { ev.stopPropagation(); rowMenu(more, e); };
-    if (e.kind === "folder" && !trashView) dropTarget(r, e.path);
+    if (e.kind === "folder" && !trashView && writable) dropTarget(r, e.path);
     return r;
   }
 
@@ -637,6 +680,12 @@ export function mountBrowser(container: HTMLElement, host: BrowserHost): Browser
   function toggle(p: string) {
     if (open.has(p)) open.delete(p); else open.add(p);
     saveOpen();
+    // (a project's folder: read as it opens, that folder (and those open inside it) alone, drawn open at once and its
+    //  entries once read; closed, forgotten, so neither the change check nor a search reaches what isn't shown. Either
+    //  way the tree drawn is the project's record (project-files.ts tree), so a reply answering late changes nothing)
+    const fromRecord = () => { entries = remote!.tree(trashView ? TRASH : "/", open); index(); render(); };
+    if (remote && open.has(p)) remote.openFolder(p, open).then(fromRecord, (e) => { fail(e); fromRecord(); });
+    else if (remote) { remote.closeFolder(p); entries = remote.tree(trashView ? TRASH : "/", open); index(); }
     render();
   }
 
@@ -664,7 +713,7 @@ export function mountBrowser(container: HTMLElement, host: BrowserHost): Browser
       for (const e of top) if (!q || nameOf(e.path).toLowerCase().includes(q)) tree.append(row(e, 0));
     } else {
       if (!q) {
-        const recent = entries.filter((e) => e.kind !== "folder" && !e.missing).sort((a, b) => b.updated - a.updated).slice(0, recentCount());
+        const recent = remote ? [] : entries.filter((e) => e.kind !== "folder" && !e.missing).sort((a, b) => b.updated - a.updated).slice(0, recentCount());
         if (recent.length > 1) {
           const head = h("button", { className: "fgrp", textContent: "Recent", title: "How many recent files to show" });
           head.setAttribute("aria-haspopup", "menu");
@@ -675,7 +724,7 @@ export function mountBrowser(container: HTMLElement, host: BrowserHost): Browser
           for (const e of recent) names.set(nameOf(e.path), (names.get(nameOf(e.path)) ?? 0) + 1);
           for (const e of recent) tree.append(row(e, 0, { recent: true, dir: names.get(nameOf(e.path))! > 1 }));
         }
-        tree.append(h("div", { className: "fgrp", textContent: "This browser" }));
+        tree.append(h("div", { className: "fgrp", textContent: host.heading ?? "This browser" }));
       }
       const shown = q ? new Set(entries.filter((e) => nameOf(e.path).toLowerCase().includes(q)).flatMap((e) => ancestors(e.path).concat(e.path))) : null;
       let drawn = 0, more = 0;
@@ -692,7 +741,8 @@ export function mountBrowser(container: HTMLElement, host: BrowserHost): Browser
       walk("/", 0);
       tree.append(frag);
       if (more) tree.append(h("div", { className: "fempty", textContent: `${more} more not shown${q ? ": search for more of the name" : ": close some folders, or search"}` }));
-      if (!entries.length) {
+      if (!entries.length && !writable) tree.append(h("div", { className: "fempty", textContent: "Nothing here yet." }));
+      else if (!entries.length) {
         const empty = h("div", { className: "fempty", textContent: "Nothing here yet: New makes a notebook or a board, Upload (or a drop) brings files." });
         // (on a phone, where the panel's own buttons may be out of reach: a LaTeX document and the examples here too)
         if (host.newLatex) empty.append(" ", h("button", { textContent: "New " + fileLabel("newLatex"), onclick: () => host.newLatex!("/") }));
@@ -703,13 +753,14 @@ export function mountBrowser(container: HTMLElement, host: BrowserHost): Browser
     foot.replaceChildren();
     const trashLink = h("button", { className: "ib", textContent: trashView ? "← All files" : "Trash", style: "font-size:12px" });
     trashLink.onclick = () => { trashView = !trashView; refresh(); };
-    foot.append(trashLink, syncEl, h("span", { className: "sp" }));
+    // (Trash, where things can go to it: a read-only project's has nothing to do there)
+    foot.append(...(writable ? [trashLink] : []), syncEl, h("span", { className: "sp" }));
     paintIcons();
     if (trashView && children(TRASH).length) {
       const empty = h("button", { className: "ib", textContent: "Empty Trash…", style: "font-size:12px;color:#b3261e" });
       empty.onclick = emptyAll;
       foot.append(empty);
-    } else foot.append(meterEl);
+    } else if (ws) foot.append(meterEl);
     // (B2: a selected row no longer drawn (its folder closed, a search, Trash shown, gone) leaves the selection)
     const drawn = new Set(selRows().map((r) => r.dataset.path!));
     for (const p of selected) if (!drawn.has(p)) selected.delete(p);
@@ -726,19 +777,22 @@ export function mountBrowser(container: HTMLElement, host: BrowserHost): Browser
   meterEl.onclick = () => storage();
   let meterAt = 0;
   async function meter(force = true) {
+    if (!ws) return;
     if (!force && Date.now() - meterAt < 5000) return;
     meterAt = Date.now();
     const est = await estimate();
     meterEl.textContent = est ? `${fmtBytes(est.usage)} of ${fmtBytes(est.quota)}` : "Storage";
   }
-  const preview = (e: Entry) => openPreview(w, e, { say, fail }).then(() => meter());
+  // (a project's file: no preview here yet, its Download offered)
+  const preview = (e: Entry) => ws ? openPreview(ws, e, { say, fail, assetUrl: host.assetUrl }).then(() => meter()) : say(`"${nameOf(e.path)}" can't be shown here yet`, () => download(e), false, false, "Download");
   // (Show in folder: refused (not on disk yet, or the file manager didn't start) said, never thrown)
   const reveal = (p: string) => void Promise.resolve(host.reveal?.(p)).catch(fail);
-  const storage = (startExport = false) => openStorage(w, { say, fail, showTrash: () => { trashView = true; refresh(); }, emptyTrash: emptyAll, exportUrl: host.exportUrl, saveOpen: host.saveOpen, startExport, where: host.where?.(), reveal: host.reveal ? () => reveal("/") : undefined }).then(() => meter());
+  const storage = (startExport = false) => ws && openStorage(ws, { say, fail, showTrash: () => { trashView = true; refresh(); }, emptyTrash: emptyAll, exportUrl: host.exportUrl, saveOpen: host.saveOpen, startExport, where: host.where?.(), reveal: host.reveal ? () => reveal("/") : undefined }).then(() => meter());
   const ancestors = (p: string) => { const out: string[] = []; for (let a = parentOf(p); a !== "/"; a = parentOf(a)) out.push(a); return out; };
 
   async function rowMenu(at: HTMLElement, e: Entry) {
     if (trashView) {
+      if (!writable) return;
       popup(at, [
         ["Restore", () => w.restore(e.path).then((x) => say(`Restored to ${x.path}`)).catch(fail).then(refresh)],
         "-",
@@ -754,20 +808,23 @@ export function mountBrowser(container: HTMLElement, host: BrowserHost): Browser
     if (e.kind === "notebook" || e.kind === "board") items.push(["Open", () => host.open(e, "here")], [inApp ? "Open in a new window" : "Open in a new tab", () => host.open(e, "tab")], "-");
     // (a file it recognises: opened as what it can be, a converted copy made beside it; the original stays; a .md
     //  by its first 4 KiB, read in at most 300 ms, else by its name: a Jupytext MyST one is a notebook)
-    const as = e.kind === "file" && host.openAs ? openableAsFile(nameOf(e.path), /\.md$/i.test(e.path) ? await fileHead(w, e.path, LIMITS.maxBoardBytes) : null) : null;
+    const as = e.kind === "file" && host.openAs && ws ? openableAsFile(nameOf(e.path), /\.md$/i.test(e.path) ? await fileHead(ws, e.path, LIMITS.maxBoardBytes) : null) : null;
     if (as) items.push([as === "notebook" ? "Open as a notebook" : "Open as a board", () => void Promise.resolve(host.openAs!(e, as)).then((m) => { if (m) say(m); }, fail)]);
-    if (e.kind === "file") items.push(["Preview and versions", () => preview(e)], "-");
-    if (e.kind === "folder") items.push(["New notebook", () => make(e.path, "notebook")], ["New board", () => make(e.path, "board")], ...(host.newLatex ? [["New LaTeX", () => host.newLatex!(e.path)] as Item] : []), ["New folder here", () => make(e.path, "folder")], ["Upload here…", () => pick(e.path)], "-");
-    items.push(["Rename", () => startRename(r, e)], ["Move to…", () => void moveTo(at, e)]);
-    if (e.kind !== "folder") items.push(["Duplicate", () => w.duplicate(e.path).then((x) => say(`Copied as ${nameOf(x.path)}`)).catch(fail).then(refresh)]);
+    if (e.kind === "file" && ws) items.push(["Preview and versions", () => preview(e)], "-");
+    if (e.kind === "folder" && writable) items.push(["New notebook", () => make(e.path, "notebook")], ["New board", () => make(e.path, "board")], ...(host.newLatex ? [["New LaTeX", () => host.newLatex!(e.path)] as Item] : []), ["New file here…", () => makeFile(e.path)], ["New folder here", () => make(e.path, "folder")], ["Upload here…", () => pick(e.path)], "-");
+    if (writable) items.push(["Rename", () => startRename(r, e)], ["Move to…", () => void moveTo(at, e)]);
+    if (e.kind !== "folder" && writable) items.push(["Duplicate", () => w.duplicate(e.path, undefined, { pictures: { keep: keepHere } }).then((x) => say(`Copied as ${nameOf(x.path)}` + (x.picturesLeft ? `, without ${x.picturesLeft === 1 ? "one of its pictures" : `${x.picturesLeft} of its pictures`}: they couldn't be copied, so the copy shows them as missing` : ""))).catch(fail).then(refresh)]);
     if (e.kind === "file") items.push(["Download", () => download(e)]);
     if (e.kind === "folder" && host.shareFolder) items.push(["Share folder…", () => host.shareFolder!(e)]);
-    if (typeof __SB_SPACE__ !== "undefined" && __SB_SPACE__ && e.kind === "folder" && __SB_SPACE_HOSTS__.includes(location.hostname)) items.push(["Open in 3D", () => void openIn3D(w, e.path).catch(fail)]);
+    if (typeof __SB_SPACE__ !== "undefined" && __SB_SPACE__ && ws && !trashView && e.kind === "file" && /\.space\.json$/i.test(e.path) && spaceOffered())
+      items.push(["Open in 3D", () => void window.open("/space/?file=" + encodeURIComponent(e.path), "_blank", "noopener")]);
+    // (a folder as rooms; a notebook as its own room, its cells laid out by what each defines and reads, Back to its folder)
+    if (typeof __SB_SPACE__ !== "undefined" && __SB_SPACE__ && ws && (e.kind === "folder" || e.kind === "notebook") && spaceOffered()) items.push(["Open in 3D", () => void openIn3D(ws, e.path, e.kind === "notebook").catch(fail)]);
     items.push(["Copy path name", () => navigator.clipboard?.writeText(e.path).then(() => say(`Copied path '${e.path}'`), () => say(e.path))]);
     if (host.reveal) items.push(["Show in folder", () => reveal(e.path)]);
     // (only a person deletes old versions, §2.5)
-    if (e.kind === "folder" && w.actor === "person") items.push(["Delete older versions in this folder…", () => dropFolderVersions(w, e.path, { say, fail }).then(meter)]);
-    items.push("-", ["Move to Trash", () => toTrash(e), "danger"]);
+    if (e.kind === "folder" && ws && ws.actor === "person") items.push(["Delete older versions in this folder…", () => dropFolderVersions(ws, e.path, { say, fail }).then(() => meter())]);
+    if (writable) items.push("-", ["Move to Trash", () => toTrash(e), "danger"]);
     popup(at, items);
   }
 
@@ -799,8 +856,8 @@ export function mountBrowser(container: HTMLElement, host: BrowserHost): Browser
     // (the document open here, or a folder it is in: the page saves it and opens another in its place first, so what
     // goes to Trash is what was last seen, and Undo opens it again; a page that can't, says so and moves nothing)
     const wasOpen = cur && at && within(at, e.path) ? cur : null;
-    // (the page's own condition for the move, checked by the workspace holding its lock (astra's R2 on #447), and its
-    // navigation held from then until the move settles, told here once it has, whatever happened (astra3's
+    // (the page's own condition for the move, checked by the workspace holding its lock (the correctness review's R2 on #447), and its
+    // navigation held from then until the move settles, told here once it has, whatever happened (the correctness review's
     // B1-R4-CODE-1, #447 r5c))
     let gate: TrashGate | undefined, moved: Entry | undefined;
     if (wasOpen) {
@@ -840,7 +897,7 @@ export function mountBrowser(container: HTMLElement, host: BrowserHost): Browser
     }
     try {
       // (by its identity: whatever is at that path now, if not the entry chosen (replaced meanwhile, as across the
-      // trashing hook's waits), is refused, astra's R1 on #447)
+      // trashing hook's waits), is refused, the correctness review's R1 on #447)
       const t = await w.remove(e.path, e, undefined, gate ?? {});
       done(t);
       // (Undo: that entry, put in Trash that time, if it is still there: CORR-0B0-3)
@@ -864,7 +921,7 @@ export function mountBrowser(container: HTMLElement, host: BrowserHost): Browser
 
   // (after: called once the name is settled, with the entry as it is then (renamed or not), or null when it was moved,
   // deleted or not renamed for a conflict meanwhile)
-  function startRename(r: HTMLElement, e: Entry, after?: (now: Entry | null) => void) {
+  function startRename(r: HTMLElement, e: Entry, after?: (now: Entry | null) => void, whole = false) {
     const nameEl = r.querySelector<HTMLElement>(".n");
     if (!nameEl) return;
     const full = nameOf(e.path);
@@ -877,21 +934,22 @@ export function mountBrowser(container: HTMLElement, host: BrowserHost): Browser
     // (a notebook's or board's name typed with its own extension gets it once, not twice: sage's n8 walkthrough,
     // "chapter1.ipynb.ipynb"; the extension alone is no name, and leaves the old one)
     const stem = (v: string) => (ext && v.toLowerCase().endsWith(ext.toLowerCase()) ? v.slice(0, -ext.length).trimEnd() : v);
-    const finalName = (v: string) => (file && fileExt && !splitExt(v)[1] ? v + fileExt : !stem(v) ? full : stem(v) + ext);
+    // (whole: a new file's name, typed in full: its placeholder extension isn't kept on a name typed without one)
+    const finalName = (v: string) => (file && fileExt && !whole && !splitExt(v)[1] ? v + fileExt : !stem(v) ? full : stem(v) + ext);
     const input = h("input", { value: base });
     input.setAttribute("aria-label", `New name for ${full}`);
     const note = h("span", { className: "extnote" });
     note.setAttribute("role", "status");
     const sayExt = () => {
       const typed = splitExt(input.value.trim())[1];
-      note.textContent = file && typed && typed.toLowerCase() !== fileExt.toLowerCase() ? `changes the file type: ${fileExt || "(none)"} → ${typed}` : "";
+      note.textContent = file && !whole && typed && typed.toLowerCase() !== fileExt.toLowerCase() ? `changes the file type: ${fileExt || "(none)"} → ${typed}` : "";
     };
     input.addEventListener("input", sayExt);
     nameEl.replaceWith(input);
     input.after(note);
     renamingNow = true;
     input.focus();
-    if (file && fileExt) input.setSelectionRange(0, full.length - fileExt.length);
+    if (file && fileExt && !whole) input.setSelectionRange(0, full.length - fileExt.length);
     else input.select();
     let done = false;
     const finish = async (keep: boolean) => {
@@ -899,9 +957,15 @@ export function mountBrowser(container: HTMLElement, host: BrowserHost): Browser
       done = true;
       renamingNow = false;
       note.remove();
-      const v = input.value.trim();
+      // (whole: a new file's name exactly as typed, spaces included (the workspace allows them); only all-blank is none)
+      const v = whole && input.value.trim() ? input.value : input.value.trim();
       let now: Entry | null = e;
-      if (keep && v && finalName(v) !== full) {
+      // (a new file's name can't make it a notebook or a board: New ▸ Notebook and Board make those (U9's kinds))
+      if (keep && whole && v && v.includes("/")) {
+        say(`A file's name can't contain "/". Kept as "${full}"`, undefined, true);
+      } else if (keep && whole && v && kindOf(join(parentOf(e.path), finalName(v))) !== "file") {
+        say(`"${finalName(v)}" is a notebook's or board's name: use New ▸ Notebook or Board. Kept as "${full}"`, undefined, true);
+      } else if (keep && v && finalName(v) !== full) {
         host.renaming?.(e);
         try {
           // (a document renamed since the row was drawn, as by its typed
@@ -948,6 +1012,37 @@ export function mountBrowser(container: HTMLElement, host: BrowserHost): Browser
       if (r) startRename(r, e, opens);
       else opens(e);
     } catch (err) { fail(err); }
+  }
+
+  // (New ▸ File…: an empty file, "untitled.txt", its whole name selected to type over (any name, any extension), then
+  //  opened where its kind opens: a .tex in the LaTeX editor, a .ipynb or .board.json is refused as a file (Notebook and
+  //  Board make those), and anything else on the code page, as plain text when it isn't a language it knows)
+  async function makeFile(folder: string) {
+    // (the new row must be drawn for its name box: out of Trash's view, and the search cleared, first)
+    if (trashView || query || search.value) { trashView = false; query = ""; search.value = ""; await refresh(); }
+    const taken = new Set(entries.map((x) => x.path));
+    const p = freePath(folder, "untitled", ".txt", (x) => taken.has(x));
+    if (!p) return say("No free name here");
+    try {
+      const e = await w.createByPerson(p, { content: new Uint8Array(0) });
+      // (the folder and every folder above it opened, so the new row is drawn even when its parent was collapsed: a
+      //  folder reached by a search, then the search cleared)
+      if (folder !== "/") { for (const a of [folder, ...ancestors(folder)]) open.add(a); saveOpen(); }
+      await refresh();
+      const opens = (now: Entry | null) => { if (now) openNewFile(now); };
+      const r = tree.querySelector<HTMLElement>(`.frow[data-path="${CSS.escape(e.path)}"]`);
+      if (r) startRename(r, e, opens, true);
+      else opens(e);
+    } catch (err) { fail(err); }
+  }
+  function openNewFile(e: Entry) {
+    const g = globalThis as any;
+    if (e.kind !== "file") return host.open(e, "here");
+    if (typeof __SB_LATEX__ !== "undefined" && __SB_LATEX__ && /\.tex$/i.test(e.path) && g.__sbTex?.(e, false)) return;
+    if (ws && g.__sbCode?.(e, false, true)) return;
+    if (host.openFile?.(e, false, true)) return;
+    // (no page hook took it: said, never opened as a document of another kind)
+    say(`Made "${nameOf(e.path)}": open it from Files`);
   }
 
   async function upload(all: File[], folder: string) {
@@ -1015,7 +1110,7 @@ export function mountBrowser(container: HTMLElement, host: BrowserHost): Browser
       upload([...ev.dataTransfer.files], at(ev));
     });
   }
-  dropTarget(tree, (ev) => {
+  if (writable) dropTarget(tree, (ev) => {
     const r = (ev.target as Element | null)?.closest?.<HTMLElement>(".frow[data-path]");
     return r ? parentOf(r.dataset.path!) : "/";
   });
@@ -1067,13 +1162,15 @@ export function mountBrowser(container: HTMLElement, host: BrowserHost): Browser
   }
 
   // (New, in File ▸ New's order and words: filemenu.ts NEW_ITEMS, U0)
+  // (File…: any name and extension, a plain file, before Folder: William Dec 9, "no way to create an arbitrary file
+  //  like test.py". Only the file panel's New has it so far; the editors' File ▸ New keep U0's list)
   newBtn.onclick = () => popup(newBtn, NEW_ITEMS.flatMap((id): Item[] => {
     const go = id === "newNotebook" ? () => make("/", "notebook") : id === "newBoard" ? () => make("/", "board") : id === "newFolder" ? () => make("/", "folder") : id === "newLatex" ? host.newLatex && (() => host.newLatex!("/")) : host.fromExample;
-    return go ? [[fileLabel(id), go]] : [];
+    return [...(id === "newFolder" ? [[NEW_FILE, () => makeFile("/")] as Item] : []), ...(go ? [[fileLabel(id), go] as Item] : [])];
   }));
   upBtn.onclick = () => pick("/");
   // (Download everything: the Storage panel's export, offered here too, where a person looks for it)
-  moreBtn.onclick = () => popup(moreBtn, [[trashView ? "All files" : "Trash", () => { trashView = !trashView; refresh(); }], [sortBy() === "modified" ? "Sort by name" : "Sort by last modified", () => { setSortBy(sortBy() === "modified" ? "name" : "modified"); refresh(); }], ["Storage…", () => storage()], ...(typeof __SB_SPACE__ !== "undefined" && __SB_SPACE__ && __SB_SPACE_HOSTS__.includes(location.hostname) ? [["Open all files in 3D", () => void openIn3D(w, "/").catch(fail)] as [string, () => unknown], ["3D view examples", () => void window.open("/space/", "_blank", "noopener")] as [string, () => unknown]] : []), ...(host.reveal ? [["Show in folder", () => reveal("/")] as [string, () => unknown]] : []), ...(host.exportUrl ? [["Download everything (.zip)…", () => storage(true)] as [string, () => unknown]] : [])]);
+  moreBtn.onclick = () => popup(moreBtn, [...(writable ? [[trashView ? "All files" : "Trash", () => { trashView = !trashView; refresh(); }] as [string, () => unknown]] : []), ...(ws ? [[sortBy() === "modified" ? "Sort by name" : "Sort by last modified", () => { setSortBy(sortBy() === "modified" ? "name" : "modified"); refresh(); }] as [string, () => unknown]] : []), ...(ws ? [["Storage…", () => storage()] as [string, () => unknown]] : []), ...(typeof __SB_SPACE__ !== "undefined" && __SB_SPACE__ && ws && spaceOffered() ? [["Open all files in 3D", () => void openIn3D(ws, "/").catch(fail)] as [string, () => unknown], ["3D view examples", () => void window.open("/space/", "_blank", "noopener")] as [string, () => unknown]] : []), ...(host.reveal ? [["Show in folder", () => reveal("/")] as [string, () => unknown]] : []), ...(host.exportUrl ? [["Download everything (.zip)…", () => storage(true)] as [string, () => unknown]] : [])]);
   // (the search drawn once typing pauses: LIMIT-0B0-2)
   let searchTimer: ReturnType<typeof setTimeout> | null = null;
   search.oninput = () => {
@@ -1097,14 +1194,15 @@ export function mountBrowser(container: HTMLElement, host: BrowserHost): Browser
     ticking = refresh().finally(() => { ticking = null; });
     return true;
   };
-  const minute = setInterval(tick, 60_000);
+  // (a project's tree has its own change check, project-files.ts, its folders read again on a timer: no minute's too)
+  const minute = ws ? setInterval(tick, 60_000) : undefined;
   const shownAgain = () => { if (missed && shownNow()) tick(); };
   const seen = typeof ResizeObserver === "function" ? new ResizeObserver(shownAgain) : null;
   seen?.observe(root);
   document.addEventListener("visibilitychange", shownAgain);
   // (sync, step 5: the foot's line, from the page's sync owner; the rows' icons on its transitions too, at most every
   // ROWICON.minGapMs)
-  const owner = NO_SYNC ? null : SyncOwner.of(w);
+  const owner = NO_SYNC || !ws ? null : SyncOwner.of(ws);
   let iconTimer: ReturnType<typeof setTimeout> | null = null;
   const unowner = owner ? owner.onChange(() => {
     showSync();
@@ -1129,7 +1227,7 @@ export function mountBrowser(container: HTMLElement, host: BrowserHost): Browser
 }
 
 // (Open in 3D: its chunk, sagebrush-space3d.js (./space3d.ts), fetched when it is chosen)
-async function openIn3D(w: Workspace, folder: string): Promise<void> {
+async function openIn3D(w: Workspace, path: string, notebook = false): Promise<void> {
   const m: typeof import("./space3d") = await import(new URL("/sagebrush-space3d.js", location.href).href);
-  return m.openIn3D(w, folder);
+  return notebook ? m.openNotebookIn3D(w, path) : m.openIn3D(w, path);
 }

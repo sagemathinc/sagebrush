@@ -111,6 +111,27 @@ const svgLength = (v: string): number | null => {
  * up; null if its root isn't an <svg> or it hasn't both.  (Never from its viewBox: a browser sizes such an
  * SVG otherwise, 300 × 150 shaped by it, daybreak3's SVG-VIEWBOX-SIZE-1.) */
 export function svgSize(text: string): { w: number; h: number } | null {
+  const attrs = svgRoot(text);
+  if (!attrs) return null;
+  const aw = attrs.get("width"), ah = attrs.get("height");
+  const w = aw === undefined ? null : svgLength(aw), h = ah === undefined ? null : svgLength(ah);
+  if (!w || !h) return null;
+  const W = Math.ceil(w), H = Math.ceil(h);
+  return Number.isFinite(W) && Number.isFinite(H) ? { w: W, h: H } : null;
+}
+
+/** How an SVG is fitted to a box of another shape, as its root <svg> says: its preserveAspectRatio (alignment and
+ * meet or slice) when it has a viewBox and says one of the values it can, else "xMidYMid meet" (the default, and
+ * without a viewBox the attribute does nothing).  An <img> fits the SVG so; an SVG <image> of it may instead fit
+ * it by its own attribute (Firefox does), so the board's SVG export gives the <image> this one. */
+export function svgAspect(text: string): string {
+  const a = svgRoot(text), v = a?.get("preserveAspectRatio")?.trim();
+  const m = a?.has("viewBox") && v !== undefined ? /^(?:defer\s+)?(none|x(?:Min|Mid|Max)Y(?:Min|Mid|Max))(?:\s+(meet|slice))?$/.exec(v) : null;
+  return !m ? "xMidYMid meet" : m[1] === "none" ? "none" : `${m[1]} ${m[2] ?? "meet"}`;
+}
+
+// (an SVG's root <svg>'s attributes, the first of each name; null if its root isn't an <svg>)
+function svgRoot(text: string): Map<string, string> | null {
   // (before the root: a BOM, an XML declaration, comments and white space; a DOCTYPE is refused)
   let t = text.replace(/^\uFEFF/, "").slice(0, 65536);
   for (;;) {
@@ -124,11 +145,7 @@ export function svgSize(text: string): { w: number; h: number } | null {
   if (!m) return null;
   const attrs = new Map<string, string>();
   for (const a of m[1].matchAll(/([\w:.-]+)\s*=\s*(?:"([^"]*)"|'([^']*)')/g)) if (!attrs.has(a[1])) attrs.set(a[1], a[2] ?? a[3]);
-  const aw = attrs.get("width"), ah = attrs.get("height");
-  const w = aw === undefined ? null : svgLength(aw), h = ah === undefined ? null : svgLength(ah);
-  if (!w || !h) return null;
-  const W = Math.ceil(w), H = Math.ceil(h);
-  return Number.isFinite(W) && Number.isFinite(H) ? { w: W, h: H } : null;
+  return attrs;
 }
 
 /** The bytes base64 of this length and padding decodes to, read before it is decoded. */

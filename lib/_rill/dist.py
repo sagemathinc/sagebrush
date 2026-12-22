@@ -271,7 +271,9 @@ def _qnorm_std(p, lower, log_p):
     if log_p:
         prob, lp, l1mp = math.exp(p), p, _log1mexp(p)
     else:
-        prob, lp, l1mp = p, _ln(p), _ln1p(-p)
+        # (the upper tail's log as log(1 - p), not log1p(-p): R 4.5.3's last bit in the tails, #16131.  It is only
+        # taken for p > 0.5, where 1 - p is exact)
+        prob, lp, l1mp = p, _ln(p), _ln(1.0 - p)
     q = (prob - 0.5) if lower else (0.5 - prob)
     if abs(q) <= 0.425:
         return _as241(q, None)

@@ -1,0 +1,86 @@
+{
+ "engine/classgroup/src/nf/proof.rs ::  :: impl Limits { #0": {
+  "class": "3",
+  "owner": "class group/number fields"
+ },
+ "engine/classgroup/src/nf/proof.rs ::  :: pub const CALIBRATED: Limits = Limits { norm_max: 1_000_000, index_max: 1_000_000 }; #0": {
+  "class": "3",
+  "owner": "class group/number fields"
+ },
+ "engine/classgroup/src/nf/proof.rs :: certify :: _ => return Err(refuse(\"a prime factor of h* (each is checked modulo itself)\", &l, PRIME_MAX - 1).into()), #0": {
+  "class": "coverage",
+  "owner": "class group/number fields",
+  "reason": "the class group proof does not cover primes past PRIME_MAX or a maximal order resting on probable primes: unsupported, not a cap; the error is now the typed one, the same text"
+ },
+ "engine/classgroup/src/nf/proof.rs :: certify :: pub fn certify(f: &[BigInt], limits: &Limits) -> Result<Proof, crate::nf::factor::FactorError> { #0": {
+  "class": "none",
+  "owner": "class group/number fields",
+  "reason": "the typed error the class group paths now carry (signatures, conversions, tests) and the sieve bound's terms: matched text that refuses nothing"
+ },
+ "engine/classgroup/src/nf/proof.rs :: certify :: return Err(format!(\"the maximal order assumes {} prime (probable primes, not proven)\", ps.join(\", \")).into()); #0": {
+  "class": "coverage",
+  "owner": "class group/number fields",
+  "reason": "the class group proof does not cover primes past PRIME_MAX or a maximal order resting on probable primes: unsupported, not a cap; the error is now the typed one, the same text"
+ },
+ "engine/classgroup/src/nf/proof.rs :: certify :: return Err(refuse(\"the bound on the index of the units found in the unit group (regulator found / Zimmert's lower bound)\", &bnd, PRIME_MAX - 1).into()); #0": {
+  "class": "coverage",
+  "owner": "class group/number fields",
+  "reason": "the class group proof does not cover primes past PRIME_MAX or a maximal order resting on probable primes: unsupported, not a cap; the error is now the typed one, the same text"
+ },
+ "engine/classgroup/src/nf/proof.rs :: certify :: return Err(refuse(\"the bound on the index of the units found in the unit group (regulator found / Zimmert's lower bound)\", &bnd, limits.index_max).into()); #0": {
+  "class": "3",
+  "disposition": {
+   "3": {
+    "limits": "nf.certify_index_max"
+   }
+  },
+  "owner": "class group/number fields",
+  "reason": "the class group proof refuses an index bound past the session limit nf.certify_index_max (unlimited by default); the error is now the typed one, the same text"
+ },
+ "engine/classgroup/src/nf/proof.rs :: certify :: return Err(refuse(&format!(\"the {} bound for the norms of ideal class representatives\", kind.name()), &mbound, limits.norm_max).into()); #0": {
+  "class": "3",
+  "disposition": {
+   "3": {
+    "limits": "nf.certify_norm_max"
+   }
+  },
+  "owner": "class group/number fields",
+  "reason": "the class group proof refuses a norm bound past the session limit nf.certify_norm_max (unlimited by default); the error is now the typed one, the same text"
+ },
+ "engine/classgroup/src/nf/proof.rs :: default :: Limits { norm_max: u64::MAX, index_max: u64::MAX } #0": {
+  "class": "3",
+  "owner": "class group/number fields"
+ },
+ "engine/classgroup/src/nf/proof.rs :: default :: const CHAR_PRIME_MAX: u64 = 1 << 32; #0": {
+  "class": "coverage",
+  "owner": "class group/number fields",
+  "row": "inv-41"
+ },
+ "engine/classgroup/src/nf/proof.rs :: default :: pub const PRIME_MAX: u64 = 1 << 24; #0": {
+  "class": "coverage",
+  "owner": "class group/number fields",
+  "row": "inv-41"
+ },
+ "engine/classgroup/src/nf/proof.rs :: limits_are_opt_in :: assert_eq!((d.norm_max, d.index_max), (u64::MAX, u64::MAX)); #0": {
+  "class": "none",
+  "owner": "class group/number fields"
+ },
+ "engine/classgroup/src/nf/proof.rs :: limits_are_opt_in :: fn limits_are_opt_in() { #0": {
+  "class": "none",
+  "owner": "class group/number fields"
+ },
+ "engine/classgroup/src/nf/proof.rs :: limits_are_opt_in :: let d = Limits::default(); #0": {
+  "class": "none",
+  "owner": "class group/number fields"
+ },
+ "engine/classgroup/src/nf/proof.rs :: limits_are_opt_in :: let e = certify(&poly(&[3_000_000_000_001, 0, 1]), &Limits::CALIBRATED).unwrap_err().to_string(); #0": {
+  "class": "none",
+  "owner": "class group/number fields",
+  "reason": "the typed error the class group paths now carry (signatures, conversions, tests) and the sieve bound's terms: matched text that refuses nothing"
+ },
+ "engine/classgroup/src/nf/proof.rs :: small_factors :: fn small_factors(m: &BigInt, max: u64, primes: &[u64]) -> Result<Vec<(u64, u32)>, crate::nf::factor::FactorError> { #0": {
+  "class": "none",
+  "owner": "class group/number fields",
+  "reason": "the typed error the class group paths now carry (signatures, conversions, tests) and the sieve bound's terms: matched text that refuses nothing"
+ }
+}

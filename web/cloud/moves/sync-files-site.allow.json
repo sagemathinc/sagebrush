@@ -88,5 +88,20 @@
   "file": "web/cloud/site/test-no-test-accounts-in-prod.mjs",
   "from": "    b.onLoad({ filter: /[\\\\/]web[\\\\/]files[\\\\/]src[\\\\/](index|dev|prod)\\.ts$/ }, (a) => ({ contents: `export const __entry = ${JSON.stringify(a.path.match(/(index|dev|prod)\\.ts$/)[1])};`, loader: \"ts\" }));",
   "to": "    b.onLoad({ filter: /[\\\\/]web[\\\\/]cloud[\\\\/]files[\\\\/]src[\\\\/](index|dev|prod)\\.ts$/ }, (a) => ({ contents: `export const __entry = ${JSON.stringify(a.path.match(/(index|dev|prod)\\.ts$/)[1])};`, loader: \"ts\" }));"
+ },
+ {
+  "file": "web/cloud/sync/test-floors.mjs",
+  "from": "    const web = join(here, \"..\");",
+  "to": "    const web = join(here, \"../..\");"
+ },
+ {
+  "file": "web/cloud/fund/test-fund.mjs",
+  "from": "  const web = join(here, \"..\");",
+  "to": "  const web = join(here, \"../..\");"
+ },
+ {
+  "file": "web/cloud/site/test-no-probe-in-prod.mjs",
+  "from": "const root = join(here, \"../..\");",
+  "to": "const root = join(here, \"../../..\");"
  }
 ]

@@ -25,7 +25,7 @@ import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "n
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { devtoolsPort } from "./test-port.mjs";
-import { buildOutputShell, hostedShellFiles } from "./output-shell/build.mts";
+import { buildOutputShell, hostedShellFiles, packShell } from "./output-shell/build.mts";
 import { SITES, checkSites } from "./output-shell/sites.mts";
 import { pagePolicy } from "./csp-policy.mts";
 import { scriptHashes } from "./csp.ts";
@@ -78,7 +78,7 @@ const ROGUES = {
   // (commits 300 ms after the render: a message still to come when the set is disposed)
   late: rogue(`(port, r) => setTimeout(() => port.postMessage(JSON.stringify({ v: 1, type: "committed", generation: r.generation, area: r.area, ids: r.outputs.map((x) => x.id), height: 40 })), 300)`),
 };
-const host = await Bun.build({ entrypoints: [join(here, "notebook", "output-frames.js")], target: "browser", format: "esm", define: { __SB_OUTPUT_SHELL__: JSON.stringify(shell.srcdoc) } });
+const host = await Bun.build({ entrypoints: [join(here, "notebook", "output-frames.js")], target: "browser", format: "esm", define: { __SB_OUTPUT_SHELL__: JSON.stringify(packShell(shell.srcdoc)) } });
 if (!host.success) throw new Error(host.logs.join("\n"));
 writeFileSync(join(site, "of.js"), await host.outputs[0].text());
 // (the pages the frames get, as data the page fetches: never inlined in its own script)
@@ -365,6 +365,9 @@ try {
   }
 
   ok(await ev("window.PACKAGED"), "the host module's packaged shell is the built srcdoc (the bundles' __SB_OUTPUT_SHELL__)");
+  // (packShell's NUL marks a "<" taken out: the built pages hold no NUL of their own, so unpacking is exact)
+  ok(!shell.srcdoc.includes("\u0000") && !shell.hosted.includes("\u0000") && packShell(shell.srcdoc).replace(/\u0000(\/?script)/gi, "<$1") === shell.srcdoc && !/<\/?script/i.test(packShell(shell.srcdoc)),
+    "the built shells hold no NUL, and packShell's form has no script tag and unpacks to the very page");
 
   // ---- the hosted variant, cross-site: its headers, no redirect, no cookie, its ancestors
   const direct = await fetch(shellUrl, { redirect: "manual" });
@@ -582,17 +585,23 @@ try {
     window.sc = document.getElementById("scroller");
     window.E = make({ cap: 3, root: sc });
     window.EA = [];
-    for (let i = 0; i < 12; i++) { const a = E.area("e" + i, box(sc)); a.render([{ id: "o", kind: "html", body: "<p>area " + i + "</p>".repeat(1) + "<div style=\\"height:" + (40 + 10 * i) + "px\\"></div>" }]); EA.push(a); }
+    window.EB = [];
+    for (let i = 0; i < 12; i++) { const b = box(sc); EB.push(b); const a = E.area("e" + i, b); a.render([{ id: "o", kind: "html", body: "<p>area " + i + "</p>".repeat(1) + "<div style=\\"height:" + (40 + 10 * i) + "px\\"></div>" }]); EA.push(a); }
     window.maxLive = 0;
     const tick = () => { maxLive = Math.max(maxLive, E.counts().live); requestAnimationFrame(tick); }; tick();
     return 1;
   })()`);
   await ev(`until(() => events.filter((e) => e.type === "committed" && /^e\\d/.test(e.area)).length >= 2)`);
   const end = await ev(`sc.scrollHeight`);
-  for (let y = 0; y <= end; y += 300) { await ev(`(sc.scrollTop = ${y}, 1)`); await sleep(120); }
+  // (each scroll step dwells at least as long as before (120 ms; 500/800 ms at the turns), so the live-frame sampler sees
+  //  any over-cap remount just as often, AND waits for what it shows: every area in view committed, so a busy runner
+  //  that commits slowly doesn't fail the rows; then the end state, polled with a generous deadline)
+  await ev(`(window.inViewCommitted = () => { const v = sc.getBoundingClientRect(); const done = new Set(events.filter((e) => e.type === "committed" && /^e\\d/.test(e.area)).map((e) => e.area)); return EB.every((b, i) => { const r = b.getBoundingClientRect(); return r.bottom <= v.top || r.top >= v.bottom || done.has("e" + i); }); }, 1)`);
+  for (let y = 0; y <= end; y += 300) { await ev(`(sc.scrollTop = ${y}, 1)`); await sleep(120); await ev(`until(inViewCommitted, 10000).then(() => 1, () => 0)`); }
   await sleep(500);
-  for (let y = end; y >= 0; y -= 300) { await ev(`(sc.scrollTop = ${y}, 1)`); await sleep(120); }
+  for (let y = end; y >= 0; y -= 300) { await ev(`(sc.scrollTop = ${y}, 1)`); await sleep(120); await ev(`until(inViewCommitted, 10000).then(() => 1, () => 0)`); }
   await sleep(800);
+  await ev(`until(() => new Set(events.filter((e) => e.type === "committed" && /^e\\d/.test(e.area)).map((e) => e.area)).size === 12 && sc.querySelectorAll(".sb-out-placeholder").length >= 9, 15000).then(() => 1, () => 0)`);
   const evx = await ev(`({ max: maxLive, live: E.counts().live, ports: E.counts().ports, committed: new Set(events.filter((e) => e.type === "committed" && /^e\\d/.test(e.area)).map((e) => e.area)).size, holders: [...sc.querySelectorAll(".sb-out-placeholder")].map((p) => p.style.height) })`);
   ok(evx.max <= 3 && evx.live <= 3 && evx.ports <= 3, "never more live frames than the cap (3), ports alike: " + JSON.stringify([evx.max, evx.live, evx.ports]));
   ok(evx.committed === 12, "every area committed as it was scrolled to: " + evx.committed);
@@ -650,6 +659,21 @@ try {
     await ev(`(window.P = make({ loadMs: 1500 }), window.PA = P.area("p1", box()), PA.show(), PA.render([{ id: "o1", kind: "html", body: "<b>p</b>" }]), 1)`);
     const pe = await ev(`until(() => events.find((e) => e.area === "p1" && (e.type === "committed" || e.type === "error")), 6000)`);
     ok(pe?.type === want, `under the app's page policy ${page === "app.html" ? "listing the shell's hash, a render commits" : "without the shell's hash, the shell doesn't run and the render ends with text"}: ` + JSON.stringify(pe));
+  }
+  // ---- the shell starts only in a frame of opaque origin: on the app's page, whose policy admits its script, a frame
+  // without the sandbox (the app's own origin) runs it and it takes no port, so it never answers; sandboxed, it does
+  {
+    await send("Page.navigate", { url: `${appOrigin}/app.html` });
+    await sleep(200);
+    for (let i = 0; i < 200 && !(await ev("window.ready === true").catch(() => false)); i++) await sleep(50);
+    const answered = (sandbox) => ev(`new Promise((done) => {
+      const f = document.createElement("iframe");
+      if (${JSON.stringify(sandbox)} !== null) f.setAttribute("sandbox", ${JSON.stringify(sandbox)});
+      f.onload = () => { const c = new MessageChannel(); c.port1.onmessage = (m) => done(String(m.data).slice(0, 80)); f.contentWindow.postMessage({ sbOutIso: 1 }, "*", [c.port2]); setTimeout(() => done(null), 2500); };
+      f.srcdoc = SHELL; document.body.append(f);
+    })`);
+    const plain = await answered(null), boxed = await answered("allow-scripts");
+    ok(plain === null && /ready/.test(boxed ?? ""), `the shell starts only in a frame of opaque origin: unsandboxed on the app's origin it never answers (${plain}); sandboxed it is ready (${boxed})`);
   }
   ws.close();
 } catch (e) {

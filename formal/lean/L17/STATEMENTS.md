@@ -1,0 +1,19 @@
+# L17 proposed statements: exact two-row borrowing and writeback
+
+Start-of-job master ffe01891e79eee8dfe18e3e0917e26381c43c8d6, resolved through commits/master API (master-api.json retained). Target is original engine/arith/src/nmod_mat.rs::Mat::rows2, lines 218-227, unchanged. Rank 3 of frozen L15-survey; prior actual extraction was template-free. No new trust planned.
+
+Interpret usize values as natural numbers. Let d=self.cols, N=self.d.len and W=usize::MAX. Let lo=min(i,j), hi=max(i,j). Define G by
+
+G := lo<W AND (hi+1)*d<=N AND (i!=j OR d=0).
+
+The products and +1 in G are mathematical natural-number expressions. The actual implementation increments only lo (the earlier row), never hi; G covers the checked increment and all checked products and slice bounds. It does not require hi<W when d=0 and i!=j. No premise on self.rows, the modulus or coefficients is needed.
+
+1. **Actual row views.** Under G, the real extracted rows2 succeeds and returns a mutable first row view r and shared second view s, each length d. Their initial lists are exactly self.d[i*d..(i+1)*d] and self.d[j*d..(j+1)*d], respectively, in argument order. This covers both i<j and i>j branches; no row sorting or permutation is done.
+2. **Exact actual backward writeback.** For every replacement first-row slice t of length d, the returned Aeneas backward function gives a matrix with unchanged rows, cols and every modulus field, unchanged data length N, and data exactly self.d with the interval [i*d,(i+1)*d) replaced by t. Every index outside that interval is unchanged; index i*d+k contains t[k] for k<d. This proves the actual composed Vec.deref_mut/split_at_mut/range-index backward functions, not a hand-written row setter. The shared second row remains unchanged. The replacement length premise matches Rust mutation of a borrowed slice, which cannot resize.
+3. **Disjointness and well-formed corollary.** If i!=j and (hi+1)*d<=N, the intervals are disjoint (also for d=0). If N=rows*d and i<rows and j<rows with i!=j, G follows, and the exact views/writeback contracts apply. This corollary requires no primality or reduced-entry premises. Arithmetic no-overflow is a consequence of those premises, not a hidden machine multiplication assumption.
+4. **Zero-column/equal-row boundary.** When d=0 and lo<W, G holds for every N (even nonzero N), including i=j; both views are empty and a same-length replacement is empty, so writeback is the original matrix. For d=0, i!=j, hi=W is permitted because only lo+1 is evaluated. When d>0 and i=j, the source panics in both debug and release rather than returning overlapping rows. If preceding address arithmetic fits, the row-slice index is out of range; an earlier checked arithmetic overflow may panic first. Slice bounds checks stay enabled in release. Native probes retain this excluded-domain failure, not assert success.
+5. **Checked/release scope.** G ensures all selected arithmetic fits, so these success/output theorems agree with shipped release. Outside G the checked extraction may fail and release arithmetic may wrap; no universal release refusal theorem is claimed. In particular i=j=W,d=0 performs lo+1: checked/debug overflows, release wraps and may return empty rows. This is an explicit excluded-domain witness, not silently treated as a proved release failure.
+
+## Audited links and exclusions
+
+Inventory every rows2 caller in nmod_mat.rs and record its row-index ordering and well-formed row-major convention, particularly elimination, Hessenberg/characteristic-polynomial and LU paths. Establishing the complete caller matrix-shape/index invariants and algebra remains outside the proof. The exact argument order and isolated first-row mutation are the silent-wrong-result prevention target. No product code is changed; no hand-written iterator or layout model replaces actual extraction. Final re-extraction must match generated files and LLBC with no External template filled.

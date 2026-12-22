@@ -84,18 +84,30 @@ def _choices(counts, k):
     room = [0] * (n + 1)
     for i in range(n - 1, -1, -1):
         room[i] = room[i + 1] + counts[i]
+    if not 0 <= k <= room[0]:
+        return
     x = [0] * n
+    if k == 0:
+        yield x
+        return
 
-    def rec(i, k):
-        if i == n:
+    def options(i, remaining):
+        return iter(range(min(counts[i], remaining), max(0, remaining - room[i + 1]) - 1, -1))
+
+    stack = [(k, options(0, k))]
+    while stack:
+        i = len(stack) - 1
+        remaining, choices = stack[-1]
+        v = next(choices, None)
+        if v is None:
+            stack.pop()
+            continue
+        x[i] = v
+        if i + 1 == n:
             yield list(x)
-            return
-        for v in range(min(counts[i], k), max(0, k - room[i + 1]) - 1, -1):
-            x[i] = v
-            yield from rec(i + 1, k - v)
-        x[i] = 0
-    if 0 <= k <= room[0]:
-        yield from rec(0, k)
+        else:
+            remaining -= v
+            stack.append((remaining, options(i + 1, remaining)))
 
 
 def _arrangements(counts, k):
@@ -103,21 +115,126 @@ def _arrangements(counts, k):
     times, in lexicographic order (each distinct arrangement once)."""
     if not 0 <= k <= sum(counts):
         return
+    if all(c == 1 for c in counts):
+        yield from _it.permutations(range(len(counts)), k)
+        return
     left = list(counts)
     seq = []
-
-    def rec(d):
-        if d == k:
+    indices = range(len(left))
+    stack = [iter(indices)]
+    while stack:
+        if len(seq) == k:
             yield list(seq)
-            return
-        for g in range(len(left)):
-            if left[g]:
+        else:
+            g = next((g for g in stack[-1] if left[g]), None)
+            if g is not None:
                 left[g] -= 1
                 seq.append(g)
-                yield from rec(d + 1)
-                seq.pop()
-                left[g] += 1
-    yield from rec(0)
+                stack.append(iter(indices))
+                continue
+        stack.pop()
+        if seq:
+            left[seq.pop()] += 1
+
+
+# Combinations(..., k) and Permutations(..., k) of a multiset count from the
+# engine from these k on: one series_pow per distinct multiplicity (m
+# elements of multiplicity c give (1 + x + ... + x^c)^m, or
+# (sum_{j <= c} x^j / j!)^m for arrangements) and a series_mul joining them,
+# all mod x^(k+1), exact (raw numerators over one denominator).  Each op
+# admits its own memory and refuses past its fixed caps.  Measured through
+# the engine's JSON calls against the quadratic loops below (TIMING in the PR).
+_ENGINE_CHOICES_MIN = 100
+_ENGINE_ARRANGEMENTS_MIN = 28
+# the series ops' fixed limits (engine/web/src/series_ops.rs SERIES_MAX_REQUEST
+# bytes of request; engine/arith/src/zseries.rs SERIES_N_MAX terms, B_MAX bits
+# of an input coefficient or denominator): a request past them is not built;
+# that input goes to the loop, decided from the input alone
+_SERIES_REQUEST_MAX = 1 << 24
+_SERIES_N_MAX = 1 << 17
+_SERIES_COEFF_BITS = 1 << 12
+_SERIES_REQUEST_SLACK = 256
+
+
+def _hex_chars(xs):
+    # an upper bound on len(",".join(format(x, "x") for x in xs))
+    return sum(abs(x).bit_length() // 4 + 2 for x in xs)
+
+
+def _series_raw(fn, **args):
+    """The engine's series op fn in raw form: (numerators, denominator)."""
+    from _sagebrush_lib._engine import call
+    r = call(fn, raw=True, **args)
+    c = r["c"]
+    return ([int(t, 16) for t in c.split(",")] if c else []), int(r["d"], 16)
+
+
+def _counts_engine(counts, k, arrangements):
+    """The coefficient of x^k in prod_c (1 + x + ... + x^c), or k! times that of
+    prod_c (sum_{j <= c} x^j / j!) (arrangements), by the engine's series ops
+    over the distinct multiplicities; None when a request would pass the ops'
+    fixed limits (checked from bounds before it is built) or an op refuses
+    past its caps (a ValueError): the loop answers instead.  A memory refusal
+    (SagebrushMemoryError) is raised, not retried."""
+    from math import factorial
+    room = _SERIES_REQUEST_MAX - _SERIES_REQUEST_SLACK
+    if k + 1 > _SERIES_N_MAX:
+        return None
+    groups = {}
+    for c in counts:
+        if c:
+            groups[c] = groups.get(c, 0) + 1
+    hexl = lambda xs: ",".join(format(x, "x") for x in xs)
+    if arrangements and groups:
+        # every group's denominator top! (its largest value) within B_MAX bits,
+        # checked before any request is built: the largest top decides, the
+        # product stopping at the first factor past the limit
+        f = 1
+        for i in range(2, min(max(groups), k) + 1):
+            f *= i
+            if f.bit_length() > _SERIES_COEFF_BITS:
+                return None
+    n, acc = k + 1, None
+    try:
+        for c in sorted(groups):
+            top = min(c, k)
+            if arrangements:
+                f = factorial(top)
+                a, da = [f // factorial(j) for j in range(top + 1)], f
+            else:
+                a, da = [1] * (top + 1), 1
+            args = dict(a=hexl(a), k=groups[c], n=n)
+            if da != 1:
+                args["da"] = format(da, "x")
+            p = _series_raw("series_pow", **args)
+            if acc is None:
+                acc = p
+            else:
+                vals = acc[0] + p[0] + [acc[1], p[1]]
+                if max(abs(x).bit_length() for x in vals) > _SERIES_COEFF_BITS:
+                    return None
+                if _hex_chars(vals) > room:
+                    return None
+                args = dict(a=hexl(acc[0]), b=hexl(p[0]), n=n)
+                if acc[1] != 1:
+                    args["da"] = format(acc[1], "x")
+                if p[1] != 1:
+                    args["db"] = format(p[1], "x")
+                acc = _series_raw("series_mul", **args)
+    except MemoryError:
+        raise
+    except ValueError:
+        return None
+    if acc is None:
+        return 1 if k == 0 else 0
+    nums, den = acc
+    v = nums[k] if k < len(nums) else 0
+    if arrangements:
+        v *= factorial(k)
+    q, r = divmod(v, den)
+    if r:
+        raise RuntimeError("multiset count: the engine's series gave a non-integer count")
+    return q
 
 
 def _count_choices(counts, k):
@@ -130,6 +247,10 @@ def _count_choices(counts, k):
         return r
     if not 0 <= k <= sum(counts):
         return 0
+    if k >= _ENGINE_CHOICES_MIN:
+        v = _counts_engine(counts, k, False)
+        if v is not None:
+            return v
     return _choice_poly(counts, k)
 
 
@@ -158,6 +279,10 @@ def _count_arrangements(counts, k):
         for c in counts:
             r //= factorial(c)
         return r
+    if k >= _ENGINE_ARRANGEMENTS_MIN:
+        v = _counts_engine(counts, k, True)
+        if v is not None:
+            return v
     return _arrangement_poly(counts, k)
 
 
@@ -177,6 +302,52 @@ def _arrangement_poly(counts, k):
 
 # --------------------------------------------------------------- counting
 
+# number_of_partitions(n) from the engine from this n on (its series_euler
+# and zpoly_divrem, each admitting its own memory and refusing past its fixed
+# caps): measured through the engine's JSON calls against the quadratic loop
+# below (TIMING in the PR).
+_ENGINE_PARTITIONS_MIN = 256
+
+
+def _partitions_engine(n):
+    """p(n) from the engine, or None when an op refuses past its fixed caps
+    (a ValueError: the loop answers instead).  1 / E(q) mod q^(n+1), E the
+    Euler product prod_(m>=1) (1 - q^m): with rev = q^n E(1/q) (monic, E(0) =
+    1), q^(2n) = Q rev + R, deg R < n, and Q reversed is 1 / E mod q^(n+1), so
+    p(n) is Q's constant term.  A memory refusal (SagebrushMemoryError) is
+    raised, not retried."""
+    from _sagebrush_lib._engine import call
+    try:
+        e = call("series_euler", n=n + 1)
+        coeffs = e.split(",") if e else []
+        coeffs += ["0"] * (n + 1 - len(coeffs))
+        rev = ",".join(reversed(coeffs))
+        q = call("zpoly_divrem", a="0," * (2 * n) + "1", b=rev)["q"]
+    except MemoryError:
+        raise
+    except ValueError:
+        return None
+    first = q.split(",", 1)[0] if q else "0"
+    return int(first, 16)
+
+
+# number_of_partitions(n) by the Hardy-Ramanujan-Rademacher formula (the
+# engine's partitions_p, certified: every term's error proven, the integer
+# the only one within 1/2 of the sum) for these n: from the crossover with
+# the Euler-product route above (measured through the JSON calls: 0.64 ms
+# against 0.78 ms at n = 300, 0.82 against 0.70 at 350), to the engine's
+# largest (partitions_hrr::N_MAX).  Decided from n alone: an engine error is
+# raised, never sent to another route.
+_ENGINE_HRR_MIN = 350
+_ENGINE_HRR_MAX = 50000000000
+
+
+def _partitions_hrr(n):
+    """p(n) from the engine's partitions_p (hexadecimal)."""
+    from _sagebrush_lib._engine import call
+    return int(call("partitions_p", n=n), 16)
+
+
 def number_of_partitions(n):
     """The number of partitions of n.
 
@@ -184,10 +355,24 @@ def number_of_partitions(n):
 
         sage: number_of_partitions(10), number_of_partitions(100)
         (42, 190569292)
+
+    From n = 256 on, the engine's (the reciprocal of Euler's product), and
+    from n = 350 the Hardy-Ramanujan-Rademacher formula, certified::
+
+        sage: number_of_partitions(256), number_of_partitions(1000) % 10^9
+        (365749566870782, 149727991)
+        sage: number_of_partitions(10^7) % 10^9
+        677288980
     """
-    n = _int(n)
+    n = int(_Z(n))
     if n < 0:
-        return _Z(0)
+        raise ValueError("n (=%d) must be a nonnegative integer" % n)
+    if _ENGINE_HRR_MIN <= n <= _ENGINE_HRR_MAX:
+        return _Z(_partitions_hrr(n))
+    if n >= _ENGINE_PARTITIONS_MIN:
+        v = _partitions_engine(n)
+        if v is not None:
+            return _Z(v)
     p = [1] + [0] * n
     for k in range(1, n + 1):
         for m in range(k, n + 1):
@@ -280,10 +465,11 @@ class Partition:
         return repr(self._p)
 
     def __eq__(self, other):
+        # (a list of the same parts, as in Sage; a tuple never, B71-F7)
         if isinstance(other, Partition):
             return self._p == other._p
-        if isinstance(other, (list, tuple)):
-            return self._p == list(other)
+        if isinstance(other, list):
+            return self._p == other
         return NotImplemented
 
     def __ne__(self, other):
@@ -320,18 +506,62 @@ class Partition:
         return [_Z(v) for v in self._p]
 
 
+# (bytes of one level of an enumeration stack: the level's iterator and its
+# entries in the parallel lists and the result.  Measured in pyjs as peak
+# memory at depths 10^5 and 3 * 10^5: about 150 to 270 for compositions and
+# 550 for partitions, so 600)
+_STACK_LEVEL_BYTES = 600
+
+
+def _admit_depth(depth, what):
+    """Refuse an enumeration stack past a quarter of the memory figure,
+    checked every 1024 levels: its depth follows the integer n
+    (Compositions(n) is n levels deep before its first element), not an
+    input's size."""
+    if depth & 1023 == 0:
+        import _capacity
+        need = (depth + 1024) * _STACK_LEVEL_BYTES
+        limit = _capacity.heap_figure() // 4
+        if need > limit:
+            import _memguard
+            raise _memguard.memory_guard(what, need, limit, "one enumeration")
+
+
 def _partitions(n, maxp, length=None, minp=1):
+    """The partitions of n with parts in [minp, maxp] (and length parts),
+    in decreasing lexicographic order, by an explicit stack (one level per
+    part: recursion stopped near a thousand parts, B71-F20)."""
     if n == 0:
         if length is None or length == 0:
             yield []
         return
-    if length is not None and length <= 0:
-        return
-    for k in range(min(n, maxp), minp - 1, -1):
-        if length is not None and k * length < n:
-            break
-        for rest in _partitions(n - k, k, None if length is None else length - 1, minp):
-            yield [k] + rest
+
+    def options(remaining, top, slots):
+        bottom = minp
+        if slots is not None:
+            if slots <= 0:
+                return iter(())
+            top = min(top, remaining - minp * (slots - 1))
+            bottom = max(bottom, (remaining + slots - 1) // slots)
+        return iter(range(min(remaining, top), bottom - 1, -1))
+
+    parts = []
+    stack = [(n, length, options(n, maxp, length))]
+    while stack:
+        remaining, slots, choices = stack[-1]
+        k = next(choices, None)
+        if k is None:
+            stack.pop()
+            if parts:
+                parts.pop()
+        elif remaining == k:
+            yield parts + [k]
+        else:
+            slots = None if slots is None else slots - 1
+            remaining -= k
+            parts.append(k)
+            stack.append((remaining, slots, options(remaining, k, slots)))
+            _admit_depth(len(stack), "The partitions of %d (a stack %d parts deep)" % (n, len(stack)))
 
 
 class Partitions:
@@ -351,8 +581,10 @@ class Partitions:
         self._n = _nonneg(n)
         self._length = None if length is None else _nonneg(length, "length")
         self._max = self._n if max_part is None else _nonneg(max_part, "max_part")
-        self._min = 1 if min_part is None else max(1, _int(min_part))
-        self._plain = length is None and max_part is None and min_part is None
+        min_part = 1 if min_part is None else _int(min_part)
+        self._min = max(1, min_part)
+        self._part_bounds = max_part is not None or min_part != 1
+        self._plain = length is None and not self._part_bounds
 
     def __repr__(self):
         r = "Partitions of the integer %d" % self._n
@@ -381,6 +613,10 @@ class Partitions:
         return int(self.cardinality())
 
     def __contains__(self, p):
+        if isinstance(p, Partition) and getattr(p, "_empty_parent", None) is self:
+            return True
+        if not isinstance(p, (Partition, list, tuple)):
+            return False
         try:
             p = Partition(p)
         except (ValueError, TypeError):
@@ -389,6 +625,16 @@ class Partitions:
                 and all(self._min <= v <= self._max for v in p._p))
 
     def first(self):
+        if self._part_bounds and (
+            (self._n > 0 and self._min > min(self._n, self._max))
+            or (self._n > 0 and self._length == 0)
+            or (self._length is not None and self._length > self._n)
+        ):
+            # Sage uses a sentinel for these incompatible part and length bounds.
+            p = object.__new__(Partition)
+            p._p = [-1]
+            p._empty_parent = self
+            return p
         return next(iter(self))
 
     def random_element(self):
@@ -414,21 +660,105 @@ class Compositions:
         return "Compositions of %d" % self._n
 
     def __iter__(self):
-        def rec(n):
-            if n == 0:
-                yield []
+        # Each composition is specified by the cuts between consecutive units.
+        # Start with every cut and clear cuts in the order of increasing parts.
+        # (n parts at once: admitted against the memory figure before they
+        # are made, as a stack n levels deep)
+        _admit_depth(self._n & ~1023, "The compositions of %d (%d parts)" % (self._n, self._n))
+        parts = [1] * self._n
+        while True:
+            yield [_Z(v) for v in parts]
+            if len(parts) < 2:
                 return
-            for k in range(1, n + 1):
-                for r in rec(n - k):
-                    yield [k] + r
-        for c in rec(self._n):
-            yield [_Z(v) for v in c]
+            last = parts.pop()
+            parts[-1] += 1
+            parts.extend(_it.repeat(1, last - 1))
 
     def list(self):
         return list(self)
 
     def cardinality(self):
         return _Z(2 ** (self._n - 1) if self._n > 0 else 1)
+
+    def __contains__(self, c):
+        if not isinstance(c, list):
+            return False
+        try:
+            parts = [_int(v) for v in c]
+        except (TypeError, ValueError, OverflowError):
+            return False
+        return all(v >= 0 for v in parts) and sum(parts) == self._n
+
+
+# -------------------------------------------------------------- posets
+
+class Poset:
+    """A finite partially ordered set from vertices and relations or a digraph.
+
+    EXAMPLES::
+
+        sage: Poset()
+        Finite poset containing 0 elements
+        sage: P = Poset([[1, 2, 3], [(1, 3), (2, 3)]])
+        sage: P.cardinality(), sorted(P.minimal_elements()), P.maximal_elements()
+        (3, [1, 2], [3])
+    """
+
+    def __init__(self, data=None):
+        from _sage_graph import DiGraph
+        if isinstance(data, Poset):
+            data = data._graph
+        if isinstance(data, (DiGraph, dict)) or data is None:
+            graph = DiGraph(data)
+        elif isinstance(data, (list, tuple)) and len(data) == 2:
+            vertices, relations = data
+            if callable(relations):
+                raise NotImplementedError("Poset with a relation function is not supported")
+            graph = DiGraph()
+            graph.add_vertices(vertices)
+            for relation in relations:
+                if len(relation) != 2:
+                    raise TypeError("not a list of relations")
+                u, v = relation
+                if u != v:
+                    graph.add_edge(u, v)
+        else:
+            raise ValueError("not valid poset data")
+        self._graph = graph
+        vertices = graph.vertices(sort=False)
+        indegree = {v: int(graph.in_degree(v)) for v in vertices}
+        self._vertices = [v for v in vertices if indegree[v] == 0]
+        for v in self._vertices:
+            for w in graph.neighbor_out_iterator(v):
+                indegree[w] -= 1
+                if indegree[w] == 0:
+                    self._vertices.append(w)
+        if len(self._vertices) != len(vertices):
+            raise ValueError("The graph is not directed acyclic")
+
+    def __repr__(self):
+        return "Finite poset containing %d elements" % len(self)
+
+    def __iter__(self):
+        return iter(self._vertices)
+
+    def __len__(self):
+        return len(self._vertices)
+
+    def __contains__(self, v):
+        return v in self._graph
+
+    def list(self):
+        return list(self._vertices)
+
+    def cardinality(self):
+        return _Z(len(self))
+
+    def minimal_elements(self):
+        return [v for v in self if not self._graph.in_degree(v)]
+
+    def maximal_elements(self):
+        return [v for v in self if not self._graph.out_degree(v)]
 
 
 # --------------------------------------------------------------- sets
@@ -449,7 +779,12 @@ class Set_object_enumerated:
         self._s = frozenset(elts)
 
     def _sorted(self):
-        return sorted(self._s, key=_key)
+        try:
+            return sorted(self._s, key=_key)
+        except (TypeError, ArithmeticError):
+            # Some elements (for example elements of unlike finite fields)
+            # cannot be ordered together. A set needs no ordering on them.
+            return sorted(self._s, key=repr)
 
     def __repr__(self):
         return "{" + ", ".join(repr(v) for v in self._sorted()) + "}"
@@ -560,6 +895,8 @@ class Subsets:
         Subsets of {1, 2, 3, 4} of size 2
         sage: S.cardinality()
         6
+        sage: Subsets({'c', 'a', 'b'}, 1).list()  # sagebrush only
+        [{'a'}, {'b'}, {'c'}]
     """
 
     def __init__(self, s, k=None, submultiset=False):
@@ -567,17 +904,24 @@ class Subsets:
             raise NotImplementedError("Subsets(..., submultiset=True) is not implemented in sagebrush yet")
         if _is_int(s):
             s = range(1, _nonneg(s) + 1)
-        self._set = _set(s)
+        # (an ordered input keeps its first-occurrence order, as Sage's; a
+        # Python set or frozenset is sorted, since its own order follows
+        # string hashing, which changes from run to run)
+        if isinstance(s, (set, frozenset)):
+            self._set = _set(s)
+            self._elts = tuple(self._set._sorted())
+        else:
+            self._elts = tuple(dict.fromkeys(s))
+            self._set = _set(self._elts)
         self._k = None if k is None else _nonneg(k, "k")
 
     def __repr__(self):
-        return "Subsets of %s" % self._set + ("" if self._k is None else " of size %d" % self._k)
+        return "Subsets of {" + ", ".join(repr(v) for v in self._elts) + "}" + ("" if self._k is None else " of size %d" % self._k)
 
     def __iter__(self):
-        elts = self._set._sorted()
-        sizes = range(len(elts) + 1) if self._k is None else [self._k]
+        sizes = range(len(self._elts) + 1) if self._k is None else [self._k]
         for k in sizes:
-            for c in _it.combinations(elts, k):
+            for c in _it.combinations(self._elts, k):
                 yield Set_object_enumerated(c)
 
     def list(self):
@@ -593,11 +937,9 @@ class Subsets:
         return int(self.cardinality())
 
     def __contains__(self, v):
-        try:
-            v = _set(v)
-        except TypeError:
+        if not isinstance(v, (Set_object_enumerated, set, frozenset)):
             return False
-        return v._s <= self._set._s and (self._k is None or len(v) == self._k)
+        return _set(v)._s <= self._set._s and (self._k is None or len(v) == self._k)
 
 
 def _falling(n, k):
@@ -642,8 +984,12 @@ class Combinations:
     def __iter__(self):
         sizes = range(len(self._m) + 1) if self._k is None else [self._k]
         for k in sizes:
-            for x in _choices(self._counts, k):
-                yield [r for r, m in zip(self._reps, x) for _ in range(m)]
+            if len(self._reps) == len(self._m):
+                for combination in _it.combinations(self._m, k):
+                    yield list(combination)
+            else:
+                for x in _choices(self._counts, k):
+                    yield [r for r, m in zip(self._reps, x) for _ in range(m)]
 
     def list(self):
         return list(self)
@@ -687,10 +1033,11 @@ class Permutation:
         return repr(self._l)
 
     def __eq__(self, other):
+        # (a list of the same images, as in Sage; a tuple never, B71-F7)
         if isinstance(other, Permutation):
             return self._l == other._l
-        if isinstance(other, (list, tuple)):
-            return self._l == list(other)
+        if isinstance(other, list):
+            return self._l == other
         return NotImplemented
 
     def __ne__(self, other):
@@ -701,7 +1048,9 @@ class Permutation:
         return hash(tuple(self._l))
 
     def __call__(self, i):
-        return _Z(self._l[_int(i) - 1])
+        if not isinstance(i, int) or not 1 <= i <= len(self._l):
+            raise TypeError("i (= %s) must be between 1 and %s" % (i, len(self._l)))
+        return _Z(self._l[int(i) - 1])
 
     def __iter__(self):
         return (_Z(v) for v in self._l)
@@ -775,11 +1124,23 @@ class Permutation:
 
 
 def _from_cycles(cycles):
-    n = max((max(c) for c in cycles if c), default=0)
-    l = list(range(1, n + 1))
+    # The largest entry specifies the degree before any entries are coerced.
+    degree = max((max(c) for c in cycles if c), default=0)
+    if not isinstance(degree, int):
+        raise TypeError("the largest cycle entry must be an integer")
+    cycles = [tuple(_int(v) for v in c) for c in cycles]
+    seen = set()
     for c in cycles:
-        for i, v in enumerate(c):
-            l[_int(v) - 1] = _int(c[(i + 1) % len(c)])
+        for v in c:
+            if v <= 0:
+                raise ValueError("all elements should be strictly positive integers, but I found %d" % v)
+            if v in seen:
+                raise ValueError("the element %d appears more than once in the input" % v)
+            seen.add(v)
+    l = list(range(1, degree + 1))
+    for c in cycles:
+        for v, image in zip(c, c[1:] + c[:1]):
+            l[v - 1] = image
     return l
 
 

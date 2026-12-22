@@ -1,0 +1,532 @@
+// sagebrush-server backup and restore (web/cloud/portable/backup/), as processes, on a site with two accounts, a signed-in
+// admin, a pending forced change, objects with WAL frames not yet checkpointed and a bucket file:
+//   - backup refuses a running server, a refused object, an unexpected entry, a symlink; then makes one archive whose
+//     plaintext GNU tar lists exactly as its manifest;
+//   - restore brings every file back, ends every session and pending session, advances every generation, rotates the
+//     three keys, and the restored site serves: old cookies refused, both accounts sign in again;
+//   - restore refuses: a wrong site's key, a key open to others, a non-empty target; takes the key on stdin;
+//   - tampering, each refused with the target untouched and nothing left behind: bytes flipped in the header, payload
+//     and last chunk, every record field, truncations, a swapped archive, a forged archive without the MAC key, and,
+//     with the MAC key, every manifest/entry mismatch and every forbidden entry, to show each layer refuses alone;
+//   - a crash after each restore step: serve refuses, check fails, restore again says what to delete, or the target
+//     is complete with no old authority; without SAGEBRUSH_TEST=1 the hook does nothing;
+//   - S3 (SeaweedFS on loopback, --loopback-drill): a multipart archive, the drill label, http refused without the
+//     flag, a failed upload aborted and never restorable, --latest past it.
+//   SAGEBRUSH_OVERLAY=worktree scripts/with-core.sh -- bun web/cloud/portable/test/backup-e2e.ts <run-dir>
+import { Database } from "bun:sqlite";
+import { spawn, spawnSync } from "node:child_process";
+import { createHash, randomBytes } from "node:crypto";
+import { chmodSync, cpSync, existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, rmSync, symlinkSync, truncateSync, unlinkSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { decrypt, encrypt, newKey, readKey, sealRecord, type BackupRecord } from "../backup/archive.ts";
+import type { BackupManifest } from "../backup/backup.ts";
+import { END, header, padding, type TarEntry } from "../backup/tar.ts";
+import { restoreLeftovers } from "../backup/markers.ts";
+
+const root = process.argv[2];
+if (!root) throw new Error("usage: backup-e2e.ts <run-dir>");
+rmSync(root, { recursive: true, force: true });
+mkdirSync(root, { recursive: true, mode: 0o755 });
+chmodSync(root, 0o755);
+const CLI = join(import.meta.dir, "..", "cli.ts");
+let failures = 0, count = 0;
+const ok = (c: unknown, what: string) => {
+  count++;
+  if (!c) {
+    failures++;
+    console.log("FAIL", what);
+  }
+};
+// (each command bounded: a serve that should have refused would otherwise run until killed)
+const run = (args: string[], env: Record<string, string> = {}, input?: string) => spawnSync(process.execPath, [CLI, ...args], { encoding: "utf8", env: { ...process.env, ...env } as Record<string, string>, input, timeout: 120_000, killSignal: "SIGKILL" });
+const otpOf = (s: string) => s.match(/One-time password[^:]*: ([0-9A-Z-]+)/)?.[1] ?? null;
+const freePort = () => new Promise<number>((res) => {
+  const l = Bun.listen({ hostname: "127.0.0.1", port: 0, socket: { data() {} } });
+  const n = l.port;
+  l.stop(true);
+  res(n);
+});
+const sha = (b: Uint8Array | string) => createHash("sha256").update(b).digest("hex");
+
+// ---- the site
+const [port, fport] = [await freePort(), await freePort()];
+const site = join(root, "site");
+const init = run(["init", "--data", site, "--admin-email", "admin@example.org", "--public-url", `http://site.localhost:${port}`, "--files-url", `http://files.localhost:${fport}`, "--listen", `127.0.0.1:${port}`, "--listen-files", `127.0.0.1:${fport}`]);
+const otp0 = otpOf(init.stdout)!;
+const keyFile = `${site}.backup-key`;
+ok(init.status === 0 && otp0 && /Backup key: .*site\.backup-key/.test(init.stdout), `init makes the site and names its backup key${init.status ? ": " + init.stderr : ""}`);
+ok(existsSync(keyFile) && (lstatSync(keyFile).mode & 0o777) === 0o600, "the key file is beside the data directory, 0600");
+const cfg0 = JSON.parse(readFileSync(join(site, "config.json"), "utf8"));
+const key = await readKey(keyFile);
+ok(/^age1/.test(cfg0.backup_recipient) && cfg0.backup_mac_key && !JSON.stringify(cfg0).includes(key.identity), "the config holds the recipient and the MAC key, never the identity");
+ok(!init.stdout.includes(key.identity) && !init.stdout.includes(cfg0.backup_mac_key), "init prints neither half of the key");
+ok(run(["init", "--data", join(root, "inside"), "--admin-email", "a@example.org", "--backup-key", join(root, "inside", "k")]).status !== 0, "a backup key inside the data directory is refused");
+
+const share = join(root, "share");
+mkdirSync(join(share, "site"), { recursive: true });
+writeFileSync(join(share, "site", "index.html"), "<h1>home</h1>");
+{
+  const { buildAssetManifest } = await import("../asset-manifest.ts");
+  writeFileSync(join(share, "site-manifest.json"), JSON.stringify(await buildAssetManifest(join(share, "site"))));
+  const { PortableDiskBucket } = await import("../r2-disk.ts");
+  new PortableDiskBucket(join(share, "engines")).seal();
+}
+async function serve(dir: string): Promise<{ stop: () => Promise<void>; log: () => string }> {
+  const p = spawn(process.execPath, [CLI, "serve", "--data", dir, "--share", share], { stdio: ["ignore", "pipe", "pipe"] });
+  let log = "";
+  p.stdout.on("data", (d) => (log += d));
+  p.stderr.on("data", (d) => (log += d));
+  for (let i = 0; i < 150 && !/Serving/.test(log) && p.exitCode === null; i++) await Bun.sleep(100);
+  return { log: () => log, stop: async () => { if (p.exitCode === null) { p.kill("SIGTERM"); await new Promise((r) => p.once("exit", r)); } } };
+}
+const origin = `http://site.localhost:${port}`;
+const at = (p: string) => `http://127.0.0.1:${port}${p}`;
+const cookieOf = (r: Response, name: string) => (r.headers.getSetCookie?.() ?? []).map((c) => c.split(";")[0]).find((c) => c.startsWith(name + "="));
+const post = (p: string, fields: Record<string, string>, cookie = "") => fetch(at(p), { method: "POST", redirect: "manual", headers: { host: `site.localhost:${port}`, "content-type": "application/x-www-form-urlencoded", origin, ...(cookie ? { cookie } : {}) }, body: new URLSearchParams(fields).toString() });
+const me = (cookie: string) => fetch(at("/api/share/me"), { redirect: "manual", headers: { host: `site.localhost:${port}`, origin, cookie } });
+const PW = "correct horse battery staple 1";
+
+let s = await serve(site);
+ok(/Serving/.test(s.log()), `the site serves${/Serving/.test(s.log()) ? "" : ": " + s.log().slice(-1500)}`);
+let r = await post("/auth/login", { email: "admin@example.org", password: otp0 });
+const pendA = cookieOf(r, "__Host-sb_pending")!;
+r = await post("/auth/change-password", { password: PW, confirm: PW }, pendA);
+const adminCookie = cookieOf(r, "__Host-sb_session")!;
+ok((await me(adminCookie)).status === 200, "the admin is signed in (a full session)");
+const created = run(["admin", "--data", site, "create", "user@example.org"]);
+const otpU = otpOf(created.stdout)!;
+r = await post("/auth/login", { email: "user@example.org", password: otpU });
+const pendU = cookieOf(r, "__Host-sb_pending")!;
+ok(r.headers.get("location") === "/auth/change-password" && pendU, "the user has a pending session (a forced change not yet made)");
+const bk = join(root, "backups");
+{
+  const running = run(["backup", "--data", site, "--to", bk]);
+  ok(running.status !== 0 && /server is running/.test(running.stderr) && !existsSync(bk), "backup refuses while the server runs, and writes nothing");
+}
+await s.stop();
+
+// (an object with WAL frames not yet checkpointed, and a bucket file, made offline: the backup must carry both)
+const objDir = join(site, "data", "objects", "TestObject");
+mkdirSync(objDir, { recursive: true, mode: 0o700 });
+const objFile = join(objDir, "a".repeat(64) + ".sqlite");
+const writer = new Database(objFile, { create: true });
+writer.exec("PRAGMA journal_mode=WAL; PRAGMA wal_autocheckpoint=0; CREATE TABLE t (v TEXT); INSERT INTO t VALUES ('frame one'), ('frame two');");
+const walBefore = lstatSync(objFile + "-wal").size;
+writer.close();
+// (bun:sqlite checkpoints on its last close; leave frames as a dead writer would: copy the WAL back)
+{
+  const w2 = new Database(objFile);
+  w2.exec("PRAGMA wal_autocheckpoint=0; INSERT INTO t VALUES ('frame three')");
+  cpSync(objFile + "-wal", join(root, "wal-copy"));
+  w2.close();
+}
+{
+  const { PortableDiskBucket } = await import("../r2-disk.ts");
+  const b = new PortableDiskBucket(join(site, "bucket"));
+  await b.put("users/x/file.bin", new Uint8Array(randomBytes(300_000)));
+}
+ok(walBefore > 0, `the object had WAL frames (${walBefore} bytes)`);
+
+// ---- backup: its refusals, then one archive
+{
+  writeFileSync(join(site, "state", "refused-6869.json"), JSON.stringify({ reason: "test" }));
+  const x = run(["backup", "--data", site, "--to", bk]);
+  ok(x.status !== 0 && /refused by the server/.test(x.stderr), "backup refuses while an object is refused (state/refused-*.json)");
+  unlinkSync(join(site, "state", "refused-6869.json"));
+  writeFileSync(join(site, "stray.txt"), "x");
+  const y = run(["backup", "--data", site, "--to", bk]);
+  ok(y.status !== 0 && /unexpected entry/.test(y.stderr), "backup refuses an unexpected entry at the top of the data directory");
+  unlinkSync(join(site, "stray.txt"));
+  symlinkSync("/etc/hostname", join(site, "data", "link"));
+  const z = run(["backup", "--data", site, "--to", bk]);
+  ok(z.status !== 0 && /symlink/.test(z.stderr), "backup refuses a symlink");
+  unlinkSync(join(site, "data", "link"));
+  ok(run(["backup", "--data", site, "--to", join(site, "data", "bk")]).status !== 0, "backup refuses a destination inside the data directory");
+  ok(run(["backup", "--data", site, "--to", bk, "--loopback-drill"]).status !== 0, "--loopback-drill is refused for a directory");
+}
+const b1 = run(["backup", "--data", site, "--to", bk]);
+const id1 = b1.stdout.match(/ as ([0-9TZ-]+[0-9a-f]{8})\./)?.[1] ?? "";
+ok(b1.status === 0 && id1, `backup to a directory${b1.status ? ": " + b1.stderr : ""}`);
+ok(!readdirSync(objDir).some((n) => n.endsWith("-wal") && lstatSync(join(objDir, n)).size > 0), "the backup checkpointed the object's WAL");
+const rec1 = JSON.parse(readFileSync(join(bk, id1, "COMPLETE.json"), "utf8")) as BackupRecord;
+const arch1 = readFileSync(join(bk, id1, "backup.tar.age"));
+ok(rec1.bytes === arch1.length && rec1.sha256 === sha(arch1) && !rec1.drill && rec1.source.migrations.length > 10, "COMPLETE.json records the archive's length and sha256, and the schema");
+ok(!/session_key|AGE-SECRET|user@example/.test(readFileSync(join(bk, id1, "COMPLETE.json"), "utf8")) && !arch1.includes(Buffer.from("user@example.org")), "neither the record nor the archive holds a secret or an address in the clear");
+// (interop: the plaintext, decrypted here into a private directory, is a tar GNU tar lists exactly as the manifest)
+let manifest1: BackupManifest;
+{
+  const priv = join(root, "priv");
+  mkdirSync(priv, { mode: 0o700 });
+  const plain = new Uint8Array(await new Response(await decrypt(key.identity, new Response(arch1).body!)).arrayBuffer());
+  writeFileSync(join(priv, "p.tar"), plain, { mode: 0o600 });
+  const tv = spawnSync("tar", ["-tvf", join(priv, "p.tar")], { encoding: "utf8" });
+  const listed = tv.stdout.trim().split("\n").map((l) => { const f = l.trim().split(/\s+/); return `${f[f.length - 1].replace(/\/$/, "")} ${f[2]}`; });
+  const x = spawnSync("tar", ["-xOf", join(priv, "p.tar"), "MANIFEST.json"]);
+  manifest1 = JSON.parse(String(x.stdout));
+  ok(tv.status === 0 && JSON.stringify(listed.slice(1)) === JSON.stringify(manifest1.files.map((f) => `${f.path} ${f.size}`)) && listed[0].startsWith("MANIFEST.json "), "GNU tar lists the decrypted plaintext exactly as its manifest (MANIFEST.json first)");
+  ok(manifest1.files.some((f) => f.path === "data/objects/TestObject/" + "a".repeat(64) + ".sqlite") && manifest1.files.some((f) => f.path.startsWith("bucket/")) && !manifest1.files.some((f) => /lock|control\.sock|-shm$/.test(f.path)), "it has the object and the bucket, and no lock, socket or -shm");
+  rmSync(priv, { recursive: true });
+}
+{
+  // (RUNBOOK's raw-data recovery, without this program: its exact key-filtering command makes a plain age identity
+  // file; age itself is played here by the same library, and GNU tar extracts what it decrypts)
+  const raw = join(root, "raw");
+  mkdirSync(raw, { mode: 0o700 });
+  const f = spawnSync("sh", ["-c", `umask 077; grep -v '^sagebrush-backup-mac:' ${JSON.stringify(keyFile)} > identity.txt`], { cwd: raw, encoding: "utf8" });
+  const idText = readFileSync(join(raw, "identity.txt"), "utf8");
+  ok(f.status === 0 && !/sagebrush-backup-mac/.test(idText) && /^AGE-SECRET-KEY-1/m.test(idText) && (lstatSync(join(raw, "identity.txt")).mode & 0o777) === 0o600, "RUNBOOK's grep makes a plain age identity file (0600), without the MAC key line");
+  const identity = idText.split("\n").find((l) => l.startsWith("AGE-SECRET-KEY-1"))!;
+  const plain = new Uint8Array(await new Response(await decrypt(identity, new Response(arch1).body!)).arrayBuffer());
+  mkdirSync(join(raw, "site"), { mode: 0o700 });
+  const x = spawnSync("tar", ["-x", "-C", join(raw, "site")], { input: plain });
+  ok(x.status === 0 && manifest1.files.filter((r) => r.type === "file").every((r) => sha(readFileSync(join(raw, "site", r.path))) === r.sha256), "…which decrypts the archive, and tar extracts every file as its manifest lists");
+  rmSync(raw, { recursive: true });
+}
+
+{
+  // (a file that changes between the two passes: the backup fails, and the store gets no record)
+  const { runBackup } = await import("../backup/backup.ts");
+  const { openStore } = await import("../backup/store.ts");
+  const inner = openStore(join(root, "changed-bk"), {});
+  const store = { ...inner, where: inner.where, drill: false, putArchive: async (id: string, stream: ReadableStream<Uint8Array>, size: number) => {
+    const f = join(site, "bucket", "index.sqlite");
+    const b = readFileSync(f);
+    b[b.length - 1] ^= 1;
+    writeFileSync(f, b);
+    try { return await inner.putArchive(id, stream, size); } finally { b[b.length - 1] ^= 1; writeFileSync(f, b); }
+  }, putRecord: inner.putRecord.bind(inner) };
+  let msg = "";
+  try { await runBackup(site, { recipient: cfg0.backup_recipient, macKey: key.mac, store, source: { assets_n: null, cloud: null, core: null } }); } catch (e) { msg = (e as Error).message; }
+  ok(/changed during the backup/.test(msg) && !readdirSync(join(root, "changed-bk")).some((d) => existsSync(join(root, "changed-bk", d, "COMPLETE.json"))), `a file changed between the passes fails the backup, and no record is written (${msg.slice(0, 80)})`);
+}
+
+// ---- restore
+const into = join(root, "restored");
+{
+  const wrong = await newKey();
+  const wf = join(root, "wrong.key");
+  const { keyFileText } = await import("../backup/archive.ts");
+  writeFileSync(wf, keyFileText(wrong), { mode: 0o600 });
+  const x = run(["restore", "--from", bk, "--latest", "--into", into, "--key", wf]);
+  ok(x.status !== 0 && /isn't authenticated by this key/.test(x.stderr) && !existsSync(into), "another site's key is refused (the record's MAC), nothing written");
+  chmodSync(keyFile, 0o644);
+  ok(run(["restore", "--from", bk, "--latest", "--into", into, "--key", keyFile]).status !== 0, "a key file open to others is refused");
+  chmodSync(keyFile, 0o600);
+  mkdirSync(join(root, "full"), { mode: 0o700 });
+  writeFileSync(join(root, "full", "x"), "x");
+  ok(/isn't empty/.test(run(["restore", "--from", bk, "--latest", "--into", join(root, "full"), "--key", keyFile]).stderr), "a non-empty target is refused");
+  ok(run(["restore", "--from", bk, "--into", into, "--key", keyFile]).status !== 0, "restore needs --id or --latest");
+  // (the key is read to its 4 KiB limit and no further: a huge stdin or key file is refused, nothing written)
+  const t0 = performance.now();
+  const huge = run(["restore", "--from", bk, "--latest", "--into", into, "--key", "-"], {}, "x".repeat(10 * 2 ** 20));
+  ok(huge.status !== 0 && /the key on stdin is larger than 4096 bytes/.test(huge.stderr) && !existsSync(into), `a 10 MiB key on stdin is refused at 4 KiB, nothing written (${Math.round(performance.now() - t0)} ms)`);
+  const bigKey = join(root, "big.key");
+  writeFileSync(bigKey, readFileSync(keyFile, "utf8") + "#".repeat(4096), { mode: 0o600 });
+  ok(/larger than 4096 bytes/.test(run(["restore", "--from", bk, "--latest", "--into", into, "--key", bigKey]).stderr) && !existsSync(into), "a key file over 4 KiB is refused");
+}
+mkdirSync(into, { mode: 0o700 });
+const rs = run(["restore", "--from", bk, "--id", id1, "--into", into, "--key", "-"], {}, readFileSync(keyFile, "utf8"));
+ok(rs.status === 0 && /Every session and pending sign-in was ended \(2\)/.test(rs.stdout) && /everyone, 2 account\(s\), signs in again/.test(rs.stdout), `restore from the key on stdin, into an empty directory: ends the two sessions, says everyone signs in again${rs.status ? ": " + rs.stderr : ""}`);
+ok(!readdirSync(root).some((n) => n.includes("RESTORE-INCOMPLETE") || n.startsWith(".restored.restore-")) && !existsSync(join(into, "RESTORE-INCOMPLETE")), "no marker or staging is left");
+{
+  let same = 0, diff: string[] = [];
+  for (const f of manifest1.files) {
+    if (f.type !== "file") continue;
+    const got = sha(readFileSync(join(into, f.path)));
+    if (got === f.sha256) same++;
+    else diff.push(f.path);
+  }
+  ok(JSON.stringify(diff) === JSON.stringify(["config.json", "data/share.sqlite"]), `every file comes back byte for byte but the two restore changes (${same} the same; differ: ${diff.join(", ")})`);
+  const c = JSON.parse(readFileSync(join(into, "config.json"), "utf8"));
+  ok(["session_key", "control_secret", "url_key"].every((k) => c[k] !== cfg0[k] && c[k].length >= 40) && c.public_url === cfg0.public_url && c.backup_recipient === cfg0.backup_recipient, "the three keys are new; everything else in the config is the same");
+  const o = new Database(join(into, "data", "objects", "TestObject", "a".repeat(64) + ".sqlite"), { readonly: true });
+  ok((o.query("SELECT COUNT(*) AS n FROM t").get() as { n: number }).n === 3, "the object's rows, WAL frames included, are all there");
+  o.close();
+  const db = new Database(join(into, "data", "share.sqlite"), { readonly: true });
+  const old = new Database(join(site, "data", "share.sqlite"), { readonly: true });
+  ok((db.query("SELECT COUNT(*) AS n FROM sessions").get() as { n: number }).n === 0 && (db.query("SELECT COUNT(*) AS n FROM selfhost_pending").get() as { n: number }).n === 0, "no session and no pending session is restored");
+  const gen = (d: Database) => d.query("SELECT a.account_id, a.generation, x.credential_generation FROM accounts a JOIN selfhost_accounts x USING (account_id) ORDER BY a.account_id").all() as { generation: number; credential_generation: number }[];
+  ok(gen(db).length === 2 && gen(db).every((g, i) => g.generation === gen(old)[i].generation + 1 && g.credential_generation === gen(old)[i].credential_generation + 1), "every account's generation and credential generation are one ahead");
+  db.close();
+  old.close();
+}
+const ck = run(["check", "--data", into, "--share", share]);
+ok(ck.status === 0 && new RegExp(`restored from backup ${id1}`).test(ck.stdout), "check passes on the restored site and says what it was restored from");
+s = await serve(into);
+ok(/Serving/.test(s.log()), "the restored site serves");
+ok((await me(adminCookie)).status === 401, "the admin's old session cookie is refused");
+ok((await post("/auth/change-password", { password: PW + "x", confirm: PW + "x" }, pendU)).headers.get("location") === "/auth/login", "the user's old pending session is refused");
+r = await post("/auth/login", { email: "admin@example.org", password: PW });
+const newAdmin = cookieOf(r, "__Host-sb_session");
+ok(newAdmin && (await me(newAdmin)).status === 200, "the admin signs in again with their password");
+r = await post("/auth/login", { email: "user@example.org", password: otpU });
+ok(r.headers.get("location") === "/auth/change-password" && cookieOf(r, "__Host-sb_pending"), "the user signs in again with their one-time password, to the forced change");
+await s.stop();
+
+// ---- tampering: each refused, the target never made, nothing left behind
+const tamperRoot = join(root, "tamper");
+let tn = 0;
+async function refusedRestore(what: string, mutate: (store: string) => void | Promise<void>, want: RegExp) {
+  const store = join(tamperRoot, `s${++tn}`);
+  mkdirSync(store, { recursive: true });
+  cpSync(join(bk, id1), join(store, id1), { recursive: true });
+  await mutate(store);
+  const t = join(tamperRoot, `into${tn}`);
+  const x = run(["restore", "--from", store, "--id", id1, "--into", t, "--key", keyFile]);
+  const left = readdirSync(tamperRoot).filter((n) => n.startsWith(`into${tn}.`) || n.startsWith(`.into${tn}.`));
+  ok(x.status !== 0 && want.test(x.stderr) && !existsSync(t) && left.length === 0, `refused: ${what}${x.status === 0 ? " (restored!)" : want.test(x.stderr) ? "" : ` (for another reason: ${x.stderr.trim().slice(0, 160)})`}${existsSync(t) ? " (target made)" : ""}${left.length ? ` (left: ${left.join(", ")})` : ""}`);
+}
+const A = (store: string) => join(store, id1, "backup.tar.age");
+const R = (store: string) => join(store, id1, "COMPLETE.json");
+const flip = (f: string, at: number) => { const b = readFileSync(f); b[at < 0 ? b.length + at : at] ^= 1; writeFileSync(f, b); };
+const editRec = (f: (r: BackupRecord) => void) => (store: string) => { const x = JSON.parse(readFileSync(R(store), "utf8")); f(x); writeFileSync(R(store), JSON.stringify(x)); };
+await refusedRestore("a byte flipped in the age header", (st) => flip(A(st), 40), /isn't the one its record authenticates/);
+await refusedRestore("a byte flipped in the payload", (st) => flip(A(st), Math.floor(arch1.length / 2)), /isn't the one its record authenticates/);
+await refusedRestore("a byte flipped in the last chunk", (st) => flip(A(st), -5), /isn't the one its record authenticates/);
+for (const at of [0, 100, Math.floor(arch1.length / 2), arch1.length - 1]) await refusedRestore(`the archive truncated at ${at}`, (st) => truncateSync(A(st), at), /isn't the one its record authenticates/);
+await refusedRestore("no archive", (st) => unlinkSync(A(st)), /archive is missing/);
+await refusedRestore("no record", (st) => unlinkSync(R(st)), /no COMPLETE\.json/);
+await refusedRestore("the record's created time changed (relabelled)", editRec((x) => (x.created = new Date().toISOString())), /isn't authenticated/);
+await refusedRestore("the record's bytes changed", editRec((x) => x.bytes++), /isn't authenticated/);
+await refusedRestore("the record's sha256 changed", editRec((x) => (x.sha256 = "0".repeat(64))), /isn't authenticated/);
+await refusedRestore("the record's source changed", editRec((x) => (x.source.assets_n = 99)), /isn't authenticated/);
+await refusedRestore("the record's drill flag changed", editRec((x) => (x.drill = true)), /isn't authenticated/);
+await refusedRestore("the record's MAC changed", editRec((x) => (x.mac = x.mac.slice(0, -2) + (x.mac.endsWith("AA") ? "AB" : "AA"))), /isn't authenticated/);
+// (the MAC's last character carries 4 bits and 2 unused ones: setting an unused bit spells the same bytes another way,
+// which must be refused too, or the record's text can change and still pass)
+const B64U = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
+await refusedRestore("the record's MAC spelled another way (the same bytes)", editRec((x) => (x.mac = x.mac.slice(0, -1) + B64U[B64U.indexOf(x.mac.slice(-1)) + 1])), /isn't authenticated/);
+await refusedRestore("an extra field in the record", editRec((x) => ((x as unknown as Record<string, unknown>).extra = 1)), /unexpected fields/);
+// (a swapped archive: another genuine backup's ciphertext under this id's record)
+const b2 = run(["backup", "--data", site, "--to", bk]);
+const id2 = b2.stdout.match(/ as ([0-9TZ-]+[0-9a-f]{8})\./)?.[1] ?? "";
+ok(b2.status === 0 && id2 && id2 !== id1, `a second backup has its own id${b2.status ? ": " + b2.stderr.trim().split("\n").filter((l) => /error|Error/.test(l)).join(" / ").slice(0, 400) : ""}`);
+await refusedRestore("another backup's archive under this record", (st) => cpSync(join(bk, id2, "backup.tar.age"), A(st)), /isn't the one its record authenticates/);
+await refusedRestore("another backup's record under this id", (st) => cpSync(join(bk, id2, "COMPLETE.json"), R(st)), /is another backup's/);
+
+/** An archive made here, as an attacker would (with or without the MAC key), from entries and a manifest */
+async function forge(entries: { e: TarEntry; body?: Uint8Array; raw?: Uint8Array }[], m: (mf: BackupManifest) => void, macKey: Uint8Array, recordOf?: BackupManifest) {
+  const mf: BackupManifest = JSON.parse(JSON.stringify(manifest1));
+  m(mf);
+  const mb = new TextEncoder().encode(JSON.stringify(mf));
+  const parts: Uint8Array[] = [header({ path: "MANIFEST.json", type: "file", mode: 0o600, size: mb.length }), mb, padding(mb.length)];
+  for (const x of entries) {
+    parts.push(x.raw ?? header(x.e));
+    if (x.body) parts.push(x.body, padding(x.body.length));
+  }
+  parts.push(END);
+  const plain = Buffer.concat(parts);
+  const { stream } = await encrypt(cfg0.backup_recipient, new Response(plain).body!, plain.length);
+  const ct = new Uint8Array(await new Response(stream).arrayBuffer());
+  const rf = recordOf ?? mf;
+  const rec = sealRecord({ v: 1, id: rf.id, created: rf.created, source: rf.source, bytes: ct.length, sha256: sha(ct), drill: false }, macKey);
+  return { ct, rec };
+}
+// (backup 1's entries exactly as it holds them, from its plaintext: a forgery starts from these)
+const plain1 = new Map<string, Uint8Array>();
+{
+  const { TarReader } = await import("../backup/tar.ts");
+  const t = new TarReader(await decrypt(key.identity, new Response(arch1).body!));
+  for (let e; (e = await t.next()); ) if (e.type === "file") { const ps: Uint8Array[] = []; await t.body((c) => void ps.push(c.slice())); plain1.set(e.path, Buffer.concat(ps)); }
+}
+const entries1 = () => manifest1.files.map((f) => ({ e: { path: f.path, type: f.type, mode: f.mode, size: f.size } as TarEntry, body: f.type === "file" ? plain1.get(f.path)! : undefined }));
+async function forged(what: string, entries: { e: TarEntry; body?: Uint8Array; raw?: Uint8Array }[], m: (mf: BackupManifest) => void, want: RegExp, macKey = key.mac, recordOf?: BackupManifest) {
+  const { ct, rec } = await forge(entries, m, macKey, recordOf);
+  await refusedRestore(what, (st) => { writeFileSync(A(st), ct); writeFileSync(R(st), JSON.stringify(rec)); }, want);
+}
+{
+  // (the control: a forgery with nothing wrong but who made it restores, with the MAC key; so each refusal below is its one change)
+  const { ct, rec } = await forge(entries1(), () => {}, key.mac);
+  const st = join(tamperRoot, "control");
+  mkdirSync(join(st, id1), { recursive: true });
+  writeFileSync(join(st, id1, "backup.tar.age"), ct);
+  writeFileSync(join(st, id1, "COMPLETE.json"), JSON.stringify(rec));
+  ok(run(["restore", "--from", st, "--id", id1, "--into", join(tamperRoot, "control-into"), "--key", keyFile]).status === 0, "(control: a well-made archive with the MAC key restores)");
+}
+// (with the MAC key, a record that authenticates damaged ciphertext: age alone refuses it)
+const resealed = (ct: Uint8Array) => sealRecord({ v: 1, id: rec1.id, created: rec1.created, source: rec1.source, bytes: ct.length, sha256: sha(ct), drill: false }, key.mac);
+for (const [what, ct] of [["a payload byte flipped", (() => { const b = Buffer.from(arch1); b[Math.floor(b.length / 2)] ^= 1; return b; })()], ["the age stream cut at a chunk", arch1.subarray(0, arch1.length - 1000)], ["the age stream cut by one byte", arch1.subarray(0, arch1.length - 1)]] as const)
+  await refusedRestore(`${what}, under a record that authenticates it (age alone refuses)`, (st) => { writeFileSync(A(st), ct); writeFileSync(R(st), JSON.stringify(resealed(new Uint8Array(ct)))); }, /doesn't decrypt/);
+const attacker = await newKey();
+await forged("a forged archive to the right recipient, without the MAC key (an attacker's admin)", entries1(), () => {}, /isn't authenticated/, attacker.mac);
+const fileRows = () => manifest1.files.map((f, i) => [f, i] as const).filter(([f]) => f.type === "file" && f.size > 0);
+const [bf, bi] = fileRows().at(-1)!;
+await forged("an entry's bytes not its manifest sha256", entries1().map((x, i) => (i === bi ? { ...x, body: x.body!.map((v, j) => (j === 0 ? v ^ 1 : v)) } : x)), () => {}, /isn't the bytes its manifest lists/);
+await forged("an entry's length not its manifest's", entries1().map((x, i) => (i === bi ? { e: { ...x.e, size: x.e.size + 1 }, body: Buffer.concat([x.body!, new Uint8Array([0])]) } : x)), () => {}, new RegExp(`entry ${bf.path.replace(/[.]/g, "\\.")} isn't the manifest's`));
+await forged("an extra entry", [...entries1(), { e: { path: "data/extra", type: "file", mode: 0o600, size: 1 }, body: new Uint8Array([1]) }], () => {}, /entries its manifest doesn't list/);
+await forged("a missing entry", entries1().slice(0, -1), () => {}, /isn't the manifest's/);
+await forged("entries out of the manifest's order", (() => { const e = entries1(); const n = e.length; [e[n - 1], e[n - 2]] = [e[n - 2], e[n - 1]]; return e; })(), () => {}, /isn't the manifest's/);
+await forged("an entry under another name, with the manifest's bytes for this row", entries1().map((x, i) => (i === bi ? { ...x, e: { ...x.e, path: bf.path + "x" } } : x)), () => {}, /isn't the manifest's/);
+await forged("a record of another id than its path's", entries1(), (mf) => (mf.id = id2), /is another backup's/);
+await forged("a manifest whose id isn't its (right) record's", entries1(), (mf) => (mf.id = id2), /manifest's id, time or source/, key.mac, manifest1);
+await forged("a manifest whose time isn't its record's", entries1(), (mf) => (mf.created = new Date(0).toISOString()), /manifest's id, time or source/, key.mac, manifest1);
+await forged("a manifest whose source isn't its record's", entries1(), (mf) => (mf.source = { ...mf.source, assets_n: 7 }), /manifest's id, time or source/, key.mac, manifest1);
+await forged("a manifest naming something a backup never has", [...entries1(), { e: { path: "data/x", type: "file", mode: 0o600, size: 0 }, body: new Uint8Array(0) }], (mf) => mf.files.push({ path: "../escape", type: "file", mode: 0o600, size: 0, sha256: sha("") }), /component|never has/);
+await forged("a manifest listing a file before its directory", entries1(), (mf) => mf.files.splice(1, 0, { path: "state/zz/x", type: "file", mode: 0o600, size: 0, sha256: sha("") }), /before its directory/);
+await forged("a manifest naming a restore marker", entries1(), (mf) => mf.files.push({ path: "data/RESTORE-INCOMPLETE", type: "file", mode: 0o600, size: 0, sha256: sha("") }), /restore marker/);
+{
+  // (a database whose bytes are what its manifest lists, but corrupt: only quick_check finds it, before promotion)
+  const objPath = "data/objects/TestObject/" + "a".repeat(64) + ".sqlite";
+  const i = manifest1.files.findIndex((f) => f.path === objPath);
+  const bad = Buffer.from(plain1.get(objPath)!);
+  bad.fill(0x55, 4096, 8192);
+  const e = entries1();
+  e[i] = { ...e[i], body: bad };
+  await forged("a corrupt database that SQLite can't read (its manifest's bytes)", e, (mf) => (mf.files[i].sha256 = sha(bad)), /quick_check/);
+  // (and one it reads, but whose quick_check reports a problem: the header's freelist count one off)
+  const off = Buffer.from(plain1.get(objPath)!);
+  off.writeUInt32BE(off.readUInt32BE(36) + 1, 36);
+  const e2 = entries1();
+  e2[i] = { ...e2[i], body: off };
+  await forged("a database whose quick_check reports a problem (its manifest's bytes)", e2, (mf) => (mf.files[i].sha256 = sha(off)), /fails quick_check: .*Freelist/);
+}
+{
+  // (forbidden tar entries, with a manifest that lists them as the reader would have to accept them: the reader alone refuses)
+  const sym = header({ path: "data/evil", type: "file", mode: 0o600, size: 0 });
+  sym[156] = 0x32;
+  sym.set(new TextEncoder().encode("/etc/passwd"), 157);
+  sym.fill(0x20, 148, 156);
+  let s2 = 0;
+  for (const x of sym) s2 += x;
+  sym.set(new TextEncoder().encode(s2.toString(8).padStart(6, "0")), 148);
+  sym[154] = 0;
+  sym[155] = 0x20;
+  await forged("a symlink entry", [...entries1(), { e: { path: "data/evil", type: "file", mode: 0o600, size: 0 }, raw: sym }], (mf) => mf.files.push({ path: "data/evil", type: "file", mode: 0o600, size: 0, sha256: sha("") }), /entry type/);
+}
+
+// ---- the record's ceiling (it is read before it is authenticated): exactly 64 KiB is read, one byte more never
+{
+  const { RECORD_MAX } = await import("../backup/archive.ts");
+  const padded = (extra: number) => (st: string) => { const t = readFileSync(R(st), "utf8").trimEnd(); writeFileSync(R(st), t + " ".repeat(RECORD_MAX - Buffer.byteLength(t) + extra)); };
+  const st = join(tamperRoot, "rec-max");
+  mkdirSync(st, { recursive: true });
+  cpSync(join(bk, id1), join(st, id1), { recursive: true });
+  padded(0)(st);
+  ok(lstatSync(R(st)).size === RECORD_MAX && run(["restore", "--from", st, "--id", id1, "--into", join(tamperRoot, "rec-max-into"), "--key", keyFile]).status === 0, `a record of exactly ${RECORD_MAX} bytes (padded) is read, and restores`);
+  await refusedRestore(`a record of ${RECORD_MAX + 1} bytes (one over)`, padded(1), /larger than 65536 bytes: refused unread/);
+  await refusedRestore("a 50 MiB record", (st2) => writeFileSync(R(st2), "{" + " ".repeat(50 * 2 ** 20)), /larger than 65536 bytes: refused unread/);
+  // (the bound is the read itself, not a declared length: a record stream with no length, 4 MiB long, is cut at the
+  // ceiling and cancelled)
+  const { readBounded } = await import("../backup/archive.ts");
+  let pulled = 0, cancelled = false;
+  const endless = new ReadableStream<Uint8Array>({ pull(c) { if (pulled >= 4 * 2 ** 20) return c.close(); pulled += 4096; c.enqueue(new Uint8Array(4096).fill(32)); }, cancel() { cancelled = true; } });
+  let m = "";
+  try { await Promise.race([readBounded(endless, RECORD_MAX, "COMPLETE.json"), Bun.sleep(5000).then(() => { throw new Error("still reading after 5 s"); })]); } catch (e) { m = (e as Error).message; }
+  ok(/larger than 65536/.test(m) && cancelled && pulled <= RECORD_MAX + 3 * 4096, `a 4 MiB record stream with no declared length is cut at the ceiling and cancelled (${pulled} bytes pulled)`);
+}
+
+// ---- many files: a site with 3,000 more restores (the manifest has no cap of its own: it is inside the
+// authenticated archive)
+{
+  const many = join(root, "many");
+  cpSync(site, many, { recursive: true });
+  chmodSync(many, 0o700);
+  cpSync(keyFile, `${many}.backup-key`);
+  mkdirSync(join(many, "data", "many"), { mode: 0o700 });
+  for (let i = 0; i < 3000; i++) writeFileSync(join(many, "data", "many", `f${i}`), `file ${i}`);
+  const mb = run(["backup", "--data", many, "--to", join(root, "many-bk")]);
+  const mid = mb.stdout.match(/ as ([0-9TZ-]+[0-9a-f]{8})\./)?.[1] ?? "";
+  const mr = run(["restore", "--from", join(root, "many-bk"), "--id", mid, "--into", join(root, "many-into"), "--key", keyFile]);
+  ok(mb.status === 0 && mr.status === 0 && readdirSync(join(root, "many-into", "data", "many")).length === 3000 && readFileSync(join(root, "many-into", "data", "many", "f2999"), "utf8") === "file 2999", `a site with 3,000 more files backs up and restores (${/: (\d+) files/.exec(mr.stdout)?.[1] ?? "?"} files)${mb.status || mr.status ? ": " + (mb.stderr + mr.stderr).trim().slice(0, 200) : ""}`);
+}
+
+console.log(`tamper cases: ${tn}`);
+
+// ---- crash points: after each restore step, the instruction printed is followed, to a passing check and a serving site
+const crashRoot = join(root, "crash");
+mkdirSync(crashRoot);
+for (const step of ["1", "2a", "2", "3", "4", "5a"]) {
+  const t = join(crashRoot, `t${step}`);
+  const restoreArgs = ["restore", "--from", bk, "--id", id1, "--into", t, "--key", keyFile];
+  const x = run(restoreArgs, { SAGEBRUSH_TEST: "1", SAGEBRUSH_TEST_RESTORE_EXIT_AT: step });
+  ok(x.status === 86, `a crash after step ${step} (exit ${x.status})`);
+  const sv = run(["serve", "--data", t, "--share", share]);
+  ok(sv.status !== 0 && /was interrupted/.test(sv.stderr), `…serve refuses${sv.status === 0 ? " (it served!)" : ""}`);
+  const cx = run(["check", "--data", t]);
+  ok(cx.status !== 0 && /FAIL a restore into/.test(cx.stdout), "…check fails, naming it");
+  const again = run(restoreArgs);
+  ok(again.status !== 0 && /was interrupted/.test(again.stderr), "…restore again refuses, with the same instruction");
+  const promoted = step === "4" || step === "5a";
+  ok(promoted ? /after the restored site was put in place/.test(sv.stderr) && /Then check it/.test(sv.stderr) : /before the restored site was put in place/.test(sv.stderr) && /Then run the same restore command again/.test(sv.stderr), `…and says the site ${promoted ? "is complete (check it)" : "was never made (restore again)"}`);
+  // (the commands it printed, run exactly as printed)
+  const cmds = sv.stderr.split("\n").filter((l) => l.startsWith("  rm ")).map((l) => l.trim());
+  const sh = spawnSync("sh", ["-c", cmds.join("\n")], { encoding: "utf8" });
+  ok(cmds.length >= 1 && sh.status === 0, `…its ${cmds.length} command(s) run (${sh.status}${sh.stderr ? ": " + sh.stderr.trim() : ""})`);
+  if (!promoted) {
+    const re = run(restoreArgs);
+    ok(re.status === 0, `…then the same restore again succeeds${re.status ? ": " + re.stderr.trim().slice(0, 200) : ""}`);
+  }
+  const c2 = run(["check", "--data", t]);
+  ok(c2.status === 0 && !/^FAIL/m.test(c2.stdout) && new RegExp(`restored from backup ${id1}`).test(c2.stdout), `…then check passes on it (step ${step})${c2.status ? ":\n" + c2.stdout : ""}`);
+  const db = new Database(join(t, "data", "share.sqlite"), { readonly: true });
+  const cf = JSON.parse(readFileSync(join(t, "config.json"), "utf8"));
+  ok((db.query("SELECT COUNT(*) AS n FROM sessions").get() as { n: number }).n === 0 && cf.session_key !== cfg0.session_key, `…with no session and new keys (step ${step})`);
+  db.close();
+  const sv2 = await serve(t);
+  ok(/Serving/.test(sv2.log()) && (await me(adminCookie)).status === 401, `…and it serves, the old cookie refused (step ${step})`);
+  await sv2.stop();
+  ok(restoreLeftovers(t).length === 0, `…with nothing left of the crash (step ${step})`);
+}
+{
+  const t = join(crashRoot, "no-test-flag");
+  const x = run(["restore", "--from", bk, "--id", id1, "--into", t, "--key", keyFile], { SAGEBRUSH_TEST_RESTORE_EXIT_AT: "1" });
+  ok(x.status === 0 && !existsSync(join(t, "RESTORE-INCOMPLETE")), "without SAGEBRUSH_TEST=1 the crash hook does nothing");
+}
+
+// ---- S3: SeaweedFS on loopback, labelled a drill
+{
+  const { startTestS3 } = await import("./s3-server.ts");
+  const s3 = await startTestS3(root, "backups");
+  const env = { SAGEBRUSH_S3_ACCESS_KEY_ID: s3.config.accessKeyId, SAGEBRUSH_S3_SECRET_ACCESS_KEY: s3.config.secretAccessKey };
+  try {
+    const dest = "s3://backups/site-a";
+    ok(/must be https/.test(run(["backup", "--data", site, "--to", dest, "--s3-endpoint", s3.config.endpoint], env).stderr), "an http endpoint is refused without --loopback-drill");
+    ok(/must be https/.test(run(["backup", "--data", site, "--to", dest, "--s3-endpoint", s3.config.endpoint.replace("127.0.0.1", "s3.invalid"), "--loopback-drill"], env).stderr), "…and with it, to a host that isn't this machine");
+    ok(/SAGEBRUSH_S3_ACCESS_KEY_ID/.test(run(["backup", "--data", site, "--to", dest, "--s3-endpoint", s3.config.endpoint, "--loopback-drill"]).stderr), "credentials come from the environment only");
+    // (more than one part: a 20 MiB file)
+    const { PortableDiskBucket } = await import("../r2-disk.ts");
+    await new PortableDiskBucket(join(site, "bucket")).put("users/x/big.bin", new Uint8Array(randomBytes(20 * 2 ** 20)));
+    const b3 = run(["backup", "--data", site, "--to", dest, "--s3-endpoint", s3.config.endpoint, "--loopback-drill"], env);
+    const id3 = b3.stdout.match(/ as ([0-9TZ-]+[0-9a-f]{8})\./)?.[1] ?? "";
+    ok(b3.status === 0 && /^DRILL/.test(b3.stdout) && id3, `a backup to S3 over loopback, labelled DRILL${b3.status ? ": " + b3.stderr : ""}`);
+    // (a failed upload: the stream errors after two parts; the upload is aborted, no record, never the latest)
+    const { openStore, PART } = await import("../backup/store.ts");
+    const st = openStore(dest, { endpoint: s3.config.endpoint, loopbackDrill: true }, env);
+    let sent = 0;
+    const failing = new ReadableStream<Uint8Array>({ pull(c) { if (sent >= 2 * PART + 5) return c.error(new Error("disk went away")); sent += 2 ** 20; c.enqueue(new Uint8Array(2 ** 20)); } });
+    const badId = "29991231T235959Z-deadbeef";
+    let threw = false;
+    try { await st.putArchive(badId, failing, 3 * PART); } catch { threw = true; }
+    const { PortableS3Bucket } = await import("../r2-s3.ts");
+    const raw = new PortableS3Bucket({ ...s3.config, bucket: "backups" });
+    const listed = (await raw.list({ prefix: `site-a/${badId}` })).objects.map((o) => o.key);
+    ok(threw && listed.length === 0, `a failed upload throws and leaves no object (${listed.join(", ")})`);
+    ok((await st.latest()) === id3, "--latest is the finished backup, never an unfinished one");
+    const t = join(root, "from-s3");
+    const rr = run(["restore", "--from", dest, "--latest", "--into", t, "--key", keyFile, "--s3-endpoint", s3.config.endpoint, "--loopback-drill"], env);
+    ok(rr.status === 0 && /^DRILL backup/.test(rr.stdout) && sha(readFileSync(join(t, "bucket", readdirSync(join(t, "bucket")).find((n) => n === "index.sqlite")!))).length === 64, `restore from S3 (--latest), labelled a drill${rr.status ? ": " + rr.stderr : ""}`);
+    const rec3 = JSON.parse(await (await raw.get(`site-a/${id3}/COMPLETE.json`) as unknown as { text(): Promise<string> }).text()) as BackupRecord;
+    {
+      // (an oversized COMPLETE.json in the bucket: refused before anything is written)
+      const big = "29990101T000000Z-0badc0de";
+      await raw.put(`site-a/${big}/COMPLETE.json`, "{" + " ".repeat(2 * 2 ** 20));
+      const t2 = join(root, "from-s3-big");
+      const x2 = run(["restore", "--from", dest, "--id", big, "--into", t2, "--key", keyFile, "--s3-endpoint", s3.config.endpoint, "--loopback-drill"], env);
+      ok(x2.status !== 0 && /larger than 65536 bytes: refused unread/.test(x2.stderr) && !existsSync(t2) && restoreLeftovers(t2).length === 0, `an oversized COMPLETE.json in S3 is refused, the target untouched and nothing left${x2.status === 0 ? " (restored!)" : ""}`);
+      const x3 = run(["restore", "--from", dest, "--latest", "--into", t2, "--key", keyFile, "--s3-endpoint", s3.config.endpoint, "--loopback-drill"], env);
+      ok(x3.status !== 0 && /larger than 65536/.test(x3.stderr) && !existsSync(t2), "…also when it is the lexically latest id (--latest takes it, and refuses it)");
+      // (a store that declares a small record but sends a large one: the bounded read refuses it, not the length)
+      const liar = openStore(dest, { endpoint: s3.config.endpoint, loopbackDrill: true }, env);
+      (liar as unknown as { s3: { get: () => Promise<unknown> } }).s3.get = async () => ({ size: 10, body: new Response(new Uint8Array(2 ** 20).fill(32)).body });
+      let lm = "";
+      try { await liar.getRecord(id3); } catch (e) { lm = (e as Error).message; }
+      ok(/larger than 65536 bytes: refused unread/.test(lm), `an S3 record declared 10 bytes but sent as 1 MiB is cut at the ceiling (${lm.slice(0, 60)})`);
+    }
+    ok(rec3.drill === true && rec3.bytes > PART, `the record says drill, and the archive took more than one part (${rec3.bytes} bytes, parts of ${PART})`);
+  } finally {
+    await s3.stop();
+  }
+}
+
+console.log(`${count - failures}/${count} checks passed`);
+process.exit(failures ? 1 : 0);

@@ -1,0 +1,12 @@
+{
+ "src/rename.ts :: scan :: \"DeprecationWarning\", \"EncodingWarning\", \"FutureWarning\", \"ImportWarning\", \"PendingDeprecationWarning\", \"ResourceWarning\", #0": {
+  "class": "none",
+  "owner": "rename refactor",
+  "reason": "the builtin names the rename scan won't rename (a list of names); refuses nothing"
+ },
+ "src/rename.ts :: scan :: \"ModuleNotFoundError\", \"NameError\", \"NotADirectoryError\", \"NotImplementedError\", \"OSError\", \"OverflowError\", \"PermissionError\", #0": {
+  "class": "none",
+  "owner": "rename refactor",
+  "reason": "the builtin names the rename scan won't rename (a list of names); refuses nothing"
+ }
+}

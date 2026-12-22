@@ -50,6 +50,18 @@
    "decision": "internal",
    "why": "computes on R values and invokes only Rill callables in the session"
   },
+  "builtin:suppressWarnings": {
+   "decision": "internal",
+   "why": "evaluates the expression in Rill with session warnings suppressed"
+  },
+  "builtin:warning": {
+   "decision": "internal",
+   "why": "queues text in the session's pending warnings"
+  },
+  "builtin:warnings": {
+   "decision": "internal",
+   "why": "reads the session's last reported warnings as an R list"
+  },
   "builtin:vapply": {
    "decision": "internal",
    "why": "computes on R values and invokes only Rill callables in the session"
@@ -191,6 +203,10 @@
    "why": "computes on R values only: no host effect"
   },
   "builtin:dim": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "builtin:dimnames": {
    "decision": "internal",
    "why": "computes on R values only: no host effect"
   },
@@ -348,7 +364,7 @@
   },
   "builtin:options": {
    "decision": "internal",
-   "why": "sets the session's own print options (digits, scipen), checked as R checks them: no host effect"
+   "why": "sets the session's own print options (digits, scipen), checked as R checks them, checks stringsAsFactors and par.ask.default as R does, and stores any name R and the display don't use (a user's or a package's) in the session's option table, read by nothing: no host effect"
   },
   "builtin:order": {
    "decision": "internal",
@@ -418,6 +434,58 @@
    "decision": "gated",
    "why": "draws on the session's current page only; the page reaches the host (as an SVG through the shared display path) only when the host asked for figures (host_shows_figures: the R notebook, the Jupyter kernel); otherwise nothing is shown, written or printed"
   },
+  "builtin:par": {
+   "decision": "gated",
+   "why": "reads and sets the session's graphics device state only (its parameters and the page's layout); no file, process or network effect; a later page reaches the host only as plot()'s does"
+  },
+  "builtin:dev.off": {
+   "decision": "gated",
+   "why": "closes the session's graphics device: its current page reaches the host only as plot()'s does (when the host asked for figures); no file is written (Rscript's Rplots.pdf is not modelled)"
+  },
+  "builtin:graphics.off": {
+   "decision": "gated",
+   "why": "closes the session's graphics device, as dev.off(); no file is written"
+  },
+  "builtin:curve": {
+   "decision": "gated",
+   "why": "draws on the session's current page only; the page reaches the host (as an SVG through the shared display path) only when the host asked for figures (host_shows_figures: the R notebook, the Jupyter kernel); otherwise nothing is shown, written or printed; evaluates its expression, or calls an R function, inside the session only"
+  },
+  "builtin:text": {
+   "decision": "gated",
+   "why": "draws on the session's current page only; the page reaches the host (as an SVG through the shared display path) only when the host asked for figures (host_shows_figures: the R notebook, the Jupyter kernel); otherwise nothing is shown, written or printed"
+  },
+  "builtin:mtext": {
+   "decision": "gated",
+   "why": "draws on the session's current page only; the page reaches the host (as an SVG through the shared display path) only when the host asked for figures (host_shows_figures: the R notebook, the Jupyter kernel); otherwise nothing is shown, written or printed"
+  },
+  "builtin:title": {
+   "decision": "gated",
+   "why": "draws on the session's current page only; the page reaches the host (as an SVG through the shared display path) only when the host asked for figures (host_shows_figures: the R notebook, the Jupyter kernel); otherwise nothing is shown, written or printed"
+  },
+  "builtin:axis": {
+   "decision": "gated",
+   "why": "draws on the session's current page only; the page reaches the host (as an SVG through the shared display path) only when the host asked for figures (host_shows_figures: the R notebook, the Jupyter kernel); otherwise nothing is shown, written or printed"
+  },
+  "builtin:box": {
+   "decision": "gated",
+   "why": "draws on the session's current page only; the page reaches the host (as an SVG through the shared display path) only when the host asked for figures (host_shows_figures: the R notebook, the Jupyter kernel); otherwise nothing is shown, written or printed"
+  },
+  "builtin:segments": {
+   "decision": "gated",
+   "why": "draws on the session's current page only; the page reaches the host (as an SVG through the shared display path) only when the host asked for figures (host_shows_figures: the R notebook, the Jupyter kernel); otherwise nothing is shown, written or printed"
+  },
+  "builtin:arrows": {
+   "decision": "gated",
+   "why": "draws on the session's current page only; the page reaches the host (as an SVG through the shared display path) only when the host asked for figures (host_shows_figures: the R notebook, the Jupyter kernel); otherwise nothing is shown, written or printed"
+  },
+  "builtin:rect": {
+   "decision": "gated",
+   "why": "draws on the session's current page only; the page reaches the host (as an SVG through the shared display path) only when the host asked for figures (host_shows_figures: the R notebook, the Jupyter kernel); otherwise nothing is shown, written or printed"
+  },
+  "builtin:polygon": {
+   "decision": "gated",
+   "why": "draws on the session's current page only; the page reaches the host (as an SVG through the shared display path) only when the host asked for figures (host_shows_figures: the R notebook, the Jupyter kernel); otherwise nothing is shown, written or printed"
+  },
   "builtin:sum": {
    "decision": "internal",
    "why": "computes on R values only: no host effect"
@@ -448,7 +516,7 @@
   },
   "call:getattr": {
    "decision": "internal",
-   "why": "reads the memory guard's own r_bytes field by a constant name, never a name from R code"
+   "why": "reads the memory guard's own r_bytes field, and a package module's optional OBJECTS, FORMALS, CHECKS and METHODS tables, each by a constant name, never a name from R code"
   },
   "gate:cat(file =)": {
    "decision": "refused",
@@ -498,6 +566,10 @@
    "decision": "internal",
    "why": "exact arithmetic only (mean's exact sum)"
   },
+  "import:contextlib": {
+   "decision": "internal",
+   "why": "ExitStack holding the dplyr verbs' memory reservations; no I/O"
+  },
   "import:math": {
    "decision": "internal",
    "why": "arithmetic only"
@@ -518,9 +590,17 @@
    "decision": "refused",
    "why": "cat's file = and any argument name but sep, refused before any argument is evaluated (gate:cat(file =))"
   },
+  "preflight:warning": {
+   "decision": "refused",
+   "why": "refuses translation domains before evaluating arguments"
+  },
   "preflight:options": {
    "decision": "refused",
-   "why": "listing all options, unnamed arguments, and options outside the supported print settings are refused before any argument is evaluated"
+   "why": "listing all options, unnamed arguments, an R option (?options, or set by vanilla R) outside the supported print settings, and the Jupyter R kernel's options (jupyter.* and repr.*, except jupyter.pager_classes) are refused before any argument is evaluated; jupyter.pager_classes naming any class is refused before any option is set"
+  },
+  "preflight:plot": {
+   "decision": "internal",
+   "why": "matches plot()'s generic formals (x, y, ...) before any argument is evaluated, so R's matching errors come first; no effect"
   },
   "preflight:print": {
    "decision": "refused",
@@ -854,6 +934,18 @@
    "decision": "internal",
    "why": "computes on R values only: no host effect"
   },
+  "builtin:array": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "builtin:dim<-": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "builtin:is.array": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
   "builtin:pretty": {
    "decision": "internal",
    "why": "computes on R values only: no host effect"
@@ -954,6 +1046,10 @@
    "decision": "internal",
    "why": "attr()'s argument count (R's error) and names, checked before any argument is evaluated: no host effect"
   },
+  "preflight:[": {
+   "decision": "refused",
+   "why": "x[...] with drop = given more than once, not all as constants, refused before any argument is evaluated (a factor's [ matches drop = before forcing anything, a vector's evaluates both, and x's class is known only after x runs)"
+  },
   "builtin:attr": {
    "decision": "internal",
    "why": "computes on R values only: no host effect"
@@ -969,6 +1065,58 @@
   "builtin:read.csv": {
    "decision": "internal",
    "why": "parses only its text = string; a file, connection or URL is refused before any argument runs (design §9)"
+  },
+  "builtin:transform": {
+   "decision": "internal",
+   "why": "a data frame's named values evaluated in an environment of its columns, as with(); binds only there"
+  },
+  "builtin:message": {
+   "decision": "internal",
+   "why": "writes its arguments' text to the session's stderr stream; R values only"
+  },
+  "builtin:try": {
+   "decision": "internal",
+   "why": "evaluates an expression in the caller's frame under tryCatch() and turns an R error into a try-error value; R values only"
+  },
+  "builtin:identical": {
+   "decision": "internal",
+   "why": "compares two R values (types, elements, attributes) and answers TRUE or FALSE; R values only"
+  },
+  "builtin:stopifnot": {
+   "decision": "internal",
+   "why": "evaluates its arguments in the caller's frame and raises an R error when one is not all TRUE; R values only"
+  },
+  "builtin:colSums": {
+   "decision": "internal",
+   "why": "sums of a matrix's or data frame's columns, computed in R values only"
+  },
+  "builtin:colMeans": {
+   "decision": "internal",
+   "why": "means of a matrix's or data frame's columns, computed in R values only"
+  },
+  "builtin:rowSums": {
+   "decision": "internal",
+   "why": "sums of a matrix's or data frame's rows, computed in R values only"
+  },
+  "builtin:rowMeans": {
+   "decision": "internal",
+   "why": "means of a matrix's or data frame's rows, computed in R values only"
+  },
+  "builtin:colnames": {
+   "decision": "internal",
+   "why": "a matrix's or data frame's column names, read from the value"
+  },
+  "builtin:rownames": {
+   "decision": "internal",
+   "why": "a matrix's or data frame's row names, read from the value"
+  },
+  "builtin:colnames<-": {
+   "decision": "internal",
+   "why": "a copy of a matrix or data frame with new column names"
+  },
+  "builtin:rownames<-": {
+   "decision": "internal",
+   "why": "a copy of a matrix or data frame with new row names"
   },
   "builtin:with": {
    "decision": "internal",
@@ -1036,11 +1184,11 @@
   },
   "builtin:ls": {
    "decision": "internal",
-   "why": "lists only the names in Rill's own global environment (design §9: never host names)"
+   "why": "lists only the names in Rill's own environments (design §9: never host names)"
   },
   "builtin:exists": {
    "decision": "internal",
-   "why": "looks a name up only in Rill's own global environment, R's base names and datasets (design §9: host names are FALSE)"
+   "why": "looks a name up only in Rill's own environments, R's base names and datasets (design §9: host names are FALSE)"
   },
   "builtin:rm": {
    "decision": "internal",
@@ -1117,6 +1265,538 @@
   "import:datetime": {
    "decision": "internal",
    "why": "Gregorian calendar arithmetic on supplied day counts"
+  },
+  "builtin:data": {
+   "decision": "internal",
+   "why": "copies datasets Rill itself stores (rill-data, recorded values) into the global environment; its names are read unevaluated, never run, and any package but datasets is R's error"
+  },
+  "builtin:library": {
+   "decision": "internal",
+   "why": "attaches a package from Rill's own registry (packages.py), or gives R's error for any other name; its package argument is read unevaluated, never run, and its other arguments are forced by the evaluator only when R forces them"
+  },
+  "builtin:require": {
+   "decision": "internal",
+   "why": "library()'s attach from Rill's own registry, answering TRUE or FALSE with R's message and warning"
+  },
+  "builtin:search": {
+   "decision": "internal",
+   "why": "lists the session's attached packages: no host effect"
+  },
+  "preflight:library": {
+   "decision": "refused",
+   "why": "every argument but package, character.only, logical.return, quietly and warn.conflicts (lib.loc, pos, help and the rest) is refused before any argument is evaluated"
+  },
+  "preflight:require": {
+   "decision": "refused",
+   "why": "the same refusals as library()'s preflight, before any argument is evaluated"
+  },
+  "import:collections": {
+   "decision": "internal",
+   "why": "ChainMap, the session's search path over its tables: no host effect"
+  },
+  "builtin:suppressPackageStartupMessages": {
+   "decision": "internal",
+   "why": "evaluates its expr, read unevaluated, with what attaching a package writes dropped: no host effect"
+  },
+  "builtin:Sys.getenv": {
+   "decision": "internal",
+   "why": "reads or writes only the session's synthetic environment map (sysenv.py: a fixed allow-list); never the host process's environment"
+  },
+  "builtin:Sys.setenv": {
+   "decision": "internal",
+   "why": "reads or writes only the session's synthetic environment map (sysenv.py: a fixed allow-list); never the host process's environment"
+  },
+  "builtin:Sys.unsetenv": {
+   "decision": "internal",
+   "why": "reads or writes only the session's synthetic environment map (sysenv.py: a fixed allow-list); never the host process's environment"
+  },
+  "builtin:R.Version": {
+   "decision": "internal",
+   "why": "returns fixed session constants (sysenv.py); no host effect"
+  },
+  "builtin:interactive": {
+   "decision": "internal",
+   "why": "returns fixed session constants (sysenv.py); no host effect"
+  },
+  "builtin:commandArgs": {
+   "decision": "internal",
+   "why": "returns fixed session constants (sysenv.py); no host effect"
+  },
+  "builtin:l10n_info": {
+   "decision": "internal",
+   "why": "returns fixed session constants (sysenv.py); no host effect"
+  },
+  "builtin:Sys.getlocale": {
+   "decision": "internal",
+   "why": "returns fixed session constants (sysenv.py); no host effect"
+  },
+  "builtin:capabilities": {
+   "decision": "internal",
+   "why": "returns fixed session constants (sysenv.py); no host effect"
+  },
+  "builtin:R.home": {
+   "decision": "internal",
+   "why": "returns fixed session constants (sysenv.py); no host effect"
+  },
+  "value:R.version": {
+   "decision": "internal",
+   "why": "a fixed constant: R 4.5.3's version fields and Sagebrush's host fields; nothing read from the host"
+  },
+  "value:version": {
+   "decision": "internal",
+   "why": "a fixed constant: R 4.5.3's version fields and Sagebrush's host fields; nothing read from the host"
+  },
+  "value:R.version.string": {
+   "decision": "internal",
+   "why": "a fixed constant: R 4.5.3's version fields and Sagebrush's host fields; nothing read from the host"
+  },
+  "value:.Platform": {
+   "decision": "internal",
+   "why": "a fixed constant: R 4.5.3's version fields and Sagebrush's host fields; nothing read from the host"
+  },
+  "builtin:set.seed": {
+   "decision": "internal",
+   "why": "writes .Random.seed in Rill's own global environment only (rng.py)"
+  },
+  "builtin:runif": {
+   "decision": "internal",
+   "why": "draws from the stream in Rill's own .Random.seed; an unseeded stream is seeded through import:random only"
+  },
+  "builtin:rnorm": {
+   "decision": "internal",
+   "why": "draws from the stream in Rill's own .Random.seed; an unseeded stream is seeded through import:random only"
+  },
+  "import:_nprandom": {
+   "decision": "internal",
+   "why": "the runtime's MT19937 (numpy_random.ts): arithmetic on the generator's words only"
+  },
+  "import:random": {
+   "decision": "gated",
+   "why": "Sagebrush's random module (lib/random.py), used only for 32 bits to seed a stream with no (valid) .Random.seed: true entropy, or a reactive notebook cell's seed (src/notebook-session.ts); the bits are only ever the seed, never shown; and paths.py's tempfile()/tempdir() names (random letters in a path string, never a file made: R-80 #9)"
+  },
+  "import:cmath": {
+   "decision": "internal",
+   "why": "complex arithmetic only (sqrt of a complex number, cplx.py)"
+  },
+  "builtin:sample": {
+   "decision": "internal",
+   "why": "draws from the stream in Rill's own .Random.seed; an unseeded stream is seeded through import:random only"
+  },
+  "builtin:sample.int": {
+   "decision": "internal",
+   "why": "draws from the stream in Rill's own .Random.seed; an unseeded stream is seeded through import:random only"
+  },
+  "builtin:RNGkind": {
+   "decision": "internal",
+   "why": "reads the kinds from Rill's own .Random.seed; changing a kind is refused"
+  },
+  "builtin:new.env": {
+   "decision": "internal",
+   "why": "makes an R environment in Rill's own session: no host effect"
+  },
+  "builtin:list2env": {
+   "decision": "internal",
+   "why": "binds a list's elements in an R environment of Rill's session: no host effect"
+  },
+  "builtin:as.environment": {
+   "decision": "internal",
+   "why": "returns Rill's own environments only (the global one, base's, the empty one, or one made from a list); every other search path entry is refused, never a host module"
+  },
+  "builtin:local": {
+   "decision": "internal",
+   "why": "evaluates R code in an R environment of Rill's session: no host effect"
+  },
+  "builtin:assign": {
+   "decision": "internal",
+   "why": "binds an R variable in an environment of Rill's session only (design §9: a host's name is only an R name)"
+  },
+  "builtin:get": {
+   "decision": "internal",
+   "why": "looks a name up only in Rill's own environments, R's base names, Rill's builtins and datasets (design §9: a host's name is not found)"
+  },
+  "builtin:get0": {
+   "decision": "internal",
+   "why": "looks a name up as get() does (design §9: a host's name is not found)"
+  },
+  "builtin:mget": {
+   "decision": "internal",
+   "why": "looks names up as get() does (design §9: a host's name is not found)"
+  },
+  "builtin:delayedAssign": {
+   "decision": "internal",
+   "why": "binds an R promise in an environment of Rill's session: no host effect"
+  },
+  "builtin:is.environment": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "builtin:globalenv": {
+   "decision": "internal",
+   "why": "returns Rill's own global environment: no host effect"
+  },
+  "builtin:emptyenv": {
+   "decision": "internal",
+   "why": "returns R's empty environment, which Rill keeps no bindings in: no host effect"
+  },
+  "builtin:baseenv": {
+   "decision": "internal",
+   "why": "returns a marker for R's base environment: no host effect"
+  },
+  "builtin:environmentName": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "builtin:parent.env": {
+   "decision": "internal",
+   "why": "returns an environment of Rill's session: no host effect"
+  },
+  "builtin:topenv": {
+   "decision": "internal",
+   "why": "returns Rill's own global environment: no host effect"
+  },
+  "builtin:parent.frame": {
+   "decision": "internal",
+   "why": "returns the R environment the current R function was called from: no host effect"
+  },
+  "builtin:nargs": {
+   "decision": "internal",
+   "why": "counts the current R call's arguments: no host effect"
+  },
+  "builtin:as.list": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "builtin:eapply": {
+   "decision": "internal",
+   "why": "calls an R function on an R environment's values: no host effect"
+  },
+  "value:.GlobalEnv": {
+   "decision": "internal",
+   "why": "Rill's own global environment"
+  },
+  "builtin:help": {
+   "decision": "internal",
+   "why": "a soft refusal: writes a note to stderr and returns invisible NULL; its topic is read unevaluated, never run, and no help text, file or network is touched"
+  },
+  "builtin:?": {
+   "decision": "internal",
+   "why": "a soft refusal: writes a note to stderr and returns invisible NULL; its topic is read unevaluated, never run, and no help text, file or network is touched"
+  },
+  "builtin:example": {
+   "decision": "internal",
+   "why": "a soft refusal: writes a note to stderr and returns invisible NULL; its topic is read unevaluated, never run, and no help text, file or network is touched"
+  },
+  "builtin:demo": {
+   "decision": "internal",
+   "why": "a soft refusal: writes a note to stderr and returns invisible NULL; its topic is read unevaluated, never run, and no help text, file or network is touched"
+  },
+  "builtin:help.start": {
+   "decision": "internal",
+   "why": "a soft refusal: writes a note to stderr and returns invisible NULL; its topic is read unevaluated, never run, and no help text, file or network is touched"
+  },
+  "builtin:help.search": {
+   "decision": "internal",
+   "why": "a soft refusal: writes a note to stderr and returns invisible NULL; its topic is read unevaluated, never run, and no help text, file or network is touched"
+  },
+  "builtin:tempfile": {
+   "decision": "internal",
+   "why": "makes a path string only: no file or directory is created or read (the session's temporary directory is not made; a later write goes through the page's write gate, design §9); names are random (paths.py)"
+  },
+  "builtin:tempdir": {
+   "decision": "internal",
+   "why": "makes a path string only: no file or directory is created or read (the session's temporary directory is not made; a later write goes through the page's write gate, design §9); names are random (paths.py)"
+  },
+  "builtin:basename": {
+   "decision": "internal",
+   "why": "string computation on R values (paths.py); `~` expands to the session's synthetic HOME (sysenv.py), never the host's, and `~user` is kept"
+  },
+  "builtin:dirname": {
+   "decision": "internal",
+   "why": "string computation on R values (paths.py); `~` expands to the session's synthetic HOME (sysenv.py), never the host's, and `~user` is kept"
+  },
+  "builtin:path.expand": {
+   "decision": "internal",
+   "why": "string computation on R values (paths.py); `~` expands to the session's synthetic HOME (sysenv.py), never the host's, and `~user` is kept"
+  },
+  "builtin:Mod": {
+   "decision": "internal",
+   "why": "computes on R values and invokes only Rill callables in the session"
+  },
+  "builtin:Arg": {
+   "decision": "internal",
+   "why": "computes on R values and invokes only Rill callables in the session"
+  },
+  "builtin:Conj": {
+   "decision": "internal",
+   "why": "computes on R values and invokes only Rill callables in the session"
+  },
+  "builtin:gamma": {
+   "decision": "internal",
+   "why": "computes on R values and invokes only Rill callables in the session"
+  },
+  "builtin:factorial": {
+   "decision": "internal",
+   "why": "computes on R values and invokes only Rill callables in the session"
+  },
+  "builtin:choose": {
+   "decision": "internal",
+   "why": "computes on R values and invokes only Rill callables in the session"
+  },
+  "builtin:zapsmall": {
+   "decision": "internal",
+   "why": "computes on R values and invokes only Rill callables in the session"
+  },
+  "builtin:sin": {
+   "decision": "internal",
+   "why": "computes on R values and invokes only Rill callables in the session"
+  },
+  "builtin:cos": {
+   "decision": "internal",
+   "why": "computes on R values and invokes only Rill callables in the session"
+  },
+  "builtin:tan": {
+   "decision": "internal",
+   "why": "computes on R values and invokes only Rill callables in the session"
+  },
+  "builtin:asin": {
+   "decision": "internal",
+   "why": "computes on R values and invokes only Rill callables in the session"
+  },
+  "builtin:acos": {
+   "decision": "internal",
+   "why": "computes on R values and invokes only Rill callables in the session"
+  },
+  "builtin:atan": {
+   "decision": "internal",
+   "why": "computes on R values and invokes only Rill callables in the session"
+  },
+  "builtin:sinpi": {
+   "decision": "internal",
+   "why": "computes on R values and invokes only Rill callables in the session"
+  },
+  "builtin:cospi": {
+   "decision": "internal",
+   "why": "computes on R values and invokes only Rill callables in the session"
+  },
+  "builtin:tanpi": {
+   "decision": "internal",
+   "why": "computes on R values and invokes only Rill callables in the session"
+  },
+  "builtin:sign": {
+   "decision": "internal",
+   "why": "computes on R values and invokes only Rill callables in the session"
+  },
+  "builtin:gl": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "builtin:subset": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "builtin:setNames": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "builtin:textConnection": {
+   "decision": "internal",
+   "why": "read-only text in the session table, with write modes refused"
+  },
+  "builtin:readLines": {
+   "decision": "gated",
+   "why": "reads session text or buffered lines. Implicit opens use the Python read gate on each call"
+  },
+  "builtin:writeLines": {
+   "decision": "internal",
+   "why": "writes to the session's own output, stdout() or stderr() (conns.py); any other connection is refused (gate:writeLines() to a file or text connection)"
+  },
+  "builtin:close": {
+   "decision": "internal",
+   "why": "drops the session entry and any buffered lines. There is no host descriptor or flush"
+  },
+  "builtin:stdout": {
+   "decision": "internal",
+   "why": "R's console output connection value (conns.py): the session's own output, no host stream"
+  },
+  "builtin:stderr": {
+   "decision": "internal",
+   "why": "R's console error connection value (conns.py): the session's own error output, no host stream"
+  },
+  "builtin:scan": {
+   "decision": "gated",
+   "why": "reads session text or buffered lines. Implicit opens use the Python read gate on each call"
+  },
+  "preflight:scan": {
+   "decision": "internal",
+   "why": "checks supported arguments and literal options before evaluation. Computed options are checked before file access"
+  },
+  "gate:writeLines() to a file or text connection": {
+   "decision": "refused",
+   "why": "a file route: an R error before any effect until the file slices go through the file gates (design §9)"
+  },
+  "gate:write-mode text connections": {
+   "decision": "refused",
+   "why": "textConnection(open = \"w\"/\"a\") binds a variable as output: refused until a later slice"
+  },
+  "builtin:file": {
+   "decision": "gated",
+   "why": "records a path in the session. An explicit read mode opens it immediately through the Python file layer"
+  },
+  "preflight:file": {
+   "decision": "internal",
+   "why": "checks supported arguments and literal options before evaluation. Computed options are checked before file access"
+  },
+  "preflight:writeLines": {
+   "decision": "internal",
+   "why": "rejects literal file destinations before evaluating the text"
+  },
+  "preflight:readLines": {
+   "decision": "internal",
+   "why": "checks supported arguments and literal options before evaluation. Computed options are checked before file access"
+  },
+  "builtin:file.exists": {
+   "decision": "gated",
+   "why": "one Python stat per nonempty path, expanding only the session HOME"
+  },
+  "gate:file.exists metadata": {
+   "decision": "gated",
+   "why": "metadata through the Python file layer only"
+  },
+  "gate:regular file reads": {
+   "decision": "gated",
+   "why": "read-only, size reserved before open, growth checked, descriptor closed within the call"
+  },
+  "import:os": {
+   "decision": "gated",
+   "why": "conns.py uses only the listed read-only operations through the Python file layer"
+  },
+  "import:stat": {
+   "decision": "internal",
+   "why": "tests mode bits for directories and regular files"
+  },
+  "host:os.stat": {
+   "decision": "gated",
+   "why": "path existence, type and size before a read"
+  },
+  "host:os.open": {
+   "decision": "gated",
+   "why": "read-only nonblocking open after reservation"
+  },
+  "host:os.fstat": {
+   "decision": "gated",
+   "why": "verify that the opened object is a regular file"
+  },
+  "host:os.read": {
+   "decision": "gated",
+   "why": "bounded by the reserved size plus one byte to detect growth"
+  },
+  "host:os.close": {
+   "decision": "gated",
+   "why": "release the read-only descriptor in finally"
+  },
+  "host:os.O_RDONLY": {
+   "decision": "internal",
+   "why": "read-only flag"
+  },
+  "host:os.O_NONBLOCK": {
+   "decision": "internal",
+   "why": "avoid blocking on a substituted FIFO"
+  },
+  "gate:file write and non-text modes": {
+   "decision": "refused",
+   "why": "only ordinary UTF-8 text files can be read"
+  },
+  "gate:non-default file encodings": {
+   "decision": "refused",
+   "why": "only ordinary UTF-8 text files can be read"
+  },
+  "gate:standard input and clipboard connections": {
+   "decision": "refused",
+   "why": "special connection descriptions cannot name local files"
+  },
+  "gate:URL and pipe paths": {
+   "decision": "refused",
+   "why": "only ordinary UTF-8 text files can be read"
+  },
+  "gate:compressed file data": {
+   "decision": "refused",
+   "why": "only ordinary UTF-8 text files can be read"
+  },
+  "gate:URL, process and compressed connections": {
+   "decision": "refused",
+   "why": "no network, process, FIFO or decompressor access"
+  },
+  "builtin:url": {
+   "decision": "refused",
+   "why": "unsupported connection, refused before arguments run"
+  },
+  "preflight:url": {
+   "decision": "refused",
+   "why": "unsupported connection, refused before arguments run"
+  },
+  "builtin:pipe": {
+   "decision": "refused",
+   "why": "unsupported connection, refused before arguments run"
+  },
+  "preflight:pipe": {
+   "decision": "refused",
+   "why": "unsupported connection, refused before arguments run"
+  },
+  "builtin:fifo": {
+   "decision": "refused",
+   "why": "unsupported connection, refused before arguments run"
+  },
+  "preflight:fifo": {
+   "decision": "refused",
+   "why": "unsupported connection, refused before arguments run"
+  },
+  "builtin:gzfile": {
+   "decision": "refused",
+   "why": "unsupported connection, refused before arguments run"
+  },
+  "preflight:gzfile": {
+   "decision": "refused",
+   "why": "unsupported connection, refused before arguments run"
+  },
+  "builtin:bzfile": {
+   "decision": "refused",
+   "why": "unsupported connection, refused before arguments run"
+  },
+  "preflight:bzfile": {
+   "decision": "refused",
+   "why": "unsupported connection, refused before arguments run"
+  },
+  "builtin:xzfile": {
+   "decision": "refused",
+   "why": "unsupported connection, refused before arguments run"
+  },
+  "preflight:xzfile": {
+   "decision": "refused",
+   "why": "unsupported connection, refused before arguments run"
+  },
+  "builtin:zstdfile": {
+   "decision": "refused",
+   "why": "unsupported connection, refused before arguments run"
+  },
+  "preflight:zstdfile": {
+   "decision": "refused",
+   "why": "unsupported connection, refused before arguments run"
+  },
+  "builtin:unz": {
+   "decision": "refused",
+   "why": "unsupported connection, refused before arguments run"
+  },
+  "preflight:unz": {
+   "decision": "refused",
+   "why": "unsupported connection, refused before arguments run"
+  },
+  "builtin:gzcon": {
+   "decision": "refused",
+   "why": "unsupported connection, refused before arguments run"
+  },
+  "preflight:gzcon": {
+   "decision": "refused",
+   "why": "unsupported connection, refused before arguments run"
   }
  }
 }

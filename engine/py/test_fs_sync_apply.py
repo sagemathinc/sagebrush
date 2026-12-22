@@ -3,6 +3,7 @@
 the real scan, planner, base and holding folder against an in-memory workspace with seams (409, 429, 401, 413, the
 network), every action's check made to fail by changing a side at a seam, and the report's words as board wrote them."""
 
+import dataclasses
 import errno
 import hashlib
 import json
@@ -11,6 +12,7 @@ import shutil
 import sqlite3
 import stat
 import tempfile
+import time
 
 from sagebrush.fs_sync import apply as A
 from sagebrush.fs_sync import holding as H
@@ -21,6 +23,30 @@ from sagebrush.fs_sync import state as St
 from sagebrush.fs_sync import workspace as W
 
 NOW = 1_794_200_000                 # a fixed "now" (November 2026, UTC)
+
+
+class later:
+    """The scan's and read-back's clock (scan._now, the filesystem's) `s` seconds ahead: files written now are read as
+    if long after, so their keys aren't racy and are recorded."""
+
+    def __init__(self, s=10):
+        self.s = s
+
+    def __enter__(self):
+        self.real = S._now
+        S._now = lambda dfd: self.real(dfd) + self.s * 10**9
+
+    def __exit__(self, *exc):
+        S._now = self.real
+
+
+class no_clock(later):
+    """The scan's and read-back's clock unknown (scan._now answers None, as for a folder where no probe can be made):
+    every key is racy and none is recorded, however long the test took to get here."""
+
+    def __enter__(self):
+        self.real = S._now
+        S._now = lambda dfd: None
 RID = H.run_id_at(NOW)
 COMPUTER = "laptop"
 
@@ -192,7 +218,8 @@ def test_first_sync_both_ways():
     p = Pair({"a.txt": b"here", "same.txt": b"same", "n/m/deep.txt": b"deep"},
              {"b.txt": b"there", "same.txt": b"same", "x/y/z.txt": b"zz"})
     try:
-        r = p.sync()
+        with later():
+            r = p.sync()
         assert sorted(p.kinds()) == sorted([
             (P.UPLOAD, "a.txt", A.DONE, None), (P.DOWNLOAD, "b.txt", A.DONE, None),
             (P.UPLOAD, "n/m/deep.txt", A.DONE, None), (P.RECORD, "same.txt", A.DONE, None),
@@ -277,7 +304,7 @@ def test_replacing_download_goes_to_replaced_and_says_where():
 
 
 def test_restore_puts_back_deleted_only():
-    # (grader's §5 case) a run that both deletes `a` here and replaces `b` by a download: --restore puts back `a`
+    # (the test review's §5 case) a run that both deletes `a` here and replaces `b` by a download: --restore puts back `a`
     # only; `b`'s old copy stays in the holding folder, and the run's report names its path there
     p = Pair({"a": b"a1", "b": b"b1"})
     try:
@@ -726,7 +753,7 @@ def test_network_error_stops_but_a_local_one_skips():
 
 
 def test_local_fstat_error_is_local_not_the_network():
-    # (daybreak3 E3) an OS error reading the file being uploaded skips that upload; the run goes on
+    # (the hardening review E3) an OS error reading the file being uploaded skips that upload; the run goes on
     p = Pair({"a": b"a", "b": b"b"})
     try:
         real = os.fstat
@@ -819,7 +846,7 @@ def test_admission_refused_removes_the_run_folder():
 
 
 def test_journal_counted_once_at_the_bounds():
-    # (daybreak2 L1) the run's entries are deleted/, n, n/a, n/b, the journal and the run folder: 6. The total is what
+    # (the hardening review L1) the run's entries are deleted/, n, n/a, n/b, the journal and the run folder: 6. The total is what
     # is held (the run folder, made by new_run, is already among it) plus the other 5. Exact and one past, each bound.
     for name, bound, ok in (("RUN_ENTRIES", 6, True), ("RUN_ENTRIES", 5, False),
                             ("TOTAL_ENTRIES", 6, True), ("TOTAL_ENTRIES", 5, False)):
@@ -1042,7 +1069,8 @@ def test_snapshot_new_written_and_recorded():
     p = Pair({"a": b"a"})
     try:
         p.ws.put_doc("Notes.ipynb", b'{"cells": []}')
-        p.sync()
+        with later():
+            p.sync()
         assert p.kinds() == [(P.SNAPSHOT, "Notes.ipynb", A.DONE, None), (P.UPLOAD, "a", A.DONE, None)]
         assert p.read("Notes.ipynb") == b'{"cells": []}'
         fid = p.ws.files["Notes.ipynb"][0]
@@ -1126,7 +1154,7 @@ def test_snapshot_read_checks_fid_and_kind():
 
 
 def test_snapshot_read_without_revision_writes_nothing():
-    # (daybreak3) a document read must carry its revision, the row's receipt: without one, nothing is written
+    # (the hardening review) a document read must carry its revision, the row's receipt: without one, nothing is written
     p = Pair({})
     try:
         p.ws.put_doc("Notes.ipynb", b"v1")
@@ -1306,7 +1334,7 @@ def test_rows_batched_destructive_committed():
 # ---- r2: rows bound to checked bytes, held kept, the journal, restore_run, a conflict's renamed copy
 
 def test_row_key_only_for_bytes_read_back():
-    # (astra S1) an edit right after the install: the row keeps the planned hash but no stat key, so the next scan
+    # (the correctness review S1) an edit right after the install: the row keeps the planned hash but no stat key, so the next scan
     # hashes the file and sees the edit
     p = Pair({}, {"r.txt": b"theirs"})
     try:
@@ -1339,15 +1367,48 @@ def test_row_key_only_for_bytes_read_back():
         assert p.kinds() == [(P.DOWNLOAD, "gone.txt", A.DONE, None)]          # (done: it can't be read back, no key)
         assert p.base.rows()["gone.txt"].ino == 0
         p.ws.put("s.txt", b"plain")                                 # (and an untouched download keeps its key)
-        p.sync(now=NOW + 120)
+        with later():
+            p.sync(now=NOW + 120)
         st = os.stat(p.path("s.txt"))
         assert p.base.rows()["s.txt"].key == (st.st_size, st.st_mtime_ns, st.st_ctime_ns, st.st_ino, st.st_dev)
     finally:
         p.close()
 
 
+def test_racy_rows_have_no_key_and_are_refreshed():
+    # (the racy-clean rule, scan.racy) a file written or hashed within RACY_NS of its timestamps gets no key, so a
+    # same-tick, same-size edit after the read (its key unchanged on a filesystem with coarse timestamps) is still
+    # hashed and uploaded, never left out; a later run records the key once it is safe, and the run after it reads
+    # nothing
+    p = Pair({"up.txt": b"mine"}, {"down.txt": b"theirs"})
+    try:
+        p.sync()
+        rows = p.base.rows()
+        assert rows["up.txt"].key == rows["down.txt"].key == (0, 0, 0, 0, 0), rows
+        for name, new in (("up.txt", b"MINE"), ("down.txt", b"THEIRS")):
+            f = p.path(name)
+            st = os.stat(f)
+            with open(f, "r+b") as fh:
+                fh.write(new)
+            os.utime(f, ns=(st.st_atime_ns, st.st_mtime_ns))
+        p.sync(now=NOW + 60)
+        assert sorted(p.kinds()) == [(P.UPLOAD, "down.txt", A.DONE, None), (P.UPLOAD, "up.txt", A.DONE, None)]
+        assert p.ws.files["up.txt"][1] == b"MINE" and p.ws.files["down.txt"][1] == b"THEIRS" and in_sync(p)
+        assert all(r.ino == 0 for r in p.base.rows().values())     # (uploaded at once: still racy)
+        with later():
+            p.sync(now=NOW + 90)                                    # (nothing to move: the keys refreshed)
+        assert p.kinds() == []
+        for name in ("up.txt", "down.txt"):
+            st = os.stat(p.path(name))
+            assert p.base.rows()[name].key == (st.st_size, st.st_mtime_ns, st.st_ctime_ns, st.st_ino, st.st_dev)
+        p.plan()
+        assert p.scan.hashed == 0
+    finally:
+        p.close()
+
+
 def test_install_failure_after_the_move_keeps_held():
-    # (astra S2, sync-client D3) the old file is in replaced/: the outcome says so, and its row isn't put back
+    # (the correctness review S2, the sync client review D3) the old file is in replaced/: the outcome says so, and its row isn't put back
     for exc in (OSError(errno.EIO, "Input/output error"), M.NoReplace("this filesystem can't rename without replacing")):
         p = Pair({"refs.bib": b"old"})
         try:
@@ -1376,7 +1437,7 @@ def test_install_failure_after_the_move_keeps_held():
 
 
 def test_holding_folder_not_prepared():
-    # (board S3) any other error setting up the run folder: worded, the run folder removed
+    # (the copy review's S3) any other error setting up the run folder: worded, the run folder removed
     p = Pair({"a": b"a"})
     try:
         p.sync()
@@ -1421,7 +1482,7 @@ def restore(p, run_id=RID, local=None, workspace="/Thesis"):
 
 
 def test_restore_run_deleted_only():
-    # (sync-client D4, grader's §5 case through the real entry point) deletes `a`, replaces `b`: --restore puts back
+    # (the sync client review D4, the test review's §5 case through the real entry point) deletes `a`, replaces `b`: --restore puts back
     # `a` only, even with `b`'s name free; the journal and replaced/ stay as they are
     p = Pair({"a": b"a1", "n/b": b"b1"})
     try:
@@ -1480,7 +1541,7 @@ def conflicted():
 
 
 def test_journal_of_for_restore_by_run_id_alone():
-    # (sync-client #895 N1) --restore <run id> names no folder: the journal gives the pair, without making anything
+    # (the sync client review's #895 N1) --restore <run id> names no folder: the journal gives the pair, without making anything
     p = Pair({"a": b"a"})
     try:
         p.sync()
@@ -1548,7 +1609,7 @@ def refused(call, why):
 
 
 def test_journal_never_makes_the_run_folder():
-    # (daybreak3 E1) the run folder is looked up once and read through that handle, never reopened through the
+    # (the hardening review E1) the run folder is looked up once and read through that handle, never reopened through the
     # constructor that makes it: removed between the lookup and the journal's read, it is not made again
     p = journaled()
     try:
@@ -1582,7 +1643,7 @@ def test_journal_never_makes_the_run_folder():
 
 
 def test_restore_run_replaced_only_makes_no_deleted():
-    # (grader E1c, E1e) a run that only replaced files: nothing to put back, and deleted/ is looked up, never made
+    # (the test review E1c, E1e) a run that only replaced files: nothing to put back, and deleted/ is looked up, never made
     p = Pair({"refs.bib": b"old"})
     try:
         p.sync()
@@ -1598,7 +1659,7 @@ def test_restore_run_replaced_only_makes_no_deleted():
 
 
 def test_journal_state_dir_link_not_followed():
-    # (grader E1d) STATE_DIR itself a link to a real state folder with a valid run: never read through it
+    # (the test review E1d) STATE_DIR itself a link to a real state folder with a valid run: never read through it
     p = journaled()
     try:
         link = os.path.join(p.d, "state-link")
@@ -1616,7 +1677,7 @@ def test_journal_state_dir_link_not_followed():
 
 
 def test_journal_bounded_read():
-    # (daybreak3 E2, grader J6) at most JOURNAL_BYTES, refused past it before any parsing
+    # (the hardening review E2, the test review J6) at most JOURNAL_BYTES, refused past it before any parsing
     p = journaled()
     try:
         body = json.dumps({"run": RID, "local_dir": p.local, "workspace_path": "/Thesis"}).encode()
@@ -1632,7 +1693,7 @@ def test_journal_bounded_read():
 
 
 def test_journal_run_id_grammar():
-    # (@sagebrush) holding's own run-id grammar, so the command can't pass a looser one
+    # (the coordinator) holding's own run-id grammar, so the command can't pass a looser one
     p = journaled()
     try:
         for bad in ("notarun", "../" + RID, RID + "-1", RID + "-10", RID + "/", "", None, 5, RID[:-1]):
@@ -1653,7 +1714,7 @@ def test_journal_run_id_grammar():
 
 
 def test_journal_not_a_plain_file():
-    # (grader J4, J13) a folder or a FIFO at journal.json: refused at once (no read, no hang)
+    # (the test review J4, J13) a folder or a FIFO at journal.json: refused at once (no read, no hang)
     p = journaled()
     try:
         os.unlink(p.held(RID, "journal.json"))
@@ -1667,7 +1728,7 @@ def test_journal_not_a_plain_file():
 
 
 def test_journal_types_and_descriptors():
-    # (grader J8, J11, J12) both fields must be strings; no descriptor is left open, refused or not
+    # (the test review J8, J11, J12) both fields must be strings; no descriptor is left open, refused or not
     p = journaled()
     try:
         def fds():
@@ -1687,7 +1748,7 @@ def test_journal_types_and_descriptors():
 
 
 def test_conflict_checks_before_the_rename():
-    # (daybreak3 E1) an edit before the check: nothing is renamed, nothing changes
+    # (the hardening review E1) an edit before the check: nothing is renamed, nothing changes
     p = conflicted()
     try:
         old = p.base.rows()["main.tex"]
@@ -1702,7 +1763,7 @@ def test_conflict_checks_before_the_rename():
 
 
 def test_conflict_upload_refused_undoes_the_rename():
-    # (daybreak3 E1) 409, a stop, or an edit found while uploading: the rename is undone
+    # (the hardening review E1) 409, a stop, or an edit found while uploading: the rename is undone
     copy = "main (conflict, laptop).tex"
     for why in ("409", "429", "edited"):
         p = conflicted()
@@ -1722,7 +1783,7 @@ def test_conflict_upload_refused_undoes_the_rename():
 
 
 def test_conflict_copy_kept_when_its_name_is_taken():
-    # (sync-client N1, board's words) the rename can't be undone: a newcomer took the name meanwhile
+    # (the sync client review's N1, the copy review's words) the rename can't be undone: a newcomer took the name meanwhile
     copy = "main (conflict, laptop).tex"
     p = conflicted()
     try:
@@ -1751,7 +1812,7 @@ def test_conflict_copy_kept_when_its_name_is_taken():
 
 
 def test_conflict_copy_gone_is_not_named():
-    # (daybreak3 E4) the copy itself vanished during the upload: the undo fails, and the report claims no copy
+    # (the hardening review E4) the copy itself vanished during the upload: the undo fails, and the report claims no copy
     copy = "main (conflict, laptop).tex"
     p = conflicted()
     try:
@@ -1769,7 +1830,7 @@ def test_conflict_copy_gone_is_not_named():
 
 
 def test_lock_released_after_cleanup_without_moves():
-    # (daybreak3 E2) no move aside, or a refused one: the lock only for cleanup
+    # (the hardening review E2) no move aside, or a refused one: the lock only for cleanup
     p = Pair({"a": b"a", "b": b"b"})
     try:
         free = []
@@ -1795,7 +1856,7 @@ def test_lock_released_after_cleanup_without_moves():
 
 
 def test_room_per_filesystem():
-    # (daybreak2 D5) two filesystems: the root's and a mount at mnt/ (a seam keyed by the folder's inode); each
+    # (the hardening review D5) two filesystems: the root's and a mount at mnt/ (a seam keyed by the folder's inode); each
     # charged its own downloads and its own 256 MiB, at its boundary and one byte past it
     for spare_root, spare_mnt, want in ((10, 20, ["a", "mnt/b", "mnt/c", "new/d"]),
                                         (9, 20, ["a", "mnt/b", "mnt/c"]), (10, 19, ["a", "mnt/b", "new/d"])):
@@ -1834,7 +1895,7 @@ def test_room_unmeasurable_fails_closed():
         p.close()
 
 
-# ---- r4: grader's gaps (B5, E8, R6, P6, C3, C6, H9/H10, C7)
+# ---- r4: the test review's gaps (B5, E8, R6, P6, C3, C6, H9/H10, C7)
 
 def test_all_names_taken_after_a_move_aside_keeps_held():
     # (B5) a replacing download whose install finds every conflict name taken: the old copy is in replaced/, said so
@@ -2015,6 +2076,112 @@ def test_fake_refuses_bytes_other_than_named():
     except W.Conflict:
         pass
     assert ws.files == {}
+
+
+
+def test_key_refresh_bounds_and_refusals():
+    # the refresh of unchanged files' keys: never in a stopped run, never for a racy file, and in the run's one
+    # final commit, so a run with no actions makes at most one commit (§2.5's bound) however many keys it refreshes
+    n = St.BATCH + 1
+    files = {"f%04d" % i: b"%d" % i for i in range(n)}
+    p = Pair(files, dict(files))
+    try:
+        with no_clock():
+            p.sync()                                                # (all recorded, all racy: no keys)
+        assert all(r.ino == 0 for r in p.base.rows().values())
+        with no_clock():
+            p.sync(now=NOW + 30)                                    # a racy file isn't refreshed
+        assert p.kinds() == [] and all(r.ino == 0 for r in p.base.rows().values())
+        p.write("new.txt", b"new")
+        p.ws.fail["write"] = [W.RateLimited(5)]
+        with later():
+            p.sync(now=NOW + 60)                                    # a stopped run refreshes nothing
+        assert p.report.stopped == "rate-limited" and all(r.ino == 0 for r in p.base.rows().values())
+        os.unlink(p.path("new.txt"))
+        c0, commits = p.base.commits, []
+        with later():
+            p.sync(now=NOW + 90, hooks={"after_base_commit": commits.append})
+        assert p.kinds() == [] and commits == [None] and p.base.commits == c0 + 1, (p.base.commits - c0, commits)
+        for name in ("f0000", "f%04d" % (n - 1)):
+            st = os.stat(p.path(name))
+            assert p.base.rows()[name].key == (st.st_size, st.st_mtime_ns, st.st_ctime_ns, st.st_ino, st.st_dev)
+        with later():
+            p.plan()
+        assert p.scan.hashed == 0
+    finally:
+        p.close()
+
+
+def test_key_refresh_leaves_stepped_paths_and_copies():
+    # a path a step touched (here a download skipped as changed there) and a conflict's copy name keep their rows as
+    # they were, even with the base's bytes and a key that is no longer racy: only files no step touched are refreshed
+    p = Pair({"a.txt": b"a", "b.tex": b"b"})
+    try:
+        with no_clock():
+            p.sync()                                                # (all recorded, all racy: no keys)
+        p.ws.put("a.txt", b"theirs")
+        p.ws.fail["read"] = [W.Conflict()]
+        with later():
+            p.sync(now=NOW + 60)
+        assert p.kinds() == [(P.DOWNLOAD, "a.txt", A.SKIPPED, A.CHANGED_THERE)] and not p.report.stopped, p.kinds()
+        rows = p.base.rows()
+        assert rows["a.txt"].sha256 == sha(b"a") and rows["a.txt"].ino == 0, rows["a.txt"]
+        assert rows["b.tex"].ino != 0                               # (untouched: refreshed in the same run)
+    finally:
+        p.close()
+    p = Pair({"main.tex": b"base", "b.tex": b"b"})
+    try:
+        with no_clock():
+            p.sync()                                                # (all recorded, all racy: no keys)
+        p.write("main.tex", b"mine")
+        p.ws.put("main.tex", b"theirs")
+        with later():
+            plan = p.plan()
+        # (the planner names a copy no file has; a copy named after one the scan saw is still left as it was)
+        plan.steps = [dataclasses.replace(s, copy="b.tex") if s.kind == P.CONFLICT else s for s in plan.steps]
+        with later():
+            p.sync(plan, now=NOW + 60)
+        assert p.kinds() == [(P.CONFLICT, "main.tex", A.SKIPPED, A.CHANGED_HERE)] and not p.report.stopped
+        assert p.read("b.tex") == b"b" and p.read("main.tex") == b"mine"
+        rows = p.base.rows()
+        assert rows["b.tex"].sha256 == sha(b"b") and rows["b.tex"].ino == 0, rows["b.tex"]
+    finally:
+        p.close()
+
+
+def test_a_base_from_before_the_racy_rule():
+    # a base master wrote (its keys recorded without the racy rule, no 'keys' mark): a key that still matches its file
+    # while the bytes changed (a same-tick edit) isn't trusted, the edit is uploaded, and the run settles the base in
+    # its one final commit, however many keys it then refreshes
+    n = St.BATCH + 1
+    files = {"f%04d" % i: b"%d" % i for i in range(n)}
+    p = Pair(files, dict(files))
+    try:
+        with later():
+            p.sync()
+        p.write("f0000", b"X")                                      # (as a same-tick edit master's key hid:)
+        st = os.stat(p.path("f0000"))
+        p.base.close()
+        c = sqlite3.connect(p.base.path, isolation_level=None)
+        try:
+            c.execute("DELETE FROM meta WHERE k = 'keys'")
+            c.execute("UPDATE base SET size = ?, mtime_ns = ?, ctime_ns = ?, ino = ?, dev = ? WHERE path = 'f0000'",
+                      (st.st_size, st.st_mtime_ns, st.st_ctime_ns, st.st_ino, st.st_dev))
+        finally:
+            c.close()
+        p.base = St.Base.open(p.state, "acct", "grant1", p.local, "/Thesis")
+        commits = []
+        with later():
+            p.sync(now=NOW + 60, hooks={"after_base_commit": commits.append})
+        assert p.kinds() == [(P.UPLOAD, "f0000", A.DONE, None)] and p.ws.files["f0000"][1] == b"X", p.kinds()
+        assert commits == [None] and p.base.commits == 1 and not p.base.stale_keys
+        st = os.stat(p.path("f0001"))
+        assert p.base.rows()["f0001"].key == (st.st_size, st.st_mtime_ns, st.st_ctime_ns, st.st_ino, st.st_dev)
+        with later():
+            p.plan()
+        assert p.scan.hashed <= 1                                   # (f0000, uploaded this run, may be racy)
+    finally:
+        p.close()
 
 
 if __name__ == "__main__":

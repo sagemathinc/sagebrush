@@ -1,0 +1,375 @@
+// A cloud volume's object (plans/cloud-drive-interfaces.md §1 and §3, the DEV subset of A1): one per volume, the only
+// writer of its HEAD and of its canonical objects.  The volume is one restic-format repository (v2) at v/<vid>/ in the
+// cloud bucket; a device writes only to its push's staging, up/<vid>/<push_id>/, and a commit verifies every staged
+// object's SHA-256, copies them all to keys not yet there, and then moves HEAD by a conditional PUT (compare-and-swap),
+// at generation base + 1.  A stale base, or a commit that lost the race, is answered 409 with HEAD as it is.
+//
+// DEV only, behind CLOUD_VOLUMES (web/cloud/sync/cloud-route.ts).  Not here yet (A1's, later): the feed WebSocket and its
+// replay, locator objects and their compaction, the prune lease, purge, and billing beyond recording declared_bytes.
+import { DurableObject } from "cloudflare:workers";
+import { testMode, type Namespace, type SyncEnv } from "../../sync/env.ts";
+
+/** The account object's one method a commit calls (web/cloud/sync/account.ts; SyncEnv's SyncAccount type is core's) */
+type VolumeHeadNotice = { volumeHead(a: { vid: string; generation: number; snapshot: string; device: string }): Promise<void> };
+
+export const VOLUME = {
+  /** a push's lease, renewed while it uploads */
+  leaseMs: 15 * 60_000,
+  /** a push's whole life, renewals included (below staging's 2-day lifecycle, §3) */
+  leaseCapMs: 24 * 3600_000,
+  /** the repository's config, as the client sends it */
+  configMax: 4096,
+  /** the sealed metadata (name and settings, sealed under the volume key) */
+  metaMax: 4096,
+  /** index files one HEAD names */
+  indexMax: 1000,
+  /** a key file's bytes at most (restic's are about 450) */
+  keyMax: 16 * 1024,
+  /** key ids listed at most */
+  keysListMax: 100,
+  /** a commit's packs at most: the packs this push adds (each checked staged or stored; the base's are not relisted) */
+  packsMax: 1000,
+  /** a HEAD's locator, kept as given (no locator objects in this subset) */
+  locatorMax: 64 * 1024,
+};
+export const HEX64 = /^[0-9a-f]{64}$/;
+/** a volume id: 26 lowercase base32 characters, random, never derived from a name (§1) */
+export const VID = /^[a-z2-7]{26}$/;
+
+/** The R2 surface used here (the Workers binding's, narrowed). */
+export interface R2Obj {
+  key: string;
+  etag: string;
+  size: number;
+  checksums?: { sha256?: ArrayBuffer };
+}
+export interface R2Body extends R2Obj {
+  body: ReadableStream;
+  arrayBuffer(): Promise<ArrayBuffer>;
+  text(): Promise<string>;
+  range?: { offset?: number; length?: number; suffix?: number };
+}
+export interface CloudBucket {
+  head(key: string): Promise<R2Obj | null>;
+  get(key: string, o?: { range?: { offset: number; length?: number } | { suffix: number } }): Promise<R2Body | null>;
+  put(key: string, value: ReadableStream | ArrayBuffer | ArrayBufferView | string, o?: { sha256?: string; onlyIf?: Headers | { etagMatches?: string } }): Promise<R2Obj | null>;
+  list(o: { prefix: string; cursor?: string; limit?: number }): Promise<{ objects: R2Obj[]; truncated: boolean; cursor?: string }>;
+}
+export interface VolumeEnv extends SyncEnv {
+  CLOUD_BUCKET?: CloudBucket;
+  CLOUD_VOLUMES?: string;
+}
+
+type CommitArgs = { owner: string; device: string; push_id: string; base_generation: number; snapshot: string; index: string[]; packs: string[]; locator: unknown; declared_bytes: number; on_conflict?: string };
+/** HEAD's JSON (§3); generation 0 has no snapshot yet */
+export type Head = { v: 1; snapshot: string | null; generation: number; device: string; time_ms: number; declared_bytes: number; index: string[]; locator: unknown; sealed_meta: string };
+export type VolErr = { error: { status: 400 | 403 | 404 | 409 | 410 | 503; code: string; message: string; head?: { snapshot: string | null; generation: number } } };
+export type VolResult<T> = { ok: T } | VolErr;
+
+const err = (status: VolErr["error"]["status"], code: string, message: string, head?: VolErr["error"]["head"]): VolErr => ({ error: { status, code, message, ...(head ? { head } : {}) } });
+const b32 = "abcdefghijklmnopqrstuvwxyz234567";
+export const randomId = () => Array.from(crypto.getRandomValues(new Uint8Array(26)), (x) => b32[x & 31]).join("");
+const hexOf = (b: ArrayBuffer) => Array.from(new Uint8Array(b), (x) => x.toString(16).padStart(2, "0")).join("");
+export const keys = {
+  head: (vid: string) => `v/${vid}/HEAD`,
+  config: (vid: string) => `v/${vid}/config`,
+  data: (vid: string, id: string) => `v/${vid}/data/${id.slice(0, 2)}/${id}`,
+  index: (vid: string, id: string) => `v/${vid}/index/${id}`,
+  snapshot: (vid: string, id: string) => `v/${vid}/snapshots/${id}`,
+  staging: (vid: string, push: string) => `up/${vid}/${push}/`,
+  key: (vid: string, id: string) => `v/${vid}/keys/${id}`,
+  keys: (vid: string) => `v/${vid}/keys/`,
+};
+
+export class SyncVolume extends DurableObject<VolumeEnv> {
+  private sql: SqlStorage;
+  constructor(ctx: DurableObjectState, env: VolumeEnv) {
+    super(ctx, env);
+    this.sql = ctx.storage.sql;
+    this.sql.exec("CREATE TABLE IF NOT EXISTS meta (k TEXT PRIMARY KEY, v TEXT NOT NULL)");
+    this.sql.exec("CREATE TABLE IF NOT EXISTS pushes (push_id TEXT PRIMARY KEY, device TEXT NOT NULL, base_generation INTEGER NOT NULL, started INTEGER NOT NULL, expires INTEGER NOT NULL)");
+  }
+  private get(k: string): string | null {
+    const r = this.sql.exec("SELECT v FROM meta WHERE k = ?", k).toArray()[0] as { v: string } | undefined;
+    return r ? r.v : null;
+  }
+  private set(k: string, v: string) {
+    this.sql.exec("INSERT INTO meta (k, v) VALUES (?, ?) ON CONFLICT(k) DO UPDATE SET v = excluded.v", k, v);
+  }
+  private bucket(): CloudBucket {
+    const b = this.env.CLOUD_BUCKET;
+    if (!b) throw new Error("no cloud bucket bound");
+    return b;
+  }
+  /** This volume, owned by `owner` (an account hash); its id.  Every call starts here (§3: ownership on every call). */
+  private own(owner: string): VolResult<string> {
+    const o = this.get("owner"), vid = this.get("vid");
+    if (!o || !vid) return err(404, "missing", "no such volume");
+    if (o !== owner) return err(403, "forbidden", "not this account's volume");
+    return { ok: vid };
+  }
+  // (tests only, off outside test mode: a named gate a commit waits at, just before its swap, so a test can move HEAD
+  // under it and see the swap refuse)
+  private gates = new Map<string, { wait: Promise<void>; open: () => void }>();
+  async testHold(a: { name: string }): Promise<void> {
+    if (!testMode(this.env)) return;
+    let open!: () => void;
+    this.gates.set(a.name, { wait: new Promise<void>((r) => (open = r)), open });
+  }
+  async testOpen(a: { name: string }): Promise<void> {
+    this.gates.get(a.name)?.open();
+    this.gates.delete(a.name);
+  }
+  /** (tests: a push's lease ended now, as if its time ran out) */
+  async testEndLease(a: { push_id: string }): Promise<void> {
+    if (!testMode(this.env)) return;
+    this.sql.exec("UPDATE pushes SET expires = 0 WHERE push_id = ?", a.push_id);
+  }
+  async testWaiting(a: { name: string }): Promise<boolean> {
+    return testMode(this.env) && this.waitingAt.has(a.name);
+  }
+  private waitingAt = new Set<string>();
+  private async gate(name: string): Promise<void> {
+    const g = this.gates.get(name);
+    if (!g) return;
+    this.waitingAt.add(name);
+    await g.wait;
+    this.waitingAt.delete(name);
+  }
+  private async readHead(vid: string): Promise<{ head: Head; etag: string } | null> {
+    const r = await this.bucket().get(keys.head(vid));
+    if (!r) return null;
+    return { head: JSON.parse(await r.text()) as Head, etag: r.etag };
+  }
+
+  /** A new volume: its config (written here: config isn't content-addressed, so no device writes it, §3) and HEAD at generation 0. */
+  async create(a: { owner: string; vid: string; device: string; sealed_meta: string; config: string; key_commitment: string; key?: string }): Promise<VolResult<{ vid: string; generation: number; key?: string }>> {
+    if (!VID.test(a.vid)) return err(400, "invalid", "a volume id");
+    if (this.get("owner")) return err(409, "conflict", "this volume exists");
+    if (typeof a.sealed_meta !== "string" || a.sealed_meta.length > VOLUME.metaMax) return err(400, "invalid", "sealed_meta");
+    if (typeof a.key_commitment !== "string" || a.key_commitment.length > 256) return err(400, "invalid", "key_commitment");
+    const config = b64bytes(a.config);
+    if (!config || config.length === 0 || config.length > VOLUME.configMax) return err(400, "invalid", "config");
+    // (the repository's key file, sealed by the passphrase on the page: at most one at creation this week, stored at
+    // keys/<its SHA-256> as restic names key files)
+    const keyFile = a.key === undefined ? null : b64bytes(a.key);
+    if (a.key !== undefined && (!keyFile || keyFile.length === 0 || keyFile.length > VOLUME.keyMax)) return err(400, "invalid", "key");
+    // (one create at a time: a volume id names this one object, so a second create of the same id waits for nothing and
+    // writes nothing; it is refused before its first await, and the one in progress writes config, key and HEAD alone)
+    if (this.creating) return err(409, "conflict", "this volume exists");
+    this.creating = true;
+    try {
+      const b = this.bucket();
+      // (a volume id is random and fresh: anything already at its HEAD means it isn't, refused)
+      if (await b.head(keys.head(a.vid))) return err(409, "conflict", "this volume exists");
+      // (HEAD last: it is what makes the volume exist. A write that fails before it removes what this create wrote, so
+      // nothing is left unreachable and a retry of the same id starts clean)
+      const keyId = keyFile ? hexOf(await crypto.subtle.digest("SHA-256", keyFile)) : undefined;
+      const written: string[] = [];
+      try {
+        await b.put(keys.config(a.vid), config);
+        written.push(keys.config(a.vid));
+        if (keyFile && keyId) {
+          written.push(keys.key(a.vid, keyId));
+          await b.put(keys.key(a.vid, keyId), keyFile, { sha256: keyId });
+        }
+        const head: Head = { v: 1, snapshot: null, generation: 0, device: a.device, time_ms: Date.now(), declared_bytes: 0, index: [], locator: null, sealed_meta: a.sealed_meta };
+        const put = await b.put(keys.head(a.vid), JSON.stringify(head), { onlyIf: new Headers({ "if-none-match": "*" }) });
+        if (!put) return err(409, "conflict", "this volume exists");
+      } catch (e) {
+        await b.delete(written).catch(() => {});
+        throw e;
+      }
+      this.set("owner", a.owner);
+      this.set("vid", a.vid);
+      this.set("key_commitment", a.key_commitment);
+      this.set("created", String(Date.now()));
+      return { ok: { vid: a.vid, generation: 0, ...(keyId ? { key: keyId } : {}) } };
+    } finally {
+      this.creating = false;
+    }
+  }
+  private creating = false;
+
+  /** The ids of the volume's key files (keys/), for the page to try its passphrase on: the owner's only. */
+  async keyIds(a: { owner: string }): Promise<VolResult<{ keys: string[] }>> {
+    const o = this.own(a.owner);
+    if ("error" in o) return o;
+    const prefix = keys.keys(o.ok), ids: string[] = [];
+    for (let cursor: string | undefined; ; ) {
+      const page = await this.bucket().list({ prefix, cursor, limit: 1000 });
+      for (const x of page.objects) {
+        const id = x.key.slice(prefix.length);
+        if (HEX64.test(id)) ids.push(id);
+      }
+      if (!page.truncated || ids.length >= VOLUME.keysListMax) break;
+      cursor = page.cursor;
+    }
+    return { ok: { keys: ids.slice(0, VOLUME.keysListMax) } };
+  }
+
+  async head(a: { owner: string }): Promise<VolResult<{ snapshot: string | null; generation: number; etag: string; index: string[]; locator: unknown; sealed_meta: string }>> {
+    const o = this.own(a.owner);
+    if ("error" in o) return o;
+    const h = await this.readHead(o.ok);
+    if (!h) return err(404, "missing", "no such volume");
+    return { ok: { snapshot: h.head.snapshot, generation: h.head.generation, etag: h.etag, index: h.head.index, locator: h.head.locator, sealed_meta: h.head.sealed_meta } };
+  }
+
+  /** A push in progress (§3): its staging prefix is writable while its lease lives, at most leaseCapMs in all. */
+  async push(a: { owner: string; device: string; base_generation: number }): Promise<VolResult<{ push_id: string; lease_ms: number }>> {
+    const o = this.own(a.owner);
+    if ("error" in o) return o;
+    if (!Number.isSafeInteger(a.base_generation) || a.base_generation < 0) return err(400, "invalid", "base_generation");
+    const now = Date.now(), id = randomId();
+    this.sql.exec("DELETE FROM pushes WHERE expires < ?", now);
+    this.sql.exec("INSERT INTO pushes (push_id, device, base_generation, started, expires) VALUES (?, ?, ?, ?, ?)", id, a.device, a.base_generation, now, now + VOLUME.leaseMs);
+    return { ok: { push_id: id, lease_ms: VOLUME.leaseMs } };
+  }
+  async renew(a: { owner: string; device: string; push_id: string }): Promise<VolResult<{ lease_ms: number }>> {
+    const o = this.own(a.owner);
+    if ("error" in o) return o;
+    const p = this.livePush(a.push_id, a.device);
+    if (!p) return err(410, "gone", "this push's lease has ended");
+    const now = Date.now(), until = Math.min(now + VOLUME.leaseMs, p.started + VOLUME.leaseCapMs);
+    if (until <= now) return err(410, "gone", "this push's lease has ended");
+    this.sql.exec("UPDATE pushes SET expires = ? WHERE push_id = ?", until, a.push_id);
+    return { ok: { lease_ms: until - now } };
+  }
+  /** Whether `push_id` is a live lease of this device's on this account's volume (the proxy's PUT asks it first). */
+  async lease(a: { owner: string; device: string; push_id: string }): Promise<VolResult<{ vid: string }>> {
+    const o = this.own(a.owner);
+    if ("error" in o) return o;
+    if (!this.livePush(a.push_id, a.device)) return err(410, "gone", "this push's lease has ended");
+    return { ok: { vid: o.ok } };
+  }
+  private livePush(id: string, device: string): { started: number; base_generation: number } | null {
+    const r = this.sql.exec("SELECT started, base_generation, expires, device FROM pushes WHERE push_id = ?", id).toArray()[0] as
+      | { started: number; base_generation: number; expires: number; device: string }
+      | undefined;
+    if (!r || r.device !== device || r.expires <= Date.now() || r.started + VOLUME.leaseCapMs <= Date.now()) return null;
+    return { started: Number(r.started), base_generation: Number(r.base_generation) };
+  }
+
+  /**
+   * A commit (§3): every staged object's SHA-256 checked against its name, all copied to canonical keys not yet there,
+   * then HEAD moved by compare-and-swap to generation base + 1.  A stale base, or a race lost at the swap, is 409 with
+   * HEAD as it is; a push whose lease ended, or whose staging is missing what the commit names, fails with HEAD unchanged.
+   */
+  async commit(a: CommitArgs): Promise<VolResult<{ generation: number }>> {
+    // (one commit at a time per volume: the object's R2 awaits don't hold its input gate, so two would otherwise
+    // interleave, each copying packs of up to 64 MiB; one at a time also bounds the R2 calls in flight)
+    const run = this.commitTail.then(() => this.commitNow(a));
+    this.commitTail = run.then(() => {}, () => {});
+    return run;
+  }
+  private commitTail: Promise<void> = Promise.resolve();
+  private async commitNow(a: CommitArgs): Promise<VolResult<{ generation: number }>> {
+    const o = this.own(a.owner);
+    if ("error" in o) return o;
+    const vid = o.ok;
+    if (typeof a.snapshot !== "string" || !HEX64.test(a.snapshot)) return err(400, "invalid", "snapshot");
+    const ids = (v: unknown, max: number): v is string[] => Array.isArray(v) && v.length <= max && v.every((x) => typeof x === "string" && HEX64.test(x)) && new Set(v).size === v.length;
+    if (!ids(a.index, VOLUME.indexMax)) return err(400, "invalid", "index");
+    if (!ids(a.packs, VOLUME.packsMax)) return err(400, "invalid", "packs");
+    // (one object, one role: its canonical key is chosen by the role, so a name in two roles would be readable in one only)
+    const roles = [a.snapshot, ...a.index, ...a.packs];
+    if (new Set(roles).size !== roles.length) return err(400, "invalid", "the snapshot, index files and packs name distinct objects");
+    if (!Number.isSafeInteger(a.declared_bytes) || a.declared_bytes < 0) return err(400, "invalid", "declared_bytes");
+    if (!Number.isSafeInteger(a.base_generation) || a.base_generation < 0) return err(400, "invalid", "base_generation");
+    // (force needs the person's confirm or an agent grant, A1's; this subset rejects only)
+    if ((a.on_conflict ?? "reject") !== "reject") return err(400, "invalid", "on_conflict: only reject here");
+    const locator = a.locator ?? null;
+    if (JSON.stringify(locator).length > VOLUME.locatorMax) return err(400, "invalid", "locator");
+    const push = this.livePush(a.push_id, a.device);
+    if (!push) return err(410, "gone", "this push's lease has ended: nothing was committed");
+    const cur = await this.readHead(vid);
+    if (!cur) return err(404, "missing", "no such volume");
+    const now = (h: Head) => ({ snapshot: h.snapshot, generation: h.generation });
+    if (a.base_generation !== cur.head.generation) return err(409, "conflict", "HEAD has moved", now(cur.head));
+
+    // (the staging, all of it: each name 64 hex, its stored SHA-256 its name (R2 checked it at the PUT; checked again here))
+    const b = this.bucket(), prefix = keys.staging(vid, a.push_id);
+    const staged = new Map<string, R2Obj>();
+    for (let cursor: string | undefined; ; ) {
+      const page = await b.list({ prefix, cursor, limit: 1000 });
+      for (const x of page.objects) staged.set(x.key.slice(prefix.length), x);
+      if (!page.truncated) break;
+      cursor = page.cursor;
+    }
+    await this.gate("listed");
+    for (const [name] of staged) {
+      if (!HEX64.test(name)) return err(400, "invalid", "a staged object's name");
+      const h = await b.head(prefix + name);
+      if (!h) return err(410, "gone", "a staged object expired during the commit; nothing was committed");
+      const sha = h.checksums?.sha256 ? hexOf(h.checksums.sha256) : null;
+      if (sha !== name) return err(400, "invalid", "a staged object isn't the object its name says");
+    }
+    // (what the commit names: staged now, or already canonical)
+    const where = async (id: string, canonical: string) => (staged.has(id) ? "staged" : (await b.head(canonical)) ? "canonical" : null);
+    if (!(await where(a.snapshot, keys.snapshot(vid, a.snapshot)))) return err(410, "gone", "the snapshot isn't staged or stored: its staging may have expired; nothing was committed");
+    for (const id of a.index) if (!(await where(id, keys.index(vid, id)))) return err(410, "gone", "an index file isn't staged or stored: its staging may have expired; nothing was committed");
+    // (every pack the snapshot's index files name: the commit lists them, since the server can't read the sealed index)
+    for (const id of a.packs) if (!(await where(id, keys.data(vid, id)))) return err(410, "gone", "a pack isn't staged or stored: its staging may have expired; nothing was committed");
+
+    // (every staged object to its canonical key, where none is yet: the same name is the same bytes; one at a time, each
+    // streamed)
+    const index = new Set(a.index);
+    for (const [name] of staged) {
+      const to = name === a.snapshot ? keys.snapshot(vid, name) : index.has(name) ? keys.index(vid, name) : keys.data(vid, name);
+      try {
+        if (!(await copyStaged(b, prefix + name, to, name))) return err(410, "gone", "a staged object expired during the commit; nothing was committed");
+      } catch {
+        return err(503, "unavailable", "an object could not be copied; nothing was committed");
+      }
+    }
+
+    // (the swap: HEAD as read, or nothing)
+    await this.gate("swap");
+    // (the lease again, at the swap: a commit slower than its lease publishes nothing)
+    if (!this.livePush(a.push_id, a.device)) return err(410, "gone", "this push's lease ended during the commit: nothing was committed");
+    const next: Head = { v: 1, snapshot: a.snapshot, generation: a.base_generation + 1, device: a.device, time_ms: Date.now(), declared_bytes: a.declared_bytes, index: a.index, locator, sealed_meta: cur.head.sealed_meta };
+    const put = await b.put(keys.head(vid), JSON.stringify(next), { onlyIf: { etagMatches: cur.etag } });
+    if (!put) {
+      const again = await this.readHead(vid);
+      return err(409, "conflict", "HEAD has moved", again ? now(again.head) : undefined);
+    }
+    this.sql.exec("DELETE FROM pushes WHERE push_id = ?", a.push_id);
+    this.set("declared_bytes", String(a.declared_bytes));
+    // (the account's sockets are told; a failure to tell is a later pull's, never the commit's)
+    try {
+      const ns = this.env.SYNC_ACCOUNT as Namespace<VolumeHeadNotice> | undefined;
+      if (ns) await ns.get(ns.idFromName("acct:" + a.owner)).volumeHead({ vid, generation: next.generation, snapshot: a.snapshot, device: a.device });
+    } catch {}
+    return { ok: { generation: next.generation } };
+  }
+}
+
+/**
+ * One staged object copied to its canonical key, unless one is there already (the same name is the same bytes): false
+ * if the staged object is gone.  The one place a commit copies, so A2's per-call copy credential (server-side
+ * CopyObject) can replace it; here, through the binding, read and written back with its SHA-256 checked again.
+ */
+export async function copyStaged(b: CloudBucket, from: string, to: string, sha256: string): Promise<boolean> {
+  if (await b.head(to)) return true;
+  const body = await b.get(from);
+  if (!body) return false;
+  // (streamed, never held whole: a pack is up to 64 MiB and the object's memory is shared by everything it does; the
+  // stream's known length is the staged object's size, and R2 checks the bytes against the name again)
+  const { readable, writable } = new FixedLengthStream(body.size);
+  const piping = body.body.pipeTo(writable);
+  piping.catch(() => {}); // a failed put can cancel the stream before we await the pipe
+  await b.put(to, readable, { sha256 });
+  await piping;
+  return true;
+}
+
+/** base64 to bytes, or null */
+export function b64bytes(s: unknown): Uint8Array | null {
+  if (typeof s !== "string" || !/^[A-Za-z0-9+/]*={0,2}$/.test(s)) return null;
+  try {
+    return Uint8Array.from(atob(s), (c) => c.charCodeAt(0));
+  } catch {
+    return null;
+  }
+}

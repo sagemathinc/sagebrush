@@ -2,3 +2,5 @@
 packages/pypi-*/overlay.patch -whitespace
 # The fleet vectors the app checks against are a byte-pinned copy (its sha256 is in src/fleet_sig_tests.rs): never converted
 app/src-tauri/tests/fleet-fixtures.json eol=lf
+# Preserve literal GLSL strings in the byte-pinned generated Plotly vendor bundle.
+web/vendor/plotly/plotly-sagebrush.min.js -whitespace

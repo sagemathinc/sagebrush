@@ -1,0 +1,12 @@
+{
+ "src/runtime/array.ts :: allocate :: if (p < -(2n ** 63n) || p >= 2n ** 63n) raise(T.OverflowError, \"Python int too large to convert to C long\"); #0": {
+  "class": "none",
+  "owner": "python",
+  "reason": "CPython converts array.__reduce_ex__'s protocol to a C long before interpreting it."
+ },
+ "src/runtime/array.ts :: wideUnavailable :: const wideUnavailable = (): never => raise(T.NotImplementedError, 'array typecode \"w\" is unavailable'); #0": {
+  "class": "coverage",
+  "owner": "python",
+  "reason": "Named refusal for the unsupported 'w' array typecode."
+ }
+}

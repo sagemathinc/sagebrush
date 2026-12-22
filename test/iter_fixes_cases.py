@@ -228,7 +228,7 @@ t('iter non-iterator', lambda: iter(Bad()))
 t('iter getitem', lambda: type(iter(type('G', (), {'__getitem__': lambda s, i: 1 / 0})())).__name__)
 t('iter list', lambda: (type(iter([])).__name__, type(iter('')).__name__, type(iter({})).__name__, type(iter(x for x in ())).__name__))
 
-# astra's HOLD on 28af38b3: a deque's own length and deletion, never a
+# the correctness review's HOLD on 28af38b3: a deque's own length and deletion, never a
 # subclass's (CORR-28A-1)
 class DL(deque):
     def __len__(self):
@@ -365,7 +365,7 @@ class GI:
 gen = g()
 t('iter generator identity', lambda: (iter(GI()) is gen, type(iter(GI())).__name__))
 
-# astra's HOLD on b3fca8d2: the iterators' constructors by position only,
+# the correctness review's HOLD on b3fca8d2: the iterators' constructors by position only,
 # keywords ignored (CORR-B3F-1); a new deque made past a subclass's
 # __getattr__ (CORR-B3F-2)
 for f in (lambda: T(), lambda: T(deque('ab'), 1, 2), lambda: list(T(deque('abcd'), index=2)), lambda: list(R(deque('abcd'), index=2)),

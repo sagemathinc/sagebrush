@@ -5,7 +5,10 @@
       "id": "language",
       "title": "The Python language, built-in types and a tour of the standard library",
       "catalog": {
-        "files": [],
+        "files": [
+          "absent.json",
+          "pickle.json"
+        ],
         "tags": []
       },
       "suites": [],
@@ -225,14 +228,31 @@
       "id": "optimization",
       "title": "Optimization and root finding (scipy.optimize)",
       "catalog": {
-        "files": [],
+        "files": [
+          "scipy-optimize.json"
+        ],
         "tags": []
       },
       "suites": [
         "scipy-tests/test_optimize.py",
-        "scipy-tests/test_optimize_memory.py"
+        "scipy-tests/test_optimize_memory.py",
+        "scipy-tests/test_roots_linalg.py"
       ],
       "search": "scipy.optimize"
+    },
+    {
+      "id": "scipy-linear-algebra",
+      "title": "Linear algebra (scipy.linalg)",
+      "catalog": {
+        "files": [
+          "scipy-linalg.json"
+        ],
+        "tags": []
+      },
+      "suites": [
+        "scipy-tests/test_roots_linalg.py"
+      ],
+      "search": "scipy.linalg"
     },
     {
       "id": "special-functions",
@@ -250,7 +270,9 @@
       "id": "statistics",
       "title": "Statistics (scipy.stats)",
       "catalog": {
-        "files": [],
+        "files": [
+          "scipy-stats.json"
+        ],
         "tags": []
       },
       "suites": [
@@ -258,6 +280,62 @@
         "scipy-tests/test_stats_funcs.py"
       ],
       "search": "scipy.stats"
+    },
+    {
+      "id": "signal-processing",
+      "title": "Signal processing (scipy.signal)",
+      "catalog": {
+        "files": [
+          "scipy-signal.json"
+        ],
+        "tags": []
+      },
+      "suites": [
+        "scipy-tests/test_signal.py"
+      ],
+      "search": "scipy.signal"
+    },
+    {
+      "id": "machine-learning",
+      "title": "Machine learning (scikit-learn, an optional package loaded on import)",
+      "catalog": {
+        "files": [
+          "sklearn.json"
+        ],
+        "tags": []
+      },
+      "suites": [
+        "optional/sklearn/tests"
+      ],
+      "search": "sklearn"
+    },
+    {
+      "id": "numba",
+      "title": "numba's decorators, as no-ops (jit, njit, prange)",
+      "catalog": {
+        "files": [
+          "numba.json"
+        ],
+        "tags": []
+      },
+      "suites": [
+        "optional/numba/tests"
+      ],
+      "search": "numba"
+    },
+    {
+      "id": "pil",
+      "title": "Images with PIL (Pillow's Image: PNG files, NumPy arrays, convert, resize)",
+      "catalog": {
+        "files": [
+          "pil.json"
+        ],
+        "tags": []
+      },
+      "suites": [
+        "optional/pil/tests"
+      ],
+      "search": "PIL"
     },
     {
       "id": "mpmath",

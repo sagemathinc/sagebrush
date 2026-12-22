@@ -18,32 +18,70 @@ export const CHROME_STDERR_TAIL = 2048, PROFILE_LIST_MAX = 12;
 export const CHROME_START_MS = 60_000;
 
 /** Launch Chrome with one retry after a failed port announcement. Each attempt
- * has its own deadline; a failed child must exit before the profile is reused.
- * The caller owns the successful child and its eventual cleanup.
- * @param {string} profile
- * @param {() => import("node:child_process").ChildProcess} launch
- * @param {number} [ms] */
-export async function startChrome(profile, launch, ms = CHROME_START_MS) {
+ * has its own deadline; a failed child must exit before the next attempt.
+ * `profile` is one directory, reused (its stale DevToolsActivePort removed), or
+ * a function giving a fresh directory for each attempt (attempt => dir), so a
+ * retry never starts in a profile a hung Chrome may still hold; launch(dir,
+ * attempt) is given that attempt's directory. `kill(child)` is called for every
+ * failed attempt, before the next one starts, whether its process is still
+ * running or has already exited (a launcher that exits early can leave helpers
+ * behind); it may return a promise, which is awaited. Default: SIGKILL to that
+ * child alone, a no-op once it has exited; a caller that spawned it detached can
+ * kill its own process group, by the recorded PID, leader alive or not. The
+ * final error carries both attempts' reasons, each with its stderr tail; a
+ * second attempt that can't be set up (its profile or launch throws) keeps the
+ * first attempt's reason beside its own error. `ms` is each attempt's wait, or
+ * a function giving it (attempt => ms, asked when that attempt starts, so a
+ * caller with a deadline gives the retry what is left of it). `failed(message)`,
+ * if given, is told the final error's message (both attempts' reasons) as soon
+ * as the second attempt fails, BEFORE its kill and the wait for its exit: a
+ * caller can report why at once, whatever the cleanup then takes.
+ * The caller owns the successful child, its profile and their eventual cleanup.
+ * @param {string | ((attempt: number) => string)} profile
+ * @param {(profile: string, attempt: number) => import("node:child_process").ChildProcess} launch
+ * @param {number | ((attempt: number) => number)} [ms]
+ * @param {{ kill?: (child: import("node:child_process").ChildProcess) => (void | Promise<unknown>), failed?: (message: string) => void }} [options] */
+export async function startChrome(profile, launch, ms = CHROME_START_MS, { kill = (c) => { c.kill("SIGKILL"); }, failed } = {}) {
+  /** @type {string[]} */
+  const reasons = [];
+  /** @param {string} last */
+  const both = (last) => `Chrome startup failed after 2 attempts: ${last} (attempt 1: ${reasons[0]})`;
   for (let attempt = 1; attempt <= 2; attempt++) {
-    // Never accept an announcement left by a previous process.
-    rmSync(join(profile, "DevToolsActivePort"), { force: true });
-    const child = launch();
+    let dir, child;
     try {
-      const port = await devtoolsPort(profile, ms, { child });
-      return { child, port };
+      dir = typeof profile === "function" ? profile(attempt) : profile;
+      // Never accept an announcement left by a previous process.
+      rmSync(join(dir, "DevToolsActivePort"), { force: true });
+      child = launch(dir, attempt);
     } catch (error) {
-      if (child.pid && child.exitCode === null && child.signalCode === null) {
-        const exited = new Promise((resolve) => child.once("exit", resolve));
-        child.kill("SIGKILL");
+      // (a retry that can't be set up, e.g. its fresh profile can't be made: the first attempt's reason is kept with it)
+      if (attempt === 1) throw error;
+      throw new Error(both(`attempt 2 could not be set up: ${/** @type {Error} */ (error)?.message ?? error}`), { cause: error });
+    }
+    try {
+      const port = await devtoolsPort(dir, typeof ms === "function" ? ms(attempt) : ms, { child });
+      return { child, port, profile: dir };
+    } catch (error) {
+      let reason = /** @type {Error} */ (error).message;
+      const running = Boolean(child.pid) && child.exitCode === null && child.signalCode === null;
+      if (running) reason += `; pid ${child.pid} still running at the deadline, killed`;
+      const exited = running ? new Promise((resolve) => child.once("exit", resolve)) : null;
+      // (the last attempt's why, both attempts', goes out before its cleanup: a slow kill never delays or loses it)
+      if (attempt === 2 && failed) try { failed(both(reason)); } catch {}
+      // (always, before the next attempt: a launcher that exited early may have left helpers in its process group)
+      try { await kill(child); } catch (e) { reason += `; its kill failed: ${/** @type {Error} */ (e)?.message ?? e}`; }
+      if (exited) {
         let timer;
         try {
           await Promise.race([exited, new Promise((_, reject) => {
-            timer = setTimeout(() => reject(new Error("Chrome did not exit after failed startup")), 5000);
+            timer = setTimeout(() => reject(new Error(`Chrome did not exit after failed startup: ${reason}${reasons.length ? ` (attempt 1: ${reasons[0]})` : ""}`)), 5000);
           })]);
         } finally { clearTimeout(timer); }
       }
-      if (attempt === 2) throw new Error(`Chrome startup failed after 2 attempts: ${/** @type {Error} */ (error).message}`, { cause: error });
-      console.error(`Chrome startup attempt 1 failed; retrying once: ${/** @type {Error} */ (error).message}`);
+      reasons.push(reason);
+      // (the last attempt's reason first, then the first's: a reader that keeps only a prefix still sees why)
+      if (attempt === 2) throw new Error(both(reasons[1]), { cause: error });
+      console.error(`Chrome startup attempt 1 failed; retrying once: ${reason}`);
     }
   }
   throw new Error("Chrome startup attempts exhausted");
@@ -64,17 +102,55 @@ export async function devtoolsPort(profile, ms = CHROME_START_MS, { child } = {}
   const t = Date.now();
   for (;;) {
     try {
-      const port = Number(readFileSync(join(profile, "DevToolsActivePort"), "utf8").split("\n")[0]);
-      if (port > 0) return port;
+      // (only a complete first line: Chrome may be writing the file, and "12" of "12345" is a port too)
+      const line = /^(\d{1,5})\r?\n/.exec(readFileSync(join(profile, "DevToolsActivePort"), "utf8"));
+      const port = line ? Number(line[1]) : 0;
+      if (port > 0 && port < 65536) return port;
     } catch {}
-    if (watch?.error) throw new Error(`Chrome couldn't start (${watch.error.code ?? watch.error.message}) (${profile})${stderrText(watch)}`);
+    if (watch?.error) throw new Error(`Chrome couldn't start (${watch.error.code ?? watch.error.message}) (${profile}: ${listProfile(profile)})${stderrText(watch)}`);
     if (child && (child.exitCode !== null || child.signalCode !== null)) {
       // (its last stderr can arrive after the exit: wait for the pipe to close, a second at most)
       await Promise.race([watch.closed, new Promise((r) => setTimeout(r, 1000))]);
-      throw new Error(`Chrome exited (${child.exitCode ?? child.signalCode}) before saying its DevTools port (${profile})${stderrText(watch)}`);
+      throw new Error(`Chrome exited (${child.exitCode ?? child.signalCode}) before saying its DevTools port (${profile}: ${listProfile(profile)})${stderrText(watch)}`);
     }
     if (Date.now() - t > ms) throw new Error(`devtoolsPort(Chrome DevTools port) timed out after ${(Date.now() - t) / 1000} s; Chrome did not say its DevTools port within ${ms / 1000} s (${profile}: ${listProfile(profile)})${stderrText(watch)}`);
     await new Promise((r) => setTimeout(r, 50));
+  }
+}
+
+/** Chrome's DevTools targets (/json) on `port`, asked again until it answers with a page target or `ms` passes: the
+ * port file can be there before the listener takes connections, so a first refusal isn't Chrome's answer.
+ * @param {number} port
+ * @param {number} [ms]
+ * @returns {Promise<Array<{ type?: string, url?: string, webSocketDebuggerUrl?: string }>>} */
+export async function devtoolsTargets(port, ms = 30_000) {
+  // (every request and every pause bounded by what is left of `ms`, and an answer that comes after it refused: the
+  //  bound is the caller's, never overrun by a slow last request)
+  const end = Date.now() + ms;
+  const late = (why) => new Error(`devtoolsTargets: Chrome's DevTools on port ${port} didn't list a page within ${ms / 1000} s: ${why?.message ?? why}`);
+  let last = new Error("not asked yet"), answered = false;
+  for (;;) {
+    const left = end - Date.now();
+    if (left <= 0) throw late(last);
+    // (a request the bound itself cuts short says nothing new: once the listener has answered, the reason stays that
+    //  answer's ("no page target yet"), not the cut request's abort; a Codex review of #15757)
+    const cutByBound = left <= 5000;
+    try {
+      const r = await fetch(`http://127.0.0.1:${port}/json`, { signal: AbortSignal.timeout(Math.min(5000, left)) });
+      if (r.ok) {
+        const targets = await r.json();
+        if (Date.now() > end) throw late(new Error("its answer came after the bound"));
+        if (Array.isArray(targets) && targets.some((x) => x?.type === "page" && x.webSocketDebuggerUrl)) return targets;
+        last = new Error(`no page target yet (${Array.isArray(targets) ? targets.length : "?"} targets)`);
+      } else last = new Error(`HTTP ${r.status}`);
+      answered = true;
+    } catch (e) {
+      if (/didn't list a page within/.test(e?.message ?? "")) throw e;
+      if (!(answered && cutByBound && e?.name === "TimeoutError")) last = e;
+    }
+    const rest = end - Date.now();
+    if (rest <= 0) throw late(last);
+    await new Promise((r) => setTimeout(r, Math.min(100, rest)));
   }
 }
 

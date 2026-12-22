@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 
-// math against CPython 3.14 (test/math_hunt_cases.py): astra's probe
+// math against CPython 3.14 (test/math_hunt_cases.py): the correctness review's probe
 // (CORR-447-1..5: dist's dimensions, log to base 1, nextafter with no steps,
 // degrees/radians near the top of the range, pow(0, -inf)) and the domain
 // errors in CPython 3.14's words.

@@ -2,6 +2,7 @@ import test, { after } from "node:test";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { spawnSync } from "node:child_process";
 import { tmpdir } from "node:os";
 import { join, relative } from "node:path";
 
@@ -161,7 +162,7 @@ test("control: an edited or unlisted held-out file is caught", () => {
   has(checkCorpus(c), /heldout\/a1\/test_2\.R: not in its SHA256SUMS/);
 });
 
-// (grader's #835 survivors: a control per rule, each asserting that rule's own message)
+// (the test review's #835 survivors: a control per rule, each asserting that rule's own message)
 const provEdit = (b: string, f: (j: any) => void) =>
   edit(join(b, "rill-tests", "PROVENANCE.json"), (s) => { const j = JSON.parse(s); f(j); return JSON.stringify(j); });
 
@@ -219,6 +220,54 @@ test("control: a corpus below its floor is caught", () => {
   }
   provEdit(b, (j) => { for (const f of gone) delete j.files[f]; });
   has(checkCorpus(b), /fewer than its floor of 450/);
+});
+
+// (#16065) run.py --regen checks every selected file before it writes any output: a regeneration refused for a
+// missing package in the LAST selected file leaves every output and PROVENANCE.json byte-identical; with the
+// packages present the same run does write (the control that the refusal, not a dry run, kept them)
+test("control: a regeneration refused for a missing package writes no output and leaves PROVENANCE.json as it was", () => {
+  const files = ["rill-tests/fuzz/test_2.R", "rill-tests/fuzz/test_1.R"];
+  const src = `
+import importlib.util, json, os, sys
+base = sys.argv[1]
+spec = importlib.util.spec_from_file_location("run", os.path.join(base, "rill-tests", "run.py"))
+run = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(run)
+files = json.loads(sys.argv[2])
+full = json.loads(sys.argv[3])
+prov = run.load_prov()
+record = json.dumps(prov["oracle"]["record"])
+packages = {k: "1" for k in run.PACKAGE_NEEDS}
+if not full:
+    del packages["dplyr"]
+extra = {"packages": packages, "glibc": "glibc 2.43", "locale": "C.UTF-8"}
+cases, results = [], []
+for f in files:
+    for c in json.load(open(os.path.join(base, f[:-2] + ".out.json")))["cases"]:
+        cases.append({"file": f, "id": c["id"]})
+        results.append({"file": f, "id": c["id"], "stdout": "regenerated\\n", "stderr": "", "status": 0,
+                        "provenance": record, "extra": extra})
+try:
+    run.record_results(prov, [os.path.join(base, f) for f in files], cases, results, False)
+    print("recorded")
+except SystemExit as e:
+    print("refused: %s" % e)
+`;
+  const hashes = (b: string) => [...files.map((f) => sha256(join(b, f.slice(0, -2) + ".out.json"))), sha256(join(b, "rill-tests", "PROVENANCE.json"))];
+  for (const full of [false, true]) {
+    const b = copyCorpus();
+    const before = hashes(b);
+    const r = spawnSync("python3", ["-I", "-c", src, b, JSON.stringify(files), JSON.stringify(full)], { encoding: "utf8", timeout: 60000 });
+    assert.equal(r.status, 0, r.stderr);
+    const after = hashes(b);
+    if (!full) {
+      assert.match(r.stdout, /refused: rill-tests\/fuzz\/test_1\.R needs dplyr installed in the oracle/);
+      assert.deepEqual(after, before, "a refused regeneration changed an output or PROVENANCE.json");
+    } else {
+      assert.match(r.stdout, /^recorded$/m);
+      for (let i = 0; i < after.length; i++) assert.notEqual(after[i], before[i], `the recording control left ${i < files.length ? files[i] : "PROVENANCE.json"} unchanged`);
+    }
+  }
 });
 
 // (last in the file: the controls' copies are all removed, and none is left behind)

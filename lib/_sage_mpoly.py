@@ -366,7 +366,8 @@ def MPolynomialRing(base, n=None, names=None, order="degrevlex"):
     return _RINGS[key]
 
 
-class MPolynomialRing_:
+from _parents import ParentMethods as _ParentMethods  # Sage's generic parent methods (defaults)
+class MPolynomialRing_(_ParentMethods):
     """A multivariate polynomial ring.
 
     EXAMPLES::
@@ -771,18 +772,33 @@ class MPolynomialRing_:
                 return x
             return _map_vars(x, self, convert=True)
         if isinstance(x, dict):
-            # exponents nonnegative integers, coefficients in the base (an
-            # exponent -1 printed as x, 3/2 became 1, 1/2 entered ZZ[x, y]:
-            # the systematic review's MUL-F1, F2)
+            from _sage_poly import _dict_coefficient, _dict_int
+            from _sage_rpoly import is_inexact_field
+            inexact = is_inexact_field(self._base)
             d = {}
             for e, c in x.items():
-                e = tuple(e) if isinstance(e, (tuple, list)) else (e,)
-                if len(e) != self._n or any(_F(t).denominator != 1 or t < 0 for t in e):
-                    raise ValueError("exponents must be %d nonnegative integers: %r" % (self._n, e))
-                c = dom._conv(c)
-                if self._base is _sa().ZZ and _F(c).denominator != 1:
-                    raise TypeError("no conversion of this rational to integer")
-                d[tuple(int(t) for t in e)] = c
+                c = _dict_coefficient(self._base, c)
+                # Exact rings discard zero terms before reading the key.
+                # Inexact rings convert every component, even beyond ngens.
+                if not inexact and not c:
+                    continue
+                if not isinstance(e, tuple) or (not inexact and len(e) != self._n):
+                    raise TypeError("tuple key must have same length as ngens")
+                e = tuple(_dict_int(t) for t in e)
+                if inexact and len(e) != self._n:
+                    if not c:
+                        continue
+                    if any(e[self._n:]):
+                        raise IndexError("tuple index out of range")
+                    e = e[:self._n] + (0,) * (self._n - len(e))
+                if c and any(t < 0 for t in e):
+                    raise OverflowError("can't convert negative value to unsigned long")
+                # In exact rings, terms coinciding after truncation drop
+                # out in pairs, irrespective of their nonzero coefficients.
+                if not inexact and e in d:
+                    del d[e]
+                else:
+                    d[e] = c if dom.generic else dom._conv(c)
             return MPolynomial(self, d)
         if isinstance(x, str):
             return _eval_string(self, x)
@@ -910,9 +926,14 @@ def _coerces_into(S, R):
     if S is B or S == B:
         return True
     names = list(R._names) if hasattr(R, "_names") else [R._name]
+    # a power or Laurent series ring: its elements are not polynomials, whatever its variable
+    if callable(getattr(S, "default_prec", None)) and hasattr(S, "_laurent"):
+        return False
     if hasattr(S, "_names") and hasattr(S, "_dom"):
         snames = list(S._names)
-    elif hasattr(S, "_name") and callable(getattr(S, "base_ring", None)) and callable(getattr(S, "gen", None)):
+    # (a ring in a variable, polynomial or series, not a field whose named generator is algebraic:
+    # GF(9, 'a'), QuadraticField(2, 'a'))
+    elif hasattr(S, "_name") and callable(getattr(S, "base_ring", None)) and callable(getattr(S, "gen", None)) and _ring_kind(S) not in ("ff", "nf"):
         snames = [S._name]
     else:
         return _base_coerces(S, B)
@@ -1219,10 +1240,28 @@ class MPolynomial:
 
             sage: R.<x,y> = QQ[]; (x*y^2 + 3*x^2).lm()
             x*y^2
+            sage: R(0).lm()
+            0
         """
+        if not self._d:
+            return self._new({})
         return self._mono(self._leading()[0])
 
-    leading_monomial = lm
+    def leading_monomial(self):
+        """The leading monomial (lm); the zero polynomial has none.
+
+        EXAMPLES::
+
+            sage: R.<x,y> = QQ[]; (x*y^2 + 3*x^2).leading_monomial()
+            x*y^2
+            sage: R(0).leading_monomial()
+            Traceback (most recent call last):
+            ...
+            ValueError: max() iterable argument is empty
+        """
+        if not self._d:
+            raise ValueError("max() iterable argument is empty")
+        return self.lm()
 
     def lc(self):
         """The leading coefficient.
@@ -1231,10 +1270,28 @@ class MPolynomial:
 
             sage: R.<x,y> = QQ[]; (2*x*y^2 + 3*x^2).lc()
             2
+            sage: R(0).lc()
+            0
         """
+        if not self._d:
+            return self._ring._dom._out(self._ring._dom.zero)
         return self._ring._dom._out(self._leading()[1])
 
-    leading_coefficient = lc
+    def leading_coefficient(self):
+        """The leading coefficient (lc); the zero polynomial has none.
+
+        EXAMPLES::
+
+            sage: R.<x,y> = QQ[]; (2*x*y^2 + 3*x^2).leading_coefficient()
+            2
+            sage: R(0).leading_coefficient()
+            Traceback (most recent call last):
+            ...
+            ValueError: max() iterable argument is empty
+        """
+        if not self._d:
+            raise ValueError("max() iterable argument is empty")
+        return self.lc()
 
     def lt(self):
         """The leading term.
@@ -1243,11 +1300,29 @@ class MPolynomial:
 
             sage: R.<x,y> = QQ[]; (2*x*y^2 + 3*x^2).lt()
             2*x*y^2
+            sage: R(0).lt()
+            0
         """
+        if not self._d:
+            return self._new({})
         e, c = self._leading()
         return self._new({e: c})
 
-    leading_term = lt
+    def leading_term(self):
+        """The leading term (lt); the zero polynomial has none.
+
+        EXAMPLES::
+
+            sage: R.<x,y> = QQ[]; (2*x*y^2 + 3*x^2).leading_term()
+            2*x*y^2
+            sage: R(0).leading_term()
+            Traceback (most recent call last):
+            ...
+            ValueError: max() iterable argument is empty
+        """
+        if not self._d:
+            raise ValueError("max() iterable argument is empty")
+        return self.lt()
 
     def constant_coefficient(self):
         """The constant term.
@@ -1810,16 +1885,8 @@ class MPolynomial:
                 raise ValueError("must specify which variable to differentiate with respect to")
             else:
                 return self
-        dom = R._dom
         for v in seq:
-            i = R._var_index(v)
-            d = {}
-            for e, c in f._d.items():
-                if e[i]:
-                    t = list(e)
-                    t[i] -= 1
-                    d[tuple(t)] = dom._mul(dom._conv(e[i]), c)
-            f = MPolynomial(R, d)
+            f = _partial_derivative(f, R._var_index(v))
         return f
 
     diff = differentiate = derivative
@@ -1882,8 +1949,14 @@ class MPolynomial:
 
             sage: R.<x,y> = QQ[]; (x*y).lcm(x^2)
             x^2*y
+            sage: S.<u,v> = GF(7)[]; a = S({(2^64, 0): 1}); a.lcm(S(0)), S(0).lcm(a)  # sagebrush only (Sage cannot build a)
+            (0, 0)
         """
         other = self._coerce(other)
+        if self._ring._dom.p is not None and self._ring._n:
+            r = _prime_gcd_lcm("lcmp", self, other)
+            if r is not None:
+                return r
         if not self._d or not other._d:
             return self._ring.zero()
         g = _gcd(self, other)
@@ -1949,14 +2022,84 @@ class MPolynomial:
         return len(F) == 1 and F[0][1] == 1
 
     def is_squarefree(self):
-        """Whether no factor occurs twice.
+        """Whether no factor occurs twice, including the content over ZZ.
 
         EXAMPLES::
 
             sage: R.<x,y> = QQ[]; ((x + y)^2).is_squarefree()
             False
+            sage: PolynomialRing(Zmod(4), 'x,y')(1).is_squarefree()  # sagebrush only (Sage raises AttributeError)
+            True
+            sage: PolynomialRing(GF(3), [])(1).is_squarefree()  # sagebrush only (Sage raises AttributeError)
+            True
         """
-        return all(e == 1 for _, e in self.factor())
+        R = self._ring
+        sa = _sa()
+        if R._base is sa.ZZ:
+            content = _int_content(self)
+            if not content:
+                raise ArithmeticError("factorization of 0 is not defined")
+            if content != 1 and not sa.is_squarefree(content):
+                return False
+        elif R._dom.generic and not R._base.is_field():
+            # (no gcd route over other rings: the factorization decides)
+            return all(e == 1 for _, e in self.factor())
+        S, active = _squarefree_ring(self)
+        if S is not None:
+            return _squarefree_project(self, S, active).is_squarefree()
+        result = _squarefree_engine(self, "is_squarefree")
+        if result is not None:
+            flag = bytes(result[0])
+            if flag == b"z":
+                raise ArithmeticError("factorization of 0 is not defined")
+            if flag != b"c":
+                return flag == b"1"
+        terms = len(self)
+        if not terms:
+            raise ArithmeticError("factorization of 0 is not defined")
+        if terms == 1:
+            e, c = self._leading()
+            if R._base is sa.QQ and not any(e):
+                return c.denominator == 1 and sa.is_squarefree(c.numerator)
+            return max(e, default=0) <= 1
+        f = _squarefree_field_poly(self)
+        return _squarefree_gcd(f).is_constant()
+
+    def squarefree_decomposition(self):
+        """Return the squarefree factors grouped by increasing multiplicity.
+
+        Over QQ and ZZ the factors are primitive and their last-variable-first
+        lexicographic leading coefficients are positive. Over GF(p) they are
+        monic in that order. The unit carries the remaining scalar.
+
+        Sagebrush only: Sage 10.10's multivariate polynomials have no
+        ``squarefree_decomposition``; this method extends the univariate one.
+
+        EXAMPLES::
+
+            sage: R.<x,y> = GF(3)[]
+            sage: ((x + y)^3 * (x + 1)^2).squarefree_decomposition()  # sagebrush only
+            (x + 1)^2 * (x + y)^3
+            sage: PolynomialRing(GF(3), [])(1).squarefree_decomposition()  # sagebrush only
+            1
+        """
+        R = self._ring
+        dom = R._dom
+        if dom.generic:
+            raise NotImplementedError("squarefree decomposition requires ZZ, QQ or GF(p)")
+        S, active = _squarefree_ring(self)
+        if S is not None:
+            F = _squarefree_project(self, S, active).squarefree_decomposition()
+            return MPolyFactorization([(_squarefree_lift(h, R, active), m) for h, m in F],
+                                      _squarefree_lift(F.unit(), R, active), R)
+        result = _squarefree_engine(self, "squarefree")
+        if result is not None:
+            unit = _from_bytes(R, result[0])
+            items = [(_from_bytes(R, h), int(bytes(m))) for h, m in zip(result[1::2], result[2::2])]
+            return MPolyFactorization(items, unit, R)
+        if self.is_constant():
+            return MPolyFactorization([], self, R)
+        return _squarefree_decomposition(self)
 
     def content(self):
         """The gcd of the coefficients (over ZZ and QQ).
@@ -2376,6 +2519,16 @@ def _exact_div(f, g):
 
 # ------------------------------------------------------------------ gcd
 
+def _partial_derivative(f, i):
+    dom = f._ring._dom
+    d = {}
+    for e, c in f._d.items():
+        if e[i]:
+            t = e[:i] + (e[i] - 1,) + e[i + 1:]
+            d[t] = dom._mul(dom._conv(e[i]), c)
+    return f._new(d)
+
+
 def _content_split(f, i):
     """f as a polynomial in variable i: {degree: coefficient polynomial}."""
     R = f._ring
@@ -2398,6 +2551,10 @@ def _engine_try(R, op, *args):
         r = _mp(op, *[a if isinstance(a, str) else a._bytes() for a in args])
     except ValueError as e:
         m = str(e)
+        # The dense FGLM rows may not fit even for a sparse basis.
+        # Let the caller try Buchberger just as for a packing failure.
+        if m.startswith("FGLM:") and "do not fit" in m:
+            return None
         if "too large to pack" in m or "not in the engine" in m or "unsupported term order" in m or "no lucky" in m:
             return None
         raise
@@ -2405,8 +2562,77 @@ def _engine_try(R, op, *args):
     return [MPolynomial(R, _dict_of_text(R, bytes(b[3:]).decode())) if bytes(b[:3]) == b"TXT" else _from_bytes(R, b) for b in r]
 
 
+def _prime_gcd_lcm(op, f, g):
+    """The gcd or lcm over a prime field in the engine, or None where the
+    engine declines (its modulus or its exponent packing): the caller then
+    takes the general route."""
+    R = f._ring
+    if R._engine != "p":
+        return None
+    # Zero and single terms are answered from the exponents, without the
+    # engine's dense arithmetic: gcd(c x^a, g) is x^b with b the least
+    # exponents of x^a and g's terms, and the lcm is g x^(a - b), monic.
+    if not f._d or not g._d:
+        return R.zero() if op == "lcmp" else _normalize_unit(f if f._d else g)
+    if len(f._d) == 1 or len(g._d) == 1:
+        if len(f._d) != 1:
+            f, g = g, f
+        (a,) = f._d
+        b = tuple(min([a[i]] + [e[i] for e in g._d]) for i in range(R._n))
+        if op == "gcd":
+            return f._mono(b)
+        shift = [x - y for x, y in zip(a, b)]
+        return _normalize_unit(MPolynomial(R, {tuple(k + s for k, s in zip(e, shift)): c for e, c in g._d.items()}))
+    order = R._order._name
+    try:
+        h = _from_bytes(R, _mp(op, f._bytes(), g._bytes(), order)[0])
+    except ValueError as e:
+        if "too large to pack" not in str(e):
+            if str(e).startswith("polynomial gcd:") and "do not fit" in str(e):
+                raise MemoryError(str(e)) from None
+            raise
+        return _prime_gcd_lcm_compact(op, f, g)
+    return _normalize_unit(h) if order.startswith("neg") else h
+
+
+def _prime_gcd_lcm_compact(op, f, g):
+    """Remove monomial contents and unused coordinates before retrying."""
+    R = f._ring
+    if not f._d or not g._d:
+        return R.zero() if op == "lcmp" else _normalize_unit(f if f._d else g)
+    a = tuple(map(min, zip(*f._d)))
+    b = tuple(map(min, zip(*g._d)))
+    active = [i for i, (u, v) in enumerate(zip(a, b))
+              if any(e[i] != u for e in f._d) or any(e[i] != v for e in g._d)]
+    combine = max if op == "lcmp" else min
+    shift = tuple(map(combine, a, b))
+    if not active:
+        return f._mono(shift)
+    if len(active) == R._n and not (any(a) or any(b)):
+        return None
+    S = MPolynomialRing(R._base, None, tuple(R._names[i] for i in active), R._order)
+
+    def project(h, content):
+        return MPolynomial(S, {tuple(e[i] - content[i] for i in active): c for e, c in h._d.items()})
+
+    h = _prime_gcd_lcm(op, project(f, a), project(g, b))
+    if h is None:
+        return None
+    terms = {}
+    for e, c in h._d.items():
+        lifted = list(shift)
+        for i, d in zip(active, e):
+            lifted[i] += d
+        terms[tuple(lifted)] = c
+    return MPolynomial(R, terms)
+
+
 def _gcd(f, g):
     R = f._ring
+    if R._dom.p is not None and R._n:
+        r = _prime_gcd_lcm("gcd", f, g)
+        if r is not None:
+            return r
     r = _engine_try(R, "gcd", f, g)
     if r is not None:
         return _normalize_unit(r[0])
@@ -2651,6 +2877,143 @@ def _bareiss_det(M, R):
 
 # ------------------------------------------------------------------ factoring
 
+def _squarefree_ring(f):
+    """(S, active): a ring of f's active variables in a global order, where
+    the squarefree computation runs, or (None, None) when f's own ring is
+    one. The answers do not depend on the term order (the layers are
+    normalized in last-variable-first lexicographic order), and variables
+    that do not occur only enlarge the gcds' work."""
+    R = f._ring
+    if not R._n:
+        return None, None
+    active = [i for i in range(R._n) if any(e[i] for e in f._d)] or [0]
+    if len(active) == R._n and R._order.is_global():
+        return None, None
+    return MPolynomialRing(R._base, None, tuple(R._names[i] for i in active), "degrevlex"), active
+
+
+def _squarefree_project(f, S, active):
+    return MPolynomial(S, {tuple(e[i] for i in active): c for e, c in f._d.items()})
+
+
+def _squarefree_lift(h, R, active):
+    d = {}
+    for e, c in h._d.items():
+        x = [0] * R._n
+        for i, k in zip(active, e):
+            x[i] = k
+        d[tuple(x)] = c
+    return MPolynomial(R, d)
+
+
+def _squarefree_engine(f, op):
+    if f._ring._engine in ("q", "p"):
+        try:
+            return _mp(op, f._bytes())
+        except ValueError as e:
+            m = str(e)
+            if m != "bad exponent" and "unknown polynomial operation" not in m and "too large to pack" not in m and "no lucky" not in m:
+                raise
+    return None
+
+
+def _squarefree_field_poly(f):
+    R = f._ring
+    sa = _sa()
+    if R._base is sa.ZZ:
+        return MPolynomial(R.change_ring(sa.QQ), f._d)
+    return f
+
+
+def _squarefree_gcd(f):
+    """The gcd of f and its partial derivatives over a field."""
+    g = f
+    for i in range(f._ring._n):
+        d = _partial_derivative(f, i)
+        if not d:
+            continue
+        if d.is_constant():
+            return f._ring.one()
+        g = _gcd(g, d)
+        if g.is_constant():
+            break
+    return g
+
+
+def _squarefree_layers(f, p):
+    """The squarefree layers by multiplicity, using Yun's gcd recurrence.
+
+    In characteristic p, factors of multiplicity divisible by p are left in
+    the residual after the loop. All its partial derivatives vanish.
+    """
+    scale = 1
+    while not f.is_constant():
+        c = _squarefree_gcd(f)
+        if c.is_constant():
+            yield f, scale
+            return
+        if c is not f:
+            w = _exact_div(f, c)
+            i = 1
+            while not w.is_constant():
+                y = _gcd(w, c) if not c.is_constant() else c
+                if y.is_constant():
+                    yield w, i * scale
+                    break
+                if y._d != w._d:
+                    z = _exact_div(w, y)
+                    if not z.is_constant():
+                        yield z, i * scale
+                w, c = y, _exact_div(c, y)
+                i += 1
+        if c.is_constant():
+            return
+        # The Frobenius map fixes the coefficients over GF(p).
+        if not p or any(k % p for e in c._d for k in e):
+            raise ArithmeticError("squarefree decomposition: residual is not a Frobenius power")
+        f = f._new({tuple(k // p for k in e): a for e, a in c._d.items()})
+        scale *= p
+
+
+def _squarefree_decomposition(f):
+    R = f._ring
+    dom = R._dom
+    p = dom.p
+    g = _squarefree_field_poly(f)
+    S = g._ring
+    parts = {}
+    # Strip monomial factors first. Their multiplicities are available
+    # directly, even when the exponents are too large for repeated gcds.
+    mins = tuple(min(e[i] for e in g._d) for i in range(S._n))
+    for i, m in enumerate(mins):
+        if m:
+            parts[m] = parts[m] * S.gen(i) if m in parts else S.gen(i)
+    if parts:
+        g = g._new({tuple(k - m for k, m in zip(e, mins)): a for e, a in g._d.items()})
+    for h, m in _squarefree_layers(g, p):
+        parts[m] = parts[m] * h if m in parts else h
+
+    unit = f._d[max(f._d, key=lambda e: e[::-1])]
+    if p is None:
+        # The product of primitive factors is primitive (Gauss's lemma).
+        unit = f.content() if unit > 0 else -f.content()
+    items = []
+    for m, h in sorted(parts.items()):
+        if p is None:
+            h = _primitive_int(h)
+        revlead = max(h._d, key=lambda e: e[::-1])
+        c = h._d[revlead]
+        if p is not None:
+            if c != 1:
+                inv = dom._inv(c)
+                h = h._new({e: dom._mul(a, inv) for e, a in h._d.items()})
+        else:
+            if c < 0:
+                h = -h
+        items.append((h if S is R else MPolynomial(R, h._d), m))
+    return MPolyFactorization(items, R(unit), R)
+
+
 class MPolyFactorization(list):
     """[(factor, exponent)] with a unit, printed as Sage prints the
     factorization of a multivariate polynomial.
@@ -2697,7 +3060,14 @@ class MPolyFactorization(list):
             2*x*y - 2*x
         """
         v = self._ring(self._unit)
+        p = self._ring._dom.p
         for f, e in self:
+            if p and e and e % p == 0:
+                scale = 1
+                while e % p == 0:
+                    scale *= p
+                    e //= p
+                f = f._new({tuple(k * scale for k in a): c for a, c in f._d.items()})
             v = v * f ** e
         return v
 
@@ -3894,7 +4264,7 @@ class MPolynomialIdeal:
         """
         if isinstance(base, MPolynomialRing_):
             # the target ring itself (it was taken as the coefficient ring:
-            # a nested ring in the old term order; astra's HUNT-E4A-1)
+            # a nested ring in the old term order; the correctness review's HUNT-E4A-1)
             return MPolynomialIdeal(base, [base(g) for g in self._gens])
         if "PolynomialRing" in type(base).__name__ or "olynomial" in str(base):
             raise NotImplementedError("change_ring of an ideal to %s is not available in sagebrush yet" % (base,))
@@ -4231,7 +4601,7 @@ class MPolynomialIdeal:
         if ring is not None and any("NumberField" in c.__name__ for c in type(ring).__mro__):
             # (the roots of each univariate step in a number field were not
             # found, so J.variety(QuadraticField(2)) was [], a wrong answer;
-            # astra's hunt at e4a9ce94)
+            # the correctness review's hunt at e4a9ce94)
             raise NotImplementedError("variety over %s is not available in sagebrush yet (over QQbar or AA, the points are exact)" % (ring,))
         if ring is not None and _algebraic_target(ring):
             # (numerical fields gave wrong points: the floating values of one
@@ -4294,7 +4664,7 @@ class MPolynomialIdeal:
         if R._base is not sa.QQ and R._base is not sa.ZZ:
             raise NotImplementedError("variety over %r of an ideal over %r is not available in sagebrush yet" % (ring, R._base))
         I = self if R._base is sa.QQ else MPolynomialIdeal(self._field_ring(), [self._field_ring()(g) for g in self._gens])
-        # (each cap is checked before the work it bounds: daybreak2's
+        # (each cap is checked before the work it bounds: the hardening review's
         # HARD-11A-1, where ideal([x^1000000 - 1, y]).variety(RR) took 8 s and
         # 1 GB before the point count was read)
         refuse = "variety over %r of an ideal with more than %d points is not available in sagebrush yet" % (ring, _VARIETY_MAX_POINTS)
@@ -4482,7 +4852,7 @@ def _numeric_points(g, rems, ring, kind):
     sa = _sa()
     gi = [int(x) for x in qb._primitive(g)]
     prec = int(ring.prec()) if hasattr(ring, "prec") else 53
-    # (checked before 2^-(prec+10) is built: daybreak2's HARD-11A-2)
+    # (checked before 2^-(prec+10) is built: the hardening review's HARD-11A-2)
     if prec * 30103 // 100000 + 20 > 20000:
         raise NotImplementedError("variety over %r: the points could not be evaluated to its precision within 20000 digits" % (ring,))
     eps = _F(1, 2 ** (prec + 10))
@@ -4806,7 +5176,7 @@ class QuotientRing_:
             return None
         # (a small cache on self only: at most _PUSHOUT_CACHE pairs, oldest
         # dropped first; an unbounded one on both parents kept every peer
-        # and every pushout alive, daybreak2's HARD-ACE-1)
+        # and every pushout alive, the hardening review's HARD-ACE-1)
         cache = self.__dict__.setdefault("_pushouts", {})
         hit = cache.get(id(Q))
         if hit is not None and hit[0] is Q:
@@ -4821,7 +5191,7 @@ class QuotientRing_:
             P = None
         else:
             # (with the names both quotients share: R/(x^2) and R/(y^2) named
-            # u, v meet in R/(x^2, y^2) named u, v, astra's CORR-3D3-1)
+            # u, v meet in R/(x^2, y^2) named u, v, the correctness review's CORR-3D3-1)
             P = QuotientRing_(R, J, list(self._show._names))
         while len(cache) >= _PUSHOUT_CACHE:
             del cache[next(iter(cache))]

@@ -1,0 +1,42 @@
+{
+ "lib/_sage_hmf.py ::  :: _MAX_DENSE = 2000 #0": {
+  "class": "2",
+  "owner": "HMF Python API",
+  "row": "inv-27"
+ },
+ "lib/_sage_hmf.py :: HilbertModularForms.hecke_matrix :: \"is limited to dimension %d (hecke_operator_on_basis_element() gives single rows)\" #0": {
+  "class": "2",
+  "owner": "HMF Python API",
+  "row": "inv-27"
+ },
+ "lib/_sage_hmf.py :: HilbertModularForms.hecke_matrix :: % (self._dimension, _MAX_DENSE)) #0": {
+  "class": "2",
+  "owner": "HMF Python API",
+  "row": "inv-27"
+ },
+ "lib/_sage_hmf.py :: HilbertModularForms.hecke_matrix :: Matrices are dense, so their dimension is limited:: #0": {
+  "class": "2",
+  "owner": "HMF Python API",
+  "row": "inv-27"
+ },
+ "lib/_sage_hmf.py :: HilbertModularForms.hecke_matrix :: ValueError: the space has dimension 25000: Sagebrush's matrices are dense, and hecke_matrix() is limited to dimension 2000 (hecke_operator_on_basis_element() gives single rows) #0": {
+  "class": "2",
+  "owner": "HMF Python API",
+  "row": "inv-27"
+ },
+ "lib/_sage_hmf.py :: HilbertModularForms.hecke_matrix :: if self._dimension > _MAX_DENSE: #0": {
+  "class": "2",
+  "owner": "HMF Python API",
+  "row": "inv-27"
+ },
+ "lib/_sage_hmf.py :: QuadraticHilbertModularForms.hecke_matrix :: \"is limited to dimension %d\" % (self._dimension, _MAX_DENSE)) #0": {
+  "class": "2",
+  "owner": "HMF Python API",
+  "row": "inv-27"
+ },
+ "lib/_sage_hmf.py :: QuadraticHilbertModularForms.hecke_matrix :: if self._dimension > _MAX_DENSE: #0": {
+  "class": "2",
+  "owner": "HMF Python API",
+  "row": "inv-27"
+ }
+}

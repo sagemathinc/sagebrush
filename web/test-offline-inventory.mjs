@@ -15,12 +15,15 @@ const here = new URL(".", import.meta.url).pathname;
 const sw = readFileSync(join(here, "dist", "sw.js"), "utf8");
 const literal = (name) => JSON.parse(new RegExp(`^const ${name} = (.*);$`, "m").exec(sw)[1]);
 const LAZY = literal("LAZY"), DIGESTS = literal("DIGESTS");
+const SHELL = literal("SHELL");
+ok(LAZY.includes("sagebrush-plotly.js") && !SHELL.includes("sagebrush-plotly.js"), "Plotly is lazy and never installed as shell");
+ok(["sagebrush-pdf.js", "sagebrush-pdf-worker.js", "sagebrush-pdf-cmaps.bin", "sagebrush-pdf-openjpeg.wasm", "sagebrush-pdf-jbig2.wasm"].every((f) => LAZY.includes(f) && !SHELL.includes(f) && DIGESTS[f]?.size > 0), "the PDF preview's chunk and worker are lazy, never installed as shell, and verified by their digests");
 const invText = readFileSync(join(here, "dist", "offline-inventory.json"), "utf8"), inv = JSON.parse(invText);
 
 // K3: the built inventory partitions LAZY exactly, and names no path or hash
 const CHUNK = /^lib\/([a-z0-9][a-z0-9-]*)\.(?:src|pre)\.[0-9a-f]{16}\.json$/;
 const owner = (p) => {
-  const hits = inv.items.filter((it) => it.rule === "engine" ? /^sagebrush-engine\.wasm/.test(p) : it.rule === "myst" ? p === "sagebrush-myst.js" : it.rule === "docs" ? /^docs-(index(-[a-z]+)?|upstream-[a-z]+)\.json$/.test(p) : it.rule === "tzdata" ? p.startsWith("lib/tzdata/") : (it.groups ?? []).includes(CHUNK.exec(p)?.[1]));
+  const hits = inv.items.filter((it) => it.rule === "engine" ? /^sagebrush-engine\.wasm/.test(p) : it.rule === "plotly" ? p === "sagebrush-plotly.js" : it.rule === "pdf" ? /^sagebrush-pdf[.-]/.test(p) : it.rule === "myst" ? p === "sagebrush-myst.js" : it.rule === "docs" ? /^docs-(index(-[a-z]+)?|upstream-[a-z]+)\.json$/.test(p) : it.rule === "tzdata" ? p.startsWith("lib/tzdata/") : (it.groups ?? []).includes(CHUNK.exec(p)?.[1]));
   return hits.map((it) => it.id);
 };
 const owners = LAZY.map(owner);
@@ -64,11 +67,22 @@ const sizes = (ps, s) => new Map(ps.map((p) => [p, s]));
 const build = (ps, s, t) => offlineInventory(ps, sizes(ps, s), sizes(ps, t));
 ok(!refuses(() => build(lazy(OFFLINE_CAPS.files), 1, 1), /./), "K2: exactly the file cap passes");
 ok(refuses(() => build(lazy(OFFLINE_CAPS.files + 1), 1, 1), /files >/), "K2: one file over the cap is refused");
-ok(!refuses(() => build(lazy(4), OFFLINE_CAPS.stored / 4, 1), /./) && refuses(() => offlineInventory(lazy(4), new Map(lazy(4).map((p, i) => [p, OFFLINE_CAPS.stored / 4 + (i === 0 ? 1 : 0)])), sizes(lazy(4), 1)), /stored bytes >/), "K2: the stored cap: exactly passes, 1 byte over is refused");
+{
+  // (split into entries under the entry cap, so only the stored cap is at its boundary)
+  const n = Math.ceil(OFFLINE_CAPS.stored / OFFLINE_CAPS.maxEntry) + 1, each = OFFLINE_CAPS.stored / n;
+  ok(Number.isInteger(each) && each < OFFLINE_CAPS.maxEntry && n <= OFFLINE_CAPS.files, `K2 (setup): ${n} entries of ${each} bytes`);
+  ok(!refuses(() => build(lazy(n), each, 1), /./) && refuses(() => offlineInventory(lazy(n), new Map(lazy(n).map((p, i) => [p, each + (i === 0 ? 1 : 0)])), sizes(lazy(n), 1)), /stored bytes >/), "K2: the stored cap: exactly passes, 1 byte over is refused");
+}
 ok(!refuses(() => build(lazy(2), 1, OFFLINE_CAPS.transfer / 2), /./) && refuses(() => offlineInventory(lazy(2), sizes(lazy(2), 1), new Map(lazy(2).map((p, i) => [p, OFFLINE_CAPS.transfer / 2 + i]))), /transfer bytes >/), "K2: the transfer cap: exactly passes, 1 byte over is refused");
 ok(!refuses(() => build(lazy(1), OFFLINE_CAPS.maxEntry, 1), /./) && refuses(() => build(lazy(1), OFFLINE_CAPS.maxEntry + 1, 1), /an entry of/), "K2: the largest-entry cap: exactly passes, 1 byte over is refused");
 ok(refuses(() => offlineInventory(["lib/core.src.0123456789abcdef.json", "lib/core.src.0123456789abcdef.json"], sizes(["lib/core.src.0123456789abcdef.json"], 1), sizes(["lib/core.src.0123456789abcdef.json"], 1)), /twice/), "K2: a path listed twice is refused");
 ok(refuses(() => build(["something/else.bin"], 1, 1), /belongs to no item/), "K2: a LAZY path of no item is refused");
+// (the PDF preview's chunk and worker: one item of their own, "PDF previews", by its rule)
+{
+  const ps = ["sagebrush-pdf.js", "sagebrush-pdf-worker.js", "sagebrush-pdf-cmaps.bin", "sagebrush-pdf-openjpeg.wasm", "sagebrush-pdf-jbig2.wasm", "sagebrush-plotly.js"], pdf = build(ps, 5, 2).items.find((it) => it.id === "pdf");
+  ok(pdf?.kind === "pdf" && pdf.rule === "pdf" && pdf.title === "PDF previews" && pdf.files === 5 && pdf.stored === 25 && !pdf.groups, "the PDF rule: its chunk, worker and data, one item: " + JSON.stringify(pdf));
+}
+ok(inv.items.find((it) => it.id === "pdf")?.files === 5, "the built inventory's PDF previews item holds the chunk, its worker and its data");
 // (a mode's start fetches only groups its item holds or needs: what each item covers, and the build's check refusing a
 // start that fetches another's group, naming the mode, the group and its item)
 ok(itemCovers("sage", "sage") && itemCovers("sage", "python") && itemCovers("sage", "modules") && itemCovers("magma", "sage") && itemCovers("matlab", "scientific"),

@@ -32,9 +32,25 @@ Copyright (c) 2001 Python Software Foundation. See
   marked "Copied unchanged from CPython 3.14" in its first line.
 - `lib/pyexpat.py`: CPython 3.14's `pyexpat` module, a C module there (`Modules/pyexpat.c`): its interface, messages,
   error object and character data buffering, ported to Python over the parser described under libexpat below.
-- `lib/statistics.py`: CPython 3.14's `Lib/statistics.py`, changed (the PSF License's clause 3 on derivative
-  works): when the `decimal` module is missing, as it is in Sagebrush, `Decimal` is a placeholder class that no
-  value is an instance of.
+- `lib/_io_text.py`: CPython 3.14.10's `Lib/_pyio.py` `TextIOWrapper`, `BufferedReader`, `BufferedWriter` and
+  `IncrementalNewlineDecoder`, with `Lib/codecs.py`'s incremental codec base classes, changed (the PSF License's
+  clause 3 on derivative works): each change is marked "(Sagebrush)" (C's argument checks, messages and behaviour,
+  no thread locks, and codecs over `bytes.decode`).
+- `lib/_pydecimal.py`: CPython 3.14.10's `Lib/_pydecimal.py`, adapted for Sagebrush's single-threaded
+  runtime and for compatibility with CPython's accelerated `decimal` module (PSF License clause 3).
+- `lib/annotationlib.py`: CPython 3.14's `Lib/annotationlib.py` (`Format`, `ForwardRef`, the stringifier,
+  `get_annotations`, `call_annotate_function` and their helpers), changed (the PSF License's clause 3 on derivative
+  works): a stringifier's expression is its source text rather than an `ast` node, and the run with fake globals
+  is the runtime's rather than a new function over the code object, each change marked.
+- `lib/dataclasses.py`: CPython 3.14's `Lib/dataclasses.py`, changed (the PSF License's clause 3 on derivative
+  works): with `slots=True`, a method's `__class__` cell comes from `sys._sagebrush_class_cell`, as Sagebrush's
+  functions list no `co_freevars` or `__closure__`.
+- `lib/typing.py`: CPython 3.14's `Lib/typing.py`, changed (the PSF License's clause 3 on derivative works): its six
+  PEP 695 lines (type parameters and a `type` alias), which Sagebrush's compiler doesn't take yet, are written with
+  ordinary `TypeVar`s and `TypeAliasType`, each marked.
+- `lib/_typing.py`: CPython 3.14's `Objects/typevarobject.c` (TypeVar, ParamSpec, TypeVarTuple, TypeAliasType,
+  Generic), written in Python; and `lib/annotationlib.py`'s `ForwardRef`, CPython 3.14's `Lib/annotationlib.py`
+  class without what needs the `ast` module.
 - `lib/contextlib.py`: CPython 3.14's `Lib/contextlib.py`, changed (the PSF License's clause 3
   on derivative works): `_collections_abc._check_methods` is copied into it, and
   `suppress()` handles exception groups only when the builtins have
@@ -52,7 +68,18 @@ Copyright (c) 2001 Python Software Foundation. See
   `_bootstrap._sanity_check` and `_bootstrap._resolve_name`, ported over
   Sagebrush's own import system; `lib/importlib/metadata/__init__.py`:
   CPython 3.14's `PackageNotFoundError`, `version()` and name normalization,
-  over Sagebrush's package registry.
+  over Sagebrush's package registry; `lib/importlib/util.py`: CPython 3.14's
+  `resolve_name`; `lib/importlib/resources/__init__.py`: CPython 3.14's
+  `files` and `as_file`, over a module's directory.
+- `lib/ast.py`: CPython 3.14.10's `Lib/ast.py` (`literal_eval`, `dump`, `walk`, `NodeVisitor`, `NodeTransformer`,
+  `unparse` and the location and docstring helpers; `parse` written over Sagebrush's parser), over node classes with
+  the names, bases, `_fields`, `_attributes`, `__match_args__` and repr of CPython's `_ast` (`Python/Python-ast.c`);
+  `lib/_ast_unparse.py`: CPython 3.14.10's `Lib/_ast_unparse.py`, with the node classes imported from `ast` and a
+  character's escape taken from its repr.
+- `lib/_queue.py`: CPython 3.14's `_queue` C module's `Empty` and `SimpleQueue`, with the logic of
+  `Lib/queue.py`'s `_PySimpleQueue`; `lib/_bz2.py`: the names of CPython's `_bz2` C module.
+- `lib/hashlib.py`'s `blake2b` and `blake2s`: the parameters, checks and messages of CPython 3.14's `_blake2` C
+  module (`Modules/blake2module.c`); the algorithm is RFC 7693's. `lib/_blake2.py`: that module's names.
 - `lib/_pytime.py`: CPython 3.14's `time` module, a C module there
   (`Modules/timemodule.c` and the struct sequence of `Objects/structseq.c`:
   `struct_time`, `gmtime`, `localtime`, `mktime`, `asctime`, `ctime`,
@@ -91,6 +118,10 @@ Copyright (c) 2001 Python Software Foundation. See
 - `src/runtime/casefold-data.ts`: a table of Python 3.14's `str.casefold()`
   (the Unicode 16.0.0 full case folding of `CaseFolding.txt`), generated from
   CPython's own `str.casefold` by `scripts/gen-casefold.py`.
+- `src/runtime/unicodedata-tables.ts`: Unicode 16.0.0 character properties
+  (general category, East Asian width, combining class) and normalization
+  mappings, recorded from CPython 3.14's public `unicodedata` API by
+  `scripts/gen-unicodedata.py`.
 - `src/runtime/ops.ts`, `intTrueDiv`: int / int follows the scheme of
   CPython's `long_true_divide` (`Objects/longobject.c`): the shift, the two
   extra bits and the sticky bit, a single round to even at the result's
@@ -173,13 +204,52 @@ WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEM
 COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR
 OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
+### pillar (MIT)
+
+Copyright (c) 2020 pillar authors
+
+- `lib/_rill/tibble.py`: how Rill's R mode prints a tibble. The number layout (significant figures, decimal and
+  scientific notation), the columns' widths and how they shrink to fit, and the table's header, body and footer are
+  ported to Python from pillar 1.11.1 (`R/sigfig.R`, `R/scientific.R`, `R/shaft-.R`, `R/shaft-simple.R`,
+  `R/ctl_colonnade.R`, `R/ctl_new_pillar_list.R`, `R/title.R`, `R/type.R`, `R/utils.R`). The file carries this
+  notice.
+
+Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated
+documentation files (the "Software"), to deal in the Software without restriction, including without limitation the
+rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit
+persons to whom the Software is furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all copies or substantial portions of the
+Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE
+WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR
+COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR
+OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
+
 ### NumPy (BSD 3-Clause)
 
-`lib/numpy/__init__.py` (`poly1d.__str__` and `_raise_power`, from
-`numpy/lib/_polynomial_impl.py`), `src/runtime/numpy.ts` (array printing;
+`lib/matplotlib/pyplot.py` (`_linspace_edges` and `_uniform_bin`, a histogram's equal bins, from
+`linspace` in `numpy/_core/function_base.py` and `histogram` in `numpy/lib/_histograms_impl.py`; and
+`_pairwise_sum`, a sum as NumPy's, from its pairwise summation in `numpy/_core/src/umath/loops_utils.h.src`),
+`lib/numpy/__init__.py` (`poly1d.__str__`, `_raise_power` and the legacy
+polynomial routines, `poly`, `roots`, `polyint`, `polyder`, `polyfit`,
+`polyval`, `polyadd`, `polysub`, `polymul` and `polydiv`, from
+`numpy/lib/_polynomial_impl.py`; `common_type` and `mintypecode`, from
+`numpy/lib/_type_check_impl.py`; `mgrid` and `ogrid` from NumPy's `nd_grid`,
+and `r_` and `c_` from its `AxisConcatenator`, both in
+`numpy/lib/_index_tricks_impl.py`, the complex-step points of `r_` and `c_`
+as `linspace` computes them
+(`numpy/_core/function_base.py`)), `lib/numpy/polynomial/` (NumPy's
+`numpy/polynomial` package, its docstrings removed), `src/runtime/numpy.ts` (array printing;
 complex powers, `cmul`, `cdiv` and `cpow`, from `npy_cpow` in
-`numpy/_core/src/npymath/npy_math_complex.c.src`; the complex reciprocal,
-`crecip`, from `numpy/_core/src/umath/loops.c.src`; and the `**` operator's
+`numpy/_core/src/npymath/npy_math_complex.c.src`; the complex64 scalar product in float, `cmul32`, as NumPy's `nc_prod`
+(`numpy/_core/src/umath/scalarmath.c.src`), the quotient `cdiv32` from its `CFLOAT` divide loop
+(Smith's division), the reciprocal `crecip` and the complex64 multiply and square loops from
+`numpy/_core/src/umath/loops.c.src` and `numpy/_core/src/umath/loops_arithm_fp.dispatch.c.src`,
+their dispatch and scalar cache from `numpy/_core/src/umath/ufunc_object.c`,
+`numpy/_core/src/multiarray/nditer_constr.c` and `numpy/_core/src/multiarray/nditer_api.c`,
+and the `**` operator's
 routes, `fastScalarPower`, from `fast_scalar_power` in
 `numpy/_core/src/multiarray/number.c`; `arange`'s length and values, from
 `_calc_length` and `PyArray_ArangeObj` in `numpy/_core/src/multiarray/ctors.c`
@@ -191,7 +261,10 @@ sort and argsort of object arrays, `objQuick` and `objHeap`, from `npy_quicksort
 comparison of `OBJECT_compare` in `numpy/_core/src/multiarray/arraytypes.c.src`;
 and the
 size in an array's MemoryError, from `_ArrayMemoryError._size_to_string` in
-`numpy/_core/_exceptions.py`), `src/runtime/numpy_random.ts`,
+`numpy/_core/_exceptions.py`), `src/runtime/numpy_fft.ts` (whether `out=` shares the input's memory,
+`mayShareMemory` and `mayHaveInternalOverlap`, from `solve_may_share_memory`, `solve_may_have_internal_overlap` and
+their bounded Diophantine solver in `numpy/_core/src/common/mem_overlap.c`, by Pauli Virtanen),
+`src/runtime/numpy_random.ts`,
 `src/runtime/ziggurat_data.ts` and `kernels/src/random.rs` (MT19937 with
 NumPy's seeding, PCG64 with SeedSequence, and the distributions) follow
 NumPy's code so that their output and random streams match NumPy's
@@ -199,6 +272,17 @@ exactly. NumPy's random module is dual licensed by its authors under the
 University of Illinois/NCSA Open Source License and the BSD 3-Clause
 license. The MT19937 and PCG64 generators are by Makoto Matsumoto and
 Takuji Nishimura (BSD) and Melissa O'Neill (MIT OR Apache-2.0).
+
+`src/runtime/libm.ts`'s `numpyLogf` (the float32 log) ports `simd_log_FLOAT`, NumPy's AVX2/FMA3
+float32 log loop, from `numpy/_core/src/umath/loops_exponent_log.dispatch.c.src`, with its rational
+coefficients from `numpy/_core/src/umath/npy_simd_data.h`, step for step, so that float32 logs round
+as NumPy's.
+
+`lib/_scipy_stats_py.py`'s `_partition` and `_introselect` (the trimmed
+mean of `levene` and `fligner`) port `np.partition`'s selection with several
+kth, `introselect_` with its median-of-3 and median-of-medians pivots, from
+`numpy/_core/src/npysort/selection.cpp`, step for step, so that the
+elements are left in NumPy's order.
 
 ```
 Copyright (c) 2005-2025, NumPy Developers.
@@ -233,6 +317,42 @@ THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
 OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 ```
 
+### pocketfft (BSD 3-Clause)
+
+`src/runtime/pocketfft.ts` is a port of pocketfft's C++ header (`numpy/fft/pocketfft/pocketfft_hdronly.h`,
+by Martin Reinecke, as vendored in NumPy 2.5.1): its plans, FFTPACK passes, Bluestein transform and twiddle
+computation, operation by operation, with the unpacking of NumPy's loops (`numpy/fft/_pocketfft_umath.cpp`)
+in `src/runtime/numpy_fft.ts`, so that `numpy.fft`'s results match NumPy's bit for bit. The WebAssembly
+kernels' `kernels/pocketfft` ports its passes and Bluestein transform the same way, in Rust.
+
+```
+Copyright (C) 2010-2018 Max-Planck-Society
+All rights reserved.
+
+Redistribution and use in source and binary forms, with or without modification,
+are permitted provided that the following conditions are met:
+
+* Redistributions of source code must retain the above copyright notice, this
+  list of conditions and the following disclaimer.
+* Redistributions in binary form must reproduce the above copyright notice, this
+  list of conditions and the following disclaimer in the documentation and/or
+  other materials provided with the distribution.
+* Neither the name of the copyright holder nor the names of its contributors may
+  be used to endorse or promote products derived from this software without
+  specific prior written permission.
+
+THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS" AND
+ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE IMPLIED
+WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE
+DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDER OR CONTRIBUTORS BE LIABLE FOR
+ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES
+(INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES;
+LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON
+ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
+(INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS
+SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+```
+
 ### SciPy (BSD 3-Clause)
 
 `lib/_matlab_ode.py` (ode45 and ode23) takes its step size control from
@@ -246,14 +366,50 @@ its explicit Runge-Kutta solvers (`_ivp/ivp.py`, `rk.py`, `common.py`,
 `base.py`: the step-size control, initial step, error norms, dense output
 and event handling), DOP853's coefficients (`_ivp/dop853_coefficients.py`,
 Hairer's), and the argument handling of `quad`, `nquad`, `odeint`,
-`trapezoid`, `cumulative_trapezoid` and `simpson`.
+`trapezoid`, `cumulative_trapezoid` and `simpson`. `src/runtime/rkode.ts`
+is that Runge-Kutta solver's restart and steps for `ode.integrate`, in
+TypeScript, statement by statement, which `ode` runs by default.
+
+`lib/scipy/_lsoda.py` is a Python port of SciPy 1.18.1's LSODA
+(`scipy/integrate/src/lsoda.c`, its C rewrite of ODEPACK's DLSODA, with
+`cfode`, `stoda`, `prja`, `solsy`, `intdy`, `ewset`, `vmnorm` and `fnorm`).
+Its `odeint` driver, infodict, messages and public wrapper follow SciPy's
+`scipy/integrate/_odepackmodule.c` and `_odepack_py.py`, preserving step
+sequences, evaluation counts and results. The pinned source commit is
+`e4e854eaa8f18d807cd3496028e257e36caa93cc`. The LU follows the documented
+partial-pivoting algorithm in an experimentally pinned arithmetic order;
+no OpenBLAS implementation was ported.
+Sagebrush retains critical-time bounds in both directions and allocates
+dense workspace only upon a switch to BDF; those established behaviors
+take precedence where SciPy's wrapper differs.
+`src/runtime/odeint.ts` is the same port in TypeScript, statement by
+statement (the driver's loop, `lsoda`, `stoda` and their helpers), which
+`odeint` runs by default.
 
 `lib/scipy/special.py` follows SciPy 1.18's `scipy/special`: the argument
 handling of `comb`, `perm` and `factorial` and the formula of `polygamma`
 (`_basic.py`), `logsumexp`, `softmax` and `log_softmax` (`_logsumexp.py`),
 and the formulas of `log_ndtr` (`_faddeeva.cxx`); its ufuncs' type
-resolution, poles and domains follow SciPy's behaviour. Two of its
+resolution, poles and domains follow SciPy's behaviour. Three of its
 functions are ported from xsf, SciPy's special-function library (below).
+
+`lib/_scipy_stats_py.py` follows SciPy 1.18's `scipy/stats`: the formulas
+and argument handling of its statistics functions (`_stats_py.py` and
+`_morestats.py`). `levene`, `bartlett` and `fligner` are ported step for
+step from `_morestats.py`, with `trim_mean` from `_stats_py.py`, under a
+port of the `_axis_nan_policy` decorator (`_axis_nan_policy.py`: sample
+promotion, `axis` as an int, a tuple or None, `nan_policy`, empty samples
+and `keepdims`). `fisher_exact` for 2x2 tables is ported from `_stats_py.py`,
+with its binary search from `_binomtest.py`. The hypergeometric distribution
+it uses is ported from Boost (below). `skew`, `kurtosis`, `sem`, `iqr`,
+`zscore` (with `_xp_mean`, `_xp_var`, `_demean` and `_moment`), `rankdata`,
+`pearsonr` (with its Fisher confidence interval), `spearmanr`, `kendalltau`
+(with `_kendall_dis` from `_stats.pyx`) and `linregress` are ported step for
+step from SciPy 1.18.1's `_stats_py.py`, under the same decorator (now with
+paired samples, `too_small` and its NaN-propagation override); `iqr`'s
+quantiles from `_quantile.py`; `spearmanr`'s `nan_policy='omit'` path and
+`kendalltau`'s exact p-value from `_mstats_basic.py`; the result objects from
+`scipy/_lib/_bunch.py`'s `_make_tuple_bunch`.
 
 `lib/scipy/optimize.py` is SciPy 1.18's `scipy/optimize` code, docstrings
 removed and adapted to Sagebrush's NumPy (no array-API layer, dense finite
@@ -262,8 +418,90 @@ differences only): `minimize`'s BFGS, CG and Nelder-Mead and
 Wolfe line searches (`_linesearch.py` and `_dcsrch.py`, itself a Python
 translation of MINPACK-2's dcsrch and dcstep), `ScalarFunction`
 (`_differentiable_functions.py`), the dense differences of `_numdiff.py`,
-`OptimizeResult`'s printing (`scipy/_lib/_util.py`) and `minimize` and
-`minimize_scalar` (`_minimize.py`), so that iterates and counts are SciPy's.
+`OptimizeResult`'s printing (`scipy/_lib/_util.py`), `minimize` and
+`minimize_scalar` (`_minimize.py`) and `Bounds` (`_constraints.py`), so that
+iterates and counts are SciPy's. Its L-BFGS-B is a Python port of SciPy
+1.18.1's `scipy/optimize/src/lbfgsb.c`, SciPy's C translation of L-BFGS-B
+3.0 by Ciyou Zhu, Richard Byrd, Peihuang Lu, Jorge Nocedal and Jose Luis
+Morales (BSD 3-Clause), with its BLAS and LAPACK calls as plain loops; its
+driver, `fmin_l_bfgs_b` and `LbfgsInvHessProduct` follow SciPy's
+`_lbfgsb_py.py`, whose wrapper is under this notice:
+
+```
+Copyright (c) 2004 David M. Cooke <cookedm@physics.mcmaster.ca>
+
+Permission is hereby granted, free of charge, to any person obtaining a
+copy of this software and associated documentation files (the "Software"),
+to deal in the Software without restriction, including without limitation
+the rights to use, copy, modify, merge, publish, distribute, sublicense,
+and/or sell copies of the Software, and to permit persons to whom the
+Software is furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in
+all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING
+FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
+DEALINGS IN THE SOFTWARE.
+```
+
+`lib/scipy/interpolate.py` is SciPy 1.18's `scipy/interpolate` code,
+docstrings removed and adapted to Sagebrush's NumPy: `interp1d` and `PPoly`
+(`_interpolate.py`), `_Interpolator1D` (`_polyint.py`) and
+`CubicHermiteSpline`, `PchipInterpolator`, `pchip_interpolate` and
+`CubicSpline` (`_cubic.py`), with `PPoly`'s evaluation, `fix_continuity`
+and `integrate` (`_ppoly.pyx`) as numpy loops, so that results are SciPy's.
+Its tridiagonal solve translates LAPACK's dgtsv (3.12), under LAPACK's
+license:
+
+```
+Copyright (c) 1992-2023 The University of Tennessee and The University
+                        of Tennessee Research Foundation.  All rights
+                        reserved.
+Copyright (c) 2000-2023 The University of California Berkeley. All
+                        rights reserved.
+Copyright (c) 2006-2023 The University of Colorado Denver.  All rights
+                        reserved.
+
+Redistribution and use in source and binary forms, with or without
+modification, are permitted provided that the following conditions are
+met:
+
+- Redistributions of source code must retain the above copyright
+  notice, this list of conditions and the following disclaimer.
+
+- Redistributions in binary form must reproduce the above copyright
+  notice, this list of conditions and the following disclaimer listed
+  in this license in the documentation and/or other materials
+  provided with the distribution.
+
+- Neither the name of the copyright holders nor the names of its
+  contributors may be used to endorse or promote products derived from
+  this software without specific prior written permission.
+
+The copyright holders provide no reassurances that the source code
+provided does not infringe any patent, copyright, or any other
+intellectual property rights of third parties.  The copyright holders
+disclaim any liability to any recipient for claims brought against
+recipient by any third party for infringement of that parties
+intellectual property rights.
+
+THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS
+"AS IS" AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT
+LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR
+A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT
+OWNER OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL,
+SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT
+LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE,
+DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY
+THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
+(INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
+OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+```
 
 `quad` in `lib/scipy/integrate.py` is a code translation, not only an
 implementation of the published algorithm: `_qags`, `_qk21`, `_qk15i`,
@@ -310,6 +548,18 @@ THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
 OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 ```
 
+### ODEPACK (public domain)
+
+The LSODA solver that `lib/scipy/_lsoda.py` and `src/runtime/odeint.ts`
+port through SciPy is
+A. C. Hindmarsh's and L. R. Petzold's DLSODA from ODEPACK (Lawrence
+Livermore National Laboratory; the 12 November 2003 version at
+https://netlib.org/odepack/). Work performed under the auspices of the
+U.S. Department of Energy by the Lawrence Livermore National Laboratory
+under contract No. W-7405-Eng-48. LLNL states that ODEPACK's solvers
+"are in the public domain and are freely available"
+(https://computing.llnl.gov/projects/odepack).
+
 ### scikit-learn (BSD 3-Clause)
 
 `engine/skltree` (`src/rng.rs`, `src/sort.rs`, `src/partition.rs`, and the
@@ -353,12 +603,211 @@ OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
 OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 ```
 
+### Pillow (MIT-CMU licence, HPND)
+
+The optional package `optional/pil` (Sagebrush's `PIL`) ports parts of
+Pillow 12.3.0 (github.com/python-pillow/Pillow, tag 12.3.0): its resampling,
+reducing and mode conversions (`src/libImaging/Resample.c`, `Reduce.c`,
+`Geometry.c`, `Convert.c`), the pixel rules of `src/_imaging.c`, and parts of
+`src/PIL/Image.py`, `PngImagePlugin.py` and `ImageColor.py`, and the file
+format tests (`_accept`) of its image plugins.
+`optional/pil/NOTICE.md` lists each file and function; the package ships the
+licence as `PIL/_pil_license.py`.
+
+```
+The Python Imaging Library (PIL) is
+
+    Copyright © 1997-2011 by Secret Labs AB
+    Copyright © 1995-2011 by Fredrik Lundh and contributors
+
+Pillow is the friendly PIL fork. It is
+
+    Copyright © 2010 by Jeffrey 'Alex' Clark and contributors
+
+Like PIL, Pillow is licensed under the open source MIT-CMU License:
+
+By obtaining, using, and/or copying this software and/or its associated
+documentation, you agree that you have read, understood, and will comply
+with the following terms and conditions:
+
+Permission to use, copy, modify and distribute this software and its
+documentation for any purpose and without fee is hereby granted,
+provided that the above copyright notice appears in all copies, and that
+both that copyright notice and this permission notice appear in supporting
+documentation, and that the name of Secret Labs AB or the author not be
+used in advertising or publicity pertaining to distribution of the software
+without specific, written prior permission.
+
+SECRET LABS AB AND THE AUTHOR DISCLAIMS ALL WARRANTIES WITH REGARD TO THIS
+SOFTWARE, INCLUDING ALL IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS.
+IN NO EVENT SHALL SECRET LABS AB OR THE AUTHOR BE LIABLE FOR ANY SPECIAL,
+INDIRECT OR CONSEQUENTIAL DAMAGES OR ANY DAMAGES WHATSOEVER RESULTING FROM
+LOSS OF USE, DATA OR PROFITS, WHETHER IN AN ACTION OF CONTRACT, NEGLIGENCE
+OR OTHER TORTIOUS ACTION, ARISING OUT OF OR IN CONNECTION WITH THE USE OR
+PERFORMANCE OF THIS SOFTWARE.
+```
+
+### seaborn (BSD 3-Clause)
+
+The CPython fallback distributes the unmodified seaborn 0.13.2 wheel (BSD 3-Clause).
+
+`lib/seaborn` follows seaborn 0.13.2's statistics and defaults for the subset it
+has: its histogram bins (`seaborn/_stats/counting.py`), its KDE settings
+(`seaborn/_statistics.py`), its categorical plots' widths, jitter and
+violin scaling and its swarm placement (`seaborn/categorical.py`), its
+plotting contexts' sizes (`seaborn/rcmod.py`), and the colors of its six named
+palettes (deep, muted, pastel, bright, dark and colorblind, as
+`seaborn/palettes.py` lists them). `lib/seaborn/_cm.py` is data from seaborn
+0.13.2: the 256 RGB colors of each of its colormaps rocket and icefire (the
+defaults of `heatmap`), as seaborn's `seaborn/cm.py` lists them, written by
+`scripts/seaborn_cm_gen.py`.
+
+```
+Copyright (c) 2012-2023, Michael L. Waskom
+All rights reserved.
+
+Redistribution and use in source and binary forms, with or without
+modification, are permitted provided that the following conditions are met:
+
+* Redistributions of source code must retain the above copyright notice, this
+  list of conditions and the following disclaimer.
+
+* Redistributions in binary form must reproduce the above copyright notice,
+  this list of conditions and the following disclaimer in the documentation
+  and/or other materials provided with the distribution.
+
+* Neither the name of the project nor the names of its
+  contributors may be used to endorse or promote products derived from
+  this software without specific prior written permission.
+
+THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS"
+AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE
+IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE
+DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDER OR CONTRIBUTORS BE LIABLE
+FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL
+DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR
+SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER
+CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY,
+OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
+OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+```
+
+The husl, light: and dark: palettes of `lib/seaborn` follow seaborn's HUSL
+color conversions (`seaborn/external/husl.py`, from husl-python 2.1.0,
+github.com/husl-colors/husl-python, now hsluv-python), ported under the MIT
+License:
+
+```
+Copyright (c) 2015 Alexei Boronine
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+```
+
+### SymPy (BSD 3-Clause)
+
+`lib/sympy`'s `symbols` splits its names as SymPy 1.14.0's `symbols` does, ported from `sympy/core/symbol.py`:
+commas, spaces, the escapes for literal characters, the ranges, and when a tuple is returned.
+
+`lib/sympy`'s `round` of an exact number follows SymPy 1.14.0's `Expr.round` (`sympy/core/expr.py`): the
+significant digits of its result and when it is a whole number's Float, as SymPy computes them.
+
+`lib/sympy`'s `//`, `%` and `divmod` of a Float below the normal range are ported from SymPy 1.14.0's `Float.__mod__`
+and `Number.__divmod__` (`sympy/core/numbers.py`) and mpmath's `mpf_mod` (mpmath 1.3.0, BSD 3-Clause, the
+remainder of the exact values rounded to 53 bits).
+
+```
+Copyright (c) 2006-2023 SymPy Development Team
+
+All rights reserved.
+
+Redistribution and use in source and binary forms, with or without
+modification, are permitted provided that the following conditions are met:
+
+  a. Redistributions of source code must retain the above copyright notice,
+     this list of conditions and the following disclaimer.
+  b. Redistributions in binary form must reproduce the above copyright
+     notice, this list of conditions and the following disclaimer in the
+     documentation and/or other materials provided with the distribution.
+  c. Neither the name of SymPy nor the names of its contributors
+     may be used to endorse or promote products derived from this software
+     without specific prior written permission.
+
+
+THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS"
+AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE
+IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE
+ARE DISCLAIMED. IN NO EVENT SHALL THE REGENTS OR CONTRIBUTORS BE LIABLE FOR
+ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL
+DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR
+SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER
+CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT
+LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY
+OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH
+DAMAGE.
+```
+
+### mpmath's mpf_mod and from_man_exp (BSD 3-Clause), in lib/sympy and src/runtime/mpcore.ts
+
+`lib/sympy`'s `%` of a Float below the normal range follows mpmath 1.3.0's `mpf_mod` (`mpmath/libmp/libmpf.py`), as
+SymPy uses it: the floor remainder of the exact values, rounded to 53 bits, and a positive dividend below 1/2 modulo an
+integer 0 left as it is.
+`src/runtime/mpcore.ts`'s `mpzOf` reads `from_man_exp`'s mantissa as mpmath 1.3.0's `MPZ(man)` does
+(`mpmath/libmp/libmpf.py`), and the overlay of `packages/pypi-mpmath` keeps mpmath's own cutoffs and
+conversions (see mpmath 1.3.0 below).
+
+```
+Copyright (c) 2005-2021 Fredrik Johansson and mpmath contributors
+
+All rights reserved.
+
+Redistribution and use in source and binary forms, with or without
+modification, are permitted provided that the following conditions are met:
+
+  a. Redistributions of source code must retain the above copyright notice,
+     this list of conditions and the following disclaimer.
+  b. Redistributions in binary form must reproduce the above copyright
+     notice, this list of conditions and the following disclaimer in the
+     documentation and/or other materials provided with the distribution.
+  c. Neither the name of the copyright holder nor the names of its
+     contributors may be used to endorse or promote products derived
+     from this software without specific prior written permission.
+
+THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS"
+AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE
+IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE
+ARE DISCLAIMED. IN NO EVENT SHALL THE REGENTS OR CONTRIBUTORS BE LIABLE FOR
+ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL
+DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR
+SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER
+CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT
+LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY
+OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH
+DAMAGE.
+```
+
 ### xsf (BSD 3-Clause, SciPy's special-function library)
 
-`lib/scipy/special.py` ports two functions of xsf
+`lib/scipy/special.py` ports three functions of xsf
 (github.com/scipy/xsf, commit b6cb4259): `binom`'s algorithm
-(`include/xsf/binom.h`) and the integer-degree Legendre polynomial,
-`eval_legendre_l` (`include/xsf/orthogonal_eval.h`).
+(`include/xsf/binom.h`), the integer-degree Legendre polynomial,
+`eval_legendre_l` (`include/xsf/orthogonal_eval.h`), and Cephes's `ndtri`
+with its coefficients (`include/xsf/cephes/ndtri.h`, as SciPy 1.18.1 carries it).
 
 `lib/_special_ibeta.py` (the incomplete beta function, its inverse and the
 incomplete gamma function's inverse): its power series and its two continued
@@ -403,6 +852,41 @@ OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
 OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 ```
 
+### Boost.Math (Boost Software License 1.0, as SciPy carries it)
+
+`lib/_scipy_stats_py.py`'s hypergeometric pmf, cdf and sf (`_hg_pdf` and
+`_hg_cdf`, for `fisher_exact`) port Boost.Math's
+`boost/math/distributions/detail/hypergeometric_pdf.hpp` (the factorial
+and prime-power evaluations) and `hypergeometric_cdf.hpp`, as SciPy 1.18.1
+carries them in `subprojects/boost_math`. Copyright 2008 Gautam Sewani and
+John Maddock.
+
+```
+Boost Software License - Version 1.0 - August 17th, 2003
+
+Permission is hereby granted, free of charge, to any person or organization
+obtaining a copy of the software and accompanying documentation covered by
+this license (the "Software") to use, reproduce, display, distribute,
+execute, and transmit the Software, and to prepare derivative works of the
+Software, and to permit third-parties to whom the Software is furnished to
+do so, all subject to the following:
+
+The copyright notices in the Software and this entire statement, including
+the above license grant, this restriction and the following disclaimer,
+must be included in all copies of the Software, in whole or in part, and
+all derivative works of the Software, unless such copies or derivative
+works are solely in the form of machine-executable object code generated by
+a source language processor.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE, TITLE AND NON-INFRINGEMENT. IN NO EVENT
+SHALL THE COPYRIGHT HOLDERS OR ANYONE DISTRIBUTING THE SOFTWARE BE LIABLE
+FOR ANY DAMAGES OR OTHER LIABILITY, WHETHER IN CONTRACT, TORT OR OTHERWISE,
+ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
+DEALINGS IN THE SOFTWARE.
+```
+
 ### matplotlib (matplotlib License, PSF-based)
 
 `lib/_graphics.py` follows matplotlib's code (3.11) so that the axes'
@@ -416,6 +900,28 @@ axis at a time, without the locator's other options (`integer`,
 `symmetric`, `prune`, other steps) and without its classic or
 round-numbers modes. The named colors of `lib/matplotlib/colors.py`
 (`CSS4_COLORS`) are the CSS Color Module's, as matplotlib lists them.
+`lib/mpl_toolkits/mplot3d/` follows matplotlib's `mpl_toolkits.mplot3d` (3.11.1) so that a 3-D Axes is drawn
+as matplotlib draws it: `_proj.py` is its projection (`proj3d.world_transformation`, `_view_axes`,
+`_view_transformation_uvw`, `_persp_transformation`, `_ortho_transformation`, `Axes3D.get_proj` and
+`set_box_aspect`), the box's panes, axis lines, ticks and labels (`axis3d.Axis._get_coord_info`,
+`_get_axis_line_edge_points`, `_draw_ticks`, `_draw_labels`, `draw_grid`, `active_pane`), and a surface's patches
+and shading (`cbook._array_perimeter`, `art3d._generate_normals`, `_shade_colors`); `axes3d.py` and `art3d.py` its
+`plot_surface`, `plot_wireframe`, autoscaling (`auto_scale_xyz`, `autoscale_view`) and depth order; and
+`lib/_graphics.py`'s `mpl_ticks(three_d=True)` the 3-D step of `MaxNLocator._raw_ticks`. The changes
+made: rewritten in plain Python without NumPy, for a vertical z axis and linear scales only.
+`lib/matplotlib/pyplot.py`'s `_hist_many` follows matplotlib 3.11.1's `Axes.hist` for several datasets: one
+set of bins from all of them, the counts stacked as running sums, and the bars side by side in 0.8 of a bin or
+stacked; rewritten in plain Python.
+`lib/matplotlib/pyplot.py`'s `_fill_between_rings` is ported from matplotlib 3.11.1's `fill_between`
+(`FillBetweenPolyCollection._make_verts`, `_get_data_mask`, `_validate_shapes`, `_make_verts_for_region`,
+`_get_interpolating_points` and `cbook`'s `contiguous_regions` and `pts_to_prestep`, `pts_to_poststep` and
+`pts_to_midstep`), so that its polygons are matplotlib's. The changes made: rewritten for Python lists, a point's
+values not finite left out where matplotlib masks them, and strings and dates refused (no unit conversion).
+`lib/matplotlib/pyplot.py`'s `errorbar` (with `_errorbar_bars`, `_eb_errors` and `_errorevery_mask`) follows
+matplotlib 3.11.1's `Axes.errorbar` and `Axes._errorevery_to_mask` (ported): the errors broadcast to (2, N),
+their checks, each bar's ends as the data plus or minus its errors with a limit's side at the data, the caps
+and carets, and the order of the container's members. The changes made: rewritten for Python lists (NumPy's
+object-array arithmetic done item by item), and strings and dates refused (no unit conversion).
 `lib/matplotlib/_names.py` lists the public names of matplotlib 3.11's
 `Axes`, `Figure` and `pyplot` (written by `test/mpl_names_gen.py`), so that
 an AttributeError can say which of them Sagebrush does not have yet.
@@ -440,6 +946,30 @@ Cameron Davidson-Pilon, replicated styles from FiveThirtyEight.com"),
 the sixteen `seaborn-v0_8*.mplstyle` files ("Seaborn common parameters",
 "Seaborn deep palette", "Seaborn notebook context" and the like: the
 seaborn styles matplotlib ships, which it renamed `seaborn-v0_8-*` in 3.6).
+`lib/matplotlib/table.py` ports from matplotlib 3.11.1's
+`lib/matplotlib/table.py` (original code copyright 2004 John Gill and John
+Hunter; subsequent changes the Matplotlib development team): the automatic
+font size (`Cell.auto_set_font_size`, `Table._auto_set_font_size`), the
+automatic column width, the cell text position (`Cell._set_text_position`)
+and `table()`'s DataFrame handling and `fontsize=`. Changes: text widths are
+Sagebrush's estimate, not FreeType's; the font-size loop jumps to near where
+matplotlib's steps of 1 stop; text past 2**15 pixels is refused.
+`lib/matplotlib/text.py`'s `_font_size` ports `FontProperties.set_size` and
+`font_scalings` from matplotlib 3.11.1's `lib/matplotlib/font_manager.py`.
+`lib/matplotlib/__init__.py`'s `_v_fontsize` is `validate_fontsize` from matplotlib 3.11.1's
+`lib/matplotlib/rcsetup.py`.
+
+`lib/matplotlib/pyplot.py`'s `Axes.axis` is ported from matplotlib 3.11.1's `_AxesBase.axis`: its forms (a list of
+four, `xmin=`...`ymax=`, a bool, `'on'`/`'off'` and the string options), their order of autoscaling and aspect, and its
+error messages. The changes (clause 3 below): rewritten over Sagebrush's limits and autoscaling, `emit=` read from the
+keywords, no 3-D `zmin`/`zmax`. `lib/matplotlib/__init__.py`'s `_v_titleloc` follows matplotlib 3.11.1's
+`rcsetup.ValidateInStrings` for `axes.titlelocation` (the value kept as the location it equals).
+`lib/matplotlib/pyplot.py`'s scatter collection getters (`_scatter_getters`, `_scatter_rows`, `_unfilled`) are
+ported from matplotlib 3.11.1's `Axes.scatter`, `MarkerStyle.is_filled` and `PathCollection`'s color handling
+(`to_rgba_array`, the colormap call with alpha): the filled markers, the rule that a line-only marker takes the face
+color as its edge with matplotlib's warning, alpha replacing each color's own, and the colormap's bad color for a
+point left out. The changes (clause 3 below): rewritten over Sagebrush's colors and norms, without masked arrays
+(a left-out point's value is NaN for matplotlib's Colormap call) and without matplotlib's draw-time color cache.
 
 Copyright (c) 2012- Matplotlib Development Team; All Rights Reserved
 
@@ -493,6 +1023,47 @@ products or services of Licensee, or any third party.
 8. By copying, installing or otherwise using matplotlib ,
 Licensee agrees to be bound by the terms and conditions of this License
 Agreement.
+```
+
+### plotly.py 7.1.0 (MIT)
+
+The CPython fallback distributes the unmodified plotly 7.2.0 wheel (MIT).
+
+`lib/plotly/express/__init__.py`'s `Figure.update_traces` is ported from plotly.py 7.1.0's
+`BaseFigure.update_traces`, `select_traces`, `_selector_matches` and `_perform_update` and
+`BasePlotlyType.update` and `_vals_equal` (`plotly/basedatatypes.py`): the selector forms, patch then keywords, every key
+checked before any is set, the merge into a line or marker, `overwrite`. `lib/plotly/_validators.py`
+is ported from its `_plotly_utils/basevalidators.py` (the number, boolean, string, enumeration, flaglist,
+color, data array and compound validators, their messages and the named colors) and
+`_plotly_utils/utils.py` (`levenshtein`, `find_closest_string`). The changes made: only the properties
+of a scatter3d trace that Sagebrush's plotly draws have validators, and per-point arrays are refused.
+The property names listed are plotly 7.1.0's. `lib/plotly/_template_plotly.py` is plotly.py 7.1.0's default template
+(`plotly/package_data/templates/plotly.json`) as a Python literal, and `lib/plotly/io/__init__.py`'s `to_json` and
+`write_json` are ported from its `plotly/io/_json.py` (`to_json`, `to_json_plotly`, `write_json`, `_safe`): the json
+engine's output, compact or indented by 2, with `<`, `>` and `/` escaped.
+
+```
+MIT License
+
+Copyright (c) 2016-2026 Plotly Technologies Inc.
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in
+all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
+THE SOFTWARE.
 ```
 
 ### Dragon4 (MIT, Ryan Juckett's, as NumPy has it)
@@ -833,7 +1404,7 @@ LAPACK 3.12.0 Fortran sources (github.com/Reference-LAPACK/lapack, tag v3.12.0) 
 ### mpmath 1.3.0 (BSD-3-Clause), from PyPI
 
 `packages/pypi-mpmath/py/` is the Python source of mpmath 1.3.0's wheel, unchanged but for
-Sagebrush's overlay (packages/pypi-mpmath/overlay.patch, 6 files):
+Sagebrush's overlay (packages/pypi-mpmath/overlay.patch, 7 files):
 https://files.pythonhosted.org/packages/43/e3/7d92a15f894aa0c9c4b49b8ee9ac9850d6e63b03c9c32c0367a13ae62209/mpmath-1.3.0-py3-none-any.whl
 (SHA-256 a0b2b9fe80bbcd81a6647ff13108738cfb482d481d826cc0e02f5b35e5c88d2c). Its license:
 
@@ -864,6 +1435,51 @@ https://files.pythonhosted.org/packages/43/e3/7d92a15f894aa0c9c4b49b8ee9ac9850d6
     LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY
     OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH
     DAMAGE.
+
+### networkx 3.6.1 (BSD-3-Clause), from PyPI
+
+`packages/pypi-networkx/py/` is the Python source of networkx 3.6.1's wheel, unchanged but for
+Sagebrush's overlay (packages/pypi-networkx/overlay.patch, 2 files):
+https://files.pythonhosted.org/packages/9e/c9/b2622292ea83fbb4ec318f5b9ab867d0a28ab43c5717bb85b0a5f6b3b0a4/networkx-3.6.1-py3-none-any.whl
+(SHA-256 d47fbf302e7d9cbbb9e2555a0d267983d2aa476bac30e90dfbe5669bd57f3762). Its license:
+
+    NetworkX is distributed with the 3-clause BSD license.
+
+    ::
+
+       Copyright (c) 2004-2025, NetworkX Developers
+       Aric Hagberg <hagberg@lanl.gov>
+       Dan Schult <dschult@colgate.edu>
+       Pieter Swart <swart@lanl.gov>
+       All rights reserved.
+
+       Redistribution and use in source and binary forms, with or without
+       modification, are permitted provided that the following conditions are
+       met:
+
+         * Redistributions of source code must retain the above copyright
+           notice, this list of conditions and the following disclaimer.
+
+         * Redistributions in binary form must reproduce the above
+           copyright notice, this list of conditions and the following
+           disclaimer in the documentation and/or other materials provided
+           with the distribution.
+
+         * Neither the name of the NetworkX Developers nor the names of its
+           contributors may be used to endorse or promote products derived
+           from this software without specific prior written permission.
+
+       THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS
+       "AS IS" AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT
+       LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR
+       A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT
+       OWNER OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL,
+       SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT
+       LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE,
+       DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY
+       THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
+       (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
+       OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 ### sortedcontainers 2.4.0 (Apache-2.0), from PyPI
 
@@ -934,7 +1550,7 @@ https://files.pythonhosted.org/packages/94/21/1e5995a1c920cce14e4bffae20c665ec10
 
 ## Data
 
-- `packages/cremona-small/py/_cremona_small.py`: elliptic curves of conductor below 1000 from John
+- `packages/cremona-small/py/_cremona_small.py`: elliptic curves of conductor below 1000 and (in `lib/_sage_ec_qq.py`) twist tie choices through conductor 9999 from John
   Cremona's ecdata (github.com/JohnCremona/ecdata), Artistic License 2.0
   ([LICENSE-Artistic-2.0.txt](LICENSE-Artistic-2.0.txt), ecdata's own
   LICENSE file). It is in the Python package and the `sagebrush` npm
@@ -944,6 +1560,15 @@ https://files.pythonhosted.org/packages/94/21/1e5995a1c920cce14e4bffae20c665ec10
   Google LLC, 2019), Apache License 2.0
   ([LICENSE-APACHE](LICENSE-APACHE)), the table as published and as
   matplotlib ships it.
+
+### Names of TeX packages and LaTeX commands (facts, names only)
+
+`web/latex/tex-names.ts` (made by `scripts/latex-tex-names.mjs`, Dec 7 2026) is two lists of names, nothing else:
+the `.sty` file names in TeX Live's package database (`tlpkg/texlive.tlpdb`, from CTAN's tlnet), and the `\command`
+names in the index entries of the LaTeX2e unofficial reference manual (`latex2e.texi`, CTAN
+`info/latex2e-help-texinfo`). Only names are included in the generated lists: no description, file content or macro
+body from either source. The
+LaTeX preview checks a document's `\usepackage` and its commands against them, to say what LaTeX would say.
 
 ## Used only by tests and benchmarks (not distributed in any package)
 
@@ -1012,3 +1637,69 @@ the AppImage's LGPL system libraries; README.md's table says which
 distribution contains what). The app uses the platform's web
 view; the Linux AppImage also bundles the build system's shared libraries
 (GTK, WebKitGTK, ..., LGPL), which that file does not list.
+
+### Plotly.js 3.1.0 (MIT)
+
+`web/vendor/plotly/plotly-sagebrush.min.js` is a strict custom partial bundle of
+Plotly.js 3.1.0, generated by its upstream custom-bundle tool. The selected
+traces are scatter, scattergl, bar, histogram, heatmap, contour, surface,
+scatter3d and mesh3d; Plotly's subplot machinery remains included.
+`web/vendor/plotly/provenance.json` records the source archive, lockfile,
+input and output hashes. `scripts/vendor-plotly.mjs` reproduces the bundle.
+Transitive bundled dependencies and their complete license texts are listed
+in `web/vendor/plotly/THIRD-PARTY-NOTICES.txt`.
+`lib/plotly/express/__init__.py`'s SVG fallback ports Plotly.js 3.1.0's axis autotype, `cleanNumber`,
+fast-isnumeric, `dateTime2ms` and category map to Python, so it places points as Plotly.js does.
+
+Source: https://github.com/plotly/plotly.js/tree/v3.1.0
+
+MIT License
+
+Copyright (c) 2016-2024 Plotly Technologies Inc.
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in
+all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
+THE SOFTWARE.
+
+### PDF.js 6.5.438 (Apache-2.0)
+
+`web/vendor/pdfjs/pdf.min.mjs` and `web/vendor/pdfjs/pdf.worker.min.mjs` are
+the files `build/pdf.min.mjs` and `build/pdf.worker.min.mjs` of the npm
+package `pdfjs-dist` 6.5.438, unmodified: the Files panel's PDF preview
+(`sagebrush-pdf.js`, built from `web/pdf/view.ts`, and its worker,
+`sagebrush-pdf-worker.js`), loaded when a PDF is first previewed.
+`web/vendor/pdfjs/provenance.json` records the registry tarball's integrity
+and each file's SHA-256.
+
+The package's data files the preview uses are vendored too, unmodified:
+`cmaps/` (Adobe's predefined CMaps, packed into `sagebrush-pdf-cmaps.bin`,
+fetched for a CJK font's text), and from `wasm/`, `openjpeg.wasm` and
+`jbig2.wasm` (the JPEG 2000 and JBIG2 image decoders, shipped as
+`sagebrush-pdf-openjpeg.wasm` and `sagebrush-pdf-jbig2.wasm`), with their
+licenses: the CMaps' BSD-3-Clause license (`cmaps/LICENSE`, copyright Adobe
+Systems Incorporated); OpenJPEG's BSD-2-Clause license
+(`wasm/LICENSE_OPENJPEG`) and PDF.js's for its build (`wasm/LICENSE_PDFJS_OPENJPEG`,
+BSD-2-Clause, Mozilla Foundation); PDFium's JBIG2 decoder, BSD-3-Clause
+(`wasm/LICENSE_JBIG2`), and PDF.js's for its build (`wasm/LICENSE_PDFJS_JBIG2`,
+Apache-2.0, Mozilla Foundation). Their texts follow the Apache License below.
+The package's standard fonts, ICC profiles, color-management and scripting
+wasm and its non-wasm fallbacks aren't vendored.
+
+Source: https://github.com/mozilla/pdf.js
+
+Copyright 2024 Mozilla Foundation, under the Apache License 2.0
+(`web/vendor/pdfjs/LICENSE`, the package's own copy, below).

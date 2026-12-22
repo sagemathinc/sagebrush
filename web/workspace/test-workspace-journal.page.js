@@ -501,7 +501,7 @@ const isFenceKey = (k) => k[0] === FENCE && k[1] === "";
 const counterKey = (k) => COUNTERS.some((c) => c[0] === k[0] && c[1] === k[1]);
 
 async function resetPurgesHistory() {
-  // 2c-1d-iii §6 (daybreak3's D3, D4): a reset to a new workspace empties the notebooks' history, every row but its
+  // 2c-1d-iii §6 (the hardening review's D3, D4): a reset to a new workspace empties the notebooks' history, every row but its
   // fence: RESET_PAGE keys a page, each by its key (the fence inside the pages kept), the counters last
   {
     const o = await named(), w = await open(o);

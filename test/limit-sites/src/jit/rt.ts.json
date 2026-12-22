@@ -1,0 +1,12 @@
+{
+ "src/jit/rt.ts :: rollback :: export const LOG_LIMIT = 65536; #0": {
+  "class": "none",
+  "owner": "jit phase 1 (design/jit.md)",
+  "reason": "the store log's switch point (design/jit.md \u00a73.2): past it each logged array is copied whole instead of logged per store; rollback is the same and no call is refused"
+ },
+ "src/jit/rt.ts :: st :: if (log.length >= 3 * LOG_LIMIT) { #0": {
+  "class": "none",
+  "owner": "jit phase 1 (design/jit.md)",
+  "reason": "where the store log switches to whole-array snapshots (LOG_LIMIT): a change of representation for rollback, refusing nothing"
+ }
+}

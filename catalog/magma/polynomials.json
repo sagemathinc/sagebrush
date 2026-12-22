@@ -28,6 +28,62 @@
     ]
   },
   {
+    "name": "Polynomial",
+    "kind": "function",
+    "signature": "(<SeqEnum> Q) -> RngUPolElt",
+    "summary": "The polynomial over the universe of Q with coefficients Q, constant term first.",
+    "examples": [
+      {
+        "code": "f := Polynomial([1,2,3]); f; Parent(f);",
+        "expected": "3*$.1^2 + 2*$.1 + 1\nUnivariate Polynomial Ring over Integer Ring\n"
+      },
+      {
+        "code": "Polynomial([GF(7)|1,2]);",
+        "expected": "2*$.1 + 1\n"
+      }
+    ],
+    "differs": [
+      "Supports the integers, rationals and finite fields. Over number fields and univariate polynomial rings, only construction and inspection are supported."
+    ],
+    "status": "partial",
+    "see_also": [
+      "PolynomialRing",
+      "Coefficients"
+    ],
+    "upstream_version": "Magma 2.18",
+    "tags": [
+      "polynomials"
+    ]
+  },
+  {
+    "name": "Polynomial",
+    "kind": "function",
+    "signature": "(<Rng> R, <SeqEnum> Q) -> RngUPolElt",
+    "summary": "The polynomial over R with coefficients from Q, constant term first.",
+    "examples": [
+      {
+        "code": "P<x> := PolynomialRing(Rationals()); g := Polynomial(Rationals(),[1,2,3]); g; Parent(g) eq P;",
+        "expected": "3*x^2 + 2*x + 1\ntrue\n"
+      },
+      {
+        "code": "Polynomial(Integers(),[]);",
+        "expected": "0\n"
+      }
+    ],
+    "differs": [
+      "Supports the integers, rationals and finite fields. Over number fields and univariate polynomial rings, only construction and inspection are supported."
+    ],
+    "status": "partial",
+    "see_also": [
+      "PolynomialRing",
+      "Coefficients"
+    ],
+    "upstream_version": "Magma 2.18",
+    "tags": [
+      "polynomials"
+    ]
+  },
+  {
     "name": "Roots",
     "kind": "function",
     "signature": "(<RngUPolElt> f) -> SeqEnum",
@@ -67,7 +123,7 @@
       }
     ],
     "differs": [
-      "R must be the integers or the rationals (for a polynomial over a finite field, its own field): roots in a real or complex field, another finite field or a number field are refused."
+      "For a polynomial over a finite field, R must be that field or a finite extension supported by ChangeRing. For a polynomial over the integers or rationals, R must be the integers or rationals."
     ],
     "status": "partial",
     "upstream_version": "Magma 2.18",
@@ -206,11 +262,17 @@
       {
         "code": "P<x> := PolynomialRing(Integers()); Evaluate(x^2 - 2, 3); Evaluate(x^2 - 2, 1/2);",
         "expected": "7\n-7/4\n"
+      },
+      {
+        "code": "F := GF(2); P<x> := PolynomialRing(F); Evaluate(x, Matrix(F,1,1,[1]));",
+        "expected": "[1]\n"
       }
     ],
-    "differs": [],
-    "status": "full",
-    "upstream_version": "Magma 2.18",
+    "differs": [
+      "Matrix evaluation over finite fields requires a square matrix over the coefficient field and is subject to the matrix work limit."
+    ],
+    "status": "partial",
+    "upstream_version": "Magma 2.30-1",
     "tags": [
       "polynomials"
     ]
@@ -349,17 +411,22 @@
     "kind": "function",
     "signature": "(<RngUPolElt> f, <RngUPolElt> g) -> RngElt",
     "summary": "The resultant of two polynomials.",
+    "doc": "For polynomials over finite fields of the same characteristic, the result belongs to the smallest field containing both coefficient fields.",
     "examples": [
       {
         "code": "P<x> := PolynomialRing(Integers()); Resultant(x^2 - 2, x^2 - 3);",
         "expected": "1\n"
+      },
+      {
+        "code": "P<x> := PolynomialRing(GF(2)); Resultant(x, x+1);",
+        "expected": "1\n"
       }
     ],
     "differs": [
-      "Refused for polynomials over a finite field."
+      "Over finite fields, the polynomial work limit applies. Combining different fields is also subject to the embedding limits."
     ],
     "status": "partial",
-    "upstream_version": "Magma 2.18",
+    "upstream_version": "Magma 2.30-1",
     "tags": [
       "polynomials"
     ]
@@ -368,7 +435,7 @@
     "name": "IsIrreducible",
     "kind": "function",
     "signature": "(<RngUPolElt> f) -> BoolElt",
-    "summary": "Whether a nonzero polynomial is irreducible over its coefficient ring (a constant never is).",
+    "summary": "Whether a nonzero polynomial is irreducible over its coefficient ring (a constant only when a prime over Z).",
     "examples": [
       {
         "code": "P<x> := PolynomialRing(Integers()); IsIrreducible(x^2 + 1); IsIrreducible(x^2 - 1); IsIrreducible(2*x + 4);",
@@ -380,7 +447,8 @@
       }
     ],
     "differs": [
-      "Over a finite field: a degree of at most 1000 (prime fields below 2^32), and smaller degrees in other fields (degree^3 times the bits of q at most 10^6), are factored; larger ones are refused."
+      "Over a finite field: a degree of at most 1000 (prime fields below 2^32), and smaller degrees in other fields (degree^3 times the bits of q at most 10^6), are factored; larger ones are refused.",
+      "differs from 2.18: constant primes over Z are irreducible (2.18-5 says false)"
     ],
     "status": "partial",
     "upstream_version": "Magma 2.18",

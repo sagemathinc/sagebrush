@@ -1,0 +1,61 @@
+{
+ "cases": [
+  {
+   "id": "tempfile-shape",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] TRUE\n[1] TRUE\n[1] TRUE\n[1] 10\n[1] FALSE\n[1] TRUE\n[1] TRUE\n"
+  },
+  {
+   "id": "tempfile-vectors",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 3\n[1] \"a\" \"b\" \"c\"\n[1] TRUE TRUE TRUE\n[1] TRUE TRUE TRUE\n[1] \"/a\" \"/b\"\n[1] \"/\"\n[1] TRUE\n[1] TRUE\nNULL\n[1] FALSE\n"
+  },
+  {
+   "id": "tempfile-errors",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"no 'pattern'\"\n[1] \"invalid filename pattern\"\n[1] \"invalid filename pattern\"\n[1] \"no 'tempdir'\"\n[1] \"invalid 'tempdir' value\"\n[1] \"no 'fileext'\"\n[1] \"invalid file extension\"\n"
+  },
+  {
+   "id": "basename-dirname",
+   "status": 0,
+   "stderr": "",
+   "stdout": " [1] \"c.txt\" \"c.txt\" \"b\"     \"\"      \"\"      NA      \"b\"     \"a\"     \"a\"    \n[10] \"\"      \"a\"     \"a\"     \"c\"     \"a\"     \"b\"     \"a\\\\b\" \n [1] \"/a/b\" \".\"    \"/a\"   \"/\"    \"\"     NA     \"a\"    \".\"    \".\"    \"/\"   \n[11] \"/\"    \".\"    \"a/b\"  \"/\"    \"//a\"  \".\"   \ncharacter(0)\ncharacter(0)\nNULL\nNULL\n"
+  },
+  {
+   "id": "basename-dirname-errors",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"a character vector argument expected\"\n[1] \"a character vector argument expected\"\n[1] \"a character vector argument expected\"\n[1] \"a character vector argument expected\"\n[1] \"invalid 'path' argument\"\n"
+  },
+  {
+   "id": "path-expand",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] TRUE TRUE TRUE TRUE TRUE TRUE   NA\n[1] TRUE\n[1] TRUE\n[1] TRUE\ncharacter(0)\nNULL\n"
+  },
+  {
+   "id": "tempfile-na-limit-order",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] TRUE\n[1] \"NA\"\n[1] TRUE\n[1] \"temporary name too long\"\n[1] \"temporary name too long\"\n[1] \"temporary name too long\"\n[1] \"invalid 'tempdir' value\"\n[1] \"invalid file extension\"\n[1] \"no 'pattern'\"\n"
+  },
+  {
+   "id": "tempdir-check",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"NA in coercion to boolean\"\n[1] \"NA in coercion to boolean\"\n[1] \"'length = 2' in coercion to 'logical(1)'\"\n[1] TRUE\n[1] TRUE\n"
+  },
+  {
+   "id": "home-empty",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"\"\n[1] \"\"\n[1] \"/x\"\n[1] \"\"\n"
+  }
+ ],
+ "file": "rill-tests/files/test_1.R",
+ "format": "rill-out",
+ "v": 1
+}

@@ -1,0 +1,7 @@
+{
+ "engine/lfun/tests/gamma.rs :: ln_of_extreme_arguments :: let l = C64::new(f64::MAX, f64::MAX).ln(); #0": {
+  "class": "none",
+  "owner": "the L-function engine (lfun)",
+  "reason": "a test input (the largest double), not a limit"
+ }
+}

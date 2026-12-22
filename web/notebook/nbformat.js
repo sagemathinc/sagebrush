@@ -43,12 +43,22 @@ export function isRKernel(metadata) {
 }
 
 /** The mode a notebook's metadata says (its kernel). */
+/** The modes a share link names (#m=<mode>&...; web/index.html shareLink): Python, the default, isn't named. */
+// (a plain array, not frozen: a bundle that never reads it leaves it out (Object.freeze is a call it must keep))
+export const LINK_MODES = ["python", "sage", "magma", "matlab", "r", "cpython", "gnur"];
+/** A share link's mode, from its hash: one of LINK_MODES, else Python. */
+export const linkMode = (hash) => { const m = /(?:^#?|&)m=([a-z]+)(?=&|$)/.exec(hash)?.[1]; return LINK_MODES.includes(m) ? m : "python"; };
+/** The fallback runtimes' modes (web/notebook/fallback-kernel.js), and the language each is a runtime of. */
+export const FALLBACK_BASE = Object.freeze({ cpython: "python", gnur: "r" });
 export function modeOf(metadata) {
   const k = metadata?.kernelspec ?? {};
   const lang = `${k.name ?? ""} ${k.language ?? ""} ${metadata?.language_info?.name ?? ""}`;
   // (MATLAB: the MathWorks kernel's notebooks too, jupyter_matlab_kernel, and Octave's)
   // (R: isRKernel, before Sage, whose test Sagebrush's own sagebrush-r would also pass)
-  return /magma/i.test(lang) ? "magma" : /matlab|octave/i.test(lang) ? "matlab" : isRKernel(metadata) ? "r" : /sage/i.test(lang) ? "sage" : "python";
+  const base = /magma/i.test(lang) ? "magma" : /matlab|octave/i.test(lang) ? "matlab" : isRKernel(metadata) ? "r" : /sage/i.test(lang) ? "sage" : "python";
+  // (a fallback runtime Sagebrush noted (ipynb.js): reopened in it, while its kernelspec is still that language's)
+  const sb = metadata?.sagebrush?.mode;
+  return typeof sb === "string" && Object.hasOwn(FALLBACK_BASE, sb) && FALLBACK_BASE[sb] === base ? sb : base;
 }
 
 // nbformat 3's short output keys and the MIME types nbformat 4 names them by (nbformat's v4 convert.py, _mime_map)
@@ -122,7 +132,7 @@ export function cellOf(c, v3 = false) {
   }
   if (c.cell_type === "markdown") return { id, type: "markdown", code: src, attachments: c.attachments ?? null, ...metadata };
   // nbformat 3's heading cells are Markdown headings: a level 1 to 6, as Markdown has (none given, 1); any other refused
-  // before any text is made (astra's NBF928-1: a workspace write converts under its lock)
+  // before any text is made (the correctness review's NBF928-1: a workspace write converts under its lock)
   if (c.cell_type === "heading") {
     const level = c.level ?? 1;
     if (!Number.isInteger(level) || level < 1 || level > 6) throw new Error(`a heading cell's level is 1 to 6, not ${String(JSON.stringify(level)).slice(0, 40)}`);

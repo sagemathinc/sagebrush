@@ -32,9 +32,8 @@ def _curve_ff_refusals(cls, what):
 
 
 class _MEllFF:
-    """An elliptic curve over GF(q) that ChangeRing made from one over the
-    rationals (CrvEll[FldFin]): its a-invariants in the prime field, printed
-    and counted as Magma's."""
+    """An elliptic curve over GF(q) with a-invariants in the prime field
+    (CrvEll[FldFin]), printed and counted as Magma's."""
 
     _lazy_magma_type = "CrvEll"
 
@@ -60,11 +59,7 @@ class _MEllFF:
         # alpha*beta = p, t = p + 1 - #E(GF(p)))
         import _sage_ec_ff as _ecff
         p, k = self.F.p, self.F.n
-        try:
-            N = _ecff._count(_ecff._Curve(self.a, p))
-        except NotImplementedError:
-            raise MagmaError("the number of points of an elliptic curve over GF(p) with p >= 2^64 is not supported yet, "
-                             "except for j-invariant 0 or 1728", "'#'")
+        N = _ecff._count(_ecff._Curve(self.a, p))
         t = p + 1 - N
         s0, s1 = 2, t
         for _ in range(k - 1):
@@ -76,7 +71,10 @@ class _MPlaneCubic:
     """What ChangeRing makes of an elliptic curve over GF(q) whose
     reduction is singular (the model's discriminant is 0 there): as
     Magma's, a plane curve (CrvPln[FldFin]), the projective Weierstrass
-    cubic in $.1, $.2, $.3; # of it is Bad argument types, as in Magma."""
+    cubic in $.1, $.2, $.3; # of it is Bad argument types, as in Magma.
+    Each is a curve in a projective plane of its own, so two are equal only
+    when they are the same curve: two ChangeRings of one curve are two
+    (C eq D is false, #{C, D} is 2), as Magma's."""
 
     _lazy_magma_type = "CrvPln"
 
@@ -94,10 +92,10 @@ class _MPlaneCubic:
         return "Curve over %s defined by\n%s" % (_gf_name(self.F), _wrap(f, 0, 4))
 
     def __eq__(self, other):
-        return isinstance(other, _MPlaneCubic) and other.F is self.F and other.a == self.a
+        return other is self
 
     def __hash__(self):
-        return hash(("CrvPln", self.F.q, self.a))
+        return id(self)
 
     def _magma_card(self):
         raise _bad_types("#", (self,))
@@ -107,12 +105,25 @@ _curve_ff_refusals(_MEllFF, "an elliptic curve over a finite field")
 _curve_ff_refusals(_MPlaneCubic, "a plane curve")
 
 
+def finite_curve(F, coeffs):
+    """Only prime-field coefficients admit the trace recurrence above."""
+    import _sage_ec_ff as _ecff
+    a = [_m._ffsub.prime_value(F._magma_coerce(c)) for c in coeffs]
+    if None in a:
+        raise MagmaError("EllipticCurve with coefficients outside the prime field is not supported yet", "'EllipticCurve'")
+    if len(a) == 2:
+        a = [0, 0, 0] + a
+    if not _ecff._Curve(a, F.p).discriminant():
+        raise MagmaError("EllipticCurve of a singular model is not supported yet", "'EllipticCurve'")
+    return _MEllFF(F, a)
+
+
 def change_ring_curve(E, F):
-    """An elliptic curve over the rationals (its coefficients integers, as
-    EllipticCurve takes them so far) with its coefficients mapped into
-    GF(q): an elliptic curve over GF(q), or the singular plane cubic when
-    the model's discriminant is 0 there, as Magma's."""
+    """Extend from a subfield, or reduce an integral model over the
+    rationals (a plane cubic when the discriminant vanishes)."""
     if isinstance(E, _MEllFF):
+        if E.F.p == F.p and F.n % E.F.n == 0:
+            return _MEllFF(F, E.a)
         raise MagmaError("ChangeRing of an elliptic curve over a finite field is not supported yet", "'ChangeRing'")
     p = F.p
     a = [int(c) % p for c in E.a_invariants()]
@@ -127,12 +138,16 @@ def change_ring_curve(E, F):
 _CLASS_BYTES = 2048
 
 
-def _classes_refusal(n, count, allow):
+_CYCLIC_CLASS_BYTES = 2 * _CLASS_BYTES
+_CYCLIC_POINT_BYTES = 24
+
+
+def _classes_refusal(n, count, allow, group=None, each=_CLASS_BYTES):
     """The collection memory guard's refusal, for more classes than the
     allowance holds (count, or more than count)."""
     import _capacity
-    e = _m._memory_error(_m._memguard.memory_guard("A list of more than %d conjugacy classes of Sym(%d)" % (allow // _CLASS_BYTES, n),
-                                                   count * _CLASS_BYTES, allow, "one collection",
+    e = _m._memory_error(_m._memguard.memory_guard("A list of more than %d conjugacy classes of %s" % (allow // each, group or "Sym(%d)" % n),
+                                                   count * each, allow, "one collection",
                                                    fixed=_m._COLLECT_MAX == 10 ** 6))
     e.capacity = _capacity.capacity()
     return e
@@ -252,6 +267,20 @@ def _classes_group(G):
     return G
 
 
+def _perm_order(h):
+    """The order of the permutation with images h: the lcm of its cycles' lengths."""
+    seen, o = [False] * len(h), 1
+    for i in range(len(h)):
+        if not seen[i]:
+            k, j = 0, i
+            while not seen[j]:
+                seen[j] = True
+                j = h[j] - 1
+                k += 1
+            o = o * k // _math.gcd(o, k)
+    return o
+
+
 def conjugacy_classes(G):
     """Sym(n)'s conjugacy classes, one for each cycle type, as Magma 2.18
     lists them: by the order of their elements, then by their length, then
@@ -263,6 +292,50 @@ def conjugacy_classes(G):
     modelled (DihedralGroup(3) is Sym(3))."""
     if isinstance(G, _MDihedralGroup) and G.n != 3:
         raise MagmaError("ConjugacyClasses of a dihedral group is not supported yet", "'ConjugacyClasses'")
+    if not isinstance(G, (_MSymGroup, _MDihedralGroup)):
+        # (any other permutation group: Sym(n)'s cycle types are not its classes (Alt(n), CyclicGroup(n) and
+        # subgroups have other classes, other counts); a trivial group's one class is its identity's, and the
+        # rest is refused in words, as Magma's own representatives are not modelled)
+        n = G.n
+        if not G.gens or all(tuple(g) == tuple(range(1, n + 1)) for g in G.gens):
+            C = _MClasses([MTuple([1, 1, G._identity()])])
+            C._G, C._classes_table = G, True
+            return C
+        # (decided by the group, not by its generators: one of order n! is Sym(n), with Sym(n)'s classes, as Magma
+        # lists them for it; one whose first generator h has the group's order is cyclic, each power h^k its own
+        # class, listed by its order, then by k, as Magma 2.18 lists them (checked for CyclicGroup(n) for every n
+        # up to 120 and others to 500, and for 400 other presentations); m classes of n points each, admitted first)
+        size = G._order_value()
+        if size != _math.factorial(n):
+            h = tuple(G.gens[0])
+            m = _perm_order(h)
+            if m != size:
+                raise MagmaError("ConjugacyClasses of a permutation group other than Sym(n) or a cyclic group generated by its first generator is not supported yet", "'ConjugacyClasses'")
+            # (each class charged _CYCLIC_CLASS_BYTES + _CYCLIC_POINT_BYTES per point: measured in a Node heap, a class
+            # of n points keeps about 10 n + 3200 bytes once made, and the powers, the rows and the collector's
+            # headroom about as much again while they are made; against the collection allowance, then against the
+            # heap free now, so that a second list alive with the first is refused in words, never a fatal heap error)
+            each = _CYCLIC_CLASS_BYTES + _CYCLIC_POINT_BYTES * n
+            allow = _m._COLLECT_MAX * _m._COLLECT_COST
+            if m * each > allow:
+                raise _classes_refusal(n, m, allow, "a cyclic group of order %d" % m, each)
+            # (the heap free now is read, after a full collection, only for a list of at least _HEAP_CHECK_BYTES:
+            # a smaller one is admitted by the collection allowance alone, as a forced collection in a heap near its
+            # limit can abort it)
+            if m * each >= _m._HEAP_CHECK_BYTES:
+                _m._heap_admit(m * each, "A list of %d conjugacy classes of a cyclic group of order %d" % (m, m))
+            powers, p = [], tuple(range(1, n + 1))
+            for k in range(m):
+                powers.append(p)
+                p = tuple(h[x - 1] for x in p)
+            order = [m // _math.gcd(m, k) for k in range(m)]
+            rows = []
+            for k in sorted(range(m), key=lambda k: (order[k], k)):
+                rows.append(MTuple([order[k], 1, _MPerm(G, powers[k])]))
+            del powers
+            C = _MClasses(rows)
+            C._G, C._classes_table = G, True
+            return C
     n = G.n
     # (the classes are one collection, admitted before any is made by their
     # peak while they are made: _CLASS_BYTES each against the collection

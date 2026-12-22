@@ -23,10 +23,11 @@
 // fenceInvariant), which the fence asserts, failing closed.
 import { createHash, createPublicKey, webcrypto } from "crypto";
 import { Worker } from "worker_threads";
+import { fork, type ChildProcess } from "child_process";
 import type { Conn, PairServer } from "./notebook-pair";
 import { waveEnvelopeInvalid, newWaveState, waveDecide, waveRecord, waveRunResult, waveStop } from "./wave-policy";
 import { requestCtrlC } from "./runtime/interrupt";
-import { sessionLimits } from "./limits";
+import { sessionLimits, setSessionLimits } from "./limits";
 import { modeFlag } from "./modes";
 
 const MiB = 1024 * 1024;
@@ -126,6 +127,72 @@ export function workerPort(dir: string, entry: string = require.main?.filename ?
   };
 }
 
+/** The port for a native session (design N1 r3: one native engine session per OS process, its claim never reset):
+ * each Worker in a process of its own, this CLI as a session host (sessionHost below), so the Worker a Stop's
+ * fallback, a restart or a takeover starts claims a new process instead of finding this one's claim taken.  The same
+ * messages both ways (structured clones, the Worker's interrupt words kept in the child); terminate ends the child.
+ * (`observe` sees each child, as workerPort's sees each Worker.) */
+export function processPort(dir: string, entry: string = require.main?.filename ?? process.argv[1], observe?: (c: ChildProcess) => void): SessionPort {
+  return {
+    start(onMessage, onExit) {
+      // (no SAGEBRUSH_LIMITS: the session limits are the first message, already read and selected here; the child
+      //  reads no limits file of its own, which could differ from, or no longer be, the one this gateway read)
+      const env: NodeJS.ProcessEnv = { ...process.env, SAGEBRUSH_SESSION_HOST: dir };
+      delete env.SAGEBRUSH_LIMITS;
+      const child = fork(entry, [], { env, serialization: "advanced", stdio: ["ignore", "inherit", "inherit", "ipc"] });
+      observe?.(child);
+      // (first, the limits this gateway's Worker would have started with: the session host's Worker starts with them)
+      child.send({ $limits: sessionLimits() });
+      let gone = false;
+      const exit = (why: string) => { if (!gone) { gone = true; onExit(why); } };
+      child.on("message", (m: any) => {
+        if (m && typeof m === "object" && typeof m.$exit === "string") return exit(m.$exit.slice(0, 200));
+        if (!gone) onMessage(m);
+      });
+      child.on("error", (e: any) => exit(`error: ${String(e?.message ?? e).slice(0, 200)}`));
+      child.on("exit", (code, signal) => exit(`exit ${code ?? signal}`));
+      const send = (m: any) => { if (!gone && child.connected) child.send(m); };
+      return {
+        post: (m) => send(m),
+        interrupt: (upTo) => send({ $interrupt: upTo }),
+        terminate: () => { gone = true; child.kill("SIGKILL"); },
+      };
+    },
+  };
+}
+
+/** A session host (processPort's child: this CLI with SAGEBRUSH_SESSION_HOST set to the notebook's directory): one
+ * Worker as workerPort starts it, its messages relayed to the parent and the parent's to it, a {$interrupt} applied to
+ * the Worker's interrupt words here; the Worker's exit is the host's, and so is the parent going away. */
+export function sessionHost(dir: string): void {
+  const send = (m: any, done?: () => void) => { if (process.connected) process.send!(m, undefined, {}, done); else done?.(); };
+  let h: WorkerHandle | null = null;
+  process.on("message", (m: any) => {
+    // (the parent's first message is its session limits (processPort): the Worker starts only then, with exactly
+    //  those; anything else first is refused by ending this host)
+    if (h === null) {
+      if (!m || typeof m !== "object" || !("$limits" in m)) return void send({ $exit: "error: no session limits" }, () => process.exit(1));
+      const lim = m.$limits;
+      if (lim !== null && !(lim && typeof lim === "object" && typeof lim.text === "string" && (lim.name === null || typeof lim.name === "string"))) {
+        return void send({ $exit: "error: malformed session limits" }, () => process.exit(1));
+      }
+      setSessionLimits(lim === null ? null : { text: lim.text, name: lim.name });
+      h = workerPort(dir).start(
+        (w) => send(w),
+        (why) => send({ $exit: why }, () => process.exit(0)),
+      );
+      return;
+    }
+    if (m && typeof m === "object" && typeof m.$interrupt === "number") h.interrupt(m.$interrupt);
+    else h.post(m);
+  });
+  process.on("disconnect", () => process.exit(0));
+}
+
+/** Whether this process's sessions run on the native engine, and so each in a process of its own: an addon given and
+ * wasm not forced (as the app's engine decides it, app/engine/serve.mjs). */
+export const nativeSessions = (env: NodeJS.ProcessEnv = process.env): boolean => !!env.SAGEBRUSH_ADDON && env.SAGEBRUSH_ENGINE !== "wasm";
+
 // ---- records, runs and the binding
 
 type Outcome = Record<string, unknown> & { status: string };
@@ -137,6 +204,8 @@ interface Run {
   payload: any | null; // (a single run's payload until dispatch; null after)
   events: any[]; // retained: {seq, ...}, oldest first
   eventBytes: number;
+  kindBytes: number; // (the retained events' uncharged kind bytes: at most eventBytes + KIND_SLACK)
+  errorMarks: Set<number>; // (marks whose error has said its evalue: later chunks of one say "")
   firstSeq: number; // the seq of events[0] (events before it were dropped)
   nextSeq: number;
   outcome: Outcome | null;
@@ -199,12 +268,58 @@ export type GatewayOptions = {
   port?: SessionPort; // (tests: a scripted Worker)
   dir?: string; // the notebook's directory (the production port's)
   authHold?: (id: string, conn: Conn) => Promise<void>; // (tests: hold a request, by its socket and id, at its await; none in production)
+  // (the native engine faulted, design N1 r3: called once, after every run ended with the engine_fault outcome; the
+  //  process that hosts this gateway ends itself nonzero once what it sends has been flushed)
+  onEngineFault?: (message: string) => void;
 };
+
+const EVALUE_MAX = 4096; // (engine/py/python/sagebrush/remote/child.py's: an error's evalue as a stream event carries it)
+// (a session's chunk's kind, for its stream event: the run's error ({exception: {ename, evalue}, mark}) or its value
+//  ({result: true, mark}), src/notebook-session.ts tagged, so the page saves them as Jupyter's error and
+//  execute_result; anything malformed is dropped, the text stays; gateway.py's _output_kind, the same)
+// (the first n code points of s, as Python's s[:n]: never half of a surrogate pair)
+const clipPoints = (s: string, n: number): string => {
+  if (s.length <= n) return s;
+  let i = 0;
+  for (let k = 0; k < n && i < s.length; k++) i += s.codePointAt(i)! > 0xffff ? 2 : 1;
+  return s.slice(0, i);
+};
+export function outputKind(m: any): Record<string, unknown> {
+  const mark = Number.isSafeInteger(m?.mark) && m.mark > 0 ? m.mark : null;
+  const x = m?.exception;
+  let k: Record<string, unknown>;
+  if (x && typeof x === "object" && typeof x.ename === "string" && typeof x.evalue === "string") k = { exception: { ename: clipPoints(x.ename, 64), evalue: clipPoints(x.evalue, EVALUE_MAX) } };
+  else if (m?.result === true) k = { result: true };
+  else return {};
+  if (mark !== null) k.mark = mark;
+  return k;
+}
+
+const KIND_KEYS = ["exception", "result", "mark"]; // (an event's kind: what outputKind adds to its base fields)
+// (a run's retained kind bytes are at most its retained charged bytes plus this: one error's ename and evalue at their
+//  largest encoding (6 bytes a code point, a JSON escape), whose chunk may precede the text that holds them, and 1 KiB;
+//  so at most runEventBytes + KIND_SLACK a run, whatever its worker sends; gateway.py's, the same)
+const KIND_SLACK = 6 * (EVALUE_MAX + 64) + 1024;
+const withoutKind = (e: any) => Object.fromEntries(Object.entries(e).filter(([k]) => !KIND_KEYS.includes(k)));
+// (an event's [charged, uncharged] encoded bytes: retention charges its base fields only, as before kinds were said,
+//  so the same output is evicted at the same point; its kind's bytes are bounded apart (emit); gateway.py's _charge)
+function charge(e: any): [number, number] {
+  if (!KIND_KEYS.some((k) => k in e)) return [enc(e), 0];
+  const n = enc(withoutKind(e));
+  return [n, enc(e) - n];
+}
+
+/** A run's outcome when the native engine faulted (design N1 r3's engine_fault, as a run's outcome). */
+const FAULT_OUTCOME = (message: string): Outcome => ({ status: "error", reason: "engine_fault", fault: true, detail: message.slice(0, 120) });
 
 export class LocalGateway {
   readonly server: PairServer;
   readonly port: SessionPort;
   readonly authHold: ((id: string, conn: Conn) => Promise<void>) | null;
+  readonly onEngineFault: ((message: string) => void) | null;
+  // (the native engine's fault, once it happened: this process's addon refuses every call from now on, so no Worker
+  //  is started again here, and every later run is refused with it)
+  faulted: string | null = null;
   binding: Binding | null = null;
   worker: WorkerHandle | null = null;
   workerGen = 0; // the current Worker's generation (L43: any other's messages are dropped)
@@ -228,8 +343,10 @@ export class LocalGateway {
 
   constructor(server: PairServer, opts: GatewayOptions = {}) {
     this.server = server;
-    this.port = opts.port ?? workerPort(opts.dir ?? process.cwd());
+    // (native: each Worker in a process of its own, so a replaced Worker gets the native engine again)
+    this.port = opts.port ?? (nativeSessions() ? processPort(opts.dir ?? process.cwd()) : workerPort(opts.dir ?? process.cwd()));
     this.authHold = opts.authHold ?? null;
+    this.onEngineFault = opts.onEngineFault ?? null;
     this.nonce = b64url(webcrypto.getRandomValues(new Uint8Array(16)));
     this.nonceAt = server.timers.now();
   }
@@ -553,7 +670,7 @@ export class LocalGateway {
       return this.answer(req, 400, { error: "malformed" });
     }
     const run: Run = {
-      request, digest: req.digest!, wave: isWave ? body.payload : null, payload: isWave ? null : body.payload, events: [], eventBytes: 0,
+      request, digest: req.digest!, wave: isWave ? body.payload : null, payload: isWave ? null : body.payload, events: [], eventBytes: 0, kindBytes: 0, errorMarks: new Set(),
       firstSeq: 1, nextSeq: 1, outcome: null, tomb: false, listeners: new Set(), charge: req.bytes, owner: isWave ? "wave" : "gateway",
       workerId: 0, ends: isWave ? body.payload.entries.map(() => null) : null, current: -1, stopLatched: false, stop: null, recordBytes: 0,
     };
@@ -585,13 +702,14 @@ export class LocalGateway {
   // ---- the Worker
 
   private ensureWorker() {
-    if (this.worker) return;
+    if (this.worker || this.faulted) return;
     const gen = ++this.workerGen;
     this.stats.workersStarted++;
     this.worker = this.port.start((m) => this.fromWorker(gen, m), (why) => this.workerGone(gen, why));
   }
   private fromWorker(gen: number, m: any) {
     if (gen !== this.workerGen) { this.stats.staleOutputs++; return; }
+    if (m && typeof m === "object" && typeof m.engineFault === "string") return this.engineFaulted(m.engineFault);
     if (!m || typeof m !== "object" || typeof m.id !== "number") return;
     if (this.completeWaiter && m.id === this.completeWaiter.workerId && (m.matches !== undefined || m.interrupted || m.error !== undefined)) {
       const w = this.completeWaiter;
@@ -599,6 +717,18 @@ export class LocalGateway {
       return w.done(m);
     }
     this.workerRuns.get(m.id)?.(m);
+  }
+  /** The native engine faulted (src/runtime/engine.ts posts {engineFault}): every run ends with the engine_fault
+   *  outcome, the Worker is ended and never restarted in this process, and the host is told once. */
+  private engineFaulted(message: string) {
+    if (this.faulted !== null) return;
+    this.faulted = message.slice(0, 4096);
+    const w = this.worker;
+    this.worker = null;
+    this.workerGen++; // (its late messages are dropped)
+    w?.terminate();
+    this.endAllRuns(FAULT_OUTCOME(this.faulted));
+    this.onEngineFault?.(this.faulted);
   }
   private workerGone(gen: number, why: string) {
     if (gen !== this.workerGen) return;
@@ -618,7 +748,7 @@ export class LocalGateway {
   /** One run's code to the Worker; its messages become the run's events; resolves to its outcome. */
   private execute(run: Run, code: string, p: any, onEvent: (ev: any) => void): Promise<Outcome | null> {
     const w = this.worker;
-    if (!w) return Promise.resolve({ status: "stopped", reason: "kernel exited" });
+    if (!w) return Promise.resolve(this.faulted !== null ? FAULT_OUTCOME(this.faulted) : { status: "stopped", reason: "kernel exited" });
     const id = this.nextWorkerId++;
     run.workerId = id;
     const mode = typeof p.mode === "string" ? p.mode : "python";
@@ -630,8 +760,8 @@ export class LocalGateway {
     return new Promise((resolve) => {
       this.workerRuns.set(id, (m) => {
         if (m.start) return onEvent({ type: "start" });
-        if (typeof m.stream === "string") return onEvent({ type: "stream", name: m.stream === "stderr" ? "stderr" : "stdout", text: String(m.text ?? "") });
-        if (m.display) return onEvent({ type: "display", data: m.display });
+        if (typeof m.stream === "string") return onEvent({ type: "stream", name: m.stream === "stderr" ? "stderr" : "stdout", text: String(m.text ?? ""), ...outputKind(m) });
+        if (m.display) return onEvent({ type: "display", data: m.display, ...(m.result === true ? { result: true } : {}) });
         if (m.clear) return onEvent({ type: "clear" });
         if (m.interact) return onEvent({ type: "stream", name: "stderr", text: "(interactive controls aren't shown from a remote kernel yet)\n" });
         if (m.skipped) { this.workerRuns.delete(id); return resolve({ status: "refused", reason: "cancelled" }); }
@@ -708,10 +838,18 @@ export class LocalGateway {
   // ---- events: retained per run and per binding, streamed to subscriptions
 
   private emit(b: Binding, run: Run, ev: any) {
-    const e = { seq: run.nextSeq++, ...ev };
-    const bytes = enc(e);
+    let e: any = { seq: run.nextSeq++, ...ev };
+    // (one evalue per error, whatever the worker sends: its first chunk's)
+    if (e.exception && "mark" in e) {
+      if (run.errorMarks.has(e.mark)) e.exception = { ...e.exception, evalue: "" };
+      else if (run.errorMarks.size < GATEWAY_LIMITS.eventsPerRun) run.errorMarks.add(e.mark);
+    }
+    let [bytes, kb] = charge(e);
+    // (a kind bigger than the run's charged output allows: the event goes on without it, its text kept)
+    if (kb && run.kindBytes + kb > run.eventBytes + bytes + KIND_SLACK) [e, kb] = [withoutKind(e), 0];
     run.events.push(e);
     run.eventBytes += bytes;
+    run.kindBytes += kb;
     b.eventBytes += bytes;
     // per run: the oldest events go past 10,000 or 4 MiB
     while (run.events.length > GATEWAY_LIMITS.eventsPerRun || run.eventBytes > GATEWAY_LIMITS.runEventBytes) this.dropOldest(b, run);
@@ -725,10 +863,16 @@ export class LocalGateway {
   }
   private dropOldest(b: Binding, run: Run) {
     const e = run.events.shift();
-    const n = enc(e);
+    const [n, kb] = charge(e);
     run.eventBytes -= n;
+    run.kindBytes -= kb;
     b.eventBytes -= n;
     run.firstSeq = e.seq + 1;
+    // (the kind bound kept as charged bytes go: the oldest retained kinds dropped first, their text kept)
+    for (let i = 0; run.kindBytes > run.eventBytes + KIND_SLACK && i < run.events.length; i++) {
+      const k2 = charge(run.events[i])[1];
+      if (k2) { run.events[i] = withoutKind(run.events[i]); run.kindBytes -= k2; }
+    }
   }
 
   private subscribe(req: Req, run: Run, after: number) {
@@ -792,6 +936,8 @@ export class LocalGateway {
     b.eventBytes -= r.eventBytes;
     r.events = [];
     r.eventBytes = 0;
+    r.kindBytes = 0;
+    r.errorMarks = new Set();
     r.firstSeq = r.nextSeq;
     const before = r.recordBytes;
     r.recordBytes = this.recordSize(r);

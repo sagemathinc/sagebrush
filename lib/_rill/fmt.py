@@ -10,7 +10,7 @@ lists, matrices and the rest.
 
 import math
 
-from .values import MISSING, NULL, Formals, Lang, Missing, Placeholder, RClosure, Sym, RVector, cplx_na, cplx_parts
+from .values import MISSING, NULL, Formals, Lang, Missing, Placeholder, RClosure, ShownCall, Sym, RVector, cplx_na, cplx_parts
 
 
 class Options:
@@ -69,7 +69,7 @@ def _layout_widths(vals, digits=None, scipen=None):
     at 2 digits)."""
     digits = digits or DEFAULT.digits
     scipen = DEFAULT.scipen if scipen is None else scipen
-    left, right, sig, emax, emin, neg, any_fin = 1, 0, 1, -400, 400, 0, False
+    left, right, sig, emax, emin, neg, any_fin, discounted = 1, 0, 1, -400, 400, 0, False, False
     # (one pass of running scalars: nothing proportional to the vector is built)
     for x in vals:
         if x is None or x != x or x in (math.inf, -math.inf):
@@ -80,14 +80,29 @@ def _layout_widths(vals, digits=None, scipen=None):
         e, ns = _significant(x, digits)
         # (the integer part's width counts each value's own sign: c(1.25, 2147483647, -2) is fixed, R 4.5.3)
         # Fixed formatting rounds at the units place or finer. A carry from
-        # rounding to tens or coarser does not widen its integer field.
-        fixed_e = e - 1 if e > digits and abs(x) < float("1e%d" % e) else e
+        # rounding to tens or coarser does not widen its integer field, below
+        # 1e28: from there R 4.5.3 widens it (9.999999999999997e28 prints
+        # " 99999999999999973840964812800", 10^27 - 10^18 at 7 digits doesn't).
+        fixed_e = e - 1 if digits < e < 28 and abs(x) < float("1e%d" % e) else e
+        discounted = discounted or fixed_e != e
         left = max(left, (1 if x < 0 else 0) + max(1, fixed_e + 1))
         right = max(right, ns - e - 1)
         sig = max(sig, ns)
         emax, emin = max(emax, e), min(emin, e)
     if not any_fin:
         return ("f", 0), 0, 0
+    if discounted:
+        # (a value whose carry was discounted still widens the field when its fixed text, at the field's decimals,
+        # carries: R 4.5.3, options(digits = 3, scipen = 1); 999999.99 prints 1e+06, its fixed text "1000000" being 7
+        # wide, and 99999.99 at scipen 0 prints 1e+05; 10^27 - 10^18 at 7 digits doesn't carry.  A second pass over
+        # the values, nothing proportional built)
+        for x in vals:
+            if x is None or x != x or x in (math.inf, -math.inf):
+                continue
+            e, _ = _significant(x, digits)
+            if digits < e < 28 and abs(x) < float("1e%d" % e):
+                text = "%.*f" % (right, abs(x))
+                left = max(left, (1 if x < 0 else 0) + len(text) - (right + 1 if right > 0 else 0))
     width_f = left + (right + 1 if right > 0 else 0)
     ew = 3 if max(abs(emax), abs(emin)) >= 100 else 2
     width_e = neg + (sig + 1 if sig > 1 else sig) + 2 + ew
@@ -178,6 +193,26 @@ def escape_string(s, quote='"'):
     return "".join(out)
 
 
+def escaped_length(s, quote='"'):
+    """len(escape_string(s, quote)), counted without building it (sizing walks run before their reservation is
+    admitted, design/rill.md §8.5)."""
+    n = 0
+    uchar = None
+    for c in s:
+        o = ord(c)
+        if c == "\\" or c == quote or c in "\n\t\r":
+            n += 2
+        elif o < 32 or o == 127:
+            n += 2 if c in "\a\b\f\v" else 4
+        elif o < 127:
+            n += 1
+        else:
+            if uchar is None:
+                from . import uchar
+            n += len(_escape_cp(o)) if uchar.klass(o) == 3 else 1
+    return n
+
+
 def width(s):
     """The columns print() gives s (escaped text counts its own characters)."""
     if s.isascii():
@@ -230,12 +265,15 @@ def print_value(v, write, opts=DEFAULT, quote=True):
         write("NULL\n")
         return True
     if isinstance(v, RClosure) and v.enclosing is None:
-        write(deparse(v) + "\n")
+        write(deparse(v, opts.scipen) + "\n")
         return True
     if isinstance(v, RVector) and v.attrs and "dim" in v.attrs:
         from .mat import dims, print_matrix
         if dims(v) is not None and set(v.attrs) <= {"dim", "dimnames"}:
             return print_matrix(v, write, opts)
+        if set(v.attrs) <= {"dim", "dimnames"}:
+            from .arrays import print_array
+            return print_array(v, write, opts, quote)
         return None
     if not isinstance(v, RVector) or (v.attrs and set(v.attrs) != {"names"}):
         return None
@@ -246,7 +284,8 @@ def print_value(v, write, opts=DEFAULT, quote=True):
     strs = format_elements(v, quote, opts)
     names = names_of(v)
     if names is not None:
-        _print_named(strs, names.data, write, opts, complex_values=v.type == "complex")
+        missing = [cplx_na(z) for z in v.data] if v.type == "complex" else None
+        _print_named(strs, names.data, write, opts, complex_values=v.type == "complex", missing=missing)
         return True
     n = len(strs)
     w = max(width(s) for s in strs)
@@ -286,8 +325,10 @@ def print_factor(labels, levels, ordered, names, write, opts=DEFAULT):
     return True
 
 
-def _print_named(strs, names, write, opts, complex_values=False, gap=1, value_width=0):
-    """Print each block's names above its values, escaping names without quotes."""
+def _print_named(strs, names, write, opts, complex_values=False, gap=1, value_width=0, missing=None):
+    """Print each block's names above its values, escaping names without quotes.  Complex values keep their own
+    width under wider names, but an NA among them is padded to the column's (missing marks which), R 4.5.3:
+    c(a = 0i, longname = NA) prints "0+0i       NA" under "       a longname"."""
     shown = ["<NA>" if nm is None else escape_string(nm, "") for nm in names]
     value_w = max(value_width, max(map(width, strs)))
     w = value_w
@@ -297,7 +338,9 @@ def _print_named(strs, names, write, opts, complex_values=False, gap=1, value_wi
     for i in range(0, len(strs), per):
         write("".join(_pad(s, w, False) + " " * gap for s in shown[i:i + per]) + "\n")
         if complex_values:
-            write(" ".join(_pad(s, value_w, False) for s in strs[i:i + per]) + "\n")
+            na = missing[i:i + per] if missing else [False] * len(strs[i:i + per])
+            # (the NA's field is capped at 999 columns, R 4.5.3: under a name of 1000 characters it takes 999)
+            write(" ".join(_pad(s, min(w, 999) if m else value_w, False) for s, m in zip(strs[i:i + per], na)) + "\n")
         else:
             write("".join(_pad(s, w, False) + " " * gap for s in strs[i:i + per]) + "\n")
 
@@ -329,10 +372,24 @@ def syntactic(name):
 
 
 def deparse_symbol(name):
-    return name if syntactic(name) else "`" + name.replace("\\", "\\\\").replace("`", "\\`") + "`"
+    """name as R deparses a symbol: as it is when syntactic, else in backticks with print()'s escapes (a backslash,
+    a backtick, \\n, \\t, \\r, \\a and the other controls, R 4.5.3: $`a\\nb`, `a\\nb` + 1)."""
+    return name if syntactic(name) else "`" + escape_string(name, "`") + "`"
+
+
+# (the options of the session running now, which _rill._run sets and restores: scipen reaches every number turned into
+# text, as.character, paste, deparse, names and factor levels alike, R 4.5.3; outside a run it is 0)
+SESSION_OPTIONS = [None]
+
+
+def session_scipen():
+    o = SESSION_OPTIONS[0]
+    return o.get("scipen", 0) if o else 0
 
 
 def deparse_number(x, integer=False, scipen=None):
+    """A double as text at 15 significant digits and the session's scipen, padded to its layout's width as R pads it:
+    at options(scipen = 20) 1e23 is " 99999999999999991611392", its width counted from 1e23's 24 digits."""
     if x is None:
         return "NA_integer_" if integer else "NA_real_"
     if integer:
@@ -340,7 +397,9 @@ def deparse_number(x, integer=False, scipen=None):
     s = _special(x)
     if s is not None:
         return s
-    return format_real1(x, real_layout([x], 15, scipen))
+    # (right-justified to its field: R 4.5.3 deparses 1e23 under scipen 20 as " 99999999999999991611392", the field
+    # as wide as 1e+23 written out)
+    return format_real([x], 15, session_scipen() if scipen is None else scipen)[0]
 
 
 def deparse_constant(v, scipen=None):
@@ -363,19 +422,25 @@ def deparse_constant(v, scipen=None):
             return "NA_complex_"
         if x.real != x.real or x.imag != x.imag:
             # (a part NA or NaN: R 4.5.3 writes complex(real=NA, imaginary=1), complex(real=1, imaginary=NaN))
-            part = lambda e: "NA" if e is None else deparse_number(e)
-            return "complex(real=%s, imaginary=%s)" % tuple(part(e) for e in cplx_parts(x))
+            parts = cplx_parts(x)
+            if None in parts:
+                # (beside an NA part R 4.5.3 writes the other rounded to a whole number, in fixed notation whatever
+                # scipen: complex(real=NA, imaginary=2) for 1.5, imaginary=-0 for -0.4, imaginary=0 for 1e-20)
+                part = lambda e: "NA" if e is None else _special(e) or ("0" if e == 0 else "%.0f" % e)
+            else:
+                part = lambda e: deparse_number(e, scipen=scipen)
+            return "complex(real=%s, imaginary=%s)" % tuple(part(e) for e in parts)
         im = x.imag
         sign = "-" if im < 0 else "+"
-        return deparse_number(x.real) + sign + deparse_number(abs(im)) + "i"
+        return deparse_number(x.real, scipen=scipen) + sign + deparse_number(abs(im), scipen=scipen) + "i"
     return None
 
 
-def _operand(e, tight=False):
+def _operand(e, tight=False, scipen=None):
     """An operator's operand: a complex constant in parentheses, as R deparses 1 + (0+2i) and -(0+2i); NA_complex_
     only as a unary or tight operator's operand (R 4.5.3: -(NA_complex_), (NA_complex_):1, NA_complex_ - 1)."""
     if isinstance(e, RVector) and e.type == "complex" and len(e.data) == 1 and not e.attrs and (e.data[0] is not None or tight):
-        return "(" + deparse_constant(e) + ")"
+        return "(" + deparse_constant(e, scipen) + ")"
     return e
 
 
@@ -383,8 +448,21 @@ def _operand(e, tight=False):
 # first line of its deparse, rill-tests/core/test_2.R)
 DEPARSE_CUTOFF = 60
 BREAK = object()       # a place deparse may break a line
+
+
+class VectorCall(Lang):
+    """A vector shown as the call c(...) that makes it, deparsed as R deparses the vector itself: its line may also
+    break after its last element, before its ")" (R 4.5.3: a warning's `value = c("aaaaaaaaaa", "bbbbbbbbbb" :`)."""
+    __slots__ = ()
 NEWLINE = object()  # (a line break deparse always makes: inside braces)
 INDENT, DEDENT = object(), object()  # (a brace block's lines one level deeper)
+
+
+def warning_call(e):
+    """Reject internal fallback tokens, never user strings (which deparse with quotes)."""
+    if e is not None and any(p in ("<object>", "<vector>") for p in _pieces(e)):
+        return None
+    return e
 
 
 def _pieces(e, scipen=None):
@@ -410,6 +488,13 @@ def _pieces(e, scipen=None):
 
 def _expand(e, scipen=None, closure_block=False):
     """One node: its text, or its parts (text, BREAK and child nodes) in order."""
+    if isinstance(e, ShownCall) and e.shown is not None:
+        # (a call named as its caller made it: R's own code's FUN(X[[i]], ...), or an alias's d("g", 1))
+        return [e.shown]
+    from .eval import _Literal
+    if isinstance(e, _Literal) and (isinstance(e.value, RVector) or e.value is NULL):
+        # (a value a builtin passed, deparsed as itself: R 4.5.3, do.call("g", list(1:3)) is "Error in g(1:3)")
+        e = e.value
     if isinstance(e, Sym):
         return deparse_symbol(e.name)
     if isinstance(e, Placeholder):
@@ -429,6 +514,18 @@ def _expand(e, scipen=None, closure_block=False):
     if isinstance(e, RVector) or e is NULL:
         c = deparse_constant(e, scipen)
         return c if c is not None else "<vector>"
+    if isinstance(e, Formals):
+        # (the pairlist of formals a user's `function` gets, as R 4.5.3 deparses it: pairlist(x = 1) when each has a
+        # default, else as.pairlist(alist(x = , y = 2)); none is NULL)
+        if not e.items:
+            return "NULL"
+        complete = all(d is not MISSING for _, d in e.items)
+        parts = ["pairlist(" if complete else "as.pairlist(alist("]
+        for i, (nm, d) in enumerate(e.items):
+            if i:
+                parts += [", ", BREAK]
+            parts += [deparse_symbol(nm), " = "] + ([] if d is MISSING else [d])
+        return parts + [")" if complete else "))"]
     if not isinstance(e, Lang):
         return "<object>"
     fn, args = e.fn, e.args
@@ -438,13 +535,13 @@ def _expand(e, scipen=None, closure_block=False):
         if n == 2 and all(a[0] is None for a in args):
             a, b = args[0][1], args[1][1]
             if f in ARITH_TIGHT:
-                return [_operand(a), f, _operand(b)]
+                return [_operand(a, scipen=scipen), f, _operand(b, scipen=scipen)]
             if f in BINARY_SPACED or (f.startswith("%") and f.endswith("%") and len(f) > 1):
-                return [_operand(a), " %s " % f, BREAK, _operand(b)]
+                return [_operand(a, scipen=scipen), " %s " % f, BREAK, _operand(b, scipen=scipen)]
             if f in BINARY_TIGHT:
-                return [_operand(a, True), f, _operand(b, True)]
+                return [_operand(a, True, scipen), f, _operand(b, True, scipen)]
         if n == 1 and args[0][0] is None and f in UNARY:
-            return [f, _operand(args[0][1], True)]
+            return [f, _operand(args[0][1], True, scipen)]
         if f == "(" and n == 1:
             return ["(", args[0][1], ")"]
         if f in ("[", "[[") and n >= 1:
@@ -482,9 +579,12 @@ def _expand(e, scipen=None, closure_block=False):
                 parts += [nm] if d is MISSING else [nm, " = ", d]
             return parts + [") ", args[1][1]]
         head = deparse_symbol(f)
+    elif isinstance(fn, RClosure):
+        # (a function value called, R 4.5.3: do.call(function() stop("x"), list()) is "Error in (function () ")
+        return ["(", fn, ")", "("] + _arg_parts(args) + [")"]
     else:
         head = fn
-    return [head, "("] + _arg_parts(args) + [")"]
+    return [head, "("] + _arg_parts(args) + ([BREAK] if isinstance(e, VectorCall) else []) + [")"]
 
 
 def _arg_parts(args):
@@ -526,9 +626,9 @@ def deparse_lines(e, cutoff=DEPARSE_CUTOFF, first_only=False, scipen=None):
     return lines
 
 
-def deparse(e):
-    """R source for a language object, its lines joined."""
-    return "\n".join(deparse_lines(e))
+def deparse(e, scipen=None):
+    """R source for a language object, its lines joined (numbers under options(scipen), as R 4.5.3 deparses them)."""
+    return "\n".join(deparse_lines(e, scipen=scipen))
 
 
 def deparse_call_line(e, scipen=None):

@@ -24,8 +24,9 @@ factorial's argument handling and polygamma's formula
 (scipy/special/_basic.py), logsumexp, softmax and log_softmax
 (scipy/special/_logsumexp.py) and log_ndtr's formulas (_faddeeva.cxx); and
 from xsf, SciPy's special-function library (BSD 3-Clause, see NOTICE.md):
-binom's algorithm (include/xsf/binom.h) and the integer-degree Legendre
-polynomial (include/xsf/orthogonal_eval.h, eval_legendre_l).
+binom's algorithm (include/xsf/binom.h), the integer-degree Legendre
+polynomial (include/xsf/orthogonal_eval.h, eval_legendre_l) and ndtri
+(include/xsf/cephes/ndtri.h).
 (Under CPython, use SciPy itself.)
 """
 
@@ -99,7 +100,7 @@ _work_started = [0]
 
 
 def _admit(name, work, cols):
-    # (daybreak3's R5 ruling: each value's declared variable work, and the
+    # (the hardening review's R5 ruling: each value's declared variable work, and the
     # call's total over the broadcast, at most _WORK_MAX terms; checked for
     # every value before any is computed, so a call is refused whole)
     total = 0
@@ -143,6 +144,9 @@ def _ufunc(name, nin, real, cplx=None, work=None):
 
     f.__name__ = name
     f.__qualname__ = name
+    # (the real loop's scalar function, float arguments to a float: the value f gives for float64 arguments (its 'd'
+    # loop), for a caller that has the floats already, as scipy.stats' fast paths)
+    f._real = real
     return f
 
 
@@ -519,16 +523,65 @@ def _log_ndtr(x):
     return _math.log1p(-float(_S.erfc(t)) / 2)
 
 
-def _ndtri(y):
-    if y == 0.5:
-        return 0.0
-    if y == 0:
+# (xsf's Cephes ndtri (include/xsf/cephes/ndtri.h), as SciPy's, step for step: its rational approximations in
+# y - 1/2 near the centre and in 1/sqrt(-2 log y) in the tails)
+_NDTRI_P0 = (-5.99633501014107895267E1, 9.80010754185999661536E1, -5.66762857469070293439E1,
+             1.39312609387279679503E1, -1.23916583867381258016E0)
+_NDTRI_Q0 = (1.95448858338141759834E0, 4.67627912898881538453E0, 8.63602421390890590575E1,
+             -2.25462687854119370527E2, 2.00260212380060660359E2, -8.20372256168333339912E1,
+             1.59056225126211695515E1, -1.18331621121330003142E0)
+_NDTRI_P1 = (4.05544892305962419923E0, 3.15251094599893866154E1, 5.71628192246421288162E1,
+             4.40805073893200834700E1, 1.46849561928858024014E1, 2.18663306850790267539E0,
+             -1.40256079171354495875E-1, -3.50424626827848203418E-2, -8.57456785154685413611E-4)
+_NDTRI_Q1 = (1.57799883256466749731E1, 4.53907635128879210584E1, 4.13172038254672030440E1,
+             1.50425385692907503408E1, 2.50464946208309415979E0, -1.42182922854787788574E-1,
+             -3.80806407691578277194E-2, -9.33259480895457427372E-4)
+_NDTRI_P2 = (3.23774891776946035970E0, 6.91522889068984211695E0, 3.93881025292474443415E0,
+             1.33303460815807542389E0, 2.01485389549179081538E-1, 1.23716634817820021358E-2,
+             3.01581553508235416007E-4, 2.65806974686737550832E-6, 6.23974539184983293730E-9)
+_NDTRI_Q2 = (6.02427039364742014255E0, 3.67983563856160859403E0, 1.37702099489081330271E0,
+             2.16236993594496635890E-1, 1.34204006088543189037E-2, 3.28014464682127739104E-4,
+             2.89247864745380683936E-6, 6.79019408009981274425E-9)
+
+
+def _polevl(x, coef):
+    ans = coef[0]
+    for c in coef[1:]:
+        ans = ans * x + c
+    return ans
+
+
+def _p1evl(x, coef):
+    ans = x + coef[0]
+    for c in coef[1:]:
+        ans = ans * x + c
+    return ans
+
+
+def _ndtri(y0):
+    if y0 == 0.0:
         return -_INF
-    if y == 1:
+    if y0 == 1.0:
         return _INF
-    if y > 0.5:
-        return _SQRT2 * float(_S.erfcinv(2 * (1.0 - y)))
-    return -_SQRT2 * float(_S.erfcinv(2 * y))
+    code = 1
+    y = y0
+    if y > 1.0 - 0.13533528323661269189:
+        y = 1.0 - y
+        code = 0
+    if y > 0.13533528323661269189:
+        y = y - 0.5
+        y2 = y * y
+        x = y + y * (y2 * _polevl(y2, _NDTRI_P0) / _p1evl(y2, _NDTRI_Q0))
+        return x * 2.50662827463100050242E0
+    x = _math.sqrt(-2.0 * _math.log(y))
+    x0 = x - _math.log(x) / x
+    z = 1.0 / x
+    if x < 8.0:
+        x1 = z * _polevl(z, _NDTRI_P1) / _p1evl(z, _NDTRI_Q1)
+    else:
+        x1 = z * _polevl(z, _NDTRI_P2) / _p1evl(z, _NDTRI_Q2)
+    x = x0 - x1
+    return -x if code != 0 else x
 
 
 def _ndtr_c(z):
@@ -1112,20 +1165,30 @@ xlog1py = _ufunc("xlog1py", 2, _xlog1py, lambda x, y: 0j if (x == 0 and y == y) 
 
 
 def _expit(x):
-    if x >= 0:
-        return 1.0 / (1.0 + _math.exp(-x))
-    e = _math.exp(x)
-    return e / (1.0 + e)
+    # (xsf's expit, 1 / (1 + exp(-x)), wherever exp(-x) is finite, so SciPy's values to the last bit; below about
+    # -709.78, where xsf's 1 / inf is 0, exp(x) / (1 + exp(x)) = exp(x) to the last bit: the subnormal tail down to
+    # -745.13, which SciPy flushes to 0 (correctness over cloning))
+    try:
+        e = _math.exp(-x)
+    except OverflowError:
+        return _math.exp(x)
+    return 1.0 / (1.0 + e)
 
 
 def _logit(p):
-    if p < 0 or p > 1:
-        return _NAN
-    if p == 0:
-        return -_INF
-    if p == 1:
-        return _INF
-    return _math.log(p / (1 - p))
+    # (xsf's logit: log(p / (1 - p)) away from 1/2, and log1p(s) - log1p(-s), s = 2 (p - 1/2), on [0.3, 0.65],
+    # where the quotient's rounding would cost the result's low bits)
+    if p != p or p < 0 or p > 1:
+        # (at +-inf, xsf's inf / -inf is x86's default NaN, whose sign bit is set)
+        return -_NAN if p in (_INF, -_INF) else _NAN
+    if p < 0.3 or p > 0.65:
+        if p == 0:
+            return -_INF
+        if p == 1:
+            return _INF
+        return _math.log(p / (1 - p))
+    s = 2 * (p - 0.5)
+    return _math.log1p(s) - _math.log1p(-s)
 
 
 def _log_expit(x):
@@ -1134,7 +1197,41 @@ def _log_expit(x):
     return -_math.log1p(_math.exp(-x))
 
 
-expit = _ufunc("expit", 1, _guard("expit", _expit))
+_expit_values = _ufunc("expit", 1, _guard("expit", _expit))
+
+
+def expit(*args, **kw):
+    # (a NaN x: xsf's exp(-x) carries -x's NaN through, quieted, so SciPy's NaN is x's payload with its sign bit
+    # flipped and its quiet bit set. Done on the bytes: a NaN carried as a JavaScript number may lose its sign or
+    # payload)
+    y = _expit_values(*args, **kw)
+    r = np.asarray(y)
+    if r.dtype.kind != "f":
+        return y
+    x = np.broadcast_to(np.asarray(args[0]), r.shape).astype(r.dtype)
+    nans = np.flatnonzero(np.isnan(x)).tolist()
+    if not nans:
+        return y
+    w = r.dtype.itemsize
+    q = 0x08 if w == 8 else 0x40
+    xb = x.tobytes()
+    rb = r.tobytes()
+    # (the result as one join of its pieces: a slice assignment into a bytearray here copies the whole buffer)
+    parts = []
+    j = 0
+    for i in nans:
+        b = bytearray(xb[i * w:(i + 1) * w])
+        b[w - 1] ^= 0x80
+        b[w - 2] |= q
+        parts.append(rb[j * w:i * w])
+        parts.append(bytes(b))
+        j = i + 1
+    parts.append(rb[j * w:])
+    # (a copy: frombuffer's array is read-only, a ufunc's result is not)
+    res = np.frombuffer(b"".join(parts), dtype=r.dtype).reshape(r.shape).copy()
+    return res[()] if r.shape == () else res
+
+
 logit = _ufunc("logit", 1, _guard("logit", _logit))
 log_expit = _ufunc("log_expit", 1, _guard("log_expit", _log_expit))
 
@@ -1401,3 +1498,9 @@ def log_softmax(x, axis=None):
         s = np.sum(exp_tmp, axis=axis, keepdims=True)
         out = np.log(s)
     return tmp - out
+
+
+try:
+    __import__("_not_yet").install(__name__)
+except ImportError:  # (this file under CPython, loaded by path: no hook to install)
+    pass

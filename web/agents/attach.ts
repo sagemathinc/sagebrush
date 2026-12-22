@@ -81,4 +81,6 @@ export function mountAttach(h: AttachHost) {
   h.composer.addEventListener("paste", (e) => take(e, (e as ClipboardEvent).clipboardData), true);
   h.composer.addEventListener("dragover", (e) => { if ((e as DragEvent).dataTransfer?.types.includes("Files")) e.preventDefault(); }, true);
   h.composer.addEventListener("drop", (e) => take(e, (e as DragEvent).dataTransfer), true);
+  // (the composer's + button: the same as a drop of the files picked)
+  return { add: (files: File[]) => attach(h, h.conversation(), files) };
 }

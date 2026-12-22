@@ -1064,6 +1064,42 @@
         }
       ],
       "stderr": ""
+    },
+    {
+      "item": 10,
+      "id": "not_long_time",
+      "oracle": "Sage 10.10",
+      "doc": "sage: print('actual-long')  # not long time\nexpected-long",
+      "results": [
+        {
+          "got": "actual-long\n",
+          "error": null,
+          "ok": false
+        }
+      ],
+      "stderr": ""
+    },
+    {
+      "item": 10,
+      "id": "not_optional",
+      "oracle": "Sage 10.10",
+      "doc": "sage: print('actual-opt')  # not optional - audit_feature\nexpected-opt",
+      "results": [
+        {
+          "got": "actual-opt\n",
+          "error": null,
+          "ok": false
+        }
+      ],
+      "stderr": ""
+    },
+    {
+      "item": 10,
+      "id": "optional_unlisted_skipped",
+      "oracle": "Sage 10.10",
+      "doc": "sage: print('skipped-opt')  # optional - audit_feature\nexpected\nsage: print('lt')  # long time\nexpected",
+      "results": [],
+      "stderr": ""
     }
   ]
 }

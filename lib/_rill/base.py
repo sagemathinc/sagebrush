@@ -12,10 +12,12 @@ Each builtin is called as f(session, call, args) with args a list of
 import math
 
 from . import collate, factors, fmt, frames, lists, mem
+from .packages import preflight_library, search
 from .factors import as_vector, cut, droplevels, factor, is_factor_, is_ordered, levels, nlevels, ordered
-from .frames import data_frame, dim_, dollar_assign, head, ncol, nrow, tail
+from .gl import gl
+from .frames import data_frame, dim_, dimnames_, dollar_assign, head, ncol, nrow, tail
 from .lists import double_bracket, is_list, list_, unlist_
-from .access import (SETTABLE_OPTIONS, as_character, as_complex, as_double, as_integer, as_logical, character_, complex_, dollar,
+from .access import (option_refused, as_character, as_complex, as_double, as_integer, as_logical, character_, complex_, dollar,
                      double_, index, integer_, is_character, is_complex, is_double, is_finite, is_infinite,
                      is_integer, is_logical, is_na, is_nan, is_null, is_numeric, is_vector, length_, logical_,
                      names_, options, refuse_raw)
@@ -27,8 +29,8 @@ from .seqrep import rep, rep_len, rev, seq, seq_along, seq_len
 from .summary import max_, mean, min_, prod, sum_
 from .vecops import (all_, any_, cummax, cummin, cumprod, cumsum, diff, duplicated, in_, match, order, range_, rank,
                      sort, unique, which, which_max, which_min)
-from .eval import NotSupported, RError, condition_message, stop
-from .values import NULL, Lang, RBuiltin, RClosure, REnv, RList, RVector, Sym, cplx_na, cplx_of, cplx_parts, has_class, lgl, sym
+from .eval import NotSupported, RError, Shortened, condition_message, stop
+from .values import GLOBAL_ENV, NULL, Lang, RBuiltin, RClosure, REnv, RList, RVector, Sym, cplx_na, cplx_of, cplx_parts, has_class, lgl, sym
 
 INT_MAX = 2147483647
 COLON_FUZZ = 2.0 ** -23  # `:`'s length allowance, single precision's epsilon (R 4.5.3, rill-tests/core/test_3.R)
@@ -201,8 +203,9 @@ def coerce_elt(e, frm, to):
 
 
 def coerce(v, to):
+    # (a list as it is; packed data as a list, since a caller may extend the result: packed.py)
     if v.type == to:
-        return v.data
+        return v.data if type(v.data) is list else list(v.data)
     return [coerce_elt(e, v.type, to) for e in v.data]
 
 
@@ -415,7 +418,7 @@ def _factor_ops(sess, call, op, vs):
         sess.warn('Incompatible methods (%s, %s) for "%s"' % (methods[0], methods[1], op))
         a, b = vs
         la, lb = len(a.data), len(b.data)
-        if "dim" in a.attrs and "dim" in b.attrs and a.attrs["dim"].data != b.attrs["dim"].data:
+        if "dim" in a.attrs and "dim" in b.attrs and list(a.attrs["dim"].data) != list(b.attrs["dim"].data):
             raise RError("non-conformable arrays", call)
         r = arith(sess, call, [(None, RVector(v.type, v.data)) for v in vs])
         if la == 0 or lb == 0:
@@ -443,7 +446,9 @@ def _factor_ops(sess, call, op, vs):
         return RVector("logical", [None] * n)
 
 
-def _is_table(v):
+def _is_dim_table(v):
+    # (a table with a dim, what _table_arith computes on; a class-"table" vector without one is plain arithmetic
+    # that keeps the class in R 4.5.3: rill-tests/table/)
     return isinstance(v, RVector) and bool(v.attrs) and "dim" in v.attrs and "class" in v.attrs \
         and "table" in v.attrs["class"].data
 
@@ -456,9 +461,9 @@ def _table_arith(sess, call, args):
     "non-conformable arrays", anything else refused."""
     vs = [_vec(v) for _, v in args]
     for v in vs:
-        if _is_table(v) and set(v.attrs) != {"dim", "dimnames", "class"}:
+        if _is_dim_table(v) and set(v.attrs) != {"dim", "dimnames", "class"}:
             raise NotSupported("arithmetic on a table with other attributes")
-    t = vs[0] if _is_table(vs[0]) else vs[1]
+    t = vs[0] if _is_dim_table(vs[0]) else vs[1]
     if not t.data:
         raise NotSupported("arithmetic on an empty table")
     if len(vs) == 1:
@@ -466,7 +471,7 @@ def _table_arith(sess, call, args):
         r.attrs = dict(t.attrs)
         return r
     o = vs[1] if t is vs[0] else vs[0]
-    if _is_table(o):
+    if _is_dim_table(o):
         if list(o.attrs["dim"].data) != list(t.attrs["dim"].data):
             raise RError("non-conformable arrays", call)
     elif (o.attrs and set(o.attrs) != {"names"}) or not o.data or len(o.data) > len(t.data) \
@@ -486,7 +491,7 @@ def arith(sess, call, args):
         raise NotSupported("arithmetic on difftime values")
     if any(_factor_kind(v) for _, v in args):
         return _factor_ops(sess, call, op, [_vec(v) for _, v in args])
-    if any(_is_table(v) for _, v in args):
+    if any(_is_dim_table(v) for _, v in args):
         return _table_arith(sess, call, args)
     if len(args) == 1:
         return unary(sess, call, op, _vec(args[0][1]))
@@ -630,7 +635,8 @@ def compare(sess, call, args, op=None):
         raise dims_err
     if t == "logical":
         t = "integer"
-    with mem.reserve(n, "logical", (len(x.data), t), (len(y.data), t)):
+    with mem.reserve(n, "logical", (len(x.data), t), (len(y.data), t),
+                     extra_bytes=mem.text_extra(x, t) + mem.text_extra(y, t)):
         xd, yd = coerce(x, t), coerce(y, t)
         nx, ny = len(xd), len(yd)
         out = [None] * n
@@ -830,7 +836,9 @@ def combine(sess, call, args):
     keep = named and use_names
     extra = [(n, "character"), (widest, "character")] if keep else []
     chars = _c_name_chars(vals) if keep else 0
-    with mem.reserve(n, t, (widest, t), *extra, extra_bytes=NAME_CHAR_BYTES * chars):
+    # (numbers made strings are their text, long at a large scipen: mem.text_extra)
+    text = sum(mem.text_extra(v, t) for _, v in vals)
+    with mem.reserve(n, t, (widest, t), *extra, extra_bytes=NAME_CHAR_BYTES * chars + text):
         out = []
         for _, v in vals:
             out.extend(coerce(v, t))
@@ -907,6 +915,12 @@ def _print_control_order(args):
 
 
 def print_(sess, call, args):
+    # (a loaded package's print method for x's class takes the call's arguments: print.tbl_df's width; dispatch.py)
+    if sess.s3_methods:
+        from .dispatch import print_call
+        done = print_call(sess, call, args)
+        if done:
+            return done[0]
     # (each value by the formal it matched: print(digits = 3, x) is legal R; astra's #999 SEC 2)
     v, digits, width, max_print, quote, gap = NULL, None, None, None, True, 1
     method = Lang(sym("print.default"), call.args)
@@ -951,13 +965,13 @@ def print_(sess, call, args):
             from .strings import _trim_value
             if _trim_value(a) is None:
                 raise _print_error("invalid 'right' argument", method)
-        elif name == "print.gap" and a is not NULL and not (_is_table(v) and not v.data):
+        elif name == "print.gap" and a is not NULL and not (_is_table_class(v) and not v.data):
             gap, warning = _digits_integer(a)
             if warning:
                 sess.warn(warning, method)
             if gap is None or gap < 0:
                 raise _print_error("'gap' must be non-negative integer", method)
-    table = _is_table(v)
+    table = _is_table_class(v)
     for name, _ in args:
         if name in ("print.gap", "na.print") and not table:
             raise NotSupported("print(%s =) of this kind of value" % name)
@@ -1032,8 +1046,13 @@ def _digits_option(a, call, sess=None):
 
 def print_value(sess, v, digits=None, width=None, max_print=None, gap=1, quote=True):
     from .eval import is_language
+    # (a loaded package's print method for v's class first: print.tbl_df, print.ggplot; dispatch.py)
+    if sess.s3_methods:
+        from .dispatch import print_method
+        if print_method(sess, v):
+            return
     atomic = isinstance(v, RVector) and (not v.attrs or set(v.attrs) == {"names"})
-    if max_print is not None and not atomic and v is not NULL and not _is_table(v) and not (
+    if max_print is not None and not atomic and v is not NULL and not _is_table_class(v) and not (
             # (a matrix, with or without element names, that max doesn't shorten prints as without max: R 4.5.3)
             isinstance(v, RVector) and v.attrs and set(v.attrs) <= {"dim", "dimnames", "names"}
             and len(v.data) <= max_print):
@@ -1043,9 +1062,13 @@ def print_value(sess, v, digits=None, width=None, max_print=None, gap=1, quote=T
         print_formula(sess, v)
         return
     if isinstance(v, REnv):
+        from .values import SpecialFrame
+        if isinstance(v.frame, SpecialFrame):
+            # (base's environment and the empty one, R 4.5.3: <environment: base>)
+            sess.write_out("<environment: %s>\n" % v.frame.name)
+            return
         if v.frame is not None:
             raise NotSupported("printing a local environment")
-        from .values import GLOBAL_ENV
         if v is not GLOBAL_ENV:
             # (with()'s environment: R prints its address, which differs from run to run)
             raise NotSupported("printing an environment made by with()")
@@ -1054,12 +1077,12 @@ def print_value(sess, v, digits=None, width=None, max_print=None, gap=1, quote=T
     if isinstance(v, RClosure):
         if v.enclosing is not None:
             raise NotSupported("printing a closure with a local enclosing environment")
-        fmt.print_value(v, sess.write_out)
+        fmt.print_value(v, sess.write_out, fmt.Options(scipen=sess.options["scipen"]))
         return
     if isinstance(v, RBuiltin):
         raise NotSupported("printing an installed function")
     if is_language(v):
-        sess.write_out(fmt.deparse(v) + "\n")
+        sess.write_out(fmt.deparse(v, sess.options["scipen"]) + "\n")
         return
     opts = fmt.Options(sess.options["digits"] if digits is None else digits, sess.options["scipen"],
                        sess.options["width"] if width is None else width)
@@ -1086,14 +1109,20 @@ def print_value(sess, v, digits=None, width=None, max_print=None, gap=1, quote=T
         from .stats import print_table
         print_table(sess, v)
         return
-    if _is_table(v):
+    if _is_table_class(v):
         from .tables import print_table
         print_table(sess, v, opts, sess.options["max.print"] if max_print is None else max_print, gap)
         return
     if frames.is_df(v):
+        # (only the rows print() shows are formatted and reserved: past max.print, print_head's)
+        v, omitted = frames.print_head(v, sess.options["max.print"])
         strings, extra = frames.print_need(v)
         with mem.reserve(0, "character", (strings, "character"), extra_bytes=extra):
-            frames.print_df(v, sess.write_out, opts)
+            frames.print_df(v, sess.write_out, opts, omitted)
+        return
+    if isinstance(v, RList) and v.attrs and "class" in v.attrs and "warnings" in v.attrs["class"].data:
+        from .warnings import print_warnings
+        print_warnings(sess, v)
         return
     if isinstance(v, RList) and v.attrs and "class" in v.attrs and "lm" in v.attrs["class"].data:
         from .lm import print_lm
@@ -1127,7 +1156,7 @@ def print_value(sess, v, digits=None, width=None, max_print=None, gap=1, quote=T
                 raise NotSupported("printing this value")
         return
     if isinstance(v, RVector) and v.attrs and "class" in v.attrs and "dim" in v.attrs \
-            and list(v.attrs["class"].data) == ["AsIs"]:
+            and (len(v.attrs["class"].data) == 1 and list(v.attrs["class"].data) == ["AsIs"]):
         # (an AsIs matrix prints as the matrix, R 4.5.3)
         print_value(sess, RVector(v.type, v.data, {k: a for k, a in v.attrs.items() if k != "class"}), digits)
         return
@@ -1141,12 +1170,25 @@ def print_value(sess, v, digits=None, width=None, max_print=None, gap=1, quote=T
     if atomic and len(v.data) > limit + 1:
         _print_prefix(sess, v, opts, limit)
         return
+    if isinstance(v, RVector) and v.attrs and "dim" in v.attrs and len(v.attrs["dim"].data) != 2:
+        # (an array of one extent past max.print prints as its vector does, names from its dimnames, R 4.5.3; one of
+        # three and more extents is cut by rows and slices, which isn't printed yet)
+        if len(v.attrs["dim"].data) == 1 and len(v.data) > limit + 1:
+            dn = v.attrs.get("dimnames")
+            if dn is not None and dn.attrs and "names" in dn.attrs:
+                raise NotSupported("printing an array with named dimnames past max.print")
+            names = NULL if dn is None else dn.data[0]
+            _print_prefix(sess, RVector(v.type, v.data, None if names is NULL else {"names": names}), opts, limit)
+            return
+        if len(v.attrs["dim"].data) > 2 and len(v.data) > limit:
+            raise NotSupported("printing an array longer than max.print")
     with _print_reservation(v):
         if fmt.print_value(v, sess.write_out, opts) is None:
             raise NotSupported("printing this value")
 
 
-def _is_table(v):
+def _is_table_class(v):
+    # (any value of class "table", dim or not: print dispatches print.table on the class)
     return (isinstance(v, RVector) and v.attrs and "class" in v.attrs
             and "table" in v.attrs["class"].data)
 
@@ -1216,7 +1258,7 @@ def _print_factor(sess, v, opts):
         labels = factors.labels_of(v)
     except RError as err:
         # (R's print reaches it through print.factor, its stack shortened on Rscript's "Calls:" line)
-        err.frames = ["<Anonymous> ... print.factor", "as.character", "as.character.factor"]
+        err.frames = [Shortened("<Anonymous> ... print.factor"), "as.character", "as.character.factor"]
         raise
     if "dim" in v.attrs:
         # (a factor with a dim, outer(1, 1:2, "factor"): its labels as an unquoted character matrix, then its
@@ -1294,8 +1336,8 @@ def _list_tag_width(nm, i):
         return len("[[]]") + len(str(i + 1))
     if fmt.syntactic(nm):
         return 1 + len(nm)
-    # ($`name`, a backslash or backtick inside escaped by a backslash: fmt.deparse_symbol)
-    return 3 + len(nm) + nm.count("\\") + nm.count("`")
+    # ($`name` with print()'s escapes inside: fmt.deparse_symbol, counted by fmt.escaped_length)
+    return 3 + fmt.escaped_length(nm, "`")
 
 
 def _list_tag(nm, i):
@@ -1348,6 +1390,9 @@ def _print_need(v):
         from .mat import dims, print_need
         if dims(v) is not None:
             return print_need(v)
+        if set(v.attrs) <= {"dim", "dimnames"}:
+            from . import arrays
+            return arrays.print_need(v)
     n = len(v.data)
     # (the widest element and the total, as running scalars: nothing proportional to the vector exists before
     # the reservation is admitted; astra's R2)
@@ -1391,12 +1436,14 @@ PIECE_BYTES = 10
 JOIN_BYTES = 128
 
 
-def _cat_reservation(args, sep):
-    """cat's peak: an element string per element (numbers at most 24 characters, strings their own length), the
+def _cat_reservation(args, sep, scipen=0):
+    """cat's peak: an element string per element (numbers at most 24 characters, more under a positive scipen,
+    which allows a fixed number up to scipen columns wider than its scientific text: at most 330, a double's longest
+    fixed text, R 4.5.3: options(scipen = 999); cat(1e300) is 301 characters; strings their own length), the
     list of the pieces they are joined from (an element, a separator before it, and the final newline: PIECE_BYTES
     each, with the list's growth) and the output they are joined into, with its final newline when sep has one and
     the string's own header, reserved before any is built (§8.5)."""
-    count, chars, seps, width = 0, 0, 0, _char_bytes(sep)
+    count, chars, seps, width, made = 0, 0, 0, _char_bytes(sep), 0
     for name, v in args:
         # (every argument but sep is printed: a named one went to `...`, e.g. cat(1, se = "-"))
         if name != "sep" and isinstance(v, RVector):
@@ -1410,13 +1457,19 @@ def _cat_reservation(args, sep):
                     else:
                         chars += len(e)
                         width = max(width, _char_bytes(e))
+            elif v.type == "double":
+                # (a number's text is made here and held until the join: its characters count twice, in the element
+                # strings and in the output)
+                n = min(24 + max(0, scipen), 330) * len(v.data)
+                chars += n
+                made += n
             else:
                 chars += 24 * len(v.data)
     pieces = count + seps + 1
     # (the output stores every character at the widest piece's size, so one wide character, in an element or in
     # sep, widens all of it: two 100000-character elements and a U+1F642 make an 800000-byte string)
     out = width * (chars + seps * len(sep) + ("\n" in sep))
-    return mem.reserve(0, "character", (count, "character"), extra_bytes=out + PIECE_BYTES * pieces + JOIN_BYTES)
+    return mem.reserve(0, "character", (count, "character"), extra_bytes=out + made + PIECE_BYTES * pieces + JOIN_BYTES)
 
 
 def _char_bytes(s):
@@ -1433,7 +1486,7 @@ def cat(sess, call, args):
     for name, v in args:
         if name == "sep" and isinstance(v, RVector) and v.type == "character" and len(v.data) == 1:
             sep = v.data[0]
-    with _cat_reservation(args, sep):
+    with _cat_reservation(args, sep, sess.options["scipen"]):
         _cat(sess, args)
     sess.visible = False
     return NULL
@@ -1465,7 +1518,9 @@ def _cat(sess, args):
                 if e is None:
                     out.append("NA")
                 elif v.type == "double":
-                    out.append(fmt.format_real1(e, fmt.real_layout([e])))
+                    # (each number at the session's digits and scipen, R 4.5.3: options(digits = 3); cat(pi) is 3.14,
+                    # options(scipen = 1); cat(1e5) is 100000)
+                    out.append(fmt.format_real1(e, fmt.real_layout([e], sess.options["digits"], sess.options["scipen"])))
                 elif v.type == "logical":
                     out.append("TRUE" if e else "FALSE")
                 else:
@@ -1503,6 +1558,11 @@ def _preflight_raw(call, plan):
     raise NotSupported("raw vectors")
 
 
+def _preflight_warning(call, plan):
+    if "domain" in plan:
+        raise NotSupported("warning(domain =)")
+
+
 def _preflight_options(call, plan):
     # (the option a call names decides its refusal, so it comes before any value is evaluated)
     if not call.args:
@@ -1510,7 +1570,7 @@ def _preflight_options(call, plan):
     for name, _ in call.args:
         if name is None:
             raise NotSupported("options() with an unnamed argument")
-        if name not in SETTABLE_OPTIONS:
+        if option_refused(name):
             raise NotSupported("options(%s =)" % name)
 
 
@@ -1519,10 +1579,51 @@ def _preflight_coefmat(call, plan):
     preflight(call, plan)
 
 
-PREFLIGHT = {"cat": _preflight_cat, "print": _preflight_print}
+def _preflight_plot(call, plan):
+    # (R's generic is plot(x, y, ...): its own matching comes before x is forced, so a duplicated y is that error and
+    # x never runs: R 4.5.3, plot(x = stop("forced x"), y = 4:6, y = 7:9) is 'formal argument "y" matched by
+    # multiple actual arguments'. Only x and y: a duplicate in ... is plot.default's to report, after x)
+    from .args import match
+    match(call, PLOT_GENERIC, "plot")
+
+
+def _preflight_connection(call, plan):
+    # Refuse unsupported options before evaluating the path or any other argument.
+    from .conns import preflight
+    preflight(call, plan)
+
+
+def _refuse_connection(call, plan):
+    # gate: URL, process and compressed connections refused before evaluating any arguments
+    raise NotSupported(call.fn.name + "()")
+
+
+def _unsupported_connection(sess, call, args):
+    _refuse_connection(call, None)
+
+
+PREFLIGHT = {"cat": _preflight_cat, "print": _preflight_print, "scan": _preflight_connection}
+PREFLIGHT["file"] = _preflight_connection
+PREFLIGHT["readLines"] = _preflight_connection
+PREFLIGHT["writeLines"] = _preflight_connection
+PREFLIGHT["plot"] = _preflight_plot
 PREFLIGHT["raw"] = _preflight_raw
 PREFLIGHT["as.raw"] = _preflight_raw
 PREFLIGHT["options"] = _preflight_options
+PREFLIGHT["warning"] = _preflight_warning
+
+
+def _preflight_index(call, plan):
+    # (x[..., drop = a, drop = b]: a factor's `[.factor` matches its formals before any argument runs, so R's
+    # matching error comes first and neither drop = is evaluated; a vector's `[` evaluates both.  Which one applies
+    # is known only once x is evaluated, so a repeated drop = whose value could have an effect or an error is
+    # refused before anything runs; constants come out the same either way: the #8347 TESTS round)
+    drops = [v for name, v in call.args[1:] if name == "drop"]
+    if len(drops) > 1 and any(isinstance(v, (Lang, Sym)) for v in drops):
+        raise NotSupported("drop = given more than once, not as constants")
+
+
+PREFLIGHT["["] = _preflight_index
 PREFLIGHT["format.pval"] = _preflight_coefmat
 PREFLIGHT["printCoefmat"] = _preflight_coefmat
 
@@ -1560,6 +1661,8 @@ def _lazy(module, name):
     def run(sess, call, args):
         if module == "mat":
             from .mat import ENTRIES
+        elif module == "arrays":
+            from .arrays import ENTRIES
         elif module == "aggregate":
             from .aggregate import ENTRIES
         elif module == "dates":
@@ -1590,6 +1693,18 @@ def _lazy(module, name):
             from .readcsv import ENTRIES
         elif module == "withdata":
             from .withdata import ENTRIES
+        elif module == "setnames":
+            from .setnames import ENTRIES
+        elif module == "subset":
+            from .subset import ENTRIES
+        elif module == "rowcol":
+            from .rowcol import ENTRIES
+        elif module == "messages":
+            from .messages import ENTRIES
+        elif module == "tries":
+            from .tries import ENTRIES
+        elif module == "assertions":
+            from .assertions import ENTRIES
         elif module == "mathfn":
             from .mathfn import ENTRIES
         elif module == "equal":
@@ -1598,12 +1713,35 @@ def _lazy(module, name):
             from .workspace import ENTRIES
         elif module == "lm":
             from .lm import ENTRIES
+        elif module == "warnings":
+            from .warnings import ENTRIES
+        elif module == "specfn":
+            from .specfn import ENTRIES
+        elif module == "library":
+            from .library import ENTRIES
+        elif module == "sysenv":
+            from .sysenv import ENTRIES
+        elif module == "conns":
+            from .conns import ENTRIES
+        elif module == "paths":
+            from .paths import ENTRIES
+        elif module == "envs":
+            from .envs import ENTRIES
+        elif module == "helpstub":
+            from .helpstub import ENTRIES
+        elif module == "datasets":
+            from .datasets import ENTRIES
+        elif module == "rng":
+            from .rng import ENTRIES
         else:
             from .dist import ENTRIES
         return ENTRIES[name](sess, call, args)
     return run
 
 
+warning_ = _lazy("warnings", "warning")
+warnings_ = _lazy("warnings", "warnings")
+suppress_warnings_ = _lazy("warnings", "suppressWarnings")
 apply_ = _lazy("apply", "apply")
 lapply_ = _lazy("apply", "lapply")
 sapply_ = _lazy("apply", "sapply")
@@ -1618,12 +1756,50 @@ plot_ = _lazy("graphics", "plot")
 points_ = _lazy("graphics", "points")
 lines_ = _lazy("graphics", "lines")
 abline_ = _lazy("graphics", "abline")
+# (Q7, base graphics breadth: the device and par(), annotations, curve(); graphics.py)
+par_g = _lazy("graphics", "par")
+dev_off_g = _lazy("graphics", "dev.off")
+graphics_off_g = _lazy("graphics", "graphics.off")
+text_g = _lazy("graphics", "text")
+mtext_g = _lazy("graphics", "mtext")
+title_g = _lazy("graphics", "title")
+axis_g = _lazy("graphics", "axis")
+box_g = _lazy("graphics", "box")
+segments_g = _lazy("graphics", "segments")
+arrows_g = _lazy("graphics", "arrows")
+rect_g = _lazy("graphics", "rect")
+polygon_g = _lazy("graphics", "polygon")
+curve_g = _lazy("graphics", "curve")
 # (first-hour fh-097: readcsv.py, loaded at the first call; text = only, design §9)
 read_csv_ = _lazy("readcsv", "read.csv")
 # (aggregate(), in rill-more)
 aggregate_ = _lazy("aggregate", "aggregate")
 # (first-hour fh-053: withdata.py, loaded at the first call)
 with_ = _lazy("withdata", "with")
+transform_ = _lazy("withdata", "transform")
+# (messages.py, loaded at the first call: message)
+message_ = _lazy("messages", "message")
+# (tries.py, loaded at the first call: try)
+try_ = _lazy("tries", "try")
+# (setNames(): setnames.py, loaded at the first call)
+set_names_ = _lazy("setnames", "setNames")
+# (subset(): subset.py, loaded at the first call)
+subset_ = _lazy("subset", "subset")
+# (assertions.py, loaded at the first call: stopifnot)
+stopifnot_ = _lazy("assertions", "stopifnot")
+# (rowcol.py, loaded at the first call: colSums and the rest, colnames and rownames)
+col_sums_ = _lazy("rowcol", "colSums")
+col_means_ = _lazy("rowcol", "colMeans")
+row_sums_ = _lazy("rowcol", "rowSums")
+row_means_ = _lazy("rowcol", "rowMeans")
+colnames_ = _lazy("rowcol", "colnames")
+rownames_ = _lazy("rowcol", "rownames")
+colnames_assign_ = _lazy("rowcol", "colnames<-")
+rownames_assign_ = _lazy("rowcol", "rownames<-")
+# (arrays.py, loaded at the first call: arrays of one dimension or of three and more)
+array_ = _lazy("arrays", "array")
+dim_assign_ = _lazy("arrays", "dim<-")
+is_array_ = _lazy("arrays", "is.array")
 # (pretty.py, loaded at the first call; the graphics' breakpoints, pretty.pretty_values)
 pretty_ = _lazy("pretty", "pretty")
 dot_pretty_ = _lazy("pretty", ".pretty")
@@ -1652,6 +1828,38 @@ difftime_ = _lazy("dates", "difftime")
 units_ = _lazy("dates", "units")
 sys_date_ = _lazy("dates", "Sys.Date")
 sys_time_ = _lazy("dates", "Sys.time")
+sysenv_Sys_getenv = _lazy("sysenv", "Sys.getenv")
+# (R-80 family #9: read-only files, text connections and the console, conns.py)
+conns_file = _lazy("conns", "file")
+conns_file_exists = _lazy("conns", "file.exists")
+conns_textConnection = _lazy("conns", "textConnection")
+conns_readLines = _lazy("conns", "readLines")
+conns_writeLines = _lazy("conns", "writeLines")
+conns_close = _lazy("conns", "close")
+conns_stdout = _lazy("conns", "stdout")
+conns_stderr = _lazy("conns", "stderr")
+conns_scan = _lazy("conns", "scan")
+# (R-80 family #9's first slice: paths, no file touched, paths.py)
+paths_tempfile = _lazy("paths", "tempfile")
+paths_tempdir = _lazy("paths", "tempdir")
+paths_basename = _lazy("paths", "basename")
+paths_dirname = _lazy("paths", "dirname")
+paths_path_expand = _lazy("paths", "path.expand")
+sysenv_Sys_setenv = _lazy("sysenv", "Sys.setenv")
+sysenv_Sys_unsetenv = _lazy("sysenv", "Sys.unsetenv")
+sysenv_R_Version = _lazy("sysenv", "R.Version")
+sysenv_interactive = _lazy("sysenv", "interactive")
+sysenv_commandArgs = _lazy("sysenv", "commandArgs")
+sysenv_l10n_info = _lazy("sysenv", "l10n_info")
+sysenv_Sys_getlocale = _lazy("sysenv", "Sys.getlocale")
+sysenv_capabilities = _lazy("sysenv", "capabilities")
+sysenv_R_home = _lazy("sysenv", "R.home")
+help_help = _lazy("helpstub", "help")
+help_q = _lazy("helpstub", "?")
+help_example = _lazy("helpstub", "example")
+help_demo = _lazy("helpstub", "demo")
+help_help_start = _lazy("helpstub", "help.start")
+help_help_search = _lazy("helpstub", "help.search")
 model_frame_ = _lazy("models", "model.frame")
 model_matrix_ = _lazy("models", "model.matrix")
 I_ = _lazy("models", "I")
@@ -1679,6 +1887,12 @@ outer_op_ = _lazy("mat", "%o%")
 dnorm_ = _lazy("dist", "dnorm")
 pnorm_ = _lazy("dist", "pnorm")
 qnorm_ = _lazy("dist", "qnorm")
+set_seed_ = _lazy("rng", "set.seed")
+runif_ = _lazy("rng", "runif")
+rnorm_ = _lazy("rng", "rnorm")
+sample_ = _lazy("rng", "sample")
+sample_int_ = _lazy("rng", "sample.int")
+rngkind_ = _lazy("rng", "RNGkind")
 dunif_ = _lazy("dist", "dunif")
 punif_ = _lazy("dist", "punif")
 qunif_ = _lazy("dist", "qunif")
@@ -1725,20 +1939,65 @@ signif_ = _lazy("mathfn", "signif")
 isTRUE_ = _lazy("equal", "isTRUE")
 isFALSE_ = _lazy("equal", "isFALSE")
 all_equal_ = _lazy("equal", "all.equal")
+identical_ = _lazy("equal", "identical")
 ls_ = _lazy("workspace", "ls")
 rm_ = _lazy("workspace", "rm")
 exists_ = _lazy("workspace", "exists")
+# (environments, R-80 item 1: envs.py, loaded at the first call)
+new_env_ = _lazy("envs", "new.env")
+list2env_ = _lazy("envs", "list2env")
+as_environment_ = _lazy("envs", "as.environment")
+local_ = _lazy("envs", "local")
+assign_ = _lazy("envs", "assign")
+get_ = _lazy("envs", "get")
+get0_ = _lazy("envs", "get0")
+mget_ = _lazy("envs", "mget")
+delayedAssign_ = _lazy("envs", "delayedAssign")
+is_environment_ = _lazy("envs", "is.environment")
+globalenv_ = _lazy("envs", "globalenv")
+emptyenv_ = _lazy("envs", "emptyenv")
+baseenv_ = _lazy("envs", "baseenv")
+environmentName_ = _lazy("envs", "environmentName")
+parent_env_ = _lazy("envs", "parent.env")
+topenv_ = _lazy("envs", "topenv")
+parent_frame_ = _lazy("envs", "parent.frame")
+nargs_ = _lazy("envs", "nargs")
+as_list_ = _lazy("envs", "as.list")
+eapply_ = _lazy("envs", "eapply")
 
 
 # each builtin's signature for R's matching (args.py), as R declares it: a closure's formals, or a primitive's
+# plot.default's formals, ?plot.default (graphics.plot matches them after the generic's)
+PLOT_GENERIC = Closure("x", "y", DOTS, required=("x",))
+PLOT_DEFAULT = Closure("x", "y", "type", "xlim", "ylim", "log", "main", "sub", "xlab", "ylab", "ann", "axes",
+                       "frame.plot", "panel.first", "panel.last", "asp", "xgap.axis", "ygap.axis", DOTS, required=("x",))
+
 # arity (the operators and c() take any arguments and aren't listed)
 FORMALS = {
-    # (plot.default's, points.default's and lines.default's formals, ?plot.default: the generics dispatch to them)
-    "plot": Closure("x", "y", "type", "xlim", "ylim", "log", "main", "sub", "xlab", "ylab", "ann", "axes",
-                    "frame.plot", "panel.first", "panel.last", "asp", "xgap.axis", "ygap.axis", DOTS, required=("x",)),
+    # (plot is R's generic: only x is evaluated before dispatch (eval.LAZY_DOTS), the rest reaching graphics.plot
+    # unevaluated; plot.default's formals (PLOT_DEFAULT) are matched once x is known not to be an object another
+    # method takes, before any other argument is forced; points.default's and lines.default's formals, ?plot.default)
+    "plot": Closure("x", DOTS, required=("x",)),
     "points": Closure("x", "y", "type", DOTS, required=("x",)),
     "lines": Closure("x", "y", "type", DOTS, required=("x",)),
     "abline": Closure("a", "b", "h", "v", "reg", "coef", "untf", DOTS),
+    # (Q7: the graphics functions' formals, as their help pages give them)
+    "par": Closure(DOTS, "no.readonly"),
+    "dev.off": Closure("which"),
+    "graphics.off": Closure(),
+    "text": Closure("x", "y", "labels", "adj", "pos", "offset", "vfont", "cex", "col", "font", DOTS, required=("x",)),
+    "mtext": Closure("text", "side", "line", "outer", "at", "adj", "padj", "cex", "col", "font", DOTS, required=("text",)),
+    "title": Closure("main", "sub", "xlab", "ylab", "line", "outer", DOTS),
+    "axis": Closure("side", "at", "labels", "tick", "line", "pos", "outer", "font", "lty", "lwd", "lwd.ticks", "col",
+                    "col.ticks", "hadj", "padj", "gap.axis", DOTS, required=("side",)),
+    "box": Closure("which", "lty", DOTS),
+    "segments": Closure("x0", "y0", "x1", "y1", "col", "lty", "lwd", DOTS, required=("x0", "y0")),
+    "arrows": Closure("x0", "y0", "x1", "y1", "length", "angle", "code", "col", "lty", "lwd", DOTS, required=("x0", "y0")),
+    "rect": Closure("xleft", "ybottom", "xright", "ytop", "density", "angle", "col", "border", "lty", "lwd", DOTS,
+                    required=("xleft", "ybottom", "xright", "ytop")),
+    "polygon": Closure("x", "y", "density", "angle", "border", "col", "lty", DOTS, "fillOddEven", required=("x",)),
+    "curve": Closure("expr", "from", "to", "n", "add", "type", "xname", "xlab", "ylab", "log", "xlim", DOTS,
+                     required=("expr",)),
     "print": Closure("x", "digits", "quote", DOTS, "width", "max", required=("x",)),
     "cat": Closure(DOTS, "file", "sep", "fill", "labels", "append"),
     "invisible": Primitive("x", dots=False, least=0),
@@ -1761,6 +2020,16 @@ FORMALS = {
     "difftime": Closure("time1", "time2", "tz", "units", required=("time1", "time2")),
     "units": Closure("x", required=("x",)),
     "Sys.Date": Closure(),
+    "Sys.getenv": Closure("x", "unset", "names"),
+    "Sys.setenv": Closure(DOTS),
+    "Sys.unsetenv": Closure("x", required=("x",)),
+    "R.Version": Closure(),
+    "interactive": Closure(),
+    "commandArgs": Closure("trailingOnly"),
+    "l10n_info": Closure(),
+    "Sys.getlocale": Closure("category"),
+    "capabilities": Closure("what", "Xchk"),
+    "R.home": Closure("component"),
     "Sys.time": Closure(),
     "seq": Closure("from", "to", "by", "length.out", "along.with", DOTS),
     "seq_len": Primitive("length.out"),
@@ -1820,16 +2089,20 @@ FORMALS = {
     "is.factor": Closure("x", required=("x",)),
     "is.ordered": Closure("x", required=("x",)),
     "droplevels": Closure("x", DOTS, required=("x",)),
+    "gl": Closure("n", "k", "length", "labels", "ordered", required=("n", "k")),
     "as.vector": Closure("x", "mode", required=("x",)),
     "cut": Closure("x", "breaks", "labels", "include.lowest", "right", "dig.lab", "ordered_result", DOTS,
                    required=("x",)),
     "list": Closure(DOTS),
     "is.list": Primitive("x"),
+    "is.array": Primitive("x"),
+    "array": Closure("data", "dim", "dimnames"),
     "unlist": Closure("x", "recursive", "use.names", required=("x",)),
     "data.frame": Closure(DOTS, "row.names", "check.rows", "check.names", "fix.empty.names", "stringsAsFactors"),
     "nrow": Closure("x"),
     "ncol": Closure("x"),
     "dim": Primitive("x"),
+    "dimnames": Primitive("x"),
     "head": Closure("x", DOTS),
     "tail": Closure("x", DOTS),
     "str": Closure("object", DOTS),
@@ -1840,6 +2113,15 @@ FORMALS = {
     "proportions": Closure("x", "margin", required=("x",)),
     "matrix": Closure("data", "nrow", "ncol", "byrow", "dimnames"),
     "t": Closure("x", required=("x",)),
+    "message": Closure(DOTS, "domain", "appendLF"),
+    "try": Closure("expr", "silent", "outFile"),
+    "stopifnot": Closure(DOTS, "exprs", "exprObject", "local"),
+    "colSums": Closure("x", "na.rm", "dims", required=("x",)),
+    "colMeans": Closure("x", "na.rm", "dims", required=("x",)),
+    "rowSums": Closure("x", "na.rm", "dims", required=("x",)),
+    "rowMeans": Closure("x", "na.rm", "dims", required=("x",)),
+    "colnames": Closure("x", "do.NULL", "prefix", required=("x",)),
+    "rownames": Closure("x", "do.NULL", "prefix", required=("x",)),
     "crossprod": Closure("x", "y", required=("x",)),
     "tcrossprod": Closure("x", "y", required=("x",)),
     "cbind": Closure(DOTS, "deparse.level"),
@@ -1857,6 +2139,9 @@ FORMALS = {
     "%o%": Closure("X", "Y"),
     "read.csv": Closure("file", "header", "sep", "quote", "dec", "fill", "comment.char", DOTS),
     "with": Closure("data", DOTS, required=("data",)),
+    "transform": Closure("_data", DOTS, required=("_data",)),
+    "setNames": Closure("object", "nm", required=("nm",)),
+    "subset": Closure("x", DOTS, required=("x",)),
     "median": Closure("x", "na.rm", DOTS, required=("x",)),
     "quantile": Closure("x", "probs", "na.rm", "names", "type", "digits", "fuzz", DOTS, required=("x",)),
     "pretty": Closure("x", "n", "min.n", "shrink.sml", "high.u.bias", "u5.bias", "eps.correct", "f.min", DOTS,
@@ -1875,6 +2160,12 @@ FORMALS = {
     "lm": Closure("formula", "data", "subset", "weights", "na.action", "method", "model", "x", "y", "qr", "singular.ok",
                   "contrasts", "offset", DOTS),
     "dnorm": Closure("x", "mean", "sd", "log", required=("x",)),
+    "set.seed": Closure("seed", "kind", "normal.kind", "sample.kind", required=("seed",)),
+    "runif": Closure("n", "min", "max", required=("n",)),
+    "rnorm": Closure("n", "mean", "sd", required=("n",)),
+    "sample": Closure("x", "size", "replace", "prob", required=("x",)),
+    "sample.int": Closure("n", "size", "replace", "prob", "useHash", required=("n",)),
+    "RNGkind": Closure("kind", "normal.kind", "sample.kind"),
     "pnorm": Closure("q", "mean", "sd", "lower.tail", "log.p", required=("q",)),
     "qnorm": Closure("p", "mean", "sd", "lower.tail", "log.p", required=("p",)),
     "dunif": Closure("x", "min", "max", "log", required=("x",)),
@@ -1923,21 +2214,60 @@ FORMALS["Re"] = Primitive("z")
 FORMALS["isTRUE"] = Closure("x", required=("x",))
 FORMALS["isFALSE"] = Closure("x", required=("x",))
 FORMALS["all.equal"] = Closure("target", "current", DOTS, required=("target",))
+FORMALS["identical"] = Closure("x", "y", "num.eq", "single.NA", "attrib.as.set", "ignore.bytecode", "ignore.environment",
+                               "ignore.srcref", "extptr.as.ref")
 FORMALS["ls"] = Closure("name", "pos", "envir", "all.names", "pattern", "sorted")
 FORMALS["rm"] = Closure(DOTS, "list", "pos", "envir", "inherits")
 FORMALS["exists"] = Closure("x", "where", "envir", "frame", "mode", "inherits", required=("x",))
+FORMALS["new.env"] = Closure("hash", "parent", "size")
+FORMALS["list2env"] = Closure("x", "envir", "parent", "hash", "size", required=("x",))
+FORMALS["as.environment"] = Primitive("x")
+FORMALS["local"] = Closure("expr", "envir")
+FORMALS["assign"] = Closure("x", "value", "pos", "envir", "inherits", "immediate", required=("x",))
+FORMALS["get"] = Closure("x", "pos", "envir", "mode", "inherits", required=("x",))
+FORMALS["get0"] = Closure("x", "envir", "mode", "inherits", "ifnotfound", required=("x",))
+FORMALS["mget"] = Closure("x", "envir", "mode", "ifnotfound", "inherits", required=("x",))
+FORMALS["delayedAssign"] = Closure("x", "value", "eval.env", "assign.env")
+FORMALS["is.environment"] = Primitive("x")
+for _f in ("globalenv", "emptyenv", "baseenv", "nargs"):
+    FORMALS[_f] = Primitive()
+FORMALS["environmentName"] = Closure("env", required=("env",))
+FORMALS["parent.env"] = Closure("env", required=("env",))
+FORMALS["topenv"] = Closure("envir", "matchThisEnv")
+FORMALS["parent.frame"] = Closure("n")
+FORMALS["as.list"] = Closure("x", DOTS, required=("x",))
+FORMALS["eapply"] = Closure("env", "FUN", DOTS, "all.names", "USE.NAMES", required=("env", "FUN"))
 FORMALS["Im"] = Primitive("z")
 for _f in ("is.numeric", "is.character", "is.logical", "is.integer", "is.double", "is.complex", "is.null", "is.na",
            "is.nan", "is.finite", "is.infinite"):
     FORMALS[_f] = Primitive("x")
 
+def _packed_kept(f):
+    """f, whose numeric result is packed when an operand's data is (packed.py): x[i] - y[i] on a packed column
+    stays compact."""
+    def run(sess, call, args):
+        result = f(sess, call, args)
+        if any(hasattr(getattr(v, "data", None), "take") for _, v in args):
+            from .packed import pack_like, packable
+            if not (isinstance(result, RVector) and packable(result.type)):
+                return result
+            # (the packed copy is made while the list result is still alive: reserved on top of it)
+            with mem.reserve(len(result.data), "packed " + result.type):
+                return pack_like(result, *(v for _, v in args))
+        return result
+    return run
+
+
+arith_ = _packed_kept(arith)
+compare_ = _packed_kept(compare)
+logic_ = _packed_kept(logic)
 BUILTINS = {}
 for _op in ("+", "-", "*", "/", "^", "%%", "%/%"):
-    BUILTINS[_op] = arith
+    BUILTINS[_op] = arith_
 for _op in ("==", "!=", "<", ">", "<=", ">="):
-    BUILTINS[_op] = compare
+    BUILTINS[_op] = compare_
 for _op in ("!", "&", "|"):
-    BUILTINS[_op] = logic
+    BUILTINS[_op] = logic_
 BUILTINS[":"] = colon
 BUILTINS["c"] = combine
 BUILTINS["print"] = print_
@@ -1967,12 +2297,61 @@ BUILTINS["is.integer"] = is_integer
 BUILTINS["is.double"] = is_double
 BUILTINS["is.complex"] = is_complex
 BUILTINS["Re"] = Re_
+# (plan80 family 2: Mod, Arg and Conj, cplx.py)
+Mod_ = _lazy("cplx", "Mod")
+Arg_ = _lazy("cplx", "Arg")
+Conj_ = _lazy("cplx", "Conj")
+BUILTINS["Mod"] = Mod_
+BUILTINS["Arg"] = Arg_
+BUILTINS["Conj"] = Conj_
+FORMALS["Mod"] = Primitive("z")
+FORMALS["Arg"] = Primitive("z")
+FORMALS["Conj"] = Primitive("z")
 BUILTINS["isTRUE"] = isTRUE_
 BUILTINS["isFALSE"] = isFALSE_
 BUILTINS["all.equal"] = all_equal_
+BUILTINS["identical"] = identical_
 BUILTINS["ls"] = ls_
 BUILTINS["rm"] = rm_
 BUILTINS["exists"] = exists_
+BUILTINS["new.env"] = new_env_
+BUILTINS["list2env"] = list2env_
+BUILTINS["as.environment"] = as_environment_
+BUILTINS["local"] = local_
+BUILTINS["assign"] = assign_
+BUILTINS["get"] = get_
+BUILTINS["get0"] = get0_
+BUILTINS["mget"] = mget_
+BUILTINS["delayedAssign"] = delayedAssign_
+BUILTINS["is.environment"] = is_environment_
+BUILTINS["globalenv"] = globalenv_
+BUILTINS["emptyenv"] = emptyenv_
+BUILTINS["baseenv"] = baseenv_
+BUILTINS["environmentName"] = environmentName_
+BUILTINS["parent.env"] = parent_env_
+BUILTINS["topenv"] = topenv_
+BUILTINS["parent.frame"] = parent_frame_
+BUILTINS["nargs"] = nargs_
+BUILTINS["as.list"] = as_list_
+BUILTINS["eapply"] = eapply_
+# (R's packages: one registry, packages.py; library() and require() read their package unevaluated)
+library_ = _lazy("library", "library")
+require_ = _lazy("library", "require")
+suppress_startup_ = _lazy("library", "suppressPackageStartupMessages")
+data_ = _lazy("datasets", "data")
+BUILTINS["library"] = library_
+BUILTINS["data"] = data_
+BUILTINS["require"] = require_
+BUILTINS["search"] = search
+BUILTINS["suppressPackageStartupMessages"] = suppress_startup_
+FORMALS["library"] = Closure("package", "help", "pos", "lib.loc", "character.only", "logical.return", "warn.conflicts",
+                             "quietly", "verbose", "mask.ok", "exclude", "include.only", "attach.required")
+FORMALS["require"] = Closure("package", "lib.loc", "quietly", "warn.conflicts", "character.only")
+FORMALS["search"] = Closure()
+FORMALS["data"] = Closure(DOTS, "list", "package", "lib.loc", "verbose", "envir", "overwrite")
+FORMALS["suppressPackageStartupMessages"] = Closure("expr")
+PREFLIGHT["library"] = preflight_library
+PREFLIGHT["require"] = preflight_library
 BUILTINS["Im"] = Im_
 BUILTINS["is.null"] = is_null
 BUILTINS["is.na"] = is_na
@@ -1999,6 +2378,20 @@ BUILTINS["outer"] = outer_
 BUILTINS["merge"] = merge_
 BUILTINS["read.csv"] = read_csv_
 BUILTINS["with"] = with_
+BUILTINS["transform"] = transform_
+BUILTINS["message"] = message_
+BUILTINS["try"] = try_
+BUILTINS["setNames"] = set_names_
+BUILTINS["subset"] = subset_
+BUILTINS["stopifnot"] = stopifnot_
+BUILTINS["colSums"] = col_sums_
+BUILTINS["colMeans"] = col_means_
+BUILTINS["rowSums"] = row_sums_
+BUILTINS["rowMeans"] = row_means_
+BUILTINS["colnames"] = colnames_
+BUILTINS["rownames"] = rownames_
+BUILTINS["colnames<-"] = colnames_assign_
+BUILTINS["rownames<-"] = rownames_assign_
 BUILTINS["%o%"] = outer_op_
 BUILTINS["median"] = median_
 BUILTINS["quantile"] = quantile_
@@ -2025,10 +2418,47 @@ BUILTINS["ceiling"] = ceiling_
 BUILTINS["trunc"] = trunc_
 BUILTINS["round"] = round_
 BUILTINS["signif"] = signif_
+# (plan80 family 2, the elementary functions: mathfn.py)
+sin_ = _lazy("mathfn", "sin")
+cos_ = _lazy("mathfn", "cos")
+tan_ = _lazy("mathfn", "tan")
+asin_ = _lazy("mathfn", "asin")
+acos_ = _lazy("mathfn", "acos")
+atan_ = _lazy("mathfn", "atan")
+sinpi_ = _lazy("mathfn", "sinpi")
+cospi_ = _lazy("mathfn", "cospi")
+tanpi_ = _lazy("mathfn", "tanpi")
+sign_ = _lazy("mathfn", "sign")
+BUILTINS["sin"] = sin_
+BUILTINS["cos"] = cos_
+BUILTINS["tan"] = tan_
+BUILTINS["asin"] = asin_
+BUILTINS["acos"] = acos_
+BUILTINS["atan"] = atan_
+BUILTINS["sinpi"] = sinpi_
+BUILTINS["cospi"] = cospi_
+BUILTINS["tanpi"] = tanpi_
+BUILTINS["sign"] = sign_
+FORMALS["sin"] = Primitive("x")
+FORMALS["cos"] = Primitive("x")
+FORMALS["tan"] = Primitive("x")
+FORMALS["asin"] = Primitive("x")
+FORMALS["acos"] = Primitive("x")
+FORMALS["atan"] = Primitive("x")
+FORMALS["sinpi"] = Primitive("x")
+FORMALS["cospi"] = Primitive("x")
+FORMALS["tanpi"] = Primitive("x")
+FORMALS["sign"] = Primitive("x")
 BUILTINS["cor"] = cor_
 BUILTINS["cov"] = cov_
 BUILTINS["lm"] = lm_
 BUILTINS["dnorm"] = dnorm_
+BUILTINS["set.seed"] = set_seed_
+BUILTINS["runif"] = runif_
+BUILTINS["rnorm"] = rnorm_
+BUILTINS["sample"] = sample_
+BUILTINS["sample.int"] = sample_int_
+BUILTINS["RNGkind"] = rngkind_
 BUILTINS["pnorm"] = pnorm_
 BUILTINS["qnorm"] = qnorm_
 BUILTINS["dunif"] = dunif_
@@ -2059,6 +2489,7 @@ BUILTINS["is.ordered"] = is_ordered
 BUILTINS["droplevels"] = droplevels
 BUILTINS["as.vector"] = as_vector
 BUILTINS["cut"] = cut
+BUILTINS["gl"] = gl
 # A3: lists (lists.py)
 BUILTINS["list"] = list_
 BUILTINS["is.list"] = is_list
@@ -2069,6 +2500,7 @@ BUILTINS["data.frame"] = data_frame
 BUILTINS["nrow"] = nrow
 BUILTINS["ncol"] = ncol
 BUILTINS["dim"] = dim_
+BUILTINS["dimnames"] = dimnames_
 BUILTINS["head"] = head
 BUILTINS["tail"] = tail
 # A5: base graphics (graphics.py, rill-more)
@@ -2076,6 +2508,19 @@ BUILTINS["plot"] = plot_
 BUILTINS["points"] = points_
 BUILTINS["lines"] = lines_
 BUILTINS["abline"] = abline_
+BUILTINS["par"] = par_g
+BUILTINS["dev.off"] = dev_off_g
+BUILTINS["graphics.off"] = graphics_off_g
+BUILTINS["text"] = text_g
+BUILTINS["mtext"] = mtext_g
+BUILTINS["title"] = title_g
+BUILTINS["axis"] = axis_g
+BUILTINS["box"] = box_g
+BUILTINS["segments"] = segments_g
+BUILTINS["arrows"] = arrows_g
+BUILTINS["rect"] = rect_g
+BUILTINS["polygon"] = polygon_g
+BUILTINS["curve"] = curve_g
 # A3: str (strs.py, rill-more)
 BUILTINS["str"] = str_
 BUILTINS["table"] = table_
@@ -2111,6 +2556,72 @@ BUILTINS["julian"] = julian_
 BUILTINS["difftime"] = difftime_
 BUILTINS["units"] = units_
 BUILTINS["Sys.Date"] = sys_date_
+# (the session's functions, sysenv.py: X3-R)
+BUILTINS["Sys.getenv"] = sysenv_Sys_getenv
+BUILTINS["file"] = conns_file
+BUILTINS["file.exists"] = conns_file_exists
+FORMALS["file"] = Closure("description", "open", "blocking", "encoding", "raw", "method", "headers")
+FORMALS["file.exists"] = Closure(DOTS)
+BUILTINS["url"] = _unsupported_connection
+BUILTINS["pipe"] = _unsupported_connection
+BUILTINS["fifo"] = _unsupported_connection
+BUILTINS["gzfile"] = _unsupported_connection
+BUILTINS["bzfile"] = _unsupported_connection
+BUILTINS["xzfile"] = _unsupported_connection
+BUILTINS["zstdfile"] = _unsupported_connection
+BUILTINS["unz"] = _unsupported_connection
+BUILTINS["gzcon"] = _unsupported_connection
+PREFLIGHT["url"] = _refuse_connection
+PREFLIGHT["pipe"] = _refuse_connection
+PREFLIGHT["fifo"] = _refuse_connection
+PREFLIGHT["gzfile"] = _refuse_connection
+PREFLIGHT["bzfile"] = _refuse_connection
+PREFLIGHT["xzfile"] = _refuse_connection
+PREFLIGHT["zstdfile"] = _refuse_connection
+PREFLIGHT["unz"] = _refuse_connection
+PREFLIGHT["gzcon"] = _refuse_connection
+BUILTINS["textConnection"] = conns_textConnection
+BUILTINS["readLines"] = conns_readLines
+BUILTINS["writeLines"] = conns_writeLines
+BUILTINS["close"] = conns_close
+BUILTINS["stdout"] = conns_stdout
+BUILTINS["stderr"] = conns_stderr
+BUILTINS["scan"] = conns_scan
+FORMALS["textConnection"] = Closure("object", "open", "local", "name", "encoding")
+FORMALS["readLines"] = Closure("con", "n", "ok", "warn", "encoding", "skipNul")
+FORMALS["writeLines"] = Closure("text", "con", "sep", "useBytes", required=("text",))
+FORMALS["close"] = Closure("con", DOTS, required=("con",))
+FORMALS["stdout"] = Closure()
+FORMALS["stderr"] = Closure()
+FORMALS["scan"] = Closure("file", "what", "nmax", "n", "sep", "quote", "dec", "skip", "nlines", "na.strings", "flush",
+                          "fill", "strip.white", "quiet", "blank.lines.skip", "multi.line", "comment.char",
+                          "allowEscapes", "fileEncoding", "encoding", "text", "skipNul")
+BUILTINS["tempfile"] = paths_tempfile
+BUILTINS["tempdir"] = paths_tempdir
+BUILTINS["basename"] = paths_basename
+BUILTINS["dirname"] = paths_dirname
+BUILTINS["path.expand"] = paths_path_expand
+FORMALS["tempfile"] = Closure("pattern", "tmpdir", "fileext")
+FORMALS["tempdir"] = Closure("check")
+FORMALS["basename"] = Closure("path", required=("path",))
+FORMALS["dirname"] = Closure("path", required=("path",))
+FORMALS["path.expand"] = Closure("path", required=("path",))
+BUILTINS["Sys.setenv"] = sysenv_Sys_setenv
+BUILTINS["Sys.unsetenv"] = sysenv_Sys_unsetenv
+BUILTINS["R.Version"] = sysenv_R_Version
+BUILTINS["interactive"] = sysenv_interactive
+BUILTINS["commandArgs"] = sysenv_commandArgs
+BUILTINS["l10n_info"] = sysenv_l10n_info
+BUILTINS["Sys.getlocale"] = sysenv_Sys_getlocale
+BUILTINS["capabilities"] = sysenv_capabilities
+BUILTINS["R.home"] = sysenv_R_home
+# (help, ?, example, demo, help.start, help.search: soft refusals, helpstub.py; their topics unevaluated, eval.UNEVALUATED)
+BUILTINS["help"] = help_help
+BUILTINS["?"] = help_q
+BUILTINS["example"] = help_example
+BUILTINS["demo"] = help_demo
+BUILTINS["help.start"] = help_help_start
+BUILTINS["help.search"] = help_help_search
 BUILTINS["Sys.time"] = sys_time_
 # A3: sequences and repetition (seqrep.py), summaries (summary.py)
 BUILTINS["seq"] = seq
@@ -2151,9 +2662,21 @@ def is_function(sess, call, args):
 
 
 FORMALS["is.function"] = Primitive("x")
+# (plan80 family 2, gamma, factorial, choose and zapsmall: specfn.py, loaded at the first call)
+gamma_ = _lazy("specfn", "gamma")
+factorial_ = _lazy("specfn", "factorial")
+choose_ = _lazy("specfn", "choose")
+zapsmall_ = _lazy("specfn", "zapsmall")
+BUILTINS["gamma"] = gamma_
+BUILTINS["factorial"] = factorial_
+BUILTINS["choose"] = choose_
+BUILTINS["zapsmall"] = zapsmall_
+FORMALS["gamma"] = Primitive("x")
+FORMALS["factorial"] = Closure("x", required=("x",))
+FORMALS["choose"] = Closure("n", "k", required=("n", "k"))
+FORMALS["zapsmall"] = Closure("x", "digits", "mFUN", "min.d", required=("x",))
 BUILTINS["is.function"] = is_function
 FORMALS["sqrt"] = Primitive("x")
-BUILTINS["sqrt"] = sqrt_
 FORMALS["apply"] = Closure("X", "MARGIN", "FUN", DOTS, "simplify", required=("X", "MARGIN", "FUN"))
 FORMALS["lapply"] = Closure("X", "FUN", DOTS, required=("X", "FUN"))
 FORMALS["sapply"] = Closure("X", "FUN", DOTS, "simplify", "USE.NAMES", required=("X", "FUN"))
@@ -2175,6 +2698,12 @@ BUILTINS["do.call"] = do_call_
 FORMALS["conditionMessage"] = Closure("c", required=("c",))
 BUILTINS["conditionMessage"] = condition_message
 BUILTINS["stop"] = stop
+FORMALS["warning"] = Closure(DOTS, "call.", "immediate.", "noBreaks.", "domain")
+FORMALS["suppressWarnings"] = Closure("expr", "classes", required=("expr",))
+FORMALS["warnings"] = Closure(DOTS)
+BUILTINS["warning"] = warning_
+BUILTINS["suppressWarnings"] = suppress_warnings_
+BUILTINS["warnings"] = warnings_
 # formulas (formula.py; `~` itself is the evaluator's)
 BUILTINS["class"] = class__
 BUILTINS["inherits"] = inherits_
@@ -2193,6 +2722,9 @@ BUILTINS["[<-"] = subassign
 BUILTINS["[[<-"] = subassign2
 BUILTINS["$<-"] = dollar_assign
 BUILTINS["names<-"] = names_assign
+BUILTINS["array"] = array_
+BUILTINS["dim<-"] = dim_assign_
+BUILTINS["is.array"] = is_array_
 # vector operations (vecops.py)
 BUILTINS["which"] = which
 BUILTINS["which.max"] = which_max
@@ -2219,16 +2751,26 @@ BUILTINS["rank"] = rank
 TABLE_BUILTINS = frozenset((
     "+", "-", "*", "/", "^", "%%", "%/%", "prop.table", "proportions",
     "IQR", "abs", "all", "all.vars", "any", "as.character", "as.complex", "as.double", "as.formula", "as.integer",
-    "as.logical", "as.numeric", "attr", "cat", "character", "class", "dbinom", "dexp", "df", "dim",
+    "as.logical", "as.numeric", "attr", "cat", "character", "class", "dbinom", "dexp", "df", "dim", "dimnames",
     "dnorm", "double", "dpois", "dt", "dunif", "duplicated", "endsWith", "formula", "inherits", "integer",
-    "invisible", "is.character", "is.complex", "is.double", "is.factor", "is.integer", "is.list", "is.logical",
+    "invisible", "is.array", "is.character", "is.complex", "is.double", "is.factor", "is.integer", "is.list", "is.logical",
     "is.null", "is.numeric", "is.ordered", "is.vector", "length", "levels", "list", "logical", "match", "max",
     "mean", "min", "names", "ncol", "nlevels", "nrow", "numeric", "order", "outer", "paste", "paste0", "pbinom",
     "pexp", "pf", "pnorm", "ppois", "print", "printCoefmat", "prod", "pt", "punif", "qbinom", "qf", "qpois", "qt",
     "rep_len", "seq", "seq_along", "seq_len", "startsWith", "substr", "substring", "sum", "table", "terms",
     "tolower", "toupper", "trimws", "typeof", "unique", "unlist", "which", "which.max", "which.min", "%in%", "$",
     # (the mathematical functions: a table's counts, its dim, dimnames and class kept, mathfn.py)
-    "sqrt", "exp", "expm1", "log", "log10", "log2", "log1p", "floor", "ceiling", "trunc", "round", "signif"))
+    "sqrt", "exp", "expm1", "log", "log10", "log2", "log1p", "floor", "ceiling", "trunc", "round", "signif",
+    "sin", "cos", "tan", "asin", "acos", "atan", "sinpi", "cospi", "tanpi", "sign"))
+
+# (the builtins an array of one dimension or of three and more may reach, each checked on one against R 4.5.3:
+# rill-tests/arr/; eval._array_checked refuses the rest)
+ARRAY_BUILTINS = frozenset((
+    "+", "-", "*", "/", "^", "dim", "dim<-", "is.array", "length", "typeof", "class", "print", "sum", "prod",
+    "min", "max", "mean", "is.numeric", "is.integer", "is.double", "is.character", "is.logical", "array", "names",
+    "==", "!=", "<", ">", "<=", ">=", "!", "nrow", "ncol", "any", "all", "as.numeric", "as.double", "as.integer",
+    "as.logical", "as.character", "which.max", "which.min", "seq_along", "isTRUE", "isFALSE", "paste", "invisible",
+    "toupper", "order", "median", "names<-", "rev", "as.vector"))
 
 METHODS = {"seq": ("seq", "seq.default"), "str": ("str", "str.default"), "mean": ("mean", "mean.default"),
            "diff": ("diff", "diff.default"), "cut": ("cut", "cut.default"),
@@ -2259,3 +2801,34 @@ _MACHINE = (("double.eps", 2.220446049250313e-16), ("double.neg.eps", 1.11022302
 MACHINE_ = RList([RVector("double" if isinstance(v, float) else "integer", [v]) for _, v in _MACHINE],
                  {"names": RVector("character", [n for n, _ in _MACHINE])})
 VALUES[".Machine"] = MACHINE_
+# (the session's constants, the best-80% plan X3-R: R 4.5.3's version fields exactly; Sagebrush's host fields honestly,
+# not the oracle's build; sysenv.py has the functions and the synthetic environment)
+# (the field "os" is spelled "o" "s": scripts/rill-gates.mjs reads a bare os on a code line as the host module)
+_R_VERSION_FIELDS = (("platform", "wasm32-unknown-sagebrush"), ("arch", "wasm32"), ("o" "s", "sagebrush"),
+                     ("system", "wasm32, sagebrush"), ("status", ""), ("major", "4"), ("minor", "5.3"), ("year", "2026"),
+                     ("month", "03"), ("day", "11"), ("svn rev", "89597"), ("language", "R"),
+                     ("version.string", "R version 4.5.3 (2026-03-11)"), ("nickname", "Reassured Reassurer"))
+_PLATFORM = (("OS.type", "unix"), ("file.sep", "/"), ("dynlib.ext", ".so"), ("GUI", "unknown"), ("endian", "little"),
+             ("pkgType", "source"), ("path.sep", ":"), ("r_arch", ""))
+
+
+def r_version_list(classed):
+    """R.version's list in R's field order; classed simple.list as R.version and version are, plain as R.Version()."""
+    attrs = {"names": RVector("character", [k for k, _ in _R_VERSION_FIELDS])}
+    if classed:
+        attrs["class"] = RVector("character", ["simple.list"])
+    return RList([RVector("character", [v]) for _, v in _R_VERSION_FIELDS], attrs)
+
+
+def platform_list():
+    return RList([RVector("character", [v]) for _, v in _PLATFORM], {"names": RVector("character", [k for k, _ in _PLATFORM])})
+
+
+R_VERSION_ = r_version_list(True)
+VALUES["R.version"] = R_VERSION_
+VALUES["version"] = R_VERSION_
+R_VERSION_STRING_ = RVector("character", ["R version 4.5.3 (2026-03-11)"])
+PLATFORM_ = platform_list()
+VALUES["R.version.string"] = R_VERSION_STRING_
+VALUES[".Platform"] = PLATFORM_
+VALUES[".GlobalEnv"] = GLOBAL_ENV

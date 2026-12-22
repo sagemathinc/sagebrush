@@ -1,0 +1,22 @@
+[
+ {
+  "file": "web/cloud/deploy/test-deploy.mjs",
+  "from": "  const root = fileURLToPath(new URL(\"../..\", import.meta.url));",
+  "to": "  const root = fileURLToPath(new URL(\"../../..\", import.meta.url));"
+ },
+ {
+  "file": "web/cloud/deploy/test-deploy.mjs",
+  "from": "  const root = fileURLToPath(new URL(\"../..\", import.meta.url));",
+  "to": "  const root = fileURLToPath(new URL(\"../../..\", import.meta.url));"
+ },
+ {
+  "file": "web/cloud/deploy/test-deploy.mjs",
+  "from": "  const root = fileURLToPath(new URL(\"../..\", import.meta.url));",
+  "to": "  const root = fileURLToPath(new URL(\"../../..\", import.meta.url));"
+ },
+ {
+  "file": "web/cloud/deploy/test-deploy.mjs",
+  "from": "  const root = fileURLToPath(new URL(\"../..\", import.meta.url));",
+  "to": "  const root = fileURLToPath(new URL(\"../../..\", import.meta.url));"
+ }
+]

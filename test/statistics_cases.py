@@ -1,6 +1,5 @@
 # The statistics module (CPython 3.14's Lib/statistics.py) on Sagebrush, compared with what CPython 3.14 prints
-# for the same program: every public function, with ints, floats, Fractions and bools, and the errors.  (Decimal
-# inputs aren't here: Sagebrush has no decimal module yet.)
+# for the same program: every public function, with ints, floats, Fractions and bools, and the errors.
 import math
 import random
 import statistics as S

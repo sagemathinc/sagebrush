@@ -1,0 +1,127 @@
+{
+ "engine/web/src/bin_ops/tests.rs :: echelon_refusals_have_their_codes_and_offsets_beside_the_json_ops :: for p in [0u64, 1, 4, 1 << 63, u64::MAX] { #0": {
+  "class": "none",
+  "owner": "engine binary transport (sagebrush-wire)",
+  "reason": "test code: the binary transport's parser, op and allocation tests; refuses nothing itself"
+ },
+ "engine/web/src/bin_ops/tests.rs :: irreducibility_agrees_with_trial_division :: for &(p, maxdeg) in &[(2u64, 10usize), (3, 6)] { #0": {
+  "class": "none",
+  "owner": "engine binary transport (sagebrush-wire)",
+  "reason": "test code: the binary powmod's and irreducibility test's agreement, refusals, reservation and allocation tests; refuses nothing itself"
+ },
+ "engine/web/src/bin_ops/tests.rs :: irreducibility_agrees_with_trial_division :: for n in 1..=maxdeg { #0": {
+  "class": "none",
+  "owner": "engine binary transport (sagebrush-wire)",
+  "reason": "test code: the binary powmod's and irreducibility test's agreement, refusals, reservation and allocation tests; refuses nothing itself"
+ },
+ "engine/web/src/bin_ops/tests.rs :: powmod_agrees_with_the_reference :: for e in [vec![0u64], vec![1], vec![2], vec![p], vec![u64::MAX], vec![123, 4567]] { #0": {
+  "class": "none",
+  "owner": "engine binary transport (sagebrush-wire)",
+  "reason": "test code: the binary powmod's and irreducibility test's agreement, refusals, reservation and allocation tests; refuses nothing itself"
+ },
+ "engine/web/src/bin_ops/tests.rs :: powmod_and_irreducibility_refusals :: assert_eq!(code(call_bin(&powmod_req(5, &[1], &vec![1; POWMOD_MAX_EXP + 1], &[1, 1]))), Code::Count as u16); #0": {
+  "class": "none",
+  "owner": "engine binary transport (sagebrush-wire)",
+  "reason": "test code: the binary powmod's and irreducibility test's agreement, refusals, reservation and allocation tests; refuses nothing itself"
+ },
+ "engine/web/src/bin_ops/tests.rs :: powmod_and_irreducibility_refusals :: assert_eq!(code(call_bin(&req(\"nmod_poly_is_irreducible\", 5, &[&vec![1; IRRED_MAX_LEN + 1]]))), Code::Count as u16); #0": {
+  "class": "none",
+  "owner": "engine binary transport (sagebrush-wire)",
+  "reason": "test code: the binary powmod's and irreducibility test's agreement, refusals, reservation and allocation tests; refuses nothing itself"
+ },
+ "engine/web/src/bin_ops/tests.rs :: powmod_and_irreducibility_reservations_are_their_sums :: assert_eq!(irreducible_reservation(usize::MAX), None); #0": {
+  "class": "none",
+  "owner": "engine binary transport (sagebrush-wire)",
+  "reason": "test code: the binary powmod's and irreducibility test's agreement, refusals, reservation and allocation tests; refuses nothing itself"
+ },
+ "engine/web/src/bin_ops/tests.rs :: powmod_and_irreducibility_reservations_are_their_sums :: assert_eq!(powmod_reservation(usize::MAX, 1, 1), None); #0": {
+  "class": "none",
+  "owner": "engine binary transport (sagebrush-wire)",
+  "reason": "test code: the binary powmod's and irreducibility test's agreement, refusals, reservation and allocation tests; refuses nothing itself"
+ },
+ "engine/web/src/bin_ops/tests.rs :: powmod_and_irreducibility_reservations_are_their_sums :: for &(la, le, lf) in &[(1usize, 1usize, 1usize), (10, 2, 7), (POWMOD_MAX_LEN, POWMOD_MAX_EXP, POWMOD_MAX_LEN)] { #0": {
+  "class": "none",
+  "owner": "engine binary transport (sagebrush-wire)",
+  "reason": "test code: the binary powmod's and irreducibility test's agreement, refusals, reservation and allocation tests; refuses nothing itself"
+ },
+ "engine/web/src/bin_ops/tests.rs :: powmod_and_irreducibility_reservations_are_their_sums :: for &lf in &[1usize, 9, IRRED_MAX_LEN] { #0": {
+  "class": "none",
+  "owner": "engine binary transport (sagebrush-wire)",
+  "reason": "test code: the binary powmod's and irreducibility test's agreement, refusals, reservation and allocation tests; refuses nothing itself"
+ },
+ "engine/web/src/bin_ops/tests.rs :: product_refusals_have_their_codes_and_offsets :: for p in [0u64, 1, 4, 1 << 63, u64::MAX] { #0": {
+  "class": "none",
+  "owner": "engine binary transport (sagebrush-wire)",
+  "reason": "test code: the binary product's agreement, refusals, frame cap, reservation, allocation and ledger tests; refuses nothing itself"
+ },
+ "engine/web/src/bin_ops/tests.rs :: refusals_have_their_codes_and_offsets :: assert!(n > request_cap(2, MUL_MAX_LEN).unwrap()); #0": {
+  "class": "none",
+  "owner": "engine binary transport (sagebrush-wire)",
+  "reason": "test code: the binary transport's parser, op and allocation tests; refuses nothing itself"
+ },
+ "engine/web/src/bin_ops/tests.rs :: refusals_have_their_codes_and_offsets :: check(args, Code::Cap, 0); #0": {
+  "class": "none",
+  "owner": "engine binary transport (sagebrush-wire)",
+  "reason": "test code: the binary transport's parser, op and allocation tests; refuses nothing itself"
+ },
+ "engine/web/src/bin_ops/tests.rs :: refusals_have_their_codes_and_offsets :: for p in [0u64, 1, 4, 1 << 63, u64::MAX] { #0": {
+  "class": "none",
+  "owner": "engine binary transport (sagebrush-wire)",
+  "reason": "test code: the binary transport's parser, op and allocation tests; refuses nothing itself"
+ },
+ "engine/web/src/bin_ops/tests.rs :: refusals_have_their_codes_and_offsets :: let args = vec![u641(&[7]), u641(&vec![1u64; MUL_MAX_LEN]), u641(&vec![1u64; MUL_MAX_LEN + 3])]; #0": {
+  "class": "none",
+  "owner": "engine binary transport (sagebrush-wire)",
+  "reason": "test code: the binary transport's parser, op and allocation tests; refuses nothing itself"
+ },
+ "engine/web/src/bin_ops/tests.rs :: refusals_have_their_codes_and_offsets :: let long = vec![1u64; MUL_MAX_LEN + 1]; #0": {
+  "class": "none",
+  "owner": "engine binary transport (sagebrush-wire)",
+  "reason": "test code: the binary transport's parser, op and allocation tests; refuses nothing itself"
+ },
+ "engine/web/src/bin_ops/tests.rs :: the_echelon_frame_cap_is_exact :: assert!(run_with(&r, r.len()).is_ok(), \"exactly at the cap\"); #0": {
+  "class": "none",
+  "owner": "engine binary transport (sagebrush-wire)",
+  "reason": "test code: the binary transport's parser, op and allocation tests; refuses nothing itself"
+ },
+ "engine/web/src/bin_ops/tests.rs :: the_echelon_frame_cap_is_exact :: assert_eq!((e.code, e.offset), (Code::Cap, 0), \"one byte past the cap\"); #0": {
+  "class": "none",
+  "owner": "engine binary transport (sagebrush-wire)",
+  "reason": "test code: the binary transport's parser, op and allocation tests; refuses nothing itself"
+ },
+ "engine/web/src/bin_ops/tests.rs :: the_echelon_reply_has_its_closed_form_length :: assert_eq!(echelon_request_len(usize::MAX, 2), None); #0": {
+  "class": "none",
+  "owner": "engine binary transport (sagebrush-wire)",
+  "reason": "test code: the binary transport's parser, op and allocation tests; refuses nothing itself"
+ },
+ "engine/web/src/bin_ops/tests.rs :: the_echelon_reservation_is_its_stated_sum :: assert_eq!(echelon_reservation(usize::MAX, 2, true), None); #0": {
+  "class": "none",
+  "owner": "engine binary transport (sagebrush-wire)",
+  "reason": "test code: the binary transport's parser, op and allocation tests; refuses nothing itself"
+ },
+ "engine/web/src/bin_ops/tests.rs :: the_hosts_bound_on_the_fast_routes_extra_words_holds :: let (_, extra) = product_peak(r, k, c, &m, u64::MAX).unwrap(); #0": {
+  "class": "none",
+  "owner": "engine binary transport (sagebrush-wire)",
+  "reason": "test code: the binary product's agreement, refusals, frame cap, reservation, allocation and ledger tests; refuses nothing itself"
+ },
+ "engine/web/src/bin_ops/tests.rs :: the_product_frame_cap_is_exact :: assert!(run_with(&r, r.len()).is_ok(), \"exactly at the cap\"); #0": {
+  "class": "none",
+  "owner": "engine binary transport (sagebrush-wire)",
+  "reason": "test code: the binary product's agreement, refusals, frame cap, reservation, allocation and ledger tests; refuses nothing itself"
+ },
+ "engine/web/src/bin_ops/tests.rs :: the_product_frame_cap_is_exact :: assert_eq!((e.code, e.offset), (Code::Cap, 0), \"one byte past the cap\"); #0": {
+  "class": "none",
+  "owner": "engine binary transport (sagebrush-wire)",
+  "reason": "test code: the binary product's agreement, refusals, frame cap, reservation, allocation and ledger tests; refuses nothing itself"
+ },
+ "engine/web/src/bin_ops/tests.rs :: the_product_reply_has_its_closed_form_length :: assert_eq!(mat_mul_request_len(usize::MAX, 2, 2), None); #0": {
+  "class": "none",
+  "owner": "engine binary transport (sagebrush-wire)",
+  "reason": "test code: the binary product's agreement, refusals, frame cap, reservation, allocation and ledger tests; refuses nothing itself"
+ },
+ "engine/web/src/bin_ops/tests.rs :: the_product_reply_has_its_closed_form_length :: assert_eq!(mat_mul_reservation(usize::MAX, 2, 2, 101), None); #0": {
+  "class": "none",
+  "owner": "engine binary transport (sagebrush-wire)",
+  "reason": "test code: the binary product's agreement, refusals, frame cap, reservation, allocation and ledger tests; refuses nothing itself"
+ }
+}

@@ -75,7 +75,7 @@ def stop(intermediate_result):
 r = minimize(rosen, [-1.2, 1.0], callback=stop)
 show_bfgs("bfgs callback stop", r)
 print("bfgs callback stop status", r.status)
-# (grader's pins on #671: each changes under the mutant it names)
+# (the test review's pins on #671: each changes under the mutant it names)
 r = minimize(lambda x: (x[0] - 3.0) ** 4, 1.0, tol=1e-10)  # B4: tol passed on as gtol
 print("pin B4", r.nit, r.nfev, r.x)
 r = minimize(lambda x: np.cos(x[0]) + 0.1 * x[0] ** 3, 0.5, jac="3-point")  # D1: the 3-point step

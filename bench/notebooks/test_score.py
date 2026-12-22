@@ -4,7 +4,7 @@ through Sagebrush's kernel.
 
     python3 bench/notebooks/test_score.py
 """
-import json, os, shutil, subprocess, sys, tempfile, unittest
+import json, os, re, shutil, subprocess, sys, tempfile, unittest
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import score  # noqa: E402
@@ -291,8 +291,387 @@ class Run(unittest.TestCase):
             shutil.rmtree(d)
 
 
+# (the Chrome start tests' own directories: inside this checkout, never derived from TMPDIR or a profile's path, and
+# removed only after checking that they are)
+OWN_TMP = os.path.join(os.path.dirname(os.path.abspath(__file__)), ".test-tmp")
+
+
+def _own_dir():
+    os.makedirs(OWN_TMP, exist_ok=True)
+    return tempfile.mkdtemp(prefix="sbp-", dir=OWN_TMP)
+
+
+def _remove(d):
+    d = os.path.realpath(d)
+    if os.path.dirname(d) != os.path.realpath(OWN_TMP) or not os.path.basename(d).startswith("sbp-"):
+        raise AssertionError("refusing to remove %r: not one of this test's own directories" % d)
+    for root, dirs, _ in os.walk(d):
+        for x in dirs:
+            os.chmod(os.path.join(root, x), 0o700)
+    shutil.rmtree(d)
+
+
+@unittest.skipUnless(shutil.which("node"), "the browser level's runner needs node")
+class BrowserStartup(unittest.TestCase):
+    """A Chrome that can't start: the record says so, from the runner's own {page: "error"}, not its last stderr line
+    (the merge-queue flake of run 46832884433: every cell not-run, and why lost).  Chrome starts before the site, so no
+    built site is needed."""
+
+    def test_chrome_exits_at_once(self):
+        d = tempfile.mkdtemp(prefix="sbp-")
+        try:
+            src = os.path.join(d, "c")
+            os.mkdir(src)
+            write(src, "n.ipynb", notebook([cell("print(1)", [stdout("1\n")])]))
+            # (a stand-in Chrome that exits at once, both attempts: no real browser, nothing killed but its own)
+            fake = os.path.join(d, "chrome")
+            with open(fake, "w") as f:
+                f.write("#!/bin/sh\nexit 1\n")
+            os.chmod(fake, 0o755)
+            out = os.path.join(d, "r.json")
+            p = subprocess.run([sys.executable, score.__file__, src, "--browser", "--out", out], capture_output=True, text=True,
+                               timeout=300, env=dict(os.environ, CHROME=fake, TMPDIR="/tmp"))
+            self.assertEqual(p.returncode, 0, p.stderr)
+            with open(out) as f:
+                r = json.load(f)[0]
+            self.assertEqual([c["status"] for c in r["cells"]], ["not-run"])
+            self.assertTrue(r.get("harness_error", "").startswith("the page: Chrome: Chrome startup failed after 2 attempts: "
+                                                                  "Chrome exited (1) before saying its DevTools port"), r)
+        finally:
+            shutil.rmtree(d)
+
+    # A stand-in Chrome launcher, a shell script (no real browser): it logs its profile, says on stderr which attempt it
+    # is, drops a marker in its profile, starts a long-lived helper in its own process group (as Chrome's launcher
+    # starts its zygote and GPU helpers), records the helper's PID, and then, per FAKE_MODE: "hang" (never says a port),
+    # "exit" (exits 7 at once) or "exit-lock" (makes the test's own TMPDIR read-only, so that the next profile can't be
+    # made, and exits 7).  Before starting its helper, a second launcher logs whether the first one's helper is still
+    # there.  Every path it names is quoted (a TMPDIR with a space).  It removes nothing, and touches nothing at all
+    # unless its profile is inside the test's own TMPDIR (T).
+    FAKE = r"""#!/bin/sh
+L=%s
+T=%s
+for a; do case "$a" in --user-data-dir=*) p="${a#--user-data-dir=}";; esac; done
+case "$p" in "$T"/*) ;; *) echo "[stand-in chrome] refused: profile $p is not in $T" >&2; exit 9;; esac
+echo "profile $p" >> "$L"
+if [ -s "$L.h" ]; then
+  h=$(cat "$L.h"); st=$(cut -d' ' -f3 "/proc/$h/stat" 2>/dev/null)
+  case "$st" in ""|Z) st=gone;; esac
+  echo "before the retry, the first helper: $st" >> "$L"
+fi
+touch "$p/marker-$$"
+sleep 300 </dev/null >/dev/null 2>&1 &
+echo $! > "$L.h"; echo "helper $!" >> "$L"
+case "$FAKE_MODE" in
+  hang) echo "[stand-in chrome $$] hung in $p" >&2; exec sleep 300;;
+  exit-lock) echo "[stand-in chrome $$] no usable sandbox in $p" >&2; chmod 500 "$T"; exit 7;;
+  *) echo "[stand-in chrome $$] no usable sandbox in $p" >&2; exit 7;;
+esac
+"""
+
+    @classmethod
+    def setUpClass(cls):
+        # (the stand-in's profiles must land in the test's own TMPDIR: a node binary with file capabilities runs in
+        # glibc's secure mode, which drops TMPDIR, and would put them in the shared /tmp)
+        d = _own_dir()
+        try:
+            seen = subprocess.run(["node", "-p", "require('node:os').tmpdir()"], capture_output=True, text=True,
+                                  env=dict(os.environ, TMPDIR=d)).stdout.strip()
+        finally:
+            _remove(d)
+        cls.tmpdir_honoured = seen == d
+
+    def setUp(self):
+        if not self.tmpdir_honoured:
+            self.skipTest("this node ignores TMPDIR (file capabilities: glibc's secure mode)")
+
+    def _fake(self, d):
+        """The stand-in launcher in d, its log, and a TMPDIR of its own (with a space in its name)."""
+        import shlex
+        fake, log, tmp = os.path.join(d, "chrome"), os.path.join(d, "a log"), os.path.join(d, "t mp")
+        os.mkdir(tmp)
+        with open(fake, "w") as f:
+            f.write(self.FAKE % (shlex.quote(log), shlex.quote(tmp)))
+        os.chmod(fake, 0o755)
+        return fake, log, tmp
+
+    @staticmethod
+    def _log(log):
+        try:
+            with open(log) as f:
+                return f.read().splitlines()
+        except FileNotFoundError:
+            return []
+
+    @staticmethod
+    def _alive(pid):
+        try:
+            with open("/proc/%d/stat" % pid) as f:
+                return f.read().rsplit(")", 1)[1].split()[0] != "Z"
+        except (FileNotFoundError, ProcessLookupError):
+            return False
+
+    def _reap_helpers(self, log):
+        # (only the helpers the stand-in recorded, each only while it is still that stand-in's `sleep 300`: a failing run
+        # never leaves one behind)
+        for line in self._log(log):
+            if line.startswith("helper "):
+                pid = int(line.split()[1])
+                try:
+                    with open("/proc/%d/cmdline" % pid, "rb") as f:
+                        if f.read().split(b"\0")[:2] == [b"sleep", b"300"]:
+                            os.kill(pid, 9)
+                except (FileNotFoundError, ProcessLookupError):
+                    pass
+
+    # A supervisor that is a child subreaper (prctl PR_SET_CHILD_SUBREAPER) and reaps nothing until score.py has ended:
+    # each killed helper, orphaned when its launcher dies, is re-parented to it and stays a zombie (state Z) in its
+    # process group until then.  It runs score.py (argv[2:]), waits for that PID alone, then says on its stdout, as one
+    # JSON line, the state each helper the stand-in recorded (in the log, argv[1]) had at that moment, and only then
+    # reaps (never blocking: a helper still running is the test's to kill).
+    SUPERVISOR = r"""import ctypes, json, os, subprocess, sys
+if ctypes.CDLL(None, use_errno=True).prctl(36, 1, 0, 0, 0) != 0:
+    sys.exit("PR_SET_CHILD_SUBREAPER failed")
+code = subprocess.Popen(sys.argv[2:]).wait()
+states = {}
+try:
+    helpers = [int(l.split()[1]) for l in open(sys.argv[1]) if l.startswith("helper ")]
+except FileNotFoundError:
+    helpers = []
+for h in helpers:
+    try:
+        states[h] = open("/proc/%d/stat" % h).read().rsplit(")", 1)[1].split()[0]
+    except OSError:
+        states[h] = "gone"
+print(json.dumps({"code": code, "helpers": states}), flush=True)
+while True:
+    try:
+        if os.waitpid(-1, os.WNOHANG) == (0, 0):
+            break
+    except ChildProcessError:
+        break
+"""
+
+    def _score(self, d, mode, extra=(), supervised=False):
+        src = os.path.join(d, "c")
+        os.mkdir(src)
+        write(src, "n.ipynb", notebook([cell("print(1)", [stdout("1\n")])]))
+        fake, log, tmp = self._fake(d)
+        out = os.path.join(d, "r.json")
+        cmd = [sys.executable, score.__file__, src, "--browser", "--out", out] + list(extra)
+        if supervised:
+            cmd = [sys.executable, "-c", self.SUPERVISOR, log] + cmd
+        t0 = __import__("time").time()
+        p = subprocess.run(cmd, capture_output=True, text=True, timeout=300, env=dict(os.environ, CHROME=fake, TMPDIR=tmp, FAKE_MODE=mode))
+        self.assertEqual(p.returncode, 0, p.stderr)
+        if supervised:
+            said = json.loads(p.stdout.strip().split("\n")[-1])
+            self.assertEqual(said["code"], 0, p.stderr)
+            self.supervised = {int(k): v for k, v in said["helpers"].items()}
+        with open(out) as f:
+            r = json.load(f)[0]
+        return r, log, tmp, __import__("time").time() - t0
+
+    def test_chrome_failure_says_why_each_attempt_fresh_profile(self):
+        # (the Dec 3 flake, job 144365529427: both attempts failed and the record was cut at 160 characters, before Chrome's
+        # stderr and its profile; and the retry reused the first attempt's profile.  Both attempts exit 7: the record
+        # keeps both attempts' exit codes, stderr tails and profile listings, each attempt has a profile of its own, both
+        # are gone afterwards, and the first launcher's helper was gone before the second launcher started: the launcher
+        # had exited, its process group had not.)
+        d = _own_dir()
+        log = os.path.join(d, "a log")
+        try:
+            r, log, tmp, _ = self._score(d, "exit")
+            self.assertEqual([c["status"] for c in r["cells"]], ["not-run"])
+            lines = self._log(log)
+            profiles = [l[len("profile "):] for l in lines if l.startswith("profile ")]
+            self.assertEqual(len(profiles), 2, lines)
+            self.assertNotEqual(profiles[0], profiles[1], "each attempt a profile of its own")
+            self.assertIn("before the retry, the first helper: gone", lines)
+            why = r.get("harness_error", "")
+            self.assertTrue(why.startswith("the page: Chrome: Chrome startup failed after 2 attempts: Chrome exited (7)"), why)
+            # each attempt's exit code, profile listing (its marker) and stderr tail, the second's first, then the first's
+            first, second = why.split("(attempt 1: ", 1)
+            for text, prof in ((second, profiles[0]), (first, profiles[1])):
+                self.assertRegex(text, r"Chrome exited \(7\) before saying its DevTools port \(%s: 1 profile entries: marker-(\d+)\); "
+                                 r"its stderr ends: \[stand-in chrome \1\] no usable sandbox in %s" % (re.escape(prof), re.escape(prof)))
+            self.assertEqual([x for x in profiles if os.path.exists(x)], [], "each attempt's profile removed")
+            self.assertEqual(os.listdir(tmp), [])
+            helpers = [int(l.split()[1]) for l in lines if l.startswith("helper ")]
+            self.assertEqual([h for h in helpers if self._alive(h)], [], "every helper killed")
+        finally:
+            self._reap_helpers(log)
+            _remove(d)
+
+    def test_hung_chrome_fits_the_scorers_deadline(self):
+        # (Chrome hangs on both attempts, its launcher alive with a helper in its process group: each attempt's wait is
+        # cut to what is left before score.py's own deadline (--timeout 0 and, here, a 20 s grace rather than 120), so the
+        # record is the startup error, both attempts' reasons in it, not a timeout; the first attempt's whole group was
+        # gone before the second launcher started; and nothing is left afterwards: no launcher, no helper, no profile.)
+        d = _own_dir()
+        log = os.path.join(d, "a log")
+        try:
+            r, log, tmp, took = self._score(d, "hang", ["--timeout", "0", "--grace", "20"])
+            lines = self._log(log)
+            self.assertNotIn("timedout", r)
+            why = r.get("harness_error", "")
+            self.assertTrue(why.startswith("the page: Chrome: Chrome startup failed after 2 attempts: devtoolsPort"), why)
+            self.assertIn("(attempt 1: devtoolsPort", why)
+            self.assertEqual(why.count("still running at the deadline, killed"), 2, why)
+            self.assertEqual(len(re.findall(r"\[stand-in chrome \d+\] hung in ", why)), 2, why)
+            self.assertLess(took, 20, why)
+            self.assertIn("before the retry, the first helper: gone", lines)
+            self.assertEqual(os.listdir(tmp), [], "no profile left")
+            helpers = [int(l.split()[1]) for l in lines if l.startswith("helper ")]
+            self.assertEqual(len(helpers), 2, lines)
+            self.assertEqual([h for h in helpers if self._alive(h)], [], "every helper killed")
+        finally:
+            self._reap_helpers(log)
+            _remove(d)
+
+    @unittest.skipUnless(sys.platform.startswith("linux"), "a child subreaper is Linux's")
+    def test_hung_chrome_zombie_helpers_still_report_both_attempts(self):
+        # (Codex's #3662 HOLD: --browser --timeout 0, both Chrome launches hang with a helper, and a supervisor reaps the
+        # killed helpers only when scoring ends.  Counting those zombies as running, each cleanup wait ran out its whole
+        # allowance and the record became the watchdog's "no end within", neither attempt's reason in it.  Here (a 20 s
+        # grace rather than 120: the same failure) the record is the startup error with both attempts' reasons and
+        # stderr tails, no cleanup wait ran out ("its kill failed"), it is said before the runner's watchdog (the
+        # deadline less CLEANUP_MS) and well before score.py's, and the cleanup still happened: both helpers dead (zombies
+        # still, awaiting the supervisor), the first gone before the retry started, no profile left.)
+        d = _own_dir()
+        log = os.path.join(d, "a log")
+        grace = 20
+        try:
+            r, log, tmp, took = self._score(d, "hang", ["--timeout", "0", "--grace", str(grace)], supervised=True)
+            lines = self._log(log)
+            why = r.get("harness_error", "")
+            self.assertNotIn("timedout", r)
+            self.assertTrue(why.startswith("the page: Chrome: Chrome startup failed after 2 attempts: devtoolsPort"), why)
+            self.assertIn("(attempt 1: devtoolsPort", why)
+            self.assertEqual(why.count("still running at the deadline, killed"), 2, why)
+            self.assertEqual(len(re.findall(r"\[stand-in chrome \d+\] hung in ", why)), 2, why)
+            self.assertNotIn("its kill failed", why)
+            self.assertNotIn("no end within", why)
+            self.assertLess(took, grace - 5, why)
+            helpers = [int(l.split()[1]) for l in lines if l.startswith("helper ")]
+            self.assertEqual(len(helpers), 2, lines)
+            self.assertEqual(sorted(self.supervised), sorted(helpers))
+            self.assertEqual(set(self.supervised.values()), {"Z"}, "both helpers killed, left unreaped by the supervisor")
+            self.assertIn("before the retry, the first helper: gone", lines)
+            self.assertEqual(os.listdir(tmp), [], "no profile left")
+        finally:
+            self._reap_helpers(log)
+            _remove(d)
+
+    def test_retry_setup_error_keeps_the_first_failure(self):
+        # (the first launcher says why on stderr, makes TMPDIR read-only and exits 7: the second attempt's profile can't be
+        # made.
+        # The record keeps the first attempt's exit code and stderr beside the second's setup error.)
+        d = _own_dir()
+        log = os.path.join(d, "a log")
+        try:
+            if os.geteuid() == 0:
+                self.skipTest("root writes to a read-only directory")
+            r, log, tmp, _ = self._score(d, "exit-lock")
+            os.chmod(tmp, 0o700)
+            why = r.get("harness_error", "")
+            self.assertTrue(why.startswith("the page: Chrome: Chrome startup failed after 2 attempts: attempt 2 could not be "
+                                           "set up: EACCES"), why)
+            self.assertRegex(why, r"\(attempt 1: Chrome exited \(7\) before saying its DevTools port .*; its stderr ends: "
+                                  r"\[stand-in chrome \d+\] no usable sandbox in ")
+            self.assertEqual(len([l for l in self._log(log) if l.startswith("profile ")]), 1)
+        finally:
+            self._reap_helpers(log)
+            _remove(d)
+
+    def test_sigterm_cleans_up(self):
+        # (score.py's own deadline stops the worker's process group with SIGTERM first: the page runner, stopped while
+        # its Chrome hangs, kills that Chrome's process group and removes its profile before it goes.  The runner is this
+        # test's own child, stopped by its recorded PID.)
+        d = _own_dir()
+        log = os.path.join(d, "a log")
+        try:
+            nb = write(d, "n.ipynb", notebook([cell("print(1)", [stdout("1\n")])]))
+            fake, log, tmp = self._fake(d)
+            p = subprocess.Popen(["node", os.path.join(os.path.dirname(score.__file__), "browser.mjs"), nb], stdout=subprocess.PIPE,
+                                 stderr=subprocess.PIPE, text=True, env=dict(os.environ, CHROME=fake, TMPDIR=tmp, FAKE_MODE="hang"))
+            t = __import__("time")
+            for _ in range(200):
+                if any(l.startswith("helper ") for l in self._log(log)):
+                    break
+                t.sleep(0.05)
+            p.terminate()
+            out, _ = p.communicate(timeout=30)
+            self.assertIn('"detail":"stopped by SIGTERM"', out)
+            helpers = [int(l.split()[1]) for l in self._log(log) if l.startswith("helper ")]
+            self.assertEqual(len(helpers), 1)
+            t.sleep(0.2)
+            self.assertEqual([h for h in helpers if self._alive(h)], [], "the helper killed")
+            self.assertEqual(os.listdir(tmp), [], "no profile left")
+        finally:
+            self._reap_helpers(log)
+            _remove(d)
+
+    def test_uncaught_throw_says_why_and_cleans_up(self):
+        # (a stand-in Chrome whose page target names no usable socket URL: the runner throws where nothing catches it)
+        d = tempfile.mkdtemp(prefix="sbp-")
+        # (what the finally reads, set before anything can fail: a failure above the stand-in is never masked)
+        pidfile, fake = os.path.join(d, "pid"), os.path.join(d, "chrome")
+        try:
+            src = os.path.join(d, "c")
+            os.mkdir(src)
+            write(src, "n.ipynb", notebook([cell("print(1)", [stdout("1\n")])]))
+            with open(fake, "w") as f:
+                f.write("#!%s\n" % sys.executable + """import http.server, os, sys
+prof = next(a for a in sys.argv if a.startswith("--user-data-dir=")).split("=", 1)[1]
+open(%r, "w").write(str(os.getpid()))
+class H(http.server.BaseHTTPRequestHandler):
+    def do_GET(self):
+        b = b'[{"type": "page", "webSocketDebuggerUrl": "not a url"}]'
+        self.send_response(200); self.send_header("content-length", str(len(b))); self.end_headers(); self.wfile.write(b)
+    def log_message(self, *a): pass
+s = http.server.HTTPServer(("127.0.0.1", 0), H)
+open(os.path.join(prof, "DevToolsActivePort"), "w").write("%%d\\n/x\\n" %% s.server_port)
+s.serve_forever()
+""" % pidfile)
+            os.chmod(fake, 0o755)
+            out = os.path.join(d, "r.json")
+            p = subprocess.run([sys.executable, score.__file__, src, "--browser", "--out", out], capture_output=True, text=True,
+                               timeout=300, env=dict(os.environ, CHROME=fake, TMPDIR="/tmp"))
+            self.assertEqual(p.returncode, 0, p.stderr)
+            with open(out) as f:
+                r = json.load(f)[0]
+            self.assertEqual([c["status"] for c in r["cells"]], ["not-run"])
+            self.assertTrue(r.get("harness_error", "").startswith("the page: the page runner: SyntaxError"), r)
+            # the stand-in, the runner's own child, is gone with it (signal 0 only asks whether it is there)
+            with open(pidfile) as f:
+                pid = int(f.read())
+            for _ in range(50):
+                try:
+                    os.kill(pid, 0)
+                except ProcessLookupError:
+                    break
+                __import__("time").sleep(0.1)
+            else:
+                self.fail("the stand-in Chrome %d outlived the runner" % pid)
+        finally:
+            # (a failed run leaves no stand-in behind: that one recorded PID, ours, if it is still the stand-in; no pattern kill)
+            # (no stand-in yet, its pidfile missing or partial: nothing to kill; the temp dir goes either way)
+            try:
+                with open(pidfile) as f:
+                    pid = int(f.read())
+                with open("/proc/%d/cmdline" % pid, "rb") as f:
+                    if fake.encode() in f.read():
+                        os.kill(pid, 9)
+            except (OSError, ValueError):
+                pass
+            finally:
+                shutil.rmtree(d, ignore_errors=True)
+
+
 def _chrome():
-    c = os.environ.get("CHROME") or shutil.which("chromium") or shutil.which("google-chrome")
+    # (CHROME may be a path or a name on PATH: CI says CHROME=google-chrome, the Chrome its web tests start)
+    c = os.environ.get("CHROME")
+    c = (shutil.which(c) if c and os.sep not in c else c) if c else shutil.which("chromium") or shutil.which("google-chrome")
     return c if c and os.path.exists(c) else None
 
 
@@ -328,9 +707,10 @@ class Browser(unittest.TestCase):
                     ("missing-package", "nosuchmodule_for_the_test"),
                     ("wrong-output", None),
                     ("permission", "writes a file"),
-                    ("error", "SyntaxError: '(' was never closed"),
+                    ("error", "_IncompleteInputError: incomplete input"),
                     ("ok", None),
-                ], extra)
+                # (a run with no cell rows is all not-run: why is the record's harness_error, the page runner's word)
+                ], (extra, r.get("harness_error"), r.get("cls"), r.get("detail"), p.stderr[-2000:]))
                 self.assertEqual(sorted(os.listdir(src)), ["d.csv", "n.ipynb"])
         finally:
             shutil.rmtree(d)

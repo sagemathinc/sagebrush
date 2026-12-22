@@ -1,0 +1,11 @@
+{
+  "name": "sagebrush-portable",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "age-encryption": "0.3.1"
+  },
+  "devDependencies": {
+    "cctv-age": "0.2.0"
+  }
+}

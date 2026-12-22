@@ -38,10 +38,12 @@ import { Reactive, SCOPE_SEP, type Analysis, type CellState, type RunReport } fr
 import type { CellError } from "./notebook-graph";
 import { analyzeCell, ImportStarError } from "./dataflow";
 import { renameRedefinitions } from "./rename";
+import { matlabSpellings } from "./rename-matlab";
 import { oneLine, textLines } from "./terminal-text";
 import { CLI_READER, pictureWarning, previewsPath } from "./board-cli";
 import { DISPLAY_ENVELOPE, displayCost } from "./output-cost";
-import { isTranslated, modeFlags } from "./modes";
+import { isModeName, isTranslated, modeFlags } from "./modes";
+import { nameTaken } from "./fs-write";
 
 const USAGE = `usage: sagebrush board run FILE [--json] [--timeout S] [--figures DIR] [--store-previews [-o OUT] [--preview-ms MS]]
   run every code item of a board as the board runs it in a browser (its
@@ -208,11 +210,12 @@ export async function boardRun(argv: string[]): Promise<number> {
   } else {
     const w = process.stdout;
     if (!list.length) w.write(`${oneLine(file)}: no code items\n`);
-    for (const r of list) {
+    for (const { key } of items) {
+      const r = reports.get(key)!;
       const head = `${String(r.n).padStart(3)}  ${r.status.toUpperCase().padEnd(8)} ${r.title ? oneLine(JSON.stringify(r.title)) + " " : ""}(${oneLine(JSON.stringify(r.id))}${r.page ? `, page ${r.page}` : ""})${r.ms !== undefined ? `  ${r.ms} ms` : ""}`;
       w.write(head + "\n");
       // (a picture as what it is and its size, not its text: a figure's text says little)
-      const body = r.status === "ok" ? [r.stdout, ...r.outputs.map(outputLine)].filter(Boolean).join("\n") : r.error ?? "";
+      const body = r.status === "ok" ? reportText(outputs.get(key) ?? [], r.outputs) : r.error ?? "";
       if (body.trim()) w.write(indent(cutLines(textLines(body.replace(/\n+$/, "")), 40)) + "\n");
     }
     const parts = (["ok", "failed", "error", "timeout", "not run"] as Status[]).filter((s) => count(s)).map((s) => `${count(s)} ${s}`);
@@ -248,6 +251,7 @@ const LANGUAGE: Record<string, string> = { python: "Python", sage: "Sage", magma
  * wrong (astra's CORR-C5A-2).  null: one language, run as before. */
 export function otherLanguage(doc: BoardDoc): string | null {
   const mode = doc.mode ?? "python";
+  if (!isModeName(mode)) return `${mode} code runs only on the website. The command line can't run this board.`;
   const order = codeOrder(doc), i = order.findIndex((c) => c.mode !== mode);
   if (i < 0) return null;
   const c = order[i], n = codeNotes(pageView(doc, c.page)).get(c.item);
@@ -271,7 +275,7 @@ const clamp = (ms: number) => Math.min(ms, 2 ** 31 - 1);
 export async function runBoard(doc: BoardDoc, timeout: number, after?: (evaluate: Evaluate, run: BoardRun) => Promise<void>): Promise<BoardRun> {
   const mode = doc.mode ?? "python";
   const other = otherLanguage(doc);
-  if (other) throw new Error(other);
+  if (other || !isModeName(mode)) throw new Error(other ?? "Unknown board language");
   const seed = typeof doc.seed === "string" && /^[0-9a-f]{64}$/.test(doc.seed) ? doc.seed : BOARD_SEED;
   // the code items, as the board runs them (doc.ts codeOrder): page by page,
   // each page in reading order; one cell for each, `key` (an id items on
@@ -393,6 +397,7 @@ export async function runBoard(doc: BoardDoc, timeout: number, after?: (evaluate
         return { ok: !r.error, ms: r.ms, ...(r.timedOut ? { stopped: true, interrupted: true } : r.dead ? { stopped: true } : {}) };
       },
       forget: (names) => send({ code: "", opts: { forget: names } }, () => {}).then(() => {}),
+      spellings: (code, name) => (mode === "matlab" ? matlabSpellings(code, name) : null),
       rename: async (q) => {
         try {
           const r = renameRedefinitions(q.cells, q.name, new Set(q.taken), mode, SCOPE_SEP);
@@ -659,32 +664,57 @@ function saveEach(run: BoardRun, dir: string) {
     pictures.forEach((data: any, k: number) => {
       const type = Object.keys(data).find((t) => t in EXT)!, text = String(data[type]);
       let path: string, n = k + 1;
-      do path = join(dir, `${base}-${n++}.${EXT[type]}`); while (existsSync(path));
-      try {
-        writeFileSync(path, type === "image/svg+xml" ? text : Buffer.from(text, "base64"), { flag: "wx" });
-        if (figs[k]?.figure) figs[k].figure!.path = path;
-      } catch (e: any) {
-        throw new Error(`--figures: can't write ${oneLine(path)}: ${oneLine(String(e?.code ?? e?.message ?? e))}`);
+      for (;;) {
+        // (a dangling link is taken too: lstat's, not existsSync's, and a name taken since, the next one, #5331)
+        do path = join(dir, `${base}-${n++}.${EXT[type]}`); while (nameTaken(path));
+        try {
+          writeFileSync(path, type === "image/svg+xml" ? text : Buffer.from(text, "base64"), { flag: "wx" });
+          if (figs[k]?.figure) figs[k].figure!.path = path;
+          break;
+        } catch (e: any) {
+          if (e?.code === "EEXIST") continue;
+          throw new Error(`--figures: can't write ${oneLine(path)}: ${oneLine(String(e?.code ?? e?.message ?? e))}`);
+        }
       }
     });
   }
 }
 
-// stdout, stderr, and each display's text (or its kind and size)
-function summary(list: any[]): Pick<ItemReport, "stdout" | "stderr" | "outputs"> {
+// Skip bundles with no reportable format in both views so a saved figure stays paired with its path.
+function displaySummary(d: any, figures: boolean): ItemReport["outputs"][number] | undefined {
+  const text = d["text/plain"] ?? d["text/markdown"] ?? d["text/latex"];
+  const other = Object.keys(d).find((t) => !t.startsWith("text/"));
+  if (other) {
+    const data = String(d[other]), figure = figures && figureOf(other, data);
+    return { type: other, bytes: data.length, ...(typeof text === "string" ? { text } : {}), ...(figure ? { figure } : {}) };
+  }
+  if (typeof text === "string") return { type: d["text/plain"] !== undefined ? "text/plain" : Object.keys(d)[0], text };
+}
+
+// JSON keeps streams and displays separate. Only the board describes figures.
+export function summary(list: any[], figures = true): Pick<ItemReport, "stdout" | "stderr" | "outputs"> {
   let stdout = "", stderr = "";
   const outputs: ItemReport["outputs"] = [];
   for (const o of list) {
     if (o.output_type === "stream") (o.name === "stderr" ? (stderr += o.text) : (stdout += o.text));
     else {
-      const d = o.data ?? {}, text = d["text/plain"] ?? d["text/markdown"] ?? d["text/latex"];
-      const other = Object.keys(d).find((t) => !t.startsWith("text/"));
-      const figure = other ? figureOf(other, String(d[other])) : null;
-      if (other && !/^text\/plain$/.test(other)) outputs.push({ type: other, bytes: String(d[other]).length, ...(typeof text === "string" ? { text } : {}), ...(figure ? { figure } : {}) });
-      else if (typeof text === "string") outputs.push({ type: d["text/plain"] !== undefined ? "text/plain" : Object.keys(d)[0], text });
+      const display = displaySummary(o.data ?? {}, figures);
+      if (display) outputs.push(display);
     }
   }
   return { stdout, stderr, outputs };
+}
+
+// Use the original order with the descriptions from the report (including --figures paths).
+// A display ends its own line. Leave a preceding partial write open (#2818).
+export function reportText(list: any[], displays: ItemReport["outputs"]): string {
+  let text = "", i = 0;
+  for (const o of list) {
+    if (o.output_type === "stream") {
+      if (o.name !== "stderr") text += o.text;
+    } else if (displaySummary(o.data ?? {}, false)) text += outputLine(displays[i++]) + "\n";
+  }
+  return text;
 }
 
 // (as the notebook says them, web/notebook/notebook.js errorText; items for cells)

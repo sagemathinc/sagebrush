@@ -24,7 +24,7 @@ import math
 
 from . import mem
 from .eval import NotSupported, RError
-from .values import NULL, RList, RVector, has_class
+from .values import NULL, PartNA, RList, RVector, has_class
 
 ORDER = ("logical", "integer", "double", "complex", "character")
 INT_MAX = 2147483647
@@ -105,6 +105,8 @@ def _which_arr(x, dim, use_names):
     nr = dim.data[0]
     count = sum(1 for e in x.data if e)
     dn = x.attrs.get("dimnames")
+    if dn is not None and dn.attrs and "names" in dn.attrs:
+        raise NotSupported("which(arr.ind = TRUE) of a matrix with named dimnames")
     rn = dn.data[0] if dn is not None and dn.data[0] is not NULL else None
     # (the result, the hits' positions, and the two columns built before they are joined)
     with mem.reserve(2 * count, "integer", (count, "integer"), (2 * count, "integer"),
@@ -310,8 +312,8 @@ def _int_arg(v, what, call):
             raise NotSupported("diff() with an NA %s" % what)
         if e >= 1:
             return math.inf if math.isinf(e) else int(e)
-    from .values import Lang, sym
-    e = RError("'lag' and 'differences' must be integers >= 1", Lang(sym("diff.default"), call.args))
+    from .values import Lang, sym, written_args
+    e = RError("'lag' and 'differences' must be integers >= 1", Lang(sym("diff.default"), written_args(call)))
     e.frames = ["diff", "diff.default"]
     raise e
 
@@ -408,6 +410,8 @@ def _diff_matrix(sess, x, dim, lag, times):
         return _with(x.type, [], None)
     rtype = "double" if x.type == "double" else "integer"
     dn = x.attrs.get("dimnames")
+    if dn is not None and dn.attrs and "names" in dn.attrs:
+        raise NotSupported("diff() of a matrix with named dimnames")
     # (the whole peak: the working copy and the next difference, alive together, and the result's row names)
     with mem.reserve(nr * nc, rtype, (nr * nc, rtype), *([(left, "character")] if dn is not None else [])):
         out = []
@@ -442,7 +446,10 @@ def _part(v):
 def _key(e, t):
     """An element as a matching key: NA and NaN each match only themselves; a complex number by its parts, an NaN
     part matching an NaN part (match(NaN+1i, NaN+1i) is 1) and -0 matching 0."""
-    if e is None:
+    # (a complex with an NA part is NA, matching any NA, R 4.5.3: match(c(1i, NA_complex_), NA) is NA 1 and
+    # match(complex(real = NA, imaginary = 1), NA) is 1; a NaN part is not NA, so complex(real = NaN, imaginary = 0)
+    # doesn't match NA)
+    if e is None or type(e) is PartNA:
         return ("NA",)
     if isinstance(e, complex):
         return ("C", _part(e.real), _part(e.imag))
@@ -471,7 +478,8 @@ def _match_positions(x, table):
 def _match_reserve(x, table, rtype):
     """match's whole peak: the result, both operands coerced to the common type, and the table's index."""
     t = x.type if ORDER.index(x.type) >= ORDER.index(table.type) else table.type
-    return mem.reserve(len(x.data), rtype, (len(x.data), t), (len(table.data), t), (len(table.data), "integer"))
+    return mem.reserve(len(x.data), rtype, (len(x.data), t), (len(table.data), t), (len(table.data), "integer"),
+                       extra_bytes=mem.text_extra(x, t) + mem.text_extra(table, t))
 
 
 def _as_int1(sess, v, call):
@@ -492,7 +500,7 @@ def _as_int1(sess, v, call):
 
 def _incomparables(v, what):
     """The incomparables argument: None for none (FALSE or NULL), else its vector."""
-    if v is None or v is NULL or (isinstance(v, RVector) and v.type == "logical" and v.data == [False]):
+    if v is None or v is NULL or (isinstance(v, RVector) and v.type == "logical" and (len(v.data) == 1 and list(v.data) == [False])):
         return None
     if not isinstance(v, RVector):
         raise NotSupported("%s(incomparables =) of this kind" % what)
@@ -538,22 +546,38 @@ def _incomparable_keys(inc, t):
     raise NotSupported("incomparables of a higher type than x (%s for %s)" % (inc.type, t))
 
 
-def _labels(v):
-    """match's view of an operand: a factor is its labels (match(factor("a"), 1L) is NA, R 4.5.3)."""
+def _labels(v, dates=True):
+    """Before choosing a common type, match and %in% use factor labels and Date text on either side. With an empty
+    operand nothing is compared, so no Date text is made (match(as.Date(1e12), character(0)) is nomatch, R 4.5.3)."""
     from .factors import is_factor, labels_of
-    return RVector("character", labels_of(v)) if is_factor(v) else v
+    if is_factor(v):
+        return RVector("character", labels_of(v))
+    if dates and has_class(v, "Date"):
+        from .dates import text_of
+        if v.type == "complex" and all(e is None or e.imag == 0 for e in v.data):
+            # (as.Date(0) + 0i matches its own text, R 4.5.3: match(d, "1970-01-01") is 1)
+            v = RVector("double", [None if e is None else e.real for e in v.data], v.attrs)
+        return RVector("character", text_of(v))
+    return v
 
 
-def _label_extra(*vs):
-    """The reservation for factor operands' labels (each a character vector as long as the factor)."""
+def _both_labels(x, table):
+    dates = len(x.data) > 0 and len(table.data) > 0
+    return _labels(x, dates), _labels(table, dates)
+
+
+def _label_reserve(*vs):
+    """Keep both character vectors reserved through matching, including numeric text for out-of-range dates."""
     from .factors import is_factor
-    return [(len(v.data), "character") for v in vs if is_factor(v)]
+    labels = [v for v in vs if is_factor(v) or has_class(v, "Date")]
+    return mem.reserve(0, "character", *[(len(v.data), "character") for v in labels],
+                       extra_bytes=sum(mem.text_extra(v) for v in labels))
 
 
 def match(sess, call, args):
     x, table = _vec(_arg(args, "x"), "match"), _vec(_arg(args, "table", NULL), "match")
-    with mem.reserve(0, "character", *_label_extra(x, table)):
-        return _match(sess, call, args, _labels(x), _labels(table))
+    with _label_reserve(x, table):
+        return _match(sess, call, args, *_both_labels(x, table))
 
 
 def _match(sess, call, args, x, table):
@@ -567,20 +591,31 @@ def _match(sess, call, args, x, table):
         # incomparables coerced to the comparison's type, and their keys reserved with the rest)
         t = x.type if ORDER.index(x.type) >= ORDER.index(table.type) else table.type
         with mem.reserve(len(x.data), "integer", (len(x.data), t), (len(x.data), t), (len(table.data), t),
-                         (len(table.data), "integer"), (len(inc.data), t)):
+                         (len(table.data), "integer"), (len(inc.data), t),
+                         extra_bytes=2 * mem.text_extra(x, t) + mem.text_extra(table, t) + mem.text_extra(inc, t)):
             bad = _incomparable_keys(inc, t)
             from .base import coerce
             xs = x.data if x.type == t else coerce(x, t)
+            # (with two or more incomparables, match()'s exclusion of an x element that is one of them depends on their
+            # order and on the table, R 4.5.3: match(2, c(3, 2), incomparables = c(3, 2)) is 2, and
+            # match(NaN, c(NA, NaN), incomparables = c(NA, NaN)) is 2 but with c(NaN, NA) is NA; refused there only.
+            # An element that isn't one of them matches as usual, and a single incomparable is exact, in a sweep of
+            # 8,000 cases. duplicated() and unique() exclude every one of them, in any order, as here)
+            # (an excluded element with no match in the table is nomatch whatever the order, so only one that the
+            # table holds is refused: match(as.Date(0), "1970-01-03", incomparables = c("1970-01-01", "x")) is NA)
+            pos = list(_match_positions(x, table))
+            if len(bad) > 1 and any(_key(e, t) in bad and p is not None for e, p in zip(xs, pos)):
+                raise NotSupported("match() of a value among two or more incomparables")
             return RVector("integer", [nm if _key(e, t) in bad or p is None else p
-                                       for e, p in zip(xs, _match_positions(x, table))])
+                                       for e, p in zip(xs, pos)])
     with _match_reserve(x, table, "integer"):
         return RVector("integer", [p if p is not None else nm for p in _match_positions(x, table)])
 
 
 def in_(sess, call, args):
     x, table = _vec(args[0][1], "%in%"), _vec(args[1][1], "%in%")
-    with mem.reserve(0, "character", *_label_extra(x, table)):
-        return _in(_labels(x), _labels(table))
+    with _label_reserve(x, table):
+        return _in(*_both_labels(x, table))
 
 
 def _in(x, table):
@@ -641,7 +676,12 @@ def unique(sess, call, args):
                      *_factor_extra(x)):
         _, dup = _dup_flags(sess, call, args, "unique")
         # (a factor stays one, with its levels: unique(factor(c("a", "b", "a"))) is a b with levels a b, R 4.5.3)
-        return _keep_factor(RVector(x.type, [e for e, d in zip(x.data, dup) if not d]), x, None, ("levels", "class"))
+        out = _keep_factor(RVector(x.type, [e for e, d in zip(x.data, dup) if not d]), x, None, ("levels", "class"))
+        if has_class(x, "Date") or has_class(x, "difftime"):
+            # (a Date stays one, without names: unique(as.Date(c(0, 0, 1))) is two Dates, R 4.5.3)
+            from .dates import restore
+            return restore(out, x)
+        return out
 
 
 # ---------------------------------------------------------------- any and all
@@ -765,11 +805,35 @@ def _order_of(x, decreasing, skey):
     key = _sort_key(x.type, skey)
     good = [k for k, e in enumerate(x.data) if not _is_na(e)]
     bad = [k for k, e in enumerate(x.data) if _is_na(e)]
+    if len(good) >= KERNEL_MIN and x.type in ("double", "integer", "logical") and _kernels_on():
+        # (numbers, many: the runtime's stable argsort, the same order, kernels.py)
+        from .kernels import stable_order
+        if not bad:
+            order = stable_order(x.data, decreasing)
+            if order is not None:
+                return order, bad
+        else:
+            order = stable_order([x.data[k] for k in good], decreasing)
+            if order is not None:
+                return [good[k] for k in order], bad
     good.sort(key=lambda k: key(x.data[k]), reverse=decreasing)
     return good, bad
 
 
+# (a sort of this many numbers runs on the runtime's argsort, kernels.py, which reserves its own scratch)
+KERNEL_MIN = 256
+
+
+def _kernels_on():
+    from .kernels import ON
+    return ON
+
+
 def sort(sess, call, args):
+    d = _arg(args, "decreasing")
+    if d is not None and not (isinstance(d, RVector) and d.type == "logical" and len(d.data) == 1):
+        # (checked first, before a NULL x or other arguments, R 4.5.3: sort(NULL, decreasing = 1, method = "shell"))
+        raise RError("'decreasing' must be a length-1 logical vector.\nDid you intend to set 'partial'?", call)
     for name, _ in args:
         if name not in ("x", "decreasing", "na.last"):
             # (R passes the rest to sort.int: method, partial, or R's "unused argument" error)
@@ -789,6 +853,10 @@ def sort(sess, call, args):
         na_first = na_last.data[0] is False
     from .seqrep import _factor_extra, _keep_factor
     nm = _names(x)
+    if (date or has_class(x, "difftime")) and nm is None:
+        # (a Date of one extent sorts with its dimnames' labels, R 4.5.3)
+        from .dates import one_extent_names
+        nm = one_extent_names(x)
     n = len(x.data)
     # (the whole peak: the result and its names, the positions, the sort keys (one per element but NA, counted
     # without building anything), and a factor's levels and class.  The result's names are x's own strings in a new
@@ -809,8 +877,8 @@ def sort(sess, call, args):
         out = _with(x.type, [x.data[k] for k in itertools.chain(*seq_)],
                     [nm.data[k] for k in itertools.chain(*seq_)] if nm is not None else None)
         if date or has_class(x, "difftime"):
-            from .dates import restore
-            return restore(out, x)
+            from .dates import one_extent_kept, restore
+            return restore(one_extent_kept(out, x), x)
         # (a factor sorts by its codes and stays a factor: sort(factor("a")) is a with level a, R 4.5.3)
         return _keep_factor(out, x, out.attrs["names"] if out.attrs else None, ("levels", "class"))
 
@@ -869,12 +937,23 @@ def order(sess, call, args):
         # (no keys: NULL, R 4.5.3)
         return NULL
     for k, v in enumerate(keys):
-        if v is NULL:
+        # (NULL or no vector at all, a function, symbol or environment, R 4.5.3: order(rank) with no rank column)
+        if v is NULL or not isinstance(v, (RVector, RList)):
             raise RError("argument %d is not a vector" % (k + 1), call)
+    # (R 4.5.3's radix sort takes no unclassed list or complex first key, checked after a NULL key and before or
+    # after the lengths: order(list(1), method = "radix"), order(1i, method = "radix"); a classed one, I(1i) or a
+    # data frame, goes by its class)
+    k0 = keys[0]
+    radix_bad = method == "radix" and isinstance(k0, (RList, RVector)) and not (k0.attrs or {}).get("class") and (
+        isinstance(k0, RList) or k0.type == "complex")
+    if radix_bad and isinstance(keys[0], RList):
+        raise RError("First arg is type 'list', not yet supported", call)
     vs = [_vec(v, "order") for v in keys]
     n = len(vs[0].data)
     if any(len(v.data) != n for v in vs):
         raise RError("argument lengths differ", call)
+    if radix_bad:
+        raise RError("First arg is type 'complex', not yet supported", call)
     if len(vs) == 1:
         # (the result, the positions and the sort keys, one per element but NA; NA last, first or dropped)
         keyed = _keyed(vs[0])

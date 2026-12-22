@@ -1,0 +1,12 @@
+{
+ "engine/arith/src/smith/route3.rs :: op_units :: u.total().unwrap_or(u64::MAX) #0": {
+  "class": "none",
+  "owner": "engine arith (kernel metering)",
+  "reason": "a model's and the switch's saturating unit arithmetic: a total that overflows u64 reads as huge (an accounting figure, never a refusal)"
+ },
+ "engine/arith/src/smith/route3.rs :: smith_route3 :: super::nonsingular(&t, usize::MAX)? #0": {
+  "class": "none",
+  "owner": "engine arithmetic (exact linear algebra)",
+  "reason": "route 3's core: route 1 or 2 on the nonsingular r x r core, with no threshold (usize::MAX); refuses nothing"
+ }
+}

@@ -1,0 +1,18 @@
+\begin{thebibliography}{1}
+
+\bibitem{c5}
+Abe Ay.
+\newblock {\em Inbook Child}, chapter~3.
+\newblock Volume~1 of Ok \cite{book-parent}, 2021.
+
+\bibitem{book-parent}
+Bo~Ok, editor.
+\newblock {\em Parent Book}, volume~1 of {\em Book Ser}.
+\newblock BP, 2021.
+
+\bibitem{c4}
+Zed Zee.
+\newblock Coll child.
+\newblock In Ok \cite{book-parent}, pages 10--12.
+
+\end{thebibliography}

@@ -1,0 +1,62 @@
+{
+  "chapter": 16,
+  "source": "https://docs.python.org/3.14/tutorial/appendix.html",
+  "oracle": "CPython 3.14.10",
+  "cases": [
+    {
+      "id": "16.001",
+      "source": "https://docs.python.org/3.14/tutorial/appendix.html#executable-python-scripts",
+      "language": "python3",
+      "mode": "script",
+      "input": "#!/usr/bin/env python3",
+      "reference": {
+        "status": 0,
+        "stdout": "",
+        "stderr": ""
+      }
+    },
+    {
+      "id": "16.002",
+      "source": "https://docs.python.org/3.14/tutorial/appendix.html#executable-python-scripts",
+      "language": "shell-session",
+      "mode": "shell",
+      "input": "chmod +x myscript.py",
+      "reference": null,
+      "skip": "Changes executable permissions through the operating-system shell."
+    },
+    {
+      "id": "16.003",
+      "source": "https://docs.python.org/3.14/tutorial/appendix.html#the-interactive-startup-file",
+      "language": "python3",
+      "mode": "script",
+      "input": "import os\nfilename = os.environ.get('PYTHONSTARTUP')\nif filename and os.path.isfile(filename):\n    with open(filename) as fobj:\n        startup_file = fobj.read()\n    exec(startup_file)",
+      "reference": {
+        "status": 0,
+        "stdout": "tutorial startup\n",
+        "stderr": ""
+      },
+      "files": {
+        "startup.py": "print('tutorial startup')\n"
+      },
+      "env": {
+        "PYTHONSTARTUP": "startup.py"
+      }
+    },
+    {
+      "id": "16.004",
+      "source": "https://docs.python.org/3.14/tutorial/appendix.html#the-customization-modules",
+      "language": "python3",
+      "mode": "repl",
+      "input": [
+        "import site",
+        "site.getusersitepackages()"
+      ],
+      "reference": {
+        "stdout": "'<work>/.home/.local/lib/python3.14/site-packages'\n",
+        "stderr": ""
+      },
+      "compare": "site-path",
+      "variation": "The home directory varies by installation."
+    }
+  ]
+}

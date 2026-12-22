@@ -1,0 +1,91 @@
+{
+ "cases": [
+  {
+   "id": "forwarded-seq",
+   "status": 1,
+   "stderr": "Error in seq.default(...) : wrong sign in 'by' argument\nCalls: f -> seq -> seq.default\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "forwarded-quantile",
+   "status": 1,
+   "stderr": "Error in quantile.default(...) : 'probs' outside [0,1]\nCalls: f -> quantile -> quantile.default\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "forwarded-median",
+   "status": 1,
+   "stderr": "Error in median.default(...) : need numeric data\nCalls: f -> median -> median.default\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "forwarded-diff",
+   "status": 1,
+   "stderr": "Error in diff.default(...) : \n  'lag' and 'differences' must be integers >= 1\nCalls: f -> diff -> diff.default\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "forwarded-do-call",
+   "status": 1,
+   "stderr": "Error in do.call(...) : second argument must be a list\nCalls: f -> do.call\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "direct-seq",
+   "status": 1,
+   "stderr": "Error in seq.default(1, 3, -1) : wrong sign in 'by' argument\nCalls: seq -> seq.default\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "direct-quantile",
+   "status": 1,
+   "stderr": "Error in quantile.default(1:4, 2) : 'probs' outside [0,1]\nCalls: quantile -> quantile.default\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "direct-median",
+   "status": 1,
+   "stderr": "Error in median.default(factor(\"a\")) : need numeric data\nCalls: median -> median.default\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "direct-diff",
+   "status": 1,
+   "stderr": "Error in diff.default(1:3, lag = 0) : \n  'lag' and 'differences' must be integers >= 1\nCalls: diff -> diff.default\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "forwarded-ok",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1 2 3\n[1] 3 5\n"
+  },
+  {
+   "id": "forwarded-missing-x-quantile",
+   "status": 1,
+   "stderr": "Error in quantile.default(...) : argument \"x\" is missing, with no default\nCalls: f -> quantile -> quantile.default -> is.factor\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "forwarded-missing-x-median-named",
+   "status": 1,
+   "stderr": "Error in median.default(...) : argument \"x\" is missing, with no default\nCalls: f -> median -> median.default -> is.factor\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "forwarded-missing-x-median-empty",
+   "status": 1,
+   "stderr": "Error in median.default(...) : argument \"x\" is missing, with no default\nCalls: f -> median -> median.default -> is.factor\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "direct-missing-x-quantile",
+   "status": 1,
+   "stderr": "Error in quantile.default(probs = 0.5) : \n  argument \"x\" is missing, with no default\nCalls: quantile -> quantile.default -> is.factor\nExecution halted\n",
+   "stdout": ""
+  }
+ ],
+ "file": "rill-tests/errfmt/test_8.R",
+ "format": "rill-out",
+ "v": 1
+}

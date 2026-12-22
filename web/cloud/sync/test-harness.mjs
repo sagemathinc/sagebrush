@@ -7,7 +7,7 @@
 // - buildEntry, migrate, makeSignIn, makeSocket: test-sync.mjs's own helpers,
 //   moved here unchanged.
 // - startCloud: one sync Worker in Miniflare (real SyncAccount/SyncDoc on
-//   SQLite, D1, R2, a fake CoCalc for the limits), listening on a local port so
+//   SQLite, D1, R2, the accounts' plans through the test entry's plan seam), listening on a local port so
 //   that a browser page's socket can be proxied to it.
 import { readdirSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
@@ -50,6 +50,7 @@ export function makeSocket(fetchAt, SITE, clientOfId) {
     const waiting = [];
     let closed = null;
     let revoked = false;
+    const onClose = [];
     ws.addEventListener("message", (e) => {
       const m = JSON.parse(e.data);
       if (m.t === "revoked") revoked = true;
@@ -57,13 +58,27 @@ export function makeSocket(fetchAt, SITE, clientOfId) {
       if (w >= 0) waiting.splice(w, 1)[0].resolve(m);
       else queue.push(m);
     });
-    ws.addEventListener("close", (e) => (closed = e.code));
+    ws.addEventListener("close", (e) => {
+      closed = e.code;
+      for (const f of onClose.splice(0)) f(closed);
+    });
     let req = 0;
     const s = {
       status: 101,
       ws,
       queue,
+      /** Every automatic claim sent, in send order: { doc, client, req, answer } (answer undefined until it comes; test-sync.mjs's #5986 case). */
+      claims: [],
       get closed() { return closed; },
+      /** The close code once the socket is closed, or null if it is still open after `ms` (a bound for a failure, never
+       *  a wait for success: a close that comes sooner returns at once, so no test depends on how fast the box is). */
+      whenClosed(ms = 15000) {
+        if (closed !== null) return Promise.resolve(closed);
+        return new Promise((resolve) => {
+          const t = setTimeout(() => resolve(null), ms);
+          onClose.push((code) => (clearTimeout(t), resolve(code)));
+        });
+      },
       send: (m) => ws.send(JSON.stringify(m)),
       /** The next message `match` accepts, or null after 3 seconds. */
       next(match = () => true) {
@@ -100,10 +115,22 @@ export function makeSocket(fetchAt, SITE, clientOfId) {
           for (const c of cs) {
             const k = `${m.doc}:${epoch}:${c}`;
             if (claimed.has(k)) continue;
-            const cr = ++req;
-            s.send({ t: "doc_claim", req: cr, doc: m.doc, epoch, client: c, ...(m.owner ? { owner: m.owner } : {}) });
+            // (a claim that outlives the tests' 1 s pin, as one can on a loaded host, is answered "busy: this call
+            // expired; send again" and claims nothing: sent again, at most 5 times, as test-sync.mjs's resendExpired
+            // does; otherwise the batch went unclaimed, unknown_client, and every later one a gap (run 47930048958))
+            // (the exact message only: any other busy is the answer; each claim's answer kept in s.claims, in order)
             const t0 = Date.now();
-            const a = await answer(cr, 30_000);
+            let a = null;
+            for (let i = 0; i < 5; i++) {
+              const cr = ++req;
+              s.send({ t: "doc_claim", req: cr, doc: m.doc, epoch, client: c, ...(m.owner ? { owner: m.owner } : {}) });
+              // (recorded as sent, its answer filled in when it comes: two asks at once keep s.claims in send order, #6512)
+              const entry = { doc: m.doc, client: c, req: cr, answer: undefined };
+              s.claims.push(entry);
+              a = await answer(cr, 30_000);
+              entry.answer = a;
+              if (!(a?.t === "error" && a.code === "busy" && a.detail?.message === "this call expired; send again")) break;
+            }
             if (Date.now() - t0 > 3000) console.log(`SLOW-CLAIM ${m.doc} ${c} ${Date.now() - t0} ms: ${a === null ? "no answer" : a.t}`);
             if (a?.t === "ack") claimed.add(k);
           }
@@ -120,9 +147,76 @@ export function makeSocket(fetchAt, SITE, clientOfId) {
   };
 }
 
+// Only the cloud suite wraps the volume. Observe the pipe's rejections here too: workerd and Node are separate processes.
+const cloudEntry = `
+import { SyncVolume as Volume } from "./entry.mjs";
+export { default } from "./entry.mjs";
+export * from "./entry.mjs";
+let unhandled = 0;
+addEventListener("unhandledrejection", () => unhandled++);
+export class SyncVolume extends Volume {
+  async testUnhandled() { return unhandled; }
+  async testFailCopy() { this.failCopy = true; }
+  // (the next put whose key ends with \`suffix\` throws, as a transient bucket failure; or its bytes are altered in
+  // transit, its options (a checksum) kept)
+  async testFailPut(a) { this.failPut = a.suffix; }
+  async testCorruptPut(a) { this.corruptPut = a.suffix; }
+  bucket() {
+    const b = super.bucket();
+    return {
+      head: async (...a) => {
+        // (a create held at its HEAD check, its first await, when a test holds "create-check")
+        if (String(a[0]).endsWith("/HEAD") && this.gates.has("create-check") && !this.waitingAt.has("create-check")) await this.gate("create-check");
+        return b.head(...a);
+      },
+      get: (...a) => b.get(...a), list: (...a) => b.list(...a), delete: (...a) => b.delete(...a),
+      put: async (key, value, options) => {
+        if (this.failPut && key.endsWith(this.failPut)) {
+          this.failPut = null;
+          throw new Error("put failed");
+        }
+        if (this.corruptPut && key.endsWith(this.corruptPut) && value instanceof Uint8Array) {
+          this.corruptPut = null;
+          value = Uint8Array.from(value, (x, i) => (i === 0 ? x ^ 1 : x));
+        }
+        if (this.failCopy && value instanceof ReadableStream) {
+          this.failCopy = false;
+          await value.cancel(new Error("copy cancelled"));
+          throw new Error("copy failed");
+        }
+        if (key.endsWith("/HEAD") && !this.waitingAt.has("create")) await this.gate("create");
+        return b.put(key, value, options);
+      },
+    };
+  }
+  // Signal arrival at a held gate and receipt of a second commit, independently of when it begins work.
+  started = 0;
+  swaps = 0;
+  async testHold(a) {
+    this.reached = Promise.withResolvers();
+    this.second = Promise.withResolvers();
+    this.started = this.swaps = 0;
+    return super.testHold(a);
+  }
+  async gate(name) {
+    if (name === "swap") this.swaps++;
+    if (this.gates.has(name)) this.reached.resolve();
+    return super.gate(name);
+  }
+  async commit(a) {
+    if (this.waitingAt.has("swap")) this.second.resolve();
+    return super.commit(a);
+  }
+  async commitNow(a) { this.started++; return super.commitNow(a); }
+  async testReached() { await this.reached.promise; }
+  async testSecond() { await this.second.promise; return { started: this.started, swaps: this.swaps }; }
+  async testSwaps() { return this.swaps; }
+}
+`;
+
 /**
  * One sync Worker for tests from outside this file (sync-client's two-device cases): `accounts` allowlisted, each with
- * a plan of `storage_bytes` (default 16 MiB) at the fake CoCalc. Listens on 127.0.0.1 (`port`, default any free one).
+ * a plan of `storage_bytes` (default 16 MiB), given by the test entry's plan seam (its test_plans table, share/test-plans.ts). Listens on 127.0.0.1 (`port`, default any free one).
  * Resolves to:
  * - `url`: the Worker's origin, http://127.0.0.1:<port>, to proxy pages' requests and sockets to (the server checks
  *   that `Origin` is this origin);
@@ -131,44 +225,44 @@ export function makeSocket(fetchAt, SITE, clientOfId) {
  * - `socket(cookie)`: a raw account socket in Node (makeSocket's), if wanted;
  * - `stop()`.
  */
-export async function startCloud({ accounts, storage_bytes = 16 << 20, port = 0 } = {}) {
+// (cloud: true adds the cloud volumes' bindings, web/cloud/sync/cloud-route.ts: the bucket, the volume objects, the flag)
+export async function startCloud({ accounts, storage_bytes = 16 << 20, port = 0, cloud = false } = {}) {
   if (!Array.isArray(accounts) || accounts.length === 0) throw new Error("startCloud: name the accounts to allowlist");
   const require = createRequire(join(here, "../../site/package.json"));
   const { Miniflare, convertV4MiniflareOptions } = require("miniflare");
   const limits = { storage_bytes, max_file_bytes: 50_000, sync: { enabled: true, version_bytes: 1000, read_bytes_per_day: 1 << 30 } };
-  const cocalc = async (req) => {
-    const u = new URL(req.url);
-    if (u.pathname === "/api/v2/sagebrush/limits") {
-      return accounts.includes(u.searchParams.get("account_id")) ? Response.json(limits) : Response.json({ error: "no_account" }, { status: 404 });
-    }
-    return new Response("not found", { status: 404 });
-  };
   const mf = new Miniflare(convertV4MiniflareOptions({
     host: "127.0.0.1",
     port,
     workers: [
       {
-        modules: true,
-        script: buildEntry(),
+        ...(cloud ? { modules: [
+          { type: "ESModule", path: "cloud.mjs", contents: cloudEntry },
+          { type: "ESModule", path: "entry.mjs", contents: buildEntry() },
+        ] } : { modules: true, script: buildEntry() }),
         compatibilityDate: "2026-10-01",
         d1Databases: ["SHARE_DB"],
-        r2Buckets: ["SHARE_BUCKET"],
+        r2Buckets: cloud ? ["SHARE_BUCKET", "CLOUD_BUCKET"] : ["SHARE_BUCKET"],
         name: "sync",
-        bindings: { SESSION_KEY: "session-key", SHARE_DEV: "1", DEV_AUTH_TOKEN: "dev-token", COCALC_ORIGIN: "https://cocalc.test", COCALC_CLIENT_SECRET: "client-secret", PURGE_KEY: "purge-key", LIMITS_KEY: "limits-key", SYNC_ACCOUNTS: accounts.join(",") },
-        durableObjects: { SYNC_ACCOUNT: { className: "SyncAccount", useSQLite: true }, SYNC_DOC: { className: "SyncDoc", useSQLite: true } },
-        outboundService: cocalc,
-        ratelimits: { SYNC_PREAUTH: { namespace_id: "1101", simple: { limit: 100000, period: 60 } }, SYNC_INGRESS_IP: { namespace_id: "81101", simple: { limit: 1000000, period: 60 } }, SYNC_ACCOUNT_INGRESS: { namespace_id: "91101", simple: { limit: 1000000, period: 60 } }, SYNC_ADMIN_LIMIT: { namespace_id: "1102", simple: { limit: 100000, period: 60 } } },
+        bindings: { SESSION_KEY: "session-key", SHARE_DEV: "1", DEV_AUTH_TOKEN: "dev-token", SYNC_ACCOUNTS: accounts.join(","), ...(cloud ? { CLOUD_VOLUMES: "1", SYNC_URL_KEY: "cloud-url-key", SYNC_TEST_PIN_MS: "60000" } : {}) },
+        durableObjects: { SYNC_ACCOUNT: { className: "SyncAccount", useSQLite: true }, SYNC_DOC: { className: "SyncDoc", useSQLite: true }, ...(cloud ? { SYNC_VOLUME: { className: "SyncVolume", useSQLite: true } } : {}) },
+        ratelimits: { SYNC_PREAUTH: { namespace_id: "1101", simple: { limit: 100000, period: 60 } }, SYNC_INGRESS_IP: { namespace_id: "81101", simple: { limit: 1000000, period: 60 } }, SYNC_ACCOUNT_INGRESS: { namespace_id: "91101", simple: { limit: 1000000, period: 60 } } },
       },
     ],
   }));
   const url = (await mf.ready).origin;
-  await migrate(await mf.getD1Database("SHARE_DB", "sync"));
+  const db = await mf.getD1Database("SHARE_DB", "sync");
+  await migrate(db);
+  // (each account's plan, for the test entry's plan seam; an account not named has no plan)
+  await db.prepare("CREATE TABLE test_plans (account_id TEXT PRIMARY KEY, plan TEXT, held INTEGER NOT NULL DEFAULT 0)").run();
+  for (const a of accounts) await db.prepare("INSERT INTO test_plans (account_id, plan) VALUES (?1, ?2)").bind(a, JSON.stringify(limits)).run();
   // (one Worker, at `url`: every request goes there, whatever origin a helper names; the helpers send `origin: url`)
   const fetchAt = (_origin, path, init = {}) => dispatch(mf, url + path, { redirect: "manual", ...init });
   const signIn = makeSignIn(fetchAt, url);
   return {
     url,
     mf,
+    fetchAt,
     signIn: (account_id) => signIn(account_id, url),
     enable: (cookie) => fetchAt(url, "/api/sync/v1/enable", { method: "POST", headers: { cookie, origin: url, "content-type": "application/json" }, body: "{}" }),
     socket: makeSocket(fetchAt, url, (id) => id.slice(id.indexOf("_") + 1)),

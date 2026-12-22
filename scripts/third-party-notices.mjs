@@ -28,6 +28,8 @@ import { dirname, join } from "node:path";
 import { createHash } from "node:crypto";
 import { fileURLToPath } from "node:url";
 
+import { plotlyNotice } from "./plotly-notices.mjs";
+
 const root = fileURLToPath(new URL("..", import.meta.url));
 const check = process.argv.includes("--check");
 
@@ -44,9 +46,16 @@ const PARTS = {
   cpython: () => section("CPython"),
   expat: () => section("libexpat"),
   numpy: () => section("NumPy"),
+  pocketfft: () => section("pocketfft"),
   scipy: () => section("SciPy"),
+  odepack: () => section("ODEPACK"),
   sklearn: () => section("scikit-learn"),
   matplotlib: () => section("matplotlib"),
+  seaborn: () => section("seaborn"),
+  plotly: () => plotlyNotice(root),
+  // (the Files panel's PDF preview, web/vendor/pdfjs: its NOTICE.md section and the package's own license text)
+  // (and its data's licenses: the CMaps', and the JPEG 2000 and JBIG2 decoders' with PDF.js's for their builds)
+  pdfjs: () => section("PDF.js") + "\n\n" + ["LICENSE", "cmaps/LICENSE", "wasm/LICENSE_OPENJPEG", "wasm/LICENSE_PDFJS_OPENJPEG", "wasm/LICENSE_JBIG2", "wasm/LICENSE_PDFJS_JBIG2"].map((f) => (f === "LICENSE" ? "" : `--- ${f} ---\n\n`) + readFileSync(join(root, "web/vendor/pdfjs", f), "utf8").replace(/\r\n/g, "\n").trim()).join("\n\n"),
   dragon4: () => section("Dragon4"),
   dejavu: () => section("DejaVu Sans"),
   arm: () => section("Arm Optimized Routines"),
@@ -57,7 +66,7 @@ const PARTS = {
   // the Hilbert modular forms engine (engine/hmf) ports PSAGE code by
   // permission of its author; it is in every package with the web engine
   psage: () => section("PSAGE"),
-  cremona: () => "### John Cremona's ecdata (Artistic License 2.0)\n\nThe elliptic curves of conductor below 1000 (`_cremona_small.py`) are from\nJohn Cremona's ecdata, https://github.com/JohnCremona/ecdata, under the\nArtistic License 2.0 (LICENSE-Artistic-2.0.txt, ecdata's LICENSE file):\nlabel, minimal a-invariants, rank and torsion order, unchanged.",
+  cremona: () => "### John Cremona's ecdata (Artistic License 2.0)\n\nThe elliptic curves of conductor below 1000 (`_cremona_small.py`) are from\nJohn Cremona's ecdata, https://github.com/JohnCremona/ecdata, under the\nArtistic License 2.0 (LICENSE-Artistic-2.0.txt, ecdata's LICENSE file):\nlabel, minimal a-invariants, rank, torsion order, integral x-coordinates and prime-degree isogeny graphs. The same data supplies twist tie choices through conductor 9999.",
   turbo: () => "### Google's Turbo colormap (Apache-2.0)\n\nThe Turbo colormap's table (`_matlab_turbo.py`, which MATLAB programs' `turbo`\ninterpolates) is the 256-entry table published by Anton Mikhailov,\nCopyright 2019 Google LLC, under the Apache License 2.0 (LICENSE-APACHE),\nunchanged.",
 };
 
@@ -68,13 +77,15 @@ const PYPI = pypiBlock.split(/\n(?=### )/).map((x) => x.trim()).filter((x) => x.
 PYPI.forEach((text, i) => (PARTS["pypi-" + i] = () => text));
 const PYPI_PARTS = PYPI.map((_, i) => "pypi-" + i);
 
+// (`also`: crates of another manifest a package links too: the notebook page loads the browser cloud core's module, a
+// pinned one built from cloud-core/, its own crate outside engine/'s workspace)
 const PACKAGES = [
   { file: "engine/py/THIRD-PARTY-NOTICES.txt", what: "the Python package (wheel and sdist of `sagebrush`)", crates: ["sagebrush-py"], parts: ["matplotlib", "smalljac", "psage", "cremona", "dejavu"], artistic: "engine/py" },
   { file: "cdn/THIRD-PARTY-NOTICES.txt", what: "the npm package `sagebrush-web`", crates: ["sagebrush-web"], parts: ["smalljac", "psage", "cpython", "expat"] },
   // the desktop app's native code (app/src-tauri: Tauri, Wry, Tao, its
   // plugins, the platforms' bindings); its page carries the notebook's notices
   { file: "app/THIRD-PARTY-NOTICES-native.txt", what: "the desktop app's native code (app/src-tauri)", manifest: "app/src-tauri", crates: ["sagebrush-app"], parts: [], mpl: true, native: true },
-  { file: "packages/sagebrush/THIRD-PARTY-NOTICES.txt", what: "the npm package `sagebrush`, its standalone executables, the notebook page (sagebrush.space, the desktop app)", crates: ["sagebrush-web", "sagebrush-raster"], parts: ["cpython", "expat", "numpy", "dragon4", "scipy", "sklearn", "matplotlib", "arm", "fdlibm", "marimo", "lapack", "smalljac", "psage", "cremona", "turbo", "dejavu", ...PYPI_PARTS], artistic: "packages/sagebrush", web: true },
+  { file: "packages/sagebrush/THIRD-PARTY-NOTICES.txt", what: "the npm package `sagebrush`, its native addon packages (@sagebrush/native-*), its standalone executables, the notebook page (sagebrush.space, the desktop app)", crates: ["sagebrush-web", "sagebrush-raster", "sagebrush-node"], also: [{ manifest: "cloud-core", crates: ["sagebrush-cloud-core"] }], parts: ["cpython", "expat", "numpy", "pocketfft", "dragon4", "scipy", "odepack", "sklearn", "matplotlib", "seaborn", "arm", "fdlibm", "marimo", "lapack", "smalljac", "psage", "cremona", "turbo", "dejavu", "plotly", "pdfjs", ...PYPI_PARTS], artistic: "packages/sagebrush", web: true },
 ];
 
 const metas = new Map();
@@ -141,7 +152,14 @@ function gate(pkg, all) {
 
 function render(pkg) {
   ({ meta, byId, nodes } = metadata(pkg.manifest ?? "engine"));
-  const all = closure(pkg.crates);
+  let all = closure(pkg.crates);
+  // (crates of other manifests the package also links, `also`: their closures, each crate once)
+  for (const x of pkg.also ?? []) {
+    ({ meta, byId, nodes } = metadata(x.manifest));
+    const key = (p) => `${p.name} ${p.version} ${p.source ?? "own"}`;
+    const have = new Set(all.map(key));
+    all = [...all, ...closure(x.crates).filter((p) => !have.has(key(p)))];
+  }
   gate(pkg, all);
   const own = all.filter((p) => !p.source);
   const ext = all.filter((p) => p.source).sort((a, b) => a.name.localeCompare(b.name) || a.version.localeCompare(b.version));

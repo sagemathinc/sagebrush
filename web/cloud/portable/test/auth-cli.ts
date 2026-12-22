@@ -1,0 +1,376 @@
+// sagebrush-server's init, serve and admin (web/cloud/portable/cli.ts), as processes: the data directory's checks, one
+// first admin under concurrent inits, a crash after the config resumed without new secrets, the server's lock and
+// control socket (its secret required), admin offline with the server stopped, and an account-wide change left by a
+// crash finished at the next start, except a reset, which stays locked until the admin asks for it again.
+//   SAGEBRUSH_OVERLAY=worktree scripts/with-core.sh -- bun web/cloud/portable/test/auth-cli.ts <run-dir>
+import { spawn, spawnSync } from "node:child_process";
+import { chmodSync, existsSync, lstatSync, mkdirSync, readFileSync, rmSync, statSync, symlinkSync, unlinkSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { Database } from "bun:sqlite";
+import { sampleRecord } from "../cli.ts";
+
+const root = process.argv[2];
+if (!root) throw new Error("usage: auth-cli.ts <run-dir>");
+rmSync(root, { recursive: true, force: true });
+mkdirSync(root, { recursive: true });
+const CLI = join(import.meta.dir, "..", "cli.ts");
+let failures = 0, count = 0;
+const ok = (c: unknown, what: string) => {
+  count++;
+  if (!c) {
+    failures++;
+    console.log("FAIL", what);
+  }
+};
+/** A child's exit: at once if it has already exited (a server that refused to start), never a wait for an event gone by */
+const exitOf = (p: { exitCode: number | null; signalCode: string | null; once(e: "exit", f: () => void): unknown }) =>
+  p.exitCode !== null || p.signalCode !== null ? Promise.resolve() : new Promise<void>((res) => p.once("exit", () => res()));
+const run = (...a: string[]) => spawnSync(process.execPath, [CLI, ...a], { encoding: "utf8" });
+const otpOf = (s: string) => s.match(/One-time password[^:]*: ([0-9A-Z-]+)/)?.[1] ?? null;
+
+// ---- check's disk-state sample (sampleRecord), against scripted lock probes and records: a sample stands when its two
+//      probes agree, and not running with an unclean record it is taken again (at most three); each its own pair
+{
+  type Probe = "free" | "held" | "absent";
+  const sample = (probes: Probe[], reads: string[]) => {
+    let p = 0, r = 0;
+    const out = sampleRecord(() => {
+      const x = probes[p++];
+      if (x === undefined) throw new Error("probed too often");
+      return x;
+    }, () => reads[r++], (rec) => rec !== "clean");
+    return { ...out, probes: p, reads: r };
+  };
+  let s = sample(["free", "free"], ["clean"]);
+  ok(s.rec === "clean" && !s.running && s.probes === 2, "sample: no server, clean: one sample");
+  s = sample(["held", "held"], ["armed"]);
+  ok(s.rec === "armed" && s.running && s.probes === 2, "sample: held before and after the read: a running server's record");
+  s = sample(["held", "free", "free", "free"], ["armed", "clean"]);
+  ok(s.rec === "clean" && !s.running && s.reads === 2, `sample: a server stopping during the read: taken again, "clean" (${JSON.stringify(s)})`);
+  // (no lock file, then a first serve that started and stopped cleanly during the read: "armed" read, the lock free
+  // after; taken again, "clean" by then, never the "armed" read before)
+  s = sample(["absent", "free", "free", "free"], ["armed", "clean"]);
+  ok(s.rec === "clean" && !s.running && s.reads === 2, `sample: a first serve started and stopped during the read: taken again (${JSON.stringify(s)})`);
+  s = sample(["absent", "held", "held", "held"], ["armed", "armed"]);
+  ok(s.rec === "armed" && s.running && s.reads === 2, "sample: a first serve starting during the read: taken again, running");
+  // (a crashed server: its "armed" stays, the lock free: three samples, then not running with "armed", which fails)
+  s = sample(["free", "free", "free", "free", "free", "free"], ["armed", "armed", "armed"]);
+  ok(s.rec === "armed" && !s.running && s.reads === 3, `sample: a crashed server's "armed": three samples, not running (${JSON.stringify(s)})`);
+  // (running on one sample, then free on the next: never an earlier sample's "running")
+  s = sample(["absent", "held", "free", "free", "free", "free"], ["armed", "armed", "armed"]);
+  ok(s.rec === "armed" && !s.running && s.reads === 3, `sample: running on one sample, free on the next: not running (${JSON.stringify(s)})`);
+  // (no lock file, "clean" read, then a first serve that started, wrote "armed" and crashed during the read: the lock
+  // file there after, free; taken again, the crashed server's "armed", never the stale "clean")
+  s = sample(["absent", "free", "free", "free", "free", "free"], ["clean", "armed", "armed"]);
+  ok(s.rec === "armed" && !s.running && s.reads === 3, `sample: a first serve started and crashed during the read: never the stale "clean" (${JSON.stringify(s)})`);
+  s = sample(["held", "absent", "held", "absent", "held", "absent"], ["a", "b", "c"]);
+  ok(s.rec === "c" && !s.running && s.probes === 6, "sample: a server that keeps changing: three samples, then the last pair");
+}
+
+// ---- the data directory's checks
+const wide = join(root, "wide");
+mkdirSync(wide, { mode: 0o755 });
+chmodSync(wide, 0o755);
+ok(run("init", "--data", wide, "--admin-email", "a@example.org").status !== 0, "a directory open to others is refused");
+const target = join(root, "target");
+mkdirSync(target, { mode: 0o700 });
+symlinkSync(target, join(root, "link"));
+ok(run("init", "--data", join(root, "link"), "--admin-email", "a@example.org").status !== 0, "a symlink is refused");
+ok(run("init", "--data", join(root, "x"), "--admin-email", "not an email").status !== 0, "an admin email outside the canonical form is refused");
+
+// ---- init: once, concurrently one winner
+{
+  // (the lock against another contender's shared lock, which each holds for a moment on its way in: the lock is still
+  // taken, so two at once never both lose it (both inits refused, as BEGIN EXCLUSIVE could); a second taker loses it)
+  const { takeLock } = await import("../cli.ts");
+  const f = join(root, "lock-probe");
+  const other = new Database(f, { create: true });
+  other.exec("BEGIN");
+  other.query("SELECT count(*) FROM sqlite_master").get();
+  const held = takeLock(f);
+  ok(held !== null, "the lock is taken while another contender holds a shared lock on its way in");
+  const t0 = Date.now();
+  ok(takeLock(f) === null, "…and a second taker is refused while it is held");
+  const waited = Date.now() - t0;
+  ok(waited >= 200 && waited < 2000, `…after trying again for its 250 ms (${waited} ms)`);
+  other.exec("COMMIT");
+  other.close();
+  held?.close();
+  // (a lock held only for a moment, as check holds the server lock to read the disk-state record under it: another
+  // process holds it for 100 ms, and a taker waits that out and takes it, never refused as if a server held it)
+  const ready = join(root, "lock-brief-ready");
+  const brief = spawn(process.execPath, ["-e", `const { Database } = require("bun:sqlite"); const d = new Database(${JSON.stringify(f)}); d.exec("BEGIN IMMEDIATE"); require("node:fs").writeFileSync(${JSON.stringify(ready)}, ""); setTimeout(() => d.close(), 100);`], { stdio: "ignore" });
+  for (const t = Date.now(); !existsSync(ready) && Date.now() - t < 10_000; ) await new Promise((r) => setTimeout(r, 5));
+  const t1 = Date.now();
+  const after = existsSync(ready) ? takeLock(f) : null;
+  ok(after !== null && Date.now() - t1 < 1000, `a lock held for a moment (check's read) is waited out and taken (${Date.now() - t1} ms)`);
+  after?.close();
+  await exitOf(brief);
+}
+const dir = join(root, "site");
+const [p1, p2] = [0, 1].map(() => new Promise<{ code: number | null; out: string }>((res) => {
+  const p = spawn(process.execPath, [CLI, "init", "--data", dir, "--admin-email", "Admin@Example.ORG"], { stdio: ["ignore", "pipe", "pipe"] });
+  let out = "";
+  p.stdout.on("data", (d) => (out += d));
+  p.stderr.on("data", (d) => (out += d));
+  p.on("exit", (code) => res({ code, out }));
+}));
+const both = await Promise.all([p1, p2]);
+const winners = both.filter((r) => r.code === 0 && otpOf(r.out));
+ok(winners.length === 1, `two inits at once: exactly one makes the admin (${both.map((b) => b.code).join(",")})`);
+const otp0 = otpOf(winners[0]?.out ?? "")!;
+ok((statSync(dir).mode & 0o777) === 0o700 && (statSync(join(dir, "config.json")).mode & 0o777) === 0o600, "the directory is 0700 and the config 0600");
+const cfg0 = readFileSync(join(dir, "config.json"), "utf8");
+ok(!both.some((b) => b.out.includes(JSON.parse(cfg0).session_key) || b.out.includes(JSON.parse(cfg0).control_secret)), "no secret is printed");
+const again = run("init", "--data", dir, "--admin-email", "admin@example.org");
+ok(again.status !== 0 && /already set up/.test(again.stderr) && !otpOf(again.stdout), "a second init makes nothing and prints no password");
+ok(readFileSync(join(dir, "config.json"), "utf8") === cfg0, "and keeps the config (the same secrets)");
+ok(JSON.parse(cfg0).trusted_proxy === "127.0.0.1", "listening on loopback, the trusted proxy is this machine's (127.0.0.1)");
+ok(JSON.parse(cfg0).files_url === "http://files.localhost:8788" && JSON.parse(cfg0).public_url === "http://site.localhost:8787", "by default the site is site.localhost and the files origin files.localhost (different hostnames)");
+{
+  const same = run("init", "--data", join(root, "same-host"), "--admin-email", "a@example.org", "--public-url", "http://localhost:8787", "--files-url", "http://localhost:8788");
+  ok(same.status !== 0 && /share the hostname/.test(same.stderr), "init refuses a files origin on the site's hostname, even on another port (cookies aren't port-scoped)");
+}
+{
+  // (the public origins themselves decide HTTPS, whatever the listen address (a TLS proxy listens on loopback) and the
+  // auth mode; only local loopback names may be http; origins only)
+  const tryInit = (name: string, ...extra: string[]) => run("init", "--data", join(root, name), "--admin-email", "a@example.org", ...extra);
+  let r = tryInit("o1", "--public-url", "http://math.example.edu", "--files-url", "http://math-files.example.net");
+  ok(r.status !== 0 && /must be https/.test(r.stderr), "init refuses public http URLs, though the listeners are loopback");
+  r = tryInit("o2", "--auth", "workos", "--public-url", "http://math.example.edu", "--files-url", "https://math-files.example.net");
+  ok(r.status !== 0 && /public_url must be https/.test(r.stderr), "…with WorkOS sign-in too");
+  r = tryInit("o3", "--public-url", "https://math.example.edu/site", "--files-url", "https://math-files.example.net");
+  ok(r.status !== 0 && /origin only/.test(r.stderr), "init refuses a URL with a path (origins only)");
+  r = tryInit("o4", "--public-url", "https://user:pw@math.example.edu", "--files-url", "https://math-files.example.net");
+  ok(r.status !== 0 && /origin only/.test(r.stderr), "…or with credentials in it");
+  r = tryInit("o5", "--public-url", "https://math.example.edu", "--files-url", "https://math-files.example.net");
+  ok(r.status === 0 && otpOf(r.stdout), "public https origins on two hostnames: accepted");
+  r = tryInit("o6", "--public-url", "http://site.localhost:9001", "--files-url", "http://files.localhost:9002");
+  ok(r.status === 0, "local http on site.localhost and files.localhost: accepted (local testing)");
+  r = tryInit("o7", "--public-url", "https://Math.Example.EDU:443", "--files-url", "HTTPS://math-files.example.net:443/");
+  const o7 = r.status === 0 ? JSON.parse(readFileSync(join(root, "o7", "config.json"), "utf8")) : {};
+  ok(r.status === 0 && o7.public_url === "https://math.example.edu" && o7.files_url === "https://math-files.example.net", `valid spellings of an origin (case, the default port, a trailing slash): accepted, and stored normalized (${o7.public_url}, ${o7.files_url})`);
+  r = tryInit("o8", "--public-url", "https://math.example.edu?", "--files-url", "https://math-files.example.net#");
+  ok(r.status !== 0 && /origin only/.test(r.stderr), "an empty query or fragment is still refused");
+}
+ok(/Bun \d+\.\d+\.\d+/.test(run("--version").stdout) && /a source checkout/.test(run("--version").stdout), "--version names Bun's version (and, from the source tree, says so)");
+{
+  // (an installed download's MANIFEST.json, as assemble.ts writes it: --version reports the assets' release and the
+  // server's own commits apart)
+  const inst = join(root, "installed");
+  mkdirSync(join(inst, "share"), { recursive: true });
+  writeFileSync(join(inst, "MANIFEST.json"), JSON.stringify({ v: 1, assets: { n: 31, cloud: "a".repeat(40), core: "b".repeat(40), engine: "0123456789abcdef0123" }, server: { cloud: "c".repeat(40), core: "d".repeat(40) }, files: {} }));
+  const v = spawnSync(process.execPath, [CLI, "--version"], { encoding: "utf8", env: { ...process.env, SAGEBRUSH_SHARE: join(inst, "share") } });
+  ok(v.status === 0 && v.stdout.includes(`assets: release n31 (cloud ${"a".repeat(40)}, core ${"b".repeat(40)}, engine 0123456789abcdef0123)`) && v.stdout.includes(`server: cloud ${"c".repeat(40)}, core ${"d".repeat(40)}`), `--version on an installed download: the assets' release and the server's commits, apart (${v.stdout.trim()})`);
+}
+ok(run("init", "--data", join(root, "px"), "--admin-email", "a@example.org", "--trusted-proxy", "proxy.example").status !== 0, "a trusted proxy that isn't one IP address is refused");
+// (a crash after the config was written, before the admin: the next init keeps those secrets)
+const half = join(root, "half");
+mkdirSync(half, { mode: 0o700 });
+writeFileSync(join(half, "config.json"), JSON.stringify({ v: 1, auth: "builtin", public_url: "http://127.0.0.1:1", listen: "127.0.0.1:1", session_key: "kept-session-key", control_secret: "kept-control-secret", url_key: "kept-url", default_limits: { storage_bytes: 1, max_file_bytes: 1 } }), { mode: 0o600 });
+// (that config is from before the files origin existed: init stops, before the admin, with one actionable line)
+const noFiles = run("init", "--data", half, "--admin-email", "admin@example.org");
+ok(noFiles.status !== 0 && /no files origin: add files_url and listen_files to config\.json \(see RUNBOOK\.md\)/.test(noFiles.stderr) && !otpOf(noFiles.stdout), "a config without a files origin: init fails before making the admin, saying what to add");
+{
+  const sv = run("serve", "--data", half);
+  ok(sv.status !== 0 && /no files origin: add files_url and listen_files to config\.json \(see RUNBOOK\.md\)/.test(sv.stderr), "…and serve fails with the same line");
+}
+// (with its files origin, the same crash resumes with the same secrets)
+const half2 = join(root, "half2");
+mkdirSync(half2, { mode: 0o700 });
+writeFileSync(join(half2, "config.json"), JSON.stringify({ ...JSON.parse(readFileSync(join(half, "config.json"), "utf8")), public_url: "http://site.localhost:1", files_url: "http://files.localhost:2", listen_files: "127.0.0.1:2" }), { mode: 0o600 });
+const resumed = run("init", "--data", half2, "--admin-email", "admin@example.org");
+ok(resumed.status === 0 && otpOf(resumed.stdout) && JSON.parse(readFileSync(join(half2, "config.json"), "utf8")).session_key === "kept-session-key", "init after a crash past the config resumes with the same secrets");
+
+
+// ---- serve: the lock, the control socket
+const port = await new Promise<number>((res) => {
+  const l = Bun.listen({ hostname: "127.0.0.1", port: 0, socket: { data() {} } });
+  const n = l.port;
+  l.stop(true);
+  res(n);
+});
+const c = JSON.parse(cfg0);
+const fport = await new Promise<number>((res) => {
+  const l = Bun.listen({ hostname: "127.0.0.1", port: 0, socket: { data() {} } });
+  const n = l.port;
+  l.stop(true);
+  res(n);
+});
+c.listen = `127.0.0.1:${port}`;
+c.public_url = `http://site.localhost:${port}`;
+c.listen_files = `127.0.0.1:${fport}`;
+c.files_url = `http://files.localhost:${fport}`;
+// (the release's site files, a small fixture: serve needs share/site, its manifest and share/engines)
+const share = join(root, "share");
+mkdirSync(join(share, "site"), { recursive: true });
+// (the engines: a sealed, empty disk bucket, as the build makes one; serve opens it read-only)
+{
+  const { PortableDiskBucket } = await import("../r2-disk.ts");
+  new PortableDiskBucket(join(share, "engines")).seal();
+}
+writeFileSync(join(share, "site", "index.html"), "<h1>home</h1>");
+const { buildAssetManifest } = await import("../asset-manifest.ts");
+writeFileSync(join(share, "site-manifest.json"), JSON.stringify(await buildAssetManifest(join(share, "site"))));
+writeFileSync(join(dir, "config.json"), JSON.stringify(c), { mode: 0o600 });
+const server = spawn(process.execPath, [CLI, "serve", "--data", dir, "--share", share], { stdio: ["ignore", "pipe", "pipe"] });
+let log = "";
+server.stdout.on("data", (d) => (log += d));
+server.stderr.on("data", (d) => (log += d));
+for (let i = 0; i < 100 && !/Serving/.test(log); i++) await new Promise((r) => setTimeout(r, 100));
+ok(/Serving/.test(log), "the server starts");
+{
+  const ck = run("check", "--data", dir, "--share", share);
+  ok(ck.status === 0 && /different hostnames/.test(ck.stdout) && /every migration recorded/.test(ck.stdout), "check passes on the running site (origins, migrations, no drift)");
+  const bad = JSON.parse(readFileSync(join(dir, "config.json"), "utf8"));
+  const bdir = join(root, "check-bad");
+  mkdirSync(bdir, { mode: 0o700, recursive: true });
+  writeFileSync(join(bdir, "config.json"), JSON.stringify({ ...bad, files_url: bad.public_url.replace(/:\d+$/, ":9") }), { mode: 0o600 });
+  const ck2 = run("check", "--data", bdir, "--share", share);
+  ok(ck2.status !== 0 && /share the hostname/.test(ck2.stdout), "check fails a config whose files origin shares the site's hostname");
+}
+ok(run("serve", "--data", dir, "--share", share).status !== 0, "a second server on the same directory is refused (the lock)");
+ok((statSync(join(dir, "control.sock")).mode & 0o777) === 0o600, "the control socket is 0600");
+const bad = await fetch("http://localhost/", { unix: join(dir, "control.sock"), method: "POST", headers: { authorization: "Bearer wrong", "content-type": "application/json" }, body: JSON.stringify({ op: "list" }) } as RequestInit);
+ok(bad.status === 403, "the control socket refuses a wrong secret");
+const created = run("admin", "--data", dir, "create", "user@example.org");
+ok(created.status === 0 && otpOf(created.stdout), "admin create through the running server's control socket gives a one-time password");
+const list = run("admin", "--data", dir, "list");
+ok(/admin@example.org\tadmin/.test(list.stdout) && /user@example.org\tuser\tactive\t\(password to set\)/.test(list.stdout), "admin list shows both accounts");
+const origin = `http://site.localhost:${port}`;
+const r = await fetch(origin + "/auth/login", { method: "POST", redirect: "manual", headers: { origin, "content-type": "application/x-www-form-urlencoded" }, body: new URLSearchParams({ email: "admin@example.org", password: otp0 }).toString() });
+ok(r.status === 303 && r.headers.get("location") === "/auth/change-password", "the admin's one-time password from init signs in to the forced change");
+server.kill("SIGTERM");
+await exitOf(server);
+
+// ---- admin offline (server stopped), and a crash mid-change finished at the next start (a reset left locked)
+const off = run("admin", "--data", dir, "disable", "user@example.org");
+ok(off.status === 0, "admin disable works with the server stopped (offline)");
+ok(/user@example.org\tuser\tdisabled/.test(run("admin", "--data", dir, "list").stdout), "and it took");
+{
+  // (a reset locked but never finished, as a crash would leave it: pending_op set, status locked)
+  const db = new Database(join(dir, "data", "share.sqlite"));
+  const { lock } = await import("../auth/machine.ts");
+  db.exec("PRAGMA busy_timeout = 5000");
+  run("admin", "--data", dir, "enable", "user@example.org");
+  lock(db, (db.query("SELECT account_id FROM selfhost_accounts WHERE email_canon = 'user@example.org'").get() as { account_id: string }).account_id, "disable", { kind: "host" });
+  ok((db.query("SELECT status FROM selfhost_accounts WHERE email_canon = 'user@example.org'").get() as { status: string }).status === "locked", "(a change left locked)");
+  db.close();
+}
+const server2 = spawn(process.execPath, [CLI, "serve", "--data", dir, "--share", share], { stdio: ["ignore", "pipe", "pipe"] });
+let log2 = "";
+server2.stdout.on("data", (d) => (log2 += d));
+server2.stderr.on("data", (d) => (log2 += d));
+for (let i = 0; i < 100 && !/Serving/.test(log2); i++) await new Promise((r) => setTimeout(r, 100));
+ok(/user@example.org\tuser\tdisabled/.test(run("admin", "--data", dir, "list").stdout), "the next start finished the change left by the crash");
+server2.kill("SIGTERM");
+await exitOf(server2);
+{
+  // (a reset left by a crash: the next start doesn't finish it (its one-time password would be shown to nobody); it
+  // says so, the account stays locked, and the admin's reset finishes it and shows the password)
+  run("admin", "--data", dir, "enable", "user@example.org");
+  const db = new Database(join(dir, "data", "share.sqlite"));
+  const { lock } = await import("../auth/machine.ts");
+  db.exec("PRAGMA busy_timeout = 5000");
+  lock(db, (db.query("SELECT account_id FROM selfhost_accounts WHERE email_canon = 'user@example.org'").get() as { account_id: string }).account_id, "reset", { kind: "host" });
+  db.close();
+}
+const server3 = spawn(process.execPath, [CLI, "serve", "--data", dir, "--share", share], { stdio: ["ignore", "pipe", "pipe"] });
+let log3 = "";
+server3.stdout.on("data", (d) => (log3 += d));
+server3.stderr.on("data", (d) => (log3 += d));
+for (let i = 0; i < 100 && !/Serving/.test(log3); i++) await new Promise((r) => setTimeout(r, 100));
+ok(/1 account\(s\) left locked/.test(log3) && /user@example.org\tuser\tlocked/.test(run("admin", "--data", dir, "list").stdout), "a reset left by a crash: the next start leaves it locked and says so");
+const redo = run("admin", "--data", dir, "reset", "user@example.org");
+ok(redo.status === 0 && otpOf(redo.stdout) && /user@example.org\tuser\tactive\t\(password to set\)/.test(run("admin", "--data", dir, "list").stdout), "the admin's reset finishes it, and shows its one-time password");
+server3.kill("SIGTERM");
+await exitOf(server3);
+{
+  // (a server killed outright (SIGKILL: docker rm -f, a crash) leaves its control socket's file: the next start
+  // removes it and serves, and admin reaches the new server through it; a non-socket at that path is refused)
+  const start = async (env: Record<string, string> = {}) => {
+    const sv = spawn(process.execPath, [CLI, "serve", "--data", dir, "--share", share], { stdio: ["ignore", "pipe", "pipe"], env: { ...process.env, ...env } });
+    let l = "";
+    sv.stdout.on("data", (d) => (l += d));
+    sv.stderr.on("data", (d) => (l += d));
+    const exited = new Promise((res) => sv.once("exit", res));
+    for (let i = 0; i < 100 && !/Serving/.test(l) && sv.exitCode === null; i++) await new Promise((r) => setTimeout(r, 100));
+    return { sv, log: () => l, exited };
+  };
+  const a = await start();
+  a.sv.kill("SIGKILL");
+  await a.exited;
+  ok(lstatSync(join(dir, "control.sock")).isSocket(), "(a killed server left its control socket's file)");
+  // (killed while its disk-state record was armed: in the same boot the next start refuses, and says to reboot; after a
+  // reboot (a new boot id, tests only) every database is checked and it serves: disk-gate.ts)
+  const same = await start();
+  await same.exited;
+  ok(!/Serving/.test(same.log()) && /was writing when its server last stopped/.test(same.log()) && /reboot/.test(same.log()), "after a SIGKILL while armed, a start in the same boot is refused");
+  const b = await start({ SAGEBRUSH_TEST_BOOT_ID: crypto.randomUUID() });
+  ok(/every database passed integrity_check/.test(b.log()) && /Serving/.test(b.log()) && /admin@example.org\tadmin/.test(run("admin", "--data", dir, "list").stdout), "after a reboot: checked, the stale socket removed, serving; admin reaches it through the new socket");
+  b.sv.kill("SIGTERM");
+  const code = await b.exited;
+  const rec = JSON.parse(readFileSync(join(dir, "state", "disk-state.json"), "utf8"));
+  ok(code === 0 && rec.state === "clean", "SIGTERM: a clean exit, the disk-state record clean (the next start needs no reboot)");
+  writeFileSync(join(dir, "control.sock"), "not a socket");
+  const c2 = await start();
+  await c2.exited;
+  ok(!/Serving/.test(c2.log()) && /control\.sock is in the way: it isn't a socket/.test(c2.log()) && readFileSync(join(dir, "control.sock"), "utf8") === "not a socket", "a file that isn't a socket at that path is refused, and left as it was");
+  ok(JSON.parse(readFileSync(join(dir, "state", "disk-state.json"), "utf8")).state === "clean", "…a start refused for a reason other than the disk leaves the record clean");
+  unlinkSync(join(dir, "control.sock"));
+}
+{
+  // (as after an upgrade: a migration of the new release not yet applied is a note, not a failure; serve applies it)
+  const db = new Database(join(dir, "data", "share.sqlite"));
+  // (an old-schema database: as a release before this migration left it, its table absent and unrecorded)
+  db.exec("DROP TABLE selfhost_jobs");
+  db.query("DELETE FROM portable_migrations WHERE name = 'site/0001_selfhost_jobs.sql'").run();
+  db.close();
+  const ck = run("check", "--data", dir, "--share", share);
+  ok(ck.status === 0 && /^INFO 1 migration\(s\) will be applied by serve: site\/0001_selfhost_jobs\.sql$/m.test(ck.stdout) && !/^FAIL/m.test(ck.stdout), "check on an old-schema database with the new binary: passes, listing the migration serve will apply (INFO)");
+  // (the upgrade goes on: serve applies them, and check is then clean)
+  const server4 = spawn(process.execPath, [CLI, "serve", "--data", dir, "--share", share], { stdio: ["ignore", "pipe", "pipe"] });
+  let log4 = "";
+  server4.stdout.on("data", (d) => (log4 += d));
+  server4.stderr.on("data", (d) => (log4 += d));
+  for (let i = 0; i < 100 && !/Serving/.test(log4); i++) await new Promise((r) => setTimeout(r, 100));
+  server4.kill("SIGTERM");
+  await exitOf(server4);
+  const ck2 = run("check", "--data", dir, "--share", share);
+  ok(/Serving/.test(log4) && ck2.status === 0 && /every migration recorded/.test(ck2.stdout), "…serve applies them at its start, and check is then clean");
+}
+{
+  // (a migration this release doesn't know: a newer release's database, or a corrupt record: check fails)
+  const db = new Database(join(dir, "data", "share.sqlite"));
+  db.query("INSERT INTO portable_migrations (name, applied) VALUES ('site/9999_from_the_future.sql', 0)").run();
+  db.close();
+  const ck = run("check", "--data", dir, "--share", share);
+  ok(ck.status !== 0 && /^FAIL the database records migrations this release doesn't know.*9999_from_the_future/m.test(ck.stdout), "check fails a database recording a migration this release doesn't know");
+}
+
+{
+  // (a disk error while serve starts, after the gate recorded it: the server must end by SIGKILL, not unwind into an
+  // exit that closes, and so checkpoints, what the gate holds.  A second site; the fsync shim (LD_PRELOAD) fails every
+  // fsync of its share.sqlite-wal, so its first startup commit fails with SQLITE_IOERR)
+  const d2 = join(root, "startup-poison");
+  ok(run("init", "--data", d2, "--admin-email", "a@example.org", "--listen", `127.0.0.1:${port}`, "--public-url", `http://site.localhost:${port}`, "--listen-files", `127.0.0.1:${fport}`, "--files-url", `http://files.localhost:${fport}`).status === 0, "(a second site, for a startup disk error)");
+  // (its daily jobs due from midnight UTC: startup's first tick claims the day in share.sqlite, the write that fails
+  // here, at any hour; at the default hour, 09 UTC, a start before it wrote nothing there and ended at the timeout)
+  const cfg2 = join(d2, "config.json");
+  writeFileSync(cfg2, JSON.stringify({ ...JSON.parse(readFileSync(cfg2, "utf8")), daily_hour_utc: 0 }));
+  const shim = join(root, "fsync-fail.so");
+  const cc = spawnSync("cc", ["-shared", "-fPIC", "-O2", "-o", shim, join(import.meta.dir, "fsync-fail.c"), "-ldl"], { encoding: "utf8" });
+  if (cc.status !== 0) throw new Error("building the fsync shim failed: " + cc.stderr);
+  const trigger = join(root, "startup-fsync-now");
+  writeFileSync(trigger, "");
+  const sv = spawnSync(process.execPath, [CLI, "serve", "--data", d2, "--share", share], { encoding: "utf8", timeout: 60_000, env: { ...process.env, LD_PRELOAD: shim, SB_FSYNC_FAIL_FILE: trigger, SB_FSYNC_FAIL_MATCH: "share.sqlite-wal" } });
+  rmSync(trigger);
+  const rec = JSON.parse(readFileSync(join(d2, "state", "disk-state.json"), "utf8"));
+  const wal = join(d2, "data", "share.sqlite-wal");
+  if (sv.signal !== "SIGKILL") console.log(`(serve ended: signal ${sv.signal}, status ${sv.status}, record ${rec.state}; ${(sv.stderr ?? "").slice(-300)})`);
+  ok(sv.signal === "SIGKILL" && rec.state === "poisoned", "a disk error while serve starts: recorded, then SIGKILL (never a normal exit)");
+  ok(existsSync(wal) && statSync(wal).size > 0, "…its share.sqlite-wal left as it was, not checkpointed by an exit");
+}
+
+console.log(`${count - failures}/${count} checks passed`);
+process.exit(failures ? 1 : 0);

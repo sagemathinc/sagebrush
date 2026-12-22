@@ -32,6 +32,7 @@
   "CuspForms": "> Dimension(CuspForms(23, 2));\n2",
   "CuspidalSubspace": "> S := CuspidalSubspace(ModularSymbols(11, 2, 1));\n> Dimension(S);\n1",
   "CyclicGroup": "> C := CyclicGroup(6);\n> C.1;\n(1, 2, 3, 4, 5, 6)\n> IsAbelian(C);\ntrue",
+  "CyclicGroup(Cat, RngIntElt)": "> #CyclicGroup(GrpPerm, 7);\n7",
   "CyclicGroup(RngIntElt)": "> #CyclicGroup(7);\n7",
   "CyclotomicField": "> K<z> := CyclotomicField(5);\n> z^5;\n1\n> Degree(K);\n4",
   "Decomposition": "> O := MaximalOrder(QuadraticField(-1));\n> #Decomposition(O, 5);\n2",
@@ -56,6 +57,9 @@
   "Divisors": "> Divisors(28);\n[ 1, 2, 4, 7, 14, 28 ]",
   "Domain": "> f := map< Integers() -> Rationals() | n :-> n / 2 >;\n> Domain(f);\nInteger Ring",
   "EchelonForm": "> EchelonForm(Matrix(Rationals(), 2, 3, [1, 2, 3, 2, 4, 7]));\n[1 2 0]\n[0 0 1]",
+  "Kernel": "> Kernel(Matrix(Integers(), 3, 2, [1, 2, 2, 4, 3, 6]));\nRSpace of degree 3, dimension 2 over Integer Ring\nEchelonized basis:\n( 1  1 -1)\n( 0  3 -2)",
+  "NullSpace": "> NullSpace(Matrix(Rationals(), 2, 1, [2, 4]));\nVector space of degree 2, dimension 1 over Rational Field\nEchelonized basis:\n(   1 -1/2)",
+  "Nullspace": "> Nullspace(Matrix(GF(5), 2, 2, [1, 2, 2, 4]));\nVector space of degree 2, dimension 1 over GF(5)\nEchelonized basis:\n(1 2)",
   "ElementaryDivisors": "> ElementaryDivisors(Matrix(Integers(), 2, 2, [2, 4, 6, 8]));\n[ 2, 4 ]",
   "EllipticCurve": "> E := EllipticCurve([0, 0, 1, -1, 0]);\n> Conductor(E);\n37\n> aInvariants(E);\n[ 0, 0, 1, -1, 0 ]\n> jInvariant(E);\n110592/37\n> Discriminant(E);\n37\n> Conductor(EllipticCurve(\"11a1\"));\n11",
   "Eltseq": "> P<x> := PolynomialRing(Integers());\n> Eltseq(3*x^2 + 1);\n[ 1, 0, 3 ]",
@@ -102,6 +106,7 @@
   "IsEmpty": "> IsEmpty([]), IsEmpty({1});\ntrue false",
   "IsEven": "> IsEven(10);\ntrue",
   "IsIrreducible": "> P<x> := PolynomialRing(Rationals());\n> IsIrreducible(x^4 + 1), IsIrreducible(x^2 - 4);\ntrue false",
+  "IsMinusOne": "> IsMinusOne(-1), IsMinusOne(1);\ntrue false",
   "IsOdd": "> IsOdd(10);\nfalse",
   "IsOne": "> IsOne(1), IsOne(-1);\ntrue false",
   "IsPrime": "> IsPrime(101);\ntrue\n> IsPrime(91);\nfalse",
@@ -156,6 +161,9 @@
   "Parent": "> Parent(5/3);\nRational Field\n> Parent(5);\nInteger Ring\n> Parent(GF(7) ! 3);\nFinite field of size 7\n> P<x> := PolynomialRing(Integers());\n> Parent(x^2);\nUnivariate Polynomial Ring in x over Integer Ring",
   "PartialFractionDecomposition": "> F<x> := FunctionField(Rationals());\n> P<y> := IntegerRing(F);\n> PartialFractionDecomposition(1/(x^2 - 1));\n[\n    <y - 1, 1, 1/2>,\n    <y + 1, 1, -1/2>\n]",
   "Pi": "> Pi(RealField(20));\n3.1415926535897932385",
+  "Polynomial": "> f := Polynomial([1,2,3]); f; Parent(f);\n3*$.1^2 + 2*$.1 + 1\nUnivariate Polynomial Ring over Integer Ring",
+  "Polynomial(SeqEnum)": "> Polynomial([GF(7)|1,2]);\n2*$.1 + 1",
+  "Polynomial(Rng, SeqEnum)": "> P<x> := PolynomialRing(Rationals());\n> g := Polynomial(Rationals(),[1,2,3]); g; Parent(g) eq P;\n3*x^2 + 2*x + 1\ntrue",
   "PolynomialRing": "> P<t> := PolynomialRing(Rationals());\n> f := (t + 1)^3;\n> f;\nt^3 + 3*t^2 + 3*t + 1\n> Degree(f), Coefficients(f);\n3 [ 1, 3, 3, 1 ]\n> Evaluate(f, 1/2);\n27/8\n> Q<y> := PolynomialRing(GF(5));\n> (y + 1)^5;\ny^5 + 1",
   "Position": "> Position([7, 8, 9], 10);\n0",
   "PreviousPrime": "> PreviousPrime(100);\n97",
@@ -243,6 +251,8 @@
   "Normalize": "> P<x> := PolynomialRing(Rationals());\n> Normalize(2*x^2 + 4*x + 6);\nx^2 + 2*x + 3",
   "SquarefreeFactorization": "> P<x> := PolynomialRing(Rationals());\n> SquarefreeFactorization((x - 1)^2 * (x + 2)^3);\n[\n    <x - 1, 2>,\n    <x + 2, 3>\n]",
   "Coercion": "> f := Coercion(Integers(), Rationals());\n> f;\nMapping from: Integer Ring to Rational Field\n> f(3);\n3",
-  "Coercion(Str, Str)": "> Coercion(Integers(), GF(7))(10);\n3"
+  "Coercion(Str, Str)": "> Coercion(Integers(), GF(7))(10);\n3",
+  "Stabiliser": "> #Stabiliser(Sym(6), 2);\n120",
+  "Stabiliser(GrpPerm, RngIntElt)": "> #Stabiliser(Alt(5), 5);\n12"
  }
 }

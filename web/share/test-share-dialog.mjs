@@ -31,7 +31,7 @@ import { allowFiles } from "../test-allow.mjs";
 // described and never used, so its crash cases fail before any crash. #243's tracing r5: on the browser target,
 // TracingStartedInBrowser has no frames (tracing_handler.cc fills them only for a host with WebContents). Anything
 // else stops the run here, before the dev server and Chrome are started)
-// (CI runs it in two halves, each its own web-sync shard under 10 min (grader's plan, Nov 9): SHARE_DIALOG_PART=1, the
+// (CI runs it in two halves, each its own web-sync shard under 10 min (the test review's plan, Nov 9): SHARE_DIALOG_PART=1, the
 // dialog's own cases; 2, the 10,000-file listing and the upload-leak cases (plan-upload-leak r3). Unset, both,
 // one after the other. Each half runs the setup and the steps between the cases: only the cases' own blocks are split)
 const PART = process.env.SHARE_DIALOG_PART ?? "";
@@ -104,7 +104,14 @@ async function newPage(contextId, timing = {}) {
   await send("Page.enable");
   timing.pageEnable = Date.now() - t0;
   const ev = async (expression, ms) => { const r = await send("Runtime.evaluate", { expression, awaitPromise: true, returnByValue: true }, ms); if (r.exceptionDetails) throw new Error(JSON.stringify(r.exceptionDetails).slice(0, 400)); return r.result?.value; };
-  const until = async (expr, ms = 30000) => { const t = Date.now(); while (Date.now() - t < ms) { if (await ev(expr).catch(() => false)) return true; await sleep(100); } throw new Error("timeout: " + expr); };
+  // (a wait that runs out says what the page's status line says: a page that never gets ready says why, as #3101's
+  // run showed, "optional packages are off: ...", not only that it timed out, #3296)
+  const until = async (expr, ms = 30000) => {
+    const t = Date.now();
+    while (Date.now() - t < ms) { if (await ev(expr).catch(() => false)) return true; await sleep(100); }
+    const status = await ev("document.querySelector('#status')?.textContent ?? null", 5000).catch(() => null);
+    throw new Error("timeout: " + expr + (typeof status === "string" ? ` (the page's status: ${JSON.stringify(status.slice(0, 300))})` : ""));
+  };
   const key = async (k, modifiers = 0) => {
     const code = k === " " ? "Space" : k;
     await send("Input.dispatchKeyEvent", { type: "keyDown", key: k, code, modifiers, windowsVirtualKeyCode: k === " " ? 32 : k === "Escape" ? 27 : 0 });
@@ -427,7 +434,7 @@ try {
     ok(await ev("!document.querySelector('#shareupload').disabled && !document.querySelector('#shareall').disabled && document.querySelector('#sharelist .sharerow input').disabled"), "after a failed upload, the same");
     await ev("window.sagebrush.shareTest.onRead = null");
     await closeDialog();
-    // (#1962, cx2: Publish reserved before the notebook's images are read again: two clicks while that read is held
+    // (#1962, the Codex review: Publish reserved before the notebook's images are read again: two clicks while that read is held
     //  make one publish, the second doing nothing; released, the dialog is idle again)
     await openDialog();
     await ev(`(() => { const nb = window.sagebrush.notebook, t = window.sagebrush.shareTest; t.ready = nb.imagesReady; t.prep = 0; t.reads = [];
@@ -578,7 +585,7 @@ try {
     await q.ev("document.querySelector('#sharedlg [data-dl=withfiles]').click()");
     await q.until("document.querySelector('#dldepsdlg').open", 5000).catch(() => {});
     ok(await q.ev("document.querySelector('#dldepsdlg').open && !document.querySelector('#sharedlg').open"), "With its files (.zip): the list of files opens in place of the Share dialog");
-    // (#1962, cx2: the .zip reserved before the notebook's images are read again: two clicks while that read is held
+    // (#1962, the Codex review: the .zip reserved before the notebook's images are read again: two clicks while that read is held
     //  make one .zip, the second doing nothing; released, the dialog is idle again)
     await q.until("!document.querySelector('#dldepsgo').disabled", 12000).catch(() => {});
     await q.ev(`(() => { const nb = window.sagebrush.notebook; window.__ready = nb.imagesReady; window.__prep = 0; window.__dl = [];
@@ -632,7 +639,7 @@ try {
     await raw("Target.disposeBrowserContext", { browserContextId });
   }
 
-  // ---- #172 r2's review: closing mid-upload (board's UI-B1, astra3's CORR-172-ASTRA-4)
+  // ---- #172 r2's review: closing mid-upload (board's UI-B1, the correctness review's CORR-172, item 4)
   if (part("1")) {
     await openDialog();
     await ev("(() => { const t = window.sagebrush.shareTest; t.gate = new Promise((r) => (t.open = r)); t.onRead = () => t.gate; })()");
@@ -788,7 +795,7 @@ try {
     await runFirst("open('long.py', 'w').write('x = 1\\n' * 2000000)\nprint('long')");
     await setFirst(CODE + "\nimport long");
     // (hold: what the worker says after long.py never reaches the page, so the analysis can't end by
-    // itself, which would terminate the worker too; only the close below can, grader's #206 note)
+    // itself, which would terminate the worker too; only the close below can, the test review's #206 note)
     await ev(WRAP("long.py", true, 600000));
     await openDialog({ wait: false });
     await until("window.sagebrush.shareTest.postedAt !== undefined", 60000);
@@ -964,8 +971,8 @@ try {
     await setFirst(CODE);
   }
 
-  // ---- #172 r2's review: an interpreter that doesn't answer (astra3's CORR-172-ASTRA-1, board's UI-B4); a worker
-  // that can't start (daybreak3's CORR-SHAREB-3)
+  // ---- #172 r2's review: an interpreter that doesn't answer (the correctness review's CORR-172, item 1, board's UI-B4); a worker
+  // that can't start (the hardening review's CORR-SHAREB-3)
   if (part("1")) {
     await runFirst("import os\nos.makedirs('nb', exist_ok=True)\nopen('nb/a.csv', 'w').write('x\\n')\nprint('decoy')");
     await setFirst("y = open('a.csv').read()");
@@ -987,7 +994,7 @@ try {
     await closeDialog();
   }
 
-  // ---- #172 r2's review: the notebook has the per-file bound too, checked again at Upload (astra3's CORR-172-ASTRA-3)
+  // ---- #172 r2's review: the notebook has the per-file bound too, checked again at Upload (the correctness review's CORR-172, item 3)
   if (part("1")) {
     await setFirst(CODE);
     await openDialog();
@@ -1004,7 +1011,7 @@ try {
     await setFirst(CODE);
   }
 
-  // ---- #172 r2's review: one open, and its upload, belong to one notebook (astra3's CORR-172-ASTRA-2)
+  // ---- #172 r2's review: one open, and its upload, belong to one notebook (the correctness review's CORR-172, item 2)
   if (part("1")) {
     // the identity changes between open and Upload: refused, nothing uploaded
     await openDialog();
@@ -1050,7 +1057,7 @@ try {
     ok(!!sid && mine.includes(sid) && second !== first, `...and the collection's id is on the notebook it was uploaded from (${sid})`);
   }
 
-  // ---- #172 r3's review: no notebook identity mid-switch, so Share waits for it (astra3's CORR-172-R3-ASTRA-1)
+  // ---- #172 r3's review: no notebook identity mid-switch, so Share waits for it (the correctness review's CORR-172-R3, item 1)
   if (part("1")) {
     const from = await ev("localStorage.getItem('sagebrush-current')");
     await ev("document.querySelector('#sharedlg').open && document.querySelector('#sharedlg').close()");
@@ -1206,7 +1213,7 @@ try {
     });
 
 
-    // D7 (astra3's L1): a remote update merged during the awaited save, or while uploading, decides what is sent
+    // D7 (the correctness review's L1): a remote update merged during the awaited save, or while uploading, decides what is sent
     const B = "b".repeat(32), C = "c".repeat(32);
     // (a real second writer: another tab's store saving this notebook, a newer revision of its record in the
     // browser's store, optionally posted to the other tabs as that store does; the page meets it through its
@@ -1287,7 +1294,7 @@ try {
     const acct = () => ev(`${ST}.account()`);
     const curId = () => ev("localStorage.getItem('sagebrush-current')");
 
-    // D10 (daybreak3's r3 note 3): another account's record for this notebook is never used
+    // D10 (the hardening review's r3 note 3): another account's record for this notebook is never used
     await block("D10", async () => {
       await fresh("D10");
       const n = await mine();
@@ -1303,7 +1310,7 @@ try {
       await seed("{}");
       await closeDialog();
     });
-    // D11 (daybreak3's r3 note 2): the registry stays bounded; records of browser notebooks no longer here go
+    // D11 (the hardening review's r3 note 2): the registry stays bounded; records of browser notebooks no longer here go
     await block("D11", async () => {
       await fresh("D11");
       await openDialog();
@@ -1318,7 +1325,7 @@ try {
       await closeDialog();
       await seed("{}");
     });
-    // R2 (daybreak3's CORR-UPLOAD-R4-2): 100 live records, none provably done (workspace files', which no prune
+    // R2 (the hardening review's CORR-UPLOAD-R4-2): 100 live records, none provably done (workspace files', which no prune
     // drops): a 101st first upload is refused before its request, and no record is evicted for it; at 100 with this
     // notebook's own record among them, its retry still goes and recovers its share
     await block("R2", async () => {
@@ -1349,7 +1356,7 @@ try {
       await closeDialog();
     });
 
-    // ---- the records in IndexedDB (#243's registry design r3 §8, CLEAR by astra3 and daybreak3)
+    // ---- the records in IndexedDB (#243's registry design r3 §8, CLEAR by the correctness review and the hardening review)
     // F1-F5b: each refused before the share request, the records exactly as seeded (nothing committed)
     for (const [name, f, why] of [
       ["F1", { open: true }, "the records' database can't be opened"],
@@ -1427,9 +1434,9 @@ try {
       ok(/\/s\//.test(l2) && sent2.length === 1 && sent2[0] === att && (await mine()) === n + 1, `F6 ${seen} ...the retry sends that same attempt, once (${sent2.map((x) => x.slice(0, 6))}): ${l2}`);
       await closeDialog();
     });
-    // F6b (astra3's code r1 A3-1): the lock is held all through the read-back. The read-back is held pending; another
+    // F6b (the correctness review's code r1 A3-1): the lock is held all through the read-back. The read-back is held pending; another
     // holder's lock, asked for then, is queued and not granted; released, the read-back ends before that lock is had
-    // (astra3's code r2 A3-1, daybreak3's addendum: whatever fails in F6b or F6c, the cleanup opens the gate (which also
+    // (the correctness review's code r2 A3-1, the hardening review's addendum: whatever fails in F6b or F6c, the cleanup opens the gate (which also
     // expires by itself after 20 s, failing the read-back), drains the put and the other holder within bounds, clears
     // the fault, and says whether the lock is let go; a failure is that case's, by name, and no later case waits)
     const gateCleanup = async () => {
@@ -1468,7 +1475,7 @@ try {
         ok(held === false && later === true, `F6b ...cleanup: the records' lock let go after the case (held: ${held}; a later holder had it: ${later})`);
       }
     });
-    // F6c (daybreak3's addendum): a failure forced while the read-back is held: the case says so by name, its cleanup
+    // F6c (the hardening review's addendum): a failure forced while the read-back is held: the case says so by name, its cleanup
     // lets the lock go, and a later holder has it
     await block("F6c", async () => {
       let forced = null;
@@ -1482,7 +1489,7 @@ try {
         ok(/forced failure/.test(forced ?? "") && held === false && later === true, `F6c a failure forced while the read-back was held (${forced}): the cleanup let the lock go (held: ${held}), and a later holder had it (${later})`);
       }
     });
-    // F7 (astra3's code r1 A3-2, daybreak3's IDB-CODE-R1-1): a native abort of a read, after its request succeeded,
+    // F7 (the correctness review's code r1 A3-2, the hardening review's IDB-CODE-R1-1): a native abort of a read, after its request succeeded,
     // settles that read; nothing waits on it, so the lock goes (a second holder then has it). get's: the upload
     // refused, the records as seeded. The read-back's: refused, the committed receipt kept. Each of the prune's three
     // reads (the notebooks' keys, the records, one notebook): unknown, so that row is kept, and the upload goes
@@ -1587,7 +1594,7 @@ try {
       ok(c3c === "other" && !!(await reg())["acct|ghost-c3c"], `C3c a refusal (${c3c}) persists no prune: the prunable row is still there`);
       await seed("{}");
     });
-    // D9 (astra3's r2 note 2): a store that can't be read stops the upload, at either re-read; it is never taken for no storage
+    // D9 (the correctness review's r2 note 2): a store that can't be read stops the upload, at either re-read; it is never taken for no storage
     await block("D9a", async () => {
       await fresh("D9a");
       const n = await mine();
@@ -1614,7 +1621,7 @@ try {
     });
 
     // D2 (last: it crashes the page): the answer lost, the page crashed at once, then a reload (with another
-    // writer's attempt merged by the awaited save, astra3's L1: the kept attempt is the one sent and kept)
+    // writer's attempt merged by the awaited save, the correctness review's L1: the kept attempt is the one sent and kept)
     // (the crash chain says where it is, so a stall shows its step: #243's CI)
     const chainAt = (step) => console.log(`  (crash chain: ${step}, ${new Date().toISOString().slice(11, 19)}Z)`);
     // (a crash, then the site opened again in a new tab, as a person would after one: the crashed tab is closed,
@@ -1631,7 +1638,7 @@ try {
       // about 61 s on master afcb1b72, about 4 s before)
       // (after the crash, each process snapshot starts at its step and isn't awaited there, so the navigation's and
       // readiness's own deadlines run as before; all are drained once the outcome is known, before it is said.
-      // The one before the crash is awaited, so it is truly before it; daybreak3)
+      // The one before the crash is awaited, so it is truly before it; the hardening review)
       const marks = {}, procs = {}, pending = [], qt = {};
       let t0 = 0, Q = null, before = "unread", preNav = "unread";
       const mark = (step) => { marks[step] = Date.now() - t0; };
@@ -1801,7 +1808,7 @@ try {
         // (the new page as Chrome sees it before it is sent anywhere)
         before = await raw("Target.getTargetInfo", { targetId: Q.targetId }, undefined, 10_000).then((x) => x?.targetInfo, (x) => `unread: ${x.message}`);
         // (whether its about:blank renderer answers, within a strict 3 s. This probe can itself wake the renderer:
-        // its start and end are marked, so a timeout here is decisive and a later pass is diagnostic only; daybreak3)
+        // its start and end are marked, so a timeout here is decisive and a later pass is diagnostic only; the hardening review)
         mark("renderer probe started");
         preNav = await Q.send("Runtime.evaluate", { expression: "document.readyState", returnByValue: true }, 3000).then((x) => JSON.stringify(x?.result?.value ?? x), (x) => `no answer: ${x.message}`);
         mark("renderer probe ended");
@@ -1877,7 +1884,7 @@ try {
     const n2b = await q.ev("(async () => (await (await fetch('/api/share/mine')).json()).collections.length)()");
     ok(made2?.collection && made2.sent === "dddddddddddddddddddddddddddddddd" && att2 === "dddddddddddddddddddddddddddddddd" && id2 === made2.collection && n2b === n2 + 1, `D2 (sent ${made2?.sent?.slice(0, 6)}…, kept ${att2?.slice(0, 6)}…) the answer lost, the page crashed at once, a reload, the same upload: one share, the one the lost answer made (attempt kept: ${!!att2}, share ${id2} vs ${made2?.collection}, shares +${n2b - n2})`);
       chainAt("D8 starts");
-      // D8 (astra3's r2 note 1), in the reloaded page: another device's attempt saved AFTER the final store read,
+      // D8 (the correctness review's r2 note 1), in the reloaded page: another device's attempt saved AFTER the final store read,
       // as the share request goes; the answer lost; a crash; a reload; the retry sends this device's recorded
       // attempt, so the share that request made is found, never a second one
       await q.ev("document.querySelector('#sharedlg').open && document.querySelector('#sharedlg').close()");
@@ -1936,7 +1943,7 @@ try {
       const recordSentIn = (P) => P.ev(`(() => { const f = window.fetch; window.__attempts = []; window.fetch = async (u, o) => { if (String(u).endsWith("/api/share/first-upload") && o?.method === "POST") window.__attempts.push(JSON.parse(o.body).attempt); return f(u, o); }; })()`);
 
       chainAt("L1a starts");
-      // L1a (astra3's and daybreak3's r3 note 1): the answer delivered (200), another device's attempt stored during
+      // L1a (the correctness review's and the hardening review's r3 note 1): the answer delivered (200), another device's attempt stored during
       // the request, then the share's save fails, a crash, a reload: the retry sends the recorded attempt: one share
       await nbIn(q2, "L1a");
       const nA = await sharesIn(q2);
@@ -2004,7 +2011,7 @@ try {
       // (this device's records, raw)
       const regIn = (P) => P.ev("(async () => JSON.stringify((await window.sagebrush.shareTest.sent()) ?? {}))()");
       chainAt("R3 starts");
-      // R3 (daybreak3's CORR-UPLOAD-R4-3): a 200 whose share_id save the notebook's store refuses; the record's
+      // R3 (the hardening review's CORR-UPLOAD-R4-3): a 200 whose share_id save the notebook's store refuses; the record's
       // settling held at its save, while the page switches notebooks and is held between them (no store
       // attached); released there: the record is kept, as only the origin's own store can prove the share saved.
       // R3b: the same with the store saving: settled from the origin's store, after the switch, the record goes.
@@ -2044,7 +2051,7 @@ try {
       }
 
       chainAt("R1 starts");
-      // R1 (astra3's CORR-UPLOAD-IMPL-ASTRA-3, daybreak3's CORR-UPLOAD-R4-1): two tabs, two notebooks recording at
+      // R1 (the correctness review's CORR-UPLOAD-IMPL, item 3, the hardening review's CORR-UPLOAD-R4-1): two tabs, two notebooks recording at
       // once: tab A held inside its record's change (its read of the notebooks' keys), tab B's record waits for it
       // (no request until A's is written); both sent, both answers lost: both records kept; A settled: B's kept
       const A = q4;
@@ -2100,7 +2107,7 @@ try {
       await raw("Target.closeTarget", { targetId: B.targetId });
 
       chainAt("R4 starts");
-      // R4 (daybreak3's CORR-UPLOAD-R5-4): ONE notebook in two tabs of this browser, one account. A is held inside
+      // R4 (the hardening review's CORR-UPLOAD-R5-4): ONE notebook in two tabs of this browser, one account. A is held inside
       // its record's change, past its last store check; B, which looked for a record before A wrote one, stores
       // another attempt and reaches its record after A's: B must neither replace A's record nor send its attempt.
       // A's answer is then lost; A's retry sends A's attempt and recovers A's share: one share
@@ -2163,7 +2170,7 @@ try {
   rmSync(profile, { recursive: true, force: true, maxRetries: 5 });
 }
 // (a trace whose state isn't confirmed clean, latched at any time, after the last crash case too, fails this run:
-// astra3's REOPEN-LANDING-A3-1)
+// the correctness review's REOPEN-LANDING-A3-1)
 if (tracingUncertain) { count++; failures++; console.log(`FAIL trace state: not confirmed clean: ${tracingUncertain}`); }
 console.log(failures ? `${failures} failed (of ${count})` : `all ${count} passed`);
 // (whether every trace this run took was confirmed stopped and closed, with nothing unasked-for: one exact line)

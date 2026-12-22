@@ -159,6 +159,32 @@ async function identity(check) {
   hooks.readUpTo = async (p) => { if (p === "/g") { delete hooks.readUpTo; await ws.write("/f", enc("old\nother tab\n")); } };
   r = await host.exec(PERSON, "for i in 1 2; do echo $i >> f; cat g > /dev/null; done");
   check(r.code === 1 && /changed elsewhere/.test(r.stderr) && (await read(ws, "/f")) === "old\nother tab\n", `a re-opened append isn't observed again: another tab's change between iterations is ECONFLICT (${JSON.stringify(r)})`);
+  // bytes into an absent notebook's or board's name: none make an empty one (a notebook's kernel chosen when it
+  // opens); a notebook's or board's JSON is imported as that document (`cat a.ipynb > b.ipynb` copies it); anything
+  // else is refused, nothing made, never an empty document in its place
+  {
+    const { ws: w2, host: h2 } = await fresh("absent-doc-target");
+    await w2.create("/src.ipynb", { content: { cells: [{ cell_type: "code", source: "print(1)", outputs: [] }] } });
+    await w2.create("/src.board.json", { content: { title: "b", nodes: [{ id: "n1", text: "hello", x: 0, y: 0 }] } });
+    let r = await h2.exec(PERSON, "cat src.ipynb > copy.ipynb; cat src.board.json > copy.board.json");
+    const c1 = await w2.read("/copy.ipynb").catch(() => null), c2 = await w2.read("/copy.board.json").catch(() => null);
+    check(r.code === 0 && (await w2.stat("/copy.ipynb"))?.kind === "notebook" && c1?.content?.cells?.[0]?.code === "print(1)" && (await w2.stat("/copy.board.json"))?.kind === "board" && c2?.content?.nodes?.[0]?.text === "hello",
+      `a notebook's and a board's JSON redirected into absent names: imported as those documents, their contents kept (${JSON.stringify(r).slice(0, 200)}; ${JSON.stringify(c1?.content).slice(0, 300)}; ${JSON.stringify(c2?.content).slice(0, 300)})`);
+    r = await h2.exec(PERSON, "touch new.ipynb; : > empty.board.json");
+    const n1 = await w2.read("/new.ipynb").catch(() => null);
+    check(r.code === 0 && (await w2.stat("/new.ipynb"))?.kind === "notebook" && Array.isArray(n1?.content?.cells) && n1.content.cells.length === 0 && (await w2.stat("/empty.board.json"))?.kind === "board",
+      `touch and an empty redirection: an empty notebook and an empty board (${JSON.stringify(r).slice(0, 200)})`);
+    for (const [cmd, gone] of [["echo x > bad.ipynb", "/bad.ipynb"], ["echo '{\"a\": 1}' > nocells.ipynb", "/nocells.ipynb"], ["echo '[1]' > arr.board.json", "/arr.board.json"], ["echo '{\"x\": 1}' > notboard.board.json", "/notboard.board.json"], ["echo x >> app.ipynb", "/app.ipynb"], ["printf '%s' '{\"cells\":[null]}' > nullcell.ipynb", "/nullcell.ipynb"]]) {
+      const r2 = await h2.exec(PERSON, cmd);
+      check(r2.code === 1 && /notebook's or board's JSON|not a board/.test(r2.stderr) && !(await w2.stat(gone)), `${cmd} (absent): refused, nothing made (${JSON.stringify(r2).slice(0, 240)})`);
+    }
+    // (nbformat 3, as the regular .ipynb import takes it: its worksheets' cells, a Markdown cell's text kept)
+    r = await h2.exec(PERSON, `printf '%s' '{"nbformat":3,"nbformat_minor":0,"metadata":{},"worksheets":[{"cells":[{"cell_type":"markdown","source":["# Hi"]},{"cell_type":"code","input":["1+1"],"outputs":[]}]}]}' > v3.ipynb`);
+    const v3 = await w2.read("/v3.ipynb").catch(() => null);
+    check(r.code === 0 && v3?.content?.cells?.[0]?.type === "markdown" && v3.content.cells[0].code === "# Hi" && v3.content.cells[1]?.code === "1+1", `an nbformat 3 notebook redirected into an absent name: imported, its cells kept (${JSON.stringify(r).slice(0, 200)}; ${String(JSON.stringify(v3?.content)).slice(0, 300)})`);
+    r = await h2.exec(PERSON, "cat src.ipynb > copy.txt");
+    check(r.code === 0 && (await w2.stat("/copy.txt"))?.kind === "file", `the control, a data file's name: created (${JSON.stringify(r).slice(0, 200)})`);
+  }
   // a notebook or board is never written
   await ws.create("/nb.ipynb", { content: { cells: [{ cell_type: "code", source: "1" }] } });
   r = await host.exec(PERSON, "echo x > nb.ipynb; echo after");
@@ -731,6 +757,173 @@ async function cpDocuments(check) {
       }
     }
   }
+  // a board's pictures (#1872): its copy gets its picture files, each charged on its own (one op and its bytes);
+  // counted before anything is copied, so a limit they'd pass refuses the copy with nothing made; one the copy
+  // can't get (no file for a name the document gives) is said, as cp's error, once the rest is copied
+  {
+    const png = (fill, n) => { const u = new Uint8Array(n).fill(fill); u.set([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]); return u; };
+    const N3 = "i" + "c3".repeat(16);
+    // (each picture named by its content, as a board names it: a file is copied only if its bytes are its name's)
+    const nm = async (u) => "i" + [...new Uint8Array(await crypto.subtle.digest("SHA-256", u)).slice(0, 16)].map((b) => b.toString(16).padStart(2, "0")).join("");
+    const U = [null, png(1, 100), png(2, 250), png(3, 120), png(4, 90), png(5, 80), png(6, 90), png(7, 70), png(8, 60)];
+    const M = [null]; for (let i = 1; i < U.length; i++) M.push(await nm(U[i]));
+    const N1 = M[1], N2 = M[2];
+    const board = async (ws, p, names) => {
+      const e = await ws.create(p, { content: { title: "pics", nodes: [], images: Object.fromEntries(names.map((n) => [n, { w: 1, h: 1 }])) } });
+      return e.ref;
+    };
+    const { ws, host } = await fresh("cpdocs-pics");
+    const ref = await board(ws, "/p.board.json", [N1, N2]);
+    await ws.create(`/Attachments/board-${ref}/${N1}.png`, { content: U[1] });
+    await ws.create(`/Attachments/board-${ref}/${N2}.png`, { content: U[2] });
+    const size = await sizeOf(ws, "/p.board.json");
+    let run = host.run(PERSON);
+    let r = await run.invoke("cp p.board.json q.board.json");
+    let led = run.ledger();
+    const q = await ws.stat("/q.board.json");
+    const got = q ? (await ws.list(`/Attachments/board-${q.ref}`).catch(() => [])).map((e) => e.path).sort() : [];
+    check(r.kind === "exit" && r.code === 0 && same(got, [`/Attachments/board-${q?.ref}/${N1}.png`, `/Attachments/board-${q?.ref}/${N2}.png`].sort()) && led.ops === 3 && led.written_bytes === size + 350,
+      `cp of a board with two pictures: both copied to its copy's folder, each charged: ops 3, written_bytes ${led.written_bytes} = ${size} + 100 + 250 (${show(r)}; ${JSON.stringify(led)}; ${JSON.stringify(got)})`);
+    for (const [key, bash] of [["ops", { ops: 2 }], ["written_bytes", { written_bytes: size + 349 }]]) {
+      const h = new ShellHost(ws, (signal) => startShell(D.S, "/", { signal }).then((x) => x.shell), { bash });
+      const run2 = h.run(PERSON);
+      const r2 = await run2.invoke("cp p.board.json r.board.json");
+      check(typed(r2, key) && !(await ws.stat("/r.board.json")) && run2.ledger().ops === 0 && run2.ledger().written_bytes === 0,
+        `cp of that board with room for the board but not its pictures (${key}): refused before anything is copied (${show(r2)})`);
+      h.endShell("case done");
+    }
+    // cp -r: the pictures in cp_entries, cp_bytes, ops and written_bytes too (each board's picture folder an entry)
+    await ws.mkdir("/t2");
+    const ref2 = await board(ws, "/t2/b.board.json", [M[3]]);
+    await ws.create(`/Attachments/board-${ref2}/${M[3]}.png`, { content: U[3] });
+    const s2 = await sizeOf(ws, "/t2/b.board.json");
+    run = host.run(PERSON);
+    r = await run.invoke("cp -r t2 t3");
+    led = run.ledger();
+    const c2 = await ws.stat("/t3/b.board.json");
+    check(r.kind === "exit" && r.code === 0 && !!c2 && !!(await ws.stat(`/Attachments/board-${c2.ref}/${M[3]}.png`)) && led.cp_entries === 2 + 2 && led.cp_bytes === s2 + 120 && led.written_bytes === s2 + 120 && led.ops === 3,
+      `cp -r of a folder with a board and its picture: copied; cp_entries ${led.cp_entries}, cp_bytes = written_bytes = ${s2} + 120, ops ${led.ops} (${show(r)}; ${JSON.stringify(led)})`);
+    // a name with no file: the copy is made, and cp says what it lacks
+    const ref3 = await board(ws, "/m.board.json", [M[4], N3]);
+    await ws.create(`/Attachments/board-${ref3}/${M[4]}.png`, { content: U[4] });
+    r = await host.exec(PERSON, "cp m.board.json n.board.json; echo rc=$?");
+    const n = await ws.stat("/n.board.json");
+    check(!!n && !!(await ws.stat(`/Attachments/board-${n.ref}/${M[4]}.png`)) && /rc=1/.test(r.stdout) && /without 1 of its pictures/.test(r.stderr),
+      `cp of a board one of whose pictures has no file: copied with the other, and cp says one is missing, status 1 (${show(r)})`);
+    // a picture the board keeps itself (an https: address, embedded data) isn't one its files must hold
+    await ws.create("/s.board.json", { content: { title: "src", nodes: [], images: { ihttps: { w: 1, h: 1, src: "https://example.com/p.png" }, idata: { w: 1, h: 1, src: "data:image/png;base64,iVBORw0KGgo=" }, [N3]: { w: 1, h: 1 } } } });
+    r = await host.exec(PERSON, "cp s.board.json s2.board.json; echo rc=$?");
+    check(!!(await ws.stat("/s2.board.json")) && /rc=1/.test(r.stdout) && /without 1 of its pictures/.test(r.stderr),
+      `cp of a board with an https: picture, an embedded one and one with neither a source nor a file: only the last is missing (${show(r)})`);
+    // cp -r's picture budget, kept: ops at the exact boundary (mkdir, board, picture: 3) and one below; cp_entries
+    // (file, folder, picture, picture folder: 4) one below; cp_bytes one below; refused, nothing made
+    for (const [what, bash, key] of [["ops 3", { ops: 3 }, null], ["ops 2", { ops: 2 }, "ops"], ["cp_entries 3", { cp_entries: 3 }, "cp_entries"], ["cp_bytes one short", { cp_bytes: s2 + 119 }, "cp_bytes"], ["written_bytes one short", { written_bytes: s2 + 119 }, "written_bytes"]]) {
+      const h = new ShellHost(ws, (signal) => startShell(D.S, "/", { signal }).then((x) => x.shell), { bash });
+      const run2 = h.run(PERSON), dst = "/t" + what.replace(/\W+/g, "");
+      const r2 = await run2.invoke(`cp -r t2 ${dst.slice(1)}`);
+      const made = await ws.stat(dst);
+      check(key === null ? r2.kind === "exit" && r2.code === 0 && !!made && run2.ledger().ops === 3 : typed(r2, key) && !made && run2.ledger().ops === 0,
+        `cp -r of a board with a picture, ${what}: ${key === null ? "copied, at the exact boundary" : "refused naming " + key + ", nothing made"} (${show(r2)}; ${JSON.stringify(run2.ledger())})`);
+      h.endShell("case done");
+    }
+    // the pictures copied are those measured: one grown after the measurement, refused (ECONFLICT) with nothing
+    // copied; one whose file appeared after it, not copied (not charged) and said missing
+    {
+      const gref = await board(ws, "/g.board.json", [M[5]]);
+      await ws.create(`/Attachments/board-${gref}/${M[5]}.png`, { content: U[5] });
+      const h = new ShellHost(hookable({ duplicate: async () => { await ws.write(`/Attachments/board-${gref}/${M[5]}.png`, png(5, 160)); } })(ws), (signal) => startShell(D.S, "/", { signal }).then((x) => x.shell), {});
+      const run2 = h.run(PERSON);
+      const r2 = await run2.invoke("cp g.board.json g2.board.json");
+      check(r2.kind === "exit" && r2.code === 1 && /changed/.test(r2.stderr) && !(await ws.stat("/g2.board.json")) && run2.ledger().written_bytes === 0, `a picture grown after cp measured it: refused, nothing copied (${show(r2)})`);
+      h.endShell("case done");
+      const lref = await board(ws, "/l.board.json", [M[6]]);
+      const h2 = new ShellHost(hookable({ duplicate: async () => { await ws.create(`/Attachments/board-${lref}/${M[6]}.png`, { content: U[6] }); } })(ws), (signal) => startShell(D.S, "/", { signal }).then((x) => x.shell), {});
+      const run3 = h2.run(PERSON);
+      const r3 = await run3.invoke("cp l.board.json l2.board.json");
+      const l2 = await ws.stat("/l2.board.json");
+      check(r3.kind === "exit" && r3.code === 1 && /without 1 of its pictures/.test(r3.stderr) && !!l2 && !(await ws.stat(`/Attachments/board-${l2.ref}/${M[6]}.png`)) && run3.ledger().ops === 1,
+        `a picture file that appeared after cp measured the board: not copied, not charged, said missing (${show(r3)}; ${JSON.stringify(run3.ledger())})`);
+      h2.endShell("case done");
+    }
+    // a same-size rewrite of a picture after duplicate's check and before its read (the same file, the same size, a
+    // new revision, other bytes): refused (ECONFLICT), never a copy that would show the picture missing
+    {
+      const U9 = png(9, 64), M9 = await nm(U9);
+      const xref = await board(ws, "/x.board.json", [M9]);
+      const pic = `/Attachments/board-${xref}/${M9}.png`;
+      await ws.create(pic, { content: U9 });
+      const v = Object.create(ws);
+      let done = false;
+      v.readUpTo = async function (p, ...rest) { if (p === pic && !done) { done = true; await ws.write(pic, png(10, 64)); } return ws.readUpTo.apply(this, [p, ...rest]); };
+      const h = new ShellHost(v, (signal) => startShell(D.S, "/", { signal }).then((x) => x.shell), {});
+      const r2 = await h.exec(PERSON, "cp x.board.json x2.board.json; echo rc=$?");
+      const x2 = await ws.stat("/x2.board.json");
+      check(done && /rc=1/.test(r2.stdout) && /changed/.test(r2.stderr) && !/without/.test(r2.stderr) && !(x2 && (await ws.stat(`/Attachments/board-${x2.ref}/${M9}.png`))),
+        `a same-size rewrite of a picture between duplicate's check and its read: refused (ECONFLICT), the picture not copied (${show(r2)})`);
+      h.endShell("case done");
+    }
+    // a same-size picture replaced (a new file under the same name) after cp measured it: refused, nothing copied
+    {
+      const fref = await board(ws, "/f.board.json", [M[5]]);
+      const fpic = `/Attachments/board-${fref}/${M[5]}.png`;
+      await ws.create(fpic, { content: U[5] });
+      const h = new ShellHost(hookable({ duplicate: async () => { await ws.remove(fpic); await ws.create(fpic, { content: png(9, 80) }); } })(ws), (signal) => startShell(D.S, "/", { signal }).then((x) => x.shell), {});
+      const run2 = h.run(PERSON);
+      const r2 = await run2.invoke("cp f.board.json f2.board.json");
+      check(r2.kind === "exit" && r2.code === 1 && /changed/.test(r2.stderr) && !(await ws.stat("/f2.board.json")) && run2.ledger().written_bytes === 0, `a same-size picture replaced after cp measured it: refused, nothing copied (${show(r2)})`);
+      h.endShell("case done");
+    }
+    // a revocation or a fence exactly at a picture's admit: the typed outcome (unavailable, row 3; interrupted, row 1),
+    // the board already made, no picture committed (kept from the tests review)
+    for (const mode of ["revoke", "fence"]) {
+      const { ws: w2 } = await fresh("pics-admit-" + mode);
+      const pu = png(4, 60), pn = await nm(pu);
+      const aa = await w2.mkdir("/AA");
+      const e = await w2.create("/AA/a.board.json", { content: { title: "admit", nodes: [], images: { [pn]: { w: 1, h: 1 } } } });
+      await w2.create(`/Attachments/board-${e.ref}/${pn}.png`, { content: pu });
+      const att = await w2.stat("/Attachments");
+      let live = "ok", hits = 0, run2;
+      const v = Object.create(w2);
+      v.duplicate = async function (p, to, o) {
+        const pa = o.pictures.admit;
+        return w2.duplicate.call(this, p, to, { ...o, pictures: { ...o.pictures, admit: (bytes) => { const a = pa(bytes); return (c) => { if (!hits++) { if (mode === "revoke") live = "revoked"; else run2.latch({ row: 1 }); } a(c); }; } } });
+      };
+      const h = new ShellHost(v, (signal) => startShell(D.S, "/", { signal }).then((x) => x.shell), {});
+      const g = { kind: "grant", actor: "agent:test", folders: new Set([aa.fid, att.fid]), write: true, live: () => live };
+      run2 = h.run(mode === "revoke" ? g : PERSON);
+      const answer = await run2.invoke("cp /AA/a.board.json /AA/b.board.json");
+      const b = await w2.stat("/AA/b.board.json");
+      const files = b ? await w2.list(`/Attachments/board-${b.ref}`).catch(() => []) : [];
+      check(hits === 1 && !!b && files.length === 0 && run2.ledger().ops === 1 && (mode === "revoke" ? answer.kind === "unavailable" && answer.row === 3 : answer.kind === "interrupted" && answer.row === 1),
+        `a ${mode === "revoke" ? "revocation" : "fence"} exactly at a picture's admit: the typed outcome, the board made, no picture committed (${show(answer)})`);
+      h.endShell("case done");
+    }
+    // one cp's missing pictures are its own: a cp -r that loses a picture and then fails (a later board's picture
+    // changed), followed by a whole cp in the same run, which says nothing missing
+    {
+      await ws.mkdir("/w");
+      await board(ws, "/w/a.board.json", [N3]);
+      const zref = await board(ws, "/w/z.board.json", [M[7]]);
+      await ws.create(`/Attachments/board-${zref}/${M[7]}.png`, { content: U[7] });
+      await ws.create("/plain.board.json", { content: { title: "plain", nodes: [] } });
+      let k = 0;
+      const h = new ShellHost(hookable({ duplicate: async () => { if (++k === 2) await ws.write(`/Attachments/board-${zref}/${M[7]}.png`, png(7, 75)); } })(ws), (signal) => startShell(D.S, "/", { signal }).then((x) => x.shell), {});
+      const run2 = h.run(PERSON);
+      const r2 = await run2.invoke("cp -r w w2; echo rc1=$?; cp plain.board.json plain2.board.json; echo rc2=$?");
+      check(r2.kind === "exit" && /rc1=1/.test(r2.stdout) && /rc2=0/.test(r2.stdout) && !/without/.test(r2.stderr) && !!(await ws.stat("/plain2.board.json")),
+        `a cp -r that lost a picture and then failed, then a whole cp: the later cp says nothing missing (${show(r2)})`);
+      h.endShell("case done");
+    }
+    // a picture copy's own admission refused (outside the agent's grant): the refusal as it is, never "missing"
+    {
+      const A = await ws.mkdir("/AA");
+      const aref = await board(ws, "/AA/p.board.json", [M[8]]);
+      await ws.create(`/Attachments/board-${aref}/${M[8]}.png`, { content: U[8] });
+      const g = { kind: "grant", actor: "agent:test", folders: new Set([A.fid]), write: true, live: () => "ok" };
+      const r2 = await host.exec(g, "cp /AA/p.board.json /AA/q.board.json; echo rc=$?");
+      check(/rc=1/.test(r2.stdout) && /Permission denied/.test(r2.stderr) && !/without/.test(r2.stderr), `a picture copy outside the agent's grant: refused as such (Permission denied), not said missing (${show(r2)})`);
+    }
+  }
   // cp -r: a tree of files, folders, a notebook and a board, every entry copied; the ledger charged with the documents'
   // sizes, checked against boundedJson's own
   {
@@ -865,7 +1058,7 @@ async function liveness(check) {
   check(r.kind === "exit" && r.code === 1 && !(await ws.stat("/A/dst/x")), `a copy's source replaced by a folder after the walk isn't duplicated (${JSON.stringify(r)})`);
 }
 
-// ---------------------------------------------------------------- r2: listing filters only what is out of scope (D3-2, sync-client's note)
+// ---------------------------------------------------------------- r2: listing filters only what is out of scope (D3-2, the sync client agent's note)
 async function listing(check) {
   const hooks = {};
   const { ws, host } = await fresh("listing", { wrap: hookable(hooks) });
@@ -1045,7 +1238,7 @@ async function oldShell(check) {
   cur.terminate();
 }
 
-// ---------------------------------------------------------------- grader's G-S2-1: the host's own accepted differences, exactly
+// ---------------------------------------------------------------- the test review's G-S2-1: the host's own accepted differences, exactly
 // Each row of test/bash-step2-known.json's "host", run through ShellHost and compared on exit, stdout and stderr.
 // A row with no "frozen" yet is reported with what the host gives, to freeze.
 async function frozen(check) {
@@ -1071,7 +1264,7 @@ async function frozen(check) {
   }
 }
 
-// ---------------------------------------------------------------- grader's G-S2-2: a missing-path and refused-path census per command
+// ---------------------------------------------------------------- the test review's G-S2-2: a missing-path and refused-path census per command
 async function census(check) {
   const { ws, host } = await fresh("census");
   await ws.mkdir("/cen");
@@ -1085,7 +1278,7 @@ async function census(check) {
   const recorded = new Map((D.step2.census.refused ?? []).map((x) => [x.script, x]));
   const exercised = new Set();
   for (const b of D.step2.census.baseline) {
-    // missing, as the person: what step 1 showed on InMemoryFs (grader's baseline), exactly
+    // missing, as the person: what step 1 showed on InMemoryFs (the test review's baseline), exactly
     const r = await host.exec(PERSON, b.script, { cwd: "/cen" });
     const got = { stderr: r.stderr, exit: r.code };
     if (b.stderr === null) check(!!b.frozen && same(got, b.frozen), `census missing ${b.command}: ${JSON.stringify(got)}${b.frozen ? ` (frozen ${JSON.stringify(b.frozen)})` : " RECORD"}`);
@@ -1151,7 +1344,7 @@ async function limits(check) {
       `class A off is exactly +Infinity in just-bash, and its output bound is the fixed backstop (${show({ c: first.v?.maxCommandCount, l: first.v?.maxLoopIterations, w: first.v?.maxWorkUnits, t: first.v?.maxExecutionTimeMs, o: first.v?.maxOutputSize })})`);
     shell.terminate();
   }
-  // (r2, astra5 B3-A5-1: an init answered malformed ends the start, settled, nothing dispatched; an init never answered is
+  // (r2, the correctness review B3-A5-1: an init answered malformed ends the start, settled, nothing dispatched; an init never answered is
   // ended by Stop's grace, its worker with it)
   {
     const { host } = await fresh("init-bad", { start: (signal) => startShell(D.CONF_BAD, "/", { signal }).then((x) => x.shell) });
@@ -1275,7 +1468,7 @@ async function limits(check) {
       else check(typed(r, key) && !(await ws.stat("/dst")) && after === 0 && run.ledger().ops === 0 && run.ledger().cp_entries === 0, `cp -r one past ${JSON.stringify(cfg)}: refused by the preflight, typed ${key}, nothing copied (${show(r)}; ops logged ${after}; ${JSON.stringify(run.ledger())})`);
     }
   }
-  // (r2, daybreak3 BASH3-D3-1: a source grown between the walk and its duplicate is refused at the duplicate's own admit,
+  // (r2, the hardening review BASH3-D3-1: a source grown between the walk and its duplicate is refused at the duplicate's own admit,
   // so no byte past the reservation is copied; the copy stops there, and what was copied is what the result lists)
   {
     const hooks = {};
@@ -1287,7 +1480,7 @@ async function limits(check) {
     hooks.duplicate = async (p) => { if (p === "/src/a" && !grown++) { const e = await ws.stat("/src/a"); await ws.write("/src/a", enc("abc".repeat(100)), { base: e.rev, fid: e.fid }); } };
     const run = host.run(PERSON);
     const r = await run.invoke("cp -r src dst");
-    // (r3, daybreak3 BASH3-D3-2: the exact ledger: F = 2, D = 1 (the copy itself) reserved; one op (its mkdir), nothing written)
+    // (r3, the hardening review BASH3-D3-2: the exact ledger: F = 2, D = 1 (the copy itself) reserved; one op (its mkdir), nothing written)
     const led = run.ledger();
     check(grown === 1 && r.kind === "exit" && r.code !== 0 && (await ws.stat("/dst")) && !(await ws.stat("/dst/a")) && !(await ws.stat("/dst/b")) && led.cp_entries === 3 && led.cp_bytes === 7 && led.ops === 1 && led.written_bytes === 0 && same(r.ops.map((o) => o.verb + " " + o.path), ["mkdir /dst"]),
       `a source grown after cp -r's walk is refused at its duplicate's admit: nothing past the 7 reserved bytes copied (${show(r)}; ${JSON.stringify(run.ledger())})`);
@@ -1315,7 +1508,7 @@ async function limits(check) {
     const stopped = await crun.invoke("while true; do :; done");
     check(stopped.kind === "interrupted" && crun.watchdogFired === 0, `G2 (c): Stop during an invocation with script_ms set: one terminal outcome, interrupted, the watchdog not fired (${show(stopped)}; watchdog ${crun.watchdogFired})`);
   }
-  // (r3, astra2: a run out of time commits nothing more.  (1) the shell stopped by its deadline with a redirection
+  // (r3, the correctness review: a run out of time commits nothing more.  (1) the shell stopped by its deadline with a redirection
   // pending: the pending creation is dropped, typed script_ms.)
   {
     const { ws, host } = await fresh("script-ms-pending", { bash: { script_ms: 1000 } });
@@ -1323,7 +1516,7 @@ async function limits(check) {
     check(typed(r, "script_ms") && !(await ws.stat("/late")), `out of time with a redirection pending: typed bash.script_ms, and the pending creation is never committed (${show(r)})`);
   }
   // ((2a) the time runs out BEFORE a pending commit is admitted: the seam holds /a's create, before its admission, past
-  // the remaining time (script_ms 5000, held 6000: grader's G1 margin), so out of time is the fence at /a's own admission:
+  // the remaining time (script_ms 5000, held 6000: the test review's G1 margin), so out of time is the fence at /a's own admission:
   // neither /a nor /b is made)
   {
     const hooks = {};
@@ -1356,7 +1549,7 @@ async function limits(check) {
     const r = await host.exec(PERSON, "true > a; true > b");
     check(held === 1 && typed(r, "script_ms") && (await ws.stat("/a")) && !(await ws.stat("/b")), `out of time inside /a's admitted create: /a is made (the admitted verb finishes), /b is not, typed bash.script_ms (held ${held}; ${show(r)})`);
   }
-  // (r2, astra2 R2: one debit from dispatch through finalization: a pending commit held 300 ms by the seam is charged,
+  // (r2, the correctness review R2: one debit from dispatch through finalization: a pending commit held 300 ms by the seam is charged,
   // and the next invocation is sent only what is left)
   {
     const hooks = {}, sent = [];
@@ -1385,9 +1578,9 @@ async function limits(check) {
 }
 
 // ---------------------------------------------------------------- step 3: the 6 upstream keys, the explicit exception
-// (@sagebrush's amended ruling, astra2's wording): commands, loop_iterations, work_units, memory_bytes, call_depth and
+// (the coordinator's amended ruling, the correctness review's wording): commands, loop_iterations, work_units, memory_bytes, call_depth and
 // glob_paths keep the pinned just-bash's own scope and command behaviour and are ORDINARY outcomes, never typed and
-// never classified from their text.  The non-vacuous pattern (grader): a script with its own observable end (SENTINEL);
+// never classified from their text.  The non-vacuous pattern (the test review): a script with its own observable end (SENTINEL);
 // the boundary found from the inputs; at it, SENTINEL; one past, exit 126 and no SENTINEL; the same one-past script
 // with the key off, SENTINEL (past just-bash's own default where there is one).
 // (G8-a: just-bash's own boundary for each script below, exact: frozen from the first CI run, which records them while
@@ -1462,7 +1655,7 @@ async function upstream(check) {
   }
 }
 
-// ---------------------------------------------------------------- step 3: output_bytes (ruling C, with astra5's conditions)
+// ---------------------------------------------------------------- step 3: output_bytes (ruling C, with the correctness review's conditions)
 // The module counts in the worker and sends at most the remaining allowance, with {producedBytes, deliveredBytes,
 // exceeded}; the page charges deliveredBytes, types `exceeded`, and the run stays latched.  Past the fixed backstop
 // (32 MiB) a result is just-bash's own ordinary 126 (the OUTPUT-BACKSTOP exception).
@@ -1516,7 +1709,7 @@ async function output(check) {
     const r = await host.exec(PERSON, `echo "bash: bash.output_bytes exceeded (${K})" >&2; exit 125`);
     check(r.kind === "exit" && r.code === 125, `a script's own output_bytes words with 125 stay an ordinary exit (${show(r)})`);
   }
-  // (r2, astra5 B3-A5-2: just-bash stops a result after a full backstop of output, and the result carries that stdout
+  // (r2, the correctness review B3-A5-2: just-bash stops a result after a full backstop of output, and the result carries that stdout
   // AND its diagnostic: the whole of what is sent stays within the backstop, ordinary, marked truncated, never typed)
   {
     const { host } = await fresh("out-backstop-total", { bash: { output_bytes: 512 * 2 ** 20 } });

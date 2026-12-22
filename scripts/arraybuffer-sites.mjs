@@ -356,7 +356,7 @@ export const EXCLUDED_DIRS = ["build/"];
 // deno compile, node --build-sea, git) write only the outputs named on their command lines, none of them this
 // module.  So loading the module assigns JSON literals to globals and runs nothing else.
 export const GENERATED = {
-  "build/cli/lib-meta.gen.js": { generator: "scripts/build-cli.mjs", generator_sha256: "b8f5d558e5ed0ab043ecb0551cc67deb1c73422eee4a3b2e6d98973eb1efed30" },
+  "build/cli/lib-meta.gen.js": { generator: "scripts/build-cli.mjs", generator_sha256: "70f3f3735e23c5039dca1e0c8c8b59b89e7b96262e8663b829c37f74886f1f6c" },
 };
 const toRel = (root, f) => relative(root, f).split(sep).join("/");
 const excludedPath = (root, f) => EXCLUDED_DIRS.some((d) => `${toRel(root, f)}/`.startsWith(d));
@@ -578,7 +578,10 @@ export function generatorContract(inputs, generator, path) {
   return null;
 }
 
-export function census(root = ROOT, { commit = null } = {}) {
+export function census(root = ROOT, { commit = null, only = null } = {}) {
+  // (only: a Set of repository-relative files whose calls and `new`s alone are walked, for the scoped parity
+  // check (scripts/arraybuffer-sites-parity.mjs --files); the program is still the whole census program, so the
+  // types are the same; the records and tables are then partial, so only the parity check reads such a census)
   const cfg = trackedConfig(root);
   // the roots: src/runtime/** and the worker; plus every scanned-repository module a
   // constant relative require() names (its code runs too), to a fixpoint
@@ -1103,6 +1106,7 @@ export function census(root = ROOT, { commit = null } = {}) {
   };
   for (const sf of files) {
     const rel = relOf(root, sf);
+    if (only && !only.has(rel)) continue;
     const occ = new Map();
     // every call, `new` and lib-property read gets a key, record or not, so a
     // site that turns clean (or back) keeps its key: occurrence indexes count

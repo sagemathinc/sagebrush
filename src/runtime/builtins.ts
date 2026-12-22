@@ -3,12 +3,15 @@
 import { writeSync, readSync } from "fs";
 import {
   T, PyType, FloatBox, PyDict, DONE, NotImplemented, Ellipsis, typeOf, typeName, lookupType, isType, raise, builtin, sig, tuple, hooks,
-  isinstance, getattr, setattr, delattr, callObj, callKw, bindArgs, dunderOf, dictSet, dictGet, hasInstanceDict, PyBytes, builtinType, checkArity, unbox,
+  isinstance, getattr, getattrOpt, NO_ATTR, setattr, delattr, callObj, callKw, bindArgs, dunderOf, dictSet, dictGet, hasInstanceDict, PyBytes, builtinType, checkArity, unbox,
+  raiseNameError, unexpectedKeyword,
 } from "./object";
 import * as O from "./ops";
-import { consumeCtrlC } from "./interrupt";
-import { repr, str, format, formatFixed, roundToDecimalMultiple } from "./format";
+import { takeCtrlC } from "./interrupt";
+import { repr, reprValue, asciiValue, str, format, formatFixed, roundToDecimalMultiple } from "./format";
 import * as Ty from "./types";
+import { documentBuiltin } from "./builtin-docs";
+import { cpCount } from "./strpos";
 
 const isInt = Number.isInteger;
 
@@ -51,10 +54,14 @@ export const sysRef: { m: any } = { m: null };
 export const stderr = new StdStream(2, "<stderr>");
 const streamType = builtinType("TextIOWrapper", [T.object], () => raise(T.TypeError, "cannot create 'TextIOWrapper' instances"), "_io");
 Ty.bindClass(StdStream, streamType);
+// (a str subclass's value, as CPython's TextIOWrapper.write takes any str: none of its own methods called)
 Ty.method(streamType, "write", (s: StdStream, x: any) => {
-  if (typeof x !== "string") raise(T.TypeError, `write() argument must be str, not ${typeName(x)}`);
-  s.write(x);
-  return x.length;
+  if (typeof x !== "string" && !isinstance(x, T.str)) raise(T.TypeError, `write() argument must be str, not ${typeName(x)}`);
+  const t: string = typeof x === "string" ? x : unbox(x);
+  s.write(t);
+  // (the count of code points written, as len(): an astral character is one, not its two UTF-16 units;
+  // cpCount, not cpLen, whose cache would keep a large payload alive after it is flushed)
+  return cpCount(t);
 });
 Ty.method(streamType, "flush", (s: StdStream) => (s.flush(), null));
 Ty.getset(streamType, "name", (s) => s.name);
@@ -182,7 +189,7 @@ function printImpl(args: any[], sep: any, end: any, file: any, flush: any) {
 (print as any).$kw = (pos: any[], names: string[], values: any[]) => {
   const kw: any = { sep: " ", end: "\n", file: null, flush: false };
   names.forEach((n, i) => {
-    if (!Object.hasOwn(kw, n)) raise(T.TypeError, `print() got an unexpected keyword argument '${n}'`);
+    if (!Object.hasOwn(kw, n)) unexpectedKeyword("print", n, Object.keys(kw));
     kw[n] = values[i];
   });
   return printImpl(pos, kw.sep, kw.end, kw.file, kw.flush);
@@ -190,10 +197,10 @@ function printImpl(args: any[], sep: any, end: any, file: any, flush: any) {
 
 function minmax(name: string, args: any[], key: any, dflt: any, wantMax: boolean): any {
   if (args.length === 0) raise(T.TypeError, `${name} expected at least 1 argument, got 0`);
-  // (a default only with one iterable, as CPython's min_max: astra3 A10)
+  // (a default only with one iterable, as CPython's min_max: the correctness review A10)
   if (args.length > 1 && dflt !== undefined) raise(T.TypeError, `Cannot specify a default for ${name}() with multiple positional arguments`);
   // (one item at a time, its key made and compared before the next is
-  // taken, as CPython's min_max: astra3 A32)
+  // taken, as CPython's min_max: the correctness review A32)
   const NONE = {};
   let best: any = NONE, bestKey: any;
   O.forEach(args.length === 1 ? args[0] : args, (v) => {
@@ -214,7 +221,7 @@ const minmaxKw = (name: string, wantMax: boolean) => (pos: any[], names: string[
   names.forEach((n, i) => {
     if (n === "key") key = values[i];
     else if (n === "default") dflt = values[i];
-    else raise(T.TypeError, `${name}() got an unexpected keyword argument '${n}'`);
+    else unexpectedKeyword(name, n, ["key", "default"]);
   });
   return minmax(name, pos, key, dflt, wantMax);
 };
@@ -247,7 +254,7 @@ function sum(it: any, start: any = 0): any {
       else for (let j = 0; j < c; j++, x += step) acc += BigInt(x);
       acc += BigInt(small);
       k -= c;
-      if (consumeCtrlC()) raise(T.KeyboardInterrupt);
+      if (takeCtrlC()) raise(T.KeyboardInterrupt);
     }
     return O.normBig(acc);
   }
@@ -386,7 +393,7 @@ function sorted(it: any, key: any = null, reverse: any = false) {
 (sorted as any).$sig = sig(["iterable"], { posonly: 1, kwonly: ["key", "reverse"] });
 
 // (int's and float's __round__: ndigits None, or an integer through
-// __index__, never a float: astra3 A03)
+// __index__, never a float: the correctness review A03)
 function roundImpl(x: any, nd: any = null): any {
   if (O.isPyInt(x)) {
     if (nd === null) return typeof x === "boolean" ? +x : x;
@@ -424,79 +431,116 @@ function roundImpl(x: any, nd: any = null): any {
   return nd === null ? f(x) : f(x, nd);
 }
 
-// A metaclass's own __instancecheck__ / __subclasscheck__, if any.
-function metaCheck(spec: any, name: string): any {
-  const m = spec.$meta;
-  if (m === undefined) return undefined;
-  const f = lookupType(m, name);
-  return f === T.type.$dict.get(name) ? undefined : dunderOf(f);
+// isinstance() and issubclass() as CPython's PyObject_IsInstance and PyObject_IsSubclass: an exact match first; a
+// class whose type is exactly `type` by its real MRO (no __instancecheck__ asked); a union by its members; a tuple
+// (only a tuple) item by item; else the classinfo's own __instancecheck__ / __subclasscheck__, looked up and bound
+// as a special method (a staticmethod's too), its result's truth; without one, the real MRO, or for a class-like
+// object its __bases__ (abstract_issubclass). __subclasshook__ is ABCMeta's business, never asked here.
+const isTuple = (x: any) => Array.isArray(x) && (x as any).$t === true;
+const absent = (f: () => any): any => {
+  try {
+    return f();
+  } catch (e: any) {
+    if (e?.$cls !== undefined && isinstance(e, T.AttributeError)) return undefined;
+    throw e;
+  }
+};
+// (a class-like object's __bases__, if a tuple: CPython's abstract_get_bases)
+const basesOf = (c: any): any[] | undefined => {
+  const b = absent(() => getattr(c, "__bases__"));
+  return isTuple(b) ? b : undefined;
+};
+function abstractIssubclass(derived: any, cls: any): boolean {
+  for (;;) {
+    if (derived === cls) return true;
+    const bases = basesOf(derived);
+    if (bases === undefined || bases.length === 0) return false;
+    if (bases.length === 1) {
+      derived = bases[0];
+      continue;
+    }
+    return bases.some((b) => abstractIssubclass(b, cls));
+  }
+}
+const checkClass = (c: any, msg: string) => {
+  if (basesOf(c) === undefined) raise(T.TypeError, msg);
+};
+// Whether x.__class__, for x of type t, can differ from t: some class of t's
+// MRO other than object defines __class__ (a property, as mocks do), or
+// overrides attribute lookup (__getattribute__; for a class, a metaclass's
+// own).  An instance's dict never matters: object.__class__ is a data
+// descriptor.  Kept per type version, as subclassHook's.
+let classLookups = 0;
+/** isinstance's x.__class__ lookups so far (the slow path's count: test/isinstance-fast.test.ts) */
+export const isinstanceClassLookups = (): number => classLookups;
+function advertisesClass(t: any): boolean {
+  if (t.$advVer !== t.$ver) {
+    t.$advVer = t.$ver;
+    const own = lookupType(t, "__class__") !== T.object.$dict.get("__class__");
+    if (t.$mro.includes(T.type)) {
+      // (a class: getattr's type branch, a metaclass's own __getattribute__ before type's lookup)
+      const ga = lookupType(t, "__getattribute__");
+      t.$adv = own || (ga !== undefined && ga !== T.object.$dict.get("__getattribute__") && ga !== T.type.$dict.get("__getattribute__"));
+    } else t.$adv = own || t.$customGet === true;
+  }
+  return t.$adv;
+}
+function objectIsinstance(x: any, spec: any): boolean {
+  if (isType(spec)) {
+    const t = typeOf(x);
+    if (t === spec || t.$mro.includes(spec)) return true;
+    // (x.__class__ only looked up when it can differ from type(x))
+    if (!advertisesClass(t)) return false;
+    classLookups++;
+    const icls = absent(() => getattr(x, "__class__"));
+    return icls !== undefined && icls !== t && isType(icls) && icls.$mro.includes(spec);
+  }
+  checkClass(spec, "isinstance() arg 2 must be a type, a tuple of types, or a union");
+  const icls = absent(() => getattr(x, "__class__"));
+  return icls !== undefined && abstractIssubclass(icls, spec);
+}
+function recursiveIssubclass(c: any, spec: any): boolean {
+  if (isType(spec) && isType(c)) return c === spec || c.$mro.includes(spec);
+  checkClass(c, "issubclass() arg 1 must be a class");
+  if (!(spec instanceof Ty.PyUnion)) checkClass(spec, "issubclass() arg 2 must be a class, a tuple of classes, or a union");
+  return abstractIssubclass(c, spec);
 }
 function isinstanceImpl(x: any, spec: any): boolean {
-  if (Array.isArray(spec)) return spec.some((s) => isinstanceImpl(x, s));
-  if (!isType(spec)) {
-    const ic = dunderOf(lookupType(typeOf(spec), "__instancecheck__"));
-    if (ic !== undefined) return O.truth(ic(spec, x));
-    raise(T.TypeError, "isinstance() arg 2 must be a type, a tuple of types, or a union");
-  }
   const t = typeOf(x);
   if (t === spec) return true;
-  const mc = metaCheck(spec, "__instancecheck__");
-  if (mc !== undefined) return O.truth(mc(spec, x));
-  if (t.$mro.includes(spec) || spec === T.object) return true;
-  if (subclassHook(spec, t)) return true;
-  const advertised = getattr(x, "__class__", null);
-  if (!isType(advertised)) return false;
-  return advertised === spec || advertised.$mro.includes(spec);
-}
-// ABC-style structural checks: a class's __subclasshook__ classmethod,
-// looked up once per class version.
-function subclassHook(spec: any, c: PyType): boolean {
-  if (spec.$hookVer !== spec.$ver) {
-    spec.$hookVer = spec.$ver;
-    const h = spec.$ctor === null ? undefined : lookupType(spec, "__subclasshook__");
-    spec.$hook = h instanceof Ty.PyClassMethod && h.f.$default !== true ? h : null;
-  }
-  return spec.$hook !== null && spec.$hook.f(spec, c) === true;
+  if (isType(spec) && typeOf(spec) === T.type) return objectIsinstance(x, spec);
+  if (spec instanceof Ty.PyUnion) spec = tuple(spec.args);
+  if (isTuple(spec)) return spec.some((s: any) => isinstanceImpl(x, s));
+  const checker = O.lookupSpecial(spec, "__instancecheck__");
+  if (checker !== undefined) return O.truth(checker(spec, x));
+  return objectIsinstance(x, spec);
 }
 function issubclassImpl(c: any, spec: any): boolean {
-  if (Array.isArray(spec)) return spec.some((s) => issubclassImpl(c, s));
-  if (!isType(c) && (isType(spec) || lookupType(typeOf(spec), "__subclasscheck__") === undefined)) raise(T.TypeError, "issubclass() arg 1 must be a class");
-  if (!isType(spec)) {
-    const sc = dunderOf(lookupType(typeOf(spec), "__subclasscheck__"));
-    if (sc !== undefined) return O.truth(sc(spec, c));
-    raise(T.TypeError, "issubclass() arg 2 must be a class, a tuple of classes, or a union");
-  }
-  const mc = metaCheck(spec, "__subclasscheck__");
-  if (mc !== undefined) return O.truth(mc(spec, c));
-  return c.$mro.includes(spec) || subclassHook(spec, c);
+  if (isType(spec) && typeOf(spec) === T.type) return c === spec || recursiveIssubclass(c, spec);
+  if (spec instanceof Ty.PyUnion) spec = tuple(spec.args);
+  if (isTuple(spec)) return spec.some((s: any) => issubclassImpl(c, s));
+  const checker = O.lookupSpecial(spec, "__subclasscheck__");
+  if (checker !== undefined) return O.truth(checker(spec, c));
+  return recursiveIssubclass(c, spec);
 }
 
 hooks.isinstance = isinstanceImpl;
+hooks.realIsinstance = objectIsinstance;
+hooks.realIssubclass = recursiveIssubclass;
 hooks.issubclass = issubclassImpl;
 
-function hasattrImpl(o: any, name: string): boolean {
-  if (typeof name !== "string") raise(T.TypeError, `attribute name must be string, not '${typeName(name)}'`);
-  try {
-    getattr(o, name);
-    return true;
-  } catch (e: any) {
-    if (e?.$cls !== undefined && isinstance(e, T.AttributeError)) return false;
-    throw e;
-  }
+function hasattrImpl(o: any, name: any): boolean {
+  return getattrOpt(o, name) !== NO_ATTR;
 }
 function getattrImpl(o: any, name: any, dflt: any = undefined): any {
-  if (typeof name !== "string") raise(T.TypeError, `attribute name must be string, not '${typeName(name)}'`);
   if (dflt === undefined) return getattr(o, name);
-  try {
-    return getattr(o, name);
-  } catch (e: any) {
-    if (e?.$cls !== undefined && isinstance(e, T.AttributeError)) return dflt;
-    throw e;
-  }
+  const v = getattrOpt(o, name);
+  return v === NO_ATTR ? dflt : v;
 }
 
 function iterImpl(x: any, sentinel: any = undefined): any {
   if (sentinel !== undefined) {
+    if (!callable(x)) raise(T.TypeError, "iter(v, w): v must be callable");
     return new CallableIter(x, sentinel);
   }
   if (x !== null && typeof x === "object" && x[Symbol.toStringTag] === "Generator") return x;
@@ -504,7 +548,8 @@ function iterImpl(x: any, sentinel: any = undefined): any {
   // CPython's: iter(it) is it, type(iter(d)) its type, not a wrapper)
   const it = O.iter(x);
   if (it instanceof O.GenIter && it !== x) return it.g; // (a generator __iter__ returned)
-  return it instanceof O.ProtoIter ? it.o : it;
+  // (a builtin iterator's subclass instance itself, not the SlotIter that steps it: iter(z) is z)
+  return it instanceof O.ProtoIter ? it.o : it instanceof O.SlotIter ? it.it : it;
 }
 
 class CallableIter {
@@ -534,13 +579,26 @@ const chr = (i: any) => {
   return String.fromCodePoint(n);
 };
 const ord = (c: any) => {
-  if (typeof c === "string") {
-    const cs = [...c];
+  const s = unbox(c);
+  if (typeof s === "string") {
+    const cs = [...s];
     if (cs.length !== 1) raise(T.TypeError, `ord() expected a character, but string of length ${cs.length} found`);
     return cs[0].codePointAt(0);
   }
-  if (c instanceof PyBytes && c.n === 1) return c.a[0];
-  raise(T.TypeError, `ord() expected string of length 1, but ${typeName(c)} found`);
+  if (c instanceof PyBytes) {
+    if (c.n === 1) return c.a[0];
+    raise(T.TypeError, `ord() expected a character, but string of length ${c.n} found`);
+  }
+  // CPython's diagnostic keeps at most 200 UTF-8 bytes of the type name,
+  // dropping a code point that would cross that boundary.
+  let name = "", bytes = 0;
+  for (const ch of typeName(c)) {
+    const cp = ch.codePointAt(0)!;
+    bytes += cp <= 0x7f ? 1 : cp <= 0x7ff ? 2 : cp <= 0xffff ? 3 : 4;
+    if (bytes > 200) break;
+    name += ch;
+  }
+  raise(T.TypeError, `ord() expected string of length 1, but ${name} found`);
 };
 const radix = (prefix: string, base: number) => (x: any) => {
   const v = BigInt(O.index(x));
@@ -585,14 +643,8 @@ function nextImpl(it: any, dflt: any = undefined): any {
 function powImpl(a: any, b: any, m: any = null): any {
   return O.pow(a, b, m);
 }
-function formatImpl(v: any, spec: any = ""): string {
+function formatImpl(v: any, spec: any = "") {
   return format(v, spec);
-}
-function asciiImpl(x: any): string {
-  return repr(x).replace(/[^\x00-\x7f]/gu, (c) => {
-    const n = c.codePointAt(0)!;
-    return n <= 0xff ? "\\x" + n.toString(16).padStart(2, "0") : n <= 0xffff ? "\\u" + n.toString(16).padStart(4, "0") : "\\U" + n.toString(16).padStart(8, "0");
-  });
 }
 
 // ------------------------------------------------------------------ the builtins module
@@ -604,6 +656,7 @@ const define = (name: string, v: any, range?: [number, number]) => {
     v = checkArity(v, name, false, range);
     builtin(v, name);
     v.__module__ = "builtins";
+    documentBuiltin(v, "builtins", name);
     if (kw !== undefined) v.$kw = kw;
     if (sg !== undefined) v.$sig = sg;
   }
@@ -619,15 +672,31 @@ define("Ellipsis", Ellipsis);
 define("__debug__", true);
 define("print", print);
 define("len", O.len, [1, 1]);
-define("repr", repr, [1, 1]);
-define("ascii", asciiImpl);
+define("repr", reprValue, [1, 1]);
+define("ascii", asciiValue);
 define("abs", absImpl);
 define("sum", sum, [1, 2]);
+const sumSig = sig(["iterable", "start"], { posonly: 1 });
+builtins.sum.$kw = (pos: any[], names: string[], values: any[]) => {
+  if (pos.length === 0) raise(T.TypeError, "sum() takes at least 1 positional argument (0 given)");
+  const total = pos.length + names.length;
+  if (total > 2) raise(T.TypeError, `sum() takes at most 2 arguments (${total} given)`);
+  const [it, start] = bindArgs("sum", sumSig, pos, names, values);
+  return sum(it, start);
+};
 define("min", (...a: any[]) => minmax("min", a, null, undefined, false));
 builtins.min.$kw = minmaxKw("min", false);
 define("max", (...a: any[]) => minmax("max", a, null, undefined, true));
 builtins.max.$kw = minmaxKw("max", true);
 define("sorted", sorted, [1, 1]);
+builtins.sorted.$kw = (pos: any[], names: string[], values: any[]) => {
+  if (pos.length !== 1) raise(T.TypeError, `sorted expected 1 argument, got ${pos.length}`);
+  // The iterable is consumed before list.sort binds its keyword arguments.
+  const a = Ty.listOf(pos[0]);
+  const [key, reverse] = bindArgs("sort", sig([], { kwonly: ["key", "reverse"] }), [], names, values);
+  Ty.sortList(a, key === undefined ? null : key, reverse === undefined ? false : reverse);
+  return a;
+};
 define("round", roundImpl, [1, 2]);
 builtins.round.$kw = (pos: any[], names: string[], values: any[]) => roundImpl(...(bindArgs("round", sig(["number", "ndigits"]), pos, names, values) as [any, any]));
 // int.__round__ and float.__round__: how a subclass of int or float (numpy's
@@ -648,12 +717,8 @@ define("isinstance", isinstanceImpl);
 define("issubclass", issubclassImpl);
 define("hasattr", hasattrImpl);
 define("getattr", getattrImpl, [2, 3]);
-const attrName = (n: any) => {
-  if (typeof n !== "string") raise(T.TypeError, `attribute name must be string, not '${typeName(n)}'`);
-  return n;
-};
-define("setattr", (o: any, n: string, v: any) => (setattr(o, attrName(n), v), null));
-define("delattr", (o: any, n: string) => (delattr(o, attrName(n)), null));
+define("setattr", (o: any, n: any, v: any) => (setattr(o, n, v), null));
+define("delattr", (o: any, n: any) => (delattr(o, n), null));
 define("iter", iterImpl, [1, 2]);
 // async for / async with (see frontend.ts), and the aiter/anext builtins.
 const aiterImpl = (x: any) => {
@@ -674,39 +739,13 @@ define("anext", anextImpl, [1, 2]);
 // extracting what a pattern's subpatterns need, as CPython's compiler
 // stages them. Intrinsics (R.$i): no Python name reaches them.
 // A subject is a sequence or a mapping by its real type (not __class__),
-// as CPython's Py_TPFLAGS_SEQUENCE/MAPPING: the builtins that have the flag
-// and their subclasses, and what collections.abc's Sequence and Mapping
-// count by inheritance or register(); str, bytes and bytearray never.
-let abcs: { Sequence: any; Mapping: any } | null = null;
-const abcOf = () => {
-  if (abcs === null) {
-    const m = hooks.importModule("collections.abc");
-    abcs = { Sequence: getattr(m, "Sequence"), Mapping: getattr(m, "Mapping") };
-  }
-  return abcs;
-};
-// (the runtime's own isinstance and issubclass, which no rebinding of the
-// builtins reaches; the types by identity, which no class's name or module
-// imitates)
-let seqTypes: Set<any> | null = null, notSeqTypes: Set<any> | null = null, mapTypes: Set<any> | null = null;
-const isSequence = (s: any): boolean => {
-  seqTypes ??= new Set([T.list, T.tuple, T.range, T.memoryview]);
-  // (array.array, once its module has made it: array.ts)
-  if ((T as any).$arrayType !== undefined) seqTypes.add((T as any).$arrayType);
-  notSeqTypes ??= new Set([T.str, T.bytes, T.bytearray]);
-  const t = typeOf(s);
-  for (const c of t.$mro) {
-    if (seqTypes.has(c)) return true;
-    if (notSeqTypes.has(c)) return false;
-  }
-  return issubclassImpl(t, abcOf().Sequence);
-};
-const isMapping = (s: any): boolean => {
-  mapTypes ??= new Set([T.dict, Ty.mappingproxy]);
-  const t = typeOf(s);
-  for (const c of t.$mro) if (mapTypes.has(c)) return true;
-  return issubclassImpl(t, abcOf().Mapping);
-};
+// as CPython's Py_TPFLAGS_SEQUENCE/MAPPING: the mark the subject's real type
+// has, the builtins' own, taken at a class's making from its MRO, or given
+// by ABCMeta (object.ts's finishType), kept however the registry is cleared
+// later; str, bytes and bytearray never. Nothing is imported, as CPython's
+// MATCH_SEQUENCE and MATCH_MAPPING read only tp_flags.
+const isSequence = (s: any): boolean => (typeOf(s) as any).$collFlag === "seq";
+const isMapping = (s: any): boolean => (typeOf(s) as any).$collFlag === "map";
 // the values a fixed-length or starred sequence pattern takes, by iterating
 // the subject (CPython's UNPACK_SEQUENCE and UNPACK_EX; an exact list or
 // tuple by its items, copied): at most `limit` items, one more than a fixed
@@ -793,20 +832,13 @@ export const intrinsics: any = {
     const attr = (a: string): void => {
       if (seen.has(a)) raise(T.TypeError, `${name}() got multiple sub-patterns for attribute ${repr(a)}`);
       seen.add(a);
-      try {
-        out.push(getattr(s, a));
-      } catch (e: any) {
-        if (!isinstance(e, T.AttributeError)) throw e;
-        missing = true;
-      }
+      const v = getattrOpt(s, a);
+      if (v === NO_ATTR) missing = true;
+      else out.push(v);
     };
     if (npos > 0) {
-      let ma: any = undefined;
-      try {
-        ma = getattr(cls, "__match_args__");
-      } catch (e: any) {
-        if (!isinstance(e, T.AttributeError)) throw e;
-      }
+      let ma: any = getattrOpt(cls, "__match_args__");
+      if (ma === NO_ATTR) ma = undefined;
       if (ma === undefined) {
         const self = (cls as any).$mro.some((c: any) => MATCH_SELF.includes(c.$name) && c === (T as any)[c.$name]);
         const allowed = self ? 1 : 0;
@@ -871,11 +903,11 @@ define("input", () => raise(T.EOFError, "EOF when reading a line"));
 export function gname(name: string): any {
   const v = builtins[name];
   if (v !== undefined && Object.prototype.hasOwnProperty.call(builtins, name)) return v;
-  raise(T.NameError, `name '${name}' is not defined`);
+  raiseNameError(name, `name '${name}' is not defined`);
 }
 export function unboundLocal(name: string): never {
   raise(T.UnboundLocalError, `cannot access local variable '${name}' where it is not associated with a value`);
 }
 export function unboundFree(name: string): never {
-  raise(T.NameError, `cannot access free variable '${name}' where it is not associated with a value in enclosing scope`);
+  raiseNameError(name, `cannot access free variable '${name}' where it is not associated with a value in enclosing scope`);
 }

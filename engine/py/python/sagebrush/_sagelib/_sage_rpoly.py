@@ -491,6 +491,9 @@ class PolynomialRingInexact:
             sage: _sage_poly._MAX_DENSE_COEFFS = cap  # sagebrush only
         """
         B = self._base
+        if isinstance(x, dict):
+            from _sage_poly import _dict_coeffs
+            return PolynomialInexact(self, _dict_coeffs(B, x, indexed=True))
         if isinstance(x, PolynomialInexact):
             return PolynomialInexact(self, [B(c) for c in x._c])
         if hasattr(x, "_c") and hasattr(x, "_ring") and hasattr(x, "variable_name"):
@@ -970,6 +973,9 @@ class PolynomialInexact:
                 return self
             args = (kwds[self._ring._name],)
         x = args[0]
+        if x is None:
+            # (Sage: f(None) is f, a constant or not)
+            return self
         f = _foreign(x)
         if f is not None:
             _refuse_foreign_value(self._ring._base, x, f)
@@ -992,7 +998,7 @@ class PolynomialInexact:
         if not cs:
             if s is None:
                 # (a matrix or a polynomial: the zero of its codomain, times x^0 as Sage's,
-                # the zero matrix, or 0 in CDF['u'], not a number; the daybreak3 EVAL-1)
+                # the zero matrix, or 0 in CDF['u'], not a number; the hardening review EVAL-1)
                 return self._ring._base(0) * x ** 0
             return (F if s != "I" else self._ring._base)(0)
         if s is None and hasattr(x, "nrows"):
@@ -1053,6 +1059,28 @@ class PolynomialInexact:
         else:
             cs = [c / (i + 1) for i, c in enumerate(self._c)]
         return PolynomialInexact(self._ring, [F(0)] + cs if cs else [])
+
+    def roots(self, ring=None, multiplicities=True):
+        """Roots in RR or CC, using the stored coefficients exactly.
+
+        EXAMPLES::
+
+            sage: t = polygen(RR)
+            sage: ((t - 1)^2 * (t + 2)).roots()
+            [(-2.00000000000000, 1), (1.00000000000000, 2)]
+            sage: (t^2 + 1).roots(CC, multiplicities=False)
+            [-1.00000000000000*I, 1.00000000000000*I]
+        """
+        sa = _sa()
+        base = self.base_ring()
+        R = base if ring is None else ring
+        if (base is not sa.RR and base is not sa.CC) or (R is not sa.RR and R is not sa.CC):
+            raise NotImplementedError("roots of inexact polynomials are available only over RR and CC")
+        from _sage_matrix import numeric_roots
+        re = [c.real().exact_rational() for c in self._c]
+        im = [c.imag().exact_rational() for c in self._c] if base is sa.CC else []
+        out = numeric_roots(re, R, im)
+        return out if multiplicities else [r for r, _ in out]
 
     def change_ring(self, R):
         """The polynomial over R, coefficient by coefficient.
@@ -1191,11 +1219,49 @@ def _square(a):
     return PolynomialInexact(a._ring, r)
 
 
+# (the classes of the inexact numbers an exact polynomial lifts to, and of
+# their fields, by module and name: a module not loaded has no instances)
+_LIFT_NUMBERS = (("_sage_lang", ("RealNumber", "_RealLiteral", "_RealDigits", "_RealBig")),
+                 ("_sage_real", ("RealNumberMP", "_RealLiteralMP", "ComplexNumberMP")),
+                 ("_sage_rdf", ("RealDoubleElement", "ComplexDoubleElement")),
+                 ("_sage_matrix", ("ComplexNumber",)))
+_LIFT_FIELDS = (("_sage_lang", ("_RealField",)), ("_sage_real", ("RealField_", "ComplexField_")),
+                ("_sage_rdf", ("RealDoubleField_", "ComplexDoubleField_")), ("_sage_matrix", ("ComplexField_",)))
+
+
+def _known(t, table):
+    """Whether the class t is one of table's, by identity (no hook of t or
+    of its metaclass runs)."""
+    for mod, names in table:
+        m = _sys.modules.get(mod)
+        if m is not None:
+            d = m.__dict__
+            for name in names:
+                if d.get(name) is t:
+                    return True
+    return False
+
+
 def lift(p, other):
     """An exact polynomial p (ZZ[t], QQ[t]) as one over the field of an inexact scalar
-    other, as Sage's coercion (QQ[t] times RR(1.5) is over RR), else None."""
-    s = _scalar(other)
-    if s is None or s == "exact" or s == "I":
+    other, as Sage's coercion (QQ[t] times RR(1.5) is over RR), else None.
+
+    other is classified by the identity of its class (a Python float or
+    complex, or one of Sagebrush's real and complex number classes, its
+    parent read through that class's own method): no hook of an untrusted
+    operand runs, and a subclass is declined."""
+    t = type(other)
+    if t is float:
+        # (a Python float meets as RDF, a Python complex as CDF)
+        s = (True, False, 53)
+    elif t is complex:
+        s = (True, True, 53)
+    elif _known(t, _LIFT_NUMBERS):
+        P = t.parent(other)
+        if not _known(type(P), _LIFT_FIELDS):
+            return None
+        s = _info(P)
+    else:
         return None
     d, c, prec = s
     B = _field(d, c, prec)

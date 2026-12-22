@@ -1,0 +1,17 @@
+{
+ "engine/lfun/src/lseries.rs ::  :: pub const MAX_IM: f64 = 1_000.0; #0": {
+  "class": "coverage",
+  "owner": "the L-function engine (lfun)",
+  "reason": "the height the method is tested to (Gamma(a, z) against mpmath and L(E, s) against PARI up to |Im s| = 1000); the ops that call it set their own caps first"
+ },
+ "engine/lfun/src/lseries.rs :: check_s :: if s.im.abs() > MAX_IM { #0": {
+  "class": "coverage",
+  "owner": "the L-function engine (lfun)",
+  "reason": "the height the method is tested to (Gamma(a, z) against mpmath and L(E, s) against PARI up to |Im s| = 1000); the ops that call it set their own caps first"
+ },
+ "engine/lfun/src/lseries.rs :: check_s :: return Err(format!(\"L(E, s): |Im s| must be at most {}\", MAX_IM)); #0": {
+  "class": "coverage",
+  "owner": "the L-function engine (lfun)",
+  "reason": "the height the method is tested to (Gamma(a, z) against mpmath and L(E, s) against PARI up to |Im s| = 1000); the ops that call it set their own caps first"
+ }
+}

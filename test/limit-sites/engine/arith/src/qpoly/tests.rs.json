@@ -1,0 +1,192 @@
+{
+ "engine/arith/src/qpoly/tests.rs :: a_long_reduction_is_refused_by_the_meter :: assert!(p.meter.largest_charge() <= max_charge(pb.lc.max(pb.ld)).unwrap()); #0": {
+  "class": "none",
+  "owner": "qpoly_mul",
+  "reason": "qpoly_mul's derived bounds, plumbing (the meter's limit, the plan's sizes) or a test assertion: refuses nothing itself"
+ },
+ "engine/arith/src/qpoly/tests.rs :: a_long_reduction_is_refused_by_the_meter :: assert!(p.meter.used() > pb.limit_b && over <= max_charge(pb.lc.max(pb.ld)).unwrap(), \"overshoot {}\", over); #0": {
+  "class": "none",
+  "owner": "qpoly_mul",
+  "reason": "qpoly_mul's derived bounds, plumbing (the meter's limit, the plan's sizes) or a test assertion: refuses nothing itself"
+ },
+ "engine/arith/src/qpoly/tests.rs :: a_long_reduction_is_refused_by_the_meter :: let over = p.meter.used() - pb.limit_b; #0": {
+  "class": "none",
+  "owner": "qpoly_mul",
+  "reason": "qpoly_mul's derived bounds, plumbing (the meter's limit, the plan's sizes) or a test assertion: refuses nothing itself"
+ },
+ "engine/arith/src/qpoly/tests.rs :: a_remainder_is_an_invariant_failure :: let mut m = Meter::new(u64::MAX); #0": {
+  "class": "none",
+  "owner": "qpoly_mul",
+  "reason": "qpoly_mul's derived bounds, plumbing (the meter's limit, the plan's sizes) or a test assertion: refuses nothing itself"
+ },
+ "engine/arith/src/qpoly/tests.rs :: clear_counts_within_its_forms :: assert!(m2.largest_charge() <= max_charge(plan.lam.max(nl as u64 + f.n_max + 1)).unwrap()); #0": {
+  "class": "none",
+  "owner": "qpoly_clear",
+  "reason": "qpoly_clear's derived bounds, plumbing (the meter's limit, the plan's sizes), an internal invariant or a test assertion: refuses nothing itself"
+ },
+ "engine/arith/src/qpoly/tests.rs :: clear_counts_within_its_forms :: let d = plan.d_max as usize; #0": {
+  "class": "none",
+  "owner": "qpoly_clear",
+  "reason": "qpoly_clear's derived bounds, plumbing (the meter's limit, the plan's sizes), an internal invariant or a test assertion: refuses nothing itself"
+ },
+ "engine/arith/src/qpoly/tests.rs :: clear_counts_within_its_forms :: let mut m = Meter::new(plan.limit); #0": {
+  "class": "none",
+  "owner": "qpoly_clear",
+  "reason": "qpoly_clear's derived bounds, plumbing (the meter's limit, the plan's sizes), an internal invariant or a test assertion: refuses nothing itself"
+ },
+ "engine/arith/src/qpoly/tests.rs :: clear_counts_within_its_forms :: let mut m = Meter::new(plan.limit); #1": {
+  "class": "none",
+  "owner": "qpoly_clear",
+  "reason": "qpoly_clear's derived bounds, plumbing (the meter's limit, the plan's sizes), an internal invariant or a test assertion: refuses nothing itself"
+ },
+ "engine/arith/src/qpoly/tests.rs :: clear_counts_within_its_forms :: let mut m2 = Meter::new(plan.limit); #0": {
+  "class": "none",
+  "owner": "qpoly_clear",
+  "reason": "qpoly_clear's derived bounds, plumbing (the meter's limit, the plan's sizes), an internal invariant or a test assertion: refuses nothing itself"
+ },
+ "engine/arith/src/qpoly/tests.rs :: clear_refused_by_the_lcm_meter :: assert!(m.used() > plan.limit && m.used() - plan.limit <= max_charge(plan.lam).unwrap()); #0": {
+  "class": "none",
+  "owner": "qpoly_clear",
+  "reason": "qpoly_clear's derived bounds, plumbing (the meter's limit, the plan's sizes), an internal invariant or a test assertion: refuses nothing itself"
+ },
+ "engine/arith/src/qpoly/tests.rs :: clear_refused_by_the_lcm_meter :: let mut m = Meter::new(plan.limit); #0": {
+  "class": "none",
+  "owner": "qpoly_clear",
+  "reason": "qpoly_clear's derived bounds, plumbing (the meter's limit, the plan's sizes), an internal invariant or a test assertion: refuses nothing itself"
+ },
+ "engine/arith/src/qpoly/tests.rs :: clear_reply_bound_is_exact :: let d = plan.d_max as usize; #0": {
+  "class": "none",
+  "owner": "qpoly_clear",
+  "reason": "qpoly_clear's derived bounds, plumbing (the meter's limit, the plan's sizes), an internal invariant or a test assertion: refuses nothing itself"
+ },
+ "engine/arith/src/qpoly/tests.rs :: clear_reply_bound_is_exact :: let mut m = Meter::new(plan.limit); #0": {
+  "class": "none",
+  "owner": "qpoly_clear",
+  "reason": "qpoly_clear's derived bounds, plumbing (the meter's limit, the plan's sizes), an internal invariant or a test assertion: refuses nothing itself"
+ },
+ "engine/arith/src/qpoly/tests.rs :: clear_run :: let mut m = Meter::new(plan.limit); #0": {
+  "class": "none",
+  "owner": "qpoly_clear",
+  "reason": "qpoly_clear's derived bounds, plumbing (the meter's limit, the plan's sizes), an internal invariant or a test assertion: refuses nothing itself"
+ },
+ "engine/arith/src/qpoly/tests.rs :: coprime_denominators_are_refused_by_the_meter :: assert!(e.contains(\"the denominators' lcm needs more than\") && e.contains(&pa.limit.to_string()), \"{}\", e); #0": {
+  "class": "none",
+  "owner": "qpoly_mul",
+  "reason": "qpoly_mul's derived bounds, plumbing (the meter's limit, the plan's sizes) or a test assertion: refuses nothing itself"
+ },
+ "engine/arith/src/qpoly/tests.rs :: coprime_denominators_are_refused_by_the_meter :: assert!(m.used() > pa.limit && over <= max_charge(pa.lam).unwrap(), \"overshoot {} > max_charge({})\", over, pa.lam); #0": {
+  "class": "none",
+  "owner": "qpoly_mul",
+  "reason": "qpoly_mul's derived bounds, plumbing (the meter's limit, the plan's sizes) or a test assertion: refuses nothing itself"
+ },
+ "engine/arith/src/qpoly/tests.rs :: coprime_denominators_are_refused_by_the_meter :: assert_eq!(pa.limit, zmul::WORK_MAX - r); #0": {
+  "class": "none",
+  "owner": "qpoly_mul",
+  "reason": "qpoly_mul's derived bounds, plumbing (the meter's limit, the plan's sizes) or a test assertion: refuses nothing itself"
+ },
+ "engine/arith/src/qpoly/tests.rs :: coprime_denominators_are_refused_by_the_meter :: let mut m = Meter::new(pa.limit); #0": {
+  "class": "none",
+  "owner": "qpoly_mul",
+  "reason": "qpoly_mul's derived bounds, plumbing (the meter's limit, the plan's sizes) or a test assertion: refuses nothing itself"
+ },
+ "engine/arith/src/qpoly/tests.rs :: coprime_denominators_are_refused_by_the_meter :: let over = m.used() - pa.limit; #0": {
+  "class": "none",
+  "owner": "qpoly_mul",
+  "reason": "qpoly_mul's derived bounds, plumbing (the meter's limit, the plan's sizes) or a test assertion: refuses nothing itself"
+ },
+ "engine/arith/src/qpoly/tests.rs :: div :: let mut m = Meter::new(u64::MAX); #0": {
+  "class": "none",
+  "owner": "qpoly_mul",
+  "reason": "qpoly_mul's derived bounds, plumbing (the meter's limit, the plan's sizes) or a test assertion: refuses nothing itself"
+ },
+ "engine/arith/src/qpoly/tests.rs :: every_charge_site_is_within_its_term :: assert!(m.largest_charge() <= max_charge(lam as u64).unwrap()); #0": {
+  "class": "none",
+  "owner": "qpoly_mul",
+  "reason": "qpoly_mul's derived bounds, plumbing (the meter's limit, the plan's sizes) or a test assertion: refuses nothing itself"
+ },
+ "engine/arith/src/qpoly/tests.rs :: every_charge_site_is_within_its_term :: assert!(m.largest_charge() <= max_charge(pa.lam).unwrap(), \"{} > max_charge({})\", m.largest_charge(), pa.lam); #0": {
+  "class": "none",
+  "owner": "qpoly_mul",
+  "reason": "qpoly_mul's derived bounds, plumbing (the meter's limit, the plan's sizes) or a test assertion: refuses nothing itself"
+ },
+ "engine/arith/src/qpoly/tests.rs :: every_charge_site_is_within_its_term :: let mut m = Meter::new(pa.limit); #0": {
+  "class": "none",
+  "owner": "qpoly_mul",
+  "reason": "qpoly_mul's derived bounds, plumbing (the meter's limit, the plan's sizes) or a test assertion: refuses nothing itself"
+ },
+ "engine/arith/src/qpoly/tests.rs :: every_charge_site_is_within_its_term :: let mut m = Meter::new(u64::MAX); #0": {
+  "class": "none",
+  "owner": "qpoly_mul",
+  "reason": "qpoly_mul's derived bounds, plumbing (the meter's limit, the plan's sizes) or a test assertion: refuses nothing itself"
+ },
+ "engine/arith/src/qpoly/tests.rs :: every_charge_site_is_within_its_term :: let mut m = Meter::new(u64::MAX); #1": {
+  "class": "none",
+  "owner": "qpoly_mul",
+  "reason": "qpoly_mul's derived bounds, plumbing (the meter's limit, the plan's sizes) or a test assertion: refuses nothing itself"
+ },
+ "engine/arith/src/qpoly/tests.rs :: exact_quotients_match_dashu_and_their_bounds :: let picks = [0, 1, h - 1, h, h + 1, u64::MAX - 1, u64::MAX]; #0": {
+  "class": "none",
+  "owner": "qpoly_mul",
+  "reason": "qpoly_mul's derived bounds, plumbing (the meter's limit, the plan's sizes) or a test assertion: refuses nothing itself"
+ },
+ "engine/arith/src/qpoly/tests.rs :: exact_quotients_match_dashu_and_their_bounds :: let ys: Vec<Vec<u64>> = vec![vec![1], vec![u64::MAX], vec![3], vec![1, 0, h], vec![1, 0, h >> 2], vec![u64::MAX, 0, h], vec![u64::MAX, u64::MAX], vec![1, 1], vec![3, h], vec![u64::MAX, h - 1, 2]]; #0": {
+  "class": "none",
+  "owner": "qpoly_mul",
+  "reason": "qpoly_mul's derived bounds, plumbing (the meter's limit, the plan's sizes) or a test assertion: refuses nothing itself"
+ },
+ "engine/arith/src/qpoly/tests.rs :: phase_b_admits_on_the_actual_lcm_and_refuses_by_name :: assert!(8191 * (2 * fa.sd + 16) > zmul::O_MAX); #0": {
+  "class": "none",
+  "owner": "qpoly_mul",
+  "reason": "qpoly_mul's derived bounds, plumbing (the meter's limit, the plan's sizes) or a test assertion: refuses nothing itself"
+ },
+ "engine/arith/src/qpoly/tests.rs :: probe_actual_vs_admitted :: let big = Caps { int: zmul::Caps { work: u64::MAX, peak: u64::MAX, o: u64::MAX, n: u64::MAX, request: u64::MAX }, reply: u64::MAX }; #0": {
+  "class": "none",
+  "owner": "qpoly_mul",
+  "reason": "qpoly_mul's derived bounds, plumbing (the meter's limit, the plan's sizes) or a test assertion: refuses nothing itself"
+ },
+ "engine/arith/src/qpoly/tests.rs :: probe_admitted_maxima :: fn probe_admitted_maxima() { #0": {
+  "class": "none",
+  "owner": "qpoly_mul",
+  "reason": "qpoly_mul's derived bounds, plumbing (the meter's limit, the plan's sizes) or a test assertion: refuses nothing itself"
+ },
+ "engine/arith/src/qpoly/tests.rs :: qhat_covers_every_divisor_size :: assert_eq!(quot_work(u64::MAX, 1), None); #0": {
+  "class": "none",
+  "owner": "qpoly_mul",
+  "reason": "qpoly_mul's derived bounds, plumbing (the meter's limit, the plan's sizes) or a test assertion: refuses nothing itself"
+ },
+ "engine/arith/src/qpoly/tests.rs :: qhat_covers_every_divisor_size :: assert_eq!(quot_work_any(u64::MAX), None); #0": {
+  "class": "none",
+  "owner": "qpoly_mul",
+  "reason": "qpoly_mul's derived bounds, plumbing (the meter's limit, the plan's sizes) or a test assertion: refuses nothing itself"
+ },
+ "engine/arith/src/qpoly/tests.rs :: qhat_covers_every_divisor_size :: q[lx - ly - 1] = u64::MAX; #0": {
+  "class": "none",
+  "owner": "qpoly_mul",
+  "reason": "qpoly_mul's derived bounds, plumbing (the meter's limit, the plan's sizes) or a test assertion: refuses nothing itself"
+ },
+ "engine/arith/src/qpoly/tests.rs :: run :: assert!(m.largest_charge() <= max_charge(pa.lam).unwrap()); #0": {
+  "class": "none",
+  "owner": "qpoly_mul",
+  "reason": "qpoly_mul's derived bounds, plumbing (the meter's limit, the plan's sizes) or a test assertion: refuses nothing itself"
+ },
+ "engine/arith/src/qpoly/tests.rs :: run :: assert!(p.meter.largest_charge() <= max_charge(pb.lc.max(pb.ld)).unwrap(), \"phase B's largest charge {} > max_charge({})\", p.meter.largest_charge(), pb.lc.max(pb.ld)); #0": {
+  "class": "none",
+  "owner": "qpoly_mul",
+  "reason": "qpoly_mul's derived bounds, plumbing (the meter's limit, the plan's sizes) or a test assertion: refuses nothing itself"
+ },
+ "engine/arith/src/qpoly/tests.rs :: run :: assert!(used_b <= pb.limit_b); #0": {
+  "class": "none",
+  "owner": "qpoly_mul",
+  "reason": "qpoly_mul's derived bounds, plumbing (the meter's limit, the plan's sizes) or a test assertion: refuses nothing itself"
+ },
+ "engine/arith/src/qpoly/tests.rs :: run :: let l = lcms_metered(&fa, &fb, &pa, &mut m).map_err(|f| format!(\"{:?} at {} (limit {})\", f, m.used(), pa.limit))?; #0": {
+  "class": "none",
+  "owner": "qpoly_mul",
+  "reason": "qpoly_mul's derived bounds, plumbing (the meter's limit, the plan's sizes) or a test assertion: refuses nothing itself"
+ },
+ "engine/arith/src/qpoly/tests.rs :: run :: let mut m = Meter::new(pa.limit); #0": {
+  "class": "none",
+  "owner": "qpoly_mul",
+  "reason": "qpoly_mul's derived bounds, plumbing (the meter's limit, the plan's sizes) or a test assertion: refuses nothing itself"
+ }
+}

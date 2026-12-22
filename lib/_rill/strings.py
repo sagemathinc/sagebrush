@@ -40,12 +40,8 @@ def _as_chars(v, what):
         # (as.character() dispatches: a Date's text, R 4.5.3, paste(as.Date(0)) is "1970-01-01"; nchar() counts the
         # days' digits, nchar(as.Date(0)) is 1. A day outside the years a date can be written in keeps the number's
         # text, as before: R gives "1e+12" for as.Date(1e12))
-        from .dates import as_character, writable, year_before_first
-        if all(writable(e) for e in v.data):
-            return as_character(v).data
-        plain = coerce(RVector(v.type, v.data), "character")
-        dated = as_character(RVector(v.type, [e if writable(e) else None for e in v.data], {"class": v.attrs["class"]})).data
-        return [d if writable(e) else year_before_first(e) or p for e, d, p in zip(v.data, dated, plain)]
+        from .dates import text_of
+        return text_of(v)
     from .factors import is_factor, labels_of
     if is_factor(v):
         # (a factor's labels, not its codes: R 4.5.3, substring(factor("abc"), 2) is "bc")
@@ -173,6 +169,25 @@ def _columns(s):
 
 # ---------------------------------------------------------------- paste
 
+def _text_held(param=None, controls=()):
+    """A string builtin whose numeric arguments become text: when that text can be long (a large scipen, at
+    options(scipen = 999) each of 1e300 is 301 characters, R 4.5.3), all of it reserved before it is built and held
+    through the call; none at the default scipen or for numbers whose text stays short, so ordinary calls reserve what
+    they did. param names the one argument converted; None means every argument but `controls`."""
+    def wrap(f):
+        def held(sess, call, args):
+            vals = [_arg(args, param)] if param else [v for name, v in args if name not in controls]
+            nums = [v for v in vals
+                    if isinstance(v, RVector) and v.type in ("double", "complex") and not has_class(v, "Date")]
+            extra = sum(mem.text_extra(v) for v in nums)
+            if not extra:
+                return f(sess, call, args)
+            with mem.reserve(0, "character", *[(len(v.data), "character") for v in nums], extra_bytes=extra):
+                return f(sess, call, args)
+        return held
+    return wrap
+
+
 def _paste(sess, call, args, sep):
     collapse = None
     parts = []
@@ -184,7 +199,7 @@ def _paste(sess, call, args, sep):
                 collapse = _string1(v, "paste(collapse =)", call)
             continue
         if name == "recycle0":
-            if not (isinstance(v, RVector) and v.type == "logical" and v.data == [False]):
+            if not (isinstance(v, RVector) and v.type == "logical" and (len(v.data) == 1 and list(v.data) == [False])):
                 raise NotSupported("paste(recycle0 = TRUE)")
             continue
         # (an NA element is "NA": R 4.5.3)
@@ -205,11 +220,13 @@ def _paste(sess, call, args, sep):
         return RVector("character", [collapse.join(sep.join(p[i % len(p)] for p in parts) for i in range(n))])
 
 
+@_text_held(controls=("sep", "collapse", "recycle0"))
 def paste(sess, call, args):
     sep = _arg(args, "sep", None)
     return _paste(sess, call, args, " " if sep is None else _string1(sep, "paste(sep =)", call))
 
 
+@_text_held(controls=("collapse", "recycle0"))
 def paste0(sess, call, args):
     # (paste0 has no sep formal: a sep = argument is one of its strings, paste0("a", sep = "b") is "ab")
     return _paste(sess, call, args, None)
@@ -225,8 +242,12 @@ def nchar(sess, call, args):
     from .factors import is_factor
     if is_factor(x):
         raise RError("'nchar()' requires a character vector", call)
-    data = _as_chars(x, "nchar()")
-    with mem.reserve(len(data), "integer"):
+    # (numbers are counted as their text, built first: reserved with it, R 4.5.3's nchar(1e300) is 6, 301 at
+    # options(scipen = 999))
+    n = len(x.data) if isinstance(x, RVector) else 0
+    text = n if isinstance(x, RVector) and x.type != "character" else 0
+    with mem.reserve(n, "integer", (text, "character"), extra_bytes=mem.text_extra(x) if text else 0):
+        data = _as_chars(x, "nchar()")
         return _keep_names("integer", [None if s is None else len(s) for s in data], x)
 
 
@@ -265,7 +286,7 @@ def _case(f):
         with mem.reserve(len(data), "character", extra_bytes=_chars_bytes(data)):
             return _keep_names("character", [None if s is None else "".join(map(f, s)) for s in data], x,
                                coerced=True)
-    return case
+    return _text_held("x")(case)
 
 
 toupper = _case(_upper1)
@@ -292,6 +313,7 @@ def _ints(v, what, sess, call):
     return out
 
 
+@_text_held("x")
 def substr(sess, call, args):
     x = _arg(args, "x")
     data = _as_chars(x, "substr()")
@@ -312,6 +334,7 @@ def substr(sess, call, args):
         return _keep_names("character", build(), x, coerced=True)
 
 
+@_text_held("text")
 def substring(sess, call, args):
     """substring(text, first, last = 1000000L): substr vectorised over all three, recycled to the longest (R 4.5.3:
     substring("abc", 1:3) is "abc" "bc" "c"); text's names are kept when the result is as long as text."""
@@ -343,6 +366,7 @@ def substring(sess, call, args):
 _WS = " \t\r\n"
 
 
+@_text_held("x")
 def trimws(sess, call, args):
     x = _arg(args, "x")
     which = _arg(args, "which")
@@ -554,7 +578,7 @@ class _Arg:
         elif conv == "s" and self.type != "character":
             self.type = "character"
 
-    def pieces(self, i, spec, flags, width, prec, call, kind=None):
+    def pieces(self, i, spec, text, flags, width, prec, call, kind=None):
         conv = spec.group("conv")
         e = self.v.data[i % len(self.v.data)]
         t = self.type if kind is None else kind
@@ -564,13 +588,13 @@ class _Arg:
             allowed = ((conv in "dixXo" and (t == "integer" or t == "logical" and conv in "di"))
                        or conv in "feEgGaA" and t == "double" or conv == "s" and t == "character")
             if not allowed:
-                raise RError("invalid format '%s'; %s" % (spec.group(0), _USE[t]), call)
+                raise RError("invalid format '%s'; %s" % (text, _USE[t]), call)
             missing_int = e is None or self.v.type == "double" and e == -_INT_MAX - 1
             literal_conv = "s" if conv in "dixXo" and missing_int else conv
             return ["%" + flags + (str(width) if width else "") + ".0" + str(prec) + literal_conv]
         if conv in "dixXo":
             if t != "integer" and not (t == "logical" and conv in "di"):
-                raise RError("invalid format '%s'; %s" % (spec.group(0), _USE[t]), call)
+                raise RError("invalid format '%s'; %s" % (text, _USE[t]), call)
             if e is None or (self.v.type == "double" and e == -_INT_MAX - 1):
                 # (NA as %s writes it, the sign and 0 flags dropped but the precision kept: R 4.5.3, sprintf("%05d",
                 # NA) is "   NA", "%5.1d" "    N", "%08.0d" eight spaces)
@@ -578,7 +602,7 @@ class _Arg:
             return _int_pieces(int(e), flags, width, prec, conv)
         if conv in "feEgGaA":
             if t != "double":
-                raise RError("invalid format '%s'; %s" % (spec.group(0), _USE[t]), call)
+                raise RError("invalid format '%s'; %s" % (text, _USE[t]), call)
             if e is None or e != e:
                 # (R 4.5.3: sprintf("% f", NaN) is " NaN", "%+f" "NaN", "%+ f" " NaN", "% G" of NA " NA", "%+f" of
                 # Inf "+Inf", "% f" " Inf")
@@ -590,7 +614,7 @@ class _Arg:
             return (_hex_pieces if conv in "aA" else _float_pieces)(x, flags, width, prec, conv)
         if conv == "s":
             if t != "character":
-                raise RError("invalid format '%s'; %s" % (spec.group(0), _USE[t]), call)
+                raise RError("invalid format '%s'; %s" % (text, _USE[t]), call)
             if self.v.type == "character":
                 s = e
             elif self.labels is not None:
@@ -674,7 +698,11 @@ def _sprintf_parse(f, nargs, call):
 
 
 def _sprintf_fields(spec, star, vals, i, call):
+    """The flags, width and precision of a conversion, and its text as R's errors quote it: R 4.5.3 quotes it without
+    its argument's position and with its asterisk's value, sprintf("%1$*2$d", 1.5, 3L) erring "invalid format '%3d'"
+    and sprintf("%-*d", -3L, 1.5) "invalid format '%--3d'"."""
     flags, width, prec = spec.group("flags", "width", "prec")
+    shown_width, shown_prec = width, prec
     if star is not None:
         v = vals[star]
         e = v.data[i % len(v.data)]
@@ -682,12 +710,15 @@ def _sprintf_fields(spec, star, vals, i, call):
             raise RError("argument for '*' conversion specification must be a number", call)
         e = int(e)
         if width.startswith("*"):
-            width = str(abs(e))
+            width, shown_width = str(abs(e)), str(e)
             if e < 0:
                 flags += "-"
         else:
-            prec = e
-    return flags, _format_int(width), (None if prec is None else prec if isinstance(prec, int) else _format_int(prec))
+            prec, shown_prec = e, str(e)
+    text = ("%" + spec.group("flags") + shown_width + ("" if shown_prec is None else "." + shown_prec)
+            + spec.group("conv"))
+    return (flags, _format_int(width), (None if prec is None else prec if isinstance(prec, int) else _format_int(prec)),
+            text)
 
 
 def _sprintf_bytes(p):
@@ -744,11 +775,11 @@ def sprintf(sess, call, args):
                 raise p
             else:
                 spec, k, star = p
-                flags, width, prec = _sprintf_fields(spec, star, vals, i, call)
+                flags, width, prec, text = _sprintf_fields(spec, star, vals, i, call)
                 if first[0] and i == 0:
-                    sargs[k].convert(sess, call, spec.group(0), spec.group("conv"))
+                    sargs[k].convert(sess, call, text, spec.group("conv"))
                     first_types[spec.start()] = sargs[k].type
-                rendered = sargs[k].pieces(i, spec, flags, width, prec, call,
+                rendered = sargs[k].pieces(i, spec, text, flags, width, prec, call,
                                           first_types.get(spec.start()) if i == 0 else None)
                 size = sum(map(_sprintf_bytes, rendered))
                 plain_string = (spec.group("conv") == "s" and not spec.group("flags")
@@ -1150,6 +1181,10 @@ def formatC(sess, call, args):
     width = _from_string(width, sess, call, first=False)
     width = None if width is MISSING or width is NULL else _int1(width, "formatC(width =)")
     digits = _arg(args, "digits")
+    # (a negative fraction isn't digits = 0 for the cut below: R 4.5.3, formatC(-1234567890L, digits = -0.5) is
+    # "-1234567890", where digits = 0.5 is "-123456789")
+    digits_negative = isinstance(digits, RVector) and digits.type == "double" and len(digits.data) == 1 and \
+        digits.data[0] is not None and digits.data[0] < 0
     if digits is MISSING or digits is NULL or x.type == "character":
         digits = None
     else:
@@ -1196,6 +1231,10 @@ def formatC(sess, call, args):
                 raise RError("width cannot be zero", call)
             width = d
     width = width or 0
+    # (format "d" at digits 0 and a width within 8 either way keeps at most 10 characters of a number's text, cut
+    # before any big.mark: R 4.5.3, formatC(-1234567890L, digits = 0) is "-123456789", with flag = "+" 1234567890L
+    # is "+123456789", with big.mark = "," "-123,456,789"; width = 9 or -9, digits = 1, or no digits keep it whole)
+    cut = form == "d" and digits == 0 and not digits_negative and abs(width) <= 8
     # (strings, NA, NaN and Inf are left-justified only by a flag of exactly "-" or a negative width: R 4.5.3,
     # formatC(c(1, NA), flag = "-0", width = 5) is "1    " "   NA", flag = "-" "1    " "NA   ")
     words_left = flag == "-" or width < 0
@@ -1232,6 +1271,8 @@ def formatC(sess, call, args):
         field = 0 if zeros_right or mark else width
         if form == "d":
             result = _int_pieces(int(e), flag, field, prec, "d")
+            if cut and _pieces_len(result) > 10:
+                result = ["".join(_piece(p) for p in result)[:10]]
         elif form == "fg":
             result = _fixed_significant(float(e), flag, field, prec)
         else:

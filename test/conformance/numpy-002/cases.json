@@ -1,0 +1,1005 @@
+[
+  {
+    "id": "NP251-C2-linspace-001",
+    "family": "linspace",
+    "setup": "",
+    "expr": "np.linspace(0,1,num=0,endpoint=True)",
+    "tolerances": []
+  },
+  {
+    "id": "NP251-C2-linspace-002",
+    "family": "linspace",
+    "setup": "",
+    "expr": "np.linspace(0,1,num=0,endpoint=False)",
+    "tolerances": []
+  },
+  {
+    "id": "NP251-C2-linspace-003",
+    "family": "linspace",
+    "setup": "",
+    "expr": "np.linspace(0,1,num=1,endpoint=True)",
+    "tolerances": []
+  },
+  {
+    "id": "NP251-C2-linspace-004",
+    "family": "linspace",
+    "setup": "",
+    "expr": "np.linspace(0,1,num=1,endpoint=False)",
+    "tolerances": []
+  },
+  {
+    "id": "NP251-C2-linspace-005",
+    "family": "linspace",
+    "setup": "",
+    "expr": "np.linspace(0,1,num=2,endpoint=True)",
+    "tolerances": []
+  },
+  {
+    "id": "NP251-C2-linspace-006",
+    "family": "linspace",
+    "setup": "",
+    "expr": "np.linspace(0,1,num=2,endpoint=False)",
+    "tolerances": []
+  },
+  {
+    "id": "NP251-C2-linspace-007",
+    "family": "linspace",
+    "setup": "",
+    "expr": "np.linspace(0,1,num=5,endpoint=True)",
+    "tolerances": []
+  },
+  {
+    "id": "NP251-C2-linspace-008",
+    "family": "linspace",
+    "setup": "",
+    "expr": "np.linspace(0,1,num=5,endpoint=False)",
+    "tolerances": []
+  },
+  {
+    "id": "NP251-C2-linspace-009",
+    "family": "linspace",
+    "setup": "",
+    "expr": "np.linspace(2,2,num=0,endpoint=True)",
+    "tolerances": []
+  },
+  {
+    "id": "NP251-C2-linspace-010",
+    "family": "linspace",
+    "setup": "",
+    "expr": "np.linspace(2,2,num=0,endpoint=False)",
+    "tolerances": []
+  },
+  {
+    "id": "NP251-C2-linspace-011",
+    "family": "linspace",
+    "setup": "",
+    "expr": "np.linspace(2,2,num=1,endpoint=True)",
+    "tolerances": []
+  },
+  {
+    "id": "NP251-C2-linspace-012",
+    "family": "linspace",
+    "setup": "",
+    "expr": "np.linspace(2,2,num=1,endpoint=False)",
+    "tolerances": []
+  },
+  {
+    "id": "NP251-C2-linspace-013",
+    "family": "linspace",
+    "setup": "",
+    "expr": "np.linspace(2,2,num=2,endpoint=True)",
+    "tolerances": []
+  },
+  {
+    "id": "NP251-C2-linspace-014",
+    "family": "linspace",
+    "setup": "",
+    "expr": "np.linspace(2,2,num=2,endpoint=False)",
+    "tolerances": []
+  },
+  {
+    "id": "NP251-C2-linspace-015",
+    "family": "linspace",
+    "setup": "",
+    "expr": "np.linspace(2,2,num=5,endpoint=True)",
+    "tolerances": []
+  },
+  {
+    "id": "NP251-C2-linspace-016",
+    "family": "linspace",
+    "setup": "",
+    "expr": "np.linspace(2,2,num=5,endpoint=False)",
+    "tolerances": []
+  },
+  {
+    "id": "NP251-C2-linspace-017",
+    "family": "linspace",
+    "setup": "",
+    "expr": "np.linspace(3,-1,num=0,endpoint=True)",
+    "tolerances": []
+  },
+  {
+    "id": "NP251-C2-linspace-018",
+    "family": "linspace",
+    "setup": "",
+    "expr": "np.linspace(3,-1,num=0,endpoint=False)",
+    "tolerances": []
+  },
+  {
+    "id": "NP251-C2-linspace-019",
+    "family": "linspace",
+    "setup": "",
+    "expr": "np.linspace(3,-1,num=1,endpoint=True)",
+    "tolerances": []
+  },
+  {
+    "id": "NP251-C2-linspace-020",
+    "family": "linspace",
+    "setup": "",
+    "expr": "np.linspace(3,-1,num=1,endpoint=False)",
+    "tolerances": []
+  },
+  {
+    "id": "NP251-C2-linspace-021",
+    "family": "linspace",
+    "setup": "",
+    "expr": "np.linspace(3,-1,num=2,endpoint=True)",
+    "tolerances": []
+  },
+  {
+    "id": "NP251-C2-linspace-022",
+    "family": "linspace",
+    "setup": "",
+    "expr": "np.linspace(3,-1,num=2,endpoint=False)",
+    "tolerances": []
+  },
+  {
+    "id": "NP251-C2-linspace-023",
+    "family": "linspace",
+    "setup": "",
+    "expr": "np.linspace(3,-1,num=5,endpoint=True)",
+    "tolerances": []
+  },
+  {
+    "id": "NP251-C2-linspace-024",
+    "family": "linspace",
+    "setup": "",
+    "expr": "np.linspace(3,-1,num=5,endpoint=False)",
+    "tolerances": []
+  },
+  {
+    "id": "NP251-C2-linspace-025",
+    "family": "linspace",
+    "setup": "",
+    "expr": "np.linspace(-2,3,num=0,endpoint=True)",
+    "tolerances": []
+  },
+  {
+    "id": "NP251-C2-linspace-026",
+    "family": "linspace",
+    "setup": "",
+    "expr": "np.linspace(-2,3,num=0,endpoint=False)",
+    "tolerances": []
+  },
+  {
+    "id": "NP251-C2-linspace-027",
+    "family": "linspace",
+    "setup": "",
+    "expr": "np.linspace(-2,3,num=1,endpoint=True)",
+    "tolerances": []
+  },
+  {
+    "id": "NP251-C2-linspace-028",
+    "family": "linspace",
+    "setup": "",
+    "expr": "np.linspace(-2,3,num=1,endpoint=False)",
+    "tolerances": []
+  },
+  {
+    "id": "NP251-C2-linspace-029",
+    "family": "linspace",
+    "setup": "",
+    "expr": "np.linspace(-2,3,num=2,endpoint=True)",
+    "tolerances": []
+  },
+  {
+    "id": "NP251-C2-linspace-030",
+    "family": "linspace",
+    "setup": "",
+    "expr": "np.linspace(-2,3,num=2,endpoint=False)",
+    "tolerances": []
+  },
+  {
+    "id": "NP251-C2-linspace-031",
+    "family": "linspace",
+    "setup": "",
+    "expr": "np.linspace(-2,3,num=5,endpoint=True)",
+    "tolerances": []
+  },
+  {
+    "id": "NP251-C2-linspace-032",
+    "family": "linspace",
+    "setup": "",
+    "expr": "np.linspace(-2,3,num=5,endpoint=False)",
+    "tolerances": []
+  },
+  {
+    "id": "NP251-C2-linspace-step-001",
+    "family": "linspace-step",
+    "setup": "",
+    "expr": "np.linspace(-3,5,num=0,endpoint=True,retstep=True)",
+    "tolerances": []
+  },
+  {
+    "id": "NP251-C2-linspace-step-002",
+    "family": "linspace-step",
+    "setup": "",
+    "expr": "np.linspace(-3,5,num=0,endpoint=False,retstep=True)",
+    "tolerances": []
+  },
+  {
+    "id": "NP251-C2-linspace-step-003",
+    "family": "linspace-step",
+    "setup": "",
+    "expr": "np.linspace(-3,5,num=1,endpoint=True,retstep=True)",
+    "tolerances": []
+  },
+  {
+    "id": "NP251-C2-linspace-step-004",
+    "family": "linspace-step",
+    "setup": "",
+    "expr": "np.linspace(-3,5,num=1,endpoint=False,retstep=True)",
+    "tolerances": []
+  },
+  {
+    "id": "NP251-C2-linspace-step-005",
+    "family": "linspace-step",
+    "setup": "",
+    "expr": "np.linspace(-3,5,num=5,endpoint=True,retstep=True)",
+    "tolerances": []
+  },
+  {
+    "id": "NP251-C2-linspace-step-006",
+    "family": "linspace-step",
+    "setup": "",
+    "expr": "np.linspace(-3,5,num=5,endpoint=False,retstep=True)",
+    "tolerances": []
+  },
+  {
+    "id": "NP251-C2-linspace-dtype-001",
+    "family": "linspace-dtype",
+    "setup": "",
+    "expr": "np.linspace(-2,1,num=5,endpoint=True,dtype='float32')",
+    "tolerances": []
+  },
+  {
+    "id": "NP251-C2-linspace-dtype-002",
+    "family": "linspace-dtype",
+    "setup": "",
+    "expr": "np.linspace(-2,1,num=5,endpoint=False,dtype='float32')",
+    "tolerances": []
+  },
+  {
+    "id": "NP251-C2-linspace-dtype-003",
+    "family": "linspace-dtype",
+    "setup": "",
+    "expr": "np.linspace(-2,1,num=5,endpoint=True,dtype='float64')",
+    "tolerances": []
+  },
+  {
+    "id": "NP251-C2-linspace-dtype-004",
+    "family": "linspace-dtype",
+    "setup": "",
+    "expr": "np.linspace(-2,1,num=5,endpoint=False,dtype='float64')",
+    "tolerances": []
+  },
+  {
+    "id": "NP251-C2-linspace-dtype-005",
+    "family": "linspace-dtype",
+    "setup": "",
+    "expr": "np.linspace(-2,1,num=5,endpoint=True,dtype='int32')",
+    "tolerances": []
+  },
+  {
+    "id": "NP251-C2-linspace-dtype-006",
+    "family": "linspace-dtype",
+    "setup": "",
+    "expr": "np.linspace(-2,1,num=5,endpoint=False,dtype='int32')",
+    "tolerances": []
+  },
+  {
+    "id": "NP251-C2-linspace-errors-001",
+    "family": "linspace-errors",
+    "setup": "",
+    "expr": "np.linspace(0,1,num=-1)",
+    "tolerances": []
+  },
+  {
+    "id": "NP251-C2-linspace-errors-002",
+    "family": "linspace-errors",
+    "setup": "",
+    "expr": "np.linspace(0,1,num=2.5)",
+    "tolerances": []
+  },
+  {
+    "id": "NP251-C2-array-001",
+    "family": "array",
+    "setup": "",
+    "expr": "np.array([])",
+    "tolerances": []
+  },
+  {
+    "id": "NP251-C2-array-002",
+    "family": "array",
+    "setup": "",
+    "expr": "np.array([4])",
+    "tolerances": []
+  },
+  {
+    "id": "NP251-C2-array-003",
+    "family": "array",
+    "setup": "",
+    "expr": "np.array([[1,4],[2,6]])",
+    "tolerances": []
+  },
+  {
+    "id": "NP251-C2-array-004",
+    "family": "array",
+    "setup": "",
+    "expr": "np.array([[],[]])",
+    "tolerances": []
+  },
+  {
+    "id": "NP251-C2-array-005",
+    "family": "array",
+    "setup": "",
+    "expr": "np.array(7)",
+    "tolerances": []
+  },
+  {
+    "id": "NP251-C2-array-006",
+    "family": "array",
+    "setup": "",
+    "expr": "np.array([True,False])",
+    "tolerances": []
+  },
+  {
+    "id": "NP251-C2-array-007",
+    "family": "array",
+    "setup": "",
+    "expr": "np.array([1,2.5])",
+    "tolerances": []
+  },
+  {
+    "id": "NP251-C2-array-008",
+    "family": "array",
+    "setup": "",
+    "expr": "np.array([1,4],dtype=float)",
+    "tolerances": []
+  },
+  {
+    "id": "NP251-C2-array-009",
+    "family": "array",
+    "setup": "",
+    "expr": "np.array([1,4],dtype=\"float32\")",
+    "tolerances": []
+  },
+  {
+    "id": "NP251-C2-array-010",
+    "family": "array",
+    "setup": "",
+    "expr": "np.array([],dtype=\"int32\")",
+    "tolerances": []
+  },
+  {
+    "id": "NP251-C2-array-011",
+    "family": "array",
+    "setup": "",
+    "expr": "np.array([[1],[2]],dtype=\"float64\")",
+    "tolerances": []
+  },
+  {
+    "id": "NP251-C2-array-012",
+    "family": "array",
+    "setup": "",
+    "expr": "np.array([[1,2],[3]])",
+    "tolerances": []
+  },
+  {
+    "id": "NP251-C2-meshgrid-001",
+    "family": "meshgrid",
+    "setup": "",
+    "expr": "np.meshgrid([],[],indexing='xy')",
+    "tolerances": []
+  },
+  {
+    "id": "NP251-C2-meshgrid-002",
+    "family": "meshgrid",
+    "setup": "",
+    "expr": "np.meshgrid([],[],indexing='ij')",
+    "tolerances": []
+  },
+  {
+    "id": "NP251-C2-meshgrid-003",
+    "family": "meshgrid",
+    "setup": "",
+    "expr": "np.meshgrid([2],[-1],indexing='xy')",
+    "tolerances": []
+  },
+  {
+    "id": "NP251-C2-meshgrid-004",
+    "family": "meshgrid",
+    "setup": "",
+    "expr": "np.meshgrid([2],[-1],indexing='ij')",
+    "tolerances": []
+  },
+  {
+    "id": "NP251-C2-meshgrid-005",
+    "family": "meshgrid",
+    "setup": "",
+    "expr": "np.meshgrid([1,4],[2,5,8],indexing='xy')",
+    "tolerances": []
+  },
+  {
+    "id": "NP251-C2-meshgrid-006",
+    "family": "meshgrid",
+    "setup": "",
+    "expr": "np.meshgrid([1,4],[2,5,8],indexing='ij')",
+    "tolerances": []
+  },
+  {
+    "id": "NP251-C2-meshgrid-007",
+    "family": "meshgrid",
+    "setup": "",
+    "expr": "np.meshgrid([],[2,3],indexing='xy')",
+    "tolerances": []
+  },
+  {
+    "id": "NP251-C2-meshgrid-008",
+    "family": "meshgrid",
+    "setup": "",
+    "expr": "np.meshgrid([],[2,3],indexing='ij')",
+    "tolerances": []
+  },
+  {
+    "id": "NP251-C2-meshgrid-009",
+    "family": "meshgrid",
+    "setup": "",
+    "expr": "np.meshgrid([1,4],[2,5,8],indexing='xy',sparse=True)",
+    "tolerances": []
+  },
+  {
+    "id": "NP251-C2-meshgrid-010",
+    "family": "meshgrid",
+    "setup": "",
+    "expr": "np.meshgrid([1,4],[2,5,8],indexing='xy',sparse=False)",
+    "tolerances": []
+  },
+  {
+    "id": "NP251-C2-meshgrid-011",
+    "family": "meshgrid",
+    "setup": "",
+    "expr": "np.meshgrid([1,4],[2],[3,6],indexing='xy')",
+    "tolerances": []
+  },
+  {
+    "id": "NP251-C2-meshgrid-012",
+    "family": "meshgrid",
+    "setup": "",
+    "expr": "np.meshgrid([1,4],[2,5,8],indexing='ij',sparse=True)",
+    "tolerances": []
+  },
+  {
+    "id": "NP251-C2-meshgrid-013",
+    "family": "meshgrid",
+    "setup": "",
+    "expr": "np.meshgrid([1,4],[2,5,8],indexing='ij',sparse=False)",
+    "tolerances": []
+  },
+  {
+    "id": "NP251-C2-meshgrid-014",
+    "family": "meshgrid",
+    "setup": "",
+    "expr": "np.meshgrid([1,4],[2],[3,6],indexing='ij')",
+    "tolerances": []
+  },
+  {
+    "id": "NP251-C2-meshgrid-errors-001",
+    "family": "meshgrid-errors",
+    "setup": "",
+    "expr": "np.meshgrid([1],[2],indexing=\"invalid\")",
+    "tolerances": []
+  },
+  {
+    "id": "NP251-C2-concatenate-001",
+    "family": "concatenate",
+    "setup": "",
+    "expr": "np.concatenate(([1,2],[3]))",
+    "tolerances": []
+  },
+  {
+    "id": "NP251-C2-concatenate-002",
+    "family": "concatenate",
+    "setup": "",
+    "expr": "np.concatenate(([],[3]))",
+    "tolerances": []
+  },
+  {
+    "id": "NP251-C2-concatenate-003",
+    "family": "concatenate",
+    "setup": "",
+    "expr": "np.concatenate(([],[]))",
+    "tolerances": []
+  },
+  {
+    "id": "NP251-C2-concatenate-004",
+    "family": "concatenate",
+    "setup": "a=np.array([[1,2],[3,4]]);b=np.array([[5,6]])",
+    "expr": "np.concatenate((a,b),axis=0)",
+    "tolerances": []
+  },
+  {
+    "id": "NP251-C2-concatenate-005",
+    "family": "concatenate",
+    "setup": "a=np.array([[1],[2]]);b=np.array([[3,4],[5,6]])",
+    "expr": "np.concatenate((a,b),axis=1)",
+    "tolerances": []
+  },
+  {
+    "id": "NP251-C2-concatenate-006",
+    "family": "concatenate",
+    "setup": "a=np.array([[1],[2]]);b=np.array([[3,4],[5,6]])",
+    "expr": "np.concatenate((a,b),axis=-1)",
+    "tolerances": []
+  },
+  {
+    "id": "NP251-C2-concatenate-007",
+    "family": "concatenate",
+    "setup": "a=np.array([[1,2]]);b=np.array([[3],[4]])",
+    "expr": "np.concatenate((a,b),axis=None)",
+    "tolerances": []
+  },
+  {
+    "id": "NP251-C2-concatenate-008",
+    "family": "concatenate",
+    "setup": "a=np.zeros((0,2));b=np.array([[1,2]])",
+    "expr": "np.concatenate((a,b),axis=0)",
+    "tolerances": []
+  },
+  {
+    "id": "NP251-C2-concatenate-009",
+    "family": "concatenate",
+    "setup": "a=np.array([[1,2]]);b=np.array([[3,4]])",
+    "expr": "np.concatenate((a,b),axis=2)",
+    "tolerances": []
+  },
+  {
+    "id": "NP251-C2-stack-001",
+    "family": "stack",
+    "setup": "",
+    "expr": "np.vstack(([1,2],[3,4]))",
+    "tolerances": []
+  },
+  {
+    "id": "NP251-C2-stack-002",
+    "family": "stack",
+    "setup": "",
+    "expr": "np.vstack(([1],[2]))",
+    "tolerances": []
+  },
+  {
+    "id": "NP251-C2-stack-003",
+    "family": "stack",
+    "setup": "",
+    "expr": "np.vstack(([],[]))",
+    "tolerances": []
+  },
+  {
+    "id": "NP251-C2-stack-004",
+    "family": "stack",
+    "setup": "",
+    "expr": "np.vstack((np.array([1,2]),np.array([3,4])))",
+    "tolerances": []
+  },
+  {
+    "id": "NP251-C2-stack-005",
+    "family": "stack",
+    "setup": "",
+    "expr": "np.vstack((np.array([[1],[2]]),np.array([[3],[4]])))",
+    "tolerances": []
+  },
+  {
+    "id": "NP251-C2-stack-006",
+    "family": "stack",
+    "setup": "",
+    "expr": "np.vstack(([1,2],[3]))",
+    "tolerances": []
+  },
+  {
+    "id": "NP251-C2-stack-007",
+    "family": "stack",
+    "setup": "",
+    "expr": "np.column_stack(([1,2],[3,4]))",
+    "tolerances": []
+  },
+  {
+    "id": "NP251-C2-stack-008",
+    "family": "stack",
+    "setup": "",
+    "expr": "np.column_stack(([1],[2]))",
+    "tolerances": []
+  },
+  {
+    "id": "NP251-C2-stack-009",
+    "family": "stack",
+    "setup": "",
+    "expr": "np.column_stack(([],[]))",
+    "tolerances": []
+  },
+  {
+    "id": "NP251-C2-stack-010",
+    "family": "stack",
+    "setup": "",
+    "expr": "np.column_stack((np.array([1,2]),np.array([3,4])))",
+    "tolerances": []
+  },
+  {
+    "id": "NP251-C2-stack-011",
+    "family": "stack",
+    "setup": "",
+    "expr": "np.column_stack((np.array([[1],[2]]),np.array([[3],[4]])))",
+    "tolerances": []
+  },
+  {
+    "id": "NP251-C2-stack-012",
+    "family": "stack",
+    "setup": "",
+    "expr": "np.column_stack(([1,2],[3]))",
+    "tolerances": []
+  },
+  {
+    "id": "NP251-C2-zeros-001",
+    "family": "zeros",
+    "setup": "",
+    "expr": "np.zeros(0)",
+    "tolerances": []
+  },
+  {
+    "id": "NP251-C2-zeros-002",
+    "family": "zeros",
+    "setup": "",
+    "expr": "np.zeros((0,3))",
+    "tolerances": []
+  },
+  {
+    "id": "NP251-C2-zeros-003",
+    "family": "zeros",
+    "setup": "",
+    "expr": "np.zeros((2,0))",
+    "tolerances": []
+  },
+  {
+    "id": "NP251-C2-zeros-004",
+    "family": "zeros",
+    "setup": "",
+    "expr": "np.zeros((1,))",
+    "tolerances": []
+  },
+  {
+    "id": "NP251-C2-zeros-005",
+    "family": "zeros",
+    "setup": "",
+    "expr": "np.zeros((2,3))",
+    "tolerances": []
+  },
+  {
+    "id": "NP251-C2-zeros-006",
+    "family": "zeros",
+    "setup": "",
+    "expr": "np.zeros(())",
+    "tolerances": []
+  },
+  {
+    "id": "NP251-C2-zeros-007",
+    "family": "zeros",
+    "setup": "",
+    "expr": "np.zeros((2,1),dtype='float32')",
+    "tolerances": []
+  },
+  {
+    "id": "NP251-C2-zeros-008",
+    "family": "zeros",
+    "setup": "",
+    "expr": "np.zeros((2,1),dtype='int32')",
+    "tolerances": []
+  },
+  {
+    "id": "NP251-C2-sum-001",
+    "family": "sum",
+    "setup": "a=np.array([[1,2,4],[3,5,7]])",
+    "expr": "np.sum(a,axis=None,keepdims=True)",
+    "tolerances": []
+  },
+  {
+    "id": "NP251-C2-sum-002",
+    "family": "sum",
+    "setup": "a=np.array([[1,2,4],[3,5,7]])",
+    "expr": "np.sum(a,axis=None,keepdims=False)",
+    "tolerances": []
+  },
+  {
+    "id": "NP251-C2-sum-003",
+    "family": "sum",
+    "setup": "a=np.array([[1,2,4],[3,5,7]])",
+    "expr": "np.sum(a,axis=0,keepdims=True)",
+    "tolerances": []
+  },
+  {
+    "id": "NP251-C2-sum-004",
+    "family": "sum",
+    "setup": "a=np.array([[1,2,4],[3,5,7]])",
+    "expr": "np.sum(a,axis=0,keepdims=False)",
+    "tolerances": []
+  },
+  {
+    "id": "NP251-C2-sum-005",
+    "family": "sum",
+    "setup": "a=np.array([[1,2,4],[3,5,7]])",
+    "expr": "np.sum(a,axis=1,keepdims=True)",
+    "tolerances": []
+  },
+  {
+    "id": "NP251-C2-sum-006",
+    "family": "sum",
+    "setup": "a=np.array([[1,2,4],[3,5,7]])",
+    "expr": "np.sum(a,axis=1,keepdims=False)",
+    "tolerances": []
+  },
+  {
+    "id": "NP251-C2-sum-007",
+    "family": "sum",
+    "setup": "a=np.array([[1,2,4],[3,5,7]])",
+    "expr": "np.sum(a,axis=-1,keepdims=True)",
+    "tolerances": []
+  },
+  {
+    "id": "NP251-C2-sum-008",
+    "family": "sum",
+    "setup": "a=np.array([[1,2,4],[3,5,7]])",
+    "expr": "np.sum(a,axis=-1,keepdims=False)",
+    "tolerances": []
+  },
+  {
+    "id": "NP251-C2-sum-009",
+    "family": "sum",
+    "setup": "",
+    "expr": "np.sum(np.array([]))",
+    "tolerances": []
+  },
+  {
+    "id": "NP251-C2-sum-010",
+    "family": "sum",
+    "setup": "",
+    "expr": "np.sum(np.zeros((0,3)),axis=0)",
+    "tolerances": []
+  },
+  {
+    "id": "NP251-C2-sum-011",
+    "family": "sum",
+    "setup": "",
+    "expr": "np.sum(np.zeros((2,0)),axis=1)",
+    "tolerances": []
+  },
+  {
+    "id": "NP251-C2-sum-012",
+    "family": "sum",
+    "setup": "",
+    "expr": "np.sum(np.array([[1,2],[3,4]]),axis=0,dtype=\"float64\")",
+    "tolerances": []
+  },
+  {
+    "id": "NP251-C2-matrix-power-001",
+    "family": "matrix-power",
+    "setup": "",
+    "expr": "np.linalg.matrix_power(np.array([[2,1],[0,3]]),0)",
+    "tolerances": []
+  },
+  {
+    "id": "NP251-C2-matrix-power-002",
+    "family": "matrix-power",
+    "setup": "",
+    "expr": "np.linalg.matrix_power(np.array([[2,1],[0,3]]),1)",
+    "tolerances": []
+  },
+  {
+    "id": "NP251-C2-matrix-power-003",
+    "family": "matrix-power",
+    "setup": "",
+    "expr": "np.linalg.matrix_power(np.array([[2,1],[0,3]]),3)",
+    "tolerances": []
+  },
+  {
+    "id": "NP251-C2-matrix-power-004",
+    "family": "matrix-power",
+    "setup": "",
+    "expr": "np.linalg.matrix_power(np.array([[2.,0.],[0.,4.]]),-1)",
+    "tolerances": [
+      {
+        "path": "value.values",
+        "rtol": 1e-13,
+        "atol": 1e-14,
+        "reason": "Independent LAPACK/inverse paths may differ by binary64 rounding; small well-conditioned matrices only."
+      }
+    ]
+  },
+  {
+    "id": "NP251-C2-matrix-power-005",
+    "family": "matrix-power",
+    "setup": "",
+    "expr": "np.linalg.matrix_power(np.array([[5]]),2)",
+    "tolerances": []
+  },
+  {
+    "id": "NP251-C2-matrix-power-006",
+    "family": "matrix-power",
+    "setup": "",
+    "expr": "np.linalg.matrix_power(np.array([[1,2,3]]),2)",
+    "tolerances": []
+  },
+  {
+    "id": "NP251-C2-eig-001",
+    "family": "eig",
+    "setup": "",
+    "expr": "canonical_eig(np.array([[2.,0.],[0.,5.]]))",
+    "tolerances": [
+      {
+        "path": "value.eigenvalues",
+        "rtol": 1e-12,
+        "atol": 2e-14,
+        "reason": "Distinct, well-conditioned eigenpairs; canonical order/unit norm/phase removes representation freedom, leaving binary64 eigensolver error."
+      },
+      {
+        "path": "value.eigenvectors",
+        "rtol": 1e-12,
+        "atol": 2e-14,
+        "reason": "Distinct, well-conditioned eigenpairs; canonical order/unit norm/phase removes representation freedom, leaving binary64 eigensolver error."
+      },
+      {
+        "path": "value.raw_column_norms",
+        "rtol": 1e-12,
+        "atol": 2e-14,
+        "reason": "Raw returned column norms before any rescaling, aligned with canonical eigenpair sorting; only binary64 norm-rounding freedom."
+      }
+    ]
+  },
+  {
+    "id": "NP251-C2-eig-002",
+    "family": "eig",
+    "setup": "",
+    "expr": "canonical_eig(np.array([[3.,1.],[1.,3.]]))",
+    "tolerances": [
+      {
+        "path": "value.eigenvalues",
+        "rtol": 1e-12,
+        "atol": 2e-14,
+        "reason": "Distinct, well-conditioned eigenpairs; canonical order/unit norm/phase removes representation freedom, leaving binary64 eigensolver error."
+      },
+      {
+        "path": "value.eigenvectors",
+        "rtol": 1e-12,
+        "atol": 2e-14,
+        "reason": "Distinct, well-conditioned eigenpairs; canonical order/unit norm/phase removes representation freedom, leaving binary64 eigensolver error."
+      },
+      {
+        "path": "value.raw_column_norms",
+        "rtol": 1e-12,
+        "atol": 2e-14,
+        "reason": "Raw returned column norms before any rescaling, aligned with canonical eigenpair sorting; only binary64 norm-rounding freedom."
+      }
+    ]
+  },
+  {
+    "id": "NP251-C2-eig-003",
+    "family": "eig",
+    "setup": "",
+    "expr": "canonical_eig(np.array([[2.,1.],[0.,5.]]))",
+    "tolerances": [
+      {
+        "path": "value.eigenvalues",
+        "rtol": 1e-12,
+        "atol": 2e-14,
+        "reason": "Distinct, well-conditioned eigenpairs; canonical order/unit norm/phase removes representation freedom, leaving binary64 eigensolver error."
+      },
+      {
+        "path": "value.eigenvectors",
+        "rtol": 1e-12,
+        "atol": 2e-14,
+        "reason": "Distinct, well-conditioned eigenpairs; canonical order/unit norm/phase removes representation freedom, leaving binary64 eigensolver error."
+      },
+      {
+        "path": "value.raw_column_norms",
+        "rtol": 1e-12,
+        "atol": 2e-14,
+        "reason": "Raw returned column norms before any rescaling, aligned with canonical eigenpair sorting; only binary64 norm-rounding freedom."
+      }
+    ]
+  },
+  {
+    "id": "NP251-C2-eig-004",
+    "family": "eig",
+    "setup": "",
+    "expr": "canonical_eig(np.array([[-2.]]))",
+    "tolerances": [
+      {
+        "path": "value.eigenvalues",
+        "rtol": 1e-12,
+        "atol": 2e-14,
+        "reason": "Distinct, well-conditioned eigenpairs; canonical order/unit norm/phase removes representation freedom, leaving binary64 eigensolver error."
+      },
+      {
+        "path": "value.eigenvectors",
+        "rtol": 1e-12,
+        "atol": 2e-14,
+        "reason": "Distinct, well-conditioned eigenpairs; canonical order/unit norm/phase removes representation freedom, leaving binary64 eigensolver error."
+      },
+      {
+        "path": "value.raw_column_norms",
+        "rtol": 1e-12,
+        "atol": 2e-14,
+        "reason": "Raw returned column norms before any rescaling, aligned with canonical eigenpair sorting; only binary64 norm-rounding freedom."
+      }
+    ]
+  },
+  {
+    "id": "NP251-C2-eig-005",
+    "family": "eig",
+    "setup": "",
+    "expr": "canonical_eig(np.array([[0.,-1.],[1.,0.]]))",
+    "tolerances": [
+      {
+        "path": "value.eigenvalues",
+        "rtol": 1e-12,
+        "atol": 2e-14,
+        "reason": "Distinct, well-conditioned eigenpairs; canonical order/unit norm/phase removes representation freedom, leaving binary64 eigensolver error."
+      },
+      {
+        "path": "value.eigenvectors",
+        "rtol": 1e-12,
+        "atol": 2e-14,
+        "reason": "Distinct, well-conditioned eigenpairs; canonical order/unit norm/phase removes representation freedom, leaving binary64 eigensolver error."
+      },
+      {
+        "path": "value.raw_column_norms",
+        "rtol": 1e-12,
+        "atol": 2e-14,
+        "reason": "Raw returned column norms before any rescaling, aligned with canonical eigenpair sorting; only binary64 norm-rounding freedom."
+      }
+    ]
+  },
+  {
+    "id": "NP251-C2-eig-006",
+    "family": "eig",
+    "setup": "",
+    "expr": "canonical_eig(np.zeros((0,0)))",
+    "tolerances": [
+      {
+        "path": "value.eigenvalues",
+        "rtol": 1e-12,
+        "atol": 2e-14,
+        "reason": "Same eigensystem comparison policy; empty values contain no approximate comparisons."
+      },
+      {
+        "path": "value.eigenvectors",
+        "rtol": 1e-12,
+        "atol": 2e-14,
+        "reason": "Same eigensystem comparison policy; empty values contain no approximate comparisons."
+      },
+      {
+        "path": "value.raw_column_norms",
+        "rtol": 1e-12,
+        "atol": 2e-14,
+        "reason": "Raw returned column norms before any rescaling, aligned with canonical eigenpair sorting; only binary64 norm-rounding freedom."
+      }
+    ]
+  }
+]

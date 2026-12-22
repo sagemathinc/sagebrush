@@ -1,0 +1,12 @@
+{
+ "src/runtime/builtin-docs.ts ::  :: \"builtins.max\": [null, \"max(iterable, *[, default=obj, key=func]) -> value\\nmax(arg1, arg2, *args, *[, key=func]) -> value\\n\\nWith a single iterable argument, return its biggest item. The\\ndefault keyword-only argument specifies an object to return if\\nthe provided iterable is empty.\\nWith two or more positional arguments, return the largest argument.\"], #0": {
+  "class": "none",
+  "owner": "runtime",
+  "reason": "Public builtin documentation text; neither entry imposes a resource limit."
+ },
+ "src/runtime/builtin-docs.ts ::  :: \"math.isclose\": [\"($module, /, a, b, *, rel_tol=1e-09, abs_tol=0.0)\", \"Determine whether two floating-point numbers are close in value.\\n\\n  rel_tol\\n    maximum difference for being considered \\\"close\\\", relative to the\\n    magnitude of the input values\\n  abs_tol\\n    maximum difference for being considered \\\"close\\\", regardless of the\\n    magnitude of the input values\\n\\nReturn True if a is close in value to b, and False otherwise.\\n\\nFor the values to be considered close, the difference between them\\nmust be smaller than at least one of the tolerances.\\n\\n-inf, inf and NaN behave similarly to the IEEE 754 Standard.  That\\nis, NaN is not close to anything, even itself.  inf and -inf are\\nonly close to themselves.\"], #0": {
+  "class": "none",
+  "owner": "runtime",
+  "reason": "Public builtin documentation text; neither entry imposes a resource limit."
+ }
+}

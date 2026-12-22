@@ -18,7 +18,8 @@
 
 import { closeSync, openSync, readSync } from "fs";
 import { basename } from "path";
-import { cleanDoc, formatError, isBoard, oneEmoji, VERSION, type DocAsk } from "../web/board/doc";
+import { cleanDoc, formatError, isBoard, isRound, oneEmoji, VERSION, type BoardDoc, type DocAsk } from "../web/board/doc";
+import { cutNotes, type MathRenderer } from "../web/board/svg";
 import { cleanPreview } from "../web/board/preview";
 import { askProblems } from "../web/board/ask";
 import { BOARD_SCHEMA } from "../web/board/format-schema";
@@ -73,7 +74,7 @@ export function tooDeep(v: unknown, max: number): boolean {
 }
 
 /** The problems of a board's text (its file's name for messages), without running it. */
-export function checkText(text: string): { problems: Problem[]; doc: any } {
+export function checkText(text: string, o: { math?: MathRenderer } = {}): { problems: Problem[]; doc: any } {
   const problems: Problem[] = [];
   const err = (path: string, message: string) => problems.push({ level: "error", path, message });
   const warn = (path: string, message: string) => problems.push({ level: "warning", path, message });
@@ -122,6 +123,7 @@ export function checkText(text: string): { problems: Problem[]; doc: any } {
       else seen.set(id, at);
     });
   }
+  let clean: BoardDoc | undefined;
   for (const { page, path, index } of pages) {
     if (!isObj(page)) continue;
     const ids = new Map<string, string>();
@@ -133,6 +135,8 @@ export function checkText(text: string): { problems: Problem[]; doc: any } {
         if (!isObj(n)) return;
         if (n.id != null) {
           const id = String(n.id);
+          // (a stadium or circle of a given size: one the board sizes fits its text)
+          if (n.kind !== "group" && isRound(n.shape) && (n.w != null || n.h != null)) rounds.set(id, p);
           if (ids.has(id)) err(step(p, "id"), `the id ${show(id)} is on this page twice (also ${ids.get(id)}): an edge or a step names one item`);
           else ids.set(id, p);
         }
@@ -154,7 +158,19 @@ export function checkText(text: string): { problems: Problem[]; doc: any } {
       });
     };
     const asks: [DocAsk, string][] = [];
+    const rounds = new Map<string, string>();
     walk(page.nodes, step(path, "nodes"));
+    // (a stadium or circle whose text is cut, its round ends included, at the size it is given: the board sizes one
+    //  of no given size to fit; as `board render` finds it (svg.ts cutNotes), the board cleaned once for all pages)
+    if (rounds.size) {
+      let cut: ReturnType<typeof cutNotes> = [];
+      try { cut = cutNotes((clean ??= cleanDoc(d)), index, { math: o.math }); } catch { /* the problems above say why */ }
+      for (const it of cut) {
+        const p = rounds.get(it.id);
+        if (p && isRound(it.shape))
+          warn(p, `this ${it.shape}'s text doesn't fit within it at ${Math.round(it.w)} × ${Math.round(it.h)}, so lines are cut: leave out \`w\` and \`h\` and the board sizes it to fit, or make it wider`);
+      }
+    }
     // (where a checked answer sends the reader: an item of its page)
     for (const [q, p] of asks) for (const k of ["right", "wrong"] as const) {
       const to = q.next?.[k];
@@ -313,7 +329,12 @@ export async function boardCheck(argv: string[]): Promise<number> {
     say(`${file}: ${e?.code === "ENOENT" ? "no such file" : e?.message ?? e}`);
     return 1;
   }
-  const { problems, doc } = checkText(text);
+  // (math typeset as `board render` typesets it, for the sizes of notes with formulas: decided, as render decides,
+  //  on the board's decoded strings, so a "$" written \u0024 counts too)
+  let decoded = "";
+  try { decoded = JSON.stringify(JSON.parse(text)); } catch { /* not JSON: checkText says so */ }
+  const math = decoded.includes("$") ? (await import("./board-math")).texSvg : undefined;
+  const { problems, doc } = checkText(text, { math });
   // the code items, as the board runs them
   let code: { mode: string; items: any[] } | null = null, notRun: string | null = null;
   // (only a board the board would show: else the problems above say why)

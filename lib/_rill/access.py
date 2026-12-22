@@ -15,7 +15,7 @@ import re
 
 from . import mem
 from .eval import NotSupported, RError
-from .values import MISSING, NULL, Lang, RList, RVector, Sym, cplx_na, cplx_of, cplx_parts, has_class, sym
+from .values import MISSING, NULL, Lang, REnv, RList, RVector, Sym, cplx_na, cplx_of, cplx_parts, has_class, sym
 
 INT_MAX = 2147483647
 TYPES = ("logical", "integer", "double", "complex", "character")
@@ -73,6 +73,9 @@ def _with_names(t, data, names):
 
 def length_(sess, call, args):
     v = args[0][1]
+    if isinstance(v, REnv):
+        from .envs import env_length
+        return env_length(sess, v)
     if isinstance(v, RList):
         return RVector("integer", [len(v.data)])
     if isinstance(v, Lang):
@@ -86,6 +89,9 @@ def length_(sess, call, args):
 
 def names_(sess, call, args):
     v = args[0][1]
+    if isinstance(v, REnv):
+        from .envs import env_names
+        return env_names(sess, v)
     if not isinstance(v, RList):
         v = _atomic(v, "names()")
     nm = names_or_1d(v)
@@ -100,10 +106,26 @@ def names_(sess, call, args):
 def index(sess, call, args):
     """x[i], read-only (`[<-` is A1.5's)."""
     from .frames import index_df, is_df
+    if isinstance(args[0][1], REnv):
+        raise RError("object of type 'environment' is not subsettable", call)
     if is_df(args[0][1]):
         return index_df(args[0][1], args, call)
+    from .mat import dims
+    from .factors import is_factor
+    if is_factor(args[0][1]) and dims(args[0][1]) is None:
+        return _index_factor(sess, call, args)
+    drop = None
+    if dims(args[0][1]) is None and any(name == "drop" for name, _ in args[1:]):
+        # (drop = is `[`'s own argument, never a subscript: x[, drop = TRUE] of a vector is x; a factor's drop = TRUE
+        # keeps only the levels its elements use.  Only the first drop = is the argument: a second is a subscript,
+        # so c(10, 20)[2, drop = FALSE, drop = TRUE] has too many dimensions, R 4.5.3)
+        at = next(k for k, (name, _) in enumerate(args) if k and name == "drop")
+        args = args[:at] + args[at + 1:]
+        # (a plain vector or a list ignores drop =, whatever it is: c(20)[drop = 1] is 20)
+        # (x[, drop =]: the empty subscript left is the whole vector)
+        if len(args) == 2 and args[1][1] is MISSING:
+            args = args[:1]
     if len(args) > 2:
-        from .mat import dims
         x = args[0][1]
         if dims(x) is not None and set(x.attrs) <= {"dim", "dimnames"}:
             return _matrix_element(x, args[1:], call)
@@ -119,15 +141,9 @@ def index(sess, call, args):
     i = args[1][1] if len(args) > 1 else MISSING
     if i is MISSING:
         return x
-    from .factors import is_factor, make
-    if is_factor(x):
-        # (a factor's elements keep its levels and class, R 4.5.3)
-        picked = index(sess, call, [(None, RVector("integer", x.data, {"names": x.attrs["names"]} if "names" in x.attrs else None)), args[1]])
-        return make(picked.data, list(x.attrs["levels"].data), "ordered" in x.attrs["class"].data,
-                    picked.attrs.get("names") if picked.attrs else None)
     if has_class(x, "Date") or has_class(x, "difftime"):
-        from .dates import bare, restore
-        return restore(index(sess, call, [(None, bare(x)), (None, i)]), x)
+        from .dates import bare, one_extent_kept, restore
+        return restore(one_extent_kept(index(sess, call, [(None, bare(x)), (None, i)]), x), x)
     if x.attrs and set(x.attrs) != {"names"}:
         raise NotSupported("`[` of a vector with attributes other than names")
     n = len(x.data)
@@ -136,13 +152,105 @@ def index(sess, call, args):
     # and the result and its names are as long; §8.5, astra's subset masks)
     bound = max(n, len(i.data)) if isinstance(i, RVector) else 0
     extra = [(bound, "character")] if names is not None else []
-    with mem.reserve(bound, x.type, (bound, "integer"), *extra):
+    # (a packed vector's result is packed, reserved at its packed size; that is small enough that the positions
+    # list's own slots count too: a pointer each, and up to an eighth more as append grows it)
+    packed = hasattr(x.data, "take")
+    # (negative subscripts first collect the positions they exclude in a set: an entry and an int each, which the
+    # list result's own size covered and a packed result's doesn't)
+    exclusion = packed and isinstance(i, RVector) and i.type in ("integer", "double") \
+        and any(e is not None and e < 0 for e in i.data)
+    with mem.reserve(bound, ("packed " + x.type) if packed else x.type, (bound, "integer"), *extra,
+                     extra_bytes=(16 * bound + (64 * len(i.data) if exclusion else 0)) if packed else 0):
         picks = _positions(i, x, call)
-        data = [x.data[p] if p is not None and p < n else None for p in picks]
+        # (a packed vector's elements stay packed: packed.py)
+        data = x.data.take(picks) if hasattr(x.data, "take") else [x.data[p] if p is not None and p < n else None
+                                                                     for p in picks]
         if names is not None:
             nm = [names.data[p] if p is not None and p < n else None for p in picks]
             return _with_names(x.type, data, RVector("character", nm))
         return RVector(x.type, data)
+
+
+# R's `[.factor` (R 4.5.3, checked as a black box), step by step: its arguments are matched (drop = once, x = would
+# name the factor itself); NextMethod picks the codes (`[.default`'s errors); the class is put back (codes that aren't
+# integers are an invalid object); `if (drop)` is evaluated; then factor() remakes the levels (codes past them are a
+# malformed factor).  Each error has R's call and its "Calls:" frames.
+_IF_DROP = "if (drop) factor(y, exclude = if (anyNA(levels(x))) NULL else NA) else y"
+
+
+def _index_factor(sess, call, args):
+    from .eval import _condition
+    from .factors import make
+    from .parse import parse
+    from .values import Lang, sym
+    x = args[0][1]
+    rest = args[1:]
+    if any(name == "x" for name, _ in rest):
+        raise NotSupported("`[` of a factor with an argument named x")
+    drops = [v for name, v in rest if name == "drop"]
+    if len(drops) > 1:
+        err = RError('formal argument "drop" matched by multiple actual arguments', Lang(sym("[.factor"), call.args))
+        err.frames = ["["]
+        raise err
+    subs = [v for name, v in rest if name != "drop"]
+    if len(subs) == 1 and subs[0] is MISSING:
+        subs = []
+    default_call = Lang(sym("[.default"), call.args)
+    if len(subs) > 1:
+        err = RError("incorrect number of dimensions", default_call)
+        err.frames = ["[", "[.factor", "NextMethod"]
+        raise err
+    i = subs[0] if subs else MISSING
+    # (drop's condition is read now, so its reservation can be taken first, but its error raised in R's order)
+    if_drop = parse(_IF_DROP)[0]
+    drop, drop_err = False, None
+    if drops and drops[0] is not MISSING:
+        try:
+            drop = _condition(drops[0], if_drop)
+        except RError as e:
+            drop_err = e
+    levels = x.attrs["levels"].data
+    names = {"names": x.attrs["names"]} if "names" in x.attrs else None
+    n = len(x.data)
+    # (drop = TRUE: the whole peak, before any new work: the new codes, as long as the elements picked (at most
+    # max(n, length(i)), as `[` itself bounds them), and the used codes' set, their sorted list, their remap and the
+    # new levels, at most one each per level)
+    bound = n if i is MISSING else max(n, len(i.data)) if isinstance(i, RVector) else n
+    k = min(bound, len(levels)) if drop else 0
+    with mem.reserve(bound if drop else 0, "integer", (3 * k, "integer"), (k, "character")):
+        if i is MISSING:
+            picked = RVector("integer", x.data, names)
+        else:
+            try:
+                picked = index(sess, call, [(None, RVector("integer", x.data, names)), (None, i)])
+            except RError as err:
+                if err.call is call:
+                    err.call = default_call
+                    err.frames = ["[", "[.factor", "NextMethod"]
+                raise
+        if x.type != "integer":
+            err = RError('adding class "factor" to an invalid object', parse("class(y) <- oldClass(x)")[0])
+            err.frames = ["[", "[.factor"]
+            raise err
+        if drop_err is not None:
+            drop_err.frames = ["[", "[.factor"]
+            raise drop_err
+        ordered = "ordered" in x.attrs["class"].data
+        picked_names = picked.attrs.get("names") if picked.attrs else None
+        if not drop:
+            if i is MISSING:
+                return x
+            return make(picked.data, list(levels), ordered, picked_names)
+        codes = picked.data
+        if any(c is not None and not 1 <= c <= len(levels) for c in codes):
+            err = RError("malformed factor", parse("as.character.factor(x)")[0])
+            err.frames = ["[ ... [.factor", "factor", "as.character", "as.character.factor"]
+            raise err
+        # (only the levels the elements use, in level order; NA stays NA)
+        used = sorted({c for c in codes if c is not None})
+        remap = {c: j + 1 for j, c in enumerate(used)}
+        return make([None if c is None else remap[c] for c in codes], [levels[c - 1] for c in used], ordered,
+                    picked_names)
 
 
 def _matrix_element(x, subscripts, call):
@@ -216,6 +324,13 @@ def dollar(sess, call, args):
         return NULL
     if isinstance(x, RVector):
         raise RError("$ operator is invalid for atomic vectors", call)
+    if isinstance(x, REnv):
+        f = call.args[1][1]
+        name = getattr(f, "name", None) or (f.data[0] if isinstance(f, RVector) and f.type == "character" and len(f.data) == 1 else None)
+        if name is None:
+            raise NotSupported("$ with this name")
+        from .envs import env_dollar
+        return env_dollar(sess, x, name)
     if isinstance(x, RList):
         from .frames import dollar_df, is_df
         if is_df(x):
@@ -316,8 +431,19 @@ def _parse_number(s):
         m = _HEX.match(body)
         if not m or (not m.group(1) and m.group(2) is None and m.group(3) is None):
             return False
-        x = _hex_value(m.group(1), (m.group(2) or ".")[1:], int(m.group(3) or 0))
+        x = _hex_value(m.group(1), (m.group(2) or ".")[1:], _hex_exponent(m.group(3)))
     return -x if neg else x
+
+
+def _hex_exponent(t):
+    """A hex number's binary exponent from its digits, clamped to +-10**6 (any exponent that large gives Inf or 0
+    already) so a long run of digits, "0x2p" then 4,301 zeros, is never a huge integer conversion."""
+    if not t:
+        return 0
+    neg = t[0] == "-"
+    d = t.lstrip("+-").lstrip("0") or "0"
+    p = 10 ** 6 if len(d) > 7 else int(d)
+    return -p if neg else p
 
 
 def _ld(m, e):
@@ -367,17 +493,18 @@ def _hex_value(ip, fp, p):
     return m / (1 << -e)
 
 
-def _to(v, to, call, sess):
-    """v's elements as type `to`, with R's warnings (NAs introduced by coercion [to integer range])."""
+def _to(v, to, call, sess, warn_call=None):
+    """v's elements as type `to`, with R's warnings (NAs introduced by coercion [to integer range]): without a call
+    of their own, as the primitive as.<type>() gives them, or naming warn_call (a closure's, as.vector's)."""
     frm = v.type
     bad = [False, False]
     out = []
     for e in v.data:
         out.append(_elt(e, frm, to, bad))
     if bad[0]:
-        sess.warn("NAs introduced by coercion")
+        sess.warn("NAs introduced by coercion", warn_call)
     if bad[1]:
-        sess.warn("NAs introduced by coercion to integer range")
+        sess.warn("NAs introduced by coercion to integer range", warn_call)
     return out
 
 
@@ -419,6 +546,24 @@ def _elt(e, frm, to, bad):
     return coerce_elt(e, frm, to)
 
 
+def _date_digits_once(extra, method):
+    """as.character() of a Date passes its further arguments on to as.character.POSIXt(x, digits, OutDec, ...): a
+    formal two of them match, exactly or by unique partial names (a formal an exact name took is no candidate for
+    a partial one), is R's error, raised before the ignored-format warning (R 4.5.3:
+    as.character(as.Date(0), digits = 1, digits = 2, format = "%Y") and dig = 1, di = 2 are errors,
+    dig = 1, digits = 2 is not)."""
+    formals = ("digits", "OutDec")
+    exact = [name for name, _ in extra if name in formals]
+    taken = set(exact)
+    hits = exact + [f for name, _ in extra if name and name not in formals
+                    for f in formals if f not in taken and f.startswith(name)]
+    for f in formals:
+        if hits.count(f) > 1:
+            err = RError('formal argument "%s" matched by multiple actual arguments' % f, method)
+            err.frames = ("as.character", "as.character.Date", "as.character")
+            raise err
+
+
 def _coercion(to):
     def conv(sess, call, args):
         if not args:
@@ -427,8 +572,15 @@ def _coercion(to):
         if v is NULL:
             return RVector(to, [])
         if to == "character" and has_class(v, "Date"):
-            from .dates import as_character
-            return as_character(v)
+            from .dates import text_of
+            method = Lang(sym("as.character.POSIXt"), [(None, Lang(sym("as.POSIXlt"), [(None, sym("x"))])),
+                                                       (None, sym("..."))])
+            _date_digits_once(args[1:], method)
+            if any(name == "format" for name, _ in args[1:]):
+                # (a format argument, whatever its value and even NULL, is ignored with a warning; a partial name
+                # such as form= is not: R 4.5.3)
+                sess.warn("as.character(td, ..) no longer obeys a 'format' argument; use format(td, ..) ?", method)
+            return RVector("character", text_of(v))
         if to == "character" and has_class(v, "difftime"):
             raise NotSupported("as.character() of a difftime value")
         from .factors import is_factor, labels_of
@@ -443,7 +595,8 @@ def _coercion(to):
                 # (a malformed factor: R names the call's own argument, as.character.factor(<it>))
                 err.call = Lang(sym("as.%s.factor" % to), call.args)
                 raise
-        with mem.reserve(len(v.data), to):
+        # (numbers as text: long at a large scipen, mem.text_extra)
+        with mem.reserve(len(v.data), to, extra_bytes=mem.text_extra(v, to)):
             data = list(v.data) if v.type == to else _to(v, to, call, sess)
             return RVector(to, data)
     return conv
@@ -527,6 +680,46 @@ def is_vector(sess, call, args):
 
 SIGNIF_OPTIONS = ("show.signif.stars", "show.coef.Pvalues", "useFancyQuotes")
 SETTABLE_OPTIONS = ("digits", "scipen", "width", "max.print", "OutDec", "expressions", "warnPartialMatchArgs") + SIGNIF_OPTIONS
+# (R's own options: every name ?options documents (an item may name two) and every one a vanilla R 4.5.3 session
+# sets, rill-tests/check-option-names.py. Each changes what R does, so one Rill doesn't implement is refused, never
+# stored and ignored)
+R_OPTIONS = frozenset((
+    "add.smooth", "askYesNo", "BioC_mirror", "bitmapType", "browser", "browserNLdisabled", "catch.script.errors",
+    "CBoundsCheck", "ccaddress", "check.bounds", "checkPackageLicense", "citation.bibtex.max", "conflicts.policy",
+    "continue", "contrasts", "de.cellwidth", "defaultPackages", "demo.ask", "deparse.cutoff", "deparse.max.lines",
+    "device", "device.ask.default", "digits", "digits.secs", "download.file.extra", "download.file.method",
+    "dvipscmd", "echo", "editor", "encoding", "error", "example.ask", "expressions", "help.htmlmath", "help.htmltoc",
+    "help.ports", "help.search.types", "help.try.all.packages", "help_type", "HTTPUserAgent", "install.lock",
+    "install.packages.check.source", "install.packages.compile.from.source", "internet.info", "interrupt",
+    "keep.parse.data", "keep.parse.data.pkgs", "keep.source", "keep.source.pkgs", "locatorBell", "mailer", "matprod",
+    "max.contour.segments", "max.print", "mc.cores", "menu.graphics", "na.action", "Ncpus", "nwarnings", "OutDec",
+    "pager", "papersize", "PCRE_limit_recursion", "PCRE_study", "PCRE_use_JIT", "pdfviewer", "pkgType", "printcmd",
+    "prompt", "repos", "rl_word_breaks", "save.defaults", "save.image.defaults", "scipen", "setWidthOnResize",
+    "show.coef.Pvalues", "show.error.locations", "show.error.messages", "show.nls.convergence", "show.signif.stars",
+    "showErrorCalls", "showNCalls", "showWarnCalls", "str", "str.dendrogram.last", "SweaveHooks", "SweaveSyntax",
+    "texi2dvi", "timeout", "topLevelEnvironment", "traceback.max.lines", "ts.eps", "ts.S.compat", "unzip",
+    "url.method", "useFancyQuotes", "verbose", "warn", "warn.FPU", "warning.expression", "warning.length",
+    "warnPartialMatchArgs", "warnPartialMatchAttr", "warnPartialMatchDollar", "width", "windowsTimeouts"))
+# (the Jupyter R kernel's options, jupyter.* and repr.*, change what a notebook shows, which Rill's notebook display
+# doesn't read: refused like R's own; jupyter.pager_classes only when it names a class, _options_checked)
+DISPLAY_PREFIXES = ("jupyter.", "repr.")
+
+
+def option_refused(name):
+    """Whether options(name =) is refused by its name: an R or display option Rill doesn't implement. Any other
+    name (a user's own, or a package's Rill doesn't provide) is only stored, as R stores it."""
+    if name in SETTABLE_OPTIONS or name == "jupyter.pager_classes":
+        return False
+    return name in R_OPTIONS or name.startswith(DISPLAY_PREFIXES)
+
+
+def _options_checked(args):
+    # (the kernel's pager takes values of the classes jupyter.pager_classes names; with none named, every value
+    # shows inline, as Rill shows it: refused otherwise, before any option is set)
+    for name, v in args:
+        if name == "jupyter.pager_classes" and not (v is NULL or (isinstance(v, RVector) and v.type == "character"
+                                                                  and not v.data)):
+            raise NotSupported("options(jupyter.pager_classes =) naming a class")
 
 
 def options(sess, call, args):
@@ -535,6 +728,7 @@ def options(sess, call, args):
     if not args:
         raise NotSupported("listing every option with options()")
     from .base import _digits_integer, _digits_option
+    _options_checked(args)
     for name, v in args:
         if name is None:
             raise NotSupported("options() with an unnamed argument")
@@ -591,8 +785,21 @@ def options(sess, call, args):
             if not (isinstance(v, RVector) and v.type == "character" and len(v.data) == 1 and v.data[0] == "."):
                 raise NotSupported('options(OutDec =) other than "."')
             sess.options[name] = v.data[0]
-        else:
+        elif option_refused(name):
             raise NotSupported("options(%s =)" % name)
+        elif name == "par.ask.default":
+            # (R 4.5.3 checks these two when they are set, though ?options names neither)
+            raise RError('"par.ask.default" has been replaced by "device.ask.default"', call)
+        elif name == "stringsAsFactors" and v is not NULL:
+            if not (isinstance(v, RVector) and v.type == "logical" and len(v.data) == 1 and v.data[0] is not None):
+                raise RError("invalid value for 'stringsAsFactors'", call)
+            if v.data[0]:
+                sess.warn("'options(stringsAsFactors = TRUE)' is deprecated and will be disabled", call)
+            sess.options[name] = v
+        elif v is NULL:
+            sess.options.pop(name, None)
+        else:
+            sess.options[name] = v
     sess.visible = False
     return OLD_OPTIONS
 

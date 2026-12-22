@@ -19,7 +19,7 @@ const shots = process.env.SHOT_DIR;
 let port = Number(process.env.CDP_PORT) || 0;
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
-// C-NAV (#447 r5c, the grader's census): in web/index.html, every place that switches the notebook (beginSwitch),
+// C-NAV (#447 r5c, the test review's census): in web/index.html, every place that switches the notebook (beginSwitch),
 // detaches it (nb.detach) or sets what is open (`current = {`) is inside a function that takes the navigation lease as
 // its first statement and gives it back in the finally of its outermost try (so its catch and cleanup are inside the
 // lease), or is one of the named exceptions.  Returns the problems found (none: it holds).
@@ -111,6 +111,10 @@ const S = "document.querySelector('#wssidebar')";
 const rowSel = (p) => `#wssidebar .frow[data-path=${JSON.stringify(p)}]`;
 const click = (sel) => ev(`(() => { const e = document.querySelector(${JSON.stringify(sel)}); if (!e) throw new Error("no " + ${JSON.stringify(sel)}); e.click(); return 1; })()`);
 const menu = (label) => ev(`(() => { const b = [...document.querySelectorAll(".sbfmenu button")].find((x) => x.textContent === ${JSON.stringify(label)}); if (!b) throw new Error("no menu item " + ${JSON.stringify(label)}); b.click(); return 1; })()`);
+// (Move to…'s own menu, the folders: drawn once the whole workspace has been listed (browser.ts moveTo), which takes
+// longer than a fixed pause under load, with this suite's 10,000+ entries; until then the row's ⋯ menu, which has
+// "Move to…", is still the one shown. TESTS972-4 read that one and failed, "no menu item h3d2", Dec 1 2026)
+const folderMenu = () => until(`((bs) => bs.length > 0 && !bs.some((b) => b.textContent === "Move to…"))([...document.querySelectorAll(".sbfmenu button")])`, 30000);
 const typeInto = (text) => ev(`(() => { const i = document.querySelector("#wssidebar .frow input"); i.value = ${JSON.stringify(text)}; i.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true })); return 1; })()`);
 
 try {
@@ -188,7 +192,7 @@ try {
     await until(`${W}.stat("/N8 folder").then((e) => e?.kind === "folder")`);
     await sleep(500);
     check((await ev(`document.querySelector("#nbname").value`)) === "N8 named", "N8: a new folder opens nothing");
-    // (grader's B2-B5 on #704: what is opened when naming goes otherwise)
+    // (the test review's B2-B5 on #704: what is opened when naming goes otherwise)
     const nbname = () => ev(`document.querySelector("#nbname").value`);
     const toastText = () => ev(`document.querySelector("#wssidebar .ftoast")?.textContent ?? ""`);
     const newRowPath = () => ev(`document.querySelector("#wssidebar .frow input")?.closest(".frow")?.dataset.path ?? null`);
@@ -439,7 +443,7 @@ try {
   await ev(`sagebrush.notebook.attach(__real).then(() => 1)`);
   // a save still waiting its turn when another notebook is opened is made
   // of its own notebook, from its own revision, never of the one shown now,
-  // even after that one changed elsewhere (CORR-989-1, astra's trace)
+  // even after that one changed elsewhere (CORR-989-1, the correctness review's trace)
   const cross = await ev(`(async () => {
     const nb = sagebrush.notebook, w = sagebrush.workspace;
     await nb.saved();
@@ -478,7 +482,7 @@ try {
   check(crossed.A.name === cross.aName && crossed.A.code === "A second" && crossed.B.name === "B separate" && crossed.B.code === "B remote private" && crossed.sent.every((x) => x.name === cross.aName && x.code.startsWith("A ")), "a save of A still queued when B was opened (and changed elsewhere) writes A's second edit to A, from A's revision, nothing of B: " + JSON.stringify(crossed));
   // …and if it meets a change made elsewhere to its own notebook, no longer
   // shown here, nothing is lost: the other version stays, and what the save
-  // had is kept as a notebook of its own (CORR-B54-1, astra's trace)
+  // had is kept as a notebook of its own (CORR-B54-1, the correctness review's trace)
   await ev(`(async () => {
     const nb = sagebrush.notebook, w = sagebrush.workspace;
     await nb.saved();
@@ -722,7 +726,7 @@ try {
   await send("Target.closeTarget", { targetId: t5.id });
   // a notebook left while its save was busy (the workspace's lock held, here by the page itself): counted as left
   // with changes not kept (the page asks before closing), and its change kept, sent again by saved(), once the
-  // lock is let go (notebook.js queueSave and busy; @sagebrush's point 3)
+  // lock is let go (notebook.js queueSave and busy; the coordinator's point 3)
   {
     const ids = await ev(`(async () => { const w = sagebrush.workspace; const x = await w.create("/Busy X.ipynb", { content: { name: "Busy X", mode: "python", cells: [{ id: "x", code: "x0" }] } }); const y = await w.create("/Busy Y.ipynb", { content: { name: "Busy Y", mode: "python", cells: [{ id: "y", code: "y0" }] } }); return { x: x.ref, y: y.ref }; })()`);
     await ev(`sagebrush.open(${JSON.stringify(ids.x)}).then(() => 1)`);
@@ -769,7 +773,7 @@ try {
       return { first, left, error, saves, after: nb.leftOutstanding };
     })()`);
     check(/busy/.test(r.first ?? "") && r.left === 1 && r.error === null && r.saves.some(([n, c]) => n === "A" && c === "A busy") && r.after === 0, "the editor: a busy save, its document left: counted as left, then sent again by saved() and kept: " + JSON.stringify(r));
-    // (astra's CORR-9D7-1: A1 held, then refused busy; A2, asked for meanwhile, saved; A left: A1 is never sent
+    // (the correctness review's CORR-9D7-1: A1 held, then refused busy; A2, asked for meanwhile, saved; A left: A1 is never sent
     // again over A2, and nothing is left outstanding)
     const r2 = await ev(`(async () => {
       const nb = sagebrush.notebook, writes = [];
@@ -825,14 +829,14 @@ try {
     const release = () => ev(`(() => { window.__b1go?.(); return 1; })()`);
     const dismissAny = () => press("✕");
     // (each T case starts on a freshly loaded page, so nothing one leaves (a save that failed and is still pending) can
-    // reach the next: the grader's ruling (d)(i) on #447 r2)
+    // reach the next: the test review's ruling (d)(i) on #447 r2)
     const freshPage = async () => { await go(base); await until(`!!${W}`, 60000); if (await ev(`${S}.hidden`)) await click("#wsfilesbtn"); await until(`!${S}.hidden`); };
     // (#447 r5c: the seams are inert as shipped: no pause armed until a test arms one; and C-NAV, the census of what
     // switches the notebook (navCensus, above))
     check((await ev(`sagebrush.trashTest.pause === null`)) === true, "B1-seams: the test seam is unarmed as the page ships (trashTest.pause null)");
     // (reopenJournaled moved to web/page/session.ts, index.html's own one only calls it there)
     const pageSrc = readFileSync(new URL("../index.html", import.meta.url), "utf8");
-    const census = [...navCensus(pageSrc, { leased: ["open", "openId", "openArrived", "bindDiskFile"] }), ...navCensus(readFileSync(new URL("../page/session.ts", import.meta.url), "utf8"), { leased: ["reopenJournaled"], also: [], indent: "  " }).map((x) => "web/page/session.ts: " + x)];
+    const census = [...navCensus(pageSrc, { leased: ["open", "openId", "openArrived", "bindDiskFile", "dropEntryNotebook"] }), ...navCensus(readFileSync(new URL("../page/session.ts", import.meta.url), "utf8"), { leased: ["reopenJournaled"], also: [], indent: "  " }).map((x) => "web/page/session.ts: " + x)];
     if (!pageSrc.includes("\nfunction reopenJournaled() { return session.reopenJournaled(); }\n")) census.push("reopenJournaled: index.html's isn't the one that calls web/page/session.ts's");
     check(census.length === 0, "C-NAV: every switch, detach and `current =` is inside a function that holds the navigation lease over all of it: " + JSON.stringify(census));
     // (its save failing: not moved, and said so, in board's words; it stays open, where it was)
@@ -874,7 +878,7 @@ try {
     check(fmoved && fs.shown !== "inner" && fs.inTrash, "B1-folder: a folder holding the open notebook goes to Trash too, another (not in it) opened: " + JSON.stringify(fs));
     await press("Undo");
     check(await until(`document.querySelector("#nbname").value === "inner"`), "B1-folderundo: …and Undo opens the notebook in it again");
-    // (astra R1, T2) the path replaced while the hook waits: what is there now is NOT moved, and the conflict is said
+    // (the correctness review R1, T2) the path replaced while the hook waits: what is there now is NOT moved, and the conflict is said
     for (const [id, sel, open, moveTo, fresh] of [["T2", "/T2 a.ipynb", "/T2 a.ipynb", "/T2 moved.ipynb", "/T2 a.ipynb"], ["T2.folder", "/T2 dir", "/T2 dir/x.ipynb", "/T2 dir moved", "/T2 dir/new.txt"]]) {
       const nm = open.split("/").pop().replace(/\.ipynb$/, "");
       await freshPage();
@@ -890,7 +894,7 @@ try {
       check(r0 && said && t.fresh === "REPLACEMENT" && !t.inTrash, `${id}: the path replaced while it waited: what is there now isn't moved, and it is said: ` + JSON.stringify(t));
       await dismissAny();
     }
-    // (astra R2, T3) an edit after the save, and ITS save failing: nothing moves, the edit is kept, it stays open
+    // (the correctness review R2, T3) an edit after the save, and ITS save failing: nothing moves, the edit is kept, it stays open
     {
       await freshPage();
       await openNb("/T3.ipynb", "T3", "t3");
@@ -906,7 +910,7 @@ try {
       await ev(`(async () => { window.__t3store.save = window.__t3save; await sagebrush.notebook.saved().catch(() => {}); return 1; })()`);
       await dismissAny();
     }
-    // (astra R2, T4) a page switch in between. T4: while it switched, a notebook INSIDE the folder opened: nothing
+    // (the correctness review R2, T4) a page switch in between. T4: while it switched, a notebook INSIDE the folder opened: nothing
     // moves. T4.same: before it switched, another notebook opened: nothing moves, and that one stays open
     {
       await freshPage();
@@ -936,7 +940,7 @@ try {
       check(r1 && said1 && u.shown === "T4 other" && u.here && !u.inTrash, "T4.same: another notebook opened before it switched: nothing moves, and the one opened stays open: " + JSON.stringify(u));
       await dismissAny();
     }
-    // (astra R2 on r2, T5) another notebook opened while Trash's OWN switch waits inside open(), after every check of the
+    // (the correctness review R2 on r2, T5) another notebook opened while Trash's OWN switch waits inside open(), after every check of the
     // hook: that switch is dropped before it detaches anything; nothing moves, and the notebook opened stays open
     {
       await freshPage();
@@ -953,7 +957,7 @@ try {
       check(r0 && said && t.shown === "T5 other" && t.here && !t.inTrash, "T5: another notebook opened while Trash's own switch waited (after its checks): that switch is dropped, nothing moves, the one opened stays open: " + JSON.stringify(t));
       await dismissAny();
     }
-    // (astra R2 on r2, T6) a notebook INSIDE the folder opened after the hook's last check, before the move: the
+    // (the correctness review R2 on r2, T6) a notebook INSIDE the folder opened after the hook's last check, before the move: the
     // workspace's own check, holding its lock, refuses it; nothing moves, and that notebook stays open
     {
       await freshPage();
@@ -1193,7 +1197,7 @@ try {
       const r1 = await at("leased");
       need(r1, "its second seam wasn't reached");
       // (the open notebook's path, waited for (every 100 ms, at most 10 s): mid-switch it isn't listed yet, and a null
-      // path must not reach trashRow (the grader's ruling ada70738: a deterministic T15 under K26))
+      // path must not reach trashRow (the test review's ruling ada70738: a deterministic T15 under K26))
       let rp = null;
       for (const end = Date.now() + 10000; rp == null && Date.now() < end; ) { rp = await curPath(); if (rp == null) await sleep(100); }
       need(rp, "the open notebook's path wasn't found within 10 s");
@@ -1308,7 +1312,7 @@ try {
   check(mr[0] >= 0 && mr[1] >= 0 && mr[2] <= mr[4] && mr[3] <= mr[5] && mr[6] === "auto", "a menu on a 320×240 screen stays inside it: " + JSON.stringify(mr));
   await ev(`(() => { document.querySelectorAll(".sbfmenu").forEach((m) => m.remove()); return 1; })()`);
   await send("Emulation.clearDeviceMetricsOverride");
-  // (grader R1 on #447, T1) open for editing in ANOTHER tab (sync's journal: that tab holds its writer lock): Move to
+  // (the test review R1 on #447, T1) open for editing in ANOTHER tab (sync's journal: that tab holds its writer lock): Move to
   // Trash from this tab's files is refused, said as an error, and nothing moves. (The fence switched to the journal
   // for this check only, and put back after it.)
   {
@@ -1479,7 +1483,7 @@ try {
     await until(`!!document.querySelector(${JSON.stringify(treeRow("/h3 file.txt"))}) && !!document.querySelector(${JSON.stringify(treeRow("/h3 dir"))})`);
     await ev(`(document.querySelector(${JSON.stringify(treeRow("/h3 file.txt"))} + " .more").click(), 1)`);
     await menu("Move to…");
-    await until(`[...document.querySelectorAll(".sbfmenu button")].some((b) => b.textContent === "h3 dir")`, 5000);
+    await until(`[...document.querySelectorAll(".sbfmenu button")].some((b) => b.textContent === "h3 dir")`, 30000);
     const offered = await ev(`[...document.querySelectorAll(".sbfmenu button")].map((b) => b.textContent)`);
     await menu("h3 dir");
     const movedTo = await until(`${W}.stat("/h3 dir/h3 file.txt").then((x) => !!x)`, 10000);
@@ -1489,12 +1493,12 @@ try {
     await until(`!!document.querySelector(${JSON.stringify(treeRow("/h3 dir/h3 file.txt"))})`);
     await ev(`(document.querySelector(${JSON.stringify(treeRow("/h3 dir/h3 file.txt"))} + " .more").click(), 1)`);
     await menu("Move to…");
-    await until(`[...document.querySelectorAll(".sbfmenu button")].some((b) => b.textContent === "Top folder")`, 5000);
+    await until(`[...document.querySelectorAll(".sbfmenu button")].some((b) => b.textContent === "Top folder")`, 30000);
     await menu("Top folder");
     const back3 = await until(`${W}.stat("/h3 file.txt").then((x) => !!x)`, 10000);
     await ev(`(document.querySelector(${JSON.stringify(treeRow("/h3 dir"))} + " .more").click(), 1)`);
     await menu("Move to…");
-    await new Promise((r) => setTimeout(r, 300));
+    await folderMenu();
     const dirOffers = await ev(`[...document.querySelectorAll(".sbfmenu button")].map((b) => b.textContent)`);
     await ev(`(dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })), 1)`);
     check(back3 && !dirOffers.includes("h3 dir") && !dirOffers.includes("Top folder"), "H3: Move to… the top folder; a folder isn't offered itself: " + JSON.stringify({ back3, dirOffers: dirOffers.slice(0, 8) }));
@@ -1505,7 +1509,7 @@ try {
       await until(`!!document.querySelector(${JSON.stringify(treeRow(p))})`, 10000);
       await ev(`(document.querySelector(${JSON.stringify(treeRow(p))} + " .more").click(), 1)`);
       await menu("Move to…");
-      await new Promise((r) => setTimeout(r, 400));
+      await folderMenu();
       return ev(`[...document.querySelectorAll(".sbfmenu button")].map((b) => b.textContent)`);
     };
     const binOffers = await offers("/h3 file.txt");
@@ -1578,7 +1582,7 @@ try {
     await f2("/u9 brd.board.json");
     await typeName("u9 plan.board.json");
     check((await has("/u9 plan.board.json")) && !(await ev(`${W}.stat("/u9 plan.board.json.board.json").then((x) => !!x)`)), "U9: a board named with its extension gets it once");
-    // (a space before the typed extension goes with it: grader's N3)
+    // (a space before the typed extension goes with it: the test review's N3)
     await ev(`${W}.create("/u9 sp.ipynb", { mode: "python" }).then(() => 1)`);
     await until(`!!document.querySelector(${JSON.stringify(treeRow("/u9 sp.ipynb"))})`);
     await f2("/u9 sp.ipynb");
@@ -1600,7 +1604,8 @@ try {
     await until(`!!document.querySelector(${JSON.stringify(treeRow("/h3 alone"))})`, 20000);
     await ev(`(document.querySelector(${JSON.stringify(treeRow("/h3 alone"))} + " .more").click(), 1)`);
     await menu("Move to…");
-    const said = await until(`/There's no folder to move it to/.test(document.querySelector("#wssidebar .ftoast")?.textContent ?? "")`, 5000);
+    // (said once the whole workspace has been listed, as the folder menu would be drawn: the same wait, folderMenu's)
+    const said = await until(`/There's no folder to move it to/.test(document.querySelector("#wssidebar .ftoast")?.textContent ?? "")`, 30000);
     check(said && !(await ev(`!!document.querySelector(".sbfmenu")`)), "H3: the only folder there is: Move to… says there's no folder to move it to, with no menu");
   }
   // last modified: each row's time, shown only where the list is wide enough (the default sidebar shows names only);

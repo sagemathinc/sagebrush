@@ -37,7 +37,7 @@
 // route only answers its currentGen question with the request's own gen once it is in range.
 
 import { FleetError, enc, refuse } from "./bytes.mjs";
-import { canonText, parseCanonical, SIGNED_MAX } from "./canonical.mjs";
+import { canonText, parseCanonical } from "./canonical.mjs";
 import { AUDIENCES } from "./envelope.mjs";
 import { SKEW_MS, parseSig, verifyRequest } from "./request.mjs";
 import { SOURCE_FAIL_LIMIT, SOURCE_WINDOW_MS, sourceAdmit, sourceFail, sourceFailRate } from "./source-rate.mjs";
@@ -45,7 +45,16 @@ import { SOURCE_FAIL_LIMIT, SOURCE_WINDOW_MS, sourceAdmit, sourceFail, sourceFai
 export const CHAIN_ROUTE = "/api/fleet/v1/host/chain";
 /** §1.8: the device-chain entries one page holds. */
 export const CHAIN_PAGE_ENTRIES = 256;
-/** The response's UTF-8 bytes, as sent: the service stops a page before it, and the host's reader refuses more. */
+/**
+ * One device-chain entry's most bytes: an sb.device-chain.v1 envelope at the schema's maximum (every field present, each
+ * string at its maxLength, sig2 included), 8,656 bytes of body and 344 of envelope. It is far under SIGNED_MAX, which
+ * bounds a signed object of any type; a chain entry is bounded by its own type (SEC C1, #215), at the host's read,
+ * this page's reader and the service's stored-entry check. test/fleet-agent-bounds.test.mjs recomputes it from the
+ * schema and pins it.
+ */
+export const CHAIN_ENTRY_MAX = 9_000;
+/** The response's UTF-8 bytes, as sent: the service stops a page before it, and the host's reader refuses more. It
+ * holds over 50 maximal entries even at canonical text's worst escape (2 bytes a byte, plus quotes and a comma). */
 export const CHAIN_PAGE_BYTES = 1_048_576;
 export const CHAIN_READ_MS = 10_000;
 /** §5.3: nonces are kept 10 minutes. */
@@ -84,7 +93,7 @@ export function parseChainTarget(target) {
 
 /**
  * The host's reader of one page, for a request with `after` (-1 from genesis): at most CHAIN_PAGE_BYTES, canonical,
- * exactly { entries, head }, at most CHAIN_PAGE_ENTRIES non-empty strings of at most SIGNED_MAX bytes each, and a head
+ * exactly { entries, head }, at most CHAIN_PAGE_ENTRIES non-empty strings of at most CHAIN_ENTRY_MAX bytes each, and a head
  * consistent with them. Returns
  * { entries (each entry's bytes), head, next (the `after` of the next page) }. The entries are still unverified:
  * the host replays them from its pin.
@@ -98,8 +107,8 @@ export function parseChainPage(bytes, after) {
   if (!Number.isSafeInteger(head) || head < -1) refuse("bad_form", "a chain page's head");
   if (!Array.isArray(entries) || entries.length > CHAIN_PAGE_ENTRIES || entries.some((e) => typeof e !== "string" || e.length === 0)) refuse("bad_form", "a chain page's entries");
   const out = entries.map((e) => enc(e));
-  // (each entry is one signed object: at most SIGNED_MAX bytes, §1.8)
-  if (out.some((e) => e.length > SIGNED_MAX)) refuse("limit", "a chain entry over its bytes");
+  // (each entry is one device-chain envelope: at most CHAIN_ENTRY_MAX UTF-8 bytes, its type's maximum, §1.8)
+  if (out.some((e) => e.length > CHAIN_ENTRY_MAX)) refuse("limit", "a chain entry over its bytes");
   // (a page that stops short of a head it names, with nothing in it, would stall the host forever)
   if (head > after && entries.length === 0) refuse("bad_form", "an empty chain page below its head");
   // (no entries and a head at or below `after`: caught up, or a chain shorter than the pin, which the host judges)
@@ -181,7 +190,7 @@ export async function handleChainRead({ method, target, scheme, source, header, 
  * The response's bytes for one page: the page's contiguous entries after `after`, stopped before CHAIN_PAGE_BYTES. The
  * ONE encoder of a chain page: this route and the person's own chain read (the page's) both use it, so the two answers
  * are byte-identical for the same fleet and `after`. `page` is chain.page()'s { head, entries: [{ seq, bytes }] }.
- * Throws (a store fault) on a gap, a page past its head, an entry over SIGNED_MAX or one too big for any page.
+ * Throws (a store fault) on a gap, a page past its head, an entry over CHAIN_ENTRY_MAX or one too big for any page.
  */
 export function chainPageBody(page, after) {
   const head = page?.head;
@@ -194,8 +203,9 @@ export function chainPageBody(page, after) {
   for (let i = 0; i < rows.length; i++) {
     const { seq, bytes } = rows[i] ?? {};
     if (seq !== after + 1 + i || typeof bytes !== "string" || bytes.length === 0) throw new Error("a gap in the chain's entries");
-    // (a stored entry is one signed object, at most SIGNED_MAX UTF-8 bytes: a bigger one is a store fault, never served)
-    if (enc(bytes).length > SIGNED_MAX) throw new Error("a stored entry over SIGNED_MAX");
+    // (a stored entry is one device-chain envelope, at most CHAIN_ENTRY_MAX UTF-8 bytes: a bigger one is a store fault,
+    //  never served)
+    if (enc(bytes).length > CHAIN_ENTRY_MAX) throw new Error("a stored entry over CHAIN_ENTRY_MAX");
     // (measured past the cap, so an entry too big for any page is this function's refusal below, not the encoder's)
     const add = enc(canonText(bytes, CHAIN_PAGE_BYTES * 2)).length + (entries.length ? 1 : 0);
     if (size + add > CHAIN_PAGE_BYTES) break;
