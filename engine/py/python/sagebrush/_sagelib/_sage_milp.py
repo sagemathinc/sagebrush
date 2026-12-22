@@ -375,6 +375,10 @@ def _keystr(k):
 
 # ------------------------------------------------------------------ programs
 
+# (Sage's solvers' names, in lower case: one solver of our own answers to all)
+_SOLVERS = {"glpk", "glpk/exact", "coin", "cplex", "cvxopt", "cvxpy", "gurobi", "highs", "ppl", "interactivelp"}
+
+
 class MixedIntegerLinearProgram:
     """A (mixed integer) linear program.
 
@@ -394,6 +398,9 @@ class MixedIntegerLinearProgram:
 
     def __init__(self, solver=None, maximization=True, constraint_generation=False, check_redundant=False, base_ring=None):
         self._max = bool(maximization)
+        if solver is not None and not callable(solver) and str(solver).lower() not in _SOLVERS:
+            raise ValueError("'solver' should be set to 'GLPK', 'GLPK/exact', 'Coin', 'CPLEX', 'CVXOPT', 'CVXPY', 'Gurobi', 'HiGHS', "
+                             "'PPL', 'InteractiveLP', None, or a callable, not %r" % (solver,))
         self._highs = solver is None or str(solver).lower() == "highs"
         self._default_variable = None
         self._types, self._lo, self._hi, self._names = [], [], [], []
@@ -445,6 +452,8 @@ class MixedIntegerLinearProgram:
             sage: p = MixedIntegerLinearProgram(); p.new_variable(binary=True, name='taken')
             MIPVariable taken with 0 binary components
         """
+        if sum(map(bool, (binary, integer, real))) > 1:
+            raise ValueError("Exactly one of the available types has to be True")
         vtype = "binary" if binary else "integer" if integer else "real"
         v = MIPVariable(self, vtype, nonnegative, name or "")
         for k in indices or ():

@@ -1,0 +1,10 @@
+{
+ "lib/_sage_quotient.py :: _coerces :: except (AttributeError, NotImplementedError, TypeError): #0": {
+  "class": "coverage",
+  "owner": "sage"
+ },
+ "lib/_sage_quotient.py :: _over :: except (AttributeError, NotImplementedError, TypeError): #0": {
+  "class": "coverage",
+  "owner": "sage"
+ }
+}

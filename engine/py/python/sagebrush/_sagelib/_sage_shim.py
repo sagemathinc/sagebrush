@@ -108,6 +108,9 @@ class _SageModule(types.ModuleType):
         if (name.islower() and name != "all" and self.__name__ in _PREFER_SUBMODULE
                 and _child_exists(self.__name__, name)):
             return self._submodule(name)
+        if name == "solve" and self.__name__.startswith("sage.sat"):
+            # (its own solve, of Boolean systems, which there is none of here: not the symbolic one)
+            raise AttributeError("module %r has no attribute %r" % (self.__name__, name))
         if not name.startswith("_"):
             src = _source_of(name)
             if src is not None:
