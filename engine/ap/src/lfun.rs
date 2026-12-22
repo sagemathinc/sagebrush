@@ -1383,7 +1383,9 @@ mod tests {
         for prec in [53, 128] {
             match l_values_checked(&short, 11, None, &log5, 0, prec, Check::Always) {
                 Ok(v) => {
-                    let want = Ball::from_f64_exact(0.439_122_769_567_599_1).unwrap().add_error(sagebrush_ball::Mag::pow2(-55));
+                    // (PARI's 19 digits, as an exact rational, give or take their last unit)
+                    let ten19: BigInt = "10000000000000000000".parse().unwrap();
+                    let want = Ball::from_rational(&"4391227695675991484".parse().unwrap(), &ten19, 200).add_error(sagebrush_ball::Mag::pow2(-63));
                     assert!(v.derivs[0].re.overlaps(&want), "prec {}: {}", prec, v.derivs[0]);
                 }
                 Err(LfunError::NeedTerms(_)) => {}
@@ -1395,7 +1397,8 @@ mod tests {
         let s = CBall::new(Ball::from_f64_exact(-0.999_999_999_999_999_9).unwrap(), Ball::zero());
         assert!(s.re.to_f64_approx() != -1.0);
         let v = l_values_checked(&c11, 11, None, &s, 0, 128, Check::Always).unwrap();
-        let want = Ball::from_f64_exact(-1.297_601_664_074_392_6e-17).unwrap().add_error(sagebrush_ball::Mag::pow2(-110));
+        // (Sage's 21 digits as an exact rational, give or take their last unit)
+        let want = Ball::from_rational(&"-129760166407439260445".parse().unwrap(), &"10000000000000000000000000000000000000".parse().unwrap(), 200).add_error(sagebrush_ball::Mag::pow2(-122));
         assert!(v.derivs[0].re.overlaps(&want) && !v.derivs[0].re.contains_zero(), "{}", v.derivs[0]);
         // a failed check leaves nothing: a wrong root number at s = 20, then
         // the valid L(11a1, 1) = 0.25384186085591068434 with root number +1
