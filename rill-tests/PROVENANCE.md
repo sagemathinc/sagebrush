@@ -12,7 +12,7 @@ An entry says how it was seen, how much, and whether anything was used. It never
 | Before #3549 | A scratch model of `pretty()` written from memory of R's internals | The model | Deleted, never committed; the function was given to another author, who worked from documentation and the oracle |
 | Dec 22, 2026 | Three probes of list and Date code printed `conditionCall()`; a fourth converted a function to text | Lines of R's own code | Outputs deleted, not used; probes now run through a guard that withholds such output |
 | Dec 22, 2026 | Five error probes of dplyr verbs printed rlang backtraces | Calls made by R's own code | Outputs deleted, not used; the probes print `conditionMessage()` only |
-| Dec 22, 2026 | Error headers of failed `do.call(strsplit, ...)`, `Map(strtoi, ...)` and `mapply(strrep, ...)` | The start of three argument lists, no body | Not used; the recordings and case files of both branches were checked and hold no such text |
+| Dec 22, 2026 | Error headers of failed `do.call(strsplit, ...)`, `do.call(gsub, ...)`, `Map(strtoi, ...)` and `mapply(strrep, ...)` | Argument lists or their start, four functions, no body | Not used; the recordings and case files of both branches were checked and hold no such text |
 | Dec 22, 2026 | Error headers of two failed `regmatches<-` calls | The start of one argument list and one internal call, no body | Not used; Rill refuses both errors, no recording holds the headers, and that function's errors are not probed further |
 
 ## Rules for probes
