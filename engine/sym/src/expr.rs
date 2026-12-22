@@ -784,8 +784,22 @@ pub fn pow(b: &Expr, x: &Expr) -> Expr {
             crate::num::check_float_value("exp", &[(re, im)], &r, false, |i| i == 1 && im == 0.0);
             return num(r);
         }
-        (Kind::Const(Const::Infinity), Kind::Num(n)) if n.is_positive() => return infinity(),
-        (Kind::Const(Const::Infinity), Kind::Num(n)) if n.is_negative() => return zero(),
+        // an infinity to a real power, as Sage: 0 to a negative one; (-oo)^n is +oo or -oo by the parity of an
+        // integer n (2.0 too); (-oo)^(1/2), a direction Sage writes (I)*Infinity, stays as it is
+        (Kind::Const(Const::Infinity | Const::MinusInfinity | Const::UnsignedInfinity), Kind::Num(n)) if n.is_negative() => return zero(),
+        (Kind::Const(c @ (Const::Infinity | Const::UnsignedInfinity)), Kind::Num(n)) if n.is_positive() => return constant(*c),
+        (Kind::Const(Const::MinusInfinity), Kind::Num(n)) if n.is_positive() => {
+            if let Some(odd) = n.odd() {
+                return if odd { constant(Const::MinusInfinity) } else { infinity() };
+            }
+        }
+        // e^oo, e^-oo, and those of a positive rational: 2^oo = +oo, (1/2)^oo = 0
+        (_, Kind::Const(c @ (Const::Infinity | Const::MinusInfinity))) => {
+            let above = if b.is_const(Const::E) { Some(true) } else { b.as_rat().filter(|q| q.is_positive() && !q.is_one()).map(|q| *q > Q::one()) };
+            if let Some(above) = above {
+                return if above == (*c == Const::Infinity) { infinity() } else { zero() };
+            }
+        }
         _ => {}
     }
     if let Some(n) = x.as_num() {
@@ -1276,5 +1290,28 @@ mod float_zero_tests {
         assert_eq!(add2(&mul2(&f(0.0), &x), &y), y);
         // an exact zero still absorbs (SR(RR(1.5))*0 is 0)
         assert_eq!(mul2(&f(1.5), &int(0)), int(0));
+    }
+
+    /// the powers of an infinity and to one, as Sage 10.10
+    #[test]
+    fn powers_of_infinities() {
+        let (inf, minf, un) = (infinity(), constant(Const::MinusInfinity), constant(Const::UnsignedInfinity));
+        let half = rat(1, 2);
+        for b in [&inf, &minf, &un] {
+            for e in [int(-1), int(-2), neg(&half), f(-1.5)] {
+                assert!(pow(b, &e).is_zero(), "{:?} ^ {:?}", b, e);
+            }
+        }
+        for (e, r) in [(int(2), &inf), (int(3), &minf), (f(2.0), &inf), (f(3.0), &minf), (int(1), &minf)] {
+            assert_eq!(&pow(&minf, &e), r);
+        }
+        assert_eq!(pow(&inf, &half), inf);
+        assert_eq!(pow(&un, &int(3)), un);
+        // (-oo)^(1/2) has a direction: kept
+        assert!(matches!(pow(&minf, &half).kind, Kind::Pow(..)));
+        let e = constant(Const::E);
+        assert_eq!((pow(&e, &inf), pow(&int(2), &inf), pow(&half, &minf)), (inf.clone(), inf.clone(), inf.clone()));
+        assert!(pow(&e, &minf).is_zero() && pow(&int(2), &minf).is_zero() && pow(&half, &inf).is_zero());
+        assert!(matches!(pow(&int(-2), &inf).kind, Kind::Pow(..)));
     }
 }

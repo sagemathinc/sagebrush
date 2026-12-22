@@ -6327,6 +6327,18 @@ def gen_legendre_P(n, m, x):
     return r
 
 
+def _log_of(v):
+    # (the engine's logarithm of a negative real number has +I*pi, whatever the sign of its zero imaginary part, as
+    # Sage's symbolic one; an element of CC or CDF and a Python complex read that sign: log(CC(-2).conjugate()) has -I*pi)
+    r = _log1(v)
+    if type(v).__name__ in ("ComplexNumber", "ComplexDoubleElement", "complex"):
+        z = complex(v)
+        if z.real < 0 and z.imag == 0 and _m.copysign(1, z.imag) < 0 and complex(r).imag > 0:
+            # (log(CC(-1).conjugate()) comes from the field, with its sign)
+            return r.conjugate()
+    return r
+
+
 def log(v, b=None, base=None):
     """log(x), the natural logarithm; log(x, b) = log(x, base=b) = log(x)/log(b).
 
@@ -6340,7 +6352,7 @@ def log(v, b=None, base=None):
             raise TypeError("log() got both b and base")
         b = base
     if b is None:
-        return _log1(v)
+        return _log_of(v)
     if isinstance(v, int) and isinstance(b, int) and v > 0 and b > 1:
         # exact when v is a power of b (Sage: log(8, 2) = 3)
         k, t = 0, 1
@@ -6366,8 +6378,8 @@ def log(v, b=None, base=None):
         # log(x)/(-infinity) as Sage: a signed zero in x's field for x > 0
         # (log(RR(2), 0) is -0.000000000000000), in its complex field for
         # x < 0, and NaN for x = 0
-        return -(_log1(v) * 0)
-    lv = _log1(v)
+        return -(_log_of(v) * 0)
+    lv = _log_of(v)
     if type(lv).__name__ in ("ComplexNumber", "ComplexDoubleElement") and _numeric_base(b):
         # (a complex logarithm in CC or CDF: log(b) in that field too, as Sage's
         # log(RR(-2), 10) is 0.301029995663981 + 1.36437635384184*I, not over log(10))
@@ -7662,6 +7674,11 @@ def solve(f, *args, **kw):
         t = Expression(_sym_s(name))
         r = solve(eq.subs({x: t}), t, **dict(kw, algorithm=alg))
         return _put_back(r, {t: x})
+    if not _ASSUMPTIONS and not (set(kw) - {"solution_dict", "explicit_solutions"}):
+        for u, c in ((eq.lhs(), eq.rhs()), (eq.rhs(), eq.lhs())):
+            if str(u) == str(x) and str(c) in ("+Infinity", "-Infinity"):
+                # (as Sage; the difference of the sides is infinite, and lost x)
+                return [{u: c}] if kw.get("solution_dict") else [_one("rel", "==", u._s, c._s)]
     sd, mu = kw.pop("solution_dict", False), kw.pop("multiplicities", False)
     # (the assumptions on x are set aside while solving and every root is
     # then checked against them: decided, or its condition kept exactly,

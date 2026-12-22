@@ -255,6 +255,15 @@ impl Num {
     pub fn is_integer(&self) -> bool {
         self.as_int().is_some()
     }
+    /// Whether a real integer, exact or a double (3, 3.0), is odd; None for any other number.
+    pub fn odd(&self) -> Option<bool> {
+        match self {
+            Num::Exact(..) => self.as_int().map(|n| n.is_odd()),
+            // (every double from 2^53 on is even)
+            Num::Float(x, y, _) => (*y == 0.0 && x.is_finite() && x.fract() == 0.0).then(|| x % 2.0 != 0.0),
+            _ => None,
+        }
+    }
     /// Negative real (exact or float).
     pub fn is_negative(&self) -> bool {
         match self {
