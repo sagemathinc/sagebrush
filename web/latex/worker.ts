@@ -14,12 +14,14 @@ import {
   Engine, withChunks, installPythontex, once,
   declaresBeamer,
   declaresFigures,
+  declaresFrontmatter,
   declaresGeometry,
 } from "./engine/pipeline.mjs";
 import {
   setKatex,
   installBeamer,
   installFigures,
+  installFrontmatter,
   installGeometry,
   installAlgorithms,
 } from "./engine/render.mjs";
@@ -38,6 +40,9 @@ const ready = import(/* @vite-ignore */ new URL("sagebrush-math.js", self.locati
 const loadBeamer = once(() => import(/* @vite-ignore */ new URL("sagebrush-latex-beamer.js", self.location.href).href).then(installBeamer));
 // (TikZ's drawing, engine/figures.mjs: a chunk of its own too, fetched with KaTeX's when the text has a tikzpicture, else
 //  when a render first meets one (needFigures); a failed fetch stays failed until a reload)
+// (journal classes' front matter, engine/frontmatter.mjs: a chunk of its own, fetched with KaTeX's when the class is
+//  one of them, else when a render says so (needFrontmatter))
+const loadFrontmatter = once(() => import(/* @vite-ignore */ new URL("sagebrush-latex-frontmatter.js", self.location.href).href).then(installFrontmatter));
 const loadFigures = once(() => import(/* @vite-ignore */ new URL("sagebrush-latex-figures.js", self.location.href).href).then(installFigures));
 const loadAlgorithms = once(() => import(/* @vite-ignore */ new URL("sagebrush-latex-algorithms.js", self.location.href).href).then(installAlgorithms));
 // (geometry's options, engine/geometry.mjs: a chunk of its own, fetched with KaTeX's when the text loads geometry, else
@@ -66,6 +71,7 @@ self.onmessage = async (e: MessageEvent) => {
       ready,
       declaresBeamer(t0) && loadBeamer().catch(() => {}),
       declaresFigures(t0) && loadFigures().catch(() => {}),
+      declaresFrontmatter(t0) && loadFrontmatter().catch(() => {}),
       declaresGeometry(t0) && loadGeometry().catch(() => {}),
     ]);
     // (saved results only of this wrapper: sagetex.mjs's WRAPPER_VERSION is part of every item's key too)
@@ -89,6 +95,7 @@ self.onmessage = async (e: MessageEvent) => {
     //  rendered again after each, not expanded again)
     r = await withChunks(r, {
       beamer: loadBeamer,
+      frontmatter: loadFrontmatter,
       pythontex: loadPythontex,
       algorithms: loadAlgorithms,
       figures: loadFigures,

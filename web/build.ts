@@ -45,6 +45,7 @@ const LATEX_BUNDLES = [
   ["comments.ts", "sagebrush-latex-comments.js"],
   ["doc.ts", "sagebrush-latex-doc.js"],
   ["engine/figures.mjs", "sagebrush-latex-figures.js"],
+  ["engine/frontmatter.mjs", "sagebrush-latex-frontmatter.js"],
   ["engine/geometry.mjs", "sagebrush-latex-geometry.js"],
   ["hl.ts", "sagebrush-latex-hl.js"],
   ["interact.ts", "sagebrush-latex-interact.js"],

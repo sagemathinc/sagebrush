@@ -106,6 +106,11 @@ export function installAlgorithms(m) { algorithms = m; }
 // tikzpicture is a placeholder and the render says it needs the figures (needFigures), and the host renders it again
 let figures = false;
 export function installFigures(m) { m.install(Renderer.prototype); figures = true; }
+// journal classes' front matter (revtex, aastex, elsarticle) is engine/frontmatter.mjs, installed as beamer's is: until
+// then such a document's title block is the article's, and the render says it needs it (needFrontmatter)
+const FM_CLASS = /^(revtex4-[12]|aastex\d*|elsarticle)$/;
+let frontmatter = false;
+export function installFrontmatter(m) { m.install(Renderer.prototype, CMDS, { esc, Flow }); frontmatter = true; }
 // geometry's options (engine/geometry.mjs) are a chunk too, installed by the host (installGeometry): until then a
 // document that loads geometry has its class's page and the render says it needs it (needGeometry)
 let geometry = null;
@@ -916,6 +921,7 @@ class Renderer {
         } break;
         // (a class other than the standard ones (a conference's, KOMA's): it may define commands near LaTeX's, packages.mjs)
         case "cls": if (!STANDARD_CLASSES.has(n.cls)) this.prePush({ kind: "quietpackage", name: n.cls + ".cls", own: true, ...this.where() });
+          if (FM_CLASS.test(n.cls)) { if (frontmatter) this.fm = this.fmKind(n.cls); else this.needFrontmatter = true; }
           this.loads.add("cls:" + n.cls); for (const p of impliedBy("cls", n.cls, typeof n.opt === "string" ? n.opt : "")) this.loads.add("pkg:" + p); this.cls = n.cls; this.clsOpt = typeof n.opt === "string" ? n.opt : ""; this.book = /^(book|report|memoir|scrbook|scrreprt)$/.test(n.cls); this.secnumdepth = depthOf(n.cls);
           if (beamer && this.cls === "beamer") this.beamerTheorems();
           break;
@@ -1018,6 +1024,7 @@ class Renderer {
 
   // ---- sectioning, captions, footnotes
   sec(n, ctx, flow) {
+    if (this.fm && this.fmSec(n, ctx, flow)) return;
     if (n.cmd === "footnote") return this.footnote(n, ctx, flow);
     if (n.cmd === "caption") return this.caption(n, ctx, flow);
     // (\thanks: its note with the first page's notes (titleNotes), marked (TK, thanksOrder) in the order \maketitle prints
@@ -1125,6 +1132,7 @@ class Renderer {
   env(n, ctx, flow) {
     const env = n.env;
     const c2 = Object.assign({}, ctx, { st: Object.assign({}, ctx.st) });
+    if (this.fm && !n.user && this.fmEnv(env, n, c2, flow)) return;
     if (MATH_ENVS.has(env)) return this.mathEnv(n, ctx, flow);
     if (LIST_ENVS.has(env)) return this.list(n, c2, flow);
     if (Object.hasOwn(this.thms, env)) return this.ov && !this.noamsthm ? this.bblock(n, c2, flow, this.thms[env]) : this.theorem(n, c2, flow);
@@ -1846,6 +1854,7 @@ class Renderer {
   //  still run, as before: a hidden item stops the runners, so hiding it would block the body's items, issue #3594)
   noDate() { return /^(acmart|IEEEtran)$/.test(this.cls || ""); }
   titleHtml() {
+    const fh = this.fmTitle?.(); if (fh != null) return fh;
     const m = this.meta, bm = this.cls === "beamer", ams = this.ams();
     if (!m.title && !m.author && !m.subtitle) return "";
     // (the AMS classes' date is a note of the first page's, "Date: ...", as amsart prints it: titleNotes)
@@ -2448,6 +2457,7 @@ export function render(events, intern, opts) {
   return { chunks, chunkPos: R.chunkPos, sageItems: R.sageItems, sageStates: R.sageStates, imageRefs: [...R.imageRefs], inputMisses: R.inputMisses, frames: R.frameList, problems: R.pre.concat(R.problems), cites, beamer: R.cls === "beamer",
     needBeamer: !beamer && (R.cls === "beamer" || !!R.needBeamer),
     needFigures: !figures && !!R.needFigures,
+    needFrontmatter: !frontmatter && !!R.needFrontmatter,
     needAlgorithms: !!R.needAlgorithms,
     page: R.cls === "beamer" ? null : pageOf(R.cls, R.clsOpt, R.geom ?? null, geometry),
     needGeometry: !geometry && !!R.geom && R.cls !== "beamer",

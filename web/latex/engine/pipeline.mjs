@@ -81,6 +81,11 @@ export function declaresFigures(text) {
   }
   return false;
 }
+/** The same for journal classes' front matter (engine/frontmatter.mjs): a result that needs it (needFrontmatter). */
+export const withFrontmatter = async (r, load, again) => (r.needFrontmatter ? withChunk(r, "The journal class's title block", "frontmatter", load, again) : r);
+// (a document whose \documentclass is one of those classes: the chunk fetched before its first render, as beamer's is)
+//  (comments dropped first: a commented-out \documentclass declares nothing)
+export const declaresFrontmatter = (text) => /\\documentclass\s*(?:\[[^\]]*\])?\s*\{\s*(?:revtex4-[12]|aastex\d*|elsarticle)\s*\}/.test(text.slice(0, 20000).replace(/(^|[^\\])((?:\\\\)*)%.*$/gm, "$1$2"));
 /** The same for PythonTeX's results pass (engine/pythontex.mjs): a result that needs it (needPy). */
 export const withPythontex = async (r, load, again) => (r.needPy ? withChunk(r, "PythonTeX's results", "pythontex", load, again) : r);
 // (a chunk that failed to load: its notice at the front and its problem, once, on this result and on every result the
@@ -103,17 +108,19 @@ async function withChunk(r, what, kind, load, again) {
   if (r2 && typeof r2 === "object" && failed.length) { r2.failed = failed; for (const f of failed) noteFailed(r2, f); }
   return r2;
 }
-/** Every chunk a result needs, in the one order that loses nothing: beamer's (the class decides the rest),
- *  algorithms (definitions can change the items), PythonTeX's results pass (a result can make a picture), then the
+/** Every chunk a result needs, in the one order that loses nothing: beamer's (the class decides the rest), a journal
+ *  class's front matter (the class decides it; it makes no result or picture), algorithms (definitions can change the items), PythonTeX's results pass (a result can make a picture), then the
  *  figures' (TikZ's drawing; nothing it draws makes a result or a class). Each loads once and renders the same text again (again()); a failed one's notice stays on what follows. */
 export async function withChunks(r, {
   beamer,
+  frontmatter,
   pythontex,
   algorithms: loadAlgorithms,
   figures,
   geometry,
 }, again) {
   r = await withBeamer(r, beamer, again);
+  if (r && r.needFrontmatter && frontmatter) r = await withFrontmatter(r, frontmatter, again);
   if (r && r.needAlgorithms && loadAlgorithms) r = await withChunk(r, "Algorithms", "algorithms", loadAlgorithms, again);
   if (r && r.needPy) r = await withPythontex(r, pythontex, again);
   if (r && r.needFigures) r = await withFigures(r, figures, again);
@@ -233,6 +240,7 @@ export class Engine {
       frames: out.frames || [], problems: out.problems || [], cites: out.cites, beamer: !!out.beamer,
       needBeamer: !!out.needBeamer,
       needFigures: !!out.needFigures,
+      needFrontmatter: !!out.needFrontmatter,
       needAlgorithms: !!out.needAlgorithms,
       page: out.page ?? null,
       needGeometry: !!out.needGeometry,

@@ -17,6 +17,7 @@ export const LATEX_LAZY = {
   BEAMER: "dist/sagebrush-latex-beamer.js",
   ALGORITHMS: "dist/sagebrush-latex-algorithms.js",
   FIGURES: "dist/sagebrush-latex-figures.js",
+  FRONTMATTER: "dist/sagebrush-latex-frontmatter.js",
   GEOMETRY: "dist/sagebrush-latex-geometry.js",
   PYTHONTEX: "dist/sagebrush-latex-pythontex.js",
   BIB: "dist/sagebrush-latex-bib.js",
@@ -219,6 +220,10 @@ export const LATEX_LAZY_CAPS = {
   //  58,320 / 22,061: Dec 19, regular polygon nodes (shapes.geometric), after \clip and \definecolor (58,256 / 21,997
   //  measured + 64)
   FIGURES: { label: "the LaTeX figures chunk", raw: 58320, gzip: 22061 },
+  // (journal classes' front matter: engine/frontmatter.mjs, the worker's, fetched when a document's class is revtex,
+  //  aastex or elsarticle; lazy: an article never pays for it. 8,972 / 3,498: Dec 18 2026, the review's third round:
+  //  8,908 / 3,434 measured with bun 1.4.4 + 64 (the review's measurements have equalled these))
+  FRONTMATTER: { label: "the LaTeX front matter chunk", raw: 8972, gzip: 3498 },
   // (geometry's options read into the document's page: engine/geometry.mjs, the worker's, fetched when a document loads
   //  geometry (#19956, moved out of the main group). 4,562 / 2,019: Dec 20 2026,
   //  4,498 raw (bun 1.4.5 build) / 1,955 gzip (Node v26 zlib, level 9) measured + 64)

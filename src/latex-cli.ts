@@ -20,11 +20,13 @@ import {
   setKatex,
   installBeamer,
   installFigures,
+  installFrontmatter,
   installGeometry,
   installAlgorithms,
 } from "../web/latex/engine/render.mjs";
 import * as beamerCode from "../web/latex/engine/beamer.mjs";
 import * as figuresCode from "../web/latex/engine/figures.mjs";
+import * as frontmatterCode from "../web/latex/engine/frontmatter.mjs";
 import * as geometryCode from "../web/latex/engine/geometry.mjs";
 import * as algorithmCode from "../web/latex/engine/algorithms.mjs";
 import * as pythontexCode from "../web/latex/engine/pythontex.mjs";
@@ -42,9 +44,11 @@ import { splitChunk, tooLargeProblem } from "../web/latex/split";
 
 setKatex(katex.renderToString, (katex as any).__renderToHTMLTree);
 // (beamer's code: in the browser a chunk the worker fetches when a document needs it; here, always)
-// (and TikZ's drawing, engine/figures.mjs: the same, a chunk in the browser, here always)
+// (and TikZ's drawing, engine/figures.mjs, and journal classes' front matter, engine/frontmatter.mjs: the same, chunks
+//  in the browser, here always)
 installBeamer(beamerCode);
 installFigures(figuresCode);
+installFrontmatter(frontmatterCode);
 installGeometry(geometryCode);
 installAlgorithms(algorithmCode);
 installPythontex(pythontexCode);
