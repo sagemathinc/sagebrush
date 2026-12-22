@@ -1828,9 +1828,8 @@ class _BoundarySpace:
         # Sage 10.10 reports only the cusps met so far, so a fresh space
         # has rank 0 there. Here the rank is always that of the full space:
         # the image of the boundary map has dimension dim M - dim S, and in
-        # weight two the plus part also has the degree relation.
-        if not self._M.dimension():
-            return 0
+        # weight two the plus part also has the degree relation. (At level
+        # one in weight two the symbols are zero, but the cusp is not: rank 1.)
         cusp = (1 if self.sign() else 2) * self.group().dimension_cusp_forms(self.weight())
         return self._M.dimension() - cusp + int(self.weight() == 2 and self.sign() != -1)
 
@@ -2120,7 +2119,13 @@ def _proof_bound(A):
     prime to N from a newform (or Eisenstein eigenform) of level M | N
     gives a form of level dividing N' = N * prod(p : p || N): level M p^2
     if p does not divide M, M p if p || M, and M itself if p^2 | M, where
-    a_p = 0. Two such forms with equal a_p for p <= the Sturm bound of N',
+    a_p = 0. A depleted Eisenstein series also has constant term 0: its
+    constant term is a_0 (1 - a_p + p^(k-1)), and a_0 = 0 unless the
+    character is trivial, where a_p = 1 + p^(k-1). So the difference of two
+    depleted forms has a_0 = 0 and Sturm's bound for modular forms applies.
+    (With N = 1 nothing is depleted; then there is one Eisenstein system,
+    and |a_p| <= 2 p^((k-1)/2) separates it from cusp forms.) Two such forms
+    with equal a_p for p <= the Sturm bound of N',
     p prime to N, have equal coefficients up to that bound, so are equal
     (Sturm), and the eigensystems agree at every p prime to N: by strong
     multiplicity one they are equal."""
@@ -2264,6 +2269,56 @@ def _certified_cuspidal(A):
     return out
 
 
+def _certified_part(M):
+    """Pairs (D, D at its minimal level) for the cuspidal blocks of a
+    subspace M, each the part of M in one Galois orbit O of newforms,
+    without decomposing the ambient space A; or None to fall back to A.
+
+    As in _certified_cuspidal, a block D whose algebra is a field K of
+    degree r, with descent D' of dimension c r, gives one orbit O in D'.
+    For primes q prime to N let g_q be the minimal polynomial of T_q on D
+    (irreducible, or the block is not isotypic and we fall back). The
+    intersection W of the kernels of g_q(T_q) on A contains D and the
+    whole O-isotypic part of A, of dimension c r sigma_0(N/L). Once dim W
+    is that, W is the O-isotypic part, so D contains no other orbit. Past
+    the bound of _proof_bound, W is the O-isotypic part."""
+    from sage_all import next_prime
+    A = M.ambient()
+    sp = A._exact()
+    N, c = A.level(), (1 if A.sign() else 2)
+    bound = _proof_bound(A)
+    out = []
+    for D in M.cuspidal_subspace().decomposition():
+        r = _prim_degree(D)
+        if r is None:
+            return None
+        low = _minimal_level(D)
+        if low.dimension() != c * r:
+            return None
+        target = len(_divisors(N // low.level())) * low.dimension()
+        W, q = None, 1
+        while W is None or len(W) > target:
+            q = next_prime(q)
+            while N % q == 0:
+                q = next_prime(q)
+            if q > bound:
+                return None
+            T = sp.hecke_matrix(q)
+            with sp.work("Isotypic part of a block", pin=(q,),
+                         live=[sum(_row_bytes(x) for rows in (D._B, W or ()) for x in rows)]):
+                factors = list(_qq_matrix(_restrict(D._B, T)).charpoly().factor())
+                if len(factors) != 1:
+                    return None
+                g = [_Fr(str(x)) for x in factors[0][0].list()]
+                H = T if W is None else _restrict(W, T)
+                K = _kernel(_poly_at(g, H), len(H))
+                W = K if W is None else _mat_mul(K, W)
+        if len(W) < target:
+            raise ArithmeticError("internal error: an isotypic part below its multiplicity")
+        out.append((D, low))
+    return out
+
+
 def _simple_factors(M):
     A = M.ambient()
     A.boundary_space()._discover()
@@ -2283,8 +2338,9 @@ def _simple_factors(M):
         factors.append(E)
     descend = bool(factors)
     whole = M is A or (M._kind == "cuspidal" and M.dimension() == A.cuspidal_submodule().dimension())
-    for X, D in _certified_cuspidal(A):
-        if not whole:
+    pairs = None if whole else _certified_part(M)
+    for X, D in pairs if pairs is not None else _certified_cuspidal(A):
+        if not whole and pairs is None:
             # M is Hecke stable, so its cuspidal part is the sum of its
             # intersections with the isotypic blocks.
             part = M._meet(X._B, "cuspidal")
@@ -2388,10 +2444,11 @@ class _ModularSymbolsSubspace:
         self._sign = parent.sign() if sign is None else sign
         # The product of the primes p at which the subspace is known to be
         # p-new (or the level, for the new subspace). A composite p in
-        # new_submodule(p) proves nothing about its prime factors: it sets
-        # _partial instead, a restriction that q-expansions cannot describe.
+        # new_submodule(p) proves nothing about its prime factors and is
+        # not recorded. The subspace lies in the p-new part for the primes
+        # recorded, so q_expansion_basis, which compares dimensions with
+        # that part, refuses exactly the subspaces it cannot describe.
         self._new_at = new_at
-        self._partial = False
         self._orbit = False  # a simple cuspidal factor: one newform orbit
 
     @property
@@ -2570,8 +2627,6 @@ class _ModularSymbolsSubspace:
             return _Basis()
         if self._orbit:
             return _Basis(_series(r, prec) for r in self._orbit_rows(prec)[:prec-1])
-        if self._partial:
-            raise NotImplementedError(_QEXP_SCOPE)
         if self._A._chi is None:
             if self._A._gamma1:
                 rows = self._gamma1_rows(prec)
@@ -2786,14 +2841,12 @@ class _ModularSymbolsSubspace:
 
     __radd__ = __add__
 
-    def _meet(self, other, kind, new_at=1, partial=False):
+    def _meet(self, other, kind, new_at=1):
         import _sage_modsym as ms
         with self._A._exact().work("The intersection of two subspaces of %r" % (self._A,),
                                    live=[sum(ms._row_bytes(r) for r in self._B + list(other))]):
             basis = ms._intersect(self._B, other, self._A.dimension())
-            meet = _ModularSymbolsSubspace(self, basis, kind, new_at=_lcm(self._new_at, new_at))
-            meet._partial = self._partial or partial
-            return meet
+            return _ModularSymbolsSubspace(self, basis, kind, new_at=_lcm(self._new_at, new_at))
 
     def is_cuspidal(self):
         """Whether the subspace is cuspidal.
@@ -2840,7 +2893,7 @@ class _ModularSymbolsSubspace:
         other = self._A.new_submodule(p)
         if other is self._A:
             return self
-        return self._meet(other._B, self._kind, other._new_at, other._partial)
+        return self._meet(other._B, self._kind, other._new_at)
 
     def old_submodule(self, p=None):
         """Intersection with the degeneracy images from lower levels."""
@@ -3381,9 +3434,7 @@ class ModularSymbolsMethods:
             # Only a prime records newness: a composite q proves nothing
             # about its prime factors.
             new_at = self._N if p is None else (qs[0] if is_prime(qs[0]) else 1)
-            new = _ModularSymbolsSubspace(self, ms._left_kernel(cols, ncols), "new", new_at=new_at)
-            new._partial = p is not None and qs[0] > 1 and not is_prime(qs[0])
-            return new
+            return _ModularSymbolsSubspace(self, ms._left_kernel(cols, ncols), "new", new_at=new_at)
 
     def old_submodule(self, p=None):
         """The span of both degeneracy images from each level N/q.

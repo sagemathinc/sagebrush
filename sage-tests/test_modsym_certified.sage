@@ -66,3 +66,14 @@ show("factor q-expansions weight 4", lambda: sorted(str(list(D.q_expansion_basis
 for N, k, s in [(4, 2, 0), (8, 2, 1), (25, 2, 0), (49, 2, 1), (64, 2, 1), (81, 2, -1), (45, 4, 1), (90, 2, 1)]:
     show("factors %d %d %d" % (N, k, s), lambda: sorted((D.level(), D.sign(), D.dimension(), str(D.hecke_polynomial(7)))
                                                         for D in ModularSymbols(N, k, s).simple_factors()))
+
+# q-expansions after a composite p and then new_submodule() (equal to the new part).
+show("q after 4, new", lambda: list(ModularSymbols(44).cuspidal_submodule().new_submodule(4).new_submodule().q_expansion_basis(8)))
+show("q after 6, new", lambda: list(ModularSymbols(66).cuspidal_submodule().new_submodule(6).new_submodule().q_expansion_basis(8)))
+show("q at 9", lambda: list(ModularSymbols(27).cuspidal_submodule().new_submodule(9).q_expansion_basis(8)))
+show("q at 4 only", lambda: list(ModularSymbols(44).cuspidal_submodule().new_submodule(4).q_expansion_basis(8)))
+
+# Deviation: level one, weight two. The symbols are zero but Gamma0(1)
+# has one cusp, so the boundary rank is 1 at signs 0 and 1 (0 at sign -1).
+show("level one boundary", lambda: ([ModularSymbols(1, 2, s, use_cache=False).boundary_space().rank() for s in (0, 1, -1)],
+                                    Gamma0(1).ncusps()))
