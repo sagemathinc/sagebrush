@@ -1486,6 +1486,56 @@ check("selftest-latex-names-are-the-judge's", judgeNames.length === 4 && JSON.st
       check(name, t.endsWith(want) && !r.problems.some((p) => /url|href/.test(p.name)), [t, r.problems.map((p) => p.kind + ":" + p.name)]);
     }
   }
+  // (a package's commands the machine reads itself, \citep, \cref, \eqref, \autoref, \py, ...: undefined until the document
+  //  loads the package or a class or package that loads it, so the document's own definition is the one used, where it was
+  //  dropped without a word; loading replaces an earlier definition, or keeps it, as pdflatex's \meaning shows for each)
+  {
+    const text = (r) => r.chunks.join("").replace(/<[^>]+>/g, "").replace(/\s+/g, " ").trim();
+    const run = (cls, pre, body, files) => {
+      const f = Object.fromEntries(Object.entries(files ?? {}).map(([k, v]) => ["/p/" + k, v]));
+      const inputs = { files: new Map(Object.entries(f)), resolve: (n) => (f["/p/" + n] !== undefined ? { key: "/p/" + n } : { why: "not found" }), jobname: "main" };
+      return new Engine().update("\\documentclass" + cls + "\n" + pre + "\n\\begin{document}\n" + body + "\n\\end{document}\n", { cold: true, ...(files ? { inputs } : {}) });
+    };
+    const A = "{article}", kinds = (r) => r.problems.map((p) => p.kind + ":" + p.name), redefined = (r) => kinds(r).filter((k) => k.startsWith("redefined"));
+    for (const how of ["newcommand", "providecommand", "DeclareRobustCommand"])
+      for (const nm of ["citep", "citet", "cref", "Cref", "autoref", "nameref", "eqref", "hyperlink", "py", "Verb", "lstinline", "needspace", "import"]) {
+        const r = run(A, "\\" + how + "{\\" + nm + "}[1]{(see #1)}", "A \\" + nm + "{k} B.");
+        check("own-" + nm + "-by-" + how, text(r) === "A (see k) B." && !r.problems.length, [text(r), kinds(r)]);
+      }
+    const S = "\\section{S}\\label{k}", D = "\\makeatletter\\ifdefined\\citep Yes\\else No\\fi, \\@ifundefined{cref}{no}{yes}, \\ifx\\eqref\\undefined no\\else yes\\fi.";
+    for (const [name, cls, pre, body, want, files] of [
+      ["owned-undefined-without-the-package", A, "", D, "No, no, no."],
+      ["owned-defined-with-the-package", A, "\\usepackage{natbib,cleveref,mathtools}", D, "Yes, yes, yes."],
+      ["owned-unloaded-still-drawn", A, "", "A \\citep{k} B \\cref{s} C \\Verb|a_b|.", "A [k] B ?? C a_b."],
+      ["owned-let-without-the-package", A, "\\let\\old\\citep\\renewcommand{\\citep}[1]{see \\old{#1}}", "A \\citep{k}.", "A see [k]."],
+      ["owned-renewed-after-the-package", A, "\\usepackage{natbib}\\renewcommand{\\citep}[1]{OWN #1}", "A \\citep{k}.", "A OWN k."],
+      ["owned-provided-after-the-package", A, "\\usepackage{natbib}\\providecommand{\\citep}[1]{OWN #1}", "A \\citep{k}.", "A [k]."],
+      ["natbib-replaces-an-earlier-citep", A, "\\providecommand{\\citep}[1]{OWN #1}\\usepackage{natbib}", "A \\citep{k}.", "A [k]."],
+      ["cleveref-replaces-an-earlier-cref", A, "\\providecommand{\\cref}[1]{OWN #1}\\usepackage{cleveref}", S + "A \\cref{k}.", "1SA section 1."],
+      ["amsmath-replaces-an-earlier-eqref", A, "\\newcommand{\\eqref}[1]{OWN #1}\\usepackage{amsmath}", S + "A \\eqref{k}.", "1SA (1)."],
+      ["hyperref-replaces-an-earlier-nameref", A, "\\providecommand{\\nameref}[1]{OWN #1}\\usepackage{hyperref}", S + "A \\nameref{k}.", "1SA S."],
+      ["hyperref-keeps-an-earlier-autoref", A, "\\providecommand{\\autoref}[1]{OWN #1}\\usepackage{hyperref}", S + "A \\autoref{k}.", "1SA OWN k."],
+      ["loaded-again-keeps-the-renewed", A, "\\usepackage{amsmath}\\renewcommand{\\eqref}[1]{R #1}\\usepackage{mathtools}\\usepackage{amsmath}", "A \\eqref{k}.", "A R k."],
+      ["amsart-has-eqref", "{amsart}", "", "\\ifdefined\\eqref Yes\\else No\\fi.", "Yes."],
+      ["amsart-nomath-has-none", "[nomath]{amsart}", "", "\\ifdefined\\eqref Yes\\else No\\fi.", "No."],
+      ["acmart-without-natbib", "[sigconf,natbib=false]{acmart}", "", "\\ifdefined\\citep Yes\\else No\\fi\\ifdefined\\autoref Yes\\else No\\fi.", "NoYes."],
+      ["revtex-has-citep", "{revtex4-2}", "", "\\ifdefined\\citep Yes\\else No\\fi\\ifdefined\\eqref Yes\\else No\\fi.", "YesNo."],
+      ["own-sty-defines-them", A, "\\usepackage{mine}", "A \\citep{k} \\cref{k}.", "A (see k) Sec k.", { "mine.sty": "\\newcommand{\\citep}[1]{(see #1)}\\providecommand{\\cref}[1]{Sec #1}" }],
+      ["own-sty-loads-the-package", A, "\\usepackage{mine}\\providecommand{\\cref}[1]{DOC}", S + "A \\cref{k}.", "1SA section 1.", { "mine.sty": "\\RequirePackage{cleveref}" }],
+      ["own-sty-provides-then-natbib", A, "\\usepackage{mine,natbib}", "A \\citep{k}.", "A [k].", { "mine.sty": "\\providecommand{\\citep}[1]{OWN}" }],
+    ]) { const r = run(cls, pre, body, files); check(name, text(r) === want && !redefined(r).length, [text(r), kinds(r)]); }
+    for (const [name, cls, pre] of [["natbib", A, "\\usepackage{natbib}"], ["elsarticle", "{elsarticle}", ""]]) {
+      const r = run(cls, pre, "\\newcommand{\\citep}[1]{OWN #1}A \\citep{k}.");
+      check("newcommand-citep-already-defined-with-" + name, text(r).endsWith("A [k].") && redefined(r).length === 1, [text(r), kinds(r)]);
+    }
+    // (an edit, the document expanded again from a checkpoint: as a cold run gives it)
+    const pad = Array.from({ length: 30 }, (_, i) => "\\section{S" + i + "}\\label{s" + i + "} text \\citep{a} \\cref{s1}.\n\n").join("");
+    for (const [name, text2] of [["definition", "{T}\\newcommand{\\cref}[1]{OWN #1}"], ["let", "{T}\\let\\cref\\citep"], ["title", "{T}"]]) {
+      const src = "\\documentclass{article}\n\\begin{document}\n" + pad + "\\end{document}\n", at = src.indexOf("{S15}"), after = src.slice(0, at) + text2 + src.slice(at + 5);
+      const inc = incremental(coldRun(new Map([["m.tex", src]]), "m.tex"), { start: at, end: at + 5, text: text2 }), cold = coldRun(new Map([["m.tex", after]]), "m.tex");
+      check("owned-incremental-" + name, inc.stats.mode !== "full" && JSON.stringify(inc.res.unitDigests) === JSON.stringify(cold.unitDigests), inc.stats.mode);
+    }
+  }
   // (\arabic, \roman, \Roman, \alph, \Alph and \fnsymbol of a counter in the text and in a \the of the document's own: they
   //  were unknown commands (installed where the machine never read them), so \renewcommand\theqn{\arabic{qn}} printed
   //  "\arabicqn"; the expected line is pdflatex's for this source; enumitem's \arabic* stays the item's, above)

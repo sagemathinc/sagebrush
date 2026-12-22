@@ -129,6 +129,36 @@ const URL_NAMES = ["url", "href"];
 const BOTH = ["url", "href"], URL_ONLY = ["url"];
 export const URL_CLASSES = [[/^(beamer|acmart|mnras|aastex\d*)$/, BOTH, ["hyperref", "url"]], [/^revtex4-[12]$/, BOTH, ["url"]], [/^achemso$/, URL_ONLY, ["url"]]];
 export const URL_PACKAGES = [[/^hyperref$/, BOTH, ["url"]], [/^doi$/, BOTH, ["hyperref", "url"]], [/^(xurl|biblatex|uri)$/, URL_ONLY, ["url"]], [/^url$/, URL_ONLY, []]];
+// ---- a package's commands this machine reads itself (\citep, \cref, \eqref, \py, ...). Until the document loads the
+// package (or a class or package that loads it) the name is undefined, as in LaTeX: \newcommand, \providecommand,
+// \ifdefined and \@ifundefined see nothing there, and the document's own definition is the one used. A use nobody
+// defined is still read as the package's (Machine.step), so a draft without its \usepackage shows its citations.
+const OWNED = {
+  amsmath: ["eqref"], natbib: ["citep", "citet"], cleveref: ["cref", "Cref"], nameref: ["nameref"], hyperref: ["autoref", "hyperlink", "hypertarget"],
+  needspace: ["needspace", "Needspace"], listings: ["lstinline"], fancyvrb: ["Verb", "DefineShortVerb", "UndefineShortVerb"], minted: ["mintinline"],
+  shortvrb: ["MakeShortVerb", "DeleteShortVerb"], pythontex: ["py", "pyc", "pys", "pyb", "printpythontex"],
+  import: ["import", "subimport", "inputfrom", "subinputfrom", "includefrom", "subincludefrom"], subfiles: ["subfile"],
+};
+// (loading the package replaces a definition the document made before it, as pdflatex's \meaning shows, but for these,
+//  which the package leaves with an "already defined" error of its own)
+const OWNED_KEPT = new Set(["autoref", "needspace", "Needspace", "lstinline", "py", "pyc", "pys", "pyb", "subfile", ...OWNED.import]);
+// (who else loads each, as pdflatex reports \ifdefined of the names just after loading it (TeX Live 2025), and what an
+//  option adds, or removes, "-". Here, not asked of implied.mjs, which the main group doesn't have)
+const OWNED_BY_CLASS = [
+  [/^ams(art|book|proc)$/, "amsmath", { nomath: "-amsmath" }], [/^beamer$/, "amsmath hyperref", { noamsthm: "-amsmath" }],
+  [/^acmart$/, "amsmath natbib hyperref", { "natbib=false": "-natbib" }], [/^revtex4-[12]$/, "natbib", { amsmath: "amsmath" }],
+  [/^elsarticle$/, "natbib", { nonatbib: "-natbib" }], [/^mnras$/, "hyperref", { usenatbib: "natbib" }], [/^(achemso|emulateapj)$/, "natbib"],
+  [/^(aastex\d+|tufte-(book|handout))$/, "natbib hyperref"], [/^jmlr$/, "amsmath natbib hyperref"], [/^(aomart|cas-[ds]c)$/, "amsmath hyperref"],
+  [/^(apa7|powerdot)$/, "hyperref"], [/^yathesis$/, "amsmath"], [/^(amsdtx|ltxdoc)$/, "shortvrb"], [/^l3doc$/, "amsmath hyperref fancyvrb shortvrb"],
+  [/^memoir$/, "nameref needspace shortvrb"], [/^subfiles$/, "import"],
+];
+const OWNED_BY_PACKAGE = [
+  [/^(mathtools|auto(break|num)|breqn|chemformula|empheq|glossaries(-extra)?|kpfonts|mhchem|nccmath|new[pt]xmath|physics)$/, "amsmath"],
+  [/^hyperref$/, "nameref"], [/^(attachfile|bookmark|doi|footnotebackref|pdfcomment)$/, "hyperref"], [/^har2nat$/, "natbib"],
+  [/^biblatex$/, "", { natbib: "natbib", "natbib=true": "natbib" }], [/^(fvextra|fancyvrb-ex|minted|pythontex)$/, "fancyvrb"],
+  [/^(listingsutf8|pythonhighlight|showexpl)$/, "listings"], [/^mdframed$/, "needspace"], [/^doc$/, "shortvrb"], [/^subfiles$/, "import"],
+  [/^tcolorbox$/, "", { most: "amsmath listings", many: "amsmath", theorems: "amsmath", listings: "listings", minted: "fancyvrb minted" }],
+];
 export function setLocalSty(on) { LOCAL_STY = !!on; STY_READ = []; }
 export function localStyRead() { return STY_READ.slice(); }
 export function setInputResolver(f, jobname = null) { INPUT_RESOLVE = f; INPUT_JOB = typeof jobname === "string" && jobname ? jobname : null; }
@@ -141,7 +171,7 @@ const RENDER_OWNED = new Set([...SECTIONS, "equation", "figure", "table", "footn
 export class Machine extends CoreMachine {
   constructor(opts) {
     super(Object.assign({}, opts, { known: ALL_KNOWN }));
-    this.extKnown = (name) => !!EXT_KNOWN && EXT_KNOWN(name);
+    this.extKnown = (name) => this.lent.has(name) || (!!EXT_KNOWN && EXT_KNOWN(name));
     // (a counter the renderer numbers itself: its value here is stale, so \arabic of it is left for the renderer, said)
     // (and a counter reset within one of them, \newcounter{ex}[enumi]: the renderer's resets never reach it here)
     this.rendererCounts = (name) => (RENDER_OWNED.has(name) && !SECTIONS.has(name)) || this.resetByRenderer(name);
@@ -160,6 +190,28 @@ export class Machine extends CoreMachine {
     const own = kind === "cls" && IMPLIED ? new Set((IMPLIED["cmd:" + name] || "").split(" ")) : null;
     for (const spec of PKG_CMDS) for (const [cs, fn] of Object.entries(spec.commands || {})) if (owns(spec, kind, name) || own?.has(cs))
       if (this.getS("m:" + cs) === undefined) this.setS("m:" + cs, meaning("prim", { name: cs, fn }), true);
+  }
+  // (a class or package loaded: the names of OWNED it brings, each owner once ("own:x"), so a document's \renewcommand
+  //  after it stays when another package loads the same one again)
+  loadOwned(table, name, opts = "") {
+    const [, base, byOpt] = table.find(([re]) => re.test(name)) ?? [null, ""], on = new Set(base.split(" "));
+    if (table === OWNED_BY_PACKAGE) on.add(name);
+    if (byOpt) for (const o of opts.replace(/[\s{}]/g, "").split(",")) if (Object.hasOwn(byOpt, o))
+      for (const p of byOpt[o].split(" ")) p[0] === "-" ? on.delete(p.slice(1)) : on.add(p);
+    for (const p of on) {
+      if (!Object.hasOwn(OWNED, p) || this.getS("own:" + p)) continue;
+      this.setS("own:" + p, 1, true);
+      for (const nm of OWNED[p]) if (!OWNED_KEPT.has(nm) || this.getS("m:" + nm) === undefined) this.setS("m:" + nm, this.lent.get(nm), true);
+      if (table !== OWNED_BY_PACKAGE || p !== name) this.loadOwned(OWNED_BY_PACKAGE, p);
+    }
+  }
+  // (a name of OWNED nobody defined, or a \let to one: read as its package reads it)
+  step(t) {
+    if (isCs(t) && !this.lastNoexpand) {
+      const m = this.mean(t), u = m === undefined ? t : m.type === "ext" ? m.tok : null, p = u !== null && isCs(u) ? this.lent.get(this.intern.name(u)) : undefined;
+      if (p) { p.fn.call(this, u); return; }
+    }
+    super.step(t);
   }
   loaded(kind, name) { return !!this.getS("ld:" + kind + ":" + name); }
   mark(o) { if (++this.nev > MAX_EVENTS) throw new BoundError("E-BOUND-OUTPUT", "events"); this.ev.push(o); this.reserve(32); }
@@ -319,7 +371,8 @@ export class Machine extends CoreMachine {
   //  definition replaces it in TeX; the document's own, outside any package file, is kept)
   //  (a package already loaded, by an earlier line, a package's \RequirePackage or another package's own loads, is
   //  nothing again, as LaTeX's \usepackage of a loaded package)
-  ownPkg(st) { if (this.getS("ld:pkg:" + st.name) || this.getS("ldu:pkg:" + st.name)) return; if (st.url) this.defineUrl(st.url, this.styUrl); this.urlLoads(URL_PACKAGES, st.name); this.loadOwner("pkg", st.name); }
+  //  (the names of OWNED too; not for one whose own file was read here, which loads what it loads itself)
+  ownPkg(st) { if (!st.key) this.loadOwned(OWNED_BY_PACKAGE, st.name, st.opt); if (this.getS("ld:pkg:" + st.name) || this.getS("ldu:pkg:" + st.name)) return; if (st.url) this.defineUrl(st.url, this.styUrl); this.urlLoads(URL_PACKAGES, st.name); this.loadOwner("pkg", st.name); }
   nextPkg() {
     const fr = this.pkgFrames?.at(-1);
     if (!fr) return;
@@ -591,6 +644,7 @@ export class Machine extends CoreMachine {
         if (!off) { this.setS("sb:natbib", "1", true); if (cls === "elsarticle" && lastClassOpt(co, "authoryear") === null) this.mark({ k: "natbib", opt: ["numbers", ...pass].join(",") }); }
       }
       if (cls === "book") for (const nm of ["frontmatter", "mainmatter", "backmatter"]) this.defineMacro(nm, meaning("macro", { pre: [], delims: [], body: [this.csTok("sb@" + nm)], long: false, prot: false }), true);
+      this.loadOwned(OWNED_BY_CLASS, cls, opt ? this.toks2str(opt) : "");
       { const u = urlOwners(URL_CLASSES, cls); if (u) this.defineUrl(u); this.urlLoads(URL_CLASSES, cls); }
       // (a class not TeX Live's: asked of the host by its file name, as \input asks; marked for latex check only when the
       //  host found no such file (absent), never when it couldn't look (outside the folder, too many files, not read yet).
@@ -667,7 +721,7 @@ export class Machine extends CoreMachine {
       // (each package in the line's order: one beside the .tex read first, then its registered commands defined; a later
       //  package's only after an earlier one's file, as LaTeX loads them, \usepackage{edition,hyperref})
       //  (hyperref's \href and url's \url too: defined at their package's turn, so an earlier package's file doesn't see them)
-      const steps = list.map((n) => ({ name: n, key: keyOf[n], url: urlOwners(URL_PACKAGES, n) }));
+      const steps = list.map((n) => ({ name: n, key: keyOf[n], opt: opt ? this.toks2str(opt) : "", url: urlOwners(URL_PACKAGES, n) }));
       if (!reads.length) for (const st of steps) this.ownPkg(st);
       else { (this.pkgFrames ??= []).push({ steps, cat: this.cat(64) }); this.setS("cat:64", CAT.LETTER, false); this.nextPkg(); }
     };
@@ -1065,6 +1119,9 @@ export class Machine extends CoreMachine {
       }
       this.emit(t); this.pushList([mkChar(CAT.BGROUP, 123), ...arg, mkChar(CAT.EGROUP, 125)]);
     });
+    // (OWNED's names, taken out of the names every document has)
+    this.lent = new Map();
+    for (const nm of Object.values(OWNED).flat()) { this.lent.set(nm, this.A.get("m:" + nm)); this.A = this.A.delete("m:" + nm); }
     // (the classes that make "|" (and l3doc also '"') short verbatim at \begin{document})
     P.shortVerbAtBegin = (cls) => { for (const ch of SHORTVERB_CLASSES.get(cls) ?? "") shortVerb(this, ch.codePointAt(0)); };
   }
