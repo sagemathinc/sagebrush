@@ -79,14 +79,29 @@
   "owner": "finite fields and polynomials",
   "reason": "Doctest output for incompatible polynomial and rational parents. No size restriction."
  },
+ "lib/_sage_ff.py :: Polynomial_ff.__floordiv__ :: raise TypeError(\"unsupported operand parent(s) for //: '%r' and '%r'\" % ((P, P) if P is not None else (self._ring, b.parent()))) #0": {
+  "class": "none",
+  "owner": "finite fields + configuration",
+  "reason": "floor division by a power or Laurent series: Sage 10.10 raises this TypeError; refuses nothing for size"
+ },
  "lib/_sage_ff.py :: Polynomial_ff.__truediv__ :: raise TypeError(\"unsupported operand type(s) for /: '%s' and '%s'\" % #0": {
   "class": "none",
   "owner": "finite fields + configuration",
   "reason": "Incompatible operands for polynomial arithmetic, independent of input size."
  },
+ "lib/_sage_ff.py :: Polynomial_ff._common :: raise NotImplementedError(\"this operation on a polynomial and a %s\" % type(b).__name__) #0": {
+  "class": "coverage",
+  "owner": "finite fields + configuration",
+  "reason": "gcd, lcm and xgcd of a polynomial with a power series or a fraction in the same variable: series rings have no gcd here yet; refuses nothing for size"
+ },
  "lib/_sage_ff.py :: Polynomial_ff._finite_order :: raise NotImplementedError(\"this polynomial algorithm requires a finite field\") #0": {
   "class": "coverage",
   "owner": "Sage polynomial rings"
+ },
+ "lib/_sage_ff.py :: Polynomial_ff._inverse_mod_composite :: raise NotImplementedError(\"inverse_mod with a leading coefficient that is no unit, modulo a number past 2^128\") #0": {
+  "class": "coverage",
+  "owner": "finite fields + configuration",
+  "reason": "the inverse over Z/n with a modulus whose leading coefficient is no unit works modulo each prime of n, so n has to be factored; a unit leading coefficient has no such bound"
  },
  "lib/_sage_ff.py :: Polynomial_ff._need_field :: raise NotImplementedError(\"%s over %r, which is not a field\" % (what, B)) #0": {
   "class": "none",

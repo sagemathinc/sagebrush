@@ -383,12 +383,12 @@ Ruling: December 21, 2026 (project ruling), as a general rule: where Sage's nume
 
 ## Inverses modulo a polynomial with rational coefficients
 
-`f.inverse_mod(m)` over GF(q)[x] converts a modulus over QQ into the ring first. For a modulus with a denominator, Sage 10.10 returns 0 even when `f` has a nonzero inverse, or none.
+`f.inverse_mod(m)` over GF(q)[x], q not a prime, converts a modulus over QQ into the ring first. (Over a prime field Sage refuses a modulus with a denominator, and so does Sagebrush.) For a modulus with a denominator, Sage 10.10 returns 0 even when `f` has a nonzero inverse, or none.
 
 | Input | Sage 10.10 | Sagebrush |
 |---|---|---|
 | `f = x^3 + 2*x + 1` over GF(49), `f.inverse_mod(q/3 + 1)` with `q = QQ['x'].gen()` | `0` | `5` |
-| the same over GF(8) | `0` | `ValueError: the polynomials are not coprime` |
+| the same over GF(8) | `0` | `ArithmeticError: element is non-invertible` |
 
 **Proof.** Over GF(49), 1/3 = 5, so the modulus is 5*x + 1, whose root is x = 4. Since f(4) = 64 + 8 + 1 = 3 in GF(7), the inverse is 1/3 = 5, and 5*f - 1 is divisible by the modulus. Zero can't be an inverse modulo a polynomial of positive degree. Over GF(8), 1/3 = 1, so the modulus is x + 1, and f(1) = 1 + 0 + 1 = 0: f is divisible by it and has no inverse. The first case is pinned by a doctest of `inverse_mod`.
 
