@@ -5,30 +5,100 @@ importing Magma's elliptic curve support need not load these algorithms.
 """
 
 from _sage_modular import (
-    _Fr, _FormBasis, _cusp_hecke, _divisors, _eis_components, _eis_pairs,
-    _eis_rows, _gcd, _mf_engine_dims, _part_dim, _phi, _prec_arg, _qbasis, _qfrac,
+    _Fr, _FormBasis, _cusp_hecke, _dims, _divisors, _eis_components, _eis_pairs,
+    _eis_rows, _factor, _gcd, _mf_engine_dims, _part_dim, _phi, _prec_arg, _qbasis, _qfrac,
     _rref_exact, _solve_rows, _sturm_bound, _subs_qd, _unit_gens,
-    EtaGroup, EtaProduct, ModularFormElement, Newform,
+    EtaGroup, EtaProduct, ModularFormElement, Newform, _Subspace,
 )
 
 
-def _p_new_levels(N, k, p):
-    """The (M, dim S_k^new(M)), M | N, of the newforms whose lifts to level
-    N are p-new.
+class _Induced:
+    """chi, of conductor dividing M | N, as a character mod M for the engine:
+    its exponents at the generators of (Z/M)^*, from lifts prime to N."""
+
+    def __init__(self, chi, M):
+        N = chi.modulus()
+        gens = [g for g, _ in _unit_gens(M)]
+        lifts = [next(a for a in range(g, g + M * N, M) if _gcd(a, N) == 1) for g in gens]
+        self._data = [chi._G._lam, gens, [chi._exponent(a) for a in lifts]]
+
+    def _sagebrush_chi(self):
+        return self._data
+
+
+def _p_new_levels(N, k, p, chi=None):
+    """The (M, dim S_k^new(M, chi)), M | N, of the newforms whose lifts to
+    level N are p-new.
 
     S_k(N) is the direct sum of the spans of f(tz), f a newform of level
-    M | N and t | N/M (Atkin and Lehner), and the lifts from level N/p span
-    those with M | N/p.  So the p-new complement comes from the M that
-    contain the entire p-part of N."""
+    M | N and t | N/M (Atkin and Lehner; Li with character), and the lifts
+    from level N/p span those with M | N/p.  So the p-new complement comes
+    from the M that contain the entire p-part of N."""
     levels = [M for M in _divisors(N) if _gcd(N // M, p) == 1]
-    return [(M, d) for M in levels for d in [_mf_engine_dims(M, k)["new"]] if d]
+    if chi is None:
+        dims = [_mf_engine_dims(M, k)["new"] for M in levels]
+    else:
+        c = int(chi.conductor())
+        levels = [M for M in levels if M % c == 0]
+        dims = [_dims(M, k, _Induced(chi, M))["new"] for M in levels]
+    return [(M, d) for M, d in zip(levels, dims) if d]
 
 
-def _p_new_dimension(N, k, p):
+def _p_new_dimension(N, k, p, chi=None):
     from sage_all import is_prime
     if not is_prime(p):
         raise ValueError("p must be prime, not %d" % p)
-    return sum(d * len(_divisors(N // M)) for M, d in _p_new_levels(N, k, p))
+    return sum(d * len(_divisors(N // M)) for M, d in _p_new_levels(N, k, p, chi))
+
+
+def _p_new_subspace(S, p):
+    from sage_all import ZZ
+    A = S._A
+    if S._kind != "Cuspidal subspace":
+        raise NotImplementedError("p-new subspaces of %s" % S)
+    p = int(ZZ(p))
+    if S.dimension() == 0:
+        return _Subspace(A, "Modular Forms subspace", 0, "Cuspidal subspace")
+    if p == 0 or A._N % p:
+        raise ValueError("p must divide the level")
+    return _Subspace(A, "Modular Forms subspace", _p_new_dimension(A._N, A._k, p, A._chi), "Cuspidal subspace", p)
+
+
+def _new_eisenstein_dim(N, k, chi):
+    """The dimension of the new Eisenstein subspace of M_k(N, chi): the
+    series E_k^(a, b) with a, b primitive of conductors L and N/L and
+    ab = chi, and in weight 2 with trivial character also
+    E_2(q) - N E_2(q^N) for N prime.
+
+    The pairs are counted prime by prime.  For p^e || N and chi's component
+    at p of conductor p^f, conductors p^i and p^(e-i) with i < e - i force
+    f = e - i, and then the character of conductor p^i is arbitrary (twice,
+    for the two orders).  With i = e - i = m, one of the two avoids the
+    characters mod p^(m-1) and chi's coset of them, which are the same
+    exactly when f < m."""
+    if k < 1 or (k % 2 if chi is None else chi.is_odd() != bool(k % 2)):
+        return 0
+    if k == 1:
+        raise NotImplementedError("the new Eisenstein subspace of weight one")
+    cond = int(chi.conductor()) if chi is not None else 1
+    count = 1
+    for p, e in _factor(N):
+        f = 0
+        while cond % p ** (f + 1) == 0:
+            f += 1
+        if 2 * f > e:
+            i = e - f
+            local = 2 * (_phi(p ** i) - (_phi(p ** (i - 1)) if i else 0))
+        elif e % 2:
+            local = 0
+        else:
+            m = e // 2
+            local = _phi(p ** m) - (2 if f == m else 1) * _phi(p ** (m - 1))
+        count *= local
+    if k == 2 and chi is None:
+        # (E_2 is not modular; E_2(q) - N E_2(q^N) is, and new for N prime)
+        count = (count if N > 1 else 0) + (_factor(N) == [(N, 1)])
+    return count
 
 
 def _individual_rows(N, k, prec, new):

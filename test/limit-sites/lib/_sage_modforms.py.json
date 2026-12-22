@@ -19,9 +19,19 @@
   "owner": "modular forms",
   "reason": "rational components alone are not the individual conjugate series"
  },
+ "lib/_sage_modforms.py :: _new_eisenstein_dim :: raise NotImplementedError(\"the new Eisenstein subspace of weight one\") #0": {
+  "class": "coverage",
+  "owner": "modular forms (Sage mode)",
+  "reason": "the count of character pairs is for weight at least 2; in weight 1 each pair counts once with its swap"
+ },
  "lib/_sage_modforms.py :: _newforms :: raise NotImplementedError(\"non-rational newforms with character\") #0": {
   "class": "coverage",
   "owner": "modular forms",
   "reason": "eigenvalue field recovery uses the trivial-character new space"
+ },
+ "lib/_sage_modforms.py :: _p_new_subspace :: raise NotImplementedError(\"p-new subspaces of %s\" % S) #0": {
+  "class": "coverage",
+  "owner": "modular forms (Sage mode)",
+  "reason": "p-new subspaces of the full cuspidal subspace only (Sage 10.10 refuses the same)"
  }
 }

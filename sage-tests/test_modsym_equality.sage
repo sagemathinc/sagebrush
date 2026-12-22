@@ -11,11 +11,9 @@ for x, y, k in [(h, d, 4), (a, b, 3), (a, DirichletGroup(5, CyclotomicField(4, '
     X, Y = ModularSymbols(x, k), ModularSymbols(y, k)
     print(compare(X.cuspidal_submodule(), Y.cuspidal_submodule()))
 
-# Level one still refuses the ambient new subspace.
-try:
-    print(ModularForms(1, 12).new_subspace().dimension())
-except NotImplementedError:
-    print("NotImplementedError")
+# Not here: a row where Sagebrush differs from Sage 10.10 on purpose (Sage's answers beside ours in
+# engine/py/test_modular_forms.py, check_deviations): the new
+# subspace at level one, which Sage refuses.
 # The cache and structural comparisons must use the same field key.
 M = ModularSymbols(a, 3)
 for c in (a, b):

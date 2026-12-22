@@ -99,9 +99,6 @@ def check_indices():
     # Sage gives the new dimension for a prime off the level, where p-new has no meaning
     raises(ValueError, lambda: dimension_new_cusp_forms(44, 4, p=3))
     raises(ValueError, lambda: dimension_new_cusp_forms(44, 4, p=4))
-    # At level one Sage 10.10 refuses the subspace even though Delta exists.
-    for space in (CuspForms(1, 12), ModularForms(1, 12)):
-        raises(NotImplementedError, space.new_subspace)
     assert ModularForms(1, 12).eisenstein_subspace().new_subspace().dimension() == 1
     assert Newforms(1, 12, names="a")[0][2] == -24
 
@@ -291,7 +288,7 @@ def check_live_basis():
 def check_deviations():
     """Where Sage 10.10's answer is wrong or missing and the right one is
     known: Sage's (as text), and ours."""
-    from sagebrush.sage import ModularSymbols, Newforms, QQ, RR
+    from sagebrush.sage import DirichletGroup, ModularSymbols, Newforms, QQ, RR
     f, C, M = Newforms(11, names="a")[0], CuspForms(11), ModularSymbols(11, 2, -1)
 
     def ours(call):
@@ -310,10 +307,36 @@ def check_deviations():
         ("[-2]", lambda: C.hecke_matrix(half5), "TypeError"),
         ("[-2]", lambda: M.hecke_matrix(half5), "TypeError"),
         ("[-2]", lambda: M.hecke_matrix(RR(2.5)), "TypeError"),
+        # At level one there is no lower level: every form is new.
+        ("NotImplementedError", lambda: CuspForms(1, 24).new_subspace().dimension(), "2"),
+        ("NotImplementedError", lambda: ModularForms(1, 12).new_subspace() == ModularForms(1, 12), "True"),
+        ("NotImplementedError", lambda: ModularForms(1, 2).new_subspace().dimension(), "0"),
+        # The new part of a p-new space: every new form is p-new.
+        ("NotImplementedError", lambda: CuspForms(66).new_subspace(2).new_subspace() == CuspForms(66).new_subspace(), "True"),
+        # Not a prime: Sage has the whole space for p = 66, no lifts being taken from level 1.
+        ("9", lambda: CuspForms(66).new_subspace(66).dimension(), "ValueError"),
+        ("0", lambda: CuspForms(66).new_subspace(1).dimension(), "ValueError"),
         # A fractional level is a TypeError, as Sage's own Gamma0(23/2).
         ("NotImplementedError", lambda: ModularSymbols(QQ(23) / 2), "TypeError"),
     ]:
         assert ours(call) == want, (sage, want, ours(call))
+    # Dimensions of new Eisenstein subspaces against a count of the pairs
+    # (a, b) of primitive characters of conductors L, N/L with ab = chi.
+    prim = {L: [c for c in DirichletGroup(L) if c.conductor() == L] if L > 1 else [None] for L in range(1, 28)}
+    for N in range(3, 28):
+        units = [u for u in range(1, N) if __import__("math").gcd(u, N) == 1]
+
+        def table(c):
+            # (chi(u) = e^(2 pi i t), as t mod 1)
+            return [Fraction(0) if c is None else Fraction(c._exponent(u), c.parent()._lam) % 1 for u in units]
+        for chi in DirichletGroup(N):
+            if chi.is_trivial():
+                continue
+            k, want = 3 if chi.is_odd() else 4, table(chi)
+            n = sum(all((x + y) % 1 == z for x, y, z in zip(table(a), table(b), want))
+                    for L in range(1, N + 1) if N % L == 0 for a in prim[L] for b in prim[N // L])
+            assert ModularForms(chi, k).eisenstein_subspace().new_subspace().dimension() == n, (N, chi, n)
+            assert ModularForms(chi, k + 1).eisenstein_subspace().new_subspace().dimension() == 0
 
 
 def main():

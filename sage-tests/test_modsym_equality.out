@@ -4,7 +4,6 @@ True [(False, False, True, True, 2), (False, False, True, True, 2), (False, Fals
 (False, False, True, True, 2)
 True [(True, True, False, False, 1), (True, True, False, False, 1), (True, True, False, False, 1)]
 (True, True, False, False, 1)
-NotImplementedError
 False (True, True, False, False, 1) (True, True, False, False, 1)
 False (False, False, True, True, 2) (False, False, True, True, 2)
 False (True, True, False, False, 1) True

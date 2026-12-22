@@ -2271,6 +2271,8 @@ def _qbasis(N, k, which, prec, new_at=1):
     """The reduced echelon basis (rows of coefficients a_0..a_(prec-1)) of a
     part of M_k(Gamma0(N)): which is "cusp", "eis", "cusp_new" or "eis_new".
     For "cusp", require newness at each prime dividing new_at."""
+    if which.startswith("cusp:"):
+        which, new_at = "cusp", int(which[5:])
     if which == "cusp" and new_at == N:
         which, new_at = "cusp_new", 1
     key = (N, k, which, new_at)
@@ -2695,8 +2697,10 @@ class _QSpace:
     def _part_dims(self):
         A = self._amb()
         d = A._dims()
-        dims = {"cusp": d["cusp"], "eis": d["eisenstein"]}
-        return [(p, dims[p] if p in dims else _part_dim(A._N, A._k, p)) for p in self._parts()]
+        dims = {"cusp": lambda: d["cusp"], "eis": lambda: d["eisenstein"],
+                # (of the space's own character)
+                "cusp_new": lambda: d["new"], "eis_new": A._new_eisenstein_dim}
+        return [(p, dims[p]() if p in dims else self.dimension()) for p in self._parts()]
 
     def _cusp_part(self, coords):
         i = 0
@@ -2958,18 +2962,41 @@ class _QSpace:
         """
         return all(n == 0 for p, n in self._part_dims() if p.startswith("cusp"))
 
-    def _key(self):
+    def _content(self):
+        """Which forms the space holds, the same for equal subspaces of one
+        ambient space.  Parts are nested (new in p-new in all), so equal
+        dimensions decide, but between p-new and q-new subspaces."""
         A = self._amb()
-        return (A._N, A._k, repr(A._chi), _ring_key(A.base_ring()), tuple(self._parts()))
+        d = A._dims()
+        out = []
+        for part, n in self._part_dims():
+            if n == 0:
+                continue
+            kind = part.split("_")[0].split(":")[0]
+            if n == d["cusp" if kind == "cusp" else "eisenstein"]:
+                part = kind
+            elif kind == "cusp" and n == d["new"]:
+                part = "cusp_new"
+            elif ":" in part:
+                from _sage_modforms import _p_new_levels
+                part = tuple(M for M, _ in _p_new_levels(A._N, A._k, int(part[5:]), A._chi))
+            out.append(part)
+        return out
 
     def __eq__(self, other):
-        return isinstance(other, _QSpace) and self._key() == other._key()
+        # (spaces made apart are equal when their level, character, weight
+        # and coefficient field are, and subspaces when they hold the same
+        # forms: CuspForms(11) == CuspForms(11).new_subspace())
+        if not isinstance(other, _QSpace) or self._amb()._key() != other._amb()._key():
+            return False
+        return self._parts() == other._parts() or self._content() == other._content()
 
     def __ne__(self, other):
         return not self == other
 
     def __hash__(self):
-        return hash(self._key())
+        # (of the ambient space: a subspace can equal it)
+        return hash(("ModularForms",) + self._amb()._key())
 
     def __call__(self, x):
         """A form of the space (from a form in it, or 0).
@@ -3132,19 +3159,27 @@ class ModularForms(_QSpace):
         """
         return _Subspace(self, "Eisenstein subspace", self._dims()["eisenstein"])
 
-    def new_subspace(self):
+    def new_subspace(self, p=None):
         """The new subspace.
 
         EXAMPLES::
 
+            sage: ModularForms(DirichletGroup(3).0, 3).new_subspace().dimension()
+            2
             sage: ModularForms(22, 2).new_subspace()
             Modular Forms subspace of dimension 0 of Modular Forms space of dimension 5 for Congruence Subgroup Gamma0(22) of weight 2 over Rational Field
             sage: ModularForms(11, 2).new_subspace().dimension(), ModularForms(25, 4).new_subspace().dimension()
             (2, 6)
+
+        At level one there are no lower levels, so every form is new (Sage
+        10.10 refuses it)::
+
+            sage: M = ModularForms(1, 24); M.new_subspace() == M, CuspForms(1, 24).new_subspace().dimension()  # sagebrush only
+            (True, 2)
         """
         self._check_new()
-        if self._N == 1:
-            raise NotImplementedError("level-one new subspace")
+        if p is not None:
+            raise NotImplementedError("p-new subspaces of spaces with Eisenstein series")
         # the new cusp forms and the new Eisenstein series (the cusp forms'
         # dimension alone was used: ModularForms(11, 2) gave 1, the second
         # review's R2-MOD-F2)
@@ -3155,35 +3190,8 @@ class ModularForms(_QSpace):
             raise NotImplementedError("newforms and new subspaces for Gamma1")
 
     def _new_eisenstein_dim(self):
-        """The dimension of the new Eisenstein subspace, for Gamma0(N): the
-        series E_k^(chi, chi^-1) with chi primitive of conductor M, N = M^2,
-        and in weight 2 also E_2(q) - N E_2(q^N) for N prime (as Sage counts
-        them; checked against Sage for N < 61, k = 2, 4, 6, 8).  Refused for
-        a nontrivial character, as in Sage."""
-        if self._chi is not None and not (hasattr(self._chi, "is_trivial") and self._chi.is_trivial()):
-            raise NotImplementedError("the new Eisenstein subspace with a nontrivial character")
-        import math
-        N, k = int(self._N), int(self._k)
-        if k % 2:
-            return 0
-        M = math.isqrt(N)
-        c = 0
-        if M * M == N:
-            c, m, p = 1, M, 2
-            while m > 1:
-                if m % p == 0:
-                    e = 0
-                    while m % p == 0:
-                        m //= p
-                        e += 1
-                    c *= (p - 2) if e == 1 else p ** (e - 2) * (p - 1) ** 2
-                p += 1
-        if k == 2:
-            if N == 1:
-                c = 0  # E_2 is not modular
-            if N > 1 and all(N % q for q in range(2, math.isqrt(N) + 1)):
-                c += 1
-        return c
+        from _sage_modforms import _new_eisenstein_dim
+        return _new_eisenstein_dim(self._N, self._k, self._chi)
 
     def newforms(self, names=None):
         """Normalized cuspidal newforms.
@@ -3221,16 +3229,6 @@ class ModularForms(_QSpace):
         # (the coefficient ring too: equal characters with values in different fields give distinct spaces)
         return (self._N, self._chi, self._k, self._gamma1, _ring_key(self.base_ring()))
 
-    def __eq__(self, other):
-        # (spaces made apart are equal when their level, character and weight are: Sage's)
-        return isinstance(other, ModularForms) and other._key() == self._key()
-
-    def __ne__(self, other):
-        return not self == other
-
-    def __hash__(self):
-        return hash(("ModularForms",) + self._key())
-
     def _ambient_repr(self):
         if self._chi is None:
             return "Modular Forms space of dimension %d for %s of weight %d over Rational Field" % (
@@ -3244,8 +3242,11 @@ class ModularForms(_QSpace):
 
 
 class _Subspace(_QSpace):
-    def __init__(self, ambient, kind, dim, part=None):
+    _new_at = None  # p, for the p-new subspace
+
+    def __init__(self, ambient, kind, dim, part=None, new_at=None):
         self._A = ambient
+        self._new_at = new_at
         self._kind = kind
         self._dim = dim
         # which part a new subspace lies in (printed as Sage prints it)
@@ -3262,6 +3263,8 @@ class _Subspace(_QSpace):
         return self._dim
 
     def _parts(self):
+        if self._new_at is not None:
+            return ["cusp:%d" % self._new_at]
         if self._kind == "Modular Forms subspace":  # (a new subspace)
             return {"Cuspidal subspace": ["cusp_new"], "Eisenstein subspace": ["eis_new"]}.get(self._part, ["cusp_new", "eis_new"])
         return {"Cuspidal subspace": ["cusp"], "Eisenstein subspace": ["eis"]}[self._part]
@@ -3316,24 +3319,38 @@ class _Subspace(_QSpace):
         """
         return self._A
 
-    def new_subspace(self):
-        """The new subspace.
+    def new_subspace(self, p=None):
+        """The new subspace; with a prime p dividing the level N, the p-new
+        cusp forms: those orthogonal to every form from level N/p.
 
         EXAMPLES::
 
             sage: CuspForms(22, 2).new_subspace().dimension()
             0
+            sage: S = CuspForms(66, 2); [S.new_subspace(p).dimension() for p in (2, 3, 11)]
+            [3, 5, 9]
+            sage: S.new_subspace(2).basis()
+            [
+            q + q^4 + q^5 + O(q^6),
+            q^2 - 2*q^5 + O(q^6),
+            q^3 - 3*q^5 + O(q^6)
+            ]
+            sage: S.new_subspace(5)
+            Traceback (most recent call last):
+            ...
+            ValueError: p must divide the level
             sage: ModularForms(37, 2).eisenstein_subspace().new_subspace().dimension()
             1
         """
         self._A._check_new()
+        if p is not None:
+            from _sage_modforms import _p_new_subspace
+            return _p_new_subspace(self, p)
         # within this subspace: an Eisenstein subspace's new part is
         # Eisenstein (it had the cusp forms' dimension, larger than its own:
         # the second review's R2-MOD-F2)
         if self._part == "Eisenstein subspace":
             return _Subspace(self._A, "Modular Forms subspace", self._A._new_eisenstein_dim(), "Eisenstein subspace")
-        if self._A._N == 1:
-            raise NotImplementedError("level-one new subspace")
         if self._part == "Cuspidal subspace":
             return _Subspace(self._A, "Modular Forms subspace", self._A._dims()["new"], "Cuspidal subspace")
         return _Subspace(self._A, "Modular Forms subspace", self._A._dims()["new"] + self._A._new_eisenstein_dim())
@@ -3362,19 +3379,6 @@ class _Subspace(_QSpace):
             # newforms are cusp forms: S_k and E_k meet in 0
             return []
         return self._A.newform_orbits(prec)
-
-    def _key(self):
-        return (self._A, self._kind, self._part)
-
-    def __eq__(self, other):
-        # (the same subspace of equal ambient spaces: CuspForms(11, 2) == CuspForms(11, 2))
-        return isinstance(other, _Subspace) and other._key() == self._key()
-
-    def __ne__(self, other):
-        return not self == other
-
-    def __hash__(self):
-        return hash(("subspace",) + self._key())
 
     def __repr__(self):
         return "%s of dimension %d of %s" % (self._kind, self._dim, self._A._ambient_repr())
