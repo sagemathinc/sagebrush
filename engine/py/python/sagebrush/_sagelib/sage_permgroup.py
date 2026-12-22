@@ -505,6 +505,8 @@ class PermutationGroup:
             gens = []
         if isinstance(gens, PermutationGroup):
             gens = gens.gens()
+        from _sage_permgroup_more import admit_generators
+        gens = admit_generators(gens, domain)
         if domain is None:
             ims = [_images(g) for g in gens]
             n = max(1, max(map(len, ims), default=0))

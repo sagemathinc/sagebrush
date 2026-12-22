@@ -526,3 +526,47 @@ def normal_subgroups(G):
                 found[H] = gens
                 todo.append(H)
     return [_made(G, table, found[H], len(H)) for H in sorted(todo, key=len, reverse=True)]
+
+
+# ------------------------------------------------- a group's own admission
+
+# (reading the memory available costs more than making a small group)
+_FLOOR = 65536
+
+
+def admit_generators(gens, domain):
+    """The generators as a list, after admitting the memory their images need
+    (one tuple of the domain's length for each), before any is made."""
+    admit = None
+
+    def check(need):
+        nonlocal admit
+        if need > _FLOOR:
+            admit = admit or admission("The generators of a permutation group")
+            admit(need)
+
+    if not isinstance(gens, (list, tuple)):
+        out = []
+        for g in gens:
+            out.append(g)
+            if not len(out) % 1024:
+                check(64 * len(out))
+        gens = out
+    largest, scratch = 0, 0
+    for g in gens:
+        if hasattr(g, "_im"):
+            size = top = len(g._im)
+        elif isinstance(g, str):
+            size, top = len(g), 0
+        elif isinstance(g, (list, tuple)):
+            cycles = [c for c in g if isinstance(c, (list, tuple))]
+            size = sum(map(len, cycles)) if cycles else len(g)
+            top = max((x for c in cycles or [g] for x in c if isinstance(x, int)), default=0)
+        else:
+            size = top = 0
+        largest, scratch = max(largest, int(top)), max(scratch, size)
+    degree = largest
+    if domain is not None and hasattr(domain, "__len__"):
+        degree = len(domain)
+    check(48 * degree * (len(gens) + 1) + 128 * scratch)
+    return gens
