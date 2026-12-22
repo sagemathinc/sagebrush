@@ -831,7 +831,7 @@ test("fzero reproduces its published examples: results, output structures and it
   assert.ok(zero.includes("    5          -0.004        -1.004         0.004        -0.996               search"));
 });
 
-test("fzero's other exits: no sign change, overflow, a sign change at a pole (never -5), and its refusals", () => {
+test("fzero's other exits: no sign change, overflow, a sign change at a pole (-5), and its refusals", () => {
   const { execFileSync } = require("node:child_process");
   const out = execFileSync(process.execPath, [require("node:path").join(__dirname, "..", "src", "cli.js"), "--matlab", "-c", [
     "o = optimset('Display', 'off');",
@@ -855,7 +855,7 @@ test("fzero's other exits: no sign change, overflow, a sign change at a pole (ne
     "x = fzero(@(x) x.^2 + 1, 1);",
   ].join("\n")], { encoding: "utf8" });
   assert.deepEqual(out.trim().split("\n").map((s: string) => s.trim()), [
-    "[NaN NaN -4]", "MATLAB:fzero:ValueAtInitGuessComplexOrNotFinite Initial function value must be finite and real.", "[NaN NaN -3]", "[NaN NaN -6]", "[1 1 1]", "[0 0 1 1]",
+    "[NaN NaN -4]", "MATLAB:fzero:ValueAtInitGuessComplexOrNotFinite Initial function value must be finite and real.", "[NaN NaN -3]", "[NaN NaN -6]", "[1 1 -5]", "[0 0 1 1]",
     "fzero: the function values at the interval endpoints must differ in sign.",
     "fzero: the interval x0 must be finite.",
     "fzero: x0 must be a real scalar or a two-element real vector.",

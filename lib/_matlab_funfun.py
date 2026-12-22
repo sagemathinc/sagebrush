@@ -241,10 +241,18 @@ def _same_round(v):
 
 class _ZeroFun:
     """fun for fzero: a real scalar value of a real scalar x, counted; its
-    precision is single once x0 or a value is single"""
+    precision is x0's, and single too when the values at the start are all
+    single and the starting points are single numbers (settle). Later, a
+    single value is only a value: the points stay double, and fval is fun's
+    value at the x returned"""
 
     def __init__(self, f, single, check):
         self.f, self.single, self.check, self.count = f, single, check, 0
+        self.values_single = True
+
+    def settle(self, xs):
+        if self.values_single and all(_single_round(x) == x for x in xs):
+            self.single = True
 
     def __call__(self, x):
         arg = _m._canon(np.array([[x]], dtype=np.float32)) if self.single else x
@@ -252,8 +260,8 @@ class _ZeroFun:
         self.count += 1
         if not _m._isnumlike(r) or type(r) is _m.Char or _m._numel(r) != 1:
             raise _err("fzero: the function must return a numeric scalar.")
-        if _m.class_(r) == "single":
-            self.single = True
+        if _m.class_(r) != "single":
+            self.values_single = False
         a = _m._arr(r).reshape(-1)[0]
         if np.iscomplexobj(a) and a.imag != 0:
             if self.check:
@@ -293,6 +301,7 @@ def _fzero_search(F, x0, show, outs):
     fx0 = F(x0)
     if type(fx0) is complex or not _math.isfinite(fx0):
         raise _err("Initial function value must be finite and real.", "MATLAB:fzero:ValueAtInitGuessComplexOrNotFinite")
+    F.settle([x0])
     R = _single_round if F.single else _same_round
     if show:
         _m._write("Search for an interval around %g containing a sign change:\n" % x0)
@@ -305,7 +314,7 @@ def _fzero_search(F, x0, show, outs):
     fa = fb = fx0
     if fx0 == 0:
         return a, fa, b, fb, 0, None, x0, fx0
-    dx = (x0 if x0 != 0 else 0.1) / 50
+    dx = (x0 if x0 != 0 else 0.1) / 50 or _math.copysign(5e-324, x0)  # (never 0, for a subnormal x0)
     k = 0
     while True:
         k += 1
@@ -346,6 +355,9 @@ def _fmt_val(v):
     return "complex" if type(v) is complex else "%.6g" % v
 
 
+_FMAX = 1.7976931348623157e308
+
+
 def _fzero_brent(F, a, fa, b, fb, tol, show, outs, it0):
     """Brent's zero-finder (R. P. Brent, Algorithms for Minimization without
     Derivatives, Prentice-Hall 1973, chapter 4, procedure zero; the Fortran
@@ -362,7 +374,9 @@ def _fzero_brent(F, a, fa, b, fb, tol, show, outs, it0):
     u = 2.0 ** -24 if F.single else 2.0 ** -53
     tol = R(tol)
     c, fc = a, fa
-    d = e = R(b - a)
+    # (a bracket wider than the largest double, [-1e308 1e308]: its width is that double)
+    width = lambda p, q: max(-_FMAX, min(_FMAX, R(p - q))) if not F.single else R(p - q)
+    d = e = width(b, a)
     proc = "initial"
     it = 0
     while True:
@@ -376,11 +390,12 @@ def _fzero_brent(F, a, fa, b, fb, tol, show, outs, it0):
             if _call_output(outs, b, vals, "iter"):
                 return b, fb, it, True
         tol1 = R(R(2 * u * abs(b)) + R(0.5 * tol))
-        xm = R(0.5 * R(c - b))
+        wide = _math.isinf(c - b)
+        xm = R(0.5 * c - 0.5 * b) if wide else R(0.5 * R(c - b))
         if abs(xm) <= tol1 or fb == 0:
             return b, fb, it, False
         proc = "bisection"
-        if abs(e) >= tol1 and abs(fa) > abs(fb):
+        if not wide and _math.isfinite(fa) and _math.isfinite(fc) and abs(e) >= tol1 and abs(fa) > abs(fb):
             s = R(fb / fa)
             if a == c:
                 p = R(R(2 * xm) * s)
@@ -409,7 +424,7 @@ def _fzero_brent(F, a, fa, b, fb, tol, show, outs, it0):
                        % ("a complex value" if type(fb) is complex else "NaN", b))
         if (fb > 0 and fc > 0) or (fb < 0 and fc < 0):
             c, fc = a, fa
-            d = e = R(b - a)
+            d = e = width(b, a)
 
 
 @_bi("fzero")
@@ -425,10 +440,10 @@ def fzero_(nargout, *args):
 
     Sagebrush's own choices, where the page fixes nothing: a NaN or
     complex value inside the bracket is an error rather than a guess;
-    exitflag -5 is never given, since the page says what it means (a
-    possible singular point) but not how it is detected, so a sign change
-    at a pole ends like any other, x the sign change's place and fval its
-    large value; output functions see
+    exitflag -5 (a possible singular point; the page does not say how it is
+    detected) is given when abs(fval) is larger than at both ends of the
+    interval that held the sign change, as at a pole, whose x and fval are
+    still returned; output functions see
     the search's steps as iterations too; the messages other than 'Zero
     found in the interval [a, b]' are Sagebrush's own; and PlotFcns is
     refused"""
@@ -478,6 +493,7 @@ def fzero_(nargout, *args):
         a, b = xs
         fa = F(a)
         fb = F(b)
+        F.settle([a, b])
         for v, fv in ((a, fa), (b, fb)):
             if type(fv) is complex or not _math.isfinite(fv):
                 raise _err("fzero: the function value at the interval end x = %g must be real and finite." % v)
@@ -503,9 +519,13 @@ def fzero_(nargout, *args):
                 flag, x, fx = -1, best[0], best[1]
         if flag is None:
             x, fx, iters, stopped = _fzero_brent(F, a, fa, b, fb, float(_m._scalar(tolx)), show, outs, intervals)
-            flag = -1 if stopped else 1
+            # (|f| grew while the interval shrank to nothing: no zero but a pole or a jump)
+            flag = -1 if stopped else -5 if abs(fx) > max(abs(fa0), abs(fb0)) else 1
     if flag == 1:
         msg = "Zero found in the interval [%g, %g]" % (a0, b0)
+    elif flag == -5:
+        msg = ("fzero found a change of sign near x = %g, but no zero there: abs(f(x)) is larger than at the ends of the "
+               "interval [%g, %g], so x may be a singular point." % (x, a0, b0))
     elif flag == -1:
         msg = "fzero stopped: an output function asked it to stop."
     elif flag == -6:
@@ -1168,7 +1188,7 @@ def _gk_sum(y, w):
     return np.cumsum(y * (w if y.ndim == 2 else w[:, None]), axis=1)[:, -1] + 0.0
 
 
-def _gk_core(F, breaks, xmap, atol, rtol, maxint, solver, nocount_warning, warn=None):
+def _gk_core(F, breaks, xmap, atol, rtol, maxint, solver, nocount_warning, warn=None, extras=(), sc=1.0):
     """Shampine's vectorized global adaptive quadrature (L. F. Shampine,
     "Vectorized adaptive quadrature in MATLAB", J. Comput. Appl. Math. 211,
     2008, sections 3 to 6) of F over [breaks[0], breaks[-1]] in the
@@ -1187,7 +1207,9 @@ def _gk_core(F, breaks, xmap, atol, rtol, maxint, solver, nocount_warning, warn=
     warning, when bisecting would make more than maxint subintervals
     (section 3), when a subinterval's ends in x are within 100*eps of each
     other relatively (section 6), or when a value is Inf or NaN after the
-    first evaluation (an error on the first, section 6).  Returns (Q, E)"""
+    first evaluation (an error on the first, section 6).  extras: further
+    breaks, which cut the starting subintervals once more.  sc: F and atol are
+    sc times the caller's, whose error bound the messages give.  Returns (Q, E)"""
     warn = warn or _m.warning_
     A, B = breaks[0], breaks[-1]
     subs = list(zip(breaks[:-1], breaks[1:]))
@@ -1197,6 +1219,8 @@ def _gk_core(F, breaks, xmap, atol, rtol, maxint, solver, nocount_warning, warn=
         # samples for one interval)
         k = -(-10 // len(subs))
         subs = [(lo + (hi - lo) * j / k, lo + (hi - lo) * (j + 1) / k) for lo, hi in subs for j in range(k)]
+    for t in extras:
+        subs = [p for lo, hi in subs for p in (((lo, t), (t, hi)) if lo < t < hi else ((lo, hi),))]
     QOK, EOK = 0.0, 0.0
     first = True
     Q = E = None
@@ -1212,7 +1236,7 @@ def _gk_core(F, breaks, xmap, atol, rtol, maxint, solver, nocount_warning, warn=
                 raise _err("%s: the integrand is Inf or NaN at the first points tried; no approximation of the integral "
                            "is possible." % solver)
             warn("%s: the integrand is Inf or NaN at some points; the last approximation is returned. "
-                        "Approximate bound on error is %.1e." % (solver, E))
+                        "Approximate bound on error is %.1e." % (solver, E / sc))
             return Q, E
         first = False
         y = y.reshape((len(subs), 15) + y.shape[1:])
@@ -1242,10 +1266,10 @@ def _gk_core(F, breaks, xmap, atol, rtol, maxint, solver, nocount_warning, warn=
         if 2 * len(subs) > maxint:
             if nocount_warning:
                 warn("%s: Reached the limit on the maximum number of intervals in use. Approximate bound on error "
-                            "is %.1e. The tolerances were not met." % (solver, E))
+                            "is %.1e. The tolerances were not met." % (solver, E / sc))
             else:
                 warn("Reached the limit on the maximum number of intervals in use. Approximate bound on error "
-                            "is %.1e." % E)
+                            "is %.1e." % (E / sc))
             return Q, E
         subs = [p for lo_, hi_ in subs for p in ((lo_, (lo_ + hi_) / 2), ((lo_ + hi_) / 2, hi_))]
         ends = np.array([s[0] for s in subs] + [subs[-1][1]])
@@ -1257,13 +1281,109 @@ def _gk_core(F, breaks, xmap, atol, rtol, maxint, solver, nocount_warning, warn=
         scale = np.maximum(np.abs(xs[:-1]), np.abs(xs[1:]))[fin]
         if np.any(dx <= 100 * _EPS * scale):
             warn("%s: a subinterval became too short for the precision of the arithmetic. Approximate bound on "
-                        "error is %.1e. The tolerances may not be met." % (solver, E))
+                        "error is %.1e. The tolerances may not be met." % (solver, E / sc))
             return Q, E
+
+
+def _short_gaps(pts):
+    """(points, short): the points without those within 100*eps, relatively, of the one before (the width at which
+    section 6 stops), whose intervals have next to no doubles to sample; short is those intervals"""
+    out, short = [pts[0]], []
+    for i, w in enumerate(pts[1:]):
+        if _math.isfinite(w - out[-1]) and abs(w - out[-1]) <= 100 * _EPS * max(abs(w), abs(out[-1])):
+            if w != out[-1]:
+                short.append((out[-1], w))
+            if i == len(pts) - 2 and len(out) > 1:
+                out[-1] = w  # (the limit stays, not the waypoint beside it)
+            elif i == len(pts) - 2:
+                out.append(w)
+                short.pop()
+        else:
+            out.append(w)
+    return out, short
+
+
+def _graded(pts):
+    """further breaks beside a waypoint with a short interval on one side and one over 10 times as long on the other,
+    at 1, 8, 64, ... times the short one's length into the long one, whose own samples may all miss what the
+    waypoints mark: exp(-(x-100).^2) left of Waypoints=[97 100 103] on the whole line.  A single waypoint w on the
+    whole line: at 1, 8, ... from it, up to |w|"""
+    out = []
+    for p, w, q in zip(pts, pts[1:], pts[2:]):
+        left, right = w - p, q - w
+        both = _math.isinf(left) and _math.isinf(right)
+        for size, far, way in ((left, right, 1.0), (right, left, -1.0)):
+            if not (both or far > 10 * size):
+                continue
+            d = 1.0 if both else size
+            last = abs(w) if both else max(abs(w), 8 * d) if _math.isinf(far) else far / 2
+            for _ in range(20):
+                if not d < last:
+                    break
+                out.append(w + way * d)
+                d *= 8
+    return out
+
+
+def _pieces(pts):
+    """finite increasing points as runs whose gaps are all at least 1e-6 of the run's length: one change of variable
+    over a run places its breaks accurately, while a shorter gap is a run of its own"""
+    todo, out = [pts], []
+    while todo:
+        p = todo.pop()
+        k = min(range(len(p) - 1), key=lambda i: p[i + 1] - p[i])
+        if len(p) == 2 or p[k + 1] / 2 - p[k] / 2 >= 1e-6 * (p[-1] / 2 - p[0] / 2):
+            out.append(p)
+        else:
+            todo += [q for q in (p[:k + 1], p[k:k + 2], p[k + 1:]) if len(q) > 1]
+    return sorted(out)
+
+
+def _cubic_start(g):
+    """the s in [0, 1] with s^2 (3 - s)/2 = g, 0 <= g <= 1, to full relative accuracy for small g"""
+    s = _math.sqrt(2 * g / 3)
+    for _ in range(100):
+        ns = s - (s * s * (3 - s) / 2 - g) / (1.5 * s * (2 - s)) if s else s
+        if abs(ns - s) <= 2 * _EPS * s:
+            return ns
+        s = ns
+    return s
+
+
+def _pieces_path(runs, sc):
+    """_gk_path's finite map on each run apart, run k on [2k, 2k + 2]: x is reckoned from the nearer end of its run, so
+    that a run of any length keeps its digits"""
+    lo = np.array([p[0] for p in runs])
+    hi = np.array([p[-1] for p in runs])
+    h = hi / 2 - lo / 2
+
+    def split(t):
+        t = np.asarray(t, dtype=float)
+        k = np.clip(np.floor(t / 2), 0, len(runs) - 1).astype(int)
+        return k, t - 2 * k
+
+    def X(t):
+        k, s = split(t)
+        u = 2 - s
+        return np.where(s < 1, lo[k] + h[k] * (s * s * (3 - s) / 2), hi[k] - h[k] * (u * u * (3 - u) / 2))
+
+    def D(t):
+        k, s = split(t)
+        return h[k] * sc * (1.5 * s * (2 - s))
+
+    def inv(w):
+        k = max(i for i in range(len(runs)) if lo[i] <= w)
+        if w - lo[k] <= h[k]:
+            return 2.0 * k + _cubic_start((w - lo[k]) / h[k])
+        return 2.0 * k + 2 - _cubic_start((hi[k] - w) / h[k])
+    return X, D, inv
 
 
 def _gk_path(a, b, ways):
     """the integration path from a to b through the waypoints, as
-    (breaks in t, x(t), dx/dt(t), sign): the changes of variable of
+    (breaks in t, x(t), sc dx/dt(t), sign, extras, sc), extras further
+    breaks (_graded) and sc 1, or for limits near the largest double a
+    power of 2 that keeps sums in range: the changes of variable of
     Shampine's section 4.2 for a real interval (finite: Davis and
     Rabinowitz's x = h/2 t (3 - t^2) + c on [-1, 1], with the center
     c = a/2 + b/2 and half-width h = b/2 - a/2 taken by halves first, so
@@ -1287,7 +1407,7 @@ def _gk_path(a, b, ways):
         X = lambda t: lin(0.25 * nseg * t * (3 - t * t) + 0.5 * nseg)[0]
         D = lambda t: lin(0.25 * nseg * t * (3 - t * t) + 0.5 * nseg)[1] * (0.75 * nseg * (1 - t * t))
         breaks = [-1.0] + [_cubic_inverse(4 * (j - 0.5 * nseg) / nseg) for j in range(1, nseg)] + [1.0]
-        return breaks, X, D, 1.0
+        return breaks, X, D, 1.0, (), 1.0
     a, b = float(a), float(b)
     sign = 1.0
     if a > b:
@@ -1296,26 +1416,40 @@ def _gk_path(a, b, ways):
     ways = sorted(float(w) for w in ways)
     if any(not (a < w < b) for w in ways):
         raise _err("Waypoints must lie strictly between the limits of integration.")
+    extras = _graded([a] + ways + [b]) if ways else []
+    sc = 1.0
     if _math.isfinite(a) and _math.isfinite(b):
+        sc = 2.0 ** -10 if b / 2 - a / 2 > 1e300 else 1.0
+        runs = _pieces([a] + ways + [b])
+        if len(runs) > 1:
+            X, D, inv = _pieces_path(runs, sc)
+            breaks = [0.0]
+            for k, run in enumerate(runs):
+                breaks += [inv(w) for w in run[1:-1]] + [2.0 * k + 2]
+            return breaks, X, D, sign, [inv(w) for w in extras], sc
         # (the center and half-width by halves first, so that limits near
         # the largest double do not overflow)
         c, h = a / 2 + b / 2, b / 2 - a / 2
         X = lambda t: h * (0.5 * t * (3 - t * t)) + c
-        D = lambda t: h * (1.5 * (1 - t * t))
-        breaks = [-1.0] + [_cubic_inverse(2 * ((w - c) / h)) for w in ways] + [1.0]
+        D = lambda t: h * sc * (1.5 * (1 - t * t))
+        inv = lambda w: _cubic_inverse(2 * ((w - c) / h))
+        breaks = [-1.0] + [inv(w) for w in ways] + [1.0]
     elif _math.isfinite(a):
         X = lambda t: a + (t / (1 - t)) ** 2
         D = lambda t: 2 * t / (1 - t) ** 3
-        breaks = [0.0] + [_math.sqrt(w - a) / (1 + _math.sqrt(w - a)) for w in ways] + [1.0]
+        inv = lambda w: _math.sqrt(w - a) / (1 + _math.sqrt(w - a))
+        breaks = [0.0] + [inv(w) for w in ways] + [1.0]
     elif _math.isfinite(b):
         X = lambda t: b - (t / (1 - t)) ** 2
         D = lambda t: 2 * t / (1 - t) ** 3
-        breaks = [0.0] + sorted(_math.sqrt(b - w) / (1 + _math.sqrt(b - w)) for w in ways) + [1.0]
+        inv = lambda w: _math.sqrt(b - w) / (1 + _math.sqrt(b - w))
+        breaks = [0.0] + sorted(inv(w) for w in ways) + [1.0]
     else:
         X = lambda t: t / (1 - t * t)
         D = lambda t: (1 + t * t) / (1 - t * t) ** 2
-        breaks = [-1.0] + [2 * w / (1 + _math.sqrt(1 + 4 * w * w)) for w in ways] + [1.0]
-    return breaks, X, D, sign
+        inv = lambda w: 2 * w / (1 + _math.sqrt(1 + 4 * w * w))
+        breaks = [-1.0] + [inv(w) for w in ways] + [1.0]
+    return breaks, X, D, sign, [inv(w) for w in extras], sc
 
 
 def _cubic_inverse(alpha):
@@ -1412,7 +1546,13 @@ def _integrate(nargout, solver, fun, a, b, opts):
             shape = _m._arr(r).shape
             q = np.zeros(shape)
         return _finish_integral(nargout, q, e, single, shape)
-    breaks, X, D, sign = _gk_path(A0, B0, ways)
+    short = []
+    if ways and not any(isinstance(v, complex) for v in [A0, B0] + ways):
+        lo, hi = min(A0, B0), max(A0, B0)
+        if all(lo < v < hi for v in ways):
+            pts, short = _short_gaps([lo] + sorted(ways) + [hi])
+            ways = pts[1:-1]
+    breaks, X, D, sign, extras, sc = _gk_path(A0, B0, ways)
     shape = [None]
 
     def F(t):
@@ -1450,10 +1590,21 @@ def _integrate(nargout, solver, fun, a, b, opts):
         d = D(t)
         return y * (d if y.ndim == 1 else d[:, None])
     try:
-        Q, E = _gk_core(F, breaks, lambda t: X(np.asarray(t, dtype=float)), atol, rtol, maxint, solver, solver == "integral")
+        Q, E = _gk_core(F, breaks, lambda t: X(np.asarray(t, dtype=float)), atol * sc, rtol, maxint, solver, solver == "integral",
+                        extras=extras, sc=sc)
     except _EmptyValue:
         return _finish_integral(nargout, np.zeros(shape[0]), 0.0, single, shape[0])
-    Q = Q * sign
+    Q = Q * sign / sc
+    E = E / sc
+    if short:
+        # (an interval too short to sample: left out as a break, and refused when its part of the integral could matter)
+        tol = max(atol, rtol * float(np.max(np.abs(Q))))
+        for p, q in short:
+            at = [np.abs(np.asarray(_m._arr(_m._call(f, [v])))).reshape(-1) for v in (p, q)]
+            big = max([float(v) for y in at for v in y if _math.isfinite(v)], default=_math.inf)
+            if big * (q - p) > tol:
+                raise _err("%s: the points %.17g and %.17g are too close together for the integral between them to be "
+                           "computed." % (solver, p, q))
     return _finish_integral(nargout, Q, E, single, shape[0] if arrayvalued else None)
 
 
@@ -1467,6 +1618,9 @@ def _finish_integral(nargout, Q, E, single, shape):
         if isinstance(q, complex) and q.imag == 0:
             q = q.real
         out = _m._canon(np.array([[q]], dtype=np.complex64 if isinstance(q, complex) else np.float32)) if single else q
+        if single and _math.isfinite(abs(q)):
+            # (the error bound is of the value returned, rounded to single, and covers the sums' own rounding in double)
+            E = float(E) + abs(complex(_m._arr(out).reshape(-1)[0]) - q) + 8 * _EPS * abs(q)
     return out if nargout <= 1 else [out, float(E)][:nargout]
 
 
@@ -1513,12 +1667,12 @@ def _quad1(g, a, b, atol, rtol, solver, warn):
     by integral's method (_gk_path, _gk_core)"""
     if a == b:
         return 0.0
-    breaks, X, D, sign = _gk_path(a, b, [])
+    breaks, X, D, sign, _, sc = _gk_path(a, b, [])
 
     def F(t):
         return np.asarray(g(X(t)), dtype=float).reshape(-1) * D(t)
-    Q, _ = _gk_core(F, breaks, lambda t: X(np.asarray(t, dtype=float)), atol, rtol, 650.0, solver, True, warn)
-    return float(Q) * sign
+    Q, _ = _gk_core(F, breaks, lambda t: X(np.asarray(t, dtype=float)), atol * sc, rtol, 650.0, solver, True, warn, sc=sc)
+    return float(Q) * sign / sc
 
 
 def _multi(nargout, solver, fun, lims, opts):
@@ -1621,6 +1775,8 @@ def _multi(nargout, solver, fun, lims, opts):
         # own choice; an infinite range keeps the outer AbsTol)
         w = abs(hi - lo)
         return tol / w if _math.isfinite(w) and w > 1 else tol
+    # (each of the 2 or 3 nested integrals gets its share of the tolerances: their errors add up)
+    atol, rtol = atol / (len(lim) // 2), rtol / (len(lim) // 2)
     atol_y = inner_tol(atol, lim[0], lim[1])
     if len(lim) == 4:
         def outer(xs):
