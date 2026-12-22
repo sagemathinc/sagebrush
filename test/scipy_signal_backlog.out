@@ -1,0 +1,209 @@
+>>> 20756 np.convolve(i1[:2], np.array([2, 2], np.int8))
+array([ -56, -112,  -56], dtype=int8)
+>>> 20756 np.convolve(i1, i1)
+array([  16,   32, -104, -120,   49], dtype=int8)
+>>> 20756 np.convolve(u1, u1, 'same')
+array([ 16, 161, 106], dtype=uint8)
+>>> 20756 np.convolve(u1, i1)
+array([20000, 20900,  7200,  7637,  -539], dtype=int16)
+>>> 20756 np.convolve(i4, i4)
+array([          0, -2147483648,          25], dtype=int32)
+>>> 20756 np.convolve(np.array([2**31 - 1] * 2, np.int32), np.array([2**31 - 1] * 2, np.int32))
+array([1, 2, 1], dtype=int32)
+>>> 20756 np.convolve(np.array([2**29 + 1, 2**29 + 3], np.int32), np.array([2**28 + 1, 2**28 + 5], np.int32))
+array([ 805306369,          8, -805306353], dtype=int32)
+>>> 20756 np.correlate(i1, i1, 'full')
+array([68, 84, 81, 84, 68], dtype=int8)
+>>> 20756 np.convolve([True, False, True], [True, True])
+array([ True,  True,  True,  True])
+>>> 20756 s.convolve(i1, i1, method='direct')
+array([  16,   32, -104, -120,   49], dtype=int8)
+>>> 20756 s.zpk2tf(i1, i1, 1)[0]
+array([   1.,   63., -104.,  112.])
+>>> 20757 s.convolve([], [1.], method='direct')
+ValueError: a cannot be empty
+>>> 20757 s.convolve([1.], [], method='direct')
+ValueError: v cannot be empty
+>>> 20757 s.convolve([1.], [], 'valid', 'direct')
+ValueError: v cannot be empty
+>>> 20757 s.convolve([], [1.], 'same', 'direct')
+array([], dtype=float64)
+>>> 20757 s.correlate([], [1.], method='direct')
+ValueError: first array argument cannot be empty
+>>> 20757 s.correlate([1.], [], method='direct')
+ValueError: second array argument cannot be empty
+>>> 20757 s.lfilter([1.], [1.], [])
+ValueError: v cannot be empty
+>>> 20757 s.lfilter([1., 2.], [2.], [], zi=[1.])
+ValueError: v cannot be empty
+>>> 20757 s.lfilter([1., 2.], [1.], np.ones((3, 0)))
+ValueError: v cannot be empty
+>>> 20757 s.lfilter([1., 2.], [1.], np.ones((0, 3)))
+ValueError: Cannot apply_along_axis when any iteration dimensions are 0
+>>> 20757 s.lfilter([1.], [1., .5], [])
+array([], dtype=float64)
+>>> 20757 s.lfilter([1.], [1.], [1., 2.], axis=3)
+AxisError: axis 3 is out of bounds for array of dimension 1
+>>> 20759 type(s.lombscargle([1., 2., 4.], [1., 3., 2.], [1.], normalize='amplitude')).__name__
+'complex128'
+>>> 20759 s.lombscargle([1., 2., 4.], [1., 3., 2.], [1.])
+array(5.48726292)
+>>> 20759 s.chirp(1., .1, 2., 5.)
+np.float64(-0.4539904997395473)
+>>> 20759 s.chirp(np.array(1.), .1, 2., 5., complex=True)
+np.complex128(-0.4539904997395473+0.8910065241883676j)
+>>> 20759 s.gausspulse(np.array(.001), retquad=True, retenv=True)
+(np.float64(0.40943290494207846), np.float64(-1.0028213930058379e-16), np.float64(0.40943290494207846))
+>>> 20759 s.convolve(3, 4), s.correlate(2, 1j), s.fftconvolve(True, 2.), s.oaconvolve(np.float32(3), np.int8(4))
+(np.int64(12), np.complex128(-2j), np.float64(2.0), np.float32(12.0))
+>>> 21051 s.cont2discrete((c1, I, I, Z), .1, method='foh')
+(array([[0.900317+0.09033301j]]), array([[0.09004666+0.00888324j]]), array([[1.]]), array([[0.04833495+0.001585j]]), 0.1)
+>>> 21051 s.cont2discrete((c1, I, I, Z), .1, method='zoh')[:2]
+(array([[0.900317+0.09033301j]]), array([[0.09500801+0.00467499j]]))
+>>> 21051 s.cont2discrete(c2, .1, method='foh')
+(array([[0.900317  +0.09033301j, 0.04702147+0.00714669j],
+       [0.        +0.j        , 0.98006658+0.19866933j]]), array([[0.09468448+0.00970419j],
+       [0.0976804 +0.0198008j ]]), array([[1., 1.]]), array([[0.09897857+0.00497244j]]), 0.1)
+>>> 21051 s.cont2discrete(c2, 1.5, method='impulse')
+(array([[ 0.0157836 +0.22257122j, -0.27180683+0.23108122j],
+       [ 0.        +0.j        , -0.9899925 +0.14112001j]]), array([[-0.38403484+0.68047866j],
+       [-1.48498874+0.21168001j]]), array([[1., 1.]]), array([[3.]]), 1.5)
+>>> 21051 linalg.expm(np.array([[20j, 3., 1.], [1., -5j, 2.], [0., 1., 7.]])) / 1e3
+array([[5.35026496e-04+1.40927217e-03j, 1.12697827e-02+3.52776799e-03j,
+        6.35554427e-02+7.90468188e-02j],
+       [1.69522834e-03-5.96143817e-05j, 1.14128623e-02-3.35582141e-02j,
+        2.44416367e-01-1.91883969e-01j],
+       [6.18409769e-03+3.70661113e-03j, 1.19116135e-01-9.77952903e-02j,
+        1.31564996e+00-1.33664405e-01j]])
+>>> 21052 s.convolve2d([[1.]], [[1., 2.]], fillvalue=np.complex64(1j))
+array([[1., 2.]])
+ComplexWarning: Casting complex values to real discards the imaginary part
+>>> 21052 s.convolve2d(np.ones((1, 1), 'i1'), np.ones((1, 2), 'i1'), fillvalue=np.complex128(2 + 1j))
+array([[3, 3]], dtype=int8)
+ComplexWarning: Casting complex values to real discards the imaginary part
+>>> 21052 s.correlate2d([[1.]], [[1., 2.]], fillvalue=np.complex64(2))
+array([[4., 5.]])
+ComplexWarning: Casting complex values to real discards the imaginary part
+>>> 21052 s.convolve2d([[1.]], [[1., 2.]], fillvalue=2 + 0j)
+ValueError: could not cast `fillvalue` directly to the output type (it was first converted to complex).
+ComplexWarning: Casting complex values to real discards the imaginary part
+>>> 21052 s.convolve2d([[1.]], [[1., 2.]], fillvalue=np.array(1j))
+ValueError: could not cast `fillvalue` directly to the output type (it was first converted to complex).
+ComplexWarning: Casting complex values to real discards the imaginary part
+>>> 21052 s.convolve2d([[1j]], [[1., 2.]], fillvalue=np.complex64(1j))
+array([[0.+3.j, 0.+3.j]])
+>>> 21052 s.convolve2d([[1.]], [[1., 2.]], fillvalue=[1, 2])
+ValueError: `fillvalue` must be scalar or an array with one element.
+>>> 21052 s.convolve2d([[1.]], [[1., 2.]], fillvalue=np.array([]))
+ValueError: `fillvalue` cannot be an empty array.
+>>> 21052 s.convolve2d([[1]], [[1, 2]], fillvalue=3.7)
+array([[7, 5]])
+>>> 21052 s.convolve2d(np.ones((1, 1), 'u1'), np.ones((1, 2), 'u1'), fillvalue=-.5)
+array([[1, 1]], dtype=uint8)
+>>> 21052 s.convolve2d(np.ones((1, 1), 'u1'), np.ones((1, 2), 'u1'), fillvalue=255.9)
+array([[0, 0]], dtype=uint8)
+>>> 21052 s.convolve2d(np.ones((1, 1), 'u1'), np.ones((1, 2), 'u1'), fillvalue=-1.)
+ValueError: could not cast `fillvalue` directly to the output type (it was first converted to complex).
+ComplexWarning: Casting complex values to real discards the imaginary part
+>>> 21052 s.convolve2d(np.ones((1, 1), 'u1'), np.ones((1, 2), 'u1'), fillvalue=256)
+ValueError: could not cast `fillvalue` directly to the output type (it was first converted to complex).
+ComplexWarning: Casting complex values to real discards the imaginary part
+>>> 21052 s.convolve2d(np.ones((1, 1), 'i1'), np.ones((1, 2), 'i1'), fillvalue=-128.9)
+array([[-127, -127]], dtype=int8)
+>>> 21052 s.convolve2d(np.ones((1, 1), 'i1'), np.ones((1, 2), 'i1'), fillvalue=128.)
+ValueError: could not cast `fillvalue` directly to the output type (it was first converted to complex).
+ComplexWarning: Casting complex values to real discards the imaginary part
+>>> 21052 s.convolve2d([[1.]], [[1., 2.]], fillvalue=np.array([3]))
+array([[7., 5.]])
+>>> 21052 s.convolve2d(np.ones((1, 1), 'f4'), np.ones((1, 2), 'f4'), fillvalue=np.array([3.]))
+ValueError: could not cast `fillvalue` directly to the output type (it was first converted to complex).
+ComplexWarning: Casting complex values to real discards the imaginary part
+>>> 21052 s.convolve2d(np.ones((1, 1), 'c8'), np.ones((1, 2), 'c8'), fillvalue=np.array(3j))
+ValueError: could not cast `fillvalue` directly to the output type (it was first converted to complex).
+>>> 21052 s.convolve2d([[1.]], [[1., 2.]], fillvalue=None)
+array([[nan, nan]])
+>>> 21052 s.upfirdn([1., 2.], [1., 2.], cval=np.complex64(1j))
+array([1., 4., 4.])
+ComplexWarning: Casting complex values to real discards the imaginary part
+>>> 21052 s.upfirdn([1., 2.], [1., 2.], cval=np.complex128(2 + 1j))
+array([5., 4., 6.])
+ComplexWarning: Casting complex values to real discards the imaginary part
+>>> 21052 s.upfirdn([1., 2.], [1j, 2.], cval=np.complex64(2 + 1j))
+array([4.+3.j, 2.+2.j, 6.+1.j])
+>>> 21052 s.upfirdn([1., 2.], [1., 2.], cval=np.array(1j))
+TypeError: float() argument must be a string or a real number, not 'complex'
+>>> 21052 s.upfirdn([1., 2.], [1., 2.], cval=np.array([1.]))
+TypeError: only 0-dimensional arrays can be converted to Python scalars
+>>> 21052 s.upfirdn([1., 2.], [1., 2.], cval=[3.])
+TypeError: must be real number, not list
+>>> 21052 s.upfirdn([1., 2.], [1., 2.], cval=None)
+TypeError: must be real number, not NoneType
+>>> 21052 s.upfirdn([1., 2.], [1., 2.], cval='2')
+TypeError: must be real number, not str
+>>> 21053 poles(3)
+['-0.7456403858+0.7113666250j', '-0.9416000265-0.0000000000j', '-0.7456403858-0.7113666250j']
+>>> 21053 poles(16)[:3]
+['-0.3108782756+1.1585528412j', '-0.5047606444+0.9767137478j', '-0.6379502514+0.8137453537j']
+>>> 21053 poles(17)[:3] + poles(17)[-2:]
+['-0.2998489460+1.1667612729j', '-0.4884629338+0.9932971956j', '-0.6193710717+0.8382497253j', '-0.4884629338-0.9932971956j', '-0.2998489460-1.1667612729j']
+>>> 21053 poles(25)
+['-0.2373280669+1.2114766584j', '-0.3934529878+1.0824339272j', '-0.5073362861+0.9689006305j', '-0.5972898661+0.8626676330j', '-0.6704827128+0.7607348858j', '-0.7306549272+0.6616149647j', '-0.7800496278+0.5644441210j', '-0.8201226044+0.4686668575j', '-0.8518616887+0.3738977876j', '-0.8759497990+0.2798521322j', '-0.8928551460+0.1863068970j', '-0.9028833390+0.0930771312j', '-0.9062073872-0.0000000000j', '-0.9028833390-0.0930771312j', '-0.8928551460-0.1863068970j', '-0.8759497990-0.2798521322j', '-0.8518616887-0.3738977876j', '-0.8201226044-0.4686668575j', '-0.7800496278-0.5644441210j', '-0.7306549272-0.6616149647j', '-0.6704827128-0.7607348858j', '-0.5972898661-0.8626676330j', '-0.5073362861-0.9689006305j', '-0.3934529878-1.0824339272j', '-0.2373280669-1.2114766584j']
+>>> 21053 abs(s.bessel(16, 1., analog=True, output='zpk')[1][0]).round(8)
+np.float64(1.19953741)
+>>> 0 s.tf2zpk([1 + 0j], [1., 2.])
+(array([], dtype=complex128), array([-2.+0.j]), np.complex128(1+0j))
+>>> 0 s.tf2zpk([1.], [2.])
+(array([], dtype=float64), array([], dtype=float64), np.float64(0.5))
+>>> 0 s.tf2zpk([1.], [2. + 0j])
+(array([], dtype=complex128), array([], dtype=complex128), np.complex128(0.5+0j))
+>>> 1 np.convolve(np.arange(1., 8.), [1., -2., 4.], 'same'), np.convolve([1., 2.], np.arange(9.))
+(array([ 0.,  3.,  6.,  9., 12., 15., 10.]), array([ 0.,  1.,  4.,  7., 10., 13., 16., 19., 22., 16.]))
+>>> 1 np.convolve(np.arange(9, dtype='f4'), np.ones(4, 'f4')), np.convolve([1 + 1j, 2.], [1j, 3., 1.])
+(array([ 0.,  1.,  3.,  6., 10., 14., 18., 22., 26., 21., 15.,  8.],
+      dtype=float32), array([-1.+1.j,  3.+5.j,  7.+1.j,  2.+0.j]))
+>>> 1 np.convolve([1., np.nan, 2., 3., 4., 5.], [1., 2.]), np.convolve([1., np.inf, 2.], [0., 1.])
+(array([ 1., nan, nan,  7., 10., 13., 10.]), array([ 0., nan, inf,  2.]))
+>>> 1 s.lfilter([1., .5], [2., -.5, .25], x), s.lfilter([1., .5, 1.], [1.], x), s.lfilter([3.], [2.], x)
+(array([0.        , 0.5       , 1.375     , 2.28125   , 3.1484375 ,
+       4.00195312]), array([ 0. ,  1. ,  2.5,  5. ,  7.5, 10. ]), array([0. , 1.5, 3. , 4.5, 6. , 7.5]))
+>>> 1 s.lfilter([1.], [1., .5, 0., .25], x.reshape(2, 3), axis=0)
+array([[0. , 1. , 2. ],
+       [3. , 3.5, 4. ]])
+>>> 1 s.lfilter([1., .5], [1., -.5, .25], x.reshape(2, 3), zi=np.ones((1, 2)))
+(array([[ 1.  ,  2.5 ,  3.5 ],
+       [ 4.  ,  8.5 , 10.25]]), array([[ 2.125 , -0.875 ],
+       [ 5.5   , -2.5625]]))
+>>> 1 s.lfilter([1., .5], [1., -.5, .25], x.astype('f4'), zi=np.ones(2, 'f4'))
+(array([1.    , 2.5   , 3.5   , 5.125 , 7.1875, 9.3125]), array([ 5.359375, -2.328125]))
+>>> 1 s.lfilter(np.array([1., .3], 'f4'), np.array([1., -.7], 'f4'), x.astype('f4'))
+array([ 0.      ,  1.      ,  3.      ,  5.7     ,  8.889999, 12.422999],
+      dtype=float32)
+>>> 1 s.lfilter([1., .5j], [1., -.5, .25j], x + 1j, zi=[1j, 2.])
+(array([0.    +2.j     , 2.5   +2.j     , 3.25  +2.5j    , 4.625 +2.625j  ,
+       6.4375+3.j     , 8.375 +3.34375j]), array([4.4375   +2.5625j , 0.8359375-2.09375j]))
+>>> 1 s.lfilter(np.array([1., .3j], 'c8'), np.array([1., -.7], 'c8'), x.astype('c8'))
+array([ 0.    +0.j        ,  1.    +0.j        ,  2.7   +0.3j       ,
+        4.89  +0.81000006j,  7.423 +1.467j     , 10.1961+2.2269j    ],
+      dtype=complex64)
+>>> 1 s.sosfilt(sos * 2, x), s.sosfilt(np.array(sos, 'f4'), x.astype('f4')), s.sosfilt(sos, x - 1j)
+(array([0.        , 0.25      , 0.875     , 1.734375  , 2.6875    ,
+       3.67285156]), array([0.       , 0.5      , 1.375    , 2.34375  , 3.3359375, 4.3339844],
+      dtype=float32), array([0.        -0.5j       , 0.5       -0.875j     ,
+       1.375     -0.96875j   , 2.34375   -0.9921875j ,
+       3.3359375 -0.99804688j, 4.33398438-0.99951172j]))
+>>> 1 s.sosfilt(sos * 2, x.reshape(3, 2), axis=0, zi=np.ones((2, 2, 2)))
+(array([[1.5     , 1.75    ],
+       [2.75    , 3.375   ],
+       [2.78125 , 3.640625]]), array([[[1.765625  , 2.2578125 ],
+        [0.        , 0.        ]],
+
+       [[1.4609375 , 1.91796875],
+        [0.        , 0.        ]]]))
+>>> 1 s.medfilt([5, 1, 4, 2, 3, 9, 0], 5), s.medfilt(np.array([3., np.nan, 2., 1.], 'f4'))
+(array([1, 2, 3, 3, 3, 2, 0]), array([0., 2., 1., 1.], dtype=float32))
+>>> 1 s.upfirdn([1., 2., 3.], x.reshape(2, 3), 3, 2, mode='antireflect'), s.upfirdn([1., 2., 3., 4.], x, 1, 2, mode='wrap')
+(array([[ 0.,  0.,  2.,  2.,  6.],
+       [ 3.,  9.,  8.,  5., 15.]]), array([34., 24., 20., 34., 24.]))
+>>> 1 s.upfirdn([1j, 2., 3.], x.astype('f4'), 2, 1)
+array([ 0.+0.j,  0.+0.j,  0.+1.j,  2.+0.j,  3.+2.j,  4.+0.j,  6.+3.j,
+        6.+0.j,  9.+4.j,  8.+0.j, 12.+5.j, 10.+0.j, 15.+0.j])
