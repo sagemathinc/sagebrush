@@ -23,8 +23,13 @@
       try { if (req && req.readyState === "done" && req.transaction) req.transaction.abort(); } catch {}
     };
     addEventListener("pagehide", leave);
+    // (left before the database has opened (a first visit, as it's made), a page frozen in the back/forward cache would
+    //  hold it, and every later page's open would wait on it for good: with an unload listener, there only until it's
+    //  open, the page is let go instead)
+    const stay = () => {};
+    addEventListener("unload", stay);
     let ended = false;
-    const end = (v) => { if (ended) return; ended = true; removeEventListener("pagehide", leave); done(v); };
+    const end = (v) => { if (ended) return; ended = true; removeEventListener("pagehide", leave); removeEventListener("unload", stay); done(v); };
     try {
       req = indexedDB.open("sagebrush-agents-chats", 1);
     } catch { return end(null); }

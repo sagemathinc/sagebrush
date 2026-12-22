@@ -18,6 +18,8 @@ export interface FileCache {
   keepOnly(places: Set<string>): Promise<void>;
 }
 export const FILE_MAX = 8 << 20, TOTAL_MAX = 64 << 20, COUNT_MAX = 300;
+/** how long an open waits for what's kept to be read (once a page): a database that doesn't answer never holds a file */
+export const READ_WAIT_MS = 1_000;
 
 type Row = Kept & { place: string; path: string; at: number };
 /** what the cache is kept in: rows by [place, path] */
@@ -57,7 +59,9 @@ export function fileCache(rows: Rows = idbRows(), now: () => number = Date.now):
   let read = false;
   const ready = (async () => {
     let all: Row[] = [];
-    try { all = await rows.all(); } catch {}
+    let t: ReturnType<typeof setTimeout> | undefined;
+    try { all = await Promise.race([rows.all(), new Promise<Row[]>((ok) => { t = setTimeout(() => ok([]), READ_WAIT_MS); })]); } catch {}
+    clearTimeout(t);
     const newer = [...mem.values()];
     mem.clear(); total = 0;
     for (const r of all.sort((a, b) => a.at - b.at)) if (r?.bytes instanceof Uint8Array && typeof r.version === "string" && !gone.some((f) => f(r))) into(r);
