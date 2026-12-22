@@ -1272,13 +1272,13 @@ export async function runA14({ site, ok, want = () => true }) {
     await sleep(1000);
     ok(await P.ev(`localStorage.getItem(${K}) === window.__b`), "A14-11i: after it nothing of the old page is written over the newer page's chats: not by the save's timer, nor the running turn's end");
     A.hold = false;
-    // (typing in it, never shown again as from the cache, brings it back too: A14-11r)
-    await P.draft("typed too late");
+    // (typing in it brings it back too: A14-11r; the draft, in one step with it, is waiting as the page loads afresh)
+    const typed = await P.ev(`(() => { document.querySelector('#editor .mb-block')?.click(); const t = document.querySelector('#editor textarea'); t.value = "typed too late"; t.dispatchEvent(new Event("input", { bubbles: true })); return !!window.__a14doc; })()`);
     await freshDoc(P);
     await connectedNow(P);
     await sleep(1000);
     const after = await threadsIn(P);
-    ok(!after.includes(gone) && after.includes("made-in-b"), "A14-11i: its return keeps the chat made since, and the one deleted since stays deleted", { after });
+    ok(typed && !after.includes(gone) && after.includes("made-in-b"), "A14-11i: its return keeps the chat made since, and the one deleted since stays deleted", { after });
   });
 
   // A14-11j: a remembered grant that another tab took while the page was cached: "connected in another tab", with Use
@@ -1463,11 +1463,15 @@ export async function runA14({ site, ok, want = () => true }) {
     await sleep(500);
     const after = { doc: await P.ev(`!!window.__a14doc`), said: await olderCopy(P).catch(() => false), text: await paneText(P) };
     ok(after.doc && after.said && after.text === typed, `${id}: a reload by hand is asked about first; called off, the text and the message are still there`, after);
-    const h = A.hellos;
+    // (typed back to what the file had, nothing in it is unsaved: it doesn't go by itself then either)
+    await typeFile(P, path, "first = 1\n");
+    await sleep(1500);
+    const stays = await P.ev(`!!window.__a14doc`), h = A.hellos;
     accept = true;
     void P.send("Page.reload", {}).catch(() => {});
     await freshDoc(P);
-    ok((await A.quiet(2000)) && A.hellos === h && !(await recordFacts(P)) && !(await P.connected()), `${id}: reloaded by hand past 10 min since it left: no hello, the record gone`, { hellos: A.hellos - h });
+    const quiet = await A.quiet(2000), bar = await P.bar();
+    ok(stays && quiet && A.hellos === h && !(await recordFacts(P)) && !(await P.connected()) && bar.act === "Connect", `${id}: it stays until reloaded by hand; past 10 min since it left: no hello, the record gone, Connect offered`, { stays, hellos: A.hellos - h, bar });
   });
 
   // A14-11q: a save slower than the second it is given: not reloaded over, said meanwhile, and once it is written the
@@ -1510,7 +1514,7 @@ export async function runA14({ site, ok, want = () => true }) {
     await cacheIt(P, A);
     await sleep(1500);
     const waits = await P.ev(`!!window.__a14doc`), l0 = P.loads;
-    await P.ev(`(${use}, ${use}, ${SHOW}, true)`);
+    await P.ev(`(${use}, ${use}, true)`);
     await freshDoc(P);
     await connectedNow(P);
     await A.newGrant(n0);
