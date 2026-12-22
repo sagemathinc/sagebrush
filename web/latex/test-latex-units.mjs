@@ -1517,6 +1517,17 @@ check("selftest-latex-names-are-the-judge's", judgeNames.length === 4 && JSON.st
       ["beamer-href-options-in-a-frame", "beamer", "", "\\begin{frame}{T}\nA \\href[page=2]{guide.pdf}{Read} B.\nNext line.\n\\end{frame}", "T A Read B. Next line."],
       ["beamer-href-percent-in-a-fragile-frame", "beamer", "", "\\begin{frame}[fragile]{U}\nC \\href{my%20guide.pdf}{Read} D.\nNext line.\n\\end{frame}", "U C Read D. Next line."],
       ["achemso-url-percent", "achemso", "", "See \\url{a%2Fb} after.", "See a%2Fb after."],
+      ["revtex4-url-percent", "revtex4", "", "See \\url{my%20guide.pdf} for details.", "See my%20guide.pdf for details."],
+      ["revtex4-defines-url-and-href", "revtex4", "", "A \\ifdefined\\url yes\\else no\\fi, \\ifdefined\\href yes\\else no\\fi.", "A yes, yes."],
+      // (url's address between two of one character)
+      ["url-between-bars", "article", "\\usepackage{url}", "A \\url|a%20b| B.", "A a%20b B."],
+      ["url-between-others", "article", "\\usepackage{url}", "A \\url!a_b#c! B, \\url |x$y| C, \\url.p%q. D.", "A a_b#c B, x$y C, p%q D."],
+      ["url-between-bars-in-an-argument", "article", "\\usepackage{url}", "A \\emph{B \\url|xy| C} D.", "A B xy C D."],
+      ["url-between-bars-achemso", "achemso", "", "A \\url|a%2Fb| after.", "A a%2Fb after."],
+      // (not pdflatex's, which stops: a bar never closed takes nothing after its group or its paragraph)
+      ["url-bar-never-closed-in-a-group", "article", "\\usepackage{url}", "A {\\url|ab} c | d.", "A | ab c | d."],
+      ["url-bar-never-closed-in-a-paragraph", "article", "\\usepackage{url}", "A \\url|ab\n\nNext | d.", "A | ab Next | d."],
+      ["url-bar-under-hyperref", "article", "\\usepackage{hyperref}", "A \\url|ab| c.", "A | ab| c."],
       ["doi-package-href-percent", "article", "\\usepackage{doi}", "A \\href{my%20guide.pdf}{Read} B.", "A Read B."],
     ];
     for (const [name, cls, pre, body, want] of rows) {

@@ -51,7 +51,7 @@ export const depthOf = (cls) => (/^(book|report|scrbook|scrreprt)$/.test(cls) ? 
 const TEXLIVE_CLASSES = new Set(("article report book letter slides proc minimal ltxdoc ltxguide ltnews l3doc " +
   "amsart amsbook amsproc amsdtx amsldoc scrartcl scrreprt scrbook scrlttr2 memoir beamer standalone subfiles " +
   "extarticle extreport extbook extletter extproc artikel1 artikel2 artikel3 rapport1 rapport3 boek boek3 brief " +
-  "elsarticle revtex4-1 revtex4-2 IEEEtran IEEEconf acmart llncs mnras achemso nature " +
+  "elsarticle revtex4 revtex4-1 revtex4-2 IEEEtran IEEEconf acmart llncs mnras achemso nature " +
   "aomart tufte-book tufte-handout elegantbook elegantpaper elegantnote yathesis moderncv " +
   "exam examdesign flashcards leaflet octavo novel screenplay combine powerdot prosper seminar ffslides tikzposter " +
   "a0poster sciposter beamerswitch dinbrief isodoc newlfm " +
@@ -127,7 +127,7 @@ const URL_NAMES = ["url", "href"];
 //  % as a comment, so it isn't this one); among packages, hyperref and doi give both, and url, xurl, biblatex and uri
 //  give \url. A later \usepackage of one it loads is nothing, as in LaTeX, with or without implied.mjs's table)
 const BOTH = ["url", "href"], URL_ONLY = ["url"];
-export const URL_CLASSES = [[/^(beamer|acmart|mnras|aastex\d*)$/, BOTH, ["hyperref", "url"]], [/^revtex4-[12]$/, BOTH, ["url"]], [/^achemso$/, URL_ONLY, ["url"]]];
+export const URL_CLASSES = [[/^(beamer|acmart|mnras|aastex\d*)$/, BOTH, ["hyperref", "url"]], [/^revtex4(-[12])?$/, BOTH, ["url"]], [/^achemso$/, URL_ONLY, ["url"]]];
 export const URL_PACKAGES = [[/^hyperref$/, BOTH, ["url"]], [/^doi$/, BOTH, ["hyperref", "url"]], [/^(xurl|biblatex|uri)$/, URL_ONLY, ["url"]], [/^url$/, URL_ONLY, []]];
 export function setLocalSty(on) { LOCAL_STY = !!on; STY_READ = []; }
 export function localStyRead() { return STY_READ.slice(); }
@@ -1028,10 +1028,25 @@ export class Machine extends CoreMachine {
     const urlPrim = (nm) => function (t) {
       if (nm === "href") this.readOptRaw();
       const b = this.skipSpacesRaw();
-      if (b === null || b !== mkChar(CAT.BGROUP, 123)) { if (b !== null) this.back(b); this.emit(t); return; }
+      // (url's \url|address|, between two of one character, as \verb's; hyperref's \url takes no such address)
+      const bar = nm === "url" && b !== null && !isCs(b) && catOf(b) === CAT.OTHER && !this.getS("ld:pkg:hyperref") && !this.getS("ldu:pkg:hyperref");
+      if (!bar && b !== mkChar(CAT.BGROUP, 123)) { if (b !== null) this.back(b); this.emit(t); return; }
       const saved = URL_CPS.map((cp) => this.cat(cp)); for (const cp of URL_CPS) this.setS("cat:" + cp, CAT.OTHER, true);
-      let arg; try { this.back(b); arg = this.readArgRaw(); } finally { URL_CPS.forEach((cp, k) => this.setS("cat:" + cp, saved[k], true)); }
+      let arg, end = b; try { if (bar) [arg, end] = this.urlBetween(b); else { this.back(b); arg = this.readArgRaw(); } } finally { URL_CPS.forEach((cp, k) => this.setS("cat:" + cp, saved[k], true)); }
+      // (never closed in its paragraph or its group: as it was read before, the character and what follows it)
+      if (end !== b) { if (end !== null) this.back(end); this.pushList([b, ...arg]); this.emit(t); return; }
       this.emit(t); this.pushList([mkChar(CAT.BGROUP, 123), ...arg, mkChar(CAT.EGROUP, 125)]);
+    };
+    // (what comes before the next `b`, and the token that ended it: `b`, or the \par, the group's end or null before one)
+    P.urlBetween = function (b) {
+      const out = [];
+      for (let d = 0; ;) {
+        const u = this.nextRaw();
+        if (u === null || (u === b && d === 0) || (isCs(u) && this.intern.name(u) === "par")) return [out, u];
+        if (!isCs(u)) { const c = catOf(u); if (c === CAT.BGROUP) d++; else if (c === CAT.EGROUP && --d < 0) return [out, u]; }
+        out.push(u); this.charge(1);
+        if (out.length > this.limits.tokenList) throw new BoundError("E-BOUND-TOKENS");
+      }
     };
     const URL_FNS = { url: urlPrim("url"), href: urlPrim("href") };
     // (who defines them, as pdflatex reports \ifdefined\href and \ifdefined\url just after loading each: classes that load
