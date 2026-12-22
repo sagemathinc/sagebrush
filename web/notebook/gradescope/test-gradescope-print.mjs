@@ -9,19 +9,16 @@
 // notebook's metadata (and removed); the template PDF has no outputs and exactly the students' page count.
 //   (cd web/dist && python3 ../serve.py 8765) &   node web/notebook/gradescope/test-gradescope-print.mjs
 // (GS_SHOTS=dir: also the dialogs as PNG and the PDFs, for a look)
-import { spawn } from "node:child_process";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { devtoolsPort } from "../../test-port.mjs";
+import { devtoolsPort, launchChrome } from "../../test-port.mjs";
 
 const url = process.env.SB_URL ?? "http://127.0.0.1:8765/";
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let failures = 0;
 const ok = (c, msg) => { console.log((c ? "ok   " : "FAIL ") + msg); if (!c) failures++; };
-const profile = mkdtempSync(join(tmpdir(), "sb-gradescope-"));
 let cdpPort = Number(process.env.CDP_PORT) || 0;
-const chrome = spawn(process.env.CHROME ?? "chromium", ["--headless", "--no-sandbox", "--disable-gpu", `--remote-debugging-port=${cdpPort}`, `--user-data-dir=${profile}`, "--window-size=1200,900", "about:blank"], { stdio: "ignore" });
+const { profile, close } = launchChrome("sb-gradescope-", ["--headless", "--no-sandbox", "--disable-gpu", `--remote-debugging-port=${cdpPort}`, "--window-size=1200,900", "about:blank"]);
 if (!cdpPort) cdpPort = await devtoolsPort(profile);
 let targets;
 for (let i = 0; i < 300; i++) { try { targets = await (await fetch(`http://127.0.0.1:${cdpPort}/json`)).json(); break; } catch { await sleep(100); } }
@@ -32,7 +29,7 @@ ws.onmessage = (ev) => { const m = JSON.parse(ev.data); if (m.id && waiting.has(
 const send = (method, params = {}) => new Promise((r) => { const id = ++n; waiting.set(id, r); ws.send(JSON.stringify({ id, method, params })); });
 const ev = async (expression) => { const r = await send("Runtime.evaluate", { expression, awaitPromise: true, returnByValue: true }); if (r.exceptionDetails) console.log("  (threw)", r.exceptionDetails.exception?.description?.slice(0, 300)); return r.result?.value; };
 const until = async (expr, ms = 30000) => { for (let i = 0; i < ms / 100; i++) { if (await ev(expr)) return true; await sleep(100); } return false; };
-const done = () => { try { ws.close(); } catch {} chrome.kill(); setTimeout(() => rmSync(profile, { recursive: true, force: true }), 500).unref(); };
+const done = async () => { try { ws.close(); } catch {} await close(); };
 
 // ---------------------------------------------------------------- synthetic notebooks
 const md = (id, code) => ({ id, type: "markdown", code });
@@ -159,6 +156,17 @@ try {
   await fromMenu("gradescope");
   ok(await until(`!!document.querySelector("dialog.gs-dlg[open] button.primary")`, 20000), "File ▸ PDF for Gradescope… opens the dialog, ready to save");
   await ev(`document.querySelector("dialog.gs-dlg")?.remove()`);
+
+  await ev("sagebrush.notebook.setReactive(true)");
+  await load({ mode: "python", cells: [md("e1", "# Exercise 1."), { id: "p", code: "print(42)" },
+    md("e2", "# Exercise 2."), { id: "a", code: "a = 42", ms: 0 }] });
+  await open();
+  await until(`!!document.querySelector("dialog.gs-dlg button.primary")`);
+  const preflight = await dialogText();
+  ok(preflight.includes("Exercise 1: a code cell hasn't run, so it has no output.") && !preflight.includes("Exercise 2: a code cell hasn't run"),
+    "a position alone is unrun, a timed assignment ran even without output");
+  await ev(`document.querySelector("dialog.gs-dlg")?.remove()`);
+  await load(notebook(outline([1, 3, 1])));
 
   // fixed length: the cover and each exercise's budget, Letter
   await open();
@@ -1049,7 +1057,7 @@ try {
 } catch (e) {
   ok(false, `threw: ${e?.stack ?? e}`);
 } finally {
-  done();
+  await done();
 }
 console.log(failures ? `${failures} failed` : "all passed");
 process.exit(failures ? 1 : 0);

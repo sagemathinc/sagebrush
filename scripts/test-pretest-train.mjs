@@ -62,7 +62,7 @@ const git = (cwd, ...args) => {
 {
   const bin = mkdtempSync(join(tmpdir(), "pretest-lsremote-"));
   const args = join(bin, "args"), kid = join(bin, "kid");
-  writeFileSync(join(bin, "git"), `#!/bin/sh\nprintf '%s\\n' "$@" > '${args}'\ncase "$FAKE_LS" in\n  slow) sleep 0.3; printf '%s\\trefs/heads/train/12\\n' ${sha("a")} ;;\n  fail) echo 'fatal: repository not found' >&2; exit 128 ;;\n  hang) exec sleep 30 ;;\n  tree) sleep 30 & echo $! > '${kid}'; wait ;;\n  bigout) echo 'warning: a transport warning' >&2; head -c 5000 /dev/zero ;;\n  bigerr) head -c 5000 /dev/zero >&2; sleep 30 ;;\n  quiet) exit 1 ;;\n  killed) kill -9 $$ ;;\nesac\n`, { mode: 0o755 });
+  writeFileSync(join(bin, "git"), `#!/bin/sh\nprintf '%s\\n' "$@" > '${args}'\ncase "$FAKE_LS" in\n  slow) sleep 0.3; printf '%s\\trefs/heads/train/12\\n' ${sha("a")} ;;\n  fail) echo 'fatal: repository not found' >&2; exit 128 ;;\n  hang) exec sleep 30 ;;\n  tree) sleep 30 & echo $! > '${kid}.tmp' && mv '${kid}.tmp' '${kid}'; wait ;;\n  early) sleep 30 & echo $! > '${kid}.tmp' && mv '${kid}.tmp' '${kid}'; kill -TERM $PPID; wait ;;\n  bigout) echo 'warning: a transport warning' >&2; head -c 5000 /dev/zero ;;\n  bigerr) head -c 5000 /dev/zero >&2; sleep 30 ;;\n  quiet) exit 1 ;;\n  killed) kill -9 $$ ;;\nesac\n`, { mode: 0o755 });
   const path = process.env.PATH;
   process.env.PATH = `${bin}:${path}`;
   try {
@@ -87,13 +87,35 @@ const git = (cwd, ...args) => {
     try { await T.lsRemote("https://example.invalid/x.git", { timeoutMs: 200 }); } catch (e) { err = e; }
     ok(err?.message === "ls-remote failed: no answer in 200 ms" && performance.now() - t1 < 5000, "an ls-remote that never answers is killed at its timeout and rejects");
     // (Codex on #11102: the timeout kills git's whole process group, its transport helpers too)
+    // (the helper's pid as the fake git wrote it: read once the file holds a whole number, not merely once it exists,
+    //  since the shell creates it before it writes it; and its end waited for by its state, up to a deadline, never a
+    //  fixed delay: a loaded runner can take longer than a second to reap it.  The ls-remote signal rows failed on a
+    //  spot runner, run 49456098694, with nothing wrong in the teardown)
+    const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+    const kidPid = async (deadline) => {
+      while (performance.now() < deadline) {
+        const n = Number(existsSync(kid) ? readFileSync(kid, "utf8").trim() : "");
+        if (Number.isInteger(n) && n > 0) return n;
+        await sleep(20);
+      }
+      return 0;
+    };
+    const aliveOf = (p) => { try { return !/^\d+ \(.*\) Z/.test(readFileSync(`/proc/${p}/stat`, "utf8")); } catch { return false; } };
+    const ended = async (p, deadline) => {
+      while (aliveOf(p) && performance.now() < deadline) await sleep(20);
+      return !aliveOf(p);
+    };
     process.env.FAKE_LS = "tree";
     err = null;
-    try { await T.lsRemote("https://example.invalid/x.git", { timeoutMs: 300 }); } catch (e) { err = e; }
-    const pid = Number(readFileSync(kid, "utf8"));
-    const alive = () => { try { return !/^\d+ \(.*\) Z/.test(readFileSync(`/proc/${pid}/stat`, "utf8")); } catch { return false; } };
-    for (let k = 0; k < 50 && alive(); k++) await new Promise((r) => setTimeout(r, 20));
-    ok(err?.message === "ls-remote failed: no answer in 300 ms" && pid > 0 && !alive(), "at the timeout, git's descendants are killed with it");
+    rmSync(kid, { force: true });
+    // (3 s, not 300 ms: under CI load the fake git sometimes hadn't spawned its helper and written its pid by 300 ms, so the
+    //  timeout killed git first and the row saw pid 0 -- #9197 run 50102915838.  The row tests the kill, not the delay)
+    try { await T.lsRemote("https://example.invalid/x.git", { timeoutMs: 3000 }); } catch (e) { err = e; }
+    const pid = await kidPid(performance.now() + 5000);
+    const gone = pid > 0 && (await ended(pid, performance.now() + 10_000));
+    // (a helper the timeout failed to end is a failed row, and is ended here so it doesn't outlive the test)
+    if (pid > 0 && !gone) try { process.kill(pid, "SIGKILL"); } catch { /* (gone) */ }
+    ok(err?.message === "ls-remote failed: no answer in 3000 ms" && gone, `at the timeout, git's descendants are killed with it (pid ${pid})`);
     // (an output past the bound is said so, whatever stderr holds)
     process.env.FAKE_LS = "bigout";
     err = null;
@@ -120,20 +142,69 @@ const git = (cwd, ...args) => {
       [null, `setTimeout(() => process.exit(3), 300);`, (c) => c === 3, "process.exit()"],
     ];
     process.env.FAKE_LS = "tree";
-    for (const [sig, extra, ended, what] of ending) {
+    for (const [sig, extra, ended_, what] of ending) {
       rmSync(kid, { force: true });
       const node = spawn(process.execPath, ["--input-type=module", "-e", `import * as T from ${JSON.stringify(train)}; ${extra} T.lsRemote("https://example.invalid/x.git").catch(() => {}); setInterval(() => {}, 1000);`], { stdio: ["ignore", "pipe", "inherit"] });
       let out = "";
       node.stdout.on("data", (b) => { out += b; });
       const exited = new Promise((r) => node.on("exit", (c, s) => r([c, s])));
-      for (let k = 0; k < 250 && !existsSync(kid); k++) await new Promise((r) => setTimeout(r, 20));
-      const pid = Number(existsSync(kid) ? readFileSync(kid, "utf8") : 0);
+      // (the signal only once the helper is there: its pid written whole, so the look is live with its helper spawned)
+      //  The signal goes even when no pid came, so the process's own teardown still ends git and its helper; the row
+      //  fails on the missing pid alone)
+      const pid = await kidPid(performance.now() + 10_000);
       if (sig) node.kill(sig);
-      const [c, s] = await Promise.race([exited, new Promise((r) => setTimeout(() => (node.kill("SIGKILL"), r([null, "timeout"])), 5000))]);
-      const alive = () => { try { return !/^\d+ \(.*\) Z/.test(readFileSync(`/proc/${pid}/stat`, "utf8")); } catch { return false; } };
-      for (let k = 0; k < 50 && alive(); k++) await new Promise((r) => setTimeout(r, 20));
-      if (alive()) try { process.kill(pid, "SIGKILL"); } catch { /* (gone) */ }
-      ok(pid > 0 && ended(c, s, out) && !alive(), `${what}, and a live look's git and its helpers end with it (exit ${c}, ${s})`);
+      let watchdog;
+      const [c, s] = await Promise.race([exited, new Promise((r) => { watchdog = setTimeout(() => (node.kill("SIGKILL"), r([null, "timeout"])), 10_000); })]);
+      clearTimeout(watchdog);
+      // (the helper's end, waited for up to a deadline; one still there after it is a real leak, killed and failed)
+      const gone = pid > 0 && (await ended(pid, performance.now() + 10_000));
+      if (pid > 0 && !gone) try { process.kill(pid, "SIGKILL"); } catch { /* (gone) */ }
+      ok(pid > 0 && ended_(c, s, out) && gone, `${what}, and a live look's git and its helpers end with it (exit ${c}, ${s}, pid ${pid})`);
+    }
+    // (a signal that comes while spawn() is still returning: git signals its parent as soon as it runs, before the
+    //  process can be back from spawn.  Its handlers are installed before git starts, so it still ends git's group, as
+    //  a later one does; installed after spawn, the process would end by the signal's default action and leave git's
+    //  group running)
+    process.env.FAKE_LS = "early";
+    for (let k = 0; k < 3; k++) {
+      rmSync(kid, { force: true });
+      const node = spawn(process.execPath, ["--input-type=module", "-e", `import * as T from ${JSON.stringify(train)}; T.lsRemote("https://example.invalid/x.git").catch(() => {}); setInterval(() => {}, 1000);`], { stdio: ["ignore", "ignore", "inherit"] });
+      const exited = new Promise((r) => node.on("exit", (c, s) => r([c, s])));
+      let watchdog;
+      const [c, s] = await Promise.race([exited, new Promise((r) => { watchdog = setTimeout(() => (node.kill("SIGKILL"), r([null, "timeout"])), 10_000); })]);
+      clearTimeout(watchdog);
+      const pid = await kidPid(performance.now() + 5000);
+      const gone = pid > 0 && (await ended(pid, performance.now() + 10_000));
+      if (pid > 0 && !gone) try { process.kill(pid, "SIGKILL"); } catch { /* (gone) */ }
+      ok(s === "SIGTERM" && pid > 0 && gone, `a SIGTERM while git is just starting still ends git's group (try ${k + 1}: exit ${c}, ${s}, pid ${pid})`);
+    }
+    // (looks started together install the handlers once, and the last to end removes them)
+    process.env.FAKE_LS = "tree";
+    {
+      const base = process.listenerCount("SIGTERM");
+      const looks = [0, 1, 2].map(() => T.lsRemote("https://example.invalid/x.git", { timeoutMs: 300 }).catch(() => {}));
+      const during = process.listenerCount("SIGTERM") - base;
+      await Promise.all(looks);
+      ok(during === 1 && process.listenerCount("SIGTERM") === base, `three looks at once: one SIGTERM handler while live, none after (${during}, then ${process.listenerCount("SIGTERM") - base})`);
+    }
+    // (two looks at once: their handlers installed once, so one signal ends both groups and the process by the signal)
+    process.env.FAKE_LS = "tree";
+    {
+      rmSync(kid, { force: true });
+      const node = spawn(process.execPath, ["--input-type=module", "-e", `import * as T from ${JSON.stringify(train)}; T.lsRemote("https://example.invalid/x.git").catch(() => {}); T.lsRemote("https://example.invalid/y.git").catch(() => {}); setInterval(() => {}, 1000);`], { stdio: ["ignore", "ignore", "inherit"] });
+      const exited = new Promise((r) => node.on("exit", (c, s) => r([c, s])));
+      const pid = await kidPid(performance.now() + 10_000);
+      await sleep(300);
+      const pids = spawnSync("ps", ["-eo", "pid=,ppid=,args="], { encoding: "utf8" }).stdout.split("\n").map((l) => l.trim().split(/\s+/)).filter((f) => f[2] === "sleep" && f[3] === "30").map((f) => Number(f[0]));
+      // (this test's own helpers: sleep 30s whose environment carries FAKE_LS=tree, read while they live)
+      const mine = pids.filter((p) => { try { return readFileSync(`/proc/${p}/environ`, "latin1").includes("FAKE_LS=tree"); } catch { return false; } });
+      node.kill("SIGTERM");
+      let watchdog;
+      const [c, s] = await Promise.race([exited, new Promise((r) => { watchdog = setTimeout(() => (node.kill("SIGKILL"), r([null, "timeout"])), 10_000); })]);
+      clearTimeout(watchdog);
+      const left = [];
+      for (const p of mine) if (!(await ended(p, performance.now() + 10_000))) { left.push(p); try { process.kill(p, "SIGKILL"); } catch { /* (gone) */ } }
+      ok(s === "SIGTERM" && pid > 0 && mine.length >= 2 && left.length === 0, `two live looks: one SIGTERM ends both groups and the process by it (exit ${c}, ${s}, helpers ${mine.length}, left ${left.length})`);
     }
   } finally {
     process.env.PATH = path;

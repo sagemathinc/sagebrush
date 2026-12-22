@@ -132,6 +132,44 @@ test("hash of a float, int or str subclass calling the base __hash__", () => {
   assert.equal(cli("-c", src), "True True True\n");
 });
 
+test("curves refuse local orders before ideal construction", () => {
+  // Sage supports local orders. Sagebrush must refuse them before reduction.
+  const src = `
+A = AffineSpace(2, QQ, 'xy')
+x, y = A.gens()
+def unexpected(*args):
+    raise AssertionError("constructed an ideal")
+for order in ['neglex', 'negdeglex', 'negdegrevlex']:
+    R = PolynomialRing(QQ, 'x,y', order=order)
+    u, v = R.gens()
+    R.ideal = unexpected
+    for f, ambient in [(u-1, None), (v, A), ([u-1], None), ([u-u], None), ([x-x, u-u], None)]:
+        try:
+            Curve(f, ambient)
+        except NotImplementedError as e:
+            print(order, e)
+    assert A.coordinate_ring() is x.parent()
+`;
+  const expected = ["neglex", "negdeglex", "negdegrevlex"].map(order =>
+    `${order} curves require a global term order\n`.repeat(5)).join("");
+  assert.equal(cli("--sage", "-c", src), expected);
+});
+
+test("equal affine schemes have equal hashes across presentations", () => {
+  // Sage 10.10 can hash equal schemes differently. Require the Python
+  // hash contract here, separately from the Sage output comparisons.
+  const src = `
+x, y = AffineSpace(2, QQ, 'xy').gens()
+C, D = Curve(x), Curve(y)
+a, b = PolynomialRing(QQ, 'x,y', order='lex').gens()
+for p, q in [(C, Curve(2*x)), (C, C.intersection(C)),
+             (C.intersection(D), D.intersection(C)),
+             (Curve(x-y^2), Curve(a-b^2))]:
+    print(p == q, hash(p) == hash(q), len({p, q}))
+`;
+  assert.equal(cli("--sage", "-c", src), "True True 1\n".repeat(4));
+});
+
 test("pickling an int/float/str/bytes/tuple subclass instance keeps its value", () => {
   // (RR(pi) came back as 0.000000000000000: no __getnewargs__, so only the class was pickled)
   assert.equal(cli("--sage", "-c", "import pickle\nprint(pickle.loads(pickle.dumps(RR(pi))), pickle.loads(pickle.dumps(RealField(100)(2).sqrt())))"),
@@ -143,14 +181,14 @@ test("pickling an int/float/str/bytes/tuple subclass instance keeps its value", 
 });
 
 // many ranges in one ellipsis list stay linear: whether an ellipsis is the
-// first is a flag, not a rescan of the prefix (astra's PERF-CF3-1 on cf3b4f2:
+// first is a flag, not a rescan of the prefix (the correctness review's PERF-CF3-1 on cf3b4f2:
 // 16,000 ranges took 12.9 s copying 512 million prefix entries, against 0.09 s)
 test("ellipsis_range with 16,000 ranges is linear", () => {
   const out = cli("--sage", "-c", "import time\na = [0, Ellipsis, -1] + [1, 2, Ellipsis, 1]*16000\nt = time.perf_counter(); v = ellipsis_range(*a); t = time.perf_counter() - t\nprint(v == [1]*16000, len(v), t < 1.0 or t)");
   assert.equal(out, "True 16000 True\n");
 });
 
-// limits of the tutorial fixes (daybreak2's HARD-38C-1, HARD-862-1): ideal
+// limits of the tutorial fixes (the hardening review's HARD-38C-1, HARD-862-1): ideal
 // generators convert by name in time linear in the rings' arities (adding
 // zero ideals over 24000 variables took 11 s), and a rational's square root
 // at a huge precision is refused before the integer square root (prec=10^8
@@ -211,6 +249,28 @@ test("variety refuses large point counts and precisions before the work (HARD-11
   const t = Date.now();
   assert.equal(cli("--sage", "-c", src), "refused\nrefused\nrefused\n100\n");
   assert.ok(Date.now() - t < WALL(60000));
+});
+
+test("lex bases and elimination fall back when dense FGLM rows do not fit", () => {
+  // Sage 10.10 over both fields.
+  const src = `
+for K in (QQ, GF(32003)):
+ R.<x,y> = PolynomialRing(K, order='lex')
+ J = R.ideal([x^12000 - 1, y])
+ print(list(J.groebner_basis()), list(J.elimination_ideal([y]).gens()), J.dimension())
+`;
+  assert.equal(cli("--sage", "-c", src), "[x^12000 - 1, y] [x^12000 - 1] 0\n".repeat(2));
+});
+
+test("lex variety reaches the point-count guard when dimension needs the fallback", () => {
+  const src = `
+R.<x,y> = PolynomialRing(QQ, order='lex')
+try:
+ R.ideal([x^1000000 - 1, y]).variety(QQbar)
+except NotImplementedError:
+ print('refused')
+`;
+  assert.equal(cli("--sage", "-c", src), "refused\n");
 });
 
 test("a large graph's adjacency matrices are refused before their n^2 entries exist (HARD-6B4-1)", () => {
@@ -301,7 +361,7 @@ test("an order of a non-real expression with QQbar is QQbar's; a Gaussian ration
     " print(bool((SR(2) + v) == (3 + (v - 1))), bool(SR(v) == v), bool(SR(v) == 1 + (v - 1)))\n" +
     "print(bool((SR(2) + (1 + QQbar(I).nth_root(3)^3/10^200)) == (3 + I/10^200)))\n";
   assert.equal(cli("--sage", "-c", src),
-    "True True 1/5 < 1/2 x < 1/2\nTrue True True\nTrue True True\nTrue\n");
+    "True True (1/5) < (1/2) x < (1/2)\nTrue True True\nTrue True True\nTrue\n");
 });
 
 test("a quotient ring keeps at most a few sum quotients for reuse (HARD-ACE-1)", () => {
@@ -349,4 +409,91 @@ test("matrix(QQ, r, c, f) converts each value strictly before the next call (COR
   const src = "from fractions import Fraction\nclass V(Fraction):\n @property\n def numerator(self):\n  if self.n == 0: raise TypeError('not rational yet')\n  return self.n\n @property\n def denominator(self): return 1\n" +
     "v = V(1)\nv.n = 0\ncalls = []\ndef f(i, j):\n calls.append((int(i), int(j)))\n v.n = int(i + j)\n return v\ntry:\n print(matrix(QQ, 2, 2, f).list())\nexcept TypeError as e:\n print('TypeError', e, calls)\n";
   assert.equal(cli("--sage", "-c", src), "TypeError not rational yet [(0, 0)]\n");
+});
+
+test("block_matrix: ragged block rows without subdivisions, refused with them; blocks of unequal heights refused (#5115)", () => {
+  // (both raised IndexError; values and the first refusal as Sage 10.10's:
+  // without subdivisions each block row is built by itself, a scalar as a
+  // square block of the row's height, and the rows must have one total width)
+  const src = "A = matrix(ZZ, [[1]]); B = matrix(ZZ, [[2, 3]]); C = matrix(ZZ, 2, 2, [1, 2, 3, 4])\n" +
+    "def show(f):\n try:\n  m = f(); print(m.dimensions(), m.list(), m.subdivisions())\n except ValueError as e:\n  print('ValueError', e)\n" +
+    "show(lambda: block_matrix([[B], [A, A]], subdivide=False))\n" +
+    "show(lambda: block_matrix([[B], [A, 5]], subdivide=False))\n" +
+    "show(lambda: block_matrix([[C, 7], [A, A, B]], subdivide=False))\n" +
+    "show(lambda: block_matrix([[A, 0], [A]], subdivide=True))\n" +
+    "show(lambda: block_matrix([[A, 0], [A]]))\n" +
+    "show(lambda: block_matrix([[B], [A, A, A]], subdivide=False))\n" +
+    "show(lambda: block_matrix([[C, B]]))\n" +
+    "show(lambda: block_matrix([[B, C]], subdivide=False))\n" +
+    "show(lambda: block_matrix([[C, B], [A, A]], subdivide=False))\n";
+  assert.equal(cli("--sage", "-c", src), [
+    "(2, 2) [2, 3, 1, 1] ([], [])",
+    "(2, 2) [2, 3, 1, 5] ([], [])",
+    "(3, 4) [1, 2, 7, 0, 3, 4, 0, 7, 1, 1, 2, 3] ([], [])",
+    "ValueError list of rows is not valid (rows are wrong types or lengths)",
+    "ValueError list of rows is not valid (rows are wrong types or lengths)",
+    "ValueError incompatible submatrix widths",
+    "ValueError incompatible submatrix heights",
+    "ValueError incompatible submatrix heights",
+    "ValueError incompatible submatrix heights",
+    "",
+  ].join("\n"));
+});
+
+test("block_matrix of ragged block rows infers a scalar's width from its column or its row, and its height (PR #10429 review)", () => {
+  // (values and refusals as Sage 10.10's, from the review: a zero takes its
+  // column's width or the rest of its row, a row of scalars alone is as high
+  // as they are wide, two unknown widths in a row are refused, an empty row
+  // is 0 high, heights are checked before widths, a string is not a block;
+  // and the widths of 8000 block rows are summed once each, not 8000 times)
+  const src = "A = matrix(ZZ, [[1]]); B = matrix(ZZ, [[2, 3]]); C = matrix(ZZ, [[1, 2], [3, 4]]); D = matrix(ZZ, [[4, 5, 6, 7]])\n" +
+    "Z = matrix(ZZ, 1, 0); E = matrix(ZZ, 0, 0)\n" +
+    "def f(g):\n try:\n  m = block_matrix(g, subdivide=False); print(m.dimensions(), m.list())\n except ValueError as e:\n  print('ValueError', e)\n" +
+    "f([[B, A, Z], [0, A]]); f([[D], [A, 0]]); f([[B, B, Z], [3, 4]]); f([[A, 0, A, 0], [D]]); f([[], [E]]); f([[A, C], [D]]); f([[B], [A, '3']])\n" +
+    "f([[E] * 8000] + [[E]] * 8000)\n";
+  assert.equal(cli("--sage", "-c", src), [
+    "(2, 3) [2, 3, 1, 0, 0, 1]",
+    "(2, 4) [4, 5, 6, 7, 1, 0, 0, 0]",
+    "(3, 4) [2, 3, 2, 3, 3, 0, 4, 0, 0, 3, 0, 4]",
+    "ValueError insufficient information to determine submatrix widths",
+    "(0, 0) []",
+    "ValueError incompatible submatrix heights",
+    "ValueError a block must be a matrix or a ring element, not '3'",
+    "(0, 0) []",
+    "",
+  ].join("\n"));
+});
+
+test("block_matrix of ragged block rows: scalars alone are square blocks of one size; an explicit ring converts strings (PR #10429 review 2)", () => {
+  // (values and refusals as Sage 10.10's, from the review: a row of scalars
+  // alone is split into equal square blocks, not sized by other rows'
+  // columns, which lost a block or the whole row; a zero beside a matrix is
+  // the rest of its row; a string block is converted into a ring given)
+  const src = "A = matrix(ZZ, [[1]]); B = matrix(ZZ, [[2, 3]]); D = matrix(ZZ, [[4, 5, 6, 7]]); Z = matrix(ZZ, 1, 0)\n" +
+    "def f(g, *R):\n try:\n  m = block_matrix(*(R + (g,)), subdivide=False); print(m.dimensions(), m.list())\n except ValueError as e:\n  print('ValueError', e)\n" +
+    "f([[3, 4], [D]]); f([[Z, B, Z], [3, 4]]); f([[B, A, Z], [3, 4]]); f([[matrix(ZZ, [[11, 12]])], [0, matrix(ZZ, [[21]])]])\n" +
+    "f([[A, '3']], ZZ); f([[B], [A, '3']], ZZ)\n";
+  assert.equal(cli("--sage", "-c", src), [
+    "(3, 4) [3, 0, 4, 0, 0, 3, 0, 4, 4, 5, 6, 7]",
+    "(2, 2) [2, 3, 3, 4]",
+    "ValueError incompatible submatrix widths",
+    "(2, 2) [11, 12, 0, 21]",
+    "(1, 2) [1, 3]",
+    "(2, 2) [2, 3, 1, 3]",
+    "",
+  ].join("\n"));
+});
+
+test("block_matrix of ragged block rows: a zero in a row of scalars alone leaves its height unknown (PR #10429 review 3)", () => {
+  // (values and refusals as Sage 10.10's: a row of scalars alone is as high as
+  // its nonzero scalars' square blocks; with a zero in it Sage refuses, where
+  // a block of zero rows had been invented)
+  const src = "A = matrix(ZZ, [[1]]); B = matrix(ZZ, [[2, 3]]); D = matrix(ZZ, [[4, 5, 6, 7]])\n" +
+    "def f(g):\n try:\n  m = block_matrix(g, subdivide=False); print(m.dimensions(), m.list())\n except ValueError as e:\n  print('ValueError', e)\n" +
+    "f([[A, A], [0]]); f([[0], [A, A]]); f([[D], [5, 0]]); f([[D], [0, 1/2]]); f([[A, A], [1, 0, 2]]); f([[B], [0, 0, 0]]); f([[D], [5, 6]])\n";
+  assert.equal(cli("--sage", "-c", src), [
+    ...Array(6).fill("ValueError insufficient information to determine submatrix heights"),
+    "(3, 4) [4, 5, 6, 7, 5, 0, 6, 0, 0, 5, 0, 6]",
+    "",
+  ].join("\n"));
 });

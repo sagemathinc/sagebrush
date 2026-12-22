@@ -1,5 +1,5 @@
 # MATLAB mode's sparse full() and small dense solve on first use (rank-13 PR 2,
-# the first-use fix, plan r3; @sagebrush's ruling B+A of Oct 29): below the
+# the first-use fix, plan r3; the coordinator's ruling B+A of Oct 29): below the
 # small-need floor (_matlab_sparse.SMALL_NEED) they run the chunked code their
 # admission counts, with no capacity record, no Ledger and no _matlab_lu
 # import; above it, full admission.  Ledger and the one recorder live in

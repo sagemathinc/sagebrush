@@ -17,7 +17,7 @@ const py = (code: string, cwd: string) => execFileSync(process.execPath, [cli, "
 test("a big scene's fresh page: written whole by jupyter_bundle, and .sagebrush holds only it", () => {
   const dir = mkdtempSync(join(tmpdir(), "sb-plot3d-"));
   try {
-    // (daybreak's probe: Jupyter on, an empty working directory, a scene just past the inline bound)
+    // (the hardening review's probe: Jupyter on, an empty working directory, a scene just past the inline bound)
     const out = py(
       [
         "import builtins, os, sage_plot3d as p3",
@@ -317,7 +317,7 @@ test("_write_page's guards: another writer's removal is retried, never swallowed
   }
 });
 
-// (astra's PLOT694-WRITER-1: Sagebrush's Node workers share one pid, and _thread.get_ident() is always 1, so two
+// (the correctness review's PLOT694-WRITER-1: Sagebrush's Node workers share one pid, and _thread.get_ident() is always 1, so two
 // writers in one folder differ in nothing but their random part.  Their schedule, deterministic: writer A is paused
 // right after its open, writer B writes its page whole and renames it, then A goes on.  Both pages must be whole and
 // each its own, with the draws distinct, and with B's first draw A's own (the exclusive open then draws again))
@@ -389,7 +389,7 @@ test("an interrupt in the middle of a write: no page, and the write's own tempor
   }
 });
 
-// (astra's PLOT694-OWNERSHIP-2: once the page is published, the temporary's name is free and another writer may take
+// (the correctness review's PLOT694-OWNERSHIP-2: once the page is published, the temporary's name is free and another writer may take
 // it; an interrupt in the directory cleanup after that must not remove that writer's file)
 test("after the rename, an interrupt in the cleanup removes nothing of another writer's", () => {
   const dir = mkdtempSync(join(tmpdir(), "sb-plot3d-"));

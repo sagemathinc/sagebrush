@@ -1,0 +1,58 @@
+round-trip 4 (['alpha', 'beta'], 'stored')
+cpython-bytes 4 (['alpha', 'beta'], 'stored')
+same-bytes 4 True
+round-trip 5 (['alpha', 'beta'], 'stored')
+cpython-bytes 5 (['alpha', 'beta'], 'stored')
+same-bytes 5 True
+copy (['alpha', 'beta'], 'stored')
+deepcopy (['alpha', 'beta'], 'stored')
+call {'mode': 'STORED'}
+newobj_ex ([], 'STORED')
+hash-once dict 4 round-trip (7, 1)
+hash-once dict 4 cpython-bytes (7, 1)
+hash-once dict 4 same-bytes True
+hash-once dict 5 round-trip (7, 1)
+hash-once dict 5 cpython-bytes (7, 1)
+hash-once dict 5 same-bytes True
+hash-once Plain 4 round-trip (7, 1)
+hash-once Plain 4 cpython-bytes (7, 1)
+hash-once Plain 4 same-bytes True
+hash-once Plain 5 round-trip (7, 1)
+hash-once Plain 5 cpython-bytes (7, 1)
+hash-once Plain 5 same-bytes True
+hash-once Iterated 4 round-trip (7, 1)
+hash-once Iterated 4 cpython-bytes (7, 1)
+hash-once Iterated 4 same-bytes True
+hash-once Iterated 5 round-trip (7, 1)
+hash-once Iterated 5 cpython-bytes (7, 1)
+hash-once Iterated 5 same-bytes True
+disguised class-iter True
+disguised round-trip 4 (['alpha', 'beta'], 'stored')
+disguised cpython-bytes 4 (['alpha', 'beta'], 'stored')
+disguised same-bytes 4 True
+disguised round-trip 5 (['alpha', 'beta'], 'stored')
+disguised cpython-bytes 5 (['alpha', 'beta'], 'stored')
+disguised same-bytes 5 True
+dict.copy dict hashes 0 dict {'a': 1, 'b': 2}
+d.copy() dict hashes 0 {'a': 1, 'b': 2}
+dict.copy colliding dict hashes 0 eqs 0 ['x', 'y', 'one', 'two']
+copy lookups dict y one two 1
+dict.copy Plain hashes 0 dict {'a': 1, 'b': 2}
+d.copy() Plain hashes 0 {'a': 1, 'b': 2}
+dict.copy colliding Plain hashes 0 eqs 0 ['x', 'y', 'one', 'two']
+copy lookups Plain y one two 1
+copy 0 0 d.copy() (0, 0, [1, 2]) relabelled ['first', 'second'] first
+copy 0 0 dict.copy(d) (0, 0, [1, 2]) relabelled ['first', 'second'] first
+copy 0 0 d | {} (0, 0, [1, 2]) relabelled ['first', 'second'] first
+copy 40 40 d.copy() (0, 1, [1, 2]) relabelled ['second'] second
+copy 40 40 dict.copy(d) (0, 1, [1, 2]) relabelled ['second'] second
+copy 40 40 d | {} (0, 1, [1, 2]) relabelled ['second'] second
+copy 4 2 d.copy() (0, 0, [1, 2, 2, 3]) relabelled ['first', 'second', 2, 3] first
+copy 4 2 dict.copy(d) (0, 0, [1, 2, 2, 3]) relabelled ['first', 'second', 2, 3] first
+copy 4 2 d | {} (0, 0, [1, 2, 2, 3]) relabelled ['first', 'second', 2, 3] first
+copy 4 3 d.copy() (0, 1, [1, 2, 3]) relabelled ['second', 3] second
+copy 4 3 dict.copy(d) (0, 1, [1, 2, 3]) relabelled ['second', 3] second
+copy 4 3 d | {} (0, 1, [1, 2, 3]) relabelled ['second', 3] second
+copy after popitem ['first', 'second']
+copy after clear ['first', 'second']
+copy of a sparse copy ['first', 'second'] ['second']

@@ -754,7 +754,7 @@ async def test_drain_groups():
     assert not G._group_members(p.pid) and p.pid not in G.ENDING_GROUPS
     await p.wait()
     # (no drain at all: the killed group is still taken out of ENDING_GROUPS promptly, once empty, so no stale pgid
-    # stays for the runner's lifetime (daybreak3); a second kill of it is harmless)
+    # stays for the runner's lifetime (the hardening review); a second kill of it is harmless)
     p = await asyncio.create_subprocess_exec("sh", "-c", "trap '' TERM; sleep 30 & wait", start_new_session=True)
     await asyncio.sleep(0.2)
     G._kill_tree(p.pid)
@@ -766,7 +766,7 @@ async def test_drain_groups():
     assert not G._group_members(p.pid)
     G._forget_when_empty(p.pid, asyncio.get_running_loop())  # (idempotent: already out)
     await p.wait()
-    # (daybreak3's KILL-1: a group is ended once, and the delayed SIGKILL never signals a pgid no longer ending)
+    # (the hardening review's KILL-1: a group is ended once, and the delayed SIGKILL never signals a pgid no longer ending)
     sent = []
     real_killpg = os.killpg
     os.killpg = lambda g, sig: (sent.append((g, sig)), real_killpg(g, sig))[1]
@@ -968,7 +968,7 @@ def test_page_tunnel_end_to_end():
 async def test_version_in_the_hello_and_needs():
     """The hello's result says this runner's version ("dev" from a checkout); a page that needs a newer one is told so
     on the runner's own stderr too, with the upgrade commands."""
-    # (one table for both sides: test-pair-tunnel.mjs reads the same file (daybreak3's VERSION-1 parity))
+    # (one table for both sides: test-pair-tunnel.mjs reads the same file (the hardening review's VERSION-1 parity))
     with open(os.path.join(HERE, "..", "..", "web", "notebook", "version-cases.json")) as f:
         cases = json.load(f)["cases"]
     wrong = [(v, n) for v, n, want in cases if P.version_at_least(v, n) != want]
@@ -992,7 +992,7 @@ async def test_version_in_the_hello_and_needs():
     s = P.PairServer(err=said.append)
     await s.listen(0)
     try:
-        # (astra's NEEDS-1: nothing from an unauthenticated hello reaches the terminal, and a malformed minimum never
+        # (the correctness review's NEEDS-1: nothing from an unauthenticated hello reaches the terminal, and a malformed minimum never
         # does, so no page text (a newline, an escape sequence) is written there)
         for needs in ("0.9.0", "0.9.0\nfake line", "\x1b[31m9.9", "9" * 40):
             w = await WS.open(s.port)
@@ -1021,7 +1021,7 @@ async def test_version_in_the_hello_and_needs():
         w.send(hello(sg, code=s.code, needs="0.8.2"))
         assert (await w.json())["result"]["version"] == "0.8.2" and not any("needs" in m for m in said), said
         s.close()
-        # (a remembered page coming back (a session, not a code) that needs a newer runner: told here too (grader's
+        # (a remembered page coming back (a session, not a code) that needs a newer runner: told here too (the test review's
         # r782 N6); the first pairing, needing nothing newer, says nothing)
         said.clear()
         s = P.PairServer(err=said.append)
@@ -1068,7 +1068,7 @@ def test_runner_version_is_the_packages_own():
         metadata.distribution = lambda name: Dist(here, "1.2.3")
         assert P.runner_version() == "1.2.3"
         # (and the module's VERSION, what the banner, the hello and the needs check say, is that, read at import: the
-        # module loaded again as an installed copy would load (grader's r782 R2))
+        # module loaded again as an installed copy would load (the test review's r782 R2))
         import importlib
         assert importlib.reload(P).VERSION == "1.2.3"
         metadata.distribution = lambda name: Dist("/somewhere/else/site-packages/sagebrush/__init__.py", "1.2.3")

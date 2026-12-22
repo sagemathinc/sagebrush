@@ -1,8 +1,8 @@
 {
- "src/notebook-reactive.ts ::  :: | { state: \"stale\"; why: \"budget\" | \"manual\" | \"ancestor\" | \"loaded\" | \"restart\" | \"interrupted\" | \"approval\"; note?: string } #0": {
+ "src/notebook-reactive.ts ::  :: | { state: \"stale\"; why: \"budget\" | \"manual\" | \"ancestor\" | \"raised\" | \"loaded\" | \"restart\" | \"interrupted\" | \"approval\"; note?: string } #0": {
   "class": "none",
   "owner": "remote compute",
-  "reason": "The scheduler's existing automatic-run time budget, passed through a signature changed to carry a consent; it refuses nothing."
+  "reason": "The stale states the scheduler reports, \"budget\" among them (its automatic-run time budget); \"raised\" added, a Run all stopped below a failed R cell. It refuses nothing."
  },
  "src/notebook-reactive.ts :: families :: private async execute(required: Set<string>, optional: string[], budget: number, all: boolean, followAgain = false, initialForget: { names: string[]; cells: string[] } | null = null): Promise<RunReport> { #0": {
   "class": "none",

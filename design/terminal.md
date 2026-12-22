@@ -15,7 +15,7 @@ A shown line longer than `PAGE` (4 096 UTF-16 code units) is laid out in pages. 
 - **A cluster longer than 64 units is split at the edge** (or one unit before, so a surrogate pair stays whole). This is the defined behaviour; only pathological input, such as long stacks of combining marks, reaches it.
 - **Slicing doesn't change the result.** The join is decided on the logical line: at a slice's end, the units near the next edge are held back, so the pages are the same at any slicing.
 
-This is @sagebrush's ruling on DB2-LL-337-1, with board's CONCUR; it replaces B-LL-1's "never split a cluster".
+This is the coordinator's ruling on DB2-LL-337-1, with board's CONCUR; it replaces B-LL-1's "never split a cluster".
 
 ### Charging
 
@@ -38,7 +38,7 @@ The output is painted in slices, and the browser lays out only what is new and o
 
 ### Size
 
-E5.6's limit for the panel's code is 9 728 B gzipped, measured with bun 1.4.4 (CI's pin). daybreak2 raised it three times:
+E5.6's limit for the panel's code is 9 728 B gzipped, measured with bun 1.4.4 (CI's pin). The hardening review raised it three times:
 
 - **From 9 216 B to 9 344 B on #337 r3** (DB2-LL-337-3), for one reason: "DB2-LL-337-2 exact UAX regional-indicator parity across retained windows, plus scalar-safe slice hold."
 - **To 9 600 B on #337 r4**, for the E5.5 batching: the first slice and frame pacing, chunk runs, PAGE_RUNS and content-visibility. bun 1.4.4 measured 9 585 B, +304 over r3b.

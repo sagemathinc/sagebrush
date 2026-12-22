@@ -58,17 +58,25 @@ const onEnding = (sig) => {
   unwatchLive();
   if (process.listenerCount(sig) === 0) process.kill(process.pid, sig);
 };
-const watchLive = () => { for (const s of ENDING) process.on(s, onEnding); process.on("exit", killLive); };
-const unwatchLive = () => { for (const s of ENDING) process.off(s, onEnding); process.off("exit", killLive); };
-const liveAdd = (pid) => { if (!lsLive.size) watchLive(); lsLive.add(pid); };
+// (installed at most once, whatever the number of looks starting at once, so one signal is one onEnding, and its
+//  listener count never holds a stale copy that would keep the signal from ending the process)
+let watching = false;
+const watchLive = () => { if (watching) return; watching = true; for (const s of ENDING) process.on(s, onEnding); process.on("exit", killLive); };
+const unwatchLive = () => { if (!watching) return; watching = false; for (const s of ENDING) process.off(s, onEnding); process.off("exit", killLive); };
 const liveDelete = (pid) => { if (lsLive.delete(pid) && !lsLive.size) unwatchLive(); };
 export function lsRemote(repo = C.REPO, { timeoutMs = 60_000, maxBytes = 64 << 20 } = {}) {
   return new Promise((resolve, reject) => {
     const { cwd, env } = gitOpts(process.cwd());
     let child;
+    // (the handlers are installed before git starts, not after: git runs as soon as it's exec'd, while this process may
+    //  not be back from spawn yet, so a signal can come between the two; a signal is handled on the event loop, after
+    //  this tick, by which time git's group is in lsLive.  Installed after spawn, such a signal would end the process
+    //  by its default action, git's group left running)
+    watchLive();
     try {
       child = spawn("git", [...GIT, "ls-remote", "--refs", repo, "refs/heads/train/*"], { cwd, env, detached: true, stdio: ["ignore", "pipe", "pipe"] });
     } catch (e) {
+      if (!lsLive.size) unwatchLive();
       return reject(new Error(`ls-remote failed: ${e?.code ?? "git didn't start"}`));
     }
     const out = { stdout: [], stderr: [] }, size = { stdout: 0, stderr: 0 };
@@ -85,7 +93,8 @@ export function lsRemote(repo = C.REPO, { timeoutMs = 60_000, maxBytes = 64 << 2
       }
       reject(new Error(`ls-remote failed: ${why}`));
     };
-    if (child.pid) liveAdd(child.pid);
+    if (child.pid) lsLive.add(child.pid);
+    else if (!lsLive.size) unwatchLive();
     const timer = setTimeout(() => fail(`no answer in ${timeoutMs} ms`, true), timeoutMs);
     for (const k of ["stdout", "stderr"]) {
       child[k].on("data", (b) => {

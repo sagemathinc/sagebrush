@@ -55,7 +55,7 @@ done
 #  before the host key is published: the controller's check then finds a settled worker. Within the same 90 s; a
 #  check that hasn't passed by then publishes no host key, so the VM is replaced: fail closed, never a softer check.
 #  The console says when it passed and which checks failed first (check-rules.sh's fixed names), so a late step shows:
-#  sec2, Dec 8)
+#  the security review, Dec 8)
 first="" t0=$(date +%s) passed=0
 while [ "$(date +%s)" -lt "$deadline" ]; do
   # (each run bounded by what's left of the 90 s, and a pass counts only if it ended before the deadline (Codex on #6509))

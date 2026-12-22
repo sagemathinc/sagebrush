@@ -1,5 +1,6 @@
-// /api/cloud/v1: a cloud volume from the browser (plans/cloud-drive-interfaces.md §1–§3; the DEV subset of A1, with a
-// Worker proxy in place of A2's presigned credentials for now).  DEV only: every route answers 404 unless CLOUD_VOLUMES
+// /api/cloud/v1: a cloud volume from the browser (plans/cloud-drive-interfaces.md §1–§3; the DEV subset of A1).  A device
+// reaches R2 two ways: through this Worker (the staging PUT and the object GETs below), or directly with A2's presigned
+// staging PUTs and read credentials (./r2-auth.mjs; 503 until the R2 values are set).  DEV only: every route answers 404 unless CLOUD_VOLUMES
 // is "1" and the bucket and the volume objects are bound, and the account may sync (the sync allowlist).
 //
 // Every request (all of them, not only the first):
@@ -11,17 +12,25 @@
 // Object keys are built here from validated parts, never taken from the request.  There is no delete route.
 //
 //   GET  /api/cloud/v1/token                                   {token, expires_ms}
-//   POST /api/cloud/v1/volumes                                 {sealed_meta, config (base64), key_commitment} -> {vid}
+//   POST /api/cloud/v1/volumes                                 {sealed_meta, config (base64), key_commitment, key? (base64)}
+//                                                              -> {vid, generation, key?: the key file's id}
 //   GET  /api/cloud/v1/volumes/<vid>/head                      {snapshot, generation, etag, index, locator, sealed_meta}
+//   GET  /api/cloud/v1/volumes/<vid>/keys                      {keys: [key file ids]}
 //   POST /api/cloud/v1/volumes/<vid>/pushes                    {base_generation} -> {push_id, lease_ms}
 //   POST /api/cloud/v1/volumes/<vid>/pushes/<push>/renew       {lease_ms}
-//   PUT  /api/cloud/v1/volumes/<vid>/pushes/<push>/objects/<sha256>   the object's bytes (at most 64 MiB)
-//   GET  /api/cloud/v1/volumes/<vid>/objects/<data|index|snapshots>/<sha256>, .../objects/config   (one Range at most)
-//   POST /api/cloud/v1/volumes/<vid>/commit                    {push_id, base_generation, snapshot, index, locator,
+//   PUT  /api/cloud/v1/volumes/<vid>/pushes/<push>/objects/<sha256>   the object's bytes (at most 64 MiB; the proxy path)
+//   POST /api/cloud/v1/volumes/<vid>/pushes/<push>/upload-urls {objects: [{name, size}]} -> {urls: [{name, url, headers,
+//                                                              expires_ms}]}: presigned single-part PUTs to staging (A2)
+//   POST /api/cloud/v1/volumes/<vid>/read-urls                 {objects: [{kind, id?}]} -> {urls: [{kind, id, url,
+//                                                              expires_ms}]}: presigned GETs, the browser's reads (A2)
+//   POST /api/cloud/v1/volumes/<vid>/credentials               {mode: "read"} -> a read credential (A2; CLI and devices)
+//   GET  /api/cloud/v1/volumes/<vid>/objects/<data|index|snapshots|keys>/<sha256>, .../objects/config   (one Range at most)
+//   POST /api/cloud/v1/volumes/<vid>/commit                    {push_id, base_generation, snapshot, index, packs, locator,
 //                                                               declared_bytes, on_conflict} -> {generation}; 409 {head}
 import { sessionOf, type ShareEnv } from "../share/server.ts";
 import { accountHash, hmacHex, same } from "../../sync-protocol/protocol.ts";
 import { allowed } from "../../sync/env.ts";
+import { r2Config, readCredential, presignGet, presignPut } from "./r2-auth.mjs";
 import { HEX64, VID, keys, randomId, type CloudBucket, type VolResult, type VolumeEnv, type SyncVolume } from "./volume.ts";
 import type { Namespace } from "../../sync/env.ts";
 
@@ -37,7 +46,14 @@ const PREFIX = "/api/cloud/v1/";
 // (an intersection, as server.ts's Env: SyncEnv and ShareEnv each type SYNC_ACCOUNT by the calls they make)
 export type CloudEnv = VolumeEnv & ShareEnv & {
   SYNC_VOLUME?: Namespace<SyncVolume>;
+  // (A2's direct R2 access, web/cloud/sync/r2-auth.mjs: set by hand on the Worker; without all three its two routes
+  // answer 503 naming the missing variable, and the proxy path still works)
+  R2_ACCOUNT_ID?: string;
+  R2_PARENT_ACCESS_KEY_ID?: string;
+  R2_PARENT_SECRET_ACCESS_KEY?: string;
 };
+/** upload URLs one request may ask for at most */
+export const UPLOAD_URLS_MAX = 200;
 
 const HEADERS = { "cache-control": "no-store", "x-content-type-options": "nosniff" };
 const json = (status: number, v: unknown) => new Response(JSON.stringify(v), { status, headers: { ...HEADERS, "content-type": "application/json" } });
@@ -193,12 +209,13 @@ export async function handleCloud(req: Request, env: CloudEnv): Promise<Response
     const b = await body(req);
     if (b instanceof Response) return b;
     const vid = randomId();
-    return fromVol(await vol(vid).create({ owner, vid, device: member.device, sealed_meta: b.sealed_meta as string, config: b.config as string, key_commitment: b.key_commitment as string }), (v) => json(201, v));
+    return fromVol(await vol(vid).create({ owner, vid, device: member.device, sealed_meta: b.sealed_meta as string, config: b.config as string, key_commitment: b.key_commitment as string, key: b.key === undefined ? undefined : (b.key as string) }), (v) => json(201, v));
   }
   const vid = path[1];
   if (!VID.test(vid)) return no(404, "missing", "not found");
   const rest = path.slice(2).join("/");
   if (req.method === "GET" && rest === "head") return fromVol(await vol(vid).head({ owner }), (v) => json(200, v));
+  if (req.method === "GET" && rest === "keys") return fromVol(await vol(vid).keyIds({ owner }), (v) => json(200, v));
   if (req.method === "POST" && rest === "pushes") {
     const b = await body(req);
     if (b instanceof Response) return b;
@@ -215,6 +232,58 @@ export async function handleCloud(req: Request, env: CloudEnv): Promise<Response
     if ("error" in lease) return fromVol(lease, () => json(200, {}));
     return putStaged(env.CLOUD_BUCKET, vid, path[3], path[5], req);
   }
+  // (A2: direct R2 access, signed here from the parent token; 503 naming the variable while it isn't configured)
+  if (req.method === "POST" && rest === "credentials") {
+    const b = await body(req);
+    if (b instanceof Response) return b;
+    if (b.mode !== "read") return no(400, "invalid", "mode: only read");
+    const c = r2Config(env);
+    if ("missing" in c) return no(503, "unavailable", `direct storage access isn't configured (${c.missing})`);
+    // (ownership first, as for reads through the Worker)
+    const h = await vol(vid).head({ owner });
+    if ("error" in h) return fromVol(h, () => json(200, {}));
+    return json(200, await readCredential(c.ok, vid));
+  }
+  if (req.method === "POST" && rest === "read-urls") {
+    const b = await body(req);
+    if (b instanceof Response) return b;
+    const objects = b.objects;
+    if (!Array.isArray(objects) || objects.length < 1 || objects.length > UPLOAD_URLS_MAX) return no(400, "invalid", `objects: 1 to ${UPLOAD_URLS_MAX}`);
+    for (const o of objects as { kind?: unknown; id?: unknown }[]) {
+      const good = o && typeof o === "object" && (o.kind === "config" ? o.id === undefined : ["data", "index", "snapshots", "keys"].includes(o.kind as string) && typeof o.id === "string" && HEX64.test(o.id));
+      if (!good) return no(400, "invalid", "an object: {kind: data|index|snapshots|keys, id: 64 hex} or {kind: config}");
+    }
+    const c = r2Config(env);
+    if ("missing" in c) return no(503, "unavailable", `direct storage access isn't configured (${c.missing})`);
+    const h = await vol(vid).head({ owner });
+    if ("error" in h) return fromVol(h, () => json(200, {}));
+    const urls = [];
+    for (const o of objects as { kind: string; id?: string }[]) urls.push({ kind: o.kind, ...(o.id === undefined ? {} : { id: o.id }), ...(await presignGet(c.ok, vid, o.kind, o.id)) });
+    return json(200, { urls });
+  }
+  if (req.method === "POST" && path.length === 5 && path[2] === "pushes" && path[4] === "upload-urls") {
+    const b = await body(req);
+    if (b instanceof Response) return b;
+    const objects = b.objects;
+    if (!Array.isArray(objects) || objects.length < 1 || objects.length > UPLOAD_URLS_MAX) return no(400, "invalid", `objects: 1 to ${UPLOAD_URLS_MAX}`);
+    const seen = new Set<string>();
+    for (const o of objects as { name?: unknown; size?: unknown }[]) {
+      if (!o || typeof o !== "object" || typeof o.name !== "string" || !HEX64.test(o.name) || seen.has(o.name)) return no(400, "invalid", "an object's name: 64 hex, each once");
+      if (!Number.isSafeInteger(o.size) || (o.size as number) < 1 || (o.size as number) > CLOUD.objectMax) return no(413, "limit", "an object is 1 byte to 64 MiB");
+      seen.add(o.name);
+    }
+    const c = r2Config(env);
+    if ("missing" in c) return no(503, "unavailable", `direct storage access isn't configured (${c.missing})`);
+    // (the lease: live, this device's, on this account's volume, as for the proxy PUT)
+    const lease = await vol(vid).lease({ owner, device: member.device, push_id: path[3] });
+    if ("error" in lease) return fromVol(lease, () => json(200, {}));
+    // (each URL expires by the lease's end as it stands now: renew the lease, then ask again)
+    const now = Date.now();
+    if (lease.ok.until_ms - now < 1000) return no(410, "gone", "this push's lease ends too soon: renew it first");
+    const urls = [];
+    for (const o of objects as { name: string; size: number }[]) urls.push({ name: o.name, ...(await presignPut(c.ok, vid, path[3], o.name, o.size, now, lease.ok.until_ms)) });
+    return json(200, { urls });
+  }
   if (req.method === "GET" && path[2] === "objects") {
     // (ownership first: the head call answers 403/404 for a volume that isn't this account's)
     const h = await vol(vid).head({ owner });
@@ -222,7 +291,7 @@ export async function handleCloud(req: Request, env: CloudEnv): Promise<Response
     const [kind, id] = [path[3], path[4]];
     if (path.length === 4 && kind === "config") return getObject(env.CLOUD_BUCKET, keys.config(vid), req);
     if (path.length !== 5 || !HEX64.test(id ?? "")) return no(404, "missing", "not found");
-    const key = kind === "data" ? keys.data(vid, id) : kind === "index" ? keys.index(vid, id) : kind === "snapshots" ? keys.snapshot(vid, id) : null;
+    const key = kind === "data" ? keys.data(vid, id) : kind === "index" ? keys.index(vid, id) : kind === "snapshots" ? keys.snapshot(vid, id) : kind === "keys" ? keys.key(vid, id) : null;
     if (!key) return no(404, "missing", "not found");
     return getObject(env.CLOUD_BUCKET, key, req);
   }

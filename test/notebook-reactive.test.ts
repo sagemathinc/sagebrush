@@ -464,6 +464,76 @@ function hooked(codes: string[], over: { notRun?: Map<string, "skip" | "wait">; 
   return { r, cells, states, events, executed, forgot };
 }
 
+test("restart during registration includes repaired errors, edits and moved cells in Run stale", async () => {
+  for (const action of ["edit", "move", "remove"]) {
+    const nb = notebook(action === "edit" ? ["x = (", "print(x)"] : ["x = 1", "x = 2", "print(x)"], [], action === "move");
+    const { r } = nb;
+    await r.runAll();
+    if (action === "edit") nb.set(0, "x = 1");
+    if (action === "move") nb.move(1, 0);
+    if (action === "remove") {
+      // Deleting the competing definition clears the other cells' errors.
+      assert.ok(r.errors.has("c0"));
+      nb.del(1);
+      r.host.rename = async () => null;
+    }
+    const analyze = r.host.analyze;
+    r.host.analyze = async (code) => {
+      r.host.analyze = analyze;
+      r.restarted();
+      return analyze(code);
+    };
+    nb.log.length = 0;
+    const report = await (action === "edit" ? r.run(["c0"]) : action === "move" ? r.reordered() : r.remove(["c1"]));
+    assert.equal(r.session, 1, action);
+    assert.deepEqual(report.ran, [], action);
+    assert.deepEqual(nb.log, [], action);
+    const expected = action === "move" ? ["c1", "c0", "c2"] : ["c0", action === "edit" ? "c1" : "c2"];
+    const stale = r.staleSummary().cells;
+    assert.deepEqual(stale, expected, action);
+    assert.deepEqual((await r.run(stale)).ran, expected, action);
+    assert.equal(r.stale.size, 0, action);
+  }
+});
+
+test("restart during analysis after removal does not put the deleted cell back in Run stale", async () => {
+  const { r, cells } = hooked(["x = 1", "y = 2"]);
+  await r.runAll();
+  cells.shift();
+  cells[0].code = "y = 3";
+  r.host.analyze = async (code) => { r.restarted(); return analyzeCell(code); };
+  await r.run(["c1"], { remove: ["c0"] });
+  assert.deepEqual([...r.stale], ["c1"]);
+});
+
+for (const stage of ["prepare", "forget", "deferred forget", "execute", "wave"]) {
+  test("restart during " + stage + " cannot run the next cell or publish a late success", async () => {
+    const { r, cells, executed, forgot } = hooked(["x = 1", "print(x)"]);
+    await r.runAll();
+    executed.length = 0;
+    cells[0].code = "x = 2";
+    if (stage === "prepare") r.host.prepare = async () => { r.restarted(); return undefined; };
+    if (stage === "forget" || stage === "deferred forget") r.host.forget = async () => r.restarted();
+    if (stage === "execute") r.host.execute = async (id) => {
+      assert.equal(id, "c0");
+      r.restarted();
+      return { ok: true, ms: 1 };
+    };
+    if (stage === "prepare") r.host.executeWave = async () => assert.fail("wave after restart");
+    if (stage === "deferred forget") r.host.executeWave = async () => null;
+    if (stage === "wave") r.host.executeWave = async ({ entries }) => {
+      r.restarted();
+      return { decisions: entries.map(() => ({ kind: "run" })), results: entries.map(() => ({ ok: true, ms: 1 })) };
+    };
+    await r.runAll();
+    assert.equal(r.session, 1);
+    assert.deepEqual(executed, []);
+    if (stage === "prepare") assert.deepEqual(forgot, []);
+    assert.equal(r.outcome.size, 0);
+    assert.deepEqual(r.staleSummary().cells, ["c0", "c1"]);
+  });
+}
+
 test("runSpec is exactly what execute passes the host; runOutput is it, frozen, the same object until the cell's own output changes", async () => {
   const h = hooked(["a = 1", "b = a + 1"]);
   await h.r.load();
@@ -1228,7 +1298,7 @@ function rNotebook(codes: string[], manual: number[] = [], opts: { ms?: Record<n
   const states = new Map<string, CellState>();
   const r = new Reactive({
     cells: () => cells,
-    analyze: async (code) => analyzeCell(code, "c", { mode: "r" }),
+    analyze: async (code) => analyzeCell(code, "c", { mode: "r", rNames: false }),
     execute: async (id, code) => {
       log.push(id);
       const bind = /^\s*(\w+)\s*<-\s*(\S+)\s*$/.exec(code);
@@ -1299,6 +1369,30 @@ test("R: running a cell doesn't run a stale manual cell above it (the cells abov
   const all = await failing.r.run(["c0"]);
   assert.deepEqual(all.ran, ["c0", "c1", "c2"]);
   assert.equal(failing.shown.get("c2"), "[1] 2");
+});
+
+test("R: a person's Run all stops at a cell that fails, as Jupyter's does: the cells below it wait, stale, with what they showed; verify()'s recompute doesn't stop", async () => {
+  const nb = rNotebook(["y <- 2", "y", "z <- 3", "z"]);
+  nb.r.budget = Infinity;
+  await nb.r.load();
+  await nb.r.runAll();
+  assert.equal(nb.shown.get("c1"), "[1] 2");
+  // (the first cell now fails: Run all runs it, and nothing after it; a Run of it alone runs the cells below all the same)
+  nb.set(0, "undefined_name");
+  nb.log.length = 0;
+  const all = await nb.r.runAll({ stopAtFailure: true });
+  assert.deepEqual(nb.log, ["c0"]);
+  assert.deepEqual(all.ran, ["c0"]);
+  assert.deepEqual(all.failed, ["c0"]);
+  assert.deepEqual([...all.stale].sort(), ["c1", "c2", "c3"]);
+  for (const id of ["c1", "c2", "c3"]) assert.deepEqual(nb.states.get(id), { state: "stale", why: "raised" }, id);
+  assert.equal(nb.shown.get("c1"), "[1] 2");
+  nb.log.length = 0;
+  const one = await nb.r.run(["c0"]);
+  assert.deepEqual(one.ran, ["c0", "c1", "c2", "c3"]);
+  // (and a recompute of every cell (verify()'s, runAll without stopAtFailure) runs them all, past the failure)
+  const every = await nb.r.runAll();
+  assert.deepEqual(every.ran, ["c0", "c1", "c2", "c3"]);
 });
 
 test("R: a cell left stale by the budget keeps the cells below it stale too (they would read its old values), and an R action is never a wave", async () => {
@@ -1390,9 +1484,9 @@ test("R's opaque cells leave Python notebooks as they were: a cell no other read
   assert.deepEqual((await nb.r.run(["c1"])).ran, ["c1"]);
   assert.deepEqual((await nb.r.run(["c0"])).ran, ["c0", "c2"]);
   assert.equal(analyzeCell("a = 1").opaque, undefined);
-  assert.equal(analyzeCell("v <- 5", "c", { mode: "r" }).opaque, true);
+  assert.equal(analyzeCell("v <- 5", "c", { mode: "r", rNames: false }).opaque, true);
   // (and the flag crosses from the analyzer worker to the page)
-  assert.equal(analysisFromWire(analysisToWire(analyzeCell("v <- 5", "c", { mode: "r" }))).opaque, true);
+  assert.equal(analysisFromWire(analysisToWire(analyzeCell("v <- 5", "c", { mode: "r", rNames: false }))).opaque, true);
   assert.equal(analysisFromWire(analysisToWire(analyzeCell("a = 1"))).opaque, undefined);
 });
 

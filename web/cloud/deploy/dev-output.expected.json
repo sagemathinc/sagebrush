@@ -212,9 +212,16 @@
     "type": "text",
     "value": "sagemath.com"
    },
-   "LINUX_ASSETS": {
-    "type": "r2",
-    "name": "sagebrush-linux-dev"
+   "LINUX_ORIGIN": {
+    "type": "text",
+    "value": "https://linux-dev.sagebrush.space"
+   },
+   "LINUX_ASSET_HMAC": {
+    "type": "secret"
+   },
+   "LINUX_OLD_CLEANUP": {
+    "type": "text",
+    "value": "1"
    },
    "FLEET_DB": {
     "type": "d1",

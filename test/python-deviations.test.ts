@@ -75,3 +75,42 @@ test("a memoryview never pins a bytearray's size: held views and with blocks ali
   assert.equal(run("b = bytearray(b'abcdef')\nm = memoryview(b)\ndel b[2:]\nout = []\nfor f in (lambda: len(m), lambda: m[5], lambda: m[0], lambda: m.__setitem__(3, 65), lambda: m[1:2], lambda: m.tobytes()):\n    try: out.append(f())\n    except BufferError: out.append('BufferError')\nprint(out, bytes(b))"), "['BufferError', 'BufferError', 'BufferError', 'BufferError', 'BufferError', 'BufferError'] b'ab'");
   assert.equal(run("b = bytearray(b'abcdef')\nwith memoryview(b) as m:\n    del b[2:]\n    try: m[5]\n    except BufferError: print('BufferError')\nb = bytearray(b'ab')\nm = memoryview(b)\nb.extend(b'cd')\nprint(len(m), m[1], bytes(m))"), "BufferError\n2 98 b'ab'");
 });
+
+test("drawing an infinite hist bar adds no 'invalid value encountered in dot' warning (Matplotlib 3.11.1 adds one); as steps, Matplotlib's", () => {
+  const prog = (kw: string) => `import warnings\nimport matplotlib.pyplot as plt\nwith warnings.catch_warnings(record=True) as w:\n    warnings.simplefilter('always')\n    plt.hist([0., 1.], bins=[0, 4e-309, 1], density=True${kw})\nprint([str(c.message) for c in w])`;
+  // (the deviation: Matplotlib 3.11.1 prints ['overflow encountered in divide', 'invalid value encountered in dot'])
+  assert.equal(run(prog("")), "['overflow encountered in divide']");
+  // (Matplotlib 3.11.1 prints ['overflow encountered in divide', 'invalid value encountered in dot', 'invalid value encountered in dot'])
+  assert.equal(run(prog(", cumulative=True")), "['overflow encountered in divide']");
+  // (as Matplotlib's)
+  assert.equal(run(prog(", histtype='step'")), "['overflow encountered in divide']");
+});
+
+test("autoscale(False) keeps the view the data give at that moment (Matplotlib 3.11.1 keeps the view last resolved, #7354)", () => {
+  const mpl = (body: string) => run("import matplotlib.pyplot as plt\nr = lambda t: tuple(round(float(v), 6) for v in t)\n" + body);
+  // (the issue's rows: a shared x axis, its other Axes' limits set with emit=False in between)
+  // (Matplotlib 3.11.1 prints (-0.25, 5.25) (1.0, 2.0))
+  assert.equal(mpl("_, (a, b) = plt.subplots(2, sharex=True)\nb.plot([0, 5], [0, 5])\nb.get_xlim()\na.set_xlim(1, 2, emit=False)\nb.plot([1, 10], [1, 5])\nb.autoscale(False, axis='x')\nprint(r(b.get_xlim()), r(a.get_xlim()))"), "(-0.5, 10.5) (1.0, 2.0)");
+  // (no read since the data came: Matplotlib keeps the view never resolved)
+  // (Matplotlib 3.11.1 prints (0.0, 1.0) (0.0, 1.0))
+  assert.equal(mpl("a = plt.subplots()[1]\na.plot([0, 5], [0, 5])\na.autoscale(False)\na.plot([1, 10], [1, 20])\nprint(r(a.get_xlim()), r(a.get_ylim()))"), "(-0.25, 5.25) (-0.25, 5.25)");
+  // (Matplotlib 3.11.1 prints (0.0, 1.0) (-1.0, 21.0))
+  assert.equal(mpl("a = plt.subplots()[1]\na.plot([0, 5], [0, 5])\na.autoscale(False, axis='x')\na.plot([1, 10], [1, 20])\nprint(r(a.get_xlim()), r(a.get_ylim()))"), "(-0.25, 5.25) (-1.0, 21.0)");
+  // (a view set (auto=True) or expanded by ticks, then read)
+  // (Matplotlib 3.11.1 prints (2.0, 4.0))
+  assert.equal(mpl("a = plt.subplots()[1]\na.set_xlim(2, 4, auto=True)\na.get_xlim()\na.plot([1, 10], [1, 10])\na.autoscale(False)\nprint(r(a.get_xlim()))"), "(0.55, 10.45)");
+  // (Matplotlib 3.11.1 prints (-2.0, 2.0))
+  assert.equal(mpl("a = plt.subplots()[1]\na.set_xticks([-2, 2])\na.get_xlim()\na.plot([1, 10], [1, 10])\na.autoscale(False)\nprint(r(a.get_xlim()))"), "(0.55, 10.45)");
+  // (tight margins pending when the view was read)
+  // (Matplotlib 3.11.1 prints (-0.25, 5.25))
+  assert.equal(mpl("a = plt.subplots()[1]\na.plot([0, 5], [0, 5])\na.get_xlim()\na.autoscale(tight=True)\na.plot([1, 10], [1, 10])\na.autoscale(False)\nprint(r(a.get_xlim()))"), "(0.0, 10.0)");
+  // (an image's view read)
+  // (Matplotlib 3.11.1 prints (-0.5, 1.5))
+  assert.equal(mpl("a = plt.subplots()[1]\na.plot([0, 5], [0, 5])\na.imshow([[1, 2], [3, 4]])\na.get_xlim()\na.plot([1, 10], [1, 10])\na.autoscale(False)\nprint(r(a.get_xlim()))"), "(-0.5, 10.525)");
+  // (both Axes sharing x turned off, the second one's data pending)
+  // (Matplotlib 3.11.1 prints (-0.25, 5.25) (-0.25, 5.25))
+  assert.equal(mpl("_, (a, b) = plt.subplots(2, sharex=True)\na.plot([0, 5], [0, 5])\na.get_xlim()\nb.plot([1, 10], [1, 10])\na.autoscale(False, 'x')\nb.autoscale(False, 'x')\nprint(r(a.get_xlim()), r(b.get_xlim()))"), "(-0.5, 10.5) (-0.5, 10.5)");
+  // (an inverted axis made logarithmic, then read)
+  // (Matplotlib 3.11.1 prints (1.0, 0.0))
+  assert.equal(mpl("a = plt.subplots()[1]\na.invert_xaxis()\na.set_xscale('log')\na.get_xlim()\na.plot([1, 10], [1, 10])\na.autoscale(False)\nprint(r(a.get_xlim()))"), "(11.220185, 0.891251)");
+});

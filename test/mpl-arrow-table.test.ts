@@ -344,8 +344,7 @@ a = FancyArrow(0, 0, 1, 1); t = a.get_transform(); u = a.get_transform(); print(
 fig, ax = plt.subplots(); ax.add_patch(a); print(a.get_transform() is ax.transData)
 fig, ax = plt.subplots(figsize=(2, 2), dpi=100); b = ax.arrow(0, 0, 1, 1); ax.clear(); b.axes = None
 print(b.get_transform() is ax.transData)
-print(tr(lambda: b.get_transform().transform([[0, 0]])))  # (refusal: Matplotlib 3.11.1 maps it to [[25., 22.]])
+print(tr(lambda: b.get_transform().transform([[0, 0]])))  # (Matplotlib 3.11.1's [[25., 22.]])
 `);
-  assert.equal(out, ["True True", "True", "True",
-    "NotImplementedError: transData.transform (display coordinates) is not in Sagebrush yet", ""].join("\n"));
+  assert.equal(out, ["True True", "True", "True", "array([[25., 22.]])", ""].join("\n"));
 });

@@ -5,6 +5,7 @@
 // tiny fake DOM.  Off by default (ENTRY_WRITES); on, an edit saves to the project, a run under way keeps an outside
 // change from reloading over it and asks instead, and a crashed tab's draft is offered (never a live tab's).
 //   bun web/cocalc/test-entry-writes.mjs
+import { gunzipSync } from "node:zlib";
 import { ENTRY_WRITES, finishCocalcEntry, startCocalcEntry } from "./entry-boot.js";
 import { fakeSession } from "./fake-session.js";
 import { Drafts, draftKey, legacyDraftKey } from "./drafts.js";
@@ -103,6 +104,9 @@ async function openEntry({ writes = true, kv = memKv(), Bus, confirm = () => tru
   t.nb.emit("change");
   try { await t.store.save(docOf("x = 2")); } catch (err) { refused = !!err.refused; }
   ok(refused && !t.w.project.calls?.writeIfUnchanged && /x = 1/.test(await t.disk()), "writes off: a save is refused (read-only), nothing written");
+  const ph = { cells: [{ id: "cocalc-refused", type: "markdown", code: "**Can't open lab1.ipynb: missing.**" }] };
+  const message = await t.store.save(ph).catch((e) => e.message);
+  ok(message === "not saved: read-only here" && t.store.refusedDoc === ph, "writes off: an earlier marker gets the unchanged read-only refusal");
   t.store.close();
 }
 
@@ -152,6 +156,49 @@ function timeTravel(id) {
   ok(steps.join() === "pushed", "sign-out: notebook pushed before waiting for TimeTravel");
   late.release(); await done;
   ok(steps.join() === "pushed,sealed,cleared" && t.store.closed && !h.listeners.size, "sign-out: seal reaches the project before clearing, then the recorder closes", steps);
+}
+{
+  const t = await openEntry(), h = timeTravel("v1"), save = gated();
+  const items = h.patches();
+  h.patches = () => items;
+  t.store.attachHistory(Promise.resolve(h)); await settle();
+  const r = t.store.recorder;
+  await r.flush();
+  items.push({ ...items[0], time: "v2", wall: 124 });
+  for (const f of h.listeners) f();
+  const write = t.store.files.writeIfUnchanged;
+  t.store.files.writeIfUnchanged = async (...args) => { await save.gate; return write(...args); };
+  t.nb.emit("change");
+  const saving = t.store.save(docOf("v2"));
+  t.store.detachHistory(); await settle();
+  ok(!h.listeners.size && !!t.store.inflight && !r.closed, "switch during save: stop listening but wait for the notebook");
+  items.push({ ...items[0], time: "after-switch", wall: 125 });
+  save.release(); await saving; await settle(); await r.queue.done; await settle();
+  const segments = [...t.w.project.disk].filter(([p]) => p.includes("/seg-"));
+  const bytes = segments[0]?.[1].bytes;
+  const ids = bytes && JSON.parse(gunzipSync(bytes).toString()).envs.map((e) => e.time);
+  ok(r.closed && segments.length === 1 && ids.join() === "v1,v2", "switch during save: seal only pre-switch versions after the write lands", ids);
+  t.store.close();
+}
+{
+  const t = await openEntry();
+  t.store.attachHistory(Promise.resolve(timeTravel("old"))); await settle();
+  const r = t.store.recorder;
+  t.w.project.fail("DISK_FULL", { verbs: ["create"] });
+  t.store.detachHistory(); await r.queue.done;
+  ok(/disk full/.test(r.notice) && !/disk full|\.local\/share/.test(textOf(t.root)), "switch: the retired recorder's failure leaves the new trust text alone");
+  t.store.close();
+}
+{
+  const t = await openEntry();
+  t.store.attachHistory(Promise.resolve(timeTravel("old"))); await settle();
+  t.store.markEdited();
+  t.w.project.touch(PATH, nbText("outside"));
+  await t.store.check(); t.store.hold();
+  t.w.project.disk.delete(PATH); await t.store.check();
+  await t.store.sealHistory();
+  ok(t.store.state === "held" && t.store.diskSeen()?.missing && !t.w.project.calls.create, "held question: poll sees deletion, seal writes nothing");
+  t.store.close();
 }
 // an edit whose save can't reach the project yet is kept in this browser as a draft (the drafts' session marker written)
 {
@@ -214,6 +261,25 @@ function timeTravel(id) {
   const kept = await kv.get(draftKey(PROJECT, PATH, "gone-tab", "a1"));
   ok(!all(t.dialogRoot).some((x) => x.className === "sb-offer" && /Unsaved work/.test(textOf(x))) && kept?.kind === "draft" && kept.handled?.how === "copy" && /Kept copies \(1\)/.test(textOf(t.dialogRoot)), "the offer goes; the draft itself stays, marked saved as a copy, listed under Kept copies", kept?.handled);
   live.close(); t.store.close();
+}
+// #16606 review: an entry the user's tab marked as its own (placeholder: false) is theirs even when its text quotes a
+// refusal exactly; its offer's Save as copy creates the copy and marks it handled (it was refused as a placeholder)
+{
+  const Bus = channelBus(), kv = memKv();
+  const crashed = new Drafts({ kv, project: PROJECT, path: PATH, tab: "gone-tab", account: "a1" });
+  await crashed.startSession();
+  const quote = { name: "lab1", mode: "python", cells: [{ id: "cocalc-refused", type: "markdown", code: "**Can't open hw/lab1.ipynb: it couldn't be read from the project.**\n\nThe file is left as it is: nothing here is saved to it." }] };
+  await crashed.writeDraft(quote, "x", 3);
+  const t = await openEntry({ kv, Bus });
+  await tick(400); await settle();
+  ok(/Unsaved work on this notebook/.test(textOf(t.dialogRoot)) && (await kv.get(draftKey(PROJECT, PATH, "gone-tab", "a1")))?.placeholder === false, "a user draft quoting a refusal exactly (placeholder: false) is offered");
+  await click(t.dialogRoot, "Save as copy");
+  await settle();
+  const copies = (await t.w.project.files.list("hw")).map((x) => x.name).filter((n) => n.includes("my copy"));
+  const kept = await kv.get(draftKey(PROJECT, PATH, "gone-tab", "a1"));
+  ok(copies.length === 1 && /couldn't be read from the project/.test(new TextDecoder().decode((await t.w.project.files.read(`hw/${copies[0]}`)).bytes)) && kept?.handled?.how === "copy",
+    "…and its Save as copy makes the copy and marks the entry saved as a copy", { copies, handled: kept?.handled, text: textOf(t.dialogRoot) });
+  t.store.close();
 }
 // Discard drops a crashed tab's draft
 {
@@ -674,6 +740,20 @@ const offerRows = (root) => all(root).filter((x) => x.className === "sb-offer");
   ok(b.copies.join() === "second" && (await kv.get(w.recoveryKey)).handled?.how === "copy", "…and Save as copy copies the replacement, marked saved as a copy");
   b.off();
 }
+// A second scan found real work, but the row's refresh reads a placeholder left meanwhile.
+{
+  const kv = memKv(), b = barWith(kv);
+  const w = await offerWith(kv, (w) => w.writeDraft(docOf("first"), "s", 1));
+  b.emit({ drafts: await b.drafts.offers() }); await settle();
+  const before = offerRows(b.root).length;
+  await w.writeDraft(docOf("second"), "s", 2);
+  const drafts = await b.drafts.offers();
+  const code = "**Can't open hw/lab1.ipynb: it couldn't be read from the project.**\n\nThe file is left as it is: nothing here is saved to it.";
+  await kv.put(w.key, { kind: "draft", editGen: 3, time: Date.now(), doc: { name: "lab1", mode: "python", cells: [{ id: "cocalc-refused", type: "markdown", code }] } });
+  b.emit({ drafts }); await settle();
+  ok(before === 1 && drafts.length === 1 && !offerRows(b.root).length && !buttons(b.root).length, "a refresh that finds a placeholder removes the row and its Save as copy");
+  b.off();
+}
 // 7: a kept copy confirmed and dropped by a later read: the next read's offers leave it off the list; a Discard on a
 //    list opened before it says it's gone, and its row goes
 {
@@ -840,10 +920,63 @@ for (const where of ["inflight", "pending"]) {
   const first = await t.store.save(t.nb.doc).catch((e) => e.code);
   t.nb.doc = docOf("x = 3"); t.nb.emit("change");
   const refused = await t.store.save(t.nb.doc).catch((e) => e.refused);
+  await t.store.drafts.queue;
+  const reader = new Drafts({ kv: t.kv, project: PROJECT, path: PATH, tab: "next", account: "a1" });
+  const offered = (await reader.offers())[0]?.entry.doc.cells[0].code;
+  ok(offered === "x = 3", "after ARCHIVED a later page is offered the newest refused edit", offered);
   const back = await reattach(t);
   ok(first === "ARCHIVED" && refused === true && t.store.pending?.text.includes("x = 2") && back === "x = 3" && t.store.state === "refused", "reattach after ARCHIVED: the newer refused edit x = 3 is shown", { first, refused, back, state: t.store.state });
   t.store.noteQueued(docOf("x = 4"));
   ok(await reattach(t) === "x = 4", "a still newer queued edit supersedes the refused edit");
+  t.store.close();
+}
+
+// saved() retries the snapshot from the previous visit with a fresh stamp, sometimes behind another save.
+for (const queued of [false, true]) {
+  const t = await openEntry();
+  const autosave = async (code) => {
+    t.nb.doc = docOf(code); t.nb.emit("change");
+    return t.store.save(t.nb.doc, { stamp: t.store.stamp() }).catch((e) => e.code ?? e.refused);
+  };
+  t.w.project.fail("ARCHIVED", { verbs: ["writeIfUnchanged"] });
+  const first = await autosave("x = 2"), second = await autosave("x = 3"), retry = t.nb.doc;
+  const back = await reattach(t);
+  await autosave("x = 4");
+  const stamp = t.store.stamp();
+  if (queued) t.store.noteQueued(retry, stamp);
+  await t.store.save(retry, { stamp }).catch(() => {});
+  const again = await reattach(t);
+  ok(first === "ARCHIVED" && second === true && back === "x = 3" && again === "x = 4", `retry of the earlier visit's refused save (queued: ${queued}): second return shows x = 4`, { first, second, back, again });
+  t.store.close();
+}
+
+// The session announces the lapse before the archived write rejects. Reauth should retry against the original base.
+for (const changed of [false, true]) {
+  const t = await openEntry();
+  t.w.project.fail("ARCHIVED", { verbs: ["writeIfUnchanged"] });
+  t.nb.emit("change");
+  const first = await t.store.save(docOf("x = 2")).catch((e) => e.code);
+  const outcome = (p) => Promise.race([p.then(() => "ok", (e) => e.code ?? e.message), tick(500).then(() => "pending")]);
+  const lapsed = t.e.session.lapsed, paused = await outcome(t.store.push());
+  ok(first === "ARCHIVED" && lapsed && paused === "ARCHIVED", "push while lapsed reports ARCHIVED", { first, lapsed, paused });
+  if (changed) t.w.project.touch(PATH, nbText("outside"));
+  t.w.open = () => ({ closed: false });
+  const auth = t.e.session.reauth();
+  const ch = new t.w.BroadcastChannel(`sb-cocalc:${PROJECT}`);
+  ch.postMessage({ kind: "reauth-code", code: "again", project: PROJECT });
+  await auth; ch.close();
+  const back = await reattach(t);
+  const pushed = await outcome(t.store.push());
+  if (changed) {
+    ok(pushed === "CONFLICT" && t.store.asking && back === "x = 2" && (await t.disk()).includes("outside"), "reauth after ARCHIVED preserves an outside edit and asks", { pushed, back });
+  } else {
+    const state = t.store.state;
+    t.nb.emit("change");
+    const save = t.store.save(docOf("x = 4"));
+    const [saved, flushed] = await Promise.all([outcome(save), outcome(t.store.push())]);
+    ok(back === "x = 2" && pushed === "ok" && state === "clean" && saved === "ok" && flushed === "ok" && !t.store.unsynced() && (await t.disk()).includes("x = 4"),
+      "reauth after ARCHIVED: clean on return, x = 4 saves and push resolves", { pushed, state, saved, flushed });
+  }
   t.store.close();
 }
 

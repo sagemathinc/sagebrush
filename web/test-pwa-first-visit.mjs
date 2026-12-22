@@ -93,7 +93,7 @@ async function visit(variant) {
     const k = await ev(`(() => { const cs = [...document.querySelectorAll('.cell')]; if (cs.at(-1).querySelector('textarea').value.trim()) document.querySelector('#add').click(); return document.querySelectorAll('.cell').length - 1; })()`);
     const c = `document.querySelectorAll('.cell')[${k}]`;
     await ev(`(() => { const c = ${c}; const ta = c.querySelector('textarea'); ta.value = ${JSON.stringify(code)}; ta.dispatchEvent(new Event('input', {bubbles: true})); c.querySelector('[data-a=run]').click(); })()`);
-    await until(`/\\[\\d+\\]/.test(${c}.querySelector('.n').textContent)`, 120000);
+    await until(`${c}.querySelector('.time').textContent.endsWith(' ms')`, 120000);
     return String(await ev(`${c}.querySelector('.out').textContent`));
   }
   const keptExpr = (path) => `(async () => { for (const name of await caches.keys()) { if (!name.startsWith("sagebrush-")) continue; const c = await caches.open(name); if ((await c.keys()).some((r) => new URL(r.url).pathname === ${JSON.stringify("/" + path)})) return true; } return false; })()`;

@@ -798,5 +798,25 @@
   "class": "none",
   "owner": "lattice reduction (engine/poly lll)",
   "reason": "test code: exercises the routes, the cut, the budget and the census; refuses nothing itself"
+ },
+ "engine/poly/src/lll.rs :: work_refusal_needs_more_than_remains :: let b = Budget::new(Limits { work, ..Limits::UNLIMITED }); #0": {
+  "class": "none",
+  "owner": "lattice reduction (engine/poly l2)",
+  "reason": "test code: exercises the budget and its refusals; refuses nothing itself"
+ },
+ "engine/poly/src/lll.rs :: work_refusal_needs_more_than_remains :: let b = Budget::new(Limits { work: 3_570_000 + short - 1, ..Limits::UNLIMITED }); #0": {
+  "class": "none",
+  "owner": "lattice reduction (engine/poly l2)",
+  "reason": "test code: exercises the budget and its refusals; refuses nothing itself"
+ },
+ "engine/poly/src/lll.rs :: work_refusal_needs_more_than_remains :: let b = Budget::new(Limits { work: 3_570_000 + short, ..Limits::UNLIMITED }); #0": {
+  "class": "none",
+  "owner": "lattice reduction (engine/poly l2)",
+  "reason": "test code: exercises the budget and its refusals; refuses nothing itself"
+ },
+ "engine/poly/src/lll.rs :: work_refusal_needs_more_than_remains :: let b = Budget::new(Limits { work: 3_570_000, ..Limits::UNLIMITED }); #0": {
+  "class": "none",
+  "owner": "lattice reduction (engine/poly l2)",
+  "reason": "test code: exercises the budget and its refusals; refuses nothing itself"
  }
 }

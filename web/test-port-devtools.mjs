@@ -3,13 +3,14 @@
 // and #579's checks.3): fake Chromes, no browser.  A timeout lists the profile (none, empty, populated); given the
 // process, one that exits fails at once with its code and the tail of its stderr, one that can't be started fails at
 // once in words, a chatty one's stderr is drained and cut to its last CHROME_STDERR_TAIL bytes, and one that says its
-// port still gives it.  Each check against its own fake.
+// port still gives it.  Each check against its own fake.  And launchChrome's Chrome ends with its test on every way
+// out (a signal, an exit without close(), close()).
 import { execFileSync, spawn } from "node:child_process";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { createServer } from "node:http";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import { CHROME_START_MS, CHROME_STDERR_TAIL, PROFILE_LIST_MAX, devtoolsPort, devtoolsTargets, startChrome } from "./test-port.mjs";
 
 const dir = mkdtempSync(join(tmpdir(), "sb-devtools-port-"));
@@ -256,9 +257,15 @@ try {
       s.close();
     }
     {
-      const s = await serve(() => [[{ type: "service_worker", webSocketDebuggerUrl: "ws://x" }], 0]);
-      const r = await timed(devtoolsTargets(s.port, 800));
-      check(/didn't list a page within 0\.8 s/.test(r.err ?? "") && /no page target yet/.test(r.err ?? "") && r.ms < 1000, "a target list with no page is not taken", r);
+      // (a 5 s bound, not 0.8 s: this row is about what an answer with no page does, so at least one answer must come
+      //  inside the bound. On a busy hosted runner a first request to this server took over 0.8 s, so the bound ran
+      //  out on an aborted request, and the reason named the abort instead (train #15748). How long the bound holds
+      //  is the next row's and the two rows above's to say. Each answer takes 105 ms, so the bound usually cuts a
+      //  request short at the end, as a busy runner's can; the reason is still the no-page answer, a Codex review.)
+      let asked = 0;
+      const s = await serve(() => (asked++, [[{ type: "service_worker", webSocketDebuggerUrl: "ws://x" }], 105]));
+      const r = await timed(devtoolsTargets(s.port, 5000));
+      check(r.ok === undefined && /didn't list a page within 5 s/.test(r.err ?? "") && /no page target yet/.test(r.err ?? "") && asked >= 1 && r.ms < 6000, "a target list with no page is not taken", { ...r, asked });
       s.close();
     }
     {
@@ -316,6 +323,130 @@ try {
       for (const n of reads(text)) own.push(`${f}:${n}`);
     }
     check(own.length === 0, "no script reads DevToolsActivePort itself: every one uses devtoolsPort (#13262)", own);
+  }
+  // launchChrome: a Chrome ends with its test on every way out.  A harness's SIGTERM runs no `finally`, and the Chromes
+  // it left, re-parented to init, held their memory and their profiles for days.  The fake Chrome (a shell script
+  // running node) starts a helper that, like Chrome's renderers, outlives its parent for a moment, writing to the
+  // profile, and then exits; it notes both PIDs and its profile.  A driver process launches it, then is signalled, exits without close(), closes it (three times), is
+  // signalled during close(), has its close() fail, or has its whole process group killed (a supervisor's SIGKILL, which
+  // no handler sees: Chrome must not have left that group).
+  {
+    const fakeSource = join(dir, "launch-fake.mjs");
+    writeFileSync(fakeSource, [
+      `import { spawn } from "node:child_process";`,
+      `import { writeFileSync } from "node:fs";`,
+      `import { join } from "node:path";`,
+      `const profile = process.argv.find((a) => a.startsWith("--user-data-dir=")).slice("--user-data-dir=".length);`,
+      `const helper = spawn(process.execPath, ["-e", "const p = process.ppid; setInterval(() => { if (process.ppid !== p) { setTimeout(() => { try { require('fs').mkdirSync(process.argv[1] + '/late', { recursive: true }); } catch {} process.exit(0); }, 150); } }, 50)", profile], { stdio: "ignore" });`,
+      `const files = Number(process.env.SB_LAUNCH_FILES ?? 0);`,
+      `if (files) { const { mkdirSync } = await import("node:fs"); mkdirSync(join(profile, "many")); for (let i = 0; i < files; i++) writeFileSync(join(profile, "many", "f" + i), "x"); }`,
+      `writeFileSync(join(process.env.SB_LAUNCH_NOTES, "fake.json"), JSON.stringify({ pid: process.pid, helper: helper.pid, profile }));`,
+      `setInterval(() => {}, 1000);`,
+    ].join("\n"));
+    const fakeChrome = join(dir, "launch-fake-chrome");
+    writeFileSync(fakeChrome, `#!/bin/sh\nexec ${JSON.stringify(process.execPath)} ${JSON.stringify(fakeSource)} "$@"\n`, { mode: 0o755 });
+    const driver = join(dir, "launch-driver.mjs");
+    writeFileSync(driver, [
+      `import { chmodSync, existsSync, mkdirSync, readdirSync, rmSync, writeFileSync } from "node:fs";`,
+      `import { tmpdir } from "node:os";`,
+      `import { join } from "node:path";`,
+      `const { launchChrome } = await import(${JSON.stringify(pathToFileURL(join(dirname(fileURLToPath(import.meta.url)), "test-port.mjs")).href)});`,
+      `const notes = process.env.SB_LAUNCH_NOTES, mode = process.argv[2];`,
+      `if (mode === "badchrome") {`,
+      `  const prefix = "sb-launch-bad-" + process.pid + "-", made = () => readdirSync(tmpdir()).filter((f) => f.startsWith(prefix));`,
+      `  try { launchChrome(prefix, ["about:blank"]); console.log("LAUNCHED"); } catch (e) { console.log("THREW", e.code, JSON.stringify(made())); }`,
+      `  for (const f of made()) rmSync(join(tmpdir(), f), { recursive: true, force: true });`,
+      `  process.exit(0);`,
+      `}`,
+      `const c = launchChrome("sb-launch-", ["--headless", "about:blank"], mode === "natural-pipe" ? { stdio: ["ignore", "ignore", "pipe"] } : {});`,
+      `for (const t = Date.now(); !existsSync(join(notes, "fake.json")) && Date.now() - t < 20000; ) await new Promise((r) => setTimeout(r, 20));`,
+      `await new Promise((r) => setTimeout(r, 100));`,
+      `console.log("READY");`,
+      `if (mode === "exit") process.exit(3);`,
+      `if (mode.startsWith("natural")) { console.log("END"); }`,
+      `if (mode === "close") { await Promise.all([c.close(), c.close()]); await c.close(); console.log("CLOSED"); }`,
+      `else if (mode === "closing") { c.close(); process.kill(process.pid, "SIGTERM"); setInterval(() => {}, 1000); }`,
+      `else if (mode === "rmfail") {`,
+      `  const locked = join(c.profile, "locked");`,
+      `  mkdirSync(locked); writeFileSync(join(locked, "f"), "x"); chmodSync(locked, 0o500);`,
+      `  const r = await c.close().then(() => "resolved", (e) => "rejected " + e.code);`,
+      `  console.log("CLOSE", r, existsSync(c.profile));`,
+      `  chmodSync(locked, 0o700);`,
+      `}`,
+      `else if (!mode.startsWith("natural")) setInterval(() => {}, 1000);`,
+    ].join("\n"));
+    // (a zombie, dead but not yet reaped (as under a child subreaper), isn't alive)
+    const alive = (pid) => {
+      try { process.kill(pid, 0); } catch { return false; }
+      try { return !/^\S+ \(.*\) Z/.test(readFileSync(`/proc/${pid}/stat`, "utf8")); } catch { return true; }
+    };
+    const pause = (ms) => new Promise((r) => setTimeout(r, ms));
+    /** @param {string} mode @param {{ signal?: NodeJS.Signals, again?: number, group?: boolean, env?: Record<string, string> }} [o] */
+    const launchRun = async (mode, { signal, again, group = false, env = {} } = {}) => {
+      const notes = join(dir, `launch-${mode}-${signal ?? ""}${group ? "-group" : ""}${again !== undefined ? "-again" : ""}`);
+      mkdirSync(notes);
+      const child = spawn(process.execPath, [driver, mode], { detached: group, stdio: ["ignore", "pipe", "pipe"], env: { ...process.env, CHROME: fakeChrome, SB_LAUNCH_NOTES: notes, ...env } });
+      let out = "";
+      child.stdout.on("data", (d) => { out += d; });
+      child.stderr.on("data", (d) => { out += d; });
+      const exited = new Promise((r) => child.once("exit", (code, sig) => r({ code, sig })));
+      for (const t = Date.now(); !out.includes("READY") && child.exitCode === null && Date.now() - t < 20000; ) await pause(20);
+      let info = null;
+      try { info = JSON.parse(readFileSync(join(notes, "fake.json"), "utf8")); } catch {}
+      if (group && child.pid) try { process.kill(-child.pid, "SIGKILL"); } catch {}
+      else if (signal) {
+        child.kill(signal);
+        if (again !== undefined) { await pause(again); child.kill(signal); }
+      }
+      let watchdog;
+      const end = await Promise.race([exited, new Promise((r) => { watchdog = setTimeout(() => { child.kill("SIGKILL"); r("timeout"); }, 20000); })]);
+      clearTimeout(watchdog);
+      const pids = info ? [info.pid, info.helper] : [];
+      for (const t = Date.now(); pids.some(alive) && Date.now() - t < 3000; ) await pause(50);
+      const left = pids.filter(alive);
+      for (const pid of left) try { process.kill(pid, "SIGKILL"); } catch {}
+      const profileLeft = info ? existsSync(info.profile) : null;
+      // (a profile left behind, as the group SIGKILL leaves one: removed here, never kept)
+      if (profileLeft) rmSync(info.profile, { recursive: true, force: true });
+      return { end, out: out.slice(-400), started: Boolean(info), left, profileLeft };
+    };
+    /** @param {unknown} end @param {number} code */
+    const exitedWith = (end, code) => typeof end === "object" && end !== null && /** @type {{ code: number }} */ (end).code === code;
+    for (const [signal, code] of /** @type {const} */ ([["SIGTERM", 143], ["SIGINT", 130], ["SIGHUP", 129]])) {
+      const r = await launchRun("signal", { signal });
+      check(r.started && exitedWith(r.end, code) && r.left.length === 0 && r.profileLeft === false,
+        `launchChrome: on ${signal} its Chrome and that Chrome's helpers end, the profile is removed, and the test exits ${code}`, r);
+    }
+    for (const mode of ["natural", "natural-pipe"]) {
+      const r = await launchRun(mode);
+      check(r.started && exitedWith(r.end, 0) && r.out.includes("END") && r.left.length === 0 && r.profileLeft === false,
+        `launchChrome: a test that simply ends (no close(), no process.exit()${mode === "natural-pipe" ? ", Chrome's stderr piped" : ""}) exits 0, ending its Chrome and removing the profile`, r);
+    }
+    // (a second SIGTERM while the first one's cleanup runs, as timeout(1) sends one to the test and then its group: the
+    //  profile's 20000 files keep that cleanup busy past the second signal)
+    const twice = await launchRun("signal", { signal: "SIGTERM", again: 30, env: { SB_LAUNCH_FILES: "20000" } });
+    check(twice.started && exitedWith(twice.end, 143) && twice.left.length === 0 && twice.profileLeft === false,
+      "launchChrome: a second SIGTERM during the first one's cleanup doesn't cut it short (exit 143, Chrome ended, profile removed)", { ...twice, out: twice.out.slice(-200) });
+    const ex = await launchRun("exit");
+    check(ex.started && exitedWith(ex.end, 3) && ex.left.length === 0 && ex.profileLeft === false,
+      "launchChrome: a test that exits without close() still ends its Chrome and removes the profile", ex);
+    const cl = await launchRun("close");
+    check(cl.started && exitedWith(cl.end, 0) && cl.out.includes("CLOSED") && cl.left.length === 0 && cl.profileLeft === false,
+      "launchChrome: close() (called three times) ends Chrome and its helpers and removes the profile", cl);
+    const during = await launchRun("closing");
+    check(during.started && exitedWith(during.end, 143) && during.left.length === 0 && during.profileLeft === false,
+      "launchChrome: a SIGTERM while close() is still running ends Chrome and removes the profile (exit 143)", during);
+    const grp = await launchRun("signal", { group: true });
+    check(grp.started && typeof grp.end === "object" && grp.left.length === 0,
+      "launchChrome: a SIGKILL to the test's whole process group (no handler runs) ends its Chrome too: Chrome stays in that group", grp);
+    const bad = await launchRun("badchrome", { env: { CHROME: "" } });
+    check(/THREW ERR_INVALID_ARG_VALUE \[\]/.test(bad.out),
+      "launchChrome: a launch that throws at once (CHROME empty) removes the profile it made", bad);
+    if (process.getuid?.() !== 0) {
+      const rm = await launchRun("rmfail");
+      check(rm.started && exitedWith(rm.end, 0) && /CLOSE rejected EACCES true/.test(rm.out) && rm.left.length === 0 && rm.profileLeft === false,
+        "launchChrome: close() rejects when the profile can't be removed (EACCES), and the exit still ends Chrome and removes it", rm);
+    }
   }
 } finally {
   rmSync(dir, { recursive: true, force: true });

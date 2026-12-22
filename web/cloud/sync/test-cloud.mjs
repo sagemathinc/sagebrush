@@ -128,6 +128,49 @@ try {
   // ---- ownership on every call: another account sees nothing of it
   ok((await Bc("GET", `volumes/${vid}/head`)).status === 403, "another account's HEAD read: 403");
   ok((await Bc("GET", `volumes/${vid}/objects/config`)).status === 403, "another account's object read: 403");
+
+  // ---- the key file: at most one, at creation, at keys/<its SHA-256>; listed and read by the owner only
+  {
+    ok(JSON.stringify((await (await A1("GET", `volumes/${vid}/keys`)).json()).keys) === "[]", "a volume made without a key file: no keys listed");
+    const keyFile = Buffer.from('{"kdf":"scrypt","N":32768,"r":8,"p":1,"salt":"c2FsdA==","data":"c2VhbGVk"}');
+    let rk = await A1("POST", "volumes", { json: { sealed_meta: "sealed", config: b64("cfg"), key_commitment: "kc", key: keyFile.toString("base64") } });
+    const made = await rk.json();
+    ok(rk.status === 201 && made.key === sha(keyFile), "a volume made with its key file: the key's id is its SHA-256: " + JSON.stringify(made));
+    rk = await A1("GET", `volumes/${made.vid}/keys`);
+    ok(rk.status === 200 && JSON.stringify((await rk.json()).keys) === JSON.stringify([sha(keyFile)]), "its keys listed: that one id");
+    rk = await A1("GET", `volumes/${made.vid}/objects/keys/${sha(keyFile)}`);
+    ok(rk.status === 200 && Buffer.from(await rk.arrayBuffer()).equals(keyFile) && rk.headers.get("content-disposition") === "attachment", "the key file read back: its bytes, as an attachment");
+    ok((await Bc("GET", `volumes/${made.vid}/keys`)).status === 403, "another account's key list: 403");
+    ok((await Bc("GET", `volumes/${made.vid}/objects/keys/${sha(keyFile)}`)).status === 403, "another account's key read: 403");
+    for (const [what, key] of [["empty", ""], ["not base64", "%%%"], ["over 16 KiB", Buffer.alloc(16 * 1024 + 1, 1).toString("base64")], ["not a string", 7]]) {
+      rk = await A1("POST", "volumes", { json: { sealed_meta: "sealed", config: b64("cfg"), key_commitment: "kc", key } });
+      ok(rk.status === 400, `a key file ${what}: 400: ` + rk.status);
+    }
+    // (a create whose key or HEAD write fails: nothing of it left behind, and the same id created again works)
+    const objectsOf = async (id) => (await bucket.list({ prefix: `v/${id}/` })).objects.map((o) => o.key).sort();
+    for (const [what, suffix] of [["key", "/keys/" + sha(keyFile)], ["HEAD", "/HEAD"]]) {
+      const id = (what === "key" ? "k" : "h").repeat(26), v = volume(id);
+      const args = { vid: id, owner: sha(A), device: "one", sealed_meta: "s", config: b64("cfg " + what), key_commitment: "kc", key: keyFile.toString("base64") };
+      await v.testFailPut({ suffix });
+      const failed = await v.create(args).then(() => "created", (e) => "threw: " + e.message);
+      ok(/^threw/.test(failed) && JSON.stringify(await objectsOf(id)) === "[]", `a create whose ${what} write fails: it fails, and nothing of it is left: ` + JSON.stringify({ failed, left: await objectsOf(id) }));
+      const again = await v.create(args);
+      ok(again.ok?.key === sha(keyFile) && JSON.stringify((await v.keyIds({ owner: sha(A) })).ok?.keys) === JSON.stringify([sha(keyFile)]) && (await v.head({ owner: sha(A) })).ok?.generation === 0, `…the same id created again: its HEAD, config and key`);
+    }
+    // (the key's checksum: bytes altered on the way to the bucket are refused by it, and the create leaves nothing)
+    {
+      const id = "c".repeat(26), v = volume(id);
+      await v.testCorruptPut({ suffix: "/keys/" + sha(keyFile) });
+      const bad = await v.create({ vid: id, owner: sha(A), device: "one", sealed_meta: "s", config: b64("cfg"), key_commitment: "kc", key: keyFile.toString("base64") }).then(() => "created", (e) => "threw");
+      ok(bad === "threw" && JSON.stringify(await objectsOf(id)) === "[]", "a key file altered on its way to the bucket: refused by its SHA-256, nothing left: " + JSON.stringify({ bad, left: await objectsOf(id) }));
+    }
+    // (the key list: at most 100 ids, however many key files the prefix holds)
+    {
+      for (let i = 0; i < 105; i++) await bucket.put(`v/${made.vid}/keys/${sha("extra key " + i)}`, "k");
+      const listed = (await (await A1("GET", `volumes/${made.vid}/keys`)).json()).keys;
+      ok(listed.length === 100 && listed.every((x) => /^[0-9a-f]{64}$/.test(x)), "106 key files: 100 ids listed: " + listed.length);
+    }
+  }
   ok((await Bc("POST", `volumes/${vid}/pushes`, { json: { base_generation: 0 } })).status === 403, "another account's push: 403");
 
   // ---- a push, and its staging PUTs

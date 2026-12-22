@@ -107,7 +107,7 @@ try {
   check((await ev("document.querySelector('[data-sbb=pr-where]').textContent")) === "1 / 5", "Home: the first");
   await key("End", 35);
   check((await ev("document.querySelector('[data-sbb=pr-where]').textContent")) === "5 / 5" && await ev("document.querySelector('[data-sbb=pr-next]').disabled"), "End: the last (the next page's step)");
-  // moves overtaken (CORR-2B5-1, daybreak): a page slow to draw (the host's
+  // moves overtaken (CORR-2B5-1, the hardening review): a page slow to draw (the host's
   // pictures, held), End then Home, done in the other order: Home's frame,
   // not End's step
   await key("Home", 36);
@@ -156,7 +156,7 @@ try {
   if (process.env.SHOT) { await key("ArrowRight", 39); const r = await send("Page.captureScreenshot", { format: "png" }); (await import("node:fs")).writeFileSync(process.env.SHOT, Buffer.from(r.data, "base64")); }
   await key("Escape", 27);
   check(await ev("!document.querySelector('.sbb').classList.contains('sbb-present')"), "...and Esc leaves it");
-  // a move whose page is slow to draw, the board destroyed meanwhile (CORR-C08-1, daybreak): nothing more happens, nothing thrown
+  // a move whose page is slow to draw, the board destroyed meanwhile (CORR-C08-1, the hardening review): nothing more happens, nothing thrown
   await ev(`(async () => { const m = await import(new URL("board.js", location.href).href), im = m.host.images, ensure = im.ensure.bind(im); window.__gates = []; im.ensure = (names) => new Promise((ok) => window.__gates.push(() => ensure(names).then(ok))); return 1; })()`);
   await ev(`${B}.present().then(() => 1)`);
   await ev("window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Home', bubbles: true })), 1");

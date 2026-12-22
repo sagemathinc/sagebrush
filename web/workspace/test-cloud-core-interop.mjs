@@ -1,4 +1,4 @@
-// ci: none (needs the built .wasm and a write DIR, cargo, read DIR sequence; the cloud-core CI job will run it inline)
+// ci: inline (ci.yml's cloud-core job runs it: write DIR, cargo test --test review, read DIR)
 // The TESTS review of #13552: the BUILT .wasm against rustic_core, both ways, through a directory (ci.yml's
 // cloud-core job; locally after node scripts/build-cloud-core.mjs):
 //   bun web/workspace/test-cloud-core-interop.mjs write DIR   the .wasm writes a repository (size boundaries around the

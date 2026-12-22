@@ -672,7 +672,7 @@ async def test_auth_refused_has_no_effect():
     assert p.answer(rid)[0] == 401 and not gw.binding.runs and gw.stats["queuedPayloadBytes"] == 0
 
 
-# ---- grader's #762 TESTS group A: the real verification path (the GW fake above replaces _verify), the dedupe key,
+# ---- the test review's #762 TESTS group A: the real verification path (the GW fake above replaces _verify), the dedupe key,
 # the event seq
 
 class RealGW(G.Gateway):
@@ -796,7 +796,7 @@ async def test_event_seq_increases():
     assert len(seqs) >= 4 and seqs == list(range(1, len(seqs) + 1)), seqs
 
 
-# ---- grader's #762 TESTS groups B-D, the observable ones (the rest: equivalence, in the PR body)
+# ---- the test review's #762 TESTS groups B-D, the observable ones (the rest: equivalence, in the PR body)
 
 def gate_hold(ids):
     """An auth hold that holds the given request ids until the gate opens."""
@@ -1282,7 +1282,7 @@ async def test_fence_every_handoff():
     assert port.h.posts == [], port.h.posts
     assert gw.binding.runs["stale"].outcome == {"status": "stopped", "reason": "kernel restarted"}
     assert not [t for t in asyncio.all_tasks() if t is not asyncio.current_task()]
-    # the same for a single run (astra's r3 follow-up): no start event after its stop, no payload read, no post
+    # the same for a single run (the correctness review's r3 follow-up): no start event after its stop, no payload read, no post
     port = Scripted(auto=False)
     s, c, gw, p = await bound(port)
     errors = []
@@ -1414,9 +1414,10 @@ async def test_output_kind_carried():
     h({"id": 1, "display": {"text/html": "<b>H</b>"}, "metadata": {"text/html": {"isolated": True}}, "result": True})
     h({"id": 1, "display": {"text/plain": "N"}, "metadata": ["not", "an", "object"]})
     h({"id": 1, "display": {"text/plain": "E"}, "metadata": {}})
+    h({"id": 1, "clear": True})  # (a kernel's clear_output: the page's clear event, as src/local-gateway.ts's)
     h({"id": 1, "done": True, "ms": 2})
     await settle()
-    ev = [{k: v for k, v in e.items() if k != "seq"} for e in events_of(gw, "r1") if e["type"] in ("stream", "display")]
+    ev = [{k: v for k, v in e.items() if k != "seq"} for e in events_of(gw, "r1") if e["type"] in ("stream", "display", "clear")]
     assert ev == [
         {"type": "stream", "name": "stderr", "text": "Traceback...\n", "exception": {"ename": "ValueError", "evalue": "bad"}, "mark": 3},
         {"type": "stream", "name": "stdout", "text": "2\n", "result": True, "mark": 4},
@@ -1430,6 +1431,7 @@ async def test_output_kind_carried():
         {"type": "display", "data": {"text/html": "<b>H</b>"}, "metadata": {"text/html": {"isolated": True}}, "result": True},
         {"type": "display", "data": {"text/plain": "N"}},
         {"type": "display", "data": {"text/plain": "E"}},
+        {"type": "clear"},
     ], ev
 
 

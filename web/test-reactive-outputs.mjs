@@ -37,17 +37,19 @@ const ready = "window.sagebrush && document.querySelectorAll('#cells .cell').len
 const out = (i) => ev(`sagebrush.notebook.cells()[${i}].out.textContent.trim()`);
 const count = () => ev("sagebrush.notebook.cells().length");
 // (cell i, made if needed, its text replaced as typed, then Shift+Enter: a trusted key, the person's)
-// (and waits for that run: the cell's count label changed from what it was, and nothing queued or running)
+// (and waits for that run: a run has started, and nothing is queued or running)
 const typeAndRun = async (i, text) => {
-  await ev(`(() => { const nb = sagebrush.notebook; while (nb.cells().length <= ${i}) nb.addCell(''); const c = nb.cells()[${i}]; window.__n = c.n.textContent; c.n.textContent = '[?]'; c.ta.focus(); c.ta.select(); return true; })()`);
+  await ev(`(() => { const nb = sagebrush.notebook; while (nb.cells().length <= ${i}) nb.addCell(''); const c = nb.cells()[${i}]; window.__started = false; const off = nb.on('running', on => { if (on) { window.__started = true; off(); } }); c.ta.focus(); c.ta.select(); return true; })()`);
   await send("Input.insertText", { text });
   for (const type of ["keyDown", "keyUp"]) await send("Input.dispatchKeyEvent", { type, key: "Enter", code: "Enter", windowsVirtualKeyCode: 13, modifiers: 8 });
-  await until(`(() => { const t = sagebrush.notebook.cells()[${i}].n.textContent; return /^\\[\\d+\\]$/.test(t); })()`, 30000);
+  await until("window.__started");
   await settled();
 };
 // (nothing queued or running)
 const settled = () => until("!document.querySelector('#cells .cell.running, #cells .cell.queued')", 30000);
 try {
+  await send("Page.enable");
+  await send("Page.addScriptToEvaluateOnNewDocument", { source: `Object.defineProperty(navigator, "modelContext", { value: { registerTool(t) { (window.__tools ??= {})[t.name] = t; } } });` });
   await send("Page.navigate", { url: base });
   await until(ready);
   // (a new notebook: nothing from an earlier test)
@@ -110,6 +112,154 @@ try {
   await settled();
   await until(`sagebrush.notebook.cells()[${q + 3}].out.textContent.trim() === '1000'`, 15000).catch(() => {});
   ok((await out(q + 3)) === "1000", `the middle one starts showing a value: \`___\` reruns, now 1000 (${await out(q + 3)})`);
+
+  // Positions include empty code cells. Record the prompt during the run too, before any result exists.
+  const prev = await ev("sagebrush.kernel.uid");
+  await ev(`document.querySelector('#filebtn').click(); document.querySelector('[data-f="new"]').click(); true`);
+  await until(`sagebrush.kernel.uid !== ${prev} && sagebrush.kernel.ready`);
+  const positions = await ev(`(async () => {
+    const nb = sagebrush.notebook;
+    nb.load({ mode: "python", cells: [
+      { id: "a", code: "1", n: 9, outputs: [{ output_type: "execute_result", execution_count: 7, data: { "text/plain": "1" }, metadata: { keep: true } }] },
+      { id: "m", type: "markdown", code: "# Heading" }, { id: "b", code: "" }, { id: "c", code: "42" }
+    ] });
+    const prompts = () => nb.cells().map(c => c.n.textContent);
+    const [a, m, b, c] = nb.cells(), before = prompts();
+    nb.setInput(b, "0");
+    const typed = prompts();
+    nb.setInput(b, "");
+    const during = [];
+    const stop = nb.on("running", on => { if (on) queueMicrotask(() => during.push([c.n.textContent, getComputedStyle(c.n).visibility])); });
+    for (let i = 0; i < 5; i++) await nb.run(c);
+    stop();
+    const after = prompts();
+    const top = nb.addCell("", { first: true });
+    const added = prompts();
+    top.el.querySelector('[data-a=del]').click();
+    const removed = prompts();
+    c.el.querySelector('[data-a=up]').click();
+    const moved = [c.n.textContent, b.n.textContent, c.runb.getAttribute("aria-label")];
+    nb.setType(m, "code");
+    const converted = prompts();
+    nb.setType(m, "raw");
+    const raw = prompts();
+    const read = JSON.parse((await __tools.read_notebook.execute()).content[0].text);
+    const graph = JSON.parse((await __tools.notebook_graph.execute()).content[0].text);
+    const saved = JSON.parse(await sagebrush.imagesTest.exportIpynb());
+    nb.setReactive(false);
+    const classic = prompts();
+    await nb.run(c);
+    const next = c.n.textContent;
+    nb.setReactive(true);
+    return { before, typed, during, after, added, removed, moved, converted, raw, classic, next, back: prompts(),
+      read: read.cells.map(c => [c.id, c.n, c.type]), graph: graph.map(c => [c.id, c.n, c.index]),
+      saved: saved.cells.map(c => c.execution_count), outputs: saved.cells.map(c => c.outputs?.[0]?.execution_count),
+      kept: saved.cells[0].outputs[0].metadata.keep };
+  })()`);
+  const row = (what, expected) => ok(JSON.stringify(positions[what]) === JSON.stringify(expected), what + " " + JSON.stringify(positions[what]));
+  for (const what of ["before", "typed", "after", "removed", "raw", "back"]) row(what, ["[1]", "", "[2]", "[3]"]);
+  row("during", Array(5).fill(["[3]", "visible"]));
+  row("added", ["[1]", "[2]", "", "[3]", "[4]"]);
+  row("moved", ["[2]", "[3]", "Run cell 2"]);
+  row("converted", ["[1]", "[2]", "[3]", "[4]"]);
+  row("read", [["a", 1, null], ["m", null, "raw"], ["c", 2, null], ["b", 3, null]]);
+  row("graph", [["a", 1, 0], ["c", 2, 2], ["b", 3, 3]]);
+  row("saved", [1, null, 2, 3]);
+  row("outputs", [1, null, 2, null]);
+  row("kept", true);
+  row("classic", ["[9]", "", "[5]", "[ ]"]);
+  row("next", "[6]");
+
+  const remote = await ev(`(() => {
+    const nb = sagebrush.notebook, doc = nb.snapshot(), c = nb.cells()[2], result = c.out.firstChild;
+    [doc.cells[2], doc.cells[3]] = [doc.cells[3], doc.cells[2]];
+    doc.cells[2].n = "2";
+    doc.cells[3].n = "3";
+    doc.cells[3].outputs[0].execution_count = 3;
+    nb.applyRemote(doc);
+    return [c.n.textContent, result === c.out.firstChild, nb.snapshot().cells[3].outputs[0].execution_count];
+  })()`);
+  ok(JSON.stringify(remote) === JSON.stringify(["[3]", true, 3]), "remote move keeps the result and renumbers it " + JSON.stringify(remote));
+  const reports = await ev(`(async () => {
+    const nb = sagebrush.notebook;
+    const edit = JSON.parse((await __tools.edit_notebook.execute({ set: [{ id: "c", code: "43" }] })).content[0].text);
+    // Restore the saved result. A different count alone is not a difference in what the cell showed.
+    const doc = nb.snapshot();
+    doc.cells[3].outputs[0].execution_count = 27;
+    nb.load(doc);
+    const verify = JSON.parse((await __tools.verify_notebook.execute()).content[0].text);
+    return [edit.cell_numbers, verify.cell_numbers, verify.changed.some(c => c.id === "c")];
+  })()`);
+  const numbers = { a: 1, b: 2, c: 3 };
+  ok(JSON.stringify(reports) === JSON.stringify([numbers, numbers, false]), "edit and verify by id " + JSON.stringify(reports));
+  const cancelled = await ev(`(async () => {
+    const nb = sagebrush.notebook;
+    nb.clearOutputs();
+    const cleared = nb.cells().map(c => c.n.textContent);
+    nb.load({ mode: "python", cells: [{ id: "md", type: "markdown", code: "heading" },
+      { id: "f", code: "fail = 1 / 0" }, { id: "g", code: "fail" }] });
+    await nb.runAll();
+    return [cleared, nb.cells().map(c => c.n.textContent), nb.cells()[2].out.textContent.trim()];
+  })()`);
+  ok(JSON.stringify(cancelled) === JSON.stringify([["[1]", "", "[2]", "[3]"], ["", "[1]", "[2]"],
+    "Not run: cell 1, which this cell depends on, raised an error."]), "clear, failure and cancellation " + JSON.stringify(cancelled));
+  const renumbered = await ev(`(() => {
+    const nb = sagebrush.notebook;
+    nb.setType(nb.cells()[0], "code");
+    return [nb.cells()[2].out.textContent, nb.snapshot().cells[2].outputs[0].text];
+  })()`);
+  ok(renumbered.every(s => s.trim() === "Not run: cell 2, which this cell depends on, raised an error."), "renumbered cancellation shown and saved " + JSON.stringify(renumbered));
+  const view = await ev(`(async () => {
+    const nb = sagebrush.notebook;
+    nb.load({ mode: "python", cells: [{ id: "md", type: "markdown", code: "text" },
+      { id: "empty", code: "" }, { id: "last", code: "print(42)" }] });
+    const [md, empty, last] = nb.cells();
+    const stale = [empty, last].map(c => c.el.classList.contains("stale"));
+    nb.setReadOnly(true);
+    const visible = empty.n.textContent === "[1]" && empty.n.getBoundingClientRect().width > 0 &&
+      getComputedStyle(empty.n).visibility === "visible" && !empty.runb.getBoundingClientRect().width;
+    nb.setReadOnly(false);
+    empty.ta.focus();
+    const height = empty.el.offsetHeight, gap = empty.n.getBoundingClientRect().left - empty.runb.getBoundingClientRect().right;
+    nb.setExecCount(0);
+    await nb.run(last);
+    const doc = nb.snapshot();
+    doc.cells[0].code = "changed";
+    nb.applyRemote(doc);
+    nb.setReactive(false);
+    const classic = [empty.n.textContent, last.n.textContent], baseline = empty.el.offsetHeight;
+    const edit = JSON.parse((await __tools.edit_notebook.execute({ set: [{ id: "md", code: "text" }] })).content[0].text);
+    const verify = JSON.parse((await __tools.verify_notebook.execute()).content[0].text);
+    nb.setReactive(true);
+    return { stale, visible, height, gap, baseline, classic, maps: ["cell_numbers" in edit, "cell_numbers" in verify] };
+  })()`);
+  ok(JSON.stringify(view.stale) === "[false,false]", "digits alone do not make unrun cells stale " + JSON.stringify(view.stale));
+  ok(view.visible, "read-only shows the code position and hides Run");
+  ok(view.height === view.baseline && view.height > 0 && view.gap > 0, "one-line height matches classic with space beside Run " + JSON.stringify(view));
+  ok(JSON.stringify(view.classic) === '["[ ]","[1]"]', "remote text edit preserves classic prompts " + JSON.stringify(view.classic));
+  ok(!view.maps.some(Boolean), "classic edit and verify omit cell_numbers");
+  await ev('sagebrush.notebook.load({ mode: "python", cells: [{ id: "input", code: "" }] })');
+  const hint = "a reactive notebook has no Out[]/_N: give the value a name (x = ...) and use x";
+  for (const code of ["Out[1]", "In[0]", "_123", "_i42", "_i", "_12a", "Other", "raise ValueError('Out')"]) {
+    const want = ["Out[1]", "In[0]", "_123", "_i42"].includes(code);
+    const [text, error] = await ev(`(async () => {
+      const nb = sagebrush.notebook, c = nb.cells()[0];
+      nb.setInput(c, ${JSON.stringify(code)});
+      await nb.run(c);
+      return [c.out.textContent, nb.snapshot().cells[0].outputs[0]];
+    })()`);
+    if (code === "_i42") ok(error.evalue === "name '_i42' is not defined\n" + hint, "saved NameError uses the name as written " + error.evalue);
+    ok(error?.ename === (code.startsWith("raise") ? "ValueError" : "NameError") && text.includes(hint) === want && error.evalue.includes(hint) === want, code + " hint=" + want + " " + text.trim());
+  }
+  const own = await ev(`(async () => {
+    const nb = sagebrush.notebook;
+    nb.load({ mode: "python", cells: [{ id: "first", code: '_1 = "mine"' }, { id: "second", code: "print(_1)" }] });
+    await nb.runAll();
+    return [nb.cells()[1].out.textContent, nb.snapshot().cells[1].outputs[0]?.evalue];
+  })()`);
+  ok(own[0].includes("NameError") && own[1] === "name '_1' is not defined" && !own[0].includes(hint), "a private binding is not missing history " + JSON.stringify(own));
+  await ev(`(async () => { const nb = sagebrush.notebook, c = nb.cells()[0]; nb.setReactive(false); nb.setInput(c, "Out[1]"); await nb.run(c); })()`);
+  ok((await out(0)).includes("NameError") && !(await out(0)).includes(hint), "classic NameError has no reactive hint");
 } catch (e) {
   ok(false, "threw: " + (e?.stack ?? e));
 } finally {

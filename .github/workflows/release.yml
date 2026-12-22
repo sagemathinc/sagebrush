@@ -73,7 +73,7 @@ jobs:
           version: "11.29.0"
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
-          node-version: "24.22.3"
+          node-version-file: .node-version
       - uses: ./.github/actions/wasm-modules
         with:
           artifact: "false"
@@ -114,7 +114,7 @@ jobs:
           version: "11.29.0"
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
-          node-version: "24.22.3"
+          node-version-file: .node-version
           registry-url: https://registry.npmjs.org
       # (the five WebAssembly modules wasm/pins.json names, published: design/wasm-artifacts.md section 6; a release only from a commit whose pins record its own source, section 13)
       - uses: ./.github/actions/wasm-modules

@@ -1,7 +1,7 @@
-// The R names analysis is OFF by default: with it off, an R notebook is exactly #12615's (every R cell opaque, so
-// running one reruns, or stales, every cell below it).  Turning it on waits on the GNU R probe running clean over the
-// review's findings (the "blocks enabling" issue).  #12615's own tests (test/notebook-reactive.test.ts,
-// test/rill-notebook.test.ts, test/notebook-graph.test.ts, web/test-reactive.mjs) run unchanged on this default.
+// The R names analysis is OFF by default (#14516's review: a conditional reassignment above a literal initializer, and
+// exists(nm) / rm(list = nm), are still wrong-precise); its own tests set rNames: true.  Off, an R notebook is exactly #12615's (every R cell opaque, so running one reruns, or stales, every
+// cell below it); #12615's own tests (test/notebook-reactive.test.ts, test/rill-notebook.test.ts,
+// test/notebook-graph.test.ts) pass rNames: false and keep testing that path.
 import test from "node:test";
 import assert from "node:assert/strict";
 import { analyzeCell, R_NAMES_DEFAULT } from "../src/dataflow";
@@ -10,13 +10,14 @@ import { NotebookGraph } from "../src/notebook-graph";
 // (#12615's analysis of every R cell)
 const OPAQUE = { defs: new Set(), refs: new Set(), deleted: new Set(), mutations: new Set(), imports: new Map(), unbinds: new Set(), outputs: new Set(), opaque: true };
 
-test("R names: the setting is off by default, and every R cell's analysis is then #12615's opaque one, exactly", () => {
+test("R names: the setting is off by default, every R cell's analysis #12615's opaque one, exactly; on when asked", () => {
   assert.equal(R_NAMES_DEFAULT, false);
+  assert.deepEqual(analyzeCell("v <- 5", "c", { mode: "r" }), OPAQUE);
+  assert.equal(analyzeCell("v <- 5", "c", { mode: "r", rNames: true }).opaque, undefined);
+  assert.deepEqual([...analyzeCell("v <- 5", "c", { mode: "r", rNames: true }).ordered!.defs], ["v"]);
   const cells = ["v <- 5", "v", "x <- x + 1", "library(stats)", "f <- function(x) x + a", "print.foo <- function(x, ...) 1",
     "y <- rnorm(1)", "rm(z)", "for (i in 1:3) s <- s + i", "x <- 'unterminated", ""];
   for (const code of cells) {
-    assert.deepEqual(analyzeCell(code, "c", { mode: "r" }), OPAQUE, code);
-    // (rNames: false says the same)
     assert.deepEqual(analyzeCell(code, "c", { mode: "r", rNames: false }), OPAQUE, code);
   }
 });
@@ -29,7 +30,7 @@ test("R names off: every R cell reaches every cell below it, and none above, as 
     const n = 1 + rnd(12);
     const cells = Array.from({ length: n }, (_, i) => {
       const code = forms[rnd(forms.length)];
-      return { id: `c${i}`, code, analysis: analyzeCell(code, "c", { mode: "r" }) };
+      return { id: `c${i}`, code, analysis: analyzeCell(code, "c", { mode: "r", rNames: false }) };
     });
     const g = new NotebookGraph(cells);
     for (let i = 0; i < n; i++) {

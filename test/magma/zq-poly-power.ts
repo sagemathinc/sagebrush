@@ -1,0 +1,67 @@
+// Powers in the univariate polynomial rings over the integers and rationals.
+import { spawnSync } from "node:child_process";
+import { test, assert, CLI, WALL } from "./_shared";
+
+function session(rows: string[], heap = 2048, timeout = 5000) {
+  const input = ["R<x> := PolynomialRing(Integers());", ...rows, '"continued";', ""].join("\n");
+  const r = spawnSync(process.execPath, [`--max-old-space-size=${heap}`, CLI, "--magma"],
+    { input, encoding: "utf8", timeout: WALL(timeout) });
+  assert.equal(r.status, 0, r.error?.message ?? r.stderr);
+  const out = r.stdout.trim().replace(/\s+/g, " ");
+  assert.match(out, / continued$/, out);
+  return out;
+}
+
+test("polynomial powers over the integers check the degree before squaring, including ^:=", () => {
+  const out = session(["x^(2^20);", "x^(2^30);", "f := x+1;", "f ^:= 2^40;", "print f;"]);
+  const words = "a polynomial of degree more than 1000000 is not supported yet";
+  assert.equal(out.split(`Runtime error in '^': ${words}`).length - 1, 2, out);
+  assert.ok(out.endsWith(`Runtime error in '^:=': ${words} x + 1 continued`), out);
+});
+
+test("dense polynomial powers check the coefficient sizes before squaring", () => {
+  const out = session(["(x+1)^(2^14);", "Q<y> := PolynomialRing(Rationals());", "(y+1)^(2^14);"]);
+  const words = "This computation is larger than Sagebrush allows. A polynomial power of degree 16384 needs about 3.3 GB";
+  assert.equal(out.split(words).length - 1, 2, out);
+});
+
+test("rational polynomial power admission counts the common denominator and preserves the assignment target", () => {
+  // The bound uses 1 numerator bit plus 16 bits for 251*257. Counting only the larger denominator (9 bits) would admit this.
+  const out = session(["Q<y> := PolynomialRing(Rationals());", "g := y/251 + 1/257;", "g ^:= 4000;", "print g;"]);
+  assert.match(out, /A polynomial power of degree 4000 needs about 1\.3 GB/);
+  assert.match(out, /1\/251\*y \+ 1\/257 continued$/);
+});
+
+test("a rational polynomial power is bounded without clearing its denominators first, in a small heap too", () => {
+  // The lcm of 1 .. 10000 has 14447 bits: the cleared coefficients are never made, so neither the heap nor the
+  // engine's reply limit is reached before the refusal, and f keeps its value.
+  for (const [n, heap] of [[10000, 96], [14000, 2048]]) {
+    const out = session([
+      "Q<y> := PolynomialRing(Rationals());",
+      `f := Q![1/i : i in [1..${n}]];`,
+      "f ^:= 2;",
+      "Degree(f);",
+    ], heap, 60000);
+    assert.match(out, new RegExp(`A polynomial power of degree ${2 * (n - 1)} needs about [0-9.]+ GB`), out);
+    assert.match(out, new RegExp(` ${n - 1} continued$`), out);
+  }
+});
+
+test("a dense polynomial power within the degree bound refuses in words in a 96 MiB heap", () => {
+  const out = session(["(x+1)^3000;"], 96, 30000);
+  assert.match(out, /Not enough memory for this computation\. A polynomial power of degree 3000 needs about/);
+});
+
+test("ordinary polynomial powers keep their degree, coefficients and ring", () => {
+  const out = session([
+    "f := x+1; f^0; f^1; (R!0)^1000;",
+    "f ^:= 1000; Degree(f); LeadingCoefficient(f); Coefficient(f,0); Coefficient(f,1);",
+    "Q<y> := PolynomialRing(Rationals()); g := (2*y^3 - y/3 + 5)^200;",
+    "Degree(g); LeadingCoefficient(g) eq 2^200; Coefficient(g,0) eq 5^200; Coefficient(g,1) eq -200*5^199/3;",
+    "h := x^100000; Degree(h); LeadingCoefficient(h); Coefficient(h,0);",
+    "c := (R!2)^(2^20); Degree(c); LeadingCoefficient(c) eq 2^(2^20); Parent(c) eq R;",
+    "Degree(c^1); c^1 eq c;",
+    "m := (-y/3)^3; m; Parent(m) eq Q;",
+  ], 2048, 30000);
+  assert.equal(out, "1 x + 1 0 1000 1 1 1000 600 true true true 100000 1 0 0 true true 0 true -1/27*y^3 true continued");
+});
