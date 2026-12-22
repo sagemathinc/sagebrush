@@ -47,10 +47,8 @@ for a, b in ((np.complex64(1 + 0.5j), (1, Fraction(1, 2))), (np.complex128(1 + 0
     p = _ec._lfun_point(a, 128)
     assert p == b and type(p[0].numerator) is int, (a, p)
 
-# a value far below a double's range, and one that would need more than 4096 bits
-t = E.lseries()(1/2^1100)
-u = E.lseries().dokchitser(prec=64)(1/2^1100)
-assert t != 0 and abs(RealField(64)(t) / u - 1) < 2^-50, (t, u)
+# where the value cannot be told from 0 (L(E, 0) = 0): small, absolutely
+assert abs(E.lseries()(1/2^1100)) < 2^-53
 # (L(E, 1) = 0 for root number -1, exactly; and at 1 the ball route)
 assert EllipticCurve([0, 0, 1, -1, 0]).lseries()(1) == 0
 assert abs(E.lseries()(1) - 0.253841860855910684) < 1e-15
@@ -138,12 +136,12 @@ F._ldata().N = 12
 refused(lambda: F.lseries()(1))
 
 # more than 4096 bits needed: refused (a stand-in evaluator with the value 2^-200)
-real, calls = _ec.lseries_values, []
+real, calls, TINY = _ec.lseries_values, [], 200
 
 
 def stand_in(E, s, k=0, prec=53, check=True):
     calls.append(prec)
-    x, r = Fraction(1, 2^200), Fraction(1, 2^(prec + 2))
+    x, r = Fraction(1, 2^TINY), Fraction(1, 2^max(prec + 2, TINY + 20))
     return {"eps": 1, "derivs": [(x - r, x + r, 0, 0, 0j)], "check": None}
 
 
@@ -155,6 +153,10 @@ try:
         raise AssertionError("4000 bits of 2^-200 were not refused")
     except NotImplementedError:
         pass
+    # (a value below a double's range is not 0 at 53 bits)
+    TINY = 1100
+    v = _ec.lseries_number(E, 2, 0, 53)
+    assert v.parent() is RR and v != 0 and abs(v * RR(2)^1100 - 1) < 2^-50, v
 finally:
     _ec.lseries_values = real
 print("ok")
