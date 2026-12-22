@@ -47,7 +47,7 @@ _T_F_DISTRIBUTIONS = {"dt", "pt", "qt", "df", "pf", "qf"}
 # (array() and matrix() force data first, then their other formals in order, whatever order the call names them:
 # x <- 1; array(dim = {x <- 2; 2}, data = x) is 1 1)
 # (runif and rnorm force n, then the parameters, in their formals' order whatever the call's: R 4.5.3, #16132)
-FORMAL_ORDER = {"warning", "outer", "%o%", "array", "matrix", "runif", "rnorm", "gl"} | _T_F_DISTRIBUTIONS
+FORMAL_ORDER = {"warning", "outer", "%o%", "array", "matrix", "runif", "rnorm", "gl", "lengths"} | _T_F_DISTRIBUTIONS
 # (help, ?, example, demo, help.start, help.search: soft refusals, helpstub.py; each reads its arguments unevaluated and
 # takes an empty one, help(, package = "stats") or help(mean, ), as R 4.5.3 does, and the session goes on. `??` is
 # not one: R has no function of that name, ??x is ? of ?x)
@@ -492,6 +492,11 @@ class Session:
                             if val is MISSING:
                                 raise _missing_error(e.name)
                             if isinstance(val, _Promise):
+                                if (self.scopes or self.data_columns is not None) and val.value is UNFORCED:
+                                    # (a parameter in a verb's or subset()'s expression: its own expression doesn't
+                                    # see the data's columns, f <- function(d, e) mutate(d, z = e); f(d, v * 2))
+                                    konts.append(("environment", self.frame, self.scopes, self.data_columns, UNFORCED))
+                                    self.scopes, self.data_columns = [], None
                                 expr = val
                             else:
                                 self.visible, mode = True, "return"

@@ -50,18 +50,6 @@
    "decision": "internal",
    "why": "computes on R values and invokes only Rill callables in the session"
   },
-  "builtin:suppressWarnings": {
-   "decision": "internal",
-   "why": "evaluates the expression in Rill with session warnings suppressed"
-  },
-  "builtin:warning": {
-   "decision": "internal",
-   "why": "queues text in the session's pending warnings"
-  },
-  "builtin:warnings": {
-   "decision": "internal",
-   "why": "reads the session's last reported warnings as an R list"
-  },
   "builtin:vapply": {
    "decision": "internal",
    "why": "computes on R values and invokes only Rill callables in the session"
@@ -343,6 +331,10 @@
    "why": "computes on R values only: no host effect"
   },
   "builtin:lm": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "builtin:lengths": {
    "decision": "internal",
    "why": "computes on R values only: no host effect"
   },
@@ -629,10 +621,6 @@
   "preflight:cat": {
    "decision": "refused",
    "why": "cat's file = and any argument name but sep, refused before any argument is evaluated (gate:cat(file =))"
-  },
-  "preflight:warning": {
-   "decision": "refused",
-   "why": "refuses translation domains before evaluating arguments"
   },
   "preflight:options": {
    "decision": "refused",
@@ -1106,22 +1094,6 @@
    "decision": "internal",
    "why": "a data frame's named values evaluated in an environment of its columns, as with(); binds only there"
   },
-  "builtin:message": {
-   "decision": "internal",
-   "why": "writes its arguments' text to the session's stderr stream; R values only"
-  },
-  "builtin:try": {
-   "decision": "internal",
-   "why": "evaluates an expression in the caller's frame under tryCatch() and turns an R error into a try-error value; R values only"
-  },
-  "builtin:identical": {
-   "decision": "internal",
-   "why": "compares two R values (types, elements, attributes) and answers TRUE or FALSE; R values only"
-  },
-  "builtin:stopifnot": {
-   "decision": "internal",
-   "why": "evaluates its arguments in the caller's frame and raises an R error when one is not all TRUE; R values only"
-  },
   "builtin:colSums": {
    "decision": "internal",
    "why": "sums of a matrix's or data frame's columns, computed in R values only"
@@ -1318,14 +1290,6 @@
    "decision": "internal",
    "why": "lists the session's attached packages: no host effect"
   },
-  "builtin:attach": {
-   "decision": "internal",
-   "why": "copies a data frame's, list's or environment's objects onto the session's search path (searchpath.py, in-memory tables): no host effect"
-  },
-  "builtin:detach": {
-   "decision": "internal",
-   "why": "removes such a copy from the session's search path (searchpath.py): no host effect"
-  },
   "preflight:library": {
    "decision": "refused",
    "why": "every argument but package, character.only, logical.return, quietly and warn.conflicts (lib.loc, pos, help and the rest) is refused before any argument is evaluated"
@@ -1418,9 +1382,9 @@
    "decision": "gated",
    "why": "Sagebrush's random module (lib/random.py), used only for 32 bits to seed a stream with no (valid) .Random.seed: true entropy, or a reactive notebook cell's seed (src/notebook-session.ts); the bits are only ever the seed, never shown; and paths.py's tempfile()/tempdir() names (random letters in a path string, never a file made: R-80 #9)"
   },
-  "import:cmath": {
+  "import:bisect": {
    "decision": "internal",
-   "why": "complex arithmetic only (sqrt of a complex number, cplx.py)"
+   "why": "binary search on R's numbers only (findInterval and .bincode, binfn.py)"
   },
   "builtin:sample": {
    "decision": "internal",
@@ -1541,6 +1505,90 @@
   "builtin:help.search": {
    "decision": "internal",
    "why": "a soft refusal: writes a note to stderr and returns invisible NULL; its topic is read unevaluated, never run, and no help text, file or network is touched"
+  },
+  "builtin:pmin": {
+   "decision": "internal",
+   "why": "computes on R values and invokes only Rill callables in the session"
+  },
+  "builtin:pmax": {
+   "decision": "internal",
+   "why": "computes on R values and invokes only Rill callables in the session"
+  },
+  "builtin:tabulate": {
+   "decision": "internal",
+   "why": "computes on R values and invokes only Rill callables in the session"
+  },
+  "builtin:findInterval": {
+   "decision": "internal",
+   "why": "computes on R values and invokes only Rill callables in the session"
+  },
+  "builtin:.bincode": {
+   "decision": "internal",
+   "why": "computes on R values and invokes only Rill callables in the session"
+  },
+  "builtin:nextn": {
+   "decision": "internal",
+   "why": "computes on R values and invokes only Rill callables in the session"
+  },
+  "builtin:bitwNot": {
+   "decision": "internal",
+   "why": "computes on R values and invokes only Rill callables in the session"
+  },
+  "builtin:bitwAnd": {
+   "decision": "internal",
+   "why": "computes on R values and invokes only Rill callables in the session"
+  },
+  "builtin:bitwOr": {
+   "decision": "internal",
+   "why": "computes on R values and invokes only Rill callables in the session"
+  },
+  "builtin:bitwXor": {
+   "decision": "internal",
+   "why": "computes on R values and invokes only Rill callables in the session"
+  },
+  "builtin:suppressWarnings": {
+   "decision": "internal",
+   "why": "evaluates the expression in Rill with session warnings suppressed"
+  },
+  "builtin:warning": {
+   "decision": "internal",
+   "why": "queues text in the session's pending warnings"
+  },
+  "builtin:warnings": {
+   "decision": "internal",
+   "why": "reads the session's last reported warnings as an R list"
+  },
+  "preflight:warning": {
+   "decision": "refused",
+   "why": "refuses translation domains before evaluating arguments"
+  },
+  "builtin:message": {
+   "decision": "internal",
+   "why": "writes its arguments' text to the session's stderr stream; R values only"
+  },
+  "builtin:try": {
+   "decision": "internal",
+   "why": "evaluates an expression in the caller's frame under tryCatch() and turns an R error into a try-error value; R values only"
+  },
+  "builtin:identical": {
+   "decision": "internal",
+   "why": "compares two R values (types, elements, attributes) and answers TRUE or FALSE; R values only"
+  },
+  "builtin:stopifnot": {
+   "decision": "internal",
+   "why": "evaluates its arguments in the caller's frame and raises an R error when one is not all TRUE; R values only"
+  },
+  "builtin:attach": {
+   "decision": "internal",
+   "why": "copies a data frame's, list's or environment's objects onto the session's search path (searchpath.py, in-memory tables): no host effect"
+  },
+  "builtin:detach": {
+   "decision": "internal",
+   "why": "removes such a copy from the session's search path (searchpath.py): no host effect"
+  },
+  "import:cmath": {
+   "decision": "internal",
+   "why": "complex arithmetic only (sqrt of a complex number, cplx.py)"
   },
   "builtin:tempfile": {
    "decision": "internal",

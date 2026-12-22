@@ -34,8 +34,8 @@ per element of data, are reserved (as strings) for as long as expr runs.
 """
 
 from . import mem
-from .eval import LazyArg, NotSupported, RError, _LoopJump
-from .values import NULL, Lang, RList, RVector, sym
+from .eval import LazyArg, NotSupported, RError, _LoopJump, _Promise
+from .values import NULL, Lang, RList, RVector, Sym, sym
 
 # (R 4.5.3's primitives among Rill's builtins and evaluator forms, recorded from the oracle with is.primitive():
 # they are no frame of R's "Calls:" line, so an argument evaluated for one is evaluated in eval's own context)
@@ -125,6 +125,14 @@ def _scope(data):
     raise NotSupported("with() of this kind of value")
 
 
+def _own_expression(expr, what):
+    """Refuses an expression that came through a callback's `...`: sapply(frames, with, sum(v)) hands every call one
+    promise, whose value the first frame fixes, where R evaluates the expression afresh among each frame's columns
+    (subset() refuses it too).  A constant is the same in every call."""
+    if isinstance(expr, _Promise) and isinstance(expr.expr, (Sym, Lang)):
+        raise NotSupported("%s() called by lapply() or another function's callback" % what)
+
+
 def _match_expr(call, rest):
     """with()'s expr among the arguments after data, matched as R matches a formal: an exact name first, then a
     unique partial one, then the first unnamed argument; a formal matched twice is R's error in the call.  The
@@ -150,6 +158,7 @@ def with_(sess, call, args):
     expr = _match_expr(call, rest)
     if data is None:
         raise NotSupported("with() without data")
+    _own_expression(expr, "with")
     # (its environment: a name and a binding per element of data, the vectors themselves shared, never copied;
     # reserved while expr runs, as it lives that long)
     with mem.reserve(len(data.data) if isinstance(data, RList) else 0, "character"):
@@ -238,6 +247,8 @@ def transform_(sess, call, args):
     if not is_df(data):
         raise NotSupported("transform() of something other than a data frame")
     dots = [(n, v.expr if isinstance(v, LazyArg) else v) for n, v in args if n != "_data"]
+    for _, e in dots:
+        _own_expression(e, "transform")
     names = list(data.attrs["names"].data)
     if any(n is None for n, _ in dots):
         raise NotSupported("transform() with an unnamed argument")
