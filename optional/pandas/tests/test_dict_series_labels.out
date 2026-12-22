@@ -1,0 +1,124 @@
+== ts-keys date-strings
+('float64', [1.0, None])
+== ts-keys date-strings all
+('int64', [2, 1])
+== ts-keys date-strings none
+('float64', [None, None])
+== ts-keys timestamps
+('float64', [2.0, None])
+== ts-keys dates
+('int64', [2])
+== ts-keys float-values
+('float64', [None, None])
+== ts-keys str-values
+('str', ['a', None])
+== ts-keys dtype float
+('float64', [1.0, None])
+== str-keys timestamps
+('float64', [None])
+== str-keys
+('float64', [2.0, None, 1.0])
+== str-keys bool-values
+('object', [False, None])
+== int-keys float-labels
+('float64', [10.0, None])
+== empty dict
+('float64', [None, None])
+== ts-keys whitespace label
+('float64', [None, None])
+== ts-keys empty and NaT labels
+('float64', [1.0, None, None])
+== ts-keys non-date label
+('float64', [None, None])
+== ts-keys padded label
+('int64', [1])
+== none-key nat-nan labels
+('float64', [None, None])
+== uint8 key
+('int64', [7, 8])
+== big value unselected
+('int64', [7])
+== big key missed
+('float64', [None])
+== ts-keys none label
+('float64', [1.0, None])
+== ts-keys nan label
+('float64', [1.0, None])
+== ts-keys date and timestamp
+('int64', [1, 1])
+== ts-keys date and none
+('float64', [1.0, None])
+== ts-keys padded NaT
+('float64', [None, None])
+== ts-keys digit label
+('float64', [None, None])
+== ts-keys none value unselected
+('float64', [None])
+== ts-keys float value unselected
+('float64', [1.0])
+== ts-keys repeated label
+('int64', [1, 1])
+== ts-keys NaT then string
+('float64', [None, None])
+== ts-keys string then NaT
+('float64', [None, None])
+== ts-keys NaT then string dtype float
+('float64', [None, None])
+== ts-keys string then NaT dtype float
+('float64', [None, None])
+== ts-keys timestamp and string
+('float64', [1.0, None])
+== ts-keys date and string
+('float64', [None, None])
+== ts-keys NaT and timestamp
+('float64', [None, 1.0])
+== ts-keys NaT and date
+('float64', [None, 1.0])
+== ts-keys none then string
+('float64', [None, 1.0])
+== ts-keys string then timestamp
+('float64', [None, 2.0])
+== ts-keys label 'nat'
+('float64', [1.0, None])
+== ts-keys label 'NAT'
+('float64', [1.0, None])
+== ts-keys label 'nan'
+('float64', [1.0, None])
+== ts-keys label 'NaN'
+('float64', [1.0, None])
+== ts-keys label 'NAN'
+('float64', [1.0, None])
+== ts-keys label 'Nat'
+('float64', [None, None])
+== ts-keys label 'nAn'
+('float64', [None, None])
+== ts-keys label 'nat '
+('float64', [None, None])
+== no label matches: dtype of all values
+('str', [None])
+== empty index: dtype of all values
+('int64', [])
+== bool labels, number keys
+('float64', [None, None])
+== number labels, bool keys
+('float64', [None, None, None])
+== none key, nan label
+('float64', [1.0, 2.0])
+== none key, none label
+('float64', [1.0, 2.0])
+== NaT key, date-string labels
+('float64', [1.0, None, None])
+== merge-18463.none-value-selected
+('float64', [None])
+== merge-18463.float-among-values-astype-str
+['1.0']
+== merge-18463.bool-keys-zero-one-labels
+('float64', [None, None])
+== merge-18463.bool-key-int-labels
+('float64', [None, None])
+== merge-18463.int-key-bool-label
+('float64', [7.0, None])
+== merge-18463.float-key-bool-label
+('float64', [None, None])
+== merge-18463.str-values-no-key
+('str', [None])

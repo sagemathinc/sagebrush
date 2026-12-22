@@ -10,7 +10,7 @@ const WINDOW = 1 << 17;
 /** r3 §7.4 and r4.1 §8: one admission and output contract. */
 export const LIMITS = {
   // (sourceUnits: comments on a .tex of at most 2 Mi UTF-16 units, its length as a JS string; the editor opens files up
-  // to 4 MiB, and above this limit shows that comments aren't available for it: @sagebrush, PR 316)
+  // to 4 MiB, and above this limit shows that comments aren't available for it: the coordinator, PR 316)
   sidecarBytes: 2 << 20, newThreadBytes: 1.75 * (1 << 20), threadBytes: 256 << 10, sourceUnits: 2 << 20,
   liveThreads: 2000, threads: 4000, messages: 200, text: 8000, author: 100, id: 64,
   quoteFull: 600, quoteHead: 300, context: 32, shown: 300, candidates: 64, workBudget: 64 << 20,

@@ -75,7 +75,7 @@ export function turnInputOf(eg: Egress, a: unknown): { origin: string } | { prov
 export function visible(s: string): string {
   return s.replace(/[\u0000-\u001f\u007f-\u009f\u061c\u200b-\u200f\u2028-\u202e\u2060-\u2069\ufeff]/g, (c) => `\\u{${c.charCodeAt(0).toString(16).padStart(4, "0")}}`);
 }
-/** A web card's words and buttons, from its checked request (astra's copy): `turn`, whether the "for this turn"
+/** A web card's words and buttons, from its checked request (the correctness review's copy): `turn`, whether the "for this turn"
  *  button is offered. */
 export function egressText(eg: Egress | "bad", turn: boolean): { title: string; body: string; summary: string; reason?: string; buttons: "deny" | "two" | "three"; allow: string; turnLabel?: string } {
   if (eg === "bad") return { title: "The agent asked to use the web, in a form this page can't show", body: "Only Deny is offered.", summary: "", buttons: "deny", allow: "" };

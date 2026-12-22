@@ -59,7 +59,7 @@ export function secretName(name: string): string | null {
 export const SCANNED = /\.(py|sage|ipynb|r|jl|m|sh|txt|md|json|ya?ml|toml|ini|cfg|conf|js|ts)$/i;
 
 /** The warning's words: "looks like it contains an API key: qrpm_funcs.py:12". */
-export function secretWarning(file: string, hit: SecretHit | { what: string; line?: undefined }, cell?: number): string {
-  const at = hit.line === undefined ? file : cell === undefined ? `${file}:${hit.line}` : `${file}, cell ${cell}, line ${hit.line}`;
+export function secretWarning(file: string, hit: SecretHit | { what: string; line?: undefined }, cell?: number | string): string {
+  const at = hit.line === undefined ? file : cell === undefined ? `${file}:${hit.line}` : `${file}, ${typeof cell === "number" ? "cell " + cell : cell}, line ${hit.line}`;
   return `looks like it contains ${hit.what}: ${at}`;
 }

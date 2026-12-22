@@ -28,6 +28,15 @@ What R does, observed with the corpus oracle (R 4.5.3 on x86-64 glibc 2.43) as a
   oracle result for 13 digits or fewer when 1e-10 <= |x| < 1e20.  Outside those, Rill refuses unless x already
   has at most 13 significant digits, digits being 14 or more (then x is the answer).
 
+Elementary functions (plan80 family 2), observed the same way:
+
+- sin, cos, tan, asin, acos and atan are the C library's too (3665 values each agreed to the last bit), with the
+  same argument checks, attributes and "NaNs produced" warning in their own call (sin(Inf), acos(2)).
+- sinpi, cospi and tanpi reduce x by fmod to a half-open period centred on 0 and are then exact at multiples of a
+  half (of a quarter for tanpi), every zero being +0; else sin, cos or tan of pi times the reduced x (the same 3665
+  values agreed).  An infinite x, and tanpi at an odd multiple of a half, is NaN with the warning.
+- sign gives doubles (sign(5L) too): -1, 0 or 1, with +0 for -0 and NaN for NaN.
+
 Memory (design section 8.5): each reserves its result before building it.
 """
 
@@ -178,6 +187,65 @@ def _sqrt(e):
     return math.sqrt(e) if e >= 0 else NAN
 
 
+def _domain(f):
+    """A C library function whose domain error (sin(Inf), acos(2)) is NaN, as in C."""
+    def g(e):
+        try:
+            return f(e)
+        except ValueError:
+            return NAN
+    return g
+
+
+def _half_turns(e, period):
+    """e reduced by fmod to the period's half-open interval centred on 0, (-period/2, period/2]."""
+    r = math.fmod(e, period)
+    if r <= -period / 2:
+        r += period
+    elif r > period / 2:
+        r -= period
+    return r
+
+
+def _sinpi(e):
+    if math.isinf(e):
+        return NAN
+    r = _half_turns(e, 2.0)
+    if r == 0 or r == 1:
+        return 0.0
+    if r == 0.5 or r == -0.5:
+        return r * 2
+    return math.sin(math.pi * r)
+
+
+def _cospi(e):
+    if math.isinf(e):
+        return NAN
+    r = math.fmod(abs(e), 2.0)
+    if math.fmod(r, 1.0) == 0.5:
+        return 0.0
+    if r == 0 or r == 1:
+        return 1.0 - 2 * r
+    return math.cos(math.pi * r)
+
+
+def _tanpi(e):
+    if math.isinf(e):
+        return NAN
+    r = _half_turns(e, 1.0)
+    if r == 0:
+        return 0.0
+    if r == 0.5:
+        return NAN
+    if r == 0.25 or r == -0.25:
+        return r * 4
+    return math.tan(math.pi * r)
+
+
+def _sign(e):
+    return 1.0 if e > 0 else (-1.0 if e < 0 else 0.0)
+
+
 def _floor(e):
     return e if math.isinf(e) else _signed(float(math.floor(e)), e)
 
@@ -219,7 +287,10 @@ def _map(f, e):
 # (each one-argument function: its own value, and whether its "NaNs produced" names its own call)
 ONE = {"sqrt": (_sqrt, True), "exp": (_exp, True), "expm1": (_expm1, True), "log1p": (_log1p, True),
        "log10": (_log10, False), "log2": (_log2, False), "floor": (_floor, True), "ceiling": (_ceiling, True),
-       "trunc": (_trunc, True)}
+       "trunc": (_trunc, True), "sin": (_domain(math.sin), True), "cos": (_domain(math.cos), True),
+       "tan": (_domain(math.tan), True), "asin": (_domain(math.asin), True), "acos": (_domain(math.acos), True),
+       "atan": (math.atan, True), "sinpi": (_sinpi, True), "cospi": (_cospi, True), "tanpi": (_tanpi, True),
+       "sign": (_sign, True)}
 
 
 def _one(name):
@@ -229,7 +300,12 @@ def _one(name):
         if not args or args[0][1] is None:
             # (trunc() with no argument: R 4.5.3 says the missing value is not numeric)
             raise RError(NONNUM, call)
-        x = _values(args[0][1], call, name)
+        v = args[0][1]
+        if name in ("sqrt", "exp") and isinstance(v, RVector) and v.type == "complex" and not (v.attrs and "class" in v.attrs):
+            # (plan80 family 2: C's complex sqrt and exp, cplx.py)
+            from .cplx import unary
+            return unary(name, sess, call, v)
+        x = _values(v, call, name)
         fast = name == "exp" and len(x.data) >= KERNEL_MIN and _packed_double(x.data)
         with mem.reserve(len(x.data), "double", *_copy(x)):
             xs = _floats(x)

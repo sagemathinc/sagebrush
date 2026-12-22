@@ -56,7 +56,7 @@ export interface Issued { person_ref: string; person_seq: number; member_ref: st
 
 /**
  * AES-GCM under SHA-256(MAPPING_BACKUP_KEY), with a stored nonce, so a retry
- * seals identically (astra's acceptance item).  The result is a self-contained
+ * seals identically (the correctness review's acceptance item).  The result is a self-contained
  * versioned envelope, `v1.<nonce>.<ciphertext ‖ tag>`, so a journal row
  * decrypts from the backup key alone, after Reg's job state is gone
  * (CORR-LTIMAP-2).  ≤ 200 characters for the journal's payload.
@@ -286,7 +286,7 @@ export class Mapping {
     return { ok: true, value: { lost, conflicts } };
   }
 
-  /** An operator's decision for one lost handle: its seq, handle AND kind must match (astra's acceptance item). */
+  /** An operator's decision for one lost handle: its seq, handle AND kind must match (the correctness review's acceptance item). */
   resolveLost(d: { seq: number; handle: string; kind: HandleKind; decision: "bind" | "retire"; person_int?: string; course?: string }): Answer<null> {
     const l = row<{ seq: number; kind: string; state: string }>(this.sql, "SELECT seq, kind, state FROM lost_handles WHERE handle = ?", d.handle);
     if (!l || l.state !== "unresolved") return no("not_lost");

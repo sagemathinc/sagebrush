@@ -77,6 +77,17 @@ class Column(object):
             return from_us(v[i])
         return v[i]
 
+    def reindexed(self, positions):
+        """The values at positions (None: a label the column lacks, NaN
+        there) as pandas' reindex fills them, for column_from to type: a
+        bool column with a missing label becomes numpy's astype(object), of
+        Python bools (so object arithmetic runs Python's operators on them,
+        as pandas'), others the values value() gives."""
+        if self._pd_dtype == "bool" and any(p is None for p in positions):
+            v = self._pd_values
+            return [float("nan") if p is None else bool(v[p]) for p in positions]
+        return [float("nan") if p is None else self.value(p) for p in positions]
+
     def isna(self):
         """A bool numpy array: which values are missing."""
         v = self._pd_values
@@ -169,6 +180,65 @@ def set_values(col, positions, values):
     for p, v in zip(positions, held):
         vals[p] = v
     return col
+
+
+_STR_ARRAY = "Invalid value for dtype 'str'. Value should be a string or missing value (or array of those)."
+
+
+def check_hold(dtype, value, upcast=True):
+    """Raise pandas 3.1's TypeError when a column of dtype (int64, a float,
+    bool or str) can't hold the list-like value set into it as a whole (its
+    np_can_hold_element, before any value is written): value a list or
+    tuple (taken as numpy makes it an array), or a numpy array (a Series' or
+    an Index's values). An int64 column holds integers, and a float array
+    whose values are integers (or, with upcast, integers and NaN: the column
+    becomes float64, as set_values makes it; pandas refuses that upcast for
+    a 2-D value and for a whole column); a float column integers and floats
+    (a float32 one an array only where its values cast exactly); a bool one
+    bools; a str one strings and missing values, not a numeric array. An
+    object array, a list with None or a str in it, or a list of floats into
+    int64 is refused, whatever its values. Returns a list or tuple's values
+    as numpy makes them (a bool among ints is an int), else None."""
+    if dtype is STR:
+        if isinstance(value, np.ndarray) and value.dtype.kind in "iufcb":
+            raise TypeError(_STR_ARRAY)
+        if not isinstance(value, np.ndarray) or value.dtype.kind == "O":
+            for v in (value.tolist() if isinstance(value, np.ndarray) else value):
+                if not isinstance(v, str) and not is_missing(v):
+                    raise TypeError(_STR_ARRAY)
+        return None
+    if dtype != "int64" and dtype not in FLOATS and dtype != "bool":
+        return None
+    nd = isinstance(value, np.ndarray)
+    if nd:
+        arr = value
+    else:
+        try:
+            arr = np.asarray(value)
+        except ValueError:
+            # (a ragged list: numpy's object array, which no numeric column holds)
+            arr = None
+    k = arr.dtype.kind if arr is not None else "O"
+    held = None if nd or arr is None or arr.ndim != 1 else arr.tolist()
+    if dtype == "int64":
+        if k in "iu":
+            return held
+        if k == "f" and nd:
+            finite = ~np.isnan(arr)
+            if (upcast or bool(np.all(finite))) and bool(np.all(np.floor(arr[finite]) == arr[finite])) and \
+                    bool(np.all(np.abs(arr[finite]) < 2.0 ** 63)):
+                return None
+    elif dtype in FLOATS:
+        if k in "iuf":
+            if nd and dtype != "float64" and (arr.dtype.itemsize > np.dtype(dtype).itemsize or k != "f"):
+                with np.errstate(over="ignore", invalid="ignore"):
+                    casted = arr.astype(dtype)
+                if not np.array_equal(casted, arr, equal_nan=k == "f"):
+                    raise TypeError("Invalid value '%s' for dtype '%s'" % (value, dtype))
+            return held
+    elif k == "b" or k == "O" and nd and all(isinstance(v, (bool, np.bool_)) for v in arr.tolist()):
+        return None
+    raise TypeError("Invalid value '%s' for dtype '%s'" % (value, dtype))
 
 
 _ENLARGE_WARNING = ("Setting an item of incompatible dtype is deprecated and will raise an error in a future version "
@@ -481,13 +551,63 @@ def column_from(data, dtype=None):
             raise NotImplementedError("pandas: an array of dtype %s is not in Sagebrush's pandas 0.x subset" % kind)
         if want is None or want == kind:
             return Column(kind, data.copy())
+        if want in INTS:
+            return _cast_array_int(data.tolist(), "bool" if kind == "bool" else kind.rstrip("0123456789"), want)
         if want in _NUMERIC:
             return Column(want, data.astype(want))
         return _cast_list(data.tolist(), want)
     values = _as_values(data)
     if want is None:
+        narrow = _numpy_scalars_dtype(values)
+        if narrow == "uint64":
+            raise NotImplementedError("pandas: a uint64 column is not in Sagebrush's pandas 0.x subset")
+        if narrow == "object":
+            return Column("object", list(values))
+        if narrow is not None:
+            return Column(narrow, np.array(values, dtype=narrow))
         want = infer(values)
     return _cast_list(values, want)
+
+
+def _numpy_scalars_dtype(values):
+    """The dtype pandas 3.1 infers for a list holding numpy numbers, when
+    it isn't the int64 or float64 a list of Python numbers makes: numpy
+    numbers alone keep their kind at their largest itemsize ([np.int8(1)]
+    is int8, [np.int8(1), np.int16(2)] int16, [np.int8(1), np.float32(1)]
+    float32); a Python number or None among them makes it int64 or float64
+    (None: infer's), unsigned ones uint64; signed and unsigned numpy
+    integers together, or an unsigned one with a negative Python int, are
+    object whatever else is there (pandas' maybe_convert_objects). 'uint64'
+    is for arithmetic's operands (operand_column); a column refuses it.
+    numpy bools, and anything else, are left to infer."""
+    np_seen = False
+    for v in values:
+        if isinstance(v, (np.integer, np.floating)):
+            np_seen = True
+        elif v is None or (isinstance(v, (int, float)) and not isinstance(v, bool)):
+            pass
+        else:
+            return None
+    if not np_seen:
+        return None
+    nums = [v for v in values if isinstance(v, (np.integer, np.floating))]
+    py = [v for v in values if not isinstance(v, (np.integer, np.floating))]
+    signed = any(isinstance(v, np.signedinteger) for v in nums)
+    unsigned = any(isinstance(v, np.unsignedinteger) for v in nums)
+    if unsigned and (signed or any(isinstance(v, int) and v < 0 for v in py)):
+        return "object"
+    size = max(v.dtype.itemsize for v in nums)
+    if any(isinstance(v, np.floating) or isinstance(v, float) or v is None for v in values):
+        if py or size == 8:
+            return None
+        if size == 4:
+            return "float32"
+        raise NotImplementedError("pandas: a float16 column is not in Sagebrush's pandas 0.x subset")
+    if unsigned:
+        return "uint64" if py or size == 8 else "uint%d" % (8 * size)
+    if py or size == 8:
+        return None
+    return "int%d" % (8 * size)
 
 
 def refuse_complex_column(col):
@@ -500,26 +620,8 @@ def refuse_complex_column(col):
 
 
 def _cast_list(values, want):
-    if want == "int64":
-        # (pandas 3.1's errors, in its order: None, NaN, a fractional
-        # float, then the range)
-        out = []
-        fractional = False
-        for v in values:
-            if v is None:
-                raise TypeError("int() argument must be a string, a bytes-like object or a real number, not 'NoneType'")
-            if isinstance(v, (float, np.floating)):
-                if v != v:
-                    raise ValueError("cannot convert float NaN to integer")
-                if v in (float("inf"), float("-inf")):
-                    raise OverflowError("cannot convert float infinity to integer")
-                fractional = fractional or not float(v).is_integer()
-            out.append(int(v))
-        if fractional:
-            raise ValueError("Trying to coerce float values to integers")
-        if out and (min(out) < -(2 ** 63) or max(out) > 2 ** 63 - 1):
-            raise OverflowError("The elements provided in the data cannot all be casted to the dtype int64")
-        return Column("int64", np.array(out, dtype=np.int64))
+    if want in INTS:
+        return _cast_list_int(values, want)
     if want in FLOATS:
         return Column(want, np.array([float("nan") if v is None else float(v) for v in values], dtype=want))
     if want == "bool":
@@ -528,9 +630,142 @@ def _cast_list(values, want):
         return Column(STR, [float("nan") if is_missing(v) else str(v) for v in values])
     if want is DT:
         return Column(DT, np.array([to_us(v) for v in values], dtype=np.int64))
-    if want in SMALL_INTS:
-        raise NotImplementedError("pandas: dtype %s from values is not in Sagebrush's pandas 0.x subset (astype gives one)" % want)
     return Column("object", list(values))
+
+
+def _too_wide(want):
+    return OverflowError("The elements provided in the data cannot all be casted to the dtype %s" % want)
+
+
+def _ints_of(values, want):
+    """Each value as an int, as numpy converts a list into the integer dtype want, one value after another: None,
+    NaN, infinity or a value outside want raises there, a float is truncated, a str or bytes parsed as int() does
+    (pandas 3.1 wraps numpy's OverflowError in its own message). Into an unsigned dtype a numpy scalar is cast,
+    not checked: its int is kept here, and the check that nothing was lost catches it."""
+    info = np.iinfo(want)
+    lo, hi = int(info.min), int(info.max)
+    wraps = want.startswith("u")
+    out = []
+    for v in values:
+        if v is None:
+            raise TypeError("int() argument must be a string, a bytes-like object or a real number, not 'NoneType'")
+        if isinstance(v, (float, np.floating)):
+            if v != v:
+                raise ValueError("cannot convert float NaN to integer")
+            if v in (float("inf"), float("-inf")):
+                raise _too_wide(want)
+        i = int(v)
+        if not lo <= i <= hi and not (wraps and isinstance(v, (np.integer, np.floating))):
+            raise _too_wide(want)
+        out.append(i)
+    return out
+
+
+def _cast_list_int(values, want):
+    """A list (of a Series, an Index or a dict's column) as the integer dtype want, with pandas 3.1's rules: numpy's
+    conversion of each value (_ints_of), then pandas' check that nothing was lost, against the array numpy makes
+    of the values: str values must read back as the ints exactly (so "01", "1.0" or True with a str are lossy;
+    bytes among them read back as their text, as numpy's str array holds them), then a negative value into an unsigned dtype, then a fractional float."""
+    out = _ints_of(values, want)
+    if any(isinstance(v, str) for v in values):
+        if any(_as_text(v) != str(i) or not _fits(i, want) for v, i in zip(values, out)):
+            raise ValueError("string values cannot be losslessly cast to %s" % want)
+    elif any(isinstance(v, bytes) for v in values):
+        if want.startswith("u"):
+            raise NotImplementedError("pandas: bytes values with dtype %s are not in Sagebrush's pandas 0.x subset" % want)
+        raise ValueError("values cannot be losslessly cast to %s" % want)
+    elif any(v != i for v, i in zip(values, out)) or not all(_fits(i, want) for i in out):
+        if want.startswith("u") and any(v < 0 for v in values):
+            raise OverflowError("Trying to coerce negative values to unsigned integers")
+        if any(isinstance(v, (float, np.floating)) for v in values):
+            raise ValueError("Trying to coerce float values to integers")
+        raise _lossy_ints(want)
+    return Column(want, np.array(out, dtype=want))
+
+
+def _as_text(v):
+    return v.decode("ascii") if isinstance(v, bytes) else str(v)
+
+
+def _fits(i, want):
+    info = np.iinfo(want)
+    return int(info.min) <= i <= int(info.max)
+
+
+def _lossy_ints(want):
+    return ValueError("Values are too large to be losslessly converted to %s. To cast anyway, use pd.Series(values).astype(%s)" % (want, want))
+
+
+def _array_kind(values):
+    """The kind of the array pandas 3.1 infers for a DataFrame column made from rows, records or a flat list:
+    'bool', 'int' (int64), 'uint' (uint64: an int past int64, or a numpy unsigned scalar, with no negative int and,
+    with an int past int64, no numpy signed scalar),
+    'float' (numbers with a float or a missing value) or 'object'."""
+    if values and all(isinstance(v, (bool, np.bool_)) for v in values):
+        return "bool"
+    has_float = has_number = unsigned = negative = big = signed_scalar = False
+    for v in values:
+        if isinstance(v, (bool, np.bool_)):
+            return "object"
+        if isinstance(v, (int, np.integer)):
+            i = int(v)
+            if not -(2 ** 63) <= i <= 2 ** 64 - 1:
+                return "object"
+            big = big or i > 2 ** 63 - 1
+            unsigned = unsigned or big or isinstance(v, np.unsignedinteger)
+            signed_scalar = signed_scalar or isinstance(v, np.signedinteger)
+            negative = negative or i < 0
+            has_number = True
+        elif isinstance(v, (float, np.floating)) or v is None:
+            has_float = True
+            has_number = has_number or v is not None
+        else:
+            return "object"
+    if not has_number or (unsigned and negative) or (big and signed_scalar):
+        return "object"
+    return "float" if has_float else "uint" if unsigned else "int"
+
+
+def _cast_array_int(values, kind, want):
+    """The values of an array of kind 'bool', 'int', 'uint', 'float' or 'object' (an ndarray's, or what
+    _array_kind infers) as the integer dtype want, with pandas 3.1's rules for an array: a missing or infinite
+    float raises IntCastingNaNError; an object array's values convert as a list's (_ints_of); then a value that
+    doesn't survive the cast raises, a negative one into an unsigned dtype first."""
+    from .errors import IntCastingNaNError
+    info = np.iinfo(want)
+    lo, hi = int(info.min), int(info.max)
+    unsigned = want.startswith("u")
+    if kind == "float":
+        values = [float("nan") if v is None else v for v in values]
+        # (into an unsigned dtype a negative float is the first error, before a missing one)
+        if unsigned and any(v < 0 for v in values):
+            raise OverflowError("Trying to coerce negative values to unsigned integers")
+        if any(v != v or v in (float("inf"), float("-inf")) for v in values):
+            raise IntCastingNaNError("Cannot convert non-finite values (NA or inf) to integer")
+        lossy = any(not float(v).is_integer() or not lo <= v <= hi for v in values)
+    elif kind == "object":
+        lossy = any(v != i or not lo <= i <= hi for v, i in zip(values, _ints_of(values, want)))
+    else:
+        lossy = any(not lo <= int(v) <= hi for v in values)
+    if lossy:
+        # (numpy's < over the whole array: a str anywhere raises Python's TypeError, wherever a negative is)
+        if unsigned and any([v < 0 for v in values]):
+            raise OverflowError("Trying to coerce negative values to unsigned integers")
+        if kind == "uint" and not unsigned:
+            raise ValueError("values cannot be losslessly cast to %s" % want)
+        if kind in ("float", "object"):
+            raise ValueError("Trying to coerce %s values to integers" % kind)
+        raise _lossy_ints(want)
+    return Column(want, np.array([int(v) for v in values], dtype=want))
+
+
+def column_of_rows(values, dtype):
+    """A DataFrame column made from rows, records or a flat list (pandas infers the column's array first, then
+    casts it to dtype: an integer dtype has the array's rules, _cast_array_int)."""
+    want = resolve_dtype(dtype)
+    if want in INTS:
+        return _cast_array_int(values, _array_kind(values), want)
+    return column_from(values, dtype)
 
 
 def _str_of(v):
@@ -562,6 +797,8 @@ def astype_column(col, dtype):
         if target == "object":
             # (the categories' own values, missing as NaN: int categories stay ints)
             return Column("object", col.tolist())
+        if target == "bool" and len(col.dtype.categories) and bool(col.isna().any()):
+            return Column("object", [float("nan") if is_missing(v) else bool(v) for v in col.tolist()])
         if target in INTS and bool(col.isna().any()):
             raise ValueError("Cannot convert float NaN to integer")
         if (target in INTS or target in FLOATS) and col.dtype.categories.dtype is STR:

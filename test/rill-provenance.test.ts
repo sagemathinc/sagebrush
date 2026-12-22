@@ -161,7 +161,7 @@ test("control: an edited or unlisted held-out file is caught", () => {
   has(checkCorpus(c), /heldout\/a1\/test_2\.R: not in its SHA256SUMS/);
 });
 
-// (grader's #835 survivors: a control per rule, each asserting that rule's own message)
+// (the test review's #835 survivors: a control per rule, each asserting that rule's own message)
 const provEdit = (b: string, f: (j: any) => void) =>
   edit(join(b, "rill-tests", "PROVENANCE.json"), (s) => { const j = JSON.parse(s); f(j); return JSON.stringify(j); });
 

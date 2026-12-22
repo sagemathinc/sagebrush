@@ -1,0 +1,26 @@
+R(2) | 0 | exact integer
+R(-2) | 3.1415926535897932384626433833 | -
+R(0) | 0.00000000000000000000000000000 | -
+R(-0.0) | 3.1415926535897932384626433833 | -
+R(+oo) | 0 | exact integer
+R(-oo) | 3.1415926535897932384626433833 | -
+C(2) | 0 | exact integer
+C(-2) | 3.1415926535897932384626433833 | -
+C(1, 1) | 0.78539816339744830961566084582 | -
+C(0) | 0.00000000000000000000000000000 | -
+RR(+oo) | 0 | exact integer
+RDF NaN | NaN | -
+CDF(NaN, 0) | NaN | -
+CC(NaN, 0) | NaN | -
+arg(conjugate(x)) at RR(-2) | 3.14159265358979
+arg(conjugate(x)) at -2 | pi
+conjugate(x) at RR(-2) | -2.00000000000000
+latex CDF(-0.0, 0) | 0.0
+latex CDF(0, -0.0) | 0.0
+latex CDF(-0.0, 2) | 2.0i
+latex RDF(-0.0) | -0.0
+direct arg(R(3)) | 0.00000000000000000000000000000
+arg(x)-arg(x+1) at RR NaN is_zero | False
+arg(x)/arg(x+1) at RR NaN is_integer | False
+arg(x)-arg(conjugate(x)) at RR NaN is_integer | False
+arg(x)-arg(x+1) at float NaN is_zero | False

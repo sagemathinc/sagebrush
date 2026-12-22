@@ -33,7 +33,7 @@ import { mimeBundle, bundleMetadata, sayNote } from "./runtime/index";
 import { requestCtrlC } from "./runtime/interrupt";
 import { listingEpoch } from "./runtime/listing-epoch";
 import { typeName } from "./runtime/object";
-import { exitStatus, cellSyntaxError } from "./notebook-session";
+import { exitStatus, statusText, systemExitCode, cellSyntaxError } from "./notebook-session";
 import { MAGIC_PRE, MAGIC_POST, GET_IPYTHON, magicTransform, outputHistory } from "./magic-syntax";
 import { KERNEL_MODES, KERNEL_SPECS, isModeName, type KernelMode } from "./modes";
 import { rillCellSource, rillIsIncomplete } from "./rill";
@@ -596,9 +596,9 @@ export function kernelWorker(mode: Mode) {
         // error: Magma's in a cell (lib/_magma.py raises SystemExit(1) once
         // it has printed it: its line is the error's value, and no traceback,
         // the text being on stdout already), or sys.exit(1)
-        const s = exitStatus(exc.code);
+        const code = systemExitCode(exc), s = exitStatus(code);
         if (s.ok) return;
-        const said = mode === "magma" ? magmaError : null, t = said === null ? s.text ?? R.str(exc.code) : "";
+        const said = mode === "magma" ? magmaError : null, t = said === null ? s.text ?? statusText(code) : "";
         errorReported = said !== null ? { ename: "MagmaError", evalue: said, traceback: [] } : { ename: "SystemExit", evalue: t, traceback: [`SystemExit: ${t}`] };
         if (current !== null) port.postMessage({ id: current, error: errorReported });
       }

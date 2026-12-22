@@ -165,7 +165,7 @@ export async function preflight(o) {
   line(3, `disk create ${ALIEN}`, r, r.status === 403);
   if (r.status === 200) print(`  !! a disk ${ALIEN} was created in ${zone}: an admin must delete it (the controller can't, by design)`);
   // (check 4 names one pretest-base-* image, so it is the role's image condition (pretest-img-* only) that must refuse it,
-  //  not the family lookup: the newest READY one, by listing (sec2, Dec 6))
+  //  not the family lookup: the newest READY one, by listing (the security review, Dec 6))
   // (every page of the listing, as vm.mjs reads the worker family: the newest image can be on any page; at most 20 pages)
   const listed = [];
   let tok = "";

@@ -41,8 +41,8 @@ const ok = (c, msg) => { console.log((c ? "ok   " : "FAIL ") + msg); if (!c) pro
 const ready = () => until("document.querySelector('#status')?.textContent.startsWith('ready')");
 async function runCode(code) {
   await ev(`(() => { const cs = [...document.querySelectorAll('.cell')]; let c = cs.at(-1); if (c.querySelector('textarea').value.trim()) { document.querySelector('#add').click(); c = [...document.querySelectorAll('.cell')].at(-1); } const ta = c.querySelector('textarea'); ta.value = ${JSON.stringify(code)}; ta.dispatchEvent(new Event('input', {bubbles: true})); c.querySelector('[data-a=run]').click(); })()`);
-  // (done: a prompt number; or, in the reactive notebook, not run: waiting for a cell, or an error in the graph)
-  await until("(() => { const c = [...document.querySelectorAll('.cell')].filter(c => c.querySelector('textarea').value.trim()).at(-1); return /\\[\\d+\\]/.test(c.querySelector('.n').textContent) || c.classList.contains('cancelled') || c.classList.contains('error'); })()");
+  // (done: the elapsed time; or, in the reactive notebook, not run: waiting for a cell, or an error in the graph)
+  await until("(() => { const c = [...document.querySelectorAll('.cell')].filter(c => c.querySelector('textarea').value.trim()).at(-1); return c.querySelector('.time').textContent.endsWith(' ms') || c.classList.contains('cancelled') || c.classList.contains('error'); })()");
   return ev("[...document.querySelectorAll('.cell')].filter(c => c.querySelector('textarea').value.trim()).at(-1).querySelector('.out').textContent");
 }
 // Start a cell, press Stop after `ms`, and return its output once it settles.

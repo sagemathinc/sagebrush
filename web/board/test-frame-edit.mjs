@@ -197,7 +197,7 @@ try {
   await top(`post({ sagebrush: "editing", version: 1, allowed: false, message: "The history is full.", reason: "history-full", keepUnsaved: true })`);
   check(!!(await until(() => frame(`${$("edit")}.disabled && !!document.getElementById("sbb-unsaved")`))), "keepUnsaved: Edit left and disabled, the unsaved change kept in a bar");
   check(await frame(`document.getElementById("sbb-unsaved").textContent.includes("The history is full.")`), "the bar says why");
-  // (Download: a Blob from parts, one object URL live at a time; an earlier one revoked: daybreak2's check 3)
+  // (Download: a Blob from parts, one object URL live at a time; an earlier one revoked: the hardening review's check 3)
   await frame(`(() => { window.__blobs = []; window.__revoked = []; const c = URL.createObjectURL.bind(URL), r = URL.revokeObjectURL.bind(URL); URL.createObjectURL = (b) => { const u = c(b); __blobs.push([u, b]); return u; }; URL.revokeObjectURL = (u) => { __revoked.push(u); r(u); }; })()`);
   await frame(`${$("unsaved-download")}.click()`);
   await frame(`${$("unsaved-download")}.click()`);
@@ -216,7 +216,7 @@ try {
   const pics = await top(`(() => { const b = st.board(); return { refs: b.nodes.map((n) => n.image).filter(Boolean), images: Object.fromEntries(Object.entries(b.images ?? {}).map(([k, v]) => [k, String(v.src ?? "").slice(0, 22)])) }; })()`);
   check(pics.refs.length === 1 && pics.refs.every((r) => pics.images[r]?.startsWith("data:image/png")), "every picture the host's board names has its bytes: " + JSON.stringify(pics));
 
-  // astra's CORR-FRAMEEDIT-1, in the real frame: an action on a board whose picture is still being read (held: the
+  // the correctness review's CORR-FRAMEEDIT-1, in the real frame: an action on a board whose picture is still being read (held: the
   // first action after a load reads the board's picture, which the editor renamed by its content), then (a) a
   // disjoint remote change: only the user's changes sent, the host keeps both; (b) keepUnsaved: the action kept in
   // the download

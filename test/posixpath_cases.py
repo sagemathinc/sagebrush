@@ -95,7 +95,7 @@ if d:
         for v in [None, 1.5, P(5), "", b""]:
             show("%s(%r)" % (f, v if not isinstance(v, P) else "P(5)"), lambda: getattr(os.path, f)(v))
 
-# ------------------------------------------------------------------ astra's CORR-9C4-1..5
+# ------------------------------------------------------------------ the correctness review's CORR-9C4-1..5
 # (a str or bytes subclass's payload taken as it is where CPython's C
 # converters take it: no override of it runs)
 class Slice(str):
@@ -222,9 +222,9 @@ show("realpath strict=False", lambda: os.path.realpath("/a/../b", strict=False))
 show("realpath strict=0", lambda: os.path.realpath("/a/../b", strict=0))
 
 
-# ------------------------------------------------------------------ astra's CORR-E51-1
+# ------------------------------------------------------------------ the correctness review's CORR-E51-1
 # (a str or bytes subclass is a path, whatever __index__ it has: CPython never
-# asks it; a returned subclass the same. astra's battery)
+# asks it; a returned subclass the same. the correctness review's battery)
 trace = []
 
 

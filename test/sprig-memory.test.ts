@@ -109,7 +109,7 @@ print(json.dumps(out))
   }
 });
 
-// (astra2 on #911 r2: under the production policy, SMALL_BYTES as shipped, many small reservations held at once are
+// (the correctness review on #911 r2: under the production policy, SMALL_BYTES as shipped, many small reservations held at once are
 // checked as their sum, and Print reserves its whole line, sized by every argument, a long number by its digits)
 test("§8.4, the default policy: stacked continuation chunks are checked as their sum, and the allowance is read", () => {
   const got = py(`
@@ -448,7 +448,7 @@ print(json.dumps({"names": len(names), "missing": sorted(n for n in names if n n
   assert.deepEqual(got.missing, []);
 });
 
-// (the grader's rows on #911 r4: a long name's own-size charge, the charge handed back with the session, the unmeasured
+// (the test review's rows on #911 r4: a long name's own-size charge, the charge handed back with the session, the unmeasured
 // refusal's stated figure, and the refusals' singular and plural subjects)
 test("§8.4: a name longer than one chunk is charged at its own size, and restore takes the session's charge away", () => {
   const got = py(`

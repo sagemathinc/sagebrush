@@ -14,6 +14,21 @@
   "owner": "polynomial strings",
   "reason": "a decimal literal's exponent in a polynomial string is bounded (10^6) before any number is made: 1e-999999999 built a 3.3-Gbit power; refused through the memory guard (ENGINE review of #11295)"
  },
+ "lib/_sage_ff.py ::  :: _ENGINE_IRRED_MAX_LEN = 1 << 12 #0": {
+  "class": "none",
+  "owner": "finite fields + configuration",
+  "reason": "routing only: GF(p)[x] power_mod and is_irreducible take the engine's one-call op within its caps and otherwise the existing Python path, with the same answer; refuses nothing"
+ },
+ "lib/_sage_ff.py ::  :: _ENGINE_POWMOD_MAX_EXP = 64 #0": {
+  "class": "none",
+  "owner": "finite fields + configuration",
+  "reason": "routing only: GF(p)[x] power_mod and is_irreducible take the engine's one-call op within its caps and otherwise the existing Python path, with the same answer; refuses nothing"
+ },
+ "lib/_sage_ff.py ::  :: _ENGINE_POWMOD_MAX_LEN = 1 << 14 #0": {
+  "class": "none",
+  "owner": "finite fields + configuration",
+  "reason": "routing only: GF(p)[x] power_mod and is_irreducible take the engine's one-call op within its caps and otherwise the existing Python path, with the same answer; refuses nothing"
+ },
  "lib/_sage_ff.py ::  :: import _limits #0": {
   "class": "3",
   "owner": "finite fields + configuration",
@@ -59,10 +74,25 @@
   "owner": "finite fields + configuration",
   "reason": "monics(max_degree=...) is Sage's argument: the caller's degree bound for the enumeration, not a size or work limit"
  },
+ "lib/_sage_ff.py :: Polynomial_ff.__pow__ :: and e.bit_length() <= 64 * _ENGINE_POWMOD_MAX_EXP: #0": {
+  "class": "none",
+  "owner": "finite fields + configuration",
+  "reason": "routing only: GF(p)[x] power_mod and is_irreducible take the engine's one-call op within its caps and otherwise the existing Python path, with the same answer; refuses nothing"
+ },
+ "lib/_sage_ff.py :: Polynomial_ff.__pow__ :: if p and e > 0 and lb and 2 <= lf <= _ENGINE_POWMOD_MAX_LEN and lb <= _ENGINE_POWMOD_MAX_LEN \\ #0": {
+  "class": "none",
+  "owner": "finite fields + configuration",
+  "reason": "routing only: GF(p)[x] power_mod and is_irreducible take the engine's one-call op within its caps and otherwise the existing Python path, with the same answer; refuses nothing"
+ },
  "lib/_sage_ff.py :: Polynomial_ff._need_field :: raise NotImplementedError(\"%s over %r, which is not a field\" % (what, B)) #0": {
   "class": "none",
   "owner": "finite fields + configuration",
   "reason": "domain refusal: resultant, discriminant and is_square over Z/n with n composite (not a field) are not implemented; not a size or work limit"
+ },
+ "lib/_sage_ff.py :: Polynomial_ff.is_irreducible :: if p and _flen(self) <= _ENGINE_IRRED_MAX_LEN: #0": {
+  "class": "none",
+  "owner": "finite fields + configuration",
+  "reason": "routing only: GF(p)[x] power_mod and is_irreducible take the engine's one-call op within its caps and otherwise the existing Python path, with the same answer; refuses nothing"
  },
  "lib/_sage_ff.py :: Polynomial_ff.nth_root :: NotImplementedError: nth_root of degree 2 of a polynomial over a field with several such roots is not supported yet #0": {
   "class": "none",

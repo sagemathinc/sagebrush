@@ -69,7 +69,7 @@ for (const v of V.text) {
   const moved = V.text.filter((v) => v.base !== v.local && v.base !== v.remote && v.local !== v.remote && H.mergeText({ base: v.base, local: v.remote, remote: v.local }) !== v.merged);
   check(moved.length === 0, "T2: mergeText is symmetric in its sides on every vector: " + J(moved.map((v) => v.name)));
 }
-// ---- the editor's selection, mapped through the merge (astra3's A3): UTF-16 positions, both ends
+// ---- the editor's selection, mapped through the merge (the correctness review's A3): UTF-16 positions, both ends
 const at = (base, local, remote, sel) => H.mergeTextAt({ base, local, remote, sel });
 {
   // (merged in before the caret: the caret moves with the text it follows)
