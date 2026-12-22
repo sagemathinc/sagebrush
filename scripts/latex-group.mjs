@@ -215,8 +215,8 @@ export const LATEX_LAZY_CAPS = {
   //  56,790 / 21,494: Dec 19, \clip and \definecolor in a picture (56,726 / 21,430 measured + 64)
   //  58,320 / 22,061: Dec 19, regular polygon nodes (shapes.geometric), after \clip and \definecolor (58,256 / 21,997
   //  measured + 64)
-  //  59,618 / 22,593: Dec 22, turned and stretched nodes, xcolor's cmyk olive (59,554 / 22,529 measured + 64)
-  FIGURES: { label: "the LaTeX figures chunk", raw: 59618, gzip: 22593 },
+  //  60,344 / 22,959: Dec 22, turned and stretched nodes, xcolor's cmyk olive (60,280 / 22,895 measured + 64)
+  FIGURES: { label: "the LaTeX figures chunk", raw: 60344, gzip: 22959 },
   // (geometry's options read into the document's page: engine/geometry.mjs, the worker's, fetched when a document loads
   //  geometry (#19956, moved out of the main group). 4,562 / 2,019: Dec 20 2026,
   //  4,498 raw (bun 1.4.5 build) / 1,955 gzip (Node v26 zlib, level 9) measured + 64)
