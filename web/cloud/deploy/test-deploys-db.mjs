@@ -41,6 +41,9 @@ const got = landed(COMMITS, sha(106)), when = (id) => new Date(COMMITS.find((x) 
 ok([...got].sort((a, b) => a.number - b.number).map((x) => x.number + "@" + x.merged_at).join() === [[11, 101], [12, 102], [13, 102], [14, 103], [15, 106], [16, 106], [17, 106]].map(([n, id]) => n + "@" + when(id)).join() && got[0].merged_at === when(106) && got.at(-1).number === 11, "each at the time its own batch landed, newest first, what a batch was based on not taken for its content: " + JSON.stringify(got));
 ok(landed(COMMITS, sha(105)).map((x) => x.number).sort().join() === "11,12,13,14", "the pull requests that landed: batches followed, not listed; a branch's own commits and mentions left out: " + JSON.stringify(got));
 ok(landed(COMMITS, sha(999)).length === 0, "a head outside the range: none");
+// (a batch begun from a commit of a branch that landed before it: that commit came with the branch, and isn't the batch's)
+const FROM = [c("e1", "Work on a part (#94)", 200), c(201, "Merge pull request #21 from sagemathinc/some-branch", 200, "e1"), c("e2", "A change (#22)", "e1"), c(202, "Merge pull request #53 from sagemathinc/batch/auto-3", 201, "e2")];
+ok(landed(FROM, sha(202)).map((x) => x.number).join() === "22,21", "a commit an earlier landing brought isn't listed with a later batch: " + JSON.stringify(landed(FROM, sha(202))));
 
 const rec = (id, run, core, n, extra = {}) => ({ id, created_at: `2026-12-20T1${id}:00:00Z`, creator: { login: "github-actions[bot]" }, payload: { run_id: String(run), core: sha(core), n, ...extra } });
 function github({ records, states = {}, total = null, status = "ahead" }) {
@@ -97,7 +100,7 @@ const lines = (...xs) => xs.map((x) => (typeof x === "string" ? x : JSON.stringi
   ok(again.deploys === 0 && again.removed === 1 && t.raw.prepare("SELECT headline FROM change_notes").all().map((x) => x.headline).join() === "Plots, faster" && !gh.asked.slice(before).some((p) => p.includes("compare")), "run again: no deploy twice, a changed note changed, those gone from the file removed");
   const N = { number: 1, headline: "A note", summary: "It works.", tags: ["python"], audience: "user" }, L = JSON.stringify(N), run = (text) => sync({ gh, repo: "o/r", mode: "dev", q: t.q, log: quiet, text });
   ok(notesOf(`${L}\n${JSON.stringify({ ...N, number: 2 })}\n`).length === 2, "a notes file is read whole");
-  for (const [text, what] of [["", "an empty file"], ["\n", "a file without notes"], [`${L}\n${JSON.stringify({ ...N, number: 2, usage: 1 })}`, "a field more than the five"], [`${L}\n${L}`, "a number twice"], [`${L}\n{"number":2`, "a line cut short"], [`[${L}]`, "a list"], [JSON.stringify({ ...N, audience: "all" }), "another audience"], [`${L}\nnull`, "a null"]]) await throws(() => run(text), /stay as they are/, `${what} is refused`);
+  for (const [text, what] of [["", "an empty file"], ["\n", "a file without notes"], [JSON.stringify({ ...N, summary: "a\0b" }), "a NUL"], [`${L}\n${JSON.stringify({ ...N, number: 2, usage: 1 })}`, "a field more than the five"], [`${L}\n${L}`, "a number twice"], [`${L}\n{"number":2`, "a line cut short"], [`[${L}]`, "a list"], [JSON.stringify({ ...N, audience: "all" }), "another audience"], [`${L}\nnull`, "a null"]]) await throws(() => run(text), /stay as they are/, `${what} is refused`);
   gh.whole = false;
   await throws(() => run(L), /stay as they are/, "the labelled pull requests not read to their end: no note is written");
   gh.whole = true;
@@ -167,6 +170,17 @@ ok(readNotes(lines({ pr: 2, headline: "Update", summary: "", tags: ["internal"],
     try { t.raw.prepare("INSERT INTO site_deploys VALUES (?,?,?,?,?,?,?,?)").run(1, ...v); } catch { threw = true; }
     ok(threw, `the table refuses a row with ${what} that isn't one`);
   }
+}
+{
+  // the newest 100 deploys, and the notes of theirs alone
+  const t = database(), put = t.raw.prepare("INSERT INTO site_deploys VALUES (?,?,?,?,?,?,?,?)");
+  for (let k = 1; k <= 101; k++) put.run(k, String(k), "dev", k, sha(k), null, k, JSON.stringify([{ number: k, merged_at: "2026-12-20T10:00:00Z" }]));
+  t.raw.exec("INSERT INTO change_notes SELECT id, 'Change ' || id, 'It works.', '[\"python\"]', 'user' FROM site_deploys");
+  let asked = 0;
+  const db = { prepare: (sql) => { const s = t.db.prepare(sql); return { bind: (...v) => { const b = s.bind(...v); return { all: async () => { const r = await b.all(); if (/FROM change_notes/.test(sql)) asked = r.results.length; return r; } }; } }; } };
+  const d = (await (await handleDeploys(new Request("https://x/deploys.json"), db)).json()).deploys;
+  ok(d.length === 100 && d[0].n === 101 && d.at(-1).n === 2 && d.every((x) => x.prs[0].headline === `Change ${x.n}`), "101 deploys: the newest 100, each with its notes: " + d.length);
+  ok(asked === 100, "and no other deploy's notes are read: " + asked);
 }
 {
   const q = makeD1({ account: "a", id: "d", token: "tok-value", fetch: async () => new Response(JSON.stringify({ success: false, errors: [{ code: 7500, message: "tok-value leaked" }] }), { status: 400 }) });

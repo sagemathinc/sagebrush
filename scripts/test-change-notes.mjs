@@ -267,6 +267,7 @@ ok(exact.join() === "101", "a cap the proof fits within: the answer");
       };
       const A = { summary: "Plots for Acme Institute." };
       ok(prep(row(9) + row(7) + row(41) + row(8, A), null).file === old(7) + old(9), "prepare: a new file, in order, the five fields alone; a labelled and a private one left out");
+      ok(prep(row(9, { number: 3 }), null).file === old(9), "prepare: a generated line's own pull request, whatever else it carries");
       const more = prep(row(8) + row(5, { headline: "Newer" }) + row(6, { headline: "Internal change", summary: "", tags: ["internal"], audience: "internal", source: "fallback" }), old(5) + old(6) + old(7, A) + old(42));
       ok(more.status === 0 && more.file === old(5, { headline: "Newer" }) + old(6) + old(8), "prepare: added to the file; a newer note wins, a fallback takes none away, old ones are gated and looked up again: " + more.stderr + more.file);
       for (const [rows, have, names, re, what] of [[row(1), old(2), "\n", /no names/, "a list without names"], [row(1), old(2), "M\ufffdx\n", /UTF-8/, "a list that isn't UTF-8"], [row(1), old(2) + "<<<<<<< x\n", "Zyx\n", /line 2 of the notes file/, "a merge's marker in the file"], [row(1), "\ufeff" + old(2), "Zyx\n", /line 1 of the notes file/, "a byte order mark"], [row(41), old(42), "Zyx\n", /no usable note/, "no note left"]]) {
