@@ -1629,7 +1629,8 @@ def _bessel_zeros(n):
     roots = np.array([_refine_bessel(complex(z), coeffs) for z in roots])
     if len(set(roots.tolist())) != n:
         _unsupported("Bessel design with unresolved polynomial roots")
-    return roots[np.argsort(roots.imag)]
+    # In the order of the poles 1 / root, from the largest imaginary part.
+    return roots[np.argsort(-(1 / roots).imag)]
 
 
 def _refine_bessel(z, coeffs):
