@@ -44,7 +44,7 @@ async function outbound(req) {
       return Response.json({ error: "invalid_grant" }, { status: 400 });
     const t = nowS();
     const access = sign({ iss: ISSUER, sub: c.subject, sid: c.sid, client_id: CLIENT, iat: t, exp: t + 300, auth_time: c.authTime ?? t });
-    return Response.json({ access_token: access, refresh_token: "rt_" + randomBytes(9).toString("hex"), authentication_method: "MagicAuth", user: { id: c.subject, email: "someone@example.test" } });
+    return Response.json({ access_token: access, refresh_token: "rt_" + randomBytes(9).toString("hex"), authentication_method: c.method ?? "MagicAuth", user: { id: c.subject, email: "someone@example.test" } });
   }
   if (u.pathname === "/user_management/sessions/revoke" && req.method === "POST") {
     fake.revoked.push((await req.json()).session_id);
@@ -83,10 +83,10 @@ async function accountFor(subject) {
 }
 /** Its second half: a code at the fake WorkOS for `subject`, and the callback, with the state cookie (or `cookie`). At
  * the signer origin the person has an account already (as after an app sign-up) unless `noAccount`. */
-async function callback(l, subject, sid, { app = false, cookie = l.oauth, query, authTime, noAccount = false } = {}) {
+async function callback(l, subject, sid, { app = false, cookie = l.oauth, query, authTime, noAccount = false, method } = {}) {
   if (!app && !noAccount) await accountFor(subject);
   const code = b64url(randomBytes(12));
-  fake.codes.set(code, { subject, sid, challenge: l.to.searchParams.get("code_challenge"), authTime });
+  fake.codes.set(code, { subject, sid, challenge: l.to.searchParams.get("code_challenge"), authTime, method });
   const path = `/auth/callback${query ?? `?code=${code}&state=${l.to.searchParams.get("state")}`}`;
   return (app ? pub : gate)(path, { headers: cookie ? { cookie } : {} });
 }
@@ -134,6 +134,20 @@ const t0 = Date.now();
     ok(r.status === 404 && !cookieLine(r, SIGNER_OAUTH_COOKIE), `H3: login ${q2}: 404, no state`, r.status);
   }
   ok((await gate(`/auth/login?return=/${"a".repeat(512)}`)).status === 404 && (await gate(`/auth/login?return=/${"a".repeat(511)}`)).status === 302, "H3: a return of 513 bytes is 404; 512 is accepted");
+  // (fresh auth 1a: a longer grant may be asked for at the signer origin too; any other value is 404, no state)
+  for (const f of ["8h", "24h", "72h"]) {
+    const lf = await login(`?reauth=1&fresh=${f}`);
+    ok(lf.r.status === 302 && stateOf(lf.oauth).fresh === f, `H3: login fresh=${f}: accepted, carried in the signed state`, lf.r.status);
+  }
+  for (const f of ["12h", "default", "", "8H"]) {
+    const r = await gate(`/auth/login?reauth=1&fresh=${f}`);
+    ok(r.status === 404 && !cookieLine(r, SIGNER_OAUTH_COOKIE), `H3: login fresh=${JSON.stringify(f)}: 404, no state`, r.status);
+  }
+  // (a signer session's grant ends with the session: 72 hours asked with a passkey, at most SIGNER_ABS_S)
+  const lg = await login("?reauth=1&fresh=72h");
+  const cg = await callback(lg, "user_FRESH72", `session_${randomBytes(6).toString("hex")}`, { method: "Passkey" });
+  const rowG = (await sessions("token_hash = ?1", createHash("sha256").update(tokenOf(cookieOf(cg, SIGNER_COOKIE))).digest("hex")))[0];
+  ok(rowG && rowG.fresh_factor === "passkey" && rowG.fresh_ms === 72 * 3600_000 && rowG.fresh_until === rowG.abs_expires * 1000 && rowG.abs_expires * 1000 - rowG.reauth_ms <= 8 * 3600_000 + 1000, `F-S1: a signer session's 72-hour passkey grant stops at the session's end, 8 hours (${rowG?.fresh_until} vs ${rowG && rowG.abs_expires * 1000})`, rowG);
 }
 
 // G4: a request whose URL host is the app's (or carries X-Forwarded-Host) still redirects only to SIGNER_ORIGIN
@@ -278,7 +292,7 @@ let alice;
 {
   const l = await login("");
   const other = await login("");
-  for (const [what, cookie] of [["no state cookie", null], ["another sign-in's state cookie", other.oauth], ["two state cookies", `${l.oauth}; ${l.oauth}`], ["a tampered state cookie", `${SIGNER_OAUTH_COOKIE}=${tokenOf(l.oauth).slice(0, -2)}aa`]]) {
+  for (const [what, cookie] of [["no state cookie", null], ["another sign-in's state cookie", other.oauth], ["two state cookies", `${l.oauth}; ${l.oauth}`], ["a tampered state cookie", `${SIGNER_OAUTH_COOKIE}=${tokenOf(l.oauth).slice(0, -1)}${tokenOf(l.oauth).endsWith("a") ? "b" : "a"}`]]) {
     const n = await sessionCount(), calls = fake.authCalls;
     const r = await callback(l, "user_01G7", `session_g7${count}`, { cookie });
     ok(r.status === 400 && fake.authCalls === calls && (await sessionCount()) === n && !cookieLine(r, SIGNER_COOKIE), `G7: a callback with ${what}: no exchange, no session`, r.status);
@@ -387,10 +401,12 @@ let alice;
 // ---- 3. SignerGate's table (G2, H1, H3) and the Origin check (G3)
 const allow = await allowTable();
 {
-  ok(allow.SIGNER_ROUTES.length === 10 && JSON.stringify(allow.SIGNER_ROUTES.map((r) => `${r.method} ${r.path}`)) === JSON.stringify(["GET /auth/login", "GET /auth/callback", "POST /auth/logout", "GET /api/fleet/v1/session", "GET /api/fleet/v1/fleet", "GET /api/fleet/v1/chain", "GET /api/fleet/v1/hosts", "POST /api/fleet/v1/chain", "POST /api/fleet/v1/pairings/lookup", "POST /api/fleet/v1/pairings/approve"]), "G2: the table is exactly G2's ten routes");
+  ok(allow.SIGNER_ROUTES.length === 11 && JSON.stringify(allow.SIGNER_ROUTES.map((r) => `${r.method} ${r.path}`)) === JSON.stringify(["GET /auth/login", "GET /auth/callback", "POST /auth/logout", "GET /api/fleet/v1/session", "GET /api/fleet/v1/fleet", "GET /api/fleet/v1/chain", "GET /api/fleet/v1/hosts", "POST /api/fleet/v1/chain", "POST /api/fleet/v1/pairings/lookup", "POST /api/fleet/v1/pairings/approve", "POST /api/fleet/v1/hosts/{host}/grants"]), "G2: the table is exactly G2's ten routes and the host grant's");
   const notFound = async (r) => r.status === 404 && (await jsonOf(r))?.error === "not found";
   const valid = { "/auth/login": "", "/auth/callback": "?error=access_denied&state=s", "/api/fleet/v1/chain": "" };
-  for (const route of allow.SIGNER_ROUTES) {
+  const HOST = "rwpehpiivqhr3i2qqz45o4gqx4";
+  for (const r0 of allow.SIGNER_ROUTES) {
+    const route = { ...r0, path: r0.path.replace("{host}", HOST) };
     const q = route.method === "GET" ? (valid[route.path] ?? "") : "";
     const init = (method) => ({ method, headers: { cookie: alice.cookie, ...SIGNER_POST, "content-type": "application/json" }, ...(method === "POST" ? { body: "{}" } : {}) });
     ok(!(await notFound(await gate(route.path + q, init(route.method)))), `H1: ${route.method} ${route.path}${q}: accepted by SignerGate`);
@@ -403,6 +419,8 @@ const allow = await allowTable();
     ok(await notFound(await gate(route.path + (q ? q + "&zz=1" : "?zz=1"), init(route.method))), `H1: ${route.method} ${route.path} with an extra query key: 404`);
     ok(await notFound(await gate(route.path.toUpperCase() + q, init(route.method))), `H1: ${route.method} ${route.path.toUpperCase()}: 404`);
   }
+  // (the "{host}" segment is exactly a fleet id at SignerGate too)
+  for (const seg of ["x", HOST.toUpperCase(), HOST + "a", `${HOST}/x`]) ok(await notFound(await gate(`/api/fleet/v1/hosts/${seg}/grants`, { method: "POST", headers: { cookie: alice.cookie, ...SIGNER_POST, "content-type": "application/json" }, body: "{}" })), `H1: POST /api/fleet/v1/hosts/${seg}/grants: 404`);
   for (const q of ["?after=0", "?after=7", "?after=123456789012345"]) ok(!(await notFound(await gate(`/api/fleet/v1/chain${q}`, { headers: { cookie: alice.cookie } }))), `H3: GET /chain${q}: accepted`);
   for (const q of ["?after=1234567890123456", "?after=", "?after=-1", "?after=1&after=2", "?after=1&x=1", "?before=1", "?after=1e3", "?after=%31"]) ok(await notFound(await gate(`/api/fleet/v1/chain${q}`, { headers: { cookie: alice.cookie } })), `H3: GET /chain${q}: 404`);
   // (QUERY_MAX: an error callback whose every key and value is at its bound, sent fully percent-encoded, is 4,118 bytes;

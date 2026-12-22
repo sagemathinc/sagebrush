@@ -49,3 +49,27 @@ names(e[1, c(1, 1), drop = TRUE])
 #-- repair-leading-punctuation
 names(data.frame(`-a` = 1, X.a = 2))
 names(data.frame(` a` = 1, `_a` = 2, `.1a` = 3, `-1` = 4, `a-` = 5, check.names = TRUE))
+#-- zero-column-row-names
+d <- data.frame(row.names = c("r1", "r2"))
+d
+dim(d)
+attr(d, "row.names")
+d$x <- 1:2
+d
+attr(data.frame(row.names = 1:3), "row.names")
+data.frame(row.names = "a")
+attr(data.frame(row.names = 7L), "row.names")
+dim(data.frame(row.names = character(0)))
+dim(data.frame(check.names = FALSE, stringsAsFactors = TRUE, row.names = c("r1", "r2")))
+data.frame(data.frame(row.names = c("p", "q")), row.names = c("r1", "r2"))
+attr(data.frame(data.frame(row.names = c("p", "q")), row.names = c("r1", "r2")), "row.names")
+#-- zero-column-row-names-null-argument
+data.frame(NULL, row.names = c("r1", "r2"))
+#-- zero-column-row-names-empty-frame
+data.frame(data.frame(), row.names = c("r1", "r2"))
+#-- row-names-wrong-length
+data.frame(a = 1:2, row.names = c("r1", "r2", "r3"))
+#-- row-names-wrong-length-before-duplicates
+data.frame(a = 1:2, row.names = c("r1", "r1", "r3"))
+#-- row-names-wrong-length-empty
+data.frame(a = 1:2, row.names = character(0))

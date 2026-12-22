@@ -3,14 +3,15 @@
 // in headless Chrome against a web/dist built with SAGEBRUSH_LATEX_PREVIEW=test, served by web/serve.py: what an agent
 // in the browser runs to verify a .tex and see it. A stand-in navigator.modelContext (before the page's scripts)
 // keeps the tools registered; each is called as an agent would.
-//   - latex_check: the frames (titles, lines), the problems with their lines (a missing image, an unknown command),
-//     JSON and text; after an edit, the report of the edited source (it waits for the preview to catch up);
+//   - latex_check: registration, the workspace target and edited-source freshness; report logic is in
+//     test-latex-tools-unit.mjs, with a same-bug mutant for each moved assertion;
 //   - latex_render: one PNG per frame at 1024 px and the slide's aspect ratio, the overflowing frame named, chosen
 //     frames only; an image of the folder drawn (its blob: URL inlined), KaTeX's fonts loaded;
 //   - an article: pages, 816 px wide;
-//   - a problem in an \input file: latex_check names that file and its line.
+//   - an \input file read from the workspace (problem path/line mapping is in the unit suite).
 //   SAGEBRUSH_LATEX_PREVIEW=test bun web/build.ts && CHROME=google-chrome node web/latex/test-latex-tools.mjs
 //   (LATEX_SHOTS=dir: the PNGs the tool returned, written there for a look)
+import { TALK, OV, SAGE, BIG } from "./latex-tools-fixtures.mjs";
 import { spawn } from "node:child_process";
 import { mkdtempSync, rmSync, writeFileSync, readFileSync, existsSync } from "node:fs";
 import { execFileSync } from "node:child_process";
@@ -47,28 +48,13 @@ const mk = (p, text) => ev(`${W}.create(${JSON.stringify(p)}, { content: new Tex
 // a tool called as an agent would: its result's content, images as their base64 length and PNG size
 const call = (name, args = {}) => ev(`window.__tools[${JSON.stringify(name)}].execute(${JSON.stringify(args)}).then((r) => r.content.map((c) => c.type === "text" ? c : { type: c.type, mimeType: c.mimeType, data: c.data }))`);
 const png = (b64) => { const b = Buffer.from(b64, "base64"); return b.subarray(0, 8).toString("hex") === "89504e470d0a1a0a" ? [b.readUInt32BE(16), b.readUInt32BE(20)] : null; };
+// (a PNG's dark pixels, counted in the page: a picture with nothing drawn in it has none)
+const inkOf = (b64) => ev(`(async () => { const i = new Image(); i.src = "data:image/png;base64,${b64}"; await i.decode(); const c = document.createElement("canvas"); c.width = i.width; c.height = i.height;
+  const x = c.getContext("2d"); x.drawImage(i, 0, 0); const d = x.getImageData(0, 0, c.width, c.height).data; let n = 0; for (let k = 0; k < d.length; k += 4) if (d[k] + d[k + 1] + d[k + 2] < 384) n++; return n; })()`);
 const typeInto = (text) => ev(`(() => { const t = document.querySelector(".tex-src"); t.value = ${JSON.stringify(text)}; t.dispatchEvent(new Event("input")); return true; })()`);
 const lineOf = (text, needle) => text.slice(0, text.indexOf(needle)).split("\n").length;
 
-const TALK = String.raw`\documentclass[aspectratio=169]{beamer}
-\title{Tools}
-\author{An Agent}
-\begin{document}
-\frame{\titlepage}
-\begin{frame}{A picture}
-\includegraphics[width=0.5\textwidth]{wave.svg}
-\includegraphics{missing.png}
-\end{frame}
-\begin{frame}{Math}
-$\displaystyle \int_0^1 x^2\,dx = \frac{1}{3}$ and \mystery.
-\end{frame}
-\begin{frame}{Too much}
-\begin{itemize}
-\item a \item b \item c \item d \item e \item f \item g \item h \item i \item j \item k \item l \item m \item n
-\end{itemize}
-\end{frame}
-\end{document}
-`;
+
 const SVG = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 100" width="200" height="100"><rect width="200" height="100" fill="#c00"/></svg>`;
 const ARTICLE = "\\documentclass{article}\n\\begin{document}\n\\section{Hello}\n" + "Some text with $x^2$. ".repeat(400) + "\n\\end{document}\n";
 
@@ -84,15 +70,16 @@ try {
   check(await until(`!!document.querySelector(".tex-preview section.slide img.graphic")`, 15000), "the folder's image shown in the preview");
 
   // ---- latex_check
-  const c = await call("latex_check");
-  const j = JSON.parse(c[0].text);
-  check(j.class === "beamer" && j.frames.map((f) => f.title).join("|") === "|A picture|Math|Too much" && j.frames[1].line === lineOf(TALK, "\\begin{frame}{A picture}"), "latex_check: the frames, titles and lines", j.frames);
-  const p = (kind, name) => j.problems.find((x) => x.kind === kind && x.name === name);
-  check(p("image", "missing.png")?.severity === "error" && p("image", "missing.png").line === lineOf(TALK, "{missing.png}") && p("command", "mystery")?.line === lineOf(TALK, "\\mystery") && j.ok === false,
-    "latex_check: the missing image and the unknown command, with their lines", j.problems);
-  check(j.images.some((i) => i.name === "wave.svg" && i.found), "latex_check: the found image", j.images);
+  // Wiring: the real worker's result reaches the registered tool, with the workspace's images as the page resolved them
+  // (wave.svg found, missing.png an error at its line) and the format asked for passed on. The report's other fields
+  // and its formatting are test-latex-tools-unit.mjs's (each removed assertion has a same-bug mutant there).
+  const j = JSON.parse((await call("latex_check"))[0].text);
+  check(j.file === "/talk.tex", "latex_check: the open workspace document reaches the registered tool", j.file);
+  const miss = j.problems.find((x) => x.kind === "image" && x.name === "missing.png");
+  check(j.images.some((i) => i.name === "wave.svg" && i.found) && miss?.severity === "error" && miss.line === lineOf(TALK, "{missing.png}") && j.ok === false,
+    "latex_check: the workspace's images as resolved: wave.svg found, missing.png an error at its line", { images: j.images, problems: j.problems });
   const ct = await call("latex_check", { format: "text" });
-  check(/^\/talk\.tex: beamer, 4 frames; 2 problems\n/.test(ct[0].text) && ct[0].text.includes(`/talk.tex:${lineOf(TALK, "{missing.png}")}: error:`), "latex_check: text, compiler style", ct[0].text);
+  check(/^\/talk\.tex: beamer, 4 frames; 2 problems\n/.test(ct[0].text) && ct[0].text.includes(`/talk.tex:${lineOf(TALK, "{missing.png}")}: error:`), "latex_check({format: \"text\"}): compiler-style text, through the registered tool", ct[0].text);
   // (an edit, then at once a check: the report is the edited source's)
   const edited = TALK.replace("and \\mystery.", "and \\mystery \\another.");
   await typeInto(edited);
@@ -121,27 +108,12 @@ try {
   check(JSON.parse(one[0].text).shown.length === 1 && JSON.parse(one[0].text).shown[0].n === 3 && one.length === 2, "latex_render: one chosen frame", JSON.parse(one[0].text));
 
   // ---- Present (present.ts): the slides full screen, step by step through their overlays; and latex_render's steps
-  const OV = String.raw`\documentclass[aspectratio=169]{beamer}
-\begin{document}
-\begin{frame}{Step by step}
-\begin{itemize}[<+->]
-\item First, the question.
-\item Then, an idea.
-\end{itemize}
-\only<3>{Only on three.}
-\end{frame}
-\begin{frame}{Second}
-Plain.
-\end{frame}
-\end{document}
-`;
+
   await send("Page.navigate", { url: base });
   await until(`!!${W}`, 60000);
   const ofid = await mk("/ov.tex", OV);
   await send("Page.navigate", { url: base + "?tex=" + ofid + "&latex=1" });
   check(await until(`document.querySelectorAll(".tex-preview section.slide").length === 2 && !document.querySelector(".tex-present-btn").hidden`, 30000), "a beamer document: Present offered");
-  const oc = JSON.parse((await call("latex_check"))[0].text);
-  check(oc.frames.map((f) => f.steps).join(",") === "3,1", "latex_check: each frame's overlay steps", oc.frames);
   await ev(`document.querySelector(".tex-present-btn").click(), 1`);
   const P = `document.querySelector(".tex-present")`;
   check(await until(`!!${P} && ${P}.dataset.frame === "1" && ${P}.dataset.step === "1"`, 15000), "Present: the presenter open at frame 1, step 1");
@@ -171,18 +143,7 @@ Plain.
   await typeInto(OV);
 
   // ---- the code's saved results (`sagebrush latex run`'s file beside the .tex): drawn in the page, and in its report
-  const SAGE = String.raw`\documentclass{beamer}
-\begin{document}
-\begin{frame}{Computed}
-\begin{sagesilent}
-f(x) = x^3 - 2*x
-\end{sagesilent}
-$f'(x) = \sage{diff(f(x), x)}$
 
-\sageplot[width=0.5\textwidth]{plot(f, (x, -2, 2), color='red', thickness=6)}
-\end{frame}
-\end{document}
-`;
   const cli = new URL("../../build/cli/pyjs.cjs", import.meta.url).pathname;
   const rdir = mkdtempSync(join(tmpdir(), "sb-latex-tools-run-"));
   writeFileSync(join(rdir, "sage.tex"), SAGE);
@@ -197,8 +158,6 @@ $f'(x) = \sage{diff(f(x), x)}$
   await send("Page.navigate", { url: base + "?tex=" + sfid + "&latex=1" });
   check(await until(`!!document.querySelector(".tex-preview section.slide img.sageplot") && document.querySelector(".tex-preview section.slide").textContent.includes("3x")`, 30000), "the saved results drawn in the editor: the plot and \\sage{}'s result",
     await ev(`document.querySelector(".tex-preview section.slide")?.textContent?.slice(0, 200)`));
-  const sc = JSON.parse((await call("latex_check"))[0].text);
-  check(sc.code.map((x) => x.state).join(",") === "ok,ok,ok" && !sc.problems.some((x) => x.kind === "code"), "latex_check: the items' states from the results", sc.code);
   const sr = await call("latex_render");
   const red = await ev(`(async () => { const i = new Image(); i.src = "data:image/png;base64," + ${JSON.stringify(sr[1]?.data ?? "")}; await i.decode(); const c = document.createElement("canvas"); c.width = i.width; c.height = i.height; const g = c.getContext("2d"); g.drawImage(i, 0, 0); const d = g.getImageData(0, 0, i.width, i.height).data; let n = 0; for (let k = 0; k < d.length; k += 4) if (d[k] > 180 && d[k + 1] < 80 && d[k + 2] < 80) n++; return n; })()`);
   check(red > 500, "latex_render: the computed plot drawn in the frame's picture", red);
@@ -207,33 +166,20 @@ $f'(x) = \sage{diff(f(x), x)}$
   const se = JSON.parse((await call("latex_check"))[0].text);
   check(se.code.every((x) => x.state === "not run") && se.problems.some((x) => /sagebrush latex run/.test(x.message)), "an edit of the code: its results no longer shown, run asked for", se.code);
 
-  // ---- a problem in an \input file: latex_check names that file (its workspace path) and its line, and the main
-  //      file's line it was read from
+  // ---- workspace input-file wiring: the included source reaches the preview. Report path/line
+  //      mapping is in the unit suite.
   await send("Page.navigate", { url: base });
   await until(`!!${W}`, 60000);
   const ifid = await mk("/doc/art.tex", "\\documentclass{article}\n\\begin{document}\nA.\n\\input{part}\n\\end{document}\n");
   await mk("/doc/part.tex", "One from part.\n\\zzq here.\n");
   await send("Page.navigate", { url: base + "?tex=" + ifid + "&latex=1" });
   check(await until(`(document.querySelector(".tex-preview")?.textContent ?? "").includes("One from part")`, 30000), "an \\input file read in the editor");
-  const icj = JSON.parse((await call("latex_check"))[0].text), zq = icj.problems.find((x) => x.name === "zzq");
-  check(zq?.file === "/doc/part.tex" && zq?.line === 2 && zq?.input_line === 4 && (await call("latex_check", { format: "text" }))[0].text.includes("/doc/part.tex:2: warning: \\zzq"), "latex_check: a problem in an \\input file at that file and its line", icj.problems);
+
 
   // ---- a frame whose \sageplot is over PIECE_MAX (128 KiB, sim run 8): drawn, in the preview and in Present; a frame
   //      whose markup alone is over it: a placeholder that is still a slide (the deck keeps its frames), and
   //      latex_check's warning at that frame's line
-  const BIG = String.raw`\documentclass{beamer}
-\begin{document}
-\begin{frame}{One}
-First.
-\end{frame}
-\begin{frame}{Big plot}
-\sageplot{list_plot([(k, sin(k/50.0)) for k in range(10000)], plotjoined=True)}
-\end{frame}
-\begin{frame}{Long}
-${"many words ".repeat(14000)}
-\end{frame}
-\end{document}
-`;
+
   const bdir = mkdtempSync(join(tmpdir(), "sb-latex-tools-big-"));
   writeFileSync(join(bdir, "big.tex"), BIG);
   try { execFileSync(process.execPath, [cli, "latex", "run", "big.tex"], { cwd: bdir, stdio: "ignore" }); } catch {}
@@ -249,10 +195,6 @@ ${"many words ".repeat(14000)}
   check(await until(`${S}.length === 3 && !!${S}[1].querySelector("img.sageplot") && !!${S}[2].querySelector(".toolarge")`, 30000),
     "a frame with a plot over 128 KiB drawn; one too large without one, a placeholder slide: all three frames kept",
     await ev(`[...${S}].map((s) => s.dataset.frame + ":" + (s.querySelector("img.sageplot") ? "plot" : s.querySelector(".toolarge") ? "placeholder" : "slide")).join(",") + " / " + document.querySelectorAll(".tex-preview .toolarge").length + " placeholders"`));
-  const bc = JSON.parse((await call("latex_check"))[0].text);
-  const big = bc.problems.filter((x) => x.kind === "toolarge");
-  check(big.length === 1 && big[0].severity === "warning" && big[0].line === lineOf(BIG, "\\begin{frame}{Long}") && /slide is too large/.test(big[0].message) && /128 KiB/.test(big[0].message),
-    "latex_check: the frame too large for the preview, a warning at its line (the plot's frame not)", bc.problems);
   const br = await call("latex_render");
   check(JSON.parse(br[0].text).frames === 3 && br.length === 4, "latex_render: the three frames", JSON.parse(br[0].text));
   if (process.env.LATEX_SHOTS) br.slice(1).forEach((x, k) => writeFileSync(join(process.env.LATEX_SHOTS, `big-frame-${k + 1}.png`), Buffer.from(x.data, "base64")));
@@ -264,17 +206,8 @@ ${"many words ".repeat(14000)}
   check(await until(`${P}.dataset.frame === "3" && !!${P}.querySelector(".tp-stage .toolarge")`, 5000), "Present: the frame too large, its placeholder");
   await key("Escape", "Escape");
 
-  // ---- a document past the preview's 16 MiB, through the real worker: latex_check's warning where the preview stops,
-  //  at the same source line as the note the preview shows (kind "toolong", a warning)
-  const LONG = "\\documentclass{article}\n\\begin{document}\nFIRSTWORDS here.\n\n" + "Para $a_{1}+b^{2}=c_{3}$ and $\\sum_{k=1}^{n} k^{2}$.\n\n".repeat(8000) + "\\end{document}\n";
-  const lfid = await mk("/long.tex", LONG);
-  await send("Page.navigate", { url: base + "?tex=" + lfid + "&latex=1" });
-  const NOTE = `document.querySelector(".tex-preview .bounderr")`;
-  await until(`/The preview stops here/.test(${NOTE}?.textContent ?? "")`, 180000);
-  const noteLine = +((/from line (\d+) of/.exec(await ev(`${NOTE}?.textContent ?? ""`)) || [])[1] ?? 0);
-  const lc = JSON.parse((await call("latex_check"))[0].text), tl = lc.problems.filter((x) => x.kind === "toolong");
-  check(noteLine > 4 && tl.length === 1 && tl[0].severity === "warning" && tl[0].line === noteLine && /16 MiB/.test(tl[0].message),
-    "latex_check: a document past 16 MiB, one warning where the preview stops, at the note's line", { noteLine, toolong: tl, n: lc.problems.length });
+  // The 16 MiB cut, its note and matching latex_check line are tested through the worker's
+  // production previewResult() in test-latex-tools-unit.mjs, without rendering thousands of formulas in Chrome.
 
   // ---- a paper with a .bib and no .bbl, in the page: the host reads refs.bib (the expander asked for it), the worker
   //  fetches the .bib chunk and the preview has the references as plain's style writes them, each \cite its number,
@@ -298,6 +231,36 @@ ${"many words ".repeat(14000)}
   const ar = await call("latex_render");
   const as = JSON.parse(ar[0].text), adims = ar.slice(1).map((x) => png(x.data));
   check(as.class === "other" && as.pages >= 2 && ar.length === 1 + as.pages && adims.every((d) => d && d[0] === 816), "latex_render, an article: its pages, 816 px wide", { as, adims });
+
+  // ---- pages: cut at each \newpage in the document's flow, then by the height; a piece with nothing drawn is no page
+  //      (each against pdfLaTeX's count, each picture checked for ink)
+  const pagesOf = async (name, body, cls = "{article}") => {
+    const fid = await mk("/" + name + ".tex", "\\documentclass" + cls + "\n\\begin{document}\n" + body + "\n\\end{document}\n");
+    await send("Page.navigate", { url: base + "?tex=" + fid + "&latex=1" });
+    if (!(await until(`!!document.querySelector(".tex-preview .ch") && !!window.__tools.latex_render`, 30000))) return { pages: -1 };
+    const r = await call("latex_render"), sum = JSON.parse(r[0].text), shots = r.slice(1);
+    return { pages: sum.pages, n: shots.length, dims: shots.map((x) => png(x.data)), ink: await Promise.all(shots.map((x) => inkOf(x.data))) };
+  };
+  for (const [name, body, want, cls] of [
+    ["np-three", "\\section{One}\nFirst page.\n\\newpage\n\\section{Two}\nSecond page.\n\\newpage\n\\section{Three}\nThird page.", 3],
+    ["np-tall-space", "A\\vspace{808pt}\\newpage B", 2],
+    ["np-wrapped", "\\rule{260pt}{25pt} \\rule{260pt}{25pt}\\newpage B", 2],
+    ["np-trailing", "\\begin{center}A\\newpage\\end{center}", 1],
+    ["np-trailing-space", "A\\newpage\\vspace{1cm}", 1],
+    ["np-leading-space", "\\vspace{1cm}\\newpage B", 1],
+    ["np-skip-between", "A\\newpage\\bigskip\\newpage B", 2],
+    ["np-minipage", "\\begin{minipage}{5cm}A\\newpage B\\end{minipage}", 1],
+    ["np-parbox", "\\parbox{3cm}{A\\newpage B}", 1],
+    ["np-twocolumn", "A\\newpage B", 1, "[twocolumn]{article}"],
+    ["np-twocolumn-pages", "A\\newpage B\\newpage C", 2, "[twocolumn]{article}"],
+    ["np-onecolumn-again", "Paper\\clearpage\\onecolumn Appendix A\\newpage Appendix B", 3, "[twocolumn]{article}"],
+    ["np-thin-rule", "A\\newpage\\rule{8cm}{0.3pt}\\newpage B", 3],
+    ["np-empty-table", "A\\newpage\\begin{tabular}{|c|c|}\\hline & \\\\ \\hline & \\\\ \\hline\\end{tabular}\\newpage B", 3],
+  ]) {
+    const got = await pagesOf(name, body, cls);
+    check(got.pages === want && got.n === want && got.ink.every((k) => k > 0) && got.dims.every((d) => d && d[0] === 816 && d[1] <= Math.round(816 * 1.294)),
+      `pages, ${name}: ${want} as pdfLaTeX makes it, each with something drawn, at most a page tall`, got);
+  }
   check(errors.length === 0, "no page errors", errors);
 } catch (e) {
   check(false, "the run: " + String(e?.message ?? e));

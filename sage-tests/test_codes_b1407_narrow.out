@@ -1,0 +1,10 @@
+3 generator multipliers TypeError
+3 list multipliers (1, 2)
+8 GF(4) 2 rows (z4, 1)
+8 GF(4) 4 rows TypeError
+8 GF(2) 4 rows (z4^3 + z4, z4^2 + 1)
+8 GF(2) 2 rows TypeError
+11 Zmod2 in True
+11 Zmod4 in True
+11 Zmod3 in False
+11 Zmod6 in True

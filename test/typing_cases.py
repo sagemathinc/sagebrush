@@ -395,3 +395,254 @@ def union_eq_calls():
 
 
 union_eq_calls()
+
+
+# (union equality's member count first: unions of different sizes, either way, never equal; a hashed pair of equal
+# size and different hashes unequal without a comparison; members whose hashes differ only in high bits, so the
+# probe's perturbation decides the order of comparisons)
+def union_eq_sizes_and_probe():
+    print(int | str == int | str | float, int | str | float == int | str, (int | str) != (int | str | float))
+    print(int | str | None == str | None | int, (list[int] | int) == (int | list[int]))
+    calls = []
+
+    class M(type):
+        def __hash__(cls): return cls.h
+
+        def __eq__(cls, o):
+            calls.append((cls.__name__, o.__name__)); return cls is o
+    A, B, C = (M(n, (), {"h": 5 + (k << 40)}) for k, n in enumerate("ABC"))
+    D, E = (M(n, (), {"h": 5 + (k << 40)}) for k, n in enumerate("DE", 3))
+    u, v = A | B | C, C | B | A
+    calls.clear(); print(u == v, calls)
+    w = A | B | D
+    hash(u); hash(w)
+    calls.clear(); print(u == w, calls)
+    calls.clear(); x = D | E | A | B; print(len(x.__args__), calls)
+    P, Q, R, S, T = (M(n, (), {"h": h}) for n, h in zip("PQRST", (5, 5 + (1 << 40), 5, 5 + (1 << 41), 5)))
+    calls.clear(); p1 = P | Q | R | S | T; print(len(p1.__args__), calls)
+    calls.clear(); p2 = T | S | R | Q | P; print(p1 == p2, calls)
+    big = [M("Y%d" % i, (), {"h": 9 + (i % 3 << 33)}) for i in range(7)]
+    import typing
+    calls.clear(); y1 = typing.Union[tuple(big)]; n1 = len(calls)
+    calls.clear(); y2 = typing.Union[tuple(big[::-1])]; n2 = len(calls)
+    calls.clear(); print(n1, n2, y1 == y2, len(calls))
+
+    # (hashed unions whose hashes differ are unequal without an __eq__ call; members whose hashes differ only above
+    # bit 32 meet in the probe's perturbed order; a seven-member union's set rebuilt after its table grows)
+    class K(type):
+        def __hash__(cls): return cls.h
+
+        def __eq__(cls, o):
+            calls.append((cls.__name__, o.__name__)); return cls.key == getattr(o, "key", None)
+    A2, B2 = K("A", (), {"h": 1, "key": 0}), K("B", (), {"h": 1, "key": 0})
+    X2, Y2 = K("X", (), {"h": 6, "key": 1}), K("Y", (), {"h": 7, "key": 2})
+    s1, s2 = A2 | X2, B2 | Y2
+    hash(s1); hash(s2)
+    calls.clear(); print(s1 == s2, calls)
+    four = [K(n, (), {"h": h, "key": n}) for n, h in zip("ABCD", (-11, -11 + 2**35, -11 + 2**36, -11))]
+    f1 = typing.Union[tuple(four)]; f2 = typing.Union[tuple(four[::-1])]
+    calls.clear(); print(f1 == f2, calls)
+    seven = [K(n, (), {"h": h, "key": n}) for n, h in zip("ABCDEFG", (24, 24, 8, 16, 12, 20, 12))]
+    g1 = typing.Union[tuple(seven)]; g2 = typing.Union[tuple(seven[::-1])]
+    calls.clear(); print(g1 == g2, calls)
+
+
+union_eq_sizes_and_probe()
+
+
+# (the C types' descriptors, as CPython's: Py_READONLY members a member_descriptor, the other attributes a setter-less
+# getset_descriptor, each named by the tp_name, "typing.TypeVar"; a member's store "readonly attribute", a getset's
+# "... is not writable"; a wrong receiver refused (#6059))
+def c_type_descriptors():
+    import inspect
+    P = ParamSpec("P")
+    for cls in (TypeVar, ParamSpec, TypeVarTuple, typing.ParamSpecArgs, typing.ParamSpecKwargs, TypeAliasType):
+        for k, v in cls.__dict__.items():
+            if (not k.startswith("_") or k.startswith("__")) and k != "__module__":  # (TypeAliasType's: not yet its getset)
+                if inspect.ismemberdescriptor(v) or inspect.isgetsetdescriptor(v):
+                    print(cls.__name__, k, inspect.ismemberdescriptor(v), v, v.__qualname__, v.__objclass__ is cls, v.__doc__)
+    T = TypeVar("T", bound=int, covariant=True)
+    d = TypeVar.__dict__["__name__"]
+    print(d.__get__(T), d.__get__(None, TypeVar) is d, T.__name__, T.__covariant__, P.args.__origin__ is P)
+    for o, n in ((T, "__name__"), (T, "__covariant__"), (T, "__bound__"), (P, "__bound__"), (P, "args"), (P.args, "__origin__"),
+                 (TypeVarTuple("Ts"), "__name__"), (TypeAliasType("A", int), "__name__"), (TypeAliasType("A", int), "__value__")):
+        for f in (lambda: setattr(o, n, 1), lambda: delattr(o, n)):
+            try:
+                f(); print("no error")
+            except AttributeError as e:
+                print(type(o).__name__, n, e)
+    for i in range(3):  # (a site read and stored again and again: its cache never takes the store)
+        try:
+            T.__name__ += "x"
+        except AttributeError as e:
+            print(i, e, T.__name__)
+    print(T.__name__, T.__covariant__, T.__bound__)
+    # (a wrong receiver named by its own tp_name, a runtime type's ("datetime.date") as a C type's)
+    import datetime
+
+    class S:
+        __slots__ = ("x",)
+    day, real, sx = datetime.date(2000, 1, 1), int.__dict__["real"], S.__dict__["x"]
+    for f in (lambda: d.__get__(1), lambda: d.__set__(1, "x"), lambda: d.__set__(T, "x"), lambda: TypeVar.__dict__["__bound__"].__get__(1),
+              lambda: real.__get__(day), lambda: real.__set__(day, 1), lambda: real.__delete__(day), lambda: sx.__get__(day),
+              lambda: sx.__set__(day, 1), lambda: sx.__delete__(day), lambda: real.__get__(T), lambda: d.__get__(day)):
+        try:
+            f()
+        except (TypeError, AttributeError) as e:
+            print(type(e).__name__, e)
+
+
+c_type_descriptors()
+
+
+# (a member_descriptor copies, deep-copies and pickles as itself, getattr(its class, its name), as CPython's; a
+# getset_descriptor refuses; a wrong receiver named by its tp_name, "typing.ParamSpec" (#10370's review))
+class SlotsForCopy:
+    __slots__ = ("x",)
+
+
+def c_type_descriptor_copies_and_receivers():
+    import copy
+    S = SlotsForCopy
+    for d in (TypeVar.__dict__["__covariant__"], typing.ParamSpecArgs.__dict__["__origin__"], S.x, TypeVar.__dict__["__bound__"], int.real):
+        for f in (lambda: copy.copy(d) is d, lambda: copy.deepcopy(d) is d, lambda: pickle.loads(pickle.dumps(d)) is d, lambda: d.__reduce__()):
+            try:
+                print(d.__name__, f())
+            except TypeError as e:
+                print(d.__name__, e)
+    P = ParamSpec("P")
+    for f in (lambda: TypeVar.__dict__["__name__"].__get__(P), lambda: TypeVar.__dict__["__bound__"].__get__(P),
+              lambda: TypeVar.__dict__["__bound__"].__set__(P, 1), lambda: S.x.__get__(P), lambda: int.real.__get__(P),
+              lambda: TypeVar.__dict__["__name__"].__get__(S())):
+        try:
+            f()
+        except TypeError as e:
+            print(e)
+
+
+c_type_descriptor_copies_and_receivers()
+
+
+# (TypeVar, ParamSpec and TypeVarTuple: no __dict__ or __weakref__ attribute, as CPython's C types, while their
+# instances still take their own attributes, __module__ among them: #6058)
+def type_params_no_dict():
+    for x in (TypeVar("T6058"), ParamSpec("P6058"), TypeVarTuple("Ts6058")):
+        n = type(x).__name__
+        print(n, hasattr(x, "__dict__"), hasattr(x, "__weakref__"), "__dict__" in type(x).__dict__, x.__module__)
+        try:
+            vars(x)
+        except TypeError as e:
+            print(n, "TypeError", e)
+        try:
+            x.__dict__
+        except AttributeError:
+            print(n, "AttributeError")
+        x.foo = 1
+        print(n, x.foo, getattr(x, "__name__"))
+        del x.foo
+        x.__module__ = "m6058"
+        print(n, hasattr(x, "foo"), x.__module__, type(x).__module__)
+        # ("__dict__" an ordinary attribute name, as CPython's: set, read by vars(), deleted)
+        x.__dict__ = {"__module__": __name__}
+        print(n, vars(x), x.__module__)
+        del x.__dict__
+        print(n, hasattr(x, "__dict__"), x.__module__)
+
+
+type_params_no_dict()
+
+
+# ---- a tuple subclass with its own __bool__, __len__ and __getitem__ is its real items, as CPython's PyTuple_GET_SIZE
+# and PyTuple_GET_ITEM (#6498): a type alias's type_params, an argument's __parameters__ (its own __iter__ too), and an
+# unpacked argument's __typing_unpacked_tuple_args__
+def falsey_tuple_subclasses():
+    from typing import TypeAliasType, TypeVar
+    T = TypeVar("T")
+    S = type("S", (tuple,), {"__bool__": lambda self: False})
+    A = TypeAliasType("A", list[T], type_params=S((T,)))
+    print(A.__parameters__, A.__type_params__, A[int])
+    W = type("W", (tuple,), {"__bool__": lambda self: False, "__len__": lambda self: 0, "__getitem__": lambda self, i: ...})
+    I = type("I", (tuple,), {"__iter__": lambda self: iter(())})
+    for C in (S, W):
+        print(TypeAliasType("A", list[T], type_params=C((T,)))[int], TypeAliasType("B", int, type_params=C(())).__type_params__)
+        try:
+            TypeAliasType("D", int, type_params=C((TypeVar("E", default=int), T)))
+        except TypeError as e:
+            print("TypeError", e)
+
+        class G:
+            def __init__(self, p): self.__parameters__ = p
+            def __getitem__(self, a): return ("G", a)
+            def __repr__(self): return "G"
+        print(dict[T, G(C((T,)))].__parameters__, dict[T, G(C((T,)))][int])
+
+        class U:
+            def __init__(self, a): self.__typing_unpacked_tuple_args__ = a
+            def __repr__(self): return "U"
+        print(list[T][U(C((int, ...)))], dict[T, int][U(C((str,)))], tuple[T, ...][U(C((str, ...)))])
+    print(dict[T, G(I((T,)))][int])
+
+
+falsey_tuple_subclasses()
+
+
+# ---- review of #6498: an object whose __class__ only says tuple is no tuple (CPython's PyTuple_Check) for an
+# argument's __parameters__, an unpacked argument's __typing_unpacked_tuple_args__ and TypeAliasType's type_params;
+# a tuple subclass's real last item decides the ellipsis, then its own iterator gives the items
+def tuple_proxies_and_iterators():
+    from typing import TypeAliasType, TypeVar, Union
+    T = TypeVar("T")
+
+    class Proxy:
+        __class__ = tuple
+        def __init__(self, t): self._t = t
+        def __len__(self): return len(self._t)
+        def __getitem__(self, i): return self._t[i]
+        def __iter__(self): return iter(self._t)
+
+    class G:
+        __parameters__ = Proxy(())
+        def __getitem__(self, a): return ("G", a)
+        def __repr__(self): return "G"
+
+    class U:
+        def __init__(self, a): self.__typing_unpacked_tuple_args__ = a
+        def __repr__(self): return "U"
+    print(dict[T, G()][int], Union[T, G()][int], list[T][U(Proxy((int, ...)))])
+    u = U(None)
+    M = type("M", (tuple,), {"__getitem__": lambda self, i: ..., "__iter__": lambda self: iter((u,))})
+    u.__typing_unpacked_tuple_args__ = M((int,))
+    r = list[T][u]
+    I = type("I", (tuple,), {"__iter__": lambda self: iter((float,))})
+    print(r, r.__args__[0] is u, list[T][U(I((int,)))], list[T][U(I((int, ...)))])
+    for tp in (Proxy(()), type("P", (), {"__class__": tuple, "__len__": lambda self: 0})()):
+        try:
+            TypeAliasType("A", int, type_params=tp)
+        except TypeError as e:
+            print("TypeError", e)
+
+
+tuple_proxies_and_iterators()
+
+
+# ---- final review of #6498: the unpacked args' iterator is iterated through its own __next__, even when it is a list
+def unpacked_iterator_that_is_a_list():
+    from typing import TypeVar
+    T = TypeVar("T")
+
+    class I(list):
+        def __iter__(self): return self
+        def __next__(self): return next(self.types)
+
+    class Args(tuple):
+        def __iter__(self):
+            it = I([42])
+            it.types = map(type, list.__iter__(it))
+            return it
+
+    class U:
+        __typing_unpacked_tuple_args__ = Args((int,))
+    print(list[T][U()], dict[T, str][U()])
+
+
+unpacked_iterator_that_is_a_list()

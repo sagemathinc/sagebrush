@@ -24,6 +24,10 @@ export function ghPolicy(policy) {
     return name === 'connect-src' ? [name, ...sources.filter(s => s !== 'https:' && s !== 'http:'), ...GITHUB_CONNECT].join(' ') : d;
   }).join('; ');
 }
+// The non-page files that carry a policy of their own from the build's _headers, published beside them as a page's
+// is (scripts/preview/prepare.mjs): the examples gallery's JSON and ZIPs, sandboxed as production serves them
+// (web/csp.ts examplesRules); every other file keeps DENY (or a script's SCRIPT_POLICY)
+export const FILE_POLICY = /^examples\/.+\.(?:json|zip)$/;
 export const SCRIPT_POLICY = "default-src 'none'; script-src 'self' blob: 'unsafe-eval' 'wasm-unsafe-eval'; connect-src 'self'; worker-src 'self' blob:; base-uri 'none'; form-action 'none'";
 
 // A file's Cache-Control: production's, which the publisher signed into the object's metadata (prepare.mjs, from the
@@ -107,7 +111,7 @@ export default {
       const extension = key.split('.').at(-1).toLowerCase();
       headers.set('Content-Type', MIME[extension] ?? 'application/octet-stream');
       if (extension === 'js' || extension === 'mjs') headers.set('Content-Security-Policy', SCRIPT_POLICY);
-      if (extension === 'html' || key === 'shell/worker-boot.js') {
+      if (extension === 'html' || key === 'shell/worker-boot.js' || FILE_POLICY.test(key)) {
         const policy = await env.PREVIEWS.get(`${name}/.preview/headers/${key}.json`);
         if (!policy || policy.size > 32768) return error(503);
         const { csp } = await policy.json();

@@ -398,7 +398,7 @@ def _zoneinfo_new(cls, key):
 
     weak_cache = _get_weak_cache(cls)
     # (the C module's PyObject_CallMethod(weak_cache, "get", "O", key, None):
-    # its format takes the key alone, so get(key): astra's CORR-1D0-2)
+    # its format takes the key alone, so get(key): the correctness review's CORR-1D0-2)
     instance = weak_cache.get(key)
     if instance is None:
         tmp = _new_instance(cls, key)
@@ -483,7 +483,7 @@ def _new_instance(cls, key):
 
     self = object.__new__(cls)
     # (the C type's allocation zeroes the object: its source is NOCACHE until
-    # a caller says otherwise, _unpickle's uncached branch included: astra's
+    # a caller says otherwise, _unpickle's uncached branch included: the correctness review's
     # CORR-1D0-1)
     self._source = _SOURCE_NOCACHE
     try:

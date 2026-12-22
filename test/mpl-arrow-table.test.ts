@@ -76,7 +76,7 @@ a.set_xlim(1, 3); print(a.get_autoscalex_on(), b.get_autoscalex_on())
     "False False", ""].join("\n"));
 });
 
-test("tables of DataFrames: mixed dtypes, a subclass, the label conflict named as Matplotlib names it", () => {
+test("tables of DataFrames: mixed dtypes, a subclass, the label conflict named as Matplotlib names it, datetime columns", () => {
   const out = py(pre + `
 import sys; sys.path.insert(0, ${JSON.stringify(join(root, "optional", "pandas", "py"))})
 import pandas as pd
@@ -87,12 +87,34 @@ class D(pd.DataFrame): pass
 print(cells(ax.table(cellText=D([[4, 5]], columns=['a', 'b'], index=['r']))))
 print(cells(ax.table(cellText=pd.DataFrame({'a': [1, 2], 'b': [1.5, 2.0]}))))
 print(tr(lambda: ax.table(cellText=pd.DataFrame({'a': [1]}), rowLabels=['x'], colLabels=['y'])))
+print(cells(ax.table(cellText=pd.DataFrame({'date': pd.to_datetime(['2026-01-01'])}))))
+print(cells(ax.table(cellText=pd.DataFrame({'d': pd.to_datetime(['2026-01-01 03:04:05.5', None]), 'e': pd.to_datetime(['1999-12-31 23:59:59.000001', '2026-01-01 00:00:00.000000'])}))))
+print(cells(ax.table(cellText=pd.DataFrame({'d': pd.to_datetime(['2026-01-01 03:04:05.5', None]), 'n': [1, 2]}))))
+from datetime import datetime
+c = pd.Categorical([datetime(2026, 1, 2), None])
+data = lambda t: [c.get_text().get_text() for k, c in sorted(t.get_celld().items()) if k[0] > 0 and k[1] >= 0]
+print(data(ax.table(cellText=pd.DataFrame({'d': pd.to_datetime(['2026-01-01', None]), 'c': c}))))
+print(data(ax.table(cellText=pd.DataFrame({'c': c}))), data(ax.table(cellText=pd.DataFrame({'o': pd.Series([pd.NaT, None], dtype=object)}))))
+print(data(ax.table(cellText=pd.DataFrame({'d': pd.to_datetime(['2026-01-01', None]), 'o': [pd.NaT, np.array([1, 2])]}))))
+print(data(ax.table(cellText=pd.DataFrame({'d': pd.to_datetime(['2026-01-01', None]), 'o': [pd.NaT, np.array([np.nan])]}))))
+print(data(ax.table(cellText=pd.DataFrame({'a': c, 'b': c})))[:2], data(ax.table(cellText=pd.DataFrame({'c': c, 'n': [1, 2]})))[:2])
 `);
   assert.equal(out, [
     "[((0, 0), 'name'), ((0, 1), 'n'), ((1, -1), '0'), ((1, 0), 'a'), ((1, 1), '1'), ((2, -1), '1'), ((2, 0), 'b'), ((2, 1), '2')]",
     "[((0, 0), 'a'), ((0, 1), 'b'), ((1, -1), 'r'), ((1, 0), '4'), ((1, 1), '5')]",
     "[((0, 0), 'a'), ((0, 1), 'b'), ((1, -1), '0'), ((1, 0), '1.0'), ((1, 1), '1.5'), ((2, -1), '1'), ((2, 0), '2.0'), ((2, 1), '2.0')]",
-    "ValueError: rowLabels cannot be used alongside Pandas DataFrame", ""].join("\n"));
+    "ValueError: rowLabels cannot be used alongside Pandas DataFrame",
+    // (only datetime64 columns: a datetime64[us] array, NumPy's str of each element; mixed: an object array)
+    "[((0, 0), 'date'), ((1, -1), '0'), ((1, 0), '2026-01-01T00:00:00.000000')]",
+    "[((0, 0), 'd'), ((0, 1), 'e'), ((1, -1), '0'), ((1, 0), '2026-01-01T03:04:05.500000'), ((1, 1), '1999-12-31T23:59:59.000001'), ((2, -1), '1'), ((2, 0), 'NaT'), ((2, 1), '2026-01-01T00:00:00.000000')]",
+    "[((0, 0), 'd'), ((0, 1), 'n'), ((1, -1), '0'), ((1, 0), '2026-01-01 03:04:05.500000'), ((1, 1), '1'), ((2, -1), '1'), ((2, 0), 'NaT'), ((2, 1), '2')]",
+    // (a categorical counts as its categories' dtype; an object column, columns all of one categorical dtype,
+    // or a categorical mixed with int are an object array, each value as its column has it)
+    "['2026-01-01T00:00:00.000000', '2026-01-02T00:00:00.000000', 'NaT', 'NaT']",
+    "['2026-01-02T00:00:00.000000', 'NaT'] ['NaT', '']",
+    "['2026-01-01 00:00:00', 'NaT', 'NaT', '[1 2]']",
+    "['2026-01-01 00:00:00', 'NaT', 'NaT', '[nan]']",
+    "['2026-01-02 00:00:00', '2026-01-02 00:00:00'] ['2026-01-02 00:00:00', '1']", ""].join("\n"));
 });
 
 test("arrows: NaN closes the path, set_data keeps the limits, get_xy is the path's, style arguments", () => {
@@ -115,6 +137,24 @@ a = ax.arrow(0, 0, 1, 0); a.set_edgecolor(None); print(a.get_edgecolor())
     "ValueError: alpha (2) is outside 0-1 range TypeError: alpha must be numeric or None, not <class 'str'>",
     "3.0 (1.0, 0.0, 0.0, 1) (0.0, 0.5, 0.0, 1) (0.0, 0.0, 1.0, 1)",
     "(0.0, 0.0, 0.0, 1.0)", ""].join("\n"));
+});
+
+test("arrows: a refused set_data leaves the arrow as it was (#4518)", () => {
+  const out = py(pre + `
+fig, ax = plt.subplots()
+for kw in (dict(x=20, dx=np.float32(2)), dict(y=5, dy=np.array([1.])), dict(x=3, width=np.float32(.1)),
+           dict(dx=4, head_width=np.array([.1, .2])), dict(dy=6, head_length=np.complex128(1)), dict(x=np.float32(1))):
+    a = ax.arrow(0, 0, 1, 0); v0 = a.get_xy().tolist()
+    print(tr(lambda: a.set_data(**kw)), a.get_xy().tolist() == v0, end=" ")  # (refusal)
+    a.set_data(y=2); print(tuple(round(float(v), 5) for v in a.get_xy()[0]))
+`);
+  assert.equal(out, [
+    "NotImplementedError: FancyArrow of float32 values is not in Sagebrush yet True (1.0045, 2.0)",
+    "NotImplementedError: FancyArrow of float64 values is not in Sagebrush yet True (1.0045, 2.0)",
+    "NotImplementedError: FancyArrow of float32 values is not in Sagebrush yet True (1.0045, 2.0)",
+    "NotImplementedError: FancyArrow of float64 values is not in Sagebrush yet True (1.0045, 2.0)",
+    "NotImplementedError: FancyArrow of complex128 values is not in Sagebrush yet True (1.0045, 2.0)",
+    "NotImplementedError: FancyArrow of float32 values is not in Sagebrush yet True (1.0045, 2.0)", ""].join("\n"));
 });
 
 test("table pixels: partial edges unfilled, under plotted data, negative widths drawn", () => {
@@ -263,4 +303,48 @@ c = C((0, 0), .1, .2, text='x'); c.set_fontsize(10); t[0, 0] = c
 fig.canvas.draw(); print(c.get_fontsize())
 `);
   assert.equal(out, ["9.0", ""].join("\n"));
+});
+
+test("review row: a non-Cell assigned to a table named as Matplotlib names it (#4397)", () => {
+  const out = py(pre + `
+from matplotlib.table import Table
+fig, ax = plt.subplots(); t = Table(ax)
+class D: pass
+class DisplayModule(str):
+    def __format__(self, spec): return "formatted_module"
+class E: pass
+E.__module__ = DisplayModule("display_module")
+for v in ('x', None, 1.5, D(), E()):
+    def f(): t[4, 4] = v
+    print(tr(f))
+`);
+  assert.equal(out, [
+    "TypeError: 'cell' must be an instance of matplotlib.table.Cell, not a str",
+    "TypeError: 'cell' must be an instance of matplotlib.table.Cell, not a None",
+    "TypeError: 'cell' must be an instance of matplotlib.table.Cell, not a float",
+    "TypeError: 'cell' must be an instance of matplotlib.table.Cell, not a __main__.D",
+    "TypeError: 'cell' must be an instance of matplotlib.table.Cell, not a formatted_module.E", ""].join("\n"));
+});
+
+test("review row: a FancyArrow not on an Axes has the IdentityTransform, transData once added (#4393)", () => {
+  const out = py(pre + `
+from matplotlib.patches import FancyArrow
+a = FancyArrow(0, 0, 1, 1); t = a.get_transform()
+print(t, type(t).__name__, (t.transform(a.get_xy()) == a.get_xy()).all())
+fig, ax = plt.subplots(); ax.add_patch(a); print(a.get_transform() is ax.transData)
+print(ax.arrow(0, 0, 1, 0).get_transform() is ax.transData)
+`);
+  assert.equal(out, ["IdentityTransform() IdentityTransform True", "True", "True", ""].join("\n"));
+});
+
+test("review rows: one IdentityTransform per standalone arrow; a detached arrow keeps its Axes' transData (#4393)", () => {
+  const out = py(pre + `
+from matplotlib.patches import FancyArrow
+a = FancyArrow(0, 0, 1, 1); t = a.get_transform(); u = a.get_transform(); print(t is u, t == u)
+fig, ax = plt.subplots(); ax.add_patch(a); print(a.get_transform() is ax.transData)
+fig, ax = plt.subplots(figsize=(2, 2), dpi=100); b = ax.arrow(0, 0, 1, 1); ax.clear(); b.axes = None
+print(b.get_transform() is ax.transData)
+print(tr(lambda: b.get_transform().transform([[0, 0]])))  # (Matplotlib 3.11.1's [[25., 22.]])
+`);
+  assert.equal(out, ["True True", "True", "True", "array([[25., 22.]])", ""].join("\n"));
 });

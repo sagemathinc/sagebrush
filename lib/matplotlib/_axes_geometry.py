@@ -41,18 +41,29 @@ def grid_bbox(nrows, ncols, row, col, pars=None):
     return Bbox([[left + l0[col], top - t1[row]], [left + l1[col], top - t0[row]]])
 
 
-def _uses_grid(ax):
+def _uses_grid(ax, bounds=True):
+    """whether an Axes is placed by its grid (the subplot parameters); bounds=False: whether it was before
+    set_position gave it a box (its grid cell kept)"""
+    if not bounds and getattr(ax, "_bounds", None) is not None:
+        kept = getattr(ax, "_grid_cell", None)
+        return getattr(ax, "_grid", None) is not None and kept is not None and not kept[1]
     return getattr(ax, "_grid", None) is not None and not ax._opts.get("exact") and getattr(ax, "_bounds", None) is None
 
 
-def _cell(ax):
+def _cell(ax, bounds=True):
     """The box an Axes was given, before any colorbar's room was taken from
-    it: the bounds given, its grid cell (the subplot parameters), or the
-    rect (one made outside a grid)."""
-    if getattr(ax, "_bounds", None) is not None:
+    it: the bounds given (unless bounds=False: the box its grid or rect
+    gives it), its grid cell (the subplot parameters), or the rect (one made
+    outside a grid)."""
+    if bounds and getattr(ax, "_bounds", None) is not None:
         return Bbox.from_bounds(*ax._bounds)
     rect = getattr(ax, "_cb_rect", None) or ax._rect
-    if not _uses_grid(ax):
+    grid = _uses_grid(ax, bounds)
+    if not bounds and getattr(ax, "_bounds", None) is not None:
+        # (the box before set_position: its grid cell, kept, or the rect it had)
+        kept = getattr(ax, "_grid_cell", None)
+        rect = getattr(ax, "_cb_rect", None) or (kept[0] if kept else rect)
+    if not grid:
         l, t, w, h = rect
         return Bbox.from_bounds(l, 1 - t - h, w, h)
     nrows, ncols = ax._grid
@@ -146,23 +157,30 @@ def extend_ends(ax, extend, vertical):
     _extend_lower/_extend_upper: an inverted long axis has its 'max' extension at the start"""
     # (its view's direction from the limits set (a colorbar's always are; inverting swaps them), or the invert flag:
     # not its panel, which asks this box for its tick space)
-    a = "y" if vertical else "x"
-    lo, hi = ax._opts.get(a + "min"), ax._opts.get(a + "max")
-    inverted = lo > hi if lo is not None and hi is not None else bool(ax._opts.get(a + "invert"))
-    first, last = ("max", "min") if inverted else ("min", "max")
+    first, last = ("max", "min") if extend_inverted(ax, vertical) else ("min", "max")
     return extend in ("both", first), extend in ("both", last)
 
 
-def extend_box(ax, pb, extend, vertical):
+def extend_inverted(ax, vertical):
+    """whether a colorbar's long axis is inverted (its limits set high to low, or the invert flag)"""
+    a = "y" if vertical else "x"
+    lo, hi = ax._opts.get(a + "min"), ax._opts.get(a + "max")
+    return lo > hi if lo is not None and hi is not None else bool(ax._opts.get(a + "invert"))
+
+
+def extend_box(ax, pb, extend, vertical, frac=(0.05, 0.05)):
     """(box, n): a colorbar's box shortened along its length by n = 1 + 0.05 for each extension, the start one's room
     before it, as matplotlib's _ColorbarAxesLocator (none: the box as it is, its view not read)"""
     if extend in (None, "neither"):
         return pb, 1
     lower, upper = extend_ends(ax, extend, vertical)
-    n = 1 + 0.05 * (lower + upper)
+    # (extendfrac's first length at the start end (bottom, left), its second at the far end, whichever way the axis
+    # runs, as matplotlib's _ColorbarAxesLocator)
+    lo_f, hi_f = frac
+    n = 1 + lo_f * lower + hi_f * upper
     if n == 1:
         return pb, n
-    off = 0.05 * lower / n
+    off = lo_f * lower / n
     if vertical:
         y0 = pb.y0 + off * pb.height
         return Bbox([[pb.x0, y0], [pb.x1, y0 + pb.height / n]]), n
@@ -186,12 +204,27 @@ def position(ax, original=False):
     ax = root(ax)
     owner = getattr(ax, "_cb_of", None)
     parent, k = owner if owner else (ax, None)
-    pb = _cell(parent)
     cbs = getattr(parent, "_cbs", [])
+    # (a box set with set_position after colorbars took their room: that box, theirs taken already, as matplotlib's;
+    # a colorbar's own box from the parent's cell as it was)
+    before = getattr(parent, "_bounds_cbs", 0) if getattr(parent, "_bounds", None) is not None else 0
+    pb = _cell(parent, bounds=k is None or k >= before)
     for i, g in enumerate(cbs if k is None else cbs[:k + 1]):
-        pb, cb = _colorbar_split(pb, g, _uses_grid(parent))
+        if k is None and i < before:
+            continue
+        frozen = g.get("frozen")
+        if frozen is not None and g.get("released"):
+            # (use_gridspec=False: the colorbar placed once, in the box it was made in, as matplotlib's make_axes;
+            # the parent back in its own box when subplots_adjust moves it)
+            if i == k:
+                cb = _colorbar_split(frozen, g, False)[1]
+            continue
+        pb, cb = _colorbar_split(pb, g, _uses_grid(parent, k is None or k >= before) and g.get("use_gridspec", True))
     if k is not None:
         pb = cb
+        if getattr(ax, "_bounds", None) is not None:
+            # (a colorbar's axes moved with set_position: that box, its aspect still applied)
+            pb = Bbox.from_bounds(*ax._bounds)
     if original:
         return pb
     fig_aspect = ax.figure._size[1] / ax.figure._size[0]
@@ -203,13 +236,13 @@ def position(ax, original=False):
         # (its extensions, extend=: the box shorter along its length by 1 + 0.05 for each, the lower one's room
         # below or left of it, and its box aspect with it, as matplotlib's _ColorbarAxesLocator)
         vertical = g["location"] in ("left", "right")
-        pb, n = extend_box(ax, pb, g.get("extend"), vertical)
+        pb, n = extend_box(ax, pb, g.get("extend"), vertical, g.get("extendfrac", (0.05, 0.05)))
         box_aspect = box_aspect / n if vertical else box_aspect * n
         return _anchored(_shrunk_to_aspect(pb, box_aspect, fig_aspect), g["anchor"], pb)
     if getattr(ax, "_cb_extend", None):
         # (an explicit cax's extensions: its box shortened alike, its aspect its own)
-        extend, vertical = ax._cb_extend
-        return extend_box(ax, pb, extend, vertical)[0]
+        extend, vertical, frac = ax._cb_extend
+        return extend_box(ax, pb, extend, vertical, frac)[0]
     ar = ax._opts.get("aspect_ratio")
     if ar is None or ax.get_adjustable() != "box":
         return pb
@@ -220,7 +253,8 @@ def position(ax, original=False):
     if not (xsize > 0 and ysize > 0):
         return pb
     box_aspect = float(ar) * (ysize / xsize)
-    anchor = cbs[-1]["panchor"] if cbs and cbs[-1]["panchor"] is not False else (0.5, 0.5)
+    # (the last colorbar's panchor; panchor=False keeps the one before it, as matplotlib leaves the anchor alone)
+    anchor = next((g["panchor"] for g in reversed(cbs) if g["panchor"] is not False), (0.5, 0.5))
     return _anchored(_shrunk_to_aspect(pb, box_aspect, fig_aspect), anchor, pb)
 
 
@@ -239,7 +273,24 @@ def colorbar_geometry(kw):
         raise TypeError("location and orientation are mutually exclusive")
     return dict(location=location, fraction=float(kw.get("fraction", 0.15)), shrink=float(kw.get("shrink", 1.0)),
                 aspect=float(kw.get("aspect", 20)), pad=float(kw.get("pad", pad)),
-                anchor=tuple(kw.get("anchor", anchor)), panchor=kw.get("panchor", panchor), extend="neither")
+                anchor=tuple(kw.get("anchor", anchor)), panchor=kw.get("panchor", panchor), extend="neither",
+                extendfrac=_extendfrac(kw.get("extendfrac")), use_gridspec=bool(kw.get("use_gridspec", True)))
+
+
+def _extendfrac(f):
+    """(lower, upper): a colorbar's extendfrac, as fractions of its interior's length; 0.05 each by default (and for
+    'auto', which matplotlib sizes from the boundaries: a continuous bar's default)"""
+    if f is None:
+        return (0.05, 0.05)
+    if isinstance(f, str):
+        # ('auto': one boundary interval, as matplotlib's for a continuous bar, its colormap's N boundaries: 1/256 of
+        # its interior; set by the colorbar from its mappable)
+        return "auto"
+    try:
+        lo, hi = f
+    except TypeError:
+        lo = hi = f
+    return (float(lo), float(hi))
 
 
 def _scale(ax, a):
@@ -256,18 +307,13 @@ def apply_aspect(ax):
     the axes' scales (a log axis in decades), and kept, as its set_ybound
     keeps it; fixed limits move with its warning."""
     from _graphics import Panel
-    bb = Panel([p for p in ax._prims if not p.options.get("hidden")]).data_bbox()
-    if bb is None or None in bb:
-        return
+    # (the data limits: an image's extent too when it has no pixels (hidden for that), as matplotlib's dataLim)
+    bb = Panel([p for p in ax._prims if not p.options.get("hidden") or p.kind == "image"]).data_bbox()
     (fx, ix), (fy, iy) = _scale(ax, "x"), _scale(ax, "y")
     try:
         (x0, x1), (y0, y1) = [fx(v) for v in ax._xlim()], [fy(v) for v in ax._ylim()]
     except ValueError:  # (limits at or below 0 on a log axis)
         return
-    # (the data, as matplotlib's log transform takes it: at or below 0 is
-    # clipped to -1000)
-    clip = lambda f, v: -1000.0 if f is math.log10 and v <= 0 else f(v)
-    dx0, dx1, dy0, dy1 = clip(fx, bb[0]), clip(fx, bb[1]), clip(fy, bb[2]), clip(fy, bb[3])
     pos = position(ax, original=True)
     fig_aspect = ax.figure._size[1] / ax.figure._size[0]
     data_ratio = fig_aspect * (pos.height / pos.width) / float(ax._opts["aspect_ratio"])
@@ -276,14 +322,33 @@ def apply_aspect(ax):
     y_expander = data_ratio * xsize / ysize - 1
     if abs(y_expander) < 0.005:
         return
+    # (both axes shared: matplotlib's error once a limit would have to move, with data or without)
+    if len(ax._group("x")) > 1 and len(ax._group("y")) > 1:
+        raise RuntimeError("set_aspect(..., adjustable='datalim') or axis('equal') are not allowed when both axes are "
+                           "shared.  Try set_aspect(..., adjustable='box').")
+    if bb is None or None in bb:
+        return
+    # (the data, as matplotlib's log transform takes it: at or below 0 is
+    # clipped to -1000)
+    clip = lambda f, v: -1000.0 if f is math.log10 and v <= 0 else f(v)
+    dx0, dx1, dy0, dy1 = clip(fx, bb[0]), clip(fx, bb[1]), clip(fy, bb[2]), clip(fy, bb[3])
     xr, yr = 1.05 * (dx1 - dx0), 1.05 * (dy1 - dy0)
     xmarg, ymarg = xsize - xr, ysize - yr
     Ysize, Xsize = data_ratio * xsize, ysize / data_ratio
     Xmarg, Ymarg = Xsize - xr, Ysize - yr
-    if xmarg > 0 and ymarg > 0:
-        adjust_y = (Ymarg > 0 and y_expander < 0) or (Xmarg < 0 and y_expander > 0)
+    # (a shared axis is not the one moved: both shared refused, as matplotlib's)
+    shared_x, shared_y = len(ax._group("x")) > 1, len(ax._group("y")) > 1
+    if shared_x and shared_y:
+        raise RuntimeError("set_aspect(..., adjustable='datalim') or axis('equal') are not allowed when both axes are "
+                           "shared.  Try set_aspect(..., adjustable='box').")
+    if shared_y:
+        adjust_y = False
     else:
-        adjust_y = y_expander > 0
+        if xmarg > 0 and ymarg > 0:
+            adjy = (Ymarg > 0 and y_expander < 0) or (Xmarg < 0 and y_expander > 0)
+        else:
+            adjy = y_expander > 0
+        adjust_y = shared_x or adjy
     a, c, half, inv, back = ("y", 0.5 * (ymin + ymax), Ysize / 2.0, y1 < y0, iy) if adjust_y else ("x", 0.5 * (xmin + xmax), Xsize / 2.0, x1 < x0, ix)
     try:
         new = (back(c + half), back(c - half)) if inv else (back(c - half), back(c + half))
@@ -297,6 +362,7 @@ def apply_aspect(ax):
         ax._opts[a + "min"], ax._opts[a + "max"] = new
     else:
         ax._opts["_" + a + "view"] = new
+    ax._sync(a)
 
 
 def ticks_view(ax, a, ticks):
@@ -324,14 +390,15 @@ class TickText:
     """A tick label, as matplotlib's Text: get_text(), get_position(),
     get_rotation()."""
 
-    def __init__(self, v, text, rotation, axis):
-        self._v, self._text, self._rot, self._axis = float(v), str(text), float(rotation), axis
+    def __init__(self, v, text, rotation, axis, far=False):
+        # (far: the label on the far side, labeltop or labelright alone: at 1 across the axis, as matplotlib's label2)
+        self._v, self._text, self._rot, self._axis, self._far = float(v), str(text), float(rotation), axis, far
 
     def get_text(self):
         return self._text
 
     def get_position(self):
-        return (self._v, 0) if self._axis == "x" else (0, self._v)
+        return (self._v, 1 if self._far else 0) if self._axis == "x" else (1 if self._far else 0, self._v)
 
     def get_rotation(self):
         return self._rot
@@ -421,7 +488,9 @@ def ticklabels(ax, a):
         from _graphics import _strfmt_labels
         texts = _strfmt_labels(strfmt, pos)
     rot = float(ax._opts.get(a + "tick_rotation") or 0)
-    return [TickText(v, t, rot, a) for v, t in zip(pos, texts)]
+    # (labeltop alone: the labels matplotlib lists are those above, at y=1)
+    far = a == "x" and ax._opts.get("xtick_labels") is False and bool(ax._opts.get("_xtick_labels_other"))
+    return [TickText(v, t, rot, a, far) for v, t in zip(pos, texts)]
 
 
 def ticks_now(ax, a):
@@ -442,10 +511,18 @@ class FigureCanvas:
 
     def draw(self):
         for ax in self.figure.axes:
+            # (drawn: a pending autoscale taken and the limits read, as matplotlib's draw does: a later join has nothing
+            # of theirs pending)
+            ax._xlim()
+            ax._ylim()
             ax._apply_aspect()
             for p in ax._prims:
                 if p.kind == "table" and p.table.get_visible():
                     p.table._update_positions()  # (its cells laid out, as matplotlib's draw lays them out)
+            # (a 3-D collection's colors projected again, as matplotlib's draw projects them)
+            for art in getattr(ax, "_art3d", ()):
+                if hasattr(art, "_project"):
+                    art._project()
         # (each line's processed data made again, as matplotlib's draw does)
         recache = getattr(self.figure, "_recache_lines", None)
         if recache is not None:
@@ -496,8 +573,26 @@ def autoscale(ax, enable, axis, tight=None):
     _unwarn(ax, "xy" if axis == "both" or enable is None else axis)
     # (the views as they are before tight changes the margins: a view autoscaled with them is still the view; which
     # of them only autoscaling made and nothing has read, before reading them)
+    # (tight is set before the views are read: a view still pending is computed lazily in matplotlib, so with the
+    # _tight given here (no rounding to the ticks or decades))
+    if tight is not None and enable is not False:
+        ax._opts["_tight"] = bool(tight)
     auto_made = {a: ax._opts.get("_" + a + "view_auto") for a in ("x", "y")}
-    views = {a: (ax._xlim() if a == "x" else ax._ylim()) for a in ("x", "y")}
+    # (reads matplotlib's autoscale doesn't make: a sibling's limits set apart left as they are, Axes._settle)
+    from matplotlib.pyplot import _SETTLE_OFF
+    _SETTLE_OFF[0] += 1
+    # (and not a read: matplotlib's autoscale reads no limits, so an autoscale pending on either axis stays pending,
+    # for a later join to see)
+    marks = {(id(g), k): (g, g.__dict__.get(k)) for b in ("x", "y") for g in ax._group(b) for k in ("_aread_x", "_aread_y")}
+    try:
+        views = {a: (ax._xlim() if a == "x" else ax._ylim()) for a in ("x", "y")}
+    finally:
+        _SETTLE_OFF[0] -= 1
+        for (_, k), (g, v) in marks.items():
+            if v is None:
+                g.__dict__.pop(k, None)
+            else:
+                g.__dict__[k] = v
     for a in ("x", "y"):
         # (enable None: both axes, whatever axis says, as matplotlib's)
         if axis not in ("both", a) and enable is not None:
@@ -506,10 +601,29 @@ def autoscale(ax, enable, axis, tight=None):
         if tight and enable is not False:
             # (this Axes' margin, as matplotlib's; a shared axis autoscales with the margins of the Axes that asked)
             ax._opts[a + "margin"] = 0.0
+        if tight is not None and enable is not False:
+            ax._opts["_tight"] = bool(tight)  # (matplotlib's _tight: no rounding of the view to its ticks)
         if enable is not False:
+            ax._request(a)
             for g in group:
                 g.__dict__["_mfrom_" + a] = ax
         if enable is None and ax._opts.get("_" + a + "fixed"):
+            continue
+        if (enable or enable is None) and any(g._opts.get("_" + a + "fixed") for g in group if g is not ax):
+            # (another Axes sharing the axis keeps its limits: this one autoscales again, and the view is autoscaled
+            # when first read, by the Axes read, as matplotlib's lazy autoscale_view)
+            for k in ("_" + a + "fixed", "_" + a + "off", "_" + a + "auto_kept"):
+                ax._opts.pop(k, None)
+            # (the view it shows now held, not limits set, as matplotlib's viewLim with autoscaling on: autoscaled
+            # again by the first Axes to read it after new data if that one autoscales, else kept)
+            lo, hi = ax._opts.pop(a + "min", None), ax._opts.pop(a + "max", None)
+            if lo is not None or hi is not None or ax._opts.get("_" + a + "view") is None:
+                lo, hi = views[a]
+                ax._opts[a + "invert"] = bool(hi < lo)
+                ax._opts["_" + a + "view"] = (min(lo, hi), max(lo, hi))
+                ax._opts.pop("_" + a + "view_auto", None)
+            for g in group:
+                g._opts["_" + a + "stale"] = True
             continue
         if enable or enable is None:
             # (an inverted axis stays inverted, as matplotlib's autoscale_view keeps the direction)
@@ -537,8 +651,19 @@ def autoscale(ax, enable, axis, tight=None):
                 ax._opts["_" + a + "view"] = (min(lo, hi), max(lo, hi))
         elif enable is False:
             # (the view as it is, its direction in the limits: no invert flag
-            # left to turn them again)
-            lo, hi = ax._xlim() if a == "x" else ax._ylim()
+            # left to turn them again; not a read either, as above)
+            _SETTLE_OFF[0] += 1
+            marks = {(id(g), k): (g, g.__dict__.get(k)) for b in ("x", "y") for g in ax._group(b)
+                     for k in ("_aread_x", "_aread_y")}
+            try:
+                lo, hi = ax._xlim() if a == "x" else ax._ylim()
+            finally:
+                _SETTLE_OFF[0] -= 1
+                for (_, k), (g, v) in marks.items():
+                    if v is None:
+                        g.__dict__.pop(k, None)
+                    else:
+                        g.__dict__[k] = v
             ax._opts[a + "min"], ax._opts[a + "max"] = lo, hi
             ax._opts["_" + a + "fixed"] = True
             ax._opts.pop(a + "invert", None)
@@ -563,4 +688,19 @@ def set_position(ax, pos):
         ax._grid_cell = (ax._rect, ax._opts.get("exact"))
     ax._rect = (l, 1 - b - h, w, h)
     ax._bounds = (l, b, w, h)
+    # (the colorbars made before: their room taken from the box this replaces)
+    ax._bounds_cbs = len(getattr(ax, "_cbs", []))
     ax._opts["exact"] = True
+
+
+def _autoscale_now(ax, a):
+    """the a axis autoscaled again from its data, in its current direction, for the whole group sharing it (the
+    view a stale autoscale request leaves to its first reader)"""
+    lo, hi = ax._opts.get(a + "min"), ax._opts.get(a + "max")
+    inverted = lo is not None and hi is not None and hi < lo
+    for g in ax._group(a):
+        for k in (a + "min", a + "max", "_" + a + "view", "_" + a + "view_auto"):
+            g._opts.pop(k, None)
+        if inverted:
+            g._opts[a + "invert"] = True
+    ax._sync(a)

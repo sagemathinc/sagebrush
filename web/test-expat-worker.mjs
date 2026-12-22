@@ -8,7 +8,7 @@
 //   - test/expat_api_cases.py, the module's interface, prints what CPython prints, line for line;
 //   - a cold program fetches no XML code: the group mod-xml is fetched at the first import, once (the worker's
 //     requests, seen through the DevTools protocol);
-//   - xml.dom and xml.sax are not here (P3c's scope: @sagebrush's ruling), ModuleNotFoundError;
+//   - xml.dom and xml.sax are not here (P3c's scope: the coordinator's ruling), ModuleNotFoundError;
 //   - xml.etree (P3c-2): test/etree_cases.py prints test/etree_cases.out (CPython 3.14.10's), and
 //     test/etree_files.py, every open() xml.etree makes, on the worker's file system, prints test/etree_files.out;
 //     test/etree_svg.py over an SVG the CLI's matplotlib plots at test time prints what CPython's ElementTree prints.
@@ -46,7 +46,9 @@ const FILES = [
   ["/xt/plot.svg", readFileSync(svg, "utf8")],
 ];
 const API = T("expat_api_cases.py");
-const wantApi = execFileSync("python3", ["-c", API], { cwd: tmp, encoding: "utf8", env: { PATH: process.env.PATH ?? "", HOME: tmp, ...(process.env.LD_LIBRARY_PATH ? { LD_LIBRARY_PATH: process.env.LD_LIBRARY_PATH } : {}) } });
+// (CPython 3.14.10's own output, recorded in test/expat_api_cases.out (test/expat.test.ts checks its provenance when the
+// machine's python3 is that oracle): never the machine's python3, whose expat may be another one)
+const wantApi = T("expat_api_cases.out");
 const serve = spawn("python3", [join(here, "serve.py"), "0"], { stdio: ["ignore", "pipe", "inherit"] });
 const port = await new Promise((r) => serve.stdout.once("data", (d) => r(Number(String(d).trim().split(/\s+/).pop()))));
 const profile = join(tmp, "profile");

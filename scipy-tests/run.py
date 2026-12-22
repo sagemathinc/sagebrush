@@ -42,6 +42,10 @@ workers = min(8, max(1, int(os.environ.get("SAGEBRUSH_CPUS", "8"))))
 # another order (last-bit differences, signed zeros) and drop elements in power/arctan2 reductions (numpy#33528).
 ORACLE_ENV = dict(os.environ)
 ORACLE_ENV.setdefault("NPY_DISABLE_CPU_FEATURES", "X86_V4 AVX512_ICL AVX512_SPR")
+# OpenBLAS picks its kernels by CPU too (SkylakeX/Zen kernels on AVX-512 hosts), and its dot/gemv/gemm sum in another order
+# there: float64 products near 1e16 differ in the last digit between an AVX2 and an AVX-512 runner. Haswell's kernels, as in
+# the conformance harnesses, give every x86-64 host the AVX2 runners' results.
+ORACLE_ENV.setdefault("OPENBLAS_CORETYPE", "Haswell")
 
 
 def run(cmd, env=None):

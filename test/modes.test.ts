@@ -6,7 +6,7 @@ import { tmpdir } from "node:os";
 import { isAbsolute, join } from "node:path";
 import { BOARD_MODES, DOCUMENT_MODES, FLAG_MODES, KERNEL_MODES, KERNEL_SPECS, MODE_NAMES, REPL_MODES, TRANSLATED_MODES, isFlagMode, isModeName, isTranslated, modeFlag, modeFlags, modeOfFlags } from "../src/modes";
 import { installKernel } from "../src/kernel";
-import { cleanDoc, formatError } from "../web/board/doc";
+import { ITEM_MODES, cleanDoc, formatError } from "../web/board/doc";
 import { BOARD_SCHEMA } from "../web/board/format-schema";
 
 // The mode registry (src/modes.ts, design/rill.md §5.1) took the place of the
@@ -66,7 +66,9 @@ test("web/notebook/worker-kernel.js (loaded from its text, so it imports nothing
   const sent = src.match(/sage: (?:opts\.)?mode === "sage", magma: (?:opts\.)?mode === "magma", matlab: (?:opts\.)?mode === "matlab", r: (?:opts\.)?mode === "r"/g) ?? [];
   assert.equal(sent.length, 3);
   // (and the notebook's setMode, whose text test/remote-approval-census.test.ts plants a fault in)
-  assert.match(text("web/notebook/notebook.js"), /^    mode = \["python", "sage", "magma", "matlab", "r"\]\.includes\(m\) \? m : "python";$/m);
+  // (the notebook's own languages, and the fallback runtimes' (web/notebook/fallback-kernel.js): CPython, GNU R and
+  //  GNU Octave, notebook languages that are never a worker's mode: their cells run in their own runtimes)
+  assert.match(text("web/notebook/notebook.js"), /^    mode = \["python", "sage", "magma", "matlab", "r", "cpython", "gnur", "octave"\]\.includes\(m\) \? m : "python";$/m);
   assert.deepEqual(MODE_NAMES, ["python", "sage", "magma", "matlab", "r"]);
   assert.deepEqual(FLAG_MODES, ["sage", "magma", "matlab", "r"]);
 });
@@ -168,29 +170,26 @@ test("a relative --prefix installs the kernel under its absolute path, and kerne
   }
 });
 
-test("the board format: its mode, Python by default and not written; a code item's, any of the four (no R)", () => {
+test("the board format: its mode, Python by default and not written; a code item's, a built-in language or a website runtime", () => {
   // (written out in web/board/: the schema's script reads BoardMode from doc.ts's text, and packages/sagebrush-board
   // compiles web/ alone, so web/board/ reads nothing from src/)
-  const doc = text("web/board/doc.ts");
-  assert.match(doc, /^export type BoardMode = "python" \| "sage" \| "magma" \| "matlab";$/m);
-  assert.match(doc, /^const MODES = \["sage", "magma", "matlab"\] as const, ITEM_MODES = \["python", "sage", "magma", "matlab"\] as const;$/m);
-  assert.match(text("web/board/mount.ts"), /const m = b\.dataset\.mode; if \(m === "sage" \|\| m === "magma" \|\| m === "matlab"\) d\.mode = m; else delete d\.mode;/);
-  assert.match(text("web/board/page.ts"), /^const LOCAL_LIST = "sagebrush-boards", MODES = \["python", "sage", "magma", "matlab"\];$/m);
+  const modes = [...BOARD_MODES, "cpython", "gnur"];
+  assert.deepEqual(ITEM_MODES, modes);
   // (any import form: `from "../../src/…"`, a bare `import "../../src/…"`, or a dynamic `import("../../src/…")`;
-  // grader's #842 note, widened in Rill A1.1)
+  // the test review's #842 note, widened in Rill A1.1)
   for (const f of readdirSync(join(repo, "web", "board")).filter((f) => f.endsWith(".ts")))
     assert.doesNotMatch(text(`web/board/${f}`), /(?:\bfrom\s*|\bimport\s*\(?\s*)["'](?:\.\.\/)+src\//, f);
   // (R is a notebook's mode, not a board's: a board's answer checks have no R form yet)
   assert.deepEqual([FLAG_MODES, BOARD_MODES], [["sage", "magma", "matlab", "r"], ["python", "sage", "magma", "matlab"]]);
   assert.deepEqual(DOCUMENT_MODES.filter((m) => m !== "r"), BOARD_MODES);
   const schema = BOARD_SCHEMA as any;
-  assert.deepEqual(schema.properties.mode.enum, BOARD_MODES);
+  assert.deepEqual(schema.properties.mode.enum, modes);
   const json = JSON.parse(text("web/board-format.schema.json"));
-  assert.deepEqual(json.properties.mode.enum, BOARD_MODES);
+  assert.deepEqual(json.properties.mode.enum, modes);
   const board = (mode: unknown, item: unknown) => cleanDoc({ format: "sagebrush-board", version: 1, mode, nodes: [{ id: "a", code: "1", mode: item }, { id: "b", text: "x", mode: item }] });
-  for (const m of BOARD_MODES.filter(isFlagMode)) assert.equal(board(m, m).mode, m);
+  for (const m of modes.slice(1)) assert.equal(board(m, m).mode, m);
   for (const m of ["python", "r", "R", "", null, undefined, 3]) assert.equal("mode" in board(m, m), false, String(m));
-  for (const m of [...BOARD_MODES]) {
+  for (const m of modes) {
     const [code, note] = board("sage", m).nodes!;
     assert.equal((code as any).mode, m);
     assert.equal("mode" in note, false);
@@ -207,8 +206,8 @@ test("a board in R is refused, saying so, not run as Python", () => {
   assert.match(formatError({ nodes: [{ id: "a", code: "1" }, { id: "q", code: "2^3 == 8", mode: "r" }] }) ?? "", /its item "q" is in R/);
   assert.match(formatError({ nodes: [{ id: "g", kind: "group", children: [{ id: "k", code: "1", mode: "r" }] }] }) ?? "", /its item "k" is in R/);
   assert.match(formatError({ pages: [{ nodes: [{ id: "a" }] }, { nodes: [{ id: "b", code: "1", mode: "r" }] }] }) ?? "", said);
-  // (the four board languages are not)
-  for (const m of BOARD_MODES) assert.equal(formatError({ mode: m, nodes: [{ id: "a", code: "1", mode: m }] }), null, m);
+  // (the board languages, including GNU R in the browser, are not)
+  for (const m of ITEM_MODES) assert.equal(formatError({ mode: m, nodes: [{ id: "a", code: "1", mode: m }] }), null, m);
   // (and the command line's check says it too)
   const dir = mkdtempSync(join(tmpdir(), "sb-board-r-"));
   try {

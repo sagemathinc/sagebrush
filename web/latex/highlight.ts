@@ -73,6 +73,8 @@ export class Highlighter {
   stats = { linesRescanned: 0, bytesRescanned: 0, maxSliceMs: 0 };
   /** How many lines are over LONG_LINE now (the page doesn't wrap the source while there is one), kept per edit. */
   longLines = 0;
+  /** Called with each line element the highlighter draws (its index): the source's marks drawn on it again (diags.ts). */
+  decorate: ((line: number, el: HTMLElement) => void) | null = null;
   constructor(readonly root: HTMLElement, text: string, readonly off: boolean) {
     this.reset(text);
   }
@@ -142,6 +144,7 @@ export class Highlighter {
           if (++toks % SLICE.check === 0 && performance.now() - t0 > SLICE.ms) return this.later(t0);
         }
         this.els[j.at].innerHTML = j.html || "\u200b";
+        this.decorate?.(j.at, this.els[j.at]);
         j.gen = null;
       }
       lines++; bytes += line.length + 1; this.stats.linesRescanned++; this.stats.bytesRescanned += line.length + 1;

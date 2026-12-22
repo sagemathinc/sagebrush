@@ -12,7 +12,7 @@
 //     differs from the prior one is never taken as ours.
 //   node web/cloud/deploy/dev-state.mjs verify <decision.json> <release-dir> <after.json>
 //     the live version is this run's own, it serves the artifact's release n and (once main's Worker routes it) exactly
-//     the artifact's stamp, STAMP.json's core, n and built, and it holds exactly the ten declared secret names
+//     the artifact's stamp, STAMP.json's core, n and built, and it holds exactly the declared secret names
 //   node web/cloud/deploy/dev-state.mjs recover <prior.json> <after.json> <outcome.json>
 //     after any failure once cf deploy was attempted: this run's own version (after.json's, positively identified) still live ->
 //     roll back to the prior version, then verify the restore (the version id, the old served n, the complete old stamp:
@@ -30,10 +30,10 @@ import { readFloors, artifactRelease } from "./gates.mjs";
 
 export const WORKER = "sagebrush-site-dev";
 export const SITE = "https://dev.sagebrush.space";
-// (web/cloud/site/cloudflare.config.ts's DEV branch: the four the deploy writes, write-secrets.mjs, the five set by hand, and
+// (web/cloud/site/cloudflare.config.ts's DEV branch: the four the deploy writes, write-secrets.mjs, those set by hand, and
 //  the fleet's lease key id and seed, set by the lease-seed command; sorted, as the API lists them. test-dev-state.mjs
 //  checks this list against the reviewed control data's secret bindings, so the two can't drift apart)
-export const DEV_SECRETS = ["DEV_AUTH_TOKEN", "GRANT_TAG_KEY", "LEASE_KEY_ID", "LEASE_KEY_SEED", "REFRESH_KEYS", "RELAY_HMAC", "SESSION_KEY", "SYNC_ACCOUNTS", "SYNC_URL_KEY", "WORKOS_API_KEY", "WORKOS_CLIENT_ID", "WORKOS_ISSUER"];
+export const DEV_SECRETS = ["DEV_AUTH_TOKEN", "GRANT_TAG_KEY", "LEASE_KEY_ID", "LEASE_KEY_SEED", "LINUX_ASSET_HMAC", "R2_ACCOUNT_ID", "R2_PARENT_ACCESS_KEY_ID", "R2_PARENT_SECRET_ACCESS_KEY", "REFRESH_KEYS", "RELAY_HMAC", "SESSION_KEY", "SYNC_ACCOUNTS", "SYNC_URL_KEY", "WORKOS_API_KEY", "WORKOS_CLIENT_ID", "WORKOS_ISSUER"];
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const SHA = /^[0-9a-f]{40}$/;
 const ISO = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/;
@@ -66,7 +66,8 @@ export function artifactStamp(dir) {
 
 /** Cloudflare's API for the one Worker: its active version, a rollback to a version, its secret names.  `worker` is the
  * site's unless named: keys-dev.mjs reads the keys Worker's versions (activeVersion, ownedBy) the same way, and never
- * calls anything else; every call here for the site passes no name. */
+ * calls anything else; dev-rollback.mjs (a person's dispatch, Dec 9 2026) reads and rolls back either Worker by name
+ * (activeVersion, rollbackTo); every call here for the site passes no name. */
 export function cfApi({ token, account, fetchImpl = fetch, worker = WORKER }) {
   if (worker !== WORKER && worker !== "sagebrush-keys-dev") throw new Error(`not a Worker this deploy reads: ${worker}`);
   if (!token || !/^[0-9a-f]{32}$/.test(account ?? "")) throw new Error("CLOUDFLARE_API_TOKEN and CLOUDFLARE_ACCOUNT_ID (32 hex) are needed");
@@ -197,7 +198,11 @@ export function reportedVersion(log) {
  * the cf CLI uploads with a classic PUT, and the deployment Cloudflare makes then may or may not carry this run's
  * message, so the message is a cross-check, never the proof: a deployment carrying it must be that same version.
  */
-export async function after({ priorState, cf, message, deployLog }) {
+// (Dec 9 2026: cf's live-version read can lag the deploy it just made. Run 48350159035 deployed and served its release,
+//  but read the prior version live at once, recorded unknown and halted DEV with nothing wrong. So when this run's own
+//  version is identified and the live one isn't it, the live version is read again every pollMs, up to waitMs (as
+//  verify re-reads the site) before anything is recorded; an identified version is never guessed, only re-read)
+export async function after({ priorState, cf, message, deployLog, waitMs = VERIFY_WAIT_MS, pollMs = VERIFY_POLL_MS, sleep = (ms) => new Promise((r) => setTimeout(r, ms)), now = () => Date.now() }) {
   let live = null, annotated = null;
   const why = [];
   let ours = reportedVersion(deployLog);
@@ -208,6 +213,14 @@ export async function after({ priorState, cf, message, deployLog }) {
   if (ours && annotated && annotated !== ours) { why.push(`the deployment carrying this run's message is ${annotated}, not the ${ours} its cf deploy reported`); ours = null; }
   try { live = await cf.activeVersion(); } catch (e) { why.push(`the live version can't be read: ${e.message}`); }
   if (ours && ours === priorState.version) { why.push("the version this run reported is the prior one"); ours = null; }
+  if (ours && live !== ours) {
+    const start = now();
+    while (live !== ours && now() - start + pollMs <= waitMs) {
+      await sleep(pollMs);
+      try { live = await cf.activeVersion(); } catch (e) { live = null; }
+    }
+    if (live !== ours) why.push(`the live version was still ${live ?? "unreadable"}, not this run's ${ours}, after ${Math.round((now() - start) / 1000)} s of re-reads`);
+  }
   const deployed = ours && live === ours ? "true" : "unknown";
   return { deployed, ours, live, message, annotated, ...(why.length ? { reason: why.join("; ") } : {}) };
 }
@@ -276,7 +289,9 @@ export async function recover({ priorState, afterState, cf, fetchImpl, smoke }) 
   // (ownership is positive only: the version after.json recorded from this run's own message, before any recovery)
   const ours = afterState?.ours && UUID.test(afterState.ours) && afterState.ours !== priorState.version ? afterState.ours : null;
   // (the prior version still live after an attempt: a request that timed out may yet land; never "nothing deployed")
-  if (now === priorState.version) return { outcome: "unknown", deployed: ours ? "true" : "unknown", halt: true, reason: `the prior version is live${ours ? `, but this run's ${ours} exists` : ""}: a request may yet land` };
+  // (with this run's own version identified, the record carries it, deployed_version: if that request lands later, a
+  //  person can adopt the run once its version is live; gates.mjs adoptionOf.  Run 48350159035, Dec 9, had no way out)
+  if (now === priorState.version) return { outcome: "unknown", deployed: ours ? "true" : "unknown", halt: true, ...(ours ? { version: ours } : {}), reason: `the prior version is live${ours ? `, but this run's ${ours} exists` : ""}: a request may yet land` };
   if (!ours) return { outcome: "unknown", deployed: "unknown", halt: true, reason: `${now} is live and this run has no positive proof it deployed it: left alone` };
   // (a version this run didn't deploy is never touched: a person or another deploy acted since)
   if (now !== ours) return { outcome: "not ours", deployed: "true", halt: true, version: ours, reason: `${now} is live, not this run's ${ours}: left alone` };

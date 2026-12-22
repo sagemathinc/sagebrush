@@ -60,6 +60,41 @@
   "owner": "coercion model",
   "reason": "pushouts with families not yet on Parent (RDF, CDF, RR, polynomial rings, finite fields: migrations M2 to M5) and map properties not yet modelled: unsupported features, not caps"
  },
+ "lib/_parents.py :: ParentMethods.cardinality :: raise NotImplementedError(\"the cardinality of %s is not available in sagebrush yet\" % (self,)) #0": {
+  "class": "coverage",
+  "owner": "coercion model",
+  "reason": "Sage's generic parent methods (defaults for parents not yet on the coercion model): a family that can't say"
+ },
+ "lib/_parents.py :: ParentMethods.characteristic :: raise NotImplementedError(\"the characteristic of %s is not available in sagebrush yet\" % (self,)) #0": {
+  "class": "coverage",
+  "owner": "coercion model",
+  "reason": "Sage's generic parent methods (defaults for parents not yet on the coercion model): a family that can't say"
+ },
+ "lib/_parents.py :: ParentMethods.has_coerce_map_from :: raise NotImplementedError(\"whether %s coerces into %s is not known in sagebrush yet\" % (_name(S), _name(self))) #0": {
+  "class": "coverage",
+  "owner": "coercion model",
+  "reason": "coercion between parents not yet on the model that no sound rule decides: refused, never guessed (migrations M2 to M9)"
+ },
+ "lib/_parents.py :: ParentMethods.has_coerce_map_from :: raise NotImplementedError(\"whether %s coerces into %s is not known in sagebrush yet\" % (_name(S), _name(self))) #1": {
+  "class": "coverage",
+  "owner": "coercion model",
+  "reason": "coercion between parents not yet on the model that no sound rule decides: refused, never guessed (migrations M2 to M9)"
+ },
+ "lib/_parents.py :: ParentMethods.is_exact :: raise NotImplementedError(\"whether %s is exact is not known in sagebrush yet\" % (self,)) #0": {
+  "class": "coverage",
+  "owner": "coercion model",
+  "reason": "Sage's generic parent methods (defaults for parents not yet on the coercion model): a ring whose base ring can't say whether it is exact"
+ },
+ "lib/_parents.py :: ParentMethods.is_field :: raise NotImplementedError(\"whether %s is a field is not available in sagebrush yet\" % (self,)) #0": {
+  "class": "coverage",
+  "owner": "coercion model",
+  "reason": "Sage's generic parent methods (defaults for parents not yet on the coercion model): a family that can't say"
+ },
+ "lib/_parents.py :: _decides_ :: except NotImplementedError: #0": {
+  "class": "none",
+  "owner": "coercion model",
+  "reason": "catches an undecided coercion to read it as not sufficient; refuses nothing"
+ },
  "lib/_parents.py :: _scalar_parent :: raise NotImplementedError(\"pushout with %r (into CDF) is not available in sagebrush yet\" % (T,)) #0": {
   "class": "coverage",
   "owner": "coercion model",

@@ -1444,7 +1444,7 @@ class PolynomialRing_padic_:
             (1 + O(19^5))*x
         """
         if n != 0:
-            raise IndexError("only one generator")
+            raise IndexError("generator n not defined")
         return Polynomial_padic(self, [None, self._base(1)])
 
     def gens(self):
@@ -1463,6 +1463,9 @@ class PolynomialRing_padic_:
         return self(1)
 
     def __call__(self, x=0):
+        if isinstance(x, dict):
+            from _sage_poly import _dict_coeffs
+            return Polynomial_padic(self, _dict_coeffs(self._base, x, indexed=True, padic=True))
         if isinstance(x, Polynomial_padic):
             if x._R is self:
                 return x
@@ -1486,6 +1489,9 @@ class Polynomial_padic:
         sage: f.list(), f.degree(), f(2), f.is_eisenstein()
         ([19 + O(19^6), 0, 1 + O(19^5)], 2, 4 + 19 + O(19^5), True)
     """
+
+    # (an element of a ring: iterable, as Sage's, but an entry, never a matrix or vector row)
+    _sb_ring_element = True
 
     def __init__(self, R, c):
         c = list(c)
@@ -1532,6 +1538,8 @@ class Polynomial_padic:
         EXAMPLES::
 
             sage: R.<x> = Qp(3, 6)[]
+            sage: (x^3)[:2].list()
+            [0, 0]
             sage: (x^2 + 3).list(), (x - x).list(), R(0).list()
             ([3 + O(3^7), 0, 1 + O(3^6)], [0, O(3^6)], [0])
         """
@@ -1553,8 +1561,36 @@ class Polynomial_padic:
         return [c for c in self._c if c is not None and not c.is_zero()]
 
     def __getitem__(self, i):
+        if isinstance(i, slice):
+            from _sage_poly import _polynomial_slice_stop
+            stop = _polynomial_slice_stop(self, i)
+            # A prefix retains its last exact zero (including in the
+            # printed polynomial). Slicing an exact zero itself gives [0].
+            if not stop or self._is_exact_zero():
+                return self._R.zero()
+            c = self._c[:stop]
+            if c[-1] is None:
+                c[-1] = self._R._base(0)
+            return Polynomial_padic(self._R, c)
         c = self._coeff(int(i))
         return self._R._base(0) if c is None else c
+
+    def __iter__(self):
+        """The coefficients, as list() (iteration by index alone would never
+        end: a coefficient past the degree is 0).
+
+        EXAMPLES::
+
+            sage: list(Qp(3, 6)['x'].gen())
+            [0, 1 + O(3^6)]
+        """
+        return iter(self.list())
+
+    def _is_exact_zero(self):
+        return all(c is None or c._x.is_exact_zero() for c in self._c)
+
+    def __bool__(self):
+        return self._top() >= 0
 
     def _top(self):
         """The largest i with a coefficient not zero to its precision (-1)."""
@@ -1575,7 +1611,7 @@ class Polynomial_padic:
             (-1, 0, -1)
         """
         d = self._top()
-        if secure and d < len(self._c) - 1:
+        if secure and d < len(self._c) - 1 and not self._is_exact_zero():
             from _padic import PrecisionError
             raise PrecisionError("the leading coefficient is indistinguishable from 0")
         return _sa().Integer(d)

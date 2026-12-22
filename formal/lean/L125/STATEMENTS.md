@@ -80,9 +80,12 @@ backend's usize is symbolic and every statement holds for both unless it assumes
   only caller at the pin is a test (`web/tests/bin_alloc.rs:216`). `bound` first evaluates
   `words(la.checked_add(lb)?)`, so a balanced pair such as la = lb = 2^31 returns `None` there on 32-bit usize and
   never reaches `gcd_table_len`. The path witness on wasm32 release is the UNBALANCED pair la = 2^31,
-  lb = 2^31 − 1. Its checked sum is 2^32 − 1, which fits; `gcd_frame_bytes` gives `Some(320·2^31)` in u64; and
-  `gcd_table_len` then wraps 2·2^31 to 0 (statement 6). The memory bound therefore under-counts the tables. This is
-  filed as issue #7450 and is not fixed here. A debug build panics at the same point (statement 3). Statement 16
+  lb = 1001. Its checked sum is 2^31 + 1001, which fits; `gcd_frame_bytes` gives `Some(320·2^31)` in u64; the
+  reply's 1001 words fit; and `gcd_table_len` wraps 2·2^31 to 0 (statement 6). `reservation` then returns
+  `Some(704374656682)`, without the 128·2^32 bytes of the tables. (With lb = 2^31 − 1 the table length wraps too,
+  but `reservation` returns `None`, because the reply's 8·(2^31 − 1) bytes do not fit a 32-bit usize.)
+  The memory bound therefore under-counts the tables. This is filed as issue #7450 and is not fixed here. A debug
+  build panics at the same point (statement 3). Statement 16
   (la = lb = 2^31) is only a `gcd_table_len` witness, not a witness for this path.
 - **Decoded vectors.** Only the last two calls pass decoded `Vec` lengths: `web/src/bin_ops.rs:281` and
   `web/src/nmod_ops.rs:430`. Both choose `gcd_classical` iff the result is 0.

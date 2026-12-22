@@ -640,7 +640,7 @@ pub(crate) mod tests {
         h
     }
 
-    /// The cross-microkernel pin (r4.2 §7; grader T2): C for this seeded 97 x 257 x 513 product (k crosses a
+    /// The cross-microkernel pin (r4.2 §7; the test review T2): C for this seeded 97 x 257 x 513 product (k crosses a
     /// KC block) hashes to the same value from every microkernel. This native run uses the scalar one; the
     /// Wasm SIMD128 one must give the same bits (test/nd-wasm.test.ts, on the committed module). A fused
     /// multiply-add or any reordering in either kernel changes the bits.
@@ -748,7 +748,7 @@ pub(crate) mod tests {
         }
     }
 
-    /// Each kernel's recorded width is its tile's NR, and the partition deals whole NR blocks (grader E1).
+    /// Each kernel's recorded width is its tile's NR, and the partition deals whole NR blocks (the test review E1).
     #[test]
     fn partition_is_in_whole_tiles_of_the_kernel() {
         assert_eq!(Kernel::Scalar.nr(), <Scalar<4, 4> as crate::micro::Micro>::NR);
@@ -771,7 +771,7 @@ pub(crate) mod tests {
         }
     }
 
-    /// On CI's x86-64 runners the AVX2+FMA kernel must actually run (grader E2): a runner without it would
+    /// On CI's x86-64 runners the AVX2+FMA kernel must actually run (the test review E2): a runner without it would
     /// otherwise pass every AVX2 assertion by skipping it. (GitHub Actions sets GITHUB_ACTIONS=true itself;
     /// SAGEBRUSH_REQUIRE_AVX2=1 asks for the same anywhere.)
     #[test]
@@ -1023,7 +1023,7 @@ pub(crate) mod tests {
         }
     }
 
-    /// The sign of a zero sum (grader's #629 follow-up, mutant N6: a kernel whose accumulators start at -0
+    /// The sign of a zero sum (the test review's #629 follow-up, mutant N6: a kernel whose accumulators start at -0
     /// instead of +0). Under round-to-nearest -0 + x = x for every x other than -0, so the start value shows
     /// only when every product in an element's sum is -0: here +0 against negatives and -0 against positives,
     /// whole tiles and edges, k across a KC block. A correct kernel's sum is +0 (+0 + -0 = +0; fma likewise).

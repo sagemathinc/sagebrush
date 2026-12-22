@@ -962,7 +962,7 @@ pub(crate) mod tests {
     }
 
     /// The recursive LU's pivots equal unblocked dgetf2's where every pivot choice wins by a clear margin
-    /// (daybreak3 ruling: rounding order may differ, so equality is only claimed above a stated gap).
+    /// (the hardening review's ruling: rounding order may differ, so equality is only claimed above a stated gap).
     pub(crate) const PIVOT_GAP: f64 = 1e-6;
 
     /// The smallest relative gap between the chosen pivot and the runner-up, over the steps of an unblocked
@@ -1047,7 +1047,7 @@ pub(crate) mod tests {
         }
     }
 
-    /// The LAPACK fixtures (grader design item 1; @sagebrush's ruling: exact ties, or gaps above PIVOT_GAP):
+    /// The LAPACK fixtures (the test review design item 1; the coordinator's ruling: exact ties, or gaps above PIVOT_GAP):
     /// every kernel's getrf chooses LAPACK's pivots and reports LAPACK's first zero pivot.
     #[test]
     fn pivots_equal_lapack_fixtures() {
@@ -1112,7 +1112,7 @@ pub(crate) mod tests {
         g[11 + 12] = 0.0; // A(11, 1)
         g[11 + 2 * 12] = f64::NAN; // A(11, 2)
         cases.push((12, 12, g));
-        // (grader U3: the same witness for a pair's second column: column 7 zero, column 6 not, so in the first
+        // (the test review U3: the same witness for a pair's second column: column 7 zero, column 6 not, so in the first
         // panel's trailing pairs (4, 5), (6, 7) the fused update must not run with column 7's zero multipliers)
         let mut g7 = seeded(12 * 12, &mut 11);
         for i in 0..12 {
@@ -1123,7 +1123,7 @@ pub(crate) mod tests {
         g7[11 + 12] = 0.0;
         g7[11 + 2 * 12] = f64::NAN;
         cases.push((12, 12, g7));
-        // (grader U1: a subnormal pivot through getf2b, n > GETF2_TINY: column 0's largest entry is 2^-1060, so
+        // (the test review U1: a subnormal pivot through getf2b, n > GETF2_TINY: column 0's largest entry is 2^-1060, so
         // 1 / pivot overflows and dgetf2 divides; the rows below hold 2^-1070 or 0, which a reciprocal would
         // turn into 2^-10 * ... and 0 * Inf = NaN)
         let n1 = 40;
@@ -1141,7 +1141,7 @@ pub(crate) mod tests {
             assert_eq!((px, ix), (py, iy), "{m}x{n}: pivots");
             assert!(x.iter().zip(&y).all(|(p, q)| p.to_bits() == q.to_bits()), "{m}x{n}: bits differ");
         }
-        // (grader U2: two zero pivots through getf2b, n > GETF2_TINY; both report the FIRST, dgetf2's info)
+        // (the test review U2: two zero pivots through getf2b, n > GETF2_TINY; both report the FIRST, dgetf2's info)
         let n2 = 40;
         let mut z2 = seeded(n2 * n2, &mut 13);
         for i in 0..n2 {
@@ -1191,7 +1191,7 @@ pub(crate) mod tests {
             }
             assert!(p.iter().zip(&q).all(|(a, b)| a.to_bits() == b.to_bits() || (a.is_nan() && b.is_nan())), "upper n={n}");
         }
-        // (grader U3: a zero x_k in a full block must skip its column even where the fused update would run:
+        // (the test review U3: a zero x_k in a full block must skip its column even where the fused update would run:
         // x_0 = 0 with l(8, 0) = Inf below the first block, x_11 = 0 with u(2, 11) = Inf above the last; the
         // plain loops never multiply them, a fused update would make Inf * 0 = NaN)
         let n = 12;
@@ -1297,7 +1297,7 @@ pub(crate) mod tests {
                         x0[n - 1 + j * n] = 0.0;
                     }
                 }
-                // (grader Q8: rows 5 and 8 of U zero to the right of their diagonals, which are 0.5 and -1.5, and
+                // (the test review Q8: rows 5 and 8 of U zero to the right of their diagonals, which are 0.5 and -1.5, and
                 // x_5 = x_8 = +0 in every column: both stay +0, and back substitution must skip their divisions, in
                 // pairs as single; a division would give +0 / -1.5 = -0. A zero diagonal is divided through, 0 / 0 =
                 // NaN, as a singular solve promises: a_zero_right_hand_side_over_a_zero_pivot_is_divided_through)
@@ -1338,7 +1338,7 @@ pub(crate) mod tests {
         }
     }
 
-    /// The narrow-solve threshold, pinned at its value (grader U4): above TRSM_SMALL, r = 4 right-hand sides are
+    /// The narrow-solve threshold, pinned at its value (the test review U4): above TRSM_SMALL, r = 4 right-hand sides are
     /// still solved by plain substitution, with its bits, for both triangles; r = 5 recurses (GEMM updates:
     /// other bits, the same solution within u).
     #[test]
@@ -1358,7 +1358,7 @@ pub(crate) mod tests {
     #[test]
     fn the_small_threshold_is_where_the_recursion_starts() {
         // at T and below, getrf is dgetf2 exactly (same bits); above it, the recursion (still within the oracle)
-        // (pinned at the pre-registered value, grader U5: 64 is dgetf2's bits, 65 the recursion's)
+        // (pinned at the pre-registered value, the test review U5: 64 is dgetf2's bits, 65 the recursion's)
         assert_eq!(LU_SMALL, 64);
         for n in [63, 64, 65] {
             let a = random(n, 21);
@@ -1402,8 +1402,8 @@ pub(crate) mod tests {
     }
 
     /// The smallest systems, n = 0 and n = 1, with 0, 1, 3 and 17 right-hand sides and dense or padded ldb:
-    /// solved (n = 0 writes nothing; astra ND-S1: the finite check once sliced B's empty later columns), and a
-    /// refused call (work one short) writes nothing (grader T1).
+    /// solved (n = 0 writes nothing; the correctness review ND-S1: the finite check once sliced B's empty later columns), and a
+    /// refused call (work one short) writes nothing (the test review T1).
     #[test]
     fn smallest_systems_every_rhs_count_and_ldb() {
         for n in [0usize, 1] {
@@ -1434,7 +1434,7 @@ pub(crate) mod tests {
         }
     }
 
-    /// The subnormal pivot (grader T6): below SFMIN its reciprocal would overflow, so dgetf2 divides. The pivot
+    /// The subnormal pivot (the test review T6): below SFMIN its reciprocal would overflow, so dgetf2 divides. The pivot
     /// 2^-1044 and the entry below it 2^-1045 are exact subnormals: their quotient is exactly 0.5, where the
     /// reciprocal (2^1044, Inf in f64) times the entry would give Inf.
     #[test]
@@ -1449,7 +1449,7 @@ pub(crate) mod tests {
         assert_eq!(a[1], 0.5);
     }
 
-    /// The triangular solve's threshold, pinned at its value (grader advisory, U5): at n = 64 both triangles
+    /// The triangular solve's threshold, pinned at its value (the test review advisory, U5): at n = 64 both triangles
     /// substitute directly (the plain substitution's bits); at 65 they recurse (a GEMM update: other bits, the
     /// same solution within u). r = 8, above the narrow threshold.
     #[test]
@@ -1581,7 +1581,7 @@ pub(crate) mod tests {
         }
     }
 
-    /// The per-family bit pins (grader 2): the same seeded 120 x 120 system with 3 right-hand sides solves to
+    /// The per-family bit pins (the test review 2): the same seeded 120 x 120 system with 3 right-hand sides solves to
     /// one set of bits per kernel family. The Wasm SIMD128 module must give SOLVE_FNV (test/nd-wasm.test.ts).
     pub(crate) const SOLVE_FNV: u64 = 0xd44c10badbe88400;
     pub(crate) const SOLVE_FNV_FMA: u64 = 0x6b97bbab2f230dbc;
@@ -1621,9 +1621,9 @@ pub(crate) mod tests {
         assert_eq!(solve(k, &mut a, usize::MAX / 2, usize::MAX / 2, &mut b, 1, n, &mut ipiv, &mut work), Err(Refused::Layout));
         assert!(a == a0 && b.iter().all(|&x| x == 1.0), "a refused solve wrote");
         assert!(getrf_work_len(usize::MAX, usize::MAX).is_none() && solve_work_len(usize::MAX / 2, 3).is_none());
-        // (grader T4: getrs's own sizing overflows to None, not a wrapped short length)
+        // (the test review T4: getrs's own sizing overflows to None, not a wrapped short length)
         assert!(getrs_work_len(1, usize::MAX).is_none() && getrs_work_len(usize::MAX, 2).is_none());
-        // (grader T5: B long enough for n x r but not for its padded ldb: refused before A is touched)
+        // (the test review T5: B long enough for n x r but not for its padded ldb: refused before A is touched)
         let (n2, r2, ldb2) = (4usize, 3usize, 6usize);
         let mut a2 = random(n2, 8);
         let a20 = a2.clone();
@@ -1684,7 +1684,7 @@ pub(crate) mod tests {
         }
     }
 
-    /// The signed-zero system (grader's #630 follow-up; shared with test/nd-solve-wasm.test.ts): n = 128, so
+    /// The signed-zero system (the test review's #630 follow-up; shared with test/nd-solve-wasm.test.ts): n = 128, so
     /// getrf's one GEMM update A22 := A22 - A21 A12 runs with A21 = +0 against a negative A12, every product -0.
     /// A11 = I, A21 = +0, A12 < 0, A22 = 4 I with off-diagonal zeros of both signs. Every step is exact and every
     /// zero multiplier skips its update, so the factors are A itself, bit for bit, -0s included: a kernel whose

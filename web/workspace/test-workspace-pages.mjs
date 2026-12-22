@@ -454,7 +454,7 @@ try {
   const pendA2 = `7777777777777777:1:${R2}\n` + JSON.stringify({ title: "A2 recovered", nodes: [] });
   await ev(`localStorage.setItem("sagebrush-workspace-pending:${id}", ${JSON.stringify(pendA2)}); 1`);
   // (the order on the workspace's lock: the agent's write B, the recovery's write A (which conflicts), then a hold
-  // that lets the edit C be typed while the conflict waits on the lock to make its copy: astra's sequence exactly)
+  // that lets the edit C be typed while the conflict waits on the lock to make its copy: the correctness review's sequence exactly)
   await hold("D");
   await ev(`(() => { window.__agentP2 = ${W}.write("/Old board.board.json", { title: "B2 by agent", nodes: [] }, { base: ${R2} }); return 1; })()`);
   await ev(`(() => { window.__loadP3 = import("/board/board.js").then((m) => m.host.store.load()); return 1; })()`);
@@ -537,7 +537,7 @@ try {
       await sleep(Math.floor(rand() * 120));
     }
     // (the page's saves drained: its save queue awaited until it stops changing, a save queued meanwhile awaited too;
-    // never a fixed sleep: grader's root cause, the boards were read while the queue still wrote)
+    // never a fixed sleep: the test review's root cause, the boards were read while the queue still wrote)
     const drained = await ev(`(async () => { for (let i = 0; i < 1000; i++) { const q = window.sagebrush.wsFlush(); await q.catch(() => {}); if (window.sagebrush.wsFlush() === q) return true; } return false; })()`);
     if (!drained) lost.push(`seed ${seed}: the page's save queue never settled`);
     const { titles } = await ev(`${TITLES}()`);

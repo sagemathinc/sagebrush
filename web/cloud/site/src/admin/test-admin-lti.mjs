@@ -247,6 +247,10 @@ async function cases() {
     c("W4.registrations", pg.status === 200 && pg.text.includes(rid) && /approved/.test(pg.text), `the owner's registrations: ${pg.status}`);
     // W7.policy-shown: the whole policy staff approve, next to its digest (every field, escaped)
     c("W7.policy-shown", ["auth_endpoint", "https://lms.vmtest/auth", "framing_origins", "jwks_uri", "token_deployment_claim"].every((x) => pg.text.includes(x)) && pg.text.includes("&quot;issuer&quot;"), "the registrations page shows the policy itself");
+    // (and an audience on another origin than the token endpoint is flagged, not left inside the policy dump)
+    r = await act(a, "manual", { owner_ref: "ownerW", owner_kind: "organization", client_id: "client-w", deployments: "dep-1", policy: JSON.stringify({ ...JSON.parse(POLICY("w")), token_aud: "https://other.vmtest/" }) });
+    const wpg = await tokens(a, `/admin/lti/registrations?owner=ownerW`);
+    c("W7.policy-shown", r.status === 200 && /Audience on another origin: https:\/\/other\.vmtest\//.test(wpg.text) && !/Audience on another origin/.test(pg.text), `an audience on another origin is flagged on the registrations page (${r.status})`);
     const none = await tokens(a, `/admin/lti/registrations?owner=nobody`);
     c("W4.registrations", none.status === 200 && /0 registration/.test(none.text), `another owner's: none (${none.status})`);
     // policy: a new version, pending again
@@ -254,6 +258,14 @@ async function cases() {
     const pv = answer(r);
     c("W4.policy", ok(r) && pv?.state === "pending" && pv.policy_version === 2, `policy: ${r.status} ${JSON.stringify(pv)}`);
     pg = await tokens(a, regsPage);
+    // (and on the pending row, the one staff approve: the new version's whole policy, inside that row (up to its </tr>),
+    // beside its approve forms; the policy shown parses back to exactly POLICY("b"), every field)
+    const row = /<tr><td class="l">([0-9a-f]{32})<\/td>([\s\S]*?)<\/tr>/g, sorted = (v) => Array.isArray(v) ? v.map(sorted) : v && typeof v === "object" ? Object.fromEntries(Object.keys(v).sort().map((k) => [k, sorted(v[k])])) : v;
+    const mine = [...pg.text.matchAll(row)].find((m) => m[1] === rid)?.[2] ?? "";
+    const shown = answer({ text: mine });
+    c("W7.policy-shown", /<td class="l">pending<\/td>/.test(mine) && /action="\/admin\/lti\/staff-approve"/.test(mine) && /action="\/admin\/lti\/approve"/.test(mine)
+      && JSON.stringify(sorted(shown)) === JSON.stringify(sorted(JSON.parse(POLICY("b")))),
+      `the pending row shows the whole policy it asks staff to approve: ${JSON.stringify(shown)} in ${mine.slice(0, 300)}`);
     r = await post(a, "policy", { owner_ref: "ownerA", rid, policy: "{\"issuer\":1}", form_token: pg.out.policy[0] });
     c("W4.policy", r.status === 400, `policy, a bad one: ${r.status}`);
     // staff approval of the pending digest, then approval of that version
@@ -347,8 +359,12 @@ async function cases() {
   {
     const before = await siteAudits();
     const r = await act(a, "codes", { owner_ref: "ownerW5", owner_kind: "license", preset: "moodle", bootstrap_hosts: "lms.vmtest" });
-    const row = await R.db.prepare("SELECT admin_id, detail FROM admin_views WHERE view = 'lti' ORDER BY id DESC").first();
+    const row = await R.db.prepare("SELECT admin_id, detail, factor_at, fresh_until FROM admin_views WHERE view = 'lti' ORDER BY id DESC").first();
     c("W5.site", r.status === 200 && (await siteAudits()) === before + 2 && row?.admin_id === ADMIN && /^op=codes&request=[0-9a-f]{32}$/.test(row?.detail ?? ""), `the site's rows (the page, the operation): ${JSON.stringify(row)}`);
+    // (factor_at and fresh_until: NULL in every 'lti' row, the pages' as well as the operations')
+    const rows = (await R.db.prepare("SELECT detail, factor_at, fresh_until FROM admin_views WHERE view = 'lti'").all()).results;
+    const factored = rows.filter((x) => x.factor_at !== null || x.fresh_until !== null);
+    c("W5.no-factor", rows.some((x) => /^op=(index|registrations)$/.test(x.detail)) && factored.length === 0, `the 'lti' rows with factor_at or fresh_until set: ${JSON.stringify(factored.slice(0, 5))}`);
     const l = await ltiAudit("code.issue");
     c("W5.tool", l?.actor_ref === ADMIN && l.owner_ref === "ownerW5", `the tool's row names the admin: ${JSON.stringify(l)}`);
     const er = await ltiAudit("person.erase");
@@ -437,6 +453,11 @@ const CONTROLS = [
   ["K13", [[L, '.split(/\\r?\\n/).filter((s) => s !== "");', '.split(/\\r?\\n/).map((s) => s.trim()).filter(Boolean);']], ["W7.verbatim"]],
   ["K14", [[L, "/^-?(?:0|[1-9][0-9]*)(?:\\.[0-9]+)?(?:[eE][+-]?[0-9]+)?$/", "/^-?[0-9]{1,15}$/"]], ["W7.fraction"]],
   ["K15", [[L, "${esc(r.policy_digest)}${policy}", "${esc(r.policy_digest)}"]], ["W7.policy-shown"]],
+  // (#5636: the policy hidden only on a pending row, the one staff approve)
+  ["K19", [[L, "${esc(r.policy_digest)}${policy}", "${esc(r.policy_digest)}${r.state === \"pending\" ? \"\" : policy}"]], ["W7.policy-shown"]],
+  // (#10014's review: a field left out of the policy shown; the policy moved out of its row, after the </tr>)
+  ["K20", [[L, "esc(JSON.stringify(r.policy ?? null, null, 2))", "esc(JSON.stringify(r.policy ?? null, (k, v) => (k === \"token_endpoint\" ? undefined : v), 2))"]], ["W7.policy-shown"]],
+  ["K21", [[L, "${esc(r.policy_digest)}${policy}", "${esc(r.policy_digest)}"], [L, "</td></tr>`);", "</td></tr>${policy}`);"]], ["W7.policy-shown"]],
   ["K16", [[L, "export const FORM_TOKENS_MAX = 1000;", "export const FORM_TOKENS_MAX = 200;"]], ["W8.many"]],
   ["K17", [[L, "a.status >= 500 ? 502 : a.status >= 400 ? a.status : 502, req.method", "200, req.method"]], ["W9.passthrough"]],
   ["K18", [[L, '(who.kind === "local" ? who.created * 1000 : who.reauthMs)', "who.reauthMs"]], ["W10.local"]],
@@ -451,6 +472,9 @@ const CONTROLS = [
   ["K8", [[S, "who.kind !== adminKind(env) || ", ""]], ["W1.dev-session"]],
   ["K9", [[L, "  if (!taken) return g.refuse(403, \"this form is no longer valid: open the page again\");\n", ""]], ["W3.no-token", "W3.other-session", "W3.other-form", "W3.expired", "W3.reused", "W3.nothing"]],
   ["K10", [[L, "body: (f, a) => ({ owner_ref: f.owner_ref, owner_kind: f.owner_kind, preset: f.preset, bootstrap_hosts: lines(f.bootstrap_hosts), ...opt(\"expected_issuer\", f.expected_issuer), actor_ref: a })", "body: (f, a) => ({ owner_ref: f.owner_ref, owner_kind: f.owner_kind, preset: f.preset, bootstrap_hosts: lines(f.bootstrap_hosts), ...opt(\"expected_issuer\", f.expected_issuer), actor_ref: \"someone\" })"]], ["W5.tool"]],
+  // (factor_at or fresh_until set on the pages' rows only, or on the operations' rows only)
+  ["K19", [[L, '"lti", null, detail, null, null)', '"lti", null, detail, /^op=(index|registrations)$/.test(detail) ? 0 : null, null)']], ["W5.no-factor"]],
+  ["K20", [[L, '"lti", null, detail, null, null)', '"lti", null, detail, null, /^op=(index|registrations)$/.test(detail) ? null : 0)']], ["W5.no-factor"]],
   ["K11", [[L, " : a.status >= 500 ? 502 : a.status", " : a.status >= 500 ? 502 : 200"]], ["W4.codes", "W4.bundle", "W4.manual", "W4.policy", "W4.staff-approve", "W4.approve", "W4.erase", "W4.mapping-hold", "W4.lost-handle", "W4.mapping-release", "W4.assignment", "W4.content-gate", "W7.verbatim", "W9.passthrough"]],
 ];
 

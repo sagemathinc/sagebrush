@@ -40,12 +40,21 @@ const S = {
   host: null, code: "abcd2345", expired: false, tamper: false,
   // (the Codex review's round 1 cases: an identical genesis answered 409 as the running worker does; chain reads, the
   //  session or an approval's answer failing; pairings the server already approved)
-  dup409: false, chainReadFail: 0, sessionFail: false, approveLost: false, paired: new Set(),
+  dup409: false, chainReadFail: 0, sessionFail: false, approveLost: false, grantHold: null, paired: new Set(),
+  // (the hosts the approve route paired, as GET /hosts lists them, and the grants POST /hosts/<id>/grants took)
+  hostRows: new Map(), grants: [],
   // (the service's own rule, before it compares a genesis: an entry's auth_time_ms is exactly the session's reauth_ms)
   strictAuth: false, signedInAt: Date.now() - 1000, reauthAt: undefined,
   // (the cookie switched to another account (account), whose own fleet's chain (otherChain) the chain read then serves)
-  account: undefined, otherChain: [], switchAfterPost: undefined,
+  account: undefined, otherChain: [], lookupDelay: 0, approveFailBefore: false, dupAnswers: [], switchAfterPost: undefined,
+  // (answers held on a gate the test opens: the next GET /hosts (its list read as the request came), the next grant POST
+  //  (before it's applied))
+  holdHosts: null, holdGrant: null, grantDown: false,
 };
+/** A gate for a held answer: `arrived` once the request waits on it, `open()` lets it go. */
+const gate = () => { let open; const p = new Promise((r) => (open = r)); return { p, open, arrived: false }; };
+/** Wait until the request held on `g` has arrived. */
+const held = async (g) => { for (const t0 = Date.now(); !g.arrived; await sleep(20)) if (Date.now() - t0 > 15000) throw new Error("timeout: the held request never came"); };
 async function fakeHost() {
   const k = await core.keyFromSeed(core.random(32));
   const enc = core.random(32); enc[0] |= 1;
@@ -94,7 +103,7 @@ const server = Bun.serve({ port: 0, hostname: "127.0.0.1", async fetch(req) {
       // (the sign-in ran out between the page's check and the POST: refused, nothing applied)
       if (S.mode === "stale-once" && !S.failed) { S.failed = true; return json(403, { error: "stale_auth" }); }
       // (an identical genesis again: the server's answer, applied)
-      if (S.chain.length && S.chain[0] === td.decode(body)) return S.dup409 ? json(409, { error: "chain_fork" }) : json(200, { seq: 0 });
+      if (S.chain.length && S.chain[0] === td.decode(body)) { S.dupAnswers.push(S.dup409 ? 409 : 200); return S.dup409 ? json(409, { error: "chain_fork" }) : json(200, { seq: 0 }); }
       const env = core.parseCanonical(body);
       const fleet = env?.body?.fleet;
       try {
@@ -115,9 +124,15 @@ const server = Bun.serve({ port: 0, hostname: "127.0.0.1", async fetch(req) {
         return json(200, { seq: S.state.seq });
       } catch (e) { return json(400, { error: e?.code ?? "bad_form" }); }
     }
+    case "/api/fleet/v1/hosts": {
+      const hosts = structuredClone([...S.hostRows.values()]);
+      if (S.holdHosts) { const g = S.holdHosts; S.holdHosts = null; g.arrived = true; await g.p; }
+      return json(200, { hosts });
+    }
     case "/api/fleet/v1/pairings/lookup": {
       const code = String(JSON.parse(td.decode(body)).code ?? "").toLowerCase().replace(/[\s-]/g, "");
-      if (code !== S.code || !S.host) return json(404, { error: "not_found" });
+      if (S.lookupDelay) await sleep(S.lookupDelay);
+      if (code !== S.code || !S.host || S.paired.has(S.host.pairing)) return json(404, { error: "not_found" });
       const h = S.host;
       return json(200, { pairing: h.pairing, host: h.host, sign_key: h.sign_key, enc_key: h.enc_key, fingerprint: S.tamper ? core.b64(core.random(32)) : h.fingerprint, name: h.name, expires_at_ms: S.expired ? Date.now() - 1000 : Date.now() + 15 * 60_000 });
     }
@@ -125,17 +140,44 @@ const server = Bun.serve({ port: 0, hostname: "127.0.0.1", async fetch(req) {
       if (!expectOk()) return json(409, { error: "session_changed" });
       const b = JSON.parse(td.decode(body)), h = S.host, now = Date.now();
       if (S.paired.has(b.pairing)) return json(404, { error: "not_found" });
+      // (no answer, and nothing applied: the service failed before the approval)
+      if (S.approveFailBefore) return json(503, {});
       const subject = { host: h.host, sign_key: h.sign_key, enc_key: h.enc_key, fingerprint: h.fingerprint, name: h.name };
       try {
         const a = await core.verifyApproval(core.enc(b.approval), { aud: AUD, fleet: S.fleet, chain: S.state, now, expect: { kind: "host-pair", subject, requester: { pairing: h.pairing } }, current: null, used: (id) => S.approvals.some((x) => x.approval === id) });
         const c = await core.verifyHostCert(core.enc(b.cert), { aud: AUD, fleet: S.fleet, chain: S.state, now });
         if (b.pairing !== h.pairing || c.body.host !== h.host) return json(403, { error: "approval_mismatch" });
         S.approvals.push(a); S.paired.add(b.pairing);
+        S.hostRows.set(h.host, { host: h.host, cert: b.cert, revocation: null, grant_gen: 0, ack: null, revoked: false, self_revocation: null, expired_ms: null });
         // (approved, but the answer lost on the way back)
         if (S.approveLost) return json(503, {});
         return json(200, { host: h.host });
       } catch (e) { return json(403, { error: e?.code ?? "bad_signature" }); }
     }
+  }
+  // (a host's grant, verified on THIS clock as the Worker's applyGrant verifies it: the browser's clock never counts)
+  const gm = /^\/api\/fleet\/v1\/hosts\/([a-z2-7]{26})\/grants$/.exec(url.pathname);
+  if (gm && req.method === "POST") {
+    if (S.holdGrant) { const g = S.holdGrant; S.holdGrant = null; g.arrived = true; await g.p; }
+    // (S.grantHold: the grant's answer waits until the test releases it, so a case sees the page's in-between status
+    //  "Turning on its notebooks and terminals…" every run, as a slow machine does, instead of only sometimes)
+    if (S.grantHold) await S.grantHold;
+    // (S.grantDown: the service fails the grant once, so the machine is paired with its notebooks and terminals off)
+    if (S.grantDown) { S.grantDown = false; return json(503, { error: "unavailable" }); }
+    if (!expectOk()) return json(409, { error: "session_changed" });
+    const row = S.hostRows.get(gm[1]);
+    if (!row) return json(404, { error: "not_found" });
+    // (production's postGrant rule, web/cloud/fleet/person.ts reauthCovers: the grant's auth_time_ms is exactly the
+    //  session's reauth_ms, else 401 stale_auth; never only "recent", Codex train #11418 on #10358)
+    const at = core.parseCanonical(body)?.body?.auth_time_ms, ra = reauthMs();
+    if (!(Date.now() - ra <= 900_000 && ra <= Date.now() + 300_000) || at !== ra) return json(401, { error: "stale_auth" });
+    const cenv = core.parseCanonical(core.enc(row.cert));
+    const hash = await core.sha256b64(core.signedBytes("sb.host-cert.v1", cenv.signer, cenv.body));
+    try {
+      const v = await core.verifyGrant(body, { aud: AUD, fleet: S.fleet, chain: S.state, cert: { body: { host: row.host }, hash }, current: null, now: Date.now(), checkAuthTime: true });
+      row.grant_gen = v.body?.gen ?? core.parseCanonical(body).body.gen; S.grants.push({ ...core.parseCanonical(body).body, _host: gm[1] });  // (_host: whose grant, from its URL)
+      return json(200, { gen: row.grant_gen, reapply: false });
+    } catch (e) { return json(400, { error: e?.code ?? "bad_form" }); }
   }
   return new Response("", { status: 404 });
 } });
@@ -240,11 +282,13 @@ try {
   ok(fp === "Fingerprint: " + S.host.shown && S.approvals.length === 0 && !S.requests.some((r) => r.url === "/api/fleet/v1/pairings/approve"), "P-6: the host's fingerprint, recomputed from its keys, is shown; nothing is sent for approval before the click", fp);
   ok(S.requests.filter((r) => r.url.startsWith("/api/fleet/v1/pairings/lookup")).every((r) => r.url === "/api/fleet/v1/pairings/lookup" && r.body.includes("ABCD-2345")), "P-6: the code goes in the lookup's POST body only, never in a URL");
   await P.click("Approve this machine");
-  await P.until(`/^(Approved|Not approved)/.test(document.getElementById("status").textContent)`, 20000);
+  // (the approve's final status: "Approved: … Turning on its notebooks and terminals…" comes first, and the engine
+  //  grant's answer replaces it; P-8 starts only after that, or the late answer overwrites P-8's own status)
+  await P.until(`(() => { const t = document.getElementById("status").textContent; return /^(Approved|Not approved)/.test(t) && !/Turning on its notebooks and terminals/.test(t); })()`, 20000);
   ok(S.approvals.length === 1 && /^Approved: /.test(await P.status()), "P-7: Approve: the server's core verifies the approval and the certificate; the page says Approved", await P.status());
   // ---- a tampered lookup (its fingerprint isn't its keys'): nothing approved
   const before = S.requests.filter((r) => r.url === "/api/fleet/v1/pairings/approve").length;
-  S.tamper = true;
+  S.tamper = true; S.host = await fakeHost(); // (a waiting machine: the one approved above is paired, its code used up)
   await type("abcd2345"); await P.click("Find the machine");
   await P.until(`/fingerprint doesn't match/.test(document.getElementById("status").textContent)`, 15000);
   ok(!(await P.ev(`[...document.querySelectorAll("button")].some((b) => b.textContent === "Approve this machine")`)) && S.requests.filter((r) => r.url === "/api/fleet/v1/pairings/approve").length === before, "P-8/R2: a lookup whose fingerprint isn't its keys': refused, no Approve button, nothing sent");
@@ -280,6 +324,17 @@ try {
     ok(approveCount() === n && !(await P.ev(`[...document.querySelectorAll("button")].some((b) => b.textContent === "Approve this machine")`)), "P-20/#5: a sign-in that aged on the page: Approve offers Sign in again, nothing sent", await P.status());
     S.reauthAge = 1000;
   }
+  // ---- #6802: signed in with another account between the machine shown and the click: Approve sends nothing
+  {
+    await showNew();
+    S.account = "acct-test-2";
+    const n = approveCount();
+    await P.ev(`(() => { if (!window.__signCount) { const o = SubtleCrypto.prototype.sign; window.__signs = 0; SubtleCrypto.prototype.sign = function (...a) { window.__signs++; return o.apply(this, a); }; window.__signCount = true; } window.__signs = 0; return true; })()`);
+    await P.click("Approve this machine");
+    await P.until(`/no longer signed in/.test(document.getElementById("status").textContent)`, 15000);
+    ok(approveCount() === n && (await P.ev(`window.__signs`)) === 0, "P-33/#6802: another account at the Approve click: nothing signed (no signing call) or sent", await P.status());
+    S.account = undefined;
+  }
   // ---- #7: the approval went through but its answer was lost: unconfirmed, then a retry's 404 is said as likely done
   {
     await showNew();
@@ -290,7 +345,251 @@ try {
     S.approveLost = false;
     await P.click("Approve this machine");
     await P.until(`/no longer waiting/.test(document.getElementById("status").textContent)`, 15000);
+    // (Codex #7863 round 1, #4: the machine's "Turn on notebooks and terminals" is offered at once, and works)
+    await P.until(`[...document.querySelectorAll("button")].some((b) => b.textContent === "Turn on notebooks and terminals")`, 15000);
+    const g0 = S.grants.length;
+    await P.click("Turn on notebooks and terminals");
+    await P.until(`/Notebooks and terminals are on/.test(document.getElementById("status").textContent)`, 15000);
+    ok(S.grants.length === g0 + 1 && S.grants.at(-1).host_engine === true, "P-21/#4: the lost approval's machine is offered 'Turn on notebooks and terminals' without a reload, and it grants the engine", await P.status());
     ok(/Look at the machine/.test(first) && !/^Not approved/.test(await P.status()), "P-21/#7: an approval whose answer was lost: Not confirmed, look at the machine; the retry's not found says it most likely went through", { first, then: await P.status() });
+    // (#6851: a lookup of another code that finds nothing is just "no machine waiting"; the same code, most likely done)
+    await P.ev(`(document.getElementById("status").textContent = "", true)`);
+    await type("wxyz-2345"); await P.click("Find the machine");
+    await P.until(`document.getElementById("status").textContent !== ""`);
+    const other = await P.status();
+    await P.ev(`(document.getElementById("status").textContent = "", true)`);
+    await type("ABCD 2345"); await P.click("Find the machine");
+    await P.until(`document.getElementById("status").textContent !== ""`);
+    const same = await P.status();
+    ok(/No machine is waiting/.test(other) && /most likely went through/.test(same), "P-21/#6851: after an unconfirmed approval, a lookup of another code says no machine is waiting; the same code (any case, spacing) says it most likely went through", { other, same });
+    // (the Codex review, #1: the code is the one sent, even if the field is edited while the lookup runs; both directions)
+    {
+      const A = "abcd2345", B = "wxyz2345";
+      S.host = await fakeHost(); S.code = A; S.lookupDelay = 600;
+      await P.ev(`(document.getElementById("status").textContent = "", true)`);
+      await type(A); await P.click("Find the machine"); await type(B);
+      await P.until(`!!document.querySelector(".fingerprint")`, 15000);
+      S.lookupDelay = 0; S.approveLost = true;
+      await P.click("Approve this machine");
+      await P.until(`/^Not confirmed/.test(document.getElementById("status").textContent)`, 15000);
+      S.approveLost = false;
+      const look = async (c, delayEdit) => {
+        await P.ev(`(document.getElementById("status").textContent = "", true)`);
+        S.lookupDelay = delayEdit ? 600 : 0;
+        await type(c); await P.click("Find the machine"); if (delayEdit) await type(delayEdit);
+        await P.until(`document.getElementById("status").textContent !== ""`, 15000);
+        S.lookupDelay = 0;
+        return P.status();
+      };
+      const forA = await look(A), forB = await look(B), bThenA = await look(B, A);
+      ok(/most likely went through/.test(forA) && /No machine is waiting/.test(forB) && /No machine is waiting/.test(bThenA), "P-34/Codex #1: the code edited while the lookup ran: the approval is A's (the code sent); B, even with A typed while it ran, is just not waiting", { forA, forB, bThenA });
+    }
+    // (#2: an attempt that never applied (503 before it), the same pairing then approved under a new code: no code stays
+    // "unconfirmed")
+    {
+      const A = "cdef4567", B = "defg5672"; // (codes of its own: P-34 left its code A unconfirmed, rightly)
+      S.host = await fakeHost(); S.code = A;
+      await P.ev(`(document.getElementById("status").textContent = "", true)`);
+      await type(A); await P.click("Find the machine");
+      await P.until(`!!document.querySelector(".fingerprint")`, 15000);
+      S.approveFailBefore = true;
+      await P.click("Approve this machine");
+      await P.until(`/^Not confirmed/.test(document.getElementById("status").textContent)`, 15000);
+      S.approveFailBefore = false; S.code = B; // (the same pairing, its code rotated)
+      await P.ev(`(document.getElementById("status").textContent = "", true)`);
+      await type(B); await P.click("Find the machine");
+      await P.until(`!!document.querySelector(".fingerprint")`, 15000);
+      await P.click("Approve this machine");
+      // (its final status, after the machine's notebooks and terminals are turned on, as P-7)
+      await P.until(`/notebooks and terminals on|not turned on/.test(document.getElementById("status").textContent)`, 15000);
+      await P.ev(`(document.getElementById("status").textContent = "", true)`);
+      await type(A); await P.click("Find the machine");
+      await P.until(`document.getElementById("status").textContent !== ""`, 15000);
+      const after = await P.status();
+      S.code = "abcd2345";
+      ok(/No machine is waiting/.test(after), "P-35/Codex #2: a pairing approved (200) after an unconfirmed attempt under another code: that code's lookup is just not waiting", after);
+    }
+    // (TESTS review: another tab approves code E and its answer is lost; this tab, holding an unrelated unconfirmed code,
+    //  looks E up: "No machine is waiting" here, and the list is read again, so E's machine is offered "Turn on")
+    {
+      const E = "efgh3456";
+      S.host = await fakeHost(); S.code = E;
+      const Q = await page();
+      await Q.go(`${site}/fleet/`);
+      await Q.until(`[...document.querySelectorAll("#app h2")].some((h) => h.textContent === "Pair a machine")`, 15000);
+      await Q.ev(`(() => { const i = document.querySelector("#app input"); i.value = ${JSON.stringify(E)}; return true; })()`);
+      await Q.click("Find the machine");
+      await Q.until(`!!document.querySelector(".fingerprint")`, 15000);
+      S.approveLost = true;
+      await Q.click("Approve this machine");
+      await Q.until(`/^Not confirmed/.test(document.getElementById("status").textContent)`, 15000);
+      S.approveLost = false;
+      const turnOns = () => P.ev(`[...document.querySelectorAll("button")].filter((b) => b.textContent === "Turn on notebooks and terminals").length`);
+      const before = await turnOns();
+      await P.ev(`(document.getElementById("status").textContent = "", true)`);
+      await type(E); await P.click("Find the machine");
+      await P.until(`document.getElementById("status").textContent !== ""`, 15000);
+      const said = await P.status();
+      await P.until(`[...document.querySelectorAll("button")].filter((b) => b.textContent === "Turn on notebooks and terminals").length > ${before}`, 15000).catch(() => {});
+      const after = await turnOns();
+      S.code = "abcd2345";
+      ok(/No machine is waiting/.test(said) && after === before + 1, "P-36: another tab's lost approval of code E: here, E's lookup says no machine is waiting AND the list is read again, offering E's machine 'Turn on notebooks and terminals'", { said, before, after });
+    }
+    // (the Codex review of a15b630a: list reads that overlap, or meet a grant in flight; every ordering held on a gate)
+    {
+      const TURN = "Turn on notebooks and terminals";
+      const hostsReads = () => P.ev(`performance.getEntriesByType("resource").filter((e) => e.name.endsWith("/api/fleet/v1/hosts")).length`);
+      // (the page's tasks for an answer already read run before this: two turns of its event loop)
+      const flush = () => P.ev(`new Promise((r) => setTimeout(() => setTimeout(() => r(true), 0), 0))`);
+      // (a held grant's answer read by the page: its POST's resource entry, then two turns of the page's event loop.  The
+      //  status line can't say it: a newer action owns the line by then)
+      const grantPosts = () => P.ev(`performance.getEntriesByType("resource").filter((e) => /\\/grants$/.test(e.name)).length`);
+      const answered = async (n) => { await P.until(`performance.getEntriesByType("resource").filter((e) => /\\/grants$/.test(e.name)).length > ${n}`, 15000); await flush(); };
+      const list = () => P.ev(`({ rows: [...document.querySelectorAll("button")].filter((b) => b.textContent === ${JSON.stringify(TURN)}).length,
+        heads: [...document.querySelectorAll("#app h2")].filter((h) => h.textContent === "Machines with notebooks and terminals off").length,
+        off: [...document.querySelectorAll("#app p")].map((p) => p.textContent).filter((t) => t.endsWith(": notebooks and terminals are off.")) })`);
+      const firstName = () => P.ev(`[...document.querySelectorAll("button")].find((b) => b.textContent === ${JSON.stringify(TURN)}).parentElement.querySelector("p").textContent.split(":")[0]`);
+      const notFound = async () => {
+        await P.ev(`(document.getElementById("status").textContent = "", true)`);
+        await type("zzzz2345"); await P.click("Find the machine");
+        await P.until(`/No machine is waiting/.test(document.getElementById("status").textContent)`, 15000);
+      };
+      const offHosts = () => [...S.hostRows.values()].filter((h) => !h.grant_gen).length;
+      // (#1: the screen's first read held; a "not found" reads and draws the list; then the first read answers: dropped)
+      const k = offHosts();
+      const g1 = S.holdHosts = gate();
+      await P.go(`${site}/fleet/`);
+      await P.until(`[...document.querySelectorAll("#app h2")].some((h) => h.textContent === "Pair a machine")`, 15000);
+      await held(g1);
+      // (a machine paired meanwhile, as by another tab: in the newer read, not in the held older one)
+      const extra = core.newId();
+      S.hostRows.set(extra, { ...[...S.hostRows.values()].find((h) => !h.grant_gen), host: extra });
+      await P.ev(`(performance.setResourceTimingBufferSize(10000), true)`);
+      await notFound();
+      await P.until(`[...document.querySelectorAll("button")].filter((b) => b.textContent === ${JSON.stringify(TURN)}).length === ${k + 1}`, 15000);
+      const r1 = await hostsReads();
+      g1.open();
+      await P.until(`performance.getEntriesByType("resource").filter((e) => e.name.endsWith("/api/fleet/v1/hosts")).length > ${r1}`, 15000);
+      await flush();
+      const v1 = await list();
+      ok(k >= 2 && v1.rows === k + 1 && v1.heads === 1, "P-37/Codex #1: two list reads in flight (the first held past a 'not found''s): each machine drawn once, and the older answer, arriving last, dropped (the newer read's machine stays)", { k, ...v1 });
+      S.hostRows.delete(extra);
+      await notFound();
+      await P.until(`[...document.querySelectorAll("button")].filter((b) => b.textContent === ${JSON.stringify(TURN)}).length === ${k}`, 15000);
+      // (#2: a list row's grant in flight when a "not found"'s read answers: the machine isn't drawn again as off, and
+      //  goes once the grant is on)
+      {
+        const name = await firstName(), gg = S.holdGrant = gate();
+        await P.click(TURN); await held(gg);
+        const r = await hostsReads();
+        await notFound();
+        await P.until(`performance.getEntriesByType("resource").filter((e) => e.name.endsWith("/api/fleet/v1/hosts")).length > ${r}`, 15000);
+        await flush();
+        const mid = await list();
+        const gp = await grantPosts();
+        gg.open();
+        await answered(gp);
+        const v = await list();
+        ok(mid.off.filter((t) => t.startsWith(name + ":")).length === 1 && v.off.every((t) => !t.startsWith(name + ":")) && v.rows === k - 1 && offHosts() === k - 1,
+          "P-38/Codex #2: a 'not found''s list read answered while a machine's grant is in flight: the machine's row is kept as it is (not drawn again as off), and gone once it's on", { name, mid, v });
+      }
+      // (the read taken before the grant landed, answered after it: dropped and read again)
+      {
+        const name = await firstName(), gg = S.holdGrant = gate();
+        await P.click(TURN); await held(gg);
+        const gh = S.holdHosts = gate();
+        await notFound(); await held(gh);
+        const gp = await grantPosts();
+        gg.open();
+        await answered(gp);
+        const r = await hostsReads();
+        gh.open();
+        // (the held answer, then the read again)
+        await P.until(`performance.getEntriesByType("resource").filter((e) => e.name.endsWith("/api/fleet/v1/hosts")).length > ${r + 1}`, 15000).catch(() => {});
+        await flush();
+        const v = await list();
+        ok(v.off.every((t) => !t.startsWith(name + ":")) && v.rows === k - 2 && offHosts() === k - 2,
+          "P-38b: a list read taken before a grant landed, answered after it: not drawn (the machine isn't offered again); the list is read again", { name, v });
+      }
+      // (Approve's own grant in flight when a "not found"'s read answers: the new machine never shows as off)
+      {
+        await showNew();
+        const name = S.host.name, gg = S.holdGrant = gate();
+        await P.click("Approve this machine"); await held(gg);
+        const r = await hostsReads();
+        await notFound();
+        await P.until(`performance.getEntriesByType("resource").filter((e) => e.name.endsWith("/api/fleet/v1/hosts")).length > ${r}`, 15000);
+        await flush();
+        const mid = await list();
+        const gp = await grantPosts();
+        gg.open();
+        await answered(gp);
+        const v = await list();
+        // (the "not found" is the newer action: its line stays, never the approval's late "… on" (P-39))
+        ok(/No machine is waiting/.test(await P.status()) && [...mid.off, ...v.off].every((t) => !t.startsWith(name + ":")) && v.rows === k - 2,
+          "P-38c: Approve's grant in flight when a 'not found''s list read answers: the new machine is never drawn as off (no second 'Turn on')", { name, mid, v, st: await P.status() });
+      }
+      // (the status line follows the person's latest action (the SEC note on #14395): an earlier flow's answer arriving
+      //  late never covers it, and a lookup that finds a machine leaves no stale "Turning on…")
+      {
+        const refusedLookup = async () => {
+          S.tamper = true; S.host = await fakeHost();
+          await type("abcd2345"); await P.click("Find the machine");
+          await P.until(`/fingerprint doesn't match/.test(document.getElementById("status").textContent)`, 15000);
+          S.tamper = false;
+        };
+        // (Approve's grant in flight, then a lookup refused by showHost: the refusal stays the status)
+        await showNew();
+        let gg = S.holdGrant = gate(), n = await grantPosts();
+        await P.click("Approve this machine"); await held(gg);
+        await refusedLookup();
+        gg.open(); await answered(n);
+        ok(/fingerprint doesn't match/.test(await P.status()), "P-39 (SEC note on #14395): Approve's grant answered after a newer lookup was refused: the refusal stays, never the earlier machine's 'Approved … on'", await P.status());
+        // (Approve's grant in flight, then a lookup that finds a machine, which says nothing: no stale line, before or
+        //  after the grant's answer)
+        await showNew();
+        gg = S.holdGrant = gate(); n = await grantPosts();
+        await P.click("Approve this machine"); await held(gg);
+        S.host = await fakeHost(); await type("abcd2345"); await P.click("Find the machine");
+        await P.until(`!!document.querySelector(".fingerprint")`, 15000);
+        const mid = await P.status();
+        gg.open(); await answered(n);
+        const after = await P.status();
+        ok(mid === "" && after === "", "P-40 (SEC note on #14395): a lookup that finds a machine while an earlier one's grant is in flight: no stale 'Turning on…', and none after its answer", { mid, after });
+        // (a list row's Turn on in flight, then a refused lookup: the refusal stays.  The row: a machine approved while
+        //  the service fails its first grant, so it is paired with notebooks and terminals off)
+        await showNew();
+        S.grantDown = true;
+        await P.click("Approve this machine");
+        await P.until(`/not turned on|didn't answer/.test(document.getElementById("status").textContent)`, 15000);
+        await P.until(`[...document.querySelectorAll("button")].some((b) => b.textContent === ${JSON.stringify(TURN)})`, 15000);
+        gg = S.holdGrant = gate(); n = await grantPosts();
+        await P.click(TURN); await held(gg);
+        await refusedLookup();
+        gg.open(); await answered(n);
+        ok(/fingerprint doesn't match/.test(await P.status()), "P-41 (SEC note on #14395): a list row's Turn on answered after a newer lookup was refused: the refusal stays", await P.status());
+      }
+    }
+  }
+  // ---- Codex #7863 round 1, #3: the browser's clock 120 s ahead of the service: Approve still gives the machine its
+  // grant (signed on the service's clock, the session's now_ms), never one dated in the service's future
+  {
+    await showNew();
+    await P.ev(`(() => { if (!window.__realNow) window.__realNow = Date.now; Date.now = () => window.__realNow() + 120_000; return true; })()`);
+    const g0 = S.grants.length;
+    // (the grant's answer is held until the page shows its in-between status, then released: the slow-machine order,
+    //  every run)
+    let release; S.grantHold = new Promise((r) => { release = r; });
+    await P.click("Approve this machine");
+    await P.until(`/^Approved/.test(document.getElementById("status").textContent)`, 15000);
+    release(); S.grantHold = null;
+    // (the outcome is the status after the grant's answer, never the in-between "Turning on…": wait until it's gone)
+    await P.until(`(() => { const t = document.getElementById("status").textContent; return /^Approved/.test(t) && !/Turning on its notebooks/.test(t); })()`, 15000);
+    const st = await P.status();
+    await P.ev(`(Date.now = window.__realNow, true)`);
+    // (the grant is THIS machine's: another approval's grant landing meanwhile never counts, Codex review of #10358)
+    const mine = S.grants.slice(g0).filter((g) => g._host === S.host.host);
+    ok(/with notebooks and terminals on/.test(st) && st.includes(S.host.name) && mine.length === 1 && mine[0].at_ms <= Date.now(), "P-30 (Codex #3): a browser clock 120 s ahead: the machine is approved AND gets its grant (dated on the service's clock)", { st, at: S.grants.at(-1)?.at_ms });
   }
   // ---- the server's chain isn't this device's (another genesis under the fleet id): nothing approved
   const fleet = S.fleet;
@@ -317,8 +616,9 @@ try {
     ok(expect ? k.keys === 1 && k.pins === 1 : k.keys === 0 && k.pins === 0, expect ? "P-11/#6730: taken as ours: the key and the pin are kept (commit) by the time the code shows" : "P-11/#6730: another genesis: nothing kept in this browser", k);
     ok(shown === expect, expect ? "P-11/(1b): a conflict where the server holds this device's own genesis: taken as ours, the code shown" : "P-11/(1b): a conflict where the server holds another genesis: Not created, the code not shown", await Q.status());
   }
-  // ---- #3: the identical genesis answered 409 (as the running worker does), and the chain reads failing twice:
-  // still retryable, then taken as ours
+  // ---- #3: an identical genesis answered with an INJECTED 409 (a conflict the page must also survive; the service itself
+  // answers 200 for an identical genesis under the same session, P-31), and the chain reads failing twice: still
+  // retryable, then taken as ours
   {
     fresh("lost-once"); S.dup409 = true; S.chainReadFail = 2;
     const Q = await page();
@@ -333,6 +633,37 @@ try {
     await Q.until(`!!document.querySelector(".recovery")`);
     const k = await kept(Q);
     ok(/couldn't be read/.test(mid.status) && mid.again && k.keys === 1 && k.pins === 1 && S.chain.length === 1, "P-22/#3: a lost answer, a 409 for the same genesis, and a failed chain read: Try again stays, then the code shows and the key is kept", { mid, k });
+  }
+  // ---- #6851: the service's own answer to an identical genesis (same session, same sign-in) is 200: the answer to the
+  // first send lost and the chain unreadable, "Try again" resends the same entry, and the 200 alone is taken as created
+  {
+    fresh("lost-once"); S.strictAuth = true; S.chainReadFail = 2; S.dupAnswers = [];
+    const Q = await page();
+    await Q.go(`${site}/fleet/`); await Q.wipe();
+    await Q.until(`[...document.querySelectorAll("button")].some((b) => b.textContent === "Create my fleet")`);
+    await Q.click("Create my fleet");
+    await Q.until(`[...document.querySelectorAll("button")].some((b) => b.textContent === "Try again")`);
+    // (the chain still unreadable on the retry (one read left failing): only the 200 itself can show it was created)
+    const posts = S.requests.filter((r) => r.method === "POST" && r.url === "/api/fleet/v1/chain");
+    await Q.click("Try again");
+    await Q.until(`!!document.querySelector(".recovery")`);
+    const after = S.requests.filter((r) => r.method === "POST" && r.url === "/api/fleet/v1/chain");
+    const k = await kept(Q);
+    ok(after.length === posts.length + 1 && after[after.length - 1].body === posts[posts.length - 1].body && JSON.stringify(S.dupAnswers) === "[200]" && S.chainReadFail === 1 && S.chain.length === 1 && k.keys === 1, "P-31/#6851: an identical genesis resent under the same sign-in: the service's 200, the code shown, the key kept", { k });
+  }
+  // ---- #6802: signed in with another account between the screen and the click: Create sends and keeps nothing
+  {
+    fresh("ok");
+    const Q = await page();
+    await Q.go(`${site}/fleet/`); await Q.wipe();
+    await Q.until(`[...document.querySelectorAll("button")].some((b) => b.textContent === "Create my fleet")`);
+    S.account = "acct-test-2";
+    const n = S.requests.filter((r) => r.method === "POST" && r.url === "/api/fleet/v1/chain").length;
+    await Q.click("Create my fleet");
+    await Q.until(`/no longer signed in/.test(document.getElementById("status").textContent)`);
+    const k = await kept(Q);
+    ok(S.requests.filter((r) => r.method === "POST" && r.url === "/api/fleet/v1/chain").length === n && k.keys === 0, "P-32/#6802: another account at the Create click: nothing sent, nothing kept", { k, status: await Q.status() });
+    S.account = undefined;
   }
   // ---- #5: the sign-in aged while the create screen was open: "Sign in again", nothing sent or kept
   {
@@ -561,7 +892,26 @@ try {
     const st = await Q.status(), k = await kept(Q);
     ok(/^Not reset/.test(st) && k.keys === 1 && k.pins === 1, "P-26/#1: a reset confirmed after the fleet moved on in another tab: Not reset, the key and pin kept", { st, k });
     Object.assign(S, keep);
+  }  // ---- #6804: the pin moves on in another tab after the first click while this account still has no fleet (GET /fleet
+  // stays 404): only the check inside the deleting transaction can see it; the key and pin are kept, the page says so
+  {
+    fresh("ok");
+    const Q = await page();
+    await Q.go(`${site}/fleet/`); await Q.wipe();
+    await Q.until(`[...document.querySelectorAll("button")].some((b) => b.textContent === "Create my fleet")`);
+    await Q.click("Create my fleet");
+    await Q.until(`!!document.querySelector(".recovery")`);
+    S.fleet = null;
+    await Q.reload();
+    await Q.until(`[...document.querySelectorAll("button")].some((b) => b.textContent === "Reset this browser's unfinished fleet")`);
+    await Q.click("Reset this browser's unfinished fleet");
+    await setPin(Q, 1, "Q".repeat(42) + "A");
+    await Q.click("Click again to reset");
+    await Q.until(`/^Not reset/.test(document.getElementById("status").textContent) || /^Reset/.test(document.getElementById("status").textContent)`);
+    const st = await Q.status(), k = await kept(Q);
+    ok(/^Not reset/.test(st) && /moved on/.test(st) && k.keys === 1 && k.pins === 1, "P-26b/#6804: a pin moved on after the first click, the account still without a fleet: Not reset (the deleting transaction's own check), the key and pin kept", { st, k });
   }
+
   // ---- only the signer's own hosts create a fleet (the exact audience map): 127.0.0.1 isn't one
   {
     fresh();

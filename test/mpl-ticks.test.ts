@@ -197,7 +197,7 @@ for rot in (0, 45):
     _, (a, b) = panels(fig)
     print("colorbar", rot, b[0] + b[2] + 6 + (16.19 if rot else 9.0) <= 400, b[0] if rot == 0 else "")
     plt.close("all")`]);
-  assert.equal(out, "wide False True\n270 False True True\nwide True True\n270 True True True\ncolorbar 0 True 362.47\ncolorbar 45 True \n");
+  assert.equal(out, "wide False True\n270 False True True\nwide True True\n270 True True True\ncolorbar 0 True 313.5\ncolorbar 45 True \n");
 });
 
 test("a longer turned label's drawn point is matplotlib's: a twin's 'minimum' and '111.111' at 45 degrees", () => {
@@ -294,10 +294,10 @@ for twin in (False, True):
 });
 
 test("a colorbar's turned label: the bar moved toward matplotlib's place, the label drawn from there, whatever its length", () => {
-  // (a 4x3-inch figure: matplotlib 3.11.1 draws every label from x=334.77, its bar at 313.50-325.05; Sagebrush's upright
-  // ones from 388.47 ('5'), 413.89 ('50.0'), its bar placed by their room; a turned one's bar at its box's far side,
-  // 322-342 here, the label from 348, as wide as matplotlib's (16.19, 31.74 and 57.20 px at 45 degrees; 13.89 at 90;
-  // 14.74, 33.79, 64.97 at -30): the one- and four-character ones inside the 400 px canvas, the main Axes untouched)
+  // (a 4x3-inch figure: matplotlib 3.11.1 draws every label from x=334.77, its bar at 313.50-325.05, its Axes at
+  // 50, 36, 248 x 231; Sagebrush's bar and Axes in those boxes (#5043), a turned label from the bar's edge and pad, as
+  // wide as matplotlib's (16.19, 31.74 and 57.20 px at 45 degrees; 13.89 at 90; 14.74, 33.79, 64.97 at -30): the one-
+  // and four-character ones inside the 400 px canvas)
   const out = run(["-c", PANELS + `
 for lab in ("5", "50.0", "50.00000"):
     for rot in (45, 90, -30):
@@ -309,10 +309,10 @@ for lab in ("5", "50.0", "50.00000"):
         plt.close("all")`]);
   const rows: string[] = [];
   for (const lab of ["5", "50.0", "50.00000"])
-    for (const rot of [45, 90, -30]) rows.push(`${lab} ${rot} [56.36, 12.0, 253.64, 255.69] [322.0, 27.0, 20.0] [${((rot % 360) + 360) % 360}.0]`);
+    for (const rot of [45, 90, -30]) rows.push(`${lab} ${rot} [50.0, 36.0, 248.0, 231.0] [313.5, 36.0, 11.55] [${((rot % 360) + 360) % 360}.0]`);
   assert.equal(out, rows.join("\n") + "\n");
   const width: Record<string, number[]> = { "5": [16.19, 13.89, 14.74], "50.0": [31.74, 13.89, 33.79] };
-  for (const ws of Object.values(width)) for (const w of ws) assert.ok(322 + 20 + 6 + w <= 400);
+  for (const ws of Object.values(width)) for (const w of ws) assert.ok(313.5 + 11.55 + 6 + w <= 400);
 });
 
 test("a turned left label beside a twin's label too wide for the figure keeps its room: drawn whole on the canvas, as matplotlib's", () => {

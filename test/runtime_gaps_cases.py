@@ -91,6 +91,33 @@ print(pickle.loads(pickle.dumps(NameError("m", name="n"))).args, copy.copy(Attri
 Ex = type("Ex", (), {"__dict__": property(lambda self: {"own": 1}), "v": 2})
 sys._clear_type_descriptors(Ex)
 print("__dict__" in vars(Ex), Ex.v)
+# (an instance of a cleared class: "__dict__" is then an ordinary attribute name, stored, read and deleted as any
+# other, with no check that it is a dict)
+class Cd:
+    __slots__ = ("s", "__dict__", "__weakref__")
+sys._clear_type_descriptors(Cd)
+cd = Cd(); cd.own = 1
+cd.__dict__ = {"q": 1}; print(vars(cd), hasattr(cd, "q"), cd.own)
+cd.__dict__ = 5; print(cd.__dict__)
+del cd.__dict__; print(hasattr(cd, "__dict__"), cd.own)
+try:
+    del cd.__dict__
+except AttributeError:
+    print("AttributeError")
+# (still not an attribute through super(), which reaches no descriptor of its own; and a class's descriptor saved
+# before its class was cleared reads and replaces the instance's attributes, "__dict__" among them)
+class Sd:
+    pass
+sd = Sd(); sd.tag = 7
+saved_sd = vars(Sd)["__dict__"]
+vars(sd)["__dict__"] = 42
+sys._clear_type_descriptors(Sd)
+try:
+    super(Sd, sd).__dict__
+except AttributeError:
+    print("AttributeError")
+print(sd.__dict__, saved_sd.__get__(sd, Sd))
+print(saved_sd.__set__(sd, {"new": 3}), hasattr(sd, "tag"), getattr(sd, "new", None), hasattr(sd, "__dict__"))
 
 # ---- a __bases__ assignment whose new MRO is valid for the class but not for a class below it: refused, everything
 # as it was
@@ -516,3 +543,100 @@ class SL: __slots__ = ("q",)
 class AL: pass
 class ML(AL, SL): pass
 print("f2", ML.__base__, AL.__base__, bool.__base__, object.__base__)
+# (__bases__ with three or more bases: best_base's winner advanced by a later, more derived layout, and kept when a
+# later base's layout is a base of the winner's)
+class B3(Exception): pass
+for bases in ((ValueError, OSError, Exception), (Exception, ValueError, OSError), (OSError, ValueError, Exception), (ValueError, KeyError, OSError)):
+    class E3(Exception): pass
+    show("b3", lambda: setattr(E3, "__bases__", bases))
+    print("b3", [b.__name__ for b in E3.__bases__], E3.__base__.__name__)
+for bases in ((ValueError, OSError, Exception), (Exception, ValueError, OSError), (OSError, ValueError, Exception)):
+    class O3(OSError): pass
+    show("b3", lambda: setattr(O3, "__bases__", bases))
+    print("b3", [b.__name__ for b in O3.__bases__], O3.__base__.__name__)
+class S1: __slots__ = ("a",)
+class S2(S1): __slots__ = ("b",)
+class P1: pass
+for bases in ((P1, S1, S2), (S2, P1, S1), (P1, S2)):
+    class W3(S1): pass
+    show("b3", lambda: setattr(W3, "__bases__", bases))
+    print("b3", [b.__name__ for b in W3.__bases__], W3.__base__.__name__)
+# (the MRO error names the bases left to merge, as CPython's set_mro_error)
+class MA: pass
+class MB(MA): pass
+class MC(MB): pass
+for make in (lambda: type("X", (MA, MB), {}), lambda: type("Y", (MA, MC, MB), {}), lambda: type("Z", (object, MA), {})):
+    show("mro", make)
+# (... each base by the name its class stores, a str subclass's value; no metaclass code run, so a metaclass's
+# __name__, __hash__ or __eq__ can neither raise nor change the hierarchy while a __bases__ assignment is undone)
+class Text(str): pass
+class NA: pass
+class NB(NA): pass
+NA.__name__ = Text("Renamed")
+show("mro2", lambda: type("Bad", (NA, NB), {}))
+calls = []
+class Probe(type):
+    def __eq__(cls, o): calls.append("eq"); return cls is o
+    def __hash__(cls): calls.append("hash"); return 2**60 + len(cls.__qualname__)
+class PA(metaclass=Probe): pass
+class PBB(PA): pass
+show("mro2", lambda: type("Bad", (PA, PBB), {}))
+print("mro2", "eq" in calls)
+# (a method's locals, and so eval's and exec's, have __class__ when it reads the name or super: the class's cell, or a
+# variable a function between binds; an unset cell left out, as CPython's frame locals)
+class CC:
+    def unpacked(self):
+        k = __class__
+        return eval(*('__class__.__name__',))
+    def plain(self):
+        k = __class__
+        return eval('__class__.__name__'), sorted(locals()), sorted(vars()), dir()
+    def sup(self):
+        super()
+        exec('print("cc exec", __class__.__name__)')
+        return '__class__' in locals()
+    def nouse(self):
+        return '__class__' in locals()
+    def lam(self):
+        return (lambda: (__class__, sorted(locals())))()[1]
+    def order(self):
+        k = __class__
+        return list(locals())
+    def early():
+        if 0: __class__
+        return sorted(locals())
+    unset = early()
+def ccfree():
+    __class__ = 5
+    def g():
+        k = __class__
+        return eval('__class__'), locals()
+    return g()
+print("cc", CC().unpacked(), CC().plain(), CC().sup(), CC().nouse(), CC().lam(), CC().order(), CC.unset, ccfree())
+# (the free variables, __class__ among them, in CPython's co_freevars order, by name: what vars().popitem() returns)
+def ccorder(z, a, X, _b):
+    class C:
+        def method(self):
+            z; __class__; X; a; _b
+            return tuple(locals()), vars().popitem()[0]
+        def bindsuper(self):
+            super = 3
+            return sorted(locals())
+        def nested(self):
+            __class__
+            def g():
+                try: return eval('__class__')
+                except NameError as e: return 'NameError'
+            return g()
+    def g():
+        z; a; X; _b
+        return tuple(locals())
+    return C().method(), C().bindsuper(), C().nested(), g()
+print("cc2", ccorder(1, 2, 3, 4))
+# (by code points, as Python's str order: U+FA0E before U+10400, whose UTF-16 code units sort the other way)
+def ccuni(﨎, 𐐀, z):
+    def f():
+        𐐀; z; 﨎
+        return tuple(locals()), vars().popitem()[1], eval('vars().popitem()[1]')
+    return f()
+print("cc3", ccuni(1, 2, 3))
