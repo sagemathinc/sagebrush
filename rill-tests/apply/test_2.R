@@ -234,3 +234,5 @@ x <- !array(c(0, 2.5, NA), 3, list(c("a", "b", "c"))); x; dim(x); names(x); leng
 !array(0:1, 2, list(NULL)); !array(integer(), 0, list(character())); dim(!array(0:1, 2, list(NULL))); !array(c(0i, 1), 2, list(c("a", "b"))); !matrix(0:3, 2, dimnames = list(c("a", "b"), NULL))
 #-- not-of-a-numeric-array-times-two
 y <- !array(c(0L, 3L), 2, list(c("p", "q"))); y * 2
+#-- apply-of-two-margins-with-empty-results
+apply(matrix(1:4, 2), 1:2, function(v) v[v > 5]); apply(matrix(1:4, 2), 1:2, function(v) NULL)

@@ -521,6 +521,12 @@
    "status": 0,
    "stderr": "",
    "stdout": "p q \n2 0 \nattr(,\"names\")\n[1] \"p\" \"q\"\n"
+  },
+  {
+   "id": "apply-of-two-margins-with-empty-results",
+   "status": 0,
+   "stderr": "",
+   "stdout": "integer(0)\nNULL\n"
   }
  ],
  "file": "rill-tests/apply/test_2.R",
