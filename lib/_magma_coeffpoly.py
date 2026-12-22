@@ -148,21 +148,83 @@ def _root_coeffs(F, r0, div, zero):
     return r[::-1]
 
 
+def _root_newton(P, c, r0):
+    """_root_coeffs for F = c over a prime field, by products of the engine:
+    the reversed root is that of the reversed F as a power series, from
+    y -> y (3 - F y^2) / 2, which doubles the terms of F^(-1/2) known."""
+    m = (len(c) - 1) // 2
+    F = P(c[::-1])
+    y, half, n = P([1 / r0]), P([1 / P.base_ring()(2)]), 1
+    three = P([P.base_ring()(3)])
+    while n <= m:
+        n = min(2 * n, m + 1)
+        y = (y * (three - ((y * y).truncate(n) * F.truncate(n)).truncate(n))).truncate(n) * half
+    r = (y * F.truncate(m + 1)).truncate(m + 1)
+    if r * r != F:
+        return None
+    r = list(r._c)
+    return ([P.base_ring()(0)] * (m + 1 - len(r)) + r[::-1])
+
+
+# The most bits of the integer F(2^B) below (its root takes about 2 s).
+_ROOT_BITS = 1 << 25
+
+
+def _root_integers(F):
+    """_root_coeffs over the integers by one integer square root, F(2^B)'s.
+    With S the sum of F's absolute values and F = r^2, the squares of r's
+    coefficients add up to at most S (Parseval: |r|^2 = |F| on the unit
+    circle).  So they are the balanced digits of r(2^B), 2^B > 4 S; and
+    digits whose squares add up to at most S have a square with coefficients
+    of at most S (Cauchy-Schwarz), F itself when it agrees at 2^B."""
+    m = (len(F) - 1) // 2
+    S = sum(abs(a) for a in F)
+    w = (S.bit_length() + 2 + 3) // 4  # (hexadecimal digits of a slot)
+    if len(F) * 4 * w > _ROOT_BITS:
+        import _memguard
+        raise _memguard.memory_guard("The square root of a polynomial of degree %d" % (2 * m), len(F) * w // 2, _ROOT_BITS // 8,
+                                     "one polynomial", fixed=True)
+    half = 1 << (4 * w - 1)
+
+    def offset(n):
+        return int(("8" + "0" * (w - 1)) * n, 16)
+
+    N = int("".join("%0*x" % (w, a + half) for a in reversed(F)), 16) - offset(len(F))
+    if N < 0:
+        return None
+    R = _math.isqrt(N)
+    if R * R != N:
+        return None
+    h = "%x" % (R + offset(m + 1))
+    if len(h) > w * (m + 1):
+        return None
+    h = h.zfill(w * (m + 1))
+    r = [int(h[i:i + w], 16) - half for i in range(0, len(h), w)]
+    return r[::-1] if sum(a * a for a in r) <= S else None
+
+
 def square_root(f, where):
     """A square root of f, a polynomial over the integers, the rationals or
     a finite field or a rational function, in f's own ring, or None if it
     has none there.  Of the two, Magma 2.18-5's: over Z and Q its leading
     coefficient is positive, over a finite field it is Sqrt's of f's; of a
-    rational function over Z or Q the numerator's is negative."""
+    rational function over Z or Q the numerator's is negative, over GF(p) it
+    is the smaller of the two residues when the denominator is monic."""
     if isinstance(f, _MFunRatElt):
         n, d = f.v.numerator(), f.v.denominator()
         if not n:
             return f
         if isinstance(f.F._ground, _MFinField):
-            if square_root(_MFFPoly(_MFFPolyRing(f.F._ground), n * d), where) is None:
+            # (n and d have no common factor: a square exactly when both are, d monic)
+            R, c = _MFFPolyRing(f.F._ground), 1 / d.leading_coefficient()
+            r = square_root(_MFFPoly(R, R.P([a * c for a in n._c])), where)
+            s = None if r is None else square_root(_MFFPoly(R, R.P([a * c for a in d._c])), where)
+            if s is None:
                 return None
-            # (which of the two Magma takes here is not known)
-            raise MagmaError("the square root of a rational function over a finite field is not supported yet", "'%s'" % where)
+            # (of r and -r the one whose leading coefficient is the smaller residue, unlike a polynomial's root)
+            if 2 * int(r.p._c[-1]) > R.F.p:
+                r = _MFFPoly(R, -r.p)
+            return _MFunRatElt(f.F, f.F._frac(r.p)) / _MFunRatElt(f.F, f.F._frac(s.p))
         # (n/d = nd/d^2)
         r = square_root(n * d, where)
         if r is None:
@@ -178,6 +240,18 @@ def square_root(f, where):
     if v % 2 or len(c) % 2 == 0:
         return None
     c, low = c[v:], v // 2
+    if not (ff and f.R.F.p == 2):
+        # (a polynomial in x^k with a constant term: its roots are too, as power series)
+        k = _math.gcd(*(i for i, a in enumerate(c) if a))
+        if k > 1:
+            if (len(c) - 1) // k % 2:
+                return None
+            r = square_root(_MFFPoly(f.R, f.R.P(c[::k])) if ff else f._make(c[::k]), where)
+            if r is None:
+                return None
+            spread = [0] * (low + ((len(c) - 1) // 2 + 1))
+            spread[low::k] = (r.p if ff else r)._c
+            return _MFFPoly(f.R, f.R.P([f.R.F.K(a) for a in spread])) if ff else f._make(spread)
     if ff:
         K = f.R.F.K
         if f.R.F.p == 2:
@@ -185,8 +259,13 @@ def square_root(f, where):
             return None if any(c[1::2]) else _MFFPoly(f.R, f.R.P([K(0)] * low + [_ff_sqrt(a) if a else a for a in c[::2]]))
         if not c[-1].is_square():
             return None
-        r0 = _ff_sqrt(c[-1])
-        if f.R.F.n == 1:
+        r0, m = _ff_sqrt(c[-1]), len(c) // 2
+        engine = _m._ffp_engine(f.p, _m._sff._ENGINE_POLY_MUL_MAX, len(c))
+        if not engine:
+            _m._ffp_admit(m * m, f.R, "a square root", where)
+        if engine and m > 64:
+            r = _root_newton(f.R.P, list(c), r0)
+        elif f.R.F.n == 1:
             p = f.R.F.p
             inv = pow(2 * int(r0), -1, p)
             r = _root_coeffs([int(a) for a in c], int(r0), lambda a: a * inv % p, lambda a: a % p == 0)
@@ -213,7 +292,7 @@ def square_root(f, where):
         b, rem = divmod(a, 2 * r0)
         return None if rem else b
 
-    r = _root_coeffs(F, r0, div, lambda a: a == 0)
+    r = _root_integers(F) if len(F) > 128 else _root_coeffs(F, r0, div, lambda a: a == 0)
     if r is None:
         return None
     if f._ring._base is _sp.ZZ:

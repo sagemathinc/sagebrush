@@ -4691,8 +4691,9 @@ def _pow(a, b, pos=None, op="^"):
         if op == "^:=" and _zq_poly(a):
             if not IsUnit(a):
                 raise MagmaError("Argument 1 is not invertible", "'^:='", True, pos)
-            c = a._c[0]
-            return a._make([(_sa._q(_Fraction(1) / _Fraction(c)) if a._ring._base is _sp.QQ else c) ** -b])
+            if a._ring._base is _sp.QQ:
+                a = a._make([_sa._q(1 / _Fraction(a._c[0]))])
+            return _pow(a, -b, pos, op)  # (admitted as every positive power)
         if not _zq_poly(a) and a == 0:
             # (Magma 2.18-5's x ^:= -1 of a finite field's zero leaves 0, though its x^-1 is this error: no inverse exists)
             raise MagmaError("Illegal negative power of zero element", "'%s'" % op, True, pos)

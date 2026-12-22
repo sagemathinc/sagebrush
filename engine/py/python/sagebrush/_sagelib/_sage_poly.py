@@ -1635,6 +1635,12 @@ class Polynomial:
             ....:         return str(e).splitlines()[1].split(" needs")[0]
             sage: refused(lambda: (t + 1)^(2^40)), refused(lambda: (t + 1)^(2^14))  # sagebrush only
             ('A power of degree 1099511627776 of a polynomial', 'A power of degree 16384 of a polynomial')
+            sage: refused(lambda: (2^256*(t + 1))^400)  # a common factor counts too; sagebrush only
+            'A power of degree 400 of a polynomial'
+            sage: S.<s> = QQ[]; refused(lambda: ((s + 1)/2^256)^400)  # sagebrush only
+            'A power of degree 400 of a polynomial'
+            sage: A.<u> = Zmod(16)[]; refused(lambda: A([0]*350000 + [2])^3)  # sagebrush only
+            'A power of degree 1050000 of a polynomial'
             sage: (t^1000000).degree(), (-2*t^3)^5
             (1000000, -32*t^15)
 
@@ -2850,10 +2856,13 @@ def _admit_power(f, n):
     """Refuse f^n, for n > 1 and f of at least two terms, before its first
     product when the result cannot be one engine product: by its degree, or
     by a lower bound of its size, so that no power the engine can make is
-    refused.  With P the primitive part of f, the primitive part of f^n is
-    P^n (Gauss), and its largest coefficient is at least M^n / (n deg f + 1),
-    M the largest absolute value of P on the unit circle, itself at least
-    |P(1)|, |P(-1)| and the 2-norm of P's coefficients (Parseval)."""
+    refused.  With L the lcm of f's denominators and P = L f, the numerators
+    of f^n over the common denominator L^n are P^n's coefficients (Gauss: L
+    is prime to P's content), the largest at least M^n / (n deg f + 1), M
+    the largest absolute value of P on the unit circle, itself at least
+    |P(1)|, |P(-1)| and the 2-norm of P's coefficients (Parseval).  The
+    engine's slot for a coefficient also holds L^n and a numerator, which
+    the n-th power of f's content (its numerators' gcd) divides."""
     import math
     d = (len(f._c) - 1) * n
     what = "A power of degree %d of a polynomial" % d
@@ -2880,7 +2889,8 @@ def _admit_power(f, n):
         k = max(m.bit_length() - 53, 0)
         return k + math.log2(m >> k)
 
-    each = n * (lg(max(sum(a * a for a in v), value * value)) / 2 - s + lg(L) - lg(content) - 1e-9) - math.log2(d + 1)
+    each = n * (lg(max(sum(a * a for a in v), value * value)) / 2 - s + lg(L) - 1e-9) - math.log2(d + 1)
+    each = max(each, n * (lg(L) + lg(content) - 1e-9))
     if each > 0 and (d + 1) * each > _ENGINE_PRODUCT_BITS:
         import _memguard
         raise _memguard.memory_guard(what, int((d + 1) * each) // 8, _ENGINE_PRODUCT_BITS // 8, "one polynomial", fixed=True)
