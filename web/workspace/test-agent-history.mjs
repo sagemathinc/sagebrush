@@ -907,9 +907,9 @@ try {
   check(claimed, "one autosave id admits exactly one patch across independent writers");
   // The durable queue must work without cooperation from the originating
   // page. Keep its history import paused, or close that browser tab outright.
-  for (const kind of ["raw", "headless", "freshAgent", "closed"]) {
+  for (const kind of ["raw", "headless", "freshAgent", "closed", "plainWrite"]) {
     let origin = A, target;
-    if (kind === "closed") {
+    if (kind === "closed" || kind === "plainWrite") {
       target = await A.send("Target.createTarget", { url: "about:blank" });
       const tabs = await (await fetch(`http://127.0.0.1:${port}/json`)).json();
       origin = await tab(tabs.find(t => t.id === target.targetId).webSocketDebuggerUrl);
@@ -950,10 +950,22 @@ try {
         await w.asAgent(author).write("${path}", { cells: [{ id: "c", code: "print(4)" }] },
           { base: (await w.read("${path}")).rev });
       } else {
+        if (${kind === "plainWrite"}) {
+          const rd = await w.read("${path}");
+          await w.write("${path}", { ...rd.content, cells: [{ ...rd.content.cells[0], code: "print(4)" }] }, { base: rd.rev });
+        }
         const replay = await (${editor})();
         await replay.show(ref);
         const h = replay.page.nbHistory;
         await h.store.appending;
+        if (${kind === "plainWrite"}) {
+          const v = h.versions().at(-1);
+          const ok = replay.page.nb.cells()[0].ta.value === "print(4)" &&
+            h.docAt(v.time).cells[0].code === "print(4)" && !h.metaOf(v.time)?.autosaveId && !h.metaOf(v.time)?.author;
+          await replay.type("print(5)");
+          replay.close();
+          return { ok };
+        }
         if (${kind === "raw"}) {
           const old = h.docAt(h.versions()[1].time);
           replay.page.nb.replace(old);
@@ -977,10 +989,46 @@ try {
     const text = (await B.ev(`versionsOf(${JSON.stringify(info.ref)})`)).map(v => v.cells[0]);
     const expected = ["print()", "print(2)", "print(3)"];
     if (kind !== "closed") expected.push(kind === "raw" ? "print(2)" : "print(4)");
+    if (kind === "plainWrite") expected.push("print(5)");
     check(result.ok && JSON.stringify(text) === JSON.stringify(expected) &&
       (!result.text || JSON.stringify(result.text) === JSON.stringify(expected)) &&
-      (kind === "closed" || kind === "raw" || result.step === "after"),
+      (kind === "closed" || kind === "raw" || kind === "plainWrite" || result.step === "after"),
       "durable replay " + kind + " " + JSON.stringify({ result, text }));
+  }
+  // An upgrade can leave a stamped record with no queue. An untracked
+  // record put can also follow a queued revision. Reconcile both exactly once.
+  for (const stamped of [true, false]) {
+    const result = await A.ev(`(async () => {
+      const { ref } = await w.create("/ahead-${stamped}.ipynb", { content: { mode: "python",
+        cells: [{ id: "c", code: "print()" }, { id: "r", type: "raw", code: "image",
+          attachments: { "a.png": { "image/png": "YWJj" } } }] } });
+      const seed = await (${editor})();
+      await seed.show(ref);
+      seed.close();
+      const store = new T.IdbStore(w.main, ref);
+      const base = await store.loadRecord();
+      if (!${stamped}) await store.save({ ...base, baseRev: base.rev,
+        cells: [{ ...base.cells[0], code: "print(2)" }, base.cells[1]] }, { base, autosaveId: "queued" });
+      const current = await store.loadRecord();
+      const record = { ...current, rev: current.rev + 1, cells: [{ ...current.cells[0], code: "print(3)" }, current.cells[1]] };
+      if (${stamped}) record.historyAutosaveId = "old-page:3";
+      else delete record.historyAutosaveId;
+      await w.mainTx("notebooks", "readwrite", st => st.put(record));
+      for (let i = 0; i < 2; i++) {
+        const e = await (${editor})();
+        await e.show(ref);
+        const h = e.page.nbHistory;
+        const last = h.versions().at(-1).time;
+        const doc = h.docAt(last);
+        const ok = doc.cells[0].code === "print(3)" && doc.cells[1]?.attachments?.["a.png"]?.["image/png"] === "YWJj" &&
+          h.metaOf(last)?.autosaveId === record.historyAutosaveId && !h.metaOf(last)?.author;
+        e.close();
+        if (!ok) return { failedOpen: i, text: doc.cells[0].code };
+      }
+      return (await versionsOf(ref)).map(v => v.cells[0]);
+    })()`);
+    check(JSON.stringify(result) === JSON.stringify(stamped ? ["print()", "print(3)"] : ["print()", "print(2)", "print(3)"]),
+      "reconcile stored record once, stamped=" + stamped + " " + JSON.stringify(result));
   }
   for (const fault of ["history", "ack"]) {
     const result = await A.ev(`(async () => {

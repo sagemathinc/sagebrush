@@ -73,7 +73,6 @@ export function pageSession(p: PageContext) {
       return;
     }
     const store = new p.IdbPatchStore(hdb, id);
-    const before = await store.latestVersionTime();
     let NotebookHistory: any;
     try { ({ NotebookHistory, textHash: p.textHashFn } = await p.loadHistory()); } catch (e) { return console.warn("history:", e); }
     if (!shown() && !dirty && !queue.length) return;
@@ -83,18 +82,21 @@ export function pageSession(p: PageContext) {
     const missed = (doc: any) => p.agentMissed?.(id, h.missedKey?.(doc)) ?? undefined;
     if (durable) {
       try {
-        dirty = false;
-        await h.drain(source.db, Infinity, async (count: number) => {
-          if (count || !shown() || (h.head() && h.head() !== before)) return;
-          const record = await source.loadRecord();
-          if (!record || (h.head() && record.historyAutosaveId)) return;
-          const doc = { ...record, cells: withCellIds(id, record.cells ?? []) };
-          await h.keepVersion(doc, missed(doc));
-        });
-        while (dirty) {
+        do {
           dirty = false;
-          await h.drain(source.db);
-        }
+          await h.drain(source.db, Infinity, async () => {
+            if (!shown()) return;
+            // A file write or an older editor can advance the record without
+            // adding a queue entry. Reconcile under the same replay lock.
+            // keepVersion compares the versioned content and claims the ID
+            // atomically on append, even for a record from before the queue.
+            const record = await source.loadRecord();
+            if (!record) return;
+            const doc = { ...record, cells: withCellIds(id, record.cells ?? []) };
+            const autosaveId = record.historyAutosaveId;
+            await h.keepVersion(doc, autosaveId ? { autosaveId } : missed(doc));
+          });
+        } while (dirty);
       } catch (e) { console.warn("history: queued for retry", e); }
     } else {
       h.record(opening, h.docOfHead(), missed(opening));
