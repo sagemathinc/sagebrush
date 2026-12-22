@@ -32,10 +32,10 @@ export function toIpynb(doc) {
  * splits lazily, as it writes, so that a large output never splits in one piece of work. */
 export function ipynbObject(doc, toLines = (t) => lines(joinText(t))) {
   const md = doc.metadata ?? {};
-  const same = md.kernelspec && modeOf(md) === doc.mode;
-  // (a notebook that names its language and no kernel, its language not changed here: left as it was, as Jupyter does;
-  // a kernelspec of Sagebrush's could name another language than it does)
-  const named = !md.kernelspec && typeof md.language_info?.name === "string" && modeOf(md) === doc.mode;
+  // (a notebook that names its kernel or its language, not changed here: left as it was. One that names no kernel gets
+  // none, as in Jupyter: a kernelspec of Sagebrush's could name another language than it does)
+  const same = (md.kernelspec || typeof md.language_info?.name === "string") && modeOf(md) === doc.mode;
+  const spec = KERNELSPEC[doc.mode] ?? KERNELSPEC.python;
   // (a fallback runtime's notebook: the standard kernelspec, which Jupyter opens, and Sagebrush's own note of the
   //  runtime chosen, which Sagebrush reopens it in: nbformat.js modeOf)
   const { mode: _was, ...sbRest } = md.sagebrush ?? {};
@@ -45,8 +45,8 @@ export function ipynbObject(doc, toLines = (t) => lines(joinText(t))) {
     ...rest,
     // (nothing of Sagebrush's left: no note at all, never the old one)
     ...(Object.keys(sb).length ? { sagebrush: sb } : {}),
-    ...(named ? {} : { kernelspec: same ? md.kernelspec : KERNELSPEC[doc.mode] ?? KERNELSPEC.python }),
-    language_info: (same || named) && md.language_info ? md.language_info : { name: (KERNELSPEC[doc.mode] ?? KERNELSPEC.python).language },
+    ...(same && !md.kernelspec ? {} : { kernelspec: same ? md.kernelspec : spec }),
+    language_info: same && md.language_info ? md.language_info : { name: spec.language },
   };
   const cell = (c) => {
     const base = { id: c.id, metadata: c.metadata ?? {}, source: toLines(c.code) };
