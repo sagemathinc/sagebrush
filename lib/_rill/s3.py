@@ -3,8 +3,8 @@ dispatches them (rill-tests/s3/).
 
 What R does, observed with the corpus oracle as a black box:
 
-- UseMethod(generic) looks at the object the generic was called with (its first argument as given, a default when it
-  wasn't; not a value the generic has since assigned to that name) and calls the first function named generic.class
+- UseMethod(generic) looks at the object the generic was called with (its first formal's argument, else the
+  first one given, else NULL; never a default, nor a value the generic has since assigned to that name) and calls the first function named generic.class
   along its class, then generic.default, in the generic's place: nothing after UseMethod() runs, the generic's
   on.exit expressions run once the method is done, and the method's value and visibility are the generic's.
 - the method gets the generic's arguments as they were written, promises already forced keeping their values; the
@@ -37,7 +37,7 @@ from .args import Closure, match
 from .eval import (EMPTY_DOT, Callback, NotSupported, RError, _alias_frames, _as_method, _DefaultCall, _Frame, _Literal,
                    _Promise)
 from .methcall import _Method, _Unmatched, call_args, values_call
-from .values import (MISSING, Lang, RBuiltin, RClosure, RVector, Sym, chr_, int_, lgl, sym, user_marked,
+from .values import (MISSING, NULL, Lang, RBuiltin, RClosure, RVector, Sym, chr_, int_, lgl, sym, user_marked,
                      written_args)
 
 
@@ -83,21 +83,16 @@ def find_method(sess, name, frame):
         frame = owner.parent
 
 
-def _given(frame, formal):
-    """The argument frame's function was called with for formal: a promise, a value, or MISSING."""
-    if formal == "...":
-        return frame.dots[0][1] if frame.dots else MISSING
-    for (_, arg), name in zip(frame.actuals, frame.plan):
-        if name == formal:
-            return arg
-    # (not given: its default, which the frame still holds unless the function has assigned it)
-    default = dict(frame.closure.definition.args[0][1].items).get(formal, MISSING)
-    if default is MISSING:
-        return MISSING
-    now = frame.bindings.get(formal)
-    if isinstance(now, _Promise) and now.expr is default:
-        return now
-    raise NotSupported("UseMethod() on an argument's default that the generic has reassigned")
+def _given(frame):
+    """The argument UseMethod(generic) dispatches on: the generic's first formal's where the call gives one, else the
+    first the call gives, in its order; NULL for a call without arguments.  A default is never looked at (R 4.5.3:
+    f <- function(x = 1, y = 2) UseMethod("f"); f() is f.NULL's or f.default's and f(y = "a") is f.character's)."""
+    formals = frame.closure.definition.args[0][1].items
+    if formals:
+        for (_, arg), name in zip(frame.actuals, frame.plan):
+            if name == formals[0][0]:
+                return arg
+    return frame.actuals[0][1] if frame.actuals else NULL
 
 
 # the functions of R's that call a user's method for a class of the user's, as R 4.5.3 was seen to do: a method for a
@@ -177,9 +172,9 @@ def unmatched_at(name, e, err):
     return at
 
 
-def _of_class(sess, generic, c, frame):
-    """The user's method of generic for class c, or its group's: (function, name), or None."""
-    for g in (generic, GROUP.get(generic)):
+def _of_class(sess, generic, c, frame, grouped=True):
+    """The user's method of generic for class c, or its group's (unless grouped is False): (function, name), or None."""
+    for g in (generic, GROUP.get(generic) if grouped else None):
         f = None if g is None else find_method(sess, g + "." + c, frame)
         if f is not None:
             return f, g + "." + c
@@ -373,14 +368,14 @@ def once(method):
     return (yield method)
 
 
-def _target(sess, generic, classes, frame):
+def _target(sess, generic, classes, frame, grouped=True):
     """(function, its name, the classes from it on) for the first method of generic along classes, then its default;
     None when there is none.  Rill's own method for a class of R's is reached only by a builtin of the generic's
     name, so a class of R's before any method of the user's is refused rather than passed over."""
     from .attrs import _rs_class
     base = generic in sess.builtins
     for i, c in enumerate(classes):
-        found = _of_class(sess, generic, c, frame)
+        found = _of_class(sess, generic, c, frame, grouped)
         if found is not None:
             return found + (classes[i:],)
         if base and c not in IMPLICIT and _rs_class(c):
@@ -420,16 +415,13 @@ def use_method(sess, call):
     if "object" in args:
         obj = yield args["object"]
     else:
-        formals = frame.closure.definition.args[0][1].items
-        arg = _given(frame, formals[0][0]) if formals else MISSING
+        arg = _given(frame)
         obj = MISSING if arg is MISSING else (yield arg)
-    # (nothing to look at goes straight to the default, R 4.5.3)
-    classes = [] if obj is MISSING else dispatch_class(obj)
+    # (an argument given as nothing, f(, 2), is R's empty symbol: f.name's or f.default's, R 4.5.3)
+    classes = ["name"] if obj is MISSING else dispatch_class(obj)
     where = caller_of(sess, frame)
     found = _target(sess, generic, classes, where)
     if found is None:
-        if obj is MISSING:
-            raise NotSupported("UseMethod() of a missing argument with no default method")
         shown = "c('%s')" % "', '".join(classes) if len(classes) > 1 else classes[0]
         raise RError("no applicable method for '%s' applied to an object of class \"%s\"" % (generic, shown), call)
     f, name, rest = found
@@ -463,7 +455,10 @@ def next_method(sess, call):
             # has 4 in q.default's `...`, R 4.5.3)
             actuals.append((tag, arg))
         added.append((tag, arg.expr if isinstance(arg, _Promise) else arg))
-    found = _target(sess, m.generic, m.classes[1:], m.frame)
+    # (from a method of the function's own R 4.5.3 looks for no group's: sum.foo's NextMethod() passes Summary.bar over,
+    # as Summary.foo's doesn't)
+    grouped = m.classes and getattr(m.call.fn, "name", "").startswith(GROUP.get(m.generic, m.generic) + ".")
+    found = _target(sess, m.generic, m.classes[1:], m.frame, grouped)
     if found is None:
         err = RError("no method to invoke", call)
         err.frames = ["NextMethod"]

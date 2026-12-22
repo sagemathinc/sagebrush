@@ -479,6 +479,10 @@ class Session:
             v = method_variable(self.frame, name)
             if v is not None:
                 return v
+        if name in (".Group", ".Method"):
+            from .s3 import method_variable
+            if method_variable(self.frame, ".Generic") is not None:
+                raise NotSupported("%s in a method" % name)
         raise RError("object '%s' not found" % name + _later(name))
 
     def lookup(self, name):

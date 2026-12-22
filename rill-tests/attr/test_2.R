@@ -49,3 +49,11 @@ structure(list(socket = 1L, port = 123L), class = "socket")
 with(list(length.foo = sum), length(structure(1:3, class = "foo")))
 #-- method-is-a-builtin
 length.foo <- sum; length(structure(1:3, class = "foo"))
+#-- structure-dimnames-before-dim
+x <- matrix(1:2, 1); is.null(dimnames(structure(x, dimnames = list("r", NULL), dim = c(1, 2)))); structure(1:4, dimnames = list(c("a", "b"), NULL), dim = c(2, 2)); x <- matrix(1:4, 2, dimnames = list(c("a", "b"), NULL)); structure(x, dimnames = list(NULL, c("u", "v")), dim = c(2, 2)); structure(x, dim = c(1, 4), dimnames = list("r", NULL)); structure(x, names = letters[1:4], dim = c(2, 2))
+#-- structure-own-dimnames-dropped
+m <- matrix(1:4, 2, dimnames = list(c("x", "y"), NULL)); rownames(structure(m, dim = c(2, 2))); dim(structure(m, dim = c(1, 4))); m <- matrix(numeric(), 0, 2); attr(m, "dimnames") <- list(character(), NULL); is.null(rownames(m))
+#-- attr-assign-partial-names
+x <- 1; attr(x, wh = "tag") <- 2; attr(x, "tag"); `attr<-`(1, "tag", val = 3); `attr<-`(1, val = "a", w = "b"); `attr<-`(1, v = 3, "tag")
+#-- attr-assign-later-x
+y <- `attr<-`(1, which = "tag", x = 42); y

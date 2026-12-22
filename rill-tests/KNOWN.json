@@ -929,6 +929,26 @@
    "class": "not-implemented",
    "reason": "a method that is a builtin given a value with a class of the user's own: refused until sum() takes one (A1.1's evaluator)",
    "sha256": "d5fac5473554a32ab518f0c8b6c85874fe87f3f53be66de527d21f9236fabbcd"
+  },
+  "rill-tests/s3/test_1.R#nextmethod-from-own-method-skips-groups": {
+   "class": "not-implemented",
+   "reason": "sum.foo's NextMethod() passes Summary.bar over as R does, then sum() of a value with a class of its own is refused (A1.1's evaluator)",
+   "sha256": "d5fac5473554a32ab518f0c8b6c85874fe87f3f53be66de527d21f9236fabbcd"
+  },
+  "rill-tests/s3/test_1.R#group-variable": {
+   "class": "not-implemented",
+   "reason": ".Group in a group's method is refused (A1.1's evaluator)",
+   "sha256": "58f18d5cc3974aabe68e8941b2ac4f330552b32866d8f58b91cc4e32f2d2f55d"
+  },
+  "rill-tests/s3/test_1.R#method-variable": {
+   "class": "not-implemented",
+   "reason": ".Method in a method is refused (A1.1's evaluator)",
+   "sha256": "5bb8c1adaede0f81cbc066389e403c09513fb7b75687ccf5f4c9195671bbee2f"
+  },
+  "rill-tests/attr/test_2.R#attr-assign-later-x": {
+   "class": "not-implemented",
+   "reason": "attr<- called with a later argument named x: R takes the first one as x and this one's value; refused (A1.1's evaluator)",
+   "sha256": "97c2448023360570b8375707b660372715ee9ca2e7b13cc4be03fa071a9151f4"
   }
  },
  "format": 1

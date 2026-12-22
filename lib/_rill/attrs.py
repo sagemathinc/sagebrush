@@ -182,6 +182,15 @@ def _set_all(sess, call, x, items):
     if any(_rs_class(c) for c in _classes(x)):
         raise NotSupported("replacing the attributes of a %s" % _classes(x)[0])
     x = _rebuild(x, None)
+    dims = [i for i, (name, _) in enumerate(items) if name == "dim"]
+    if len(dims) > 1:
+        if any(n == "names" for n, _ in items) and any(len(v.data) == 1 for v in
+                                                       (items[i][1] for i in dims) if isinstance(v, RVector)):
+            # (the names are a one-way array's dimnames for a while, and go with them)
+            raise NotSupported("replacing the dim of a named array of one dimension")
+        # (setting the dim again drops the dimnames set before it, structure(m, dimnames = d, dim = c(1, 2)) for a
+        # matrix m as structure(m, dim = c(1, 2)), but keeps the names: R 4.5.3)
+        items = [(n, v) for i, (n, v) in enumerate(items) if n != "dimnames" or i > dims[-1]]
     for name, v in items:
         if name == "dim":
             # (each one given is checked: list(dim = 3, dim = c(2, 1)) is 3's error for two values)
@@ -211,10 +220,6 @@ def structure(sess, call, args):
         if name is None or name == "":
             raise NotSupported("structure() with an unnamed attribute")
         items.append((STRUCTURE_ALIASES.get(name, name), v))
-    if any(n == "dim" for n, _ in items[len(x.attrs or ()):]):
-        # (a dim given drops .Data's own dimnames, whatever the dim, R 4.5.3)
-        own = len(x.attrs or ())
-        items = [(n, v) for i, (n, v) in enumerate(items) if i >= own or n != "dimnames"]
     try:
         return _set_all(sess, call, x, items)
     except RError as e:
@@ -236,6 +241,11 @@ def attr_assign(sess, call, args):
     if args[0][0] not in (None, "x"):
         # (R takes the first argument as x whatever its name, which and value by their names)
         raise NotSupported("attr<- with another argument before x")
+    if any(n == "x" for n, _ in args[1:]):
+        # (R takes the first argument as x here too: `attr<-`(1, which = "tag", x = 42) is 1 with tag 42)
+        raise NotSupported("attr<- with a later argument named x")
+    # (a unique partial name is its formal's, attr(x, wh = "tag") <- 2, R 4.5.3)
+    args = [(next((f for f in ATTR_ASSIGN_FORMALS[1:] if n and f.startswith(n)), n), v) for n, v in args]
     got = {n: v for n, v in args if n in ATTR_ASSIGN_FORMALS}
     if len(got) != len([n for n, _ in args if n is not None]):
         raise NotSupported("attr<- with these argument names")

@@ -24,7 +24,7 @@ elements shared with x, is reserved before it is built.
 """
 
 from . import mem
-from .eval import LazyArg, NotSupported, RError, _LoopJump, _Promise
+from .eval import NESTED_TOO_DEEPLY, LazyArg, NotSupported, RError, _LoopJump, _Promise
 from .values import MISSING, Lang, RVector, sym
 
 _DF_FORMALS = ("subset", "select", "drop")
@@ -110,7 +110,9 @@ def _evaluate(sess, expr, scope):
         sess.scopes.append((scope, len(sess.stacks)))
     try:
         return sess.evaluate(expr)
-    except (RError, _LoopJump):
+    except (RError, _LoopJump) as err:
+        if isinstance(err, RError) and err.args[0] == NESTED_TOO_DEEPLY:
+            raise NotSupported("subset() nested this deeply")
         raise NotSupported("an error inside subset()'s arguments")
     except RecursionError:
         # (each subset() evaluates its condition by a nested evaluation: hundreds of subset() calls nested in

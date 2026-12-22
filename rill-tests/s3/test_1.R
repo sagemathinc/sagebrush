@@ -59,3 +59,22 @@ f <- structure(1:2, class = "foo"); summary.foo <- function(object, ...) structu
 f <- function(...) nargs(); g <- function(...) f(...); g(); g(1, 2); g(1, x = 3); h <- function(x, i, j) nargs(); h(1, ); h(1, , 2); r <- function(n, a) { if (n == 0) nargs() else Recall(n - 1) }; r(1, 2)
 #-- user-default-methods
 f <- structure(1:3, class = "foo"); c.default <- function(...) "D"; c(f); length.default <- function(x) 99L; length(f); "[.default" <- function(x, i) "sub"; f[2]; print.default <- function(x, ...) cat("DEF\n"); print(f); f; c(1, 2)
+#-- usemethod-omitted-first-argument
+f <- function(x = 1) UseMethod("f"); f.numeric <- function(x = 1) "numeric"; f.default <- function(x = 1) "default"; f(); f(2); f("a"); f.NULL <- function(x = 1) "NULL"; f(); f(x = 3)
+f <- function(x = 1, y = 2) UseMethod("f"); f.numeric <- function(...) "numeric"; f.character <- function(...) "character"; f.default <- function(...) "default"; f(y = "a"); f(); f(, "a"); f(y = "a", x = 3); f("a", 3); f(y = 3, "a")
+f <- function(x = 1, y = 2, z = 3) UseMethod("f"); f(z = "a"); f(z = "a", y = 1); f(y = 1, z = "a"); f <- function(..., x = 1) UseMethod("f"); f(); f(x = "a", 1); f(1, x = "a"); f <- function(x = 1, ...) UseMethod("f"); f(z = "a"); f(z = "a", 2)
+f <- function(x = {cat("X\n"); 1}, y = 2) UseMethod("f"); f(); f(y = {cat("Y\n"); "a"}); f <- function(x = 1, y = 2) { x <- "a"; y <- "b"; UseMethod("f") }; f(y = 3); f(); f <- function(x = 1) UseMethod("f", x); f()
+f.name <- function(...) "name"; f <- function(x = 1, y = 2) UseMethod("f"); f(, 2); f(y = ); g <- function(...) f(...); g(); g(y = "a"); lapply(list("a"), f, x = 1); lapply(list("a"), f, y = 1)
+#-- usemethod-omitted-no-method
+h <- function(x = 1, y) UseMethod("h"); tryCatch(h(), error = function(e) conditionMessage(e)); tryCatch(h(, 1), error = function(e) conditionMessage(e)); h()
+#-- nextmethod-from-group-method
+x <- structure(1:3, class = c("foo", "bar")); Summary.bar <- function(..., na.rm = FALSE) 99; Summary.foo <- function(..., na.rm = FALSE) NextMethod(); sum(x); max.bar <- function(..., na.rm = FALSE) 98; max.foo <- function(..., na.rm = FALSE) NextMethod(); max(x)
+x <- structure(1:3, class = c("foo", "bar")); Ops.bar <- function(e1, e2) 99; Ops.foo <- function(e1, e2) NextMethod(); x + 1
+#-- nextmethod-from-own-method-skips-groups
+x <- structure(1:3, class = c("foo", "bar")); Summary.bar <- function(..., na.rm = FALSE) 99; sum.foo <- function(..., na.rm = FALSE) NextMethod(); sum(x)
+#-- recall-nargs
+f <- function(n, ...) if (n == 0) nargs() else Recall(n - 1, "foo", "bar"); f(1)
+#-- group-variable
+Ops.foo <- function(e1, e2) .Group; 1 + structure(2, class = "foo")
+#-- method-variable
+Ops.foo <- function(e1, e2) .Method; 1 + structure(2, class = "foo")

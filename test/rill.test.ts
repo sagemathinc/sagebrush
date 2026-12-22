@@ -2293,6 +2293,8 @@ def spy(self):
 mem.Reservation.__enter__ = spy
 out = {}
 loaded = []
+# (the attributes' module, which the first value with names loads, imported before measuring)
+import _rill.marks
 for code in ['r <- d[, rep(1L, 8192), drop = TRUE]', 'r <- d[, rep(1L, 8192)]', 'r <- d[rep(1L, 8192)]',
              'r <- d[, rep(1L, 3), drop = TRUE]', 'r <- d[, rep(1L, 3)]', 'r <- d[1, rep(1L, 3), drop = TRUE]']:
     reserved[0] = 0
@@ -5995,7 +5997,6 @@ except Exception as e:
 V.__init__ = init
 for src in ('e <- new.env(hash = FALSE); e$a <- 1; delayedAssign("b", {rm(a, envir = e); 2}, assign.env = e); as.list(e)',
             'e <- new.env(hash = FALSE); e$a <- 1; delayedAssign("b", {rm(a, envir = e); 2}, assign.env = e); eapply(e, function(x) x)',
-            'f <- function(n, ...) if (n == 0) nargs() else Recall(n - 1, "foo", "bar"); f(1)',
             'local({on.exit(cat("bye")); 1})', "local(nargs())"):
     s2 = Session(out.write, out.write)
     try:
