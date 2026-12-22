@@ -239,6 +239,10 @@ try {
   const width = await ev("innerWidth");
   await send("Emulation.setDeviceMetricsOverride", { width: 390, height: 800, deviceScaleFactor: 1, mobile: true });
   ok(await until("innerWidth === 390"), "A1: the phone viewport takes effect", await ev("innerWidth"));
+  // (at this width the side list is a drawer, slid off to the left by a .15 s transform transition: measured before the
+  //  slide ends, its Files foot (Trash) still sits where it was, over the composer's row, which no one sees once the
+  //  transition has run; so wait for the drawer to be off screen, as a person sees it)
+  ok(await until("document.querySelector('nav.side').getBoundingClientRect().right <= 0", 3000), "A1: at a phone's width the closed side list has slid off screen", await ev("(() => { const r = document.querySelector('nav.side').getBoundingClientRect(); return [r.left, r.right]; })()"));
   const phone = await ev(`(() => { const c = document.querySelector('.composer').getBoundingClientRect(), i = document.querySelector('.sbag-bar button.chip').getBoundingClientRect(), s = document.querySelector('#send').getBoundingClientRect();
     return { icon: i.width > 0 && i.left >= c.left && i.right <= c.right, send: s.width > 0 && s.right <= innerWidth && s.left >= 0 }; })()`);
   const clear = await ev(BAR_CLEAR);
