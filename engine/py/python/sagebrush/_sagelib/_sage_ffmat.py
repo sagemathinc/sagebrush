@@ -1850,7 +1850,7 @@ class FFMatrix:
         TypeError: unsupported operand type(s) for *: 'complex' and 'FFMatrix'
     """
 
-    __slots__ = ("_base", "_rows_", "_ncols", "_subdiv", "_immutable", "_w", "_nr")
+    __slots__ = ("_base", "_rows_", "_ncols", "_subdiv", "_immutable", "_w", "_nr", "_bits")
 
     # (the entries: rows of elements in _rows_, or, for a matrix over a
     # prime field the engine takes built from plain ints or returned by the
@@ -1858,9 +1858,13 @@ class FFMatrix:
     # None until the rows are first read; then the rows are made once and
     # _w is dropped, so the two forms never coexist. The words are never
     # written after the matrix is made: setting an entry reads the rows
-    # first, as before)
+    # first, as before). A GF(2) product can instead hold immutable bit
+    # rows in _w. A multiplication caches those rows on its factors in
+    # _bits. Discard this derived cache whenever mutable rows escape,
+    # including through assignment, row and column operations and pickle.
     @property
     def _rows(self):
+        self._bits = None
         r = self._rows_
         if r is None:
             r = _materialize(self)
@@ -1868,6 +1872,7 @@ class FFMatrix:
 
     @_rows.setter
     def _rows(self, v):
+        self._bits = None
         self._rows_ = v
         self._w = None
 
@@ -1915,7 +1920,7 @@ class FFMatrix:
         # holds the words)
         if self._rows_ is None:
             self._rows
-        return None, {k: getattr(self, k) for k in FFMatrix.__slots__ if k != "_nr" and hasattr(self, k)}
+        return None, {k: getattr(self, k) for k in FFMatrix.__slots__ if k not in ("_nr", "_bits") and hasattr(self, k)}
 
     def nrows(self):
         """The number of rows.
@@ -1992,11 +1997,23 @@ class FFMatrix:
         # (one entry of a packed matrix, by a pair of plain ints in range:
         # read from the words, which are never written)
         w = self._w
-        if w is not None and type(ij) is tuple and len(ij) == 2 and type(ij[0]) is int and type(ij[1]) is int:
-            r, c = self._nr, self._ncols
+        if type(ij) is tuple and len(ij) == 2 and type(ij[0]) is int and type(ij[1]) is int:
+            r, c = (self._nr if w is not None else len(self._rows_)), self._ncols
             i, j = ij
             if -r <= i < r and -c <= j < c:
-                return _ff._elt(self._base, w[(i % r) * c + j % c])
+                if w is None:
+                    return self._rows_[i][j]
+                if i < 0:
+                    i += r
+                if j < 0:
+                    j += c
+                if type(w) is _BitRows:
+                    at = i * w.stride + (j >> 3)
+                    byte = w.pieces[0][at] if at < w.size else w.pieces[at // w.size][at % w.size]
+                    return w.values[(byte >> (j & 7)) & 1]
+                v = w[i * c + j]
+                bits = self._bits
+                return bits.values[v] if bits else _ff._elt(self._base, v)
         from _sage_matrix import _read_key
         if isinstance(ij, tuple):
             # (a pair, then the row read, its type and its range checked, before the column, as Sage: B[3, h] is
@@ -2109,6 +2126,10 @@ class FFMatrix:
         # (_coerced_eq: c times the identity for a scalar c and a square
         # matrix); it was NotImplemented for a scalar, so A * A.inverse()
         # == 1 was False
+        if isinstance(o, FFMatrix) and self._base is o._base:
+            a, b = self._bits, o._bits
+            if a and b:
+                return self.dimensions() == o.dimensions() and a.pieces == b.pieces
         return _coerced_eq(self, o)
 
     def __ne__(self, o):
@@ -2144,7 +2165,7 @@ class FFMatrix:
         # (the subdivisions kept or not as by Sage's matrix class for the
         # base: dropped over Z/n, n != 2 (GF(p), p odd, among them) and over
         # GF(2^k), 1 < k <= 16; kept over GF(2) and the other fields)
-        m = FFMatrix(self._base, self._rows, self._ncols)
+        m = self.__deepcopy__({})
         sd = getattr(self, "_subdiv", None)
         B = self._base
         drop = (isinstance(B, _ff.IntegerModRing_) and B._n != 2) or (
@@ -2155,6 +2176,11 @@ class FFMatrix:
 
     def __deepcopy__(self, memo):
         # (never the subdivisions, as Sage's deepcopy over every field)
+        w = self._w
+        if type(w) is _BitRows:
+            # Both copies materialize their own rows before a write.
+            _admit_size(self._base, self._nr, self._ncols)
+            return _packed(self._base, self._nr, self._ncols, w)
         return FFMatrix(self._base, self._rows, self._ncols)
 
     def copy(self):
@@ -2373,11 +2399,8 @@ class FFMatrix:
             B = _mul_bin(A._base, r, k, c)
             p = B._mul_bin_route(A._base, r, k, c) if B else None
             if p:
-                # GF(2) uses the same word frame. Keep packed operands
-                # and the reply in that form until an element is needed.
-                aw = _packed_words(A) if p == 2 else None
-                bw = _packed_words(o) if p == 2 else None
-                rows = B._mul_bin_call(A._rows if aw is None else aw, o._rows if bw is None else bw, A._base, r, k, c, p)
+                a, b = (A, o) if p == 2 else (A._rows, o._rows)
+                rows = B._mul_bin_call(a, b, A._base, r, k, c, p)
                 if rows is not None:
                     if p == 2:
                         return _packed(A._base, r, c, rows)
@@ -2587,6 +2610,8 @@ class FFMatrix:
 
 
     def __getattr__(self, name):
+        if name == "_bits":  # pickles hold only the rows
+            return None
         # numerical matrices (RDF, CDF, RR, CC): eigenvalues, SVD, ... by numpy
         base = object.__getattribute__(self, "_base")
         if getattr(base, "_numeric", False):
@@ -3540,9 +3565,37 @@ else:
     _MATERIALIZE_LOCK = _thread.allocate_lock()
 
 
+class _BitRows:
+    """Immutable GF(2) rows in SBW1 pieces, low bit first, padded to u64."""
+    __slots__ = ("pieces", "head", "stride", "values", "size")
+
+    def __init__(self, base, pieces, head, stride, size):
+        self.pieces = pieces
+        self.head = head
+        self.stride = stride
+        self.size = size
+        self.values = (_ff._elt(base, 0), _ff._elt(base, 1))
+
+    def rows(self, c):
+        # A small lookup table avoids constructing a field element per bit.
+        values = self.values
+        table = [tuple(values[(x >> j) & 1] for j in range(4)) for x in range(16)]
+        out = []
+        row = []
+        for piece in self.pieces:
+            for b in piece:
+                row.extend(table[b & 15])
+                row.extend(table[b >> 4])
+                if len(row) == 8 * self.stride:
+                    del row[c:]
+                    out.append(row)
+                    row = []
+        return out
+
+
 def _packed(base, nrows, ncols, w):
     """An nrows x ncols FFMatrix over base held as the words w (an
-    array('Q'), row-major, each in [0, p)), never written afterwards."""
+    array('Q') of residues or GF(2) bit rows), never written afterwards."""
     M = FFMatrix.__new__(FFMatrix)
     M._base = base
     M._ncols = ncols
@@ -3550,6 +3603,7 @@ def _packed(base, nrows, ncols, w):
     M._nr = nrows
     M._rows_ = None
     M._w = w
+    M._bits = w if type(w) is _BitRows else None
     return M
 
 
@@ -3569,9 +3623,13 @@ def _materialize(M):
             # first, as a matrix built with them is: the words were
             # admitted at their own 8 bytes an entry)
             _admit_size(base, M._nr, c)
-            r = [[elt(base, x) for x in w[i * c:(i + 1) * c]] for i in range(M._nr)]
+            if type(w) is not _BitRows:
+                r = [[elt(base, x) for x in w[i * c:(i + 1) * c]] for i in range(M._nr)]
+            else:
+                r = w.rows(c)
             M._rows_ = r
             M._w = None
+            M._bits = None
         return r
     finally:
         if lock is not None:
@@ -3579,7 +3637,7 @@ def _materialize(M):
 
 
 def _packed_words(M):
-    """M's words when M is packed (an array('Q'), not to be stored
+    """M's words when M is packed (an array('Q') or bit rows, not to be stored
     elsewhere), else None."""
     return getattr(M, "_w", None)
 
@@ -3601,7 +3659,7 @@ def _echelon_packed(M, want_rows):
     p = B._ech_bin_route(base, r, c, want_rows, out, (lambda n: B._ech_packed_out_cost(n, n)) if want_rows else (lambda n: 0))
     if not p:
         return None
-    box = B._ech_bin_call(w, base, r, c, p, want_rows)
+    box = B._ech_bin_call(M._bits or w, base, r, c, p, want_rows)
     if box is None:
         return None
     rd = box.pop()

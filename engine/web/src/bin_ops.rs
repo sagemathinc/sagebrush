@@ -9,7 +9,11 @@
 //!   the JSON op's echelon (nmod_ops.rs) on a `MAT1` of words, without its
 //!   per-dimension cap (below);
 //! - `nmod_mat_mul(p, A, B)` -> [A B]: the product of an r x k and a k x c
-//!   `MAT1` of words, row-major (below).
+//!   `MAT1` of words, row-major (below);
+//! - `gf2_mat_pack(A)` -> [packed A], `gf2_mat_mul(c, A, B)` -> [packed A B]
+//!   and `gf2_echelon(c, A, flags)` -> the same reply as nmod_echelon.
+//!   Packed MAT1 columns count words. The scalar c counts logical columns
+//!   in the last matrix. For a product, B's row count gives A's width.
 //!
 //! p is a typed scalar (a `U641` of one word), prime, below 2^63.  A
 //! polynomial is a `U641` of its coefficients,
@@ -102,7 +106,10 @@ fn find(name: &str) -> Option<&'static BinOp> {
 }
 
 fn spec(name: &str) -> Option<OpSpec> {
-    if name == ECHELON || name == MAT_MUL {
+    if name == GF2_PACK {
+        return Some(OpSpec { min_args: 1, max_args: 1, request_cap: wire::FRAME_CAP });
+    }
+    if matches!(name, ECHELON | MAT_MUL | GF2_MUL | GF2_ECH) {
         return Some(OpSpec { min_args: 3, max_args: 3, request_cap: wire::FRAME_CAP });
     }
     if name == POWMOD {
@@ -227,10 +234,13 @@ fn run(req: &[u8]) -> Result<Vec<u8>, WireError> {
 fn run_with(req: &[u8], frame_cap: usize) -> Result<Vec<u8>, WireError> {
     // S1: the frame, allocation-free
     let f = wire::admit_with(req, spec, u64::try_from(usize::MAX).unwrap_or(u64::MAX), frame_cap)?;
-    if f.op == ECHELON {
+    if f.op == GF2_PACK {
+        return gf2_pack(&f);
+    }
+    if f.op == ECHELON || f.op == GF2_ECH {
         return echelon(&f);
     }
-    if f.op == MAT_MUL {
+    if f.op == MAT_MUL || f.op == GF2_MUL {
         return mat_mul(&f);
     }
     if f.op == POWMOD {
@@ -407,11 +417,57 @@ fn echelon_decode(v: &U64s) -> Vec<u64> {
     out
 }
 
+const GF2_PACK: &str = "gf2_mat_pack";
+const GF2_MUL: &str = "gf2_mat_mul";
+const GF2_ECH: &str = "gf2_echelon";
+
+fn bit_columns(width: u64) -> Result<usize, WireError> {
+    usize::try_from(width).map_err(|_| fail(Code::Domain, 0, "column count out of range"))
+}
+
+// Validate before reserving. A set padding bit in the left factor could
+// address a nonexistent row of the right factor in the naive product.
+fn bit_scan(v: &U64s, stride: usize, cols: usize) -> Result<(), WireError> {
+    if stride != cols.div_ceil(64) {
+        return Err(fail(Code::Domain, v.offset, "wrong packed row width"));
+    }
+    if cols % 64 != 0 {
+        for (i, j) in (stride - 1..v.count).step_by(stride).enumerate() {
+            if i % ECH_CHUNK == 0 {
+                sagebrush_interrupt::check_coarse();
+            }
+            if v.get(j) >> (cols % 64) != 0 {
+                return Err(fail(Code::Domain, word_at(v.offset, j)?, "nonzero row padding"));
+            }
+        }
+        tally(Family::Move, (v.count / stride) as u64);
+    }
+    Ok(())
+}
+
+fn gf2_pack(f: &wire::Frame) -> Result<Vec<u8>, WireError> {
+    let arg = f.arg(0).ok_or(fail(Code::Internal, 0, "an admitted argument missing"))?;
+    let a = wire::mat1(arg, wire::ElemKind::Words, false)?;
+    let wire::Elems::Words(v) = a.elems else {
+        return Err(fail(Code::Internal, 0, "a words matrix of another kind"));
+    };
+    echelon_scan(&v, 2)?;
+    let cap = fail(Code::Cap, 0, "a memory bound too large");
+    let n = a.rows.checked_mul(a.cols.div_ceil(64)).ok_or(cap)?;
+    let len = wire::ok_u641_len(&[n]).ok_or(cap)?;
+    let need = words(n).and_then(|w| w.checked_add(len as u64)).and_then(|w| w.checked_add(ECH_SLACK)).ok_or(cap)?;
+    let _r = reserve_matrix(GF2_PACK, need)?;
+    let data = gf2_mat::Mat::pack(a.rows, a.cols, |i| v.get(i)).into_words();
+    product_reply(len, &data)
+}
+
 fn echelon(f: &wire::Frame) -> Result<Vec<u8>, WireError> {
     let arg = |i: usize| f.arg(i).ok_or(fail(Code::Internal, 0, "an admitted argument missing"));
     // S2: every schema and domain, allocation-free
     let pa = arg(0)?;
-    let p = wire::scalar(pa)?;
+    let scalar = wire::scalar(pa)?;
+    let packed = f.op == GF2_ECH;
+    let p = if packed { 2 } else { scalar };
     if p >= MAX_P || !is_prime(p) {
         let at = pa.offset.checked_add(12).ok_or(fail(Code::Internal, 0, "an offset past u64"))?;
         return Err(fail(Code::Domain, at, "p must be a prime below 2^63"));
@@ -427,16 +483,36 @@ fn echelon(f: &wire::Frame) -> Result<Vec<u8>, WireError> {
     let wire::Elems::Words(v) = mat.elems else {
         return Err(fail(Code::Internal, 0, "a words matrix of another kind"));
     };
-    let (rows, cols) = (mat.rows, mat.cols);
-    echelon_scan(&v, p)?;
+    let rows = mat.rows;
+    let cols = if packed { bit_columns(scalar)? } else { mat.cols };
+    if packed {
+        bit_scan(&v, mat.cols, cols)?;
+        if rows.checked_mul(cols).is_none_or(|n| n > isize::MAX as usize / 8) {
+            return Err(fail(Code::Cap, 0, "an expanded matrix too large"));
+        }
+    } else {
+        echelon_scan(&v, p)?;
+    }
     // S2/S3: one reservation of the whole call's bound, before any
     // allocation, held to the end (released on every exit, unwinding too)
     let need = echelon_reservation(rows, cols, want_rows).ok_or(fail(Code::Cap, 0, "a memory bound too large"))?;
-    let _r = sagebrush_ledger::reserve(ECHELON, need).map_err(|e| match e {
-        sagebrush_ledger::EngineError::Memory(_) => fail(Code::Cap, 0, "the call's memory reservation was refused"),
-        sagebrush_ledger::EngineError::Internal(_) => fail(Code::Internal, 0, "the ledger failed an invariant"),
-    })?;
-    let d = echelon_decode(&v);
+    let _r = reserve_matrix(if packed { GF2_ECH } else { ECHELON }, need)?;
+    let d = if packed {
+        // Expand directly into the echelon workspace, one row word at a time.
+        let mut d = Vec::with_capacity(rows * cols);
+        for i in 0..v.count {
+            let w = v.get(i);
+            let bits = (cols - (i % mat.cols) * 64).min(64);
+            d.extend((0..bits).map(|j| (w >> j) & 1));
+            if i % (ECH_CHUNK / 64) == 0 {
+                sagebrush_interrupt::check_coarse();
+            }
+        }
+        tally(Family::Move, d.len() as u64);
+        d
+    } else {
+        echelon_decode(&v)
+    };
     let mut a = Mat { rows, cols, m: Modulus::new(p), d };
     let (piv, det) = a.echelon(reduced, true);
     let piv: Vec<u64> = piv.into_iter().map(|c| c as u64).collect();
@@ -505,7 +581,9 @@ fn mat_mul(f: &wire::Frame) -> Result<Vec<u8>, WireError> {
     let arg = |i: usize| f.arg(i).ok_or(fail(Code::Internal, 0, "an admitted argument missing"));
     // S2: every schema and domain, allocation-free
     let pa = arg(0)?;
-    let p = wire::scalar(pa)?;
+    let scalar = wire::scalar(pa)?;
+    let packed = f.op == GF2_MUL;
+    let p = if packed { 2 } else { scalar };
     if p >= MAX_P || !is_prime(p) {
         let at = pa.offset.checked_add(12).ok_or(fail(Code::Internal, 0, "an offset past u64"))?;
         return Err(fail(Code::Domain, at, "p must be a prime below 2^63"));
@@ -519,6 +597,30 @@ fn mat_mul(f: &wire::Frame) -> Result<Vec<u8>, WireError> {
     let wire::Elems::Words(vb) = mb.elems else {
         return Err(fail(Code::Internal, 0, "a words matrix of another kind"));
     };
+    if packed {
+        let (r, k, c) = (ma.rows, mb.rows, bit_columns(scalar)?);
+        bit_scan(&va, ma.cols, k)?;
+        bit_scan(&vb, mb.cols, c)?;
+        let cap = fail(Code::Cap, 0, "a memory bound too large");
+        let len = mat_mul_reply_len(r, mb.cols).ok_or(cap)?;
+        if len > isize::MAX as usize {
+            return Err(cap);
+        }
+        let work = gf2_mat::product_words(r, k, c, MAT_MUL_FAST_ALLOWANCE).and_then(words).ok_or(cap)?;
+        let need = work.checked_add(len as u64).and_then(|w| w.checked_add(ECH_SLACK)).ok_or(cap)?;
+        let _r = reserve_matrix(GF2_MUL, need)?;
+        let decode_bits = |rows, cols, view| {
+            gf2_mat::Mat::from_words(rows, cols, echelon_decode(view))
+                .ok_or(fail(Code::Internal, 0, "invalid validated matrix"))
+        };
+        let a = decode_bits(r, k, &va)?;
+        let b = decode_bits(k, c, &vb)?;
+        let entries = {
+            let _phase = sagebrush_interrupt::enter("product");
+            a.mul(&b, MAT_MUL_FAST_ALLOWANCE).into_words()
+        };
+        return product_reply(len, &entries);
+    }
     if ma.cols != mb.rows {
         return Err(fail(Code::Domain, bb.offset, "the factors' inner dimensions differ"));
     }
@@ -528,10 +630,7 @@ fn mat_mul(f: &wire::Frame) -> Result<Vec<u8>, WireError> {
     // S2/S3: one reservation of the whole call's bound, before any
     // allocation, held to the end (released on every exit, unwinding too)
     let need = mat_mul_reservation(r, k, c, p).ok_or(fail(Code::Cap, 0, "a memory bound too large"))?;
-    let _r = sagebrush_ledger::reserve(MAT_MUL, need).map_err(|e| match e {
-        sagebrush_ledger::EngineError::Memory(_) => fail(Code::Cap, 0, "the call's memory reservation was refused"),
-        sagebrush_ledger::EngineError::Internal(_) => fail(Code::Internal, 0, "the ledger failed an invariant"),
-    })?;
+    let _r = reserve_matrix(MAT_MUL, need)?;
     let entries = if p == 2 {
         let (a, b) = {
             let _phase = sagebrush_interrupt::enter("decode");
@@ -550,9 +649,20 @@ fn mat_mul(f: &wire::Frame) -> Result<Vec<u8>, WireError> {
     };
     // S3: the reply at its exact length, within the reservation's bound
     let len = mat_mul_reply_len(r, c).ok_or(fail(Code::Internal, 0, "a result too large to frame"))?;
+    product_reply(len, &entries)
+}
+
+fn reserve_matrix(op: &'static str, need: u64) -> Result<sagebrush_ledger::Reservation, WireError> {
+    sagebrush_ledger::reserve(op, need).map_err(|e| match e {
+        sagebrush_ledger::EngineError::Memory(_) => fail(Code::Cap, 0, "the call's memory reservation was refused"),
+        sagebrush_ledger::EngineError::Internal(_) => fail(Code::Internal, 0, "the ledger failed an invariant"),
+    })
+}
+
+fn product_reply(len: usize, entries: &[u64]) -> Result<Vec<u8>, WireError> {
     let _phase = sagebrush_interrupt::enter("reply");
     let mut out = Vec::with_capacity(len);
-    let results: [&[u64]; 1] = [&entries];
+    let results: [&[u64]; 1] = [entries];
     wire::write_ok_u641_with(&mut out, &results, ECH_CHUNK, |n| {
         tally(Family::Move, n as u64);
         sagebrush_interrupt::check_coarse();

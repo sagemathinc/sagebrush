@@ -298,7 +298,15 @@ class _EchReply:
         self.at = 0
 
     def take(self, n):
-        """The next n bytes (the header and the small payloads)."""
+        """The next n bytes. A contiguous piece needs no gather."""
+        if self.pieces and self.at + n <= len(self.pieces[0]):
+            b = self.pieces[0]
+            start = self.at
+            self.at += n
+            if self.at == len(b):
+                self.pieces.pop(0)
+                self.at = 0
+            return memoryview(b)[start:start + n].tobytes()
         out = []
         while n:
             if not self.pieces:
@@ -361,7 +369,11 @@ def _ech_bin_call(rowsrc, base, r, c, p, want_rows):
     failure RuntimeError, a domain failure ValueError; a Stop is
     KeyboardInterrupt, never retried."""
     import array
-    if isinstance(rowsrc, array.array):
+    if isinstance(rowsrc, _fm._BitRows):
+        pieces = [_gf2_head(b"gf2_echelon", c), rowsrc.head]
+        pieces.extend(rowsrc.pieces)
+        pieces.append(_ff._sbw1_u641(array.array("Q", (3 if want_rows else 0,))))
+    elif isinstance(rowsrc, array.array):
         pieces = _ech_pack_words(rowsrc, r, c, p, 3 if want_rows else 0)
     else:
         pieces = _ech_pack(rowsrc, r, c, p, 3 if want_rows else 0)
@@ -686,20 +698,63 @@ def _mul_fill(pieces, buf, rowsrc, r, c):
     return buf
 
 
+def _mat_head(rows, cols):
+    n = rows * cols
+    return _ff._struct.pack("<I4sII4sQ", 24 + 8 * n, b"MAT1", rows, cols, b"U641", n)
+
+
+def _gf2_head(op, c):
+    return _ff._struct.pack("<4sI%dsII4sQQ" % len(op), b"SBW1", len(op), op, 3, 20, b"U641", 1, c)
+
+
+def _gf2_read(rd, base, r, c):
+    stride = (c + 63) // 64
+    n = 8 * r * stride
+    # Validate the single-result count, payload length, tag and word count
+    # in one read, including when the header straddles a piece boundary.
+    if rd.take(20) != _ff._struct.pack("<II4sQ", 1, 12 + n, b"U641", r * stride):
+        raise RuntimeError("Sagebrush engine: a malformed packed GF(2) reply")
+    pieces = [rd.take(min(n - i, _ECH_PIECE)) for i in range(0, n, _ECH_PIECE)]
+    rd.done()
+    return _fm._BitRows(base, pieces, _mat_head(r, stride), stride * 8, _ECH_PIECE)
+
+
+def _gf2_bits(M, base, r, c, shape):
+    """Cache the conversion once, within the existing word-frame admission.
+    A reader of mutable rows invalidates even an in-progress conversion."""
+    bits = M._bits
+    if bits:
+        return bits
+    import array
+    pending = []
+    M._bits = pending
+    w = M._w
+    if isinstance(w, _fm._BitRows):
+        return w
+    pieces = [b"SBW1" + (12).to_bytes(4, "little") + b"gf2_mat_pack" + (1).to_bytes(4, "little"), _mat_head(r, c)]
+    buf = _mul_fill(pieces, [], M._rows_ if w is None else w, r, c)
+    if buf:
+        pieces.append(array.array("Q", buf).tobytes())
+    rd = _mul_request(pieces, base, *shape, 2)
+    if rd is None:
+        return None
+    del pieces
+    bits = _gf2_read(rd, base, r, c)
+    if M._bits is pending:
+        M._bits = bits
+    return bits
+
+
 def _mul_pack(arows, brows, r, k, c, p):
     """The request's pieces: the header and A's argument header, A's words,
     B's argument header, B's words; no piece longer than _ECH_PIECE."""
     import array
-
-    def mat_head(rows, cols):
-        return b"".join([(24 + 8 * rows * cols).to_bytes(4, "little"), b"MAT1", rows.to_bytes(4, "little"),
-                         cols.to_bytes(4, "little"), b"U641", (rows * cols).to_bytes(8, "little")])
     pieces = [b"".join([b"SBW1", (12).to_bytes(4, "little"), b"nmod_mat_mul", (3).to_bytes(4, "little"),
-                        _ff._sbw1_u641(array.array("Q", (p,))), mat_head(r, k)])]
+                        _ff._sbw1_u641(array.array("Q", (p,))), _mat_head(r, k)])]
     buf = _mul_fill(pieces, [], arows, r, k)
     if buf:
         pieces.append(array.array("Q", buf).tobytes())
-    pieces.append(mat_head(k, c))
+    pieces.append(_mat_head(k, c))
     buf = _mul_fill(pieces, [], brows, k, c)
     if buf:
         pieces.append(array.array("Q", buf).tobytes())
@@ -716,7 +771,32 @@ def _mul_bin_call(arows, brows, base, r, k, c, p):
     refused (Cap) is the memory error, a domain failure ValueError, a
     protocol or invariant failure RuntimeError; a Stop is
     KeyboardInterrupt, never retried."""
-    pieces = _mul_pack(arows, brows, r, k, c, p)
+    if p == 2:
+        shape = (r, k, c)
+        a = _gf2_bits(arows, base, r, k, shape)
+        b = _gf2_bits(brows, base, k, c, shape) if a else None
+        if b:
+            pieces = [_gf2_head(b"gf2_mat_mul", c), a.head]
+            pieces.extend(a.pieces)
+            pieces.append(b.head)
+            pieces.extend(b.pieces)
+            rd = _mul_request(pieces, base, r, k, c, p)
+            if rd is not None:
+                return _gf2_read(rd, base, r, c)
+        # An older engine still understands the original word frames.
+        def words(M):
+            w = M._w
+            return M._rows if w is None or isinstance(w, _fm._BitRows) else w
+        arows, brows = words(arows), words(brows)
+    rd = _mul_request(_mul_pack(arows, brows, r, k, c, p), base, r, k, c, p)
+    if rd is None:
+        return None
+    if int.from_bytes(rd.take(4), "little") != 1 or rd.u641() != r * c:
+        raise RuntimeError("Sagebrush engine: a malformed nmod_mat_mul reply")
+    return _ech_words(rd, r, c) if p == 2 else _mul_rows(rd, base, r, c)
+
+
+def _mul_request(pieces, base, r, k, c, p):
     from _sagebrush_lib._engine import call_bin
     try:
         reply = call_bin(pieces)
@@ -744,11 +824,9 @@ def _mul_bin_call(arows, brows, base, r, k, c, p):
                                          _mul_engine_reservation(r, k, c, p), 0, "one matrix",
                                          unmeasured="the engine's memory ledger refused its reservation")
         raise (ValueError if code == 6 else RuntimeError)("Sagebrush engine: nmod_mat_mul: %s" % text)
-    if head[4:] != b"ok" or int.from_bytes(rd.take(4), "little") != 1:
+    if head[4:] != b"ok":
         raise RuntimeError("Sagebrush engine: a malformed nmod_mat_mul reply")
-    if rd.u641() != r * c:
-        raise RuntimeError("Sagebrush engine: a malformed nmod_mat_mul reply")
-    return _ech_words(rd, r, c) if p == 2 else _mul_rows(rd, base, r, c)
+    return rd
 
 
 def _mul_rows(rd, base, r, c):
