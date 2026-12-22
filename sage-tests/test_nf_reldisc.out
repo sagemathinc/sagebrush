@@ -1,0 +1,24 @@
+N(x^2-3,x^3-2)  =>  48
+D(x^2-3,x^3-2)  =>  Fractional ideal (2*v^2 + 2*v)
+D(x^2+1,x^2-2)  =>  Fractional ideal (2)
+N(x^2-2,x^3-2)  =>  128
+N(x^2+3,x^3-3)  =>  3
+N(x^2-6,x^3-2)  =>  384
+N(x^2+23,x^3-x-1)  =>  23
+N(x^3-5,x^3-2)  =>  46875
+N(x^2-2,x^4+2)  =>  4
+N(x^2-3,x^4-2)  =>  324
+N(x^2+1,x^4-2)  =>  4
+N(x^3-2,x^4-2)  =>  2125764
+N(x^2-10,x^2-15)  =>  16
+N(x^2-3/4,x^3-2)  =>  48
+N(x^2-3,2*x^3-1)  =>  48
+D(x^2-3,x^3-2).factor()  =>  (Fractional ideal (v))^4 * (Fractional ideal (v + 1))
+NumberField([x^2-3,x^3-2],'u,v').relative_discriminant() == NumberField(x^3-2,'v').ideal(12)  =>  False
+D(x^2-2,x^3-2)  =>  Fractional ideal (4*v)
+D(x^2+3,x^3-3)  =>  Fractional ideal (v)
+[(P.norm(), e) for P, e in D(x^3-5,x^3-2).factor()]  =>  [(3, 1), (25, 2), (5, 2)]
+D(x^2-3/4,x^3-2) == D(x^2-3,x^3-2)  =>  True
+D(x^2-3,2*x^3-1).norm()  =>  48
+NumberField([x^2-3,x^3-2],'u,v').absolute_discriminant() == NumberField(x^3-2,'v').discriminant()^2 * N(x^2-3,x^3-2)  =>  True
+NumberField([x^2+23,x^3-x-1],'u,w3').relative_discriminant() == L3.ideal(-3*w3^2 + w3 + 1)  =>  True

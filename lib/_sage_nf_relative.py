@@ -309,7 +309,7 @@ class _TowerField(NumberField_relative):
                             abs(K.discriminant()) ** self.relative_degree())
             if not rem and isqrt(N) ** 2 == N:
                 return K.ideal(isqrt(N))
-        raise NotImplementedError("relative discriminant ideal requires additional local data")
+        return _relative_discriminant(self)
 
     def _primitive(self):
         from math import lcm
@@ -357,6 +357,42 @@ class _TowerField(NumberField_relative):
         if isinstance(other, _TowerField):
             other = other.absolute_field("z")
         return self.absolute_field("z").is_isomorphic(other)
+
+
+def _different(K):
+    """The different of an absolute field: the inverse of the trace dual of
+    its maximal order (Neukirch, Algebraic Number Theory, III.2)."""
+    from _sage_nf_ideal import NumberFieldIdeal
+    from _sage_nf import _sa
+    B = K.integral_basis()
+    T = _sa().matrix(_sa().QQ, [[(b * c).trace() for c in B] for b in B]).inverse()
+    dual = [sum((T[i][j] * B[j] for j in range(len(B))), K(0)) for i in range(len(B))]
+    return ~NumberFieldIdeal._from_basis(K, dual)
+
+
+def _relative_discriminant(T):
+    """d(L/K) = N_{L/K}(D_{L/K}), D_{L/K} = D_L / D_K O_L (the tower formula for
+    differents), the norm taken on each prime P of L as p^f(P/p) for the prime
+    p of K below it. Certified by |d_L| = |d_K|^[L:K] N(d(L/K))."""
+    from _sage_nf import _monic_model
+    K = T.base_field()
+    if not T._f.is_monic() or any(c._rational_().denominator != 1 for c in T._f.list()):
+        # (the same field, by the integral monic model of the top equation)
+        h, _ = _monic_model([c._rational_() for c in T._f.list()])
+        return _extension(K, K[T._f.variable_name()](h), T._name).relative_discriminant()
+    A = T.absolute_field("z")
+    to_A = A.structure()[1]
+    phi = lambda c: to_A(T(c))
+    D = _different(A) / A.ideal([phi(g) for g in _different(K).gens()])
+    d = K.ideal(1)
+    for P, e in D.factor():
+        below = [p for p in K.primes_above(P._p) if all(phi(g) in P for g in p.gens())]
+        if len(below) != 1 or P._f % below[0]._f:
+            raise ArithmeticError("no unique prime below a prime of the relative different")
+        d *= below[0] ** (e * (P._f // below[0]._f))
+    if abs(A.discriminant()) != abs(K.discriminant()) ** T.relative_degree() * d.norm():
+        raise ArithmeticError("the relative discriminant fails the discriminant tower formula")
+    return d
 
 
 def _reduce_coordinates(v, combination, rows):

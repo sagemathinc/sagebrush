@@ -542,6 +542,9 @@ class ClassGroup(_AbelianGroup):
         from _sage_nf_ideal import NumberFieldIdeal
         if isinstance(x, NumberFieldIdeal):
             return bool(x) and x.number_field() is self._K
+        if isinstance(x, str) and x.isidentifier():
+            # (Sage reads a name as an ideal's generator)
+            raise NameError(x)
         return super().__contains__(x)
 
     def _representatives(self):
