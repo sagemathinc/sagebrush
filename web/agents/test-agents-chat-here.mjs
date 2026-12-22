@@ -94,6 +94,7 @@ const server = Bun.serve({
       if (!ws.data.helloed) {
         ws.data.helloed = true;
         ws.data.hello = m.params;
+        if (R.mode === "mute") return;
         if (R.mode === "refuse") { ws.send(JSON.stringify({ jsonrpc: "2.0", id: m.id, error: { code: -32000, message: R.refusal, data: { code: "refused", message: R.refusal } } })); return ws.close(1000); }
         ws.send(JSON.stringify({ jsonrpc: "2.0", id: m.id, result: { protocol: 1, purpose: "agent", via: "relay", token: TOKEN, nonce: NONCE, maxFrameBytes: 4 * 1024 * 1024 - 4096, limits: { frame: 4 * 1024 * 1024 - 2048 }, gen: 3, incarnation: "0123456789abcdef", remote_id: "rid-laptop-01", channels: ["agent"], resumed: false } }));
         rpc(ws, "agent.ready", { agent: { name: "Claude", client: "claude-agent-sdk", version: "0.4.0" }, features: ["notebook.edit", "permission.digest"], child: "child-laptop-1" });
@@ -315,6 +316,39 @@ try {
   ok(await until(`document.querySelector('#who').textContent.includes('on laptop')`), "allowed: the agent on laptop");
   await ev(`[...document.querySelectorAll('.sbag-bar button')].find((b) => b.textContent === 'Disconnect').click()`);
   await until(`document.querySelector('#conn-status').textContent.length > 0`);
+
+  // into the browser's back/forward cache (the two events, on a page that isn't frozen): the leg ends as when a page is
+  // left, with no Disconnect sent (the agent there is not stopped), whatever its state; the return is not connected
+  {
+    const hide = `(window.__old = true, dispatchEvent(new PageTransitionEvent("pagehide", { persisted: true })), true)`;
+    const back = async () => { await ev(`(dispatchEvent(new PageTransitionEvent("pageshow", { persisted: true })), true)`); return until(`!window.__old && document.readyState === 'complete' && !!document.querySelector('#editor .mb') && !document.querySelector('#connect').hidden && document.querySelector('#connect').textContent === 'Connect Claude'`, 30000); };
+    const closed = (leg) => waitFor("Chat here", "the cached page's leg closed", () => leg.data.closed === true, 5000).then(() => true, () => false);
+    const allowShown = `[...document.querySelectorAll('.sbag-dlg button')].some((b) => b.textContent === 'Allow')`;
+    ok(await chatHere() && await until(allowShown), "Chat here again, then the cache");
+    await ev(`[...document.querySelectorAll('.sbag-dlg button')].find((b) => b.textContent === 'Allow').click()`);
+    ok(await until(`document.querySelector('#connect').textContent === 'Connected'`), "…connected");
+    const leg = R.legs.at(-1);
+    await received(leg, 0, "the grant", (msgs) => msgs.some((m) => m.params?.folders));
+    await ev(hide);
+    ok(await closed(leg) && !leg.data.msgs.some((m) => m.unpair || (m.method === "grant.changed" && !m.params?.folders)), "cached: the leg closed, neither a revoke nor an unpair sent", leg.data.msgs.slice(-2));
+    ok(await back(), "…back: the page loads afresh, not connected");
+    R.mode = "mute";
+    const n0 = R.legs.length;
+    ok(await chatHere(), "Chat here, its hello not answered");
+    await waitFor("Chat here", "the leg's hello", () => R.legs.length > n0 && R.legs.at(-1).data.helloed, 10000);
+    await ev(hide);
+    ok(await closed(R.legs.at(-1)), "cached while connecting: that leg closed too");
+    R.mode = "ok";
+    ok(await back(), "…back: not connected");
+    R.offline = 1;
+    const u0 = R.upgrades;
+    ok(await chatHere(), "Chat here, the computer's runner not connected yet");
+    ok(await until(`document.querySelector('#who').textContent.includes('Waiting for laptop to connect…')`), "…waiting for it");
+    await ev(hide);
+    await new Promise((r) => setTimeout(r, 4500));
+    ok(R.upgrades === u0 + 1, "cached while it waits: not tried again", R.upgrades - u0);
+    ok(await back(), "…back: not connected");
+  }
 
   // two computers of one name, and Remove…
   {

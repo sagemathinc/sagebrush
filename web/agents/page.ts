@@ -28,7 +28,7 @@ import "../workspace/agent-chat/session";
 import { turnNode as viewTurnNode } from "../workspace/agent-chat/view";
 import { mountDictation } from "./dictation";
 import "./fake-agent";
-import { RELOAD_KEY } from "../workspace/agent-pair";
+import { endOverdueReturn, RELOAD_KEY } from "../workspace/agent-pair";
 import "../workspace/agent-ui";
 import "../workspace/agent-made";
 import "../workspace/run-holder";
@@ -59,7 +59,7 @@ import { inGrant } from "../workspace/agent-grant";
 import "../tauri-ipc";
 import { agentUi, checkOtherTab, mountPairing, runnerBar, setConn, wireConnBar } from "./page/connection";
 import { $, setText, toast } from "./page/dom";
-import { draftsPending, flushDrafts, putDraft, readDrafts, showDraft } from "./page/drafts";
+import { draftsPending, flushDrafts, putDraft, readDrafts, showDraft, stopDrafts } from "./page/drafts";
 import { LATEX_URL } from "./page/files";
 import { mountWhoPopover, renderHeader } from "./page/header";
 import { hooks } from "./page/hooks";
@@ -67,10 +67,10 @@ import { offerLinuxClaude } from "./page/linux";
 import { artifactBrowser, lastOpen, mayLeaveThread, renderArtifacts } from "./page/pane";
 import { copyText, fileLinks, md, renderAll, renderComposer, scrollToEnd, typeset } from "./page/render";
 import { submit } from "./page/send";
-import { agentName, current, interrupt, isRunning, live, save, session, state, storeWaiting } from "./page/session";
+import { agentName, current, interrupt, isRunning, live, save, session, state, stopSaving, storeWaiting } from "./page/session";
 import { mountSideFiles, mountSideSplit, mountSideToggle, newFromFiles, toFiles } from "./page/side";
 import { watchSidebarPress } from "./page/sidebar";
-import { LINUX_PROTO, STORE, draftOf, fullscreen, openArtifact, pairing, setChatHereSection, setConnectedHere, setConnectingTo, setDelegateTasks, setDelegateUi, setDictation, setDraftOf, setEditor, setFullscreen, setOpenArtifact, setPersonIn, setPlaceholderTo, setWaitingFor, setWorkspace, workspace } from "./page/state";
+import { LINUX_PROTO, STORE, draftOf, fullscreen, hosts, openArtifact, pairing, setChatHereSection, setConnectedHere, setConnectingTo, setDelegateTasks, setDelegateUi, setDictation, setDraftOf, setEditor, setFullscreen, setOpenArtifact, setPersonIn, setPlaceholderTo, setWaitingFor, setWorkspace, workspace } from "./page/state";
 
 // (the build this site serves, under the chat list, for whoever tests it: web/version.ts; first, before anything that
 // waits, so it shows even while the workspace opens; nothing where the site doesn't say)
@@ -82,13 +82,37 @@ declare const __SB_LATEX__: boolean | undefined;
 // (here, before anything the page waits for: a page left, even while it still opens, keeps its draft, and the chats and
 //  the no-demo marker if their save is still waiting (a reload within save()'s 300 ms would lose them); only then, so
 //  a tab left idle never writes its chats over another tab's newer ones)
-addEventListener("pagehide", () => {
+// (gone into the browser's back/forward cache, the document may be shown again as it was, however much later: its chats
+//  then older than a newer page's, its connection past the grant's rule. So a cached one ends as a page left does, what
+//  it had to save saved, nothing written after, its agent let go; and Back to it loads the page afresh, everything from
+//  storage as on any reload. The pages this one shares its parts with (Files, boards) keep their documents: a kernel or
+//  unsaved work may be in them)
+let over = false;
+let leg: AgentLeg | null = null; // (Chat here's connection, being made or a pairing's)
+addEventListener("pagehide", (e) => {
   flushDrafts();
   if (storeWaiting) {
     try {
       localStorage.setItem(STORE, JSON.stringify(state));
     } catch {}
   }
+  if (!e.persisted) return;
+  over = true;
+  stopSaving();
+  stopDrafts();
+  agentUi?.cached();
+  leg?.close(); // (one not yet a pairing's: Chat here still connecting)
+});
+addEventListener("pageshow", (e) => {
+  if (!e.persisted) return;
+  try { endOverdueReturn(sessionStorage, Date.now(), location.origin + location.pathname); } catch {} // (no sessionStorage: no record)
+  // (an edit in the pane still on its way to the workspace gets a moment to arrive, as its own save, which checks what is
+  //  there now; then the reload. For one that can't be saved the notebook has the browser ask first, as at any reload;
+  //  called off, the document stays, the edit in it to copy, and says what it is)
+  void Promise.race([Promise.allSettled([...hosts.values()].map((h) => h.flush?.())), new Promise((r) => setTimeout(r, 1000))]).then(() => {
+    setTimeout(() => toast("This is an older copy of the page: chats and drafts changed here aren't saved. Copy what you need, then reload.", 60_000), 3000);
+    location.reload();
+  });
 });
 // (the chat list's press, which holds its redraws: page/sidebar.ts; the connection bar's buttons: page/connection.ts)
 watchSidebarPress();
@@ -287,11 +311,13 @@ await openWorkspace();
 const chatHereSection = chatHere({
   list: () => listComputers(),
   async open(r) {
-    const leg = new AgentLeg({ remoteId: r.remote_id, url: pageLegUrl(r.remote_id, "agent"), key: await legKey() }).start();
-    const ended = await new Promise<LegEnd | null>((res) => { leg.on("open", () => res(null)); leg.on("end", (e) => res(e)); });
+    const key = await legKey();
+    if (over) throw new Error("the page left");
+    const to = (leg = new AgentLeg({ remoteId: r.remote_id, url: pageLegUrl(r.remote_id, "agent"), key }).start());
+    const ended = await new Promise<LegEnd | null>((res) => { to.on("open", () => res(null)); to.on("end", (e) => res(e)); });
     // (the runner's notices: its words, as they are)
-    leg.on("notice", (t) => toast(t, 6000));
-    return { link: leg, ended };
+    to.on("notice", (t) => toast(t, 6000));
+    return { link: to, ended };
   },
   onConnecting(r) { setConnectingTo(r.name); setWaitingFor(false); setConn(null); renderHeader(); },
   onWaiting(r) { setConnectingTo(r.name); setWaitingFor(true); renderHeader(); },
@@ -300,7 +326,7 @@ const chatHereSection = chatHere({
 }, () => agentUi);
 setChatHereSection(chatHereSection);
 for (const t of ["focusin", "pointerdown", "keydown", "input"]) $("#artifacts").addEventListener(t, () => { setPersonIn(openArtifact); }, true);
-if (workspace) mountPairing(workspace);
+if (workspace && !over) mountPairing(workspace);
 // (a Files tab this page opened asks whether its agent is still connected here, to come back to this tab: #1620)
 answerAgentsLive(() => pairing?.state === "granted", {
   // ("Use Claude here" in another tab: this page's connection, if local and remembered, may be asked to let go; that
@@ -326,7 +352,7 @@ $("#ws-retry").onclick = async () => {
   b.setAttribute("aria-disabled", "true");
   setText(b, "Retrying…");
   try {
-    if ((await openWorkspace(true)) && workspace) {
+    if ((await openWorkspace(true)) && workspace && !over) {
       mountPairing(workspace);
       // (the focused [Retry] was inside the message that just hid: focus goes to the next step, Connect Claude, unless
       // a dialog (the pairing link's) has taken it)

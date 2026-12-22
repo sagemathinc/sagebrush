@@ -1114,22 +1114,317 @@ export async function runA14({ site, ok, want = () => true }) {
     ok(A.hellos > h0 && canon(g2) === canon(g1) && A.grants().length === n0 + 1 && (await P.ev(`document.querySelectorAll('.sbag-dlg').length`)) === 0, "A14-11: a navigation back within 10 min reconnects by itself, with the same grant (given again exactly, never widened), and no dialog", { hellos: A.hellos - h0, g1: canon(g1), g2: canon(g2) });
   });
 
-  // A14-11d: out to the Files page and back with the browser's Back (a back_forward navigation): reconnects by itself
-  await run("A14-11d", async (B, A) => {
-    const P = await B.tab();
+  // ---- a page in the back/forward cache (A14-11d, A14-11f..p). The document left is marked (window.__a14doc), so the
+  // one loaded after a cached return is told from it; a persisted pageshow leaves a note in sessionStorage. Whether
+  // Chrome caches a page it leaves is its own choice (the Files page's messages to the other tabs can end a cached
+  // one), so the cases with a real Back take either way back, and the rest drive the two events themselves on a
+  // document that isn't frozen: its timers go on meanwhile, so what must stop is seen to.
+  const markDoc = (P) => P.ev(`(window.__a14doc = true, addEventListener("pageshow", (e) => { if (e.persisted) sessionStorage.setItem("__a14cached", "1"); }), true)`);
+  const freshDoc = (P) => P.until(`!window.__a14doc && location.pathname === "/agents/" && document.readyState === "complete" && !!document.querySelector("#editor .mb")`);
+  const goBack = async (P, n = 1) => {
+    const h = await P.send("Page.getNavigationHistory");
+    await P.ev(`sessionStorage.removeItem("__a14cached")`);
+    await P.send("Page.navigateToHistoryEntry", { entryId: h.entries[h.currentIndex - n].id });
+    await freshDoc(P);
+    return { cached: await P.ev(`sessionStorage.getItem("__a14cached") === "1"`), nav: await P.nav() };
+  };
+  const HIDE = `dispatchEvent(new PageTransitionEvent("pagehide", { persisted: true }))`;
+  /** Into the cache: `also` runs right after, in the same step. */
+  const cacheIt = async (P, A, also = "") => {
+    await markDoc(P);
+    await P.ev(`(${HIDE}, ${also || "0"}, true)`);
+    await waitFor(curCase, "the cached page's socket closed", () => A.live.size === 0 && !A.page, 10000);
+  };
+  /** Back from it, the clock at `at` if given: the page loads afresh. */
+  const uncache = async (P, at = null) => {
+    await P.ev(`(${at === null ? "" : `window.__sbAdvance(${at}), `}dispatchEvent(new PageTransitionEvent("pageshow", { persisted: true })), true)`);
+    await freshDoc(P);
+  };
+  const connectedNow = (P) => P.until(`document.querySelector('#connect').textContent === 'Connected'`);
+  /** A chat's ⋯ menu's item, chosen (its confirm answered yes). */
+  const threadMenu = (P, id, item) => P.ev(`(() => { window.confirm = () => true; document.querySelector('#threads .thread[data-thread=${JSON.stringify(id)}]').parentElement.querySelector('.thread-more').click(); [...document.querySelectorAll('button')].filter((b) => b.textContent === ${JSON.stringify(item)} && !b.closest('#threads')).at(-1).click(); return true; })()`);
+  const threadsIn = (P) => P.ev(`JSON.parse(localStorage.getItem("sagebrush-agents-preview-v1") ?? '{"threads":[]}').threads.map((t) => t.id)`);
+
+  // A14-11d: out to the Files page, or a board, and back with the browser's Back: the agent free meanwhile; reconnected
+  // by itself, the same grant, once
+  for (const [id, path] of [["A14-11d", "/"], ["A14-11d.board", "/board/"]]) await run(id, async (B, A) => {
+    const P = await B.tab({ retry: true });
     await pair(P, A, site, "page");
     await chat(P, A);
     const g1 = A.grants().at(-1), n0 = A.grants().length;
-    await leaveFor(P, A, "/");
-    const h0 = A.hellos;
-    const r0 = await P.send("Page.getNavigationHistory");
-    const hist = r0?.result ?? r0;
-    const back = hist.entries[hist.currentIndex - 1];
-    await P.load(() => P.send("Page.navigateToHistoryEntry", { entryId: back.id }));
-    const nav = await P.nav();
-    await P.until(`document.querySelector('#connect').textContent === 'Connected'`);
+    await markDoc(P);
+    await leaveFor(P, A, path); // (waits for the agent's page to be gone)
+    const h0 = A.hellos, r0 = A.rejected;
+    const how = await goBack(P);
+    await connectedNow(P);
     const g2 = await A.newGrant(n0);
-    ok(nav === "back_forward" && A.hellos > h0 && canon(g2) === canon(g1) && A.grants().length === n0 + 1, "A14-11d: Back from the Files page (back_forward) reconnects by itself, the same grant", { nav, hellos: A.hellos - h0 });
+    await sleep(1500);
+    console.log(`${id}: ${how.cached ? "from the cache" : "loaded"}, ${how.nav}`);
+    ok(how.nav === (how.cached ? "reload" : "back_forward") && A.hellos === h0 + 1 && A.rejected === r0 && canon(g2) === canon(g1) && A.grants().length === n0 + 1, `${id}: Back from ${path} loads the page afresh and reconnects by itself, the same grant, once`, { ...how, hellos: A.hellos - h0 });
+  });
+
+  // A14-11f: a cached return of a document that was itself a reload, at 10 min exactly, then 1 ms past it (fixed clock):
+  // the same grant once; then nothing tried, Connect (never the Reconnect of a reload), and the time it left kept
+  // through the reload
+  await run("A14-11f", async (B, A) => {
+    const T = 1_900_000_000_000, MIN10 = 600000;
+    const P = await B.tab({ clock: true, retry: true });
+    await P.clock(site, T);
+    await pair(P, A, site, "page");
+    await chat(P, A);
+    const n0 = A.grants().length;
+    await P.reload();
+    await connectedNow(P);
+    const g1 = await A.newGrant(n0), n = A.grants().length, h = A.hellos;
+    await cacheIt(P, A);
+    const free = (await fetch(`http://127.0.0.1:${A.port}/sagebrush`)).status, bar0 = await P.bar();
+    ok(free !== 409 && (await recordFacts(P))?.leftAt === T && !bar0.on, "A14-11f: cached, the agent is free for another page (no 409), the record says when it left, and no loss is said", { free, bar0 });
+    await uncache(P, T + MIN10);
+    const seen = await P.seen();
+    await connectedNow(P);
+    const g2 = await A.newGrant(n);
+    await sleep(1500);
+    ok(seen.leftAt === T && A.hellos === h + 1 && A.grants().length === n + 1 && canon(g1) === canon(g2) && (await recordFacts(P))?.leftAt === null, "A14-11f: a cached return at 10 min restores the same grant, exactly once", { left: seen.leftAt - T, hellos: A.hellos - h });
+    await cacheIt(P, A);
+    await uncache(P, T + 2 * MIN10 + 1);
+    await P.until(`document.querySelector('#conn-status').textContent !== ''`);
+    const quiet = await A.quiet(3000), bar = await P.bar();
+    ok(quiet && A.hellos === h + 1 && !(await P.connected()) && !(await recordFacts(P)) && bar.status === COPY.kept && bar.act === "Connect", "A14-11f: at 10 min and 1 ms: no hello, the record gone, the bar offers Connect", { quiet, bar });
+  });
+
+  // A14-11g: the overdue return with another agent remembered here: that one is not tried in its place (S1)
+  await run("A14-11g", async (B, A) => {
+    const T = 1_900_000_000_000;
+    const P = await B.tab({ clock: true, retry: true });
+    await P.clock(site, T);
+    await pair(P, A, site, "page");
+    const record = await P.ev(`sessionStorage.getItem(${JSON.stringify(KEY)})`);
+    await pair(P, A, site, "3600000", true);
+    // (the record of an unremembered grant put beside it, as one left by a page connected with a code)
+    await P.ev(`(sessionStorage.setItem(${JSON.stringify(KEY)}, ${JSON.stringify(record)}), true)`);
+    await cacheIt(P, A);
+    const h = A.hellos;
+    await uncache(P, T + 600001);
+    await P.until(`document.querySelector('#conn-status').textContent !== ''`);
+    const quiet = await A.quiet(3000);
+    ok(quiet && A.hellos === h && !(await P.connected()), "A14-11g: an overdue record is discarded as one, and a remembered grant only offered, never tried in its place", { hellos: A.hellos - h });
+  });
+
+  // A14-11h: Agents page A, a board, Agents page B, all in this tab: B is let in, makes a chat and deletes A's; Back to A
+  // shows B's chats
+  await run("A14-11h", async (B, A) => {
+    const P = await B.tab({ retry: true });
+    await pair(P, A, site, "page");
+    const gone = await chat(P, A), g1 = A.grants().at(-1);
+    await markDoc(P);
+    await leaveFor(P, A, "/board/");
+    const r0 = A.rejected;
+    await P.navigate(`${site}/agents/`);
+    await connectedNow(P);
+    ok(A.rejected === r0 && canon(A.grants().at(-1)) === canon(g1), "A14-11h: a fresh page in the tab is let in while the first is cached, the same grant", { rejected: A.rejected - r0 });
+    const made = await chat(P, A);
+    await threadMenu(P, gone, "Delete");
+    await waitFor(curCase, "the deletion saved", async () => !(await threadsIn(P)).includes(gone));
+    const inB = await threadsIn(P);
+    await markDoc(P);
+    const how = await goBack(P, 2);
+    await connectedNow(P);
+    await sleep(1000);
+    const after = await threadsIn(P);
+    console.log(`A14-11h: ${how.cached ? "from the cache" : "loaded"}, ${how.nav}`);
+    ok(!inB.includes(gone) && inB.includes(made) && JSON.stringify(after) === JSON.stringify(inB), "A14-11h: Back to the first page keeps the chat made since and the one deleted since deleted", { how, inB: inB.length, after: after.length });
+  });
+
+  // A14-11i: the same with a turn running and a save waiting as the page goes: what it had to save is saved then, and
+  // nothing after, neither the save's timer, nor a draft typed as it is shown again, writes its older chats
+  await run("A14-11i", async (B, A) => {
+    const P = await B.tab({ retry: true });
+    await pair(P, A, site, "page");
+    await chat(P, A);
+    A.hold = true;
+    await P.ev(`document.querySelector('#new').click()`);
+    await P.until(`!!document.querySelector('[data-try]')?.offsetParent`);
+    await P.ev(`document.querySelector('[data-try]').click()`);
+    await P.until(`!document.querySelector('#stop').hidden`);
+    const gone = A.messages().at(-1).conversation;
+    await sleep(500);
+    const K = `"sagebrush-agents-preview-v1"`;
+    await threadMenu(P, gone, "Rename");
+    await markDoc(P);
+    // (one step: the running chat's new name entered, its save waiting; the page into the cache; then a newer page's
+    //  record: that chat deleted, another made)
+    const r = await P.ev(`(() => {
+      const name = (s) => s.threads.find((t) => t.id === ${JSON.stringify(gone)}), read = () => JSON.parse(localStorage.getItem(${K}));
+      const input = document.querySelector('#threads input.trename');
+      input.value = "Renamed last";
+      input.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true }));
+      const waiting = name(read()).title !== "Renamed last";
+      ${HIDE};
+      const s = read(), t = name(s), flushed = t.title === "Renamed last", running = t.entries.some((e) => e.kind === "turn" && !e.outcome);
+      s.threads = s.threads.filter((x) => x !== t);
+      s.threads.push({ ...structuredClone(t), id: "made-in-b", title: "Made in B", entries: [] });
+      s.current = "made-in-b";
+      window.__b = JSON.stringify(s);
+      localStorage.setItem(${K}, window.__b);
+      return { waiting, flushed, running };
+    })()`);
+    ok(r.waiting && r.flushed && r.running, "A14-11i: with a turn running, a save waiting as the page goes into the cache is made then", r);
+    await P.draft("typed too late");
+    await sleep(1000);
+    ok(await P.ev(`localStorage.getItem(${K}) === window.__b`), "A14-11i: after it nothing of the old page is written over the newer page's chats: not by the save's timer, nor the running turn's end, nor a draft");
+    A.hold = false;
+    await uncache(P);
+    await connectedNow(P);
+    await sleep(1000);
+    const after = await threadsIn(P);
+    ok(!after.includes(gone) && after.includes("made-in-b"), "A14-11i: its return keeps the chat made since, and the one deleted since stays deleted", { after });
+  });
+
+  // A14-11j: a remembered grant that another tab took while the page was cached: "connected in another tab", with Use
+  // Claude here; the other tab keeps its connection
+  await run("A14-11j", async (B, A) => {
+    const P = await B.tab({ retry: true });
+    await pair(P, A, site, "3600000", true);
+    await chat(P, A);
+    const g1 = A.grants().at(-1), n0 = A.grants().length;
+    await cacheIt(P, A);
+    const Q = await B.tab({ retry: true });
+    await Q.navigate(`${site}/agents/`);
+    await connectedNow(Q);
+    ok(canon(await A.newGrant(n0)) === canon(g1), "A14-11j: another tab connects with the remembered grant while the first is cached");
+    const page = A.page;
+    await uncache(P);
+    const offered = await P.until(`document.querySelector('#conn-act').textContent === 'Use Claude here' && !document.querySelector('#conn-act').hidden`, 15000).then(() => true, () => false);
+    const bar = await P.bar();
+    ok(offered && bar.status === COPY.otherTab && !(await P.connected()) && (await Q.connected()) && A.page === page, "A14-11j: the first's return says Claude is connected in another tab and offers Use Claude here; the other tab keeps it", { offered, bar });
+  });
+
+  // A14-11k: a lost connection being retried as the page goes: cached, nothing is tried; back past 10 min nothing is
+  // either, and it needs a new code, as after any reload of a page whose connection was lost
+  await run("A14-11k", async (B, A) => {
+    const T = 1_900_000_000_000;
+    const P = await B.tab({ clock: true, retry: true });
+    await P.clock(site, T);
+    await pair(P, A, site, "page");
+    await chat(P, A);
+    A.stop();
+    await P.until(`document.querySelector('#conn-alert').textContent === ${JSON.stringify(COPY.lost)}`);
+    const h = A.hellos;
+    await cacheIt(P, A);
+    A.restart();
+    const still = await A.quiet(5000);
+    await uncache(P, T + 600001);
+    const quiet = await A.quiet(4000), st = await P.sendState();
+    ok(still && quiet && A.hellos === h && !(await P.connected()) && (await P.ev(`document.querySelector('#connect').textContent`)) === "Connect Claude" && st.hintAct === "Connect", "A14-11k: a lost connection being retried: no attempt while cached, none on the return, Connect", { still, quiet, hellos: A.hellos - h, st });
+  });
+
+  // A14-11l: the Allow dialog open, a hello not answered, or a restore waiting for a busy agent, as the page goes: the
+  // socket let go, no grant given, no attempt after
+  await run("A14-11l", async (B, A) => {
+    const P = await B.tab({ retry: true });
+    const dialogWith = (t) => P.until(`[...document.querySelectorAll('.sbag-dlg button')].some((b) => b.textContent === ${JSON.stringify(t)})`);
+    const press = (t) => P.ev(`([...document.querySelectorAll('.sbag-dlg button')].find((b) => b.textContent === ${JSON.stringify(t)})?.click(), true)`);
+    const start = async () => { await P.navigate(`${site}/agents/?pair=123-456&port=${A.port}`); await dialogWith("Connect"); await press("Connect"); };
+    await start();
+    await dialogWith("Allow");
+    const paired = !!A.page;
+    await cacheIt(P, A);
+    await press("Allow");
+    await sleep(500);
+    const h1 = A.hellos;
+    await uncache(P);
+    const q1 = await A.quiet(2000);
+    ok(paired && q1 && A.hellos === h1 && A.grants().length === 0 && !(await P.connected()) && (await P.ev(`document.querySelectorAll('.sbag-dlg').length`)) === 0, "A14-11l: with the Allow dialog open: the agent let go, its Allow pressed late gives nothing, and the return is not connected, with no dialog", { paired, q1, grants: A.grants().length });
+    A.silent = true;
+    await start();
+    await waitFor(curCase, "a hello unanswered", () => A.live.size === 1 && A.hellos === h1 + 1, 10000);
+    await cacheIt(P, A);
+    A.silent = false;
+    await uncache(P);
+    ok((await A.quiet(2000)) && A.hellos === h1 + 1 && !(await P.connected()), "A14-11l: with the hello not answered yet: the socket let go, nothing tried after");
+    // (another page has the agent, from before this one's reload: its restore is refused, and waits to ask again, as the
+    //  page goes; then that page lets the agent go)
+    await pair(P, A, site, "page");
+    A.busyHello = true;
+    A.page = { another: "page" };
+    const b0 = A.busied;
+    await P.send("Page.reload", {});
+    await waitFor(curCase, "a busy refusal", () => A.busied > b0, 15000);
+    await P.ev(`(${HIDE}, true)`);
+    await sleep(100);
+    const h2 = A.hellos, b1 = A.busied;
+    A.page = null;
+    ok(b1 > b0 && (await A.quiet(3000)) && A.hellos === h2 && !(await P.connected()), "A14-11l: with a restore waiting to ask a busy agent again: it never does", { hellos: A.hellos - h2 });
+  });
+
+  // A14-11m: an edit in the pane's notebook not saved yet as the page is shown again: it reaches the workspace, and the
+  // browser doesn't ask whether to leave
+  await run("A14-11m", async (B, A) => {
+    const P = await B.tab({ retry: true });
+    let asked = 0;
+    B.handlers.add((m) => { if (m.sessionId === P.sessionId && m.method === "Page.javascriptDialogOpening") { asked++; void P.send("Page.handleJavaScriptDialog", { accept: false }); } });
+    await pair(P, A, site, "page");
+    const conversation = await chat(P, A);
+    await A.call("workspace.create", { path: "/kept.ipynb", content: { json: { cells: [{ id: "c1", type: "code", code: "1 + 1" }] } } });
+    for (const event of [{ type: "turn_started" }, { type: "artifact", id: "a1", kind: "notebook", title: "kept", path: "/kept.ipynb" }, { type: "turn_finished", outcome: "completed" }]) A.page.send(JSON.stringify({ jsonrpc: "2.0", method: "turn.event", params: { conversation, turn_id: "t-nb", event } }));
+    await P.until(`!!document.querySelector('#artifacts .file-body textarea')`);
+    await sleep(1000);
+    // (typed as a person does, so the browser would ask; then into the cache and back at once, before its 500 ms save)
+    const type = async (text) => {
+      const [x, y] = await P.ev(`(() => { const r = document.querySelector('#artifacts .file-body textarea').getBoundingClientRect(); return [r.x + 20, r.y + 8]; })()`);
+      for (const type of ["mousePressed", "mouseReleased"]) await P.send("Input.dispatchMouseEvent", { type, x, y, button: "left", clickCount: 1 });
+      await markDoc(P);
+      await P.ev(`(document.querySelector('#artifacts .file-body').addEventListener("input", () => setTimeout(() => { ${HIDE}; dispatchEvent(new PageTransitionEvent("pageshow", { persisted: true })); }, 50), { once: true }), true)`);
+      await P.send("Input.insertText", { text });
+    };
+    await type("# typed last\n");
+    await freshDoc(P);
+    await connectedNow(P);
+    const r = JSON.stringify(await A.call("workspace.read", { path: "/kept.ipynb" }));
+    ok(asked === 0 && r.includes("typed last"), "A14-11m: a notebook edit still to be saved is saved before the reload, with no leave prompt", { asked, r: r.slice(0, 300) });
+    // (and one that can't be saved, the store refusing every write: the browser asks, and called off, the page stays with
+    //  the edit in it and says that it is an older copy)
+    await P.until(`!!document.querySelector('#artifacts .file-body textarea')`);
+    await sleep(1000);
+    await P.ev(`(IDBObjectStore.prototype.put = () => { throw new DOMException("full", "QuotaExceededError"); }, true)`);
+    await type("# never saved\n");
+    const said = await P.until(`document.body.innerText.includes("This is an older copy of the page")`, 15000).then(() => true, () => false);
+    const kept = await P.ev(`!!window.__a14doc && document.querySelector('#artifacts .file-body textarea').value.includes("never saved")`);
+    ok(asked === 1 && said && kept, "A14-11m: an edit that can't be saved: the browser asks; called off, the page keeps the edit and says it is an older copy", { asked, said, kept });
+  });
+
+  // A14-11o: into the cache while the page still opens its storage, its record of the grant not taken yet: it isn't
+  // taken by that document when the storage opens after, so the return restores the grant
+  await run("A14-11o", async (B, A) => {
+    const P = await B.tab({ retry: true });
+    await pair(P, A, site, "page");
+    await chat(P, A);
+    const g1 = A.grants().at(-1), n0 = A.grants().length, h = A.hellos;
+    await P.send("Page.addScriptToEvaluateOnNewDocument", { source: SLOW_WS_OPEN(3000) });
+    await P.reload();
+    await cacheIt(P, A);
+    const early = await P.ev(`window.__slowWs.answered === 0`);
+    await P.until(`window.__slowWs.answered > 0`);
+    const quiet = await A.quiet(2000), rec = await recordFacts(P);
+    await uncache(P);
+    await connectedNow(P);
+    ok(early && quiet && rec && A.hellos === h + 1 && canon(await A.newGrant(n0)) === canon(g1), "A14-11o: cached before the page's storage opened: the record is left for the return, which restores the same grant", { early, quiet, rec: !!rec, hellos: A.hellos - h });
+  });
+
+  // A14-11n: the pages that share the pairing's code (a board, the Files page) keep their documents, as before
+  await run("A14-11n", async (B) => {
+    const P = await B.tab();
+    for (const path of ["/board/", "/"]) {
+      const before = P.loads;
+      await P.send("Page.navigate", { url: site + path });
+      await waitFor(curCase, "load", () => P.loads !== before);
+      await P.until(`document.readyState === "complete"`);
+      await sleep(1500);
+      const l0 = P.loads;
+      await P.ev(`(window.__a14doc = true, ${HIDE}, dispatchEvent(new PageTransitionEvent("pageshow", { persisted: true })), true)`);
+      await sleep(2000);
+      ok(P.loads === l0 && (await P.ev(`window.__a14doc === true`)), `A14-11n: ${path} is not loaded afresh on a cached return`);
+    }
   });
 
   // A14-11c: out through a board page, which takes only its own record (takeReloadRecord's scope), then back: the

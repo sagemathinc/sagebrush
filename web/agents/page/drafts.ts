@@ -23,10 +23,17 @@ export function readDrafts(): Record<string, string> {
 // (drafts not written yet: a refused write keeps them here, so a chat shows its own again and the next write retries)
 export const draftsPending = new Map<string, string>();
 let draftTimer = 0;
+let over = false;
+/** Nothing more is written from this document's drafts (as session.ts's stopSaving: a draft's write also puts back its
+ * chat where the stored chats lack it, one deleted since included). */
+export function stopDrafts() {
+  over = true;
+  clearTimeout(draftTimer);
+}
 export function flushDrafts() {
   clearTimeout(draftTimer);
   draftTimer = 0;
-  if (!draftsPending.size) return;
+  if (over || !draftsPending.size) return;
   const d = readDrafts();
   for (const [id, t] of draftsPending) {
     if (!t.trim()) delete d[id];

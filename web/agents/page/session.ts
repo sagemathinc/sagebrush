@@ -15,6 +15,14 @@ import { LINUX_PROTO, STORE, agentCellsByPath, linuxClaude, linuxOf, pairing, se
 let storeFullSaid = 0;
 let saveTimer = 0;
 export let storeWaiting = false;
+let over = false;
+/** Nothing more is written from this document's chats (it went into the back/forward cache, its chats written first): a
+ * later page's are the newer ones, and a save waiting here, or one a late change asks for, would undo them. */
+export function stopSaving() {
+  over = true;
+  storeWaiting = false;
+  clearTimeout(saveTimer);
+}
 // The paired agent's name, as it says (Claude, Codex, ...): the demo is Claude.
 // (the /linux/ prototype's agent in browser names itself: "Message Codex…", "Stop Codex")
 export const agentName = () => (pairing && pairing.state !== "closed" && pairing.hello?.agent.name?.trim().slice(0, 40)) || (LINUX_PROTO ? (linuxOf(current().id) ? (linuxOf(current().id)!.short === "Codex" ? "Codex" : "Claude") : "Claude or Codex") : "Claude");
@@ -28,6 +36,7 @@ export const session = new ChatSession({
     }
   },
   store(s) {
+    if (over) return;
     clearTimeout(saveTimer);
     storeWaiting = true;
     saveTimer = window.setTimeout(() => {

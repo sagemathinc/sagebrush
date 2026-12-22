@@ -158,6 +158,8 @@ export const BUSY_STEP_MS = 250;
 export const BUSY_FOR_MS = 2000;
 /** A connection's close reason when another tab of this browser asked for it (release()). */
 export const RELEASED = "let go for another tab";
+/** And when its page went into the back/forward cache (cached()). */
+export const PAGE_LEFT = "the page left";
 // (a connection lost while the page stays (a network drop, the agent's machine asleep) is tried again by itself: first
 // after RETRY_FIRST_MS, then twice as long each time up to RETRY_MAX_MS, for as long as the grant lasts; #1620)
 export const RETRY_FIRST_MS = 1000;
@@ -201,14 +203,21 @@ export function mountAgentPairing(ws: PairingWorkspace, o: { otherTab?: () => st
   let storage: Pick<Storage, "getItem" | "setItem" | "removeItem"> | null = null;
   if (o.reload) { try { storage = o.reload.storage === undefined ? sessionStorage : o.reload.storage; } catch { storage = null; } }
   let leaving = false;
+  // (this document is over, though the browser may show it again: cached(), below)
+  let over = false;
   if (o.reload) {
-    addEventListener("pagehide", () => { leaving = true; markReloadLeft(storage, Date.now(), o.reload!.scope); });
+    // (an over one's record keeps the time it first left: its reload is no new departure)
+    addEventListener("pagehide", () => { if (over) return; leaving = true; markReloadLeft(storage, Date.now(), o.reload!.scope); });
     addEventListener("pageshow", (e) => { if ((e as PageTransitionEvent).persisted) leaving = false; });
   }
   // (an agent's runs of code (chat plan PR 4a): the page's run-holder.ts, only where the page offers them)
   const runVerbs = o.runVerbs;
-  const make = (port: number, how: { code: string } | { session: string; pairingId: string; agent: { name: string; client: string } } | { link: AgentLink; computer: string }, WebSocketImpl?: typeof WebSocket) =>
-    new AgentPairing(port, how, { ...(WebSocketImpl ? { WebSocketImpl } : {}), verbsFor: (actor, host) => ws.forAgent(actor, host), ...(ws.branchHost && o.branches ? { gitBranch: { params: o.branches.gitBranchParams, problem: o.branches.gitBranchProblem, run: (a) => o.branches!.gitBranch(ws.branchHost!(a.actor), a) } } : {}), ...(ws.branchHost && o.branches?.gitServe ? { gitVerbs: o.branches.gitServe(ws as unknown as { branchHost(actor: string): GitHost }) } : {}), store: ws, trashEntry, page, ...(runVerbs ? { runVerbs } : {}), ...(o.notebookEdit ? { notebookEdit: o.notebookEdit } : {}), ...(o.egressTurn ? { egressTurn: true } : {}), ...(o.onCreated ? { onCreated: onlyCurrent(() => pairing, o.onCreated) } : {}), ...(o.reload ? { reload: { storage, scope: o.reload.scope, leaving: () => leaving } } : {}) });
+  const make = (port: number, how: { code: string } | { session: string; pairingId: string; agent: { name: string; client: string } } | { link: AgentLink; computer: string }, WebSocketImpl?: typeof WebSocket) => {
+    // (every way to connect comes through here: none begins in a document that is over, such as an attempt that was
+    //  waiting when it was cached and goes on when it is shown again, before its reload)
+    if (over) throw new AgentError("closed", PAGE_LEFT);
+    return new AgentPairing(port, how, { ...(WebSocketImpl ? { WebSocketImpl } : {}), verbsFor: (actor, host) => ws.forAgent(actor, host), ...(ws.branchHost && o.branches ? { gitBranch: { params: o.branches.gitBranchParams, problem: o.branches.gitBranchProblem, run: (a) => o.branches!.gitBranch(ws.branchHost!(a.actor), a) } } : {}), ...(ws.branchHost && o.branches?.gitServe ? { gitVerbs: o.branches.gitServe(ws as unknown as { branchHost(actor: string): GitHost }) } : {}), store: ws, trashEntry, page, ...(runVerbs ? { runVerbs } : {}), ...(o.notebookEdit ? { notebookEdit: o.notebookEdit } : {}), ...(o.egressTurn ? { egressTurn: true } : {}), ...(o.onCreated ? { onCreated: onlyCurrent(() => pairing, o.onCreated) } : {}), ...(o.reload ? { reload: { storage, scope: o.reload.scope, leaving: () => leaving } } : {}) });
+  };
   // (the branches' records made right with their folders: now, and whenever the workspace changes; chat plan PR 3)
   // (`branches`: git_branch and its reconcile, on the pages that offer it (they import git-branch.ts), never in a
   //  pairing chunk of a page that doesn't, the LaTeX page's)
@@ -590,6 +599,19 @@ export function mountAgentPairing(ws: PairingWorkspace, o: { otherTab?: () => st
     p.drop(RELEASED);
     return true;
   }
+  /** The page went into the back/forward cache, and will load afresh if it is shown again (the page's part: only one
+   * that does so may call this, on its pagehide; the Agents page). The agent serves one page at a time, so a cached
+   * page must not keep its socket: closed, whatever the pairing's state (connecting, the Allow dialog open, granted;
+   * over a runner, its leg), as the browser closes it when it discards a page: no Revoke, no loss said, nothing tried
+   * again. What a return may use is the reload record, marked as any departure marks it; nothing in memory is. */
+  function cached() {
+    if (over) return;
+    if (o.reload) markReloadLeft(storage, Date.now(), o.reload.scope);
+    leaving = over = true;
+    retryGen++;
+    kept = null;
+    if (pairing && pairing.state !== "closed") pairing.drop(PAGE_LEFT);
+  }
 
   /** The first remembered grant still in force, for the page's "Use remembered access" (A14 N6); null if none. */
   async function remembered(): Promise<Kept["grant"] | null> {
@@ -796,7 +818,7 @@ export function mountAgentPairing(ws: PairingWorkspace, o: { otherTab?: () => st
     await grantDialog(p);
     return p;
   }
-  return { connect, connectVia, reconnectKept, remembered, release, releasable, useRemembered: () => { retryGen++; return reconnect(); }, get canReconnect() { return !!(kept ?? pairing?.lostRecord); }, get pairing() { return pairing; },
+  return { connect, connectVia, reconnectKept, remembered, release, releasable, cached, useRemembered: () => { retryGen++; return reconnect(); }, get canReconnect() { return !!(kept ?? pairing?.lostRecord); }, get pairing() { return pairing; },
     // (another way to connect, the page's own (the Agents page's Chat here): a pairing over its link, watched as any,
     //  and the grant dialog for it)
     adopt: (link: AgentLink, computer: string) => { if (pairing?.cleanup) throw new AgentError("busy", "Revoked; local cleanup pending."); retryGen++; const p = make(0, { link, computer }); watch(p); return p; }, grant: (p: AgentPairing) => { if (pairing?.cleanup) showBar(); else grantDialog(p); }, live: () => !pairing?.cleanup && pairingLive() };

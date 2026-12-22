@@ -992,3 +992,17 @@ export function markReloadLeft(s: ReloadStorage | null, now: number, scope: Relo
   try { r = parseReloadRecord(s.getItem(RELOAD_KEY)); } catch { return; }
   if (r && r.workspace === scope.workspace && r.page === scope.page) putReloadRecord(s, { ...r, leftAt: now });
 }
+/** Back to a page kept in the back/forward cache, which then loads afresh: that load's navigation type is "reload",
+ * for which a record past RETURN_MS is still one click, but the person came Back, for which it is over. So this
+ * page's record of a grant with no end, that old now, loses its leftAt: reloadDecision discards it, whatever the
+ * type. (Not just removed: the load would then find no record, and try a remembered grant in its place, S1.) The
+ * old one goes first, so a refused write leaves none. */
+export function endOverdueReturn(s: ReloadStorage | null, now: number, page: string): void {
+  if (!s) return;
+  let r: ReloadRecord | null = null;
+  try { r = parseReloadRecord(s.getItem(RELOAD_KEY)); } catch { return; }
+  if (!r || r.page !== page || r.grant.expires !== null || r.leftAt === undefined || now - r.leftAt <= RETURN_MS) return;
+  const { leftAt: _, ...rest } = r;
+  putReloadRecord(s, null);
+  putReloadRecord(s, rest);
+}

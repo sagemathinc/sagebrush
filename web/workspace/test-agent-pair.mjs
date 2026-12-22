@@ -6,7 +6,7 @@
 //   bun web/workspace/test-agent-pair.mjs
 import { failHint, agentSays, onlyCurrent, readConnect, unusableSession, ONLY_CODE, SAFARI, CHROME_ALLOW, OTHER_FAIL } from "./agent-ui.ts";
 import { handOver, takeHandoff, HANDOFF_KEY, HANDOFF_MS } from "./pair-handoff.ts";
-import { AgentPairing, AgentError, CHANGED_WHILE_RUNNING, parseStrict, actorOf, parseReloadRecord, reloadDecision, takeReloadRecord, putReloadRecord, markReloadLeft, RELOAD_KEY, RETURN_MS } from "./agent-pair.ts";
+import { AgentPairing, AgentError, CHANGED_WHILE_RUNNING, parseStrict, actorOf, parseReloadRecord, reloadDecision, takeReloadRecord, putReloadRecord, markReloadLeft, endOverdueReturn, RELOAD_KEY, RETURN_MS } from "./agent-pair.ts";
 
 let failures = 0;
 const ok = (c, msg) => { console.log((c ? "ok   " : "FAIL ") + msg); if (!c) failures++; };
@@ -591,6 +591,18 @@ ok(actorOf("Claude Code", "claude-code") === "agent:Claude-Code" && actorOf("", 
     ok(sx.getItem(RELOAD_KEY) === raw0, "U-1.other-workspace: the same page in another workspace leaves it byte for byte too");
     markReloadLeft(sx, 999, own);
     ok(parseReloadRecord(sx.getItem(RELOAD_KEY))?.leftAt === 999, "U-1.own-again: its own page's pagehide renews it");
+  }
+  // (Back to a page from the back/forward cache, which then loads as a "reload": past 10 min its record is over)
+  {
+    const at = (r, now, page = own.page) => { const sx = store(); putReloadRecord(sx, r); const raw = sx.getItem(RELOAD_KEY); endOverdueReturn(sx, now, page); return { same: sx.getItem(RELOAD_KEY) === raw, r: parseReloadRecord(sx.getItem(RELOAD_KEY)) }; };
+    const left = { ...noLeft, grant: { ...noLeft.grant, expires: null }, leftAt: 1000 }, scope = own;
+    ok(at(left, 1000 + RETURN_MS).same, "U-1.cached: a cached return at 10 min leaves the record as it is");
+    const over = at(left, 1000 + RETURN_MS + 1).r;
+    ok(over && !("leftAt" in over) && reloadDecision(over, { scope, navType: "reload", now: 1000 + RETURN_MS + 1 }) === "discard", "U-1.cached-over: 1 ms later it is one a reload discards, and still a record (never none)");
+    ok(at({ ...left, grant: { ...left.grant, expires: 1000 + 9 * RETURN_MS } }, 1000 + 2 * RETURN_MS).same && at(left, 1000 + 2 * RETURN_MS, own.page + "board/").same, "U-1.cached-others: a grant with an end, and another page's record, are left as they are");
+    const full = store(); putReloadRecord(full, left); full.setItem = () => { throw new Error("full"); };
+    endOverdueReturn(full, 1000 + RETURN_MS + 1, own.page);
+    ok(full.getItem(RELOAD_KEY) === null, "U-1.cached-full: storage that refuses the write is left with no record");
   }
   const taken = takeReloadRecord(s1);
   ok(taken.kind === "ok" && taken.record.leftAt === 777 && s1.getItem(RELOAD_KEY) === null, "R1-c: take returns the record and removes it before any attempt");
