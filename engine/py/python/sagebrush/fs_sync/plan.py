@@ -10,7 +10,8 @@ listing and the base are gathered before it, and every action is checked again w
 a plan, never an authority.
 
 Paths are relative, `/`-separated, and already normalized (NFC) by the caller; ignored paths are left out by the
-caller. `local` has files only. `remote` may include folder entries (kind "folder"): they are never planned as files
+caller. `local` has files only; `names` has everything else the scan saw here (`ScanResult.names`): folders, an empty one
+too, and what it skipped, since each holds its name on this disk (and an empty `Docs/` is where `docs/a` would go). `remote` may include folder entries (kind "folder"): they are never planned as files
 or documents, only used to find a file on one side where the other side has a folder (listed as a clash, neither side
 touched). Folders themselves aren't planned here: an upload or download makes the folders its path needs when it is
 applied. With `case_insensitive` (this computer's filesystem, detected by the scan, §4.4), names that differ only in
@@ -18,7 +19,8 @@ case (`_name_key`), both in the workspace or one here and one there, are one fil
 clash and none is acted on, with or without a base row (#13539). (Unless every one of them is a name here: then this disk
 tells them apart, and they are ordinary names, `_keys`.) So a rename that only changes case isn't carried to the other
 side: it is listed until the name there is changed too, since a delete and a create on one file could leave either
-undone. Once the names agree, the base row under the old spelling is moved to the new one (RENAME_ROW). That holds for folders too (named in the workspace, or implied by a path under them): two folders `A/` and `a/`
+undone. Once the names agree, the base row under the old spelling is moved to the new one (RENAME_ROW). That holds for
+folders too (named in the workspace, in `names`, or implied by a path under them): two folders `A/` and `a/`
 would be one folder here, so each is listed (`why="folder"`, at the topmost such folder) and nothing at or under either is acted on,
 on any side (audit B1314: downloading both moved `a/y` into `A/` here, and the next run uploaded `A/y` and deleted
 `a/y` in the workspace)."""
@@ -303,11 +305,13 @@ def _parents(paths):
     return out
 
 
-def plan(local, remote, base, mode=BOTH, computer=None, case_insensitive=False, room=MAX_PATH):
+def plan(local, remote, base, mode=BOTH, computer=None, case_insensitive=False, room=MAX_PATH, names=None):
     """`computer`: this computer's name for conflict copies (§2.3); the CLI passes the `remote login --name` name or
     the hostname. Without one, the label is "computer".
     `room`: the longest relative path the workspace takes under the synced folder (MAX_PATH less the folder's own
-    path and its slash). A conflict whose copy can't be named within it is listed as not applied (why="no-name")."""
+    path and its slash). A conflict whose copy can't be named within it is listed as not applied (why="no-name").
+    `names`: {path: whether it is a folder} for what the scan saw here that isn't in `local` (`ScanResult.names`). Without
+    it only the folders above `local`'s files are known, and an empty one that differs in case is missed."""
     if mode not in MODES:
         raise ValueError("mode is one of %s" % (MODES,))
     out = Plan(mode=mode, first=not base)
@@ -315,16 +319,19 @@ def plan(local, remote, base, mode=BOTH, computer=None, case_insensitive=False, 
     folders_fid = {p: remote[p].fid for p in folders}
     remote = {p: r for p, r in remote.items() if r.kind != "folder"}
     # (a listed folder implies its parents, as a file does)
-    local_dirs, remote_dirs = _parents(local), _parents(remote) | folders | _parents(folders)
+    names = names or {}
+    others = {p for p, is_dir in names.items() if not is_dir} - set(local)
+    local_dirs = _parents(local) | {p for p, is_dir in names.items() if is_dir}
+    remote_dirs = _parents(remote) | folders | _parents(folders)
     # (every name in use on either side, folders too, implied or listed: a conflict copy takes none of them; a file's
     # name in any case, as before; a folder's in any case only where names are compared without case, else exactly)
-    taken_keys = {_name_key(p) for p in set(local) | set(remote)}
+    taken_keys = {_name_key(p) for p in set(local) | others | set(remote)}
     taken_dirs = set()
     if case_insensitive:
         taken_keys |= {_name_key(p) for p in local_dirs | remote_dirs}
     else:
         taken_dirs = local_dirs | remote_dirs
-    keys = _keys(set(local) | local_dirs, set(remote) | remote_dirs, base) if case_insensitive else {}
+    keys = _keys(set(local) | others | local_dirs, set(remote) | remote_dirs, base) if case_insensitive else {}
 
     def key(p):
         return keys[p] if case_insensitive else p
@@ -341,7 +348,7 @@ def plan(local, remote, base, mode=BOTH, computer=None, case_insensitive=False, 
         # (#13539: and across the sides, files with files and folders with folders; a file against a folder is a type
         # clash, below. A folder here in a third spelling of clashing workspace ones isn't listed again)
         files, dirs = {}, {}
-        for p in set(local) | set(remote):
+        for p in set(local) | others | set(remote):
             files.setdefault(key(p), set()).add(p)
         for p in local_dirs | remote_dirs:
             dirs.setdefault(key(p), set()).add(p)
@@ -352,7 +359,7 @@ def plan(local, remote, base, mode=BOTH, computer=None, case_insensitive=False, 
     # (on a case-insensitive filesystem a folder's name in any case is that folder: a local file FOO where the workspace
     # has foo/ (or Foo/ and foo/) is the same clash; it was a delete-here of FOO, train HOLD finding 2)
     remote_dir_keys, local_dir_keys = {key(d) for d in remote_dirs}, {key(d) for d in local_dirs}
-    clash_roots = {p for p in local if key(p) in remote_dir_keys} | {p for p in remote if key(p) in local_dir_keys}
+    clash_roots = {p for p in set(local) | others if key(p) in remote_dir_keys} | {p for p in remote if key(p) in local_dir_keys}
     clash_keys = {key(p) for p in clash_roots}
     # (every clashed name without case: another spelling of one here is that name on this filesystem, #13546)
     alias_keys = {key(p) for p in case_clash | case_dirs | clash_roots} if case_insensitive else set()
@@ -385,7 +392,7 @@ def plan(local, remote, base, mode=BOTH, computer=None, case_insensitive=False, 
                 old_rows[p] = q[0]
     renamed = set(old_rows.values())
 
-    for p in sorted(set(local) | set(remote) | set(base) | (folders & set(local)) | case_dirs):
+    for p in sorted(set(local) | set(remote) | set(base) | (folders & set(local)) | case_dirs | case_clash | clash_roots):
         loc, rem, row = local.get(p), remote.get(p), base.get(p)
         if p in renamed:
             continue

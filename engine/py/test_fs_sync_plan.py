@@ -452,6 +452,46 @@ def test_case_clash_across_sides_13539():
     assert [(s.kind, s.path) for s in pl.steps] == [(P.UPLOAD, "FOO"), (P.DOWNLOAD, "foo")], pl.steps
 
 
+def test_case_clash_with_what_is_not_synced():
+    # a folder here with no file in it (empty, or holding only what is ignored), or one that was skipped, holds its name:
+    # a workspace folder that differs in case would be written into it, and then taken for deleted here
+    def steps(names, rem, rows=(), local=(), ci=True, mode=P.BOTH):
+        pl = P.plan({p: Local(A) for p in local}, {p: Remote(k, F1, A if k == "file" else None) for p, k in rem.items()},
+                    {p: Base(A, F1) for p in rows}, mode, "lap", case_insensitive=ci, names=names)
+        return [(s.kind, s.path, s.why) for s in pl.steps]
+    both = [(P.CASE_CLASH, "Docs", "folder"), (P.CASE_CLASH, "docs", "folder")]
+    for names in ({"Docs": True}, {"Docs": True, "Docs/.DS_Store": False}, {"Docs": True, "Docs/Sub": True}):
+        for rem in ({"docs/notes.txt": "file"}, {"docs": "folder"}, {"docs": "folder", "docs/sub/n": "file"}):
+            for rows in ((), ("docs/notes.txt",), ("Docs/notes.txt",)):
+                for mode in P.MODES:
+                    assert steps(names, rem, rows, mode=mode) == both, (names, rem, rows, mode)
+    # deeper, with the folders above agreeing
+    assert steps({"p": True, "p/Docs": True}, {"p/docs/n": "file", "p/k": "file"}, ("p/docs/n", "p/k"), ("p/k",)) == [
+        (P.CASE_CLASH, "p/Docs", "folder"), (P.CASE_CLASH, "p/docs", "folder")]
+    # the same name: written into it, and a file deleted here is deleted there, as before
+    assert steps({"docs": True}, {"docs/n": "file"}) == [(P.DOWNLOAD, "docs/n", None)]
+    assert steps({"docs": True}, {"docs/n": "file"}, ("docs/n",)) == [(P.DELETE_THERE, "docs/n", None)]
+    # a disk that tells case apart: two folders
+    assert steps({"Docs": True}, {"docs/n": "file"}, ci=False) == [(P.DOWNLOAD, "docs/n", None)]
+    # an empty folder nobody else has: nothing
+    assert steps({"Docs": True}, {"k": "file"}) == [(P.DOWNLOAD, "k", None)]
+    # a file that was skipped here (too big, a link): its name in another case isn't deleted there
+    for rows in ((), ("notes.txt",)):
+        assert steps({"Notes.txt": False}, {"notes.txt": "file"}, rows) == [
+            (P.CASE_CLASH, "Notes.txt", None), (P.CASE_CLASH, "notes.txt", None)], rows
+    # an empty folder at a file's name, a link at a folder's: neither side touched, on any disk
+    for ci in (True, False):
+        for rows in ((), ("foo",)):
+            assert steps({"foo": True}, {"foo": "file"}, rows, ci=ci) == [(P.TYPE_CLASH, "foo", None)], (rows, ci)
+        assert steps({"foo": False}, {"foo/a": "file"}, ("foo/a",), ci=ci) == [(P.TYPE_CLASH, "foo", None)], ci
+    assert steps({"Foo": True}, {"foo": "file"}, ("foo",)) == [(P.TYPE_CLASH, "foo", None)]
+    # two names here that this disk tells apart (sharp s): each its own
+    assert steps({"Stra\u00dfe": True, "Strasse": True}, {"Strasse/a": "file"}) == [(P.DOWNLOAD, "Strasse/a", None)]
+    # a conflict copy takes none of these names
+    pl = P.plan({"x": Local(A)}, {"x": Remote("file", F1, B_)}, {}, P.BOTH, "lap", names={"x (conflict, lap)": False, "x (conflict, lap) (2)": True})
+    assert [s.copy for s in pl.steps] == ["x (conflict, lap) (3)"], pl.steps
+
+
 def test_name_key_14514():
     def kinds(here, there, rows=()):
         pl = P.plan({p: Local(C) for p in here}, {p: Remote("file", f, h) for p, f, h in zip(there, (F1, F2), (A, B_))},

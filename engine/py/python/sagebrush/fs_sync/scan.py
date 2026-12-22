@@ -211,6 +211,9 @@ class LocalFile:
 class ScanResult:
     files: dict = field(default_factory=dict)       # NFC relative path -> LocalFile
     skipped: list = field(default_factory=list)     # (path, why)
+    #: NFC relative path -> whether it is a folder, for every other entry met: folders, empty or skipped ones too, and
+    #: skipped or ignored files. Each holds its name on this disk (plan's `names`)
+    names: dict = field(default_factory=dict)
     case_insensitive: bool = False
     hashed: int = 0                                 # files whose contents were read (the rest kept a known hash)
     temps: list = field(default_factory=list)       # download temps met (on-disk spelling), for move.sweep_temps
@@ -507,9 +510,16 @@ def _case_insensitive(root_fd, names):
     return sys.platform == "darwin"
 
 
-def _drop_renamed(out):
+def _drop_renamed(out, inodes):
     """A file (or its folder) renamed only in case during the walk can be listed under both names: one file, though the
-    plan takes two names here as two files (plan._keys). Both are skipped as changed, and the next run reads the one."""
+    plan takes two names here as two files (plan._keys). Both are skipped as changed, and the next run reads the one. Of
+    what isn't synced (`names`; `inodes`: path -> its device and inode), the name met last is kept."""
+    last = {}
+    for p in list(out.names):
+        k = (inodes[p], _name_key(p))
+        if k in last:
+            del out.names[last[k]]
+        last[k] = p
     seen = {}
     for p, f in out.files.items():
         seen.setdefault((f.dev, f.ino, _name_key(p)), []).append(p)
@@ -564,6 +574,7 @@ def scan(root, workspace_path="/", known=None, limits=None, probe=True):
     out = ScanResult()
     visited = [0]
     top_names = []
+    inodes = {}                     # path -> (st_dev, st_ino) of what goes in out.names
     shown = _home_short(root.path)
 
     clashes = set()                 # NFC paths with two spellings here: neither is synced, nor anything under them
@@ -627,8 +638,11 @@ def scan(root, workspace_path="/", known=None, limits=None, probe=True):
             st = os.stat(name, dir_fd=dfd, follow_symlinks=False)
         except OSError:
             out.skipped.append((rel, UNREADABLE))
+            out.names[rel], inodes[rel] = False, rel        # (what it is isn't known, only that the name is in use)
             return
         is_dir = stat.S_ISDIR(st.st_mode)
+        # (taken out again if it is a file that is kept)
+        out.names[rel], inodes[rel] = is_dir, (st.st_dev, st.st_ino)
         if name.startswith(TMP_PREFIX) and stat.S_ISREG(st.st_mode):
             out.temps.append(raw)
         if _DEFAULTS.ignored(rel, is_dir) or ignore.ignored(rel, is_dir):
@@ -681,6 +695,7 @@ def scan(root, workspace_path="/", known=None, limits=None, probe=True):
                 out.skipped.append((rel, CHANGED if err.errno == errno.ESTALE else UNREADABLE))
                 return
             out.hashed += 1
+        del out.names[rel]
         out.files[rel] = LocalFile(sha, *key, raw=raw,
                                    racy=racy(st.st_mtime_ns, st.st_ctime_ns, t0) or not kept[st.st_dev])
 
@@ -689,7 +704,7 @@ def scan(root, workspace_path="/", known=None, limits=None, probe=True):
         walk(root_fd, "", "", 0, Ignore(read_ignore_file(root_fd)))
         out.case_insensitive = _case_insensitive(root_fd, top_names)
         if out.case_insensitive:
-            _drop_renamed(out)
+            _drop_renamed(out, inodes)
     finally:
         os.close(root_fd)
     return out

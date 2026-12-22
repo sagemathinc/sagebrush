@@ -175,7 +175,7 @@ class Pair:
         local = {p: P.Local(f.sha256) for p, f in self.scan.files.items()}
         remote = {p: P.Remote(e.kind, e.fid, e.sha256, e.revision) for p, e in self.listing.items()}
         base = {p: P.Base(r.sha256, r.fid, r.snapshot, r.revision) for p, r in self.base.rows().items()}
-        return P.plan(local, remote, base, computer=COMPUTER)
+        return P.plan(local, remote, base, computer=COMPUTER, names=self.scan.names)
 
     def sync(self, plan=None, hooks=None, now=NOW, free_space=lambda fd: (os.fstat(fd).st_dev, 2**40)):
         plan = plan or self.plan()
@@ -1880,14 +1880,15 @@ def test_room_per_filesystem():
 def test_room_unmeasurable_fails_closed():
     p = Pair({}, {"x/a": b"a", "y/b": b"b"})
     try:
-        os.symlink("/tmp", p.path("x"))                             # (a link where a folder will be)
 
         def space(fd):
             if os.fstat(fd).st_ino == os.stat(p.local).st_ino:
                 return "root", 2**40
             raise OSError(errno.EIO, "Input/output error")
         os.mkdir(p.path("y"))
-        p.sync(free_space=space)
+        plan = p.plan()
+        os.symlink("/tmp", p.path("x"))                             # (a link where a folder will be, made since the plan)
+        p.sync(plan, free_space=space)
         assert sorted(p.kinds()) == [(P.DOWNLOAD, "x/a", A.SKIPPED, A.CHANGED_HERE),
                                      (P.DOWNLOAD, "y/b", A.SKIPPED, A.LOCAL_ERROR)]
         assert os.listdir(p.path("y")) == []
@@ -2201,6 +2202,27 @@ class CasePair(Pair):
         for d in (self.ws.files, self.ws.kinds, self.ws.revs):
             if old in d:
                 d[new] = d.pop(old)
+
+
+def test_empty_folder_here_in_another_case():
+    # (as on a case-insensitive disk: scan, plan and apply. Nothing is written into it, nothing deleted there)
+    for ignored in (False, True):
+        p = CasePair()
+        try:
+            os.mkdir(p.path("Docs"))
+            if ignored:
+                p.write("Docs/.DS_Store", b"x")
+            p.ws.put("docs/notes.txt", b"theirs")
+            for i in range(2):
+                p.sync(now=NOW + 100 * i)
+                assert [(s.kind, s.path) for s in p.plan().steps] == [(P.CASE_CLASH, "Docs"), (P.CASE_CLASH, "docs")]
+            assert list(p.ws.files) == ["docs/notes.txt"] and os.listdir(p.local) == ["Docs"], (p.ws.files, os.listdir(p.local))
+            # (renamed here to match: synced)
+            os.rename(p.path("Docs"), p.path("docs"))
+            p.sync(now=NOW + 300)
+            assert p.read("docs/notes.txt") == b"theirs" and in_sync(p)
+        finally:
+            p.close()
 
 
 def test_base_row_moved_after_a_case_rename():

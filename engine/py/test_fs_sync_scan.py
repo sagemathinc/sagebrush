@@ -1065,7 +1065,10 @@ def test_renamed_in_case_while_scanned():
     f = lambda ino: S.LocalFile("a" * 64, 1, 0, 0, ino, 1)
     out = S.ScanResult(files={"FOO": f(1), "foo": f(1), "Docs/x": f(2), "docs/x": f(2), "Masse": f(3), "Ma\u00dfe": f(4),
                               "one": f(5), "link": f(5)})
-    S._drop_renamed(out)
+    # (and what isn't synced, an empty folder as much: one name, the last)
+    out.names = {"Docs": True, "Pics": True, "pics": True, "docs": True, "Stra\u00dfe": True, "Strasse": True}
+    S._drop_renamed(out, {"Docs": (1, 6), "docs": (1, 6), "Pics": (1, 7), "pics": (1, 7), "Stra\u00dfe": (1, 8), "Strasse": (1, 9)})
+    assert sorted(out.names) == sorted(["docs", "pics", "Stra\u00dfe", "Strasse"]), out.names
     assert sorted(out.files) == sorted(["Masse", "Ma\u00dfe", "one", "link"]), out.files
     assert sorted(out.skipped) == [(p, S.CHANGED) for p in ("Docs/x", "FOO", "docs/x", "foo")], out.skipped
     # the scan asks it only where case is ignored
@@ -1080,6 +1083,34 @@ def test_renamed_in_case_while_scanned():
             assert sorted(S.scan(S.refuse_overlap(base, [])).files) == ([] if ci else ["FOO", "foo"])
     finally:
         S._case_insensitive = real
+        shutil.rmtree(base)
+
+
+def test_names_of_what_is_not_synced():
+    # every entry that isn't one of the files is in `names`: folders, empty, ignored and unreadable ones too, ignored
+    # files, links and files over the size limit
+    base = os.path.realpath(tempfile.mkdtemp(prefix="sb-fs-scan-"))
+    try:
+        for d in ("Empty", "Finder", "docs/Deep", "node_modules/in", "Mine"):
+            os.makedirs(os.path.join(base, d))
+        for p, n in (("Finder/.DS_Store", 1), ("docs/a", 1), ("Big", 9), ("node_modules/x", 1), ("Mine/x", 1), (".sagebrushignore", 0)):
+            with open(os.path.join(base, p), "w") as fh:
+                fh.write("Mine/\n" if n == 0 else "x" * n)
+        os.symlink("docs", os.path.join(base, "Link"))
+        out = S.scan(S.refuse_overlap(base, []), limits=dict(file_bytes=8))
+        assert "docs/a" in out.files and not set(out.files) & set(out.names), out
+        want = {"Empty": True, "Finder": True, "Finder/.DS_Store": False, "docs": True, "docs/Deep": True, "node_modules": True,
+                "Mine": True, "Big": False, "Link": False}
+        got = {p: d for p, d in out.names.items() if p != ".sagebrushignore"}
+        assert got == want, got
+        real, S.os.stat = os.stat, None
+        S.os.stat = lambda p, *a, **k: (_ for _ in ()).throw(PermissionError(13, "no")) if p == "a" else real(p, *a, **k)
+        try:
+            out = S.scan(S.refuse_overlap(base, []))
+        finally:
+            S.os.stat = real
+        assert out.names["docs/a"] is False and ("docs/a", S.UNREADABLE) in out.skipped, out
+    finally:
         shutil.rmtree(base)
 
 
