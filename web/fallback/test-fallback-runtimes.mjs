@@ -10,8 +10,11 @@
 //    it; a base plot as PNG; add-on packages and the repository policy; Stop restarts R (webR 0.6.1 can't evaluate
 //    again after its interrupt); a WebAssembly trap restarts R, said in its cell, never an R error with its text.
 // Needs a built site (bun web/build.ts).  CHROME=google-chrome bun web/fallback/test-fallback-runtimes.mjs
+// Add --octave to run only the self-hosted GNU Octave suite (see web/vendor/octave/README.md).
 // Append --r-notebook lesson.ipynb to run only that notebook and print one JSON result.
 // Set NO_JSPI=1 to exercise browsers without WebAssembly stack switching.
+import { distribution } from "../../scripts/octave-sources.mjs";
+import { octaveChecks } from "./octave-checks.mjs";
 import { spawn } from "node:child_process";
 import { cpSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -30,6 +33,17 @@ const check = (ok, what, detail) => { checks++; console.log((ok ? "ok   " : "FAI
 async function run() {
   // (the built page and its headers, as the site serves them, and a harness page beside it)
   cpSync(join(dist, "fallback"), join(site, "fallback"), { recursive: true });
+  const octave = process.argv.includes("--octave");
+  const sources = octave ? distribution() : undefined;
+  if (octave) {
+    const { archives } = sources;
+    check(archives.some(a => a.file === "lock.json") && archives.filter(a => /^octave-\d+\.patch$/.test(a.file)).length === 19,
+      "Octave: verified build lock and 19 patches");
+    const vendor = join(dist, "vendor/octave");
+    if (!existsSync(vendor)) throw new Error("No Octave runtime");
+    cpSync(join(dist, "index.html"), join(site, "notebook.html"));
+    cpSync(vendor, join(site, "vendor/octave"), { recursive: true });
+  }
   cpSync(join(dist, "sagebrush-analyze.js"), join(site, "sagebrush-analyze.js"));
   cpSync(join(dist, "_headers"), join(site, "_headers"));
   const { scriptHashes } = await import("../csp.ts");
@@ -76,6 +90,7 @@ async function run() {
   writeFileSync(policy, readFileSync(policy, "utf8").replace(scriptHashes(original)[0], "$& " + scriptHashes(faults)[0]));
 
   writeFileSync(join(site, "entry.js"), [
+    `import ${J(join(web, "notebook/octave-names.js"))};`,
     `export { routeNotebookKernel } from ${J(join(web, "notebook/fallback-kernel.js"))};`,
     `export { fallbackFiles } from ${J(join(web, "notebook/fallback-files.js"))};`,
     `export { Workspace } from ${J(join(web, "workspace/api.ts"))};`,
@@ -112,7 +127,7 @@ window.select = (useRemote) => { window.K = routeNotebookKernel(useRemote ? remo
 select(false);
 window.exec = (mode, code, o = {}) => new Promise((res) => {
   const r = { out: "", disp: [] };
-  K.execute(code, { mode, ...o }, { start() {}, out(t, e) { r.out += (e ? "[err]" : "") + t; }, display(b) { r.disp.push(b["text/plain"] ?? (b["image/png"] ? "PNG" : "?")); }, done(ms, info) { r.info = info; res(r); }, stopped(m) { r.stopped = m; res(r); }, skipped() { r.skipped = true; res(r); } });
+  K.execute(code, { mode, ...o }, { start() {}, input(prompt, reply) { r.prompt = prompt; reply(window.answer ?? null); }, out(t, e) { r.out += (e ? "[err]" : "") + t; }, display(b) { r.disp.push(mode === "octave" ? b : b["text/plain"] ?? (b["image/png"] ? "PNG" : "?")); }, done(ms, info) { r.info = info; res(r); }, stopped(m) { r.stopped = m; res(r); }, skipped() { r.skipped = true; res(r); } });
 });
 // Observe package traffic at the notebook boundary, without changing the runtime's CSP.
 window.requests = [];
@@ -253,7 +268,14 @@ window.ready = true;
   await new Promise((ok, no) => { ws.onopen = ok; ws.onerror = no; });
   let n = 0;
   const pending = new Map();
-  ws.onmessage = (e) => { const m = JSON.parse(e.data); if (m.id) pending.get(m.id)?.(m); };
+  const requests = new Set();
+  let transferred = 0;
+  ws.onmessage = (e) => {
+    const m = JSON.parse(e.data);
+    if (m.id) pending.get(m.id)?.(m);
+    if (m.method === "Network.requestWillBeSent" && m.params.request.url.includes("/vendor/octave/")) requests.add(m.params.requestId);
+    if (m.method === "Network.loadingFinished" && requests.delete(m.params.requestId)) transferred += m.params.encodedDataLength;
+  };
   const send = (method, params = {}, ms = 15000, sessionId) => new Promise((ok, no) => {
     const id = ++n, t = setTimeout(() => { pending.delete(id); no(new Error("CDP timeout " + method)); }, ms);
     pending.set(id, (m) => { clearTimeout(t); pending.delete(id); ok(m.result ?? m.error); });
@@ -261,6 +283,7 @@ window.ready = true;
   });
   const ev = async (expression, ms = 300000) => { const r = await send("Runtime.evaluate", { expression, returnByValue: true, awaitPromise: true }, ms); if (r.exceptionDetails) throw new Error(J(r.exceptionDetails).slice(0, 400)); return r.result?.value; };
   // (localhost: a secure context, as the site is)
+  if (octave) await send("Network.enable");
   await send("Page.navigate", { url: `http://localhost:${port}/` });
   for (let i = 0; i < 200 && !(await ev("window.ready === true", 5000).catch(() => false)); i++) await sleep(50);
   const py = (code, o) => ev(`exec("cpython", ${J(code)}, ${J(o ?? {})})`);
@@ -297,6 +320,8 @@ window.ready = true;
     check(actual === expected, `${mode}: ${text} + Tab gives ${expected}`, actual);
   };
 
+  if (octave) await octaveChecks({ sources, site, send, ev, ask, tab, check, transferred: () => transferred });
+  else {
   const reason = "R (webR) stopped with an error: injected complete. The R session was restarted; run the cells again.\n";
   const queueMessage = "Stopped: the runtime restarted after an error in an earlier cell";
   for (const kind of ["reactive", "stop", "reopen", "same", "insert", "other"]) {
@@ -1588,6 +1613,7 @@ await asyncio.Future()`, 5000);
       install.info.files.writes.includes(description) && two.out === "[1] 2\n" && answer.out === "[1] 42\n" &&
       save.info.files.writes.includes("/lesson/note.txt") && loaded.info.files.reads.includes(description) && loaded.out === "a2\n",
       "R: later cells run and load the saved package after " + code, [install, two, answer, save, loaded]);
+  }
   }
 }
 try {

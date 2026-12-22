@@ -55,6 +55,23 @@
     "upstream_version": "NumPy 2.5.1"
   },
   {
+    "name": "numpy.flatiter",
+    "kind": "class",
+    "signature": "",
+    "summary": "Use a.flat to iterate over an array in C order or assign through flat indices.",
+    "examples": [
+      {
+        "code": "a = np.arange(6).reshape(2, 3).T\nf = a.flat\nf[1:4] = [7, 8]\nprint(isinstance(f, np.flatiter), a.tolist())",
+        "expected": "True [[0, 7], [8, 7], [2, 5]]\n"
+      }
+    ],
+    "differs": [
+      "Indexed writes through the flat iterator of a non-contiguous string array raise ValueError."
+    ],
+    "status": "partial",
+    "upstream_version": "NumPy 2.5.1"
+  },
+  {
     "name": "numpy.frombuffer",
     "kind": "function",
     "signature": "(buffer, dtype=float, count=-1, offset=0)",

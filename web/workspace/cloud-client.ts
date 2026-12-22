@@ -28,6 +28,8 @@ export class CloudError extends Error {
   readonly status: number;
   readonly code: string;
   readonly head: ConflictHead | undefined;
+  /** the refusal was the token route's (getting access), not the call's own: a 404 here says nothing of a volume */
+  fromToken = false;
   constructor(status: number, code: string, message: string, head?: ConflictHead) {
     super(message);
     this.name = "CloudError";
@@ -70,7 +72,9 @@ export class CloudClient {
     this.tokenLoad = (async () => {
       try {
         const r = await this.fetchFn(this.origin + PREFIX + "token", { credentials: "same-origin" });
-        const v = (await this.parse(r)) as { token: string; expires_ms: number };
+        let v: { token: string; expires_ms: number };
+        try { v = (await this.parse(r)) as { token: string; expires_ms: number }; }
+        catch (e) { if (e instanceof CloudError) e.fromToken = true; throw e; }
         this.token = { value: v.token, expires: v.expires_ms };
         return v.token;
       } finally {
