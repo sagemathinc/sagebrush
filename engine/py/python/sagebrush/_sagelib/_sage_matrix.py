@@ -1773,9 +1773,23 @@ class Matrix:
         finite, number or numerical field or a polynomial ring, or a vector
         over the last, both in the ring where they meet (the rows of such a
         matrix were read as entries); None for any other.  As in Sage, a ZZ
-        matrix augmented by one that isn't over polynomials stays over ZZ."""
+        matrix that is augmented stays over ZZ: TypeError unless the other's
+        entries are integers there (a constant of GF(5)[x] is)."""
         f, kind = _ffmat(), type(other).__name__
         if kind not in ("FFMatrix", "FFVector"):
+            # (polynomials over a finite ring without matrices of their own, GF(5)[x, y]: the same rule)
+            try:
+                rows = other._rows if isinstance(other, Matrix) else [[x] for x in _bounded_list(other, self.nrows())] if column else [_bounded_list(other, self.ncols())]
+            except ValueError:
+                return None  # (a vector too long: the caller's error)
+            here, there = (any(_is_polynomial(x) and f._characteristic(x.parent()) for r in M for x in r) for M in (self._rows, rows))
+            if not (here or there):
+                return None
+            R = f._entries_ring(self)
+            if there and R is _sa().QQ or here and isinstance(other, Matrix) and f._entries_ring(other) is _sa().QQ:
+                raise TypeError("no common canonical parent for the entries of the two matrices")
+            if R is _sa().ZZ and column:
+                return self, Matrix(R, [[_ring_entry(x, R) for x in r] for r in rows], other.ncols() if isinstance(other, Matrix) else 1)
             return None
         S = other._base
         poly = f._poly_base(S)
@@ -1784,8 +1798,8 @@ class Matrix:
                 return None
             other = f.FFMatrix(S, [[x] for x in other], 1) if column else f.FFMatrix(S, [list(other)])
         R = f._entries_ring(self)
-        if R is _sa().ZZ and column and not poly:
-            return self, Matrix(R, [[R(x) for x in r] for r in other._rows], other.ncols())
+        if R is _sa().ZZ and column:
+            return self, Matrix(R, [[_ring_entry(x, R) for x in r] for r in other._rows], other.ncols())
         if R is _sa().SR:
             F = R if f._characteristic(S) == 0 else None
         else:
@@ -1814,6 +1828,7 @@ class Matrix:
         base = getattr(other, "_base", None)
         if type(other).__name__ == "FFMatrix" and getattr(base, "_is_generic_field", False):
             import _sage_ffmat
+            _sage_ffmat._check_foreign(base, self._rows)
             return _sage_ffmat.FFMatrix(base, self._rows, self.ncols())
         return None
 

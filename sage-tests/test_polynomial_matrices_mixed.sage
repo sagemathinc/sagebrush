@@ -67,3 +67,66 @@ print(matrix([[pi]]).augment(vector(RealField(100),[3])), matrix(RR,1,1,[2]).sta
 print(matrix(ZZ,1,1,[7]).augment(matrix(GF(5),1,1,[7])), matrix(ZZ,1,1,[7]).stack(matrix(GF(5),1,1,[7])))
 print(result(lambda: matrix(GF(5),1,1,[1]).augment(vector([1/2]))), result(lambda: matrix(K,1,1,[s]).apply_map(lambda t: t+1, QQ)))
 print(matrix(GF(7),[[1,2],[3,4]]).apply_map(lambda t: t^2), matrix(K,1,1,[s]).apply_map(lambda t: t^2, QQ).base_ring())
+
+# augment and stack over every ordered pair of rings: the entries and the ring.
+# (ZZ augmented by QQ is left out: Sage 10.10 refuses 1/2 there, Sagebrush joins over QQ.)
+def joined(f):
+    m = result(f)
+    return m if isinstance(m, str) else (m.list(), m.base_ring())
+rings = [(ZZ,7,2), (QQ,1/2,3), (GF(5),3,1), (GF(5)['x'],2*w+3,2), (GF(7)['x'],GF(7)['x'].gen()+6,3), (QQ['x,y'],a+7*b,4)]
+for R, r, r0 in rings:
+    for S, s, s0 in rings:
+        if (S is QQ and R in (ZZ, GF(5))):
+            continue
+        print(R, '|', S)
+        for e, f in ((r,s), (r,s0), (r0,s)):
+            L = matrix(R,[[e]]); M = matrix(S,[[f]])
+            print(joined(lambda: L.augment(M)), joined(lambda: L.stack(M)))
+        if S not in (ZZ, QQ, GF(5)):
+            print(joined(lambda: matrix(R,[[r]]).augment(vector(S,[s]))), joined(lambda: matrix(R,[[r]]).stack(vector(S,[s]))))
+print(joined(lambda: matrix([[7]]).augment(matrix(GF(5)['x'],[[2]]))), joined(lambda: matrix([[7]]).augment(vector([w^0]))))
+
+# Beside ZZ[x], ZZ[x, y] and QQ[x], whose matrices Sagebrush keeps as symbolic ones: the entries.
+z2 = ZZ['x,y'].gen(1)
+for p in (z+7, z2+7, q/2+7):
+    for c in (7, 1/2):
+        L = matrix([[c]]); M = matrix([[p]])
+        print(L.stack(M).list(), M.stack(L).list(), M.augment(L).list(), M.stack(M).list())
+    print(matrix(QQ,[[1/2]]).augment(matrix([[p]])).list())
+
+# The pivot columns.
+print(matrix([[w,w^2,1],[1,w,3]]).pivots(), matrix([[a,b],[b,a]]).pivots(), matrix([[0,w],[0,1]]).pivots(), matrix(GF(5)['x'],2,2,0).pivots())
+
+# GF(5)[x, y], whose matrices Sagebrush keeps as symbolic ones: 1/2 has no place there, and ZZ augmented keeps ZZ.
+h = GF(5)['x,y'].gen(0); H = matrix([[h]])
+print(matrix([[7]]).augment(matrix([[h^0*2]])).list(), matrix([[7]]).augment(vector([h^0*2])).list())
+print([result(lambda: f()) for f in (lambda: matrix([[7]]).augment(H), lambda: matrix([[7]]).augment(vector([h])),
+       lambda: matrix([[1/2]]).stack(H), lambda: H.stack(matrix([[1/2]])), lambda: H.augment(matrix([[1/2]])), lambda: matrix([[1/2]]).stack(vector([h])))])
+print([m.list() == [h.parent()(e) for e in l] for m, l in ((matrix([[7]]).stack(H), (7,h)), (H.stack(matrix([[7]])), (h,7)), (H.augment(matrix([[7]])), (h,7)))])
+
+# A number field or GF(25) beside QQ[x] or ZZ[x]: over K[x] as in Sage, or refused, and never x at K's generator.
+def kept(f, want):
+    m = result(f)
+    return m in ('TypeError', 'NotImplementedError') or m.list() == want
+for R in (K, CyclotomicField(5), GF(25,'g')):
+    r = R.gen()
+    A = matrix(R,[[r,1],[2,3]])
+    for p in (z, q):
+        if R.characteristic() and p is q:
+            continue
+        T = R['x']; X = T.gen(); M = matrix([[p,1],[1,p]]); u = vector([p,1])
+        tests = [(lambda: A.augment(M), [r,1,X,1,2,3,1,X]), (lambda: A.stack(M), [r,1,2,3,X,1,1,X]), (lambda: M.augment(A), [X,1,r,1,1,X,2,3]),
+                 (lambda: A.augment(u), [r,1,X,2,3,1]), (lambda: A.stack(u), [r,1,2,3,X,1]), (lambda: A*M, [r*X+1,X+r,2*X+3,3*X+2]),
+                 (lambda: M*A, [r*X+2,X+3,2*X+r,3*X+1]), (lambda: A+M, [X+r,2,3,X+3]), (lambda: M-A, [X-r,0,-1,X-3])]
+        print([kept(f, [T(e) for e in l]) for f, l in tests])
+C3 = matrix([[QQ['x'](3)]])
+print(matrix(K,[[K.gen()]]).augment(C3).list(), (matrix(K,[[K.gen()]])*C3).list())
+
+# Equality where the two rings meet.
+xs = [GF(7)['x'].gen(), z, q, a]
+for g in xs:
+    print([(matrix([[g,1]]) == matrix([[h,1]]), matrix([[g,1]]) != matrix([[h,1]]), matrix([[g,1]]) == matrix([[h,2]]), vector([g,1]) == vector([h,1])) for h in xs])
+for g in (xs[0], xs[3]):
+    print([(matrix([[g]]) == h, matrix([[h]]) == g, matrix([[g]]) == h+1) for h in xs])
+g = GF(7)['x'].gen(); g1 = (g^2+1)/g
+print(matrix([[g1]]) == matrix([[7+g1]]), matrix([[g1*g]]) == matrix([[z^2+8]]), matrix([[z^2+8]]) == matrix([[g1*g]]))

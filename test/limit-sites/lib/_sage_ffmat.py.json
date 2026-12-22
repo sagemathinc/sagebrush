@@ -263,6 +263,10 @@
   "class": "2",
   "owner": "python"
  },
+ "lib/_sage_ffmat.py :: _check_foreign :: raise NotImplementedError(\"a matrix over %r with polynomials of %r is not available in sagebrush yet\" % (R, x.parent())) #0": {
+  "class": "coverage",
+  "owner": "Sage polynomial matrices"
+ },
  "lib/_sage_ffmat.py :: _echelon :: raise NotImplementedError(\"field elimination over %r is not available in sagebrush yet\" % base) #0": {
   "class": "coverage",
   "owner": "Sage polynomial matrices"

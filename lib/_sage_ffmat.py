@@ -1035,6 +1035,8 @@ def _coerced_eq(x, y):
             # (no coercion of a scalar into a free module or a non-square
             # matrix space; an integral zero converts to its zero)
             return _integral_zero(y) and not any(_entries(rows))
+        if _poly_base(b[1]):
+            R = _rows_ring(R, rows)  # (a matrix over ZZ[x] says it is over SR)
         P = _vector_pushout(R, b[1])
         if P is None:
             # (Sage meets a ring of positive characteristic and the symbolic
@@ -1053,7 +1055,11 @@ def _coerced_eq(x, y):
         return False
     if R is b[1] or R == b[1]:
         return all(bool(u == v) for u, v in zip(_entries(rows), _entries(b[2])))
-    P = _vector_pushout(R, b[1])
+    S = b[1]
+    if _poly_base(R) or _poly_base(S):
+        # (a matrix over ZZ[x] says it is over SR)
+        R, S = _rows_ring(R, rows), _rows_ring(S, b[2])
+    P = _vector_pushout(R, S)
     if P is None:
         return False
     return all(bool(P(u) == P(v)) for u, v in zip(_entries(rows), _entries(b[2])))
@@ -1117,6 +1123,19 @@ def _rows_ring(R, rows):
             elif not isinstance(x, (int, _F)):
                 return R
     return R if P is None else P
+
+
+def _check_foreign(R, rows):
+    """Refuse rows to be read over R, no polynomial ring, when they
+    have a polynomial that isn't constant: K(x) is x at K's generator, and
+    the matrix belongs over K[x], which has no matrices here."""
+    if R is _sa().SR or _poly_base(R):
+        return
+    for x in _entries(rows):
+        if getattr(x, "_sb_ring_element", False):
+            for p in (x.numerator(), x.denominator()) if _fraction_entry(x) else (x,):
+                if not (p.is_constant() if hasattr(p, "is_constant") else p.degree() <= 0):
+                    raise NotImplementedError("a matrix over %r with polynomials of %r is not available in sagebrush yet" % (R, x.parent()))
 
 
 def _vec_base(v):
@@ -2373,6 +2392,7 @@ class FFMatrix:
             if bad or not compatible:
                 raise TypeError("unsupported operand parent(s) for %s: '%s' and '%s'" % (op, a.parent(), b.parent()))
         if compatible:
+            _check_foreign(self._base, o._rows)
             return FFMatrix(self._base, o._rows, o.ncols())
         return o
 

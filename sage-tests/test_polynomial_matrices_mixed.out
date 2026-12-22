@@ -67,3 +67,184 @@ True
 TypeError TypeError
 [1 4]
 [2 2] Rational Field
+Integer Ring | Integer Ring
+([7, 7], Integer Ring) ([7, 7], Integer Ring)
+([7, 2], Integer Ring) ([7, 2], Integer Ring)
+([2, 7], Integer Ring) ([2, 7], Integer Ring)
+Integer Ring | Finite Field of size 5
+([7, 3], Integer Ring) ([2, 3], Finite Field of size 5)
+([7, 1], Integer Ring) ([2, 1], Finite Field of size 5)
+([2, 3], Integer Ring) ([2, 3], Finite Field of size 5)
+Integer Ring | Univariate Polynomial Ring in x over Finite Field of size 5
+TypeError ([2, 2*x + 3], Univariate Polynomial Ring in x over Finite Field of size 5)
+([7, 2], Integer Ring) ([2, 2], Univariate Polynomial Ring in x over Finite Field of size 5)
+TypeError ([2, 2*x + 3], Univariate Polynomial Ring in x over Finite Field of size 5)
+TypeError ([2, 2*x + 3], Univariate Polynomial Ring in x over Finite Field of size 5)
+Integer Ring | Univariate Polynomial Ring in x over Finite Field of size 7
+TypeError ([0, x + 6], Univariate Polynomial Ring in x over Finite Field of size 7)
+([7, 3], Integer Ring) ([0, 3], Univariate Polynomial Ring in x over Finite Field of size 7)
+TypeError ([2, x + 6], Univariate Polynomial Ring in x over Finite Field of size 7)
+TypeError ([0, x + 6], Univariate Polynomial Ring in x over Finite Field of size 7)
+Integer Ring | Multivariate Polynomial Ring in x, y over Rational Field
+TypeError ([7, x + 7*y], Multivariate Polynomial Ring in x, y over Rational Field)
+([7, 4], Integer Ring) ([7, 4], Multivariate Polynomial Ring in x, y over Rational Field)
+TypeError ([2, x + 7*y], Multivariate Polynomial Ring in x, y over Rational Field)
+TypeError ([7, x + 7*y], Multivariate Polynomial Ring in x, y over Rational Field)
+Rational Field | Integer Ring
+([1/2, 7], Rational Field) ([1/2, 7], Rational Field)
+([1/2, 2], Rational Field) ([1/2, 2], Rational Field)
+([3, 7], Rational Field) ([3, 7], Rational Field)
+Rational Field | Rational Field
+([1/2, 1/2], Rational Field) ([1/2, 1/2], Rational Field)
+([1/2, 3], Rational Field) ([1/2, 3], Rational Field)
+([3, 1/2], Rational Field) ([3, 1/2], Rational Field)
+Rational Field | Finite Field of size 5
+TypeError TypeError
+TypeError TypeError
+TypeError TypeError
+Rational Field | Univariate Polynomial Ring in x over Finite Field of size 5
+TypeError TypeError
+TypeError TypeError
+TypeError TypeError
+TypeError TypeError
+Rational Field | Univariate Polynomial Ring in x over Finite Field of size 7
+TypeError TypeError
+TypeError TypeError
+TypeError TypeError
+TypeError TypeError
+Rational Field | Multivariate Polynomial Ring in x, y over Rational Field
+([1/2, x + 7*y], Multivariate Polynomial Ring in x, y over Rational Field) ([1/2, x + 7*y], Multivariate Polynomial Ring in x, y over Rational Field)
+([1/2, 4], Multivariate Polynomial Ring in x, y over Rational Field) ([1/2, 4], Multivariate Polynomial Ring in x, y over Rational Field)
+([3, x + 7*y], Multivariate Polynomial Ring in x, y over Rational Field) ([3, x + 7*y], Multivariate Polynomial Ring in x, y over Rational Field)
+([1/2, x + 7*y], Multivariate Polynomial Ring in x, y over Rational Field) ([1/2, x + 7*y], Multivariate Polynomial Ring in x, y over Rational Field)
+Finite Field of size 5 | Integer Ring
+([3, 2], Finite Field of size 5) ([3, 2], Finite Field of size 5)
+([3, 2], Finite Field of size 5) ([3, 2], Finite Field of size 5)
+([1, 2], Finite Field of size 5) ([1, 2], Finite Field of size 5)
+Finite Field of size 5 | Finite Field of size 5
+([3, 3], Finite Field of size 5) ([3, 3], Finite Field of size 5)
+([3, 1], Finite Field of size 5) ([3, 1], Finite Field of size 5)
+([1, 3], Finite Field of size 5) ([1, 3], Finite Field of size 5)
+Finite Field of size 5 | Univariate Polynomial Ring in x over Finite Field of size 5
+([3, 2*x + 3], Univariate Polynomial Ring in x over Finite Field of size 5) ([3, 2*x + 3], Univariate Polynomial Ring in x over Finite Field of size 5)
+([3, 2], Univariate Polynomial Ring in x over Finite Field of size 5) ([3, 2], Univariate Polynomial Ring in x over Finite Field of size 5)
+([1, 2*x + 3], Univariate Polynomial Ring in x over Finite Field of size 5) ([1, 2*x + 3], Univariate Polynomial Ring in x over Finite Field of size 5)
+([3, 2*x + 3], Univariate Polynomial Ring in x over Finite Field of size 5) ([3, 2*x + 3], Univariate Polynomial Ring in x over Finite Field of size 5)
+Finite Field of size 5 | Univariate Polynomial Ring in x over Finite Field of size 7
+TypeError TypeError
+TypeError TypeError
+TypeError TypeError
+TypeError TypeError
+Finite Field of size 5 | Multivariate Polynomial Ring in x, y over Rational Field
+TypeError TypeError
+TypeError TypeError
+TypeError TypeError
+TypeError TypeError
+Univariate Polynomial Ring in x over Finite Field of size 5 | Integer Ring
+([2*x + 3, 2], Univariate Polynomial Ring in x over Finite Field of size 5) ([2*x + 3, 2], Univariate Polynomial Ring in x over Finite Field of size 5)
+([2*x + 3, 2], Univariate Polynomial Ring in x over Finite Field of size 5) ([2*x + 3, 2], Univariate Polynomial Ring in x over Finite Field of size 5)
+([2, 2], Univariate Polynomial Ring in x over Finite Field of size 5) ([2, 2], Univariate Polynomial Ring in x over Finite Field of size 5)
+Univariate Polynomial Ring in x over Finite Field of size 5 | Rational Field
+TypeError TypeError
+TypeError TypeError
+TypeError TypeError
+Univariate Polynomial Ring in x over Finite Field of size 5 | Finite Field of size 5
+([2*x + 3, 3], Univariate Polynomial Ring in x over Finite Field of size 5) ([2*x + 3, 3], Univariate Polynomial Ring in x over Finite Field of size 5)
+([2*x + 3, 1], Univariate Polynomial Ring in x over Finite Field of size 5) ([2*x + 3, 1], Univariate Polynomial Ring in x over Finite Field of size 5)
+([2, 3], Univariate Polynomial Ring in x over Finite Field of size 5) ([2, 3], Univariate Polynomial Ring in x over Finite Field of size 5)
+Univariate Polynomial Ring in x over Finite Field of size 5 | Univariate Polynomial Ring in x over Finite Field of size 5
+([2*x + 3, 2*x + 3], Univariate Polynomial Ring in x over Finite Field of size 5) ([2*x + 3, 2*x + 3], Univariate Polynomial Ring in x over Finite Field of size 5)
+([2*x + 3, 2], Univariate Polynomial Ring in x over Finite Field of size 5) ([2*x + 3, 2], Univariate Polynomial Ring in x over Finite Field of size 5)
+([2, 2*x + 3], Univariate Polynomial Ring in x over Finite Field of size 5) ([2, 2*x + 3], Univariate Polynomial Ring in x over Finite Field of size 5)
+([2*x + 3, 2*x + 3], Univariate Polynomial Ring in x over Finite Field of size 5) ([2*x + 3, 2*x + 3], Univariate Polynomial Ring in x over Finite Field of size 5)
+Univariate Polynomial Ring in x over Finite Field of size 5 | Univariate Polynomial Ring in x over Finite Field of size 7
+TypeError TypeError
+TypeError TypeError
+TypeError TypeError
+TypeError TypeError
+Univariate Polynomial Ring in x over Finite Field of size 5 | Multivariate Polynomial Ring in x, y over Rational Field
+TypeError TypeError
+TypeError TypeError
+TypeError TypeError
+TypeError TypeError
+Univariate Polynomial Ring in x over Finite Field of size 7 | Integer Ring
+([x + 6, 0], Univariate Polynomial Ring in x over Finite Field of size 7) ([x + 6, 0], Univariate Polynomial Ring in x over Finite Field of size 7)
+([x + 6, 2], Univariate Polynomial Ring in x over Finite Field of size 7) ([x + 6, 2], Univariate Polynomial Ring in x over Finite Field of size 7)
+([3, 0], Univariate Polynomial Ring in x over Finite Field of size 7) ([3, 0], Univariate Polynomial Ring in x over Finite Field of size 7)
+Univariate Polynomial Ring in x over Finite Field of size 7 | Rational Field
+TypeError TypeError
+TypeError TypeError
+TypeError TypeError
+Univariate Polynomial Ring in x over Finite Field of size 7 | Finite Field of size 5
+TypeError TypeError
+TypeError TypeError
+TypeError TypeError
+Univariate Polynomial Ring in x over Finite Field of size 7 | Univariate Polynomial Ring in x over Finite Field of size 5
+TypeError TypeError
+TypeError TypeError
+TypeError TypeError
+TypeError TypeError
+Univariate Polynomial Ring in x over Finite Field of size 7 | Univariate Polynomial Ring in x over Finite Field of size 7
+([x + 6, x + 6], Univariate Polynomial Ring in x over Finite Field of size 7) ([x + 6, x + 6], Univariate Polynomial Ring in x over Finite Field of size 7)
+([x + 6, 3], Univariate Polynomial Ring in x over Finite Field of size 7) ([x + 6, 3], Univariate Polynomial Ring in x over Finite Field of size 7)
+([3, x + 6], Univariate Polynomial Ring in x over Finite Field of size 7) ([3, x + 6], Univariate Polynomial Ring in x over Finite Field of size 7)
+([x + 6, x + 6], Univariate Polynomial Ring in x over Finite Field of size 7) ([x + 6, x + 6], Univariate Polynomial Ring in x over Finite Field of size 7)
+Univariate Polynomial Ring in x over Finite Field of size 7 | Multivariate Polynomial Ring in x, y over Rational Field
+TypeError TypeError
+TypeError TypeError
+TypeError TypeError
+TypeError TypeError
+Multivariate Polynomial Ring in x, y over Rational Field | Integer Ring
+([x + 7*y, 7], Multivariate Polynomial Ring in x, y over Rational Field) ([x + 7*y, 7], Multivariate Polynomial Ring in x, y over Rational Field)
+([x + 7*y, 2], Multivariate Polynomial Ring in x, y over Rational Field) ([x + 7*y, 2], Multivariate Polynomial Ring in x, y over Rational Field)
+([4, 7], Multivariate Polynomial Ring in x, y over Rational Field) ([4, 7], Multivariate Polynomial Ring in x, y over Rational Field)
+Multivariate Polynomial Ring in x, y over Rational Field | Rational Field
+([x + 7*y, 1/2], Multivariate Polynomial Ring in x, y over Rational Field) ([x + 7*y, 1/2], Multivariate Polynomial Ring in x, y over Rational Field)
+([x + 7*y, 3], Multivariate Polynomial Ring in x, y over Rational Field) ([x + 7*y, 3], Multivariate Polynomial Ring in x, y over Rational Field)
+([4, 1/2], Multivariate Polynomial Ring in x, y over Rational Field) ([4, 1/2], Multivariate Polynomial Ring in x, y over Rational Field)
+Multivariate Polynomial Ring in x, y over Rational Field | Finite Field of size 5
+TypeError TypeError
+TypeError TypeError
+TypeError TypeError
+Multivariate Polynomial Ring in x, y over Rational Field | Univariate Polynomial Ring in x over Finite Field of size 5
+TypeError TypeError
+TypeError TypeError
+TypeError TypeError
+TypeError TypeError
+Multivariate Polynomial Ring in x, y over Rational Field | Univariate Polynomial Ring in x over Finite Field of size 7
+TypeError TypeError
+TypeError TypeError
+TypeError TypeError
+TypeError TypeError
+Multivariate Polynomial Ring in x, y over Rational Field | Multivariate Polynomial Ring in x, y over Rational Field
+([x + 7*y, x + 7*y], Multivariate Polynomial Ring in x, y over Rational Field) ([x + 7*y, x + 7*y], Multivariate Polynomial Ring in x, y over Rational Field)
+([x + 7*y, 4], Multivariate Polynomial Ring in x, y over Rational Field) ([x + 7*y, 4], Multivariate Polynomial Ring in x, y over Rational Field)
+([4, x + 7*y], Multivariate Polynomial Ring in x, y over Rational Field) ([4, x + 7*y], Multivariate Polynomial Ring in x, y over Rational Field)
+([x + 7*y, x + 7*y], Multivariate Polynomial Ring in x, y over Rational Field) ([x + 7*y, x + 7*y], Multivariate Polynomial Ring in x, y over Rational Field)
+([7, 2], Integer Ring) ([7, 1], Integer Ring)
+[7, x + 7] [x + 7, 7] [x + 7, 7] [x + 7, x + 7]
+[1/2, x + 7] [x + 7, 1/2] [x + 7, 1/2] [x + 7, x + 7]
+[1/2, x + 7]
+[7, y + 7] [y + 7, 7] [y + 7, 7] [y + 7, y + 7]
+[1/2, y + 7] [y + 7, 1/2] [y + 7, 1/2] [y + 7, y + 7]
+[1/2, y + 7]
+[7, 1/2*x + 7] [1/2*x + 7, 7] [1/2*x + 7, 7] [1/2*x + 7, 1/2*x + 7]
+[1/2, 1/2*x + 7] [1/2*x + 7, 1/2] [1/2*x + 7, 1/2] [1/2*x + 7, 1/2*x + 7]
+[1/2, 1/2*x + 7]
+(0, 2) (0, 1) (1,) ()
+[7, 2] [7, 2]
+['TypeError', 'TypeError', 'TypeError', 'TypeError', 'TypeError', 'TypeError']
+[True, True, True]
+[True, True, True, True, True, True, True, True, True]
+[True, True, True, True, True, True, True, True, True]
+[True, True, True, True, True, True, True, True, True]
+[True, True, True, True, True, True, True, True, True]
+[True, True, True, True, True, True, True, True, True]
+[s, 3] [3*s]
+[(True, False, False, True), (True, False, False, True), (False, True, False, False), (False, True, False, False)]
+[(True, False, False, True), (True, False, False, True), (True, False, False, True), (True, False, False, True)]
+[(False, True, False, False), (True, False, False, True), (True, False, False, True), (True, False, False, True)]
+[(False, True, False, False), (True, False, False, True), (True, False, False, True), (True, False, False, True)]
+[(True, True, False), (True, True, False), (False, False, False), (False, False, False)]
+[(False, False, False), (True, True, False), (True, True, False), (True, True, False)]
+True True True
