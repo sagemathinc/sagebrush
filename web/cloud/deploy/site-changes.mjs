@@ -21,8 +21,9 @@ import { CONFIG, dbIds } from "./d1-migrate.mjs";
 const SHA = /^[0-9a-f]{40}$/, RUN = /^[0-9]{1,20}$/;
 export const TRAINS = /^(?:batch|pins|core-api)\//;
 // (a batch that landed squashed: one commit, whose own commits only its pull request still has)
-const SQUASHED = /^Train \S+: (\d+) reviewed PRs? \(#([1-9]\d*)\)$/;
+const SQUASHED = /^Train \S+: (\d+) reviewed (?:\S.* )?PRs? \(#([1-9]\d*)\)$/;
 const subjectOf = (c) => String(c.commit.message).split("\n")[0];
+const MERGE = /^Merge pull request #([1-9]\d*)(?: from [^/\s]+\/(\S+)$)?/, named = (subject) => Number(MERGE.exec(subject)?.[1] ?? /\(#([1-9]\d*)\)$/.exec(subject)?.[1] ?? 0);
 
 /** The pull requests that landed in `commits` (a compare's: { sha, parents, commit }), up to `head`: each commit of its
  * first-parent line brings what can be reached from it and not from the one before; a batch's merge is followed along
@@ -43,12 +44,9 @@ export function landed(commits, head) {
     const at = new Date(top.commit.committer.date).toISOString(), lines = [top.sha], done = new Set();
     while (lines.length) for (let c = by.get(lines.pop()); c && brought.has(c.sha) && !done.has(c.sha); c = by.get(c.parents?.[0]?.sha)) {
       done.add(c.sha);
-      const subject = subjectOf(c);
-      if (c.squashed) { for (const n of c.squashed) if (!got.has(n)) { got.add(n); mine.push({ number: n, merged_at: at }); } continue; }
-      const merge = /^Merge pull request #([1-9]\d*)(?: from [^/\s]+\/(\S+)$)?/.exec(subject);
+      const subject = subjectOf(c), merge = MERGE.exec(subject);
       if (merge?.[2] && TRAINS.test(merge[2])) { for (const p of c.parents.slice(1)) lines.push(p.sha); continue; }
-      const n = Number(merge?.[1] ?? /\(#([1-9]\d*)\)$/.exec(subject)?.[1] ?? 0);
-      if (n && !got.has(n)) { got.add(n); mine.push({ number: n, merged_at: at }); }
+      for (const n of c.landed ?? [named(subject)]) if (n && !got.has(n)) { got.add(n); mine.push({ number: n, merged_at: at }); }
     }
     out = [...mine, ...out];
   }
@@ -74,14 +72,24 @@ export async function between(gh, repo, from, to) {
     const m = SQUASHED.exec(subjectOf(c));
     if (!m) continue;
     const { items, complete } = await gh.list(`/repos/${repo}/pulls/${m[2]}/commits`, null, { maxPages: 5 });
-    c.squashed = items.map((x) => Number(/\(#([1-9]\d*)\)$/.exec(subjectOf(x))?.[1] ?? 0));
-    if (!complete || new Set(c.squashed).size !== Number(m[1]) || c.squashed.includes(0)) throw new Error(`the ${m[1]} pull requests of the squashed batch #${m[2]} weren't read`);
+    // (master merged into the batch names none; a pull request that isn't named leaves the count short)
+    c.landed = [...new Set(items.map((x) => named(subjectOf(x))).filter(Boolean))];
+    if (!complete || c.landed.length !== Number(m[1])) throw new Error(`the ${m[1]} pull requests of the squashed batch #${m[2]} weren't read`);
   }
   if (new Set(commits.map((c) => c.sha)).size !== total) throw new Error(`${commits.length} of ${total} commits read from ${from.slice(0, 8)} to ${to.slice(0, 8)}`);
   // (and their first-parent line must lead from `to` back to `from`: a commit missing from it would hide what it brought)
   const by = new Map(commits.map((c) => [c.sha, c]));
   let at = to;
-  for (let k = 0; k < commits.length && by.has(at); k++) at = by.get(at).parents?.[0]?.sha;
+  for (let k = 0; k < commits.length && by.has(at); k++) {
+    const c = by.get(at);
+    // (a squash whose title was edited may not say its pull request: GitHub knows whose commit it is, or that it is none's)
+    if (!c.landed && !named(subjectOf(c))) {
+      const prs = await gh.get(`/repos/${repo}/commits/${at}/pulls?per_page=100`);
+      if (!Array.isArray(prs)) throw new Error(`the pull request of the commit ${at.slice(0, 8)} wasn't read`);
+      c.landed = prs.filter((p) => p?.merge_commit_sha === at && p.merged_at && Number.isSafeInteger(p.number)).map((p) => p.number);
+    }
+    at = c.parents?.[0]?.sha;
+  }
   if (at !== from) throw new Error(`the commits from ${from.slice(0, 8)} to ${to.slice(0, 8)} don't lead from one to the other`);
   return commits;
 }

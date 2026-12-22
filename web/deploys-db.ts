@@ -34,7 +34,7 @@ export async function deploysFile(db: D1Reads, brief = false): Promise<{ format:
         return [{
           at: new Date(r.at_ms).toISOString(), env: r.env, core: r.core, previous_core: r.previous_core, n: r.n, run: RUN + r.run_id,
           prs: brief ? [] : (JSON.parse(r.prs) as { number: number; merged_at: string }[]).map((p) => {
-            if (!Number.isSafeInteger(p.number) || typeof p.merged_at !== "string") throw new Error("not a pull request");
+            if (!Number.isSafeInteger(p.number) || p.number < 1 || typeof p.merged_at !== "string" || Number.isNaN(Date.parse(p.merged_at))) throw new Error("not a pull request");
             const c = notes.get(p.number);
             return { number: p.number, url: PULL + p.number, merged_at: p.merged_at, ...(c ? { headline: c.headline, summary: c.summary, tags: JSON.parse(c.tags), audience: c.audience } : {}) };
           }),
