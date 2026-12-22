@@ -2742,6 +2742,8 @@ def _flag(v, if_text, frames, call_text=None):
     if isinstance(v, RVector) and v.type in ("logical", "integer", "double") and not (v.attrs and "class" in v.attrs):
         if not v.data:
             raise _error("argument is of length zero", if_text, frames)
+        if len(v.data) > 1:
+            raise _error("the condition has length > 1", if_text, frames)
         e = v.data[0]
         if e is None or e != e:
             raise _error("missing value where TRUE/FALSE needed", if_text, frames)
@@ -3111,20 +3113,35 @@ _BOX_FORMALS = ("range", "width", "varwidth", "notch", "outline", "names", "plot
 
 # (what boxplot() draws with; and the arguments whose default is accepted, though nothing else is)
 _BOX_DRAWN = ("x", "range", "outline", "names", "plot", "border", "col", "log", "horizontal", "data", "subset",
-              "main", "xlab", "ylab", "xlim", "ylim")
-_BOX_DEFAULTS = {"add": False, "notch": False, "varwidth": False, "ann": True, "axes": True}
+              "main", "xlab", "ylab", "xlim", "ylim", "at", "add", "notch")
+_BOX_DEFAULTS = {"varwidth": False, "ann": True, "axes": True}
+_BOX_PARS = ("main", "xlab", "ylab", "xlim", "ylim")
+# (the drawing function boxplot() calls, as R names it in its errors and warnings: the arguments ?bxp gives it)
+_BXP = "(function(z, notch = FALSE, width = NULL, varwidth = FALSE, outline = TRUE) NULL)(z)"
+_BXP_FRAMES = ["boxplot", "boxplot.default", "do.call", "<Anonymous>"]
 
 
 def _box_drawable(args):
     """Refuse what boxplot() would draw without: every option it doesn't implement, rather than a plot that
-    silently ignores it (R 4.5.3: at = 3 moves the box and par("usr"), add = TRUE keeps the page, notch, yaxs
-    and pars change the limits)."""
+    silently ignores it (R 4.5.3: yaxs = "i" changes the limits). The arguments with pars' elements added, each
+    where the call doesn't give it itself (R 4.5.3: boxplot(1:3, ylim = c(0, 5), pars = list(ylim = c(0, 10)))
+    draws 0 to 5)."""
+    pars = _arg(args, "pars")
+    if pars not in (MISSING, NULL):
+        nm = pars.attrs.get("names") if pars.attrs else None
+        for n, v in zip(nm.data if nm is not None else [None] * len(pars.data), pars.data):
+            if n not in _BOX_PARS:
+                raise NotSupported("boxplot(pars =) with %s" % (n or "an unnamed element"))
+            if _arg(args, n) is MISSING:
+                args = args + [(n, v)]
+        args = [(n, v) for n, v in args if n != "pars"]
     for n, v in args:
         if n is None or n in _BOX_DRAWN or v is MISSING or v is NULL:
             continue
         if n in _BOX_DEFAULTS and isinstance(v, RVector) and v.type == "logical" and v.data == [_BOX_DEFAULTS[n]]:
             continue
         raise NotSupported("boxplot(%s =)" % n)
+    return args
 
 
 def _box_formula(sess, x, args):
@@ -3274,6 +3291,8 @@ def boxplot(sess, call, args, groups=None):
         # (the formula method's, which change the groups even with plot = FALSE)
         if _arg(args, n) not in (MISSING, NULL):
             raise NotSupported("boxplot(%s =)" % n)
+    if _arg(args, "pars") not in (MISSING, NULL) and not isinstance(_arg(args, "pars"), RList):
+        raise NotSupported("boxplot(pars =) other than a list")
     for n in ("horizontal", "outline"):
         v = _arg(args, n)
         if v is not MISSING and not (isinstance(v, RVector) and len(v.data) == 1 and v.data[0] in (True, False)):
@@ -3329,40 +3348,82 @@ def boxplot(sess, call, args, groups=None):
     plot = _arg(args, "plot")
     if plot is not MISSING and not _flag(plot, _IF_PLOT, ["boxplot", "boxplot.default"], "boxplot(plot =)"):
         return result
-    _box_drawable(args)
+    args = _box_drawable(args)
     horiz = _arg(args, "horizontal")
     horiz = isinstance(horiz, RVector) and horiz.data[:1] == [True]
     outline = _arg(args, "outline")
     outline = not (isinstance(outline, RVector) and outline.data[:1] == [False])
-    values = stats + (outs if outline else [])
-    along = _window(_lim(_arg(args, "xlim"), "boxplot(xlim =)", "x"), [0.5, m + 0.5], "x")
-    value = _window(_lim(_arg(args, "ylim"), "boxplot(ylim =)", "y"), values, "y")
-    page = _bars_page(sess, args, value + along if horiz else along + value,
-                      _string1(_arg(args, "xlab"), "boxplot(xlab =)") or "",
-                      _string1(_arg(args, "ylab"), "boxplot(ylab =)") or "",
-                      _string1(_arg(args, "main"), "boxplot(main =)"), "boxplot")
+    notch = _arg(args, "notch")
+    notch = notch not in (MISSING, NULL) and _flag(notch, "if (notch) z$conf[is.finite(z$conf)]", _BXP_FRAMES,
+                                                   "boxplot(notch =)")
+    at = _arg(args, "at")
+    if at in (MISSING, NULL):
+        at = [float(k + 1) for k in range(m)]
+    else:
+        at = _numbers(at, "boxplot(at =)")
+        if len(at) != m:
+            raise _error("'at' must have same length as 'z$n', i.e. %d" % m, _BXP, _BXP_FRAMES)
+        if any(e is None or not math.isfinite(e) for e in at):
+            raise NotSupported("boxplot(at =) with a missing or infinite position")
+    add = _arg(args, "add")
+    add = add not in (MISSING, NULL) and _flag(add, "if (!add) {\n    NULL\n}", _BXP_FRAMES, "boxplot(add =)")
+    xlab, ylab, main = (_string1(_arg(args, n), "boxplot(%s =)" % n) for n in ("xlab", "ylab", "main"))
+    xlim, ylim = _lim(_arg(args, "xlim"), "boxplot(xlim =)", "x"), _lim(_arg(args, "ylim"), "boxplot(ylim =)", "y")
+    if add:
+        # (on the current plot, whose window and titles stay: xlim, ylim and the titles are not used, R 4.5.3)
+        _open(sess)
+        page = _page(sess)
+        if page is None:
+            raise _error("plot.new has not been called yet", "xypolygon(xx, yy, lty = \"blank\", col = boxfill[i])",
+                         _BXP_FRAMES + ["bplt", "xypolygon"])
+        if page.log:
+            raise NotSupported("boxplot(add = TRUE) on a logarithmic axis")
+    else:
+        # (notch = TRUE: the notches' ends count in the value axis's range)
+        values = stats + (outs if outline else []) + (confs if notch else [])
+        along = _window(xlim, [min(at) - 0.5, max(at) + 0.5], "x")
+        value = _window(ylim, values, "y")
+        page = _bars_page(sess, args, value + along if horiz else along + value, xlab or "", ylab or "", main,
+                          "boxplot")
     fills = _fills(args, "boxplot", call, m)
     border = _border(args, "boxplot", call)
+    put = (lambda item: _add(sess, page, item)) if add else page.items.append
+    # (a box is 0.8 wide, a lone one 0.4; the whiskers' ends half that, and so is a notch's waist)
+    half = 0.4 if m > 1 else 0.2
+
+    def line(u0, v0, u1, v1):
+        # (from group position u0 and value v0 to u1 and v1)
+        put(("segments", [(v0, u0, v1, u1) if horiz else (u0, v0, u1, v1)], None, 0, 1.0, 0.0, 0.0))
+
+    outside = False
     for k in range(m):
-        s = stats[5 * k:5 * k + 5]
-        if ns[k] == 0:
-            continue
-        a, z = k + 1 - 0.4, k + 1 + 0.4
-        box = (s[1], a, s[3], z) if horiz else (a, s[1], z, s[3])
-        page.items.append(("rect", [box], fills[k] or "#d3d3d3", border))
-        for lo, hi in ((s[0], s[1]), (s[3], s[4]), (s[2], s[2])):
-            seg = ((lo, k + 1, hi, k + 1) if horiz else (k + 1, lo, k + 1, hi)) if lo != hi else \
-                ((s[2], a, s[2], z) if horiz else (a, s[2], z, s[2]))
-            page.items.append(("segments", [seg], None, 0, 1.0, 0.0, 0.0))
+        s, c = stats[5 * k:5 * k + 5], confs[2 * k:2 * k + 2]
+        u, a, z = at[k], at[k] - half, at[k] + half
+        cut = notch and all(math.isfinite(e) for e in c)
+        if cut:
+            outside = outside or c[0] < s[1] or c[1] > s[3]
+            us = [a, z, z, u + half / 2, z, z, a, a, u - half / 2, a]
+            vs = [s[1], s[1], c[0], s[2], c[1], s[3], s[3], c[1], s[2], c[0]]
+            put(("polygon", vs if horiz else us, us if horiz else vs, fills[k] or "#d3d3d3", border))
+        else:
+            put(("rect", [(s[1], a, s[3], z) if horiz else (a, s[1], z, s[3])], fills[k] or "#d3d3d3", border))
+        waist = half / 2 if cut else half
+        line(u - waist, s[2], u + waist, s[2])
+        for end, hinge in ((s[0], s[1]), (s[4], s[3])):
+            if end != hinge:
+                line(u, end, u, hinge)
+            line(u - half / 2, end, u + half / 2, end)
+    if outside:
+        sess.warn("some notches went outside hinges ('box'): maybe set notch=FALSE", _call(_BXP))
     # (the outliers as points, and the groups' names under their boxes, R 4.5.3's bxp)
     if outline and outs:
         style = _style([], "boxplot", "bxp(...)", ["boxplot"])
-        pts = [((v, g) if horiz else (g, v)) for v, g in zip(outs, grp) if math.isfinite(v)]
+        pts = [((v, at[int(g) - 1]) if horiz else (at[int(g) - 1], v)) for v, g in zip(outs, grp) if math.isfinite(v)]
         if pts:
-            page.items.append(("xy", pts, "p", style))
-    shown = [(k + 1.0, w) for k, w in enumerate(labels[:m]) if w]
+            put(("xy", pts, "p", style))
+    shown = [(at[k], w) for k, w in enumerate(labels[:m]) if w]
     if shown and (m > 1 or names_arg not in (MISSING, NULL) or any(labels)):
-        page.items.append(("axis", 2 if horiz else 1, [p for p, _ in shown], [w for _, w in shown], None))
+        put(("axis", 2 if horiz else 1, [p for p, _ in shown], [w for _, w in shown], None))
     sess.visible = False
     return result
 
