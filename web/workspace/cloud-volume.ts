@@ -165,7 +165,10 @@ class Journal {
       try {
         const x = JSON.parse(t) as [string, States] | Sent;
         if (Array.isArray(x)) did.set(x[0], x[1]);
-        else if (!this.sent.some((y) => y.snapshot === x.snapshot)) this.sent.push(x);
+        else {
+          for (const p of Object.keys(x.files)) did.delete(p); // (as in send)
+          if (!this.sent.some((y) => y.snapshot === x.snapshot)) this.sent.push(x);
+        }
       } catch {}
     }
     return did;
@@ -200,9 +203,9 @@ class Journal {
     }
     return text;
   }
-  /** all of it, a line a path */
+  /** all of it, a line a path; the commits first, for what is left in `did` came after them */
   private whole() {
-    return this.first + [...this.did, ...this.sent].map((x) => JSON.stringify(x) + "\n").join("");
+    return this.first + [...this.sent, ...this.did].map((x) => JSON.stringify(x) + "\n").join("");
   }
   /** `line`, of what is in `did` or `sent` already */
   private add(line: string): unknown {
@@ -260,7 +263,8 @@ class Journal {
       this.did.set(p, either);
       lines += JSON.stringify([p, either]) + "\n";
     }
-    this.add(lines);
+    // (one line may fit where all of them don't: `change` tries each again)
+    if (this.add(lines)) this.expected.clear();
   }
   /** `f`, a change that leaves p as `next`, or refuses and says so (`done` of its answer false). A removal the store can't
    *  keep a line for isn't made: after a reload it would be taken for the person's, and pushed. */
@@ -284,11 +288,16 @@ class Journal {
     this.did.set(p, states);
     this.late.add(p);
   }
-  /** a commit, before it is sent. A store that refuses it doesn't stop the push: a lost reply is all it is for */
+  /** a commit, before it is sent. What the sync did to its files is history: they are the person's now, and if it lands, as
+   *  it says. A store that refuses it doesn't stop the push: a lost reply is all it is for */
   send(c: Sent) {
     if (this.sent.some((x) => x.snapshot === c.snapshot)) return;
     this.current();
     this.sent.push(c);
+    for (const p of Object.keys(c.files)) {
+      this.did.delete(p);
+      this.late.delete(p);
+    }
     const sizes = this.sent.map((x) => JSON.stringify(x).length);
     let from = Math.max(0, sizes.length - UNANSWERED);
     while (from < sizes.length - 1 && sizes.slice(from).reduce((a, b) => a + b) > UNANSWERED_CHARS) from++;
@@ -824,7 +833,8 @@ export class VolumeSync {
     const due: string[] = [];
     for (const p of Object.keys(owed)) {
       if (!(p in agreed) && skipped.has(p)) continue;
-      if (!(p in agreed) && local.has(p) && [owed[p]].flat().includes(local.get(p)!)) due.push(p);
+      // (one the person put back since it was removed here is theirs, the same bytes or not)
+      if (!(p in agreed) && local.has(p) && !ours.has(p) && [owed[p]].flat().includes(local.get(p)!)) due.push(p);
       else delete owed[p];
     }
 
@@ -835,8 +845,8 @@ export class VolumeSync {
     let refused: { error: unknown } | null = null;
     try {
       const keep = () => this.saveBase({ generation: head.generation, snapshot: head.snapshot, files: agreed, owed, away: [...away] }, (b) => journal.moved(b, false, same));
-      keep();
       const were = new Map(due.map((p) => [p, known(p)]));
+      keep();
       journal.expect(due.map((p) => ({ p, from: were.get(p)!, next: null })));
       for (const p of due) {
         const gone = await trash(p).catch((e) => { throw new Failed(e); });

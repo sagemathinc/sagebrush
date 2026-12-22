@@ -1722,6 +1722,67 @@ try {
       const t = await rest(e.sb, e.sa);
       ok(t.state === "idle" && all(e.a) === "k=k p=p" && all(e.b) === "k=k p=p", `${folder}: a file removed there, made again here the same: pushed: ` + JSON.stringify({ t, a: all(e.a), b: all(e.b) }));
     }
+    // (a removal that failed, made by the next sync, the volume where it was; then the file made again here, and that push's
+    // reply lost)
+    for (const since of ["deleted here", "deleted there", "changed there"]) {
+      const e = await pair(folder), remove = e.b.sync.remove;
+      e.a.put("p", "v1");
+      e.a.put("k", "k");
+      await e.sa.sync();
+      await e.sb.sync();
+      e.a.del("p");
+      await e.sa.sync();
+      e.b.sync.remove = async () => { e.b.sync.remove = remove; throw new Error("the disk failed"); };
+      const first = await e.sb.sync(), second = await e.sb.sync(), went = e.b.text("p") === undefined;
+      e.b.put("p", "v2");
+      client2.commit = async (...args) => { delete client2.commit; await client2.commit(...args); throw new CloudError(503, "unavailable", "the reply was lost"); };
+      await e.sb.sync();
+      if (since === "deleted here") e.b.del("p");
+      else {
+        await e.sa.sync();
+        if (since === "deleted there") e.a.del("p"); else e.a.put("p", "v3");
+        await e.sa.sync();
+      }
+      const t = await rest(e.open(), e.sa), want = since === "changed there" ? "k=k p=v3" : "k=k";
+      ok(first.state === "error" && second.state === "idle" && went && t.state === "idle" && t.conflicts.length === 0 && all(e.a) === want && all(e.b) === want, `${folder}: a removal made at the second try, the file made again and its push's reply lost, ${since}: ` + JSON.stringify({ t, a: all(e.a), b: all(e.b) }));
+    }
+    // (a pull's second removal failed; the first file put back by the person, the same: theirs)
+    {
+      const e = await pair(folder), remove = e.b.sync.remove;
+      for (const p of ["k", "p", "q"]) e.a.put(p, p);
+      await e.sa.sync();
+      await e.sb.sync();
+      for (const p of ["p", "q"]) e.a.del(p);
+      await e.sa.sync();
+      let n = 0;
+      e.b.sync.remove = async (...args) => { if (++n === 2) { e.b.sync.remove = remove; throw new Error("the disk failed"); } return remove(...args); };
+      const first = await e.sb.sync(), gone = ["p", "q"].find((p) => e.b.text(p) === undefined);
+      e.b.put(gone, gone);
+      const t = await rest(e.sb, e.sa), want = `k=k ${gone}=${gone}`;
+      ok(first.state === "error" && gone && t.state === "idle" && all(e.a) === want && all(e.b) === want, `${folder}: a file removed there, put back here before the rest of that pull: pushed: ` + JSON.stringify({ t, a: all(e.a), b: all(e.b) }));
+    }
+    // (a pull that failed after it wrote p, p removed there since, and that removal failing once: p is still known for the
+    // sync's own)
+    {
+      const e = await pair(folder), remove = e.b.sync.remove, read = e.repo.read;
+      e.a.put("p", "v1");
+      await e.sa.sync();
+      await e.sb.sync();
+      e.a.put("p", "v2");
+      e.a.put("q", "q");
+      await e.sa.sync();
+      e.repo.read = async (snap, path, ...more) => { if (path === "q") throw new Error("the connection was lost"); return read.call(e.repo, snap, path, ...more); };
+      const first = await e.sb.sync(), brought = e.b.text("p");
+      e.repo.read = read;
+      e.a.del("p");
+      await e.sa.sync();
+      e.b.sync.remove = async () => { e.b.sync.remove = remove; throw new Error("the disk failed"); };
+      const second = await e.sb.sync();
+      e.a.put("p", "v3");
+      await e.sa.sync();
+      const t = await rest(e.sb, e.sa);
+      ok(first.state === "error" && brought === "v2" && second.state === "error" && t.state === "idle" && t.conflicts.length === 0 && all(e.a) === "p=v3 q=q" && all(e.b) === "p=v3 q=q", `${folder}: an unfinished pull's file, its removal failing, then there again: no conflict copy: ` + JSON.stringify({ t, a: all(e.a), b: all(e.b) }));
+    }
     // (a page closed among a pull's removals: the rest are made when it is back, and none is taken for the person's)
     {
       const e = await pair(folder);
