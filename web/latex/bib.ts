@@ -5,8 +5,9 @@
 // bundled. Plain's style only (sorted by author, year and title; numbered labels); fields it has no place for are left
 // out, but a doi, an eprint and a url are shown, simply. Pure: test-latex-units.mjs checks it.
 
-import { PLAIN_MACROS, nameParts, plainBbl, titleCase } from "./bib-plain";
+import { PLAIN_MACROS, labelStyle, nameParts, plainBbl, titleCase } from "./bib-plain";
 type Entry = import("./bib-plain").Entry;
+type LabelStyle = import("./bib-plain").LabelStyle;
 export type Bib = { entries: Map<string, Entry>; strings: Map<string, string> };
 
 /** A macro name as BibTeX compares it: only A-Z folded, so "CAFÉ" and "cafÉ" are one macro and "café" another. */
@@ -135,9 +136,23 @@ export function bibNames(texts: string[]): string[] {
   return out;
 }
 
+/** The author-year labels a document's \\bibliographystyle writes, where natbib reads them: natbib loaded by \\usepackage
+ * or \\RequirePackage, or by the classes that cite authors and years with it themselves (aastex, whose own style is
+ * aasjournal, and elsarticle's [authoryear]). Any other style's list is numbered, plain's. */
+export function bblStyle(texts: string[]): LabelStyle | undefined {
+  let name: string | undefined, nat = false, aas = false;
+  for (const t of texts.map(uncomment)) {
+    name ??= /\\bibliographystyle\s*\{\s*([^{}\s]*)\s*\}/.exec(t)?.[1];
+    for (const m of t.matchAll(/\\(?:usepackage|RequirePackage)\s*(?:\[[^\]]*\]\s*)?\{([^{}]*)\}/g)) nat ||= m[1].split(",").some((x) => x.trim() === "natbib");
+    const cls = /\\documentclass\s*(?:\[([^\]]*)\]\s*)?\{\s*(aastex\w*|elsarticle)\s*\}/.exec(t);
+    if (cls && (cls[2] !== "elsarticle" || /\bauthoryear\b/.test(cls[1] ?? ""))) { nat = true; aas ||= cls[2] !== "elsarticle"; }
+  }
+  return nat ? labelStyle(name?.replace(/\.bst$/, "") ?? (aas ? "aasjournal" : "")) : undefined;
+}
+
 /** The thebibliography for `bibs` (the .bib texts, in \bibliography's order) and the keys cited: the entries BibTeX
  * puts in the reference list, in the order it reads them, written by the plain style (bib-plain.ts). */
-export function bibToBbl(bibs: string[], cited: Cited): string {
+export function bibToBbl(bibs: string[], cited: Cited, style?: LabelStyle): string {
   const bib = newBib();
   for (const b of bibs) parseBib(b, bib);
   const asCited = new Map<string, string>();
@@ -166,7 +181,7 @@ export function bibToBbl(bibs: string[], cited: Cited): string {
   const parents = [...refs].filter(([, ref]) => ref.count >= 2);
   parents.sort(([, a], [, b]) => a.firstChild - b.firstChild);
   for (const [p] of parents) entries.push(bib.entries.get(p)!);
-  return plainBbl(entries, bib.entries, (lk) => asCited.get(lk) ?? bib.entries.get(lk)!.key);
+  return plainBbl(entries, bib.entries, (lk) => asCited.get(lk) ?? bib.entries.get(lk)!.key, style);
 }
 
 /** The .bbl for a document's texts (its own and its included files'), the .bib files its \bibliography names read by
@@ -180,5 +195,5 @@ export function bblFor(texts: string[], read: (name: string) => string | { text:
   //  a text alone is what a worker from before #5734 reads, still open when this chunk is fetched after a deploy)
   const bibs = bibNames(texts).map(read).filter((k) => k !== undefined).map((k) => typeof k === "string" ? k : k.crlfEnd ? k.text.replace(/\n$/, "\r\n") : k.text);
   const c = cited ?? citedKeys(texts);
-  return bibs.length ? { bbl: bibToBbl(bibs, c), cited: c } : null;
+  return bibs.length ? { bbl: bibToBbl(bibs, c, bblStyle(texts)), cited: c } : null;
 }
