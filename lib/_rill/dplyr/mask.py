@@ -6,7 +6,10 @@ is the caller's and messages show the name), and must give one column's name.  A
 when (and only if) that lookup runs: .data is a list of class rlang_data_pronoun whose $ and [[ methods
 (pronoun_get, in dplyr's METHODS) look the name up.
 
-Scoped to the verbs' arguments: no general rlang (no quosures, !!, {{ }} or across()).
+An argument of a function around the verb is a promise, forced in its caller's environment without the columns
+(eval._Promise.masked); {{ arg }}, and an argument a `...` passes on, is its caller's expression with them (embraced()).
+
+Scoped to the verbs' arguments: no general rlang (no quosures as values, !! or across()).
 """
 
 from ..eval import NotSupported, RError, _Promise
@@ -63,14 +66,105 @@ class Dot(_Promise):
     __slots__ = ()
 
 
-def deparse_arg(e):
-    """deparse(e), each pipe `.` shown as `.`: a column's name, an error's "In argument"."""
+class Embraced(_Promise):
+    """{{ arg }}: arg's expression in its caller's environment, where the mask's columns are variables too; deparsed
+    as that expression.  Evaluated each time it is used (once for each group), it keeps no value."""
+    __slots__ = ()
+
+
+# (how tightly R's binary operators bind, loosest first: R's deparse puts an operand that binds less in parentheses)
+_BINDS = {op: k for k, ops in enumerate((("|", "||"), ("&", "&&"), ("==", "!=", "<", ">", "<=", ">="), ("+", "-"),
+                                         ("*", "/"), ("%%", "%/%", "%in%"), (":",), ("^",))) for op in ops}
+_UNARY = {"-": 6.5, "+": 6.5, "!": 2}
+_SELECTORS = frozenset(("-", ":", "!", "c", "(", "&", "|", "starts_with", "ends_with", "contains", "matches", "everything",
+                        "last_col", "num_range"))
+
+
+def _selection(e, cols):
+    """Whether e, select()'s argument, means the same in any environment: columns' names and constants in
+    tidyselect's own operators and helpers."""
+    if isinstance(e, Lang):
+        return isinstance(e.fn, Sym) and e.fn.name in _SELECTORS and all(_selection(a, cols) for _, a in e.args)
+    return isinstance(e, RVector) or isinstance(e, Sym) and e.name in cols
+
+
+def embraced(sess, e, frame, cols, select=False):
+    """e, a verb's argument written in `frame`, with each {{ arg }} as its caller's expression, as rlang's enquo()
+    gives it: a column's name (one of cols) itself, other code an Embraced (select()'s own operators as they are, with
+    `select`); an argument that a `...` passes on the same way.  A {{ name }} that isn't an argument is the
+    variable's value."""
+    if isinstance(e, _Promise) and not isinstance(e, (Dot, Embraced)):
+        return _caller_code(sess, e, cols, select)
+
     def f(x):
-        if any(isinstance(a, Dot) for _, a in x.args) or isinstance(x.fn, Dot):
-            return Lang(_walk(Sym(".") if isinstance(x.fn, Dot) else x.fn, f),
-                        [(n, Sym(".") if isinstance(a, Dot) else _walk(a, f)) for n, a in x.args])
+        name = _embraced_name(x)
+        if name is None:
+            args = [(n, embraced(sess, a, frame, cols, select) if isinstance(a, _Promise) else a) for n, a in x.args]
+            return None if all(a is b for (_, a), (_, b) in zip(args, x.args)) else Lang(x.fn, args)
+        v, _ = sess._binding(name, frame)
+        if v is None:
+            v = sess.values.get(name)
+        if isinstance(v, _Promise):
+            return _caller_code(sess, v, cols, select)
+        if not isinstance(v, RVector):
+            raise NotSupported("{{ }} around this")
+        return v
+    return _walk(e, f)
+
+
+def _embraced_name(x):
+    """The name in {{ name }}, or None."""
+    for _ in range(2):
+        if not (isinstance(x, Lang) and isinstance(x.fn, Sym) and x.fn.name == "{" and len(x.args) == 1):
+            return None
+        x = x.args[0][1]
+    if not isinstance(x, Sym):
+        # (rlang's own error: its argument must be a symbol)
+        raise NotSupported("{{ }} around something other than a name")
+    return x.name
+
+
+def _caller_code(sess, promise, cols, select):
+    e = embraced(sess, promise.expr, promise.env, cols, select)
+    if isinstance(e, (RVector, Embraced)) or isinstance(e, Sym) and e.name in cols or (
+            select and _selection(e, cols)):
+        return e
+    return Embraced(e, promise.env, True)
+
+
+def deparse_arg(e):
+    """deparse(e), each pipe `.` shown as `.` and each {{ arg }} as arg's code: a column's name, an error's "In
+    argument"."""
+    return deparse(_as_written(e))
+
+
+def _as_written(e):
+    if isinstance(e, Embraced):
+        return _as_written(e.expr)
+
+    def f(x):
+        if any(isinstance(a, (Dot, Embraced)) for _, a in ((None, x.fn), *x.args)):
+            op = getattr(x.fn, "name", None)
+            binds = _BINDS.get(op, -1) if len(x.args) == 2 else _UNARY.get(op, -1)
+
+            def show(a, last=False):
+                if isinstance(a, Dot):
+                    return Sym(".")
+                w = _as_written(a)
+                if not (isinstance(a, Embraced) and isinstance(w, Lang)):
+                    return w
+                inner = getattr(w.fn, "name", None)
+                if len(w.args) == 2:
+                    # (one that binds as tightly: the left operand of a left-associative operator needs none, the
+                    # right one does, and both of a comparison)
+                    tight = binds + (len(x.args) == 2 and (binds == 2 or last != (op == "^")))
+                    loose = _BINDS.get(inner, 99) < tight
+                else:
+                    loose = len(x.args) == 2 and not last and _UNARY.get(inner, 99) < binds
+                return Lang(Sym("("), [(None, w)]) if loose else w
+            return Lang(show(x.fn), [(n, show(a, i == 1)) for i, (n, a) in enumerate(x.args)])
         return None
-    return deparse(_walk(e, f))
+    return _walk(e, f)
 
 
 def _walk(e, f):

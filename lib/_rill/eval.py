@@ -115,12 +115,15 @@ _PAST_GLOBAL = object()
 
 
 class _Promise:
-    """An expression in its original environment, forced at most once successfully."""
-    __slots__ = ("expr", "env", "value", "forcing", "interrupted")
+    """An expression in its original environment, forced at most once successfully.  masked: it was written where
+    data's names are variables (with()'s expression, a dplyr verb's argument) and sees them; any other is forced
+    without them (R 4.5.3: v <- 100; f <- function(d, e) mutate(d, z = e); f(d, v) is 100, d$v or not)."""
+    __slots__ = ("expr", "env", "value", "forcing", "interrupted", "masked")
 
-    def __init__(self, expr, env):
+    def __init__(self, expr, env, masked=False):
         self.expr = expr
         self.env = env
+        self.masked = masked
         self.value = UNFORCED
         self.forcing = self.interrupted = False
 
@@ -513,6 +516,11 @@ class Session:
                                 if e.interrupted:
                                     self.warn("restarting interrupted promise evaluation")
                                 e.forcing = True
+                                if (self.scopes or self.data_columns is not None) and not e.masked:
+                                    # (as _find_function forces one; the names come back once it has its value)
+                                    konts.append(("environment", self.frame, self.scopes, self.data_columns, UNFORCED))
+                                    self.depth += 1
+                                    self.scopes, self.data_columns = [], None
                                 konts.append(("promise", e, self.frame))
                                 self.depth += 1
                                 self.frame, expr = e.env, e.expr
@@ -842,7 +850,8 @@ class Session:
         return "eval", definition[1][1], None
 
     def _promise(self, arg):
-        return arg if isinstance(arg, _Promise) or arg is MISSING else _Promise(arg, self.frame)
+        return arg if isinstance(arg, _Promise) or arg is MISSING else _Promise(
+            arg, self.frame, bool(self.scopes) or self.data_columns is not None)
 
     def _dots(self, frame):
         while frame is not None:

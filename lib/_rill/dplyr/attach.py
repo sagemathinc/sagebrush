@@ -22,7 +22,7 @@ from ..values import NULL, Lang, RList, RVector, Sym, lgl
 from ..tibble import head_tbl_df, index_tbl_df, print_tbl_df, tail_tbl_df
 from .rlang import RlangError
 from .frame import TBL_CLASS, classed, columns, like, take, tibble_of
-from .mask import Dot, Mask, deparse_arg, evaluate, pronoun_get
+from .mask import Dot, Mask, deparse_arg, embraced, evaluate, pronoun_get
 from .tidyselect import SelectError, select_columns
 
 
@@ -53,7 +53,10 @@ def _data_and_dots(sess, call, args, verb):
     data = (yield first.expr) if isinstance(first, LazyArg) else first
     if not is_df(data):
         raise NotSupported("%s() of something other than a data frame" % verb)
-    dots = [(n, a.expr if isinstance(a, LazyArg) else a) for i, (n, a) in enumerate(args) if i != k]
+    cols = data.attrs["names"].data
+    dots = [(n, embraced(sess, a.expr if isinstance(a, LazyArg) else a, sess.frame, cols,
+                         verb in ("select", "drop_na")))
+            for i, (n, a) in enumerate(args) if i != k]
     if verb in ("filter", "mutate") or verb == "arrange" and dots:
         # (their data mask refuses a frame whose column names repeat, before any argument runs, even with none for
         # filter() and mutate(); arrange() with no keys builds none and returns the frame, as select() takes it,

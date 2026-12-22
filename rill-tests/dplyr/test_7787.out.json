@@ -1,0 +1,1081 @@
+{
+ "cases": [
+  {
+   "id": "f-function-d-e-mutate-d-z-e-v-f-d-v-1",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 201 202 203 204\n"
+  },
+  {
+   "id": "f-function-d-e-filter-d-v-e-f-d-v-0-2",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  v g\n1 1 1\n2 2 1\n"
+  },
+  {
+   "id": "f-function-d-e-mutate-d-z-sum-e-f-d-3",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 100 100 100 100\n"
+  },
+  {
+   "id": "f-function-d-e-summarise-d-z-sum-e-f-4",
+   "status": 0,
+   "stderr": "",
+   "stdout": "    z\n1 100\n"
+  },
+  {
+   "id": "f-function-d-e-arrange-d-e-f-d-v-5",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  v g\n1 1 1\n2 2 1\n3 3 2\n4 4 2\n"
+  },
+  {
+   "id": "f-function-d-e-mutate-d-z-e-f-d-v-z-6",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 100 100 100 100\n"
+  },
+  {
+   "id": "f-function-d-e-v-mutate-d-z-e-f-d-z-7",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 100 100 100 100\n"
+  },
+  {
+   "id": "f-function-d-v-mutate-d-z-v-f-d-7-z-8",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1 2 3 4\n"
+  },
+  {
+   "id": "f-function-d-n-mutate-d-z-v-n-f-d-10-9",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 11 12 13 14\n"
+  },
+  {
+   "id": "f-function-d-n-mutate-d-z-v-n-n-3-f-10",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 5 6 7 8\n"
+  },
+  {
+   "id": "f-function-d-n-mutate-d-z-v-n-g-func-11",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1]  7  8  9 10\n"
+  },
+  {
+   "id": "f-function-d-e-mutate-d-z-e-v-f-d-v-12",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1]  3  6  9 12\n"
+  },
+  {
+   "id": "f-function-d-e-mutate-group-by-d-g-z-13",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 201 202 203 204\n"
+  },
+  {
+   "id": "f-function-d-e-select-d-v-mutate-z-e-14",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 100 100 100 100\n"
+  },
+  {
+   "id": "f-function-d-e-mutate-d-z-e-w-z-z-5-15",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 5 5 5 5\n"
+  },
+  {
+   "id": "f-function-d-mutate-d-f-d-z-v-2-z-16",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 2 4 6 8\n"
+  },
+  {
+   "id": "f-function-d-mutate-d-z-sum-f-d-v-z-17",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 100 100 100 100\n"
+  },
+  {
+   "id": "f-function-d-e-mutate-d-z-ifelse-v-2-18",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1]   0   0 100 100\n"
+  },
+  {
+   "id": "f-function-d-e-count-d-z-e-v-f-d-v-2-19",
+   "status": 0,
+   "stderr": "",
+   "stdout": "    z n\n1 201 1\n2 202 1\n3 203 1\n4 204 1\n"
+  },
+  {
+   "id": "f-function-d-e-mutate-d-z-e-data-v-f-20",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 101 102 103 104\n"
+  },
+  {
+   "id": "f-function-d-e-mutate-d-z-mean-e-f-d-21",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 50.5 50.5 50.5 50.5\n"
+  },
+  {
+   "id": "f-function-d-e-mutate-d-e-f-d-v-2-22",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  v g v * 2\n1 1 1     2\n2 2 1     4\n3 3 2     6\n4 4 2     8\n"
+  },
+  {
+   "id": "f-function-d-e-mutate-d-e-f-d-g-23",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  v g\n1 1 1\n2 2 1\n3 3 2\n4 4 2\n"
+  },
+  {
+   "id": "f-function-d-e-summarise-d-m-mean-e-24",
+   "status": 0,
+   "stderr": "",
+   "stdout": "    m\n1 2.5\n"
+  },
+  {
+   "id": "f-function-d-e-summarise-d-mean-e-f-25",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  mean(v)\n1     2.5\n"
+  },
+  {
+   "id": "f-function-d-e-group-by-d-e-f-d-g-26",
+   "status": 0,
+   "stderr": "",
+   "stdout": "# A tibble: 4 × 2\n# Groups:   g [2]\n      v     g\n  <int> <dbl>\n1     1     1\n2     2     1\n3     3     2\n4     4     2\n"
+  },
+  {
+   "id": "f-function-d-e-group-by-d-e-f-d-g-1-27",
+   "status": 0,
+   "stderr": "",
+   "stdout": "# A tibble: 4 × 3\n# Groups:   g > 1 [2]\n      v     g `g > 1`\n  <int> <dbl> <lgl>  \n1     1     1 FALSE  \n2     2     1 FALSE  \n3     3     2 TRUE   \n4     4     2 TRUE   \n"
+  },
+  {
+   "id": "f-function-d-e-select-d-e-f-d-g-28",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  g\n1 1\n2 1\n3 2\n4 2\n"
+  },
+  {
+   "id": "f-function-d-e-arrange-d-desc-e-f-d-29",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  v g\n1 4 2\n2 3 2\n3 2 1\n4 1 1\n"
+  },
+  {
+   "id": "f-function-d-e-filter-d-e-2-f-d-v-30",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  v g\n1 3 2\n2 4 2\n"
+  },
+  {
+   "id": "f-function-d-e-filter-d-e-f-d-v-2-31",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  v g\n1 3 2\n2 4 2\n"
+  },
+  {
+   "id": "f-function-d-e-count-d-e-f-d-g-32",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  g n\n1 1 2\n2 2 2\n"
+  },
+  {
+   "id": "f-function-d-e-g-summarise-group-by-33",
+   "status": 0,
+   "stderr": "",
+   "stdout": "# A tibble: 2 × 2\n      g     m\n  <dbl> <dbl>\n1     1   1.5\n2     2   3.5\n"
+  },
+  {
+   "id": "f-function-d-e-k-100-mutate-d-z-e-k-34",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1]  8  9 10 11\n"
+  },
+  {
+   "id": "f-function-d-e-mutate-d-z-e-h-functi-35",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 4 5 6 7\n"
+  },
+  {
+   "id": "f-function-d-e-mutate-d-z-e-h-functi-36",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 100 100 100 100\n"
+  },
+  {
+   "id": "f-function-d-e-mutate-d-z-e-trycatch-37",
+   "status": 0,
+   "stderr": "",
+   "stdout": "ℹ In argument: `z = nope`.\nCaused by error:\n! object 'nope' not found \n"
+  },
+  {
+   "id": "f-function-d-e-mutate-d-z-e-trycatch-38",
+   "status": 0,
+   "stderr": "",
+   "stdout": "ℹ In argument: `z = e`.\nCaused by error:\n! object 'nope' not found \n"
+  },
+  {
+   "id": "f-function-d-e-mutate-d-z-e-f-d-n-z-39",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 4 4 4 4\n"
+  },
+  {
+   "id": "f-function-d-e-mutate-d-z-e-f-d-n-z-40",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 4 4 4 4\n"
+  },
+  {
+   "id": "f-function-d-e-mutate-d-z-c-e-f-d-v-41",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1 2 3 4\n"
+  },
+  {
+   "id": "f-function-d-e-d-mutate-z-e-1-f-d-v-42",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 101 101 101 101\n"
+  },
+  {
+   "id": "f-function-d-e-d-mutate-z-e-1-f-d-v-43",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 101 101 101 101\n"
+  },
+  {
+   "id": "f-function-d-e-d-mutate-z-v-e-f-d-v-44",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 101 102 103 104\n"
+  },
+  {
+   "id": "f-function-d-e-d-mutate-z-e-1-f-d-v-45",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 2 3 4 5\n"
+  },
+  {
+   "id": "mutate-d-z-sum-v-rev-z-46",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 10 10 10 10\n"
+  },
+  {
+   "id": "mutate-d-w-v-z-w-sum-z-47",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 10 10 10 10\n"
+  },
+  {
+   "id": "summarise-d-a-mean-v-b-a-1-48",
+   "status": 0,
+   "stderr": "",
+   "stdout": "    a   b\n1 2.5 3.5\n"
+  },
+  {
+   "id": "mutate-d-z-v-z-49",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 100 100 100 100\n"
+  },
+  {
+   "id": "f-function-x-x-2-f-mutate-d-z-v-z-50",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 2 4 6 8\n"
+  },
+  {
+   "id": "f-function-d-mutate-d-z-v-k-k-2-f-d-51",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 2 4 6 8\n"
+  },
+  {
+   "id": "f-function-d-k-mutate-d-z-v-k-f-d-3-52",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1]  3  6  9 12\n"
+  },
+  {
+   "id": "f-function-d-cond-filter-d-cond-f-d-53",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  v g\n1 1 1\n2 3 2\n"
+  },
+  {
+   "id": "f-function-d-cond-filter-d-cond-f-d-54",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  v g\n1 1 1\n2 2 1\n3 3 2\n4 4 2\n"
+  },
+  {
+   "id": "f-function-d-col-mutate-d-z-data-col-55",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1 2 3 4\n"
+  },
+  {
+   "id": "f-function-d-col-d-col-f-d-v-56",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1 2 3 4\n"
+  },
+  {
+   "id": "f-function-d-x-summarise-group-by-d-57",
+   "status": 0,
+   "stderr": "",
+   "stdout": "# A tibble: 2 × 2\n      g     s\n  <dbl> <dbl>\n1     1   103\n2     2   107\n"
+  },
+  {
+   "id": "f-function-d-mutate-d-f-d-v-2-58",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  v g v * 2\n1 1 1     2\n2 2 1     4\n3 3 2     6\n4 4 2     8\n"
+  },
+  {
+   "id": "f-function-d-mutate-d-k-3-f-d-z-v-k-59",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  v g  z  w\n1 1 1  3  4\n2 2 1  6  7\n3 3 2  9 10\n4 4 2 12 13\n"
+  },
+  {
+   "id": "f-function-d-group-by-d-f-d-g-60",
+   "status": 0,
+   "stderr": "",
+   "stdout": "# A tibble: 4 × 2\n# Groups:   g [2]\n      v     g\n  <int> <dbl>\n1     1     1\n2     2     1\n3     3     2\n4     4     2\n"
+  },
+  {
+   "id": "f-function-d-group-by-d-f-d-g-1-61",
+   "status": 0,
+   "stderr": "",
+   "stdout": "# A tibble: 4 × 3\n# Groups:   g > 1 [2]\n      v     g `g > 1`\n  <int> <dbl> <lgl>  \n1     1     1 FALSE  \n2     2     1 FALSE  \n3     3     2 TRUE   \n4     4     2 TRUE   \n"
+  },
+  {
+   "id": "f-function-d-select-d-f-d-g-62",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  g\n1 1\n2 1\n3 2\n4 2\n"
+  },
+  {
+   "id": "f-function-d-select-d-f-d-g-63",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  v\n1 1\n2 2\n3 3\n4 4\n"
+  },
+  {
+   "id": "f-function-d-select-d-f-d-q-g-64",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  q\n1 1\n2 1\n3 2\n4 2\n"
+  },
+  {
+   "id": "f-function-d-select-d-f-d-v-g-65",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  v g\n1 1 1\n2 2 1\n3 3 2\n4 4 2\n"
+  },
+  {
+   "id": "f-function-d-select-d-f-d-starts-wit-66",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  g\n1 1\n2 1\n3 2\n4 2\n"
+  },
+  {
+   "id": "f-function-d-e-select-d-e-f-d-c-g-v-67",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  g v\n1 1 1\n2 1 2\n3 2 3\n4 2 4\n"
+  },
+  {
+   "id": "f-function-d-e-select-d-e-f-d-g-68",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  v\n1 1\n2 2\n3 3\n4 4\n"
+  },
+  {
+   "id": "f-function-d-e-select-d-e-f-d-g-69",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  v\n1 1\n2 2\n3 3\n4 4\n"
+  },
+  {
+   "id": "f-function-d-e-select-d-x-e-f-d-g-70",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  x\n1 1\n2 1\n3 2\n4 2\n"
+  },
+  {
+   "id": "f-function-d-e-select-d-v-e-f-d-g-71",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  v g\n1 1 1\n2 2 1\n3 3 2\n4 4 2\n"
+  },
+  {
+   "id": "f-function-d-e-select-d-e-f-d-g-72",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  g\n1 1\n2 1\n3 2\n4 2\n"
+  },
+  {
+   "id": "f-function-d-e-select-d-all-of-e-f-d-73",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  g\n1 1\n2 1\n3 2\n4 2\n"
+  },
+  {
+   "id": "f-function-d-filter-d-f-d-v-1-g-1-74",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  v g\n1 2 1\n"
+  },
+  {
+   "id": "f-function-d-arrange-d-f-d-desc-v-75",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  v g\n1 4 2\n2 3 2\n3 2 1\n4 1 1\n"
+  },
+  {
+   "id": "f-function-d-arrange-d-f-d-g-desc-v-76",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  v g\n1 2 1\n2 1 1\n3 4 2\n4 3 2\n"
+  },
+  {
+   "id": "f-function-d-e-arrange-d-e-f-d-desc-77",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  v g\n1 4 2\n2 3 2\n3 2 1\n4 1 1\n"
+  },
+  {
+   "id": "f-function-d-summarise-d-f-d-m-mean-78",
+   "status": 0,
+   "stderr": "",
+   "stdout": "    m n\n1 2.5 4\n"
+  },
+  {
+   "id": "f-function-d-summarise-d-f-d-mean-v-79",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  mean(v)\n1     2.5\n"
+  },
+  {
+   "id": "f-function-d-count-d-f-d-g-80",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  g n\n1 1 2\n2 2 2\n"
+  },
+  {
+   "id": "f-function-d-h-d-h-function-d-mutate-81",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  v g v + 1\n1 1 1     2\n2 2 1     3\n3 3 2     4\n4 4 2     5\n"
+  },
+  {
+   "id": "f-function-d-v-5-mutate-d-q-v-f-d-z-82",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  v g z q\n1 1 1 1 1\n2 2 1 2 2\n3 3 2 3 3\n4 4 2 4 4\n"
+  },
+  {
+   "id": "f-function-d-e-v-5-mutate-d-z-e-f-d-83",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 100 100 100 100\n"
+  },
+  {
+   "id": "f-function-d-e-g-e-mutate-d-z-g-f-d-84",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1 1 2 2\n"
+  },
+  {
+   "id": "f-function-d-e-u-e-mutate-d-z-u-f-d-85",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 100 100 100 100\n"
+  },
+  {
+   "id": "f-function-d-e-mutate-d-z-e-2-f-d-v-86",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1]  4  6  8 10\n"
+  },
+  {
+   "id": "f-function-d-e-mutate-d-e-2-f-d-v-1-87",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  v g (v + 1) * 2\n1 1 1           4\n2 2 1           6\n3 3 2           8\n4 4 2          10\n"
+  },
+  {
+   "id": "f-function-d-e-mutate-d-e-g-f-d-v-88",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  v g v + g\n1 1 1     2\n2 2 1     3\n3 3 2     5\n4 4 2     6\n"
+  },
+  {
+   "id": "f-function-d-e-mutate-d-sum-e-1-f-d-89",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  v g sum(v, 1)\n1 1 1        11\n2 2 1        11\n3 3 2        11\n4 4 2        11\n"
+  },
+  {
+   "id": "f-function-d-e-mutate-d-z-e-f-d-5-z-90",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 5 5 5 5\n"
+  },
+  {
+   "id": "f-function-d-e-mutate-d-e-f-d-5-91",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  v g 5\n1 1 1 5\n2 2 1 5\n3 3 2 5\n4 4 2 5\n"
+  },
+  {
+   "id": "f-function-d-e-mutate-d-e-f-d-a-92",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  v g \"a\"\n1 1 1   a\n2 2 1   a\n3 3 2   a\n4 4 2   a\n"
+  },
+  {
+   "id": "f-function-d-e-mutate-d-z-e-f-d-null-93",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  v g\n1 1 1\n2 2 1\n3 3 2\n4 4 2\n"
+  },
+  {
+   "id": "f-function-d-e-filter-group-by-d-g-e-94",
+   "status": 0,
+   "stderr": "",
+   "stdout": "# A tibble: 2 × 2\n# Groups:   g [2]\n      v     g\n  <int> <dbl>\n1     2     1\n2     4     2\n"
+  },
+  {
+   "id": "f-function-d-e-mutate-group-by-d-g-z-95",
+   "status": 0,
+   "stderr": "",
+   "stdout": "# A tibble: 4 × 3\n# Groups:   g [2]\n      v     g     z\n  <int> <dbl> <dbl>\n1     1     1   1.5\n2     2     1   1.5\n3     3     2   3.5\n4     4     2   3.5\n"
+  },
+  {
+   "id": "f-function-d-e-mutate-d-a-e-b-a-e-f-96",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  v g a b\n1 1 1 1 2\n2 2 1 2 4\n3 3 2 3 6\n4 4 2 4 8\n"
+  },
+  {
+   "id": "f-function-d-e-mutate-d-w-v-2-z-e-f-97",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  v g w z\n1 1 1 2 2\n2 2 1 4 4\n3 3 2 6 6\n4 4 2 8 8\n"
+  },
+  {
+   "id": "f-function-d-e-v-mutate-d-z-e-f-d-z-98",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1 2 3 4\n"
+  },
+  {
+   "id": "f-function-d-k-4-mutate-d-z-k-v-f-d-99",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1]  4  8 12 16\n"
+  },
+  {
+   "id": "f-function-d-k-k-4-mutate-d-z-k-v-f-100",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1]  4  8 12 16\n"
+  },
+  {
+   "id": "f-function-d-e-mutate-d-z-e-f-d-v-z-101",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 100 100 100 100\n"
+  },
+  {
+   "id": "f-function-d-e-mutate-d-z-e-v-f-d-v-102",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1 2 3 4\n"
+  },
+  {
+   "id": "f-function-d-e-mutate-d-z-e-f-d-v-z-103",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 100 100 100 100\n"
+  },
+  {
+   "id": "f-function-d-e-n-mutate-d-z-v-n-g-e-104",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] FALSE FALSE FALSE FALSE\n"
+  },
+  {
+   "id": "f-function-d-e-mutate-d-z-e-y-e-i-0-105",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  v g z y\n1 1 1 1 1\n2 2 1 1 1\n3 3 2 1 1\n4 4 2 1 1\n[1] 1\n"
+  },
+  {
+   "id": "f-function-d-e-mutate-d-z-e-y-e-i-0-106",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  v g z y\n1 1 1 1 2\n2 2 1 1 2\n3 3 2 1 2\n4 4 2 1 2\n[1] 2\n"
+  },
+  {
+   "id": "f-function-d-list-mutate-d-mutate-d-107",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 2\n"
+  },
+  {
+   "id": "f-function-d-e-d-group-by-g-summaris-108",
+   "status": 0,
+   "stderr": "",
+   "stdout": "# A tibble: 2 × 3\n      g     m     k\n  <dbl> <dbl> <dbl>\n1     1   1.5   100\n2     2   3.5   100\n"
+  },
+  {
+   "id": "f-function-x-d-mutate-d-z-v-x-mutate-109",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  v g   z   y\n1 1 1 100 101\n2 2 1 200 202\n3 3 2 300 303\n4 4 2 400 404\n"
+  },
+  {
+   "id": "mutate-d-z-mutate-d-q-v-1-q-z-110",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 2 3 4 5\n"
+  },
+  {
+   "id": "f-function-d-e-mutate-d-z-mutate-d-q-111",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 101 102 103 104\n"
+  },
+  {
+   "id": "f-function-d-e-mutate-d-z-mutate-d-q-112",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 2 3 5 6\n"
+  },
+  {
+   "id": "f-function-d-e-mutate-d-z-sapply-e-s-113",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1 2 3 4\n"
+  },
+  {
+   "id": "f-function-d-e-mutate-d-z-sapply-e-s-114",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 10 10 10 10\n"
+  },
+  {
+   "id": "delayedassign-p-v-1-with-d-p-115",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 101\n"
+  },
+  {
+   "id": "delayedassign-p-v-1-with-d-p-v-116",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 102 103 104 105\n"
+  },
+  {
+   "id": "delayedassign-p-v-1-mutate-d-z-p-v-z-117",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 102 103 104 105\n"
+  },
+  {
+   "id": "v2-1-f-function-a-a-with-list-v-2-v-118",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 2\n"
+  },
+  {
+   "id": "with-d-map-sum-v-g-1-119",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 2\n"
+  },
+  {
+   "id": "with-d-ifelse-v-2-v-0-120",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 0 0 3 4\n"
+  },
+  {
+   "id": "with-d-mapply-sum-v-g-121",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 2 3 5 6\n"
+  },
+  {
+   "id": "subset-d-sapply-v-sqrt-1-122",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  v g\n2 2 1\n3 3 2\n4 4 2\n"
+  },
+  {
+   "id": "transform-d-z-sapply-v-sqrt-123",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  v g        z\n1 1 1 1.000000\n2 2 1 1.414214\n3 3 2 1.732051\n4 4 2 2.000000\n"
+  },
+  {
+   "id": "subset-d-v-1-select-g-124",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  g\n2 1\n3 2\n4 2\n"
+  },
+  {
+   "id": "with-d-outer-v-v-1-125",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 2 3 4 5\n"
+  },
+  {
+   "id": "with-d-do-call-sum-list-v-126",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 10\n"
+  },
+  {
+   "id": "with-d-try-v-2-127",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 2 4 6 8\n"
+  },
+  {
+   "id": "with-d-reduce-sum-v-128",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 10\n"
+  },
+  {
+   "id": "with-d-switch-a-a-v-129",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1 2 3 4\n"
+  },
+  {
+   "id": "library-tidyr-f-function-d-e-drop-na-130",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  v g\n1 1 1\n2 2 1\n3 3 2\n4 4 2\n"
+  },
+  {
+   "id": "library-tidyr-f-function-d-drop-na-d-131",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  v g\n1 1 1\n2 2 1\n3 3 2\n4 4 2\n"
+  },
+  {
+   "id": "lm-v-g-d-coefficients-132",
+   "status": 0,
+   "stderr": "",
+   "stdout": "(Intercept)           g \n       -0.5         2.0 \n"
+  },
+  {
+   "id": "f-function-d-fo-lm-fo-d-coefficients-133",
+   "status": 0,
+   "stderr": "",
+   "stdout": "(Intercept)           g \n       -0.5         2.0 \n"
+  },
+  {
+   "id": "f-function-d-e-mutate-d-e-1-f-d-v-1-134",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  v g v + 1 + 1\n1 1 1         3\n2 2 1         4\n3 3 2         5\n4 4 2         6\n"
+  },
+  {
+   "id": "f-function-d-e-mutate-d-1-e-f-d-v-1-135",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  v g 1 - (v - 1)\n1 1 1           1\n2 2 1           0\n3 3 2          -1\n4 4 2          -2\n"
+  },
+  {
+   "id": "f-function-d-e-mutate-d-e-2-f-d-v-2-136",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  v g (v * 2)^2\n1 1 1         4\n2 2 1        16\n3 3 2        36\n4 4 2        64\n"
+  },
+  {
+   "id": "f-function-d-e-mutate-d-e-f-d-v-1-137",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  v g -(v + 1)\n1 1 1       -2\n2 2 1       -3\n3 3 2       -4\n4 4 2       -5\n"
+  },
+  {
+   "id": "f-function-d-e-mutate-d-e-1-f-d-v-1-138",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  v g v + 1 > 1\n1 1 1      TRUE\n2 2 1      TRUE\n3 3 2      TRUE\n4 4 2      TRUE\n"
+  },
+  {
+   "id": "f-function-d-e-mutate-d-e-2-f-d-v-139",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  v g -v * 2\n1 1 1     -2\n2 2 1     -4\n3 3 2     -6\n4 4 2     -8\n"
+  },
+  {
+   "id": "f-function-d-e-mutate-d-e-2-f-d-v-1-140",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  v g (v > 1) * 2\n1 1 1           0\n2 2 1           2\n3 3 2           2\n4 4 2           2\n"
+  },
+  {
+   "id": "f-function-d-e-mutate-d-e-2-f-d-v-3-141",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  v g v * 3/2\n1 1 1     1.5\n2 2 1     3.0\n3 3 2     4.5\n4 4 2     6.0\n"
+  },
+  {
+   "id": "f-function-d-e-mutate-d-2-e-f-d-v-3-142",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  v g 2/(v * 3)\n1 1 1 0.6666667\n2 2 1 0.3333333\n3 3 2 0.2222222\n4 4 2 0.1666667\n"
+  },
+  {
+   "id": "f-function-d-e-mutate-d-e-f-d-v-1-g-143",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  v g !(v > 1 & g > 1)\n1 1 1             TRUE\n2 2 1             TRUE\n3 3 2            FALSE\n4 4 2            FALSE\n"
+  },
+  {
+   "id": "f-function-d-e-mutate-d-e-2-f-d-v-1-144",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  v g (v + 1) * 2\n1 1 1           4\n2 2 1           6\n3 3 2           8\n4 4 2          10\n"
+  },
+  {
+   "id": "f-function-d-e-mutate-d-sqrt-e-f-d-v-145",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  v g sqrt(v + 1)\n1 1 1    1.414214\n2 2 1    1.732051\n3 3 2    2.000000\n4 4 2    2.236068\n"
+  },
+  {
+   "id": "f-function-d-a-b-mutate-d-a-b-f-d-v-146",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  v g (v > 1 | g > 1) & v > 2\n1 1 1                   FALSE\n2 2 1                   FALSE\n3 3 2                    TRUE\n4 4 2                    TRUE\n"
+  },
+  {
+   "id": "f-function-d-select-d-f-d-g-147",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  v\n1 1\n2 2\n3 3\n4 4\n"
+  },
+  {
+   "id": "f-function-d-e-select-d-e-f-d-g-148",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  v\n1 1\n2 2\n3 3\n4 4\n"
+  },
+  {
+   "id": "f-function-d-e-select-d-c-e-f-d-c-v-149",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  g\n1 1\n2 1\n3 2\n4 2\n"
+  },
+  {
+   "id": "f-function-d-select-d-f-d-v-v-150",
+   "status": 0,
+   "stderr": "",
+   "stdout": "data frame with 0 columns and 4 rows\n"
+  },
+  {
+   "id": "f-function-d-select-d-f-d-contains-v-151",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  v g\n1 1 1\n2 2 1\n3 3 2\n4 4 2\n"
+  },
+  {
+   "id": "f-function-d-select-d-f-d-1-152",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  v\n1 1\n2 2\n3 3\n4 4\n"
+  },
+  {
+   "id": "f-function-d-select-d-f-d-2-1-153",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  g v\n1 1 1\n2 1 2\n3 2 3\n4 2 4\n"
+  },
+  {
+   "id": "f-function-d-e-mutate-d-1-e-f-d-v-1-154",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  v g 1 + (v + 1)\n1 1 1           3\n2 2 1           4\n3 3 2           5\n4 4 2           6\n"
+  },
+  {
+   "id": "f-function-d-e-mutate-d-1-e-f-d-v-1-155",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  v g 1 - v * 1\n1 1 1         0\n2 2 1        -1\n3 3 2        -2\n4 4 2        -3\n"
+  },
+  {
+   "id": "f-function-d-e-mutate-d-e-f-d-v-2-156",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  v g -(v * 2)\n1 1 1       -2\n2 2 1       -4\n3 3 2       -6\n4 4 2       -8\n"
+  },
+  {
+   "id": "f-function-d-e-mutate-d-e-f-d-v-2-157",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  v g -(v/2)\n1 1 1   -0.5\n2 2 1   -1.0\n3 3 2   -1.5\n4 4 2   -2.0\n"
+  },
+  {
+   "id": "f-function-d-e-mutate-d-e-f-d-v-2-158",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  v g -(v%%2)\n1 1 1      -1\n2 2 1       0\n3 3 2      -1\n4 4 2       0\n"
+  },
+  {
+   "id": "f-function-d-e-mutate-d-e-f-d-v-2-159",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  v g -v^2\n1 1 1   -1\n2 2 1   -4\n3 3 2   -9\n4 4 2  -16\n"
+  },
+  {
+   "id": "f-function-d-e-mutate-d-e-f-d-v-2-160",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  v g -(v > 2)\n1 1 1        0\n2 2 1        0\n3 3 2       -1\n4 4 2       -1\n"
+  },
+  {
+   "id": "f-function-d-e-mutate-d-e-2-f-d-v-3-161",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  v g     v/3/2\n1 1 1 0.1666667\n2 2 1 0.3333333\n3 3 2 0.5000000\n4 4 2 0.6666667\n"
+  },
+  {
+   "id": "f-function-d-e-mutate-d-e-f-d-v-1-162",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  v g !v > 1\n1 1 1   TRUE\n2 2 1  FALSE\n3 3 2  FALSE\n4 4 2  FALSE\n"
+  },
+  {
+   "id": "f-function-d-e-mutate-d-e-f-d-v-1-163",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  v g !v + 1\n1 1 1  FALSE\n2 2 1  FALSE\n3 3 2  FALSE\n4 4 2  FALSE\n"
+  },
+  {
+   "id": "f-function-d-e-mutate-d-e-2-f-d-v-2-164",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  v g (v^2)^2\n1 1 1       1\n2 2 1      16\n3 3 2      81\n4 4 2     256\n"
+  },
+  {
+   "id": "f-function-d-e-mutate-d-2-e-f-d-v-2-165",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  v g 2^v^2\n1 1 1     2\n2 2 1    16\n3 3 2   512\n4 4 2 65536\n"
+  },
+  {
+   "id": "f-function-d-e-mutate-d-e-2-f-d-v-3-166",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  v g v%%3%%2\n1 1 1       1\n2 2 1       0\n3 3 2       0\n4 4 2       1\n"
+  },
+  {
+   "id": "f-function-d-e-mutate-d-2-e-f-d-v-3-167",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  v g 2%%(v%%3)\n1 1 1         0\n2 2 1         0\n3 3 2       NaN\n4 4 2         0\n"
+  },
+  {
+   "id": "f-function-d-e-mutate-d-e-true-f-d-v-168",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  v g v > 1 & g > 1 & TRUE\n1 1 1                FALSE\n2 2 1                FALSE\n3 3 2                 TRUE\n4 4 2                 TRUE\n"
+  },
+  {
+   "id": "f-function-d-e-mutate-d-true-e-f-d-v-169",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  v g TRUE & (v > 1 & g > 1)\n1 1 1                  FALSE\n2 2 1                  FALSE\n3 3 2                   TRUE\n4 4 2                   TRUE\n"
+  },
+  {
+   "id": "f-function-d-e-mutate-d-e-2-f-d-v-170",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  v g (-v)^2\n1 1 1      1\n2 2 1      4\n3 3 2      9\n4 4 2     16\n"
+  },
+  {
+   "id": "f-function-d-e-mutate-d-2-e-f-d-v-171",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  v g   2^-v\n1 1 1 0.5000\n2 2 1 0.2500\n3 3 2 0.1250\n4 4 2 0.0625\n"
+  },
+  {
+   "id": "f-function-d-e-mutate-d-e-2-f-d-v-172",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  v g (!v) + 2\n1 1 1        2\n2 2 1        2\n3 3 2        2\n4 4 2        2\n"
+  },
+  {
+   "id": "f-function-d-e-mutate-d-2-e-f-d-v-173",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  v g 2 + -v\n1 1 1      1\n2 2 1      0\n3 3 2     -1\n4 4 2     -2\n"
+  },
+  {
+   "id": "f-function-d-e-mutate-d-e-1-f-d-v-2-174",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  v g (v > 2) == 1\n1 1 1        FALSE\n2 2 1        FALSE\n3 3 2         TRUE\n4 4 2         TRUE\n"
+  },
+  {
+   "id": "f-function-d-e-mutate-d-e-true-f-d-v-175",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  v g !v & TRUE\n1 1 1     FALSE\n2 2 1     FALSE\n3 3 2     FALSE\n4 4 2     FALSE\n"
+  },
+  {
+   "id": "f-function-d-e-mutate-d-1-e-f-d-v-2-176",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  v g 1 < (v > 2)\n1 1 1       FALSE\n2 2 1       FALSE\n3 3 2       FALSE\n4 4 2       FALSE\n"
+  },
+  {
+   "id": "f-function-d-e-mutate-d-e-f-d-v-177",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  v g --v\n1 1 1   1\n2 2 1   2\n3 3 2   3\n4 4 2   4\n"
+  },
+  {
+   "id": "f-function-d-e-mutate-d-e-in-1-2-f-d-178",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  v g (v + 1) %in% 1:2\n1 1 1             TRUE\n2 2 1            FALSE\n3 3 2            FALSE\n4 4 2            FALSE\n"
+  },
+  {
+   "id": "f-function-d-e-mutate-d-true-e-f-d-v-179",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  v g TRUE & !v > 1\n1 1 1          TRUE\n2 2 1         FALSE\n3 3 2         FALSE\n4 4 2         FALSE\n"
+  }
+ ],
+ "file": "rill-tests/dplyr/test_7787.R",
+ "format": "rill-out",
+ "v": 1
+}

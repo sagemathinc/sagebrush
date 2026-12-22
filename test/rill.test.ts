@@ -1703,6 +1703,8 @@ for setup, code, cap in CASES:
     out = []
     s = Session(out.append, out.append)
     _rill._run(s, setup, out.append)
+    # (the modules the case imports at their first call, compiled outside the measure)
+    _rill._run(s, "w <- factor(1); w <- as.character(1i)", out.append)
     mem._allowance = lambda: (cap, None)
     tracemalloc.start()
     st = _rill._run(s, code, out.append)
