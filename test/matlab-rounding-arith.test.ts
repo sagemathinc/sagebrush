@@ -138,6 +138,8 @@ test("bitand, bitor, bitxor and bitshift: unsigned 64-bit doubles, logical resul
     "bitshift(uint8(255), 1) == 254 && bitshift(255, 1, 'uint8') == 254 && bitshift(int8(-8), -1) == -4 && bitshift(int8(100), 1) == -56",
     "isequal(bitshift(uint8(1), [0 1 7 8]), uint8([1 2 128 0])) && bitshift(1, 64) == 0 && bitshift(1, 1e9) == 0 && bitshift(int16(-1), -1e9) == -1",
     "bitshift(2^63, -63) == 1 && bitshift(16, -2) == 4",
+    // (scalar doubles, on their own path, as arrays)
+    "isequal([bitshift(3, 63) bitshift(7, 62) bitshift(5, 0)], bitshift([3 7 5], [63 62 0])) && bitshift(3, 63) == 2^63",
   ]);
   errors([
     ["bitand(256, 1, 'uint8')", "in the range of 'uint8'"],
