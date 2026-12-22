@@ -1,27 +1,27 @@
 {
  "lib/shutil.py ::  :: XXX The functions here don't copy the resource fork or other metadata on Mac. #0": {
   "class": "none",
-  "owner": "python (@sagebrush-python)",
+  "owner": "python",
   "reason": "a comment in CPython 3.14.10's shutil, unchanged: no limit"
  },
  "lib/shutil.py :: _determine_linux_fastcopy_blocksize :: if sys.maxsize < 2 ** 32: #0": {
   "class": "none",
-  "owner": "python (@sagebrush-python)",
+  "owner": "python",
   "reason": "CPython 3.14.10's shutil, unchanged: a 32-bit platform check for a copy block size; refuses nothing"
  },
  "lib/shutil.py :: _rmtree_unsafe :: raise NotImplementedError(\"dir_fd unavailable on this platform\") #0": {
   "class": "coverage",
-  "owner": "python (@sagebrush-python)",
+  "owner": "python",
   "reason": "CPython 3.14.10's shutil, unchanged: rmtree(dir_fd=) where os has no dir_fd support (os.supports_dir_fd is empty here), CPython's own message"
  },
  "lib/shutil.py :: copystat :: except NotImplementedError: #0": {
   "class": "none",
-  "owner": "python (@sagebrush-python)",
+  "owner": "python",
   "reason": "CPython 3.14.10's shutil, unchanged: copystat ignores a follow_symlinks the platform lacks; handles, refuses nothing"
  },
  "lib/shutil.py :: rmtree :: If it is unavailable, using it will raise a NotImplementedError. #0": {
   "class": "none",
-  "owner": "python (@sagebrush-python)",
+  "owner": "python",
   "reason": "a docstring line of CPython 3.14.10's shutil, unchanged"
  }
 }

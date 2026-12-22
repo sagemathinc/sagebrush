@@ -1,7 +1,7 @@
 // repr(), str(), format() and `str % args`.
 
 import { T, markRaised, FloatBox, PyDict, typeOf, lookupType, raise, isType, dictKeyOf, dictGet, hooks, Ellipsis, NotImplemented, PyBytes, PyByteArray, StrLayout, PrimBox, unbox, typeName, isinstance, toPyExc } from "./object";
-import { PySet, setItems, isPyInt, fv, lookupSpecial, specialOf, intResult, floatResult, bigToFloat, strFormatOpHook, id, index, normBig, shimName, PySlice, pollInterrupt, bitLengthSmallCopies, bitLengthSmallCopiesSigned } from "./ops";
+import { PySet, setItems, isPyInt, fv, lookupSpecial, specialOf, intResult, floatResult, bigToFloat, strFormatOpHook, id, index, normBig, shimName, PySlice, pollInterrupt, bitLengthSmallCopies, bitLengthSmallCopiesSigned, plainDict } from "./ops";
 import { admitHeap } from "./heap";
 import * as FD from "./fdlibm";
 import * as SP from "./strpos";
@@ -402,6 +402,16 @@ function grown(chars: number): void {
 }
 
 export function repr(x: any): string {
+  return unbox(reprValue(x));
+}
+
+function checkedRepr(v: any): string | StrLayout {
+  if (typeof v !== "string" && !(v instanceof StrLayout)) raise(T.TypeError, `__repr__ returned non-string (type ${typeName(v)})`);
+  return v;
+}
+
+// Python keeps a str subclass returned by __repr__; internal text consumers use repr().
+export function reprValue(x: any): string | StrLayout {
   switch (typeof x) {
     case "string":
       return strRepr(x);
@@ -416,7 +426,7 @@ export function repr(x: any): string {
         const m = (x as any).$meta;
         if (m !== undefined) {
           const f = lookupType(m, "__repr__");
-          if (f !== T.type.$dict.get("__repr__")) return lookupSpecial(x, "__repr__")(x);
+          if (f !== T.type.$dict.get("__repr__")) return checkedRepr(lookupSpecial(x, "__repr__")(x));
         }
         // __module__ as CPython reads it: the class dict's (assigned or set
         // in the body), else where the class was made
@@ -431,6 +441,8 @@ export function repr(x: any): string {
   if (x === null) return "None";
   if (x instanceof FloatBox) return floatRepr(x.v);
   if (x instanceof PyBytes) {
+    const base = x instanceof PyByteArray ? T.bytearray : T.bytes;
+    if (lookupType(typeOf(x), "__repr__") !== base.$dict.get("__repr__")) return checkedRepr(lookupSpecial(x, "__repr__")(x));
     const r = bytesRepr(x.a.subarray(0, x.n), x instanceof PyByteArray);
     // (a bytearray subclass's repr has its own name, as CPython's: B(b'xy'))
     return x instanceof PyByteArray ? `${typeOf(x).$name}(${r})` : r;
@@ -440,11 +452,7 @@ export function repr(x: any): string {
   if (Array.isArray(x) && (x as any).$cls === undefined) return seqRepr(x);
   const f = lookupSpecial(x, "__repr__");
   if (f !== undefined) {
-    const r = f(x);
-    // a str subclass is a string (CPython accepts it)
-    if (r instanceof StrLayout) return r.$v;
-    if (typeof r !== "string") raise(T.TypeError, `__repr__ returned non-string (type ${typeOf(r).$name})`);
-    return r;
+    return checkedRepr(f(x));
   }
   return defaultRepr(x);
 }
@@ -712,7 +720,7 @@ function formatInt(v: bigint, s: Spec, original: any): string {
   }
   const sign = signOf(neg, s) + (s.alt ? prefix : "");
   const gn = s.type === "" || s.type === "d" || s.type === "n" ? 3 : 4;
-  digits = s.grouping && s.zero && s.fill === "0" && s.align === "=" ? zeroGroup(digits, s.grouping, gn, s.width - sign.length) : group(digits, s.grouping, gn);
+  digits = s.grouping && s.fill === "0" && s.align === "=" ? zeroGroup(digits, s.grouping, gn, s.width - sign.length) : group(digits, s.grouping, gn);
   return pad(digits, sign, s, ">");
 }
 
@@ -776,7 +784,7 @@ function formatFloat(x: number, s: Spec): string {
     const [ip] = body.split(/(?=[.eE%])/, 2);
     const signLen = signOf(neg, s).length;
     const rest = body.slice(ip.length);
-    body = (s.zero && s.fill === "0" && s.align === "=" && /^\d+$/.test(ip) ? zeroGroup(ip, s.grouping, 3, s.width - signLen - rest.length) : group(ip, s.grouping, 3)) + rest;
+    body = (s.fill === "0" && s.align === "=" && /^\d+$/.test(ip) ? zeroGroup(ip, s.grouping, 3, s.width - signLen - rest.length) : group(ip, s.grouping, 3)) + rest;
   }
   return pad(body, signOf(neg, s), s, ">");
 }
@@ -859,14 +867,26 @@ export function fcat(...parts: (string | StrLayout)[]): string {
   return SP.joinChecked(parts.map(unbox), "");
 }
 
-export function fmt(v: any, conv: string | null, spec: string): string | StrLayout {
-  if (conv === "r") v = repr(v);
-  else if (conv === "s") v = str(v);
-  else if (conv === "a") v = repr(v).replace(/[^\x00-\x7f]/gu, (c) => {
+// Conversion precedes evaluation of a nested format specification.
+export function formatConvert(v: any, conv: string | null): any {
+  if (conv === "r") return reprValue(v);
+  if (conv === "s") return str(v);
+  if (conv === "a") return asciiValue(v);
+  return v;
+}
+
+export function asciiValue(v: any): string | StrLayout {
+  const r = reprValue(v), text: string = unbox(r);
+  if (!/[^\x00-\x7f]/u.test(text)) return r;
+  return text.replace(/[^\x00-\x7f]/gu, (c) => {
     const n = c.codePointAt(0)!;
     return n <= 0xff ? "\\x" + n.toString(16).padStart(2, "0") : n <= 0xffff ? "\\u" + n.toString(16).padStart(4, "0") : "\\U" + n.toString(16).padStart(8, "0");
   });
-  else if (spec === "" && typeof v === "string") return v;
+}
+
+export function fmt(v: any, conv: string | null, spec: string): string | StrLayout {
+  v = formatConvert(v, conv);
+  if (spec === "" && typeof v === "string") return v;
   return format(v, spec);
 }
 
@@ -900,7 +920,8 @@ function floatOfArg(v: any): number {
 
 export function percentFormat(fmtStr: string, args: any, bytesMode = false): string {
   const isTuple = Array.isArray(args) && (args as any).$t === true;
-  const dict = !isTuple && typeof args !== "string" && (args instanceof PyDict || Array.isArray(args) || (args !== null && typeof args === "object" && lookupType(typeOf(args), "__getitem__") !== undefined)) ? args : null;
+  const dict = !isTuple && typeof args !== "string" &&
+    (!bytesMode || (!(args instanceof PyBytes) && !(args instanceof StrLayout))) && (args instanceof PyDict || Array.isArray(args) || (args !== null && typeof args === "object" && lookupType(typeOf(args), "__getitem__") !== undefined)) ? args : null;
   let cur: any = args;
   let arglen = isTuple ? args.length : -1;
   let argidx = isTuple ? 0 : -2;
@@ -968,7 +989,9 @@ export function percentFormat(fmtStr: string, args: any, bytesMode = false): str
         i++;
       }
       if (depth > 0) raise(T.ValueError, "incomplete format key");
-      cur = getitemMapping(dict, fmtStr.slice(ks, i - 1));
+      // (a bytes format's key is bytes, as CPython's: b'%(x)s' looks up b'x')
+      const key = fmtStr.slice(ks, i - 1);
+      cur = getitemMapping(dict, bytesMode ? new PyBytes(Uint8Array.from(key, (c) => c.charCodeAt(0))) : key);
       arglen = -1;
       argidx = -2;
     }
@@ -1026,7 +1049,7 @@ export function percentFormat(fmtStr: string, args: any, bytesMode = false): str
             body = Buffer.from(r.a.subarray(0, r.n)).toString("latin1");
           }
         } else if (type === "b") raise(T.ValueError, `unsupported format character 'b' (0x62) at index ${i - 1}`);
-        else body = type === "s" ? str(v) : type === "r" && !bytesMode ? repr(v) : unbox(fmt(v, "a", ""));
+        else body = type === "s" ? str(v) : type === "r" && !bytesMode ? repr(v) : unbox(asciiValue(v));
         if (precision >= 0) body = [...body].slice(0, precision).join("");
         body = padW(body, false);
         break;
@@ -1111,12 +1134,16 @@ export function percentFormat(fmtStr: string, args: any, bytesMode = false): str
     out += body;
     seams.push(out.length);
   }
-  if (argidx < arglen && dict === null) raise(T.TypeError, "not all arguments converted during string formatting");
+  if (argidx < arglen && dict === null) {
+    raise(T.TypeError, `not all arguments converted during ${bytesMode ? "bytes" : "string"} formatting`);
+  }
   return SP.checkSeams(out, seams);
 }
 
-function getitemMapping(m: any, k: string): any {
-  if (m instanceof PyDict) {
+// (a dict's own lookup only for a plain dict: a subclass's __getitem__, and dict's with its __missing__, as
+// CPython's PyObject_GetItem)
+function getitemMapping(m: any, k: any): any {
+  if (m instanceof PyDict && typeOf(m) === T.dict) {
     const v = dictGet(m, k);
     if (v === undefined) throw markRaised(T.KeyError(k));
     return v;

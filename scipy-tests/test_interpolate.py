@@ -1,7 +1,9 @@
 # interp1d, PPoly and the cubic splines: SciPy's algorithms followed line for
 # line, so every value printed (to the last bit: tolist()) must be SciPy's.
+import sys
 import numpy as np
 from scipy.interpolate import interp1d, CubicSpline, PchipInterpolator, PPoly, CubicHermiteSpline, pchip_interpolate
+sys.tracebacklimit = 0
 x = np.array([0.0, 1.0, 2.5, 4.0, 4.5, 7.0])
 y = np.array([1.0, -2.0, 0.5, 3.0, 2.0, -1.0])
 xs = np.linspace(-1, 8, 19)
@@ -20,6 +22,10 @@ show("nearest", lambda: interp1d(x, y, kind="nearest", fill_value="extrapolate")
 show("nearest-up", lambda: interp1d(x, y, kind="nearest-up", bounds_error=False)(xs))
 show("previous", lambda: interp1d(x, y, kind="previous", fill_value="extrapolate")(xs))
 show("next", lambda: interp1d(x, y, kind="next", fill_value="extrapolate")(xs))
+# Small batches use a separate bisection. Check both NaN keys and NaN boundaries.
+for kind in ("nearest", "nearest-up", "previous", "next"):
+    for knots in ([1., 2., 3.], [1., 2., np.nan], [1., np.nan, 3.]):
+        show(kind + " NaN", lambda: interp1d(knots, [1., 2., 3.], kind=kind, assume_sorted=True)([1., np.nan, 2.]))
 show("unsorted", lambda: interp1d([2.0, 0.0, 1.0], [4.0, 0.0, 1.0])(1.5))
 show("scalar", lambda: interp1d(x, y)(1.5))
 for bc in ("not-a-knot", "natural", "clamped", ((1, 2.0), (2, -1.0))):
@@ -95,3 +101,10 @@ _pc = PPoly(np.array([[1 + 2j]]), np.array([0., 1.]), extrapolate=False)
 _ic = _pc.integrate(0, 2)
 print("complex integral out of range", _ic.dtype, repr(complex(_ic)), _pc.integrate(0, 1).tolist())
 print("real integral out of range", repr(float(PPoly(np.array([[1.]]), np.array([0., 1.]), extrapolate=False).integrate(0, 2))))
+# a filled point still runs np.interp's search, its index the next point's guess: a NaN knot then gives NumPy's knot
+# on the short path (at most 16 points) as on the general one (Codex review of #9994, item 4)
+_fn = interp1d([0., 1., 2., np.nan, 4.], [0., 1., 2., 3., 4.], assume_sorted=True, bounds_error=False, fill_value=-99.)
+for _q in ([0., 6., 2.], [0., 6., 2.] + [2.] * 14, [0., -6., 2.], [0., -6., 2.] + [2.] * 14, [6., 2.], [-6., 0.5, 6., 3.5],
+           [6., 0.5], [6., 2.5, -1., 2.]):
+    show("nan knot fills %r" % (_q[:4],) + (" +%d" % (len(_q) - 4) if len(_q) > 4 else ""), lambda: _fn(np.array(_q)))
+    show("nan knot fills list %d" % len(_q), lambda: _fn(_q))

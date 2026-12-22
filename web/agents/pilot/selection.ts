@@ -89,9 +89,11 @@ export function initSelectionTools(o: { agentOf: (zone: Element) => string | und
   bar.innerHTML = `<button type="button" data-sel="reply">Reply</button><button type="button" data-sel="quote">Quote</button><button type="button" data-sel="copy">Copy</button>`;
   document.body.append(bar);
   let cur: { md: string; html: string; agent?: string } | null = null;
+  let zone: Element | null = null;
   const place = () => {
     const sel = document.getSelection(), z = zoneOf(sel);
-    if (!z) { bar.hidden = true; cur = null; return; }
+    if (!z) { bar.hidden = true; cur = null; zone = null; return; }
+    zone = z.zone;
     const m = selectionMarkdown(z.range);
     cur = typeof m === "string" ? { md: m, html: `<pre>${esc(m)}</pre>`, agent: o.agentOf(z.zone) } : { ...m, agent: o.agentOf(z.zone) };
     const rect = z.range.getBoundingClientRect(), host = z.zone.closest("dialog") ?? document.body;
@@ -103,7 +105,14 @@ export function initSelectionTools(o: { agentOf: (zone: Element) => string | und
   document.addEventListener("mouseup", (ev) => { if (!(ev.target as Element).closest?.(".selbar")) setTimeout(place, 0); });
   document.addEventListener("keyup", (ev) => { if (ev.shiftKey || ev.key.startsWith("Arrow")) place(); });
   document.addEventListener("selectionchange", () => { if (!bar.hidden && !zoneOf(document.getSelection())) bar.hidden = true; });
-  document.addEventListener("scroll", () => { bar.hidden = true; }, true);
+  // (a scroll that moves the selection hides the bar: the page's, or an element holding the selection, around its zone
+  //  or inside it (a wide code block scrolled sideways); another pane scrolling, such as a chat log growing behind the
+  //  viewer, leaves it where it is)
+  document.addEventListener("scroll", (ev) => {
+    const t = ev.target, sel = document.getSelection();
+    const within = sel?.rangeCount ? sel.getRangeAt(0).commonAncestorContainer : null;
+    if (t === document || t === document.documentElement || !zone || (t instanceof Node && (t.contains(zone) || (!!within && t.contains(within))))) bar.hidden = true;
+  }, true);
   bar.addEventListener("mousedown", (ev) => ev.preventDefault()); // (the selection stays while a button is pressed)
   bar.addEventListener("click", (ev) => {
     const b = (ev.target as HTMLElement).closest<HTMLElement>("[data-sel]"); if (!b || !cur) return;

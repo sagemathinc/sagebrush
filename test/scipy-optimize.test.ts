@@ -14,8 +14,8 @@ import numpy as np
 from scipy.optimize import minimize
 f = lambda x: float(np.sum((x - 1.0) ** 2))
 cases = [
-    lambda: minimize(f, [0.0, 0.0], method="L-BFGS-B"),
-    lambda: minimize(f, [0.0, 0.0], bounds=[(0, 1), (0, 1)]),
+    lambda: minimize(f, [0.0, 0.0], method="TNC"),
+    lambda: minimize(f, [0.0, 0.0], method="SLSQP", bounds=[(0, 1), (0, 1)]),
     lambda: minimize(f, [0.0, 0.0], constraints=[{"type": "eq", "fun": lambda x: x[0] - x[1]}]),
     lambda: minimize(f, [0.0, 0.0], method="trust-constr"),
     lambda: minimize(f, [0.0, 0.0], method="Powell"),
@@ -30,8 +30,8 @@ for c in cases:
         print("NotImplementedError", str(e).split(" is not")[0])
 `);
   assert.equal(out, [
-    "NotImplementedError scipy.optimize: minimize's method 'L-BFGS-B'",
-    "NotImplementedError scipy.optimize: minimize's method 'L-BFGS-B'",
+    "NotImplementedError scipy.optimize: minimize's method 'TNC'",
+    "NotImplementedError scipy.optimize: minimize's method 'SLSQP'",
     "NotImplementedError scipy.optimize: minimize's method 'SLSQP'",
     "NotImplementedError scipy.optimize: minimize's method 'trust-constr'",
     "NotImplementedError scipy.optimize: minimize's method 'Powell'",
@@ -114,7 +114,7 @@ for w in (1, 0):
   assert.equal(out, [...each("BFGS"), ...each("CG"), "True True", "[-4.0, -2.0]", "[-4.0, -2.0]", ""].join("\n"));
 });
 
-// OPT671-WORK-1 (astra): what an optimizer step keeps at once is admitted
+// OPT671-WORK-1 (the correctness review): what an optimizer step keeps at once is admitted
 // together against the array limit, before its first array (_numpy's
 // _admit_work, admitWork's message). Each pair: one byte under the step's
 // admission it is refused, with the function never called; at the admission
@@ -122,7 +122,7 @@ for w in (1, 0):
 // they are made, so one n x m array is its peak, charged with the vectors
 // beside it (scipy-tests/test_optimize_memory.py traces the true peak under
 // CPython against the same charge); a long input with one output, one-sided,
-// is astra's second case.
+// is the correctness review's second case.
 test("scipy.optimize: each step's working memory is admitted at once, refused one byte under it", async () => {
   const { notebookSession } = require("../src/notebook-session");
   const np = require("../src/runtime/numpy");
@@ -155,6 +155,7 @@ test("scipy.optimize: each step's working memory is admitted at once, refused on
       "    '3-point one-sided 128 x 1': lambda: _dense_difference(first_sq, X128, F1, H128, SIDED, '3-point', map),",
       "    'BFGS': lambda: minimize(ros, X16, method='BFGS', options={'maxiter': 2}),",
       "    'Nelder-Mead': lambda: minimize(ros, X16, method='Nelder-Mead', options={'maxiter': 2}),",
+      "    'L-BFGS-B': lambda: minimize(ros, X16, method='L-BFGS-B', options={'maxiter': 2}),",
       "    'rosen_hess': lambda: rosen_hess(X16),",
       "}",
       "def attempt(name):",
@@ -176,6 +177,9 @@ test("scipy.optimize: each step's working memory is admitted at once, refused on
     ["3-point one-sided 128 x 1", 8 * 128 * 1 + 16 * (16 * 128 + 8 * 1), "approx_derivative"],
     ["BFGS", 8 * 8 * 16 * 16, "BFGS's inverse Hessian"],
     ["Nelder-Mead", 8 * 5 * 17 * 16, "Nelder-Mead's simplex"],
+    // (L-BFGS-B's whole working memory, n = 16 and m = 10: the work lists and steps' temporaries at 32 bytes an
+    // element, the result's s, y and rho, 1024 bytes a variable and 16 KiB fixed; traced by test_optimize_lbfgsb_memory.py)
+    ["L-BFGS-B", 32 * (3 * 10 * 16 + 11 * 10 * 10 + 8 * 10) + 8 * (3 * 10 * 16 + 10) + 1024 * 16 + 16384, "L-BFGS-B's working memory"],
     ["rosen_hess", 8 * 4 * 16 * 16, "rosen_hess"],
   ];
   const saved = { ...np.ARRAY_LIMITS };
@@ -190,4 +194,24 @@ test("scipy.optimize: each step's working memory is admitted at once, refused on
   } finally {
     Object.assign(np.ARRAY_LIMITS, saved);
   }
+});
+
+test("scipy.optimize: L-BFGS-B's dnrm2 is correctly rounded at the ends of the double range, as BLAS's", () => {
+  // (SciPy's OpenBLAS dnrm2 values; the subnormal and overflowing ends take _lb_nrm2_exact's integer path)
+  const out = py(`
+from scipy.optimize import _lb_dnrm2 as nrm
+M = 1.7976931348623157e308
+for v in ([5e-324], [1e-320, 3e-320], [M, M], [1e-160, 3e-160], [3e300, 4e300], [0.0, -0.0], [1e-310, 1e300]):
+    print(nrm(len(v), v).hex())
+`);
+  assert.equal(out, [
+    "0x0.0000000000001p-1022",
+    "0x0.0000000001900p-1022",
+    "inf",
+    "0x1.1c894a6a87fdfp-530",
+    "0x1.ddd4baa009303p+998",
+    "0x0.0p+0",
+    "0x1.7e43c8800759cp+996",
+    "",
+  ].join("\n"));
 });

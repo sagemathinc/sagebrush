@@ -185,18 +185,20 @@ try {
       "phone: File > New offers LaTeX document, in the file panel's order (U0), File and the item in view and not covered", { fb, items, mr });
     await mark(); await ev(`([...document.querySelectorAll('.fmgroup[aria-label="New"] button')].find((b) => b.textContent === "LaTeX document").click(), true)`);
     check(await madeAs("/Untitled (2).tex"), "phone: File > New > LaTeX document: /Untitled (2).tex made and opened in the editor");
-    // the editor's File > New > From an example… on a phone, on a site without the examples gallery (this test's
-    // server: web/examples/open.ts finds no catalog): the item fits and is reachable; chosen, an alert says the examples
-    // aren't available here, and no list of the editor's own is shown (the gallery's panel is the only one)
+    // the editor's File > New > From an example… on a phone (the gallery in every dist since #18147, so this test's
+    // server has its catalog): the item fits and is reachable; chosen, the gallery's panel opens, no alert, and no list
+    // of the editor's own is shown (the gallery's panel is the only one)
     await ev(`(document.querySelector(".tex-filebtn").click(), true)`);
     await until(`!!document.querySelector('.tex-filemenu .fmgroup[aria-label="New"]')`, 10000);
     await ev(`(document.querySelector('.tex-filemenu button[data-group="new"]').click(), true)`);
     const exItem = await reach('.tex-filemenu .fmgroup[aria-label="New"] button', "Examples…");
     const d0 = dialogText.length;
     await ev(`(document.querySelector('.tex-filemenu [data-item="fromExample"]').click(), true)`);
-    const said = await (async () => { for (let i = 0; i < 100 && dialogText.length === d0; i++) await sleep(100); return dialogText.slice(d0); })();
-    check(exItem.found && exItem.inView && exItem.top && said.length === 1 && said[0] === "The examples aren't available here." && !(await ev(`!!document.querySelector("dialog.sb-tex-examples, dialog.sb-examples[open]")`)),
-      "phone: the editor's File > New > From an example… without the gallery: the item reachable; an alert says the examples aren't available here, no list", { exItem, said });
+    const panel = await until(`!!document.querySelector("dialog.sb-examples[open]") && document.querySelectorAll("dialog.sb-examples li button[data-id]").length > 0`, 20000).catch(() => false);
+    const said = dialogText.slice(d0);
+    check(exItem.found && exItem.inView && exItem.top && panel && said.length === 0 && !(await ev(`!!document.querySelector("dialog.sb-tex-examples")`)),
+      "phone: the editor's File > New > From an example…: the item reachable; the gallery's panel opens with its examples, no alert, no list of its own", { exItem, panel, said });
+    await ev(`(() => { [...document.querySelectorAll("dialog.sb-examples button")].find((b) => b.textContent === "Close")?.click(); return 1; })()`);
     await ev(`localStorage.removeItem("sagebrush-files-sidebar"); true`);
     await send("Emulation.clearDeviceMetricsOverride");
   }
@@ -319,12 +321,15 @@ try {
     await ev(`localStorage.setItem("sagebrush-files-sidebar", "1"); true`);
     await open(fa);
     await until(`document.querySelector(".tex-preview").textContent.includes("File A here.")`, 20000);
+    const d1 = dialogText.length;
     const nm = await ev(`(async () => { document.querySelector(".tex-filebtn").click(); await new Promise((r) => setTimeout(r, 50)); document.querySelector('.tex-filemenu button[data-group="new"]').click();
       const items = [...document.querySelectorAll('.tex-filemenu .fmgroup[aria-label="New"] button')].map((b) => b.dataset.item);
       document.querySelector('.tex-filemenu [data-item="fromExample"]').click(); await new Promise((r) => setTimeout(r, 300));
       return { items, closed: document.querySelector(".tex-filemenu").hidden }; })()`);
-    nm.said = dialogText.at(-1);
-    check(JSON.stringify(nm.items) === JSON.stringify(["newNotebook", "newBoard", "newLatex", "newFolder", "fromExample"]) && nm.said === "The examples aren't available here." && nm.closed, "B1 + U0: from a LaTeX file, File > New has every editor's items in the file panel's order, and From an example… goes to the gallery (here, without one: said)", nm);
+    nm.panel = await until(`!!document.querySelector("dialog.sb-examples[open]") && document.querySelectorAll("dialog.sb-examples li button[data-id]").length > 0`, 20000);
+    nm.said = dialogText.slice(d1);
+    check(JSON.stringify(nm.items) === JSON.stringify(["newNotebook", "newBoard", "newLatex", "newFolder", "fromExample"]) && nm.panel && nm.said.length === 0 && nm.closed, "B1 + U0: from a LaTeX file, File > New has every editor's items in the file panel's order, and From an example… goes to the gallery (its panel, with its examples)", nm);
+    await ev(`(() => { [...document.querySelectorAll("dialog.sb-examples button")].find((b) => b.textContent === "Close")?.click(); return 1; })()`);
     const sel = (p) => JSON.stringify(`.frow[data-path="${p}"]`);
     await until(`!!document.querySelector(${sel("/sw/b.tex")}) || (document.querySelector('.frow[data-path="/sw"]')?.click(), false)`, 20000);
     const sw = await ev(`(async () => {
@@ -339,7 +344,7 @@ try {
     await ev(`(history.back(), true)`);
     const bk = await until(`window.__noReload === true && document.querySelector(".tex-preview")?.textContent.includes("File A here.") && new URLSearchParams(location.search).get("tex") === ${JSON.stringify(fa)}`, 20000);
     check(bk, "B2: Back returns to the first file, in place");
-    // ---- (astra B5-A1) Back and Forward with text that couldn't be saved ask first, as opening another file does:
+    // ---- (the correctness review B5-A1) Back and Forward with text that couldn't be saved ask first, as opening another file does:
     // declined, the history goes back to the shown file's entry and its text stays; accepted, the other file opens (its
     // own unsaved draft recovered); with everything saved, nothing asked (U8: edits are saved as you type, so the
     // question comes only after a write failed: here every write fails while window.__failWrites is set)
@@ -374,7 +379,7 @@ try {
     const cb = await until(`document.querySelector(".tex-preview")?.textContent.includes("File A here.") && new URLSearchParams(location.search).get("tex") === ${JSON.stringify(fa)}`, 20000);
     const cbs = await ev(state);
     check(cb && cbs.asked === 4 && cbs.at === 0 && cbs.kept, "B5-A1: Back with nothing unsaved: nothing asked", cbs);
-    // ---- (astra U8-SWITCH-2) a return to the file shown is a newer intent: A shown, an edit whose write is held,
+    // ---- (the correctness review U8-SWITCH-2) a return to the file shown is a newer intent: A shown, an edit whose write is held,
     // Forward to B (its switch waits for A to settle), then Back to A before it has: once A's write lands, A stays
     // shown (its URL, editable, its edit written) and B never opens
     {
@@ -389,7 +394,7 @@ try {
       check(mid.ro === true && mid.url === fb && sw2.url === fa && sw2.title === "a.tex" && sw2.a && sw2.ro === false && sw2.src.includes("% held in A") && aFile.includes("% held in A") && sw2.asked === 4 && sw2.kept,
         "U8-SWITCH-2: Forward to B waits for A to settle (A held read-only meanwhile); Back to A first: A stays shown, editable, its edit written; B never opens", { mid, sw2, aFile: aFile.slice(-40) });
     }
-    // ---- (astra U8-DURABLE-CLOSE-1, the page) a single, frozen close: A's write fails, its edit durable in its draft;
+    // ---- (the correctness review U8-DURABLE-CLOSE-1, the page) a single, frozen close: A's write fails, its edit durable in its draft;
     // Forward to B, accepted; while the close's last write is held the editor is read-only, so text typed then never
     // reaches it; the close ends with A's last edit in its draft, and B opens
     {
@@ -421,7 +426,7 @@ try {
     // (a record of every text the save state is given from now on, each as it was set, even one replaced at once)
     const recordSave = () => ev(`(() => { window.__said = []; window.__obsS?.disconnect(); window.__obsS = new MutationObserver((rs) => { for (const r of rs) if (r.target.classList?.contains("tex-savestate")) for (const n of r.addedNodes) window.__said.push(n.textContent); }); window.__obsS.observe(document.body, { childList: true, subtree: true }); return true; })()`);
     const saidSoFar = () => ev(`(window.__obsS?.disconnect(), window.__said ?? [])`);
-    // ---- (astra U8-SWITCH-2, the final barrier) Forward to B decided (A's write failed, its draft durable; accepted),
+    // ---- (the correctness review U8-SWITCH-2, the final barrier) Forward to B decided (A's write failed, its draft durable; accepted),
     // B's mount waiting on A's final close (its last write held); Back to A meanwhile: once the close ends, A is open
     // again and editable under its own URL, its edit written; B never shown
     {
@@ -440,7 +445,7 @@ try {
         "U8-SWITCH-2 (the final barrier): Back to A while B's mount waits on A's last write: A open again, editable, its URL and its edit; B never shown", { heldClose, fb1: { ...fb1, src: fb1.src.slice(-30) }, file: file1.slice(-30) });
       await ev(`(window.__sbTexSaveWrite = () => { if (window.__failWrites) throw new Error("test: the write failed"); }, window.__answer = false, true)`);
     }
-    // ---- (daybreak3 DB3-U8-SWITCH-3) A's write held, Forward to B (the URL B's, the switch settling), then A asked
+    // ---- (the hardening review DB3-U8-SWITCH-3) A's write held, Forward to B (the URL B's, the switch settling), then A asked
     // for from the files (__sbTex): the history taken back to A's entry, A stays shown and editable, its edit
     // written; B never shown
     {
@@ -461,7 +466,7 @@ try {
         "DB3-U8-SWITCH-3: A asked for from the files after Forward moved the URL to B: the history back on A's entry, A shown, editable, its edit written; B never shown", { urlB, s3: { ...s3, src: s3.src.slice(-30) }, entry, file: file3.slice(-30) });
       await ev(`(window.__sbTexSaveWrite = () => { if (window.__failWrites) throw new Error("test: the write failed"); }, window.__obsB?.disconnect(), window.__asked = 4, true)`);
     }
-    // ---- (daybreak3 DB3-U8-SWITCH-4, astra) a fast close and a late history: Forward to B decided (A's write failed, its
+    // ---- (the hardening review DB3-U8-SWITCH-4, the correctness review) a fast close and a late history: Forward to B decided (A's write failed, its
     // draft durable; accepted), B's mount waiting on A's close (its last write held); then, in one go, A asked for from
     // the files (__sbTex) and the close released: no sleep between. A must open again only once the history is back
     // on A's entry, so the new A takes A's URL for its own: with the Navigation API (its traverseTo made late) and
@@ -499,7 +504,7 @@ try {
       check(held && closingSaid === "Saving before switching…" && !closingFailed && recorded && nav !== false && reopened && s4.url === fa && at4 === 0 && s4.title === "a.tex" && s4.a && s4.ro === false && s4.src.includes(mark) && f4.includes(mark) && s4.pages === 1 && !s4.sawB && s4.kept,
         `DB3-U8-SWITCH-4 (${withNav ? "Navigation API, its traverse late" : "no Navigation API: history.go"}): A asked for and A's close released at once: while the close's write is held, "Saving before switching…", not in the failed style; A open again only on A's entry, editable, its URL and edit; B never shown`, { held, closingSaid, closingFailed, recorded, nav, reopened, reopenMs, lateWrite, s4: { ...s4, src: s4.src.slice(-30) }, at4, file: f4.slice(-30) });
     }
-    // ---- (astra U8-SWITCH-5) the newest file asked for wins over a switch past its decision and a return still under
+    // ---- (the correctness review U8-SWITCH-5) the newest file asked for wins over a switch past its decision and a return still under
     // way: the file shown's close held (its write failed, then its last write held), a switch to X decided, then...
     {
       const names = { [fa]: "A", [fb]: "B", [fc]: "C" };
@@ -571,7 +576,7 @@ try {
         check(held3 && s3.url === fa && s3.at === 0 && s3.shows && s3.ro === false && s3.pages === 1 && !s3.saw && s3.kept && fC.includes("% left C for A"),
           "U8-SWITCH-5 (Back past a decided switch to a third file): Back to B decided (C's close held), Back again to A: A opens, editable, on its entry; B never shown; C's edit written", { held3, s3: { ...s3, src: s3.src.slice(-30) }, fileC: fC.slice(-30) });
       }
-      // (4) (astra U8-SWITCH-6) ...a newer Back while a return is already under way: C, A, B on the history after A's
+      // (4) (the correctness review U8-SWITCH-6) ...a newer Back while a return is already under way: C, A, B on the history after A's
       // entry 0 (C 1, A 2, B 3), A shown; the switch to B decided (A's close held), A asked for again (its traverse
       // late, held), A's close released, and once it has written, Back two entries, to C, before that return lands: C opens,
       // editable, on its entry, and stays (the late return to A, when it lands, is taken back: its target fenced); A
@@ -603,7 +608,7 @@ try {
         // (back on A, entry 0)
         await ev(`(history.back(), true)`); await shownIs(fa); await sleep(500);
       }
-      // (5) (astra U8-SWITCH-7) ...as (4), then the person's own Forward, back to A: before the late return lands and
+      // (5) (the correctness review U8-SWITCH-7) ...as (4), then the person's own Forward, back to A: before the late return lands and
       // after it. Either way A opens, editable, on its entry, and stays: only the superseded return's own traversal is
       // taken back, never a Back or Forward to the same entry. A's edit written. (The late return waits on a gate the
       // test opens, not a 300 ms timer: Forward is taken while it is still held, or once it has landed and every
@@ -636,7 +641,7 @@ try {
         // (back on A, entry 0: two entries back)
         await ev(`(history.go(-2), true)`); await until(`new URLSearchParams(location.search).get("tex") === ${JSON.stringify(fa)} && history.state && history.state.sbTex === 0`, 20000); await shownIs(fa); await sleep(500);
       }
-      // (6) (daybreak3 DB3-U8-SWITCH-7) ...as (4), with an unrelated pop before the late return lands: A 0, C 1, C#f 2,
+      // (6) (the hardening review DB3-U8-SWITCH-7) ...as (4), with an unrelated pop before the late return lands: A 0, C 1, C#f 2,
       // A 3, B 4; Back three entries to C once A's close has written, then Forward to C#f (C's own fragment entry), both
       // while the late return is held; the return, landing on A after them, is still taken back: C stays, on C#f, its entry
       {
@@ -667,7 +672,7 @@ try {
         // (back on A, entry 0: two entries back)
         await ev(`(history.go(-2), true)`); await shownIs(fa); await until(`history.state && history.state.sbTex === 0 && location.hash === ""`, 20000); await sleep(500);
       }
-      // (7) (grader L8, K6) a switch to B decided (A's close held), then Back to A, then A asked for again, the history
+      // (7) (the test review L8, K6) a switch to B decided (A's close held), then Back to A, then A asked for again, the history
       // already on A's entry: A opens again, editable, on its entry, and stays; B never shown; A's edit written
       {
         const mark = "% back then A again";
@@ -683,7 +688,7 @@ try {
         check(held && back && s.url === fa && s.at === 0 && s.shows && s.ro === false && s.pages === 1 && !s.saw && s.kept && fA.includes(mark),
           "U8-RETURN (grader L8): a decided switch, Back to the file shown, then that file asked for again: it opens again, editable, on its entry; the other file never shown; its edit written", { held, back, s: { ...s, src: s.src.slice(-30) }, fileA: fA.slice(-30) });
       }
-      // (8) (grader L7) the return's traversal refused (the Navigation API's finished rejected): the entry shown is pushed
+      // (8) (the test review L7) the return's traversal refused (the Navigation API's finished rejected): the entry shown is pushed
       // again and what waits for the return runs: A asked for again while the switch to B waits on A's close opens A
       {
         const mark = "% the traverse refused";
@@ -702,7 +707,7 @@ try {
         // (back on A, entry 0: two entries back, B's and A's pushed again)
         await ev(`(history.go(-2), true)`); await until(`history.state && history.state.sbTex === 0`, 20000); await shownIs(fa); await sleep(500);
       }
-      // (9) (grader K6) no switch, no Navigation API: the file shown asked for again changes nothing: no entry pushed,
+      // (9) (the test review K6) no switch, no Navigation API: the file shown asked for again changes nothing: no entry pushed,
       // the same entry, the editor as it was
       {
         const r = await ev(`(async () => {
@@ -716,7 +721,7 @@ try {
         check(r && r.len === r.len0 && r.same && r.at === r.at0 && r.ro === false,
           "U8-RETURN (grader K6): the file shown asked for again, no switch and no Navigation API: no entry pushed, the same entry, the editor editable", r);
       }
-      // (10) (grader H2, H4, H7) two leaves at once: A's write held, a switch to B asked for, then to C (the newer
+      // (10) (the test review H2, H4, H7) two leaves at once: A's write held, a switch to B asked for, then to C (the newer
       // leave); the write fails: the older leave, superseded, lets go of nothing (the newer one's hold kept), and the
       // newer asks while the editor is still frozen (read-only); declined, the editor is editable again, on A's entry,
       // its text kept. Asked LEAVE when the edit is durable in its draft, LEAVE_LOST when the draft couldn't be kept
@@ -741,7 +746,7 @@ try {
         check(frozen && r.asks.length === 1 && r.asks[0].ro === true && r.asks[0].lost === lost && r.ro === false && r.url === fa && r.at === 0 && r.src.includes(mark) && !r.saw,
           `U8-HOLD (grader H2, H4${lost ? ", H7" : ""}): two leaves at once, the write failing${lost ? " and the draft not kept" : ""}: asked once, ${lost ? "LEAVE_LOST" : "LEAVE"}, the editor still frozen while asked; declined, editable again on the file's entry, its text kept`, { frozen, r });
       }
-      // (11) (grader L6) no Navigation API, the history on an entry of another script's (unnumbered, as a pushState of
+      // (11) (the test review L6) no Navigation API, the history on an entry of another script's (unnumbered, as a pushState of
       // its own leaves it) while the switch to B waits on A's close: A asked for again is pushed as a new entry, and
       // what waits for that runs at once: A opens there, editable; B never shown; A's edit written
       {
@@ -761,7 +766,7 @@ try {
         // (back on A, entry 0: three entries back)
         await ev(`(history.go(-3), true)`); await until(`history.state && history.state.sbTex === 0`, 20000); await shownIs(fa); await sleep(500);
       }
-      // (12) (grader H9) a recovery ending while a leave holds the editor: A opened with another writer's draft (its
+      // (12) (the test review H9) a recovery ending while a leave holds the editor: A opened with another writer's draft (its
       // edit, never written), the recovery's last step (the adopted draft's IndexedDB drop) held; meanwhile a switch
       // to B asked for, its write held: when the recovery ends, the editor stays frozen (the leave's hold, not the
       // recovery's read-only alone); released, B opens and A's file has the recovered edit
@@ -796,7 +801,7 @@ try {
         // (back on A, entry 0: three entries back, B to A)
         await ev(`(window.__answer = true, history.go(-3), true)`); await until(`history.state && history.state.sbTex === 0`, 20000); await shownIs(fa); await sleep(500); await ev(`(window.__answer = false, true)`);
       }
-      // (13) (astra, grader H10) a switch asked for while the file's editor is being made: A opened afresh, its read
+      // (13) (the correctness review, the test review H10) a switch asked for while the file's editor is being made: A opened afresh, its read
       // held; the read released and B asked for in the same task, so A's editor replaces its placeholder (the
       // editor shown changing under the leave without a newer request): the request isn't lost: B opens
       {
@@ -848,7 +853,7 @@ try {
         const was = window.navigation; Object.defineProperty(window, "navigation", { configurable: true, get: () => undefined });
         history.go = (d) => { if (window.__late++) return History.prototype.go.call(history, d); held().then(() => History.prototype.go.call(history, d)); };
         window.__navRestore = () => { delete history.go; Object.defineProperty(window, "navigation", { configurable: true, get: () => was }); }; return true; })()`);
-      // (14) (grader V6, V7) a newer Back during a return that a file waits for: A 0, C 1, C#f 2, A 3, A shown, its
+      // (14) (the test review V6, V7) a newer Back during a return that a file waits for: A 0, C 1, C#f 2, A 3, A shown, its
       // write failing. Back to C#f declined (the return's traversal late); B asked for and accepted, so B waits for that
       // return; then Back again, to C, declined: B, given up by that Back, never opens, and C is asked about (not
       // opened outright). A stays, editable, on its entry; asked three times, the last about C
@@ -881,7 +886,7 @@ try {
         // (back on A, entry 0: three entries back)
         await ev(`(history.go(-3), true)`); await until(`history.state && history.state.sbTex === 0 && location.hash === ""`, 20000); await shownIs(fa); await sleep(500);
       }
-      // (15) (grader V10) no Navigation API, a return by position landing on another script's entry (unnumbered): A 0,
+      // (15) (the test review V10) no Navigation API, a return by position landing on another script's entry (unnumbered): A 0,
       // that entry (its URL A's), B 1 shown, B's write failing; Back two steps, to A, declined: history.go(+1) lands on
       // the unnumbered entry, which is that return's landing, not a newer Back: B stays, no reload, A never opened, and
       // B's entry is pushed again after it
@@ -906,7 +911,7 @@ try {
         // (back on A, entry 0: two entries back)
         await ev(`(window.__answer = true, history.go(-2), true)`); await until(`history.state && history.state.sbTex === 0`, 20000); await shownIs(fa); await sleep(500); await ev(`(window.__answer = false, true)`);
       }
-      // (16) (grader W8; astra R16-FENCE-1, -2) the fence's take-back during a decided switch: A 0, B 1, C 2, A 3, A
+      // (16) (the test review W8; the correctness review R16-FENCE-1, -2) the fence's take-back during a decided switch: A 0, B 1, C 2, A 3, A
       // shown, its write failing; every traversal late. Back to C declined; Back again, to B, accepted: that
       // return superseded, B's mount waiting on A's close (its last write held). The stale return lands on A 3 and
       // the fence takes the history back to B 1, where the person went. Then, by variant:
@@ -978,7 +983,7 @@ try {
         const saved = !v.after ? await saveAgain() : await ev(`(() => { window.confirm = () => { window.__asked++; return window.__answer; }; window.__sbTexSaveWrite = () => { if (window.__failWrites) throw new Error("test: the write failed"); }; window.__answer = false; window.__asked = 4; return true; })()`);
         const fA = await textOf(fa);
         const name = { [fa]: "a.tex", [fb]: "b.tex", [fc]: "c.tex" };
-        // (B, the decided switch's file, never under another file's URL (astra R16-FENCE-1); a superseded take-back's
+        // (B, the decided switch's file, never under another file's URL (the correctness review R16-FENCE-1); a superseded take-back's
         //  own landing can show the file shown under its entry until the fence takes it back, as in U8-SWITCH-6)
         const wrongUrl = log.filter((t) => t.startsWith("b.tex") && !t.includes("@" + fb + "/"));
         check(failed && late && asked1 && held && superseded && fenced && onB && mid.held && (v.ask ? mid.accepted === true : true) && asks.length === 2 && opened
@@ -991,7 +996,7 @@ try {
         // (back on A, entry 0)
         await ev(`(history.go(-(history.state && history.state.sbTex || 0)), true)`); await until(`history.state && history.state.sbTex === 0`, 20000); await shownIs(fa); await sleep(500);
       }
-      // (17) (grader H8) the editor read-only for a recovery, and a leave's hold let go: A opened with another writer's
+      // (17) (the test review H8) the editor read-only for a recovery, and a leave's hold let go: A opened with another writer's
       // draft (its edit, never written), the recovery's last step (the adopted draft's IndexedDB drop) held; a switch to
       // B asked for, its write failing, declined: the leave lets go of its hold, but the editor stays read-only (the
       // recovery's), and the bar as it was; the recovery ended, the editor is editable and the edit written
@@ -1030,7 +1035,7 @@ try {
         // (back on A, entry 0)
         await ev(`(history.go(-(history.state && history.state.sbTex || 0)), true)`); await until(`history.state && history.state.sbTex === 0`, 20000); await shownIs(fa); await sleep(500);
       }
-      // (18) (grader G6) the person's own Back while the fence's take-back is under way, the file shown current; the
+      // (18) (the test review G6) the person's own Back while the fence's take-back is under way, the file shown current; the
       // take-back then refused: the fence ends anyway, so the next file asked for opens. C 1, A 2, B 3 after A's entry 0,
       // A shown; the switch to B decided (A's close held), A asked for again (its return held), A's close released, and
       // Back two entries to C: C opens, current. The held return then lands, stale, on A 2: the take-back to C starts
@@ -1071,7 +1076,7 @@ try {
     }
     // (SB_STOP_U8: the run ends here, after the switch and return cases: for mutant runs of those)
     if (process.env.SB_STOP_U8) throw new Error("stopped after the U8 block (SB_STOP_U8)");
-    // ---- (astra B5-R1-A1) the exact entry shown is the one gone back to, a fragment's entry between: A, A#section, B;
+    // ---- (the correctness review B5-R1-A1) the exact entry shown is the one gone back to, a fragment's entry between: A, A#section, B;
     // with unsaved B, Back one step and Back two steps, declined, stay on B (its entry, URL and text); accepted two
     // steps, A; with unsaved A, Forward two steps declined stays on A. With the Navigation API and, hidden, without it
     for (const withNav of [true, false]) {
@@ -1120,7 +1125,7 @@ try {
         && r.end.url === fa && r.end.at === 0;
       check(ok, `B5-R1-A1 (${withNav ? "Navigation API" : "no Navigation API"}): a fragment's entry between; Back one and two steps and Forward two steps, declined, stay on the exact entry shown, its URL and text; accepted, the other file`, r);
     }
-    // ---- (astra B5-A2) a mount replaced while it waits stops there: A's read held, B opened and shown, then A's read
+    // ---- (the correctness review B5-A2) a mount replaced while it waits stops there: A's read held, B opened and shown, then A's read
     // released: B's title stays, one live engine worker (B's), and the unsaved-text question is B's
     const a2 = await ev(`(async () => {
       const wait = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -1146,7 +1151,7 @@ try {
       return out; })()`);
     check(a2.held && a2.shownA && a2.title === "a.tex" && a2.doc.startsWith("a.tex") && a2.url === fa && a2.pages === 1 && a2.made === 1 && a2.live === 1 && a2.asked === 1 && a2.stays, "B5-A2: a mount replaced while its read waits stops: the newer file's title, one live worker, its unsaved text guarded", a2);
     await savedNow();
-    // ---- (astra U8-SWITCH-1) quick switches A -> B -> C while A's write is held: only the newest, C, is shown, now
+    // ---- (the correctness review U8-SWITCH-1) quick switches A -> B -> C while A's write is held: only the newest, C, is shown, now
     // and after A's write lands (B, which waited for A's close, never replaces it); A's edit written
     const sw1 = await ev(`(async () => {
       const wait = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -1164,7 +1169,7 @@ try {
     })()`);
     const aBytes = new TextDecoder().decode(new Uint8Array(await bytesOf("/sw/a.tex")));
     check(sw1.held && sw1.title === "c.tex" && sw1.c && !sw1.b && sw1.pages === 1 && aBytes.includes("% A before the switches"), "U8-SWITCH-1: A -> B -> C quickly while A's write is held: C shown, then and after A's write lands; A's edit written", { ...sw1, a: aBytes.slice(-60) });
-    // ---- (#841, grader L3 and L4) "Saving before switching…" only when there is something to write: a switch from a
+    // ---- (#841, the test review L3 and L4) "Saving before switching…" only when there is something to write: a switch from a
     // saved document, and from one that can't be saved here (mixed line endings) with an edit kept as a draft, never
     // says it (the record of the save state's texts sees it when it is said: DB3-U8-SWITCH-4)
     {
@@ -1432,7 +1437,7 @@ try {
       const r5 = await measure("m2t1800", t2, d5), s5 = r5.placed?.statuses ?? {};
       check(r5.ok && r5.placed.pass?.path === "pass" && s5.moved === 1800 && r5.placed.work <= C.LIMITS.workBudget && r5.drawn > 0 && r5.drawn < 300 && r5.list.shown <= 100, "comments: exactly 2 MiB, 1,800 moved anchors: the shared pass re-finds all within the work budget; drawn near the view, the list's first 100", { placed: r5.placed, drawn: r5.drawn, list: r5.list });
       timed(r5, 32, "2 MiB, 1,800 moved anchors");
-      // the admitted 2,000 live threads (astra's fixture: small threads, short times, a file under 2 MiB, though a new one
+      // the admitted 2,000 live threads (the correctness review's fixture: small threads, short times, a file under 2 MiB, though a new one
       // is refused past 1.75 MiB): on a document of 2,000 tokens, each thread re-found (moved) by its token, all placed;
       // drawing only near the view, the list's first 100 a section
       const toks = "\\documentclass{article}\n\\begin{document}\n" + Array.from({ length: 2000 }, (_, i) => `item w${i},\n\n`).join("") + "\n\\end{document}\n";
@@ -1515,7 +1520,7 @@ try {
     const typeset = await until(`!!document.querySelector(".sb-cm-list .sb-cm-item .sb-cm-text.md .katex")`, 20000);
     const md = await ev(`(() => { const t = document.querySelector(".sb-cm-list .sb-cm-item .sb-cm-text"); return { strong: !!t?.querySelector("strong"), code: !!t?.querySelector("code"), li: t?.querySelectorAll("li").length ?? 0, html: (t?.innerHTML ?? "").slice(0, 120) }; })()`);
     check(shown && typeset && md.strong && md.code && md.li === 2, "L6: a comment's text in the list is Markdown (bold, code, a list) with its math typeset by KaTeX", { shown, typeset, md });
-    // (another site's picture: a button until it is clicked (astra, #992): nothing fetched before; the click fetches it
+    // (another site's picture: a button until it is clicked (the correctness review, #992): nothing fetched before; the click fetches it
     //  once, shows it in place, and goes no further: the thread isn't opened by it)
     const asked = () => requests.filter((u) => /l6-remote\.png/.test(u)).length, before = asked();
     const btn = await ev(`!!document.querySelector(".sb-cm-list .sb-cm-item .sb-cm-text button.remote-picture")`);
@@ -1759,7 +1764,7 @@ try {
     check(seen.length > 0, "…its control: a page that fetches a LaTeX file eagerly is caught by the same count", seen);
   }
   await send("Page.removeScriptToEvaluateOnNewDocument", { identifier: preloadOff.identifier });
-  // background loading on (@sagebrush's ruling and @sagebrush-latex's pins, Nov 5): before a .tex is opened, at idle,
+  // background loading on (the coordinator's ruling and the LaTeX agent's pins, Nov 5): before a .tex is opened, at idle,
   // exactly the editor's two files, each once, and none of its lazy chunks (each fetched on its own use only, with its
   // own budget line); nothing executed (no editor, no LaTeX worker constructed: Worker counted from before the page's
   // own script); and used: opening a .tex then downloads neither again (from the cache, or a revalidation's few bytes).
@@ -1788,7 +1793,7 @@ try {
     const again = requests.slice(n0).filter((u) => /\/sagebrush-latex(-worker)?\.js$/.test(u));
     // (the editor's page, asked again: answered from the cache, or with only a revalidation's few bytes. Its worker's
     // script is asked by the worker, whose answer this page's session never sees (no response, no finish), so it isn't
-    // judged here: a follow-up for @sagebrush-latex, by the worker's own target)
+    // judged here: a follow-up for the LaTeX agent, by the worker's own target)
     const againIds = byId.slice(i0).filter((x) => /\/sagebrush-latex(-worker)?\.js$/.test(x.url)).map((x) => ({ path: new URL(x.url).pathname, cached: x.cached, bytes: x.bytes, status: x.status }));
     const page = againIds.filter((x) => x.path === "/sagebrush-latex.js");
     check(opened && Object.values(full).every((b) => b > 10_000) && page.length >= 1 && page.every((x) => x.cached || (x.bytes !== null && x.bytes < 2048) || x.status === 304),
@@ -1849,7 +1854,7 @@ try {
   check(reopened && await page(`P.querySelector(".tex-banner").hidden === true`), "…dismissed, it's gone, and stays away when a document is opened again", { gone, reopened });
   check(await page(`!P.querySelector(".tex-save") && !P.querySelector(".tex-dirty") && P.querySelector(".tex-savestate").textContent === "Saved ✓"`), "U8: no Save button, no Unsaved changes: Saved ✓");
   check(latexFetches().some((u) => /sagebrush-latex\.js/.test(u)) && latexFetches().some((u) => /sagebrush-latex-worker\.js/.test(u)), "the page and its worker fetched now", latexFetches());
-  // (grader's #966 TESTS966-1: a browser without WebMCP (navigator.modelContext) never fetches the agent tools' chunk)
+  // (the test review's #966 TESTS966-1: a browser without WebMCP (navigator.modelContext) never fetches the agent tools' chunk)
   check(!(await ev(`"modelContext" in navigator`)) && !latexFetches().some((u) => /sagebrush-latex-tools\.js/.test(u)), "…and not the agent tools' chunk: this browser has no WebMCP", latexFetches());
   const rev0 = await ev(`${W}.stat("/t/doc.tex").then((e) => e.rev ?? 0)`);
   await send("Runtime.evaluate", { expression: `document.querySelector(".tex-src").focus()` });
@@ -2091,7 +2096,7 @@ try {
     await release("__sbTexCheckRead");
     Object.assign(r3t, { bar: await barShows(), src: await srcIs(DOC + "% typed\n"), file: (await textOf("/x/r3.tex")) === DOC + "% theirs\n" });
     check(Object.values(r3t).every((v) => v === true), "R3 a keystroke while the change is read: kept, the bar shown, nothing replaced", r3t);
-    // (grader X6: a keystroke undone while the read is held, the text back to the saved one: still an edit made
+    // (the test review X6: a keystroke undone while the read is held, the text back to the saved one: still an edit made
     //  during the read, so the bar, never their text put over a person typing)
     await opened("/x/r3b.tex");
     await hold("__sbTexCheckRead", "after");
@@ -2114,7 +2119,7 @@ try {
     await release("__sbTexSaveWrite");
     Object.assign(r4, { refused: await saveStateIs(/^Not saved yet: changed elsewhere$/, 5000), bar: await barShows(), src: await srcIs(DOC + "% mine\n"), file: (await textOf("/x/r4.tex")) === DOC + "% theirs\n" });
     check(Object.values(r4).every((v) => v === true), "R4a the agent's write lands while this Save waits: the write refused, the bar, nothing written", r4);
-    // (grader X5: no check while this write waits; the agent's change is looked at only once the write is done. While
+    // (the test review X5: no check while this write waits; the agent's change is looked at only once the write is done. While
     //  it is held, the state is still Saving… and no bar is up; then the write is refused, and the bar shows)
     await opened("/x/r4d.tex");
     await typeInto(DOC + "% mine\n");
@@ -2169,7 +2174,7 @@ try {
     Object.assign(r5b, { said: await statusIs(/^Your text up to then is in r5b \(mine\)\.tex; you've typed since, so your text stays here$/, 8000), copy: (await textOf("/x/r5b (mine).tex")) === DOC + "% mine\n", src: await srcIs(DOC + "% mine\n% newer\n"), bar: await barUp() });
     check(Object.values(r5b).every((v) => v === true), "R5 typing while theirs is read after the copy: the newer text stays here, the bar too", r5b);
 
-    // (daybreak3 LATEX-EXT-SEM-1: a change made while Use theirs reads theirs: looked at after it, so the newer one is
+    // (the hardening review LATEX-EXT-SEM-1: a change made while Use theirs reads theirs: looked at after it, so the newer one is
     // shown, never the older left in place; and one made while Keep mine writes: the bar for it after)
     const r5c = { bar0: await conflicted("/x/r5c.tex") };
     await hold("__sbTexTheirsRead");
@@ -2194,7 +2199,7 @@ try {
     r6.last = await srcIs(DOC + "% second\n");
     await ev(`(async () => { await ${AG}.write("/x/r6.tex", new TextEncoder().encode(${JSON.stringify(DOC + "% a\n")})); await ${W}.write("/x/r6.tex", new TextEncoder().encode(${JSON.stringify(DOC + "% b\n")})); return true; })()`);
     Object.assign(r6, { both: await srcBecomes(DOC + "% b\n"), who: await statusIs(/^Updated elsewhere$/, 3000) });
-    // (daybreak2: many writers while a check waits: the label kept is one string, "elsewhere", not one per writer)
+    // (the hardening review: many writers while a check waits: the label kept is one string, "elsewhere", not one per writer)
     await hold("__sbTexCheckRead", "before");
     await agentWrite("/x/r6.tex", DOC + "% c\n");
     r6.held2 = await held("__sbTexCheckRead");
@@ -2251,7 +2256,7 @@ try {
     Object.assign(t5b, { followed: await srcBecomes(DOC + "% synced later\n", 6000), said: await statusIs(/^Updated by another device$/, 3000) });
     await ev(`delete window.__sbTexWs.readUpTo; true`);
     check(Object.values(t5b).every((v) => v === true), "T5b another device's change whose bytes aren't here yet: this text kept, said; followed once they are", t5b);
-    // T5c (grader X21): a read that succeeds while the entry is still remote (its bytes on their way): this text
+    // T5c (the test review X21): a read that succeeds while the entry is still remote (its bytes on their way): this text
     // kept, said, nothing shown from that read; followed once the entry is local
     await opened("/x/t5c.tex");
     await ev(`(() => { const ws = window.__sbTexWs, real = ws.readUpTo; window.__remote = true; ws.readUpTo = async function (p, ...a) { const r = await real.call(this, p, ...a); return window.__remote && p === "/x/t5c.tex" ? { ...r, entry: { ...r.entry, remote: true } } : r; }; return true; })()`);
@@ -2305,7 +2310,7 @@ try {
     await click(".tex-theirs");
     Object.assign(e3, { said: await statusIs(/^Your text is in e3 \(mine\)\.tex$/, 8000), copy: JSON.stringify(await bytesOf("/x/e3 (mine).tex").catch(() => null)) === JSON.stringify(enc("a\nb\nc\nmine\n")), src: await srcIs(DOC), save: (await saveState()) === "Saved ✓" });
     check(Object.values(e3).every((v) => v === true), "E3 an unsaveable editor: the bar offers only Use theirs; the copy LF; theirs here, saveable", e3);
-    // (U8 r6, beyond the plan (@sagebrush, Nov 5: its own pin, for SEC and ENGINE): the editor opened read-only is
+    // (U8 r6, beyond the plan (the coordinator, Nov 5: its own pin, for SEC and ENGINE): the editor opened read-only is
     //  saved as you type once Use theirs made it saveable: an edit, no Ctrl/Cmd+S, the file has it, Saved ✓; before,
     //  while it was read-only, nothing was written and nothing prompted)
     const e3b = {};
@@ -2361,7 +2366,7 @@ try {
     check(await until(`document.querySelector(".tex-preview").textContent.includes("Changed elsewhere.")`, 15000), "the macros file changed elsewhere: the preview shows the new macro", await ev(`document.querySelector(".tex-preview").textContent.slice(0, 200)`));
   }
 
-  // ---- images under overlapping renders (astra3 i1c01 A3-1): the first image read held (the test build's hook),
+  // ---- images under overlapping renders (the correctness review i1c01 A3-1): the first image read held (the test build's hook),
   // then an edit makes a second current render, which asks for the same names again; released, each name is read
   // once and kept once, and the count bound (64) holds: 66 names, one of them twice, give 64 blobs and 2 refusals
   const N = 66;
@@ -2385,7 +2390,7 @@ try {
   const after = await ev(`({ reads: window.__reads.length, unique: new Set(window.__reads).size, blobs: window.__blobs, imgs: new Set([...document.querySelectorAll(".tex-preview img.graphic")].map((i) => i.src)).size, refused: (document.querySelector(".tex-preview").textContent.match(/: too many images\\]/g) || []).length })`);
   check(settled && after.reads === 64 && after.unique === 64 && after.blobs === 64 && after.imgs === 64 && after.refused === 2, "released: each name read once, 64 blobs (the count bound), the 2 over it refused, no duplicate blob", after);
   await send("Page.removeScriptToEvaluateOnNewDocument", { identifier: hook.identifier });
-  // ---- (astra B5-A2) an image read that completes after the page was disposed of keeps nothing: held, another file
+  // ---- (the correctness review B5-A2) an image read that completes after the page was disposed of keeps nothing: held, another file
   // opened in place, then released: no blob made
   {
     await mk("/late/p.png", png);
@@ -2407,7 +2412,7 @@ try {
     await send("Page.removeScriptToEvaluateOnNewDocument", { identifier: h2.identifier });
   }
 
-  // ---- non-ASCII HTML (daybreak2 i1c01): the patch budget's 512 KiB is UTF-8 bytes, split.ts's measure: a 1.95 MB
+  // ---- non-ASCII HTML (the hardening review i1c01): the patch budget's 512 KiB is UTF-8 bytes, split.ts's measure: a 1.95 MB
   // (UTF-8) paragraph of three-byte characters is patched with no step over 512 KiB, the byte stop seen ending steps.
   // (the paragraph's source in lines of 100 words, a newline being a space to TeX: the same one paragraph and the same
   //  preview (60 pieces, 1,951,554 UTF-8 bytes), without the page laying out a 1.95 MB one-line source in one main-thread
@@ -2455,8 +2460,8 @@ try {
   // handler) or from the scheduler tasks after it (the highlighter, the worker's reply, the re-patch and swap), until
   // the preview has the edit. It doesn't measure frame rendering (edit-to-paint): headless Chromium on the timing box
   // doesn't run it in an observed task. Timing assertions gate only on a timing box (BOX "timing", VM3/VM4:
-  // @sagebrush's ruling, Oct 29); on a build box they are recorded.
-  // The window (LR-1, astra's and daybreak3's ruling, Oct 31): the edited 1.5 MiB text is staged in the page first, in
+  // the coordinator's ruling, Oct 29); on a build box they are recorded.
+  // The window (LR-1, the correctness review's and the hardening review's ruling, Oct 31): the edited 1.5 MiB text is staged in the page first, in
   // its own task; then a fresh observer; then a small evaluate schedules ONE page task that assigns it and dispatches
   // input. (A page task, not the evaluate: CDP's evaluate runs as a V8 interrupt, which the Long Task API doesn't see.
   // The old window's result, from a trigger that didn't change the text, is retired as unattributed.) The edit must land, its marker in the
@@ -2562,9 +2567,9 @@ try {
     return ev(`(async () => { document.querySelector('.sbfiles .fh button[aria-label="New"]').click(); await new Promise((r) => setTimeout(r, 0)); return [...document.querySelectorAll(".sbfmenu button")].map((b) => b.textContent); })()`);
   };
   const offItems = await newMenu("");
-  check(JSON.stringify(offItems) === JSON.stringify(["Notebook", "Board", "LaTeX document", "Folder", "Examples…"]), "A0: on by default: with no flag, New offers a LaTeX file", offItems);
+  check(JSON.stringify(offItems) === JSON.stringify(["Notebook", "Board", "LaTeX document", "File…", "Folder", "Examples…"]), "A0: on by default: with no flag, New offers a LaTeX file", offItems);
   const onItems = await newMenu("?latex=1");
-  check(JSON.stringify(onItems) === JSON.stringify(["Notebook", "Board", "LaTeX document", "Folder", "Examples…"]), "A0: the editor on: New offers a LaTeX file", onItems);
+  check(JSON.stringify(onItems) === JSON.stringify(["Notebook", "Board", "LaTeX document", "File…", "Folder", "Examples…"]), "A0: the editor on: New offers a LaTeX file", onItems);
   await mark();
   await ev(`([...document.querySelectorAll(".sbfmenu button")].find((b) => b.textContent === "LaTeX document").click(), true)`);
   const made = await fresh(`!!document.querySelector(".tex-page .tex-src") && !!${W}`, 20000);
@@ -2578,7 +2583,7 @@ try {
   await fresh(`!!window.sagebrush?.board?.snapshot && window.sagebrush.board.snapshot().doc !== null && !!document.querySelector('[data-sbb=filemenu] [data-group=new]')`, 60000);
   const boardNew = await ev(`[...document.querySelector('[data-sbb=filemenu] [data-group=new]').nextElementSibling.querySelectorAll('button')].map((b) => b.dataset.sbb)`);
   check(JSON.stringify(boardNew) === JSON.stringify(["newnotebook", "newboard", "newlatex", "newfolder", "examples"]), "U0: the board's File ▸ New is Notebook, Board, LaTeX document, Folder, From an example…", boardNew);
-  // (a note being written where it is when New ▸ LaTeX document is clicked: what is typed kept first (grader's K15))
+  // (a note being written where it is when New ▸ LaTeX document is clicked: what is typed kept first (the test review's K15))
   await ev(`window.sagebrush.board.edit((d) => { d.nodes = [{ id: "k15", title: "Note", text: "", x: 0, y: 0, w: 300 }]; }).then(() => 1)`);
   await ev("window.sagebrush.board.editing(true), 1");
   await ev(`Promise.resolve(window.sagebrush.board.focus(["k15"])).then(() => new Promise((r) => setTimeout(r, 400))).then(() => 1)`);
@@ -2602,8 +2607,8 @@ try {
   await ev("(() => { const r = window.board.clientRect('k15'); const x = r.left + 20, y = r.top + 12; document.elementFromPoint(x, y).dispatchEvent(new MouseEvent('dblclick', { bubbles: true, clientX: x, clientY: y })); return 1; })()");
   const writing2 = await until("window.board.editing === 'k15' && document.activeElement === document.querySelector('.board-editing .be-title')", 5000);
   const texBefore2 = await ev(untitled);
-  // (and when what is being written can't be kept: the departure says so, the board stays, nothing made (grader's
-  // K15, @sagebrush's ruling): a board document's JSON.stringify made to throw once, for the keep alone)
+  // (and when what is being written can't be kept: the departure says so, the board stays, nothing made (the test review's
+  // K15, the coordinator's ruling): a board document's JSON.stringify made to throw once, for the keep alone)
   const failed = writing2 && await ev(`(async () => {
     const said = [], orig = JSON.stringify, alert0 = window.alert, before = location.href;
     JSON.stringify = function (v, ...a) { if (window.__k15 && v && Array.isArray(v.nodes)) { window.__k15 = false; throw new Error("k15 test: not kept"); } return orig.call(JSON, v, ...a); };
@@ -2618,7 +2623,7 @@ try {
   })()`);
   const texKept = writing2 ? await ev(untitled) : [];
   check(failed && failed.said.length === 1 && /couldn't be kept/.test(failed.said[0]) && failed.stayed && texKept.length === texBefore2.length, "U0: the board's New ▸ LaTeX document when what is being written can't be kept: the person told why, the board stays, no .tex made", { writing2, failed, texBefore2, texKept });
-  // ---- U0's entry points, each pinned (grader's r764): New LaTeX document in a folder (a folder's ⋯ menu, browser.ts;
+  // ---- U0's entry points, each pinned (the test review's r764): New LaTeX document in a folder (a folder's ⋯ menu, browser.ts;
   // the notebook page's hook; the page module's newTex), File ▸ New ▸ LaTeX document saving the notebook first, the
   // board's file panel From an example…, and the editor's File ▸ Open… and its Ctrl+O
   {
@@ -2801,6 +2806,35 @@ try {
   const a2 = await until(`!!document.querySelector(".tex-preview .mathopen") && document.querySelector(".tex-preview").textContent.includes("After words here.")`, 20000);
   check(a2 && await ev(`[...document.querySelectorAll(".tex-preview .katex")].every((k) => !k.textContent.includes("After")) && document.querySelector(".tex-preview h2")?.textContent.includes("Later") && (() => { const d = [...document.querySelectorAll(".tex-preview .dmath")].pop(); return !!d && !!d.querySelector(".katex") && d.textContent.includes("y=1"); })()`), "A2: $$ not closed: a note, the text after the blank line not math, the section and a later display after it rendered", await ev(`(document.querySelector(".tex-preview") ?? document.body).textContent.slice(0, 300)`));
 
+  // the source's own diagnostics (William, Dec 7: "show the error about no package in the code part of the doc; not the
+  // rendered version"): a package TeX Live doesn't have and a misspelt \usepackage marked as errors in the source, a
+  // package the preview doesn't support as a warning, each name coloured and a gutter marker at its line whose tooltip
+  // is the message; the preview has none of them, and psmatrix in \[...\] is a placeholder there, not red source;
+  // an edit clears the marks until the next reply
+  const fdg = await mk("/t/diags.tex", enc("\\documentclass{article}\n\\usepackage{pst-node}\n\\uspackage{auto-pst-pdf}\n\\usepackage{amsmath,fubar}\n\\begin{document}\n\\[ \\begin{psmatrix} A & B \\end{psmatrix} \\]\nText.\n\\end{document}\n"));
+  await open(fdg);
+  const dg = await until(`document.querySelectorAll(".tex-gut .diag-mark").length === 3`, 20000);
+  const dgr = dg && await ev(`(() => {
+    const marks = [...document.querySelectorAll(".tex-gut .diag-mark")].map((m) => [m.className, m.title, m.getBoundingClientRect().top]);
+    const lines = [...document.querySelectorAll(".tex-hl .hl-line")];
+    const spans = [...document.querySelectorAll(".tex-hl .diag-err, .tex-hl .diag-warn")].map((x) => [x.className, x.textContent, lines.indexOf(x.closest(".hl-line"))]);
+    const tops = [1, 2, 3].map((k) => lines[k].getBoundingClientRect().top);
+    const pv = document.querySelector(".tex-preview");
+    return { marks, spans, tops, ph: pv.querySelector(".placeholder")?.textContent ?? null, red: !!pv.querySelector(".katex-error"), said: /not supported|not found|Undefined/.test(pv.textContent) };
+  })()`);
+  check(dgr && dgr.spans.length === 3 && JSON.stringify(dgr.spans.map((x) => x.slice(1))) === JSON.stringify([["pst-node", 1], ["\\uspackage", 2], ["fubar", 3]])
+    && dgr.spans[0][0] === "diag-warn" && dgr.spans[1][0] === "diag-err" && dgr.spans[2][0] === "diag-err"
+    && dgr.marks.length === 3 && /not supported in the preview yet/.test(dgr.marks[0][1]) && /Undefined control sequence \\uspackage/.test(dgr.marks[1][1]) && /File .fubar\.sty' not found/.test(dgr.marks[2][1])
+    && dgr.marks.every((m, k) => Math.abs(m[2] - dgr.tops[k]) < 4),
+    "the source's own diagnostics: a missing package and a misspelt \\usepackage as errors, an unsupported package as a warning, coloured in the source with a gutter marker at each line whose tooltip says it", dgr);
+  check(dgr && dgr.ph === "[psmatrix (pst-node): not drawn by the preview]" && !dgr.red && !dgr.said, "the preview stays clean: no diagnostic in it, and psmatrix in \\[...\\] a placeholder naming its package, not KaTeX's red source", dgr);
+  await typeInto(await ev(`document.querySelector(".tex-src").value.replace("uspackage", "usepackage")`));
+  const dg2 = await until(`document.querySelectorAll(".tex-gut .diag-mark").length === 3 && [...document.querySelectorAll(".tex-gut .diag-mark")].some((m) => /auto-pst-pdf/.test(m.title))`, 20000);
+  check(dg2 && await ev(`!document.querySelector(".tex-hl .diag-err")?.textContent.includes("uspackage")`), "the misspelling fixed: its mark gone, auto-pst-pdf now said as unsupported at that line");
+  // (the marks' styles are the tools' chunk's (diags.ts), not the page's PAGE_CSS: added once, with the first marks)
+  const dgs = await ev(`(() => { const m = document.querySelector(".tex-gut .diag-mark"), w = document.querySelector(".tex-hl .diag-warn"); return { n: document.querySelectorAll("style[data-sb-diag]").length, pos: m && getComputedStyle(m).position, warn: w && getComputedStyle(w).textDecorationStyle }; })()`);
+  check(dgs.n === 1 && dgs.pos === "absolute" && dgs.warn === "wavy", "the marks' styles come with their chunk, added once however many replies marked the source", dgs);
+
   // TikZ in the browser (tikz.mjs): the picture's box is its span's, in the page's pt; every path lies in it (the box is
   // TeX's, with half the line and the tips); a node's text (KaTeX's) is where its box is; the text after it starts below
   // it; each arrow's marker exists, its id once
@@ -2966,7 +3000,7 @@ try {
     const after = await ev(`document.documentElement.classList.contains("tex-print")`);
     check(b && b.label === "Print or save as PDF…" && JSON.stringify(b.printed) === "[true]" && !after, "File > Print or save as PDF… (the one File menu's, U0): the browser's print dialog, in the print layout, and the page is itself again after", { b, after });
     check(await ev(`typeof window.sagebrush?.latex?.print === "function" && typeof window.sagebrush.latex.printMode === "function"`), "…and the agent's route: window.sagebrush.latex.print() and printMode()");
-    // (the File menu: Escape closes it, and so does a click outside it, in the editor (grader's K28, K29))
+    // (the File menu: Escape closes it, and so does a click outside it, in the editor (the test review's K28, K29))
     const menuHidden = `document.querySelector(".tex-filemenu").hidden`;
     await ev(`(document.querySelector(".tex-filebtn").click(), 1)`);
     const openedEsc = !(await ev(menuHidden));
@@ -2977,14 +3011,14 @@ try {
     const openedOut = !(await ev(menuHidden));
     await ev(`(document.querySelector(".tex-src").click(), 1)`);
     check(openedOut && await until(menuHidden, 2000), "U0: the editor's File menu: a click outside it, in the editor, closes it", { openedOut });
-    // (its Recent: the documents opened before, not the one open here (grader's K21; only notebooks and boards are
+    // (its Recent: the documents opened before, not the one open here (the test review's K21; only notebooks and boards are
     // recorded, fileopen.ts, so the open .tex is never among them))
     const recent = await ev(`(async () => { document.querySelector(".tex-filebtn").click(); await new Promise((r) => setTimeout(r, 50));
       document.querySelector('.tex-filemenu button[data-group="recent"]').click(); await new Promise((r) => setTimeout(r, 1500));
       const shown = [...document.querySelectorAll('.tex-filemenu [data-recent]')].map((b) => b.dataset.recent);
       return { shown }; })()`);
     check(recent.shown.length > 0 && !recent.shown.includes("/t/print.tex"), "U0: the editor's File ▸ Recent lists the documents opened before, not the open one", recent);
-    // (in print, the File menu hidden even while open (grader's K31))
+    // (in print, the File menu hidden even while open (the test review's K31))
     const openPrint = !(await ev(menuHidden));
     await ev(`(window.sagebrush.latex.printMode(true), 1)`);
     await send("Emulation.setEmulatedMedia", { media: "print" });
@@ -3082,7 +3116,7 @@ try {
     const HAS = D0.slice(0, at0) + "\n\\end{itemize}" + D0.slice(at0);
     await none(HAS, at0, "\\begin{itemize", "when its \\end{itemize} is already next");
     await none(D0, at0, "a\\\\begin{itemize", "after \\\\ (a line break, not \\begin)");
-    // (daybreak3 DB3-P1A-1: a "}" typed over a selection, completing \begin{itemize}: replaced as typed, no close)
+    // (the hardening review DB3-P1A-1: a "}" typed over a selection, completing \begin{itemize}: replaced as typed, no close)
     {
       const SEL = D0.slice(0, at0) + "\\begin{itemizeQ" + D0.slice(at0), q = at0 + "\\begin{itemize".length;
       await setAt(SEL, q); await ev(`(() => { document.querySelector(".tex-src").setSelectionRange(${q}, ${q + 1}); return true; })()`);
@@ -3104,7 +3138,7 @@ try {
     const PROG = D0.slice(0, at0) + "\\begin{itemize}" + D0.slice(at0);
     await setAt(PROG, at0 + "\\begin{itemize}".length);
     check((await st()).v === PROG, "P1a: a programmatic change of the text (setText) closes nothing");
-    // (grader #583 E8: a name with a space is no environment's: no close)
+    // (the test review #583 E8: a name with a space is no environment's: no close)
     await none(D0, at0, "\\begin{a b", "for \\begin{a b} (a space in the name)");
     // (E10: a % inside verbatim is text, so its \end{verbatim} still ends it: a later \begin{x} closes)
     {
@@ -3137,7 +3171,7 @@ try {
     await mk("/m0/moved.tex.results.json", enc("{}"));
     await mk("/m0/taken.tex", enc("x"));
     // (the status cleared first: a rename is done, its results and comments files moved along, only once it says
-    //  "Renamed…"; the name at the top follows the .tex as soon as it moves, before them (grader, #658's red))
+    //  "Renamed…"; the name at the top follows the .tex as soon as it moves, before them (the test review, #658's red))
     const retitle = async (typed, key = "Enter") => {
       await ev(`(document.querySelector(".tex-status").textContent = "", ${T}.click(), 1)`);
       const opened = await until(`!!document.querySelector(".tex-head .tex-titlein")`, 3000);
@@ -3159,7 +3193,7 @@ try {
     const renamed = await until(`${T}.textContent === "final.tex" && /^Renamed/.test(document.querySelector(".tex-status").textContent)`, 5000);
     const files = { tex: await stat("/m0/final.tex"), old: await stat("/m0/moved.tex"), results: await stat("/m0/final.tex.results.json"), oldResults: await stat("/m0/moved.tex.results.json") };
     check(renamed && files.tex && !files.old && files.results && !files.oldResults && (await ev(`document.title`)).startsWith("final.tex"), "M0: a name typed and Enter: the file renamed (.tex added), its results file moved along", files);
-    // (astra LATEX-RENAME-1: the old name, freed by the rename, reused at once by another document that makes its own
+    // (the correctness review LATEX-RENAME-1: the old name, freed by the rename, reused at once by another document that makes its own
     //  comments or results file there: never taken along; only the files found before the rename move)
     const reuse = (made) => ev(`(window.__reuse = 0, window.__sbTexRenamed = async (from) => { window.__reuse++; await ${W}.create(from, { content: new TextEncoder().encode("other") });
       for (const x of ${JSON.stringify(made)}) await ${W}.create(from + x, { content: new TextEncoder().encode("OTHER") }); }, 1)`);
@@ -3176,7 +3210,7 @@ try {
     const r2 = { hook: await ev(`window.__reuse`), otherResults: await read("/m0/again.tex.results.json"), takenResults: await read("/m0/last.tex.results.json") };
     check(r2.hook === 1 && r2.otherResults === "OTHER" && r2.takenResults === null, "M0: another document's results file made at the freed name stays where it is", r2);
     await ev(`(window.__sbTexRenamed = undefined, 1)`);
-    // (daybreak3 M0-SEM-1: renamed elsewhere while the field is open, then Escape: the name it has now is shown)
+    // (the hardening review M0-SEM-1: renamed elsewhere while the field is open, then Escape: the name it has now is shown)
     await ev(`(${T}.click(), 1)`);
     const open1 = await until(`!!document.querySelector(".tex-head .tex-titlein")`, 3000);
     await ev(`${W}.rename("/m0/last.tex", "/m0/elsewhere.tex").then(() => 1)`);
@@ -3184,7 +3218,7 @@ try {
     if (open1) await ev(`(document.querySelector(".tex-head .tex-titlein").dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })), 1)`);
     const caught = await until(`${T}?.textContent === "elsewhere.tex" && document.title.startsWith("elsewhere.tex")`, 5000);
     check(open1 && caught, "M0: renamed elsewhere while the name is being edited, then Escape: the new name shown", await ev(`[${T}?.textContent, document.title]`));
-    // (grader N5: the results file found before the rename, replaced by another one at its path while the .tex is
+    // (the test review N5: the results file found before the rename, replaced by another one at its path while the .tex is
     //  renamed: the new one is not this file's, so it stays where it is, said)
     await mk("/m0/elsewhere.tex.results.json", enc("ours"));
     await ev(`(window.__sbTexRenamed = async (from) => { await ${W}.remove(from + ".results.json"); await ${W}.create(from + ".results.json", { content: new TextEncoder().encode("REPLACED") }); }, 1)`);
@@ -3195,7 +3229,7 @@ try {
     await ev(`(window.__sbTexRenamed = undefined, 1)`);
     check(n5renamed && n5said && n5.stayed === "REPLACED" && n5.taken === null, "M0: a results file replaced at the old path during the rename stays where it is, said", { n5renamed, n5said, n5, status: await ev(`document.querySelector(".tex-status")?.textContent`) });
   }
-  // (daybreak3 M0-SEM-2, grader REQUIRED 1: a file that can't be saved here, opened as text (mixed line endings, save.ts):
+  // (the hardening review M0-SEM-2, the test review's REQUIRED 1: a file that can't be saved here, opened as text (mixed line endings, save.ts):
   //  its name is plain text, no rename offered)
   {
     const T = `document.querySelector(".tex-head .tex-title")`;
@@ -3350,12 +3384,12 @@ try {
       await until(`!!window.__sbTexWs`, 20000);
       await ev(`window.__sbTexWs.putAgentGrant("embedtest", null)`);
     }
-    // (Run's code is a chunk of its own, /sagebrush-latex-run.js (daybreak2, #551's group cap): not fetched by the editor's
+    // (Run's code is a chunk of its own, /sagebrush-latex-run.js (the hardening review, #551's group cap): not fetched by the editor's
     //  load or by any document opened so far, Run shown or not; the first Run fetches it once, later Runs not again)
     const runChunk = () => byId.filter((x) => /\/sagebrush-latex-run\.js(\?|$)/.test(x.url));
     const runBefore = runChunk().length;
     check(runBefore === 0, "Run's chunk: not fetched by the editor's load, nor by opening documents with SageTeX code", runChunk());
-    // (its load fails (grader's #824 R1-R3): the first request for it refused (the Fetch domain): Run says so and runs
+    // (its load fails (the test review's #824 R1-R3): the first request for it refused (the Fetch domain): Run says so and runs
     //  nothing; pressed again, it loads by a URL of its own (?try=: the browser keeps a failed module import for its
     //  URL), so a failure is never kept)
     let runRefused = 0;
@@ -3506,7 +3540,7 @@ try {
         const plain = await ev(`(() => { const p = ${PRE}; return { spans: p.querySelectorAll("span").length, text: p.textContent }; })()`);
         await send("Fetch.disable"); onPaused = null;
         check(plain.spans === 0 && plain.text.trim() === CODE && errors.length === e0, "L5: the highlighting chunk refused: the code stays plain, and no error", { plain, errors: errors.slice(e0) });
-        // (renders while the chunk is on its way (astra's SEC on #1009): 20 of them make one wait and one queue, and once
+        // (renders while the chunk is on its way (the correctness review's SEC on #1009): 20 of them make one wait and one queue, and once
         //  it comes the newest render's block is the one coloured)
         let held = null;
         onPaused = (p) => { held = p.requestId; };
@@ -3577,7 +3611,7 @@ try {
         await sleep(800);
         const after = await ev(markTop), paneAfter = await ev(paneTop);
         check(ranK && before !== null && Math.abs(after - before) <= 4, "L3: Shift+Enter (Follow off) keeps the preview where the person looks: the block in view stays in place as its chip and those above it go", { before, after, ranK, paneBefore, paneAfter });
-        // (grader's TESTS1003-1: the group replaced is just ABOVE the view, within a screen of it, and changes height; a
+        // (the test review's TESTS1003-1: the group replaced is just ABOVE the view, within a screen of it, and changes height; a
         //  new group there must be laid out before it lands (a piece not yet laid out is 600 px tall until the next
         //  frame), so the first group in view keeps its y as the swap lands and in each of the 2 frames after it. Chrome's own
         //  scroll anchoring would hide a jump a frame later; Safari has none, so it's off here, as there)
@@ -3619,7 +3653,7 @@ try {
         // (Follow is remembered: back on, as the rows below expect)
         await ev(`(() => { const f = [...document.querySelectorAll(".tex-tools button")].find((b) => b.textContent === "Follow"); if (f?.getAttribute("aria-pressed") !== "true") f?.click(); return 1; })()`);
       }
-      // (a failing item stops the rest (@sagebrush's ruling, Nov 10): the later items each say so, board's M4, and the
+      // (a failing item stops the rest (the coordinator's ruling, Nov 10): the later items each say so, board's M4, and the
       //  status counts only the items that ran)
       const ff = await mk("/t/stop.tex", enc("\\documentclass{article}\n\\begin{document}\nA $\\sage{1/0}$ B $\\sage{2}$ C \\py{3}.\n\\end{document}\n"));
       await open(ff);
@@ -3660,7 +3694,7 @@ try {
       await open(fr);
       await until(`document.querySelector(".tex-preview").textContent.includes("1024") && document.querySelectorAll(".tex-preview .sagechip").length === 0`, 20000);
     }
-    // (grader's #824 R5: Run pressed twice while its code loads: once loaded, one Run, not two: a second would make the
+    // (the test review's #824 R5: Run pressed twice while its code loads: once loaded, one Run, not two: a second would make the
     //  first stale, and the first, ending, would show the button as "Run" (and take a press as a new Run, not Stop)
     //  while the second still runs. So: the button back to "Run" once, at the end; one results write; one "Ran")
     {
@@ -3682,7 +3716,7 @@ try {
       })()`);
       check(two.started === 1 && two.said === 1 && two.results === 1 && two.label === "Run" && two.labels.filter((l) => l === "Run").length === 1 && two.labels[two.labels.length - 1] === "Run", "Run's chunk: Run pressed twice while its code loads: one Run (the button back to Run once, at its end; one results write, one \"Ran\")", two);
     }
-    // (daybreak3, #824: the page replaced while Run's code loads: once it has loaded, that Run never starts: not one
+    // (the hardening review, #824: the page replaced while Run's code loads: once it has loaded, that Run never starts: not one
     //  workspace call for the old document or its folder, and its results file as it was)
     {
       const fo = await mk("/u/other.tex", enc("\\documentclass{article}\n\\begin{document}\nOther page.\n\\end{document}\n"));
@@ -3772,7 +3806,7 @@ $P = \sage{g[0]}$
         await pkey("Escape", "Escape", 27);
         await until(`!${P}`, 5000);
         check(inPreview > 0.6 && Math.abs(inPreview - inPresent) < 0.05, "L1: a plot takes the same share of its slide in the preview and in Present (as in the PDF: nearly all of it)", { inPreview, inPresent });
-        // (grader's #995 rows: a small plot takes its PDF share (2 in of a 128 mm frame); a plot wider than the slide's text
+        // (the test review's #995 rows: a small plot takes its PDF share (2 in of a 128 mm frame); a plot wider than the slide's text
         //  stops at its edge (How it differs); a plot with a width of its own keeps it; another image keeps its own size)
         await mk("/t/one.png", png);
         const fps = await mk("/t/plot-sizes.tex", enc("\\documentclass{beamer}\n\\usepackage{sagetex}\n\\begin{document}\n" +
@@ -3811,7 +3845,7 @@ $P = \sage{g[0]}$
       const gone = await ev(`!document.getElementById("sb-tex-slide-page")`);
       check(pb.startsWith("%PDF-") && boxes.length === 3 && boxes.every(([w, h]) => Math.abs(mm(w) - 128) < 0.5 && Math.abs(mm(h) - 96) < 0.5) && paper === "@page { size: 128mm 96mm; margin: 0; }" && JSON.stringify(titles) === JSON.stringify(["Computed", "Curve"]) && gone,
         "Print, beamer: one 128 x 96 mm page for each of the 3 frames, the frames' titles shown; the page size gone after", { boxes: boxes.map(([w, h]) => [mm(w).toFixed(1), mm(h).toFixed(1)]), paper, titles, gone });
-      // (grader's #888 Q2/Q3: the Print button's own path, printPreview(): the slide page set while the browser's print
+      // (the test review's #888 Q2/Q3: the Print button's own path, printPreview(): the slide page set while the browser's print
       //  runs (window.print stubbed), and gone once it is over (afterprint))
       const viaButton = await ev(`(() => { const real = window.print; let during = null; window.print = () => { during = document.getElementById("sb-tex-slide-page")?.textContent ?? null; };
         try { window.sagebrush.latex.print(); } finally { window.print = real; }
@@ -3820,7 +3854,7 @@ $P = \sage{g[0]}$
       await sleep(100);
       check(viaButton.during === "@page { size: 128mm 96mm; margin: 0; }" && !viaButton.after && !viaButton.cls && !(await ev(`!!document.getElementById("sb-tex-slide-page")`)),
         "Print, beamer, by the Print button (printPreview): the slide page while it prints, gone after", viaButton);
-      // ---- the code changed since the Run: its values kept, marked stale (@sagebrush's Q3 ruling, Nov 8: never "…");
+      // ---- the code changed since the Run: its values kept, marked stale (the coordinator's Q3 ruling, Nov 8: never "…");
       // Shift+Enter in the source runs (William, Nov 3), no newline; in Present it runs and the slide stays, updated
       // (frame 2 by its number, in the chunks shown: the page's own rule, slidesNow; a hidden chunk's copy never counts)
       const S2 = `document.querySelector('.tex-preview .ch:not([hidden]) section.slide[data-frame="2"]')`, srcNow = () => ev(`document.querySelector(".tex-src").value`);
@@ -3831,7 +3865,7 @@ $P = \sage{g[0]}$
       const saidStale = await statusIs(/^(1 SageTeX item out of date: Shift\+Enter runs it again|\d+ SageTeX items out of date: Shift\+Enter runs them again)$/, 5000);
       check(kept && saidStale, "stale: after an edit, the slide keeps its last values and plot, marked stale (faded; no \"…\", no chip); the status says so",
         { kept, status: await ev(`document.querySelector(".tex-status")?.textContent ?? ""`), slide: await ev(`${S2}.innerHTML.slice(0, 300)`) });
-      // (a second edit, as many items stale: each edit empties the status, and it is said again (daybreak3, #874))
+      // (a second edit, as many items stale: each edit empties the status, and it is said again (the hardening review, #874))
       const said1 = await ev(`document.querySelector(".tex-status")?.textContent ?? ""`);
       await edit("f(x) = x^3 - 3*x", "f(x) = x^3 - 3*x ");
       const said2 = await until(`document.querySelector(".tex-src").value.includes("3*x \\n") && document.querySelector(".tex-status")?.textContent === ${JSON.stringify(said1)}`, 5000);
@@ -3848,7 +3882,7 @@ $P = \sage{g[0]}$
         { ranKey, fresh2, status: await ev(`document.querySelector(".tex-status")?.textContent ?? ""`), added: (await srcNow()).length - before.length });
       await edit("f(x) = x^3 - 3*x", "f(x) = x^3 - 4*x");
       await until(`!!${S2}.querySelector(".sagestale")`, 10000);
-      // (an edit after a Run, as many values stale as the edit before it: said again (daybreak3, #874))
+      // (an edit after a Run, as many values stale as the edit before it: said again (the hardening review, #874))
       const saidAgain = await statusIs(/^(1 SageTeX item out of date: Shift\+Enter runs it again|\d+ SageTeX items out of date: Shift\+Enter runs them again)$/, 5000);
       check(saidAgain, "stale: an edit after a Run says so again, as many values stale as before it", { status: await ev(`document.querySelector(".tex-status")?.textContent ?? ""`) });
       await ev(`(document.querySelector(".tex-status").textContent = "", document.querySelector(".tex-present-btn").click(), 1)`);
@@ -3875,7 +3909,7 @@ $P = \sage{g[0]}$
       await send("Input.dispatchKeyEvent", { type: "keyUp", key: "Enter", code: "Enter", windowsVirtualKeyCode: 13, modifiers: 8 });
       const nl = await until(`document.querySelector(".tex-src").value === ${JSON.stringify(plain.slice(0, pat) + "\n" + plain.slice(pat))}`, 5000);
       check(nl, "Shift+Enter in a document with no SageTeX code is a newline", { src: JSON.stringify(await srcNow()) });
-      // (the preview behind the text (daybreak3, #874): the text changed and Shift+Enter pressed in one task, before the
+      // (the preview behind the text (the hardening review, #874): the text changed and Shift+Enter pressed in one task, before the
       //  worker's render; the text decides, not the last render's button. The first item added: it runs, no newline;
       //  the last one removed: no Run, the newline given back where it was asked for)
       await until(`!!document.querySelector(".tex-head .tex-run")?.hidden`, 10000);
@@ -3887,13 +3921,13 @@ $P = \sage{g[0]}$
       await until(`!document.querySelector(".tex-head .tex-run")?.hidden`, 10000);
       const atP = plain.indexOf("Hi") + 2;
       const k2 = await keyNow(plain, atP);
-      // (the caret moved before the render (grader's #874 K9): the newline still where Shift+Enter was pressed)
+      // (the caret moved before the render (the test review's #874 K9): the newline still where Shift+Enter was pressed)
       await ev(`(document.querySelector(".tex-src").setSelectionRange(0, 0), 1)`);
       const back = await until(`document.querySelector(".tex-src").value === ${JSON.stringify(plain.slice(0, atP) + "\n" + plain.slice(atP))}`, 10000);
       await sleep(500);
       const st2 = await ev(`document.querySelector(".tex-status")?.textContent ?? ""`);
       check(k2.prevented && back && !/^(Ran|Starting|Running)/.test(st2), "Shift+Enter right after the last SageTeX item is removed (the preview behind): no Run, the newline where it was asked for", { k2, back, status: st2, src: JSON.stringify((await srcNow()).slice(0, 120)) });
-      // (astra, #874: Shift+Enter on text with no code, the preview behind, then a SageTeX item added before the render:
+      // (the correctness review, #874: Shift+Enter on text with no code, the preview behind, then a SageTeX item added before the render:
       //  the key was for the text it was pressed on, so nothing at all: no Run of the later code, no newline)
       await until(`!!document.querySelector(".tex-head .tex-run")?.hidden`, 10000);
       const later = await ev(`(() => { const t = document.querySelector(".tex-src"); t.value = ${JSON.stringify(plain)}; t.dispatchEvent(new Event("input")); t.focus(); t.setSelectionRange(${atP}, ${atP}); document.querySelector(".tex-status").textContent = ""; const e = new KeyboardEvent("keydown", { key: "Enter", shiftKey: true, bubbles: true, cancelable: true }); t.dispatchEvent(e); t.value = ${JSON.stringify(withSage)}; t.dispatchEvent(new Event("input")); return e.defaultPrevented; })()`);
@@ -3902,7 +3936,7 @@ $P = \sage{g[0]}$
       const st3 = await ev(`document.querySelector(".tex-status")?.textContent ?? ""`);
       check(later && !/^(Ran|Starting|Running)/.test(st3) && (await srcNow()) === withSage, "Shift+Enter pressed on one text, the text changed before its render: nothing (no Run of the later code, no newline)", { later, status: st3, src: JSON.stringify((await srcNow()).slice(0, 120)) });
     }
-    // ---- grader's #874 r4 gap H11: the count said is of the stale items, not of all: three items, the last edited, one
+    // ---- the test review's #874 r4 gap H11: the count said is of the stale items, not of all: three items, the last edited, one
     // stale, said in the singular
     {
       const THREE = "\\documentclass{article}\n\\usepackage{sagetex}\n\\begin{document}\n$\\sage{1+1}$ $\\sage{2+2}$ $\\sage{3+3}$\n\\end{document}\n";
@@ -3916,7 +3950,7 @@ $P = \sage{g[0]}$
       check(ran3 && one, "stale: three items, one changed: the count said is of the stale one (1, singular), not of all three",
         { ran3, status: await ev(`document.querySelector(".tex-status")?.textContent ?? ""`), stale: await ev(`document.querySelectorAll(".tex-preview .sagestale").length`) });
     }
-    // ---- grader's #874 r3 gaps: a Run under way (K3, H4), a modified Shift+Enter (K6), another message kept over a
+    // ---- the test review's #874 r3 gaps: a Run under way (K3, H4), a modified Shift+Enter (K6), another message kept over a
     // re-render (the status rule), Present's Shift+Enter on a text with no code (K8), its digits (P3), its chips (P4)
     {
       const KEYS = "\\documentclass{article}\n\\usepackage{sagetex}\n\\begin{document}\n$\\sage{1+1}$\n\\begin{sagesilent}\nimport time\ntime.sleep(3)\n\\end{sagesilent}\n\\end{document}\n";
@@ -4050,14 +4084,14 @@ The end.
       await typeInto(tx);
       await until(`document.querySelector('.tex-preview .ch:not([hidden]) section.slide .slide-title')?.textContent === "A widget"`, 15000);
       check(kept4, "@interact live: its block drawn again (an edit beside it) keeps the values and output it had (4, k^2 = 16)", { value: await ev(`${W1}?.querySelector("input[type=range]")?.value ?? null`), out: await ev(`${W1}?.querySelector(".si-out")?.textContent ?? null`) });
-      // (grader's L19: drawn again, it is still live: a change after the redraw runs its function (5, then back to 4))
+      // (the test review's L19: drawn again, it is still live: a change after the redraw runs its function (5, then back to 4))
       const move = (v) => ev(`(() => { const i = ${W1}.querySelector("input[type=range]"); i.value = "${v}"; i.dispatchEvent(new Event("input", { bubbles: true })); return 1; })()`);
       await move(5);
       const after5 = await until(`${W1}?.querySelector(".si-out")?.textContent === "k^2 = 25\\n"`, 20000);
       await move(4);
       const back4 = await until(`${W1}?.querySelector(".si-out")?.textContent === "k^2 = 16\\n" && ${W1}.querySelector(".si-v")?.textContent === "4"`, 20000);
       check(after5 && back4, "@interact live: drawn again, still live: a change after the redraw runs its function (k^2 = 25)", { after5, back4 });
-      // (PR 5, grader's #937 L19: the interpreter started again, then a Run whose results are the last one's (its ids
+      // (PR 5, the test review's #937 L19: the interpreter started again, then a Run whose results are the last one's (its ids
       //  start again and the output is the same, so the preview's HTML is kept as it was, its placeholder the same
       //  element): the widget is live for the new Run, at its defaults (2, k^2 = 4), not left dead)
       const AT = `document.querySelector('.tex-preview .ch:not([hidden]) section.slide .sageinteract-at')`;
@@ -4101,7 +4135,7 @@ The end.
       const escaped = await until(`!${Pi}`, 5000);
       check(inPresent && stageLive && both && clickStayed === "1" && keyed && keyStayed === "1" && navStill && escaped,
         "@interact in Present: live on the slide with the preview's values and output; a change runs it and both copies show it; a click and a key on it are its own (no slide change); a key elsewhere still moves the slides; Escape from it still ends", { inPresent, stageLive, both, clickStayed, keyed, keyStayed, navStill, escaped });
-      // (daybreak3's #961 race: presenting, the interpreter started again, then a Run (Shift+Enter) whose ids are the
+      // (the hardening review's #961 race: presenting, the interpreter started again, then a Run (Shift+Enter) whose ids are the
       //  last ones again; the slide shown again after its ids are set and before its results are drawn (the test
       //  build's hold), so its copy is made live first: the Run's widget still drawn afresh, at its defaults (2,
       //  k^2 = 4), live, in the preview and on the slide; not the last Run's 4 from the copy, nor left dead)
@@ -4118,7 +4152,7 @@ The end.
       await key("End", "End", 35); await until(`${Pi}?.dataset.frame === "2"`, 5000);
       await key("Home", "Home", 36); await until(`${Pi}?.dataset.frame === "1"`, 5000);
       await sleep(300);
-      // (daybreak3's #961 r2: the copy shown again before the Run's results are drawn stays dead: a change there sends
+      // (the hardening review's #961 r2: the copy shown again before the Run's results are drawn stays dead: a change there sends
       //  nothing, so nothing done in it is lost when the Run's widgets are drawn afresh)
       const sentH0 = await ev(`import(${IAU}).then((m) => m.sent)`);
       const heldDead = await ev(`(() => { const i = ${PS}; if (!i) return null; const dis = i.disabled; i.value = "5"; i.dispatchEvent(new Event("input", { bubbles: true })); return dis; })()`);
@@ -4139,7 +4173,7 @@ The end.
       await send("Emulation.setEmulatedMedia", { media: "" });
       await ev(`(window.sagebrush.latex.printMode(false), 1)`);
       check(inPresent && printed?.shown && printed.note === "Interactive in Sagebrush", "@interact: Present shows it, and the print layout, with its note", { inPresent, printed });
-      // (astra's and daybreak3's #937 r2 notes: a new Run ends the last Run's widgets as it starts, before it takes the
+      // (the correctness review's and the hardening review's #937 r2 notes: a new Run ends the last Run's widgets as it starts, before it takes the
       //  session's turn: a change made while it holds its turn (the test build's hold) sends nothing (the chunk's count),
       //  and the widget is shown dead; once it has run, its own widget is live)
       const sent0 = await ev(`import(${IAU}).then((m) => m.sent)`);
@@ -4159,7 +4193,7 @@ The end.
       await typeInto(t.replace("slider(1, 5, 1, 2)", "slider(1, 5, 1, 3)").replace("    print('k^2 =', k^2)", "    if k == 5: import time; time.sleep(5)\n    print('k^2 =', k^2)"));
       const stale = await until(`!!document.querySelector('.tex-preview .ch:not([hidden]) .sageinteract.sagestale')`, 10000);
       check(stale, "@interact: its code edited, the interact kept, marked stale", null);
-      // (grader's L2: a stale widget isn't live: disabled, saying it changed; moving its slider sends nothing)
+      // (the test review's L2: a stale widget isn't live: disabled, saying it changed; moving its slider sends nothing)
       const sentS0 = await ev(`import(${IAU}).then((m) => m.sent)`);
       const WS = `document.querySelector('.tex-preview .ch:not([hidden]) .sageinteract.sagestale')`;
       const st2 = await ev(`(() => { const i = ${WS}.querySelector("input[type=range]"); const dis = i.disabled; i.value = "5"; i.dispatchEvent(new Event("input", { bubbles: true })); return { dis, title: ${WS}.title }; })()`);
@@ -4180,10 +4214,10 @@ The end.
       await send("Input.dispatchKeyEvent", { type: "keyUp", key: "Escape", code: "Escape" });
       await until(`!${Pi}`, 5000);
       check(reran && fresh3, "@interact: Shift+Enter while presenting runs it again; the slide shows the new interact (at 3, k^2 = 9), nothing stale", { reran, fresh3 });
-      // (astra's LIVE937-1: the page leaves the document for one with no widget at all, then comes back: the Run's widget
+      // (the correctness review's LIVE937-1: the page leaves the document for one with no widget at all, then comes back: the Run's widget
       //  isn't live any more (until the next Run), its controls disabled, saying to run the code)
       const fIa = await ev(`${W}.stat("/t/interact.tex").then((e) => e.fid)`), fNo = await mk("/t/no-widget.tex", enc("\\documentclass{article}\n\\begin{document}\nNo widget here.\n\\end{document}\n"));
-      // (grader's O12: a change waiting while its request runs (at 5: 5 s) when the page leaves the document is never sent)
+      // (the test review's O12: a change waiting while its request runs (at 5: 5 s) when the page leaves the document is never sent)
       const liveL = await until(`!!${W1} && !${W1}.querySelector("input[type=range]").disabled`, 15000);
       const sentL0 = await ev(`import(${IAU}).then((m) => m.sent)`);
       await move(5);
@@ -4208,10 +4242,10 @@ The end.
       await open((await ev(`${W}.stat("/t/interact.tex").then((e) => e.fid)`)));
       const notLive = await until(`(() => { const w = document.querySelector('.tex-preview .ch:not([hidden]) .sageinteract'); return !!w && w.querySelector("input[type=range]").disabled && w.title === "Run the code (Shift+Enter) to use these controls"; })()`, 20000);
       check(notLive, "@interact live: in a new page (no Run of its session), drawn but not live, saying to run the code first", null);
-      // (grader's #926 I9: a drawn widget is marked, so a later render draws nothing again)
+      // (the test review's #926 I9: a drawn widget is marked, so a later render draws nothing again)
       const again = await ev(`(() => { const u = performance.getEntriesByType("resource").map((e) => e.name).find((n) => /sagebrush-latex-interact\\.js/.test(n)); return import(u).then((m) => m.draw(document.querySelector(".tex-preview"))); })()`);
       check(again === 0, "@interact: drawn once: drawing the preview again draws nothing", { again });
-      // (grader's #926 P1: the interact chunk's load refused once (the page opened again, its results file's widget to
+      // (the test review's #926 P1: the interact chunk's load refused once (the page opened again, its results file's widget to
       //  draw): the widget waits, and the next render loads the chunk by a URL of its own (?try=) and draws it)
       let iaRefused = 0;
       onPaused = (p) => { if (!iaRefused++) send("Fetch.failRequest", { requestId: p.requestId, errorReason: "ConnectionFailed" }); else send("Fetch.continueRequest", { requestId: p.requestId }); };
@@ -4231,7 +4265,7 @@ The end.
       const iaUrls = requests.slice(n0).filter((u) => /sagebrush-latex-interact\.js/.test(u));
       check(iaRefused >= 2 && waits && notYet && drawnLater && iaUrls.length >= 2 && !/\?try=/.test(iaUrls[0]) && /\?try=\d+$/.test(iaUrls[iaUrls.length - 1]),
         "@interact: the interact chunk's load refused once: the widget waits; the next render loads it by a URL of its own (?try=) and draws it", { iaRefused, waits, notYet, drawnLater, iaUrls });
-      // (astra's LIVE937-1/2, daybreak3: what is live belongs to one Run, in its interpreter, in its document, and a request
+      // (the correctness review's LIVE937-1/2, the hardening review: what is live belongs to one Run, in its interpreter, in its document, and a request
       //  waits for the session's turn. A session of the test's own (a kernel that keeps each request until told), on
       //  widgets of its own (id 901), with the chunk the page loaded)
       const own = await ev(`(async () => {
@@ -4290,7 +4324,7 @@ The end.
         // (a widget whose id isn't among its Run's (an older result kept past a stopped Run, say): never live)
         k.generation = 3; box.innerHTML = html(2).replace('data-iid="901"', 'data-iid="902"'); lv(runOf(3));
         r.otherId = { dis: slider().disabled, title: w().title };
-        // (grader's #937 r3 rows. What a request prints and shows reaches the page only as text, or as an image whose
+        // (the test review's #937 r3 rows. What a request prints and shows reaches the page only as text, or as an image whose
         //  data is checked (an SVG that is one, a PNG in base64), never as HTML: L10-L12, L9, L8)
         held.length = 0; k.generation = 4; box.innerHTML = html(2); lv(runOf(4));
         const shown = () => { const o = w().querySelector(".si-outs"); return { text: o.textContent, tags: Array.from(o.querySelectorAll("*")).map((e) => e.tagName.toLowerCase()).join() }; };
@@ -4306,6 +4340,12 @@ The end.
         };
         // (L7: each request's output replaces the last's)
         await req(2, (t) => t.out("first")); r.latest = await req(3, (t) => t.out("second"));
+        // (#4626: an update whose only display is one the page doesn't show (text/html, an empty piece) still ends the
+        //  last update's output, as master's redraw for an empty first piece does; so does an empty text/plain, and a
+        //  text/html display followed by a print shows only the print)
+        await req(4, (t) => t.out("previous update")); r.htmlOnly = await req(5, (t) => t.display({ "text/html": "<b>x</b>" }));
+        await req(6, (t) => t.out("previous update")); r.emptyText = await req(7, (t) => t.display({ "text/plain": "" }));
+        await req(8, (t) => t.out("previous update")); r.htmlThen = await req(1, (t) => { t.display({ "text/html": "<b>x</b>" }); t.out("after"); });
         // (L6: two changes while a request runs: one request follows it, with the last values, and its output shown)
         const n6 = calls.length;
         await change(3); await change(4); await change(5); r.busy = calls.slice(n6).join();
@@ -4359,6 +4399,8 @@ The end.
       check(e.png?.text === "png as text" && e.png.tags === "pre" && e.pngOk?.tags === "img" && e.svg?.text === "svg as text" && e.svg.tags === "pre" && e.svgOk?.tags === "img",
         "@interact live: a shown image only if its data is one (a PNG in base64, an SVG that is one); else its text", e);
       check(own?.latest?.text === "second", "@interact live: each request's output replaces the last's", own?.latest);
+      check(own?.htmlOnly?.text === "" && own.htmlOnly.tags === "" && own?.emptyText?.text === "" && own.emptyText.tags === "" && own?.htmlThen?.text === "after",
+        "@interact live: an update showing only what the page doesn't show (text/html, empty text) clears the last update's output", { htmlOnly: own?.htmlOnly, emptyText: own?.emptyText, htmlThen: own?.htmlThen });
       check(own?.busy === "901:3" && own.follow === "901:3,901:5" && own.followOut === "k=5", "@interact live: changes made while a request runs: one request follows it, with the last values, and its output shown", own);
       check(own?.copies?.value === "7" && own.copies.shownV === "7" && own.copies.outs === "seven|seven", "@interact live: drawn twice, a change in one is shown in the other, values and output", own?.copies);
       const v = own?.values ?? {};
@@ -4426,7 +4468,7 @@ open('made.txt', 'w').write('x')
       check(w01deps.includes("helper.py") && w01deps.includes("statistics.py") === false && staleSaid && notRun, "Run (Codex W01): the results record helper.py; it edited, the page doesn't use them: says why, the items not run", { w01deps, staleSaid, notRun, status: await ev(`document.querySelector(".tex-status")?.textContent ?? ""`), preview: await ev(`(document.querySelector(".tex-preview")?.textContent ?? "").slice(0, 200)`) });
       const b2 = await runB();
       check(L(b2, 1) === "8", "Run (Codex P5): the helper edited, the next Run imports the edit", { got: L(b2, 1) });
-      // (grader's #804 P2: what was checked is what is seen: back in focus with nothing changed, the results file isn't
+      // (the test review's #804 P2: what was checked is what is seen: back in focus with nothing changed, the results file isn't
       //  read again)
       await sleep(1500);
       const rp = "/ex-b/doc.tex.results.json";
@@ -4435,7 +4477,7 @@ open('made.txt', 'w').write('x')
         window.dispatchEvent(new Event("focus")); await new Promise((r) => setTimeout(r, 1500)); ws.readUpTo = real;
         return reads.filter((p) => p === ${JSON.stringify(rp)}).length; })()`);
       check(quiet === 0, "Run (Codex W01): back in focus with nothing changed, the results file isn't read again (what was checked is what is seen)", { reads: quiet });
-      // (grader's #804 P3: the helper changed while its results are checked: nothing used then, and checked again
+      // (the test review's #804 P3: the helper changed while its results are checked: nothing used then, and checked again
       //  shortly by the page itself (no further focus, no Run): then said not used)
       const settle = await ev(`(async () => { const ws = window.__sbTexWs, real = ws.readUpTo; let once = true;
         ws.readUpTo = async function (p, ...a) { const r = await real.call(this, p, ...a);
@@ -4454,7 +4496,7 @@ open('made.txt', 'w').write('x')
       await ev(`${W}.remove("/ex-b/helper.py").then(() => 1)`);
       const b3 = await runB();
       check(b3?.items?.[0]?.s === "error" && /No module named .?helper/.test(L(b3, 0)), "Run (Codex P5): the helper deleted, the next Run can't import it", { got: L(b3, 0).slice(-160) });
-      // (grader's #812 P1: files of the folder only in the cloud aren't given to Sage, and the Run's status line says how
+      // (the test review's #812 P1: files of the folder only in the cloud aren't given to Sage, and the Run's status line says how
       //  many: one, then two (the listing marks them so, as the cloud's entries are))
       await mk("/ex-b/data.txt", enc("1\n"));
       await ev(`(() => { const ws = window.__sbTexWs, real = ws.list; window.__cloud = []; ws.list = async function (...a) { const r = await real.apply(this, a); return r.map((e) => window.__cloud.includes(e.path) ? { ...e, remote: true } : e); }; window.__cloudRestore = () => { ws.list = real; }; return 1; })()`);
@@ -4478,7 +4520,7 @@ open('made.txt', 'w').write('x')
       const bigRes = JSON.parse((await resultsOf("/ex-big/doc.tex")) ?? "null");
       check(ranBig && bigRes?.items?.[0]?.s === "ok", "Run (H2): a folder of over 500 files the code never names: Run runs (only the .tex given) and writes its results", { ranBig, status: await ev(`document.querySelector(".tex-status")?.textContent ?? ""`), item: bigRes?.items?.[0] });
     }
-    // (astra's LATEX-QUEUE-STOP-1: Stop on a Run waiting for another one in the session: A's Run held in its turn (the
+    // (the correctness review's LATEX-QUEUE-STOP-1: Stop on a Run waiting for another one in the session: A's Run held in its turn (the
     //  test build's hook), B opened in place and its Run queued behind it, then B's Stop; A's turn released: B runs
     //  nothing ("Stopped before it ran", no results file), and A, its page gone, writes nothing)
     {
@@ -4531,7 +4573,7 @@ open('made.txt', 'w').write('x')
   // ---- gone: an unknown fid
   await go(base + "?tex=ffffffffffffffff&latex=1"); await sleep(1500);
   check(await ev(`document.querySelector(".tex-page")?.textContent.includes("This file isn't here any more.")`), "an unknown fid: Gone");
-  // (grader R5 on #546) the worker replaced by its watchdog (a reply held past its 15 s): the new worker is sent the
+  // (the test review R5 on #546) the worker replaced by its watchdog (a reply held past its 15 s): the new worker is sent the
   // \input files again, so a macro from the macros file still renders in its reply
   {
     const rHook = await send("Page.addScriptToEvaluateOnNewDocument", { source: `(() => {

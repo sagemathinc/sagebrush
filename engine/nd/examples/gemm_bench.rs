@@ -1,4 +1,4 @@
-//! Native GEMM timing (numerics-core P2a; advisory: daybreak2's re-run binds). For each n and thread count:
+//! Native GEMM timing (numerics-core P2a; advisory: the hardening review's re-run binds). For each n and thread count:
 //! C = A * B on seeded inputs, R warm runs after one untimed, the median, p95 and best in ms, GFLOP/s at the
 //! median, and the selected kernel. One JSON object per line.
 //!   cargo run --release -p sagebrush-nd --features parallel --example gemm_bench -- 600,1000 1,8 21 [selected|scalar|neon]

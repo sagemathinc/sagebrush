@@ -29,11 +29,22 @@ _PRECISIONS = {
     "uint64": ("Q", 8, "uint64"), "int64": ("q", 8, "int64"), "integer*8": ("q", 8, "int64"),
     "single": ("f", 4, "single"), "float32": ("f", 4, "single"), "float": ("f", 4, "single"), "real*4": ("f", 4, "single"),
     "double": ("d", 8, "double"), "float64": ("d", 8, "double"), "real*8": ("d", 8, "double"),
-    "char": ("B", 1, "char"), "char*1": ("B", 1, "char"),
+    "char": ("B", 1, "char"), "char*1": ("B", 1, "char*1"),
 }
 
 
-def _precision(p, default="uint8"):
+def _machine(h, machinefmt, err):
+    """a read's or write's byte order and whether long is 64 bits: the file's own (fopen's machine format) unless the
+    call gives one; 'a' and 's' are the 64-bit-long little- and big-endian formats (MATLAB's fopen page)"""
+    if machinefmt is None:
+        return h.big, h.l64
+    fmt = _text(machinefmt).lower()
+    if fmt not in ("n", "native", "l", "ieee-le", "a", "ieee-le.l64", "b", "ieee-be", "s", "ieee-be.l64"):
+        raise _err("Invalid machine format.", err)
+    return fmt in ("b", "ieee-be", "s", "ieee-be.l64"), fmt in ("a", "s", "ieee-le.l64", "ieee-be.l64")
+
+
+def _precision(p, default="uint8", l64=False):
     """a precision's (struct code, bytes, input class, output class): 'int16' reads int16 into double, '*int16' keeps
     int16, 'int16=>single' converts to single (MATLAB's fread page)"""
     t = (_text(p) if p is not None and not (_isnumlike(p) and _numel(p) == 0) else default).strip().lower()
@@ -45,13 +56,16 @@ def _precision(p, default="uint8"):
     if t not in _PRECISIONS or (out is not None and out not in _PRECISIONS):
         raise _err("Invalid precision.", "MATLAB:fread:InvalidPrecision")
     code, size, cls = _PRECISIONS[t]
+    # (char*1 is one byte per value, a char out of it; char is one character in the file's encoding)
+    if l64 and t in ("long", "ulong"):
+        code, size, cls = ("q", 8, "int64") if t == "long" else ("Q", 8, "uint64")
     if out is not None:
         ocls = _PRECISIONS[out][2]
     elif keep:
         ocls = cls
     else:
         ocls = "double"
-    return code, size, cls, ocls
+    return code, size, cls, ("char" if ocls == "char*1" else ocls)
 
 
 @_bi("fread")
@@ -62,12 +76,18 @@ def fread_(nargout, fid, size=None, precision=None, skip=None, machinefmt=None):
     if h is None:
         raise _err("Invalid file identifier.  Use fopen to generate a valid file identifier.", "MATLAB:FileIO:InvalidFid")
     import struct
-    # (fread(fid, precision): the precision in sizeA's place, as fread(fid, '*char') is written)
-    if size is not None and _istext(size):
-        size, precision = None, size
-    code, nbytes, cls, ocls = _precision(precision)
-    big = h.big if machinefmt is None else _text(machinefmt).lower() in ("b", "ieee-be", "ieee-be.l64")
+    # (sizeA and skip can each be omitted: a leading precision and a trailing machine format are text)
+    if _istext(size):
+        if machinefmt is not None:
+            raise _err("Too many input arguments.", "MATLAB:TooManyInputs")
+        size, precision, skip, machinefmt = None, size, precision, skip
+    if _istext(skip) and machinefmt is None:
+        skip, machinefmt = None, skip
+    big, l64 = _machine(h, machinefmt, "MATLAB:fread:InvalidMachineFormat")
+    code, nbytes, cls, ocls = _precision(precision, l64=l64)
     gap = 0 if skip is None or _numel(skip) == 0 else _int_arg(skip)
+    if gap < 0:
+        raise _err("fread: the number of bytes to skip must be nonnegative.")
     shape = None
     if size is None:
         want = None
@@ -82,22 +102,28 @@ def fread_(nargout, fid, size=None, precision=None, skip=None, machinefmt=None):
             raise _err("Invalid size argument.", "MATLAB:fread:InvalidSize")
     raw = h.fh.raw
     vals = []
-    if cls == "char" and not gap:
-        # (characters in UTF-8: as many as asked for, each of its bytes)
+    # (a single read as a single: its bits as they are, kept apart from the doubles below, which would set a signaling
+    # NaN's quiet bit, Codex train review on #12160)
+    keep32 = code == "f" and ocls == "single"
+    bits32 = []
+    if cls == "char":
+        # (characters in the file's encoding: as many as asked for, a skip after each whole character)
         while want is None or len(vals) < want:
-            b = raw.read(1)
-            if not b:
+            c = h.fh.readchar()
+            if not c:
                 break
-            lead = b[0]
-            more = 0 if lead < 0x80 else 1 if lead >> 5 == 6 else 2 if lead >> 4 == 14 else 3 if lead >> 3 == 30 else 0
-            b += raw.read(more)
-            vals.extend(ord(c) for c in b.decode("utf-8", "replace"))
+            vals.extend(ord(ch) for ch in c)
+            if gap:
+                raw.seek(gap, 1)
         want = len(vals) if want is None else want
     while want is None or len(vals) < want:
         b = raw.read(nbytes)
         if len(b) < nbytes:
+            h.fh.eof = True
             break
         vals.append(struct.unpack((">" if big else "<") + code, b)[0])
+        if keep32:
+            bits32.append(struct.unpack((">" if big else "<") + "I", b)[0])
         if gap:
             raw.seek(gap, 1)
     count = float(len(vals))
@@ -114,6 +140,8 @@ def fread_(nargout, fid, size=None, precision=None, skip=None, machinefmt=None):
     else:
         A = np.zeros((0, 0))
     A = np.ascontiguousarray(A)
+    if keep32 and A.size:
+        A = np.ascontiguousarray(np.frombuffer(struct.pack("<%dI" % A.size, *(bits32 + [0] * (A.size - len(bits32)))), "<f4").reshape(A.shape))
     if ocls == "char":
         out = Char(A)
     elif ocls == "double":
@@ -131,8 +159,8 @@ def fwrite_(nargout, fid, A, precision=None, skip=None, machinefmt=None):
     if h is None:
         raise _err("Invalid file identifier.  Use fopen to generate a valid file identifier.", "MATLAB:FileIO:InvalidFid")
     import struct
-    code, nbytes, cls, _o = _precision(precision)
-    big = h.big if machinefmt is None else _text(machinefmt).lower() in ("b", "ieee-be", "ieee-be.l64")
+    big, l64 = _machine(h, machinefmt, "MATLAB:fwrite:InvalidMachineFormat")
+    code, nbytes, cls, _o = _precision(precision, l64=l64)
     gap = 0 if skip is None or _numel(skip) == 0 else _int_arg(skip)
     if type(A) is Char or type(A) is Str:
         vals = [float(b) for b in _text(A).encode("utf-8")] if type(A) is Str else [float(ord(c)) for c in "".join(_text(A))]
@@ -444,18 +472,36 @@ def num2hex_(x):
     M = _md(x)
     if np.iscomplexobj(M):
         raise _err("num2hex: complex values are not supported in Sagebrush.")
+    if cls == "single" and _m._arr(x).dtype == np.float32:
+        # (a single's elements as stored: through a double, a signaling NaN's quiet bit would be set, Codex train
+        # review on #12160)
+        M = np.transpose(_m._arr(x))
     flat = np.transpose(M).reshape(-1)
     vals = [float(v) for v in flat]
+    # (each element's bits as stored: a NaN's payload and signaling bit are kept only there, a Python float may quiet
+    # it, Codex round 1 on #9253)
+    nb = 4 if cls == "single" else 8
+    blob = np.ascontiguousarray(flat, dtype=np.float32 if cls == "single" else np.float64).tobytes()
+    raw = struct.unpack("<%d%s" % (len(blob) // nb, "I" if nb == 4 else "Q"), blob)
     neg = [bool(b) for b in np.signbit(flat)]
     # (MATLAB's NaN has its sign bit set: num2hex(NaN) is fff8000000000000 and num2hex(-NaN) 7ff8000000000000, observed
     # MATLAB R2026b, 2026-11-21, the reverse of this runtime's, so a NaN's sign bit is the reverse of its sign here;
     # the sign is read from the array, which keeps it, not from the Python float)
     def bits(v, sign, fmt):
+        if v != v and _m._nan_payload(v, fmt == ">f"):
+            # (a NaN with a payload, read from a file or made by typecast: its bits as they are, sign included)
+            return None
         b = bytearray(struct.pack(fmt, abs(v) if v != v else v))
         if v != v and not sign:
             b[0] |= 0x80
         return bytes(b).hex()
-    rows = [bits(v, n, ">f" if cls == "single" else ">d") for v, n in zip(vals, neg)]
+    # (whether a NaN carries a payload is read from its stored word, never from a converted float, which may come back
+    # as the default NaN on a later call: TESTS on #9253, repeated num2hex of a fread single)
+    quiet = 0x7FC00000 if nb == 4 else 0x7FF8000000000000
+    mag = 0x7FFFFFFF if nb == 4 else 0x7FFFFFFFFFFFFFFF
+    rows = [("%08x" if nb == 4 else "%016x") % int(w) if v != v and (int(w) & mag) != quiet
+            else bits(v, n, ">f" if cls == "single" else ">d") for v, n, w in zip(vals, neg, raw)]
+    rows = [r if r is not None else ("%08x" if cls == "single" else "%016x") % int(w) for r, w in zip(rows, raw)]
     if not rows:
         # (an empty input is a 0-by-16 char, 0-by-8 for a single)
         return _m.Char(np.zeros((8 if cls == "single" else 16, 0)))
@@ -583,10 +629,11 @@ def readmatrix_(filename, *args):
         raise _err("readmatrix: spreadsheet files are not supported in Sagebrush; save the sheet as a .csv file.")
     try:
         with open(name, "rb") as fh:
-            text = fh.read().decode("utf-8", "replace")
+            text = fh.read().decode("utf-8-sig", "replace")
     except OSError:
         raise _err("Unable to find or open '%s'. Check the path and filename or file permissions." % name, "MATLAB:textio:textio:FileNotFound")
-    lines = [l for l in text.splitlines() if l.strip()]
+    # (NumHeaderLines counts physical lines, even blank ones, before delimiter detection)
+    lines = [l for l in text.splitlines()[header:] if l.strip()]
 
     def split(l, d):
         """the line's fields: double-quoted fields may hold the delimiter (a doubled quote is a quote in one)"""
@@ -643,7 +690,8 @@ def readmatrix_(filename, *args):
             if sum(1 for x in v if x is not None) * 2 >= len(v):
                 break
             header += 1
-    rows = [nums(l) for l in lines[header:]]
+        lines = lines[header:]
+    rows = [nums(l) for l in lines]
     width = max([0] + [len(r) for r in rows])
     M = np.full((len(rows), width), np.nan)
     for i, r in enumerate(rows):

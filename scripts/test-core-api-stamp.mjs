@@ -2,7 +2,8 @@
 // scripts/core-api-stamp.mjs, master's Core API stamp, on a scratch repository whose origin is a local bare
 // repository: on an already-stamped master it does nothing (no commit, no branch, no pull request); otherwise it commits
 // exactly core-api-surface.json and CORE_API_LEVEL on core-api/auto, opens one pull request and queues it as exactly
-// that commit, never pushing master; leaves a pull request that already has the stamp alone; and refuses another
+// that commit, never pushing master; leaves a pull request that already has the stamp alone, and does nothing when
+// master already holds exactly the stamp (#5675); and refuses another
 // event, a change beyond the two files or beyond the level line, and two stamp pull requests.
 //   node scripts/test-core-api-stamp.mjs
 import { execFileSync } from "node:child_process";
@@ -232,6 +233,101 @@ try {
     const r3 = stampCommit({ root: repo, env, git: moveOnce(sha), gh: ghWith([]).gh, stamp: level8, master: () => sha });
     const mine = git(["rev-parse", "HEAD"]);
     ok(r3.action === "queued" && branch() === mine, "the lease lost to an older run while still the head: pushed again, this run's stamp stays");
+  }
+  // 5c. a replayed older artifact (#5675): master already merged the identical stamp, its head can't be read (stillHead
+  // fails open) and no stamp pull request is open: current, nothing committed, pushed or opened.  A master holding only
+  // one of the two files, or another surface at the same level, still gets the stamp
+  {
+    reset();
+    level8();
+    git(["commit", "-q", "-am", "master's merged stamp"]);
+    git(["push", "-q", "origin", "HEAD:refs/heads/master"]);
+    // (the push from this clone moved its origin/master too: make it stale, then absent, so only stampCommit's own fetch
+    //  can find master's stamp; Codex #10362 r1, 1)
+    for (const local of ["stale", "absent"]) {
+      reset();
+      if (local === "stale") git(["update-ref", "refs/remotes/origin/master", sha]);
+      else git(["update-ref", "-d", "refs/remotes/origin/master"]);
+      const before = branch();
+      const { gh, calls } = ghWith([]);
+      const r = stampCommit({ root: repo, env, git, gh, stamp: level8 });
+      ok(r.action === "current" && calls.length === 0, `master already holds this stamp, its head unreadable, origin/master here ${local}: current, GitHub not called`);
+      ok(git(["rev-parse", "HEAD"]) === sha && branch() === before, `master already holds this stamp (origin/master here ${local}): no commit, no push`);
+    }
+    reset();
+    const r2 = stampCommit({ root: repo, env, git, gh: ghWith([]).gh, stamp: level8, master: () => sha });
+    ok(r2.action === "current", "master already holds this stamp, the head read as this commit (a race): current");
+    reset();
+    git(["checkout", "-q", "-b", "other-stamp", sha]);
+    writeFileSync(join(repo, "core-api-surface.json"), '{"level":8,"other":1}\n');
+    writeFileSync(join(repo, "src", "pkgset.ts"), "export const CORE_API = 1;\nexport const CORE_API_LEVEL = 8;\n");
+    git(["commit", "-q", "-am", "another level-8 surface"]);
+    git(["push", "-q", "--force", "origin", "HEAD:refs/heads/master"]);
+    git(["checkout", "-q", "-f", "master"]);
+    reset();
+    const { gh: gh3, calls: calls3 } = ghWith([]);
+    const r3 = stampCommit({ root: repo, env, git, gh: gh3, stamp: level8 });
+    ok(r3.action === "queued" && calls3.some((c) => c.startsWith("api -X POST")), "master holds only the level line (another surface): stamped and queued");
+    // (the same surface and level line, but src/pkgset.ts differs elsewhere (CORE_API 2): the whole file isn't master's,
+    //  so the stamp goes ahead; Codex #10362 r1, 2)
+    git(["checkout", "-q", "-f", "-B", "other-pkgset", sha]);
+    level8();
+    writeFileSync(join(repo, "src", "pkgset.ts"), "export const CORE_API = 2;\nexport const CORE_API_LEVEL = 8;\n");
+    git(["commit", "-q", "-am", "the same surface, another pkgset.ts"]);
+    git(["push", "-q", "--force", "origin", "HEAD:refs/heads/master"]);
+    git(["checkout", "-q", "-f", "master"]);
+    reset();
+    const { gh: gh5, calls: calls5 } = ghWith([]);
+    const r5 = stampCommit({ root: repo, env, git, gh: gh5, stamp: level8 });
+    ok(r5.action === "queued" && calls5.some((c) => c.startsWith("api -X POST")), "master holds the same surface but another pkgset.ts: stamped and queued");
+    git(["push", "-q", "--force", "origin", `${sha}:refs/heads/master`]);
+    reset();
+    const { gh: gh4, calls: calls4 } = ghWith([]);
+    const r4 = stampCommit({ root: repo, env, git, gh: gh4, stamp: level8 });
+    ok(r4.action === "queued" && calls4.some((c) => c.includes("enablePullRequestAutoMerge")), "master without the stamp: stamped and queued");
+    // (master's fetch fails: read as not held, the stamp goes ahead as before, no error; Codex #10362 r1, 3)
+    reset();
+    const noFetch = (args) => { if (args[0] === "fetch") throw new Error("fetch: network down"); return git(args); };
+    const { gh: gh6, calls: calls6 } = ghWith([]);
+    let r6 = null;
+    try { r6 = stampCommit({ root: repo, env, git: noFetch, gh: gh6, stamp: level8 }); } catch (e) { console.log(`  (threw: ${e.message})`); }
+    const mine6 = git(["rev-parse", "HEAD"]);
+    ok(r6?.action === "queued" && branch() === mine6 && calls6.some((c) => c.includes(`oid=${mine6}`)), "master's fetch fails: not held, stamped, pushed and queued");
+  }
+  // 7. the enqueue retry (Dec 20): "expected head oid does not match" for a head GitHub hasn't caught up with -> re-read the
+  //    head, wait, try again (3 tries); a moved head or any other error -> fail at once, as before
+  {
+    const lagGh = (failN, headNow, msg = "gh: Failed to add PR #5: expected head oid does not match the current head oid") => {
+      const { gh: base, calls } = ghWith([]);
+      let n = 0;
+      const gh = (args) => {
+        const a = args.join(" ");
+        if (a.includes("enablePullRequestAutoMerge")) { calls.push(a); if (n++ < failN) { const e = new Error(msg); e.stderr = msg; throw e; } return {}; }
+        if (a === "api repos/o/r/pulls/5") { calls.push(a); return { head: { sha: headNow() } }; }
+        return base(args);
+      };
+      return { gh, calls };
+    };
+    const sleeps = [], logs = [];
+    reset();
+    let { gh, calls } = lagGh(1, () => git(["rev-parse", "HEAD"]));
+    let r = stampCommit({ root: repo, env, git, gh, stamp: level8, sleep: (ms) => sleeps.push(ms), log: (m) => logs.push(m) });
+    ok(r.action === "queued" && calls.filter((c) => c.includes("enablePullRequestAutoMerge")).length === 2, "head lag once: queued on the second try");
+    ok(sleeps.length === 1 && sleeps[0] === 15000 && logs.length === 1 && /retry 2\/3/.test(logs[0]), "head lag once: one 15 s wait, logged");
+    ok(calls.includes("api repos/o/r/pulls/5"), "head lag: the pull request's head re-read before the retry");
+    reset();
+    sleeps.length = 0; logs.length = 0;
+    ({ gh, calls } = lagGh(5, () => git(["rev-parse", "HEAD"])));
+    refused(() => stampCommit({ root: repo, env, git, gh, stamp: level8, sleep: (ms) => sleeps.push(ms), log: (m) => logs.push(m) }), /couldn't be queued: .*expected head oid/, "head lag every time: fails after 3 tries");
+    ok(calls.filter((c) => c.includes("enablePullRequestAutoMerge")).length === 3 && sleeps.length === 2, "head lag every time: exactly 3 tries, 2 waits");
+    reset();
+    sleeps.length = 0;
+    ({ gh, calls } = lagGh(1, () => "f".repeat(40)));
+    refused(() => stampCommit({ root: repo, env, git, gh, stamp: level8, sleep: (ms) => sleeps.push(ms), log: () => {} }), /moved to f{40} while queuing/, "head moved: not retried");
+    ok(sleeps.length === 0, "head moved: no wait");
+    reset();
+    ({ gh, calls } = lagGh(1, () => git(["rev-parse", "HEAD"]), "gh: GraphQL: Resource not accessible by integration"));
+    refused(() => stampCommit({ root: repo, env, git, gh, stamp: level8, sleep: () => { throw new Error("no wait expected"); }, log: () => {} }), /couldn't be queued: gh: GraphQL: Resource not accessible/, "any other error: fails at once, no retry");
   }
   // 6. refusals
   reset();

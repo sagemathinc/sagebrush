@@ -11,7 +11,7 @@ export const RESERVE_BYTES = 256 * 2 ** 20;
 let held = 0;
 
 /** A reservation, its own: called, it is released (idempotently); `n` its size, `live()` whether it is still
- * held.  Whoever reads bytes whole in its name is given it, and checks it (daybreak2: the page's total alone
+ * held.  Whoever reads bytes whole in its name is given it, and checks it (the hardening review: the page's total alone
  * can't say whose a reservation is). */
 export type Release = (() => void) & { readonly n: number; live(): boolean };
 function token(n: number): Release {

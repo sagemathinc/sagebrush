@@ -31,7 +31,7 @@ fn host_handles_and_retired_bytes_through_the_abi() {
     let base = sb_outstanding_bytes();
     let res0 = sagebrush_ledger::resident_bytes();
 
-    // the map's first use inside an operation (astra2 CORR-C2B-MAP-OWNER-1):
+    // the map's first use inside an operation (the correctness review CORR-C2B-MAP-OWNER-1):
     // its slots are admitted there but charged as the instance's resident,
     // so the operation ends clean and the map stays charged after it
     let op = sagebrush_ledger::Operation::enter();
@@ -61,7 +61,7 @@ fn host_handles_and_retired_bytes_through_the_abi() {
     assert!(reply().contains("no host handle"));
 
     // its slot is reused under a new handle, and the stale one never
-    // reaches the new obligation (astra2 CORR-C2B-HANDLE-1)
+    // reaches the new obligation (the correctness review CORR-C2B-HANDLE-1)
     let a = reserve("A", 1000.0);
     assert_eq!(sb_release(a), 0);
     let b = reserve("B", 2000.0);
@@ -139,7 +139,7 @@ fn host_handles_and_retired_bytes_through_the_abi() {
     assert_eq!(sb_set_instance_total(4294967296.0, 0), 0);
     assert!(sagebrush_ledger::faulted(), "and stays");
 
-    // no usable row is no permission (astra2's LIMIT-C2BII-1 witness): with
+    // no usable row is no permission (the correctness review's LIMIT-C2BII-1 witness): with
     // no instance total and an absent shared total the nominal total is
     // checked, so 1 TiB is refused, typed, and nothing is held
     assert_eq!(sb_set_instance_total(0.0, 3), 0);
@@ -187,7 +187,7 @@ fn host_handles_and_retired_bytes_through_the_abi() {
         assert_eq!(sb_set_retired_bytes(b, f), -1, "{} {}", b, f);
     }
 
-    // zero-byte handles still cost their slots (daybreak2 LIMIT-C2BI-1):
+    // zero-byte handles still cost their slots (the hardening review LIMIT-C2BI-1):
     // they fill the map until its next growth is refused, a typed memory
     // refusal, with every byte of the map charged; grown inside an
     // operation, the map's charge outlives it (CORR-C2B-MAP-OWNER-1)

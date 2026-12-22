@@ -3,7 +3,7 @@
 // the line, the cursor, history and a submission out.  Its bounds (a line within maxBytes, refused whole; history 500
 // entries and 4 MiB, oldest out first; an entry over 256 KiB not kept) and its work: each operation's copied or
 // scanned characters, at 4 KiB and at the bound, with doubling controls (no quadratic redraw or whole-history scan
-// per key: daybreak4 P2).
+// per key: the hardening review P2).
 //   bun web/shell/test-line-editor.mjs
 import { LineEditor, History, HISTORY, utf8Len } from "./line-editor.ts";
 
@@ -198,7 +198,7 @@ const fresh = (max = 1 << 20, hist = new History()) => new LineEditor(max, hist)
   ok(s2.per <= 2.1 * s1.per, "and its work doubles with the history, no more");
 }
 
-// grader's r3 survivors (#854 TESTS interim): each pinned against its mutant
+// the test review's r3 survivors (#854 TESTS interim): each pinned against its mutant
 {
   // L17: a paste in a search whose match is past the bound: refused, the line unchanged
   const e1 = fresh(8, new History(HISTORY, ["x".repeat(40)]));
@@ -270,7 +270,7 @@ const fresh = (max = 1 << 20, hist = new History()) => new LineEditor(max, hist)
   ok(ed.buf === "echo again" && h.entries.length === 0 && h.bytes === 0, "unsubmit: the line back, the history as it was");
 }
 
-// #854 follow-up (grader E2): unsubmit removes only an entry its own submission added
+// #854 follow-up (the test review E2): unsubmit removes only an entry its own submission added
 {
   const h = new History(HISTORY, ["echo a"]);
   const ed = fresh(1 << 20, h);

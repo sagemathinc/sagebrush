@@ -2,7 +2,7 @@
 // the format of CoCalc's Jupyter documents (cocalc-ai: jupyter/redux/sync.ts,
 // primary keys type and id, string column input):
 //
-//   {type: "settings", kernel: "python3" | "sagemath" | "magma" | "matlab"}
+//   {type: "settings", kernel: "python3" | "sagemath" | "magma" | "matlab" | "ir" | "cpython" | "gnur" | "octave"}
 //   {type: "cell", id, pos, input, cell_type: "code" | "markdown" | "raw"}
 //
 // Outputs are not kept: only what was typed.  Each change is a patch with its
@@ -96,8 +96,11 @@ export function mergeTextAt({ base, local, remote, sel }) {
   const [s, e] = sel;
   return { text, sel: s === e ? [mapPos(d, s, true), mapPos(d, s, true)] : [mapPos(d, s, false), mapPos(d, e, true)] };
 }
-const KERNEL = { python: "python3", sage: "sagemath", magma: "magma", matlab: "matlab", r: "ir" };
-const MODE = { python3: "python", sagemath: "sage", magma: "magma", matlab: "matlab", ir: "r" };
+// (one kernel name per mode, both ways: a fallback runtime's mode (CPython, GNU R, GNU Octave) has its own, so a
+// journaled notebook in it reads back in it; without one it was kept as Python, and the store refused its first save,
+// #18342)
+const KERNEL = { python: "python3", sage: "sagemath", magma: "magma", matlab: "matlab", r: "ir", cpython: "cpython", gnur: "gnur", octave: "octave" };
+const MODE = { python3: "python", sagemath: "sage", magma: "magma", matlab: "matlab", ir: "r", cpython: "cpython", gnur: "gnur", octave: "octave" };
 
 function cellRecord(c, i) {
   // (a Markdown cell's attachments are part of its content: restored with it)
@@ -187,12 +190,24 @@ export class NotebookHistory extends PatchHistory {
   }
   /** The head as a document (no outputs): the base of a catch-up of the history to a document that is newer. */
   docOfHead() { const c = this.committed(); return c && (c.get({ type: "settings" }).length || c.get({ type: "cell" }).length) ? fromRecords(c) : NO_VERSIONS; }
+  // Count replacements once per changed span, using the same diff and
+  // textarea offsets as mergeTextAt. No changed text leaves the history.
+  changedChars(from, to) {
+    if (!from || !to) return from.length + to.length;
+    let n = 0, added = 0, removed = 0;
+    for (const [op, text] of diffMain(from, to)) {
+      if (op === 0) { n += Math.max(added, removed); added = removed = 0; }
+      else if (op > 0) added += text.length;
+      else removed += text.length;
+    }
+    return n + Math.max(added, removed);
+  }
   /** Add journal records (one patch, which is not a version). */
-  journal(records) {
+  journal(records, meta) {
     if (!this.session || !records.length) return null;
     let next = this.committed();
     for (const r of records) next = next.set(r);
-    return this.commit(next, { journal: true });
+    return this.commit(next, { ...meta, journal: true });
   }
   /** The document at a version. */
   docAt(time) { return fromRecords(this.valueAt(time)); }

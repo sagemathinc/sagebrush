@@ -1,5 +1,5 @@
-// The page for test-graph-states.mjs: graph()'s states without the reactive scheduler (an R notebook, which is never
-// reactive, and a Python one with the reactive notebook off), through the real WorkerKernel (a stand-in worker: a run
+// The page for test-graph-states.mjs: graph()'s states without the reactive scheduler (an R notebook and a Python
+// one, each with the reactive notebook off), through the real WorkerKernel (a stand-in worker: a run
 // of "stop()" raises, one of "later stop()" raises after a moment, any other run finishes) in the real notebook
 // component; switched to another notebook (another interpreter) and back, as the page switches them.
 import { createNotebook, WorkerKernel } from "./all.js";
@@ -23,7 +23,7 @@ const states = (nb) => nb.graph().map((c) => c.state);
 
 window.run = async () => {
   const out = {};
-  for (const [name, mode, reactive] of [["r", "r", true], ["python", "python", false]]) {
+  for (const [name, mode, reactive] of [["r", "r", false], ["python", "python", false]]) {
     const k = kernel();
     const root = document.body.appendChild(document.createElement("div"));
     const nb = createNotebook(root, { kernel: k, reactive, analyzer: { analyze: async () => ({ error: { kind: "syntax", message: "unused" } }) } });

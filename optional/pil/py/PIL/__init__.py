@@ -27,7 +27,7 @@ _pil_absent = frozenset([
     "FitsImagePlugin", "FliImagePlugin", "FontFile", "FpxImagePlugin", "FtexImagePlugin", "GbrImagePlugin",
     "GdImageFile", "GifImagePlugin", "GimpGradientFile", "GimpPaletteFile", "GribStubImagePlugin",
     "Hdf5StubImagePlugin", "IcnsImagePlugin", "IcoImagePlugin", "ImImagePlugin", "ImageChops", "ImageCms",
-    "ImageDraw", "ImageDraw2", "ImageEnhance", "ImageFile", "ImageFilter", "ImageFont", "ImageGrab",
+    "ImageDraw2", "ImageEnhance", "ImageFile", "ImageFilter", "ImageGrab",
     "ImageMath", "ImageMode", "ImageMorph", "ImageOps", "ImagePalette", "ImagePath", "ImageQt",
     "ImageSequence", "ImageShow", "ImageStat", "ImageText", "ImageTk", "ImageTransform", "ImageWin",
     "ImtImagePlugin", "IptcImagePlugin", "Jpeg2KImagePlugin", "JpegImagePlugin", "JpegPresets",
@@ -41,7 +41,7 @@ _pil_absent = frozenset([
 
 
 def __getattr__(name):
-    # (Image and ImageColor are submodules: imported by their full names, so
+    # (Image, ImageColor, ImageDraw and ImageFont are submodules: imported by their full names, so
     # the import system binds them here and this function isn't asked again)
     if name == "Image":
         import PIL.Image
@@ -49,7 +49,13 @@ def __getattr__(name):
     if name == "ImageColor":
         import PIL.ImageColor
         return PIL.ImageColor
+    if name == "ImageDraw":
+        import PIL.ImageDraw
+        return PIL.ImageDraw
+    if name == "ImageFont":
+        import PIL.ImageFont
+        return PIL.ImageFont
     if name in _pil_absent:
-        raise NotImplementedError("PIL.%s is not in Sagebrush yet (Sagebrush's PIL has PIL.Image and "
-                                  "PIL.ImageColor)" % name)
+        raise NotImplementedError("PIL.%s is not in Sagebrush yet (Sagebrush's PIL has PIL.Image, "
+                                  "PIL.ImageColor, PIL.ImageDraw and PIL.ImageFont)" % name)
     raise AttributeError("module 'PIL' has no attribute %r" % name)

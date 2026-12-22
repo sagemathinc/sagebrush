@@ -91,6 +91,31 @@ class RecorderGuards(unittest.TestCase):
         for name in ['record.py', 'observe.py']:
             self.assertEqual(assertion_lines(ROOT / name), [], name)
 
+    def test_assertion_scan_follows_source_encoding(self):
+        sources = {
+            b'\xef\xbb\xbfprint(42)\n': [],
+            b"# coding: latin-1\nprint('\xe9')\n": [],
+            b"# -*- coding: iso-8859-15 -*-\nprint('\xa4')\n": [],
+            b"\xef\xbb\xbf# coding: utf-8\nprint('\xc3\xa9')\r\n": [],
+            b'\xef\xbb\xbfassert 1\n': [1],
+            b"# coding: latin-1\nprint('\xe9')\nassert '\xe9'\n": [3],
+        }
+        with tempfile.TemporaryDirectory(prefix='recorder-encoding-') as private:
+            path = Path(private) / 'record.py'
+            for source, lines in sources.items():
+                with self.subTest(source=source):
+                    path.write_bytes(source)
+                    self.assertEqual(assertion_lines(path), lines)
+                    # The scan accepts exactly what the interpreter runs (UTF-8 mode: the printed literals encode
+                    # whatever the host's locale)
+                    result = subprocess.run([sys.executable, '-I', '-X', 'utf8', str(path)], capture_output=True,
+                                            timeout=10)
+                    self.assertEqual(result.returncode, 0, result.stderr)
+            # A BOM contradicting the cookie is invalid source, as in CPython.
+            path.write_bytes(b"\xef\xbb\xbf# coding: latin-1\nprint(1)\n")
+            with self.assertRaises(SyntaxError):
+                assertion_lines(path)
+
     def test_assertion_gate_controls(self):
         rejected = {
             'return': b'if True:\n    return 42\n', 'yield': b'yield 1\n', 'await': b'await x\n',

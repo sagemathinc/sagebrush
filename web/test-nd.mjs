@@ -7,7 +7,7 @@
 // it (np.linalg._kernels() says so); a copy of the
 // module that is not the one the page was built with is refused (its SHA-256,
 // src/runtime/nd.ts), and that session runs the TypeScript code instead,
-// saying why (CHOL-1 step 2; @sagebrush's ruling R1: one path per session).
+// saying why (CHOL-1 step 2; the coordinator's ruling R1: one path per session).
 //
 //   bun web/build.ts && node web/test-nd.mjs      (CHROME=... for the browser)
 import { spawn } from "node:child_process";
@@ -46,7 +46,7 @@ const ready = () => until("document.querySelector('#status')?.textContent.starts
 async function runCode(code) {
   await ev(`(() => { const cs = [...document.querySelectorAll('.cell')]; let c = cs.at(-1); if (c.querySelector('textarea').value.trim()) { document.querySelector('#add').click(); c = [...document.querySelectorAll('.cell')].at(-1); } const ta = c.querySelector('textarea'); ta.value = ${JSON.stringify(code)}; ta.dispatchEvent(new Event('input', {bubbles: true})); c.querySelector('[data-a=run]').click(); })()`);
   const last = "[...document.querySelectorAll('.cell')].filter(c => c.querySelector('textarea').value.trim()).at(-1)";
-  await until(`(() => /\\[\\d+\\]/.test(${last}.querySelector('.n').textContent))()`);
+  await until(`(() => ${last}.querySelector('.time').textContent.endsWith(' ms'))()`);
   return ev(`${last}.querySelector('.out').textContent`);
 }
 // the module's requests, seen (and, to test the check, answered) here
