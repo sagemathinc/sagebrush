@@ -1730,6 +1730,8 @@ def _lazy(module, name):
             from .conns import ENTRIES
         elif module == "paths":
             from .paths import ENTRIES
+        elif module == "searchpath":
+            from .searchpath import ENTRIES
         elif module == "envs":
             from .envs import ENTRIES
         elif module == "helpstub":
@@ -2347,6 +2349,14 @@ BUILTINS["library"] = library_
 BUILTINS["data"] = data_
 BUILTINS["require"] = require_
 BUILTINS["search"] = search
+# (attach() and detach() of a data frame, list or environment: searchpath.py; their arguments read unevaluated, as
+# attach's name is what = as written and detach(d) names d)
+attach_ = _lazy("searchpath", "attach")
+detach_ = _lazy("searchpath", "detach")
+BUILTINS["attach"] = attach_
+BUILTINS["detach"] = detach_
+FORMALS["attach"] = Closure("what", "pos", "name", "warn.conflicts")
+FORMALS["detach"] = Closure("name", "pos", "unload", "character.only", "force")
 BUILTINS["suppressPackageStartupMessages"] = suppress_startup_
 FORMALS["library"] = Closure("package", "help", "pos", "lib.loc", "character.only", "logical.return", "warn.conflicts",
                              "quietly", "verbose", "mask.ok", "exclude", "include.only", "attach.required")
