@@ -209,3 +209,11 @@ print(par("usr"))
 #-- barplot-subnormal-span
 barplot(1:3, ylim = c(0, 5e-324))
 print(par("usr"))
+#-- boxplot-option-defaults
+b <- boxplot(1:5, add = FALSE, notch = FALSE, varwidth = FALSE, at = NULL, width = NULL, axes = TRUE)
+print(par("usr"))
+#-- boxplot-ignored-options-no-plot
+print(boxplot(1:5, at = 3, add = TRUE, yaxs = "i", pars = list(ylim = c(0, 10)), plot = FALSE)$stats)
+#-- hist-open-ends-equidist
+print(hist(1:3, breaks = c(-Inf, 2, Inf), plot = FALSE)$equidist)
+print(hist(1:3, breaks = c(0, 2, Inf), plot = FALSE)$equidist)

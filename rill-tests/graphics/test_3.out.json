@@ -365,6 +365,24 @@
    "status": 0,
    "stderr": "Warning message:\nIn plot.window(xlim, ylim, log = log, ...) :\n  axis(2, *): range of values (    0) is small wrt |M| =       0 --> not pretty()\n",
    "stdout": "[1]  6.400000e-02  3.736000e+00  0.000000e+00 4.940656e-324\n"
+  },
+  {
+   "id": "boxplot-option-defaults",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 0.46 1.54 0.84 5.16\n"
+  },
+  {
+   "id": "boxplot-ignored-options-no-plot",
+   "status": 0,
+   "stderr": "",
+   "stdout": "     [,1]\n[1,]    1\n[2,]    2\n[3,]    3\n[4,]    4\n[5,]    5\n"
+  },
+  {
+   "id": "hist-open-ends-equidist",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] NA\n[1] FALSE\n"
   }
  ],
  "file": "rill-tests/graphics/test_3.R",

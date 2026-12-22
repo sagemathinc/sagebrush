@@ -120,3 +120,18 @@ print(json.dumps(out))
     layout: [true, true], usr: true, axis: [true, true], box: true, clipped: [true, false, true], nan: [2, true, false], huge: true, vadj: [8.6, true],
   });
 });
+
+test("R graphics: boxplot() refuses the options it doesn't draw with, rather than drawing without them", () => {
+  const got = run(SHOW + `
+out = {}
+for src in ('boxplot(1:5, at = 3)', 'plot(1:10); boxplot(1:5, add = TRUE)', 'boxplot(1:4, notch = TRUE)', 'boxplot(1:3, yaxs = "i")',
+            'boxplot(1:3, pars = list(ylim = c(0, 10)))', 'boxplot(1:3, 4:6, width = 1)', 'boxplot(1:3, varwidth = TRUE)', 'boxplot(1:3, axes = FALSE)',
+            'boxplot(1:3, las = 1)', 'boxplot(1:3, ann = FALSE)', 'boxplot(1:3, horizontal = NA)', 'boxplot(1:3, outline = NA)', 'boxplot(1:3, log = "y")',
+            'boxplot(len ~ supp, ToothGrowth, drop = TRUE)', 'boxplot(len ~ supp, ToothGrowth, na.action = NULL, sep = "-")', 'boxplot(as.Date("2025-01-01") + 1:5, plot = FALSE)', 'hist(as.Date("2025-01-01") + 0:5, plot = FALSE)',
+            'hist(1:5, breaks = c(0, 2, 5), freq = TRUE)', 'hist(1:3, breaks = c(-Inf, 2, Inf))'):
+    out[src] = _rill.run_cell(src) != 0 and "t support" in _rill.cell_error()[0]
+out["defaults"] = len(figures('boxplot(1:5, add = FALSE, notch = FALSE, at = NULL)')) == 1
+print(json.dumps(out))
+`);
+  for (const [src, refused] of Object.entries(got)) assert.equal(refused, true, src);
+});

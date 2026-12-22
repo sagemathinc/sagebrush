@@ -2194,6 +2194,9 @@ def hist(sess, call, args):
     x = _arg(args, "x")
     if isinstance(x, RVector) and x.type not in ("integer", "double"):
         raise NotSupported("hist() of this kind of value")
+    if isinstance(x, RVector) and x.attrs and "class" in x.attrs:
+        # (a date's histogram is hist.Date's)
+        raise NotSupported("hist() of an object of class \"%s\"" % x.attrs["class"].data[0])
     xs = _plain_numbers(x, "hist()")
     break_vector = _hist_breaks(sess, call, xs, _arg(args, "breaks"))
     breaks = break_vector.data
@@ -2228,16 +2231,23 @@ def hist(sess, call, args):
         mids = [(breaks[i] + breaks[i + 1]) / 2 for i in range(k)]
     sig = _formals("hist")
     xname = _label(call, "x", sig)
-    equidist = max(widths) - min(widths) < 1e-7 * (sum(widths) / k)
+    spread = max(widths) - min(widths)
+    # (two open ends: Inf - Inf, so NA, R 4.5.3)
+    equidist = None if spread != spread else spread < 1e-7 * (sum(widths) / k)
     result = _named_list([("breaks", break_vector), ("counts", RVector("integer", counts)), ("density", _dbl(density)),
                           ("mids", _dbl(mids)), ("xname", RVector("character", [xname])),
                           ("equidist", RVector("logical", [equidist]))], "histogram")
     plot = _arg(args, "plot")
     if plot is not MISSING and not _flag(plot, _IF_PLOT, ["hist", "hist.default"], "hist(plot =)"):
         return result
+    if not all(math.isfinite(b) for b in breaks):
+        raise NotSupported("hist() drawn with an infinite break")
     freq = _arg(args, "freq")
     use_freq = equidist if freq in (MISSING, NULL) else _flag(
         freq, "if (freq) x$counts else x$density", ["hist", "hist.default", "plot", "plot.histogram"], "hist(freq =)")
+    if use_freq and not equidist:
+        # (R draws it and warns that the areas are wrong)
+        raise NotSupported("hist(freq = TRUE) with cells of unequal width")
     heights = counts if use_freq else density
     xlab = _string1(_arg(args, "xlab"), "hist(xlab =)")
     ylab = _string1(_arg(args, "ylab"), "hist(ylab =)")
@@ -2492,6 +2502,9 @@ def _box_stats(v, coef, names=None):
 
 def _numbers_named(v, what):
     """_plain_numbers(v), and v's names (None when it has none)."""
+    if isinstance(v, RVector) and v.attrs and "class" in v.attrs and v.attrs["class"].data != ["factor"]:
+        # (a date's statistics are dates)
+        raise NotSupported("%s of an object of class \"%s\"" % (what, v.attrs["class"].data[0]))
     xs = _plain_numbers(v, what)
     nm = v.attrs.get("names") if isinstance(v, RVector) and v.attrs else None
     return xs, (None if nm is None else ["" if e is None else e for e in nm.data])
@@ -2501,6 +2514,24 @@ def _numbers_named(v, what):
 # argument goes to the drawing (?boxplot: "graphical parameters"), never a group of its own, R 4.5.3)
 _BOX_FORMALS = ("range", "width", "varwidth", "notch", "outline", "names", "plot", "border", "col", "log", "pars",
                 "ann", "horizontal", "add", "at", "data", "subset", "na.action", "drop", "sep", "lex.order")
+
+
+# (what boxplot() draws with; and the arguments whose default is accepted, though nothing else is)
+_BOX_DRAWN = ("x", "range", "outline", "names", "plot", "border", "col", "log", "horizontal", "data", "subset",
+              "main", "xlab", "ylab", "xlim", "ylim")
+_BOX_DEFAULTS = {"add": False, "notch": False, "varwidth": False, "ann": True, "axes": True}
+
+
+def _box_drawable(args):
+    """Refuse what boxplot() would draw without: every option it doesn't implement, rather than a plot that
+    silently ignores it (R 4.5.3: at = 3 moves the box and par("usr"), add = TRUE keeps the page, notch, yaxs
+    and pars change the limits)."""
+    for n, v in args:
+        if n is None or n in _BOX_DRAWN or v is MISSING or v is NULL:
+            continue
+        if n in _BOX_DEFAULTS and isinstance(v, RVector) and v.type == "logical" and v.data == [_BOX_DEFAULTS[n]]:
+            continue
+        raise NotSupported("boxplot(%s =)" % n)
 
 
 def _box_formula(sess, x, args):
@@ -2633,6 +2664,14 @@ def _box_dots(sess, args):
 def boxplot(sess, call, args):
     """boxplot(x, ...): each group's boxplot.stats(), drawn as boxes."""
     args = _box_dots(sess, args)
+    for n in ("na.action", "drop", "sep", "lex.order"):
+        # (the formula method's, which change the groups even with plot = FALSE)
+        if _arg(args, n) not in (MISSING, NULL):
+            raise NotSupported("boxplot(%s =)" % n)
+    for n in ("horizontal", "outline"):
+        v = _arg(args, n)
+        if v is not MISSING and not (isinstance(v, RVector) and len(v.data) == 1 and v.data[0] in (True, False)):
+            raise NotSupported("boxplot(%s =) other than TRUE or FALSE" % n)
     log = _arg(args, "log")
     if log not in (MISSING, NULL) and not (isinstance(log, RVector) and log.type == "character"
                                            and log.data == [""]):
@@ -2683,6 +2722,7 @@ def boxplot(sess, call, args):
     plot = _arg(args, "plot")
     if plot is not MISSING and not _flag(plot, _IF_PLOT, ["boxplot", "boxplot.default"], "boxplot(plot =)"):
         return result
+    _box_drawable(args)
     horiz = _arg(args, "horizontal")
     horiz = isinstance(horiz, RVector) and horiz.data[:1] == [True]
     outline = _arg(args, "outline")
