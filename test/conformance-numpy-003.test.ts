@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { copyFileSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createHash } from "node:crypto";
 import { spawnSync } from "node:child_process";
@@ -90,3 +91,52 @@ test("numpy 003: recorder and oracle contracts survive all Python optimization m
   const result = JSON.parse(r.stdout);
   assert.equal(result.checks, 204); assert.equal(result.passed, 204); assert.deepEqual(result.failures, []);
 });
+
+// The guard runner batches each mode's checks into one interpreter. It must
+// report what a fresh interpreter would: exit status (including SystemExit
+// mapping), stdout and stderr bytes, binary stream writes included.
+const guards = (extra: string[], timeout: number) => spawnSync(process.env.PYTHON || "python3", [join(folder, "guard_checks.py"), ...extra],
+  { cwd: root, encoding: "utf8", timeout, maxBuffer: 8 * 1024 * 1024 });
+
+test("numpy 003: batched guard worker matches fresh interpreters", { timeout: 180000 }, () => {
+  const r = guards(["--self-test", "--scratch", folder], 150000);
+  assert.ifError(r.error); assert.equal(r.status, 0, r.stderr + r.stdout);
+  const result = JSON.parse(r.stdout);
+  assert.equal(result.checks, 52); assert.equal(result.passed, 52); assert.deepEqual(result.failures, []);
+});
+
+// Mutated copies of the production entry points must be caught, by mode.
+const mutants: [string, string, string, string, Record<string, number>, string[]][] = [
+  ["recorder writes binary stderr and exits 0 when the observer fails", "record.py",
+    "    run = subprocess.run([sys.executable, str(root/'observe.py'), str(root/'cases.json'), '--oracle'],\n                         env=env, capture_output=True, timeout=60, check=True)\n",
+    "    try:\n        run = subprocess.run([sys.executable, str(root/'observe.py'), str(root/'cases.json'), '--oracle'],\n                             env=env, capture_output=True, timeout=60, check=True)\n    except subprocess.CalledProcessError as exc:\n        sys.stderr.buffer.write(exc.stderr or b'observer failed\\n')\n        return\n",
+    { normal: 2, "dash-O": 2, "env-1": 2, "env-2": 2 }, ["child-failure"]],
+  ["observer rejects a wrong NumPy with sys.exit(256), status 0", "observe.py",
+    "raise ValueError('NumPy version must be 2.5.1')", "sys.exit(256)",
+    { normal: 1, "dash-O": 1, "env-1": 1, "env-2": 1 }, ["wrong-numpy"]],
+  ["recorder contracts become assertions, stripped by optimization", "record.py",
+    "    if not condition:\n        raise ValueError(message)\n", "    assert condition, message\n",
+    { "dash-O": 13, "env-1": 13, "env-2": 13 }, []],
+];
+for (const [name, file, from, to, byMode, scenarios] of mutants) {
+  test(`numpy 003: guard checks catch a mutant: ${name}`, { timeout: 180000 }, () => {
+    const copy = mkdtempSync(join(tmpdir(), "numpy003-mutant-"));
+    try {
+      for (const f of ["record.py", "observe.py", "golden.json", "cases.json"]) copyFileSync(join(folder, f), join(copy, f));
+      const text = readFileSync(join(copy, file), "utf8");
+      assert.equal(text.split(from).length, 2, "mutation site must occur exactly once");
+      writeFileSync(join(copy, file), text.replace(from, to));
+      const r = guards(["--source", copy, "--scratch", copy], 150000);
+      assert.ifError(r.error); assert.equal(r.status, 1, r.stderr);
+      const result = JSON.parse(r.stdout);
+      assert.equal(result.checks, 204);
+      const counts: Record<string, number> = {};
+      for (const f of result.failures) {
+        counts[f.mode] = (counts[f.mode] ?? 0) + 1;
+        assert.ok(f.problems.includes("accepted invalid input"), JSON.stringify(f));
+        if (scenarios.length) assert.ok(scenarios.includes(f.scenario), JSON.stringify(f));
+      }
+      assert.deepEqual(counts, byMode);
+    } finally { rmSync(copy, { recursive: true, force: true }); }
+  });
+}

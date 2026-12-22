@@ -9,8 +9,9 @@
 // the pages call the gate without an origins argument, and only the switch's own block turns DOC_SYNC on.  Then the
 // switch's turning on (enableDocSync) with every failure injected, and a board page's following (followDocSync).
 //   bun web/workspace/test-doc-sync-switch.mjs
+import { execFileSync } from "node:child_process";
 import { readFileSync, readdirSync, statSync } from "node:fs";
-import { dirname, join, relative } from "node:path";
+import { dirname, join, relative, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { hasSite, SITE_GENERATED_ROOTS } from "../site-dir.mts";
 import { DOC_SYNC_ORIGINS, SYNC_CONFIRM_DOCS, SYNC_CONFIRM_FILES_ONLY, SYNC_CONFIRM_MAYBE, syncConfirmDocs, selfHostedAnswer, DOC_SYNC_RELOAD, docSyncOrigin, docSyncAvailable, docSyncSelfHosted, docSyncAllowed, untilAllowed, enableDocSync, followDocSync, docSyncChannel } from "./doc-sync-switch.ts";
@@ -184,10 +185,19 @@ const skipped = [], skippedServer = [];
     const p = join(d, n);
     if (d === web && SERVER.includes(n)) { skippedServer.push(n); continue; }
     if (GENERATED.includes(relative(web, p))) { skipped.push(relative(web, p)); continue; }
-    if (statSync(p).isDirectory()) walk(p);
+    const st = statSync(p, { throwIfNoEntry: false });
+    if (!st) continue; // (a dangling symlink: nothing to read)
+    if (st.isDirectory()) walk(p);
     else if (/\.(ts|js|mjs|html)$/.test(n) && !/^test-|\.page\.js$|-cases\.js$/.test(n)) files.push(p);
   }
 })(web);
+// (core's sources are the tracked files: a build's output left in the tree (web/dist-cocalc/, web/dist-output-shell/,
+//  web/app.tmp.js, all gitignored) copies the page's calls and isn't a second caller. A runner that reuses one checkout
+//  for several jobs, as the pretest worker does, has them; GitHub's fresh runner doesn't. Outside git, every file counts; a
+//  new file is counted once it is added)
+let tracked = null;
+try { tracked = new Set(execFileSync("git", ["ls-files", "-z", "--", "."], { cwd: web, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }).split("\0").filter(Boolean)); } catch {}
+if (tracked) files.splice(0, files.length, ...files.filter((p) => tracked.has(relative(web, p).split(sep).join("/"))));
 const src = (p) => readFileSync(p, "utf8");
 check(skipped.every((r) => GENERATED.includes(r)) && skippedServer.every((r) => SERVER.includes(r)), "the census of core's sources skips only the generated roots it names (" + GENERATED.join(", ") + ") and the server directories under web/ (" + SERVER.join(", ") + "), by name: skipped " + J([...skipped, ...skippedServer]));
 const using = (re) => files.filter((p) => re.test(src(p))).map((p) => relative(web, p)).sort();
@@ -216,7 +226,7 @@ check(["    own: ownNotebook,", "    readOnlyNow: shownReadOnly,", "    reopen: 
 check(J(using(/activateJournal\(\)/).filter((p) => p !== "workspace/api.ts")) === J(["index.html"]) && new RegExp(PAGE_THEN.source + "[\\s\\S]*activate: \\(\\) => w\\.activateJournal\\(\\)").test(page), "only the page's switch activates the journal, after the gate");
 check(J(using(/followDocSync(<[^>]*>)?\(/)) === J(["board/page.ts", "workspace/doc-sync-switch.ts"]) && /if \(!allowed\) return;\s*await followDocSync\(\{/.test(board) && /if \(!NO_SYNC\) void docSyncHere\(ws\)/.test(board), "the board page carries notebooks (followDocSync) only after the gate");
 
-// ---- enableDocSync (astra's DEVSW-2, daybreak3): every failure, injected; what it returns, DOC_SYNC, the owner, the
+// ---- enableDocSync (the correctness review's DEVSW-2, the hardening review): every failure, injected; what it returns, DOC_SYNC, the owner, the
 // notebook's read-only, the order of the lasting step
 function enableRig(over = {}) {
   const t = { log: [], ro: [], docs: [], kicks: [], all: 0, posted: [], DOC: { on: false, saved: null }, begun: false, roNow: false, reload: 0, onAtReopen: null, warned: 0, released: 0 };
@@ -304,7 +314,7 @@ for (const [what, over, want, asked] of failures) {
   }
 }
 {
-  // (astra's DEVSW-2-R2: while a session is being recreated the switch waits to own the notebook: nothing read-only,
+  // (the correctness review's DEVSW-2-R2: while a session is being recreated the switch waits to own the notebook: nothing read-only,
   // flushed or activated until it ends; then it goes on)
   let ended;
   const replay = new Promise((r) => { ended = r; });
@@ -318,7 +328,7 @@ for (const [what, over, want, asked] of failures) {
 }
 check(typeof DOC_SYNC_RELOAD === "string" && /reload this page/.test(DOC_SYNC_RELOAD) && docSyncChannel("ws1") === "sagebrush-docsync:ws1", "enable: the reload text, and the channel's name");
 
-// ---- followDocSync (astra's DEVSW-1): a board page's connection carries notebooks once the journal is active
+// ---- followDocSync (the correctness review's DEVSW-1): a board page's connection carries notebooks once the journal is active
 function followRig(active) {
   const t = { active, made: 0, set: [], kicks: [], all: [], warned: 0, asks: 0 };
   const ch = { onmessage: null, postMessage() {} };

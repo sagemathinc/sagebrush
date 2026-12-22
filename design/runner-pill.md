@@ -20,7 +20,7 @@ Exported files and embedded board frames do not enable this UI.
 Local validation after `bun web/build.ts`:
 
 ```sh
-/home/user/sagebrush-coord/bin/ptest -m 4 -- node web/test-runner-pill.mjs
+ptest -m 4 -- node web/test-runner-pill.mjs
 ```
 
 The browser test checks the default-off flag, the real notebook sandbox, plain

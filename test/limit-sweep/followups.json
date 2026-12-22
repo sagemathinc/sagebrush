@@ -219,6 +219,18 @@
    "owner": "modular symbols",
    "status": "open",
    "what": "cusp_hecke_matrix's input domain: the prime q and the q-expansion length below 2^30 (linalg::MAX_HECKE_PRIME, the Heilbronn matrices' and the mod-ell kernels' u64 arithmetic), refused up front with the bound named. Lift with wider Heilbronn entries and products."
+  },
+  {
+   "id": "FU-B5-4",
+   "keys": [
+    "lib/sage_all.py :: _LazyConvergents.__iter__ :: if self._stop is not None and total > _CF_MAX_TOTAL_BITS: #0",
+    "lib/sage_all.py :: _LazyConvergents.__iter__ :: if work > _CF_MAX_WORK: #0",
+    "lib/sage_all.py :: _LazyConvergents.__iter__ :: raise NotImplementedError(\"a slice of convergents of more than %d bits in all\" % _CF_MAX_TOTAL_BITS) #0",
+    "lib/sage_all.py :: _LazyConvergents.__iter__ :: raise NotImplementedError(\"a slice of convergents: more than %d bit operations\" % _CF_MAX_WORK) #0"
+   ],
+   "owner": "continued fractions",
+   "status": "open",
+   "what": "The existing bounds on cumulative convergent size and computation work moved to the iterator for lazy slices. Review these together with the other continued fraction bounds for memory admission and opt-in work limits."
   }
  ],
  "note": "The sweep's follow-ups, the source of truth (plan-limit-sites-sweep-r3 section 2): {id FU-<batch>-<n>, status open|fixed|withdrawn, keys, what, owner, withdrawn_because; fixed_by {pr?, commit?} is optional history, checked when given}. A fixed one needs no fixed_by: master's squash merge puts the fix and the status in one commit, its provenance. An open one has at least one active key, and its active keys and the entries pointing to it agree; no active key points to a fixed or withdrawn one.",

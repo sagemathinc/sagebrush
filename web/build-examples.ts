@@ -6,6 +6,7 @@
 //   /examples/index.json           the catalog (the Examples… panel's, the loader's and the agents')
 //   /examples/<kind>/<slug>/files.json and <slug>.zip
 // Plain HTML, readable without JavaScript and indexable; returns the pages' URLs for the sitemap (build-sitemap.ts).
+// The site serves them with no script-src at all, most of them sandboxed (web/csp-policy.mts examplesPolicy).
 //
 // Each example's page names the sha256 of the main file its preview was built from (A6), in a <meta>.
 // The previews are static and inert (A4): no page has a script but its JSON-LD data block (checked here, for every
@@ -125,7 +126,7 @@ export async function boardHtml(file: string, name: string): Promise<{ html: str
 
 /**
  * A LaTeX preview as served: the committed preview.html with the corpus's one KaTeX stylesheet back where its
- * marker is. The marker must be the only one and name that stylesheet's sha256 (r4.1; astra: the renderer's own
+ * marker is. The marker must be the only one and name that stylesheet's sha256 (r4.1; the correctness review: the renderer's own
  * resource, never CSS from an example); the preview may hold no script.
  */
 export function latexPreview(committed: string, css: string): string {
@@ -219,11 +220,16 @@ img.out-img, img.board-img { max-width: 100%; height: auto; background: #fff; bo
 .math-display { overflow-x: auto; margin: 0.6rem 0; }
 .out-html table { border-collapse: collapse; } .out-html td, .out-html th { border: 1px solid var(--rule); padding: 0.2rem 0.5rem; }
 figure.board-page { margin: 1rem 0; } figure.board-page figcaption { color: var(--muted); font-size: 0.85rem; }
+body { padding-bottom: 3.5rem; }
+#sb-alpha-banner .short { display: none; }
+@media (max-width: 900px) { #sb-alpha-banner .long { display: none; } #sb-alpha-banner .short { display: inline; } }
+@media print { #sb-alpha-banner { display: none !important; } body { padding-bottom: 0; } }
 iframe.latex { width: 100%; height: 80vh; border: 1px solid var(--rule); border-radius: 6px; background: #eef0f2; }
 details summary { cursor: pointer; color: var(--muted); }
 p.ai { color: var(--muted); font-size: 0.88rem; border-left: 3px solid var(--rule); padding: 0.2rem 0 0.2rem 0.8rem; }
 `;
 
+// (no <link rel="icon">: the site serves these pages with img-src data: only, which refuses /icons/)
 function page(o: { url: string; title: string; description: string; crumbs: [string, string][]; body: string; type: string; main?: { path: string; sha256: string } }): string {
   const canonical = SITE + o.url;
   const ld = { "@context": "https://schema.org", "@type": o.type, name: o.title, description: o.description, url: canonical, license: "https://opensource.org/licenses/MIT", publisher: { "@type": "Organization", name: "SageMath, Inc.", url: "https://sagemath.com" } };
@@ -241,13 +247,11 @@ function page(o: { url: string; title: string; description: string; crumbs: [str
 <meta property="og:url" content="${canonical}">
 <meta property="og:site_name" content="Sagebrush">
 <meta property="og:image" content="${SITE}/icons/icon-512.png">
-<link rel="icon" href="/icons/icon-192.png">
 <link rel="stylesheet" href="/katex/katex.min.css">
 <link rel="preload" href="/katex/fonts/KaTeX_Main-Regular.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="/katex/fonts/KaTeX_Math-Italic.woff2" as="font" type="font/woff2" crossorigin>
 <style>${CSS}</style>
 <script type="application/ld+json">${JSON.stringify(ld).replace(/</g, "\\u003c").replace(/>/g, "\\u003e").replace(/&/g, "\\u0026")}</script>
-${ALPHA_BANNER}
 </head>
 <body>
 <header class="site"><b><a href="/">Sagebrush</a></b>${o.crumbs.map(([h, t]) => ` · <a href="${esc(h)}">${esc(t)}</a>`).join("")}</header>
@@ -255,33 +259,81 @@ ${ALPHA_BANNER}
 ${o.body}
 </main>
 <footer class="site">The examples are MIT licensed: copy them, change them, use them anywhere · <a href="https://github.com/sagemathinc/sagebrush/tree/master/examples">their sources on GitHub</a> · a project of <a href="https://sagemath.com">SageMath, Inc.</a></footer>
+${ALPHA_NOTICE}
 </body>
 </html>
 `;
 }
 
-// (the site's early-alpha notice, on every page of the site's own: web/test-alpha-banner.mjs)
-const ALPHA_BANNER = '<script src="/alpha-banner.js" defer></script>';
+// The site's early-alpha notice (web/alpha-banner.js), static: its words and link, fixed at the window's foot, never
+// printed, its short form below 900 px; a page here runs no script (web/csp-policy.mts examplesPolicy), so it can't be
+// dismissed, and shows in a frame too. Its link opens in the page itself (a sandboxed page opens no popup).
+// web/test-alpha-banner.mjs holds it to the script's words.
+export const ALPHA_NOTICE =
+  '<div id="sb-alpha-banner" role="note" style="position:fixed;left:0;right:0;bottom:0;z-index:2147483000;display:flex;align-items:center;justify-content:center;gap:.6em;' +
+  "padding:10px 1em;background:#ffe9a8;color:#3d2e00;border-top:2px solid #d9a520;box-shadow:0 -2px 8px rgba(0,0,0,.12);font:600 15px/1.45 system-ui,-apple-system,'Segoe UI',sans-serif;text-align:center;box-sizing:border-box\">" +
+  "<span class=\"long\">Early alpha, pre-launch: Sagebrush is not yet security-hardened. Don't store anything sensitive here.</span>" +
+  '<a href="https://github.com/sagemathinc/sagebrush/blob/master/SECURITY.md" rel="noopener" title="Early alpha, pre-launch: Sagebrush is not yet security-hardened. Don&#39;t store anything sensitive here." style="color:inherit;text-decoration:underline">' +
+  '<span class="long">Security</span><span class="short">Early alpha: not yet security-hardened</span></a></div>';
 /** Whether a tag in the page has an on* attribute: its attributes' names, not their values (an example's text reaches
  * a page escaped, so its "<" is never a tag and its quotes never end a value). */
 export function handlerIn(html: string): boolean {
   for (const m of html.matchAll(/<[a-z][^>]*>/gi)) if (/\son[a-z]+\s*=/i.test(m[0].replace(/"[^"]*"|'[^']*'/g, '""'))) return true;
   return false;
 }
-// (no page has a script but its JSON-LD data block and the site's notice: the gallery's pages are inert, A4)
+// (no page has a script but its JSON-LD data block: the gallery's pages are inert, A4)
 function inert(file: string, html: string): string {
   for (const m of html.matchAll(/<script\b[^>]*>/gi))
-    if (!/^<script type="application\/ld\+json">$/.test(m[0]) && !(m[0] + "</script>" === ALPHA_BANNER)) throw new Error(`build-examples: ${file} has a script`);
+    if (!/^<script type="application\/ld\+json">$/.test(m[0])) throw new Error(`build-examples: ${file} has a script`);
   if (handlerIn(html)) throw new Error(`build-examples: ${file} has an event handler attribute`);
   return html;
 }
 
-function gitDate(rel: string): string {
-  try {
-    return execFileSync("git", ["log", "-1", "--format=%cs", "--", rel], { cwd: root }).toString().trim() || new Date().toISOString().slice(0, 10);
-  } catch {
-    return new Date().toISOString().slice(0, 10);
+// (each example's last change, from one walk of examples/' history, newest first: one git call for the whole corpus,
+//  not one per example, which took about two minutes in a large clone; a path git doesn't know is today). As
+//  `git log -1 -- <folder>` dates it: a merge is a folder's change where the folder differs from every parent (-m: the
+//  merge's diff against each parent in turn; a parent it doesn't differ from in examples/ has no entry), otherwise the
+//  change is the side's own commit, met later in the walk
+let dates: Map<string, string> | null = null;
+/** The folders' dates from `git log -m --format=%x00%H %cs %P --name-only` output (exported for the unit rows). */
+export function datesFromLog(out: string): Map<string, string> {
+  const d = new Map<string, string>();
+  const folders = (files: string[]) => {
+    const f = new Set<string>();
+    // (every folder above the file: an example's own folder is one of them)
+    for (const line of files) for (let p = line, k = p.lastIndexOf("/"); k > 0; p = p.slice(0, k), k = p.lastIndexOf("/")) f.add(p.slice(0, k));
+    return f;
+  };
+  // (one commit's entries: one, or a merge's one per parent it differs from)
+  let hash = "", date = "", parents = 0, entries: string[][] = [];
+  const flush = () => {
+    if (!hash) return;
+    const sets = entries.map(folders);
+    const changed = parents <= 1 ? sets[0] ?? new Set<string>() : sets.length < parents ? new Set<string>() : new Set([...sets[0]].filter((f) => sets.every((x) => x.has(f))));
+    for (const f of changed) if (!d.has(f)) d.set(f, date);
+  };
+  for (const line of out.split("\n")) {
+    if (line.startsWith("\0")) {
+      const [h, at, ...ps] = line.slice(1).split(" ");
+      if (h !== hash) { flush(); hash = h; date = at; parents = ps.filter(Boolean).length; entries = []; }
+      entries.push([]);
+      continue;
+    }
+    if (line && entries.length) entries[entries.length - 1].push(line);
   }
+  flush();
+  return d;
+}
+function gitDate(rel: string): string {
+  const today = new Date().toISOString().slice(0, 10);
+  if (!dates) {
+    try {
+      dates = datesFromLog(execFileSync("git", ["log", "-m", "--format=%x00%H %cs %P", "--name-only", "--", "examples/"], { cwd: root, maxBuffer: 256 << 20 }).toString());
+    } catch {
+      dates = new Map();
+    }
+  }
+  return dates.get(rel.replace(/\/+$/, "")) || today;
 }
 
 function facts(e: Example): string[] {

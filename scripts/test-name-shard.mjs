@@ -91,8 +91,18 @@ for (const n of [...weighed].sort((a, b) => weight(b) - weight(a) || names.index
   count[k]++;
 }
 names.filter((n) => !shardOf.has(n)).forEach((n, position) => shardOf.set(n, position % total));
-const selected = names.filter((n) => shardOf.get(n) === index - 1);
-if (selected.length === 0) throw new Error(`${sourceFile}: shard ${shard} is empty`);
+const inShard = names.filter((n) => shardOf.get(n) === index - 1);
+if (inShard.length === 0) throw new Error(`${sourceFile}: shard ${shard} is empty`);
+// (the flake quarantine, scripts/quarantine.mjs: a listed test of COMPILED is left out of the pattern in the gate's runs,
+//  and run in the long tier, SB_QUARANTINE=off.  Taken out after the packing, so no other test changes shard.  A list
+//  that can't be read fails the run, as quarantine.mjs does)
+const { LIST, read, inForce } = await import("./quarantine.mjs");
+//  (an expired entry is inert: its test stays in its shard)
+const quarantine = process.env.SB_QUARANTINE === "off" ? [] : inForce(read(process.env.SB_QUARANTINE_LIST || LIST))
+  .filter((e) => e.suite === "node" && e.file === compiledFile);
+const skipped = new Set(quarantine.map((e) => e.name).filter((n) => inShard.includes(n)));
+for (const e of quarantine) if (skipped.has(e.name)) console.error(`quarantine: skipped here (it runs nightly): "${e.name}" (#${e.issue}, until ${e.expires})`);
+const selected = inShard.filter((n) => !skipped.has(n));
 if (mode === "--list") {
   console.log(JSON.stringify(selected));
   process.exit(0);
@@ -102,6 +112,10 @@ const pattern = `^(?:${selected.map(escape).join("|")})$`;
 const concurrency = process.env.SAGEBRUSH_CPUS;
 if (concurrency && !/^[1-9]\d*$/.test(concurrency)) {
   throw new Error(`bad SAGEBRUSH_CPUS ${JSON.stringify(concurrency)}`);
+}
+if (selected.length === 0) {
+  console.error(`${sourceFile}: shard ${shard}: every test in it is quarantined; nothing to run`);
+  process.exit(0);
 }
 console.error(`${sourceFile} (+${rowFiles.length} row files): shard ${shard}, ${selected.length}/${names.length} tests` +
   (weighed.length ? `, ${Math.round(load[index - 1] / 1000)} s of ${weighed.length} weighed` : ""));

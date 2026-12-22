@@ -1,5 +1,5 @@
-// astra's probes on sync-outbox 8550de5e (CORR-855-1: what accepted records hold kept within the bound, at the
-// production maxBytes; concurrent pages; echo and duplicate decisions), verbatim from /scratch/sagebrush-reviews/evidence/sync-outbox-855-astra/astra-855-cases.js
+// the correctness review's probes on sync-outbox 8550de5e (CORR-855-1: what accepted records hold kept within the bound, at the
+// production maxBytes; concurrent pages; echo and duplicate decisions), verbatim from a review evidence folder
 import * as W from './ws.js';
 const ns='a'.repeat(32)+':1:0123456789abcdef';
 const txdo=(db,stores,f)=>new Promise((ok,no)=>{const tx=db.transaction(stores,'readwrite');f(tx);tx.oncomplete=ok;tx.onerror=()=>no(tx.error)});

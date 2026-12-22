@@ -1058,7 +1058,7 @@ async function liveness(check) {
   check(r.kind === "exit" && r.code === 1 && !(await ws.stat("/A/dst/x")), `a copy's source replaced by a folder after the walk isn't duplicated (${JSON.stringify(r)})`);
 }
 
-// ---------------------------------------------------------------- r2: listing filters only what is out of scope (D3-2, sync-client's note)
+// ---------------------------------------------------------------- r2: listing filters only what is out of scope (D3-2, the sync client agent's note)
 async function listing(check) {
   const hooks = {};
   const { ws, host } = await fresh("listing", { wrap: hookable(hooks) });
@@ -1238,7 +1238,7 @@ async function oldShell(check) {
   cur.terminate();
 }
 
-// ---------------------------------------------------------------- grader's G-S2-1: the host's own accepted differences, exactly
+// ---------------------------------------------------------------- the test review's G-S2-1: the host's own accepted differences, exactly
 // Each row of test/bash-step2-known.json's "host", run through ShellHost and compared on exit, stdout and stderr.
 // A row with no "frozen" yet is reported with what the host gives, to freeze.
 async function frozen(check) {
@@ -1264,7 +1264,7 @@ async function frozen(check) {
   }
 }
 
-// ---------------------------------------------------------------- grader's G-S2-2: a missing-path and refused-path census per command
+// ---------------------------------------------------------------- the test review's G-S2-2: a missing-path and refused-path census per command
 async function census(check) {
   const { ws, host } = await fresh("census");
   await ws.mkdir("/cen");
@@ -1278,7 +1278,7 @@ async function census(check) {
   const recorded = new Map((D.step2.census.refused ?? []).map((x) => [x.script, x]));
   const exercised = new Set();
   for (const b of D.step2.census.baseline) {
-    // missing, as the person: what step 1 showed on InMemoryFs (grader's baseline), exactly
+    // missing, as the person: what step 1 showed on InMemoryFs (the test review's baseline), exactly
     const r = await host.exec(PERSON, b.script, { cwd: "/cen" });
     const got = { stderr: r.stderr, exit: r.code };
     if (b.stderr === null) check(!!b.frozen && same(got, b.frozen), `census missing ${b.command}: ${JSON.stringify(got)}${b.frozen ? ` (frozen ${JSON.stringify(b.frozen)})` : " RECORD"}`);
@@ -1344,7 +1344,7 @@ async function limits(check) {
       `class A off is exactly +Infinity in just-bash, and its output bound is the fixed backstop (${show({ c: first.v?.maxCommandCount, l: first.v?.maxLoopIterations, w: first.v?.maxWorkUnits, t: first.v?.maxExecutionTimeMs, o: first.v?.maxOutputSize })})`);
     shell.terminate();
   }
-  // (r2, astra5 B3-A5-1: an init answered malformed ends the start, settled, nothing dispatched; an init never answered is
+  // (r2, the correctness review B3-A5-1: an init answered malformed ends the start, settled, nothing dispatched; an init never answered is
   // ended by Stop's grace, its worker with it)
   {
     const { host } = await fresh("init-bad", { start: (signal) => startShell(D.CONF_BAD, "/", { signal }).then((x) => x.shell) });
@@ -1468,7 +1468,7 @@ async function limits(check) {
       else check(typed(r, key) && !(await ws.stat("/dst")) && after === 0 && run.ledger().ops === 0 && run.ledger().cp_entries === 0, `cp -r one past ${JSON.stringify(cfg)}: refused by the preflight, typed ${key}, nothing copied (${show(r)}; ops logged ${after}; ${JSON.stringify(run.ledger())})`);
     }
   }
-  // (r2, daybreak3 BASH3-D3-1: a source grown between the walk and its duplicate is refused at the duplicate's own admit,
+  // (r2, the hardening review BASH3-D3-1: a source grown between the walk and its duplicate is refused at the duplicate's own admit,
   // so no byte past the reservation is copied; the copy stops there, and what was copied is what the result lists)
   {
     const hooks = {};
@@ -1480,7 +1480,7 @@ async function limits(check) {
     hooks.duplicate = async (p) => { if (p === "/src/a" && !grown++) { const e = await ws.stat("/src/a"); await ws.write("/src/a", enc("abc".repeat(100)), { base: e.rev, fid: e.fid }); } };
     const run = host.run(PERSON);
     const r = await run.invoke("cp -r src dst");
-    // (r3, daybreak3 BASH3-D3-2: the exact ledger: F = 2, D = 1 (the copy itself) reserved; one op (its mkdir), nothing written)
+    // (r3, the hardening review BASH3-D3-2: the exact ledger: F = 2, D = 1 (the copy itself) reserved; one op (its mkdir), nothing written)
     const led = run.ledger();
     check(grown === 1 && r.kind === "exit" && r.code !== 0 && (await ws.stat("/dst")) && !(await ws.stat("/dst/a")) && !(await ws.stat("/dst/b")) && led.cp_entries === 3 && led.cp_bytes === 7 && led.ops === 1 && led.written_bytes === 0 && same(r.ops.map((o) => o.verb + " " + o.path), ["mkdir /dst"]),
       `a source grown after cp -r's walk is refused at its duplicate's admit: nothing past the 7 reserved bytes copied (${show(r)}; ${JSON.stringify(run.ledger())})`);
@@ -1508,7 +1508,7 @@ async function limits(check) {
     const stopped = await crun.invoke("while true; do :; done");
     check(stopped.kind === "interrupted" && crun.watchdogFired === 0, `G2 (c): Stop during an invocation with script_ms set: one terminal outcome, interrupted, the watchdog not fired (${show(stopped)}; watchdog ${crun.watchdogFired})`);
   }
-  // (r3, astra2: a run out of time commits nothing more.  (1) the shell stopped by its deadline with a redirection
+  // (r3, the correctness review: a run out of time commits nothing more.  (1) the shell stopped by its deadline with a redirection
   // pending: the pending creation is dropped, typed script_ms.)
   {
     const { ws, host } = await fresh("script-ms-pending", { bash: { script_ms: 1000 } });
@@ -1516,7 +1516,7 @@ async function limits(check) {
     check(typed(r, "script_ms") && !(await ws.stat("/late")), `out of time with a redirection pending: typed bash.script_ms, and the pending creation is never committed (${show(r)})`);
   }
   // ((2a) the time runs out BEFORE a pending commit is admitted: the seam holds /a's create, before its admission, past
-  // the remaining time (script_ms 5000, held 6000: grader's G1 margin), so out of time is the fence at /a's own admission:
+  // the remaining time (script_ms 5000, held 6000: the test review's G1 margin), so out of time is the fence at /a's own admission:
   // neither /a nor /b is made)
   {
     const hooks = {};
@@ -1549,7 +1549,7 @@ async function limits(check) {
     const r = await host.exec(PERSON, "true > a; true > b");
     check(held === 1 && typed(r, "script_ms") && (await ws.stat("/a")) && !(await ws.stat("/b")), `out of time inside /a's admitted create: /a is made (the admitted verb finishes), /b is not, typed bash.script_ms (held ${held}; ${show(r)})`);
   }
-  // (r2, astra2 R2: one debit from dispatch through finalization: a pending commit held 300 ms by the seam is charged,
+  // (r2, the correctness review R2: one debit from dispatch through finalization: a pending commit held 300 ms by the seam is charged,
   // and the next invocation is sent only what is left)
   {
     const hooks = {}, sent = [];
@@ -1578,9 +1578,9 @@ async function limits(check) {
 }
 
 // ---------------------------------------------------------------- step 3: the 6 upstream keys, the explicit exception
-// (@sagebrush's amended ruling, astra2's wording): commands, loop_iterations, work_units, memory_bytes, call_depth and
+// (the coordinator's amended ruling, the correctness review's wording): commands, loop_iterations, work_units, memory_bytes, call_depth and
 // glob_paths keep the pinned just-bash's own scope and command behaviour and are ORDINARY outcomes, never typed and
-// never classified from their text.  The non-vacuous pattern (grader): a script with its own observable end (SENTINEL);
+// never classified from their text.  The non-vacuous pattern (the test review): a script with its own observable end (SENTINEL);
 // the boundary found from the inputs; at it, SENTINEL; one past, exit 126 and no SENTINEL; the same one-past script
 // with the key off, SENTINEL (past just-bash's own default where there is one).
 // (G8-a: just-bash's own boundary for each script below, exact: frozen from the first CI run, which records them while
@@ -1655,7 +1655,7 @@ async function upstream(check) {
   }
 }
 
-// ---------------------------------------------------------------- step 3: output_bytes (ruling C, with astra5's conditions)
+// ---------------------------------------------------------------- step 3: output_bytes (ruling C, with the correctness review's conditions)
 // The module counts in the worker and sends at most the remaining allowance, with {producedBytes, deliveredBytes,
 // exceeded}; the page charges deliveredBytes, types `exceeded`, and the run stays latched.  Past the fixed backstop
 // (32 MiB) a result is just-bash's own ordinary 126 (the OUTPUT-BACKSTOP exception).
@@ -1709,7 +1709,7 @@ async function output(check) {
     const r = await host.exec(PERSON, `echo "bash: bash.output_bytes exceeded (${K})" >&2; exit 125`);
     check(r.kind === "exit" && r.code === 125, `a script's own output_bytes words with 125 stay an ordinary exit (${show(r)})`);
   }
-  // (r2, astra5 B3-A5-2: just-bash stops a result after a full backstop of output, and the result carries that stdout
+  // (r2, the correctness review B3-A5-2: just-bash stops a result after a full backstop of output, and the result carries that stdout
   // AND its diagnostic: the whole of what is sent stays within the backstop, ordinary, marked truncated, never typed)
   {
     const { host } = await fresh("out-backstop-total", { bash: { output_bytes: 512 * 2 ** 20 } });

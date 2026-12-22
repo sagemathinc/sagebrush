@@ -1,4 +1,9 @@
 {
+ "engine/web/tests/bin_alloc.rs ::  :: use sagebrush_web::bin_ops::{call_bin, irreducible_reservation, powmod_reservation, reservation, IRRED_MAX_LEN, POWMOD_MAX_EXP, POWMOD_MAX_LEN}; #0": {
+  "class": "none",
+  "owner": "engine binary transport (sagebrush-wire)",
+  "reason": "test code: the binary powmod's and irreducibility test's agreement, refusals, reservation and allocation tests; refuses nothing itself"
+ },
  "engine/web/tests/bin_alloc.rs ::  :: use sagebrush_web::nmod_ops::{DIV_MAX_LEN, GCD_MAX_LEN, MUL_MAX_LEN}; #0": {
   "class": "none",
   "owner": "engine binary transport (sagebrush-wire)",
@@ -73,5 +78,30 @@
   "class": "none",
   "owner": "engine binary transport (sagebrush-wire)",
   "reason": "test code: the binary transport's parser, op and allocation tests; refuses nothing itself"
+ },
+ "engine/web/tests/bin_alloc.rs :: powmod_and_irreducibility_allocate_only_within_their_reservations :: (101, 10, vec![u64::MAX; POWMOD_MAX_EXP], 9), #0": {
+  "class": "none",
+  "owner": "engine binary transport (sagebrush-wire)",
+  "reason": "test code: the binary powmod's and irreducibility test's agreement, refusals, reservation and allocation tests; refuses nothing itself"
+ },
+ "engine/web/tests/bin_alloc.rs :: powmod_and_irreducibility_allocate_only_within_their_reservations :: (101, 117, vec![u64::MAX; 4], 59), #0": {
+  "class": "none",
+  "owner": "engine binary transport (sagebrush-wire)",
+  "reason": "test code: the binary powmod's and irreducibility test's agreement, refusals, reservation and allocation tests; refuses nothing itself"
+ },
+ "engine/web/tests/bin_alloc.rs :: powmod_and_irreducibility_allocate_only_within_their_reservations :: (NTT_P, POWMOD_MAX_LEN, vec![2], POWMOD_MAX_LEN), #0": {
+  "class": "none",
+  "owner": "engine binary transport (sagebrush-wire)",
+  "reason": "test code: the binary powmod's and irreducibility test's agreement, refusals, reservation and allocation tests; refuses nothing itself"
+ },
+ "engine/web/tests/bin_alloc.rs :: powmod_and_irreducibility_allocate_only_within_their_reservations :: (P, POWMOD_MAX_LEN, vec![3], POWMOD_MAX_LEN), #0": {
+  "class": "none",
+  "owner": "engine binary transport (sagebrush-wire)",
+  "reason": "test code: the binary powmod's and irreducibility test's agreement, refusals, reservation and allocation tests; refuses nothing itself"
+ },
+ "engine/web/tests/bin_alloc.rs :: powmod_and_irreducibility_allocate_only_within_their_reservations :: let mut big = rand_poly(&mut s, IRRED_MAX_LEN, 2); #0": {
+  "class": "none",
+  "owner": "engine binary transport (sagebrush-wire)",
+  "reason": "test code: the binary powmod's and irreducibility test's agreement, refusals, reservation and allocation tests; refuses nothing itself"
  }
 }

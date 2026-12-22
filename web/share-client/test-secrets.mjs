@@ -1,5 +1,5 @@
 // ci: web-sync.4 order=31 runner=bun
-// Share folder's secret check (web/share-client/secrets.ts; book links B2, @sagebrush's Nov 4 ruling): what looks
+// Share folder's secret check (web/share-client/secrets.ts; book links B2, the coordinator's Nov 4 ruling): what looks
 // like a key is found, with its line; what only names one, or reads it from the environment, is not.
 //   bun web/share-client/test-secrets.mjs
 // (with QRPM_KEYLESS=<path to a keyless qrpm_funcs.py>, also: that file is clean, and the same file with a key put
@@ -30,7 +30,7 @@ const found = [
   [`-----BEGIN RSA PRIVATE KEY-----`, "a private key"],
   [`-----BEGIN OPENSSH PRIVATE KEY-----`, "a private key"],
   [`g = Github("ghp_${"a1".repeat(18)}")`, "a GitHub token"],
-  [`GH = "github_pat_${"A1b2".repeat(6)}"`, "a GitHub token"], // (grader's K3)
+  [`GH = "github_pat_${"A1b2".repeat(6)}"`, "a GitHub token"], // (the test review's K3)
   [`aws_access_key = "${B64}"`, "an API key"], // (N3)
   [`AUTH = "${B64}"`, "a token"], // (N4)
   [`headers = {"Authorization": "${B64}"}`, "a token"], // (N4)

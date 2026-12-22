@@ -78,12 +78,13 @@ export function pinsState(checkout) {
   return r.status === 0 && /^[a-z-]{1,20}$/.test(r.stdout.trim()) ? r.stdout.trim() : "unknown";
 }
 
-// Does the PR change the engine (anything under engine/, from the merge base)?
+// Does the PR change the engine (anything under engine/, or under cloud-core/, the browser cloud core's crate, one
+// of the pinned modules too: design/wasm-artifacts.md section 13 "Adding a module"), from the merge base?
 export function touchesEngine(dir, master, head) {
   // (--no-renames: a file moved out of engine/ names its old path too)
   // (-z: paths as they are, never quoted, so a non-ASCII name under engine/ still starts with it)
   const names = must(git(dir, ["diff", "--name-only", "--no-renames", "-z", `${master}...${head}`]), "diff");
-  return names.split("\0").some((p) => p.startsWith("engine/"));
+  return names.split("\0").some((p) => p.startsWith("engine/") || p.startsWith("cloud-core/"));
 }
 
 // One lane: worker-run over its jobs in its own clone; resolves worker-run's result (or null)

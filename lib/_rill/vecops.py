@@ -24,7 +24,7 @@ import math
 
 from . import mem
 from .eval import NotSupported, RError
-from .values import NULL, RList, RVector, has_class
+from .values import NULL, PartNA, RList, RVector, has_class
 
 ORDER = ("logical", "integer", "double", "complex", "character")
 INT_MAX = 2147483647
@@ -442,7 +442,10 @@ def _part(v):
 def _key(e, t):
     """An element as a matching key: NA and NaN each match only themselves; a complex number by its parts, an NaN
     part matching an NaN part (match(NaN+1i, NaN+1i) is 1) and -0 matching 0."""
-    if e is None:
+    # (a complex with an NA part is NA, matching any NA, R 4.5.3: match(c(1i, NA_complex_), NA) is NA 1 and
+    # match(complex(real = NA, imaginary = 1), NA) is 1; a NaN part is not NA, so complex(real = NaN, imaginary = 0)
+    # doesn't match NA)
+    if e is None or type(e) is PartNA:
         return ("NA",)
     if isinstance(e, complex):
         return ("C", _part(e.real), _part(e.imag))
@@ -492,7 +495,7 @@ def _as_int1(sess, v, call):
 
 def _incomparables(v, what):
     """The incomparables argument: None for none (FALSE or NULL), else its vector."""
-    if v is None or v is NULL or (isinstance(v, RVector) and v.type == "logical" and v.data == [False]):
+    if v is None or v is NULL or (isinstance(v, RVector) and v.type == "logical" and (len(v.data) == 1 and list(v.data) == [False])):
         return None
     if not isinstance(v, RVector):
         raise NotSupported("%s(incomparables =) of this kind" % what)
@@ -523,7 +526,12 @@ def _incomparable_keys(inc, t):
     is refused."""
     from .base import coerce
     if inc.type == t or ORDER.index(inc.type) < ORDER.index(t):
-        return set(_key(e, t) for e in (inc.data if inc.type == t else coerce(inc, t)))
+        keys = set(_key(e, t) for e in (inc.data if inc.type == t else coerce(inc, t)))
+        # (with two NA or NaN keys, R's exclusion depends on their order and on the table, R 4.5.3:
+        # match(NaN, c(NA, NaN), incomparables = c(NA, NaN)) is 2 but with c(NaN, NA) is NA; one alone is exact)
+        if sum(1 for k in keys if k == ("NA",) or k == ("NaN",) or (type(k) is tuple and "NaN" in k)) > 1:
+            raise NotSupported("incomparables with more than one NA or NaN value")
+        return keys
     if inc.type == "double" and t in ("logical", "integer"):
         keys = set()
         for e in inc.data:
@@ -770,8 +778,28 @@ def _order_of(x, decreasing, skey):
     key = _sort_key(x.type, skey)
     good = [k for k, e in enumerate(x.data) if not _is_na(e)]
     bad = [k for k, e in enumerate(x.data) if _is_na(e)]
+    if len(good) >= KERNEL_MIN and x.type in ("double", "integer", "logical") and _kernels_on():
+        # (numbers, many: the runtime's stable argsort, the same order, kernels.py)
+        from .kernels import stable_order
+        if not bad:
+            order = stable_order(x.data, decreasing)
+            if order is not None:
+                return order, bad
+        else:
+            order = stable_order([x.data[k] for k in good], decreasing)
+            if order is not None:
+                return [good[k] for k in order], bad
     good.sort(key=lambda k: key(x.data[k]), reverse=decreasing)
     return good, bad
+
+
+# (a sort of this many numbers runs on the runtime's argsort, kernels.py, which reserves its own scratch)
+KERNEL_MIN = 256
+
+
+def _kernels_on():
+    from .kernels import ON
+    return ON
 
 
 def sort(sess, call, args):

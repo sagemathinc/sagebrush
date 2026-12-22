@@ -133,7 +133,7 @@ finally:
     builtins.len = old
 
 # a name a comprehension's walrus binds at the top level is the globals'
-# there, outside comprehensions: loads, stores, deletes (astra's probe)
+# there, outside comprehensions: loads, stores, deletes (the correctness review's probe)
 for initial in [{}, {'a': 10}]:
     for mode in ['eval', 'exec']:
         g = dict(initial); d = {'a': 2}
@@ -228,7 +228,7 @@ def nodel():
         del nothere
 print(t(nodel))
 
-# astra's reproductions for CORR-6C9-1 to -5 (python-exec-gaps 6c9520cc review)
+# the correctness review's reproductions for CORR-6C9-1 to -5 (python-exec-gaps 6c9520cc review)
 
 
 def run(label, f):

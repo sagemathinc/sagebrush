@@ -67,3 +67,5 @@ complex(real=None) -> TypeError: complex() argument 'real' must be a real number
 complex(None) -> TypeError: complex() argument must be a string or a number, not NoneType
 complex(NoneHook()) -> TypeError: 'NoneType' object is not callable
 complex(NoneHook(), 1) -> TypeError: 'NoneType' object is not callable
+operator.index(ClassProxy()) -> 2
+matrix_power(eye(2), ClassProxy()) -> [[1.0, 0.0], [0.0, 1.0]]

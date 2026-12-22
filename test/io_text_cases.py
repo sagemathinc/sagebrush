@@ -1042,3 +1042,131 @@ class RBig(io.RawIOBase):
 
 bw = io.BufferedWriter(RBig())
 print(t(bw.tell), t(lambda: bw.seek(0)))
+
+
+print("-- DEFAULT_BUFFER_SIZE, CPython 3.14's 128 KiB: the default buffer of BufferedReader and BufferedWriter, as the raw calls")
+print("   see it")
+
+
+class RawLog(io.RawIOBase):
+    def __init__(self, d):
+        self.d = d
+        self.p = 0
+        self.log = []
+
+    def readable(self):
+        return True
+
+    def writable(self):
+        return True
+
+    def readinto(self, b):
+        self.log.append(("readinto", len(b)))
+        n = min(len(b), len(self.d) - self.p)
+        b[:n] = self.d[self.p:self.p + n]
+        self.p += n
+        return n
+
+    def write(self, b):
+        self.log.append(("write", len(b)))
+        return len(b)
+
+
+print(io.DEFAULT_BUFFER_SIZE)
+r = RawLog(b"x" * 300000)
+br = io.BufferedReader(r)
+print(len(br.read(5)), len(br.read1()), len(br.peek()), len(br.read(200000)), len(br.readline()), r.log)
+w = RawLog(b"")
+bw = io.BufferedWriter(w)
+print(bw.write(b"y" * 131071), list(w.log), bw.write(b"y"), list(w.log), bw.write(b"z" * 131072), list(w.log))
+b = io.BytesIO(b"x" * 20000)
+tw = io.TextIOWrapper(b, encoding="utf-8")
+print(tw._CHUNK_SIZE, len(tw.read(1)), b.tell(), tw.tell(), len(tw.read(9000)), b.tell())
+# (the Codex review of #10789 at 17de6d83) a large read of a fresh stream reads the bytes it needs, as C's: a write
+# after it lands where the reading stopped, and a bad byte past it isn't decoded
+b = io.BytesIO(b"x" * 20000)
+tx = io.TextIOWrapper(b, encoding="utf-8")
+tx.read(10240)
+print(tx.tell(), b.tell())
+tx.write("!")
+tx.flush()
+print(b.getvalue().find(b"!"))
+print(len(io.TextIOWrapper(io.BytesIO(b"x" * 10240 + b"\xff"), encoding="utf-8").read(10240)))
+b = io.BytesIO("é€".encode("utf-8") * 6000)
+tx = io.TextIOWrapper(b, encoding="utf-8")
+print(len(tx.read(9000)), b.tell())
+# (the Codex review of #10789 at 66f13773) a chunk that split a CRLF gave more characters than bytes; the next chunk
+# was sized below the characters wanted, so a write after two large reads of CRLF text landed past where C's does
+for data in (b"abc,123\r\n" * 10000, b"x" * 8191 + b"\r\n" + b"ab\r\n" * 8000, b"y" * 10239 + b"\r\n" + b"cd\r\n" * 8000):
+    for nl in ("", None):
+        b = io.BytesIO(data)
+        tx = io.TextIOWrapper(b, encoding="utf-8", newline=nl)
+        print(len(tx.read(32768)), len(tx.read(32768)), b.tell(), end=" ")
+        tx.write("!")
+        tx.flush()
+        print(b.getvalue().find(b"!"))
+
+
+# (a subclass's call obj.m(...) names the defining class, as CPython does for that call form)
+print("-- #6401: BufferedWriter's and TextIOWrapper's parameters are positional-only, C's: a keyword refused first")
+
+
+class TW(io.TextIOWrapper):
+    pass
+
+
+for mk in (lambda: io.BufferedWriter(io.BytesIO()), lambda: io.TextIOWrapper(io.BytesIO(b"ab\ncd"))):
+    for name, a, kw in (("write", (), {"b": b"x"}), ("write", (), {"s": "x"}), ("write", (), {}), ("seek", (), {"pos": 0}),
+                        ("seek", (), {"cookie": 0}), ("seek", (0,), {"whence": 0}), ("seek", (), {}), ("truncate", (), {"pos": 0}),
+                        ("truncate", (0,), {"pos": 0}), ("read", (), {"size": 1}), ("readline", (), {"size": 1})):
+        o = mk()
+        if name in ("read", "readline") and isinstance(o, io.BufferedWriter):
+            continue  # (BufferedIOBase's and IOBase's, from io)
+        print(type(o).__name__, name, a, kw, t(lambda: getattr(o, name)(*a, **kw)))
+print(t(lambda: TW(io.BytesIO()).write(s="x")), t(lambda: TW(io.BytesIO()).write()), t(lambda: TW(io.BytesIO()).seek(cookie=0)),
+      t(lambda: TW(io.BytesIO()).truncate(pos=0)), t(lambda: TW(io.BytesIO()).read(size=1)))
+bw = io.BufferedWriter(io.BytesIO())
+tw = io.TextIOWrapper(io.BytesIO(b"ab\ncd"))
+print(t(lambda: bw.write(b"xyz")), t(lambda: bw.seek(1)), t(lambda: bw.truncate(2)), t(lambda: bw.truncate()))
+print(t(lambda: tw.read(1)), t(lambda: tw.readline()), t(lambda: tw.seek(0, 0)), t(lambda: tw.write("x")), t(lambda: tw.truncate(None)))
+
+
+# (#6401 review: keywords refused before the argument count, a keyword named self too; inspect's binding refuses what
+# the method refuses; an unbound call)
+print("-- #6401: argument precedence, signature binding")
+import inspect
+
+
+def ty(f):
+    try:
+        return len(f().arguments)
+    except Exception as e:
+        return type(e).__name__
+
+
+bw = io.BufferedWriter(io.BytesIO())
+tw = io.TextIOWrapper(io.BytesIO(b"ab\ncd"))
+print(t(lambda: bw.write(b"x", b"y", b=1)), t(lambda: bw.write(b"x", b"y")), t(lambda: bw.seek(1, 2, 3, whence=0)), t(lambda: bw.seek(1, 2, 3)))
+print(t(lambda: bw.truncate(self=0)), t(lambda: bw.truncate(0, self=0)), t(lambda: bw.truncate(0, 1)))
+print(t(lambda: tw.write("x", "y", s=1)), t(lambda: tw.write("x", "y")), t(lambda: tw.read(1, 2)), t(lambda: tw.readline(1, 2)),
+      t(lambda: tw.truncate(1, 2)), t(lambda: tw.seek(0, 0, 0)), t(lambda: tw.truncate(self=0)))
+print(ty(lambda: inspect.signature(bw.write).bind(b"ab", extra=0)), ty(lambda: inspect.signature(bw.write).bind()),
+      ty(lambda: inspect.signature(bw.seek).bind()), ty(lambda: inspect.signature(bw.truncate).bind(1, 2)),
+      ty(lambda: inspect.signature(bw.write).bind(b"ab")), ty(lambda: inspect.signature(tw.write).bind("x", extra=0)),
+      ty(lambda: inspect.signature(tw.read).bind(size=1)), ty(lambda: inspect.signature(tw.read).bind(1)))
+print(t(lambda: io.BufferedWriter.write()), t(lambda: io.TextIOWrapper.seek()), t(lambda: io.BufferedWriter.truncate()))
+
+
+print("-- #6401 round 2: introspection keeps a fixed arity and the receiver (CPython's C methods)")
+for o in (io.BufferedWriter(io.BytesIO()), io.TextIOWrapper(io.BytesIO(b"ab\ncd")), io.BufferedReader(io.BytesIO(b"ab\ncd"))):
+    for name in ("write", "seek", "truncate", "read", "readline"):
+        m = getattr(o, name, None)
+        if m is None or (name in ("read", "readline") and isinstance(o, io.BufferedWriter)) or (name == "write" and isinstance(o, io.BufferedReader)):
+            continue  # (BufferedIOBase's and IOBase's, from io)
+        a = inspect.getfullargspec(m)
+        print(type(o).__name__, name, ty(lambda: inspect.signature(m, follow_wrapped=False).bind()), len(a.args), a.varargs, a.varkw,
+              inspect.unwrap(m).__self__ is o)
+bw = io.BufferedWriter(io.BytesIO())
+print(t(lambda: inspect.unwrap(bw.write)(b"x")), bw.tell())
+tw = io.TextIOWrapper(io.BytesIO(b"ab\ncd"))
+print(t(lambda: inspect.unwrap(tw.read)(1)), t(lambda: inspect.unwrap(io.BufferedReader(io.BytesIO(b"xyz")).read)(2)))

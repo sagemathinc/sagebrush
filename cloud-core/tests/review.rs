@@ -1,0 +1,943 @@
+// The TESTS review of #13552: its native oracle rows, folded in.  rustic_core (the fork, a dev-dependency) is the
+// oracle both ways; nothing written by the code under test stands in for the reverse direction.
+//   - boundaries (0, 1, 1 MiB - 1, 1 MiB, 1 MiB + 1, a 20 MiB file crossing data packs) restored by rustic;
+//   - an uncompressed rustic volume read by the core;
+//   - interop with the BUILT .wasm, run when CLOUD_CORE_INTEROP names a directory (ci.yml's cloud-core job):
+//     web/workspace/test-cloud-core-interop.mjs `write` puts a repository written by the .wasm there, which
+//     interop_rustic_restores_wasm_repository checks and restores with rustic; interop_export_rustic_repositories
+//     writes rustic repositories (compression on and off) there, which the script's `read` reads with the .wasm.
+use rustic_backend::LocalBackend;
+use rustic_core::{
+    BackupOptions, CheckOptions, ConfigOptions, Credentials, KeyOptions, LocalDestination,
+    LsOptions, PathList, Repository, RepositoryBackends, RepositoryOptions, RestoreOptions,
+    repofile::SnapshotFile,
+};
+use sagebrush_cloud_core::{Change, Error, Kdf, Key, Repo, Staged, hash};
+use serde_json::json;
+use std::{
+    collections::BTreeMap,
+    fs,
+    future::Future,
+    path::Path,
+    sync::Arc,
+    task::{Context, Poll, Waker},
+};
+use tempfile::tempdir;
+
+// Disk fetch never yields.
+fn run<T>(f: impl Future<Output = sagebrush_cloud_core::Result<T>>) -> T {
+    let Poll::Ready(r) = std::pin::pin!(f).poll(&mut Context::from_waker(Waker::noop())) else {
+        panic!("pending disk fetch")
+    };
+    r.unwrap()
+}
+
+fn backend(path: &Path) -> RepositoryBackends {
+    RepositoryBackends::new(
+        Arc::new(LocalBackend::new(path.to_str().unwrap(), None).unwrap()),
+        None,
+    )
+}
+
+fn save(root: &Path, staged: &Staged) {
+    for o in &staged.objects {
+        assert_eq!(hash(&o.bytes), o.sha256);
+        let path = root.join(&o.key);
+        fs::create_dir_all(path.parent().unwrap()).unwrap();
+        fs::write(path, &o.bytes).unwrap();
+    }
+}
+
+fn files(dir: &Path) -> BTreeMap<String, Vec<u8>> {
+    let mut out = BTreeMap::new();
+    for entry in fs::read_dir(dir).unwrap() {
+        let path = entry.unwrap().path();
+        let name = path.file_name().unwrap().to_str().unwrap().to_owned();
+        if path.is_dir() {
+            for (k, v) in files(&path) {
+                out.insert(format!("{name}/{k}"), v);
+            }
+        } else {
+            out.insert(name, fs::read(path).unwrap());
+        }
+    }
+    out
+}
+
+fn pattern(n: usize, seed: u32) -> Vec<u8> {
+    let mut x = seed;
+    (0..n)
+        .map(|_| {
+            x ^= x << 13;
+            x ^= x >> 17;
+            x ^= x << 5;
+            (x >> 24) as u8
+        })
+        .collect()
+}
+
+fn change(path: &str, bytes: Option<Vec<u8>>) -> Change {
+    Change {
+        path: path.into(),
+        mtime_ms: 1234567890123,
+        mode: Some(0o640),
+        bytes,
+    }
+}
+
+#[test]
+fn review_browser_boundaries_and_multiple_packs() {
+    let dir = tempdir().unwrap();
+    let root = dir.path();
+    let password = hex::encode(getrandom::u64().unwrap().to_le_bytes());
+    let (key, config) = Key::create().unwrap();
+    let file = key
+        .wrap(
+            password.as_bytes(),
+            Kdf {
+                n: 1 << 17,
+                r: 8,
+                p: 1,
+            },
+        )
+        .unwrap();
+    fs::write(root.join("config"), &config).unwrap();
+    fs::create_dir(root.join("keys")).unwrap();
+    fs::write(root.join("keys").join(hash(&file)), &file).unwrap();
+    let mut core = Repo::new(Key::open(&config, &file, password.as_bytes()).unwrap());
+    let mut fetch = async |key: String| fs::read(root.join(key)).map_err(|_| Error::MissingBlob);
+    let mut expected = BTreeMap::new();
+    let mut rounds = Vec::new();
+    let mut base = None;
+    for changes in [
+        vec![
+            change("a", Some(b"old".to_vec())),
+            change("dir/β", Some(vec![42; 2_500_000])),
+            change("empty", Some(vec![])),
+            change("one", Some(pattern(1, 11))),
+            change("below", Some(pattern((1 << 20) - 1, 12))),
+            change("exact", Some(pattern(1 << 20, 13))),
+            change("above", Some(pattern((1 << 20) + 1, 14))),
+            change("multipack", Some(pattern(20 * (1 << 20) + 1, 15))),
+        ],
+        vec![
+            change("a", Some(b"new".to_vec())),
+            change("nested/quote\"\\", Some(b"new".to_vec())),
+        ],
+        vec![change("dir/β", None), change("a", None)],
+        vec![],
+    ] {
+        for c in &changes {
+            match &c.bytes {
+                Some(b) => {
+                    expected.insert(c.path.clone(), b.clone());
+                }
+                None => {
+                    expected.remove(&c.path);
+                }
+            }
+        }
+        let staged = run(core.edit(base.as_deref(), changes, "", 1234567890123, &mut fetch));
+        assert_eq!(
+            staged.declared_bytes,
+            expected.values().map(|v| v.len() as u64).sum::<u64>()
+        );
+        if base.is_none() {
+            assert!(staged.packs.len() >= 3, "must cross data pack boundary");
+        }
+        save(root, &staged);
+        run(core.load_index(staged.index, &mut fetch));
+        base = Some(staged.snapshot.clone());
+        rounds.push((staged.snapshot, expected.clone()));
+    }
+    let repo = Repository::new(&RepositoryOptions::default().no_cache(true), &backend(root))
+        .unwrap()
+        .open(&Credentials::password(password))
+        .unwrap();
+    repo.check(CheckOptions::default().read_data(true))
+        .unwrap()
+        .is_ok()
+        .unwrap();
+    let indexed = repo.to_indexed().unwrap();
+    for (id, expected) in rounds {
+        let snap = indexed.get_snapshot_from_str(&id, |_| true).unwrap();
+        assert_eq!(
+            serde_json::to_value(snap.paths).unwrap(),
+            json!(["/volume"])
+        );
+        let node = indexed.node_from_snapshot_path(&id, |_| true).unwrap();
+        let ls = indexed.ls(&node, &LsOptions::default()).unwrap();
+        let restore = tempdir().unwrap();
+        let dest = LocalDestination::new(restore.path().to_str().unwrap(), true, false).unwrap();
+        let opts = RestoreOptions::default();
+        let plan = indexed
+            .prepare_restore(&opts, ls.clone(), &dest, false)
+            .unwrap();
+        indexed.restore(plan, &opts, ls, &dest).unwrap();
+        assert_eq!(fs::read_dir(restore.path()).unwrap().count(), 1);
+        let actual = files(&restore.path().join("volume"));
+        assert_eq!(
+            actual.keys().collect::<Vec<_>>(),
+            expected.keys().collect::<Vec<_>>()
+        );
+        for (path, data) in expected {
+            assert!(actual[&path] == data, "{path}");
+        }
+    }
+}
+
+#[test]
+fn review_uncompressed_rustic_volume() {
+    let dir = tempdir().unwrap();
+    let root = dir.path();
+    let password = hex::encode(getrandom::u64().unwrap().to_le_bytes());
+    let repo = Repository::new(&RepositoryOptions::default().no_cache(true), &backend(root))
+        .unwrap()
+        .init(
+            &Credentials::password(&password),
+            &KeyOptions::default(),
+            &ConfigOptions::default().set_compression(0),
+        )
+        .unwrap()
+        .to_indexed_ids()
+        .unwrap();
+    let source = tempdir().unwrap();
+    let path = source.path();
+    fs::create_dir(path.join("d")).unwrap();
+    fs::write(path.join("a"), b"first").unwrap();
+    let large = vec![5u8; 9 * 1024 * 1024];
+    fs::write(path.join("d/b"), &large).unwrap();
+    #[cfg(unix)]
+    std::os::unix::fs::symlink("b", path.join("d/link")).unwrap();
+    let backup = || {
+        repo.backup(
+            &BackupOptions::default().as_path(std::path::PathBuf::from("/volume")),
+            &PathList::from_iter([path]),
+            SnapshotFile::default(),
+        )
+        .unwrap()
+    };
+    let one = backup();
+    assert_eq!(serde_json::to_value(one.paths).unwrap(), json!(["/volume"]));
+    fs::write(path.join("a"), b"second").unwrap();
+    fs::write(path.join("empty"), []).unwrap();
+    let two = backup();
+    let a = one.id.to_hex().as_str().to_owned();
+    let b = two.id.to_hex().as_str().to_owned();
+    let key_file = fs::read_dir(root.join("keys"))
+        .unwrap()
+        .next()
+        .unwrap()
+        .unwrap()
+        .path();
+    let bytes = fs::read(key_file).unwrap();
+    let params: Kdf = serde_json::from_slice(&bytes).unwrap();
+    assert_eq!((params.n, params.r, params.p), (1 << 17, 8, 1));
+    let key = Key::open(
+        &fs::read(root.join("config")).unwrap(),
+        &bytes,
+        password.as_bytes(),
+    )
+    .unwrap();
+    // The large regular file must actually have been compressed.
+    let stored: u64 = fs::read_dir(root.join("data"))
+        .unwrap()
+        .flat_map(|d| fs::read_dir(d.unwrap().path()).unwrap())
+        .map(|f| f.unwrap().metadata().unwrap().len())
+        .sum();
+    assert!(
+        stored >= large.len() as u64,
+        "compression must actually be off"
+    );
+    let mut core = Repo::new(key);
+    let mut fetch = async |key: String| fs::read(root.join(key)).map_err(|_| Error::MissingBlob);
+    let ids = fs::read_dir(root.join("index"))
+        .unwrap()
+        .map(|e| e.unwrap().file_name().into_string().unwrap())
+        .collect();
+    run(core.load_index(ids, &mut fetch));
+    let mut names = |s: &str| {
+        run(core.list(&a, s, &mut fetch))
+            .into_iter()
+            .map(|n| n["name"].as_str().unwrap().to_owned())
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(names(""), ["a", "d"]);
+    #[cfg(unix)]
+    {
+        assert_eq!(names("d"), ["b", "link"]);
+        let link = &run(core.list(&a, "d", &mut fetch))[1];
+        assert_eq!(link["type"], "symlink");
+        assert_eq!(link["target"], "b");
+    }
+    #[cfg(not(unix))]
+    assert_eq!(names("d"), ["b"]);
+    assert_eq!(run(core.read(&a, "a", &mut fetch)), b"first");
+    assert!(run(core.read(&a, "d/b", &mut fetch)) == large);
+    let diff = run(core.diff(Some(&a), &b, &mut fetch));
+    assert_eq!(diff.len(), 2);
+    assert_eq!(
+        (&diff[0]["path"], &diff[0]["kind"]),
+        (&json!("a"), &json!("changed"))
+    );
+    assert_eq!(
+        (&diff[1]["path"], &diff[1]["kind"]),
+        (&json!("empty"), &json!("added"))
+    );
+    assert_eq!(run(core.read(&b, "a", &mut fetch)), b"second");
+    assert!(run(core.read(&b, "empty", &mut fetch)).is_empty());
+    let unchanged = run(core.edit(
+        Some(&b),
+        vec![change("d/absent", None)],
+        "",
+        122,
+        &mut fetch,
+    ));
+    assert!(unchanged.packs.is_empty());
+    let staged = run(core.edit(Some(&b), vec![change("a", None)], "", 123, &mut fetch));
+    assert_eq!(staged.declared_bytes, large.len() as u64);
+    save(root, &staged);
+    run(core.load_index(staged.index, &mut fetch));
+    assert!(run(core.read(&staged.snapshot, "d/b", &mut fetch)) == large);
+    Repository::new(&RepositoryOptions::default().no_cache(true), &backend(root))
+        .unwrap()
+        .open(&Credentials::password(password))
+        .unwrap()
+        .check(CheckOptions::default().read_data(true))
+        .unwrap()
+        .is_ok()
+        .unwrap();
+}
+
+fn interop() -> Option<std::path::PathBuf> {
+    match std::env::var_os("CLOUD_CORE_INTEROP") {
+        Some(d) if !d.is_empty() => Some(d.into()),
+        _ => {
+            eprintln!("skipped: CLOUD_CORE_INTEROP is unset (ci.yml's cloud-core job sets it)");
+            None
+        }
+    }
+}
+fn export_dir(src: &Path, dst: &Path) {
+    fs::create_dir_all(dst).unwrap();
+    for e in fs::read_dir(src).unwrap() {
+        let e = e.unwrap();
+        let (p, q) = (e.path(), dst.join(e.file_name()));
+        if p.is_dir() {
+            export_dir(&p, &q);
+        } else {
+            fs::copy(&p, &q).unwrap();
+        }
+    }
+}
+const INTEROP_PASSWORD: &str = "public-review-fixture-password";
+
+#[test]
+fn interop_rustic_restores_wasm_repository() {
+    let Some(dir) = interop() else { return };
+    let root = dir.join("wasm-repo");
+    let repo = Repository::new(
+        &RepositoryOptions::default().no_cache(true),
+        &backend(&root),
+    )
+    .unwrap()
+    .open(&Credentials::password(INTEROP_PASSWORD))
+    .unwrap();
+    repo.check(CheckOptions::default().read_data(true))
+        .unwrap()
+        .is_ok()
+        .unwrap();
+    let indexed = repo.to_indexed().unwrap();
+    let id = fs::read_to_string(dir.join("wasm-head")).unwrap();
+    let node = indexed
+        .node_from_snapshot_path(id.trim(), |_| true)
+        .unwrap();
+    let ls = indexed.ls(&node, &LsOptions::default()).unwrap();
+    let restore = tempdir().unwrap();
+    let dest = LocalDestination::new(restore.path().to_str().unwrap(), true, false).unwrap();
+    let opts = RestoreOptions::default();
+    let plan = indexed
+        .prepare_restore(&opts, ls.clone(), &dest, false)
+        .unwrap();
+    indexed.restore(plan, &opts, ls, &dest).unwrap();
+    assert_eq!(
+        files(&restore.path().join("volume")),
+        files(&dir.join("wasm-expected"))
+    );
+}
+
+#[test]
+fn interop_export_rustic_repository_compression_on() {
+    let Some(out) = interop() else { return };
+    let dir = tempdir().unwrap();
+    let root = dir.path();
+    let password = "public-review-fixture-password".to_string();
+    let repo = Repository::new(&RepositoryOptions::default().no_cache(true), &backend(root))
+        .unwrap()
+        .init(
+            &Credentials::password(&password),
+            &KeyOptions::default(),
+            &ConfigOptions::default(),
+        )
+        .unwrap()
+        .to_indexed_ids()
+        .unwrap();
+    let source = tempdir().unwrap();
+    let path = source.path();
+    fs::create_dir(path.join("d")).unwrap();
+    fs::write(path.join("a"), b"first").unwrap();
+    let large = vec![5u8; 9 * 1024 * 1024];
+    fs::write(path.join("d/b"), &large).unwrap();
+    #[cfg(unix)]
+    std::os::unix::fs::symlink("b", path.join("d/link")).unwrap();
+    let backup = || {
+        repo.backup(
+            &BackupOptions::default().as_path(std::path::PathBuf::from("/volume")),
+            &PathList::from_iter([path]),
+            SnapshotFile::default(),
+        )
+        .unwrap()
+    };
+    let one = backup();
+    assert_eq!(serde_json::to_value(one.paths).unwrap(), json!(["/volume"]));
+    fs::write(path.join("a"), b"second").unwrap();
+    fs::write(path.join("empty"), []).unwrap();
+    let two = backup();
+    let a = one.id.to_hex().as_str().to_owned();
+    let b = two.id.to_hex().as_str().to_owned();
+    let key_file = fs::read_dir(root.join("keys"))
+        .unwrap()
+        .next()
+        .unwrap()
+        .unwrap()
+        .path();
+    let bytes = fs::read(key_file).unwrap();
+    let params: Kdf = serde_json::from_slice(&bytes).unwrap();
+    assert_eq!((params.n, params.r, params.p), (1 << 17, 8, 1));
+    let key = Key::open(
+        &fs::read(root.join("config")).unwrap(),
+        &bytes,
+        password.as_bytes(),
+    )
+    .unwrap();
+    // The large regular file must actually have been compressed.
+    let stored: u64 = fs::read_dir(root.join("data"))
+        .unwrap()
+        .flat_map(|d| fs::read_dir(d.unwrap().path()).unwrap())
+        .map(|f| f.unwrap().metadata().unwrap().len())
+        .sum();
+    assert!(stored < large.len() as u64);
+    let mut core = Repo::new(key);
+    let mut fetch = async |key: String| fs::read(root.join(key)).map_err(|_| Error::MissingBlob);
+    let ids = fs::read_dir(root.join("index"))
+        .unwrap()
+        .map(|e| e.unwrap().file_name().into_string().unwrap())
+        .collect();
+    run(core.load_index(ids, &mut fetch));
+    let mut names = |s: &str| {
+        run(core.list(&a, s, &mut fetch))
+            .into_iter()
+            .map(|n| n["name"].as_str().unwrap().to_owned())
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(names(""), ["a", "d"]);
+    #[cfg(unix)]
+    {
+        assert_eq!(names("d"), ["b", "link"]);
+        let link = &run(core.list(&a, "d", &mut fetch))[1];
+        assert_eq!(link["type"], "symlink");
+        assert_eq!(link["target"], "b");
+    }
+    #[cfg(not(unix))]
+    assert_eq!(names("d"), ["b"]);
+    assert_eq!(run(core.read(&a, "a", &mut fetch)), b"first");
+    assert!(run(core.read(&a, "d/b", &mut fetch)) == large);
+    let diff = run(core.diff(Some(&a), &b, &mut fetch));
+    assert_eq!(diff.len(), 2);
+    assert_eq!(
+        (&diff[0]["path"], &diff[0]["kind"]),
+        (&json!("a"), &json!("changed"))
+    );
+    assert_eq!(
+        (&diff[1]["path"], &diff[1]["kind"]),
+        (&json!("empty"), &json!("added"))
+    );
+    assert_eq!(run(core.read(&b, "a", &mut fetch)), b"second");
+    assert!(run(core.read(&b, "empty", &mut fetch)).is_empty());
+    let unchanged = run(core.edit(
+        Some(&b),
+        vec![change("d/absent", None)],
+        "",
+        122,
+        &mut fetch,
+    ));
+    assert!(unchanged.packs.is_empty());
+    let staged = run(core.edit(Some(&b), vec![change("a", None)], "", 123, &mut fetch));
+    assert_eq!(staged.declared_bytes, large.len() as u64);
+    save(root, &staged);
+    run(core.load_index(staged.index, &mut fetch));
+    assert!(run(core.read(&staged.snapshot, "d/b", &mut fetch)) == large);
+    Repository::new(&RepositoryOptions::default().no_cache(true), &backend(root))
+        .unwrap()
+        .open(&Credentials::password(password))
+        .unwrap()
+        .check(CheckOptions::default().read_data(true))
+        .unwrap()
+        .is_ok()
+        .unwrap();
+    export_dir(root, &out.join("rustic-on"));
+    fs::write(
+        out.join("rustic-on.heads"),
+        serde_json::to_vec(&vec![a, b]).unwrap(),
+    )
+    .unwrap();
+}
+#[test]
+fn interop_export_rustic_repository_compression_off() {
+    let Some(out) = interop() else { return };
+    let dir = tempdir().unwrap();
+    let root = dir.path();
+    let password = "public-review-fixture-password".to_string();
+    let repo = Repository::new(&RepositoryOptions::default().no_cache(true), &backend(root))
+        .unwrap()
+        .init(
+            &Credentials::password(&password),
+            &KeyOptions::default(),
+            &ConfigOptions::default().set_compression(0),
+        )
+        .unwrap()
+        .to_indexed_ids()
+        .unwrap();
+    let source = tempdir().unwrap();
+    let path = source.path();
+    fs::create_dir(path.join("d")).unwrap();
+    fs::write(path.join("a"), b"first").unwrap();
+    let large = vec![5u8; 9 * 1024 * 1024];
+    fs::write(path.join("d/b"), &large).unwrap();
+    #[cfg(unix)]
+    std::os::unix::fs::symlink("b", path.join("d/link")).unwrap();
+    let backup = || {
+        repo.backup(
+            &BackupOptions::default().as_path(std::path::PathBuf::from("/volume")),
+            &PathList::from_iter([path]),
+            SnapshotFile::default(),
+        )
+        .unwrap()
+    };
+    let one = backup();
+    assert_eq!(serde_json::to_value(one.paths).unwrap(), json!(["/volume"]));
+    fs::write(path.join("a"), b"second").unwrap();
+    fs::write(path.join("empty"), []).unwrap();
+    let two = backup();
+    let a = one.id.to_hex().as_str().to_owned();
+    let b = two.id.to_hex().as_str().to_owned();
+    let key_file = fs::read_dir(root.join("keys"))
+        .unwrap()
+        .next()
+        .unwrap()
+        .unwrap()
+        .path();
+    let bytes = fs::read(key_file).unwrap();
+    let params: Kdf = serde_json::from_slice(&bytes).unwrap();
+    assert_eq!((params.n, params.r, params.p), (1 << 17, 8, 1));
+    let key = Key::open(
+        &fs::read(root.join("config")).unwrap(),
+        &bytes,
+        password.as_bytes(),
+    )
+    .unwrap();
+    // The large regular file must actually have been compressed.
+    let stored: u64 = fs::read_dir(root.join("data"))
+        .unwrap()
+        .flat_map(|d| fs::read_dir(d.unwrap().path()).unwrap())
+        .map(|f| f.unwrap().metadata().unwrap().len())
+        .sum();
+    assert!(stored >= large.len() as u64);
+    let mut core = Repo::new(key);
+    let mut fetch = async |key: String| fs::read(root.join(key)).map_err(|_| Error::MissingBlob);
+    let ids = fs::read_dir(root.join("index"))
+        .unwrap()
+        .map(|e| e.unwrap().file_name().into_string().unwrap())
+        .collect();
+    run(core.load_index(ids, &mut fetch));
+    let mut names = |s: &str| {
+        run(core.list(&a, s, &mut fetch))
+            .into_iter()
+            .map(|n| n["name"].as_str().unwrap().to_owned())
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(names(""), ["a", "d"]);
+    #[cfg(unix)]
+    {
+        assert_eq!(names("d"), ["b", "link"]);
+        let link = &run(core.list(&a, "d", &mut fetch))[1];
+        assert_eq!(link["type"], "symlink");
+        assert_eq!(link["target"], "b");
+    }
+    #[cfg(not(unix))]
+    assert_eq!(names("d"), ["b"]);
+    assert_eq!(run(core.read(&a, "a", &mut fetch)), b"first");
+    assert!(run(core.read(&a, "d/b", &mut fetch)) == large);
+    let diff = run(core.diff(Some(&a), &b, &mut fetch));
+    assert_eq!(diff.len(), 2);
+    assert_eq!(
+        (&diff[0]["path"], &diff[0]["kind"]),
+        (&json!("a"), &json!("changed"))
+    );
+    assert_eq!(
+        (&diff[1]["path"], &diff[1]["kind"]),
+        (&json!("empty"), &json!("added"))
+    );
+    assert_eq!(run(core.read(&b, "a", &mut fetch)), b"second");
+    assert!(run(core.read(&b, "empty", &mut fetch)).is_empty());
+    let unchanged = run(core.edit(
+        Some(&b),
+        vec![change("d/absent", None)],
+        "",
+        122,
+        &mut fetch,
+    ));
+    assert!(unchanged.packs.is_empty());
+    let staged = run(core.edit(Some(&b), vec![change("a", None)], "", 123, &mut fetch));
+    assert_eq!(staged.declared_bytes, large.len() as u64);
+    save(root, &staged);
+    run(core.load_index(staged.index, &mut fetch));
+    assert!(run(core.read(&staged.snapshot, "d/b", &mut fetch)) == large);
+    Repository::new(&RepositoryOptions::default().no_cache(true), &backend(root))
+        .unwrap()
+        .open(&Credentials::password(password))
+        .unwrap()
+        .check(CheckOptions::default().read_data(true))
+        .unwrap()
+        .is_ok()
+        .unwrap();
+    export_dir(root, &out.join("rustic-off"));
+    fs::write(
+        out.join("rustic-off.heads"),
+        serde_json::to_vec(&vec![a, b]).unwrap(),
+    )
+    .unwrap();
+}
+
+// sagebrush#13615: a file replaces a directory that this batch's deletes emptied, nested ones included (d/e/a deleted,
+// then d written: d holds only e, itself emptied), in either order; rustic restores d as that file.
+#[test]
+fn emptied_nested_directory_becomes_a_file() {
+    for order in [false, true] {
+        let dir = tempdir().unwrap();
+        let root = dir.path();
+        let password = "nested-emptied".to_string();
+        let (key, config) = Key::create().unwrap();
+        let file = key
+            .wrap(
+                password.as_bytes(),
+                Kdf {
+                    n: 1 << 17,
+                    r: 8,
+                    p: 1,
+                },
+            )
+            .unwrap();
+        fs::write(root.join("config"), &config).unwrap();
+        fs::create_dir(root.join("keys")).unwrap();
+        fs::write(root.join("keys").join(hash(&file)), &file).unwrap();
+        let mut core = Repo::new(Key::open(&config, &file, password.as_bytes()).unwrap());
+        let mut fetch =
+            async |key: String| fs::read(root.join(key)).map_err(|_| Error::MissingBlob);
+        let first = run(core.edit(
+            None,
+            vec![
+                change("d/e/a", Some(b"a".to_vec())),
+                change("keep", Some(b"k".to_vec())),
+            ],
+            "",
+            1,
+            &mut fetch,
+        ));
+        save(root, &first);
+        run(core.load_index(first.index.clone(), &mut fetch));
+        let mut batch = vec![
+            change("d", Some(b"now a file".to_vec())),
+            change("d/e/a", None),
+        ];
+        if order {
+            batch.reverse();
+        }
+        let second = run(core.edit(Some(&first.snapshot), batch, "", 2, &mut fetch));
+        save(root, &second);
+        let repo = Repository::new(&RepositoryOptions::default().no_cache(true), &backend(root))
+            .unwrap()
+            .open(&Credentials::password(password))
+            .unwrap();
+        repo.check(CheckOptions::default().read_data(true))
+            .unwrap()
+            .is_ok()
+            .unwrap();
+        let indexed = repo.to_indexed().unwrap();
+        let node = indexed
+            .node_from_snapshot_path(&second.snapshot, |_| true)
+            .unwrap();
+        let ls = indexed.ls(&node, &LsOptions::default()).unwrap();
+        let restore = tempdir().unwrap();
+        let dest = LocalDestination::new(restore.path().to_str().unwrap(), true, false).unwrap();
+        let opts = RestoreOptions::default();
+        let plan = indexed
+            .prepare_restore(&opts, ls.clone(), &dest, false)
+            .unwrap();
+        indexed.restore(plan, &opts, ls, &dest).unwrap();
+        let got = files(&restore.path().join("volume"));
+        assert_eq!(
+            got.keys().collect::<Vec<_>>(),
+            vec!["d", "keep"],
+            "order {order}"
+        );
+        assert_eq!(got["d"], b"now a file", "order {order}");
+    }
+}
+
+// ... but never a directory still holding something this batch didn't empty: base d/e/a and d/f/x, deleting d/e/a and
+// writing d is refused, since d/f (not loaded, untouched) still holds x.
+#[test]
+fn directory_with_untouched_contents_never_becomes_a_file() {
+    let (key, config) = Key::create().unwrap();
+    let file = key
+        .wrap(
+            b"untouched",
+            Kdf {
+                n: 1 << 17,
+                r: 8,
+                p: 1,
+            },
+        )
+        .unwrap();
+    let mut core = Repo::new(Key::open(&config, &file, b"untouched").unwrap());
+    let dir = tempdir().unwrap();
+    let root = dir.path();
+    let mut fetch = async |key: String| fs::read(root.join(key)).map_err(|_| Error::MissingBlob);
+    let first = run(core.edit(
+        None,
+        vec![
+            change("d/e/a", Some(b"a".to_vec())),
+            change("d/f/x", Some(b"x".to_vec())),
+        ],
+        "",
+        1,
+        &mut fetch,
+    ));
+    save(root, &first);
+    run(core.load_index(first.index.clone(), &mut fetch));
+    for batch in [
+        vec![change("d/e/a", None), change("d", Some(b"file".to_vec()))],
+        vec![change("d", Some(b"file".to_vec())), change("d/e/a", None)],
+    ] {
+        let refused = std::pin::pin!(core.edit(Some(&first.snapshot), batch, "", 2, &mut fetch))
+            .poll(&mut Context::from_waker(Waker::noop()));
+        assert!(
+            matches!(refused, Poll::Ready(Err(Error::Unsupported))),
+            "a directory with untouched contents was replaced"
+        );
+    }
+    assert_eq!(run(core.read(&first.snapshot, "d/f/x", &mut fetch)), b"x");
+}
+
+// sagebrush#13606: a file rustic stored under its own content-defined chunks, rewritten by the core with the same
+// bytes, mode and mtime under fixed 1 MiB chunks, is no change in diff; one byte different still is.
+#[test]
+fn same_bytes_under_other_chunk_boundaries_is_no_change() {
+    let dir = tempdir().unwrap();
+    let root = dir.path();
+    let password = "chunk-boundaries".to_string();
+    let repo = Repository::new(&RepositoryOptions::default().no_cache(true), &backend(root))
+        .unwrap()
+        .init(
+            &Credentials::password(&password),
+            &KeyOptions::default(),
+            &ConfigOptions::default(),
+        )
+        .unwrap()
+        .to_indexed_ids()
+        .unwrap();
+    let source = tempdir().unwrap();
+    let data = pattern(5 * (1 << 20) + 12345, 99);
+    fs::create_dir(source.path().join("d")).unwrap();
+    fs::write(source.path().join("d/b"), &data).unwrap();
+    let snap = repo
+        .backup(
+            &BackupOptions::default().as_path(std::path::PathBuf::from("/volume")),
+            &PathList::from_iter([source.path()]),
+            SnapshotFile::default(),
+        )
+        .unwrap();
+    let id = snap.id.to_hex().as_str().to_owned();
+    let key_file = fs::read_dir(root.join("keys"))
+        .unwrap()
+        .next()
+        .unwrap()
+        .unwrap()
+        .path();
+    let key = Key::open(
+        &fs::read(root.join("config")).unwrap(),
+        &fs::read(key_file).unwrap(),
+        password.as_bytes(),
+    )
+    .unwrap();
+    let mut core = Repo::new(key);
+    let mut fetch = async |key: String| fs::read(root.join(key)).map_err(|_| Error::MissingBlob);
+    let ids = fs::read_dir(root.join("index"))
+        .unwrap()
+        .map(|e| e.unwrap().file_name().into_string().unwrap())
+        .collect();
+    run(core.load_index(ids, &mut fetch));
+    let listed = run(core.list(&id, "d", &mut fetch));
+    let node = listed.iter().find(|n| n["name"] == "b").unwrap();
+    let (mode, mtime_ms) = (
+        node["mode"].as_u64().unwrap() as u32,
+        node["mtime_ms"].as_i64().unwrap(),
+    );
+    let rewrite = |bytes: Vec<u8>| Change {
+        path: "d/b".into(),
+        bytes: Some(bytes),
+        mtime_ms,
+        mode: Some(mode),
+    };
+    let same = run(core.edit(Some(&id), vec![rewrite(data.clone())], "", 1, &mut fetch));
+    save(root, &same);
+    run(core.load_index(same.index.clone(), &mut fetch));
+    assert_eq!(run(core.read(&same.snapshot, "d/b", &mut fetch)), data);
+    assert!(
+        run(core.diff(Some(&id), &same.snapshot, &mut fetch)).is_empty(),
+        "identical bytes under other chunks read as changed"
+    );
+    let mut other = data.clone();
+    other[3 << 20] ^= 1;
+    let changed = run(core.edit(Some(&id), vec![rewrite(other)], "", 2, &mut fetch));
+    save(root, &changed);
+    run(core.load_index(changed.index.clone(), &mut fetch));
+    let rows = run(core.diff(Some(&id), &changed.snapshot, &mut fetch));
+    assert_eq!(rows.len(), 1);
+    assert_eq!(
+        (rows[0]["path"].as_str(), rows[0]["kind"].as_str()),
+        (Some("d/b"), Some("changed"))
+    );
+}
+
+fn fresh_core(password: &[u8]) -> (Repo, Vec<u8>, Vec<u8>) {
+    let (key, config) = Key::create().unwrap();
+    let file = key
+        .wrap(
+            password,
+            Kdf {
+                n: 1 << 17,
+                r: 8,
+                p: 1,
+            },
+        )
+        .unwrap();
+    (Repo::new(Key::open(&config, &file, password).unwrap()), config, file)
+}
+
+// A replacement 65,536 directories deep (the folder-replace check walks the whole emptied subtree): no stack
+// overflow and no trap, the file replaces the chain, and the core keeps answering afterwards.
+#[test]
+fn deep_emptied_chain_replaced_without_overflow() {
+    std::thread::Builder::new()
+        .stack_size(1 << 20)
+        .spawn(|| {
+            let (mut core, _, _) = fresh_core(b"deep");
+            let dir = tempdir().unwrap();
+            let root = dir.path();
+            let mut fetch =
+                async |key: String| fs::read(root.join(key)).map_err(|_| Error::MissingBlob);
+            let deep = format!("{}a", "d/".repeat(65536));
+            let first = run(core.edit(None, vec![change(&deep, Some(vec![1]))], "", 1, &mut fetch));
+            save(root, &first);
+            run(core.load_index(first.index.clone(), &mut fetch));
+            let second = run(core.edit(
+                Some(&first.snapshot),
+                vec![change(&deep, None), change("d", Some(vec![2]))],
+                "",
+                2,
+                &mut fetch,
+            ));
+            save(root, &second);
+            run(core.load_index(second.index.clone(), &mut fetch));
+            assert_eq!(run(core.read(&second.snapshot, "d", &mut fetch)), vec![2]);
+            assert_eq!(run(core.read(&first.snapshot, &deep, &mut fetch)), vec![1]);
+        })
+        .unwrap()
+        .join()
+        .unwrap();
+}
+
+// A delete of a path that isn't there removes nothing, so it never makes an untouched directory replaceable:
+// rustic-made empty directories d/e and z, with d/f beside e.  Writing d after deleting d/e/absent is refused, also
+// with d/f really deleted in the same batch; writing z after deleting z/e/absent is refused.  Nothing is lost.
+#[test]
+fn missing_delete_never_widens_a_replacement() {
+    let dir = tempdir().unwrap();
+    let root = dir.path();
+    let password = "missing-delete".to_string();
+    let repo = Repository::new(&RepositoryOptions::default().no_cache(true), &backend(root))
+        .unwrap()
+        .init(
+            &Credentials::password(&password),
+            &KeyOptions::default(),
+            &ConfigOptions::default(),
+        )
+        .unwrap()
+        .to_indexed_ids()
+        .unwrap();
+    let source = tempdir().unwrap();
+    fs::create_dir_all(source.path().join("d/e")).unwrap();
+    fs::write(source.path().join("d/f"), b"f").unwrap();
+    fs::create_dir(source.path().join("z")).unwrap();
+    let snap = repo
+        .backup(
+            &BackupOptions::default().as_path(std::path::PathBuf::from("/volume")),
+            &PathList::from_iter([source.path()]),
+            SnapshotFile::default(),
+        )
+        .unwrap();
+    let id = snap.id.to_hex().as_str().to_owned();
+    let key_file = fs::read_dir(root.join("keys"))
+        .unwrap()
+        .next()
+        .unwrap()
+        .unwrap()
+        .path();
+    let key = Key::open(
+        &fs::read(root.join("config")).unwrap(),
+        &fs::read(key_file).unwrap(),
+        password.as_bytes(),
+    )
+    .unwrap();
+    let mut core = Repo::new(key);
+    let mut fetch = async |key: String| fs::read(root.join(key)).map_err(|_| Error::MissingBlob);
+    let ids = fs::read_dir(root.join("index"))
+        .unwrap()
+        .map(|e| e.unwrap().file_name().into_string().unwrap())
+        .collect();
+    run(core.load_index(ids, &mut fetch));
+    for batch in [
+        vec![change("d/e/absent", None), change("d", Some(vec![2]))],
+        vec![change("d", Some(vec![2])), change("d/e/absent", None)],
+        vec![
+            change("d/f", None),
+            change("d/e/absent", None),
+            change("d", Some(vec![2])),
+        ],
+        vec![change("z/e/absent", None), change("z", Some(vec![2]))],
+        vec![change("z", Some(vec![2]))],
+    ] {
+        let what = format!("{:?}", batch.iter().map(|c| c.path.clone()).collect::<Vec<_>>());
+        let refused = std::pin::pin!(core.edit(Some(&id), batch, "", 2, &mut fetch))
+            .poll(&mut Context::from_waker(Waker::noop()));
+        assert!(
+            matches!(refused, Poll::Ready(Err(Error::Unsupported))),
+            "an untouched directory was replaced: {what}"
+        );
+    }
+    assert_eq!(run(core.read(&id, "d/f", &mut fetch)), b"f");
+    let listed = run(core.list(&id, "d", &mut fetch));
+    assert!(listed.iter().any(|n| n["name"] == "e" && n["type"] == "dir"));
+}

@@ -25,6 +25,7 @@ Parts of this package are ported from scikit-learn 1.9.1 (https://github.com/sci
 - **`py/sklearn/utils/_sk_available_if.py`:** from `sklearn/utils/_available_if.py`.
 - **`py/sklearn/utils/_sk_stats.py`:** `_weighted_percentile`, from `sklearn/utils/stats.py`.
 - **`py/sklearn/utils/multiclass.py`:** from `sklearn/utils/multiclass.py`.
+- **`py/sklearn/tree/`:** DecisionTreeRegressor, from `sklearn/tree/`: `_sk_classes.py` from `_classes.py` (BaseDecisionTree and DecisionTreeRegressor); `_sk_tree.py` from `_tree.pyx` (Tree, DepthFirstTreeBuilder and BestFirstTreeBuilder); `_sk_splitter.py` from `_splitter.pyx` (BestSplitter, node_split_best), `_partitioner.pyx` (DensePartitioner), `_utils.pyx` (rand_int), `sklearn/utils/_random.pxd` (our_rand_r) and `sklearn/utils/_sorting.pyx` (simultaneous_sort); `_sk_criterion.py` from `_criterion.pyx` (MSE, MAE and Poisson) and `_utils.pyx` (WeightedFenwickTree).
 - **`py/sklearn/datasets/__init__.py`:** the loaders, from `sklearn/datasets/_base.py`.
 - **The bundled datasets' data and descriptions** (`sklearn/datasets/data/`, `sklearn/datasets/descr/`) are a package of their own, `optional/sklearn-datasets` (its NOTICE.md), which the loaders import when called.
 
