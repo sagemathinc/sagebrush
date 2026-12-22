@@ -5,7 +5,7 @@ export { browserLocation } from "./location-browser";
 export { installAgentHistory, takeMissed } from "./agent-history";
 export { authorOf, authorProblem, authorText, stepText, versionLine } from "./author";
 export * from "../notebook/history.js";
-export { IdbPatchStore, IdbStore, openHistoryDb } from "../notebook/stores.js";
+export { IdbPatchStore, IdbStore, openHistoryDb, openDb, deleteNotebookRecord } from "../notebook/stores.js";
 export { PATCH_PAYLOAD_MAX } from "./e2e/doc-payload";
 export { fileTools } from "../agents/om/file-tools";
 export { authorFor, missedNotice } from "../agents/om/open-model";
