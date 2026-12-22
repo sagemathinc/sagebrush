@@ -52,6 +52,8 @@ export const SECRETS = {
   "token-check": ["CF_DEV_WORKER_TOKEN", "SYNC_URL_KEY"],
   // (the keys Worker has no secret of its own: the DEV Worker token deploys and reads it back, nothing else)
   "keys-dev": ["CF_DEV_WORKER_TOKEN"],
+  // (the site's list of deploys, written to DEV's D1 after the deploy)
+  "site-changes": ["CF_DEV_WORKER_TOKEN"],
   deploy: ["CF_DEV_WORKER_TOKEN", "DEV_AUTH_TOKEN", "SESSION_KEY", "SYNC_ACCOUNTS", "SYNC_URL_KEY"],
 };
 // (the jobs that hold the DEV Worker token and install the cf CLI: never with install scripts)
@@ -87,7 +89,7 @@ export function check(text, { enabled = false } = {}) {
     if (!/^ {4}permissions:/m.test(t)) fail(`job ${name} doesn't state its permissions`);
     if (!/^ {4}timeout-minutes: \d+/m.test(t)) fail(`job ${name} has no timeout`);
     const env = /^ {4}environment: (.*)$/m.exec(t)?.[1];
-    if (["deploy", "token-check", "keys-dev"].includes(name) ? env !== "dev" : env !== undefined) fail(`job ${name}'s environment is ${env}`);
+    if (["deploy", "token-check", "keys-dev", "site-changes"].includes(name) ? env !== "dev" : env !== undefined) fail(`job ${name}'s environment is ${env}`);
     // (the release n comes from master's first-parent line: plan's and build's checkouts are the full history)
     if (["plan", "build"].includes(name)) for (const st of t.split(/\n(?= {6}- )/).filter((x) => /uses: actions\/checkout@/.test(x))) if (!/\n {10}fetch-depth: 0\n/.test(st + "\n")) fail(`job ${name} checks out without fetch-depth: 0`);
     if (name === "plan" && !/^ {4}if: inputs\.mode != 'token-check'$/m.test(t)) fail("job plan runs in token-check mode (N-TC-1: if: inputs.mode != 'token-check')");
@@ -174,6 +176,7 @@ export function check(text, { enabled = false } = {}) {
   if (!/^ {4}needs: \[plan, build\]$/m.test(dj.join("\n"))) fail("deploy doesn't need build (whose build-release.sh writes the release it gates)");
   // (DEV's D1 migrations: after the prior state and the write-ahead attempt, before cf deploy; migrations_applied
   // reaches only plan's decision (ACK) and this step (MIGRATIONS))
+  for (const x of checkSiteChangesJob(jobs)) fail(x);
   for (const x of checkD1Step(dj, { mode: "dev", token: "CF_DEV_WORKER_TOKEN", input: "migrations_applied", after: ["npm ci --ignore-scripts", "dev-state.mjs prior", "attempt.mjs start"] })) fail(x);
   if (lines.filter((l) => /inputs\.migrations_applied\b/.test(l)).length !== 2 || !pj.includes("          ACK: ${{ inputs.migrations_applied }}")) fail("migrations_applied doesn't reach exactly plan's decision (ACK) and deploy's D1 migrations step (MIGRATIONS)");
   for (const x of checkKeysJob(jobs)) fail(x);
@@ -274,6 +277,35 @@ export function checkTick(text, { enabled = false } = {}) {
   return problems;
 }
 
+// The site's list of deploys (site-changes.mjs), fail-safe in both workflows: it runs only once the deploy is recorded,
+// its failure is never the deploy's, and its step runs that script alone.  DEV: a job of its own that nothing needs.
+// PROD: the step right after the record's in the approved deploy job (a second job would ask for a second approval).
+export const siteChangesStep = (mode, token) => [...(mode === "prod" ? ["        continue-on-error: true", "        timeout-minutes: 5"] : []), "        env:", `          CLOUDFLARE_API_TOKEN: \${{ secrets.${token} }}`,
+  "          CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}", "          GITHUB_TOKEN: ${{ github.token }}", "          REPO: ${{ github.repository }}", `        run: node web/cloud/deploy/site-changes.mjs ${mode}`];
+// (DEV's whole job, exactly: a step before the script's own could change the script that then runs beside the token)
+export const siteChangesJob = () => ["    needs: [plan, deploy]", "    if: needs.deploy.result == 'success'", "    continue-on-error: true", "    runs-on: ubuntu-24.04", "    timeout-minutes: 5", "    environment: dev",
+  "    permissions:", "      contents: read", "      deployments: read", "    steps:",
+  "      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0", "        with:", "          ref: ${{ needs.plan.outputs.main }}", "          persist-credentials: false",
+  "      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0", "        with:", '          node-version: "24.21.0"',
+  "      - name: the deploys the site's list doesn't have yet", ...siteChangesStep("dev", "CF_DEV_WORKER_TOKEN")];
+export function checkSiteChangesJob(jobs) {
+  const problems = [], fail = (m) => problems.push(m);
+  for (const [name, body] of Object.entries(jobs)) {
+    let needs = false;
+    for (const [n, l] of body) {
+      if (name !== "site-changes" && !/^\s*#/.test(l) && /site-changes\.mjs/.test(l)) fail(`line ${n}: job ${name} runs site-changes.mjs, which runs only in its own job`);
+      // (needs: on its line, or a list under it)
+      if (/^ {4}\S/.test(l)) needs = /^ {4}needs:/.test(l);
+      if (needs && !/^\s*#/.test(l) && /\bsite-changes\b/.test(l)) fail(`line ${n}: job ${name} needs site-changes: nothing may wait on the list`);
+    }
+  }
+  if (!jobs["site-changes"]) return [...problems, "no site-changes job"];
+  const lines = jobs["site-changes"].map(([, l]) => l).filter((l) => l.trim() && !/^ {2}#/.test(l)), want = siteChangesJob();
+  const at = want.findIndex((l, i) => l !== lines[i]);
+  if (at >= 0 || lines.length !== want.length) fail(`job site-changes isn't exactly the reviewed one, from ${JSON.stringify(at < 0 ? lines[want.length] : lines[at] ?? null)}`);
+  return problems;
+}
+
 export function checkD1Step(lines, { mode, token, input, after }) {
   const problems = [];
   const fail = (m) => problems.push(m);
@@ -364,10 +396,13 @@ export function checkProd(text) {
     else if (steps.length && !/^ {0,4}\S/.test(l)) steps.at(-1).push(l);
   }
   for (const [i, l] of lines.entries()) for (const m of l.matchAll(/secrets\s*[.[]\s*['"]?([A-Za-z0-9_]+)/g)) if (!(m[1] in PROD_SECRETS)) fail(`line ${i + 1}: secret ${m[1]}, not one of ${Object.keys(PROD_SECRETS).join(", ")}`);
+  // (the list of deploys: the one other step with the D1 token, after the record's, exactly as reviewed)
+  const list = steps.findIndex((st) => st.some((l) => l.includes("site-changes.mjs"))), rec = steps.findIndex((st) => st.some((l) => l.includes("record.mjs success")));
+  if (list < 0 || list !== rec + 1 || rec < 0 || JSON.stringify(steps[list].slice(1).filter((l) => l.trim())) !== JSON.stringify(siteChangesStep("prod", "CF_PROD_D1_TOKEN")) || lines.filter((l) => l.includes("site-changes.mjs")).length !== 1) fail("the site's list of deploys isn't exactly the reviewed step, right after the deploy's record");
   for (const [s, marker] of Object.entries(PROD_SECRETS)) {
     const n = lines.filter((l) => new RegExp(`secrets\\s*[.[]\\s*['"]?${s}\\b`).test(l)).length;
     const at = steps.findIndex((st) => st.some((l) => l.includes(marker)));
-    if (n !== 1 || at < 0 || !steps[at].includes(`          CLOUDFLARE_API_TOKEN: \${{ secrets.${s} }}`)) fail(`secret ${s} isn't exactly once in the workflow, as CLOUDFLARE_API_TOKEN in the env of the deploy job's step that runs ${marker}`);
+    if (n !== (s === "CF_PROD_D1_TOKEN" ? 2 : 1) || at < 0 || !steps[at].includes(`          CLOUDFLARE_API_TOKEN: \${{ secrets.${s} }}`)) fail(`secret ${s} isn't exactly ${s === "CF_PROD_D1_TOKEN" ? "twice (the D1 migrations and the site's list of deploys)" : "once"} in the workflow, as CLOUDFLARE_API_TOKEN in the env of the deploy job's step that runs ${marker}`);
   }
   if (lines.filter((l) => /inputs\.migrations\b/.test(l)).length !== 1) fail("the input migrations doesn't reach exactly the D1 migrations step, as MIGRATIONS");
   for (const x of checkD1Step(dj, { mode: "prod", token: "CF_PROD_D1_TOKEN", input: "migrations", after: ["check-artifact.mjs", "npm ci --ignore-scripts"] })) fail(x);

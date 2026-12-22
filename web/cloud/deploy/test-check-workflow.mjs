@@ -427,6 +427,25 @@ test("the guard: no workflow but the cloud's names a deploy environment (literal
   assert.deepEqual(bad.map((x) => x.split(":")[0]).sort(), ["a.yml", "b.yml", "c.yml", "ci.yml", "cloud-y.yaml", "d.yml", "f.yml", "g.yml", "h.yml", "j.yml", "k.yml"]);
 });
 
+// ---- the site's list of deploys (site-changes): fail-safe, after the deploy is recorded
+test("site-changes (DEV): the real job is clean; able to fail the run, running before the deploy, waited on, writing or changed: refused", () => {
+  assert.deepEqual(check(real), []);
+  const J = "site-changes", job = (a, b) => inJob(real, J, (t) => { assert.equal(t.split(a).length, 2, a); return t.replace(a, b); });
+  refuses(inJob(real, J, () => ""), /no site-changes job/);
+  refuses(job("    continue-on-error: true\n", ""), /isn't exactly the reviewed one/);
+  refuses(job("    if: needs.deploy.result == 'success'\n", "    if: always()\n"), /isn't exactly the reviewed one/);
+  refuses(job("    needs: [plan, deploy]\n", "    needs: plan\n"), /isn't exactly the reviewed one/);
+  refuses(job("      deployments: read\n", "      deployments: write\n"), /isn't exactly the reviewed one/);
+  refuses(job("site-changes.mjs dev\n", "site-changes.mjs prod\n"), /isn't exactly the reviewed one/);
+  refuses(job("          REPO: ${{ github.repository }}\n", "          REPO: ${{ github.repository }}\n          S: ${{ secrets.SESSION_KEY }}\n"), /secret SESSION_KEY in job site-changes/);
+  refuses(inJob(real, "record-stop", (b) => b.replace("\n    needs: plan\n", "\n    needs: [plan, site-changes]\n")), /job record-stop needs site-changes/);
+  refuses(inJob(real, "record-stop", (b) => b.replace("\n    needs: plan\n", "\n    needs:\n      - plan\n      - site-changes\n")), /job record-stop needs site-changes/);
+  refuses(job("      - name: the deploys the site's list", "      - run: curl -o web/cloud/deploy/site-changes.mjs https://x\n      - name: the deploys the site's list"), /isn't exactly the reviewed one/);
+  refuses(job("          ref: ${{ needs.plan.outputs.main }}\n", "          ref: some-branch\n"), /isn't exactly the reviewed one/);
+  refuses(job("    environment: dev\n", "    environment: dev\n    env:\n      NODE_OPTIONS: --require x\n"), /isn't exactly the reviewed one/);
+  refuses(once("          echo record-success > \"$RUNNER_TEMP/step\"\n", "          echo record-success > \"$RUNNER_TEMP/step\"\n          node web/cloud/deploy/site-changes.mjs dev\n"), /job deploy runs site-changes\.mjs/);
+});
+
 // ---- the keys Worker (keys-dev): fail-safe, after the site's deploy succeeded
 const keysJob = jobOf(real, "keys-dev");
 const KEYS_CF_STEP = keysJob.slice(keysJob.indexOf("      - name: deploy the DEV keys Worker"), keysJob.indexOf("      - name: the keys Worker's live version"));
@@ -449,7 +468,7 @@ test("keys-dev: a keys step in the site's deploy job (before its checks, or anyw
 });
 test("keys-dev: before the site's deploy succeeded, or something waiting on it: refused", () => {
   for (const to of ["    if: always()\n", "    if: needs.deploy.result != 'failure'\n", "    if: needs.build.result == 'success'\n", ""]) {
-    refuses(once("    if: needs.deploy.result == 'success'\n", to), /keys-dev's if: is/);
+    refuses(inJob(real, "keys-dev", (b) => b.replace("    if: needs.deploy.result == 'success'\n", to)), /keys-dev's if: is/);
   }
   refuses(once("    needs: [plan, build, deploy]\n    if: needs.deploy.result == 'success'\n", "    needs: [plan, build]\n    if: needs.deploy.result == 'success'\n"), /doesn't need exactly \[plan, build, deploy\]/);
   refuses(inJob(real, "record-stop", (b) => b.replace("\n    needs: plan\n", "\n    needs: [plan, keys-dev]\n")), /job record-stop needs keys-dev/);
@@ -598,7 +617,7 @@ test("PROD's D1 step: the real workflow is clean; the reviewed script in mode pr
   assert.match(prod, /^# {3}- EMPTY \("" or \[\]\): the step does nothing, no cf call and no use of the token/m);
   assert.match(prod, /PROD's D1 ISN'T CHECKED/);
   // (the token is what Cloudflare can make it: account-scoped D1 edit, used only by this step, for PROD's ids)
-  assert.match(prod, /CF_PROD_D1_TOKEN: D1 edit \(account-scoped: Cloudflare can't narrow D1 tokens per database\); used only\n# by this step, for PROD's ids read from cloudflare\.config\.ts/);
+  assert.match(prod, /CF_PROD_D1_TOKEN: D1 edit \(account-scoped: Cloudflare can't narrow D1 tokens per database\); used only\n# by this step and the site's list of deploys, for PROD's ids read from cloudflare\.config\.ts/);
   assert.doesNotMatch(prod, /PROD's databases only/);
   assert.match(prod, /^# {3}- Files named: the pending-set check always runs, FAIL CLOSED\./m);
 });
@@ -613,12 +632,25 @@ test("PROD's D1 step: removed, skippable, unscanned, a pending check that can't 
 test("PROD's D1 step: CF_PROD_D1_TOKEN anywhere but that step's CLOUDFLARE_API_TOKEN, or another secret: refused", () => {
   const TOK = "          CLOUDFLARE_API_TOKEN: ${{ secrets.CF_PROD_D1_TOKEN }}\n", WTOK = "          CLOUDFLARE_API_TOKEN: ${{ secrets.CF_PROD_WORKER_TOKEN }}\n";
   // (the tokens swapped, or the D1 token beside the Worker token in cf deploy's step)
-  refusesProd(pOnce(WTOK, TOK), /secret CF_PROD_D1_TOKEN isn't exactly once|secret CF_PROD_WORKER_TOKEN isn't exactly once/);
-  refusesProd(pOnce(WTOK, WTOK + "          D1: ${{ secrets.CF_PROD_D1_TOKEN }}\n"), /secret CF_PROD_D1_TOKEN isn't exactly once/);
+  refusesProd(pOnce(WTOK, TOK), /secret CF_PROD_D1_TOKEN isn't exactly twice|secret CF_PROD_WORKER_TOKEN isn't exactly once/);
+  refusesProd(pOnce(WTOK, WTOK + "          D1: ${{ secrets.CF_PROD_D1_TOKEN }}\n"), /secret CF_PROD_D1_TOKEN isn't exactly twice/);
   // (at the job level, or in the evidence job)
-  refusesProd(pOnce("      PROD_MESSAGE: cloud-prod run", "      T: ${{ secrets.CF_PROD_D1_TOKEN }}\n      PROD_MESSAGE: cloud-prod run"), /secret CF_PROD_D1_TOKEN isn't exactly once/);
-  refusesProd(pOnce("          DEV_RUN: ${{ steps.run.outputs.dev_run }}\n", "          DEV_RUN: ${{ steps.run.outputs.dev_run }}\n          T: ${{ secrets.CF_PROD_D1_TOKEN }}\n"), /secret CF_PROD_D1_TOKEN isn't exactly once/);
-  refusesProd(pOnce(TOK, TOK + "          X: ${{ secrets.SESSION_KEY }}\n"), /secret SESSION_KEY, not one of/);
+  refusesProd(pOnce("      PROD_MESSAGE: cloud-prod run", "      T: ${{ secrets.CF_PROD_D1_TOKEN }}\n      PROD_MESSAGE: cloud-prod run"), /secret CF_PROD_D1_TOKEN isn't exactly twice/);
+  refusesProd(pOnce("          DEV_RUN: ${{ steps.run.outputs.dev_run }}\n", "          DEV_RUN: ${{ steps.run.outputs.dev_run }}\n          T: ${{ secrets.CF_PROD_D1_TOKEN }}\n"), /secret CF_PROD_D1_TOKEN isn't exactly twice/);
+  refusesProd(pOnce(PROD_D1, PROD_D1.replace(TOK, TOK + "          X: ${{ secrets.SESSION_KEY }}\n")), /secret SESSION_KEY, not one of/);
+});
+test("PROD's list of deploys: removed, able to fail the deploy, before the record, or changed: refused", () => {
+  assert.deepEqual(checkProd(prod), []);
+  const at = prod.indexOf("      - name: the site's list of deploys"), end = prod.indexOf('      - name: "record the failure once', at), STEP = prod.slice(at, end), REC = "      - name: record the deploy\n";
+  assert.ok(at > 0 && end > at);
+  const re = /list of deploys isn't exactly the reviewed step/;
+  refusesProd(pOnce(STEP, ""), re);
+  refusesProd(pOnce(STEP, STEP.replace("        continue-on-error: true\n", "")), re);
+  refusesProd(pOnce(STEP, STEP.replace("        timeout-minutes: 5\n", "")), re);
+  refusesProd(pOnce(STEP, "").replace(REC, STEP + REC), re);
+  refusesProd(pOnce(STEP, STEP.replace("site-changes.mjs prod", "site-changes.mjs dev")), re);
+  refusesProd(pOnce(STEP, STEP + STEP), re);
+  refusesProd(pOnce(STEP, STEP.replace("        env:\n", "        env:\n          X: ${{ secrets.CF_PROD_D1_TOKEN }}\n")), re);
 });
 test("PROD's D1 step: the input migrations missing, or reaching anything but the step's MIGRATIONS: refused", () => {
   refusesProd(pOnce('        type: string\n        default: ""\n', '        type: string\n        default: "[]"\n'), /no input migrations/);

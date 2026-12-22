@@ -13,7 +13,7 @@ name: cloud-prod
 #   serve the artifact's n and exactly its stamp; the outcome recorded once (deployments, prod-site).
 # The D1 migrations (web/cloud/deploy/d1-migrate.mjs --mode prod, the script cloud-dev.yml's deploy runs in mode dev;
 # with the secret CF_PROD_D1_TOKEN: D1 edit (account-scoped: Cloudflare can't narrow D1 tokens per database); used only
-# by this step, for PROD's ids read from cloudflare.config.ts, as CLOUDFLARE_API_TOKEN; cf's stdout and stderr logged
+# by this step and the site's list of deploys, for PROD's ids read from cloudflare.config.ts, as CLOUDFLARE_API_TOKEN; cf's stdout and stderr logged
 # apart and both scanned for it by scan-log.mjs before a line of either is printed): the input `migrations` is "" (none)
 # or JSON [{"name": "<full path>", "sha256": "<hex>"}], the shape of cloud-dev.yml's migrations_applied, and William's
 # approval of the run is his OK of each file it names.
@@ -216,6 +216,16 @@ jobs:
           echo record-success > "$RUNNER_TEMP/step"
           node web/cloud/deploy/prod.mjs payload "$RUNNER_TEMP/release" "$DEV_RUN" "${{ github.run_id }}" > "$RUNNER_TEMP/payload.json"
           node web/cloud/deploy/record.mjs success "$COMMIT" "$RUNNER_TEMP/payload.json" "deployed to PROD by run ${{ github.run_id }}"
+          echo recorded > "$RUNNER_TEMP/step"
+      - name: the site's list of deploys (after the record; its failure is never the deploy's, and the next deploy makes it up)
+        continue-on-error: true
+        timeout-minutes: 5
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CF_PROD_D1_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
+          GITHUB_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+        run: node web/cloud/deploy/site-changes.mjs prod
       - name: "record the failure once and note it (no rollback: William decides)"
         if: failure() || cancelled()
         env:
@@ -226,6 +236,8 @@ jobs:
           COMMIT: ${{ inputs.commit }}
         run: |
           STEP=$(cat "$RUNNER_TEMP/step" 2>/dev/null || echo setup)
+          # (cancelled, or out of time, after the record: the deploy succeeded, and is recorded so)
+          if [ "$STEP" = recorded ]; then echo "the deploy is recorded: nothing to note"; exit 0; fi
           node web/cloud/deploy/prod.mjs failure "$COMMIT" "$STEP" "the PROD deploy failed at $STEP" > "$RUNNER_TEMP/payload.json"
           node web/cloud/deploy/record.mjs failure "$COMMIT" "$RUNNER_TEMP/payload.json" "PROD deploy failed at $STEP, run ${{ github.run_id }}"
           node web/cloud/deploy/issue.mjs "$RUNNER_TEMP/payload.json" "The PROD deploy failed at $STEP"
