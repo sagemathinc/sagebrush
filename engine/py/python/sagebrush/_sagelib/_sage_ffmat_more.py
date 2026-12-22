@@ -8,7 +8,7 @@ Their values, errors and printing are the same whenever this loads."""
 import itertools
 
 import _sage_ff as _ff
-from _sage_ffmat import FFMatrix, FFVector, FFSubspace, identity_matrix, _sa, _vec_base
+from _sage_ffmat import FFMatrix, FFVector, FFSubspace, identity_matrix, _frozen, _sa, _vec_base
 
 
 def _check_mutable(M):
@@ -739,7 +739,7 @@ class FFMatrixMethods:
             M = self - lam * identity_matrix(self._base, n)
             if side == "left":
                 M = M.transpose()
-            out.append((lam, _Sequence(FFVector(self._base, r) for r in M._kernel_basis()), _sa().Integer(e)))
+            out.append((lam, _Sequence(_frozen(FFVector(self._base, r)) for r in M._kernel_basis()), _sa().Integer(e)))
         return out
 
     def eigenvectors_right(self, *args, **kwds):

@@ -62,3 +62,12 @@ t("mat3*mat12", lambda: matrix(C(3), 1, 2, [1, z3])*matrix(C(12), 2, 1, [z12, 1]
 t("mat3+z12", lambda: matrix(C(3), 1, 1, [z3]) + z12)
 t("mat3*vec12", lambda: matrix(C(3), 1, 2, [1, z3])*vector(C(12), [z12, 1]))
 t("poly", lambda: (C(12)['X'].gen() + z3, z3*C(12)['X'].gen()))
+# a quotient takes the inverse in the divisor's own field (it took 214 s in the field of degree 144)
+z7 = CyclotomicField(7).gen(); z45 = CyclotomicField(45).gen()
+q = z7/z45; print(q*z45 == z7, parent(q), q)
+q = z7/(z45 + 1); print(q*(z45 + 1) == z7, z45/z7*z7 == z45)
+print(CyclotomicField(12).gen()/CyclotomicField(3).gen(), CyclotomicField(3).gen()/CyclotomicField(12).gen())
+for m, n in [(7, 45), (12, 3), (3, 12), (3, 3)]:
+    try: print(CyclotomicField(m).gen()/CyclotomicField(n)(0))
+    except ZeroDivisionError as e: print("ZeroDivisionError")
+print(vector(CyclotomicField(12), [1, 2])/CyclotomicField(3).gen())

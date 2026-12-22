@@ -83,3 +83,11 @@ mat3*mat12 | [zeta12^2 + zeta12 - 1]
 mat3+z12 | [zeta12^2 + zeta12 - 1]
 mat3*vec12 | (zeta12^2 + zeta12 - 1)
 poly | (X + zeta12^2 - 1, (zeta12^2 - 1)*X)
+True Cyclotomic Field of order 315 and degree 144 zeta315^38
+True True
+-zeta12^3 zeta12^3
+ZeroDivisionError
+ZeroDivisionError
+ZeroDivisionError
+ZeroDivisionError
+(-zeta12^2, -2*zeta12^2)

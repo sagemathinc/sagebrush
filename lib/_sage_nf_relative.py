@@ -6,7 +6,7 @@ from fractions import Fraction as _F
 import sys as _sys
 
 from _sage_frac import QuotientRing_, QuotientElement
-from _sage_nf import NumberField_absolute, _ParentMethods, _is_nf_polynomial, _sa
+from _sage_nf import NumberField_absolute, _ParentMethods, _RationalValue, _is_nf_polynomial, _sa
 
 class NumberField_relative(QuotientRing_, _ParentMethods):
     """A simple extension K[b] of an absolute number field K."""
@@ -83,7 +83,7 @@ def _relative_op(method, reflected):
     """In mixed arithmetic extend the coefficient field, keeping the variable."""
     def op(self, other):
         from _sage_poly import Polynomial
-        if isinstance(other, (str, list, tuple, dict)):
+        if isinstance(other, (str, list, tuple, dict)) or type(other).__name__ == "FFVector":
             return NotImplemented
         if isinstance(other, Polynomial) or _is_nf_polynomial(other):
             f = self._S[other.variable_name()](other.list())
@@ -97,7 +97,7 @@ def _relative_op(method, reflected):
     return op
 
 
-class _RelativeElement(QuotientElement):
+class _RelativeElement(_RationalValue, QuotientElement):
     """Use quotient arithmetic, but coerce as a number field element."""
 
     __slots__ = ()

@@ -868,6 +868,9 @@ class Rational(_Fraction):
                 # uint64 held one, and adding QQ(np.int64(1)) promoted it to float64, 2^53 + 1 read as 2^53;
                 # audit B1404)
                 return _Fraction.__new__(cls, int(x.numerator), int(x.denominator))
+            if hasattr(x, "_rational_"):
+                # (a rational element of a number field: vector([sqrt2, 3])[1])
+                return _Fraction.__new__(cls, x._rational_())
         return _Fraction.__new__(cls, x)
 
     def __repr__(self):
@@ -2005,6 +2008,9 @@ def _int_value(x=0, base=0):
         # (Sage's own names for the classes it refuses)
         cls = "<class 'complex'>" if type(x) is complex else "<class 'sage.rings.complex_mpfr.ComplexNumber'>"
         raise TypeError("unable to coerce %s to an integer" % cls)
+    if hasattr(x, "_is_rational"):
+        # (an element of a number field: K(1/2) is refused, where int() truncates it)
+        return int(x._integer_())
     if not isinstance(x, (bytearray, memoryview)):  # (int() reads those; Sage refuses them)
         try:
             return int(x)
@@ -3447,6 +3453,13 @@ def gcd(*args):
             a = _Fraction(a)
             r = _Fraction(_math.gcd(r.numerator, a.numerator), _math.lcm(r.denominator, a.denominator))
         return _q(r)
+    k = next((a for a in args if hasattr(a, "_is_rational")), None)
+    if k is not None:
+        # (elements of a number field: 1 there, or 0)
+        i = next(i for i, a in enumerate(args) if a is k)
+        for a in args[:i] + args[i + 1:]:
+            k = k.gcd(a)
+        return k
     if len(args) == 2 and _exact_int(args[0]) and _exact_int(args[1]) and _engine_size(*args, _ENGINE_GCD_MIN_BITS):
         # (the arguments' own values, as math.gcd reads them: no __int__ or
         # __abs__ of a subclass)
@@ -3474,6 +3487,12 @@ def lcm(*args):
         for a in args[1:]:
             r = QQ(r).lcm(a)
         return r
+    k = next((a for a in args if hasattr(a, "_is_rational")), None)
+    if k is not None:
+        i = next(i for i, a in enumerate(args) if a is k)
+        for a in args[:i] + args[i + 1:]:
+            k = k.lcm(a)
+        return k
     return _math.lcm(*args)
 
 
@@ -3585,6 +3604,8 @@ def xgcd(a, b=None):
             g, u, w = xgcd(g, x)
             cs = [c * u for c in cs] + [w]
         return tuple([g] + cs)
+    if hasattr(a, "_is_rational") or hasattr(b, "_is_rational"):
+        return a.xgcd(b) if hasattr(a, "_is_rational") else b.parent()(a).xgcd(b)
     if _poly_like(a) or _poly_like(b):
         return a.xgcd(b) if _poly_like(a) else b.parent()(a).xgcd(b)
     if isinstance(a, _Fraction) or isinstance(b, _Fraction):
@@ -4318,6 +4339,8 @@ def binomial(n, k):
     from _sage_ff import IntegerMod, FiniteFieldElement
     if isinstance(n, (IntegerMod, FiniteFieldElement)):
         raise TypeError("cannot coerce arguments: positive characteristic not allowed in symbolic computations")
+    if type(n).__name__ == "NumberFieldElement" and n._is_rational():
+        n = _q(n._rational_())
     if _symbolic(n) or _symbolic(k):
         return _symbolic_fun("binomial", n, k)
     if isinstance(n, int) and type(n) not in (int, _Integer):
@@ -4725,6 +4748,8 @@ def factorial(n):
         (2432902008176640000, 9900)
     """
     from _sage_expr import Expression, gamma
+    if type(n).__name__ == "NumberFieldElement" and n._is_rational():
+        n = _q(n._rational_())
     if isinstance(n, Expression):
         try:
             value = n.pyobject()

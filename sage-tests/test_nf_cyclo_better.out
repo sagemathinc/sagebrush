@@ -9,3 +9,8 @@ D8 hashes | (True, True)
 D9 conv 12->9 | zeta9^3
 D10 conv 18->12 | zeta12^2
 D11 conv rational | 3
+D12 v*I | ((I*sqrt(2), I), Symbolic Ring)
+D13 order | (True, True, False)
+D14 order of vectors | True
+D15 divides | (True, True)
+D16 conjugate | 3

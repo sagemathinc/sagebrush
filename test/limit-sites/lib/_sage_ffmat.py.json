@@ -49,11 +49,6 @@
   "owner": "pcimc quick wins 3",
   "reason": "Sage's TypeError message for a GF(q) vector times a rational: matched words, no limit"
  },
- "lib/_sage_ffmat.py :: FFVector.__mul__ :: raise TypeError(\"unsupported operand parent(s) for *: '%s' and '%s'\" % (self.parent(), o.parent())) #0": {
-  "class": "none",
-  "owner": "pcimc quick wins 3",
-  "reason": "Sage's TypeError messages for products of a GF(q) vector with a rational or a non-ZZ matrix: matched words, no limit"
- },
  "lib/_sage_ffmat.py :: FFVector.__rmul__ :: TypeError: unsupported operand parent(s) for *: 'Rational Field' and 'Vector space of dimension 2 over Finite Field of size 5' #0": {
   "class": "none",
   "owner": "pcimc quick wins 3",
@@ -73,6 +68,11 @@
   "class": "none",
   "owner": "matrices over inexact fields",
   "reason": "Sage's refusal (TypeError) of a vector divided by anything that has no inverse (a str, a list, an object with its own __rtruediv__), in Sage's text; refuses nothing for size"
+ },
+ "lib/_sage_ffmat.py :: FFVector._finite_meet :: raise TypeError(\"unsupported operand parent(s) for *: '%s' and '%s'\" % (self.parent(), P)) #0": {
+  "class": "none",
+  "owner": "number fields",
+  "reason": "a TypeError for a vector and a matrix, vector or ring with no common parent, in Sage's coercion words; refuses nothing Sage computes"
  },
  "lib/_sage_ffmat.py :: FFVectorSpace.__contains__ :: except (TypeError, NotImplementedError, AttributeError): #0": {
   "class": "none",
@@ -289,6 +289,21 @@
   "class": "2",
   "owner": "linear algebra/runtime memory",
   "row": "inv-6"
+ },
+ "lib/_sage_ffmat.py :: _matrix_times_vector :: raise TypeError(\"unsupported operand parent(s) for *: '%s' and '%s'\" % ((v.parent(), M.parent()) if left else (M.parent(), v.parent()))) #0": {
+  "class": "none",
+  "owner": "number fields",
+  "reason": "a TypeError for a vector and a matrix, vector or ring with no common parent, in Sage's coercion words; refuses nothing Sage computes"
+ },
+ "lib/_sage_ffmat.py :: _nf_pushout :: NotImplementedError where one holds the other by their embeddings #0": {
+  "class": "coverage",
+  "owner": "number fields",
+  "reason": "sums and products of vectors over two different number fields of which one lies in the other by their embeddings (equality is decided); not available yet"
+ },
+ "lib/_sage_ffmat.py :: _nf_pushout :: raise NotImplementedError(\"vectors over %r and %r are not available together in sagebrush yet\" % (R, S)) #0": {
+  "class": "coverage",
+  "owner": "number fields",
+  "reason": "sums and products of vectors over two different number fields of which one lies in the other by their embeddings (equality is decided); not available yet"
  },
  "lib/_sage_ffmat.py :: _refusal :: \"\"\"A guard's refusal: its text, with the enforced cap of this operation #0": {
   "class": "2",
