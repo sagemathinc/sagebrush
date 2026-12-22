@@ -44,7 +44,11 @@ overtakes the old kernel near 96 x 96. The module takes about 2 ms to load, so a
 150 x 150, and the crossover sits past that, by the rule the LU already follows.
 
 An Inf or NaN isn't computed by the module (as for the LU). The unblocked loops run instead, so the non-finite values
-spread as in LAPACK's unblocked code. A session whose module predates `nd_qr` also keeps the old code.
+spread as in LAPACK's unblocked code (NumPy's is blocked for large matrices, where other entries become NaN). The caller
+looks for them first, so the module's memory isn't taken as well as the loops'. A session whose module predates `nd_qr` also keeps the old code.
+
+The module's call can't be interrupted, so the caller polls just before and just after it: 5.0 s for `qr` of 2500 x 2500,
+3.4 s for the first step of `lstsq` on 6000 x 1500.
 
 ## Signs
 
@@ -71,7 +75,7 @@ QR itself runs on one thread, like LU and Cholesky.
 
 - **Exact:** `engine/nd/check` multiplies the stored reflectors out in rational arithmetic and bounds A - QR, Q'Q - I,
   the formed Q and Q'B, each column relative to its own norm.
-- **Floating point:** twelve kinds of matrix (random, graded, rank-deficient, Hilbert, Vandermonde, badly scaled by
+- **Floating point:** thirteen kinds of matrix (random, graded, rank-deficient, Hilbert, Vandermonde, badly scaled by
   rows and by columns, near both ends of the range, zero columns) for n = 1 to 70, and at every block boundary tall,
   wide and complete; four kinds up to 1024 x 1024 and 4096 x 32. The bound is 4 max(m, n) eps.
 - **Against NumPy 2.5.1:** `numpy-tests/test_linalg_qr.py`, every mode on both sides of the crossovers.
@@ -123,8 +127,23 @@ about 5% at 512.
 `sagebrush-nd.wasm` grows from 90,288 to 107,404 bytes (+17,116). The older kernels module, embedded in the bundle,
 grows from 120,359 to 120,425 (+66) for the signs.
 
+## An Inf or NaN
+
+The loops update four columns at a time and stop computing where tau is NaN, since every entry they update is then NaN.
+
+| qr of an n x n matrix, ms | n = 100 | 300 | 700 |
+|---|---|---|---|
+| NaN at (1, 1): before / after | 1.57 / 1.10 | 18.2 / 8.4 | 207 / 82 |
+| NaN in the middle | 1.30 / 1.70 | 17.1 / 33.0 | 200 / 403 |
+| NaN in the last place | 1.33 / 1.92 | 17.4 / 37.8 | 202 / 451 |
+| Inf at (0, 0) | 0.91 / 2.78 | 4.4 / 36.2 | 17.7 / 450 |
+
+The old kernel stopped early for the Inf at (0, 0), with NaNs in other places than LAPACK's.
+
 ## Limits
 
+- With entries near 1e308 beside a column near 1e-305, that column's relative residual is 1.8e-12 (NumPy's is 9e-16). At
+  1e-300 both are at rounding level.
 - float32 is computed in float64 and rounded, as before; a complex matrix is still refused.
 - Column pivoting isn't supported, as before.
 - Below 96 x 96, mode `"r"` is still the slow loop.

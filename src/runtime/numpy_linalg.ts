@@ -425,6 +425,18 @@ function largest(x: Float64Array, len: number): number {
   return big;
 }
 
+const allFinite = (x: Float64Array) => !Number.isNaN(largest(x, x.length));
+
+// ndQr between two polls: the module can't be interrupted while it runs,
+// so a Ctrl-C pressed before it costs nothing and one pressed during it is taken at its end. The callers look for an Inf
+// or NaN first, so that the module's memory isn't taken for a matrix it doesn't compute.
+function qrRun(...job: Parameters<typeof ndQr>): ReturnType<typeof ndQr> {
+  pollInterrupt();
+  const N = ndQr(...job);
+  pollInterrupt();
+  return N;
+}
+
 // x *= 2^e, in two steps (each factor a normal power of two)
 function scalePow2(x: Float64Array, e: number): void {
   const e1 = Math.trunc(e / 2), s1 = 2 ** e1, s2 = 2 ** (e - e1);
@@ -435,33 +447,30 @@ function scalePow2(x: Float64Array, e: number): void {
 // -sign(alpha) times the column's norm, and a column already zero below the diagonal is left as it is (dlarfg's tau
 // = 0). On engine/nd where it is large enough; else dgeqr (WebAssembly or the loops of qrFactor, the same bits),
 // scaled by a power of two near the ends of the range, and only as far as that needs (small columns beside large
-// ones keep their digits). With an Inf or NaN, unblocked as dgeqr2 and dorg2r, so that they spread as in LAPACK.
+// ones keep their digits). With an Inf or NaN, unblocked as dgeqr2 and dorg2r, so that they spread as in those (NumPy's
+// LAPACK is blocked for large matrices, and a blocked update spreads them further).
 function qr(A: Float64Array, m: number, n: number, complete: boolean): [Float64Array, Float64Array, number] {
   const k = Math.min(m, n), qc = complete ? m : k;
-  if (qrNd(m, n, QR_ND_MIN)) {
-    const N = ndQr("q", m, n, qc, (f, a) => ndTranspose(A, 0, m, n, f, a));
-    if (N) {
-      const Q = new Float64Array(m * qc);
-      ndTranspose(N.f64, N.c, qc, m, Q, 0);
-      return [Q, upperOf(N.f64, N.a, m, n, qc), qc];
-    }
-  }
   const big = largest(A, m * n);
+  const N = qrNd(m, n, QR_ND_MIN) && big === big ? qrRun("q", m, n, qc, (f, a) => ndTranspose(A, 0, m, n, f, a)) : null;
+  if (N) {
+    const Q = new Float64Array(m * qc);
+    ndTranspose(N.f64, N.c, qc, m, Q, 0);
+    return [Q, upperOf(N.f64, N.a, m, n, qc), qc];
+  }
   if (big !== big) {
-    const [h, tau] = qrRaw(A, m, n);
-    const q = new Float64Array(m * qc), v = new Float64Array(m * n), Q = new Float64Array(m * qc);
-    ndTranspose(h, 0, m, n, v, 0);
-    for (let c = 0; c < qc; c++) q[c * m + c] = 1;
+    const { a, tau } = qrCols(A, m, n);
     // (dorg2r: each reflector on the columns right of its own, then its own column, e_j - tau v)
+    const q = new Float64Array(m * qc), Q = new Float64Array(m * qc);
+    for (let c = 0; c < qc; c++) q[c * m + c] = 1;
     for (let j = k - 1; j >= 0; j--) {
-      larfLeft(v, j * m + j, 1, m - j, tau[j], q, m, j, j + 1, qc);
+      if ((j & 15) === 15) pollInterrupt();
+      larfLeft(a, j * m + j, 1, m - j, tau[j], q, m, j, j + 1, qc);
       q[j * m + j] = 1 - tau[j];
-      for (let i = j + 1; i < m; i++) q[j * m + i] = -tau[j] * v[j * m + i];
+      for (let i = j + 1; i < m; i++) q[j * m + i] = -tau[j] * a[j * m + i];
     }
     ndTranspose(q, 0, qc, m, Q, 0);
-    const R = new Float64Array(qc * n);
-    for (let i = 0; i < qc; i++) for (let c = i; c < n; c++) R[i * n + c] = h[i * n + c];
-    return [Q, R, qc];
+    return [Q, upperOf(a, 0, m, n, qc), qc];
   }
   const e = qrShift(big);
   if (e) scalePow2((A = A.slice(0, m * n)), -e);
@@ -481,6 +490,13 @@ function upperOf(f: Float64Array, a: number, m: number, n: number, rr: number): 
   const R = new Float64Array(rr * n);
   for (let j = 0; j < n; j++) for (let i = 0, t = Math.min(rr, j + 1); i < t; i++) R[i * n + j] = f[a + j * m + i];
   return R;
+}
+
+// The first rr rows, row-major, of the column-major m x nb matrix at f[c]
+function rowsOf(f: Float64Array, c: number, m: number, nb: number, rr: number): Float64Array {
+  const C = new Float64Array(rr * nb);
+  for (let j = 0; j < nb; j++) for (let i = 0; i < rr; i++) C[i * nb + j] = f[c + j * m + i];
+  return C;
 }
 
 function qrLoops(A: Float64Array, m: number, n: number, complete: boolean): [Float64Array, Float64Array, number] {
@@ -517,21 +533,14 @@ function qrLoops(A: Float64Array, m: number, n: number, complete: boolean): [Flo
 // (complete) or its first min(m, n) rows (reduced), as Q^T B with qr()'s Q. The same operations in
 // the same order as the WebAssembly kernel (dqtb).
 function qrQtb(A: Float64Array, m: number, n: number, B: Float64Array, nb: number, complete: boolean): [Float64Array, Float64Array] {
-  if (qrNd(m, n, QR_ND_MIN)) {
-    const rr = complete ? m : Math.min(m, n);
-    const N = ndQr("qtc", m, n, nb, (f, a, _t, c) => (ndTranspose(A, 0, m, n, f, a), ndTranspose(B, 0, m, nb, f, c)));
-    if (N) {
-      const C = new Float64Array(rr * nb);
-      for (let j = 0; j < nb; j++) for (let i = 0; i < rr; i++) C[i * nb + j] = N.f64[N.c + j * m + i];
-      return [C, upperOf(N.f64, N.a, m, n, rr)];
-    }
-  }
-  const big = largest(A, m * n);
+  const big = largest(A, m * n), rr = complete ? m : Math.min(m, n);
+  const N = qrNd(m, n, QR_ND_MIN) && big === big && allFinite(B)
+    ? qrRun("qtc", m, n, nb, (f, a, _t, c) => (ndTranspose(A, 0, m, n, f, a), ndTranspose(B, 0, m, nb, f, c))) : null;
+  if (N) return [rowsOf(N.f64, N.c, m, nb, rr), upperOf(N.f64, N.a, m, n, rr)];
   if (big !== big) {
     // (an Inf or NaN: unblocked, as qr())
-    const [h, , C] = qrRaw(A, m, n, B, nb), rr = complete ? m : Math.min(m, n), R = new Float64Array(rr * n);
-    for (let i = 0; i < rr; i++) for (let c = i; c < n; c++) R[i * n + c] = h[i * n + c];
-    return [C.slice(0, rr * nb), R];
+    const { a, b } = qrCols(A, m, n, B, nb);
+    return [rowsOf(b, 0, m, nb, rr), upperOf(a, 0, m, n, rr)];
   }
   const e = qrShift(big);
   if (e) scalePow2((A = A.slice(0, m * n)), -e);
@@ -705,9 +714,11 @@ function lvec(a: Float64Array, iv: number, st: number, lv: number): Float64Array
 // column-major c (ld rows), v = [1, a[iv + st], a[iv + 2 st], ...] (lv elements); its last nonzero row of v and last
 // nonzero column of C first (which matter only for an Inf or NaN)
 function larfLeft(a: Float64Array, iv: number, st: number, lv: number, tau: number, c: Float64Array, ld: number, r0: number, c0: number, c1: number): void {
-  if (tau === 0) return;
-  const v = lvec(a, iv, st, lv);
-  while (lv > 0 && v[lv - 1] === 0) lv--;
+  if (tau === 0 || lv <= 0) return;
+  // (a column's vector is read where it lies, its 1 put in A for the time)
+  const v = st === 1 ? a : lvec(a, iv, st, lv), v0 = st === 1 ? iv : 0, d = v[v0];
+  v[v0] = 1;
+  while (lv > 0 && v[v0 + lv - 1] === 0) lv--;
   let lc = c1;
   for (; lc > c0; lc--) {
     const off = (lc - 1) * ld + r0;
@@ -715,42 +726,70 @@ function larfLeft(a: Float64Array, iv: number, st: number, lv: number, tau: numb
     for (let i = 0; i < lv; i++) if (c[off + i] !== 0) { nz = true; break; }
     if (nz) break;
   }
-  for (let col = c0; col < lc; col++) {
+  let col = c0;
+  // (tau NaN: every element becomes NaN, whatever v and c hold)
+  if (tau !== tau) for (; col < lc; col++) c.fill(NaN, col * ld + r0, col * ld + r0 + lv);
+  // (four columns at once, each with the operations it has alone: the sums' latencies overlap)
+  for (; col + 4 <= lc; col += 4) {
+    const p = col * ld + r0, q = p + ld, r = q + ld, s = r + ld;
+    let w0 = 0, w1 = 0, w2 = 0, w3 = 0;
+    for (let i = 0; i < lv; i++) {
+      const x = v[v0 + i];
+      w0 += c[p + i] * x;
+      w1 += c[q + i] * x;
+      w2 += c[r + i] * x;
+      w3 += c[s + i] * x;
+    }
+    w0 *= -tau;
+    w1 *= -tau;
+    w2 *= -tau;
+    w3 *= -tau;
+    for (let i = 0; i < lv; i++) {
+      const x = v[v0 + i];
+      c[p + i] += x * w0;
+      c[q + i] += x * w1;
+      c[r + i] += x * w2;
+      c[s + i] += x * w3;
+    }
+  }
+  for (; col < lc; col++) {
     const off = col * ld + r0;
     let w = 0;
-    for (let i = 0; i < lv; i++) w += c[off + i] * v[i];
+    for (let i = 0; i < lv; i++) w += c[off + i] * v[v0 + i];
     const tw = -tau * w;
-    for (let i = 0; i < lv; i++) c[off + i] += v[i] * tw;
+    for (let i = 0; i < lv; i++) c[off + i] += v[v0 + i] * tw;
   }
+  v[v0] = d;
 }
 
 // numpy.linalg.qr(a, mode="raw")'s factorization: LAPACK's dgeqrf (unblocked, as dgeqr2), on the m x n A (row-major):
 // each column's reflector from larfg (tau = 0 when the part below the diagonal is 0), applied to the trailing columns
 // as dlarf, and to the m x nb B (row-major) when given, as dormqr's Q^T B. [the factored A, row-major (R on and above
 // the diagonal, the reflectors' vectors below it), tau (min(m, n)), Q^T B (row-major)]
-function qrRaw(A: Float64Array, m: number, n: number, B: Float64Array | null = null, nb = 0): [Float64Array, Float64Array, Float64Array] {
-  const a = new Float64Array(m * n);
-  for (let i = 0; i < m; i++) for (let j = 0; j < n; j++) a[j * m + i] = A[i * n + j];
-  const b = new Float64Array(m * nb);
-  if (B) for (let i = 0; i < m; i++) for (let j = 0; j < nb; j++) b[j * m + i] = B[i * nb + j];
-  const k = Math.min(m, n);
-  const tau = new Float64Array(k);
+function qrRaw(A: Float64Array, m: number, n: number): [Float64Array, Float64Array] {
+  const { a, tau } = qrCols(A, m, n), R = new Float64Array(m * n);
+  ndTranspose(a, 0, n, m, R, 0);
+  return [R, tau];
+}
+
+// The same, column-major as computed: the factored A, tau, Q^T B
+function qrCols(A: Float64Array, m: number, n: number, B: Float64Array | null = null, nb = 0): { a: Float64Array; tau: Float64Array; b: Float64Array } {
+  const a = new Float64Array(m * n), b = new Float64Array(m * nb), k = Math.min(m, n), tau = new Float64Array(k);
+  ndTranspose(A, 0, m, n, a, 0);
+  if (B) ndTranspose(B, 0, m, nb, b, 0);
   for (let j = 0; j < k; j++) {
+    if ((j & 15) === 15) pollInterrupt();
     const d = j * m + j;
     const t = (tau[j] = larfg(a, d, d + 1, m - j - 1, 1));
     if (j < n - 1) larfLeft(a, d, 1, m - j, t, a, m, j, j + 1, n);
     if (nb) larfLeft(a, d, 1, m - j, t, b, m, j, 0, nb);
   }
-  const R = new Float64Array(m * n);
-  for (let i = 0; i < m; i++) for (let j = 0; j < n; j++) R[i * n + j] = a[j * m + i];
-  const C = new Float64Array(m * nb);
-  for (let i = 0; i < m; i++) for (let j = 0; j < nb; j++) C[i * nb + j] = b[j * m + i];
-  return [R, tau, C];
+  return { a, tau, b };
 }
 
 // qrRaw's factorization on engine/nd (the factored A, row-major, and tau), or null where that doesn't run it
 function qrRawNd(A: Float64Array, m: number, n: number): [Float64Array, Float64Array] | null {
-  const N = qrNd(m, n) ? ndQr("r", m, n, 0, (f, a) => ndTranspose(A, 0, m, n, f, a)) : null;
+  const N = qrNd(m, n) && allFinite(A) ? qrRun("r", m, n, 0, (f, a) => ndTranspose(A, 0, m, n, f, a)) : null;
   if (!N) return null;
   const R = new Float64Array(m * n);
   ndTranspose(N.f64, N.a, n, m, R, 0);
@@ -1318,7 +1357,7 @@ function gelsd(A: Float64Array, m: number, n: number, B0: Float64Array, k: numbe
   const mnthr = Math.floor(mn * 1.6);
   if (m >= n && m >= mnthr) {
     // (dgeqrf, dormqr: R's upper triangle, n x n; on engine/nd where it is large enough, else unblocked)
-    const F = qrNd(m, n) ? ndQr("qtc", m, n, k, (f, pa, _t, pc) => (f.set(a, pa), f.set(b, pc))) : null;
+    const F = qrNd(m, n) && allFinite(b) ? qrRun("qtc", m, n, k, (f, pa, _t, pc) => (f.set(a, pa), f.set(b, pc))) : null;
     if (F) {
       a.set(F.f64.subarray(F.a, F.a + m * n));
       b.set(F.f64.subarray(F.c, F.c + m * k));
@@ -1339,7 +1378,7 @@ function gelsd(A: Float64Array, m: number, n: number, B0: Float64Array, k: numbe
     const at = a;
     if (n >= mnthr) {
       const tau = (lqTau = new Float64Array(m));
-      const F = qrNd(n, m) ? ndQr("r", n, m, 0, (f, pa) => f.set(at, pa)) : null;
+      const F = qrNd(n, m) ? qrRun("r", n, m, 0, (f, pa) => f.set(at, pa)) : null;
       if (F) {
         at.set(F.f64.subarray(F.a, F.a + n * m));
         tau.set(F.f64.subarray(F.tau, F.tau + m));
@@ -1377,7 +1416,7 @@ function gelsd(A: Float64Array, m: number, n: number, B0: Float64Array, k: numbe
   else for (let i = N - 1; i >= 0; i--) larfLeft(W, i * M + i, 1, M - i, tq[i], z, n, i, 0, k);
   if (lq && lqTau) {
     const at = lq, tau = lqTau;
-    const F = qrNd(n, m) ? ndQr("qc", n, m, k, (f, pa, pt, pc) => (f.set(at, pa), f.set(tau, pt), f.set(z, pc))) : null;
+    const F = qrNd(n, m) && allFinite(z) ? qrRun("qc", n, m, k, (f, pa, pt, pc) => (f.set(at, pa), f.set(tau, pt), f.set(z, pc))) : null;
     if (F) z.set(F.f64.subarray(F.c, F.c + n * k));
     else for (let j = m - 1; j >= 0; j--) larfLeft(at, j * n + j, 1, n - j, tau[j], z, n, j, 0, k);
   }
@@ -2716,7 +2755,7 @@ newBuiltinModule("_nplinalg", (m) => {
     work(5 * r0 * c0 + 2 * Math.min(r0, c0) + (qrNd(r0, c0) ? ndQrWork(r0) : 0), "qr");
     const [A, r, c] = mat(a);
     if (upper) {
-      const k = Math.min(r, c), N = qrNd(r, c) ? ndQr("r", r, c, 0, (f, p) => ndTranspose(A, 0, r, c, f, p)) : null;
+      const k = Math.min(r, c), N = qrNd(r, c) && allFinite(A) ? qrRun("r", r, c, 0, (f, p) => ndTranspose(A, 0, r, c, f, p)) : null;
       if (N) return out(upperOf(N.f64, N.a, r, c, k), [k, c]);
       const h = qrRaw(A, r, c)[0], R = new Float64Array(k * c);
       for (let i = 0; i < k; i++) for (let j = i; j < c; j++) R[i * c + j] = h[i * c + j];

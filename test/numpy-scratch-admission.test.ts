@@ -69,6 +69,13 @@ test("each widening operation is refused one byte under the typed buffers it all
       "BT = np.ones((5, 6, 1, 1)).swapaxes(0, 1); ONE = np.ones((1, 1)); CBT = (np.ones((5, 6, 2, 2)) + 1j).swapaxes(0, 1); CTWO = np.ones((2, 2), complex)",
       // (upper_inverse, Rill's chol2inv: a contiguous U and a transposed view of one, which view() copies)
       "UT = rng.standard_normal((70, 70)) + 70 * np.eye(70); UTV = UT.T.copy().T",
+      // (qr and lstsq on engine/nd, from 160 x 160 and 96 x 96; and with a NaN or Inf, which the loops compute at every
+      // size: a review of the blocked QR found those over their admission)
+      "QM = {(m, n): rng.standard_normal((m, n)) for m, n in ((170, 170), (400, 170), (170, 400), (300, 100), (100, 300))}",
+      "QN = {k: rng.standard_normal(k) for k in ((90, 12), (12, 90), (100, 100), (170, 170), (400, 170), (170, 400), (2000, 20))}",
+      "for i, X in enumerate(QN.values()): X[1, 1] = (np.nan, np.inf)[i % 2]",
+      "QB = {m: rng.standard_normal((m, 3)) for m in (12, 90, 100, 170, 300, 400, 2000)}",
+      "QBN = {m: np.where(np.arange(3 * m).reshape(m, 3) == 4, np.nan, 1.0) for m in QB}",
       // (np.interp's witness in the Codex review of #9994: eight values on eight knots, so the slopes are precomputed)
       "IX = np.arange(8.); IF = 2 * IX; IC = IF + 1j * IF",
     ].join("\n"),
@@ -76,7 +83,37 @@ test("each widening operation is refused one byte under the typed buffers it all
   const main = Obj.getattr(require("../src/runtime").R.importModule("__main__"), "__dict__");
   const g = (name: string) => Obj.callObj(Obj.getattr(main, "__getitem__"), [name]);
   const call = (mod: string, fname: string, args: any[]) => Obj.callObj(Obj.getattr(g(mod), fname), args);
+  const at = (name: string, ...key: number[]) => Obj.callObj(Obj.getattr(g(name), "__getitem__"), [key.length > 1 ? Obj.tuple(key) : key[0]]);
+  // (what each QR call on engine/nd admits exactly, in float64s: the loops' share, and the module's)
+  const EXACT = new Map<string, () => number>();
+  const QR: [string, () => any][] = [];
+  const nd0 = require("../src/runtime/nd");
+  for (const [m, n] of [[170, 170], [400, 170], [170, 400]]) {
+    const k = Math.min(m, n), W = () => nd0.ndQrWork(m);
+    for (const [bad, A] of [["", () => at("QM", m, n)], [", a NaN or Inf", () => at("QN", m, n)]] as [string, () => any][]) {
+      const add = (name: string, units: () => number, f: () => any) => (EXACT.set(`${name} ${m} x ${n}${bad}`, units), QR.push([`${name} ${m} x ${n}${bad}`, f]));
+      add("qr", () => 3 * m * n + 3 * m * k + 3 * k * n + W(), () => call("L", "qr", [A(), false]));
+      add("complete qr", () => 6 * m * n + 3 * m * m + W(), () => call("L", "qr", [A(), true]));
+      add("qr_qtb", () => 4 * m * n + 12 * m + 3 * k * (n + 3) + W(), () => call("L", "qr_qtb", [A(), at("QB", m), false]));
+      add("raw", () => 5 * m * n + 2 * k + W(), () => call("L", "qr_raw", [A()]));
+      add("r", () => 5 * m * n + 2 * k + W(), () => call("L", "qr_raw", [A(), true]));
+    }
+    QR.push([`qr_qtb ${m} x ${n}, a NaN in B`, () => call("L", "qr_qtb", [at("QM", m, n), at("QBN", m), true])]);
+  }
+  for (const [m, n] of [[300, 100], [100, 300]]) for (const [bad, B] of [["", "QB"], [", a NaN in B", "QBN"]]) {
+    const mn = Math.min(m, n), mx = Math.max(m, n), name = `lstsq ${m} x ${n}${bad}`;
+    EXACT.set(name, () => 5 * m * n + 3 * mn * mn + 9 * m + 12 * mx + 8 * (m + n) + 3 + mx * (mn + 3) + mn + nd0.ndQrWork(mx));
+    QR.push([name, () => call("L", "gelsd", [at("QM", m, n), at(B, m), 1e-15])]);
+  }
+  for (const [m, n] of [[90, 12], [12, 90], [100, 100], [2000, 20]]) {
+    for (const full of m < 1000 ? [false, true] : [false]) {
+      QR.push([`qr ${m} x ${n}, a NaN or Inf, ${full ? "complete" : "reduced"}`, () => call("L", "qr", [at("QN", m, n), full])]);
+      QR.push([`qr_qtb ${m} x ${n}, a NaN or Inf, ${full ? "complete" : "reduced"}`, () => call("L", "qr_qtb", [at("QN", m, n), at("QB", m), full])]);
+    }
+    for (const upper of [false, true]) QR.push([`${upper ? "r" : "raw"} ${m} x ${n}, a NaN or Inf`, () => call("L", "qr_raw", [at("QN", m, n), upper])]);
+  }
   const CASES: [string, () => any][] = [
+    ...QR,
     ["sort uint8", () => call("N", "sort", [g("U8")])],
     ["argsort uint8", () => call("N", "argsort", [g("U8")])],
     ["argsort rows", () => call("N", "argsort", [g("F2"), 1])],
@@ -161,6 +198,16 @@ test("each widening operation is refused one byte under the typed buffers it all
       if (name.startsWith("upper_inverse") && nd.ndPath().path === "engine/nd") {
         const grew = nd.ndMemoryBytes() - w0;
         assert.ok(A + grew <= 8 * 5 * 70 * 70, `${name}: ${A} typed + ${grew} grown > admitted ${8 * 5 * 70 * 70}`);
+      }
+      // (a QR where engine/nd is large enough to run it: as cholesky above, the admitted figure exact)
+      if (EXACT.has(name) && nd.ndPath().path === "engine/nd") {
+        const exact = 8 * EXACT.get(name)!(), grew = nd.ndMemoryBytes() - w0;
+        assert.ok(A + grew <= exact, `${name}: ${A} typed + ${grew} grown > admitted ${exact}`);
+        np.ARRAY_LIMITS.bytes = exact - 1;
+        assert.throws(f, (e: any) => Obj.isinstance(e, Obj.T.MemoryError), `${name}: not refused one byte under ${exact}`);
+        np.ARRAY_LIMITS.bytes = exact;
+        f();
+        np.ARRAY_LIMITS.bytes = saved.bytes;
       }
       assert.ok(A > 0, `${name}: allocates something`);
       // (a .flat assignment writes through its positions: no position or value array the index's length, at most the
