@@ -24,7 +24,7 @@ import math
 import _graphics
 
 from . import fmt, mem
-from .args import Closure, DOTS, match
+from .args import DOTS, match
 from .eval import NotSupported, RError, MISSING
 from .values import NULL, Lang, RList, RVector, Sym, has_class, sym
 
@@ -83,7 +83,6 @@ class Page:
         self.log = ""
         self.panel = None
         self.xaxis = self.yaxis = None  # (ticks and labels other than the window's own numbers)
-        self.frame = True
         self.items = []
         self.bare = False  # (a page whose plot() failed in plot.xy: started, with no axes, box or labels drawn)
         # (par("mai") when the plot started, in inches (bottom, left, top, right): the plot region's margins; and a
@@ -706,30 +705,14 @@ def _plot_args(sess, call, args, method, sig):
             err.call = Lang(sym(method), list(call.args))
             err.frames = ["plot"]
         raise
-    # Only force the other arguments after matching. A formula's subset needs the data frame first.
+    # (the other arguments forced only after the matching)
     out = [(formal if formal is not None else name, v) for (name, v), formal in zip(args, plan)]
-    if method == "plot.formula":
-        out = [(name, force_arg(sess, v) if name == "data" else v) for name, v in out]
-        # (every argument but ylab, plot.formula's own, is evaluated with the data's columns first; ylab last,
-        # R 4.5.3: plot(y ~ x, d, ylim = range(y)) is d$y's range)
-        out.sort(key=lambda a: a[0] == "ylab")
-        return _box_dots(sess, out, {name for name, _ in out} - {"ylab", None})
     return [(name, force_arg(sess, v)) for name, v in out]
 
 
 def plot(sess, call, args):
     """Dispatch on x before forcing the other arguments of plot(x, y, ...)."""
-    from .formula import is_formula
     x = _arg(args, "x")
-    if is_formula(x):
-        sig = Closure("x", "data", DOTS, "subset", "ylab", "ask")
-        return _plot_formula(sess, call, _plot_args(sess, call, args, "plot.formula", sig))
-    if has_class(x, "factor"):
-        sig = Closure("x", "y", "legend.text", DOTS)
-        return _plot_factor(sess, call, _plot_args(sess, call, args, "plot.factor", sig))
-    if has_class(x, "table"):
-        sig = Closure("x", "type", "ylim", "lwd", "xlab", "ylab", "frame.plot", DOTS)
-        return _plot_table(sess, call, _plot_args(sess, call, args, "plot.table", sig))
     cls = getattr(x, "attrs", None) and x.attrs.get("class")
     if cls is not None and not set(cls.data) <= {"Date", "difftime", "AsIs", "data.frame"}:
         raise NotSupported('plot() of an object of class "%s"' % cls.data[0])
@@ -1127,7 +1110,7 @@ def _panel(page):
     else:
         xt, xv = _axis_values(x0, x1, "x" in page.log)
         yt, yv = _axis_values(y0, y1, "y" in page.log)
-        opts = dict(xlabel=page.xlab, ylabel=page.ylab, xmin=x0, xmax=x1, ymin=y0, ymax=y1, frame=page.frame,
+        opts = dict(xlabel=page.xlab, ylabel=page.ylab, xmin=x0, xmax=x1, ymin=y0, ymax=y1, frame=True,
                     legend=False, xticks=xt, xticklabels=_tick_labels(xv), yticks=yt, yticklabels=_tick_labels(yv),
                     margins=0)
     if page.xaxis is not None:
@@ -3396,7 +3379,7 @@ def _box_groups(sess, call, args):
     return groups
 
 
-def _box_dots(sess, args, scoped=("subset",)):
+def _box_dots(sess, args):
     """boxplot()'s `...` arrive unevaluated (eval.LAZY_DOTS): a formula's subset is evaluated with the data frame's
     columns first, as the formula method's model frame does (R 4.5.3: y <- 1:4; d <- data.frame(y = y + 2, ...);
     boxplot(y ~ g, data = d, subset = y > 2) keeps d's rows where d$y > 2); every other one in the call's order."""
@@ -3418,7 +3401,7 @@ def _box_dots(sess, args, scoped=("subset",)):
         if v is forced and forced is not None:
             v = data
         elif isinstance(v, LazyArg):
-            if name in scoped and is_formula(x) and isinstance(data, RList):
+            if name == "subset" and is_formula(x) and isinstance(data, RList):
                 from .withdata import _scope
                 scope = _scope(data)
                 if isinstance(scope, dict):
@@ -3631,279 +3614,8 @@ def _boxplot(sess, call, args, groups=None):
     return result
 
 
-# ---------------------------------------------------------------- plot methods
-
-def _without(args, *names):
-    return [(n, v) for n, v in args if n not in names]
-
-
-def _plot_factor(sess, call, args):
-    """A factor alone gives bars for table(x), with a numeric response it gives one box per level."""
-    x, y = _arg(args, "x"), _arg(args, "y")
-    dots = _without(args, "x", "y")
-    if y is MISSING:
-        from .tables import table
-        counts = table(sess, Lang(sym("table"), [(None, sym("x"))]), [(None, x)])
-        # The positions, edges, rectangle coordinates and labels of the bars, one per level.
-        with mem.reserve(len(counts.data), "double", (10 * len(counts.data), "double")):
-            return _under(["plot", "plot.factor"], ["barplot"], lambda: barplot(
-                sess, _call("barplot(table(x), axisnames = axisnames, ...)"), [("height", counts)] + dots))
-    return _factor_boxes(sess, call, x, y, dots + [("xlab", _cv("x")), ("ylab", _cv("y"))])
-
-
-def _factor_boxes(sess, call, x, y, args):
-    _only(args, ("xlab", "ylab", "ylim", "main", "col", "border", "horizontal", "range", "outline", "names",
-                 "subset"), "plot.factor")
-    if not isinstance(y, RVector) or y.type not in ("integer", "double") or (y.attrs and set(y.attrs) - {"names"}):
-        raise NotSupported("plot() of a factor with this response")
-    with mem.reserve(len(x.data), "double", (len(x.data), "integer"), (len(x.attrs["levels"].data) * 12, "double")):
-        return _under(["plot", "plot.factor", "boxplot", "boxplot.formula"], ["boxplot", "boxplot.default"],
-                      lambda: _boxplot(sess, call, _box_dots(sess, args), _grouped_boxes(y, x, args)))
-
-
-def _plot_formula(sess, call, args):
-    """Resolve y ~ x in data first, preserving the individual axes' missing values (R 4.5.3)."""
-    from .factors import factor, is_factor
-    f, data = _arg(args, "x"), _arg(args, "data")
-    if len(f.args) != 2:
-        raise NotSupported("plot() of this formula or data")
-    lhs, rhs = f.args[0][1], f.args[1][1]
-    grouped = (isinstance(rhs, Lang) and isinstance(rhs.fn, Sym) and rhs.fn.name == "factor"
-               and len(rhs.args) == 1 and rhs.args[0][0] is None)
-    predictor = rhs.args[0][1] if grouped else rhs
-    if not isinstance(lhs, Sym) or not isinstance(predictor, Sym):
-        raise NotSupported("plot() of this formula")
-
-    y, x = _formula_var(sess, data, lhs.name), _formula_var(sess, data, predictor.name)
-    if grouped:
-        x = factor(sess, rhs, [("x", x)])
-    if not all(isinstance(v, RVector) for v in (x, y)) or len(x.data) != len(y.data):
-        raise NotSupported("plot() of a formula without two vectors of the same length")
-    dots = _without(args, "x", "data") + [("xlab", _cv(fmt.deparse(rhs))), ("ylab", _cv(lhs.name))]
-    if is_factor(x):
-        _factor_boxes(sess, call, x, y, dots)
-    else:
-        if any(v.attrs and set(v.attrs) - {"names"} for v in (x, y)):
-            raise NotSupported("plot() of a formula with these attributes")
-        subset = _arg(args, "subset")
-        size = max(len(x.data), len(subset.data) if isinstance(subset, RVector) else 0)
-        with mem.reserve(size, "integer", (5 * size, "double")):
-            if subset not in (MISSING, NULL):
-                rows = _formula_rows(len(x.data), args)
-                x, y = (RVector(v.type, [v.data[i] for i in rows]) for v in (x, y))
-            _plot_default(sess, call, [("x", x), ("y", y)] + _without(dots, "subset"))
-    sess.visible = False
-    return NULL
-
-
-def _plot_table(sess, call, args):
-    """A one-way table: spikes at the numeric levels in increasing order, else at 1, 2, ..."""
-    from .access import _parse_number
-    x = _arg(args, "x")
-    if "dim" not in x.attrs or len(x.attrs["dim"].data) != 1:
-        raise NotSupported("plot() of a multi-way table (mosaic plot)")
-    dn = x.attrs.get("dimnames")
-    if not x.data or not isinstance(dn, RList) or not dn.data or not isinstance(dn.data[0], RVector):
-        raise NotSupported("plot() of an empty or unlabelled table")
-    if any(v is None or not math.isfinite(v) or v < 0 for v in x.data):
-        raise NotSupported("plot() of a table with negative or non-finite entries")
-    with mem.reserve(len(x.data), "double", (len(x.data), "integer"), (4 * len(x.data), "double")):
-        labels = dn.data[0].data
-        numeric = True
-        positions = [_parse_number(s) for s in labels]
-        if any(p is None or p is False or math.isnan(p) for p in positions):
-            positions = [float(i + 1) for i in range(len(labels))]
-            numeric = False
-        if not all(math.isfinite(p) for p in positions):
-            raise NotSupported("plot() of a table with infinite positions")
-        order = sorted(range(len(positions)), key=lambda i: positions[i])
-        xs = _dbl(positions[i] for i in order)
-        ys = _dbl(x.data[i] for i in order)
-        xlab = dn.attrs["names"].data[0] if dn.attrs and "names" in dn.attrs else ""
-        dots = _without(args, "x", "type")
-        kind = _string1(_arg(args, "type"), "plot.table(type =)") or "h"
-        if _arg(dots, "lwd") is MISSING:
-            dots.append(("lwd", _dv(2)))
-        defaults = [("xlab", _cv(xlab)), ("ylab", _cv(_label(call, "x", _plot_sig()))),
-                    ("ylim", _dv(0, max(ys.data)))]
-        _plot_default(sess, call, [("x", xs), ("y", ys), ("type", _cv("n" if kind == "h" else kind))] +
-                      dots + defaults)
-        page = _page(sess)
-        page.frame = numeric  # (names that aren't numbers: no box around the plot, R 4.5.3)
-        page.xaxis = (xs.data, ["NA" if labels[i] is None else labels[i] for i in order])
-        if kind == "h":
-            style = _style(dots, "plot.table", "plot.xy(xy, type, ...)", ["plot", "plot.table"])
-            quads = [(p, 0, p, h) for p, h in zip(xs.data, ys.data)]
-            page.items.append(("segments", quads, style["col"], 0, style["lwd"], 0.0, 0.0))
-        return xs
-
-
-# ---------------------------------------------------------------- quantile plots
-
-def _ppoints(n, a):
-    """Plotting positions for n order statistics, including the small-sample correction through n = 10."""
-    if a is None:
-        a = 0.375 if n <= 10 else 0.5
-    return ((i - a) / (n + 1 - 2 * a) for i in range(1, n + 1))
-
-
-def ppoints(sess, call, args):
-    v = _arg(args, "n")
-    if not isinstance(v, (RVector, RList)) or not v.data:
-        raise NotSupported("ppoints(n =) of this kind of value")
-    n = len(v.data)
-    if n == 1:
-        size = _number1(v, "ppoints(n =)", None)
-        if not math.isfinite(size) or not size.is_integer() or (v.attrs and "class" in v.attrs):
-            raise NotSupported("ppoints(n =) other than a finite integer")
-        n = max(0, int(size))
-    a = _number1(_arg(args, "a"), "ppoints(a =)", None)
-    if a is not None and not 0 <= a < 1:
-        raise NotSupported("ppoints(a =) outside [0, 1)")
-    with mem.reserve(n, "double"):
-        return _dbl(_ppoints(n, a))
-
-
-def _sample(v, fn):
-    if not (isinstance(v, RVector) and v.type in ("logical", "integer", "double")
-            and not (v.attrs and set(v.attrs) - {"names"})):
-        raise NotSupported("%s() of this kind of sample" % fn)
-    return v
-
-
-def _qq_flag(args, name, fn):
-    v = _arg(args, name)
-    if v is MISSING:
-        return name == "plot.it"
-    if not isinstance(v, RVector) or len(v.data) != 1 or v.data[0] is None or v.data[0] != v.data[0]:
-        raise NotSupported("%s(%s =) other than one truth value" % (fn, name))
-    return _flag(v, "if (%s) NULL" % name, [fn], "%s(%s =)" % (fn, name))
-
-
-def _qq_result(sess, x, y):
-    sess.visible = False
-    return _named_list([("x", x), ("y", y)])
-
-
-def qqnorm(sess, call, args):
-    """Assign qnorm(ppoints(n)) in stable rank order, leaving missing positions in the original sample."""
-    from .dist import qnorm
-    y = _sample(_arg(args, "y"), "qqnorm")
-    size = len(y.data)
-    with mem.reserve(size, "double", (size, "integer"), (4 * size, "double")):
-        order = [i for i, v in enumerate(y.data) if v is not None and v == v]
-        n = len(order)
-        if not n:
-            err = RError("y is empty or has only NAs", _method_call("qqnorm.default", call))
-            err.frames = ["qqnorm", "qqnorm.default"]
-            raise err
-        order.sort(key=lambda i: y.data[i])
-        scores = [None] * size
-        for i, p in zip(order, _ppoints(n, None)):
-            scores[i] = qnorm(p, 0.0, 1.0, True, False)
-        x = RVector("double", scores)
-        swap = _qq_flag(args, "datax", "qqnorm")
-        if _qq_flag(args, "plot.it", "qqnorm"):
-            dots = _without(args, "y", "plot.it", "datax", "ylim", "xlab", "ylab")
-            xl = _arg(args, "xlab", _cv("Theoretical Quantiles"))
-            yl = _arg(args, "ylab", _cv("Sample Quantiles"))
-            lim = _arg(args, "ylim", _dv(y.data[order[0]], y.data[order[-1]]))
-            if swap:
-                if _arg(args, "xlim") is not MISSING:
-                    raise NotSupported("qqnorm(datax = TRUE) with xlim")
-                xl, yl = yl, xl
-            plot_args = [("x", y if swap else x), ("y", x if swap else y), ("xlab", xl), ("ylab", yl),
-                         ("xlim" if swap else "ylim", lim)] + dots + [("main", _cv("Normal Q-Q Plot"))]
-            try:
-                _plot_default(sess, call, plot_args)
-            except RError as err:
-                err.frames = ["qqnorm", "qqnorm.default"] + list(err.frames or [])
-                raise
-        return _qq_result(sess, y, x) if swap else _qq_result(sess, x, y)
-
-
-def qqline(sess, call, args):
-    """The line through two sample quantiles and their matching normal quantiles, on the current page."""
-    from .dist import qnorm
-    from .stats import _quantile1
-    from .values import RBuiltin
-    y = _sample(_arg(args, "y"), "qqline")
-    dist = _arg(args, "distribution")
-    if dist is not MISSING and not (isinstance(dist, RBuiltin) and dist.name == "qnorm"):
-        raise NotSupported("qqline(distribution =) other than qnorm")
-    probs = _numbers(_arg(args, "probs", _dv(0.25, 0.75)), "qqline(probs =)")
-    if len(probs) != 2:
-        err = RError("length(probs) == 2 is not TRUE", call)
-        err.frames = ["qqline", "stopifnot"]
-        raise err
-    if any(p is None or not 0 <= p <= 1 for p in probs):
-        raise NotSupported("qqline(probs =) outside [0, 1]")
-    t = _number1(_arg(args, "qtype"), "qqline(qtype =)", 7)
-    if t not in range(1, 10):
-        raise NotSupported("qqline(qtype =) outside 1 to 9")
-    with mem.reserve(len(y.data), "double"):
-        values = sorted(float(v) for v in y.data if v is not None and v == v)
-        ys = [_quantile1(values, p, int(t)) if values else math.nan for p in probs]
-    xs = [qnorm(p, 0.0, 1.0, True, False) for p in probs]
-    if _qq_flag(args, "datax", "qqline"):
-        xs, ys = ys, xs
-    slope = (ys[1] - ys[0]) / (xs[1] - xs[0]) if xs[0] != xs[1] else math.nan
-    intercept = ys[0] - slope * xs[0]
-    lty = _arg(args, "lty", _iv(1))
-    if not isinstance(lty, RVector) or lty.data not in ([1], [2], ["solid"], ["dashed"]):
-        raise NotSupported("qqline(lty =) other than solid or dashed")
-    dashed = lty.data in ([2], ["dashed"])
-    dots = _without(args, "y", "distribution", "datax", "probs", "qtype", "lty")
-    _only(dots, ("col", "lwd"), "qqline")
-    try:
-        return abline(sess, call, [("a", _dv(intercept)), ("b", _dv(slope))] + dots, dashed=dashed)
-    except RError as err:
-        err.frames = ["qqline"] + list(err.frames or [])
-        raise
-
-
-def _interpolate(v, n, axis):
-    """Sample the longer sorted vector at n equally spaced positions including both ends (approx)."""
-    if not n:
-        other = "y" if axis == "x" else "x"
-        raise _error("'approx' requires n >= 1", "approx(1L:len%s, s%s, n = len%s)" % (axis, axis, other),
-                     ["qqplot", "approx"])
-    if n == 1:
-        return _dv(v.data[0])
-    step = (len(v.data) - 1) / (n - 1)
-    out = [float(v.data[0])]
-    for i in range(1, n - 1):
-        at = 1 + i * step
-        j = math.floor(at)
-        lo, hi = v.data[j - 1], v.data[j]
-        out.append(float(lo) if at == j else lo + (hi - lo) * (at - j))
-    out.append(float(v.data[-1]))
-    return RVector("double", out)
-
-
-def qqplot(sess, call, args):
-    """Two sorted samples, reducing the longer to the shorter one's length after removing missing values."""
-    from .vecops import sort
-    x, y = (_sample(_arg(args, name), "qqplot") for name in ("x", "y"))
-    dots = _without(args, "x", "y", "plot.it")
-    _check_dots(dots, ("xlab", "ylab", "xlim", "ylim", "main", "type"), "qqplot")
-    with mem.reserve(len(x.data) + len(y.data), "double", (5 * min(len(x.data), len(y.data)), "double")):
-        x, y = (sort(sess, call, [("x", v)]) for v in (x, y))
-        if len(x.data) > len(y.data):
-            x = _interpolate(x, len(y.data), "x")
-        elif len(y.data) > len(x.data):
-            y = _interpolate(y, len(x.data), "y")
-        if _qq_flag(args, "plot.it", "qqplot"):
-            for axis in ("x", "y"):
-                if _arg(dots, axis + "lab") is MISSING:
-                    dots.append((axis + "lab", _cv(_label(call, axis, _formals("qqplot")))))
-            _plot_default(sess, call, [("x", x), ("y", y)] + dots)
-        return _qq_result(sess, x, y)
-
-
 ENTRIES = {"plot": plot, "points": points, "lines": lines, "abline": abline, "par": par, "dev.off": dev_off,
            "graphics.off": graphics_off, "text": text, "mtext": mtext, "title": title, "axis": axis, "box": box,
            "segments": segments, "arrows": arrows, "rect": rect, "polygon": polygon, "curve": curve,
            "layout": layout, "legend": legend, "matplot": matplot, "matpoints": matpoints, "matlines": matlines,
-           "hist": hist, "barplot": barplot, "boxplot": boxplot,
-           "ppoints": ppoints, "qqnorm": qqnorm, "qqplot": qqplot, "qqline": qqline}
+           "hist": hist, "barplot": barplot, "boxplot": boxplot}

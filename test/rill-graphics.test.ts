@@ -188,44 +188,6 @@ print(json.dumps([len(pages), boxes, xs, svg]))
   assert.match(svg, />KEY<\/text>/);
 });
 
-test("R graphics: plot methods draw the groups and frequencies, qqline goes through both quantiles", () => {
-  const got = run(SHOW + `
-pages = []
-def capture(fig):
-    pages.append(s.graphics_page)
-    shown.append(fig._repr_mimebundle_())
-_graphics.host_display = capture
-out = {}
-svg, desc = figures('plot(factor(c("Alpha", "Beta", "Alpha")))')[0]
-out["bars"] = ["Alpha" in svg, "Beta" in svg, desc.count("1 bars")]
-figures('plot(table(c("10", "2", "10", "-4")))')
-out["spikes"] = pages[-1].items[0][1]
-svg, desc = figures('d <- data.frame(grp = factor(c("East", "West", "West")), score = 3:5); plot(score ~ grp, data = d)')[0]
-out["groups"] = ["East" in svg, "West" in svg, "x (grp)" in desc, "y (score)" in desc, desc.count("1 bars")]
-svg, desc = figures('v <- c(3, 10, NA, 5, 8); qqnorm(v); qqline(v, col = "red")')[0]
-out["line"] = pages[-1].items[-1][1]
-out["normal"] = ["Theoretical Quantiles" in svg, "Sample Quantiles" in svg, "#FF0000" in svg]
-svg, desc = figures('qqnorm(v, datax = TRUE); qqline(v, datax = TRUE, probs = c(0.1, 0.9), qtype = 8, lty = 2)')[0]
-out["swapped"] = pages[-1].items[-1][1]
-out["dashed"] = 'stroke-dasharray=' in svg
-status = _rill.run_cell("plot(table(1:2, 2:1))")
-out["mosaic"] = [status, _rill.cell_error()[0] if status else ""]
-print(json.dumps(out))
-`);
-  assert.deepEqual(got.bars, [true, true, 2]);
-  assert.deepEqual(got.spikes, [[-4, 0, -4, 1], [2, 0, 2, 1], [10, 0, 10, 2]]);
-  assert.deepEqual(got.groups, [true, true, true, true, 2]);
-  assert.deepEqual(got.normal, [true, true, true]);
-  assert.equal(got.dashed, true);
-  // From R 4.5.3's qnorm(p) and quantile(v, p, na.rm = TRUE, type = t), exchanging axes for datax.
-  for (const [line, a, b] of [[got.line, 6.5, 2.965204437011204], [got.swapped, -2.3800243360114015, 0.3661575901556002]]) {
-    assert.equal(line[0], "ab");
-    assert.ok(Math.abs(line[1] - a) < 1e-12 && Math.abs(line[2] - b) < 1e-12, JSON.stringify(line));
-  }
-  assert.equal(got.mosaic[0], 1);
-  assert.match(got.mosaic[1], /doesn't support .*mosaic plot.* yet/);
-});
-
 test("R graphics: boxplot()'s positions, notches, whisker ends and overlays are drawn where R draws them", () => {
   const got = run(SHOW + `
 from _rill import graphics
@@ -258,8 +220,7 @@ test("R graphics: empty groups, a lone box, borders, symbol outlines and legend 
   const got = run(SHOW + `
 svg = lambda src: figures(src)[-1][0]
 out = {}
-for k, src in {"empty": 'boxplot(list(a = 1:3, b = numeric(0)))', "notch": 'boxplot(list(a = 1:9, b = NA_real_), notch = TRUE)',
-               "level": 'd <- data.frame(y = 1:2, g = factor(c("a", "a"), levels = c("a", "zed"))); plot(y ~ g, d)'}.items():
+for k, src in {"empty": 'boxplot(list(a = 1:3, b = numeric(0)))', "notch": 'boxplot(list(a = 1:9, b = NA_real_), notch = TRUE)'}.items():
     s = svg(src)
     out[k] = [s.count("#D3D3D3") + s.count("#d3d3d3"), ">b<" in s or ">zed<" in s, ">1.5<" in s.split('text-anchor="end"')[0]]
 out["lone"] = ">UNIQ<" in svg('boxplot(1:3, names = "UNIQ")')
@@ -271,16 +232,14 @@ out["legend"] = [svg('plot(1:3, type = "n"); legend("top", c("a", "b"), %s)' % a
     ('pch = 1:2, lwd = 7, lty = 0', 'stroke-width="7"'), ('text.col = "#123456", title = "T"', 'fill="#123456"'),
     ('fill = c("#123456", NA)', 'fill="#123456"'))]
 out["na"] = ">NA<" in svg('plot(1:3); legend("top", c("a", NA), lty = 1)')
-out["table"] = [svg('plot(table(c(%s)))' % v).count("<rect") for v in ('"a", "b"', "1, 2")]
 print(json.dumps(out))
 `);
   // One box, the empty group's name under its place, and no numbers on the groups' axis.
-  for (const k of ["empty", "notch", "level"]) assert.deepEqual(got[k], [1, true, false], k);
+  for (const k of ["empty", "notch"]) assert.deepEqual(got[k], [1, true, false], k);
   assert.equal(got.lone, false, "a lone box has no name under it, whatever names = is");
   assert.deepEqual(got.border, [12, true, true], "the border's colour on every line; the median 3 wide; dashed whiskers");
   assert.equal(got.none, false, "border = NA draws no outliers");
   assert.deepEqual(got.lwd, [3, 3, 0, 3], "lwd is the outline's width; pch 16 has no outline");
   assert.deepEqual(got.legend, [2, 3, 1], "lwd on symbols; the title in text.col; no box for an NA fill");
   assert.equal(got.na, false, "an NA label isn't drawn");
-  assert.deepEqual(got.table, [1, 2], "names that aren't numbers: no box around the plot");
 });
