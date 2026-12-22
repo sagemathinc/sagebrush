@@ -139,11 +139,6 @@
   "owner": "Sage-mode matrices (shape and exponent checks)",
   "reason": "the Matrix class's documentation of Sage's refusals (shapes that don't agree, non-integral powers): examples, not limits"
  },
- "lib/_sage_matrix.py :: Matrix.LLL :: NotImplementedError, one outside (1/4, 1] a ValueError (it was #0": {
-  "class": "coverage",
-  "owner": "matrices",
-  "reason": "the docstring of matrix.LLL(): a delta above 99/100 is not implemented (an unsupported parameter, not a cap)"
- },
  "lib/_sage_matrix.py :: Matrix.__getitem__ :: A 100000 x 100000 matrix needs about 80 GB, but Sagebrush has a fixed limit of about 33 MB for one matrix. #0": {
   "class": "none",
   "owner": "memory guards' message (item D)"
@@ -187,6 +182,16 @@
   "class": "none",
   "owner": "Sage-mode matrices (shape and exponent checks)",
   "reason": "Sage's NotImplementedError for a matrix power with a non-integral exponent (the same message); it was truncated to an integer, a wrong answer; refuses nothing Sage computes"
+ },
+ "lib/_sage_matrix.py :: Matrix._residue_lift :: TypeError: unsupported operand parent(s) for *: 'Ring of integers modulo 6' and 'Full MatrixSpace of 1 by 2 dense matrices over Rational Field' #0": {
+  "class": "none",
+  "owner": "Sage-mode matrices",
+  "reason": "Sage's own TypeError for operands with no common parent, or its documentation"
+ },
+ "lib/_sage_matrix.py :: Matrix._residue_lift :: raise TypeError(\"unsupported operand parent(s) for %s: '%s' and '%s'\" % (op, a, b)) #0": {
+  "class": "none",
+  "owner": "Sage-mode matrices",
+  "reason": "Sage's own TypeError for operands with no common parent, or its documentation"
  },
  "lib/_sage_matrix.py :: Matrix._same_shape :: raise TypeError(\"unsupported operand parent(s) for %s: '%s' and '%s'\" % (op, self.parent(), other.parent())) #0": {
   "class": "none",

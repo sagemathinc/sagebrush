@@ -124,6 +124,16 @@
   "owner": "ideals/varieties",
   "reason": "The exact point solver requires rational input. Nonreal complex doubles cannot descend to QQ."
  },
+ "lib/_sage_mpoly.py :: QuotientRingElement._other :: except NotImplementedError: #0": {
+  "class": "none",
+  "owner": "multivariate polynomials",
+  "reason": "a question of coercion that a ring does not answer; nothing is refused here"
+ },
+ "lib/_sage_mpoly.py :: QuotientRingElement._other :: raise TypeError(\"unsupported operand parent(s) for %s: '%r' and '%r'\" % (op, self._Q, P)) #0": {
+  "class": "none",
+  "owner": "multivariate polynomials",
+  "reason": "Sage's own TypeError for operands with no common parent, or its documentation"
+ },
  "lib/_sage_mpoly.py :: _PlaneCurve._check_plane :: raise NotImplementedError(\"curve operations require the same affine plane over QQ\") #0": {
   "class": "coverage",
   "owner": "affine plane curves"

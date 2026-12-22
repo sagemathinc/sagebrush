@@ -34,6 +34,11 @@
   "owner": "power series",
   "reason": "the memory guard of exp and log of a power series: the estimated bytes of p coefficients against a quarter of the heap (_capacity.heap_figure), the typed SagebrushMemoryError past it"
  },
+ "lib/_sage_series.py :: Series._known_base :: raise NotImplementedError(\"a power series in %s with a polynomial in %s is not available in sagebrush yet\" % (R._name, \", \".join(W))) #0": {
+  "class": "coverage",
+  "owner": "power series",
+  "reason": "an option or a pair of parents Sage has and Sagebrush does not have yet; not a cap"
+ },
  "lib/_sage_series.py :: Series._poly_target :: raise TypeError(\"unsupported operand parent(s): '%r' and '%r'\" % (self._R, P)) #0": {
   "class": "none",
   "owner": "sage kernel",
@@ -89,10 +94,30 @@
   "owner": "power series",
   "reason": "the memory guard of a series' dense coefficient list (a dict of exponents): its slots against a quarter of the heap (_capacity.heap_figure), the typed SagebrushMemoryError past it"
  },
+ "lib/_sage_series.py :: _common_base :: are double fields), Z/m and Z/n in Z/gcd(m, n), two p-adic rings at the larger cap, QQ and Zp #0": {
+  "class": "none",
+  "owner": "power series",
+  "reason": "documentation: the precision cap of a p-adic ring"
+ },
+ "lib/_sage_series.py :: _eq_embedded :: raise NotImplementedError(\"comparing a series over %r with one over %r is not available in sagebrush yet\" % (K, F)) from None #0": {
+  "class": "coverage",
+  "owner": "power series",
+  "reason": "an option or a pair of parents Sage has and Sagebrush does not have yet; not a cap"
+ },
  "lib/_sage_series.py :: _first_counted :: raise NotImplementedError(\"LaurentSeriesRing with a count of 0 is not available in sagebrush yet\") #0": {
   "class": "coverage",
   "owner": "series rings",
   "reason": "LaurentSeriesRing with a count of 0 (Sage makes a ring that cannot print itself, L39): refused rather than guessed; not a cap"
+ },
+ "lib/_sage_series.py :: _maps :: except NotImplementedError: #0": {
+  "class": "none",
+  "owner": "power series",
+  "reason": "a question of coercion that a ring does not answer; nothing is refused here"
+ },
+ "lib/_sage_series.py :: _refuse :: raise TypeError(\"unsupported operand parent(s) for %s: '%r' and '%r'\" % ((op, R, S) if op != \"r/\" else (\"/\", S, R))) #0": {
+  "class": "none",
+  "owner": "power series",
+  "reason": "Sage's own TypeError for operands with no common parent, or its documentation"
  },
  "lib/_sage_series.py :: _series_ring_from_list :: raise NotImplementedError(\"multivariate power series rings are not available in sagebrush yet\") #0": {
   "class": "coverage",

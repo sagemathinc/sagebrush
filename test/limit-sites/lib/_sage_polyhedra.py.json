@@ -1,0 +1,7 @@
+{
+ "lib/_sage_polyhedra.py :: _same_space :: raise TypeError(\"unsupported operand parent(s) for %s: '%r' and '%r'\" % (op, P.parent(), Q.parent())) #0": {
+  "class": "none",
+  "owner": "polyhedra",
+  "reason": "Sage's own TypeError for operands with no common parent, or its documentation"
+ }
+}

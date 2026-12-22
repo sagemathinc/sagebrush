@@ -29,15 +29,15 @@
   "owner": "p-adics",
   "reason": "a doctest's expected-exception line"
  },
- "lib/_sage_padic.py :: Qp :: return _factory(p, prec, True, type, print_mode, print_pos, print_alphabet, print_max_terms, label) #0": {
+ "lib/_sage_padic.py :: Qp :: return _factory(p, prec, True, type, print_mode, print_pos, print_alphabet, print_max_terms, label, show_prec, print_sep) #0": {
   "class": "none",
-  "owner": "p-adics",
-  "reason": "print_max_terms, cap and max_ram_terms names, Python's max, Sage's precision-cap error text: not caps"
+  "owner": "p-adic printing",
+  "reason": "the p-adic printing options (print_max_terms, the parent's constructor), as Sage's; not a cap"
  },
- "lib/_sage_padic.py :: Zp :: return _factory(p, prec, False, type, print_mode, print_pos, print_alphabet, print_max_terms, label) #0": {
+ "lib/_sage_padic.py :: Zp :: return _factory(p, prec, False, type, print_mode, print_pos, print_alphabet, print_max_terms, label, show_prec, print_sep) #0": {
   "class": "none",
-  "owner": "p-adics",
-  "reason": "print_max_terms, cap and max_ram_terms names, Python's max, Sage's precision-cap error text: not caps"
+  "owner": "p-adic printing",
+  "reason": "the p-adic printing options (print_max_terms, the parent's constructor), as Sage's; not a cap"
  },
  "lib/_sage_padic.py :: _capped :: \"\"\"x with its relative precision at most cap, as a conversion into a #0": {
   "class": "none",
@@ -129,10 +129,20 @@
   "owner": "p-adic linear algebra",
   "row": "inv-9"
  },
- "lib/_sage_padic.py :: _factory :: def _factory(p, prec, field, type, print_mode, print_pos, print_alphabet, print_max_terms, label): #0": {
+ "lib/_sage_padic.py :: _factory :: def _factory(p, prec, field, type, print_mode, print_pos, print_alphabet, print_max_terms, label, show_prec=None, print_sep=None): #0": {
   "class": "none",
-  "owner": "p-adics",
-  "reason": "print_max_terms, cap and max_ram_terms names, Python's max, Sage's precision-cap error text: not caps"
+  "owner": "p-adic printing",
+  "reason": "the p-adic printing options (print_max_terms, the parent's constructor), as Sage's; not a cap"
+ },
+ "lib/_sage_padic.py :: _factory :: if mode == \"bars\" and print_max_terms is not None and print_max_terms >= 0: #0": {
+  "class": "none",
+  "owner": "p-adic printing",
+  "reason": "the p-adic printing options (print_max_terms, the parent's constructor), as Sage's; not a cap"
+ },
+ "lib/_sage_padic.py :: _factory :: if print_max_terms is not None and print_max_terms >= 0 and show == \"dots\": #0": {
+  "class": "none",
+  "owner": "p-adic printing",
+  "reason": "the p-adic printing options (print_max_terms, the parent's constructor), as Sage's; not a cap"
  },
  "lib/_sage_padic.py :: _factory :: if print_max_terms is not None and print_max_terms >= 0: #0": {
   "class": "none",
@@ -144,15 +154,30 @@
   "owner": "p-adics",
   "reason": "print_max_terms, cap and max_ram_terms names, Python's max, Sage's precision-cap error text: not caps"
  },
+ "lib/_sage_padic.py :: _factory :: raise NotImplementedError(\"print_max_terms in the print mode %r is not available in sagebrush yet\" % (mode,)) #0": {
+  "class": "coverage",
+  "owner": "p-adic printing",
+  "reason": "an option or a pair of parents Sage has and Sagebrush does not have yet; not a cap"
+ },
+ "lib/_sage_padic.py :: _factory :: raise NotImplementedError(\"print_max_terms in the print mode %r is not available in sagebrush yet\" % (mode,)) #1": {
+  "class": "coverage",
+  "owner": "p-adic printing",
+  "reason": "an option or a pair of parents Sage has and Sagebrush does not have yet; not a cap"
+ },
  "lib/_sage_padic.py :: _factory :: raise ValueError(\"max_ram_terms must be unset when show_prec is 'dots'\") #0": {
   "class": "none",
   "owner": "p-adics",
   "reason": "print_max_terms, cap and max_ram_terms names, Python's max, Sage's precision-cap error text: not caps"
  },
- "lib/_sage_padic.py :: _factory :: return _parent(p, prec, field, mode, print_pos is not False, print_max_terms, alphabet) #0": {
+ "lib/_sage_padic.py :: _factory :: raise ValueError(\"max_ram_terms must be unset when show_prec is 'dots'\") #1": {
   "class": "none",
-  "owner": "p-adics",
-  "reason": "print_max_terms, cap and max_ram_terms names, Python's max, Sage's precision-cap error text: not caps"
+  "owner": "p-adic printing",
+  "reason": "the p-adic printing options (print_max_terms, the parent's constructor), as Sage's; not a cap"
+ },
+ "lib/_sage_padic.py :: _factory :: return _parent(p, prec, field, mode, print_pos is not False, print_max_terms, alphabet, show, #0": {
+  "class": "none",
+  "owner": "p-adic printing",
+  "reason": "the p-adic printing options (print_max_terms, the parent's constructor), as Sage's; not a cap"
  },
  "lib/_sage_padic.py :: _floor_quotient :: def _floor_quotient(x, y, cap): #0": {
   "class": "none",
@@ -169,20 +194,20 @@
   "owner": "p-adics",
   "reason": "print_max_terms, cap and max_ram_terms names, Python's max, Sage's precision-cap error text: not caps"
  },
- "lib/_sage_padic.py :: _parent :: _RINGS[key] = cls(p, prec, mode, pos, max_terms, alphabet) #0": {
+ "lib/_sage_padic.py :: _parent :: _RINGS[key] = cls(p, prec, mode, pos, max_terms, alphabet, show, sep) #0": {
   "class": "none",
-  "owner": "p-adics",
-  "reason": "print_max_terms, cap and max_ram_terms names, Python's max, Sage's precision-cap error text: not caps"
+  "owner": "p-adic printing",
+  "reason": "the p-adic printing options (print_max_terms, the parent's constructor), as Sage's; not a cap"
  },
- "lib/_sage_padic.py :: _parent :: def _parent(p, prec, field, mode, pos, max_terms, alphabet=None): #0": {
+ "lib/_sage_padic.py :: _parent :: def _parent(p, prec, field, mode, pos, max_terms, alphabet=None, show=None, sep=\"|\"): #0": {
   "class": "none",
-  "owner": "p-adics",
-  "reason": "print_max_terms, cap and max_ram_terms names, Python's max, Sage's precision-cap error text: not caps"
+  "owner": "p-adic printing",
+  "reason": "the p-adic printing options (print_max_terms, the parent's constructor), as Sage's; not a cap"
  },
- "lib/_sage_padic.py :: _parent :: key = (p, prec, field, mode, pos, max_terms, alphabet) #0": {
+ "lib/_sage_padic.py :: _parent :: key = (p, prec, field, mode, pos, max_terms, alphabet, show, sep) #0": {
   "class": "none",
-  "owner": "p-adics",
-  "reason": "print_max_terms, cap and max_ram_terms names, Python's max, Sage's precision-cap error text: not caps"
+  "owner": "p-adic printing",
+  "reason": "the p-adic printing options (print_max_terms, the parent's constructor), as Sage's; not a cap"
  },
  "lib/_sage_padic.py :: _remainder :: def _remainder(x, y, cap): #0": {
   "class": "none",
@@ -204,10 +229,10 @@
   "owner": "p-adics",
   "reason": "print_max_terms, cap and max_ram_terms names, Python's max, Sage's precision-cap error text: not caps"
  },
- "lib/_sage_padic.py :: _series_pushout :: return _parent(X._p, max(X._prec, Y._prec), X._field or Y._field, X._mode, X._pos, X._max_terms, X._alphabet) #0": {
+ "lib/_sage_padic.py :: _series_pushout :: return _parent(X._p, max(X._prec, Y._prec), X._field or Y._field, X._mode, X._pos, X._max_terms, X._alphabet, X._show, X._sep) #0": {
   "class": "none",
-  "owner": "p-adics",
-  "reason": "print_max_terms, cap and max_ram_terms names, Python's max, Sage's precision-cap error text: not caps"
+  "owner": "p-adic printing",
+  "reason": "the p-adic printing options (print_max_terms, the parent's constructor), as Sage's; not a cap"
  },
  "lib/_sage_padic.py :: pAdicCappedRelativeElement._cmp_scalar_left :: cap = t[0]._prec #0": {
   "class": "none",
@@ -219,25 +244,25 @@
   "owner": "p-adics (Sage layer)",
   "reason": "the common parent's precision cap, read for a comparison with the scalar on the left (no limit)"
  },
- "lib/_sage_padic.py :: pAdicGeneric_.__hash__ :: return hash((self._p, self._prec, self._field, self._mode, self._pos, self._max_terms, self._alphabet)) #0": {
+ "lib/_sage_padic.py :: pAdicGeneric_.__hash__ :: return hash((self._p, self._prec, self._field, self._mode, self._pos, self._max_terms, self._alphabet, self._show, self._sep)) #0": {
   "class": "none",
-  "owner": "p-adics",
-  "reason": "print_max_terms, cap and max_ram_terms names, Python's max, Sage's precision-cap error text: not caps"
+  "owner": "p-adic printing",
+  "reason": "the p-adic printing options (print_max_terms, the parent's constructor), as Sage's; not a cap"
  },
- "lib/_sage_padic.py :: pAdicGeneric_.__init__ :: def __init__(self, p, prec, mode, pos, max_terms, alphabet=None): #0": {
+ "lib/_sage_padic.py :: pAdicGeneric_.__init__ :: def __init__(self, p, prec, mode, pos, max_terms, alphabet=None, show=\"bigoh\", sep=\"|\"): #0": {
   "class": "none",
-  "owner": "p-adics",
-  "reason": "print_max_terms, cap and max_ram_terms names, Python's max, Sage's precision-cap error text: not caps"
+  "owner": "p-adic printing",
+  "reason": "the p-adic printing options (print_max_terms, the parent's constructor), as Sage's; not a cap"
  },
- "lib/_sage_padic.py :: pAdicGeneric_.fraction_field :: return _parent(self._p, self._prec, True, self._mode, self._pos, self._max_terms, self._alphabet) #0": {
+ "lib/_sage_padic.py :: pAdicGeneric_.fraction_field :: return _parent(self._p, self._prec, True, self._mode, self._pos, self._max_terms, self._alphabet, self._show, self._sep) #0": {
   "class": "none",
-  "owner": "p-adics",
-  "reason": "print_max_terms, cap and max_ram_terms names, Python's max, Sage's precision-cap error text: not caps"
+  "owner": "p-adic printing",
+  "reason": "the p-adic printing options (print_max_terms, the parent's constructor), as Sage's; not a cap"
  },
- "lib/_sage_padic.py :: pAdicGeneric_.integer_ring :: return _parent(self._p, self._prec, False, self._mode, self._pos, self._max_terms, self._alphabet) #0": {
+ "lib/_sage_padic.py :: pAdicGeneric_.integer_ring :: return _parent(self._p, self._prec, False, self._mode, self._pos, self._max_terms, self._alphabet, self._show, self._sep) #0": {
   "class": "none",
-  "owner": "p-adics",
-  "reason": "print_max_terms, cap and max_ram_terms names, Python's max, Sage's precision-cap error text: not caps"
+  "owner": "p-adic printing",
+  "reason": "the p-adic printing options (print_max_terms, the parent's constructor), as Sage's; not a cap"
  },
  "lib/_sage_padic.py :: pAdicGeneric_.teichmuller :: raise PrecisionError(\"precision higher than allowed by the precision cap\") #0": {
   "class": "none",
