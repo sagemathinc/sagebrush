@@ -167,7 +167,8 @@ def _simplify(result, scalar_names=True):
 def _simplify_apply(result):
     """apply()'s own simplification, which isn't sapply()'s (R 4.5.3, rill-tests/apply/test_wrong_1.R).  A list as
     the first result keeps every result as it is, whatever the others are: apply(matrix(1:2, 2), 1, function(r)
-    list(s = sum(r))) is a list of two lists.  An atomic first result with lists of length 1 after it gives up the
+    list(s = sum(r))) is a list of two lists.  Results all of length 0 are combined, without names: NULL for NULLs,
+    integer(0) for a NULL and an integer(0).  An atomic first result with lists of length 1 after it gives up the
     lists: 5 and list(s = 1) are list(5, 1)."""
     first = result.data[0]
     if isinstance(first, RList):
@@ -175,6 +176,13 @@ def _simplify_apply(result):
     if isinstance(first, RVector) and any(isinstance(v, Lang) for v in result.data):
         # (a call has a length of its own: 1:3 and quote(a + b) make a list matrix)
         raise NotSupported("simplifying these list results")
+    if all(v is NULL or isinstance(v, (RVector, RList)) and not len(v) for v in result.data):
+        if any(isinstance(v, RList) for v in result.data):
+            return RList([])
+        kinds = [v for v in result.data if v is not NULL]
+        if any(v.attrs and set(v.attrs) != {"names"} for v in kinds):
+            raise NotSupported("simplifying callback results with attributes other than names")
+        return RVector(max((v.type for v in kinds), key=RANK.__getitem__), []) if kinds else NULL
     if isinstance(first, RVector) and len(first) == 1 and any(isinstance(v, RList) for v in result.data) and all(
             isinstance(v, (RVector, RList)) and len(v) == 1 and not (v.attrs and set(v.attrs) != {"names"})
             for v in result.data):
@@ -533,6 +541,9 @@ def _apply(sess, call, vals, extra):
         result = RList(out, _names(names))
         if simplified:
             result = _simplify_apply(result)
+            if result is NULL or not len(result):
+                # (nothing is left for the dimensions of x: apply(m, 1:2, function(e) NULL) is NULL too)
+                return result
         if len(margin) == 2:
             # (x's dimnames are kept even when both parts are NULL, R 4.5.3: apply(matrix(1:4, 2, dimnames =
             # list(NULL)), c(1, 2), f) has dimnames list(NULL, NULL))

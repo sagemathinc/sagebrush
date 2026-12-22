@@ -65,6 +65,18 @@
    "status": 0,
    "stderr": "",
    "stdout": "[1] 2 2\n[1] 4\n"
+  },
+  {
+   "id": "apply-null-results",
+   "status": 0,
+   "stderr": "",
+   "stdout": "NULL\nNULL\n1 3 \n2 4 \nNULL\n"
+  },
+  {
+   "id": "apply-empty-results",
+   "status": 0,
+   "stderr": "",
+   "stdout": "integer(0)\ncharacter(0)\nnumeric(0)\nlist()\n"
   }
  ],
  "file": "rill-tests/apply/test_wrong_1.R",

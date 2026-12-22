@@ -27,3 +27,10 @@ apply(m, 1, function(r) if (r[1] == 1) list(1) else 5); apply(m, 1, function(r) 
 apply(m, 1, function(r) if (r[1] == 1) list() else NULL)
 #-- apply-list-results-both-margins
 x <- apply(matrix(1:4, 2), 1:2, function(e) list(s = e)); dim(x); length(x)
+#-- apply-null-results
+apply(matrix(1:2, 2), 1, function(r) NULL); apply(matrix(1:4, 2), 1:2, function(e) NULL)
+apply(matrix(1:4, 2), 1, function(r) cat(r, "\n"))
+#-- apply-empty-results
+m <- matrix(1:4, 2, dimnames = list(c("x", "y"), NULL))
+apply(m, 1, function(r) which(r > 9)); apply(m, 1, function(r) character(0))
+apply(m, 1, function(r) if (r[1] == 1) NULL else numeric(0)); apply(m, 1, function(r) if (r[1] == 1) NULL else list())
