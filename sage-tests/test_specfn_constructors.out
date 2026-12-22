@@ -139,13 +139,6 @@ I scaled 0 True False
 I nested u(0) False True
 I sequential -1 False True
 I retained 4 False True
-constant square pi**2 True True 9.86960440108936
-constant difference 0 True False
-constant square exp(2) True True 7.38905609893065
-constant difference 0 True False
-constant square EulerGamma**2 False True 0.333177923807719
-constant difference 0 True False
-constant square GoldenRatio**2 True True 2.61803398874989
-constant difference 0 True False
-close comparison True True
-exp zero TypeError not able to determine a substitution from n
+I quotient 0
+radical substitution u(2)
+I comparison TypeError

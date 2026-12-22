@@ -363,12 +363,6 @@ def _eval_mpf(x, prec, subs, maxprec):
     e = x._e if isinstance(x, Expr) else x
     if e._s == _E.pi._s:
         return mp.mpf_pi(prec), prec
-    if e._s == _E.e._s:
-        return mp.mpf_e(prec), prec
-    if e._s == _E.euler_gamma._s:
-        return mp.mpf_euler(prec), prec
-    if e._s == _GOLDEN_RATIO._s:
-        return mp.mpf_phi(prec), prec
     k = _kind(e)
     if k == "num":
         v = _num(e)
@@ -1330,8 +1324,6 @@ def _engine(x):
     """The engine value of an operand, or None."""
     if isinstance(x, Expr):
         return x._e
-    if isinstance(x, _E.Expression) and not x.variables():
-        return _function_arg(x)
     # Exact quotients in Sage mode, including coefficients of function calls.
     if isinstance(x, _E._Fraction):
         return _E.SR(x)
@@ -1418,7 +1410,6 @@ def _engine_number(e):
 def _wrap(e):
     """A SymPy value for engine expression e: an Integer, Rational or Float
     when it is a number, an Expr otherwise."""
-    e = _reduce_i(e)
     if e._s in _BOOLEAN_ATOMS:
         return _BOOLEAN_ATOMS[e._s]
     if e.is_numeric():
@@ -1976,7 +1967,7 @@ class Expr(object):
     def _bin(self, other, f, name=None):
         if isinstance(other, _Float53):
             return NotImplemented  # (its reflected operation: SymPy's 53-bit arithmetic)
-        o = _engine(other)
+        o = _IMAGINARY_UNIT if other is _E.I else _engine(other)
         if o is None:
             return NotImplemented
         if name in ("__mul__", "__truediv__") and isinstance(other, Expr):
@@ -1998,7 +1989,7 @@ class Expr(object):
                     return _float53_from(_round53(Fraction(other) * _round53(1 / q)))
                 if not (float(other) == 0 and name == "__truediv__") and not (q == 0 and name == "__rtruediv__"):
                     return _float53_from(_with_float53(name, q, Fraction(other)))
-        return _wrap(f(self._e, o))
+        return _wrap(_reduce_i(f(self._e, o)))
 
     def __add__(self, o):
         return self._bin(o, lambda a, b: a + b, "__add__")
@@ -2131,10 +2122,6 @@ class Expr(object):
                         break
             if a == b:
                 raise _not_covered("comparison at insufficient precision")
-        if a is None or b is None or isinstance(other, _E.Expression):
-            rhs = _engine(other)
-            if rhs is not None and not self._e.variables() and not rhs.variables():
-                return true if op(_constant_sign(self._e - rhs), 0) else false
         if a is NotImplemented or b is NotImplemented:
             return NotImplemented
         if a is None or b is None:
@@ -2177,8 +2164,6 @@ class Expr(object):
 
     def __float__(self):
         if not self._e.is_numeric():
-            if not self._e.variables():
-                return float(self.evalf())
             raise TypeError("Cannot convert expression to float")
         return float(self._e)
 
@@ -2273,26 +2258,28 @@ def _symbol(name):
 _UNDEFINED = "sympy:"
 _BOOLEAN = "sympy.bool:"
 _IMAGINARY_UNIT = _E._one("fun", "sympy.const:I")
-_GOLDEN_RATIO = _E._one("fun", "sympy.const:GoldenRatio")
 
 
-def _constant_sign(d):
-    """Compare without rounding two nearby constants to the same float."""
-    if _GOLDEN_RATIO._s in d._s:
-        d = d.subs({_GOLDEN_RATIO: _E.golden_ratio})
-    sign = _E._const_sign(d)
-    if sign is not None:
-        return sign
-    # A certified enclosure can separate close transcendental values.
-    import _sage_real
-    v = _sage_real._certified_n(d, 64)
-    if isinstance(v, _sage_real.RealNumberMP) and (v > 0 or v < 0):
-        return 1 if v > 0 else -1
-    raise _not_covered("comparison of constants with undecided sign")
+def _i_sum(terms):
+    """Split an exact a + b*I into its real term, imaginary term and coefficient b."""
+    if len(terms) != 2:
+        return None
+    a, imag = terms
+    if _IMAGINARY_UNIT._s in a._s:
+        a, imag = imag, a
+    if _frac(a) is None:
+        return None
+    if imag._s == _IMAGINARY_UNIT._s:
+        return a, imag, _E.SR(1)
+    if _kind(imag) == "mul":
+        rest = [f for f in imag.operands() if f._s != _IMAGINARY_UNIT._s]
+        if len(rest) == 1 and _frac(rest[0]) is not None:
+            return a, imag, rest[0]
+    return None
 
 
 def _reduce_i(e):
-    """Keep I addressable by subs, reducing its powers before the next pair."""
+    """Reduce integer powers while keeping I available to the next substitution."""
     if _IMAGINARY_UNIT._s not in e._s or e._s == _IMAGINARY_UNIT._s:
         return e
     rules = []
@@ -2304,12 +2291,17 @@ def _reduce_i(e):
         e = _E._one("subs", e._s, *rules)
     if _kind(e) == "pow":
         base, exponent = e.operands()
-        if base._s == _IMAGINARY_UNIT._s:
-            k = _engine_number(exponent)
-            if isinstance(k, int):
+        k = _engine_number(exponent)
+        if isinstance(k, int):
+            if base._s == _IMAGINARY_UNIT._s:
                 return (_E.SR(1), _IMAGINARY_UNIT, _E.SR(-1), -_IMAGINARY_UNIT)[k % 4]
-            if not exponent.variables():
-                raise _not_covered("nonintegral power of I")
+            # Invert a + b*I using I**2 = -1. Leave the conjugate symbolic
+            # so that (1 + I)**-1 still contains I after reducing the norm.
+            if k == -1 and _kind(base) == "add":
+                parts = _i_sum(base.operands())
+                if parts is not None:
+                    a, imag, b = parts
+                    return (a - imag) / (a * a + b * b)
     return e
 
 
@@ -2338,8 +2330,6 @@ def _function_arg(x):
         # e in e + I by 3 would fold 3 + I into one complex number.
         if x._s.startswith("z"):
             return x.real_part() + x.imag_part() * _IMAGINARY_UNIT
-        if _E.golden_ratio._s in x._s:
-            x = x.subs({_E.golden_ratio: _GOLDEN_RATIO})
         return x.subs({_E.I: _IMAGINARY_UNIT}) if _E.I._s in x._s else x
     return _engine(x)
 
@@ -2394,9 +2384,6 @@ class Symbol(Expr):
                                       "surrogate, is not part of Sagebrush's sympy, which covers %s" % (name, _COVERED))
         Expr.__init__(self, _E.Expression(_E._sym_s(name)))
         self.name = name
-
-    def _symbolic_(self):
-        return self._e
 
 
 class Rational(Expr, metaclass=_ABCMeta):
@@ -2520,7 +2507,6 @@ def _is_number(e):
 # SymPy class and printed names for ordering and displaying constant keys.
 _CONSTANTS = {_E.pi._s: ("Pi", "pi"), _E.e._s: ("Exp1", "E"),
               _E.euler_gamma._s: ("EulerGamma", "EulerGamma"), _IMAGINARY_UNIT._s: ("ImaginaryUnit", "I"),
-              _GOLDEN_RATIO._s: ("GoldenRatio", "GoldenRatio"),
               "c+": ("Infinity", "oo"), "c-": ("NegativeInfinity", "-oo")}
 
 
@@ -3632,25 +3618,17 @@ def _monomial(t):
     return m
 
 
-def _real_term(t):
-    if t.is_numeric() or t._s in (_E.pi._s, _E.e._s, _E.euler_gamma._s, _GOLDEN_RATIO._s):
-        return True
-    if _kind(t) == "mul":
-        return all(_real_term(f) for f in t.operands())
-    if _kind(t) == "pow":
-        b, x = t.operands()
-        return b._s in _CONSTANTS and b._s != _IMAGINARY_UNIT._s and x.is_numeric()
-    return False
-
-
 def _ordered_terms(e, gen_key=None):
     terms = list(e.operands())
-    # Real numbers print in numeric order before imaginary terms.
-    if any(c in e._s for c in _CONSTANTS) and not e.variables():
-        real = [t for t in terms if _real_term(t)]
-        imag = [t for t in terms if _IMAGINARY_UNIT._s in t._s]
-        if len(real) + len(imag) == len(terms):
-            return sorted(real, key=Expr) + sorted(imag, key=lambda t: _kind(t) == "pow")
+    # In a + b*I the numeric real part prints first.
+    if _IMAGINARY_UNIT._s in e._s:
+        parts = _i_sum(terms)
+        if parts is not None:
+            return list(parts[:2])
+    # A sum of real number symbols and numbers is printed in numeric order.
+    if any(t._s in _CONSTANTS for t in terms) and all(
+            t.is_numeric() or t._s in (_E.pi._s, _E.e._s, _E.euler_gamma._s) for t in terms):
+        return sorted(terms, key=float)
     mons = [_monomial(t) for t in terms]
     gens = {}
     for m in mons:
@@ -3769,8 +3747,6 @@ class _Printer(object):
         if op == "mul":
             return self.mul(e)
         if op == "pow":
-            if not self.latex and e.operands()[0]._s == _E.e._s:
-                return "exp(%s)" % self.expr(e.operands()[1])
             return self.pow(e)
         if not self.latex and e._op()[0].startswith("fun:"):
             if op.startswith(_BOOLEAN):

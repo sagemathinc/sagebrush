@@ -220,15 +220,10 @@ constant_result("I scaled", (n**2+4).subs(n,-2*I))
 constant_result("I nested", u(n**2+1).subs(n,I))
 constant_result("I sequential", (n**2).subs([(n,I),(I,3)]))
 constant_result("I retained", (n+1).subs(n,I).subs(I,3))
-for c, lower in ((pi,9), (e,7), (euler_gamma,1), (golden_ratio,2)):
-    r = (n**2).subs(n,c)
-    print("constant square", r, r > lower, bool(r), r.n())
-    constant_result("constant difference", (n-c).subs(n,c))
-from sympy import Rational as sympy_rational
-r = n.subs(n,pi)
-print("close comparison", r > sympy_rational(314159265358979323846,10**20),
-      r < sympy_rational(314159265358979323847,10**20))
+
+print("I quotient", ((n**2-1)/(n+1)).subs(n,I).subs(I,1))
+print("radical substitution", u((1+sqrt(5))/2).subs(sqrt(5),3))
 try:
-    constant_result("exp zero", exp(n).subs(n,0))
+    print("I comparison", (n+1).subs(n,I) > I)
 except TypeError as exc:
-    print("exp zero", type(exc).__name__, str(exc))
+    print("I comparison", type(exc).__name__)
