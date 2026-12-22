@@ -96,8 +96,67 @@ def _transversals(G):
                     reps.append(h*g)
         factors.append(reps)
         size += len(reps)
-        H = H.stabilizer(i+1)
+        # (the automorphism group of a graph acts on its vertices, not 1..n)
+        H = H.stabilizer(H._labels[i] if hasattr(H, "_labels") else i+1)
     return factors
+
+
+def _prime_steps(g, d):
+    """(p, x) for the powers x of g, of order d, that generate its cyclic
+    group in steps of prime index. Where g has cycles of different lengths,
+    x is a power of order a power of p."""
+    from sage_all import factor
+    seen, lengths = set(), set()
+    for i, j in enumerate(g._im):
+        if j != i and i not in seen:
+            k = 1
+            seen.add(i)
+            while j != i:
+                seen.add(j)
+                j = g._im[j]
+                k += 1
+            lengths.add(k)
+    step = d
+    for p, e in reversed(list(factor(d))):
+        p = int(p)
+        for _ in range(e):
+            step //= p
+            x = g**-step
+            if len(lengths) > 1:
+                m = d // step
+                q = 1
+                while m % p == 0:
+                    m //= p
+                    q *= p
+                x = x**(m*pow(m, -1, q))
+            yield p, x
+
+
+def _abelian_keys(G, gens):
+    """The elements of an abelian group given by gens, in Sage's usual
+    order: the group of the earlier generators varies first,
+    then each prime step of the next one. (Sage's order also depends on the
+    groups listed before.)"""
+    n = G._n
+    orders = [int(g.order()) for g in gens]
+    if G.order() <= 5000:
+        _guard(int(G.order())*(128 + 16*n), "Group basis elements")
+        elements = [G.one()]
+        seen = {elements[0]._im}
+        for g, d in zip(gens, orders):
+            earlier = elements
+            for p, x in _prime_steps(g, d):
+                if x._im in seen:
+                    continue
+                reps = [min((x**j*k for k in earlier), key=lambda h: h._im) for j in range(1, p)]
+                elements = elements + [r*h for r in reps for h in elements]
+                seen = {h._im for h in elements}
+        return elements
+    from math import prod
+    if prod(orders) != G.order():
+        return None
+    _guard(sum(orders)*(128 + 16*n), "Group basis transversals")
+    return [[x**j for j in range(p)] for g, d in zip(gens, orders) for p, x in _prime_steps(g, d)]
 
 
 def _basis_keys(G):
@@ -163,13 +222,13 @@ def _basis_keys(G):
             v, t = a*b, r*a
             factors = [[G.one(), r.inverse()*v*r, v, r**2],
                        [G.one(), t.inverse(), t], [G.one(), b]]
-        elif type(G) is _GenericPermutationGroup and gens and G.is_abelian():
-            from math import prod
-            orders = [int(g.order()) for g in gens]
-            if prod(orders) == G.order():
-                _guard(sum(orders)*(128 + 16*n), "Group basis transversals")
-                factors = [[g**-j for j in range(d)] for g, d in zip(gens, orders)]
-            else:
+        elif ((type(G) is _GenericPermutationGroup or hasattr(G, "_labels"))
+              and gens and G.is_abelian()):
+            factors = _abelian_keys(G, gens)
+            if factors and not isinstance(factors[0], list):
+                yield from factors
+                return
+            if factors is None:
                 factors = _transversals(G)
         else:
             factors = _transversals(G)

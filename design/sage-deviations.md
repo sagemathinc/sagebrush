@@ -367,3 +367,13 @@ Ruling: December 19, 2026 (licensing). Black-box outputs of a GPL system go in t
 go in product code verbatim. The facts both texts share are pinned against Sage 10.10 by
 `sage-tests/test_latex_mathjax.sage`, and Sagebrush's own first line by the doctest of `LatexExamples` in
 `lib/_sage_expr.py`.
+
+## The order of the elements of an abelian permutation group in its group algebra
+
+`PermutationGroup([...]).algebra(R).basis()` lists an abelian group with the group of the earlier generators varying
+first, then each prime step of the next one. That is Sage 10.10's order for 370 of 400 random groups on up to 9
+points, listed one after the other in one session. For the other 30 the elements are the same and their order differs.
+
+Sage's own order isn't fixed: it depends on the groups listed before. The same 400 groups listed in reverse gave
+another order for 107 of them. `sage-tests/test_group_algebra_order.sage` pins 12 groups. The elements, their number
+and the arithmetic don't depend on the order.
