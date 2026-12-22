@@ -635,6 +635,10 @@ class _Builder(object):
                         raise OverflowError("Overflow")
                     raise ValueError("Cannot convert to numerical dtype")
                 if self.fl:
+                    # (the column is float64: pandas casts it to int64 first, numpy's invalid cast for a value outside
+                    # int64 or missing; -2**63 - 1 rounds to -2**63, in range)
+                    if any(not -2.0 ** 63 <= _big_float(v) < 2.0 ** 63 for v in self.lst):
+                        _invalid_cast()
                     raise ValueError("cannot safely convert passed user dtype of int64 for float64 dtyped data in column %d" % j)
                 # (one beyond uint64 overflows it; negative and positive ones together, or a missing value, are
                 # numpy's refusal of the object array; negative ones alone overflow int64)
@@ -685,9 +689,12 @@ class _Builder(object):
                     raise ValueError("Integer column has NA values in column %d" % j)
             else:
                 self._masked(col)
-                if np.isnan(arr).any():
-                    raise ValueError("cannot safely convert passed user dtype of int64 for float64 dtyped data in column %d" % j)
-            if not (np.all(arr == np.floor(arr)) and np.all((arr >= -2.0 ** 63) & (arr < 2.0 ** 63))):
+            inv = ~((arr >= -2.0 ** 63) & (arr < 2.0 ** 63))
+            if inv.any() or not np.all(arr == np.floor(arr)):
+                if inv.any():
+                    # (a missing, infinite or out-of-range value: pandas casts the floats to int64 before it compares
+                    # them, numpy's invalid cast first)
+                    _invalid_cast()
                 raise ValueError("cannot safely convert passed user dtype of int64 for float64 dtyped data in column %d" % j)
             return Column("int64", arr.astype(np.int64))
         if dt == "object":
@@ -1726,6 +1733,34 @@ def _dtype_arg(d):
         raise TypeError("Cannot interpret '%r' as a data type" % (d,))
 
 
+def _invalid_cast():
+    """numpy's invalid value in a float-to-int64 cast, as its error state (np.errstate, np.seterr) has it: a
+    RuntimeWarning, nothing, or FloatingPointError."""
+    mode = np.geterr()["invalid"]
+    if mode == "raise":
+        raise FloatingPointError("invalid value encountered in cast")
+    if mode == "warn":
+        warnings.warn("invalid value encountered in cast", RuntimeWarning, stacklevel=3)
+
+
+def _big_float(v):
+    # (a value of a column of integers outside int64 (its text, or NaN for a missing one) as float64)
+    try:
+        return float(v)
+    except (OverflowError, ValueError):
+        return float("nan")
+
+
+def _no_rows_label_error(dtype, n):
+    """A missing index_col label with no rows: pandas' empty-frame path reads a dict dtype's integer keys as
+    positions among the n columns (the kept ones, or all with no usecols or usecols=[]) first, one out of range its
+    IndexError; then it takes the label as a position, its TypeError."""
+    if isinstance(dtype, dict) and any(isinstance(k, int) and not isinstance(k, bool) and not -n <= k < n
+                                       for k in dtype):
+        return IndexError("list index out of range")
+    return TypeError("unsupported operand type(s) for -: 'str' and 'int'")
+
+
 def _index_column(col, convert=True, na_f=None, budget=None):
     """An index column as pandas' index conversion leaves it: with convert,
     an object column of numbers (booleans with missing values, or blocks of
@@ -1802,8 +1837,9 @@ def _cast_index(col, d, budget):
             return Column("bool", arr.astype(bool))
         if d == "int64":
             if col.dtype == "float64":
-                if np.isnan(arr).any():
-                    # (a label made missing by a numeric marker ('-0' with na_values='0'): pandas' astype refuses it)
+                if not np.isfinite(arr).all():
+                    # (a label made missing by a numeric marker ('-0' with na_values='0'), or an infinite one: pandas'
+                    # astype refuses it)
                     from .errors import IntCastingNaNError
                     raise IntCastingNaNError("Cannot convert non-finite values (NA or inf) to integer")
                 if not bool(((arr == np.floor(arr)) & (arr >= -2.0 ** 63) & (arr < 2.0 ** 63)).all()):
@@ -2174,10 +2210,17 @@ def _parse_rows(reader, header, names, index_col, usecols, na, dtype, nrows, ski
     if usecols is not None:
         if not no_index and len(usecols) != passed:
             if names is None and len(usecols) < passed and width > passed:
-                if nrows != 0:
+                if nrows == 0:
+                    # (no rows read: pandas' empty frame of the columns kept, index_col ignored)
+                    index_col = None
+                elif width == passed + 1 and index_col in (None, 0) and not isinstance(index_col, bool) \
+                        and usecols and all(isinstance(u, str) for u in usecols):
+                    # (labels kept, one more field than labels: pandas' implicit index, the first field, each label
+                    # its field after it, as without usecols.  By position pandas pairs a label with the field before
+                    # its own, refused below)
+                    leading = 1
+                else:
                     raise _unsupported("usecols with an implicit index column (a first row with more fields than the header)")
-                # (no rows read: pandas' empty frame of the columns kept, index_col ignored)
-                index_col = None
             elif passed != width:
                 raise ValueError("Number of passed names did not match number of header fields in the file")
     elif width > passed and not no_index and nrows != 0:
@@ -2228,7 +2271,11 @@ def _parse_rows(reader, header, names, index_col, usecols, na, dtype, nrows, ski
             # are read; its frame of no rows doesn't carry it; then a column's position, as pandas')
             lab = labels[j]
             if carry and lab not in dtype and j in renamed:
-                lab = renamed[j]
+                # (an object entry carried to a renamed column is str: pandas keeps object only for a column its
+                # dtype names)
+                d = _parsed_dtype(resolve_dtype(dtype[renamed[j]])) if renamed[j] in dtype else None
+                if d is not None:
+                    return STR if d == "object" else d
             if lab in dtype:
                 return _parsed_dtype(resolve_dtype(dtype[lab]))
             if pos[j] in dtype:
@@ -2272,15 +2319,17 @@ def _parse_rows(reader, header, names, index_col, usecols, na, dtype, nrows, ski
     def finish_all(bs):
         # (a dropped field's column that Sagebrush can't build (pandas' uint64 or object) is dropped all the same:
         # its parser dtype alone is kept, for the warnings)
-        out = []
-        for i, b in enumerate(bs):
+        # (converted in the order of their fields, as pandas': an implicit index's first, its error first)
+        out = [None] * len(bs)
+        for i in sorted(range(len(bs)), key=lambda i: reads[i]):
+            b = bs[i]
             if i < len(bs) - len(extra):
-                out.append(b.finish())
+                out[i] = b.finish()
             else:
                 try:
-                    out.append(b.finish())
+                    out[i] = b.finish()
                 except NotImplementedError:
-                    out.append(_big_block(b))
+                    out[i] = _big_block(b)
         return out
 
     builders = new_builders()
@@ -2397,7 +2446,7 @@ def _parse_rows(reader, header, names, index_col, usecols, na, dtype, nrows, ski
             elif index_col in labels:
                 j = labels.index(index_col)
             else:
-                raise ValueError("Index %s invalid" % index_col)
+                raise _no_rows_label_error(dtype, passed)
             name = None if j in unnamed else labels[j]
             if isinstance(dtype, dict):
                 # (looked up by the index's name: an unnamed one, None, takes no entry)
@@ -2441,7 +2490,7 @@ def _parse_rows(reader, header, names, index_col, usecols, na, dtype, nrows, ski
     cast = None
     if leading:
         icol, name = cols.pop(), None
-        if scalar == "object":
+        if idx_forced == "object":
             # (an implicit index of strings read as object is str, as pandas' Index of them)
             v = icol._pd_values
             if any(isinstance(x, str) for x in v) and all(isinstance(x, str) or x != x for x in v):
@@ -2453,6 +2502,8 @@ def _parse_rows(reader, header, names, index_col, usecols, na, dtype, nrows, ski
             k = index_col % len(kept_labels)
         else:
             if index_col not in kept_labels:
+                if not count:
+                    raise _no_rows_label_error(dtype, len(kept_labels) if usecols else passed)
                 raise ValueError("Index %s invalid" % index_col)
             k = kept_labels.index(index_col)
         if isinstance(dtype, dict):

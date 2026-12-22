@@ -1,5 +1,5 @@
 //! The Hessenberg characteristic polynomial polls for Stop in its
-//! recurrence, not only in its reduction (daybreak HARD-FE6-1). An upper
+//! recurrence, not only in its reduction (the hardening review HARD-FE6-1). An upper
 //! Hessenberg matrix needs no reduction (its polled work there is a pivot
 //! search per column, below the polling interval), and with every entry on
 //! or above the subdiagonal equal to 1 the recurrence does its full n^3 / 6

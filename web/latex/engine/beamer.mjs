@@ -49,7 +49,7 @@ export function install(proto, CMDS, deps) {
       //  sidebars; an empty one ({}) draws no title bar)
       const head = title && this.str(title).trim() ? '<header class="slide-title"' + hs + ">" + this.inline(title, ctx) + (sub ? '<div class="slide-subtitle">' + this.inline(sub, ctx) + "</div>" : "") + "</header>" : "";
       // (the theme's furniture: placeholders furnish() fills; the frame's section and subsection, as the headline marks)
-      // (its number as the furniture shows it: beamer's frame counter, which [noframenumbering] doesn't step (daybreak3,
+      // (its number as the furniture shows it: beamer's frame counter, which [noframenumbering] doesn't step (the hardening review,
       //  FURN644-FRAME-NO-1); the frame's index, data-frame, stays the DOM's)
       // (metropolis: a standout frame isn't counted (its number not shown, its progress the frames so far); a frame
       //  after \appendix is counted in the total, its number and progress bar not shown)
@@ -150,7 +150,7 @@ export function install(proto, CMDS, deps) {
       const fr = this.bfr[n - 1];
       // (a footline of [frame number]: TeX's "n/N", beamer's counter; of [page number]: the page among all of them, each
       //  overlay step a page, as the PDF's: on a frame of several steps, one number for each, an overlay of that step, so
-      //  Present and each step's picture show its own (daybreak3, PAGE644-OVERLAY-1); the pages counted once a render)
+      //  Present and each step's picture show its own (the hardening review, PAGE644-OVERLAY-1); the pages counted once a render)
       if (w === "f" && tpl.footline) {
         if (/frame/.test(tpl.footline)) return '<div class="slide-foot"><div class="fno">' + fr.num + "/" + (this.bnum ?? 0) + "</div></div>";
         const P = (this.bpages ??= this.frameList.reduce((a, x) => (a.start.push(a.total + 1), a.total += x.steps || 1, a), { start: [], total: 0 }));
@@ -175,7 +175,7 @@ export function install(proto, CMDS, deps) {
       const c = { il: [a + (i ? " (" + i + ")" : ""), t, sh("date") + ' <span class="fno">' + fr.num + " / " + (this.bnum ?? 0) + "</span>"], ai: [a + " " + i, t], a: [a, t], ti: [t + " " + i] }[fl];
       return '<div class="slide-foot">' + cells(...c) + "</div>";
     },
-    // (the furniture's size before any is built (astra, BEAMER644-FURN-1): per frame, every section and subsection name
+    // (the furniture's size before any is built (the correctness review, BEAMER644-FURN-1): per frame, every section and subsection name
     //  and the fields, times the frames; within FURN_MAX, null (the furniture as the theme draws it); over it, the short
     //  form's cut, 80, and a problem says so)
     furnBudget() {
@@ -187,9 +187,9 @@ export function install(proto, CMDS, deps) {
       return 80;
     },
     // every frame's furniture, built before the core's SageTeX check (it calls this), within one budget for all of it,
-    // the HTML as built (astra, BEAMER644-FURN-1: the short form's escaping too): past FURN_MAX, the furniture of the
+    // the HTML as built (the correctness review, BEAMER644-FURN-1: the short form's escaping too): past FURN_MAX, the furniture of the
     // frames after is left out, and one problem says so. The fields shown whole have their SageTeX items shown; one cut,
-    // or left out, keeps them hidden (daybreak3, FURN644-SAGE-1, -SAGE-CUT-1)
+    // or left out, keeps them hidden (the hardening review, FURN644-SAGE-1, -SAGE-CUT-1)
     furnishShown() {
       this.bcache = new Map();
       let total = 0;

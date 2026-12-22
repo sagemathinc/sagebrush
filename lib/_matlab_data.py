@@ -1903,3 +1903,7 @@ def smoothdata_(nargout, A, *args):
         return B
     # (winsize: the window as given, a row)
     return [B, _out(np.array([[float(v) for v in _vec(given).real]]))]
+
+
+# (loaded lazily: wrapped for sparse arguments as the start's built-ins are, if sparse matrices are already active)
+_m._lazy_loaded(__name__)

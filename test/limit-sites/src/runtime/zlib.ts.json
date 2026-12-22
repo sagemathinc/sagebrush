@@ -137,11 +137,6 @@
   "owner": "file formats/raster",
   "row": "src-13"
  },
- "src/runtime/zlib.ts :: fn :: if (zdict !== undefined && bytesOf(zdict).length) raise(T.NotImplementedError, \"zlib: decompressobj(zdict=) is not in Sagebrush's zlib\"); #0": {
-  "class": "coverage",
-  "owner": "file formats/raster",
-  "row": "src-13"
- },
  "src/runtime/zlib.ts :: full :: if (room > cap && over) over(); #0": {
   "class": "1+2",
   "disposition": {

@@ -1,0 +1,276 @@
+json round trip {'a': 1, 'b': [2, 3]}
+del then read 'x'
+rebound then read ('first', 'second')
+function local then read 'from a function'
+binary b'\x00\x01'
+relative and absolute spelling 'rel'
+loop files ['000', '111', '222']
+dropped writer then os.remove (False, [])
+reopened after os.remove 'FileNotFoundError'
+Path.read_text after a dropped writer '{"p": 1}'
+open(Path) after a dropped Path writer {'p': 2}
+dropped writer, then a write statement, then read 'newer'
+dropped writer's file replaced by an empty file, then read ''
+two dropped json writers, then load 2
+dropped writer, then an emptying open, then read ''
+dropped writer, then an empty write statement, then read ''
+dropped writer, then a truncate() by another handle, then read ''
+append open, then read ''
+append open closed, then read 'held'
+dropped binary writer, then a binary truncate(), then read b''
+dropped print writer, then truncate(3), then readlines ['abc']
+dropped binary writer, then truncate(4), then read b'abcd'
+dropped binary writer, then truncate(4) and truncate(2), then read b'ab'
+truncate(None) at the end after a dropped writer, then read b'a\r\nb\r\nend'
+truncate(-1) at the end after a dropped writer, then read b'abc'
+binary truncate(-1) refused after a dropped writer, then read b'abc'
+5
+truncate() before the first CRLF after a dropped writer, then read b'first'
+3
+truncate() before the first CRLF after a dropped writer, then read b'a\rb'
+'first' 13
+read(5), then truncate(), then read b'first\r\nsecond'
+'fi' 13
+read(2), then truncate(), then read b'first\r\nsecond'
+'first\n' 13
+readline(), then truncate(), then read b'first\r\nsecond'
+'first' 13
+plain read(5), then truncate(), then read b'first\r\nsecond'
+8191 bytes: read(0), truncate() ([0], 0)
+8191 bytes: read(1), truncate() ([1], 8191)
+8192 bytes: read(0), truncate() ([0], 0)
+8192 bytes: read(1), truncate() ([1], 8192)
+8192 bytes: read(8192), truncate() ([8192], 8192)
+8193 bytes: read(0), truncate() ([0], 0)
+8193 bytes: read(1), truncate() ([1], 8192)
+8193 bytes: read(8192), truncate() ([8192], 8192)
+8193 bytes: read(8193), truncate() ([8193], 8193)
+10000 bytes: read(0), truncate() ([0], 0)
+10000 bytes: read(1), truncate() ([1], 8192)
+10000 bytes: read(8192), truncate() ([8192], 8192)
+10000 bytes: read(8193), truncate() ([8193], 8193)
+10000 bytes: read(10000), truncate() ([10000], 10000)
+20000 bytes: read(0), truncate() ([0], 0)
+20000 bytes: read(1), truncate() ([1], 8192)
+20000 bytes: read(8192), truncate() ([8192], 8192)
+20000 bytes: read(8193), truncate() ([8193], 8193)
+20000 bytes: read(10000), truncate() ([10000], 10000)
+20000 bytes: read(16384), truncate() ([16384], 16384)
+w+ 10000 bytes written, seek(0), read(8192), truncate() ([8192], 8192)
+20000 bytes: read(1), read(9000) ([1, 9000], 16384)
+20000 bytes: read(8192), read(1) ([8192, 1], 16384)
+20000 bytes: read(1), seek(0), truncate() (a seek starts over) ([1], 0)
+20000 bytes: seek(100), read(1) ([1], 8292)
+lines: readline() twice ([3, 3], 8192)
+a 20001-byte line: readline() ([20001], 20001)
+10 bytes: seek(20), read(2) (past the end: grows) ([0], 20)
+CRLF 15000 bytes: read(5), read(9000) apart (([5], 8192), ([9000], 15000))
+UTF-8 12000 bytes: read(5), read(5000) apart (([5], 8192), ([5000], 12000))
+20000 bytes: read() ([20000], 20000)
+written CRLF, read(1): truncate(), what the file keeps ([1], 13, 13, b'second')
+written UTF-8 then ASCII, read(10000): truncate(), what the file keeps ([10000], 19000, 19000, b'xxxxxx')
+written UTF-8 then ASCII, read(1), read(6000): truncate(), what the file keeps ([1, 6000], 16384, 16384, b'xxxxxx')
+written ASCII then UTF-8, read(10000): truncate(), what the file keeps ([10000], 18192, 18192, b'\xc3\xa9\xc3\xa9\xc3\xa9')
+written UTF-8 then ASCII, readline(): truncate(), what the file keeps ([14000], 19000, 19000, b'xxxxxx')
+written UTF-8, read(100), read(5000) twice: truncate(), what the file keeps ([100, 5000, 4900], 20000, 20000, b'\xc3\xa9\xc3\xa9\xc3\xa9')
+written CRLF 15000 bytes, read(9000): truncate(), what the file keeps ([9000], 15000, 15000, b'a\r\na\r\n')
+written 10000 bytes, read(8192): truncate(), what the file keeps ([8192], 8192, 8192, b'xxxxxx')
+written 20000 bytes, read(1): truncate(), what the file keeps ([1], 8192, 8192, b'xxxxxx')
+written a+ 'abcdef', read(1): truncate(), what the file keeps ([1], 6, 6, b'abcdef')
+a+: write, seek(0), read(1), truncate(), read() ('X', 6, 'XXXXX', b'XXXXXX')
+w+: write, shown, write, truncate(0), rename, close b''
+w: write, shown, write, truncate(0), rename, close b''
+w+: write, shown, write, truncate(3), rename, close b'\r\rY'
+wb+: write, shown, write, truncate(0), rename, close b''
+wb: write, shown, write, truncate(2), rename, close b'\r\r'
+r+ utf-8: seek(0), truncate(), read(), truncate(), write, close (0, 0, b'zz\n')
+r+ utf-8: read, seek(0), truncate(), write, seek(0), truncate(), close (0, 0, b'')
+w+ utf-8: seek(0), truncate(), read(), truncate(), write, close (0, 0, b'zz\n')
+w+ utf-8: read, seek(0), truncate(), write, seek(0), truncate(), close (0, 0, b'')
+a+ utf-8: write 'abcdef', seek(0), read(1), truncate() ('a', 6, b'abcdef')
+a+ utf-8: write '', seek(0), read(), truncate() ('', 0, b'')
+r+ latin-1: seek(0), truncate(), read(), truncate(), write, close (0, 0, b'zz\n')
+r+ latin-1: read, seek(0), truncate(), write, seek(0), truncate(), close (0, 0, b'')
+w+ latin-1: seek(0), truncate(), read(), truncate(), write, close (0, 0, b'zz\n')
+w+ latin-1: read, seek(0), truncate(), write, seek(0), truncate(), close (0, 0, b'')
+a+ latin-1: write 'abcdef', seek(0), read(1), truncate() ('a', 6, b'abcdef')
+a+ latin-1: write '', seek(0), read(), truncate() ('', 0, b'')
+r+ utf-16: seek(0), truncate(), read(), truncate(), write, close (0, 0, b'\xff\xfez\x00z\x00\n\x00')
+r+ utf-16: read, seek(0), truncate(), write, seek(0), truncate(), close (0, 0, b'')
+w+ utf-16: seek(0), truncate(), read(), truncate(), write, close (0, 0, b'\xff\xfez\x00z\x00\n\x00')
+w+ utf-16: read, seek(0), truncate(), write, seek(0), truncate(), close (0, 0, b'')
+a+ utf-16: write 'abcdef', seek(0), read(1), truncate() ('a', 14, b'\xff\xfea\x00b\x00c\x00d\x00e\x00f\x00')
+a+ utf-16: write '', seek(0), read(), truncate() ('', 2, b'\xff\xfe')
+r+ utf-8-sig: seek(0), truncate(), read(), truncate(), write, close (0, 0, b'\xef\xbb\xbfzz\n')
+r+ utf-8-sig: read, seek(0), truncate(), write, seek(0), truncate(), close (0, 0, b'')
+w+ utf-8-sig: seek(0), truncate(), read(), truncate(), write, close (0, 0, b'\xef\xbb\xbfzz\n')
+w+ utf-8-sig: read, seek(0), truncate(), write, seek(0), truncate(), close (0, 0, b'')
+a+ utf-8-sig: write 'abcdef', seek(0), read(1), truncate() ('a', 9, b'\xef\xbb\xbfabcdef')
+a+ utf-8-sig: write '', seek(0), read(), truncate() ('', 3, b'\xef\xbb\xbf')
+written CRLF, shown, flush, read(1): truncate(), what the file keeps (1, 13, 13, b'second')
+written CRLF, flush, read(1): truncate(), what the file keeps (1, 13, 13, b'second')
+written 10000 x + CRLF, read(8192): truncate(), what the file keeps (8192, 8192, 8192, b'xxxxxx')
+written CRLF lines 24000 bytes, read(8192): truncate(), what the file keeps (8192, 16384, 16384, b'\r\ncd\r\n')
+written CRLF lines 24000 bytes, read(9000): truncate(), what the file keeps (9000, 17192, 17192, b'\r\ncd\r\n')
+written CRLF at 8191, read(8192): truncate(), what the file keeps (8192, 8293, 8293, b'yyyyyy')
+written a+ 10000 x, read(8192): truncate(), what the file keeps (8192, 8192, 8192, b'xxxxxx')
+written a+ CRLF lines, read(1): truncate(), what the file keeps (1, 8192, 8192, b'\r\nab\r\n')
+w+ latin-1 writer held, utf-8 reader opened ('opened', b'caf\xe9 \xfc\n')
+w+ utf-16 writer held, utf-8 reader opened ('opened', b'\xff\xfec\x00a\x00f\x00\xe9\x00 \x00\xfc\x00\n\x00')
+w+ latin-1 writer held, ascii reader opened ('opened', b'caf\xe9 \xfc\n')
+w: written, shown, flushed, rewritten by another, truncate(None) (4, b'BBBB')
+w: written, shown, flushed, rewritten by another, truncate(2) (2, b'BB')
+w: written, shown, flushed, rewritten by another, truncate(8) (8, b'BBBBBB\x00\x00')
+w+ utf-8-sig: 10000 x, read(8192), truncate() (8192, 10003, 10003)
+w+ utf-8-sig: 10000 x, read(1), truncate() (1, 8192, 8192)
+w+ utf-16: 10000 x, read(4096), truncate() (4096, 16384, 16384)
+w+ utf-16: 10000 x, read(1), truncate() (1, 8192, 8192)
+w+ utf-16: 10000 x, read(9000), truncate() (9000, 18004, 18004)
+a dropped latin-1 writer, read as utf-8, then latin-1 'café\n'
+w+ newline='' utf-8: CRLF at 8191, shown, flush, read(8192), truncate() (8195, 8195, b'\r\nyy')
+w+ newline='' latin-1: CRLF at 8191, shown, flush, read(8192), truncate() (8195, 8195, b'\r\nyy')
+w+ newline=None utf-8: CRLF at 8191, shown, flush, read(8192), truncate() (8195, 8195, b'\r\nyy')
+w+ newline='\n' utf-8: CRLF at 8191, shown, flush, read(8192), truncate() (8192, 8192, b'xxx\r')
+w+ newline='\r\n' utf-8: CRLF at 8191, shown, flush, read(8192), truncate() (8192, 8192, b'xxx\r')
+w utf-8: write, tell(), write, truncate(tell) (True, b'caf\xc3\xa9')
+w+ utf-8: write, tell(), write, truncate(tell) (True, b'caf\xc3\xa9')
+w utf-16: write, tell(), write, truncate(tell) (True, b'\xff\xfec\x00a\x00f\x00\xe9\x00')
+w+ utf-16: write, tell(), write, truncate(tell) (True, b'\xff\xfec\x00a\x00f\x00\xe9\x00')
+w utf-8-sig: write, tell(), write, truncate(tell) (True, b'\xef\xbb\xbfcaf\xc3\xa9')
+w+ utf-8-sig: write, tell(), write, truncate(tell) (True, b'\xef\xbb\xbfcaf\xc3\xa9')
+w latin-1: write, tell(), write, truncate(tell) (True, b'caf\xe9')
+w+ latin-1: write, tell(), write, truncate(tell) (True, b'caf\xe9')
+r+ utf-8: seek(0, 2), write, truncate(the seek's result) b'caf\xc3\xa9'
+r+ utf-8: a tell() saved, reopened, seek(0, 2), write, truncate(it) b'caf\xc3\xa9'
+r+ utf-16: seek(0, 2), write, truncate(the seek's result) b'\xff\xfec\x00a\x00f\x00\xe9\x00'
+r+ utf-16: a tell() saved, reopened, seek(0, 2), write, truncate(it) b'\xff\xfec\x00a\x00f\x00\xe9\x00'
+w utf-8: tell() saved, 4,097 records each with tell(), truncate(it) b'caf\xc3\xa9'
+r+ 'abc': truncate(10), seek(0, 2), read(5), write (10, '', None, b'abc\x00\x00\x00\x00\x00\x00\x00Z')
+r+ 'xy\r\nz': truncate(3), read() (3, 'xy\n')
+w+ CRLF lines: 2046 readline(), truncate() (8192, 8192)
+w+ CRLF lines: 2047 readline(), truncate() (8192, 8192)
+w+ CRLF lines: 2048 readline(), truncate() (8192, 8192)
+w+ CRLF lines: 2049 readline(), truncate() (16384, 16384)
+w+ utf-16 9000 x: read(1), truncate() (8192, 8192)
+a+ utf-8: write, flush, cut by another open, seek(0), read(), truncate() ('', 0, b'')
+a+ utf-16: write, flush, cut by another open, seek(0), read(), truncate() ('', 0, b'')
+a+ utf-8-sig: write, flush, cut by another open, seek(0), read(), truncate() ('', 0, b'')
+w: shown, overwritten, truncate(2), rename, close b'AA'
+w: shown, replaced, truncate(2): the name's file b'other'
+w+: shown, overwritten, truncate(2), rename, close b'AA'
+w+: shown, replaced, truncate(2): the name's file b'other'
+wb: shown, overwritten, truncate(2), rename, close b'AA'
+wb: shown, replaced, truncate(2): the name's file b'other'
+r+ utf-8 'é'*50: read(10), truncate(tell()), seek(0, 2), truncate(), write 21
+w+ 'a'*30000: read(20000), seek(0), write('é'*9000), seek(0), read(12000), truncate() (24000, 24000)
+r+ newline='' CRLF at 8191: read(9000), seek(0), read(9000), truncate(), write (9001, b'yyyZ')
+w+ utf-8-sig 'é'*8190 + CRLF lines: shown, flush, seek(0), read(8192), truncate() (16391, 16391, b'yy\r\nzz')
+w+ latin-1: 600 lines, seek(0), two lines read, truncate() twice (5285, 5285, 5285)
+w+ utf-8: 600 lines, seek(0), two lines read, truncate() twice (7080, 7080, 7080)
+r+ utf-8 'café': rewrite, truncate(len(encoded)) (5, b'caf\xc3\xa9')
+r+ utf-8 'café': rewrite, truncate(12) (12, b'caf\xc3\xa9\x00\x00\x00\x00\x00\x00\x00')
+r+ utf-16 'café': rewrite, truncate(len(encoded)) (10, b'\xff\xfec\x00a\x00f\x00\xe9\x00')
+r+ utf-16 'café': rewrite, truncate(12) (12, b'\xff\xfec\x00a\x00f\x00\xe9\x00\x00\x00')
+r+ latin-1 'café': rewrite, truncate(len(encoded)) (4, b'caf\xe9')
+r+ latin-1 'café': rewrite, truncate(12) (12, b'caf\xe9\x00\x00\x00\x00\x00\x00\x00\x00')
+r+ utf-8 'abc': rewrite, truncate(len(encoded)) (3, b'abc')
+r+ utf-8 'abc': rewrite, truncate(12) (12, b'abc\x00\x00\x00\x00\x00\x00\x00\x00\x00')
+r+ utf-8: a JSON file rewritten, truncate(len(encoded)), json.load {'city': 'Montréal'}
+w+ utf-8: write, seek(0), readline, seek(0), read(10000), truncate() (20400, 20400)
+r+ utf-8: write, seek(0), readline, seek(0), read(10000), truncate() (20400, 20400)
+a+ utf-8: write, seek(0), readline, seek(0), read(10000), truncate() (20400, 20400)
+w+ utf-8: read(65536) from 0, seek(0), read(10000), truncate() (18192, 18192)
+w+ utf-8: read(24000) from 0, seek(0), read(10000), truncate() (15000, 15000)
+w+ utf-8: read(lines) from 0, seek(0), read(10000), truncate() (18192, 18192)
+r+ utf-8: read(65536) from 0, seek(0), read(10000), truncate() (18192, 18192)
+r+ utf-8: read(24000) from 0, seek(0), read(10000), truncate() (15000, 15000)
+r+ utf-8: read(lines) from 0, seek(0), read(10000), truncate() (18192, 18192)
+a+ utf-8: read(65536) from 0, seek(0), read(10000), truncate() (18192, 18192)
+a+ utf-8: read(24000) from 0, seek(0), read(10000), truncate() (15000, 15000)
+a+ utf-8: read(lines) from 0, seek(0), read(10000), truncate() (18192, 18192)
+r+ utf-8 newline=None: tell()s to the end, back in falling order, read(5000), truncate() [11, 4, 14, 9, 12, 9, 8231]
+r+ utf-8 newline='': tell()s to the end, back in falling order, read(5000), truncate() [12, 5, 15, 10, 13, 10, 8231]
+r+ utf-16 newline=None: tell()s to the end, back in falling order, read(5000), truncate() [11, 4, 14, 9, 12, 9, 10861]
+r+ utf-16 newline='': tell()s to the end, back in falling order, read(5000), truncate() [12, 5, 15, 10, 13, 10, 10076]
+r+ utf-32 newline=None: tell()s to the end, back in falling order, read(5000), truncate() [11, 4, 14, 9, 12, 9, 21751]
+r+ utf-32 newline='': tell()s to the end, back in falling order, read(5000), truncate() [12, 5, 15, 10, 13, 10, 20148]
+r+ utf-8-sig newline=None: tell()s to the end, back in falling order, read(5000), truncate() [11, 4, 14, 9, 12, 9, 8234]
+r+ utf-8-sig newline='': tell()s to the end, back in falling order, read(5000), truncate() [12, 5, 15, 10, 13, 10, 8234]
+r+ latin-1 newline=None: tell()s to the end, back in falling order, read(5000), truncate() [11, 4, 14, 9, 12, 9, 8228]
+r+ latin-1 newline='': tell()s to the end, back in falling order, read(5000), truncate() [12, 5, 15, 10, 13, 10, 8228]
+r+ utf-8: read on, seek back, write, seek, read(4000), truncate() (8198, 8198, b'c\xc3\xa9\nab')
+r+ utf-16: read on, seek back, write, seek, read(4000), truncate() (8204, 8204, b'\xe9\x00\n\x00a\x00')
+r+ utf-8 newline=None: short CRLF lines, starts near the index's points, a fresh handle each, seek, readline, truncate() (48, 'f69a3bf70317bd05')
+r+ utf-8 newline=None: 'é'*8190 then CRLF lines, the same (38, '8044163e3ff318ba')
+r+ utf-8 newline='': short CRLF lines, starts near the index's points, a fresh handle each, seek, readline, truncate() (48, '5e64fac49e0b6ff7')
+r+ utf-8 newline='': 'é'*8190 then CRLF lines, the same (38, '47767c0ffcde7b5b')
+r+ utf-16 newline=None: short CRLF lines, starts near the index's points, a fresh handle each, seek, readline, truncate() (52, '9499e158c57bb261')
+r+ utf-16 newline=None: 'é'*8190 then CRLF lines, the same (38, '1c2d11c2a9fd15cc')
+r+ utf-16 newline='': short CRLF lines, starts near the index's points, a fresh handle each, seek, readline, truncate() (52, '5471ccb64de3b151')
+r+ utf-16 newline='': 'é'*8190 then CRLF lines, the same (38, '2143e62f28b5974a')
+r+ utf-32 newline=None: short CRLF lines, starts near the index's points, a fresh handle each, seek, readline, truncate() (63, '366a783acc450a90')
+r+ utf-32 newline=None: 'é'*8190 then CRLF lines, the same (43, '5b01b9d3f1d27644')
+r+ utf-32 newline='': short CRLF lines, starts near the index's points, a fresh handle each, seek, readline, truncate() (63, 'f2f5a5b97557c43e')
+r+ utf-32 newline='': 'é'*8190 then CRLF lines, the same (43, 'a36d5fd38cdd7f25')
+r+ utf-8-sig newline=None: short CRLF lines, starts near the index's points, a fresh handle each, seek, readline, truncate() (48, '818f27ca1dd2138a')
+r+ utf-8-sig newline=None: 'é'*8190 then CRLF lines, the same (36, 'd35dacabb8701ea6')
+r+ utf-8-sig newline='': short CRLF lines, starts near the index's points, a fresh handle each, seek, readline, truncate() (48, '607b91942fae9c99')
+r+ utf-8-sig newline='': 'é'*8190 then CRLF lines, the same (36, 'e61988000708f8a6')
+r+ latin-1 newline=None: short CRLF lines, starts near the index's points, a fresh handle each, seek, readline, truncate() (48, '2d793482010c7622')
+r+ latin-1 newline=None: 'é'*8190 then CRLF lines, the same (38, '6d248b506c2810cb')
+r+ latin-1 newline='': short CRLF lines, starts near the index's points, a fresh handle each, seek, readline, truncate() (48, '86f3bd11f8910239')
+r+ latin-1 newline='': 'é'*8190 then CRLF lines, the same (38, 'df3acba25af0d0d8')
+w+ utf-8-sig 'é\n'*12000 + 'tail': read(L-3), readline(3), seek(0), read(10000), truncate() ('ail', 23188)
+r+ utf-8-sig 'é\n'*12000 + 'tail': read(L-3), readline(3), seek(0), read(10000), truncate() ('ail', 23188)
+r+ utf-8 errors='replace' newline=None lines ending '\r\n', an undecodable byte at 30 ([8192, 8192, 16384, 16392, 29616], 37, 'ec992c05a247081d')
+r+ utf-8 errors='replace' newline=None lines ending '\r\n', an undecodable byte at 2047 ([8192, 8192, 16384, 16392, 29614], 35, '349a6779a6a7e39a')
+r+ utf-8 errors='replace' newline=None lines ending '\r\n', an undecodable byte at 2048 ([8192, 8192, 16384, 16392, 29616], 35, '374403f4ce6de4ce')
+r+ utf-8 errors='replace' newline=None lines ending '\r\n', an undecodable byte at 12000 ([8192, 8192, 16384, 16392, 29616], 35, 'bfeb5010ef47fef9')
+r+ utf-8 errors='replace' newline='\n' lines ending '\r', an undecodable byte at 30 IndexError list index out of range
+r+ utf-8 errors='replace' newline='\n' lines ending '\r', an undecodable byte at 2047 IndexError list index out of range
+r+ utf-8 errors='replace' newline='\n' lines ending '\r', an undecodable byte at 2048 IndexError list index out of range
+r+ utf-8 errors='replace' newline='\n' lines ending '\r', an undecodable byte at 8190 IndexError list index out of range
+r+ utf-8 errors='replace' newline='\n' lines ending '\r', an undecodable byte at 12000 IndexError list index out of range
+r+ utf-8 errors='replace' newline='' lines ending '\r\n', an undecodable byte at 30 ([8192, 8192, 16384, 16392, 28192], 37, 'ac2ee2fd5b69047d')
+r+ utf-8 errors='replace' newline='' lines ending '\r\n', an undecodable byte at 2047 ([8192, 8192, 16384, 16392, 28192], 35, 'cf6c31f14c0b9c30')
+r+ utf-8 errors='replace' newline='' lines ending '\r\n', an undecodable byte at 2048 ([8192, 8192, 16384, 16392, 28192], 35, '02d613f0acf09569')
+r+ utf-8 errors='replace' newline='' lines ending '\r\n', an undecodable byte at 12000 ([8192, 8192, 16384, 16392, 28192], 35, 'd3132aabb18252b0')
+r+ utf-16 errors='replace' newline='\n' lines ending '\r', an undecodable byte at 30 IndexError list index out of range
+r+ utf-16 errors='replace' newline='\n' lines ending '\r', an undecodable byte at 2047 IndexError list index out of range
+r+ utf-16 errors='replace' newline='\n' lines ending '\r', an undecodable byte at 2048 IndexError list index out of range
+r+ utf-16 errors='replace' newline='\n' lines ending '\r', an undecodable byte at 8190 IndexError list index out of range
+r+ utf-16 errors='replace' newline='\n' lines ending '\r', an undecodable byte at 12000 IndexError list index out of range
+r+ cp1252 errors='replace' newline=None lines ending '\r\n', an undecodable byte at 30 ([8192, 8192, 16384, 16392, 23890], 41, '23cbe1fd216e8dab')
+r+ cp1252 errors='replace' newline=None lines ending '\r\n', an undecodable byte at 2047 ([8192, 8192, 16384, 16392, 23890], 38, '5e6f78aadc91d3b3')
+r+ cp1252 errors='replace' newline=None lines ending '\r\n', an undecodable byte at 2048 ([8192, 8192, 16384, 16392, 23890], 38, '5e6f78aadc91d3b3')
+r+ cp1252 errors='replace' newline=None lines ending '\r\n', an undecodable byte at 8190 ([8192, 8192, 16384, 16392, 23890], 37, '06fc1a5243c030f1')
+r+ cp1252 errors='replace' newline=None lines ending '\r\n', an undecodable byte at 12000 ([8192, 8192, 16384, 16392, 23890], 38, 'f62385d23577e172')
+r+ cp1252 errors='replace' newline='\n' lines ending '\r', an undecodable byte at 30 IndexError list index out of range
+r+ cp1252 errors='replace' newline='\n' lines ending '\r', an undecodable byte at 2047 IndexError list index out of range
+r+ cp1252 errors='replace' newline='\n' lines ending '\r', an undecodable byte at 2048 IndexError list index out of range
+r+ cp1252 errors='replace' newline='\n' lines ending '\r', an undecodable byte at 8190 IndexError list index out of range
+r+ cp1252 errors='replace' newline='\n' lines ending '\r', an undecodable byte at 12000 IndexError list index out of range
+r+ cp1252 errors='replace' newline='' lines ending '\r\n', an undecodable byte at 30 ([8192, 8192, 8192, 16392, 23890], 41, '30e3c263a8e59466')
+r+ cp1252 errors='replace' newline='' lines ending '\r\n', an undecodable byte at 2047 ([8192, 8192, 8192, 16392, 23890], 38, '135ebbeec5d867b8')
+r+ cp1252 errors='replace' newline='' lines ending '\r\n', an undecodable byte at 2048 ([8192, 8192, 8192, 16392, 23890], 38, '135ebbeec5d867b8')
+r+ cp1252 errors='replace' newline='' lines ending '\r\n', an undecodable byte at 8190 ([8192, 8192, 8192, 16392, 23890], 37, 'd4d6db1241e7be99')
+r+ cp1252 errors='replace' newline='' lines ending '\r\n', an undecodable byte at 12000 ([8192, 8192, 8192, 16392, 23890], 38, '9c5e9e580e1b9a09')
+r+ cp1252 errors='replace' newline='\n': a bad byte just before 8192: readline() twice, truncate(), read(1), readline(), truncate() [11, 11, 8192, 1, 10, 8192]
+r+ cp1252 errors='surrogateescape' newline='\n': a bad byte just before 8192: readline() twice, truncate(), read(1), readline(), truncate() [11, 11, 8192, 1, 10, 8192]
+r+ cp1252 errors='ignore' newline='\n': a bad byte just before 8192: readline() twice, truncate(), read(1), readline(), truncate() [11, 11, 8192, 1, 10, 8192]
+r+ utf-8 errors='replace' newline='\n': a bad byte just before 8192: readline() twice, truncate(), read(1), readline(), truncate() [11, 11, 8192, 1, 10, 8192]
+r+ utf-8 errors='surrogateescape' newline='\n': a bad byte just before 8192: readline() twice, truncate(), read(1), readline(), truncate() [11, 11, 8192, 1, 10, 8192]
+r+ utf-8 errors='ignore' newline='\n': a bad byte just before 8192: readline() twice, truncate(), read(1), readline(), truncate() [11, 11, 8192, 1, 10, 8192]
+r+ utf-16 errors='replace' newline='\n': a bad byte just before 8192: readline() twice, truncate(), read(1), readline(), truncate() [11, 11, 8192, 1, 10, 8192]
+r+ utf-16 errors='replace' newline='\n' lines ending '\r', a bad byte at 30: the position saved at the end, seek, readline(), truncate() [2, (0, 63784), (31891, 63784)]
+r+ utf-16 errors='replace' newline='\n' lines ending '\r', a bad byte at 12000: the position saved at the end, seek, readline(), truncate() [2, (0, 63784), (31891, 63784)]
+r+ utf-16 errors='replace' newline='\n' lines ending '\n', a bad byte at 30: the position saved at the end, seek, readline(), truncate() [3001, (0, 63784), (11, 63784)]
+r+ utf-16 errors='replace' newline='\n' lines ending '\n', a bad byte at 12000: the position saved at the end, seek, readline(), truncate() [3001, (0, 63784), (11, 63784)]
+r+ utf-8 errors='replace' newline='\n' lines ending '\r', a bad byte at 30: the position saved at the end, seek, readline(), truncate() [2, (0, 34891), (31891, 34891)]
+r+ utf-8 errors='replace' newline='\n' lines ending '\r', a bad byte at 12000: the position saved at the end, seek, readline(), truncate() [2, (0, 34891), (31891, 34891)]
+r+ utf-8 errors='replace' newline='\n' lines ending '\n', a bad byte at 30: the position saved at the end, seek, readline(), truncate() [3001, (0, 34891), (11, 34891)]
+r+ utf-8 errors='replace' newline='\n' lines ending '\n', a bad byte at 12000: the position saved at the end, seek, readline(), truncate() [3001, (0, 34891), (11, 34891)]
+r+ cp1252 errors='replace' newline='\n' lines ending '\r', a bad byte at 30: the position saved at the end, seek, readline(), truncate() [2, (0, 31891), (31891, 31891)]
+r+ cp1252 errors='replace' newline='\n' lines ending '\r', a bad byte at 12000: the position saved at the end, seek, readline(), truncate() [2, (0, 31891), (31891, 31891)]
+r+ cp1252 errors='replace' newline='\n' lines ending '\n', a bad byte at 30: the position saved at the end, seek, readline(), truncate() [3001, (0, 31891), (11, 31891)]
+r+ cp1252 errors='replace' newline='\n' lines ending '\n', a bad byte at 12000: the position saved at the end, seek, readline(), truncate() [3001, (0, 31891), (11, 31891)]

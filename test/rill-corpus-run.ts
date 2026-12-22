@@ -4,7 +4,7 @@
 // the only normalization is dropping Rscript's final "Execution halted" line).  A case listed in rill-tests/KNOWN.json
 // must still give our recorded output (its sha256) and must still differ from R's (§7.3, both ways); a scoped case
 // that is neither exact nor listed fails.  A fixed 5% of the cases (by id hash) also runs one process per case through
-// `--rill -c`, and must give the same result (§7.5's fresh-session equivalence).  grader's SCOPE conditions (Nov 7):
+// `--rill -c`, and must give the same result (§7.5's fresh-session equivalence).  the test review's SCOPE conditions (Nov 7):
 // whole files only, no held-out file, no file twice, every listed file present; KNOWN's not-implemented entries name
 // the PR that implements them.
 //   RILL_KNOWN_UPDATE=1 node --test dist/test/rill-corpus-<n>.test.js   rewrites the sha256 of KNOWN entries in that
@@ -88,7 +88,7 @@ export function runAlone(src: string): Outcome {
   return { stdout: r.stdout, stderr: r.stderr, status: r.status ?? -1 };
 }
 
-/** The checks on SCOPE.json and KNOWN.json themselves (grader's conditions). */
+/** The checks on SCOPE.json and KNOWN.json themselves (the test review's conditions). */
 export function checkScopeAndKnown() {
   const files = scope();
   assert.equal(new Set(files).size, files.length, "SCOPE.json lists a file twice");

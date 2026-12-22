@@ -169,7 +169,7 @@ test("zoneinfo's bounds: header counts and files past _tzrules' refused in words
   }
 });
 
-// (daybreak2's HARD-ZI-1: _time._read and _time._tzfile are importable, so
+// (the hardening review's HARD-ZI-1: _time._read and _time._tzfile are importable, so
 // their limit is checked before a file is opened or a buffer allocated: an
 // int in 0.._tzrules.MAX_FILE + 1; in a heap of 64 MB, which a 2**40-byte
 // buffer would not fit)
@@ -201,7 +201,7 @@ test("_time._read and _time._tzfile called directly: a limit past _tzrules.MAX_F
   assert.deepEqual(out, [...want("_read"), ...want("_tzfile")]);
 });
 
-// (daybreak2's follow-up to HARD-ZI-1: available_timezones walks a TZPATH a
+// (the hardening review's follow-up to HARD-ZI-1: available_timezones walks a TZPATH a
 // user may choose, so its walk has a budget of names across all of TZPATH,
 // each directory read at most that many names at a time (_time._zonedir);
 // past it, a refusal in words, never a partial set)
@@ -247,7 +247,7 @@ test("available_timezones: budgets of names and of characters (names read, direc
       "zoneinfo.reset_tzpath([d + '/wide'])",
       "try: zoneinfo.available_timezones()",
       "except NotImplementedError as e: print('wide', e)",
-      // (daybreak2's HARD-TZB-2: roots spend too, missing or empty ones included)
+      // (the hardening review's HARD-TZB-2: roots spend too, missing or empty ones included)
       "T._MAX_ENTRIES = 5",
       "for roots in (['/nonexistent-%d' % i for i in range(5)], ['/nonexistent-%d' % i for i in range(6)], [d + '/a/Sub'] * 2 + ['/nonexistent'] * 3, [d + '/empty'] * 6):",
       "    zoneinfo.reset_tzpath(roots)",

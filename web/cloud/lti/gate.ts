@@ -141,7 +141,7 @@ export class LtiContentGate extends DurableObject<{ LTI_CONTENT?: D1 }> {
   /**
    * Tests: during checkpointNow(), each deliberate timer the checkpoint itself awaits (its sleeps, its own call's deadline,
    * its tombstone's and read's shared budget), as it ran, and the phase marks: the scaled-clock lateness instrumentation
-   * (#18, astra3's and daybreak3's timing rulings). Null outside a checkpoint and outside test mode.
+   * (#18, the correctness review's and the hardening review's timing rulings). Null outside a checkpoint and outside test mode.
    */
   private timerLog: TimerRec[] | null = null;
   /** Tests: a fixed requested gap length (gate ms) in place of 2000 + random(100), for the ×10 bound case only. */
@@ -480,7 +480,7 @@ export class LtiContentGate extends DurableObject<{ LTI_CONTENT?: D1 }> {
     // (refused or uncertain: the ticket is spent; the tombstone, or the committed row, decides, CORR-LTI5A3-5)
     if (t) this.sql.exec("UPDATE tickets SET spent = 1 WHERE id = ?", t.id);
     // (the gate's own call's tombstone, the probe's here, and a wake's, waits on the internal bucket; a weighted
-    // ticket's is paid by its weight within R, daybreak3's ruling 965f621c; a pending resolution took its token in settled())
+    // ticket's is paid by its weight within R, the hardening review's ruling 965f621c; a pending resolution took its token in settled())
     if (!t || t.kind === "wake") await this.internalToken(kind === "checkpoint");
     const outcome = await this.resolve(seq, t, kind === "checkpoint");
     const code = answer.message ? abortCode(answer.message) : null;
@@ -537,7 +537,7 @@ export class LtiContentGate extends DurableObject<{ LTI_CONTENT?: D1 }> {
   }
 
   /**
-   * Resolution (astra, r7; never ageing): a tombstone at `seq` under the
+   * Resolution (the correctness review, r7; never ageing): a tombstone at `seq` under the
    * successor rule, then a read of row `seq`.  A write, checkpoint or probe
    * there means committed; the tombstone taking it means never.  An uncertain
    * tombstone leaves the record, and the next call tries again first.

@@ -640,3 +640,223 @@ for mode in ("rb", "r"):
     print(mode, f.readable(), f.writable())
     show("write " + mode, lambda: f.write(b"x" if mode == "rb" else "x"))
     f.close()
+print("== importlib.resources of a namespace package (#6554)")
+# (two directories of one namespace package: files() merges them, CPython's MultiplexedPath)
+import os, tempfile
+with tempfile.TemporaryDirectory() as a0, tempfile.TemporaryDirectory() as b0:
+    # (their canonical paths, which __path__ has whatever TMPDIR is: Sagebrush's portions are normalized)
+    a, b = os.path.realpath(a0), os.path.realpath(b0)
+    for root, rel, text in ((a, "marker.txt", "a"), (a, "sub/s.txt", "as"), (b, "marker.txt", "b"), (b, "b.txt", "bb"),
+                            (b, "sub/t.txt", "bt"), (b, "only_b/x.txt", "x")):
+        os.makedirs(os.path.dirname(os.path.join(root, "probe_ns", rel)), exist_ok=True)
+        with open(os.path.join(root, "probe_ns", rel), "w") as f:
+            f.write(text)
+    os.mkdir(os.path.join(a, "gone_ns"))
+    sys.path[:0] = [a, b, a]
+    clean = lambda s: str(s).replace(a, "A").replace(b, "B")
+    import probe_ns, gone_ns
+    p = importlib.resources.files("probe_ns")
+    print(type(p).__name__, p.name, p.is_dir(), p.is_file(), clean(repr(p)), type(importlib.resources.files(probe_ns)).__name__)
+    print([(c.name, type(c).__name__) for c in p.iterdir()])
+    print((p / "marker.txt").is_file(), (p / "marker.txt").read_text(), (p / "b.txt").read_text(), clean(p / "only_b"))
+    print(type(p / "sub").__name__, [c.name for c in (p / "sub").iterdir()], p.joinpath("sub/t.txt").read_text(),
+          p.joinpath("sub", "s.txt").read_text(), (p / "sub" / "t.txt").read_text())
+    print(clean(p / "nope"), (p / "nope").is_file(), clean(p.joinpath("nope", "x")), clean(p.joinpath("./marker.txt")),
+          clean(p.joinpath("../probe_ns/marker.txt")), p.joinpath() is p, p == importlib.resources.files("probe_ns"))
+    for name in ("read_bytes", "read_text", "open"):
+        try:
+            getattr(p, name)()
+        except FileNotFoundError as e:
+            print(name, "FileNotFoundError", clean(e))
+    try:
+        p.joinpath("")
+    except StopIteration as e:
+        print("joinpath ''", type(e).__name__, e.args)
+    with importlib.resources.as_file(p) as d:
+        print(type(d).__name__, d.name, [x.name for x in sorted(d.iterdir())], (d / "marker.txt").read_text(),
+              [x.name for x in sorted((d / "sub").iterdir())], (d / "only_b" / "x.txt").read_text())
+    print(os.path.exists(d))
+    with importlib.resources.as_file(p / "b.txt") as f:
+        print(f == p / "b.txt")
+    os.rmdir(os.path.join(a, "gone_ns"))
+    show("no directory", lambda: importlib.resources.files("gone_ns"))
+    del sys.path[:3]
+    # (files() again gives the portions as they are now: CPython's _NamespacePath, recomputed when sys.path has
+    # changed or importlib.invalidate_caches() has been called since)
+    os.makedirs(os.path.join(a, "live_ns"))
+    os.makedirs(os.path.join(b, "live_ns"))
+    for root, name in ((a, "one.txt"), (b, "two.txt")):
+        with open(os.path.join(root, "live_ns", name), "w") as f:
+            f.write(name[:3])
+    sys.path.insert(0, a)
+    import live_ns
+    print("live", [c.name for c in importlib.resources.files("live_ns").iterdir()])
+    sys.path.insert(0, b)
+    p = importlib.resources.files("live_ns")
+    print("live b, a", [c.name for c in p.iterdir()], (p / "two.txt").read_text())
+    sys.path.remove(a)
+    print("live b", [c.name for c in importlib.resources.files("live_ns").iterdir()])
+    sys.path.insert(1, a)
+    os.mkdir(os.path.join(b, "late_ns"))
+    import late_ns
+    os.mkdir(os.path.join(a, "late_ns"))
+    with open(os.path.join(a, "late_ns", "late.txt"), "w") as f:
+        f.write("late")
+    print("late", [c.name for c in importlib.resources.files("late_ns").iterdir()])
+    importlib.invalidate_caches()
+    print("late invalidated", [c.name for c in importlib.resources.files("late_ns").iterdir()])
+    # (iterdir() reads the directories at the call: a file made after it isn't listed, a directory gone raises there)
+    p = importlib.resources.files("live_ns")
+    it = p.iterdir()
+    with open(os.path.join(b, "live_ns", "after.txt"), "w") as f:
+        f.write("")
+    print("iterdir", [c.name for c in it])
+    import shutil
+    shutil.rmtree(os.path.join(a, "live_ns"))
+    shutil.rmtree(os.path.join(b, "live_ns"))
+    try:
+        p.iterdir()
+        print("iterdir gone: no error")
+    except FileNotFoundError as e:
+        print("iterdir gone: FileNotFoundError", e.errno)
+    del sys.path[:2]
+    # (a portion added later is taken whatever else is beside it: a directory named ns.py or ns/__init__.py is no
+    # module, as CPython's finder takes only a file; and an entry of a str subclass is a directory as its str is)
+    class PathStr(str):
+        pass
+    for blocker in ("shadow_ns.py", os.path.join("shadow_ns", "__init__.py"), None):
+        with tempfile.TemporaryDirectory() as c0, tempfile.TemporaryDirectory() as d0:
+            c, d = os.path.realpath(c0), os.path.realpath(d0)
+            for root, name, text in ((c, "shared.txt", "old"), (d, "shared.txt", "new"), (d, "added.txt", "")):
+                os.makedirs(os.path.join(root, "shadow_ns"), exist_ok=True)
+                with open(os.path.join(root, "shadow_ns", name), "w") as f:
+                    f.write(text)
+            sys.path.insert(0, c)
+            sys.modules.pop("shadow_ns", None)
+            import shadow_ns
+            if blocker is not None:
+                os.makedirs(os.path.join(d, blocker))
+            sys.path.insert(0, PathStr(d) if blocker is None else d)
+            for _ in range(2):
+                try:
+                    p = importlib.resources.files(shadow_ns)
+                    print("shadow", blocker is not None and blocker.replace(os.sep, "/"), [c.name for c in p.iterdir()],
+                          (p / "shared.txt").read_text())
+                except Exception as e:
+                    print("shadow", type(e).__name__)
+            if blocker is None:
+                with open(os.path.join(d, "shadow_ns", "sub.py"), "w") as f:
+                    f.write("v = 1")
+                import shadow_ns.sub
+                print("shadow sub", shadow_ns.sub.v)
+            del sys.path[:2]
+            sys.modules.pop("shadow_ns", None)
+            sys.modules.pop("shadow_ns.sub", None)
+    # (nor is a directory named mod.py or pkg/__init__.py a module to import: the namespace package, or the package)
+    with tempfile.TemporaryDirectory() as c0:
+        c = os.path.realpath(c0)
+        for rel in ("dir_mod.py", "dir_mod/f.txt", "dir_pkg/__init__.py/x", "dir_pkg/f.txt"):
+            os.makedirs(os.path.join(c, rel) if not rel.endswith(".txt") else os.path.join(c, os.path.dirname(rel)), exist_ok=True)
+            if rel.endswith(".txt"):
+                with open(os.path.join(c, rel), "w") as f:
+                    f.write(rel[:3])
+        sys.path.insert(0, PathStr(c))
+        sys.path.insert(0, b"/nonexistent")
+        sys.path.insert(0, 5)
+        for name in ("dir_mod", "dir_pkg"):
+            try:
+                m = importlib.import_module(name)
+                print(name, getattr(m, "__file__", None), (importlib.resources.files(m) / "f.txt").read_text())
+            except Exception as e:
+                print(name, type(e).__name__)
+        del sys.path[:3]
+print("== _blake2 (#6532)")
+import _blake2
+print(_blake2.blake2b is hashlib.blake2b, _blake2.blake2s is hashlib.blake2s, _blake2.blake2b.__module__, _blake2.blake2s.__name__)
+print(sorted(n for n in vars(_blake2) if not n.startswith("__")))
+print([(n, getattr(_blake2, n)) for n in sorted(vars(_blake2)) if n.isupper()])
+from _blake2 import blake2s as s2, BLAKE2S_MAX_DIGEST_SIZE
+print(s2(b"abc", digest_size=BLAKE2S_MAX_DIGEST_SIZE).hexdigest() == hashlib.blake2s(b"abc").hexdigest())
+print("== _blake2 review round 1")
+# (__file__ and __builtins__ depend on how CPython builds _blake2: a shared extension, as actions/python-versions builds it,
+# has __file__ and no __builtins__; a built-in one the reverse. Both are left out)
+print(sorted(n for n in dir(_blake2) if n not in ("__file__", "__builtins__")))
+import pickle, copy
+for alg in (hashlib.blake2b, hashlib.blake2s):
+    h = alg(key=bytes(range(1, 17)))
+    for p in range(pickle.HIGHEST_PROTOCOL + 1):
+        show(f"pickle {alg.__name__} {p}", lambda: pickle.dumps(h, protocol=p))
+    show(f"reduce {alg.__name__}", lambda: h.__reduce__())
+    show(f"copy {alg.__name__}", lambda: copy.copy(h))
+    show(f"deepcopy {alg.__name__}", lambda: copy.deepcopy(alg(b"abc")))
+    print(h.copy().hexdigest() == h.hexdigest())
+print("== _blake2 review round 2")
+# (a subclass's own __reduce__ is used at every protocol, by pickle and copy; CPython's types refuse subclassing, so
+# the subclass is made only where that succeeds)
+try:
+    class _Digest(hashlib.blake2b):
+        def __reduce__(self):
+            return hashlib.blake2b, (b"abc",)
+except TypeError:
+    _Digest = None
+if _Digest is None:
+    print(True, True, True)
+else:
+    d = _Digest(b"abc")
+    print(all(pickle.loads(pickle.dumps(d, protocol=p)).digest() == d.digest() for p in range(pickle.HIGHEST_PROTOCOL + 1)),
+          copy.copy(d).digest() == d.digest(), copy.deepcopy(d).digest() == d.digest())
+print("== digit limit before a later syntax error (#6549)")
+# (CPython's parser converts a decimal literal as it reads it: one past the limit is the error, ahead of a syntax error
+# after it, unless the parser never reaches it or a tokenizer error later in the source takes priority)
+sys.set_int_max_str_digits(640)
+N = "1" * 641
+for label, src, where in [("plus space", N + " + ", 1), ("plus", N + " +", 1), ("plus next line", N + "\n+", 1),
+                          ("name", "x " + N, 1), ("open paren", "(" + N, 1), ("call", "f(" + N + ",", 1),
+                          ("list", "[1, " + N + ", ", 1), ("dict", "{" + N + ": 1", 1), ("dollar", N + " $", 1),
+                          ("after str", "'a' " + N, 1), ("fstring", "f'{" + N + "}' +", 1), ("neg", "-" + N + " +", 1),
+                          ("underscores", "1_" + N + " +", 1), ("two", N + " " + N, 1), ("not", "not " + N + " +", 1),
+                          ("closed paren", "(1,\n" + N + " +\n)", 1), ("paren line", "(" + N + ",\n2\n", 1),
+                          ("assign", "x = " + N, 1), ("second line", "1\n" + N, 1), ("unmatched", N + " ]", 1),
+                          ("unterminated", N + " 'a", 1), ("never closed", "(1,\n" + N + "\n", 1),
+                          ("zeros", "0" * 641 + " +", 0), ("hex", "0x" + N + " +", 0), ("float", N + ".5 +", 0),
+                          ("imaginary", N + "j +", 0)]:
+    try:
+        print(label, "->", repr(ast.literal_eval(src)))
+    except SyntaxError as e:
+        print(label, "!", e.msg[:60], *((e.lineno, e.offset, repr(e.text[:3]), e.end_lineno, e.end_offset) if where else ()))
+show("zeros ok", lambda: ast.literal_eval("0" * 641))
+sys.set_int_max_str_digits(0)
+show("no limit", lambda: ast.literal_eval("1" * 5000) > 0)
+try:
+    ast.literal_eval("1" * 5000 + " +")
+except SyntaxError as e:
+    print("no limit plus !", e.msg)
+sys.set_int_max_str_digits(4300)
+print("== review round 1 (#6549): an error's line text after a lone \\r, \\r\\n or \\n, the last line's without a newline")
+sys.set_int_max_str_digits(640)
+for label, src in [("cr", "\r" + N), ("cr plus", "\r" + N + " +"), ("crlf", "\r\n" + N), ("crlf plus", "\r\n" + N + " +"),
+                   ("cr cr", "1\r\r" + N), ("cr name", "1\r" + N), ("cr paren", "\r\r("), ("cr plus line", "x\r+"),
+                   ("cr list", "[0,\r" + N + ",\n0]")]:
+    try:
+        print(label, "->", repr(ast.literal_eval(src)))
+    except SyntaxError as e:
+        print(label, "!", e.msg[:40], e.lineno, len(e.text), repr(e.text[-4:]), e.end_lineno)
+sys.set_int_max_str_digits(4300)
+print("== _ast")
+# (CPython's C module: the node classes are ast's own; the classes Lib/ast.py adds for old code are not _ast's)
+import _ast
+from _ast import AST, Name, expr
+print(_ast.AST is ast.AST, Name is ast.Name, expr is ast.expr, _ast.Constant.__module__, _ast.Load.__mro__)
+names = sorted(n for n in dir(_ast) if not n.startswith("_") and isinstance(getattr(_ast, n), type))
+print(len(names), all(getattr(_ast, n) is getattr(ast, n) for n in names), names[:4], names[-4:])
+print([n for n in ("slice", "Index", "ExtSlice", "Suite", "AugLoad", "AugStore", "Param") if hasattr(_ast, n)],
+      ast.Index.__module__, hasattr(ast, "Param"))
+print(isinstance(ast.Constant(1), _ast.expr), _ast.Name("x").ctx, _ast.__name__)
+show("_ast nothing", lambda: _ast.nothing)
+# (a missing name: CPython's message, quoted as is, with the error's name and obj; ast's the same)
+for m, n in ((_ast, "can't"), (_ast, "not_a_node"), (ast, "can't"), (ast, "nothing")):
+    try:
+        getattr(m, n)
+    except AttributeError as e:
+        print(type(e).__name__, e, e.name, e.obj is m)
+print(hasattr(_ast, "not_a_node"), getattr(_ast, "not_a_node", "default"))

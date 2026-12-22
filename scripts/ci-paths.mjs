@@ -133,7 +133,7 @@ const latexBudgetPaths = [
   // (and the highlighting chunk's highlighter, the notebook's)
   /^web\/notebook\/highlight\.js$/,
   // (and what makes those bundles from them, which no metafile lists: the build and its helpers and the dependencies;
-  // @sagebrush's ruling, Nov 4. Not .github/workflows/ci.yml, which pins bun and node but changes in about one pull
+  // the coordinator's ruling, Nov 4. Not .github/workflows/ci.yml, which pins bun and node but changes in about one pull
   // request in six: a bun or node bump carries the full-ci label instead)
   /^web\/build(?:-[^/]+)?\.(?:ts|mts|mjs)$/, /^package\.json$/, /^pnpm-lock\.yaml$/,
 ];
@@ -150,14 +150,12 @@ const fullTierPaths = [
   /^web\/share\//, /^web\/share-client\//, /^web\/csp(?:-policy)?\.m?ts$/, /^web\/safe-(?:html|preview|markup)\.ts$/, /^web\/safe-svg(?:-values)?\.js$/,
   // (the account at the top right, which reads the share dialog's first check: the share dialog's suite, below)
   /^web\/workspace\/account\.ts$/,
-  // (the hosted service's sharing, remotes, log mirror, LTI tool, support Worker, sync server, site and files Worker, fund ledger,
-  // MS-RSL: their suites run only in web-sync's full-tier shards; and the mirror's format, which its Worker validates
-  // uploads with)
-  /^web\/cloud\/share\//, /^web\/cloud\/remote\//, /^web\/cloud\/mirror\//, /^web\/cloud\/lti\//, /^web\/cloud\/support\//,
+  // (the hosted service's sharing, remotes, LTI tool, support Worker, sync server, site and files Worker, fund ledger,
+  // MS-RSL: their suites run only in web-sync's full-tier shards)
+  /^web\/cloud\/share\//, /^web\/cloud\/remote\//, /^web\/cloud\/lti\//, /^web\/cloud\/support\//,
   /^web\/cloud\/(?:sync|files|site|fund|portable|deploy|auto-dev)\//, /^web\/cloud\/ci-portable\.sh$/,
   // (the signer origin's keys Worker and the fleet's routes: the signer gate's rows, web-sync.1, run only in the full tier)
   /^web\/cloud\/(?:keys|fleet)\//,
-  /^web\/workspace\/agent-chat\/mirror-format\.ts$/,
   // (the CoCalc session client: its tokens, re-auth, kill switch and file sync; the entry Worker and page that serve its
   // session page; and their suites)
   /^web\/cocalc\//, /^web\/cocalc-entry-worker\//, /^web\/cocalc-entry\.mts$/, /^web\/test-cocalc-[^/]*\.mjs$/,
@@ -413,7 +411,7 @@ const censusPaths = [
 ];
 const census = full || workflowOrBuild || matches(censusPaths) || fallback;
 // The unsafe boundary's compiler sweep (engine-unsafe-sweep, #234 r2): only inputs that can change what the
-// engine compiles, or the sweep's own tooling and job (daybreak2: never the unknown-path fallback, never every
+// engine compiles, or the sweep's own tooling and job (the hardening review: never the unknown-path fallback, never every
 // script or workflow, which the cheap census covers).  Every file under engine/ (sources, manifests, the
 // lockfile, build scripts and the data they may read), cargo configs and toolchain files anywhere.
 const unsafeSweepPaths = [
@@ -501,7 +499,7 @@ const webLookalike = webWorkspace || (web && suiteJobs.has("web-lookalike"));
 // The share dialog's browser suite (web-sync.3, about 8.5 min, in web-sync's client shard): in the full tier, but on a
 // pull request only when it changes sharing (web/share/, web/share-client/, web/cloud/share/, the suites among them) or the
 // account at the top right (web/workspace/account.ts, which reads the same first check as Share), or has the full-ci
-// label; a master push, the schedule and a dispatch always run it (grader's web-sync CI-time plan, Nov 9: PR CI <= 10 min)
+// label; a master push, the schedule and a dispatch always run it (the test review's web-sync CI-time plan, Nov 9: PR CI <= 10 min)
 const webShare = full && (event !== "pull_request" || labels.includes("full-ci") || matches([/^web\/share\//, /^web\/share-client\//, /^web\/cloud\/share\//, /^web\/workspace\/account\.ts$/]));
 
 // The slow node tests (test/slow-tests.ts: skipped in place unless SAGEBRUSH_SLOW_TESTS=1; William, Nov 4, his pick
@@ -598,7 +596,7 @@ if (outputs.deploy_gate) outputs.web_sync_shards = JSON.stringify(DEPLOY_GATE_SH
 // too): a pull request runs only checks and the size gate (with its
 // size-base), as an ordinary pull request does when checks runs, and the modules' build when it needs one; every other
 // suite is left to its merge_group run, which is the full tier and gates the merge.  Never a queue group, a push, the
-// schedule or a dispatch; and a pull request labelled full-ci still runs everything it selected.  (@sagebrush's go,
+// schedule or a dispatch; and a pull request labelled full-ci still runs everything it selected.  (the coordinator's go,
 // Nov 23 2026: 44 of 53 running jobs were pull requests', and the merge queue had none)
 // Since batch merging (Dec 6 2026) there is no merge_group run behind a pull request, so light keeps three of its
 // affected-only selections, the ones whose skips turned master red (the coordinator, Dec 7 2026): the examples its
@@ -666,7 +664,7 @@ outputs.latex_budget = event === "pull_request" && !prFast && matches(latexBudge
 // for a public repository).  Elsewhere it follows node and engine_full as before.  A pull request that doesn't rebuild
 // the engine runs it on the published pins, which are its engine byte for byte.
 outputs.node_tests = outputs.node || outputs.engine_full || event === "pull_request";
-// The census job on every pull request too, light or not (@sagebrush, Dec 3 2026): seconds, with no build, and it
+// The census job on every pull request too, light or not (the coordinator, Dec 3 2026): seconds, with no build, and it
 // was 33 of 80 failed merge groups on Dec 2-3, each a failure its pull request could have shown (a web/ test the
 // temp-dir census refused, an allowed unsafe item changed without its inventory) had light CI not skipped it.
 if (event === "pull_request") outputs.census = true;

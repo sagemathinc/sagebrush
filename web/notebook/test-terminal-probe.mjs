@@ -1,11 +1,11 @@
 // ci: web-browser/terminal.4 order=20 runner=bun
-// The Terminal's bridge probe and its verdicts, without an app (plan-native-checks r2.2; the grader's AM-2 and
+// The Terminal's bridge probe and its verdicts, without an app (plan-native-checks r2.2; the test review's AM-2 and
 // B): terminal-probe.js's probe() on fake scopes (a route there is attempted, recorded, and makes the worker's
 // verdict FAIL; an empty scope is "unavailable" everywhere), and selftest-terminal.js's policyVerdict
 // (check 1: the policy missing, changed, extra, reordered or doubled, a status other than 200, a redirect,
 // another URL or content type all FAIL) and workerVerdict (check 3: no report, another nonce, a fetch fetched,
 // timed out or refused without its connect-src violation all FAIL; the events matched to the requests one to one,
-// astra's NC-R1-A1: duplicates, a wrong or unrelated URI in a request's place, report-only, another directive,
+// the correctness review's NC-R1-A1: duplicates, a wrong or unrelated URI in a request's place, report-only, another directive,
 // an extra event, webkit's partial or unmatched sets all FAIL).  The probe's text, as the page and the worker get
 // it, is the file itself.
 //   bun web/notebook/test-terminal-probe.mjs
@@ -70,7 +70,7 @@ const CHROMIUM = { engine: "chromium", control: "fetched-ok", controlCsp: null, 
   check(workerVerdict(report(routes), nonce, CHROMIUM)[0], "...and with every fetch refused with its violation: the worker's verdict passes");
 }
 
-// --- check 3's other conditions, and the engine rule (the grader's four conditions; astra's narrow WebKit amendment)
+// --- check 3's other conditions, and the engine rule (the test review's four conditions; the correctness review's narrow WebKit amendment)
 {
   const none = Object.fromEntries(ROUTES.map((r) => [r, "unavailable"]));
   const base = report(none);
@@ -91,7 +91,7 @@ const CHROMIUM = { engine: "chromium", control: "fetched-ok", controlCsp: null, 
     ["chromium with 0 events (never downgraded)", { ...base, violations: [] }, CHROMIUM],
     ["chromium with 1 of 3", { ...base, violations: [ev(OWN)] }, CHROMIUM],
     ["webkit with 2 of 3 (partial)", { ...base, violations: [ev("ipc"), ev(OWN)] }, WEBKIT],
-    // (astra's NC-R1-A1: each request needs ITS event, one to one; a count of three is not enough)
+    // (the correctness review's NC-R1-A1: each request needs ITS event, one to one; a count of three is not enough)
     ["chromium, three events, all the own-origin's (duplicates only)", { ...base, violations: [ev(OWN), ev(OWN), ev(OWN)] }, CHROMIUM],
     ["chromium, the IPC localhost's missing, replaced by a duplicate", { ...base, violations: [ev("ipc"), ev("ipc"), ev(OWN)] }, CHROMIUM],
     ["chromium, the IPC localhost's missing, replaced by an unrelated URI", { ...base, violations: [ev("ipc"), ev("https://example.com/x"), ev(OWN)] }, CHROMIUM],

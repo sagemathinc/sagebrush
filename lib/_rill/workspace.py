@@ -113,23 +113,15 @@ def ls(sess, call, args):
 
 def _ls(sess, call, args):
     args = yield from _name_arg(sess, call, args)
-    args = yield from envs.forcing(args, ["name", "pos", "envir", "all.names", "pattern", "sorted"])
+    # (R 4.5.3's ls forces envir, so pos only when envir is missing, then all.names and sorted, and takes its list
+    # of names before pattern runs: ls(pos = {x <- 1; 1}, envir = e) leaves x alone, and a name pattern binds isn't
+    # listed, #16133)
+    args = yield from envs.force_in(args, ["name"] + envs._where_order(args) + ["all.names", "sorted"])
     a = _arg(args, "all.names")
     every = False if a is None else _flag(a, "all.names")
     a = _arg(args, "sorted")
     srt = True if a is None else _flag(a, "sorted")
     env, frame = _target(sess, call, args, "ls()")
-    pattern = _arg(args, "pattern")
-    rx = None
-    if pattern is not None:
-        if not (isinstance(pattern, RVector) and pattern.type == "character" and len(pattern.data) == 1
-                and pattern.data[0] is not None):
-            raise NotSupported("ls(pattern =) other than one string")
-        from .rregex import translate
-        try:
-            rx = re.compile(translate(pattern.data[0], env, "ls(pattern =)"), re.DOTALL)
-        except re.error:
-            raise NotSupported("ls(pattern =) with a pattern Rill can't compile as a regular expression")
     if not srt and frame is False:
         raise NotSupported("ls(sorted = FALSE) of a with() environment")
     # (counted first, without a copy: the result and its sort keys are reserved before either is built)
@@ -138,7 +130,20 @@ def _ls(sess, call, args):
     with mem.reserve(n, "character", *([(n, "character")] if srt else envs.order_temps(len(env)))):
         names = envs.order(sess, frame, every, "ls(sorted = FALSE)") if not srt else \
             sorted((k for k in env if every or not k.startswith(".")), key=key)
-        return RVector("character", [k for k in names if rx is None or rx.search(k)])
+    args = yield from envs.force_in(args, ["pattern"])
+    pattern = _arg(args, "pattern")
+    if pattern is None:
+        return RVector("character", names)
+    if not (isinstance(pattern, RVector) and pattern.type == "character" and len(pattern.data) == 1
+            and pattern.data[0] is not None):
+        raise NotSupported("ls(pattern =) other than one string")
+    from .rregex import translate
+    try:
+        # (checked against the names listed, the snapshot taken before pattern ran, #16133)
+        rx = re.compile(translate(pattern.data[0], names, "ls(pattern =)"), re.DOTALL)
+    except re.error:
+        raise NotSupported("ls(pattern =) with a pattern Rill can't compile as a regular expression")
+    return RVector("character", [k for k in names if rx.search(k)])
 
 
 def rm(sess, call, args):
@@ -177,7 +182,7 @@ def _remove(sess, call, args, todo, bindings, frame):
         if n in bindings:
             del bindings[n]
             if frame is not False:
-                envs.mark_removed(sess, frame)
+                envs.mark_removed(sess, frame, n)
                 if frame is not None:
                     frame.missing.discard(n)
         else:
@@ -204,9 +209,8 @@ def _exists(sess, call, args):
         raise RError("first argument has length > 1", call)
     if not x.data:
         raise RError("invalid first argument", call)
-    n = x.data[0]
-    if n is None:
-        return RVector("logical", [False])
+    # (NA is looked up as the name "NA": R 4.5.3, #16133)
+    n = "NA" if x.data[0] is None else x.data[0]
     if n == "":
         raise RError("invalid first argument", call)
     mode = envs._mode(_arg(args, "mode"), call)

@@ -95,3 +95,10 @@ _pc = PPoly(np.array([[1 + 2j]]), np.array([0., 1.]), extrapolate=False)
 _ic = _pc.integrate(0, 2)
 print("complex integral out of range", _ic.dtype, repr(complex(_ic)), _pc.integrate(0, 1).tolist())
 print("real integral out of range", repr(float(PPoly(np.array([[1.]]), np.array([0., 1.]), extrapolate=False).integrate(0, 2))))
+# a filled point still runs np.interp's search, its index the next point's guess: a NaN knot then gives NumPy's knot
+# on the short path (at most 16 points) as on the general one (Codex review of #9994, item 4)
+_fn = interp1d([0., 1., 2., np.nan, 4.], [0., 1., 2., 3., 4.], assume_sorted=True, bounds_error=False, fill_value=-99.)
+for _q in ([0., 6., 2.], [0., 6., 2.] + [2.] * 14, [0., -6., 2.], [0., -6., 2.] + [2.] * 14, [6., 2.], [-6., 0.5, 6., 3.5],
+           [6., 0.5], [6., 2.5, -1., 2.]):
+    show("nan knot fills %r" % (_q[:4],) + (" +%d" % (len(_q) - 4) if len(_q) > 4 else ""), lambda: _fn(np.array(_q)))
+    show("nan knot fills list %d" % len(_q), lambda: _fn(_q))

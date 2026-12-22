@@ -211,5 +211,52 @@ const hrefs = (h) => (h.match(/ href="#h[tl]-[^"]*"/g) ?? []).map((x) => x.slice
   check(/<a class="ref" href="#ht-t"><span style="font-size:0\.7500em">text<\/span><\/a>/.test(L("{\\large \\hyperlink{t}{\\small text}}")), "{\\large \\hyperlink{t}{\\small text}}: 0.75 of \\large, 0.9 of the text", L("{\\large \\hyperlink{t}{\\small text}}"));
 }
 
+// ---- \refstepcounter: a \label after it is that counter's, its \the as LaTeX prints it, not the section's before it (#16825)
+{
+  const sh = (h) => text(h.replace(/<span class="katex-mathml">[\s\S]*?<\/span>(?=<span class="katex-html")/g, ""));
+  const a = sh(doc("\\newcounter{ex}[section]\\renewcommand{\\theex}{\\thesection.\\arabic{ex}}", "\\section{X}\\refstepcounter{ex}\\label{e}After: $\\ref{e}$, \\ref{e}."));
+  check(a.includes("After: 1.1, 1.1."), "\\refstepcounter{ex} then \\label: \\ref is \\theex, 1.1, in text and math", a);
+  const b = sh(doc("\\newcounter{ex}\\renewcommand{\\theex}{\\Roman{ex}}", "\\refstepcounter{ex}\\refstepcounter{ex}\\label{e}See \\ref{e}."));
+  check(b.includes("See II."), "\\theex as \\Roman: II", b);
+  const c = sh(doc("\\newcounter{ex}", "\\section{S}\\label{s}\\refstepcounter{ex}\\refstepcounter{ex}\\label{e}[\\ref{s}][\\ref{e}]"));
+  check(c.includes("[1][2]"), "a section's label before the \\refstepcounter stays the section's (1), the counter's after it (2)", c);
+  const d = sh(doc("\\newcounter{ex}[section]\\renewcommand{\\theex}{\\thesection.\\arabic{ex}}", "\\section{X}\\refstepcounter{ex}\\refstepcounter{ex}\\label{e}\\section{Y}\\refstepcounter{ex}\\label{f}[\\ref{e}][\\ref{f}]"));
+  check(d.includes("[1.2][2.1]"), "reset within its section: 1.2, then 2.1", d);
+  // (round 1 of its review: local to its group or environment, as \@currentlabel is; a counter the renderer numbers
+  //  itself left to it; a negative value; in math; a \the naming an item's counter, the renderer's value)
+  const E = "\\refstepcounter{ex}\\label{e}", R = "\\renewcommand{\\theex}{\\Roman{ex}}";
+  const g1 = sh(doc("\\newcounter{ex}" + R, "\\section{X}{\\refstepcounter{ex}}\\label{e}[\\ref{e}]")), g2 = sh(doc("\\newcounter{ex}" + R, "\\section{X}\\begin{center}\\refstepcounter{ex}\\end{center}\\label{e}[\\ref{e}]"));
+  check(g1.includes("[1]") && g2.includes("[1]"), "a \\refstepcounter in a group or an environment: the label after it the section's", [g1, g2]);
+  const en = sh(doc("", "\\begin{enumerate}\\item A\\item B\\refstepcounter{enumi}\\label{e}\\item C\\end{enumerate}[\\ref{e}]"));
+  check(en.includes("1.A2.B3.C[2]"), "\\refstepcounter{enumi}: the items' numbering left to the renderer, as before", en);
+  const ng = sh(doc("\\newcounter{ex}", "\\setcounter{ex}{-2}" + E + "[\\ref{e}]"));
+  check(ng.includes("[-1]") && !ng.includes("arabic"), "a negative value: -1", ng);
+  const mt = sh(doc("\\newcounter{ex}", "$" + E + "x$[\\ref{e}]"));
+  check(mt.includes("x[1]"), "a \\refstepcounter and \\label in math", mt);
+  const it = sh(doc("\\newcounter{ex}\\renewcommand{\\theex}{\\theenumi.\\arabic{ex}}", "\\begin{enumerate}\\item A" + E + "\\end{enumerate}[\\ref{e}]"));
+  check(it.includes("[1.1]"), "\\theenumi in \\theex: the item's number", it);
+  // (round 2: \begingroup...\endgroup and a formula are groups too; \stepcounter{figure} steps the renderer's figures, so
+  //  \thefigure in a \the and the next caption follow it, as in LaTeX)
+  const bg = sh(doc("\\newcounter{ex}" + R, "\\section{X}\\begingroup\\refstepcounter{ex}\\label{e}x\\endgroup\\label{f}[\\ref{e}][\\ref{f}]"));
+  const fm = sh(doc("\\newcounter{ex}" + R, "\\section{X}$\\refstepcounter{ex}\\label{e}x$\\label{f}[\\ref{e}][\\ref{f}]"));
+  check(bg.includes("[I][1]") && fm.includes("[I][1]"), "a target set in \\begingroup...\\endgroup or in a formula ends with it", [bg, fm]);
+  const pn = sh(doc("\\newcounter{panel}\\renewcommand{\\thepanel}{\\thefigure\\alph{panel}}", "\\begin{figure}\\stepcounter{figure}\\refstepcounter{panel}\\label{e}A \\refstepcounter{panel}\\label{f}B\\end{figure}[\\ref{e}][\\ref{f}]"));
+  check(pn.includes("[1a][1b]"), "\\stepcounter{figure} then panels: 1a, 1b", pn);
+  const cp = sh(doc("", "\\begin{figure}A\\caption{One}\\end{figure}\\stepcounter{figure}\\begin{figure}B\\caption{Two}\\end{figure}"));
+  check(cp.includes("Figure 1: One") && cp.includes("Figure 3: Two"), "a caption after \\stepcounter{figure} is the one after it: Figure 3", cp);
+  // (a heading of its own whose \the names \theequation: the renderer's equation number, no mark left in it)
+  const hq = sh(doc("\\newcounter{ex}\\renewcommand{\\theex}{\\theequation.\\arabic{ex}}\\makeatletter\\newcommand{\\exmark}[1]{}\\newcommand{\\ex}{\\@startsection{ex}{2}{0pt}{1ex}{1ex}{\\bfseries}}\\makeatother", "\\begin{equation}a=b\\end{equation}\\ex{Title}\\label{e}[\\ref{e}]"));
+  check(hq.includes("[1.1]") && !hq.includes("arabic"), "an \\@startsection heading over \\theequation: 1.1", hq);
+  // (round 3: a command's argument is a group too; a counter reset by an item or a figure, whose number is the renderer's,
+  //  left as before; a paragraph break is no group)
+  const tb = sh(doc("\\newcounter{ex}" + R, "\\section{X}\\textbf{\\refstepcounter{ex}}\\label{e}[\\ref{e}]")), em = sh(doc("\\newcounter{ex}" + R, "\\section{X}\\emph{\\refstepcounter{ex}}\\label{e}[\\ref{e}]"));
+  check(tb.includes("[1]") && em.includes("[1]"), "a \\refstepcounter in \\textbf or \\emph: the label after it the section's", [tb, em]);
+  const ei = sh(doc("\\newcounter{ex}[enumi]", "\\begin{enumerate}\\item A\\refstepcounter{ex}\\end{enumerate}\\begin{enumerate}\\item B\\refstepcounter{ex}\\label{e}\\end{enumerate}[\\ref{e}]"));
+  const fg = sh(doc("\\newcounter{ex}[figure]", "\\begin{figure}\\caption{A}\\refstepcounter{ex}\\caption{B}\\refstepcounter{ex}\\refstepcounter{ex}\\label{e}\\end{figure}[\\ref{e}]"));
+  check(ei.includes("[1]") && fg.includes("[2]"), "a counter reset by [enumi] or [figure]: as before, 1 and 2", [ei, fg]);
+  const pb = sh(doc("\\newcounter{ex}" + R, "\\section{X}\\refstepcounter{ex}\n\nText.\\label{e}[\\ref{e}]"));
+  check(pb.includes("[I]"), "a paragraph break between: still the counter's", pb);
+}
+
 console.log(fails.length ? `FAIL: ${fails.length} of ${checks}:\n  ${fails.join("\n  ")}` : `ok: the kernel's internals in a preamble, ${checks} checks`);
 process.exit(fails.length ? 1 : 0);

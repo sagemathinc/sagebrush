@@ -30,7 +30,8 @@ print(stub(3), ns1["double"] is fixture.double, ns2["double"], ns3["double"] is 
 # docs and repr come from the target
 print(LazyImport("_sage_lazy_fixture", "double", {}).__doc__)
 print(repr(LazyImport("_sage_lazy_fixture", "Thing", {})(7)))
-# subclassing and issubclass with the stub as the class; as argument 1 it is not a class
+# subclassing and issubclass with the stub as the class; as argument 1 the stub is class-like through
+# the target's __bases__ (CPython 3.14.10's abstract_issubclass rule), so issubclass(P, object) is True
 P = LazyImport("_sage_lazy_fixture", "Thing", {})
 class Sub(P):
     pass

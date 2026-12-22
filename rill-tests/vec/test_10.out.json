@@ -1,0 +1,43 @@
+{
+ "cases": [
+  {
+   "id": "setnames-1",
+   "status": 0,
+   "stderr": "",
+   "stdout": "foo bar baz \n  1   2   3 \n0 1 2 3 4 5 6 7 8 \n0 1 2 3 4 5 6 7 8 \n[1] 1 2\n   a    b <NA> \n   1    2    3 \n[1] 2\n[1] \"x\" \"y\"\n"
+  },
+  {
+   "id": "setnames-2",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  a   b \n\"a\" \"b\" \n  First     2nd \n\"First\"   \"2nd\" \n-4 -3 -2 -1  0  1 \n-4 -3 -2 -1  0  1 \nFALSE  <NA>  TRUE \nFALSE    NA  TRUE \n"
+  },
+  {
+   "id": "setnames-3",
+   "status": 0,
+   "stderr": "",
+   "stdout": "$x\n[1] 1\n\n$y\n[1] \"a\"\n\n  x y\n1 1 2\np q \nu v \nLevels: u v\npi^1 pi^2 pi^3 \n   2    4    8 \n"
+  },
+  {
+   "id": "setnames-4",
+   "status": 1,
+   "stderr": "Error in names(object) <- nm : \n  'names' attribute [3] must be the same length as the vector [2]\nCalls: setNames\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "setnames-5",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 0.9370754\n[1] 2\n[1] 42\n"
+  },
+  {
+   "id": "setnames-6",
+   "status": 1,
+   "stderr": "Error in setNames(1, ) : argument \"nm\" is missing, with no default\nExecution halted\n",
+   "stdout": ""
+  }
+ ],
+ "file": "rill-tests/vec/test_10.R",
+ "format": "rill-out",
+ "v": 1
+}

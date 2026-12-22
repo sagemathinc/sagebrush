@@ -1,0 +1,294 @@
+2*x^2 + x True
+6*x^2 + 6*x + 4 True
+-3*x + 3 True
+12*x^4 - 1 True
+-1/2*x^5 + 2/3*x True
+4*x^3 + 1 True
+x^2 True
+b*x^3 + 2 True
+0 True
+3*x^2 + 6 True
+0.500000000000000*x^3 - x True
+(1.00000000000000 + 2.00000000000000*I)*x^2 + 0.250000000000000 True
+a*x^3 + 1/2*x True
+(1 + O(5^4))*x^4 + (2 + O(5^4))*x True
+0*x^2 + 1 + O(5^4) True
+Integer Ring
+0 True
+0 True
+TypeError
+TypeError
+3*x^2 True
+TypeError
+0 True
+Rational Field
+0 True
+0 True
+TypeError
+2*x True
+TypeError
+TypeError
+0 True
+Finite Field of size 7
+0 True
+0 True
+TypeError
+TypeError
+TypeError
+TypeError
+0 True
+Finite Field in b of size 3^2
+0 True
+0 True
+TypeError
+TypeError
+TypeError
+NameError
+0 True
+Ring of integers modulo 8
+0 True
+0 True
+TypeError
+TypeError
+TypeError
+TypeError
+0 True
+Real Field with 53 bits of precision
+0 True
+0 True
+TypeError
+TypeError
+3.00000000000000*x^2 True
+TypeError
+TypeError
+Complex Field with 53 bits of precision
+0 True
+0 True
+TypeError
+TypeError
+3.00000000000000*x^2 True
+ValueError
+0 True
+Number Field in a with defining polynomial t^2 - 2
+0 True
+0 True
+TypeError
+TypeError
+3*x^2 True
+NameError
+0 True
+ValueError
+ValueError
+x^2 True
+TypeError
+TypeError
+2*x True
+ZeroDivisionError
+TypeError
+ZeroDivisionError
+IndexError
+2.00000000000000*x^3 + 3.00000000000000*x^2 True
+IndexError
+2.00000000000000*x^3 + 3.00000000000000*x^2 True
+IndexError
+2*x^3 + 3*x^2 True
+2*x + 3*y True
+0 True
+1/2*y True
+TypeError
+TypeError
+TypeError
+OverflowError
+0 True
+TypeError
+x*y^2 True
+TypeError
+ZeroDivisionError
+x^2*y + 1 True
+x^2*y + 1 True
+x^2*y + 1 True
+x^2*y + 1 True
+x^2*y + 1 True
+x^2*y + 1.00000000000000 True
+x^2*y + 1.00000000000000 True
+3*x^2 True
+a*x^2 + 3 True
+TypeError
+x True
+x*y^2 True
+3*x^3 + x^2 True
+x^2 True
+x^2 True
+x^2 + x True
+x^2 + x True
+0 True
+x^2 True
+(1.00000000000000 + 2.00000000000000*I)*x True
+ValueError
+(2*a + 1)*x True
+ValueError
+2*x^2 + x True
+0 True
+3*x^2 True
+0 True
+TypeError
+3*x^2 True
+TypeError
+2*x^2 + x True
+0 True
+3*x^2 True
+0 True
+TypeError
+3*x^2 True
+TypeError
+2*x^2 + x True
+0 True
+3*x^2 True
+0 True
+TypeError
+3*x^2 True
+TypeError
+TypeError
+TypeError
+TypeError
+TypeError
+TypeError
+3*x^2 True
+3*x^2 True
+TypeError
+TypeError
+TypeError
+TypeError
+TypeError
+3*x^2 True
+3*x^2 True
+TypeError
+TypeError
+TypeError
+TypeError
+TypeError
+3*x^2 True
+3*x^2 True
+3*x^2 True
+3*x^2 True
+TypeError
+TypeError
+TypeError
+TypeError
+TypeError
+TypeError
+TypeError
+TypeError
+TypeError
+0 True
+0 True
+TypeError
+TypeError
+TypeError
+TypeError
+0 True
+0 True
+TypeError
+TypeError
+TypeError
+TypeError
+0 True
+0 True
+TypeError
+TypeError
+TypeError
+TypeError
+0 True
+0 True
+0 True
+0 True
+0 True
+0 True
+0 True
+0 True
+0 True
+0 True
+x^2 True
+0 True
+0 True
+0 True
+x^2 True
+0 True
+TypeError
+TypeError
+TypeError
+0 True
+TypeError
+TypeError
+TypeError
+0 True
+TypeError
+ZeroDivisionError
+0 True
+TypeError
+x True
+x True
+NameError
+0 True
+ZeroDivisionError
+NameError
+x True
+x True
+NameError
+ZeroDivisionError
+0 True
+NameError
+x True
+TypeError
+TypeError
+TypeError
+TypeError
+x^2 + x True
+x^2 + x True
+x^2 + x True
+x^2 + b*x True
+x^2 + b*x True
+TypeError
+TypeError
+TypeError
+TypeError
+TypeError
+TypeError
+TypeError
+x^2 + x True
+x^2 + x True
+x^2 + x True
+x^2 + e*x True
+TypeError
+TypeError
+TypeError
+TypeError
+TypeError
+0 True
+0 True
+x True
+0 True
+0 True
+x True
+0 True
+0 True
+x True
+0 True
+0 True
+x True
+0 True
+x True
+x True
+0 True
+0 True
+x True
+0 True
+0 True
+x True
+0 True
+0 True
+x True
+3*x True
+4*x True
+2.00000000000000*x True
+0 True

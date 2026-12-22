@@ -546,7 +546,7 @@ class CartanType_:
                 d[k] = v * L / G
         # propagation along a spanning tree: every edge must agree, else the
         # matrix is not symmetrizable ([[2,-1,-1],[-1,2,-1],[-2,-1,2]] got
-        # [2, 2, 1]: Astra's review; Sage refuses)
+        # [2, 2, 1]: the correctness review; Sage refuses)
         for i in I:
             for j in I:
                 if d[i] * A[i][j] != d[j] * A[j][i]:

@@ -20,7 +20,7 @@ export function node(args: string[]): string {
 // took 246 s of a node test's 300 s on a 4-vCPU CI runner; each test file is its own process, run in parallel.)
 export function numpyPart(k: number) {
   // (x86-64 only: the corpus's expectations are the pinned oracle's, NumPy 2.5.1 with scipy-openblas on X86_V3, #2801;
-  //  numeric-lead's decision, Dec 4 2026)
+  //  the numeric review's decision, Dec 4 2026)
   test(`numpy corpus expected-pass ratchet, part ${k}/${numpyParts}`, { skip: !X86_64 && "x86-64 only: the pinned NumPy oracle's bits" }, t => {
     t.diagnostic(node([numeric, "numpy", "--part", `${k}/${numpyParts}`]).split("\n").at(-1)!);
   });
