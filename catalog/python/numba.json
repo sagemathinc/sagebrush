@@ -3,7 +3,7 @@
     "name": "numba.njit",
     "kind": "function",
     "signature": "(*args, **kws)",
-    "summary": "Decorator that compiles a function with Sagebrush's compiler for the argument types it is called with, falling back to plain Python, so numba programs run unchanged.",
+    "summary": "Compiles a function for the argument types it receives and falls back to plain Python for unsupported calls.",
     "doc": "Bare (`@njit`), with options (`parallel`, `cache`, `fastmath`, `nogil`, `boundscheck`, `error_model`, `inline`, `locals`, ...), with a signature or a list of them, or called as `njit(f)`. Returns a dispatcher with `f`'s name and docstring and `.py_func` (`f` itself): a call is compiled for its argument types when the function is in the subset the compiler knows, and runs as Python otherwise, with the same results. With `NUMBA_DISABLE_JIT=1` it returns `f` itself, as numba does. The options are checked as numba checks them: `argtypes`/`restype` are its DeprecationError, a `nopython` that isn't a bool its AssertionError, `nopython=True` with `forceobj` its ValueError. A non-function raises TypeError, as in numba.",
     "examples": [
       {
