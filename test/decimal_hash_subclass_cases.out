@@ -1,0 +1,14 @@
+0 True 7 8
+-0 True 7 8
+1 True 7 8
+-1 True 7 8
+0.5 True 7 8
+-0.5 True 7 8
+1e1000 True 7 8
+-1e-1000 True 7 8
+Infinity True 7 8
+-Infinity True 7 8
+NaN True 7
+-NaN42 True 7
+TypeError Cannot hash a signaling NaN value
+TypeError Cannot hash a signaling NaN value
