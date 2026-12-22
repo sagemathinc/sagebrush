@@ -79,14 +79,16 @@ ok(plain(" a\u00a0\u00a0b\u200b ") === "a b", "plain: one space, nothing hidden"
 ok(privateNames("\ufeff- Zyx\r\n* \"Acme Institute\",\n\n'Q Lab';\nAcme Inc.\nC++\n---\n\u200b\n-Wyx\n").join("|") === "Zyx|Acme Institute|Q Lab|Acme Inc|C++|Wyx", "a private list's bullets, quotes and end punctuation aren't the names'");
 
 ok(privateNames('1. Zyx\n+ Zyx\n**Zyx**\n- [ ] Zyx\n"Zyx" ,\n2) O\'Acme\n3M\n> _Zyx_\n').join("|") === "Zyx|Zyx|Zyx|Zyx|Zyx|O'Acme|3M|Zyx", "a private list's numbers, check boxes and emphasis aren't the names'");
-for (const l of ["Zyx (customer)", "Zyx, Wyx", '"Zyx" "Wyx"', "name = Zyx", "Zyx # x", "Zyx - x", "Zyx: x", "| Zyx | x |", "# Zyx", "# a comment", "Zyx #old", "Zyx //old", "Zyx -old", "Zyx \u2014 old", "#Zyx", "//Zyx"]) {
+for (const l of ["Zyx (customer)", "Zyx, Wyx", '"Zyx" "Wyx"', "name = Zyx", "Zyx # x", "Zyx - x", "Zyx: x", "| Zyx | x |", "# Zyx", "# a comment", "Zyx #old", "Zyx //old", "Zyx -old", "Zyx \u2014 old", "#Zyx", "//Zyx", "Zyx\tcustomer", "Zyx / Wyx", "Zyx:customer", "Zyx \u2192 x", "Zyx \u2022 Wyx", "Zyx\u3001Wyx"]) {
   let m = ""; try { privateNames("A\n" + l); } catch (e) { m = e.message; }
   ok(/line 2 isn't one name/.test(m) && !/Zyx/.test(m), `a private list's line that isn't one name is an error, its text not said: ${JSON.stringify(l)}: ${m}`);
 }
 
+ok(privateNames("1.Zyx\n12)Wyx\n\tZyx\t\n3.5 Lab\nA/B Lab").join("|") === "Zyx|Wyx|Zyx|3.5 Lab|A/B Lab", "a number with no space after it isn't the name's; a tab around it, or a stroke inside it, is no error");
 for (const e of ["\x0b", "\x0c", "\x85", "\u2028", "\u2029"]) ok(privateNames("Zyx" + e + "Wyx").join("|") === "Zyx|Wyx", "a private list's names after any line end: " + JSON.stringify(e));
 for (const t of ["Z\ufffdyx\n", "Z\0y\0x\0"]) { let m = ""; try { privateNames(t); } catch (e) { m = e.message; } ok(/isn't UTF-8/.test(m), "a private list that isn't UTF-8 is an error"); }
 for (const t of ["a\0b", "a\x1bb", "\x7f", "a\x85b", "\x9b"]) ok(validate({ ...good, headline: "Plots " + t }).includes("a control character") && validate({ ...good, summary: "Plots " + t }).includes("a control character"), "a control character is refused: " + JSON.stringify(t));
+ok(validate({ ...good, summary: "Plots \ud800 x." }).includes("half a character"), "half a surrogate pair is refused");
 for (const t of ["Used at Acme of Placeholders, Some Town.", "Used at Acme of Placeholders Some Town."]) ok(gate({ ...good, summary: t }, ["Acme of Placeholders Some Town"]).length === 1, "a name listed without its comma is found with it: " + t);
 
 ok(["The blueorbit data set.", "Tableau, borb."].every((t) => gate({ ...good, summary: t }, ["Blue Orb", "Q L"]).length === 0), "a short private name inside a longer word: not refused");
@@ -291,10 +293,12 @@ ok(exact.join() === "101", "a cap the proof fits within: the answer");
       ok(prep(row(9, { number: 3 }), null).file === old(9), "prepare: a generated line's own pull request, whatever else it carries");
       const more = prep(row(8) + row(5, { headline: "Newer" }) + row(6, { headline: "Internal change", summary: "", tags: ["internal"], audience: "internal", source: "fallback" }), old(5) + old(6) + old(7, A) + old(42));
       ok(more.status === 0 && more.file === old(5, { headline: "Newer" }) + old(6) + old(8), "prepare: added to the file; a newer note wins, a fallback takes none away, old ones are gated and looked up again: " + more.stderr + more.file);
-      for (const [rows, have, names, re, what] of [[row(1), old(2), "\n", /no names/, "a list without names"], [row(1), old(2), "M\ufffdx\n", /UTF-8/, "a list that isn't UTF-8"], [row(1), old(2) + "<<<<<<< x\n", "Zyx\n", /line 2 of the notes file/, "a merge's marker in the file"], [row(1), "\ufeff" + old(2), "Zyx\n", /line 1 of the notes file/, "a byte order mark"], [row(1), old(2) + "\n", "Zyx\n", /line 2 of the notes file/, "a blank line in the file"], [row(1), old(2).replace("{", '{"number":3,'), "Zyx\n", /line 1 of the notes file/, "a field twice"], [row(1), old(2).replace("{", '{"pr":3,'), "Zyx\n", /line 1 of the notes file/, "a pull request beside the number"], [row(1), old(2).trim(), "Zyx\n", /line 1 of the notes file/, "a file cut short"], [row(1), Buffer.concat([Buffer.from(old(2)), Buffer.from([0xff, 10])]), "Zyx\n", /encod|utf-8/i, "a file that isn't UTF-8"], [row(41), null, "Zyx\n", /no usable note/, "no note, and no file"]]) {
+      for (const [rows, have, names, re, what] of [[row(1), old(2), "\n", /no names/, "a list without names"], [row(1), old(2), "M\ufffdx\n", /UTF-8/, "a list that isn't UTF-8"], [row(1), old(2) + "<<<<<<< x\n", "Zyx\n", /line 2 of the notes file/, "a merge's marker in the file"], [row(1), "\ufeff" + old(2), "Zyx\n", /line 1 of the notes file/, "a byte order mark"], [row(1), old(2) + "\n", "Zyx\n", /line 2 of the notes file/, "a blank line in the file"], [row(1), old(2).replace("{", '{"number":3,'), "Zyx\n", /line 1 of the notes file/, "a field twice"], [row(1), old(2) + old(2), "Zyx\n", /line 2 of the notes file/, "two notes for one"], [row(1), old(2).replace("{", '{"pr":3,'), "Zyx\n", /line 1 of the notes file/, "a pull request beside the number"], [row(1), old(2).trim(), "Zyx\n", /line 1 of the notes file/, "a file cut short"], [row(1), Buffer.concat([Buffer.from(old(2)), Buffer.from([0xff, 10])]), "Zyx\n", /encod|utf-8/i, "a file that isn't UTF-8"], [row(41), null, "Zyx\n", /no usable note/, "no note, and no file"]]) {
         const r = prep(rows, have, names);
         ok(r.status === 1 && (have === null ? r.raw === null : r.raw.equals(Buffer.from(have))) && re.test(r.stderr), `prepare: ${what} is an error, the file as it was: ` + r.stderr.slice(-200));
       }
+      ok(prep("", "").status === 0, "prepare: nothing to add to an empty file: no error");
+      ok(/2 private names looked for/.test(prep(row(3), null, "Zyx\nWyx\n").stdout), "prepare: says how many names it looked for");
       const last = prep("", old(42));
       ok(last.status === 0 && last.file === "" && /every note off/.test(last.stdout), "prepare: the last note labelled since: an empty file, and it says so: " + last.stderr.slice(-200));
       ok(prep(row(3), "").file === old(3), "prepare: a note added to an empty file");
@@ -334,7 +338,9 @@ ok(exact.join() === "101", "a cap the proof fits within: the answer");
     const bad = badLines(text).map((n) => `line ${n}: not a note as prepare.mjs writes it`);
     let last = 0;
     if (!bad.length) for (const [i, l] of text.split("\n").slice(0, -1).entries()) {
-      const { number, ...note } = JSON.parse(l), p = [...validate(note), ...gate(note)];
+      const { number, ...note } = JSON.parse(l), p = validate(note);
+      // (a line too long, say, isn't searched for words as well)
+      if (!p.length) p.push(...gate(note));
       if (number <= last) p.push("not in order, or twice");
       last = number;
       if (p.length) bad.push(`line ${i + 1} (#${number}): ${p.join("; ")}`);

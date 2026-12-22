@@ -38,13 +38,15 @@ export function readNotes(text, hidden = new Set(), names = []) {
 const asWritten = ({ number, headline, summary, tags, audience }) => JSON.stringify({ number, headline, summary, tags, audience });
 
 /** The numbers of the lines of the notes file's text that aren't a note exactly as this script writes it: another field, a
- * field twice, a blank line, a merge's marker, a last line without its end.  An empty file is right: no notes. */
+ * field twice, a blank line, a merge's marker, a last line without its end; or that are a second note for the same pull
+ * request.  An empty file is right: no notes. */
 export function badLines(text) {
-  const lines = text.split("\n"), bad = lines.pop() === "" ? [] : [lines.length + 1];
+  const seen = new Set(), lines = text.split("\n"), bad = lines.pop() === "" ? [] : [lines.length + 1];
   for (const [i, l] of lines.entries()) {
     let o = null;
     try { o = JSON.parse(l); } catch {}
-    if (!Number.isSafeInteger(o?.number) || l !== asWritten(o)) bad.push(i + 1);
+    if (!Number.isSafeInteger(o?.number) || seen.has(o.number) || l !== asWritten(o)) bad.push(i + 1);
+    seen.add(o?.number);
   }
   return bad;
 }
@@ -62,9 +64,9 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const have = existsSync(out) ? utf8(out) : "";
   // (a line of the file itself that isn't as written, a merge's marker say, is an error: writing the rest would lose its note)
   const bad = badLines(have);
-  if (bad.length) throw new Error(`line ${bad[0]} of the notes file isn't a note as this script writes it: nothing written`);
+  if (bad.length) throw new Error(`line ${bad[0]} of the notes file isn't a note as this script writes it, or is a second one: nothing written`);
   const { notes, refused } = readNotes(`${have}\n${utf8(input)}`, new Set(labelled.split("\n").filter(Boolean).map(Number)), names);
-  if (!notes.length && !have) throw new Error("no usable note, and no file to take one out of: nothing written");
+  if (!notes.length && !existsSync(out)) throw new Error("no usable note, and no file to take one out of: nothing written");
   writeFileSync(out, notes.map((x) => asWritten(x) + "\n").join(""));
-  console.log(`notes: ${notes.length} in the file, ${refused} lines refused${notes.length ? "" : "; the file is empty now: the next deploy takes every note off the page"}`);
+  console.log(`notes: ${notes.length} in the file, ${refused} lines refused, ${names.length} private names looked for${notes.length ? "" : "; the file is empty now: the next deploy takes every note off the page"}`);
 }

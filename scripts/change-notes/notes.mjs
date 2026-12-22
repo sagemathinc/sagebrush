@@ -89,9 +89,9 @@ export function privateNames(text) {
   if (/[\0\ufffd]/.test(text)) throw new Error("the private list isn't UTF-8 text");
   const names = [];
   for (const [i, line] of text.split(/\r\n|[\n\v\f\r\x85\u2028\u2029]/).entries()) {
-    const name = plain(line).replace(/^(?:[-*+\u2022>] ?|\d{1,4}[.)] |\[[ x]?\] ?|["'`(\[*_])+/i, "").replace(/(?<![\s"'`)\],;.:*_])[\s"'`)\],;.:*_]+$/, "").trim();
+    const name = plain(line).replace(/^(?:[-*+\u2022>] ?|\d{1,4}[.)](?: |(?=\p{L}))|\[[ x]?\] ?|["'`(\[*_])+/iu, "").replace(/(?<![\s"'`)\],;.:*_])[\s"'`)\],;.:*_]+$/, "").trim();
     if (!/[\p{L}\p{N}]/u.test(name)) continue;
-    if (/["`()[\]{}<>,;*|=]|: |(?:^| )(?:#|\/\/|[-\u2013\u2014])/.test(name)) throw new Error(`the private list's line ${i + 1} isn't one name alone: put each name on a line of its own, without comments (only a comma that is part of one name is left out)`);
+    if (/\t/.test(line.trim()) || /["`()[\]{}<>,;*|=:\u2022\u00b7\u2190-\u21ff\u3001\uff0c\uff1b]| \/ |(?:^| )(?:#|\/\/|[-\u2013\u2014])/.test(name)) throw new Error(`the private list's line ${i + 1} isn't one name alone: put each name on a line of its own, without comments (only a comma that is part of one name is left out)`);
     names.push(name);
   }
   return names;
@@ -119,6 +119,7 @@ export function validate(note, { isFallback = false } = {}) {
   }
   if ([headline, summary].some((t) => typeof t === "string" && /```|~~~|<!--|-->/.test(t))) p.push("a code fence or an HTML comment");
   if ([headline, summary].some((t) => typeof t === "string" && /[^\P{Cc}\t\n\r]/u.test(t))) p.push("a control character");
+  if ([headline, summary].some((t) => typeof t === "string" && !t.isWellFormed())) p.push("half a character");
   // (the page shows a note as text, so &nbsp; would be read as written)
   if ([headline, summary].some((t) => typeof t === "string" && /&(?:#\d+|#x[0-9a-f]+|[a-z][a-z0-9]{1,30});/i.test(t))) p.push("a character reference");
   if (!Array.isArray(tags) || !tags.length) p.push("no tags (a list)");
