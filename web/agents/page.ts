@@ -15,6 +15,8 @@
 // keep that order.
 
 // (first: the pairing code leaves the address bar before anything else runs)
+// (first: whether the next UI is on, before anything draws; page/ui-flag.ts)
+import { uiNext } from "./page/ui-flag";
 import "../workspace/pair-link";
 import "../workspace/space-gate";
 import "../board/blocks";
@@ -37,6 +39,8 @@ import "../notebook/permissions.js";
 import "../workspace/git-branch";
 import { openReviewDialog, showWhenBranches } from "../workspace/review/open-dialog";
 import { Workspace } from "../workspace/api";
+import { installAgentHistory } from "../workspace/agent-history";
+import { IdbPatchStore, IdbStore, openHistoryDb } from "../notebook/stores.js";
 import "../workspace/db";
 import "./notebook-artifact";
 import { mountComposer } from "../workspace/agent-chat/composer";
@@ -69,6 +73,10 @@ import { copyText, fileLinks, md, renderAll, renderComposer, scrollToEnd, typese
 import { submit } from "./page/send";
 import { agentName, current, interrupt, isRunning, live, save, session, state, storeWaiting } from "./page/session";
 import { mountSideFiles, mountSideSplit, mountSideToggle, newFromFiles, toFiles } from "./page/side";
+import { bootCloudFromAddress } from "./page/location-file";
+import { mountSideAccount } from "./page/account";
+// (the next UI's open models as a chat's agent in this browser: registers itself, under ?ui=next only)
+import { hasOpenModel } from "./page/open-models";
 import { watchSidebarPress } from "./page/sidebar";
 import { LINUX_PROTO, STORE, draftOf, fullscreen, openArtifact, pairing, setChatHereSection, setConnectedHere, setConnectingTo, setDelegateTasks, setDelegateUi, setDictation, setDraftOf, setEditor, setFullscreen, setOpenArtifact, setPersonIn, setPlaceholderTo, setWaitingFor, setWorkspace, workspace } from "./page/state";
 
@@ -138,13 +146,14 @@ const attachments = mountAttach({
   },
   agent: () => (live() && pairing?.grant ? { name: agentName(), reads: (p) => inGrant(p, pairing!.grant!.folders) } : null),
   toast: (t) => toast(t, 6000),
+  anyFile: (conv) => hasOpenModel(conv),
 });
-// (the composer's +: pick images, attached as a paste or drop would)
+// (the composer's +: pick images, attached as a paste or drop would; any file for an open model's chat)
 {
   const pick = Object.assign(document.createElement("input"), { type: "file", accept: "image/*", multiple: true, hidden: true });
   document.body.append(pick);
   pick.onchange = () => { const fs = [...(pick.files ?? [])]; pick.value = ""; if (fs.length) void attachments.add(fs); };
-  $("#attach-add").onclick = () => pick.click();
+  $("#attach-add").onclick = () => { pick.accept = hasOpenModel(draftOf || current().id) ? "" : "image/*"; pick.click(); };
 }
 for (const f of hooks.composerExtras) f($(".composer"));
 // (Delegate, for an agent on this computer that offers it: delegate.ts's tasks, drawn by delegate-ui.ts)
@@ -154,7 +163,8 @@ const delegateUi = mountDelegate({
   tasks: delegateTasks,
   agent: agentName,
   mayRun: () => pairing?.grant?.run === true,
-  openPath: () => current().artifacts.find((x) => x.id === openArtifact)?.path ?? null,
+  // (a workspace file only: a file of another place (a.location) isn't this browser's workspace's to hand over)
+  openPath: () => { const a = current().artifacts.find((x) => x.id === openArtifact); return a && !a.location ? (a.path ?? null) : null; },
   draft: () => editor.value,
   // (the Pair chat shown, once something has been said in it: a brief is drafted from it, the agent saying if it can't)
   conversation: () => { const t = current(); return t.entries.some((e) => e.kind === "turn" || e.kind === "user") ? t.id : null; },
@@ -212,6 +222,7 @@ $("#new").onclick = async () => {
   document.body.classList.remove("nav-open");
 };
 mountSideToggle();
+if (uiNext()) mountSideAccount(mayLeaveThread);
 // (C2, William Dec 14: no example prompts with real agents (they were for the scripted stand-in): only the question)
 if (LINUX_PROTO) { document.querySelector("#empty .tries")?.remove(); const sub = document.querySelector("#empty > div"); if (sub) sub.textContent = "Ask anything."; }
 for (const b of document.querySelectorAll<HTMLButtonElement>("[data-try]")) {
@@ -249,6 +260,16 @@ renderHeader();
 // The workspace, and the pairing with an agent on this computer (a ?pair=CODE&port=N link opens it at once).
 // (a workspace that can't be opened is said, in words, with its error and a [Retry]: never a silent demo, which hid
 // exactly this; the chats here still work as a preview)
+// (an agent's write of a notebook here keeps the version before it and its result in the notebook's TimeTravel, with
+// who made it (S6): this page shows no notebook, so the history is one opened for the write, from TimeTravel's own
+// bundle beside this page's)
+let historyDb: Promise<IDBDatabase | null> | null = null;
+installAgentHistory({
+  load: () => import(/* @vite-ignore */ new URL("../sagebrush-history.js", import.meta.url).href),
+  db: () => (historyDb ??= openHistoryDb({ onVersionChange: () => { historyDb = null; } }).catch(() => null)),
+  IdbPatchStore: IdbPatchStore as any,
+  IdbStore,
+});
 let retrying = false;
 let stopReviewButton: (() => void) | null = null; // (the "Review changes" button shown while a branch exists)
 async function openWorkspace(again = false): Promise<boolean> {
@@ -256,6 +277,9 @@ async function openWorkspace(again = false): Promise<boolean> {
   try {
     setWorkspace(await Workspace.open());
     mountSideFiles();
+    // (the next UI: ?cloud= loads the Cloud chunk as the notebook page does (?cloud=mock: the mock Cloud's volumes as
+    //  Files locations), so the Files tree beside the chat shows them)
+    if (uiNext() && workspace) bootCloudFromAddress(workspace);
     // (the in-browser agents: ready at once, nothing started until a chat's turn needs its agent (B2))
     if (LINUX_PROTO) void offerLinuxClaude().then(() => { renderComposer(); renderHeader(); });
   } catch (e) {

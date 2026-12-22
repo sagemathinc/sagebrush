@@ -476,6 +476,32 @@
   #artifacts .pane-body > .pane-host:not([hidden]):has(:is(.tex-host, .board-host)) { flex: 1; min-height: 0; display: flex; flex-direction: column; }
   #artifacts .file-body:has(> :is(.tex-host, .board-host)) { flex: 1; min-height: 0; }
   #artifacts :is(.tex-host, .board-host) { height: 100%; }
+
+  /* ==== the next UI's shell (page/ui-flag.ts: only under body.ui-next, so the classic page is as it was). Later slices
+     add their own blocks below, not inside ==== */
+  /* (a section's heading row: the heading, and room beside it for the section's own buttons; in the classic page the row
+     isn't a box at all, the heading laid out as before) */
+  nav.side .sec-hrow { display: contents; }
+  body.ui-next nav.side .sec-hrow { display: flex; align-items: center; gap: 2px; flex: none; } body.ui-next nav.side .sec-hrow .sec-h { flex: 1; }
+  /* (a folded section is its heading, never less: without this a long open Files list shrank a folded Agents below its
+     heading's height, the two headings drawn into each other (William, Dec 20)) */
+  /* On a shorter window the chat list yields to the Files heading and footer. Only the heading sets
+     the minimum space for Files, regardless of the length of the tree. */
+  body.ui-next nav.side #side-agents.open { flex-shrink: 1; }
+  body.ui-next nav.side #side-files.open { flex: 1 0 auto; }
+  body.ui-next nav.side #side-files .sec-b { contain: size; }
+  body.ui-next nav.side .side-sec:not(.open) { flex: 0 0 auto; }
+  /* (the separators lie over the column to their RIGHT, 2 px over the left one: the column to their left has its
+     scrollbar at that edge (William, Dec 20: dragging the chat's scrollbar beside an open pane moved the divider)) */
+  @media (min-width: 901px) {
+    body.ui-next :is(#sep-side, #sep-pane) { width: 16px; margin: 0 -14px 0 -2px; }
+    body.ui-next :is(#sep-side, #sep-pane)::after { left: 1px; }
+  }
+  /* (the account, at the sidebar's foot (William, Dec 19: "as ChatGPT, Claude and CoCalc have it"); its menu opens
+     upward, inside the window) */
+  body.ui-next nav.side .side-acct { flex: none; border-top: 1px solid var(--line); padding-top: 8px; margin-top: auto; }
+  body.ui-next nav.side .side-acct .sbacct-menu { top: auto; bottom: calc(100% + 6px); right: auto; left: 0; }
+  /* ==== end of the next UI's shell ==== */
 </style>
 </head>
 <body class="agents-host">
@@ -486,16 +512,19 @@
     <!-- (two sections, as one sidebar: the agents (chats and tasks) and the files, each folding to its heading; a file
          opened here opens in the pane beside the chat, so the chat and its agent stay as they are) -->
     <section class="side-sec open" id="side-agents">
-      <button class="sec-h" type="button" aria-expanded="true">Agents</button>
+      <div class="sec-hrow"><button class="sec-h" type="button" aria-expanded="true">Agents</button></div>
       <div class="sec-b"><button id="new">＋ New chat</button><div id="threads"></div></div>
     </section>
     <div class="side-split" id="side-split" role="separator" tabindex="0" aria-orientation="horizontal" aria-label="Resize the chat list against the files" aria-controls="side-agents"></div>
     <section class="side-sec open" id="side-files">
-      <button class="sec-h" type="button" aria-expanded="true">Files</button>
+      <div class="sec-hrow"><button class="sec-h" type="button" aria-expanded="true">Files</button></div>
       <div class="sec-b" id="side-files-body"></div>
     </section>
     <button id="files-big" type="button" title="Your files and notebooks, in the file browser" hidden>Files…</button>
     <div class="foot sbver" id="sbversion" hidden></div>
+    <!-- (the account, at the sidebar's foot: Sign in, or your initial with its menu; hidden where the site has no accounts:
+         web/workspace/account.ts, as the notebook page and the board have it) -->
+    <div id="acctslot" class="side-acct" hidden></div>
   </nav>
   <div class="sep" id="sep-side" role="separator" tabindex="0" aria-orientation="vertical" aria-label="Resize the chat list" aria-controls="chats"></div>
   <main>
