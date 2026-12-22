@@ -88,13 +88,61 @@ fn identities_are_proved_zero() {
     assert!(bad.is_empty(), "not proved zero: {bad:#?}");
 }
 
-/// 0/0 and 1/0 in disguise: undefined everywhere, so not zero (and no crash).
+/// Defined nowhere (0/0, 1/0, log(0) in disguise): neither zero nor nonzero, and no crash.
 #[test]
 fn undefined_is_not_zero() {
     const Z: &str = "(sin(2*x) - 2*sin(x)*cos(x))";
-    for s in [format!("{Z}/{Z}"), format!("1/{Z}"), format!("{Z}/(cos(2*x) - 2*cos(x)^2 + 1)"), format!("log({Z})"), format!("{Z}*tan(pi/2 + {Z})")] {
-        let r = sagebrush_sym::err::catch(|| is_zero(&parse(&s)));
-        assert_ne!(r, Ok(true), "{s}");
+    const W: &str = "(sinh(2*x) - 2*sinh(x)*cosh(x))";
+    let rows = [
+        // (Z/Z itself is 1 as soon as it is built, as in Sage)
+        format!("1/{Z}"),
+        format!("{Z}/(cos(2*x) - 2*cos(x)^2 + 1)"),
+        format!("log({Z})"),
+        format!("{Z}*tan(pi/2 + {Z})"),
+        format!("1/(1 + 1/{Z})"),
+        format!("1 + 1/(1 + 1/{Z})"),
+        format!("{W}/((exp(2*x) - exp(-2*x))/2 - 2*sinh(x)*cosh(x)) - 1"),
+        format!("{W}*log({W})"),
+        format!("{W}^(-1/2)*(cosh(x) + sinh(x) - exp(x))"),
+        format!("f(1/{W})*{W}"),
+        format!("{W}*atanh(1 + {W})"),
+        format!("{W}*csc({W})"),
+    ];
+    for s in &rows {
+        assert_eq!(sagebrush_sym::err::catch(|| zero_test(&parse(s))), Ok(Zero::Unknown), "{s}");
+    }
+}
+
+/// A rounded coefficient can absorb a term: nothing is proved from inexact numbers.
+#[test]
+fn floats_prove_nothing() {
+    for s in [
+        "1e20*sin(2*x) - 2e20*sin(x)*cos(x) + tan(x)*cos(x)^2",
+        "1e20*cos(2*x) - 1e20*cos(x)^2 + 1e20*sin(x)^2 + tan(x)*cot(x)",
+        "1.0*sin(2*x) - 2.0*sin(x)*cos(x) + 1e-20*tan(x)*cos(x)^2",
+        "log(1.0*sin(2*x)) - log(2*sin(x)*cos(x))",
+    ] {
+        assert_eq!(zero_test(&parse(s)), Zero::Unknown, "{s}");
+    }
+}
+
+/// No error and no long run where the answer is only "not zero" or "not known": values past the double range or the
+/// integer bound, poles, and nested radicals.
+#[test]
+fn hard_inputs_are_answered() {
+    let nest = |f: &str, n: usize| (0..n).fold("x".to_string(), |s, _| format!("{f}({s} + 1)"));
+    let mut rows: Vec<String> = [
+        "cosh(2000*x) - 1", "exp(2000*x) - 1", "exp(-3000*x) - y", "10^(1000*x) - y", "2^(10^7*x) - y", "gamma(11*10^8*x) - y",
+        "factorial(11*10^7*x) - 1", "binomial(11*10^7*x, 5*10^6) - 1", "(-x)^(1/3) - y", "psi(11*x - 7) - y", "beta(11*x - 7, 2) - y",
+        "cosh(x)^(10^9) - y", "sinh(x)^(10^7)*f(x) - y", "f(x)*sinh(x)^(10^6) - y", "sin((x + y + 1)^50) - y",
+        "x^(10^6)*sin(x) - 1", "sin(10^400*x) - y", "sinh(sqrt(2) + sqrt(3)) - y",
+    ].iter().map(|s| s.to_string()).collect();
+    rows.extend([format!("{} - y", nest("sqrt", 40)), format!("{} - sin(y)", nest("sqrt", 40)), format!("{} - sin(y)", nest("log", 40)), format!("sqrt(sin({}) + 1) - y", nest("sin", 12))]);
+    let t = std::time::Instant::now();
+    for s in &rows {
+        let r = sagebrush_sym::err::catch(|| (is_zero(&parse(s)), zero_test(&parse(s))));
+        assert!(matches!(r, Ok((false, Zero::Nonzero | Zero::Unknown))), "{s}: {r:?}");
+        eprintln!("{:?} {}", t.elapsed(), &s[..s.len().min(50)]);
     }
 }
 
