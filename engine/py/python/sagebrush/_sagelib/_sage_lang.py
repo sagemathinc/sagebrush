@@ -2309,7 +2309,7 @@ def _integer_class(sa, methods):
     import operator
     for name in ("__lt__", "__le__", "__gt__", "__ge__"):
         def c(a, b, _g=getattr(int, name), _n=name, _op=getattr(operator, name)):
-            v = sa._padic_left(a, b)
+            v = sa._scalar_cmp_left(a, b)
             if v is not None:
                 return _op(v, 0)
             r = _g(a, b)

@@ -2839,17 +2839,19 @@ def prime_divisors(n):
 prime_factors = prime_divisors
 
 
-def _padic_left(a, b):
-    """a compared with b, a p-adic element (by its class, not its class's
-    name), with a on the left: -1, 0 or 1; None when b is no p-adic or a
-    is not its scalar.  (The p-adics are a class only once loaded.)"""
+def _scalar_cmp_left(a, b):
+    """Compare a scalar on the left of a number field or p-adic element.
+    Return None for ordinary reflected dispatch."""
+    nf = _sys_limit.modules.get("_sage_nf")
+    if nf is not None and isinstance(b, nf.NumberFieldElement):
+        return b._cmp_scalar_left(a)
     m = _sys_limit.modules.get("_sage_padic")
     if m is not None and type(b) is m.pAdicCappedRelativeElement:
         return b._cmp_scalar_left(a)
     return None
 
 
-def _padic_rational_cmp(name, op):
+def _scalar_rational_cmp(name, op):
     # a rational on the left of a p-adic comparison: Sage answers by the
     # operand order at unequal precisions, so the p-adic is asked with the
     # rational first (in pyjs an Integer is Python's int, and stays
@@ -2858,7 +2860,7 @@ def _padic_rational_cmp(name, op):
     base = getattr(Rational, name)
 
     def f(self, b):
-        c = _padic_left(self, b)
+        c = _scalar_cmp_left(self, b)
         if c is not None:
             return op(c, 0)
         return base(self, b)
@@ -2868,7 +2870,7 @@ def _padic_rational_cmp(name, op):
 
 import operator as _op_cmp
 for _n, _o in (("__lt__", _op_cmp.lt), ("__le__", _op_cmp.le), ("__gt__", _op_cmp.gt), ("__ge__", _op_cmp.ge)):
-    setattr(Rational, _n, _padic_rational_cmp(_n, _o))
+    setattr(Rational, _n, _scalar_rational_cmp(_n, _o))
 del _n, _o
 
 class Primes:

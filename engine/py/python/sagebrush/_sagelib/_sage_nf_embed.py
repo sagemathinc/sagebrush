@@ -1,5 +1,6 @@
 """Archimedean embeddings, places and roots of unity of number fields."""
 
+from _sage_nf import _NumberFieldMap
 from fractions import Fraction as _F
 
 
@@ -28,7 +29,7 @@ def _evaluate(c, image, target):
     return value
 
 
-class _FieldEmbedding:
+class _FieldEmbedding(_NumberFieldMap):
     """The map determined by the image of the power basis generator."""
 
     def __init__(self, K, target, root):

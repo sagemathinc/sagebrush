@@ -427,6 +427,12 @@ class ClassGroup(_AbelianGroup):
 
 
 class _UnitElement(_AbelianElement):
+    def __eq__(self, other):
+        from _sage_nf import NumberFieldElement
+        if isinstance(other, NumberFieldElement):
+            return other.parent() is self._group._K and self.value() == other
+        return super().__eq__(other)
+
     def value(self):
         return self._group.exp(self._e)
 
@@ -514,6 +520,9 @@ class UnitGroup(_AbelianGroup):
         sage: NumberField(x^2 - 2, 'a').unit_group()
         Unit group with structure C2 x Z of Number Field in a with defining polynomial x^2 - 2
     """
+    # Pickles written before proof options stored only the field.
+    _proof = None
+    _unconditional = False
     _prefix = "u"
     _element = _UnitElement
 
@@ -524,6 +533,22 @@ class UnitGroup(_AbelianGroup):
 
     def __eq__(self, other):
         return type(other) is type(self) and self._K is other._K
+
+    def __contains__(self, x):
+        from _sage_nf import NumberFieldElement
+        if isinstance(x, _UnitElement):
+            return x.parent() == self
+        if not isinstance(x, NumberFieldElement) or x.parent() is not self._K:
+            return False
+        if x.is_integral() and abs(x.norm()) == 1:
+            return True
+        if not getattr(self, "_primes", ()):
+            return False
+        try:
+            self.log(x)
+            return True
+        except ValueError:
+            return False
 
     def gens_orders(self):
         """Torsion order followed by one zero for each free generator."""
@@ -754,6 +779,8 @@ class _SUnitGroup(UnitGroup):
         return isinstance(other, _SUnitGroup) and self._units == other._units and self._primes == other._primes
 
     def __repr__(self):
+        if not self._primes:
+            return repr(self._units)
         labels = []
         for P, v in zip(self._primes, self._extra):
             if abs(v.norm()) == P.norm():
@@ -805,7 +832,7 @@ def _S_unit_group(self, proof, S):
     from _sage_nf_ideal import NumberFieldIdeal, PrimeIdeal, _as_prime_ideal
     U = self.unit_group(proof=proof)
     if S is None:
-        return U
+        S = []
     if not isinstance(S, (list, tuple)):
         S = [S]
     primes = []
@@ -818,7 +845,7 @@ def _S_unit_group(self, proof, S):
         if P in primes:
             raise NotImplementedError("repeated S-primes are unsupported")
         primes.append(P)
-    return _SUnitGroup(U, tuple(primes)) if primes else U
+    return _SUnitGroup(U, tuple(primes))
 
 
 def _narrow_class_group(self):

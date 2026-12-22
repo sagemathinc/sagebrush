@@ -104,6 +104,11 @@
   "owner": "number fields",
   "reason": "Power basis search tries the field generator and the integral basis. Other combinations are unavailable."
  },
+ "lib/_sage_nf_ideal.py :: _ResidueField._lift :: O = self._P._K.maximal_order() #0": {
+  "class": "none",
+  "owner": "number fields",
+  "reason": "The maximal order is the parent of integral representatives."
+ },
  "lib/_sage_nf_ideal.py :: _hilbert_symbol :: raise NotImplementedError(\"a finite prime ideal is required\") #0": {
   "class": "coverage",
   "owner": "number fields"

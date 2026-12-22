@@ -351,11 +351,6 @@
   "owner": "sage",
   "reason": "an unsupported case, not a cap: deciding needs the element's valuations at the primes above p"
  },
- "lib/sage_all.py :: _padic_left :: m = _sys_limit.modules.get(\"_sage_padic\") #0": {
-  "class": "none",
-  "owner": "p-adics",
-  "reason": "the sys module's local name, _sys_limit: finds the loaded p-adic module, no limit"
- },
  "lib/sage_all.py :: _pocklington :: except NotImplementedError: #0": {
   "class": "coverage",
   "owner": "sage layer (is_prime proofs)",
@@ -392,6 +387,16 @@
   },
   "owner": "Sage kernel",
   "reason": "Rational(s, base): a base beyond a C unsigned int is Sage's OverflowError (parser protection, as Sage refuses it; not a user work limit)"
+ },
+ "lib/sage_all.py :: _scalar_cmp_left :: m = _sys_limit.modules.get(\"_sage_padic\") #0": {
+  "class": "none",
+  "owner": "number fields",
+  "reason": "A module lookup identifies the scalar comparison method."
+ },
+ "lib/sage_all.py :: _scalar_cmp_left :: nf = _sys_limit.modules.get(\"_sage_nf\") #0": {
+  "class": "none",
+  "owner": "number fields",
+  "reason": "A module lookup identifies the scalar comparison method."
  },
  "lib/sage_all.py :: _simplest_rational :: if p > _SIMPLEST_MAX_PREC: #0": {
   "class": "3",

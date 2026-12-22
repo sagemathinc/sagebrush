@@ -1,5 +1,6 @@
 """Absolute field maps and the regular action on embeddings of a normal closure."""
 
+from _sage_nf import _NumberFieldMap
 from math import gcd
 from sage_permgroup import PermutationGroup, PermutationGroupElement, galois_group
 
@@ -11,16 +12,12 @@ class _Maps(tuple):
     __str__ = __repr__
 
 
-class _Hom:
+class _Hom(_NumberFieldMap):
     """A map of simple extensions, specified by the image of the generator."""
 
     def __init__(self, K, image):
         self._K = K
         self._image = image
-
-    def __eq__(self, other):
-        return (isinstance(other, _Hom) and self._K is other._K
-                and self.codomain() is other.codomain() and self._image == other._image)
 
     def domain(self):
         return self._K
@@ -404,7 +401,7 @@ def _new_name(K, i, name=None):
 
 def _reduced_quadratic(K, name, var="x", embedding=False):
     from math import isqrt
-    from _sage_nf import NumberField, QuadraticField, _sa
+    from _sage_nf import NumberField, _sa
     D = K.discriminant()
     t = D % 2
     c = (t-D)//4
@@ -414,13 +411,25 @@ def _reduced_quadratic(K, name, var="x", embedding=False):
     m = isqrt((b*b-4*K._f[0])//D)
     if t and b >= 0:
         m = -m
-    if embedding and K._emb is not None:
-        if t or b or m != 1:
-            raise NotImplementedError("transport of a quadratic embedding after reduction")
-        L = QuadraticField(-c, name)
-    else:
-        L = NumberField(x**2 - t*x + c, name)
     theta = ((2*K._d*K.gen()+b)/m + t)/2
+    target = None
+    if embedding and K._emb is not None:
+        # Transport the *same* affine change of generator to the chosen
+        # root. An approximation can select the opposite conjugate.
+        from _sage_qqbar import _embed_nf
+        target = _embed_nf(K._to_user(theta._c), K._chosen_root())
+        if K._real_embedding():
+            target = _sa().AA(target)
+    if target is None:
+        L = NumberField(x**2 - t*x + c, name)
+    else:
+        from _sage_nf import NumberField_absolute, _unique
+        from _sage_nf_embed import _image_text, _set_embedding
+        L = NumberField_absolute(x**2 - t*x + c, name)
+        _set_embedding(L, target)
+        L._emb = _image_text(L._chosen_root())
+        L._embedding_key = ("real" if K._real_embedding() else "complex", L._embedding_key[1])
+        L = _unique(L)
     image = (m*(2*L.gen()-t)-b)/(2*K._d)
     return L, _Hom(L, theta), _Hom(K, image)
 

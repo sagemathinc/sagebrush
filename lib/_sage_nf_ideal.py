@@ -3,6 +3,52 @@
 import functools as _ft
 from fractions import Fraction as _F
 
+from _sage_nf import NumberFieldElement
+
+
+class _OrderElement(NumberFieldElement):
+    """A field element with a specified integral parent."""
+    __slots__ = ("_order",)
+
+    def __init__(self, K, c, order):
+        super().__init__(K, c)
+        self._order = order
+
+    def parent(self):
+        return self._order
+
+    def __invert__(self):
+        return ~self._K(self)
+
+    inverse = __invert__
+
+    def __reduce__(self):
+        return self.parent(), (self._K._from_model(self._c),)
+
+    def _binary(self, op, other):
+        x = op(self._K(self), other)
+        if x is NotImplemented:
+            return x
+        if isinstance(other, int) or isinstance(other, _OrderElement) and other.parent() == self._order:
+            return self._order(x)
+        return x
+
+    def __add__(self, other):
+        return self._binary(NumberFieldElement.__add__, other)
+
+    def __sub__(self, other):
+        return self._binary(NumberFieldElement.__sub__, other)
+
+    def __mul__(self, other):
+        return self._binary(NumberFieldElement.__mul__, other)
+
+    def __neg__(self):
+        return self.parent()(-self._K(self))
+
+    def __pow__(self, e):
+        result = self._K(self) ** e
+        return self._order(result) if isinstance(e, int) and e >= 0 else result
+
 
 class Order:
     """An order of a number field.
@@ -64,12 +110,24 @@ class Order:
     def __hash__(self):
         return hash((self._K, tuple(self.basis())))
 
+    def __call__(self, x=0):
+        x = self._K(x)
+        if _denominator([_coordinates(x, self.basis())]) != 1:
+            raise ValueError("element is outside this order")
+        return _OrderElement(self._K, x._c, self)
+
     def __contains__(self, x):
+        from _sage_nf import _is_unit
+        from _sage_ff import IntegerMod, FiniteFieldElement
+        if isinstance(x, (IntegerMod, FiniteFieldElement)):
+            return x.parent().has_coerce_map_from(self)
+        if _is_unit(x) or x not in self._K:
+            return False
         try:
-            x = self._K(x)
+            self(x)
+            return True
         except (TypeError, ValueError):
             return False
-        return _denominator([_coordinates(x, self.basis())]) == 1
 
     def gens(self):
         """The additive generators.
@@ -255,9 +313,18 @@ class NumberFieldIdeal:
         return hash(("ideal", self.norm()))
 
     def __contains__(self, x):
+        # Unlike parent membership, ideal containment tests the converted
+        # element against the ideal lattice.
+        from _sage_ff import IntegerMod
+        if isinstance(x, IntegerMod):
+            x = int(x)
         try:
             x = self._K(x)
-        except (TypeError, ValueError):
+        except TypeError:
+            return False
+        except ValueError:
+            if isinstance(x, (list, tuple)):
+                raise
             return False
         return not x or bool(self._rows()) and _denominator([_coordinates(x, self._rows())]) == 1
 
@@ -656,14 +723,17 @@ class NumberFieldIdeal:
         return fields[key]
 
     def _gauss_basis(self):
-        # In imaginary quadratic fields the absolute norm is a positive
-        # definite binary form. Gauss reduction proves the minimum.
+        # Minimize the Euclidean length in the two embeddings, independent
+        # of the chosen power basis. In the real case this is Tr(x^2).
+        real = self._K.discriminant() > 0
+        def length(x):
+            return x.trace()**2 - 2*x.norm() if real else x.norm()
         u, v = self.basis()
         while True:
-            if u.norm() > v.norm():
+            if length(u) > length(v):
                 u, v = v, u
-            a = u.norm()
-            b = (u + v).norm() - a - v.norm()
+            a = length(u)
+            b = length(u + v) - a - length(v)
             if abs(b) <= a:
                 return u, v
             q = _F(b + a) / _F(2 * a)
@@ -687,6 +757,17 @@ class NumberFieldIdeal:
             if not g._c[0] and g._c[1] > 0:
                 return -g
             return g
+        if K.degree() == 2:
+            g = self._gauss_basis()[0]
+            if abs(g.norm()) == norm:
+                # Orient by the irrational coordinate. For a trace-zero
+                # generator use the negative associate when 1+g (or
+                # (1+g)/2 on the half-integral basis) has norm -1.
+                if not g._c[1]:
+                    return -g if g._c[0] < 0 else g
+                den = 2 if K.discriminant() % 4 == 1 else 1
+                negative = not g.trace() and (1 - norm) == -den**2
+                return -g if (g._c[1] < 0) != negative else g
         # A short basis vector is only a candidate. Containment and
         # equality of absolute norms certify that it generates the ideal.
         B = self.basis()
@@ -1025,7 +1106,6 @@ class _ResidueField:
             sage: K.prime_above(3).residue_field()((a+1)/3)
             1
         """
-        from _sage_nf import NumberFieldElement
         K = self._P._K
         if not isinstance(x, NumberFieldElement):
             return super().__call__(x)
@@ -1042,6 +1122,20 @@ class _ResidueField:
         if any(v):
             raise ArithmeticError("element outside the computed residue basis")
         return super().__call__(c[0] if self.degree() == 1 else c)
+
+    def has_coerce_map_from(self, S):
+        from _sage_nf import _sa
+        if isinstance(S, Order):
+            return S.number_field() is self._P._K
+        return S is self or S is int or S is _sa().ZZ
+
+    def __contains__(self, x):
+        from _sage_ff import IntegerMod, FiniteFieldElement
+        if isinstance(x, str) and x.isidentifier() and x != self._name:
+            raise NameError(x)
+        if isinstance(x, (_OrderElement, IntegerMod, FiniteFieldElement)):
+            return self.has_coerce_map_from(x.parent())
+        return isinstance(x, int)
 
     def reduction_map(self):
         """The map sending an element to its residue.
@@ -1069,9 +1163,10 @@ class _ResidueField:
 
     def _lift(self, x):
         y = self(x)
+        O = self._P._K.maximal_order()
         if self.degree() == 1:
-            return self._P._K(int(y))
-        return sum((int(c) * self._root ** i for i, c in enumerate(y.list())), self._P._K(0))
+            return O(int(y))
+        return O(sum((int(c) * self._root ** i for i, c in enumerate(y.list())), self._P._K(0)))
 
 
 class IdealFactorization(list):

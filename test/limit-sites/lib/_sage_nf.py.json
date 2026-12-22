@@ -4,16 +4,6 @@
   "owner": "number fields",
   "row": "inv-28"
  },
- "lib/_sage_nf.py :: NumberField :: NotImplementedError: relative number fields (a tower, NumberField([f, g], ...)) are not available in Sagebrush yet; the absolute field is NumberField(h, 'c') for the minimal polynomial h of a primitive element, e.g. (sqrt(2) + sqrt(3)).minpoly() #0": {
-  "class": "coverage",
-  "owner": "number fields",
-  "reason": "NumberField of a list (a relative field, a tower): not available yet (Sage has them); the refusal points to the absolute field"
- },
- "lib/_sage_nf.py :: NumberField :: raise NotImplementedError(\"relative number fields (a tower, NumberField([f, g], ...)) are not available in Sagebrush yet; \" #0": {
-  "class": "coverage",
-  "owner": "number fields",
-  "reason": "NumberField of a list (a relative field, a tower): not available yet (Sage has them); the refusal points to the absolute field"
- },
  "lib/_sage_nf.py :: NumberFieldElement.__pow__ :: raise NotImplementedError(\"matrix exponents are unavailable\") #0": {
   "class": "coverage",
   "owner": "number fields",
@@ -111,11 +101,6 @@
   "owner": "number fields",
   "reason": "A rank-zero regulator is 1 exactly, but a proof still requires a proven maximal order. ERH does not cover its probable primes."
  },
- "lib/_sage_nf.py :: NumberField_absolute.units :: raise NotImplementedError(\"explicit fundamental units of higher degree are not available yet\") #0": {
-  "class": "coverage",
-  "owner": "number fields",
-  "reason": "The engine gives compact units only. Explicit generators for positive rank above degree two are unavailable."
- },
  "lib/_sage_nf.py :: NumberField_absolute.units :: raise NotImplementedError(\"explicit fundamental units outside quadratic and rank-one cubic fields are not available yet\") #0": {
   "class": "coverage",
   "owner": "number fields",
@@ -130,11 +115,6 @@
   "class": "coverage",
   "owner": "number fields",
   "reason": "An uncertified lower bound does not determine the roots of unity."
- },
- "lib/_sage_nf.py :: Order.__repr__ :: name = \"Maximal Order\" #0": {
-  "class": "none",
-  "owner": "Sage compatibility",
-  "reason": "the word Maximal (the maximal order's name as Sage prints it), not a limit: nothing is refused"
  },
  "lib/_sage_nf.py :: _real_to_q :: except (TypeError, ValueError, NotImplementedError): #0": {
   "class": "none",

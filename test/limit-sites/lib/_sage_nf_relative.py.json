@@ -34,11 +34,6 @@
   "owner": "number fields",
   "reason": "The absolute maps require a primitive element in the reference presentation."
  },
- "lib/_sage_nf_relative.py :: _TowerField.degree :: raise NotImplementedError(\"specify relative or absolute degree\") #0": {
-  "class": "coverage",
-  "owner": "number fields",
-  "reason": "A tower has separate relative and absolute degrees."
- },
  "lib/_sage_nf_relative.py :: _TowerField.discriminant :: raise NotImplementedError(\"specify relative or absolute discriminant\") #0": {
   "class": "coverage",
   "owner": "number fields",
@@ -63,6 +58,11 @@
   "class": "coverage",
   "owner": "number fields",
   "reason": "Only complete splitting and linear disjointness without prescribed maps are handled."
+ },
+ "lib/_sage_nf_relative.py :: _tower :: raise NotImplementedError(\"embedding the top generator of a relative field\") #0": {
+  "class": "coverage",
+  "owner": "number fields",
+  "reason": "The top generator has no numerical embedding in the relative representation."
  },
  "lib/_sage_nf_relative.py :: _tower :: raise NotImplementedError(\"towers over a relative base field are not available\") #0": {
   "class": "coverage",

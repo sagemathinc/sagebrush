@@ -22,6 +22,25 @@ from _erh import unproven as _unproven
 import sys as _sys
 
 
+class _NumberFieldMap:
+    """Field maps agree exactly when all their generator images agree."""
+
+    def im_gens(self):
+        return [self(g) for g in self.domain().gens()]
+
+    def __eq__(self, other):
+        return (isinstance(other, _NumberFieldMap) and self.domain() == other.domain()
+                and self.codomain() == other.codomain() and self.im_gens() == other.im_gens())
+
+    def __hash__(self):
+        return hash((self.domain(), self.codomain(), tuple(self.im_gens())))
+
+
+def _is_unit(x):
+    groups = _sys.modules.get("_sage_nf_classgroup")
+    return groups is not None and isinstance(x, groups._UnitElement)
+
+
 def _is_vector(x):
     mat = _sys.modules.get("_sage_matrix")
     ff = _sys.modules.get("_sage_ffmat")
@@ -368,6 +387,8 @@ class NumberField_absolute(_ParentMethods):
             ...
             NotImplementedError: QQ of a real number of more than 16384 bits of precision is not implemented
         """
+        if _is_unit(x):
+            x = x.value()
         if _is_tower_element(x):
             if x._p.degree() > 0 or any(x._p[0]._c[1:]):
                 raise ValueError("cannot convert this relative element to an absolute field")
@@ -381,7 +402,7 @@ class NumberField_absolute(_ParentMethods):
                 if all(c == 0 for c in x._c[1:]):
                     return self(x._c[0])
                 raise TypeError("No compatible natural embeddings found for %s and %s" % (self, x._K))
-            return x
+            return x if x.parent() is self else self._from_model(x._c)
         if _is_vector(x) and not isinstance(x, list):
             from _sage_ff import IntegerMod
             x = [a._rational_() if isinstance(a, NumberFieldElement) else
@@ -499,8 +520,16 @@ class NumberField_absolute(_ParentMethods):
         return hash(self._field_key())
 
     def __contains__(self, x):
+        from _sage_poly import Polynomial
+        if isinstance(x, Polynomial) or _is_nf_polynomial(x):
+            return x.degree() <= 0 and x[0] in self
+        if isinstance(x, str) and x.isidentifier() and x != self._name:
+            raise NameError(x)
+        if _is_unit(x):
+            return x.parent().number_field() is self
         if _is_tower_element(x):
-            return x._p.degree() <= 0 and not any(x._p[0]._c[1:])
+            return (x.parent().base_field() is self and x._p.degree() <= 0
+                    and not any(x._p[0]._c[1:]))
         if isinstance(x, NumberFieldElement):
             return x._K is self
         if isinstance(x, (int, _F, _sa().Rational)):
@@ -727,10 +756,8 @@ class NumberField_absolute(_ParentMethods):
         else:
             c, var = _int_coeffs(polynomial)
             f = self[var](c)
-        if not f.is_irreducible():
-            raise ValueError("defining polynomial (%s) must be irreducible" % f)
-        from _sage_nf_relative import NumberField_relative
-        return NumberField_relative(f.parent(), f, name)
+        from _sage_nf_relative import _extension
+        return _extension(self, f, name)
 
     def _nfdata(self):
         if self._data is None:
@@ -1749,7 +1776,7 @@ class NumberFieldElement:
             return NotImplemented
         if _is_container(other) or _is_nf_polynomial(other):
             return NotImplemented  # let the larger parent compare scalars
-        if _is_tower_element(other):
+        if _is_tower_element(other) or _is_unit(other):
             return NotImplemented
         # elements of equal fields compare by coordinates; a nonconstant
         # polynomial is not implicitly a field element. Explicit K(x^2)
@@ -1774,6 +1801,10 @@ class NumberFieldElement:
         except TypeError:
             return False
         return o._c == self._c
+
+    def _cmp_scalar_left(self, scalar):
+        # With no real place selected, ordering need not be antisymmetric.
+        return self._K(scalar)._compare(self)
 
     def _compare(self, other):
         if not isinstance(other, (int, _F, NumberFieldElement, _sa().Rational)):
@@ -2270,7 +2301,7 @@ def NumberField(polynomial, name=None, names=None, **kwds):
     """
     if isinstance(polynomial, (list, tuple)):
         from _sage_nf_relative import _tower
-        return _tower(polynomial, name if names is None else names)
+        return _tower(polynomial, name if names is None else names, kwds.get("embedding"))
     mpoly = _sys.modules.get("_sage_mpoly")
     if mpoly is not None and isinstance(polynomial, mpoly.MPolynomial):
         raise ValueError("var must be one of the generators of the parent polynomial ring")
