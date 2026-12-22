@@ -529,7 +529,7 @@ const htId = (name) => {
 const HT_SPAN = /<span id="h[tl]-[\w-]+"><\/span>/g;
 const noHt = (h) => (h.includes('<span id="h') ? h.replace(HT_SPAN, "") : h);
 const SEC_LEVEL = { part: -1, chapter: 0, section: 1, subsection: 2, subsubsection: 3, paragraph: 4, subparagraph: 5 };
-const NOOP = new Set(["sb@zpt", "relax", "protect", "makeatletter", "makeatother", "sloppy", "fussy", "nobreak", "allowbreak", "frenchspacing", "nonfrenchspacing",
+const NOOP = new Set(["arraybackslash", "sb@zpt", "relax", "protect", "makeatletter", "makeatother", "sloppy", "fussy", "nobreak", "allowbreak", "frenchspacing", "nonfrenchspacing",
   "ignorespaces", "leavevmode", "null", "vfill", "vfil", "nopagebreak", "nolinebreak", "indent",
   "makeindex", "makeglossary", "maketitle@", "frontmatter", "mainmatter", "backmatter", "normalsize", "selectfont",
   "flushbottom", "raggedbottom", "strut", "unskip", "hss", "hfilneg", "break", "filbreak", "goodbreak", "noindent@", "centerline@", "displaystyle", "textstyle", "boldmath", "unboldmath",
@@ -1420,11 +1420,14 @@ class Renderer {
     // survive *{n}{...} expansion; their braces contain an index, never document text to parse or execute again.
     const material = [];
     const specText = (ns) => {
-      let out = "";
+      let out = "", last = "";
       for (const x of ns) {
-        if (x.t !== "g") out += this.str([x]);
-        else if (/[><!]\s*$/.test(out)) { material.push(x.kids); out += "{" + (material.length - 1) + "}"; }
-        else out += "{" + (/@\s*$/.test(out) ? this.str(x.kids) : specText(x.kids)) + "}";
+        if (x.t !== "g") { const t = this.str([x]); out += t; for (const c of t) if (!/\s/.test(c)) last = c; }
+        else {
+          if (last === ">" || last === "<" || last === "!") { material.push(x.kids); out += "{" + (material.length - 1) + "}"; }
+          else out += "{" + (last === "@" ? this.str(x.kids) : specText(x.kids)) + "}";
+          last = "}";
+        }
       }
       return out;
     };
@@ -1485,7 +1488,29 @@ class Renderer {
     let h = '<table class="tabular' + (borderL === 1 ? " bl" : "") + '"' + (spread ? ' style="width:' + tw + '"' : "") + "><tbody>";
     const rule = (k) => (k > 1 ? "3px double currentColor" : "1px solid currentColor");
     // (an @ slot's cell; blank (its room only) where a \multicolumn replaced the template it belongs to)
+    // These declarations affect the cell's box rather than its inline text. Parse them once per template,
+    // consuming columncolor's model, colour and optional overhangs so none of its arguments becomes cell text.
+    const declCache = new Map(), emptyDecl = { nodes: [] };
+    const declarations = (ns) => {
+      if (!ns.length) return emptyDecl;
+      if (declCache.has(ns)) return declCache.get(ns);
+      const d = { nodes: [] };
+      for (let k = 0; k < ns.length; k++) {
+        const name = this.csName(ns[k]);
+        if (name === "arraybackslash") continue; // row splitting has already read \\ and \tabularnewline
+        if (name === "centering" || name === "raggedleft" || name === "raggedright") { d.al = name === "centering" ? "c" : name === "raggedleft" ? "r" : "l"; continue; }
+        if (name === "columncolor") {
+          const [o, j] = this.opt(ns, k), [a, j2] = this.arg(ns, j);
+          d.bg = this.colorOf(this.str(a).trim(), o ? this.str(o) : null);
+          k = this.opt(ns, this.opt(ns, j2)[1])[1]; continue;
+        }
+        d.nodes.push(ns[k]);
+      }
+      declCache.set(ns, d); return d;
+    };
     const insertHtml = (ns) => {
+      // Vertical rules in inserted material remain omitted, as before; never print their TeX width syntax.
+      if (ns.some((x) => this.csName(x) === "vrule")) return "";
       const text = this.str(ns), h = this.inline(ns, cctx);
       return /^\s+$/.test(text) ? "&nbsp;" : (/^\s/.test(text) ? "&nbsp;" : "") + h + (/\s$/.test(text) ? "&nbsp;" : "");
     };
@@ -1529,6 +1554,9 @@ class Renderer {
           const pm = /[pmb]\{([^{}]*)\}/.exec(sp);
           mc = { l: (/^\|+/.exec(sp) ?? [""])[0].length, r: (/\|+$/.exec(sp) ?? [""])[0].length, w: pm ? cssDim(pm[1].trim().replace(/^\+\s*/, "")) : null };
         }
+        const preDecl = declarations(pre), postDecl = declarations(post);
+        al = postDecl.al || preDecl.al || al;
+        const bg = postDecl.bg || preDecl.bg;
         // (the row's leading @ material, before its first cell: blank under a \multicolumn there, whose own template
         //  replaces the first column's)
         const s0 = ci < cols.length ? colAt[ci] : slots.length;
@@ -1539,12 +1567,12 @@ class Renderer {
         // (an X column: its share of the width; never narrower than what it holds can't break into (a word, an \mbox, a
         //  spanning heading), so no entry is drawn over the next one: when the shares can't all be kept, the browser
         //  widens the column that needs it, as TeX widens an overfull one)
-        const style = (tw && nX && span === 1 && !mc ? (col.x ? "width:" + (100 / nX).toFixed(2) + "%;" : w ? "width:" + w + ";min-width:" + w + ";" : "width:0;white-space:nowrap;") : w ? "width:" + w + ";" : "")
+        const style = (bg ? "background:" + bg + ";" : "") + (tw && nX && span === 1 && !mc ? (col.x ? "width:" + (100 / nX).toFixed(2) + "%;" : w ? "width:" + w + ";min-width:" + w + ";" : "width:0;white-space:nowrap;") : w ? "width:" + w + ";" : "")
           + (bl ? "border-left:" + rule(bl) + ";" : mc && ci === 0 && borderL === 1 ? "border-left:none;" : "") + (br ? "border-right:" + rule(br) + ";" : "")
           + (mc ? (mcLead.some((x) => x.text !== undefined) ? "padding-left:0;" : "") + (mcTrail.some((x) => x.text !== undefined) ? "padding-right:0;" : "") : (col.padL ? "padding-left:0;" : "") + ((span === 1 ? col.padR : last.padR) ? "padding-right:0;" : ""));
         // (a span takes every slot it covers: its columns and the material between them)
         const cs = Math.max(1, s1 - s0 + 1);
-        h += "<td" + (cs > 1 ? ' colspan="' + cs + '"' : "") + ' class="al-' + al + '"' + (style ? ' style="' + style + '"' : "") + ">" + mcLead.map((x) => x.nodes ? insertHtml(x.nodes) : atText(x.text)).join("") + this.inline(pre.concat(content, post), cctx) + mcTrail.map((x) => x.nodes ? insertHtml(x.nodes) : atText(x.text)).join("") + "</td>";
+        h += "<td" + (cs > 1 ? ' colspan="' + cs + '"' : "") + ' class="al-' + al + '"' + (style ? ' style="' + style + '"' : "") + ">" + mcLead.map((x) => x.nodes ? insertHtml(x.nodes) : atText(x.text)).join("") + this.inline(preDecl.nodes.length || postDecl.nodes.length ? preDecl.nodes.concat(content, postDecl.nodes) : content, cctx) + mcTrail.map((x) => x.nodes ? insertHtml(x.nodes) : atText(x.text)).join("") + "</td>";
         // (the @ material after the cell's last column, its template's: blank under a \multicolumn, whose own spec
         //  replaces it (an r@{\%} column's \multicolumn{1}{r}{250} is 250, not 250%); there even when the row stops here)
         if (lastCol >= ci && lastCol < cols.length) h += sepsAfter(lastCol, !!mc);

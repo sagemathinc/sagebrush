@@ -140,5 +140,23 @@ const table = (h) => (/<table[\s\S]*?<\/table>/.exec(h) ?? [h.slice(0, 400)])[0]
   check(/<span class="b">&gt;<\/span>/.test(at), "@ material retains its nested command and escaped text", at);
 }
 
+
+// Common declarations must not become text when their templates start executing. The second original
+// pdfLaTeX fixture also checks the order of alignment declarations and the pandoc column-width spelling.
+{
+  const source = readFileSync(new URL("./test-fixtures/array-material-declarations.tex", import.meta.url), "utf8");
+  const r = new Engine({}).update(source, {}), ts = r.chunks.join("").match(/<table[\s\S]*?<\/table>/g) || [];
+  check(ts.length === 7 && !r.problems.some((p) => p.kind === "command"), "common column declarations produce no unsupported command text", [ts.length, r.problems]);
+  check(/class="al-c"[^>]*>CENTER<\/td><td class="al-l">PLAIN/.test(ts[0]) && /class="al-c"[^>]*>NEXT/.test(ts[0]), "centering/arraybackslash p columns: centered on both rows, no stray text", ts[0]);
+  check(/class="al-c"[^>]*>MID/.test(ts[1]) && /class="al-r">RIGHT/.test(ts[1]) && /class="al-l"[^>]*>LEFT/.test(ts[1]), "m and p columns take centering, raggedleft and raggedright", ts[1]);
+  check(/class="al-r"[^>]*>LASTRIGHT/.test(ts[2]), "the last alignment declaration wins", ts[2]);
+  check(/colspan="2" class="al-r"[^>]*>SPAN/.test(ts[3]), "multicolumn uses its own alignment declaration", ts[3]);
+  check((ts[4]?.match(/background:#d00;/g) || []).length === 2 && (ts[4]?.match(/background:rgb\(230,230,230\);/g) || []).length === 2 && !/columncolor|gray\]|0\.9/.test(ts[4]), "columncolor consumes its model and arguments, setting each cell's background", ts[4]);
+  check(!/vrule|width 1pt/.test(ts[5]) && />A<\/td>/.test(ts[5]) && />B<\/td>/.test(ts[5]) && />C<\/td>/.test(ts[5]), "inserted vertical rules remain omitted without printing TeX syntax", ts[5]);
+  check(/class="al-l"[^>]*>PANDOC<\/td>/.test(ts[6]) && !/arraybackslash|real|columnwidth/.test(ts[6]), "pandoc's raggedright/arraybackslash calc-width p column has no stray text", ts[6]);
+  const overhang = table(doc("\\begin{tabular}{>{\\columncolor[gray]{0.5}[2pt][3pt]}l}A\\end{tabular}"));
+  check(/background:rgb\(128,128,128\);/.test(overhang) && !/2pt|3pt|gray\]/.test(overhang), "columncolor optional overhangs consumed rather than printed", overhang);
+}
+
 console.log(fails.length ? `FAIL: ${fails.length} of ${checks}:\n  ${fails.join("\n  ")}` : `ok: a tabular's preamble and \\multicolumn, ${checks} checks`);
 process.exit(fails.length ? 1 : 0);
