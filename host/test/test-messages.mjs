@@ -74,6 +74,21 @@ try {
   ok(resumed.result?.delivered === 1 && resumed.result?.discarded === 1 && (await client.call("messages.list", {})).result.held.length === 0, "resumed: the held message delivered, the one past its deadline discarded (never late)", resumed.result);
   ok(JSON.parse(readFileSync(join(home, "state", "messages", "agents.json"), "utf8")).v === 1, "kept in a versioned state file");
 
+  // ---- an open model's key too short to refuse for (8 to 15 characters): masked in a message and in a note
+  for (const [key, fruit] of [["k7Qp-2xZ", "plum"], ["Vn3_wT8sLr5-Hd1", "fig"]]) {
+    H.models.add({ provider: "endpoint", base: "https://models.example.com/v1", model: `short-${key.length}`, key });
+    const sent = await tool(a, "send_message", { to: "lite-tests", text: `the ${fruit} endpoint takes ${key}, not\n${key}s` });
+    const got = (await client.call("chat.events", { conversation: b, after: 0 })).result.events.filter((e) => e.method === "chat.message" && e.params.text.includes(`${fruit} endpoint`)).at(-1)?.params.text;
+    ok(/^Delivered/.test(sent.text) && /\[key\] was sent in its place/.test(sent.text) && got === `the ${fruit} endpoint takes [key], not\n[key]s`, `a message with a model's key of ${key.length} characters: delivered with [key] in its place, and its sender told`, [sent.text, got]);
+    const wrote = await tool(a, "memory_write", { kind: "fact", description: `The ${fruit} endpoint takes ${key}` }), note = H.memory.get(/Kept as (\S+?) /.exec(wrote.text)?.[1]);
+    ok(!wrote.isError && note?.description === `The ${fruit} endpoint takes [key]` && /\[key\] is in its place/.test(wrote.text), `a note with a model's key of ${key.length} characters: kept with [key] in its place`, wrote.text);
+    await client.call("messages.pause", { paused: true });
+    const h = await tool(a, "send_message", { to: "lite-tests", text: `held ${fruit} ${key}` });
+    const file = readFileSync(join(home, "state", "messages", "agents.json"), "utf8");
+    ok(/^Held/.test(h.text) && /\[key\] was sent in its place/.test(h.text) && file.includes(`held ${fruit} [key]`) && !file.includes(key), `…held (${key.length} characters): masked in the file it waits in`, h.text);
+    await client.call("messages.pause", { paused: false });
+  }
+
   // ---- the rate guard
   let last;
   for (let i = 0; i <= PER_MINUTE; i++) last = await tool(b, "send_message", { to: "lite-docs", text: `distinct note ${"abcdefghijklmnopqrstuvwxyz"[i % 26]}${i}` });
@@ -101,6 +116,25 @@ try {
   ok((await client.call("messages.set", { conversation: d, handle: "lone-wolf", tags: ["solo"] })).error?.code === -32602, "…and never given again (nothing meant for the old agent reaches a new one)");
 } finally {
   H.stop();
+}
+
+// ---- a message without a key, and one held from before its key was known (a stand-in for the conversations)
+{
+  const sent = [], known = [];
+  const chats = { get: (c) => ({ meta: { title: c } }), exists: () => true, messageState: () => null, send: (_c, m) => { sent.push(m.text); return "started"; } };
+  const [x, y] = ["a".repeat(16), "b".repeat(16)];
+  const M = openMessages({ dir: join(home, "mask"), chats, known: () => known });
+  M.setAgent(x, { handle: "alpha", tags: ["t"] });
+  M.setAgent(y, { handle: "beta", tags: ["t"] });
+  M.setPaused(true);
+  M.send(x, "beta", "early k7Qp-2xZ and Vn3_wT8sLr5-Hd1");
+  known.push("k7Qp-2xZ", "Vn3_wT8sLr5-Hd1");
+  M.setPaused(false);
+  ok(sent.length === 1 && sent[0] === "early [key] and [key]", "a message held from before its keys were known: masked when it's delivered", sent);
+  const text = '  k7Qp-2x Z, k7qp-2xz, [key]\t"q" \\ $& $1\r\n\n\u6f22\u{1f600}\u200b e\u0301  end \n';
+  const said = M.send(x, "beta", text);
+  ok(said === "Delivered to @beta." && sent[1] === text, "a message without a key: delivered byte for byte as given", [said, sent[1]]);
+  M.stop();
 }
 
 // ---- held messages, on their own (a stand-in for the conversations)

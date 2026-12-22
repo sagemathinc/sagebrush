@@ -10,7 +10,8 @@
 //     same agent is refused; 30 a minute per sender and 250 a day per pair stop it, and the person is told. A retried
 //     send (the same text to the same agent, while it's held or queued, however long, or within 20 s of its delivery or
 //     of its queued turn starting; across restarts too) is the same message, sent once. What looks like a credential
-//     (secrets.ts: the patterns, and the host's own secrets by value) is never sent.
+//     (secrets.ts: the patterns, and the host's own secrets by value) is never sent; a known key of 8 to 15 characters
+//     is masked in the text instead, before it's held or delivered.
 //   - A delivered message starts a turn in the recipient with the same permissions as any of the person's agents, so an
 //     agent steered by text it read can ask another to act. The framing is advice to the model, not a boundary: the
 //     person's controls are the tags (who may write to whom) and the pause.
@@ -23,7 +24,7 @@ import { join } from "node:path";
 import type { Chats } from "../chats/chats.ts";
 import { HANDLE_RE } from "../memory/store.ts";
 import { readState, type StateFormat, writeState } from "../state-file.ts";
-import { hasCredential } from "../secrets.ts";
+import { hasCredential, scrubCredentials } from "../secrets.ts";
 
 export const TAG_RE = /^[a-z0-9][a-z0-9_-]{0,39}$/;
 export const REPEATS = 3, PER_MINUTE = 30, PER_PAIR_DAY = 250, MAX_TEXT = 64_000, MAX_TAGS = 10, MAX_HELD = 1000;
@@ -68,7 +69,8 @@ const RATES_STATE: StateFormat<Rates> = {
 /** what messages need of the conversations (Chats) */
 type ChatsLike = Pick<Chats, "get" | "send" | "messageState" | "exists">;
 export type MessagesOptions = { dir: string; chats: ChatsLike; log?: (s: string) => void; alert?: (conversation: string, text: string) => void; now?: () => number; retryMs?: number;
-  /** the host's own secrets (its relay token, its open models' keys, its agents' tool tokens): never sent, by value */
+  /** the host's own secrets (its relay token, its open models' keys, its agents' tool tokens): never sent, by value (one
+   *  shorter than 16 characters: masked) */
   known?: () => readonly string[] };
 export type Messages = ReturnType<typeof openMessages>;
 
@@ -178,8 +180,10 @@ export function openMessages(o: MessagesOptions) {
     try { o.alert?.(conversation, text); } catch {}
   };
   /** Give a message to its recipient's conversation, and remember it, so the same one sent again is known. */
-  function deliver(m: Held): { ok: true } | { ok: false; why: string } {
+  function deliver(held: Held): { ok: true } | { ok: false; why: string } {
     try {
+      // (masked again: a held one may be from before its key was known)
+      const m = { ...held, text: scrubCredentials(held.text, o.known?.() ?? []) };
       const r = o.chats.send(m.toConversation, { id: m.id, text: m.text, from: m.from });
       // (a duplicate: a held one given before, whose delivery couldn't be recorded then: it's where it was)
       const was = r === "duplicate" ? o.chats.messageState(m.toConversation, m.id) : null;
@@ -195,10 +199,12 @@ export function openMessages(o: MessagesOptions) {
     if (!st.paused && st.held.length) flushHeld();
     const me = entry(fromConversation);
     if (!me) return "Not sent: this conversation has no handle, so it can't send messages. The person gives it one.";
-    const text = typeof textRaw === "string" ? textRaw : "";
-    if (!text.trim()) return "Not sent: the message is empty.";
-    if (text.length > MAX_TEXT) return `Not sent: the message is ${text.length.toLocaleString("en")} characters; the limit is ${MAX_TEXT.toLocaleString("en")}. Put the long part in a file and send its path.`;
-    if (hasCredential(text, o.known?.() ?? [])) { log(`[messages] refused: @${me.handle} sent what looks like a credential`); return "Not sent: it contains what looks like a credential (a key or token). Credentials never go to other agents."; }
+    const given = typeof textRaw === "string" ? textRaw : "";
+    if (!given.trim()) return "Not sent: the message is empty.";
+    if (given.length > MAX_TEXT) return `Not sent: the message is ${given.length.toLocaleString("en")} characters; the limit is ${MAX_TEXT.toLocaleString("en")}. Put the long part in a file and send its path.`;
+    const kn = o.known?.() ?? [];
+    if (hasCredential(given, kn)) { log(`[messages] refused: @${me.handle} sent what looks like a credential`); return "Not sent: it contains what looks like a credential (a key or token). Credentials never go to other agents."; }
+    const text = scrubCredentials(given, kn), masked = text === given ? "" : " A key this host knows was in it: [key] was sent in its place.";
     if (withinMinutes !== undefined && !(typeof withinMinutes === "number" && Number.isFinite(withinMinutes) && withinMinutes > 0 && withinMinutes <= MAX_DEADLINE_MIN)) return `Not sent: within_minutes is a number of minutes above 0 and at most ${MAX_DEADLINE_MIN.toLocaleString("en")} (7 days).`;
     const to = typeof toRaw === "string" ? toRaw.trim().replace(/^@/, "").toLowerCase() : "";
     const toConv = HANDLE_RE.test(to) ? convOf(to) : undefined;
@@ -243,11 +249,11 @@ export function openMessages(o: MessagesOptions) {
       if (st.held.length >= MAX_HELD) return `Not sent: messages on this host are paused and ${MAX_HELD} are held already; wait for the person.`;
       try { commit({ ...st, held: [...st.held.filter((x) => x !== same), m] }); } catch (e) { return `Not sent: it couldn't be held (${(e as Error).message}).`; }
       count();
-      return `Held: the person paused messages between agents on this host. It goes when they resume them.${m.expires ? ` If that isn't by ${new Date(m.expires).toISOString().slice(0, 16).replace("T", " ")} UTC, it's discarded.` : ""}`;
+      return `Held: the person paused messages between agents on this host. It goes when they resume them.${m.expires ? ` If that isn't by ${new Date(m.expires).toISOString().slice(0, 16).replace("T", " ")} UTC, it's discarded.` : ""}${masked}`;
     }
     const r = deliver(m);
     if (r.ok) count();
-    return r.ok ? `Delivered to @${them.handle}.` : `Not delivered: ${r.why}.`;
+    return r.ok ? `Delivered to @${them.handle}.${masked}` : `Not delivered: ${r.why}.`;
   }
 
   /** Deliver what's held (not paused): each only if its sender and recipient are still the same agents and still share a

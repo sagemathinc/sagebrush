@@ -6,7 +6,8 @@ import { scrub } from "./agents/openmodel/words.ts";
 
 export const CREDENTIAL = /sk-or-v1-[A-Za-z0-9_-]{16,}|sk-ant-[A-Za-z0-9_-]{20,}|sk-(?:proj-)?[A-Za-z0-9_-]{32,}|gh[pousr]_[A-Za-z0-9]{30,}|github_pat_[A-Za-z0-9_]{30,}|AKIA[0-9A-Z]{16}|xox[abposr]-[A-Za-z0-9-]{10,}|AIza[0-9A-Za-z_-]{35}|sbr_[A-Za-z0-9_-]{20,}|-----BEGIN [A-Z ]*PRIVATE KEY-----|Bearer\s+[A-Za-z0-9._~+/=-]{20,}/;
 const CREDENTIAL_G = new RegExp(CREDENTIAL.source, "g");
-/** hasCredential: a note or a message isn't refused for a known secret shorter than this (too likely to appear by chance) */
+/** hasCredential: a note or a message isn't refused for a known secret shorter than this (a placeholder key like
+ *  "not-needed" is an ordinary word too): that one is masked in it instead, by scrubCredentials */
 const MIN_KNOWN = 16;
 
 /** Whether text carries a credential: one of the patterns, or one of the host's known secrets. */

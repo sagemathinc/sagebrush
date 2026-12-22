@@ -10,7 +10,8 @@
 //   - an agent: any kind but a confirmed one (its decision or profile note is "relayed" until the person confirms it);
 //     it archives only notes its own conversation wrote; it changes a note by writing a new version (replaces).
 //   - nothing an agent types stamps a note: its id, time, author and source are the host's.
-// Notes never hold credentials (refused). A private note never leaves this host (never global; part 2's messaging checks
+// Notes never hold credentials (refused; a known key of 8 to 15 characters is masked instead).
+// A private note never leaves this host (never global; part 2's messaging checks
 // what leaves for its words). A brief is given to an agent only as the person approved it (its fingerprint).
 // An agent's new version of a note supersedes the old one only when the old one is its own conversation's (the
 // person's, a confirmed, pinned or approved one, or another conversation's waits for the person to confirm it).
@@ -31,7 +32,7 @@ import { mkdirSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { type Check, type CheckResult, type Checker, checkKey, renderCheck, validateCheck, validateChecks } from "../checks/checks.ts";
 import { readState, type StateFormat, writeFileAtomic, writeState } from "../state-file.ts";
-import { hasCredential } from "../secrets.ts";
+import { hasCredential, scrubCredentials } from "../secrets.ts";
 
 export const KINDS = ["decision", "profile", "lesson", "procedure", "fact", "task", "brief", "handoff"] as const;
 /** an agent's handle (messages/messages.ts): set by the person, unique on the host */
@@ -93,6 +94,27 @@ export const quoteBlock = (s: string, pre = "  > ") => pre + s.split(/\r\n|[\n\r
 export const fingerprint = (n: { description: string; body: string }) => createHash("sha256").update(`${n.description}\n${n.body}`).digest("hex");
 /** Whether a note's words look like a credential. */
 export const hasSecret = (n: Partial<Note>, known: readonly string[] = []) => hasCredential(JSON.stringify([n.description ?? "", n.body ?? "", n.name ?? "", n.triggers ?? [], n.checks ?? [], n.pr ?? null]), known) || hasCredential(`${n.description ?? ""}\n${n.body ?? ""}`, known);
+/** A value with every string in it given to `f`. */
+const eachString = (x: unknown, f: (s: string) => string): unknown => typeof x === "string" ? f(x) : Array.isArray(x) ? x.map((y) => eachString(y, f)) : x && typeof x === "object" ? Object.fromEntries(Object.entries(x).map(([k, y]) => [k, eachString(y, f)])) : x;
+/** A brief's name with every known key in it replaced by "key" (a name holds no brackets), as given if it has none. A brief
+ *  is looked up by the name as given or as kept: both come to the same one. */
+function maskName(s: string, known: readonly string[]): string {
+  const m = scrubCredentials(scrubCredentials(s, known).toLowerCase(), known);
+  return m === s.toLowerCase() ? s : m.replaceAll("[key]", "key");
+}
+/** What a new note or an edit gives, its words (never its scope or a handle) with every known key replaced by [key]:
+ *  the words as given, before anything cuts them, so no part of a key is left. */
+function maskInput(input: Record<string, unknown>, known: readonly string[]): { input: Record<string, unknown>; masked: boolean } {
+  const out = { ...input };
+  for (const k of ["description", "body", "triggers", "checks", "pr"]) if (out[k] !== undefined) out[k] = eachString(out[k], (s) => scrubCredentials(s, known));
+  if (typeof out.name === "string") out.name = maskName(out.name, known);
+  return { input: out, masked: JSON.stringify(out) !== JSON.stringify(input) };
+}
+/** A kept note written again (it may be from before its key was known): its text and its name masked. Its PR
+ *  and checks stay as they are: with [key] in them its file might not be read back. */
+const maskNote = (n: Note, known: readonly string[]): Note => ({ ...n, description: scrubCredentials(n.description, known), body: scrubCredentials(n.body, known), ...(n.name ? { name: maskName(n.name, known) } : {}), ...(n.triggers ? { triggers: n.triggers.map((t) => scrubCredentials(t, known)) } : {}) });
+const SECRET = "it contains what looks like a credential (a key or token); notes never hold secrets";
+const MASKED = "a key this host knows was in it: [key] is in its place";
 
 const enc = (n: Note) => { const { body, untrusted: _u, ...head } = n; return `---\n${JSON.stringify(head, null, 1)}\n---\n${body}\n`; };
 /** What a note's MAC covers: its fields in a fixed order (not its MAC, not the in-memory mark). */
@@ -186,7 +208,8 @@ export type MemoryOptions = {
   /** the key of the notes' MACs (the host's derived key); without one, every note counts as the host's (tests) */
   macKey?: Uint8Array;
   log?: (s: string) => void;
-  /** the host's own secrets (its relay token, its agents' tool tokens): a note carrying one is refused */
+  /** the host's own secrets (its relay token, its open models' keys, its agents' tool tokens): a note carrying one is
+   *  refused, or the secret masked if it's shorter than 16 characters */
   known?: () => readonly string[];
   /** whether a handle names an agent the person has (a handoff's `to`) */
   handleExists?: (handle: string) => boolean;
@@ -267,14 +290,18 @@ export function openMemory(o: MemoryOptions) {
   }
   /** Rewrites the person makes (an edit, an undo), as one entry in the change log. Each note's file is written, then
    *  the entry; if the entry can't be written, the notes are put back as they were. */
-  function apply(e: Omit<LogEntry, "id" | "at">): R<{ entry: LogEntry }> {
+  function apply(asked: Omit<LogEntry, "id" | "at">): R<{ entry: LogEntry }> {
+    const kn = o.known?.() ?? [];
+    let e = asked;
     if (e.key && (undoneKeys.has(e.key) || history.some((x) => x.key === e.key && x.undone))) return { ok: false, why: "the person undid this once: it isn't done again" };
-    for (const c of e.changes) if (c.after && hasSecret(c.after, o.known?.() ?? [])) return { ok: false, why: `it would keep what looks like a credential in ${c.id}; notes never hold secrets` };
+    for (const c of e.changes) if (c.after && hasSecret(c.after, kn)) return { ok: false, why: `it would keep what looks like a credential in ${c.id}; notes never hold secrets` };
     // (a rewrite made from a note that has changed since (another edit came first) would overwrite that change)
     for (const c of e.changes) if (c.before && notes.get(c.id)?.version !== c.before.version) return { ok: false, why: `${c.id} changed meanwhile; nothing was rewritten` };
+    // (what the notes and the log keep, masked; a rewrite that fails puts the notes back as they were)
+    e = { ...asked, changes: asked.changes.map((c) => ({ id: c.id, before: c.before && maskNote(c.before, kn), after: c.after && maskNote(c.after, kn) })) };
     const done: { id: string; before: Note | null }[] = [];
     try {
-      for (const c of e.changes) { if (c.after) { save(c.after, e.by !== "gardener"); done.push({ id: c.id, before: c.before }); } }
+      for (const [i, c] of e.changes.entries()) { if (c.after) { save(c.after, e.by !== "gardener"); done.push({ id: c.id, before: asked.changes[i].before }); } }
       const entry: LogEntry = { id: `c-${randomBytes(6).toString("hex")}`, at: now(), ...e };
       const next = trimLog([...history, entry]);
       writeState(logPath, LOG_FORMAT, next);
@@ -288,7 +315,10 @@ export function openMemory(o: MemoryOptions) {
   }
 
   /** A new note, or why not. The host stamps it. */
-  function write(input: Record<string, unknown>, who: Who): R<{ note: Note; warn?: string }> {
+  function write(given: Record<string, unknown>, who: Who): R<{ note: Note; warn?: string }> {
+    const kn = o.known?.() ?? [];
+    if (hasSecret(given, kn)) return { ok: false, why: SECRET };
+    const { input, masked } = maskInput(given, kn);
     const kind = input.kind as Kind;
     if (!KINDS.includes(kind)) return { ok: false, why: `kind is one of ${KINDS.join(", ")}` };
     const scope = input.scope === undefined ? "host" : input.scope;
@@ -299,16 +329,19 @@ export function openMemory(o: MemoryOptions) {
     if (!description) return { ok: false, why: "a one-line description is required" };
     if (body.length + description.length > NOTE_MAX) return { ok: false, why: `a note is at most ${NOTE_MAX.toLocaleString("en")} characters; put the rest in a file and give its path` };
     const ex = extras(input, kind);
-    if (!ex.ok) return ex;
+    if (!ex.ok) return masked ? { ok: false, why: `${ex.why} (${MASKED})` } : ex;
     const triggers = kind === "lesson" ? triggersOf(input.triggers) : [];
     const name = kind === "brief" ? (typeof input.name === "string" ? input.name.trim().toLowerCase() : "") : undefined;
-    if (hasSecret({ description, body, name, triggers, checks: ex.checks, pr: ex.pr }, o.known?.() ?? [])) return { ok: false, why: "it contains what looks like a credential (a key or token); notes never hold secrets" };
+    if (hasSecret({ description, body, name, triggers, checks: ex.checks, pr: ex.pr }, kn)) return { ok: false, why: SECRET };
     if (input.private === true && scope === "global") return { ok: false, why: "a private note's scope is host or a group: it never leaves this host" };
     if (input.private !== undefined && typeof input.private !== "boolean") return { ok: false, why: "private is true or false" };
     let replaces = typeof input.replaces === "string" ? input.replaces : undefined;
     if (kind === "brief") {
-      if (!BRIEF_NAME.test(name!)) return { ok: false, why: "a brief needs a name: lowercase letters, digits and dashes" };
-      replaces ??= [...notes.values()].find((x) => x.kind === "brief" && x.name === name && x.scope === scope && !x.superseded_by && !x.archived)?.id;
+      if (!BRIEF_NAME.test(name!)) return { ok: false, why: `a brief needs a name: lowercase letters, digits and dashes${masked ? ` (${MASKED})` : ""}` };
+      const same = [...notes.values()].find((x) => x.kind === "brief" && maskName(x.name!, kn) === name && x.scope === scope && !x.superseded_by && !x.archived)?.id;
+      // (two names may come to the same one once masked: which brief this replaces is the writer's to say)
+      if (same && !replaces && input.name !== given.name) return { ok: false, why: `a brief is kept as "${name}" already, ${same} (a key this host knows was in the name you gave: "key" is in its place); if this is its new version, write it with replaces: "${same}"` };
+      replaces ??= same;
     }
     let to: string | undefined;
     if (kind === "handoff") {
@@ -331,7 +364,7 @@ export function openMemory(o: MemoryOptions) {
     const dup = [...notes.values()].find((x) => x.kind === kind && x.scope === scope && !x.archived && !x.superseded_by && x.description.toLowerCase() === description.toLowerCase() && x.to === to && x.id !== replaces);
     if (dup) return { ok: false, why: `that's already kept as ${dup.id}; to change it, write it again with replaces: "${dup.id}"` };
     // (an agent's writes an hour: past the backstop, refused and the person told; past the soft limit, a warning)
-    const warns: string[] = [];
+    const warns: string[] = masked ? [MASKED + (name && input.name !== given.name ? ` (and "key" in its name: it's kept as "${name}")` : "")] : [];
     if (who.by === "agent") {
       const k = who.conversation, t = now();
       const recent = (writesBy.get(k) ?? []).filter((x) => t - x < 3_600_000);
@@ -380,10 +413,13 @@ export function openMemory(o: MemoryOptions) {
   }
 
   /** The person's edit of a note in place: recorded on the note and in the change log, so it's undone exactly. */
-  function edit(id: string, patch: Record<string, unknown>): R<{ note: Note; entry: LogEntry; warn?: string }> {
+  function edit(id: string, given: Record<string, unknown>): R<{ note: Note; entry: LogEntry; warn?: string }> {
     const n = notes.get(id);
     if (!n) return { ok: false, why: `no note ${String(id).slice(0, 40)}` };
-    const next: Note = { ...n };
+    const kn = o.known?.() ?? [];
+    if (hasSecret(given, kn)) return { ok: false, why: SECRET };
+    const { input: patch, masked } = maskInput(given, kn);
+    const next: Note = maskNote(n, kn);
     const fields: string[] = [];
     if (patch.description !== undefined) {
       if (typeof patch.description !== "string") return { ok: false, why: "description is text" };
@@ -404,7 +440,7 @@ export function openMemory(o: MemoryOptions) {
     }
     if (patch.checks !== undefined || patch.pr !== undefined) {
       const ex = extras({ checks: patch.checks === undefined ? n.checks : patch.checks, pr: patch.pr === undefined ? n.pr : patch.pr }, n.kind);
-      if (!ex.ok) return ex;
+      if (!ex.ok) return masked ? { ok: false, why: `${ex.why} (${MASKED})` } : ex;
       if (JSON.stringify(ex.checks ?? null) !== JSON.stringify(n.checks ?? null)) { if (ex.checks) next.checks = ex.checks; else delete next.checks; fields.push("checks"); }
       if (JSON.stringify(ex.pr ?? null) !== JSON.stringify(n.pr ?? null)) { if (ex.pr) next.pr = ex.pr; else delete next.pr; fields.push("pr"); }
     }
@@ -418,14 +454,14 @@ export function openMemory(o: MemoryOptions) {
     }
     if (!fields.length) return { ok: false, why: "nothing changed" };
     if (next.body.length + next.description.length > NOTE_MAX) return { ok: false, why: `a note is at most ${NOTE_MAX.toLocaleString("en")} characters` };
-    if (hasSecret(next, o.known?.() ?? [])) return { ok: false, why: "it contains what looks like a credential (a key or token); notes never hold secrets" };
+    if (hasSecret(next, kn)) return { ok: false, why: SECRET };
     const t = now();
     next.updated = t; next.version = n.version + 1;
     next.edits = [...(n.edits ?? []), { at: t, fields }].slice(-EDITS_MAX);
     const r = apply({ action: "edit", summary: `edited ${n.kind} ${n.id} (${fields.join(", ")}): ${next.description.slice(0, 80)}`, changes: [{ id, before: n, after: next }] });
     if (!r.ok) return r;
-    const warns: string[] = [];
-    if (n.kind === "brief" && n.approved && (fields.includes("description") || fields.includes("body"))) warns.push("its text changed, so its approval no longer matches: agents don't get it until you approve it again");
+    const warns: string[] = masked ? [MASKED] : [];
+    if (n.kind === "brief" && n.approved && fingerprint(next) !== fingerprint(n)) warns.push("its text changed, so its approval no longer matches: agents don't get it until you approve it again");
     return { ok: true, note: next, entry: r.entry, ...(warns.length ? { warn: warns.join("; ") } : {}) };
   }
 
@@ -531,9 +567,12 @@ export function openMemory(o: MemoryOptions) {
   /** A brief by name, exactly as the person approved it (a newer draft waits; it's said so). */
   function brief(name: string, scopes: Set<string>): R<{ note: Note; text: string }> {
     const nm = String(name).trim().toLowerCase();
-    const all = [...notes.values()].filter((n) => n.kind === "brief" && n.name === nm && visible(n, scopes)).sort((a, b) => b.created - a.created);
+    const kn = o.known?.() ?? [], kept = maskName(nm, kn);
+    const all = [...notes.values()].filter((n) => n.kind === "brief" && maskName(n.name!, kn) === kept && visible(n, scopes)).sort((a, b) => b.created - a.created);
     if (!all.length) return { ok: false, why: `no brief ${JSON.stringify(nm.slice(0, 40))}` };
-    const ok = all.find((n) => !n.untrusted && n.approved && n.approved.fingerprint === fingerprint(n));
+    const good = (n: Note) => !n.untrusted && !!n.approved && n.approved.fingerprint === fingerprint(n);
+    // (briefs named before their keys were known may be one name once masked: the one named exactly so comes first)
+    const ok = (nm !== kept ? all.find((n) => n.name === nm && !n.superseded_by && good(n)) : undefined) ?? all.find(good);
     if (!ok) return { ok: false, why: `the brief "${nm}" isn't approved by the person (yet); ask them to approve it in Memory` };
     const newer = all.filter((n) => n.id !== ok.id && !n.approved && (n.created > ok.created || n.replaces === ok.id));
     return { ok: true, note: ok, text: `Brief "${ok.name}": ${oneLine(ok.description)}\n(approved by the person ${age(ok.approved!.at)}; fingerprint ${ok.approved!.fingerprint.slice(0, 12)})\n\n${ok.body}${newer.length ? `\n\n(A newer draft, ${newer[0].id}, waits for the person's approval; this is the approved one.)` : ""}` };
@@ -548,7 +587,7 @@ export function openMemory(o: MemoryOptions) {
     const profile = fit(cur.filter((n) => n.kind === "profile" && n.provenance === "confirmed"), (n) => n.description.length + n.body.length + 8, PROFILE_BUDGET);
     const keepAll = cur.filter((n) => n.kind !== "profile" && n.kind !== "brief" && n.kind !== "handoff" && (n.pinned || (n.kind === "decision" && n.provenance === "confirmed")));
     const keep = fit(keepAll, (n) => line(n, false).length + n.body.length + 16, STANDING_BUDGET);
-    const briefs = [...new Set(cur.filter((n) => n.kind === "brief" && n.name).map((n) => n.name!))].map((nm) => brief(nm, scopes)).filter((b): b is Extract<ReturnType<typeof brief>, { ok: true }> => b.ok);
+    const briefs = [...new Set(cur.filter((n) => n.kind === "brief" && n.name).map((n) => n.name!))].map((nm) => brief(nm, scopes)).filter((b): b is Extract<ReturnType<typeof brief>, { ok: true }> => b.ok).filter((b, i, all) => all.findIndex((x) => x.ok && x.note.id === b.note.id) === i);
     if (!keep.out.length && !briefs.length && !profile.out.length) return "";
     const more = (k: number) => (k ? `\n- (${k} more: too long to include here; memory_search finds them)` : "");
     return (profile.out.length ? `\n\nAbout the person (memory; theirs, confirmed):\n${profile.out.map((n) => `- ${oneLine(n.description)}${n.body ? `: ${oneLine(n.body)}` : ""}`).join("\n")}${more(profile.left)}` : "")

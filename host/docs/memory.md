@@ -19,7 +19,7 @@ The person's agents keep notes in **memory**: decisions, lessons, procedures, fa
 - A relayed decision doesn't supersede the person's confirmed one until they confirm it.
 
 **Refused**
-- What looks like a credential.
+- What looks like a credential. (A key the host knows of 8 to 15 characters is replaced by `[key]` instead. In a brief's name it's `key`, and the brief is found by either name.)
 - A note over 16,000 characters.
 - A private note in the global scope.
 - An agent's writes past 120 an hour. The person is told; past 30 an hour, the write is kept with a warning.
@@ -87,7 +87,7 @@ A message goes to a handle. This works on this host now; messages between hosts 
 - 30 messages a minute per sender, or 250 a day from one agent to another (each direction counted on its own), stops it.
 - The counts, recent sends and when the person was last told are kept across restarts (`messages/rates.json`).
 - A retried send (the same text to the same agent) goes once: while the first is held or waits in the recipient's queue, however long, and within 20 s of its delivery, or of its turn starting if it waited. A restart in between changes nothing. One that Stop dropped goes again.
-- What looks like a credential is never sent.
+- What looks like a credential is never sent. (A key the host knows of 8 to 15 characters is replaced by `[key]` instead.)
 
 **Pausing**
 - `messages.pause` holds messages: they're listed by `messages.list`, and delivered on resume.

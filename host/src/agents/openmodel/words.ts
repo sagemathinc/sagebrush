@@ -60,9 +60,10 @@ export async function keyInfoOf(base: string, key: string, signal?: AbortSignal)
 
 /** Keys by their providers' formats (OpenRouter's, Anthropic's, OpenAI's, GitHub's): never shown to a model or a page. */
 export const KEYLIKE = /sk-or-v1-[A-Za-z0-9_-]{16,}|sk-ant-[A-Za-z0-9_-]{20,}|sk-(?:proj-)?[A-Za-z0-9_-]{32,}|gh[pousr]_[A-Za-z0-9]{30,}|github_pat_[A-Za-z0-9_]{30,}/g;
-/** `s` with every given key, and anything shaped like a key, replaced by "[key]". */
+/** `s` with every given key, and anything shaped like a key, replaced by "[key]": the longest key first, so one that is
+ *  the start of another never leaves the other's end in the text. */
 export function scrub(s: string, keys: Iterable<string>): string {
-  for (const k of keys) if (k && k.length >= 8) s = s.split(k).join("[key]");
+  for (const k of [...keys].filter((k) => k && k.length >= 8).sort((a, b) => b.length - a.length)) s = s.split(k).join("[key]");
   return s.replace(KEYLIKE, "[key]");
 }
 

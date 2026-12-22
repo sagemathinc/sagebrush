@@ -70,6 +70,57 @@ const ft = (M, c, q, sc, opts) => { const r = M.forTurn(c, q, sc, opts); M.start
   ok(!M.change(f.note.id, { archived: true }, A).ok, "archiving what's archived: nothing changed");
 }
 
+// ================= a known key too short to refuse for (8 to 15 characters): masked, never refused, never kept
+for (const key of ["k7qp-2xz", "vn3-wt8slr5-hd1"]) {
+  const n = key.length, dir = join(home, `k${n}`), kept = () => readdirSync(join(dir, "notes")).map((f) => readFileSync(join(dir, "notes", f), "utf8")).join("\n") + (existsSync(join(dir, "changes.json")) ? readFileSync(join(dir, "changes.json"), "utf8") : "");
+  // (a note from before its key was known)
+  const early = open(dir).write({ kind: "lesson", description: `Early ${key}`, body: `was ${key}`, triggers: [`curl ${key}`] }, P).note;
+  const oldBrief = open(dir).write({ kind: "brief", name: `run-${key}`, description: "Old brief", body: "z" }, P).note;
+  const M = open(dir, { known: () => [key, "a-long-known-key-0123456789"] });
+  M.change(oldBrief.id, { approve: true }, P);
+  const found = M.brief(`run-${key}`, S).ok;
+  M.edit(oldBrief.id, { body: "y" });
+  M.change(oldBrief.id, { approve: true }, P);
+  ok(found && M.get(oldBrief.id).name === "run-key" && [`run-${key}`, "run-key"].every((x) => M.brief(x, S).note?.id === oldBrief.id), `${n} characters: a brief named before the key was known: found by that name before and after an edit masks it`, M.get(oldBrief.id));
+  const e0 = M.edit(early.id, { private: true });
+  ok(e0.ok && e0.note.description === "Early [key]" && e0.note.body === "was [key]" && e0.note.triggers[0] === "curl [key]" && !kept().includes(key), `${n} characters: a note from before the key was known, edited: masked in it and in the change log`, kept());
+  const w = M.write({ kind: "lesson", description: `The endpoint takes ${key} now`, body: `key: ${key}\n\n"${key}", twice`, triggers: [`curl -H ${key}`], checks: [{ kind: "file-exists", path: `/${key}/x.md` }] }, A);
+  ok(w.ok && w.note.description === "The endpoint takes [key] now" && w.note.body === 'key: [key]\n\n"[key]", twice' && w.note.triggers[0] === "curl -H [key]" && w.note.checks[0].path === "/[key]/x.md" && /\[key\] is in its place/.test(w.warn) && !kept().includes(key), `${n} characters: a new note is kept with [key] in its place in every field, and its writer told`, [w, kept()]);
+  const cut = M.write({ kind: "fact", description: "x".repeat(196) + key }, A);
+  ok(cut.ok && cut.note.description === "x".repeat(196) + "[key", `${n} characters: a key where a long description is cut: masked before the cut, no part of it kept`, cut);
+  const e = M.edit(w.note.id, { body: `again ${key}` }), u = M.undo(e.entry?.id);
+  ok(e.ok && e.note.body === "again [key]" && /\[key\] is in its place/.test(e.warn) && u.ok && M.get(w.note.id).body === 'key: [key]\n\n"[key]", twice' && !kept().includes(key), `${n} characters: an edit and its undo: masked, in the change log too`, [e, u]);
+  const repo = M.write({ kind: "task", description: "t", pr: { repo: `a/${key}`, number: 1 } }, A);
+  ok(!repo.ok && /\[key\] is in its place/.test(repo.why) && !kept().includes(key), `${n} characters: in a PR's repo, where [key] can't stand: refused, and why`, repo);
+  // (a brief's name: "key" in the key's place; found by the name as given and as kept)
+  const nm = `Deploy-${key.toUpperCase()}`, b = M.write({ kind: "brief", name: nm, description: "How we deploy", body: "one" }, A);
+  ok(b.ok && b.note.name === "deploy-key" && /it's kept as "deploy-key"/.test(b.warn) && !kept().toLowerCase().includes(key), `${n} characters: a brief's name is kept with "key" in the key's place, and its writer told`, b);
+  M.change(b.note.id, { approve: true }, P);
+  ok([nm, `deploy-${key}`, "deploy-key"].every((x) => M.brief(x, S).ok && M.brief(x, S).note.id === b.note.id) && M.standing(S).includes("- deploy-key: How we deploy") && !M.brief("deploy", S).ok, `…found by its name as given and as kept`, M.brief(nm, S));
+  const b2 = M.write({ kind: "brief", name: nm, description: "How we deploy, v2" }, A), b3 = M.write({ kind: "brief", name: nm, description: "How we deploy, v2", replaces: b.note.id }, A);
+  ok(!b2.ok && b2.why.includes(b.note.id) && b3.ok && b3.note.replaces === b.note.id, "…written again: which brief it replaces is asked, never guessed from a masked name", [b2, b3]);
+  ok(!M.write({ kind: "fact", description: "long", body: "a-long-known-key-0123456789" }, A).ok, "…a known key of 16 characters or more is refused, as before");
+}
+{
+  // (two briefs named before their keys were known, one name once masked: each still found by its own)
+  const dir = join(home, "k2"), keys = ["k7qp-2xz", "vn3-wt8s"], M0 = open(dir);
+  const [b1, b2] = keys.map((k) => M0.write({ kind: "brief", name: `go-${k}`, description: `Brief ${k.length}${k[0]}` }, P).note);
+  for (const b of [b1, b2]) M0.change(b.id, { approve: true }, P);
+  const M = open(dir, { known: () => keys });
+  ok(M.brief(`go-${keys[0]}`, S).note?.id === b1.id && M.brief(`go-${keys[1]}`, S).note?.id === b2.id && ["Brief 8k", "Brief 8v"].every((d) => M.standing(S).split(d).length === 2), "two briefs whose names differ only in a key learned later: each found by its own name, each listed once", M.standing(S));
+}
+for (const known of [["k7qp-2xz", "k7qp-2xzw9rt4"], ["k7qp-2xzw9rt4", "k7qp-2xz"]]) {
+  const w = open(join(home, `kp${known[0].length}`), { known: () => known }).write({ kind: "brief", name: "a-k7qp-2xzw9rt4", description: "has k7qp-2xzw9rt4", body: "k7qp-2xzw9rt4 and k7qp-2xz" }, A);
+  ok(w.ok && w.note.name === "a-key" && w.note.description === "has [key]" && w.note.body === "[key] and [key]", `two keys, one the start of the other, the ${known[0].length === 8 ? "shorter" : "longer"} known first: none of the longer one's end is kept`, w);
+}
+{
+  // (a text without a key: kept byte for byte, near misses of a key too)
+  const dir = join(home, "kb"), M = open(dir, { known: () => ["k7qp-2xz"] });
+  const body = 'k7qp-2x z, K7QP-2XZ, [key]\t"q" \\ $& $1\r\n\n\u6f22\u{1f600}\u200b e\u0301  end', description = 'Plain: k7qp-2x "q" \\ \u6f22';
+  const w = M.write({ kind: "fact", description, body }, A);
+  ok(w.ok && w.note.body === body && w.note.description === description && w.warn === undefined && Buffer.from(readFileSync(join(dir, "notes", `${w.note.id}.md`))).includes(Buffer.from(`\n---\n${body}\n`)) && open(dir).get(w.note.id).body === body, "a note without a key: kept byte for byte as given, on disk and read back", w);
+}
+
 // ================= briefs
 {
   const M = open(join(home, "m2"));
