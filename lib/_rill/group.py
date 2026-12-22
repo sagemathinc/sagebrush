@@ -340,18 +340,18 @@ def _interaction(run, args):
 
 
 def _interaction_options(run, vals, count, call, inner):
-    """drop, sep and lex.order, forced as interaction() of count factors forces them: the last two only for more than
-    one factor.  call, inner: interaction()'s own frame."""
+    """drop, sep and lex.order, forced in interaction()'s order for count factors: drop, lex.order, sep, the last two
+    only for more than one factor.  call, inner: interaction()'s own frame."""
     drop, sep, lex = False, ".", False
+    if "drop" in vals:
+        with run.under(_lang("NextMethod", chr_(["["])), *inner, "[", "[.factor", "NextMethod"):
+            drop = _truth((yield from _force(vals["drop"], run.call)), "drop =")
     if count > 1 and "lex.order" in vals:
         with run.under(call, *inner):
             lex = _truth((yield from _force(vals["lex.order"], run.call)), "lex.order =")
     if count > 1 and "sep" in vals:
         with run.under(PASTE_CALL, *inner, "paste"):
             sep = _separator((yield from _force(vals["sep"], run.call)))
-    if "drop" in vals:
-        with run.under(_lang("NextMethod", chr_(["["])), *inner, "[", "[.factor", "NextMethod"):
-            drop = _truth((yield from _force(vals["drop"], run.call)), "drop =")
     return drop, sep, lex
 
 
@@ -438,11 +438,14 @@ def _unsplit(run, args):
     vals, rest = _args(args, ("value", "f", "drop"))
     if rest or "value" not in vals or "f" not in vals:
         raise NotSupported("unsplit() with these arguments")
+    f = yield from _force(vals["f"], run.call)
     with run.under(_lang("is.data.frame", _lang("[[", sym("value"), int_([1]))), "is.data.frame"):
         value = yield from _force(vals["value"], run.call)
-    f = yield from _force(vals["f"], run.call)
     drop = False
-    if "drop" in vals and (is_factor(f) or isinstance(f, RList)):
+    if "drop" in vals and _is_list(f):
+        drop, _, _ = yield from _interaction_options(run, {"drop": vals["drop"]}, 1, SPLIT_INTERACTION, (
+            "split<-", "split<-.default", "split", "split.default", "interaction"))
+    elif "drop" in vals and is_factor(f):
         with run.under(SPLIT_ROWS_CALL, "split<-", "split<-.default", "split", "split.default"):
             drop = _truth((yield from _force(vals["drop"], run.call)), "unsplit(drop =)")
     if value is NULL:
@@ -891,10 +894,6 @@ def _ave(run, args):
     with run.under(INTERACTION_CALL, "interaction"):
         for _, v in rest:
             given.append((yield from _force(v, run.call)))
-    with run.under(_lang("split", _X, _G) if rest else AVE_FUN, *(("lapply", "split") if rest else ("FUN",))):
-        x = yield from _force(vals["x"], run.call)
-    if not isinstance(x, RVector) or (x.attrs and not set(x.attrs) <= {"names", "dim", "dimnames"}):
-        raise NotSupported("ave() of this kind of value")
     target = RBuiltin("mean")
     if "FUN" in vals:
         with run.under(MATCH_FUN if rest else AVE_FUN, *(("lapply", "match.fun") if rest else ("FUN",))):
@@ -902,6 +901,10 @@ def _ave(run, args):
         if not isinstance(f, (RClosure, RBuiltin)):
             raise NotSupported("ave(FUN =) other than a function")
         target = f
+    with run.under(_lang("split", _X, _G) if rest else AVE_FUN, *(("lapply", "split") if rest else ("FUN",))):
+        x = yield from _force(vals["x"], run.call)
+    if not isinstance(x, RVector) or (x.attrs and not set(x.attrs) <= {"names", "dim", "dimnames"}):
+        raise NotSupported("ave() of this kind of value")
     n = len(x.data)
     if not rest:
         with run.under(run.call), mem.reserve(n, "character", (n, x.type)):
