@@ -3140,7 +3140,8 @@ def get_(nargout, args):
     names = args[1]
     if type(names) is _m.Cell:
         ns = [_m._text(e) for e in names.a]
-        items = [o.mget(n) for o in objs for n in ns]
+        # (a row for each object, a column for each property, stored by columns)
+        items = [o.mget(n) for n in ns for o in objs]
         return _m.Cell(items, (len(objs), len(ns)))
     n = _m._text(names)
     if len(objs) == 1:

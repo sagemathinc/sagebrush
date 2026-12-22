@@ -54,6 +54,28 @@ def find(name):
     return None
 
 
+def is_class(name):
+    """whether name is a classdef file's class: the file's first word, past blank lines and comments, is classdef"""
+    p = find(name)
+    if p is None:
+        return False
+    try:
+        with open(p) as fh:
+            lines = fh.read().split("\n")
+    except (OSError, ValueError):
+        return False
+    block = 0
+    for s in lines:
+        s = s.strip()
+        if s in ("%{", "#{"):
+            block += 1
+        elif block:
+            block -= s in ("%}", "#}")
+        elif s and s[0] not in "%#":
+            return s.replace("(", " ").split()[0] == "classdef"
+    return False
+
+
 def _isvarname(t):
     return bool(t) and t[0].isascii() and t[0].isalpha() and all(c == "_" or (c.isascii() and c.isalnum()) for c in t)
 

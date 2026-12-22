@@ -5237,10 +5237,23 @@ def pi_(*args):
     return _filled(d, _math.pi, cls)
 
 
+def _eps_of(x):
+    """eps of each element, in x's precision: the distance from abs(x) to the next larger number"""
+    single = class_(x) == "single"
+    a = np.abs(_arr(x) if single else _farr(x, "eps"))
+    digits, low = (24, -149) if single else (53, -1074)
+    r = [_math.ldexp(1.0, max(_math.frexp(v)[1] - digits, low) if v else low) if _math.isfinite(v) else _math.nan
+         for v in a.reshape(-1).tolist()]
+    r = np.array(r, dtype=np.float32 if single else np.float64).reshape(a.shape)
+    return _canon(r) if single else _box(r)
+
+
 @_bs("eps")
 def eps_(*args):
     if len(args) == 1 and not _istext(args[0]):
-        x = abs(_scalar(args[0]))
+        if type(args[0]) is not float:
+            return _eps_of(args[0])
+        x = abs(args[0])
         if x != x or x == _math.inf:
             return _math.nan
         if x < 2.2250738585072014e-308:
@@ -7747,7 +7760,10 @@ def _minmax(nargout, args, which):
         anynan = np.any(nan, axis=ax)
         firstnan = np.argmax(nan, axis=ax)
         idx = np.where(anynan, firstnan, idx)
-    idx = np.where(np.all(nan, axis=ax), 0, idx)
+    else:
+        # (a NaN filled with an infinity ties with a real one: the first number then, and the first NaN of all NaNs)
+        hit = _take_along(nan, np.expand_dims(idx, ax), ax).reshape(idx.shape)
+        idx = np.where(hit, np.argmax(~nan, axis=ax), idx)
     vals = _take_along(A2, np.expand_dims(idx, ax), ax)
     vals = _canon(_contig(vals.reshape(shape)))
     # (logical stays logical, as in MATLAB; char gives double)
@@ -7942,7 +7958,7 @@ def find_(nargout, x, n=None, direction=None):
         if d not in ("first", "last"):
             raise _err('Invalid search direction. Use "first" or "last".', "MATLAB:find:InvalidDirection")
         if d == "last":
-            nz = nz[nz.size - k:] if k else nz[:0]
+            nz = nz[max(nz.size - k, 0):]
         else:
             nz = nz[:k]
     d = _dims(x)
@@ -8731,16 +8747,37 @@ def _left_vectors(A, B, w, balance=True):
 @_bi("svd")
 def svd_(nargout, x, *args):
     M = _mat(x)
+    opts = list(args)
+    econ = False
+    if opts and _istext(opts[0]) and _text(opts[0]).lower() == "econ":
+        econ = True
+        opts.pop(0)
+    elif opts and _isnumlike(opts[0]) and not _istext(opts[0]) and _numel(opts[0]) == 1 and _scalar(opts[0]) == 0:
+        # (svd(A, 0) is economy-size only for more rows than columns)
+        econ = M.shape[0] > M.shape[1]
+        opts.pop(0)
+    form = "vector" if nargout <= 1 else "matrix"
+    if opts and _istext(opts[0]) and _text(opts[0]).lower() in ("vector", "matrix"):
+        form = _text(opts.pop(0)).lower()
+    if opts:
+        raise _err('svd: the options are "econ" or 0, then "vector" or "matrix".')
     # (real MATLAB: a NaN or Inf anywhere makes the singular values, U and V all NaN, S 0 off its diagonal: a
     # zero matrix's shapes, filled with NaN)
     nan = 0.0
     if not np.all(np.isfinite(M)):
         M, nan = np.zeros(M.shape, dtype=M.real.dtype), np.nan
     if nargout <= 1:
-        return _unmat(np.linalg.svd(M, compute_uv=False).reshape((-1, 1)) + nan)
-    econ = bool(args)
+        s = np.linalg.svd(M, compute_uv=False) + nan
+        if form == "vector":
+            return _unmat(s.reshape((-1, 1)))
+        S = np.zeros((s.size, s.size) if econ else M.shape)
+        for k in range(s.size):
+            S[k, k] = s[k]
+        return _unmat(S)
     U, s, Vh = np.linalg.svd(M, full_matrices=not econ)
     U, s, Vh = U + nan, s + nan, Vh + nan
+    if form == "vector":
+        return [_unmat(U), _unmat(s.reshape((-1, 1))), _unmat(np.conj(Vh.T))]
     S = np.zeros((U.shape[1], Vh.shape[0]))
     for k in range(s.size):
         S[k, k] = s[k]
@@ -11156,6 +11193,8 @@ def isfield_(s, name):
         return False
     if type(name) is Cell:
         return _box(np.array([type(e) in (Char, Str) and _text(e) in s.fields for e in name.a], dtype=bool).reshape(_stored(name.shape)))
+    if type(name) is StrArr:
+        return _box(np.array([e in s.fields for e in name.a], dtype=bool).reshape(_stored(name.shape)))
     if not _istext(name):
         return False
     return _text(name) in s.fields
@@ -12035,6 +12074,10 @@ def verlessthan_(*a):
 
 @_bs("computer")
 def computer_(*a):
+    if a:
+        if len(a) > 1 or not _istext(a[0]) or _text(a[0]).lower() != "arch":
+            raise _err("computer: the only input is 'arch'.")
+        return Char("glnxa64")
     return Char("GLNXA64")
 
 
@@ -12195,6 +12238,8 @@ def _ws_call(name, ns, args, nargout, decl=None, pv=None):
                     return 2.0
             except Exception:
                 pass
+        if kind == "class" and (n in _VALUE_CLASSES or (host is not None and host.is_class(n))):
+            return 8.0
         return 0.0
     if name in ("who", "whos"):
         words = [_text(a) for a in args]
@@ -12345,7 +12390,8 @@ def magic_(n):
 # ------------------------------------------------------------------ arguments blocks (function argument validation)
 
 # Vocabulary used by the generated function prologue:
-#   pos: one-based positional index, or a canonical name-value option name.
+#   pos: one-based positional index, a canonical name-value option name, or
+#        (name,) for an output.
 #   cls: declared MATLAB class, not the Python storage type. Numeric classes
 #        include complex-valued arrays; realness is a separate validator.
 #   dims: requested MATLAB dimensions (storage axes are reversed); None in a
@@ -12399,6 +12445,9 @@ def nv_get(pairs, name):
 
 
 def _arg_prefix(pos):
+    if type(pos) is tuple:
+        # (an entry of an arguments (Output) block: the output's name)
+        return "Invalid output '%s'. " % pos
     if type(pos) is str:
         return "Invalid name-value argument '%s'. " % pos
     return "Invalid argument at position %d. " % pos
@@ -13445,6 +13494,9 @@ def _class_static(cls, name):
 
 
 _CLASSES = ("double", "single", "logical", "char", "cell") + tuple(_INTS)
+# (exist(name, 'class'): the built-in classes a value can have here, graphics objects' aside)
+_VALUE_CLASSES = _CLASSES + ("struct", "string", "function_handle", "MException", "containers.Map", "datetime", "duration",
+                             "calendarDuration")
 
 
 # ------------------------------------------------------------------ set functions (as their documentation says)
@@ -14281,10 +14333,6 @@ _eps_old = _B["eps"].f
 def _eps_n(nargout, *args):
     if args and _istext(args[0]) and _text(args[0]) == "single":
         return _canon(np.array([[1.1920928955078125e-07]], dtype=np.float32))
-    if args and class_(args[0]) == "single":
-        x = abs(float(_arr(args[0]).reshape(-1)[0]))
-        e = _math.frexp(x)[1] if x else -125
-        return _canon(np.array([[_math.ldexp(1.0, e - 24)]], dtype=np.float32))
     return _eps_old(nargout, *args)
 
 
