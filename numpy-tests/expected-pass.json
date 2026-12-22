@@ -22,6 +22,7 @@
   "test_complex_reductions_more.py",
   "test_copy_alias.py",
   "test_creation.py",
+  "test_creation_audit3.py",
   "test_cross_axes.py",
   "test_datetime_audit2.py",
   "test_diag_indices.py",
