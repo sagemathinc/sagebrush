@@ -2888,6 +2888,31 @@ def _minimal_by_gcd(a):
     return g < 100 ** 4
 
 
+def _shown(c):
+    """Projective coordinates scaled as Sage shows them: the last nonzero
+    one is 1."""
+    last = [t for t in c if t][-1]
+    return "[%s]" % ", ".join(str(_Fr(t) / last) for t in c)
+
+
+def _engine_ap(f, a, n):
+    """f(a, n) for f the engine's ap or aplist; a model with coefficients
+    past its fixed-width integers is reduced modulo each prime first."""
+    try:
+        return f(a, n)
+    except (ValueError, OverflowError):
+        import _sage_ec_local as _ec
+        if f is _ap.ap:
+            from sage_all import is_prime
+            if not is_prime(n):
+                raise ArithmeticError("p must be prime") from None
+            if n >> 62 or not _ec.engine_model(a):
+                return _ec.big_ap(a, n)
+        elif not _ec.engine_model(a):
+            return _ec.big_aplist(a, n)
+        raise
+
+
 class EllipticCurve_rational_field:
     """y^2 + a1 xy + a3 y = x^3 + a2 x^2 + a4 x + a6 over QQ.  a_p at good
     primes comes from the engine; at bad primes a_p = p - #{affine points
@@ -3136,13 +3161,45 @@ class EllipticCurve_rational_field:
         from _sage_poly import ZZ
         if isinstance(p, PrincipalIdeal) and p.ring() is ZZ:
             p = p.gen()
-        p = _exact_int(p, "p")
+        q = _qfrac(p)
+        if q.denominator != 1:
+            raise TypeError("The element %s is not prime" % p)
+        p = int(q)
         if not is_prime(p):
-            raise TypeError("the place must be a prime")
+            raise TypeError("The element %s is not prime" % p)
         return _LocalData(self, p)
 
     def has_good_reduction(self, p):
         return self.local_data(p).has_good_reduction()
+
+    def reduction(self, p):
+        """The reduction at a prime p of good reduction, a curve over GF(p):
+        of this model when it is minimal at p, else of a minimal one.
+
+        EXAMPLES::
+
+            sage: EllipticCurve([-1, 0]).reduction(5), EllipticCurve([0, 0, 8, 0, 0]).reduction(2)
+            (Elliptic Curve defined by y^2 = x^3 + 4*x over Finite Field of size 5, Elliptic Curve defined by y^2 + y = x^3 over Finite Field of size 2)
+            sage: EllipticCurve('11a1').reduction(11)
+            Traceback (most recent call last):
+            ...
+            AttributeError: The curve must have good reduction at p.
+        """
+        import _sage_ec_local as _ec
+        from sage_all import GF, is_prime
+        p = _exact_int(p, "p")
+        if not is_prime(p):
+            raise AttributeError("p must be prime.")
+        for E in (self, self.minimal_model()):
+            if any(c.denominator % p == 0 for c in E._a):
+                continue
+            if _ec._disc(E._a).numerator % p:
+                return E.base_extend(GF(p))
+        raise AttributeError("The curve must have good reduction at p.")
+
+    def dimension(self):
+        from sage_all import Integer
+        return Integer(1)
 
     def isogeny_class(self):
         from _sage_ec_qq import isogeny_class
@@ -3358,12 +3415,15 @@ class EllipticCurve_rational_field:
         import _sage_ec as _ec
         return _ec.root_number(self._ldata())
 
-    def analytic_rank(self, proof=False, leading_coefficient=False):
+    def analytic_rank(self, algorithm="pari", leading_coefficient=False, proof=False):
         """The order of vanishing of L(E,s) at s = 1: the first r of the parity
         of the root number with L^(r)(E,1) numerically nonzero (as in Sage).
 
         INPUT:
 
+        - ``algorithm`` -- one of Sage's names ('pari', the default,
+          'sympow', 'rubinstein', 'magma', 'zero_sum', 'all'); every one
+          gives the same rank, computed as below.
         - ``proof`` -- (default: False) if True, return only a proved order
           of vanishing.  For 0 and 1 the root number and L(E,1) or L'(E,1)
           are enclosed on balls (engine/ap/src/lcert.rs: every exponential
@@ -3404,6 +3464,8 @@ class EllipticCurve_rational_field:
             sage: E.analytic_rank(proof=True)    # long time  # sagebrush only
             4
         """
+        if not isinstance(algorithm, str) or algorithm not in ("pari", "sympow", "rubinstein", "magma", "zero_sum", "all"):
+            raise ValueError("algorithm %s not defined" % (algorithm,))
         import _sage_ec as _ec
         ld = self._ldata()
         r, v = _ec.analytic_rank_numerical(ld, _ec.root_number(ld))
@@ -3475,10 +3537,14 @@ class EllipticCurve_rational_field:
             Elliptic Curve defined by y^2 + y = x^3 + x^2 - 258*x - 2981 over Rational Field
             sage: E.quadratic_twist(-4).conductor()
             176
+            sage: E.quadratic_twist(1/2) == E.quadratic_twist(2)
+            True
         """
-        D = _exact_int(D, "D")
+        D = _qfrac(D)
         if D == 0:
-            raise ValueError("the twisting parameter must be nonzero")
+            raise ValueError("twisting parameter D must be nonzero when characteristic is not 2")
+        # (n/d and n d differ by the square d^2)
+        D = int(D.numerator * D.denominator)
         if not self._integral:
             return self.minimal_model().quadratic_twist(D)
         c4, c6 = (int(c) for c in self.c_invariants())
@@ -3597,8 +3663,18 @@ class EllipticCurve_rational_field:
                 args = point._projective()
             elif not isinstance(point, (list, tuple)) and point == 0:
                 return EllipticCurvePoint(self, None)
+            elif isinstance(point, (int, float, _Fr)):
+                raise TypeError("v (=(%s,)) must have 3 components" % (point,))
             else:
+                from _sage_ec_ff import _is_ring
+                if _is_ring(point):
+                    # (E(QQ) and E(RR): the group of points over the field)
+                    if _is_RR(point) or point is self.base_ring():
+                        return self.base_extend(point)(0).parent()
+                    raise ValueError("There must be a natural map S --> R, but S = Rational Field and R = %s" % (point,))
                 args = tuple(point)
+        if len(args) not in (2, 3):
+            raise TypeError("v (=%s) must have 3 components" % (args,))
         fr = _qfrac
         if len(args) == 3:
             x, y, z = (fr(t) for t in args)
@@ -3606,17 +3682,56 @@ class EllipticCurve_rational_field:
                 # (x : y : 0) is the identity only as (0 : y : 0), y != 0
                 # ((1 : 1 : 0) and (0 : 0 : 0) were accepted: the systematic
                 # review's EC-F3)
-                if x != 0 or y == 0:
-                    raise TypeError("coordinates %s do not define a point on %r" % ([x, y, z], self))
+                if x == 0 and y == 0:
+                    raise ValueError("[0, 0, 0] does not define a valid projective point since all entries are zero")
+                if x != 0:
+                    raise TypeError("Coordinates %s do not define a point on %r" % (_shown((x, y, z)), self))
                 return EllipticCurvePoint(self, None)
             args = (x / z, y / z)
         x, y = (fr(t) for t in args)
         import _sage_ec as _ec
         if not _ec.on_curve(self._a, (x, y)):
-            raise TypeError("coordinates %s do not define a point on %r" % ([x, y], self))
+            raise TypeError("Coordinates %s do not define a point on %r" % (_shown((x, y, 1)), self))
         return EllipticCurvePoint(self, (x, y))
 
-    point = __call__
+    def point(self, *args, check=True):
+        """The same as E(...): the point is checked whatever ``check`` says.
+
+        EXAMPLES::
+
+            sage: EllipticCurve('37a1').point([1, 0, 1], check=False)
+            (1 : 0 : 1)
+        """
+        return self(*args)
+
+    def is_on_curve(self, x, y):
+        """Whether (x, y) satisfies the equation.
+
+        EXAMPLES::
+
+            sage: E = EllipticCurve([-1, 0]); E.is_on_curve(1, 0), E.is_on_curve(1/2, 0)
+            (True, False)
+        """
+        import _sage_ec as _ec
+        return bool(_ec.on_curve(self._a, (_qfrac(x), _qfrac(y))))
+
+    def __contains__(self, P):
+        """Whether P is a point of this curve, or its coordinates.
+
+        EXAMPLES::
+
+            sage: E = EllipticCurve([-1, 0]); (0, 0) in E, [1, 1] in E, [0, 1, 0] in E, E(1, 0) in E
+            (True, False, True, True)
+        """
+        if isinstance(P, EllipticCurvePoint):
+            return P._E == self
+        if not isinstance(P, (list, tuple)):
+            return isinstance(P, int) and P == 0
+        try:
+            self(P)
+            return True
+        except (TypeError, ValueError, ZeroDivisionError):
+            return False
 
     def lift_x(self, x, all=False):
         """A point with the given x-coordinate (all=True: all of them).
@@ -4217,10 +4332,16 @@ class EllipticCurve_rational_field:
             # (the bound from the minimal model's a_p, which every model of the
             # curve shares: a translated model's coefficients can exceed the
             # engine's 64-bit integers, ECTORS-ENG-1)
-            self._tors = _ec.torsion_order(self._a, _ap.aplist(_ec.minimal_model(tuple(self._a)), 200))
+            self._tors = _ec.torsion_order(self._a, _engine_ap(_ap.aplist, _ec.minimal_model(tuple(self._a)), 200))
         return self._tors
 
     def _ap_bad(self, p):
+        if p > 3:
+            # (on a model minimal at p: 0 if p | c4, else 1 or -1 as the
+            # tangents at the node, whose slopes' discriminant is -c6 times
+            # a square, are rational or not)
+            c4, c6 = self.c_invariants()
+            return _legendre(-int(c6), p) if int(c4) % p else 0
         a1, a2, a3, a4, a6 = self._a
         if p == 2:
             n = sum(1 for x in range(2) for y in range(2)
@@ -4248,7 +4369,7 @@ class EllipticCurve_rational_field:
         # review's EC-F2)
         if not self._is_minimal():
             return self.minimal_model().ap(p)
-        r = _ap.ap(self._a, p)
+        r = _engine_ap(_ap.ap, self._a, p)
         return self._ap_bad(p) if r is None else r
 
     def aplist(self, n, python_ints=False):
@@ -4268,7 +4389,7 @@ class EllipticCurve_rational_field:
             return self.minimal_model().aplist(n, python_ints)
         if n < 2:
             return []
-        return [self._ap_bad(p) if a is None else a for p, a in _ap.aplist(self._a, n)]
+        return [self._ap_bad(p) if a is None else a for p, a in _engine_ap(_ap.aplist, self._a, n)]
 
     def anlist(self, n):
         """[0, a_1, ..., a_n].
@@ -4281,11 +4402,11 @@ class EllipticCurve_rational_field:
         n = _exact_int(n, "n")
         if not self._is_minimal():
             return self.minimal_model().anlist(n)
-        a = [0] * (n + 1)
+        a = [0] * (max(n, 0) + 1)
         if n >= 1:
             a[1] = 1
         disc = int(self.discriminant())
-        aps = dict(zip([p for p, _ in _ap.aplist(self._a, n)], self.aplist(n))) if n >= 2 else {}
+        aps = {p: self._ap_bad(p) if t is None else t for p, t in _engine_ap(_ap.aplist, self._a, n)} if n >= 2 else {}
         for p, apv in aps.items():
             good = disc % p != 0
             # a_{p^k}
@@ -4338,7 +4459,7 @@ class EllipticCurve_rational_field:
 
     def base_extend(self, R):
         """The curve with the a-invariants mapped into R: QQ (or ZZ, which
-        gives QQ, as in Sage) or a prime field GF(p) / Zmod(p); a reduction
+        takes integral ones and gives a curve over QQ, as in Sage) or a prime field GF(p) / Zmod(p); a reduction
         that is singular is an ArithmeticError, as in Sage.
 
         EXAMPLES::
@@ -4360,6 +4481,8 @@ class EllipticCurve_rational_field:
         """
         from _sage_poly import QQ, ZZ
         if R is QQ or R is ZZ:
+            if R is ZZ and not self._integral:
+                raise TypeError("no conversion of this rational to integer")
             return EllipticCurve_rational_field(list(self._a))
         if _is_RR(R):
             # (the curves over RR: a module of their own, loaded on first use)
@@ -4429,6 +4552,9 @@ class EllipticCurve_rational_field:
         return hash(("EllipticCurve", self._a))
 
     def __repr__(self):
+        return "Elliptic Curve defined by %s over Rational Field" % self._equation()
+
+    def _equation(self):
         a1, a2, a3, a4, a6 = self._a
 
         def term(c, mono):
@@ -4439,7 +4565,7 @@ class EllipticCurve_rational_field:
 
         lhs = "y^2" + term(a1, "x*y") + term(a3, "y")
         rhs = _poly_repr([str(c) for c in (a6, a4, a2, 1)], "x")
-        return "Elliptic Curve defined by %s = %s over Rational Field" % (lhs, rhs)
+        return "%s = %s" % (lhs, rhs)
 
     def _latex_(self):
         """The Weierstrass equation, as Sage's latex() writes it (with its
@@ -5053,8 +5179,9 @@ class EllipticCurvePoint:
         return self._new(_ec.mul(self._E._a, self._multiplier(n, False), self._P))
 
     def __eq__(self, other):
-        if isinstance(other, int) and other == 0:
-            return self._P is None
+        if isinstance(other, (int, float)):
+            from _sage_ec_ff import _zero_scalar
+            return self._P is None and _zero_scalar(other)
         return isinstance(other, EllipticCurvePoint) and other._E == self._E and other._P == self._P
 
     def __hash__(self):
@@ -5266,7 +5393,7 @@ def _coefficients(a):
     if len(a) == 2:
         return (0, 0, 0, a[0], a[1])
     if len(a) != 5:
-        raise ValueError("an elliptic curve is [a1, a2, a3, a4, a6] or [a4, a6]")
+        raise ValueError("sequence of coefficients must have length 2 or 5")
     return tuple(a)
 
 

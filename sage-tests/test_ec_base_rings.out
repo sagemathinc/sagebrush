@@ -1,0 +1,373 @@
+2988.1a 1
+2988.1b (1,)
+2988.3a TypeError: The element 23/2 is not prime
+2988.3b TypeError: The element 0 is not prime
+2988.3c TypeError: The element 4 is not prime
+2988.3d TypeError: The element 4 is not prime
+2988.3e TypeError: The element 0 is not prime
+2988.3f TypeError: The element -11 is not prime
+2988.3g TypeError: The element 22 is not prime
+2988.3h TypeError: The element 1 is not prime
+2988.3i TypeError: The element 23/2 is not prime
+2988.5a 2
+2988.5b 3
+2988.6 (0 : 1 : 0)
+2988.7a ValueError: Generator -1 not defined
+2988.7b ValueError: Generator 2 not defined
+2988.8 (0, 0, 0, 8, 0)
+2988.9a (0, 0, 1, 0, 0)
+2988.9b III
+2988.11 True
+2988.12 ArithmeticError: y^2 = x^3 defines a singular curve
+3041.2a False
+3041.2b True
+3041.3 Finite Field of size 7
+3041.5b [[(0 : 1 : 0), (2 : 3 : 1), (0 : 1 : 1), (-1 : 0 : 1), (0 : -1 : 1), (2 : -3 : 1)], [(0 : 1 : 0), (0 : 0 : 1), (-1 : 0 : 1), (1 : 0 : 1)], [(0 : 1 : 0), (5 : 5 : 1), (16 : -61 : 1), (16 : 60 : 1), (5 : -6 : 1)], [(0 : 1 : 0), (9 : 23 : 1), (2 : 2 : 1), (1 : -1 : 1), (2 : -5 : 1), (9 : -33 : 1)], [(0 : 1 : 0), (0 : 0 : 1), (1 : -1 : 1), (1 : 0 : 1), (0 : -1 : 1)]]
+3041.6a TypeError: Unable to construct a point with x in Rational Field over Finite Field of size 7
+3041.6b TypeError: unsupported operand parent(s) for *: 'Finite Field of size 7' and 'Rational Field'
+3041.7 5
+3041.9 (4 : 5 : 1)
+3041.10a (1 : 0 : 1)
+3041.10b (4 : 5 : 1)
+3041.11 ValueError: [0, 0, 0] does not define a valid projective point since all entries are zero
+3041.12 (1 : 0 : 1)
+3041.13 [(0 : 1 : 0), (0 : 0 : 1)]
+3041.15a ArithmeticError: p must be prime
+3041.16a 64
+3041.16b 8
+3041.17a (2, 4)
+3041.17b 2
+3041.18a 2
+3041.19 8
+3041.22 TypeError: v (=(1,)) must have 3 components
+3154.1 Elliptic Curve defined by y^2 = x^3 - x over Integer Ring
+3154.2 Elliptic Curve defined by y^2 = x^3 - x over Integer Ring
+3154.3 Integer Ring
+3154.4 False
+3154.5 AttributeError: 'EllipticCurve_generic_with_category' object has no attribute 'torsion_order'
+3154.6 (0 : 0 : 1)
+3154.7 Elliptic Curve defined by y^2 = x^3 - x over Rational Field
+3154.8 TypeError: no conversion of this rational to integer
+a.eq1 [False, False, False, False, False, False, True, True, False, False, False, False]
+a.eq2 [False, False, False, True, False, False, False, True, False, False, False, True]
+a.eq3 [False, False, False, True, False, False, True, False, False, False, False]
+a.eq4 [False, True, True, False, False, True]
+a.eq5 [False, False]
+a.eq6 NameError: name 'F9' is not defined
+a.eq7 [False, False, 1]
+a.eq8 [False, False, False, False]
+b.mix1 Finite Field of size 7
+b.mix2 Finite Field of size 7
+b.mix3 Ring of integers modulo 7
+b.mix4 Ring of integers modulo 7
+b.mix5 Finite Field of size 7
+b.mix6 Finite Field in t of size 7^2
+b.mix7 Finite Field in t of size 7^2
+b.mix8 Finite Field in t of size 7^2
+b.mix9 Finite Field in t of size 7^2
+b.mix10 Finite Field of size 7
+b.mix11 TypeError: unsupported operand parent(s) for -: 'Rational Field' and 'Finite Field of size 7'
+b.mix12 TypeError: unsupported operand parent(s) for -: 'Finite Field of size 5' and 'Finite Field of size 7'
+b.mix14 Ring of integers modulo 7
+c.l1 TypeError: Unable to construct a point with x in Rational Field over Finite Field of size 7
+c.l2 (4 : 2 : 1)
+c.l3 [(4 : 2 : 1), (4 : 5 : 1)]
+c.l4 (4 : 2 : 1)
+c.l5 TypeError: Unable to construct a point with x in Finite Field of size 5 over Finite Field of size 7
+c.l7 TypeError: Unable to construct a point with x in Real Field with 53 bits of precision over Finite Field of size 7
+c.l9 (1 : 0 : 1)
+c.l10 (4 : 2 : 1)
+c.l11 TypeError: Unable to construct a point with x in Ring of integers modulo 5 over Finite Field of size 7
+c.l12 TypeError: Unable to construct a point with x in Rational Field over Finite Field of size 7
+c.l13 ValueError: No point with x-coordinate t on Elliptic Curve defined by y^2 = x^3 + 6*x over Finite Field of size 7
+c.l16 []
+c.l17 ValueError: No point with x-coordinate 2 on Elliptic Curve defined by y^2 = x^3 + 6*x over Finite Field of size 7
+c.l19 (4 : 2 : 1)
+c.l21 Elliptic Curve defined by y^2 = x^3 + 6*x over Finite Field of size 7
+c.l23 True
+c.l24 True
+c.l25 True
+c.l26 True
+c.l27 [True, True, True, True, False, False, True, True, True, True, True]
+c.l28 TypeError: Unable to construct a point with x in Rational Field over Ring of integers modulo 7
+c.l29 (4 : 2 : 1)
+c.o1 True
+c.o2 TypeError: unsupported operand parent(s) for *: 'Finite Field of size 7' and 'Rational Field'
+c.o4 TypeError: unsupported operand parent(s) for *: 'Finite Field of size 7' and 'Finite Field of size 5'
+c.o5 True
+c.o6 True
+c.o7 False
+c.o8 True
+c.o9 True
+c.o10 False
+c.o12 True
+c.o13 True
+c.o14 TypeError: unsupported operand parent(s) for *: 'Finite Field in t of size 3^2' and 'Rational Field'
+d.m1 [(4 : 5 : 1), (4 : 5 : 1), (4 : 5 : 1), (4 : 5 : 1), (4 : 5 : 1)]
+d.m3 (4 : 5 : 1)
+d.m4 (4 : 5 : 1)
+d.m5 (4 : 5 : 1)
+d.m6 (4 : 5 : 1)
+d.m7 (4 : 5 : 1)
+d.m8 ValueError: cannot convert float NaN to integer
+d.m10 TypeError: cannot convert non-integral float to integer
+d.m11 (4 : 2 : 1)
+d.m13 OverflowError: cannot convert float infinity to integer
+d.m14 (0 : 2 : 1)
+d.m19 (4 : 5 : 1)
+e.p1 Sequence_generic
+e.p21 ValueError: object is immutable; please change a copy instead.
+e.p22 [(0 : 1 : 0), (0 : 0 : 1), (1 : 0 : 1), (4 : 2 : 1), (4 : 5 : 1), (5 : 1 : 1), (5 : 6 : 1), (6 : 0 : 1)]
+e.p23 Sequence_generic
+e.p25 ValueError: object is immutable; please change a copy instead.
+e.p26 None
+f.ap4 ArithmeticError: p must be prime
+f.ap5 ArithmeticError: p must be prime
+f.ap6 ArithmeticError: p must be prime
+f.ap8 -2
+f.ap9 ArithmeticError: p must be prime
+f.ap10 ArithmeticError: p must be prime
+f.an5 -2
+f.an6 -2
+f.al1 [0]
+f.al2 [0]
+f.al3 [0]
+f.al4 [0, 1]
+f.al5 [0, 1, 0, 0]
+f.al6 []
+f.al7 []
+f.al8 []
+f.al10 [0, 0, -2, 0]
+g.r1 0
+g.r2 0
+g.r3 0
+g.r4 0
+g.r5 0
+g.r6 0
+g.r7 ValueError: algorithm None not defined
+g.r8 ValueError: algorithm True not defined
+g.r9 ValueError: algorithm False not defined
+g.r12 0
+g.r13 ValueError: algorithm PARI not defined
+g.r14 ValueError: algorithm 5 not defined
+g.r15 ValueError: algorithm bogus not defined
+g.r16 2
+h.t1 Elliptic Curve defined by y^2 = x^3 + x^2 - 41*x - 199 over Rational Field
+h.t2 Elliptic Curve defined by y^2 = x^3 + x^2 - 41*x - 199 over Rational Field
+h.t3 Elliptic Curve defined by y^2 = x^3 + x^2 - 41*x - 199 over Rational Field
+h.t4 True
+h.t5 Elliptic Curve defined by y^2 = x^3 - 225*x over Rational Field
+h.t6 ValueError: twisting parameter D must be nonzero when characteristic is not 2
+h.t7 Elliptic Curve defined by y^2 = x^3 - x over Rational Field
+h.t8 TypeError: EllipticCurve_rational_field.quadratic_twist() missing 1 required positional argument: 'D'
+h.t9 Elliptic Curve defined by y^2 + y = x^3 - x^2 - 10*x - 20 over Rational Field
+h.t10 Elliptic Curve defined by y^2 = x^3 + x^2 - 41*x - 199 over Rational Field
+h.t11 Elliptic Curve defined by y^2 = x^3 + 72*x + 1728 over Rational Field
+h.t12 Elliptic Curve defined by y^2 = x^3 + 72*x + 1728 over Rational Field
+h.t13 Elliptic Curve defined by y^2 = x^3 + 2744 over Rational Field
+h.t14 Elliptic Curve defined by y^2 = x^3 + x^2 - 165*x + 1427 over Rational Field
+h.t15 Elliptic Curve defined by y^2 + y = x^3 - x^2 - 10*x - 20 over Rational Field
+i.g1 (-1 : 0 : 1)
+i.g2 (0 : 0 : 1)
+i.g4 ValueError: Generator -1 not defined
+i.g5 (0 : 0 : 1)
+i.g7 ValueError: Generator 0 not defined
+i.g9 (0 : 0 : 1)
+i.z1 (0 : 1 : 0)
+i.z2 (0 : 1 : 0)
+i.z5 TypeError: object of type 'EllipticCurveTorsionSubgroup_with_category' has no len()
+j.m1 ArithmeticError: y^2 = x^3 defines a singular curve
+j.m2 ArithmeticError: y^2 = x^3 defines a singular curve
+j.m3 -15
+j.m4 ArithmeticError: y^2 = x^3 - 3*x + 2 defines a singular curve
+j.m5 ArithmeticError: y^2 + x*y = x^3 defines a singular curve
+j.m6 ArithmeticError: y^2 = x^3 - 1/3*x + 2/27 defines a singular curve
+j.m7 ValueError: sequence of coefficients must have length 2 or 5
+j.m8 ValueError: sequence of coefficients must have length 2 or 5
+j.m9 ValueError: sequence of coefficients must have length 2 or 5
+j.m10 ArithmeticError: y^2 = x^3 defines a singular curve
+j.m11 ValueError: sequence of coefficients must have length 2 or 5
+j.m12 ArithmeticError: y^2 + y = x^3 - 1/4 defines a singular curve
+k.a1 ValueError: [0, 0, 0] does not define a valid projective point since all entries are zero
+k.a3 TypeError: v (=(1,)) must have 3 components
+k.a4 ValueError: [0, 0, 0] does not define a valid projective point since all entries are zero
+k.a5 TypeError: Coordinates [1, 1, 0] do not define a point on Elliptic Curve defined by y^2 = x^3 - x over Rational Field
+k.a6 TypeError: Coordinates [1, 1, 1] do not define a point on Elliptic Curve defined by y^2 = x^3 - x over Rational Field
+k.a7 False
+k.a9 TypeError: Coordinates [1, 0, 0] do not define a point on Elliptic Curve defined by y^2 = x^3 - x over Rational Field
+k.a10 TypeError: Coordinates [1/2, 1/2, 1] do not define a point on Elliptic Curve defined by y^2 = x^3 - x over Rational Field
+k.a11 TypeError: Coordinates [1, 1, 1] do not define a point on Elliptic Curve defined by y^2 = x^3 - x over Rational Field
+k.a12 (0 : 1 : 0)
+k.a14 (1 : 0 : 1)
+k.a15 (1 : 0 : 1)
+k.a17 False
+k.a18 True
+k.a19 True
+k.a20 True
+l.b1 Elliptic Curve defined by y^2 + y = x^3 + 2*x^2 + 2*x + 1 over Finite Field of size 3
+l.b2 AttributeError: The curve must have good reduction at p.
+l.b3 AttributeError: p must be prime.
+l.b5 AttributeError: p must be prime.
+l.b6 AttributeError: The curve must have good reduction at p.
+l.b7 AttributeError: The curve must have good reduction at p.
+l.b8 Elliptic Curve defined by y^2 = x^3 + 4*x over Finite Field of size 5
+l.b9 Elliptic Curve defined by y^2 = x^3 + 2*x over Finite Field of size 3
+l.b10 Elliptic Curve defined by y^2 = x^3 + 2*x + 1 over Finite Field of size 3
+l.b11 AttributeError: The curve must have good reduction at p.
+l.b12 AttributeError: The curve must have good reduction at p.
+l.b13 AttributeError: p must be prime.
+l.b14 Finite Field of size 3
+l.b15 [Elliptic Curve defined by y^2 + y = x^3 + x over Finite Field of size 2, Elliptic Curve defined by y^2 + y = x^3 + 2*x over Finite Field of size 3, Elliptic Curve defined by y^2 + y = x^3 + 4*x over Finite Field of size 5, Elliptic Curve defined by y^2 + y = x^3 + 6*x over Finite Field of size 7, Elliptic Curve defined by y^2 + x*y + y = x^3 + 1 over Finite Field of size 2, Elliptic Curve defined by y^2 + x*y = x^3 + 2*x^2 + x + 2 over Finite Field of size 3, Elliptic Curve defined by y^2 + x*y + 3*y = x^3 + 2*x^2 + 4*x over Finite Field of size 5, Elliptic Curve defined by y^2 + x*y + 3*y = x^3 + 2*x^2 + 4*x + 5 over Finite Field of size 7, Elliptic Curve defined by y^2 = x^3 + 1 over Finite Field of size 5, Elliptic Curve defined by y^2 = x^3 + 1 over Finite Field of size 7]
+l.b16 Elliptic Curve defined by y^2 = x^3 + 5*x + 1 over Finite Field of size 7
+l.b17 Elliptic Curve defined by y^2 + y = x^3 + 2*x^2 + 2*x + 1 over Finite Field of size 3
+m.d1 [1, 1, 1]
+m.d2 Abelian group of points on Elliptic Curve defined by y^2 = x^3 + x + 1 over Finite Field of size 5
+m.d3 Abelian group of points on Elliptic Curve defined by y^2 = x^3 - x over Rational Field
+m.d6 Elliptic Curve defined by y^2 = x^3 - x over Rational Field
+z.1 [Elliptic Curve defined by y^2 = x^3 - x over Integer Ring, 'EllipticCurve_generic_with_category', (0, 0, 0, -1, 0), Integer Ring, 64, 1728, Integer Ring, Rational Field]
+z.3 [(0 : 1 : 0), (1 : 0 : 1), (0 : 0 : 1), (0 : 1 : 0), (0 : 0 : 1)]
+z.4 TypeError: Coordinates [2, 1, 1] do not define a point on Elliptic Curve defined by y^2 = x^3 - x over Integer Ring
+z.7 (1 : 0 : 1)
+z.9 Elliptic Curve defined by y^2 = x^3 - x over Rational Field
+z.10 Elliptic Curve defined by y^2 = x^3 + 4*x over Finite Field of size 5
+z.11 4
+z.12 Elliptic Curve defined by y^2 = x^3 + 4*x over Finite Field of size 5
+z.13 Elliptic Curve defined by y^2 = x^3 - x over Rational Field
+z.14 Elliptic Curve defined by y^2 = x^3 - x over Rational Field
+z.15 TypeError: no conversion of this rational to integer
+z.16 Elliptic Curve defined by y^2 + y = x^3 - x^2 - 10*x - 20 over Rational Field
+z.17 [(0, -2, 0, -1), (48, 0), -1, 0, 48, 0]
+z.18 (1 : 0 : 1)
+z.19 ValueError: No point with x-coordinate 2 on Elliptic Curve defined by y^2 = x^3 - x over Integer Ring
+z.20 AttributeError: 'EllipticCurve_generic_with_category' object has no attribute 'conductor'
+z.21 AttributeError: 'EllipticCurve_generic_with_category' object has no attribute 'minimal_model'
+z.22 AttributeError: 'EllipticCurve_generic_with_category' object has no attribute 'points'
+z.23 Elliptic Curve defined by y^2 = x^3 + 2*x over Integer Ring
+z.24 TypeError: no conversion of this rational to integer
+z.25 ArithmeticError: y^2 = x^3 defines a singular curve
+z.26 ValueError: sequence of coefficients must have length 2 or 5
+z.27 Elliptic Curve defined by y^2 = x^3 + x over Integer Ring
+z.28 TypeError: Attempt to coerce non-integral RealNumber to Integer
+z.29 Elliptic Curve defined by y^2 + x*y + 3*y = x^3 + 2*x^2 + 4*x + 5 over Integer Ring
+z.30 Elliptic Curve defined by y^2 + x*y = x^3 + x^2 + 180*x + 17255 over Integer Ring
+z.31 y^2 = x^{3} - x 
+z.32 Graphics object consisting of 2 graphics primitives
+z.33 Rational Field
+z.34 True
+z.35 True
+z.36 False
+z.37 True
+z.38 Elliptic Curve defined by y^2 = x^3 - x over Integer Ring
+z.39 Elliptic Curve defined by y^2 = x^3 + x over Integer Ring
+z.40 3*x^4 - 6*x^2 - 1
+z.41 Elliptic Curve defined by y^2 = x^3 - 1.00000000000000*x over Real Field with 53 bits of precision
+z.42 False
+z.43 AttributeError: 'EllipticCurvePoint' object has no attribute 'xy'
+z.44 True
+z.45 Elliptic Curve defined by y^2 + y = x^3 - x^2 - 10*x - 20 over Integer Ring
+z.50 4*x^3 - 4*x
+z.51 AttributeError: 'EllipticCurve_generic_with_category' object has no attribute 'ap'
+z.52 1
+z.53 AttributeError: 'EllipticCurve_generic_with_category' object has no attribute 'rank'
+w.1 [Elliptic Curve defined by y^2 + x*y + y = x^3 + x + 1 over Ring of integers modulo 4, (0 : 1 : 0), Ring of integers modulo 4, 1, (1, 0, 1, 1, 1)]
+w.2 1
+w.3 AttributeError: 'EllipticCurve_generic_with_category' object has no attribute 'points'
+w.4 AttributeError: 'EllipticCurve_generic_with_category' object has no attribute 'order'
+w.5 (0 : 1 : 1)
+w.8 (0 : 14 : 1)
+w.9 TypeError: Coordinates [0, 2, 1] do not define a point on Elliptic Curve defined by y^2 = x^3 + x + 1 over Ring of integers modulo 15
+w.10 (0 : 1 : 1)
+w.11 [True, False, 'EllipticCurve_generic_with_category']
+w.12 ArithmeticError: y^2 = x^3 defines a singular curve
+w.13 Elliptic Curve defined by y^2 = x^3 + x + 1 over Ring of integers modulo 6
+w.14 Elliptic Curve defined by y^2 = x^3 + x + 1 over Ring of integers modulo 15
+w.15 ArithmeticError: y^2 = x^3 + 3 defines a singular curve
+w.16 Elliptic Curve defined by y^2 = x^3 + x + 1 over Finite Field of size 5
+w.17 Elliptic Curve defined by y^2 = x^3 + x + 1 over Ring of integers modulo 5
+w.19 AttributeError: 'EllipticCurve_generic_with_category' object has no attribute 'random_point'
+w.20 Elliptic Curve defined by y^2 = x^3 + x + 1 over Ring of integers modulo 15
+w.21 Elliptic Curve defined by y^2 = x^3 + 8*x + 1 over Ring of integers modulo 15
+w.22 ZeroDivisionError: inverse of Mod(3, 15) does not exist
+v.1 [9, 27, 108, 78633]
+v.2 27
+v.5 9
+v.6 9
+v.7 27
+v.11 9
+v.12 675
+v.13 9
+v.14 9
+v.17 9
+v.18 [1, False, -3, (0, 0, 0, 1, 1)]
+v.21 True
+v.22 ValueError: There must be a natural map S --> R, but S = Rational Field and R = Finite Field of size 5
+v.23 Abelian group of points on Elliptic Curve defined by y^2 = x^3 - 1.00000000000000*x over Real Field with 53 bits of precision
+v.24 ValueError: There must be a natural map S --> R, but S = Finite Field of size 5 and R = Integer Ring
+v.25 ValueError: There must be a natural map S --> R, but S = Finite Field of size 5 and R = Rational Field
+v.26 ValueError: There must be a natural map S --> R, but S = Finite Field of size 5 and R = Finite Field of size 7
+v.27 TypeError: v (=(5,)) must have 3 components
+v.28 TypeError: v (=(3,)) must have 3 components
+r.1 Elliptic Curve defined by y^2 = x^3 + 1 over Finite Field of size 5
+r.2 Elliptic Curve defined by y^2 = x^3 + 6*x over Finite Field of size 7
+r.4 Elliptic Curve defined by y^2 = x^3 + 10*x + 1 over Finite Field of size 11
+r.5 Elliptic Curve defined by y^2 + y = x^3 + 4*x over Finite Field of size 5
+r.6 Elliptic Curve defined by y^2 + y = x^3 + x over Finite Field of size 2
+r.7 Elliptic Curve defined by y^2 + y = x^3 + 2*x over Finite Field of size 3
+r.8 Elliptic Curve defined by y^2 + y = x^3 + 4*x over Finite Field of size 5
+r.9 Elliptic Curve defined by y^2 + y = x^3 + x over Finite Field of size 2
+r.10 Elliptic Curve defined by y^2 + y = x^3 + x over Finite Field of size 2
+r.11 Elliptic Curve defined by y^2 + y = x^3 + 2*x over Finite Field of size 3
+r.12 Elliptic Curve defined by y^2 + x*y = x^3 + 2*x^2 + x + 2 over Finite Field of size 3
+r.13 Elliptic Curve defined by y^2 + x*y + y = x^3 + 1 over Finite Field of size 2
+s.1 [0, -4, 0, 0, 20, -56, 0]
+s.2 [0, 0, -4, 0, 0, -4, -8, 0, 0, -4, 0, 2, 8, 0, 0, 14, 0]
+s.3 [0, 1, 0, 0, 0, 0, 0, 5, 0, 0, 0, 0, 0, -7, 0, 0, 0, 0, 0, -1, 0, 0, 0, 0, 0, -5, 0, 0, 0, 0, 0]
+s.4 [1, 3, -2, 1, -1, -1, 0, 0, 8, 1, -2, -6, -7, 6, 8, -2, -1, 3, 13, 8, 0, 17, 3, -6, 8, -16, 8, 15, -2, -2]
+s.5 [-67130, -883, -28840, 301615]
+s.6 [2, 3, 4, 6, 1]
+s.12 [1, 2, -3, 0, 1, 1, 2, -1, 1, -1, 1, 6, 1, -2, -5, 1, -1, 2, 5, 5, 4, 1, 3, -1, -1, -1, -1, -4, -1, -2, -3, -1, -1, 0, -2, 0, -1, -1, -1, -1, -1, -3, 1, 6, 4, 3, 2, 1, 0, 0, 0, 5, 0, -1, 4, -1, 0, -3, 1, -4, 0, 3, 5, -1]
+s.13 [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+s.14 [1, -2, 1, -2, -1, -1, -1, -1, 0, 0, 0, 0, -1, -1, -1, -1]
+s.15 -1229805212
+s.16 0
+s.17 -1
+s.18 [[-1, 1, -1, -1], [-1, 1, -1, -1], [1, 1, 1, 1], [1, 1, 1, -1]]
+t.5 [4, 32, 148, 640, 3044, 15392, 78068, 391680, 1955524, 9765152, 48815188, 6, 60, 378, 2400, 16566, 117180, 824298, 5769600, 40357926, 282450300, 1977246618, 18, 108, 1350, 14688, 160578, 1773900, 19478358, 214386048, 2357881650, 25937522028, 285311812518, 87, 10179, 1031472, 104080275, 10510280427, 1061520842304, 107213527413807, 10828566869465475, 1093685270669617392, 110462212529767646379, 11156683466686362576267]
+t.6 [7, 91, 784, 6643, 58807]
+t.7 65185151242703554619242496846829354909582831821300763423790082249546508346696920674617332500
+u.10 Elliptic Curve defined by y^2 = x^3 + x + 2 over Rational Field
+u.21 Real Field with 53 bits of precision
+u.22 Elliptic Curve defined by y^2 = x^3 + 5/2*x + 1 over Rational Field
+u.25 ZeroDivisionError: inverse of Mod(0, 5) does not exist
+u.28 Elliptic Curve defined by y^2 = x^3 + 2*x + 1 over Finite Field of size 5
+u.31 35
+u.32 ArithmeticError: y^2 = x^3 + 3*x + 1 defines a singular curve
+u.34 TypeError: unsupported operand parent(s) for -: 'Ring of integers modulo 5' and 'Ring of integers modulo 7'
+u.35 ArithmeticError: y^2 = x^3 + x + 1 defines a singular curve
+u.36 Finite Field in t of size 7^2
+bogus ValueError: algorithm 'bogus' is not known
+schoof ValueError: algorithm 'schoof' is not known
+PARI ValueError: algorithm 'PARI' is not known
+bsgs 112
+pari 112
+exhaustive 114
+all 98
+None 112
+True
+True
+__setitem__ ValueError: object is immutable; please change a copy instead.
+True
+append ValueError: object is immutable; please change a copy instead.
+True
+extend ValueError: object is immutable; please change a copy instead.
+True
+insert ValueError: object is immutable; please change a copy instead.
+True
+pop ValueError: object is immutable; please change a copy instead.
+True
+remove ValueError: object is immutable; please change a copy instead.
+True
+sort ValueError: object is immutable; please change a copy instead.
+True
+reverse ValueError: object is immutable; please change a copy instead.
+True

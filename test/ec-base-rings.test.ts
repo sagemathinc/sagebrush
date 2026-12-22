@@ -1,0 +1,53 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
+
+// Where Sagebrush differs from Sage 10.10 on purpose: sage-tests/test_ec_base_rings.deviations.md and
+// sage-tests/test_polyhedron_arguments.deviations.md give each difference and its reason.
+
+const CLI = __dirname + "/../src/cli.js";
+const run = (src: string) => spawnSync(process.execPath, [CLI, "--sage", "-c", src], { encoding: "utf8", timeout: 120000 });
+const SHOW = "def show(f):\n    try:\n        print(f())\n    except Exception as e:\n        print(type(e).__name__)\n";
+
+test("elliptic curves: the recorded deviations from Sage", () => {
+  const r = run(SHOW + `E = EllipticCurve(GF(5), [1, 1])
+print([0, 0, 0] in E, [0, 0, 0] in EllipticCurve([-1, 0]))
+for k in (0, -1, 1/2): show(lambda: E.cardinality(extension_degree=k))
+show(lambda: EllipticCurve(GF(101), [1, 4]).cardinality(algorithm='subfield'))
+E.order(); show(lambda: E.order(algorithm='bogus'))
+L = E.points(); M = L
+show(lambda: L.clear()); show(lambda: L.__delitem__(0))
+L += [E(0)]; print(len(L), len(M))
+P = EllipticCurve(ZZ, [-1, 0])(1, 0)
+print(P + 0, P - P, 2*P); show(lambda: P + P.curve()(0, 0))
+print(EllipticCurve([-1, 0]).ap(5.0), 3.0*EllipticCurve([-1, 0])(1, 0))
+for c in (sqrt(2), SR(1), CC(1), QuadraticField(-1, 'a')(1)): show(lambda: EllipticCurve([c, 2]))
+`);
+  assert.equal(r.stderr, "");
+  assert.equal(r.stdout, `False False
+ValueError
+ValueError
+TypeError
+98
+ValueError
+ValueError
+ValueError
+10 9
+(1 : 0 : 1) (0 : 1 : 0) (0 : 1 : 0)
+NotImplementedError
+-2 (1 : 0 : 1)
+NotImplementedError
+NotImplementedError
+NotImplementedError
+NotImplementedError
+`);
+});
+
+test("polyhedra: infinite and NaN data are refused; an integral representative over ZZ", () => {
+  const r = run(SHOW + `inf, nan = float('inf'), float('nan')
+for kw in (dict(rays=[[RDF(inf)]]), dict(vertices=[[nan]]), dict(lines=[[inf, 1.0]]), dict(ieqs=[[nan, 1.0]])): show(lambda: Polyhedron(**kw))
+print(Polyhedron(eqns=[[2, 3, -2, 0]], base_ring=ZZ).vertices_list())
+`);
+  assert.equal(r.stderr, "");
+  assert.equal(r.stdout, "ValueError\n".repeat(4) + "[[0, 1, 0]]\n");
+});

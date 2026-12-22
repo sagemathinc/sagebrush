@@ -9,6 +9,11 @@
   "owner": "elliptic curves",
   "reason": "Elliptic curve arithmetic for a model, field or algorithm outside the supported cases."
  },
+ "lib/_sage_ec_qq.py :: construct :: raise NotImplementedError(\"elliptic curves over %s are not available in Sagebrush yet\" % (t.parent(),)) #0": {
+  "class": "coverage",
+  "owner": "elliptic curves",
+  "reason": "elliptic curves over a number field, SR, CC, Qp and other rings, when the coefficients are elements of one: unsupported, not a cap (sqrt(2) in SR was read as a float)"
+ },
  "lib/_sage_ec_qq.py :: construct :: raise NotImplementedError(\"j construction requires QQ, RR or a finite field\") #0": {
   "class": "coverage",
   "owner": "elliptic curves",

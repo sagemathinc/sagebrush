@@ -1,0 +1,22 @@
+{
+ "lib/_sage_ec_ring.py :: EllipticCurvePoint.__add__ :: raise NotImplementedError(\"addition of points of an elliptic curve over %s (not a field) is not available in Sagebrush yet\" % (self._E._R,)) #0": {
+  "class": "coverage",
+  "owner": "elliptic curves",
+  "reason": "the group law, projective coordinates and lift_x of a curve over a ring that is not a field (Zmod(n), ZZ): unsupported there, available over QQ and GF(p); not a cap"
+ },
+ "lib/_sage_ec_ring.py :: EllipticCurvePoint._refuse :: raise NotImplementedError(\"multiples of a point of an elliptic curve over %s (not a field) are not available in Sagebrush yet\" % (self._E._R,)) #0": {
+  "class": "coverage",
+  "owner": "elliptic curves",
+  "reason": "the group law, projective coordinates and lift_x of a curve over a ring that is not a field (Zmod(n), ZZ): unsupported there, available over QQ and GF(p); not a cap"
+ },
+ "lib/_sage_ec_ring.py :: EllipticCurve_generic_with_category.__call__ :: raise NotImplementedError(\"a point with projective coordinates %s over %s (not a field) is not available in Sagebrush yet: give z = 1\" % (c, R)) #0": {
+  "class": "coverage",
+  "owner": "elliptic curves",
+  "reason": "the group law, projective coordinates and lift_x of a curve over a ring that is not a field (Zmod(n), ZZ): unsupported there, available over QQ and GF(p); not a cap"
+ },
+ "lib/_sage_ec_ring.py :: EllipticCurve_generic_with_category._only_ZZ :: raise NotImplementedError(\"%s of an elliptic curve over %s (not a field) is not available in Sagebrush yet\" % (what, self._R)) #0": {
+  "class": "coverage",
+  "owner": "elliptic curves",
+  "reason": "the group law, projective coordinates and lift_x of a curve over a ring that is not a field (Zmod(n), ZZ): unsupported there, available over QQ and GF(p); not a cap"
+ }
+}

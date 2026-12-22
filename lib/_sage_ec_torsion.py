@@ -253,8 +253,28 @@ class EllipticCurveTorsionSubgroup_with_category:
 
             sage: EllipticCurve('14a1').torsion_subgroup().gen(0).order()
             6
+            sage: EllipticCurve('14a1').torsion_subgroup().gen(-1)
+            Traceback (most recent call last):
+            ...
+            ValueError: Generator -1 not defined
         """
+        from _sage_modular import _exact_int
+        i = _exact_int(i, "i")
+        if not 0 <= i < len(self._gens):
+            raise ValueError("Generator %d not defined" % i)
         return self.gens()[i]
+
+    def zero(self):
+        """The identity, as an element of the group.
+
+        EXAMPLES::
+
+            sage: T = EllipticCurve('14a1').torsion_subgroup(); T.zero(), T.zero().parent() == T
+            ((0 : 1 : 0), True)
+        """
+        return self._element(self._E(0))
+
+    identity = zero
 
     def exponent(self):
         from sage_all import Integer
