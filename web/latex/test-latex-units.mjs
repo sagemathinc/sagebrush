@@ -2183,6 +2183,19 @@ check("selftest-latex-names-are-the-judge's", judgeNames.length === 4 && JSON.st
   ]) { const got = ref(b); check("label-carried-" + n, got === want, got); }
 }
 
+// ---- beamer's enumerate (issue #17912): 1.1 and 1.1.1, a theme's, a [template]'s and the document's own, and \ref the
+//      item's own number, each as pdflatex prints it
+{
+  const run = (pre, o1 = "", o2 = "", o3 = "", cls = "beamer") => new Engine().update(String.raw`\documentclass{${cls}}${pre}\begin{document}` + (cls === "beamer" ? String.raw`\begin{frame}` : "") + String.raw`\begin{enumerate}${o1}\item A\label{a}\begin{enumerate}${o2}\item B\item C\label{c}\begin{enumerate}${o3}\item D\label{d}\end{enumerate}\end{enumerate}\item F\end{enumerate} R \ref{a} \ref{c} \ref{d}` + (cls === "beamer" ? String.raw`\end{frame}` : "") + String.raw`\end{document}`).chunks.join("").replace(/<[^>]*>/g, " ").replace(/\s+/g, " ").trim();
+  const S = (x) => String.raw`\setbeamertemplate{enumerate ${x}`;
+  for (const [n, args, want] of [
+    ["default", [""], "1. A 1.1 B 1.2 C 1.2.1 D 2. F R 1 2 1"], ["article", ["", "", "", "", "article"], "1. A (a) B (b) C i. D 2. F R 1 1b 1(b)i"],
+    ["outer-template", ["", "[(a)]"], "(a) A (1).1 B (2).2 C (1).2.1 D (b) F R a 2 1"], ["inner-template", ["", "", "[(a)]"], "1. A (a) B (b) C (1).b.1 D 2. F R 1 b 1"], ["three-templates", ["", "[I.]", "[a)]", "[(i)]"], "I. A a) B b) C (i) D II. F R I b i"], ["braced-template", ["", "[{Case} 1:]"], "Case 1: A Case 1:.1 B"],
+    ["overlay-template", ["", "[<1->][(a)]"], "(a) A"], ["Madrid", [String.raw`\usetheme{Madrid}`], "1 A 1 B 2 C 1 D 2 F R 1 2 1"], ["circle", [S("items}[circle]")], "1 A 1 B 2 C 1 D 2 F"], ["Madrid-default", [String.raw`\usetheme{Madrid}` + S("items}[default]")], "1. A 1.1 B"],
+    ["own-subitem", [S(String.raw`subitem}{(\alph{enumii})}`)], "1. A (a) B (b) C 1.2.1 D 2. F"], ["own-item", [S(String.raw`item}{\Roman{enumi}.}`)], "I. A 1.1 B"], ["own-insert", [S(String.raw`subitem}{(\insertsubenumlabel)}`)], "1. A (1) B (2) C"],
+  ]) { const got = run(...args); check("beamer-enumerate-" + n, got.includes(want), got); }
+}
+
 const failed = results.filter(([, ok]) => !ok).map(([n]) => n);
 console.log(failed.length ? `FAIL: ${failed.length} of ${results.length}: ${failed.join(", ")}` : `ok: the LaTeX editor's units, ${results.length} checks`);
 process.exit(failed.length ? 1 : 0);
