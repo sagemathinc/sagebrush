@@ -1544,7 +1544,71 @@ def _singular_values(M):
     return [RealDoubleElement(x) for x in np.linalg.svd(_array(M), compute_uv=False).tolist()]
 
 
+def _reflector_dot(x, v):
+    # (a plain dot product: LAPACK builds differ in their summation order,
+    # so the last bits of a QR are not reproducible across machines anyway)
+    return math.fsum(a * b for a, b in zip(x, v))
+
+
+def _real_qr(M):
+    """Unblocked Householder QR (Golub and Van Loan, Matrix Computations).
+    Use the LAPACK convention H = I - tau v v^T with v[0] = 1 and
+    identity reflectors for columns already zero below the diagonal."""
+    from _sage_ffmat import FFMatrix
+    m, n = M.dimensions()
+    R = [[float(x) for x in row] for row in M._rows]
+    Q = [[float(i == j) for j in range(m)] for i in range(m)]
+    reflectors = []
+
+    def apply(B, width, k, v, tau):
+        for j in range(k + 1, width):
+            d = _reflector_dot([B[i][j] for i in range(k, m)], v)
+            scale = -tau * d
+            for i in range(k, m):
+                B[i][j] += v[i-k] * scale
+
+    for k in range(min(m, n)):
+        a = R[k][k]
+        tail = [R[i][k] for i in range(k + 1, m)]
+        # A power of two keeps the reflector unchanged. Scale before
+        # taking the norm so even the smallest subnormal retains its
+        # direction, and neither a - beta nor its reciprocal overflows.
+        peak = max(map(abs, tail), default=0.0)
+        if not peak:
+            for i in range(k + 1, m):
+                Q[i][k] = -0.0 * R[i][k]
+            continue
+        exponent = math.frexp(max(abs(a), peak))[1]
+        a = math.ldexp(a, -exponent)
+        tail = [math.ldexp(t, -exponent) for t in tail]
+        norm = math.hypot(*tail)
+        hi, lo = max(abs(a), norm), min(abs(a), norm)
+        ratio = lo / hi
+        beta = -math.copysign(hi * math.sqrt(1.0 + ratio * ratio), a)
+        tau = (beta - a) / beta
+        inv = 1.0 / (a - beta)
+        v = [1.0] + [t * inv for t in tail]
+        R[k][k] = math.ldexp(beta, exponent)
+        for i in range(k + 1, m):
+            R[i][k] = 0.0
+        reflectors.append((k, v, tau))
+        apply(R, n, k, v, tau)
+    for k, v, tau in reversed(reflectors):
+        apply(Q, m, k, v, tau)
+        Q[k][k] = 1.0 - tau
+        for i in range(k + 1, m):
+            Q[i][k] = -tau * v[i-k]
+    return FFMatrix(RDF, Q, m), FFMatrix(RDF, R, n)
+
+
 def _QR(M):
+    if M._base is RDF:
+        from _sage_ffmat import _admit_size
+        from _sage_matrix import _allocation_allowance, _SLOT_BYTES
+        m, n = M.dimensions()
+        _admit_size(RDF, m, m + n)
+        if m * (m + n) * min(m, n) <= _allocation_allowance() // _SLOT_BYTES:
+            return _real_qr(M)
     np = _np()
     q, r = np.linalg.qr(_array(M), mode="complete")
     return _from_array(M._base, q), _from_array(M._base, r)
