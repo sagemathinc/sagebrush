@@ -98,7 +98,8 @@ export function makeSocket(fetchAt, SITE, clientOfId, sendBatch) {
        * 2b-3), once each per socket and epoch, and get fgen 0, unless the message says `noClaim` (a test of claims) or
        * names its own fgen.  A claim is always answered, so its answer is awaited up to 30 s while the socket is open (a
        * slower one is logged, SLOW-CLAIM), unless the socket is told `revoked`; the request's own answer up to `o.wait` ms
-       * (default 3 s, then null).
+       * (then null): by default 30 s for a batch or a snapshot, which a loaded host can take seconds to commit, and 3 s
+       * for anything else.  A bound for a failure: an answer that comes sooner returns at once.
        */
       async ask(m, o = {}) {
         const answer = async (r, ms) => {
@@ -140,7 +141,7 @@ export function makeSocket(fetchAt, SITE, clientOfId, sendBatch) {
         const send = () => {
           const r = ++req;
           s.send({ ...out, req: r });
-          return answer(r, o.wait ?? 3000);
+          return answer(r, o.wait ?? (out.t === "batch" || out.t === "snapshot" ? 30_000 : 3000));
         };
         return out.t === "batch" && sendBatch ? sendBatch(send) : send();
       },
