@@ -14,6 +14,9 @@ from _codecs import encode, decode
 
 
 def __getattr__(name):
+    if name in ("StreamReader", "StreamWriter", "StreamReaderWriter", "getreader", "getwriter"):
+        import _codecs_stream
+        return getattr(_codecs_stream, name)
     if name == "escape_decode":
         raise NotImplementedError("codecs.escape_decode is unavailable")
     raise AttributeError(f"module 'codecs' has no attribute {name!r}")
@@ -21,8 +24,9 @@ def __getattr__(name):
 
 def open(filename, mode="r", encoding=None, errors="strict", buffering=-1):
     """Open an encoded file (deprecated since Python 3.14: use open()). As CPython's: the file is opened in binary
-    mode first (so a missing file, a bad mode or truncation comes before the encoding's check), then read and written
-    as text in the encoding, its bytes as they are (no newline translation); without an encoding, the file itself."""
+    mode first (so a missing file, a bad mode or truncation comes before the encoding's check), and a
+    StreamReaderWriter over it reads and writes text in the encoding, its bytes as they are (no newline translation);
+    without an encoding, the file itself."""
     import builtins
     import warnings
     warnings.warn("codecs.open() is deprecated. Use open() instead.", DeprecationWarning, stacklevel=2)
@@ -42,12 +46,14 @@ def open(filename, mode="r", encoding=None, errors="strict", buffering=-1):
     file = builtins.open(filename, mode, buffering)
     if encoding is None:
         return file
-    # (the file opened in binary mode first, so a missing file, a bad mode or truncation comes before the encoding's
-    # check, then opened again as text in the encoding, its newlines as they are, its position as reads and writes
-    # leave it)
-    file.close()
-    tmode = mode.replace("b", "").replace("x", "w")
-    return builtins.open(filename, tmode, buffering, encoding=encoding, errors=errors, newline="")
+    try:
+        from _codecs_stream import StreamReaderWriter, _stream
+        f = StreamReaderWriter(file, *_stream(encoding), errors)
+        f.encoding = encoding
+        return f
+    except BaseException:
+        file.close()
+        raise
 
 
 class CodecInfo(tuple):

@@ -3130,12 +3130,24 @@ export function strFormat(s: string, args: any[], kw: any): string | StrLayout {
 hooks.toList = listOf;
 const list = builtinType("list", [object], (x: any = undefined) => (x === undefined ? [] : listOf(x)));
 (list as any).$collFlag = "seq"; // (Py_TPFLAGS_SEQUENCE, finishType)
+// Some lazy families know the cost of making all their elements at
+// once. Checking here leaves len(x) and partial iteration independent
+// of whether the entire list or tuple would fit.
+function checkMaterialization(x: any) {
+  if (x?.$cls === undefined) return;
+  const check = O.lookupSpecial(x, "__sagebrush_materialize__");
+  if (check !== undefined) check(x);
+}
+
 // (tuple(x) is x itself only for an exact tuple: a subclass's instance is
 // copied into a new exact tuple through its iterator, its own __iter__ if
 // it has one, as CPython's tuple_new does)
-const tupleType = builtinType("tuple", [object], (x: any = undefined) =>
-  x === undefined ? tuple([]) : Array.isArray(x) && (x as any).$t === true && typeOf(x) === tupleType ? x : tuple(O.toArray(Array.isArray(x) ? O.iter(x) : x)),
-);
+const tupleType = builtinType("tuple", [object], (x: any = undefined) => {
+  if (x === undefined) return tuple([]);
+  if (Array.isArray(x) && (x as any).$t === true && typeOf(x) === tupleType) return x;
+  checkMaterialization(x);
+  return tuple(O.toArray(Array.isArray(x) ? O.iter(x) : x));
+});
 (tupleType as any).$collFlag = "seq";
 
 // list.sort as CPython 3.14's listsort: reverse read as a truth value once (sorted()'s and sort()'s argument
@@ -3242,6 +3254,7 @@ function richcompareOf(t: any): any {
 // list(x): anything but an exact list or tuple copied through its iterator, its own __iter__ if it has one, after
 // which its length hint is asked, as CPython's list_extend does (sorted()'s PySequence_List too)
 export function listOf(x: any): any[] {
+  checkMaterialization(x);
   if (Array.isArray(x) && (typeOf(x) === list || typeOf(x) === tupleType)) return O.toArray(x);
   const it = O.iter(x);
   O.lengthHint(x);
@@ -3332,6 +3345,7 @@ method(list, "__init__", (a: any[], it: any = undefined) => {
   return null;
 });
 allocator(tupleType, (cls: PyType, it: any = undefined) => {
+  checkMaterialization(it);
   const items = it === undefined ? [] : O.toArray(it);
   if (cls === tupleType) return tuple(items);
   const a = new cls.$ctor!();
@@ -4391,6 +4405,20 @@ const grow = (b: PyByteArray, extra: number) => {
     b.a = a;
   }
 };
+// (b += x is in place, as CPython's bytearray_iconcat: every name of b sees it, and a loop of them is linear)
+method(bytearray, "__iadd__", (b: PyByteArray, x: any) => {
+  const add = O.bufferOf(x);
+  if (add === undefined) raise(T.TypeError, `can't concat ${typeName(x)} to ${typeName(b)}`);
+  const n = add.length;
+  if (n === 0) return b;
+  checkResizable(b);
+  // (CPython holds x's buffer while it re-sizes b: b += b is refused)
+  if (x === b) raise(T.BufferError, "Existing exports of data: object cannot be re-sized");
+  grow(b, n);
+  b.a.set(add, b.n);
+  b.n += n;
+  return b;
+});
 method(bytearray, "append", (b: PyByteArray, x: any) => {
   if (!O.isPyInt(x)) raise(T.TypeError, `'${typeName(x)}' object cannot be interpreted as an integer`);
   if (x < 0 || x > 255) raise(T.ValueError, "byte must be in range(0, 256)");

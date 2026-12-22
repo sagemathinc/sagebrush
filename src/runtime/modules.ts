@@ -2573,8 +2573,88 @@ export const oserr = (e: any, path: string): never => {
   throw markRaised(callObj(cls, [e.errno ? -e.errno : 0, e.code === "ENOENT" ? "No such file or directory" : STRERROR[e.code] ?? String(e.message), path]));
 };
 
+// The files open() has writers on: each writer's [path, key], its path absolute, its key the file's device and inode.
+// A writer writes by path, so os.rename and os.replace give the writers of the file they move its new path, and one
+// removed or replaced leaves its writers no path (null): as CPython's descriptors, which stay with the file (#14444).
+const writers = new Map<string, Set<any[]>>();
+const fileKey = (p: string, follow = false): string | null => {
+  const fs = require("fs");
+  try {
+    const st = follow || typeof fs.lstatSync !== "function" ? fs.statSync(p) : fs.lstatSync(p);
+    return st.ino ? `${st.dev}:${st.ino}` : null;
+  } catch {
+    return null;
+  }
+};
+const fileGone = (key: string | null) => {
+  // (no longer looked for: a new file may be given the same inode)
+  if (key !== null) {
+    for (const w of writers.get(key) ?? []) w[0] = null;
+    writers.delete(key);
+  }
+};
+const moveFile = (a: string, b: string) => {
+  const fs = require("fs");
+  if (writers.size === 0) return fs.renameSync(a, b);
+  const from = fileKey(a), over = fileKey(b);
+  fs.renameSync(a, b);
+  // (two links of one file: rename does nothing)
+  if (from !== null && from === over) return;
+  fileGone(over);
+  const path = require("path"), A = path.resolve(cwd(), a), B = path.resolve(cwd(), b);
+  for (const [key, ws] of writers) for (const w of ws) {
+    if (key === from) w[0] = B;
+    else if (typeof w[0] === "string" && w[0].startsWith(A + "/")) w[0] = B + w[0].slice(A.length);
+  }
+};
+const removeFile = (p: string) => {
+  const key = writers.size === 0 ? null : fileKey(p);
+  require("fs").unlinkSync(p);
+  fileGone(key);
+};
+
 newBuiltinModule("_fs", (m) => {
   const fs = require("fs");
+  // (a writer's file, as open() finds it: see writers)
+  fn(m, "track", (path: any) => {
+    if (typeof path !== "string") return [path, null];
+    let p: string = require("path").resolve(cwd(), at(path));
+    // (a symbolic link is followed at the open)
+    try { if (fs.lstatSync?.(p).isSymbolicLink()) p = fs.realpathSync(p); } catch {}
+    const w = [p, fileKey(p, true)];
+    if (w[1] !== null) (writers.get(w[1]) ?? writers.set(w[1], new Set()).get(w[1])!).add(w);
+    return w;
+  });
+  fn(m, "untrack", (w: any) => {
+    const ws = writers.get(w[1]);
+    if (ws?.delete(w) && ws.size === 0) writers.delete(w[1]);
+    return null;
+  });
+  // (data over the file's bytes at pos, the rest as it is, as a descriptor's write: a flush writes only what changed)
+  fn(m, "write_at", (path: string, data: any, pos: any) => {
+    try {
+      const b = O.bufferOf(data)!, q = at(path), o = Number(pos);
+      if (typeof fs.seekFd === "function") {
+        // (the browser's file system: whole files)
+        const old: Uint8Array = fs.readFileSync(q);
+        if (o === old.length) return fs.appendFileSync(q, b), null;
+        const out = new Uint8Array(Math.max(old.length, o + b.length));
+        out.set(old);
+        out.set(b, o);
+        fs.writeFileSync(q, out);
+        return null;
+      }
+      const fd = fs.openSync(q, "r+");
+      try {
+        for (let k = 0; k < b.length; ) k += fs.writeSync(fd, b, k, b.length - k, o + k);
+      } finally {
+        fs.closeSync(fd);
+      }
+    } catch (e: any) {
+      return oserr(e, path);
+    }
+    return null;
+  });
   fn(m, "read", (path: string) => {
     try {
       return new PyBytes(new Uint8Array(fs.readFileSync(at(path))));
@@ -2840,19 +2920,20 @@ newBuiltinModule("posix", (m) => {
 newBuiltinModule("os", (m) => {
   const fs = require("fs");
   const nodeOs = require("os");
-  const oserr = (e: any, path: any): never => {
+  // (to: the second path, os.rename's and os.replace's, "'a' -> 'b'")
+  const oserr = (e: any, path: any, to?: any): never => {
     // (an exception the file system raised as Python's own, a Stop's KeyboardInterrupt in a Terminal command: as it is)
     if (e?.$cls !== undefined) throw e;
     if (e?.name === "NotCapable" || e?.name === "PermissionDenied" || e?.code === "ERR_ACCESS_DENIED") throw markRaised(callObj(T.PermissionError, [13, String(e.message).split("\n")[0], path]));
     const cls = e.code === "ENOENT" ? T.FileNotFoundError : e.code === "EEXIST" ? T.FileExistsError : e.code === "EACCES" || e.code === "EPERM" ? T.PermissionError : e.code === "EISDIR" ? T.IsADirectoryError : e.code === "ENOTDIR" ? T.NotADirectoryError ?? T.OSError : T.OSError;
-    throw markRaised(callObj(cls, [e.errno ? -e.errno : 0, STRERROR[e.code] ?? String(e.message).replace(/^[A-Z]+: /, "").replace(/, .*$/, ""), path]));
+    throw markRaised(callObj(cls, [e.errno ? -e.errno : 0, STRERROR[e.code] ?? String(e.message).replace(/^[A-Z]+: /, "").replace(/, .*$/, ""), path, ...(to === undefined ? [] : [null, to])]));
   };
   const wrap = (name: string, f: (...a: any[]) => any) =>
     fn(m, name, (...a: any[]) => {
       try {
         return f(...a);
       } catch (e: any) {
-        if (e && e.code && e.errno !== undefined) return oserr(e, a[0]);
+        if (e && e.code && e.errno !== undefined) return oserr(e, a[0], name === "rename" || name === "replace" ? a[1] : undefined);
         throw e;
       }
     });
@@ -2895,11 +2976,11 @@ newBuiltinModule("os", (m) => {
     return null;
   });
   m.makedirs.$sig = { args: ["name", "mode", "exist_ok"], posonly: 0, vararg: null, kwonly: [], kwarg: null };
-  wrap("remove", (p: any) => (fs.unlinkSync(at(pathStr(p))), null));
-  wrap("unlink", (p: any) => (fs.unlinkSync(at(pathStr(p))), null));
+  wrap("remove", (p: any) => (removeFile(at(pathStr(p))), null));
+  wrap("unlink", (p: any) => (removeFile(at(pathStr(p))), null));
   wrap("rmdir", (p: any) => (fs.rmdirSync(at(pathStr(p))), null));
-  wrap("rename", (a: any, b: any) => (fs.renameSync(at(pathStr(a)), at(pathStr(b))), null));
-  wrap("replace", (a: any, b: any) => (fs.renameSync(at(pathStr(a)), at(pathStr(b))), null));
+  wrap("rename", (a: any, b: any) => (moveFile(at(pathStr(a)), at(pathStr(b))), null));
+  wrap("replace", (a: any, b: any) => (moveFile(at(pathStr(a)), at(pathStr(b))), null));
   // (os.stat_result: CPython's ten fields as the tuple, and the nanosecond times as attributes beyond it)
   // (os.stat_result as CPython's on Linux: ten fields as the tuple, its times whole seconds; the attributes st_atime,
   // st_mtime and st_ctime floats, and the nanosecond times, st_blksize, st_blocks and st_rdev beyond it: 19 fields)

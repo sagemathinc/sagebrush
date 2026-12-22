@@ -1,6 +1,6 @@
 # A file dropped without close() is closed at once by CPython's reference counting, so reading its path back in the
 # same run sees what it wrote (#13676). Sagebrush's unclosed writers of a file show what they hold before it is opened
-# for reading (lib/_pyjs_open.py _show). test/file-dropped.test.ts; the .out is CPython 3.14.10's.
+# to read, update or append (lib/_pyjs_open.py _show). test/file-dropped.test.ts; the .out is CPython 3.14.10's.
 import hashlib, json, os, tempfile
 d = tempfile.mkdtemp()
 P = lambda n: os.path.join(d, n)
@@ -83,11 +83,11 @@ w = open(p, "w"); w.write("old"); w = None
 t = open(p, "r+"); t.truncate(0)
 show("dropped writer, then a truncate() by another handle, then read", lambda: open(p).read())
 t.close()
-# an append open makes its file at once: a read of the path finds it, empty while the appender holds its data (#14113)
+# an append open makes its file at once: a read of the path finds it, empty until something is written (#14113)
 p = P("appended.txt")
-ap = open(p, "a"); ap.write("held")
+ap = open(p, "a")
 show("append open, then read", lambda: open(p).read())
-ap.close()
+ap.write("held"); ap.close()
 show("append open closed, then read", lambda: open(p).read())
 # a dropped binary writer, then a binary handle truncates the file: the truncated file is what a read sees
 p = P("cutb.bin")
@@ -784,3 +784,59 @@ for enc in ("utf-16", "utf-8", "cp1252"):
     for end in ("\r", "\n"):
         for at in (30, 12000):
             show("r+ %s errors='replace' newline='\\n' lines ending %r, a bad byte at %d: the position saved at the end, seek, readline(), truncate()" % (enc, end, at), lambda: end_position(enc, end, at))
+
+# files dropped one after the other, and what each file holds once the program has ended (#14351): a longer writer under a
+# shorter one, an update, a rename, an append or a truncation after a dropped writer
+AT_END = """
+import json, os, shutil
+json.dump([1]*50, open('a', 'w')); json.dump([2], open('a', 'w'))
+f = open('b', 'w'); f.write('header\\n'); f = None; g = open('b', 'a'); g.write('line\\n'); g = None
+f = open('c', 'w'); f.write('old'); f = None; g = open('c', 'r+'); g.write('NEW'); g.close()
+f = open('d', 'w'); f.write('AAA'); f = None; os.rename('d', 'e'); g = open('e', 'w'); g.write('N'); g.close()
+f = open('h', 'w'); f.write('held1'); open('h', 'w').close(); f.write('held2'); f.close()
+f = open('i', 'w'); f.write('xx'); f = None; g = open('i', 'a+'); g.write('yy'); g.seek(0); print(g.read()); g = None
+for c in '123': f = open('j', 'a'); f.write(c); f = None
+print(open('j').read())
+f = open('k', 'w'); f.write('long text here'); f = None; f = open('k', 'w'); f.write('s'); f = None; print(open('k').read())
+f = open('l', 'w'); f.write('tail'); f = None; f = open('l', 'r+'); f.truncate(2); f = None
+f = open('m', 'w'); f.write('M'); f = None; shutil.copy('m', 'm2')
+f = open('n', 'w'); f.write('N'); f = None; os.remove('n'); f = open('n', 'w'); f.write('new'); f = None
+f = open('o', 'w'); f.write('O'*5); f = None; os.replace('o', 'o2'); f = open('o', 'w'); f.write('o'); f = None
+"""
+os.mkdir(P("end")); os.chdir(P("end"))
+exec(AT_END)
+f = g = None
+try:
+    import _pyjs_open
+    _pyjs_open._flush_all()  # (what the end of a program or cell does)
+except ImportError:
+    pass
+print("at the end", sorted((n, open(n).read()) for n in os.listdir(".")))
+# random programs over three files, every file dropped as soon as it is written (a dropped appender is shown to a read before
+# its file is truncated: its bytes are always written, design/python-deviations.md)
+import random
+def dropped(seed):
+    R = random.Random(seed); N = ["f0", "f1", "f2"]; out = []; app = set()
+    for n in N:
+        if os.path.exists(n): os.remove(n)
+    for _ in range(R.randint(2, 7)):
+        n = R.choice(N); op = R.randrange(8); t = "".join(R.choice("abcdef\n") for _ in range(R.choice([1, 3, 9, 30])))
+        k = R.randint(0, 12); b = "b" if R.random() < .3 else ""; x = t.encode() if b else t
+        try:
+            if op < 3:
+                if n in app: open(n).close(); app.discard(n)
+                f = open(n, "w" + b); f.write(x)
+            elif op == 3: f = open(n, "a" + b); f.write(x); app.add(n)
+            elif op == 4: f = open(n, "r+" + b); f.seek(k); f.write(x)
+            elif op == 5: out.append(open(n).read())
+            elif op == 6: f = open(n, "r+" + b); f.truncate(k)
+            else:
+                m = R.choice(N); os.replace(n, m)
+                if n in app: app.discard(n); app.add(m)
+        except OSError as e: out.append(type(e).__name__)
+        f = None
+    try: _pyjs_open._flush_all()
+    except NameError: pass
+    return out, [open(n, "rb").read() if os.path.exists(n) else None for n in N]
+print("dropped files, 400 programs", hashlib.sha256(repr([dropped(i) for i in range(400)]).encode()).hexdigest()[:16])
+os.chdir(cwd)

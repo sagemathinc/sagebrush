@@ -274,3 +274,8 @@ r+ cp1252 errors='replace' newline='\n' lines ending '\r', a bad byte at 30: the
 r+ cp1252 errors='replace' newline='\n' lines ending '\r', a bad byte at 12000: the position saved at the end, seek, readline(), truncate() [2, (0, 31891), (31891, 31891)]
 r+ cp1252 errors='replace' newline='\n' lines ending '\n', a bad byte at 30: the position saved at the end, seek, readline(), truncate() [3001, (0, 31891), (11, 31891)]
 r+ cp1252 errors='replace' newline='\n' lines ending '\n', a bad byte at 12000: the position saved at the end, seek, readline(), truncate() [3001, (0, 31891), (11, 31891)]
+xxyy
+123
+s
+at the end [('a', '[2]'), ('b', 'header\nline\n'), ('c', 'NEW'), ('e', 'N'), ('h', 'held1held2'), ('i', 'xxyy'), ('j', '123'), ('k', 's'), ('l', 'ta'), ('m', 'M'), ('m2', 'M'), ('n', 'new'), ('o', 'o'), ('o2', 'OOOOO')]
+dropped files, 400 programs 206181ef27e88adb

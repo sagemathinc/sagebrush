@@ -644,7 +644,7 @@ test("the divergences kept, as documented (README): pyjs's results beside CPytho
   const out = py(`
 f = None
 M = "w"
-# a held file's flush writes its whole buffer (CPython: 'ABBB')
+# a held file's flush writes what it holds where it was written, and no more (CPython: 'ABBB', the same)
 F = P("whole"); f = open(F, "w"); f.write("A"); open(F, M).write("BBBB"); f.close()
 print(1, repr(open(F).read()))
 # a file released by rebinding is still pending (CPython: 'AB')
@@ -659,6 +659,8 @@ print(4, repr(open(P("lam")).read()))
 # a held writer read back before its close is written at that open() too, where CPython's buffer holds it back
 # (CPython: '')
 F = P("held"); h = open(F, "w"); h.write("x"); print(8, repr(open(F).read())); h.close()
+# so is a held appender (CPython: '')
+F = P("happ"); h = open(F, "a"); h.write("x"); print(9, repr(open(F).read())); h.close()
 _pyjs_open._flush_all()
 print(5, repr(open(P("nested")).read()), repr(open(P("lam")).read()))
 # a declined site's write method is looked up after S is evaluated, as any
@@ -685,5 +687,5 @@ try:
 except FileNotFoundError:
     print(6, "refused")
 `);
-  assert.deepEqual(out.split("\n"), ["1 'A'", "2 'BA'", "3 1 'x'", "4 'x'", "8 'x'", "5 'x' 'x'", "7 installed by S", "6 refused"]);
+  assert.deepEqual(out.split("\n"), ["1 'ABBB'", "2 'BA'", "3 1 'x'", "4 'x'", "8 'x'", "9 'x'", "5 'x' 'x'", "7 installed by S", "6 refused"]);
 });

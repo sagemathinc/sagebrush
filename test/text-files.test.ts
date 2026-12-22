@@ -1,0 +1,58 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+
+// Files open for writing (lib/_pyjs_open.py over lib/_io_text.py's TextIOWrapper): positions and sizes in bytes, a write
+// that changes only what it covers, appenders that read their file, renames under an open file, buffering, codecs.open;
+// and in-place bytearray and list slices. test/text_file_cases.py; the .out is CPython 3.14.10's.
+const ROOT = join(__dirname, "../..");
+const CLI = join(__dirname, "../src/cli.js");
+const CASES = join(ROOT, "test/text_file_cases.py");
+const OUT = join(ROOT, "test/text_file_cases.out");
+
+test("files open for writing are CPython 3.14.10's", () => {
+  assert.equal(execFileSync(process.execPath, [CLI, CASES], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }), readFileSync(OUT, "utf8"));
+});
+
+test("text_file_cases.out is what CPython 3.14.10 prints", (t) => {
+  let v = "";
+  try {
+    v = execFileSync("python3", ["-c", "import sys; print('%d.%d.%d' % sys.version_info[:3])"], { encoding: "utf8" }).trim();
+  } catch {
+    return t.skip("no python3");
+  }
+  if (v !== "3.14.10") return t.skip(`python3 is ${v}, not 3.14.10`);
+  assert.equal(execFileSync("python3", ["-I", CASES], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }), readFileSync(OUT, "utf8"));
+});
+
+// (pinned as work, not time: the bytes written to the file system, and the bytes decoded)
+test("a flush writes what changed, and telling after each line decodes the file a bounded number of times", () => {
+  const src = [
+    "import os, tempfile; os.chdir(tempfile.mkdtemp())",
+    "import _fs, _io_text, _pyjs_open as M",
+    "W = [0]",
+    "class F:",
+    "    def __getattr__(self, k): return getattr(_fs, k)",
+    "    def write(self, p, d, a): W[0] += len(d); return _fs.write(p, d, a)",
+    "    def write_at(self, p, d, n): W[0] += len(d); return _fs.write_at(p, d, n)",
+    "M._fs = F()",
+    "for m in ('w', 'a', 'r+', 'wb'):",
+    "    W[0] = n = 0",
+    "    with open('p', m) as f:",
+    "        for i in range(2000): x = 'line %d\\n' % i; n += f.write(x.encode() if m == 'wb' else x); f.flush()",
+    "    print(m, W[0] == n)",
+    "D = _io_text._Utf8Decoder; old = D._buffer_decode; R = [0]",
+    "def count(self, b, e, f): R[0] += len(b); return old(self, b, e, f)",
+    "D._buffer_decode = count",
+    "with open('q', 'wb') as f: f.write(b''.join(b'row \\xc3\\xa9 %d %s\\r\\n' % (i, b'\\xff' if i % 9 == 0 else b'') for i in range(20000)))",
+    "size = os.path.getsize('q')",
+    "for m in ('r', 'r+'):",
+    "    R[0] = n = 0",
+    "    with open('q', m, encoding='utf-8', errors='replace') as f:",
+    "        while f.readline(): n += 1; last = f.tell()",
+    "    print(m, n, last == size, R[0] < 6 * size)",
+  ].join("\n");
+  assert.equal(execFileSync(process.execPath, [CLI, "-c", src], { encoding: "utf8" }).trim(), "w True\na True\nr+ True\nwb True\nr 20000 True True\nr+ 20000 True True");
+});
