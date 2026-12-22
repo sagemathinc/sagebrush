@@ -684,6 +684,7 @@ def _relop(sym):
     return {"Eq": "==", "Ne": "!=", "Lt": "<", "Le": "<=", "Gt": ">", "Ge": ">="}[sym]
 
 
+_DUNDER_REL = {"__eq__": "==", "__ne__": "!=", "__lt__": "<", "__le__": "<=", "__gt__": ">", "__ge__": ">="}
 _REL_FLIP = {"Lt": "Gt", "Le": "Ge", "Gt": "Lt", "Ge": "Le"}
 _REL_OPS = {"add": "+", "sub": "-", "mul": "*", "div": "/", "pow": "^"}
 
@@ -1059,7 +1060,8 @@ class Expression:
         return r
 
     # --- relations: x == 2 is an equation; bool() decides it
-    def _rel(self, op, other):
+    def _rel(self, op, other, left=False):
+        """The relation self op other (other op self if left)."""
         if op not in ("==", "!=") and _algebraic(other) and (not other._is_real() or _nonreal_algebraic(self)):
             # (an order with a non-real element of QQbar, on either side, is
             # QQbar's own, as before it converted: SR(2) > QQbar(I) and
@@ -1087,12 +1089,30 @@ class Expression:
                 if equal is not None:
                     return equal == (op == "==")
             return NotImplemented
-        relation = _one("rel", op, self._s, o)
+        relation = _one("rel", op, o, self._s) if left else _one("rel", op, self._s, o)
         if op in ("==", "!="):
             # Keep the actual keys, including any cached hash from before
             # a change in the available number-field budget.
             relation._sides = self, other
         return relation
+
+    def _sage_rel_from_left_(self, other, op):
+        """The relation other op self, for a comparison typed with a number on
+        the left: its sides stay as typed, as in Sage.  The interpreter calls
+        this in place of the mirrored method; a Python float, complex or bool
+        keeps Python's order (NotImplemented), as it does in Sage.
+
+        EXAMPLES::
+
+            sage: x = var('x')
+            sage: 2 == x, 1/2 < x, RR(1.5) <= x
+            (2 == x, (1/2) < x, 1.50000000000000 <= x)
+            sage: (2 == x).lhs(), (2 == x).rhs(), 1.5r == x
+            (2, x, x == 1.5)
+        """
+        if type(other) in (float, complex, bool):
+            return NotImplemented
+        return self._rel(_DUNDER_REL[op], other, left=True)
 
     def __eq__(self, o): return self._rel("==", o)
     def __ne__(self, o): return self._rel("!=", o)
