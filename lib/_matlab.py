@@ -6644,9 +6644,11 @@ def idivide_(a, b, opt=None):
     A, B = _broadcast(lambda x, y: np.broadcast_arrays(x, y), _farr(a), _farr(b))
     with np.errstate(divide="ignore", invalid="ignore"):
         q = A / B
-        # (two whole numbers below 2^52: a quotient that is not a whole or a half stays off it in double, being at
+        # (classes other than the 64-bit ones compute in double, as MATLAB's page on integer arithmetic says. In those,
+        # two whole numbers below 2^52: a quotient that is not a whole or a half stays off it in double, being at
         # least 1/(2 B) away. Others from the exact fraction, as the double quotient may land on it)
-        safe = (A == np.floor(A)) & (B == np.floor(B)) & (np.abs(A) < 2.0 ** 52) | ~np.isfinite(q) | ~np.isfinite(B)
+        safe = cls not in ("int64", "uint64") or \
+            (A == np.floor(A)) & (B == np.floor(B)) & (np.abs(A) < 2.0 ** 52) | ~np.isfinite(q) | ~np.isfinite(B)
     r = {"fix": np.trunc, "floor": np.floor, "ceil": np.ceil, "round": _round_half_away}[o](q)
     if not np.all(safe):
         idx = np.flatnonzero(~safe)
@@ -7803,7 +7805,14 @@ def _minmax(nargout, args, which):
             return (a if a >= b else b) if big else (a if a <= b else b)
         if _farr(a).dtype.kind == "c" or _farr(b).dtype.kind == "c":
             raise _err("%s of two arrays with complex values is not supported in Sagebrush." % which)
-        cls = "logical" if class_(a) == "logical" and class_(b) == "logical" else _arith_class(a, b, which)
+        ca, cb = class_(a), class_(b)
+        if ca == cb == "logical":
+            cls = "logical"
+        elif ca in _INTS and cb == "double" or cb in _INTS and ca == "double":
+            # (max's and min's pages take an integer array with a double one, where arithmetic needs a scalar double)
+            cls = ca if ca in _INTS else cb
+        else:
+            cls = _arith_class(a, b, which)
         # (a tie gives the first argument, a zero's sign included: max([-0 0], [0 -0]) is [-0 0] and min the same,
         # observed MATLAB R2026b, 2026-11-21, where numpy's fmax and fmin may return either zero)
         if big:
