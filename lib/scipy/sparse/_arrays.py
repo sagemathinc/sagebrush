@@ -982,7 +982,8 @@ class _Sparse:
     def __neg__(self):
         if self.dtype.kind == "b":
             raise NotImplementedError("negating a boolean sparse array is not supported")
-        return self._unary(operator.neg)
+        result = self._unary(operator.neg)
+        return result.asformat("dok") if self.format == "dok" else result
 
     def __abs__(self):
         if isinstance(self, _Numeric):
@@ -1180,7 +1181,11 @@ class _Sparse:
     def __rsub__(self, other):
         if np.isscalar(other) and other != 0:
             raise NotImplementedError("subtracting a sparse array from a nonzero scalar is not supported")
-        return (-self) + other
+        if np.isscalar(other):
+            return -self
+        # (not (-self) + other: negation wraps in a narrow integer dtype before the promotion with other's)
+        a = np.asarray(other) - self.toarray()
+        return matrix(a) if self._matrix else a
 
     def __eq__(self, other):
         return self._binary(other, operator.eq)

@@ -119,3 +119,14 @@ for cls in (R, s.coo_array, s.dok_array):
     for i, rhs in enumerate(([0, 2, 0], [[0, 2, 0]], [[0], [2], [0]])):
         for value in (np.array(rhs), R(rhs)):
             row(cls.__name__ + " 1d " + str(i) + " " + type(value).__name__, assign, cls([0, 1, 0]), full, value)
+
+for fmt in ("csr", "csc", "coo", "lil", "dok", "dia"):
+    for kind in ("_array", "_matrix"):
+        cls = getattr(s, fmt + kind)
+        for dtype in ("bool", "int8", "uint8", "uint16", "uint32", "float32"):
+            a = cls(np.array([[127, 1], [0, 3]]).astype(dtype))
+            for left in ("uint8", "int64", "float64"):
+                d = np.array([[5, 0], [2, 1]], dtype=left)
+                row(" ".join(("dense minus", cls.__name__, dtype, left)),
+                    lambda: (type(d - a).__name__, str((d - a).dtype), (d - a).tolist()))
+        row("zero minus " + cls.__name__, lambda: stored(0 - cls(np.array([[7, 1]], dtype="uint8"))))
