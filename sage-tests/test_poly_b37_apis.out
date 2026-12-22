@@ -41,8 +41,6 @@ g.truncate(9) | x^3 + 7*x^2 + 5*x + 3 | Univariate Polynomial Ring in x over Int
 g.truncate(1000000000000) | x^3 + 7*x^2 + 5*x + 3 | Univariate Polynomial Ring in x over Integer Ring
 g.truncate(-1000000000000) | 0 | Univariate Polynomial Ring in x over Integer Ring
 f.truncate(Integer(2)) | 4*x + 2 | Univariate Polynomial Ring in x over Integer Ring
-f.truncate(2^63) | OverflowError | Python int too large to convert to C long
-f.truncate(-2^63-1) | OverflowError | Python int too large to convert to C long
 R(0).truncate(3) | 0 | Univariate Polynomial Ring in x over Integer Ring
 f.shift(-5) | 0 | Univariate Polynomial Ring in x over Integer Ring
 f.shift(-3) | 0 | Univariate Polynomial Ring in x over Integer Ring
@@ -160,8 +158,6 @@ g.truncate(9) | x^3 + 7*x^2 + 5*x + 3 | Univariate Polynomial Ring in x over Rat
 g.truncate(1000000000000) | x^3 + 7*x^2 + 5*x + 3 | Univariate Polynomial Ring in x over Rational Field
 g.truncate(-1000000000000) | 0 | Univariate Polynomial Ring in x over Rational Field
 f.truncate(Integer(2)) | 4*x + 2 | Univariate Polynomial Ring in x over Rational Field
-f.truncate(2^63) | OverflowError | Python int too large to convert to C long
-f.truncate(-2^63-1) | OverflowError | Python int too large to convert to C long
 R(0).truncate(3) | 0 | Univariate Polynomial Ring in x over Rational Field
 f.shift(-5) | 0 | Univariate Polynomial Ring in x over Rational Field
 f.shift(-3) | 0 | Univariate Polynomial Ring in x over Rational Field
@@ -279,8 +275,6 @@ g.truncate(9) | x^3 + 2*x^2 + 3 | Univariate Polynomial Ring in x over Finite Fi
 g.truncate(1000000000000) | x^3 + 2*x^2 + 3 | Univariate Polynomial Ring in x over Finite Field of size 5
 g.truncate(-1000000000000) | 0 | Univariate Polynomial Ring in x over Finite Field of size 5
 f.truncate(Integer(2)) | 4*x + 2 | Univariate Polynomial Ring in x over Finite Field of size 5
-f.truncate(2^63) | OverflowError | Python int too large to convert to C long
-f.truncate(-2^63-1) | OverflowError | Python int too large to convert to C long
 R(0).truncate(3) | 0 | Univariate Polynomial Ring in x over Finite Field of size 5
 f.shift(-5) | 0 | Univariate Polynomial Ring in x over Finite Field of size 5
 f.shift(-3) | 0 | Univariate Polynomial Ring in x over Finite Field of size 5
@@ -295,9 +289,6 @@ R(0).shift(3) | 0 | Univariate Polynomial Ring in x over Finite Field of size 5
 R(0).shift(-3) | 0 | Univariate Polynomial Ring in x over Finite Field of size 5
 f.shift(10^6).degree() | 1000002 | Integer Ring
 f.shift(10^6).shift(-10^6) == f | True | bool
-f.shift(10^12) | OverflowError | value too large to convert to int
-f.shift(-10^12) | OverflowError | value too large to convert to int
-f.shift(2^31) | OverflowError | value too large to convert to int
 f.resultant(x+1) | 4 | Finite Field of size 5
 (x+1).resultant(f) | 4 | Finite Field of size 5
 f.resultant(g) | 3 | Finite Field of size 5
@@ -400,8 +391,6 @@ g.truncate(9) | x^3 + x^2 + 2*x | Univariate Polynomial Ring in x over Finite Fi
 g.truncate(1000000000000) | x^3 + x^2 + 2*x | Univariate Polynomial Ring in x over Finite Field in c of size 3^2
 g.truncate(-1000000000000) | 0 | Univariate Polynomial Ring in x over Finite Field in c of size 3^2
 f.truncate(Integer(2)) | x + 2 | Univariate Polynomial Ring in x over Finite Field in c of size 3^2
-f.truncate(2^63) | OverflowError | Python int too large to convert to C long
-f.truncate(-2^63-1) | OverflowError | Python int too large to convert to C long
 R(0).truncate(3) | 0 | Univariate Polynomial Ring in x over Finite Field in c of size 3^2
 f.shift(-5) | 0 | Univariate Polynomial Ring in x over Finite Field in c of size 3^2
 f.shift(-3) | 0 | Univariate Polynomial Ring in x over Finite Field in c of size 3^2
@@ -416,9 +405,6 @@ R(0).shift(3) | 0 | Univariate Polynomial Ring in x over Finite Field in c of si
 R(0).shift(-3) | 0 | Univariate Polynomial Ring in x over Finite Field in c of size 3^2
 f.shift(10^6).degree() | 1000001 | Integer Ring
 f.shift(10^6).shift(-10^6) == f | True | bool
-f.shift(10^12) | OverflowError | value too large to convert to int
-f.shift(-10^12) | OverflowError | value too large to convert to int
-f.shift(2^31) | OverflowError | value too large to convert to int
 f.resultant(x+1) | 2 | Finite Field in c of size 3^2
 (x+1).resultant(f) | 1 | Finite Field in c of size 3^2
 f.resultant(g) | 1 | Finite Field in c of size 3^2
@@ -516,8 +502,6 @@ g.truncate(9) | x^3 + x^2 + 5*x + 3 | Univariate Polynomial Ring in x over Ring 
 g.truncate(1000000000000) | x^3 + x^2 + 5*x + 3 | Univariate Polynomial Ring in x over Ring of integers modulo 6
 g.truncate(-1000000000000) | 0 | Univariate Polynomial Ring in x over Ring of integers modulo 6
 f.truncate(Integer(2)) | 4*x + 2 | Univariate Polynomial Ring in x over Ring of integers modulo 6
-f.truncate(2^63) | OverflowError | Python int too large to convert to C long
-f.truncate(-2^63-1) | OverflowError | Python int too large to convert to C long
 R(0).truncate(3) | 0 | Univariate Polynomial Ring in x over Ring of integers modulo 6
 f.shift(-5) | 0 | Univariate Polynomial Ring in x over Ring of integers modulo 6
 f.shift(-3) | 0 | Univariate Polynomial Ring in x over Ring of integers modulo 6
@@ -532,9 +516,6 @@ R(0).shift(3) | 0 | Univariate Polynomial Ring in x over Ring of integers modulo
 R(0).shift(-3) | 0 | Univariate Polynomial Ring in x over Ring of integers modulo 6
 f.shift(10^6).degree() | 1000001 | Integer Ring
 f.shift(10^6).shift(-10^6) == f | True | bool
-f.shift(10^12) | OverflowError | value too large to convert to int
-f.shift(-10^12) | OverflowError | value too large to convert to int
-f.shift(2^31) | OverflowError | value too large to convert to int
 f.resultant(x+1) | 2 | Ring of integers modulo 6
 (x+1).resultant(f) | 4 | Ring of integers modulo 6
 f.resultant(g) | 4 | Ring of integers modulo 6
@@ -629,8 +610,6 @@ g.truncate(9) | x^3 + 7*x^2 + 5*x + 3 | Univariate Polynomial Ring in x over Num
 g.truncate(1000000000000) | x^3 + 7*x^2 + 5*x + 3 | Univariate Polynomial Ring in x over Number Field in a with defining polynomial t^2 - 2
 g.truncate(-1000000000000) | 0 | Univariate Polynomial Ring in x over Number Field in a with defining polynomial t^2 - 2
 f.truncate(Integer(2)) | 4*x + 2 | Univariate Polynomial Ring in x over Number Field in a with defining polynomial t^2 - 2
-f.truncate(2^63) | OverflowError | Python int too large to convert to C long
-f.truncate(-2^63-1) | OverflowError | Python int too large to convert to C long
 R(0).truncate(3) | 0 | Univariate Polynomial Ring in x over Number Field in a with defining polynomial t^2 - 2
 f.shift(-5) | 0 | Univariate Polynomial Ring in x over Number Field in a with defining polynomial t^2 - 2
 f.shift(-3) | 0 | Univariate Polynomial Ring in x over Number Field in a with defining polynomial t^2 - 2
@@ -646,8 +625,6 @@ R(0).shift(-3) | 0 | Univariate Polynomial Ring in x over Number Field in a with
 f.shift(10^6).degree() | 1000002 | Integer Ring
 f.shift(10^6).shift(-10^6) == f | True | bool
 f.shift(-10^12) | 0 | Univariate Polynomial Ring in x over Number Field in a with defining polynomial t^2 - 2
-f.shift(2^64) | OverflowError | Python int too large to convert to C ssize_t
-f.shift(-2^64) | OverflowError | Python int too large to convert to C ssize_t
 f.reverse(2^64) | OverflowError | Python int too large to convert to C unsigned long
 f.resultant(x+1) | 4 | Number Field in a with defining polynomial t^2 - 2
 (x+1).resultant(f) | 4 | Number Field in a with defining polynomial t^2 - 2
@@ -755,8 +732,6 @@ g.truncate(9) | x^3 + 7*x^2 + 5*x + 3 | Univariate Polynomial Ring in x over Num
 g.truncate(1000000000000) | x^3 + 7*x^2 + 5*x + 3 | Univariate Polynomial Ring in x over Number Field in b with defining polynomial t^3 - 2
 g.truncate(-1000000000000) | 0 | Univariate Polynomial Ring in x over Number Field in b with defining polynomial t^3 - 2
 f.truncate(Integer(2)) | 4*x + 2 | Univariate Polynomial Ring in x over Number Field in b with defining polynomial t^3 - 2
-f.truncate(2^63) | OverflowError | Python int too large to convert to C long
-f.truncate(-2^63-1) | OverflowError | Python int too large to convert to C long
 R(0).truncate(3) | 0 | Univariate Polynomial Ring in x over Number Field in b with defining polynomial t^3 - 2
 f.shift(-5) | 0 | Univariate Polynomial Ring in x over Number Field in b with defining polynomial t^3 - 2
 f.shift(-3) | 0 | Univariate Polynomial Ring in x over Number Field in b with defining polynomial t^3 - 2
@@ -772,8 +747,6 @@ R(0).shift(-3) | 0 | Univariate Polynomial Ring in x over Number Field in b with
 f.shift(10^6).degree() | 1000002 | Integer Ring
 f.shift(10^6).shift(-10^6) == f | True | bool
 f.shift(-10^12) | 0 | Univariate Polynomial Ring in x over Number Field in b with defining polynomial t^3 - 2
-f.shift(2^64) | OverflowError | Python int too large to convert to C ssize_t
-f.shift(-2^64) | OverflowError | Python int too large to convert to C ssize_t
 f.reverse(2^64) | OverflowError | Python int too large to convert to C unsigned long
 f.resultant(x+1) | 4 | Number Field in b with defining polynomial t^3 - 2
 (x+1).resultant(f) | 4 | Number Field in b with defining polynomial t^3 - 2

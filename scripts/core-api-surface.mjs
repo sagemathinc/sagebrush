@@ -4,19 +4,31 @@
 // member and parameter appeared.  core-api-surface.json is generated from the
 // built CLI and committed; src/pkgset.ts carries CORE_API and CORE_API_LEVEL.
 //
+// Since Dec 1 2026 the recorded surface and CORE_API_LEVEL belong to master's core-api-stamp job, not to pull
+// requests (William: generated records out of pull requests; two pull requests no longer both claim "the next
+// level"): a pull request's additions and widenings are reported by --check and recorded after it merges, by --stamp
+// (scripts/core-api-stamp.mjs sends the stamp through the merge queue, as the wasm pins are).  A removal or an
+// incompatible change is still a reviewed core-api-changes.json entry in the pull request that makes it.
+//
 //   node scripts/core-api-surface.mjs --check    (the default tier: fixed work, §6.3)
 //   node scripts/core-api-surface.mjs --check --base REF   also: nothing recorded at a level the base has reported
 //                                                that the base's surface lacks (baseErrors)
-//   node scripts/core-api-surface.mjs --update   record additions at level + 1
+//   node scripts/core-api-surface.mjs --update   record additions at level + 1 (core-api-surface.json only)
+//   node scripts/core-api-surface.mjs --stamp    --update, and CORE_API_LEVEL in src/pkgset.ts set to the new level
+//   node scripts/core-api-surface.mjs --verify-stamp   when this commit's core-api-surface.json differs from its first
+//                                                parent's (a stamp pull request, its merge commit checked out): it is
+//                                                exactly what --stamp makes from the parent's on this build, at the
+//                                                parent's level + 1 (CI recomputes the stamp rather than trusting the
+//                                                job that made it, as wasm-pins' "current" check does); a master sync
+//                                                (core-api-stamp.mjs masterSync) carries master's stamp and passes
 //
 // Public modules: the library's and bundled packages' modules with no part
 // starting with "_", and public builtin modules; their non-underscore names;
 // for each public class, its non-underscore members; signatures where the
 // runtime has them (a compiled function's parameters), else "opaque".
-// --check fails on any difference not recorded: an addition (record it with
-// --update, which raises the level), a removal or an incompatible signature
-// change (needs CORE_API's major bump or a reviewed core-api-changes.json
-// entry).  A compatible expansion, one that keeps every existing call valid
+// --check fails on a removal or an incompatible signature change (needs
+// CORE_API's major bump or a reviewed core-api-changes.json entry), and
+// reports an addition, which --stamp records after the merge, raising the level.  A compatible expansion, one that keeps every existing call valid
 // with its meaning (widenParams below), is recorded by --update with the new
 // parameters at level + 1 (and a default given to a recorded parameter: its
 // default_since, which keeps the shorter call in the contract, and makes
@@ -39,13 +51,17 @@ import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, w
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { masterSync } from "./core-api-stamp.mjs";
 
 // (CORE_API_ROOT and CORE_API_GENERATED, a folder holding core-api-surface.json and src/pkgset.ts and a generated
 // surface's JSON in place of the built CLI's, are for the script's own tests: scripts/test-core-api-surface.mjs)
 const root = process.env.CORE_API_ROOT ?? join(dirname(fileURLToPath(import.meta.url)), "..");
 const FILE = join(root, "core-api-surface.json");
 const CHANGES = join(root, "core-api-changes.json");
-const LIMITS = { bytes: 2 * 1024 * 1024, entries: 50_000 };
+// (bytes 2 MiB -> 4 MiB, Dec 16: core-api-surface.json reached 2,035,084 B on master and the newest-head job wrote
+//  2,136,356 B, over the old 2 MiB cap, so every newest master commit failed core-api-surface and no Core API stamp
+//  landed after level 131.  The entry cap (50,000) is far from the 15,138 in use and stays)
+const LIMITS = { bytes: 4 * 1024 * 1024, entries: 50_000 };
 
 // The public module names (top-level and their public submodules are found by the introspection)
 function publicModules() {
@@ -82,7 +98,7 @@ const INTROSPECT = String.raw`
 import sys, json, types
 mods = json.loads(MODS)
 # (a registry package's submodules: recorded only when its sagebrush.json declares them, python.modules, or when
-# they are already recorded, so that nothing recorded is removed; @sagebrush's ruling, Nov 9: an internal module the
+# they are already recorded, so that nothing recorded is removed; the coordinator's ruling, Nov 9: an internal module the
 # introspection reaches is not a contract)
 pkg_roots, keep = json.loads(PKG_MODS), set(json.loads(KEEP))
 def undeclared(sub):
@@ -294,7 +310,7 @@ export function readChanges(text) {
   for (const c of list) {
     const ok = c && typeof c.name === "string" && typeof c.old === "string" && typeof c.new === "string" && c.old !== c.new && typeof c.reason === "string" && c.reason && Number.isInteger(c.pr);
     // (a reviewed removal, upstream's: new "(absent)", old the removed entry's kind in parentheses, and the upstream
-    // release that removed it; @sagebrush's ruling on P3b-1, Nov 7)
+    // release that removed it; the coordinator's ruling on P3b-1, Nov 7)
     const removal = c?.new === "(absent)";
     const okRemoval = !removal || (/^\([a-z]+\)$/.test(c.old) && typeof c.upstream === "string" && c.upstream !== "");
     // (a reviewed kind change: "kind": true, exactly, with old and new each an entry kind)
@@ -407,7 +423,7 @@ export function merge(recorded, gen, newLevel, changes = []) {
   };
   // (a removed name or member: a problem, unless a reviewed removal names exactly it and its kind)
   // (applied, it is recorded in the surface's own "removed" section, {name: {kind, level}}, kept from then on: the
-  // ledger the --check compares core-api-changes.json's removal entries with, exactly; @sagebrush's ruling on #830)
+  // ledger the --check compares core-api-changes.json's removal entries with, exactly; the coordinator's ruling on #830)
   out.removed = { ...(recorded?.removed ?? {}) };
   const removed = (where, r) => {
     if (changes.some((c) => c.new === "(absent)" && c.name === where && c.old === `(${r?.kind})`)) {
@@ -426,7 +442,15 @@ export function merge(recorded, gen, newLevel, changes = []) {
     if (!r) added++;
     const e = { kind: g.kind, since };
     // (a kind change's parameters are new, at the new level, though the name keeps its own)
-    if (g.params !== undefined) e.params = mergeParams(where, r?.params, g.params, r || !prev ? since : newLevel);
+    let pSince = r || !prev ? since : newLevel;
+    // (a recorded name whose signature was opaque (or not recorded) and is explicit now: its parameters are newly
+    //  addressable (np.int64.conjugate(self=...) raises TypeError on an engine without them), so they get the new
+    //  level, not the name's own; else an older engine admits a package that uses them, Codex on #17301)
+    if (r && Array.isArray(g.params) && !Array.isArray(r.params)) {
+      pSince = newLevel;
+      added++;
+    }
+    if (g.params !== undefined) e.params = mergeParams(where, r?.params, g.params, pSince);
     if (g.members !== undefined) {
       e.members = {};
       for (const [n, gm] of Object.entries(g.members)) e.members[n] = mergeEntry(`${where}.${n}`, r?.members?.[n], gm);
@@ -450,7 +474,7 @@ export function merge(recorded, gen, newLevel, changes = []) {
 // Everything --check reports, for a recorded surface, the generated one, the
 // reviewed changes and src/pkgset.ts's constants (the CLI's --check is this)
 // (the removals ledger: core-api-changes.json's "(absent)" entries are exactly the surface's recorded removals, each
-// with its old kind, and none of them is in the surface now; a wrong name or kind fails, grader's R1/R2 on #830)
+// with its old kind, and none of them is in the surface now; a wrong name or kind fails, the test review's R1/R2 on #830)
 export function ledgerErrors(recorded, changes) {
   const errs = [];
   const rec = recorded?.removed ?? {};
@@ -467,10 +491,12 @@ export function ledgerErrors(recorded, changes) {
   return errs;
 }
 
+// (the reviewed changes are checked against the surface as the stamp will record it: an entry a pull request adds
+// with its change is needed before master's file has it)
 export function checkErrors(recorded, gen, changes, consts, fileBytes) {
-  const { problems, added } = merge(recorded, gen, recorded.level + 1, changes);
-  const errs = [...problems, ...staleChanges(recorded, changes), ...ledgerErrors(recorded, changes)];
-  if (added) errs.push(`${added} addition(s) or widening(s) of the Core API are not recorded: run node scripts/core-api-surface.mjs --update and set CORE_API_LEVEL`);
+  const { api, problems, added } = merge(recorded, gen, recorded.level + 1, changes);
+  const errs = [...problems, ...staleChanges(api, changes), ...ledgerErrors(api, changes)];
+  if (added) console.log(`${added} addition(s) or widening(s) of the Core API: recorded at level ${recorded.level + 1} after the merge (master's core-api-stamp job)`);
   if (consts.api !== recorded.api || consts.level !== recorded.level) errs.push(`src/pkgset.ts has CORE_API ${consts.api} level ${consts.level}; core-api-surface.json has ${recorded.api} level ${recorded.level}`);
   if (fileBytes > LIMITS.bytes || countEntries(recorded) > LIMITS.entries) errs.push("core-api-surface.json is over its caps");
   return errs;
@@ -488,7 +514,7 @@ function pkgsetConstants() {
 }
 
 function usage() {
-  console.error("usage: core-api-surface.mjs --check [--base REF] | --update");
+  console.error("usage: core-api-surface.mjs --check [--base REF] | --update | --stamp");
   process.exit(2);
 }
 
@@ -499,16 +525,53 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   // guard never passes silently, and a ref like an option never reaches git.)
   const args = process.argv.slice(3);
   let ref;
-  if (mode !== "--check" && mode !== "--update") usage();
+  if (mode !== "--check" && mode !== "--update" && mode !== "--stamp" && mode !== "--verify-stamp") usage();
   if (mode === "--check" && args.length === 1 && args[0].startsWith("--base=")) ref = args[0].slice("--base=".length);
   else if (mode === "--check" && args.length === 2 && args[0] === "--base") ref = args[1];
   else if (args.length) usage();
   if (ref !== undefined && (!ref || ref.startsWith("-"))) usage();
+  if (mode === "--verify-stamp") {
+    if (args.length) usage();
+    const show = (rev) => execFileSync("git", ["show", `${rev}:core-api-surface.json`], { cwd: root, encoding: "utf8", maxBuffer: 2 * LIMITS.bytes, stdio: ["ignore", "pipe", "pipe"] });
+    const now = readFileSync(FILE, "utf8");
+    let parent;
+    try {
+      parent = show("HEAD^1");
+    } catch (e) {
+      console.error(`--verify-stamp: the first parent's core-api-surface.json can't be read (${String(e.stderr || e.message).trim().split("\n")[0]}): the checkout needs depth 2`);
+      process.exit(1);
+    }
+    if (parent === now) {
+      console.log("core-api-surface.json: unchanged from the first parent (no stamp to verify)");
+      process.exit(0);
+    }
+    // (a track's master sync carries master's own record, verified when master's stamp merged: the same predicate as
+    //  core-api-stamp.mjs --pr-check, so the two checks agree; Codex #6215 r1, 1.  CI deepens the checkout first)
+    const git = (a) => execFileSync("git", ["-C", root, ...a], { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }).trim();
+    if (masterSync(git, process.env.CORE_API_MASTER_REF ?? "origin/master")) {
+      console.log("core-api-surface.json and src/pkgset.ts: master's at this merge's merge base (a master sync carries master's own stamp)");
+      process.exit(0);
+    }
+    const base = JSON.parse(parent);
+    const gen = process.env.CORE_API_GENERATED ? JSON.parse(readFileSync(process.env.CORE_API_GENERATED, "utf8")) : generate();
+    const changes = existsSync(CHANGES) ? readChanges(readFileSync(CHANGES, "utf8")) : [];
+    const { api, problems, added } = merge(base, gen, base.level + 1, changes);
+    const errs = [...problems];
+    if (!added) errs.push("the parent's surface already records this build's: a stamp adds nothing");
+    else if (serialize(api) !== now) errs.push(`core-api-surface.json isn't the stamp this build makes from the parent's (level ${base.level + 1}): recompute it with --stamp`);
+    if (pkgsetConstants().level !== base.level + 1) errs.push(`CORE_API_LEVEL is ${pkgsetConstants().level}, the stamp's level is ${base.level + 1}`);
+    if (errs.length) {
+      console.error("the Core API stamp check failed:\n  " + errs.join("\n  "));
+      process.exit(1);
+    }
+    console.log(`core-api-surface.json: exactly the stamp of this build at level ${base.level + 1}`);
+    process.exit(0);
+  }
   const recorded = existsSync(FILE) ? JSON.parse(readFileSync(FILE, "utf8")) : null;
   const consts = pkgsetConstants();
   const gen = process.env.CORE_API_GENERATED ? JSON.parse(readFileSync(process.env.CORE_API_GENERATED, "utf8")) : generate();
   const changes = existsSync(CHANGES) ? readChanges(readFileSync(CHANGES, "utf8")) : [];
-  if (mode === "--update") {
+  if (mode === "--update" || mode === "--stamp") {
     const level = recorded ? recorded.level + 1 : 1;
     const { api, problems, added } = merge(recorded, gen, level, changes);
     if (problems.length) {
@@ -523,7 +586,13 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     const text = serialize(api);
     if (text.length > LIMITS.bytes || countEntries(api) > LIMITS.entries) throw new Error(`the Core API surface is over its caps (${text.length} bytes, ${countEntries(api)} entries)`);
     writeFileSync(FILE, text);
-    console.log(`core-api-surface.json: level ${api.level}, ${countEntries(api)} entries, ${text.length} bytes; set CORE_API_LEVEL = ${api.level} in src/pkgset.ts`);
+    if (mode === "--stamp") {
+      const pkgset = join(root, "src", "pkgset.ts");
+      const src = readFileSync(pkgset, "utf8");
+      if ((src.match(/^export const CORE_API_LEVEL = \d+;$/gm) ?? []).length !== 1) throw new Error("src/pkgset.ts has no single CORE_API_LEVEL line");
+      writeFileSync(pkgset, src.replace(/^export const CORE_API_LEVEL = \d+;$/m, `export const CORE_API_LEVEL = ${api.level};`));
+    }
+    console.log(`core-api-surface.json: level ${api.level}, ${countEntries(api)} entries, ${text.length} bytes; ${mode === "--stamp" ? "CORE_API_LEVEL set" : `set CORE_API_LEVEL = ${api.level} in src/pkgset.ts`}`);
     if (Object.keys(gen.failed).length) console.log("modules that could not be imported (left out): " + Object.keys(gen.failed).join(", "));
   } else if (mode === "--check") {
     if (!recorded) throw new Error("core-api-surface.json is missing (node scripts/core-api-surface.mjs --update)");

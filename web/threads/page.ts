@@ -1,6 +1,6 @@
 // The threads demo page (numerics-core r4.2, M0): a dense matrix product C = A*B computed by Sagebrush's Rust
 // kernel (engine/nd, WebAssembly SIMD128) on 1 and on N threads of this browser tab, with the speedup and a
-// correctness check that must pass before any timing is shown. daybreak2's acceptance list: the same seeded inputs
+// correctness check that must pass before any timing is shown. the hardening review's acceptance list: the same seeded inputs
 // and kernel for every thread count; crossOriginIsolated, backend, microkernel, sizes and thread counts shown;
 // module load, pool creation and first dispatch reported apart from the warm median and p95; a row whose p95 is
 // over 1.5x its median flagged as noisy.

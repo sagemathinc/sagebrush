@@ -1,0 +1,808 @@
+(x+1).xgcd(QQ(2)) | (1, 0, 1/2) | ['Univariate Polynomial Ring in x over Rational Field', 'Univariate Polynomial Ring in x over Rational Field', 'Univariate Polynomial Ring in x over Rational Field']
+(x+1).xgcd(X) | (1, 1, -1) | ['Univariate Polynomial Ring in x over Rational Field', 'Univariate Polynomial Ring in x over Rational Field', 'Univariate Polynomial Ring in x over Rational Field']
+(x+1).xgcd(k) | (1, 1, -1) | ['Univariate Polynomial Ring in x over Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095?', 'Univariate Polynomial Ring in x over Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095?', 'Univariate Polynomial Ring in x over Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095?']
+(x+1).xgcd(g) | (1, 1, 4) | ['Univariate Polynomial Ring in x over Finite Field of size 5', 'Univariate Polynomial Ring in x over Finite Field of size 5', 'Univariate Polynomial Ring in x over Finite Field of size 5']
+(x+1).xgcd(z) | TypeError | no common canonical parent for objects with parents: 'Univariate Polynomial Ring in x over Integer Ring' and 'Univariate Polynomial Ring in z over Integer Ring'
+(x+1).xgcd("a") | TypeError | no common canonical parent for objects with parents: 'Univariate Polynomial Ring in x over Integer Ring' and '<class 'str'>'
+(x+1).xgcd(1/2) | (1, 0, 2) | ['Univariate Polynomial Ring in x over Rational Field', 'Univariate Polynomial Ring in x over Rational Field', 'Univariate Polynomial Ring in x over Rational Field']
+(n+1).resultant(x+2) | 1 | Finite Field in a of size 3^2
+(n+1).resultant(2) | 2 | Finite Field in a of size 3^2
+(n+1).resultant(a) | a | Finite Field in a of size 3^2
+(g+1).resultant(n+a) | TypeError | no common canonical parent for objects with parents: 'Univariate Polynomial Ring in x over Finite Field of size 5' and 'Univariate Polynomial Ring in x over Finite Field in a of size 3^2'
+(g+1).resultant(a) | TypeError | no common canonical parent for objects with parents: 'Univariate Polynomial Ring in x over Finite Field of size 5' and 'Finite Field in a of size 3^2'
+(g+1).resultant(x+2) | 1 | Finite Field of size 5
+(g+1).resultant(X/2+2) | TypeError | no common canonical parent for objects with parents: 'Univariate Polynomial Ring in x over Finite Field of size 5' and 'Univariate Polynomial Ring in x over Rational Field'
+(g+1).resultant(X/5+2) | TypeError | no common canonical parent for objects with parents: 'Univariate Polynomial Ring in x over Finite Field of size 5' and 'Univariate Polynomial Ring in x over Rational Field'
+(g+1).resultant(1/2) | TypeError | no common canonical parent for objects with parents: 'Univariate Polynomial Ring in x over Finite Field of size 5' and 'Rational Field'
+(g+1).resultant(GF(7)["x"].gen()) | TypeError | no common canonical parent for objects with parents: 'Univariate Polynomial Ring in x over Finite Field of size 5' and 'Univariate Polynomial Ring in x over Finite Field of size 7'
+(g+1).resultant(object()) | TypeError | no common canonical parent for objects with parents: 'Univariate Polynomial Ring in x over Finite Field of size 5' and '<class 'object'>'
+(x+1).resultant(g+1) | 0 | Finite Field of size 5
+(x+1).resultant(n+a) | a + 2 | Finite Field in a of size 3^2
+(x+1).resultant(k+s) | s - 1 | Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095?
+(X+1).resultant(k+s) | s - 1 | Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095?
+(X+1).resultant(g+1) | TypeError | no common canonical parent for objects with parents: 'Univariate Polynomial Ring in x over Rational Field' and 'Univariate Polynomial Ring in x over Finite Field of size 5'
+(k+s).resultant(x+1) | -s + 1 | Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095?
+(k+s).resultant(X/2) | -1/2*s | Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095?
+(k+s).resultant(z) | TypeError | no common canonical parent for objects with parents: 'Univariate Polynomial Ring in x over Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095?' and 'Univariate Polynomial Ring in z over Integer Ring'
+(k+s).resultant(s) | s | Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095?
+(k+s).resultant(1/2) | 1/2 | Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095?
+(k+s).resultant(g) | TypeError | no common canonical parent for objects with parents: 'Univariate Polynomial Ring in x over Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095?' and 'Univariate Polynomial Ring in x over Finite Field of size 5'
+(z6+1).resultant(x+3) | 2 | Ring of integers modulo 6
+(z6+1).resultant(z+3) | TypeError | no common canonical parent for objects with parents: 'Univariate Polynomial Ring in x over Ring of integers modulo 6' and 'Univariate Polynomial Ring in z over Integer Ring'
+(z6+1).resultant(g) | TypeError | no common canonical parent for objects with parents: 'Univariate Polynomial Ring in x over Ring of integers modulo 6' and 'Univariate Polynomial Ring in x over Finite Field of size 5'
+(z6+1).resultant(3) | 3 | Ring of integers modulo 6
+(z6+1).resultant(Zmod(12)["x"].gen()) | 5 | Ring of integers modulo 6
+(z6^2+z6+1).discriminant() | 3 | Ring of integers modulo 6
+(2*z6^2+z6+1).discriminant() | 5 | Ring of integers modulo 6
+(2*z6^3+z6+1).discriminant() | 4 | Ring of integers modulo 6
+(3*z6^3+z6+1).discriminant() | 3 | Ring of integers modulo 6
+(3*z6^3+z6^2+1).discriminant() | 5 | Ring of integers modulo 6
+(3*z6^4+z6^2+1).discriminant() | 0 | Ring of integers modulo 6
+(2*z6+1).discriminant() | 1 | Ring of integers modulo 6
+(3*z6+1).discriminant() | 1 | Ring of integers modulo 6
+(5*z6^3+z6+1).discriminant() | 1 | Ring of integers modulo 6
+(5*z6^3+z6^2+1).discriminant() | 5 | Ring of integers modulo 6
+Zmod(4)["x"]([1,1,0,0,1]).discriminant() | 1 | Ring of integers modulo 4
+Zmod(4)["x"]([1,1,0,0,2]).discriminant() | 0 | Ring of integers modulo 4
+(2*g^5+g^4+1).discriminant() | 1 | Finite Field of size 5
+(2*g^5+g^2+1).discriminant() | 2 | Finite Field of size 5
+(a*n^3+n+1).discriminant() | 2*a | Finite Field in a of size 3^2
+(3*g^5+g+1).discriminant() | 2 | Finite Field of size 5
+(2*g^10+g^2+1).discriminant() | 3 | Finite Field of size 5
+(g+1).integral(var=g) | 3*x^2 + x | Univariate Polynomial Ring in x over Finite Field of size 5
+(g+1).integral(g) | 3*x^2 + x | Univariate Polynomial Ring in x over Finite Field of size 5
+(g+1).integral(None) | 3*x^2 + x | Univariate Polynomial Ring in x over Finite Field of size 5
+(n+1).integral(n) | 2*x^2 + x | Univariate Polynomial Ring in x over Finite Field in a of size 3^2
+(z6+1).integral(z6) | ZeroDivisionError | inverse of Mod(2, 6) does not exist
+Fx(0).integral(f) | 0 | Univariate Polynomial Ring in x over Finite Field of size 5
+(x+1).integral(x) | 1/2*x^2 + x | Univariate Polynomial Ring in x over Rational Field
+(X+1).integral(X) | 1/2*x^2 + x | Univariate Polynomial Ring in x over Rational Field
+(k+1).integral(k) | 1/2*x^2 + x | Univariate Polynomial Ring in x over Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095?
+Fx(0).xgcd(object()) | TypeError | no common canonical parent for objects with parents: 'Univariate Polynomial Ring in x over Finite Field of size 5' and '<class 'object'>'
+Fx(0).xgcd("a") | TypeError | no common canonical parent for objects with parents: 'Univariate Polynomial Ring in x over Finite Field of size 5' and '<class 'str'>'
+Fx(0).xgcd(x+7) | (x + 2, 0, 1) | ['Univariate Polynomial Ring in x over Finite Field of size 5', 'Univariate Polynomial Ring in x over Finite Field of size 5', 'Univariate Polynomial Ring in x over Finite Field of size 5']
+(g+1).xgcd(object()) | TypeError | no common canonical parent for objects with parents: 'Univariate Polynomial Ring in x over Finite Field of size 5' and '<class 'object'>'
+(g+1).xgcd(x+7) | (1, 4, 1) | ['Univariate Polynomial Ring in x over Finite Field of size 5', 'Univariate Polynomial Ring in x over Finite Field of size 5', 'Univariate Polynomial Ring in x over Finite Field of size 5']
+(g+1).xgcd(z+7) | TypeError | no common canonical parent for objects with parents: 'Univariate Polynomial Ring in x over Finite Field of size 5' and 'Univariate Polynomial Ring in z over Integer Ring'
+(g+1).xgcd(n+a) | TypeError | no common canonical parent for objects with parents: 'Univariate Polynomial Ring in x over Finite Field of size 5' and 'Univariate Polynomial Ring in x over Finite Field in a of size 3^2'
+(g+1).xgcd(f) | TypeError | no common canonical parent for objects with parents: 'Univariate Polynomial Ring in x over Finite Field of size 5' and 'Univariate Polynomial Ring in f over Finite Field of size 5'
+(g+1).xgcd(X/2) | TypeError | no common canonical parent for objects with parents: 'Univariate Polynomial Ring in x over Finite Field of size 5' and 'Univariate Polynomial Ring in x over Rational Field'
+(g+1).xgcd(GF(7)["x"].gen()) | TypeError | no common canonical parent for objects with parents: 'Univariate Polynomial Ring in x over Finite Field of size 5' and 'Univariate Polynomial Ring in x over Finite Field of size 7'
+(g+1).xgcd(None) | TypeError | no common canonical parent for objects with parents: 'Univariate Polynomial Ring in x over Finite Field of size 5' and '<class 'NoneType'>'
+(g+1).xgcd(3) | (1, 0, 2) | ['Univariate Polynomial Ring in x over Finite Field of size 5', 'Univariate Polynomial Ring in x over Finite Field of size 5', 'Univariate Polynomial Ring in x over Finite Field of size 5']
+(g+1).xgcd(1/2) | TypeError | no common canonical parent for objects with parents: 'Univariate Polynomial Ring in x over Finite Field of size 5' and 'Rational Field'
+(n+1).xgcd(g+2) | TypeError | no common canonical parent for objects with parents: 'Univariate Polynomial Ring in x over Finite Field in a of size 3^2' and 'Univariate Polynomial Ring in x over Finite Field of size 5'
+(n+1).xgcd(a) | (1, 0, a + 2) | ['Univariate Polynomial Ring in x over Finite Field in a of size 3^2', 'Univariate Polynomial Ring in x over Finite Field in a of size 3^2', 'Univariate Polynomial Ring in x over Finite Field in a of size 3^2']
+(z6+1).xgcd(z6+2) | (1, 5, 1) | ['Univariate Polynomial Ring in x over Ring of integers modulo 6', 'Univariate Polynomial Ring in x over Ring of integers modulo 6', 'Univariate Polynomial Ring in x over Ring of integers modulo 6']
+(z6+1).xgcd(object()) | TypeError | no common canonical parent for objects with parents: 'Univariate Polynomial Ring in x over Ring of integers modulo 6' and '<class 'object'>'
+KX(0).xgcd(object()) | TypeError | no common canonical parent for objects with parents: 'Univariate Polynomial Ring in x over Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095?' and '<class 'object'>'
+(k+s).xgcd(x+1) | (1, s + 1, -s - 1) | ['Univariate Polynomial Ring in x over Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095?', 'Univariate Polynomial Ring in x over Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095?', 'Univariate Polynomial Ring in x over Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095?']
+(k+s).xgcd(1/2) | (1, 0, 2) | ['Univariate Polynomial Ring in x over Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095?', 'Univariate Polynomial Ring in x over Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095?', 'Univariate Polynomial Ring in x over Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095?']
+(k+s).xgcd(z) | TypeError | no common canonical parent for objects with parents: 'Univariate Polynomial Ring in x over Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095?' and 'Univariate Polynomial Ring in z over Integer Ring'
+S(0).xgcd(object()) | TypeError | no common canonical parent for objects with parents: 'Univariate Polynomial Ring in x over Rational Field' and '<class 'object'>'
+S(0).xgcd("a") | TypeError | no common canonical parent for objects with parents: 'Univariate Polynomial Ring in x over Rational Field' and '<class 'str'>'
+S(0).xgcd(y) | TypeError | no common canonical parent for objects with parents: 'Univariate Polynomial Ring in x over Rational Field' and 'Univariate Polynomial Ring in y over Rational Field'
+R(0).xgcd(object()) | TypeError | no common canonical parent for objects with parents: 'Univariate Polynomial Ring in x over Integer Ring' and '<class 'object'>'
+R(0).xgcd(z) | TypeError | no common canonical parent for objects with parents: 'Univariate Polynomial Ring in x over Integer Ring' and 'Univariate Polynomial Ring in z over Integer Ring'
+g.xgcd(g+1) | (1, 4, 1) | ['Univariate Polynomial Ring in x over Finite Field of size 5', 'Univariate Polynomial Ring in x over Finite Field of size 5', 'Univariate Polynomial Ring in x over Finite Field of size 5']
+x.pseudo_quo_rem(g+1) | (1, 4) | ['Univariate Polynomial Ring in x over Finite Field of size 5', 'Univariate Polynomial Ring in x over Finite Field of size 5']
+g.pseudo_quo_rem(x+1) | (1, 4) | ['Univariate Polynomial Ring in x over Finite Field of size 5', 'Univariate Polynomial Ring in x over Finite Field of size 5']
+g.pseudo_quo_rem(2) | (2*x, 0) | ['Univariate Polynomial Ring in x over Finite Field of size 5', 'Univariate Polynomial Ring in x over Finite Field of size 5']
+g.pseudo_quo_rem(f) | TypeError | unsupported operand parent(s) for -: 'Univariate Polynomial Ring in x over Finite Field of size 5' and 'Univariate Polynomial Ring in f over Finite Field of size 5'
+(x^2+1).pseudo_quo_rem(X/2+1) | (1/2*x - 1, 5/4) | ['Univariate Polynomial Ring in x over Rational Field', 'Univariate Polynomial Ring in x over Rational Field']
+(k^2+1).pseudo_quo_rem(x+1) | (x - 1, 2) | ['Univariate Polynomial Ring in x over Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095?', 'Univariate Polynomial Ring in x over Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095?']
+(k^2+1).pseudo_quo_rem(X/2+1) | (1/2*x - 1, 5/4) | ['Univariate Polynomial Ring in x over Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095?', 'Univariate Polynomial Ring in x over Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095?']
+x.pseudo_quo_rem(z) | TypeError | unsupported operand parent(s) for -: 'Univariate Polynomial Ring in x over Integer Ring' and 'Univariate Polynomial Ring in z over Integer Ring'
+(z6^2+1).pseudo_quo_rem(2*z6+1) | (2*x + 5, 5) | ['Univariate Polynomial Ring in x over Ring of integers modulo 6', 'Univariate Polynomial Ring in x over Ring of integers modulo 6']
+(z6^2+1).pseudo_quo_rem(3*z6^2+1) | (1, 2) | ['Univariate Polynomial Ring in x over Ring of integers modulo 6', 'Univariate Polynomial Ring in x over Ring of integers modulo 6']
+z6.pseudo_quo_rem(2*z6^3+1) | ZeroDivisionError | inverse of Mod(2, 6) does not exist
+z6.pseudo_quo_rem(5*z6^3+1) | (0, 5*x) | ['Univariate Polynomial Ring in x over Ring of integers modulo 6', 'Univariate Polynomial Ring in x over Ring of integers modulo 6']
+(z6^2+1).pseudo_quo_rem(x+1) | (x + 5, 2) | ['Univariate Polynomial Ring in x over Ring of integers modulo 6', 'Univariate Polynomial Ring in x over Ring of integers modulo 6']
+x.pseudo_quo_rem(2*z6+1) | (1, 5) | ['Univariate Polynomial Ring in x over Ring of integers modulo 6', 'Univariate Polynomial Ring in x over Ring of integers modulo 6']
+z6.pseudo_quo_rem(z6*0) | ZeroDivisionError | Pseudo-division by zero is not possible
+(2*z6^2+1).pseudo_quo_rem(3*z6+1) | (4, 5) | ['Univariate Polynomial Ring in x over Ring of integers modulo 6', 'Univariate Polynomial Ring in x over Ring of integers modulo 6']
+(t+1).pseudo_quo_rem(t+1) | (1 + O(5^3), O(5^3)*t + O(5^3)) | ['Univariate Polynomial Ring in t over 5-adic Field with capped relative precision 3', 'Univariate Polynomial Ring in t over 5-adic Field with capped relative precision 3']
+(t^2+1).pseudo_quo_rem(t+1) | ((1 + O(5^3))*t + 4 + 4*5 + 4*5^2 + O(5^3), O(5^3)*t^2 + O(5^3)*t + 2 + O(5^3)) | ['Univariate Polynomial Ring in t over 5-adic Field with capped relative precision 3', 'Univariate Polynomial Ring in t over 5-adic Field with capped relative precision 3']
+(t^2+1).pseudo_quo_rem(5*t+1) | ((5 + O(5^4))*t + 4 + 4*5 + 4*5^2 + O(5^3), O(5^5)*t^2 + O(5^4)*t + 1 + 5^2 + O(5^3)) | ['Univariate Polynomial Ring in t over 5-adic Field with capped relative precision 3', 'Univariate Polynomial Ring in t over 5-adic Field with capped relative precision 3']
+(t^3+2*t+1).pseudo_quo_rem(5*t+3) | ((5^2 + O(5^5))*t^2 + (2*5 + 4*5^2 + 4*5^3 + O(5^4))*t + 4 + 5 + 2*5^2 + O(5^3), O(5^6)*t^3 + O(5^5)*t^2 + O(5^4)*t + 3 + 4*5 + 2*5^2 + O(5^3)) | ['Univariate Polynomial Ring in t over 5-adic Field with capped relative precision 3', 'Univariate Polynomial Ring in t over 5-adic Field with capped relative precision 3']
+(5*t^3+2*t+1).pseudo_quo_rem(t^2/5+3) | ((1 + O(5^3))*t, O(5^2)*t^3 + (2*5^-2 + 2 + O(5))*t + 5^-2 + O(5)) | ['Univariate Polynomial Ring in t over 5-adic Field with capped relative precision 3', 'Univariate Polynomial Ring in t over 5-adic Field with capped relative precision 3']
+t.pseudo_quo_rem(5*t^3+1) | (0, (5^-1 + O(5^2))*t) | ['Univariate Polynomial Ring in t over 5-adic Field with capped relative precision 3', 'Univariate Polynomial Ring in t over 5-adic Field with capped relative precision 3']
+t.pseudo_quo_rem(t) | (1 + O(5^3), O(5^3)*t) | ['Univariate Polynomial Ring in t over 5-adic Field with capped relative precision 3', 'Univariate Polynomial Ring in t over 5-adic Field with capped relative precision 3']
+(t^2).pseudo_quo_rem(t) | ((1 + O(5^3))*t, O(5^3)*t^2) | ['Univariate Polynomial Ring in t over 5-adic Field with capped relative precision 3', 'Univariate Polynomial Ring in t over 5-adic Field with capped relative precision 3']
+(t^2+5).pseudo_quo_rem(t+5) | ((1 + O(5^3))*t + 4*5 + 4*5^2 + 4*5^3 + O(5^4), O(5^3)*t^2 + O(5^4)*t + 5 + 5^2 + O(5^4)) | ['Univariate Polynomial Ring in t over 5-adic Field with capped relative precision 3', 'Univariate Polynomial Ring in t over 5-adic Field with capped relative precision 3']
+P(0).pseudo_quo_rem(t+1) | (0, 0) | ['Univariate Polynomial Ring in t over 5-adic Field with capped relative precision 3', 'Univariate Polynomial Ring in t over 5-adic Field with capped relative precision 3']
+P(3).pseudo_quo_rem(t+1) | (0, 3 + O(5^3)) | ['Univariate Polynomial Ring in t over 5-adic Field with capped relative precision 3', 'Univariate Polynomial Ring in t over 5-adic Field with capped relative precision 3']
+P(3).pseudo_quo_rem(P(4)) | (3 + O(5^3), 0) | ['Univariate Polynomial Ring in t over 5-adic Field with capped relative precision 3', 'Univariate Polynomial Ring in t over 5-adic Field with capped relative precision 3']
+(t+1).pseudo_quo_rem(P(5)) | ((5 + O(5^4))*t + 5 + O(5^4), 0) | ['Univariate Polynomial Ring in t over 5-adic Field with capped relative precision 3', 'Univariate Polynomial Ring in t over 5-adic Field with capped relative precision 3']
+(t+1).pseudo_quo_rem(P(0)) | ZeroDivisionError | Pseudo-division by zero is not possible
+(t+1).pseudo_quo_rem(t-t) | ZeroDivisionError | Pseudo-division by zero is not possible
+(t+1).pseudo_quo_rem(3) | ((3 + O(5^3))*t + 3 + O(5^3), 0) | ['Univariate Polynomial Ring in t over 5-adic Field with capped relative precision 3', 'Univariate Polynomial Ring in t over 5-adic Field with capped relative precision 3']
+(w+1).pseudo_quo_rem(w+1) | (1 + O(5^3), O(5^3)*w + O(5^3)) | ['Univariate Polynomial Ring in w over 5-adic Ring with capped relative precision 3', 'Univariate Polynomial Ring in w over 5-adic Ring with capped relative precision 3']
+(w^2+1).pseudo_quo_rem(5*w+1) | ((5 + O(5^4))*w + 4 + 4*5 + 4*5^2 + O(5^3), O(5^5)*w^2 + O(5^4)*w + 1 + 5^2 + O(5^3)) | ['Univariate Polynomial Ring in w over 5-adic Ring with capped relative precision 3', 'Univariate Polynomial Ring in w over 5-adic Ring with capped relative precision 3']
+(w^3+1).pseudo_quo_rem(5*w^2+w+1) | ((5 + O(5^4))*w + 4 + 4*5 + 4*5^2 + O(5^3), O(5^5)*w^3 + O(5^4)*w^2 + (1 + 4*5 + 4*5^2 + O(5^3))*w + 1 + 5^2 + O(5^3)) | ['Univariate Polynomial Ring in w over 5-adic Ring with capped relative precision 3', 'Univariate Polynomial Ring in w over 5-adic Ring with capped relative precision 3']
+w.pseudo_quo_rem(5*w^3+1) | (0, (5^-1 + O(5^2))*w) | ['Univariate Polynomial Ring in w over 5-adic Field with capped relative precision 3', 'Univariate Polynomial Ring in w over 5-adic Field with capped relative precision 3']
+w.pseudo_quo_rem(2*w^3+1) | (0, (3 + 2*5 + 2*5^2 + O(5^3))*w) | ['Univariate Polynomial Ring in w over 5-adic Field with capped relative precision 3', 'Univariate Polynomial Ring in w over 5-adic Field with capped relative precision 3']
+(w^2+1).pseudo_quo_rem(Qp(5,3)["w"].gen()/5+1) | ((5^-1 + O(5^2))*w + 4 + 4*5 + 4*5^2 + O(5^3), O(5)*w^2 + O(5^2)*w + 5^-2 + 1 + O(5)) | ['Univariate Polynomial Ring in w over 5-adic Field with capped relative precision 3', 'Univariate Polynomial Ring in w over 5-adic Field with capped relative precision 3']
+P([1,2,O(5^3)]).pseudo_quo_rem(t+1) | (2 + O(5^3), O(5^3)*t^2 + O(5^3)*t + 4 + 4*5 + 4*5^2 + O(5^3)) | ['Univariate Polynomial Ring in t over 5-adic Field with capped relative precision 3', 'Univariate Polynomial Ring in t over 5-adic Field with capped relative precision 3']
+P([1,2,1,O(5^3)]).pseudo_quo_rem(t+2) | ((1 + O(5^3))*t, O(5^3)*t^3 + O(5^3)*t^2 + O(5^3)*t + 1 + O(5^3)) | ['Univariate Polynomial Ring in t over 5-adic Field with capped relative precision 3', 'Univariate Polynomial Ring in t over 5-adic Field with capped relative precision 3']
+(t^4+3*t^3+5).pseudo_quo_rem(2*t^2+t+3) | ((4 + O(5^3))*t^2 + (2*5 + O(5^3))*t + 4 + 2*5 + 4*5^2 + O(5^3), O(5^3)*t^4 + O(5^3)*t^3 + O(5^3)*t^2 + (1 + 5 + 4*5^2 + O(5^3))*t + 3 + 4*5 + 2*5^2 + O(5^3)) | ['Univariate Polynomial Ring in t over 5-adic Field with capped relative precision 3', 'Univariate Polynomial Ring in t over 5-adic Field with capped relative precision 3']
+(t^4+3*t^3+5).pseudo_quo_rem(t^2+3) | ((1 + O(5^3))*t^2 + (3 + O(5^3))*t + 2 + 4*5 + 4*5^2 + O(5^3), O(5^3)*t^4 + O(5^3)*t^3 + O(5^3)*t^2 + (1 + 3*5 + 4*5^2 + O(5^3))*t + 4 + 2*5 + O(5^3)) | ['Univariate Polynomial Ring in t over 5-adic Field with capped relative precision 3', 'Univariate Polynomial Ring in t over 5-adic Field with capped relative precision 3']
+(t^4+3*t^3).pseudo_quo_rem(t^2) | ((1 + O(5^3))*t^2 + (3 + O(5^3))*t, O(5^3)*t^4 + O(5^3)*t^3) | ['Univariate Polynomial Ring in t over 5-adic Field with capped relative precision 3', 'Univariate Polynomial Ring in t over 5-adic Field with capped relative precision 3']
+(X^3+1).valuation(infinity) | -3 | Integer Ring
+(X^3+1).valuation(-infinity) | TypeError | The polynomial, p, must have the same parent as self.
+(x^3+1).valuation(infinity) | -3 | Integer Ring
+(g^3+1).valuation(infinity) | -3 | Integer Ring
+(n^3+1).valuation(infinity) | -3 | Integer Ring
+(k^3+1).valuation(infinity) | -3 | Integer Ring
+S(5).valuation(infinity) | 0 | Integer Ring
+(z6^3+1).valuation(infinity) | -3 | Integer Ring
+(X^3+1).valuation(float("inf")) | AttributeError | 'float' object has no attribute 'parent'
+(X^3+1).valuation(RR(infinity)) | TypeError | The polynomial, p, must have the same parent as self.
+(X+1).valuation(S.ideal(X+1)) | 1 | Integer Ring
+(X+1).valuation(S.ideal(1)) | ArithmeticError | The polynomial, p, must be non-constant.
+(X+1).valuation(S.ideal(0)) | ZeroDivisionError | division by zero polynomial
+((X+1)^3).valuation(S.ideal((X+1)^2,X^2-1)) | 3 | Integer Ring
+((X+1)^3*2).valuation(S.ideal(2*X+2)) | 3 | Integer Ring
+((g+1)^2).valuation(Fx.ideal(g+1)) | 2 | Integer Ring
+(X+1).valuation(ZZ.ideal(2)) | TypeError | The polynomial, p, must have the same parent as self.
+(X+1).valuation(QQ["y"].ideal(y+1)) | TypeError | The polynomial, p, must have the same parent as self.
+((g+1)^2).valuation(S.ideal(X+1)) | TypeError | The polynomial, p, must have the same parent as self.
+((X+1)^2).valuation(R.ideal(x+1)) | TypeError | The polynomial, p, must have the same parent as self.
+((x+1)^2).valuation(S.ideal(X+1)) | TypeError | The polynomial, p, must have the same parent as self.
+((X+1)^2).valuation(x+1) | 2 | Integer Ring
+((x+1)^2).valuation(X+1) | TypeError | no canonical coercion from Univariate Polynomial Ring in x over Rational Field to Univariate Polynomial Ring in x over Integer Ring
+((g+1)^2).valuation(x+1) | 2 | Integer Ring
+((g+1)^2).valuation(X+1) | TypeError | no canonical coercion from Univariate Polynomial Ring in x over Rational Field to Univariate Polynomial Ring in x over Finite Field of size 5
+((k+1)^2).valuation(X+1) | 2 | Integer Ring
+((n+1)^2).valuation(g+1) | TypeError | no canonical coercion from Univariate Polynomial Ring in x over Finite Field of size 5 to Univariate Polynomial Ring in x over Finite Field in a of size 3^2
+((z6+1)^2).valuation(z6+1) | 2 | Integer Ring
+((z6+1)^2).valuation() | 0 | Integer Ring
+((g+1)^2).valuation(y) | TypeError | no canonical coercion from Univariate Polynomial Ring in y over Rational Field to Univariate Polynomial Ring in x over Finite Field of size 5
+((X+1)^2).valuation(y) | TypeError | no canonical coercion from Univariate Polynomial Ring in y over Rational Field to Univariate Polynomial Ring in x over Rational Field
+((X+1)^2).valuation(2) | TypeError | The polynomial, p, must have the same parent as self.
+((X+1)^2).valuation(3/2) | TypeError | The polynomial, p, must have the same parent as self.
+((X+1)^2).valuation("a") | AttributeError | 'str' object has no attribute 'parent'
+((X+1)^2).valuation(object()) | AttributeError | 'object' object has no attribute 'parent'
+((X+1)^2).valuation(S) | TypeError | The polynomial, p, must have the same parent as self.
+((X+1)^2).valuation(k+1) | TypeError | no canonical coercion from Univariate Polynomial Ring in x over Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? to Univariate Polynomial Ring in x over Rational Field
+(25+5*t+t^2).valuation(val_of_var=1) | 2 | Integer Ring
+(25+5*t+t^2).valuation(1) | 2 | Integer Ring
+(25+5*t+t^2).valuation(val_of_var=None) | 0 | Integer Ring
+(25+5*t+t^2).valuation(infinity) | SignError | cannot multiply infinity by zero
+(25+5*t+t^2).valuation(val_of_var=1/2) | 1 | Rational Field
+(25+5*w+w^2).valuation(val_of_var=2) | 2 | Integer Ring
+R.lagrange_polynomial | AttributeError | 'PolynomialRing_integral_domain_with_category' object has no attribute 'lagrange_polynomial'
+Q.lagrange_polynomial([(0,1),(1,2)],algorithm="neville") | [2, q + 1] | ['Univariate Polynomial Ring in q over Rational Field', 'Univariate Polynomial Ring in q over Rational Field']
+KX.lagrange_polynomial([(0,1),(1,2),(2,7)],algorithm="neville",previous_row=S.lagrange_polynomial([(0,1),(1,2)],algorithm="neville")) | [7, 5*x - 3, 2*x^2 - x + 1] | ['Univariate Polynomial Ring in x over Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095?', 'Univariate Polynomial Ring in x over Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095?', 'Univariate Polynomial Ring in x over Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095?']
+KX.lagrange_polynomial([(0,1),(1,2),(2,7)],algorithm="neville",previous_row=[2,x+1]) | [7, 5*x - 3, 2*x^2 - x + 1] | ['Univariate Polynomial Ring in x over Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095?', 'Univariate Polynomial Ring in x over Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095?', 'Univariate Polynomial Ring in x over Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095?']
+S.lagrange_polynomial([(0,1),(1,2),(2,7)],algorithm="neville",previous_row=[2,x+1]) | [7, 5*x - 3, 2*x^2 - x + 1] | ['Univariate Polynomial Ring in x over Rational Field', 'Univariate Polynomial Ring in x over Rational Field', 'Univariate Polynomial Ring in x over Rational Field']
+S.lagrange_polynomial([(0,1),(1,2),(2,7)],algorithm="neville",previous_row=[k*0+2,k+1]) | [7, 5*x - 3, 2*x^2 - x + 1] | ['Univariate Polynomial Ring in x over Rational Field', 'Univariate Polynomial Ring in x over Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095?', 'Univariate Polynomial Ring in x over Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095?']
+Fx.lagrange_polynomial([(0,1),(1,2),(2,7)],algorithm="neville",previous_row=[2,x+1]) | [2, 2, 2*x^2 + 4*x + 1] | ['Univariate Polynomial Ring in x over Finite Field of size 5', 'Univariate Polynomial Ring in x over Finite Field of size 5', 'Univariate Polynomial Ring in x over Finite Field of size 5']
+S.lagrange_polynomial([(0,1),(1,2)],algorithm="neville",previous_row=[k*0+2,k+1]) | [2, x + 1] | ['Univariate Polynomial Ring in x over Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095?', 'Univariate Polynomial Ring in x over Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095?']
+S.lagrange_polynomial([(0,1),(0,2)],algorithm="pari") | PariError | impossible inverse in gdiv: 0
+S.lagrange_polynomial([(0,2),(0,2)],algorithm="pari") | PariError | impossible inverse in dvmdii: 0
+S.lagrange_polynomial([(0,1/2),(0,2)],algorithm="pari") | PariError | impossible inverse in gdiv: 0
+S.lagrange_polynomial([(1,2),(0,3),(0,2)],algorithm="pari") | PariError | impossible inverse in dvmdii: 0
+Zmod(6)["x"].lagrange_polynomial([(0,1)]) | AttributeError | 'PolynomialRing_dense_mod_n_with_category' object has no attribute 'lagrange_polynomial'
+Zmod(5)["x"].lagrange_polynomial([(0,1)]) | 1 | Univariate Polynomial Ring in x over Ring of integers modulo 5
+GF(5)["x"].lagrange_polynomial([(0,"a")]) | TypeError | unable to convert 'a' to an integer
+(5*x).roots(Zmod(15),multiplicities=False) | [0, 3, 6, 9, 12] | ['Ring of integers modulo 15', 'Ring of integers modulo 15', 'Ring of integers modulo 15', 'Ring of integers modulo 15', 'Ring of integers modulo 15']
+(3*x).roots(Zmod(15),multiplicities=False) | [0, 5, 10] | ['Ring of integers modulo 15', 'Ring of integers modulo 15', 'Ring of integers modulo 15']
+(7*x).roots(Zmod(14),multiplicities=False) | [0, 2, 4, 6, 8, 10, 12] | ['Ring of integers modulo 14', 'Ring of integers modulo 14', 'Ring of integers modulo 14', 'Ring of integers modulo 14', 'Ring of integers modulo 14', 'Ring of integers modulo 14', 'Ring of integers modulo 14']
+(7*x+7).roots(Zmod(49),multiplicities=False) | [6, 13, 20, 27, 34, 41, 48] | ['Ring of integers modulo 49', 'Ring of integers modulo 49', 'Ring of integers modulo 49', 'Ring of integers modulo 49', 'Ring of integers modulo 49', 'Ring of integers modulo 49', 'Ring of integers modulo 49']
+(5*x^2+5).roots(Zmod(25),multiplicities=False) | [2, 7, 12, 17, 22, 3, 8, 13, 18, 23] | ['Ring of integers modulo 25', 'Ring of integers modulo 25', 'Ring of integers modulo 25', 'Ring of integers modulo 25', 'Ring of integers modulo 25', 'Ring of integers modulo 25', 'Ring of integers modulo 25', 'Ring of integers modulo 25', 'Ring of integers modulo 25', 'Ring of integers modulo 25']
+(4*x).roots(Zmod(8),multiplicities=False) | [0, 2, 4, 6] | ['Ring of integers modulo 8', 'Ring of integers modulo 8', 'Ring of integers modulo 8', 'Ring of integers modulo 8']
+(3*x^2+3*x).roots(Zmod(27),multiplicities=False) | [0, 9, 18, 8, 17, 26] | ['Ring of integers modulo 27', 'Ring of integers modulo 27', 'Ring of integers modulo 27', 'Ring of integers modulo 27', 'Ring of integers modulo 27', 'Ring of integers modulo 27']
+(x*0).roots(Zmod(12),multiplicities=False) | ValueError | roots of 0 are not defined
+(x*0+12).roots(Zmod(12),multiplicities=False) | [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11] | ['Ring of integers modulo 12', 'Ring of integers modulo 12', 'Ring of integers modulo 12', 'Ring of integers modulo 12', 'Ring of integers modulo 12', 'Ring of integers modulo 12', 'Ring of integers modulo 12', 'Ring of integers modulo 12', 'Ring of integers modulo 12', 'Ring of integers modulo 12', 'Ring of integers modulo 12', 'Ring of integers modulo 12']
+(x^5-x).roots(Zmod(5^3),multiplicities=False) | [0, 124, 68, 57, 1] | ['Ring of integers modulo 125', 'Ring of integers modulo 125', 'Ring of integers modulo 125', 'Ring of integers modulo 125', 'Ring of integers modulo 125']
+(x^5-x).roots(Zmod(30),multiplicities=False) | [0, 24, 18, 12, 6, 20, 14, 8, 2, 26, 10, 4, 28, 22, 16, 15, 9, 3, 27, 21, 5, 29, 23, 17, 11, 25, 19, 13, 7, 1] | ['Ring of integers modulo 30', 'Ring of integers modulo 30', 'Ring of integers modulo 30', 'Ring of integers modulo 30', 'Ring of integers modulo 30', 'Ring of integers modulo 30', 'Ring of integers modulo 30', 'Ring of integers modulo 30', 'Ring of integers modulo 30', 'Ring of integers modulo 30', 'Ring of integers modulo 30', 'Ring of integers modulo 30', 'Ring of integers modulo 30', 'Ring of integers modulo 30', 'Ring of integers modulo 30', 'Ring of integers modulo 30', 'Ring of integers modulo 30', 'Ring of integers modulo 30', 'Ring of integers modulo 30', 'Ring of integers modulo 30', 'Ring of integers modulo 30', 'Ring of integers modulo 30', 'Ring of integers modulo 30', 'Ring of integers modulo 30', 'Ring of integers modulo 30', 'Ring of integers modulo 30', 'Ring of integers modulo 30', 'Ring of integers modulo 30', 'Ring of integers modulo 30', 'Ring of integers modulo 30']
+(x^3-x).roots(Zmod(3^3*5^2),multiplicities=False) | [0, 324, 351, 350, 674, 26, 325, 649, 1] | ['Ring of integers modulo 675', 'Ring of integers modulo 675', 'Ring of integers modulo 675', 'Ring of integers modulo 675', 'Ring of integers modulo 675', 'Ring of integers modulo 675', 'Ring of integers modulo 675', 'Ring of integers modulo 675', 'Ring of integers modulo 675']
+(x^2+x+1).roots(Zmod(7^4*3*13),multiplicities=False) | [46666, 3448, 90190, 46972] | ['Ring of integers modulo 93639', 'Ring of integers modulo 93639', 'Ring of integers modulo 93639', 'Ring of integers modulo 93639']
+(x^2).roots(Zmod(2^6),multiplicities=False) | [0, 32, 16, 48, 8, 40, 24, 56] | ['Ring of integers modulo 64', 'Ring of integers modulo 64', 'Ring of integers modulo 64', 'Ring of integers modulo 64', 'Ring of integers modulo 64', 'Ring of integers modulo 64', 'Ring of integers modulo 64', 'Ring of integers modulo 64']
+(x^2-17).roots(Zmod(2^7),multiplicities=False) | [41, 105, 23, 87] | ['Ring of integers modulo 128', 'Ring of integers modulo 128', 'Ring of integers modulo 128', 'Ring of integers modulo 128']
+(X^2-1).roots(Zmod(10^12),multiplicities=False) | [836425781249, 1, 336425781249, 500000000001, 499999999999, 663574218751, 999999999999, 163574218751] | ['Ring of integers modulo 1000000000000', 'Ring of integers modulo 1000000000000', 'Ring of integers modulo 1000000000000', 'Ring of integers modulo 1000000000000', 'Ring of integers modulo 1000000000000', 'Ring of integers modulo 1000000000000', 'Ring of integers modulo 1000000000000', 'Ring of integers modulo 1000000000000']
+(X^2-1).roots(Zmod(4*9*5*7),multiplicities=False) | [629, 449, 881, 701, 1189, 1009, 181, 1, 1259, 1079, 251, 71, 559, 379, 811, 631] | ['Ring of integers modulo 1260', 'Ring of integers modulo 1260', 'Ring of integers modulo 1260', 'Ring of integers modulo 1260', 'Ring of integers modulo 1260', 'Ring of integers modulo 1260', 'Ring of integers modulo 1260', 'Ring of integers modulo 1260', 'Ring of integers modulo 1260', 'Ring of integers modulo 1260', 'Ring of integers modulo 1260', 'Ring of integers modulo 1260', 'Ring of integers modulo 1260', 'Ring of integers modulo 1260', 'Ring of integers modulo 1260', 'Ring of integers modulo 1260']
+(z6^2-1).roots(Zmod(6)) | NotImplementedError | root finding with multiplicities for this polynomial not implemented (try the multiplicities=False option)
+(g^2-1).roots(RR) | [] | []
+(g^2-2).roots(RR) | [] | []
+(g^2-1).roots(CC) | [(-2.00000000000000*I, 1), (2.00000000000000*I, 1)] | ["<class 'tuple'>", "<class 'tuple'>"]
+(g^2-1).roots(QQ) | [] | []
+(g^2-1).roots(ZZ) | [] | []
+(g^2-1).roots(GF(7)) | [] | []
+(g^2-2).roots(GF(7)) | [(5, 1), (2, 1)] | ["<class 'tuple'>", "<class 'tuple'>"]
+(n^2-1).roots(GF(3)) | [(2, 1), (1, 1)] | ["<class 'tuple'>", "<class 'tuple'>"]
+(n^2-a).roots(GF(3)) | [] | []
+(n^2-1).roots(GF(5)) | [] | []
+(k^2-1).roots(Zmod(6)) | NotImplementedError | root finding with multiplicities for this polynomial not implemented (try the multiplicities=False option)
+(k^2-1).roots(Zmod(6),multiplicities=False) | [5, 1] | ['Ring of integers modulo 6', 'Ring of integers modulo 6']
+(k^2-s).roots(Zmod(6),multiplicities=False) | TypeError | Unable to coerce -s to a rational
+(k*0).roots(RR) | PariError | zero polynomial in roots
+(k^2-1).roots(RR) | [(-1.00000000000000, 1), (1.00000000000000, 1)] | ["<class 'tuple'>", "<class 'tuple'>"]
+(k*0).roots(GF(5)) | ArithmeticError | factorization of 0 is not defined
+(X*0).roots(GF(5)) | ArithmeticError | factorization of 0 is not defined
+(X*0).roots(ZZ) | ValueError | roots of 0 are not defined
+(x+1).valuation(-infinity) | TypeError | The polynomial, p, must have the same parent as self.
+(x+1).valuation(oo) | -1 | Integer Ring
+(x+1).valuation(p=oo) | -1 | Integer Ring
+(x^2+x).valuation(x.parent()) | TypeError | The polynomial, p, must have the same parent as self.
+(x+1).xgcd(2) | (2, 0, 1) | ['Univariate Polynomial Ring in x over Integer Ring', 'Univariate Polynomial Ring in x over Integer Ring', 'Univariate Polynomial Ring in x over Integer Ring']
+(x+1).xgcd(int(2)) | (2, 0, 1) | ['Univariate Polynomial Ring in x over Integer Ring', 'Univariate Polynomial Ring in x over Integer Ring', 'Univariate Polynomial Ring in x over Integer Ring']
+(x+1).xgcd(None) | TypeError | no common canonical parent for objects with parents: 'Univariate Polynomial Ring in x over Integer Ring' and '<class 'NoneType'>'
+(X+1).xgcd(1/2) | (1, 0, 2) | ['Univariate Polynomial Ring in x over Rational Field', 'Univariate Polynomial Ring in x over Rational Field', 'Univariate Polynomial Ring in x over Rational Field']
+(X+1).xgcd(x+2) | (1, -1, 1) | ['Univariate Polynomial Ring in x over Rational Field', 'Univariate Polynomial Ring in x over Rational Field', 'Univariate Polynomial Ring in x over Rational Field']
+(X+1).xgcd(k+s) | (1, -s - 1, s + 1) | ['Univariate Polynomial Ring in x over Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095?', 'Univariate Polynomial Ring in x over Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095?', 'Univariate Polynomial Ring in x over Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095?']
+(X+1).xgcd(g) | TypeError | no common canonical parent for objects with parents: 'Univariate Polynomial Ring in x over Rational Field' and 'Univariate Polynomial Ring in x over Finite Field of size 5'
+(X+1).xgcd(s) | (1, 0, 1/2*s) | ['Univariate Polynomial Ring in x over Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095?', 'Univariate Polynomial Ring in x over Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095?', 'Univariate Polynomial Ring in x over Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095?']
+(x+1).xgcd(s) | (1, 0, 1/2*s) | ['Univariate Polynomial Ring in x over Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095?', 'Univariate Polynomial Ring in x over Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095?', 'Univariate Polynomial Ring in x over Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095?']
+(x+1).xgcd(n+a) | (1, 2*a, a) | ['Univariate Polynomial Ring in x over Finite Field in a of size 3^2', 'Univariate Polynomial Ring in x over Finite Field in a of size 3^2', 'Univariate Polynomial Ring in x over Finite Field in a of size 3^2']
+(x+1).xgcd(a) | (1, 0, a + 2) | ['Univariate Polynomial Ring in x over Finite Field in a of size 3^2', 'Univariate Polynomial Ring in x over Finite Field in a of size 3^2', 'Univariate Polynomial Ring in x over Finite Field in a of size 3^2']
+(x+1).xgcd(GF(5)(2)) | (1, 0, 3) | ['Univariate Polynomial Ring in x over Finite Field of size 5', 'Univariate Polynomial Ring in x over Finite Field of size 5', 'Univariate Polynomial Ring in x over Finite Field of size 5']
+(g+1).xgcd(GF(7)(2)) | TypeError | no common canonical parent for objects with parents: 'Univariate Polynomial Ring in x over Finite Field of size 5' and 'Finite Field of size 7'
+(g+1).xgcd(int(3)) | (1, 0, 2) | ['Univariate Polynomial Ring in x over Finite Field of size 5', 'Univariate Polynomial Ring in x over Finite Field of size 5', 'Univariate Polynomial Ring in x over Finite Field of size 5']
+(x+1).xgcd(z6+2) | (1, 5, 1) | ['Univariate Polynomial Ring in x over Ring of integers modulo 6', 'Univariate Polynomial Ring in x over Ring of integers modulo 6', 'Univariate Polynomial Ring in x over Ring of integers modulo 6']
+(z6+1).xgcd(z6+1) | (x + 1, 0, 1) | ['Univariate Polynomial Ring in x over Ring of integers modulo 6', 'Univariate Polynomial Ring in x over Ring of integers modulo 6', 'Univariate Polynomial Ring in x over Ring of integers modulo 6']
+(z6+1).xgcd(2*z6+1) | ValueError | non-invertible elements encountered during XGCD
+(z6^2+1).xgcd(z6+1) | ValueError | non-invertible elements encountered during XGCD
+(z6^2+1).xgcd(3*z6+1) | ValueError | non-invertible elements encountered during XGCD
+(z6^2+1).xgcd(z6*0) | (x^2 + 1, 1, 0) | ['Univariate Polynomial Ring in x over Ring of integers modulo 6', 'Univariate Polynomial Ring in x over Ring of integers modulo 6', 'Univariate Polynomial Ring in x over Ring of integers modulo 6']
+(z6*0).xgcd(z6*0) | (0, 0, 1) | ['Univariate Polynomial Ring in x over Ring of integers modulo 6', 'Univariate Polynomial Ring in x over Ring of integers modulo 6', 'Univariate Polynomial Ring in x over Ring of integers modulo 6']
+(z6*0).xgcd(2*z6) | (2*x, 0, 1) | ['Univariate Polynomial Ring in x over Ring of integers modulo 6', 'Univariate Polynomial Ring in x over Ring of integers modulo 6', 'Univariate Polynomial Ring in x over Ring of integers modulo 6']
+(z6+1).xgcd(3) | ValueError | non-invertible elements encountered during XGCD
+xgcd(x+1,x+2) | (1, -1, 1) | ['Univariate Polynomial Ring in x over Integer Ring', 'Univariate Polynomial Ring in x over Integer Ring', 'Univariate Polynomial Ring in x over Integer Ring']
+xgcd(x, x^3+1) | (-1, x^2, -1) | ['Univariate Polynomial Ring in x over Integer Ring', 'Univariate Polynomial Ring in x over Integer Ring', 'Univariate Polynomial Ring in x over Integer Ring']
+xgcd(x+1,2) | (2, 0, 1) | ['Univariate Polynomial Ring in x over Integer Ring', 'Univariate Polynomial Ring in x over Integer Ring', 'Univariate Polynomial Ring in x over Integer Ring']
+xgcd(2,x+1) | (2, 1, 0) | ['Univariate Polynomial Ring in x over Integer Ring', 'Univariate Polynomial Ring in x over Integer Ring', 'Univariate Polynomial Ring in x over Integer Ring']
+xgcd(X+1,2) | (1, 0, 1/2) | ['Univariate Polynomial Ring in x over Rational Field', 'Univariate Polynomial Ring in x over Rational Field', 'Univariate Polynomial Ring in x over Rational Field']
+xgcd(2,X+1) | (1, 1/2, 0) | ['Univariate Polynomial Ring in x over Rational Field', 'Univariate Polynomial Ring in x over Rational Field', 'Univariate Polynomial Ring in x over Rational Field']
+xgcd(g+1,g) | (1, 1, 4) | ['Univariate Polynomial Ring in x over Finite Field of size 5', 'Univariate Polynomial Ring in x over Finite Field of size 5', 'Univariate Polynomial Ring in x over Finite Field of size 5']
+xgcd(6*x+6,4*x+4) | (4*x + 4, 0, 1) | ['Univariate Polynomial Ring in x over Integer Ring', 'Univariate Polynomial Ring in x over Integer Ring', 'Univariate Polynomial Ring in x over Integer Ring']
+xgcd(6*x+6,4*x+6) | (12, -4, 6) | ['Univariate Polynomial Ring in x over Integer Ring', 'Univariate Polynomial Ring in x over Integer Ring', 'Univariate Polynomial Ring in x over Integer Ring']
+xgcd(R(6),R(4)) | (2, 1, -1) | ['Integer Ring', 'Integer Ring', 'Integer Ring']
+(6*x+6).xgcd(-4*x-4) | (4*x + 4, 0, -1) | ['Univariate Polynomial Ring in x over Integer Ring', 'Univariate Polynomial Ring in x over Integer Ring', 'Univariate Polynomial Ring in x over Integer Ring']
+(x^2*3).xgcd(5*x) | (5*x, 0, 1) | ['Univariate Polynomial Ring in x over Integer Ring', 'Univariate Polynomial Ring in x over Integer Ring', 'Univariate Polynomial Ring in x over Integer Ring']
+(3*x^2).xgcd(R(5)) | (25, 0, 5) | ['Univariate Polynomial Ring in x over Integer Ring', 'Univariate Polynomial Ring in x over Integer Ring', 'Univariate Polynomial Ring in x over Integer Ring']
+(-x-1).xgcd(R(0)) | (-x - 1, 1, 0) | ['Univariate Polynomial Ring in x over Integer Ring', 'Integer Ring', 'Integer Ring']
+R(0).xgcd(-x-1) | (-x - 1, 0, 1) | ['Univariate Polynomial Ring in x over Integer Ring', 'Integer Ring', 'Integer Ring']
+(-x-1).xgcd(X*0) | (x + 1, -1, 0) | ['Univariate Polynomial Ring in x over Rational Field', 'Univariate Polynomial Ring in x over Rational Field', 'Univariate Polynomial Ring in x over Rational Field']
+(2*x+2).xgcd(X*0) | (x + 1, 1/2, 0) | ['Univariate Polynomial Ring in x over Rational Field', 'Univariate Polynomial Ring in x over Rational Field', 'Univariate Polynomial Ring in x over Rational Field']
+(X*0).xgcd(2*x+2) | (x + 1, 0, 1/2) | ['Univariate Polynomial Ring in x over Rational Field', 'Univariate Polynomial Ring in x over Rational Field', 'Univariate Polynomial Ring in x over Rational Field']
+(x*0).xgcd(X*0) | (0, 0, 0) | ['Univariate Polynomial Ring in x over Rational Field', 'Univariate Polynomial Ring in x over Rational Field', 'Univariate Polynomial Ring in x over Rational Field']
+(2*x).xgcd(QQ(0)) | (x, 1/2, 0) | ['Univariate Polynomial Ring in x over Rational Field', 'Univariate Polynomial Ring in x over Rational Field', 'Univariate Polynomial Ring in x over Rational Field']
+(x*0).xgcd(QQ(2)) | (1, 0, 1/2) | ['Univariate Polynomial Ring in x over Rational Field', 'Univariate Polynomial Ring in x over Rational Field', 'Univariate Polynomial Ring in x over Rational Field']
+(x*0).xgcd(2) | (2, 0, 1) | ['Univariate Polynomial Ring in x over Integer Ring', 'Integer Ring', 'Integer Ring']
+(g+1).resultant(3) | 3 | Finite Field of size 5
+(n+1).resultant(GF(3)(2)) | 2 | Finite Field in a of size 3^2
+(n+1).resultant(GF(3)["x"].gen()+1) | 0 | Finite Field in a of size 3^2
+(g+1).resultant(None) | TypeError | no common canonical parent for objects with parents: 'Univariate Polynomial Ring in x over Finite Field of size 5' and '<class 'NoneType'>'
+(g+1).resultant(x*0) | 0 | Finite Field of size 5
+(g*0).resultant(z) | TypeError | no common canonical parent for objects with parents: 'Univariate Polynomial Ring in x over Finite Field of size 5' and 'Univariate Polynomial Ring in z over Integer Ring'
+(k+1).resultant(object()) | TypeError | no common canonical parent for objects with parents: 'Univariate Polynomial Ring in x over Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095?' and '<class 'object'>'
+(z6+1).resultant(1/2) | TypeError | no common canonical parent for objects with parents: 'Univariate Polynomial Ring in x over Ring of integers modulo 6' and 'Rational Field'
+(z6+1).resultant(0) | ValueError | The Sylvester matrix is not defined for zero polynomials
+(z6+1).resultant(object()) | TypeError | no common canonical parent for objects with parents: 'Univariate Polynomial Ring in x over Ring of integers modulo 6' and '<class 'object'>'
+(z6+1).resultant(1/5) | TypeError | no common canonical parent for objects with parents: 'Univariate Polynomial Ring in x over Ring of integers modulo 6' and 'Rational Field'
+(x+1).truncate(-1) | 0 | Univariate Polynomial Ring in x over Integer Ring
+(x^3).truncate(3)==0 | True | <class 'bool'>
+(x^3).truncate(3).degree() | -1 | Integer Ring
+((X^3).truncate(3)).list() | [] | []
+bool((X^3).truncate(3)) | False | <class 'bool'>
+((g^3).truncate(3)).list() | [] | []
+((k^3).truncate(3)).degree() | -1 | Integer Ring
+(x^4-1).shift(-2).degree() | 2 | Integer Ring
+(5*x^2-5).roots(Zmod(30),multiplicities=False) | [5, 11, 17, 23, 29, 25, 1, 7, 13, 19] | ['Ring of integers modulo 30', 'Ring of integers modulo 30', 'Ring of integers modulo 30', 'Ring of integers modulo 30', 'Ring of integers modulo 30', 'Ring of integers modulo 30', 'Ring of integers modulo 30', 'Ring of integers modulo 30', 'Ring of integers modulo 30', 'Ring of integers modulo 30']
+(4*x^2-4).roots(Zmod(60),multiplicities=False) | [44, 56, 4, 16, 14, 26, 34, 46, 29, 41, 49, 1, 59, 11, 19, 31] | ['Ring of integers modulo 60', 'Ring of integers modulo 60', 'Ring of integers modulo 60', 'Ring of integers modulo 60', 'Ring of integers modulo 60', 'Ring of integers modulo 60', 'Ring of integers modulo 60', 'Ring of integers modulo 60', 'Ring of integers modulo 60', 'Ring of integers modulo 60', 'Ring of integers modulo 60', 'Ring of integers modulo 60', 'Ring of integers modulo 60', 'Ring of integers modulo 60', 'Ring of integers modulo 60', 'Ring of integers modulo 60']
+(15*x^2-15).roots(Zmod(120),multiplicities=False) | [105, 81, 57, 33, 9, 25, 1, 97, 73, 49, 65, 41, 17, 113, 89, 45, 21, 117, 93, 69, 85, 61, 37, 13, 109, 5, 101, 77, 53, 29, 75, 51, 27, 3, 99, 115, 91, 67, 43, 19, 35, 11, 107, 83, 59, 15, 111, 87, 63, 39, 55, 31, 7, 103, 79, 95, 71, 47, 23, 119] | ['Ring of integers modulo 120', 'Ring of integers modulo 120', 'Ring of integers modulo 120', 'Ring of integers modulo 120', 'Ring of integers modulo 120', 'Ring of integers modulo 120', 'Ring of integers modulo 120', 'Ring of integers modulo 120', 'Ring of integers modulo 120', 'Ring of integers modulo 120', 'Ring of integers modulo 120', 'Ring of integers modulo 120', 'Ring of integers modulo 120', 'Ring of integers modulo 120', 'Ring of integers modulo 120', 'Ring of integers modulo 120', 'Ring of integers modulo 120', 'Ring of integers modulo 120', 'Ring of integers modulo 120', 'Ring of integers modulo 120', 'Ring of integers modulo 120', 'Ring of integers modulo 120', 'Ring of integers modulo 120', 'Ring of integers modulo 120', 'Ring of integers modulo 120', 'Ring of integers modulo 120', 'Ring of integers modulo 120', 'Ring of integers modulo 120', 'Ring of integers modulo 120', 'Ring of integers modulo 120', 'Ring of integers modulo 120', 'Ring of integers modulo 120', 'Ring of integers modulo 120', 'Ring of integers modulo 120', 'Ring of integers modulo 120', 'Ring of integers modulo 120', 'Ring of integers modulo 120', 'Ring of integers modulo 120', 'Ring of integers modulo 120', 'Ring of integers modulo 120', 'Ring of integers modulo 120', 'Ring of integers modulo 120', 'Ring of integers modulo 120', 'Ring of integers modulo 120', 'Ring of integers modulo 120', 'Ring of integers modulo 120', 'Ring of integers modulo 120', 'Ring of integers modulo 120', 'Ring of integers modulo 120', 'Ring of integers modulo 120', 'Ring of integers modulo 120', 'Ring of integers modulo 120', 'Ring of integers modulo 120', 'Ring of integers modulo 120', 'Ring of integers modulo 120', 'Ring of integers modulo 120', 'Ring of integers modulo 120', 'Ring of integers modulo 120', 'Ring of integers modulo 120', 'Ring of integers modulo 120']
+(6*x).roots(Zmod(36),multiplicities=False) | [0, 6, 12, 18, 24, 30] | ['Ring of integers modulo 36', 'Ring of integers modulo 36', 'Ring of integers modulo 36', 'Ring of integers modulo 36', 'Ring of integers modulo 36', 'Ring of integers modulo 36']
+(15*x^2-15*x).roots(Zmod(5*3*4*7),multiplicities=False) | [0, 120, 336, 36, 252, 372, 168, 288, 84, 204, 280, 400, 196, 316, 112, 232, 28, 148, 364, 64, 140, 260, 56, 176, 392, 92, 308, 8, 224, 344, 105, 225, 21, 141, 357, 57, 273, 393, 189, 309, 385, 85, 301, 1, 217, 337, 133, 253, 49, 169, 245, 365, 161, 281, 77, 197, 413, 113, 329, 29] | ['Ring of integers modulo 420', 'Ring of integers modulo 420', 'Ring of integers modulo 420', 'Ring of integers modulo 420', 'Ring of integers modulo 420', 'Ring of integers modulo 420', 'Ring of integers modulo 420', 'Ring of integers modulo 420', 'Ring of integers modulo 420', 'Ring of integers modulo 420', 'Ring of integers modulo 420', 'Ring of integers modulo 420', 'Ring of integers modulo 420', 'Ring of integers modulo 420', 'Ring of integers modulo 420', 'Ring of integers modulo 420', 'Ring of integers modulo 420', 'Ring of integers modulo 420', 'Ring of integers modulo 420', 'Ring of integers modulo 420', 'Ring of integers modulo 420', 'Ring of integers modulo 420', 'Ring of integers modulo 420', 'Ring of integers modulo 420', 'Ring of integers modulo 420', 'Ring of integers modulo 420', 'Ring of integers modulo 420', 'Ring of integers modulo 420', 'Ring of integers modulo 420', 'Ring of integers modulo 420', 'Ring of integers modulo 420', 'Ring of integers modulo 420', 'Ring of integers modulo 420', 'Ring of integers modulo 420', 'Ring of integers modulo 420', 'Ring of integers modulo 420', 'Ring of integers modulo 420', 'Ring of integers modulo 420', 'Ring of integers modulo 420', 'Ring of integers modulo 420', 'Ring of integers modulo 420', 'Ring of integers modulo 420', 'Ring of integers modulo 420', 'Ring of integers modulo 420', 'Ring of integers modulo 420', 'Ring of integers modulo 420', 'Ring of integers modulo 420', 'Ring of integers modulo 420', 'Ring of integers modulo 420', 'Ring of integers modulo 420', 'Ring of integers modulo 420', 'Ring of integers modulo 420', 'Ring of integers modulo 420', 'Ring of integers modulo 420', 'Ring of integers modulo 420', 'Ring of integers modulo 420', 'Ring of integers modulo 420', 'Ring of integers modulo 420', 'Ring of integers modulo 420', 'Ring of integers modulo 420']
+(6*x^2-6*x).roots(Zmod(6*4*5),multiplicities=False) | [0, 96, 40, 16, 80, 56, 60, 36, 100, 76, 20, 116, 105, 81, 25, 1, 65, 41, 45, 21, 85, 61, 5, 101] | ['Ring of integers modulo 120', 'Ring of integers modulo 120', 'Ring of integers modulo 120', 'Ring of integers modulo 120', 'Ring of integers modulo 120', 'Ring of integers modulo 120', 'Ring of integers modulo 120', 'Ring of integers modulo 120', 'Ring of integers modulo 120', 'Ring of integers modulo 120', 'Ring of integers modulo 120', 'Ring of integers modulo 120', 'Ring of integers modulo 120', 'Ring of integers modulo 120', 'Ring of integers modulo 120', 'Ring of integers modulo 120', 'Ring of integers modulo 120', 'Ring of integers modulo 120', 'Ring of integers modulo 120', 'Ring of integers modulo 120', 'Ring of integers modulo 120', 'Ring of integers modulo 120', 'Ring of integers modulo 120', 'Ring of integers modulo 120']
+(9*x^3-9*x).roots(Zmod(81*2),multiplicities=False) | [0, 108, 54, 90, 36, 144, 18, 126, 72, 82, 28, 136, 10, 118, 64, 100, 46, 154, 8, 116, 62, 98, 44, 152, 26, 134, 80, 81, 27, 135, 9, 117, 63, 99, 45, 153, 1, 109, 55, 91, 37, 145, 19, 127, 73, 89, 35, 143, 17, 125, 71, 107, 53, 161] | ['Ring of integers modulo 162', 'Ring of integers modulo 162', 'Ring of integers modulo 162', 'Ring of integers modulo 162', 'Ring of integers modulo 162', 'Ring of integers modulo 162', 'Ring of integers modulo 162', 'Ring of integers modulo 162', 'Ring of integers modulo 162', 'Ring of integers modulo 162', 'Ring of integers modulo 162', 'Ring of integers modulo 162', 'Ring of integers modulo 162', 'Ring of integers modulo 162', 'Ring of integers modulo 162', 'Ring of integers modulo 162', 'Ring of integers modulo 162', 'Ring of integers modulo 162', 'Ring of integers modulo 162', 'Ring of integers modulo 162', 'Ring of integers modulo 162', 'Ring of integers modulo 162', 'Ring of integers modulo 162', 'Ring of integers modulo 162', 'Ring of integers modulo 162', 'Ring of integers modulo 162', 'Ring of integers modulo 162', 'Ring of integers modulo 162', 'Ring of integers modulo 162', 'Ring of integers modulo 162', 'Ring of integers modulo 162', 'Ring of integers modulo 162', 'Ring of integers modulo 162', 'Ring of integers modulo 162', 'Ring of integers modulo 162', 'Ring of integers modulo 162', 'Ring of integers modulo 162', 'Ring of integers modulo 162', 'Ring of integers modulo 162', 'Ring of integers modulo 162', 'Ring of integers modulo 162', 'Ring of integers modulo 162', 'Ring of integers modulo 162', 'Ring of integers modulo 162', 'Ring of integers modulo 162', 'Ring of integers modulo 162', 'Ring of integers modulo 162', 'Ring of integers modulo 162', 'Ring of integers modulo 162', 'Ring of integers modulo 162', 'Ring of integers modulo 162', 'Ring of integers modulo 162', 'Ring of integers modulo 162', 'Ring of integers modulo 162']
+(9*x^3-9*x).roots(Zmod(81),multiplicities=False) | [0, 27, 54, 9, 36, 63, 18, 45, 72, 1, 28, 55, 10, 37, 64, 19, 46, 73, 8, 35, 62, 17, 44, 71, 26, 53, 80] | ['Ring of integers modulo 81', 'Ring of integers modulo 81', 'Ring of integers modulo 81', 'Ring of integers modulo 81', 'Ring of integers modulo 81', 'Ring of integers modulo 81', 'Ring of integers modulo 81', 'Ring of integers modulo 81', 'Ring of integers modulo 81', 'Ring of integers modulo 81', 'Ring of integers modulo 81', 'Ring of integers modulo 81', 'Ring of integers modulo 81', 'Ring of integers modulo 81', 'Ring of integers modulo 81', 'Ring of integers modulo 81', 'Ring of integers modulo 81', 'Ring of integers modulo 81', 'Ring of integers modulo 81', 'Ring of integers modulo 81', 'Ring of integers modulo 81', 'Ring of integers modulo 81', 'Ring of integers modulo 81', 'Ring of integers modulo 81', 'Ring of integers modulo 81', 'Ring of integers modulo 81', 'Ring of integers modulo 81']
+(x^3+3*x).roots(Zmod(27),multiplicities=False) | [0, 9, 18] | ['Ring of integers modulo 27', 'Ring of integers modulo 27', 'Ring of integers modulo 27']
+(x^3+9*x^2).roots(Zmod(27),multiplicities=False) | [0, 9, 18, 3, 12, 21, 6, 15, 24] | ['Ring of integers modulo 27', 'Ring of integers modulo 27', 'Ring of integers modulo 27', 'Ring of integers modulo 27', 'Ring of integers modulo 27', 'Ring of integers modulo 27', 'Ring of integers modulo 27', 'Ring of integers modulo 27', 'Ring of integers modulo 27']
+(x^4-x^2).roots(Zmod(25),multiplicities=False) | [0, 5, 10, 15, 20, 24, 1] | ['Ring of integers modulo 25', 'Ring of integers modulo 25', 'Ring of integers modulo 25', 'Ring of integers modulo 25', 'Ring of integers modulo 25', 'Ring of integers modulo 25', 'Ring of integers modulo 25']
+(x^2-1).roots(Zmod(16),multiplicities=False) | [1, 9, 7, 15] | ['Ring of integers modulo 16', 'Ring of integers modulo 16', 'Ring of integers modulo 16', 'Ring of integers modulo 16']
+(x^3-3*x^2+3*x-1).roots(Zmod(27),multiplicities=False) | [1, 10, 19, 4, 13, 22, 7, 16, 25] | ['Ring of integers modulo 27', 'Ring of integers modulo 27', 'Ring of integers modulo 27', 'Ring of integers modulo 27', 'Ring of integers modulo 27', 'Ring of integers modulo 27', 'Ring of integers modulo 27', 'Ring of integers modulo 27', 'Ring of integers modulo 27']
+(3*x^2-3).roots(Zmod(9*8),multiplicities=False) | [1, 49, 25, 65, 41, 17, 37, 13, 61, 29, 5, 53, 19, 67, 43, 11, 59, 35, 55, 31, 7, 47, 23, 71] | ['Ring of integers modulo 72', 'Ring of integers modulo 72', 'Ring of integers modulo 72', 'Ring of integers modulo 72', 'Ring of integers modulo 72', 'Ring of integers modulo 72', 'Ring of integers modulo 72', 'Ring of integers modulo 72', 'Ring of integers modulo 72', 'Ring of integers modulo 72', 'Ring of integers modulo 72', 'Ring of integers modulo 72', 'Ring of integers modulo 72', 'Ring of integers modulo 72', 'Ring of integers modulo 72', 'Ring of integers modulo 72', 'Ring of integers modulo 72', 'Ring of integers modulo 72', 'Ring of integers modulo 72', 'Ring of integers modulo 72', 'Ring of integers modulo 72', 'Ring of integers modulo 72', 'Ring of integers modulo 72', 'Ring of integers modulo 72']
+P(0).pseudo_quo_rem(P(5)) | (0, 0) | ['Univariate Polynomial Ring in t over 5-adic Field with capped relative precision 3', 'Univariate Polynomial Ring in t over 5-adic Field with capped relative precision 3']
+P(0).pseudo_quo_rem(5*t^2+1) | (0, 0) | ['Univariate Polynomial Ring in t over 5-adic Field with capped relative precision 3', 'Univariate Polynomial Ring in t over 5-adic Field with capped relative precision 3']
+P(0).pseudo_quo_rem(5*t+1) | (0, 0) | ['Univariate Polynomial Ring in t over 5-adic Field with capped relative precision 3', 'Univariate Polynomial Ring in t over 5-adic Field with capped relative precision 3']
+KX(0).pseudo_quo_rem(KX(2)) | (0, 0) | ['Univariate Polynomial Ring in x over Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095?', 'Univariate Polynomial Ring in x over Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095?']
+(t-t).pseudo_quo_rem(P(5)) | (O(5^2)*t, 0) | ['Univariate Polynomial Ring in t over 5-adic Field with capped relative precision 3', 'Univariate Polynomial Ring in t over 5-adic Field with capped relative precision 3']
+(t-t+3).pseudo_quo_rem(P(5)) | (O(5^3)*t + 3 + O(5^3), 0) | ['Univariate Polynomial Ring in t over 5-adic Field with capped relative precision 3', 'Univariate Polynomial Ring in t over 5-adic Field with capped relative precision 3']
+(t-t).pseudo_quo_rem(t+1) | (0, O(5^3)*t) | ['Univariate Polynomial Ring in t over 5-adic Field with capped relative precision 3', 'Univariate Polynomial Ring in t over 5-adic Field with capped relative precision 3']
+(t^2+1).pseudo_quo_rem(P(5)) | ((5^2 + O(5^5))*t^2 + 5^2 + O(5^5), 0) | ['Univariate Polynomial Ring in t over 5-adic Field with capped relative precision 3', 'Univariate Polynomial Ring in t over 5-adic Field with capped relative precision 3']
+(t^2+1).pseudo_quo_rem(P([5,O(5^2)])) | ((5^2 + O(5^5))*t^2 + 5^2 + O(5^5), 0) | ['Univariate Polynomial Ring in t over 5-adic Field with capped relative precision 3', 'Univariate Polynomial Ring in t over 5-adic Field with capped relative precision 3']
+P([1,1,O(5^3)]).pseudo_quo_rem(P(5)) | (O(5^4)*t^2 + (5 + O(5^4))*t + 5 + O(5^4), 0) | ['Univariate Polynomial Ring in t over 5-adic Field with capped relative precision 3', 'Univariate Polynomial Ring in t over 5-adic Field with capped relative precision 3']
+P([1,0,1,O(5^3)]).pseudo_quo_rem(P(2)) | (O(5^3)*t^3 + (4 + O(5^3))*t^2 + 4 + O(5^3), 0) | ['Univariate Polynomial Ring in t over 5-adic Field with capped relative precision 3', 'Univariate Polynomial Ring in t over 5-adic Field with capped relative precision 3']
+(t^2+1).pseudo_quo_rem(1/2) | ((4 + 3*5 + 3*5^2 + O(5^3))*t^2 + 4 + 3*5 + 3*5^2 + O(5^3), 0) | ['Univariate Polynomial Ring in t over 5-adic Field with capped relative precision 3', 'Univariate Polynomial Ring in t over 5-adic Field with capped relative precision 3']
+(w^2+1).pseudo_quo_rem(3) | ((4 + 5 + O(5^3))*w^2 + 4 + 5 + O(5^3), 0) | ['Univariate Polynomial Ring in w over 5-adic Ring with capped relative precision 3', 'Univariate Polynomial Ring in w over 5-adic Ring with capped relative precision 3']
+(t^2+1).pseudo_quo_rem(QQ["t"].gen()+1) | ((1 + O(5^3))*t + 4 + 4*5 + 4*5^2 + O(5^3), O(5^3)*t^2 + O(5^3)*t + 2 + O(5^3)) | ['Univariate Polynomial Ring in t over 5-adic Field with capped relative precision 3', 'Univariate Polynomial Ring in t over 5-adic Field with capped relative precision 3']
+(t^2+1).pseudo_quo_rem(ZZ["t"].gen()+1) | ((1 + O(5^3))*t + 4 + 4*5 + 4*5^2 + O(5^3), O(5^3)*t^2 + O(5^3)*t + 2 + O(5^3)) | ['Univariate Polynomial Ring in t over 5-adic Field with capped relative precision 3', 'Univariate Polynomial Ring in t over 5-adic Field with capped relative precision 3']
+(ZZ["t"].gen()^2+1).pseudo_quo_rem(5*t+1) | ((5 + O(5^4))*t + 4 + 4*5 + 4*5^2 + O(5^3), O(5^5)*t^2 + O(5^4)*t + 1 + 5^2 + O(5^3)) | ['Univariate Polynomial Ring in t over 5-adic Field with capped relative precision 3', 'Univariate Polynomial Ring in t over 5-adic Field with capped relative precision 3']
+(QQ["t"].gen()^2+1).pseudo_quo_rem(5*t+1) | ((5 + O(5^4))*t + 4 + 4*5 + 4*5^2 + O(5^3), O(5^5)*t^2 + O(5^4)*t + 1 + 5^2 + O(5^3)) | ['Univariate Polynomial Ring in t over 5-adic Field with capped relative precision 3', 'Univariate Polynomial Ring in t over 5-adic Field with capped relative precision 3']
+(z6^2+3*z6+1).pseudo_quo_rem(2) | (4*x^2 + 4, 0) | ['Univariate Polynomial Ring in x over Ring of integers modulo 6', 'Univariate Polynomial Ring in x over Ring of integers modulo 6']
+(z6^3+1).pseudo_quo_rem(2*z6+1) | (4*x^2 + 4*x + 1, 1) | ['Univariate Polynomial Ring in x over Ring of integers modulo 6', 'Univariate Polynomial Ring in x over Ring of integers modulo 6']
+(2*z6^3+1).pseudo_quo_rem(3*z6+1) | (2, 1) | ['Univariate Polynomial Ring in x over Ring of integers modulo 6', 'Univariate Polynomial Ring in x over Ring of integers modulo 6']
+(2*z6^3+5*z6+1).pseudo_quo_rem(3*z6+2) | (5, 5) | ['Univariate Polynomial Ring in x over Ring of integers modulo 6', 'Univariate Polynomial Ring in x over Ring of integers modulo 6']
+(3*z6^3+5*z6+1).pseudo_quo_rem(2*z6^2+1) | (0, 2*x + 4) | ['Univariate Polynomial Ring in x over Ring of integers modulo 6', 'Univariate Polynomial Ring in x over Ring of integers modulo 6']
+(3*z6).pseudo_quo_rem(2*z6+1) | (3, 3) | ['Univariate Polynomial Ring in x over Ring of integers modulo 6', 'Univariate Polynomial Ring in x over Ring of integers modulo 6']
+(3*z6+1).pseudo_quo_rem(2*z6^2+1) | (0, 3*x + 1) | ['Univariate Polynomial Ring in x over Ring of integers modulo 6', 'Univariate Polynomial Ring in x over Ring of integers modulo 6']
+(P([1,O(5^3)])).valuation(1) | 0 | Integer Ring
+Qp(5,3)["t"]([25,O(5),1]).valuation(val_of_var=1) | 2 | Integer Ring
+(5*t^2+25).valuation(val_of_var=-1) | -1 | Integer Ring
+(5*t^2+25).valuation(val_of_var=RR(2)) | 2.00000000000000 | Real Field with 53 bits of precision
+(5*t^2+25).valuation(val_of_var=int(2)) | 2 | Integer Ring
+(5*t^2+25).valuation(-infinity) | SignError | cannot multiply infinity by zero
+(1+5*t^2+25*t).valuation(-infinity) | SignError | cannot multiply infinity by zero
+(X^2-1/3).roots(Zmod(6),multiplicities=False) | ZeroDivisionError | inverse of Mod(3, 6) does not exist
+(X^2-1/5).roots(Zmod(6),multiplicities=False) | [] | []
+(X^2-1/5).roots(Zmod(6)) | NotImplementedError | root finding with multiplicities for this polynomial not implemented (try the multiplicities=False option)
+(x*0).roots(Zmod(6)) | ValueError | roots of 0 are not defined
+(x*0).roots(Zmod(6),multiplicities=False) | ValueError | roots of 0 are not defined
+(x*0+3).roots(Zmod(6)) | NotImplementedError | root finding with multiplicities for this polynomial not implemented (try the multiplicities=False option)
+(x*0+3).roots(Zmod(6),multiplicities=False) | [] | []
+(x^2-1).roots(Zmod(6)) | NotImplementedError | root finding with multiplicities for this polynomial not implemented (try the multiplicities=False option)
+(x^2-1).roots(Zmod(6),multiplicities=False) | [5, 1] | ['Ring of integers modulo 6', 'Ring of integers modulo 6']
+(x^3-x).roots(Zmod(6)) | NotImplementedError | root finding with multiplicities for this polynomial not implemented (try the multiplicities=False option)
+(x^3-x).roots(Zmod(6),multiplicities=False) | [0, 2, 4, 3, 5, 1] | ['Ring of integers modulo 6', 'Ring of integers modulo 6', 'Ring of integers modulo 6', 'Ring of integers modulo 6', 'Ring of integers modulo 6', 'Ring of integers modulo 6']
+(2*x+2).roots(Zmod(6)) | NotImplementedError | root finding with multiplicities for this polynomial not implemented (try the multiplicities=False option)
+(2*x+2).roots(Zmod(6),multiplicities=False) | [2, 5] | ['Ring of integers modulo 6', 'Ring of integers modulo 6']
+(x*0+6).roots(Zmod(6)) | NotImplementedError | root finding with multiplicities for this polynomial not implemented (try the multiplicities=False option)
+(x*0+6).roots(Zmod(6),multiplicities=False) | [0, 1, 2, 3, 4, 5] | ['Ring of integers modulo 6', 'Ring of integers modulo 6', 'Ring of integers modulo 6', 'Ring of integers modulo 6', 'Ring of integers modulo 6', 'Ring of integers modulo 6']
+(x*0).roots(Zmod(8)) | ValueError | roots of 0 are not defined
+(x*0).roots(Zmod(8),multiplicities=False) | ValueError | roots of 0 are not defined
+(x*0+3).roots(Zmod(8)) | NotImplementedError | root finding with multiplicities for this polynomial not implemented (try the multiplicities=False option)
+(x*0+3).roots(Zmod(8),multiplicities=False) | [] | []
+(x^2-1).roots(Zmod(8)) | NotImplementedError | root finding with multiplicities for this polynomial not implemented (try the multiplicities=False option)
+(x^2-1).roots(Zmod(8),multiplicities=False) | [1, 5, 3, 7] | ['Ring of integers modulo 8', 'Ring of integers modulo 8', 'Ring of integers modulo 8', 'Ring of integers modulo 8']
+(x^3-x).roots(Zmod(8)) | NotImplementedError | root finding with multiplicities for this polynomial not implemented (try the multiplicities=False option)
+(x^3-x).roots(Zmod(8),multiplicities=False) | [0, 1, 5, 3, 7] | ['Ring of integers modulo 8', 'Ring of integers modulo 8', 'Ring of integers modulo 8', 'Ring of integers modulo 8', 'Ring of integers modulo 8']
+(2*x+2).roots(Zmod(8)) | NotImplementedError | root finding with multiplicities for this polynomial not implemented (try the multiplicities=False option)
+(2*x+2).roots(Zmod(8),multiplicities=False) | [3, 7] | ['Ring of integers modulo 8', 'Ring of integers modulo 8']
+(x*0+6).roots(Zmod(8)) | NotImplementedError | root finding with multiplicities for this polynomial not implemented (try the multiplicities=False option)
+(x*0+6).roots(Zmod(8),multiplicities=False) | [] | []
+(x*0).roots(Zmod(9)) | ValueError | roots of 0 are not defined
+(x*0).roots(Zmod(9),multiplicities=False) | ValueError | roots of 0 are not defined
+(x*0+3).roots(Zmod(9)) | NotImplementedError | root finding with multiplicities for this polynomial not implemented (try the multiplicities=False option)
+(x*0+3).roots(Zmod(9),multiplicities=False) | [] | []
+(x^2-1).roots(Zmod(9)) | NotImplementedError | root finding with multiplicities for this polynomial not implemented (try the multiplicities=False option)
+(x^2-1).roots(Zmod(9),multiplicities=False) | [8, 1] | ['Ring of integers modulo 9', 'Ring of integers modulo 9']
+(x^3-x).roots(Zmod(9)) | NotImplementedError | root finding with multiplicities for this polynomial not implemented (try the multiplicities=False option)
+(x^3-x).roots(Zmod(9),multiplicities=False) | [0, 8, 1] | ['Ring of integers modulo 9', 'Ring of integers modulo 9', 'Ring of integers modulo 9']
+(2*x+2).roots(Zmod(9)) | NotImplementedError | root finding with multiplicities for this polynomial not implemented (try the multiplicities=False option)
+(2*x+2).roots(Zmod(9),multiplicities=False) | [8] | ['Ring of integers modulo 9']
+(x*0+6).roots(Zmod(9)) | NotImplementedError | root finding with multiplicities for this polynomial not implemented (try the multiplicities=False option)
+(x*0+6).roots(Zmod(9),multiplicities=False) | [] | []
+(x*0).roots(RR) | ValueError | roots of 0 are not defined
+(x*0).roots(RR,multiplicities=False) | ValueError | roots of 0 are not defined
+(x*0+3).roots(RR) | [] | []
+(x*0+3).roots(RR,multiplicities=False) | [] | []
+(x^2-1).roots(RR) | [(-1.00000000000000, 1), (1.00000000000000, 1)] | ["<class 'tuple'>", "<class 'tuple'>"]
+(x^2-1).roots(RR,multiplicities=False) | [-1.00000000000000, 1.00000000000000] | ['Real Field with 53 bits of precision', 'Real Field with 53 bits of precision']
+(x^3-x).roots(RR) | [(-1.00000000000000, 1), (0.000000000000000, 1), (1.00000000000000, 1)] | ["<class 'tuple'>", "<class 'tuple'>", "<class 'tuple'>"]
+(x^3-x).roots(RR,multiplicities=False) | [-1.00000000000000, 0.000000000000000, 1.00000000000000] | ['Real Field with 53 bits of precision', 'Real Field with 53 bits of precision', 'Real Field with 53 bits of precision']
+(2*x+2).roots(RR) | [(-1.00000000000000, 1)] | ["<class 'tuple'>"]
+(2*x+2).roots(RR,multiplicities=False) | [-1.00000000000000] | ['Real Field with 53 bits of precision']
+(x*0+6).roots(RR) | [] | []
+(x*0+6).roots(RR,multiplicities=False) | [] | []
+(x*0).roots(CC) | ValueError | roots of 0 are not defined
+(x*0).roots(CC,multiplicities=False) | ValueError | roots of 0 are not defined
+(x*0+3).roots(CC) | [] | []
+(x*0+3).roots(CC,multiplicities=False) | [] | []
+(x^2-1).roots(CC) | [(-1.00000000000000, 1), (1.00000000000000, 1)] | ["<class 'tuple'>", "<class 'tuple'>"]
+(x^2-1).roots(CC,multiplicities=False) | [-1.00000000000000, 1.00000000000000] | ['Complex Field with 53 bits of precision', 'Complex Field with 53 bits of precision']
+(x^3-x).roots(CC) | [(-1.00000000000000, 1), (0.000000000000000, 1), (1.00000000000000, 1)] | ["<class 'tuple'>", "<class 'tuple'>", "<class 'tuple'>"]
+(x^3-x).roots(CC,multiplicities=False) | [-1.00000000000000, 0.000000000000000, 1.00000000000000] | ['Complex Field with 53 bits of precision', 'Complex Field with 53 bits of precision', 'Complex Field with 53 bits of precision']
+(2*x+2).roots(CC) | [(-1.00000000000000, 1)] | ["<class 'tuple'>"]
+(2*x+2).roots(CC,multiplicities=False) | [-1.00000000000000] | ['Complex Field with 53 bits of precision']
+(x*0+6).roots(CC) | [] | []
+(x*0+6).roots(CC,multiplicities=False) | [] | []
+(x*0).roots(QQ) | ValueError | roots of 0 are not defined
+(x*0).roots(QQ,multiplicities=False) | ValueError | roots of 0 are not defined
+(x*0+3).roots(QQ) | [] | []
+(x*0+3).roots(QQ,multiplicities=False) | [] | []
+(x^2-1).roots(QQ) | [(1, 1), (-1, 1)] | ["<class 'tuple'>", "<class 'tuple'>"]
+(x^2-1).roots(QQ,multiplicities=False) | [1, -1] | ['Rational Field', 'Rational Field']
+(x^3-x).roots(QQ) | [(1, 1), (0, 1), (-1, 1)] | ["<class 'tuple'>", "<class 'tuple'>", "<class 'tuple'>"]
+(x^3-x).roots(QQ,multiplicities=False) | [1, 0, -1] | ['Rational Field', 'Rational Field', 'Rational Field']
+(2*x+2).roots(QQ) | [(-1, 1)] | ["<class 'tuple'>"]
+(2*x+2).roots(QQ,multiplicities=False) | [-1] | ['Rational Field']
+(x*0+6).roots(QQ) | [] | []
+(x*0+6).roots(QQ,multiplicities=False) | [] | []
+(X*0).roots(Zmod(6)) | NotImplementedError | root finding with multiplicities for this polynomial not implemented (try the multiplicities=False option)
+(X*0).roots(Zmod(6),multiplicities=False) | [0, 1, 2, 3, 4, 5] | ['Ring of integers modulo 6', 'Ring of integers modulo 6', 'Ring of integers modulo 6', 'Ring of integers modulo 6', 'Ring of integers modulo 6', 'Ring of integers modulo 6']
+(X*0+3).roots(Zmod(6)) | NotImplementedError | root finding with multiplicities for this polynomial not implemented (try the multiplicities=False option)
+(X*0+3).roots(Zmod(6),multiplicities=False) | [] | []
+(X^2-1).roots(Zmod(6)) | NotImplementedError | root finding with multiplicities for this polynomial not implemented (try the multiplicities=False option)
+(X^2-1).roots(Zmod(6),multiplicities=False) | [5, 1] | ['Ring of integers modulo 6', 'Ring of integers modulo 6']
+(X^3-X).roots(Zmod(6)) | NotImplementedError | root finding with multiplicities for this polynomial not implemented (try the multiplicities=False option)
+(X^3-X).roots(Zmod(6),multiplicities=False) | [0, 2, 4, 3, 5, 1] | ['Ring of integers modulo 6', 'Ring of integers modulo 6', 'Ring of integers modulo 6', 'Ring of integers modulo 6', 'Ring of integers modulo 6', 'Ring of integers modulo 6']
+(2*X+2).roots(Zmod(6)) | NotImplementedError | root finding with multiplicities for this polynomial not implemented (try the multiplicities=False option)
+(2*X+2).roots(Zmod(6),multiplicities=False) | [2, 5] | ['Ring of integers modulo 6', 'Ring of integers modulo 6']
+(X*0+6).roots(Zmod(6)) | NotImplementedError | root finding with multiplicities for this polynomial not implemented (try the multiplicities=False option)
+(X*0+6).roots(Zmod(6),multiplicities=False) | [0, 1, 2, 3, 4, 5] | ['Ring of integers modulo 6', 'Ring of integers modulo 6', 'Ring of integers modulo 6', 'Ring of integers modulo 6', 'Ring of integers modulo 6', 'Ring of integers modulo 6']
+(X*0).roots(Zmod(8)) | NotImplementedError | root finding with multiplicities for this polynomial not implemented (try the multiplicities=False option)
+(X*0).roots(Zmod(8),multiplicities=False) | [0, 1, 2, 3, 4, 5, 6, 7] | ['Ring of integers modulo 8', 'Ring of integers modulo 8', 'Ring of integers modulo 8', 'Ring of integers modulo 8', 'Ring of integers modulo 8', 'Ring of integers modulo 8', 'Ring of integers modulo 8', 'Ring of integers modulo 8']
+(X*0+3).roots(Zmod(8)) | NotImplementedError | root finding with multiplicities for this polynomial not implemented (try the multiplicities=False option)
+(X*0+3).roots(Zmod(8),multiplicities=False) | [] | []
+(X^2-1).roots(Zmod(8)) | NotImplementedError | root finding with multiplicities for this polynomial not implemented (try the multiplicities=False option)
+(X^2-1).roots(Zmod(8),multiplicities=False) | [1, 5, 3, 7] | ['Ring of integers modulo 8', 'Ring of integers modulo 8', 'Ring of integers modulo 8', 'Ring of integers modulo 8']
+(X^3-X).roots(Zmod(8)) | NotImplementedError | root finding with multiplicities for this polynomial not implemented (try the multiplicities=False option)
+(X^3-X).roots(Zmod(8),multiplicities=False) | [0, 1, 5, 3, 7] | ['Ring of integers modulo 8', 'Ring of integers modulo 8', 'Ring of integers modulo 8', 'Ring of integers modulo 8', 'Ring of integers modulo 8']
+(2*X+2).roots(Zmod(8)) | NotImplementedError | root finding with multiplicities for this polynomial not implemented (try the multiplicities=False option)
+(2*X+2).roots(Zmod(8),multiplicities=False) | [3, 7] | ['Ring of integers modulo 8', 'Ring of integers modulo 8']
+(X*0+6).roots(Zmod(8)) | NotImplementedError | root finding with multiplicities for this polynomial not implemented (try the multiplicities=False option)
+(X*0+6).roots(Zmod(8),multiplicities=False) | [] | []
+(X*0).roots(Zmod(9)) | NotImplementedError | root finding with multiplicities for this polynomial not implemented (try the multiplicities=False option)
+(X*0).roots(Zmod(9),multiplicities=False) | [0, 1, 2, 3, 4, 5, 6, 7, 8] | ['Ring of integers modulo 9', 'Ring of integers modulo 9', 'Ring of integers modulo 9', 'Ring of integers modulo 9', 'Ring of integers modulo 9', 'Ring of integers modulo 9', 'Ring of integers modulo 9', 'Ring of integers modulo 9', 'Ring of integers modulo 9']
+(X*0+3).roots(Zmod(9)) | NotImplementedError | root finding with multiplicities for this polynomial not implemented (try the multiplicities=False option)
+(X*0+3).roots(Zmod(9),multiplicities=False) | [] | []
+(X^2-1).roots(Zmod(9)) | NotImplementedError | root finding with multiplicities for this polynomial not implemented (try the multiplicities=False option)
+(X^2-1).roots(Zmod(9),multiplicities=False) | [8, 1] | ['Ring of integers modulo 9', 'Ring of integers modulo 9']
+(X^3-X).roots(Zmod(9)) | NotImplementedError | root finding with multiplicities for this polynomial not implemented (try the multiplicities=False option)
+(X^3-X).roots(Zmod(9),multiplicities=False) | [0, 8, 1] | ['Ring of integers modulo 9', 'Ring of integers modulo 9', 'Ring of integers modulo 9']
+(2*X+2).roots(Zmod(9)) | NotImplementedError | root finding with multiplicities for this polynomial not implemented (try the multiplicities=False option)
+(2*X+2).roots(Zmod(9),multiplicities=False) | [8] | ['Ring of integers modulo 9']
+(X*0+6).roots(Zmod(9)) | NotImplementedError | root finding with multiplicities for this polynomial not implemented (try the multiplicities=False option)
+(X*0+6).roots(Zmod(9),multiplicities=False) | [] | []
+(X*0).roots(RR) | PariError | zero polynomial in roots
+(X*0).roots(RR,multiplicities=False) | PariError | zero polynomial in roots
+(X*0+3).roots(RR) | [] | []
+(X*0+3).roots(RR,multiplicities=False) | [] | []
+(X^2-1).roots(RR) | [(-1.00000000000000, 1), (1.00000000000000, 1)] | ["<class 'tuple'>", "<class 'tuple'>"]
+(X^2-1).roots(RR,multiplicities=False) | [-1.00000000000000, 1.00000000000000] | ['Real Field with 53 bits of precision', 'Real Field with 53 bits of precision']
+(X^3-X).roots(RR) | [(-1.00000000000000, 1), (0.000000000000000, 1), (1.00000000000000, 1)] | ["<class 'tuple'>", "<class 'tuple'>", "<class 'tuple'>"]
+(X^3-X).roots(RR,multiplicities=False) | [-1.00000000000000, 0.000000000000000, 1.00000000000000] | ['Real Field with 53 bits of precision', 'Real Field with 53 bits of precision', 'Real Field with 53 bits of precision']
+(2*X+2).roots(RR) | [(-1.00000000000000, 1)] | ["<class 'tuple'>"]
+(2*X+2).roots(RR,multiplicities=False) | [-1.00000000000000] | ['Real Field with 53 bits of precision']
+(X*0+6).roots(RR) | [] | []
+(X*0+6).roots(RR,multiplicities=False) | [] | []
+(X*0).roots(CC) | PariError | zero polynomial in roots
+(X*0).roots(CC,multiplicities=False) | PariError | zero polynomial in roots
+(X*0+3).roots(CC) | [] | []
+(X*0+3).roots(CC,multiplicities=False) | [] | []
+(X^2-1).roots(CC) | [(-1.00000000000000, 1), (1.00000000000000, 1)] | ["<class 'tuple'>", "<class 'tuple'>"]
+(X^2-1).roots(CC,multiplicities=False) | [-1.00000000000000, 1.00000000000000] | ['Complex Field with 53 bits of precision', 'Complex Field with 53 bits of precision']
+(X^3-X).roots(CC) | [(-1.00000000000000, 1), (0.000000000000000, 1), (1.00000000000000, 1)] | ["<class 'tuple'>", "<class 'tuple'>", "<class 'tuple'>"]
+(X^3-X).roots(CC,multiplicities=False) | [-1.00000000000000, 0.000000000000000, 1.00000000000000] | ['Complex Field with 53 bits of precision', 'Complex Field with 53 bits of precision', 'Complex Field with 53 bits of precision']
+(2*X+2).roots(CC) | [(-1.00000000000000, 1)] | ["<class 'tuple'>"]
+(2*X+2).roots(CC,multiplicities=False) | [-1.00000000000000] | ['Complex Field with 53 bits of precision']
+(X*0+6).roots(CC) | [] | []
+(X*0+6).roots(CC,multiplicities=False) | [] | []
+(X*0).roots(QQ) | NotImplementedError | root finding for this polynomial not implemented
+(X*0).roots(QQ,multiplicities=False) | NotImplementedError | root finding for this polynomial not implemented
+(X*0+3).roots(QQ) | [] | []
+(X*0+3).roots(QQ,multiplicities=False) | [] | []
+(X^2-1).roots(QQ) | [(1, 1), (-1, 1)] | ["<class 'tuple'>", "<class 'tuple'>"]
+(X^2-1).roots(QQ,multiplicities=False) | [1, -1] | ['Rational Field', 'Rational Field']
+(X^3-X).roots(QQ) | [(1, 1), (0, 1), (-1, 1)] | ["<class 'tuple'>", "<class 'tuple'>", "<class 'tuple'>"]
+(X^3-X).roots(QQ,multiplicities=False) | [1, 0, -1] | ['Rational Field', 'Rational Field', 'Rational Field']
+(2*X+2).roots(QQ) | [(-1, 1)] | ["<class 'tuple'>"]
+(2*X+2).roots(QQ,multiplicities=False) | [-1] | ['Rational Field']
+(X*0+6).roots(QQ) | [] | []
+(X*0+6).roots(QQ,multiplicities=False) | [] | []
+(g*0).roots(Zmod(6)) | NotImplementedError | root finding with multiplicities for this polynomial not implemented (try the multiplicities=False option)
+(g*0).roots(Zmod(6),multiplicities=False) | [0, 1, 2, 3, 4, 5] | ['Ring of integers modulo 6', 'Ring of integers modulo 6', 'Ring of integers modulo 6', 'Ring of integers modulo 6', 'Ring of integers modulo 6', 'Ring of integers modulo 6']
+(g*0+3).roots(Zmod(6)) | NotImplementedError | root finding with multiplicities for this polynomial not implemented (try the multiplicities=False option)
+(g*0+3).roots(Zmod(6),multiplicities=False) | [] | []
+(g^2-1).roots(Zmod(6)) | NotImplementedError | root finding with multiplicities for this polynomial not implemented (try the multiplicities=False option)
+(g^2-1).roots(Zmod(6),multiplicities=False) | [] | []
+(g^3-g).roots(Zmod(6)) | NotImplementedError | root finding with multiplicities for this polynomial not implemented (try the multiplicities=False option)
+(g^3-g).roots(Zmod(6),multiplicities=False) | [0] | ['Ring of integers modulo 6']
+(2*g+2).roots(Zmod(6)) | NotImplementedError | root finding with multiplicities for this polynomial not implemented (try the multiplicities=False option)
+(2*g+2).roots(Zmod(6),multiplicities=False) | [2, 5] | ['Ring of integers modulo 6', 'Ring of integers modulo 6']
+(g*0+6).roots(Zmod(6)) | NotImplementedError | root finding with multiplicities for this polynomial not implemented (try the multiplicities=False option)
+(g*0+6).roots(Zmod(6),multiplicities=False) | [] | []
+(g*0).roots(Zmod(8)) | NotImplementedError | root finding with multiplicities for this polynomial not implemented (try the multiplicities=False option)
+(g*0).roots(Zmod(8),multiplicities=False) | [0, 1, 2, 3, 4, 5, 6, 7] | ['Ring of integers modulo 8', 'Ring of integers modulo 8', 'Ring of integers modulo 8', 'Ring of integers modulo 8', 'Ring of integers modulo 8', 'Ring of integers modulo 8', 'Ring of integers modulo 8', 'Ring of integers modulo 8']
+(g*0+3).roots(Zmod(8)) | NotImplementedError | root finding with multiplicities for this polynomial not implemented (try the multiplicities=False option)
+(g*0+3).roots(Zmod(8),multiplicities=False) | [] | []
+(g^2-1).roots(Zmod(8)) | NotImplementedError | root finding with multiplicities for this polynomial not implemented (try the multiplicities=False option)
+(g^2-1).roots(Zmod(8),multiplicities=False) | [2, 6] | ['Ring of integers modulo 8', 'Ring of integers modulo 8']
+(g^3-g).roots(Zmod(8)) | NotImplementedError | root finding with multiplicities for this polynomial not implemented (try the multiplicities=False option)
+(g^3-g).roots(Zmod(8),multiplicities=False) | [0, 4, 2, 6] | ['Ring of integers modulo 8', 'Ring of integers modulo 8', 'Ring of integers modulo 8', 'Ring of integers modulo 8']
+(2*g+2).roots(Zmod(8)) | NotImplementedError | root finding with multiplicities for this polynomial not implemented (try the multiplicities=False option)
+(2*g+2).roots(Zmod(8),multiplicities=False) | [3, 7] | ['Ring of integers modulo 8', 'Ring of integers modulo 8']
+(g*0+6).roots(Zmod(8)) | NotImplementedError | root finding with multiplicities for this polynomial not implemented (try the multiplicities=False option)
+(g*0+6).roots(Zmod(8),multiplicities=False) | [] | []
+(g*0).roots(Zmod(9)) | NotImplementedError | root finding with multiplicities for this polynomial not implemented (try the multiplicities=False option)
+(g*0).roots(Zmod(9),multiplicities=False) | [0, 1, 2, 3, 4, 5, 6, 7, 8] | ['Ring of integers modulo 9', 'Ring of integers modulo 9', 'Ring of integers modulo 9', 'Ring of integers modulo 9', 'Ring of integers modulo 9', 'Ring of integers modulo 9', 'Ring of integers modulo 9', 'Ring of integers modulo 9', 'Ring of integers modulo 9']
+(g*0+3).roots(Zmod(9)) | NotImplementedError | root finding with multiplicities for this polynomial not implemented (try the multiplicities=False option)
+(g*0+3).roots(Zmod(9),multiplicities=False) | [] | []
+(g^2-1).roots(Zmod(9)) | NotImplementedError | root finding with multiplicities for this polynomial not implemented (try the multiplicities=False option)
+(g^2-1).roots(Zmod(9),multiplicities=False) | [] | []
+(g^3-g).roots(Zmod(9)) | NotImplementedError | root finding with multiplicities for this polynomial not implemented (try the multiplicities=False option)
+(g^3-g).roots(Zmod(9),multiplicities=False) | [0] | ['Ring of integers modulo 9']
+(2*g+2).roots(Zmod(9)) | NotImplementedError | root finding with multiplicities for this polynomial not implemented (try the multiplicities=False option)
+(2*g+2).roots(Zmod(9),multiplicities=False) | [8] | ['Ring of integers modulo 9']
+(g*0+6).roots(Zmod(9)) | NotImplementedError | root finding with multiplicities for this polynomial not implemented (try the multiplicities=False option)
+(g*0+6).roots(Zmod(9),multiplicities=False) | [] | []
+(g*0).roots(RR) | PariError | zero polynomial in roots
+(g*0).roots(RR,multiplicities=False) | PariError | zero polynomial in roots
+(g*0+3).roots(RR) | [] | []
+(g*0+3).roots(RR,multiplicities=False) | [] | []
+(g^2-1).roots(RR,multiplicities=False) | [] | []
+(g^3-g).roots(RR) | [(0.000000000000000, 1)] | ["<class 'tuple'>"]
+(g^3-g).roots(RR,multiplicities=False) | [0.000000000000000] | ['Real Field with 53 bits of precision']
+(2*g+2).roots(RR) | [(-1.00000000000000, 1)] | ["<class 'tuple'>"]
+(2*g+2).roots(RR,multiplicities=False) | [-1.00000000000000] | ['Real Field with 53 bits of precision']
+(g*0+6).roots(RR) | [] | []
+(g*0+6).roots(RR,multiplicities=False) | [] | []
+(g*0).roots(CC) | PariError | zero polynomial in roots
+(g*0).roots(CC,multiplicities=False) | PariError | zero polynomial in roots
+(g*0+3).roots(CC) | [] | []
+(g*0+3).roots(CC,multiplicities=False) | [] | []
+(g^2-1).roots(CC,multiplicities=False) | [-2.00000000000000*I, 2.00000000000000*I] | ['Complex Field with 53 bits of precision', 'Complex Field with 53 bits of precision']
+(g^3-g).roots(CC) | [(0.000000000000000, 1), (-2.00000000000000*I, 1), (2.00000000000000*I, 1)] | ["<class 'tuple'>", "<class 'tuple'>", "<class 'tuple'>"]
+(g^3-g).roots(CC,multiplicities=False) | [0.000000000000000, -2.00000000000000*I, 2.00000000000000*I] | ['Complex Field with 53 bits of precision', 'Complex Field with 53 bits of precision', 'Complex Field with 53 bits of precision']
+(2*g+2).roots(CC) | [(-1.00000000000000, 1)] | ["<class 'tuple'>"]
+(2*g+2).roots(CC,multiplicities=False) | [-1.00000000000000] | ['Complex Field with 53 bits of precision']
+(g*0+6).roots(CC) | [] | []
+(g*0+6).roots(CC,multiplicities=False) | [] | []
+(g*0).roots(QQ) | NotImplementedError | root finding for this polynomial not implemented
+(g*0).roots(QQ,multiplicities=False) | NotImplementedError | root finding for this polynomial not implemented
+(g*0+3).roots(QQ) | [] | []
+(g*0+3).roots(QQ,multiplicities=False) | [] | []
+(g^2-1).roots(QQ,multiplicities=False) | [] | []
+(g^3-g).roots(QQ) | [(0, 1)] | ["<class 'tuple'>"]
+(g^3-g).roots(QQ,multiplicities=False) | [0] | ['Rational Field']
+(2*g+2).roots(QQ) | [(-1, 1)] | ["<class 'tuple'>"]
+(2*g+2).roots(QQ,multiplicities=False) | [-1] | ['Rational Field']
+(g*0+6).roots(QQ) | [] | []
+(g*0+6).roots(QQ,multiplicities=False) | [] | []
+(z6*0).roots(Zmod(6)) | NotImplementedError | root finding with multiplicities for this polynomial not implemented (try the multiplicities=False option)
+(z6*0).roots(Zmod(6),multiplicities=False) | [0, 1, 2, 3, 4, 5] | ['Ring of integers modulo 6', 'Ring of integers modulo 6', 'Ring of integers modulo 6', 'Ring of integers modulo 6', 'Ring of integers modulo 6', 'Ring of integers modulo 6']
+(z6*0+3).roots(Zmod(6)) | NotImplementedError | root finding with multiplicities for this polynomial not implemented (try the multiplicities=False option)
+(z6*0+3).roots(Zmod(6),multiplicities=False) | [] | []
+(z6^2-1).roots(Zmod(6),multiplicities=False) | [5, 1] | ['Ring of integers modulo 6', 'Ring of integers modulo 6']
+(z6^3-z6).roots(Zmod(6)) | NotImplementedError | root finding with multiplicities for this polynomial not implemented (try the multiplicities=False option)
+(z6^3-z6).roots(Zmod(6),multiplicities=False) | [0, 2, 4, 3, 5, 1] | ['Ring of integers modulo 6', 'Ring of integers modulo 6', 'Ring of integers modulo 6', 'Ring of integers modulo 6', 'Ring of integers modulo 6', 'Ring of integers modulo 6']
+(2*z6+2).roots(Zmod(6)) | NotImplementedError | root finding with multiplicities for this polynomial not implemented (try the multiplicities=False option)
+(2*z6+2).roots(Zmod(6),multiplicities=False) | [2, 5] | ['Ring of integers modulo 6', 'Ring of integers modulo 6']
+(z6*0+6).roots(Zmod(6)) | NotImplementedError | root finding with multiplicities for this polynomial not implemented (try the multiplicities=False option)
+(z6*0+6).roots(Zmod(6),multiplicities=False) | [0, 1, 2, 3, 4, 5] | ['Ring of integers modulo 6', 'Ring of integers modulo 6', 'Ring of integers modulo 6', 'Ring of integers modulo 6', 'Ring of integers modulo 6', 'Ring of integers modulo 6']
+(z6*0).roots(Zmod(8)) | NotImplementedError | root finding with multiplicities for this polynomial not implemented (try the multiplicities=False option)
+(z6*0).roots(Zmod(8),multiplicities=False) | [0, 1, 2, 3, 4, 5, 6, 7] | ['Ring of integers modulo 8', 'Ring of integers modulo 8', 'Ring of integers modulo 8', 'Ring of integers modulo 8', 'Ring of integers modulo 8', 'Ring of integers modulo 8', 'Ring of integers modulo 8', 'Ring of integers modulo 8']
+(z6*0+3).roots(Zmod(8)) | NotImplementedError | root finding with multiplicities for this polynomial not implemented (try the multiplicities=False option)
+(z6*0+3).roots(Zmod(8),multiplicities=False) | [] | []
+(z6^2-1).roots(Zmod(8)) | NotImplementedError | root finding with multiplicities for this polynomial not implemented (try the multiplicities=False option)
+(z6^2-1).roots(Zmod(8),multiplicities=False) | [] | []
+(z6^3-z6).roots(Zmod(8)) | NotImplementedError | root finding with multiplicities for this polynomial not implemented (try the multiplicities=False option)
+(z6^3-z6).roots(Zmod(8),multiplicities=False) | [0] | ['Ring of integers modulo 8']
+(2*z6+2).roots(Zmod(8)) | NotImplementedError | root finding with multiplicities for this polynomial not implemented (try the multiplicities=False option)
+(2*z6+2).roots(Zmod(8),multiplicities=False) | [3, 7] | ['Ring of integers modulo 8', 'Ring of integers modulo 8']
+(z6*0+6).roots(Zmod(8)) | NotImplementedError | root finding with multiplicities for this polynomial not implemented (try the multiplicities=False option)
+(z6*0+6).roots(Zmod(8),multiplicities=False) | [0, 1, 2, 3, 4, 5, 6, 7] | ['Ring of integers modulo 8', 'Ring of integers modulo 8', 'Ring of integers modulo 8', 'Ring of integers modulo 8', 'Ring of integers modulo 8', 'Ring of integers modulo 8', 'Ring of integers modulo 8', 'Ring of integers modulo 8']
+(z6*0).roots(Zmod(9)) | NotImplementedError | root finding with multiplicities for this polynomial not implemented (try the multiplicities=False option)
+(z6*0).roots(Zmod(9),multiplicities=False) | [0, 1, 2, 3, 4, 5, 6, 7, 8] | ['Ring of integers modulo 9', 'Ring of integers modulo 9', 'Ring of integers modulo 9', 'Ring of integers modulo 9', 'Ring of integers modulo 9', 'Ring of integers modulo 9', 'Ring of integers modulo 9', 'Ring of integers modulo 9', 'Ring of integers modulo 9']
+(z6*0+3).roots(Zmod(9)) | NotImplementedError | root finding with multiplicities for this polynomial not implemented (try the multiplicities=False option)
+(z6*0+3).roots(Zmod(9),multiplicities=False) | [] | []
+(z6^2-1).roots(Zmod(9)) | NotImplementedError | root finding with multiplicities for this polynomial not implemented (try the multiplicities=False option)
+(z6^2-1).roots(Zmod(9),multiplicities=False) | [2, 7] | ['Ring of integers modulo 9', 'Ring of integers modulo 9']
+(z6^3-z6).roots(Zmod(9)) | NotImplementedError | root finding with multiplicities for this polynomial not implemented (try the multiplicities=False option)
+(z6^3-z6).roots(Zmod(9),multiplicities=False) | [0, 2, 7] | ['Ring of integers modulo 9', 'Ring of integers modulo 9', 'Ring of integers modulo 9']
+(2*z6+2).roots(Zmod(9)) | NotImplementedError | root finding with multiplicities for this polynomial not implemented (try the multiplicities=False option)
+(2*z6+2).roots(Zmod(9),multiplicities=False) | [8] | ['Ring of integers modulo 9']
+(z6*0+6).roots(Zmod(9)) | NotImplementedError | root finding with multiplicities for this polynomial not implemented (try the multiplicities=False option)
+(z6*0+6).roots(Zmod(9),multiplicities=False) | [0, 1, 2, 3, 4, 5, 6, 7, 8] | ['Ring of integers modulo 9', 'Ring of integers modulo 9', 'Ring of integers modulo 9', 'Ring of integers modulo 9', 'Ring of integers modulo 9', 'Ring of integers modulo 9', 'Ring of integers modulo 9', 'Ring of integers modulo 9', 'Ring of integers modulo 9']
+(z6*0).roots(RR) | PariError | zero polynomial in roots
+(z6*0).roots(RR,multiplicities=False) | PariError | zero polynomial in roots
+(z6*0+3).roots(RR) | [] | []
+(z6*0+3).roots(RR,multiplicities=False) | [] | []
+(z6^2-1).roots(RR) | [] | []
+(z6^2-1).roots(RR,multiplicities=False) | [] | []
+(z6^3-z6).roots(RR) | [(0.000000000000000, 1)] | ["<class 'tuple'>"]
+(z6^3-z6).roots(RR,multiplicities=False) | [0.000000000000000] | ['Real Field with 53 bits of precision']
+(2*z6+2).roots(RR) | [(-1.00000000000000, 1)] | ["<class 'tuple'>"]
+(2*z6+2).roots(RR,multiplicities=False) | [-1.00000000000000] | ['Real Field with 53 bits of precision']
+(z6*0+6).roots(RR) | PariError | zero polynomial in roots
+(z6*0+6).roots(RR,multiplicities=False) | PariError | zero polynomial in roots
+(z6*0).roots(CC) | PariError | zero polynomial in roots
+(z6*0).roots(CC,multiplicities=False) | PariError | zero polynomial in roots
+(z6*0+3).roots(CC) | [] | []
+(z6*0+3).roots(CC,multiplicities=False) | [] | []
+(z6^2-1).roots(CC) | [(-2.23606797749979*I, 1), (2.23606797749979*I, 1)] | ["<class 'tuple'>", "<class 'tuple'>"]
+(z6^2-1).roots(CC,multiplicities=False) | [-2.23606797749979*I, 2.23606797749979*I] | ['Complex Field with 53 bits of precision', 'Complex Field with 53 bits of precision']
+(z6^3-z6).roots(CC) | [(0.000000000000000, 1), (-2.23606797749979*I, 1), (2.23606797749979*I, 1)] | ["<class 'tuple'>", "<class 'tuple'>", "<class 'tuple'>"]
+(z6^3-z6).roots(CC,multiplicities=False) | [0.000000000000000, -2.23606797749979*I, 2.23606797749979*I] | ['Complex Field with 53 bits of precision', 'Complex Field with 53 bits of precision', 'Complex Field with 53 bits of precision']
+(2*z6+2).roots(CC) | [(-1.00000000000000, 1)] | ["<class 'tuple'>"]
+(2*z6+2).roots(CC,multiplicities=False) | [-1.00000000000000] | ['Complex Field with 53 bits of precision']
+(z6*0+6).roots(CC) | PariError | zero polynomial in roots
+(z6*0+6).roots(CC,multiplicities=False) | PariError | zero polynomial in roots
+(z6*0).roots(QQ) | NotImplementedError | root finding for this polynomial not implemented
+(z6*0).roots(QQ,multiplicities=False) | NotImplementedError | root finding for this polynomial not implemented
+(z6*0+3).roots(QQ) | [] | []
+(z6*0+3).roots(QQ,multiplicities=False) | [] | []
+(z6^2-1).roots(QQ) | [] | []
+(z6^2-1).roots(QQ,multiplicities=False) | [] | []
+(z6^3-z6).roots(QQ) | [(0, 1)] | ["<class 'tuple'>"]
+(z6^3-z6).roots(QQ,multiplicities=False) | [0] | ['Rational Field']
+(2*z6+2).roots(QQ) | [(-1, 1)] | ["<class 'tuple'>"]
+(2*z6+2).roots(QQ,multiplicities=False) | [-1] | ['Rational Field']
+(z6*0+6).roots(QQ) | NotImplementedError | root finding for this polynomial not implemented
+(z6*0+6).roots(QQ,multiplicities=False) | NotImplementedError | root finding for this polynomial not implemented
+(x).xgcd(x) | (x, 0, 1) | ['Univariate Polynomial Ring in x over Integer Ring', 'Univariate Polynomial Ring in x over Integer Ring', 'Univariate Polynomial Ring in x over Integer Ring']
+(x).xgcd(x + 1) | (1, -1, 1) | ['Univariate Polynomial Ring in x over Integer Ring', 'Univariate Polynomial Ring in x over Integer Ring', 'Univariate Polynomial Ring in x over Integer Ring']
+(x).xgcd(2*x + 1) | (1, -2, 1) | ['Univariate Polynomial Ring in x over Integer Ring', 'Univariate Polynomial Ring in x over Integer Ring', 'Univariate Polynomial Ring in x over Integer Ring']
+(x).xgcd(x^2 + 1) | (1, -x, 1) | ['Univariate Polynomial Ring in x over Integer Ring', 'Univariate Polynomial Ring in x over Integer Ring', 'Univariate Polynomial Ring in x over Integer Ring']
+(x).xgcd(x^3 + 1) | (-1, x^2, -1) | ['Univariate Polynomial Ring in x over Integer Ring', 'Univariate Polynomial Ring in x over Integer Ring', 'Univariate Polynomial Ring in x over Integer Ring']
+(x).xgcd(x^2 - x + 3) | (3, -x + 1, 1) | ['Univariate Polynomial Ring in x over Integer Ring', 'Univariate Polynomial Ring in x over Integer Ring', 'Univariate Polynomial Ring in x over Integer Ring']
+(x).xgcd(-x^2 + 2) | (2, x, 1) | ['Univariate Polynomial Ring in x over Integer Ring', 'Univariate Polynomial Ring in x over Integer Ring', 'Univariate Polynomial Ring in x over Integer Ring']
+(x).xgcd(3*x^3 - x) | (x, 1, 0) | ['Univariate Polynomial Ring in x over Integer Ring', 'Univariate Polynomial Ring in x over Integer Ring', 'Univariate Polynomial Ring in x over Integer Ring']
+(x).xgcd(2) | (2, 0, 1) | ['Univariate Polynomial Ring in x over Integer Ring', 'Univariate Polynomial Ring in x over Integer Ring', 'Univariate Polynomial Ring in x over Integer Ring']
+(x).xgcd(-3) | (-3, 0, 1) | ['Univariate Polynomial Ring in x over Integer Ring', 'Univariate Polynomial Ring in x over Integer Ring', 'Univariate Polynomial Ring in x over Integer Ring']
+(x).xgcd(x^4 - x - 1) | (-1, -x^3 + 1, 1) | ['Univariate Polynomial Ring in x over Integer Ring', 'Univariate Polynomial Ring in x over Integer Ring', 'Univariate Polynomial Ring in x over Integer Ring']
+(x).xgcd(x^5 + x - 2) | (2, x^4 + 1, -1) | ['Univariate Polynomial Ring in x over Integer Ring', 'Univariate Polynomial Ring in x over Integer Ring', 'Univariate Polynomial Ring in x over Integer Ring']
+(x).xgcd(-2*x^3 + x^2) | (x, 1, 0) | ['Univariate Polynomial Ring in x over Integer Ring', 'Univariate Polynomial Ring in x over Integer Ring', 'Univariate Polynomial Ring in x over Integer Ring']
+(x + 1).xgcd(x) | (-1, -1, 1) | ['Univariate Polynomial Ring in x over Integer Ring', 'Univariate Polynomial Ring in x over Integer Ring', 'Univariate Polynomial Ring in x over Integer Ring']
+(x + 1).xgcd(x + 1) | (x + 1, 0, 1) | ['Univariate Polynomial Ring in x over Integer Ring', 'Univariate Polynomial Ring in x over Integer Ring', 'Univariate Polynomial Ring in x over Integer Ring']
+(x + 1).xgcd(2*x + 1) | (-1, -2, 1) | ['Univariate Polynomial Ring in x over Integer Ring', 'Univariate Polynomial Ring in x over Integer Ring', 'Univariate Polynomial Ring in x over Integer Ring']
+(x + 1).xgcd(x^2 + 1) | (2, -x + 1, 1) | ['Univariate Polynomial Ring in x over Integer Ring', 'Univariate Polynomial Ring in x over Integer Ring', 'Univariate Polynomial Ring in x over Integer Ring']
+(x + 1).xgcd(x^3 + 1) | (x + 1, 1, 0) | ['Univariate Polynomial Ring in x over Integer Ring', 'Univariate Polynomial Ring in x over Integer Ring', 'Univariate Polynomial Ring in x over Integer Ring']
+(x + 1).xgcd(x^2 - x + 3) | (5, -x + 2, 1) | ['Univariate Polynomial Ring in x over Integer Ring', 'Univariate Polynomial Ring in x over Integer Ring', 'Univariate Polynomial Ring in x over Integer Ring']
+(x + 1).xgcd(-x^2 + 2) | (1, x - 1, 1) | ['Univariate Polynomial Ring in x over Integer Ring', 'Univariate Polynomial Ring in x over Integer Ring', 'Univariate Polynomial Ring in x over Integer Ring']
+(x + 1).xgcd(3*x^3 - x) | (2, 3*x^2 - 3*x + 2, -1) | ['Univariate Polynomial Ring in x over Integer Ring', 'Univariate Polynomial Ring in x over Integer Ring', 'Univariate Polynomial Ring in x over Integer Ring']
+(x + 1).xgcd(2) | (2, 0, 1) | ['Univariate Polynomial Ring in x over Integer Ring', 'Univariate Polynomial Ring in x over Integer Ring', 'Univariate Polynomial Ring in x over Integer Ring']
+(x + 1).xgcd(-3) | (-3, 0, 1) | ['Univariate Polynomial Ring in x over Integer Ring', 'Univariate Polynomial Ring in x over Integer Ring', 'Univariate Polynomial Ring in x over Integer Ring']
+(x + 1).xgcd(x^4 - x - 1) | (1, -x^3 + x^2 - x + 2, 1) | ['Univariate Polynomial Ring in x over Integer Ring', 'Univariate Polynomial Ring in x over Integer Ring', 'Univariate Polynomial Ring in x over Integer Ring']
+(x + 1).xgcd(x^5 + x - 2) | (4, x^4 - x^3 + x^2 - x + 2, -1) | ['Univariate Polynomial Ring in x over Integer Ring', 'Univariate Polynomial Ring in x over Integer Ring', 'Univariate Polynomial Ring in x over Integer Ring']
+(x + 1).xgcd(-2*x^3 + x^2) | (-3, -2*x^2 + 3*x - 3, -1) | ['Univariate Polynomial Ring in x over Integer Ring', 'Univariate Polynomial Ring in x over Integer Ring', 'Univariate Polynomial Ring in x over Integer Ring']
+(2*x + 1).xgcd(x) | (-1, -1, 2) | ['Univariate Polynomial Ring in x over Integer Ring', 'Univariate Polynomial Ring in x over Integer Ring', 'Univariate Polynomial Ring in x over Integer Ring']
+(2*x + 1).xgcd(x + 1) | (1, -1, 2) | ['Univariate Polynomial Ring in x over Integer Ring', 'Univariate Polynomial Ring in x over Integer Ring', 'Univariate Polynomial Ring in x over Integer Ring']
+(2*x + 1).xgcd(2*x + 1) | (2*x + 1, 0, 1) | ['Univariate Polynomial Ring in x over Integer Ring', 'Univariate Polynomial Ring in x over Integer Ring', 'Univariate Polynomial Ring in x over Integer Ring']
+(2*x + 1).xgcd(x^2 + 1) | (5, -2*x + 1, 4) | ['Univariate Polynomial Ring in x over Integer Ring', 'Univariate Polynomial Ring in x over Integer Ring', 'Univariate Polynomial Ring in x over Integer Ring']
+(2*x + 1).xgcd(x^3 + 1) | (-7, 4*x^2 - 2*x + 1, -8) | ['Univariate Polynomial Ring in x over Integer Ring', 'Univariate Polynomial Ring in x over Integer Ring', 'Univariate Polynomial Ring in x over Integer Ring']
+(2*x + 1).xgcd(x^2 - x + 3) | (15, -2*x + 3, 4) | ['Univariate Polynomial Ring in x over Integer Ring', 'Univariate Polynomial Ring in x over Integer Ring', 'Univariate Polynomial Ring in x over Integer Ring']
+(2*x + 1).xgcd(-x^2 + 2) | (7, 2*x - 1, 4) | ['Univariate Polynomial Ring in x over Integer Ring', 'Univariate Polynomial Ring in x over Integer Ring', 'Univariate Polynomial Ring in x over Integer Ring']
+(2*x + 1).xgcd(3*x^3 - x) | (-1, 12*x^2 - 6*x - 1, -8) | ['Univariate Polynomial Ring in x over Integer Ring', 'Univariate Polynomial Ring in x over Integer Ring', 'Univariate Polynomial Ring in x over Integer Ring']
+(2*x + 1).xgcd(2) | (2, 0, 1) | ['Univariate Polynomial Ring in x over Integer Ring', 'Univariate Polynomial Ring in x over Integer Ring', 'Univariate Polynomial Ring in x over Integer Ring']
+(2*x + 1).xgcd(-3) | (-3, 0, 1) | ['Univariate Polynomial Ring in x over Integer Ring', 'Univariate Polynomial Ring in x over Integer Ring', 'Univariate Polynomial Ring in x over Integer Ring']
+(2*x + 1).xgcd(x^4 - x - 1) | (-7, -8*x^3 + 4*x^2 - 2*x + 9, 16) | ['Univariate Polynomial Ring in x over Integer Ring', 'Univariate Polynomial Ring in x over Integer Ring', 'Univariate Polynomial Ring in x over Integer Ring']
+(2*x + 1).xgcd(x^5 + x - 2) | (81, 16*x^4 - 8*x^3 + 4*x^2 - 2*x + 17, -32) | ['Univariate Polynomial Ring in x over Integer Ring', 'Univariate Polynomial Ring in x over Integer Ring', 'Univariate Polynomial Ring in x over Integer Ring']
+(2*x + 1).xgcd(-2*x^3 + x^2) | (-4, -8*x^2 + 8*x - 4, -8) | ['Univariate Polynomial Ring in x over Integer Ring', 'Univariate Polynomial Ring in x over Integer Ring', 'Univariate Polynomial Ring in x over Integer Ring']
+(x^2 + 1).xgcd(x) | (1, 1, -x) | ['Univariate Polynomial Ring in x over Integer Ring', 'Univariate Polynomial Ring in x over Integer Ring', 'Univariate Polynomial Ring in x over Integer Ring']
+(x^2 + 1).xgcd(x + 1) | (2, 1, -x + 1) | ['Univariate Polynomial Ring in x over Integer Ring', 'Univariate Polynomial Ring in x over Integer Ring', 'Univariate Polynomial Ring in x over Integer Ring']
+(x^2 + 1).xgcd(2*x + 1) | (5, 4, -2*x + 1) | ['Univariate Polynomial Ring in x over Integer Ring', 'Univariate Polynomial Ring in x over Integer Ring', 'Univariate Polynomial Ring in x over Integer Ring']
+(x^2 + 1).xgcd(x^2 + 1) | (x^2 + 1, 0, 1) | ['Univariate Polynomial Ring in x over Integer Ring', 'Univariate Polynomial Ring in x over Integer Ring', 'Univariate Polynomial Ring in x over Integer Ring']
+(x^2 + 1).xgcd(x^3 + 1) | (2, -x^2 - x + 1, x + 1) | ['Univariate Polynomial Ring in x over Integer Ring', 'Univariate Polynomial Ring in x over Integer Ring', 'Univariate Polynomial Ring in x over Integer Ring']
+(x^2 + 1).xgcd(x^2 - x + 3) | (5, -x - 1, x + 2) | ['Univariate Polynomial Ring in x over Integer Ring', 'Univariate Polynomial Ring in x over Integer Ring', 'Univariate Polynomial Ring in x over Integer Ring']
+(x^2 + 1).xgcd(-x^2 + 2) | (9, 3, 3) | ['Univariate Polynomial Ring in x over Integer Ring', 'Univariate Polynomial Ring in x over Integer Ring', 'Univariate Polynomial Ring in x over Integer Ring']
+(x^2 + 1).xgcd(3*x^3 - x) | (16, -12*x^2 + 16, 4*x) | ['Univariate Polynomial Ring in x over Integer Ring', 'Univariate Polynomial Ring in x over Integer Ring', 'Univariate Polynomial Ring in x over Integer Ring']
+(x^2 + 1).xgcd(2) | (4, 0, 2) | ['Univariate Polynomial Ring in x over Integer Ring', 'Univariate Polynomial Ring in x over Integer Ring', 'Univariate Polynomial Ring in x over Integer Ring']
+(x^2 + 1).xgcd(-3) | (9, 0, -3) | ['Univariate Polynomial Ring in x over Integer Ring', 'Univariate Polynomial Ring in x over Integer Ring', 'Univariate Polynomial Ring in x over Integer Ring']
+(x^2 + 1).xgcd(x^4 - x - 1) | (1, -x^3 + x + 1, x) | ['Univariate Polynomial Ring in x over Integer Ring', 'Univariate Polynomial Ring in x over Integer Ring', 'Univariate Polynomial Ring in x over Integer Ring']
+(x^2 + 1).xgcd(x^5 + x - 2) | (8, 2*x^4 + 2*x^3 - 2*x^2 - 2*x + 4, -2*x - 2) | ['Univariate Polynomial Ring in x over Integer Ring', 'Univariate Polynomial Ring in x over Integer Ring', 'Univariate Polynomial Ring in x over Integer Ring']
+(x^2 + 1).xgcd(-2*x^3 + x^2) | (5, -4*x^2 + 5, -2*x - 1) | ['Univariate Polynomial Ring in x over Integer Ring', 'Univariate Polynomial Ring in x over Integer Ring', 'Univariate Polynomial Ring in x over Integer Ring']
+(x^3 + 1).xgcd(x) | (-1, -1, x^2) | ['Univariate Polynomial Ring in x over Integer Ring', 'Univariate Polynomial Ring in x over Integer Ring', 'Univariate Polynomial Ring in x over Integer Ring']
+(x^3 + 1).xgcd(x + 1) | (x + 1, 0, 1) | ['Univariate Polynomial Ring in x over Integer Ring', 'Univariate Polynomial Ring in x over Integer Ring', 'Univariate Polynomial Ring in x over Integer Ring']
+(x^3 + 1).xgcd(2*x + 1) | (-7, -8, 4*x^2 - 2*x + 1) | ['Univariate Polynomial Ring in x over Integer Ring', 'Univariate Polynomial Ring in x over Integer Ring', 'Univariate Polynomial Ring in x over Integer Ring']
+(x^3 + 1).xgcd(x^2 + 1) | (2, x + 1, -x^2 - x + 1) | ['Univariate Polynomial Ring in x over Integer Ring', 'Univariate Polynomial Ring in x over Integer Ring', 'Univariate Polynomial Ring in x over Integer Ring']
+(x^3 + 1).xgcd(x^3 + 1) | (x^3 + 1, 0, 1) | ['Univariate Polynomial Ring in x over Integer Ring', 'Univariate Polynomial Ring in x over Integer Ring', 'Univariate Polynomial Ring in x over Integer Ring']
+(x^3 + 1).xgcd(x^2 - x + 3) | (20, 2*x - 4, -2*x^2 + 2*x + 8) | ['Univariate Polynomial Ring in x over Integer Ring', 'Univariate Polynomial Ring in x over Integer Ring', 'Univariate Polynomial Ring in x over Integer Ring']
+(x^3 + 1).xgcd(-x^2 + 2) | (7, 2*x - 1, 2*x^2 - x + 4) | ['Univariate Polynomial Ring in x over Integer Ring', 'Univariate Polynomial Ring in x over Integer Ring', 'Univariate Polynomial Ring in x over Integer Ring']
+(x^3 + 1).xgcd(3*x^3 - x) | (-26, -3*x^2 + 9*x - 26, x^2 - 3*x + 9) | ['Univariate Polynomial Ring in x over Integer Ring', 'Univariate Polynomial Ring in x over Integer Ring', 'Univariate Polynomial Ring in x over Integer Ring']
+(x^3 + 1).xgcd(2) | (8, 0, 4) | ['Univariate Polynomial Ring in x over Integer Ring', 'Univariate Polynomial Ring in x over Integer Ring', 'Univariate Polynomial Ring in x over Integer Ring']
+(x^3 + 1).xgcd(-3) | (-27, 0, 9) | ['Univariate Polynomial Ring in x over Integer Ring', 'Univariate Polynomial Ring in x over Integer Ring', 'Univariate Polynomial Ring in x over Integer Ring']
+(x^3 + 1).xgcd(x^4 - x - 1) | (7, -4*x^3 + 2*x^2 - x + 8, 4*x^2 - 2*x + 1) | ['Univariate Polynomial Ring in x over Integer Ring', 'Univariate Polynomial Ring in x over Integer Ring', 'Univariate Polynomial Ring in x over Integer Ring']
+(x^3 + 1).xgcd(x^5 + x - 2) | (4, -x^4 + x^3 + 3*x^2 + x - 2, x^2 - x - 3) | ['Univariate Polynomial Ring in x over Integer Ring', 'Univariate Polynomial Ring in x over Integer Ring', 'Univariate Polynomial Ring in x over Integer Ring']
+(x^3 + 1).xgcd(-2*x^3 + x^2) | (9, -4*x^2 + 9, -2*x^2 - x + 4) | ['Univariate Polynomial Ring in x over Integer Ring', 'Univariate Polynomial Ring in x over Integer Ring', 'Univariate Polynomial Ring in x over Integer Ring']
+(x^2 - x + 3).xgcd(x) | (3, 1, -x + 1) | ['Univariate Polynomial Ring in x over Integer Ring', 'Univariate Polynomial Ring in x over Integer Ring', 'Univariate Polynomial Ring in x over Integer Ring']
+(x^2 - x + 3).xgcd(x + 1) | (5, 1, -x + 2) | ['Univariate Polynomial Ring in x over Integer Ring', 'Univariate Polynomial Ring in x over Integer Ring', 'Univariate Polynomial Ring in x over Integer Ring']
+(x^2 - x + 3).xgcd(2*x + 1) | (15, 4, -2*x + 3) | ['Univariate Polynomial Ring in x over Integer Ring', 'Univariate Polynomial Ring in x over Integer Ring', 'Univariate Polynomial Ring in x over Integer Ring']
+(x^2 - x + 3).xgcd(x^2 + 1) | (5, x + 2, -x - 1) | ['Univariate Polynomial Ring in x over Integer Ring', 'Univariate Polynomial Ring in x over Integer Ring', 'Univariate Polynomial Ring in x over Integer Ring']
+(x^2 - x + 3).xgcd(x^3 + 1) | (20, -2*x^2 + 2*x + 8, 2*x - 4) | ['Univariate Polynomial Ring in x over Integer Ring', 'Univariate Polynomial Ring in x over Integer Ring', 'Univariate Polynomial Ring in x over Integer Ring']
+(x^2 - x + 3).xgcd(x^2 - x + 3) | (x^2 - x + 3, 0, 1) | ['Univariate Polynomial Ring in x over Integer Ring', 'Univariate Polynomial Ring in x over Integer Ring', 'Univariate Polynomial Ring in x over Integer Ring']
+(x^2 - x + 3).xgcd(-x^2 + 2) | (23, x + 5, x + 4) | ['Univariate Polynomial Ring in x over Integer Ring', 'Univariate Polynomial Ring in x over Integer Ring', 'Univariate Polynomial Ring in x over Integer Ring']
+(x^2 - x + 3).xgcd(3*x^3 - x) | (291, -21*x^2 + 27*x + 97, 7*x - 16) | ['Univariate Polynomial Ring in x over Integer Ring', 'Univariate Polynomial Ring in x over Integer Ring', 'Univariate Polynomial Ring in x over Integer Ring']
+(x^2 - x + 3).xgcd(2) | (4, 0, 2) | ['Univariate Polynomial Ring in x over Integer Ring', 'Univariate Polynomial Ring in x over Integer Ring', 'Univariate Polynomial Ring in x over Integer Ring']
+(x^2 - x + 3).xgcd(-3) | (9, 0, -3) | ['Univariate Polynomial Ring in x over Integer Ring', 'Univariate Polynomial Ring in x over Integer Ring', 'Univariate Polynomial Ring in x over Integer Ring']
+(x^2 - x + 3).xgcd(x^4 - x - 1) | (103, -6*x^3 - 5*x^2 + 13*x + 34, 6*x - 1) | ['Univariate Polynomial Ring in x over Integer Ring', 'Univariate Polynomial Ring in x over Integer Ring', 'Univariate Polynomial Ring in x over Integer Ring']
+(x^2 - x + 3).xgcd(x^5 + x - 2) | (207, 2*x^4 - 13*x^3 - 19*x^2 + 20*x + 79, -2*x + 15) | ['Univariate Polynomial Ring in x over Integer Ring', 'Univariate Polynomial Ring in x over Integer Ring', 'Univariate Polynomial Ring in x over Integer Ring']
+(x^2 - x + 3).xgcd(-2*x^3 + x^2) | (99, -10*x^2 + 11*x + 33, -5*x + 8) | ['Univariate Polynomial Ring in x over Integer Ring', 'Univariate Polynomial Ring in x over Integer Ring', 'Univariate Polynomial Ring in x over Integer Ring']
+(-x^2 + 2).xgcd(x) | (2, 1, x) | ['Univariate Polynomial Ring in x over Integer Ring', 'Univariate Polynomial Ring in x over Integer Ring', 'Univariate Polynomial Ring in x over Integer Ring']
+(-x^2 + 2).xgcd(x + 1) | (1, 1, x - 1) | ['Univariate Polynomial Ring in x over Integer Ring', 'Univariate Polynomial Ring in x over Integer Ring', 'Univariate Polynomial Ring in x over Integer Ring']
+(-x^2 + 2).xgcd(2*x + 1) | (7, 4, 2*x - 1) | ['Univariate Polynomial Ring in x over Integer Ring', 'Univariate Polynomial Ring in x over Integer Ring', 'Univariate Polynomial Ring in x over Integer Ring']
+(-x^2 + 2).xgcd(x^2 + 1) | (9, 3, 3) | ['Univariate Polynomial Ring in x over Integer Ring', 'Univariate Polynomial Ring in x over Integer Ring', 'Univariate Polynomial Ring in x over Integer Ring']
+(-x^2 + 2).xgcd(x^3 + 1) | (7, 2*x^2 - x + 4, 2*x - 1) | ['Univariate Polynomial Ring in x over Integer Ring', 'Univariate Polynomial Ring in x over Integer Ring', 'Univariate Polynomial Ring in x over Integer Ring']
+(-x^2 + 2).xgcd(x^2 - x + 3) | (23, x + 4, x + 5) | ['Univariate Polynomial Ring in x over Integer Ring', 'Univariate Polynomial Ring in x over Integer Ring', 'Univariate Polynomial Ring in x over Integer Ring']
+(-x^2 + 2).xgcd(-x^2 + 2) | (x^2 - 2, 0, -1) | ['Univariate Polynomial Ring in x over Integer Ring', 'Univariate Polynomial Ring in x over Integer Ring', 'Univariate Polynomial Ring in x over Integer Ring']
+(-x^2 + 2).xgcd(3*x^3 - x) | (50, 15*x^2 + 25, 5*x) | ['Univariate Polynomial Ring in x over Integer Ring', 'Univariate Polynomial Ring in x over Integer Ring', 'Univariate Polynomial Ring in x over Integer Ring']
+(-x^2 + 2).xgcd(2) | (4, 0, 2) | ['Univariate Polynomial Ring in x over Integer Ring', 'Univariate Polynomial Ring in x over Integer Ring', 'Univariate Polynomial Ring in x over Integer Ring']
+(-x^2 + 2).xgcd(-3) | (9, 0, -3) | ['Univariate Polynomial Ring in x over Integer Ring', 'Univariate Polynomial Ring in x over Integer Ring', 'Univariate Polynomial Ring in x over Integer Ring']
+(-x^2 + 2).xgcd(x^4 - x - 1) | (7, x^3 + 3*x^2 + 2*x + 5, x + 3) | ['Univariate Polynomial Ring in x over Integer Ring', 'Univariate Polynomial Ring in x over Integer Ring', 'Univariate Polynomial Ring in x over Integer Ring']
+(-x^2 + 2).xgcd(x^5 + x - 2) | (46, 5*x^4 + 2*x^3 + 10*x^2 + 4*x + 25, 5*x + 2) | ['Univariate Polynomial Ring in x over Integer Ring', 'Univariate Polynomial Ring in x over Integer Ring', 'Univariate Polynomial Ring in x over Integer Ring']
+(-x^2 + 2).xgcd(-2*x^3 + x^2) | (28, 8*x^2 + 14, -4*x - 2) | ['Univariate Polynomial Ring in x over Integer Ring', 'Univariate Polynomial Ring in x over Integer Ring', 'Univariate Polynomial Ring in x over Integer Ring']
+(3*x^3 - x).xgcd(x) | (x, 0, 1) | ['Univariate Polynomial Ring in x over Integer Ring', 'Univariate Polynomial Ring in x over Integer Ring', 'Univariate Polynomial Ring in x over Integer Ring']
+(3*x^3 - x).xgcd(x + 1) | (2, -1, 3*x^2 - 3*x + 2) | ['Univariate Polynomial Ring in x over Integer Ring', 'Univariate Polynomial Ring in x over Integer Ring', 'Univariate Polynomial Ring in x over Integer Ring']
+(3*x^3 - x).xgcd(2*x + 1) | (-1, -8, 12*x^2 - 6*x - 1) | ['Univariate Polynomial Ring in x over Integer Ring', 'Univariate Polynomial Ring in x over Integer Ring', 'Univariate Polynomial Ring in x over Integer Ring']
+(3*x^3 - x).xgcd(x^2 + 1) | (16, 4*x, -12*x^2 + 16) | ['Univariate Polynomial Ring in x over Integer Ring', 'Univariate Polynomial Ring in x over Integer Ring', 'Univariate Polynomial Ring in x over Integer Ring']
+(3*x^3 - x).xgcd(x^3 + 1) | (26, -x^2 + 3*x - 9, 3*x^2 - 9*x + 26) | ['Univariate Polynomial Ring in x over Integer Ring', 'Univariate Polynomial Ring in x over Integer Ring', 'Univariate Polynomial Ring in x over Integer Ring']
+(3*x^3 - x).xgcd(x^2 - x + 3) | (291, 7*x - 16, -21*x^2 + 27*x + 97) | ['Univariate Polynomial Ring in x over Integer Ring', 'Univariate Polynomial Ring in x over Integer Ring', 'Univariate Polynomial Ring in x over Integer Ring']
+(3*x^3 - x).xgcd(-x^2 + 2) | (50, 5*x, 15*x^2 + 25) | ['Univariate Polynomial Ring in x over Integer Ring', 'Univariate Polynomial Ring in x over Integer Ring', 'Univariate Polynomial Ring in x over Integer Ring']
+(3*x^3 - x).xgcd(3*x^3 - x) | (3*x^3 - x, 0, 1) | ['Univariate Polynomial Ring in x over Integer Ring', 'Univariate Polynomial Ring in x over Integer Ring', 'Univariate Polynomial Ring in x over Integer Ring']
+(3*x^3 - x).xgcd(2) | (8, 0, 4) | ['Univariate Polynomial Ring in x over Integer Ring', 'Univariate Polynomial Ring in x over Integer Ring', 'Univariate Polynomial Ring in x over Integer Ring']
+(3*x^3 - x).xgcd(-3) | (-27, 0, 9) | ['Univariate Polynomial Ring in x over Integer Ring', 'Univariate Polynomial Ring in x over Integer Ring', 'Univariate Polynomial Ring in x over Integer Ring']
+(3*x^3 - x).xgcd(x^4 - x - 1) | (-37, -35*x^3 + 27*x^2 - 24*x + 44, 105*x^2 - 81*x + 37) | ['Univariate Polynomial Ring in x over Integer Ring', 'Univariate Polynomial Ring in x over Integer Ring', 'Univariate Polynomial Ring in x over Integer Ring']
+(3*x^3 - x).xgcd(x^5 + x - 2) | (1744, 100*x^4 + 180*x^3 + 324*x^2 + 60*x + 208, -300*x^2 - 540*x - 872) | ['Univariate Polynomial Ring in x over Integer Ring', 'Univariate Polynomial Ring in x over Integer Ring', 'Univariate Polynomial Ring in x over Integer Ring']
+(3*x^3 - x).xgcd(-2*x^3 + x^2) | (x, -6*x - 1, -9*x - 6) | ['Univariate Polynomial Ring in x over Integer Ring', 'Univariate Polynomial Ring in x over Integer Ring', 'Univariate Polynomial Ring in x over Integer Ring']
+(2).xgcd(x) | (2, 1, 0) | ['Univariate Polynomial Ring in x over Integer Ring', 'Univariate Polynomial Ring in x over Integer Ring', 'Univariate Polynomial Ring in x over Integer Ring']
+(2).xgcd(x + 1) | (2, 1, 0) | ['Univariate Polynomial Ring in x over Integer Ring', 'Univariate Polynomial Ring in x over Integer Ring', 'Univariate Polynomial Ring in x over Integer Ring']
+(2).xgcd(2*x + 1) | (2, 1, 0) | ['Univariate Polynomial Ring in x over Integer Ring', 'Univariate Polynomial Ring in x over Integer Ring', 'Univariate Polynomial Ring in x over Integer Ring']
+(2).xgcd(x^2 + 1) | (4, 2, 0) | ['Univariate Polynomial Ring in x over Integer Ring', 'Univariate Polynomial Ring in x over Integer Ring', 'Univariate Polynomial Ring in x over Integer Ring']
+(2).xgcd(x^3 + 1) | (8, 4, 0) | ['Univariate Polynomial Ring in x over Integer Ring', 'Univariate Polynomial Ring in x over Integer Ring', 'Univariate Polynomial Ring in x over Integer Ring']
+(2).xgcd(x^2 - x + 3) | (4, 2, 0) | ['Univariate Polynomial Ring in x over Integer Ring', 'Univariate Polynomial Ring in x over Integer Ring', 'Univariate Polynomial Ring in x over Integer Ring']
+(2).xgcd(-x^2 + 2) | (4, 2, 0) | ['Univariate Polynomial Ring in x over Integer Ring', 'Univariate Polynomial Ring in x over Integer Ring', 'Univariate Polynomial Ring in x over Integer Ring']
+(2).xgcd(3*x^3 - x) | (8, 4, 0) | ['Univariate Polynomial Ring in x over Integer Ring', 'Univariate Polynomial Ring in x over Integer Ring', 'Univariate Polynomial Ring in x over Integer Ring']
+(2).xgcd(2) | (2, 0, 1) | ['Integer Ring', 'Integer Ring', 'Integer Ring']
+(2).xgcd(-3) | (1, -1, -1) | ['Integer Ring', 'Integer Ring', 'Integer Ring']
+(2).xgcd(x^4 - x - 1) | (16, 8, 0) | ['Univariate Polynomial Ring in x over Integer Ring', 'Univariate Polynomial Ring in x over Integer Ring', 'Univariate Polynomial Ring in x over Integer Ring']
+(2).xgcd(x^5 + x - 2) | (32, 16, 0) | ['Univariate Polynomial Ring in x over Integer Ring', 'Univariate Polynomial Ring in x over Integer Ring', 'Univariate Polynomial Ring in x over Integer Ring']
+(2).xgcd(-2*x^3 + x^2) | (8, 4, 0) | ['Univariate Polynomial Ring in x over Integer Ring', 'Univariate Polynomial Ring in x over Integer Ring', 'Univariate Polynomial Ring in x over Integer Ring']
+(-3).xgcd(x) | (-3, 1, 0) | ['Univariate Polynomial Ring in x over Integer Ring', 'Univariate Polynomial Ring in x over Integer Ring', 'Univariate Polynomial Ring in x over Integer Ring']
+(-3).xgcd(x + 1) | (-3, 1, 0) | ['Univariate Polynomial Ring in x over Integer Ring', 'Univariate Polynomial Ring in x over Integer Ring', 'Univariate Polynomial Ring in x over Integer Ring']
+(-3).xgcd(2*x + 1) | (-3, 1, 0) | ['Univariate Polynomial Ring in x over Integer Ring', 'Univariate Polynomial Ring in x over Integer Ring', 'Univariate Polynomial Ring in x over Integer Ring']
+(-3).xgcd(x^2 + 1) | (9, -3, 0) | ['Univariate Polynomial Ring in x over Integer Ring', 'Univariate Polynomial Ring in x over Integer Ring', 'Univariate Polynomial Ring in x over Integer Ring']
+(-3).xgcd(x^3 + 1) | (-27, 9, 0) | ['Univariate Polynomial Ring in x over Integer Ring', 'Univariate Polynomial Ring in x over Integer Ring', 'Univariate Polynomial Ring in x over Integer Ring']
+(-3).xgcd(x^2 - x + 3) | (9, -3, 0) | ['Univariate Polynomial Ring in x over Integer Ring', 'Univariate Polynomial Ring in x over Integer Ring', 'Univariate Polynomial Ring in x over Integer Ring']
+(-3).xgcd(-x^2 + 2) | (9, -3, 0) | ['Univariate Polynomial Ring in x over Integer Ring', 'Univariate Polynomial Ring in x over Integer Ring', 'Univariate Polynomial Ring in x over Integer Ring']
+(-3).xgcd(3*x^3 - x) | (-27, 9, 0) | ['Univariate Polynomial Ring in x over Integer Ring', 'Univariate Polynomial Ring in x over Integer Ring', 'Univariate Polynomial Ring in x over Integer Ring']
+(-3).xgcd(2) | (1, -1, -1) | ['Integer Ring', 'Integer Ring', 'Integer Ring']
+(-3).xgcd(-3) | (3, 0, -1) | ['Integer Ring', 'Integer Ring', 'Integer Ring']
+(-3).xgcd(x^4 - x - 1) | (81, -27, 0) | ['Univariate Polynomial Ring in x over Integer Ring', 'Univariate Polynomial Ring in x over Integer Ring', 'Univariate Polynomial Ring in x over Integer Ring']
+(-3).xgcd(x^5 + x - 2) | (-243, 81, 0) | ['Univariate Polynomial Ring in x over Integer Ring', 'Univariate Polynomial Ring in x over Integer Ring', 'Univariate Polynomial Ring in x over Integer Ring']
+(-3).xgcd(-2*x^3 + x^2) | (-27, 9, 0) | ['Univariate Polynomial Ring in x over Integer Ring', 'Univariate Polynomial Ring in x over Integer Ring', 'Univariate Polynomial Ring in x over Integer Ring']
+(x^4 - x - 1).xgcd(x) | (-1, 1, -x^3 + 1) | ['Univariate Polynomial Ring in x over Integer Ring', 'Univariate Polynomial Ring in x over Integer Ring', 'Univariate Polynomial Ring in x over Integer Ring']
+(x^4 - x - 1).xgcd(x + 1) | (1, 1, -x^3 + x^2 - x + 2) | ['Univariate Polynomial Ring in x over Integer Ring', 'Univariate Polynomial Ring in x over Integer Ring', 'Univariate Polynomial Ring in x over Integer Ring']
+(x^4 - x - 1).xgcd(2*x + 1) | (-7, 16, -8*x^3 + 4*x^2 - 2*x + 9) | ['Univariate Polynomial Ring in x over Integer Ring', 'Univariate Polynomial Ring in x over Integer Ring', 'Univariate Polynomial Ring in x over Integer Ring']
+(x^4 - x - 1).xgcd(x^2 + 1) | (1, x, -x^3 + x + 1) | ['Univariate Polynomial Ring in x over Integer Ring', 'Univariate Polynomial Ring in x over Integer Ring', 'Univariate Polynomial Ring in x over Integer Ring']
+(x^4 - x - 1).xgcd(x^3 + 1) | (7, 4*x^2 - 2*x + 1, -4*x^3 + 2*x^2 - x + 8) | ['Univariate Polynomial Ring in x over Integer Ring', 'Univariate Polynomial Ring in x over Integer Ring', 'Univariate Polynomial Ring in x over Integer Ring']
+(x^4 - x - 1).xgcd(x^2 - x + 3) | (103, 6*x - 1, -6*x^3 - 5*x^2 + 13*x + 34) | ['Univariate Polynomial Ring in x over Integer Ring', 'Univariate Polynomial Ring in x over Integer Ring', 'Univariate Polynomial Ring in x over Integer Ring']
+(x^4 - x - 1).xgcd(-x^2 + 2) | (7, x + 3, x^3 + 3*x^2 + 2*x + 5) | ['Univariate Polynomial Ring in x over Integer Ring', 'Univariate Polynomial Ring in x over Integer Ring', 'Univariate Polynomial Ring in x over Integer Ring']
+(x^4 - x - 1).xgcd(3*x^3 - x) | (-37, 105*x^2 - 81*x + 37, -35*x^3 + 27*x^2 - 24*x + 44) | ['Univariate Polynomial Ring in x over Integer Ring', 'Univariate Polynomial Ring in x over Integer Ring', 'Univariate Polynomial Ring in x over Integer Ring']
+(x^4 - x - 1).xgcd(2) | (16, 0, 8) | ['Univariate Polynomial Ring in x over Integer Ring', 'Univariate Polynomial Ring in x over Integer Ring', 'Univariate Polynomial Ring in x over Integer Ring']
+(x^4 - x - 1).xgcd(-3) | (81, 0, -27) | ['Univariate Polynomial Ring in x over Integer Ring', 'Univariate Polynomial Ring in x over Integer Ring', 'Univariate Polynomial Ring in x over Integer Ring']
+(x^4 - x - 1).xgcd(x^4 - x - 1) | (x^4 - x - 1, 0, 1) | ['Univariate Polynomial Ring in x over Integer Ring', 'Univariate Polynomial Ring in x over Integer Ring', 'Univariate Polynomial Ring in x over Integer Ring']
+(x^4 - x - 1).xgcd(x^5 + x - 2) | (-83, 17*x^4 + 11*x^3 + 12*x^2 - 2*x + 45, -17*x^3 - 11*x^2 - 12*x + 19) | ['Univariate Polynomial Ring in x over Integer Ring', 'Univariate Polynomial Ring in x over Integer Ring', 'Univariate Polynomial Ring in x over Integer Ring']
+(x^4 - x - 1).xgcd(-2*x^3 + x^2) | (-23, 18*x^2 - 23*x + 23, 9*x^3 - 7*x^2 + 8*x - 5) | ['Univariate Polynomial Ring in x over Integer Ring', 'Univariate Polynomial Ring in x over Integer Ring', 'Univariate Polynomial Ring in x over Integer Ring']
+(x^5 + x - 2).xgcd(x) | (2, -1, x^4 + 1) | ['Univariate Polynomial Ring in x over Integer Ring', 'Univariate Polynomial Ring in x over Integer Ring', 'Univariate Polynomial Ring in x over Integer Ring']
+(x^5 + x - 2).xgcd(x + 1) | (4, -1, x^4 - x^3 + x^2 - x + 2) | ['Univariate Polynomial Ring in x over Integer Ring', 'Univariate Polynomial Ring in x over Integer Ring', 'Univariate Polynomial Ring in x over Integer Ring']
+(x^5 + x - 2).xgcd(2*x + 1) | (81, -32, 16*x^4 - 8*x^3 + 4*x^2 - 2*x + 17) | ['Univariate Polynomial Ring in x over Integer Ring', 'Univariate Polynomial Ring in x over Integer Ring', 'Univariate Polynomial Ring in x over Integer Ring']
+(x^5 + x - 2).xgcd(x^2 + 1) | (8, -2*x - 2, 2*x^4 + 2*x^3 - 2*x^2 - 2*x + 4) | ['Univariate Polynomial Ring in x over Integer Ring', 'Univariate Polynomial Ring in x over Integer Ring', 'Univariate Polynomial Ring in x over Integer Ring']
+(x^5 + x - 2).xgcd(x^3 + 1) | (4, x^2 - x - 3, -x^4 + x^3 + 3*x^2 + x - 2) | ['Univariate Polynomial Ring in x over Integer Ring', 'Univariate Polynomial Ring in x over Integer Ring', 'Univariate Polynomial Ring in x over Integer Ring']
+(x^5 + x - 2).xgcd(x^2 - x + 3) | (207, -2*x + 15, 2*x^4 - 13*x^3 - 19*x^2 + 20*x + 79) | ['Univariate Polynomial Ring in x over Integer Ring', 'Univariate Polynomial Ring in x over Integer Ring', 'Univariate Polynomial Ring in x over Integer Ring']
+(x^5 + x - 2).xgcd(-x^2 + 2) | (46, 5*x + 2, 5*x^4 + 2*x^3 + 10*x^2 + 4*x + 25) | ['Univariate Polynomial Ring in x over Integer Ring', 'Univariate Polynomial Ring in x over Integer Ring', 'Univariate Polynomial Ring in x over Integer Ring']
+(x^5 + x - 2).xgcd(3*x^3 - x) | (1744, -300*x^2 - 540*x - 872, 100*x^4 + 180*x^3 + 324*x^2 + 60*x + 208) | ['Univariate Polynomial Ring in x over Integer Ring', 'Univariate Polynomial Ring in x over Integer Ring', 'Univariate Polynomial Ring in x over Integer Ring']
+(x^5 + x - 2).xgcd(2) | (32, 0, 16) | ['Univariate Polynomial Ring in x over Integer Ring', 'Univariate Polynomial Ring in x over Integer Ring', 'Univariate Polynomial Ring in x over Integer Ring']
+(x^5 + x - 2).xgcd(-3) | (-243, 0, 81) | ['Univariate Polynomial Ring in x over Integer Ring', 'Univariate Polynomial Ring in x over Integer Ring', 'Univariate Polynomial Ring in x over Integer Ring']
+(x^5 + x - 2).xgcd(x^4 - x - 1) | (-83, -17*x^3 - 11*x^2 - 12*x + 19, 17*x^4 + 11*x^3 + 12*x^2 - 2*x + 45) | ['Univariate Polynomial Ring in x over Integer Ring', 'Univariate Polynomial Ring in x over Integer Ring', 'Univariate Polynomial Ring in x over Integer Ring']
+(x^5 + x - 2).xgcd(x^5 + x - 2) | (x^5 + x - 2, 0, 1) | ['Univariate Polynomial Ring in x over Integer Ring', 'Univariate Polynomial Ring in x over Integer Ring', 'Univariate Polynomial Ring in x over Integer Ring']
+(x^5 + x - 2).xgcd(-2*x^3 + x^2) | (-188, 42*x^2 + 47*x + 94, 21*x^4 + 34*x^3 + 64*x^2 + 32*x + 37) | ['Univariate Polynomial Ring in x over Integer Ring', 'Univariate Polynomial Ring in x over Integer Ring', 'Univariate Polynomial Ring in x over Integer Ring']
+(-2*x^3 + x^2).xgcd(x) | (x, 0, 1) | ['Univariate Polynomial Ring in x over Integer Ring', 'Univariate Polynomial Ring in x over Integer Ring', 'Univariate Polynomial Ring in x over Integer Ring']
+(-2*x^3 + x^2).xgcd(x + 1) | (-3, -1, -2*x^2 + 3*x - 3) | ['Univariate Polynomial Ring in x over Integer Ring', 'Univariate Polynomial Ring in x over Integer Ring', 'Univariate Polynomial Ring in x over Integer Ring']
+(-2*x^3 + x^2).xgcd(2*x + 1) | (-4, -8, -8*x^2 + 8*x - 4) | ['Univariate Polynomial Ring in x over Integer Ring', 'Univariate Polynomial Ring in x over Integer Ring', 'Univariate Polynomial Ring in x over Integer Ring']
+(-2*x^3 + x^2).xgcd(x^2 + 1) | (5, -2*x - 1, -4*x^2 + 5) | ['Univariate Polynomial Ring in x over Integer Ring', 'Univariate Polynomial Ring in x over Integer Ring', 'Univariate Polynomial Ring in x over Integer Ring']
+(-2*x^3 + x^2).xgcd(x^3 + 1) | (-9, 2*x^2 + x - 4, 4*x^2 - 9) | ['Univariate Polynomial Ring in x over Integer Ring', 'Univariate Polynomial Ring in x over Integer Ring', 'Univariate Polynomial Ring in x over Integer Ring']
+(-2*x^3 + x^2).xgcd(x^2 - x + 3) | (99, -5*x + 8, -10*x^2 + 11*x + 33) | ['Univariate Polynomial Ring in x over Integer Ring', 'Univariate Polynomial Ring in x over Integer Ring', 'Univariate Polynomial Ring in x over Integer Ring']
+(-2*x^3 + x^2).xgcd(-x^2 + 2) | (28, -4*x - 2, 8*x^2 + 14) | ['Univariate Polynomial Ring in x over Integer Ring', 'Univariate Polynomial Ring in x over Integer Ring', 'Univariate Polynomial Ring in x over Integer Ring']
+(-2*x^3 + x^2).xgcd(3*x^3 - x) | (x, -9*x - 6, -6*x - 1) | ['Univariate Polynomial Ring in x over Integer Ring', 'Univariate Polynomial Ring in x over Integer Ring', 'Univariate Polynomial Ring in x over Integer Ring']
+(-2*x^3 + x^2).xgcd(2) | (8, 0, 4) | ['Univariate Polynomial Ring in x over Integer Ring', 'Univariate Polynomial Ring in x over Integer Ring', 'Univariate Polynomial Ring in x over Integer Ring']
+(-2*x^3 + x^2).xgcd(-3) | (-27, 0, 9) | ['Univariate Polynomial Ring in x over Integer Ring', 'Univariate Polynomial Ring in x over Integer Ring', 'Univariate Polynomial Ring in x over Integer Ring']
+(-2*x^3 + x^2).xgcd(x^4 - x - 1) | (-23, 9*x^3 - 7*x^2 + 8*x - 5, 18*x^2 - 23*x + 23) | ['Univariate Polynomial Ring in x over Integer Ring', 'Univariate Polynomial Ring in x over Integer Ring', 'Univariate Polynomial Ring in x over Integer Ring']
+(-2*x^3 + x^2).xgcd(x^5 + x - 2) | (-188, 21*x^4 + 34*x^3 + 64*x^2 + 32*x + 37, 42*x^2 + 47*x + 94) | ['Univariate Polynomial Ring in x over Integer Ring', 'Univariate Polynomial Ring in x over Integer Ring', 'Univariate Polynomial Ring in x over Integer Ring']
+(-2*x^3 + x^2).xgcd(-2*x^3 + x^2) | (2*x^3 - x^2, 0, -1) | ['Univariate Polynomial Ring in x over Integer Ring', 'Univariate Polynomial Ring in x over Integer Ring', 'Univariate Polynomial Ring in x over Integer Ring']
+-- deviations
+(3*z6^2+z6+1).discriminant() | 1 | Ring of integers modulo 6
+(2*z6^6+1).discriminant() | 0 | Ring of integers modulo 6
+(x^2+1).pseudo_quo_rem(k+s) | (x - s, 3) | ['Univariate Polynomial Ring in x over Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095?', 'Univariate Polynomial Ring in x over Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095?']
+(x^2+1).pseudo_quo_rem(1/2) | (1/4*x^2 + 1/4, 0) | ['Univariate Polynomial Ring in x over Rational Field', 'Univariate Polynomial Ring in x over Rational Field']
+(x^2+1).pseudo_quo_rem(QQ(2)) | (4*x^2 + 4, 0) | ['Univariate Polynomial Ring in x over Rational Field', 'Univariate Polynomial Ring in x over Rational Field']
+(X+1).truncate(2^63) | x + 1 | Univariate Polynomial Ring in x over Rational Field
+(g+1).truncate(2^63) | x + 1 | Univariate Polynomial Ring in x over Finite Field of size 5
+(g+1).truncate(-2^63-1) | 0 | Univariate Polynomial Ring in x over Finite Field of size 5
+(k+1).truncate(2^63) | x + 1 | Univariate Polynomial Ring in x over Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095?
+(g+1).shift(-10^12) | 0 | Univariate Polynomial Ring in x over Finite Field of size 5
+(k+1).shift(-2^64) | 0 | Univariate Polynomial Ring in x over Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095?
+((k^3).truncate(-1).degree(), (k^3).truncate(-1) == 0) | (-1, True) | ['Integer Ring', "<class 'bool'>"]
+(X*0).roots(GF(5), multiplicities=False) | ArithmeticError | factorization of 0 is not defined
+(t^2+t).valuation(infinity) | +Infinity | Symbolic Ring

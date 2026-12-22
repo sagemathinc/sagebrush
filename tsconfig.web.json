@@ -14,11 +14,15 @@
   },
   "files": [
     "web/test-port.mjs",
+    "web/cloud-volume/mock-source.ts",
+    "web/cloud-volume/location.ts",
+    "web/cloud-volume/mock-demo.ts",
     "web/workspace/longtask-span.ts",
     "web/sync-protocol/doc-protocol.ts",
     "web/workspace/agent-schema.ts",
     "web/workspace/agent-grant.ts",
     "web/workspace/fleet-device.ts",
+    "web/workspace/repo-keys.ts",
     "web/workspace/agent-pair.ts",
     "web/workspace/fleet/install.ts",
     "web/workspace/fleet-verify.ts",
@@ -41,6 +45,8 @@
     "web/workspace/sync-refs.ts",
     "web/workspace/sync-ready.ts",
     "web/workspace/sync-rows.ts",
-    "web/workspace/e2e/page-keys-interface.ts"
+    "web/workspace/e2e/page-keys-interface.ts",
+    "web/workspace/browser.ts",
+    "web/workspace/project-files.ts"
   ]
 }

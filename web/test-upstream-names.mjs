@@ -197,9 +197,9 @@ ok(docs?.files === 4 + files.length, `the "docs" offline item holds the indexes 
 
 // the names stay out: the CLI bundle (the npm package's sagebrush.cjs), the Python package, the app and the indexes
 // (names only the files have, and a list's own header; the CLI's page, index.html, names the files, not their names)
-const sentinels = ["AcceleratedLifeModel", "AggregateBayesianOptimization", "annotationlib.ForwardRef", "AbelianGroupWithValues", "the names of its function reference"];
+const sentinels = ["AcceleratedLifeModel", "AggregateBayesianOptimization", "zipapp.create_archive", "AbelianGroupWithValues", "the names of its function reference"];
 ok(!/docs-upstream/.test(readFileSync(join(root, "app", "build-frontend.mjs"), "utf8")) && !readdirSync(join(root, "engine", "py", "python", "sagebrush", "_sagelib")).some((f) => f.startsWith("docs-upstream")), "the app's and the Python package's files name none of the files");
-ok(UPSTREAM_MODES.every((m) => assets[m].absent.length > 0) && ["AcceleratedLifeModel\t0", "annotationlib.ForwardRef", "AbelianGroupWithValues"].every((s) => Object.values(assets).some((a) => a.absent.includes(s) || a.absent.some((r) => r.startsWith(s + "\t")))), "(the sentinels are names of the files)");
+ok(UPSTREAM_MODES.every((m) => assets[m].absent.length > 0) && ["AcceleratedLifeModel\t0", "zipapp.create_archive", "AbelianGroupWithValues"].every((s) => Object.values(assets).some((a) => a.absent.includes(s) || a.absent.some((r) => r.startsWith(s + "\t")))), "(the sentinels are names of the files)");
 const outside = [join(root, "build", "cli", "pyjs.cjs"), ...readdirSync(join(root, "engine", "py", "python", "sagebrush", "_sagelib")).map((f) => join(root, "engine", "py", "python", "sagebrush", "_sagelib", f)), ...readdirSync(join(here, "dist")).filter((f) => f.startsWith("docs-index")).map(dist), join(root, "app", "build-frontend.mjs")];
 const leaks = outside.filter((p) => existsSync(p) && statSync(p).isFile() && sentinels.some((s) => readFileSync(p, "utf8").includes(s)));
 ok(leaks.length === 0, `no name of the files is in the CLI bundle, the Python package, an index or the app's file list (${outside.length} files)` + (leaks.length ? ": " + leaks.join(", ") : ""));

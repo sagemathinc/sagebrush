@@ -346,10 +346,10 @@ await section("50 live grants at most", async () => {
   ok((await make(s, [{ path: "/z", access: "read" }])).status === 201, "a grant is made beside 51 revoked ones");
   const after = (await (await get(s, "/api/sync/v1/grants")).json()).grants;
   ok(after.filter((g) => g.revoked !== null).length === 50 && !after.some((g) => g.id === oldest), "only the newest 50 revoked grants are kept: the oldest is gone: " + after.filter((g) => g.revoked !== null).length);
-  // (grader's P4) the trimmed grant's rate rows went with it: only the account's is left
+  // (the test review's P4) the trimmed grant's rate rows went with it: only the account's is left
   const rows4 = JSON.parse((await (await seam(L, {})).json()).rateRows);
   ok(oldest === ids[0] && rows4.length === 1 && rows4[0].key === "account", "the trimmed grant's rate rows are deleted with it: " + rows4.map((r) => r.key));
-  // (daybreak2's L1) and with no grant made after: revoking every live one, then one expiring, still lists 50 dead
+  // (the hardening review's L1) and with no grant made after: revoking every live one, then one expiring, still lists 50 dead
   const live = after.filter((g) => g.revoked === null);
   for (const g of live.slice(1)) await post(s, `/api/sync/v1/grants/${g.id}/revoke`, {});
   const r1 = (await (await get(s, "/api/sync/v1/grants")).json()).grants;
@@ -373,7 +373,7 @@ await section("50 live grants at most", async () => {
   };
   const held = await settled(L, 50);
   ok(held === 50, "and the alarm at its expiry trims the table to exactly those 50 (trimmed at each revoke too): " + held);
-  // (daybreak2's L1 pin) 50 live and 50 dead, every live one expiring, with nothing else done: 50 rows, the newest
+  // (the hardening review's L1 pin) 50 live and 50 dead, every live one expiring, with nothing else done: 50 rows, the newest
   for (let i = 0; i < 50; i++) await make(s, [{ path: "/e" + i, access: "read" }]);
   const full = (await (await get(s, "/api/sync/v1/grants")).json()).grants;
   ok(full.filter((g) => g.revoked === null && g.expires > Date.now()).length === 50 && (await settled(L, 100)) === 100, "(50 live and 50 dead)");
@@ -422,12 +422,12 @@ await section("rates: the grant's, then the account's", async () => {
   ok(r.slice(0, 3).every((x) => x.status === 200), "wrong secrets don't use the grant's requests (each is refused before its rates)");
   ok(r[3].status === 429 && r[3].error === "rate" && r[3].limit === "requests_per_minute" && r[3].retry_after > 0, "the 4th in a minute, with 3 a minute: 429 requests_per_minute, with retry_after: " + JSON.stringify(r[3]));
   ok((await answer(await agent(g2.token, "stat", { path: "/x" }))).status === 200, "another grant has its own");
-  // (grader's P3) making or revoking another grant trims only removed grants' rows: the spent bucket stays spent
+  // (the test review's P3) making or revoking another grant trims only removed grants' rows: the spent bucket stays spent
   const g3 = await make(s, [{ path: "/", access: "read" }]);
   ok((await answer(await agent(g1.token, "stat", { path: "/x" }))).limit === "requests_per_minute", "a spent grant stays refused after another grant is made");
   await post(s, `/api/sync/v1/grants/${g3.grant.id}/revoke`, {});
   ok((await answer(await agent(g1.token, "stat", { path: "/x" }))).limit === "requests_per_minute", "and after one is revoked");
-  // (kept, not in memory: daybreak2's L3) the object restarted on its storage still refuses, then refills with time
+  // (kept, not in memory: the hardening review's L3) the object restarted on its storage still refuses, then refills with time
   await restart(RT);
   await seam(RT, { perMinute: 3, perHour: 1000, accountPerMinute: 1000 });
   const after = await answer(await agent(g1.token, "stat", { path: "/x" }));
@@ -435,11 +435,11 @@ await section("rates: the grant's, then the account's", async () => {
   await seam(RT, { minuteMs: 600 });
   await new Promise((res) => setTimeout(res, 400));
   ok((await answer(await agent(g1.token, "stat", { path: "/x" }))).status === 200, "and it refills as time passes (3 a 0.6 s window here)");
-  // (grader S4b) both the minute and the hour spent: the answer names the first in §7's order, the minute
+  // (the test review's S4b) both the minute and the hour spent: the answer names the first in §7's order, the minute
   await seam(RT, { perMinute: 1, perHour: 1, accountPerMinute: 1000, minuteMs: 60_000, resetRates: true });
   ok((await answer(await agent(g1.token, "stat", { path: "/x" }))).status === 200, "(one request spends both)");
   ok((await answer(await agent(g1.token, "stat", { path: "/x" }))).limit === "requests_per_minute", "with the minute and the hour both spent, the refusal names the minute's limit");
-  // (grader S4c) retry_after is the time until one request refills: 2 a 2 s window here, so about 1 s after the second
+  // (the test review's S4c) retry_after is the time until one request refills: 2 a 2 s window here, so about 1 s after the second
   await seam(RT, { perMinute: 2, perHour: 1000, minuteMs: 2000, resetRates: true });
   await agent(g1.token, "stat", { path: "/x" }), await agent(g1.token, "stat", { path: "/x" });
   const ra = await answer(await agent(g1.token, "stat", { path: "/x" }));
@@ -448,7 +448,7 @@ await section("rates: the grant's, then the account's", async () => {
   await agent(g1.token, "stat", { path: "/x" }), await agent(g1.token, "stat", { path: "/x" });
   const h = await answer(await agent(g1.token, "stat", { path: "/x" }));
   ok(h.status === 429 && h.limit === "requests_per_hour", "the hour's limit too: " + JSON.stringify(h));
-  // (astra S4) a refusal by a later bucket writes nothing: not the minute's, which had a request left
+  // (the correctness review S4) a refusal by a later bucket writes nothing: not the minute's, which had a request left
   const before = (await (await seam(RT, {})).json()).rateRows;
   const h2 = await answer(await agent(g1.token, "stat", { path: "/x" }));
   const after2 = (await (await seam(RT, {})).json()).rateRows;
@@ -492,7 +492,7 @@ await section("the access log", async () => {
   await agent(g.token, "mkdir", { path: "/A/y" });
   const wrong = ["sbg1", ...parts(g.token).slice(1, 3), b64url(Buffer.alloc(32, 1)), parts(g.token)[4]].join(".");
   for (let i = 0; i < 5; i++) await agent(wrong, "stat", { path: "/A/x" });
-  // (astra S1: when a refusal was last logged is kept with the grant, so a restart of the object doesn't reset it)
+  // (the correctness review S1: when a refusal was last logged is kept with the grant, so a restart of the object doesn't reset it)
   await restart(LG);
   for (let i = 0; i < 5; i++) await agent(wrong, "stat", { path: "/A/x" });
   await agent(g2.token, "stat", { path: "/A/x" });
@@ -570,7 +570,7 @@ await section("a deleted account's grants", async () => {
 });
 
 await section("the first logged row arms the alarm", async () => {
-  // (grader's R3) a fresh account with no alarm due: its first logged request alone has the alarm set for when that row
+  // (the test review's R3) a fresh account with no alarm due: its first logged request alone has the alarm set for when that row
   // ages out (t + 7 days + 1 ms: the log's fixed bound, #904; a literal here, not the code's own constant)
   const s = await enabled(FA);
   const g = await make(s, [{ path: "/", access: "read" }]);
@@ -584,7 +584,7 @@ await section("the first logged row arms the alarm", async () => {
 });
 
 await section("making a grant arms its expiry", async () => {
-  // (astra S5) an ordinary make, no seam wake and no restart: with no alarm due, the alarm is set for the new grant's
+  // (the correctness review S5) an ordinary make, no seam wake and no restart: with no alarm due, the alarm is set for the new grant's
   // expiry; and a shorter-lived grant made later brings an alarm that is due later forward to its own expiry
   const s = await enabled(FB);
   ok((await (await seam(FB, { clearAlarm: true })).json()).alarm === null, "(no alarm due)");
@@ -628,7 +628,7 @@ await section("a read-only account: reads pass, writes are refused", async () =>
 });
 
 // (an account taken off the allow list after its grant was made: the same storage, a Worker whose SYNC_ACCOUNTS no
-// longer has it; grader's A14)
+// longer has it; the test review's A14)
 const AL = "a9a9a9a9-000a-4a9a-8a9a-a9a9a9a9a90a";
 await section("an account taken off the allow list", async () => {
   const dir = join(process.env.TMPDIR || "/tmp", "agent-allow-" + process.pid);

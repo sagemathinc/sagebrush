@@ -6,7 +6,7 @@
 //   then fields, each a u32 length and its bytes: the member name (UTF-8: "files/" + the path, "/" for a folder); the
 //   path, ident, fid, ref and mode as their exact JSON.stringify text in UTF-8 (the optional ones only if present);
 //   created, updated and captured as their JSON number lexemes (empty: absent, a key JSON.stringify leaves out).
-// P-9 (astra's ruling r1a): a folder's modified, mode, optional fields, DOS time and captured are all as preflight
+// P-9 (the correctness review's ruling r1a): a folder's modified, mode, optional fields, DOS time and captured are all as preflight
 // observed them; its captured is sampled there.  A document's or data file's captured is still its writing-time
 // capture's.  Writing a folder copies the record's bytes into the archive, the central record, the capture line and
 // the manifest line (fixed fragments in manifestEntry's key order): no string, object, view or array per folder.
@@ -27,7 +27,7 @@ const get32 = (b: Uint8Array, at: number) => (b[at] | (b[at + 1] << 8) | (b[at +
 /** The exact length of the record of `e` (`captured`: a folder's), counted without writing it.  The rows spool is
  * flushed before a record that doesn't fit what is left of its slice, so every segment ends on a record boundary.
  * (r2c §1 says "its worst case"; counting it exactly is the same rule with fuller segments, and it is what lets a
- * record end exactly at the slice's end, grader's 0–5 byte remainder fixtures; writeRow checks the count.) */
+ * record end exactly at the slice's end, the test review's 0–5 byte remainder fixtures; writeRow checks the count.) */
 export function rowLen(e: Entry, captured: number): number {
   let n = HEAD + 4 + 6 + utf8Len(e.path) - 1 + (e.kind === "folder" ? 1 : 0) + 4 + jsonLen(e.path);
   if (e.ident != null) n += 4 + valueLen(e.ident);

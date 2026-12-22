@@ -5,7 +5,8 @@ contends and a thread-local value is the one thread's.  Thread objects can be
 made, and their run() called, but start() refuses, as CPython's does where
 _thread can't start a thread.  A wait that only another thread could end (an
 unset Event or a Condition waited on without a timeout, a Semaphore that would
-block, or a Barrier of more than one) is a RuntimeError, never a hang.
+block, or a Barrier of more than one) is a RuntimeError, never a hang; one with a timeout checks the timeout
+as CPython's lock does and sleeps it out.
 """
 
 import _thread
@@ -32,6 +33,30 @@ _profile_hook = None
 
 def _one_thread(what):
     return RuntimeError(f"{what}: only one thread runs here, so nothing else could end the wait")
+
+
+def _wait_out(timeout):
+    """A wait with a timeout that only another thread could end, as CPython's Condition.wait(timeout) over its lock:
+    no wait for a timeout <= 0; else the lock's checks of the timeout (_PyTime_FromSecondsObject's: a NaN, a time
+    out of PyTime_t's range; then TIMEOUT_MAX), and the time itself slept, as the wait takes it. False: nothing
+    ended it."""
+    if timeout <= 0:
+        return False
+    if isinstance(timeout, float):
+        if timeout != timeout:
+            raise ValueError("Invalid value NaN (not a number)")
+    else:
+        try:
+            timeout = timeout.__index__()
+        except AttributeError:
+            raise TypeError(f"'{type(timeout).__name__}' object cannot be interpreted as an integer or float") from None
+    if timeout * 1e9 >= 2.0 ** 63:
+        raise OverflowError("timestamp out of range for C PyTime_t")
+    if timeout > TIMEOUT_MAX:
+        raise OverflowError("timeout value is too large")
+    import time
+    time.sleep(timeout)
+    return False
 
 
 def settrace(func):
@@ -132,7 +157,7 @@ class Condition:
             raise RuntimeError("cannot wait on un-acquired lock")
         if timeout is None:
             raise _one_thread("Condition.wait()")
-        return False
+        return _wait_out(timeout)
 
     def wait_for(self, predicate, timeout=None):
         result = predicate()
@@ -140,7 +165,8 @@ class Condition:
             return result
         if timeout is None:
             raise _one_thread("Condition.wait_for()")
-        return result
+        _wait_out(timeout)
+        return predicate()
 
     def notify(self, n=1):
         if not self._is_owned():
@@ -166,8 +192,10 @@ class Semaphore:
         if self._value > 0:
             self._value -= 1
             return True
-        if not blocking or timeout is not None:
+        if not blocking:
             return False
+        if timeout is not None:
+            return _wait_out(timeout)
         raise _one_thread("Semaphore.acquire()")
 
     __enter__ = acquire
@@ -218,7 +246,7 @@ class Event:
             return True
         if timeout is None:
             raise _one_thread("Event.wait()")
-        return False
+        return _wait_out(timeout)
 
 
 class BrokenBarrierError(RuntimeError):

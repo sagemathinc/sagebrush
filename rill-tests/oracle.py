@@ -43,6 +43,24 @@ PRELUDE = r'''local({
 '''
 
 
+# (the packages phase D's cases attach, and the C library: recorded with each result, kept in PROVENANCE.json for the
+# case files that use them, rill-tests/dplyr/; R's own record above is unchanged by them)
+PACKAGES = ("dplyr", "tidyr", "tibble", "pillar", "tidyverse", "vctrs", "rlang")
+PACKAGES_CODE = r'''for (p in c(%s)) cat(p, if (nzchar(system.file(package = p))) as.character(packageVersion(p)) else "", "\n")'''
+
+
+def extra(rscript, env):
+    code = PACKAGES_CODE % ", ".join('"%s"' % p for p in PACKAGES)
+    p = subprocess.run([rscript, "--vanilla", "-"], input=code, capture_output=True, text=True, timeout=120, env=env)
+    found = {}
+    for line in p.stdout.splitlines():
+        parts = line.split()
+        if len(parts) == 2:
+            found[parts[0]] = parts[1]
+    glibc = os.confstr("CS_GNU_LIBC_VERSION") if hasattr(os, "confstr") else None
+    return {"packages": found, "glibc": glibc, "locale": ENV["LC_ALL"]}
+
+
 def main():
     rscript, cases_path = sys.argv[1], sys.argv[2]
     cases = json.load(open(cases_path, encoding="utf-8"))
@@ -58,6 +76,9 @@ def main():
             record = open(prov, encoding="utf-8").read() if os.path.exists(prov) else None
             out.append({"file": c["file"], "id": c["id"], "stdout": p.stdout, "stderr": p.stderr,
                         "status": p.returncode, "provenance": record})
+    more = extra(rscript, dict(os.environ, **ENV))
+    for r in out:
+        r["extra"] = more
     json.dump(out, sys.stdout, ensure_ascii=False)
     sys.stdout.write("\n")
 

@@ -8,6 +8,7 @@ How Sagebrush is built, as one map: the Rust engine, pyjs (Python 3.14 compiled 
 **[Open the map as an interactive board](/board/?doc=/articles/architecture/architecture.board.json)**: pan, zoom in for details, and press Play for a guided tour. It works on a phone too.
 
 1. [The map](01-the-map.md): the board's text, region by region, for reading without the board.
+2. [Implementation strategy](02-implementation-strategy.md): why Sagebrush is a JavaScript system, and what runs as TypeScript, as Rust compiled to WebAssembly, or stays in Python, with the measurements behind each choice.
 
-Last updated 2026-10-25, at sagebrush [`d7802d3e`](https://github.com/sagemathinc/sagebrush/tree/d7802d3e37a3098e95a00a1c2f1d8a1e408d0e80).
+Last updated 2026-12-06, at sagebrush [`2fc4941b`](https://github.com/sagemathinc/sagebrush/tree/2fc4941b3993f9a09cb4a44ab6fccd5b55d5927d).
 The map is refreshed when the architecture changes, and every link in it is checked against the repository at that commit.

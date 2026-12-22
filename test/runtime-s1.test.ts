@@ -19,7 +19,7 @@ test("runtime_s1_cases.py: CPython's output", () => {
 // (an other-kind template is parsed once per sub() call, not per match:
 // 10000 matches of a 100000-character template, with its one group never
 // taking part, take far under a second; parsed per match they would be
-// some 10**9 character steps, daybreak2's RE-LIMIT-C0D-1)
+// some 10**9 character steps, the hardening review's RE-LIMIT-C0D-1)
 test("re.sub parses an other-kind template once per call, not once per match", () => {
   const code = [
     "import re, time",
@@ -34,7 +34,7 @@ test("re.sub parses an other-kind template once per call, not once per match", (
   assert.deepEqual(out, ["sequence item 0: expected str instance, bytes found", "True"]);
 });
 
-// (astra's CORR-C0F-1: __import__'s fromlist through the iterator
+// (the correctness review's CORR-C0F-1: __import__'s fromlist through the iterator
 // protocol, each item imported before the next is asked for, in the
 // __all__ walk too; each in a fresh process, compared with CPython)
 const fromlistSnippets: Record<string, string[]> = {

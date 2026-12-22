@@ -110,7 +110,7 @@ export function insertSession(db: Database, account: string, also?: () => boolea
  * ends both ahead, its account neither disabled (locked or disabled here) nor being deleted.  Every check of a
  * session's authority uses it, inside the transaction that acts on it.  ?1 is the token's hash, ?2 the time.
  */
-/** core's whole-row check of a 'local' session (sessionKinds with AUTH_PROVIDER "local", web/cloud/share/server.ts),
+/** core's whole-row check of a 'local' session (LOCAL_KINDS, sessionKinds with AUTH_PROVIDER "local", web/cloud/share/server.ts),
  * byte for byte: auth-machine.ts compares the two at core.lock, so they can't drift */
 export const CORE_LOCAL = ` AND s.kind = 'local' AND s.idle_s >= 600 AND s.idle_s <= 7776000 AND s.last_used IS NOT NULL AND s.last_used <= ?2 AND s.abs_expires IS NOT NULL AND s.expires <= s.abs_expires AND s.expires <= s.last_used + s.idle_s AND a.disabled IS NULL AND s.abs_expires > ?2`;
 /** ...plus what core's sessionResult adds (unexpired, the account not being deleted) and the generation fence (plan

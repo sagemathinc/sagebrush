@@ -148,9 +148,9 @@ class PolynomialRing_nf_:
             ...
             ZeroDivisionError: number field element division by zero
         """
-        import _sage_poly
-        return _sage_poly._lagrange(self, points, algorithm, previous_row, "number field element division by zero",
-                                    "impossible inverse in gdiv: 0")
+        from _sage_polyops import _lagrange
+        return _lagrange(self, points, algorithm, previous_row, "number field element division by zero",
+                         lambda y: "impossible inverse in gdiv: 0")
 
     def characteristic(self):
         """0.
@@ -199,7 +199,7 @@ class PolynomialRing_nf_:
             t
         """
         if i != 0:
-            raise IndexError("generator not defined")
+            raise IndexError("generator n not defined")
         return Polynomial_nf(self, [0, 1])
 
     def gens(self):
@@ -265,6 +265,9 @@ class PolynomialRing_nf_:
             sage: R([1, a, 2]), R(a + 1), R(x^2 - 3), R('y^2 + a')
             (2*y^2 + a*y + 1, a + 1, y^2 - 3, y^2 + a)
         """
+        if isinstance(x, dict):
+            from _sage_poly import _dict_coeffs
+            return Polynomial_nf(self, _dict_coeffs(self._base, x, indexed=True))
         if isinstance(x, Polynomial_nf):
             if x._ring is self:
                 return x
@@ -272,9 +275,12 @@ class PolynomialRing_nf_:
         if isinstance(x, (list, tuple)):
             return Polynomial_nf(self, list(x))
         if isinstance(x, str):
-            env = {self._name: self.gen(), self._base._name: self._base.gen(), "__builtins__": {}}
-            r = eval(x.replace("^", "**"), env)
-            return self(r)
+            # (integer literals are field elements, so that '1/10' is exact,
+            # not a float; the ring's variable wins over the field's
+            # generator when they share a name, as in Sage)
+            import _sage_ff
+            K = self._base
+            return self(_sage_ff._eval_str(x, self._name, self.gen(), K, {K._name: K.gen()}, decimals=True))
         if hasattr(x, "list") and hasattr(x, "degree") and not isinstance(x, _nfe()):
             return Polynomial_nf(self, x.list())
         return Polynomial_nf(self, [x])
@@ -310,6 +316,27 @@ def _inexact_number(b):
     return _sage_ff._inexact(b) is not None
 
 
+def _is_zero_elt(b):
+    """Whether b is a zero series or polynomial (it converts, as on master:
+    S(0) / P.gen() over another field is 0); not a vector or anything else,
+    whose zero is no scalar (a vector has degree and list too, but no
+    variable)."""
+    if type(b).__name__ != "Series" and not (hasattr(b, "degree") and hasattr(b, "list") and hasattr(b, "variable_name")):
+        return False
+    try:
+        return bool(b.is_zero())
+    except Exception:
+        return False
+
+
+def _parent_of(b):
+    """b's parent for a message (its type when it has none)."""
+    try:
+        return b.parent()
+    except Exception:
+        return type(b)
+
+
 class Polynomial_nf:
     """A polynomial over a number field.
 
@@ -322,6 +349,8 @@ class Polynomial_nf:
         y^2 + (a + 1)*y - a
         sage: f(a), f.degree(), f.parent()
         (10, 2, Univariate Polynomial Ring in y over Number Field in a with defining polynomial x^2 - 5)
+        sage: (y^3 + a*y + 1)[:2]
+        a*y + 1
     """
 
     __slots__ = ("_ring", "_c")
@@ -450,7 +479,8 @@ class Polynomial_nf:
 
     def __getitem__(self, i):
         if isinstance(i, slice):
-            return [self[j] for j in range(*i.indices(len(self._c)))]
+            from _sage_poly import _polynomial_slice
+            return _polynomial_slice(self, i)
         i = int(i)
         return self._c[i] if 0 <= i < len(self._c) else self._ring._base(0)
 
@@ -597,10 +627,23 @@ class Polynomial_nf:
             if b.degree() > 0 and b.variable_name() != R._name:
                 return None
             return Polynomial_nf(R, b.list())
+        # (an element of another number field doesn't coerce, though K(x)
+        # converts a rational one: mixed arithmetic is coercion, as Sage)
+        import _sage_nf
+        if isinstance(b, _sage_nf.NumberFieldElement) and b._K is not R._base:
+            return None
         try:
             return Polynomial_nf(R, [R._base(b)])
         except (TypeError, ValueError, ZeroDivisionError):
             return None
+
+    def _coerce_strict(self, b, op):
+        """b coerced into this ring, for the named methods (gcd, xgcd, quo_rem,
+        ...): a TypeError, as Sage's, where the operators return NotImplemented."""
+        c = self._coerce(b)
+        if c is None:
+            raise TypeError("unsupported operand parent(s) for %s: '%r' and '%r'" % (op, self._ring, _parent_of(b)))
+        return c
 
     def __add__(self, b):
         _refuse_inexact(self, b, "+")
@@ -661,7 +704,7 @@ class Polynomial_nf:
         r = Polynomial_nf(self._ring, [1])
         b = self
         if mod is not None:
-            mod = self._coerce(mod)
+            mod = self._coerce_strict(mod, "pow")
             b = b % mod
         while e:
             if e & 1:
@@ -685,7 +728,7 @@ class Polynomial_nf:
             sage: R.<y> = K[]; (y^2 - 5).quo_rem(y + 1)
             (y - 1, -4)
         """
-        b = self._coerce(b)
+        b = self._coerce_strict(b, "quo_rem")
         if b is None:
             raise TypeError("cannot divide by %r" % (b,))
         if not b._c:
@@ -704,16 +747,31 @@ class Polynomial_nf:
         return Polynomial_nf(self._ring, q), Polynomial_nf(self._ring, a[:db])
 
     def __floordiv__(self, b):
+        # (Sage's t // L(3) converts a rational element of another number
+        # field, unlike +, -, *, / and %; as Sage)
+        import _sage_nf
+        if isinstance(b, _sage_nf.NumberFieldElement) and b._K is not self._ring._base:
+            b = self._ring._base(b)
+        if self._coerce(b) is None:
+            return NotImplemented
         return self.quo_rem(b)[0]
 
     def __rfloordiv__(self, b):
-        return self._coerce(b).quo_rem(self)[0]
+        b2 = self._coerce(b)
+        if b2 is None:
+            return NotImplemented
+        return b2.quo_rem(self)[0]
 
     def __mod__(self, b):
+        if self._coerce(b) is None:
+            return NotImplemented
         return self.quo_rem(b)[1]
 
     def __rmod__(self, b):
-        return self._coerce(b).quo_rem(self)[1]
+        b2 = self._coerce(b)
+        if b2 is None:
+            return NotImplemented
+        return b2.quo_rem(self)[1]
 
     def __truediv__(self, b):
         _refuse_inexact(self, b, "/")
@@ -732,6 +790,20 @@ class Polynomial_nf:
 
     def __rtruediv__(self, b):
         _refuse_inexact(self, b, "/", True)
+        # (another number field's element is refused, as the other operations;
+        # anything else by the ring's conversion, as before: u / L['u'].gen()
+        # with u a series over QQ is 1, in the fraction field)
+        import _sage_nf
+        if isinstance(b, _sage_nf.NumberFieldElement) and b._K is not self._ring._base:
+            return NotImplemented
+        # (nor anything over another number field, a series over K say: its
+        # rational coefficients would convert, as master never did)
+        try:
+            k = b.parent().base_ring()
+        except Exception:
+            k = None
+        if k is not None and k is not self._ring._base and type(k).__name__.startswith("NumberField") and not _is_zero_elt(b):
+            return NotImplemented
         import _sage_frac
         return _sage_frac.FractionFieldElement(self._ring(b), self)
 
@@ -763,10 +835,17 @@ class Polynomial_nf:
             sage: R.<y> = K[]; (y^2 + a*y + 1)(a), (y + a)(y^2)
             (11, y^2 + a)
         """
-        if kwds:
+        if args:
+            # (a value given by position wins over a keyword, as Sage: f(2, x=None)
+            # is f(2) (Codex's review of #11295))
+            (x,) = args
+        elif kwds:
             x = kwds.get(self._ring._name, self._ring.gen())
         else:
             (x,) = args
+        if x is None:
+            # (Sage: f(None) is f, a constant or not)
+            return self
         _refuse_inexact(self, x, "call")
         if _inexact_polynomial(x):
             _sys.modules["_sage_rpoly"].refuse_value(self, x)
@@ -843,6 +922,8 @@ class Polynomial_nf:
             sage: R.<y> = K[]; (3*y^2 + a).integral()
             y^3 + a*y
         """
+        from _sage_polyops import _check_integral_variable
+        _check_integral_variable(self, var)
         return Polynomial_nf(self._ring, [0] + [c / (i + 1) for i, c in enumerate(self._c)])
 
     def pseudo_quo_rem(self, other):
@@ -857,23 +938,8 @@ class Polynomial_nf:
             sage: (2 + 4*x + 6*x^2).pseudo_quo_rem(2*x + 1), (x^2 + 1).pseudo_quo_rem(a*x)
             ((12*x + 2, 6), (a*x, 2))
         """
-        o = self._coerce(other)
-        if o is None:
-            raise TypeError("unsupported operand parent(s) for -: '%r' and '%r'" % (self._ring, _sa().parent(other)))
-        if not o._c:
-            raise ZeroDivisionError("Pseudo-division by zero is not possible")
-        import _sage_poly
-        # (the arithmetic is on K's integral monic model h: a product's
-        # reduction by it adds up to (n - 1)(bits(h) + 1) bits to a
-        # coordinate, the n terms of a coordinate bits(n))
-        K = self._ring._base
-        n = K._n
-        hb = max(abs(c) for c in K._f).bit_length()
-        _sage_poly._pseudo_admit(self._c, o._c, lambda c: c._c, n, (n - 1) * (hb + 1) + n.bit_length())
-        Q, R, e = _sage_poly._pseudo_divide(self._c, o._c, self._ring._base(0))
-        d = o._c[-1]
-        q = d ** e if e >= 0 else 1 / d ** -e
-        return Polynomial_nf(self._ring, [c * q for c in Q]), Polynomial_nf(self._ring, [c * q for c in R])
+        from _sage_polyops import _pseudo_quo_rem
+        return _pseudo_quo_rem(self, other)
 
     def valuation(self, p=None):
         """The exponent of the lowest term; with a polynomial p of this ring,
@@ -888,16 +954,12 @@ class Polynomial_nf:
             sage: ((x - a)^3*(x + 1)).valuation(x - a), (x^2*(x + a)).valuation(), R(0).valuation()
             (3, 2, +Infinity)
         """
-        import _sage_poly
-        if p is None:
-            return _sage_poly._x_valuation(self._c)
-        p = _sage_poly._valuation_arg(self, p, lambda P: isinstance(P, _sage_poly.PolynomialRing_)
-                                      and P._name == self._ring._name)
+        from _sage_polyops import _valuation
 
         def quotient(g, h):
             q, r = g.quo_rem(h)
             return None if r._c else q
-        return _sage_poly._factor_valuation(self, p, "division by zero polynomial", quotient)
+        return _valuation(self, p, "division by zero polynomial", quotient)
 
     def newton_slopes(self, p, lengths=False):
         """The p-adic valuations of the roots, from the Newton polygon of the
@@ -917,22 +979,22 @@ class Polynomial_nf:
         """
         if lengths:
             raise TypeError("P must be an ideal")
-        import _sage_poly
+        import _sage_polyops
         from _sage_numfun import PariError
         name = self._ring._name
         if name != "x":
             raise PariError("incorrect priority in gtopoly: variable y <= %s" % name)
         if len(self._c) <= 1:
             return []
-        q = _sage_poly._pari_prime(p)
+        q = _sage_polyops._pari_prime(p)
         K = self._ring._base
         f = [_F(t) for t in K._f]
         if f[-1] != 1 or any(t.denominator != 1 for t in f):
             raise NotImplementedError("newton_slopes over a number field whose defining polynomial is not monic and integral is not available in sagebrush yet")
 
         def v(c):
-            return min(_sage_poly._vq(t, q) for t in c._c if t) if c else None
-        return _sage_poly._newton_slopes([v(c) for c in self._c], False)
+            return min(_sage_polyops._vq(t, q) for t in c._c if t) if c else None
+        return _sage_polyops._newton_slopes([v(c) for c in self._c], False)
 
     def _raw(self, c):
         # (a polynomial of this ring from coefficients already in the field
@@ -953,7 +1015,7 @@ class Polynomial_nf:
             sage: f.reverse(), f.reverse(4), f.reverse(1)
             (2*y^2 + 4*y + a, 2*y^4 + 4*y^3 + a*y^2, 2*y + 4)
         """
-        from _sage_poly import _reverse_degree, _reversed_coeffs
+        from _sage_polyops import _reverse_degree, _reversed_coeffs
         d = _reverse_degree(degree, len(self._c) - 1)
         return self._raw(_reversed_coeffs(self._c, d, self._ring._base(0), "The reverse of degree %d of a polynomial" % d))
 
@@ -969,8 +1031,7 @@ class Polynomial_nf:
             sage: f.truncate(2), f.truncate(0), f.truncate(-1), f.truncate(-3)
             (4*y + 2, 0, 4*y + 2, 0)
         """
-        from _sage_poly import _c_long
-        c = self._c[:_c_long(n)]
+        c = self._c[:int(n)]
         while c and not c[-1]:
             c.pop()
         return self._raw(c)
@@ -992,12 +1053,10 @@ class Polynomial_nf:
             ....:     print(type(e).__name__, e.allowance_for)
             SagebrushMemoryError one polynomial
         """
-        from _sage_poly import _shifted_coeffs
+        from _sage_polyops import _shifted_coeffs
         if isinstance(n, _F) and n.denominator != 1:
             raise TypeError("unable to convert rational %s to an integer" % (n,))
         n = int(n)
-        if not -(1 << 63) <= n < 1 << 63:
-            raise OverflowError("Python int too large to convert to C ssize_t")
         return self._raw(_shifted_coeffs(self._c, n, self._ring._base(0), "%s^%d times a polynomial of degree %d" % (self._ring._name, n, len(self._c) - 1)))
 
     def resultant(self, other):
@@ -1011,10 +1070,8 @@ class Polynomial_nf:
             sage: R.<y> = K[]; (2 + 4*y + 6*y^2).resultant(y + 1), (y^2 - a).resultant(y^2 + a*y + 1)
             (4, 3)
         """
-        from _sage_poly import _field_resultant
-        b = self._coerce(other)
-        if b is None:
-            raise TypeError("resultant of %r and %r" % (self, other))
+        from _sage_polyops import _field_resultant, _pair
+        self, b = _pair(self, other)
         K = self._ring._base
         return _field_resultant(self, b, K(0), K(1))
 
@@ -1030,7 +1087,7 @@ class Polynomial_nf:
             sage: R.<y> = K[]; (2 + 4*y + 6*y^2).discriminant(), (y^2 - a).discriminant(), R(3).discriminant()
             (-32, 4*a, 0)
         """
-        from _sage_poly import _field_resultant
+        from _sage_polyops import _field_resultant
         K = self._ring._base
         n = len(self._c) - 1
         if n < 1:
@@ -1089,7 +1146,7 @@ class Polynomial_nf:
             sage: R.<y> = K[]; gcd(y^2 - 5, y^2 - 2*a*y + 5), (y^2 - 5).gcd(y + 1)
             (y - a, 1)
         """
-        b = self._coerce(b)
+        b = self._coerce_strict(b, "gcd")
         if b is None:
             raise TypeError("gcd with %r" % (b,))
         if not self._c and not b._c:
@@ -1109,8 +1166,9 @@ class Polynomial_nf:
             sage: R(0).xgcd(R(0))
             (0, 0, 0)
         """
-        R = self._ring
-        r0, r1 = self, self._coerce(b)
+        from _sage_polyops import _pair
+        r0, r1 = _pair(self, b)
+        R = r0._ring
         if not r0._c and not r1._c:
             # (two zeros: (0, 0, 0), as Sage's)
             return R(0), R(0), R(0)
@@ -1136,7 +1194,7 @@ class Polynomial_nf:
             sage: R.<y> = K[]; (y - a).lcm(y^2 - 5)
             y^2 - 5
         """
-        b = self._coerce(b)
+        b = self._coerce_strict(b, "lcm")
         if not self._c or not b._c:
             return Polynomial_nf(self._ring, [])
         return (self * b // self.gcd(b)).monic()
@@ -1151,7 +1209,12 @@ class Polynomial_nf:
             sage: R.<y> = K[]; (y + 1).inverse_mod(y^2 - a)
             (1/4*a + 1/4)*y - 1/4*a - 1/4
         """
-        m = self._coerce(m)
+        # (Sage converts a rational element of another number field here,
+        # t.inverse_mod(L(3)) = 0, unlike gcd and xgcd)
+        import _sage_nf
+        if isinstance(m, _sage_nf.NumberFieldElement) and m._K is not self._ring._base:
+            m = self._ring._base(m)
+        m = self._coerce_strict(m, "inverse_mod")
         g, s, t = self.xgcd(m)
         if g.degree() != 0:
             raise ValueError("the polynomials are not coprime")
@@ -1167,7 +1230,7 @@ class Polynomial_nf:
             sage: R.<y> = K[]; (y - a).divides(y^2 - 5), (y - 2).divides(y^2 - 5)
             (True, False)
         """
-        b = self._coerce(b)
+        b = self._coerce_strict(b, "divides")
         if not self._c:
             return not b._c
         return not (b % self)

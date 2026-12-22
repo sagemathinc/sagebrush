@@ -4,6 +4,8 @@
 Port 0: the system picks a free port, and the server prints it (one line, on
 stdout) once it is listening, for a test that starts it and must not race it.
 
+Another built site, with its own _headers (the CoCalc entry's, web/cocalc-entry.mts): SB_DIST=<dir>.
+
 For a test that must see what reaches the server (G-10, web/test-runner.mjs), two optional variables:
   SB_SERVE_LOG=<file>         each request appended as a JSON line: method, path, and its Cookie and Referer
   SB_SERVE_OVERRIDES=<file>   JSON {path: {"file": <a file served instead>} | {"status": 302, "location": <url>}
@@ -11,13 +13,15 @@ For a test that must see what reaches the server (G-10, web/test-runner.mjs), tw
                               | {"bytes": <n>, "hang": <bool>} (n bytes with no Content-Length, then, if hang, it never ends)},
                               read on each request (so a test can change it), for that exact path, query included
 Without them it serves as before."""
-import http.server, json, os, posixpath, sys, time, urllib.parse
+import http.server, json, os, posixpath, re, sys, time, urllib.parse
 
-DIST = os.path.join(os.path.dirname(os.path.abspath(__file__)), "dist")
+# (absolute: the server changes into it, and reads its _headers on each request)
+DIST = os.path.abspath(os.environ.get("SB_DIST") or os.path.join(os.path.dirname(os.path.abspath(__file__)), "dist"))
 
 def rules():
     """The rules of web/dist/_headers: [(path pattern, [(header, value)])],
-    one per path, the last given (as Cloudflare keeps them)."""
+    one per path, the last given (as Cloudflare keeps them); a "! Name" line,
+    which detaches a header, as ("!", name)."""
     out, cur = [], None
     try:
         lines = open(os.path.join(DIST, "_headers")).read().splitlines()
@@ -29,10 +33,17 @@ def rules():
         if not line[0].isspace():
             cur = (line.strip(), [])
             out.append(cur)
+        elif cur and line.strip().startswith("! "):
+            cur[1].append(("!", line.strip()[2:].strip()))
         elif cur and ":" in line:
             k, v = line.strip().split(":", 1)
             cur[1].append((k.strip(), v.strip()))
     return list({p: (p, h) for p, h in out}.values())
+
+def matches(pattern, path):
+    """Whether a _headers path matches, as the host has it (web/csp.ts matches): a splat, *, is any
+    characters, none too; a placeholder, :name, one or more but '/' (/examples/latex/:slug/)."""
+    return re.fullmatch(".*".join(re.sub(r":[A-Za-z]\w*", "[^/]+", re.escape(s)) for s in pattern.split("*")), path) is not None
 
 class Handler(http.server.SimpleHTTPRequestHandler):
     extensions_map = {**http.server.SimpleHTTPRequestHandler.extensions_map, ".webmanifest": "application/manifest+json",
@@ -44,10 +55,15 @@ class Handler(http.server.SimpleHTTPRequestHandler):
         # no spelling of a path, /%66rame/ say, escapes its rules; HARD-A75-4)
         raw = urllib.parse.unquote(self.path.split("?")[0].split("#")[0])
         path = posixpath.normpath(raw) + ("/" if raw.endswith("/") and raw != "/" else "")
+        # (every matching rule in order, as Cloudflare does: its "! Name" lines first, which take away that header
+        # as the rules before it gave it (the site-wide /* rule's), then its headers, added to what is left)
+        sent = []
         for pattern, headers in rules():
-            if path == pattern or (pattern.endswith("*") and path.startswith(pattern[:-1])):
-                for k, v in headers:
-                    self.send_header(k, v)
+            if matches(pattern, path):
+                gone = {v.lower() for k, v in headers if k == "!"}
+                sent = [(k, v) for k, v in sent if k.lower() not in gone] + [(k, v) for k, v in headers if k != "!"]
+        for k, v in sent:
+            self.send_header(k, v)
         super().end_headers()
 
     def log_message(self, *a):

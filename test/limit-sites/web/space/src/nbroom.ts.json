@@ -1,12 +1,12 @@
 {
  "web/space/src/nbroom.ts ::  :: import { cellNames, ELLIPSIS_BUDGET } from \"./pyroom.ts\"; #0": {
   "class": "none",
-  "owner": "the 3D view's rooms for files of code (@sagebrush-space)",
+  "owner": "the 3D view's rooms for files of code",
   "reason": "names the limits it imports, refusing nothing itself"
  },
  "web/space/src/nbroom.ts ::  :: import { checkSpace, utf8Bytes, ROOM_TEXT, LIMITS } from \"./read.ts\"; #0": {
   "class": "none",
-  "owner": "the 3D view's rooms for files of code (@sagebrush-space)",
+  "owner": "the 3D view's rooms for files of code",
   "reason": "names the limits it imports, refusing nothing itself"
  },
  "web/space/src/nbroom.ts :: notebookRoom :: if (all.length > LIMITS.nodes) throw new Error(`it has more than ${LIMITS.nodes} cells`); #0": {
@@ -14,7 +14,7 @@
   "disposition": {
    "1": "shared"
   },
-  "owner": "the 3D view's rooms for files of code (@sagebrush-space)",
+  "owner": "the 3D view's rooms for files of code",
   "reason": "the 3D view's notebook room: at most as many cells as a space has objects, 1 MiB of code in all and the Sage preparser's budget summed over cells, admitted before any cell is parsed: they protect the page"
  },
  "web/space/src/nbroom.ts :: notebookRoom :: if (bytes > ROOM_TEXT || work > ELLIPSIS_BUDGET) throw new Error(\"it's too long to enter here\"); #0": {
@@ -22,7 +22,7 @@
   "disposition": {
    "1": "shared"
   },
-  "owner": "the 3D view's rooms for files of code (@sagebrush-space)",
+  "owner": "the 3D view's rooms for files of code",
   "reason": "the 3D view's notebook room: at most as many cells as a space has objects, 1 MiB of code in all and the Sage preparser's budget summed over cells, admitted before any cell is parsed: they protect the page"
  }
 }

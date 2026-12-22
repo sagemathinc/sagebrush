@@ -5,6 +5,13 @@
   Cross-Origin-Opener-Policy: same-origin
   Cross-Origin-Embedder-Policy: require-corp
   X-Content-Type-Options: nosniff
+# the fleet pages (/agents/fleet/): they open the keys page's /fleet/#bind as a popup and hear its answer by postMessage
+# (exact origin and window, both ways), which COOP same-origin would sever. same-origin-allow-popups keeps the popup's
+# opener and still isolates this page from any page that opens it. The site-wide value is detached first: Cloudflare
+# adds every matching rule's headers, and two values would be one invalid header
+/agents/fleet/*
+  ! Cross-Origin-Opener-Policy
+  Cross-Origin-Opener-Policy: same-origin-allow-popups
 # the service worker and the page: always revalidated (a deploy shows up at once)
 /sw.js
   Cache-Control: no-cache
@@ -42,12 +49,18 @@
 /badge/*
   Cross-Origin-Resource-Policy: cross-origin
   Cache-Control: public, max-age=86400
-# File > Examples… shows an example's page in an <iframe sandbox>, an opaque origin: what that page loads from
-# here (KaTeX, the banner) is cross-origin to it, so needs CORP (all static, public)
+# File > Examples… shows an example's page in an <iframe sandbox>, an opaque origin, and the gallery's pages are
+# sandboxed by their own policy (web/csp-policy.mts examplesPolicy): what such a page loads from here (KaTeX, the
+# banner) is cross-origin to it, so needs CORP, and KaTeX's fonts, fetched with CORS from origin null, need
+# Access-Control-Allow-Origin (all static, public)
 /katex/*
   Cross-Origin-Resource-Policy: cross-origin
+  Access-Control-Allow-Origin: *
 /alpha-banner.js
   Cross-Origin-Resource-Policy: cross-origin
+# Octave runtime files are named by the SHA-256 of their compressed bytes.
+/vendor/octave/*
+  Cache-Control: public, max-age=31536000, immutable, no-transform
 /lib/*
   Access-Control-Allow-Origin: *
   Cache-Control: public, max-age=31536000, immutable

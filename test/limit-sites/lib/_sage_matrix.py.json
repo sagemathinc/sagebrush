@@ -1,4 +1,9 @@
 {
+ "lib/_sage_matrix.py :: ComplexField_.__call__ :: NotImplementedError: CC of a number beyond the range of doubles is not available in sagebrush yet #0": {
+  "class": "none",
+  "owner": "Sage-mode complex numbers (CC's double range)",
+  "reason": "CC's documentation of its refusal of a RealField(p) or ComplexField(p) part past the double range or subnormal as a double (Sagebrush only, where Sage gives the value): an example, not a limit"
+ },
  "lib/_sage_matrix.py :: ComplexNumber :: NotImplementedError: -1.72184794563858e361*I in CC, past the double range, is not available in sagebrush yet (CC holds doubles) #0": {
   "class": "coverage",
   "owner": "Sage kernel",
@@ -94,6 +99,11 @@
   "owner": "Sage kernel",
   "reason": "a docstring's words or a doctest's expected output for that refusal of a CC value past the doubles, not a cap"
  },
+ "lib/_sage_matrix.py :: ComplexNumber.__pow__ :: raise TypeError(\"unsupported operand type(s) for ** or pow(): 'ComplexNumber' and 'str'\") #0": {
+  "class": "none",
+  "owner": "real/complex arithmetic",
+  "reason": "a type refusal or a route choice, not a resource limit: a string exponent is a TypeError, as Sage; a number past the doubles against a 53-bit number is computed in CC's 53-bit field (_cc_wide) instead of refused"
+ },
  "lib/_sage_matrix.py :: ComplexNumber.log :: NotImplementedError: 230.258509299405 + 1.00000000000000e-400*I in CC, past the double range, is not available in sagebrush yet (CC holds doubles) #0": {
   "class": "coverage",
   "owner": "Sage kernel",
@@ -140,7 +150,7 @@
  },
  "lib/_sage_matrix.py :: Matrix.__mul__ :: raise TypeError(\"unsupported operand parent(s) for *: '%s' and '%s'\" % (self.parent(), other.parent())) #0": {
   "class": "none",
-  "owner": "pcimc quick wins 3 (@sagebrush-sage2)",
+  "owner": "pcimc quick wins 3",
   "reason": "Sage's TypeError messages for products of a GF(q) vector with a rational or a non-ZZ matrix: matched words, no limit"
  },
  "lib/_sage_matrix.py :: Matrix.__mul__ :: raise TypeError(\"unsupported operand parent(s) for *: '%s' and '%s'\" % (self.parent(), other.parent())) #1": {
@@ -185,13 +195,18 @@
  },
  "lib/_sage_matrix.py :: Matrix.eigenmatrix_right :: NotImplementedError: generalized eigenvector decomposition is implemented for RDF and CDF, but not for Rational Field #0": {
   "class": "none",
-  "owner": "Sage kernel (@sagebrush-sage2)",
+  "owner": "Sage kernel",
   "reason": "a doctest's expected output (Sage's refusal), not code"
  },
- "lib/_sage_matrix.py :: Matrix.hermite_form :: raise NotImplementedError(\"hermite_form(transformation=True) is implemented over QQ only in sagebrush yet\") #0": {
+ "lib/_sage_matrix.py :: Matrix.jordan_form :: raise NotImplementedError(\"jordan_form with a base ring other than ZZ or QQ, or given eigenvalues, is not implemented in sagebrush\") #0": {
   "class": "coverage",
-  "owner": "Sage kernel (@sagebrush-sage2)",
-  "reason": "hermite_form(transformation=True) over ZZ: the integer Hermite form's transformation is not computed yet (an unsupported option, not a cap)"
+  "owner": "linear algebra",
+  "reason": "jordan_form over a base ring other than ZZ or QQ, or with given eigenvalues: unsupported options, not a cap"
+ },
+ "lib/_sage_matrix.py :: Matrix.right_kernel_matrix :: raise NotImplementedError(\"right_kernel_matrix over %s is not available in sagebrush yet\" % (self._base,)) #0": {
+  "class": "coverage",
+  "owner": "Sage kernel",
+  "reason": "a method's refusal outside what this release covers (another base ring, or an option not implemented), not a cap"
  },
  "lib/_sage_matrix.py :: Vector.__mul__ :: raise TypeError(\"unsupported operand parent(s) for *: '%s' and '%s'\" % (self.parent(), other.parent())) #0": {
   "class": "none",
@@ -207,6 +222,36 @@
   "class": "none",
   "owner": "sage kernel",
   "reason": "a TypeError for a number and a matrix or vector that do not meet (a non-square matrix, a vector), Sage's coercion message; refuses nothing for size"
+ },
+ "lib/_sage_matrix.py :: _HnfPairsAdmit.__init__ :: self.limit = _capacity.heap_figure() // 4 #0": {
+  "class": "2",
+  "disposition": {
+   "2": {
+    "route": "memguard"
+   }
+  },
+  "owner": "linear algebra",
+  "reason": "the memory guard of the tall integer Hermite transformation: a running total of its entries' bytes, updated at every pairwise step, against a quarter of the heap (_capacity.heap_figure), the typed SagebrushMemoryError past it"
+ },
+ "lib/_sage_matrix.py :: _HnfPairsAdmit.check :: if self.need > self.limit: #0": {
+  "class": "2",
+  "disposition": {
+   "2": {
+    "route": "memguard"
+   }
+  },
+  "owner": "linear algebra",
+  "reason": "the memory guard of the tall integer Hermite transformation: a running total of its entries' bytes, updated at every pairwise step, against a quarter of the heap (_capacity.heap_figure), the typed SagebrushMemoryError past it"
+ },
+ "lib/_sage_matrix.py :: _HnfPairsAdmit.check :: raise _memguard.memory_guard(\"The Hermite form's transformation of a %d x %d integer matrix (its entries' growth)\" % self.shape, self.need, self.limit, \"one matrix\") #0": {
+  "class": "2",
+  "disposition": {
+   "2": {
+    "route": "memguard"
+   }
+  },
+  "owner": "linear algebra",
+  "reason": "the memory guard of the tall integer Hermite transformation: a running total of its entries' bytes, updated at every pairwise step, against a quarter of the heap (_capacity.heap_figure), the typed SagebrushMemoryError past it"
  },
  "lib/_sage_matrix.py :: _allocation_allowance :: from _sage_ffmat import _heap_limit, _HEAP_SHARE #0": {
   "class": "2",
@@ -357,6 +402,31 @@
   "class": "none",
   "owner": "matrices (constructor allocation)",
   "reason": "row-reading helpers' limit parameters, docstrings and a machine-size check, not caps"
+ },
+ "lib/_sage_matrix.py :: _qq_engine_product :: def _qq_engine_product(M, rows, work, threshold, other_base): #0": {
+  "class": "none",
+  "owner": "sage layer (QQ product engine route)",
+  "reason": "the QQ product's engine route: below its multiply-add threshold, or past its size bound, the product is taken entry by entry as before; refuses nothing"
+ },
+ "lib/_sage_matrix.py :: _qq_engine_product :: if work < threshold or M._base not in (sa.QQ, sa.ZZ) or other_base not in (sa.QQ, sa.ZZ, None): #0": {
+  "class": "none",
+  "owner": "sage layer (QQ product engine route)",
+  "reason": "the QQ product's engine route: below its multiply-add threshold, or past its size bound, the product is taken entry by entry as before; refuses nothing"
+ },
+ "lib/_sage_matrix.py :: _qq_engine_product :: the product has at least `threshold` multiply-adds and its text fits a #0": {
+  "class": "none",
+  "owner": "sage layer (QQ product engine route)",
+  "reason": "the QQ product's engine route: below its multiply-add threshold, or past its size bound, the product is taken entry by entry as before; refuses nothing"
+ },
+ "lib/_sage_matrix.py :: _read_key :: raise OverflowError(\"Python int too large to convert to C long\") #0": {
+  "class": "none",
+  "owner": "sage",
+  "reason": "refuses nothing Sage accepts: a rational matrix index truncated past a C long, then a C int, raises the OverflowError Sage 10.10 raises there"
+ },
+ "lib/_sage_matrix.py :: _read_key :: raise OverflowError(\"value too large to convert to int\") #0": {
+  "class": "none",
+  "owner": "sage",
+  "reason": "refuses nothing Sage accepts: a rational matrix index truncated past a C long, then a C int, raises the OverflowError Sage 10.10 raises there"
  },
  "lib/_sage_matrix.py :: _read_rows :: \"\"\"Read iterable rows within the allocation budget.\"\"\" #0": {
   "class": "none",

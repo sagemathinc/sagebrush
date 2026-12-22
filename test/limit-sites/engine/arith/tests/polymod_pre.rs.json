@@ -1,0 +1,12 @@
+{
+ "engine/arith/tests/polymod_pre.rs :: bounds_fail_closed_and_the_modulus_reads_back :: let half = usize::MAX / 2 + 2; #0": {
+  "class": "none",
+  "owner": "engine arith (kernel metering)",
+  "reason": "test code: PolyModulusPre's agreement, work and byte bounds tests (an accounting meter with no bound; a length past usize to check the bounds give None); refuses nothing itself"
+ },
+ "engine/arith/tests/polymod_pre.rs :: units :: let mut meter = Meter::accounting(u64::MAX); #0": {
+  "class": "none",
+  "owner": "engine arith (kernel metering)",
+  "reason": "test code: PolyModulusPre's agreement, work and byte bounds tests (an accounting meter with no bound; a length past usize to check the bounds give None); refuses nothing itself"
+ }
+}

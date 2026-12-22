@@ -1,0 +1,278 @@
+{
+  "format": 1,
+  "corpus": "pandas-003",
+  "cases": [
+    {
+      "id": "PD310Q-001",
+      "feature": "integer-q-boundaries",
+      "program": "data = [0, 4, 8, 12, 16, 20, 24, 28, 32]",
+      "expression": "pd.qcut(data, 4)",
+      "intent": "partition",
+      "purpose": "Integer quantile count with observations exactly at interior boundaries and both extremes."
+    },
+    {
+      "id": "PD310Q-002",
+      "feature": "explicit-uniform-quantiles",
+      "program": "data = [0, 4, 8, 12, 16, 20, 24, 28, 32]",
+      "expression": "pd.qcut(data, [0, 0.25, 0.5, 0.75, 1])",
+      "intent": "partition",
+      "purpose": "Explicit quantile sequence exercises a different public argument form from integer q."
+    },
+    {
+      "id": "PD310Q-003",
+      "feature": "explicit-unequal-quantiles",
+      "program": "data = np.array([0, 1, 2, 4, 8, 16, 32, 64], dtype=\"int64\")",
+      "expression": "pd.qcut(data, [0, 0.25, 0.75, 1])",
+      "intent": "partition",
+      "purpose": "Unequal quantile spacing and skewed values distinguish quantile buckets from equal-width bins."
+    },
+    {
+      "id": "PD310Q-004",
+      "feature": "partial-quantile-domain",
+      "program": "data = np.array([0., 2., 4., 6., 8., 10., 12.])",
+      "expression": "pd.qcut(data, [0.25, 0.5, 0.75], retbins=True)",
+      "intent": "partition",
+      "purpose": "Quantiles omit both tails; preserve original positions and any out-of-domain missing codes."
+    },
+    {
+      "id": "PD310Q-005",
+      "feature": "unsorted-row-order",
+      "program": "data = [12, 0, 24, 4, 20, 8, 16]",
+      "expression": "pd.qcut(data, 3)",
+      "intent": "partition",
+      "purpose": "Bucket assignment must retain input order, rather than sorting observations."
+    },
+    {
+      "id": "PD310Q-006",
+      "feature": "one-quantile",
+      "program": "data = [3, 7, 11]",
+      "expression": "pd.qcut(data, 1)",
+      "intent": "partition",
+      "purpose": "One bucket still has endpoint, closure and categorical metadata contracts."
+    },
+    {
+      "id": "PD310Q-007",
+      "feature": "signed-float64",
+      "program": "data = np.array([-3.5, -1.25, 0., 0.5, 4.75, 9.], dtype=\"float64\")",
+      "expression": "pd.qcut(data, 3)",
+      "intent": "partition",
+      "purpose": "Signed floating data, interpolation and original scalar dtype observation."
+    },
+    {
+      "id": "PD310Q-008",
+      "feature": "series-index-name-duplicate-labels",
+      "program": "data = pd.Series([1, 3, 5, 7, 9, 11], index=pd.Index([\"r\", \"r\", \"s\", \"t\", \"u\", \"v\"], name=\"row\"), name=\"measure\")",
+      "expression": "pd.qcut(data, 3)",
+      "intent": "partition",
+      "purpose": "Series return must retain name, named index, duplicate index labels and row order."
+    },
+    {
+      "id": "PD310Q-009",
+      "feature": "labels-false-array",
+      "program": "data = np.array([0, 3, 6, 9, 12, 15, 18], dtype=\"int64\")",
+      "expression": "pd.qcut(data, 3, labels=False)",
+      "intent": "partition",
+      "purpose": "Numeric-code ndarray return retains original scalar types, shape and dtype."
+    },
+    {
+      "id": "PD310Q-010",
+      "feature": "labels-false-series",
+      "program": "data = pd.Series([2, 6, 10, 14, 18], index=[8, 6, 4, 2, 0], name=\"measure\")",
+      "expression": "pd.qcut(data, 2, labels=False)",
+      "intent": "partition",
+      "purpose": "Numeric-code Series return retains a nondefault integer index and name."
+    },
+    {
+      "id": "PD310Q-011",
+      "feature": "labels-false-list-nans",
+      "program": "data = [0., np.nan, 4., 8., np.nan, 12.]",
+      "expression": "pd.qcut(data, 2, labels=False)",
+      "intent": "partition",
+      "purpose": "Missing code representation and dtype must preserve both original missing positions."
+    },
+    {
+      "id": "PD310Q-012",
+      "feature": "custom-string-labels-order",
+      "program": "data = [0, 2, 4, 6, 8, 10, 12]",
+      "expression": "pd.qcut(data, 3, labels=[\"upper\", \"lower\", \"middle\"])",
+      "intent": "partition",
+      "purpose": "Custom categories retain supplied nonlexicographic label order and ordered status."
+    },
+    {
+      "id": "PD310Q-013",
+      "feature": "custom-integer-labels-dtype",
+      "program": "data = [1, 5, 9, 13, 17]",
+      "expression": "pd.qcut(data, 2, labels=[20, 10])",
+      "intent": "partition",
+      "purpose": "Integer custom category labels expose category-index dtype and original scalar boxing."
+    },
+    {
+      "id": "PD310Q-014",
+      "feature": "retbins-array",
+      "program": "data = np.array([0., 2., 5., 11., 16., 23.])",
+      "expression": "pd.qcut(data, 3, retbins=True)",
+      "intent": "partition",
+      "purpose": "Actual tuple return and bin ndarray metadata are required, independently of category display."
+    },
+    {
+      "id": "PD310Q-015",
+      "feature": "retbins-custom-series",
+      "program": "data = pd.Series([1, 4, 7, 10, 13, 16, 19], index=list(\"abcdefg\"), name=\"measure\")",
+      "expression": "pd.qcut(data, 3, labels=[\"low\", \"mid\", \"high\"], retbins=True)",
+      "intent": "partition",
+      "purpose": "Tuple components preserve Series/index/name and custom categorical metadata together."
+    },
+    {
+      "id": "PD310Q-016",
+      "feature": "retbins-numeric-codes-missing",
+      "program": "data = [np.nan, 0., 3., 6., 9.]",
+      "expression": "pd.qcut(data, 2, labels=False, retbins=True)",
+      "intent": "partition",
+      "purpose": "Bins are observed even when the value component uses floating missing codes."
+    },
+    {
+      "id": "PD310Q-017",
+      "feature": "precision-versus-returned-bins",
+      "program": "data = np.array([0., 0.12, 0.37, 0.58, 0.83, 1.])",
+      "expression": "pd.qcut(data, 3, precision=1, retbins=True)",
+      "intent": "partition",
+      "purpose": "Category interval endpoints and returned raw bin edges are separate fields; precision cannot erase either."
+    },
+    {
+      "id": "PD310Q-018",
+      "feature": "series-missing-mask",
+      "program": "data = pd.Series([np.nan, 0., 2., 4., np.nan, 6., 8.], index=list(\"abcdefg\"), name=\"measure\")",
+      "expression": "pd.qcut(data, 2)",
+      "intent": "partition",
+      "purpose": "Categorical Series preserves missing positions, original index and category codes."
+    },
+    {
+      "id": "PD310Q-019",
+      "feature": "duplicate-values-with-distinct-edges",
+      "program": "data = [0, 0, 1, 2, 3, 3]",
+      "expression": "pd.qcut(data, 2)",
+      "intent": "partition",
+      "purpose": "Repeated input entries survive when quantile edges themselves remain distinct."
+    },
+    {
+      "id": "PD310Q-020",
+      "feature": "duplicate-edges-default-refusal",
+      "program": "data = [1, 1, 1, 1, 2, 3]",
+      "expression": "pd.qcut(data, 4)",
+      "intent": "error-probe",
+      "purpose": "Record the default duplicate-edge error contract without converting it into a capability exemption."
+    },
+    {
+      "id": "PD310Q-021",
+      "feature": "duplicate-edges-drop",
+      "program": "data = np.array([1, 1, 1, 1, 2, 3], dtype=\"int64\")",
+      "expression": "pd.qcut(data, 4, duplicates=\"drop\", retbins=True)",
+      "intent": "partition",
+      "purpose": "Dropping repeated edges must retain repeated observations and return the actual reduced bins."
+    },
+    {
+      "id": "PD310Q-022",
+      "feature": "repeated-explicit-quantile-drop",
+      "program": "data = [0, 2, 4, 6, 8]",
+      "expression": "pd.qcut(data, [0, 0.5, 0.5, 1], duplicates=\"drop\", retbins=True)",
+      "intent": "partition",
+      "purpose": "Explicit repeated quantiles exercise duplicate handling independently of tied source data."
+    },
+    {
+      "id": "PD310Q-023",
+      "feature": "constant-drop-degenerate",
+      "program": "data = [5, 5, 5]",
+      "expression": "pd.qcut(data, 3, duplicates=\"drop\", retbins=True)",
+      "intent": "edge-probe",
+      "purpose": "Degenerate constant input requires exact empty-category/code/missing/bin observations, or its actual error."
+    },
+    {
+      "id": "PD310Q-024",
+      "feature": "label-count-refusal",
+      "program": "data = [0, 2, 4, 6, 8, 10, 12]",
+      "expression": "pd.qcut(data, 3, labels=[\"low\", \"high\"])",
+      "intent": "error-probe",
+      "purpose": "Observe the original exception for an inconsistent label count."
+    },
+    {
+      "id": "PD310Q-025",
+      "feature": "labels-true-refusal",
+      "program": "data = [0, 2, 4, 6, 8]",
+      "expression": "pd.qcut(data, 2, labels=True)",
+      "intent": "error-probe",
+      "purpose": "Typical invalid labels argument must not silently become default labels."
+    },
+    {
+      "id": "PD310Q-026",
+      "feature": "duplicate-custom-label-refusal",
+      "program": "data = [0, 2, 4, 6, 8]",
+      "expression": "pd.qcut(data, 2, labels=[\"same\", \"same\"])",
+      "intent": "error-probe",
+      "purpose": "Duplicate custom categories test ordered label validation, not edge duplicate handling."
+    },
+    {
+      "id": "PD310Q-027",
+      "feature": "invalid-duplicates-refusal",
+      "program": "data = [0, 2, 4, 6, 8]",
+      "expression": "pd.qcut(data, 2, duplicates=\"keep\")",
+      "intent": "error-probe",
+      "purpose": "Unknown duplicate policy must not be ignored on otherwise distinct data."
+    },
+    {
+      "id": "PD310Q-028",
+      "feature": "out-of-range-quantile-refusal",
+      "program": "data = [0, 2, 4, 6, 8]",
+      "expression": "pd.qcut(data, [-0.1, 0.5, 1])",
+      "intent": "error-probe",
+      "purpose": "Observe validation of quantiles outside the public probability domain."
+    },
+    {
+      "id": "PD310Q-029",
+      "feature": "nonmonotone-quantiles-refusal",
+      "program": "data = [0, 2, 4, 6, 8]",
+      "expression": "pd.qcut(data, [0, 0.75, 0.25, 1])",
+      "intent": "error-probe",
+      "purpose": "A quantile-order error must not be hidden by silently sorting requested probabilities."
+    },
+    {
+      "id": "PD310Q-030",
+      "feature": "empty-array",
+      "program": "data = np.array([], dtype=\"float64\")",
+      "expression": "pd.qcut(data, 2, retbins=True)",
+      "intent": "edge-probe",
+      "purpose": "Capture real empty-input metadata or error, without inventing an expected refusal."
+    },
+    {
+      "id": "PD310Q-031",
+      "feature": "all-missing-series",
+      "program": "data = pd.Series([np.nan, np.nan], index=[4, 2], name=\"measure\")",
+      "expression": "pd.qcut(data, 2, duplicates=\"drop\", retbins=True)",
+      "intent": "edge-probe",
+      "purpose": "All-missing behavior retains original length, index and requested duplicate policy."
+    },
+    {
+      "id": "PD310Q-032",
+      "feature": "unused-category-retention",
+      "program": "data = [0, 4, 8]",
+      "expression": "pd.qcut(data, 4)",
+      "intent": "partition",
+      "purpose": "All defined categories must be retained even when a bucket has no observed members."
+    },
+    {
+      "id": "PD310Q-033",
+      "feature": "nonnumeric-input-refusal",
+      "program": "data = [\"alpha\", \"beta\", \"gamma\", \"delta\"]",
+      "expression": "pd.qcut(data, 2)",
+      "intent": "error-probe",
+      "purpose": "Observe the actual nonnumeric input error instead of treating any exception as an acceptable capability gap."
+    },
+    {
+      "id": "PD310Q-034",
+      "feature": "index-input-container",
+      "program": "data = pd.Index([2, 4, 6, 8, 10], name=\"measure\", dtype=\"int64\")",
+      "expression": "pd.qcut(data, 2)",
+      "intent": "partition",
+      "purpose": "Index input captures its original type/dtype/name before the non-Series return is observed."
+    }
+  ]
+}

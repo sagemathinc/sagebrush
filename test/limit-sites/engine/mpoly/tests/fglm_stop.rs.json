@@ -1,0 +1,7 @@
+{
+ "engine/mpoly/tests/fglm_stop.rs :: stop_in :: let (at, total, cpu) = (hooks::stopped_in(), hooks::total(), hooks::max_poll_gap_cpu_ns() as f64 / 1e6); #0": {
+  "class": "none",
+  "owner": "interrupt test hooks",
+  "reason": "test-hook timing (thread CPU time between interrupt checks / simulated host polls) and its readout in the poll-gap and Stop tests; measures, refuses nothing"
+ }
+}

@@ -24,8 +24,6 @@ export function subtle() {
 export const LABELS = Object.freeze({
   keyring: "sagebrush.keyring.v1",
   kemPop: "sagebrush.kem-pop.v1",
-  recoverySign: "sagebrush.e2e.recovery.sign.v1",
-  recoveryKem: "sagebrush.e2e.recovery.kem.v1",
   epochCommit: "sagebrush.e2e.epoch-commit.v1",
 });
 /** The one HKDF salt for this PR's derivations; the label, the account and the epoch go in `info`. */

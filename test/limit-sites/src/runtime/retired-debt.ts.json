@@ -1,7 +1,7 @@
 {
  "src/runtime/retired-debt.ts ::  :: const MAX_SAFE = 2 ** 53 - 1; #0": {
   "class": "none",
-  "owner": "decision-tree kernel (@sagebrush-sklearn-trees)",
+  "owner": "decision-tree kernel",
   "reason": "test inputs past usize's byte counts, and the exactness bound of the retired debt's sum; refuse nothing themselves"
  },
  "src/runtime/retired-debt.ts :: retire :: if (this.sum + p.bytes > MAX_SAFE) this.overflow = true; #0": {
@@ -11,7 +11,7 @@
     "route": "skltree-footprint"
    }
   },
-  "owner": "decision-tree kernel (@sagebrush-sklearn-trees)",
+  "owner": "decision-tree kernel",
   "reason": "the decision-tree kernel's footprint bound B = min(4 GiB, ARRAY_LIMITS.bytes, the engine's E), retired debt included (fails closed on an inexact sum): MemoryError through memoryGuard before anything is made (design note sklearn-trees r3 section 6)"
  }
 }

@@ -33,7 +33,7 @@ test("big-integer products are balanced, not quadratic", () => {
 
 // (comb and perm bound their sizes without making n's digits, which for
 // an n near the largest BigInt are a string of 256 MiB: with any big
-// integer's digits refused, k of 0 or 1 answer at once (daybreak2's
+// integer's digits refused, k of 0 or 1 answer at once (the hardening review's
 // LIMIT-PTREE-1), k of 2 and more bound n's size from its leading bits and
 // answer (LIMIT-AF5-1), and one near the largest BigInt is refused at once;
 // hex(n), which makes the digits, shows the guard is on)
@@ -52,7 +52,9 @@ test("comb and perm bound n's size without making its digits", () => {
     "        r.append('computed')",
     "    except MemoryError:",
     "        r.append('refused')",
-    "print(r, time.perf_counter() - t < 2)",
+    // (refused at once: about 0.4 s on an idle runner, a loaded one took over 2 s (run 47893520362), so the bound is
+    //  generous; the bit scan stepping one bit at a time instead of 1/64 of the bits takes about 64 s)
+    "print(r, time.perf_counter() - t < 20)",
   ].join("\n");
   const out = execFileSync(process.execPath, [...guard, __dirname + "/../src/cli.js", "-c", src], { encoding: "utf8", timeout: 120000 });
   assert.equal(out.trim(), "[1, True, 1, True, 1, True, True, True, True, True, 'refused', 'refused', 'refused', 'refused'] True");
@@ -63,7 +65,7 @@ test("comb and perm bound n's size without making its digits", () => {
 // (a product known too big for a BigInt is a MemoryError at once, its size
 // bounded from below: comb(2**61 - 1, 2**60 - 1) lost its whole bound when
 // log2(n) was read from n's first hex digit only, and its work began;
-// astra's finding on 663ddbf2. CPython would compute these for ages.)
+// the correctness review's finding on 663ddbf2. CPython would compute these for ages.)
 test("products past the largest BigInt are refused at once", () => {
   const src = [
     "import math, time",

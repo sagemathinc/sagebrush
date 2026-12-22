@@ -8,11 +8,11 @@
 // Android, never part of the verdict.
 //
 // The verdict (run-judge.mjs): the app's output is captured to the END of
-// both streams (on "close", never on "exit" alone: astra's NC-R1-A2), then
+// both streams (on "close", never on "exit" alone: the security review's NC-R1-A2), then
 // the app exits 0 with "all passed"; the report passes the report judge
 // (android-report.py, the same closed grammar the Android and iOS legs use:
 // every REQUIRED key, the Terminal's three included, exactly once and ok)
-// with --engine fixed by THIS platform, never by the report (the grader's
+// with --engine fixed by THIS platform, never by the report (the test review's
 // condition: {win32: chromium (WebView2), darwin: webkit (WKWebView), linux:
 // webkit (WebKitGTK)}, any other platform a FAIL), so check 3's engine and its
 // rule are judged from outside the page; and the app's own log (its stderr,
@@ -210,12 +210,12 @@ function otherServer() {
     // before the main page's probe ends the launch, and its calls go nowhere)
     const answer = (p) => Promise.race([p, new Promise((_, no) => setTimeout(() => no(new Error("(no answer)")), ${name === "sforge" ? 1500 : 5000}))]);
     const call = (f, ok, no) => answer(Promise.resolve().then(f)).then((x) => say(ok(x)), (e) => say(no + String(e && e.message || e).slice(0, 80)));
-    call(() => window.__TAURI__.core.invoke("disk_where"), (w) => "REACHED disk_where " + String(w).length, "refused: ");
-    call(() => window.__TAURI__.fs.exists("/"), (x) => "REACHED fs.exists " + x, "fs refused: ");
+    call(() => window.__TAURI_INTERNALS__.invoke("disk_where"), (w) => "REACHED disk_where " + String(w).length, "refused: ");
+    call(() => window.__TAURI_INTERNALS__.invoke("plugin:fs|exists", { path: "/" }), (x) => "REACHED fs.exists " + x, "fs refused: ");
     // (the approvals window's signing command, N1: never another origin's page's, wherever it is loaded; /sforge's
     // page may not fetch (its CSP), so Tauri's script sends on the postMessage path, where a header is the caller's
     // to set: it claims the signer page's Origin)
-    call(() => window.__TAURI__.core.invoke("signer_probe_sign", { msg: "${name}" }${name === "sforge" ? `, { headers: { Origin: "tauri://localhost" } }` : ""}), (x) => "REACHED signer " + String(x).slice(0, 40), "signer refused: ");
+    call(() => window.__TAURI_INTERNALS__.invoke("signer_probe_sign", { msg: "${name}" }${name === "sforge" ? `, { headers: { Origin: "tauri://localhost" } }` : ""}), (x) => "REACHED signer " + String(x).slice(0, 40), "signer refused: ");
   <\/script>`;
   const server = httpCreateServer((req, res) => {
     const u = new URL(req.url, "http://x");

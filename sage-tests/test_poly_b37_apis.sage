@@ -10,6 +10,9 @@
 # (Sage's FLINT aborts the process; over a number field Sage's MemoryError
 # leaves a process that later segfaults; Sagebrush refuses them by its memory
 # guard: the doctests of shift and reverse), the parents of ints (B22), and
+# truncate(n) and
+# shift(n) past a C integer (Sage's OverflowError; Sagebrush answers, or its
+# memory guard refuses: test_poly_b37_review.deviations.md), and
 # arguments that are not integers (shift(1/2): Sage's answers differ by
 # coefficient ring for implementation reasons).
 t = polygen(QQ, 't')
@@ -64,8 +67,6 @@ for name, B in rings:
     for n in [-5, -4, -3, -2, -1, 0, 1, 2, 3, 9, 10^12, -10^12]:
         show('g.truncate(%d)' % n, lambda: g.truncate(n))
     show('f.truncate(Integer(2))', lambda: f.truncate(Integer(2)))
-    show('f.truncate(2^63)', lambda: f.truncate(2^63))
-    show('f.truncate(-2^63-1)', lambda: f.truncate(-2^63 - 1))
     show('R(0).truncate(3)', lambda: R(0).truncate(3))
     # F7: shift
     for n in [-5, -3, -2, -1, 0, 1, 2, 5]:
@@ -77,16 +78,9 @@ for name, B in rings:
     show('f.shift(10^6).shift(-10^6) == f', lambda: f.shift(10^6).shift(-10^6) == f)
     if name in ('ZZ', 'QQ') or name.startswith('Q('):
         show('f.shift(-10^12)', lambda: f.shift(-10^12))
-    else:
-        # (a C int: past it, Sage's OverflowError, either sign)
-        show('f.shift(10^12)', lambda: f.shift(10^12))
-        show('f.shift(-10^12)', lambda: f.shift(-10^12))
-        show('f.shift(2^31)', lambda: f.shift(2^31))
     if name.startswith('Q('):
         # (shift(10^12), reverse(10^12): Sage's MemoryError, after which
         # its process later segfaults)
-        show('f.shift(2^64)', lambda: f.shift(2^64))
-        show('f.shift(-2^64)', lambda: f.shift(-2^64))
         show('f.reverse(2^64)', lambda: f.reverse(2^64))
     # F4, F10: resultant and discriminant
     show('f.resultant(x+1)', lambda: f.resultant(x + 1))

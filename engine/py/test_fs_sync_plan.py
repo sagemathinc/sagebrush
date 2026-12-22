@@ -165,7 +165,7 @@ def test_snapshots():
 
 
 def test_snapshot_name_on_a_data_file():
-    # (daybreak3) a workspace data file with a document's name: still download-only and never uploaded, but it comes
+    # (the hardening review) a workspace data file with a document's name: still download-only and never uploaded, but it comes
     # down as a file's bytes (DOWNLOAD), not through the document snapshot read, under the same proof rules
     rem = lambda sha: {"x.ipynb": Remote("file", F1, sha256=sha)}
     row = {"x.ipynb": Base(A, F1, snapshot=True, revision=None)}
@@ -218,7 +218,7 @@ def test_snapshot_names_never_upload():
 
 
 def test_snapshot_row_keeps_snapshot_rules():
-    # (astra) a path whose base row is a snapshot stays under the snapshot rules even if its name or the workspace
+    # (the correctness review) a path whose base row is a snapshot stays under the snapshot rules even if its name or the workspace
     # entry's kind no longer says document: it never uploads or deletes in the workspace
     row = {"plain.txt": Base(A, F1, snapshot=True, revision="r1")}
     for loc in ({"plain.txt": Local(A)}, {"plain.txt": Local(B_)}, {}):
@@ -260,7 +260,7 @@ def test_conflict_path_room():
 
 
 def test_steps_keep_remote_kind():
-    # (astra) the planned workspace kind travels with its fid, for the read check at apply time
+    # (the correctness review) the planned workspace kind travels with its fid, for the read check at apply time
     pl = P.plan({}, {"n.ipynb": Remote("notebook", F1, revision="r"), "a.txt": Remote("file", F2, A)}, {}, P.BOTH, "lap")
     assert {(s.path, s.rkind, s.fid) for s in pl.steps} == {("n.ipynb", "notebook", F1), ("a.txt", "file", F2)}, pl.steps
     s = one(A, B_, A, P.UP)
@@ -281,7 +281,7 @@ def test_folders_and_clashes():
         pl = P.plan({"d": Local(A)}, rem, {"d": Base(A, F1)}, P.BOTH, "lap")
         assert [s.kind for s in pl.steps if s.path == "d"] == [P.TYPE_CLASH], pl.steps
         assert not pl.of(P.DELETE_THERE, P.UPLOAD, P.DELETE_HERE), pl.steps
-    # a workspace file where this computer has a folder: the same, and nothing under the clash is acted on (daybreak3)
+    # a workspace file where this computer has a folder: the same, and nothing under the clash is acted on (the hardening review)
     pl = P.plan({"d/x.txt": Local(A), "d/e/y.txt": Local(C), "other.txt": Local(D)}, {"d": Remote("file", F1, B_)}, {}, P.BOTH, "lap")
     assert [(s.kind, s.path) for s in pl.steps] == [(P.TYPE_CLASH, "d"), (P.UPLOAD, "other.txt")], pl.steps
     # a local file where the workspace has files under that path: no download under it either
@@ -306,6 +306,118 @@ def test_case_clash():
     # a case-sensitive filesystem: two ordinary downloads
     pl = P.plan({}, rem, {}, P.BOTH, "lap")
     assert [s.kind for s in pl.steps] == [P.DOWNLOAD] * 3
+
+
+def test_case_clash_folders():
+    # audit B1314: workspace folders whose names differ only in case collapse into one folder here, so both are listed
+    # (as folders) and nothing under either is downloaded; a download of both once moved a/y into A/ here, and the
+    # next run uploaded A/y and deleted a/y in the workspace (a silent move there)
+    folder = Remote("folder", F2)
+    for rem in ({"A/x": Remote("file", F1, A), "a/y": Remote("file", F2, B_)},
+                {"A": folder, "a": Remote("folder", F1), "A/x": Remote("file", F1, A), "a/y": Remote("file", F2, B_)}):
+        pl = P.plan({}, dict(rem, **{"b.txt": Remote("file", F1, C)}), {}, P.BOTH, "lap", case_insensitive=True)
+        assert [(s.kind, s.path, s.why) for s in pl.steps] == [
+            (P.CASE_CLASH, "A", "folder"), (P.CASE_CLASH, "a", "folder"), (P.DOWNLOAD, "b.txt", None)], pl.steps
+        # the folder's own entry is named when the workspace has one
+        assert [s.fid for s in pl.steps[:2]] == ([F2, F1] if "A" in rem else [None, None]), pl.steps
+    rem = {"A/x": Remote("file", F1, A), "a/y": Remote("file", F2, B_)}
+    # the audit's second run: both files here (in the one folder), the base from the bad first run: no upload of A/y
+    # and no delete of a/y; nothing under either folder is acted on, on any side
+    pl = P.plan({"A/x": Local(A), "A/y": Local(B_)}, rem, {"A/x": Base(A, F1), "a/y": Base(B_, F2)}, P.BOTH, "lap",
+                case_insensitive=True)
+    assert [(s.kind, s.path) for s in pl.steps] == [(P.CASE_CLASH, "A"), (P.CASE_CLASH, "a")], pl.steps
+    # deeper: the clash is named at its top folder only
+    pl = P.plan({}, {"d/A/B/x": Remote("file", F1, A), "d/a/B/y": Remote("file", F2, B_), "d/z": Remote("file", F1, C)},
+                {}, P.BOTH, "lap", case_insensitive=True)
+    assert [(s.kind, s.path) for s in pl.steps] == [(P.CASE_CLASH, "d/A"), (P.CASE_CLASH, "d/a"), (P.DOWNLOAD, "d/z")], pl.steps
+    # a file and a folder whose names differ only in case: both listed, nothing under the folder acted on
+    pl = P.plan({}, {"A": Remote("file", F1, A), "a/y": Remote("file", F2, B_)}, {}, P.BOTH, "lap", case_insensitive=True)
+    assert [(s.kind, s.path, s.why) for s in pl.steps] == [(P.CASE_CLASH, "A", None), (P.CASE_CLASH, "a", "folder")], pl.steps
+    # a case-sensitive filesystem: ordinary downloads
+    pl = P.plan({}, rem, {}, P.BOTH, "lap")
+    assert [(s.kind, s.path) for s in pl.steps] == [(P.DOWNLOAD, "A/x"), (P.DOWNLOAD, "a/y")], pl.steps
+
+
+def test_case_clash_folders_codex():
+    # Codex round 1 on the case-clash fix:
+    # (1) a third spelling here of a clashing folder is that folder: nothing under it is deleted here
+    rem = {"Docs": Remote("folder", F1), "docs": Remote("folder", F2), "Docs/x": Remote("file", F1, A),
+           "docs/y": Remote("file", F2, B_)}
+    pl = P.plan({"DoCs/old": Local(C)}, rem, {"DoCs/old": Base(C, F1)}, P.BOTH, "lap", case_insensitive=True)
+    assert [(s.kind, s.path) for s in pl.steps] == [(P.CASE_CLASH, "Docs"), (P.CASE_CLASH, "docs")], pl.steps
+    # (2) a listed subfolder implies its parent, which clashes with another spelling of it
+    pl = P.plan({}, {"A/empty": Remote("folder", F1), "a/y": Remote("file", F2, B_)}, {}, P.BOTH, "lap",
+                case_insensitive=True)
+    assert [(s.kind, s.path) for s in pl.steps] == [(P.CASE_CLASH, "A"), (P.CASE_CLASH, "a")], pl.steps
+    # (3) a conflict copy's name is free of every folder there, implied ones too, in any case
+    rem = {"X": Remote("file", F1, A), "X (conflict, lap)/a": Remote("file", F2, B_),
+           "x (conflict, lap)/b": Remote("file", F2, C)}
+    pl = P.plan({"X": Local(B_)}, rem, {}, P.BOTH, "lap", case_insensitive=True)
+    conflicts = [s for s in pl.steps if s.kind == P.CONFLICT]
+    assert [s.copy for s in conflicts] == ["X (conflict, lap) (2)"], pl.steps
+
+
+def test_conflict_copy_folder_case_codex():
+    # Codex's final round: a folder takes a conflict copy's name in any case only where names are compared
+    # without case; a local folder counts as a workspace one does
+    rem = {"X": Remote("file", F1, A)}
+    loc = {"X": Local(B_), "x (conflict, lap)/a": Local(C)}
+    # (case-sensitive: the lowercase folder is another name, so the first copy name is free, as on master; with
+    # room for that name only, the conflict is still applied)
+    for room in (P.MAX_PATH, 19):
+        pl = P.plan(loc, rem, {}, P.BOTH, "lap", room=room)
+        assert [s.copy for s in pl.steps if s.kind == P.CONFLICT] == ["X (conflict, lap)"], pl.steps
+        assert not [s for s in pl.steps if s.kind == P.CONFLICT_NOT_APPLIED], pl.steps
+    # (case-insensitive: the local folder X (conflict, lap) takes that name)
+    loc = {"X": Local(B_), "X (conflict, lap)/a": Local(C)}
+    pl = P.plan(loc, rem, {}, P.BOTH, "lap", case_insensitive=True)
+    assert [s.copy for s in pl.steps if s.kind == P.CONFLICT] == ["X (conflict, lap) (2)"], pl.steps
+
+
+def test_file_under_case_clashing_folders_train():
+    # Train HOLD (finding 2): an unchanged local file FOO whose base row was a file, where the workspace now has
+    # folders Foo and foo. On a case-insensitive filesystem FOO is the same name as both folders: a file here where
+    # the workspace has a folder, so it is a clash, listed, and the file stays (it was a delete-here)
+    rem = {"Foo/a": Remote("file", F1, A), "foo/b": Remote("file", F2, B_)}
+    for mode in (P.BOTH, P.DOWN, P.UP):
+        pl = P.plan({"FOO": Local(C)}, rem, {"FOO": Base(C, F1)}, mode, "lap", case_insensitive=True)
+        assert [(s.kind, s.path) for s in pl.steps] == [
+            (P.TYPE_CLASH, "FOO"), (P.CASE_CLASH, "Foo"), (P.CASE_CLASH, "foo")], (mode, pl.steps)
+        assert not pl.of(P.DELETE_HERE), (mode, pl.steps)
+    # one workspace folder in another case than the local file: the same clash, without a case clash
+    pl = P.plan({"FOO": Local(C)}, {"foo/b": Remote("file", F2, B_)}, {"FOO": Base(C, F1)}, P.BOTH, "lap",
+                case_insensitive=True)
+    assert [(s.kind, s.path) for s in pl.steps] == [(P.TYPE_CLASH, "FOO")], pl.steps
+    # the other way: a workspace file FOO where this computer has a folder foo, nothing under it acted on
+    pl = P.plan({"foo/x": Local(A)}, {"FOO": Remote("file", F1, C)}, {"foo/x": Base(A, F2)}, P.BOTH, "lap",
+                case_insensitive=True)
+    assert [(s.kind, s.path) for s in pl.steps] == [(P.TYPE_CLASH, "FOO")], pl.steps
+    # a case-sensitive filesystem: FOO and foo/ are different names, so the deleted workspace file is deleted here
+    pl = P.plan({"FOO": Local(C)}, {"foo/b": Remote("file", F2, B_)}, {"FOO": Base(C, F1)}, P.BOTH, "lap")
+    assert [(s.kind, s.path) for s in pl.steps] == [(P.DELETE_HERE, "FOO"), (P.DOWNLOAD, "foo/b")], pl.steps
+
+
+def test_case_clash_alias_13546():
+    # #13546 (pre-existing on master): on a case-insensitive filesystem a local or base path that names a clashing
+    # name in another case is that name here
+    # (1) an unchanged local FOO (base row FOO) against workspace FILES Foo and foo: the local file is listed with the
+    # clash and stays; it was a delete-here of FOO in both-way and download modes
+    rem = {"Foo": Remote("file", F1, A), "foo": Remote("file", F2, B_)}
+    for mode in (P.BOTH, P.DOWN, P.UP):
+        pl = P.plan({"FOO": Local(C)}, rem, {"FOO": Base(C, F1)}, mode, "lap", case_insensitive=True)
+        assert [(s.kind, s.path) for s in pl.steps] == [
+            (P.CASE_CLASH, "FOO"), (P.CASE_CLASH, "Foo"), (P.CASE_CLASH, "foo")], (mode, pl.steps)
+        assert not pl.of(P.DELETE_HERE), (mode, pl.steps)
+    # (2) a base row in another case than a type clash's local file: kept while the clash stands (it was a forget)
+    pl = P.plan({"FOO": Local(C)}, {"foo/b": Remote("file", F2, B_)}, {"Foo": Base(C, F1)}, P.BOTH, "lap",
+                case_insensitive=True)
+    assert [(s.kind, s.path) for s in pl.steps] == [(P.TYPE_CLASH, "FOO")], pl.steps
+    # ... and a base row in another case than clashing workspace files, nothing here: kept too
+    pl = P.plan({}, rem, {"FOO": Base(C, F1)}, P.BOTH, "lap", case_insensitive=True)
+    assert [(s.kind, s.path) for s in pl.steps] == [(P.CASE_CLASH, "Foo"), (P.CASE_CLASH, "foo")], pl.steps
+    # a case-sensitive filesystem: FOO is its own name, deleted in the workspace, so deleted here
+    pl = P.plan({"FOO": Local(C)}, rem, {"FOO": Base(C, F1)}, P.BOTH, "lap")
+    assert [(s.kind, s.path) for s in pl.steps] == [(P.DELETE_HERE, "FOO"), (P.DOWNLOAD, "Foo"), (P.DOWNLOAD, "foo")], pl.steps
 
 
 def test_delete_guard():
