@@ -7,7 +7,7 @@ The `.out` file is Sagebrush's output. Sage's is quoted below; each entry says w
 - `sigma(6, -1)`, `sigma(2, -1)`: Sage raises an AttributeError. The sum of d^-1 over the divisors d of n is
   1 + 1/2 + 1/3 + 1/6 = 2 and 1 + 1/2 = 3/2.
 - `euler_phi(6.0)`: Sage passes the real number to PARI, which refuses it. 6.0 is the integer 6, and 1, 5 are its
-  units.
+  units. `euler_phi(1/2)` is 1 in Sage, whose `euler_phi(3/2)` is an error; there are no integers mod 1/2 to count.
 - `inverse_mod(1/2, 7)`, `inverse_mod(3/1, 7)`, `inverse_mod(Mod(2, 15), 5)`: Sage raises a TypeError about iterables.
   1/2 is 4 mod 7 and 4*2 = 1 mod 7; 3*5 = 1 mod 7; reduction from Z/15 to Z/5 is well defined, since 5 divides 15,
   and 2*3 = 1 mod 5.

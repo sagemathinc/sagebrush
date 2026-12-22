@@ -3531,9 +3531,10 @@ def _monic_modulus(modulus, p, n):
 def _is_conway_modulus(f, p, n):
     """Whether the monic irreducible f is the Conway polynomial of GF(p^n),
     so that GF(q, name, modulus=f) is GF(q, name).  A Conway polynomial is
-    primitive and its root's norm to each GF(p) is the least primitive root,
-    which settles most f without the search; the answer is the same whether
-    or not the polynomial is cached."""
+    primitive, and the root of f raised to (p^n - 1)/(p^d - 1) is a root of
+    the one of GF(p^d) for each d dividing n: that settles nearly every f
+    without the search for GF(p^n)'s own, which takes most of a minute at
+    11^6; the answer is the same whether or not the polynomial is cached."""
     if (p, n) in _CONWAY:
         return f == list(_CONWAY[p, n])
     if p ** n > 10 ** 7:
@@ -3542,6 +3543,16 @@ def _is_conway_modulus(f, p, n):
         return False
     if not _is_primitive_poly(f, p, n, [l for l, _ in _factor_int(p ** n - 1)]):
         return False
+    for l, _ in _factor_int(n):
+        d = n // l
+        if d > 1:
+            y = _ppowmod([0, 1], (p ** n - 1) // (p ** d - 1), f, p)
+            v = [0]
+            for c in reversed(_conway(p, d)):
+                v = _pmod(_pmul(v, y, p), f, p) or [0]
+                v[0] = (v[0] + c) % p
+            if any(v):
+                return False
     return f == list(_conway(p, n))
 
 
