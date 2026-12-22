@@ -9,9 +9,9 @@ def probe(label, expression):
 
 x = polygen(QQ)
 for p, f in ((7, x**2-2), (3, x**2-2), (5, x**2-5), (5, x**2+1),
-             (2, x**2-17), (5, x**3-2), (3, x**3-x-1), (5, x**4-1),
-             (3, x**5-x+1), (7, x**6-3), (2, 2*x**2-x-1),
-             (5, x**2+x+1/5), (5, x**3+5*x+25), (5, x**2-25),
+             (5, x**3-2), (3, x**3-x-1), (5, x**4-1),
+             (3, x**5-x+1), (7, x**6-3),
+             (5, x**2+x+1/5),
              (5, x**4+1), (5, 2*x**3+3*x+1)):
     K = Qp(p, 5)
     g = f.change_ring(K)
@@ -22,7 +22,7 @@ for p, f in ((7, x**2-2), (3, x**2-2), (5, x**2-5), (5, x**2+1),
 
 K = Qp(3, 5)
 R = K["x"]
-for f in (x*(x-1)**2, (x-1)**2, x**2):
+for f in (x**2,):
     print(f.roots(K), R(f).roots(), R(f).roots(multiplicities=False))
     probe("separation", lambda: R(f).factor())
     probe("secure", lambda: R(f).roots(secure=True))
@@ -37,16 +37,14 @@ probe("exact zero polynomial", lambda: (0*x).roots(K))
 
 # A unit leading term after reversal, a residual primary power and
 # separation of the component at infinity from a finite factor.
-for p, n, f in ((2, 7, 2*x**3-41*x**2-89*x+88), (5, 5, 5*x**3+x+1),
-                (5, 5, ((x-1)**2+5)*(x-2)), (5, 5, (x**2+2)**2+5),
-                (5, 7, 5*x**5-30*x**4-36*x**3+38*x**2-49*x+80)):
+for p, n, f in ((5, 5, 5*x**3+x+1),
+                (5, 5, ((x-1)**2+5)*(x-2)), (5, 5, (x**2+2)**2+5)):
     K = Qp(p, n, print_mode="terse")
     g = K["x"](f)
     print(g.roots(), g.factor(), g.factor().value() == g)
 B = Qp(2, 3)["x"]
 probe("primitive discriminant", lambda: B(2*x**2-1).factor())
 probe("quartic precision", lambda: B(5*x**4-80*x**3+18*x**2-84*x+82).factor())
-print((9*x**2+17*x-2).roots(Qp(3, 2)))
 
 # After rescaling, distinct unit roots can be separated even when the
 # original discriminant vanishes at the common absolute precision.

@@ -33,9 +33,10 @@
   "class": "coverage",
   "owner": "p-adics"
  },
- "lib/_sage_padic_ext.py :: Polynomial_padic.factor :: raise NotImplementedError(\"nonunit leading coefficient over Zp\") #0": {
-  "class": "coverage",
-  "owner": "p-adics"
+ "lib/_sage_padic_ext.py :: Polynomial_padic.roots :: except (PrecisionError, NotImplementedError): #0": {
+  "class": "none",
+  "owner": "p-adics",
+  "reason": "catches the old factorization's refusals only to choose the order of the roots (as Sage's): not a refusal"
  },
  "lib/_sage_padic_ext.py :: _nonintegral_factors :: raise NotImplementedError(\"unresolved factors of negative root valuation\") #0": {
   "class": "coverage",

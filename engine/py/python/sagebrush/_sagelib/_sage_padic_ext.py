@@ -1891,66 +1891,43 @@ class Polynomial_padic:
         c = [z._x.lift() if z is not None else 0 for z in self._c]
         return _local_factors(c, K._p, n, roots_only=roots_only), n
 
-    def _unresolved_roots(self, K):
-        """When factors cannot be separated, recognize an exact power
-        of x times a single cluster (x-r)^d at the given precision."""
-        p = K._p
-        i = next(j for j, z in enumerate(self._c) if z is not None and not z._x.is_exact_zero())
-        out = [(K.zero(), i)] if i else []
-        g = Polynomial_padic(self._R, self._c[i:])
-        d = g.degree(secure=True)
-        if d == 0:
-            return out
-        if i and d == 1:
-            # After removing an exact power of x, division in the
-            # original parent retains the relative digits of both
-            # coefficients. A common absolute cutoff can erase this root.
-            r = -g[0] / g[1]
-            if r.is_zero():
-                # (an uncertain zero can't be told from the exact ones)
-                return [(K(r), i + 1)]
-            return out if not K._field and r.valuation() < 0 else out + [(K(r), 1)]
-        if g[0].is_zero() or d < 2:
-            raise PrecisionError("undetermined constant term")
-        # A single nonintegral slope excludes all base-field roots.
-        slopes = g.newton_slopes(False)
-        if all(_F(s).denominator != 1 for s in slopes):
-            return out
-        if len(slopes) != 1 or slopes[0] < 0:
-            raise PrecisionError("cannot separate root clusters")
-        v = int(slopes[0])
-        # A single positive valuation can hide distinct unit roots
-        # when the discriminant is zero at the common precision.
-        if v > 0:
-            scale = p**v
-            shifted = [c._x.lift() * _F(scale)**(j-d) for j, c in enumerate(g.list())]
-            prec = min(c.precision_absolute() + (j-d)*v for j, c in enumerate(g.list())
-                       if not c._x.is_exact_zero()) - g[d].valuation()
-            if prec > 0:
-                residues = [_mod(_F(z) / shifted[-1], p, prec) for z in shifted]
-                roots = _sa().GF(p)["x"]([z % p for z in residues]).roots()
-                if all(e == 1 for _, e in roots):
-                    lifts = [_hensel_root(residues, r, p, prec) for r in sorted(int(z) for z, _ in roots)]
-                    return out + [(K(r * scale, prec + v), 1) for r in lifts]
-        # The next-to-leading coefficient determines the centre. Verify
-        # the entire power against the input, including coefficient errors.
-        centre = -g[d-1] / (d * g[d])
-        if not centre or centre.valuation() != v:
-            raise PrecisionError("cannot determine the centre of a multiple root")
-        n = min(c.precision_absolute() + j*v for j, c in enumerate(g.list())
-                if not c._x.is_exact_zero()) - g[d].valuation() - d*v
-        k = v + (n + d - 1) // d
-        if n <= 0 or centre.precision_absolute() < k or centre.lift() >= p**k:
-            raise PrecisionError("insufficient precision on a multiple root")
-        if g[d] * (g._R.gen() - g._R._base(centre.lift()))**d != g:
-            raise PrecisionError("the coefficients do not determine a repeated linear factor")
-        return out + [(K(centre, k), d)]
-
     def roots(self, ring=None, multiplicities=True, secure=False):
-        """Roots in Qp or Zp by lifting the linear residue factors.
+        """Roots in Qp or Zp, by Panayi's descent through residue classes
+        with the coefficients' precision (_root_clusters).  A pair (r, m)
+        means that every polynomial within that precision has exactly m
+        roots, with multiplicity, within the precision of r; a cluster
+        that the precision cannot resolve is listed with its multiplicity
+        (secure=True: PrecisionError instead).  Roots that depend on
+        coefficients indistinguishable from 0 above the last nonzero one
+        are not listed.  Sage 10.10 can claim more than the precision
+        determines; these answers differ from its (see
+        sage-tests/test_padic_clusters.deviations.md).
 
-        With secure=False an unresolved pure power can give a multiple
-        root at reduced precision. Factorization still requires separation.
+        EXAMPLES::
+
+            sage: K = Qp(5, 5); K['t']([K(0, 4), 0, 1]).roots()
+            [(O(5^2), 2)]
+            sage: Qp(2, 2)['x']([1, 0, 1]).roots()
+            []
+            sage: x = polygen(QQ)
+            sage: Qp(7, 5, print_mode='terse')['x']((x - 10)*(x - 1032)).roots()
+            [(1032 + O(7^4), 1), (10 + O(7^4), 1)]
+            sage: Zp(2, 5)['x']((x - 4)^2).roots(), Qp(5, 4)['x']((x - 1)^2*(x - 6)).roots()
+            ([(2^2 + O(2^4), 2)], [(1 + O(5), 3)])
+            sage: Qp(3, 4, print_mode='terse')['x'](2*(x - 18)*(x - 19)).roots()
+            [(19 + O(3^4), 1), (18 + O(3^6), 1)]
+            sage: Qp(2, 5)['x'](x^2 - 17).roots(), Qp(3, 5)['x'](x*(x - 1)^2).roots()
+            ([(1 + 2^3 + O(2^4), 1), (1 + 2 + 2^2 + O(2^4), 1)], [(0, 1), (1 + O(3^2), 2)])
+            sage: t = Qp(3, 3)['t'].gen(); (t*(t + 3)).roots()
+            [(0, 1), (2*3 + 2*3^2 + 2*3^3 + O(3^4), 1)]
+
+        Over Zp, a disk around 0 of negative level (all the roots, some
+        of them possibly integral) is refused::
+
+            sage: Z = Zp(2, 4); Z['x']([Z(0, 1), 0, 4]).roots()
+            Traceback (most recent call last):
+            ...
+            _padic.PrecisionError: the precision does not separate the roots in Zp from the others
         """
         K = self._R._base if ring is None else ring
         from _sage_padic import _is_padic_ring
@@ -1958,14 +1935,44 @@ class Polynomial_padic:
             raise TypeError("roots require the same residue characteristic")
         if not K._field and any(c is not None and c.valuation() < 0 for c in self._c):
             raise ValueError("nonintegral coefficient in a p-adic integer polynomial")
+        if self._top() < 0:
+            self.degree(secure=True)
+            raise ArithmeticError("zero polynomial")
+        p = K._p
+        i = next(j for j, z in enumerate(self._c) if z is not None and not z._x.is_exact_zero())
+        out = []
+        cs = [None if z is None or z._x.is_exact_zero() else z for z in self._c[i:]]
+        c = [_F(0) if z is None else _F(z._x.lift()) for z in cs]
+        N = [None if z is None else int(z.precision_absolute()) for z in cs]
+        if len(c) > 1:
+            _admit_lift(p, max(n for n in N if n is not None) + 1, len(c), max(abs(_vq(z, p)) for z in c if z))
+            for r, k, m in _root_clusters(c, N, p):
+                if not K._field:
+                    # roots of negative valuation for all those polynomials
+                    if r and _vp(r, p) < 0:
+                        continue
+                    if k < 0:
+                        raise PrecisionError("the precision does not separate the roots in Zp from the others")
+                out.append((K(r, k), m, r, k))
+        # Sage lists the roots in the order of its factorization (the
+        # linear factors x + a by a) where the precision separates the
+        # factors, otherwise by decreasing valuation and then digits.
         try:
-            factors, n = self._lift_factors(True)
-        except PrecisionError:
-            if secure or self.degree(secure=True) < 1:
-                raise
-            out = self._unresolved_roots(K)
-            return out if multiplicities else [r for r, e in out]
-        return _padic_roots([(g, 1, n) for g in factors], K, multiplicities)
+            self._lift_factors(True)
+            out.sort(key=lambda t: (t[1], (-t[0])._x.cmp_key()))
+        except (PrecisionError, NotImplementedError):
+            out.sort(key=lambda t: _descent_key(t[2], t[3], p))
+        zero = [t for t in out if not t[2]]
+        if i and zero:
+            # (as Sage) the exact zero roots join the roots around 0
+            out.remove(zero[0])
+            out.insert(0, (zero[0][0], zero[0][1] + i, 0, 0))
+        elif i:
+            out.insert(0, (K.zero(), i, 0, 0))
+        out = [(r, m) for r, m, a, k in out]
+        if secure and any(m > 1 for r, m in out):
+            raise PrecisionError("the precision does not separate the roots")
+        return out if multiplicities else [r for r, e in out]
 
     def factor(self):
         """Factor into monic polynomials over the p-adic field."""
@@ -1973,20 +1980,34 @@ class Polynomial_padic:
         K = self._R._base
         unit = self.leading_coefficient()
         factors, n = self._lift_factors(False)
-        if not K._field and unit.valuation() != 0:
-            raise NotImplementedError("nonunit leading coefficient over Zp")
-        items = []
+        items, p, shift = [], K._p, 0
         for g in factors:
-            prec = n + min(_vp(a, K._p) for a in g if a)
-            if prec <= 0:
-                raise PrecisionError("normalizing would erase the leading coefficient")
-            h = self._R([K(a, prec) for a in g])
+            t = min(_vp(a, p) for a in g if a)
+            if K._field:
+                if n + t <= 0:
+                    raise PrecisionError("normalizing would erase the leading coefficient")
+                h = self._R([K(a, n + t) for a in g])
+            else:
+                # over Zp a factor is primitive: the monic factor times
+                # p^-t when it has nonintegral coefficients, to precision n
+                t = min(t, 0)
+                h = self._R([K(a / _F(p) ** t, n) for a in g])
+                shift -= t
             items.append((h, 1))
         def order(pair):
             g = pair[0]
             return (g.degree(), g.leading_coefficient().precision_absolute(),
                     [a._x.cmp_key() for a in reversed(g.list())])
         items.sort(key=order)
+        if not K._field:
+            # the content p^c is the factor p with exponent c, and the unit
+            # what remains of the leading coefficient
+            c = min(z.valuation() for z in self._c if z is not None and not z.is_zero())
+            unit = K(_F(unit.lift()) / _F(p) ** (shift + c), unit.precision_absolute() - shift - c)
+            F = PolyFactorization(items, unit, field=True, by_exponent=True)
+            if c:
+                F[:] = [(self._R(K(p)), c)] + list(F)
+            return F
         return PolyFactorization(items, unit, field=True, by_exponent=True)
 
     def _unsupported(self, *a, **k):
@@ -2239,6 +2260,163 @@ def _local_factors(c, p, n, exact=False, roots_only=False):
     return _hensel_factors(residues, f, blocks, p, n)
 
 
+# ------------------------------------------------------------ root clusters
+
+_INF = 1 << 60
+
+
+def _vq(x, p):
+    return _vp(x, p) if x else _INF
+
+
+def _trunc(x, p, k):
+    """The rational whose p-adic digits are those of x below p^k."""
+    if not x or _vp(x, p) >= k:
+        return _F(0)
+    v = _vp(x, p)
+    return _F(_mod(_F(x) / _F(p) ** v, p, k - v)) * _F(p) ** v
+
+
+def _horner(c, x):
+    r = _F(0)
+    for z in reversed(c):
+        r = r * x + z
+    return r
+
+
+def _taylor(c, a):
+    """The coefficients of f(a + y), by repeated synthetic division."""
+    c, out = list(c), []
+    while c:
+        q, r = [], _F(0)
+        for z in reversed(c):
+            r = r * a + z
+            q.append(r)
+        out.append(q.pop())
+        c = q[::-1]
+    return out
+
+
+def _taylor_errors(N, a, p, k):
+    """Lower bounds E_j on the valuation of the change in the coefficient
+    of y^j of g(a + p^k y), over all g whose coefficients differ from f's
+    by p^N_i Z_p (N_i None: exact); each bound is attained by some g."""
+    d, va, out = len(N) - 1, _vq(a, p), []
+    for j in range(d + 1):
+        e = min((N[i] + _vbinom(i, j, p) + (i - j) * va for i in range(j, d + 1)
+                 if N[i] is not None and (i == j or a)), default=_INF)
+        out.append(e + k * j if e < _INF else _INF)
+    return out
+
+
+def _residue_roots(R, p):
+    """The roots in F_p of the polynomial R (ints mod p), with multiplicity."""
+    return [(int(r), int(e)) for r, e in _sa().GF(p)["x"](R).roots()]
+
+
+def _root_clusters(c, N, p, target=None):
+    """Panayi's descent through residue classes for f = sum c_i x^i whose
+    coefficients are known modulo p^N_i (N_i None: exact), c_0 nonzero.
+    Returns triples (r, k, m): every polynomial within those precisions has
+    exactly m roots, counted with multiplicity, in the closed disk
+    v(x - r) >= k, and these disks hold all its roots in Q_p; for m = 1
+    that root is in Q_p.  A cluster stops where the precision leaves its
+    residue polynomial undetermined.  With exact coefficients (f
+    squarefree) target is the absolute precision of the roots."""
+    # Coefficients indistinguishable from 0 above the last one known nonzero
+    # (index d) allow roots of arbitrarily small valuation; start from the
+    # disk around 0 that holds the roots of the part up to d, if the count
+    # of roots in it is the same for all those polynomials.
+    d = max((j for j in range(len(c)) if c[j] and (N[j] is None or _vq(c[j], p) < N[j])), default=-1)
+    if d < 0:
+        raise PrecisionError("the coefficients are indistinguishable from 0")
+    if d == 0:
+        return []
+    vd = _vq(c[d], p)
+    lo = min(_F(min(_vq(c[j], p), _INF if N[j] is None else N[j]) - vd, d - j) for j in range(d))
+    k = lo.numerator // lo.denominator
+    m = _count(*_level(c, N, p, _F(0), k)[1:])
+    if m is None:
+        raise PrecisionError("the precision does not bound the roots")
+    out, stack = [], [(_F(0), k, m)] if m else []
+    while stack:
+        a, k, m = stack.pop()
+        g, v, E = _level(c, N, p, a, k)
+        w = v[m]
+        if m == 1:
+            out.append(_simple_root(c, N, p, a, k, target))
+            continue
+        if any(E[j] <= w for j in range(m)):
+            out.append((_trunc(a, p, k), k, m))
+            continue
+        s, t = _F(p) ** k, _F(p) ** w
+        R = [_mod(z * s ** j / t, p, 1) for j, z in enumerate(g[:m + 1])]
+        # a residue class is an open disk: count the roots in the closed
+        # disk one level down, which holds all the roots in Q_p of the class
+        children = [(a + s * r, _count(*_level(c, N, p, a + s * r, k + 1)[1:])) for r, e in _residue_roots(R, p)]
+        if any(n is None for b, n in children):
+            # the precision leaves the roots in a residue class to vary
+            # between the disk one level down and outside it
+            out.append((_trunc(a, p, k), k, m))
+            continue
+        stack.extend((b, k + 1, n) for b, n in children if n)
+    return out
+
+
+def _level(c, N, p, a, k):
+    """For g(a + p^k y): f's coefficients, their valuations, and the
+    bounds on the valuations of their changes over the precisions N."""
+    g = _taylor(c, a)
+    return g, [_vq(z, p) + k * j if z else _INF for j, z in enumerate(g)], _taylor_errors(N, a, p, k)
+
+
+def _count(v, E):
+    """The number of roots with v(y) >= 0 shared by all polynomials within
+    the precisions (the last index of the least valuation), or None."""
+    low = [min(x, e) for x, e in zip(v, E)]
+    w = min(low)
+    i = max(j for j, x in enumerate(low) if x == w)
+    return i if v[i] < E[i] else None
+
+
+def _descent_key(r, k, p):
+    """Decreasing valuation, then the digits from the lowest."""
+    if not r:
+        return (-k,)
+    v = _vp(r, p)
+    u = _mod(r / _F(p) ** v, p, k - v)
+    digits = []
+    for _ in range(k - v):
+        digits.append(u % p)
+        u //= p
+    return (-v,) + tuple(digits)
+
+
+def _simple_root(c, N, p, a, k, target):
+    """The root of f in the disk v(x - a) >= k, the only one there of every
+    polynomial within the precisions N.  The residue polynomial of f there
+    is linear, so Newton's iteration from a converges and v(f(x)) -
+    v(f'(x)) is the distance to the root.  Its precision over those
+    polynomials is min_i(N_i + i v(r)) - v(f'(r)) (the Newton polygon of
+    g(r + y)), and at least k."""
+    df = [i * z for i, z in enumerate(c)][1:]
+    x = a
+    while True:
+        f0, f1 = _horner(c, x), _horner(df, x)
+        dist, v1, vx = _vq(f0, p) - _vq(f1, p) if f0 else _INF, _vq(f1, p), _vq(x, p)
+        vr = vx if vx < dist or not f0 else dist if dist < vx else None
+        if vr is not None:
+            if target is not None:
+                t = target
+            else:
+                E0 = min((N[i] + i * vr for i in range(len(N)) if N[i] is not None and (i == 0 or vr < _INF)), default=_INF)
+                E1 = min((N[i] + _vp(i, p) + (i - 1) * vr for i in range(1, len(N)) if N[i] is not None and (i == 1 or vr < _INF)), default=_INF)
+                t = max(k, E0 - v1) if v1 < E1 and E0 < _INF else k
+            if dist >= t:
+                return (_trunc(x, p, t), t, 1)
+        x = _trunc(x - f0 / f1, p, 2 * dist - k + 1)
+
+
 def _admit_lift(p, n, d, height):
     # Dense products, CRT corrections and scaled Newton polynomials.
     width = (n + height + 1) * p.bit_length()
@@ -2247,28 +2425,46 @@ def _admit_lift(p, n, d, height):
 
 def _padic_roots(parts, K, multiplicities):
     """Sage lists the roots in order of their linear factors x + a."""
-    roots = {}
+    items = []
     for g, e, n in parts:
         if len(g) != 2:
             continue
         a = g[0]
         v = _vp(a, K._p) if a else 0
-        if v < 0 and (not K._field or n + v <= 0):
+        if v < 0 and not K._field:
             continue
         # Dividing the constant by the leading coefficient of the
-        # normalized linear factor loses another -v places when v<0.
-        r = K(-a, n + 2 * min(0, v))
+        # normalized linear factor loses another -v places when v<0; where
+        # no digit would remain, the exact root keeps K's relative cap.
+        r = K(-a, n + 2 * min(0, v)) if n + v > 0 else K(-a)
         # Group by the linear factor before the precision loss in
         # division. Distinct factors can print as identical roots.
-        key = (K(-a, n + v) if v < 0 else r)._x.cmp_key()
-        roots[key] = (r, roots[key][1] + e if key in roots else e)
-    out = sorted(roots.values(), key=lambda pair: (pair[1], (-pair[0])._x.cmp_key()))
+        key = (K(-a, n + v) if v < 0 and n + v > 0 else r)._x.cmp_key()
+        items.append((e, (-r)._x.cmp_key(), key, r))
+    # by squarefree part, then by the linear factors x + a; roots equal at
+    # the precision merge when adjacent in that order (as Sage)
+    out = []
+    for e, order, key, r in sorted(items, key=lambda t: t[:2]):
+        if out and out[-1][2] == key:
+            out[-1][1] += e
+        else:
+            out.append([r, e, key])
+    out = [(r, m) for r, m, key in out]
     return out if multiplicities else [r for r, e in out]
 
 
 def exact_padic_roots(f, K, multiplicities):
     """Roots of a ZZ or QQ polynomial. Separate exact multiplicities
-    before reducing modulo p and retain exact coefficients for lifting."""
+    before reducing modulo p and retain exact coefficients for lifting.
+    A root whose precision (as Sage's) would keep no digit keeps K's
+    relative precision instead (Sage 10.10 omits it).
+
+    EXAMPLES::
+
+        sage: x = polygen(QQ)
+        sage: ((x + 9/25)^2).roots(Qp(5, 2)), ((x - 1)*(x - 82)*(x - 2)^2).roots(Qp(3, 4))
+        ([(5^-2 + 3*5^-1 + O(5^0), 2)], [(1 + O(3^4), 2), (2 + O(3^4), 2)])
+    """
     if f.degree() < 0:
         raise ZeroDivisionError("zero polynomial")
     p, n = K._p, K._prec
@@ -2277,6 +2473,10 @@ def exact_padic_roots(f, K, multiplicities):
     _admit_lift(p, n, f.degree(), max(abs(_vp(a, p)) for a in f.list() if a))
     parts = []
     for h, e in f.squarefree_decomposition():
-        factors = _local_factors(h.list(), p, n, exact=True, roots_only=True)
-        parts.extend((g, e, n) for g in factors)
+        c = [_F(z) for z in h.list()]
+        if not c[0]:
+            parts.append(([0, 1], e, n))
+            c = c[1:]
+        if len(c) > 1:
+            parts.extend(([-r, 1], e, n) for r, k, m in _root_clusters(c, [None] * len(c), p, n))
     return _padic_roots(parts, K, multiplicities)

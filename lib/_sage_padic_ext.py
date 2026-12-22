@@ -1916,6 +1916,18 @@ class Polynomial_padic:
             ([(2^2 + O(2^4), 2)], [(1 + O(5), 3)])
             sage: Qp(3, 4, print_mode='terse')['x'](2*(x - 18)*(x - 19)).roots()
             [(19 + O(3^4), 1), (18 + O(3^6), 1)]
+            sage: Qp(2, 5)['x'](x^2 - 17).roots(), Qp(3, 5)['x'](x*(x - 1)^2).roots()
+            ([(1 + 2^3 + O(2^4), 1), (1 + 2 + 2^2 + O(2^4), 1)], [(0, 1), (1 + O(3^2), 2)])
+            sage: t = Qp(3, 3)['t'].gen(); (t*(t + 3)).roots()
+            [(0, 1), (2*3 + 2*3^2 + 2*3^3 + O(3^4), 1)]
+
+        Over Zp, a disk around 0 of negative level (all the roots, some
+        of them possibly integral) is refused::
+
+            sage: Z = Zp(2, 4); Z['x']([Z(0, 1), 0, 4]).roots()
+            Traceback (most recent call last):
+            ...
+            _padic.PrecisionError: the precision does not separate the roots in Zp from the others
         """
         K = self._R._base if ring is None else ring
         from _sage_padic import _is_padic_ring
@@ -1935,8 +1947,6 @@ class Polynomial_padic:
         if len(c) > 1:
             _admit_lift(p, max(n for n in N if n is not None) + 1, len(c), max(abs(_vq(z, p)) for z in c if z))
             for r, k, m in _root_clusters(c, N, p):
-                if secure and m > 1:
-                    raise PrecisionError("the precision does not separate a cluster of roots")
                 if not K._field:
                     # roots of negative valuation for all those polynomials
                     if r and _vp(r, p) < 0:
@@ -1960,6 +1970,8 @@ class Polynomial_padic:
         elif i:
             out.insert(0, (K.zero(), i, 0, 0))
         out = [(r, m) for r, m, a, k in out]
+        if secure and any(m > 1 for r, m in out):
+            raise PrecisionError("the precision does not separate the roots")
         return out if multiplicities else [r for r, e in out]
 
     def factor(self):
@@ -2413,7 +2425,7 @@ def _admit_lift(p, n, d, height):
 
 def _padic_roots(parts, K, multiplicities):
     """Sage lists the roots in order of their linear factors x + a."""
-    roots = {}
+    items = []
     for g, e, n in parts:
         if len(g) != 2:
             continue
@@ -2427,10 +2439,17 @@ def _padic_roots(parts, K, multiplicities):
         r = K(-a, n + 2 * min(0, v)) if n + v > 0 else K(-a)
         # Group by the linear factor before the precision loss in
         # division. Distinct factors can print as identical roots.
-        key = (e,) + (K(-a, n + v) if v < 0 and n + v > 0 else r)._x.cmp_key()
-        roots[key] = (r, roots[key][1] + e if key in roots else e, e)
-    # by squarefree part, then by the linear factors x + a (as Sage)
-    out = [(r, m) for r, m, e in sorted(roots.values(), key=lambda t: (t[2], (-t[0])._x.cmp_key()))]
+        key = (K(-a, n + v) if v < 0 and n + v > 0 else r)._x.cmp_key()
+        items.append((e, (-r)._x.cmp_key(), key, r))
+    # by squarefree part, then by the linear factors x + a; roots equal at
+    # the precision merge when adjacent in that order (as Sage)
+    out = []
+    for e, order, key, r in sorted(items, key=lambda t: t[:2]):
+        if out and out[-1][2] == key:
+            out[-1][1] += e
+        else:
+            out.append([r, e, key])
+    out = [(r, m) for r, m, key in out]
     return out if multiplicities else [r for r, e in out]
 
 
