@@ -26,6 +26,33 @@ Everything runs as one program, `sagebrush-server`, with its data in one directo
   - The two must be different hostnames. Different ports of one hostname are not enough, because browsers share cookies across ports.
 - **Ports 80 and 443 open,** for Caddy and its certificates.
 
+## The short way: one command
+
+On Ubuntu 24.04 or Debian 12, `install-site.sh` does sections 1 to 6, and section 11 when you run it again with a newer download. It is in the download itself. Replace `EXAMPLE` and `nN` as in section 1:
+
+```sh
+cd /tmp
+curl -fLO https://EXAMPLE/sagebrush-server-nN-linux-x64.tar.zst
+curl -fLO https://EXAMPLE/sagebrush-server-nN-linux-x64.tar.zst.sha256
+sha256sum -c sagebrush-server-nN-linux-x64.tar.zst.sha256
+sudo apt-get install -y zstd
+tar --zstd -xf sagebrush-server-nN-linux-x64.tar.zst --strip-components=1 sagebrush-server-nN-linux-x64/install-site.sh
+sudo bash install-site.sh --download sagebrush-server-nN-linux-x64.tar.zst \
+  --site math.example.edu --files math-files.example.net --admin-email you@example.edu
+```
+
+It prints the admin's one-time password (once), and what to do next: sign in, and copy the backup key off the machine.
+
+- **It checks first.** If a hostname isn't in DNS, a port is taken or the download isn't what its `.sha256` says, it stops with nothing changed.
+- **Accounts:** only an admin makes them, unless you add `--signup`.
+- **The relay (section 14)** is on for the admin's account only. `--relay-for a@example.edu,b@example.edu` names others, `--relay-for everyone` opens it to every account, and `--no-relay` turns it off.
+- **Your own certificate:** `--cert FILE --key FILE`, valid for both names. Otherwise Caddy gets one from Let's Encrypt, which needs both names in public DNS and ports 80 and 443 open to the internet.
+- **Agent hosts installed from your site:** `--agent-host DIR`, a folder with an agent host release. Your site then serves it at `/agent-host/`, and the script prints the commands for connecting a host.
+- **If Caddy already runs here,** the script adds one `import` line to its Caddyfile and leaves the rest as it is.
+- **To upgrade,** run the newer download's script with only `--download`. It keeps the release before it for tabs still open (`--previous`). Older ones stay in `/opt/sagebrush/releases` until you delete them.
+
+The sections below are the same steps by hand, and explain each one.
+
 ## 1. Download and check
 
 Replace `EXAMPLE` with the release's download location and `nN` with its release number.
