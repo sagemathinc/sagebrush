@@ -40,19 +40,31 @@ export class R2Backend implements Backend {
   async get(bucket: string, key: string, range?: RangeReq): Promise<GetResult | null> {
     const b = this.b(bucket);
     if (range) {
-      // (R2 refuses an unsatisfiable range with an error: resolve it against the size first)
-      const h = await b.head(key);
-      if (!h) return null;
-      const r = resolveRange(range, h.size);
-      if (!r) return { ...meta(h), body: null, unsatisfiable: true };
-      const o = await b.get(key, { range: { offset: r.start, length: r.end - r.start + 1 } });
-      if (!o) return null;
-      // (an object replaced between the head and the get: its own size, the range clipped to it)
-      const end = Math.min(r.end, o.size - 1);
-      return { ...meta(o), body: o.body, range: { start: r.start, end } };
+      // (the range is asked for directly: the answer carries the object's size. R2 refuses one it can't satisfy with an
+      //  error, so only then, or on any other failure, is the size read first)
+      let o: R2ObjectBody | null | undefined;
+      try {
+        o = await b.get(key, { range: "suffix" in range ? { suffix: range.suffix } : { offset: range.start, ...(range.end === undefined ? {} : { length: range.end - range.start + 1 }) } });
+      } catch { /* o stays undefined */ }
+      if (o === null) return null;
+      const r = o && resolveRange(range, o.size);
+      if (o && r) return { ...meta(o), body: o.body, range: r };
+      if (o) await o.body?.cancel().catch(() => {});
+      return this.rangeAfterHead(b, key, range);
     }
     const o = await b.get(key);
     return o ? { ...meta(o), body: o.body } : null;
+  }
+
+  private async rangeAfterHead(b: R2Bucket, key: string, range: RangeReq): Promise<GetResult | null> {
+    const h = await b.head(key);
+    if (!h) return null;
+    const r = resolveRange(range, h.size);
+    if (!r) return { ...meta(h), body: null, unsatisfiable: true };
+    const o = await b.get(key, { range: { offset: r.start, length: r.end - r.start + 1 } });
+    if (!o) return null;
+    // (an object replaced between the head and the get: its own size, the range clipped to it)
+    return { ...meta(o), body: o.body, range: { start: r.start, end: Math.min(r.end, o.size - 1) } };
   }
 
   async put(bucket: string, key: string, body: ReadableStream<Uint8Array> | Uint8Array | null, o: PutOpts): Promise<PutResult> {

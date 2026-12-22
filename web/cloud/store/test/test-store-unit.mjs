@@ -12,6 +12,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { handle } from "../handler.ts";
 import { DiskBackend } from "../backend-disk.ts";
+import { R2Backend } from "../backend-r2.ts";
+import { errorLine } from "../log.ts";
 import { sha, signRequest } from "./store-sign.mjs";
 
 let failures = 0, passes = 0;
@@ -191,6 +193,24 @@ try {
   ok((await s3(env, rw, "PUT", `${V}/repo/data/cc/p4`, { body: "", headers: { "x-amz-copy-source": `sb/${V}/HEAD` } })).status === 501, "server-side copy: NotImplemented");
   ok((await s3(env, rw, "PUT", `${V}/a/../HEAD`, { body: "x" })).status !== 200, "a key with .. : refused");
 
+  // ---------- a ranged read costs one R2 read; a log line names nothing ----------
+  {
+    let calls = [], replaced = false;
+    const obj = (size, o) => ({ key: "k", size, etag: "e" + size, uploaded: new Date(0), body: new ReadableStream({ start(c) { c.close(); } }), range: o });
+    const r2 = { async head() { calls.push("head"); return obj(10); }, async get(_, o) { calls.push("get"); if (o?.range?.offset >= 10) throw new Error("get: The requested range is not satisfiable (10039)");
+      if (replaced) { if (calls.length === 1) throw new Error("get: Network connection lost."); return obj(5); } return obj(10, o?.range); } };
+    const be = new R2Backend(() => r2);
+    let g = await be.get("sb", "k", { start: 2, end: 5 });
+    ok(calls.join() === "get" && g.range.start === 2 && g.range.end === 5, "R2: a satisfiable range is one get, no head", calls);
+    calls = []; g = await be.get("sb", "k", { start: 20 });
+    ok(calls.join() === "get,head" && g.unsatisfiable && g.body === null && g.size === 10, "R2: a refused range reads the size once, for the 416", calls);
+    calls = []; replaced = true; g = await be.get("sb", "k", { start: 2, end: 9 });
+    ok(calls.join() === "get,head,get" && g.size === 5 && g.range.end === 4, "R2: a failed ranged get is tried once more, and one replaced meanwhile gives its own size", [calls, g.range]);
+    const e = new Error("_sb/usage/sb/v_abcdefghijklmnopqrstuv/total.json: kept changing; no R2 binding for bucket private-name; /home/someone/x.ts; SBT1.1." + "k".repeat(60));
+    e.stack = "Error: x\n    at async R2Backend.put (file:///home/someone/store/script-0.mjs:1590:11)\n    at /home/someone/y.mjs:1:1";
+    const l = errorLine(e);
+    ok(/kept changing/.test(l) && /in R2Backend\.put\)/.test(l) && !/someone|v_abc|private-name|kkkk|_sb|script-0|\/home/.test(l), "a log line keeps the reason and the function, not a path, key, volume, bucket or token", l);
+  }
   // ---------- reads: Range, list ----------
   await s3(env, rw, "PUT", `${V}/repo/data/dd/r`, { body: "0123456789" });
   r = await s3(env, rw, "GET", `${V}/repo/data/dd/r`, { headers: { range: "bytes=2-5" } });
