@@ -1029,6 +1029,18 @@ check("hl-blank-ends-math", run("", "M").end === "N" && run("  \t", "D").end ===
   check("tag-one-token", tdoc("\\begin{align}a&=b\\tag Z\\label{e}\\end{align}\nSee \\ref{e}.").startsWith("See Z."), tdoc("\\begin{align}a&=b\\tag Z\\label{e}\\end{align}\nSee \\ref{e}."));
   check("tag-empty", tdoc("\\begin{equation}a\\tag{}\\label{e}\\end{equation}\nSee [\\ref{e}], \\eqref{e}.").startsWith("See [], ()."), tdoc("\\begin{equation}a\\tag{}\\label{e}\\end{equation}\nSee [\\ref{e}], \\eqref{e}."));
   check("tag-starred-display-is-an-equation", tdoc("\\section{S}\\begin{equation*}x\\tag{Z}\\label{e}\\end{equation*}\nSee \\autoref{e}.", "\\usepackage{hyperref}").startsWith("See Equation Z.") && tdoc("\\section{S}\\begin{equation*}x\\tag{Z}\\label{e}\\end{equation*}\nSee \\cref{e}.", "\\usepackage{cleveref}").startsWith("See eq. (Z)."), [tdoc("\\section{S}\\begin{equation*}x\\tag{Z}\\label{e}\\end{equation*}\nSee \\autoref{e}.", "\\usepackage{hyperref}"), tdoc("\\section{S}\\begin{equation*}x\\tag{Z}\\label{e}\\end{equation*}\nSee \\cref{e}.", "\\usepackage{cleveref}")]);
+  // (\[..\] with a \tag: the same; a \label after it is the section's, and so is one in $$..$$, which has no \tag in LaTeX)
+  const tagged = (o, c) => tdoc("\\section{S}" + o + "x\\tag{Z}\\label{e}" + c + "\\label{s}\nSee \\ref{e}, \\eqref{e}, \\ref{s}.");
+  check("tag-in-bracket-display", tagged("\\[", "\\]").startsWith("See Z, (Z), 1."), tagged("\\[", "\\]"));
+  check("tag-in-dollars-is-not-a-label", tagged("$$", "$$").startsWith("See 1, (1), 1."), tagged("$$", "$$"));
+  const brk = tdoc("\\begin{equation*}\\begin{aligned}a\\\\tag{b}\\end{aligned}\\tag{Z}\\label{e}\\end{equation*}\nSee \\ref{e}.");
+  check("tag-not-after-a-line-break", brk.startsWith("See Z."), brk);
+  // (the labels a tag looks at are its display's only: thousands of displays in a document with as many labels)
+  {
+    const big = (n) => { const t = "\\documentclass{article}\\usepackage{amsmath}\\begin{document}" + Array.from({ length: n }, (_, i) => "\\label{l" + i + "}T \\[x\\]\n\n").join("") + "\\end{document}"; new Engine().update(t, { cold: true }); const t0 = performance.now(); new Engine().update(t, { cold: true }); return performance.now() - t0; };
+    const a = Math.min(big(1000), big(1000)), b = Math.min(big(4000), big(4000));
+    check("displays-linear-in-labels", b < 12 * a + 200, { a, b });
+  }
   const tt = shown(new Engine().update("\\documentclass{article}\n\\usepackage{amsmath}\n\\DeclareMathOperator{\\foo}{A\\cite{tr}}\n\\title{On $\\foo$}\\author{A}\\date{}\n\\begin{document}\n\\maketitle\n$\\foo$\n\\begin{thebibliography}{9}\n\\bibitem{tr} T.\n\\end{thebibliography}\n\\end{document}\n").chunks.join(""));
   check("cite-in-declared-operator-in-title", tt.includes("On A[1]") && !tt.includes("[?]"), tt.slice(0, 120));
   // (a title that names itself through math: rendered, ?? as LaTeX's first run)

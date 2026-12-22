@@ -600,7 +600,7 @@ class Renderer {
     this.ctr = { part: 0, chapter: 0, section: 0, subsection: 0, subsubsection: 0, paragraph: 0, subparagraph: 0, equation: 0, figure: 0, table: 0, footnote: 0 };
     this.appendix = false;
     this.thmCtr = {}; this.thms = {}; this.thmStyle = "plain"; this.eqWithin = null;
-    this.labels = new Map(); this.target = { text: "", id: "", kind: "" };
+    this.labels = new Map(); this.labelKeys = []; this.target = { text: "", id: "", kind: "" };
     this.refs = []; this.toc = []; this.fnotes = []; this.bib = new Map(); this.bibN = 0;
     this.meta = { title: null, author: null, date: null, thanks: [] };
     // (the SageTeX items in each title field, shown where \\maketitle or \\titlepage prints it: run, sageField)
@@ -636,7 +636,7 @@ class Renderer {
     if (t.text !== before.text || (t.ckind ?? t.kind) !== (before.ckind ?? before.kind)) this.target = Object.assign({}, t, { text: before.text, ckind: before.ckind ?? before.kind });
   }
   // (a label: the current target, and the current label name, \nameref's: the last section's or caption's title)
-  label(key) { if (!this.labels.has(key)) this.labels.set(key, Object.assign({ name: this.labelName ?? "" }, this.target)); }
+  label(key) { if (!this.labels.has(key)) { this.labels.set(key, Object.assign({ name: this.labelName ?? "" }, this.target)); this.labelKeys.push(key); } }
   refPh(n) { this.refs.push(n); return "\u0001R" + (this.refs.length - 1) + "\u0002"; }
   unk(name, flow, st) {
     if (BEAMER_CMDS.has(name)) this.needBeamer = true;
@@ -922,7 +922,7 @@ class Renderer {
         if (display) {
           const r = this.mathUntil(nodes, i + 1, (x, jj) => this.isMathTok(x) && this.isMathTok(nodes[jj + 1]));
           if (!r.closed) { this.unclosedMath("$$", r.m, true, flow, ctx); return r.j; }
-          this.displayMath(this.mathStr(r.m), flow, ctx);
+          this.displayMath(r.m, flow);
           return Math.min(nodes.length - 1, r.j + 1);
         }
         const r = this.mathUntil(nodes, i, (x) => this.isMathTok(x));
@@ -936,7 +936,7 @@ class Renderer {
     const name = this.I.name(n.v);
     if (name.startsWith("\u0001")) { flow.text(name === "\u0001~" ? " " : name.slice(1), st); return i; }
     if (name === "par") { if (!flow.runs && flow.afterDisplay) flow.noindent = false; flow.afterDisplay = false; flow.par(); return i; }
-    if (name === "[") { const r = this.mathUntil(nodes, i, (x) => this.csName(x) === "]"); if (!r.closed) this.unclosedMath("\\[", r.m, true, flow, ctx); else this.displayMath(this.mathStr(r.m), flow, ctx); return r.j; }
+    if (name === "[") { const r = this.mathUntil(nodes, i, (x) => this.csName(x) === "]"); if (!r.closed) this.unclosedMath("\\[", r.m, true, flow, ctx); else this.displayMath(r.m, flow, true); return r.j; }
     if (name === "(") { const r = this.mathUntil(nodes, i, (x) => this.csName(x) === ")"); if (!r.closed) this.unclosedMath("\\(", r.m, false, flow, ctx); else flow.html(this.math(this.mathStr(r.m), false), st); return r.j; }
     if (Object.hasOwn(CMDS, name)) return CMDS[name].call(this, nodes, i, ctx, flow);
     if (Object.hasOwn(SIZES, name)) { st.size = SIZES[name]; return i; }
@@ -980,12 +980,15 @@ class Renderer {
     flow.block('<div class="dmath">' + h + "</div>");
     flow.noindent = true; flow.afterDisplay = true;
   }
-  displayMath(src, flow, ctx, num) {
+  // \[..\] (tags) and $$..$$. A \tag in \[..\] is its labels' text, as in equation*; amsmath has none in $$..$$, where
+  // LaTeX stops at it and a label is the section's
+  displayMath(m, flow, tags) {
+    const row = {}, before = this.target, had = this.labelKeys.length;
+    const src = this.mathStr(m, row), id = tags && row.tag ? this.nid("eq") : "";
+    if (id) this.tagLabels(src, had, id, before);
     flow.par();
-    const tag = num ? "\\tag{" + num + "}" : "";
-    flow.block('<div class="dmath"' + (this.target.id && num ? ' id="' + this.target.id + '"' : "") + ">" + this.math(src + tag, true) + "</div>");
+    flow.block('<div class="dmath"' + (id && ' id="' + id + '"') + ">" + this.math(src, true) + "</div>");
     flow.noindent = true; flow.afterDisplay = true;
-    void ctx;
   }
   eqNumber() {
     this.ctr.equation = step(this.ctr.equation);
@@ -1240,12 +1243,12 @@ class Renderer {
     let t = ""; for (let q = j + 1; q < k; q++) if (nodes[q].t === "x" && !isCs(nodes[q].v)) t += String.fromCodePoint(codeOf(nodes[q].v));
     return this.ov ? this.overlaySpec(k, t) : [k, null];
   }
-  // (a tagged row's labels made since `had`: their text is the \tag's, its argument in the row's source made (braced, or
+  // (a tagged row's labels made since `had` (how many there were): their text is the \tag's, its argument in the row's source made (braced, or
   //  one token: \tag Z), kept as TeX for the reference to typeset as the tag is (math, \&, \textbf), and they are
   //  equations' (\autoref, \cref), even in a starred display; the target goes back to `before`, so a \label after the
   //  display is the section's, as LaTeX's group gives)
   tagLabels(src, had, id, before) {
-    const m = /\\tag\s*\*?\s*(?:(\{)|(\\[A-Za-z]+|\\.|[^\s\\{}]))/.exec(src);
+    const m = /(?<!\\)(?:\\\\)*\\tag\s*\*?\s*(?:(\{)|(\\[A-Za-z]+|\\.|[^\s\\{}]))/.exec(src);
     if (m) {
       let tex = m[2] ?? "";
       if (m[1]) {
@@ -1253,7 +1256,7 @@ class Renderer {
         for (; k < src.length && d; k++) { if (src[k] === "\\") k++; else if (src[k] === "{") d++; else if (src[k] === "}") d--; }
         tex = src.slice(m.index + m[0].length, k - 1).trim();
       }
-      for (const [key, v] of this.labels) if (!had.has(key)) this.labels.set(key, Object.assign({}, v, { text: tex, tex, id, kind: "equation", ckind: "equation" }));
+      for (const key of this.labelKeys.slice(had)) this.labels.set(key, Object.assign({}, this.labels.get(key), { text: tex, tex, id, kind: "equation", ckind: "equation" }));
     }
     this.target = before;
   }
@@ -1271,7 +1274,7 @@ class Renderer {
       const row = {};
       const id = this.nid("eq");
       let num = null;
-      const before = this.target, had = new Set(this.labels.keys());
+      const before = this.target, had = this.labelKeys.length;
       if (numbered) { num = this.eqNumber(); this.setTarget(num, id, "equation"); }
       let src = this.mathStr(n.kids, row);
       // (a \tag{..}'s text is its labels', as amsmath's \eqref prints it; read from the source made, after it, so the
@@ -1293,7 +1296,7 @@ class Renderer {
       const row = {};
       let num = null;
       const empty = r.every((x) => this.isSp(x));
-      const before = this.target, had = new Set(this.labels.keys());
+      const before = this.target, had = this.labelKeys.length;
       if (numbered && !empty) { num = this.eqNumber(); this.setTarget(num, id, "equation"); }
       let src = this.mathStr(r, row);
       if (row.tag) this.tagLabels(src, had, id, before);
