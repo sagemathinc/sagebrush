@@ -111,16 +111,16 @@ const el = <K extends keyof HTMLElementTagNameMap>(tag: K, props: Record<string,
 class MissingDoc extends Error {}
 
 /** The Allow dialog's Tasks box (agent-ui.ts grantExtra), on the Agents page only: for an agent on this computer
- * that offers delegate.1. Ticked only where the person last chose it for this very pairing, remembered (delegate.ts's
- * delegateWanted): a new code's pairing always starts unticked, whatever name the agent gives. The header's switch
- * still turns it on or off at any time. Null: nothing to ask. */
-export function grantField(p: AgentPairing, wanted: (p: AgentPairing) => boolean, chosen: (p: AgentPairing, on: boolean) => void): { nodes: Node[]; grant(): { delegate?: true }; allowed(on: boolean): void } | null {
+ * that offers delegate.1. It always starts unticked: the agent's name is its own claim, and nothing shows that a new
+ * pairing is an agent the person chose before. The header's switch turns it on or off at any time. Null: nothing to
+ * ask. */
+export function grantField(p: AgentPairing): { nodes: Node[]; grant(): { delegate?: true } } | null {
   const hello = p.hello;
   if (p.link || !hello?.features?.includes("delegate.1")) return null;
-  const box = el("input", { type: "checkbox", checked: wanted(p) });
+  const box = el("input", { type: "checkbox" });
   const label = el("label", {}, box, "Tasks");
   const note = el("div", { className: "note", textContent: `${hello.agent.name.trim().slice(0, 40) || "The agent"} may work in the background on its own copy of the documents you choose, and propose the changes back to you. This page may then read every task of this agent installation.` });
-  return { nodes: [label, note], grant: () => (box.checked ? { delegate: true } : {}), allowed: (on) => chosen(p, on) };
+  return { nodes: [label, note], grant: () => (box.checked ? { delegate: true } : {}) };
 }
 
 /** The task's title is its first line. Count code points as tasks.list does,

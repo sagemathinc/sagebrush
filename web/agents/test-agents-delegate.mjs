@@ -83,7 +83,7 @@ try {
   await P.until(`document.querySelectorAll('#tasks .task').length === 2`);
   u = await ui();
   ok(H.grant.delegate === true && u.sw === "Tasks: on", "Turn on: the host told (delegate: true), the switch on", u.sw);
-  ok((await wantedKeys()).length === 0, "Turn on, the agent not remembered: no choice kept, under its name or otherwise");
+  ok((await wantedKeys()).length === 0, "Turn on: no choice kept, under the agent's name or otherwise");
   await shot("2-tasks");
   ok(u.tasks?.join() === "Plot it · Working,Factor the polynomial · Proposal ready", "the Tasks list, newest first, each with its chip", u.tasks);
 
@@ -553,7 +553,7 @@ try {
   ok(disclosure?.includes('Task "Original task" started.') && message?.text === disclosure + "\n\nOriginal task" &&
     await P.ev(`document.querySelector('#log .user .bubble')?.textContent.trim() === 'Original task'`), "Pair receives the folded task updates separately from the typed bubble");
 
-  // ---- saved task updates and the remembered choice go with their grant, in two tabs with a grant each
+  // ---- saved task updates go with their grant, in two tabs with a grant each
   const news = (T) => T.ev(`(() => { const ids = (s) => Object.keys(s).filter((k) => k.startsWith('sb-delegate-tasks-v1:') && k.includes(':news:')).map((k) => k.split(':news:')[1]); return { tab: ids(sessionStorage), browser: ids(localStorage), choices: Object.keys(localStorage).filter((k) => k.startsWith('sb-delegate-wanted')) }; })()`);
   const newsIs = async (T, f, ms = 10000) => { const t = Date.now(); let n = await news(T); while (!f(n) && Date.now() - t < ms) { await sleep(50); n = await news(T); } return n; };
   const startTask = async (T, text) => {
@@ -580,7 +580,7 @@ try {
   await Q.until(`document.querySelector('#delegate-switch').textContent === 'Tasks: on'`);
   await startTask(Q, "Secret in the second tab");
   const theirs = await newsIs(Q, (n) => n.browser.length === 1);
-  ok(theirs.browser.length === 1 && !theirs.tab.length && theirs.choices.length === 1 && /^sb-delegate-wanted-v2:[0-9a-f]{24}$/.test(theirs.choices[0]), "a second tab, its grant remembered: its updates in this browser's storage, and the choice under the pairing's id", theirs);
+  ok(theirs.browser.length === 1 && !theirs.tab.length && !theirs.choices.length, "a second tab, its grant remembered: its updates in this browser's storage, and no choice of Tasks kept", theirs);
 
   // (each reloads: both grants come back, so both keep theirs; one no grant is left for is removed at page start)
   await P.ev(`(() => { const k = Object.keys(localStorage).find((k) => k.includes(':news:')); localStorage.setItem(k.split(':news:')[0] + ':news:' + 'e'.repeat(32), localStorage.getItem(k)); sessionStorage.setItem(k.split(':news:')[0] + ':news:' + 'f'.repeat(32), localStorage.getItem(k)); })()`);
@@ -591,7 +591,7 @@ try {
   await Q.navigate(`${site}/agents/`);
   await connected(Q);
   const q1 = await news(Q);
-  ok(q1.browser.join() === theirs.browser.join() && q1.choices.join() === theirs.choices.join() && (await Q.ev(`document.querySelector('#delegate-switch').textContent`)) === "Tasks: off" && !H2.grant?.delegate && !(await Q.ev(`!!document.querySelector('.sbag-dlg')`)), "the remembered agent back: its updates and choice kept, no dialog, and Tasks off until the person turns it on", q1);
+  ok(q1.browser.join() === theirs.browser.join() && (await Q.ev(`document.querySelector('#delegate-switch').textContent`)) === "Tasks: off" && !H2.grant?.delegate && !(await Q.ev(`!!document.querySelector('.sbag-dlg')`)), "the remembered agent back: its updates kept, no dialog, and Tasks off until the person turns it on", q1);
 
   await revoke(P);
   const p2 = await newsIs(P, (n) => !n.tab.length);
@@ -601,8 +601,8 @@ try {
   await sleep(500);
   ok((await news(P)).browser.join() === theirs.browser.join(), "the first tab opened again with no grant: the second tab's still kept");
   await revoke(Q);
-  const q2 = await newsIs(Q, (n) => !n.browser.length && !n.choices.length);
-  ok(!q2.browser.length && !q2.choices.length, "revoked in the second tab: its updates and its choice gone", q2);
+  const q2 = await newsIs(Q, (n) => !n.browser.length);
+  ok(!q2.browser.length && !q2.choices.length, "revoked in the second tab: its updates gone", q2);
   const left = await P.ev(`JSON.stringify([Object.entries(localStorage), Object.entries(sessionStorage)].flat().filter(([k]) => k.includes(':news:')))`);
   ok(left === "[]", "no saved update is left in either storage", left);
   ok(Q.errors.length === 0, "no page errors in the second tab", Q.errors);

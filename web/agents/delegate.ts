@@ -103,21 +103,8 @@ function idsUnder(storage: Store | null | undefined, prefix: string): string[] {
   return out;
 }
 
-/** The person's last choice of Delegate tasks for a remembered agent, under its pairing's id: random, made by this page
- * for a new code's pairing, and the same again only when this page reconnects with that pairing's kept session. Never
- * the agent's name or client: those are its own claims, and any agent may make them. So a new pairing has no choice yet,
- * whatever it calls itself, and its box starts unticked. Kept only for a remembered pairing: no other comes back by this
- * id except through its reload record, which has the switch itself. A choice only, never a grant: nothing is turned on
- * without the Allow dialog or the switch. Storage that can't be read or written: no choice. */
-const WANTED = "sb-delegate-wanted-v2:";
-export function delegateWanted(storage: Store | null, p: Pick<AgentPairing, "id">): boolean {
-  try { return !!p.id && storage?.getItem(WANTED + p.id) === "1"; } catch { return false; }
-}
-export function chooseDelegate(storage: Store | null, p: Pick<AgentPairing, "id" | "remembers">, on: boolean) {
-  if (!p.id) return;
-  try { on && p.remembers ? storage?.setItem(WANTED + p.id, "1") : storage?.removeItem(WANTED + p.id); } catch { /* (no storage: nothing kept) */ }
-}
-/** The choices kept before by the agent's claimed client and name: deleted, never read. */
+/** The last choices of Tasks an earlier version kept, by the agent's claimed client and name: deleted, never read (the
+ * Allow dialog's box always starts unticked, delegate-ui.ts's grantField). */
 export function dropClaimedChoices(storage: Store | null) {
   const old = "sb-delegate-wanted-v1:";
   for (const id of idsUnder(storage, old)) try { storage!.removeItem(old + id); } catch { /* (no storage) */ }
@@ -325,7 +312,7 @@ export class DelegateTasks {
     this.ends.set(id, end);
   }
 
-  /** Remove the saved updates (and choices of Tasks) of grants that are over: at page start, and as this page's
+  /** Remove the saved updates of grants that are over: at page start, and as this page's
    * connection moves. Kept: the grant in force here; in this tab's storage, one a return may still restore
    * (`returning`); in this browser's, every remembered grant until its own end, whichever tab it is in. While either
    * can't be told, nothing of it is removed. */
@@ -339,13 +326,12 @@ export class DelegateTasks {
     if (back) for (const id of idsUnder(k.tab, this.newsPrefix())) if (id !== live() && !back.includes(id)) this.forget(id);
     // (what is saved listed first, the grants read after: a grant is kept before any update of it is saved, so another
     //  tab's new one is never taken for one that is gone)
-    const saved = idsUnder(k.storage, this.newsPrefix()), choices = idsUnder(k.storage, WANTED);
-    if (!k.remembered || !(saved.length || choices.length)) return;
+    const saved = idsUnder(k.storage, this.newsPrefix());
+    if (!k.remembered || !saved.length) return;
     let kept: [string, Kept][];
     try { kept = Object.entries(await k.remembered()) as [string, Kept][]; } catch { return; }
     kept = kept.filter(([, g]) => g?.grant && (g.grant.expires === null || Date.now() < g.grant.expires));
     for (const id of saved) if (id !== live() && !kept.some(([, g]) => g.grant.id === id)) this.forget(id);
-    for (const id of choices) if (!kept.some(([pairing]) => pairing === id)) try { k.storage.removeItem(WANTED + id); } catch { /* (no storage) */ }
   }
 
   takeNews() {
@@ -655,9 +641,7 @@ export class DelegateTasks {
   /** The switch turned on (AgentPairing.setDelegate). */
   turnOn(): boolean {
     const p = this.p;
-    if (!p || this.state() !== "off" || !p.setDelegate(true)) return false;
-    if (this.keepAt) chooseDelegate(this.keepAt.storage, p, true);
-    return true;
+    return !!p && this.state() === "off" && p.setDelegate(true);
   }
 
   /** The switch turned off: the tasks in `close` revoked first (closed for good), a few at a time, each failure or
@@ -666,7 +650,6 @@ export class DelegateTasks {
     const p = this.p;
     if (!p || this.off) return [];
     this.off = true;
-    if (this.keepAt) chooseDelegate(this.keepAt.storage, p, false);
     this.changed();
     const failed: string[] = [];
     try {

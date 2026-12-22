@@ -6,7 +6,7 @@
 // files checked against their blob ids.
 //   bun web/agents/test-delegate.mjs
 import { AgentPairing, parseReloadRecord, RELOAD_KEY } from "../workspace/agent-pair.ts";
-import { DelegateTasks, chipOf, currentOf, chooseDelegate, delegateWanted, dropClaimedChoices, taskNewsText, TASK_NEWS_LIMITS, DELEGATE_MISSING_TEXT, DELEGATE_TEXT, DELEGATE_LIMITS } from "./delegate.ts";
+import { DelegateTasks, chipOf, currentOf, dropClaimedChoices, taskNewsText, TASK_NEWS_LIMITS, DELEGATE_MISSING_TEXT, DELEGATE_TEXT, DELEGATE_LIMITS } from "./delegate.ts";
 import { grantField, titleOf } from "./delegate-ui.ts";
 import { TaskClient } from "../workspace/tasks-client.ts";
 import { TASK_RESULTS, taskEntry } from "../workspace/tasks-schema.ts";
@@ -519,63 +519,24 @@ ok(DELEGATE_TEXT.chip.question === "Question" && chipOf({ status: "working", que
   D8.attach(fakeLink);
   ok(D8.state() === "unoffered" && D8.missing() === "relay", "granted over a relay, even an agent that offers delegate.1: unoffered, and why: the relay", D8.missing());
 
-  ok(grantField(fakeLink, () => true, () => {}) === null, "relay: no Delegate field even with delegate.1 and a kept choice");
+  ok(grantField(fakeLink) === null, "relay: no Delegate field even with delegate.1");
 
-  // (the choice of Tasks, kept by a remembered pairing's own id, never by what the agent calls itself)
-  const mem = new Map(), store = storageOf(mem);
-  const one = { id: "a".repeat(24), remembers: true }, other = { id: "b".repeat(24), remembers: true };
-  ok(!delegateWanted(store, one), "no choice yet: not wanted");
-  chooseDelegate(store, one, true);
-  ok(delegateWanted(store, one) && !delegateWanted(store, other), "chosen on for one pairing: wanted for it only");
-  chooseDelegate(store, one, false);
-  ok(!delegateWanted(store, one) && mem.size === 0, "chosen off: forgotten");
-  chooseDelegate(store, { id: "c".repeat(24), remembers: false }, true);
-  chooseDelegate(store, { id: "", remembers: true }, true);
-  ok(mem.size === 0 && !delegateWanted(store, { id: "" }), "a pairing that isn't remembered, or has no id: nothing kept");
-  const broken = { getItem: () => { throw new Error("denied"); }, setItem: () => { throw new Error("denied"); }, removeItem: () => { throw new Error("denied"); }, get length() { throw new Error("denied"); } };
-  chooseDelegate(broken, one, true);
-  dropClaimedChoices(broken);
-  dropClaimedChoices(null);
-  ok(!delegateWanted(broken, one) && !delegateWanted(null, one), "storage that can't be used, or none: no choice, nothing thrown");
-
-  // (over real pairings: the box as the Allow dialog gets it, its elements stood in for)
+  // (the Allow dialog's box, its elements stood in for: always unticked, and the choices an earlier version kept by the
+  //  agent's claimed client and name deleted)
+  const mem = new Map([["sb-delegate-wanted-v1:claude-code:Claude Code", "1"], ["unrelated", "kept"]]);
   const had = globalThis.document;
   globalThis.document = { createElement: () => ({ append() {} }) };
-  const boxOf = (p) => { const f = grantField(p, (q) => delegateWanted(store, q), (q, on) => chooseDelegate(store, q, on)); return { f, ticked: f.grant().delegate === true }; };
-  const H9 = delegateHost(), H9b = delegateHost();
-  mem.set("sb-delegate-wanted-v1:claude-code:Claude Code", "1");
-  mem.set("unrelated", "kept");
-  const P9 = pairWith(H9);
+  const H9 = delegateHost(), P9 = pairWith(H9);
   await P9.paired();
-  const first = boxOf(P9);
-  ok(!first.ticked, "an old choice under the agent's claimed client and name: never used");
-  dropClaimedChoices(store);
-  ok([...mem.keys()].join() === "unrelated", "the old choices deleted, nothing else", [...mem.keys()]);
-  const grant9 = { folders: ["/"], write: true, expires: Date.now() + 3600_000 };
-  await P9.allow({ ...grant9, delegate: true }, true);
-  first.f.allowed(true);
-  ok(delegateWanted(store, P9), "allowed with Tasks, remembered: the choice kept for this pairing");
-  const Q9 = pairWith(H9b);
-  await Q9.paired();
-  ok(Q9.hello.agent.name === P9.hello.agent.name && Q9.hello.agent.client === P9.hello.agent.client && !boxOf(Q9).ticked, "another agent with the same name and client, by a new code: unticked");
-  const Q9b = pairWith(H9);
-  await Q9b.paired();
-  ok(!boxOf(Q9b).ticked, "the same program by a new code: nothing shows it is the same one, so unticked");
-  const back = (agent, id = P9.id) => new AgentPairing(H9.port, { session: "SECRET", pairingId: id, agent }, { verbsFor: () => ({}), store: { agentGrants: async () => ({}), putAgentGrant: async () => {} }, trashEntry: async () => null, page });
-  const again = back(P9.hello.agent);
-  await again.paired();
-  ok(boxOf(again).ticked, "the remembered pairing reconnected: its own last choice, on");
-  await again.allow({ ...grant9, delegate: true }, true);
-  const D9 = new DelegateTasks({ changed: () => {} });
-  D9.keepIn(store, "tasks");
-  D9.attach(again);
-  await D9.turnOff([]);
-  ok(!boxOf(again).ticked && !delegateWanted(store, again), "Turn off: its own last choice, off");
-  ok(D9.turnOn() && delegateWanted(store, again), "Turn on: kept again");
-  ok((await why(back({ name: "Somebody else", client: "claude-code" }).paired())) === "identity", "the kept session answered under another name: refused before any dialog");
+  ok(grantField(P9).grant().delegate === undefined, "a new pairing: Tasks unticked");
   globalThis.document = had;
-  for (const p of [P9, Q9, Q9b, again]) p.revoke();
-  H9.stop(); H9b.stop();
+  dropClaimedChoices(storageOf(mem));
+  ok([...mem.keys()].join() === "unrelated", "the old choices deleted, nothing else", [...mem.keys()]);
+  dropClaimedChoices(null);
+  dropClaimedChoices({ getItem: () => null, setItem() {}, removeItem() {}, get length() { throw new Error("denied"); } });
+  ok(true, "storage that can't be used, or none: nothing thrown");
+  P9.revoke();
+  H9.stop();
 }
 
 // ---- saved updates go with their grant, and never sooner: each tab its own sessionStorage and page, the browser's
@@ -687,14 +648,13 @@ ok(DELEGATE_TEXT.chip.question === "Question" && chipOf({ status: "working", que
     ok(q.grant.id !== p.lostRecord?.grant.id && saved(T.session).join() === q.grant.id, "another grant in its place: the first one's updates removed, the new one's kept", saved(T.session));
     q.revoke(); H.stop(); H2.stop();
   }
-  { // a remembered grant revoked: its choice too
+  { // a remembered grant revoked
     const H = host(), T = tab(browser()), x = T.page(), p = await x.make(H, code, { expires: hour() }, true);
     await start(x);
-    chooseDelegate(storageOf(T.B.local), p, true);
-    ok(saved(T.B.local).length === 1 && T.B.local.has("sb-delegate-wanted-v2:" + p.id), "a remembered grant: its updates and its choice kept");
+    ok(saved(T.B.local).join() === p.grant.id, "a remembered grant: its updates in the browser's storage");
     await p.revoke("revoked by the person");
     await settle();
-    ok(!saved(T.B.local).length && !T.B.local.has("sb-delegate-wanted-v2:" + p.id), "revoked: both removed");
+    ok(!saved(T.B.local).length, "revoked: removed");
     H.stop();
   }
   { // two tabs
@@ -703,10 +663,8 @@ ok(DELEGATE_TEXT.chip.question === "Question" && chipOf({ status: "working", que
     await start(x1, "One");
     const x2 = T2.page(), p2 = await x2.make(H2, code, { expires: hour() }, true), G2 = p2.grant.id;
     await start(x2, "Two");
-    chooseDelegate(storageOf(B.local), p2, true);
     ok(saved(T1.session).join() === p1.grant.id && saved(B.local).join() === G2 && !saved(T2.session).length, "a remembered grant's updates are in the browser's storage, as its grant is", [saved(B.local), saved(T2.session)]);
     B.local.set("ws:news:" + "e".repeat(32), "{}");
-    B.local.set("sb-delegate-wanted-v2:" + "e".repeat(24), "1");
     B.local.set("other:news:" + "e".repeat(32), "another workspace's");
     const x3 = tab(B).page();
     x3.state.grantsFail = true;
@@ -714,8 +672,8 @@ ok(DELEGATE_TEXT.chip.question === "Question" && chipOf({ status: "working", que
     ok(saved(B.local).length === 3, "a new tab that can't read the grants: nothing removed");
     x3.state.grantsFail = false;
     await x3.d.sweep();
-    ok(B.local.has("ws:news:" + G2) && delegateWanted(storageOf(B.local), p2) && saved(T1.session).join() === p1.grant.id, "a new tab: both other tabs' updates, and the remembered choice, kept");
-    ok(!B.local.has("ws:news:" + "e".repeat(32)) && !B.local.has("sb-delegate-wanted-v2:" + "e".repeat(24)) && B.local.has("other:news:" + "e".repeat(32)), "and what no grant is left for removed, this workspace's only");
+    ok(B.local.has("ws:news:" + G2) && saved(T1.session).join() === p1.grant.id, "a new tab: both other tabs' updates kept");
+    ok(!B.local.has("ws:news:" + "e".repeat(32)) && B.local.has("other:news:" + "e".repeat(32)), "and what no grant is left for removed, this workspace's only");
     await p1.revoke("revoked by the person");
     await settle();
     ok(!saved(T1.session).length && B.local.has("ws:news:" + G2), "one tab revokes its grant: its own updates go, the other tab's stay");
@@ -726,7 +684,7 @@ ok(DELEGATE_TEXT.chip.question === "Question" && chipOf({ status: "working", que
     const [pid, k] = [...B.grants][0];
     B.grants.set(pid, { ...k, grant: { ...k.grant, expires: Date.now() - 1 } });
     await tab(B).page().d.sweep();
-    ok(!B.local.has("ws:news:" + G2) && !delegateWanted(storageOf(B.local), p2), "that grant expired with no page open: its updates and choice removed at the next page start");
+    ok(!B.local.has("ws:news:" + G2), "that grant expired with no page open: its updates removed at the next page start");
     H1.stop(); H2.stop();
   }
   { // a duplicated tab: a copy of the storage, its record not usable there
