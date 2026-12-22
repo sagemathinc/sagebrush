@@ -527,7 +527,7 @@ def _coset(img):
     return base, W
 
 
-def four_descent(g, verbose=False, merge=True):
+def four_descent(g, verbose=False, merge=True, max_classes=None):
     """The 4-coverings above the 2-covering Y^2 = g(X) (g: integer
     coefficients, constant term first, irreducible of degree 4):
     a dict with 'coverings' (pairs of quadrics, as 4 x 4 symmetric
@@ -535,7 +535,9 @@ def four_descent(g, verbose=False, merge=True):
     locally soluble), 'xi' (the classes), 'dim' (of the fiber's subgroup,
     or None when the fiber is empty) and 'assumes'.  With merge=False,
     one covering per class of F*/Q* F*^2 (as Magma's FourDescent lists
-    them), without merging the classes an automorphism of g relates."""
+    them), without merging the classes an automorphism of g relates.
+    With max_classes, a fiber of more classes returns 'coverings' None
+    (nonempty, no models made)."""
     from _sagebrush_lib._engine import call
     from _erh import unproven
     g = [int(c) for c in g]
@@ -644,8 +646,6 @@ def four_descent(g, verbose=False, merge=True):
     nker = _nullspace(nrows)
     e0 = _solve_affine(nrows, qvec(a))
     assumes = unproven(sorted(set(assumes_all)) or ["GRH"])
-    if e0 is None:
-        return {"coverings": [], "xi": [], "dim": None, "assumes": assumes, "certified": certified, "S": S, "reason": "no element of norm a"}
     # local conditions, as affine conditions on the coefficient vector over chosen
     places = []
     nr, gsig, rimg, rmod = _real_image(alg, a, g, gens)
@@ -663,6 +663,10 @@ def four_descent(g, verbose=False, merge=True):
         places.append((p, [_reduce(_combine(gm, c), loc.modq) for c in chosen], co, lambda m, loc=loc: _reduce(m, loc.modq)))
         if verbose:
             print("p = %d: primes %s, image %d classes" % (p, [(q["e"], q["f"]) for q in loc.primes], len(img)))
+    # (the norm condition last: a 2-covering insoluble at some place is
+    # reported as such, never as a descent result)
+    if e0 is None:
+        return {"coverings": [], "xi": [], "dim": None, "assumes": assumes, "certified": certified, "S": S, "reason": "no element of norm a"}
     # xi = e0 + sum t_j nker_j (over chosen); condition at each place:
     # loc(xi) - base in W, i.e. its reduction by W vanishes
     def loc_of(place, e):
@@ -675,9 +679,14 @@ def four_descent(g, verbose=False, merge=True):
         base, W = pl[2]
         width = 64 * 8
         t0 = _reduce(loc_of(pl, e0) ^ base, W)
+        rows_here = [_reduce(loc_of(pl, kv), W) for kv in nker]
+        # each place's coordinates fit their slot (a place has at most
+        # 2 + 4 + 1 coordinates per prime; this guards the packing)
+        if t0 >> width or any(m >> width for m in rows_here):
+            raise ArithmeticError("4-descent: a place's coordinates overflow their slot")
         target |= t0 << shift
-        for j, kv in enumerate(nker):
-            cond_rows[j] |= _reduce(loc_of(pl, kv), W) << shift
+        for j, m in enumerate(rows_here):
+            cond_rows[j] |= m << shift
         shift += width
     # also modulo Q(S,2): directions in modq are free (they do not change the class)
     t = _solve_affine(cond_rows, target)
@@ -691,6 +700,11 @@ def four_descent(g, verbose=False, merge=True):
     for s_ in sub:
         if _add_basis(qb, s_):
             sub_mod.append(s_)
+    if max_classes is not None and (1 << len(sub_mod)) > max_classes:
+        # (the caller asked for at most max_classes coverings: the fiber is
+        # nonempty, which is all a bound needs; no models are made)
+        return {"coverings": None, "xi": None, "dim": len(sub_mod), "raw": 1 << len(sub_mod), "assumes": assumes,
+                "certified": certified, "S": S, "reason": "more than max_classes classes"}
     classes = []
     for k in range(1 << len(sub_mod)):
         classes.append(sol0 ^ _combine(sub_mod, k))
@@ -737,6 +751,35 @@ def four_descent(g, verbose=False, merge=True):
         _check_pencil(A, B, g)
     return {"coverings": covs, "xi": xis, "dim": len(sub_mod), "raw": raw, "automorphisms": len(autos), "assumes": assumes, "S": S,
             "class_group": cyc, "certified": certified}
+
+
+def proves_no_lift(d):
+    """Whether a result d of four_descent proves that no everywhere locally
+    soluble 4-covering lies above the 2-covering: only for the descent's
+    own reasons ("no everywhere locally soluble lift", "no element of norm
+    a"), certified with nothing assumed (both rest on F(S,2) being
+    complete, so on the class groups' certificates).  A 2-covering that is
+    itself insoluble somewhere ("C(R) is empty", "C(Q_p) is empty") is no
+    2-Selmer element, so its empty result says nothing about the 4-Selmer
+    group.
+
+    EXAMPLES::
+
+        sage: from _sage_ec_four import four_descent, proves_no_lift  # sagebrush only
+        sage: d = four_descent([-1, 0, 0, 0, -1]); d["reason"], proves_no_lift(d)  # sagebrush only
+        ('C(R) is empty', False)
+        sage: d = four_descent([3, 0, 0, 0, 3]); d["reason"], proves_no_lift(d)  # sagebrush only
+        ('C(Q_2) is empty', False)
+        sage: d = four_descent([-916, -68, 104, 4, -3]); d["reason"], proves_no_lift(d)  # sagebrush only
+        ('no everywhere locally soluble lift', True)
+        sage: d = four_descent([4, 4, 0, 0, 1]); len(d["coverings"]), proves_no_lift(d)  # sagebrush only
+        (1, False)
+    """
+    if d.get("coverings") or d.get("coverings", []) is None:
+        return False
+    if d.get("reason") not in ("no everywhere locally soluble lift", "no element of norm a"):
+        return False
+    return bool(d.get("certified")) and not d.get("assumes")
 
 
 def _element_of_chosen(e, chosen, gens, alg):

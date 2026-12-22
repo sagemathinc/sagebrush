@@ -51,5 +51,6 @@
   "_sage_ec_rr": 6,
   "_sage_ec_torsion": 10,
   "_parents": 11,
-  "sagebrush.poly": 4
+  "sagebrush.poly": 4,
+  "_sage_ec_four": 1
 }

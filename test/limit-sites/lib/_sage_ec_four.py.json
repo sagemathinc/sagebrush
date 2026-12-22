@@ -7,6 +7,26 @@
   "class": "none",
   "owner": "elliptic curves/descent"
  },
+ "lib/_sage_ec_four.py :: four_descent :: \"certified\": certified, \"S\": S, \"reason\": \"more than max_classes classes\"} #0": {
+  "class": "none",
+  "owner": "elliptic curves/descent",
+  "reason": "not a cap on a user's computation: above max_classes the 2-descent's point search on 4-coverings is skipped; no bound depends on it"
+ },
+ "lib/_sage_ec_four.py :: four_descent :: With max_classes, a fiber of more classes returns 'coverings' None #0": {
+  "class": "none",
+  "owner": "elliptic curves/descent",
+  "reason": "not a cap on a user's computation: above max_classes the 2-descent's point search on 4-coverings is skipped; no bound depends on it"
+ },
+ "lib/_sage_ec_four.py :: four_descent :: def four_descent(g, verbose=False, merge=True, max_classes=None): #0": {
+  "class": "none",
+  "owner": "elliptic curves/descent",
+  "reason": "not a cap on a user's computation: above max_classes the 2-descent's point search on 4-coverings is skipped; no bound depends on it"
+ },
+ "lib/_sage_ec_four.py :: four_descent :: if max_classes is not None and (1 << len(sub_mod)) > max_classes: #0": {
+  "class": "none",
+  "owner": "elliptic curves/descent",
+  "reason": "not a cap on a user's computation: above max_classes the 2-descent's point search on 4-coverings is skipped; no bound depends on it"
+ },
  "lib/_sage_ec_four.py :: four_descent :: raise NotImplementedError(\"4-descent: the class group of the flex field: %s\" % err) #0": {
   "class": "coverage",
   "owner": "elliptic curves/descent"

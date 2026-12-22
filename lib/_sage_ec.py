@@ -1420,28 +1420,28 @@ def _quartic_to_E(f, x0, z0, s):
     return _F(-3 * H, 4 * a), _F(27 * R, 8 * s ** 3)
 
 
-def _four_descent_points(a, f, bound=8):
+def _four_descent_points(a, f, els_proved, bound=8):
     """4-descent above the 2-covering y^2 = f (f a quartic, highest
     coefficient first, with invariants c4 and 2 c6 of the minimal model a):
     {'quartic', 'proved_empty' (no everywhere locally soluble 4-covering,
-    proved: nothing assumed and the class groups certified), 'points'
+    proved: the quartic was decided soluble at every place (els_proved),
+    and the descent's own reason, certified with nothing assumed:
+    _sage_ec_four.proves_no_lift), 'points'
     (points of E found on the 4-coverings, each checked on E), 'assumes'}."""
     import _sage_ec_four as f4
     g = [int(c) for c in reversed(f)]
     out = {"quartic": g, "proved_empty": False, "points": [], "assumes": None}
     try:
-        d = f4.four_descent(g)
+        d = f4.four_descent(g, max_classes=64)
     except (NotImplementedError, ValueError, ArithmeticError):
         return out
     out["assumes"] = d["assumes"]
-    if not d["coverings"]:
-        # every way of finding no covering rests on F(S,2) being complete,
-        # so on the class groups' certificates
-        out["proved_empty"] = bool(d.get("certified")) and not d["assumes"]
+    if d["coverings"] is not None and not d["coverings"]:
+        out["proved_empty"] = bool(els_proved) and f4.proves_no_lift(d)
         out["coverings"] = []
         return out
-    out["coverings"] = d["coverings"]
-    for A, B in d["coverings"]:
+    out["coverings"] = d["coverings"] or []
+    for A, B in out["coverings"]:
         for P in f4.search_points(A, B, bound):
             try:
                 Q = f4.point_to_E(a, A, B, g, P)
@@ -1493,6 +1493,7 @@ def two_descent(a, quartic_bound=60, point_bound=6.0, max_candidates=1e10, algor
     chars = [chars[i] for i in keep]
     pts = [(P, tuple(v[i] for i in keep)) for P, v in pts]
     sel, undecided = {}, 0
+    els_proved = {}
     for f in qs:
         g = list(reversed(f))
         if not quartic_real_soluble(g):
@@ -1502,7 +1503,12 @@ def two_descent(a, quartic_bound=60, point_bound=6.0, max_candidates=1e10, algor
             continue
         if None in loc:
             undecided += 1
-        sel.setdefault(_quartic_class(f, chars), f)
+        key = _quartic_class(f, chars)
+        if key not in sel:
+            sel[key] = f
+            # (only a quartic decided soluble at every place is known to be
+            # a Selmer element; an undecided one may lower no bound)
+            els_proved[key] = None not in loc
     one = tuple([1] * len(chars))
     sel.setdefault(one, None)
     span, gens = {one}, []
@@ -1530,7 +1536,7 @@ def two_descent(a, quartic_bound=60, point_bound=6.0, max_candidates=1e10, algor
         # no small point on the quartic: 4-descent above it, and a search on
         # its 4-coverings (minimised and reduced, so points of about a
         # quarter of the height); every point is checked on E
-        r4 = _four_descent_points(a, f)
+        r4 = _four_descent_points(a, f, els_proved.get(cl, False))
         four.append(r4)
         for P in r4["points"]:
             X = 36 * P[0] + 3 * b2

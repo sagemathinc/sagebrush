@@ -1,4 +1,9 @@
 {
+ "lib/_sage_ec.py :: _four_descent_points :: d = f4.four_descent(g, max_classes=64) #0": {
+  "class": "none",
+  "owner": "elliptic curves/descent",
+  "reason": "not a cap on a user's computation: above max_classes the 2-descent's point search on 4-coverings is skipped; no bound depends on it"
+ },
  "lib/_sage_ec.py :: _four_descent_points :: except (NotImplementedError, ValueError, ArithmeticError): #0": {
   "class": "none",
   "owner": "elliptic curves/descent"
