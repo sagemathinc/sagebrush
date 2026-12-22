@@ -64,8 +64,8 @@ def stripped_args(name, args):
         # (c.Date, c.factor, ... convert the others by their class: c(as.Date(0), x) of a "foo" x is an error, or
         # what as.Date.foo gives, R 4.5.3)
         raise NotSupported("c() of a %s and a value with a class of its own" % _classes(args[0][1])[0])
-    if name == "c" and any(user_marked(v) and "dimnames" in v.attrs and len(v.attrs["dim"].data) == 1 for _, v in args
-                           if "dim" in (v.attrs or {})):
+    if name == "c" and any(user_marked(v) and "dimnames" in v.attrs and len(v.attrs["dim"].data) == 1
+                           for _, v in args):
         # (a one-way array's dimnames are c()'s names, R 4.5.3)
         raise NotSupported("c() of an array with dimnames")
     out = []
