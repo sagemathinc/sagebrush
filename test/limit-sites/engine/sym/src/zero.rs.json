@@ -1,0 +1,32 @@
+{
+ "engine/sym/src/zero.rs ::  :: const MAX_WORK: u64 = 100_000; #0": {
+  "class": "none",
+  "owner": "symbolic zero test",
+  "reason": "The work estimate made before an expansion of the normal form; past it the zero test answers unknown (is_zero() is False, as Sage's is for what it can't prove), never an error."
+ },
+ "engine/sym/src/zero.rs :: collect :: if ks.len() < 2 || ks.len() > MAX_KERNELS { #0": {
+  "class": "none",
+  "owner": "symbolic zero test",
+  "reason": "With one opaque kernel, or too many to compare pairwise, the kernels are left as they are; the test may answer unknown, never an error."
+ },
+ "engine/sym/src/zero.rs :: cost :: if c > BigInt::from(MAX_WORK) { #0": {
+  "class": "none",
+  "owner": "symbolic zero test",
+  "reason": "Stops the estimate itself once it is past the budget."
+ },
+ "engine/sym/src/zero.rs :: kernel :: const MAX_KERNELS: usize = 12; #0": {
+  "class": "none",
+  "owner": "symbolic zero test",
+  "reason": "Bounds the pairwise comparisons of opaque kernels (66 pairs); past it they are left as they are, never an error."
+ },
+ "engine/sym/src/zero.rs :: normal_forms :: if cost(&n)?.1.checked_add(cost(&d)?.1)? > MAX_WORK { #0": {
+  "class": "none",
+  "owner": "symbolic zero test",
+  "reason": "The work estimate made before an expansion of the normal form; past it the zero test answers unknown (is_zero() is False, as Sage's is for what it can't prove), never an error."
+ },
+ "engine/sym/src/zero.rs :: positive_ratio :: if cost(&l)?.1.checked_add(cost(&r)?.1)? > MAX_WORK { #0": {
+  "class": "none",
+  "owner": "symbolic zero test",
+  "reason": "The work estimate made before an expansion of the normal form; past it the zero test answers unknown (is_zero() is False, as Sage's is for what it can't prove), never an error."
+ }
+}

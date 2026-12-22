@@ -350,6 +350,33 @@ unchanged answers without a certificate.
 | `log(2)*log(3)` | False | False | Nonlinear product of logs |
 | `log(1+sqrt(2))-10^100*log(1+sqrt(3))` | False | False | Power exceeds the memory budget |
 
+## Trigonometric identities Sage does not prove
+
+`is_zero()` and `bool(f == g)` are `True` when the difference is proved to be identically zero, and `False` when it
+is not proved, which includes "not known". Sage's `False` in the rows below has the second meaning: the difference is
+zero, and Sage 10.10 does not find that out. Sagebrush proves it, by an exact normal form (each sine and cosine written
+with exponentials, `engine/sym/src/zero.rs`), never from numerical values, so it answers `True`.
+
+| `f` in `f.is_zero()` and `bool(f == 0)` | Sage 10.10 | Sagebrush | where the identity holds | why |
+|---|---|---|---|---|
+| `sin(x) - 2*sin(x/2)*cos(x/2)` | `False` | `True` | all complex x | double angle of x/2 |
+| `cos(x) - 1 + 2*sin(x/2)^2` | `False` | `True` | all complex x | double angle of x/2 |
+| `sin(x) - 3*sin(x/3) + 4*sin(x/3)^3` | `False` | `True` | all complex x | triple angle of x/3 |
+| `cos(x/2)*sin(x/3) - (sin(5*x/6) - sin(x/6))/2` | `False` | `True` | all complex x | product to sum: cos(u)sin(v) = (sin(u+v) - sin(u-v))/2 with u = x/2, v = x/3 |
+| `tan(x/2) - sin(x)/(1 + cos(x))` | `False` | `True` | x not an odd multiple of pi (there both sides have a pole) | sin(x) = 2sin(x/2)cos(x/2) and 1 + cos(x) = 2cos(x/2)^2 |
+| `sin(2*x+y) - 2*sin(x)*cos(x)*cos(y) - cos(2*x)*sin(y)` | `False` | `True` | all complex x, y | addition formula, then the double angle of x |
+| `sin(2*(x+y)) - 2*sin(x+y)*cos(x+y)` | `False` | `True` | all complex x, y | double angle of x + y |
+| `cos(a*x+b)^2 - (1 + cos(2*a*x+2*b))/2` | `False` | `True` | all complex a, b, x | cos(u)^2 = (1 + cos(2u))/2 with u = a*x + b |
+| `sin(2) - 2*sin(1)*cos(1)` | `False` | `True` | a constant | double angle of 1 |
+| `cos(4) - 2*cos(2)^2 + 1` | `False` | `True` | a constant | double angle of 2 |
+| `cosh(x) + sinh(x) - exp(x)` | `False` | `True` | all complex x | cosh(x) = (e^x + e^-x)/2 and sinh(x) = (e^x - e^-x)/2 |
+
+An identity is one of functions, on the common domain of its parts, as for `x/x == 1`. The work of a proof is bounded by
+a count of operations, not by time; past it the answer is `False`, as Sage's. `f._zero_status()` tells the two meanings
+of `False` apart: `False` is proved not identically zero, `None` is not known.
+
+Ruling: December 22, 2026 (which identities Sage misses is not imitated). Pinned by `test/sage-zero-test.test.ts`.
+
 ## The help text and LaTeX of `latex_examples`
 
 `sage.misc.latex.latex_examples` has four objects, `diagram()`, `graph()`, `pstricks()` and `knot()`. Each object's
