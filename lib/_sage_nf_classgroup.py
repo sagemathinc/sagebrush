@@ -1142,7 +1142,7 @@ def _general_units(K, R_str, rounds=None):
         logs = [[sum(e * x[1][t] for e, x in zip(w, cand)) for t in range(k)] for w in W]
         new = []
         for row in _nf_lll([[round(t * (1 << 40)) for t in l] + w for l, w in zip(logs, W)]):
-            if max(abs(t) for t in row[k:]) > 10 ** 6:
+            if max(abs(t) for t in row[k:]) > 1000:
                 return
             w = A.product([x[0] for x in cand], row[k:])
             new.append((w, A.logs(w)))

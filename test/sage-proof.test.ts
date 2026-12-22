@@ -175,9 +175,6 @@ try:
 except Exception as e:
     print(type(e).__name__)
 print(K.unit_group(proof=False).rank())
-try:
-    NumberField(x**3 - 3*x + 1, 'a').units()  # rank two
-except Exception as e:
-    print(type(e).__name__)
-`), "SagebrushMemoryError\nNotImplementedError\n1\nNotImplementedError\n");
+print(len(NumberField(x**3 - 3*x + 1, 'a').units()))  # rank two
+`), "SagebrushMemoryError\nNotImplementedError\n1\n2\n");
 });
