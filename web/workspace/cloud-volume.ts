@@ -11,8 +11,9 @@
 //   4. edit(head, our changes) -> staged objects; upload them under a push's lease; commit at HEAD's generation;
 //   5. a 409 (HEAD moved) starts again at 1; a 410 (a staged object gone) uploads the same objects again once.
 //
-// What it never does (the security review's ruling, A0 §1b): treat an error as an empty volume. On any error, no remote
-// removal is applied, every local file is kept and the base doesn't move: a pull that fails partway may already have
+// What it never does (the security review's ruling, A0 §1b): treat an error as an empty volume. On any error in a pull, no
+// remote removal is applied, every local file is kept and the base doesn't move (it moves once a pull is whole, and
+// again after a commit): a pull that fails partway may already have
 // written some files, but each only once its own bytes were read and checked, and removals come after all of them, so
 // the next sync converges. A volume that answers 404 or 410 stops here as "volume-missing", every local
 // file kept, and is recreated only when the person confirms (not this week). A remote removal moves the local file to
@@ -84,7 +85,9 @@ export type SyncState =
   /** the volume answered 404 or 410: nothing applied, every local file kept; recreate only on the person's word */
   | { state: "volume-missing"; status: number };
 
-type Base = { generation: number; snapshot: string | null; files: Record<string, string> };
+/** `owed`: files removed on the volume while their bytes were still to come here, with the SHA-256 each had: to Trash
+ *  once they're here, if they're still those bytes. */
+type Base = { generation: number; snapshot: string | null; files: Record<string, string>; owed?: Record<string, string> };
 
 /** Attempts at one file of a pull while it keeps changing here. */
 const FILE_TRIES = 20;
@@ -153,6 +156,9 @@ export class VolumeSync {
   private last: SyncState = { state: "pulling" };
   private running: Promise<SyncState> | null = null;
   private again = false;
+  /** what a pull that hasn't ended yet did here, by path (null: the file went): a pull that fails leaves the base where it
+   *  was, and the next one must not take these for the person's changes */
+  private pulled = new Map<string, string | null>();
   private unwatch: (() => void) | null = null;
 
   constructor(readonly files: Files, o: VolumeOptions) {
@@ -220,6 +226,7 @@ export class VolumeSync {
       if (typeof b.generation !== "number" || !b.files || typeof b.files !== "object") return null;
       // (JSON gives the table a prototype again: every path, even "__proto__", is just a file)
       b.files = Object.assign(Object.create(null), b.files);
+      b.owed = Object.assign(Object.create(null), b.owed);
       return b;
     } catch {
       return null;
@@ -227,6 +234,7 @@ export class VolumeSync {
   }
   private saveBase(b: Base) {
     this.store.set(this.baseKey(), JSON.stringify(b));
+    this.pulled.clear();
   }
 
   /** Sync now, and again after every local change (Files.watch). The page also calls sync() on the account
@@ -287,13 +295,28 @@ export class VolumeSync {
     const headSnap: Snapshot | null = head.snapshot ? await repo.snapshot(head.snapshot, this.fetch) : null;
     const base = this.loadBase();
     const baseFiles: Record<string, string> = base?.files ?? Object.create(null);
+    const owed: Record<string, string> = Object.assign(Object.create(null), base?.owed);
+    const pulled = this.pulled;
+    // (what p had when this device last took the volume's side of it)
+    const before = (p: string): string | null => (pulled.has(p) ? pulled.get(p)! : baseFiles[p] ?? owed[p] ?? null);
     const skipped = new Set<string>();
     const local = await this.files.list(skipped);
 
     // (our changes since the base: written, made or removed)
     const ours = new Map<string, string | null>();
-    for (const [p, sha] of local) if (baseFiles[p] !== sha) ours.set(p, sha);
-    for (const p of Object.keys(baseFiles)) if (!local.has(p) && !skipped.has(p)) ours.set(p, null);
+    for (const [p, sha] of local) if (before(p) !== sha) ours.set(p, sha);
+    for (const p of [...Object.keys(baseFiles), ...pulled.keys()]) if (!local.has(p) && !skipped.has(p) && before(p) !== null) ours.set(p, null);
+
+    // (a file removed there, to Trash here: only the bytes listed. An edit made since stays, and is pushed again as any
+    // other)
+    const trash = async (p: string) => {
+      if (await this.files.remove(p, local.get(p)!)) {
+        pulled.set(p, null);
+        return;
+      }
+      const now = await this.files.sha(p);
+      if (now !== null) ours.set(p, now);
+    };
 
     // (theirs, applied: what HEAD has that the base didn't)
     const conflicts: string[] = [];
@@ -301,6 +324,9 @@ export class VolumeSync {
     if (headSnap && base?.snapshot !== head.snapshot) {
       const baseSnap = base?.snapshot ? await repo.snapshot(base.snapshot, this.fetch) : null;
       const diff = await repo.diff(baseSnap, headSnap, this.fetch);
+      // (what an unfinished pull did, and HEAD has since undone: to be undone here too)
+      const told = new Set(diff.map((d) => d.path));
+      for (const p of pulled.keys()) if (!told.has(p)) diff.push({ path: p, kind: p in baseFiles ? "changed" : "removed" });
       const used = new Set<string>(); // (names found taken only when a conflict copy was moved there)
       const taken = (p: string) => local.has(p) || skipped.has(p) || ours.has(p) || used.has(p);
       // (written and changed files first, each once its own bytes are read and checked; removals only after all of
@@ -311,48 +337,71 @@ export class VolumeSync {
         if (d.kind === "removed") {
           delete agreed[p];
           if (ours.has(p)) continue; // (changed here, removed there: ours is pushed again)
-          // (only what was listed goes to Trash: an edit made since stays, and is pushed again as any other)
-          if (local.has(p) && !(await this.files.remove(p, local.get(p)!))) {
-            const now = await this.files.sha(p);
-            if (now !== null) ours.set(p, now);
-          }
+          if (local.has(p)) await trash(p);
+          else if (skipped.has(p) && before(p) !== null) owed[p] = before(p)!; // (its bytes aren't here to compare yet)
           continue;
         }
         const bytes = await repo.read(headSnap, p, this.fetch);
         const sha = await sha256(bytes);
         agreed[p] = sha;
+        if (sha === before(p) && !(p in owed)) continue; // (not changed there since: whatever changed here stands)
         // (each step only if the file is still what was just read here: an edit landing in between starts the file again)
         for (let tries = 0; ; tries++) {
           if (tries === FILE_TRIES) throw new Error(`${p} couldn't be written: it kept changing here, or something that isn't synced has its name`);
           const now = await this.files.sha(p);
-          if (now === sha) break;
+          if (now === sha) {
+            pulled.set(p, sha);
+            break;
+          }
           // (changed on both sides, or here since it was listed: both kept, ours under a new name)
-          if (now !== null && now !== (baseFiles[p] ?? null)) {
+          if (now !== null && now !== before(p)) {
             const copy = conflictName(p, device, taken);
             const moved = await this.files.rename(p, copy, now);
             if (moved === "taken") used.add(copy);
             if (moved !== "done") continue;
+            pulled.set(p, null);
             local.set(copy, now);
             ours.set(copy, now);
             conflicts.push(copy);
-            if (await this.files.write(p, bytes, null)) break;
-          } else if (await this.files.write(p, bytes, now)) break;
+            continue;
+          }
+          if (await this.files.write(p, bytes, now)) {
+            pulled.set(p, sha);
+            break;
+          }
         }
         ours.delete(p);
       }
     }
 
-    if (ours.size === 0) {
-      this.saveBase({ generation: head.generation, snapshot: head.snapshot, files: agreed });
-      return this.tell({ state: "idle", generation: head.generation, snapshot: head.snapshot, conflicts });
+    // (removals owed from before: the volume has the file again, or it is here now, or gone, or still to come)
+    for (const p of Object.keys(owed)) {
+      if (!(p in agreed)) {
+        if (skipped.has(p)) continue;
+        if (local.get(p) === owed[p]) await trash(p);
+      }
+      delete owed[p];
     }
+
+    // (the pull is done: agreed before anything is pushed. If HEAD moves before our commit, what was just pulled is
+    // compared with this, so a file removed there meanwhile is removed here, never taken for a new one of ours. A store
+    // that refuses it, as a full one, doesn't keep our changes from going up: the error is said when nothing is left to push)
+    let refused: { error: unknown } | null = null;
+    try {
+      this.saveBase({ generation: head.generation, snapshot: head.snapshot, files: agreed, owed });
+    } catch (error) {
+      refused = { error };
+    }
+    const settled = (s: SyncState) => {
+      if (refused) throw refused.error;
+      return this.tell(s);
+    };
+
+    if (ours.size === 0) return settled({ state: "idle", generation: head.generation, snapshot: head.snapshot, conflicts });
 
     // (every push adds one index file: a volume at the limit takes none until its index is compacted, whatever we
     // send; that's the volume's state, not any file's)
-    if (head.index.length + 1 > MAX_INDEX_FILES) {
-      this.saveBase({ generation: head.generation, snapshot: head.snapshot, files: agreed });
-      return this.tell({ state: "needs-compaction", index_files: head.index.length });
-    }
+    if (head.index.length + 1 > MAX_INDEX_FILES) return settled({ state: "needs-compaction", index_files: head.index.length });
 
     // (ours, pushed on HEAD; a file over the core's per-file limit is kept here and named, never sent)
     const changes: Change[] = [];
@@ -370,13 +419,13 @@ export class VolumeSync {
         tooLarge.push(p);
         continue;
       }
+      const now = await sha256(bytes);
+      if (now === agreed[p]) continue; // (as the volume has it already)
       changes.push({ path: p, bytes, mtime_ms: this.now() });
-      pushed[p] = await sha256(bytes);
+      pushed[p] = now;
     }
-    if (changes.length === 0) {
-      this.saveBase({ generation: head.generation, snapshot: head.snapshot, files: agreed });
-      return this.tell({ state: "idle", generation: head.generation, snapshot: head.snapshot, conflicts, ...(tooLarge.length ? { too_large: tooLarge } : {}) });
-    }
+    if (changes.length === 0)
+      return settled({ state: "idle", generation: head.generation, snapshot: head.snapshot, conflicts, ...(tooLarge.length ? { too_large: tooLarge } : {}) });
     // (too large for one push: half of it, then half again, until it fits; the rest goes in the next push)
     let batch = changes, staged: Staged;
     for (;;) {
@@ -397,7 +446,7 @@ export class VolumeSync {
       if (sha === null) delete agreed[p];
       else agreed[p] = sha;
     }
-    this.saveBase({ generation, snapshot: staged.snapshot, files: agreed });
+    this.saveBase({ generation, snapshot: staged.snapshot, files: agreed, owed });
     if (deferred.size > 0) return "more";
     return this.tell({ state: "idle", generation, snapshot: staged.snapshot, conflicts, ...(tooLarge.length ? { too_large: tooLarge } : {}) });
   }

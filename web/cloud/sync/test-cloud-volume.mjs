@@ -804,8 +804,9 @@ try {
     const v = await VolumeSync.create(client1, mockCore, pass);
     const a = memFiles(), b = FOLDERS[folder]();
     const sa = new VolumeSync(a, { vid: v, client: client1, repo: await VolumeSync.open(client1, mockCore, v, pass), device: "dev-a", store: memStore() });
-    const sb = new VolumeSync(b.sync, { vid: v, client: client2, repo: await VolumeSync.open(client2, mockCore, v, pass), device: "dev-b", store: memStore(), ...o });
-    return { v, a, b, sa, sb, gen: async () => (await client1.head(v)).generation };
+    const repo = await VolumeSync.open(client2, mockCore, v, pass);
+    const sb = new VolumeSync(b.sync, { vid: v, client: client2, repo, device: "dev-b", store: memStore(), ...o });
+    return { v, a, b, sa, sb, repo, gen: async () => (await client1.head(v)).generation };
   };
   const COPY = "x (conflict, dev-b)";
   for (const folder of Object.keys(FOLDERS)) {
@@ -904,6 +905,161 @@ try {
     ok(s.state === "error" && /kept changing/.test(s.message) && d.b.text("x") === "typed " + (n - 1) && !d.sb.hasBase(), folder + ": a file changing at every try: an error, the last edit kept: " + JSON.stringify({ s, n }));
     s = await d.sb.sync();
     ok(s.state === "idle" && d.b.text("x") === "one" && d.b.text(COPY) === "typed " + (n - 1), folder + ": …and the next sync finishes: " + d.b.names());
+  }
+
+  // ---- removed on the volume while its bytes were still to come here: the removal stands once they arrive
+  {
+    const removed = async (then) => {
+      const d = await pair("workspace"), e = () => d.b.ws.entries.get("/drive/p");
+      d.a.put("p", "unchanged");
+      d.a.put("q", "beside it");
+      await d.sa.sync();
+      await d.sb.sync();
+      const { sha256: _, ...pending } = e();
+      d.b.ws.entries.set("/drive/p", { ...pending, remote: true });
+      d.a.del("p");
+      await d.sa.sync();
+      const first = await d.sb.sync(), kept = !!e(), second = await d.sb.sync();
+      await then(d, () => { const { remote: _r, ...here } = e(); d.b.ws.entries.set("/drive/p", here); });
+      const s = await d.sb.sync();
+      await d.sa.sync();
+      return { ...d, s, waited: first.state === "idle" && second.state === "idle" && first.generation === 2 && second.generation === 2 && kept };
+    };
+    let d = await removed((_, arrive) => arrive());
+    ok(d.waited && d.s.state === "idle" && d.s.generation === 2 && (await d.gen()) === 2 && d.b.text("p") === undefined && d.b.trashed("p").join() === "unchanged" && d.a.names() === "q",
+      "a file removed there while its download was pending: to Trash once it's here, never published again: " + JSON.stringify(d.s));
+    ok((await d.sb.sync()).generation === 2 && d.b.trashed("p").length === 1, "…and that once only");
+    d = await removed(({ b }, arrive) => { arrive(); b.put("p", "edited since"); });
+    ok(d.waited && d.s.generation === 3 && d.b.text("p") === "edited since" && !d.b.trashed("p").length && d.a.text("p") === "edited since", "…edited here once it came: kept, and pushed: " + JSON.stringify(d.s));
+    d = await removed(({ b }, arrive) => { arrive(); b.before.remove = () => b.put("p", "typed at the removal"); });
+    ok(d.waited && d.s.generation === 3 && d.b.text("p") === "typed at the removal" && !d.b.trashed("p").length && d.a.text("p") === "typed at the removal", "…edited just before that removal: kept, and pushed: " + JSON.stringify(d.s));
+    d = await removed(async ({ a, sa }, arrive) => { arrive(); a.put("p", "back again"); await sa.sync(); });
+    ok(d.waited && d.s.state === "idle" && d.b.text("p") === "back again" && d.b.names() === "p,q" && !d.b.trashed("p").length, "…made again there before it came: the new one, no conflict copy: " + d.b.names());
+    d = await removed(async ({ a, sa, b }) => { b.del("p"); a.put("p", "unchanged"); await sa.sync(); });
+    ok(d.waited && d.s.state === "idle" && d.s.generation === 3 && d.b.text("p") === "unchanged" && d.a.text("p") === "unchanged", "…deleted here before it came, and made again there with the same bytes: the new one arrives: " + JSON.stringify(d.s));
+    // (nothing owed any more: the same bytes made here later are a new file)
+    d = await removed(({ b }) => b.del("p"));
+    d.b.put("p", "unchanged");
+    const s = await d.sb.sync();
+    ok(d.waited && s.generation === 3 && d.b.text("p") === "unchanged", "…deleted here meanwhile, then made again with the same bytes: a new file, pushed: " + JSON.stringify(s));
+  }
+
+  // ---- a pull whose own push loses the race: a file it brought, removed by the other device before our commit, stays
+  // removed (never taken for a new one of ours)
+  for (const folder of Object.keys(FOLDERS)) {
+    let race = null;
+    const d = await pair(folder, { hooks: { beforeCommit: async () => { const f = race; race = null; await f?.(); } } });
+    d.a.put("z", "from a");
+    d.a.put("k", "stays");
+    await d.sa.sync();
+    d.b.put("mine", "from b");
+    let pulled;
+    race = async () => { pulled = d.b.text("z"); d.a.del("z"); await d.sa.sync(); };
+    const s = await d.sb.sync();
+    await d.sa.sync();
+    ok(pulled === "from a" && s.state === "idle" && s.generation === 3 && d.b.names() === "k,mine" && d.a.names() === "k,mine" && d.b.trashed("z").join() === "from a",
+      folder + ": pulled here, removed there before our commit: removed on both, our own file pushed: " + JSON.stringify({ s, a: d.a.names(), b: d.b.names() }));
+  }
+
+  // ---- a pull that fails partway, then goes on: what it already brought isn't taken for this device's own
+  for (const folder of Object.keys(FOLDERS)) {
+    // (p and q new on a; b's pull writes p, and q's bytes can't be read; then `next`, and both to rest)
+    const broken = async (next) => {
+      const d = await pair(folder), read = d.repo.read;
+      d.a.put("p", "one");
+      d.a.put("q", "beside it");
+      await d.sa.sync();
+      d.repo.read = async (snap, path, ...rest) => { if (path === "q") throw new Error("the connection was lost"); return read.call(d.repo, snap, path, ...rest); };
+      const first = await d.sb.sync(), brought = d.b.text("p");
+      d.repo.read = read;
+      await next(d);
+      const s = await d.sb.sync();
+      await d.sa.sync();
+      return { ...d, s, failed: first.state === "error" && brought === "one" };
+    };
+    const at = (d, a) => d.failed && d.s.state === "idle" && [d.a, d.b].every((x) => x.names() === [...a.keys()].sort().join(",") && [...a].every(([p, t]) => x.text(p) === t));
+    const said = (d) => folder + ": " + JSON.stringify({ s: d.s, a: d.a.names(), b: d.b.names(), failed: d.failed });
+    const q = ["q", "beside it"];
+    let d = await broken(async ({ a, sa }) => { a.del("p"); await sa.sync(); });
+    ok(at(d, new Map([q])) && d.s.generation === 2 && d.b.trashed("p").join() === "one", "a failed pull's file, removed there since: to Trash, never published again: " + said(d));
+    d = await broken(async ({ a, sa }) => { a.put("p", "two"); await sa.sync(); });
+    ok(at(d, new Map([["p", "two"], q])) && d.s.generation === 2, "…changed there since: the new one, no conflict copy: " + said(d));
+    d = await broken(async ({ b }) => b.put("p", "edited here"));
+    ok(at(d, new Map([["p", "edited here"], q])) && d.s.generation === 2 && !d.s.conflicts.length, "…edited here since: pushed, no conflict copy: " + said(d));
+    d = await broken(async ({ b }) => b.del("p"));
+    ok(at(d, new Map([q])) && d.s.generation === 2, "…deleted here since: deleted there: " + said(d));
+
+    // (the folder itself fails partway, after x made way for its conflict copy, or went to Trash; there, x is back as it
+    // was: here too, and its going is never pushed as a deletion)
+    for (const how of ["conflict", "removal"]) {
+      d = await pair(folder);
+      d.a.put("x", "one");
+      d.a.put("z", "one");
+      await d.sa.sync();
+      await d.sb.sync();
+      const lost = () => { throw new Error("the disk is full"); };
+      if (how === "conflict") { d.a.put("x", "two"); d.b.put("x", "edited"); d.b.before.write = lost; }
+      else { d.a.del("x"); d.a.del("z"); d.b.before.remove = () => { d.b.before.remove = lost; }; }
+      await d.sa.sync();
+      const first = await d.sb.sync(), gone = d.b.text("x") === undefined;
+      d.a.put("x", "one");
+      await d.sa.sync();
+      const s = await d.sb.sync();
+      await d.sa.sync();
+      ok(first.state === "error" && gone && s.state === "idle" && d.b.text("x") === "one" && d.a.text("x") === "one" && (how === "removal" || d.a.text(COPY) === "edited"),
+        folder + ": a pull stopped by the folder after a " + how + ", x back there since: back here: " + JSON.stringify({ first, gone, s, a: d.a.names(), b: d.b.names() }));
+    }
+
+    // (changed there and back while it was edited here: nothing changed there, so no conflict)
+    d = await pair(folder);
+    d.a.put("x", "one");
+    await d.sa.sync();
+    await d.sb.sync();
+    for (const t of ["two", "one"]) { d.a.put("x", t); await d.sa.sync(); }
+    d.b.put("x", "edited");
+    let s = await d.sb.sync();
+    ok(s.state === "idle" && !s.conflicts.length && d.b.names() === "x" && d.b.text("x") === "edited" && s.generation === 4, folder + ": changed there and back, edited here: the edit, no conflict copy: " + JSON.stringify(s));
+    // (edited here and back before the push: nothing to push)
+    d.b.put("x", "typed");
+    d.b.onList = () => d.b.put("x", "edited");
+    s = await d.sb.sync();
+    ok(s.state === "idle" && s.generation === 4 && (await d.gen()) === 4, folder + ": edited here and back before the push: nothing pushed: " + JSON.stringify(s));
+  }
+
+  // ---- a page closed between its pull and its commit, and opened again: what the pull brought, removed there since, stays
+  // removed (the base was kept before the push)
+  {
+    const store = memStore();
+    const d = await pair("memory", { store, hooks: { beforeCommit: async () => { throw new Error("the page is closing"); } } });
+    d.a.put("z", "from a");
+    d.a.put("k", "stays");
+    await d.sa.sync();
+    d.b.put("mine", "from b");
+    const first = await d.sb.sync(), brought = d.b.text("z");
+    d.a.del("z");
+    await d.sa.sync();
+    const s = await new VolumeSync(d.b.sync, { vid: d.v, client: client2, repo: d.repo, device: "dev-b", store }).sync();
+    ok(first.state === "error" && brought === "from a" && s.state === "idle" && d.b.names() === "k,mine" && d.b.trashed("z").join() === "from a",
+      "a page closed before its commit, then opened again: a file removed there meanwhile goes to Trash: " + JSON.stringify({ first, s, b: d.b.names() }));
+  }
+
+  // ---- a store that refuses the base (full): the edits still go up, and the sync says the error
+  {
+    const m = memStore();
+    let full = false;
+    const d = await pair("memory", { store: { get: m.get, set: (k, v) => { if (full) throw new Error("storage is full"); m.set(k, v); } } });
+    d.a.put("x", "one");
+    await d.sa.sync();
+    full = true;
+    let s = await d.sb.sync();
+    ok(s.state === "error" && /full/.test(s.message) && d.b.text("x") === "one", "a full store, nothing to push: the error said: " + JSON.stringify(s));
+    d.b.put("y", "from b");
+    s = await d.sb.sync();
+    await d.sa.sync();
+    ok(s.state === "error" && /full/.test(s.message) && d.a.text("y") === "from b", "…with an edit: pushed all the same, then the error said: " + JSON.stringify({ s, a: d.a.names() }));
+    full = false;
+    s = await d.sb.sync();
+    ok(s.state === "idle" && d.b.names() === "x,y", "…room again: in sync: " + JSON.stringify(s));
   }
 
   // ---- conflict names
