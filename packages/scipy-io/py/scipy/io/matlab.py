@@ -1,293 +1,532 @@
-"""MATLAB level 5 .mat files (the format of MATLAB's save up to -v7):
-loadmat and savemat as in scipy.io, for numeric arrays, logical and char
-arrays, structs and cell arrays.  Compressed variables (-v7) are inflated
-with zlib.  MATLAB 7.3 files are HDF5 and are not supported.
+"""MATLAB Level 4 and 5 files, following the MAT-File Format specification.
 
-Arrays come back as numpy arrays of the shape MATLAB stores (at least 2-D,
-as scipy returns them); char arrays as strings in a list, cells as lists
-of lists, structs as dicts.
+The data in both formats is column-major. Level 5 uses tagged elements
+(including nested matrices for cells and structs), Level 4 a fixed header.
 """
 
+import math
 import struct
+import sys
+import time
+import warnings
 import zlib
 import numpy as np
+from numpy.exceptions import ComplexWarning
 
-__all__ = ["loadmat", "savemat", "whosmat", "MatReadError"]
+__all__ = ["loadmat", "savemat", "whosmat", "mat_struct", "MatReadError", "MatReadWarning", "MatWriteWarning"]
 
 
 class MatReadError(Exception):
     pass
 
 
-# data types of the tags
+class MatReadWarning(UserWarning):
+    __module__ = "scipy.io.matlab._miobase"
+
+
+class MatWriteWarning(UserWarning):
+    pass
+
+
+class mat_struct:
+    """One MATLAB struct, with attributes named by _fieldnames."""
+    __module__ = "scipy.io.matlab._mio5_params"
+
+
+# MATLAB array class -> (NumPy name, element type, MATLAB name).
+_TYPES = {
+    6: ("float64", 9, "double"), 7: ("float32", 7, "single"),
+    8: ("int8", 1, "int8"), 9: ("uint8", 2, "uint8"),
+    10: ("int16", 3, "int16"), 11: ("uint16", 4, "uint16"),
+    12: ("int32", 5, "int32"), 13: ("uint32", 6, "uint32"),
+    14: ("int64", 12, "int64"), 15: ("uint64", 13, "uint64"),
+}
+_CLASS = {v[0]: k for k, v in _TYPES.items()}
 _MI = {1: "i1", 2: "u1", 3: "i2", 4: "u2", 5: "i4", 6: "u4", 7: "f4", 9: "f8", 12: "i8", 13: "u8"}
 miMATRIX, miCOMPRESSED, miUTF8, miUTF16, miUTF32 = 14, 15, 16, 17, 18
-# array classes
-_CLASS = {6: "f8", 7: "f4", 8: "i1", 9: "u1", 10: "i2", 11: "u2", 12: "i4", 13: "u4", 14: "i8", 15: "u8"}
-_NP = {"i1": "int8", "u1": "uint8", "i2": "int16", "u2": "uint16", "i4": "int32", "u4": "uint32",
-       "f4": "float32", "f8": "float64", "i8": "int64", "u8": "uint64"}
+_V4 = (9, 7, 5, 3, 4, 2)
+_NAMES = {1: "cell", 2: "struct", 4: "char", 5: "sparse"}
+_TRUNCATED = "Mat file appears to be truncated"
+_RECORD = "MATLAB record structs require NumPy structured dtypes; use struct_as_record=False"
+_SPARSE = "MATLAB sparse matrices require scipy.sparse"
+_HDF = "Please use HDF reader for matlab v7.3 files, e.g. h5py"
 
 
 class _Reader:
-    def __init__(self, data, pos, little):
-        self.d, self.p, self.e = data, pos, "<" if little else ">"
+    def __init__(self, data, endian):
+        self.data, self.p, self.e = data, 0, endian
 
-    def tag(self):
-        """(type, nbytes, data start, next element)."""
-        t, n = struct.unpack_from(self.e + "II", self.d, self.p)
-        if t >> 16:  # small data element: up to 4 bytes in the tag
-            return t & 0xFFFF, t >> 16, self.p + 4, self.p + 8
-        start = self.p + 8
-        nxt = start + n
-        if t != miCOMPRESSED:
-            nxt += (-n) % 8
-        return t, n, start, nxt
+    def take(self, n):
+        start = self.p
+        if n < 0 or start + n > len(self.data):
+            raise MatReadError(_TRUNCATED)
+        self.p += n
+        return self.data[start:self.p]
 
     def element(self):
-        """(type, payload) of the next element; a compressed element is
-        inflated and its element read."""
-        t, n, start, nxt = self.tag()
-        self.p = nxt
-        if t == miCOMPRESSED:
-            inner = zlib.decompress(self.d[start:start + n])
-            return _Reader(inner, 0, self.e == "<").element()
-        return t, self.d[start:start + n]
+        tag, size = struct.unpack(self.e + "II", self.take(8))
+        if tag >> 16:  # small element: payload occupies the size word
+            n = tag >> 16
+            if n > 4:
+                raise MatReadError("Error in SDE format data")
+            return tag & 65535, self.data[self.p - 4:self.p - 4 + n]
+        raw = self.take(size)
+        if tag != miCOMPRESSED:
+            self.take((-size) % 8)
+        return tag, raw
 
-    def done(self):
-        return self.p >= len(self.d)
-
-
-def _numbers(t, raw, e):
-    if t == miUTF8:
-        return bytes(raw).decode("utf-8")
-    if t == miUTF16:
-        return bytes(raw).decode("utf-16-le" if e == "<" else "utf-16-be")
-    if t == miUTF32:
-        return bytes(raw).decode("utf-32-le" if e == "<" else "utf-32-be")
-    code = _MI.get(t)
-    if code is None:
-        raise MatReadError("unsupported data type %d" % t)
-    # (a writeable array of its own, as SciPy's loadmat returns: frombuffer's
-    # of bytes is read-only, as NumPy's)
-    return np.frombuffer(raw, dtype=e + code).copy()
+    def numbers(self):
+        return _numbers(*self.element(), self.e)
 
 
-def _matrix(payload, e, little, mat_dtype=False):
-    """A miMATRIX element: (name, value).  Numbers keep the type they were
-    stored with (MATLAB saves small integers of a double array compactly),
-    as scipy does, unless mat_dtype."""
-    r = _Reader(payload, 0, little)
-    if r.done():
-        return "", np.zeros((0, 0))
-    t, raw = r.element()
-    flags = struct.unpack_from(e + "II", raw, 0)
-    cls = flags[0] & 0xFF
-    is_complex, is_logical = bool(flags[0] & 0x0800), bool(flags[0] & 0x0200)
-    t, raw = r.element()
-    dims = [int(v) for v in _numbers(t, raw, e).tolist()]
-    t, raw = r.element()
-    name = bytes(raw).decode("latin1")
-    n = 1
-    for d in dims:
-        n *= d
-    if cls in _CLASS:
-        t, raw = r.element()
-        re_ = _numbers(t, raw, e)
-        if mat_dtype:
-            re_ = re_.astype(_NP[_CLASS[cls]])
-        if is_complex:
-            t, raw = r.element()
-            part = "float32" if cls == 7 else "float64"  # single: complex64
-            im = _numbers(t, raw, e).astype(part)
-            z = np.empty(re_.shape, dtype="complex64" if cls == 7 else "complex128")
-            z.real = re_.astype(part)
-            z.imag = im
-            re_ = z
-        if is_logical:
-            re_ = re_.astype(bool)
-        return name, _shape(re_, dims)
-    if cls == 4:  # char
-        if n == 0:
-            return name, []
-        t, raw = r.element()
-        v = _numbers(t, raw, e)
-        chars = v if isinstance(v, str) else "".join(chr(c) for c in v.tolist())
-        rows = dims[0]
-        cols = n // rows if rows else 0
-        # column-major: row i is chars[i], chars[i + rows], ...
-        return name, ["".join(chars[i + j * rows] for j in range(cols)) for i in range(rows)]
-    if cls == 1:  # cell
-        items = []
-        for _ in range(n):
-            t, raw = r.element()
-            items.append(_matrix(raw, e, little)[1] if t == miMATRIX else None)
-        rows = dims[0] if dims else 1
-        cols = n // rows if rows else 0
-        return name, [[items[i + j * rows] for j in range(cols)] for i in range(rows)]
-    if cls == 2:  # struct
-        t, raw = r.element()
-        flen = int(_numbers(t, raw, e)[0])
-        t, raw = r.element()
-        raw = bytes(raw)
-        names = [raw[i:i + flen].split(b"\0")[0].decode("latin1") for i in range(0, len(raw), flen)]
-        recs = []
-        for _ in range(n):
-            rec = {}
-            for fname in names:
-                t, raw = r.element()
-                rec[fname] = _matrix(raw, e, little)[1] if t == miMATRIX else None
-            recs.append(rec)
-        return name, recs[0] if n == 1 else recs
-    if cls == 5:
-        raise NotImplementedError("sparse MATLAB matrices are not supported yet")
-    raise NotImplementedError("MATLAB array class %d (objects) is not supported" % cls)
+def _numbers(tag, data, endian):
+    if tag not in _MI:
+        raise MatReadError("unsupported data type %d" % tag)
+    return np.frombuffer(data, dtype=endian + _MI[tag]).copy()
 
 
-def _shape(flat, dims):
-    """MATLAB's column-major data as an array of shape dims."""
-    if len(dims) == 1:
-        dims = dims + [1]
-    return flat.reshape(tuple(reversed(dims))).transpose()
+def _reshape(a, dims):
+    return a.reshape(tuple(reversed(dims))).transpose()
 
 
-def _read(f, appendmat):
+def _complex(real, imag):
+    a = np.empty(real.shape, dtype="complex64" if real.dtype.name == "float32" else "complex128")
+    a.real = real
+    a.imag = imag
+    return a
+
+
+def _simplify(obj):
+    if isinstance(obj, mat_struct):
+        return {k: _simplify(getattr(obj, k)) for k in obj._fieldnames}
+    if isinstance(obj, np.ndarray) and obj.ndim and obj.size and isinstance(obj[0], mat_struct):
+        return [_simplify(x) for x in obj]
+    return obj
+
+
+class _Loader:
+    def __init__(self, version, squeeze_me=False, chars_as_strings=True, mat_dtype=False,
+                 struct_as_record=True, simplify_cells=False, matlab_compatible=False,
+                 verify_compressed_data_integrity=True, uint16_codec=None, **kw):
+        if kw:
+            reader = "MatFile5Reader" if version == 5 else "MatFileReader"
+            raise TypeError("%s.__init__() got an unexpected keyword argument %r" % (reader, next(iter(kw))))
+        self.squeeze = simplify_cells or (squeeze_me and not matlab_compatible)
+        self.strings = chars_as_strings and not matlab_compatible
+        self.cast = mat_dtype or matlab_compatible
+        self.record = struct_as_record and not simplify_cells
+        self.simplify = simplify_cells
+        self.verify = verify_compressed_data_integrity
+        self.codec = uint16_codec
+
+    def info(self, dims, kind):
+        if kind == "char" and self.strings:
+            dims = dims[:-1]
+        if self.squeeze:
+            dims = tuple(d for d in dims if d != 1)
+        return dims, kind
+
+    def finish(self, a):
+        if self.squeeze:
+            if not a.size:
+                return a.reshape((0,))
+            a = a.squeeze()
+            if a.ndim == 0:
+                return a.item()
+        return a
+
+    def chars(self, text, dims):
+        if len(text) != math.prod(dims):
+            raise MatReadError("invalid MATLAB character dimensions")
+        if not self.strings:
+            return _reshape(np.array(list(text), dtype="U1"), dims)
+        # Collect complete strings in column-major order. Converting each
+        # character to U1 first loses embedded NULs as trailing padding.
+        count = math.prod(dims[:-1])
+        rows = [text[i::count] for i in range(count)] if dims[-1] else []
+        return _reshape(np.array(rows, dtype="U%d" % max(dims[-1], 1)), dims[:-1])
+
+    def nested(self, r):
+        tag, raw = r.element()
+        if tag != miMATRIX:
+            raise MatReadError("Expecting matrix here")
+        if not raw:
+            return np.zeros((0, 0))
+        inner = _Reader(raw, r.e)
+        name, dims, flags = _header(inner)
+        return self.matrix(inner, dims, flags)
+
+    def matrix(self, r, dims, flags):
+        cls = flags & 255
+        if cls in _TYPES:
+            a = r.numbers()
+            if flags & 0x800:
+                a = _complex(a, r.numbers())
+            if self.cast:
+                if flags & 0x800:
+                    warnings.warn("Casting complex values to real discards the imaginary part", ComplexWarning)
+                    a = a.real
+                a = a.astype(bool if flags & 0x200 else _TYPES[cls][0])
+            return self.finish(_reshape(a, dims))
+        if cls == 4:
+            tag, data = r.element()
+            if tag == miUTF8:
+                text = data.decode("utf-8")
+            elif tag in (miUTF16, miUTF32):
+                encoding = "utf-16" if tag == miUTF16 else "utf-32"
+                text = data.decode(encoding + ("-le" if r.e == "<" else "-be"))
+            elif tag == 4 and self.codec and len("A".encode(self.codec)) - len("".encode(self.codec)) == 2:
+                # A two-byte codec needs the original uint16 payload, including both bytes of each unit.
+                text = data.decode(self.codec)
+            else:
+                units = _numbers(tag, data, r.e).tolist()
+                text = bytes(units).decode(self.codec) if self.codec else "".join(chr(c) for c in units)
+            return self.finish(self.chars(text, dims))
+        if cls == 5:
+            raise NotImplementedError(_SPARSE)
+        if cls not in (1, 2):
+            raise NotImplementedError("MATLAB array class %d" % cls)
+        fields = None
+        if cls == 2:
+            width = int(r.numbers()[0])
+            tag, data = r.element()
+            fields = [data[i:i + width].split(b"\0")[0].decode("latin1") for i in range(0, len(data), width)]
+            if self.record:
+                # Keep dictionary field access until NumPy has record dtypes.
+                records = [{key: self.nested(r) for key in fields} for _ in range(math.prod(dims))]
+                return records[0] if len(records) == 1 else records
+        # Assign separately so equal-shaped arrays remain individual objects.
+        values = np.empty(math.prod(dims), dtype=object)
+        for i in range(values.size):
+            if fields is None:
+                values[i] = self.nested(r)
+            else:
+                obj = mat_struct()
+                obj._fieldnames = fields
+                for key in fields:
+                    setattr(obj, key, self.nested(r))
+                values[i] = obj
+        return self.finish(_reshape(values, dims))
+
+    def read5(self, r, names, listing, loaded):
+        while r.p < len(r.data):
+            tag, data = r.element()
+            if tag == miCOMPRESSED:
+                inflated = _Reader(zlib.decompress(data), r.e)
+                tag, data = inflated.element()
+                if self.verify and inflated.p != len(inflated.data):
+                    raise ValueError("Did not fully consume compressed contents of an miCOMPRESSED element.")
+            if tag != miMATRIX:
+                raise ValueError("Expecting miMATRIX type here, got %d" % tag)
+            matrix = _Reader(data, r.e)
+            name, dims, flags = _header(matrix)
+            if not listing and name in loaded:
+                warnings.warn('Duplicate variable name "%s" in stream - replacing previous with new\n'
+                              'Considerscipy.io.matlab.varmats_from_mat to split file into single variable files' % name,
+                              MatReadWarning)
+            if names is not None and name not in names:
+                continue
+            if listing:
+                cls = flags & 255
+                kind = _TYPES[cls][2] if cls in _TYPES else _NAMES.get(cls, "object")
+                value = self.info(dims, "logical" if flags & 0x200 else kind)
+            else:
+                value = self.matrix(matrix, dims, flags)
+                if self.simplify:
+                    value = _simplify(value)
+            yield name, value, flags & 0x400
+
+    def read4(self, r, names, listing):
+        while r.p < len(r.data):
+            mopt, rows, cols, imag, length = struct.unpack(r.e + "5i", r.take(20))
+            name = r.take(length).rstrip(b"\0").decode("latin1")
+            precision, kind = divmod(mopt % 100, 10)
+            if precision >= len(_V4) or kind > 2 or min(rows, cols) < 0:
+                raise MatReadError("Invalid MAT v4 header")
+            tag = _V4[precision]
+            size = rows * cols * int(_MI[tag][1])
+            real = r.take(size)
+            if imag:
+                imaginary = r.take(size)
+            if names is not None and name not in names:
+                continue
+            dims = (rows, cols)
+            if kind == 2:
+                raise NotImplementedError(_SPARSE)
+            if listing:
+                value = self.info(dims, "char" if kind else "double")
+            else:
+                a = _numbers(tag, real, r.e)
+                if kind == 1:
+                    value = self.chars("".join(chr(int(x)) for x in a.tolist()), dims)
+                else:
+                    if imag:
+                        a = a + 1j * _numbers(tag, imaginary, r.e)
+                    value = _reshape(a, dims)
+                value = self.finish(value)
+            yield name, value, False
+
+
+def _header(r):
+    flags = struct.unpack(r.e + "II", r.element()[1])[0]
+    dims = tuple(int(n) for n in r.numbers().tolist())
+    if any(n < 0 for n in dims):
+        raise MatReadError("Invalid MATLAB array dimensions")
+    name = r.element()[1].decode("latin1")
+    return name, dims, flags
+
+
+def _read(f, appendmat, listing, names, kw):
     if isinstance(f, (bytes, bytearray)):
         data = bytes(f)
     elif hasattr(f, "read"):
+        f.seek(0)
         data = f.read()
     else:
         name = str(f)
-        if appendmat and not name.endswith(".mat"):
-            try:
-                open(name, "rb").close()
-            except OSError:
-                name = name + ".mat"
-        with open(name, "rb") as fh:
+        try:
+            fh = open(name, "rb")
+        except OSError:
+            if not appendmat or name.endswith(".mat"):
+                raise
+            fh = open(name + ".mat", "rb")
+        with fh:
             data = fh.read()
     if data[:8] == b"\x89HDF\r\n\x1a\n" or data[512:520] == b"\x89HDF\r\n\x1a\n":
-        raise NotImplementedError("MATLAB 7.3 (HDF5) files are not supported: save with -v7 instead")
-    if len(data) < 128:
-        raise MatReadError("not a MATLAB 5 file")
-    little = data[126:128] == b"IM"
-    if not little and data[126:128] != b"MI":
-        raise MatReadError("MATLAB 4 files are not supported (not a level 5 file)")
-    return data, little
+        raise NotImplementedError(_HDF)
+    if len(data) < 20:
+        raise MatReadError(_TRUNCATED)
+    if not any(data[:20]):
+        raise MatReadError("Mat file appears to be corrupt (first 20 bytes == 0)")
+    out = {}
+    order = kw.pop("byte_order", None)
+    if order == "native":
+        order = "<" if sys.byteorder == "little" else ">"
+    elif order is not None:
+        raise NotImplementedError("MATLAB forced byte order")
+    if 0 in data[:4]:
+        endian = ">" if data[:2] == b"\0\0" and data[2:4] != b"\0\0" else "<"
+        r = _Reader(data, order or endian)
+        variables = _Loader(4, **kw).read4(r, names, listing)
+    else:
+        if len(data) < 128:
+            raise MatReadError(_TRUNCATED)
+        little = data[126:127] == b"I"
+        major, minor = (data[125], data[124]) if little else (data[124], data[125])
+        if major == 2:
+            raise NotImplementedError(_HDF)
+        if major != 1:
+            raise ValueError("Unknown mat file type, version %d, %d" % (major, minor))
+        r = _Reader(data, order or ("<" if little else ">"))
+        r.p = 128
+        out = {"__header__": data[:116].rstrip(b" \0"), "__version__": "1.%d" % minor, "__globals__": []}
+        variables = _Loader(5, **kw).read5(r, names, listing, out)
+    if listing:
+        return [(name, shape, kind) for name, (shape, kind), flag in variables]
+    for name, value, is_global in variables:
+        out[name] = value
+        if is_global:
+            out["__globals__"].append(name)
+        if names is not None:
+            names.remove(name)
+            if not names:
+                break
+    return out
 
 
 def loadmat(file_name, mdict=None, appendmat=True, variable_names=None, squeeze_me=False, mat_dtype=False, **kwargs):
-    """The variables of a .mat file: {name: value}, with scipy's
-    __header__, __version__ and __globals__ entries."""
-    if kwargs.get("chars_as_strings", True) is False or kwargs.get("simplify_cells", False):
-        raise NotImplementedError("loadmat: chars_as_strings=False and simplify_cells=True are not supported")
-    if isinstance(variable_names, str):
-        variable_names = [variable_names]  # one exact name, not substrings
-    data, little = _read(file_name, appendmat)
-    e = "<" if little else ">"
-    out = {"__header__": data[:116].rstrip(b" \0"), "__version__": "1.0", "__globals__": []}
-    r = _Reader(data, 128, little)
-    while len(data) - r.p >= 8:
-        t, payload = r.element()
-        if t != miMATRIX:
-            continue
-        name, value = _matrix(payload, e, little, mat_dtype)
-        if variable_names is not None and name not in variable_names:
-            continue
-        if squeeze_me and isinstance(value, np.ndarray):
-            value = value.squeeze()
-            if value.ndim == 0:
-                value = value.item()
-        out[name] = value
+    """Load MATLAB variables into a dictionary. Use struct_as_record=False for attribute access to structs."""
+    kwargs.pop("spmatrix", None)  # only affects sparse output
+    kwargs.update(squeeze_me=squeeze_me, mat_dtype=mat_dtype)
+    names = variable_names
+    if isinstance(names, str):
+        names = [names]
+    elif names is not None:
+        names = list(names)
+    out = _read(file_name, appendmat, False, names, kwargs)
     if mdict is not None:
         mdict.update(out)
         return mdict
     return out
 
 
-def whosmat(file_name, **kwargs):
-    """[(name, shape, class)] of the variables."""
-    out = []
-    cls = {"float64": "double", "float32": "single", "complex128": "double", "complex64": "single", "bool": "logical"}
-    for k, v in loadmat(file_name).items():
-        if k.startswith("__"):
-            continue
-        if isinstance(v, np.ndarray):
-            out.append((k, tuple(v.shape), cls.get(v.dtype.name, v.dtype.name)))
-        elif isinstance(v, dict):
-            out.append((k, (1, 1), "struct"))
-        elif isinstance(v, list) and v and all(isinstance(x, dict) for x in v):
-            out.append((k, (1, len(v)), "struct"))
-        elif isinstance(v, list) and all(isinstance(x, str) for x in v):
-            out.append((k, (len(v),), "char"))  # (as SciPy reports a char array)
-        elif isinstance(v, list):
-            out.append((k, (len(v), len(v[0]) if v else 0), "cell"))
+def whosmat(file_name, *args, **kwargs):
+    """List (name, shape, MATLAB class) without decoding matrix values."""
+    if len(args) > 1:
+        raise TypeError("whosmat() takes from 1 to 2 positional arguments but %d were given" % (len(args) + 1))
+    if args and "appendmat" in kwargs:
+        raise TypeError("whosmat() got multiple values for argument 'appendmat'")
+    return _read(file_name, args[0] if args else kwargs.pop("appendmat", True), True, None, kwargs)
+
+
+def _elem(tag, payload):
+    n = len(payload)
+    if n <= 4:
+        return struct.pack("<I", tag | (n << 16)) + payload.ljust(4, b"\0")
+    return struct.pack("<II", tag, n) + payload + b"\0" * ((-n) % 8)
+
+
+def _dimensions(a, oned_as):
+    if a.ndim == 0:
+        return (1, 1)
+    if a.ndim > 1:
+        return a.shape
+    if not a.size:
+        return (0, 0)
+    if oned_as == "row":
+        return (1, a.size)
+    if oned_as == "column":
+        return (a.size, 1)
+    raise ValueError('1-D option "%s" is strange' % oned_as)
+
+
+def _characters(a, v4_order=None):
+    width = a.itemsize // 4 if a.dtype.kind == "U" else a.itemsize
+    rows = a.ravel(order="F").tolist()
+    if a.dtype.kind == "S":
+        rows = [s.decode("ascii") for s in rows]
+    if v4_order is None and not any(rows):
+        return (0, 0), ""
+    if v4_order is not None and width == 1:
+        return _dimensions(a, v4_order), "".join(s or "\0" for s in rows)
+    # MATLAB uses space padding and stores the character axis last.
+    padded = [s.replace("\0", " ").ljust(width) for s in rows]
+    return (a.shape or (1,)) + (width,), "".join("".join(col) for col in zip(*padded))
+
+
+def _write4(name, a, oned_as):
+    if isinstance(a, (dict, mat_struct)):
+        raise TypeError("Cannot save object arrays in Mat4")
+    a = np.asarray(a)
+    if a.dtype.kind == "O":
+        raise TypeError("Cannot save object arrays in Mat4")
+    imag = a.dtype.kind == "c"
+    if a.dtype.kind in "SU":
+        dims, text = _characters(a, oned_as)
+        mopt, data = 51, text.encode("latin1")
+    else:
+        dims = _dimensions(a, oned_as)
+        if imag:
+            mopt = 10 if a.dtype.name == "complex64" else 0
+            data = a.real.tobytes(order="F") + a.imag.tobytes(order="F")
         else:
-            out.append((k, (1, 1), type(v).__name__))
-    return out
+            if a.dtype.name not in ("float64", "float32", "int32", "int16", "uint16", "uint8"):
+                a = a.astype("float64")
+            mopt = 10 * _V4.index(_TYPES[_CLASS[a.dtype.name]][1])
+            data = a.tobytes(order="F")
+    if len(dims) != 2:
+        raise ValueError("Matlab 4 files cannot save arrays with more than 2 dimensions")
+    key = name.encode("latin1") + b"\0"
+    return struct.pack("<5i", mopt, dims[0], dims[1], int(imag), len(key)) + key + data
 
 
-def _elem(t, payload):
-    pad = (-len(payload)) % 8
-    return struct.pack("<II", t, len(payload)) + payload + b"\0" * pad
+class _Writer:
+    def __init__(self, oned_as, long_field_names):
+        self.oned_as = oned_as
+        self.limit = 63 if long_field_names else 31
+
+    def fields(self, obj):
+        names = []
+        for k in obj:
+            if not isinstance(k, str) or not k:
+                continue
+            if k[0] == "_" or k[0].isdigit():
+                warnings.warn("Starting field name with a underscore or a digit (%s) is ignored" % k, MatWriteWarning)
+            else:
+                names.append(k)
+        width = 1 + max((len(k) for k in names), default=0)
+        if width > self.limit + 1:
+            raise ValueError("Field names are restricted to %d characters" % self.limit)
+        table = b"".join(k.encode("latin1").ljust(width, b"\0") for k in names)
+        return (_elem(5, struct.pack("<i", width)) + _elem(1, table)
+                + b"".join(self.matrix("", obj[k]) for k in names))
+
+    def matrix(self, name, obj):
+        if isinstance(obj, mat_struct):
+            obj = {k: getattr(obj, k) for k in obj._fieldnames}
+        if isinstance(obj, dict):
+            flags, dims, data = 2, (1, 1), self.fields(obj)
+        elif isinstance(obj, bytes):
+            # A scalar byte string is already the byte payload of miUTF8.
+            raw = obj.replace(b"\0", b" ") or b" "
+            flags, dims, data = 4, (1, len(raw)), _elem(miUTF8, raw)
+        else:
+            if obj is None:
+                raise TypeError("Could not convert None (type <class 'NoneType'>) to array")
+            try:
+                a = np.asarray(obj)
+            except ValueError:
+                a = np.asarray(obj, dtype=object)
+            kind = a.dtype.kind
+            if kind in "SU":
+                dims, text = _characters(a)
+                flags, data = 4, _elem(miUTF8, text.encode("utf-8"))
+            else:
+                dims = _dimensions(a, self.oned_as)
+                if kind == "O":
+                    if not isinstance(obj, np.ndarray) and a.ndim == 0:
+                        raise NotImplementedError("MATLAB object conversion for %s" % type(obj).__name__)
+                    flags = 1
+                    data = b"".join(self.matrix("", x) for x in a.ravel(order="F").tolist())
+                elif kind == "V":
+                    raise NotImplementedError(_RECORD)
+                else:
+                    logical, complex_ = kind == "b", kind == "c"
+                    if logical:
+                        a = a.astype("uint8")
+                    real = a.real if complex_ else a
+                    cls = _CLASS.get(real.dtype.name)
+                    if cls is None:
+                        raise NotImplementedError("MATLAB array dtype %s" % a.dtype)
+                    flags = cls | (0x200 if logical else 0) | (0x800 if complex_ else 0)
+                    tag = _TYPES[cls][1]
+                    data = _elem(tag, real.tobytes(order="F"))
+                    if complex_:
+                        data += _elem(tag, a.imag.tobytes(order="F"))
+        body = (_elem(6, struct.pack("<II", flags, 0))
+                + _elem(5, struct.pack("<%di" % len(dims), *dims))
+                + _elem(1, name.encode("latin1")) + data)
+        return _elem(miMATRIX, body)
 
 
 def savemat(file_name, mdict, appendmat=True, format="5", do_compression=False, oned_as="row", **kwargs):
-    """Write numeric arrays (real or complex) and strings as a MATLAB 5 file."""
-    if str(format) != "5":
-        raise ValueError("format must be '5' (MATLAB 4 files are not supported)" if str(format) == "4" else "format must be '4' or '5'")
-    if oned_as not in ("row", "column"):
-        raise ValueError("oned_as must be 'row' or 'column'")
-    unknown = set(kwargs) - {"long_field_names"}
-    if unknown:
-        raise TypeError("savemat() got unexpected keyword arguments %s" % ", ".join(sorted(unknown)))
-    head = b"MATLAB 5.0 MAT-file, Platform: sagebrush, Created by: sagebrush scipy.io".ljust(116)
-    parts = [head + b"\0" * 8 + struct.pack("<H", 0x0100) + b"IM"]
-    codes = {"float64": (6, 9), "float32": (7, 7), "int8": (8, 1), "uint8": (9, 2), "int16": (10, 3),
-             "uint16": (11, 4), "int32": (12, 5), "uint32": (13, 6), "int64": (14, 12), "uint64": (15, 13),
-             "bool": (9, 2)}
-    for name, v in mdict.items():
-        logical = False
-        imag = None
-        if isinstance(v, str):
-            arr = np.array([ord(c) for c in v], dtype="uint16").reshape((1, len(v)))
-            cls, mi = 4, 4
-        else:
-            arr = np.asarray(v)
-            if arr.ndim == 0:
-                arr = arr.reshape((1, 1))
-            elif arr.ndim == 1:
-                arr = arr.reshape((1, -1) if oned_as == "row" else (-1, 1))
-            logical = arr.dtype.name == "bool"
-            if logical:
-                arr = arr.astype("uint8")
-            if arr.dtype.kind == "c":
-                # a complex array: the complex flag, then real and imaginary parts
-                part = "float32" if arr.dtype.name == "complex64" else "float64"
-                imag = np.ascontiguousarray(arr.imag).astype(part)
-                arr = np.ascontiguousarray(arr.real).astype(part)
-            if arr.dtype.name not in codes:
-                if arr.dtype.kind not in "fiu":
-                    raise TypeError("savemat: cannot save an array of dtype %s" % arr.dtype)
-                arr = arr.astype("float64")
-            cls, mi = codes[arr.dtype.name]
-        flags = struct.pack("<II", cls | (0x0200 if logical else 0) | (0x0800 if imag is not None else 0), 0)
-        dims = struct.pack("<%di" % arr.ndim, *arr.shape)
-        body = (_elem(6, flags) + _elem(5, dims) + _elem(1, name.encode("latin1"))
-                + _elem(mi, arr.tobytes(order="F")))
-        if imag is not None:
-            body += _elem(mi, imag.tobytes(order="F"))
-        el = _elem(miMATRIX, body)
-        if do_compression:
-            z = zlib.compress(el)
-            el = struct.pack("<II", miCOMPRESSED, len(z)) + z
-        parts.append(el)
+    """Write a dictionary to a Level 4 or 5 MAT-file. Dictionaries become structs and object arrays become cells."""
+    # Preserve the public positional slots for do_compression and oned_as.
+    long_field_names = kwargs.pop("long_field_names", False)
+    if kwargs:
+        raise TypeError("savemat() got an unexpected keyword argument %r" % next(iter(kwargs)))
+    if format == "4":
+        if long_field_names:
+            raise ValueError("Long field names are not available for version 4 files")
+        parts = [_write4(k, v, oned_as) for k, v in mdict.items()]
+    elif format == "5":
+        header = ("MATLAB 5.0 MAT-file Platform: posix, Created on: " + time.asctime()).encode("ascii")
+        parts = [header.ljust(124, b"\0") + b"\0\1IM"]
+        writer = _Writer(oned_as, long_field_names)
+        for key, val in mdict.items():
+            if key.startswith("_"):
+                warnings.warn("Starting field name with a underscore (%s) is ignored" % key, MatWriteWarning)
+                continue
+            el = writer.matrix(key, val)
+            if do_compression:
+                z = zlib._deflate(el)
+                el = struct.pack("<II", miCOMPRESSED, len(z)) + z
+            parts.append(el)
+    else:
+        raise ValueError("Format should be '4' or '5'")
     data = b"".join(parts)
     if hasattr(file_name, "write"):
         file_name.write(data)
         return
+    # Like loadmat, append the extension only if the first open fails.
     name = str(file_name)
-    if appendmat and not name.endswith(".mat"):
-        name += ".mat"
-    with open(name, "wb") as fh:
+    try:
+        fh = open(name, "wb")
+    except OSError:
+        if not appendmat or name.endswith(".mat"):
+            raise
+        fh = open(name + ".mat", "wb")
+    with fh:
         fh.write(data)
 
 

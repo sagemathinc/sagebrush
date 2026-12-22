@@ -237,18 +237,26 @@ export class SyncVolume extends DurableObject<VolumeEnv> {
     return { ok: { lease_ms: until - now } };
   }
   /** Whether `push_id` is a live lease of this device's on this account's volume (the proxy's PUT asks it first). */
-  async lease(a: { owner: string; device: string; push_id: string }): Promise<VolResult<{ vid: string }>> {
+  async lease(a: { owner: string; device: string; push_id: string }): Promise<VolResult<{ vid: string; until_ms: number }>> {
     const o = this.own(a.owner);
     if ("error" in o) return o;
-    if (!this.livePush(a.push_id, a.device)) return err(410, "gone", "this push's lease has ended");
-    return { ok: { vid: o.ok } };
+    const p = this.livePush(a.push_id, a.device);
+    if (!p) return err(410, "gone", "this push's lease has ended");
+    // (until_ms: when the lease ends as it stands now, never past its 24-hour cap; A2's upload URLs expire by then)
+    return { ok: { vid: o.ok, until_ms: p.until } };
   }
-  private livePush(id: string, device: string): { started: number; base_generation: number } | null {
+  // (tests only, off outside test mode: move a push's lease end, to check what's issued near it)
+  async testLeaseUntil(a: { push_id: string; expires: number; started?: number }): Promise<void> {
+    if (!testMode(this.env)) return;
+    this.sql.exec("UPDATE pushes SET expires = ? WHERE push_id = ?", a.expires, a.push_id);
+    if (a.started !== undefined) this.sql.exec("UPDATE pushes SET started = ? WHERE push_id = ?", a.started, a.push_id);
+  }
+  private livePush(id: string, device: string): { started: number; base_generation: number; until: number } | null {
     const r = this.sql.exec("SELECT started, base_generation, expires, device FROM pushes WHERE push_id = ?", id).toArray()[0] as
       | { started: number; base_generation: number; expires: number; device: string }
       | undefined;
     if (!r || r.device !== device || r.expires <= Date.now() || r.started + VOLUME.leaseCapMs <= Date.now()) return null;
-    return { started: Number(r.started), base_generation: Number(r.base_generation) };
+    return { started: Number(r.started), base_generation: Number(r.base_generation), until: Math.min(Number(r.expires), Number(r.started) + VOLUME.leaseCapMs) };
   }
 
   /**

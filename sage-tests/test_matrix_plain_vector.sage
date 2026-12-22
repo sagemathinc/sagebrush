@@ -1,5 +1,5 @@
 # A matrix over a finite or other field times a plain ZZ or QQ vector, in either order, is the matrix-vector product
-# over the common field, as Sage (astra's CORR-1A3-1: it was multiplied as a scalar into a vector of matrices, and
+# over the common field, as Sage (the correctness review's CORR-1A3-1: it was multiplied as a scalar into a vector of matrices, and
 # A * vector(QQ, []) gave an empty QQ vector instead of Sage's TypeError)
 def T(name, fun):
     try:

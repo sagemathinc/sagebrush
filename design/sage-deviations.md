@@ -349,3 +349,21 @@ unchanged answers without a certificate.
 | `log((-1-I/10^310)^2)-2*log(-1-I/10^310)-2*I*pi` | False | True | Squaring crosses the cut below, adding `2*I*pi` |
 | `log(2)*log(3)` | False | False | Nonlinear product of logs |
 | `log(1+sqrt(2))-10^100*log(1+sqrt(3))` | False | False | Power exceeds the memory budget |
+
+## The help text and LaTeX of `latex_examples`
+
+`sage.misc.latex.latex_examples` has four objects, `diagram()`, `graph()`, `pstricks()` and `knot()`. Each object's
+text says which TeX package its LaTeX needs, and its `latex()` is an example for that package. In Sage both the text
+and the LaTeX are Sage's own prose and TeX. Sagebrush's are written for Sagebrush and keep the same facts:
+- the package each example needs (xy-pic, tkz-graph on pgf, pstricks, xy-pic's knot features);
+- the `latex.add_to_preamble(...)` line that adds it;
+- for pstricks, that the `latex` engine is needed rather than lualatex.
+
+Each LaTeX body is a small example of our own for the same package. The printed text and the LaTeX therefore differ
+from Sage's word for word. The Sage tutorial's `latex-058` (`foo`, after `foo = latex_examples.diagram()`) is scored
+as a design divergence.
+
+Ruling: December 19, 2026 (licensing). Black-box outputs of a GPL system go in tests; its prose and doc text never
+go in product code verbatim. The facts both texts share are pinned against Sage 10.10 by
+`sage-tests/test_latex_mathjax.sage`, and Sagebrush's own first line by the doctest of `LatexExamples` in
+`lib/_sage_expr.py`.
