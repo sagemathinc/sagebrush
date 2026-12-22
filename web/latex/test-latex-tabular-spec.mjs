@@ -214,5 +214,35 @@ const table = (h) => (/<table[\s\S]*?<\/table>/.exec(h) ?? [h.slice(0, 400)])[0]
   check(!markers().length && !r.problems.length && !/not rendered/.test(r.chunks.join("")), "ordinary counter calls emit no table markers; an edited template clears the decline", [markers(), r.problems]);
 }
 
+// Final-review witnesses were checked against pdfLaTeX and the unmodified merge base. Unsupported
+// templates keep the base's plain cells, paired declarations disappear together, and check reports the omission.
+{
+  const source = readFileSync(new URL("./test-fixtures/array-material-final-regressions.tex", import.meta.url), "utf8");
+  const r = new Engine({}).update(source, {}), html = r.chunks.join("");
+  const ts = html.match(/<table[\s\S]*?<\/table>/g) || [];
+  check(ts.length === 14, "all final-review and capability-parity tables survive", ts.length);
+  check(/>A B<\/td>/.test(ts[0]), "a space after a multicolumn argument survives", ts[0]);
+  check(!/not closed|katex-error/.test(ts[1]) && !r.problems.some((p) => p.kind === "math"), "font declarations around empty math do not join shifts into display math", [ts[1], r.problems]);
+  check(/<sup>[\s\S]*?0[\s\S]*?<\/sup>/.test(ts[2]) && !/<\/sup>[\s\S]*?0/.test(ts[2]), "counter metadata cannot consume a command's unbraced argument", ts[2]);
+  check(/>x<\/td>/.test(ts[3]) && />y<\/td>/.test(ts[3]) && !/katex|not closed/.test(ts[3]), "a counter-dependent prefix drops its paired math suffix and keeps both cells", ts[3]);
+  check(!/width|dimexpr|relax|>:</.test(ts[4]) && />A<\/td>/.test(ts[4]) && />B<\/td>/.test(ts[4]), "an unsupported rule dimension drops the entire insertion", ts[4]);
+  check(/plus 2pt/.test(ts[5]) && !/vrule|width/.test(ts[5]), "rule dimensions do not swallow following text as glue", ts[5]);
+  check(/>\(X\) and Y<\/td>/.test(ts[6]), "multicolumn trims its argument boundaries and preserves following space", ts[6]);
+  check((ts[8].match(/class="al-c"/g) || []).length === 2, "alignment inside a bgroup stays local to that group", ts[8]);
+  check(/>:</.test(ts[9]) && !/bgroup|egroup|vrule|width|unk/.test(ts[9]), "grouped rules leave no grouping or dimension syntax", ts[9]);
+  check(r.problems.filter((p) => p.name.includes("counter-dependent")).length === 1 && r.problems.filter((p) => p.name.includes("rule dimension")).length === 1, "each unsupported table feature is reported once", r.problems);
+  check(/ A/.test(ts[10]), "active nonbreaking space remains supported in a prefix", ts[10]);
+  check(/katex/.test(ts[11]) && !/unk|not closed/.test(ts[11]), "control-sequence math delimiters remain supported in templates", ts[11]);
+  check(/>A<\/td>/.test(ts[12]), "paragraph declarations remain supported", ts[12]);
+  check(!/unk/.test(ts[13]) && !r.problems.some((p) => p.name.includes("unsupported array column")), "thin-space suffix remains supported without declining its template", [ts[13], r.problems]);
+  const run = (body) => new Engine({}).update(String.raw`\documentclass{article}\usepackage{array}\begin{document}` + body + String.raw`\end{document}`, {});
+  const unknown = run(String.raw`\begin{tabular}{>{\unknownarraything$}l<{$!}}A\\B\end{tabular}`);
+  check(/>A<\/td>/.test(unknown.chunks.join("")) && />B<\/td>/.test(unknown.chunks.join("")) && unknown.problems.length === 1, "unknown declarations are omitted whole with their paired half and one diagnostic", unknown.problems);
+  const collect = run(String.raw`\begin{tabular}{>{\collectcell\textbf$}l<{$\endcollectcell!}}A\\B\end{tabular}`);
+  check(/>A<\/td>/.test(collect.chunks.join("")) && />B<\/td>/.test(collect.chunks.join("")) && collect.problems.length === 1, "unsupported cell collection also omits the complete paired template", collect.problems);
+  const upper = run(String.raw`\begin{tabular}{l!{\vrule WIDTH 1pt :}l}A&B\end{tabular}`);
+  check(!/WIDTH|1pt|vrule/.test(upper.chunks.join("")) && />:</.test(upper.chunks.join("")), "rule dimension keywords are case insensitive", upper.problems);
+}
+
 console.log(fails.length ? `FAIL: ${fails.length} of ${checks}:\n  ${fails.join("\n  ")}` : `ok: a tabular's preamble and \\multicolumn, ${checks} checks`);
 process.exit(fails.length ? 1 : 0);

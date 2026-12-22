@@ -204,7 +204,7 @@ export function buildTree(events, items = []) {
       case "sec": { const n = { t: "s", cmd: e.cmd, star: !!e.star, short: e.short, runin: e.runin, num: e.num, lvl: e.lvl, nonum: !!e.nonum, kids: [] }; top().kids.push(n); st.push(n); break; }
       case "eot": { let i = st.length - 1; while (i > 0 && st[i].t !== "s") i--; if (i > 0) st.length = i; break; }
       case "verb": top().kids.push({ t: "v", text: e.text }); break;
-      case "colcounter": top().kids.push({ t: "D" }); break;
+      case "colcounter": top().counter = true; break;
       case "ctr": top().kids.push({ t: "C", name: e.name, v: e.v, add: e.add }); break;
       case "rsc": top().kids.push({ t: "K", name: e.name, num: e.num }); break;
       case "ctrstep": top().kids.push({ t: "C+", name: e.name }); break;
@@ -935,6 +935,7 @@ class Renderer {
       return i;
     }
     const name = this.I.name(n.v);
+    if (!this.draws(name)) { this.unk(name, flow, st); return i; }
     if (name.startsWith("\u0001")) { flow.text(name === "\u0001~" ? " " : name.slice(1), st); return i; }
     if (name === "par") { if (!flow.runs && flow.afterDisplay) flow.noindent = false; flow.afterDisplay = false; flow.par(); return i; }
     if (name === "[") { const r = this.mathUntil(nodes, i, (x) => this.csName(x) === "]"); if (!r.closed) this.unclosedMath("\\[", r.m, true, flow, ctx); else this.displayMath(this.mathStr(r.m), flow, ctx); return r.j; }
@@ -958,6 +959,14 @@ class Renderer {
     //  text after it, \the\textwidth 10pt B, stays)
     if (name === "the") { let k = i + 1; while (k < nodes.length && this.isSp(nodes[k])) k++; const r = nodes[k]; if (r && r.t === "x" && isCs(r.v) && LENGTHS.has(this.I.name(r.v))) return k; }
     return i;
+  }
+  // The text command capability shared by tok() and array templates. Delimiter closers are consumed
+  // by their opening math command; \the's following length is consumed by tok's fallback below.
+  draws(name) {
+    return name.startsWith("\u0001") || ["par", "(", ")", "[", "]", "the"].includes(name)
+      || Object.hasOwn(CMDS, name) || Object.hasOwn(SIZES, name) || Object.hasOwn(TEXT_SYMBOLS, name)
+      || Object.hasOwn(ACCENTS, name) || NOOP.has(name) || LENGTHS.has(name)
+      || Object.hasOwn(GOBBLE, name) || Object.hasOwn(this.macros, "\\" + name);
   }
   isMathTok(n) { return n && n.t === "x" && !isCs(n.v) && catOf(n.v) === CAT.MATH; }
   // math between delimiters at this sibling level, as TeX reads it: it can't go past a \par (a blank line) or the end
@@ -1421,13 +1430,13 @@ class Renderer {
     // survive *{n}{...} expansion; their braces contain an index, never document text to parse or execute again.
     const material = [];
     let stateful = false;
-    const hasCounter = (ns) => ns.some((x) => x.t === "D" || (x.t === "g" && hasCounter(x.kids)));
+    const hasCounter = (ns) => ns.some((x) => x.counter || (x.t === "g" && hasCounter(x.kids)));
     const specText = (ns) => {
       let out = "", last = "";
       for (const x of ns) {
         if (x.t !== "g") { const t = this.str([x]); out += t; for (const c of t) if (!/\s/.test(c)) last = c; }
         else {
-          if (last === ">" || last === "<" || last === "!") { const counter = hasCounter(x.kids); stateful ||= counter; material.push(counter ? [] : x.kids); out += "{" + (material.length - 1) + "}"; }
+          if (last === ">" || last === "<" || last === "!") { const counter = x.counter || hasCounter(x.kids); stateful ||= counter; const nodes = counter ? [] : x.kids; nodes.unsupported = !!counter; material.push(nodes); out += "{" + (material.length - 1) + "}"; }
           else out += "{" + (last === "@" ? this.str(x.kids) : specText(x.kids)) + "}";
           last = "}";
         }
@@ -1435,17 +1444,17 @@ class Renderer {
       return out;
     };
     const spec = this.str(specN), slots = [], cols = [];
-    let borderL = 0, before = [];
+    let borderL = 0, before = [], beforeBad = false;
     for (let s = expandStars(specText(specN)), p = 0; p < s.length; p++) {
       const ch = s[p], q = s[p + 1] === "{" ? braceEnd(s, p + 1) : -1;
       if (ch === "|") { if (slots.length) slots[slots.length - 1].br = (slots[slots.length - 1].br || 0) + 1; else borderL++; continue; }
-      if ("lcrX".includes(ch)) { const c = { col: true, al: ch === "X" ? "l" : ch, x: ch === "X", para: ch === "X", before }; slots.push(c); cols.push(c); before = []; continue; }
-      if ("pmb".includes(ch) && q > 0) { const c = { col: true, al: "l", w: cssDim(s.slice(p + 2, q).trim().replace(/^\+\s*/, "")), para: true, before }; slots.push(c); cols.push(c); before = []; p = q; continue; }
+      if ("lcrX".includes(ch)) { const c = { col: true, al: ch === "X" ? "l" : ch, x: ch === "X", para: ch === "X", before, bad: beforeBad }; slots.push(c); cols.push(c); before = []; beforeBad = false; continue; }
+      if ("pmb".includes(ch) && q > 0) { const c = { col: true, al: "l", w: cssDim(s.slice(p + 2, q).trim().replace(/^\+\s*/, "")), para: true, before, bad: beforeBad }; slots.push(c); cols.push(c); before = []; beforeBad = false; p = q; continue; }
       if (ch === "@" && q > 0) { slots.push({ sep: s.slice(p + 2, q) }); p = q; continue; }
       if ("><!".includes(ch) && q > 0) {
         const ns = material[Number(s.slice(p + 2, q))] || [];
-        if (ch === ">") before = ns.concat(before);
-        else if (ch === "<" && cols.length) { const c = cols[cols.length - 1]; c.after = ns.concat(c.after || []); }
+        if (ch === ">") { before = ns.concat(before); beforeBad ||= ns.unsupported; }
+        else if (ch === "<" && cols.length) { const c = cols[cols.length - 1]; c.after = ns.concat(c.after || []); c.bad ||= ns.unsupported; }
         else if (ch === "!") slots.push({ sep: "", nodes: ns });
         p = q; continue;
       }
@@ -1495,6 +1504,14 @@ class Renderer {
     // consuming columncolor's model, colour and optional overhangs so none of its arguments becomes cell text.
     const declCache = new Map(), emptyDecl = { nodes: [] }, saidDecls = new Set();
     const alignment = { centering: "c", raggedleft: "r", raggedright: "l", Centering: "c", RaggedLeft: "r", RaggedRight: "l" };
+    // Check whole templates before running either half. An unsupported command must not leave a suffix
+    // (especially a closing math shift) attached to otherwise plain cell text.
+    const unsupported = (ns, mode = { math: false }) => ns.some((x) => {
+      const name = this.csName(x);
+      if (this.isMathTok(x) || ["(", ")", "[", "]"].includes(name)) { mode.math = !mode.math; return false; }
+      if (x.t === "g") return unsupported(x.kids, { ...mode });
+      return name && !mode.math && !this.draws(name) && !Object.hasOwn(alignment, name) && name !== "columncolor";
+    });
     const declarations = (ns) => {
       if (!ns.length) return emptyDecl;
       if (declCache.has(ns)) return declCache.get(ns);
@@ -1503,12 +1520,6 @@ class Renderer {
         const name = this.csName(ns[k]);
         if (name === "arraybackslash") continue; // row splitting has already read \\ and \tabularnewline
         if (Object.hasOwn(alignment, name)) { d.al = alignment[name]; continue; }
-        if (name === "collectcell") {
-          k = this.arg(ns, k)[1];
-          if (!saidDecls.has(name)) { saidDecls.add(name); this.problem("not-rendered", "collectcell (cell collection is not rendered)"); }
-          continue;
-        }
-        if (name === "endcollectcell") continue;
         if (name === "columncolor") {
           const [o, j] = this.opt(ns, k), [a, j2] = this.arg(ns, j);
           d.bg = this.colorOf(this.str(a).trim(), o ? this.str(o) : null);
@@ -1522,16 +1533,16 @@ class Renderer {
       const out = [];
       for (let k = 0; k < ns.length; k++) {
         const x = ns[k], name = this.csName(x);
-        if (x.t === "g") { out.push({ ...x, kids: stripRules(x.kids) }); continue; }
+        if (x.t === "g") { const kids = stripRules(x.kids); if (!kids) return null; out.push({ ...x, kids }); continue; }
         if (name === "vline") continue;
         if (name !== "vrule") { out.push(x); continue; }
         // Keep neighbouring text. A rule may consume width, height and depth dimensions in any order.
         for (;;) {
           let q = k + 1; while (this.isSp(ns[q])) q++;
-          const word = ["width", "height", "depth"].find((w) => [...w].every((c, j) => this.isChar(ns[q + j], c.charCodeAt(0))));
+          const word = ["width", "height", "depth"].find((w) => [...w].every((c, j) => this.isChar(ns[q + j], c.charCodeAt(0)) || this.isChar(ns[q + j], c.toUpperCase().charCodeAt(0))));
           if (!word) break;
-          const [, end] = this.dimen(ns, q + word.length - 1);
-          if (end < q + word.length) break;
+          const [, end] = this.dimen(ns, q + word.length - 1, false);
+          if (end < q + word.length) { if (!saidDecls.has("rule dimension")) { saidDecls.add("rule dimension"); this.problem("not-rendered", "array insertion with an unsupported rule dimension"); } return null; }
           k = end; if (this.isSp(ns[k + 1])) k++;
         }
       }
@@ -1541,7 +1552,10 @@ class Renderer {
       // Raw sentinels keep Flow from discarding explicit insertion spaces. The comments cannot come from TeX
       // text (it is escaped), and disappear before the HTML leaves this helper.
       const c = Object.assign({}, cctx, { st: Object.assign({}, cctx.st) }), f = new Flow(true), mark = "<!--tabular-insertion-->";
-      f.html(mark, c.st); this.walk(stripRules(ns), c, f); f.html(mark, c.st);
+      const nodes = stripRules(grouped(ns));
+      if (!nodes) return "";
+      if (unsupported(nodes)) { if (!saidDecls.has("unsupported insertion")) { saidDecls.add("unsupported insertion"); this.problem("not-rendered", "unsupported array insertion"); } return ""; }
+      f.html(mark, c.st); this.walk(nodes, c, f); f.html(mark, c.st);
       const h = f.inlineHtml().split(mark).join("");
       return /\s/.test(h.replace(/<[^>]*>/g, "")) ? '<span style="white-space:pre">' + h + "</span>" : h;
     };
@@ -1567,6 +1581,7 @@ class Renderer {
       h += "<tr" + (r.top ? ' class="ht"' : "") + (r.bottom ? ' style="border-bottom:1px solid currentColor"' : "") + ">";
       let ci = 0, at = 0;   // (the next column, and the next slot to draw)
       for (const cell of r.cells) {
+        let bad = !!cols[ci]?.bad;
         let span = 1, al = (cols[ci] || {}).al || "l", content = trimCell(cell), mc = null, tail = [];
         const mcLead = [], mcTrail = [];
         let pre = (cols[ci] || {}).before || [], post = (cols[ci] || {}).after || [];
@@ -1579,27 +1594,32 @@ class Renderer {
           span = Math.max(1, Math.min(50, texCount(this.str(a1)) || 1));
           // (its own @ material kept: before its column's letter, drawn before the text; after it, after the text, with no
           //  padding on that side (an r@{\%} span's 100 is 100%); ! keeps the padding, > and < wrap the cell)
-          const raw = expandStars(specText(a2)); let sp = "", seen = false; pre = []; post = [];
+          const raw = expandStars(specText(a2)); let sp = "", seen = false; pre = []; post = []; bad = false;
           for (let p = 0; p < raw.length; p++) {
             const ch = raw[p], q = "@><!".includes(ch) && raw[p + 1] === "{" ? braceEnd(raw, p + 1) : -1;
             if (q > 0) {
               const text = raw.slice(p + 2, q), ns = material[Number(text)] || [];
               if (ch === "@" || ch === "!") (seen ? mcTrail : mcLead).push(ch === "@" ? { text } : { nodes: ns });
-              else if (ch === ">") pre = ns.concat(pre);
-              else post = ns.concat(post);
+              else { bad ||= ns.unsupported; if (ch === ">") pre = ns.concat(pre); else post = ns.concat(post); }
               p = q; continue;
             }
             if ("lcrpmbX".includes(ch)) seen = true;
             sp += ch;
           }
           al = /c/.test(sp) ? "c" : /r/.test(sp) ? "r" : "l";
-          content = a3; tail = cell.slice(q3 + 1);
+          content = trimCell(a3); tail = cell.slice(q3 + 1);
           const pm = /[pmb]\{([^{}]*)\}/.exec(sp);
           mc = { para: !!pm || /X/.test(sp), l: (/^\|+/.exec(sp) ?? [""])[0].length, r: (/\|+$/.exec(sp) ?? [""])[0].length, w: pm ? cssDim(pm[1].trim().replace(/^\+\s*/, "")) : null };
         }
-        const preDecl = declarations(pre), postDecl = declarations(post);
+        const mode = { math: false };
+        if (unsupported(grouped(pre), mode) || unsupported(grouped(post), mode)) {
+          bad = true;
+          if (!saidDecls.has("unsupported template")) { saidDecls.add("unsupported template"); this.problem("not-rendered", (this.str(pre.concat(post)).includes("\\collectcell") ? "collectcell: " : "") + "unsupported array column declaration and its paired template"); }
+        }
+        let preDecl = bad ? emptyDecl : declarations(pre), postDecl = bad ? emptyDecl : declarations(post);
+        if (preDecl.bad || postDecl.bad) preDecl = postDecl = emptyDecl;
         const para = mc ? mc.para : cols[ci]?.para;
-        const ownAlign = content.reduce((a, x) => { const name = this.csName(x); return Object.hasOwn(alignment, name) ? alignment[name] : a; }, null);
+        const ownAlign = grouped(content).reduce((a, x) => { const name = this.csName(x); return Object.hasOwn(alignment, name) ? alignment[name] : a; }, null);
         if (para) al = postDecl.al || ownAlign || preDecl.al || al;
         const bg = postDecl.bg || preDecl.bg;
         // (the row's leading @ material, before its first cell: blank under a \multicolumn there, whose own template
@@ -1622,9 +1642,11 @@ class Renderer {
         // Array opens and closes inline math around an empty cell too; adjacent template shifts are not $$.
         const emptyMath = content.every((x) => this.isSp(x)) && preDecl.nodes.length === 1 && postDecl.nodes.length === 1
           && this.isMathTok(preDecl.nodes[0]) && this.isMathTok(postDecl.nodes[0]);
-        let body = emptyMath ? "" : this.inline(grouped(preDecl.nodes.length || postDecl.nodes.length ? preDecl.nodes.concat(content, postDecl.nodes) : content), cctx);
+        let body = emptyMath ? "" : this.inline(grouped(preDecl.nodes.length || postDecl.nodes.length ? preDecl.nodes.concat(content.length ? content : [{ t: "g", kids: [] }], postDecl.nodes) : content), cctx);
         if (padL || padR) body = '<span style="' + (padL ? "padding-left:.5em;" : "") + (padR ? "padding-right:.5em;" : "") + '">' + body + "</span>";
-        h += "<td" + (cs > 1 ? ' colspan="' + cs + '"' : "") + ' class="al-' + al + '"' + (style ? ' style="' + style + '"' : "") + ">" + mcLead.map((x) => x.nodes ? insertHtml(x.nodes) : atText(x.text)).join("") + body + mcTrail.map((x) => x.nodes ? insertHtml(x.nodes) : atText(x.text)).join("") + this.inline(tail, cctx) + "</td>";
+        let cellHtml = mcLead.map((x) => x.nodes ? insertHtml(x.nodes) : atText(x.text)).join("") + body + mcTrail.map((x) => x.nodes ? insertHtml(x.nodes) : atText(x.text)).join("");
+        if (tail.length) { const f = new Flow(true), c = { ...cctx, st: { ...cctx.st } }; f.html(cellHtml, c.st); this.walk(tail, c, f); cellHtml = f.inlineHtml(); }
+        h += "<td" + (cs > 1 ? ' colspan="' + cs + '"' : "") + ' class="al-' + al + '"' + (style ? ' style="' + style + '"' : "") + ">" + cellHtml + "</td>";
         // (the @ material after the cell's last column, its template's: blank under a \multicolumn, whose own spec
         //  replaces it (an r@{\%} column's \multicolumn{1}{r}{250} is 250, not 250%); there even when the row stops here)
         if (lastCol >= ci && lastCol < cols.length) h += sepsAfter(lastCol, !!mc);
