@@ -46,7 +46,7 @@ except ImportError:  # standalone numerical probes under CPython
 
 __all__ = [
     "gamma", "gammaln", "loggamma", "psi", "digamma", "polygamma", "rgamma",
-    "zeta", "beta", "betaln", "gammainc", "gammaincc", "gammaincinv", "gammainccinv",
+    "zeta", "zetac", "beta", "betaln", "gammainc", "gammaincc", "gammaincinv", "gammainccinv",
     "betainc", "betaincc", "betaincinv", "betainccinv",
     "erf", "erfc", "erfcx", "erfi", "erfinv", "erfcinv",
     "ndtr", "log_ndtr", "ndtri", "exp1", "expi", "lambertw", "spence",
@@ -434,6 +434,10 @@ def zeta(x, q=None, out=None):
     if out is not None:
         raise NotImplementedError("scipy.special.zeta: out= is not supported in Sagebrush")
     return _zeta_1(x) if q is None else _zeta_2(x, q)
+
+
+# (zeta(x) - 1, real x only, as SciPy's loops; nan at -inf)
+zetac = _ufunc("zetac", 1, _guard("zetac", lambda x: _S._zetac1(x) if x != -_INF else _NAN, pole=lambda x: _INF))
 
 
 def _gamma_sign(x):

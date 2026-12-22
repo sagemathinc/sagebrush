@@ -863,6 +863,24 @@ def zeta(s):
     return _elementwise(_modulus_within("zeta", _zeta1, 0), s)
 
 
+def zetac(x):
+    """zeta(x) - 1 for real x: from x = 1/2 up the sum over k >= 2 itself by Euler-Maclaurin (DLMF 25.2.9), so it
+    keeps its relative accuracy as it goes to 0 like 2^-x; below, zeta(x) - 1.  0 at +inf, PoleError at 1"""
+    return _elementwise(_zetac1, x)
+
+
+def _zetac1(x):
+    if _isnan(x):
+        return x
+    if x == _math.inf:
+        return 0.0
+    if x == 1:
+        raise PoleError("zeta has a pole at 1")
+    if x < 0.5:
+        return _zeta1(x) - 1.0
+    return _math.fsum(k ** -x for k in range(2, 20)) + _em_tail(x, 0.0, 20)
+
+
 def _hurwitz1(s, a):
     if _isnan(s) or _isnan(a):
         return _nan_like(s)
