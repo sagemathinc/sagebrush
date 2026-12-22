@@ -105,7 +105,7 @@ closed, as a base record does. A change into a track that brings no new master
 commits has no side and is gated as before. When one bundle's growth is over the
 limit against both parents (the track's own growth and master's each too large
 for it), the sync fails: sync master in smaller steps, or ask the merger for a
-ruling. (Ruling by @sagebrush, Nov 26 2026,
+ruling. (Ruling by the coordinator, Nov 26 2026,
 after a master sync into `track/numeric` carried 85 master pull requests' growth
 as one transition.)
 
@@ -115,7 +115,7 @@ old-toolchain migration builds. No allowance is carried forward or refilled.
 ## Measurement and CI
 
 CI builds the event's base and tested merge with pinned Bun 1.4.4 and Node
-24.21.0. Both records use the current run's measurement script. It preserves
+24.22.3. Both records use the current run's measurement script. It preserves
 the existing bundle census and normalization: checkout paths and the known
 VERSION/BUILD_ID assignments only. Each expected assignment count is checked.
 Records bind the repository, commit, tree, recipe hash, toolchain, event, run,

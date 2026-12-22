@@ -1,0 +1,283 @@
+{
+ "cases": [
+  {
+   "id": "library-dplyr-startup",
+   "status": 0,
+   "stderr": "\nAttaching package: ‘dplyr’\n\nThe following objects are masked from ‘package:stats’:\n\n    filter, lag\n\nThe following objects are masked from ‘package:base’:\n\n    intersect, setdiff, setequal, union\n\n",
+   "stdout": ""
+  },
+  {
+   "id": "library-tidyr-tibble-silent",
+   "status": 0,
+   "stderr": "",
+   "stdout": "ok\n"
+  },
+  {
+   "id": "library-dplyr-masks-lag-and-sets",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] NA  1  2  3  4\n[1] 1 2 3\n[1] \"a\" \"c\"\n[1] 1 4 5\n[1] TRUE\n"
+  },
+  {
+   "id": "filter-data-frame",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  x y\n1 3 b\n2 2 c\n"
+  },
+  {
+   "id": "filter-several-conditions",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  x g\n1 3 a\n2 5 a\n"
+  },
+  {
+   "id": "filter-in-and-or",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  x g\n1 1 a\n2 2 b\n3 3 c\n4 4 a\n5 6 c\n"
+  },
+  {
+   "id": "filter-keeps-row-names",
+   "status": 0,
+   "stderr": "",
+   "stdout": "                mpg cyl disp  hp drat    wt  qsec vs am gear carb\nMazda RX4      21.0   6  160 110 3.90 2.620 16.46  0  1    4    4\nMazda RX4 Wag  21.0   6  160 110 3.90 2.875 17.02  0  1    4    4\nHornet 4 Drive 21.4   6  258 110 3.08 3.215 19.44  1  0    3    1\n"
+  },
+  {
+   "id": "filter-none",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] x\n<0 rows> (or 0-length row.names)\n"
+  },
+  {
+   "id": "filter-recycled-condition",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  x\n1 1\n2 2\n3 3\n"
+  },
+  {
+   "id": "filter-uses-global",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  x\n1 3\n2 4\n"
+  },
+  {
+   "id": "filter-column-hides-global",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  x\n1 3\n2 4\n"
+  },
+  {
+   "id": "filter-data-pronoun",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  x\n1 1\n2 2\n"
+  },
+  {
+   "id": "select-names",
+   "status": 0,
+   "stderr": "",
+   "stdout": "     c a\n1 TRUE 1\n"
+  },
+  {
+   "id": "select-negative-and-range",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  a c d e\n1 1 3 4 5\n  b c d\n1 2 3 4\n  a e\n1 1 5\n"
+  },
+  {
+   "id": "select-helpers",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  sepal_len sepal_wid\n1         1         2\n  sepal_wid Petal_wid\n1         2         4\n  sepal_len petal_len\n1         1         3\n  species sepal_len sepal_wid petal_len Petal_wid\n1       s         1         2         3         4\n"
+  },
+  {
+   "id": "select-strings-positions-rename",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  c a\n1 3 1\n  new a\n1   2 1\n"
+  },
+  {
+   "id": "select-all-of",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  b c\n1 2 3\n"
+  },
+  {
+   "id": "mutate-new-columns",
+   "status": 0,
+   "stderr": "",
+   "stdout": "   x y  z  w\n1  3 b  6  7\n2  1 a  2  3\n3  2 c  4  5\n4 NA d NA NA\n"
+  },
+  {
+   "id": "mutate-replace-recycle-drop",
+   "status": 0,
+   "stderr": "",
+   "stdout": "   x k\n1 10 0\n2 20 0\n3 30 0\n"
+  },
+  {
+   "id": "mutate-unnamed",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  x x + 1\n1 1     2\n2 2     3\n3 3     4\n"
+  },
+  {
+   "id": "mutate-mtcars",
+   "status": 0,
+   "stderr": "",
+   "stdout": "               mpg cyl disp  hp drat    wt  qsec vs am gear carb   kpl\nMazda RX4     21.0   6  160 110 3.90 2.620 16.46  0  1    4    4 8.925\nMazda RX4 Wag 21.0   6  160 110 3.90 2.875 17.02  0  1    4    4 8.925\nDatsun 710    22.8   4  108  93 3.85 2.320 18.61  1  1    4    1 9.690\n"
+  },
+  {
+   "id": "arrange-desc-na-last",
+   "status": 0,
+   "stderr": "",
+   "stdout": "   x y\n1  1 a\n2  2 c\n3  3 b\n4 NA d\n   x y\n1  3 b\n2  2 c\n3  1 a\n4 NA d\n"
+  },
+  {
+   "id": "arrange-several-keys",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  g v\n1 a 2\n2 a 1\n3 b 3\n4 b 1\n"
+  },
+  {
+   "id": "arrange-strings-c-locale",
+   "status": 0,
+   "stderr": "",
+   "stdout": "   s\n1  A\n2  B\n3 _z\n4  a\n5  b\n"
+  },
+  {
+   "id": "arrange-mtcars",
+   "status": 0,
+   "stderr": "",
+   "stdout": "                mpg cyl disp  hp drat    wt  qsec vs am gear carb\nToyota Corolla 33.9   4 71.1  65 4.22 1.835 19.90  1  1    4    1\nFiat 128       32.4   4 78.7  66 4.08 2.200 19.47  1  1    4    1\nHonda Civic    30.4   4 75.7  52 4.93 1.615 18.52  1  1    4    2\nLotus Europa   30.4   4 95.1 113 3.77 1.513 16.90  1  1    5    2\nFiat X1-9      27.3   4 79.0  66 4.08 1.935 18.90  1  1    4    1\n"
+  },
+  {
+   "id": "pipe-native",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  y\n1 a\n2 c\n3 b\n"
+  },
+  {
+   "id": "pipe-magrittr",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  x  y\n1 3  9\n2 4 16\n3 5 25\n"
+  },
+  {
+   "id": "pipe-magrittr-dot",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1 2 3\n[1] 24\n"
+  },
+  {
+   "id": "tibble-print-types",
+   "status": 0,
+   "stderr": "",
+   "stdout": "# A tibble: 2 × 6\n      d     i s     l     f     dt        \n  <dbl> <int> <chr> <lgl> <fct> <date>    \n1   1.5     1 a     TRUE  u     2024-01-02\n2  NA      NA <NA>  NA    <NA>  NA        \n"
+  },
+  {
+   "id": "tibble-columns-see-earlier",
+   "status": 0,
+   "stderr": "",
+   "stdout": "# A tibble: 3 × 3\n      x     y z    \n  <int> <dbl> <chr>\n1     1     2 k    \n2     2     4 k    \n3     3     6 k    \n"
+  },
+  {
+   "id": "tibble-print-long",
+   "status": 0,
+   "stderr": "",
+   "stdout": "# A tibble: 25 × 2\n       x     y\n   <int> <dbl>\n 1     1   1.5\n 2     2   3  \n 3     3   4.5\n 4     4   6  \n 5     5   7.5\n 6     6   9  \n 7     7  10.5\n 8     8  12  \n 9     9  13.5\n10    10  15  \n# ℹ 15 more rows\n"
+  },
+  {
+   "id": "tibble-print-twenty-rows",
+   "status": 0,
+   "stderr": "",
+   "stdout": "# A tibble: 20 × 1\n       x\n   <int>\n 1     1\n 2     2\n 3     3\n 4     4\n 5     5\n 6     6\n 7     7\n 8     8\n 9     9\n10    10\n11    11\n12    12\n13    13\n14    14\n15    15\n16    16\n17    17\n18    18\n19    19\n20    20\n"
+  },
+  {
+   "id": "tibble-print-wide",
+   "status": 0,
+   "stderr": "",
+   "stdout": "# A tibble: 1 × 30\n  variable_1 variable_2 variable_3 variable_4 variable_5 variable_6 variable_7\n       <dbl>      <dbl>      <dbl>      <dbl>      <dbl>      <dbl>      <dbl>\n1      1000.       2001      3002.       4002      5002.       6003      7004.\n# ℹ 23 more variables: variable_8 <dbl>, variable_9 <dbl>, variable_10 <dbl>,\n#   variable_11 <dbl>, variable_12 <dbl>, variable_13 <dbl>, variable_14 <dbl>,\n#   variable_15 <dbl>, variable_16 <dbl>, variable_17 <dbl>, variable_18 <dbl>,\n#   variable_19 <dbl>, variable_20 <dbl>, variable_21 <dbl>, variable_22 <dbl>,\n#   variable_23 <dbl>, variable_24 <dbl>, variable_25 <dbl>, variable_26 <dbl>,\n#   variable_27 <dbl>, variable_28 <dbl>, variable_29 <dbl>, variable_30 <dbl>\n"
+  },
+  {
+   "id": "tibble-print-numbers",
+   "status": 0,
+   "stderr": "",
+   "stdout": "# A tibble: 3 × 4\n          a             b             c     d\n      <dbl>         <dbl>         <dbl> <dbl>\n1   0.00123 10000000000   -0.0000123    100.0\n2 123.                2.5  0.0000000001  99.9\n3  -7                 3    3              1  \n"
+  },
+  {
+   "id": "tibble-print-scientific-to-fit",
+   "status": 0,
+   "stderr": "",
+   "stdout": "# A tibble: 25 × 12\n       V1     V2     V3     V4      V5     V6     V7     V8     V9    V10    V11\n    <dbl>  <dbl>  <dbl>  <dbl>   <dbl>  <dbl>  <dbl>  <dbl>  <dbl>  <dbl>  <dbl>\n 1  1000. 26013  51026. 76038  101050. 1.26e5 1.51e5 1.76e5 2.01e5 2.26e5 2.51e5\n 2  2001  27014. 52026  77038. 102051  1.27e5 1.52e5 1.77e5 2.02e5 2.27e5 2.52e5\n 3  3002. 28014  53026. 78039  103052. 1.28e5 1.53e5 1.78e5 2.03e5 2.28e5 2.53e5\n 4  4002  29014. 54027  79040. 104052  1.29e5 1.54e5 1.79e5 2.04e5 2.29e5 2.54e5\n 5  5002. 30015  55028. 80040  105052. 1.30e5 1.55e5 1.80e5 2.05e5 2.30e5 2.55e5\n 6  6003  31016. 56028  81040. 106053  1.31e5 1.56e5 1.81e5 2.06e5 2.31e5 2.56e5\n 7  7004. 32016  57028. 82041  107054. 1.32e5 1.57e5 1.82e5 2.07e5 2.32e5 2.57e5\n 8  8004  33016. 58029  83042. 108054  1.33e5 1.58e5 1.83e5 2.08e5 2.33e5 2.58e5\n 9  9004. 34017  59030. 84042  109054. 1.34e5 1.59e5 1.84e5 2.09e5 2.34e5 2.59e5\n10 10005  35018. 60030  85042. 110055  1.35e5 1.60e5 1.85e5 2.10e5 2.35e5 2.60e5\n# ℹ 15 more rows\n# ℹ 1 more variable: V12 <dbl>\n"
+  },
+  {
+   "id": "tibble-print-long-strings",
+   "status": 0,
+   "stderr": "",
+   "stdout": "# A tibble: 1 × 3\n      a s                                                                  t    \n  <dbl> <chr>                                                              <chr>\n1     1 abcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcde… x    \n# A tibble: 1 × 2\n  s1                                                           s2               \n  <chr>                                                        <chr>            \n1 aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa bbbbbbbbbbbbbbbb…\n"
+  },
+  {
+   "id": "tibble-print-names",
+   "status": 0,
+   "stderr": "",
+   "stdout": "# A tibble: 1 × 3\n  `my col`  `2x`    ok\n     <dbl> <dbl> <dbl>\n1        1     2     3\n"
+  },
+  {
+   "id": "tibble-zero-rows-and-empty",
+   "status": 0,
+   "stderr": "",
+   "stdout": "# A tibble: 0 × 2\n# ℹ 2 variables: x <dbl>, y <chr>\n# A tibble: 0 × 0\n"
+  },
+  {
+   "id": "as-tibble-mtcars",
+   "status": 0,
+   "stderr": "",
+   "stdout": "# A tibble: 32 × 11\n     mpg   cyl  disp    hp  drat    wt  qsec    vs    am  gear  carb\n   <dbl> <dbl> <dbl> <dbl> <dbl> <dbl> <dbl> <dbl> <dbl> <dbl> <dbl>\n 1  21       6  160    110  3.9   2.62  16.5     0     1     4     4\n 2  21       6  160    110  3.9   2.88  17.0     0     1     4     4\n 3  22.8     4  108     93  3.85  2.32  18.6     1     1     4     1\n 4  21.4     6  258    110  3.08  3.22  19.4     1     0     3     1\n 5  18.7     8  360    175  3.15  3.44  17.0     0     0     3     2\n 6  18.1     6  225    105  2.76  3.46  20.2     1     0     3     1\n 7  14.3     8  360    245  3.21  3.57  15.8     0     0     3     4\n 8  24.4     4  147.    62  3.69  3.19  20       1     0     4     2\n 9  22.8     4  141.    95  3.92  3.15  22.9     1     0     4     2\n10  19.2     6  168.   123  3.92  3.44  18.3     1     0     4     4\n# ℹ 22 more rows\n"
+  },
+  {
+   "id": "tibble-index",
+   "status": 0,
+   "stderr": "",
+   "stdout": "# A tibble: 2 × 2\n      a b    \n  <int> <chr>\n1     1 x    \n2     2 y    \n# A tibble: 3 × 1\n      a\n  <int>\n1     1\n2     2\n3     3\n# A tibble: 3 × 1\n      a\n  <int>\n1     1\n2     2\n3     3\n[1] \"x\" \"y\" \"z\"\n[1] 1 2 3\n"
+  },
+  {
+   "id": "tibble-verbs-keep-tibble",
+   "status": 0,
+   "stderr": "",
+   "stdout": "# A tibble: 2 × 3\n  g         v     w\n  <chr> <int> <dbl>\n1 a         1     2\n2 a         3     6\n"
+  },
+  {
+   "id": "error-filter-missing-column",
+   "status": 0,
+   "stderr": "",
+   "stdout": "ℹ In argument: `nosuch > 1`.\nCaused by error:\n! object 'nosuch' not found \n"
+  },
+  {
+   "id": "error-mutate-in-call",
+   "status": 0,
+   "stderr": "",
+   "stdout": "ℹ In argument: `z = x + \"a\"`.\nCaused by error in `x + \"a\"`:\n! non-numeric argument to binary operator \n"
+  },
+  {
+   "id": "error-select-missing-column",
+   "status": 0,
+   "stderr": "",
+   "stdout": "Can't select columns that don't exist.\n✖ Column `nosuch` doesn't exist. \n"
+  },
+  {
+   "id": "error-filter-top-level",
+   "status": 1,
+   "stderr": "Error in `filter()`:\nℹ In argument: `nosuch > 1`.\nCaused by error:\n! object 'nosuch' not found\nBacktrace:\n     ▆\n  1. ├─dplyr::filter(data.frame(x = 1), nosuch > 1)\n  2. ├─dplyr:::filter.data.frame(data.frame(x = 1), nosuch > 1)\n  3. │ └─dplyr:::filter_impl(...)\n  4. │   └─dplyr:::filter_rows(...)\n  5. │     └─dplyr:::filter_eval(...)\n  6. │       ├─base::withCallingHandlers(...)\n  7. │       └─mask$eval_all_filter(dots_expanded, invert, env_filter)\n  8. │         └─dplyr (local) eval()\n  9. └─base::.handleSimpleError(...)\n 10.   └─dplyr (local) h(simpleError(msg, call))\n 11.     └─rlang::abort(message, class = error_class, parent = parent, call = error_call)\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "library-tidyverse",
+   "status": 0,
+   "stderr": "── Attaching core tidyverse packages ──────────────────────── tidyverse 2.0.0 ──\n✔ dplyr     1.2.1     ✔ readr     2.2.0\n✔ forcats   1.0.1     ✔ stringr   1.6.0\n✔ ggplot2   4.0.5     ✔ tibble    3.3.1\n✔ lubridate 1.9.5     ✔ tidyr     1.3.2\n✔ purrr     1.2.2     \n── Conflicts ────────────────────────────────────────── tidyverse_conflicts() ──\n✖ dplyr::filter() masks stats::filter()\n✖ dplyr::lag()    masks stats::lag()\nℹ Use the conflicted package (<http://conflicted.r-lib.org/>) to force all conflicts to become errors\n",
+   "stdout": ""
+  }
+ ],
+ "file": "rill-tests/dplyr/test_1.R",
+ "format": "rill-out",
+ "v": 1
+}

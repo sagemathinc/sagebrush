@@ -125,6 +125,26 @@ def gens_of(G):
     return [tuple(list(range(2, n + 1)) + [1]), tuple([2, 1] + list(range(3, n + 1)))]
 
 
+def generator(G, gens, i):
+    """G.i for a symmetric group or one given by generators."""
+    k = len(gens)
+    if not _m._int(i) or not -k <= i <= k:
+        raise MagmaError("Argument 2 (%s) should be in the range [%d .. %d]" % (i, -k, k), "'.'", True)
+    if i == 0:
+        return G._identity()
+    g = _MPerm(G, gens[abs(i) - 1])
+    return g if i > 0 else g._inverse()
+
+
+def generator_lines(G, gens):
+    for g in gens:
+        t = repr(_MPerm(G, g))
+        if len(t) + 4 > _m.WIDTH - 1:
+            # (Magma wraps a long generator, in a layout not modelled)
+            raise MagmaError("printing a permutation group whose generators are longer than a line is not supported yet")
+        yield "    " + t
+
+
 def order(G):
     if isinstance(G, MPermGroup):
         return G._order_value()
@@ -170,12 +190,7 @@ class MPermGroup:
         lines = ["%s %sacting on a set of cardinality %d" % (kind, name + " " if name else "", self.n)]
         if self._order is not None:
             lines.append(_order_text(self._order))
-        for g in self.gens:
-            t = repr(_MPerm(self, g))
-            if len(t) + 4 > _m.WIDTH - 1:
-                # (Magma wraps a long generator, in a layout not modelled)
-                raise MagmaError("printing a permutation group whose generators are longer than a line is not supported yet")
-            lines.append("    " + t)
+        lines.extend(generator_lines(self, self.gens))
         return "\n".join(lines)
 
     def __hash__(self):
@@ -193,13 +208,7 @@ class MPermGroup:
         return _MPerm(self, tuple(range(1, self.n + 1)))
 
     def _magma_gen(self, i):
-        k = len(self.gens)
-        if isinstance(i, bool) or not isinstance(i, int) or not -k <= i <= k:
-            raise MagmaError("Argument 2 (%s) should be in the range [%d .. %d]" % (i, -k, k), "'.'", True)
-        if i == 0:
-            return self._identity()
-        g = _MPerm(self, self.gens[abs(i) - 1])
-        return g if i > 0 else g._inverse()
+        return generator(self, self.gens, i)
 
     def _has(self, images):
         return bool(_call(["contains"], self.n, self.gens, g=[x - 1 for x in images])["contains"])
@@ -231,7 +240,9 @@ def contains_all(G, H):
     """Whether every generator of H is in G (H a subgroup of G)."""
     if G is H or isinstance(G, _MSymGroup):
         return True
-    return all(_has(G, g) for g in gens_of(H))
+    # (a generator of G's own is in G: no membership test, which a large degree may not afford)
+    own = {tuple(g) for g in gens_of(G)}
+    return all(tuple(g) in own or _has(G, g) for g in gens_of(H))
 
 
 def _has(G, images):
@@ -381,12 +392,28 @@ def _engine_group(G, what, **extra):
     return _call([what], G.n, gens_of(G), **extra)[what]
 
 
-def stabilizer(G, x):
+def stabilizer(G, x, name="Stabilizer"):
     if isinstance(x, bool) or not isinstance(x, int) or not 1 <= x <= G.n:
-        raise MagmaError("Cannot compute stabilizer of this object", "'Stabilizer'", True, _m._call_pos("Stabilizer"))
+        raise MagmaError("Cannot compute stabilizer of this object", "'%s'" % name, True, _m._call_pos(name))
     _known(G)
     r = _engine_group(G, "stabilizer", point=x - 1)
     return MPermGroup(G.n, [tuple(y + 1 for y in g) for g in r["gens"]], int(r["order"]))
+
+
+def index(G, H):
+    """Index(G, H): #G / #H for H a subgroup of G, as Magma's; groups of two degrees, or H not in G, Magma's errors,
+    at the call."""
+    if G.n != H.n:
+        raise MagmaError("Could not find a covering group", "'Index'", True, _m._call_pos("Index"))
+    # (a group's index in itself, the one object: 1, no order learned; else G's order is learned first, then H's only
+    # if H is in G, as Magma prints them afterwards)
+    if G is H:
+        return 1
+    _known(G)
+    if not contains_all(G, H):
+        raise MagmaError("Argument is not a subgroup", "'Index'", True, _m._call_pos("Index"))
+    _known(H)
+    return order(G) // order(H)
 
 
 def derived_subgroup(G):

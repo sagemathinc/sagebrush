@@ -1,0 +1,30 @@
+// Magma rows: signatures Magma has and Sagebrush doesn't yet, refused in words.
+import { test, assert, WALL, CLI } from "./_shared";
+
+test("signatures Magma has and Sagebrush doesn't yet are refused in words, not Bad argument types (Magma Handbook worked examples)", () => {
+  const { spawnSync } = require("node:child_process");
+  const cases: [string, RegExp][] = [
+    ['ModularSymbols("37B");', /ModularSymbols of a label \(a string\) is not supported\s+yet/],
+    ['ModularSymbols("37B", 1);', /ModularSymbols of a label \(a string\) is not supported\s+yet/],
+    ['CyclicGroup(GrpAb, 4);', /CyclicGroup of the category GrpAb is not supported yet/],
+    ['CyclicGroup(GrpPC, 4);', /CyclicGroup of the category GrpPC is not supported yet/],
+    ['Newforms("11A");', /Newforms of a label \(a string\) is not supported yet/],
+    ['P<x, y> := PolynomialRing(Rationals(), 2, "glex");', /PolynomialRing in more than one variable \(or with weights\) is not\s+supported yet/],
+    ['P<x> := PolynomialRing(Rationals(), 1, "grevlex");', /PolynomialRing in more than one variable \(or with weights\) is not\s+supported yet/],
+    ['P<u, v> := PolynomialRing(Integers(8), 2, "grevlex");', /PolynomialRing in more than one variable \(or with weights\) is not\s+supported yet/],
+    ['P<x, y> := PolynomialRing(RealField(), 2, "grevlex");', /PolynomialRing in more than one variable \(or with weights\) is not\s+supported yet/],
+    ['O := MaximalOrder(QuadraticField(5)); P<x, y> := PolynomialRing(O, 2, "grevlex");', /PolynomialRing in more than one variable \(or with weights\) is not\s+supported yet/],
+    ['S := Sym({ "a", "b" });', /Sym of a SetEnum\S* is not supported yet/],
+    ['V := VectorSpace(GF(4), GF(2));', /VectorSpace of a .* is not supported yet/],
+    ['K := QuadraticField(5); O := MaximalOrder(K); I := 2*O;', /ideals of an order \(n \* O\) are not supported yet/],
+    ['BaseField(ModularSymbols(11));', /BaseField of a space of modular symbols is not supported yet/],
+    ['VectorSpace(ModularSymbols(11));', /VectorSpace of a .* is not supported yet/],
+  ];
+  for (const [src, said] of cases) {
+    const r = spawnSync(process.execPath, [CLI, "--magma"], { input: src + '\nprint "AFTER";\n', encoding: "utf8", timeout: WALL(60000) });
+    assert.equal(r.status, 0, src + r.stderr);
+    assert.match(r.stdout.replace(/\s+/g, " "), said, src + "\n" + r.stdout);  // (Magma wraps its messages at 80 columns)
+    assert.doesNotMatch(r.stdout, /Bad argument types/, src);
+    assert.match(r.stdout, /AFTER\n$/, src);
+  }
+});

@@ -1,6 +1,6 @@
 // Sprig, Sagebrush's bracket-notation symbolic mode (design/sprig-mvp.md): the CLI's side.  Through S1.3 the flag is
 // hidden (not in --help) and runs `--sprig -c <source>` only; files (.sprig and .wl), stdin and the REPL become
-// Sprig's in S1.4 (the S1 plan, and @sagebrush's ruling of Nov 9 on .wl).
+// Sprig's in S1.4 (the S1 plan, and the coordinator's ruling of Nov 9 on .wl).
 
 /** A Sprig program as the Python that runs it: lib/_sprig's run(), whose result is the exit status.  (A JSON string
  * is a valid Python string literal.) */

@@ -1,10 +1,58 @@
 {
  "format": 1,
- "note": "Rill's gate inventory (design/rill.md \u00a79): every route scripts/rill-gates.mjs finds in lib/_rill, each with a reviewed decision; a PR that adds a route lists it here.",
+ "note": "Rill's gate inventory (design/rill.md §9): every route scripts/rill-gates.mjs finds in lib/_rill, each with a reviewed decision; a PR that adds a route lists it here.",
  "routes": {
   "builtin:!": {
    "decision": "internal",
    "why": "computes on R values only: no host effect"
+  },
+  "builtin:Filter": {
+   "decision": "internal",
+   "why": "computes on R values and invokes only Rill callables in the session"
+  },
+  "builtin:Map": {
+   "decision": "internal",
+   "why": "computes on R values and invokes only Rill callables in the session"
+  },
+  "builtin:Reduce": {
+   "decision": "internal",
+   "why": "computes on R values and invokes only Rill callables in the session"
+  },
+  "builtin:apply": {
+   "decision": "internal",
+   "why": "computes on R values and invokes only Rill callables in the session"
+  },
+  "builtin:conditionMessage": {
+   "decision": "internal",
+   "why": "computes on R values and invokes only Rill callables in the session"
+  },
+  "builtin:do.call": {
+   "decision": "internal",
+   "why": "computes on R values and invokes only Rill callables in the session"
+  },
+  "builtin:is.function": {
+   "decision": "internal",
+   "why": "computes on R values and invokes only Rill callables in the session"
+  },
+  "builtin:lapply": {
+   "decision": "internal",
+   "why": "computes on R values and invokes only Rill callables in the session"
+  },
+  "builtin:mapply": {
+   "decision": "internal",
+   "why": "computes on R values and invokes only Rill callables in the session"
+  },
+  "builtin:sapply": {
+   "decision": "internal",
+   "why": "computes on R values and invokes only Rill callables in the session"
+  },
+  "builtin:stop": {
+   "decision": "internal",
+   "why": "computes on R values and invokes only Rill callables in the session"
+  },
+  "builtin:vapply": {
+   "decision": "internal",
+   "why": "computes on R values and invokes only Rill callables in the session"
   },
   "builtin:!=": {
    "decision": "internal",
@@ -70,6 +118,10 @@
    "decision": "internal",
    "why": "computes on R values only: no host effect"
   },
+  "builtin:[[": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
   "builtin:^": {
    "decision": "internal",
    "why": "computes on R values only: no host effect"
@@ -102,6 +154,10 @@
    "decision": "refused",
    "why": "raw vectors are deferred (A1.2's scope note): an R-level refusal before any effect (gate:raw vectors)"
   },
+  "builtin:as.vector": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
   "builtin:c": {
    "decision": "internal",
    "why": "computes on R values only: no host effect"
@@ -118,7 +174,47 @@
    "decision": "internal",
    "why": "computes on R values only: no host effect"
   },
+  "builtin:cor": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "builtin:cov": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "builtin:cut": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "builtin:data.frame": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "builtin:dim": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "builtin:dimnames": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
   "builtin:double": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "builtin:droplevels": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "builtin:factor": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "builtin:fivenum": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "builtin:head": {
    "decision": "internal",
    "why": "computes on R values only: no host effect"
   },
@@ -142,6 +238,10 @@
    "decision": "internal",
    "why": "computes on R values only: no host effect"
   },
+  "builtin:is.factor": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
   "builtin:is.finite": {
    "decision": "internal",
    "why": "computes on R values only: no host effect"
@@ -151,6 +251,10 @@
    "why": "computes on R values only: no host effect"
   },
   "builtin:is.integer": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "builtin:is.list": {
    "decision": "internal",
    "why": "computes on R values only: no host effect"
   },
@@ -174,6 +278,10 @@
    "decision": "internal",
    "why": "computes on R values only: no host effect"
   },
+  "builtin:is.ordered": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
   "builtin:is.vector": {
    "decision": "internal",
    "why": "computes on R values only: no host effect"
@@ -182,11 +290,59 @@
    "decision": "internal",
    "why": "computes on R values only: no host effect"
   },
+  "builtin:lm": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "builtin:levels": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "builtin:list": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
   "builtin:logical": {
    "decision": "internal",
    "why": "computes on R values only: no host effect"
   },
+  "builtin:mad": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "builtin:max": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "builtin:mean": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "builtin:merge": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "builtin:median": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "builtin:min": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
   "builtin:names": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "builtin:ncol": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "builtin:nlevels": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "builtin:nrow": {
    "decision": "internal",
    "why": "computes on R values only: no host effect"
   },
@@ -196,15 +352,99 @@
   },
   "builtin:options": {
    "decision": "internal",
-   "why": "sets the session's own print options (digits, scipen), checked as R checks them: no host effect"
+   "why": "sets the session's own print options (digits, scipen), checked as R checks them, checks stringsAsFactors and par.ask.default as R does, and stores any name R and the display don't use (a user's or a package's) in the session's option table, read by nothing: no host effect"
+  },
+  "builtin:order": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "builtin:ordered": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
   },
   "builtin:print": {
    "decision": "internal",
    "why": "writes to the session's output only"
   },
+  "builtin:prod": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
   "builtin:raw": {
    "decision": "refused",
    "why": "raw vectors are deferred (A1.2's scope note): an R-level refusal before any effect (gate:raw vectors)"
+  },
+  "builtin:rep": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "builtin:rep_len": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "builtin:rev": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "builtin:sd": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "builtin:seq": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "builtin:seq_along": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "builtin:seq_len": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "builtin:str": {
+   "decision": "internal",
+   "why": "writes to the session's output only"
+  },
+  "builtin:plot": {
+   "decision": "gated",
+   "why": "draws on the session's current page only; the page reaches the host (as an SVG through the shared display path) only when the host asked for figures (host_shows_figures: the R notebook, the Jupyter kernel); otherwise nothing is shown, written or printed"
+  },
+  "builtin:points": {
+   "decision": "gated",
+   "why": "draws on the session's current page only; the page reaches the host (as an SVG through the shared display path) only when the host asked for figures (host_shows_figures: the R notebook, the Jupyter kernel); otherwise nothing is shown, written or printed"
+  },
+  "builtin:lines": {
+   "decision": "gated",
+   "why": "draws on the session's current page only; the page reaches the host (as an SVG through the shared display path) only when the host asked for figures (host_shows_figures: the R notebook, the Jupyter kernel); otherwise nothing is shown, written or printed"
+  },
+  "builtin:abline": {
+   "decision": "gated",
+   "why": "draws on the session's current page only; the page reaches the host (as an SVG through the shared display path) only when the host asked for figures (host_shows_figures: the R notebook, the Jupyter kernel); otherwise nothing is shown, written or printed"
+  },
+  "builtin:sum": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "builtin:summary": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "builtin:tail": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "builtin:typeof": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "builtin:unlist": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "builtin:var": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
   },
   "builtin:|": {
    "decision": "internal",
@@ -212,7 +452,7 @@
   },
   "call:getattr": {
    "decision": "internal",
-   "why": "reads the memory guard's own r_bytes field by a constant name, never a name from R code"
+   "why": "reads the memory guard's own r_bytes field, and a package module's optional OBJECTS, FORMALS, CHECKS and METHODS tables, each by a constant name, never a name from R code"
   },
   "gate:cat(file =)": {
    "decision": "refused",
@@ -224,11 +464,11 @@
   },
   "host:_capacity.capacity": {
    "decision": "internal",
-   "why": "reads the host's free-memory figure, for \u00a78.5's reservations"
+   "why": "reads the host's free-memory figure, for §8.5's reservations"
   },
   "host:_capacity.effective_guard_bytes": {
    "decision": "internal",
-   "why": "the allowance from that figure, for \u00a78.5's reservations"
+   "why": "the allowance from that figure, for §8.5's reservations"
   },
   "host:_memguard.SagebrushMemoryError": {
    "decision": "internal",
@@ -254,6 +494,18 @@
    "decision": "internal",
    "why": "the memory guard's refusal and wording"
   },
+  "import:_graphics": {
+   "decision": "gated",
+   "why": "Sagebrush's SVG renderer: graphics.py builds figures with it and hands them to host_display only when the host asked for figures (host_shows_figures)"
+  },
+  "import:fractions": {
+   "decision": "internal",
+   "why": "exact arithmetic only (mean's exact sum)"
+  },
+  "import:contextlib": {
+   "decision": "internal",
+   "why": "ExitStack holding the dplyr verbs' memory reservations; no I/O"
+  },
   "import:math": {
    "decision": "internal",
    "why": "arithmetic only"
@@ -276,7 +528,11 @@
   },
   "preflight:options": {
    "decision": "refused",
-   "why": "options() listing every option, an unnamed argument, or any option but digits and scipen, refused before any argument is evaluated"
+   "why": "listing all options, unnamed arguments, an R option (?options, or set by vanilla R) outside the supported print settings, and the Jupyter R kernel's options (jupyter.* and repr.*, except jupyter.pager_classes) are refused before any argument is evaluated; jupyter.pager_classes naming any class is refused before any option is set"
+  },
+  "preflight:plot": {
+   "decision": "internal",
+   "why": "matches plot()'s generic formals (x, y, ...) before any argument is evaluated, so R's matching errors come first; no effect"
   },
   "preflight:print": {
    "decision": "refused",
@@ -290,13 +546,829 @@
    "decision": "internal",
    "why": "a constant R value"
   },
+  "value:LETTERS": {
+   "decision": "internal",
+   "why": "a constant R value"
+  },
   "value:T": {
+   "decision": "internal",
+   "why": "a constant R value"
+  },
+  "value:letters": {
    "decision": "internal",
    "why": "a constant R value"
   },
   "value:pi": {
    "decision": "internal",
    "why": "a constant R value"
+  },
+  "builtin:%*%": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "builtin:cbind": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "builtin:chol": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "builtin:chol2inv": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "builtin:crossprod": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "builtin:det": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "builtin:dexp": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "builtin:diag": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "builtin:dnorm": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "builtin:dunif": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "builtin:endsWith": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "builtin:format": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "builtin:formatC": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "builtin:matrix": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "builtin:nchar": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "builtin:outer": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "builtin:paste": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "builtin:paste0": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "builtin:pexp": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "builtin:pnorm": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "builtin:punif": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "builtin:qexp": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "builtin:qnorm": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "builtin:qunif": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "builtin:rbind": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "builtin:solve": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "builtin:sprintf": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "builtin:startsWith": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "builtin:substr": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "builtin:substring": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "builtin:aggregate": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "builtin:prop.table": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "builtin:proportions": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "builtin:table": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "builtin:t": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "builtin:tcrossprod": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "builtin:tolower": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "builtin:toupper": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "builtin:trimws": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "import:_nplinalg": {
+   "decision": "internal",
+   "why": "the runtime's native linear algebra (engine/nd's LU and Cholesky) on R's numbers only (mat.py)"
+  },
+  "import:_numpy": {
+   "decision": "internal",
+   "why": "the runtime's native arrays and matmul (engine/nd's GEMM) on R's numbers only (mat.py)"
+  },
+  "import:array": {
+   "decision": "internal",
+   "why": "a float64 buffer of an R vector's numbers for the native product (mat.py)"
+  },
+  "value:month.abb": {
+   "decision": "internal",
+   "why": "a constant R value"
+  },
+  "value:month.name": {
+   "decision": "internal",
+   "why": "a constant R value"
+  },
+  "builtin:%in%": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "builtin:[<-": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "builtin:$<-": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "builtin:[[<-": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "builtin:all": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "builtin:any": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "builtin:cummax": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "builtin:cummin": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "builtin:cumprod": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "builtin:cumsum": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "builtin:diff": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "builtin:duplicated": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "builtin:match": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "builtin:names<-": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "builtin:range": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "builtin:sort": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "builtin:unique": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "builtin:which": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "builtin:which.max": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "builtin:which.min": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "import:itertools": {
+   "decision": "internal",
+   "why": "iteration over R values only (chain, islice, repeat: building results without copies)"
+  },
+  "builtin:Im": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "builtin:IQR": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "builtin:Re": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "builtin:dbinom": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "builtin:dpois": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "builtin:pbinom": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "builtin:ppois": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "builtin:qbinom": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "builtin:qpois": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "builtin:quantile": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "builtin:array": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "builtin:dim<-": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "builtin:is.array": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "builtin:pretty": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "builtin:.pretty": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "builtin:nclass.Sturges": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "builtin:%o%": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "builtin:format.pval": {
+   "decision": "internal",
+   "why": "formats R values and reads session options"
+  },
+  "builtin:printCoefmat": {
+   "decision": "internal",
+   "why": "formats the matrix and writes to the session's output only"
+  },
+  "preflight:format.pval": {
+   "decision": "refused",
+   "why": "unsupported additional formatting arguments are refused before any argument is evaluated"
+  },
+  "preflight:printCoefmat": {
+   "decision": "refused",
+   "why": "unsupported additional print arguments are refused before any argument is evaluated"
+  },
+  "builtin:df": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "builtin:dt": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "builtin:pf": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "builtin:pt": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "builtin:qf": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "builtin:qt": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "builtin:abs": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "builtin:inherits": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "builtin:formula": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "builtin:terms": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "builtin:environment": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "builtin:all.vars": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "builtin:class": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "builtin:as.formula": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "builtin:labels": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "preflight:det": {
+   "decision": "internal",
+   "why": "det()'s duplicate logarithm = (R's error), checked before any argument is evaluated: no host effect"
+  },
+  "preflight:attr": {
+   "decision": "internal",
+   "why": "attr()'s argument count (R's error) and names, checked before any argument is evaluated: no host effect"
+  },
+  "preflight:[": {
+   "decision": "refused",
+   "why": "x[...] with drop = given more than once, not all as constants, refused before any argument is evaluated (a factor's [ matches drop = before forcing anything, a vector's evaluates both, and x's class is known only after x runs)"
+  },
+  "builtin:attr": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "gate:read.csv(file =)": {
+   "decision": "refused",
+   "why": "a file route: an R error before any argument is evaluated until Rill's files go through the page's and the CLI's file gates (test/rill.test.ts)"
+  },
+  "preflight:read.csv": {
+   "decision": "refused",
+   "why": "read.csv's file = (by name or position) and any argument but text, header, sep and stringsAsFactors, refused before any argument is evaluated (gate:read.csv(file =))"
+  },
+  "builtin:read.csv": {
+   "decision": "internal",
+   "why": "parses only its text = string; a file, connection or URL is refused before any argument runs (design §9)"
+  },
+  "builtin:with": {
+   "decision": "internal",
+   "why": "evaluates R in an environment of the data's R values: binds only there, never the host's"
+  },
+  "builtin:sqrt": {
+   "decision": "internal",
+   "why": "computes on R values and invokes only Rill callables in the session"
+  },
+  "builtin:exp": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "builtin:expm1": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "builtin:log": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "builtin:log10": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "builtin:log2": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "builtin:log1p": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "builtin:floor": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "builtin:ceiling": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "builtin:trunc": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "builtin:round": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "builtin:signif": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "builtin:isTRUE": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "builtin:isFALSE": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "builtin:all.equal": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "builtin:ls": {
+   "decision": "internal",
+   "why": "lists only the names in Rill's own environments (design §9: never host names)"
+  },
+  "builtin:exists": {
+   "decision": "internal",
+   "why": "looks a name up only in Rill's own environments, R's base names and datasets (design §9: host names are FALSE)"
+  },
+  "builtin:rm": {
+   "decision": "internal",
+   "why": "removes bindings from Rill's own global environment only: no host effect"
+  },
+  "value:.Machine": {
+   "decision": "internal",
+   "why": "a constant R value"
+  },
+  "builtin:model.frame": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "builtin:I": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "builtin:model.matrix": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "builtin:prettyNum": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "builtin:rank": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "builtin:Sys.Date": {
+   "decision": "refused",
+   "why": "reading the current clock is nondeterministic"
+  },
+  "builtin:Sys.time": {
+   "decision": "refused",
+   "why": "reading the current clock is nondeterministic"
+  },
+  "builtin:as.Date": {
+   "decision": "internal",
+   "why": "computes Date and difftime values in the pinned locale and UTC"
+  },
+  "builtin:difftime": {
+   "decision": "internal",
+   "why": "computes Date and difftime values in the pinned locale and UTC"
+  },
+  "builtin:format.Date": {
+   "decision": "internal",
+   "why": "computes Date and difftime values in the pinned locale and UTC"
+  },
+  "builtin:julian": {
+   "decision": "internal",
+   "why": "computes Date and difftime values in the pinned locale and UTC"
+  },
+  "builtin:months": {
+   "decision": "internal",
+   "why": "computes Date and difftime values in the pinned locale and UTC"
+  },
+  "builtin:strftime": {
+   "decision": "internal",
+   "why": "computes Date and difftime values in the pinned locale and UTC"
+  },
+  "builtin:units": {
+   "decision": "internal",
+   "why": "computes Date and difftime values in the pinned locale and UTC"
+  },
+  "builtin:weekdays": {
+   "decision": "internal",
+   "why": "computes Date and difftime values in the pinned locale and UTC"
+  },
+  "gate:current date and time": {
+   "decision": "refused",
+   "why": "no access to the current clock"
+  },
+  "import:datetime": {
+   "decision": "internal",
+   "why": "Gregorian calendar arithmetic on supplied day counts"
+  },
+  "builtin:data": {
+   "decision": "internal",
+   "why": "copies datasets Rill itself stores (rill-data, recorded values) into the global environment; its names are read unevaluated, never run, and any package but datasets is R's error"
+  },
+  "builtin:library": {
+   "decision": "internal",
+   "why": "attaches a package from Rill's own registry (packages.py), or gives R's error for any other name; its package argument is read unevaluated, never run, and its other arguments are forced by the evaluator only when R forces them"
+  },
+  "builtin:require": {
+   "decision": "internal",
+   "why": "library()'s attach from Rill's own registry, answering TRUE or FALSE with R's message and warning"
+  },
+  "builtin:search": {
+   "decision": "internal",
+   "why": "lists the session's attached packages: no host effect"
+  },
+  "preflight:library": {
+   "decision": "refused",
+   "why": "every argument but package, character.only, logical.return, quietly and warn.conflicts (lib.loc, pos, help and the rest) is refused before any argument is evaluated"
+  },
+  "preflight:require": {
+   "decision": "refused",
+   "why": "the same refusals as library()'s preflight, before any argument is evaluated"
+  },
+  "import:collections": {
+   "decision": "internal",
+   "why": "ChainMap, the session's search path over its tables: no host effect"
+  },
+  "builtin:suppressPackageStartupMessages": {
+   "decision": "internal",
+   "why": "evaluates its expr, read unevaluated, with what attaching a package writes dropped: no host effect"
+  },
+  "builtin:Sys.getenv": {
+   "decision": "internal",
+   "why": "reads or writes only the session's synthetic environment map (sysenv.py: a fixed allow-list); never the host process's environment"
+  },
+  "builtin:Sys.setenv": {
+   "decision": "internal",
+   "why": "reads or writes only the session's synthetic environment map (sysenv.py: a fixed allow-list); never the host process's environment"
+  },
+  "builtin:Sys.unsetenv": {
+   "decision": "internal",
+   "why": "reads or writes only the session's synthetic environment map (sysenv.py: a fixed allow-list); never the host process's environment"
+  },
+  "builtin:R.Version": {
+   "decision": "internal",
+   "why": "returns fixed session constants (sysenv.py); no host effect"
+  },
+  "builtin:interactive": {
+   "decision": "internal",
+   "why": "returns fixed session constants (sysenv.py); no host effect"
+  },
+  "builtin:commandArgs": {
+   "decision": "internal",
+   "why": "returns fixed session constants (sysenv.py); no host effect"
+  },
+  "builtin:l10n_info": {
+   "decision": "internal",
+   "why": "returns fixed session constants (sysenv.py); no host effect"
+  },
+  "builtin:Sys.getlocale": {
+   "decision": "internal",
+   "why": "returns fixed session constants (sysenv.py); no host effect"
+  },
+  "builtin:capabilities": {
+   "decision": "internal",
+   "why": "returns fixed session constants (sysenv.py); no host effect"
+  },
+  "builtin:R.home": {
+   "decision": "internal",
+   "why": "returns fixed session constants (sysenv.py); no host effect"
+  },
+  "value:R.version": {
+   "decision": "internal",
+   "why": "a fixed constant: R 4.5.3's version fields and Sagebrush's host fields; nothing read from the host"
+  },
+  "value:version": {
+   "decision": "internal",
+   "why": "a fixed constant: R 4.5.3's version fields and Sagebrush's host fields; nothing read from the host"
+  },
+  "value:R.version.string": {
+   "decision": "internal",
+   "why": "a fixed constant: R 4.5.3's version fields and Sagebrush's host fields; nothing read from the host"
+  },
+  "value:.Platform": {
+   "decision": "internal",
+   "why": "a fixed constant: R 4.5.3's version fields and Sagebrush's host fields; nothing read from the host"
+  },
+  "builtin:set.seed": {
+   "decision": "internal",
+   "why": "writes .Random.seed in Rill's own global environment only (rng.py)"
+  },
+  "builtin:runif": {
+   "decision": "internal",
+   "why": "draws from the stream in Rill's own .Random.seed; an unseeded stream is seeded through import:random only"
+  },
+  "builtin:rnorm": {
+   "decision": "internal",
+   "why": "draws from the stream in Rill's own .Random.seed; an unseeded stream is seeded through import:random only"
+  },
+  "import:_nprandom": {
+   "decision": "internal",
+   "why": "the runtime's MT19937 (numpy_random.ts): arithmetic on the generator's words only"
+  },
+  "import:random": {
+   "decision": "gated",
+   "why": "Sagebrush's random module (lib/random.py), used only for 32 bits to seed a stream with no (valid) .Random.seed: true entropy, or a reactive notebook cell's seed (src/notebook-session.ts); the bits are only ever the seed, never shown"
+  },
+  "builtin:sample": {
+   "decision": "internal",
+   "why": "draws from the stream in Rill's own .Random.seed; an unseeded stream is seeded through import:random only"
+  },
+  "builtin:sample.int": {
+   "decision": "internal",
+   "why": "draws from the stream in Rill's own .Random.seed; an unseeded stream is seeded through import:random only"
+  },
+  "builtin:RNGkind": {
+   "decision": "internal",
+   "why": "reads the kinds from Rill's own .Random.seed; changing a kind is refused"
+  },
+  "builtin:new.env": {
+   "decision": "internal",
+   "why": "makes an R environment in Rill's own session: no host effect"
+  },
+  "builtin:list2env": {
+   "decision": "internal",
+   "why": "binds a list's elements in an R environment of Rill's session: no host effect"
+  },
+  "builtin:as.environment": {
+   "decision": "internal",
+   "why": "returns Rill's own environments only (the global one, base's, the empty one, or one made from a list); every other search path entry is refused, never a host module"
+  },
+  "builtin:local": {
+   "decision": "internal",
+   "why": "evaluates R code in an R environment of Rill's session: no host effect"
+  },
+  "builtin:assign": {
+   "decision": "internal",
+   "why": "binds an R variable in an environment of Rill's session only (design §9: a host's name is only an R name)"
+  },
+  "builtin:get": {
+   "decision": "internal",
+   "why": "looks a name up only in Rill's own environments, R's base names, Rill's builtins and datasets (design §9: a host's name is not found)"
+  },
+  "builtin:get0": {
+   "decision": "internal",
+   "why": "looks a name up as get() does (design §9: a host's name is not found)"
+  },
+  "builtin:mget": {
+   "decision": "internal",
+   "why": "looks names up as get() does (design §9: a host's name is not found)"
+  },
+  "builtin:delayedAssign": {
+   "decision": "internal",
+   "why": "binds an R promise in an environment of Rill's session: no host effect"
+  },
+  "builtin:is.environment": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "builtin:globalenv": {
+   "decision": "internal",
+   "why": "returns Rill's own global environment: no host effect"
+  },
+  "builtin:emptyenv": {
+   "decision": "internal",
+   "why": "returns R's empty environment, which Rill keeps no bindings in: no host effect"
+  },
+  "builtin:baseenv": {
+   "decision": "internal",
+   "why": "returns a marker for R's base environment: no host effect"
+  },
+  "builtin:environmentName": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "builtin:parent.env": {
+   "decision": "internal",
+   "why": "returns an environment of Rill's session: no host effect"
+  },
+  "builtin:topenv": {
+   "decision": "internal",
+   "why": "returns Rill's own global environment: no host effect"
+  },
+  "builtin:parent.frame": {
+   "decision": "internal",
+   "why": "returns the R environment the current R function was called from: no host effect"
+  },
+  "builtin:nargs": {
+   "decision": "internal",
+   "why": "counts the current R call's arguments: no host effect"
+  },
+  "builtin:as.list": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "builtin:eapply": {
+   "decision": "internal",
+   "why": "calls an R function on an R environment's values: no host effect"
+  },
+  "value:.GlobalEnv": {
+   "decision": "internal",
+   "why": "Rill's own global environment"
+  },
+  "builtin:help": {
+   "decision": "internal",
+   "why": "a soft refusal: writes a note to stderr and returns invisible NULL; its topic is read unevaluated, never run, and no help text, file or network is touched"
+  },
+  "builtin:?": {
+   "decision": "internal",
+   "why": "a soft refusal: writes a note to stderr and returns invisible NULL; its topic is read unevaluated, never run, and no help text, file or network is touched"
+  },
+  "builtin:example": {
+   "decision": "internal",
+   "why": "a soft refusal: writes a note to stderr and returns invisible NULL; its topic is read unevaluated, never run, and no help text, file or network is touched"
+  },
+  "builtin:demo": {
+   "decision": "internal",
+   "why": "a soft refusal: writes a note to stderr and returns invisible NULL; its topic is read unevaluated, never run, and no help text, file or network is touched"
+  },
+  "builtin:help.start": {
+   "decision": "internal",
+   "why": "a soft refusal: writes a note to stderr and returns invisible NULL; its topic is read unevaluated, never run, and no help text, file or network is touched"
+  },
+  "builtin:help.search": {
+   "decision": "internal",
+   "why": "a soft refusal: writes a note to stderr and returns invisible NULL; its topic is read unevaluated, never run, and no help text, file or network is touched"
   }
  }
 }

@@ -10,7 +10,7 @@ import type { Conn } from "../src/notebook-pair";
 import { GATEWAY_LIMITS } from "../src/local-gateway";
 
 // `sagebrush notebook --pair` (src/notebook-pair.ts), phase 2: the pairing alone.  Cases K1–K23 as frozen with the
-// grader (/scratch/sagebrush-reviews/grader-local-kernel-phase2-cases-FROZEN.md), and r2's K24–K36 (the v3 addendum
+// the test review (a review evidence folder), and r2's K24–K36 (the v3 addendum
 // 0ed06c46 with amendment A 41231169; the run authority 704bf85c and its fixture notes 202fcacc and 1ed98a23); each
 // test's name starts with its case.  A raw socket plays the page (so a handshake or a frame can be wrong on purpose),
 // on an injected clock; the gate's cases use a stub socket whose buffered bytes the test sets.

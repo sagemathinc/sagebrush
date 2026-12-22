@@ -19,6 +19,30 @@ import { answerOnly } from "./answer-only";
 
 interface Found { node: DocNode; parent: DocGroup | null; siblings: DocNode[] }
 
+/** Whether a key is a menu's, not the board's: the focus in an open menu (the account's, File, More), whose keys run
+ * and move among its items; or Enter or Space on a button opening a menu or a dialog, which it presses. A closed
+ * menu's button keeping the focus leaves the other keys the board's: a note clicked then takes its arrows. */
+export function menuKey(e: Event): boolean {
+  const t = e.target instanceof Element ? e.target : null;
+  if (!t) return false;
+  if (t.closest('[role="menu"]:not([hidden]), .menu:not([hidden])')) return true;
+  // (the button of a menu that is open, the focus left on it: its keys are the menu's until it closes (PageDown
+  //  doesn't turn the page behind File))
+  const opener = t.closest("[aria-haspopup]");
+  if (opener?.parentElement?.querySelector(':scope > [role="menu"]:not([hidden]), :scope > .menu:not([hidden])')) return true;
+  return e instanceof KeyboardEvent && (e.key === "Enter" || e.key === " ") && !!opener;
+}
+/** Whether a key is a focused control's own: plain Enter or Space on a button, link, select or menu item in a panel
+ * or menu (Submit's panel, say) presses it, never the selected note's editor (its Close closes the panel).  A bar's
+ * button that kept the focus after a note was clicked leaves the board its keys (Enter opens the note, Alt+Enter adds
+ * one below it), as before. */
+export function controlKey(e: KeyboardEvent): boolean {
+  const t = e.target instanceof Element ? e.target : null;
+  if (!t || (e.key !== "Enter" && e.key !== " ") || e.altKey || e.ctrlKey || e.metaKey) return false;
+  // (Space presses buttons and the like, never a link)
+  const pressed = e.key === " " ? 'button, select, summary, [role="button"], [role="menuitem"]' : 'button, a[href], select, summary, [role="button"], [role="menuitem"]';
+  return !!t.closest(pressed) && !!t.closest('[role="dialog"], dialog, [role="menu"], .menu');
+}
 export function find(doc: BoardDoc | BoardPage, id: string): Found | null {
   const walk = (list: DocNode[], parent: DocGroup | null): Found | null => {
     for (const n of list) {
@@ -173,7 +197,7 @@ export class Editor {
       if (this.erasing.value) { this.connecting.value = false; this.selecting.value = false; this.drawing.value = false; this.select(null); this.close(); }
     }), effect(() => { if (!this.editing.value) { this.selecting.value = false; this.drawing.value = false; this.erasing.value = false; } }));
     // (Space held: a drag pans, whatever the tool)
-    this.listen(window, "keydown", (e) => { if (e.key === " " && !this.typing() && this.isActive()) this.space = true; });
+    this.listen(window, "keydown", (e) => { if (e.key === " " && !this.typing() && this.isActive() && !menuKey(e)) this.space = true; });
     this.listen(window, "keyup", (e) => { if (e.key === " ") this.space = false; });
   }
   // (the page's events it listens to, and its effects, until destroy())
@@ -245,7 +269,7 @@ export class Editor {
   get writing() {
     return !!this.inplace;
   }
-  /** While the page is leaving (making where it goes, astra's CORR-134-1): nothing starts being
+  /** While the page is leaving (making where it goes, the correctness review's CORR-134-1): nothing starts being
    * written, and no change is made, so nothing can be written that the leaving would lose. */
   private leaving = false;
   holdForLeaving(on: boolean) {
@@ -256,10 +280,10 @@ export class Editor {
     if (this.inplace && !this.board.item(this.inplace.id)) this.inplace.abandon();
   }
   async undo() {
-    // (not while the page is leaving: astra's CORR-59D-1; nor in View, which writes nothing)
+    // (not while the page is leaving: the correctness review's CORR-59D-1; nor in View, which writes nothing)
     if (this.leaving || !this.on) return;
     // (what is being written is kept first: it is what undo takes back; and View again after that wait, if the board
-    // left Edit meanwhile: astra's MODE658-UNDO-1)
+    // left Edit meanwhile: the correctness review's MODE658-UNDO-1)
     await this.inplace?.end();
     if (this.leaving || !this.on) return;
     const cur = this.doc(), prev = this.undos.pop();
@@ -758,7 +782,7 @@ export class Editor {
     return JSON.stringify({ "sagebrush-board": 1, nodes, edges, at, ...(pics.size ? { images } : {}) });
   }
   private clip(e: ClipboardEvent, cut: boolean) {
-    if (!this.isActive() || this.inDrawer()) return;
+    if (!this.isActive() || this.inDrawer() || menuKey(e)) return;
     if (!this.on || this.panel || this.typing()) return;
     const text = this.copied();
     if (!text) return;
@@ -767,8 +791,8 @@ export class Editor {
     if (cut) this.deleteSelected();
   }
   private paste(e: ClipboardEvent) {
-    // (as copy and cut: not with the focus, or the text selected, in the drawer)
-    if (!this.isActive() || this.inDrawer()) return;
+    // (as copy and cut: not with the focus, or the text selected, in the drawer, nor in an open menu)
+    if (!this.isActive() || this.inDrawer() || menuKey(e)) return;
     if (!this.on || this.panel || this.typing()) return;
     // a picture (a screenshot, say): a note that is it, in the middle of the view
     const pics = [...(e.clipboardData?.files ?? [])].filter((f) => f.type.startsWith("image/"));
@@ -1018,7 +1042,7 @@ export class Editor {
 
   // A press on the add-another control: the new item when that pointer is
   // released there (one released off it, or cancelled, adds nothing; another
-  // pointer's release is not its: daybreak2's INPUT-AS-1).
+  // pointer's release is not its: the hardening review's INPUT-AS-1).
   private addSamePress(e: PointerEvent): boolean {
     const id = this.connecting.value ? null : this.board.addSameAt(e.clientX, e.clientY, e.pointerType === "touch");
     if (!id) return false;
@@ -1035,7 +1059,7 @@ export class Editor {
     addEventListener("pointercancel", cancel);
     return true;
   }
-  // (an addition under way: no other starts until it is done, daybreak2's INPUT-AS-2)
+  // (an addition under way: no other starts until it is done, the hardening review's INPUT-AS-2)
   private adding = false;
 
   /**
@@ -1078,7 +1102,7 @@ export class Editor {
     if (kept === null || !this.board.item(nid)) return;
     // (its size was a guess until laid out (a question's options, a note's
     // width): measured now, and if it is over another item there, moved to
-    // the place that size finds, in the same undo step, astra's CORR-2B8-1)
+    // the place that size finds, in the same undo step, the correctness review's CORR-2B8-1)
     const now = this.board.item(nid)!, src = this.board.item(id) ?? it;
     if (this.inWay(src, now.x, now.y, now.w, now.h, nid).length) {
       const to = this.spotBelow(src, now.w, now.h, nid);
@@ -1322,8 +1346,9 @@ export class Editor {
     if (mod && e.key.toLowerCase() === "z") { e.shiftKey ? this.redo() : this.undo(); }
     else if (mod && e.key.toLowerCase() === "y") this.redo();
     // (the rest are the selection's: not with the focus, or the text selected, in the drawer, whose keys they aren't;
-    // undo and redo, above, are the board's wherever the focus is)
-    else if (!this.on || this.inDrawer()) return;
+    // nor a menu's (menuKey: the focus in an open menu, or Enter on its button); undo and redo, above, are the
+    // board's wherever the focus is)
+    else if (!this.on || this.inDrawer() || menuKey(e) || controlKey(e)) return;
     else if ((e.key === "Delete" || e.key === "Backspace") && this.edgeSel !== null) this.deleteEdge(this.edgeSel);
     else if (e.key === "Enter" && this.edgeSel !== null) this.openEdge(this.edgeSel);
     else if (e.key === "Escape" && this.edgeSel !== null) this.selectEdge(null);
@@ -1354,7 +1379,7 @@ export class Editor {
 export function sameKind(n: DocNode, id: string, shown?: { w: number; h: number }): { node: DocNode; label: string; h: number; write: boolean } | null {
   const pick = <T extends object>(o: T, keys: string[]) => Object.fromEntries(keys.filter((k) => (o as any)[k] !== undefined).map((k) => [k, structuredClone((o as any)[k])]));
   if (n.kind === "ink") return null;
-  // (a group: as large as it shows, its items' room included, astra's CORR-2B8-2)
+  // (a group: as large as it shows, its items' room included, the correctness review's CORR-2B8-2)
   if (n.kind === "group") { const w = Math.round(shown?.w ?? n.w ?? GROUP_W), h = Math.round(shown?.h ?? n.h ?? GROUP_H); return { node: { id: "g" + id, kind: "group", title: "", children: [], ...pick(n, ["layout", "columns", "direction", "color"]), w, h }, label: "Group", h, write: true }; }
   if (n.kind === "sticker") return { node: { id: "k" + id, kind: "sticker", ...pick(n, ["emoji", "icon", "color", "w"]) }, label: "Sticker", h: n.w ?? STICKER_SIZE, write: false };
   if (n.kind === "ask") return { node: { id: "q" + id, kind: "ask", text: "", ...pick(n, ["input", "options", "min", "max", "step", "low", "high", "lines", "color", "w"]) } as DocNode, label: "Question", h: 110, write: false };

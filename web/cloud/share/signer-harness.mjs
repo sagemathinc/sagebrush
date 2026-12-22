@@ -62,7 +62,7 @@ const CALLER = `export default {
 
 // (the fleet's tables the person's and the pairing routes use, as test-fleet-pairing.mjs applies them)
 const FLEET_MIGRATIONS = ["0001_fleet_leases.sql", "0002_fleet_writers_chain_hosts.sql", "0003_fleet_writers_grants_transfers.sql", "0004_fleet_request_nonces.sql", "0005_fleet_accounts_and_bytes.sql", "0006_fleet_pairings.sql",
-  "0009_fleet_chain_entries_signed_max.sql", "0010_fleet_grants_signed_max.sql", "0011_fleet_transfers_signed_max.sql", "0012_fleet_host_certs_signed_max.sql", "0013_fleet_revocations_signed_max.sql"];
+  "0009_fleet_chain_entries_signed_max.sql", "0010_fleet_grants_signed_max.sql", "0011_fleet_transfers_signed_max.sql", "0012_fleet_host_certs_signed_max.sql", "0013_fleet_revocations_signed_max.sql", "0018_fleet_host_self_revocations.sql", "0019_fleet_host_liveness.sql"];
 
 // (a bundle built with Bun.build: the site's generated build-id.ts stubbed, and, with `openGate`, the fleet's own
 // signer_required gate (person.ts, pairing.ts) cut out, a mutant for the rows that show the public fetch's refusal
@@ -149,7 +149,7 @@ export async function signerRow(db, { account = crypto.randomUUID(), reauthMs = 
   const token = randomBytes(32).toString("base64url");
   await db.prepare("INSERT OR IGNORE INTO accounts (account_id, created, last_login) VALUES (?1, ?2, ?2)").bind(account, at).run();
   const abs = at + 8 * 3600;
-  const row = { token_hash: sha(token), account_id: account, created: at, expires: Math.min(abs, lastUsed + 3600), kind, abs_expires: abs, validated: at, idle_s: 3600, last_used: lastUsed, reauth_ms: reauthMs, provider_sid: `session_${randomBytes(6).toString("hex")}`, ...set };
+  const row = { token_hash: sha(token), account_id: account, created: at, expires: Math.min(abs, lastUsed + 3600), kind, abs_expires: abs, validated: at, idle_s: 3600, last_used: lastUsed, reauth_ms: reauthMs, fresh_until: reauthMs === null || reauthMs === undefined ? null : reauthMs + 15 * 60_000, provider_sid: `session_${randomBytes(6).toString("hex")}`, ...set };
   const cols = Object.keys(row);
   await db.prepare(`INSERT INTO sessions (${cols.join(", ")}) VALUES (${cols.map((_, i) => `?${i + 1}`).join(", ")})`).bind(...cols.map((c) => row[c])).run();
   return { account, token, hash: row.token_hash, cookie: `${SIGNER_COOKIE}=${token}`, row };

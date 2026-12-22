@@ -1,7 +1,7 @@
 // Where you were in a .tex (design/view-state.md, kind tex): the source's top line and cursor, and the preview's top
 // group and the offset in it, kept in this browser and put back when the file is opened again. Its own chunk,
 // /sagebrush-latex-view.js, fetched as the page opens a file; the page keeps only the import and the guard that says
-// the person has moved before it came (daybreak2's SIZE plan for V1, Nov 10)
+// the person has moved before it came (the hardening review's SIZE plan for V1, Nov 10)
 import { keepView, viewToRestore, type View } from "../workspace/view-state";
 
 type Ed = {

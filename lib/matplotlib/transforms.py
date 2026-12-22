@@ -75,3 +75,85 @@ class Bbox:
 
     def __str__(self):
         return "Bbox(x0=%r, y0=%r, x1=%r, y1=%r)" % (self.x0, self.y0, self.x1, self.y1)
+
+
+class IdentityTransform:
+    """The transform that changes nothing: transform(values) is the values, as an array."""
+
+    def transform(self, values):
+        import numpy as np
+        return np.asarray(values)
+
+    def __repr__(self):
+        return "IdentityTransform()"
+
+
+class CompositeGenericTransform:
+    """An Axes' transData, data coordinates to the display's (pixels from the figure's lower left corner at the
+    figure's dpi), as matplotlib's for linear axes: the Axes' box (get_position) and its limits as they are now;
+    transData - transData is the IdentityTransform."""
+
+    def __init__(self, ax=None, inverse=False, frozen=None):
+        # (frozen: the affine (sx, tx, sy, ty) fixed when it was made, an inverted transData's)
+        self._ax, self._inverse, self._frozen = ax, inverse, frozen
+
+    def __sub__(self, other):
+        if other is self:
+            return IdentityTransform()
+        raise NotImplementedError("subtracting another transform from transData is not in Sagebrush yet")
+
+    def _affine(self):
+        """(sx, tx, sy, ty): display = s * data + t on each axis"""
+        ax = self._ax
+        if ax is None:
+            raise NotImplementedError("transData.transform (display coordinates) is not in Sagebrush yet")
+        if ax.get_xscale() != "linear" or ax.get_yscale() != "linear":
+            raise NotImplementedError("transData.transform on a %s axis is not in Sagebrush yet"
+                                      % ("log" if "log" in (ax.get_xscale(), ax.get_yscale()) else "nonlinear"))
+        fig = ax.figure
+        w, h = fig.get_size_inches()
+        w, h = w * fig.dpi, h * fig.dpi
+        (x0, x1), (y0, y1) = ax.get_xlim(), ax.get_ylim()
+        drawn = ax.__dict__.get("_drawn_box")
+        if drawn is not None:
+            # (while the figure is drawn: the box Sagebrush drew the Axes in (SVG units, 100 an inch, y down), so a
+            # text placed in display coordinates lands where the Axes' data is drawn)
+            k = fig.dpi / 100.0
+            bx0, by1 = drawn[0] * k, h - drawn[1] * k
+            bw, bh = drawn[2] * k, drawn[3] * k
+        else:
+            b = ax.get_position()
+            bx0, bw, bh = b.x0 * w, (b.x1 - b.x0) * w, (b.y1 - b.y0) * h
+            by1 = b.y1 * h
+        sx, sy = bw / (x1 - x0), bh / (y1 - y0)
+        return sx, bx0 - sx * x0, sy, (by1 - bh) - sy * y0
+
+    def transform(self, values):
+        import numpy as np
+        a = np.asarray(values, dtype=float)
+        pts = a.reshape(-1, 2)
+        sx, tx, sy, ty = self._frozen if self._frozen is not None else self._affine()
+        if self._inverse:
+            out = np.column_stack(((pts[:, 0] - tx) / sx, (pts[:, 1] - ty) / sy))
+        else:
+            out = np.column_stack((sx * pts[:, 0] + tx, sy * pts[:, 1] + ty))
+        return out.reshape(a.shape)
+
+    def transform_point(self, point):
+        return self.transform(point)
+
+    def transform_path(self, path):
+        from matplotlib.path import Path
+        return Path(self.transform(path.vertices), path.codes)
+
+    def inverted(self):
+        """Display coordinates back to data coordinates, with the Axes' limits and box as they are now: matplotlib's
+        inverse of an affine transform is a copy made when it is asked for, so limits set later don't move it."""
+        return CompositeGenericTransform(self._ax, not self._inverse,
+                                         self._frozen if self._frozen is not None else self._affine())
+
+
+try:
+    __import__("_not_yet").install(__name__)
+except ImportError:  # (this file under CPython, loaded by path: no hook to install)
+    pass

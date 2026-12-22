@@ -1,0 +1,29 @@
+[
+    GSet{@ 6 @},
+    GSet{@ 4, 5 @},
+    GSet{@ 1, 2, 3 @}
+]
+[
+    GSet{@ 6 @},
+    GSet{@ 4, 5 @},
+    GSet{@ 1, 2, 3 @}
+]
+GSet{@ 4, 5 @}
+GSet{@ 4, 5 @}
+GSetIndx GSetIndx
+[
+    GSet{@ 4, 5 @},
+    GSet{@ 1, 2, 3 @}
+]
+[
+    GSet{@ 1, 2, 3, 4 @}
+]
+GSet{@ 4, 5 @}
+true true false
+GSetIndx GSet{@ 2, 3, 1 @}
+GSetIndx [
+    GSet{@ 2, 3, 1 @}
+]
+SetIndx {@ 2, 3, 1 @}
+SetIndx
+SetIndx

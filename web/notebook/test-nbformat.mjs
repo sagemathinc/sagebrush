@@ -36,10 +36,10 @@ const own = { cells: [{ id: "a", code: "x", outputs: [] }, { id: "b", type: "mar
 check(fromNbformat(own) === own, "a document in Sagebrush's shape: returned as it is", null);
 const mixed = fromNbformat({ cells: [{ id: "a", code: "x" }, { cell_type: "markdown", source: "m" }] });
 check(J(mixed.cells[0]) === J({ id: "a", code: "x" }) && mixed.cells[1].type === "markdown" && mixed.cells[1].code === "m", "a cell in each shape: only the nbformat one converted", mixed.cells);
-// (ids: one nbformat doesn't allow (a space, 65 characters) is replaced by a new one; a valid one is kept: grader's N9)
+// (ids: one nbformat doesn't allow (a space, 65 characters) is replaced by a new one; a valid one is kept: the test review's N9)
 const ids = fromNbformat({ cells: [{ cell_type: "code", id: "a b", source: "1" }, { cell_type: "code", id: "x".repeat(65), source: "2" }, { cell_type: "code", id: "ok_id-1", source: "3" }] }).cells.map((c) => c.id);
 check(ids[0] !== "a b" && ids[1] !== "x".repeat(65) && ids.every((i) => /^[a-zA-Z0-9_-]{1,64}$/.test(i)) && ids[2] === "ok_id-1", "an id nbformat doesn't allow (a space, 65 characters) gets a new one; a valid one is kept", ids);
-// (a cell already Sagebrush's (its code text) stays exactly as given, even carrying nbformat's fields too: grader's N4)
+// (a cell already Sagebrush's (its code text) stays exactly as given, even carrying nbformat's fields too: the test review's N4)
 const both = { code: "x", type: "markdown", cell_type: "markdown", source: "y" };
 const mix = fromNbformat({ cells: [both, { cell_type: "code", source: "z" }] });
 check(mix.cells[0] === both && mix.cells[0].code === "x" && mix.cells[1].code === "z", "a cell with its code text stays as given (code x), whatever nbformat fields it also carries; the nbformat one beside it is converted", mix.cells);
@@ -50,7 +50,7 @@ for (const v of [null, undefined, 5, "x", [], { cells: "no" }, { title: "a board
 check(cellOf({ source: "s" }).type === "raw" && fromNbformat({ cells: [{ source: "s", code: 5 }] }).cells[0].code === "s", "a cell with source and no code text: nbformat's (raw when it names no kind)", null);
 
 // (nbformat 3's heading cells: a level 1 to 6 (none given, 1), anything else refused before any text is made, by fromFile
-// and the workspace alike: astra's NBF928-1)
+// and the workspace alike: the correctness review's NBF928-1)
 const head = (level) => fromNbformat({ cells: [{ cell_type: "heading", source: "T", ...(level === undefined ? {} : { level }) }] }).cells[0];
 check(head(undefined).type === "markdown" && head(undefined).code === "# T" && head(3).code === "### T" && head(6).code === "###### T", "a heading cell: Markdown, its level's #s (none given: 1)", [head(undefined), head(3)]);
 const refused = (f) => { try { f(); return false; } catch (e) { return e instanceof Error && /^a heading cell's level is 1 to 6, not /.test(e.message); } };

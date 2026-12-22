@@ -1,6 +1,6 @@
 # p-adic extensions in Sage mode: Eisenstein quadratic extensions of Qp and
 # Zp (lib/_sage_padic_ext.py) and polynomial rings over Qp and Zp, against a
-# real Sage (/scratch/sage-oracle/sage/sage).  Exceptions print their type.
+# real Sage (the local Sage oracle).  Exceptions print their type.
 def t(label, f):
     try:
         print(label, '->', f())

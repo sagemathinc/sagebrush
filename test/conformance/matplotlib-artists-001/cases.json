@@ -1,0 +1,770 @@
+{
+  "format": 1,
+  "status": "synthetic-acceptance-corpus",
+  "context": {
+    "names": [
+      "plt",
+      "np"
+    ],
+    "setup": "fig, ax = plt.subplots(figsize=(4, 3), dpi=100)",
+    "reset": "Fresh figure/axes and matplotlib.rcdefaults per row; no inherited artists or rc state."
+  },
+  "cases": [
+    {
+      "id": "MA001-A01",
+      "family": "arrow",
+      "issue": 4157,
+      "contract": "Horizontal full arrow baseline; polygon head and shaft, automatic view limits.",
+      "prepare": "fig, ax = plt.subplots(figsize=(4, 3), dpi=100)",
+      "operation": "artist = ax.arrow(1, 2, 2, 0, width=0.1, head_width=0.4, head_length=0.5)",
+      "after": "",
+      "artist_phase": "construction",
+      "input_kind": "ordinary",
+      "observe": [
+        "operation",
+        "warnings",
+        "axes_before",
+        "axes_after",
+        "axes_counts",
+        "artist"
+      ],
+      "sensitivity": [
+        "missing-head",
+        "wrong-direction",
+        "wrong-limits"
+      ]
+    },
+    {
+      "id": "MA001-A02",
+      "family": "arrow",
+      "issue": 4157,
+      "contract": "Vertical negative displacement rotates the polygon; defaults derived from explicit shaft width.",
+      "prepare": "fig, ax = plt.subplots(figsize=(4, 3), dpi=100)",
+      "operation": "artist = ax.arrow(1, 2, 0, -2, width=0.1)",
+      "after": "",
+      "artist_phase": "construction",
+      "input_kind": "ordinary",
+      "observe": [
+        "operation",
+        "warnings",
+        "axes_before",
+        "axes_after",
+        "axes_counts",
+        "artist"
+      ],
+      "sensitivity": [
+        "ignored-dy",
+        "wrong-direction"
+      ]
+    },
+    {
+      "id": "MA001-A03",
+      "family": "arrow",
+      "issue": 4157,
+      "contract": "Oblique negative-x positive-y displacement translates and rotates geometry.",
+      "prepare": "fig, ax = plt.subplots(figsize=(4, 3), dpi=100)",
+      "operation": "artist = ax.arrow(2, -1, -2, 1, width=0.1, head_width=0.4, head_length=0.5)",
+      "after": "",
+      "artist_phase": "construction",
+      "input_kind": "ordinary",
+      "observe": [
+        "operation",
+        "warnings",
+        "axes_before",
+        "axes_after",
+        "axes_counts",
+        "artist"
+      ],
+      "sensitivity": [
+        "ignored-dx",
+        "wrong-direction"
+      ]
+    },
+    {
+      "id": "MA001-A04",
+      "family": "arrow",
+      "issue": 4157,
+      "contract": "Stateful pyplot wrapper returns and registers FancyArrow with default geometry.",
+      "prepare": "fig, ax = plt.subplots(figsize=(4, 3), dpi=100)",
+      "operation": "artist = plt.arrow(0, 1, 1, 2)",
+      "after": "",
+      "artist_phase": "construction",
+      "input_kind": "ordinary",
+      "observe": [
+        "operation",
+        "warnings",
+        "axes_before",
+        "axes_after",
+        "axes_counts",
+        "artist"
+      ],
+      "sensitivity": [
+        "wrong-return-class",
+        "missing-registration"
+      ]
+    },
+    {
+      "id": "MA001-A05",
+      "family": "arrow",
+      "issue": 4157,
+      "contract": "Shaft width differs from A01; public path must change.",
+      "prepare": "fig, ax = plt.subplots(figsize=(4, 3), dpi=100)",
+      "operation": "artist = ax.arrow(1, 2, 2, 0, width=0.25, head_width=0.4, head_length=0.5)",
+      "after": "",
+      "artist_phase": "construction",
+      "input_kind": "ordinary",
+      "observe": [
+        "operation",
+        "warnings",
+        "axes_before",
+        "axes_after",
+        "axes_counts",
+        "artist"
+      ],
+      "sensitivity": [
+        "ignored-width"
+      ]
+    },
+    {
+      "id": "MA001-A06",
+      "family": "arrow",
+      "issue": 4157,
+      "contract": "Head width differs from A01 independently of shaft.",
+      "prepare": "fig, ax = plt.subplots(figsize=(4, 3), dpi=100)",
+      "operation": "artist = ax.arrow(1, 2, 2, 0, width=0.1, head_width=0.8, head_length=0.5)",
+      "after": "",
+      "artist_phase": "construction",
+      "input_kind": "ordinary",
+      "observe": [
+        "operation",
+        "warnings",
+        "axes_before",
+        "axes_after",
+        "axes_counts",
+        "artist"
+      ],
+      "sensitivity": [
+        "ignored-head-width"
+      ]
+    },
+    {
+      "id": "MA001-A07",
+      "family": "arrow",
+      "issue": 4157,
+      "contract": "Head length differs from A01 independently of width.",
+      "prepare": "fig, ax = plt.subplots(figsize=(4, 3), dpi=100)",
+      "operation": "artist = ax.arrow(1, 2, 2, 0, width=0.1, head_width=0.4, head_length=0.9)",
+      "after": "",
+      "artist_phase": "construction",
+      "input_kind": "ordinary",
+      "observe": [
+        "operation",
+        "warnings",
+        "axes_before",
+        "axes_after",
+        "axes_counts",
+        "artist"
+      ],
+      "sensitivity": [
+        "ignored-head-length"
+      ]
+    },
+    {
+      "id": "MA001-A08",
+      "family": "arrow",
+      "issue": 4157,
+      "contract": "Including head in total length changes tip placement relative to A01.",
+      "prepare": "fig, ax = plt.subplots(figsize=(4, 3), dpi=100)",
+      "operation": "artist = ax.arrow(1, 2, 2, 0, width=0.1, head_width=0.4, head_length=0.5, length_includes_head=True)",
+      "after": "",
+      "artist_phase": "construction",
+      "input_kind": "ordinary",
+      "observe": [
+        "operation",
+        "warnings",
+        "axes_before",
+        "axes_after",
+        "axes_counts",
+        "artist"
+      ],
+      "sensitivity": [
+        "ignored-length-includes-head"
+      ]
+    },
+    {
+      "id": "MA001-A09",
+      "family": "arrow",
+      "issue": 4157,
+      "contract": "Overhang changes the head base geometry relative to A01.",
+      "prepare": "fig, ax = plt.subplots(figsize=(4, 3), dpi=100)",
+      "operation": "artist = ax.arrow(1, 2, 2, 0, width=0.1, head_width=0.4, head_length=0.5, overhang=0.5)",
+      "after": "",
+      "artist_phase": "construction",
+      "input_kind": "ordinary",
+      "observe": [
+        "operation",
+        "warnings",
+        "axes_before",
+        "axes_after",
+        "axes_counts",
+        "artist"
+      ],
+      "sensitivity": [
+        "ignored-overhang"
+      ]
+    },
+    {
+      "id": "MA001-A10",
+      "family": "arrow",
+      "issue": 4157,
+      "contract": "Left half-arrow retains asymmetric head/shaft geometry.",
+      "prepare": "fig, ax = plt.subplots(figsize=(4, 3), dpi=100)",
+      "operation": "artist = ax.arrow(1, 2, 2, 0, width=0.1, head_width=0.4, head_length=0.5, shape='left')",
+      "after": "",
+      "artist_phase": "construction",
+      "input_kind": "ordinary",
+      "observe": [
+        "operation",
+        "warnings",
+        "axes_before",
+        "axes_after",
+        "axes_counts",
+        "artist"
+      ],
+      "sensitivity": [
+        "ignored-shape"
+      ]
+    },
+    {
+      "id": "MA001-A11",
+      "family": "arrow",
+      "issue": 4157,
+      "contract": "Right half-arrow is distinct from left/full.",
+      "prepare": "fig, ax = plt.subplots(figsize=(4, 3), dpi=100)",
+      "operation": "artist = ax.arrow(1, 2, 2, 0, width=0.1, head_width=0.4, head_length=0.5, shape='right')",
+      "after": "",
+      "artist_phase": "construction",
+      "input_kind": "ordinary",
+      "observe": [
+        "operation",
+        "warnings",
+        "axes_before",
+        "axes_after",
+        "axes_counts",
+        "artist"
+      ],
+      "sensitivity": [
+        "ignored-shape",
+        "mirrored-half"
+      ]
+    },
+    {
+      "id": "MA001-A12",
+      "family": "arrow",
+      "issue": 4157,
+      "contract": "Head-at-origin flag changes geometry relative to A01.",
+      "prepare": "fig, ax = plt.subplots(figsize=(4, 3), dpi=100)",
+      "operation": "artist = ax.arrow(1, 2, 2, 0, width=0.1, head_width=0.4, head_length=0.5, head_starts_at_zero=True)",
+      "after": "",
+      "artist_phase": "construction",
+      "input_kind": "ordinary",
+      "observe": [
+        "operation",
+        "warnings",
+        "axes_before",
+        "axes_after",
+        "axes_counts",
+        "artist"
+      ],
+      "sensitivity": [
+        "ignored-head-start"
+      ]
+    },
+    {
+      "id": "MA001-A13",
+      "family": "arrow",
+      "issue": 4157,
+      "contract": "Zero displacement is an edge geometry; record actual empty/nonempty path and limits.",
+      "prepare": "fig, ax = plt.subplots(figsize=(4, 3), dpi=100)",
+      "operation": "artist = ax.arrow(1, -1, 0, 0, width=0.1)",
+      "after": "",
+      "artist_phase": "construction",
+      "input_kind": "edge",
+      "observe": [
+        "operation",
+        "warnings",
+        "axes_before",
+        "axes_after",
+        "axes_counts",
+        "artist"
+      ],
+      "sensitivity": [
+        "fabricated-path",
+        "wrong-limits"
+      ]
+    },
+    {
+      "id": "MA001-A14",
+      "family": "arrow",
+      "issue": 4157,
+      "contract": "Explicit zero head dimensions distinguish intentional headless geometry.",
+      "prepare": "fig, ax = plt.subplots(figsize=(4, 3), dpi=100)",
+      "operation": "artist = ax.arrow(0, 0, 2, 0, width=0.1, head_width=0, head_length=0)",
+      "after": "",
+      "artist_phase": "construction",
+      "input_kind": "edge",
+      "observe": [
+        "operation",
+        "warnings",
+        "axes_before",
+        "axes_after",
+        "axes_counts",
+        "artist"
+      ],
+      "sensitivity": [
+        "unconditional-head"
+      ]
+    },
+    {
+      "id": "MA001-A15",
+      "family": "arrow",
+      "issue": 4157,
+      "contract": "Common label, fill, alpha and line-width keywords survive in public properties.",
+      "prepare": "fig, ax = plt.subplots(figsize=(4, 3), dpi=100)",
+      "operation": "artist = ax.arrow(1, 2, 2, 0, width=0.1, head_width=0.4, head_length=0.5, label='vector', fill=False, alpha=0.5, linewidth=2, edgecolor='red')",
+      "after": "",
+      "artist_phase": "construction",
+      "input_kind": "ordinary",
+      "observe": [
+        "operation",
+        "warnings",
+        "axes_before",
+        "axes_after",
+        "axes_counts",
+        "artist"
+      ],
+      "sensitivity": [
+        "ignored-label",
+        "ignored-style"
+      ]
+    },
+    {
+      "id": "MA001-A16",
+      "family": "arrow",
+      "issue": 4157,
+      "contract": "Adding an arrow respects fixed inverted axes limits.",
+      "prepare": "fig, ax = plt.subplots(figsize=(4, 3), dpi=100); ax.set_xlim(5, -3); ax.set_ylim(4, -2)",
+      "operation": "artist = ax.arrow(1, 2, 2, 0, width=0.1, head_width=0.4, head_length=0.5)",
+      "after": "",
+      "artist_phase": "construction",
+      "input_kind": "ordinary",
+      "observe": [
+        "operation",
+        "warnings",
+        "axes_before",
+        "axes_after",
+        "axes_counts",
+        "artist"
+      ],
+      "sensitivity": [
+        "wrong-limits",
+        "reenabled-autoscale"
+      ]
+    },
+    {
+      "id": "MA001-A17",
+      "family": "arrow",
+      "issue": 4157,
+      "contract": "Unsupported shape name: capture actual reference exception and operation phase.",
+      "prepare": "fig, ax = plt.subplots(figsize=(4, 3), dpi=100)",
+      "operation": "artist = ax.arrow(1, 2, 2, 0, width=0.1, head_width=0.4, head_length=0.5, shape='diagonal')",
+      "after": "",
+      "artist_phase": "construction",
+      "input_kind": "documented-domain-violation",
+      "observe": [
+        "operation",
+        "warnings",
+        "axes_before",
+        "axes_after",
+        "axes_counts",
+        "artist"
+      ],
+      "sensitivity": [
+        "accepted-invalid-shape"
+      ]
+    },
+    {
+      "id": "MA001-A18",
+      "family": "arrow",
+      "issue": 4157,
+      "contract": "pyplot.arrow registers on the current second subplot and returns that registered artist.",
+      "prepare": "fig, axes_pair = plt.subplots(1, 2, figsize=(4, 3), dpi=100)\nother_ax, ax = axes_pair",
+      "operation": "plt.sca(ax)\nartist = plt.arrow(0, 1, 1, 2)",
+      "after": "",
+      "artist_phase": "construction",
+      "input_kind": "ordinary",
+      "observe": [
+        "operation",
+        "warnings",
+        "axes_before",
+        "axes_after",
+        "axes_counts",
+        "artist"
+      ],
+      "sensitivity": [
+        "wrong-current-axes",
+        "missing-registration",
+        "distinct-copy-return"
+      ]
+    },
+    {
+      "id": "MA001-T01",
+      "family": "table",
+      "issue": 4158,
+      "contract": "Rectangular text grid, explicit bbox, keys and post-layout cell geometry.",
+      "prepare": "fig, ax = plt.subplots(figsize=(4, 3), dpi=100)",
+      "operation": "artist = ax.table(cellText=[['A', 'B'], ['C', 'D']], bbox=[0.1, 0.2, 0.8, 0.5])",
+      "after": "artist.auto_set_font_size(False)",
+      "artist_phase": "layout",
+      "input_kind": "ordinary",
+      "observe": [
+        "operation",
+        "warnings",
+        "axes_before",
+        "axes_after",
+        "axes_counts",
+        "artist",
+        "axes_after_layout"
+      ],
+      "sensitivity": [
+        "lost-cell",
+        "lost-text",
+        "wrong-bbox",
+        "wrong-limits"
+      ]
+    },
+    {
+      "id": "MA001-T02",
+      "family": "table",
+      "issue": 4158,
+      "contract": "Unequal column widths with centered location; no row-header fitting.",
+      "prepare": "fig, ax = plt.subplots(figsize=(4, 3), dpi=100)",
+      "operation": "artist = ax.table(cellText=[[\"A\", \"B\"], [\"C\", \"D\"]], colWidths=[0.25, 0.75], loc=\"center\")",
+      "after": "artist.auto_set_font_size(False)",
+      "artist_phase": "layout",
+      "input_kind": "ordinary",
+      "observe": [
+        "operation",
+        "warnings",
+        "axes_before",
+        "axes_after",
+        "axes_counts",
+        "artist",
+        "axes_after_layout"
+      ],
+      "sensitivity": [
+        "ignored-colwidth",
+        "wrong-location"
+      ]
+    },
+    {
+      "id": "MA001-T03",
+      "family": "table",
+      "issue": 4158,
+      "contract": "Column headers add distinct keyed cells and preserve header text/alignment.",
+      "prepare": "fig, ax = plt.subplots(figsize=(4, 3), dpi=100)",
+      "operation": "artist = ax.table(cellText=[[\"2\", \"5\"]], colLabels=[\"u\", \"v\"], colLoc=\"left\", bbox=[0.1, 0.2, 0.8, 0.5])",
+      "after": "artist.auto_set_font_size(False)",
+      "artist_phase": "layout",
+      "input_kind": "ordinary",
+      "observe": [
+        "operation",
+        "warnings",
+        "axes_before",
+        "axes_after",
+        "axes_counts",
+        "artist",
+        "axes_after_layout"
+      ],
+      "sensitivity": [
+        "lost-header",
+        "wrong-col-alignment"
+      ]
+    },
+    {
+      "id": "MA001-T04",
+      "family": "table",
+      "issue": 4158,
+      "contract": "Row headers: original keys/text/alignment and construction geometry only; automatic header-width fitting excluded.",
+      "prepare": "fig, ax = plt.subplots(figsize=(4, 3), dpi=100)",
+      "operation": "artist = ax.table(cellText=[[\"2\", \"5\"], [\"3\", \"7\"]], rowLabels=[\"r\", \"s\"], rowLoc=\"right\", colWidths=[0.3, 0.4])",
+      "after": "artist.auto_set_font_size(False)",
+      "artist_phase": "construction",
+      "input_kind": "ordinary",
+      "observe": [
+        "operation",
+        "warnings",
+        "axes_before",
+        "axes_after",
+        "axes_counts",
+        "artist"
+      ],
+      "sensitivity": [
+        "lost-row-header",
+        "wrong-row-alignment"
+      ]
+    },
+    {
+      "id": "MA001-T05",
+      "family": "table",
+      "issue": 4158,
+      "contract": "Left cell alignment changes text metadata relative to default-right T01.",
+      "prepare": "fig, ax = plt.subplots(figsize=(4, 3), dpi=100)",
+      "operation": "artist = ax.table(cellText=[['A', 'B'], ['C', 'D']], cellLoc='left', bbox=[0.1, 0.2, 0.8, 0.5])",
+      "after": "artist.auto_set_font_size(False)",
+      "artist_phase": "layout",
+      "input_kind": "ordinary",
+      "observe": [
+        "operation",
+        "warnings",
+        "axes_before",
+        "axes_after",
+        "axes_counts",
+        "artist",
+        "axes_after_layout"
+      ],
+      "sensitivity": [
+        "ignored-cellLoc"
+      ]
+    },
+    {
+      "id": "MA001-T06",
+      "family": "table",
+      "issue": 4158,
+      "contract": "Center cell alignment remains distinct from both left and right.",
+      "prepare": "fig, ax = plt.subplots(figsize=(4, 3), dpi=100)",
+      "operation": "artist = ax.table(cellText=[['A', 'B'], ['C', 'D']], cellLoc='center', bbox=[0.1, 0.2, 0.8, 0.5])",
+      "after": "artist.auto_set_font_size(False)",
+      "artist_phase": "layout",
+      "input_kind": "ordinary",
+      "observe": [
+        "operation",
+        "warnings",
+        "axes_before",
+        "axes_after",
+        "axes_counts",
+        "artist",
+        "axes_after_layout"
+      ],
+      "sensitivity": [
+        "ignored-cellLoc"
+      ]
+    },
+    {
+      "id": "MA001-T07",
+      "family": "table",
+      "issue": 4158,
+      "contract": "Upper-right location changes layout relative to centered T02.",
+      "prepare": "fig, ax = plt.subplots(figsize=(4, 3), dpi=100)",
+      "operation": "artist = ax.table(cellText=[[\"A\", \"B\"], [\"C\", \"D\"]], colWidths=[0.25, 0.75], loc=\"upper right\")",
+      "after": "artist.auto_set_font_size(False)",
+      "artist_phase": "layout",
+      "input_kind": "ordinary",
+      "observe": [
+        "operation",
+        "warnings",
+        "axes_before",
+        "axes_after",
+        "axes_counts",
+        "artist",
+        "axes_after_layout"
+      ],
+      "sensitivity": [
+        "ignored-loc"
+      ]
+    },
+    {
+      "id": "MA001-T08",
+      "family": "table",
+      "issue": 4158,
+      "contract": "Explicit bbox overrides location; compare geometry with T01.",
+      "prepare": "fig, ax = plt.subplots(figsize=(4, 3), dpi=100)",
+      "operation": "artist = ax.table(cellText=[['A', 'B'], ['C', 'D']], loc='upper left', bbox=[0.1, 0.2, 0.8, 0.5])",
+      "after": "artist.auto_set_font_size(False)",
+      "artist_phase": "layout",
+      "input_kind": "ordinary",
+      "observe": [
+        "operation",
+        "warnings",
+        "axes_before",
+        "axes_after",
+        "axes_counts",
+        "artist",
+        "axes_after_layout"
+      ],
+      "sensitivity": [
+        "wrong-bbox-precedence"
+      ]
+    },
+    {
+      "id": "MA001-T09",
+      "family": "table",
+      "issue": 4158,
+      "contract": "Colours-only table still has cell keys/text and face colours.",
+      "prepare": "fig, ax = plt.subplots(figsize=(4, 3), dpi=100)",
+      "operation": "artist = ax.table(cellColours=[[\"white\", \"cyan\"]], bbox=[0.1, 0.2, 0.8, 0.5])",
+      "after": "artist.auto_set_font_size(False)",
+      "artist_phase": "layout",
+      "input_kind": "ordinary",
+      "observe": [
+        "operation",
+        "warnings",
+        "axes_before",
+        "axes_after",
+        "axes_counts",
+        "artist",
+        "axes_after_layout"
+      ],
+      "sensitivity": [
+        "lost-colours",
+        "missing-blank-cell"
+      ]
+    },
+    {
+      "id": "MA001-T10",
+      "family": "table",
+      "issue": 4158,
+      "contract": "An empty string is a real cell, not a dropped cell.",
+      "prepare": "fig, ax = plt.subplots(figsize=(4, 3), dpi=100)",
+      "operation": "artist = ax.table(cellText=[[\"\", \"7\"]], bbox=[0.1, 0.2, 0.8, 0.5])",
+      "after": "artist.auto_set_font_size(False)",
+      "artist_phase": "layout",
+      "input_kind": "edge",
+      "observe": [
+        "operation",
+        "warnings",
+        "axes_before",
+        "axes_after",
+        "axes_counts",
+        "artist",
+        "axes_after_layout"
+      ],
+      "sensitivity": [
+        "dropped-empty-text"
+      ]
+    },
+    {
+      "id": "MA001-T11",
+      "family": "table",
+      "issue": 4158,
+      "contract": "Public scale changes construction widths/heights without a draw that relayouts them.",
+      "prepare": "fig, ax = plt.subplots(figsize=(4, 3), dpi=100)",
+      "operation": "artist = ax.table(cellText=[[\"a\", \"b\"]], colWidths=[0.25, 0.5])",
+      "after": "artist.auto_set_font_size(False); artist.scale(2, 0.5)",
+      "artist_phase": "construction",
+      "input_kind": "ordinary",
+      "observe": [
+        "operation",
+        "warnings",
+        "axes_before",
+        "axes_after",
+        "axes_counts",
+        "artist"
+      ],
+      "sensitivity": [
+        "ignored-scale"
+      ]
+    },
+    {
+      "id": "MA001-T12",
+      "family": "table",
+      "issue": 4158,
+      "contract": "Public cell/text mutations remain visible in construction state.",
+      "prepare": "fig, ax = plt.subplots(figsize=(4, 3), dpi=100)",
+      "operation": "artist = ax.table(cellText=[['A', 'B'], ['C', 'D']], bbox=[0.1, 0.2, 0.8, 0.5])",
+      "after": "artist.auto_set_font_size(False); cell = artist[(0, 0)]; cell.get_text().set_text('edited'); cell.get_text().set_horizontalalignment('center'); cell.set_xy((0.25, 0.125)); cell.set_width(0.2); cell.set_height(0.3)",
+      "artist_phase": "construction",
+      "input_kind": "ordinary",
+      "observe": [
+        "operation",
+        "warnings",
+        "axes_before",
+        "axes_after",
+        "axes_counts",
+        "artist"
+      ],
+      "sensitivity": [
+        "lost-edit",
+        "ignored-xy",
+        "ignored-cell-size"
+      ]
+    },
+    {
+      "id": "MA001-T13",
+      "family": "table",
+      "issue": 4158,
+      "contract": "Horizontal-only edges produce exact visible-edge/path-code metadata.",
+      "prepare": "fig, ax = plt.subplots(figsize=(4, 3), dpi=100)",
+      "operation": "artist = ax.table(cellText=[['A', 'B'], ['C', 'D']], edges='horizontal', bbox=[0.1, 0.2, 0.8, 0.5])",
+      "after": "artist.auto_set_font_size(False)",
+      "artist_phase": "layout",
+      "input_kind": "ordinary",
+      "observe": [
+        "operation",
+        "warnings",
+        "axes_before",
+        "axes_after",
+        "axes_counts",
+        "artist",
+        "axes_after_layout"
+      ],
+      "sensitivity": [
+        "ignored-edges"
+      ]
+    },
+    {
+      "id": "MA001-T14",
+      "family": "table",
+      "issue": 4158,
+      "contract": "Ragged rows violate the documented rectangular-grid requirement.",
+      "prepare": "fig, ax = plt.subplots(figsize=(4, 3), dpi=100)",
+      "operation": "artist = ax.table(cellText=[[\"a\", \"b\"], [\"c\"]])",
+      "after": "",
+      "artist_phase": "construction",
+      "input_kind": "documented-domain-violation",
+      "observe": [
+        "operation",
+        "warnings",
+        "axes_before",
+        "axes_after",
+        "axes_counts",
+        "artist"
+      ],
+      "sensitivity": [
+        "accepted-ragged-grid"
+      ]
+    },
+    {
+      "id": "MA001-T15",
+      "family": "table",
+      "issue": 4158,
+      "contract": "Neither text nor colours violates the documented required-input condition.",
+      "prepare": "fig, ax = plt.subplots(figsize=(4, 3), dpi=100)",
+      "operation": "artist = ax.table()",
+      "after": "",
+      "artist_phase": "construction",
+      "input_kind": "documented-domain-violation",
+      "observe": [
+        "operation",
+        "warnings",
+        "axes_before",
+        "axes_after",
+        "axes_counts",
+        "artist"
+      ],
+      "sensitivity": [
+        "accepted-missing-content"
+      ]
+    }
+  ]
+}

@@ -1,0 +1,293 @@
+{
+  "format": 1,
+  "cases": [
+    {
+      "id": "SP114B-symbols-000",
+      "family": "symbols",
+      "feature": "single-name string returns scalar",
+      "program": "from sympy import symbols",
+      "expression": "symbols('a')",
+      "ordering": "ordered"
+    },
+    {
+      "id": "SP114B-symbols-001",
+      "family": "symbols",
+      "feature": "whitespace names return tuple",
+      "program": "",
+      "expression": "sp.symbols('a b')",
+      "ordering": "ordered"
+    },
+    {
+      "id": "SP114B-symbols-002",
+      "family": "symbols",
+      "feature": "seq keyword retains singleton sequence",
+      "program": "",
+      "expression": "sp.symbols('a', seq=True)",
+      "ordering": "ordered"
+    },
+    {
+      "id": "SP114B-symbols-003",
+      "family": "symbols",
+      "feature": "numeric range expands symbol names",
+      "program": "",
+      "expression": "sp.symbols('t0:3')",
+      "ordering": "ordered"
+    },
+    {
+      "id": "SP114B-symbols-004",
+      "family": "symbols",
+      "feature": "comma separated names",
+      "program": "",
+      "expression": "sp.symbols('alpha,beta')",
+      "ordering": "ordered"
+    },
+    {
+      "id": "SP114B-symbols-005",
+      "family": "symbols",
+      "feature": "positive assumption on created symbol",
+      "program": "p = sp.symbols('p', positive=True)",
+      "expression": "(p, p.is_positive, p.is_real)",
+      "ordering": "ordered"
+    },
+    {
+      "id": "SP114B-symbols-006",
+      "family": "symbols",
+      "feature": "integer assumption on created symbol",
+      "program": "n = sp.symbols('n', integer=True)",
+      "expression": "(n, n.is_integer, n.is_real)",
+      "ordering": "ordered"
+    },
+    {
+      "id": "SP114B-symbols-007",
+      "family": "symbols",
+      "feature": "list input preserves list container",
+      "program": "",
+      "expression": "sp.symbols(['m', 'n'])",
+      "ordering": "ordered"
+    },
+    {
+      "id": "SP114B-rational-000",
+      "family": "rational",
+      "feature": "zero numerator canonical scalar box",
+      "program": "",
+      "expression": "sp.Rational(0, 7)",
+      "ordering": "ordered"
+    },
+    {
+      "id": "SP114B-rational-001",
+      "family": "rational",
+      "feature": "integral quotient canonical scalar box",
+      "program": "",
+      "expression": "sp.Rational(8, 4)",
+      "ordering": "ordered"
+    },
+    {
+      "id": "SP114B-rational-002",
+      "family": "rational",
+      "feature": "negative denominator sign reduction",
+      "program": "",
+      "expression": "sp.Rational(6, -15)",
+      "ordering": "ordered"
+    },
+    {
+      "id": "SP114B-rational-003",
+      "family": "rational",
+      "feature": "exact decimal string constructor",
+      "program": "",
+      "expression": "sp.Rational('0.125')",
+      "ordering": "ordered"
+    },
+    {
+      "id": "SP114B-rational-004",
+      "family": "rational",
+      "feature": "fraction string constructor",
+      "program": "",
+      "expression": "sp.Rational('5/12')",
+      "ordering": "ordered"
+    },
+    {
+      "id": "SP114B-rational-005",
+      "family": "rational",
+      "feature": "binary exact float constructor",
+      "program": "",
+      "expression": "sp.Rational(0.125)",
+      "ordering": "ordered"
+    },
+    {
+      "id": "SP114B-sympify-000",
+      "family": "sympify",
+      "feature": "fraction string exact rational",
+      "program": "",
+      "expression": "sp.sympify('1/10')",
+      "ordering": "ordered"
+    },
+    {
+      "id": "SP114B-sympify-001",
+      "family": "sympify",
+      "feature": "arithmetic string precedence",
+      "program": "",
+      "expression": "sp.sympify('2 + 3*4')",
+      "ordering": "ordered"
+    },
+    {
+      "id": "SP114B-sympify-002",
+      "family": "sympify",
+      "feature": "symbolic polynomial string",
+      "program": "",
+      "expression": "sp.sympify('(z + 1)**2')",
+      "ordering": "ordered"
+    },
+    {
+      "id": "SP114B-sympify-003",
+      "family": "sympify",
+      "feature": "locals keyword preserves symbol assumptions",
+      "program": "z = sp.Symbol('z', positive=True)\ne = sp.sympify('3*z - 1', locals={'z': z})",
+      "expression": "(e, next(iter(e.free_symbols)).is_positive)",
+      "ordering": "ordered"
+    },
+    {
+      "id": "SP114B-sympify-004",
+      "family": "sympify",
+      "feature": "rational keyword exact exponent string",
+      "program": "",
+      "expression": "sp.sympify('1e-3', rational=True)",
+      "ordering": "ordered"
+    },
+    {
+      "id": "SP114B-sympify-005",
+      "family": "sympify",
+      "feature": "boolean string return scalar type",
+      "program": "",
+      "expression": "sp.sympify('True')",
+      "ordering": "ordered"
+    },
+    {
+      "id": "SP114B-solve-000",
+      "family": "solve",
+      "feature": "repeated polynomial factor distinct-root list",
+      "program": "q = sp.Symbol('q')",
+      "expression": "sp.solve((q - 2)**2, q)",
+      "ordering": "solutions"
+    },
+    {
+      "id": "SP114B-solve-001",
+      "family": "solve",
+      "feature": "nonzero constant empty solution list",
+      "program": "q = sp.Symbol('q')",
+      "expression": "sp.solve(sp.Integer(5), q)",
+      "ordering": "solutions"
+    },
+    {
+      "id": "SP114B-solve-002",
+      "family": "solve",
+      "feature": "Eq input with irrational roots",
+      "program": "q = sp.Symbol('q')",
+      "expression": "sp.solve(sp.Eq(q**2, 3), q)",
+      "ordering": "solutions"
+    },
+    {
+      "id": "SP114B-solve-003",
+      "family": "solve",
+      "feature": "complex quadratic roots",
+      "program": "q = sp.Symbol('q')",
+      "expression": "sp.solve(q**2 + 4, q)",
+      "ordering": "solutions"
+    },
+    {
+      "id": "SP114B-solve-004",
+      "family": "solve",
+      "feature": "cubic with zero and three distinct roots",
+      "program": "q = sp.Symbol('q')",
+      "expression": "sp.solve(q*(q - 1)*(q + 3), q)",
+      "ordering": "solutions"
+    },
+    {
+      "id": "SP114B-solve-005",
+      "family": "solve",
+      "feature": "rational quadratic roots",
+      "program": "q = sp.Symbol('q')",
+      "expression": "sp.solve(6*q**2 - 5*q + 1, q)",
+      "ordering": "solutions"
+    },
+    {
+      "id": "SP114B-solve-006",
+      "family": "solve",
+      "feature": "dict keyword single-variable bindings",
+      "program": "q = sp.Symbol('q')",
+      "expression": "sp.solve(q**2 - 5, q, dict=True)",
+      "ordering": "solutions"
+    },
+    {
+      "id": "SP114B-solve-007",
+      "family": "solve",
+      "feature": "equation and variable list input with dict keyword",
+      "program": "q = sp.Symbol('q')",
+      "expression": "sp.solve([q**2 - 4], [q], dict=True)",
+      "ordering": "solutions"
+    },
+    {
+      "id": "SP114B-solve-008",
+      "family": "solve",
+      "feature": "set keyword preserves variable list and solution tuple set",
+      "program": "q = sp.Symbol('q')",
+      "expression": "sp.solve(q**2 - 2, q, set=True)",
+      "ordering": "ordered"
+    },
+    {
+      "id": "SP114B-comparison-000",
+      "family": "comparison",
+      "feature": "positive substituted integer and greater-than result",
+      "program": "q = sp.Symbol('q')\nr = (q**2 - 3).subs(q, 2)",
+      "expression": "{'value': r, 'positive': r > 0}",
+      "ordering": "ordered"
+    },
+    {
+      "id": "SP114B-comparison-001",
+      "family": "comparison",
+      "feature": "negative substituted integer and less-than result",
+      "program": "q = sp.Symbol('q')\nr = (q**2 - 3).subs(q, 1)",
+      "expression": "(r, r < 0)",
+      "ordering": "ordered"
+    },
+    {
+      "id": "SP114B-comparison-002",
+      "family": "comparison",
+      "feature": "exact rational substituted value and rational threshold",
+      "program": "q = sp.Symbol('q')\nr = (q/3 + 1).subs(q, sp.Rational(1, 2))",
+      "expression": "(r, r <= sp.Rational(7, 6), r > sp.Rational(7, 6))",
+      "ordering": "ordered"
+    },
+    {
+      "id": "SP114B-comparison-003",
+      "family": "comparison",
+      "feature": "zero substituted value equality and non-strict comparison",
+      "program": "q = sp.Symbol('q')\nr = (q**2 - 4).subs(q, 2)",
+      "expression": "(r, r == 0, r >= 0)",
+      "ordering": "ordered"
+    },
+    {
+      "id": "SP114B-comparison-004",
+      "family": "comparison",
+      "feature": "dictionary substitution comparison without float conversion",
+      "program": "q = sp.Symbol('q')\nr = (2*q - 1).subs({q: 3})",
+      "expression": "(r, r > 1, r != 5)",
+      "ordering": "ordered"
+    },
+    {
+      "id": "SP114B-comparison-005",
+      "family": "comparison",
+      "feature": "derivative substitution exact scalar boxing and sign",
+      "program": "q = sp.Symbol('q')\nr = sp.diff(q*(1 - q)/7, q).subs(q, 3)",
+      "expression": "(r, r < 0)",
+      "ordering": "ordered"
+    },
+    {
+      "id": "SP114B-comparison-006",
+      "family": "comparison",
+      "feature": "real false ordered comparisons after rational substitution",
+      "program": "q = sp.Symbol('q')\nr = (q**2 + 2).subs(q, sp.Rational(1, 2))",
+      "expression": "(r, r < 0, r >= sp.Rational(9, 4))",
+      "ordering": "ordered"
+    }
+  ]
+}
