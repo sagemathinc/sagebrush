@@ -2000,6 +2000,9 @@ def _norm_b(nargout, x, p=None):
         if not vec and p is not None and _m._istext(p) and _m._text(p) == "fro":
             v = np.abs(_fvals(x))
             sc = float(np.max(v)) if v.size else 0.0
+            if not _math.isfinite(sc):
+                # (Inf for an Inf, NaN with a NaN, not Inf/Inf's NaN)
+                return sc
             return 0.0 if sc == 0 else float(sc * np.sqrt(np.sum((v / sc) ** 2)))
     args = [full(x)] + ([] if p is None else [full(p)])
     return _FULL["norm"](nargout, *args)
