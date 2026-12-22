@@ -8,7 +8,9 @@
 //
 // Without a database, or a deploy in it, the answer is a 404, as when there was no such file, and a 503 when the database
 // can't answer (it isn't migrated yet, say): the page then says that the list isn't available, and the stamp shows no time.
-import type { D1 } from "./share/server.ts";
+
+// (what this needs of a D1 binding; stated here, since the core imports nothing of the servers')
+interface D1Reads { prepare(sql: string): { bind(...v: unknown[]): { all<T>(): Promise<{ results: T[] }> } } }
 
 const MAX = 100, KEEP_MS = 60_000;
 const RUN = "https://github.com/sagemathinc/sagebrush/actions/runs/", PULL = "https://github.com/sagemathinc/sagebrush/pull/";
@@ -16,7 +18,7 @@ const RUN = "https://github.com/sagemathinc/sagebrush/actions/runs/", PULL = "ht
 interface DeployRow { run_id: string; env: string; at_ms: number; core: string; previous_core: string | null; n: number; prs: string }
 interface NoteRow { number: number; headline: string; summary: string; tags: string; audience: string }
 
-export async function deploysFile(db: D1, brief = false): Promise<{ format: string; deploys: unknown[] } | null> {
+export async function deploysFile(db: D1Reads, brief = false): Promise<{ format: string; deploys: unknown[] } | null> {
   const rows = (await db.prepare("SELECT run_id, env, at_ms, core, previous_core, n, prs FROM site_deploys ORDER BY at_ms DESC, n DESC LIMIT ?1").bind(MAX).all<DeployRow>()).results;
   if (!rows.length) return null;
   const notes = new Map<number, NoteRow>();
@@ -44,7 +46,7 @@ export async function deploysFile(db: D1, brief = false): Promise<{ format: stri
 // (each answer kept a minute in this isolate, per database: every page of the site asks for the stamp's.  Only a finished
 // answer is kept, never a query under way: a Worker may drop one request's I/O, and another would wait on it for ever)
 const kept = new WeakMap<object, Map<boolean, { until: number; text: string | null }>>();
-async function body(db: D1, brief: boolean, now: number): Promise<string | null> {
+async function body(db: D1Reads, brief: boolean, now: number): Promise<string | null> {
   const have = kept.get(db)?.get(brief);
   if (have && now < have.until) return have.text;
   const file = await deploysFile(db, brief), text = file ? JSON.stringify(file) : null;
@@ -53,7 +55,7 @@ async function body(db: D1, brief: boolean, now: number): Promise<string | null>
   return text;
 }
 
-export async function handleDeploys(request: Request, db: D1 | undefined, now: number = Date.now()): Promise<Response | null> {
+export async function handleDeploys(request: Request, db: D1Reads | undefined, now: number = Date.now()): Promise<Response | null> {
   const url = new URL(request.url);
   if (url.pathname !== "/deploys.json" || (request.method !== "GET" && request.method !== "HEAD")) return null;
   let text: string | null = null, failed = false;
