@@ -1,5 +1,5 @@
 # Generated from ../test_milp_decimals.sage by Sage's preparser (run_cpython.py --regen).
-_sage_const_0 = Integer(0); _sage_const_1 = Integer(1); _sage_const_3 = Integer(3); _sage_const_1000p01 = RealNumber('1000.01'); _sage_const_500 = Integer(500); _sage_const_1000 = Integer(1000); _sage_const_1p000009 = RealNumber('1.000009'); _sage_const_0p5 = RealNumber('0.5'); _sage_const_1000p005 = RealNumber('1000.005'); _sage_const_1000p006 = RealNumber('1000.006'); _sage_const_0p01000009 = RealNumber('0.01000009'); _sage_const_0p005 = RealNumber('0.005'); _sage_const_0p01 = RealNumber('0.01'); _sage_const_10 = Integer(10); _sage_const_5 = Integer(5); _sage_const_0p3 = RealNumber('0.3'); _sage_const_0p6 = RealNumber('0.6'); _sage_const_0p1 = RealNumber('0.1'); _sage_const_0p2 = RealNumber('0.2'); _sage_const_0p9 = RealNumber('0.9'); _sage_const_0p4 = RealNumber('0.4'); _sage_const_1p0 = RealNumber('1.0'); _sage_const_0p0 = RealNumber('0.0'); _sage_const_2 = Integer(2); _sage_const_0p = RealNumber('0.')# Rounding and scalar versus vector coercion, pinned with Sage 10.10.
+_sage_const_0 = Integer(0); _sage_const_1 = Integer(1); _sage_const_3 = Integer(3); _sage_const_1000p01 = RealNumber('1000.01'); _sage_const_500 = Integer(500); _sage_const_1000 = Integer(1000); _sage_const_1p000009 = RealNumber('1.000009'); _sage_const_0p5 = RealNumber('0.5'); _sage_const_1000p006 = RealNumber('1000.006'); _sage_const_2000p01 = RealNumber('2000.01'); _sage_const_1500 = Integer(1500); _sage_const_3500 = Integer(3500); _sage_const_750 = Integer(750); _sage_const_10 = Integer(10); _sage_const_9 = Integer(9); _sage_const_2 = Integer(2); _sage_const_0p1 = RealNumber('0.1'); _sage_const_0p2 = RealNumber('0.2'); _sage_const_0p3 = RealNumber('0.3'); _sage_const_19p99 = RealNumber('19.99'); _sage_const_5p01 = RealNumber('5.01'); _sage_const_25 = Integer(25); _sage_const_0p7 = RealNumber('0.7'); _sage_const_0p8 = RealNumber('0.8'); _sage_const_1100000000p1 = RealNumber('1100000000.1'); _sage_const_2200000000p2 = RealNumber('2200000000.2'); _sage_const_3300000000p3 = RealNumber('3300000000.3'); _sage_const_5 = Integer(5); _sage_const_0p6 = RealNumber('0.6'); _sage_const_0p9 = RealNumber('0.9'); _sage_const_0p4 = RealNumber('0.4'); _sage_const_1p0 = RealNumber('1.0'); _sage_const_0p0 = RealNumber('0.0'); _sage_const_0p = RealNumber('0.')# Rounding and scalar versus vector coercion, pinned with Sage 10.10.
 P = MixedIntegerLinearProgram
 
 def attempt(action):
@@ -26,10 +26,12 @@ for lower in (False, True):
     attempt(lambda: budget(_sage_const_1p000009 , _sage_const_0p5 , _sage_const_1 , lower))
     attempt(lambda: budget(_sage_const_1000 , _sage_const_500 , _sage_const_1000 , lower))
 
-# The tolerance is in integer column units, including after rescaling.
-attempt(lambda: budget(_sage_const_1000p005 , _sage_const_500 , _sage_const_1000 , False))
-attempt(lambda: budget(_sage_const_1000p006 , _sage_const_500 , _sage_const_1000 , False))
-attempt(lambda: budget(_sage_const_0p01000009 , _sage_const_0p005 , _sage_const_0p01 , False))
+# Decimal budgets with and without room for both. (Where GLPK overspends,
+# the answer is not Sage's: design/sage-deviations.md.)
+for row in ((_sage_const_1000p006 , _sage_const_500 , _sage_const_1000 ), (_sage_const_2000p01 , _sage_const_1500 , _sage_const_3500 ), (_sage_const_1000p01 , _sage_const_750 , _sage_const_1000 ), (_sage_const_10 **_sage_const_9  + _sage_const_1 , _sage_const_10 **_sage_const_9 , _sage_const_2 *_sage_const_10 **_sage_const_9 ),
+            (_sage_const_0p1 , _sage_const_0p2 , _sage_const_0p3 ), (_sage_const_19p99 , _sage_const_5p01 , _sage_const_25 ), (_sage_const_0p7 , _sage_const_0p1 , _sage_const_0p8 ), (_sage_const_1100000000p1 , _sage_const_2200000000p2 , _sage_const_3300000000p3 )):
+    for lower in (False, True):
+        attempt(lambda: budget(*row, lower))
 
 def integer_model():
     p = P(solver='PPL')

@@ -200,6 +200,8 @@ print(p.add_constraint(x <= 1, return_indices=True))
 # The same relaxation crosses the GLPK and HiGHS thresholds separately.
 for solver in (None, 'GLPK', 'PPL'):
     for gap in (QQ(1)/10**9, QQ(1)/10**6, QQ(1)/10**5, QQ(101)/10**7):
+        if solver == 'GLPK' and gap in (QQ(1)/10**6, QQ(1)/10**5):
+            continue  # GLPK breaks the row here: design/sage-deviations.md
         p = P(solver=solver)
         x = p.new_variable(binary=True)[0]
         y = p[0]

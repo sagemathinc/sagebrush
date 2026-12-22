@@ -1309,7 +1309,6 @@ class MixedIntegerLinearProgram:
 
 _GLPK_INT_TOL = _F(1, 100000)
 _GLPK_PRIMAL_TOL = _F(1, 10000000)
-_GLPK_DUAL_TOL = _F(1, 10000000)
 
 # Measured at the HiGHS presolve boundary. Integer bounds round inward
 # outside 1e-8, even when the LP would accept the residual.
@@ -1465,19 +1464,13 @@ def _round_relaxation(x, frac, rows, lo, hi, glpk_costs=None):
                        activity - upper if upper is not None else 0)
         if residual <= 0:
             continue
-        # Test a GLPK row in the tightest integer column's units.
-        # Rescaling a budget also rescales its admissible residual,
-        # down to the absolute primal feasibility tolerance.
         row_tol = tol
         if glpk_costs:
-            # If the marginal objective change per unit of residual is
-            # below dual resolution, the exact LP cannot predict GLPK's
-            # choice of basis. Do not report a rounded optimum there.
-            if residual > _GLPK_PRIMAL_TOL and any(
-                    0 < abs(glpk_costs[i]) < _GLPK_DUAL_TOL * abs(a[i]) for i in frac):
-                raise MIPSolverException("GLPK: cannot reliably round an ill-scaled relaxation")
-            scale = min((abs(a[i]) for i in glpk_costs if a[i]), default=1)
-            row_tol = max(_GLPK_PRIMAL_TOL, scale * tol)
+            # Only roundoff may be forgiven: GLPK's own integer tolerance can
+            # accept a selection that breaks the row, depending on its basis.
+            scale = max(abs(c) for c in a)
+            size = sum(abs(c * v) for c, v in zip(a, rounded) if c)
+            row_tol = max(_GLPK_PRIMAL_TOL * min(1, scale), size * _F(1, 2**50))
         if residual > row_tol:
             return None
     return rounded

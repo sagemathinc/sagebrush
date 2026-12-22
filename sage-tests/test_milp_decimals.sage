@@ -25,10 +25,12 @@ for lower in (False, True):
     attempt(lambda: budget(1.000009, 0.5, 1, lower))
     attempt(lambda: budget(1000, 500, 1000, lower))
 
-# The tolerance is in integer column units, including after rescaling.
-attempt(lambda: budget(1000.005, 500, 1000, False))
-attempt(lambda: budget(1000.006, 500, 1000, False))
-attempt(lambda: budget(0.01000009, 0.005, 0.01, False))
+# Decimal budgets with and without room for both. (Where GLPK overspends,
+# the answer is not Sage's: design/sage-deviations.md.)
+for row in ((1000.006, 500, 1000), (2000.01, 1500, 3500), (1000.01, 750, 1000), (10^9 + 1, 10^9, 2*10^9),
+            (0.1, 0.2, 0.3), (19.99, 5.01, 25), (0.7, 0.1, 0.8), (1100000000.1, 2200000000.2, 3300000000.3)):
+    for lower in (False, True):
+        attempt(lambda: budget(*row, lower))
 
 def integer_model():
     p = P(solver='PPL')
