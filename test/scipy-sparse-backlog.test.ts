@@ -18,7 +18,7 @@ test("sparse operators: class, format, dtype, shape, stored entries and errors o
 
 test("right answers SciPy 1.18.1 loses are kept, each checked independently", () => {
   const lines = run(dir + "scipy_sparse_right.py").trimEnd().split("\n");
-  assert.equal(lines.length, 17);
+  assert.equal(lines.length, 18);
   for (const line of lines) assert.match(line, / True$/);
 });
 

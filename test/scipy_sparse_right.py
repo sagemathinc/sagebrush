@@ -41,3 +41,7 @@ x, y = np.array([[1, 2], [0, 3]], dtype="int8"), np.array([[.5, 0], [0, .5]])
 check("dia sum", ((s.dia_array(x) + s.dia_array(y)).toarray() == x + y).all()
       and ((s.dia_array(x) - s.dia_array(y)).toarray() == x - y).all())
 check("dia product", (s.dia_array((2, 2)) @ s.dia_array(y)).toarray().tolist() == [[0, 0], [0, 0]])
+# SciPy keeps the dtype of an integer LIL or DOK array divided by a scalar, so toarray() truncates the quotients.
+a = np.array([[1, 2], [0, 3]])
+check("integer quotients", all((lambda q: q.dtype == float and (q.toarray() == a / 2).all())(cls(a) / 2)
+                               for cls in (s.lil_array, s.dok_array, s.lil_matrix, s.dok_matrix)))

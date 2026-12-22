@@ -475,7 +475,7 @@ class _Sparse:
                 self.data[pos[j - i], j] = v
 
     def _cell(self, v):
-        # A quotient kept in an integer LIL or DOK container truncates on conversion; inf and nan raise.
+        # A float that DOK's *= left in an integer container truncates on conversion, as in SciPy; inf and nan raise.
         return int(v) if self.dtype.kind in "iu" and isinstance(v, (float, np.floating)) else v
 
     def _entries(self):
@@ -1326,18 +1326,7 @@ class _Sparse:
             return other
         if _scalarlike(other):
             if self.format in ("lil", "dok"):
-                # These formats promote with the scalar, but retain the actual
-                # quotients in their Python containers until conversion.
-                dtype = (np.zeros(1, dtype=self.dtype) * other).dtype
-                if self.format == "dok":
-                    result = type(self)(self.shape, dtype=dtype)
-                    result._dict = {k: v / other for k, v in self._dict.items()}
-                else:
-                    result = self.copy()
-                    result._dtype = dtype
-                    for i, row in enumerate(self.data):
-                        result.data[i] = [v / other for v in row]
-                return result
+                return self._cell_quotient(other)
             if self.dtype.kind == "c":
                 return self._scale(1 / other)
             return self.astype(float, copy=False)._scale(1 / other)
@@ -1357,6 +1346,28 @@ class _Sparse:
         out[quotient.coords] = quotient.data
         return matrix(out) if self._matrix else out
 
+    def _cell_quotient(self, other):
+        """LIL or DOK divided by a scalar: the dtype, and a zero divisor's results, as CSR's.
+        SciPy keeps an integer dtype here, so that the quotients truncate on conversion.
+        """
+        reciprocal = 1 / other
+        complex_cells = self.dtype.kind == "c"
+        dtype = (np.zeros(1, dtype=self.dtype if complex_cells else float) * reciprocal).dtype
+
+        def quotient(v):
+            # (as a NumPy scalar: a Python one would take a float32 divisor's precision)
+            v = self.dtype.type(v) if complex_cells else np.float64(v)
+            v = v * reciprocal if other == 0 else v / other
+            return v if self.format == "dok" or isinstance(other, np.generic) else v.item()
+        result = self.copy()
+        result._dtype = dtype
+        if self.format == "dok":
+            result._dict = {k: quotient(v) for k, v in self._dict.items()}
+        else:
+            for i, row in enumerate(self.data):
+                result.data[i] = [quotient(v) for v in row]
+        return result
+
     def __truediv__(self, other):
         return self._divide(other)
 
@@ -1367,11 +1378,20 @@ class _Sparse:
         if not _scalarlike(other):
             return NotImplemented
         other = _operand(other)
-        if self.format == "lil":
-            self[:, :] = self / other if divide else self * other
+        if self.format in ("lil", "dok") and divide:
+            result = self / other
+            # Let NumPy raise its casting error for a quotient that doesn't fit, such as an integer array's.
+            with np.errstate(all="ignore"):
+                np.divide(np.ones(1, dtype=self.dtype), other, out=np.ones(1, dtype=self.dtype))
+            if self.format == "lil":
+                self[:, :] = result
+            else:
+                self._dict.update((k, self.dtype.type(v)) for k, v in result._dict.items())
+        elif self.format == "lil":
+            self[:, :] = self * other
         elif self.format == "dok":
             for key, v in self._dict.items():
-                self._dict[key] = v / other if divide else v * other
+                self._dict[key] = v * other
         else:
             np.multiply(self.data, 1. / other if divide else other, out=self.data)
         return self
