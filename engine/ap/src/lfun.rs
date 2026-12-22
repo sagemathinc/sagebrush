@@ -375,6 +375,13 @@ pub fn terms_needed(n: u64, s0_re: f64, t: f64, wp: u64) -> u64 {
 /// t (an exact positive ball; s0 exact too: None otherwise).  Err(M) if
 /// more a_n are needed.
 pub fn lambda_jet(an: &[i64], n: u64, eps: i32, s0: &CBall, k: usize, t: &Ball, wp: u64) -> Result<Option<Jet>, u64> {
+    Ok(lambda_parts(an, n, s0, k, t, wp)?.map(|(p, q)| if eps == 1 { jadd(&p, &q, wp) } else { jsub(&p, &q, wp) }))
+}
+
+/// The two parts of Lambda(s0 + e) = P + eps Q at this t: P from the
+/// Gamma(s, n t / A) terms, Q from the Gamma(2 - s, n / (t A)) terms,
+/// each with its own tail bound.
+pub fn lambda_parts(an: &[i64], n: u64, s0: &CBall, k: usize, t: &Ball, wp: u64) -> Result<Option<(Jet, Jet)>, u64> {
     let len = k + 1;
     // (t and s0 must be exact: the series cancel from about e^x, which
     // would blow an input radius up by as much)
@@ -398,7 +405,8 @@ pub fn lambda_jet(an: &[i64], n: u64, eps: i32, s0: &CBall, k: usize, t: &Ball, 
         let g1 = gamma_jet(&s1, len, wp)?;
         let g2 = gamma_jet(&s2, len, wp)?;
         let tinv = t.recip(wp)?;
-        let mut acc = zeros(len);
+        let mut accp = zeros(len);
+        let mut accq = zeros(len);
         for (i, &a) in an.iter().enumerate().take(m as usize + 1).skip(1) {
             if a == 0 {
                 continue;
@@ -415,12 +423,13 @@ pub fn lambda_jet(an: &[i64], n: u64, eps: i32, s0: &CBall, k: usize, t: &Ball, 
             let y2 = jscale(&exp_lin(&lan, len, wp), &s2.scale(&lan, wp).exp(wp)?, wp);
             let x2 = nb.mul(&tinv, wp).div(&a_, wp)?;
             let p2 = reflect(&jmul(&y2, &inc_gamma_jet(&s2, &g2, &x2, wp)?, wp));
-            let term = if eps == 1 { jadd(&p1, &p2, wp) } else { jsub(&p1, &p2, wp) };
-            acc = jadd(&acc, &jscale_real(&term, &Ball::from_i64(a), wp), wp);
+            let ab = Ball::from_i64(a);
+            accp = jadd(&accp, &jscale_real(&p1, &ab, wp), wp);
+            accq = jadd(&accq, &jscale_real(&p2, &ab, wp), wp);
         }
-        let tail = tail_bound(&s1.re, t, &a_, m, 64)?.add(tail_bound(&s2.re, &tinv, &a_, m, 64)?);
-        add_cauchy(&mut acc, tail);
-        Some(acc)
+        add_cauchy(&mut accp, tail_bound(&s1.re, t, &a_, m, 64)?);
+        add_cauchy(&mut accq, tail_bound(&s2.re, &tinv, &a_, m, 64)?);
+        Some((accp, accq))
     })())
 }
 
@@ -438,6 +447,106 @@ pub fn l_jet(an: &[i64], n: u64, eps: i32, s0: &CBall, k: usize, t: &Ball, wp: u
         let g = gamma_jet(s0, len, wp)?;
         Some(jmul(&jmul(&lam, &ainv, wp), &g.rgamma, wp))
     })())
+}
+
+/// Why an evaluation stopped.
+#[derive(Clone, Debug, PartialEq)]
+pub enum LfunError {
+    /// a_n up to this M are needed.
+    NeedTerms(u64),
+    /// Lambda at the two splitting points does not agree for the given
+    /// root number (or for either, when none is given): wrong conductor,
+    /// coefficients or root number.
+    CheckFailed,
+    /// Neither root number could be excluded at this s (give it).
+    RootNumberUndecided,
+    /// The enclosures did not reach the precision asked for.
+    Imprecise,
+    /// An input the method does not take (s inexact, a ball operation
+    /// undecided).
+    Unsupported,
+}
+
+/// L^(j)(E, s0) for j = 0..=k, enclosed, the root number used, and the
+/// working precision that reached the target.
+#[derive(Clone, Debug)]
+pub struct LValues {
+    pub eps: i32,
+    pub derivs: Vec<CBall>,
+    pub wp: u64,
+}
+
+fn agree(a: &Jet, b: &Jet) -> bool {
+    a.iter().zip(b).all(|(x, y)| x.overlaps(y))
+}
+
+fn tight(v: &[CBall], prec: u64) -> bool {
+    v.iter().all(|z| {
+        let scale = z.upper_abs().max(Mag::pow2(0));
+        let rad = z.re.rad().add(z.im.rad());
+        rad <= scale.mul_2exp(-(prec as i64))
+    })
+}
+
+/// L^(j)(E, s0), j <= k, to about prec bits (relative to max(1, |value|)),
+/// with Dokchitser's check: Lambda is computed with the splitting points
+/// t = 1 and t = 9/8, and the two must agree for the root number used.
+/// eps None: the root number is the one of +1 and -1 that passes the check
+/// (RootNumberUndecided if both keep passing).  The working precision
+/// rises until the target is met (three rungs).
+pub fn l_values(an: &[i64], n: u64, eps: Option<i32>, s0: &CBall, k: usize, prec: u64) -> Result<LValues, LfunError> {
+    let prec = prec.clamp(16, 4096);
+    let t1 = Ball::one();
+    let t2 = Ball::exact(BigInt::from(9), -3);
+    let mut wp = prec + 16;
+    for _rung in 0..3 {
+        let (p1, q1) = lambda_parts(an, n, s0, k, &t1, wp).map_err(LfunError::NeedTerms)?.ok_or(LfunError::Unsupported)?;
+        let (p2, q2) = lambda_parts(an, n, s0, k, &t2, wp).map_err(LfunError::NeedTerms)?.ok_or(LfunError::Unsupported)?;
+        let lam = |p: &Jet, q: &Jet, e: i32| if e == 1 { jadd(p, q, wp) } else { jsub(p, q, wp) };
+        let ok = |e: i32| agree(&lam(&p1, &q1, e), &lam(&p2, &q2, e));
+        let e = match eps {
+            Some(e) if e == 1 || e == -1 => {
+                if !ok(e) {
+                    return Err(LfunError::CheckFailed);
+                }
+                e
+            }
+            Some(_) => return Err(LfunError::Unsupported),
+            None => match (ok(1), ok(-1)) {
+                (true, false) => 1,
+                (false, true) => -1,
+                (false, false) => return Err(LfunError::CheckFailed),
+                (true, true) => {
+                    wp *= 2;
+                    continue;
+                }
+            },
+        };
+        let lam = lam(&p1, &q1, e);
+        let len = k + 1;
+        let a_ = Ball::from_i64(n as i64).sqrt(wp).and_then(|r| r.div(&pi(wp).mul_2exp(1), wp)).ok_or(LfunError::Unsupported)?;
+        let la = a_.log(wp).ok_or(LfunError::Unsupported)?;
+        let ainv = jscale(&exp_lin(&la.neg(), len, wp), &s0.scale(&la.neg(), wp).exp(wp).ok_or(LfunError::Unsupported)?, wp);
+        let g = gamma_jet(s0, len, wp).ok_or(LfunError::Unsupported)?;
+        let l = jmul(&jmul(&lam, &ainv, wp), &g.rgamma, wp);
+        // L^(j) = j! [e^j] L
+        let mut f = Ball::one();
+        let derivs: Vec<CBall> = l
+            .iter()
+            .enumerate()
+            .map(|(j, c)| {
+                if j > 0 {
+                    f = f.mul_i64(j as i64, wp);
+                }
+                c.scale(&f, wp)
+            })
+            .collect();
+        if tight(&derivs, prec) {
+            return Ok(LValues { eps: e, derivs, wp });
+        }
+        wp *= 2;
+    }
+    Err(if eps.is_none() { LfunError::RootNumberUndecided } else { LfunError::Imprecise })
 }
 
 #[cfg(test)]
@@ -590,5 +699,26 @@ mod tests {
         let b = lambda_jet(&c37, 37, 1, &s, 0, &t2, wp).unwrap().unwrap();
         assert!(!a[0].overlaps(&b[0]), "a wrong root number must fail the check: {} {}", a[0], b[0]);
         eprintln!("L(37a1, 0.75 + 6i) Lambda {:?}", approx(&a[0]));
+    }
+
+    #[test]
+    fn derivatives_at_1_for_ranks_2_and_3() {
+        // 389a1 (rank 2, w = 1, a_389 = 1): L''(E,1) = 1.51863300057685
+        let c389 = anlist([0, 1, 1, -2, 0], 3000, &[(389, 1)]);
+        let v = l_values(&c389, 389, None, &cb(1.0, 0.0), 3, 64).unwrap();
+        assert_eq!(v.eps, 1);
+        assert!(v.derivs[0].overlaps(&CBall::zero()) && v.derivs[1].overlaps(&CBall::zero()));
+        eprintln!("389a1 L''(1) = {} (wp {})", v.derivs[2], v.wp);
+        assert!((v.derivs[2].re.to_f64_approx() - 1.518_633_000_576_85).abs() < 1e-12, "{}", v.derivs[2]);
+        // 5077a1 (rank 3, w = -1, a_5077 = -1): L(1) = L'(1) = L''(1) = 0
+        // contain 0, L^(3)(1) does not
+        let c5077 = anlist([0, 0, 1, -7, 6], 12000, &[(5077, -1)]);
+        let v = l_values(&c5077, 5077, None, &cb(1.0, 0.0), 3, 64).unwrap();
+        assert_eq!(v.eps, -1);
+        assert!(v.derivs[1].overlaps(&CBall::zero()));
+        assert!(v.derivs[3].re.is_nonzero());
+        eprintln!("5077a1 L'''(1) = {} (wp {})", v.derivs[3], v.wp);
+        // a wrong conductor fails the check
+        assert!(matches!(l_values(&c389, 388, None, &cb(1.0, 0.0), 0, 64), Err(LfunError::CheckFailed)));
     }
 }
