@@ -67,3 +67,15 @@ test("identical, as R", { timeout: 300000 }, () => {
     assert.ok(err.includes("doesn't support " + what), p + " " + err);
   });
 });
+
+const ORDER: [string, string, string, number][] = [
+  ["identical(1,1,ignore.environment={cat(\"e\");FALSE},num.eq={cat(\"q\");TRUE})\n",
+   "qe[1] TRUE\n", "", 0],
+  ["identical(1,1,extptr.as.ref={cat(\"r\");FALSE},ignore.srcref={cat(\"s\");TRUE},ignore.environment={cat(\"e\");FALSE},ignore.bytecode={cat(\"b\");TRUE},attrib.as.set={cat(\"a\");TRUE},single.NA={cat(\"n\");TRUE},num.eq={cat(\"q\");TRUE})\n",
+   "qnabesr[1] TRUE\n", "", 0],
+];
+
+test("identical argument order, as R 4.5.3", { timeout: 300000 }, () => {
+  const got = run(ORDER.map(([p]) => p));
+  ORDER.forEach(([p, out, err, status], i) => assert.deepEqual(got[i], [out, err, status], p));
+});

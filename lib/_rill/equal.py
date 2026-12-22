@@ -361,9 +361,11 @@ def _identical_steps(sess, call, args):
             err.frames = ("identical",)
             raise err
         forced[name] = (yield a.expr) if isinstance(a, LazyArg) else a
-    for name, a in args:
-        if name not in _FLAGS:
+    # _FLAGS is in formal order, independent of the order used at the call site.
+    for name in _FLAGS:
+        if name not in vals:
             continue
+        a = vals[name]
         v = (yield a.expr) if isinstance(a, LazyArg) else a
         if not (isinstance(v, RVector) and v.type == "logical" and len(v.data) == 1 and not v.attrs
                 and v.data[0] is _FLAGS[name]):
