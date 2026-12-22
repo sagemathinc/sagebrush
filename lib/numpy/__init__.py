@@ -7085,8 +7085,21 @@ def interp(x, xp, fp, left=None, right=None, period=None):
 
 
 def convolve(a, v, mode="full"):
+    return _convolve(a, v, mode, False)
+
+
+def correlate(a, v, mode="valid"):
+    return _convolve(a, asarray(v)[::-1].conj(), mode, True)
+
+
+def _convolve(a, v, mode, correlation):
     a, v = asarray(a).ravel(), asarray(v).ravel()
-    if a.size < v.size:
+    if a.size == 0:
+        raise ValueError("first array argument cannot be empty" if correlation else "a cannot be empty")
+    if v.size == 0:
+        raise ValueError("second array argument cannot be empty" if correlation else "v cannot be empty")
+    swapped = a.size < v.size
+    if swapped:
         a, v = v, a
     n, m = a.size, v.size
     av, vv = a.tolist(), v.tolist()
@@ -7099,15 +7112,12 @@ def convolve(a, v, mode="full"):
     if mode == "full":
         return r
     if mode == "same":
-        start = (m - 1) // 2
+        # NumPy reverses a swapped correlation after cropping, so for even m the extra term is trimmed on the left.
+        start = m // 2 if correlation and swapped else (m - 1) // 2
         return r[start:start + n]
     if mode == "valid":
         return r[m - 1:n]
     raise ValueError("mode must be 'full', 'same' or 'valid'")
-
-
-def correlate(a, v, mode="valid"):
-    return convolve(a, asarray(v)[::-1].conj(), mode)
 
 
 def histogram(a, bins=10, range=None, density=None, weights=None):
