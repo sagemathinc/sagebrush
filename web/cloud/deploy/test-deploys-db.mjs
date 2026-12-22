@@ -1,16 +1,23 @@
 // ci: checks.3 order=138 runner=bun
 // The site's /deploys.json from the share database (web/deploys-db.ts), and what fills it after a deploy
 // (web/cloud/deploy/site-changes.mjs), on a real SQLite with the migration's own tables; GitHub and D1 are local fakes.
-//   bun web/test-deploys-db.mjs
+//   bun web/cloud/deploy/test-deploys-db.mjs
 import { Database } from "bun:sqlite";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { handleDeploys } from "./deploys-db.ts";
-import { parseDeploys } from "./deploys.ts";
-import { handleChanges } from "./changes.ts";
-import { NOTES_FILE, between, landed, main, makeD1, notesOf, sync } from "./cloud/deploy/site-changes.mjs";
-import { NOTES_FILE as PREPARED, readNotes } from "../scripts/change-notes/prepare.mjs";
+import { handleDeploys } from "../../deploys-db.ts";
+import { parseDeploys } from "../../deploys.ts";
+import { handleChanges } from "../../changes.ts";
+import { NOTES_FILE, between, landed, main, makeD1, notesOf, sync } from "./site-changes.mjs";
+import { NOTES_FILE as PREPARED, readNotes } from "../../../scripts/change-notes/prepare.mjs";
+||||||| e0cf19e053:web/test-deploys-db.mjs
+import { readFileSync } from "node:fs";
+import { handleDeploys } from "../../deploys-db.ts";
+import { parseDeploys } from "../../deploys.ts";
+import { handleChanges } from "../../changes.ts";
+import { between, landed, makeD1, notesOf, sync } from "./site-changes.mjs";
+import { readNotes } from "../../../scripts/change-notes/prepare.mjs";
 
 let checks = 0;
 const fails = [];
@@ -18,7 +25,7 @@ const ok = (c, what) => { checks++; if (!c) { fails.push(what); console.log("FAI
 const throws = async (f, re, what) => { let m = "nothing thrown"; try { await f(); } catch (e) { m = e.message; } ok(re.test(m), `${what}: ${m}`); };
 const sha = (x) => String(x).padStart(40, "0");
 
-const SQL = readFileSync(new URL("./share/migrations/0023_site_changes.sql", import.meta.url), "utf8");
+const SQL = readFileSync(new URL("../../share/migrations/0023_site_changes.sql", import.meta.url), "utf8");
 function database(migrated = true) {
   const raw = new Database(":memory:");
   if (migrated) raw.exec(SQL);
