@@ -86,7 +86,7 @@ function keptOf(session) {
   // (TimeTravel cleared on purpose: what is still held of it here is never saved after all)
   onHistoryCleared((id) => {
     for (const [queue, o] of kept.left) if (id === ID + o.path) kept.left.delete(queue);
-    for (const r of kept.running.keys()) if (id === ID + r.path) r.finalPatches = [];
+    for (const r of [kept.held, ...kept.running.keys()]) if (id === ID + r?.path) r.finalPatches = [];
   });
   return kept;
 }
@@ -197,6 +197,47 @@ export async function sealHistories(session, store, { strict = false, files = nu
   if (store?.historyReady && (store.recorder ? store.recorder.hasUnsealed() : !done)) throw historyUnsaved();
 }
 
+// Held, shared, by each of the project's tabs with versions that only its memory has, once this browser's history is
+// being deleted (#22277): a sign-out asks for it alone before it ends the session. A tab that dies lets go of it.
+const HELD = (session) => `sb-cocalc-history:${session.projectId}`;
+const HOLD_RETRY_MS = 5000;
+/** This browser's history is about to be deleted, by another tab's sign-out: the open notebook's is copied into its
+ *  recorder now, and saved, as are the notebooks left, for as long as the session lasts. Resolves when the database may
+ *  be let go of, at most a second later; `say(saved)` once it is known whether anything is to be saved, and once it is. */
+export function holdHistories(session, store, say = () => {}) {
+  const kept = keptOf(session), env = store?.env ?? globalThis;
+  kept.held = store?.recorder;
+  kept.held?.hold();
+  const unsaved = () => !!store?.recorder?.fresh().length || unsavedIn(kept).length > 0;
+  if (!unsaved()) { say(true); return Promise.resolve(); }
+  say(false);
+  const save = async () => {
+    let off, over = false;
+    const out = new Promise((resolve) => { off = session.on("signedOut", () => { over = true; resolve(); }); });
+    try {
+      while (!over && !store?.closed) {
+        await Promise.race([sealHistories(session, store, { strict: true }).catch(() => {}), out]);
+        if (!unsaved()) return say(true);
+        await Promise.race([new Promise((resolve) => env.setTimeout(resolve, HOLD_RETRY_MS)), out]);
+      }
+    } finally { off?.(); }
+  };
+  const saving = save();
+  return new Promise((resolve) => {
+    env.setTimeout(resolve, 1000);
+    globalThis.navigator?.locks?.request(HELD(session), { mode: "shared" }, () => { resolve(); return saving; }).catch(() => {});
+  });
+}
+/** Resolves once no other tab holds versions (holdHistories), at once if none does; rejects HISTORY_UNSAVED after `ms`. */
+export async function othersSaved(session, ms) {
+  const locks = globalThis.navigator?.locks;
+  if (!locks) return;
+  const stop = new AbortController(), timer = setTimeout(() => stop.abort(), ms);
+  try { await locks.request(HELD(session), { signal: stop.signal }, () => {}); }
+  catch (e) { if (stop.signal.aborted) throw unsavedFault("edit history in another tab of this project hasn't been saved to the project yet"); }
+  finally { clearTimeout(timer); }
+}
+
 export class HistoryRecorder {
   constructor({ files, session, path, history, env = globalThis, store = null, onNotice = () => {} }) {
     this.files = files; this.session = session; this.path = path; this.history = history;
@@ -204,7 +245,7 @@ export class HistoryRecorder {
     this.writer = hex(crypto.getRandomValues(new Uint8Array(4)));
     this.seq = 0; this.prev = null; this.open = []; this.openFile = null;
     this.queue = folderQueue(files, path);
-    this.notice = null; this.closed = false;
+    this.notice = null; this.closed = false; this.sealedRead = new Set();
     this.page = env.page ?? globalThis;
     this.hide = () => this.seal();
     this.page.addEventListener?.("pagehide", this.hide);
@@ -275,7 +316,7 @@ export class HistoryRecorder {
       // (nothing can be saved now, the sign-in lapsed, say: what isn't is left for sign-out, the last edit's version,
       //  made right after this, included)
       const end = retiring(this);
-      this.finalPatches = [...this.history.patches()];
+      this.finalPatches ??= [...this.history.patches()];
       this.close();
       try { await null; this.takeFlushed(); } finally { end(); }
       return;
@@ -285,7 +326,7 @@ export class HistoryRecorder {
     this.off?.(); this.off = null;
     this.page.removeEventListener?.("pagehide", this.hide);
     this.reset();
-    this.finalPatches = [...this.history.patches()];
+    this.finalPatches ??= [...this.history.patches()]; // (held already, its history closed: hold)
     const s = this.store;
     let sealTimer, waitTimer, finish;
     // (the page detaches the notebook right after this, and that flushes its last edit into a save, queued if another
@@ -313,6 +354,15 @@ export class HistoryRecorder {
         await Promise.race([sealing, deadline]);
       }
     } finally { finish(prior); this.env.clearTimeout(waitTimer); this.env.clearTimeout(sealTimer); this.close(); end(); }
+  }
+  // The history is about to close under an open notebook: its versions stay here, and are sealed from here on.
+  hold() {
+    if (this.finalPatches) return;
+    this.input?.flush();
+    this.off?.(); this.off = null;
+    this.finalPatches = [...this.history.patches()];
+    // (the tab signing out may have saved some of them: the folder's new files are read before anything is written)
+    this.dir = null;
   }
   takeFlushed() {
     const made = this.history.patches();
@@ -395,7 +445,8 @@ export class HistoryRecorder {
     let entries;
     try { entries = await this.files.list(dir); }
     catch (e) { if (e?.code !== "NOT_FOUND") throw e; entries = []; }
-    const candidates = entries.filter((e) => !e.isDir && !e.isSymlink && /^(seg|open)-[^/]+\.json\.gz$/.test(e.name));
+    // (a sealed file never changes: a second look, hold's, reads only the ones new since)
+    const candidates = entries.filter((e) => !e.isDir && !e.isSymlink && /^(seg|open)-[^/]+\.json\.gz$/.test(e.name) && !this.sealedRead.has(e.name));
     // Bound version requests even in an overfull folder. Open files have no
     // timestamp in their names, so keep them ahead of dated segments.
     if (candidates.length > 4 * MAX_FILES) {
@@ -412,6 +463,8 @@ export class HistoryRecorder {
       try { ({ data } = await this.readHistory(path, size, budget)); }
       catch (e) { if (["NOT_FOUND", "BAD_HISTORY"].includes(e?.code)) return; throw e; }
       for (const e of data.envs) if (typeof e?.time === "string") this.queue.ids.add(e.time);
+      const name = path.slice(dir.length + 1);
+      if (name.startsWith("seg-")) this.sealedRead.add(name);
     };
     for (const v of newest.slice(0, MAX_FILES)) {
       if (budget.left <= 0 || budget.bytes <= 0) break;
@@ -725,6 +778,7 @@ export class HistoryRecorder {
       if (sealed) {
         this.prev = digest;
         this.seq++;
+        this.sealedRead.add(name);
         this.open = [];
         this.clearOpen = this.openFile != null;
       } else {

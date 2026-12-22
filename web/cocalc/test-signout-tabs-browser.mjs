@@ -94,7 +94,7 @@ try {
   // (a new project and an empty browser, then the tabs asked for, each at its notebook)
   const open = [];
   const fresh = async (...tabs) => {
-    for (const t of open.splice(0)) await t.gone();
+      for (const t of open.splice(0)) await t.gone();
     const first = await tab(cdp);
     await first.ev(`(async () => { for (const d of await indexedDB.databases()) if (d.name !== "test-project") indexedDB.deleteDatabase(d.name); await new Promise((r) => { const q = indexedDB.deleteDatabase("test-project"); q.onsuccess = q.onerror = r; }); })()`);
     await first.gone();
@@ -183,6 +183,109 @@ try {
     await sleep(200);
     const r = await a.ev(`(async () => { T.fail = null; return T.signOut(); })()`), saved = await a.ev("T.saved()");
     ok(v.length === 2 && r.out && !times(saved, N).some((t) => v.includes(t)), `a history cleared on purpose${other ? " in another tab" : ""} never comes back in the project (${r.status}, ${JSON.stringify(saved[N])})`);
+  }
+
+  // Two tabs, one signing out while the other still has versions (#22277). A's sign-out is stopped once its own look at
+  // the history is over, just before it clears; B then makes a version A never saw.
+  const SIGNED = /^Signed out of Sagebrush on this computer/, OTHER = /^Not signed out: edit history in another tab of this project hasn't been saved to the project yet\. This computer's drafts were cleared\. Reload this page to go on recording edit history\. Try again, or sign out and discard unsaved history\.$/;
+  const start = (t) => t.ev(`new Promise((ready) => { T.beforeClear = () => new Promise((go) => { T.beforeClear = null; T.go = go; ready(); }); T.run = T.signOut(); T.run.then(() => ready()); })`);
+  const finish = (t) => t.ev(`(async () => { const t0 = performance.now(); T.go(); return { ...(await T.run), ms: performance.now() - t0 }; })()`);
+  const two = async (fail = null) => {
+    const [a, b] = await fresh(M, N);
+    await start(a);
+    const v = await b.ev(`(async () => { T.fail = ${JSON.stringify(fail)}; T.edit("x = 1"); T.edit("x = 2"); return T.versions(); })()`);
+    return { a, b, v };
+  };
+  const slowLock = (t, ms) => t.ev(`(() => { const ask = navigator.locks.request.bind(navigator.locks); navigator.locks.request = async (...x) => { await new Promise((r) => setTimeout(r, ${ms})); return ask(...x); }; })()`);
+  const until = async (t, what) => { for (let i = 0; i < 150; i++) { if (await t.ev(what)) return true; await sleep(100); } return false; };
+  {
+    const { a, b, v } = await two();
+    const r = await finish(a), saved = await a.ev("T.saved()");
+    ok(SIGNED.test(r.status) && r.ms < 5000 && same(times(saved, N), v) && (await b.ev("T.signedOut")) === 1, `tab A signs out with versions only tab B has: B saves them, then both are signed out (${JSON.stringify([v, saved[N], r])})`);
+  }
+  {
+    const { a, b, v } = await two("DISK_FULL");
+    const r = await finish(a), says = await b.ev("T.status()"), hist = await b.ev("T.p.nbHistory");
+    // (B signs out itself: its own check still knows)
+    const own = await b.ev("T.signOut()");
+    const r2 = await a.ev("T.signOut()");
+    await b.ev("T.fail = null");
+    const saved = await until(b, "T.saved().then((s) => s['hw/n.ipynb']?.length === 3)"), then = await b.ev("T.status()"), r3 = await a.ev("T.signOut()");
+    ok(OTHER.test(r.status) && r.ms < 8000 && OTHER.test(r2.status) && r2.ms < 8000 && /keep this tab open/.test(says) && hist === null, `B can't save in time: A is refused within its 5 s, and says why, each time (${JSON.stringify([r, r2, says])})`);
+    ok(!own.out && /edit history hasn't been saved to the project yet/.test(own.status), `B signing out too, its history closed by A's: refused, not passed as saved (${own.status})`);
+    ok(saved && /Reload this page to go on recording/.test(then) && SIGNED.test(r3.status) && same(times(await a.ev("T.saved()"), N), v), `B's versions saved once they can be, A's next sign-out goes on (${JSON.stringify([then, r3])})`);
+  }
+  {
+    const { a, b, v } = await two("DISK_FULL");
+    const refused = OTHER.test((await finish(a)).status), said = await b.ev("T.status()");
+    await b.ev("T.fail = null");
+    const done = await until(b, "/Reload this page to go on recording/.test(T.status())");
+    ok(refused && /Saving this tab's to the project: keep this tab open/.test(said) && done && same(times(await b.ev("T.saved()"), N), v) && !(await b.ev("T.locks()")).length, `what tab B says: that it is saving, then that it has (${said})`);
+  }
+  {
+    const { a, b } = await two("HANG");
+    await b.ev("T.main.unsynced = () => true"); // (its notebook has edits too: signed out, it stays, to be downloaded)
+    const r = await finish(a), d = await a.ev("T.discard()");
+    ok(OTHER.test(r.status) && SIGNED.test(d.status) && d.ms < 4500 && (await until(b, "T.locks().then((l) => !l.length)")), `B's write hangs: A is refused, and its confirmed discard doesn't wait for B, which then lets go though its page stays (${Math.round(d.ms)} ms)`);
+  }
+  {
+    const { a, b } = await two("DISK_FULL");
+    // (its lock slow to be granted: the database isn't let go of before)
+    await slowLock(b, 300);
+    const refused = OTHER.test((await finish(a)).status);
+    await b.gone(); open.splice(open.indexOf(b), 1);
+    const r = await a.ev("T.signOut()");
+    ok(refused && SIGNED.test(r.status), `B closed while it held versions: A's next sign-out isn't kept waiting (${JSON.stringify(r)})`);
+  }
+  {
+    const { a, b } = await two("HANG");
+    await slowLock(b, 60_000);
+    // (and its writes slower than the second the database is held for it)
+    await b.ev("T.fail = null; T.slow = 1500");
+    const r = await finish(a);
+    ok(SIGNED.test(r.status) && r.ms > 900 && r.ms < 4500, `B's lock never granted: A waits a second for B, no longer (${Math.round(r.ms)} ms)`);
+  }
+  for (const lapsed of [false, true]) {
+    // (B leaves the notebook while it holds its versions, its sign-in lapsed or not)
+    const { a, b, v } = await two("DISK_FULL");
+    const refused = OTHER.test((await finish(a)).status);
+    await b.ev(`(async () => { if (${lapsed}) T.fake.lapse("SID_DEAD"); T.main.detachHistory(); T.fail = null; if (${lapsed}) { await new Promise((r) => setTimeout(r, 200)); T.session.reauth().catch(() => {}); T.fake.reauthAnswer(true); } })()`);
+    const saved = await until(b, "T.saved().then((s) => s['hw/n.ipynb']?.length === 3)");
+    ok(refused && saved && same(times(await b.ev("T.saved()"), N), v), `B leaves the notebook while it holds its versions${lapsed ? ", its sign-in lapsed" : ""}: still saved`);
+  }
+  {
+    // (B holds them, but for the first, which A saved; the history cleared on purpose in a third tab, open since)
+    const { a, b, v } = await two("DISK_FULL");
+    const refused = OTHER.test((await finish(a)).status), c = await at(N);
+    await c.ev("T.clear()"); await b.ev("T.fail = null");
+    const free = await until(b, "T.locks().then((l) => !l.length)"), r = await a.ev("T.signOut()"), got = times(await a.ev("T.saved()"), N);
+    ok(refused && free && SIGNED.test(r.status) && !got.some((t) => v.slice(1).includes(t)), `a history cleared on purpose while B holds a copy: not written after all (${JSON.stringify([v, got])})`);
+  }
+  {
+    // (B's versions all in this browser's history before A looks: A saves them, and B, asked to hold them, looks first)
+    //  (its folder has a sealed file from an earlier page, and one of B's own: neither is read again)
+    await fresh();
+    const c = await at(N);
+    await c.ev(`(async () => { T.edit("x = 0.5"); await T.main.recorder.seal(); await T.kept(); })()`);
+    await c.gone(); open.splice(open.indexOf(c), 1);
+    const a = await at(M), b = await at(N);
+    const v = await b.ev(`(async () => { T.edit("x = 1"); await T.main.recorder.seal(); T.edit("x = 2"); await T.kept(); return T.versions(); })()`), old = await b.ev("T.files.list(T.main.recorder.dir).then((l) => l.map((e) => e.name).filter((n) => n.startsWith('seg-')))");
+    await b.ev("T.reads = []");
+    await start(a);
+    const before = times(await a.ev("T.saved()"), N);
+    const more = await b.ev(`T.edit("x = 3")`), r = await finish(a), saved = times(await a.ev("T.saved()"), N), reads = await b.ev("T.reads");
+    ok(old.length === 2 && reads.some((p) => p.includes("/seg-")) && !reads.some((p) => old.some((n) => p.endsWith(n))) && same(before, v) && SIGNED.test(r.status) && same(saved, [...v, more]), `what A saved of B's isn't written again by B (${JSON.stringify([before, saved])})`);
+  }
+  {
+    // (nothing unsaved in B: no wait, and B says why its TimeTravel stops)
+    const [a, b] = await fresh(M, N);
+    await b.ev("T.main.recorder.seal()");
+    await start(a);
+    const listen = `T.said = []; new MutationObserver(() => T.said.push(T.status())).observe(document.querySelector(".sb-trust-status"), { childList: true });`;
+    await a.ev(`(() => { ${listen} })()`);
+    await b.ev(`(() => { const ask = navigator.locks.request.bind(navigator.locks); T.asked = 0; navigator.locks.request = (...x) => { if (x[0].startsWith("sb-cocalc-history")) T.asked++; return ask(...x); }; ${listen} })()`);
+    const r = await finish(a), said = await b.ev("T.said"), asked = await b.ev("T.asked"), own = await a.ev("T.said");
+    ok(own.length === 1 && SIGNED.test(r.status) && r.ms < 3000 && asked === 0 && /Reload this page to go on recording/.test(said[0]) && (await b.ev("T.status()")).startsWith("Signed out of Sagebrush in another tab"), `B has nothing unsaved: A isn't kept waiting, and says only that it signed out; B says why its TimeTravel stops (${JSON.stringify([Math.round(r.ms), said, own])})`);
   }
   for (const t of open.splice(0)) await t.gone();
 } catch (e) {

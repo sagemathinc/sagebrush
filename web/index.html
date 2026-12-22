@@ -6506,7 +6506,13 @@ const dbReady = openDb("sagebrush", { onVersionChange: () => { db = null; update
 // which saves its edits first and asks before dropping any it couldn't save)
 let codePageUp = false;
 const leaveCodePage = (url) => (globalThis.__sbCodeLeave ? void globalThis.__sbCodeLeave(url) : location.assign(url));
-const historyDbReady = openHistoryDb({ onVersionChange: () => { nbHistory?.close(); nbHistory = null; updated(); } });
+const historyDbReady = openHistoryDb({ onVersionChange: () => {
+  // (the CoCalc entry: another tab's sign-out; what this tab has unsaved is kept and saved first, #22277)
+  const held = entryBar?.holdHistory();
+  nbHistory?.close(); nbHistory = null;
+  if (!held) updated();
+  return held;
+} });
 (async () => {
   db = await dbReady;
   // (the workspace opened first, at most a few seconds: its fence in the notebooks' store is there before any

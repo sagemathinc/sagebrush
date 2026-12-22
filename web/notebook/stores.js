@@ -419,7 +419,11 @@ function open(name, stores, onVersionChange) {
       };
       r.onsuccess = () => {
         const db = r.result;
-        db.onversionchange = () => { db.close(); onVersionChange?.(); };
+        // (a promise it gives is waited for: what must be in place before another tab's deletion goes on)
+        db.onversionchange = () => {
+          const held = onVersionChange?.(), close = () => db.close();
+          if (held?.then) held.then(close, close); else close();
+        };
         resolve(db);
       };
       r.onerror = () => resolve(null);

@@ -1473,6 +1473,12 @@ for (const discard of [false, true]) {
   ok(waiting && (discard ? t.f.signedOut : t.refused(' of "a.ipynb"')), `a notebook never opened here whose write hangs: ${discard ? "the discard goes on at 3 s" : "refused at the retirement's 10 s"}`);
 }
 
+{
+  // (the page's own handler; what it does: test-signout-tabs-browser.mjs)
+  const page = readFileSync(new URL("../index.html", import.meta.url), "utf8"), h = /openHistoryDb\(\{ onVersionChange: \(\) => \{([^]*?)\n\} \}\)/.exec(page)?.[1] ?? "";
+  ok(h.indexOf("entryBar?.holdHistory()") > 0 && h.indexOf("holdHistory") < h.indexOf("nbHistory?.close()") && /return held;/.test(h), "the page holds its history before it closes it for another tab's sign-out");
+}
+
 await settle();
 console.log(fails.length ? `${fails.length} of ${checks} failed` : `${checks}/${checks} passed`);
 process.exit(fails.length ? 1 : 0);
