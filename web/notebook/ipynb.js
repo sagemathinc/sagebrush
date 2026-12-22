@@ -59,6 +59,10 @@ export function ipynbObject(doc, toLines = (t) => lines(joinText(t))) {
   return { cells: doc.cells.map(cell), metadata, nbformat: 4, nbformat_minor: Math.max(5, +doc.nbformat_minor || 0) };
 }
 
+// IPython's cell magics (and R's and Cython's): "# %%time" in a .py file is one, commented so that the file runs as
+// Python, and never the marker of a new cell (jupytext 1.18.1); any other word after "# %%" is a cell's title
+const MAGIC = /^(?:# ?)*%%(?:!|(?:bash|capture|code_wrap|cython|debug|file|html|HTML|javascript|js|latex|markdown|mypy|perl|prun|pypy|python|python2|python3|R|ruby|script|sh|sql|svg|SVG|sx|system|time|timeit|writefile)(?=\s|$))/;
+
 /** A document from a file's name and text; `mode` for files that do not say (.py). */
 export function fromFile(name, text, mode = "python") {
   const base = name.replace(/\.[^.]*$/, "");
@@ -99,13 +103,20 @@ export function fromFile(name, text, mode = "python") {
   // (a Markdown or raw line "%%" toScript wrote as "#  %%", so that it does not read as a marker: one space less)
   const unescape = (l) => (lang !== "matlab" && /^ +%%(?=\s|$)/.test(l) ? l.slice(1) : l);
   // (in a Markdown or raw cell, a "# %%time" line right after another of its lines is the cell's text, as jupytext reads
-  // it, not a marker; after a blank line, or with a space after "%%", it is one)
+  // it, not a marker; after a blank line, or with a space after "%%", it is one, but never a cell magic's, MAGIC)
   let prev = "";
+  const script = lang !== "matlab" && lang !== "magma";
   const cells = [];
   let cur = { code: "" };
   for (const line of lines) {
-    const m = marker.exec(line), after = prev;
+    const magic = script && MAGIC.test(line.replace(comment, "")) && line.replace(comment, "");
+    const m = magic ? null : marker.exec(line), after = prev;
     prev = line;
+    if (magic !== false && !cur.type) {
+      // (at the top of a Python cell it is the cell's magic, or, commented once more, that comment (toScript))
+      cur.code += (lang !== "r" && /^# ?/.test(line) && !cur.code.trim() ? magic : line) + "\n";
+      continue;
+    }
     if (m && lang !== "matlab" && cur.type && after !== "" && m[1] && !/^\s/.test(m[1])) { cur.code += unescape(line.replace(comment, "")) + "\n"; continue; }
     if (m) {
       if (cur.code.trim() || cur.marked || cells.length) cells.push(cur);
@@ -143,7 +154,10 @@ export function toScript(doc) {
   const esc = (l) => (!matlab && /^ *%%(?=\s|$)/.test(l) ? " " + l : l);
   const commented = (code) => code.split("\n").map((l) => (l ? cm + " " + esc(l) : cm)).join("\n");
   // (a "#!" line fromFile read, or a notebook's jupytext "executable", first, as jupytext writes it; only if one line)
+  // (a cell's first line "# %%time" gets one more "# ", as jupytext writes it: alone, it reads back as the magic itself)
+  const python = cm === "#" && doc.mode !== "r" && doc.mode !== "gnur";
+  const coded = (code) => (python ? code.replace(/^((?:[ \t]*\n)*)(# ?.*)/, (all, blank, line) => (MAGIC.test(line.replace(/^# ?/, "")) ? `${blank}# ${line}` : all)) : code);
   const x = cm === "#" ? doc.metadata?.jupytext?.executable : undefined;
   const head = typeof x === "string" && !/[\r\n]/.test(x) ? `#!${x}\n` : "";
-  return head + doc.cells.map((c) => (c.type === "markdown" || c.type === "raw" ? `${mark} [${c.type}]\n` + commented(c.code) : mark + "\n" + c.code)).join("\n\n") + "\n";
+  return head + doc.cells.map((c) => (c.type === "markdown" || c.type === "raw" ? `${mark} [${c.type}]\n` + commented(c.code) : mark + "\n" + coded(c.code))).join("\n\n") + "\n";
 }

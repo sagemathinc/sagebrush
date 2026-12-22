@@ -89,6 +89,18 @@ check(rc.cells[0].code === custom.trim() && toScript(rc).includes("formats: ipyn
 // (a file without one has no metadata, as before; in MATLAB, "%" comments, no "#!" line is written; nor an executable
 // of two lines)
 check(fromFile("p.R", body, "python").metadata === undefined, "no \"#!\" line: no metadata");
+// (#13783: a commented cell magic is the cell's text, never a new cell's marker (jupytext 1.18.1): at the top of a cell the
+// magic itself, further down as written; a word that is no magic is still a title)
+for (const [text, want] of [
+  ["# %%\n# %%time\nx = 1\n", ["%%time\nx = 1"]], ["# %%time\nx = 1\n", ["%%time\nx = 1"]], ["#%%\n#%%timeit -n 3\nx = 1\n", ["%%timeit -n 3\nx = 1"]],
+  ["# %%\nx = 1\n# %%time\ny = 2\n", ["x = 1\n# %%time\ny = 2"]], ["# %%\n# # %%time\nx = 1\n", ["# %%time\nx = 1"]], ["# %%\n%%time\nx = 1\n", ["%%time\nx = 1"]],
+  ["# %%\nx = 1\n# %% time\ny = 2\n", ["x = 1", "y = 2"]], ["#%%Load data\nx = 1\n#%%timeline\ny = 2\n", ["x = 1", "y = 2"]], ["# %% [markdown]\n# a\n\n# %%time\n# b\n", ["a\n\n%%time\nb"]],
+]) check(J(fromFile("p.py", text, "python").cells.map((c) => c.code)) === J(want), `a commented cell magic read: ${J(text)}: ` + J(fromFile("p.py", text, "python").cells.map((c) => c.code)));
+for (const mode of ["python", "sage", "r"]) {
+  const codes = ["%%time\nx = 1", "# %%time\nx = 1", "# # %%time\nx = 1", "#%%time", "\n# %%bash\nls".trimStart(), "x = 1\n# %%time\ny", "# a note\n# %%time"].filter((c) => mode !== "r" || !/^#? ?%%|^# #/.test(c));
+  const back = fromFile("p" + scriptFile(mode).ext, toScript({ mode, cells: codes.map((code, i) => ({ id: "c" + i, code })) }), "python").cells.map((c) => c.code);
+  check(J(back) === J(codes), `cell magics and comments of them kept, downloaded and opened again (${mode}): ` + J(back));
+}
 check(toScript({ mode: "matlab", metadata: { jupytext: { executable: "/usr/bin/env octave" } }, cells }).startsWith("%%\n1 + 1"), "MATLAB's script writes no \"#!\" line");
 check(toScript({ mode: "python", metadata: { jupytext: { executable: "/usr/bin/env python\nx = 2" } }, cells: [{ id: "a", code: "x = 1" }] }) === "# %%\nx = 1\n", "an executable of two lines is not written");
 // (review of #6136: a coding line is never metadata and never written: the script is written in UTF-8, whatever a
