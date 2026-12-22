@@ -682,37 +682,85 @@ export async function runA14({ site, ok, want = () => true }) {
     A.hold = false;
   });
   await run("A14-stop-touch", async (B, A) => {
-    // (after a phone's stray Stop ended a turn: on a touch screen, Stop asks first; Keep going, or
-    //  a tap elsewhere, stops nothing; Stop in the question stops it)
+    // (after a phone's stray Stop ended a turn: on a touch screen, Stop asks first; Keep going, or a tap elsewhere, stops
+    //  nothing; Stop in the question stops the turn it was asked about, and no other)
     const P = await B.tab({ retry: true });
     await pair(P, A, site, "3600000", true);
     await P.send("Emulation.setTouchEmulationEnabled", { enabled: true, maxTouchPoints: 5 });
     ok(await P.ev(`matchMedia("(pointer: coarse)").matches`), "A14-stop-touch: a touch screen (coarse pointer)");
     A.hold = true;
-    await P.ev(`document.querySelector('#new').click()`);
-    await P.until(`!!document.querySelector('[data-try]')?.offsetParent`);
-    await P.ev(`document.querySelector('[data-try]').click()`);
-    await P.until(`!document.querySelector('#stop').hidden`, 10000);
+    const start = async () => {
+      await P.ev(`document.querySelector('#new').click()`);
+      await P.until(`!!document.querySelector('[data-try]')?.offsetParent`);
+      await P.ev(`document.querySelector('[data-try]').click()`);
+      await P.until(`!document.querySelector('#stop').hidden && document.querySelectorAll('.turn').length === 1`, 10000);
+    };
+    await start();
     const stops = () => A.notes.filter((m) => m.method === "chat.interrupt").length;
+    const open = () => P.ev(`!!document.querySelector('.stop-confirm')`), running = () => P.ev(`!document.querySelector('#stop').hidden`);
+    const ask = async () => { await P.ev(`document.querySelector('#stop').click()`); await P.until(`!!document.querySelector('.stop-confirm')`, 5000); };
+    const press = (text) => P.ev(`[...document.querySelectorAll('.stop-confirm button')].find((b) => b.textContent === ${JSON.stringify(text)}).click()`);
+    const focus = () => P.ev(`document.activeElement?.id || document.activeElement?.tagName`);
     const n0 = stops();
-    await P.ev(`document.querySelector('#stop').click()`);
+    await ask();
+    const asked = await P.ev(`(() => { const b = document.querySelector('.stop-confirm'); return { text: b.textContent, buttons: [...b.querySelectorAll('button')].map((x) => x.textContent) }; })()`);
     await sleep(300);
-    const asked = await P.ev(`(() => { const b = document.querySelector('.stop-confirm'); return b ? { text: b.textContent, buttons: [...b.querySelectorAll('button')].map((x) => x.textContent) } : null; })()`);
-    ok(asked && /Stop this turn\?/.test(asked.text) && JSON.stringify(asked.buttons) === JSON.stringify(["Keep going", "Stop"]) && stops() === n0 && !(await P.ev(`document.querySelector('#stop').hidden`)), "A14-stop-touch: Stop asks \"Stop this turn?\" (Keep going / Stop), and nothing is stopped yet", asked);
-    await P.ev(`[...document.querySelectorAll('.stop-confirm button')].find((b) => b.textContent === 'Keep going').click()`);
+    ok(/Stop this turn\?/.test(asked.text) && JSON.stringify(asked.buttons) === JSON.stringify(["Keep going", "Stop"]) && stops() === n0 && (await running()), "A14-stop-touch: Stop asks \"Stop this turn?\" (Keep going / Stop), and nothing is stopped yet", asked);
+    // (Enter on the focused Keep going)
+    await P.key("Enter");
     await sleep(300);
-    ok(!(await P.ev(`!!document.querySelector('.stop-confirm')`)) && stops() === n0 && !(await P.ev(`document.querySelector('#stop').hidden`)), "A14-stop-touch: Keep going: the question goes, the turn keeps running, nothing sent");
-    await P.ev(`document.querySelector('#stop').click()`);
-    await sleep(200);
+    const back = await focus();
+    ok(!(await open()) && stops() === n0 && (await running()) && back === "stop", "A14-stop-touch: Keep going, by the keyboard: the question goes, nothing is sent, and the focus is on Stop again", { back, stops: stops() - n0 });
+    await ask();
     await P.ev(`document.querySelector('#who')?.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }))`);
     await sleep(300);
-    ok(!(await P.ev(`!!document.querySelector('.stop-confirm')`)) && stops() === n0, "A14-stop-touch: a tap elsewhere: the question goes, nothing sent");
-    await P.ev(`document.querySelector('#stop').click()`);
-    await P.until(`!!document.querySelector('.stop-confirm')`, 5000);
-    await P.ev(`[...document.querySelectorAll('.stop-confirm button')].find((b) => b.textContent === 'Stop').click()`);
+    ok(!(await open()) && stops() === n0, "A14-stop-touch: a tap elsewhere: the question goes, nothing sent");
+    // (Escape held until it repeats: the first press closes the question, the repeats stop nothing)
+    await ask();
+    for (const autoRepeat of [false, true, true]) await P.send("Input.dispatchKeyEvent", { type: "keyDown", key: "Escape", code: "Escape", windowsVirtualKeyCode: 27, autoRepeat });
+    await P.send("Input.dispatchKeyEvent", { type: "keyUp", key: "Escape", code: "Escape", windowsVirtualKeyCode: 27 });
+    await sleep(300);
+    ok(!(await open()) && stops() === n0 && (await focus()) === "stop", "A14-stop-touch: Escape held down closes the question and stops nothing", { stops: stops() - n0, focus: await focus() });
+    // (the window turned, then as narrow as a phone, with the question open: all of it stays in the window)
+    const size = (width, height) => P.send("Emulation.setDeviceMetricsOverride", { width, height, deviceScaleFactor: 1, mobile: false });
+    await size(1024, 768);
+    await ask();
+    const seen = [];
+    for (const [w, h] of [[1024, 768], [768, 1024], [390, 844], [320, 568]]) {
+      await size(w, h);
+      await sleep(200);
+      seen.push(await P.ev(`(() => { const b = document.querySelector('.stop-confirm'); if (!b) return "gone"; const off = [b, ...b.children].filter((x) => { const r = x.getBoundingClientRect(); const top = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2); return !r.width || r.left < 0 || r.top < 0 || r.right > innerWidth || r.bottom > innerHeight || !b.contains(top); }); return innerWidth + "x" + innerHeight + (off.length ? " out: " + off.map((x) => x.textContent).join("|") : " ok"); })()`));
+    }
+    ok(JSON.stringify(seen) === JSON.stringify(["1024x768 ok", "768x1024 ok", "390x844 ok", "320x568 ok"]), "A14-stop-touch: the window turned or narrowed with the question open: the question and both choices stay in it", seen);
+    await press("Keep going");
+    await size(1280, 900);
+    // (another message queued; the turn ends with the question open, and the queued one's turn starts at once: the
+    //  question was about the first turn, so it goes)
+    const turnEvent = (conversation, turn_id, event) => A.page.send(JSON.stringify({ jsonrpc: "2.0", method: "turn.event", params: { conversation, turn_id, event } }));
+    const first = A.messages().at(-1).conversation;
+    A.turns = await P.ev(`JSON.parse(localStorage.getItem(Object.keys(localStorage).find((k) => { try { return Array.isArray(JSON.parse(localStorage.getItem(k)).threads); } catch { return false; } }))).threads.find((t) => t.id === ${JSON.stringify(first)}).entries.filter((e) => e.kind === "turn").map((e) => e.turn_id)`);
+    await P.draft("and then this");
+    await P.key("Enter", { modifiers: 1 });
+    await P.until(`document.querySelector('#queued').textContent === '1 queued'`, 5000);
+    await ask();
+    const sent0 = A.messages().length;
+    turnEvent(first, A.turns.at(-1), { type: "turn_finished", outcome: "completed" });
+    await P.until(`document.querySelectorAll('.turn').length === 2`, 5000);
+    await sleep(300);
+    ok(A.messages().length === sent0 + 1 && (await running()) && !(await open()) && stops() === n0, "A14-stop-touch: the turn ends and a queued message's starts: the question about the first goes, and the second runs on", { sent: A.messages().length - sent0, open: await open(), stops: stops() - n0 });
+    // (two chats running: the question asked in one goes when the other is shown, by the keyboard, no tap)
+    await start();
+    const second = A.messages().at(-1).conversation;
+    await ask();
+    await P.ev(`(document.querySelector('#threads .thread:not(.on)').focus(), document.activeElement.click(), true)`);
+    await P.until(`document.querySelectorAll('.turn').length === 2`, 5000);
+    ok(second !== first && (await running()) && !(await open()) && stops() === n0, "A14-stop-touch: another chat shown: the question about the first chat's turn goes", { open: await open(), stops: stops() - n0 });
+    await ask();
+    await press("Stop");
     for (const end = Date.now() + 5000; Date.now() < end && stops() === n0;) await sleep(50);
-    const sent = stops() > n0;
-    ok(sent && !(await P.ev(`!!document.querySelector('.stop-confirm')`)), "A14-stop-touch: Stop in the question: the turn is stopped (chat.interrupt sent)");
+    await sleep(200);
+    const sent = A.notes.filter((m) => m.method === "chat.interrupt").slice(n0).map((m) => m.params.conversation);
+    ok(JSON.stringify(sent) === JSON.stringify([first]) && !(await open()), "A14-stop-touch: Stop in the question: the turn it asked about is stopped (one chat.interrupt, for its chat)", sent);
     await P.send("Emulation.setTouchEmulationEnabled", { enabled: false });
     A.hold = false;
   });
