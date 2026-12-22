@@ -63,3 +63,5 @@ for c in ("f'{pi:.120f}'", "f'{pi:.400f}'", "format(10**20*pi, '.100f')", "forma
           "int((sqrt(2) - R(14142135623730950488, 10**19))*10**60)", "sqrt(2) - R(14142135623730950488, 10**19) > 0",
           "round((1 + sqrt(2))**(-10**6))", "sqrt(1 - pi) > 0", "sqrt(1 - pi) >= sqrt(1 - pi)", "int(sqrt(1 - pi))", "float(sqrt(1 - pi))"):
     show(lambda: str(eval(c)))
+for v in (sqrt(2)/2**1000, -sqrt(2)/2**1000, sqrt(2)/10**30, -sqrt(2)/10**30):
+    print(int(v), round(v), f"{v:.2f}".replace("-", ""), f"{v:.31f}")

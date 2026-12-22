@@ -2175,7 +2175,10 @@ class Expr(object):
 
     def _bits(self, prec, what):
         # (a constant's value as (sign, mantissa, exponent), sign*mantissa*2**exponent)
-        v = self._e.n(prec=prec)
+        try:
+            v = self._e.n(prec=prec)
+        except MemoryError:
+            raise self._refused(what, "whose value is too large or too small") from None
         if not hasattr(v, "sign_mantissa_exponent"):
             raise TypeError("%s, which is not a real number" % self._said(what))
         if v.is_NaN() or v.is_infinity():
@@ -2199,21 +2202,19 @@ class Expr(object):
                     return t, n, f
         raise self._refused(what, "whose value %d bits don\'t settle" % (p + 200))
 
-    def _settled(self, what, past=0):
-        # (the same as a Fraction)
-        from fractions import Fraction
-        s, m, e = self._settled_bits(what, past)
-        return Fraction(s * m * 2 ** e) if e >= 0 else Fraction(s * m, 2 ** -e)
-
     def _whole(self, what, scale=1):
         # (a constant times scale as a Fraction, near enough for its floor and its nearest integer)
+        from fractions import Fraction
         f = _frac(self._e)
-        if f is None:
-            f = self._settled(what, 160 + scale.bit_length()) * scale
-            if abs(2 * f - round(2 * f)) * 2 ** 150 < 1:
-                raise self._refused(what, "which is too near a whole or a half")
-        else:
-            f *= scale
+        if f is not None:
+            return f * scale
+        s, m, e = self._settled_bits(what, 160 + scale.bit_length())
+        if m.bit_length() + e + scale.bit_length() < -64:
+            # (between 0 and 2**-64 in size, and not 0: any such number of that sign has the same floor and rounding)
+            return Fraction(s, 2 ** 64)
+        f = (Fraction(s * m * 2 ** e) if e >= 0 else Fraction(s * m, 2 ** -e)) * scale
+        if abs(2 * f - round(2 * f)) * 2 ** 150 < 1:
+            raise self._refused(what, "which is too near a whole or a half")
         return f
 
     def __float__(self):
@@ -2221,10 +2222,7 @@ class Expr(object):
             raise TypeError("Cannot convert expression to float")
         if self._e.is_numeric():
             return float(self._e)
-        try:
-            s, m, e = self._settled_bits("float of")
-        except NotImplementedError:
-            return float(self.evalf())
+        s, m, e = self._settled_bits("float of")
         # (a constant, as float(pi): its value to a float's 53 bits, as SymPy's; past a float's range inf or 0)
         top = m.bit_length() + e
         if top > 1024 or top < -1080:
