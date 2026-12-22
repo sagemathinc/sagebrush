@@ -1205,18 +1205,20 @@ def linspace(start, stop, num=50, endpoint=True, retstep=False, dtype=None, axis
         n = _operator.index(num)
     except TypeError:
         n = num
-    # (NumPy moves the axis before it casts to dtype, so an out-of-bounds axis is its AxisError whatever the dtype)
-    if axis != 0:
-        _normalize_axis_tuple(axis, 1 + _builtins.max(ndim(start), ndim(stop)), "destination")
     # (as NumPy's: its samples are a view of the buffer it computes in, result_type(start, stop, float(num)), when
     # there is a step (num - 1 with the endpoint, else num, above 0) or the axis is moved; a dtype other than that one
     # is a cast, and the result its own)
     # (num taken through its index, as NumPy's: an __index__ object, or an unsigned 0 without wrapping round; endpoints
     # other than numbers, a Fraction or a Decimal, are computed in object, so any dtype given is a cast)
-    if isinstance(start, (list, tuple, range)):
+    # Convert array-like endpoints once, before reading their rank or
+    # inferring the computation dtype. Python numbers stay weak scalars.
+    if isinstance(start, (list, tuple, range)) or (_linspace_kind(start) is None and hasattr(start, "__array__")):
         start = asarray(start)
-    if isinstance(stop, (list, tuple, range)):
+    if isinstance(stop, (list, tuple, range)) or (_linspace_kind(stop) is None and hasattr(stop, "__array__")):
         stop = asarray(stop)
+    # (NumPy moves the axis before it casts to dtype, so an out-of-bounds axis is its AxisError whatever the dtype)
+    if axis != 0:
+        _normalize_axis_tuple(axis, 1 + _builtins.max(ndim(start), ndim(stop)), "destination")
     s, t = _linspace_kind(start), _linspace_kind(stop)
     computed = result_type(s, t, 0.0) if s is not None and t is not None else _dtype_of(object)
     if computed.kind == "c" and type(n) is _builtins.int:
@@ -1226,8 +1228,6 @@ def linspace(start, stop, num=50, endpoint=True, retstep=False, dtype=None, axis
         if dtype is not None and _dtype_of(dtype).kind in "iu":
             raise TypeError("ufunc 'floor' not supported for the input types, and the inputs could not be safely "
                             "coerced to any supported types according to the casting rule ''safe''")
-        if dtype is not None and computed != _dtype_of(dtype):
-            a = a.astype(dtype)
     else:
         a = _np.linspace(start, stop, n, endpoint, dtype)
     view = ((n - 1 if endpoint else n) > 0 or axis != 0) and (dtype is None or _dtype_of(dtype) == computed)
@@ -1237,8 +1237,11 @@ def linspace(start, stop, num=50, endpoint=True, retstep=False, dtype=None, axis
         moved = moveaxis(a, 0, axis)
         if view or moved.shape != a.shape or moved.strides != a.strides:
             a = moved
-    elif view:
+    elif view and a.ndim == 1:
+        # Array endpoints multiply out of place and already own the result.
         a = a.view()
+    if computed.kind == "c" and dtype is not None and computed != _dtype_of(dtype):
+        a = a.astype(dtype)
     if retstep:
         if computed.kind != "c":
             div = n - 1 if endpoint else n
@@ -1248,7 +1251,20 @@ def linspace(start, stop, num=50, endpoint=True, retstep=False, dtype=None, axis
 
 
 def logspace(start, stop, num=50, endpoint=True, base=10.0, dtype=None, axis=0):
-    y = linspace(start, stop, num, endpoint, axis=axis)
+    # NumPy 2.5.1, numpy/_core/function_base.py (BSD-3-Clause).
+    # An array base participates in broadcasting and has a singleton
+    # dimension at the sample axis, even if its length equals num.
+    if not isinstance(base, (_builtins.float, _builtins.int)) and ndim(base):
+        base = asarray(base)
+        start, stop = asarray(start), asarray(stop)
+        rank = len(broadcast_shapes(start.shape, stop.shape, base.shape))
+        base = expand_dims(array(base, copy=False, ndmin=rank), axis)
+        y = linspace(start, stop, num, endpoint)
+        y = y.reshape((y.shape[0],) + (1,) * (rank + 1 - y.ndim) + y.shape[1:])
+        if axis != 0:
+            y = moveaxis(y, 0, axis)
+    else:
+        y = linspace(start, stop, num, endpoint, axis=axis)
     out = _np._logspace_power(base, y) if y.dtype.kind == "c" else power(base, y)
     return out if dtype is None else out.astype(dtype, copy=False)
 

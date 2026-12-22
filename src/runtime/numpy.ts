@@ -1678,10 +1678,10 @@ class RangeIndex {
   }
 }
 
-// Convert sequences before counting axes: a nested boolean mask can
-// consume more than one. An empty sequence is an integer index.
-function seqIndex(k: any): any {
-  if (k instanceof Ty.PyRange || k instanceof Ty.PyBigRange) return new RangeIndex(k);
+// Convert sequences before counting axes. Normalize nested rows too,
+// leaving shape and dtype discovery to fromPy for the whole index.
+function seqIndex(k: any, depth = 0): any {
+  if (!depth && (k instanceof Ty.PyRange || k instanceof Ty.PyBigRange)) return new RangeIndex(k);
   if (!Array.isArray(k)) {
     if (k === null || typeof k !== "object" || k === Obj.Ellipsis || k instanceof O.PySlice || anyArray(k)
         || strLike(k) || k instanceof Obj.PyDict || (k instanceof Obj.PyBytes && !(k instanceof Obj.PyByteArray))) return k;
@@ -1693,8 +1693,29 @@ function seqIndex(k: any): any {
       admitArray([n], D.int64, 8 * Number(n));
       admitHeap(8 * Number(n), "making a sequence index");
       k = O.toArray(k);
+    } else if (depth && pyScalar(k) === null) {
+      // Inside a boolean mask a 0-d protocol result supplies the dtype,
+      // but the element is packed using the original object's truth.
+      const row = fromPy(k, null, undefined, true);
+      return row.ndim === 0 && row.dt.kind === "b" ? O.truth(k) : row;
     }
   }
+  if (Array.isArray(k) && !protocolSeq(k)) {
+    if (depth >= MAX_DIMS) nestedTooDeep();
+    const original = k;
+    for (let i = 0; i < k.length; i++) {
+      if (k[i] === null || typeof k[i] !== "object") continue;
+      const row = seqIndex(k[i], depth + 1);
+      if (row !== k[i]) {
+        if (k === original) {
+          admitHeap(8 * k.length, "making a sequence index");
+          k = k.slice();
+        }
+        k[i] = row;
+      }
+    }
+  }
+  if (depth) return k;
   const r = fromPy(k, null, undefined, true);
   if (r.size === 0 && !r.dt.isInt && r.dt.kind !== "b") return empty(r.shape, D.int64);
   if (!r.dt.isInt && r.dt.kind !== "b") invalidIndex();
@@ -1704,8 +1725,9 @@ function seqIndex(k: any): any {
 function resolveIndex(a: NDArray, key: any): IndexResult {
   let items: any[] = Array.isArray(key) && (key as any).$t ? key.slice() : [key];
   items = items.map((k) => {
+    k = seqIndex(k);
     const b = boolScalarIndex(k);
-    return b === undefined ? seqIndex(k) : new BoolIndex(b);
+    return b === undefined ? k : new BoolIndex(b);
   });
   const indexed = (k: any) => k !== null && !(k instanceof O.PySlice);
   // Ellipsis expands to the axes the other entries do not consume
@@ -2940,6 +2962,12 @@ function cpowFirst(a: number, b: number, c: number, d: number, single: boolean, 
     return [r(x), r(y)];
   }
   if (spacing && single) return spacingExp32(pr, pi);
+  // Round the trigonometric factors before scaling the complex128
+  // samples, e.g. sin(log(3) / 2) for the middle power of an array base.
+  if (spacing && pr <= 709) {
+    const e = glibcExp(pr);
+    return [e * CR.cos(pi), e * CR.sin(pi)];
+  }
   return single ? cexpFinite32(pr, pi) : cexp(pr, pi);
 }
 
@@ -8335,7 +8363,9 @@ newBuiltinModule("_numpy", (m) => {
     return a;
   };
   function orderedCopy(a: NDArray, dt: DType, order: string) {
-    if (dt !== D.complex64 || a.ndim < 2) return copy(a, dt);
+    // A cast from complex after moveaxis also keeps the iterator order.
+    const complexCast = a.dt.cplx && a.dt !== dt;
+    if (a.ndim < 2 || (dt !== D.complex64 && !complexCast)) return copy(a, dt);
     const out = empty(a.shape, dt);
     complexLayout(out, [bstrides(a, a.shape)], { order });
     assign(out, a);
@@ -8439,6 +8469,7 @@ newBuiltinModule("_numpy", (m) => {
     }
     if (step === null) step = 1;
     const scalar = (v: any) => v instanceof NDArray && v.ndim === 0 ? pyScalarOf(v.dt, v.data, v.offset) : v;
+    const originalStart = start;
     start = scalar(start);
     stop = scalar(stop);
     step = scalar(step);
@@ -8458,7 +8489,7 @@ newBuiltinModule("_numpy", (m) => {
       if (!(c >= -9223372036854775808 && c <= 9223372036854775807)) raise(T.ValueError, "Maximum allowed size exceeded");
       return Math.max(0, c);
     };
-    let n: number, s0: number, second: number, im0 = 0, im1 = 0;
+    let n: number, s0 = 0, second = 0;
     if (quotient) {
       const q = quotient;
       if (!dt.cplx && !q.dt) raise(T.TypeError, "must be real number, not complex");
@@ -8468,12 +8499,6 @@ newBuiltinModule("_numpy", (m) => {
       if (realLength) warnComplexCast();
       n = ceiling(q.v);
       if (!realLength) n = Math.min(n, ceiling(q.im!));
-      const next = n > 1 ? pyScalar(O.add(start, step)) : null;
-      if (n > 1 && !next) raise(T.TypeError, "arange: expected scalar arguments");
-      s0 = ws[0]!.v;
-      im0 = ws[0]!.im ?? 0;
-      second = next?.v ?? 0;
-      im1 = next?.im ?? 0;
     } else {
       s0 = toNum(start);
       const span = toNum(stop) - s0, st = toNum(step);
@@ -8514,11 +8539,29 @@ newBuiltinModule("_numpy", (m) => {
     if (dt.kind === "b" && n > 2) raise(T.TypeError, "arange() is only supported for booleans when the result has at most length 2.");
     const a = empty([n], dt);
     const d = a.data, w = dt.cplx ? 2 : 1;
-    if (n > 0) d[0] = castNum(dt, s0);
-    if (n > 1) d[w] = castNum(dt, second);
-    if (dt.cplx) {
-      if (n > 0) d[1] = im0;
-      if (n > 1) d[3] = im1;
+    if (complex) {
+      // Pack the first two values independently of the length cast.
+      // Python int/float conversions preserve scalar errors and NumPy's
+      // per-value warnings. A 0-d array converts through its Python item.
+      const put = (i: number, value: any) => {
+        if (value instanceof NDArray && !value.ndim) value = pyPlain(value.dt, value.data, value.offset);
+        if (dt.cplx) [d[2 * i], d[2 * i + 1]] = toC(value);
+        else if (dt.kind === "b") d[i] = +O.truth(value);
+        else {
+          // Attribute every cast to the arange call, including under
+          // the default warning filter (one warning per source line).
+          if (value instanceof PyComplex && isNpComplex(value)) {
+            warnComplexCast();
+            value = O.mkfloat(value.re);
+          }
+          d[i] = castNum(dt, toNum(dt.isInt ? Ty.intCall(value) : Ty.floatCall(value), dt));
+        }
+      };
+      if (n > 0) put(0, originalStart);
+      if (n > 1) put(1, O.add(start, step));
+    } else {
+      if (n > 0) d[0] = castNum(dt, s0);
+      if (n > 1) d[w] = castNum(dt, second);
     }
     if (n > 2) {
       const x0 = d[0], x1 = d[w];

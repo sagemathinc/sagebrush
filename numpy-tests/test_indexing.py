@@ -87,3 +87,29 @@ show_index(lambda: put(range(2, -1, -2), 42))
 show_index(lambda: put((range(0), slice(None)), 42))
 show_index(lambda: put((range(2), Columns()), [40, 41]))
 show_index(lambda: put((slice(None), range(-5, -3)), 42))
+
+
+class Mask:
+    def __init__(self, value):
+        self.value = value
+
+    def __array__(self, dtype=None, copy=None):
+        return np.array(self.value)
+
+
+# A converted boolean scalar inserts an axis without consuming one.
+show_index(lambda: a[Mask(True), range(2)])
+show_index(lambda: put((Mask(True), range(2)), 99))
+show_index(lambda: a[Mask(False), range(0)].shape)
+show_index(lambda: a[Mask(False), range(2)])
+for rows in ([bytearray([0, 1]), bytearray([2, 3])],
+             [memoryview(b'\x00\x01'), memoryview(b'\x02\x03')],
+             [Columns(), Columns()]):
+    show_index(lambda: a[range(2), rows])
+    show_index(lambda: put((range(2), rows), 99))
+
+
+# Inside a mask each scalar object supplies its own truth value.
+mask = [Mask(True), Mask(False), Mask(True)]
+show_index(lambda: a[mask, range(1)])
+show_index(lambda: put((mask, range(1)), 99))

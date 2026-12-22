@@ -91,3 +91,41 @@ show_spacing(lambda: np.geomspace(np.complex64(1+1j), np.complex64(4), 4, dtype=
 show_spacing(lambda: np.geomspace(1, -1+0j, 5, dtype=np.complex64))
 show_spacing(lambda: np.geomspace(1j, -1j, 4, endpoint=False))
 show_spacing(lambda: np.geomspace(0j, 2j, 3))
+
+
+class Endpoint:
+    def __array__(self, dtype=None, copy=None):
+        return np.array([1j, 2j])
+
+
+show_spacing(lambda: np.linspace(Endpoint(), 3j, 3))
+show_spacing(lambda: np.linspace(3j, Endpoint(), 3, axis=-1, retstep=True))
+show_spacing(lambda: np.linspace([1j, 2j], 3, 3).flags.owndata)
+show_spacing(lambda: np.linspace([1j, 2j], 3, 3, axis=-1, dtype=bool).strides)
+for dt in ('c8', 'c16'):
+    show_spacing(lambda: np.linspace([1j, 2j], 3, 3, axis=-1, dtype=dt).flags.owndata)
+show_spacing(lambda: np.logspace(np.complex64(0j), 1, 2, base=2j))
+for count in (2, 3):
+    show_spacing(lambda: np.logspace(0j, 1+0j, count, base=[2, 3]))
+show_spacing(lambda: np.logspace(1j, 0j, 3, base=[2, 3]).tolist())
+show_spacing(lambda: np.logspace(0j, 1+0j, 3, base=[[2], [3]], axis=-1))
+show_spacing(lambda: np.logspace([0j, 1j], 1+0j, 3, base=[2, 3, 4]))
+
+
+# The length and each initial value are separate scalar conversions.
+def show_range(start, stop, dtype, action="always"):
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter(action)
+        show_spacing(lambda: np.arange(start, stop, dtype=dtype))
+        print([(w.category.__name__, w.lineno, str(w.message)) for w in caught])
+
+
+for dt in (bool, float, np.int8):
+    show_range(np.complex64(1j), np.complex64(2+2j), dt)
+show_range(1j, np.complex64(1+2j), float)
+show_range(-1, np.complex64(1+2j), np.uint8)
+show_range(127, np.complex64(129+1j), np.int8)
+show_range(1j, np.complex64(0j), float)
+show_range(np.float32(-1.5), np.complex64(2+2j), np.uint8)
+show_range(np.array(1j), np.complex64(2+2j), float)
+show_range(np.complex64(1j), np.complex64(2+2j), float, "default")
