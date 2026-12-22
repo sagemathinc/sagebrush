@@ -166,7 +166,6 @@ def check_series():
     raises(ValueError, lambda: eisenstein_series_qexp(3))
     assert str(victor_miller_basis(24, 4, True)) == data["cusp"]
     assert str(victor_miller_basis(24, 1)) == "[\n1 + O(q),\nO(q^1),\nO(q^1)\n]"
-    assert str(victor_miller_basis(12, 1, True)) == "[\n0,\nO(q^1)\n]"
     assert repr(CuspForms(11, 3).basis()) == "[\n\n]"
     assert repr(CuspForms(11, 2).q_expansion_basis(1)) == "[\nO(q^1)\n]"
     assert EisensteinForms(11, 2) == ModularForms(11, 2).eisenstein_subspace()
@@ -253,7 +252,35 @@ def check_iterators():
         assert f.coefficients(iter([])) == []
 
 
+def check_truncated_cusp_basis():
+    from sagebrush.sage import victor_miller_basis
+    # (weight, precision): Sage 10.10's text, then the right one. Sage gives
+    # one row more than dim S_k(1): an exact 0, or in weight 0 the constant 1.
+    for k, prec, sage, want in [
+            (0, 4, "[\n1 + O(q^4)\n]", "[]"),
+            (12, 1, "[\n0,\nO(q^1)\n]", "[\nO(q^1)\n]"),
+            (24, 0, "[\nO(q^0),\nO(q^0),\nO(q^0)\n]", "[\nO(q^0),\nO(q^0)\n]"),
+            (24, 1, "[\n0,\nO(q^1),\nO(q^1)\n]", "[\nO(q^1),\nO(q^1)\n]"),
+            (24, 2, "[\n0,\nq + O(q^2),\nO(q^2)\n]", "[\nq + O(q^2),\nO(q^2)\n]"),
+            (36, 2, "[\n0,\nq + O(q^2),\nO(q^2),\nO(q^2)\n]", "[\nq + O(q^2),\nO(q^2),\nO(q^2)\n]")]:
+        got = str(victor_miller_basis(k, prec, cusp_only=True))
+        assert got == want != sage, (k, prec, got)
+    # Every row is the truncation of the row at full precision, and there
+    # are as many as the dimension.
+    for k in range(0, 100, 2):
+        for cusp in (False, True):
+            full = victor_miller_basis(k, 12, cusp)
+            M = (CuspForms if cusp else ModularForms)(1, k).dimension() if k else 1 - cusp
+            assert len(full) == M, (k, cusp)
+            for prec in range(12):
+                rows = victor_miller_basis(k, prec, cusp)
+                assert len(rows) == M, (k, prec, cusp)
+                assert all(f.prec() == prec and f.padded_list(prec) == g.padded_list(12)[:prec]
+                           for f, g in zip(rows, full)), (k, prec, cusp)
+
+
 def main():
+    check_truncated_cusp_basis()
     check_iterators()
     check_eta()
     check_eigenfields()

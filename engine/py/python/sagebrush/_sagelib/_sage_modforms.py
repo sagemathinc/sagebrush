@@ -252,18 +252,15 @@ def _victor_miller_basis(k, prec, cusp_only, var):
         return []
     R = PowerSeriesRing(ZZ, var)
     d = k // 12 + (k % 12 != 2)
+    if cusp_only and d == 1:
+        return []  # (weight 0 included: the constants are not cusp forms)
     if k == 0:
         return _FormBasis([R(1).add_bigoh(prec)])
-    if cusp_only and d == 1:
-        return []
     if prec < d:
-        # Below the dimension Sage retains all slots, including a zero
-        # first slot for cusp_only when the constant can be seen.
+        # Row i of the echelon basis is q^i + O(q^d), so to this precision
+        # it is q^i, or O(q^prec) when i >= prec.
         _series_space("Truncated Miller basis", d, 1)
-        rows = _FormBasis(Series(R, i, [1], prec) for i in range(d))
-        if cusp_only and prec > 0:
-            rows[0] = R.zero()
-        return rows
+        return _FormBasis(Series(R, i, [1], prec) for i in range(int(bool(cusp_only)), d))
     _series_space("Miller basis", 4 * d * prec, k * (prec.bit_length() + 8))
     # Delta^i E4^a E6^b, with b in {0,1}, has leading term q^i.
     # Row reduction over QQ therefore stays integral.
