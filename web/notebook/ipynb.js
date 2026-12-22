@@ -4,7 +4,7 @@
 
 import { isMarimo, fromMarimo } from "./marimo.js";
 import { looksLikeMagma } from "../../src/m-file.ts";
-import { joinText, cellId, modeOf, cellOf, FALLBACK_BASE } from "./nbformat.js";
+import { joinText, cellId, modeOf, cellOf, checkVersion, FALLBACK_BASE } from "./nbformat.js";
 export { joinText, cellId };
 export { LINK_MODES, linkMode } from "./nbformat.js";
 const lines = (t) => t.split(/(?<=\n)/);
@@ -33,6 +33,9 @@ export function toIpynb(doc) {
 export function ipynbObject(doc, toLines = (t) => lines(joinText(t))) {
   const md = doc.metadata ?? {};
   const same = md.kernelspec && modeOf(md) === doc.mode;
+  // (a notebook that names its language and no kernel, its language not changed here: left as it was, as Jupyter does;
+  // a kernelspec of Sagebrush's could name another language than it does)
+  const named = !md.kernelspec && typeof md.language_info?.name === "string" && modeOf(md) === doc.mode;
   // (a fallback runtime's notebook: the standard kernelspec, which Jupyter opens, and Sagebrush's own note of the
   //  runtime chosen, which Sagebrush reopens it in: nbformat.js modeOf)
   const { mode: _was, ...sbRest } = md.sagebrush ?? {};
@@ -42,8 +45,8 @@ export function ipynbObject(doc, toLines = (t) => lines(joinText(t))) {
     ...rest,
     // (nothing of Sagebrush's left: no note at all, never the old one)
     ...(Object.keys(sb).length ? { sagebrush: sb } : {}),
-    kernelspec: same ? md.kernelspec : KERNELSPEC[doc.mode] ?? KERNELSPEC.python,
-    language_info: same && md.language_info ? md.language_info : { name: (KERNELSPEC[doc.mode] ?? KERNELSPEC.python).language },
+    ...(named ? {} : { kernelspec: same ? md.kernelspec : KERNELSPEC[doc.mode] ?? KERNELSPEC.python }),
+    language_info: (same || named) && md.language_info ? md.language_info : { name: (KERNELSPEC[doc.mode] ?? KERNELSPEC.python).language },
   };
   const cell = (c) => {
     const base = { id: c.id, metadata: c.metadata ?? {}, source: toLines(c.code) };
@@ -64,6 +67,7 @@ export function fromFile(name, text, mode = "python") {
   if (/\.ipynb$/i.test(name)) {
     const j = JSON.parse(text);
     if (!j || typeof j !== "object" || !(Array.isArray(j.cells) || Array.isArray(j.worksheets))) throw new Error(`${name} is not a Jupyter notebook`);
+    checkVersion(j.nbformat);
     // nbformat 3: the cells of every worksheet, in order (not only the first)
     // (and its outputs as nbformat 4's: the document is exported as 4)
     const v3 = Array.isArray(j.worksheets) || (typeof j.nbformat === "number" && j.nbformat < 4);

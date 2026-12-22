@@ -156,6 +156,42 @@ check(J(back.cells.map((c) => [c.id, c.type ?? "code", c.code])) === J(got.cells
   check(same(upgradeV3Output({ output_type: "stream", text: "x", name: "stdout", stream: "stderr" }), { output_type: "stream", text: "x", name: "stderr" }) && same(upgradeV3Output({ output_type: "stream", text: "x" }), { output_type: "stream", text: "x", name: "stdout" }), "nbformat 3 stream: its name its stream's (none, stdout)");
 }
 
+// Older notebooks' cells, and a notebook's language, as nbformat keeps them (#2891): each reference is nbformat 5.10.4's
+// nbformat.reads(text, as_version=4) of the same file, its cells' cell_type, source and metadata.
+{
+  const read = (d) => JSON.parse(toIpynb(fromFile("old.ipynb", J(d))));
+  const cells = (d) => read(d).cells.map((c) => [c.cell_type, c.source.join(""), c.metadata]);
+  const v3 = (c) => ({ nbformat: 3, nbformat_minor: 0, metadata: {}, worksheets: [{ metadata: {}, cells: [c] }] });
+  const heading = (source, level = 1) => cells(v3({ cell_type: "heading", metadata: {}, source, level }));
+  // (a heading on one line: Python's splitlines, joined by spaces)
+  for (const [source, level, want] of [["a\nb", 1, "# a b"], [["a\n", "b"], 2, "## a b"], ["a\r\nb\n", 1, "# a b"], ["a\n\nb", 1, "# a  b"], ["", 1, "# "], ["a\u2028b\u000bc", 1, "# a b c"], ["  a\n  b", 1, "#   a   b"]])
+    check(J(heading(source, level)) === J([["markdown", want, {}]]), `nbformat 3 heading ${J(source)}: ${J(want)}, as nbformat joins its lines`, heading(source, level));
+  const code = (more) => cells(v3({ cell_type: "code", language: "python", metadata: {}, input: "1", outputs: [], ...more }))[0];
+  check(J([code({ collapsed: true }), code({ collapsed: false }), code({ collapsed: true, metadata: { collapsed: false } }), code({})]) === J([["code", "1", { collapsed: true }], ["code", "1", { collapsed: false }], ["code", "1", { collapsed: true }], ["code", "1", {}]]), "nbformat 3 code cell: `collapsed` kept, in its metadata, over one already there", code({ collapsed: true }));
+  // (nbformat 1: code and text, prompt_number; nbformat also adds collapsed: false, its default, left out here)
+  const v1 = read({ nbformat: 1, cells: [{ cell_type: "code", code: "x", prompt_number: 3 }, { cell_type: "text", text: "hi" }, { cell_type: "code" }] });
+  check(J(v1.cells.map((c) => [c.cell_type, c.source.join(""), c.execution_count])) === J([["code", "x", 3], ["markdown", "hi", undefined], ["code", "", null]]), "nbformat 1: a code cell's `code` and a text cell's `text` read", v1.cells);
+  for (const [n, d] of [[2, { nbformat: 2, metadata: {}, worksheets: [{ cells: [{ cell_type: "html", source: "<b>x</b>" }] }] }], [3, v3({ cell_type: "html", metadata: {}, source: "<b>x</b>" })]])
+    check(J(cells(d)) === J([["markdown", "<b>x</b>", {}]]), `nbformat ${n}: an HTML cell is a Markdown one`, cells(d));
+  // (nbformat 4's own cells: none of that)
+  check(J(cells({ nbformat: 4, nbformat_minor: 5, metadata: {}, cells: [{ cell_type: "html", metadata: {}, source: "<b>x</b>" }, { cell_type: "code", metadata: {}, collapsed: true, source: "1", outputs: [] }] })) === J([["raw", "<b>x</b>", {}], ["code", "1", {}]]), "nbformat 4: an unknown kind of cell is raw as before, and a cell's own `collapsed` isn't metadata");
+  // (a major version nbformat doesn't have: refused, in its words, by both ways in)
+  for (const v of [99, 5, 0, "4"]) for (const [way, f] of [["fromFile", (d) => fromFile("new.ipynb", J(d))], ["fromNbformat", fromNbformat]]) {
+    let msg = "";
+    try { f({ nbformat: v, nbformat_minor: 0, metadata: {}, cells: [] }); } catch (e) { msg = e.message; }
+    check(msg === `Unsupported nbformat version ${J(v)}`, `a notebook of nbformat ${J(v)}: refused by ${way}`, msg);
+  }
+  check(fromFile("x.ipynb", J({ cells: [], metadata: {} })).cells.length === 0, "a notebook with no nbformat field: read, as before");
+  // (language_info and no kernelspec: kept whole, no kernel invented; another language chosen here, that one's)
+  const info = (language_info) => fromFile("r.ipynb", J({ nbformat: 4, nbformat_minor: 5, metadata: { language_info }, cells: [] }));
+  const R = { name: "R", version: "4.5.3" }, jl = { name: "julia", version: "1.11.2" };
+  for (const i of [R, jl]) check(J(JSON.parse(toIpynb(info(i))).metadata) === J({ language_info: i }), `language_info ${J(i)} with no kernelspec: kept as it was, no kernelspec added`, JSON.parse(toIpynb(info(i))).metadata);
+  const turned = JSON.parse(toIpynb({ ...info(R), mode: "sage" })).metadata;
+  check(turned.kernelspec.name === "sagemath" && J(turned.language_info) === J({ name: "sage" }), "…its language changed here: the new one's kernelspec and language_info", turned);
+  const plain = JSON.parse(toIpynb(info({}))).metadata;
+  check(plain.kernelspec.name === "python3" && J(plain.language_info) === J({ name: "python" }), "a language_info that names no language: Python's written, as before", plain);
+}
+
 const bad = results.filter(([ok]) => !ok);
 if (bad.length) { console.log(`FAIL: ${bad.length} of ${results.length}`); process.exit(1); }
 console.log(`ok: nbformat.js, ${results.length} checks`);

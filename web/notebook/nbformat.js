@@ -113,10 +113,17 @@ export function upgradeV3Output(o) {
   return o;
 }
 
-/** One nbformat cell (4, or 3's input/prompt_number/heading, its outputs upgraded when `v3`) as Sagebrush's; an Error for
- * a heading level not 1 to 6. */
+/** An Error for a notebook of a major version nbformat doesn't have (1 to 4 are read), as nbformat itself refuses one:
+ * what its cells mean isn't known, and a download would say 4.  None given is read as it was. */
+export function checkVersion(v) {
+  if (v !== undefined && v !== null && ![1, 2, 3, 4].includes(v)) throw new Error(`Unsupported nbformat version ${String(JSON.stringify(v)).slice(0, 40)}`);
+}
+// (Python's str.splitlines, which nbformat joins a heading's lines by)
+const splitLines = (t) => { const l = t.split(/\r\n|[\n\r\v\f\x1c-\x1e\x85\u2028\u2029]/); if (l.at(-1) === "") l.pop(); return l; };
+/** One nbformat cell (4, or when `v3` an older one's as nbformat upgrades it: 3's input, prompt_number, collapsed, html
+ * and heading, 1's code and text, its outputs upgraded) as Sagebrush's; an Error for a heading level not 1 to 6. */
 export function cellOf(c, v3 = false) {
-  const t = joinText(c.source ?? c.input), src = typeof t === "string" ? t : String(t), id = validId(c.id) ? c.id : cellId();
+  const t = joinText(c.source ?? c.input ?? (v3 ? c.code ?? c.text : undefined)), src = typeof t === "string" ? t : String(t), id = validId(c.id) ? c.id : cellId();
   let md = c.metadata, ms = null;
   // (a code cell's last run time: metadata.sagebrush.ms, taken out of the metadata)
   if (c.cell_type === "code" && typeof md?.sagebrush?.ms === "number" && md.sagebrush.ms >= 0) {
@@ -125,18 +132,19 @@ export function cellOf(c, v3 = false) {
     const { sagebrush: _sb, ...others } = md;
     md = Object.keys(sb).length ? { ...others, sagebrush: sb } : others;
   }
+  if (v3 && c.cell_type === "code" && c.collapsed !== undefined) md = { ...md, collapsed: c.collapsed };
   const metadata = md && typeof md === "object" && Object.keys(md).length ? { metadata: md } : {};
   if (c.cell_type === "code") {
     const outputs = Array.isArray(c.outputs) ? (v3 ? c.outputs.map(upgradeV3Output) : c.outputs) : [];
     return { id, code: src, outputs, n: c.execution_count ?? c.prompt_number ?? null, ...(ms != null ? { ms } : {}), ...metadata };
   }
-  if (c.cell_type === "markdown") return { id, type: "markdown", code: src, attachments: c.attachments ?? null, ...metadata };
-  // nbformat 3's heading cells are Markdown headings: a level 1 to 6, as Markdown has (none given, 1); any other refused
+  if (c.cell_type === "markdown" || (v3 && (c.cell_type === "html" || c.cell_type === "text"))) return { id, type: "markdown", code: src, attachments: c.attachments ?? null, ...metadata };
+  // nbformat 3's heading cells are Markdown headings, on one line (a second line would be a paragraph): a level 1 to 6, as Markdown has (none given, 1); any other refused
   // before any text is made (the correctness review's NBF928-1: a workspace write converts under its lock)
   if (c.cell_type === "heading") {
     const level = c.level ?? 1;
     if (!Number.isInteger(level) || level < 1 || level > 6) throw new Error(`a heading cell's level is 1 to 6, not ${String(JSON.stringify(level)).slice(0, 40)}`);
-    return { id, type: "markdown", code: "#".repeat(level) + " " + src, ...metadata };
+    return { id, type: "markdown", code: "#".repeat(level) + " " + splitLines(src).join(" "), ...metadata };
   }
   return { id, type: "raw", code: src, ...metadata };
 }
@@ -149,6 +157,7 @@ const isNbCell = (c) => !!c && typeof c === "object" && typeof c.code !== "strin
  * it), its metadata kept (a new notebook's mode is its kernel's: kernelMode).  Anything else, as it is. */
 export function fromNbformat(doc) {
   if (!doc || typeof doc !== "object" || !Array.isArray(doc.cells) || !(doc.nbformat !== undefined || doc.cells.some(isNbCell))) return doc;
+  checkVersion(doc.nbformat);
   const { nbformat: _f, nbformat_minor: minor, ...rest } = doc;
   const v3 = typeof doc.nbformat === "number" && doc.nbformat < 4;
   return { ...rest, cells: doc.cells.map((c) => (isNbCell(c) ? cellOf(c, v3) : c)), ...(doc.nbformat === 4 && minor > 5 ? { nbformat_minor: minor } : {}) };
