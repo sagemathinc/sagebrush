@@ -243,3 +243,18 @@ print(boxplot(formula = mpg ~ cyl, data = mtcars)$n)
 #-- boxplot-repeated-infinite-outlier
 boxplot(c(1, Inf, Inf))
 boxplot(c(1:4, Inf, Inf, -Inf))
+#-- boxplot-formula-by-name-subset
+y <- 1:4; d <- data.frame(y = y + 2, g = c("a", "b", "a", "b"))
+print(boxplot(formula = y ~ g, data = d, subset = y > 2, plot = FALSE)$n)
+print(boxplot(formula = y ~ g, data = d, subset = y > 3, plot = FALSE)[c("n", "names", "stats")])
+f <- y ~ g; print(boxplot(formula = f, data = d, subset = y > 3, plot = FALSE)$n)
+h <- function() { z <- 5; boxplot(formula = y ~ g, data = d, subset = y >= z)$n }; print(h()); print(par("usr"))
+#-- boxplot-formula-by-name-subset-column
+d <- data.frame(y = 1:6, g = c("a", "b"), k = c(1, 1, 0, 1, 1, 1))
+print(boxplot(formula = y ~ g, data = d, subset = k == 1, plot = FALSE)$n)
+#-- boxplot-formula-by-name-no-data
+y <- 1:4; g <- c("u", "u", "v", "v"); print(boxplot(formula = y ~ g, subset = y > 1, plot = FALSE)$n)
+#-- boxplot-formula-by-name-second
+d <- data.frame(y = 1:4, g = c("a", "b")); boxplot(data = d, formula = y ~ g)
+#-- boxplot-formula-by-name-not-one
+boxplot(formula = 1:3)
