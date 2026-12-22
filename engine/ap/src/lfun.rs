@@ -29,7 +29,7 @@ use num_traits::{One, ToPrimitive, Zero};
 use sagebrush_ball::{bernoulli, pi, Ball, CBall, Mag};
 use sagebrush_bigint::BigInt;
 
-use crate::fball::{FBall, FCBall};
+use crate::fball::{mag_up, p2, up_add, up_mul, FBall, FCBall};
 
 /// A truncated power series in e: coefficients of e^0 .. e^(len-1).
 pub type Jet = Vec<CBall>;
@@ -611,9 +611,9 @@ fn fexp_lin(l: &FBall, z: &FCBall, n: usize) -> FJet {
     out
 }
 
-fn fadd_cauchy(a: &mut FJet, err: Mag) {
+fn fadd_cauchy(a: &mut FJet, err: f64) {
     for (j, c) in a.iter_mut().enumerate() {
-        *c = c.add_error(err.mul_2exp(-RHO_LOG2 * j as i64));
+        *c = c.add_error(up_mul(err, p2(-RHO_LOG2 * j as i64)));
     }
 }
 
@@ -621,13 +621,14 @@ fn fadd_cauchy(a: &mut FJet, err: Mag) {
 /// h/R = 2/n, e^R = ehalf^n given, and sup max(x^RHO, x^-RHO) <=
 /// max(x, 1/x) (a looser bound, no square root).
 #[allow(clippy::too_many_arguments)]
-fn fstep(s0: &FCBall, x: &FBall, xinv: &FBall, h: &FBall, n: u64, pref: &FJet, bconst_er: &FBall, goal: Mag) -> Option<FJet> {
+fn fstep(s0: &FCBall, x: &FBall, xinv: &FBall, h: &FBall, n: u64, pref: &FJet, bconst_er: &FBall, goal: f64) -> Option<FJet> {
     let len = pref.len();
-    let ratio = Mag::pow2(1).div(Mag::from_u64(n));
+    // (all bounds rounded up: up_mul, up_add, next_up)
+    let ratio = (2.0 / n as f64).next_up();
     let b = bconst_er.upper_abs();
     let xm = x.upper_abs().max(xinv.upper_abs());
-    let prefsup = pref[0].upper_abs().mul(xm);
-    let mut tail = b.mul(h.upper_abs()).mul_2exp(1).mul(prefsup);
+    let prefsup = up_mul(pref[0].upper_abs(), xm);
+    let mut tail = up_mul(up_mul(up_mul(b, h.upper_abs()), 2.0), prefsup);
     let base = s0.sub(&FCBall::real(FBall::one().add(x)));
     let mut cm1 = fzeros(len);
     let mut c = fzeros(len);
@@ -640,7 +641,7 @@ fn fstep(s0: &FCBall, x: &FBall, xinv: &FBall, h: &FBall, n: u64, pref: &FJet, b
         for j in 0..len {
             sum[j] = sum[j].add(&c[j].scale(&w));
         }
-        tail = tail.mul(ratio);
+        tail = up_mul(tail, ratio);
         if tail <= goal {
             let mut out = fjmul(pref, &sum);
             fadd_cauchy(&mut out, tail);
@@ -748,7 +749,7 @@ fn part_sum_fast(an: &[i64], m: usize, s0: &CBall, second: bool, la: &Ball, b: &
     let sim = s.im.abs().add(&half(), wp);
     let bconst = FBall::from_ball(&ln2.mul(&sre, wp).add(&sim.mul_i64(53, wp).div_i64(100, wp), wp).exp(wp)?);
     let fs = FCBall::from_cball(s);
-    let goal = Mag::pow2(-(wp as i64));
+    let goal = p2(-(wp as i64));
     let mut acc = fzeros(len);
     let mut gam = fzeros(len);
     let mut emx = FBall::one();
