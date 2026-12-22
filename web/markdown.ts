@@ -5,12 +5,11 @@
 // keep only harmless URLs, and math ($...$, $$...$$, \(...\), \[...\]) becomes elements the page
 // typesets with KaTeX (web/math.ts).  Images may refer to a cell's
 // attachments (attachment:name), as in Jupyter.
+import { decodeHTMLAttribute } from "entities/decode";
 import type { PixelBudget } from "./image-size";
 import { Marked, Tokenizer, type Tokens } from "marked";
 import { cocalcBlobMarkup, cocalcBlobSrc, isCocalcBlob, remotePicture, safeHtml, safeImage, safeLink } from "./safe-html";
 
-// (each run of characters outside ASCII as its UTF-8 percent-encoding; a lone surrogate, which has none, as U+FFFD's)
-const encodeNonAscii = (s: string) => s.replace(/[^\x00-\x7f]+/g, (r) => encodeURIComponent(r.replace(/[\ud800-\udfff]/g, (c, i, w) => (/[\ud800-\udbff]/.test(c) && /[\udc00-\udfff]/.test(w[i + 1] ?? "")) || (/[\udc00-\udfff]/.test(c) && /[\ud800-\udbff]/.test(w[i - 1] ?? "")) ? c : "\ufffd")));
 const esc = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 
 export interface Options {
@@ -42,8 +41,40 @@ export interface MystHook {
   extension(r: { render(src: string): string; inline(src: string): string; depth: number }): object;
 }
 
+/** The display equation `src` starts with, `$$...$$`, as JupyterLab reads one, or null: up to the first `$$` that isn't
+ * in an escape (`\$` is a dollar sign of the equation, `$$\$$$` is one dollar), and empty for `$$$$`, so an equation
+ * never runs into the next one. Where none closes it before a blank line, a `$$` right after a backslash does
+ * (`$$a\$$`), the backslash left out of its TeX. */
+function dollarDisplay(src: string): { raw: string; tex: string } | null {
+  if (!src.startsWith("$$")) return null;
+  const blank = /\n[ \t]*(?:\n|$)/y;
+  let escaped = -1;
+  for (let i = 2; i < src.length; i++) {
+    if (src[i] === "\\") {
+      if (escaped < 0 && src.startsWith("$$", i + 1)) escaped = i;
+      i++;
+    } else if (src.startsWith("$$", i)) return { raw: src.slice(0, i + 2), tex: src.slice(2, i) };
+    else if (escaped >= 0 && src[i] === "\n") {
+      blank.lastIndex = i;
+      if (blank.test(src)) break;
+    }
+  }
+  return escaped < 0 ? null : { raw: src.slice(0, escaped + 3), tex: src.slice(2, escaped) };
+}
+/** The same for `\[...\]`: up to the first `\]` whose backslash isn't itself escaped (`\\]` is a row break, then `]`). */
+function bracketDisplay(src: string): { raw: string; tex: string } | null {
+  if (!src.startsWith("\\[")) return null;
+  for (let i = src.indexOf("\\]", 3); i >= 0; i = src.indexOf("\\]", i + 1)) {
+    let before = i;
+    while (before > 2 && src[before - 1] === "\\") before--;
+    if ((i - before) % 2 === 0) return { raw: src.slice(0, i + 2), tex: src.slice(2, i) };
+  }
+  return null;
+}
+const displayMath = (src: string) => bracketDisplay(src) ?? dollarDisplay(src);
+
 function mathExtension() {
-  const inline = (re: RegExp, display: boolean) => ({
+  const inline = (read: (src: string) => { raw: string; tex: string } | null, display: boolean) => ({
     name: display ? "mathDisplayInline" : "mathInline",
     level: "inline" as const,
     start: (src: string) => {
@@ -51,9 +82,8 @@ function mathExtension() {
       return i < 0 ? undefined : i;
     },
     tokenizer(src: string) {
-      const m = re.exec(src);
-      if (m) return { type: display ? "mathDisplayInline" : "mathInline", raw: m[0], tex: m[1] ?? m[2] };
-      return undefined;
+      const m = read(src);
+      return m ? { type: display ? "mathDisplayInline" : "mathInline", ...m } : undefined;
     },
     renderer: (t: any) => `<span class="math${display ? " display" : ""}" data-tex="${esc(t.tex.trim())}">${esc(t.raw)}</span>`,
   });
@@ -63,21 +93,26 @@ function mathExtension() {
         name: "mathBlock",
         level: "block" as const,
         start: (src: string) => {
-          const i = src.search(/^ {0,3}(\$\$|\\\[)/m);
-          return i < 0 ? undefined : i;
+          // (where a paragraph is cut for a block: `src` is its text from its second character on, so only after a
+          //  newline does a line start; the start of `src` itself is inside the line, and cut `$$$$` in two)
+          const i = src.search(/\n {0,3}(\$\$|\\\[)/);
+          return i < 0 ? undefined : i + 1;
         },
         tokenizer(src: string) {
-          // (one equation's TeX never holds "$$": `$$x$$ $$y$$` is two equations, not one block with a TeX of
-          //  `x$$ $$y`; a line holding more than one is left to the inline rule, which takes them one at a time)
-          const m = /^ {0,3}(?:\$\$((?:(?!\$\$)[\s\S])+?)\$\$|\\\[([\s\S]+?)\\\])[ \t]*(?:\n|$)/.exec(src);
-          if (m) return { type: "mathBlock", raw: m[0], tex: m[1] ?? m[2] };
-          return undefined;
+          // (an equation alone on its lines: a line holding more than one is left to the inline rule, which takes
+          //  them one at a time)
+          const at = /^ {0,3}/.exec(src)![0].length, m = displayMath(src.slice(at));
+          const end = m && /^[ \t]*(?:\n|$)/.exec(src.slice(at + m.raw.length));
+          return end ? { type: "mathBlock", raw: src.slice(0, at + m!.raw.length + end[0].length), tex: m!.tex } : undefined;
         },
         renderer: (t: any) => `<div class="math display" data-tex="${esc(t.tex.trim())}">${esc(t.raw.trim())}</div>\n`,
       },
-      inline(/^(?:\$\$((?:(?!\$\$)[\s\S])+?)\$\$|\\\[([\s\S]+?)\\\])/, true),
+      inline(displayMath, true),
       // $x$: no space just inside the dollars, and no digit right after (prices)
-      inline(/^(?:\$(?!\s)((?:\\.|[^\\$\n])+?)(?<!\s)\$(?!\d)|\\\(([\s\S]+?)\\\))/, false),
+      inline((src) => {
+        const m = /^(?:\$(?!\s)((?:\\.|[^\\$\n])+?)(?<!\s)\$(?!\d)|\\\(([\s\S]+?)\\\))/.exec(src);
+        return m && { raw: m[0], tex: m[1] ?? m[2] };
+      }, false),
     ],
   };
 }
@@ -122,10 +157,9 @@ export function render(src: string, opts: Options = {}): string {
       },
       link(t: Tokens.Link) {
         const text = this.parser.parseInline(t.tokens);
-        // (Marked leaves character references in a link's address as written: read them as a browser reads an
-        // attribute value before the check (`#a&amp;b` is `#a&b`, and a reference spelling a scheme is caught), and
-        // a name outside ASCII percent-encoded as a browser would (`é` is `%C3%A9`))
-        const href = safeLink(encodeNonAscii(cocalcBlobSrc(t.href)));
+        // (Marked leaves character references in a link's address as written: read once, as a browser reads an
+        // attribute value, before the check (`#a&amp;b` is `#a&b`, and a reference spelling a scheme is caught))
+        const href = safeLink(decodeHTMLAttribute(t.href));
         if (href === null) return text;
         const ext = /^https?:/i.test(href);
         return `<a href="${esc(href)}"${t.title ? ` title="${esc(t.title)}"` : ""}${ext ? ' target="_blank" rel="noopener noreferrer"' : ""}>${text}</a>`;

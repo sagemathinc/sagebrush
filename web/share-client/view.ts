@@ -793,7 +793,10 @@ function ghReadme(gh: GhView, text: string, files: File[], fileUrl: (f: File) =>
   const dir = ghDir(gh), byPath = new Map(files.map((f) => [f.path, f]));
   const resolve = (href: string) => {
     const out: string[] = dir ? dir.replace(/\/$/, "").split("/") : [];
-    for (const s of decodeURIComponent(href.replace(/[?#].*$/, "")).split("/")) { if (s === "..") out.pop(); else if (s && s !== ".") out.push(s); }
+    // (an address whose "%" isn't an encoding, 100%.ipynb, is the name as written)
+    let path = href.replace(/[?#].*$/, "");
+    try { path = decodeURIComponent(path); } catch {}
+    for (const s of path.split("/")) { if (s === "..") out.pop(); else if (s && s !== ".") out.push(s); }
     return out.join("/");
   };
   const relative = (u: string | null) => !!u && !/^([a-z][a-z0-9+.-]*:|\/|#)/i.test(u);

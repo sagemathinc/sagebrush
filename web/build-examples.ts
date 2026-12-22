@@ -20,6 +20,7 @@
 //   - a LaTeX document: its committed preview.html (`latex render`), with the corpus's one KaTeX stylesheet put back
 //     where its marker is (after checking the marker names that stylesheet's sha256: r4.1), in an <iframe sandbox>
 //     with nothing allowed.
+import { decodeHTMLAttribute } from "entities/decode";
 import { Marked, type Tokens } from "marked";
 import { deflateRawSync } from "node:zlib";
 import { execFileSync } from "node:child_process";
@@ -59,7 +60,8 @@ md.use({
     },
     link({ href, title, tokens }: Tokens.Link) {
       const inner = this.parser.parseInline(tokens);
-      const h = safeLink(href);
+      // (its character references read once, as the browser reads an attribute, then checked: web/markdown.ts)
+      const h = safeLink(decodeHTMLAttribute(href));
       return h === null ? inner : `<a href="${esc(h)}"${title ? ` title="${esc(title)}"` : ""} rel="nofollow noopener">${inner}</a>`;
     },
     // (a picture in a cell's Markdown is a fetch from wherever it names: its alt text instead)

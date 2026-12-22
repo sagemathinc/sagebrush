@@ -18,7 +18,7 @@ import { decodeHTMLAttribute } from "entities/decode";
 import { PixelBudget, dataUrl, imageSize, pictureKey } from "./image-size";
 import { filePathOf, isFileEntry } from "./workspace/image-store";
 import type { Shown } from "./workspace/image-urls";
-import { esc, TAGS, GLOBAL, VOID, DROP, VALUE, decodeEntities, SAFE_LINK, safeLink, attributeValue, INTEGER_ATTRS, TAG, ATTR } from "./safe-markup";
+import { esc, TAGS, GLOBAL, VOID, DROP, VALUE, decodeEntities, safeLink, attributeValue, INTEGER_ATTRS, TAG, ATTR } from "./safe-markup";
 export { decodeEntities, safeLink } from "./safe-markup";
 
 
@@ -162,7 +162,7 @@ function frameLink(attrs: string): string {
   for (const a of attrs.matchAll(ATTR)) {
     if (a[1].toLowerCase() !== "src") continue;
     const raw = a[2] === undefined ? "" : a[2][0] === '"' || a[2][0] === "'" ? a[2].slice(1, -1) : a[2];
-    src = safeLink(decodeEntities(raw));
+    src = safeLink(decodeHTMLAttribute(raw));
     break;
   }
   if (src === null || !/^https:\/\//i.test(src)) return "";
@@ -211,7 +211,7 @@ export function safeHtml(html: string, o: SafeOptions = {}): string {
       if (an === "src") rawSrc = cocalcBlobSrc(raw);
       // (a CoCalc pasted picture: written below, from its own checked form)
       if (an === "src" && name === "img" && isCocalcBlob(rawSrc)) continue;
-      const v = attribute(name, an, INTEGER_ATTRS.has(an) ? decodeHTMLAttribute(raw) : decodeEntities(raw), o);
+      const v = attribute(name, an, INTEGER_ATTRS.has(an) || an === "href" ? decodeHTMLAttribute(raw) : decodeEntities(raw), o);
       if (v === null) continue;
       if (an === "src") src = v;
       if (an === "alt") alt = v;

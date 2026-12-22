@@ -1,7 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { decodeHTMLAttribute } from "entities/decode";
 import { parseFragment } from "parse5";
-import { safeHtml } from "../web/safe-html";
+import { safeHtml, safeLink } from "../web/safe-html";
 import { render } from "../web/markdown";
 
 // web/safe-html.ts against XSS payloads: its output, parsed as a browser
@@ -255,29 +256,115 @@ test("safeHtml: a tag or entity named for a property every object has (construct
   assert.ok(!/function|native code/.test(ent));
 });
 
-// Codex audit B1841's P1s (against JupyterLab's rendering): two display equations on one line stay two; a character
-// reference in a link's address is read as the browser reads it; a relative name outside ASCII stays a link
+// (against JupyterLab 4.6.7's rendering) two display equations on one line stay two; a character reference in a link's
+// address is read as the browser reads it; a relative name with any character in it stays a link to that name
+const texOf = (h: string) => [...h.matchAll(/data-tex="([^"]*)"/g)].map((m) => decodeHTMLAttribute(m[1]));
+const textOf = (h: string) => { let s = ""; const walk = (n: any) => { if (n.nodeName === "#text") s += n.value; else if (!n.attrs?.some((a: any) => a.name === "data-tex")) (n.childNodes ?? []).forEach(walk); }; walk(parseFragment(h)); return s.trim(); };
 test("markdown: two display equations on one line are two equations", () => {
-  const tex = (h: string) => [...h.matchAll(/data-tex="([^"]*)"/g)].map((m) => m[1]);
-  assert.deepEqual(tex(render("$$x%$$ $$y$$")), ["x%", "y"]);
-  assert.deepEqual(tex(render("$$x$$ $$y$$")), ["x", "y"]);
+  assert.deepEqual(texOf(render("$$x%$$ $$y$$")), ["x%", "y"]);
+  assert.deepEqual(texOf(render("$$x$$ $$y$$")), ["x", "y"]);
+  assert.deepEqual(texOf(render("$$x$$$$y$$")), ["x", "y"]);
+  assert.deepEqual(texOf(render("\\[x\\] \\[y\\]")), ["x", "y"]);
   // (a block still takes one equation on its own line, and one spread over lines)
-  assert.deepEqual(tex(render("$$a$$\n\n$$\nb\n$$")), ["a", "b"]);
+  assert.deepEqual(texOf(render("$$a$$\n\n$$\nb\n$$")), ["a", "b"]);
   assert.match(render("$$a$$"), /^<div class="math display" data-tex="a">/);
+  assert.deepEqual(texOf(render("\\[a \\\\[2pt] b\\]")), ["a \\\\[2pt] b"]);
 });
+test("markdown: an escaped dollar in a display equation is part of it", () => {
+  // (each: the equations, and the text left outside them)
+  for (const [src, tex, text] of [
+    ["$$\\$$$", ["\\$"], ""],
+    ["$$\\$$$ $$y$$", ["\\$", "y"], ""],
+    ["a $$\\$$$ b", ["\\$"], "a  b"],
+    ["$$5\\$ + 3\\$$$ $$y$$", ["5\\$ + 3\\$", "y"], ""],
+    ["$$\\$\\$$$", ["\\$\\$"], ""],
+    // (a row break is no escape of the dollar after it)
+    ["$$a\\\\$$ $$b$$", ["a\\\\", "b"], ""],
+    // (no other closing: the "$$" after the backslash closes, the backslash not part of the TeX, in its own paragraph)
+    ["$$a\\$$", ["a"], ""],
+    ["$$a\\$$\n\ntext\n\n$$b$$", ["a", "b"], "text"],
+    ["$$a\\$$\n\ntext\n\n$$\nb\n$$", ["a", "b"], "text"],
+    ["$$\\$", [], "$$$"],
+  ] as [string, string[], string][]) {
+    const h = render(src);
+    assert.deepEqual([texOf(h), textOf(h)], [tex, text], src);
+  }
+});
+test("markdown: an empty display equation is one, and doesn't take the next", () => {
+  for (const [src, tex, text] of [
+    ["$$$$ $$y$$", ["", "y"], ""],
+    ["$$$$", [""], ""],
+    ["a $$$$ b $$y$$", ["", "y"], "a  b"],
+    ["$$$$ $$$$ $$z$$", ["", "", "z"], ""],
+    ["$$$$\n\ntext\n\n$$$$", ["", ""], "text"],
+    ["$$ $$ $$y$$", ["", "y"], ""],
+  ] as [string, string[], string][]) {
+    const h = render(src);
+    assert.deepEqual([texOf(h), textOf(h)], [tex, text], src);
+  }
+});
+
+const BASE = "https://sagebrush.example/dir/page";
+const hrefOf = (h: string) => { let found: string | null = null; const walk = (n: any) => { if (n.tagName === "a") found = n.attrs.find((x: any) => x.name === "href")?.value ?? null; (n.childNodes ?? []).forEach(walk); }; walk(parseFragment(h)); return found; };
 test("markdown: a link's address is read as a browser reads an attribute value", () => {
-  const href = (h: string) => { const a = (parseFragment(h) as any).childNodes[0]?.childNodes?.find((n: any) => n.tagName === "a"); return a?.attrs.find((x: any) => x.name === "href")?.value ?? null; };
-  assert.equal(href(render("[x](#a&amp;b)")), "#a&b");
+  assert.equal(hrefOf(render("[x](#a&amp;b)")), "#a&b");
+  // (once: a reference to a reference is its text)
+  assert.equal(hrefOf(render("[x](a&amp;amp;b)")), "a&amp;b");
+  assert.equal(hrefOf(render("[x](a?b=1&copy=2)")), "a?b=1&copy=2");
+  assert.equal(hrefOf(safeHtml('<a href="a?b=1&copy=2&eacute;">x</a>')), "a?b=1&copy=2%C3%A9");
   // (a reference spelling a scheme is read before the check, so it's refused)
-  assert.equal(href(render("[x](&#106;avascript:alert(1))")), null);
-  assert.equal(href(render("[x](javascript&colon;alert(1))")), null);
+  for (const u of ["&#106;avascript:alert(1)", "javascript&colon;alert(1)", "java&Tab;script:alert(1)", "java&NewLine;script:alert(1)", "java&#0;script:alert(1)", "&#1;javascript:alert(1)",
+    "&nbsp;javascript:alert(1)", "java%73cript:alert(1)", "&#100;ata:text/html,x", "vbscript:x", "file:///etc/passwd", "a:b", "é:x", "https:javascript:alert(1)"]) {
+    assert.equal(hrefOf(render(`[x](${u})`)), null, u);
+    assert.equal(hrefOf(safeHtml(`<a href="${u}">x</a>`)), null, u);
+  }
 });
-test("markdown: a relative name outside ASCII stays a link, percent-encoded", () => {
-  const href = (h: string) => /href="([^"]*)"/.exec(h)?.[1] ?? null;
-  assert.equal(href(render("[x](é)")), "%C3%A9");
-  assert.equal(href(render("[x](données/é.ipynb)")), "donn%C3%A9es/%C3%A9.ipynb");
-  assert.equal(href(render("[x](#é)")), "#%C3%A9");
-  // (a percent-encoding is never a scheme: refused if it hides one, a relative name otherwise)
-  assert.equal(href(render("[x](java%73cript:alert(1))")), null);
-  assert.equal(href(render("[x](%2F%2Fevil.example)")), "%2F%2Fevil.example");
+test("markdown: a relative link keeps its file's name, whatever is in it", () => {
+  for (const [md, want] of [
+    ["é", "%C3%A9"], ["données/é.ipynb", "donn%C3%A9es/%C3%A9.ipynb"], ["#é", "#%C3%A9"],
+    ["notes&#32;2026.ipynb", "notes%202026.ipynb"], ["<notes 2026.ipynb>", "notes%202026.ipynb"], ["#a&#32;b", "#a%20b"],
+    ["https://x.example/a&#32;b", "https://x.example/a%20b"],
+    ["l'été.ipynb", "l'%C3%A9t%C3%A9.ipynb"], ["例(1).ipynb", "%E4%BE%8B(1).ipynb"], ["C++入門.ipynb", "C++%E5%85%A5%E9%96%80.ipynb"],
+    ["R&amp;D.ipynb", "R&D.ipynb"], ["R&D.ipynb", "R&D.ipynb"], ["😀.ipynb", "%F0%9F%98%80.ipynb"], ["&#xD800;x", "%EF%BF%BDx"],
+    ["100%.ipynb", "100%.ipynb"], ["a%20b.ipynb", "a%20b.ipynb"], ["%2F%2Fevil.example", "%2F%2Fevil.example"], ["a&#92;b.ipynb", "a%5Cb.ipynb"],
+  ]) assert.equal(hrefOf(render(`[x](${md})`)), want, md);
+  assert.equal(hrefOf(render("[x][r]\n\n[r]: notes&#32;2026.ipynb")), "notes%202026.ipynb");
+  assert.equal(hrefOf(safeHtml('<a href="é">x</a>')), "%C3%A9");
+  assert.equal(hrefOf(safeHtml('<a href="notes 2026.ipynb">x</a>')), "notes%202026.ipynb");
+});
+test("safe links: an address starting with two slashes is refused however they're written", () => {
+  const slash = ["/", "\\", "&#47;", "&#92;", "&sol;", "&bsol;"], gap = ["", "&#9;", "&#10;", "&Tab;"], lead = ["", "&#32;", "&#1;", "&#9;"];
+  for (const l of lead) for (const a of slash) for (const g of gap) for (const b of slash) for (const rest of ["", "evil.example"]) {
+    const u = l + a + g + b + rest;
+    assert.equal(hrefOf(safeHtml(`<a href="${u}">x</a>`)), null, u);
+    // (Markdown reads a backslash before punctuation as an escape: "\/" is "/")
+    if (!/\\/.test(u)) assert.equal(hrefOf(render(`[x](${u})`)), null, u);
+  }
+  assert.equal(safeLink("/a"), "/a");
+  assert.equal(safeLink("\\a"), null);
+});
+test("safe links: what is kept is what the browser reads, on this site or http(s) or mailto", () => {
+  // (random addresses of pieces that matter to a URL parser. Kept: printable ASCII with no space, so nothing for the
+  //  browser to drop; the same URL as the browser makes of the address as it came (but for a backslash, kept as %5C);
+  //  and one with no scheme stays on this site)
+  let seed = 9161;
+  const rnd = (n: number) => (seed = (seed * 1103515245 + 12345) % 2147483648) % n;
+  const parts = ["/", "\\", ":", "#", "?", "&", "%", "%2F", "%5C", "%3A", "@", ".", "..", " ", "\t", "\n", "\r", "\0", "\x01", "\x7f", "\x85", "\u00a0", "\ufeff", "\u2028", "\ud800", "😀", "é", "a", "x.example", "java", "script", "javascript:", "data:", "https:", "HTTP://", "mailto:", "(", "'", '"', "<", ">", "[", "]", "|", "\u017f", "\u212a", "&#58;", "&colon;"];
+  const parse = (u: string) => { try { return new URL(u, BASE); } catch { return null; } };
+  let kept = 0;
+  for (let i = 0; i < 40000; i++) {
+    const u = Array.from({ length: 1 + rnd(6) }, () => parts[rnd(parts.length)]).join("");
+    const href = safeLink(u);
+    if (href === null) continue;
+    kept++;
+    const say = JSON.stringify([u, href]);
+    assert.match(href, /^[\x21-\x7e]+$/, say);
+    const got = parse(href), plain = /^(?:https?|mailto):/i.test(href);
+    if (!plain) assert.ok(got && got.origin === new URL(BASE).origin, say);
+    else if (got) assert.ok(["http:", "https:", "mailto:"].includes(got.protocol), say);
+    if (!u.includes("\\")) assert.equal(got?.protocol === "mailto:" ? got.protocol : got?.href, got?.protocol === "mailto:" ? parse(u)?.protocol : parse(u)?.href, say);
+    // (written out and read again by an HTML parser: the same address)
+    assert.equal(hrefOf(safeHtml(`<a href="${u.replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;").replace(/>/g, "&gt;")}">x</a>`)), href, say);
+  }
+  assert.ok(kept > 5000, String(kept));
 });

@@ -45,12 +45,31 @@ export function decodeEntities(s: string): string {
   });
 }
 
-// whether a link or an image address is harmless (control characters and spaces, which browsers ignore inside a scheme, are taken out first)
-// (a relative name may hold percent-encodings, as a name outside ASCII has once encoded: "%" can't be part of a scheme)
-export const SAFE_LINK = /^(https?:|mailto:|#|\/(?!\/)|\.{1,2}\/|[\w.~%-]+(?:[/?#]|$))/i;
+// (each run of characters a browser percent-encodes wherever they stand in an address (a space, a control character,
+// anything outside ASCII), as its UTF-8 percent-encoding; a lone surrogate, which has none, as U+FFFD's)
+const encodeRuns = (s: string) => s.replace(/[^\x21-\x7e]+/g, (r) => encodeURIComponent(r.replace(/[\ud800-\udbff][\udc00-\udfff]|[\ud800-\udfff]/g, (c) => (c.length === 2 ? c : "\ufffd"))));
+
+/** A link's address as it may be written out, or null (not a link). `href` is the attribute's value, its character
+ * references already read, once, as the browser reads them. It is read here as the browser's URL parser reads it
+ * (control characters and spaces around it dropped, tabs and newlines dropped anywhere, a space or a character outside
+ * ASCII percent-encoded), and what was checked is exactly what is returned, printable ASCII only, so the browser has
+ * nothing left to drop or read differently. A percent-encoding is never decoded: it can't form a scheme or a host.
+ * - With a scheme: http, https and mailto only.
+ * - Else a fragment, or a path in this site. Not one starting with two slashes, in either direction (`//`, `/\`, `\/`,
+ *   `\\`: the browser reads a backslash as a slash, so each names another host), nor with one backslash. A backslash
+ *   further on is `%5C`, a character of the name, as Jupyter writes it. Not one with a colon in its first part, which
+ *   could be taken for a scheme. */
 export function safeLink(href: string): string | null {
-  const h = href.replace(/[\u0000- \u007f-\u009f]/g, "");
-  return SAFE_LINK.test(h) && !/^[\w.~-]*:/.test(h.replace(/^(https?|mailto):/i, "")) ? h : null;
+  let from = 0, to = href.length;
+  while (from < to && href.charCodeAt(from) <= 0x20) from++;
+  while (to > from && href.charCodeAt(to - 1) <= 0x20) to--;
+  const h = encodeRuns(href.slice(from, to).replace(/[\t\n\r]+/g, ""));
+  const scheme = /^(?:https?|mailto):/i.exec(h);
+  if (scheme) return /^[\w.~%-]*:/.test(h.slice(scheme[0].length)) ? null : h;
+  if (h.startsWith("#")) return h;
+  const path = /^[^?#]*/.exec(h)![0];
+  if (!path || /^(?:\\|\/[/\\])/.test(path) || /^[^/]*:/.test(path)) return null;
+  return path.replace(/\\/g, "%5C") + h.slice(path.length);
 }
 
 export function safeStyle(css: string): string {
