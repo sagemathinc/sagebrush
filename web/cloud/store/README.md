@@ -13,6 +13,7 @@ It is separate from `/api/cloud/v1` (`web/cloud/sync/`), which serves the browse
 | `ledger-do.ts` | the ledger as a Durable Object (`VolumeLedger`), with an alarm that reconciles |
 | `ledger-disk.ts` | the ledger under Bun: one SQLite database in the data directory |
 | `usage.ts` | per-day request and byte counts, and rate limits |
+| `log.ts` | what a log line may say about an error: no path, key, volume, bucket or token |
 | `backend*.ts` | the object store: R2 (`backend-r2.ts`) or a directory (`backend-disk.ts`) |
 | `worker.ts`, `worker-config.ts` | the Cloudflare Worker entry (R2, the ledger's Durable Objects), and its configuration check |
 | `serve.ts` | the Bun entry (a directory on disk): self-hosting and development |

@@ -17,6 +17,7 @@ import {
 } from "./auth.ts";
 import { decideDelete, decideWrite, isLegacyPrefix, validKey } from "./policy.ts";
 import { RateLimiter, Usage, utcDay } from "./usage.ts";
+import { errorLine } from "./log.ts";
 import { MemLedgers, type Ledger } from "./ledger.ts";
 
 export interface Env {
@@ -189,7 +190,7 @@ export async function handle(req: Request, env: Env, ctx: Ctx = {}): Promise<Res
   } catch (e) {
     if (e instanceof BadBody) resp = s3Error(400, e.code, e.message, req.method);
     else {
-      console.error("sb-store:", (e as Error)?.stack ?? e);
+      console.error("sb-store: " + errorLine(e));
       resp = s3Error(500, "InternalError", "internal error", req.method);
     }
   }

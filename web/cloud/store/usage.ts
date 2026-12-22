@@ -9,6 +9,7 @@
 // process hasn't flushed yet: concurrent writers elsewhere may overshoot it a little, until the per-volume ledger replaces this count.
 
 import type { Backend } from "./backend.ts";
+import { errorLine } from "./log.ts";
 
 export interface DayCounts { bytesAdded: number; bytesRemoved: number; A: number; B: number }
 export interface DayRecord extends DayCounts { roles: Record<string, DayCounts> }
@@ -114,7 +115,7 @@ export class Usage {
               for (const [role, c] of Object.entries(r.roles)) addCounts((cur.roles[role] ??= zero()), c);
               q.days.set(day, cur);
             }
-            console.error(`sb-store: usage flush failed: ${(e as Error).message}`);
+            console.error("sb-store: usage flush failed: " + errorLine(e));
           }
         }
       } while (this.again);

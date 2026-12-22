@@ -1,0 +1,15 @@
+// What the store may write to a log about an error: its name, its message without anything that names a volume, an
+// object, a bucket, a file or a token, and the names of the functions it came through (never their files).
+
+export function errorLine(e: unknown): string {
+  if (!(e instanceof Error)) return "a thrown " + typeof e;
+  const msg = e.message
+    .replace(/\bSB(?:T\d|Owner|Admin)\S*(?:\s+[A-Za-z0-9_:.-]{20,})?/g, "<token>")
+    .replace(/(?:[a-z]+:\/\/|[A-Za-z]:\\)?\S*[/\\]\S*/g, "<path>")
+    .replace(/\bbucket \S+/g, "bucket <name>")
+    .replace(/[A-Za-z0-9_-]{20,}/g, "<id>")
+    .replace(/[\x00-\x1f\x7f]+/g, " ")
+    .slice(0, 200);
+  const at = [...(e.stack ?? "").matchAll(/^\s+at (?:async )?([A-Za-z_$][\w$.]{0,60}) \(/gm)].slice(0, 6).map((m) => m[1]);
+  return `${/^\w{1,40}$/.test(e.name) ? e.name : "Error"}: ${msg}${at.length ? ` (in ${at.join(" < ")})` : ""}`;
+}
