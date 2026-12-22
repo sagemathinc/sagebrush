@@ -1278,6 +1278,14 @@
    "decision": "internal",
    "why": "lists the session's attached packages: no host effect"
   },
+  "builtin:attach": {
+   "decision": "internal",
+   "why": "copies a data frame's, list's or environment's objects onto the session's search path (searchpath.py, in-memory tables): no host effect"
+  },
+  "builtin:detach": {
+   "decision": "internal",
+   "why": "removes such a copy from the session's search path (searchpath.py): no host effect"
+  },
   "preflight:library": {
    "decision": "refused",
    "why": "every argument but package, character.only, logical.return, quietly and warn.conflicts (lib.loc, pos, help and the rest) is refused before any argument is evaluated"
