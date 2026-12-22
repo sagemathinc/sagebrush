@@ -6,7 +6,7 @@
 //   SAGEBRUSH_AGENTS=1 bun web/build.ts && CHROME=chromium bun web/agent-flows/test-real-smoke.mjs [NAME...]
 import { spawn } from "node:child_process";
 import { randomUUID } from "node:crypto";
-import { chmodSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, chmodSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { constants, tmpdir } from "node:os";
 import { join } from "node:path";
 import { sleep, startSite } from "./harness.mjs";
@@ -99,12 +99,12 @@ chmodSync(join(real, "standin-claude.mjs"), 0o755);
 
 const running = new Set();
 async function one(name, [argv, fault, want, { env = {}, at, chrome, signal, says, leaves = true, group = false, by = "node", code = want.length ? 1 : 0 } = {}]) {
-  const id = randomUUID().replaceAll("-", ""), t0 = Date.now();
+  const id = randomUUID().replaceAll("-", ""), t0 = Date.now(), began = join(tmp, "seen-" + id);
   // (the id is a variable's name, so a run inside a run carries both)
   const child = spawn(by, argv, {
     stdio: ["ignore", "pipe", "pipe"],
     detached: group, // (a group of its own, to be signalled whole)
-    env: { ...process.env, ORIGIN: site.origin, SMOKE_FAULT: fault, SMOKE_ID: id, [`SMOKE_TEST_${id}`]: "1", SAGEBRUSH_MCP_WARM_UP: "0", CLAUDE: join(real, "standin-claude.mjs"), MCP: mcp, AGENT: `bun ${join(real, "standin-sagebrush-agent.mjs")}`, ...env },
+    env: { ...process.env, ORIGIN: site.origin, SMOKE_FAULT: fault, SMOKE_ID: id, SMOKE_SEEN: [process.env.SMOKE_SEEN, began].filter(Boolean).join(":"), [`SMOKE_TEST_${id}`]: "1", SAGEBRUSH_MCP_WARM_UP: "0", CLAUDE: join(real, "standin-claude.mjs"), MCP: mcp, AGENT: `bun ${join(real, "standin-sagebrush-agent.mjs")}`, ...env },
   });
   let out = "", exit = null;
   for (const s of [child.stdout, child.stderr]) s.on("data", (d) => { out += d; });
@@ -113,12 +113,11 @@ async function one(name, [argv, fault, want, { env = {}, at, chrome, signal, say
   const closed = new Promise((r) => child.on("close", r));
   const run = { child, carried: () => carrying(id) };
   running.add(run);
-  // (what the stand-in leaves behind, there to be ended: "nothing is left" would else pass with nothing started. The run
-  //  itself is never it, whatever its arguments)
+  // (what the stand-in leaves behind did run, by its own word: "nothing is left" would else pass with nothing started)
   let seen = false, acted = null;
   while (exit === null && Date.now() - t0 < OUTER_MS && !(acted && Date.now() - acted > SOON_MS + (env.DEADLINE_AFTER ? 60_000 : 0))) {
     const all = run.carried();
-    seen ||= all.some((p) => p.pid !== child.pid && / left-behind [0-9a-f]+ *$/.test(p.cmd) && !/^sh /.test(p.cmd));
+    seen ||= existsSync(began);
     if (at !== undefined && !acted && seen && out.includes(at) && exit === null) {
       if (signal) child.kill(signal);
       else for (const p of all.filter((x) => x.cmd.includes("sb-real-smoke-chrome-"))) try { process.kill(p.pid, chrome); } catch {}
@@ -133,6 +132,7 @@ async function one(name, [argv, fault, want, { env = {}, at, chrome, signal, say
   for (const end = Date.now() + 5000; exit !== null && left.length && Date.now() < end; left = run.carried()) await sleep(200); // (killed ones, going)
   for (const p of left) try { process.kill(p.pid, "SIGKILL"); } catch {}
   running.delete(run);
+  seen ||= existsSync(began);
   if (stopping) return;
   const as = exit === code && (at === undefined || acted) && fails.length === want.length && want.every((re, i) => re.test(fails[i])) && (!says || says.test(out));
   ok(as, `${name}: ${want.length ? "fails, by its own check" : code ? `exits ${code}` : "passes"} (${took} s)`, JSON.stringify({ exit, want: want.map(String), says: String(says), acted: !!acted }) + "\n" + out.slice(-4000));
