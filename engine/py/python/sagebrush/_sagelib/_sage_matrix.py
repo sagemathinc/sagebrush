@@ -216,7 +216,7 @@ class Vector(list):
         """self over other's field when other is a number field element and self is over ZZ or QQ, as Sage's
         vector(QQ, [1])/a over QuadraticField(2) (it was over SR, audit B1356).  A cyclotomic field's too,
         whatever its generator's name: Sage has it for the default name only, and for CyclotomicField(5, 'z')
-        a TypeError (sage-tests/test_nf_vector_b1356.deviations.md)."""
+        a TypeError (sage-tests/test_nf_cyclo_better.deviations.md)."""
         nf = _sys.modules.get("_sage_nf")  # (not loaded: other is no such element)
         if nf is None:
             return None

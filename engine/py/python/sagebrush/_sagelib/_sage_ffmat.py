@@ -1295,8 +1295,8 @@ class FFVector:
 
         EXAMPLES::
 
-            sage: K.<a> = QuadraticField(2); (vector(QQ, [1, 0, 3])*a).dict()
-            {0: a, 2: 3*a}
+            sage: K.<a> = QuadraticField(2); vector(K, [a, 0, 3]).dict()
+            {0: a, 2: 3}
         """
         return {i: x for i, x in enumerate(self._e) if x}
 
