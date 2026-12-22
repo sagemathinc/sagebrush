@@ -903,7 +903,7 @@ class Renderer {
         // (and, for its author-year citations: super (numbers, superscript: not author-year), square, curly or angle
         //  brackets instead of round, comma instead of colon (";") between citations, longnamesfirst (a key's first
         //  citation with every author))
-        case "natbib": { const o = String(n.opt || "").split(",").map((x) => x.trim()); this.nat = { numbers: o.includes("numbers") || o.includes("super"), sort: o.includes("sort") || o.includes("sort&compress"), compress: o.includes("compress") || o.includes("sort&compress"), sup: o.includes("super"), supBr: o.includes("square") ? "[]" : o.includes("round") ? "()" : o.includes("curly") ? "{}" : o.includes("angle") ? "<>" : "", supSep: o.includes("colon") || !(o.includes("comma") || o.includes("numbers")) ? ";" : ",", br: o.includes("square") ? "[]" : o.includes("curly") ? "{}" : o.includes("angle") ? "<>" : "()", sep: o.includes("comma") ? ", " : "; ", lnf: o.includes("longnamesfirst") }; break; }
+        case "natbib": { const o = String(n.opt || "").split(",").map((x) => x.trim()); this.nat = { numbers: o.includes("numbers") || o.includes("super"), sort: o.includes("sort") || o.includes("sort&compress"), compress: o.includes("compress") || o.includes("sort&compress"), sup: o.includes("super"), supBr: o.includes("square") ? "[]" : o.includes("round") ? "()" : o.includes("curly") ? "{}" : o.includes("angle") ? "<>" : "", supSep: o.includes("colon") || !(o.includes("comma") || o.includes("numbers")) ? ";" : ",", br: o.includes("square") ? "[]" : o.includes("round") ? "()" : o.includes("curly") ? "{}" : o.includes("angle") ? "<>" : o.includes("numbers") ? "[]" : "()", sep: o.includes("colon") || o.includes("semicolon") ? "; " : o.includes("comma") || o.includes("numbers") ? ", " : "; ", lnf: o.includes("longnamesfirst") }; break; }
         // (a package the preview neither draws nor ignores: a "package" problem at its \usepackage, preamble or not,
         //  made exact by check (packages.ts classify): not found, or not supported yet)
         //  (a harmless one: "quietpackage", never said, so that check knows a command may be its)
@@ -1593,7 +1593,7 @@ class Renderer {
         const key = this.str(k).trim(); const num = ++this.bibN, nn = !!this.nat?.numbers;
         const lab = o && !nn ? this.inline(o, ctx) : String(num);
         widest = Math.max(widest, labelEm(o && !nn ? this.str(o) : String(num)));
-        const who = nn && o ? this.inline(o, ctx).replace(/\(.*$/, "").trim() : "";
+        const who = nn && A ? A.short : nn && o ? this.inline(o, ctx).replace(/\(.*$/, "").trim() : "";
         this.bib.set(key, { lab, id: "bib-" + num, num, who, ...(A ? { ay: A } : {}) });
         li = flow.open("li", ' id="bib-' + num + '"', '<span class="biblab">[' + lab + "]</span> ");
         i = j2; continue;
@@ -1733,11 +1733,13 @@ class Renderer {
   }
   natCite(r, plain) {
     if (this.nat.sup) return this.natSup(r, plain);
+    if (r.cmd === "citet") return this.natAlt(r, plain);
     const link = (b) => (plain ? String(b.num) : '<a href="#' + b.id + '">' + b.num + "</a>");
     const note = r.opt ? ", " + this.noteHtml(r.opt, plain) : "", pre = this.preNote(r, plain);
     const keys = r.key.split(",").map((k) => k.trim()).filter(Boolean);
     const miss = (k) => this.citeMiss(k, plain);
-    if (r.cmd === "citet") return keys.map((k, n) => { const b = this.bib.get(k); if (!b) return miss(k); const w = plain ? b.who.replace(/<[^>]*>/g, "") : b.who; return (w ? w + " " : "") + "[" + pre + link(b) + (n === keys.length - 1 ? note : "") + "]"; }).join(", ");
+    // (its brackets and separator, "[1, 2]", or as natbib's options ask: "(1; 2)"; \citealp's without the brackets)
+    const [bo, bc] = r.cmd === "citealp" ? ["", ""] : [...this.nat.br].map((c) => (plain ? c : esc(c))), sep = this.nat.sep;
     const found = keys.map((k) => ({ k, b: this.bib.get(k) }));
     if (this.nat.sort) found.sort((x, y) => (x.b ? x.b.num : Infinity) - (y.b ? y.b.num : Infinity));
     const out = [];
@@ -1748,7 +1750,7 @@ class Renderer {
       if (this.nat.compress) while (j + 1 < found.length && found[j + 1].b && found[j + 1].b.num === found[j].b.num + 1) j++;
       if (j - i >= 2) { out.push(link(b) + "\u2013" + link(found[j].b)); i = j; } else out.push(link(b));
     }
-    return "[" + pre + out.join(", ") + note + "]";
+    return bo + pre + out.join(sep) + note + bc;
   }
   // (bare: \citealt's and \citealp's, without brackets)
   // (natbib's super, as pdflatex sets it: \citep's numbers raised, "See²;¹", its notes on the line, "see¹ p. 2"; \citet's
@@ -1809,7 +1811,7 @@ class Renderer {
   ayCite(r, plain) {
     const cmd = r.cmd === "cite" ? (r.opt != null || r.pre != null ? "citep" : "citet") : r.cmd;
     const sep = /^aastex/.test(this.cls || "") ? " " : ", ", [bo, bc] = [...this.nat.br].map((c) => (plain ? c : esc(c))), cs = this.nat.sep, pre = this.preNote(r, plain), note = r.opt ? ", " + this.noteHtml(r.opt, plain) : "";
-    const txt = (h) => (plain ? h.replace(/<[^>]*>/g, "").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&amp;/g, "&") : h);
+    const txt = (h) => (plain ? htmlPlain(h) : h);
     const link = (b, h) => (plain ? txt(h) : '<a href="#' + b.id + '">' + h + "</a>");
     const found = r.key.split(",").map((k) => k.trim()).filter(Boolean).map((k) => ({ k, b: this.bib.get(k) }));
     if (this.nat.sort) found.sort((x, y) => (x.b ? x.b.num : Infinity) - (y.b ? y.b.num : Infinity));
@@ -1842,11 +1844,11 @@ class Renderer {
   //  give "(author?)", "(year?)"; natbib's bracket and separator options as \citep's. \citeauthor's and \citeyear's note only author-year;
   //  \citeyear has no note before. Under [super] the numbers raised, and \citeyearpar as \citeyear, no bracket or note)
   natAlt(r, plain) {
-    const { sup, lnf } = this.nat, NUM = !!this.nat.numbers, AY = !NUM && !!this.bib.ay, sep = sup ? this.nat.supSep + " " : NUM ? ", " : this.nat.sep;
+    const { sup, lnf } = this.nat, NUM = !!this.nat.numbers, AY = !NUM && !!this.bib.ay, sep = sup ? this.nat.supSep + " " : this.nat.sep;
     if (sup && (r.cmd === "citealt" || r.cmd === "citealp")) return this.natSup(Object.assign({}, r, { cmd: r.cmd === "citealt" ? "citet" : "citep" }), plain, true);
     if (AY && (r.cmd === "citealt" || r.cmd === "citealp")) return this.ayCite(r, plain);
-    if (NUM && r.cmd === "citealp") return this.natCite(Object.assign({}, r, { cmd: "citep" }), plain).slice(1, -1);
-    const txt = (h) => (plain ? h.replace(/<[^>]*>/g, "").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&amp;/g, "&") : h);
+    if (NUM && r.cmd === "citealp") return this.natCite(r, plain);
+    const txt = (h) => (plain ? htmlPlain(h) : h);
     const lk = (b, h) => (plain ? txt(h) : '<a href="#' + b.id + '">' + h + "</a>");
     const note = r.opt ? ", " + this.noteHtml(r.opt, plain) : "", pre = this.preNote(r, plain);
     const found = r.key.split(",").map((k) => k.trim()).filter(Boolean).map((k) => ({ k, b: this.bib.get(k) }));
@@ -1859,12 +1861,13 @@ class Renderer {
     if (r.cmd === "citeauthor") return each(who) + (AY ? note : "");
     if (r.cmd === "citeyear") return each(yr) + (AY ? note : "");
     if (sup && r.cmd === "citeyearpar") return each(yr);
-    if (r.cmd === "citeyearpar") { const [o, c] = NUM ? ["[", "]"] : [...this.nat.br].map((x) => (plain ? x : esc(x))); return o + pre + each(yr) + note + c; }
+    if (r.cmd === "citeyearpar") { const [o, c] = [...this.nat.br].map((x) => (plain ? x : esc(x))); return o + pre + each(yr) + note + c; }
     if (r.cmd === "citealp") return pre + each((b) => lk(b, String(b.num))) + note;
-    // (\citealt by numbers: one author's in a row together, "Jones et al. 1, 2", the note last)
-    const groups = [];
-    for (const { k, b } of found) { const w = b && who(b, k), last = groups[groups.length - 1]; if (b && last && last.w === w) last.bs.push(b); else groups.push({ k, w, bs: b ? [b] : [] }); }
-    return groups.map((g) => g.bs.length ? g.w + " " + g.bs.map((b) => pre + lk(b, String(b.num))).join(", ") : this.citeMiss(g.k, plain)).join(sep) + note;
+    // (\citealt by numbers, and \citet, each author's in brackets: one author's in a row together, "Jones et al. 1, 2" and
+    //  "Jones et al. [1, 2]", the note last. \citet with a label that isn't natbib's: just its number, "[1]")
+    const groups = [], [bo, bc] = r.cmd === "citet" ? [...this.nat.br].map((x) => (plain ? x : esc(x))) : ["", ""];
+    for (const { k, b } of found) { const w = b && (r.cmd === "citet" && !b.ay ? txt(b.who) : who(b, k)), last = groups[groups.length - 1]; if (b && last && last.w === w) last.bs.push(b); else groups.push({ k, w, bs: b ? [b] : [] }); }
+    return groups.map((g, n) => { const nt = n === groups.length - 1 ? note : ""; return g.bs.length ? (g.w ? g.w + " " : "") + bo + g.bs.map((b) => pre + lk(b, String(b.num))).join(", ") + nt + bc : this.citeMiss(g.k, plain) + nt; }).join(sep);
   }
   // (natbib's note before a citation, "[see 1, p. 5]": its text and a space, first inside the brackets)
   preNote(r, plain) { return r.pre && r.pre.trim() ? this.noteHtml(r.pre, plain) + " " : ""; }

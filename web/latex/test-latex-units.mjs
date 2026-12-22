@@ -1556,6 +1556,33 @@ check("selftest-latex-names-are-the-judge's", judgeNames.length === 4 && JSON.st
       const h = new Engine().update("\\documentclass{article}\n\\usepackage[numbers]{natbib}\n\\begin{document}\nA: \\citealt[see][p.~2]{a,c}.\n\\begin{thebibliography}{3}\n\\bibitem[Ann(2000)]{a} A.\n\\bibitem[Bob(2001)]{b} B.\n\\bibitem[Ann(2002)]{c} C.\n\\end{thebibliography}\n\\end{document}\n", { cold: true }).chunks.join("\n").replace(/<[^>]+>/g, "").replace(/&nbsp;|\u00a0/g, " ");
       check("natbib-citealt-family-numbers-note-at-each", h.includes("A: Ann see 1, see 3, p. 2."), h.slice(0, 200));
     }
+    // ([numbers] with natbib's other options: their brackets and separators, sort for \citet too, one author's numbers
+    //  together, \citet*'s and longnamesfirst's long names; and a document that defines these names itself, without
+    //  natbib or over it. Each pdflatex's)
+    {
+      const NUMBIB = "\\begin{thebibliography}{9}\n\\bibitem[Ann et~al.(2000)Ann, Bob, and Cy]{a} A.\n\\bibitem[Dee(2001)]{b} B.\n\\bibitem[Ann et~al.(2002)Ann, Bob, and Cy]{c} C.\n\\end{thebibliography}\n";
+      const lines = (cls, pre, body) => (new Engine().update("\\documentclass{" + cls + "}\n" + pre + "\n\\begin{document}\n" + body.map((x, n) => (n + 1) + ": " + x).join("\n\n") + "\n" + NUMBIB + "\\end{document}\n", { cold: true }).chunks.join("\n").replace(/<[^>]+>/g, "").replace(/&nbsp;|\u00a0/g, " ").replace(/&lt;/g, "<").replace(/&gt;/g, ">").match(/^\s*[1-9]: .*$/gm) || []).map((x) => x.trim().slice(3)).join(" | ");
+      const BODY = ["\\citeyearpar{b,a}", "\\citealp{c,b,a}", "\\citeauthor{c,b,a}", "\\citep[see][p. 2]{c,b}", "\\citet[p. 2]{c,b}", "\\citet{a,c}", "\\citet[see][p. 9]{c,a}", "\\citet*{a}"];
+      for (const [name, opt, want] of [
+        ["round", "numbers,round", "(2001, 2000) | 3, 2, 1 | Ann et al., Dee, Ann et al. | (see 3, 2, p. 2) | Ann et al. (3), Dee (2, p. 2) | Ann et al. (1, 3) | Ann et al. (see 3, see 1, p. 9) | Ann, Bob, and Cy (1)"],
+        ["square-semicolon", "numbers,square,semicolon", "[2001; 2000] | 3; 2; 1 | Ann et al.; Dee; Ann et al. | [see 3; 2, p. 2] | Ann et al. [3]; Dee [2, p. 2] | Ann et al. [1, 3] | Ann et al. [see 3, see 1, p. 9] | Ann, Bob, and Cy [1]"],
+        ["angle", "numbers,angle", "<2001, 2000> | 3, 2, 1 | Ann et al., Dee, Ann et al. | <see 3, 2, p. 2> | Ann et al. <3>, Dee <2, p. 2> | Ann et al. <1, 3> | Ann et al. <see 3, see 1, p. 9> | Ann, Bob, and Cy <1>"],
+        ["sort", "numbers,sort", "[2000, 2001] | 1, 2, 3 | Ann et al., Dee, Ann et al. | [see 2, 3, p. 2] | Dee [2], Ann et al. [3, p. 2] | Ann et al. [1, 3] | Ann et al. [see 1, see 3, p. 9] | Ann, Bob, and Cy [1]"],
+      ]) { const got = lines("article", "\\usepackage[" + opt + "]{natbib}", BODY); check("natbib-numbers-options-" + name, got === want, got); }
+      const OWN = "\\newcommand{\\citeauthor}[1]{AUTH-#1}\\newcommand*{\\citeyear}[1]{YR-#1}\\providecommand{\\citealp}[1]{ALP-#1}";
+      const own = lines("article", OWN, ["\\citeauthor{a}, \\citeyear{b}, \\citealp{c}", "\\ifdefined\\citealt yes\\else no\\fi"]);
+      const over = lines("article", "\\usepackage{natbib}\\providecommand{\\citealp}[1]{ALP-#1}\\renewcommand{\\citeyear}[1]{YR-#1}", ["\\citealp{b}, \\citeyear{b}"]);
+      check("natbib-names-a-documents-own", own === "AUTH-a, YR-b, ALP-c | no" && over === "Dee, 2001, YR-b", { own, over });
+      // (a class whose natbib the preview doesn't follow (revtex4-2): said unsupported, never a "??" or a \label's number)
+      const rev = new Engine().update("\\documentclass{revtex4-2}\n\\begin{document}\\section{One}\\label{a} \\citeauthor{a} \\citealt{b}\n" + NUMBIB + "\\end{document}\n", { cold: true }).chunks.join("");
+      check("natbib-names-in-revtex-said-unsupported", /class="unk"[^>]*>\\citeauthor/.test(rev) && /class="unk"[^>]*>\\citealt/.test(rev) && !rev.includes("??"), rev.slice(0, 300));
+      // (a name with math inside \text: its text once, not KaTeX's copies)
+      setKatex((src) => src.includes("text") ? src : "<span><math><semantics><mi>Wey</mi><annotation>W-in</annotation></semantics></math><span>Wey</span></span>");
+      const mt = new Engine().update("\\documentclass{article}\n\\usepackage{natbib,amsmath}\n\\begin{document}\n$x \\text{ by \\citeauthor{n}}$\n\\begin{thebibliography}{1}\n\\bibitem[{$\\alpha$-Co}(2003)]{n} N.\n\\end{thebibliography}\n\\end{document}\n", { cold: true }).chunks.join("");
+      // (a stand-in for KaTeX: its MathML, with the TeX in an annotation, and then its HTML)
+      check("natbib-author-with-math-in-math", (mt.match(/Wey-Co/g) || []).length === 1 && !/WeyWey|W-in/.test(mt.replace(/<li[\s\S]*$/, "")), mt.slice(0, 900));
+      setKatex((src) => src);
+    }
     // (without natbib they are undefined, as in LaTeX: left as they were, not drawn as citations)
     const noNat = new Engine().update("\\documentclass{article}\n\\begin{document}\nA: \\citealt{jon90}.\n" + ALTBIB + "\\end{document}\n", { cold: true });
     check("natbib-citealt-family-only-under-natbib", /class="unk"[^>]*>\\citealt/.test(noNat.chunks.join("")) && !/Jones et al\. 1990/.test(noNat.chunks.join("")), noNat.chunks.join("").slice(0, 300));
