@@ -889,6 +889,11 @@
    "class": "not-implemented",
    "reason": "range() of a data frame with recursive = is refused; R 4.5.3's error is Summary.data.frame's, whose frames Rill doesn't write yet (A2-5)",
    "sha256": "0d33b89a40c3e4422ea7085b2d85c3d006534ad4bd1e2eaff5b161f6cdc0355a"
+  },
+  "rill-tests/attr/test_2.R#user-method-any-binding": {
+   "class": "not-implemented",
+   "reason": "the user's method is rev() itself, which Rill refuses for a value with a class of the user's (B)",
+   "sha256": "bc6accb4dbd8ead8e07ff5dac4333e59c61858a3aada689daea278b9d664cde2"
   }
  },
  "format": 1

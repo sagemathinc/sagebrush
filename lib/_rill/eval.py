@@ -543,7 +543,11 @@ class Session:
                             if isinstance(e.target, RClosure):
                                 mode, expr, val = self._enter_closure(e.target, e.call, konts, method=e)
                             else:
-                                mode, expr, val = self._enter_builtin(e.target.name, _DefaultCall(e.call.fn, e.actuals), konts)
+                                # (the generic's own builtin, its default; or another the user bound to the
+                                # method's name, c.foo <- rev, which is called as itself)
+                                own = e.target.name == e.generic
+                                mode, expr, val = self._enter_builtin(e.target.name, (_DefaultCall if own else Lang)(
+                                    sym(e.target.name), e.actuals), konts)
                         elif e is MISSING:
                             # (an empty index, as in x[]: `[` reads it as all of x)
                             val, self.visible, mode = e, True, "return"
