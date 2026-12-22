@@ -384,6 +384,9 @@ Sagebrush gives the answer that can be proved, and Sage 10.10 gives an error, an
 | `numerical_integral(math.sqrt, 0, 1)[0]` | `0.0`, after printed error messages | `0.66666666972...` | $\int_0^1 \sqrt{t}\,dt = 2/3$; Sage gives this too for `lambda t: math.sqrt(t)` |
 | `p = MixedIntegerLinearProgram(solver='GLPK'); p.set_integer(p[0]); p.set_max(p[0], 1.5); p.set_objective(p[0]); p.solve()` | `MIPSolverException` (incorrect bounds) | `1.0` | The largest integer up to 1.5 is 1; Sage's default solver gives `1.0` |
 | `Permutations(3, 4).unrank(0)` | `UnboundLocalError` | `ValueError` | The set is empty, so no rank exists |
+| `SR('log(x)').subs(x=RDF(0))`, and the same with `RR(0)` | `NaN + NaN*I` | `-infinity` | The limit from the right, and Sage's own `log(RDF(0))` |
+| `G = EllipticCurve(GF(2), [0,0,1,1,1]).abelian_group(); y = list(G)[0]; G(y.element()) == y` | `TypeError` | `True` | The group is trivial, and `y` is its own image |
+| `arg(RealField(60, rnd='RNDU')(-1))` | `3.1415926535897932` | `3.1415926535897933` | Rounding up must not go below $\pi$; Sage's own `RealField(60, rnd='RNDU').pi()` ends in 3 |
 
 In one case both answers are right. The Jordan form of `[[u, 1], [0, -u]]` with $u^2 = 2$, over a relative extension of
 $\mathbb{Q}(u)$, is diagonal; Sage lists the block of $-u$ first and Sagebrush that of $u$. The order of the blocks

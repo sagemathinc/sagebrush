@@ -39,12 +39,17 @@ test("exact answers where Sage 10.10 gives none, or one that is not right", () =
     "p = MixedIntegerLinearProgram(solver='GLPK'); p.set_integer(p[0]); p.set_max(p[0], 1.5); p.set_objective(p[0])",
     "show(p.solve)",
     "show(lambda: Permutations(3, 4).unrank(0))",
+    "show(lambda: SR('log(x)').subs(x=RDF(0)))",
+    "show(lambda: SR('log(conjugate(x))').subs(x=RR(0)))",
+    "G = EllipticCurve(GF(2), [0,0,1,1,1]).abelian_group(); y = list(G)[0]",
+    "show(lambda: G(y.element()) == y)",
+    "show(lambda: arg(RealField(60, rnd='RNDU')(-1)))",
     "X = QQ['X'].gen(); K = NumberField(X^2 - 2, 'u'); u = K.gen(); L = K.extension(X^2 - 3, 'v')",
     "show(lambda: matrix(L, [[u, 1], [0, -u]]).jordan_form().list())",
   ].join("\n");
   const out = execFileSync(process.execPath, [__dirname + "/../src/cli.js", "--sage", "-c", src], { encoding: "utf8" });
-  const sage = ["(True, False, 2)", "1/t^2", "(0, 2)", "0", "[-1]", "[-2, 1]", "[3/2, 3/2]", "2*asin(1)", "False", "MIPSolverException", "UnboundLocalError", "[-u, 0, 0, u]"]; // Sage 10.10's lines
-  const sagebrush = ["(True, True, 1)", "-1", "(0, 0)", "0", "StopIteration", "EmptySetError", "TypeError", "pi", "True", "1.0", "ValueError", "[u, 0, 0, -u]"];
+  const sage = ["(True, False, 2)", "1/t^2", "(0, 2)", "0", "[-1]", "[-2, 1]", "[3/2, 3/2]", "2*asin(1)", "False", "MIPSolverException", "UnboundLocalError", "NaN + NaN*I", "NaN + NaN*I", "TypeError", "3.1415926535897932", "[-u, 0, 0, u]"]; // Sage 10.10's lines
+  const sagebrush = ["(True, True, 1)", "-1", "(0, 0)", "0", "StopIteration", "EmptySetError", "TypeError", "pi", "True", "1.0", "ValueError", "-infinity", "-infinity", "True", "3.1415926535897933", "[u, 0, 0, -u]"];
   assert.deepEqual(out.trim().split("\n"), sagebrush);
   // (every line differs from Sage's but the cardinality, which shows that the set is empty in both)
   assert.deepEqual(sagebrush.flatMap((l, i) => (l === sage[i] ? [i] : [])), [3]);
