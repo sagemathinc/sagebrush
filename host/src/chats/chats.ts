@@ -227,6 +227,13 @@ export class Chats {
   }
   get(id: string): ConversationLog | null { return this.logs.get(id) ?? null; }
   isRunning(id: string) { return this.running.has(id); }
+  /** The open models a conversation's words go to now: the running turn's (if one runs), then the one chosen for the next
+   *  ("" for none chosen). null: it isn't on an open model (or isn't open here). */
+  openModelsOf(id: string): string[] | null {
+    const m = this.logs.get(id)?.meta;
+    if (!m || m.agent !== "open") return null;
+    return [...new Set([...(this.running.has(id) ? [this.optsOf(id).model ?? ""] : []), m.model ?? ""])];
+  }
 
   /** The person's choices for a conversation: a title, a model, a thinking level ("" clears one). Takes effect at the
    *  next turn (the agent's process restarts on the same session for a new model). */

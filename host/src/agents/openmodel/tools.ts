@@ -68,6 +68,8 @@ export function pathFor(raw: unknown, cwd: string, strict: boolean, hostDir?: st
 export type OpenToolsOptions = {
   cwd: string;
   strict: () => boolean;
+  /** the conversation (what it's told of a host tool can depend on it) */
+  chat?: string;
   /** the host's tools for agents, called for this conversation */
   table?: ToolTable;
   /** the reaches this model is allowed (the tags of tools/table.ts `uses` it may get: "gh", "chats", "run"); a host tool
@@ -84,7 +86,7 @@ export type OpenToolsOptions = {
 export function toolSpecs(o: OpenToolsOptions): ToolSpec[] {
   const allow = o.allow ?? new Set<string>();
   // (a tool that doesn't say what it reaches (no `uses`) is never offered: a forgotten tag fails closed)
-  const host = (o.table?.withUses() ?? []).filter((t) => t.uses !== null && t.uses.every((u) => allow.has(u))).map((t) => {
+  const host = (o.table?.withUses(o.chat) ?? []).filter((t) => t.uses !== null && t.uses.every((u) => allow.has(u))).map((t) => {
     const s = t.inputSchema as { properties?: Record<string, unknown>; required?: string[] };
     return { name: t.name, args: s.properties ?? {}, required: s.required ?? [], doc: t.description };
   });

@@ -10,6 +10,8 @@
 //            PR (into base); release: a new release; push: a branch's head moved (branch, default the repo's default).
 //       time {at? | in_minutes? | every_minutes?, note}       a reminder, once or repeating.
 //       file {path, regex?}                                   new lines appended to a file in the host's folders.
+//     A file watch follows the same reach as the agent's own file reading, and a GitHub one the reach the agent has, asked
+//     again at each read and as a wake goes (reach.ts): out of it, the watch ends, saying why and nothing it read.
 //     The first poll is the baseline: nothing already there wakes anyone (a PR already closed says so, and ends).
 //   - Never silent: a watch that reaches its end wakes with "expired"; a wake while the agent is mid-turn waits for its
 //     next turn (the conversation's queue), never dropped; wakes within a few seconds are one message. What a wake
@@ -28,6 +30,7 @@ import { type Checker, INVISIBLE_SRC, quote, rollup } from "../checks/checks.ts"
 import { safeRegex } from "../safe-regex.ts";
 import { readState, type StateFormat, writeState } from "../state-file.ts";
 import type { WakeBudget } from "./budget.ts";
+import type { WatchReach } from "./reach.ts";
 
 const MIN = 60_000, HOUR = 3_600_000, DAY = 86_400_000;
 /** A backstop against a runaway agent, not a quota: watches and sensors on one host, together. */
@@ -48,7 +51,9 @@ export type Watch = {
   spec: Record<string, any>; seen?: Record<string, any>;
   last?: { at: number; what: string }; fired?: number[];
 };
-type Held = { line: string; key: string; at: number };
+/** from: the watch it's from, when it says what was read (asked again as it goes: reach.ts) */
+type From = { watch: string; kind: WatchKind; path?: string };
+type Held = { line: string; key: string; at: number; from?: From };
 /** sending: per conversation, how many of its held wakes are on their way as one message (saved before it goes, so
  *  after a crash the same wakes go again as the same message, which the conversation takes once) */
 type State = { watches: Watch[]; paused: boolean; held: Record<string, Held[]>; lost: Record<string, number>; sending: Record<string, number> };
@@ -56,7 +61,8 @@ const isObj = (x: unknown): x is Record<string, any> => !!x && typeof x === "obj
 const isWatch = (w: any) => isObj(w) && /^w[0-9a-f]{8}$/.test(w.id) && typeof w.chat === "string" && (KINDS as readonly string[]).includes(w.kind) && Number.isFinite(w.created) && (w.until === null || Number.isFinite(w.until)) && (w.state === "armed" || w.state === "ended") && isObj(w.spec) && specOk(w.kind, w.spec);
 // (what each kind's spec must hold for the watch to be read at all: a record without it is refused at load)
 const specOk = (kind: string, s: Record<string, any>) => kind === "pr" ? typeof s.repo === "string" && Number.isSafeInteger(s.number) && Array.isArray(s.events) : kind === "repo" ? typeof s.repo === "string" && Array.isArray(s.events) : kind === "file" ? typeof s.path === "string" : true;
-const isHeld = (h: any) => isObj(h) && typeof h.line === "string" && typeof h.key === "string" && Number.isFinite(h.at);
+const isFrom = (f: any) => isObj(f) && typeof f.watch === "string" && (KINDS as readonly string[]).includes(f.kind) && (f.path === undefined || typeof f.path === "string");
+const isHeld = (h: any) => isObj(h) && typeof h.line === "string" && typeof h.key === "string" && Number.isFinite(h.at) && (h.from === undefined || isFrom(h.from));
 export const WATCHES_STATE: StateFormat<State> = {
   name: "watches", version: 1, initial: () => ({ watches: [], paused: false, held: {}, lost: {}, sending: {} }),
   check: (d: any) => {
@@ -83,6 +89,8 @@ export type WatchesOptions = {
   hostPath: (p: string) => string | null;
   /** whether a real path is inside the agents' folder and not the host's own (checked on what was opened) */
   inside?: (real: string) => boolean;
+  /** what each conversation's watches may read now (none given: all that hostPath and inside allow, and GitHub) */
+  reach?: WatchReach;
   /** where this process's open files are listed (tests: a folder that isn't there stands for a system without /proc) */
   fdDir?: string;
   /** a wake into a conversation, as the host's message starting a turn. "busy": a turn runs (it's held, and sent
@@ -207,6 +215,50 @@ export function openWatches(o: WatchesOptions) {
     saveSoon(); changed();
   }
 
+  // ---- what a conversation's agent may be told now (reach.ts)
+  const fromOf = (w: Watch): From => ({ watch: w.id, kind: w.kind, ...(w.kind === "file" ? { path: w.spec.path } : {}) });
+  /** Why what this came from isn't the conversation's agent's to read now, or null. */
+  const outOf = (chat: string, f: From) => o.reach?.why(chat, f.kind, f.path) ?? null;
+  /** A held wake's source (one kept without it, but a watch's by its line: as a file it can't name, so out of reach
+   *  wherever there are bounds). */
+  const heldFrom = (h: Held): From | null => h.from ?? (/^\[watch /.test(h.line) ? { watch: h.line.slice(7, 16), kind: "file" } : null);
+  /** End a watch whose agent may not read this any more: what it read is let go, and it says why, quoting nothing. */
+  function lose(w: Watch, why: string) {
+    w.state = "ended"; w.ended = why;
+    delete w.seen;
+    checks.delete(w.id);
+    w.last = { at: now(), what: "ended, out of reach" };
+    dropHeld(w.chat, new Set([w.id]));
+    wake(w.chat, `[a watch ended, ${w.id}] ${w.kind === "file" ? `new lines in ${quote(w.spec.path, 200)}` : what(w)}: what it saw isn't sent: ${why}.`);
+  }
+  /** A conversation's held wakes whose text its agent may not read now: the text is let go, a plain note in its place
+   *  (one for each watch; none for a watch in `said`, whose ending says it). One on its way keeps its place and key: its
+   *  message is the same message, taken once. */
+  function dropHeld(chat: string, said = new Set<string>()) {
+    const all = st.held[chat];
+    if (!o.reach || !all?.length) return;
+    const pend = st.sending[chat] ?? 0;
+    let any = false;
+    const next = all.flatMap((h, i): Held[] => {
+      const f = heldFrom(h), why = f && outOf(chat, f);
+      if (!f || !why) return [h];
+      any = true;
+      const first = !said.has(f.watch);
+      said.add(f.watch);
+      return first || i < pend ? [{ line: `[a watch, ${f.watch}] what it saw isn't sent: ${why}.`, key: h.key, at: h.at }] : [];
+    });
+    if (!any) return;
+    const { [chat]: _h, ...held } = st.held;
+    st.held = next.length ? { ...held, [chat]: next } : held;
+    saveSoon(); changed();
+  }
+  /** Every live watch and held wake (of one conversation, or all) whose agent may not read it now: ended, let go. */
+  function checkReach(chat?: string) {
+    if (!o.reach) return;
+    for (const w of armed()) if (chat === undefined || w.chat === chat) { const why = outOf(w.chat, fromOf(w)); if (why) lose(w, why); }
+    for (const c of chat === undefined ? Object.keys(st.held) : [chat]) dropHeld(c);
+  }
+
   // ---- describing
   function what(w: Watch): string {
     const s = w.spec;
@@ -217,19 +269,23 @@ export function openWatches(o: WatchesOptions) {
   }
   const wakes24h = (w: Watch) => (w.fired ?? []).filter((t) => now() - t < DAY).length;
   function describe(w: Watch): string {
-    const c = checks.get(w.id);
-    return `${w.id}: ${what(w)}; ${w.state === "armed" ? `armed${w.until ? `, until ${utc(w.until)}` : ""}` : `ended (${w.ended})`}${w.last ? `; last: ${w.last.what.slice(0, 160)}` : ""}${w.state === "armed" && c ? `; last checked ${utc(c.at)} (${c.ok ? "ok" : `failed: ${(c.error ?? "").slice(0, 120)}`})` : ""}`;
+    // (what it saw, only to an agent that may read it now)
+    const out = outOf(w.chat, fromOf(w)), c = out ? undefined : checks.get(w.id), last = out ? undefined : w.last;
+    return `${w.id}: ${what(w)}; ${w.state === "armed" ? `armed${w.until ? `, until ${utc(w.until)}` : ""}` : `ended (${w.ended})`}${last ? `; last: ${last.what.slice(0, 160)}` : ""}${w.state === "armed" && c ? `; last checked ${utc(c.at)} (${c.ok ? "ok" : `failed: ${(c.error ?? "").slice(0, 120)}`})` : ""}`;
   }
 
   // ---- firing: a conversation's wakes batched for a few seconds; held while paused or past the budget; never dropped
   /** A wake from a watch. final: it ended with this wake (closed, fired, expired); an ended watch says nothing else. */
   function fire(w: Watch, said: string, detail: string[] = [], final = false) {
     if (w.state === "ended" && !final) return;
+    // (its conversation may have another model since, or its model another reach)
+    const out = outOf(w.chat, fromOf(w));
+    if (out) return lose(w, out);
     w.last = { at: now(), what: said };
     w.fired = [...(w.fired ?? []).filter((t) => now() - t < DAY), now()].slice(-500);
     saveSoon(); changed();
     const state = w.state === "armed" ? "still armed" : `ended: ${w.ended}`;
-    wake(w.chat, `[watch ${w.id}, ${state}] ${said}${detail.length ? "\n" + detail.map((d) => `  ${d}`).join("\n") : ""}`);
+    wake(w.chat, `[watch ${w.id}, ${state}] ${said}${detail.length ? "\n" + detail.map((d) => `  ${d}`).join("\n") : ""}`, fromOf(w));
   }
   // (every wake is held first, saved together with what its watch saw, so a stop or a crash never loses one. A
   //  conversation's wakes go together after `batch` ms, and again whenever they can: not while the person pauses,
@@ -237,8 +293,8 @@ export function openWatches(o: WatchesOptions) {
   const batching = new Map<string, ReturnType<typeof setTimeout>>();
   const failing = new Map<string, { n: number; until: number }>();
   /** A wake line for a conversation (watches here; sensors and schedules use it too). */
-  function wake(chat: string, line: string) {
-    hold(chat, [{ line: line.slice(0, 8000), key: randomBytes(6).toString("hex"), at: now() }]);
+  function wake(chat: string, line: string, from?: From) {
+    hold(chat, [{ line: line.slice(0, 8000), key: randomBytes(6).toString("hex"), at: now(), ...(from ? { from } : {}) }]);
     if (!batching.has(chat)) {
       const tm = setTimeout(() => { batching.delete(chat); if (sendHeld(chat)) changed(); }, every.batch);
       tm.unref?.();
@@ -256,6 +312,8 @@ export function openWatches(o: WatchesOptions) {
   }
   /** A conversation's held wakes sent as one message, if they can go now; whether they went. */
   function sendHeld(chat: string): boolean {
+    // (asked again as it goes: what the conversation's agent may not read now is let go first)
+    if (!stopped && !st.paused) checkReach(chat);
     const all = st.held[chat];
     if (stopped || st.paused || batching.has(chat) || !all?.length || (o.budget && !o.budget.room(chat))) return false;
     const f = failing.get(chat);
@@ -318,6 +376,7 @@ export function openWatches(o: WatchesOptions) {
     return p;
   }
   async function pollPrsNow(keys?: string[]) {
+    checkReach();
     const groups = new Map<string, Watch[]>();
     for (const w of armed()) if (w.kind === "pr") { const k = `${w.spec.repo}#${w.spec.number}`; if (!keys || keys.includes(k)) groups.set(k, [...(groups.get(k) ?? []), w]); }
     for (const [, ws] of groups) {
@@ -325,6 +384,7 @@ export function openWatches(o: WatchesOptions) {
       const r = await ghJson(["pr", "view", String(number), "--repo", repo, "--json", "state,headRefOid,statusCheckRollup,comments,labels,title,url"], every.pr, !!keys);
       // (stopped or paused while it read: what was read is dropped)
       if (halted()) return;
+      checkReach();
       for (const w of ws) {
         if (w.state !== "armed") continue;
         if (r.status !== "ok" || !isObj(r.json)) { checks.set(w.id, { at: now(), ok: false, error: r.status === "ok" ? "gh's answer wasn't an object" : r.error }); continue; }
@@ -388,6 +448,7 @@ export function openWatches(o: WatchesOptions) {
     return p;
   }
   async function pollReposNow(only?: string[]) {
+    checkReach();
     const groups = new Map<string, Watch[]>();
     for (const w of armed()) if (w.kind === "repo" && (!only || only.includes(w.spec.repo))) groups.set(w.spec.repo, [...(groups.get(w.spec.repo) ?? []), w]);
     for (const [repo, ws] of groups) {
@@ -414,6 +475,7 @@ export function openWatches(o: WatchesOptions) {
         for (const b of branches) await read(`branch:${b}`, `repos/${repo}/branches/${encodeURIComponent(b)}`);
       }
       if (halted()) return;
+      checkReach();
       for (const w of ws) {
         if (w.state !== "armed") continue;
         const ev: string[] = w.spec.events, b = w.spec.branch ?? w.seen?.branch;
@@ -488,6 +550,7 @@ export function openWatches(o: WatchesOptions) {
     if (stopped) return;
     const t = now();
     if (!st.paused) {
+      checkReach();
       for (const w of armed()) {
         // (past its end first: a watch that expired says only that (with any file lines still waiting), even if it
         //  was due too)
@@ -507,13 +570,15 @@ export function openWatches(o: WatchesOptions) {
     }
     release();
   }
-  /** Whether an open file is, by what the kernel says it is, inside the agents' folder (and not the host's own). */
-  function openedInside(fd: number, abs: string): boolean {
-    if (!o.inside) return true;
+  /** Whether an open file is, by what the kernel says it is, inside the agents' folder (and not the host's own), and one
+   *  this conversation's agent may read now. */
+  function openedInside(fd: number, abs: string, chat: string): boolean {
+    if (!o.inside && !o.reach) return true;
+    const may = (real: string) => (o.inside?.(real) ?? true) && (o.reach?.opened(chat, real) ?? true);
     const fds = o.fdDir ?? "/proc/self/fd";
-    if (existsSync(fds)) { try { return o.inside(readlinkSync(`${fds}/${fd}`)); } catch { return false; } }
+    if (existsSync(fds)) { try { return may(readlinkSync(`${fds}/${fd}`)); } catch { return false; } }
     // (no /proc: the path resolved now must be inside, and be the very file that was opened (device and inode))
-    try { const real = realpathSync(abs); return o.inside(real) && sameFile(lstatSync(real), fstatSync(fd)); } catch { return false; }
+    try { const real = realpathSync(abs); return may(real) && sameFile(lstatSync(real), fstatSync(fd)); } catch { return false; }
   }
   /** A file watch's waiting lines, sent if a wake is free this hour. */
   function sendQueued(w: Watch) {
@@ -539,7 +604,7 @@ export function openWatches(o: WatchesOptions) {
       if (!before.isFile()) { checks.set(w.id, { at: now(), ok: false, error: "not a plain file in this host's folders" }); return; }
       fd = openSync(abs, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK);
       const fst = fstatSync(fd);
-      if (!fst.isFile() || !sameFile(before, fst) || o.hostPath(w.spec.path) !== abs || !sameFile(statSync(abs), fst) || !openedInside(fd, abs)) { checks.set(w.id, { at: now(), ok: false, error: "not a plain file in this host's folders" }); return; }
+      if (!fst.isFile() || !sameFile(before, fst) || o.hostPath(w.spec.path) !== abs || !sameFile(statSync(abs), fst) || !openedInside(fd, abs, w.chat)) { checks.set(w.id, { at: now(), ok: false, error: "not a plain file in this host's folders" }); return; }
       const size = fst.size, s = (w.seen ??= {}), id = `${fst.dev}:${fst.ino}`;
       if (s.offset === undefined) { s.offset = size; s.file = id; saveSoon(); checks.set(w.id, { at: now(), ok: true }); return; }
       // (another file now at the path (rotated), or this one cut: read it from the start)
@@ -585,6 +650,9 @@ export function openWatches(o: WatchesOptions) {
       if (armed().filter((w) => w.chat === chat).length >= PER_CONVERSATION) return { ok: false, why: `this conversation has ${PER_CONVERSATION} live watches; end ones you no longer need (watches lists them)` };
       const v = validateSpec(spec, now());
       if (!v.ok) return v;
+      if (v.kind === "file" && o.reach) { try { v.spec.path = o.reach.path(chat, v.spec.path); } catch (e) { return { ok: false, why: (e as Error).message.slice(0, 300) }; } }
+      const out = o.reach?.why(chat, v.kind, v.spec.path);
+      if (out) return { ok: false, why: out };
       if (v.kind === "file") {
         const abs = o.hostPath(v.spec.path);
         if (!abs) return { ok: false, why: "path is a file in this host's folders (not the host's own folder)" };
@@ -619,6 +687,8 @@ export function openWatches(o: WatchesOptions) {
       for (const w of st.watches) if (w.chat === chat && w.state === "armed") { w.state = "ended"; w.ended = "its conversation was removed"; }
       flush(); changed();
     },
+    /** How a conversation's agent names a file to watch (reach.ts); null: it can't watch files. */
+    files(chat: string) { return o.reach ? o.reach.files(chat) : ("host" as const); },
     list(chat: string) { return st.watches.filter((w) => w.chat === chat); },
     describe,
     get(id: string) { return st.watches.find((w) => w.id === id) ?? null; },
