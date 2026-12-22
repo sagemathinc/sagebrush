@@ -110,42 +110,6 @@
         "warnings": []
       }
     },
-    "stats-uniform-shift-scale": {
-      "reason": "Missing scipy.stats.uniform.",
-      "observed": {
-        "error": {
-          "class": "AttributeError",
-          "message": "module 'scipy.stats' has no attribute 'uniform': scipy.stats.uniform is not in Sagebrush yet (to find what is: sagebrush --search uniform --mode python, or the search box)",
-          "phase": "expression"
-        },
-        "id": "stats-uniform-shift-scale",
-        "warnings": []
-      }
-    },
-    "stats-gamma-frozen": {
-      "reason": "Missing scipy.stats.gamma.",
-      "observed": {
-        "error": {
-          "class": "AttributeError",
-          "message": "module 'scipy.stats' has no attribute 'gamma': scipy.stats.gamma is not in Sagebrush yet (to find what is: sagebrush --search gamma --mode python, or the search box)",
-          "phase": "setup"
-        },
-        "id": "stats-gamma-frozen",
-        "warnings": []
-      }
-    },
-    "stats-hypergeom-quantiles": {
-      "reason": "Missing scipy.stats.hypergeom.",
-      "observed": {
-        "error": {
-          "class": "AttributeError",
-          "message": "module 'scipy.stats' has no attribute 'hypergeom': scipy.stats.hypergeom is not in Sagebrush yet (to find what is: sagebrush --search hypergeom --mode python, or the search box)",
-          "phase": "setup"
-        },
-        "id": "stats-hypergeom-quantiles",
-        "warnings": []
-      }
-    },
     "special-sici": {
       "reason": "Missing scipy.special.sici.",
       "observed": {
