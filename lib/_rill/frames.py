@@ -280,11 +280,12 @@ def _date_attrs(col, n):
     return attrs
 
 
-def _cells(col, opts, right=True):
+def _cells(col, opts, quote=False, right=True):
     """A column's cells as print.data.frame shows them: numbers in their common layout, strings unquoted and a
     factor's labels, each escaped as print() escapes a string (a newline is \\n), with <NA> for a missing string
-    or level.  Without right a number keeps its column's layout, a missing one too, left-justified as one string: the
-    NA of c(1.5, 22, NA) is "  NA" (R 4.5.3)."""
+    or level.  With quote each is in quotes, a missing string, level or date a bare NA; a number keeps its column's
+    layout inside them, a missing one too: c(1.5, 22, NA) is " 1.5" "22.0" "  NA".  Without right a number keeps
+    that layout as well, left-justified as one string (R 4.5.3)."""
     f = _factors()
     if f.is_factor(col):
         strs = f.labels_of(col)
@@ -296,10 +297,12 @@ def _cells(col, opts, right=True):
         strs = dates.as_character(col).data
     else:
         cells = fmt.format_elements(col, False, opts)
-        if not right:
+        if quote or not right:
             w = max(map(len, cells), default=0)
             cells = [s.rjust(w) for s in cells]
-        return cells
+        return ['"%s"' % s for s in cells] if quote else cells
+    if quote:
+        return ["NA" if s is None else '"' + fmt.escape_string(s) + '"' for s in strs]
     return ["<NA>" if s is None else fmt.escape_string(s, "") for s in strs]
 
 
@@ -321,9 +324,9 @@ def print_head(df, limit):
         return make_df(cols, list(df.attrs["names"].data), rn), n - shown
 
 
-def print_df(df, write, opts, omitted=0, right=True):
-    """print() of a data frame (print_head's rows, with omitted the rows it left out), its cells right-justified
-    under their names, or left-justified without right (_cells)."""
+def print_df(df, write, opts, omitted=0, quote=False, right=True):
+    """print() of a data frame (print_head's rows, with omitted the rows it left out), its cells in quotes with quote
+    and right-justified under their names, or left-justified without right (_cells)."""
     k = len(df.data)
     n = nrow_of(df)
     # (column and row names escaped too, unquoted, R 4.5.3)
@@ -339,7 +342,7 @@ def print_df(df, write, opts, omitted=0, right=True):
     rw = max(fmt.width(s) for s in rn)
     cols = []
     for nm, col in zip(names, df.data):
-        cells = _cells(col, opts, right)
+        cells = _cells(col, opts, quote, right)
         w = max([fmt.width(nm)] + [fmt.width(s) for s in cells])
         cols.append((nm, cells, w))
     # (columns in blocks narrower than the line, each block under the row names, as R wraps a wide frame: a block
@@ -359,12 +362,12 @@ def print_df(df, write, opts, omitted=0, right=True):
         write(" [ reached 'max' / getOption(\"max.print\") -- omitted %d rows ]\n" % omitted)
 
 
-def print_need(df):
+def print_need(df, quote=False):
     """print_df's peak as (strings, bytes beyond them), computed in running scalars before anything is built: a
     string per cell, row name and column name, each at most its escaped bound (a string ten times its length, a
     number 24 characters, as print() of a vector, base._print_need), and the laid-out lines, every column at its
     widest bound and the row names repeated in each block (at most one block per column), held twice (the lines
-    and their join)."""
+    and their join).  quote adds two characters a cell."""
     from .base import ESCAPE_BOUND
     f = _factors()
     n, k = nrow_of(df), len(df.data)
@@ -393,6 +396,9 @@ def print_need(df):
         else:
             cw = {"logical": 5, "complex": 50}.get(col.type, 24)
             chars += cw * n
+        if quote:
+            chars += 2 * n
+            cw += 2
         line += 1 + max(w, cw)
     laid_out = (n + 1) * (k * rw + line)
     return n * k + n + k, chars + 2 * laid_out

@@ -978,10 +978,11 @@ def print_(sess, call, args):
     for name, _ in args:
         if name in ("print.gap", "na.print") and not table:
             raise NotSupported("print(%s =) of this kind of value" % name)
-    if quote and not date and (table or isinstance(v, (RVector, RList)) and v.attrs and "class" in v.attrs):
-        # (R quotes a factor's labels and levels, a data frame's cells, and a table's and a summary's numbers)
+    if quote and not date and (table or isinstance(v, (RVector, RList)) and v.attrs and "class" in v.attrs) \
+            and not frames.is_df(v):
+        # (R quotes a factor's labels and levels, and a table's and a summary's numbers)
         raise NotSupported("print(quote = TRUE) of this kind of value")
-    if quote is False and not date and not table and (not isinstance(v, RVector) or v.type == "character" or v.attrs) and not (
+    if quote is False and not date and not table and not frames.is_df(v) and (not isinstance(v, RVector) or v.type == "character" or v.attrs) and not (
             # (a non-character matrix whose element names are empty prints the same either way: R 4.5.3,
             # <0 x 0 matrix>, then attr(,"names") and character(0))
             isinstance(v, RVector) and v.type != "character" and v.attrs and "dim" in v.attrs
@@ -1130,9 +1131,9 @@ def print_value(sess, v, digits=None, width=None, max_print=None, gap=1, quote=N
     if frames.is_df(v):
         # (only the rows print() shows are formatted and reserved: past max.print, print_head's)
         v, omitted = frames.print_head(v, sess.options["max.print"])
-        strings, extra = frames.print_need(v)
+        strings, extra = frames.print_need(v, bool(quote))
         with mem.reserve(0, "character", (strings, "character"), extra_bytes=extra):
-            frames.print_df(v, sess.write_out, opts, omitted, right is not False)
+            frames.print_df(v, sess.write_out, opts, omitted, bool(quote), right is not False)
         return
     quote = quote is not False
     if isinstance(v, RList) and v.attrs and "class" in v.attrs and "warnings" in v.attrs["class"].data:

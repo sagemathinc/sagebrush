@@ -87,3 +87,11 @@ print(matrix(c("a", "bbb"), 2, dimnames = list(R = c("r", "s"), C = "x")), right
 print(matrix(rep(c("abcdefgh", "z"), 14), 2), right = TRUE); print(matrix(1:4, 2), right = TRUE)
 #-- print-right-vector
 print(c("a", "bbb"), right = TRUE); print(month.name, right = TRUE); print(c(x = "a", y = NA), right = TRUE)
+#-- print-quote-data-frame
+print(data.frame(n = c("a", "bbb")), quote = TRUE)
+d <- data.frame(n = c("a", "bbb"), x = c(1.5, 22), longname = c("q", NA), f = factor(c("u", NA)), l = c(TRUE, NA), s = c(NA, 1.5))
+print(d, quote = TRUE); print(d, quote = TRUE, right = FALSE); print(d, quote = FALSE); print(d, quote = 1, digits = 1)
+#-- print-quote-data-frame-escapes
+print(data.frame(e = c("a\nb", "q\"x", ""), f = factor(c("u\"v", "\u00e9", NA)), i = c(1L, NA, -30L)), quote = TRUE)
+#-- print-quote-data-frame-wide-empty
+options(width = 40); print(head(iris, 2), quote = TRUE); print(iris[0, 1:2], quote = TRUE)
