@@ -898,7 +898,7 @@ import { toIpynb, toScript, scriptFile, fromFile, cellId, LINK_MODES, linkMode }
 import { fromMyst } from "./notebook/myst.js";
 import { bookAccess } from "./workspace/book-cap.ts";
 import { filesToggle } from "./workspace/files-toggle.ts";
-import { normPath } from "./workspace/paths.ts";
+import { normPath, TRASH, within } from "./workspace/paths.ts";
 import { filesResize, texSplit } from "./workspace/resize.ts";
 import { notebookFileText } from "./workspace/file-bytes.ts";
 import { toMarimo } from "./notebook/marimo.js";
@@ -906,7 +906,7 @@ import { shareStatus, signInUrl, uploadCollection, AttemptError } from "./share-
 import { createShareDialog } from "./share-client/dialog.ts";
 import { docsHref } from "./docs-link.ts";
 import { createDownloadDialog } from "./share-client/download.ts";
-import { Workspace, migrate, freePath, safeName, splitExt, nameOf, parentOf, LIMITS, askToKeep, startMigrator, showReloadNotice, showLossNotice, showBusyNotice, SyncOwner, registerJournalWriter, DocSync, pageDocKeys, readJournal, docSyncAllowed, untilAllowed, enableDocSync, docSyncChannel, DOC_SYNC_RELOAD } from "./workspace/index.ts";
+import { Workspace, D11, migrate, freePath, safeName, splitExt, nameOf, parentOf, LIMITS, askToKeep, startMigrator, showReloadNotice, showLossNotice, showBusyNotice, SyncOwner, registerJournalWriter, DocSync, pageDocKeys, readJournal, docSyncAllowed, untilAllowed, enableDocSync, docSyncChannel, DOC_SYNC_RELOAD } from "./workspace/index.ts";
 import { mountBrowser } from "./workspace/browser.ts";
 import { mountAccount } from "./workspace/account.ts";
 // (the LaTeX editor's entry; a build without it takes this line out before bundling: web/build.ts)
@@ -2626,7 +2626,7 @@ autorunEl.onchange = () => {
   nb.setBudget(budgetOf(autorunEl.value));
   autoLabel();
 };
-runStaleEl.onclick = () => { const s = nb.reactive?.staleSummary(); if (s?.cells.length) nb.runCells(s.cells, { budget: Infinity }); };
+runStaleEl.onclick = () => { const s = nb.reactive?.staleSummary(); if (s?.cells.length) nb.runCells(s.cells, { budget: Infinity, stale: true }); };
 let staleShown = 0;
 function showReactiveBar() {
   const r = nb.reactive;
@@ -4980,28 +4980,165 @@ async function showOpen() {
 const filesEl = $("#files"), filesBtn = $("#filesbtn");
 // (every data file not in Trash, [path, bytes]: through the workspace, which reads each where it is
 // kept, beside the index or still the old way (design/capabilities.md §2b); without one, as before)
-async function storedFiles() {
+async function storedFiles(folders) {
   const w = await wsNow();
-  if (w && !w.closed) return w.dataFiles();
+  if (w && !w.closed) return w.dataFiles(folders);
   db ??= await dbReady;
   if (!db) return [];
   const keys = (await idb(db, "files", "readonly", (st) => st.getAllKeys())) ?? [], vals = (await idb(db, "files", "readonly", (st) => st.getAll())) ?? [];
   return keys.map((k, i) => [k, vals[i]]);
 }
 async function sendFiles(w) {
-  const files = await storedFiles();
-  w.postMessage({ files });
+  const folders = [], files = await storedFiles(folders);
+  for (const path of folders) kernelDirs.add(path);
+  for (const [path] of files) kernelFiles.add(path);
+  w.postMessage({ files, folders });
   return files;
 }
 // (a version of a file the page gives an interpreter while it runs: its token, in the journal's file record too, so a
 // bundle carries the bytes of exactly the versions a run read: notebook/bundle-blobs.mjs)
 const fileTok = () => "f:" + [...crypto.getRandomValues(new Uint8Array(8))].map((b) => b.toString(16).padStart(2, "0")).join("");
 // A file put (data) or deleted (null) in the page: every live interpreter sees it.
-function filePut(path, data) {
+function filePut(path, data, changed) {
+  if (data === null) kernelFiles.delete(path);
+  else kernelFiles.add(path);
+  queuedOrigins.delete(path);
   const tok = fileTok();
   for (const k of liveKernels()) k.post({ fsPut: path, data, tok });
   for (const e of kernels.values()) e.journal?.fileEvent(path, data, tok);
-  nb.filesChanged([path]); // (the reactive notebook: the cells reading it rerun)
+  if (changed) changed.add(path);
+  else filesChanged([path]);
+}
+// The visible notebook runs within its budget. As with outputs from another tab, mark affected
+// cells in parked notebooks stale, without executing code in the background.
+function filesChanged(paths, from = null) {
+  if (kernel !== from) nb.filesChanged(paths);
+  for (const { kernel: k } of kernels.values()) {
+    if (k !== kernel && k !== from) k.reactive?.filesChanged(paths, true);
+  }
+}
+// The workspace appends each local op's sequence to its call's collector before telling watchers.
+// Skip exactly the changes filePut or tellOthers already handles, even with concurrent writes to one path.
+const ownFileOps = new Set();
+async function ownFileChange(change) {
+  const collect = [];
+  ownFileOps.add(collect);
+  try { return await change(collect); }
+  finally { ownFileOps.delete(collect); }
+}
+
+// Coalesce by path. A move of a folder is one op: remember even its empty subfolders and read
+// its new files in batches, using the workspace's existing move and byte budgets.
+const kernelFiles = new Set(), kernelDirs = new Set();
+function watchFiles(w) {
+  const pending = new Map();
+  let running = false;
+  function directory(path, present, changed) {
+    if (present) kernelDirs.add(path);
+    else kernelDirs.delete(path);
+    for (const k of liveKernels()) k.post({ fsDir: path, present });
+    changed.add(path);
+  }
+  async function moved(path, change, changed) {
+    const entries = await w.list(path, { recursive: true });
+    if (pending.get(path) !== change) return;
+    directory(path, true, changed);
+    // A newer change below this folder wins, including a whole subtree moved again.
+    function skipped(p) {
+      for (; p !== path && p !== "/"; p = parentOf(p)) if (change.skip.has(p)) return true;
+      return false;
+    }
+    let batch = [], bytes = 0;
+    async function send() {
+      for (const [p, data] of await w.readDataFiles(batch)) {
+        if (pending.get(path) === change && !skipped(p)) filePut(p, data, changed);
+      }
+      batch = [];
+      bytes = 0;
+    }
+    for (const e of entries) {
+      if (skipped(e.path)) continue;
+      if (e.kind === "folder") directory(e.path, true, changed);
+      if (e.kind !== "file" || e.remote) continue;
+      if (batch.length && (batch.length >= D11.chunk || bytes + e.size > w.limits.maxFileBytes)) {
+        await send();
+        if (pending.get(path) !== change) return;
+      }
+      batch.push(e);
+      bytes += e.size;
+    }
+    if (batch.length) await send();
+  }
+  async function drain() {
+    running = true;
+    const changed = new Set();
+    try {
+      while (pending.size && !w.closed) {
+        const [path, change] = pending.entries().next().value;
+        try {
+          if (change.skip) await moved(path, change, changed);
+          else if (change.dir) directory(path, !change.remove, changed);
+          else {
+            let data = null;
+            if (!change.remove) {
+              const r = await w.read(path).catch((e) => { if (e.code !== "missing") throw e; });
+              // Sync announces a replacement before its download. Keep the old bytes until install.
+              if (!r && (await w.stat(path))?.remote) continue;
+              if (r?.entry.kind === "file") data = r.content;
+            }
+            // Even a page upload (which deletes the ticket) supersedes a read in flight.
+            if (pending.get(path) === change) filePut(path, data, changed);
+          }
+        } catch (e) { console.warn("workspace: updating Python's files", path, e); }
+        finally { if (pending.get(path) === change) pending.delete(path); }
+      }
+    } finally { running = false; }
+    if (changed.size) filesChanged([...changed]);
+  }
+  w.watch(({ ops, installed }) => {
+    // The confirmed view reports final moves by identity (a swap can be a→b and b→a).
+    // In one batch invalidate all sources before filling destinations from the committed view.
+    const destinations = new Map();
+    function supersede(path) {
+      for (let p = parentOf(path); p !== "/"; p = parentOf(p)) pending.get(p)?.skip?.add(path);
+    }
+    if (installed && !within(installed, TRASH)) {
+      supersede(installed);
+      pending.set(installed, {});
+    }
+    for (const { op, kind, path, to, seq } of ops) {
+      if (kind !== "file" && kind !== "folder") continue;
+      if (!["mkdir", "create", "write", "rename", "remove", "discard", "forget", "restore"].includes(op)) continue;
+      supersede(path);
+      if (kind === "folder" && op === "mkdir") {
+        if (!within(path, TRASH)) pending.set(path, { dir: true });
+        continue;
+      }
+      if ([...ownFileOps].some((a) => a.includes(seq))) {
+        pending.delete(path);
+        if (op === "remove") kernelFiles.delete(path);
+        else kernelFiles.add(path);
+        continue;
+      }
+      if (!within(path, TRASH)) {
+        if (kind === "file") pending.set(path, { remove: op !== "create" && op !== "write" });
+        else {
+          for (const p of pending.keys()) if (within(p, path)) pending.delete(p);
+          for (const p of kernelFiles) if (within(p, path)) pending.set(p, { remove: true });
+          for (const p of kernelDirs) if (within(p, path)) pending.set(p, { dir: true, remove: true });
+        }
+      }
+      if (to && !within(to, TRASH)) {
+        supersede(to);
+        destinations.set(to, kind === "folder" ? { skip: new Set() } : {});
+      }
+    }
+    for (const [path, change] of destinations) {
+      pending.delete(path); // apply after removals below a folder that changed hands
+      pending.set(path, change);
+    }
+    if (!running && pending.size) void drain();
+  });
 }
 // Python's writes and deletes, kept one at a time, in a queue that holds
 // only each path's latest state (a file written again before it was kept is
@@ -5027,6 +5164,8 @@ const queuedBytes = (d) => (isBatch(d) ? d.changes.reduce((n, [, x]) => n + (x ?
 // store's own transaction; `from`: that interpreter, which the others are told about only once
 // the change is kept)
 const fileQueueDoc = new Map(); // key -> { doc, may, from }
+// An interpreter already has its queued write only until another put reaches that path.
+const queuedOrigins = new Map();
 function fileChanged(path, data, doc = null, may = () => true, from = null) {
   const before = fileQueue.has(path) ? queuedBytes(fileQueue.get(path)) : 0;
   if (fileQueueBytes - before + queuedBytes(data) > FILE_QUEUE_MAX) {
@@ -5035,6 +5174,7 @@ function fileChanged(path, data, doc = null, may = () => true, from = null) {
     return;
   }
   fileQueue.delete(path); // (re-inserted: a path's place is its latest change, after any rename queued before it)
+  queuedOrigins.set(path, from);
   fileQueue.set(path, data);
   fileQueueDoc.set(path, { doc, may, from });
   fileQueueBytes += queuedBytes(data) - before;
@@ -5051,6 +5191,7 @@ function fileBatch(changes, doc, may, from) {
     return;
   }
   const key = RENAME_KEY + ++renameSeq;
+  for (const [p] of changes) queuedOrigins.set(p, from);
   fileQueue.set(key, batch);
   fileQueueDoc.set(key, { doc, may, from });
   fileQueueBytes += queuedBytes(batch);
@@ -5064,7 +5205,7 @@ let fileDrainHold = null, fileAdmitHold = null, fileKeepHold = null;
 async function keepFile(path, data, may, refused) {
   // (tests: held after the queue's final check, before the change is kept: only the locked admission decides then)
   if (fileKeepHold) await fileKeepHold;
-  const how = await wsFile(path, data, { keepEmpty: false, may });
+  const how = await ownFileChange((collect) => wsFile(path, data, { keepEmpty: false, may, collect }));
   if (how === "denied") { refused(); return false; }
   if (how === "fallback") {
     if (fileAdmitHold) await fileAdmitHold;
@@ -5076,7 +5217,12 @@ async function keepFile(path, data, may, refused) {
   return true;
 }
 // (the other interpreters see the browser's files as they are: told once a change is kept)
-const tellOthers = (from, path, data) => { for (const o of liveKernels()) if (o !== from) o.post({ fsPut: path, data }); };
+function tellOthers(from, path, data) {
+  const echo = queuedOrigins.get(path) !== from;
+  for (const o of liveKernels()) if (o !== from || echo) o.post({ fsPut: path, data });
+  if (echo) queuedOrigins.delete(path);
+  filesChanged([path], echo ? null : from);
+}
 async function drainFiles() {
   try {
     if (fileDrainHold) await fileDrainHold;
@@ -5109,7 +5255,7 @@ async function drainFiles() {
         if (await keepFile(path, data, may, refused)) tellOthers(from, path, data);
       } catch (e) { statusEl.textContent = `${path}: ${e?.message ?? e}`; }
     }
-  } finally { fileDraining = null; }
+  } finally { queuedOrigins.clear(); fileDraining = null; }
   if (!filesEl.hidden) renderFiles();
 }
 // (for tests and agents in the page: uploads, and what waits to be kept)
@@ -5143,7 +5289,7 @@ async function renderFiles() {
     const rm = li.appendChild(Object.assign(document.createElement("button"), { textContent: "✕" }));
     rm.setAttribute("aria-label", `Delete ${k}`);
     rm.onclick = async () => {
-      const r = await wsFile(k, null);
+      const r = await ownFileChange((collect) => wsFile(k, null, { collect }));
       if (r === "refused") return;
       if (r === "fallback") await idb(db, "files", "readwrite", (st) => st.delete(k));
       filePut(k, null);
@@ -5159,7 +5305,7 @@ async function addFiles(list, folder = "/") {
   for (const f of list) {
     if (f.size > LIMITS.maxFileBytes) { refused.push(`${f.name} (over ${LIMITS.maxFileBytes / 2 ** 20} MB)`); continue; }
     const data = new Uint8Array(await f.arrayBuffer()), path = (folder === "/" ? "" : folder) + "/" + f.name;
-    const r = await wsFile(path, data);
+    const r = await ownFileChange((collect) => wsFile(path, data, { collect }));
     if (r === "refused") { refused.push(f.name); continue; }
     if (r === "fallback") await idb(db, "files", "readwrite", (st) => st.put(data, path));
     filePut(path, data);
@@ -5189,7 +5335,7 @@ async function uploadHere(list, folder) {
       const b = await readBundle(bytes);
       return { notebook: b.notebook, keep: async (ref) => keepBundle(b, ref, { hdb: await historyDbReady, bdb: await blobDbReady }) };
     },
-    keepFile: async (p, data) => { await ws.putFile(p, data); filePut(p, data); },
+    keepFile: async (p, data) => { await ownFileChange((collect) => ws.putFile(p, data, { collect })); filePut(p, data); },
   });
   renderFiles();
   wsBrowser?.refresh();
@@ -5793,6 +5939,7 @@ const wsReady = (async () => {
       window.__sbGrantsFlush = () => grantsKept.flush();
     } catch (e) { console.warn("grants.json:", e); }
     ws = w;
+    if (!LOCAL) watchFiles(w);
     // DEV cloud drive wiring, to be replaced by the Files panel's Cloud location (C1).
     if (new URLSearchParams(location.search).has("cloud")) import(new URL("sagebrush-cloud.js", location.href).href)
       .then((m) => m.bootCloud(ws, { search: location.search })).catch((e) => console.warn("cloud:", e));
@@ -6088,7 +6235,7 @@ async function wsFile(path, data, opts = {}) {
     if (data === null) {
       if (!(await w.stat(path))) return "fallback";
       if (fileAdmitHold) await fileAdmitHold;
-      await w.remove(path, undefined, undefined, admit ? { admit } : {});
+      await w.remove(path, undefined, undefined, { admit, collect: put.collect });
     } else {
       if (fileAdmitHold) await fileAdmitHold;
       await w.putFile(path, data, admit ? { ...put, admit } : put);
