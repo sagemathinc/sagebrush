@@ -1108,6 +1108,16 @@ _BEFORE_ZERO = frozenset("\t\n\v\f\r _-,;:!?.'\"()[]{}@*/\\&#%`^+<=>|~$")
 _IGNORED = frozenset(chr(c) for c in list(range(1, 9)) + list(range(14, 32)) + [127])
 
 
+def _negated_text_width():
+    """R's error for a negative width given as a string where strings are formatted: it negates the string, so
+    formatC("abc", width = "-0.5") is "Error in -width : invalid argument to unary operator", under "Calls:
+    formatC -> format.char"."""
+    from .values import Lang, sym
+    e = RError("invalid argument to unary operator", Lang(sym("-"), [(None, sym("width"))]))
+    e.frames = ("formatC", "format.char")
+    return e
+
+
 def _text_width_negative(v):
     """Whether v is one string that R's formatC() takes as negative for strings: it compares the string itself
     with "0", in its collation (R 4.5.3: "-0", "-0.5" and " 5" are, "5", "0.5" and "5<tab>" aren't), which its first
@@ -1175,13 +1185,9 @@ def formatC(sess, call, args):
     # (a numeric string width is its number, R 4.5.3: formatC(1, width = "2") is " 1"; a negative one for strings is
     # R's error in format.char, and strings ignore digits: formatC("abc", width = 5, digits = "2") is "  abc")
     width = _arg(args, "width")
-    if x.data and x.type == "character" and _text_width_negative(width):
-        # (R negates a string width for strings: formatC("abc", width = "-0.5") is "Error in -width : invalid
-        # argument to unary operator", under "Calls: formatC -> format.char")
-        from .values import Lang, sym
-        e = RError("invalid argument to unary operator", Lang(sym("-"), [(None, sym("width"))]))
-        e.frames = ("formatC", "format.char")
-        raise e
+    negative_text = _text_width_negative(width)
+    if x.data and x.type == "character" and negative_text:
+        raise _negated_text_width()
     # (a width that truncates to 0 but isn't 0 itself is checked below, after digits: R compares the width with 0
     # as given, a string as the text "0", so "0" means digits' width and "0.0", " 0 " or 0.5 are no width)
     raw_width = width_zero_text = None
@@ -1229,6 +1235,9 @@ def formatC(sess, call, args):
             sess.warn("NAs introduced by coercion to integer range",
                       Lang(sym("<-"), [(None, Lang(sym("storage.mode"), [(None, sym("x"))])),
                                        (None, RVector("character", ["integer"]))]))
+    if negative_text and x.type != "character" and any(e is None or e != e or abs(e) == math.inf for e in data):
+        # (R formats missing and infinite numbers as strings: formatC(c(1L, NA), width = "-6") is the same error)
+        raise _negated_text_width()
     # (a double's precision is 4 when digits isn't given, in every format: R 4.5.3, formatC(3.14159) is "3.142",
     # formatC(1/3, format = "f") "0.3333", format = "e" "3.3333e-01")
     if form not in ("s", "d") and digits is None:
