@@ -74,6 +74,7 @@ import { submit } from "./page/send";
 import { agentName, chatStore, current, interrupt, isRunning, live, save, session, state, storeWaiting } from "./page/session";
 import { mountSideFiles, mountSideSplit, mountSideToggle, newFromFiles, toFiles } from "./page/side";
 import { bootCloudFromAddress } from "./page/location-file";
+import { startPageSync } from "../workspace/page-sync";
 import { fileMode, leaveFiles, mountHome, startPlace } from "./page/home";
 import { mountSideAccount } from "./page/account";
 // (the next UI's open models as a chat's agent in this browser: registers itself, under ?ui=next only)
@@ -301,6 +302,9 @@ async function openWorkspace(again = false): Promise<boolean> {
   let why = "";
   try {
     setWorkspace(await Workspace.open());
+    // (this browser's account sync, as the notebook page starts it: a client only while sync is on here for the account
+    //  signed in; changes made from this page go up while it's the only tab, and wait offline in its outbox)
+    if (workspace) startPageSync(workspace);
     mountSideFiles();
     // (the next UI: ?cloud= loads the Cloud chunk as the notebook page does (?cloud=mock: the mock Cloud's volumes as
     //  Files locations), so the Files tree beside the chat shows them)
