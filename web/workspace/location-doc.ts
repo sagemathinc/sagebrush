@@ -134,6 +134,8 @@ export class LocationDoc {
 
   state(): DocState { return this.st; }
   writable(): boolean { return this.loc.writable() && this.st.kind !== "gone" && (this.base !== null || this.draft !== null); }
+  /** whether an edit made now is kept here (the version it's made over is known): else a view takes none */
+  holds(): boolean { return this.base !== null || this.draft !== null; }
   /** the person's text now */
   text(): string { return this.latest; }
   /** the person's text now, as the file would have it (its line endings and byte-order mark): for a download */
@@ -166,7 +168,7 @@ export class LocationDoc {
     try { r = await this.fetch(); }
     catch (e) {
       if (n !== this.readNo || !this.alive || (chosen && !chosen())) return false;
-      if (missingErr(e)) this.looked(null, asked);
+      if (missingErr(e)) { this.looked(null, asked); this.hear(); }
       if (!missingErr(e)) this.set({ kind: "away", why: msg(e) });
       else if (this.unsaved()) { this.theirs = null; this.set({ kind: "conflict", why: "missing" }); }
       else { this.goneVersion = null; this.set({ kind: "gone", why: this.base ? "deleted or moved elsewhere" : msg(e) }); }

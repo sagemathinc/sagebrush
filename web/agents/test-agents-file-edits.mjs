@@ -279,6 +279,47 @@ try {
       const b = await ev(`${cell}.readOnly`); await type(cell, "0"); await until(`/x = 10/.test(window.__t.text("/notes.ipynb"))`, 5000).catch(() => {});
       ok("FE-nb-back-writable", !!was && !a.ro && !a.warn && !b && /x = 10/.test(await file("/notes.ipynb")), "a notebook's file replaced or gone, then as it was: written in again, no warning left", { a, b });
     },
+    async binaryAway() {
+      await notebook(); await T(`t.theirs("/notes.ipynb", "a\\0b")`); await until(`${cell}?.readOnly`, 5000); await T(`t.away()`); await sleep(400); const a = await ev(`${cell}.readOnly`); await type(cell, "0"); await sleep(700);
+      const b = await ev(cells); await T(`t.files.delete("/notes.ipynb"); t.connect()`); await sleep(500); const c = await ev(`${cell}.readOnly`);
+      await T(`t.theirs("/notes.ipynb", ${JSON.stringify(nb([["c1", "x = 1"]]))})`); await until(`!${cell}.readOnly`, 5000).catch(() => {}); await type(cell, "0"); await until(`/x = 10/.test(window.__t.text("/notes.ipynb"))`, 5000).catch(() => {});
+      ok("FE-nb-binary-away", a && b === "x = 1" && c && /x = 10/.test(await file("/notes.ipynb")), "a notebook replaced by what isn't text, then its place gone, or the file: nothing is typed that couldn't be kept; back as it was: written in again", { a, b, c, file: await file("/notes.ipynb") });
+    },
+    async dropped() {
+      await notebook(); await T(`t.theirs("/notes.ipynb", "in progress")`); await until(`/can't be read as a notebook/.test(${shown}.innerText)`, 8000); await type(cell, "0"); await until(`/changed elsewhere/.test(${barText})`, 6000);
+      await sleep(700); await button("/Reload theirs/"); await sleep(600); const a = await ev(cells); await T(`t.theirs("/notes.ipynb", ${JSON.stringify(nb([["c1", "x = 8"]]))})`); await until(`${cells} === "x = 8"`, 5000).catch(() => {}); const b = await ev(cells);
+      await type(cell, "2"); await until(`/x = 82/.test(window.__t.text("/notes.ipynb"))`, 5000).catch(() => {}); const f = JSON.parse(await file("/notes.ipynb")).cells.map((c) => c.source.join(""));
+      ok("FE-unreadable-dropped", a === "x = 1" && b === "x = 8" && f.join("|") === "x = 82", "Reload theirs over a file that isn't a notebook, then it's one again: the edits dropped never come back", { a, b, f });
+    },
+    async droppedRenamed() {
+      await notebook(); await T(`t.theirs("/notes.ipynb", "in progress")`); await until(`/can't be read as a notebook/.test(${shown}.innerText)`, 8000); await type(cell, "0"); await until(`/changed elsewhere/.test(${barText})`, 6000);
+      await rename("notes.ipynb", "b.ipynb"); await until(`/changed elsewhere/.test(${barText}) && ${cells} === "x = 10"`, 8000).catch(() => {}); await sleep(1000); await button("/Reload theirs/"); await sleep(600);
+      await T(`t.theirs("/b.ipynb", ${JSON.stringify(nb([["c1", "x = 8"]]))})`); await until(`${cells} === "x = 8"`, 5000).catch(() => {}); await type(cell, "2"); await until(`/x = 82/.test(window.__t.text("/b.ipynb"))`, 5000).catch(() => {}); const f = JSON.parse(await file("/b.ipynb")).cells.map((c) => c.source.join(""));
+      ok("FE-unreadable-dropped-renamed", f.join("|") === "x = 82", "…renamed before Reload theirs: the same", f);
+    },
+    async droppedTwice() {
+      await notebook(); await T(`t.theirs("/notes.ipynb", "in progress")`); await until(`/can't be read as a notebook/.test(${shown}.innerText)`, 8000);
+      await ev(`(${cell}.focus(), true)`); await key("Enter", "Enter", 13, 8); await until(`/changed elsewhere/.test(${barText})`, 30000); const ran = await ev(`/\\d/.test(${shown}.querySelector('.nb-root .cell').innerText)`);
+      await sleep(700); await button("/Reload theirs/"); await sleep(1500); await type(cell, "0"); await until(`/changed elsewhere/.test(${barText})`, 6000).catch(() => {}); await sleep(700); await button("/Reload theirs/"); await sleep(800);
+      const a = { cells: await ev(cells), bar: await ev(barText), held: await held(), file: await file("/notes.ipynb") };
+      ok("FE-unreadable-dropped-twice", ran && a.cells === "x = 1" && !a.bar && !a.held && a.file === "in progress", "…a cell run, dropped, then typed in and dropped again: settled each time", a);
+    },
+    async droppedSame() {
+      await notebook(); await T(`t.theirs("/notes.ipynb", "in progress")`); await until(`/can't be read as a notebook/.test(${shown}.innerText)`, 8000); await type(cell, "0"); await until(`/changed elsewhere/.test(${barText})`, 6000);
+      await sleep(700); await button("/Reload theirs/"); await sleep(600); await T(`t.theirs("/notes.ipynb", ${JSON.stringify(nb([["c1", "x = 1"]]))})`); await sleep(600); await type(cell, "2"); await until(`/x = 12/.test(window.__t.text("/notes.ipynb"))`, 5000).catch(() => {});
+      ok("FE-unreadable-dropped-same", (await ev(cells)) === "x = 12" && /x = 12/.test(await file("/notes.ipynb")), "…as it was before: the same", { cells: await ev(cells), file: await file("/notes.ipynb") });
+    },
+    async droppedBinary() {
+      await notebook(); await T(`t.theirs("/notes.ipynb", ${JSON.stringify(nb([["c1", "x = 5"]]))}, true)`); await type(cell, "0"); await until(`/changed elsewhere/.test(${barText})`, 10000); await T(`t.theirs("/notes.ipynb", "a\\0b")`);
+      await sleep(700); await button("/Reload theirs/"); await sleep(600); const a = await ev(`({ cells: ${cells}, ro: ${cell}.readOnly })`); await T(`t.theirs("/notes.ipynb", ${JSON.stringify(nb([["c1", "x = 11"]]))})`); await until(`${cells} === "x = 11"`, 5000).catch(() => {});
+      await type(cell, "2"); await until(`/x = 112/.test(window.__t.text("/notes.ipynb"))`, 5000).catch(() => {}); const f = JSON.parse(await file("/notes.ipynb")).cells.map((c) => c.source.join(""));
+      ok("FE-binary-dropped", a.cells === "x = 1" && a.ro && f.join("|") === "x = 112", "…over what isn't text: the same", { a, f });
+    },
+    async reloadThenTheirs() {
+      await notebook(); await T(`t.theirs("/notes.ipynb", ${JSON.stringify(nb([["c1", "x = 5"]]))}, true)`); await type(cell, "0"); await until(`/changed elsewhere/.test(${barText})`, 10000); await sleep(700); await button("/Reload theirs/"); await until(`${cells} === "x = 5"`, 5000).catch(() => {}); const a = await ev(cells);
+      await T(`t.theirs("/notes.ipynb", ${JSON.stringify(nb([["c1", "x = 6"]]))})`); await until(`${cells} === "x = 6"`, 5000).catch(() => {});
+      ok("FE-nb-reload-then-theirs", a === "x = 5" && (await ev(cells)) === "x = 6", "Reload theirs, then another change there: shown in place, one cell", { a, b: await ev(cells) });
+    },
     async becomesNotebook() {
       await T(`t.theirs("/notes.ipynb", "unfinished")`); await press("notes.ipynb"); await until(`/isn't a notebook/.test(${shown}?.innerText ?? "")`, 15000);
       await T(`t.theirs("/notes.ipynb", ${JSON.stringify(nb([["c1", "x = 8"]]))})`); await until(`${cells} === "x = 8"`, 8000).catch(() => {});

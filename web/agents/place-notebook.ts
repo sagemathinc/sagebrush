@@ -62,15 +62,18 @@ export function mountPlaceNotebook(o: {
   let shownText = "";
   // (…and the file's own text it stands for: closed or saved with nothing edited, the file isn't written at all)
   let fileText = "";
+  // (…and the last of those texts that is a notebook: what's shown again when the person's edits are dropped while the
+  //  file can't be shown)
+  let good = "";
   // (a text of the file read before the component was there to show it)
   let pending: string | null = null;
   // (…and one waited for: the file read first isn't a notebook)
   let again: ((t: string) => void) | null = null;
-  // (the file as it is now can't be shown (not a notebook (doc.unshown), or not text): said; nothing more typed over what
-  //  isn't text)
+  // (the file as it is now can't be shown (not a notebook (doc.unshown), or not text): said; nothing typed while the
+  //  document couldn't keep it (doc.holds: the file isn't text, or wasn't when its place went))
   let warned = false, locked = false;
   const lock = () => {
-    const st = doc.state(), on = !loc.writable() || (st.kind === "gone" && st.why === NOT_TEXT);
+    const on = !loc.writable() || !doc.holds();
     if (comp && !closing && on !== locked) comp.setReadOnly?.((locked = on));
   };
   // (edited since it was last shown or saved, as far as is known without writing the whole notebook out at each key)
@@ -82,12 +85,15 @@ export function mountPlaceNotebook(o: {
     if (!alive || closing || !owed || !comp || !mod || doc.state().kind !== "clean" || doc.unsaved()) return;
     owed = false;
     const t = now();
-    if (t === doc.text()) { shownText = fileText = t; dirty = false; }
+    if (t === doc.text()) { shownText = fileText = good = t; dirty = false; }
     o.edited?.(dirty);
     comp.flush();
   };
   const now = () => mod.toIpynb(comp.snapshot());
   const typed = (): string | null => { if (!comp || !mod) return null; const t = now(); return t === shownText ? fileText : t; };
+  // (the person's edits dropped by their choice, with nothing of the file's to show instead: the cells as the file last had
+  //  them, so what comes next is never merged with what was dropped)
+  const drop = () => { comp.adopt({ ...docOf(good), rev: ++rev }); shownText = now(); dirty = owed = false; o.edited?.(false); };
   // (the component's subscriber: a document from elsewhere, merged in by cell id (notebook.js applyRemote))
   let remote: ((d: unknown) => void) | null = null;
   // (Reload theirs asked: the next text read is shown as it is, the person's edits dropped by their choice)
@@ -175,17 +181,17 @@ export function mountPlaceNotebook(o: {
       doc.cantShow();
       fileText = text;
       // (Reload theirs: the edits dropped all the same)
-      if (reloading) { reloading = false; shownText = now(); dirty = owed = false; o.edited?.(false); }
+      if (reloading) { reloading = false; drop(); }
       warned = true;
       chrome.warn(`${name} was changed in ${loc.label}, and it can't be read as a notebook now (${String((e as Error)?.message ?? e).slice(0, 160)}).`);
       return;
     }
     chrome.unwarn();
     warned = false;
-    if (reloading) { reloading = false; comp.applyRemote({ ...d, rev: ++rev }, false); }
+    if (reloading) { reloading = false; comp.adopt({ ...d, rev: ++rev }); }
     else remote?.({ ...d, rev: ++rev });
     shownText = now();
-    fileText = text;
+    fileText = good = text;
     dirty = false;
     chrome.mode();
     chrome.saved("Updated from the file");
@@ -245,6 +251,7 @@ export function mountPlaceNotebook(o: {
         if (st.kind === "failed" || st.kind === "away" || st.kind === "gone") return `not saved: ${st.why}`;
         shownText = out;
         fileText = text;
+        if (text === out) good = out; // (else nothing was edited: the file's own text, a notebook or not)
         dirty = now() !== out; // (typed while it was written)
         o.edited?.(false);
         return { saved: "saved", rev: ++rev };
@@ -256,7 +263,7 @@ export function mountPlaceNotebook(o: {
     await comp.attach(store);
     if (!alive) return;
     shownText = now();
-    fileText = text;
+    fileText = good = text;
     chrome.wire();
     chrome.saved(loc.writable() ? `Saved in ${loc.label}` : "Read only");
     // ("Saving…" from the first keystroke; a flush that finds nothing changed saves nothing and says nothing: then it's
@@ -332,7 +339,7 @@ export function mountPlaceNotebook(o: {
       reloading = true;
       await doc.reloadTheirs();
       if (doc.state().kind !== "clean") reloading = false;
-      if (doc.state().kind === "gone" && comp && mod) { shownText = now(); dirty = owed = false; o.edited?.(false); }
+      if (doc.state().kind === "gone" && comp && mod) drop();
     },
     download: () => (keptText === null ? null : { name: name.replace(/\.ipynb$/i, "") + " (copy).ipynb", text: me.text(), type: "application/x-ipynb+json" }),
   };

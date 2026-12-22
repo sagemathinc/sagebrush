@@ -650,6 +650,10 @@ for (const gone of [false, true]) {
   { const L = stand({ "/u14.txt": "A" }); const { d } = open(L, "/u14.txt"); await clean(d); await L.theirs("/u14.txt", null); await until(() => d.state().kind === "gone"); d.edit("AB");
     ok(d.state().kind === "conflict" && d.state().why === "missing" && d.unsaved(), "L16: typed over a file that went: asked (Save as new)", d.state());
     await d.saveAsNew(); await clean(d); ok(L.now("/u14.txt") === "AB", "…Save as new: written", L.now("/u14.txt")); }
+  // (undone, the file gone, then typed on (told by the view only when asked) while Reload theirs looks)
+  { const L = stand({ "/u15.txt": "A" }); let v = null; const d = new LocationDoc(L, "/u15.txt", { text: () => {}, state: () => {}, typed: () => v }); await clean(d);
+    d.edit("AB"); await L.theirs("/u15.txt", "B"); await asked(d, "changed"); v = "A"; await L.theirs("/u15.txt", null); L.readDelay = 40; const p = d.reloadTheirs(); await sleep(10); v = "AC"; await p;
+    ok(d.state().kind === "conflict" && d.state().why === "missing" && d.text() === "AC", "L17: typed while Reload theirs finds the file gone: asked (Save as new), the text kept", { st: d.state(), text: d.text() }); }
   // (its place connected again: read and written through that one, the old one never again)
   { const L = stand({ "/u12.txt": "A" }), N = stand({ "/u12.txt": "A" }); const { d } = open(L, "/u12.txt"); await clean(d);
     await d.connect(N); d.edit("AB"); await d.save(); await clean(d);
