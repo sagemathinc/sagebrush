@@ -566,13 +566,16 @@ def _fill_vector(x, miss, t, method, param, endv, maxgap):
     pos = np.arange(n)
     lead, trail = miss & (pos < first), miss & (pos > last)
     inner = miss & ~lead & ~trail
-    # (gaps: an interior gap's size is the distance between the known values around it; leading and trailing gaps
-    # are 0, so always filled, as the page says)
+    # (gaps: an interior gap's size is the distance between the known values around it; a run at either end is
+    # measured from the nearest sample points, the first or last one to the known value, and a single missing value
+    # there is 0, so always filled, as the page says)
     if maxgap is not None:
         prev_k = np.maximum.accumulate(np.where(known, pos, -1))
         nxt = np.where(known, pos, n)
         next_k = np.minimum.accumulate(nxt[::-1])[::-1]
         size = np.where(inner, t[np.minimum(next_k, n - 1)] - t[np.maximum(prev_k, 0)], 0.0)
+        size = np.where(lead, t[first] - t[0] if first > 1 else 0.0, size)
+        size = np.where(trail, t[n - 1] - t[last] if n - 1 - last > 1 else 0.0, size)
         want = want & (size <= maxgap)
     prev_k = np.maximum.accumulate(np.where(known, pos, -1))
     nxt = np.where(known, pos, n)
@@ -682,9 +685,18 @@ def fillmissing_(nargout, A, *args):
             else:
                 raise _err("fillmissing: EndValues must be 'extrap', 'previous', 'next', 'nearest', 'none' or a scalar value in Sagebrush.")
         elif key == "maxgap":
-            if _istext(val) or _m._numel(val) != 1 or not _m._isnumlike(val) or not _scalar(val) > 0:
+            # (a duration MaxGap goes with datetime or duration sample points, checked below; a calendarDuration one is
+            # refused)
+            if isinstance(val, _m.ValueObj) and val.mclass == "calendarDuration":
+                raise _err("fillmissing: a calendarDuration MaxGap is not supported in Sagebrush.")
+            if isinstance(val, _m.ValueObj) and val.mclass == "duration":
+                if _m._numel(val) != 1 or not float(val.a[0]) > 0:
+                    raise _err("MaxGap must be a positive scalar duration.")
+                maxgap = val
+            elif _istext(val) or _m._numel(val) != 1 or not _m._isnumlike(val) or not _scalar(val) > 0:
                 raise _err("MaxGap must be a positive numeric scalar.")
-            maxgap = _scalar(val)
+            else:
+                maxgap = _scalar(val)
         elif key == "samplepoints":
             sp = val
         else:
@@ -720,9 +732,21 @@ def fillmissing_(nargout, A, *args):
     if sp is not None:
         if method in ("movmean", "movmedian"):
             raise _err("fillmissing: 'SamplePoints' with a moving window is not supported in Sagebrush.")
-        t = _vec(sp).real.astype(np.float64)
+        # (datetime and duration sample points as their milliseconds; MaxGap is then a duration, in milliseconds too)
+        timed = isinstance(sp, _m.ValueObj) and sp.mclass in ("datetime", "duration")
+        if (isinstance(sp, _m.ValueObj) and not timed) or sum(1 for k in _m._dims(sp) if k != 1) > 1:
+            raise _err("SamplePoints must be a numeric, datetime or duration vector.")
+        t = np.array(sp.a, dtype=np.float64).reshape(-1) if timed else _vec(sp).real.astype(np.float64)
+        if isinstance(maxgap, _m.ValueObj) != timed and maxgap is not None:
+            raise _err("MaxGap must be a duration when the sample points are datetime or duration values, and numeric "
+                       "otherwise.")
+        if timed and maxgap is not None:
+            maxgap = float(maxgap.a[0])
         if t.size != L or np.any(np.isnan(t)) or (t.size > 1 and not np.all(np.diff(t) > 0)):
             raise _err("SamplePoints must be a sorted vector of unique values, one for each entry along the dimension.")
+    if isinstance(maxgap, _m.ValueObj):
+        raise _err("MaxGap must be a duration when the sample points are datetime or duration values, and numeric "
+                   "otherwise.")
     if np.iscomplexobj(F) and method in ("median", "mode", "movmedian"):
         # (MATLAB orders complex values by magnitude for a median or mode: not a fill by parts)
         raise _err("fillmissing: complex data is not supported with '%s' in Sagebrush." % method)

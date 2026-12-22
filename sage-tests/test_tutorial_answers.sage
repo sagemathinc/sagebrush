@@ -1,4 +1,4 @@
-# Wrong answers the Sage Tutorial coverage corpus found (/scratch/coverage/sage),
+# Wrong answers the Sage Tutorial coverage corpus found (in a local run),
 # each next to its neighbours, compared with Sage itself.
 def t(label, f):
     try:

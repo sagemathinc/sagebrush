@@ -88,7 +88,7 @@ class RealDoubleField_(_ParentMethods):
             Univariate Polynomial Ring in t over Real Double Field
         """
         import _sage_poly
-        return _sage_poly.PolynomialRing(self, names)
+        return _sage_poly._bracket_ring(self, names)
 
     def __new__(cls):
         if cls._instance is None:
@@ -233,6 +233,16 @@ class RealDoubleElement(float):
     """
 
     __slots__ = ()
+
+    def prec(self):
+        """Return the precision in bits.
+
+        EXAMPLES::
+
+            sage: RDF(-3).prec()
+            53
+        """
+        return 53
 
     def __repr__(self):
         return _frepr(self)
@@ -744,7 +754,7 @@ class ComplexDoubleField_(_ParentMethods):
             Univariate Polynomial Ring in t over Complex Double Field
         """
         import _sage_poly
-        return _sage_poly.PolynomialRing(self, names)
+        return _sage_poly._bracket_ring(self, names)
 
     def __new__(cls):
         if cls._instance is None:
@@ -903,7 +913,7 @@ class ComplexDoubleElement:
 
     __slots__ = ("_z",)
 
-    def __init__(self, re, im=0.0):
+    def __init__(self, re, im):
         self._z = complex(float(re), float(im))
 
     def __repr__(self):
@@ -1545,13 +1555,9 @@ def _norm(M, p=2):
     a = _array(M)
     if p == "frob" or p == "fro":
         return RealDoubleElement(float(np.linalg.norm(a, "fro")))
-    if p == _Infinity_sym():
-        return RealDoubleElement(float(np.linalg.norm(a, np.inf)))
-    return RealDoubleElement(float(np.linalg.norm(a, p)))
-
-
-def _Infinity_sym():
-    return float("inf")
+    from _sage_ffmat import _inf_sign
+    sign = _inf_sign(p)
+    return RealDoubleElement(float(np.linalg.norm(a, sign * np.inf if sign else p)))
 
 
 def _solve_right(M, b):
