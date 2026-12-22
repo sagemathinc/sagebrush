@@ -179,6 +179,46 @@ def _generator_name(names):
 
 
 from _parents import ParentMethods as _ParentMethods  # Sage's generic parent methods (defaults)
+def _horner(coeffs, r, L):
+    """sum(coeffs[i] * r^i) in L, exactly (coeffs rational, constant first)."""
+    s = L(0)
+    for c in reversed(coeffs):
+        s = s * r + L(_q(c))
+    return s
+
+
+class NumberFieldHomomorphism:
+    """A ring map between absolute number fields, determined by the image of
+    the generator (checked by its maker: hom, embeddings)."""
+
+    def __init__(self, domain, codomain, im_gen):
+        self._domain, self._codomain, self._im = domain, codomain, im_gen
+
+    def domain(self):
+        return self._domain
+
+    def codomain(self):
+        return self._codomain
+
+    def im_gens(self):
+        return (self._im,)
+
+    def __call__(self, x):
+        x = self._domain(x)
+        return _horner(x.list(), self._im, self._codomain)
+
+    def __eq__(self, other):
+        return (isinstance(other, NumberFieldHomomorphism) and self._domain is other._domain
+                and self._codomain is other._codomain and self._im == other._im)
+
+    def __hash__(self):
+        return hash((id(self._domain), id(self._codomain), repr(self._im)))
+
+    def __repr__(self):
+        return "Ring morphism:\n  From: %r\n  To:   %r\n  Defn: %s |--> %r" % (
+            self._domain, self._codomain, self._domain._name, self._im)
+
+
 class NumberField_absolute(_ParentMethods):
     """K = Q[x]/(f), f irreducible over Q; the arithmetic on the integral
     monic model h of f (_monic_model), the generator a = y/d for h's root y.
@@ -621,6 +661,93 @@ class NumberField_absolute(_ParentMethods):
         """
         d = self._nfdata()
         return (d["r1"], d["r2"])
+
+    # ---- maps to other number fields: hom, embeddings, is_isomorphic
+    def _roots_in(self, L):
+        """The roots in the number field L of this field's defining
+        polynomial, each certified (f(r) == 0, evaluated exactly in L)."""
+        if not isinstance(L, NumberField_absolute):
+            raise NotImplementedError("maps from a number field to %r are not available in sagebrush yet" % (L,))
+        R = L["y"]
+        f = R([L(c) for c in self._uf])
+        roots = f.roots(multiplicities=False)
+        for r in roots:
+            if _horner(self._uf, r, L) != 0:  # (the certificate: never returned unchecked)
+                raise RuntimeError("internal error: a root of %s in %r failed its check" % (_repr_poly(self._uf, "x"), L))
+        return roots
+
+    def hom(self, im_gens, codomain=None, check=True):
+        """The map to another number field sending the generator to im_gens[0].
+
+        EXAMPLES::
+
+            sage: x = polygen(QQ, 'x')
+            sage: K.<a> = NumberField(x^2 - 2); L.<b> = NumberField(x^2 - 8)
+            sage: phi = K.hom([b/2], L); phi
+            Ring morphism:
+              From: Number Field in a with defining polynomial x^2 - 2
+              To:   Number Field in b with defining polynomial x^2 - 8
+              Defn: a |--> 1/2*b
+            sage: phi(a^2 + 3*a)
+            3/2*b + 2
+            sage: K.hom([b], L)
+            Traceback (most recent call last):
+            ...
+            ValueError: relations do not all (canonically) map to 0 under map determined by images of generators
+        """
+        if not isinstance(im_gens, (list, tuple)):
+            im_gens = [im_gens]
+        if len(im_gens) != 1:
+            raise ValueError("number of images must equal number of generators")
+        r = im_gens[0]
+        if codomain is None:
+            codomain = r.parent()
+        r = codomain(r)
+        if check and _horner(self._uf, r, codomain) != 0:
+            raise ValueError("relations do not all (canonically) map to 0 under map determined by images of generators")
+        return NumberFieldHomomorphism(self, codomain, r)
+
+    def embeddings(self, K):
+        """The maps from this field into the number field K, one for each root
+        of the defining polynomial in K. Each is checked exactly (f(r) == 0)
+        before it is returned. The order of the list can differ from Sage's.
+
+        EXAMPLES::
+
+            sage: x = polygen(QQ, 'x')
+            sage: K.<a> = NumberField(x^2 - 2); L.<b> = NumberField(x^4 - 2)
+            sage: sorted(str(phi(a)) for phi in K.embeddings(L))
+            ['-b^2', 'b^2']
+            sage: NumberField(x^3 - 2, 'c').embeddings(L)
+            []
+        """
+        if not isinstance(K, NumberField_absolute):
+            raise NotImplementedError("embeddings of a number field into %r are not available in sagebrush yet" % (K,))
+        if K.degree() % self._n:
+            return []
+        return [NumberFieldHomomorphism(self, K, r) for r in self._roots_in(K)]
+
+    def is_isomorphic(self, other):
+        """Whether the two number fields are isomorphic: of one degree, with
+        this field's defining polynomial having a root in the other (checked
+        exactly).
+
+        EXAMPLES::
+
+            sage: x = polygen(QQ, 'x')
+            sage: K.<a> = NumberField(x^3 - 2); L.<b> = NumberField(x^3 - 16)
+            sage: K.is_isomorphic(L), K.is_isomorphic(NumberField(x^3 - 3, 'c'))
+            (True, False)
+            sage: NumberField(x^2 + 1, 'i').is_isomorphic(NumberField(x^2 + 4, 'j'))
+            True
+        """
+        if not isinstance(other, NumberField_absolute):
+            raise NotImplementedError("is_isomorphic of a number field and %r is not available in sagebrush yet" % (other,))
+        if self._n != other._n:
+            return False
+        if self._uf == other._uf:
+            return True
+        return bool(self._roots_in(other))
 
     def is_totally_real(self):
         """Whether every embedding is real.
