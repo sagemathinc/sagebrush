@@ -647,8 +647,11 @@ export class Machine extends CoreMachine {
     // (and the starred forms the packages define, their "*" read here, never taken for the key: hyperref's \ref*, \pageref*,
     //  \autoref*, \nameref* and cleveref's \cref*, \Cref*, a reference without a link (marked star); natbib's \cite*,
     //  \citet*, \citep*, with every author and still linked (not marked). \eqref has none, as in LaTeX)
-    const STARRED = new Set(["ref", "pageref", "autoref", "nameref", "cref", "Cref", "cite", "citep", "citet"]);
-    const CITES = new Set(["cite", "citep", "citet"]);
+    // (natbib's other citations, \citealt, \citealp, \citeauthor, \citeyear, \citeyearpar: only where natbib is
+    //  loaded; elsewhere undefined, as in LaTeX, and left as they were)
+    const NAT_ALT = ["citealt", "citealp", "citeauthor", "citeyear", "citeyearpar"];
+    const STARRED = new Set(["ref", "pageref", "autoref", "nameref", "cref", "Cref", "cite", "citep", "citet", ...NAT_ALT]);
+    const CITES = new Set(["cite", "citep", "citet", ...NAT_ALT]);
     // (the classes that load natbib themselves, exactly those probed with pdflatex (\ifdefined\citeauthor just after each
     //  loads; the same set as the generated table of classes' implied packages). It goes when that table lands: then
     //  natbib's loading is asked of it, the package and the classes in one place)
@@ -669,7 +672,8 @@ export class Machine extends CoreMachine {
       let d = 0; for (let i = 0; i < ts.length; i++) { const x = ts[i]; if (isCs(x)) continue; const c = catOf(x); if (c === CAT.BGROUP) d++; else if (c === CAT.EGROUP && --d === 0 && i < ts.length - 1) return ts; }
       return ts.slice(1, -1);
     };
-    for (const nm of ["ref", "eqref", "pageref", "cite", "cref", "Cref", "autoref", "citep", "citet", "nameref"]) P.prim(nm, function () {
+    for (const nm of ["ref", "eqref", "pageref", "cite", "cref", "Cref", "autoref", "citep", "citet", "nameref", ...NAT_ALT]) P.prim(nm, function (t) {
+      if (NAT_ALT.includes(nm) && this.getS("sb:natbib") !== "1") { this.emit(t); return; }
       const s = STARRED.has(nm) ? this.nextRaw() : null, star = s !== null && !isCs(s) && codeOf(s) === 42;
       if (s !== null && !star) this.back(s);
       let opt = this.readOptRaw(), pre = null;
