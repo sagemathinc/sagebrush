@@ -46,19 +46,19 @@ false
 true v^2 + c^5*v + c^2
 true c
 x - 1
-
->> Sqrt(x^2 - 2*x + 1); Sqrt(x); Sqrt(4*t^2); Sqrt(2*u^2); Sqrt(3*u^2); Sqrt(P
-                            ^
-Runtime error in 'Sqrt': Argument has no square root
-
 2*t
 4*u
+0
 
->> Sqrt(x^2 - 2*x + 1); Sqrt(x); Sqrt(4*t^2); Sqrt(2*u^2); Sqrt(3*u^2); Sqrt(P
-                                                               ^
+>> Sqrt(x);
+       ^
 Runtime error in 'Sqrt': Argument has no square root
 
-0
+
+>> Sqrt(3*u^2);
+       ^
+Runtime error in 'Sqrt': Argument has no square root
+
 true -w
 true -w + 1
 true (-w^2 + 1)/(w + 3)

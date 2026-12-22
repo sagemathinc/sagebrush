@@ -3532,6 +3532,13 @@ def _map_set_image(mapping, source_set):
     return image_set
 
 
+def _map_in(x, space):
+    """Whether x is taken as an element of a map's domain or codomain: over
+    the integers and the rationals only their own numbers, as they are (the
+    value x in Integers() finds in another ring would have to be coerced)."""
+    return space._magma_contains(x) if space is _ZZ or space is _QQ else _in(x, space)
+
+
 def _check_map_domain(domain, where):
     # A field element or integer in place of an order element can change the rule's value.
     if isinstance(domain, _MOrder):
@@ -3551,7 +3558,7 @@ def _map_argument(x, space, role, where):
         except MagmaError as e:
             if "not supported yet" in str(e):
                 raise
-    elif _in(x, space):
+    elif _map_in(x, space):
         return x
     raise MagmaError("Element is not in the %s of the map" % role, where)
 
@@ -3597,7 +3604,7 @@ class MMap:
         if isinstance(self.inverse_of, _MCoercionMap):
             # (a coercion map's inverse: its preimage, which takes a sequence or set itself)
             return self.inverse_of._preimage(x, "map application")
-        if isinstance(x, MSet) and (isinstance(self.dom, _MATRIX_SPACES) or not _in(x, self.dom)):
+        if isinstance(x, MSet) and (isinstance(self.dom, _MATRIX_SPACES) or not _map_in(x, self.dom)):
             return _map_set_image(self, x)
         if self.graph is not None:
             # A structure incompatible with a graph key is a miss, not a domain error.
@@ -3611,7 +3618,7 @@ class MMap:
             # Only sets and explicit sequences can contain a structure.
             # Ranges hold integers and their length need not fit in an index.
             try:
-                element = isinstance(self.dom, (MSet, MSeq)) and _in(x, self.dom)
+                element = isinstance(self.dom, (MSet, MSeq)) and _map_in(x, self.dom)
             except MagmaError:
                 element = False
             if not element:
@@ -3734,7 +3741,7 @@ def _validate_map_graph(graph, kind, domain, codomain, where):
     _check_map_codomain(codomain, where)
     bad_pair = "argument 1 does not yield a pair or a set or sequence of pairs in the map's graph"
     for index, (source, target) in enumerate(graph):
-        if not _in(source, domain):
+        if not _map_in(source, domain):
             raise MagmaError(bad_pair, where)
         try:
             target = _map_graph_target(target, codomain, where)
@@ -3815,7 +3822,7 @@ class _MCoercionMap(MMap):
         """S!x, or a MagmaError: only a coercion into S itself (an element whose parent is S), never a Python error
         (a structure, or an element S!x doesn't take, as Magma's "Illegal coercion")."""
         if isinstance(S, (MSeq, MSet, MRange)):
-            if not _in(x, S):
+            if not _map_in(x, S):
                 raise MagmaError("not an element")
             return x
         if _is_struct(x) or _is_perm_group(x):

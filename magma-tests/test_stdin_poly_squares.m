@@ -13,7 +13,9 @@ IsSquare((3*u - 2)^2); IsSquare(G!0); IsSquare(G!2); IsSquare(G!3); IsSquare(4*(
 F2<y> := PolynomialRing(GF(2)); IsSquare(y^2 + 1); IsSquare(y^2 + y); IsSquare(F2!1);
 F4<a> := GF(4); R4<z> := PolynomialRing(F4); IsSquare(z^2 + a); IsSquare(a*z^2 + 1); IsSquare(z^2 + a*z);
 F9<c> := GF(9); R9<v> := PolynomialRing(F9); IsSquare((c*v + 1)^2); IsSquare(c*v^2); IsSquare((v + c)^4); IsSquare(R9!c^2);
-Sqrt(x^2 - 2*x + 1); Sqrt(x); Sqrt(4*t^2); Sqrt(2*u^2); Sqrt(3*u^2); Sqrt(P!0);
+Sqrt(x^2 - 2*x + 1); Sqrt(4*t^2); Sqrt(2*u^2); Sqrt(P!0);
+Sqrt(x);
+Sqrt(3*u^2);
 F<w> := FunctionField(Rationals()); IsSquare(w^2); IsSquare((-w + 1)^2); IsSquare((w^2 - 1)^2/(w + 3)^2); IsSquare(F!(4/9)); IsSquare(w); IsSquare(2*w^2); IsSquare(F!0);
 IsSquare(2.25); IsSquare(-2.25); IsSquare(0.0); IsSquare(-4); IsSquare(-1/4);
 IsSquare([1]);
