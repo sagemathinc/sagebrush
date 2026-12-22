@@ -1,9 +1,9 @@
 // Addresses in text (the page's, beside address.ts, which is the host's src/address.ts copied exactly): finding them in
 // a message, as chips show them. Only an address whose place is known (Cloud, or a host this browser knows) is one; an
 // unknown place stays plain text, never guessed.
-import { format, tryParse, type Address } from "./address";
+import { CLOUD_PLACE, format, tryParse, type Address } from "./address";
 
-export const CLOUD = "cloud";
+export const CLOUD = CLOUD_PLACE;
 /** The canonical text, without its lines (a file's own name): absolute, as the page keys its tabs (shown, a host's has
  *  ~/… under its home: format(a, home)). */
 export const fileAddress = (a: Address) => format({ place: a.place, path: a.path });
