@@ -132,3 +132,15 @@ format end -> "ValueError Unknown format code '\\xfeff' for object of type 'int'
 '\xa0y\r'
 '  z'
 EOFError EOF when reading a line
+b'(?x)(a)\\1 2' ['a', 'a']
+b'(a)\\1(?#c)2' ['a', 'a']
+b'(a)\\1\\x32' ['a', 'a']
+b'(a)\\1[2]' ['a', 'a']
+b'(?x)(a)\\1#c\n2' ['a', 'a']
+b'(a)\\1*(?#)2' ['a', 'a', 'a']
+b'(a)(?=\\1)a' ['a', 'a']
+b'(a)\\12' invalid group reference 12 at position 4
+b'(?P<n>a)|(?P<n>b)' redefinition of group name 'n' as group 2; was group 1 at position 13
+b'(?P<n>a)(?P<n>b)' redefinition of group name 'n' as group 2; was group 1 at position 12
+b'(?P<n>a)|b(?P<m>c)|(?P<n>d)' redefinition of group name 'n' as group 3; was group 1 at position 23
+b'(?P<n>a)|(?P<m>b)' [('a', ''), ('a', ''), ('a', ''), ('a', ''), ('a', ''), ('a', ''), ('a', ''), ('', 'b')]

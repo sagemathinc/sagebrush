@@ -108,3 +108,12 @@ while True:
     except EOFError as e:
         print("EOFError", e)
         break
+
+# a digit after a backreference isn't part of its number, however it is written; a group name is defined once (#22455)
+for p in [r"(?x)(a)\1 2", r"(a)\1(?#c)2", r"(a)\1\x32", r"(a)\1[2]", "(?x)(a)\\1#c\n2", r"(a)\1*(?#)2", r"(a)(?=\1)a", r"(a)\12",
+          r"(?P<n>a)|(?P<n>b)", r"(?P<n>a)(?P<n>b)", r"(?P<n>a)|b(?P<m>c)|(?P<n>d)", r"(?P<n>a)|(?P<m>b)"]:
+    try:
+        r = re.findall(p, "aa2 aaa2 a2 ab")
+    except re.error as e:
+        r = str(e)
+    print(p.encode(), r)

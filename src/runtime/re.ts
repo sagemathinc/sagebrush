@@ -282,7 +282,7 @@ function translate(p: string, flags: number, bytes = false, pattern: any = null)
         if (open.has(g)) perr("cannot refer to an open group", esc);
         if (behind >= 0 && g > behind) perr("cannot refer to group defined in the same lookbehind subpattern", i);
         if (asc() && cur & I) raise(T.NotImplementedError, "IGNORECASE backreferences in ASCII or bytes patterns are not supported");
-        out += `\\${g}`;
+        out += `(?:\\${g})`; // (grouped: a digit written after it, as in (?x)(a)\1 2 or \1\x32, is not part of its number)
         continue;
       }
       if (/[A-Za-z]/.test(d)) perr(`bad escape \\${d}`, esc);
@@ -415,6 +415,8 @@ function translate(p: string, flags: number, bytes = false, pattern: any = null)
           const at = (rx: RegExp) => ((rx.lastIndex = i), rx.exec(p));
           if ((g = at(/\(\?P<([A-Za-z_]\w*)>/y))) {
             ngroups++;
+            // (JS allows a name again in another alternative; CPython never does)
+            if (byName.has(g[1])) perr(`redefinition of group name '${g[1]}' as group ${ngroups}; was group ${byName.get(g[1])}`, i + 4);
             byName.set(g[1], ngroups);
             open.add(ngroups);
             groups.push({ g: ngroups, behind: false, at: i });
