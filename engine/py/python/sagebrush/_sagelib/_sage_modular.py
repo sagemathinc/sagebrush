@@ -3876,6 +3876,18 @@ class EllipticCurve_rational_field:
         m = self.minimal_model()
         aps = _ap.aplist(m._a, 1000)
         g = _ec.search_generator(m._a, aps, self._bad(), float(height_limit or 9.0))
+        if g is None and self.torsion_order() % 2:
+            # the points the 2-descent found, on the quartics and on the
+            # 4-coverings above them (each checked on E there): a point of
+            # infinite order (a multiple of a generator, saturated below)
+            try:
+                found = self._general_two_descent().get("points", [])
+            except (NotImplementedError, ArithmeticError, ValueError):
+                found = []
+            for P in found:
+                if _ec.on_curve(m._a, P) and _ec.point_order(m._a, P) == 0:
+                    g = (P, _ec.canonical_height(m._a, P, m._bad()))
+                    break
         if g is None:
             raise NotImplementedError("no point of infinite order of naive height <= %s found; descent is needed" % (height_limit or 9.0))
         # saturated: the point of least height found may be a multiple of a
@@ -4084,8 +4096,12 @@ class EllipticCurve_rational_field:
         return d["rank_bounds"]
 
     def rank_bounds(self):
-        """(lower, upper) bounds for the rank from 2-descent: the general
-        descent's alone, as Sage's (571a1: (0, 2), Sha[2] of order 4).  With a
+        """(lower, upper) bounds for the rank from 2-descent, sharpened by
+        4-descent: points found on the 4-coverings raise the lower bound, and
+        a 2-Selmer class with no everywhere locally soluble 4-covering lowers
+        the upper bound by 2 (only when both descents are proved).  Sage's
+        bounds come from 2-descent alone (571a1: (0, 2), Sha[2] of order 4;
+        here (0, 0)).  With a
         rational point of order 2 the descent is via 2-isogeny, weaker than
         Sage's full 2-descent, and a certified analytic rank 0 or 1 gives
         the bounds instead, as Sage's descent finds them there.
@@ -4096,8 +4112,13 @@ class EllipticCurve_rational_field:
             (2, 2)
             sage: EllipticCurve([0, 0, 1, -7, 6]).rank_bounds()  # sagebrush only
             (3, 3)
-            sage: E = EllipticCurve('571a1'); E.rank_bounds(), E.rank()
-            ((0, 2), 0)
+            sage: E = EllipticCurve('571a1'); E.rank_bounds(), E.rank()  # sagebrush only; Sage 10.10: ((0, 2), 0)
+            ((0, 0), 0)
+
+        A generator found on a 4-covering (its naive height is about 10^17)::
+
+            sage: EllipticCurve([-877, 65]).rank_bounds()
+            (1, 1)
             sage: [EllipticCurve([-n*n, 0]).rank_bounds() for n in [33, 79]]
             [(0, 0), (1, 1)]
 
@@ -4113,7 +4134,18 @@ class EllipticCurve_rational_field:
             if r is not None:
                 return (r, r)
             return self.two_descent_by_two_isogeny()
-        return self._general_two_descent()["rank_bounds"]
+        d = self._general_two_descent()
+        lo, hi = d["rank_bounds"]
+        # 4-descent: a 2-Selmer class with no everywhere locally soluble
+        # 4-covering above it lies outside the image of the 4-Selmer group,
+        # which is the kernel of the Cassels pairing on the 2-Selmer group;
+        # the pairing is alternating, so the image has even codimension and
+        # the rank is at most dim - 2.  Only when both the 2-Selmer count
+        # and that 4-descent are proved (certified, nothing assumed).
+        if lo < hi and d.get("certified") and not d.get("assumes"):
+            if any(r.get("proved_empty") for r in d.get("four", ())):
+                hi = max(lo, hi - 2)
+        return (lo, hi)
 
     def _parity_bounds(self, lo, hi):
         """(lo, hi) narrowed by parity: rank = (1 - w)/2 mod 2 (Sha is finite,
