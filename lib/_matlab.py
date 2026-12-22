@@ -709,8 +709,11 @@ def _arith_class(a, b, name):
             # (an integer combines only with its own class or with double: int8(3) + single(1.5)
             # is an error in MATLAB, though Octave computes it)
             raise _err("Integers can only be combined with integers of the same class, or scalar doubles.", "MATLAB:mixedClasses")
-        # (an integer with a double array is computed elementwise, as Octave does; MATLAB's page on
-        # integer arithmetic names only a scalar double, so a MATLAB-confirmed check may revisit it)
+        if not (ia and ib):
+            f, fc = (b, cb) if ia else (a, ca)
+            if fc == "double" and not _isscalar(f):
+                # (an integer combines with a scalar double only, as MATLAB's page on integer arithmetic says)
+                raise _err("Integers can only be combined with integers of the same class, or scalar doubles.", "MATLAB:mixedClasses")
         return ca if ia else cb
     if ca == "single" or cb == "single":
         return "single"
@@ -736,8 +739,51 @@ def _elementwise(a, b, f, name):
         # converts the single to double, computes in double and makes the result single, so the
         # product's parts are rounded once, by _finish)
         f = _mul_single
-    r = _broadcast(f, _farr(a, name), _farr(b, name))
+    A, B = _farr(a, name), _farr(b, name)
+    r = _broadcast(f, A, B)
+    if cls in ("int64", "uint64") and f in _EXACT64:
+        r = _exact64(f, A, B, r)
     return _finish(r, cls)
+
+
+def _exact64(f, A, B, r):
+    """r, the double result of a 64-bit integer class's +, -, .* or ./, with the elements a second rounding could
+    change recomputed: MATLAB rounds such a result once, to the integer class, where a double of 2^51 or more has
+    already been rounded to a half or a whole (int64(2^52 + 1) - 0.5 is a tie, int64(6755399441055745)./3 is just
+    below one). An exact fraction for each, half away from zero; the others keep r"""
+    if r.dtype.kind == "c":
+        return r
+    A, B = np.broadcast_arrays(A, B)
+    with np.errstate(invalid="ignore"):
+        m = np.isfinite(A) & np.isfinite(B) & np.isfinite(r) & (np.abs(r) >= 2.0 ** 51) & (np.abs(r) < 2.0 ** 54)
+        if f is not _div:
+            # (two whole numbers: their double sum or product below 2^53 is exact)
+            m &= (A != np.floor(A)) | (B != np.floor(B))
+    if not np.any(m):
+        return r
+    idx = np.flatnonzero(m)
+    _admit_bytes(idx.size * 512, "exact 64-bit integer arithmetic on %d elements" % idx.size)
+    r = np.array(r)
+    r.flat[idx] = [_round_frac(_EXACT64[f](_Fraction(a), _Fraction(b)))
+                   for a, b in zip(A.reshape(-1)[idx].tolist(), B.reshape(-1)[idx].tolist())]
+    return r
+
+
+def _Fraction(*args):
+    from fractions import Fraction
+    return Fraction(*args)
+
+
+def _round_frac(q, mode="round"):
+    """the exact fraction q as a whole number, a double: 'round' half away from zero, 'fix', 'floor' or 'ceil'"""
+    if mode == "floor":
+        n = _math.floor(q)
+    elif mode == "ceil":
+        n = _math.ceil(q)
+    else:
+        n = _math.floor(abs(q) + (_Fraction(1, 2) if mode == "round" else 0))
+        n = n if q >= 0 else -n
+    return float(n)
 
 
 def _add(A, B):
@@ -760,6 +806,13 @@ def _mul(A, B, single=False):
         # (two complex values: four products and two sums, as compiled complex arithmetic does)
         return _cmul_arr(A, B, single)
     return A * B
+
+
+def _whole_only(cls, name):
+    """MATLAB has no matrix product or division of two nonscalar operands in an integer class"""
+    if cls in _INTS:
+        raise _err("%s (%s) is not fully supported for integer classes. At least one argument must be scalar."
+                   % (name.upper(), _OPSYM[name]), "MATLAB:%s:integerNotSupported" % name)
 
 
 def _mul_single(A, B):
@@ -990,6 +1043,7 @@ def mtimes(a, b):
     if _isscalar(a) or _isscalar(b):
         return _elementwise(a, b, _mul, "mtimes")
     cls = _arith_class(a, b, "mtimes")
+    _whole_only(cls, "mtimes")
     A = _farr(a, "mtimes")
     B = _farr(b, "mtimes")
     if A.ndim > 2 or B.ndim > 2:
@@ -1366,6 +1420,7 @@ def mldivide(a, b):
     if _isscalar(a):
         return _elementwise(b, a, _div, "mldivide")
     cls = _arith_class(a, b, "mldivide")
+    _whole_only(cls, "mldivide")
     return _finish(_farr(_unmat(_solve(_mat(a), _mat(b)))), cls)
 
 
@@ -1381,6 +1436,7 @@ def mrdivide(a, b):
     if _isscalar(b):
         return _elementwise(a, b, _div, "mrdivide")
     cls = _arith_class(a, b, "mrdivide")
+    _whole_only(cls, "mrdivide")
     A = _mat(a)
     B = _mat(b)
     if A.shape[1] != B.shape[1]:
@@ -6163,19 +6219,24 @@ _unary("erfc", lambda A: _vec_math(_math.erfc, A))
 
 
 def _round_half_away(A):
-    return np.where(A >= 0, np.floor(A + 0.5), -np.floor(-A + 0.5))
+    # (without adding 0.5, a sum that rounds: up to 1 for the double below 0.5, and to the next even integer from
+    # 2^52; a fraction and its double are exact)
+    t = np.trunc(A)
+    with np.errstate(invalid="ignore"):
+        return np.where(np.isfinite(A), t + np.trunc(2.0 * (A - t)), A)
 
 
-def _round_c(A):
-    if A.dtype.kind == "c":
-        return _round_c(_contig(A.real)) + 1j * _round_c(_contig(A.imag))
-    # (x + 0.5 rounds up for the largest double below 0.5)
-    return np.where(np.abs(A) < 0.5, 0.0 * A, _round_half_away(A))
+def _by_parts(f):
+    """f on a real array, on each part of a complex one (re + 1j*im would make floor(1 + Inf i) NaN + Inf i)"""
+    return lambda A: _cplx(f(_contig(A.real)), f(_contig(A.imag))) if A.dtype.kind == "c" else f(A)
 
 
-_unary("floor", lambda A: np.floor(A) if A.dtype.kind != "c" else np.floor(A.real) + 1j * np.floor(A.imag), keep_int=True)
-_unary("ceil", lambda A: np.ceil(A) if A.dtype.kind != "c" else np.ceil(A.real) + 1j * np.ceil(A.imag), keep_int=True)
-_unary("fix", lambda A: np.trunc(A) if A.dtype.kind != "c" else np.trunc(A.real) + 1j * np.trunc(A.imag), keep_int=True)
+_round_c = _by_parts(_round_half_away)
+
+
+_unary("floor", _by_parts(np.floor), keep_int=True)
+_unary("ceil", _by_parts(np.ceil), keep_int=True)
+_unary("fix", _by_parts(np.trunc), keep_int=True)
 _unary("sign", lambda A: np.sign(A) if A.dtype.kind != "c" else np.where(A == 0, 0, A / np.abs(np.where(A == 0, 1, A))), keep_int=True)
 
 
@@ -6183,11 +6244,10 @@ _unary("sign", lambda A: np.sign(A) if A.dtype.kind != "c" else np.where(A == 0,
 def round_(nargout, x, n=None, kind=None):
     if n is None:
         if type(x) is float:
-            if abs(x) < 0.5:
-                return 0.0 * x
-            if x != x or x in (_math.inf, -_math.inf):
-                return x  # (NaN and Inf round to themselves)
-            return float(_math.floor(x + 0.5)) if x >= 0 else -float(_math.floor(-x + 0.5))
+            if not abs(x) < 2.0 ** 52:
+                return x  # (NaN and Inf round to themselves, and a larger double is whole)
+            t = _math.trunc(x)
+            return _math.copysign(float(abs(t + _math.trunc(2.0 * (x - t)))), x)
         cls = class_(x)
         if cls in _INTS:
             return cp(x)
@@ -6446,7 +6506,18 @@ def _binary_fn(name, f):
     _B[name] = Builtin(g, name)
 
 
-def _mod(A, B):
+def _whole_quot(A, B, single):
+    """where A./B is an integer up to rounding error (one eps of its size) and B is not whole: the remainder is 0
+    there. mod's and rem's pages: they compensate for floating-point round-off to produce exact integer results when
+    possible, so mod(0.3, 0.1) is 0, though the double 0.3 is a little less than 3 times the double 0.1"""
+    with np.errstate(divide="ignore", invalid="ignore", over="ignore"):
+        q = np.abs(A / B)
+        if single:
+            q = q.astype(np.float32).astype(np.float64)
+        return (B != np.floor(B)) & np.isfinite(q) & (A != 0) & (np.abs(q - np.floor(q + 0.5)) <= q * (2.0 ** -23 if single else 2.0 ** -52))
+
+
+def _mod(A, B, single=False):
     """mod as MATLAB's (observed MATLAB R2026b, 2026-11-21): mod(a, 0) is a; an infinite divisor gives a when a and
     it have the same sign, else the divisor; an infinite a gives NaN; a zero result takes the divisor's sign"""
     with np.errstate(divide="ignore", invalid="ignore"):
@@ -6457,14 +6528,30 @@ def _mod(A, B):
         r = np.where(inf, np.where((A == 0) | ((A < 0) == (B < 0)), A, B), r)
         r = np.where(np.isinf(B) & ~np.isfinite(A), np.nan, r)
         r = np.where(B == 0, A, r)
+        r = np.where(_whole_quot(A, B, single), 0.0, r)
         r = np.where(r == 0, np.copysign(0.0, B), r)
     return r
 
 
-def _rem(A, B):
+def _rem(A, B, single=False):
     with np.errstate(divide="ignore", invalid="ignore"):
         r = _fmod(A, np.where(B == 0, 1.0, B))
+        # (a zero remainder has the dividend's sign, as fmod's)
+        r = np.where((r == 0) | _whole_quot(A, B, single), np.copysign(0.0, A), r)
         return np.where(B == 0, _math.nan, r)
+
+
+def _whole_quot1(a, b):
+    """_whole_quot of two finite doubles, b not 0"""
+    if b == _math.floor(b):
+        return False
+    q = abs(a / b)
+    return q < _math.inf and abs(q - _math.floor(q + 0.5)) <= q * 2.0 ** -52
+
+
+def _modrem(f, a, b):
+    """the elementwise remainder f, a single's quotient rounded in single"""
+    return (lambda A, B: f(A, B, True)) if "single" in (class_(a), class_(b)) else f
 
 
 @_bi("mod")
@@ -6483,13 +6570,15 @@ def mod_(nargout, a, b):
                 return _math.copysign(0.0, b)
             return a if (a < 0) == (b < 0) else b
         r = _math.fmod(a, b)
+        if r != 0 and _whole_quot1(a, b):
+            r = 0.0
         if r != 0 and (r < 0) != (b < 0):
             r += b
         # (a zero result takes the divisor's sign, as MATLAB's: mod(-2, 2) is 0, mod(2, -2) is -0)
         return _math.copysign(0.0, b) if r == 0 else r
     if not isreal_(a) or not isreal_(b):
         raise _err("mod: complex arguments are not supported; the arguments must be real.")
-    return _elementwise(a, b, _mod, "mod")
+    return _elementwise(a, b, _modrem(_mod, a, b), "mod")
 
 
 @_bi("rem")
@@ -6501,10 +6590,11 @@ def rem_(nargout, a, b):
             return _math.nan
         # (a finite a over an infinite divisor is a itself, C's fmod and MATLAB's: rem(0, Inf) is 0, observed
         # MATLAB R2026b, 2026-11-21)
-        return _math.fmod(a, b)
+        r = _math.fmod(a, b)
+        return _math.copysign(0.0, a) if r != 0 and _whole_quot1(a, b) else r
     if not isreal_(a) or not isreal_(b):
         raise _err("rem: complex arguments are not supported; the arguments must be real.")
-    return _elementwise(a, b, _rem, "rem")
+    return _elementwise(a, b, _modrem(_rem, a, b), "rem")
 
 
 # (MathWorks' atan2 page, IEEE compliance: atan2(0, -0) and atan2(-0, -0) are 0, where IEEE
@@ -6520,6 +6610,7 @@ _binary_fn("plus", _add)
 _binary_fn("minus", _sub)
 _binary_fn("times", _mul)
 _binary_fn("rdivide", _div)
+_EXACT64 = {_add: lambda x, y: x + y, _sub: lambda x, y: x - y, _mul: lambda x, y: x * y, _div: lambda x, y: x / y}
 _B["ldivide"] = Builtin(lambda n, a, b: ldivide(a, b), "ldivide")
 _B["mtimes"] = Builtin(lambda n, a, b: mtimes(a, b), "mtimes")
 _B["mrdivide"] = Builtin(lambda n, a, b: mrdivide(a, b), "mrdivide")
@@ -6544,12 +6635,26 @@ _B["colon"] = Builtin(lambda n, *a: colon(*a), "colon")
 
 @_bs("idivide")
 def idivide_(a, b, opt=None):
-    o = _text(opt) if opt is not None else "fix"
+    o = _text(opt) if opt is not None and _istext(opt) else "fix" if opt is None else None
+    if o not in ("fix", "floor", "ceil", "round"):
+        raise _err("idivide: the rounding option must be 'fix', 'floor', 'ceil' or 'round'.")
     cls = _arith_class(a, b, "idivide")
+    if cls not in _INTS:
+        raise _err("At least one argument must belong to an integer class.", "MATLAB:idivide:InvalidDataTypes")
+    A, B = _broadcast(lambda x, y: np.broadcast_arrays(x, y), _farr(a), _farr(b))
     with np.errstate(divide="ignore", invalid="ignore"):
-        q = _farr(a) / _farr(b)
-    f = {"fix": np.trunc, "floor": np.floor, "ceil": np.ceil, "round": _round_half_away}[o]
-    return _finish(f(q), cls)
+        q = A / B
+        # (two whole numbers below 2^52: a quotient that is not a whole or a half stays off it in double, being at
+        # least 1/(2 B) away. Others from the exact fraction, as the double quotient may land on it)
+        safe = (A == np.floor(A)) & (B == np.floor(B)) & (np.abs(A) < 2.0 ** 52) | ~np.isfinite(q) | ~np.isfinite(B)
+    r = {"fix": np.trunc, "floor": np.floor, "ceil": np.ceil, "round": _round_half_away}[o](q)
+    if not np.all(safe):
+        idx = np.flatnonzero(~safe)
+        _admit_bytes(idx.size * 512, "idivide of %d elements" % idx.size)
+        r = np.array(r)
+        r.flat[idx] = [_round_frac(_Fraction(x) / _Fraction(y), o)
+                       for x, y in zip(A.reshape(-1)[idx].tolist(), B.reshape(-1)[idx].tolist())]
+    return _finish(r, cls)
 
 
 def _pairwise(a, b, f, name):
@@ -12126,19 +12231,55 @@ def nthroot_(x, n):
     return _finish(r, _float_class(x, n))
 
 
-def _bitop(f):
-    def g(nargout, a, b, *rest):
-        cls = _arith_class(a, b, "bitand")
-        A = _farr(a).astype(np.int64)
-        B = _farr(b).astype(np.int64)
-        return _finish(f(A, B).astype(np.float64), cls)
-    return g
+def _bit_whole(fname, x, cls):
+    """x's values as doubles, all integers in the range of the integer class cls"""
+    nb, signed = _BIT_TYPES[cls]
+    A = _farr(x)
+    if A.dtype.kind == "c":
+        raise _err("%s: the inputs must be real." % fname)
+    lo, hi = (-2.0 ** (nb - 1), 2.0 ** (nb - 1)) if signed else (0.0, 2.0 ** nb)
+    if not np.all((A >= lo) & (A < hi) & (A == np.floor(A))):
+        raise _err("%s: double inputs must hold integer values in the range of '%s'." % (fname, cls))
+    return A
 
 
-_B["bitand"] = Builtin(_bitop(lambda a, b: a & b), "bitand")
-_B["bitor"] = Builtin(_bitop(lambda a, b: a | b), "bitor")
-_B["bitxor"] = Builtin(_bitop(lambda a, b: a ^ b), "bitxor")
-_B["bitshift"] = Builtin(_bitop(lambda a, b: np.where(b >= 0, a << np.maximum(b, 0), a >> np.maximum(-b, 0))), "bitshift")
+def _bit_each(fname, f, A, B):
+    """f on the elements of A and B as Python integers, exact at every size"""
+    A, B = _broadcast(lambda x, y: np.broadcast_arrays(x, y), A, B)
+    _admit_bytes(A.size * _BIT_ELEMENT, "%s of %d elements" % (fname, A.size))
+    return np.array([float(f(int(x), int(y))) for x, y in zip(A.reshape(-1).tolist(), B.reshape(-1).tolist())],
+                    dtype=np.float64).reshape(A.shape)
+
+
+def _bit_class(fname, xs, assumed):
+    """(the integer class the bits are read in, whether the result is double) of the inputs xs"""
+    ints = [x for x in xs if class_(x) in _INTS]
+    if ints:
+        return _bit_type(fname, ints[0], assumed)
+    for x in xs:
+        if class_(x) not in ("double", "logical"):
+            raise _err("%s: the inputs must be integer, double or logical arrays, not %s." % (fname, class_(x)))
+    return _bit_type(fname, 0.0, assumed)
+
+
+def _bitop(name, f):
+    def g(nargout, a, b, assumedtype=None):
+        if class_(a) == "logical" and class_(b) == "logical":
+            return _finish(_broadcast(f, _farr(a).astype(np.int64), _farr(b).astype(np.int64)), "logical")
+        _arith_class(a, b, name)
+        cls, dbl = _bit_class(name, (a, b), assumedtype)
+        A, B = _bit_whole(name, a, cls), _bit_whole(name, b, cls)
+        if np.all(np.abs(A) < 2.0 ** 53) and np.all(np.abs(B) < 2.0 ** 53):
+            r = _broadcast(f, A.astype(np.int64), B.astype(np.int64)).astype(np.float64)
+        else:
+            r = _bit_each(name, f, A, B)
+        return _finish(r, "double" if dbl else cls)
+    _B[name] = Builtin(g, name)
+
+
+_bitop("bitand", lambda a, b: a & b)
+_bitop("bitor", lambda a, b: a | b)
+_bitop("bitxor", lambda a, b: a ^ b)
 
 # ---- the workspace
 
@@ -12784,10 +12925,31 @@ def mustBeFolder_(nargout, v):
 import cmath as _cmath
 
 _CMATH = {"sqrt": _cmath.sqrt, "exp": _cmath.exp, "log": _cmath.log, "log10": _cmath.log10,
-          "log2": lambda z: _cmath.log(z) / _math.log(2), "log1p": lambda z: _cmath.log(1 + z), "expm1": lambda z: _cmath.exp(z) - 1,
+          "log2": lambda z: _cmath.log(z) / _math.log(2), "log1p": lambda z: _cmath.log(1 + z), "expm1": lambda z: _expm1c(z),
           "sin": _cmath.sin, "cos": _cmath.cos, "tan": _cmath.tan, "asin": _cmath.asin, "acos": _cmath.acos, "atan": _cmath.atan,
           "sinh": _cmath.sinh, "cosh": _cmath.cosh, "tanh": _cmath.tanh, "asinh": _cmath.asinh, "acosh": _cmath.acosh,
           "atanh": _cmath.atanh, "sec": lambda z: 1 / _cmath.cos(z), "csc": lambda z: 1 / _cmath.sin(z), "cot": lambda z: 1 / _cmath.tan(z)}
+
+
+def _expm1c(z):
+    """exp(z) - 1 of a complex z, a small z's digits kept: exp(x) cos(y) - 1 = expm1(x) cos(y) - 2 sin(y/2)^2"""
+    x, y = z.real, z.imag
+    if abs(x) < 1 and abs(y) < 1:
+        return complex(_math.expm1(x) * _math.cos(y) - 2 * _math.sin(y / 2) ** 2, _math.exp(x) * _math.sin(y))
+    return _cmath.exp(z) - 1
+
+
+def _log1pc(z):
+    """log(1 + z) of a complex z, a small z's digits kept: |1 + z|^2 - 1 = x (2 + x) + y^2, exactly, in log1p"""
+    x, y = z.real, z.imag
+    if z == -1:
+        return complex(-_math.inf, 0.0)
+    if y == 0 and x > -1:
+        return complex(_math.log1p(x), 0.0)
+    if abs(x) < 0.5 and abs(y) < 0.5:
+        x, y = _Fraction(x), _Fraction(y)
+        return complex(_math.log1p(float(x * (2 + x) + y * y)) / 2, _math.atan2(z.imag, 1 + z.real))
+    return _cmath.log(1 + z)
 
 
 def _cmath_log(f):
@@ -12799,9 +12961,7 @@ def _cmath_log(f):
 
 for _n in ("log", "log10", "log2"):
     _CMATH[_n] = _cmath_log(_CMATH[_n])
-# (a real entry > -1 of a complex array by the real log1p, which keeps a small x's digits)
-_CMATH["log1p"] = lambda z: complex(-_math.inf, 0.0) if z == -1 else \
-    complex(_math.log1p(z.real), 0.0) if z.imag == 0 and z.real > -1 else _cmath.log(1 + z)
+_CMATH["log1p"] = _log1pc
 # (the poles, where cmath raises: atanh(±1) = ±Inf, atan(±1i) = ±Inf i, as MATLAB gives)
 _CMATH["atanh"] = lambda z: complex(_math.copysign(_math.inf, z.real), 0.0) if z.imag == 0 and abs(z.real) == 1 else _cmath.atanh(z)
 _CMATH["atan"] = lambda z: complex(0.0, _math.copysign(_math.inf, z.imag)) if z.real == 0 and abs(z.imag) == 1 else _cmath.atan(z)
@@ -13854,27 +14014,20 @@ def accumarray_n(nargout, subs, vals, sz=None, func=None, fill=None, issparse=No
 
 
 @_bi("bitshift")
-def bitshift_n(nargout, a, k, assumedtype=None):
-    cls = _text(assumedtype) if assumedtype is not None else class_(a)
-    if cls not in _INTS:
-        cls = "uint64" if cls == "double" else cls
-    bits = int(cls.lstrip("uint")) if cls in _INTS else 53
-    A, K = np.broadcast_arrays(_farr(a), _farr(k))
-    signed = not cls.startswith("u")
-    out = []
-    for x, s in zip(A.reshape(-1), K.reshape(-1)):
-        x = int(x)
-        s = int(s)
-        r = x << s if s >= 0 else x >> -s
-        # (the bits shifted out are lost: masked to the type's width)
-        r &= (1 << bits) - 1
-        if signed and r >= 1 << (bits - 1):
-            r -= 1 << bits
-        out.append(float(r))
-    r = np.array(out).reshape(A.shape)
-    if class_(a) in _INTS:
-        return _finish(r, class_(a))
-    return _box(r)
+def bitshift_(nargout, a, k, assumedtype=None):
+    """bitshift(A, k, assumedtype): A's bits moved k places left, or -k right; the bits past either end are dropped,
+    and a signed class keeps its sign bit moving right, as MATLAB's bitshift page says"""
+    cls, dbl = _bit_class("bitshift", (a,), assumedtype)
+    nb, signed = _BIT_TYPES[cls]
+    K = _farr(k)
+    if K.dtype.kind == "c" or not np.all(K == np.floor(K)):
+        raise _err("bitshift: the shift must hold integer values.")
+
+    def move(x, n):
+        # (a shift past the width drops every bit, or leaves the sign: no longer one is built)
+        x = (x << min(n, nb) if n >= 0 else x >> min(-n, nb)) & ((1 << nb) - 1)
+        return x - (1 << nb) if signed and x >> (nb - 1) else x
+    return _finish(_bit_each("bitshift", move, _bit_whole("bitshift", a, cls), np.clip(K, -64.0, 64.0)), "double" if dbl else cls)
 
 
 # ------------------------------------------------------------------ bitget, bitset, bitcmp
