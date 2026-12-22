@@ -68,3 +68,17 @@ for mask in (np.array([True, False]), np.array([[True, True], [False, True]]), n
         except Exception as e:
             print(type(e).__name__, e)
 print(np.asarray(np.bool_(True) | pd.Index([True, False])).tolist())
+
+# (a one-row frame written into a 1-D array; a mask of one row or one column stretched)
+for op in "iadd isub imul ifloordiv imod ipow iand ior ixor".split():
+    k = a = np.array([5, 7])
+    a = getattr(operator, op)(a, pd.DataFrame({"a": [1], "b": [2]}))
+    print(op, type(a).__name__, a is k, k.tolist())
+tall = pd.DataFrame({"a": [True, False, True], "b": [False, False, True]})
+for mask in (np.array([[True, False]]), np.array([[True], [False], [True]]), np.array([[1, 0]]), np.array([[True]])):
+    for f in (lambda: mask & tall, lambda: tall | mask, lambda: mask ^ tall):
+        try:
+            r = f()
+            print(type(r).__name__, np.asarray(r).tolist())
+        except Exception as e:
+            print(type(e).__name__, e)

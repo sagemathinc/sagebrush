@@ -9194,7 +9194,8 @@ function objSetitem(a: ObjArray, key: any, value: any) {
   // (one element set to a value: the value itself, a list or an array too, as NumPy's; through an Ellipsis, a view's
   // assignment, a 0-d array's element)
   if ("view" in r && r.view.ndim === 0) {
-    if ((value instanceof NDArray || value instanceof StrArray) && value.shape.length === 0
+    if (value instanceof FlatIter && Array.isArray(key)) value = unflat(value);
+    if ((value instanceof NDArray || value instanceof StrArray) && value.shape.every((n: number) => n === 1)
         && (key === Obj.Ellipsis || (Array.isArray(key) && (key as any).$t === true && key.includes(Obj.Ellipsis)))) {
       src = toObj(value as any);
       a.data[r.view.offset] = src.data[src.offset];
@@ -9988,6 +9989,12 @@ newBuiltinModule("_numpy", (m) => {
     ["lshift", "left_shift"], ["rshift", "right_shift"],
   ];
   const isOperand = (o: any) => o instanceof NDArray || pyScalar(o) !== null || Array.isArray(o) || hasArrayProtocol(o);
+  // (a range, bytearray or memoryview as the array NumPy makes of it)
+  const bufferArray = (o: any): any => {
+    if (o === null || typeof o !== "object" || Array.isArray(o) || o instanceof NDArray) return o;
+    const t = Obj.typeOf(o);
+    return t === T.range || t === T.bytearray || t === T.memoryview ? fromPy(o) : o;
+  };
   const boolOp = (op: string) => (op === "bitwise_and" ? "logical_and" : op === "bitwise_or" ? "logical_or" : op === "bitwise_xor" ? "logical_xor" : op);
   // (a decimal.Decimal or fractions.Fraction operand, one of a subclass too: no number NumPy discovers, so NumPy's
   // operator takes it as a 0-d object array and runs the object loop, stdNumberLoop)
@@ -10119,6 +10126,8 @@ newBuiltinModule("_numpy", (m) => {
       if (au === DEFER) return NotImplemented;
       if (au !== undefined) return au === null ? auRefuse(o) : viaUfunc(op, [a, o], a);
       if (inplaceDefers(o)) return NotImplemented;
+      // (a DataFrame's values are assigned into the array, which takes a (1, n) one as its n)
+      const assigned = priorityDefers(o);
       o = sageArray(o) ?? unflat(o);
       if (isO(a) || isO(o)) objRefuse();
       if (op === "add" && isS(a)) {
@@ -10147,6 +10156,11 @@ newBuiltinModule("_numpy", (m) => {
       const r = binary(pick(a, o), a, o, null, false, { target: a });
       const rt = r.dt;
       if (rt !== a.dt && !sameKind(rt, a.dt)) ufuncTypeError(`Cannot cast ufunc '${op}' output from dtype('${rt.name}') to dtype('${a.dt.name}') with casting rule 'same_kind'`);
+      if (assigned && r.ndim > a.ndim && r.shape.slice(0, r.ndim - a.ndim).every((n: number) => n === 1)
+          && a.shape.every((n: number, i: number) => n === r.shape[r.ndim - a.ndim + i])) {
+        assign(a, viewValueCheck(a.shape, r));
+        return a;
+      }
       // (the target is never stretched: a result broadcast past its shape is NumPy's ValueError, a unchanged)
       if (r.ndim !== a.ndim || r.shape.some((n: number, i: number) => n !== a.shape[i])) {
         raise(T.ValueError, `non-broadcastable output operand with shape ${shapeStr(a.shape)} doesn't match the broadcast shape ${shapeStr(r.shape)}`);
@@ -10171,10 +10185,14 @@ newBuiltinModule("_numpy", (m) => {
     const au = overrideOf(o, true);
     // (no divmod ufunc to ask an override through: its own reflected method, where it has one)
     if (au !== undefined && au !== true && Obj.lookupType(Obj.typeOf(o), "__rdivmod__") !== undefined) return NotImplemented;
+    o = bufferArray(o);
     if (au === null || au === DEFER || priorityDefers(o) || !isOperand(unflat(o))) return NotImplemented;
     return tuple([ret0(binaryK("floor_divide", a, o)), ret0(binaryK("remainder", a, o))]);
   });
-  M("__rdivmod__", (a: NDArray, o: any) => !isOperand(unflat(o)) ? NotImplemented : tuple([ret0(binaryK("floor_divide", o, a)), ret0(binaryK("remainder", o, a))]));
+  M("__rdivmod__", (a: NDArray, o: any) => {
+    o = bufferArray(o);
+    return !isOperand(unflat(o)) ? NotImplemented : tuple([ret0(binaryK("floor_divide", o, a)), ret0(binaryK("remainder", o, a))]);
+  });
   const CMPS: [string, string][] = [["eq", "equal"], ["ne", "not_equal"], ["lt", "less"], ["le", "less_equal"], ["gt", "greater"], ["ge", "greater_equal"]];
   const CMP_PY: Record<string, (x: any, y: any) => any> = { eq: O.eq, ne: O.ne, lt: O.lt, le: O.le, gt: O.gt, ge: O.ge };
   // Keep Python numbers weak for promotion. Discover the dtype of

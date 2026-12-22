@@ -342,9 +342,16 @@ def _binop(name, rev=False, py=None):
     def f(self, other):
         if type(other) in _NO_HOOK:
             return _np.binary(name, other, self, True) if rev else _np.binary(name, self, other, True)
-        if not rev and type(other) not in (_builtins.list, _builtins.tuple, _builtins.range) \
-                and isinstance(other, (_builtins.list, _builtins.tuple)) and hasattr(type(other), "__array_priority__"):
-            return NotImplemented  # (its reflected method's, as NumPy's scalar defers)
+        if type(other) not in (_builtins.list, _builtins.tuple, _builtins.range) \
+                and isinstance(other, (_builtins.list, _builtins.tuple)):
+            # (a list or tuple subclass with a priority, or __array_ufunc__ = None: its own method's, as NumPy's scalar
+            # defers; one with an __array_ufunc__ takes the operation)
+            t = type(other)
+            hook = getattr(t, "__array_ufunc__", _NoValue)
+            if hook is None or (hook is _NoValue and hasattr(t, "__array_priority__")):
+                return NotImplemented
+            if hook is not _NoValue and py is not None:
+                return getattr(array(self), py)(other)
         if py is not None and isinstance(other, (_builtins.list, _builtins.tuple, _builtins.range)):
             # (a list, tuple or range as NumPy's scalar takes it: converted and broadcast, the scalar's 0-d array's operator,
             # so np.int64(2) == [2, 3] is array([True, False]) and a ufunc's 0-d result compares as its array did)
@@ -679,10 +686,11 @@ class bool(int, generic):
 
 
 def _bool_bits(op, x, o):
-    # (an object with __array__ whose class has no reflected method: its array)
+    # (an object with __array__: its array, but for a class that takes the operation itself, by an __array_ufunc__ or a
+    # priority, as pandas' do)
     t = type(o)
     if hasattr(t, "__array__") and not isinstance(o, (ndarray, generic)) \
-            and not _builtins.any("__r%s__" % op in c.__dict__ for c in t.__mro__):
+            and not hasattr(t, "__array_ufunc__") and not hasattr(t, "__array_priority__"):
         o = asarray(o)
     return _BOOL_BITS[op](x, o)
 
@@ -7388,10 +7396,19 @@ def intersect1d(a, b, assume_unique=False):
     return both[:-1][both[1:] == both[:-1]]
 
 
+def _as_objects(x):
+    # (converted as an array first, so a NumPy scalar in it is a Python number, as NumPy's; but one of integers past
+    # 2**53, which stay exact)
+    try:
+        return asarray(x).astype(object)
+    except NotImplementedError:
+        return asarray(x, dtype=object)
+
+
 def union1d(a, b):
     if _builtins.any(isinstance(x, ndarray) and x.dtype.kind == "O" for x in (a, b)):
         # (with an object array, the other's integers past 2**53 stay exact too)
-        a, b = asarray(a, dtype=object), asarray(b, dtype=object)
+        a, b = _as_objects(a), _as_objects(b)
     return unique(concatenate((a, b), axis=None))
 
 

@@ -2083,6 +2083,8 @@ class DataFrame(object):
             return NotImplemented
         if np.ndim(other) == 1 and len(other) != len(self.columns):
             raise ValueError("Unable to coerce to Series, length must be %d: given %d" % (len(self.columns), len(other)))
+        if np.ndim(other) == 2 and other.shape in ((1, self.shape[1]), (self.shape[0], 1)):
+            other = np.broadcast_to(other, self.shape)  # (one row or one column stretched, as pandas')
         if np.ndim(other) == 2 and other.shape != self.shape:
             raise ValueError("Unable to coerce to DataFrame, shape must be %s: given %s" % (self.shape, other.shape))
         return DataFrame(bits(values, other, kind, op), index=self.index, columns=self.columns)

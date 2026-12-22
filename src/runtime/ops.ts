@@ -1384,7 +1384,9 @@ export function richCompare(a: any, b: any, op: string): any {
   const rop = REFLECT[op];
   // (the right operand's type a proper subtype of the left's: its reflected method first, overridden or inherited,
   // as CPython's do_richcompare, which asks only that the subtype have a tp_richcompare)
-  const reflectedFirst = ta !== tb && tb.$mro.includes(ta) && typeDunder(tb, rop) !== undefined;
+  // (and a NumPy scalar's, a subclass's too, for a builtin bool, float or complex on the left, as in binaryNumeric)
+  const reflectedFirst = ta !== tb && (tb.$mro.includes(ta)
+    || ((ta === T.bool || ta === T.float || ta === T.complex) && lookupType(tb, "_pyjs_numpy_scalar") === true)) && typeDunder(tb, rop) !== undefined;
   const left = () => {
     const f = typeDunder(ta, op);
     return f === undefined ? NotImplemented : f(a, b);

@@ -107,3 +107,60 @@ print(g.integers(5), g.integers(-3, 4, endpoint=True), g.integers(2**40), g.inte
 print(g.integers(0, 100, 9, dtype=np.int32), rs.randint(0, 100, 9, dtype=np.uint32), g.integers(2**32, dtype=np.uint32))
 for f in (lambda: rs.randint(0), lambda: rs.randint(5, 5), lambda: g.integers(3, 2), lambda: g.integers(0, 2**63 + 1)):
     show(f)
+
+
+# (list subclasses that defer or take the operation, objects with __array__, buffers in divmod, a bool with a subclass)
+class Refuses(list):
+    __array_ufunc__ = None
+
+    def __radd__(self, o):
+        return "radd"
+
+
+class Takes(list):
+    def __array_ufunc__(self, ufunc, method, *args, **kw):
+        return ufunc.__name__, method, len(args)
+
+
+class Reflected:
+    def __array__(self, dtype=None, copy=None):
+        return np.array([True, False])
+
+    def __ror__(self, o):
+        return "ror"
+
+    __rand__ = __rxor__ = __ror__
+
+
+class Wide(np.int64):
+    pass
+
+
+f = np.float64(2)
+for x in (Refuses([1, 2]), Takes([1, 2])):
+    for v in (f, np.int64(2), np.array([1.5, 2])):
+        show(lambda: v + x)
+        show(lambda: v == x)
+for op in (lambda: f - Refuses([1, 2]), lambda: f < Refuses([1, 2]), lambda: Refuses([1, 2]) - f):
+    try:
+        print(op())
+    except TypeError:
+        print("TypeError")
+show(lambda: np.bool_(True) | Reflected())
+show(lambda: np.bool_(True) & Reflected())
+show(lambda: np.bool_(False) ^ Reflected())
+v = np.array([2, 3])
+for x in (range(2, 4), bytearray(b"ab"), memoryview(b"ab"), v.flat, [2, 3]):
+    show(lambda: divmod(v, x))
+    show(lambda: divmod(x, v))
+for x in (True, False, 1, 2.5, 1j):
+    show(lambda: [x == Wide(1), x != Wide(1)])
+    if x != 1j:
+        show(lambda: [x < Wide(1), x <= Wide(1), x > Wide(1), x >= Wide(1)])
+show(lambda: ~(True == Wide(3)))
+show(lambda: np.union1d(np.array([1, 2], dtype=object), np.float32(1.5)))
+show(lambda: np.union1d(np.array([1, 2], dtype=object), [np.float32(1.5)]))
+for x in (np.arange(1).flat, np.array([7]), np.array([[7]]), np.array(7), [7]):
+    o = np.array([None, None], dtype=object)
+    o[..., 0] = x
+    print(type(o[0]).__name__, o[0])
