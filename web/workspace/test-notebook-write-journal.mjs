@@ -173,6 +173,18 @@ try {
       "W4d: after Run all, the journal stores positions", run.content.cells);
     check(J(merged.content.cells.map(c => c.n)) === '[null,"1","2","3"]' && merged.content.cells[2].outputs[0]?.execution_count === 2 && next.ok,
       "W4e: a journal merge renumbers before saving and accepts a write based on that revision", { next, cells: merged.content.cells });
+    // #15454: what the tab showing it has of a cell and the write doesn't name (its run time, its metadata) goes too, as
+    // with no tab showing it: kept, the record was not the document written, and a saved write was answered "busy"
+    const full = await read(A, p), ran = [{ id: "a", code: "sum(range(10))", metadata: { tags: ["t"] } }, { id: "b", code: "2 + 2" }];
+    const w0 = await write(A, p, { cells: ran }, full.rev);
+    await A.ev(`(async () => { const nb = ${NB}; await nb.runAll(); await nb.saved(); })()`);
+    const timed = await read(A, p);
+    const w1 = await write(A, p, { cells: ran.map(({ id, code }) => ({ id, code })) }, timed.rev);
+    const bare = await read(A, p);
+    check(w0.ok && timed.content.cells.every((c) => typeof c.ms === "number" && c.outputs.length) && timed.content.cells[0].metadata?.tags,
+      "W4f: after Run all, the cells have outputs, run times and metadata", { w0, cells: timed.content.cells });
+    check(w1.ok && w1.rev === bare.rev && bare.content.cells.length === 2 && bare.content.cells.every((c) => c.ms == null && !c.metadata && !c.outputs?.length),
+      "W4f: …and a whole write that names none of them is confirmed, and none is kept", { w1, cells: bare.content.cells });
   }
   // W3b: open an imported notebook as its writer. The prompt is [1], the cell count 9 and the result count 7.
   {

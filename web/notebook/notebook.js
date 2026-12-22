@@ -3660,11 +3660,12 @@ export function createNotebook(root, opts = {}) {
         }
       }
       // the last run time (a cache, never a conflict): a change here only is
-      // kept; otherwise the incoming one, unless it has none
+      // kept; otherwise the incoming one, unless it has none (a replacement that says so, `ms: null`, clears it)
       if (c.type === "code") {
         const lt = c.ms ?? null, rt = typeof rc.ms === "number" && rc.ms >= 0 ? rc.ms : null;
         if (lt !== rt) {
-          if (rt === null || (b && b.ms === rt)) dirty = true;
+          if (rt === null && !keepLocal && rc.ms === null) c.ms = null;
+          else if (rt === null || (b && b.ms === rt)) dirty = true;
           else {
             c.ms = rt;
             kernel?.reactive?.times.set(c.id, rt);

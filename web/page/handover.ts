@@ -443,7 +443,9 @@ export function writerHandover(page: HandoverPage) {
     if (!sameDoc(shown, w.rec)) return end(req, w, { t: "conflict", req, current: plainDoc(w.rec) });
     // (a whole write: the notebook-level fields it doesn't name go, as a write with no holder leaves the record)
     const gone = Object.fromEntries(Object.keys(shown).filter((k) => k !== "cells" && k !== "mode" && !ENVELOPE.includes(k) && !(k in w.doc)).map((k) => [k, undefined]));
-    page.replaceDoc!({ ...gone, ...w.doc, mode: w.doc.mode ?? w.rec.mode, rev: w.rec.rev });
+    // (and what a cell of it doesn't name: said as none, since a replacement keeps what it says nothing about, #15454)
+    const cells = w.doc.cells.map((c: any) => ({ ms: null, metadata: null, ...c }));
+    page.replaceDoc!({ ...gone, ...w.doc, cells, mode: w.doc.mode ?? w.rec.mode, rev: w.rec.rev });
     // (the replacement's save, asked for by the notebook once its own loading step is done (two microtasks), then
     // waited for: a hand-over that begins meanwhile waits for it too (its quiesce))
     await Promise.resolve();
