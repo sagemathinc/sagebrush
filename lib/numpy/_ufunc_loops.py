@@ -6,7 +6,8 @@ it: its own lazy group in the browser (web/lib-chunks.mts)."""
 import builtins as _builtins
 import itertools as _itertools
 
-from numpy import (_LOOP_CMP, _UFuncTypeError, _cast_report, _dtype_class, _dtype_of, _f32_cast_flags, _fp_report, _int_out_of_bounds,
+from numpy import (_DTYPE_DETAILS, _LOOP_CMP, _UFuncTypeError, _cast_report, _dtype_class, _dtype_of, _f32_cast_flags,
+                   _fp_report, _general_dtype, _int_out_of_bounds,
                    _narrows, _scalar_cast, _stands_for_c, absolute, array, asarray, bool_, broadcast_shapes,
                    broadcast_to, copysign, equal, errstate, exp2, float16, float32, float64, floor, full, generic,
                    greater, greater_equal, iinfo, inf, isfinite, isinf, isnan, less, less_equal, log2, logical_and,
@@ -158,12 +159,11 @@ def _loop_code(x):
             except NotImplementedError:
                 pass
         if x[:1] == ">" or "[" in s:
-            raise TypeError("The `dtype` and `signature` arguments to ufuncs only select the general DType and not "
-                            "details such as the byte order or time unit. You can avoid this error by using the scalar "
-                            "types `np.float64` or the dtype string notation.")
+            raise TypeError(_DTYPE_DETAILS)
         if s in _LOOP_CODE_OF:
             return _LOOP_CODE_OF[s]
     d = _dtype_of(x)
+    _general_dtype(d)
     code = {("b", 1): "?", ("i", 1): "b", ("u", 1): "B", ("i", 2): "h", ("u", 2): "H", ("i", 4): "i", ("u", 4): "I",
             ("i", 8): "l", ("u", 8): "L", ("f", 4): "f", ("f", 8): "d", ("c", 8): "F", ("c", 16): "D"}.get((d.kind, d.itemsize))
     if code is None:

@@ -203,6 +203,59 @@ or written.
 
 Ruling: December 11, 2026 (audit B1532 P1 #6).  Pinned by `test/python-deviations.test.ts`.
 
+## A NumPy array never pins its buffer's size
+
+NumPy's arrays over a bytearray or an `array.array` (`np.frombuffer(b)`, `np.asarray(b)`) hold a memoryview of it, so
+CPython refuses to re-size the buffer until the last of them is freed.  Counting them here would lock the buffer after
+`np.frombuffer(b, 'u1').sum()` until JavaScript happened to collect the temporary array, if ever, so a program that
+appends to its buffer between two such calls would fail.  They follow the memoryview rule above instead: a re-size is
+accepted, the array then reads and writes the buffer's current contents, and once the buffer is too short for the
+array, every use of its data raises `BufferError`, so nothing past the end is read or written.  (An array NumPy makes
+with `np.ndarray(shape, dtype, b)` pins nothing in NumPy either.)  The difference shows only in a program that re-sizes
+a buffer while an array of it is still in use: NumPy stops it at the re-size, Sagebrush at the array's next use, or, if
+the array still fits, not at all.
+
+| Input | NumPy | Sagebrush |
+|---|---|---|
+| `b = bytearray(2); np.frombuffer(b, 'u1').sum(); b.append(1)` | accepted | accepted |
+| `b = bytearray(2); a = np.frombuffer(b, 'u1'); b.append(1)` | `BufferError` | accepted, `a` still the first two bytes |
+| `b = bytearray(2); a = np.frombuffer(b, 'u1'); del b[1:]; a.sum()` | `BufferError` at the `del` | `BufferError` at `a.sum()` |
+| `c = array.array('i', [1, 2]); a = np.asarray(c); c.pop(0); a[0]` | `BufferError` at the `pop` | `BufferError` at `a[0]` |
+
+This applies the memoryview ruling above to arrays.  Pinned by `test/python-deviations.test.ts`.
+
+## NumPy: an assignment between overlapping arrays reads its source first
+
+`a[...] = b` where `a` and `b` share memory gives what it would give if they did not.  NumPy 2.5.1 copies an overlapping
+source too, except for two 1-D arrays whose strides have the same sign: there it assigns in place, in one direction,
+which is right only for equal item sizes and strides.  For others it reads bytes it has already overwritten.
+
+| Input | NumPy 2.5.1 | Sagebrush |
+|---|---|---|
+| `b = bytearray([5, 6, 7, 8] + [0] * 12); np.ndarray(4, '<i4', b)[:] = np.ndarray(4, 'u1', b); b.hex()` | `05000000000000000000000000000000` | `05000000060000000700000008000000` |
+| the same with the source copied first | `05000000060000000700000008000000` | `05000000060000000700000008000000` |
+
+Pinned by `test/python-deviations.test.ts`.
+
+## NumPy: a sort by swapped parts, and a write outside an empty array
+
+`np.lexsort` of byte-swapped complex keys (`>c8`, `>c16`) swaps each number's bytes as one unit in NumPy 2.5.1, which
+also exchanges its real and imaginary parts, so the keys are ordered by their imaginary parts first.  NumPy's own
+`argsort` of the same array, and its `lexsort` of the same numbers in native order, order them by the real parts first.
+Sagebrush gives that order for both.
+
+`a.flat[True] = x` stores at the iterator's cursor.  For an array with no elements NumPy stores anyway, outside the
+array.  Sagebrush converts `x` first, with NumPy's error if it cannot be converted, then raises `IndexError`.
+
+| Input | NumPy 2.5.1 | Sagebrush |
+|---|---|---|
+| `np.lexsort((np.array([0, 2j, 2, 1+1j], '>c8'),))` | `[0, 2, 3, 1]` | `[0, 1, 3, 2]` |
+| `np.lexsort((np.array([0, 2j, 2, 1+1j], '<c8'),))` | `[0, 1, 3, 2]` | `[0, 1, 3, 2]` |
+| `np.argsort(np.array([0, 2j, 2, 1+1j], '>c8'))` | `[0, 1, 3, 2]` | `[0, 1, 3, 2]` |
+| `a = np.zeros(0); a.flat[True] = 1` | accepted | `IndexError` |
+
+Pinned by `test/python-deviations.test.ts`.
+
 ## A file not yet closed shows what it holds before its file is opened for reading
 
 CPython's reference counting closes a file object as soon as its last reference goes, so

@@ -9,6 +9,21 @@ test("ndarray, dtype, frombuffer and the array protocols match the pinned NumPy 
   const stem = __dirname + "/../../test/numpy_ndarray_cases";
   const want = readFileSync(stem + ".out", "utf8").split("\n");
   const got = py(readFileSync(stem + ".py", "utf8")).split("\n");
+  // The declared deviation (design/python-deviations.md, "A NumPy array never pins its buffer's size"): NumPy refuses to
+  // re-size a buffer while an array of it is alive. The rows file keeps NumPy's answers.
+  const unpinned: Record<string, string> = {
+    "resize": "[1, 2, 3]",
+    "resize view": "[1, 2, 3]",
+    "array resize": "([2, 3, 4], [2, 3])",
+    "array lock": "([], [9, 5, 9, 5], [5, 9, 5])",
+    "bytearray release": "UnboundLocalError \"cannot access local variable 'held' where it is not associated with a value\"",
+    "array release": "UnboundLocalError \"cannot access local variable 'held' where it is not associated with a value\"",
+  };
+  for (const [label, value] of Object.entries(unpinned)) {
+    const i = want.findIndex((row) => row.startsWith(label + " ") && /BufferError|re-size|cannot resize/.test(row));
+    assert.notEqual(i, -1, label);
+    want[i] = label + " " + value;
+  }
   for (let i = 0; i < Math.max(want.length, got.length); i++) assert.equal(got[i], want[i], `row ${i + 1}`);
 });
 
@@ -187,7 +202,6 @@ print(np.zeros(0, 'int8').reshape((0, d, d))[None].strides, np.zeros(0, 'int8').
   ].map((s) => s + "\n").join(""));
 });
 
-// The constructor, unlike frombuffer, does not retain a memoryview.
 test("direct array.array buffers follow replacement storage and reject a short buffer", () => {
   const out = py(`
 import array, numpy as np
@@ -206,43 +220,26 @@ except BufferError as e:
   assert.equal(out, "9 [9, 6]\nbuffer has been resized below the size of the array view\n");
 });
 
-// JS finalizers run between turns. Keep a slice alive over collection,
-// then drop it and check that both exporters can be resized again.
-test("collection of the last ndarray view releases the retained buffer", () => {
-  const prog = `
-const { R, initParser, libDir } = require(${JSON.stringify(__dirname + "/../src/compile")});
-async function collect() {
-  for (let i = 0; i < 5; i++) {
-    global.gc();
-    await new Promise(resolve => setImmediate(resolve));
-  }
-}
-(async () => {
-  await initParser();
-  R.importModule("sys").path.push(libDir());
-  const ns = R.newModule("__main__");
-  const run = src => R.loader.exec(src, ns, "exec", "<gc>");
-  run(\`
-import array, numpy as np
-b = bytearray([1])
-c = array.array('B', [2])
-v = [np.frombuffer(t, 'u1')[::-1] for t in (b, c)]
-\`);
-  await collect();
-  run(\`
-held = 0
-for t in (b, c):
-    try:
-        t.append(3)
-    except BufferError:
-        held += 1
-del v
-\`);
-  await collect();
-  run("b.append(2); c.append(3); result = held, list(b), list(c)");
-  console.log(JSON.stringify(ns.result));
-})();
-`;
-  const out = execFileSync(process.execPath, ["--expose-gc", "-e", prog], { encoding: "utf8" });
-  assert.deepEqual(JSON.parse(out), [2, [1, 2], [2, 3]]);
+// 64-bit integers in a buffer's bytes are read in bulk, not element by element through a proxy: before, about 30 times
+// the native array's time. The bound is loose, for a loaded machine.
+test("a sum of 64-bit integers over a buffer takes a native array's time, and reads later writes", () => {
+  const out = py(`
+import numpy as np, time
+n = 1000000
+b = bytearray(np.ones(n, 'i8').tobytes())
+def best(a):
+    times = []
+    for i in range(7):
+        t = time.perf_counter()
+        assert a.sum() == n
+        times.append(time.perf_counter() - t)
+    return min(times)
+own = best(np.ones(n, 'i8'))
+print(all(best(np.frombuffer(t, 'i8')) < 10 * own for t in (b, bytes(b))))
+a = np.frombuffer(b, 'i8')
+b[0] = 5
+a[1] = -3
+print(a.sum(), b[8:16].hex())
+`);
+  assert.equal(out, "True\n1000000\nfdffffffffffffff\n".replace("\nfd", " fd"));
 });
