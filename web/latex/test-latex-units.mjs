@@ -18,6 +18,7 @@ import { EXAMPLES } from "../../scripts/latex-examples.mjs";
 import { makeAnchor, locate } from "./comments.ts";
 import { Engine, withBeamer, once, declaresBeamer } from "./engine/pipeline.mjs";
 import { coldRun, incremental } from "./engine/incremental-demo.mjs";
+import { PMap } from "./core/pmap.mjs";
 import { setKatex, render, installBeamer, installFigures, NEWPAGE, BOX_MAX, BOX_KEY, boxCost, fitsBoxes, NAME_MAX, NAME_TOTAL } from "./engine/render.mjs";
 import { itemKey } from "./engine/sagetex.mjs";
 import * as beamerCode from "./engine/beamer.mjs";
@@ -1309,6 +1310,17 @@ check("selftest-latex-names-are-the-judge's", judgeNames.length === 4 && JSON.st
   eng.update(doc, { inputs: { files: ei.files, resolve: ei.resolve, version: 1 } });
   const r2 = eng.update(doc, { inputs: { files: ei2.files, resolve: ei2.resolve, version: 2 } });
   check("input-change-rerenders", r2.stats.mode === "cold" && /\\mathbb ?\{Z\}/.test(r2.chunks.join("")), r2.stats.mode);
+  // A value of the state that is a string is compared as one: \frontmatter made \mainmatter changes every chapter after it
+  // (the text after the edit was kept as it was, its chapters numbered as before)
+  {
+    const doc = (m) => "\\documentclass{book}\n\\begin{document}\n\\chapter{Zero}\nText.\n\n" + m + "\nWords.\n\n\\chapter{One}\nMore.\n\n\\chapter{Two}\nEnd.\n\\end{document}\n";
+    const heads = (r) => r.chunks.join("\n").replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").match(/(?:Chapter \d+ )?(?:Zero|One|Two)/g)?.join("; "), cold = (m) => heads(new Engine().update(doc(m), { cold: true }));
+    const e = new Engine(); e.update(doc("\\frontmatter"), { cold: true });
+    const got = ["\\mainmatter", "\\backmatter", "\\mainmatter", "\\frontmatter"].map((m) => heads(e.update(doc(m))));
+    check("string-state-after-an-edit", got[0] === "Chapter 1 Zero; Chapter 2 One; Chapter 3 Two" && got[1] === "Chapter 1 Zero; One; Two" && got[2] === got[0] && got[3] === got[1] && got[0] === cold("\\mainmatter") && got[1] === cold("\\backmatter"), got);
+    const s = (v) => PMap.empty().set("k", v);
+    check("string-state-hash", !s("front").hashEquals(s("main")) && s("main").hashEquals(s("ma" + "in")) && !s("").hashEquals(s("x")) && s("a").set("k", "b").hashEquals(s("b")), "");
+  }
 }
 
 // ---- starred references, hyperref's \ref*{key} (and \pageref*, \autoref*, \nameref*, cleveref's \cref*): the same text
