@@ -24,8 +24,8 @@ mistake an attribute.  Rill has no S3 dispatch for a user's own methods yet, so 
 
 from . import mem
 from .eval import NotSupported, RError
-from .values import (INTERNAL_ATTRS, INTERNAL_CLASSES, MISSING, NULL, R_METHOD_CLASSES, Lang, RList, RVector,
-                     sym, user_marked)
+from .values import (INTERNAL_ATTRS, INTERNAL_CLASSES, MISSING, NULL, R_METHOD_CLASSES, Lang, RBuiltin, RClosure,
+                     REnv, RList, RVector, Sym, sym, user_marked)
 
 # the builtins a user-marked value may reach: each checked against R 4.5.3 on one (rill-tests/attr/)
 USER_OK = frozenset((
@@ -33,19 +33,18 @@ USER_OK = frozenset((
     "unclass", "inherits", "is.object", "print", "length", "typeof", "is.null", "is.list", "is.numeric",
     "is.character", "is.logical", "is.integer", "is.double", "invisible", "list", "names", "is.function",
     "$", "[[", "[", "c"))
-# (of those, the ones R dispatches on a class: a user's method for one is refused, user_method)
-USER_GENERICS = frozenset(("print", "length", "names", "is.numeric", "$", "[[", "[", "c"))
 # the builtins whose default method sees only some of a value's attributes, each with those it sees (R 4.5.3: x[2:3]
 # and x[[2]] keep names, dim and dimnames, c(x, 4) only names; every other attribute and the class are dropped),
 # given the value without the rest
 STRIPPING = {"[": ("names", "dim", "dimnames"), "[[": ("names", "dim", "dimnames"), "c": ("names",)}
 
 
-def dispatched(name, args):
-    """The argument a generic of USER_GENERICS dispatches on: the first, or for a function called by its formals the
-    one that is its x (R 4.5.3: print(digits = 0, x = x) is print of x)."""
+def dispatched(name, args, sig=None):
+    """The argument a generic dispatches on: the first, or for a function called by its formals the one that is its
+    first formal, whatever its place (R 4.5.3: print(digits = 0, x = x) is print of x)."""
+    first = (sig.names[0] if sig is not None and getattr(sig, "names", None) else "x")
     if name not in ("[", "[[", "$", "c"):
-        for want in ("x", None):
+        for want in (first, None):
             for k, v in args:
                 if k == want:
                     return v
@@ -65,6 +64,10 @@ def stripped_args(name, args):
         # (c.Date, c.factor, ... convert the others by their class: c(as.Date(0), x) of a "foo" x is an error, or
         # what as.Date.foo gives, R 4.5.3)
         raise NotSupported("c() of a %s and a value with a class of its own" % _classes(args[0][1])[0])
+    if name == "c" and any(user_marked(v) and "dimnames" in v.attrs and len(v.attrs["dim"].data) == 1 for _, v in args
+                           if "dim" in (v.attrs or {})):
+        # (a one-way array's dimnames are c()'s names, R 4.5.3)
+        raise NotSupported("c() of an array with dimnames")
     out = []
     for k, v in args:
         if user_marked(v):
@@ -84,22 +87,6 @@ def _classes(v):
 def _rs_class(c):
     """Whether class c is R's or Rill's own (made by Rill's code, or with a method of R's), not the user's."""
     return c in INTERNAL_CLASSES or c in R_METHOD_CLASSES
-
-
-def user_method(sess, generic, v):
-    """The name of a user's own S3 method for generic on v's class (print.myclass), seen from where the call is made
-    (a with() or local scope too), or None.  Any binding of the user's counts, a builtin bound to the name too (R
-    4.5.3: c.foo <- rev makes c(x) of a "foo" x reversed); Rill's own builtins are never a user's."""
-    for c in _classes(v):
-        name = generic + "." + c
-        if any(name in scope for scope, _ in sess.scopes):
-            return name
-        if sess.data_columns is not None and name in sess.data_columns:
-            return name
-        binding, _ = sess._binding(name, sess.frame)
-        if binding is not None:
-            return name
-    return None
 
 
 def _arity(call, args, name, n):
@@ -299,8 +286,7 @@ def _class_assign(name):
 
 
 def old_class(sess, call, args):
-    x = args[0][1]
-    attrs = getattr(x, "attrs", None)
+    attrs = _attributed(args[0][1], "oldClass()")
     return attrs["class"] if attrs and "class" in attrs else NULL
 
 
@@ -318,8 +304,16 @@ def unclass(sess, call, args):
     return _rebuild(x, attrs)
 
 
+def _attributed(x, what):
+    """x's attributes; a kind of value Rill keeps without them though R's has a class (a caught condition) is
+    refused."""
+    if not (x is NULL or isinstance(x, (RVector, RList, Lang, Sym, REnv, RClosure, RBuiltin))):
+        raise NotSupported("%s of this kind of value" % what)
+    return getattr(x, "attrs", None)
+
+
 def is_object(sess, call, args):
-    attrs = getattr(args[0][1], "attrs", None)
+    attrs = _attributed(args[0][1], "is.object()")
     return RVector("logical", [bool(attrs and "class" in attrs)])
 
 

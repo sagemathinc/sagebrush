@@ -18,11 +18,15 @@ What R does, observed with the corpus oracle as a black box:
   value now (x <- 100; NextMethod() passes 100), those in `...` as they were; a named argument given to NextMethod()
   replaces the argument of that name, any other is added after them.  No method left is "no method to invoke".
 
+- a builtin that is a generic in R (DISPATCHES) calls the user's method for a class of the user's: on its first
+  argument, or for an operator on either; f[i] and f[[i]] before the index is evaluated.  Autoprint calls
+  print.foo(x), a list's elements too; format.foo and toString.foo play no part in it.
+
 The evaluator enters a method through _Method (eval.py), which carries what NextMethod() needs in the frame.
 """
 
 from .eval import NotSupported, RError, _Frame, _Method, _Promise
-from .values import MISSING, Lang, RBuiltin, RClosure, RVector, sym
+from .values import MISSING, Lang, RBuiltin, RClosure, RVector, Sym, chr_, sym, user_marked
 
 
 def dispatch_class(v):
@@ -81,6 +85,149 @@ def _given(frame, formal):
     raise NotSupported("UseMethod() on an argument's default that the generic has reassigned")
 
 
+# the functions of R's that call a user's method for a class of the user's, as R 4.5.3 was seen to do: a method for a
+# class "zzz" defined for each of Rill's builtins, and the builtin called on a value of that class
+DISPATCHES = frozenset((
+    "!", "!=", "$", "$<-", "%%", "%/%", "&", "*", "+", "-", "/", "<", "<=", "==", ">", ">=", "Arg", "Conj", "Im",
+    "Mod", "Re", "[", "[<-", "[[", "[[<-", "^", "abs", "acos", "aggregate", "all", "all.equal", "any", "as.Date",
+    "as.character", "as.complex", "as.double", "as.environment", "as.integer", "as.list", "as.logical", "as.raw",
+    "as.vector", "asin", "atan", "barplot", "boxplot", "c", "cbind", "ceiling", "chol", "close", "conditionMessage",
+    "cos", "cospi", "crossprod", "cummax", "cummin", "cumprod", "cumsum", "cut", "diff", "dim", "dim<-", "dimnames",
+    "droplevels", "duplicated", "exp", "expm1", "floor", "format", "formula", "gamma", "head", "hist", "is.finite",
+    "is.infinite", "is.na", "is.nan", "is.numeric", "julian", "labels", "length", "levels", "lines", "log", "log10",
+    "log1p", "log2", "max", "mean", "median", "merge", "min", "model.frame", "model.matrix", "months", "names",
+    "names<-", "plot", "points", "pretty", "print", "prod", "quantile", "range", "rbind", "rep", "rev", "round",
+    "seq", "sign", "signif", "sin", "sinpi", "solve", "sort", "sqrt", "str", "subset", "sum", "summary", "t", "tail",
+    "tan", "tanpi", "tcrossprod", "terms", "text", "transform", "trunc", "unique", "units", "unlist", "weekdays",
+    "with", "|"))
+# the ones a group's method (Ops.foo, Math.foo, Summary.foo) serves when the function has none of its own
+GROUP = {n: g for g, ns in (
+    ("Ops", ("+", "-", "*", "/", "^", "%%", "%/%", "==", "!=", "<", ">", "<=", ">=", "&", "|", "!")),
+    ("Math", ("abs", "sign", "sqrt", "floor", "ceiling", "trunc", "round", "signif", "exp", "log", "expm1", "log1p",
+              "cos", "sin", "tan", "cospi", "sinpi", "tanpi", "acos", "asin", "atan", "log10", "log2", "gamma",
+              "cumsum", "cumprod", "cummax", "cummin")),
+    ("Summary", ("all", "any", "sum", "prod", "max", "min", "range"))) for n in ns}
+
+
+def _of_class(sess, generic, c, frame):
+    """The user's method of generic for class c, or its group's: (function, name), or None."""
+    for g in (generic, GROUP.get(generic)):
+        f = None if g is None else find_method(sess, g + "." + c, frame)
+        if f is not None:
+            return f, g + "." + c
+    return None
+
+
+def _users(sess, generic, v):
+    """The user's method of a builtin generic for v's class: (function, its name, the classes from it on), or None."""
+    from .attrs import _rs_class
+    if not user_marked(v) or "class" not in v.attrs:
+        return None
+    classes, passed = list(v.attrs["class"].data), None
+    for i, c in enumerate(classes):
+        found = _of_class(sess, generic, c, sess.frame)
+        if found is not None:
+            if passed is not None:
+                raise NotSupported("%s() of a %s that is also a %s" % (generic, passed, c))
+            return found + (classes[i:],)
+        if passed is None and _rs_class(c):
+            passed = c
+    # (then the user's own default, R 4.5.3: c.default <- function(...) "D"; an operator's and a group's have none)
+    f = None if generic in GROUP or passed is not None else find_method(sess, generic + ".default", sess.frame)
+    return None if f is None else (f, generic + ".default", [])
+
+
+def _forced(expr, frame, value):
+    p = _Promise(expr, frame)
+    p.value = value
+    return p
+
+
+def _actuals(sess, e, args):
+    """The arguments of call e, evaluated to args, as promises already forced: deparse(substitute(x)) in the method
+    is what the caller wrote."""
+    if len(e.args) != len(args) or any(isinstance(a, Sym) and a.name == "..." for _, a in e.args):
+        return [(t, v if v is MISSING else _forced(v, sess.frame, v)) for t, v in args]
+    out = []
+    for (t, a), (_, v) in zip(e.args, args):
+        if v is MISSING or isinstance(v, _Promise) or type(v).__name__ == "LazyArg":
+            out.append((t, v if v is MISSING or isinstance(v, _Promise) else sess._promise(v.expr)))
+        else:
+            out.append((t, _forced(a.expr if isinstance(a, _Promise) else a, sess.frame, v)))
+    return out
+
+
+def builtin_method(sess, name, e, args):
+    """The user's method a call e of builtin name, its arguments evaluated to args, goes to (a _Method), or None."""
+    if name not in DISPATCHES or not args:
+        return None
+    if GROUP.get(name) == "Ops":
+        found = [_users(sess, name, v) for _, v in args[:2]]
+        if len(found) == 2 and found[0] and found[1] and found[0][0] is not found[1][0]:
+            # (R 4.5.3 warns "Incompatible methods" and uses neither)
+            raise NotSupported("%s of two values with different methods of the user's own" % name)
+        found = next((f for f in found if f), None)
+    else:
+        from .attrs import dispatched
+        found = _users(sess, name, dispatched(name, args, sess.formals.get(name)))
+    if found is None:
+        return None
+    f, method, classes = found
+    actuals = _actuals(sess, e, args)
+    if name == "$":
+        # (the name after $ is given as a string)
+        from .eval import _dollar_name
+        actuals = [actuals[0], (None, chr_([_dollar_name(e.args[1][1])]))]
+        actuals[1] = (None, _forced(actuals[1][1], sess.frame, actuals[1][1]))
+    return _Method(f, Lang(sym(method), e.args), actuals, name, classes, sess.frame)
+
+
+def index_method(sess, name, e, x):
+    """The user's method of builtin name for x, the first argument of call e, the others not evaluated yet; or None."""
+    found = _users(sess, name, x)
+    if found is None:
+        return None
+    f, method, classes = found
+    rest = [(t, a if a is MISSING else sess._promise(a)) for t, a in e.args[1:]]
+    if not rest and name in ("[", "[["):
+        # (f[] has an empty index: two arguments, R 4.5.3)
+        rest = [(None, MISSING)]
+    return _Method(f, Lang(sym(method), e.args), [(e.args[0][0], _forced(e.args[0][1], sess.frame, x))] + rest, name,
+                   classes, sess.frame)
+
+
+def replacement_method(sess, lv, x, args, value):
+    """The user's method for a replacement: lv is the target call (x[i], x$name, names(x)), or None."""
+    name = lv.fn.name + "<-"
+    found = _users(sess, name, x) if name in DISPATCHES else None
+    if found is None:
+        return None
+    f, method, classes = found
+    if lv.fn.name == "$":
+        from .eval import _dollar_name
+        args = [(None, chr_([_dollar_name(lv.args[1][1])]))]
+    given = [(None, x)] + list(args) + [("value", value)]
+    return _Method(f, Lang(sym(method), [(None, sym("*tmp*"))] + list(lv.args[1:]) + [("value", value)]),
+                   [(t, v if v is MISSING else _forced(sym("*tmp*") if i == 0 else v, sess.frame, v))
+                    for i, (t, v) in enumerate(given)], name, classes, sess.frame)
+
+
+def print_method(sess, v):
+    """Autoprint and print of a list's element: the user's print method for v is called on it, True; or False."""
+    found = _users(sess, "print", v)
+    if found is None:
+        return False
+    f, method, classes = found
+    sess.evaluate(_Method(f, Lang(sym(method), [(None, sym("x"))]), [(None, _forced(sym("x"), sess.frame, v))],
+                          "print", classes, sess.frame))
+    return True
+
+
+def once(method):
+    """A generator, for Callback: enters method and gives its value."""
+    return (yield method)
+
+
 def _target(sess, generic, classes, frame):
     """(function, its name, the classes from it on) for the first method of generic along classes, then its default;
     None when there is none.  Rill's own method for a class of R's is reached only by a builtin of the generic's
@@ -88,9 +235,9 @@ def _target(sess, generic, classes, frame):
     from .attrs import _rs_class
     base = generic in sess.builtins
     for i, c in enumerate(classes):
-        f = find_method(sess, generic + "." + c, frame)
-        if f is not None:
-            return f, generic + "." + c, classes[i:]
+        found = _of_class(sess, generic, c, frame)
+        if found is not None:
+            return found + (classes[i:],)
         if base and c not in IMPLICIT and _rs_class(c):
             raise NotSupported("%s() of a %s from a generic of the user's own" % (generic, c))
     f = find_method(sess, generic + ".default", frame)
@@ -172,7 +319,9 @@ def next_method(sess, call):
         added.append((tag, arg.expr if isinstance(arg, _Promise) else arg))
     found = _target(sess, m.generic, m.classes[1:], m.frame)
     if found is None:
-        raise RError("no method to invoke", call)
+        err = RError("no method to invoke", call)
+        err.frames = ["NextMethod"]
+        raise err
     f, name, rest = found
     shown = [(t, a) for t, a in frame.call.args if t is None or t not in [x for x, _ in added]] + added
     return (yield _Method(f, Lang(sym(name), shown), actuals, m.generic, rest, m.frame))

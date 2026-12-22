@@ -645,11 +645,16 @@ class Session:
                         if val is MISSING and e.fn.name in (":", "list"):
                             raise RError("argument %d is empty" % i, e)
                         done.append((e.args[order[i - 1]][0], val))
-                        if i == 1 and getattr(val, "attrs", None) and e.fn.name in ("[", "[[") and type(e) is Lang:
+                        if (i == 1 and getattr(val, "attrs", None) and e.fn.name in ("[", "[[")
+                                and type(e) is not _DefaultCall):
                             # (a user's own method is called before the index is evaluated, R 4.5.3)
                             from .values import user_marked
                             if user_marked(val):
-                                _user_method_refused(self, e.fn.name, val)
+                                from .s3 import index_method
+                                method = index_method(self, e.fn.name, e, val)
+                                if method is not None:
+                                    mode, expr, val = "eval", method, None
+                                    continue
                         if i < len(order):
                             konts.append(("args", e, f, done, i + 1, plan, order))
                             expr, mode = self._arg(e, order[i]), "eval"
@@ -666,10 +671,22 @@ class Session:
                         if isinstance(val, Callback):
                             mode, expr, val = self._resume(val, None, konts)
                             continue
+                    elif kind == "method_or":
+                        _, name, e, err = k
+                        from .s3 import index_method
+                        method = index_method(self, name, e, val)
+                        if method is None:
+                            if isinstance(err, RError):
+                                _as_method(e, err)
+                                _alias_frames(e, err)
+                            raise err
+                        mode, expr, val = "eval", method, None
+                        continue
                     elif kind == "dollar":
                         # (x$name: only x is evaluated; the name is the field's, never a variable)
                         _, e, f = k
-                        val = self._apply(f, e, [(None, val)])
+                        mode, expr, val = self._apply_now(f, e, [(None, val)], konts)
+                        continue
                     elif kind == "repl":
                         _, e, st = k
                         step, st = self._replace(e, st, val, konts)
@@ -1404,9 +1421,16 @@ class Session:
                 what, k = st["cur"]
                 lv, objs = st["levels"][k], st["objs"]
                 if what == "get":
-                    objs[k - 1] = self._apply(self.function(lv.fn.name, e), e, [(None, objs[k])] + st["args"])
+                    objs[k - 1] = self._applied(self.function(lv.fn.name, e), lv, [(None, objs[k])] + st["args"], e)
                 else:
-                    st["new"] = self._apply(st["setters"][k], e, [(None, objs[k])] + st["args"] + [("value", st["new"])])
+                    method = None
+                    if getattr(objs[k], "attrs", None):
+                        from .values import user_marked
+                        if user_marked(objs[k]):
+                            from .s3 import replacement_method
+                            method = replacement_method(self, lv, objs[k], st["args"], st["new"])
+                    st["new"] = self.evaluate(method) if method is not None else self._apply(
+                        st["setters"][k], e, [(None, objs[k])] + st["args"] + [("value", st["new"])])
                 st["cur"] = None
             if not st["steps"]:
                 self._bind(st["frame"], st["var"], st["new"])
@@ -1601,7 +1625,13 @@ class Session:
             if sig is not None:
                 from .args import check_required
                 check_required(e, sig, plan)
-        except RError as err:
+        except (RError, NotSupported) as err:
+            if args and args[0][1] is not MISSING and type(e) is not _DefaultCall and self._has_methods(name):
+                # (print(f, n = 5): the arguments are the user's method's to match, if the first one's class has one)
+                konts.append(("method_or", name, e, err))
+                return "eval", args[0][1], None
+            if isinstance(err, NotSupported):
+                raise
             _as_method(e, err)
             _alias_frames(e, err)
             raise
@@ -1760,6 +1790,30 @@ class Session:
         self.depth -= 1
         return "return", None, v
 
+    def _has_methods(self, name):
+        """Whether the user has bound a name that could be a method of builtin name (print.foo), at top level or in
+        the function being run."""
+        from .s3 import DISPATCHES
+        if name not in DISPATCHES:
+            return False
+        dot, frame = name + ".", self.frame
+        while frame is not None and not isinstance(frame, SpecialFrame):
+            if any(k.startswith(dot) for k in frame.bindings):
+                return True
+            frame = frame.parent
+        return any(k.startswith(dot) for k in self._bindings(None))
+
+    def _applied(self, f, lv, args, e):
+        """x$a or x[i] read inside a replacement's target: a user's own method for it, else the builtin's value."""
+        if getattr(args[0][1], "attrs", None):
+            from .values import user_marked
+            if user_marked(args[0][1]):
+                from .s3 import builtin_method
+                method = builtin_method(self, lv.fn.name, lv, args)
+                if method is not None:
+                    return self.evaluate(method)
+        return self._apply(f, e, args)
+
     def _apply(self, f, e, args):
         self.visible = True
         name = f.name if isinstance(f, RBuiltin) else e.fn.name if isinstance(e.fn, Sym) else None
@@ -1770,7 +1824,10 @@ class Session:
             if v is not None:
                 return v
         if any(getattr(v, "attrs", None) for _, v in args):
-            args = _user_attrs_checked(self, f, name, args, type(e) is _DefaultCall)
+            args = _user_attrs_checked(self, f, name, args, e)
+            if isinstance(args, _Method):
+                from .s3 import once
+                return Callback(once(args), preserve_visibility=True)
         if len(args) > 1 and name in _ARRAY_GUARDED and any(_is_plain_array(v) for _, v in args):
             if name in _ARRAY_OPS:
                 if any(type(v) is RVector and v.attrs and "class" in v.attrs for _, v in args) and \
@@ -2077,37 +2134,27 @@ def _builtin_name(sess, f):
     return _BUILTIN_NAMES.get(id(f))
 
 
-def _user_method_refused(sess, name, v):
-    from .attrs import user_method
-    m = user_method(sess, name, v)
-    if m is not None:
-        raise NotSupported("dispatch to the S3 method %s() of the user's own (S3 dispatch isn't implemented yet)" % m)
-
-
-def _user_attrs_checked(sess, f, name, args, default=False):
-    """A value with attributes or a class of the user's own (attrs.user_marked) reaches only the builtins R 4.5.3 was
-    checked to treat as Rill does (attrs.USER_OK); and not one R would dispatch to a method of the user's for its
-    class, which Rill can't yet (attrs.user_method).  The arguments, with those the builtin ignores taken off
+def _user_attrs_checked(sess, f, name, args, e):
+    """A value with attributes or a class of the user's own (attrs.user_marked) goes to the user's method when R would
+    call one (s3.builtin_method: returned as a _Method); else it reaches only the builtins R 4.5.3 was checked to
+    treat as Rill does (attrs.USER_OK).  Else the arguments, with those the builtin ignores taken off
     (attrs.stripped_args: x[i] and c(x) see only names, dim and dimnames)."""
     from .values import user_marked
-    marked = False
-    for _, v in args:
-        if not user_marked(v):
-            continue
-        marked = True
-        from .attrs import USER_GENERICS, USER_OK, dispatched
-        if name in ("<-", "=", "<<-") and not isinstance(f, RBuiltin):
-            name = _builtin_name(sess, f) or name
-        if name not in USER_OK:
-            raise NotSupported("%s() of a value with attributes or a class of its own" % name)
-        if default and name == "print":
-            sess.printed_default = v
-        elif name in USER_GENERICS and not default and v is dispatched(name, args):
-            # (these dispatch on one argument only: a method for the index's class isn't called, R 4.5.3)
-            _user_method_refused(sess, name, v)
+    marked = [v for _, v in args if user_marked(v)]
     if not marked:
         return args
-    from .attrs import stripped_args
+    from .attrs import USER_OK, stripped_args
+    if name in ("<-", "=", "<<-") and not isinstance(f, RBuiltin):
+        name = _builtin_name(sess, f) or name
+    if type(e) is not _DefaultCall:
+        from .s3 import builtin_method
+        method = builtin_method(sess, name, e, args)
+        if method is not None:
+            return method
+    elif name == "print":
+        sess.printed_default = marked[0]
+    if name not in USER_OK:
+        raise NotSupported("%s() of a value with attributes or a class of its own" % name)
     return stripped_args(name, args)
 
 

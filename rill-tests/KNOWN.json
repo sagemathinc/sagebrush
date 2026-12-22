@@ -855,21 +855,6 @@
    "reason": "a user's `function` forcing its formals, R's pairlist (length 2): Rill has no pairlist value and refuses (#16812) (A1.1's evaluator)",
    "sha256": "ec76ab21f75a4dbfb61c86b91b3e68e3b962993c8e7204690a12d760714cd491"
   },
-  "rill-tests/attr/test_2.R#user-method-any-binding": {
-   "class": "not-implemented",
-   "reason": "a user's own S3 method: Rill refuses the call until it dispatches to user methods (B)",
-   "sha256": "678ad863e9d8d1e17a7b665e50bb226d19d7943006575ac753db45162dfffe05"
-  },
-  "rill-tests/attr/test_2.R#user-method-named-argument": {
-   "class": "not-implemented",
-   "reason": "a user's own S3 method: Rill refuses the call until it dispatches to user methods (B)",
-   "sha256": "51cd8faa06dd85aa843c345fd501b379fdcc47e53bd6b5260bf7bddfc6874b71"
-  },
-  "rill-tests/attr/test_2.R#user-method-before-its-index": {
-   "class": "not-implemented",
-   "reason": "a user's own S3 method: Rill refuses the call until it dispatches to user methods (B)",
-   "sha256": "d9fbf8614002beb8dd7c5081693127c3611d58ee793f7c4cff4ec82ae38a9757"
-  },
   "rill-tests/attr/test_2.R#empty-index-keeps-attributes": {
    "class": "not-implemented",
    "reason": "x[] of a value with the user's own attributes is refused; R keeps them all (B)",

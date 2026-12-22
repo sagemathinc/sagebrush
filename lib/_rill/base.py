@@ -1200,12 +1200,11 @@ def _print_default_attrs(sess, v, digits, width, max_print):
     if not user_marked(v):
         if "class" in v.attrs or "dim" in v.attrs or isinstance(v, RVector) and v.attrs.get("origin") is not None:
             return False
-    from .attrs import user_method
     default, sess.printed_default = v is sess.printed_default, None
-    for generic in () if default else ("print", "format", "toString"):
-        m = user_method(sess, generic, v)
-        if m is not None:
-            raise NotSupported("dispatch to the S3 method %s() of the user's own (S3 dispatch isn't implemented yet)" % m)
+    if not default:
+        from .s3 import print_method
+        if print_method(sess, v):
+            return True
     if max_print is not None:
         raise NotSupported("print(max =) of a value with attributes")
     for k in extra:
@@ -1337,7 +1336,10 @@ def _print_list(sess, v, opts):
         for i, e in enumerate(x.data):
             t = prefix + _list_tag_width(names.data[i] if names is not None else "", i)
             tag_chars = max(tag_chars, t)
-            if isinstance(e, RList):
+            if _users_class(e):
+                # (printed by its own print, which reserves its own)
+                pass
+            elif isinstance(e, RList):
                 stack.append((e, t))
             elif isinstance(e, RClosure) and e.enclosing is None:
                 pass
@@ -1351,7 +1353,7 @@ def _print_list(sess, v, opts):
         return
     # (a tag is built, then written with its newline: twice its characters)
     with mem.reserve(0, "character", (strings, "character"), extra_bytes=extra + 2 * (tag_chars + 1)):
-        _write_list(v, write, opts)
+        _write_list(sess, v, write, opts)
 
 
 def _printable_list_leaf(v):
@@ -1385,7 +1387,14 @@ def _list_tag(nm, i):
     return "$" + fmt.deparse_symbol(nm)
 
 
-def _write_list(v, write, opts):
+def _users_class(v):
+    """Whether v has a class of the user's own: in a list it prints as print(v) does, its own method or not (R
+    4.5.3)."""
+    from .values import user_marked
+    return isinstance(v, (RVector, RList)) and bool(v.attrs) and "class" in v.attrs and user_marked(v)
+
+
+def _write_list(sess, v, write, opts):
     frames = [(v, "", 0)]
     while frames:
         x, prefix, i = frames.pop()
@@ -1398,6 +1407,10 @@ def _write_list(v, write, opts):
         tag = prefix + _list_tag(names.data[i] if names is not None else "", i)
         write(tag + "\n")
         e = x.data[i]
+        if _users_class(e):
+            print_value(sess, e)
+            write("\n")
+            continue
         if isinstance(e, RList) and e.data:
             frames.append((e, tag, 0))
             continue
