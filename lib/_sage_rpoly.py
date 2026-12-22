@@ -1264,6 +1264,49 @@ def _known(t, table):
     return False
 
 
+_REAL_COMPLEX = _LIFT_NUMBERS + (("_sage_real", ("RealIntervalElement",)),
+                                 ("_sage_qqbar", ("AlgebraicNumber", "AlgebraicReal")))
+_FINITE = (("_sage_ff", ("IntegerMod", "IntegerMod_int", "IntegerMod_int64", "IntegerMod_gmp", "FiniteFieldElement")),)
+
+
+def equals_number(coeffs, other):
+    """Whether the polynomial over ZZ or QQ with these coefficients (an
+    iterator, the constant term first) equals other, a number of another
+    parent; None where other isn't one. They compare in the polynomials over
+    other's parent, as in Sage: a constant as the number it is, over RR
+    rounded to its precision; ZZ[t] by its residues with GF(p).
+
+    EXAMPLES::
+
+        sage: R.<t> = QQ[]
+        sage: R(1/2) == 0.5, R(1/3) == RR(1/3), CC(1) == R(1), t == 0.0
+        (True, True, True, False)
+        sage: S.<x,y> = ZZ[]
+        sage: S(6) == GF(5)(1), 5*x + 1 == GF(5)(1), S(1) == QQbar(1)
+        (True, True, True)
+    """
+    t = type(other)
+    finite = _known(t, _FINITE)
+    if not (finite or t is float or t is complex or _known(t, _REAL_COMPLEX)):
+        return None
+    sa = _sa()
+    c = next(coeffs, 0)
+    if finite:
+        P = other.parent()
+        return bool(P(sa.Integer(c)) == other) and all(P(sa.Integer(a)) == 0 for a in coeffs)
+    if any(a != 0 for a in coeffs):
+        return False
+    c = sa.Integer(c) if isinstance(c, int) else sa.QQ(c)
+    if t is float or t is complex:
+        P = sa.RDF if t is float else sa.CDF
+        other = P(other)
+    elif _known(t, _LIFT_NUMBERS):
+        P = other.parent()
+    else:
+        return bool(c == other)
+    return bool(P(c) == other)
+
+
 def lift(p, other):
     """An exact polynomial p (ZZ[t], QQ[t]) as one over the field of an inexact scalar
     other, as Sage's coercion (QQ[t] times RR(1.5) is over RR), else None.

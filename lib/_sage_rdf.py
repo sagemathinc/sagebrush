@@ -1067,6 +1067,8 @@ class ComplexDoubleElement:
         if isinstance(o, (str, bytes)):
             return False  # (a string is never a number: CDF(1) == "1" is False, as Sage's, B1931)
         v = self._c(o)
+        if v is None and type(o).__name__ in ("Polynomial", "MPolynomial", "PolynomialInexact"):
+            return NotImplemented  # (a constant polynomial: it compares, CDF(1) == R(1))
         return v is not None and v == self._z
 
     def __ne__(self, o):

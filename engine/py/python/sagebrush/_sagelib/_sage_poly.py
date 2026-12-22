@@ -1701,7 +1701,11 @@ class Polynomial:
             # polynomials in different variables are different
             return False
         if o is None:
-            return NotImplemented
+            import _sage_rpoly
+            if self._ring._base is not ZZ and _sage_rpoly._known(type(other), _sage_rpoly._FINITE):
+                return NotImplemented
+            r = _sage_rpoly.equals_number(iter(self._c), other)
+            return NotImplemented if r is None else r
         return self._c == o._c
 
     def __ne__(self, other):

@@ -1833,6 +1833,16 @@ class MPolynomial:
     def __eq__(self, o):
         if isinstance(o, MFraction):
             return o == self
+        t = type(o)
+        if self._ring._engine == "q" and t is not MPolynomial and t is not int:
+            # (a real or complex number, or one of GF(p): over its parent)
+            import _sage_rpoly
+            if self._ring._base is _sa().ZZ or not _sage_rpoly._known(t, _sage_rpoly._FINITE):
+                zero = (0,)*self._ring._n
+                r = _sage_rpoly.equals_number(
+                    iter([self._d.get(zero, 0)] + [c for e, c in self._d.items() if e != zero]), o)
+                if r is not None:
+                    return r
         o2 = self._coerce(o)
         if o2 is None:
             return NotImplemented if not isinstance(o, (int, _F)) else False

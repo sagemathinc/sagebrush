@@ -6445,6 +6445,8 @@ class RealIntervalElement:
         return self._F_._mk(lo - u, hi + u)
 
     def __eq__(self, o):
+        if type(o).__name__ in ("Polynomial", "MPolynomial"):
+            return NotImplemented  # (a constant polynomial: it compares, RIF(1) == R(1))
         try:
             o = self._o(o)
         except (TypeError, ValueError):
@@ -6460,6 +6462,8 @@ class RealIntervalElement:
             sage: RIF(0, 2) != RIF(1, 3), RIF(0, 1) != RIF(2, 3), RIF(0, 2) != 1
             (False, True, False)
         """
+        if type(o).__name__ in ("Polynomial", "MPolynomial"):
+            return NotImplemented
         try:
             o = self._o(o)
         except (TypeError, ValueError):
