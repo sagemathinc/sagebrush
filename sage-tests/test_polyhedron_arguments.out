@@ -117,6 +117,38 @@ q.k19 The empty polyhedron in ZZ^2
 q.k20 A 0-dimensional polyhedron in RDF^1 defined as the convex hull of 1 vertex
 q.k21 A 0-dimensional polyhedron in QQ^2 defined as the convex hull of 1 vertex
 q.k22 TypeError: unsupported operand parent(s) for +: 'Polyhedra in ZZ^2' and 'Polyhedra in ZZ^3'
+y.1 Polyhedra in ZZ^2
+y.2 Polyhedra in ZZ^2
+y.3 Polyhedra in ZZ^2
+y.4 Polyhedra in QQ^2
+y.5 Polyhedra in QQ^1
+y.6 Polyhedra in QQ^1
+y.7 Polyhedra in QQ^2
+y.8 Polyhedra in ZZ^2
+y.9 Polyhedra in ZZ^2
+y.10 True
+y.11 Polyhedra in ZZ^2
+y.12 Polyhedra in QQ^2
+y.13 Polyhedra in ZZ^2
+y.14 Polyhedra in ZZ^2
+y.15 Polyhedra in QQ^2
+y.16 Polyhedra in ZZ^2
+y.17 Polyhedra in ZZ^2
+y.18 Polyhedra in ZZ^2
+y.19 Polyhedra in ZZ^4
+y.20 Polyhedra in ZZ^3
+y.21 Polyhedra in ZZ^3
+y.22 [Integer Ring, Integer Ring]
+y.23 [Integer Ring, Integer Ring]
+y.24 [Integer Ring, Integer Ring, Integer Ring]
+y.25 [Ambient free module of rank 2 over the principal ideal domain Integer Ring, Ambient free module of rank 3 over the principal ideal domain Integer Ring, Ambient free module of rank 2 over the principal ideal domain Integer Ring, Integer Ring]
+y.26 [Rational Field, Rational Field]
+y.27 Integer Ring
+y.28 [Rational Field, Rational Field]
+y.29 [Integer Ring, Integer Ring]
+y.30 Integer Ring
+y.31 Rational Field
+y.32 [3/2, [[0, 0, 1], [1, 0, -1]]]
 A 4-dimensional polyhedron in QQ^4 defined as the convex hull of 4 vertices and 3 rays (1, 4, 17, 25, 13, 1) 13 0 False True False
 A 4-dimensional polyhedron in QQ^4 defined as the convex hull of 1 vertex, 3 rays, 1 line (1, 0, 1, 3, 3, 1) 3 0 False True False
 A 2-dimensional polyhedron in QQ^2 defined as the convex hull of 1 vertex, 1 ray, 1 line (1, 0, 1, 1) 1 0 False True False

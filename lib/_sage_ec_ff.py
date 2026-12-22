@@ -1475,7 +1475,7 @@ class EllipticCurve_finite_field:
                 if t._E == self:
                     return t
                 args = t._coords()
-            elif _is_ring(t):
+            elif not isinstance(t, (tuple, list)) and _is_ring(t):
                 # (E(K): the group of points over K)
                 if t == self._R:
                     return point_set(self)

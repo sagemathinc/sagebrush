@@ -44,7 +44,10 @@ def _q(x):
 def _out(f, ring):
     if ring == "RDF":
         return _sa().RDF(float(f))
-    return _sa()._q(_F(f))
+    f = _F(f)
+    # (a polyhedron over ZZ has integer coordinates, not rational ones: what
+    # is built from them is over ZZ again)
+    return _sa().Integer(f.numerator) if ring == "ZZ" and f.denominator == 1 else _sa()._q(f)
 
 
 def _fmt(f, ring):
