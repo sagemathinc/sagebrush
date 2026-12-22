@@ -90,6 +90,9 @@
   #page-reload { margin-left: auto; font: inherit; font-size: 12px; font-weight: 500; padding: 2px 8px; border: 1px solid #b9dcc3; border-radius: 999px; background: #eaf6ee; color: #2f6b40; cursor: pointer; }
   #page-reload:hover { background: #dcefe2; }
   #page-reload[hidden] { display: none; }
+  /* (in a narrow side panel the brand gives way to Reload, which is whole and inside the panel, clear of its edge's handle) */
+  body.page-stale.ui-next #page-reload { flex: none; }
+  body.page-stale.ui-next nav.side .brand #brand { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
   .top #menu.sb-side-toggle, nav.side #sidetoggle { border: 0; background: none; }
   .top #menu.sb-side-toggle:hover, nav.side #sidetoggle:hover, .sb-side-toggle:hover { background: rgba(0, 0, 0, .07); color: var(--fg, #1f2421); }
   .sb-side-toggle:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
@@ -428,7 +431,7 @@
   .pane-body .diff { padding: 8px 0; }
 
   #toast { position: fixed; bottom: 90px; left: 50%; transform: translateX(-50%); background: var(--ink); color: #fff; padding: 6px 14px; border-radius: 8px; font-size: 13px; z-index: 30; }
-  #toast.near { left: 12px; bottom: 14px; transform: none; max-width: min(420px, 90vw); } /* (beside the side panel's foot, off the document's middle) */
+  #toast.near { left: 12px; bottom: 14px; transform: none; max-width: min(420px, 90vw); box-sizing: border-box; } /* (beside the side panel's foot, off the document's middle) */
   #toast .toast-x { background: none; border: 0; color: inherit; opacity: .7; cursor: pointer; margin-left: 8px; font-size: 12px; } #toast .toast-x:hover { opacity: 1; }
   #toast .toast-act { margin-left: 12px; border: 0; background: none; color: #9cc3ff; font: inherit; font-weight: 650; cursor: pointer; padding: 0; }
 

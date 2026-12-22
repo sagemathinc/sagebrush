@@ -14,15 +14,19 @@ const NOTE = "A newer version of this page is ready: reload to use it";
 
 export function pageBuild(): string | null { return BUILD; }
 
+/** A side-panel toggle's tooltip says so too, once a newer build is ready (one drawn since then, as it's drawn: pane.ts). */
+export function noteStale(b: HTMLElement) {
+  if (!document.body.classList.contains("page-stale")) return;
+  if (!b.dataset.titleBefore) b.dataset.titleBefore = b.title;
+  b.title = `${b.dataset.titleBefore ? b.dataset.titleBefore + "\n" : ""}${NOTE}`;
+}
+
 /** Mark the page stale: the dot (CSS on body.page-stale), the toggles' tooltip, and the Reload button. */
 function markStale(newer: string) {
   if (document.body.classList.contains("page-stale")) return;
   document.body.classList.add("page-stale");
   document.body.dataset.pageNewer = newer;
-  for (const b of document.querySelectorAll<HTMLElement>(".sb-side-toggle")) {
-    if (!b.dataset.titleBefore) b.dataset.titleBefore = b.title;
-    b.title = `${b.dataset.titleBefore ? b.dataset.titleBefore + "\n" : ""}${NOTE}`;
-  }
+  for (const b of document.querySelectorAll<HTMLElement>(".sb-side-toggle")) noteStale(b);
   const r = document.getElementById("page-reload");
   if (r) { r.hidden = false; r.title = NOTE; r.onclick = () => location.reload(); }
 }

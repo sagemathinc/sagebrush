@@ -12,6 +12,7 @@ import { mountHost } from "./pane-hosts";
 import { FILES, fileMode, leaveFiles, openInHome, paneOf, placeRender, saveHome, toHomeable } from "./home";
 import { uiNext } from "./ui-flag";
 import { current, save } from "./session";
+import { noteStale } from "./page-version";
 import { sidebarPressed } from "./sidebar";
 import { fullscreen, headKey, hosts, openArtifact, setArtifactsPending, setFullscreen, setHeadKey, setOpenArtifact, workspace } from "./state";
 
@@ -356,7 +357,7 @@ export function renderArtifacts() {
     }
     for (const x of head.querySelectorAll<HTMLButtonElement>("[data-close]")) x.onclick = () => void closeTab(thread.id, x.dataset.close!);
     head.querySelector<HTMLButtonElement>("#all-arts")?.addEventListener("click", () => artifactBrowser());
-    if (fileMode) { const b = $("#pane-side", head); b.replaceChildren(panelIcon()); b.onclick = () => $("#menu").click(); }
+    if (fileMode) { const b = $("#pane-side", head); b.replaceChildren(panelIcon()); noteStale(b); b.onclick = () => $("#menu").click(); }
     head.querySelector<HTMLButtonElement>("#to-home")?.addEventListener("click", () => void openInHome(a));
     // (Open: the artifact's file on its own page in Sagebrush, as the File menu opens it (web/workspace/entry-url.ts), in a
     //  new tab, so this page and its agent stay; found by the file's id when the head is drawn, and none for a file

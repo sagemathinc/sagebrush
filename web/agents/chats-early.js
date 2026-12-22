@@ -2,12 +2,19 @@
 // before its bundle has arrived (workspace/agent-chat/thread-store.ts takes them from window.__sbChatsEarly): the page's
 // start then never waits for them (window.__sbChatsEarlyValue, once read: taken at once) (waiting, it drew its Files tree some 30 ms later on a loaded machine). The same
 // database and stores thread-store.ts opens; the connection closed once read, and never kept by a page gone into the
-// back/forward cache (an upgrade still running aborted).
+// back/forward cache (an upgrade still running aborted). What other tabs write from here on (a chat deleted while the bundle
+// is on its way) is heard from before the read, and kept for the store, which goes on with this same channel.
 // Only for the next UI (page/ui-flag.ts's choice, as index.html's first script makes it): the classic page keeps its chats
 // in localStorage, and opens no database.
 (() => {
   try { const u = new URLSearchParams(location.search).get("ui"); if (u === "classic" || (u !== "next" && localStorage.getItem("sb-ui") !== "next")) return; } catch { return; }
   performance.mark("sb-chats-early");
+  try {
+    const channel = new BroadcastChannel("sagebrush-agents-chats-v1"), heard = [];
+    channel.onmessage = (e) => heard.push(e.data);
+    window.__sbChatsEarlyChannel = { channel, heard };
+  } catch {}
+  window.__sbChatsEarlyAt = Date.now();
   window.__sbChatsEarly = new Promise((done) => {
     let left = false, req = null;
     const leave = (e) => {
