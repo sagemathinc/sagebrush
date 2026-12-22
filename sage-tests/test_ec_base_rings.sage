@@ -10,7 +10,7 @@ def show(name, f):
 
 E = EllipticCurve(GF(7), [-1, 0]); P = E(1, 0); Q = E(4, 2); O = E(0)
 Eq = EllipticCurve([-1, 0]); Pq = Eq(1, 0); Oq = Eq(0)
-E9 = EllipticCurve(GF(9, 't'), [1, 1]); P9 = E9(0, 1)
+E9 = EllipticCurve(GF(9, 't'), [1, 1]); P9 = E9(0, 1); F9 = EllipticCurve(GF(9, 't'), [1, 2])
 E11 = EllipticCurve('11a1'); K = QuadraticField(-1, 'a')
 Z = EllipticCurve(ZZ, [-1, 0]); C = EllipticCurve(Zmod(4), [1, 0, 1, 1, 1]); C15 = EllipticCurve(Zmod(15), [1, 1])
 A5 = EllipticCurve(GF(5), [1, 1]); A25 = EllipticCurve(GF(25, 't'), [1, 1])
@@ -392,3 +392,86 @@ for change in ('__setitem__', 'append', 'extend', 'insert', 'pop', 'remove', 'so
     L = E.points()
     show(change, lambda: getattr(L, change)(*{'__setitem__': (0, P), 'append': (P,), 'extend': ([P],), 'insert': (0, P), 'remove': (P,)}.get(change, ())))
     print(L == E.points())
+
+# Curves over ZZ and Zmod(15): the ring in which a coordinate, a point or a
+# result lies; errors by their type alone.
+def kind(name, f):
+    try:
+        print(name, f())
+    except Exception as e:
+        print(name, type(e).__name__)
+
+def tp(v):
+    return (v, parent(v))
+
+Y = EllipticCurve(ZZ, [0, 0, 1, -1, 0]); C9 = EllipticCurve(Zmod(9), [1, 1]); D15 = EllipticCurve(Zmod(15), [-1, 0])
+F5 = EllipticCurve(GF(5), [-1, 0]); E1 = EllipticCurve([1, 1])
+for k, a in enumerate(([-16, 0], [-81, 0], [-4, 0], [1, 0], [0, 1])):
+    kind('A.iso%d' % k, lambda: Z.is_isomorphic(EllipticCurve(ZZ, a)))
+kind('A.iso5', lambda: [Z.is_isomorphic(Eq), Eq.is_isomorphic(Z), Z.is_isomorphic(5), Y.is_isomorphic(EllipticCurve(ZZ, [0, 0, 8, -16, 0])), C15.is_isomorphic(Z)])
+for k, R in enumerate((ZZ, QQ, GF(5), GF(7), GF(3), Zmod(15), Zmod(45), Zmod(5), Zmod(4), RR, GF(25, 't'))):
+    kind('A.ring%d' % k, lambda: [Z.change_ring(R)])
+    kind('A.ringe%d' % k, lambda: [Z.base_extend(R)])
+    kind('A.ringc%d' % k, lambda: [C15.change_ring(R), C15.base_extend(R)])
+kind('A.ring_lift', lambda: [EllipticCurve(Zmod(15), [1, -2]).change_ring(R) for R in (QQ, ZZ, GF(7), RR)])
+kind('A.ring_eq', lambda: [Z.change_ring(ZZ) == Z, Z.change_ring(ZZ) == Eq, C15.change_ring(QQ).change_ring(Zmod(15)) == C15])
+for k, x in enumerate((0, 3, 1/4, 5/4, QQ(1), 1/3, 1.0, GF(5)(1), GF(7)(2), -1)):
+    kind('A.lift%d' % k, lambda: Y.lift_x(x, all=True))
+    kind('A.lifts%d' % k, lambda: Y.lift_x(x))
+kind('A.lift_ring', lambda: [[parent(c) for c in Y.lift_x(x)] for x in (1/4, QQ(1), GF(5)(1))])
+kind('A.lift_curve', lambda: [Y.lift_x(1/4).curve(), Y.lift_x(1/4) in Y, Y.lift_x(QQ(1)) == Y.lift_x(1), Y.lift_x(1/4) + Y.lift_x(QQ(1))])
+for k, v in enumerate(([2, 0, 2], [-1, 0, -1], [4, 0, 2], [1, 0, 2], [0, 2, 0], [0, 0, 3], [0, -1, 0], [2, 2, 0], [0, 0, 0], [6, 0, -6], [1/4, 0, 1], [1/2, 0], [QQ(1), 0], [GF(5)(1), 0], [1, 0, 1, 1])):
+    kind('A.pz%d' % k, lambda: Z(v))
+    kind('A.inz%d' % k, lambda: v in Z if any(v) else None)
+kind('A.pz_ring', lambda: [parent(c) for c in Z([2, 0, 2])])
+for k, v in enumerate(([2, -5, 8], [4, -10, 16], [-2, 5, -8], [2, -3, 8], [2, -5, 1], [0, 7, -7])):
+    kind('A.py%d' % k, lambda: [Y(v), -Y(v), Y(v) == Y([2, -5, 8]), Y(v)[2], v in Y])
+for k, v in enumerate(([0, 2, 2], [0, 3, 3], [0, 2, 0], [0, 3, 0], [0, 4, 4], [0, -1, -1], [0, 3, 2], [1, 1, 0], [5, 5, 5], [3, 5, 3], [3, 5, 5], [0, 0, 0], [0, 1, 10], [0, 2, 5], [0, 1, 6], [0, 3, 10], [0, 1, 5], [5, 1, 0], [QQ(0), 1], [0.0, 1], [GF(5)(0), 1], [Mod(0, 30), 1], [1/2, 1])):
+    kind('A.pc%d' % k, lambda: C15(v))
+for k, v in enumerate(([1, 0, 4], [4, 0, 4], [3, 0, 3], [10, 0, 1], [2, 0, 2], [0, 0, 2])):
+    kind('A.pd%d' % k, lambda: D15(v))
+kind('A.pc9', lambda: [C9([3, 1, 0]), C9([3, 1, 9]), C9([6, 2, 0]), C9([0, 1, 1])])
+kind('A.pceq', lambda: [C15([0, 1, 10]) == C15([0, 2, 5]), C15([0, 1, 10]) == C15(0, 1), -C15([0, 1, 10]) == C15([0, -1, 10]), len(set([C15([0, 1, 10]), C15([0, 2, 5])]))])
+for k, (x, y) in enumerate(((1/4, -5/8), (0, 0), (0, 1), (1.0, 0), (GF(5)(1), 0), (GF(5)(2), GF(5)(1)), (Mod(1, 15), 0), (1/4, GF(5)(0)), (float(1), 0), ('1', 0), (None, 0), (1/4, -0.625), (GF(5)(1), GF(7)(0)), (GF(9, 't').gen(), 0))):
+    kind('A.ony%d' % k, lambda: Y.is_on_curve(x, y))
+kind('A.onz', lambda: Z.is_on_curve(GF(5)(2), GF(5)(1)))
+for k, (x, y) in enumerate(((QQ(0), 1), (0, 1), (GF(5)(2), GF(5)(1)), (GF(5)(2), GF(5)(2)), (Mod(0, 30), Mod(16, 30)), (0, QQ(1)), (0, 1.0), (GF(7)(0), 1), (Mod(0, 4), 1), (Mod(0, 6), Mod(1, 6)), (GF(25, 't')(2), 1), (float(0), 1), ('0', 1))):
+    kind('A.onc%d' % k, lambda: C15.is_on_curve(x, y))
+kind('A.onq', lambda: [Eq.is_on_curve(1.5, 1.5), Eq.is_on_curve(QQ(1), 0)])
+kind('A.onq2', lambda: Eq.is_on_curve('1', 0))
+kind('A.onq3', lambda: Eq.is_on_curve(GF(5)(2), GF(5)(1)))
+kind('A.in1', lambda: [P in Z for P in (Eq(1, 0), Eq(0), vector([1, 0, 1]), vector([0, 1, 0]), F5(1, 0), F5(0), E1(0, 1), Z(1, 0), Z(0), 0, 1, None, QQ(0), 'a')])
+kind('A.in2', lambda: [P in C15 for P in (E1(0, 1), E1(0), EllipticCurve(GF(5), [1, 1])(0, 1), EllipticCurve(ZZ, [1, 1])(0, 1), vector(Zmod(15), [0, 1, 1]), C15(0, 1), (0, 1), [0, 2, 2], [0, 1, 10], 0, Mod(0, 15))])
+kind('A.in3', lambda: [Z(1, 0) in Eq, Z(1, 0) in F5, Eq(1, 0) in F5, Eq(0) in F5])
+kind('A.map', lambda: [Z(Eq(1, 0)), Z(F5(1, 0)), C15(E1(0, 1)), Eq(Z(1, 0)), F5(Z(1, 0)), F5(Eq(1, 0))])
+for k, j in enumerate((1/2, 0, 1728, 5, -32768, QQ(5), '1/2', 2/3, 1.5)):
+    kind('A.j%d' % k, lambda: EllipticCurve(ZZ, j=j).a_invariants())
+kind('A.jr1', lambda: EllipticCurve(Zmod(15), j=2))
+kind('A.jr2', lambda: EllipticCurve(GF(5), j=1/5))
+kind('A.jr3', lambda: EllipticCurve(GF(7), j=1/2))
+kind('A.set1', lambda: [Z(ZZ) == Z(0).parent(), C15(Zmod(15)) == C15(0).parent(), Z(ZZ)])
+kind('A.set2', lambda: [Z(QQ), Z(GF(5)), Z(RR), Z(Zmod(15)), C15(GF(5)), C15(Zmod(3))])
+kind('A.set3', lambda: C15(QQ))
+kind('A.set4', lambda: C15(GF(7)))
+kind('A.div1', lambda: [tp(Z.division_polynomial(*a)) for a in ((3,), (3, 2), (3, QQ(2)), (3, 1/2), (2, 3), (4, 1), (1, 2), (3, GF(5)(2)), (3, Mod(2, 15)), (3, polygen(ZZ)))])
+kind('A.div2', lambda: [tp(Z.division_polynomial(m, None, t)) for m in (1, 2, 3, 4) for t in (0, 1, 2)])
+kind('A.div3', lambda: [tp(Z.division_polynomial(m, x, t)) for m, x, t in ((2, (1, 2), 1), (4, (1/2, 2), 1), (4, (2, 3), 1), (6, 2, 0))])
+kind('A.div4', lambda: [Z.division_polynomial(2, two_torsion_multiplicity=1).base_ring(), tp(Z.two_division_polynomial(2)), tp(Eq.two_division_polynomial(2))])
+kind('A.div5', lambda: Z.division_polynomial(2, 2, 1))
+
+# text is an integer as ZZ reads it; analytic_rank's arguments
+kind('A.an', lambda: [E11.an(s) for s in ('5', ' 5', '+5', '0x5', '10/2', '-5')])
+kind('A.ap', lambda: [E11.ap(s) for s in ('5', ' 5', '+5', '0x5')])
+kind('A.red', lambda: [E11.reduction(s).base_ring() for s in ('5', '0x5', 5.0, QQ(5))])
+for k, s in enumerate(('5.0', '5/1', '10/2', 'abc')):
+    kind('A.aps%d' % k, lambda: E11.ap(s))
+    kind('A.reds%d' % k, lambda: E11.reduction(s))
+kind('A.gen1', lambda: E11.torsion_subgroup().gen('0'))
+kind('A.gen2', lambda: E11.torsion_subgroup().gen(0.0))
+kind('A.divs', lambda: E11.division_polynomial('3.0'))
+kind('A.deg', lambda: A5.cardinality(extension_degree='2'))
+kind('A.rank1', lambda: E11.analytic_rank('pari', False))
+kind('A.rank2', lambda: E11.analytic_rank('pari', False, False))
+kind('A.rank3', lambda: E11.analytic_rank('pari', False, True))
+kind('A.real', lambda: [EllipticCurve(a).base_ring() for a in ([1.0, 1/2], [1.0, RDF(1)], [1.5, 2])] + [EllipticCurve(RR, [sqrt(2), 1.0])])
+kind('A.real2', lambda: EllipticCurve([1.0, '1']))

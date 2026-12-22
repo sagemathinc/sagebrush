@@ -169,3 +169,39 @@ for k in range(120):
     L = [w for w in (v() for _ in range(rand(0, 3))) if any(w)]
     S = Polyhedron(vertices=V, rays=W, lines=L)
     print(S, S.f_vector(), S.n_inequalities(), S.n_equations(), S.is_compact(), S.contains(V[0]), S.interior_contains(V[0]))
+
+# the backends 'cdd' and 'field' compute over QQ; over ZZ the listed vertices
+# are integral; the ring of h.eval(v); errors by their type alone
+def kind(name, f):
+    try:
+        print(name, f())
+    except Exception as e:
+        print(name, type(e).__name__)
+
+args = [dict(vertices=[[0]], rays=[[1]]), dict(vertices=[[0]]), dict(vertices=[[1/2]]), dict(lines=[[1]]), dict(ieqs=[[0, 1]], base_ring=ZZ), dict(ieqs=[[1, 2]], base_ring=ZZ), dict(vertices=[[0]], base_ring=ZZ),
+        dict(vertices=[[1/2]], base_ring=ZZ), dict(rays=[[1/2]], base_ring=ZZ), dict(vertices=[[0]], base_ring=RDF), dict(ambient_dim=2), dict(ieqs=[], ambient_dim=2), dict(vertices=[[]]), dict(ieqs=[[0.5, 1]]),
+        dict(vertices=[[0]], rays=[[0]]), dict(rays=[[0]]), dict(rays=[[1], [0]]), dict(lines=[[0]]), dict(vertices=[[1]], lines=[[0]]), dict(rays=[[]]), dict(lines=[[]]), dict(rays=[[], []]), dict(ieqs=[[], [1]]), dict(ieqs=[[1], []])]
+for k, kw in enumerate(args):
+    for b in (None, 'ppl', 'cdd', 'field'):
+        kind('B.%d %s' % (k, b), lambda: [Polyhedron(backend=b, **kw), Polyhedron(backend=b, **kw).base_ring()])
+kind('B.v', lambda: [Polyhedron(ieqs=[[1, 2]], base_ring=ZZ, backend=b).vertices_list() for b in ('cdd', 'field')])
+kind('B.poly', lambda: [P.base_ring() for P in (polytopes.simplex(2, backend='field'), polytopes.cross_polytope(2, backend='cdd'), polytopes.hypercube(2, backend='field'), polytopes.hypercube(2, backend='ppl'), polytopes.permutahedron(3, backend='field'))])
+kind('B.join', lambda: [T.intersection(Polyhedron(vertices=[[0, 0]], backend='cdd')).base_ring(), T == Polyhedron(vertices=[[0, 0], [1, 0], [0, 1]], backend='field')])
+kind('B.e1', lambda: Polyhedron(ieqs=[[]]))
+kind('B.e2', lambda: Polyhedron(eqns=[[]]))
+for k, (v, l) in enumerate((([0, 1], [1, 2]), ([0, 2], [1, 2]), ([1, 0], [1, 2]), ([0, 1], [2, 1]), ([5, 7], [2, 3]))):
+    kind('B.line%d' % k, lambda: Polyhedron(vertices=[v], lines=[l], base_ring=ZZ).vertices_list())
+L = Polyhedron(lines=[[1, 2]])
+kind('B.tr', lambda: [L.translation([0, 1]).base_ring(), L.translation([0, 1]).vertices_list(), L.translation([1, 2]).vertices_list(), L.translation([0, 1]).contains([1, 3]), L.translation([0, 1]).f_vector()])
+kind('B.sum1', lambda: L + Polyhedron(vertices=[[0, 1]]))
+kind('B.sum2', lambda: L + Polyhedron(vertices=[[0, 2]]))
+kind('B.hull', lambda: L.convex_hull(Polyhedron(vertices=[[0, 1]])))
+for k, d in enumerate((3/2, 1, 1.0, QQ(1), 1.5, '1', True, 2, 0)):
+    kind('B.dim%d' % k, lambda: Polyhedron(vertices=[[1]], ambient_dim=d).ambient_dim())
+    kind('B.dimh%d' % k, lambda: Polyhedron(ieqs=[[0, 1]], ambient_dim=d).ambient_dim())
+for k, d in enumerate((3/2, 2.0, QQ(2), 2.5, float(2), '2')):
+    kind('B.dim_%d' % k, lambda: Polyhedron(ambient_dim=d).ambient_dim())
+h = P1.inequalities()[0]; hq = Polyhedron(vertices=[[1/2], [3]]).inequalities()[0]; hz = Polyhedron(vertices=[[0], [3]]).inequalities()[0]
+for k, v in enumerate((vector(QQ, [1]), vector(ZZ, [1]), vector([1.0]), vector(RDF, [1]), vector(GF(5), [1]), vector(QQ, [1/2]), P1.rays()[0], P1.vertices()[0], Polyhedron(vertices=[[QQ(1)]]).vertices()[0], Polyhedron(rays=[[QQ(1)]]).rays()[0], P2.rays()[0], P2.vertices()[0], Polyhedron(lines=[[1, 0]]).lines()[0], vector([1, 2]))):
+    kind('B.eval%d' % k, lambda: [(g.eval(v), parent(g.eval(v))) for g in (h, hq, hz)])
+    kind('B.cont%d' % k, lambda: [g.contains(v) for g in (h, hq, hz)])

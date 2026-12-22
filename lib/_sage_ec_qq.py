@@ -203,11 +203,21 @@ def construct(x, y, j, minimal_twist):
             from sage_all import RR, parent
             x = RR if isinstance(j, float) else parent(j)
         if x is None or x is QQ or x is ZZ:
-            a = ec.from_j(_qfrac(j), minimal_twist)
+            q = _qfrac(j)
+            if x is ZZ and q.denominator != 1:
+                raise ValueError("First parameter must be a ring containing %s" % (j,))
+            a = ec.from_j(q, minimal_twist)
             return EllipticCurve(ZZ, a) if x is ZZ else EllipticCurve_rational_field(a)
         if not (_is_RR(x) or isinstance(x, (_sage_ff.IntegerModRing_, _sage_ff.FiniteField_ext))):
             raise NotImplementedError("j construction requires QQ, RR or a finite field")
-        j = x(j)
+        if isinstance(x, _sage_ff.IntegerModRing_):
+            from sage_all import is_prime
+            if not is_prime(x._n):
+                raise TypeError("self must be an integral domain")
+        try:
+            j = x(j)
+        except ZeroDivisionError:
+            raise ValueError("First parameter must be a ring containing %s" % (j,)) from None
         p = 0 if _is_RR(x) else x.characteristic()
         if p == 2:
             a = [1, 0, 0, 0, 1/j] if j else [0, 0, 1, 0, 0]
@@ -245,6 +255,8 @@ def construct(x, y, j, minimal_twist):
                 import _sage_ec_ff
                 return _sage_ec_ff.elliptic_curve(_sage_ec_ff.common_ring(x), x, explicit=False)
         if any(isinstance(t, float) for t in x):
+            for t in x:
+                _rational_or_real(t)
             from _sage_ec_rr import EllipticCurve_real_field
             return EllipticCurve_real_field(_coefficients(x))
     if isinstance(x, str):
@@ -265,18 +277,27 @@ def construct(x, y, j, minimal_twist):
         # (Sage's curve arithmetic meets oo*0 or oo - oo)
         raise _sage_expr.SignError("cannot multiply infinity by zero")
     for t in x:
-        if isinstance(t, (int, Fraction)) or type(t).__module__ == "numpy":
-            continue
-        # (an element of another ring, a rational one too, is refused: the
-        # curve is over that ring, and sqrt(2) in SR was read as a float)
-        if callable(getattr(t, "parent", None)):
-            raise NotImplementedError("elliptic curves over %s are not available in Sagebrush yet" % (t.parent(),))
-        raise TypeError("%r is not a coefficient of an elliptic curve" % (t,))
+        _rational_or_real(t, False)
     a = _coefficients(x)
     E = EllipticCurve_rational_field(a)
     if E.discriminant() == 0:
         raise ArithmeticError("%s defines a singular curve" % E._equation())
     return E
+
+
+def _rational_or_real(t, real=True):
+    """An error unless the coefficient t is rational or, with real, a real
+    number: an element of another ring, a rational one too, is refused, as
+    the curve is over that ring (sqrt(2) in SR was read as a float)."""
+    from fractions import Fraction
+    if isinstance(t, (int, Fraction)) or type(t).__module__ == "numpy":
+        return
+    if callable(getattr(t, "parent", None)):
+        S = t.parent()
+        if not (real and repr(S).startswith(("Real Field", "Real Double Field"))):
+            raise NotImplementedError("elliptic curves over %s are not available in Sagebrush yet" % (S,))
+    elif not (real and isinstance(t, float)):
+        raise TypeError("%r is not a coefficient of an elliptic curve" % (t,))
 
 
 def isogeny_class(self):

@@ -124,7 +124,14 @@ def _qfrac(t):
 
 
 def _exact_int(x, what):
-    """x as an int, refusing a non-integer instead of truncating it."""
+    """x as an int, refusing a non-integer instead of truncating it; text
+    is read as ZZ reads it ('5', not '5.0' or '10/2')."""
+    if isinstance(x, str):
+        from _sage_ec_ff import _zz_text
+        n = _zz_text(x)
+        if n is None:
+            raise TypeError("unable to convert %r to an integer" % (x,))
+        return n
     q = _qfrac(x)
     if q.denominator != 1:
         raise TypeError("%s must be an integer, not %s" % (what, x))
@@ -3164,8 +3171,8 @@ class EllipticCurve_rational_field:
         from _sage_ec_qq import division_polynomial
         return division_polynomial(self, m, x, two_torsion_multiplicity)
 
-    def two_division_polynomial(self):
-        return self.division_polynomial(2)
+    def two_division_polynomial(self, x=None):
+        return self.division_polynomial(2, x)
 
     def local_data(self, p=None):
         """Reduction data at p, or at all places of bad reduction."""
@@ -3431,16 +3438,17 @@ class EllipticCurve_rational_field:
         import _sage_ec as _ec
         return _ec.root_number(self._ldata())
 
-    def analytic_rank(self, algorithm="pari", leading_coefficient=False, proof=False):
+    def analytic_rank(self, algorithm="pari", leading_coefficient=False, *, proof=False):
         """The order of vanishing of L(E,s) at s = 1: the first r of the parity
         of the root number with L^(r)(E,1) numerically nonzero (as in Sage).
 
         INPUT:
 
-        - ``algorithm`` -- one of Sage's names ('pari', the default,
+        - ``algorithm``, ``leading_coefficient`` -- as in Sage;
+          ``algorithm`` is one of Sage's names ('pari', the default,
           'sympow', 'rubinstein', 'magma', 'zero_sum', 'all'); every one
           gives the same rank, computed as below.
-        - ``proof`` -- (default: False) if True, return only a proved order
+        - ``proof`` -- (default: False; not in Sage, and by keyword only) if True, return only a proved order
           of vanishing.  For 0 and 1 the root number and L(E,1) or L'(E,1)
           are enclosed on balls (engine/ap/src/lcert.rs: every exponential
           and E_1 enclosed, the tails bounded with |a_n| <= 2n), so a nonzero
@@ -3730,8 +3738,8 @@ class EllipticCurve_rational_field:
             sage: E = EllipticCurve([-1, 0]); E.is_on_curve(1, 0), E.is_on_curve(1/2, 0)
             (True, False)
         """
-        import _sage_ec as _ec
-        return bool(_ec.on_curve(self._a, (_qfrac(x), _qfrac(y))))
+        from _sage_ec_ring import is_on_curve
+        return is_on_curve(self.base_ring(), self._a, x, y)
 
     def __contains__(self, P):
         """Whether P is a point of this curve, or its coordinates.
@@ -4472,6 +4480,8 @@ class EllipticCurve_rational_field:
             ...
             TypeError: n must be an integer, not 5/2
         """
+        if isinstance(n, str) and "/" in n:
+            n = _qfrac(n)
         n = _exact_index(n, "n")
         if n <= 0:
             return 0

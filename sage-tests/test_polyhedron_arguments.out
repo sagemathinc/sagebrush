@@ -269,3 +269,165 @@ A 1-dimensional polyhedron in ZZ^1 defined as the convex hull of 2 vertices (1, 
 A 2-dimensional polyhedron in QQ^2 defined as the convex hull of 1 vertex, 1 ray, 1 line (1, 0, 1, 1) 1 0 False True True
 A 1-dimensional polyhedron in QQ^1 defined as the convex hull of 1 vertex and 1 line (1, 0, 1) 0 0 False True True
 A 3-dimensional polyhedron in QQ^4 defined as the convex hull of 4 vertices and 1 line (1, 0, 4, 4, 1) 4 1 False True False
+B.0 None [A 1-dimensional polyhedron in ZZ^1 defined as the convex hull of 1 vertex and 1 ray, Integer Ring]
+B.0 ppl [A 1-dimensional polyhedron in ZZ^1 defined as the convex hull of 1 vertex and 1 ray, Integer Ring]
+B.0 cdd [A 1-dimensional polyhedron in QQ^1 defined as the convex hull of 1 vertex and 1 ray, Rational Field]
+B.0 field [A 1-dimensional polyhedron in QQ^1 defined as the convex hull of 1 vertex and 1 ray, Rational Field]
+B.1 None [A 0-dimensional polyhedron in ZZ^1 defined as the convex hull of 1 vertex, Integer Ring]
+B.1 ppl [A 0-dimensional polyhedron in ZZ^1 defined as the convex hull of 1 vertex, Integer Ring]
+B.1 cdd [A 0-dimensional polyhedron in QQ^1 defined as the convex hull of 1 vertex, Rational Field]
+B.1 field [A 0-dimensional polyhedron in QQ^1 defined as the convex hull of 1 vertex, Rational Field]
+B.2 None [A 0-dimensional polyhedron in QQ^1 defined as the convex hull of 1 vertex, Rational Field]
+B.2 ppl [A 0-dimensional polyhedron in QQ^1 defined as the convex hull of 1 vertex, Rational Field]
+B.2 cdd [A 0-dimensional polyhedron in QQ^1 defined as the convex hull of 1 vertex, Rational Field]
+B.2 field [A 0-dimensional polyhedron in QQ^1 defined as the convex hull of 1 vertex, Rational Field]
+B.3 None [A 1-dimensional polyhedron in ZZ^1 defined as the convex hull of 1 vertex and 1 line, Integer Ring]
+B.3 ppl [A 1-dimensional polyhedron in ZZ^1 defined as the convex hull of 1 vertex and 1 line, Integer Ring]
+B.3 cdd [A 1-dimensional polyhedron in QQ^1 defined as the convex hull of 1 vertex and 1 line, Rational Field]
+B.3 field [A 1-dimensional polyhedron in QQ^1 defined as the convex hull of 1 vertex and 1 line, Rational Field]
+B.4 None [A 1-dimensional polyhedron in ZZ^1 defined as the convex hull of 1 vertex and 1 ray, Integer Ring]
+B.4 ppl [A 1-dimensional polyhedron in ZZ^1 defined as the convex hull of 1 vertex and 1 ray, Integer Ring]
+B.4 cdd [A 1-dimensional polyhedron in QQ^1 defined as the convex hull of 1 vertex and 1 ray, Rational Field]
+B.4 field [A 1-dimensional polyhedron in QQ^1 defined as the convex hull of 1 vertex and 1 ray, Rational Field]
+B.5 None TypeError
+B.5 ppl TypeError
+B.5 cdd [A 1-dimensional polyhedron in QQ^1 defined as the convex hull of 1 vertex and 1 ray, Rational Field]
+B.5 field [A 1-dimensional polyhedron in QQ^1 defined as the convex hull of 1 vertex and 1 ray, Rational Field]
+B.6 None [A 0-dimensional polyhedron in ZZ^1 defined as the convex hull of 1 vertex, Integer Ring]
+B.6 ppl [A 0-dimensional polyhedron in ZZ^1 defined as the convex hull of 1 vertex, Integer Ring]
+B.6 cdd [A 0-dimensional polyhedron in QQ^1 defined as the convex hull of 1 vertex, Rational Field]
+B.6 field [A 0-dimensional polyhedron in QQ^1 defined as the convex hull of 1 vertex, Rational Field]
+B.7 None TypeError
+B.7 ppl TypeError
+B.7 cdd [A 0-dimensional polyhedron in QQ^1 defined as the convex hull of 1 vertex, Rational Field]
+B.7 field [A 0-dimensional polyhedron in QQ^1 defined as the convex hull of 1 vertex, Rational Field]
+B.8 None TypeError
+B.8 ppl TypeError
+B.8 cdd [A 1-dimensional polyhedron in QQ^1 defined as the convex hull of 1 vertex and 1 ray, Rational Field]
+B.8 field [A 1-dimensional polyhedron in QQ^1 defined as the convex hull of 1 vertex and 1 ray, Rational Field]
+B.9 None [A 0-dimensional polyhedron in RDF^1 defined as the convex hull of 1 vertex, Real Double Field]
+B.9 ppl ValueError
+B.9 cdd [A 0-dimensional polyhedron in RDF^1 defined as the convex hull of 1 vertex, Real Double Field]
+B.9 field ValueError
+B.10 None [The empty polyhedron in ZZ^2, Integer Ring]
+B.10 ppl [The empty polyhedron in ZZ^2, Integer Ring]
+B.10 cdd [The empty polyhedron in QQ^2, Rational Field]
+B.10 field [The empty polyhedron in QQ^2, Rational Field]
+B.11 None [A 2-dimensional polyhedron in ZZ^2 defined as the convex hull of 1 vertex and 2 lines, Integer Ring]
+B.11 ppl [A 2-dimensional polyhedron in ZZ^2 defined as the convex hull of 1 vertex and 2 lines, Integer Ring]
+B.11 cdd [A 2-dimensional polyhedron in QQ^2 defined as the convex hull of 1 vertex and 2 lines, Rational Field]
+B.11 field [A 2-dimensional polyhedron in QQ^2 defined as the convex hull of 1 vertex and 2 lines, Rational Field]
+B.12 None [A 0-dimensional polyhedron in ZZ^0 defined as the convex hull of 1 vertex, Integer Ring]
+B.12 ppl [A 0-dimensional polyhedron in ZZ^0 defined as the convex hull of 1 vertex, Integer Ring]
+B.12 cdd [A 0-dimensional polyhedron in QQ^0 defined as the convex hull of 1 vertex, Rational Field]
+B.12 field [A 0-dimensional polyhedron in QQ^0 defined as the convex hull of 1 vertex, Rational Field]
+B.13 None [A 1-dimensional polyhedron in RDF^1 defined as the convex hull of 1 vertex and 1 ray, Real Double Field]
+B.13 ppl ValueError
+B.13 cdd [A 1-dimensional polyhedron in RDF^1 defined as the convex hull of 1 vertex and 1 ray, Real Double Field]
+B.13 field ValueError
+B.14 None ValueError
+B.14 ppl ValueError
+B.14 cdd [A 0-dimensional polyhedron in QQ^1 defined as the convex hull of 1 vertex, Rational Field]
+B.14 field ValueError
+B.15 None ValueError
+B.15 ppl ValueError
+B.15 cdd [A 0-dimensional polyhedron in QQ^1 defined as the convex hull of 1 vertex, Rational Field]
+B.15 field ValueError
+B.16 None ValueError
+B.16 ppl ValueError
+B.16 cdd [A 1-dimensional polyhedron in QQ^1 defined as the convex hull of 1 vertex and 1 ray, Rational Field]
+B.16 field ValueError
+B.17 None ValueError
+B.17 ppl ValueError
+B.17 cdd [A 0-dimensional polyhedron in QQ^1 defined as the convex hull of 1 vertex, Rational Field]
+B.17 field ValueError
+B.18 None ValueError
+B.18 ppl ValueError
+B.18 cdd [A 0-dimensional polyhedron in QQ^1 defined as the convex hull of 1 vertex, Rational Field]
+B.18 field ValueError
+B.19 None ValueError
+B.19 ppl ValueError
+B.19 cdd [A 0-dimensional polyhedron in QQ^0 defined as the convex hull of 1 vertex, Rational Field]
+B.19 field ValueError
+B.20 None ValueError
+B.20 ppl ValueError
+B.20 cdd [A 0-dimensional polyhedron in QQ^0 defined as the convex hull of 1 vertex, Rational Field]
+B.20 field ValueError
+B.21 None ValueError
+B.21 ppl ValueError
+B.21 cdd [A 0-dimensional polyhedron in QQ^0 defined as the convex hull of 1 vertex, Rational Field]
+B.21 field ValueError
+B.22 None ValueError
+B.22 ppl ValueError
+B.22 cdd ValueError
+B.22 field ValueError
+B.23 None ValueError
+B.23 ppl ValueError
+B.23 cdd ValueError
+B.23 field ValueError
+B.v [[[-1/2]], [[-1/2]]]
+B.poly [Rational Field, Rational Field, Rational Field, Integer Ring, Rational Field]
+B.join [Rational Field, True]
+B.e1 IndexError
+B.e2 IndexError
+B.line0 TypeError
+B.line1 [[-1, 0]]
+B.line2 [[1, 0]]
+B.line3 [[-2, 0]]
+B.line4 TypeError
+B.tr [Integer Ring, [[0, 1]], [[0, 0]], True, (1, 0, 1)]
+B.sum1 TypeError
+B.sum2 A 1-dimensional polyhedron in ZZ^2 defined as the convex hull of 1 vertex and 1 line
+B.hull TypeError
+B.dim0 ValueError
+B.dimh0 ValueError
+B.dim1 1
+B.dimh1 1
+B.dim2 1
+B.dimh2 1
+B.dim3 1
+B.dimh3 1
+B.dim4 ValueError
+B.dimh4 ValueError
+B.dim5 ValueError
+B.dimh5 ValueError
+B.dim6 1
+B.dimh6 1
+B.dim7 ValueError
+B.dimh7 ValueError
+B.dim8 ValueError
+B.dimh8 ValueError
+B.dim_0 TypeError
+B.dim_1 2
+B.dim_2 2
+B.dim_3 TypeError
+B.dim_4 2
+B.dim_5 TypeError
+B.eval0 [(1, Rational Field), (1, Rational Field), (1, Rational Field)]
+B.cont0 [True, True, True]
+B.eval1 [(1, Integer Ring), (1, Rational Field), (1, Integer Ring)]
+B.cont1 [True, True, True]
+B.eval2 [(1.00000000000000, Real Field with 53 bits of precision), (1.00000000000000, Real Field with 53 bits of precision), (1.00000000000000, Real Field with 53 bits of precision)]
+B.cont2 [True, True, True]
+B.eval3 [(1.0, Real Double Field), (1.0, Real Double Field), (1.0, Real Double Field)]
+B.cont3 [True, True, True]
+B.eval4 TypeError
+B.cont4 TypeError
+B.eval5 [(1/2, Rational Field), (0, Rational Field), (1/2, Rational Field)]
+B.cont5 [True, True, True]
+B.eval6 [(1, Integer Ring), (2, Rational Field), (1, Integer Ring)]
+B.cont6 [True, True, True]
+B.eval7 [(0, Integer Ring), (-1, Rational Field), (0, Integer Ring)]
+B.cont7 [True, False, True]
+B.eval8 [(1, Rational Field), (1, Rational Field), (1, Rational Field)]
+B.cont8 [True, True, True]
+B.eval9 [(1, Rational Field), (2, Rational Field), (1, Rational Field)]
+B.cont9 [True, True, True]
+B.eval10 TypeError
+B.cont10 TypeError
+B.eval11 TypeError
+B.cont11 TypeError
+B.eval12 TypeError
+B.cont12 TypeError
+B.eval13 TypeError
+B.cont13 TypeError

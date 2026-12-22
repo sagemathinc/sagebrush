@@ -1475,6 +1475,8 @@ class EllipticCurve_finite_field:
                 if t._E == self:
                     return t
                 args = t._coords()
+            elif _is_other_point(t):
+                args = tuple(t)
             elif not isinstance(t, (tuple, list)) and _is_ring(t):
                 # (E(K): the group of points over K)
                 if t == self._R:
@@ -1524,6 +1526,8 @@ class EllipticCurve_finite_field:
     def __contains__(self, t):
         if isinstance(t, EllipticCurvePoint_finite_field):
             return t._E == self
+        if _is_other_point(t):
+            return False
         try:
             self(t)
             return True
@@ -1753,6 +1757,8 @@ def _extension_count(q, N, k):
     for the Frobenius eigenvalues a, b, by s_2j = s_j^2 - 2 q^j and
     s_(2j+1) = s_j s_(j+1) - t q^j."""
     from _sage_modular import _exact_int
+    if isinstance(k, str):
+        raise TypeError("extension_degree must be an integer, not %r" % (k,))
     k = _exact_int(k, "extension_degree")
     if k < 1:
         raise ValueError("extension_degree must be a positive integer")
@@ -1771,6 +1777,11 @@ def _extension_count(q, N, k):
         else:
             a, b, u = a * b - t * u, b * b - 2 * u * q, u * u * q
     return _sa().Integer(u + 1 - a)
+
+
+def _is_other_point(t):
+    # (a point of a curve over QQ, ZZ or Zmod(n))
+    return type(t).__name__ == "EllipticCurvePoint" and hasattr(t, "curve")
 
 
 def _is_ring(t):

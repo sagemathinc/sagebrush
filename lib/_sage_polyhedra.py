@@ -479,15 +479,35 @@ class _HRep:
             sage: Polyhedron(vertices=[[0, 0], [1, 0], [0, 1]]).Hrepresentation(2).eval(vector([1, 1]))
             -1
         """
+        ring, c = self._P._ring, tuple(v)
+        b = 0 if isinstance(v, _VRep) and v._kind != "vertex" else 1
+        if ring != "RDF" and not all(isinstance(x, (int, _F)) for x in c):
+            # (coordinates in another ring: its arithmetic)
+            self._check_length(c)
+            s = self.b() * b
+            for a, x in zip(self.A(), c):
+                s = s + a * x
+            return s
+        # (over ZZ, rational coordinates give a rational value: 1 in QQ)
+        return _out(self._value(v), "QQ" if ring == "ZZ" and any(isinstance(x, _F) for x in c) else ring)
+
+    def _check_length(self, c):
+        if len(c) != self._P._n:
+            raise TypeError("the point or direction has %d coordinates, not %d" % (len(c), self._P._n))
+
+    def _value(self, v):
+        """A x + b at a point, A x at a ray or a line: a plain number."""
         if isinstance(v, _VRep):
-            if v._kind == "vertex":
-                v = v._v
-            else:
-                return _out(_dot(self._a(), v._v), self._P._ring)
-        v = tuple(_q(x) for x in v)
-        if len(v) != self._P._n:
-            raise ValueError("the point has %d coordinates, not %d" % (len(v), self._P._n))
-        return _out(_dot(self._a(), v) + self._b(), self._P._ring)
+            c, b = v._v, self._b() if v._kind == "vertex" else 0
+        else:
+            from _sage_ff import FiniteFieldElement, IntegerMod
+            c = tuple(v)
+            for x in c:
+                if isinstance(x, (IntegerMod, FiniteFieldElement)):
+                    raise TypeError("the coordinates must be real, not in %s" % (x.parent(),))
+            c, b = tuple(_q(x) for x in c), self._b()
+        self._check_length(c)
+        return _dot(self._a(), c) + b
 
     def contains(self, v):
         """Whether a point satisfies the inequality (or equation).
@@ -497,8 +517,8 @@ class _HRep:
             sage: P = Polyhedron(vertices=[[0, 0], [1, 0], [0, 1]]); h = P.Hrepresentation(2); h.contains(vector([1, 1])), h.contains(vector([0, 0]))
             (False, True)
         """
-        x = self.eval(v)
-        return x == 0 if self._eq else x >= 0
+        x = self._value(v)
+        return bool(x == 0 if self._eq else x >= 0)
 
     def interior_contains(self, v):
         """Whether a point satisfies the inequality strictly.
@@ -508,8 +528,8 @@ class _HRep:
             sage: P = Polyhedron(vertices=[[0, 0], [1, 0], [0, 1]]); h = P.Hrepresentation(2); h.interior_contains(vector([0, 0])), h.interior_contains(vector([1, 0]))
             (True, False)
         """
-        x = self.eval(v)
-        return False if self._eq else x > 0
+        x = self._value(v)
+        return False if self._eq else bool(x > 0)
 
     def is_incident(self, other):
         """Whether the H-representation object and a V-representation object
@@ -1567,7 +1587,7 @@ class Polyhedron_:
         vs = [[a + b for a, b in zip(u._v, v._v)] for u in self.vertices() for v in other.vertices()]
         rays = [r._v for r in self.rays()] + [r._v for r in other.rays()]
         lines = [r._v for r in self.lines()] + [r._v for r in other.lines()]
-        return _make_V(vs, rays, lines, self._n, _join(self._ring, other._ring))
+        return _integral_vertices(_make_V(vs, rays, lines, self._n, _join(self._ring, other._ring)))
 
     __add__ = minkowski_sum
 
@@ -1583,7 +1603,12 @@ class Polyhedron_:
         if len(t) != self._n:
             raise TypeError("the displacement has %d coordinates, not %d" % (len(t), self._n))
         vs = [[a + b for a, b in zip(v._v, t)] for v in self.vertices()]
-        return _make_V(vs, [r._v for r in self.rays()], [l._v for l in self.lines()], self._n, _join(self._ring, _ring_name(t)))
+        P = _make_V(vs, [r._v for r in self.rays()], [l._v for l in self.lines()], self._n, _join(self._ring, _ring_name(t)))
+        if P._ring == "ZZ" and any(x.denominator != 1 for v in P._V for x in v._v):
+            # (the vertices listed modulo the lines are not all integral;
+            # the translated ones are)
+            P._V = [_VRep(P, [a + b for a, b in zip(v._v, t)] if v._kind == "vertex" else v._v, v._kind, k) for k, v in enumerate(self._V)]
+        return P
 
     def __sub__(self, other):
         if isinstance(other, Polyhedron_):
@@ -1670,7 +1695,7 @@ class Polyhedron_:
         vs = [v._v for v in self.vertices()] + [v._v for v in other.vertices()]
         rs = [v._v for v in self.rays()] + [v._v for v in other.rays()]
         ls = [v._v for v in self.lines()] + [v._v for v in other.lines()]
-        return _make_V(vs, rs, ls, self._n, _join(self._ring, other._ring))
+        return _integral_vertices(_make_V(vs, rs, ls, self._n, _join(self._ring, other._ring)))
 
     def prism(self):
         """The prism P x [0, 1].
@@ -2168,6 +2193,11 @@ def Polyhedron(vertices=None, rays=None, lines=None, ieqs=None, eqns=None, ambie
         A 2-dimensional polyhedron in QQ^2 defined as the convex hull of 3 vertices
         sage: Polyhedron(vertices=[[0.5, 0], [0, 0.5]])  # sagebrush only
         A 1-dimensional polyhedron in RDF^2 defined as the convex hull of 2 vertices
+
+    The backends 'cdd' and 'field' compute over QQ, also for integral data::
+
+        sage: [Polyhedron(vertices=[[0]], rays=[[1]], backend=b).base_ring() for b in ('ppl', 'cdd', 'field')]
+        [Integer Ring, Rational Field, Rational Field]
         sage: Polyhedron(rays=[[1, 0], [1]])
         Traceback (most recent call last):
         ...
@@ -2203,8 +2233,6 @@ def Polyhedron(vertices=None, rays=None, lines=None, ieqs=None, eqns=None, ambie
         if any(isinstance(x, _RF) for x in conv):
             raise ValueError("the only allowed inexact ring is 'RDF' with backend 'cdd'")
         ring = rname or _ring_name([float(x) if isinstance(x, float) else x for x in conv] or [0])
-        if ring == "RDF" and backend not in (None, "cdd"):
-            raise ValueError("No such backend (=%s) implemented for given basering (=Real Double Field)." % backend)
         cv = lambda v: [_coerce_number(x) for x in v]
         if ring == "ZZ" and rname is None and any(_F(x).denominator != 1 for x in conv if not isinstance(x, float)):
             ring = "QQ"
@@ -2215,15 +2243,17 @@ def Polyhedron(vertices=None, rays=None, lines=None, ieqs=None, eqns=None, ambie
             # (a polyhedron with rays or lines and a vertex off the origin
             # is over QQ, as in Sage: its inequalities need not be integral)
             ring = "QQ"
+        ring = _backend_ring(ring, backend)
         if ring == "ZZ":
             for x in conv:
                 _integral(x)
-        if ring != "RDF":
+        if ring != "RDF" and backend != "cdd":
+            # (cdd drops a zero direction)
             for r, kind in [(r, "ray") for r in rs] + [(l, "line") for l in ls]:
-                if n and all(x == 0 for x in cv(r)):
+                if all(x == 0 for x in cv(r)):
                     raise ValueError("PPL::%s(e):\ne == 0, but the origin cannot be a %s." % (kind, kind))
         P = _make_V([cv(v) for v in vs], [cv(r) for r in rs], [cv(l) for l in ls], n, ring)
-        return _set_class(P, backend)
+        return _set_class(_integral_vertices(P), backend)
     ie = [[_finite(_coerce_number(x)) for x in r] for r in (ieqs or [])]
     eq = [[_finite(_coerce_number(x)) for x in r] for r in (eqns or [])]
     n = _row_length(ie + eq, ambient_dim, 1)
@@ -2231,30 +2261,55 @@ def Polyhedron(vertices=None, rays=None, lines=None, ieqs=None, eqns=None, ambie
     if any(isinstance(x, _RF) for x in allv):
         raise ValueError("the only allowed inexact ring is 'RDF' with backend 'cdd'")
     # (no inequality and no equation: the whole space, over ZZ)
-    ring = rname or ("RDF" if any(isinstance(x, float) for x in allv) else "QQ" if allv else "ZZ")
+    ring = _backend_ring(rname or ("RDF" if any(isinstance(x, float) for x in allv) else "QQ" if allv else "ZZ"), backend)
     if ring != "ZZ":
         return _set_class(_make_H(ie, eq, n, ring), backend)
     for x in allv:
         _integral(x)
-    P = _make_H(ie, eq, n, "QQ")
-    for v in P._V:
-        for x in v._v:
-            _integral(x)
-    P._ring = "ZZ"
+    return _set_class(_integral_vertices(_make_H(ie, eq, n, "ZZ")), backend)
+
+
+def _backend_ring(ring, backend):
+    """The base ring of a polyhedron with data over ring: 'cdd' and 'field'
+    compute over a field, so that integral data gives QQ."""
+    if ring == "RDF" and backend not in (None, "cdd"):
+        raise ValueError("No such backend (=%s) implemented for given basering (=Real Double Field)." % backend)
+    return "QQ" if ring == "ZZ" and backend in ("cdd", "field") else ring
+
+
+def _with_backend(P, backend):
+    # (a polytope of the catalog, made without a backend)
+    if backend is None:
+        return P
+    P._ring = _backend_ring(P._ring, backend)
     return _set_class(P, backend)
+
+
+def _integral_vertices(P):
+    # (a polyhedron over ZZ lists integral vertices: with lines, the one
+    # listed need not be one of those given)
+    if P._ring == "ZZ":
+        for v in P._V:
+            for x in v._v:
+                _integral(x)
+    return P
 
 
 def _row_length(rows, ambient_dim, extra):
     """The dimension the rows give (extra = 1 for the constant term of an
     inequality), all of one length and equal to ambient_dim if given."""
     if not rows:
-        return int(ambient_dim) if ambient_dim is not None else 0
+        if ambient_dim is None:
+            return 0
+        if isinstance(ambient_dim, str) or int(ambient_dim) != ambient_dim:
+            raise TypeError("the ambient dimension must be an integer, not %r" % (ambient_dim,))
+        return int(ambient_dim)
     n = len(rows[0]) - extra
-    if n < 0:
-        raise ValueError("an inequality or equation needs its constant term")
     if any(len(r) != n + extra for r in rows):
         raise ValueError("Argument lengths differ!")
-    if ambient_dim is not None and int(ambient_dim) != n:
+    if n < 0:
+        raise IndexError("an inequality or equation needs its constant term: list index out of range")
+    if ambient_dim is not None and ambient_dim != n:
         raise ValueError('ambient space dimension mismatch. Try removing the "ambient_dim" parameter.')
     return n
 
@@ -2329,7 +2384,7 @@ class _Polytopes:
         P = Polyhedron_("ZZ", n, [], [], [], [])
         P._H = [_HRep(P, tuple(r[1:]) + (r[0],), False, k) for k, r in enumerate(_cube_ieqs(n))]
         P._V = [_VRep(P, [_F(x) for x in v], "vertex", k) for k, v in enumerate(verts)]
-        return P
+        return _with_backend(P, backend)
 
     def cube(self, backend=None):
         """The cube [-1, 1]^3.
@@ -2339,7 +2394,7 @@ class _Polytopes:
             sage: polytopes.cube()
             A 3-dimensional polyhedron in ZZ^3 defined as the convex hull of 8 vertices
         """
-        return self.hypercube(3)
+        return self.hypercube(3, backend=backend)
 
     def cross_polytope(self, dim, backend=None):
         """The cross polytope (convex hull of +-e_i).
@@ -2351,7 +2406,7 @@ class _Polytopes:
         """
         n = int(dim)
         vs = [[int(i == j) for j in range(n)] for i in range(n)] + [[-int(i == j) for j in range(n)] for i in range(n)]
-        return Polyhedron(vertices=vs)
+        return Polyhedron(vertices=vs, backend=backend)
 
     def octahedron(self, backend=None):
         """The octahedron.
@@ -2361,7 +2416,7 @@ class _Polytopes:
             sage: polytopes.octahedron().f_vector()
             (1, 6, 12, 8, 1)
         """
-        return self.cross_polytope(3)
+        return self.cross_polytope(3, backend=backend)
 
     def simplex(self, dim=3, project=False, base_ring=None, backend=None):
         """The standard simplex (convex hull of the unit vectors of R^{n+1}).
@@ -2372,7 +2427,7 @@ class _Polytopes:
             A 3-dimensional polyhedron in ZZ^4 defined as the convex hull of 4 vertices
         """
         n = int(dim)
-        return Polyhedron(vertices=[[int(i == j) for j in range(n + 1)] for i in range(n + 1)])
+        return Polyhedron(vertices=[[int(i == j) for j in range(n + 1)] for i in range(n + 1)], backend=backend)
 
     def cyclic_polytope(self, dim, n, base_ring=None, backend=None):
         """The cyclic polytope: the convex hull of (t, t^2, ..., t^d), t = 0..n-1.
@@ -2385,7 +2440,7 @@ class _Polytopes:
         d = int(dim)
         P = Polyhedron(vertices=[[t ** k for k in range(1, d + 1)] for t in range(int(n))])
         P._ring = "QQ"
-        return P
+        return _with_backend(P, backend)
 
     def regular_polygon(self, n, exact=True, base_ring=None, backend=None):
         """The regular n-gon (inexact).
@@ -2409,7 +2464,7 @@ class _Polytopes:
             A 2-dimensional polyhedron in ZZ^3 defined as the convex hull of 6 vertices
         """
         n = int(n)
-        return Polyhedron(vertices=[list(p) for p in itertools.permutations(range(1, n + 1))])
+        return Polyhedron(vertices=[list(p) for p in itertools.permutations(range(1, n + 1))], backend=backend)
 
     def snub_cube(self, exact=False, base_ring=None, backend=None, verbose=False):
         """The snub cube (inexact).

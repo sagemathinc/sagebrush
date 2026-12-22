@@ -5,7 +5,10 @@ Such a curve has its equation, invariants, points and negation, and maps to
 the curves over other rings by change_ring.  What needs a field (the order,
 the conductor, the general group law) is found on those curves."""
 
-from _sage_ec_ff import _FieldCurve, _is_modp_ring, point_set
+from fractions import Fraction
+from math import gcd as _gcd
+
+from _sage_ec_ff import _FieldCurve, _coerces, _ff, _is_modp_ring, _is_ring, common_ring, point_set
 
 
 def _sa():
@@ -24,6 +27,8 @@ class EllipticCurve_generic_with_category(_FieldCurve):
         (Integer Ring, False, True)
         sage: E(1, 0), -E(1, 0), E(0), (0, 0) in E, (2, 1) in E
         ((1 : 0 : 1), (1 : 0 : 1), (0 : 1 : 0), True, False)
+        sage: E(ZZ) == E(0).parent(), E(GF(5))
+        (True, Abelian group of points on Elliptic Curve defined by y^2 = x^3 + 4*x over Finite Field of size 5)
         sage: EllipticCurve(Zmod(15), [1, 1])(0, 1)
         (0 : 1 : 1)
     """
@@ -37,9 +42,10 @@ class EllipticCurve_generic_with_category(_FieldCurve):
         return (EllipticCurve_generic_with_category, (self._R, self._a))
 
     def _rational(self):
-        # (the same equation over QQ; for ZZ only)
+        # (the same equation over QQ; for Zmod(n) with the residues' lifts
+        # to 0, ..., n - 1, whose discriminant is nonzero modulo n)
         from _sage_modular import EllipticCurve_rational_field
-        return EllipticCurve_rational_field(self._a)
+        return EllipticCurve_rational_field([int(c) for c in self._a])
 
     def _only_ZZ(self, what):
         if _is_modp_ring(self._R):
@@ -63,7 +69,9 @@ class EllipticCurve_generic_with_category(_FieldCurve):
         return _sa().Integer(1)
 
     def change_ring(self, R):
-        """The curve with its coefficients mapped into R.
+        """The curve with its coefficients converted to R.  As in Sage, a
+        residue modulo n converts through its lift to 0, ..., n - 1 (R need
+        not have a map from Zmod(n)), and ZZ gives the curve over QQ.
 
         EXAMPLES::
 
@@ -71,19 +79,20 @@ class EllipticCurve_generic_with_category(_FieldCurve):
             Elliptic Curve defined by y^2 = x^3 + 4*x over Finite Field of size 5
             sage: EllipticCurve(Zmod(15), [1, 1]).change_ring(GF(5))
             Elliptic Curve defined by y^2 = x^3 + x + 1 over Finite Field of size 5
+            sage: EllipticCurve(ZZ, [-1, 0]).change_ring(ZZ).base_ring()
+            Rational Field
+            sage: EllipticCurve(Zmod(15), [1, -2]).change_ring(QQ)
+            Elliptic Curve defined by y^2 = x^3 + x + 13 over Rational Field
         """
-        if R == self._R:
+        if R == self._R and _is_modp_ring(R):
             return self
-        if not _is_modp_ring(self._R):
-            return self._rational().change_ring(R)
-        n = self._R._n
-        p = R._n if _is_modp_ring(R) else int(R.characteristic())
-        if p == 0 or n % p:
-            raise TypeError("there is no natural map from %s to %s" % (self._R, R))
-        from _sage_modular import EllipticCurve
-        return EllipticCurve(R, [R(int(c)) for c in self._a])
+        return self._rational().change_ring(R)
 
     base_extend = change_ring
+
+    def _maps_to(self, S):
+        # (whether there is a natural map from the base ring to S)
+        return not _is_modp_ring(self._R) or _coerces(S, self._R(1))
 
     # ---- points
     def zero(self):
@@ -92,15 +101,64 @@ class EllipticCurve_generic_with_category(_FieldCurve):
     point_at_infinity = zero
 
     def is_on_curve(self, x, y):
-        R = self._R
-        x, y = R(x), R(y)
-        a1, a2, a3, a4, a6 = self._a
-        return bool(y * (y + a1 * x + a3) == ((x + a2) * x + a4) * x + a6)
-
-    def __call__(self, *args):
-        """E(0), E(x, y), E([x, y]) or E([x, y, z]) with z = 1 (or the identity).
+        """Whether (x, y) satisfies the equation, in the ring where x, y and
+        the coefficients meet: rational coordinates on a curve over ZZ are
+        rational, and residues are residues.
 
         EXAMPLES::
+
+            sage: E = EllipticCurve(ZZ, [0, 0, 1, -1, 0]); E.is_on_curve(1/4, -5/8), E.is_on_curve(GF(5)(1), 4)
+            (True, True)
+            sage: EllipticCurve(Zmod(15), [1, 1]).is_on_curve(QQ(0), 1)
+            Traceback (most recent call last):
+            ...
+            TypeError: unsupported operand parent(s) for *: 'Ring of integers modulo 15' and 'Rational Field'
+        """
+        return is_on_curve(self._R, self._a, x, y)
+
+    def _projective(self, c):
+        """The coordinates c = [x, y, z] of a point, scaled: z = 1 when z is a
+        unit; else over ZZ without a common factor and with the last nonzero
+        one positive, and over Zmod(n) with the last nonzero one dividing n.
+        An error when they are not those of a point."""
+        n = self._R._n if _is_modp_ring(self._R) else 0
+        x, y, z = v = [int(t) for t in c]
+        g = _gcd(*v, n)
+        if g == 0:
+            raise ValueError("%s does not define a valid projective point since all entries are zero" % (c,))
+        if n and g != 1:
+            raise ValueError("%s does not define a valid projective point since it is a multiple of a zero divisor" % (c,))
+        a1, a2, a3, a4, a6 = map(int, self._a)
+        d = y * z * (y + a1 * x + a3 * z) - (x ** 3 + z * (a2 * x * x + z * (a4 * x + a6 * z)))
+        if d % n if n else d:
+            raise TypeError("Coordinates %s do not define a point on %s" % (c, self))
+        last = z or y
+        if n:
+            h = _gcd(last, n)
+            u = last // h
+            while _gcd(u, n) != 1:
+                # (last = h u for each u in this class modulo n / h, which
+                # holds a unit)
+                u += n // h
+            g = pow(u, -1, n)
+            return tuple(self._R(t * g) for t in v)
+        g = g if last > 0 else -g
+        return tuple(self._R(t // g) for t in v)
+
+    def __call__(self, *args):
+        """E(0), E(x, y), E([x, y]) or E([x, y, z]); E(S) for a ring S is the
+        group of points over S.
+
+        EXAMPLES::
+
+            sage: E = EllipticCurve(ZZ, [0, 0, 1, -1, 0]); E([2, 0, 2]), E([4, -10, 16]), E([0, 3, 0])
+            ((1 : 0 : 1), (2 : -5 : 8), (0 : 1 : 0))
+            sage: E = EllipticCurve(Zmod(15), [1, 1]); E([0, 2, 2]), E([0, 2, 5])
+            ((0 : 1 : 1), (0 : 2 : 5))
+            sage: E([0, 3, 3])
+            Traceback (most recent call last):
+            ...
+            ValueError: [0, 3, 3] does not define a valid projective point since it is a multiple of a zero divisor
 
             sage: EllipticCurve(ZZ, [-1, 0])(2, 1)
             Traceback (most recent call last):
@@ -116,6 +174,12 @@ class EllipticCurve_generic_with_category(_FieldCurve):
                 args = tuple(t)
             elif hasattr(t, "curve"):
                 args = tuple(t)
+            elif _is_ring(t):
+                if t == R:
+                    return point_set(self)
+                if not self._maps_to(t):
+                    raise ValueError("There must be a natural map S --> R, but S = %s and R = %s" % (R, t))
+                return self.change_ring(t)(0).parent()
             elif t == 0:
                 return self.zero()
         if len(args) not in (2, 3):
@@ -123,19 +187,8 @@ class EllipticCurve_generic_with_category(_FieldCurve):
         c = [R(t) for t in args]
         if len(c) == 2:
             c.append(R(1))
-        x, y, z = c
-        if not (x or y or z):
-            raise ValueError("%s does not define a valid projective point since all entries are zero" % (c,))
-        if not z and not x and y in (R(1), R(-1)):
-            return self.zero()
-        if z != 1:
-            if z == -1:
-                x, y, z = -x, -y, R(1)
-            else:
-                raise NotImplementedError("a point with projective coordinates %s over %s (not a field) is not available in Sagebrush yet: give z = 1" % (c, R))
-        if not self.is_on_curve(x, y):
-            raise TypeError("Coordinates %s do not define a point on %s" % ([x, y, z], self))
-        return EllipticCurvePoint(self, (x, y))
+        x, y, z = c = self._projective(c)
+        return EllipticCurvePoint(self, (x, y) if z == 1 else None if not (x or z) else c)
 
     def point(self, P, check=True):
         return self(*P) if isinstance(P, (list, tuple)) else self(P)
@@ -143,6 +196,11 @@ class EllipticCurve_generic_with_category(_FieldCurve):
     def __contains__(self, t):
         if isinstance(t, EllipticCurvePoint):
             return t._E == self
+        from _sage_matrix import Vector
+        if hasattr(t, "curve") or isinstance(t, Vector):
+            # (a point of another curve, equal coordinates or not, is not
+            # one of this curve; a vector is no point: as in Sage)
+            return False
         try:
             self(t)
             return True
@@ -150,17 +208,32 @@ class EllipticCurve_generic_with_category(_FieldCurve):
             return False
 
     def lift_x(self, x, all=False):
-        """A point (all=True: all of them) with x-coordinate x, over ZZ.
+        """A point (all=True: all of them) with x-coordinate x: over ZZ for
+        an integer x, else over the ring x is in.
 
         EXAMPLES::
 
             sage: E = EllipticCurve(ZZ, [0, 17]); E.lift_x(-2), E.lift_x(-1, all=True)
             ((-2 : -3 : 1), [(-1 : -4 : 1), (-1 : 4 : 1)])
+            sage: P = EllipticCurve(ZZ, [0, 0, 1, -1, 0]).lift_x(1/4); P, P.curve().base_ring()
+            ((1/4 : -5/8 : 1), Rational Field)
         """
-        E = self._only_ZZ("lift_x")
-        x = self._R(x)
-        # (y is a root of a monic polynomial over ZZ: rational is integral)
-        pts = [self(P[0], P[1]) for P in E.lift_x(x, all=True)]
+        if isinstance(x, int) or type(x).__module__ == "numpy" and hasattr(x, "__index__"):
+            x = self._R(x)
+        S = _sa().parent(x)
+        if not callable(S) or isinstance(S, type) and not isinstance(x, (int, float, Fraction)):
+            raise TypeError("%r is not an x-coordinate" % (x,))
+        S = _sa().RR if isinstance(x, float) else _sa().QQ if isinstance(x, Fraction) else S
+        if S == self._R:
+            # (y is a root of a monic polynomial over ZZ: rational is integral)
+            pts = [self(P[0], P[1]) for P in self._only_ZZ("lift_x").lift_x(x, all=True)]
+        elif self._maps_to(S):
+            E = self.change_ring(S)
+            if not hasattr(E, "lift_x"):
+                raise NotImplementedError("lift_x of an elliptic curve over %s is not available in Sagebrush yet" % (S,))
+            pts = E.lift_x(x, all=True)
+        else:
+            raise TypeError("Unable to construct a point with x in %s over %s" % (S, self._R))
         if all:
             return pts
         if not pts:
@@ -169,25 +242,45 @@ class EllipticCurve_generic_with_category(_FieldCurve):
 
     # ---- the curve over ZZ through the same equation over QQ
     def division_polynomial(self, m, x=None, two_torsion_multiplicity=2):
-        f = self._only_ZZ("the division polynomial").division_polynomial(m, x, two_torsion_multiplicity)
-        return f.change_ring(self._R) if x is None and two_torsion_multiplicity != 1 else f
-
-    def two_division_polynomial(self):
-        return self.division_polynomial(2)
-
-    def is_isomorphic(self, other):
-        """Whether two curves over ZZ are isomorphic over ZZ: isomorphic over
-        QQ with u^12 = 1, that is, of equal discriminant (then r, s and t
-        are integral: Silverman, The Arithmetic of Elliptic Curves, VII.1.3).
+        """The m-th division polynomial, over ZZ, or its value at x, in the
+        ring x is in.
 
         EXAMPLES::
 
-            sage: E = EllipticCurve(ZZ, [-1, 0]); E.is_isomorphic(E), E.is_isomorphic(EllipticCurve(ZZ, [-16, 0]))
+            sage: E = EllipticCurve(ZZ, [-1, 0]); E.division_polynomial(3), parent(E.division_polynomial(3, 2))
+            (3*x^4 - 6*x^2 - 1, Integer Ring)
+            sage: E.division_polynomial(2, two_torsion_multiplicity=1).base_ring(), E.division_polynomial(3, GF(5)(2))
+            (Integer Ring, 3)
+        """
+        E, t = self._only_ZZ("the division polynomial"), two_torsion_multiplicity
+        if hasattr(x, "xy"):
+            x = x.xy()
+        c = tuple(x) if t == 1 and isinstance(x, (tuple, list)) else (x,)
+        if x is not None and len(c) == (2 if t == 1 else 1):
+            from _sage_ff import FiniteFieldElement, IntegerMod
+            from _sage_poly import Polynomial
+            if any(isinstance(s, (IntegerMod, FiniteFieldElement)) or isinstance(s, Polynomial) and s.base_ring() is self._R for s in c):
+                return self.division_polynomial(m, None, t)(*c)
+        f = E.division_polynomial(m, x, t)
+        if x is None:
+            return f.change_ring(self._R) if t != 1 else _sa().PolynomialRing(self._R, "x,y")(f)
+        return self._R(f) if all(isinstance(s, int) for s in c) else f
+
+    def two_division_polynomial(self, x=None):
+        return self.division_polynomial(2, x)
+
+    def is_isomorphic(self, other):
+        """Whether two curves over ZZ are isomorphic over the fraction field
+        QQ, as in Sage: not necessarily by a change of variables over ZZ.
+
+        EXAMPLES::
+
+            sage: E = EllipticCurve(ZZ, [-1, 0]); E.is_isomorphic(EllipticCurve(ZZ, [-16, 0])), E.is_isomorphic(EllipticCurve(ZZ, [-4, 0]))
             (True, False)
         """
-        E = self._only_ZZ("is_isomorphic")
-        return (isinstance(other, EllipticCurve_generic_with_category) and other._R == self._R
-                and self.discriminant() == other.discriminant() and E.is_isomorphic(other._rational()))
+        if not isinstance(other, EllipticCurve_generic_with_category) or other._R != self._R:
+            return False
+        return self._only_ZZ("is_isomorphic").is_isomorphic(other._rational())
 
     def plot(self, *args, **kwds):
         return self._only_ZZ("plot").plot(*args, **kwds)
@@ -196,8 +289,32 @@ class EllipticCurve_generic_with_category(_FieldCurve):
         return self._only_ZZ("latex")._latex_()
 
 
+def is_on_curve(R, a, x, y):
+    """Whether (x, y) satisfies the equation with coefficients a in R (ZZ,
+    QQ or Zmod(n)): in the residue ring or finite field where R, x and y
+    meet if one is there, else by their own arithmetic."""
+    if _is_modp_ring(R) or _is_residue(x) or _is_residue(y):
+        # (a Python float with an integral value is that integer, as in Sage)
+        x, y = (int(c) if type(c) is float and c.is_integer() else c for c in (x, y))
+        for c in (x, y):
+            if not (_is_residue(c) or isinstance(c, int) or type(c).__module__ == "numpy" and hasattr(c, "__index__")):
+                raise TypeError("unsupported operand parent(s) for *: '%s' and '%s'" % (R, _sa().parent(c)))
+        if R is _sa().QQ:
+            raise TypeError("unsupported operand parent(s) for *: '%s' and '%s'" % (R, _sa().parent(x if _is_residue(x) else y)))
+        S = common_ring([a[0], x, y])
+        x, y = (S(int(c)) if isinstance(c, _ff().IntegerMod) else S(c) for c in (x, y))
+        a = [S(int(c)) for c in a]
+    a1, a2, a3, a4, a6 = a
+    return y * (y + a1 * x + a3) == ((x + a2) * x + a4) * x + a6
+
+
+def _is_residue(c):
+    return isinstance(c, (_ff().IntegerMod, _ff().FiniteFieldElement))
+
+
 class EllipticCurvePoint:
-    """A point (x : y : 1), or the identity, of a curve over ZZ or Zmod(n).
+    """A point (x : y : 1), or the identity, of a curve over ZZ or Zmod(n);
+    (x : y : z) when z is not a unit.
 
     Sums of two finite points need a field in general, and are refused; on
     ``E.change_ring(QQ)`` or ``E.change_ring(GF(p))`` they are available.
@@ -225,7 +342,8 @@ class EllipticCurvePoint:
 
     def _coords(self):
         R = self._E._R
-        return (R(0), R(1), R(0)) if self._P is None else (self._P[0], self._P[1], R(1))
+        P = self._P
+        return (R(0), R(1), R(0)) if P is None else P if len(P) == 3 else P + (R(1),)
 
     def __iter__(self):
         return iter(self._coords())
@@ -248,18 +366,25 @@ class EllipticCurvePoint:
     def __eq__(self, other):
         from _sage_ec_ff import _zero_scalar
         if isinstance(other, EllipticCurvePoint):
-            return other._E == self._E and other._P == self._P
+            if other._E != self._E:
+                return False
+            if self._P is None or other._P is None or len(self._P) != len(other._P) or len(self._P) == 2:
+                return other._P == self._P
+            # (over Zmod(n), units can act on (x : y : z) and fix z)
+            (a, b, c), (x, y, z) = self._P, other._P
+            return a * y == b * x and a * z == c * x and b * z == c * y
         return _zero_scalar(other) and self._P is None
 
     def __hash__(self):
-        return hash(("ecpt", self._P))
+        P = self._P
+        return hash(("ecpt", P if P is None or len(P) == 2 else P[2]))
 
     def __neg__(self):
         if self._P is None:
             return self
-        x, y = self._P
+        x, y, z = self._coords()
         a1, _, a3 = self._E._a[:3]
-        return EllipticCurvePoint(self._E, (x, -y - a1 * x - a3))
+        return EllipticCurvePoint(self._E, (x, -y - a1 * x - a3 * z) + self._P[2:])
 
     def __add__(self, other):
         from _sage_ec_ff import _zero_scalar

@@ -9,14 +9,29 @@
   "owner": "elliptic curves",
   "reason": "the group law, projective coordinates and lift_x of a curve over a ring that is not a field (Zmod(n), ZZ): unsupported there, available over QQ and GF(p); not a cap"
  },
- "lib/_sage_ec_ring.py :: EllipticCurve_generic_with_category.__call__ :: raise NotImplementedError(\"a point with projective coordinates %s over %s (not a field) is not available in Sagebrush yet: give z = 1\" % (c, R)) #0": {
-  "class": "coverage",
-  "owner": "elliptic curves",
-  "reason": "the group law, projective coordinates and lift_x of a curve over a ring that is not a field (Zmod(n), ZZ): unsupported there, available over QQ and GF(p); not a cap"
- },
  "lib/_sage_ec_ring.py :: EllipticCurve_generic_with_category._only_ZZ :: raise NotImplementedError(\"%s of an elliptic curve over %s (not a field) is not available in Sagebrush yet\" % (what, self._R)) #0": {
   "class": "coverage",
   "owner": "elliptic curves",
   "reason": "the group law, projective coordinates and lift_x of a curve over a ring that is not a field (Zmod(n), ZZ): unsupported there, available over QQ and GF(p); not a cap"
+ },
+ "lib/_sage_ec_ring.py :: EllipticCurve_generic_with_category.is_on_curve :: TypeError: unsupported operand parent(s) for *: 'Ring of integers modulo 15' and 'Rational Field' #0": {
+  "class": "none",
+  "owner": "elliptic curves",
+  "reason": "a TypeError for a coordinate in a ring with no map from or to the base ring, Sage's coercion message; refuses nothing for size"
+ },
+ "lib/_sage_ec_ring.py :: EllipticCurve_generic_with_category.lift_x :: raise NotImplementedError(\"lift_x of an elliptic curve over %s is not available in Sagebrush yet\" % (S,)) #0": {
+  "class": "coverage",
+  "owner": "elliptic curves",
+  "reason": "lift_x of a curve over an extension field, reached from a curve over ZZ or Zmod(n): unsupported there, available over QQ, RR and GF(p); not a cap"
+ },
+ "lib/_sage_ec_ring.py :: is_on_curve :: raise TypeError(\"unsupported operand parent(s) for *: '%s' and '%s'\" % (R, _sa().parent(c))) #0": {
+  "class": "none",
+  "owner": "elliptic curves",
+  "reason": "a TypeError for a coordinate in a ring with no map from or to the base ring, Sage's coercion message; refuses nothing for size"
+ },
+ "lib/_sage_ec_ring.py :: is_on_curve :: raise TypeError(\"unsupported operand parent(s) for *: '%s' and '%s'\" % (R, _sa().parent(x if _is_residue(x) else y))) #0": {
+  "class": "none",
+  "owner": "elliptic curves",
+  "reason": "a TypeError for a coordinate in a ring with no map from or to the base ring, Sage's coercion message; refuses nothing for size"
  }
 }

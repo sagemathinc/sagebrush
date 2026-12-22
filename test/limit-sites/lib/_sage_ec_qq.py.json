@@ -4,15 +4,15 @@
   "owner": "elliptic curves",
   "reason": "Elliptic curve arithmetic for a model, field or algorithm outside the supported cases."
  },
+ "lib/_sage_ec_qq.py :: _rational_or_real :: raise NotImplementedError(\"elliptic curves over %s are not available in Sagebrush yet\" % (S,)) #0": {
+  "class": "coverage",
+  "owner": "elliptic curves",
+  "reason": "elliptic curves over a number field, SR, CC, Qp and other rings, when the coefficients are elements of one: unsupported, not a cap (sqrt(2) in SR was read as a float)"
+ },
  "lib/_sage_ec_qq.py :: construct :: raise NotImplementedError(\"Cremona label %r: sagebrush's table has the curves of conductor < 1000; this one is not available in sagebrush yet\" % x) #0": {
   "class": "coverage",
   "owner": "elliptic curves",
   "reason": "Elliptic curve arithmetic for a model, field or algorithm outside the supported cases."
- },
- "lib/_sage_ec_qq.py :: construct :: raise NotImplementedError(\"elliptic curves over %s are not available in Sagebrush yet\" % (t.parent(),)) #0": {
-  "class": "coverage",
-  "owner": "elliptic curves",
-  "reason": "elliptic curves over a number field, SR, CC, Qp and other rings, when the coefficients are elements of one: unsupported, not a cap (sqrt(2) in SR was read as a float)"
  },
  "lib/_sage_ec_qq.py :: construct :: raise NotImplementedError(\"j construction requires QQ, RR or a finite field\") #0": {
   "class": "coverage",

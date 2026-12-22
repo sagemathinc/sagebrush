@@ -53,7 +53,7 @@ a.eq2 [False, False, False, True, False, False, False, True, False, False, False
 a.eq3 [False, False, False, True, False, False, True, False, False, False, False]
 a.eq4 [False, True, True, False, False, True]
 a.eq5 [False, False]
-a.eq6 NameError: name 'F9' is not defined
+a.eq6 [False, False, True, True, False, False]
 a.eq7 [False, False, 1]
 a.eq8 [False, False, False, False]
 b.mix1 Finite Field of size 7
@@ -384,3 +384,210 @@ sort ValueError: object is immutable; please change a copy instead.
 True
 reverse ValueError: object is immutable; please change a copy instead.
 True
+A.iso0 True
+A.iso1 True
+A.iso2 False
+A.iso3 False
+A.iso4 False
+A.iso5 [False, False, False, True, False]
+A.ring0 [Elliptic Curve defined by y^2 = x^3 - x over Rational Field]
+A.ringe0 [Elliptic Curve defined by y^2 = x^3 - x over Rational Field]
+A.ringc0 [Elliptic Curve defined by y^2 = x^3 + x + 1 over Rational Field, Elliptic Curve defined by y^2 = x^3 + x + 1 over Rational Field]
+A.ring1 [Elliptic Curve defined by y^2 = x^3 - x over Rational Field]
+A.ringe1 [Elliptic Curve defined by y^2 = x^3 - x over Rational Field]
+A.ringc1 [Elliptic Curve defined by y^2 = x^3 + x + 1 over Rational Field, Elliptic Curve defined by y^2 = x^3 + x + 1 over Rational Field]
+A.ring2 [Elliptic Curve defined by y^2 = x^3 + 4*x over Finite Field of size 5]
+A.ringe2 [Elliptic Curve defined by y^2 = x^3 + 4*x over Finite Field of size 5]
+A.ringc2 [Elliptic Curve defined by y^2 = x^3 + x + 1 over Finite Field of size 5, Elliptic Curve defined by y^2 = x^3 + x + 1 over Finite Field of size 5]
+A.ring3 [Elliptic Curve defined by y^2 = x^3 + 6*x over Finite Field of size 7]
+A.ringe3 [Elliptic Curve defined by y^2 = x^3 + 6*x over Finite Field of size 7]
+A.ringc3 [Elliptic Curve defined by y^2 = x^3 + x + 1 over Finite Field of size 7, Elliptic Curve defined by y^2 = x^3 + x + 1 over Finite Field of size 7]
+A.ring4 [Elliptic Curve defined by y^2 = x^3 + 2*x over Finite Field of size 3]
+A.ringe4 [Elliptic Curve defined by y^2 = x^3 + 2*x over Finite Field of size 3]
+A.ringc4 [Elliptic Curve defined by y^2 = x^3 + x + 1 over Finite Field of size 3, Elliptic Curve defined by y^2 = x^3 + x + 1 over Finite Field of size 3]
+A.ring5 [Elliptic Curve defined by y^2 = x^3 + 14*x over Ring of integers modulo 15]
+A.ringe5 [Elliptic Curve defined by y^2 = x^3 + 14*x over Ring of integers modulo 15]
+A.ringc5 [Elliptic Curve defined by y^2 = x^3 + x + 1 over Ring of integers modulo 15, Elliptic Curve defined by y^2 = x^3 + x + 1 over Ring of integers modulo 15]
+A.ring6 [Elliptic Curve defined by y^2 = x^3 + 44*x over Ring of integers modulo 45]
+A.ringe6 [Elliptic Curve defined by y^2 = x^3 + 44*x over Ring of integers modulo 45]
+A.ringc6 [Elliptic Curve defined by y^2 = x^3 + x + 1 over Ring of integers modulo 45, Elliptic Curve defined by y^2 = x^3 + x + 1 over Ring of integers modulo 45]
+A.ring7 [Elliptic Curve defined by y^2 = x^3 + 4*x over Ring of integers modulo 5]
+A.ringe7 [Elliptic Curve defined by y^2 = x^3 + 4*x over Ring of integers modulo 5]
+A.ringc7 [Elliptic Curve defined by y^2 = x^3 + x + 1 over Ring of integers modulo 5, Elliptic Curve defined by y^2 = x^3 + x + 1 over Ring of integers modulo 5]
+A.ring8 ArithmeticError
+A.ringe8 ArithmeticError
+A.ringc8 ArithmeticError
+A.ring9 [Elliptic Curve defined by y^2 = x^3 - 1.00000000000000*x over Real Field with 53 bits of precision]
+A.ringe9 [Elliptic Curve defined by y^2 = x^3 - 1.00000000000000*x over Real Field with 53 bits of precision]
+A.ringc9 [Elliptic Curve defined by y^2 = x^3 + 1.00000000000000*x + 1.00000000000000 over Real Field with 53 bits of precision, Elliptic Curve defined by y^2 = x^3 + 1.00000000000000*x + 1.00000000000000 over Real Field with 53 bits of precision]
+A.ring10 [Elliptic Curve defined by y^2 = x^3 + 4*x over Finite Field in t of size 5^2]
+A.ringe10 [Elliptic Curve defined by y^2 = x^3 + 4*x over Finite Field in t of size 5^2]
+A.ringc10 [Elliptic Curve defined by y^2 = x^3 + x + 1 over Finite Field in t of size 5^2, Elliptic Curve defined by y^2 = x^3 + x + 1 over Finite Field in t of size 5^2]
+A.ring_lift [Elliptic Curve defined by y^2 = x^3 + x + 13 over Rational Field, Elliptic Curve defined by y^2 = x^3 + x + 13 over Rational Field, Elliptic Curve defined by y^2 = x^3 + x + 6 over Finite Field of size 7, Elliptic Curve defined by y^2 = x^3 + 1.00000000000000*x + 13.0000000000000 over Real Field with 53 bits of precision]
+A.ring_eq [False, True, True]
+A.lift0 [(0 : -1 : 1), (0 : 0 : 1)]
+A.lifts0 (0 : -1 : 1)
+A.lift1 []
+A.lifts1 ValueError
+A.lift2 [(1/4 : -5/8 : 1), (1/4 : -3/8 : 1)]
+A.lifts2 (1/4 : -5/8 : 1)
+A.lift3 []
+A.lifts3 ValueError
+A.lift4 [(1 : -1 : 1), (1 : 0 : 1)]
+A.lifts4 (1 : -1 : 1)
+A.lift5 []
+A.lifts5 ValueError
+A.lift6 [(1.00000000000000 : -1.00000000000000 : 1.00000000000000), (1.00000000000000 : 0.000000000000000 : 1.00000000000000)]
+A.lifts6 (1.00000000000000 : -1.00000000000000 : 1.00000000000000)
+A.lift7 [(1 : 0 : 1), (1 : 4 : 1)]
+A.lifts7 (1 : 0 : 1)
+A.lift8 [(2 : 2 : 1), (2 : 4 : 1)]
+A.lifts8 (2 : 2 : 1)
+A.lift9 [(-1 : -1 : 1), (-1 : 0 : 1)]
+A.lifts9 (-1 : -1 : 1)
+A.lift_ring [[Rational Field, Rational Field, Rational Field], [Rational Field, Rational Field, Rational Field], [Finite Field of size 5, Finite Field of size 5, Finite Field of size 5]]
+A.lift_curve [Elliptic Curve defined by y^2 + y = x^3 - x over Rational Field, False, False, (-1 : -1 : 1)]
+A.pz0 (1 : 0 : 1)
+A.inz0 True
+A.pz1 (1 : 0 : 1)
+A.inz1 True
+A.pz2 TypeError
+A.inz2 False
+A.pz3 TypeError
+A.inz3 False
+A.pz4 (0 : 1 : 0)
+A.inz4 True
+A.pz5 (0 : 0 : 1)
+A.inz5 True
+A.pz6 (0 : 1 : 0)
+A.inz6 True
+A.pz7 TypeError
+A.inz7 False
+A.pz8 ValueError
+A.inz8 None
+A.pz9 (-1 : 0 : 1)
+A.inz9 True
+A.pz10 TypeError
+A.inz10 False
+A.pz11 TypeError
+A.inz11 False
+A.pz12 (1 : 0 : 1)
+A.inz12 True
+A.pz13 (1 : 0 : 1)
+A.inz13 True
+A.pz14 TypeError
+A.inz14 False
+A.pz_ring [Integer Ring, Integer Ring, Integer Ring]
+A.py0 [(2 : -5 : 8), (2 : -3 : 8), True, 8, True]
+A.py1 [(2 : -5 : 8), (2 : -3 : 8), True, 8, True]
+A.py2 [(2 : -5 : 8), (2 : -3 : 8), True, 8, True]
+A.py3 [(2 : -3 : 8), (2 : -5 : 8), False, 8, True]
+A.py4 TypeError
+A.py5 [(0 : -1 : 1), (0 : 0 : 1), False, 1, True]
+A.pc0 (0 : 1 : 1)
+A.pc1 ValueError
+A.pc2 (0 : 1 : 0)
+A.pc3 ValueError
+A.pc4 (0 : 1 : 1)
+A.pc5 (0 : 1 : 1)
+A.pc6 TypeError
+A.pc7 TypeError
+A.pc8 ValueError
+A.pc9 TypeError
+A.pc10 TypeError
+A.pc11 ValueError
+A.pc12 (0 : 8 : 5)
+A.pc13 (0 : 2 : 5)
+A.pc14 (0 : 8 : 3)
+A.pc15 TypeError
+A.pc16 (0 : 1 : 5)
+A.pc17 TypeError
+A.pc18 (0 : 1 : 1)
+A.pc19 (0 : 1 : 1)
+A.pc20 (0 : 1 : 1)
+A.pc21 (0 : 1 : 1)
+A.pc22 TypeError
+A.pd0 (4 : 0 : 1)
+A.pd1 (1 : 0 : 1)
+A.pd2 ValueError
+A.pd3 (10 : 0 : 1)
+A.pd4 (1 : 0 : 1)
+A.pd5 (0 : 0 : 1)
+A.pc9 [(3 : 1 : 0), (3 : 1 : 0), (3 : 1 : 0), (0 : 1 : 1)]
+A.pceq [True, False, True, 1]
+A.ony0 True
+A.ony1 True
+A.ony2 False
+A.ony3 True
+A.ony4 True
+A.ony5 False
+A.ony6 True
+A.ony7 TypeError
+A.ony8 True
+A.ony9 TypeError
+A.ony10 TypeError
+A.ony11 True
+A.ony12 TypeError
+A.ony13 False
+A.onz True
+A.onc0 TypeError
+A.onc1 True
+A.onc2 True
+A.onc3 False
+A.onc4 True
+A.onc5 TypeError
+A.onc6 TypeError
+A.onc7 TypeError
+A.onc8 TypeError
+A.onc9 True
+A.onc10 True
+A.onc11 True
+A.onc12 TypeError
+A.onq [False, True]
+A.onq2 TypeError
+A.onq3 TypeError
+A.in1 [False, False, False, False, False, False, False, True, True, True, False, False, True, False]
+A.in2 [False, False, False, False, False, True, True, True, True, True, True]
+A.in3 [False, False, False, False]
+A.map [(1 : 0 : 1), (1 : 0 : 1), (0 : 1 : 1), (1 : 0 : 1), (1 : 0 : 1), (1 : 0 : 1)]
+A.j0 ValueError
+A.j1 (0, 0, 1, 0, 0)
+A.j2 (0, 0, 0, -1, 0)
+A.j3 (1, 1, 0, 180, 17255)
+A.j4 (0, -1, 1, -7, 10)
+A.j5 (1, 1, 0, 180, 17255)
+A.j6 ValueError
+A.j7 ValueError
+A.j8 ValueError
+A.jr1 TypeError
+A.jr2 ValueError
+A.jr3 Elliptic Curve defined by y^2 = x^3 + 3*x + 3 over Finite Field of size 7
+A.set1 [True, True, Abelian group of points on Elliptic Curve defined by y^2 = x^3 - x over Integer Ring]
+A.set2 [Abelian group of points on Elliptic Curve defined by y^2 = x^3 - x over Rational Field, Abelian group of points on Elliptic Curve defined by y^2 = x^3 + 4*x over Finite Field of size 5, Abelian group of points on Elliptic Curve defined by y^2 = x^3 - 1.00000000000000*x over Real Field with 53 bits of precision, Abelian group of points on Elliptic Curve defined by y^2 = x^3 + 14*x over Ring of integers modulo 15, Abelian group of points on Elliptic Curve defined by y^2 = x^3 + x + 1 over Finite Field of size 5, Abelian group of points on Elliptic Curve defined by y^2 = x^3 + x + 1 over Ring of integers modulo 3]
+A.set3 ValueError
+A.set4 ValueError
+A.div1 [(3*x^4 - 6*x^2 - 1, Univariate Polynomial Ring in x over Integer Ring), (23, Integer Ring), (23, Rational Field), (-37/16, Rational Field), (96, Integer Ring), (0, Integer Ring), (1, Integer Ring), (3, Finite Field of size 5), (8, Ring of integers modulo 15), (3*x^4 - 6*x^2 - 1, Univariate Polynomial Ring in x over Integer Ring)]
+A.div2 [(1, Univariate Polynomial Ring in x over Integer Ring), (1, Multivariate Polynomial Ring in x, y over Integer Ring), (1, Univariate Polynomial Ring in x over Integer Ring), (1, Univariate Polynomial Ring in x over Integer Ring), (2*y, Multivariate Polynomial Ring in x, y over Integer Ring), (4*x^3 - 4*x, Univariate Polynomial Ring in x over Integer Ring), (3*x^4 - 6*x^2 - 1, Univariate Polynomial Ring in x over Integer Ring), (3*x^4 - 6*x^2 - 1, Multivariate Polynomial Ring in x, y over Integer Ring), (3*x^4 - 6*x^2 - 1, Univariate Polynomial Ring in x over Integer Ring), (2*x^6 - 10*x^4 - 10*x^2 + 2, Univariate Polynomial Ring in x over Integer Ring), (4*x^6*y - 20*x^4*y - 20*x^2*y + 4*y, Multivariate Polynomial Ring in x, y over Integer Ring), (8*x^9 - 48*x^7 + 48*x^3 - 8*x, Univariate Polynomial Ring in x over Integer Ring)]
+A.div3 [(4, Integer Ring), (-35/8, Rational Field), (-420, Integer Ring), (-1319901, Integer Ring)]
+A.div4 [Integer Ring, (24, Integer Ring), (24, Rational Field)]
+A.div5 ValueError
+A.an [1, 1, 1, 1, 1, 0]
+A.ap [1, 1, 1, 1]
+A.red [Finite Field of size 5, Finite Field of size 5, Finite Field of size 5, Finite Field of size 5]
+A.aps0 TypeError
+A.reds0 TypeError
+A.aps1 TypeError
+A.reds1 TypeError
+A.aps2 TypeError
+A.reds2 TypeError
+A.aps3 TypeError
+A.reds3 TypeError
+A.gen1 TypeError
+A.gen2 TypeError
+A.divs TypeError
+A.deg TypeError
+A.rank1 0
+A.rank2 TypeError
+A.rank3 TypeError
+A.real [Real Field with 53 bits of precision, Real Field with 53 bits of precision, Real Field with 53 bits of precision, Elliptic Curve defined by y^2 = x^3 + 1.41421356237310*x + 1.00000000000000 over Real Field with 53 bits of precision]
+A.real2 TypeError

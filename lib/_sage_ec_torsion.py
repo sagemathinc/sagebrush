@@ -258,8 +258,10 @@ class EllipticCurveTorsionSubgroup_with_category:
             ...
             ValueError: Generator -1 not defined
         """
-        from _sage_modular import _exact_int
-        i = _exact_int(i, "i")
+        from _sage_modular import _exact_index
+        if isinstance(i, str):
+            raise TypeError("the index of a generator must be an integer, not %r" % (i,))
+        i = _exact_index(i, "i")
         if not 0 <= i < len(self._gens):
             raise ValueError("Generator %d not defined" % i)
         return self.gens()[i]
