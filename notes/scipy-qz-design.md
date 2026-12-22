@@ -46,7 +46,7 @@ ratios mean nothing. The iteration cap holds here too.
 | BB's diagonal in the 2 x 2 blocks after `ordqz` | often negative. `qz` documents a nonnegative diagonal, `ordqz` says nothing of it | the row of AA and BB and the column of Q are negated, which leaves both products as they are | the form check in every family |
 | the real iteration cycles, as for I + C with C a cyclic permutation (`qz([[1,1,0],[0,1,1],[1,0,1]], eye(3))`) | a warning and factors that are not in Schur form | converges: see below | "identity plus cyclic": 20 n u, the form, and no warning |
 | the active rows of A are 1e120 times smaller than its norm, or more (rows of 1e-300, 1 and 1e300) | the shift is computed from entries over the norm, whose products underflow. The iteration can stall: a warning, and wrong factors | the shift is computed from entries over the size of the active rows | seven such pencils: no warning, 20 n u, the form |
-| after a failed iteration (we know no finite pencil that has one now) | factors without the permutations and scaling undone; `ordqz` reorders a matrix that is not in Schur form | both are undone; the reordering is refused with SciPy's own ValueError if AA has a block larger than 2 x 2 and something is to move | the refusal on a finite 5 x 5 matrix and on NaN input. The undoing is not covered by a test |
+| after a failed iteration (rare for a finite pencil now: see the known limits) | factors without the permutations and scaling undone; `ordqz` reorders a matrix that is not in Schur form | both are undone; the reordering is refused with SciPy's own ValueError if AA has a block larger than 2 x 2 and something is to move | the refusal on a finite 5 x 5 matrix and on NaN input. The undoing is not covered by a test |
 | a complex matrix paired with an object array, output "real" | a real result: the imaginary part is dropped | complex128 | a residual |
 | `lwork=[-1]` | a workspace query, whose unset output is returned as the factors | the decomposition | by reading |
 
@@ -59,6 +59,16 @@ diagonals plus 0.75 to 1.75 times the size of the two last subdiagonal ratios, t
 So only pencils that need 20 steps for one eigenvalue can come out differently from LAPACK. (Four pencils that need the tenth
 step's shift and no twentieth step are pinned to SciPy's factors.) The complex iteration keeps
 ZHGEQZ's shifts: they change each time, and every pencil tried converged with them in SciPy too.
+
+## Known limits
+
+- A 2 x 2 block whose off-diagonal entries of A are very far apart, while its entries of B are normal numbers within
+  2^511 of each other. It is not balanced first, and LAG2 can lose the complex pair. For
+  `A = [[0, 8.5e-95], [-4.57e248, 0]]`, `B = diag(1.6e146, 2.94e159)` the eigenvalues are about 9e-76 i and its conjugate,
+  but `ordqz(A, B, sort="rhp")` gives alpha = 0, with the warning that the iteration failed. SciPy 1.18.1 gives the same
+  alpha and warning. In real form our factors reproduce A and B (SciPy's don't); in complex form AA is not triangular,
+  in either. alpha = 0 is within rounding of the norm of A. Taking the balanced path for such entries of A too would
+  mend alpha and beta; the iteration's own use of LAG2 would need the same.
 
 ## What is not pinned, and why
 

@@ -311,7 +311,8 @@ if _nplinalg is not None:
     for w, d, answers in ((tiny * (1 + 1j), tiny, "rhp ouc"), (tiny * (2 + 2j), 3 * tiny, "rhp iuc"), (big * (1 + 1j), big, "rhp ouc"),
                           (big * (.5 + .5j), big, "rhp iuc"), (1j * tiny, big, "iuc"), (-big, tiny, "lhp ouc"),
                           (-tiny, big, "lhp iuc"), (tiny, big, "rhp iuc"), (0, tiny, "iuc"), (-0., 1, "iuc"), (3 + 4j, 5, "rhp"),
-                          (0, 0, ""), (-1, 0, "ouc"), (1 + 1j, 0, "ouc"), (np.nan, 1, ""), (np.nan, 0, "ouc")):
+                          (0, 0, ""), (-1, 0, "ouc"), (1 + 1j, 0, "ouc"), (1j, 0, "ouc"),
+                          (np.nan, 1, ""), (np.nan, 0, "ouc")):
         got = [k for k in ("lhp", "rhp", "iuc", "ouc")
                if _pencil_selector(k)(np.array([w], dtype=complex), np.array([d], dtype=float))[0]]
         assert " ".join(got) == answers, (w, d, got)
@@ -364,6 +365,21 @@ for x, y in () if _nplinalg is None else ((1.85, 4.7e180), (4.7e180, 1.85), (3e-
     aa, bb, alpha, beta, _, _, _ = _nplinalg.scipy_ordqz(a, b, np.eye(2), np.eye(2), np.zeros(2))
     check_pairs(aa, bb, alpha, beta)
     assert abs(alpha[0] / beta[0] - (1 + 6 ** .5 * 1j)) < 1e-14
+# The same with a diagonal entry of A that must not set the scale of the balanced block: one 2 ** 1100 below the others,
+# and a zero among tiny ones, whose digits a wrong scale loses. The eigenvalues are c + c i and c - c i in exact arithmetic.
+c = 129 / 128
+for c, a, b in () if _nplinalg is None else (
+        (1., [[2., -2. ** 275], [2. ** 276, 2. ** -550]], [1., 2. ** 550]),
+        (c, [[0., -c * 2. ** -1059], [c * 2. ** -1060, c * 2. ** -1049]], [2. ** -1070, 2. ** -1050])):
+    (p, q), (r, t) = [[Fraction(v) for v in line] for line in a]
+    x, y, c = map(Fraction, (*b, c))
+    # det(A - w B) / det(B) = w ** 2 - 2 c w + 2 c ** 2, but for a 2 ** -1100 in the first block, far below rounding
+    assert max(abs(p / x + t / y - 2 * c), abs((p * t - q * r) / (x * y) - 2 * c * c)) <= Fraction(1, 2 ** 1000)
+    aa, bb, alpha, beta, _, _, _ = _nplinalg.scipy_ordqz(np.array(a), np.diag(b), np.eye(2), np.eye(2), np.zeros(2))
+    assert np.isfinite(alpha).all() and np.isfinite(beta).all() and (beta > 0).all(), (alpha, beta)
+    for k, sign in ((0, 1), (1, -1)):
+        w = [Fraction(float(v)) / Fraction(float(beta[k])) for v in (alpha[k].real, alpha[k].imag)]
+        assert max(abs(w[0] - c), abs(w[1] - sign * c)) <= Fraction(1, 2 ** 48), (alpha, beta)
 # Rows of A so far apart that the last active ones, over the norm of A, are subnormal. Shifts computed from them so, as
 # LAPACK does, stall the iteration for these seeds, which a warning (an error here) would show.
 for seed, kind in ((2115, "f"), (2682, "f"), (3778, "f"), (1213, "c"), (1821, "c"), (455, "c"), (1718, "c")):
