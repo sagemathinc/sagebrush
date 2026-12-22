@@ -176,6 +176,7 @@
   "rill-tests/attr/test_1.R",
   "rill-tests/attr/test_2.R",
   "rill-tests/s3/test_1.R",
+  "rill-tests/s3/test_2.R",
   "rill-tests/math/test_6.R",
   "rill-tests/math/test_7.R",
   "rill-tests/math/test_5.R",
