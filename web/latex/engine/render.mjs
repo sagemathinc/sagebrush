@@ -1146,7 +1146,7 @@ class Renderer {
       //  form, \column<overlay>[pos]{width} to the next \column or the end, a group of its own (its \bfseries and
       //  \color not the next one's); a column's [pos] its own alignment, its overlay its content's (its room kept)
       case "columns": {
-        const [o, j0, attrs = ' class="bcols"', end] = this.columnsRow ? this.columnsRow(n.kids, c2) : this.opt(n.kids, this.spec(n.kids, -1));
+        const [o, j0, attrs = ' class="bcols"'] = this.columnsRow ? this.columnsRow(n.kids, c2) : this.opt(n.kids, this.spec(n.kids, -1));
         const al = colAlign(o ? this.str(o) : "") || (/(^|,)\s*t\s*(,|$)/.test(this.clsOpt || "") ? "t" : "c");
         const b = flow.open("div", attrs);
         c2.colAl = al;
@@ -1160,7 +1160,6 @@ class Renderer {
             this.column(kids.slice(j2 + 1, q + 1 < at.length ? at[q + 1] : kids.length), po, w, spec, act, Object.assign({}, c2, { st: Object.assign({}, c2.st) }), flow);
           });
         }
-        if (end) { flow.par(); b.items = [b.items.join(" ") + end]; }
         flow.close(b); return;
       }
       case "lrbox": { const [a, j] = this.arg(n.kids, -1); this.saveBox(a, () => this.inline(n.kids.slice(j + 1), c2)); return; }
@@ -1227,7 +1226,7 @@ class Renderer {
   //  centres its lines)
   column(kids, po, w, spec, act, ctx, flow) {
     const al = (po ? colAlign(this.str(po)) : "") || ctx.colAl || "c", only = spec && act === "only";
-    const bc = flow.open("div", ' class="minipage col-' + al + (only ? " ov" : "") + '"' + (only ? ' data-ov="' + esc(spec) + '" data-ovm="only"' : "") + ' style="width:' + colWidth(this.str(w)) + '"');
+    const bc = flow.open("div", ' class="minipage col-' + al + (only ? " ov" : "") + '"' + (only ? ' data-ov="' + esc(spec) + '" data-ovm="only"' : "") + ' style="' + (ctx.colCss ? ctx.colCss(this.str(w)) : "width:" + colWidth(this.str(w))) + '"');
     if (spec && !only && act !== "alert" && act !== "structure") { const b = flow.open("div", ' class="ov" data-ov="' + esc(spec) + '" data-ovm="' + (act === "invisible" ? "invisible" : "uncover") + '"'); this.walk(kids, ctx, flow); flow.close(b); }
     else this.walk(kids, ctx, flow);
     flow.close(bc);

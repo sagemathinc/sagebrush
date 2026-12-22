@@ -6,8 +6,9 @@
 // a beamer slide's box (style.ts .slide): the class's aspectratio (beamer's paper sizes, in mm) and its type size as a share
 // of the slide's width (--sfs, in cqw: the slide is a size container); 11pt and 4:3 (128 x 96 mm) unless given
 const ASPECTS = { "1610": [160, 100], "169": [160, 90], "149": [140, 90], "141": [148.5, 105], "54": [125, 100], "43": [128, 96], "32": [135, 90] };
+const slidePaper = (opt) => { const m = /aspectratio\s*=\s*(\d+)/.exec(opt || ""); return ASPECTS[m && Object.hasOwn(ASPECTS, m[1]) ? m[1] : "43"]; };
 function slideStyle(opt) {
-  const m = /aspectratio\s*=\s*(\d+)/.exec(opt || ""), [w, h] = ASPECTS[m && Object.hasOwn(ASPECTS, m[1]) ? m[1] : "43"];
+  const [w, h] = slidePaper(opt);
   const pt = /(^|,)\s*(8|9|10|11|12|14|17|20)pt\s*(,|$)/.exec(opt || ""), size = pt ? +pt[2] : 11;
   // (--spx: one pixel of a plot as a share of the slide's width, in cqw (a plot's SVG is 100 px to the inch, figsize's
   //  unit): a plot in a slide is as wide, relative to the slide, as in the PDF, in the preview and in Present alike
@@ -159,19 +160,36 @@ export function install(proto, CMDS, deps) {
       else flow.html("<span" + attrs + ">" + this.inline(a, this.innerCtx(ctx)) + "</span>", ctx.st);
     },
     // a row of columns, \begin{columns}<spec>[options] (or the options first): [its options, their last index, the row's
-    // attributes, what ends it]. With a width (totalwidth=, or onlytextwidth: the text's; the last given), the free width
-    // goes between the columns, by the spaces of a justified line, and the end is a blank as wide as the row leaves of
-    // the text's (the row itself is as wide as the text: a column's .5\textwidth is half of that)
+    // attributes]. With a width (totalwidth=, or onlytextwidth: the text's; the last given) the free width goes between
+    // the columns, each after the first set off by its share. An outer \centering is not the columns' own
     columnsRow(kids, ctx) {
-      let [j, spec, act] = this.ovSpec(kids, -1), o;
+      let [j, spec, act] = this.ovSpec(kids, -1), o, w = null;
       [o, j] = this.opt(kids, j);
       if (o && !spec) [j, spec, act] = this.ovSpec(kids, j);
-      let w = null;
-      for (const [k, v] of optList(o ? this.str(o) : "")) if (k === "onlytextwidth") w = "100%"; else if (k === "totalwidth" && v) w = colWidth(v);
+      for (const [k, v] of optList(o ? this.str(o) : "")) if (k === "onlytextwidth") w = "\\textwidth"; else if (k === "totalwidth" && v) w = v;
+      ctx.st.al = ""; ctx.colCss = w && this.columnCss(w, kids.slice(j + 1));
       const mode = act === "only" || act === "invisible" ? act : "uncover", ov = spec && act !== "alert" && act !== "structure";
       if (ov && mode === "only") ctx.only = spec;
-      return [o, j, ' class="bcols' + (w ? " spread" : "") + (ov ? ' ov" data-ov="' + esc(spec) + '" data-ovm="' + mode : "") + '"',
-        w && '<span class="colpad" style="width:calc(100% - ' + w + ')"></span>'];
+      return [o, j, ' class="bcols' + (ov ? ' ov" data-ov="' + esc(spec) + '" data-ovm="' + mode : "") + (w ? '" style="text-align:left"' : '"')];
+    },
+    // the columns' style in a row of width w. A length is a share of the text's width (the paper's less 1 cm a side), so it
+    // keeps its proportion at any size of the slide; w can pass the text's width
+    columnCss(w, kids) {
+      const text = (slidePaper(this.clsOpt)[0] - 20) * 2.84528;
+      const share = (s) => { const m = /^([\d.]+)pt$/.exec(s); return m ? (m[1] / text * 100).toFixed(3) + "%" : s; };
+      const f = /^\s*(\d*\.?\d*)\s*\\(?:textwidth|linewidth|columnwidth|hsize)/.exec(w), left = { "%": 0, em: 0, ex: 0 };
+      const add = (s, k) => { const m = /^([\d.]+)(%|em|ex)$/.exec(s); if (m) left[m[2]] += k * m[1]; };
+      add(f ? (f[1] || 1) * 100 + "%" : share(colWidth(w)), 1);
+      let n = 0;
+      kids.forEach((x, i) => {
+        const env = x.t === "e" && x.env === "column", a = env ? x.kids : kids;
+        if (!env && this.csName(x) !== "column") return;
+        const [cw] = this.arg(a, this.opt(a, this.spec(a, env ? -1 : i))[1]);
+        add(share(colWidth(this.str(cw))), -1); n++;
+      });
+      const gap = Object.entries(left).filter(([, v]) => v).map(([u, v]) => (v / (n - 1)).toFixed(3) + u).join(" - -") || "0%";
+      let first = true;
+      return (s) => { const css = "width:" + share(colWidth(s)) + (first ? "" : ";margin-left:max(0%, " + gap + ")"); first = false; return css; };
     },
     // an overlay command's argument (after its <spec>): shown, as every step is; \invisible's takes its room, unseen
     overlayArg(nodes, i, ctx, flow, mode) {
