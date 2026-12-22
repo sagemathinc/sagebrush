@@ -1050,6 +1050,7 @@ version = "0.1.0"
 dependencies = [
  "sagebrush-ap",
  "sagebrush-arith",
+ "sagebrush-ball",
  "sagebrush-bigint",
  "sagebrush-classgroup",
  "sagebrush-galois",
