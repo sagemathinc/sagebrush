@@ -2016,6 +2016,7 @@ def _simple_factors(M):
         D = _minimal_level(D)
         descend = descend or D.level() != M.level()
         if D.sign():
+            D._orbit = True
             factors.append(D)
             continue
         A = D.ambient()
@@ -2027,7 +2028,9 @@ def _simple_factors(M):
                 rows = [[_Fr(str(star[i,j])) - (sign if i == j else 0) for j in range(d)] for i in range(d)]
                 K = _kernel(rows, d)
                 if K:
-                    factors.append(_ModularSymbolsSubspace(A, _mat_mul(K, D._B), "cuspidal", sign))
+                    F = _ModularSymbolsSubspace(A, _mat_mul(K, D._B), "cuspidal", sign)
+                    F._orbit = True
+                    factors.append(F)
     if descend:
         _discover_levels(M.ambient())
     return sorted(factors, key=_factor_key)
@@ -2221,6 +2224,56 @@ class _ModularSymbolsSubspace:
             return cache[n]
 
         return K, [coeff(n) for n in indices]
+
+    def _orbit_rows(self, prec):
+        """Echelon coefficient rows of a simple cuspidal factor's newforms.
+
+        The factor D is new at its level L and irreducible: the Hecke
+        algebra acts on it through a field K of degree d = dim D, and D is
+        one-dimensional over K. So v -> v rho(t) is a bijection K -> D for
+        the first basis vector v, and the coordinates of v rho(T_n) are d
+        linear functionals on K that span its dual. Their series
+        sum_n (v rho(T_n))_j q^n therefore span the forms of the Galois
+        orbit. Rows are computed past the Sturm bound, where d independent
+        forms stay independent, then echelonized and truncated."""
+        from _sage_modular import _cusp_echelon
+        from sage_all import prime_range
+        d = self.dimension()
+        L, k = self.level(), self.weight()
+        work = max(prec, int(self._A.sturm_bound()) + 2)
+        ch = _charge()
+        rho = {}  # rho(T_(p^r)) for the prime powers below work, in basis rows
+        for p in prime_range(work):
+            H = self.hecke_matrix(p)
+            Tp = [[_Fr(str(H[i, j])) for j in range(d)] for i in range(d)]
+            ch.take(sum(_row_bytes(r) for r in Tp))
+            prev, cur, q = [[_Fr(int(i == j)) for j in range(d)] for i in range(d)], Tp, p
+            rho[p] = Tp
+            while q * p < work:
+                nxt = _mat_mul(cur, Tp)
+                if L % p:
+                    # T_(p^(r+1)) = T_p T_(p^r) - p^(k-1) T_(p^(r-1)) away from L.
+                    c = p ** (k - 1)
+                    nxt = [[a - c * b for a, b in zip(r1, r2)] for r1, r2 in zip(nxt, prev)]
+                q *= p
+                rho[q] = nxt
+                prev, cur = cur, nxt
+        rows = [[_Fr(0)] * work for _ in range(d)]
+        for n in range(1, work):
+            v = [_Fr(int(j == 0)) for j in range(d)]
+            m = n
+            for p, _ in (_factor(n) if n > 1 else []):
+                q = 1
+                while m % p == 0:
+                    m //= p
+                    q *= p
+                v = _mat_mul([v], rho[q])[0]
+            for j in range(d):
+                rows[j][n] = v[j]
+        basis = _cusp_echelon(rows)
+        if len(basis) != d:
+            raise ArithmeticError("internal error: a simple factor gave %d forms, expected %d" % (len(basis), d))
+        return [r[:prec] for r in basis]
 
     def q_expansion_basis(self, prec=None):
         """Echelon q-expansions of the cuspidal forms, with each sign counted once."""

@@ -54,3 +54,10 @@ show("fresh boundary rank", lambda: [(ModularSymbols(N, use_cache=False).boundar
 show("zero cuspidal", lambda: [(list(ModularSymbols(N, k, use_cache=False).cuspidal_submodule().q_expansion_basis(8)),
                                 ModularSymbols(N, k, use_cache=False).cuspidal_submodule().dual_hecke_matrix(2).dimensions(),
                                 CuspForms(N, k).dimension()) for N, k in ((10, 2), (4, 4))])
+
+# The q-expansions of simple factors (one Galois orbit of newforms each).
+for N, s in [(37, 0), (23, 1), (63, -1), (85, 1)]:
+    show("factor q-expansions %d %d" % (N, s), lambda: [(D.level(), D.sign(), list(D.q_expansion_basis(10)))
+                                                         for D in ModularSymbols(N, 2, s).cuspidal_submodule().simple_factors()])
+show("factor q-expansions weight 4", lambda: sorted(str(list(D.q_expansion_basis(8)))
+                                                    for D in ModularSymbols(23, 4, 1).cuspidal_submodule().simple_factors()))
