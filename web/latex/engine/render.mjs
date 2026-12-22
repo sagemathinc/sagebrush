@@ -1593,7 +1593,7 @@ class Renderer {
             sp += ch;
           }
           al = /c/.test(sp) ? "c" : /r/.test(sp) ? "r" : "l";
-          content = [{ t: "g", kids: a3 }]; tail = cell.slice(q3 + 1);
+          content = a3; tail = cell.slice(q3 + 1);
           const pm = /[pmb]\{([^{}]*)\}/.exec(sp);
           mc = { para: !!pm || /X/.test(sp), l: (/^\|+/.exec(sp) ?? [""])[0].length, r: (/\|+$/.exec(sp) ?? [""])[0].length, w: pm ? cssDim(pm[1].trim().replace(/^\+\s*/, "")) : null };
         }

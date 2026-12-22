@@ -183,7 +183,7 @@ const table = (h) => (/<table[\s\S]*?<\/table>/.exec(h) ?? [h.slice(0, 400)])[0]
   const run = (body) => new Engine({}).update("\\documentclass{article}\\usepackage{array}\\begin{document}" + body + "\\end{document}", {});
   const witness = new Engine({}).update(source, {});
   const ts = witness.chunks.join("").match(/<table[\s\S]*?<\/table>/g) || [];
-  check(ts.length === 15 && !witness.problems.some((p) => p.kind === "command" || p.kind === "math"), "ordinary regression witnesses contain no command or math errors", [ts.length, witness.problems]);
+  check(ts.length === 17 && !witness.problems.some((p) => p.kind === "command" || p.kind === "math"), "ordinary regression witnesses contain no command or math errors", [ts.length, witness.problems]);
   check(/class="al-l">X<\/td>/.test(ts[1]) && /class="al-l">WIDE<\/td>/.test(ts[1]), "raggedleft does not change a fixed l column's alignment", ts[1]);
   check(/class="al-l"[^>]*>X<\/td>/.test(ts[2]), "a cell's own raggedright overrides its paragraph column's centering", ts[2]);
   check(/>X<\/td>/.test(ts[3]) && !/bgroup|egroup|unk/.test(ts[3]), "bgroup/egroup in a template provide grouping without printed command names", ts[3]);
@@ -196,6 +196,8 @@ const table = (h) => (/<table[\s\S]*?<\/table>/.exec(h) ?? [h.slice(0, 400)])[0]
   check(ts[10] === ts[11] && /§/.test(ts[10]), "control-word terminator spaces do not add insertion padding", [ts[10], ts[11]]);
   check(/ /.test(ts[12]) && /  /.test(ts[13]) && ts[12] !== ts[13], "quad and qquad preserve one and two em spaces", [ts[12], ts[13]]);
   check(witness.problems.filter((p) => p.kind === "not-rendered" && p.name.includes("counter-dependent")).length === 1 && />A<\/td>/.test(ts[14]) && />B<\/td>/.test(ts[14]) && !/>[12]/.test(ts[14]), "counter-dependent declarations are dropped and diagnosed once while the table cells stay visible", [witness.problems, ts[14]]);
+  check(/<span class="b">A!<\/span>B<\/td>/.test(ts[15]), "a multicolumn argument's font reaches its suffix but not following ordinary text", ts[15]);
+  check(/class="al-l"[^>]*>X<\/td>/.test(ts[16]), "multicolumn's own paragraph content overrides its template alignment", ts[16]);
   const explicit = run("\\newcounter{r}\\begin{tabular}{l}\\stepcounter{r}\\arabic{r}. A\\\\\\stepcounter{r}\\arabic{r}. B\\end{tabular}");
   check(/1\. A/.test(explicit.chunks.join("")) && /2\. B/.test(explicit.chunks.join("")) && !explicit.problems.length, "explicit row counter commands keep their existing behavior", explicit.problems);
 }
