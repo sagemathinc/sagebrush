@@ -51,7 +51,7 @@ try {
     // (the account's endpoint, answered by the test while a case sets fetchAnswer: {responseCode, body}; null: 404)
     else if (m.method === "Fetch.requestPaused") {
       fetchAsked++;
-      // (N1: the in-tab agents' chooser, /linux-proto/client.mjs, answered by fetchRoute while a case sets it)
+      // (a route a case answers itself, while it sets fetchRoute; none does now)
       const a = fetchRoute?.(m.params.request.url) ?? fetchAnswer ?? { responseCode: 404, body: "" };
       cdp.send(JSON.stringify({ id: ++n, method: "Fetch.fulfillRequest", params: { requestId: m.params.requestId, responseCode: a.responseCode, responseHeaders: [{ name: "content-type", value: a.type ?? "application/json" }], body: Buffer.from(a.body).toString("base64") } }));
     }
@@ -422,16 +422,10 @@ try {
   //  (they weren't: the header's status opened only Claude and Codex); and where the chooser can't load, the status
   //  opens its popover (it never opened in that mode)
   {
-    // (a stand-in for /linux-proto/client.mjs, the prototype's in-tab agents (not part of the site): its chooser's DOM)
-    const STAND_IN = `const AG = { claude: { name: "Claude in browser", short: "Claude" }, codex: { name: "Codex in browser", short: "Codex" } }; const chats = {};
-export function offer(p) { p.ready?.({ agentOf: (id) => (chats[id] ? AG[chats[id]] : null), showChat: () => {}, turn: () => ({ interrupt() {}, answer() {}, done: Promise.resolve() }),
-  choose: (id) => new Promise((done) => { const el = (t, c, x) => Object.assign(document.createElement(t), { className: c ?? "", textContent: x ?? "" }); const dlg = el("div", "lp-dlg"), box = el("div", "lp-box"), two = el("div", "lp-two");
-    for (const [aid, a] of Object.entries(AG)) { const b = el("button", "lp-opt lp-agent", a.short); b.onclick = () => { chats[id] = aid; dlg.remove(); done(aid); }; two.append(b); }
-    const row = el("div", "lp-row"), c = el("button", "", "Cancel"); c.onclick = () => { dlg.remove(); done(null); }; row.append(c); box.append(el("h2", "", "Agent for this chat"), two, row); dlg.append(box); document.body.append(dlg); }) }); }`;
-    await send("Fetch.enable", { patterns: [{ urlPattern: "*/linux-proto/*" }] });
-    fetchRoute = (url) => (/\/linux-proto\/client\.mjs/.test(url) ? { responseCode: 200, type: "text/javascript", body: STAND_IN } : { responseCode: 404, body: "" });
+    // (the in-browser agents' chooser is the page's own (page/linux-frame.ts); this loopback page is given a loopback Linux
+    //  origin (workspace/linux-origin.ts), never loaded here: no turn is sent)
     await fresh(1600, { query: "&ui=next&chat" });
-    await ev(`(localStorage.setItem('lp-proto', '1'), true)`);
+    await ev(`(localStorage.setItem('lp-proto', '1'), localStorage.setItem('lp-linux-origin', 'http://localhost:1'), true)`);
     await send("Page.reload");
     await sleep(500);
     await until(`document.readyState === 'complete' && !!document.querySelector('#editor .mb')`);
@@ -447,8 +441,8 @@ export function offer(p) { p.ready?.({ agentOf: (id) => (chats[id] ? AG[chats[id
     ok("N1-chooser-picker", pk.picker && !pk.chooser, "the Open model card: the chooser closes, the open models' picker opens", pk);
     await ev(`(() => { const h = ${picker}; [...(h?.parentElement?.querySelectorAll('button') ?? [])].find((b) => b.textContent === 'Cancel')?.click(); return true; })()`);
     await sleep(300);
-    // (the chooser's code not there (a site without it): the status's popover instead)
-    fetchRoute = () => ({ responseCode: 404, body: "" });
+    ok("N1-chooser-noframe", await ev(`!document.querySelector('.lp-panel') && !document.querySelector('iframe[src*="/linux/frame"]')`), "choosing never makes the Linux frame: it waits for a turn or >_");
+    // (no Linux origin for this page (a hosted origin without one, PROD): the status's popover instead)
     await fresh(1600, { query: "&ui=next&chat" });
     await ev(`(localStorage.setItem('lp-proto', '1'), true)`);
     await send("Page.reload");
@@ -458,9 +452,7 @@ export function offer(p) { p.ready?.({ agentOf: (id) => (chats[id] ? AG[chats[id
     await ev(`(document.getElementById('who').click(), true)`);
     await until(`!document.getElementById('who-info').hidden`, 10000).catch(() => {});
     const pop = await ev(`({ shown: !document.getElementById('who-info').hidden, om: !!document.querySelector('#who-info .om-who-use'), expanded: document.getElementById('who').getAttribute('aria-expanded') })`);
-    ok("N1-who-fallback", pop.shown && pop.om && pop.expanded === "true", "lp-proto with no chooser to load: the status opens its popover, with the open models' entry", pop);
-    fetchRoute = null;
-    await send("Fetch.disable");
+    ok("N1-who-fallback", pop.shown && pop.om && pop.expanded === "true", "lp-proto with no Linux origin for this page: the status opens its popover, with the open models' entry", pop);
   }
   // ---- N1: the classic page as it was: no Home, the address left alone, the Agents title and its switch, the wordmark
   {

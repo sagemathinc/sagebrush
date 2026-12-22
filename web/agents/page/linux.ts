@@ -1,16 +1,26 @@
-// The Agents page (web/agents/page.ts): the /linux/ prototype's agents in the browser.
+// The Agents page (web/agents/page.ts): Claude and Codex in the browser, in Linux in a frame on the Linux origin
+// (./linux-frame.ts draws them here; web/workspace/agent-frame-host.ts is the port and its grant; the frame itself is
+// web/cloud/linux's /linux/frame). This module gives the frame what it may use: the GRANT, below.
 import { runningTurn } from "../../workspace/agent-chat/events";
 import { RUN_VERBS, type PairState, type RunSide } from "../../workspace/agent-pair";
 import type { Grant } from "../../workspace/agent-grant";
 import { runVerbsFor } from "../../workspace/run-holder";
 import type { Workspace } from "../../workspace/api";
 import { handoffMarkdown } from "../../workspace/agent-chat/transcript";
+import { authorOf } from "../../workspace/author";
+import type { FrameCall, ToolResult } from "../../workspace/agent-frame-host";
+import { linuxOrigin } from "../../workspace/linux-origin";
+import { fileTools, FILE_TOOLS, type FileToolsDeps } from "../om/file-tools";
+import { linuxGrant, RUN_NAMES, runArgs } from "./linux-grant";
 import { agentRuns } from "./agent-pane";
+import { personName } from "./account";
 import { toast } from "./dom";
 import { renderHeader } from "./header";
+import { linuxAgents } from "./linux-frame";
+import { openLocationFile } from "./location-file";
 import { renderComposer } from "./render";
 import { submit } from "./send";
-import { current } from "./session";
+import { current, state } from "./session";
 import { addMarker } from "./sidebar";
 import { editor, linuxClaude, linuxOf, pageAgent, pendingFirst, setLinuxClaude, setPendingFirst, workspace } from "./state";
 import { chooseOpenModel, hasOpenModel, stopOpenModel } from "./open-models";
@@ -20,52 +30,92 @@ import type { Thread } from "../../workspace/agent-chat/events";
 import type { OMThread } from "../om/label";
 
 // ---------------------------------------------------------------------------
-// The /linux/ prototype (localhost:41959 only, served by the prototype's own server): with no agent connected, the
-// first message offers "Claude in browser", Claude Code in Linux in this tab (/linux-proto/client.mjs, not part of the
-// site's build). Once it is running, chats go to it (the session's local turn, `demo` above).
-let linuxProtoOpen = false;
+// THE GRANT: what Claude or Codex in this tab may touch of the person's files. The guest runs Claude Code with
+// --dangerously-skip-permissions (and Codex with no approvals), so inside its Linux it does anything; this list, checked
+// again for every call by agent-frame-host.ts (a running turn of that chat's agent, a tool named here), is its whole
+// reach outside that Linux:
+//   - the address-based file tools (om/file-tools.ts, as open models have them): volumes, ls, read, open and
+//     notebook_check wherever the Files section reaches (this browser, Cloud, the person's hosts); write and edit in
+//     THIS BROWSER ONLY (writeHosts is off, with no switch for it yet), never in /Cloud/ (Cloud's), only where the
+//     place keeps history, each change credited to the agent (S6) and made only on a revision it read;
+//   - the run verbs run_notebook, run_file and latex_build, on this browser's files (a notebook run in the chat's pane,
+//     its outputs saved there; a script in the page's sandbox; a LaTeX build, nothing written);
+//   - nothing else: no workspace verbs (the prototype's workspace_*), no host terminal, no keys, no Cloud writes.
+const NAMES: Record<string, string> = { "agent:claude-in-browser": "Claude in your browser", "agent:codex-in-browser": "Codex in your browser" };
+// (each chat's revisions read, by its agent: a change only on a version it read, a read in one turn serving the next)
+const seenBy = new Map<string, Set<string>>();
+const seenOf = (key: string) => { let s = seenBy.get(key); if (!s) { s = new Set(); seenBy.set(key, s); } return s; };
+const katex = () => (import(new URL("../sagebrush-math.js", import.meta.url).href) as Promise<{ renderToString?: (tex: string, o: Record<string, unknown>) => string }>)
+  .then((m) => (typeof m.renderToString === "function" ? { renderToString: m.renderToString } : null), () => null);
+/** The file tools for one chat's agent: its changes by it (S6), shown in that chat, this browser only. */
+function filesFor(c: FrameCall): FileToolsDeps {
+  return {
+    open: (loc, e, _shown) => openLocationFile(loc, e, c.chat),
+    person: personName,
+    katex,
+    writeHosts: () => false,
+    author: () => authorOf({ kind: "agent", actor: c.actor, label: NAMES[c.actor] ?? "An agent in your browser", place: "this browser", person: personName() || null }),
+    seen: seenOf(`${c.chat}\u0000${c.actor}`),
+  };
+}
+const text = (t: string, isError = false): ToolResult => ({ content: [{ type: "text", text: t }], ...(isError ? { isError: true } : {}) });
+const RUN_OUT = 256 << 10;
+/** A guest's tool call, checked by the frame host already (granted, during its chat's turn): answered here. */
+export async function frameCall(c: FrameCall, signal: AbortSignal): Promise<ToolResult> {
+  if (RUN_NAMES.has(c.name)) {
+    let params;
+    try { params = runArgs(c.name, c.args); } catch (e) { return text(String((e as Error).message), true); }
+    const r = await linuxRun(c.actor, `workspace.${c.name}`, params, c.chat) as { result?: Record<string, unknown>; error?: { code: string; message: string } };
+    if (r?.error) return text(`${r.error.code}: ${r.error.message}`, true);
+    if (c.name === "latex_build") {
+      // (the report as text, the pages as images: what the agent made, seen)
+      const { pages = [], ...rest } = (r?.result ?? {}) as { pages?: { n?: number; w?: number; h?: number; png?: string }[] };
+      const imgs = (Array.isArray(pages) ? pages : []).filter((p) => p && typeof p.png === "string" && p.png.length < 1 << 20).slice(0, 4);
+      const t = JSON.stringify({ ...rest, pages: imgs.map((p) => ({ n: p.n, w: p.w, h: p.h })) });
+      return { content: [{ type: "text", text: t.length > RUN_OUT ? t.slice(0, RUN_OUT) : t }, ...imgs.map((p) => ({ type: "image" as const, data: p.png!.replace(/^data:image\/png;base64,/, ""), mimeType: "image/png" as const }))] };
+    }
+    const t = JSON.stringify(r?.result ?? null);
+    return text(t.length > RUN_OUT ? JSON.stringify({ cut: true, result: t.slice(0, RUN_OUT) }) : t);
+  }
+  if (!FILE_TOOLS.some((t) => t.name === c.name)) return text(`no tool ${c.name}`, true);
+  const out = await fileTools(filesFor(c)).call(c.name, c.args, signal);
+  const imgs = (out.images ?? []).flatMap((u) => { const m = /^data:(image\/(?:png|jpeg));base64,([A-Za-z0-9+/]+=*)$/.exec(u); return m ? [{ type: "image" as const, data: m[2], mimeType: m[1] as "image/png" | "image/jpeg" }] : []; });
+  return { content: [{ type: "text", text: out.text }, ...imgs], ...(out.isError ? { isError: true } : {}) };
+}
+
+/** Claude and Codex in this browser, made once: ready at once (nothing starts until a chat's turn or >_ needs it). */
 export async function offerLinuxClaude(): Promise<void> {
-  if (linuxProtoOpen || linuxClaude) return;
-  linuxProtoOpen = true;
+  if (linuxClaude) return;
+  const origin = linuxOrigin();
+  if (!origin) return;
   try {
-    const m = await import(/* @vite-ignore */ new URL("/linux-proto/client.mjs", location.href).href);
-    m.offer({
-      ready: (c: typeof linuxClaude) => {
-        setLinuxClaude(c);
-        renderComposer();
-        renderHeader(); // (after the composer: its placeholder names the agent, "Message Codex…")
-      },
-      // (Sagebrush's tools for the agent in browser: the workspace as that agent sees it (forAgent: its changes credited to
-      //  its own actor, agent:claude-in-browser or agent:codex-in-browser), served to the guest as an MCP server; null
-      //  until the page has a workspace)
-      workspace: (actor: string) => (workspace && /^agent:(claude|codex)-in-browser$/.test(actor) ? workspace.forAgent(actor) : null),
-      // (the run verbs for the agent in browser, as the pairing agent has them (run-verbs.ts through runVerbsFor): a
-      //  notebook run in the chat's pane, its outputs shown and saved; a file run in the page's sandbox. The call is
-      //  bound to the chat shown and its running turn, as a pairing's run.context binds it. The prototype has no grant
-      //  dialog yet (#15053 c): the grant here is the whole workspace with "May run code", for this page only)
-      run: (actor: string, method: string, params: unknown) => linuxRun(actor, method, params),
-    });
+    setLinuxClaude(linuxAgents({ origin, grant: linuxGrant, call: frameCall, say: (t) => toast(t, 8000) }));
+    renderComposer();
+    renderHeader(); // (after the composer: its placeholder names the agent, "Message Codex…")
   } catch (e) {
-    linuxProtoOpen = false;
-    toast(`Couldn't load the agent in browser: ${String((e as Error)?.message ?? e)}`, 8000);
+    toast(`Couldn't start the agent in browser: ${String((e as Error)?.message ?? e)}`, 8000);
   }
 }
 
 // (the run verbs for the workspace they were made for: made again when the page's workspace is another)
 let linuxRunVerbs: { ws: Workspace; verbs: ReturnType<typeof runVerbsFor> } | null = null;
-/** The run verbs the in-browser agent's tools offer (its MCP server's run_notebook and run_file), and no others. */
+/** The run verbs the in-browser agent's tools offer, and no others. */
 const LINUX_RUN_VERBS = new Set(["workspace.run_notebook", "workspace.run_file", "workspace.latex_build"]);
-/** An in-browser agent's run verb call: its result, or { error: { code, message } }. */
-function linuxRun(actor: string, method: string, params: unknown): Promise<unknown> {
+/** An in-browser agent's run verb call, bound to the chat that called it and that chat's running turn (as a pairing's
+ *  run.context binds it): its result, or { error: { code, message } }. The grant is this browser's whole workspace
+ *  with "May run code", for this page only (no grant dialog yet, #15053 c). */
+function linuxRun(actor: string, method: string, params: unknown, chat: string): Promise<unknown> {
   return new Promise((resolve) => {
     if (!workspace || !/^agent:(claude|codex)-in-browser$/.test(actor)) return resolve({ error: { code: "missing", message: "The Sagebrush workspace isn't open on the page." } });
     if (!LINUX_RUN_VERBS.has(method) || !(RUN_VERBS as readonly string[]).includes(method)) return resolve({ error: { code: "invalid", message: `no run verb ${method}` } });
+    const thread = state.threads.find((t) => t.id === chat);
+    const turn = thread ? runningTurn(thread) : null;
+    if (!thread || !turn) return resolve({ error: { code: "invalid", message: "no running turn in that chat" } });
     if (linuxRunVerbs?.ws !== workspace) linuxRunVerbs = { ws: workspace, verbs: runVerbsFor(agentRuns(workspace)) };
     const verbs = linuxRunVerbs.verbs;
-    const thread = current(), turn = runningTurn(thread);
     const now = Date.now();
     const mine = linuxOf(thread.id);
-    const grant: Grant = { id: "linux-proto", agent: mine?.name ?? "agent in browser", client: mine?.short === "Codex" ? "codex" : "claude-code", folders: ["/"], write: true, run: true, expires: null, created: now, lastUsed: now };
+    const grant: Grant = { id: "linux-frame", agent: mine?.name ?? "agent in browser", client: /codex/.test(actor) ? "codex" : "claude-code", folders: ["/"], write: true, run: true, expires: null, created: now, lastUsed: now };
     let done = false;
     const end = (v: unknown) => { if (!done) { done = true; resolve(v); } };
     const side: RunSide = {
@@ -75,7 +125,7 @@ function linuxRun(actor: string, method: string, params: unknown): Promise<unkno
       onChange: () => () => {},
       reply: (result) => end({ result }),
       fail: (code, message) => end({ error: { code, message } }),
-      ...(turn ? { context: { conversation: thread.id, turnId: turn.turn_id } } : {}),
+      context: { conversation: thread.id, turnId: turn.turn_id },
     };
     verbs.serve(method, params, side).catch((e) => end({ error: { code: "internal", message: String((e as Error)?.message ?? e) } }));
   });
