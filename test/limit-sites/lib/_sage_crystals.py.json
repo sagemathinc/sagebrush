@@ -3,6 +3,14 @@
   "class": "coverage",
   "owner": "crystals and Lie theory"
  },
+ "lib/_sage_crystals.py :: KirillovReshetikhinGeneric.__init__ :: raise NotImplementedError(\"Kirillov-Reshetikhin crystals of type %r with (r,s)=(%d,%d)\" % (ct, r, s)) #0": {
+  "class": "coverage",
+  "owner": "crystals and Lie theory"
+ },
+ "lib/_sage_crystals.py :: KirillovReshetikhinGeneric._elements :: raise NotImplementedError(\"the elements of %s\" % self._repr) #0": {
+  "class": "coverage",
+  "owner": "crystals and Lie theory"
+ },
  "lib/_sage_crystals.py :: KirillovReshetikhinGeneric._zero_capacity :: raise NotImplementedError(\"the 0-arrows of Kirillov-Reshetikhin crystals of type %r with r=%s are not available\" % (ct, self._r)) #0": {
   "class": "coverage",
   "owner": "crystals and Lie theory"

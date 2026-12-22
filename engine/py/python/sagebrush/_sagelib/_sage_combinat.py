@@ -45,13 +45,9 @@ def _nonneg(v, name="n"):
 
 
 def _is_int(v):
-    # an integer argument (Permutations(3)) rather than a collection
-    if isinstance(v, (str, bytes, list, tuple, set, frozenset, dict, range)):
-        return False
-    try:
-        return int(v) == v
-    except (TypeError, ValueError):
-        return False
+    # an integer argument (Permutations(3)) rather than a collection; a real
+    # number is neither, even 3.0, as in Sage
+    return hasattr(v, "__index__")
 
 
 def _same(a, b):
@@ -389,16 +385,32 @@ def stirling_number2(n, k):
         sage: stirling_number2(5, 2), stirling_number2(10, 4)
         (15, 34105)
     """
-    n, k = _nonneg(n), _int(k)
+    n, k = _int(n), _int(k)
+    if n < 0 and k < 0:
+        # (the recurrence, run back to negative n and k, gives the other kind)
+        return stirling_number1(-k, -n)
     if k < 0 or k > n:
         return _Z(0)
-    row = [1] + [0] * k
-    for i in range(1, n + 1):
-        new = [0] * (k + 1)
-        for j in range(1, min(i, k) + 1):
-            new[j] = j * row[j] + row[j - 1]
-        row = new
-    return _Z(row[k])
+    if n - k > 64 and k > 1:
+        # (the surjections onto k blocks, by inclusion and exclusion, over k!)
+        total, binomial, factorial = 0, 1, 1
+        for j in range(k):
+            total += (-binomial if j & 1 else binomial) * (k - j) ** n
+            binomial = binomial * (k - j) // (j + 1)
+            factorial *= j + 1
+        return _Z(total // factorial)
+    return _Z(_stirling_band(n, k, lambda i, j: j))
+
+
+def _stirling_band(n, k, factor):
+    """The triangle t(i, j) = factor(i, j) t(i - 1, j) + t(i - 1, j - 1) at
+    (n, k): only its diagonals 0 to n - k are read."""
+    # (diag[d] is t(j + d, j), j from 0 to k)
+    diag = [1] + [0] * (n - k)
+    for j in range(1, k + 1):
+        for d in range(1, n - k + 1):
+            diag[d] += factor(j + d, j) * diag[d - 1]
+    return diag[n - k]
 
 
 def stirling_number1(n, k):
@@ -410,16 +422,15 @@ def stirling_number1(n, k):
         sage: stirling_number1(5, 2), stirling_number1(4, 4)
         (50, 1)
     """
-    n, k = _nonneg(n), _int(k)
+    n, k = _int(n), _int(k)
+    if n < 0 and k < 0:
+        # (the recurrence, run back to negative n and k, gives the other kind)
+        return stirling_number2(-k, -n)
     if k < 0 or k > n:
         return _Z(0)
-    row = [1] + [0] * k
-    for i in range(1, n + 1):
-        new = [0] * (k + 1)
-        for j in range(1, min(i, k) + 1):
-            new[j] = (i - 1) * row[j] + row[j - 1]
-        row = new
-    return _Z(row[k])
+    if k == 0:
+        return _Z(int(n == 0))
+    return _Z(_stirling_band(n, k, lambda i, j: i - 1))
 
 
 def bell_number(n):
@@ -430,7 +441,9 @@ def bell_number(n):
         sage: [bell_number(n) for n in range(8)]
         [1, 1, 2, 5, 15, 52, 203, 877]
     """
-    n = _nonneg(n)
+    n = _int(n)
+    if n < 0:
+        raise ArithmeticError("Bell numbers not defined for negative indices")
     row = [1]
     for _ in range(n):
         new = [row[-1]]
@@ -626,6 +639,45 @@ def _integer_lists(n, minp, maxp, lo, hi, slope, min_slope=None):
             _admit_depth(len(stack), "The integer lists of %d (a stack %d parts deep)" % (n, len(stack)))
 
 
+def _bounded_partitions(n, a, b, lo, hi):
+    """The number of partitions of n into at least lo and at most hi parts,
+    each from a to b (a >= 1), with no partition listed.
+
+    k such parts are k times a and a partition of n - k a into at most k
+    parts, each at most c = b - a: the Gaussian binomial (k + c over k)
+    counts those by their sum. It is the one for k - 1 times
+    (1 - x^(k + c)) / (1 - x^k), so each k costs two passes over n + 1
+    coefficients.
+    """
+    if n == 0:
+        return int(lo <= 0 <= hi)
+    if b < a:
+        return 0
+    b = min(b, n)
+    hi, lo = min(hi, n // a), max(lo, -(-n // b))
+    if a == 1 and b == n and lo == 1 and hi == n:
+        return int(number_of_partitions(n))
+    if hi < lo:
+        return 0
+    if lo == -(-n // b) and hi == n // a and b - a < hi:
+        # any number of parts: one pass for each size
+        ways = [1] + [0] * n
+        for size in range(a, b + 1):
+            for m in range(size, n + 1):
+                ways[m] += ways[m - size]
+        return ways[n]
+    c, top = b - a, n - a  # (the sums still of use: n - k a, k >= 1)
+    ways, total = [1] + [0] * top, 0
+    for k in range(1, hi + 1):
+        for m in range(top, k + c - 1, -1):
+            ways[m] -= ways[m - k - c]
+        for m in range(k, top + 1):
+            ways[m] += ways[m - k]
+        if k >= lo:
+            total += ways[n - k * a]
+    return total
+
+
 def _constraints(bounds):
     return ", ".join("%s=%s" % (key, bounds[key]) for key in sorted(bounds))
 
@@ -655,6 +707,8 @@ class Partitions(_FiniteFamily):
             raise ValueError("the minimum slope must be nonpositive")
         self._slope_bounds = min_slope is not None or max_slope is not None
         self._slope = min(0, self._bounds.get("max_slope", 0))
+        if not _is_int(n):
+            raise ValueError("n must be an integer or be equal to one of None, NN, NonNegativeIntegers()")
         self._n = _nonneg(n)
         self._length = None if length is None else _nonneg(length, "length")
         self._max = self._n if max_part is None else _nonneg(max_part, "max_part")
@@ -670,23 +724,31 @@ class Partitions(_FiniteFamily):
         r = "Partitions of the integer %d" % self._n
         if self._slope_bounds:
             return r + " satisfying constraints " + _constraints(self._bounds)
+        n, a, b, lo, hi = self._n, self._min, self._max, self._lo, self._hi
+        given = set(k for k, v in self._bounds.items() if (k, v) != ("min_part", 1))
+        if not given or (n == 0 and lo == 0 and given != {"length"}):
+            return r
+        if given == {"length"}:
+            return r + " of length %d" % self._length
+        # (a bound that every partition of n meets is not named)
         conds = []
-        if "min_length" in self._bounds and "max_length" in self._bounds:
-            conds.append("having length between %d and %d" % (self._lo, self._hi))
-        elif "min_length" in self._bounds:
-            conds.append("having length at least %d" % self._lo)
-        elif "max_length" in self._bounds:
-            conds.append("having length at most %d" % self._hi)
-        length_range = bool(conds)
-        if self._length is not None:
-            conds.append("of length %d" % self._length)
-        if self._max != self._n:
-            conds.append("whose parts are at most %d" % self._max)
-        if self._min != 1:
-            conds.append("whose parts are at least %d" % self._min)
-        if length_range:
-            return "Partitions of %d " % self._n + " and ".join(conds)
-        return r + (" satisfying constraints " + ", ".join(conds) if conds else "")
+        if lo == hi:
+            conds.append("having length %d" % lo)
+        elif lo > 1 and hi < n:
+            conds.append("having length between %d and %d" % (lo, hi))
+        elif lo > 1 or n == 0:
+            conds.append("having length at least %d" % lo)
+        elif hi < n:
+            conds.append("having length at most %d" % hi)
+        if a == b and n > 1:
+            conds.append("having parts equal to %d" % a)
+        elif a > 1 and b < n:
+            conds.append("whose parts are between %d and %d" % (a, b))
+        elif a > 1:
+            conds.append("whose parts are at least %d" % a)
+        elif b < n:
+            conds.append("whose parts are at most %d" % b)
+        return ("Partitions of %d %s" % (n, " and ".join(conds))).rstrip()
 
     def _parts(self):
         return _integer_lists(self._n, self._min, self._max, self._lo, self._hi, self._slope, self._min_slope)
@@ -701,6 +763,8 @@ class Partitions(_FiniteFamily):
     def cardinality(self):
         if self._plain:
             return number_of_partitions(self._n)
+        if not self._slope_bounds:
+            return _Z(_bounded_partitions(self._n, self._min, self._max, self._lo, self._hi))
         return _Z(sum(1 for _ in self._parts()))
 
     def __len__(self):
@@ -845,6 +909,8 @@ class Compositions(_FiniteFamily):
 
     def __init__(self, n, *, length=None, min_part=None, max_part=None, min_length=None,
                  max_length=None, max_slope=None):
+        if not _is_int(n):
+            raise ValueError("n must be an integer")
         self._n = _nonneg(n)
         self._bounds = {key: _int(v) for key, v in (
             ("length", length), ("min_part", min_part), ("max_part", max_part),
@@ -1618,12 +1684,32 @@ def _from_cycles(cycles):
 
 
 def _from_cycle_string(s):
+    """The one-line form of a string: cycles in parentheses, "(1,3)(2,4)",
+    or the images in brackets, "[2, 1]"; anything else ("21", "2 1", "(1 2)",
+    "(1,2") is a ValueError, never a guess."""
+    if not s:
+        return []
+    text = s.strip()
+    if text[:1] == "[" and text[-1:] == "]":
+        return _numerals(text[1:-1], s) if text[1:-1].strip() else []
+    if text[:1] != "(" or text[-1:] != ")":
+        raise ValueError("%r is not a permutation: it has neither cycles (1,2) nor a list [2, 1]" % s)
     cycles = []
-    for part in s.replace(" ", "").split(")"):
-        part = part.lstrip("(")
-        if part:
-            cycles.append(tuple(_int(int(v)) for v in part.split(",")))
+    for part in text[:-1].split(")"):
+        part = part.strip()
+        if part[:1] != "(":
+            raise ValueError("%r is not a permutation: a cycle has no opening parenthesis" % s)
+        if part[1:].strip():
+            cycles.append(tuple(_numerals(part[1:], s)))
     return _from_cycles(cycles)
+
+
+def _numerals(text, whole):
+    values = [v.strip() for v in text.split(",")]
+    for v in values:
+        if not (v.isascii() and v.isdigit()):
+            raise ValueError("%r is not a permutation: %r is not a positive integer" % (whole, v))
+    return [int(v) for v in values]
 
 
 class _Arrangement(_ListElement):

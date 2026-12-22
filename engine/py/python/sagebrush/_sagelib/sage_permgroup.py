@@ -42,6 +42,16 @@ def _pt(x):
     return i
 
 
+def _group_point(x):
+    """A point of a group's domain as an int: 1.5 and '1' are none."""
+    if isinstance(x, (str, bytes)):
+        raise ValueError("%r is not part of the domain" % (x,))
+    try:
+        return _pt(x)
+    except (TypeError, ValueError):
+        raise ValueError("%s is not part of the domain" % (x,)) from None
+
+
 def _domain_points(domain):
     """A supplied domain as a set of int points, None when a point is not an
     integer (1.5 is no point of the group; 1.0 is 1, as in Sage)."""
@@ -253,7 +263,11 @@ class PermutationGroupElement:
     __invert__ = inverse
 
     def __pow__(self, k):
-        k = int(k)
+        try:
+            k = operator.index(k)
+        except TypeError:
+            # (1/2 and 1.5 are never cut to integers; 2.0 is refused too, as in Sage)
+            raise TypeError("a permutation's power %r is not an integer" % (k,)) from None
         base = self if k >= 0 else self.inverse()
         r = PermutationGroupElement._make(range(len(self._im)), self._parent)
         k = abs(k)
@@ -278,7 +292,7 @@ class PermutationGroupElement:
             sage: [g(i) for i in range(1, 6)]
             [2, 3, 1, 5, 4]
         """
-        i = int(i)
+        i = _pt(i)
         return _Int(self._im[i - 1] + 1) if 1 <= i <= len(self._im) else _Int(i)
 
     def __eq__(self, other):
@@ -555,7 +569,7 @@ class PermutationGroup:
         EXAMPLES::
 
             sage: DihedralGroup(4).gens()
-            [(1,2,3,4), (2,4)]
+            [(1,2,3,4), (1,4)(2,3)]
         """
         # (the trivial group's generators are [()], as Sage lists them)
         return [self._elt(g) for g in self._gens] or [self._elt(range(self._n))]
@@ -566,7 +580,7 @@ class PermutationGroup:
         EXAMPLES::
 
             sage: DihedralGroup(4).gen(1)
-            (2,4)
+            (1,4)(2,3)
         """
         return self.gens()[i]
 
@@ -890,7 +904,7 @@ class PermutationGroup:
             sage: PermutationGroup(['(1,2)(3,4)', '(2,3)']).orbit(1)
             (1, 2, 3, 4)
         """
-        return tuple(_Int(x + 1) for x in self._q("orbit", point=int(point) - 1))
+        return tuple(_Int(x + 1) for x in self._q("orbit", point=_group_point(point) - 1))
 
     def is_transitive(self, domain=None):
         """Whether the group is transitive.
@@ -978,7 +992,7 @@ class PermutationGroup:
             sage: SymmetricGroup(4).stabilizer(1).order()
             6
         """
-        r = self._q("stabilizer", point=int(point) - 1)
+        r = self._q("stabilizer", point=_group_point(point) - 1)
         H = self._sub(r["gens"])
         H._cache["order"] = r["order"]
         return H
@@ -1249,7 +1263,7 @@ class DihedralGroup(_Named):
         sage: D = DihedralGroup(5); D
         Dihedral group of order 10 as a permutation group
         sage: D.order(), D.gens()
-        (10, [(1,2,3,4,5), (2,5)(3,4)])
+        (10, [(1,2,3,4,5), (1,5)(2,4)])
     """
     def __new__(cls, n):
         # (n as Sage converts it, Integer(n): 2.5 and 3/2 are Sage's TypeErrors,
@@ -1257,7 +1271,13 @@ class DihedralGroup(_Named):
         n = _named_degree(n)
         if n < 1:
             raise ValueError("n must be positive")
-        return _named("dihedral", n, cls, "Dihedral group of order %d as a permutation group" % (2 * int(n)))
+        G = _named("dihedral", n, cls, "Dihedral group of order %d as a permutation group" % (2 * int(n)))
+        n = int(n)
+        if n >= 3:
+            # (the reflection that reverses 1, ..., n, as Sage documents it)
+            gens = [PermutationGroupElement._make(g) for g in (list(range(1, n)) + [0], list(range(n - 1, -1, -1)))]
+            PermutationGroup.__init__(G, gens, domain=range(1, n + 1))
+        return G
 
     def __init__(self, n):
         pass

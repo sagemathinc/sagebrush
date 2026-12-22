@@ -1368,6 +1368,29 @@ class FFVector:
     def __hash__(self):
         return hash(tuple(self._e))
 
+    def _first_difference(self, o, sign):
+        """The first entries of self and o that differ, or None: vectors of
+        one space are ordered by them, as in Sage."""
+        if not isinstance(o, FFVector) or len(self._e) != len(o._e) or self._base != o._base:
+            raise TypeError("unsupported operand parent(s) for %s: %r and %r" % (sign, _sa().parent(self), _sa().parent(o)))
+        return next(((a, b) for a, b in zip(self, o) if a != b), None)
+
+    def __lt__(self, o):
+        d = self._first_difference(o, "<")
+        return d is not None and bool(d[0] < d[1])
+
+    def __le__(self, o):
+        d = self._first_difference(o, "<=")
+        return d is None or bool(d[0] < d[1])
+
+    def __gt__(self, o):
+        d = self._first_difference(o, ">")
+        return d is not None and bool(d[1] < d[0])
+
+    def __ge__(self, o):
+        d = self._first_difference(o, ">=")
+        return d is None or bool(d[1] < d[0])
+
     # (with another vector: in the ring where their base rings meet, the
     # dimensions and rings checked first, _vector_op; a list or tuple is not
     # a vector, as in Sage)

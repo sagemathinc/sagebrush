@@ -1902,7 +1902,11 @@ class _KRElement(CrystalElement):
         K = self._P
         WL = K._WL
         n = K._ct._n
-        v = [self.phi(i) - self.epsilon(i) for i in range(0, n + 1)]
+        v = [self.phi(i) - self.epsilon(i) for i in range(1, n + 1)]
+        # the weight has level 0: its pairing with the canonical central
+        # element, the sum of the comarks times the simple coroots, is 0
+        comarks = K._ct.acheck()
+        v.insert(0, -sum(comarks[i + 1] * x for i, x in enumerate(v)) / comarks[0])
         return _lie.AffineWeight(WL, [_F(int(x)) for x in v] + [_F(0)])
 
     def _wt(self):
@@ -1936,7 +1940,7 @@ class KirillovReshetikhinTypeA(Crystal):
         self._space = self._classical._space
         self._WL = _lie.WeightLattice(RootSystem_(ct), True)
         self._repr = "Kirillov-Reshetikhin crystal of type %r with (r,s)=(%d,%d)" % (ct, r, s)
-        self.module_generators = (_KRElement(self, self._classical.module_generators[0]),)
+        self.module_generators = [_KRElement(self, self._classical.module_generators[0])]
 
     def index_set(self):
         """The index set 0, ..., n.
@@ -2178,14 +2182,16 @@ class KirillovReshetikhinGeneric(Crystal):
         if ct._letter == "E":
             la = _lie.WeightLattice(RootSystem_(CartanType("E%d" % ct._n)), False).fundamental_weights()
             if (ct._n, r) in ((6, 1), (6, 6), (7, 7)):
-                self._classical = HighestWeight(la[r])
+                self._classical = HighestWeight(s * la[r])
                 self._dec = "Direct sum of the crystals Family (%r,)" % (self._classical,)
             elif (ct._n, r) == (6, 2):
-                z = _lie.WeightLattice(RootSystem_(CartanType("E6")), False).zero()
+                # (the adjoint node: the weights k Lambda[2], k from 0 to s)
                 self._classical = None
-                self._dec = "Direct sum of the crystals Family (Finite dimensional highest weight crystal of type ['E', 6] and highest weight 0,\nFinite dimensional highest weight crystal of type ['E', 6] and highest weight Lambda[2])"
+                self._dec = "Direct sum of the crystals Family (%s)" % ", ".join(
+                    "Finite dimensional highest weight crystal of type ['E', 6] and highest weight %s" % (k * la[2],)
+                    for k in range(s + 1))
             else:
-                raise NotImplementedError("Kirillov-Reshetikhin crystals of type %r" % (ct,))
+                raise NotImplementedError("Kirillov-Reshetikhin crystals of type %r with (r,s)=(%d,%d)" % (ct, r, s))
         else:
             cl, shapes = _kr_shapes(ct, r, s)
             self._classical = Tableaux(cl, shapes=shapes)
@@ -2193,7 +2199,9 @@ class KirillovReshetikhinGeneric(Crystal):
         self._space = self._classical._space if self._classical is not None else None
         if self._classical is not None:
             gens = self._classical.module_generators
-            self.module_generators = (_KRElement(self, gens[-1]),)
+            # (the highest weight element of every classical component, the
+            # largest component's last)
+            self.module_generators = [_KRElement(self, g) for g in gens]
 
     def index_set(self):
         """The (affine) index set.
@@ -2220,6 +2228,8 @@ class KirillovReshetikhinGeneric(Crystal):
         return self._classical
 
     def _elements(self):
+        if self._classical is None:
+            raise NotImplementedError("the elements of %s" % self._repr)
         if getattr(self, "_cache", None) is None:
             self._cache = [_KRElement(self, b) for b in self._classical]
             self._pos = {b: k for k, b in enumerate(self._cache)}
@@ -2233,7 +2243,7 @@ class KirillovReshetikhinGeneric(Crystal):
             sage: K = crystals.KirillovReshetikhin(["D",4,1], 2, 1); K.module_generator()
             [[1], [2]]
         """
-        return self.module_generators[0]
+        return self.module_generators[-1]
 
     def weight_lattice_realization(self):
         """The extended weight lattice.

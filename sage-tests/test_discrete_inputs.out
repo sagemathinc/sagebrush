@@ -1,0 +1,158 @@
+1 (x^2 + 2*x + 2, [0, b, b + 1, 2*b + 1, 2, 2*b, 2*b + 2, b + 2, 1], [(0), (1), (2), (b), (b + 1)])
+2 (x^2 + 4*x + 2, [0, b, b + 3, 4*b + 3, 2*b + 2, 4*b + 1, 2, 2*b])
+3 [[0, b, b + 1, 1], [0, b, b^2, b + 1, b^2 + b], [0, b, b + 1, 2*b + 1, 2], [0, b, b^2, b^3, b + 1], [0, b, b + 3, 4*b + 3, 2*b + 2], [0, b, b^2, b + 2, b^2 + 2*b], [0, b, b + 4, 5*b + 4, 2*b + 6], [0, b, b^2, b^3, b^4], [0, b, b^2, b^3, b^3 + 1], [0, b, 4*b + 9, 3*b + 3, 4*b + 5], [0, b, b^2, 2*b + 2, 2*b^2 + 2*b]]
+4 [0, b, b^2, b^3, b^4]
+5 (True, [(0, 0), (0, 3), (1, 1)])
+6 True
+7 [(), ((1,2),), ((1,2,3), (1,2)), ((1,2,3,4), (1,2))]
+8 ValueError
+9 TypeError
+10 TypeError
+11 ValueError
+12 (1, 2, 3)
+13 [1, 2, 2, 3]
+14 [(3, 1, 1, 1), (3, 1, 2, 1), (3, 1, 3, 1), (3, 2, 1, 2), (3, 2, 2, 3), (3, 2, 3, 4), (3, 3, 1, 1), (3, 3, 2, 2), (3, 3, 3, 2)]
+15 [(2, 1, 1, 1), (2, 1, 2, 2), (2, 2, 1, 1), (2, 2, 2, 1), (3, 1, 1, 1), (3, 1, 2, 2), (3, 2, 1, 1), (3, 2, 2, 3), (3, 3, 1, 1), (3, 3, 2, 1)]
+16 [(['D', 4, 1], 1, 2, 1), (['D', 4, 1], 2, 1, 2), (['D', 4, 1], 2, 2, 3), (['D', 4, 1], 4, 2, 1), (['A', 2, 1], 1, 2, 1), (['A', 4, 2], 1, 2, 3), (['A', 5, 2], 1, 2, 1), (['A', 5, 2], 2, 1, 2), (['D', 3, 2], 1, 2, 3), (['D', 3, 2], 2, 1, 1), (['A', 4, 2], 2, 1, 3)]
+17 [[], [[1], [2]]]
+18 [[], [[1], [2]], [[1], [0]], [[2], [0]]]
+19 [The crystal of tableaux of type ['B', 2] and shape(s) [[1/2, 1/2]], The crystal of tableaux of type ['B', 2] and shape(s) [[], [1, 1]], The crystal of tableaux of type ['B', 2] and shape(s) [[1/2, 1/2], [3/2, 3/2]]]
+20 [[[(1,)]], [[(1,), (1,)]]]
+21 ValueError
+22 ValueError
+23 [2, 1]
+24 [2, 1]
+25 [[2, 1, 4, 3], []]
+26 [1]
+27 ValueError
+28 ValueError
+29 ValueError
+30 TypeError
+31 TypeError
+32 [1, 1, 1, 1, 1, 0, 1, 1, 1, 1, 0, 1, 5, 7, 7, 0, 1, 44, 627, 627]
+33 [1, 1, 1, 1, 1, 1, 1, 0, 0, 0, 7, 7, 1, 0, 0, 627, 627, 49, 1, 0]
+34 [1, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 2, 0, 0, 0, 1, 33, 1, 0]
+35 [1, 1, 1, 1, 1, 0, 1, 1, 1, 1, 0, 1, 5, 7, 7, 0, 1, 44, 627, 627]
+36 [1, 0, 0, 0, 0, 1, 1, 0, 0, 0, 7, 7, 4, 0, 0, 627, 627, 616, 1, 0]
+37 [10, 11, 4, 40]
+38 [340131780324, 87438760128]
+39 190680895
+40 164955700
+41 ([[4, 1], [3, 2]], [[5], [4, 1], [3, 2]])
+42 [1, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 15, 1, 0]
+43 (4498500, 895053, 859045, 4498500)
+44 (385134929685318212115518238530805474414161409066047302088185902219905926162215353683620023286043734911648286252324729454359750247697106063921885644937289291932531366457181058445568848882083123630799276731524721077701895473889620524098390166756461583019537760468074119429974178568114786791230186689246533280078647530080353592497413896170344372018916473769052256935125442281748379197469440962593811680037091755443033325364905591973760616685114149989224418234016242025815881449893483964414102595911796227153362953004617196717611636943054064397582199526926452704950538025845437598342525780864302390000065768380168995675213884382345481038377872022637919385235645645479384295289058948674517193382732196877582314820795008431533308700661702852778978136434262006054059352820987614882772711171863304301389197947121117516297635288841514162213976742761052246220452437554318503420759184528433707620816995050203273346378074985492721097453511874983196082386593279258728708505785414631608389008820929550504019562897729204173655584448916719006591167885921780014011817048594571745674148214339712671026159471071254511610454165132740361110882118029745945815796550378539226024339907337436058659802844737376537387432282657369626717490287344642192471246938801841776238594994618120484083211056366695944386986454103353142355611771131085524591849082373002523983101728906282513601158438228930828111829680450001578539571796106025157780378764205706899845948646, 1, 702571)
+45 []
+46 [1]
+47 [14/3, 11/3, 11/3]
+48 0
+49 0
+50 [3, 2]
+51 ValueError
+52 ValueError
+53 2
+54 ValueError
+55 ValueError
+56 ValueError
+57 (1, 3)
+58 (-1, -1)
+59 (0, 1)
+60 ValueError
+61 ((1, 1), (0, 2))
+62 ((1, 1), (2, 2), Error-and-erasure channel creating 1 errors and 2 erasures of input space Vector space of dimension 3 over Finite Field of size 7 and output space The Cartesian product of (Vector space of dimension 3 over Finite Field of size 7, Vector space of dimension 3 over Finite Field of size 2))
+63 ValueError
+64 2
+65 (2, 1)
+66 ValueError
+67 ValueError
+68 ValueError
+69 [2, 1]
+70 ValueError
+71 [(['B', 3, 1], 2, 2, ['[]', '[[1], [2]]', '[[1, 1], [2, 2]]'], ['0', '-2*Lambda[0] + Lambda[2]', '-4*Lambda[0] + 2*Lambda[2]']), (['B', 3, 1], 3, 2, ['[[1]]', '[[1], [2], [3]]'], ['-Lambda[0] + Lambda[1]', '-2*Lambda[0] + 2*Lambda[3]']), (['C', 3, 1], 2, 2, ['[]', '[[1, 1]]', '[[1, 1], [2, 2]]'], ['0', '-2*Lambda[0] + 2*Lambda[1]', '-2*Lambda[0] + 2*Lambda[2]'])]
+72 [(['D', 4, 1], 2, 2, ['[]', '[[1], [2]]', '[[1, 1], [2, 2]]']), (['A', 4, 2], 1, 2, ['[]', '[[1]]', '[[1, 1]]']), (['A', 5, 2], 2, 2, ['[]', '[[1], [2]]', '[[1, 1], [2, 2]]']), (['D', 3, 2], 1, 2, ['[]', '[[1]]', '[[1, 1]]']), (['C', 2, 1], 1, 2, ['[]', '[[1, 1]]']), (['B', 2, 1], 2, 3, ['[++, []]', '[++, [[1], [2]]]']), (['B', 3, 1], 3, 3, ['[+++, [[1]]]', '[+++, [[1], [2], [3]]]']), (['D', 3, 2], 2, 2, ['[[1], [2]]']), (['D', 4, 1], 2, 1, ['[]', '[[1], [2]]'])]
+73 [(['B', 2, 1], 2, 2, [[1], [2]]), (['B', 3, 1], 2, 2, [[1, 1], [2, 2]]), (['D', 4, 1], 2, 2, [[1, 1], [2, 2]]), (['A', 4, 2], 1, 2, [[1, 1]]), (['A', 5, 2], 2, 2, [[1, 1], [2, 2]]), (['D', 3, 2], 1, 2, [[1, 1]]), (['C', 2, 1], 1, 2, [[1, 1]]), (['B', 3, 1], 3, 3, [+++, [[1], [2], [3]]]), (['B', 3, 1], 2, 1, [[1], [2]]), (['C', 3, 1], 2, 2, [[1, 1], [2, 2]])]
+74 [(['B', 2, 1], 2, 2, 11), (['E', 6, 1], 1, 2, 351), (['E', 7, 1], 7, 1, 56)]
+75 [(1,3), (1,4)(2,3), (1,5)(2,4), (1,6)(2,5)(3,4), (1,7)(2,6)(3,5), (1,8)(2,7)(3,6)(4,5)]
+76 [1, 1]
+77 ValueError
+78 ['Error-and-erasure channel creating between 0 and 1 errors and between 1 and 2 erasures of input space Vector space of dimension 3 over Finite Field of size 7 and output space The Cartesian product of (Vector space of dimension 3 over Finite Field of size 7, Vector space of dimension 3 over Finite Field of size 2)', 'Error-and-erasure channel creating 1 errors and between 1 and 2 erasures of input space Vector space of dimension 3 over Finite Field of size 7 and output space The Cartesian product of (Vector space of dimension 3 over Finite Field of size 7, Vector space of dimension 3 over Finite Field of size 2)']
+79 0
+80 (True, True, (4, 1))
+81 TypeError
+82 TypeError
+83 [(0), (1), (a), (a + 1)]
+84 [(0, 0, 0), (0, 1, 1), (0, 2, 2), (1, 0, 1), (1, 1, 2), (1, 2, 0), (2, 0, 2), (2, 1, 0), (2, 2, 1)]
+85 (False, False, True)
+86 (1,2)
+87 [1, 785887, 789419]
+88 ValueError
+89 ValueError
+90 7
+91 ValueError
+92 1
+93 4
+94 ValueError
+95 ValueError
+96 [2, 1] linear code over GF(3)
+97 [False, False, True, [0, 1, 2, a, a + 1, a + 2, 2*a, 2*a + 1, 2*a + 2], [0, 1, a, a + 1, a^2, a^2 + 1, a^2 + a, a^2 + a + 1], True]
+98 [(0, 0), (1, a), (a, a + 1), (a + 1, 1)]
+99 [[1, 1, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0], [0, 1, 1, 1, 0, 1, 1, 1, 0, 0, 0, 0, 0, 1, 1, 1, 0, 1, 1, 1, 0, 0, 0, 0, 0, 1, 1, 1, 0, 1, 1, 1, 0, 0, 0, 0, 0, 1, 1, 1, 0, 1, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], [0, 0, 1, 1, 0, 0, 1, 1, 0, 0, 1, 1, 0, 1, 3, 3, 0, 1, 3, 3, 0, 0, 2, 2, 0, 3, 5, 5, 0, 3, 5, 5, 0, 0, 2, 2, 0, 3, 5, 5, 0, 3, 5, 5, 0, 0, 2, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 0, 1, 1, 1, 0, 0, 0, 0, 0, 2, 2, 2, 0, 2, 2, 2, 0, 0, 0, 0, 0, 2, 2, 2, 0, 2, 2, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 0, 1, 1, 1, 0, 0, 0, 0, 0, 1, 1, 1, 0, 1, 1, 1, 0, 0, 0, 0], [0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 5, 0, 0, 0, 5, 0, 0, 0, 5, 0, 0, 7, 18, 0, 0, 7, 18, 0, 0, 7, 18, 0, 5, 18, 30, 0, 5, 18, 30, 0, 0, 13, 25, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 3, 3, 0, 0, 3, 3, 0, 0, 3, 3, 0, 4, 8, 8, 0, 4, 8, 8, 0, 0, 4, 4, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 0, 0, 1, 1, 0, 0, 1, 1, 0, 3, 4, 4, 0, 3, 4, 4, 0, 0, 1, 1]]
+100 [[1, 0], [0, 1, 0], [0, 1, 1, 0], [0, 1, 3, 1, 0], [0, 1, 7, 6, 1, 0], [0, 1, 15, 25, 10, 1, 0], [0, 1, 31, 90, 65, 15, 1, 0], [0, 1, 63, 301, 350, 140, 21, 1, 0], [1, 0], [0, 1, 0], [0, 1, 1, 0], [0, 2, 3, 1, 0], [0, 6, 11, 6, 1, 0], [0, 24, 50, 35, 10, 1, 0], [0, 120, 274, 225, 85, 15, 1, 0], [0, 720, 1764, 1624, 735, 175, 21, 1, 0]]
+101 [70586020863001282345154526645787969720389110175, 4104379989710767965572115152132996133169740833215617, 44268998145979128223130220339296603668069886646070611558114780785934113889115533607667698856646, 1, 36893488147419103231, 3214661771858212167988307410777524859760414224494492045815090323092423416761106735864746182525999540581627528659531613576366367769013234375881060784550195952722097500291958358320390244669773491076974395645772481468005032442093451838415525098799800887200262212682709379409651266851577739790582477746327921483674162788296802281430515833455408701539614384030526436078660103442157200]
+102 [576374455, 577949869, 266738846, 536698543, 1]
+103 [(), (1,2,3), (1,3,2), (1,3,2), (), (1,2,3)]
+104 [27, 351, 27, 351]
+105 [1, 2, 3, 4, 7, 8]
+106 ValueError
+107 [8, 6, 6, 4]
+108 [True, True, True]
+109 [2197282936549528745614, 886745696653253, 66283464585371]
+110 [3]
+111 [Direct sum of the crystals Family (Finite dimensional highest weight crystal of type ['E', 6] and highest weight 0, Finite dimensional highest weight crystal of type ['E', 6] and highest weight Lambda[2]), Direct sum of the crystals Family (Finite dimensional highest weight crystal of type ['E', 6] and highest weight 0, Finite dimensional highest weight crystal of type ['E', 6] and highest weight Lambda[2], Finite dimensional highest weight crystal of type ['E', 6] and highest weight 2*Lambda[2]), Direct sum of the crystals Family (Finite dimensional highest weight crystal of type ['E', 6] and highest weight 0, Finite dimensional highest weight crystal of type ['E', 6] and highest weight Lambda[2], Finite dimensional highest weight crystal of type ['E', 6] and highest weight 2*Lambda[2], Finite dimensional highest weight crystal of type ['E', 6] and highest weight 3*Lambda[2])]
+112 [(['D', 4, 1], 2, 2, [0, -2*Lambda[0] + Lambda[2], -4*Lambda[0] + 2*Lambda[2]]), (['C', 3, 1], 1, 3, [-Lambda[0] + Lambda[1], -3*Lambda[0] + 3*Lambda[1]]), (['A', 4, 2], 1, 2, [0, -2*Lambda[0] + Lambda[1], -4*Lambda[0] + 2*Lambda[1]]), (['A', 5, 2], 2, 1, [0, -2*Lambda[0] + Lambda[2]]), (['D', 4, 2], 1, 2, [0, -2*Lambda[0] + Lambda[1], -4*Lambda[0] + 2*Lambda[1]]), (['B', 3, 1], 3, 1, [-Lambda[0] + Lambda[3]]), (['D', 4, 1], 3, 1, [-Lambda[0] + Lambda[3]])]
+113 [-Lambda[0] + Lambda[1], -Lambda[0] - Lambda[1] + Lambda[3], -Lambda[0] - Lambda[3] + Lambda[4], -Lambda[0] + Lambda[2] - Lambda[4] + Lambda[5], -Lambda[2] + Lambda[5], -Lambda[0] + Lambda[2] - Lambda[5] + Lambda[6], -Lambda[2] + Lambda[4] - Lambda[5] + Lambda[6], Lambda[3] - Lambda[4] + Lambda[6], Lambda[1] - Lambda[3] + Lambda[6], -Lambda[1] + Lambda[6], -Lambda[0] + Lambda[2] - Lambda[6], -Lambda[2] + Lambda[4] - Lambda[6], Lambda[3] - Lambda[4] + Lambda[5] - Lambda[6], Lambda[1] - Lambda[3] + Lambda[5] - Lambda[6], -Lambda[1] + Lambda[5] - Lambda[6], Lambda[3] - Lambda[5], Lambda[1] - Lambda[3] + Lambda[4] - Lambda[5], -Lambda[1] + Lambda[4] - Lambda[5], Lambda[1] + Lambda[2] - Lambda[4], -Lambda[1] + Lambda[2] + Lambda[3] - Lambda[4], Lambda[2] - Lambda[3], Lambda[0] - Lambda[2] - Lambda[3] + Lambda[4], Lambda[0] - Lambda[4] + Lambda[5], Lambda[0] - Lambda[5] + Lambda[6], Lambda[0] - Lambda[6], Lambda[0] + Lambda[1] - Lambda[2], Lambda[0] - Lambda[1] - Lambda[2] + Lambda[3]]
+114 [(['A', 2, 2], -2*Lambda[0] + Lambda[1]), (['A', 4, 2], -2*Lambda[0] + Lambda[1]), (['D', 3, 2], -2*Lambda[0] + Lambda[1]), (['B', 3, 1], -Lambda[0] + Lambda[1]), (['C', 2, 1], -Lambda[0] + Lambda[1]), (['A', 7, 2], -Lambda[0] + Lambda[1])]
+115 [0, 0, 0]
+116 -Lambda[0] + Lambda[7]
+117 [1, 1, [[]], []]
+118 [2, 4, 6, 8, 10, 12, 14, 16, 18, 20, 22]
+119 [Partitions of 5 having length 2, Partitions of 5 having length between 2 and 3, Partitions of 5 having parts equal to 2, Partitions of 5, Partitions of 5, Partitions of 5, Partitions of 5, Partitions of 5, Partitions of 5, Partitions of the integer 5, Partitions of 5]
+120 [Partitions of 5 having length 2, Partitions of 5 whose parts are at most 3, Partitions of 5 whose parts are at most 3, Partitions of 5 whose parts are at most 3, Partitions of 5 having length between 2 and 3 and whose parts are at least 2, Partitions of 5 having length at most 2]
+121 [Partitions of the integer 0, Partitions of the integer 0, Partitions of the integer 0, Partitions of the integer 1 of length 1, Partitions of the integer 5 of length 2]
+122 [Partitions of the integer 5 satisfying constraints max_slope=-1, Partitions of the integer 5 satisfying constraints length=2, max_slope=-1, Partitions of the integer 5 satisfying constraints max_part=3, min_slope=-1, Partitions of the integer 5 satisfying constraints max_length=3, max_slope=-1, min_part=2]
+123 [[[[1], [2]]], [[[1]]], [[[1]]], [[], [[1], [2]]]]
+124 ValueError
+125 TypeError
+126 ValueError
+127 ValueError
+128 []
+129 ValueError
+130 [[2, 1], [2, 1, 4, 3], [], [2, 1], [1], [3, 2, 1]]
+131 ValueError
+132 ValueError
+133 TypeError
+134 TypeError
+135 [2, 4, 6, 8, 10, 12, 14, 16]
+136 [(1,2), (1,3), (1,4)(2,3), (1,5)(2,4)]
+137 TypeError
+138 [False, True, False, True, 4*a + 4, 0]
+139 TypeError
+140 TypeError
+141 TypeError
+142 [(1, 1), (1, 2), (2, 1)]
+143 (True, True, False)
+144 TypeError
+145 []
+146 [4498500, 4498500, 1, 1]
+147 ArithmeticError
+148 [340131780324, 87438760128, 190680895, 164955700]
+149 ValueError
+150 [2, 2] linear rank metric code over GF(16)/GF(4)
+151 ValueError
+152 ValueError
+153 Error-and-erasure channel creating between 1 and 2 errors and between 0 and 2 erasures of input space Vector space of dimension 6 over Finite Field of size 7 and output space The Cartesian product of (Vector space of dimension 6 over Finite Field of size 7, Vector space of dimension 6 over Finite Field of size 2)
+154 Error-and-erasure channel creating 1 errors and 2 erasures of input space Vector space of dimension 6 over Finite Field of size 7 and output space The Cartesian product of (Vector space of dimension 6 over Finite Field of size 7, Vector space of dimension 6 over Finite Field of size 2)
+155 [4, 13, 6]
+156 [[1, 0, 0, 0, 0], [0, 1, 1, 1, 1], [0, 0, 1, 3, 7], [0, 0, 0, 1, 6], [0, 0, 0, 0, 1]]
+157 [0, 0, 0, 0]
+158 ()

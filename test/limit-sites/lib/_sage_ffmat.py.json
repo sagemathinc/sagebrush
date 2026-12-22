@@ -74,6 +74,11 @@
   "owner": "matrices over inexact fields",
   "reason": "Sage's refusal (TypeError) of a vector divided by anything that has no inverse (a str, a list, an object with its own __rtruediv__), in Sage's text; refuses nothing for size"
  },
+ "lib/_sage_ffmat.py :: FFVector._first_difference :: raise TypeError(\"unsupported operand parent(s) for %s: %r and %r\" % (sign, _sa().parent(self), _sa().parent(o))) #0": {
+  "class": "none",
+  "owner": "finite fields",
+  "reason": "Sage's coercion error for vectors of two spaces: they have no common order"
+ },
  "lib/_sage_ffmat.py :: FFVectorSpace.__contains__ :: except (TypeError, NotImplementedError, AttributeError): #0": {
   "class": "none",
   "owner": "sage",

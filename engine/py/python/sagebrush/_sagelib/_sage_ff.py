@@ -3147,6 +3147,32 @@ class FiniteFieldElement:
         r = self.__eq__(b)
         return r if r is NotImplemented else not r
 
+    def _order(self, b, sign):
+        """to_integer() of self and of b in one field: Sage's order of a
+        field's elements (0, 1, 2, a, a + 1, ... in GF(9)). It is an order for
+        sorting, with no relation to the field operations."""
+        if isinstance(b, FiniteFieldElement) and b._parent is not self._parent:
+            a, b = _ff_pair(self, b, sign)
+            return a.to_integer(), b.to_integer()
+        b = self._coerce(b, sign)
+        return None if b is None else (self.to_integer(), b.to_integer())
+
+    def __lt__(self, b):
+        r = self._order(b, "<")
+        return NotImplemented if r is None else r[0] < r[1]
+
+    def __le__(self, b):
+        r = self._order(b, "<=")
+        return NotImplemented if r is None else r[0] <= r[1]
+
+    def __gt__(self, b):
+        r = self._order(b, ">")
+        return NotImplemented if r is None else r[0] > r[1]
+
+    def __ge__(self, b):
+        r = self._order(b, ">=")
+        return NotImplemented if r is None else r[0] >= r[1]
+
     # ---- field functions
     def polynomial(self, name=None):
         """self as a polynomial over GF(p) in the generator's name.
