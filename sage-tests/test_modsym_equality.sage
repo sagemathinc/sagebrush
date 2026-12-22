@@ -16,3 +16,28 @@ try:
     print(ModularForms(1, 12).new_subspace().dimension())
 except NotImplementedError:
     print("NotImplementedError")
+# The cache and structural comparisons must use the same field key.
+M = ModularSymbols(a, 3)
+for c in (a, b):
+    U = ModularSymbols(c, 3, use_cache=False)
+    print(M is U, compare(M, U), compare(M.cuspidal_submodule(), U.cuspidal_submodule()))
+
+M, U = ModularSymbols(22), ModularSymbols(22, use_cache=False)
+print(M is U, compare(M, U), M.boundary_space() == U.boundary_space())
+print(compare(M, U.star_involution().image()))
+print(compare(U.cuspidal_submodule() + U.eisenstein_submodule(), M))
+print([compare(f(), g()) for f, g in [(M.cuspidal_submodule, U.cuspidal_submodule),
+                                     (M.new_submodule, U.new_submodule),
+                                     (M.old_submodule, U.old_submodule)]])
+
+# Identical zero bases still require the same sign and ambient space.
+D, H = ModularSymbols(14).cuspidal_submodule().simple_factors()
+print(compare(D.old_submodule(), H.old_submodule()))
+print(compare(ModularSymbols(11).old_submodule(), ModularSymbols(13).old_submodule()))
+
+# Validate the requested ring even when a compatible parent is cached.
+print(ModularSymbols(a, 3))
+try:
+    print(ModularSymbols(a, 3, base_ring=QQ))
+except TypeError:
+    print("TypeError")

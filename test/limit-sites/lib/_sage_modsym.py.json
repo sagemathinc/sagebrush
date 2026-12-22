@@ -7,16 +7,6 @@
   "class": "coverage",
   "owner": "modular forms and elliptic curves"
  },
- "lib/_sage_modsym.py :: ModularSymbolsMethods.old_submodule :: NotImplementedError: the old subspace of modular symbols is not supported yet #0": {
-  "class": "none",
-  "owner": "modular symbols",
-  "reason": "domain refusals: exact modular symbols with a nontrivial character, and the old subspace (raising degeneracy maps), are not supported yet; not a size or work limit"
- },
- "lib/_sage_modsym.py :: ModularSymbolsMethods.old_submodule :: raise NotImplementedError(\"the old subspace of modular symbols is not supported yet\") #0": {
-  "class": "none",
-  "owner": "modular symbols",
-  "reason": "domain refusals: exact modular symbols with a nontrivial character, and the old subspace (raising degeneracy maps), are not supported yet; not a size or work limit"
- },
  "lib/_sage_modsym.py :: Space :: ....: print(\"refused\", e.need_bytes > e.limit_bytes, len(calls)) #0": {
   "class": "none",
   "owner": "modular symbols/runtime memory",
@@ -161,6 +151,31 @@
   "class": "none",
   "owner": "modular symbols/runtime memory",
   "reason": "the Hecke cache trimmed to half the allowance by evicting its oldest matrices: a cache policy, never a refusal"
+ },
+ "lib/_sage_modsym.py :: _BoundarySpace._discover :: budget -= (32 + len(getattr(A, \"_hecke_ops\", {}))) * _SLOT #0": {
+  "class": "none",
+  "owner": "modular symbols/runtime memory",
+  "reason": "Trim retained parents to half the modular symbols allowance. Eviction drops a cache reference and never refuses a computation."
+ },
+ "lib/_sage_modsym.py :: _BoundarySpace._discover :: budget -= sp.held() #0": {
+  "class": "none",
+  "owner": "modular symbols/runtime memory",
+  "reason": "Trim retained parents to half the modular symbols allowance. Eviction drops a cache reference and never refuses a computation."
+ },
+ "lib/_sage_modsym.py :: _BoundarySpace._discover :: budget -= sum(_row_bytes(r) for rows in A._polys.values() for r in rows) #0": {
+  "class": "none",
+  "owner": "modular symbols/runtime memory",
+  "reason": "Trim retained parents to half the modular symbols allowance. Eviction drops a cache reference and never refuses a computation."
+ },
+ "lib/_sage_modsym.py :: _BoundarySpace._discover :: budget = _capacity.heap_figure() // _SHARE // 2 #0": {
+  "class": "none",
+  "owner": "modular symbols/runtime memory",
+  "reason": "Trim retained parents to half the modular symbols allowance. Eviction drops a cache reference and never refuses a computation."
+ },
+ "lib/_sage_modsym.py :: _BoundarySpace._discover :: if budget < 0: #0": {
+  "class": "none",
+  "owner": "modular symbols/runtime memory",
+  "reason": "Trim retained parents to half the modular symbols allowance. Eviction drops a cache reference and never refuses a computation."
  },
  "lib/_sage_modsym.py :: _Charge.__init__ :: self.limit = _capacity.heap_figure() // _SHARE #0": {
   "class": "2",
