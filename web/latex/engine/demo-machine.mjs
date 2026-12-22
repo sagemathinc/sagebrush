@@ -87,9 +87,48 @@ let INPUT_RESOLVE = null, INPUT_JOB = null;
 //  \let to them, core/machine.mjs extMean; none until it is set)
 let EXT_KNOWN = null;
 export function setExtKnown(f) { EXT_KNOWN = f; }
+// ---- package and class commands: the one way a package's or class's own commands are added (staff rule, Dec 2026).
+// A command a package (or class) defines is defined when the document loads that package (\usepackage, \RequirePackage)
+// or class (\documentclass), as LaTeX defines it, and only if the document hasn't defined that name already
+// (\providecommand's rule): a document's \newcommand before the \usepackage is kept, one after it is LaTeX's "already
+// defined", its \renewcommand its own. Without the package, the name stays undefined (what the renderer draws, if
+// anything, as before). Register with packageCommands({ packages: ["xspace"], classes: [/^revtex/], commands: { name:
+// function (t) {...} } }): each command a primitive, called with the machine as this.
+const PKG_CMDS = [];
+// (registered through implied.mjs's packageCommands, which installs the class and package table first: importing the
+//  API is what brings the table, so a chunk can't register without it; this one refuses before the table is there)
+export function registerPackageCommands(spec) {
+  if (!IMPLIED) throw new Error("packageCommands: import it from ./implied.mjs (the implied-loads table isn't installed)");
+  PKG_CMDS.push(spec);
+}
+// (the packages a class or package loads itself, so their registered commands are defined with it: implied.mjs, from
+//  pdfLaTeX's own file list for each (scripts/latex-implied-loads.mjs), each list already whole;
+//  a class's options as the document gives them change that: "cls:acmart[natbib=false]" is "-natbib")
+// (the table itself is implied.mjs, out of the main group: it installs itself when imported, and a chunk that
+//  registers commands (packageCommands) imports it first; with nothing registered, nothing reads it)
+let IMPLIED = null;
+export function setImplied(t) { IMPLIED = t; }
+export function impliedBy(kind, name, opts = "") {
+  if (!IMPLIED) return [];
+  const out = new Set((IMPLIED[kind + ":" + name] || "").split(" ").filter(Boolean));
+  if (kind === "cls") for (const o of opts.split(",").map((x) => x.replace(/\s+/g, "")).filter(Boolean))
+    for (const d of (IMPLIED["cls:" + name + "[" + o + "]"] || "").split(" ").filter(Boolean)) d[0] === "+" ? out.add(d.slice(1)) : out.delete(d.slice(1));
+  return [...out];
+}
+const owns = (spec, kind, name) => kind === "pkg" ? (spec.packages || []).includes(name) : (spec.classes || []).some((c) => (typeof c === "string" ? c === name : c.test(name)));
 // (the document's own packages: read while LOCAL_STY is on; the names read, for the pipeline, which renders the document
 //  again without them when one of them takes the expansion past a bound, pipeline.mjs)
 let LOCAL_STY = true, STY_READ = [];
+// (the names url and hyperref define, \url and \href)
+const URL_NAMES = ["url", "href"];
+// (who defines them, as pdflatex reports \ifdefined\href and \ifdefined\url just after loading each, and which of
+//  hyperref and url each loads itself (its \listfiles, as implied.mjs has it): classes that load hyperref themselves
+//  (beamer, acmart, mnras, AASTeX) give both, revtex gives both with url alone; achemso loads url (llncs's own \url reads
+//  % as a comment, so it isn't this one); among packages, hyperref and doi give both, and url, xurl, biblatex and uri
+//  give \url. A later \usepackage of one it loads is nothing, as in LaTeX, with or without implied.mjs's table)
+const BOTH = ["url", "href"], URL_ONLY = ["url"];
+export const URL_CLASSES = [[/^(beamer|acmart|mnras|aastex\d*)$/, BOTH, ["hyperref", "url"]], [/^revtex4-[12]$/, BOTH, ["url"]], [/^achemso$/, URL_ONLY, ["url"]]];
+export const URL_PACKAGES = [[/^hyperref$/, BOTH, ["url"]], [/^doi$/, BOTH, ["hyperref", "url"]], [/^(xurl|biblatex|uri)$/, URL_ONLY, ["url"]], [/^url$/, URL_ONLY, []]];
 export function setLocalSty(on) { LOCAL_STY = !!on; STY_READ = []; }
 export function localStyRead() { return STY_READ.slice(); }
 export function setInputResolver(f, jobname = null) { INPUT_RESOLVE = f; INPUT_JOB = typeof jobname === "string" && jobname ? jobname : null; }
@@ -110,6 +149,19 @@ export class Machine extends CoreMachine {
     this.installDemoPrimitives();
   }
   emit(t) { if (++this.nev > MAX_EVENTS) throw new BoundError("E-BOUND-OUTPUT", "events"); this.ev.push(t); super.emit(t); }
+  // (a package or class loaded: its registered commands defined, each only where the document has no meaning of its own
+  //  for the name; the load kept in the state ("ld:pkg:x", "ld:cls:x") for loaded())
+  loadOwner(kind, name, opts = "") {
+    if (this.getS("ld:" + kind + ":" + name)) return;
+    this.setS("ld:" + kind + ":" + name, 1, true);
+    for (const p of impliedBy(kind, name, opts)) this.loadOwner("pkg", p);
+    // (and a command a class defines itself, whatever its options load (implied.mjs "cmd:", pdfLaTeX's \ifdefined): the
+    //  AMS classes' \numberwithin under nomath too)
+    const own = kind === "cls" && IMPLIED ? new Set((IMPLIED["cmd:" + name] || "").split(" ")) : null;
+    for (const spec of PKG_CMDS) for (const [cs, fn] of Object.entries(spec.commands || {})) if (owns(spec, kind, name) || own?.has(cs))
+      if (this.getS("m:" + cs) === undefined) this.setS("m:" + cs, meaning("prim", { name: cs, fn }), true);
+  }
+  loaded(kind, name) { return !!this.getS("ld:" + kind + ":" + name); }
   mark(o) { if (++this.nev > MAX_EVENTS) throw new BoundError("E-BOUND-OUTPUT", "events"); this.ev.push(o); this.reserve(32); }
   // where an item's command was read (R3.1-1 "at"): each frame's read point, bottom up, the main file's relative to H
   // (so an edit above doesn't move it)
@@ -262,18 +314,27 @@ export class Machine extends CoreMachine {
     if (open.length > INPUT_NEST) return miss(open.some((f) => f.path === r.key) ? "an \\input cycle: stopped " + INPUT_NEST + " deep" : "nested more than " + INPUT_NEST + " deep");
     this.openFile(r.key);
   }
+  // (a \usepackage line's package at its turn: its \url or \href (url, hyperref), then its registered commands)
+  //  (a \url or \href an earlier package file gave, \providecommand's fallback, is replaced, as the later package's own
+  //  definition replaces it in TeX; the document's own, outside any package file, is kept)
+  //  (a package already loaded, by an earlier line, a package's \RequirePackage or another package's own loads, is
+  //  nothing again, as LaTeX's \usepackage of a loaded package)
+  ownPkg(st) { if (this.getS("ld:pkg:" + st.name) || this.getS("ldu:pkg:" + st.name)) return; if (st.url) this.defineUrl(st.url, this.styUrl); this.urlLoads(URL_PACKAGES, st.name); this.loadOwner("pkg", st.name); }
   nextPkg() {
     const fr = this.pkgFrames?.at(-1);
     if (!fr) return;
     const read = (this.styRead ??= new Set());
-    while (fr.keys.length) {
-      const k = fr.keys.shift();
-      if (read.has(k)) continue;
-      if (this.stack.filter((f) => f.kind === "file").length > INPUT_NEST) { this.mark({ k: "err", code: "input", name: k.split("/").pop(), text: "nested more than " + INPUT_NEST + " deep" }); continue; }
-      read.add(k);
-      this.pushList([this.csTok("sb@nextpkg")]);
-      this.openFile(k);
-      return;
+    while (fr.steps.length) {
+      const st = fr.steps[0], k = st.key;
+      if (k && !st.opened && !read.has(k)) {
+        st.opened = true;
+        if (this.stack.filter((f) => f.kind === "file").length > INPUT_NEST) this.mark({ k: "err", code: "input", name: k.split("/").pop(), text: "nested more than " + INPUT_NEST + " deep" });
+        else { read.add(k); st.urlBefore = URL_NAMES.map((nm) => this.getS("m:" + nm)); this.pushList([this.csTok("sb@nextpkg")]); this.openFile(k); return; }
+      }
+      // (its file read (or none): its registered commands now)
+      // (a \url or \href its file defined: the package's, for a later package to replace)
+      if (st.urlBefore) URL_NAMES.forEach((nm, i) => { if (this.getS("m:" + nm) !== st.urlBefore[i]) (this.styUrl ??= new Set()).add(nm); });
+      fr.steps.shift(); this.ownPkg(st);
     }
     this.pkgFrames.pop();
     this.setS("cat:64", fr.cat, false);
@@ -518,7 +579,7 @@ export class Machine extends CoreMachine {
       const ev0 = this.ev, i0 = ev0.length;   // (where a missing class is said: the line \documentclass starts on)
       // (read as readArgString reads it, untrimmed: the name's spaces matter to the file looked for)
       const opt = this.readOptRaw(); const raw = this.toks2str(this.nextLong() ? this.readArgRaw() : this.shortArg()), cls = raw.trim();
-      this.mark({ k: "cls", cls, opt: opt ? this.toks2str(opt) : "" }); this.setS("sb:cls", cls, true);
+      this.mark({ k: "cls", cls, opt: opt ? this.toks2str(opt) : "" }); this.setS("sb:cls", cls, true); this.loadOwner("cls", cls, opt ? this.toks2str(opt) : "");
       // (a class that loads natbib, as pdflatex's \ifdefined\citeauthor reports: acmart unless its last natbib= setting is
       //  false (natbib={false} too); other classes ignore that option. elsarticle's citations are natbib's numbers unless
       //  [authoryear], and it doesn't load natbib at all with [nonatbib])
@@ -530,7 +591,7 @@ export class Machine extends CoreMachine {
         if (!off) { this.setS("sb:natbib", "1", true); if (cls === "elsarticle" && lastClassOpt(co, "authoryear") === null) this.mark({ k: "natbib", opt: ["numbers", ...pass].join(",") }); }
       }
       if (cls === "book") for (const nm of ["frontmatter", "mainmatter", "backmatter"]) this.defineMacro(nm, meaning("macro", { pre: [], delims: [], body: [this.csTok("sb@" + nm)], long: false, prot: false }), true);
-      { const u = urlOwners(URL_CLASSES, cls); if (u) this.defineUrl(u); }
+      { const u = urlOwners(URL_CLASSES, cls); if (u) this.defineUrl(u); this.urlLoads(URL_CLASSES, cls); }
       // (a class not TeX Live's: asked of the host by its file name, as \input asks; marked for latex check only when the
       //  host found no such file (absent), never when it couldn't look (outside the folder, too many files, not read yet).
       //  The name as pdfLaTeX looks for it: leading spaces dropped, a trailing one kept ("article .cls"); a name with a
@@ -588,8 +649,7 @@ export class Machine extends CoreMachine {
       //  name as written (\usepackage{\loadme} is a macro's, not said). A package beside the .tex (a conference's style
       //  file) is the document's own: asked of the host as an \input's file is, and said only once the host has looked
       //  and it isn't there; "local" while it is, "pending" until then)
-      const list = names.split(",").map((x) => x.trim().replace(/^(\.\/)+/, "")).filter((x) => /^[A-Za-z0-9_.@-]+$/.test(x)).slice(0, 64), where = {}, reads = [];
-      for (const n of list) { const u = urlOwners(URL_PACKAGES, n); if (u) this.defineUrl(u); }
+      const list = names.split(",").map((x) => x.trim().replace(/^(\.\/)+/, "")).filter((x) => /^[A-Za-z0-9_.@-]+$/.test(x)).slice(0, 64), where = {}, reads = [], keyOf = {};
       for (const n of list) {
         if (!needsSaying(n)) continue;
         this.mark({ k: "inref", name: n + ".sty" });
@@ -597,12 +657,19 @@ export class Machine extends CoreMachine {
         // (there, or there but unreadable (too large, a link outside): the document's own; only "not found" is absent)
         if (r.key || (r.why && !/^not found/.test(r.why) && r.why !== "not read yet")) where[n] = "local"; else if (r.why === "not read yet") where[n] = "pending";
         // (read, as LaTeX reads a package: in order, each once, with @ a letter: only a .sty the host has given)
-        if (LOCAL_STY && r.key && /\.sty$/i.test(r.key) && this.files.has(r.key)) { reads.push(r.key); if (STY_READ.length < 64) STY_READ.push(n); }
+        if (LOCAL_STY && r.key && /\.sty$/i.test(r.key) && this.files.has(r.key)) { reads.push(r.key); keyOf[n] = r.key; if (STY_READ.length < 64) STY_READ.push(n); }
       }
       this.mark({ k: "pkg", names: list, where });
-      this.pushArg(names);
+      // (a package whose file is read here, in order, isn't the core's to read again: with the host's key the same
+      //  path as the core's own (mainDir + name), it would be read twice, the second time after the later packages)
+      this.pushArg(Object.keys(keyOf).length ? names.split(",").filter((x) => !keyOf[x.trim().replace(/^(\.\/)+/, "")]).join(",") : names);
       core.call(this, t);
-      if (reads.length) { (this.pkgFrames ??= []).push({ keys: reads, cat: this.cat(64) }); this.setS("cat:64", CAT.LETTER, false); this.nextPkg(); }
+      // (each package in the line's order: one beside the .tex read first, then its registered commands defined; a later
+      //  package's only after an earlier one's file, as LaTeX loads them, \usepackage{edition,hyperref})
+      //  (hyperref's \href and url's \url too: defined at their package's turn, so an earlier package's file doesn't see them)
+      const steps = list.map((n) => ({ name: n, key: keyOf[n], url: urlOwners(URL_PACKAGES, n) }));
+      if (!reads.length) for (const st of steps) this.ownPkg(st);
+      else { (this.pkgFrames ??= []).push({ steps, cat: this.cat(64) }); this.setS("cat:64", CAT.LETTER, false); this.nextPkg(); }
     };
     // (the next of a \usepackage line's own packages, after the one before it has been read to its end: one file open at a
     //  time, so a package's own \RequirePackage runs inside it, before its later lines, as in LaTeX; the line's last one
@@ -966,12 +1033,13 @@ export class Machine extends CoreMachine {
     //  hyperref themselves (beamer, acmart, revtex, mnras, AASTeX) give both; achemso loads url (llncs's own \\url reads
     //  % as a comment, so it isn't this one); among packages,
     //  hyperref and doi give both, and url, xurl, biblatex and uri give \url)
-    const BOTH = ["url", "href"], URL_ONLY = ["url"];
-    const URL_CLASSES = [[/^(beamer|acmart|revtex4-[12]|mnras|aastex\d*)$/, BOTH], [/^achemso$/, URL_ONLY]];
-    const URL_PACKAGES = [[/^(hyperref|doi)$/, BOTH], [/^(url|xurl|biblatex|uri)$/, URL_ONLY]];
     const urlOwners = (table, name) => table.find(([re]) => re.test(name))?.[1] ?? null;
     // (the package's or class's: each defined once, as a global meaning, unless the document defined its own first)
-    P.defineUrl = function (names) { for (const nm of names) if (this.getS("m:" + nm) === undefined) this.setS("m:" + nm, meaning("prim", { name: nm, fn: URL_FNS[nm] }), true); };
+    //  (or over a package file's own, \providecommand's fallback: those in over)
+    // (hyperref and url as loaded by a class or package that loads them itself ("ldu:", apart from loadOwner's "ld:", whose
+    //  registered commands are still to come with implied.mjs's table)
+    P.urlLoads = function (table, name) { for (const p of table.find(([re]) => re.test(name))?.[2] ?? []) this.setS("ldu:pkg:" + p, 1, true); };
+    P.defineUrl = function (names, over) { for (const nm of names) if (this.getS("m:" + nm) === undefined || over?.has(nm)) { this.setS("m:" + nm, meaning("prim", { name: nm, fn: URL_FNS[nm] }), true); over?.delete(nm); } };
     for (const nm of ["index", "glossary"]) P.prim(nm, function (t) {
       const cps = [...(this.getS("svchars") ?? "")].map((c) => c.codePointAt(0));
       const saved = cps.map((cp) => this.cat(cp)); for (const cp of cps) this.setS("cat:" + cp, CAT.OTHER, true);

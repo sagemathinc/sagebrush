@@ -43,6 +43,18 @@ export function once(load) { let p = null; return () => (p ??= load()); }
 export const withBeamer = async (r, load, again) => (r.needBeamer ? withChunk(r, "Beamer's slides", "beamer", load, again) : r);
 /** The same for the figures' code (engine/figures.mjs, TikZ's drawing): a result that needs it (needFigures). */
 export const withFigures = async (r, load, again) => (r.needFigures ? withChunk(r, "TikZ's pictures", "figures", load, again) : r);
+/** The same for geometry's options (engine/geometry.mjs, the page's margins): a result that needs it (needGeometry). */
+export const withGeometry = async (r, load, again) => (r.needGeometry ? withChunk(r, "geometry's page", "geometry", load, again) : r);
+// (a document that loads geometry in its first 4,096 characters: its chunk fetched before the first render, so the
+//  first paint has the page; one this misses is needGeometry's, one render later. Read as TeX reads it: a comment (a %
+//  not escaped by an odd run of backslashes) dropped with its line end, so a declaration over lines is one; \verb's
+//  text dropped; then \usepackage or \RequirePackage, its options, and geometry exactly among its names)
+const PKG_DECL = /\\(?:usepackage|RequirePackage)\s*(?:\[[^\]]*\]\s*)?\{([^}]*)\}/g;
+export function declaresGeometry(text) {
+  const head = text.slice(0, 4096).replace(/(?<!\\)((?:\\\\)*)%[^\n]*(\n[ \t]*)?/g, "$1").replace(/\\verb\*?([^a-zA-Z\s*])[^\n]*?\1/g, "");
+  for (const m of head.matchAll(PKG_DECL)) if (m[1].split(",").some((n) => n.trim() === "geometry")) return true;
+  return false;
+}
 // (a document whose text has a tikzpicture: the figures' chunk fetched before its first render, as a declared beamer
 //  class is; a picture this doesn't see (in an \input, made by a macro) is needFigures', after one render.  Not one
 //  after a % on its line, a comment's (#18030: a commented-out picture fetched the chunk for nothing); \% is a percent
@@ -100,11 +112,13 @@ async function withChunk(r, what, kind, load, again) {
  *  class's front matter (the class decides it; it makes no result or picture), PythonTeX's
  *  results pass (a result can make a picture), then the figures' (TikZ's drawing; nothing it draws makes a result or
  *  a class). Each loads once and renders the same text again (again()); a failed one's notice stays on what follows. */
-export async function withChunks(r, { beamer, frontmatter, pythontex, figures }, again) {
+export async function withChunks(r, { beamer, frontmatter, pythontex, figures, geometry }, again) {
   r = await withBeamer(r, beamer, again);
   if (r && r.needFrontmatter && frontmatter) r = await withFrontmatter(r, frontmatter, again);
   if (r && r.needPy) r = await withPythontex(r, pythontex, again);
-  return r && r.needFigures ? withFigures(r, figures, again) : r;
+  if (r && r.needFigures) r = await withFigures(r, figures, again);
+  // (geometry's last: the page changes nothing the others decide)
+  return r && r.needGeometry && geometry ? withGeometry(r, geometry, again) : r;
 }
 
 // PythonTeX (a): the results pass, a lazy chunk (engine/pythontex.mjs), installed by the host; until it is, a
@@ -210,7 +224,7 @@ export class Engine {
     this.prev = res; this.text = text;
     return {
       chunks: out.chunks, chunkPos: out.chunkPos, sageItems: out.sageItems, sageStates: out.sageStates || [], imageRefs: out.imageRefs || [], inputRefs: [...inputRefs],
-      frames: out.frames || [], problems: out.problems || [], cites: out.cites, beamer: !!out.beamer, needBeamer: !!out.needBeamer, needFigures: !!out.needFigures, needFrontmatter: !!out.needFrontmatter, page: out.page ?? null, needPy: needPy && !resultsPass,
+      frames: out.frames || [], problems: out.problems || [], cites: out.cites, beamer: !!out.beamer, needBeamer: !!out.needBeamer, needFigures: !!out.needFigures, needFrontmatter: !!out.needFrontmatter, page: out.page ?? null, needGeometry: !!out.needGeometry, needPy: needPy && !resultsPass,
       stats: Object.assign({}, out.stats, {
         mode, outcome, expandMs: +(t1 - t0).toFixed(1), renderMs: +(t2 - t1).toFixed(1), units: res.units.length, events: events.length,
         reused: inc ? inc.stats.reusedUnits : 0, reexpanded: inc ? inc.stats.reexpandedUnits : res.units.length, chars: text.length,

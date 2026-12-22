@@ -224,7 +224,7 @@ installPythontex(pythontexCode);
   const dir = new URL("./engine/", import.meta.url);
   const srcs = ["pipeline.mjs", "demo-machine.mjs", "render.mjs", "sagetex.mjs", "tikz.mjs", "tikz-plot.mjs", "tikz-shared.mjs", "figures.mjs", "frontmatter.mjs", "packages.mjs", "page.mjs"].map((f) => readFileSync(new URL(f, dir), "utf8"));
   const imports = srcs.flatMap((s) => [...s.matchAll(/^import .* from "([^"]+)";$/gm)].map((m) => m[1]));
-  check("no-preview-execution", imports.length > 0 && imports.every((f) => /^\.\/(incremental-demo|render|demo-machine|sagetex|symbols|shim|tikz|tikz-plot|tikz-shared|figures|frontmatter|packages|page)\.mjs$|^\.\.\/core\//.test(f)) && srcs.every((s) => !/\bsessionOf\(|\.execute\(/.test(s)), imports);
+  check("no-preview-execution", imports.length > 0 && imports.every((f) => /^\.\/(incremental-demo|render|demo-machine|sagetex|symbols|shim|tikz|tikz-plot|tikz-shared|figures|frontmatter|packages|page|implied)\.mjs$|^\.\.\/core\//.test(f)) && srcs.every((s) => !/\bsessionOf\(|\.execute\(/.test(s)), imports);
 }
 
 const failed = results.filter(([, ok]) => !ok).map(([n]) => n);
