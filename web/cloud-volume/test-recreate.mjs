@@ -16,7 +16,7 @@ const here = dirname(fileURLToPath(import.meta.url));
 const out = mkdtempSync(join(tmpdir(), "sb-cloud-recreate-"));
 const file = join(out, "sagebrush-cloud.mjs");
 writeFileSync(file, execFileSync("bun", ["build", join(here, "../workspace/cloud-boot.ts"), "--format", "esm", "--target", "browser"], { encoding: "utf8" }));
-const { bootCloud, recreateQuestion, volumeGone, CloudError } = await import(file);
+const { bootCloud, recreateQuestion, volumeGone, CloudError, CloudClient } = await import(file);
 rmSync(out, { recursive: true, force: true });
 // (the pull timer: never due during this test's checks unless a check makes the page visible; and the address bar)
 globalThis.document = { visibilityState: "hidden" };
@@ -131,6 +131,36 @@ const boot = (ws, m, o = {}) => bootCloud(ws, { search: "?cloud=" + OLD, device:
   ok((await volumeGone(say(404), OLD)) && (await volumeGone(say(410), OLD)), "…404 or 410: gone");
   ok(!(await volumeGone(say(410, "gone"), OLD)) && !(await volumeGone(say(403), OLD)) && !(await volumeGone(say(500), OLD)), "…a staged object gone (410 gone), 403, 500: not gone");
   ok(!(await volumeGone({ read: async () => { throw new Error("network"); } }, OLD)), "…a network error: not gone");
+}
+
+// ---- the real client: a refusal from the token route (getting access) is never "gone", only the volume's own config
+//      answering 404/410 is
+{
+  const json = (status, body) => new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
+  const client = (token, config) => new CloudClient("", { fetch: async (url) => (String(url).endsWith("/token") ? token() : config()), now: () => 0 });
+  const tok = () => json(200, { token: "t", expires_ms: 1e15 });
+  ok(!(await volumeGone(client(() => json(404, { error: { code: "missing" } }), () => json(200, {})), OLD)), "the token route answering 404 (access not had): not gone");
+  ok(!(await volumeGone(client(() => json(410, { error: { code: "missing" } }), () => json(404, {})), OLD)), "…410 from it too: not gone (the volume was never asked)");
+  ok(await volumeGone(client(tok, () => json(404, { error: { code: "missing" } })), OLD), "access had, the config answering 404: gone");
+  ok(!(await volumeGone(client(tok, () => new Response(new Uint8Array([1]), { status: 200 })), OLD)), "access had, the config read: not gone");
+}
+{
+  // (the page's own check, through bootCloud and the real client on the page's fetch: a token outage, then service back)
+  const ws = fakeWs(), m = fakeMount(), asked = [];
+  let tokenDown = true;
+  globalThis.fetch = async (url) => (String(url).endsWith("/token")
+    ? (tokenDown ? new Response(JSON.stringify({ error: { code: "missing" } }), { status: 404 }) : new Response(JSON.stringify({ token: "t", expires_ms: 1e15 }), { status: 200 }))
+    : new Response(new Uint8Array([1]), { status: 200 }));
+  await bootCloud(ws, { search: "?cloud=" + OLD, device: "d", mount: {}, ask: (q) => { asked.push(q); return true; }, mountWith: m.mount });
+  m.o.first.tell({ state: "volume-missing", status: 404 });
+  await tick(20);
+  ok(asked.length === 0 && !m.o.first.stopped, "a token outage after a good sync: never asked, the sync not stopped", { asked: asked.length });
+  tokenDown = false;
+  globalThis.document.visibilityState = "visible";
+  await tick(2300);
+  globalThis.document.visibilityState = "hidden";
+  ok(m.o.first.syncs >= 1, "…and once access is back, its pulls go on", m.o.first.syncs);
+  delete globalThis.fetch;
 }
 
 // ---- documents: the question says how many files go up and that notebooks and boards stay here

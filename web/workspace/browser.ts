@@ -821,14 +821,17 @@ export function mountBrowser(container: HTMLElement, host: BrowserHost): Browser
       // (the Files section's other locations (locations.ts): each a top-level node with its tree, its folders opened in
       //  place, after this tree; none registered but this one: nothing drawn, the panel as before)
       if (!q) for (const [id, x] of others) {
+        // (a line said in this location's place (loading, empty, not reachable, how many more): its own, so a drop on it
+        //  is refused as on its rows, never taken into this browser's folders)
+        const note = (text: string) => { const el = h("div", { className: "fempty", textContent: text }); el.dataset.location = id; return el; };
         const head = h("div", { className: "fgrp floc", textContent: x.loc.label });
         head.dataset.location = id;
         tree.append(head);
         const st = x.loc.status();
-        if (st !== "online") tree.append(h("div", { className: "fempty", textContent: st === "locked" ? `${x.loc.label}: this device can't open it yet` : `${x.loc.label} can't be reached (offline)` }));
-        else if (x.error) tree.append(h("div", { className: "fempty", textContent: x.error }));
-        else if (!x.entries) tree.append(h("div", { className: "fempty", textContent: "Loading…" }));
-        else if (!x.entries.length) tree.append(h("div", { className: "fempty", textContent: "Nothing here yet." }));
+        if (st !== "online") tree.append(note(st === "locked" ? `${x.loc.label}: this device can't open it yet` : `${x.loc.label} can't be reached (offline)`));
+        else if (x.error) tree.append(note(x.error));
+        else if (!x.entries) tree.append(note("Loading…"));
+        else if (!x.entries.length) tree.append(note("Nothing here yet."));
         else {
           // (its tree: a folder opened in place shows its own entries below it, read when opened; at most MAX_ROWS
           //  rows in all, the rest said)
@@ -841,15 +844,15 @@ export function mountBrowser(container: HTMLElement, host: BrowserHost): Browser
               if (e.kind !== "folder" || !x.open.has(e.path)) continue;
               const kids = x.kids.get(e.path), err = x.kidError.get(e.path);
               // (its notes are the location's too (data-location): a drop over one is refused as over its rows)
-              const note = (t: string) => { const d = h("div", { className: "fempty", textContent: t }); d.dataset.location = id; d.style.paddingLeft = 8 + (depth + 1) * 12 + "px"; tree.append(d); };
-              if (err) note(err);
-              else if (!kids) note("Loading…");
-              else if (!kids.length) note("Empty folder");
+              const under = (t: string) => { const d = note(t); d.style.paddingLeft = 8 + (depth + 1) * 12 + "px"; tree.append(d); };
+              if (err) under(err);
+              else if (!kids) under("Loading…");
+              else if (!kids.length) under("Empty folder");
               else walk(kids, depth + 1);
             }
           };
           walk(x.entries, 0);
-          if (more) tree.append(h("div", { className: "fempty", textContent: `${more} more not shown` }));
+          if (more) tree.append(note(`${more} more not shown`));
         }
         // (its Trash, where it has one: a row that opens it in place; a location without trashDir shows none)
         if (x.loc.trashDir && x.entries && st === "online" && !x.error) {
@@ -863,12 +866,12 @@ export function mountBrowser(container: HTMLElement, host: BrowserHost): Browser
           t.onkeydown = (ev) => { if (ev.key === "Enter" || ev.key === " ") { ev.preventDefault(); toggleTrash(id); } };
           tree.append(t);
           if (x.trashOpen) {
-            if (x.trashError) tree.append(h("div", { className: "fempty", textContent: x.trashError }));
-            else if (!x.trash) tree.append(h("div", { className: "fempty", textContent: "Loading…" }));
-            else if (!x.trash.length) tree.append(h("div", { className: "fempty", textContent: "Trash is empty." }));
+            if (x.trashError) tree.append(note(x.trashError));
+            else if (!x.trash) tree.append(note("Loading…"));
+            else if (!x.trash.length) tree.append(note("Trash is empty."));
             else {
               for (const e of x.trash.slice(0, MAX_ROWS)) { const r = locationRow(id, e, 20); r.dataset.trash = "1"; tree.append(r); }
-              if (x.trash.length > MAX_ROWS) tree.append(h("div", { className: "fempty", textContent: `${x.trash.length - MAX_ROWS} more not shown` }));
+              if (x.trash.length > MAX_ROWS) tree.append(note(`${x.trash.length - MAX_ROWS} more not shown`));
             }
           }
         }
