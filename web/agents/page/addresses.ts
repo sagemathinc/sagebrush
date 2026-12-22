@@ -105,7 +105,10 @@ function start() {
       paintChips(document, chipPlaces);
     });
   };
+  let atMenu: ReturnType<typeof mountAtMenu> | null = null;
   const watch = () => {
+    // (a place two locations claim now: none of its files stays in the @ menu)
+    atMenu?.placesChanged((f) => opens(f.addr));
     const now = new Set(locations());
     for (const [l, off] of watched) if (!now.has(l)) (off(), watched.delete(l));
     for (const l of now) if (!watched.has(l)) watched.set(l, l.onChange(repaint));
@@ -115,7 +118,7 @@ function start() {
   watch();
   // (@ in the composer: the files menu)
   const box = document.getElementById("editor");
-  if (box) mountAtMenu(box, {
+  if (box) atMenu = mountAtMenu(box, {
     first: () => {
       const out: AtFile[] = [];
       // (what's open beside the chat (or in Home's tabs), in the tabs' order, as the prototype lists them)

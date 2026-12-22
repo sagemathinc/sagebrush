@@ -161,5 +161,10 @@ export function mountAtMenu(box: HTMLElement, h: AtHooks) {
   // (the caret moved elsewhere by a click or a key: the menu follows what's before it now)
   for (const type of ["pointerup", "keyup"]) box.addEventListener(type, () => setTimeout(follow, 0));
   box.addEventListener("focusout", () => setTimeout(() => { if (!box.contains(document.activeElement)) shut(); }, 150));
-  return { shut, isOpen: () => !!menu };
+  /** The places changed: what was listed is kept only where `still` says it opens, and asked for again when next drawn. */
+  const placesChanged = (still: (f: AtFile) => boolean) => {
+    if (index) index = { at: 0, list: index.list.filter(still) };
+    if (menu) draw();
+  };
+  return { shut, isOpen: () => !!menu, placesChanged };
 }

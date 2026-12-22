@@ -388,10 +388,14 @@ try {
   await say("@");
   await sleep(300);
   const bare = (await menuRows()).map((r) => r.addr);
+  // (at once, while the menu still has the places' files it listed before; and once it has listed them again)
+  await say("@fit");
+  await sleep(300);
+  const typedFit = (await menuRows()).map((r) => r.addr);
   await sleep(15500);
   await say("@fit");
   await sleep(1500);
-  const typedFit = (await menuRows()).map((r) => r.addr);
+  typedFit.push(...(await menuRows()).map((r) => r.addr));
   ok("AT-ambiguous", offered && ![...bare, ...typedFit].some((a) => a.startsWith("testbox:")), "two places of one name: neither's files are in the menu, open, recent or found", { offered, bare, typedFit });
   ok("CH-ambiguous", badge, "…and a chip of theirs says ambiguous, not offline", await ev(`${box}?.outerHTML`));
   await clearField();
