@@ -226,7 +226,8 @@
       }
     ],
     "differs": [
-      "A vector's 2-norm can differ from SciPy's (BLAS's) in its last bit."
+      "A vector's 2-norm can differ from SciPy's (BLAS's) in its last bit.",
+      "The Frobenius norm of a matrix whose entries' squares overflow or underflow is right without axis or keepdims; SciPy 1.18.1 gives inf or 0."
     ],
     "status": "partial",
     "see_also": [

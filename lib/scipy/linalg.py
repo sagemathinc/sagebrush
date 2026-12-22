@@ -335,12 +335,13 @@ def det(a, overwrite_a=False, check_finite=True):
 
 # ---------------------------------------------------------------- norm
 
-def _finite_norm(a, r):
-    """a vector's 2-norm, without the overflow or underflow of squaring: r if
-    it is finite and not lost to underflow, else math.hypot's"""
-    if r == r and r != _math.inf and (r != 0 or not a.any()):
-        return float(r)
-    return _math.hypot(*(abs(complex(v)) if a.dtype.kind == "c" else float(v) for v in a.tolist()))
+def _norm2(a):
+    """the 2-norm of a's entries, as BLAS's nrm2 gives it: no overflow or
+    underflow from the squares, and a float32 a's summed in double"""
+    single = a.dtype in (np.float32, np.complex64)
+    a1, k = _in_range(_work(a).reshape(1, -1))
+    r = float(_times_power2(np.linalg.norm(a1.ravel()), None if k is None else int(k[0])))
+    return float(np.float32(r)) if single else r
 
 
 def norm(a, ord=None, axis=None, keepdims=False, check_finite=True):
@@ -350,9 +351,14 @@ def norm(a, ord=None, axis=None, keepdims=False, check_finite=True):
     if a.size and a.dtype.char in "fdFD" and axis is None and not keepdims:
         # (SciPy's LAPACK and BLAS paths, which give a Python float: a vector's 2-norm, a matrix's 1- and Inf-norms)
         if a.ndim == 1 and ord in (None, 2):
-            return _finite_norm(a, np.linalg.norm(a))
+            return _norm2(a)
         if a.ndim == 2 and ord in (1, np.inf):
             return float(np.linalg.norm(a, ord))
+        if a.ndim == 2 and ord in (None, "fro"):
+            # (SciPy's squares overflow or underflow here: inf, 0 or a few right digits)
+            top, e = float(np.abs(a).max()), 50 if a.dtype.char in "fF" else 460
+            if 0 < top < _math.inf and not 2.0 ** -e < top < 2.0 ** e:
+                return np.float64(_norm2(a)).astype(a.real.dtype)
     return np.linalg.norm(a, ord=ord, axis=axis, keepdims=keepdims)
 
 
