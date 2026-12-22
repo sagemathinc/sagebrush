@@ -87,7 +87,7 @@ try {
   check(statSync(join(o2, "docs", "one.html")).isFile() && !readdirSync(join(o2, "docs")).includes("two.html"), "a rebuild drops a topic that's gone");
 
   // ---- the search itself, run: the built index's own inline script over a small stand-in DOM (its list items, the box,
-  // "Nothing matches.", the address), the grader's X1-X6, X19 on d0f1a3e6
+  // "Nothing matches.", the address), the test review's X1-X6, X19 on d0f1a3e6
   {
     const s2 = tmp();
     writeFileSync(join(s2, "alpha.md"), "# Alpha\n\n## Sync off {#both}\n\nWhen sync is off here.\n\n## Sync only {#one}\n\nAbout sync.\n\n## Quiet {#body}\n\nA TimeTravel zebra lives only in this text.\n");
@@ -131,7 +131,7 @@ try {
   }
 
   // ---- escaping in the index: a section whose words are </script><b>& (written as entities in its markdown) stays text,
-  // and can't end the JSON block (the grader's X7, X8)
+  // and can't end the JSON block (the test review's X7, X8)
   {
     const s4 = tmp();
     writeFileSync(join(s4, "evil.md"), "# Evil\n\n## Bad &lt;/script&gt;&lt;b&gt; &amp; title {#bad}\n\nText &lt;/script&gt;&lt;b&gt; &amp; more.\n");

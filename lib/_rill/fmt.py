@@ -467,7 +467,8 @@ INDENT, DEDENT = object(), object()  # (a brace block's lines one level deeper)
 
 def warning_call(e):
     """Reject internal fallback tokens, never user strings (which deparse with quotes)."""
-    if e is not None and any(p in ("<object>", "<vector>") for p in _pieces(e)):
+    from .eval import PLAIN
+    if e is PLAIN or e is not None and any(p in ("<object>", "<vector>") for p in _pieces(e)):
         return None
     return e
 

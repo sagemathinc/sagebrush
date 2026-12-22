@@ -1311,6 +1311,8 @@ from _rill.parse import parse
 s = Session(lambda t: None, lambda t: None)
 s.evaluate(parse('lab <- seq(0.5, by = 1, length.out = 100000L)')[0])
 s.evaluate(parse('lab2 <- seq(1000000.5, by = 1, length.out = 80000L)')[0])
+# (gl.py, imported at the first call, compiled outside the measure)
+s.evaluate(parse('gl(1, 1)')[0])
 reserved = [0]
 before = [None]
 real_enter = mem.Reservation.__enter__
@@ -2426,6 +2428,9 @@ s.evaluate(parse('x <- c("%s", "%s", rep("a", 4094L))' % ("a" * 2000000, "b" * 2
 s.evaluate(parse('o <- c("%s", "%s")' % ("b" * 2000000, "a" * 2000000))[0])
 # (review: one long string among NAs, checked but never compared)
 s.evaluate(parse('one <- c("%s", NA, NA)' % ("a" * 3000000))[0])
+# (vecops.py, imported at the first call, compiled outside the measure)
+for code in ("rank('a')", "sort('a')", "order('a')"):
+    s.evaluate(parse(code)[0])
 mem._allowance = lambda: (max(0, 2000000 - mem._open[0]), None)
 reserved = [0]
 real_enter = mem.Reservation.__enter__
@@ -2673,18 +2678,18 @@ cases = {
   # (an NA element prints as NA: its two characters are in the output)
   "cat(nq)": 2 * 136 + (2 + 2) + 2 + 10 * (2 + 2 + 1) + 128,
   "print(x)": 50 * 136 + 24 * 50 + 2 * (50 * (24 + 1) + 50 * len("[50] ")),
-  # (grader's M5) doubles at their own cost: the result and both operands coerced
+  # (the test review's M5) doubles at their own cost: the result and both operands coerced
   "z + z": 50 * 64 * 3,
   "x + 0.5": 50 * 64 + 50 * 64 + 64,
   "-z": 50 * 64 * 2,
   "z < 1": 50 * 8 + 50 * 64 + 64,
-  # A1.2's classes (daybreak3): a constructor; a coercion; [ (positions, result: max(length(x), length(i)) each);
+  # A1.2's classes (the hardening review): a constructor; a coercion; [ (positions, result: max(length(x), length(i)) each);
   # c() with names (result, the largest coerced operand, names); a complex constructor (result and both parts);
   # an elementwise test; a named [ (positions, result, names)
   "numeric(50)": 50 * 64,
   "as.character(x)": 50 * 136,
   "x[j]": 50 * 32 * 2,
-  # (astra's #999 SEC 1) c()'s names: n strings, one argument's list of them, and 4 bytes for each character of a
+  # (the correctness review's #999 SEC 1) c()'s names: n strings, one argument's list of them, and 4 bytes for each character of a
   # name built from a tag (tag1 ... tag50: 50 tags and 91 digits; T.a1 ... T.a50: 50 tags, 50 dots and w's
   # names, 141 characters)
   "c(a = x)": 50 * 32 * 2 + 50 * 136 * 2 + 4 * (50 + 91),
@@ -2970,7 +2975,7 @@ cases = {
 TAG = "t" * 1001
 cases["c(%s = x)" % TAG] = 50 * 32 * 2 + 50 * 136 * 2 + 4 * (50 * 1001 + 91)
 cases["c(%s = w)" % TAG] = 50 * 64 * 2 + 50 * 136 * 2 + 4 * (50 * 1002 + 141)
-# (grader's #999 TESTS row 4) the digits' decades: a1 ... a10 has 9 + 2 = 11 digits; a1 ... a100 has 9 + 180 + 3 = 192
+# (the test review's #999 TESTS row 4) the digits' decades: a1 ... a10 has 9 + 2 = 11 digits; a1 ... a100 has 9 + 180 + 3 = 192
 cases["c(a = t10)"] = 10 * 32 * 2 + 10 * 136 * 2 + 4 * (10 + 11)
 cases["c(a = t100)"] = 100 * 32 * 2 + 100 * 136 * 2 + 4 * (100 + 192)
 # (formulas) class: its strings; inherits(which = TRUE): a position per class asked for; all.vars: a string, and two

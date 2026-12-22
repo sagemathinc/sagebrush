@@ -22,8 +22,8 @@
 // matlab-more, magma-more; MATLAB's sparse LU, _matlab_lu and _matlab_colamd,
 // is matlab-lu, and its matrix functions, _matlab_matfun, matlab-matfun) or are a group of their own (mod-<name>: a
 // top-level module or package, its name in lowercase letters, digits and
-// "-"; scipy.special, scipy.stats, scipy.optimize and scipy.linalg are mod-scipy-special,
-// mod-scipy-stats, mod-scipy-optimize and mod-scipy-linalg, apart from scipy's other submodules; numpy._ufunc_loops is mod-numpy-ufunc-loops;
+// "-"; scipy.special, scipy.stats, scipy.optimize, scipy.linalg and scipy.spatial are mod-scipy-special,
+// mod-scipy-stats, mod-scipy-optimize, mod-scipy-linalg and mod-scipy-spatial, apart from scipy's other submodules; numpy._ufunc_loops is mod-numpy-ufunc-loops;
 // fredapi, yfinance and _sbdata_live together are mod-live-data).  Each package (packages/<name>/, scripts/packages.mjs) is a group too,
 // pkg-<name>, its files by "<name>/<path>", with its compiled code too if a
 // mode's start imports it (recorded as "pkg:<name>/<path>"), and in that
@@ -83,7 +83,7 @@ export function familyViolation(path: string, group: string): string | null {
 // the service worker and the manifest name one group, not eight; the CLI embeds the same files lazily,
 // scripts/lazy-lib.mjs. None may be in a mode's start: libChunks refuses the build if one is.)
 const PATHLIB_FAMILY = new Set(["pathlib", "glob", "fnmatch", "stat", "ntpath", "genericpath", "errno", "_os_lazy"]);
-// (the xml package and the parser under it, pyexpat (P3c): one group, mod-xml, as daybreak2's SIZE design clear has
+// (the xml package and the parser under it, pyexpat (P3c): one group, mod-xml, as the hardening review's SIZE design clear has
 // it; xml.etree needs the parser always, so two groups would only add a fetch. Lazily embedded in the CLI too)
 const XML_FAMILY = new Set(["xml", "pyexpat"]);
 
@@ -100,6 +100,7 @@ export function groupOf(path: string, sets: Record<string, Set<string>>): string
     if (/^_rill\/(dplyr\/|tibble\.py$)/.test(path)) return "rill-dplyr";
     if (/^_rill\/data\//.test(path)) return "rill-data";
     if (path === "_rill/graphics.py") return "rill-graphics";
+    if (/^_rill\/(gl|vecops)\.py$/.test(path)) return "rill-vectors"; // sort, order, which, range, cumsum, %in%, any, all, gl
     return "rill-more";
   }
   // (Sprig's files no start uses, the same way: plotting is its own group, anything else sprig-more, never mod-sprig;
@@ -135,11 +136,11 @@ export function groupOf(path: string, sets: Record<string, Set<string>>): string
   if (top === "_matlab_matfun") return "matlab-matfun";
   if (/^_matlab/.test(top)) return "matlab-more";
   if (/^_magma/.test(top)) return "magma-more";
-  // (scipy.special, scipy.stats, scipy.optimize and scipy.linalg: each a group of its own,
-  // mod-scipy-special, mod-scipy-stats, mod-scipy-optimize and mod-scipy-linalg, so that
+  // (scipy.special, scipy.stats, scipy.optimize, scipy.linalg and scipy.spatial: each a group of its own,
+  // mod-scipy-special, mod-scipy-stats, mod-scipy-optimize, mod-scipy-linalg and mod-scipy-spatial, so that
   // importing scipy's other submodules (mod-scipy) doesn't fetch them, nor they
   // those)
-  const sub = /^scipy\/(special|stats|optimize|linalg)(?:\.py$|\/)/.exec(path);
+  const sub = /^scipy\/(special|stats|optimize|linalg|spatial)(?:\.py$|\/)/.exec(path);
   if (sub) return "mod-scipy-" + sub[1];
   // (numpy._ufunc_loops, the ufunc loop selection, imported by a ufunc call's first dtype=, signature= or casting='no'
   // or 'equiv': a group of its own, mod-numpy-ufunc-loops, apart from numpy's other lazy files (mod-numpy), so that
@@ -183,7 +184,7 @@ const modGroup = (top: string) => "mod-" + top.toLowerCase().replace(/[^a-z0-9]+
 
 /** The chunks (name -> bytes) and the manifest, for `lib` (path -> source)
  * and each mode's recording (py, sci, sage, matlab, magma). */
-export function libChunks(lib: Record<string, string>, recordings: Record<string, Recording>, build: string, packages: Packages = { registry: { packages: {} }, files: {} }): { manifest: LibManifest; chunks: Map<string, Buffer> } {
+export function libChunks(lib: Record<string, string>, recordings: Record<string, Recording>, build: string, packages: Packages = { registry: { packages: {} }, files: {} }, later: Record<string, Recording> = {}): { manifest: LibManifest; chunks: Map<string, Buffer> } {
   for (const [m, r] of Object.entries(recordings)) if (r.build !== build) throw new Error(`the ${m} recording is not this build's`);
   const sets = Object.fromEntries(Object.entries(recordings).map(([m, r]) => [m, new Set(Object.values(r.modules).map((x) => x.path))]));
   const files: Record<string, string> = {};
@@ -237,6 +238,14 @@ export function libChunks(lib: Record<string, string>, recordings: Record<string
       if (g === undefined) continue;
       (pre.get(g) ?? pre.set(g, {}).get(g)!)[key] = m;
     }
+  // (later: a group no start fetches, recorded as its first use compiles it, for that group's compiled code only: what
+  // else that run compiled is dropped, and no mode's start changes)
+  for (const [g, r] of Object.entries(later)) {
+    if (r.build !== build) throw new Error(`the ${g} recording is not this build's`);
+    const own = Object.entries(r.modules).filter(([, m]) => groupOfPath(m.path) === g);
+    if (!own.length || pre.has(g)) throw new Error(`library chunks: ${g} ${own.length ? "is in a mode's start" : "has no module in its recording"}`);
+    pre.set(g, Object.fromEntries(own));
+  }
   const chunks = new Map<string, Buffer>();
   const put = (g: string, kind: string, value: unknown): ChunkRef => {
     const bytes = Buffer.from(JSON.stringify({ build, group: g, kind, ...(value as object) }));
