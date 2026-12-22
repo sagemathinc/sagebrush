@@ -104,3 +104,51 @@ pretty(matrix(c("1","2"),1))
 pretty(1:3,f.min=NULL,n=2)
 #-- pretty-1-3-f-min-null-eps-correct-52
 pretty(1:3,f.min=NULL,eps.correct=1)
+#-- pretty-list-a-b-3-53
+pretty(list("a","b",3))
+#-- pretty-list-a-b-3-54
+.pretty(list("a","b",3))
+#-- pretty-list-a-b-55
+pretty(list("a","b"))
+#-- pretty-list-a-b-56
+.pretty(list("a","b"))
+#-- pretty-list-x-numeric-y-4-57
+pretty(list("x",numeric(),"y",4))
+#-- pretty-as-list-rep-a-49-58
+pretty(as.list(rep("a",49)))
+#-- pretty-list-numeric-1-59
+pretty(list(numeric(),1))
+#-- pretty-list-character-1-60
+pretty(list(character(),1))
+#-- pretty-list-numeric-1-61
+.pretty(list(numeric(),1))
+#-- pretty-list-numeric-62
+.pretty(list(numeric()))
+#-- pretty-list-integer-63
+pretty(list(integer()))
+#-- pretty-data-frame-x-integer-64
+pretty(data.frame(x=integer()))
+#-- pretty-data-frame-x-integer-y-nu-65
+pretty(data.frame(x=integer(),y=numeric()))
+#-- pretty-list-list-1-2-66
+pretty(list(list(1),2))
+#-- pretty-list-list-1-1-67
+.pretty(list(list(1),1))
+#-- pretty-list-list-1-2-2-68
+pretty(list(list(1,2),2))
+#-- pretty-list-c-a-1-2-69
+pretty(list(c(a=1),2))
+#-- pretty-list-c-a-x-2-70
+pretty(list(c(a="x"),2))
+#-- pretty-list-factor-a-2-71
+pretty(list(factor("a"),2))
+#-- pretty-list-factor-c-a-b-2-72
+pretty(list(factor(c("a","b")),2))
+#-- pretty-list-as-date-2020-01-01-2-73
+pretty(list(as.Date("2020-01-01"),2))
+#-- pretty-list-matrix-3-2-74
+pretty(list(matrix(3),2))
+#-- pretty-list-a-1-2-75
+pretty(list("a",1:2))
+#-- pretty-list-null-1-76
+pretty(list(NULL,1))

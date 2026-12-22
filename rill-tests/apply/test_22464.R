@@ -604,3 +604,73 @@ r <- Filter
 r(is.numeric,g())
 #-- map-lapply-list-1-list-function-i-206
 Map(lapply,list(1),list(function(i) stop("x")))
+#-- reduce-sum-invisible-integer-203
+Reduce(sum,invisible(integer()))
+#-- reduce-sum-a-integer-204
+Reduce(sum,{a <- integer()})
+#-- reduce-sum-invisible-list-accumu-205
+Reduce(sum,invisible(list()),accumulate=TRUE)
+#-- reduce-sum-invisible-integer-ini-206
+Reduce(sum,invisible(integer()),init=invisible(3))
+#-- x-map-warning-1-warnings-1-207
+x <- Map(warning,1)
+warnings()[[1]]
+#-- mapply-median-list-1-3-4-6-morea-208
+mapply(median,list(1:3,4:6),MoreArgs=list(unused=quote(a)))
+#-- mapply-unique-1-2-moreargs-list-209
+mapply(unique,1:2,MoreArgs=list(unused=quote(a)))
+#-- mapply-duplicated-1-2-moreargs-l-210
+mapply(duplicated,1:2,MoreArgs=list(unused=quote(a)))
+#-- mapply-mean-list-1-3-4-6-morearg-211
+mapply(mean,list(1:3,4:6),MoreArgs=list(unused=quote(a)))
+#-- mapply-diff-list-c-1-1-moreargs-212
+mapply(diff,list(c(1,1)),MoreArgs=list(unused=quote(a+b),lag=1))
+#-- mapply-quantile-list-3-1-morearg-213
+mapply(quantile,list(3:1),MoreArgs=list(unused=quote(a),probs=.5))
+#-- map-median-list-1-3-4-6-moreargs-214
+Map(median,list(1:3,4:6),MoreArgs=list(unused=quote(a)))
+#-- mapply-median-list-1-3-moreargs-215
+mapply(median,list(1:3),MoreArgs=list(na=quote(a)))
+#-- mapply-median-list-3-1-moreargs-216
+mapply(median,list(3:1),MoreArgs=list(quote(a)))
+#-- f-function-outer-fun-sum-sum-7-f-217
+f <- function(...) outer(...,FUN=sum)
+sum <- 7
+f(3,2)
+#-- f-function-x-outer-x-sum-sum-7-f-218
+f <- function(x,...) outer(x,...,sum)
+sum <- 7
+f(3,2)
+#-- f-function-outer-sum-7-f-1-2-sum-219
+f <- function(...) outer(...)
+sum <- 7
+f(1,2,sum)
+#-- h-function-f-f-function-outer-su-220
+h <- function(...) f(...)
+f <- function(...) outer(...)
+sum <- 7
+h(1,2,sum)
+#-- f-function-sum-3-outer-g-sum-f-1-221
+f <- function(...){sum <- 3
+outer(...)}
+g <- sum
+f(1,2,g)
+#-- f-function-map-sum-7-f-sum-1-222
+f <- function(...) Map(...)
+sum <- 7
+f(sum,1)
+#-- f-function-map-sum-sum-7-f-1-223
+f <- function(...) Map(sum,...)
+sum <- 7
+f(1)
+#-- h-function-f-f-function-reduce-s-224
+h <- function(...) f(...)
+f <- function(...) Reduce(...)
+sum <- 7
+h(sum,2:3)
+#-- outer-1-2-1-pretty-eps-correct-c-225
+outer(1:2,1,pretty,eps.correct={cat("e");0},f.min={cat("f");0.1})
+#-- outer-1-2-1-pretty-u5-bias-cat-u-226
+outer(1:2,1,"pretty",u5.bias={cat("u");2},n={cat("n");1},{cat("s");.75})
+#-- outer-1-2-1-pretty-foo-stop-z-227
+outer(1:2,1,pretty,foo=stop("z"))

@@ -1428,8 +1428,8 @@ def _outer_apply(sess, f, name, call, x, y, xr, yr, extra, nx, ny, xn, yn):
     if name in ("rm", "with"):
         # (they read their arguments as language, which R's FUN(X, Y, ...) hands them as ..1, X and Y: refused)
         raise NotSupported("outer(FUN = %s)" % name)
-    # Nested outer and warning need their own argument order.
-    lazy = name in ("outer", "warning")
+    # Nested outer, warning and pretty need their own argument order.
+    lazy = name in ("outer", "warning", "pretty")
     if not lazy:
         extra = [(n, force_arg(sess, v)) for n, v in extra]
     plan = None
@@ -1451,7 +1451,12 @@ def _outer_apply(sess, f, name, call, x, y, xr, yr, extra, nx, ny, xn, yn):
         from .warnings import warning
         sess.preflight[name](probe, plan)
     if lazy:
-        for j in _argument_order(name, sig, plan, len(actual)):
+        order = _argument_order(name, sig, plan, len(actual))
+        if name == "pretty":
+            # (its own order, and nothing of what falls to its `...`)
+            from .pretty import _FORMALS
+            order = sorted((j for j in order if plan[j] in _FORMALS), key=lambda j: _FORMALS.index(plan[j]))
+        for j in order:
             n, v = actual[j]
             actual[j] = (n, force_arg(sess, v))
     actual = _named(actual, plan)
@@ -1528,24 +1533,20 @@ def _outer_result(t, data, nx, ny, xn, yn):
 
 def _written_fun(sess, call):
     """FUN's expression as outer's call writes it, where that is plain: tagged FUN, else the untagged argument after
-    X and Y; None where a partial tag could move it, or for a name a `...` passes on (its own frame's)."""
+    X and Y; None where a partial tag could move it.  A name a `...` passes on counts as the name (R 4.5.3: f <-
+    function(...) outer(...); sum <- 7; f(1, 2, sum) is 3)."""
     from .eval import _Literal, _Promise
     if call is None or not isinstance(call, Lang):
         return None
     args = call.args
     if any(isinstance(a, Sym) and a.name == "..." for _, a in args):
-        dots = getattr(sess.frame, "dots", None) or []
-        args = [p for t, a in args for p in (
-            [(tag, getattr(v, "expr", v)) for tag, v in dots] if isinstance(a, Sym) and a.name == "..." else [(t, a)])]
-        found = _written_fun(sess, Lang(call.fn, args)) if not any(
-            isinstance(a, Sym) and a.name == "..." for _, a in args) else None
-        return None if isinstance(found, Sym) else found
+        from .apply import through_dots
+        return _written_fun(sess, Lang(call.fn, through_dots(sess, args)))
     if any(isinstance(a, (_Promise, _Literal)) for _, a in args):
-        found = _written_fun(sess, Lang(call.fn, [(t, a.expr if isinstance(a, _Promise) else a.value if isinstance(a, _Literal)
+        return _written_fun(sess, Lang(call.fn, [(t, a.expr if isinstance(a, _Promise) else a.value if isinstance(a, _Literal)
                                                   else a) for t, a in args]))
-        return None if isinstance(found, Sym) else found
     tags = [t for t, _ in args if t is not None]
-    if any(            t not in ("X", "Y", "FUN") and any(f.startswith(t) for f in ("X", "Y", "FUN")) for t in tags):
+    if any(t not in ("X", "Y", "FUN") and any(f.startswith(t) for f in ("X", "Y", "FUN")) for t in tags):
         return None
     for t, a in call.args:
         if t == "FUN":

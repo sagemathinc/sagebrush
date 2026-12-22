@@ -6,7 +6,7 @@
 // that is neither exact nor listed fails.  A fixed 5% of the cases (by id hash) also runs one process per case through
 // `--rill -c`, and must give the same result (§7.5's fresh-session equivalence).  the test review's SCOPE conditions (Nov 7):
 // whole files only, no held-out file, no file twice, every listed file present; KNOWN's not-implemented entries name
-// the PR that implements them.
+// the PR that implements them, and its call-not-shown entries (by design: nothing is planned) design/rill.md §14's rule.
 //   RILL_KNOWN_UPDATE=1 node --test dist/test/rill-corpus-<n>.test.js   rewrites the sha256 of KNOWN entries in that
 //   partition to our current output (T6: an explicit update, stated in the PR); it never adds or removes an entry.
 import assert from "node:assert/strict";
@@ -23,7 +23,7 @@ const CLI = join(__dirname, "..", "src", "cli.js");
 
 export type Outcome = { stdout: string; stderr: string; status: number };
 export type Known = { class: string; reason: string; sha256: string };
-export const REASON_CLASSES = ["not-implemented", "layout-undocumented", "rng-stream", "lapack-rounding", "help-system", "loop-order", "r-inexact", "libm-rounding"];
+export const REASON_CLASSES = ["not-implemented", "layout-undocumented", "rng-stream", "lapack-rounding", "help-system", "loop-order", "r-inexact", "libm-rounding", "call-not-shown"];
 
 const sha = (s: string) => createHash("sha256").update(s).digest("hex");
 export const outcomeHash = (o: Outcome) => sha(JSON.stringify({ stdout: o.stdout, stderr: o.stderr, status: o.status }));
@@ -104,6 +104,7 @@ export function checkScopeAndKnown() {
     assert.ok(k.reason && k.reason.length <= 200, `KNOWN.json: ${key}: a reason of one line`);
     assert.match(k.sha256, /^[0-9a-f]{64}$/, `KNOWN.json: ${key}: sha256`);
     if (k.class === "not-implemented") assert.match(k.reason, /\bA\d\.\d[a-z]?\b|\bA[2-5]\b|\b[BCD]\b/, `KNOWN.json: ${key}: a not-implemented entry names the PR that implements it`);
+    if (k.class === "call-not-shown") assert.match(k.reason, /design\/rill\.md §14, Calls R's own code makes/, `KNOWN.json: ${key}: a call-not-shown entry points to design/rill.md's rule`);
   }
 }
 

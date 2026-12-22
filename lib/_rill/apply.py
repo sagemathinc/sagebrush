@@ -89,15 +89,25 @@ def _force(value, call):
     return value
 
 
-def _written(call, formal):
+def through_dots(sess, args):
+    """A call's written arguments with a `...` replaced by what it passes on, as it was written there."""
+    out = []
+    for tag, a in args:
+        if isinstance(a, Sym) and a.name == "...":
+            out.extend((t, getattr(v, "expr", v)) for t, v in getattr(sess.frame, "dots", None) or [])
+        else:
+            out.append((tag, a))
+    return out
+
+
+def _written(sess, call, formal):
     """The expression call passes for formal (f, the first of Map's, Reduce's and Filter's formals): its argument
-    tagged formal, else its first untagged one; None where a ... forwards the arguments."""
-    if any(isinstance(a, Sym) and a.name == "..." for _, a in call.args):
-        return None
-    for tag, a in call.args:
+    tagged formal, else its first untagged one."""
+    args = through_dots(sess, call.args)
+    for tag, a in args:
         if tag == formal:
             return a
-    return next((a for tag, a in call.args if tag is None), None)
+    return next((a for tag, a in args if tag is None), None)
 
 
 def deparsed(v):
@@ -424,11 +434,20 @@ def _use_names(sess, vals, call, map_only, vectors, callback):
     return bool(use and vectors)
 
 
+# (the closures of R's that never read what falls to their `...`, so quoted code there is never evaluated, R 4.5.3:
+# mapply(median, list(1:3, 4:6), MoreArgs = list(unused = quote(a))) is 2 5)
+_UNREAD_DOTS = frozenset(("mean", "median", "unique", "duplicated", "diff", "quantile"))
+
+
+def _quoted(v):
+    return isinstance(v, Sym) or isinstance(v, Lang) and not v.attrs
+
+
 def _multi(sess, call, args, map_only, callback=None):
     vals, rest = _args(args, ("f",) if map_only else ("FUN", "MoreArgs", "SIMPLIFY", "USE.NAMES"))
     name = "Map" if map_only else "mapply"
     formal = "f" if map_only else "FUN"
-    target = yield from _target(sess, vals[formal], call, _written(call, formal) if map_only else MISSING, callback)
+    target = yield from _target(sess, vals[formal], call, _written(sess, call, formal) if map_only else MISSING, callback)
     if map_only:
         passed, rest = _passed_on(rest)
         vals.update(passed)
@@ -471,11 +490,17 @@ def _multi(sess, call, args, map_only, callback=None):
         # (quoted code is evaluated by R in mapply's own frame, only when the function uses it, R 4.5.3: a <- 5;
         # mapply(function(x, e) length(e), 1:2, MoreArgs = list(e = quote(a + a))) is 1 1, and a caller's local
         # variable isn't found.  A formula is its own value)
+        if isinstance(target, RBuiltin) and target.name in _UNREAD_DOTS:
+            formals = [f for f in sess.formals[target.name].formals if isinstance(f, str)]
+            extra = [(tag, v) for tag, v in extra if not (_quoted(v) and tag and not any(f.startswith(tag) for f in formals))]
         extra = [(tag, QuotedCode(v, "%s() with quoted code in MoreArgs that the function uses" % name)
-                  if isinstance(v, Sym) or isinstance(v, Lang) and not v.attrs else v) for tag, v in extra]
+                  if _quoted(v) else v) for tag, v in extra]
         data = []
         if map_only and isinstance(target, RBuiltin):
             callback.frame_call, callback.frame_names = PLAIN, _own_frames(call, "mapply")
+            if target.name == "warning":
+                # (warnings() gives this call: a value the program can read, so kept)
+                callback.frame_call = Lang(sym("mapply"), [("FUN", sym("f")), (None, sym("...")), ("SIMPLIFY", lgl([False]))])
         for i in range(n):
             arguments = [(tag, _element(v, i % k)) for (tag, v), k in zip(vectors, sizes)]
             data.append((yield _invoke(target, arguments, extra)))
@@ -574,9 +599,12 @@ def _reduce(sess, call, vals, callback):
     # with init accumulate, right and init, without it right and then accumulate, each tested as it is forced)
     x = _data((yield from _force(vals["x"], call)), "Reduce")
     if not len(x):
+        # (visible as init is, or NULL: not as x was)
+        if "init" not in vals:
+            return NULL
         callback.preserve_visibility = True
-        return (yield from _force(vals["init"], call)) if "init" in vals else NULL
-    target = yield from _target(sess, vals["f"], call, _written(call, "f"), callback)
+        return (yield from _force(vals["init"], call))
+    target = yield from _target(sess, vals["f"], call, _written(sess, call, "f"), callback)
     flags = {"right": False, "accumulate": False}
     for formal in ("accumulate", "right") if "init" in vals else ("right", "accumulate"):
         if formal in vals:
@@ -631,7 +659,7 @@ def Reduce(sess, call, args):
 
 
 def _filter(sess, call, vals, callback):
-    target = yield from _target(sess, vals["f"], call, _written(call, "f"), callback)
+    target = yield from _target(sess, vals["f"], call, _written(sess, call, "f"), callback)
     # (x is forced by a call Filter makes, R 4.5.3: an error in Filter(sum, stop("x")) isn't under Filter)
     x = yield from _under_plain(callback, vals["x"], call, "unlist", "lapply")
     values = _data(x, "Filter")

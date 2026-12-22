@@ -316,7 +316,7 @@ For each case, the comparison covers three things, byte for byte:
 
 ### 7.3 Known differences, enforced both ways (T3)
 
-`rill-tests/KNOWN.json` is machine-readable. Each entry holds a case id, a reason class (`layout-undocumented`, `rng-stream`, `lapack-rounding`, `not-implemented`, `loop-order`, …), one line of reason, and the sha256 of **our** current output for that case.
+`rill-tests/KNOWN.json` is machine-readable. Each entry holds a case id, a reason class (`layout-undocumented`, `rng-stream`, `lapack-rounding`, `not-implemented`, `loop-order`, `call-not-shown`, …), one line of reason, and the sha256 of **our** current output for that case.
 
 A listed case still runs, and the test checks two things:
 
@@ -593,7 +593,7 @@ In the last row, R's tail probability at the jump is 1 ulp from a high-precision
 
 In the `gamma` row, R is exact at the integers up to 28 and at 9 above, and Rill's integers are correctly rounded throughout. At non-integers, R's values were up to 2e-13 (relatively) from a 200-bit reference on 2000 sampled points, and Python's within 7e-16, so the two agree to 12 significant digits. For `choose(n, k)` with an integer `n` and `k >= 30`, R's value is up to 3e-11 from the exact binomial coefficient, and Rill rounds the exact one. Below `k = 30`, Rill's `choose` matches R to the last bit.
 
-**Calls R's own code makes.** R's error and warning headers often name a call from inside one of its own functions. For `Map()`, `mapply()`, `Reduce()`, `Filter()` and `outer()`'s argument errors, Rill gives R's message without that call (`Error: '3' is not a function, character or symbol`), because it doesn't reproduce R's source expressions (§2). The recorded cases are KNOWN entries; tests that read `conditionMessage()` match exactly.
+**Calls R's own code makes.** R's error and warning headers often name a call from inside one of its own functions. For `Map()`, `mapply()`, `Reduce()`, `Filter()` and `outer()`'s argument errors, Rill gives R's message without that call (`Error: '3' is not a function, character or symbol`), because it doesn't reproduce R's source expressions (§2). The recorded cases are KNOWN entries of class `call-not-shown`; tests that read `conditionMessage()` match exactly. For a warning, `warnings()[[1]]` is then `NULL`, where R gives the call. The exception is `Map(warning, …)`, whose warnings keep R's call, `mapply(FUN = f, ..., SIMPLIFY = FALSE)`, as `test/rill-warning.test.ts` records it.
 
 Environment differences are not deviations. Where the corpus oracle and another R build disagree because of the platform, as in case mapping through different glibc versions, Rill follows the oracle. Locale-sensitive checks state the glibc version they ran on.
 

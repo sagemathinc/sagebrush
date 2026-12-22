@@ -217,11 +217,13 @@ def _numbers(sess, x, call):
     pretty(1:2), and so is pretty(list("1", 2))); anything else as it is."""
     classes = x.attrs["class"].data if isinstance(x, (RVector, RList)) and x.attrs and "class" in x.attrs else ()
     if isinstance(x, RList) and (not classes or list(classes) == ["data.frame"]):
-        if any(isinstance(e, RList) or isinstance(e, RVector) and (e.attrs or e.type == "complex") for e in x.data):
-            raise NotSupported("pretty() of this kind of list")
-        if any(not isinstance(e, RVector) or len(e.data) != 1 for e in x.data):
+        # (an element without values, or a list of one, is NA, R 4.5.3: pretty(list(numeric(), 1)) is pretty(1), and
+        # so is pretty(list(list(5), 1)))
+        if any(not isinstance(e, (RVector, RList)) or len(e.data) > 1 for e in x.data):
             raise RError("'list' object cannot be coerced to type 'double'", call)
-        items = [e.data[0] for e in x.data]
+        if any(isinstance(e, RVector) and e.type == "complex" and e.data for e in x.data):
+            raise NotSupported("pretty() of this kind of list")
+        items = [None if isinstance(e, RList) or not e.data else e.data[0] for e in x.data]
     elif isinstance(x, RVector) and x.type == "character" and not classes:
         items = x.data
     else:
@@ -229,8 +231,11 @@ def _numbers(sess, x, call):
     from .access import _parse_number
     with mem.reserve(len(items), "double"):
         values = [_parse_number(e) if isinstance(e, str) else e for e in items]
-        if any(v is False and isinstance(e, str) for v, e in zip(values, items)):
-            sess.warn("NAs introduced by coercion", call)
+        bad = sum(v is False and isinstance(e, str) for v, e in zip(values, items))
+        if bad:
+            # (one warning for a character vector, one for each such element of a list, of which R 4.5.3 keeps 50)
+            for _ in range(min(bad, 50) if isinstance(x, RList) else 1):
+                sess.warn("NAs introduced by coercion", call)
             values = [None if v is False and isinstance(e, str) else v for v, e in zip(values, items)]
         return RVector("double", values)
 
