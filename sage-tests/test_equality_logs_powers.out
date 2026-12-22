@@ -1,0 +1,60 @@
+True False True True True
+True True True True
+False False False False
+True False
+True False True True
+False False False False False
+True True 0 1 True
+True True True False False True
+True True
+True True
+True True True True
+True False
+False False False
+True False True
+1/5 1/x 27/5 1/5 1/z
+x^y e^(-x) x^(2*y)
+ValueError: duplicate substitution for x^2, got values 0 and 4
+ValueError: duplicate substitution for x, got values -2 and 2
+ValueError: duplicate substitution for x, got values 1 and 2
+3
+([], [])
+(([x == 1], [2]), [x == -2, x == 2])
+([], [[x == 2, y == 1]])
+3*w + 4 3*w 3*w + 3 0
+ArithmeticError: element is non-invertible
+-1/2*q + 1/2 2*q - 2 1/2 ZeroDivisionError: modulus must be nonzero
+-t t ArithmeticError: element is non-invertible
+5 -5 2 ZeroDivisionError: inverse of Mod(3, 6) does not exist TypeError: no conversion of this rational to integer
+TypeError: Attempt to coerce non-integral RealNumber to Integer
+TypeError: no conversion of this rational to integer
+TypeError: Attempt to coerce non-integral RealNumber to Integer
+12
+12
+TypeError: no conversion of this rational to integer 12
+[
+(3, Vector space of degree 3 and dimension 1 over Finite Field of size 5
+User basis matrix:
+[0 0 1], 1),
+(2, Vector space of degree 3 and dimension 1 over Finite Field of size 5
+User basis matrix:
+[1 0 0], 2)
+]
+[
+(3, Vector space of degree 3 and dimension 1 over Finite Field of size 5
+User basis matrix:
+[0 0 1], 1),
+(2, Vector space of degree 3 and dimension 1 over Finite Field of size 5
+User basis matrix:
+[0 1 0], 2)
+]
+2 ValueError: format keyword must be None, 'all' or 'galois', not foo
+Rational Field 1/3 Rational Field Rational Field
+Integer Ring
+ArithmeticError: vector is not in free module ()
+2 True Finite Field of size 7 ValueError: object is immutable; please change a copy instead.
+2 True Rational Field ValueError: object is immutable; please change a copy instead.
+False False True False False
+Number Field in a with defining polynomial t^2 - 2 t^2 - 2
+True True True True False False 1 1 1
+1/2*x^3 + 2 100000

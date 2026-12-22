@@ -772,7 +772,9 @@ class FFMatrixMethods:
             return self._numeric_route("eigenvectors_left", args, kwds)
         return self._eigenvectors("left")
 
-    def _eigenspaces(self, side):
+    def _eigenspaces(self, side, format, multiplicity):
+        if format not in (None, "all", "galois"):
+            raise ValueError("format keyword must be None, 'all' or 'galois', not %s" % (format,))
         self._square_for(side)
         ev = self._split_eigenvalues("eigenspaces of a matrix whose characteristic polynomial does not split over %r are not supported yet (Sage gives them over extension fields)" % self._base)
         n = self.nrows()
@@ -781,7 +783,8 @@ class FFMatrixMethods:
             M = self - lam * identity_matrix(self._base, n)
             if side == "left":
                 M = M.transpose()
-            out.append((lam, _UserSubspace(self._base, n, M._kernel_basis())))
+            E = _UserSubspace(self._base, n, M._kernel_basis())
+            out.append((lam, E, _sa().Integer(e)) if multiplicity else (lam, E))
         return _Sequence(out)
 
     def eigenspaces_right(self, format="all", var="a", algebraic_multiplicity=False):
@@ -799,8 +802,10 @@ class FFMatrixMethods:
               Vector space of degree 2 and dimension 1 over Finite Field of size 101
               User basis matrix:
               [1 0])]
+            sage: len(matrix(GF(5), [[1]]).eigenspaces_right(algebraic_multiplicity=True)[0])
+            3
         """
-        return self._eigenspaces("right")
+        return self._eigenspaces("right", format, algebraic_multiplicity)
 
     def eigenspaces_left(self, format="all", var="a", algebraic_multiplicity=False):
         """[(eigenvalue, left eigenspace)].
@@ -817,7 +822,7 @@ class FFMatrixMethods:
             [  1 100])
             ]
         """
-        return self._eigenspaces("left")
+        return self._eigenspaces("left", format, algebraic_multiplicity)
 
     def LU(self, *args, **kwds):
         """(P, L, U) with self = P L U: L unit lower triangular, U in echelon

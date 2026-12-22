@@ -21,7 +21,7 @@ def _norm(c):
     """A coefficient as an int when integral, else a Sage Rational."""
     if isinstance(c, int):
         return int(c)
-    f = _F(c)
+    f = c if isinstance(c, _F) else _F(c)
     if f.denominator == 1:
         return _sa().Integer(f.numerator)
     return _sa().Rational._from_coprime_ints(f.numerator, f.denominator)
@@ -985,7 +985,9 @@ def _dict_coeffs(B, terms, indexed=False, padic=False):
         return []
     n = max(cs) + 1
     _sage_rpoly._admit(n, "Converting a dictionary of degree %d to a dense polynomial" % (n - 1))
-    coeffs = [None if padic else B(0)] * n
+    # (0 for QQ's zero, which Polynomial makes of it anyway: a rational zero
+    # for each absent degree took 8 s for x^(10^6))
+    coeffs = [None if padic else 0 if B is QQ else B(0)] * n
     for i, c in cs.items():
         coeffs[i] = c
     return coeffs

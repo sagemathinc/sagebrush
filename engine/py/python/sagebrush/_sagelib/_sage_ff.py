@@ -863,6 +863,10 @@ class IntegerMod:
         self._parent = parent
         self._v = v
 
+    def __reduce__(self):
+        # (pickled as its ring and value: the class carries Sage's module name, which the Python package doesn't have)
+        return _elt, (self._parent, self._v)
+
     def __repr__(self):
         return str(self._v)
 

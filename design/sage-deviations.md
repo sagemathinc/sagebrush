@@ -350,6 +350,41 @@ unchanged answers without a certificate.
 | `log(2)*log(3)` | False | False | Nonlinear product of logs |
 | `log(1+sqrt(2))-10^100*log(1+sqrt(3))` | False | False | Power exceeds the memory budget |
 
+## Real numbers of different precisions are compared exactly
+
+Two real numbers are equal in Sagebrush when they are the same number. Sage 10.10 first rounds both to the lower of the
+two precisions, so different numbers compare equal: `==` is then not transitive, and `a < b` can be False both ways for
+`a != b`. The exact comparison is an order, and it agrees with the hashes, so sets and dictionaries behave.
+
+| Input | Sage 10.10 | Sagebrush |
+|---|---|---|
+| `RR('0.1') == RealField(100)('0.1')` | True | False |
+| `RealField(100)('0.1') < RR('0.1')` | False | True |
+| `RealField(100)(2)^60 + 1 == RR(2)^60` | True | False |
+| `RR(1)/3 == 1/3` | True | False |
+
+To compare at the lower precision, convert: `RR(RealField(100)('0.1')) == RR('0.1')` is True. The check is
+`exact_rational()`. Under the standing rule to give the provably right answer where the reference is wrong, without a
+ruling on this item. Pinned by the doctest of `exact_rational` in `lib/_sage_real.py`.
+
+## More zeros than Sage finds, and sigma(n, -k)
+
+An expression with a floating-point number is tested with the exact rational that number is, and logarithms of products
+of rationals and their real powers are expanded over the logarithms of pairwise coprime integers, taken as independent
+variables. An identity in the variables holds at the logarithms, so each True is proved. `solve` with
+`explicit_solutions=True` leaves out what stays unsolved; where Sagebrush solves more than Sage, those solutions stay.
+
+| Input | Sage 10.10 | Sagebrush |
+|---|---|---|
+| `(sin(x^0.5) - sin(sqrt(x))).is_zero()` | False | True |
+| `(log(10)^3 - (log(2) + log(5))^3).is_zero()` | False | True |
+| `solve(sin(x) == cos(x), x, explicit_solutions=True)` | `[]` | `[x == pi*z1 + 1/4*pi]` |
+| `sigma(6, -1)` | AttributeError | 2 |
+| `bool(log(6) <= log(2) + log(3))` | False | True |
+| `(x + y).subs({x: 1}, x=1)`, one value given twice | ValueError | `y + 1` |
+
+Pinned by the doctests of `is_zero`, `subs` and `solve` in `lib/_sage_expr.py` and of `sigma` in `lib/sage_all.py`.
+
 ## The help text and LaTeX of `latex_examples`
 
 `sage.misc.latex.latex_examples` has four objects, `diagram()`, `graph()`, `pstricks()` and `knot()`. Each object's

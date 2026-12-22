@@ -408,11 +408,12 @@ class NumberField_absolute(_ParentMethods):
         # (a cyclotomic field, with its canonical embedding, is likewise not
         # NumberField of the cyclotomic polynomial)
         return (isinstance(other, NumberField_absolute) and other._uf == self._uf and other._name == self._name
+                and other._var == self._var  # (x^2 - 2 and t^2 - 2 define two fields, as in Sage)
                 and getattr(other, "_emb", None) == getattr(self, "_emb", None)
                 and getattr(other, "_cyclotomic_order", None) == getattr(self, "_cyclotomic_order", None))
 
     def __hash__(self):
-        return hash((self._uf, self._name, getattr(self, "_emb", None), getattr(self, "_cyclotomic_order", None)))
+        return hash((self._uf, self._var, self._name, getattr(self, "_emb", None), getattr(self, "_cyclotomic_order", None)))
 
     def __contains__(self, x):
         return isinstance(x, NumberFieldElement) and x._K is self
@@ -2230,14 +2231,14 @@ def NumberField(polynomial, name=None, names=None, **kwds):
     return _unique(NumberField_absolute(polynomial, str(name)))
 
 
-# one field per (defining polynomial, name, embedding), as in Sage: two calls
+# one field per (defining polynomial, its variable, name, embedding), as in Sage: two calls
 # with the same data give the same object, so their ideals, elements and
 # coercions agree (equal but distinct fields refused K(L.gen()): R2-NFD-F3)
 _FIELDS = {}
 
 
 def _unique(K):
-    key = (type(K).__name__, K._uf, K._name, repr(getattr(K, "_emb", None)), getattr(K, "_cyclotomic_order", None))
+    key = (type(K).__name__, K._uf, K._var, K._name, repr(getattr(K, "_emb", None)), getattr(K, "_cyclotomic_order", None))
     old = _FIELDS.get(key)
     if old is not None:
         return old

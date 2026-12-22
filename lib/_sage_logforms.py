@@ -781,3 +781,190 @@ def decide(e, hashing=False):
         return _decide(e, hashing)
     except (ValueError, TypeError, ArithmeticError, NotImplementedError, MemoryError, RecursionError):
         return None
+
+
+def _positive(e):
+    """Whether e is certified real and positive."""
+    if e.variables():
+        return False
+    s = _call("const_sign", e._s)[0]
+    return s != "" and int(s) > 0
+
+
+def _real(e):
+    return not e.variables() and _call("const_sign", e._s)[0] != ""
+
+
+def _log_parts(e):
+    """log(e) as (terms, turns): log(e) is the sum of c*log(a) over the pairs
+    (a, c), a > 0 rational and c real, plus turns*I*pi.  None when e is not a
+    product of rationals and real powers of positive numbers."""
+    tag, *args = e._op()
+    if tag == "rational":
+        q = Q(e._s[1:-1])
+        return ([(abs(q), _expr(1))], int(q < 0)) if q else None
+    if tag == "mul":
+        terms, turns = [], 0
+        for t in args:
+            t = Expression(t)
+            r = _log_parts(t)
+            # (one negative factor among positive ones turns by pi)
+            if r is None or r[1] and turns or not r[1] and not _positive(t):
+                return None
+            terms, turns = terms + r[0], turns + r[1]
+        return terms, turns
+    if tag == "pow":
+        b, x = Expression(args[0]), Expression(args[1])
+        r = _log_parts(b)
+        # (log(b^x) = x*log(b) for b > 0 and x real)
+        if r is None or r[1] or not _positive(b) or not _real(x):
+            return None
+        return [(a, c*x) for a, c in r[0]], 0
+    return None
+
+
+def zero_over_logs(e):
+    """Whether e vanishes identically once each log(a), a a product of
+    rationals and real powers, is written over the logarithms of pairwise
+    coprime integers and those are taken for independent variables.  An
+    identity in the variables holds at the logarithms, so True is a proof;
+    False only says that this gives none: log(2)*log(4) - 2*log(2)^2,
+    log(2)/log(4) + log(3)/log(9) - 1 and x*(log(6) - log(2) - log(3)) are 0.
+    """
+    from _sage_expr import _FLOAT_TOKEN, _exact_values, _sym_s
+    if _FLOAT_TOKEN.search(e._s):
+        # (no rounding: each float is the rational it is)
+        e = _exact_values(e)
+        if e is None:
+            return False
+    if clearly_nonzero(e):
+        return False
+    found, seen, todo = {}, set(), [e]
+    while todo:
+        t = todo.pop()
+        if t._s in seen or "F3:log" not in t._s:
+            continue
+        seen.add(t._s)
+        if len(seen) > 2000:
+            return False
+        tag, *args = t._op()
+        if tag == "fun:log" and len(args) == 1:
+            r = _log_parts(Expression(args[0]))
+            if r is not None:
+                found[t._s] = r
+                continue
+        todo.extend(Expression(a) for a in args)
+    if not found:
+        return False
+    # (pairwise coprime integers whose products the arguments are)
+    bases = []
+    for terms, _ in found.values():
+        for a, _ in terms:
+            bases = _coprime(bases, a.numerator)
+            bases = _coprime(bases, a.denominator)
+    taken, names, n = set(e._names()), {}, 0
+    for b in bases:
+        while "_log%d" % n in taken:
+            n += 1
+        names[b] = Expression(_sym_s("_log%d" % n))
+        n += 1
+    pairs = []
+    for s, (terms, turns) in found.items():
+        v = _expr(turns)*I*pi
+        for a, c in terms:
+            for b in bases:
+                k = _exponent(a.numerator, b) - _exponent(a.denominator, b)
+                if k:
+                    v = v + k*c*names[b]
+        pairs.extend((s, v._s))
+    try:
+        r = _one("subs", e._s, *pairs)
+        if _expanded_terms(r) > 20000:
+            return False
+        return _call("is_zero", r._s)[0] == "1" or _call("is_zero", r.expand()._s)[0] == "1"
+    except (ValueError, ZeroDivisionError, ArithmeticError, NotImplementedError):
+        return False
+
+
+def clearly_nonzero(e):
+    """Whether the exact expression e is not worth a proof that it vanishes:
+    it has a certified sign with small rationals for its variables, or it
+    would expand into too many terms ((x + 1)^1000 - y, a product of forty
+    logarithms).  The zero tests may give up, so this need not be complete."""
+    terms = _expanded_terms(e)
+    if terms > 20000 and e.variables():
+        return True
+    try:
+        v = e.subs({x: Q(2*i + 7) / (i + 5) for i, x in enumerate(e.variables())}) if e.variables() else e
+        if _call("const_sign", v._s)[0] in ("1", "-1") or _call("number", v._s)[0] in ("q", "z") and v._s != "n0/1;":
+            return True
+    except (ValueError, ZeroDivisionError, ArithmeticError, NotImplementedError):
+        pass
+    return terms > 20000
+
+
+def _expanded_terms(e, cap=20000):
+    """About how many terms e expands into, as far as cap + 1."""
+    from math import comb
+    memo = {}
+
+    def count(s):
+        if s in memo:
+            return memo[s]
+        tag, *args = Expression(s)._op()
+        ns = [count(a) for a in args] if tag in ("add", "mul", "pow") or tag[:4] == "fun:" else []
+        if any(n > cap for n in ns):
+            n = cap + 1
+        elif tag == "add":
+            n = sum(ns)
+        elif tag == "mul":
+            n = 1
+            for m in ns:
+                n = min(n*m, cap + 1)
+        elif tag == "pow" and ns[0] > 1:
+            k = Expression(args[1])
+            k = Q(k._s[1:-1]) if k._op()[0] == "rational" else None
+            # (t terms to the k)
+            n = 1 if k is None or k.denominator != 1 else cap + 1 if abs(k) > cap else min(comb(int(abs(k)) + ns[0] - 1, ns[0] - 1), cap + 1)
+        else:
+            n = 1
+        memo[s] = n
+        return n
+    try:
+        return count(e._s)
+    except RecursionError:
+        return cap + 1
+
+
+def _exponent(n, b):
+    """The exponent of b in n, by b, b^2, b^4, ..."""
+    powers = []
+    p = b
+    while n % p == 0:
+        powers.append(p)
+        p = p*p
+    k = 0
+    for i in reversed(range(len(powers))):
+        if n % powers[i] == 0:
+            n //= powers[i]
+            k += 2**i
+    return k
+
+
+def _coprime(bases, n):
+    """bases, pairwise coprime integers > 1, refined so that n is a product
+    of their powers too."""
+    bases, todo = list(bases), [n]
+    while todo:
+        n = todo.pop()
+        if n == 1:
+            continue
+        for i, b in enumerate(bases):
+            g = gcd(b, n)
+            if g > 1:
+                del bases[i]
+                todo += [g, b//g**_exponent(b, g), n//g**_exponent(n, g)]
+                break
+        else:
+            bases.append(n)
+    return bases

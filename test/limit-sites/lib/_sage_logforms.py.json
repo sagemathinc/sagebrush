@@ -54,6 +54,41 @@
   "owner": "Sage symbolic ring",
   "reason": "The memory guard charges number field matrices, powers and root enclosures against a quarter of the heap."
  },
+ "lib/_sage_logforms.py :: _expanded_terms :: \"\"\"About how many terms e expands into, as far as cap + 1.\"\"\" #0": {
+  "class": "coverage",
+  "owner": "Sage symbolic ring",
+  "reason": "A zero test's effort: an expression that would expand into more than 20,000 terms gets no proof here and is left to the other tests, as Sage's own zero tests leave what they cannot decide."
+ },
+ "lib/_sage_logforms.py :: _expanded_terms :: def _expanded_terms(e, cap=20000): #0": {
+  "class": "coverage",
+  "owner": "Sage symbolic ring",
+  "reason": "A zero test's effort: an expression that would expand into more than 20,000 terms gets no proof here and is left to the other tests, as Sage's own zero tests leave what they cannot decide."
+ },
+ "lib/_sage_logforms.py :: _expanded_terms :: return cap + 1 #0": {
+  "class": "coverage",
+  "owner": "Sage symbolic ring",
+  "reason": "A zero test's effort: an expression that would expand into more than 20,000 terms gets no proof here and is left to the other tests, as Sage's own zero tests leave what they cannot decide."
+ },
+ "lib/_sage_logforms.py :: _expanded_terms.count :: if any(n > cap for n in ns): #0": {
+  "class": "coverage",
+  "owner": "Sage symbolic ring",
+  "reason": "A zero test's effort: an expression that would expand into more than 20,000 terms gets no proof here and is left to the other tests, as Sage's own zero tests leave what they cannot decide."
+ },
+ "lib/_sage_logforms.py :: _expanded_terms.count :: n = 1 if k is None or k.denominator != 1 else cap + 1 if abs(k) > cap else min(comb(int(abs(k)) + ns[0] - 1, ns[0] - 1), cap + 1) #0": {
+  "class": "coverage",
+  "owner": "Sage symbolic ring",
+  "reason": "A zero test's effort: an expression that would expand into more than 20,000 terms gets no proof here and is left to the other tests, as Sage's own zero tests leave what they cannot decide."
+ },
+ "lib/_sage_logforms.py :: _expanded_terms.count :: n = cap + 1 #0": {
+  "class": "coverage",
+  "owner": "Sage symbolic ring",
+  "reason": "A zero test's effort: an expression that would expand into more than 20,000 terms gets no proof here and is left to the other tests, as Sage's own zero tests leave what they cannot decide."
+ },
+ "lib/_sage_logforms.py :: _expanded_terms.count :: n = min(n*m, cap + 1) #0": {
+  "class": "coverage",
+  "owner": "Sage symbolic ring",
+  "reason": "A zero test's effort: an expression that would expand into more than 20,000 terms gets no proof here and is left to the other tests, as Sage's own zero tests leave what they cannot decide."
+ },
  "lib/_sage_logforms.py :: _extend :: _budget(m*m * (8192 + 32*m*m*(_height(a) + _height(theta)))) #0": {
   "class": "2",
   "disposition": {
@@ -125,6 +160,11 @@
   "owner": "Sage symbolic ring",
   "reason": "Use the shared hash when refinement cannot certify a cell."
  },
+ "lib/_sage_logforms.py :: clearly_nonzero :: except (ValueError, ZeroDivisionError, ArithmeticError, NotImplementedError): #0": {
+  "class": "coverage",
+  "owner": "Sage symbolic ring",
+  "reason": "An expression whose sign or value the engine cannot give is not known to be nonzero, so the proof is tried; an unsupported case, not a resource cap."
+ },
  "lib/_sage_logforms.py :: decide :: \"\"\"None delegates unsupported syntax or resource refusals to SR.\"\"\" #0": {
   "class": "none",
   "owner": "Sage symbolic ring",
@@ -134,5 +174,10 @@
   "class": "none",
   "owner": "Sage symbolic ring",
   "reason": "Delegates an unsupported form or a refused proof to the existing symbolic path."
+ },
+ "lib/_sage_logforms.py :: zero_over_logs :: except (ValueError, ZeroDivisionError, ArithmeticError, NotImplementedError): #0": {
+  "class": "coverage",
+  "owner": "Sage symbolic ring",
+  "reason": "an expression this zero test cannot read gives no proof (False) and is left to the other tests; an unsupported case, not a resource cap"
  }
 }

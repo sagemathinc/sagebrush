@@ -633,6 +633,53 @@ def _exact_values(e, depth=0):
         return None
 
 
+_FLOAT_TOKEN = _re.compile(r"[{;][fdgmw][0-9a-f]")
+
+
+def _zero_at_exact_floats(e):
+    """Whether e, with variables, is zero once each floating-point number in
+    it is the exact rational it is: x^0.5 - sqrt(x) is, as 0.5 = 1/2, and
+    x^0.1 - x^(1/10) is not, as the double 0.1 is not 1/10."""
+    if not _FLOAT_TOKEN.search(e._s) or not e.variables():
+        return False
+    v = _exact_values(e)
+    if v is None or v._s == e._s:
+        return False
+    import _sage_logforms
+    return not _sage_logforms.clearly_nonzero(v) and _call("is_zero", v._s)[0] == "1"
+
+
+def _zero_over_logs(e):
+    """Whether e is zero because its logarithms cancel: products, quotients
+    and multiples of them, which the linear forms above do not cover."""
+    if "F3:log" not in e._s or e.is_relational():
+        return False
+    import _sage_logforms
+    return _sage_logforms.zero_over_logs(e)
+
+
+def _same_relation(a, b):
+    """Whether two relations say the same: the same kind with equal sides, or
+    one written from the other side (x == 3 and 3 == x, x < 3 and 3 > x), as
+    Sage compares them."""
+    ka, kb = _relop(a._op()[0][4:]), _relop(b._op()[0][4:])
+    (al, ar), (bl, br) = (a.lhs(), a.rhs()), (b.lhs(), b.rhs())
+
+    al, ar, bl, br = map(_side_key, (al, ar, bl, br))
+    return ka == kb and (al, ar) == (bl, br) or _FLIPPED[ka] == kb and (al, ar) == (br, bl)
+
+
+def _side_key(u):
+    """A relation's side as relations are compared and hashed by it: as it is
+    written, a number by its value (x == 3 and x == 3.0 are equal, x*(x + 1)
+    == 0 and x^2 + x == 0 are not, as in Sage)."""
+    v = _exact_values(u) if _call("number", u._s)[0] else None
+    return (u if v is None else v)._s
+
+
+_FLIPPED = {"==": "==", "!=": "!=", "<": ">", ">": "<", "<=": ">=", ">=": "<="}
+
+
 def _implied_offset(e, strict, offset=True):
     """Whether e > 0 (strict) or e >= 0 follows from one stored assumption f > 0 (or f >= 0): when e = c*f + k for
     constants c > 0 and k, with k > 0, or k = 0 and the assumption at least as strict.  So assume(x > 1) gives
@@ -1094,8 +1141,15 @@ class Expression:
             relation._sides = self, other
         return relation
 
-    def __eq__(self, o): return self._rel("==", o)
-    def __ne__(self, o): return self._rel("!=", o)
+    def __eq__(self, o):
+        if self._s[:1] == "R" and isinstance(o, Expression) and o._s[:1] == "R":
+            # (two relations compare as Sage's: True or False)
+            return _same_relation(self, o)
+        return self._rel("==", o)
+    def __ne__(self, o):
+        if self._s[:1] == "R" and isinstance(o, Expression) and o._s[:1] == "R":
+            return not _same_relation(self, o)
+        return self._rel("!=", o)
     def __lt__(self, o): return self._rel("<", o)
     def __le__(self, o): return self._rel("<=", o)
     def __gt__(self, o): return self._rel(">", o)
@@ -1110,6 +1164,12 @@ class Expression:
             return self._h[0]
         s = self._s
         h = value = None
+        if s[:1] == "R":
+            # (x == 3 and 3 == x are equal, and x < 3 and 3 > x)
+            kind, a, b = _relop(self._op()[0][4:]), hash(_side_key(self.lhs())), hash(_side_key(self.rhs()))
+            if kind[0] == ">" or kind in ("==", "!=") and b < a:
+                kind, a, b = _FLIPPED[kind], b, a
+            h = hash((kind, a, b))
         if s.startswith("n") and s.endswith(";") and "/" in s:
             try:
                 num, den = s[1:-1].split("/")
@@ -1247,8 +1307,13 @@ class Expression:
                     # without end when the rewrite changed nothing (any
                     # comparison under assume(x > 0): the review's SOLVE2-F6)
                     z = _call("is_zero", _assume_rewrite(a - b).expand()._s)[0] == "1"
+                if not z:
+                    z = _zero_at_exact_floats(a - b) or _zero_over_logs(a - b)
                 return z if kind == "==" else not z
             if (a - b).variables():
+                if kind in ("<=", ">=") and (a - b).is_zero():
+                    # (equal sides: x^0.5 <= sqrt(x))
+                    return True
                 if _ASSUMPTIONS:
                     for r in _ASSUMPTIONS:
                         if isinstance(r, Expression) and str(r) == str(self):
@@ -1266,6 +1331,8 @@ class Expression:
             if sg == "":
                 # (an algebraic constant: its sign exactly; not real: False)
                 sg = _exact_sign(a - b)
+                if sg is None and _log_form(a - b):
+                    sg = 0  # (log(8)/log(2) <= 3: proved equal, as == is)
                 if sg is None or sg == "c":
                     return False
             sg = int(sg)
@@ -1505,9 +1572,23 @@ class Expression:
 
             sage: (x - x).is_zero(), (sin(x)^2 + cos(x)^2 - 1).is_zero()
             (True, True)
+
+        A floating-point number counts as the exact number it is, and
+        logarithms of products as sums::
+
+            sage: (x^0.5 - sqrt(x)).is_zero(), (x^0.1 - x^(1/10)).is_zero()
+            (True, False)
+            sage: (log(2)*log(4) - 2*log(2)^2).is_zero(), (x*(log(6) - log(2) - log(3))).is_zero()
+            (True, True)
+            sage: (sin(x^0.5) - sin(sqrt(x))).is_zero(), (log(10)^3 - (log(2) + log(5))^3).is_zero()  # sagebrush only (Sage: False)
+            (True, True)
+            sage: bool(log(6) <= log(2) + log(3))  # sagebrush only (Sage: False)
+            True
         """
         proved = _log_form(self)
-        return proved if proved is not None else _call("is_zero", self._s)[0] == "1"
+        if proved is not None:
+            return proved
+        return _call("is_zero", self._s)[0] == "1" or _zero_at_exact_floats(self) or _zero_over_logs(self)
 
     def is_trivial_zero(self):
         """Whether the expression is literally 0.
@@ -1633,6 +1714,15 @@ class Expression:
             x^(-2)
             sage: (1/x^2).subs({x^2: (1 + 1/cos(y) + I/sin(y) + 1/cos(z) + I/sin(z))^20 - 1})
             x^(-2)
+
+        One name takes one value; the same value twice is accepted::
+
+            sage: (x + y).subs({x: 1}, x=2)
+            Traceback (most recent call last):
+            ...
+            ValueError: duplicate substitution for x, got values 1 and 2
+            sage: (x + y).subs({x: 1}, x=1)  # sagebrush only (Sage: ValueError)
+            y + 1
         """
         pairs = []
 
@@ -1653,6 +1743,14 @@ class Expression:
             pairs.extend((_sym_s(k), _expr(v)._s))
         if not pairs:
             return self
+        # (one expression with two values: Sage's error; the first value won,
+        # and f.subs(solve(...)) with two roots gave f at the first)
+        seen = {}
+        for k, v in zip(pairs[0::2], pairs[1::2]):
+            if seen.get(k, v) != v:
+                raise ValueError("duplicate substitution for %s, got values %s and %s"
+                                 % (Expression(k), Expression(seen[k]), Expression(v)))
+            seen[k] = v
         # a power's reciprocal too: x^2 -> 42 also replaces x^(-2) by 1/42, the
         # form a denominator x^2 takes ((1 + x^2)/x^2 gave 43/x^2, as Sage
         # 10.10, which is the issue's wrong answer; it is 43/42)
@@ -1665,7 +1763,15 @@ class Expression:
         for i in range(0, len(pairs), 2):
             k = Expression(pairs[i])
             op = k._op()
-            if op[0] != "pow" or Expression(op[2])._op()[0] != "rational":
+            if op[0] != "pow":
+                continue
+            if Expression(op[2])._op()[0] != "rational" and (op[1] == "ce" or not Expression(op[2])._names()
+                                                             or str(Expression(op[2]))[:1] == "-"):
+                # (a symbolic exponent too: x^y -> 5 makes 1/x^y 1/5; not
+                # e^x or x^(-y), as Sage)
+                continue
+            if Expression(op[2])._op()[0] != "rational" and any(_to_s(_expr(w)) in keys for w in k.variables()):
+                # (x or y has a value of its own, which 1/x^y takes, as in Sage)
                 continue
             rk = _one("pow", op[1], _to_s(-Expression(op[2])))
             if rk._s in keys or rk._op()[0] != "pow" or rk._s not in self._s:
@@ -7530,6 +7636,38 @@ def _put_back(r, back):
 _ARBITRARY = [0]   # the last arbitrary constant c<k> solve(True, ...) made
 
 
+def _explicit_solutions(f, args, kw):
+    """solve(..., explicit_solutions=True): the solutions of solve that give
+    their variable's value (its left side, not on the right one)."""
+    sd, mu = kw.pop("solution_dict", False), kw.get("multiplicities", False)
+    r = solve(f, *args, **kw)
+    sols, mults = r if mu else (r, None)
+    if isinstance(sols, list):
+        xs = [w for a in args for w in (a if isinstance(a, (list, tuple)) else [a])]
+        names = {str(w) for w in xs}
+
+        def explicit(s):
+            if isinstance(s, (list, tuple)):
+                return all(explicit(t) for t in s)
+            if not isinstance(s, Expression) or not s.is_relational():
+                return True
+            v = str(s.lhs())
+            if xs and v not in names or not xs and not s.lhs().is_symbol():
+                return False
+            return v not in (s.rhs()._names() if s.lhs().is_symbol() else str(s.rhs()))
+        keep = [i for i, s in enumerate(sols) if explicit(s)]
+        sols = [sols[i] for i in keep]
+        if mu:
+            mults = [mults[i] for i in keep]
+        if sd:
+            def as_dict(s):
+                if isinstance(s, Solution) and s._conds:
+                    return _SolutionDict({s.lhs(): s.rhs()}, s._conds, [])
+                return {t.lhs(): t.rhs() for t in (s if isinstance(s, (list, tuple)) else [s])}
+            sols = [as_dict(s) for s in sols]
+    return (sols, mults) if mu else sols
+
+
 def solve(f, *args, **kw):
     """solve(x^2 == 4, x) -> [x == -2, x == 2]; solve([eqs], x, y) ->
     [[x == ..., y == ...], ...]; solution_dict=True for dictionaries.
@@ -7551,6 +7689,8 @@ def solve(f, *args, **kw):
       conditions under which it is one, and the special cases of the
       parameters (a*x^2 + x - 1 == 0 also has x == 1 if a == 0); families
       in integer parameters n1, n2, ... (see _solve_full).
+    - explicit_solutions=True: without what stays unsolved, so
+      solve(x^5 - x + 1 == 0, x, explicit_solutions=True) is [].
     - to_poly_solve='force': the complete answer, also with
       algorithm='maxima' (as in Sage); to_poly_solve=True is accepted.
 
@@ -7575,6 +7715,10 @@ def solve(f, *args, **kw):
         ([x == 1/6*pi], [sin(x) == cos(x)])
         sage: solve(sin(x) == 1/2, x)  # sagebrush only
         [x == 2*pi*z1 + 1/6*pi, x == 2*pi*z2 + 5/6*pi]
+        sage: solve(x^5 - x + 1 == 0, x, explicit_solutions=True)
+        []
+        sage: len(solve(sin(x) == cos(x), x, explicit_solutions=True))  # sagebrush only (Sage: 0)
+        1
         sage: s = solve(sin(x) == 0, x); s[0].rhs().variables()[0].is_integer()  # sagebrush only
         True
         sage: z1 = 42; s = solve(cos(x) == 0, x); z1
@@ -7632,6 +7776,10 @@ def solve(f, *args, **kw):
     import _sage_expr_more   # (the kernel method, lazily: it is outside Sage mode's start)
     from _sage_expr_more import (_about, _assumed, _checked_roots, _generic, _kernel_families, _mults_by_count,
                                  _root_mult)
+    if kw.pop("explicit_solutions", False):
+        # (only the solutions x == value: an equation left unsolved is no
+        # solution, solve(x^5 - x + 1 == 0, x) is [])
+        return _explicit_solutions(f, args, kw)
     alg = kw.pop("algorithm", None)
     if kw.pop("to_poly_solve", None) == "force":
         alg = None

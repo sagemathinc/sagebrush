@@ -3187,7 +3187,7 @@ def divisors(n):
     elif isinstance(n, int) and n == 0:
         raise ValueError("n must be nonzero")
     ds = [1]
-    for p, e in factor(abs(int(n))):
+    for p, e in factor(abs(_int_arg(n))):
         ds = [d * p ** k for d in ds for k in range(e + 1)]
     return sorted(ds)
 
@@ -3203,6 +3203,12 @@ def number_of_divisors(n):
     return prod(e + 1 for _, e in factor(n))
 
 
+def _int_arg(n):
+    """n as an int when it is an integer (6.0 and 12/2 too); Sage's TypeError
+    when it is not (int(n) read 7/2 as 3)."""
+    return n if type(n) is int else int(ZZ(n))
+
+
 def sigma(n, k=1):
     """The sum of the k-th powers of the divisors of n.
 
@@ -3212,34 +3218,36 @@ def sigma(n, k=1):
         (56, 130, 4)
         sage: sigma(factorial(20)), sigma(factorial(20), 0), sigma(-12, 2)
         (13891399238731734720, 41040, 210)
+        sage: sigma(6, -1)  # sagebrush only (Sage: AttributeError)
+        2
+        sage: sigma(2.5)
+        Traceback (most recent call last):
+        ...
+        TypeError: Attempt to coerce non-integral RealNumber to Integer
     """
-    # (an integer n != 0 and an integer k >= 0, the package's Integer and
-    # bool included: the product over n's prime powers p^e of
+    # (n and k are integers, or numbers equal to one, as Sage: sigma(7.9) was
+    # sigma(7).  For k >= 0 the product over n's prime powers p^e of
     # 1 + q + ... + q^e with q = p^k, not the sum over every divisor; sigma(20!)
     # has 41040 divisors.  Each factor is t + (t - 1)/(q - 1) with t = q^e, so
     # nothing larger than the result is formed: q^(e+1) could pass the integer
-    # limit where the result doesn't, sigma(2, 2^29).  n == 0 with an integer
-    # k raises as Sage does.  Any other input takes the sum as before)
-    if isinstance(n, (int, float)) and isinstance(k, int):
-        try:
-            m = int(n)
-        except (ValueError, OverflowError):
-            m = None
-        if m is not None and m == n:
-            if m == 0:
-                # (Sage factors n: its error, not divisors' "n must be nonzero")
-                raise ArithmeticError("factorization of 0 is not defined")
-            if k >= 0:
-                r = 1
-                for p, e in factor(abs(m)):
-                    if k == 0:
-                        r *= e + 1
-                    else:
-                        q = p ** k
-                        t = q ** e
-                        r *= t + (t - 1) // (q - 1)
-                return r
-    return sum(d ** k for d in divisors(n))
+    # limit where the result doesn't, sigma(2, 2^29).  n == 0 raises as Sage
+    # does)
+    m, k = _int_arg(n), _int_arg(k)
+    if m == 0:
+        # (Sage factors n: its error, not divisors' "n must be nonzero")
+        raise ArithmeticError("factorization of 0 is not defined")
+    if k < 0:
+        # (the sum over d of (n/d)^k: exact, where Sage raises an AttributeError)
+        return QQ(sigma(m, -k)) / QQ(abs(m)) ** -k
+    r = 1
+    for p, e in factor(abs(m)):
+        if k == 0:
+            r *= e + 1
+        else:
+            q = p ** k
+            t = q ** e
+            r *= t + (t - 1) // (q - 1)
+    return r
 
 
 def euler_phi(n):
@@ -3249,8 +3257,12 @@ def euler_phi(n):
 
         sage: euler_phi(36), [euler_phi(n) for n in range(1, 13)]
         (12, [1, 1, 2, 2, 4, 2, 6, 4, 6, 4, 10, 4])
+        sage: euler_phi(7/2)
+        Traceback (most recent call last):
+        ...
+        TypeError: no conversion of this rational to integer
     """
-    n = int(n)
+    n = _int_arg(n)
     if n < 1:
         return 0
     r = n
@@ -3850,8 +3862,90 @@ def power_mod(a, k, m):
 
         sage: power_mod(2, 100, 101), power_mod(3, -1, 7)
         (1, 5)
+        sage: R.<x> = GF(7)[]; power_mod(x + 1, -1, x^2 + 1), power_mod(x + 1, -2, x^2 + 1)
+        (3*x + 4, 3*x)
+        sage: R.<x> = QQ[]; power_mod(x + 1, 3, x^2 + 1)
+        2*x - 2
+        sage: power_mod(x + 1, -1, x + 1)
+        Traceback (most recent call last):
+        ...
+        ArithmeticError: element is non-invertible
     """
+    if hasattr(m, "quo_rem") and hasattr(m, "degree") or hasattr(a, "quo_rem") and hasattr(a, "degree"):
+        return _poly_power_mod(a, _int_arg(k), m)
+    if isinstance(m, _Fraction):
+        m = _int_arg(m)
+    if isinstance(m, int) and isinstance(a, (int, _Fraction)):
+        k = _int_arg(k)
+        if m == 0:
+            raise ZeroDivisionError("modulus must be nonzero")
+        if isinstance(a, _Fraction) and not isinstance(a, int):
+            a = a.numerator * inverse_mod(int(a.denominator), m)
+        if k < 0:
+            a, k = inverse_mod(a, m), -k
     return pow(a, k, m)
+
+
+def _poly_inverse_mod(R, a, m):
+    """The inverse of a modulo m in the polynomial ring R in one variable.
+    Over ZZ the inverse over QQ is taken only if it is one over ZZ: a*s - 1 a
+    multiple of m there.  Else a is no unit exactly when a and m have a common
+    factor modulo some prime, which then divides their resultant (or m).
+
+    EXAMPLES::
+
+        sage: R.<t> = ZZ[]
+        sage: power_mod(t + 1, -1, t^2 + t + 1), power_mod(t, -1, 2*t^2 - 1)
+        (-t, 2*t)
+        sage: power_mod(t + 1, -1, 2*t)
+        Traceback (most recent call last):
+        ...
+        ArithmeticError: element is non-invertible
+    """
+    if not hasattr(a, "xgcd"):
+        raise NotImplementedError("the inverse modulo a polynomial in several variables is not available in sagebrush yet")
+    if R.base_ring() is not ZZ:
+        g, s, _ = a.xgcd(m)
+        if g.degree() != 0:
+            raise ArithmeticError("element is non-invertible")
+        return s * (1 / g[0]) % m
+    S = R.change_ring(QQ)
+    g, s, _ = S(a).xgcd(S(m))
+    if g.degree() != 0:
+        raise ArithmeticError("element is non-invertible")
+    s = (s * (1 / g[0])) % S(m)
+    integral = lambda f: all(QQ(c).denominator == 1 for c in f.list())
+    if integral(s) and integral((S(a) * s - 1) // S(m)):
+        return R([ZZ(c) for c in s.list()])
+    from _sage_ff import GF
+    r = abs(int(a.resultant(m) if m.degree() > 0 else m[0]))
+    if r.bit_length() < 200:
+        for p, _ in factor(r):
+            F = R.change_ring(GF(p))
+            if F(a).gcd(F(m)).degree() != 0:
+                raise ArithmeticError("element is non-invertible")
+    raise NotImplementedError("this inverse modulo a polynomial over ZZ that is not monic is not available in sagebrush yet")
+
+
+def _poly_power_mod(a, k, m):
+    """a^k modulo the polynomial m, k of any sign."""
+    if not (hasattr(m, "quo_rem") and hasattr(m, "degree")):
+        m = a.parent()(m)
+    R = m.parent()
+    a = R(a)
+    if not m:
+        raise ZeroDivisionError("modulus must be nonzero")
+    if k < 0:
+        s = _poly_inverse_mod(R, a, m)
+        a, k = s, -k
+    r, a = R(1) % m, a % m
+    while k:
+        if k & 1:
+            r = r * a % m
+        k >>= 1
+        if k:
+            a = a * a % m
+    return r
 
 
 def _kronecker_int(x):

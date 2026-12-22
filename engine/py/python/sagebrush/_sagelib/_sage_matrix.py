@@ -2976,7 +2976,7 @@ class Matrix:
                 k = _kernel(a - lam * identity_matrix(_sa().QQ, n), _sa().QQ)
                 if not extend:
                     lam = _sa().QQ(lam)  # (a Rational, over ZZ too, as Sage's eigenvectors)
-                out.append((lam, _sage_ffmat._Basis([Vector(_norm(x) for x in r) for r in k._basis]), e))
+                out.append((lam, _sage_ffmat._Basis(k.basis()), e))
             elif not extend:
                 continue  # (only the eigenvalues in the base ring)
             else:
@@ -3415,8 +3415,17 @@ class FreeModule_:
 
             sage: matrix(QQ, [[1, 2, 3], [2, 4, 6]]).right_kernel().basis()
             [(1, 0, -1/3), (0, 1, -2/3)]
+            sage: v = zero_matrix(QQ, 2).right_kernel().basis()[0]; v.base_ring(), v[0]//3
+            (Rational Field, 1/3)
         """
-        return [Vector(_norm(x) for x in r) for r in self._basis]
+        # (over the module's own ring, though the entries be integers)
+        return [self._over_base(_norm(x) for x in r) for r in self._basis]
+
+    def _over_base(self, entries):
+        v = Vector(entries)
+        if self._base is _sa().QQ:
+            v._ring = self._base
+        return v
 
     gens = basis
 
@@ -3460,9 +3469,19 @@ class FreeModule_:
             sage: V = matrix(QQ, 2, 3, [[1, 2, 3], [2, 4, 6]]).right_kernel()
             sage: V.coordinate_vector([1, 4, -3])
             (1, 4)
+            sage: identity_matrix(QQ, 2).right_kernel().coordinate_vector(vector(QQ, [1, 0]))
+            Traceback (most recent call last):
+            ...
+            ArithmeticError: vector is not in free module
         """
         if not self._basis:
-            return Vector([])
+            if not hasattr(v, "__len__"):
+                v = _bounded_list(v, self._degree)
+            if len(v) != self._degree:
+                raise TypeError("entries must be a list of length %d" % self._degree)
+            if any(x != 0 for x in v):
+                raise ArithmeticError("vector is not in free module")
+            return self._over_base([])
         m = Matrix(_sa().QQ, self._basis)
         try:
             return m.solve_left(Vector(_norm(x) for x in _bounded_list(v, self._degree)))
@@ -3563,6 +3582,11 @@ class _EigenSpace:
             [(1, 0)]
         """
         import _sage_ffmat
+        QQ = _sa().QQ
+        for v in self._basis:
+            # (over QQ though the entries be integers)
+            if str(self._base_name) == "Rational Field" and isinstance(v, Vector):
+                v._ring = QQ
         return _sage_ffmat._Basis(self._basis)
 
     gens = basis

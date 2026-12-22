@@ -4091,10 +4091,13 @@ class _Basis(list):
 
     def __deepcopy__(self, memo):
         # (each vector copied as itself, keeping its own field: a generic deep copy of a finite-field element
-        # rebuilt its field, so GF(9)'s a came back from another field; Sage's deep copy keeps the parents.
-        # Pickling still refuses, as before)
+        # rebuilt its field, so GF(9)'s a came back from another field; Sage's deep copy keeps the parents)
         import copy
         return type(self)([copy.copy(v) for v in self])
+
+    def __reduce_ex__(self, protocol):
+        # (pickled as its items: the generic way appends to an empty one, which it refuses)
+        return type(self), (list(self),)
 
     def is_immutable(self):
         return True

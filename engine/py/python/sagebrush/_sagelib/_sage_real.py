@@ -1774,6 +1774,13 @@ class RealNumberMP:
 
             sage: RealField(20)(1/3).exact_rational()
             699051/2097152
+
+        Two real numbers are equal when these are, whatever their
+        precisions (Sage rounds to the lower precision first, where 2^60 + 1
+        equals 2^60)::
+
+            sage: a = RR('0.1'); b = RealField(100)('0.1'); a == b, b < a, RR(b) == a  # sagebrush only
+            (False, True, True)
         """
         from _sage_poly import _norm
         return _norm(self._q())
@@ -2338,6 +2345,12 @@ class RealNumberMP:
     def __eq__(self, o):
         if self._special == "nan":
             return False
+        if isinstance(o, complex):
+            # (a complex number with no imaginary part is its real part, as
+            # hash has it: RealField(100)(3) == CC(3))
+            if o.imag != 0:
+                return False
+            o = float(o.real)
         c = self._cmpq(o)
         return NotImplemented if c is None else (c != "nan" and c == 0)
 
