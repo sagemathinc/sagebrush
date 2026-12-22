@@ -1131,6 +1131,14 @@ newBuiltinModule("_time", (m) => {
 
 // ------------------------------------------------------------------ math
 
+// Installed by engine.ts, which itself imports this module.
+export const mathHooks: { gcd?: (a: bigint, b: bigint) => bigint | null } = {};
+// Warm Node 24.21 / wasm, median of five batches of 16 passes over 32
+// seeded random pairs per size, including hex and JSON. Euclid/engine
+// tied near 192 bits (10.6/10.4 us); take the clear win at 256 bits
+// (15.8/10.4 us), requiring both operands to be at least that wide.
+const GCD_MIN = 1n << 255n;
+
 newBuiltinModule("math", (m) => {
   // (PyFloat_AsDouble, Ty.asDouble: an int subclass's __float__ too)
   const F = (x: any): number => {
@@ -1498,7 +1506,13 @@ newBuiltinModule("math", (m) => {
     let g = 0n;
     for (let i = 0; i < xs.length; i++) {
       if ((i & 1023) === 1023) O.pollInterrupt();
-      g = gcd2(g, bigOf(xs[i]));
+      const x = bigOf(xs[i]);
+      const b = x < 0n ? -x : x;
+      if (g >= GCD_MIN && b >= GCD_MIN && g !== b) {
+        g = mathHooks.gcd?.(g, b) ?? gcd2(g, b);
+      } else {
+        g = gcd2(g, b);
+      }
     }
     return O.normBig(g);
   };

@@ -10,7 +10,7 @@
 
 import { sha256Hex } from "./sha256";
 import * as Obj from "./object";
-import { newBuiltinModule, heapLimit } from "./modules";
+import { newBuiltinModule, heapLimit, mathHooks } from "./modules";
 import { JS_ENGINE, JS_HOST } from "./js-engine";
 import { INTR, INTR_CTRL_C, NATIVE_CONTROL_BYTE, consumeCtrlC, ctrlCPending, rearmCtrlC, requestCtrlC, takeCtrlC, takeFlush } from "./interrupt";
 import { loadNativeAddon } from "./native-load";
@@ -53,6 +53,8 @@ interface Engine {
 // other assignment).
 let E: Engine | null = null;
 
+class EngineUnavailable extends Error {}
+
 function engineBytes(): Uint8Array {
   const g = globalThis as any;
   if (typeof g.__SAGEBRUSH_ENGINE__ === "string") {
@@ -86,7 +88,7 @@ function engineBytes(): Uint8Array {
       if (fs.existsSync(f)) return new Uint8Array(fs.readFileSync(f));
     }
   }
-  throw new Error("the Sagebrush engine (sagebrush-engine.wasm) is not available here");
+  throw new EngineUnavailable("the Sagebrush engine (sagebrush-engine.wasm) is not available here");
 }
 
 /** The engine's progress frames (progress.ts), if this engine has them. */
@@ -1424,6 +1426,25 @@ export const retireTest = {
     }
     pushRetired();
   },
+};
+
+// Same signed-hex protocol as sage_all._zz. Only an absent engine
+// permits Euclid: a Stop, a refusal or an engine error is terminal.
+mathHooks.gcd = (a, b) => {
+  let text: string;
+  try {
+    text = engineCall(JSON.stringify({ fn: "zz_gcd", a: a.toString(16), b: b.toString(16) }));
+  } catch (err) {
+    if (err instanceof EngineUnavailable) return null;
+    return engineError(err);
+  }
+  const reply = JSON.parse(text);
+  if (!reply.ok) {
+    // Preserve the Python bridge's typed memory and error replies.
+    const bridge = Obj.hooks.importModule("_sagebrush_lib._engine");
+    return Obj.callObj(Obj.getattr(bridge, "reply"), [text]);
+  }
+  return BigInt("0x" + reply.ok.g);
 };
 
 newBuiltinModule("_sbengine", (m) => {
