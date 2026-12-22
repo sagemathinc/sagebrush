@@ -215,6 +215,7 @@ for x in (Priority(), Both()):
     t("priority-reflected", lambda: arr().__rsub__(x))
     t("priority-inplace", lambda: arr().__iadd__(x))
     t("priority-less", lambda: arr() < x)
+    t("priority-matmul", lambda: arr().__matmul__(x))
 
 
 class BadPriority(Priority):
@@ -227,3 +228,21 @@ p = Priority()
 p.__array_priority__ = 0
 t("priority-instance", lambda: arr() + p)
 t("priority-unreadable", lambda: arr() + BadPriority())
+
+
+# (matmul is a ufunc: np.matmul and @ ask an overriding operand or out=, as the other ufuncs and operators do)
+t("matmul-call", lambda: np.matmul(A(), arr()))
+t("matmul-right", lambda: np.matmul(arr(), A()))
+t("matmul-out", lambda: np.matmul(arr(), arr(), out=A()))
+t("matmul-out-positional", lambda: np.matmul(arr(), arr(), A()))
+t("matmul-operator", lambda: arr() @ A())
+t("matmul-reflected", lambda: arr().__rmatmul__(A()))
+t("matmul-declines", lambda: np.matmul(Declines(), arr()))
+t("matmul-none-operator", lambda: arr() @ NoUfuncs())
+t("matmul-plain", lambda: np.matmul(np.array([[1, 2]]), np.array([[3], [4]])))
+# (a review's cases: an output NumPy refuses before asking any override is refused as before)
+t("matmul-out-two-entries", lambda: np.matmul(arr(), arr(), out=(A(), A())))
+t("matmul-out-empty-tuple", lambda: np.matmul(A(), arr(), out=()))
+t("matmul-positional-ellipsis", lambda: np.matmul(A(), arr(), ...))
+t("matmul-keyword-ellipsis", lambda: np.matmul(A(), arr(), out=...))
+t("matmul-out-one-none", lambda: np.matmul(A(), arr(), out=(None,)))
