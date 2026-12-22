@@ -1420,6 +1420,40 @@ def _quartic_to_E(f, x0, z0, s):
     return _F(-3 * H, 4 * a), _F(27 * R, 8 * s ** 3)
 
 
+def _four_descent_points(a, f, els_proved, bound=8):
+    """4-descent above the 2-covering y^2 = f (f a quartic, highest
+    coefficient first, with invariants c4 and 2 c6 of the minimal model a):
+    {'quartic', 'proved_empty' (no everywhere locally soluble 4-covering,
+    proved: the quartic was decided soluble at every place (els_proved),
+    and the descent's own reason, certified with nothing assumed:
+    _sage_ec_four.proves_no_lift), 'points'
+    (points of E found on the 4-coverings, each checked on E), 'assumes'}."""
+    import _sage_ec_four as f4
+    g = [int(c) for c in reversed(f)]
+    out = {"quartic": g, "proved_empty": False, "points": [], "assumes": None}
+    try:
+        d = f4.four_descent(g, max_classes=64)
+    except (NotImplementedError, ValueError, ArithmeticError):
+        return out
+    out["assumes"] = d["assumes"]
+    if d["coverings"] is not None and not d["coverings"]:
+        out["proved_empty"] = bool(els_proved) and f4.proves_no_lift(d)
+        out["coverings"] = []
+        return out
+    out["coverings"] = d["coverings"] or []
+    for A, B in out["coverings"]:
+        for P in f4.search_points(A, B, bound):
+            try:
+                Q = f4.point_to_E(a, A, B, g, P)
+            except ArithmeticError:
+                continue
+            if on_curve(a, Q) and Q not in out["points"]:
+                out["points"].append(Q)
+        if out["points"]:
+            break
+    return out
+
+
 def two_descent(a, quartic_bound=60, point_bound=6.0, max_candidates=1e10, algorithm=None):
     """General 2-descent on a minimal model a without rational 2-torsion.
     Returns a dict with the 2-Selmer group size, rank bounds (from it and from
@@ -1459,6 +1493,7 @@ def two_descent(a, quartic_bound=60, point_bound=6.0, max_candidates=1e10, algor
     chars = [chars[i] for i in keep]
     pts = [(P, tuple(v[i] for i in keep)) for P, v in pts]
     sel, undecided = {}, 0
+    els_proved = {}
     for f in qs:
         g = list(reversed(f))
         if not quartic_real_soluble(g):
@@ -1468,7 +1503,12 @@ def two_descent(a, quartic_bound=60, point_bound=6.0, max_candidates=1e10, algor
             continue
         if None in loc:
             undecided += 1
-        sel.setdefault(_quartic_class(f, chars), f)
+        key = _quartic_class(f, chars)
+        if key not in sel:
+            sel[key] = f
+            # (only a quartic decided soluble at every place is known to be
+            # a Selmer element; an undecided one may lower no bound)
+            els_proved[key] = None not in loc
     one = tuple([1] * len(chars))
     sel.setdefault(one, None)
     span, gens = {one}, []
@@ -1479,6 +1519,7 @@ def two_descent(a, quartic_bound=60, point_bound=6.0, max_candidates=1e10, algor
             gens.append(P)
     for P, v in pts:
         add(v, P)
+    four = []
     for cl, f in sel.items():
         if f is None or cl in span:
             continue
@@ -1491,13 +1532,28 @@ def two_descent(a, quartic_bound=60, point_bound=6.0, max_candidates=1e10, algor
             v = _point_class(X, chars)
             if 0 not in v:
                 add(v, (x, y))
+            continue
+        # no small point on the quartic: 4-descent above it, and a search on
+        # its 4-coverings (minimised and reduced, so points of about a
+        # quarter of the height); every point is checked on E
+        r4 = _four_descent_points(a, f, els_proved.get(cl, False))
+        four.append(r4)
+        for P in r4["points"]:
+            X = 36 * P[0] + 3 * b2
+            v = _point_class(X, chars)
+            if 0 in v:
+                # (a character vanishes at the point: its 2-descent class is
+                # the class of the quartic it came from, cl, all the same)
+                v = cl
+            if v not in span:
+                add(v, P)
     s = len(sel)
     closed = all(tuple(x * y for x, y in zip(u, v)) in sel for u in sel for v in sel)
     upper = (s - 1).bit_length() if closed else s.bit_length()  # log2 when a power of 2
     lower = len(span).bit_length() - 1
     out = dict(selmer=s, rank_bounds=(lower, upper), points=gens, closed=closed,
                undecided=undecided, quartics=len(qs), work=res["work"], cost=res["cost"],
-               algorithm="quartic")
+               algorithm="quartic", four=four)
     # (also when the quartic algorithm was asked for: its classes come from
     # floating point, and it returned Selmer order 2 for 9709b3, whose rank
     # is 2, with closed=True: the systematic review's EC-F9)

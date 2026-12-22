@@ -193,6 +193,8 @@ TABLE = {
     "aInvariants": (["elliptic curves"], "The a-invariants [a1, a2, a3, a4, a6] of an elliptic curve."),
     "jInvariant": (["elliptic curves"], "The j-invariant of an elliptic curve."),
     "CremonaReference": (["elliptic curves"], "The Cremona label of an elliptic curve over Q."),
+    "HyperellipticCurve": (["elliptic curves"], "The curve y^2 = f(x) for a polynomial f over Q."),
+    "FourDescent": (["elliptic curves"], "The everywhere locally soluble 4-coverings above a 2-covering y^2 = quartic."),
     "TorsionSubgroup": (["elliptic curves"], "The torsion subgroup of the rational points of an elliptic curve."),
     "Rank": (["elliptic curves", "matrices"], "The rank of an elliptic curve or a matrix."),
     # finite fields
@@ -987,6 +989,14 @@ true""",
     "Conductor": """\
 > Conductor(EllipticCurve([1, 0, 0, 0, 1]));
 433""",
+    "HyperellipticCurve": """\
+> P<x> := PolynomialRing(Rationals());
+> HyperellipticCurve(x^4 + 4*x + 4);
+Hyperelliptic Curve defined by y^2 = x^4 + 4*x + 4 over Rational Field""",
+    "FourDescent": """\
+> P<x> := PolynomialRing(Rationals());
+> #FourDescent(HyperellipticCurve(x^4 + 4*x + 4));
+1""",
     "aInvariants": """\
 > aInvariants(EllipticCurve([3, 5]));
 [ 0, 0, 0, 3, 5 ]""",
