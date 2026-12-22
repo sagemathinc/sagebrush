@@ -1,0 +1,18 @@
+{
+ "src/notebook.ts :: sha :: const PART_MAX = 64 << 20; #0": {
+  "class": "1",
+  "disposition": {
+   "1": "shared"
+  },
+  "owner": "the CLI notebook page",
+  "reason": "the page sidecar's per-part read cap (64 MiB) and its check on the embedded manifest: input protection for the CLI's server, reading a build-made file it verifies by sha256; not a limit on what the notebook runs"
+ },
+ "src/notebook.ts :: sideRead :: if (!parts.every((p) => Array.isArray(p) && Number.isSafeInteger(p[0]) && p[0] >= 0 && Number.isSafeInteger(p[1]) && p[1] >= 0 && p[1] <= PART_MAX && /^[0-9a-f]{64}$/.test(p[2]))) return null; #0": {
+  "class": "1",
+  "disposition": {
+   "1": "shared"
+  },
+  "owner": "the CLI notebook page",
+  "reason": "the page sidecar's per-part read cap (64 MiB) and its check on the embedded manifest: input protection for the CLI's server, reading a build-made file it verifies by sha256; not a limit on what the notebook runs"
+ }
+}

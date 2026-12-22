@@ -2,7 +2,7 @@
 // the shapes of generated code.
 
 import * as A from "./ast";
-import { Scope, resolve, Resolution, SyntaxErr, implicitClassDict } from "./scope";
+import { Scope, resolve, Resolution, SyntaxErr, implicitClassDict, USE, annotationOnly, closureNames, sortedNames } from "./scope";
 
 const BIN: Record<string, string> = { "+": "add", "-": "sub", "*": "mul", "/": "truediv", "//": "floordiv", "%": "mod", "**": "pow", "<<": "lshift", ">>": "rshift", "&": "and", "|": "or", "^": "xor", "@": "matmul", "sage/": "sagediv", "sage**": "sagepow" };
 const CMP: Record<string, string> = { "<": "lt", "<=": "le", ">": "gt", ">=": "ge", "==": "eq", "!=": "ne" };
@@ -107,6 +107,8 @@ export class Emitter {
   indent = 0;
   line = 1;
   hoisted: string[] = [];
+  // (whether a class body reads a global through $M)
+  private usesM = false;
   private counter = 0;
   private cells = 0;
 
@@ -156,7 +158,7 @@ export class Emitter {
     return this.moduleNames.has(id);
   }
 
-  load(id: string): string {
+  load(id: string, raw = false): string {
     // (naming super in a function of a class gives the class its cell, as in
     // CPython, whatever the name is used for)
     if (id === "super" && this.fn.scope.kind !== "class" && this.fn.scope.kind !== "module") {
@@ -164,7 +166,11 @@ export class Emitter {
       if (r.kind === "classcell" || r.kind === "free") this.useClass(r.kind === "free" ? r.scope : null);
       if (r.kind === "classcell") this.cellOf(r.scope);
     }
-    return this.loadRes(resolve(this.fn.scope, id), id);
+    const r = resolve(this.fn.scope, id);
+    // (a class body reading a name it declares nonlocal: its namespace first (a prepared one may have it), then the
+    // cell, as CPython's LOAD_FROM_DICT_OR_DEREF; a store still goes to the cell)
+    if (!raw && this.fn.scope.kind === "class" && (r.kind === "free" || r.kind === "classcell") && this.fn.scope.nonlocals.has(id)) return this.loadRes({ kind: "class", outer: r } as any, id);
+    return this.loadRes(r, id);
   }
   // the JS name of a class's cell (scope.ts: cellName), the class now making one
   cellOf(cls: Scope): string {
@@ -248,6 +254,12 @@ export class Emitter {
         const all = (load: string) => (this.fwdMode ? `(R.fwdAll() ? R.fwdName(${q(id)}, null) : ${load})` : load);
         // (a miss: $N, builtinName with $G, whose lazy names, Sage mode's session's, it may still find)
         const miss = (m: string) => (this.fwdMode ? `R.fwdMiss(() => ${m}, ${q(id)})` : m);
+        // (a class body's own read, LOAD_NAME's: $M, R.nameLoad, the globals' storage and then the builtins, read
+        // once each; never an annotation scope's, whose reads are LOAD_GLOBAL's)
+        if (nameLoad && ns === "$G" && !this.fwdMode && this.fn.scope.kind === "class") {
+          this.usesM = true;
+          return `$M(${q(id)})`;
+        }
         // (a builtin's name missed in both: unbound, the builtins read once, as CPython's LOAD_GLOBAL)
         if (!this.moduleBinds(id) && this.builtinNames.has(id)) return all(`((${t} = ${ns}${prop(id)}) !== undefined ? ${t} : (${t} = $B${prop(id)}) !== undefined ? ${t} : ${this.fwdMode ? miss(`$N(${q(id)})`) : `R.unboundName(${q(id)})`})`);
         return all(`((${t} = ${ns}${prop(id)}) !== undefined ? ${t} : ${miss(`$N(${q(id)})`)})`);
@@ -456,10 +468,10 @@ export class Emitter {
       case "Slice":
         return `new PySlice(${this.opt(e.lower)}, ${this.opt(e.upper)}, ${this.opt(e.step)})`;
       case "List":
-        return this.items(e.elts);
+        return this.items(e.elts, true);
       case "Tuple":
         if (e.elts.every((x) => x.k === "Const")) return this.hoist(`R.tuple(${this.items(e.elts)})`);
-        return `tuple(${this.items(e.elts)})`;
+        return `tuple(${this.items(e.elts, true)})`;
       case "Set":
         return `newSet(${this.items(e.elts)})`;
       case "Dict": {
@@ -496,6 +508,14 @@ export class Emitter {
     return e === null ? "null" : this.ex(e);
   }
 
+  // (whether bool(e) is the plain truth(ex(e)) below, not one of its boolean-context forms)
+  plainTruth(e: A.Expr): boolean {
+    if (e.k === "UnaryOp" && e.op === "not") return false;
+    if (e.k === "BoolOp") return false;
+    if (e.k === "Const" && e.value.t === "bool") return false;
+    if (e.k === "Compare" && e.ops.length === 1 && ["is", "is not", "in", "not in"].includes(e.ops[0])) return false;
+    return true;
+  }
   // A JS boolean for a Python truth test.
   bool(e: A.Expr): string {
     if (e.k === "UnaryOp" && e.op === "not") return `!${this.bool(e.operand)}`;
@@ -505,8 +525,9 @@ export class Emitter {
     return `truth(${this.ex(e)})`;
   }
 
-  items(elts: A.Expr[]): string {
-    return `[${elts.map((x) => (x.k === "Starred" ? `...toArray(${this.ex(x.value)})` : this.ex(x))).join(", ")}]`;
+  // (hint: a list or tuple display, whose starred items are CPython's LIST_EXTEND, with its length hint)
+  items(elts: A.Expr[], hint = false): string {
+    return `[${elts.map((x) => (x.k === "Starred" ? `...${hint ? "listItems" : "toArray"}(${this.ex(x.value)})` : this.ex(x))).join(", ")}]`;
   }
 
   constant(c: A.Constant): string {
@@ -548,7 +569,8 @@ export class Emitter {
       }
       const spec = p.spec === null ? '""' : this.fstring(p.spec);
       if (p.text) pieces.push(q(p.text));
-      pieces.push(`fmt(${this.ex(p.expr)}, ${p.conv === null ? "null" : q(p.conv)}, ${spec})`);
+      const value = p.conv === null ? this.ex(p.expr) : `formatConvert(${this.ex(p.expr)}, ${q(p.conv)})`;
+      pieces.push(`fmt(${value}, null, ${spec})`);
     }
     // (fcat joins the pieces refusing to join lone surrogates into one
     // character, CORR-C4D-1; one piece is a string already)
@@ -604,6 +626,8 @@ export class Emitter {
     }
     const consumed = this.consumingCall(e);
     if (consumed !== null) return consumed;
+    const joined = this.joinCall(e);
+    if (joined !== null) return joined;
     return this.plainCall(e);
   }
   // `open(F, M).write(S)` as a statement (an expression statement, a cell's
@@ -642,7 +666,7 @@ export class Emitter {
     // function returning a near-no-op writer, in a tight loop, costs 1.114
     // times the same code without the site (7 rounds of best-of-5, VM1;
     // 15.75 against 14.22 ns a call, 1.53 ns more), over the 1.01 gate;
-    // every other gate passes.  /scratch/sagebrush-reviews/fv-gates-r3-vm1/
+    // every other gate passes.  A review evidence folder, fv-gates-r3-vm1/
     // g6-nosite.json)
     const call = this.site("siteCall", "write", 1);
     const [to, tf, tm, th, tobj, tv] = [this.temp(), this.temp(), this.temp(), this.temp(), this.temp(), this.temp()];
@@ -691,28 +715,74 @@ export class Emitter {
       return `(${pre.join(", ")}, typeof ${t} === "function" ? ${t}(${args.join(", ")}) : callObj(${t}, [${args.join(", ")}]))`;
     }
     const fn = callee ?? this.ex(f);
-    const pos = this.items(e.args);
-    const names: string[] = [], values: string[] = [], maps: string[] = [];
+    // (a lone *iterable: unpacked when the call is made, after the keywords, as CPython's CALL_FUNCTION_EX)
+    const lone = e.args.length === 1 && e.args[0].k === "Starred" ? this.ex(e.args[0].value) : null;
+    // (positional pieces with a *iterable among them: CPython's BUILD_LIST and LIST_EXTEND, so each iterable's length
+    // hint is asked, as list_extend's)
+    const pos = lone ?? this.items(e.args, true);
+    const names: string[] = [], codes: string[] = [];
     for (const k of e.keywords) {
-      if (k.arg === null) maps.push(this.ex(k.value));
-      else {
+      if (k.arg !== null) {
         if (names.includes(q(k.arg))) this.fail(`keyword argument repeated: ${k.arg}`, e.line);
         names.push(q(k.arg));
-        values.push(this.ex(k.value));
       }
+      codes.push(this.ex(k.value));
     }
-    if (maps.length === 0) return `callKw(${fn}, ${pos}, [${names.join(", ")}], [${values.join(", ")}])`;
-    return `callEx(${fn}, ${pos}, [${names.join(", ")}], [${values.join(", ")}], [${maps.join(", ")}])`;
+    const ft = this.temp(), pt = this.temp();
+    const args = lone === null ? pt : `R.starArgs(${pt}, ${ft})`;
+    if (!e.keywords.some((k) => k.arg === null)) {
+      if (lone === null) return `callKw(${fn}, ${pos}, [${names.join(", ")}], [${codes.join(", ")}])`;
+      const vt = this.temp();
+      return `(${ft} = ${fn}, ${pt} = ${pos}, ${vt} = [${codes.join(", ")}], callKw(${ft}, ${args}, [${names.join(", ")}], ${vt}))`;
+    }
+    // (with a ** mapping: the callee, the positional arguments, then the keywords in the order written, as CPython
+    // builds the call's keywords dict: a mapping merged as soon as it is evaluated, keywords written together added
+    // once all are evaluated; each expression emitted once)
+    const nt = this.temp(), vt = this.temp();
+    const steps = [`${ft} = ${fn}`, `${pt} = ${pos}`, `${nt} = []`, `${vt} = []`, ...this.kwSteps(e.keywords, (i) => codes[i], nt, vt, ft)];
+    return `(${steps.join(", ")}, ${lone === null ? "" : `${pt} = ${args}, `}R.kwDone(${nt}, ${ft}), callKw(${ft}, ${pt}, ${nt}, ${vt}))`;
+  }
+
+  // A call's keywords, as CPython's codegen_subkwargs: each run of k=v evaluated (codes, emitted once), then added
+  // (R.kwAdds); each ** mapping merged as soon as it is evaluated (R.kwMerge)
+  // (code(i): keyword i's expression, asked for in the order written; out: each step, as it is made, so a statement
+  // an expression's code writes comes before the steps after it)
+  kwSteps(keywords: A.Keyword[], code: (i: number) => string, nt: string, vt: string, f: string, out?: (step: string) => void): string[] {
+    const steps: string[] = [];
+    const put = out ?? ((x: string) => void steps.push(x));
+    let gn: string[] = [], gv: string[] = [];
+    const flush = () => {
+      if (gn.length) put(`R.kwAdds(${nt}, ${vt}, [${gn.join(", ")}], [${gv.join(", ")}], ${f})`);
+      gn = [];
+      gv = [];
+    };
+    keywords.forEach((k, i) => {
+      if (k.arg === null) {
+        flush();
+        put(`R.kwMerge(${nt}, ${vt}, ${code(i)}, ${f})`);
+      } else {
+        gn.push(q(k.arg));
+        gv.push(code(i));
+      }
+    });
+    flush();
+    return steps;
   }
 
   // globals(), locals(), vars(), dir(), eval() and exec() need the caller's
   // namespaces, which only the compiler knows.
   introspectionCall(e: Extract<A.Expr, { k: "Call" }>): string | null {
     const f = e.func;
-    if (f.k !== "Name" || e.keywords.length !== 0 || e.args.some((a) => a.k === "Starred")) return null;
+    // (eval's and exec's globals and locals may be given by name, as CPython 3.13's; any other keyword, or one
+    // given twice, is the builtin's to refuse)
+    const byName = f.k === "Name" && (f.id === "eval" || f.id === "exec") && e.keywords.every((k) => k.arg === "globals" || k.arg === "locals" || (k.arg === "closure" && f.id === "exec"));
+    // (eval or exec called with * or ** arguments: its arguments as a call's, then parsed by the builtin's rules, with
+    // the caller's locals)
+    const unpacked = f.k === "Name" && (f.id === "eval" || f.id === "exec") && (e.args.some((a) => a.k === "Starred") || e.keywords.some((k) => k.arg === null));
+    if (f.k !== "Name" || (!unpacked && ((e.keywords.length !== 0 && !byName) || e.args.some((a) => a.k === "Starred")))) return null;
     const names = ["globals", "locals", "vars", "dir", "eval", "exec"];
     const r = resolve(this.fn.scope, f.id);
-    const isGlobal = r.kind === "global" || (r.kind === "class" && r.outer.kind === "global" && !this.fn.scope.bound.has(f.id));
+    const isGlobal = r.kind === "global" || (r.kind === "class" && r.outer.kind === "global" && (!this.fn.scope.bound.has(f.id) || annotationOnly(this.fn.scope, f.id)));
     if (!names.includes(f.id) || !isGlobal || this.moduleBinds(f.id)) return null;
     const n = e.args.length;
     if ((f.id === "vars" || f.id === "dir") && n !== 0) return null;
@@ -721,7 +791,84 @@ export class Emitter {
     const localsExpr = (): string => {
       if (scope.kind === "module") return "R.moduleLocals($g)";
       if (scope.kind === "class") return "R.classLocals($ns)";
-      const ls = [...scope.bound].filter((x) => !scope.globals.has(x));
+      // (an inlined comprehension, PEP 709: its frame is its enclosing scope's, so locals() is a function's own
+      // locals (and the free variables it reads), then each enclosing inlined comprehension's variables and its own,
+      // an inner one's taking a name's place; in a class or module body, the comprehensions' variables alone)
+      if (scope.kind === "comp" && scope.inlined) {
+        const chain: Scope[] = [];
+        let b: Scope = scope;
+        while (b.kind === "comp" && b.inlined && b.parent !== null) {
+          chain.unshift(b);
+          b = b.parent;
+        }
+        const names: string[] = [];
+        const add = (x: string) => void (names.includes(x) || names.push(x));
+        // (the names every inlined comprehension of the outermost one binds, the nested ones' too: CPython isolates
+        // them for the whole comprehension, so one not bound where locals() is called is absent, the function's own
+        // value of that name hidden)
+        // (each such name is isolated where CPython's inlining isolates it: a nested comprehension's names merge into
+        // its parent's, unless the parent reads the name, which keeps the reader's value and isolates the name at the
+        // nested comprehension alone; the outermost one isolates what reaches it. A name is hidden here when its point
+        // of isolation is a comprehension of this chain, the one locals() is called in or one enclosing it)
+        const onChain = new Set<Scope>(chain);
+        const hidden = new Set<string>();
+        const reads = (c: Scope, x: string) => {
+          const f = c.before.get(x);
+          return f !== undefined && (f & 1) !== 0 && !c.bound.has(x);
+        };
+        // (the names a comprehension and the inlined ones inside it read from outside it: an inlined child's free
+        // reads are its parent's too, as CPython's inlining merges them)
+        const freeReads = (c: Scope): Set<string> => {
+          const r = new Set<string>();
+          for (const x of c.before.keys()) if (reads(c, x)) r.add(x);
+          for (const k of c.children.values()) if (k.kind === "comp" && k.inlined) for (const x of freeReads(k)) if (!c.bound.has(x)) r.add(x);
+          return r;
+        };
+        const merged = (c: Scope): Set<string> => {
+          const m = new Set<string>();
+          for (const x of c.bound) if (!c.globals.has(x)) m.add(x);
+          const kids = [...c.children.values()].filter((k) => k.kind === "comp" && k.inlined);
+          kids.forEach((k, ki) => {
+            for (const x of merged(k)) {
+              // (read by the parent itself, or by an earlier inlined comprehension of it, as CPython inlines them in
+              // order: that reader keeps the value; a later one's read comes after the binding is merged)
+              if (reads(c, x) || kids.some((k2, i) => i < ki && freeReads(k2).has(x))) {
+                if (onChain.has(k)) hidden.add(x);
+              } else m.add(x);
+            }
+          });
+          return m;
+        };
+        for (const x of merged(chain[0])) hidden.add(x);
+        const own = new Set<string>();
+        for (const c of chain) for (const x of c.bound) if (!c.globals.has(x)) own.add(x);
+        // (in the frame's order, as CPython's locals(): the function's own variables, the comprehensions' variables,
+        // then the free variables read, the function's and the comprehensions')
+        if (b.kind === "function") for (const x of b.bound) if (!b.globals.has(x)) add(x);
+        for (const c of chain) for (const x of c.bound) if (!c.globals.has(x)) add(x);
+        if (b.kind === "function") for (const x of b.before.keys()) if (x !== "__class__" && !own.has(x) && resolve(b, x).kind === "free") add(x);
+        for (const c of chain) for (const x of c.before.keys()) if (x !== "__class__" && !own.has(x) && resolve(scope, x).kind === "free") add(x);
+        // (an annotation scope's format parameter first, as its own locals() lists it; a class-visible one inlines
+        // no comprehension)
+        const pre = b.kind === "function" && b.annotation ? ["format"] : [];
+        if (pre.length) names.unshift(...pre.filter((x) => !names.includes(x)));
+        const vals = names.map((x) => {
+          if (pre.includes(x) && !own.has(x)) return ANNOT_FORMAT;
+          if (hidden.has(x) && !own.has(x)) return "undefined";
+          const r = resolve(scope, x);
+          return r.kind === "local" || r.kind === "free" ? js(x) : "undefined";
+        });
+        return `R.localsDict(${JSON.stringify(names)}, [${vals.join(", ")}])`;
+      }
+      // (in CPython's frame locals' order: the parameters, the other local variables, then the cells sorted by name,
+      // then the free variables, those it reads and those a scope inside it reads, sorted by name; a free name it
+      // binds (nonlocal), a free variable)
+      // (a name an inlined comprehension's own cell shares: where that comprehension begins)
+      const { cells, frees, moved } = closureNames(scope);
+      const own = [...scope.bound].filter((x) => !scope.globals.has(x) && !frees.has(x));
+      const at = (x: string, i: number) => (!scope.params.has(x) && moved.has(x) ? moved.get(x)! - 0.5 : i);
+      const plain = own.map((x, i) => [x, at(x, i)] as const).filter(([x]) => scope.params.has(x) || moved.has(x) || !cells.has(x));
+      const ls = [...plain.sort((a, b) => a[1] - b[1]).map(([x]) => x), ...sortedNames(own.filter((x) => !scope.params.has(x) && !moved.has(x) && cells.has(x)))];
       const vs = ls.map((x) => (resolve(scope, x).kind === "global" ? "undefined" : js(x)));
       // (an annotation scope's: its format parameter, and in a class the
       // class's namespace, __classdict__, as CPython's)
@@ -730,17 +877,60 @@ export class Emitter {
         ls.unshift(...(cd ? ["format", "__classdict__"] : ["format"]));
         vs.unshift(...(cd ? [ANNOT_FORMAT, js("__classdict__")] : [ANNOT_FORMAT]));
       }
+      // (then the free variables, those it reads and those a scope inside it reads, and __class__ when it reads the
+      // name or super: the class's cell, or a variable a function between binds; an unset cell left out, as CPython's;
+      // all sorted by code point, as its co_freevars)
+      const free = new Map<string, string>();
+      for (const x of frees) if (!ls.includes(x)) free.set(x, js(x));
+      const cc = resolve(scope, "__class__");
+      if (!ls.includes("__class__") && (scope.before.has("__class__") || ((scope.before.get("super") ?? 0) & USE)) && (cc.kind === "classcell" || cc.kind === "free")) {
+        this.useClass(cc.kind === "free" ? cc.scope : null);
+        free.set("__class__", cc.kind === "classcell" ? `${this.cellOf(cc.scope)}.v` : js("__class__"));
+      }
+      for (const x of sortedNames(free.keys())) {
+        ls.push(x);
+        vs.push(free.get(x)!);
+      }
       return `R.localsDict(${JSON.stringify(ls)}, [${vs.join(", ")}])`;
     };
     if (f.id === "locals" || f.id === "vars") return n === 0 ? localsExpr() : null;
     // (at a module's top level, with a lazy namespace's names not loaded yet, Sage mode's session's: R.dirModule)
     if (f.id === "dir") return scope.kind === "module" ? "R.dirModule($g)" : `sortedKeys(${localsExpr()})`;
+    if (unpacked) {
+      // (the positional arguments, then each keyword in the order written, a ** mapping merged as soon as it is
+      // evaluated, as plainCall's: a later keyword's expression runs after it)
+      const pt = this.temp(), nt = this.temp(), vt = this.temp();
+      const lone = e.args.length === 1 && e.args[0].k === "Starred";
+      const steps = [`${pt} = ${lone ? this.ex((e.args[0] as any).value) : this.items(e.args, true)}`, `${nt} = []`, `${vt} = []`];
+      const builtin = `R.introFn(${q(f.id)})`;
+      steps.push(...this.kwSteps(e.keywords, (i) => this.ex(e.keywords[i].value), nt, vt, builtin));
+      if (lone) steps.push(`${pt} = R.starArgs(${pt}, ${builtin})`);
+      steps.push(`R.kwDone(${nt})`);
+      const callerLocals = scope.kind === "module" ? "null" : `() => ${localsExpr()}`;
+      return `(${steps.join(", ")}, R.introCall(${q(f.id)}, ${pt}, ${nt}, ${vt}, [], ${scope.kind === "module" ? "$g" : "$G"}, ${callerLocals}, $B))`;
+    }
     if (n < 1 || n > 3) return null;
-    const args = e.args.map((a) => this.ex(a));
-    const callerLocals = n === 1 && scope.kind !== "module" ? localsExpr() : "null";
+    const slots: (A.Expr | undefined)[] = [...e.args];
+    for (const k of e.keywords) {
+      const at = k.arg === "globals" ? 1 : k.arg === "locals" ? 2 : 3;
+      if (slots[at] !== undefined) return null;
+      slots[at] = k.value;
+    }
+    if (e.args.length > 3 || slots.length > 4) return null;
+    // (evaluated in the order written, the positional ones then the keywords, each into a temporary when keywords
+    // put them out of the call's order)
+    const written = [...e.args, ...e.keywords.map((k) => k.value)].map((a) => [a, this.ex(a), e.keywords.length ? this.temp() : ""] as const);
+    const pre = e.keywords.length ? written.map(([, code, t]) => `${t} = ${code}`).join(", ") + ", " : "";
+    const args = slots.map((a) => {
+      if (a === undefined) return undefined;
+      const w = written.find(([x]) => x === a)!;
+      return e.keywords.length ? w[2] : w[1];
+    });
+    // (the caller's locals, made only if the globals and locals given are None: a function the runtime calls)
+    const callerLocals = scope.kind === "module" ? "null" : slots[1] === undefined && slots[2] === undefined ? localsExpr() : `() => ${localsExpr()}`;
     const fn = f.id === "eval" ? "R.evalIn" : "R.execIn";
     // (a function's exec and eval run in its globals, $G)
-    return `${fn}(${args[0]}, ${args[1] ?? "undefined"}, ${args[2] ?? "undefined"}, ${scope.kind === "module" ? "$g" : "$G"}, ${callerLocals}, $B)`;
+    return `(${pre}${fn}(${args[0]}, ${args[1] ?? "undefined"}, ${args[2] ?? "undefined"}, ${scope.kind === "module" ? "$g" : "$G"}, ${callerLocals}, $B${args[3] !== undefined ? `, ${args[3]}` : ""}))`;
   }
 
   // `tuple(x for ...)`, `sum(...)`, `any(...)` etc. on the builtin: run the
@@ -753,11 +943,28 @@ export class Emitter {
     const kind = kinds[f.id];
     if (kind === undefined || resolve(this.fn.scope, f.id).kind !== "global" || this.moduleBinds(f.id)) return null;
     const comp = e.args[0];
+    if (hasEagerCall(comp)) return null;
     const fn = this.temp();
     const fast = this.comprehension(comp, kind);
     const slow = this.comprehension(comp);
     const wrap: Record<string, string> = { tuple: `tuple(${fast})`, list: fast, set: fast, frozenset: `R.newSet(${fast}, true)`, sum: fast, any: fast, all: fast, sorted: `${fn}(${fast})`, min: `${fn}(${fast})`, max: `${fn}(${fast})` };
     return `((${fn} = ${this.load(f.id)}) === R.originalBuiltins${prop(f.id)} ? ${wrap[f.id]} : callObj(${fn}, [${slow}]))`;
+  }
+
+  // `S.join(x for ...)`: CPython's str.join first makes its argument a list
+  // (PySequence_Fast), so on an exact str (a JS string: str's methods can't be
+  // replaced, and a subclass is an object) the generator expression runs as an
+  // eager list comprehension and join gets the list. Anything else gets the
+  // generator, as before. The receiver is evaluated first in both, then the
+  // first iterable; the method lookup on a str has no effect to reorder.
+  joinCall(e: Extract<A.Expr, { k: "Call" }>): string | null {
+    const f = e.func;
+    if (f.k !== "Attribute" || f.attr !== "join" || e.args.length !== 1 || e.keywords.length !== 0 || e.args[0].k !== "Comp" || e.args[0].kind !== "gen") return null;
+    const comp = e.args[0];
+    if (hasEagerCall(comp)) return null;
+    const s = this.site("siteCall", "join", 1);
+    const t = this.temp();
+    return `((${t} = ${this.attrBase(f.value)}), typeof ${t} === "string" ? ${s}(${t}, ${this.comprehension(comp, "list")}) : ${s}(${t}, ${this.comprehension(comp)}))`;
   }
 
   // super(), with no arguments, naming the builtin
@@ -821,9 +1028,16 @@ export class Emitter {
     // The element is compiled after the targets, so the comprehension
     // variables count as assigned.
     if (eager === "tuple" || eager === "list" || eager === "frozenset") body = `${r}.push(${this.ex(e.elt)});`;
-    else if (eager === "set") body = `setAdd(${r}, ${this.ex(e.elt)});`;
-    else if (eager === "sum") body = `${r}.push(${this.ex(e.elt)});`; // (R.sumAcc: the builtin's own total, item by item)
-    else if (eager === "any") body = `if (${this.bool(e.elt)}) return true;`;
+    // (the consumer's own step, the set's hash, the sum's add, any/all's truth, runs outside the generator in CPython:
+    // $c marks it so that a StopIteration from it is not PEP 479's; the element itself is the generator's)
+    else if (eager === "set") body = `$v = ${this.ex(e.elt)}; $c = 1; setAdd(${r}, $v); $c = 0;`;
+    else if (eager === "sum") body = `$v = ${this.ex(e.elt)}; $c = 1; ${r}.push($v); $c = 0;`; // (R.sumAcc: the builtin's own total, item by item)
+    // (any/all over an element whose truth test is a plain truth(elt): that test is the consumer's own step; an
+    // element that is a not, an and/or or an is/in test keeps its boolean-context compile, whose jumps are CPython's,
+    // so a short-circuited operand's __bool__ runs once, and its truth tests are the generator's)
+    else if ((eager === "any" || eager === "all") && this.plainTruth(e.elt)) {
+      body = eager === "any" ? `$v = ${this.ex(e.elt)}; $c = 1; if (truth($v)) return true; $c = 0;` : `$v = ${this.ex(e.elt)}; $c = 1; if (!truth($v)) return false; $c = 0;`;
+    } else if (eager === "any") body = `if (${this.bool(e.elt)}) return true;`;
     else if (eager === "all") body = `if (!${this.bool(e.elt)}) return false;`;
     else if (e.kind === "gen") body = `yield ${this.ex(e.elt)};`;
     else if (e.kind === "list") body = `${r}.push(${this.ex(e.elt)});`;
@@ -838,7 +1052,10 @@ export class Emitter {
       const decls2 = [...locals, ...this.fn.temps].filter((x) => x !== "$it0");
       const inner2 = `${decls2.length ? `let ${decls2.join(", ")}; ` : ""}${start}${loops.join(" ")} ${body} ${closes.reverse().join(" ")} ${fin[eager]}`;
       this.fn = saved;
-      return `(function $genexpr$$($it0) { ${inner2} })(${first})`;
+      // (PEP 479: a StopIteration from the element, a condition or an inner iterable leaves the generator
+      // expression as RuntimeError, as it would leave the generator it stands for; the first iterable is
+      // evaluated outside, as CPython's is)
+      return `(function $genexpr$$($it0) { let $c = 0, $v; try { ${inner2} } catch ($e) { throw $c ? $e : R.genStopped($e); } })(${first})`;
     }
     const inner = `${decls.length ? `let ${decls.join(", ")}; ` : ""}${e.kind === "gen" ? "" : `const ${r} = ${e.kind === "list" ? "[]" : e.kind === "set" ? "newSet()" : "newDict()"}; `}${loops.join(" ")} ${body} ${closes.reverse().join(" ")}${e.kind === "gen" ? "" : ` return ${r};`}`;
     this.fn = saved;
@@ -1166,7 +1383,8 @@ export class Emitter {
           this.useClass();
           return this.w(`classCellGet(${this.cellOf(r.scope)}); ${this.cellOf(r.scope)}.v = undefined;`);
         }
-        this.w(`${this.load(t.id)}; ${js(t.id)} = undefined;`);
+        // (the cell itself checked, not the class namespace a nonlocal read looks in first: del x twice is NameError)
+        this.w(`${this.load(t.id, true)}; ${js(t.id)} = undefined;`);
         this.fn.assigned.delete(t.id);
         return;
       }
@@ -1321,17 +1539,24 @@ export class Emitter {
     const decs = this.evalDecorators(st.decorators).map((d) => (d as any).id as string);
     const scope = this.fn.scope.child(st);
     const bases = this.items(st.bases);
-    const kwNames = st.keywords.filter((k) => k.arg !== null).map((k) => q(k.arg!));
-    const kwValues = st.keywords.filter((k) => k.arg !== null).map((k) => this.ex(k.value));
     // (the builtins' __build_class__ first, CPython's LOAD_BUILD_CLASS,
     // before the bases and the body)
     const bc = this.temp();
     this.w(`${bc} = R.buildClassOf($B);`);
     const b = this.temp();
     this.w(`${b} = ${bases};`);
-    // (the keywords before the body, as __build_class__'s arguments)
-    const kv = this.temp();
-    this.w(`${kv} = [${kwValues.join(", ")}];`);
+    // (the keywords before the body, as __build_class__'s arguments: each in the order written, a ** mapping merged
+    // as soon as it is evaluated, as a call's)
+    const kn = this.temp(), kv = this.temp();
+    this.w(`${kn} = []; ${kv} = [];`);
+    const seenKw = new Set<string>();
+    for (const k of st.keywords) {
+      if (k.arg === null) continue;
+      if (seenKw.has(k.arg)) this.fail(`keyword argument repeated: ${k.arg}`, st.line);
+      seenKw.add(k.arg);
+    }
+    this.kwSteps(st.keywords, (i) => this.ex(st.keywords[i].value), kn, kv, bc, (step) => this.w(`${step};`));
+    if (st.keywords.some((k) => k.arg === null)) this.w(`R.kwDone(${kn}, ${bc});`);
     const { lines, decls } = this.nested(scope, "", null, [], () => {
       const body = st.body;
       this.w(`$ns.set("__module__", R.classModuleIn($ns, $G, $B)); $ns.set("__qualname__", ${q(scope.qualname)}); $ns.set("__firstlineno__", ${st.line});`);
@@ -1363,7 +1588,7 @@ export class Emitter {
     // frame has returned before the metaclass, __init_subclass__ or
     // __set_name__ run, so their tracebacks and sys._getframe don't show it)
     const ns = this.temp();
-    this.w(`${ns} = R.classNamespace(${q(st.name)}, ${b}, [${kwNames.join(", ")}], ${kv}, ${bc});`);
+    this.w(`${ns} = R.classNamespace(${q(st.name)}, ${b}, ${kn}, ${kv}, ${bc});`);
     const c = this.temp();
     this.w(`${c} = (function ${js(st.name)}$($ns) {`);
     this.indent++;
@@ -1382,7 +1607,7 @@ export class Emitter {
     if (cell) this.w(`return ${cell};`);
     this.indent--;
     this.w(`})(${ns});`);
-    this.w(`${c} = classDef(${q(st.name)}, ${q(scope.qualname)}, $G.__name__, ${b}, ${ns}, [${kwNames.join(", ")}], ${kv}, ${c}, ${bc});`);
+    this.w(`${c} = classDef(${q(st.name)}, ${q(scope.qualname)}, $G.__name__, ${b}, ${ns}, ${kn}, ${kv}, ${c}, ${bc});`);
     this.w(this.storeName(st.name, decs.reduceRight((acc, d) => `callObj(${d}, [${acc}])`, c)));
   }
 
@@ -1522,6 +1747,7 @@ export class Emitter {
       "const $B = R.builtinsOf($G);",
       // (one function, so each global name's miss is a short call: the pre-compiled library's size)
       "const $N = (k) => R.builtinName($B, k, $G);",
+      ...(this.usesM ? ["const $M = (k) => R.nameLoad($G, $B, k);"] : []),
       ...this.hoisted,
     ];
     if (this.fn.temps.length) head.push(`let ${this.fn.temps.join(", ")};`);
@@ -1596,7 +1822,7 @@ const RUNTIME_NAMES = [
   "sagediv", "isagediv", "sagepow", "isagepow",
   "neg", "pos", "invert", "truth", "lt", "le", "gt", "ge", "eq", "ne", "is", "contains",
   "getitem", "setitem", "delitem", "PySlice", "tuple", "newSet", "setAdd", "newDict", "dictSet", "dictUpdate", "dictOf",
-  "iter", "DONE", "unpack", "unpackEx", "toArray", "fmt", "fcat", "fbox", "callObj", "callKw", "callEx", "superOf", "superAttr", "superNoArgs", "newCell", "varCell", "withClassCell", "classCellGet",
+  "iter", "DONE", "unpack", "unpackEx", "toArray", "listItems", "fmt", "formatConvert", "fcat", "fbox", "callObj", "callKw", "callEx", "superOf", "superAttr", "superNoArgs", "newCell", "varCell", "withClassCell", "classCellGet",
   "defn", "dflt", "kwdflt", "tooManyArgs", "gname", "unboundLocal", "unboundFree", "yieldFrom", "yfr", "awaitIter", "markCoro",
   "raiseExc", "toPyExc", "excMatch", "withEnter", "withExit", "reraise", "excEnter", "excLeave", "classDef",
   "importModule", "importTop", "importAs", "importFromStmt", "importFrom", "importStar", "resolveRelative", "delattr", "Ellipsis", "T", "typeOf",
@@ -1605,7 +1831,7 @@ const RUNTIME_NAMES = [
 
 // Whether evaluating e can suspend its frame (yield, yield from, await),
 // outside a lambda's body, which is its own frame; a lambda's defaults are
-// evaluated in this one, so they count (astra2's CORR-FV-R3-2)
+// evaluated in this one, so they count (the correctness review's CORR-FV-R3-2)
 function suspends(e: any): boolean {
   if (e === null || typeof e !== "object") return false;
   if (Array.isArray(e)) return e.some(suspends);
@@ -1633,3 +1859,25 @@ export function namesStack(e: any): boolean {
 }
 // (a marked function's JS name ends with LIVE_MARK, which no Python name's can: runtime pyFrames reads it)
 export const LIVE_MARK = "$F$";
+
+// A call consumingCall or joinCall would run eagerly: `name(<genexp>)` or `X.join(<genexp>)` (by shape, before any
+// name resolution, so it over-counts, which only lowers less). Each such call emits its generator expression twice
+// (the eager loop and the generator), so one nested inside another would double the code at each level; only the
+// innermost is lowered, and the code stays linear in the nesting.
+const EAGER_NAMES = new Set(["tuple", "list", "set", "frozenset", "sum", "any", "all", "sorted", "min", "max"]);
+function isEagerShape(n: any): boolean {
+  if (n.k !== "Call" || n.args.length !== 1 || n.keywords.length !== 0 || n.args[0].k !== "Comp" || n.args[0].kind !== "gen") return false;
+  return (n.func.k === "Name" && EAGER_NAMES.has(n.func.id)) || (n.func.k === "Attribute" && n.func.attr === "join");
+}
+function hasEagerCall(root: any): boolean {
+  const stack: any[] = [root];
+  while (stack.length) {
+    const n = stack.pop();
+    // (plain AST objects and arrays only: never a Scope or another class instance hung on a node)
+    if (n === null || typeof n !== "object" || (!Array.isArray(n) && Object.getPrototypeOf(n) !== Object.prototype)) continue;
+    if (Array.isArray(n)) { for (const c of n) stack.push(c); continue; }
+    if (n !== root && typeof n.k === "string" && isEagerShape(n)) return true;
+    for (const key in n) if (key !== "line" && key !== "col") stack.push(n[key]);
+  }
+  return false;
+}

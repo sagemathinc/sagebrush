@@ -22,7 +22,7 @@
 // fresh read: 409 for an ended class, the seats or a lower storage, 401 for an ended session.
 import type { D1 } from "./server.ts";
 import {
-  ACCOUNT, ACTOR_LIVE, ADMIN_BODY_MAX, CLASS_EMAIL_FRESH_S, GRANT_ID, GRANT_STORAGE_MAX, GRANT_WINDOW_MAX_S, REQUEST_ID,
+  ACCOUNT, ACTOR_LIVE, ADMIN_BODY_MAX, GRANT_ID, GRANT_STORAGE_MAX, GRANT_WINDOW_MAX_S, REQUEST_ID,
   actorLive, adminGate, json, jsonBody, newGrantId, rateHit, signedOut, type Actor, type AdminDeps,
 } from "./grants.ts";
 
@@ -81,7 +81,7 @@ export async function handleClassesAdmin(req: Request, url: URL, db: D1, adminsR
     try { id = decodeURIComponent(rawId); } catch { return json(404, { error: "no such class" }); }
     if (!GRANT_ID.test(id)) return json(404, { error: "no such class" });
   }
-  if (!write) return readClass(db, id, tS);
+  if (!write) return readClass(db, id);
   const b = await jsonBody(req, sub === "emails" ? CLASS_BODY_MAX : ADMIN_BODY_MAX);
   if (b instanceof Response) return b;
   if (sub === undefined) return createClass(db, actor, b, tS, deps);
@@ -90,13 +90,14 @@ export async function handleClassesAdmin(req: Request, url: URL, db: D1, adminsR
   return raiseStorage(db, actor, id, b, tS, deps);
 }
 
-/** The class with its list and instructors, for an admin; signed_in says whether some account's fresh verified address
- * matches the entry, and never which account. */
-async function readClass(db: D1, id: string, t: number): Promise<Response> {
+/** The class with its list and instructors, for an admin; signed_in says whether some account's verified address has
+ * ever matched the entry (sagebrush#4646: a badge that stays, however long ago it was confirmed; the entry still stops
+ * counting for storage after grants.ts CLASS_EMAIL_FRESH_S), and never which account. */
+async function readClass(db: D1, id: string): Promise<Response> {
   const cls = await db.prepare(`SELECT ${CLASS_COLS} FROM grants g JOIN grant_classes c ON c.grant_id = g.id WHERE g.id = ?1`).bind(id).first();
   if (!cls) return json(404, { error: "no such class" });
-  const students = (await db.prepare(`SELECT e.email, e.added_at, EXISTS (SELECT 1 FROM identities i WHERE i.email = e.email AND i.email_at > ?2) AS signed_in
-    FROM grant_emails e WHERE e.grant_id = ?1 AND e.removed_at IS NULL ORDER BY e.email`).bind(id, t - CLASS_EMAIL_FRESH_S).all<{ email: string; added_at: number; signed_in: number }>()).results
+  const students = (await db.prepare(`SELECT e.email, e.added_at, EXISTS (SELECT 1 FROM identities i WHERE i.email = e.email) AS signed_in
+    FROM grant_emails e WHERE e.grant_id = ?1 AND e.removed_at IS NULL ORDER BY e.email`).bind(id).all<{ email: string; added_at: number; signed_in: number }>()).results
     .map((r) => ({ email: r.email, added_at: r.added_at, signed_in: r.signed_in === 1 }));
   const instructors = (await db.prepare("SELECT account_id, role, added_at FROM grant_instructors WHERE grant_id = ?1 AND removed_at IS NULL ORDER BY added_at, id").bind(id).all()).results;
   return json(200, { class: cls, students, instructors });

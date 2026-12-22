@@ -1,5 +1,5 @@
-# Sagebrush: io.TextIOWrapper, io.BufferedWriter and io.IncrementalNewlineDecoder, loaded by io's module
-# __getattr__ on first use (a program that never wraps a binary stream never loads this file).
+# Sagebrush: io.TextIOWrapper, io.BufferedReader, io.BufferedWriter and io.IncrementalNewlineDecoder, loaded by
+# io's module __getattr__ on first use (a program that never wraps a binary stream never loads this file).
 #
 # The classes are CPython 3.14.10's pure-Python ones, from Lib/_pyio.py, unchanged but for the lines marked
 # "(Sagebrush)": they subclass Sagebrush's io base classes, and their codecs are the incremental codecs below.
@@ -78,6 +78,70 @@ def _c_args(name, names, required, args, kwargs):
         if k not in names:
             raise TypeError("%s() got an unexpected keyword argument '%s'" % (name, k))
     return bound
+
+
+def _c_method(cls, lo, hi, style="clinic"):
+    # (a C method's argument parsing, before its body: its parameters are all positional-only. "clinic" and "one"
+    # (Argument Clinic's, METH_O's) refuse any keyword first, then count the arguments; "truncate" (PyArg_ParseTuple's
+    # "|O:truncate") counts keywords with the arguments, then refuses them. A keyword is named by the method's class,
+    # as a call obj.name(...) names it; CPython names a subclass instead for a bound method object called later. The
+    # method is a _CMethod: inspect sees the body's positional-only signature, and nothing to unwrap)
+    def wrap(impl):
+        name = impl.__name__
+
+        def method(*args, **kwargs):
+            if not args:
+                raise TypeError("unbound method %s.%s() needs an argument" % (cls, name))
+            n = len(args) - 1
+            if style == "truncate":
+                k = n + len(kwargs)
+                if k > hi:
+                    raise TypeError("truncate() takes at most 1 %s (%d given)" % ("argument" if n else "keyword argument", k))
+                if kwargs:
+                    raise TypeError("truncate() got an unexpected keyword argument '%s'" % next(iter(kwargs)))
+            elif kwargs:
+                raise TypeError("%s.%s() takes no keyword arguments" % (cls, name))
+            elif style == "one":
+                if n != 1:
+                    raise TypeError("%s.%s() takes exactly one argument (%d given)" % (cls, name, n))
+            elif n > hi:
+                raise TypeError("%s expected at most %d argument%s, got %d" % (name, hi, "" if hi == 1 else "s", n))
+            elif n < lo:
+                raise TypeError("%s expected at least %d argument%s, got %d" % (name, lo, "" if lo == 1 else "s", n))
+            return impl(*args)
+
+        return _CMethod(impl, method)
+    return wrap
+
+
+class _CMethod:
+    # (Sagebrush: a C method's descriptor, as _c_method makes it. Bound, it is a method of the object, whose signature
+    # is the body's (built on first use, as importing inspect here would cost every program that uses io); it has no
+    # __wrapped__, so inspect.unwrap keeps the bound method, the object included, as for CPython's C methods)
+
+    def __init__(self, impl, call):
+        self._impl, self._call, self._sig = impl, call, None
+        self.__name__, self.__qualname__, self.__doc__ = impl.__name__, impl.__qualname__, impl.__doc__
+        self.__module__ = impl.__module__
+
+    def __get__(self, obj, cls=None):
+        return self if obj is None else _MethodType(self, obj)
+
+    def __call__(self, /, *args, **kwargs):
+        return self._call(*args, **kwargs)
+
+    @property
+    def __signature__(self):
+        if self._sig is None:
+            import inspect
+            self._sig = inspect.signature(self._impl)
+        return self._sig
+
+    def __repr__(self):
+        return "<method %r of %r objects>" % (self.__name__, self.__qualname__.rpartition(".")[0])
+
+
+_MethodType = type(_c_args.__get__(0, int))  # (types.MethodType)
 
 
 def _ssize_arg(v):
@@ -528,7 +592,8 @@ class _BufferedIOMixin(BufferedIOBase):  # (Sagebrush: io's BufferedIOBase)
     def tell(self):
         return _raw_pos(self.raw.tell())  # (Sagebrush: C's conversion of the raw result)
 
-    def truncate(self, pos=None):
+    @_c_method("BufferedReader", 0, 1, "truncate")  # (Sagebrush: C's)
+    def truncate(self, pos=None, /):
         self._checkClosed()
         self._checkWritable()
 
@@ -664,7 +729,8 @@ class BufferedWriter(_BufferedIOMixin):
         self._checkAttachedRaw()
         return self.raw.writable()
 
-    def write(self, b):
+    @_c_method("BufferedWriter", 1, 1, "one")  # (Sagebrush: C's)
+    def write(self, b, /):
         self._checkAttachedRaw()
         data = _bytes_like(b)
         with self._write_lock:
@@ -715,7 +781,8 @@ class BufferedWriter(_BufferedIOMixin):
             raise OSError("raw write() returned invalid length %d (should have been between 0 and %d)" % (n, len(data)))
         return int(n)
 
-    def truncate(self, pos=None):
+    @_c_method("BufferedWriter", 0, 1, "truncate")  # (Sagebrush: C's)
+    def truncate(self, pos=None, /):
         self._checkAttachedRaw()
         with self._write_lock:
             self._flush_unlocked()
@@ -739,7 +806,8 @@ class BufferedWriter(_BufferedIOMixin):
         self._checkAttachedRaw()
         return _BufferedIOMixin.tell(self) + len(self._write_buf)
 
-    def seek(self, pos, whence=0):
+    @_c_method("BufferedWriter", 1, 2)  # (Sagebrush: C's)
+    def seek(self, pos, whence=0, /):
         # (C's order: whence converted as a C int, checked; closed; then pos converted, as an offset)
         whence = _c_int_arg(whence)
         self._checkAttachedRaw()
@@ -770,6 +838,303 @@ class BufferedWriter(_BufferedIOMixin):
 
 
 # -- CPython 3.14.10's _pyio.py: IncrementalNewlineDecoder and TextIOWrapper (lines 1948-2714)
+
+class BufferedReader(_BufferedIOMixin):
+    # (Sagebrush: CPython 3.14.10's C BufferedReader (Modules/_io/bufferedio.c), over _pyio's class: its argument
+    # checks and messages; the raw calls it makes (read and readinto fill whole blocks into the buffer and read longer
+    # spans straight from the raw stream; read1 and readinto1 make at most one raw call; peek never refills a buffer
+    # that has data); seek within the buffer without the raw stream; a non-blocking raw stream's None; no thread lock)
+
+    """BufferedReader(raw[, buffer_size])
+
+    A buffer for a readable, sequential BaseRawIO object.
+
+    The constructor creates a BufferedReader for the given readable raw
+    stream and buffer_size. If buffer_size is omitted, DEFAULT_BUFFER_SIZE
+    is used.
+    """
+
+    def __init__(self, *args, **kwargs):  # (Sagebrush: C's argument parsing and messages)
+        self._init(**_c_args("BufferedReader", ("raw", "buffer_size"), 1, args, kwargs))
+
+    def _init(self, raw, buffer_size=DEFAULT_BUFFER_SIZE):
+        """Create a new buffered reader using the given readable raw IO object.
+        """
+        buffer_size = _ssize_arg(buffer_size)  # (Sagebrush: C's)
+        if not raw.readable():
+            raise UnsupportedOperation("File or stream is not readable.")  # (Sagebrush: C's)
+
+        _BufferedIOMixin.__init__(self, raw)
+        if buffer_size <= 0:
+            raise ValueError("buffer size must be strictly positive")  # (Sagebrush: C's)
+        self.buffer_size = buffer_size
+        self._reset_read_buf()
+        self._read_lock = _NoLock()  # (Sagebrush)
+
+    def readable(self):
+        return self.raw.readable()
+
+    def _reset_read_buf(self):
+        self._read_buf = b""
+        self._read_pos = 0
+
+    # -- (Sagebrush) C's raw calls: _bufferedreader_raw_read and _bufferedreader_fill_buffer
+
+    def _raw_read(self, n):
+        # (one raw readinto of n bytes: its bytes, or None when a non-blocking raw stream has none yet)
+        b = bytearray(n)
+        r = self.raw.readinto(b)
+        if r is None:
+            return None
+        r = _index(r)
+        if not 0 <= r <= n:
+            raise OSError("raw readinto() returned invalid length %d (should have been between 0 and %d)" % (r, n))
+        return bytes(b[:r])
+
+    def _fill(self):
+        # (the buffer's free room filled by one raw call: the bytes read, 0 at the end, -2 for none yet)
+        chunk = self._raw_read(self.buffer_size - len(self._read_buf))
+        if chunk is None:
+            return -2
+        self._read_buf += chunk
+        return len(chunk)
+
+    def _avail(self):
+        return len(self._read_buf) - self._read_pos
+
+    @_c_method("BufferedReader", 0, 1)  # (Sagebrush: C's)
+    def read(self, size=None, /):
+        """Read size bytes.
+
+        Returns exactly size bytes of data unless the underlying raw IO
+        stream reaches EOF or if the call would block in non-blocking
+        mode. If size is negative, read until EOF or until read() would
+        block.
+        """
+        size = io._index_hint(size, "argument should be integer or None, not '%s'")  # (Sagebrush: C's)
+        if size is None:
+            size = -1
+        if size < -1:
+            raise ValueError("read length must be non-negative or -1")  # (Sagebrush: C's)
+        self._checkClosed("read of closed file")  # (Sagebrush: C's)
+        with self._read_lock:
+            if size == -1:
+                return self._read_all()
+            avail = self._avail()
+            if size <= avail:
+                out = self._read_buf[self._read_pos:self._read_pos + size]
+                self._read_pos += size
+                return out
+            return self._read_generic(size)
+
+    def _read_all(self):
+        # (Sagebrush: C's _bufferedreader_read_all: the buffer's rest, then the raw stream's readall, or its reads
+        # until the end; None if a non-blocking raw stream has nothing at all)
+        data = self._read_buf[self._read_pos:]
+        self._reset_read_buf()
+        readall = getattr(self.raw, "readall", None)
+        if readall is not None:
+            tmp = readall()
+            if tmp is None:
+                return data if data else None
+            return data + bytes(tmp)
+        chunks = [data]
+        while True:
+            chunk = self.raw.read()
+            if chunk is None:
+                return b"".join(chunks) if any(chunks) else None
+            if not chunk:
+                return b"".join(chunks)
+            chunks.append(bytes(chunk))
+
+    def _read_generic(self, n):
+        # (Sagebrush: C's _bufferedreader_read_generic: what the buffer holds; then whole blocks of buffer_size read
+        # straight from the raw stream; then the buffer filled block-wise for the last part)
+        out = bytearray(self._read_buf[self._read_pos:])
+        remaining = n - len(out)
+        self._reset_read_buf()
+
+        def done(r):
+            return bytes(out) if (r == 0 or out) else None
+
+        while remaining > 0:
+            r = remaining - remaining % self.buffer_size
+            if r == 0:
+                break
+            chunk = self._raw_read(r)
+            if not chunk:
+                return done(0 if chunk is not None else -2)
+            out += chunk
+            remaining -= len(chunk)
+        while remaining > 0 and len(self._read_buf) < self.buffer_size:
+            r = self._fill()
+            if r <= 0:
+                return done(r)
+            take = min(r, remaining)
+            out += self._read_buf[self._read_pos:self._read_pos + take]
+            self._read_pos += take
+            remaining -= take
+        return bytes(out)
+
+    @_c_method("BufferedReader", 0, 1)  # (Sagebrush: C's)
+    def peek(self, size=0, /):
+        """Returns buffered bytes without advancing the position.
+
+        The argument indicates a desired minimal number of bytes; we
+        do at most one raw read to satisfy it.  We never return more
+        than self.buffer_size.
+        """
+        _ssize_arg(size)  # (Sagebrush: C's, checked and then unused)
+        self._checkClosed("peek of closed file")
+        with self._read_lock:
+            # (Sagebrush: C's _bufferedreader_peek_unlocked: what the buffer holds, else one full raw read)
+            if self._avail() > 0:
+                return self._read_buf[self._read_pos:]
+            self._reset_read_buf()
+            r = self._fill()
+            return self._read_buf[:r] if r > 0 else b""
+
+    @_c_method("BufferedReader", 0, 1)  # (Sagebrush: C's)
+    def read1(self, size=-1, /):
+        """Reads up to size bytes, with at most one read() system call."""
+        # Returns up to size bytes.  If at least one byte is buffered, we
+        # only return buffered bytes.  Otherwise, we do one raw read.
+        size = _ssize_arg(size)  # (Sagebrush: C's)
+        if size < 0:
+            size = self.buffer_size
+        self._checkClosed("read of closed file")
+        if size == 0:
+            return b""
+        with self._read_lock:
+            avail = self._avail()
+            if avail > 0:
+                take = min(avail, size)
+                out = self._read_buf[self._read_pos:self._read_pos + take]
+                self._read_pos += take
+                return out
+            # (Sagebrush: C's: an empty buffer, so one raw read of size, straight into the result)
+            self._reset_read_buf()
+            chunk = self._raw_read(size)
+            return chunk if chunk is not None else b""
+
+    @_c_method("BufferedReader", 0, 1)  # (Sagebrush: C's)
+    def readline(self, size=-1, /):
+        # (Sagebrush: C's _buffered_readline, a line found in the buffer a refill at a time; Sagebrush's IOBase reads
+        # one byte a call. Its size is C's: an integer or None, a negative one or None for the whole line)
+        size = io._index_hint(size, "argument should be integer or None, not '%s'")
+        if size is None:
+            size = -1
+        self._checkClosed("readline of closed file")
+        res = b""
+        with self._read_lock:
+            while size < 0 or len(res) < size:
+                # (searched where it lies in the buffer, which is refilled only once it is used up)
+                if self._read_pos >= len(self._read_buf):
+                    self._reset_read_buf()
+                    if self._fill() <= 0:
+                        break
+                buf, pos = self._read_buf, self._read_pos
+                end = len(buf) if size < 0 else min(len(buf), pos + size - len(res))
+                i = buf.find(b"\n", pos, end)
+                stop = i + 1 if i >= 0 else end
+                res += buf[pos:stop]
+                self._read_pos = stop
+                if i >= 0:
+                    break
+        return res
+
+    @_c_method("BufferedReader", 1, 1, "one")  # (Sagebrush: C's)
+    def readinto(self, b, /):
+        return self._readinto(b, read1=False, name="readinto")
+
+    @_c_method("BufferedReader", 1, 1, "one")  # (Sagebrush: C's)
+    def readinto1(self, b, /):
+        return self._readinto(b, read1=True, name="readinto1")
+
+    def _readinto(self, buf, read1, name):
+        """Read data into *buf* with at most one system call."""
+        # (Sagebrush: C's _buffered_readinto_generic: a writable buffer is required before anything is read; what the
+        # buffer holds; then, while more is wanted, a span past buffer_size straight from the raw stream, else the
+        # buffer refilled (in readinto1, only before any data); readinto1 makes at most one raw call; None from a
+        # non-blocking raw stream with nothing read)
+        try:
+            view = memoryview(buf)
+        except TypeError:
+            raise TypeError("%s() argument must be read-write bytes-like object, not %s" % (name, type(buf).__name__)) from None
+        if view.readonly or not view.c_contiguous:  # (C's: a writable, C-contiguous buffer, else this message)
+            raise TypeError("%s() argument must be read-write bytes-like object, not %s" % (name, type(buf).__name__))
+        self._checkClosed("readinto of closed file")
+        view = view.cast("B")
+        total = len(view)
+        with self._read_lock:
+            avail = self._avail()
+            written = 0
+            if avail > 0:
+                if avail >= total:
+                    view[:] = self._read_buf[self._read_pos:self._read_pos + total]
+                    self._read_pos += total
+                    return total
+                view[:avail] = self._read_buf[self._read_pos:]
+                written = avail
+            self._reset_read_buf()
+            remaining = total - written
+            while remaining > 0:
+                if remaining > self.buffer_size:
+                    chunk = self._raw_read(remaining)
+                    n = -2 if chunk is None else len(chunk)
+                    if n > 0:
+                        view[written:written + n] = chunk
+                elif not (read1 and written):
+                    n = self._fill()
+                    if n > 0:
+                        n = min(n, remaining)
+                        view[written:written + n] = self._read_buf[self._read_pos:self._read_pos + n]
+                        self._read_pos += n
+                        written += n
+                        remaining -= n
+                        continue
+                else:
+                    n = 0
+                if n == 0 or (n == -2 and written > 0):
+                    break
+                if n < 0:
+                    return None
+                written += n
+                remaining -= n
+                if read1:
+                    break
+            return written
+
+    def tell(self):
+        # GH-95782: Keep return value non-negative
+        return max(_BufferedIOMixin.tell(self) - len(self._read_buf) + self._read_pos, 0)
+
+    @_c_method("BufferedReader", 1, 2)  # (Sagebrush: C's)
+    def seek(self, pos, whence=0, /):
+        # (Sagebrush: C's _io__Buffered_seek_impl: whence, closed, seekable and the target checked in its order; a
+        # target within the buffer is reached there, without the raw stream)
+        whence = _c_int_arg(whence)
+        if whence not in valid_seek_flags:
+            raise ValueError("invalid whence (%d, should be 0, 1 or 2)" % whence)
+        self._checkClosed("seek of closed file")
+        if not self.raw.seekable():
+            raise UnsupportedOperation("File or stream is not seekable.")
+        pos = _c_off_arg(pos)
+        with self._read_lock:
+            if whence != 2:
+                avail = self._avail()
+                if avail > 0:
+                    current = _raw_pos(self.raw.tell())
+                    offset = pos - (current - avail) if whence == 0 else pos
+                    if -self._read_pos <= offset <= avail:
+                        self._read_pos += offset
+                        return current - avail + offset
+            if whence == 1:
+                pos -= len(self._read_buf) - self._read_pos
+            pos = _BufferedIOMixin.seek(self, pos, whence)
+            self._reset_read_buf()
+            return pos
+
 
 class IncrementalNewlineDecoder(IncrementalDecoder):  # (Sagebrush: the codecs base above)
     r"""Codec used when reading a file in universal newlines mode.  It wraps
@@ -904,7 +1269,7 @@ class TextIOWrapper(TextIOBase):  # (Sagebrush: io's TextIOBase)
     write contains a newline character.
     """
 
-    _CHUNK_SIZE = 2048
+    _CHUNK_SIZE = 8192  # (Sagebrush: C's; _pyio's is 2048)
 
     def _checkReadable(self):  # (Sagebrush: C's message)
         if not self.readable():
@@ -1133,7 +1498,8 @@ class TextIOWrapper(TextIOBase):  # (Sagebrush: io's TextIOBase)
         self._checkAttached()  # (Sagebrush: C's)
         return self.buffer.isatty()
 
-    def write(self, s):
+    @_c_method("TextIOWrapper", 1, 1, "one")  # (Sagebrush: C's)
+    def write(self, s, /):
         'Write data, where s is a str'
         if not isinstance(s, str):  # (Sagebrush: C's, the argument's type first)
             raise TypeError("write() argument must be str, not %s" % s.__class__.__name__)
@@ -1205,7 +1571,7 @@ class TextIOWrapper(TextIOBase):  # (Sagebrush: io's TextIOBase)
             raise AssertionError("rewind decoded_chars out of bounds")
         self._decoded_chars_used -= n
 
-    def _read_chunk(self):
+    def _read_chunk(self, size_hint=0):
         """
         Read and decode the next chunk of data from the BufferedReader.
         """
@@ -1228,10 +1594,17 @@ class TextIOWrapper(TextIOBase):  # (Sagebrush: io's TextIOBase)
             # len(dec_buffer) bytes ago with decoder state (b'', dec_flags).
 
         # Read a chunk, decode it, and put the result in self._decoded_chars.
+        # (Sagebrush: C's size, the chunk size or, when more characters are wanted, their bytes at the last chunk's
+        # ratio, never below one byte a character: read(10240) of a fresh stream reads 10240 bytes, not two chunks of
+        # 8192, so a write after it is at 10240 and a byte past it isn't decoded; and a chunk that split a CRLF, giving
+        # more characters than bytes, doesn't make the next one smaller than the characters wanted)
+        size = self._CHUNK_SIZE
+        if size_hint > 0:
+            size = max(size, int(max(self._b2cratio, 1.0) * size_hint))
         if self._has_read1:
-            input_chunk = self.buffer.read1(self._CHUNK_SIZE)
+            input_chunk = self.buffer.read1(size)
         else:
-            input_chunk = self.buffer.read(self._CHUNK_SIZE)
+            input_chunk = self.buffer.read(size)
         eof = not input_chunk
         decoded_chars = self._decoder.decode(input_chunk, eof)
         self._set_decoded_chars(decoded_chars)
@@ -1366,7 +1739,8 @@ class TextIOWrapper(TextIOBase):  # (Sagebrush: io's TextIOBase)
         finally:
             decoder.setstate(saved_state)
 
-    def truncate(self, pos=None):
+    @_c_method("TextIOWrapper", 0, 1)  # (Sagebrush: C's)
+    def truncate(self, pos=None, /):
         self._checkAttached()  # (Sagebrush: C's)
         self.flush()
         # (Sagebrush: C's, pos to the buffer as it is, None too)
@@ -1381,7 +1755,8 @@ class TextIOWrapper(TextIOBase):  # (Sagebrush: io's TextIOBase)
         self._buffer = None
         return buffer
 
-    def seek(self, cookie, whence=0):
+    @_c_method("TextIOWrapper", 1, 2)  # (Sagebrush: C's)
+    def seek(self, cookie, whence=0, /):
         whence = _c_int_arg(whence)  # (Sagebrush: C's argument conversion, first)
         self._checkAttached()  # (Sagebrush: C's)
         def _reset_encoder(position):
@@ -1458,7 +1833,8 @@ class TextIOWrapper(TextIOBase):  # (Sagebrush: io's TextIOBase)
         _reset_encoder(cookie)
         return cookie
 
-    def read(self, size=None):
+    @_c_method("TextIOWrapper", 0, 1)  # (Sagebrush: C's)
+    def read(self, size=None, /):
         # (Sagebrush: C's order, the argument converted first)
         # (Sagebrush: C's _Py_convert_optional_to_ssize_t, io's: __index__ looked up on the type, called once, its
         # result checked, with C's messages)
@@ -1484,7 +1860,7 @@ class TextIOWrapper(TextIOBase):  # (Sagebrush: io's TextIOBase)
             eof = False
             result = self._get_decoded_chars(size)
             while len(result) < size and not eof:
-                eof = not self._read_chunk()
+                eof = not self._read_chunk(size - len(result))
                 result += self._get_decoded_chars(size - len(result))
             return result
 
@@ -1498,7 +1874,8 @@ class TextIOWrapper(TextIOBase):  # (Sagebrush: io's TextIOBase)
             raise StopIteration
         return line
 
-    def readline(self, size=-1):  # (Sagebrush: C's default)
+    @_c_method("TextIOWrapper", 0, 1)  # (Sagebrush: C's)
+    def readline(self, size=-1, /):  # (Sagebrush: C's default)
         # (Sagebrush: C's readline takes an integer, None included in the refusal; __index__ once, checked; and
         # first, as C's argument conversion)
         size = _index(size)
@@ -1599,6 +1976,7 @@ class TextIOWrapper(TextIOBase):  # (Sagebrush: io's TextIOBase)
 
 
 # (Sagebrush: the C classes' module, as their repr shows it)
+BufferedReader.__module__ = "_io"
 BufferedWriter.__module__ = "_io"
 IncrementalNewlineDecoder.__module__ = "_io"
 TextIOWrapper.__module__ = "_io"

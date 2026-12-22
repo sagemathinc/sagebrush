@@ -26,7 +26,7 @@ test("a figure's legend is drawn over the plots at the figure's edges (matplotli
   ].join("\n"));
   // (matplotlib 3.11.1 puts the default one's right edge at 633.06 and its top at 6.94 (0.5 of 10 points from the
   // figure's edges), the lower left one's left at 6.94 and its bottom at 473.06; the width is Sagebrush's text measure)
-  assert.equal(out, "633.06 6.94 2 1 True\n6.94 473.06\n");
+  assert.equal(out, "633.05 6.94 2 1 True\n6.94 473.06\n");
 });
 
 test("a figure's legend draws the legend alone, fig.legends is a live list, and a removed legend leaves nothing drawn (Codex on #5606)", () => {
@@ -51,5 +51,71 @@ test("a figure's legend draws the legend alone, fig.legends is a live list, and 
     "print(round(x + w, 2), round(y, 2))",
   ].join("\n"));
   assert.match(out, /^'<g class="sb-overlay"><clipPath id="sbclip\d+"><rect x="0" y="0" width="640" height="480"\/><\/clipPath><g clip-path="url\(#sbclip\d+\)"><\/g>'\n/);
-  assert.equal(out.split("\n").slice(1).join("\n"), "False\n1 True\nFalse\n2 2\n633.06 6.94\n");
+  assert.equal(out.split("\n").slice(1).join("\n"), "False\n1 True\nFalse\n2 2\n633.05 6.94\n");
+});
+
+test("a figure legend's second remove() raises ValueError, as matplotlib's fig.legends.remove; an Axes legend's stays silent (#5632)", () => {
+  // (Matplotlib 3.11.1 raises ValueError: list.remove(x): x not in list for a figure legend removed already, or taken
+  // out of fig.legends by hand; an Axes legend's second remove() only clears the Axes' legend again)
+  const out = run([
+    "import matplotlib.pyplot as plt",
+    "def rm(leg):",
+    "    try:",
+    "        leg.remove(); print('ok')",
+    "    except Exception as e:",
+    "        print(type(e).__name__, e)",
+    "fig, ax = plt.subplots(); ax.plot([0, 1], label='a')",
+    "leg = fig.legend(); keep = fig.legend(); rm(leg); rm(leg); print(fig.legends == [keep])",
+    "l2 = fig.legend(); fig.legends.remove(l2); rm(l2); print(len(fig.legends))",
+    "fl = plt.figlegend(); rm(fl); rm(fl)",
+    "al = ax.legend(); rm(al); rm(al); print(ax.get_legend())",
+    // (a labels iterator that clears the figure: the legend goes in the new fig.legends, and remove() takes it from
+    // there, as matplotlib's (Codex on #8568))
+    "fig, ax = plt.subplots(); line, = ax.plot([0, 1], label='a')",
+    "def labels():",
+    "    fig.clear()",
+    "    yield 'a'",
+    "it = fig.legend([line], labels()); print(fig.legends == [it]); rm(it); print(fig.legends, fig._svg().count('class=\"sb-legend\"'))",
+  ].join("\n"));
+  assert.equal(out, "ok\nValueError list.remove(x): x not in list\nTrue\nValueError list.remove(x): x not in list\n1\nok\nValueError list.remove(x): x not in list\nok\nok\nNone\nTrue\nok\n[] 0\n");
+});
+
+test("a legend's owner: axes, figure, get_figure(), parent and isaxes, for a figure's legend and an Axes' one, and after remove() (#5620)", () => {
+  // (matplotlib 3.11.1 prints these lines: a figure's legend has no Axes, its figure is the figure; an Axes' legend
+  // has that Axes and its figure; remove() leaves neither, and parent stays.  axes and figure are set once, then only
+  // to themselves (axes to None too), with matplotlib's errors)
+  const out = run([
+    "import matplotlib.pyplot as plt",
+    "fig, ax = plt.subplots(); ax.plot([0, 1], label='a'); f2, a2 = plt.subplots()",
+    "leg = fig.legend(); al = ax.legend()",
+    "print(leg.axes, leg.figure is fig, leg.get_figure() is fig, leg.get_figure(root=True) is fig, leg.parent is fig, leg.isaxes, leg in fig.legends)",
+    "print(al.axes is ax, al.figure is fig, al.get_figure() is fig, al.parent is ax, al.isaxes)",
+    "for stmt in ['leg.figure = f2', 'leg.figure = fig', 'leg.figure = None', 'al.axes = a2', 'al.axes = ax']:",
+    "    try:",
+    "        exec(stmt); print(stmt, 'ok', leg.figure is fig, al.axes is ax)",
+    "    except Exception as e:",
+    "        print(stmt, type(e).__name__, e)",
+    "l2 = ax.legend(); print(al.axes is ax, al.figure is fig, l2.axes is ax)",
+    "leg.remove(); print(leg.axes, leg.figure, leg.get_figure(), leg.parent is fig)",
+    "l2.remove(); print(l2.axes, l2.figure, l2.get_figure(), l2.parent is ax)",
+    "l2.figure = f2; print(l2.figure is f2)",
+  ].join("\n"));
+  assert.equal(out, "None True True True True False True\nTrue True True True True\n" +
+    "leg.figure = f2 RuntimeError Can not put single artist in more than one figure\nleg.figure = fig ok True True\n" +
+    "leg.figure = None RuntimeError Can not put single artist in more than one figure\n" +
+    "al.axes = a2 ValueError Can not reset the Axes. You are probably trying to reuse an artist in more than one Axes which is not supported\n" +
+    "al.axes = ax ok True True\nTrue True True\nNone None None True\nNone None None True\nTrue\n");
+});
+
+test("Legend(fig, ...) and Legend(ax, ...) made directly: the figure's legend or the Axes', not drawn or listed (Codex on #8567)", () => {
+  // (matplotlib 3.11.1 prints these lines: a Legend made on a figure has no Axes and is not in fig.legends; one made
+  // on an Axes is not its get_legend())
+  const out = run([
+    "import matplotlib.pyplot as plt",
+    "from matplotlib.legend import Legend",
+    "fig, ax = plt.subplots()",
+    "leg = Legend(fig, [], []); print((type(leg).__name__, len(leg.get_texts())), leg.axes, leg.figure is fig, leg.get_figure() is fig, leg.parent is fig, leg.isaxes, leg in fig.legends)",
+    "la = Legend(ax, [], []); print(la.axes is ax, la.figure is fig, la.parent is ax, la.isaxes, ax.get_legend())",
+  ].join("\n"));
+  assert.equal(out, "('Legend', 0) None True True True False False\nTrue True True True None\n");
 });

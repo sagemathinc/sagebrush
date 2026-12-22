@@ -1,4 +1,19 @@
 {
+ "engine/mpoly/tests/f4_poll_gap.rs :: cyclic :: const MAX_SHARE: f64 = 0.025; #0": {
+  "class": "none",
+  "owner": "interrupt test hooks",
+  "reason": "test-hook timing (thread CPU time between interrupt checks / simulated host polls) and its readout in the poll-gap and Stop tests; measures, refuses nothing"
+ },
+ "engine/mpoly/tests/f4_poll_gap.rs :: f4_host_poll_gap :: assert!(share <= MAX_SHARE, \"cyclic-8: {:.2}% of the run's CPU time between two host polls, past {:.1}%\", 100.0 * share, 100.0 * MAX_SHARE); #0": {
+  "class": "none",
+  "owner": "interrupt test hooks",
+  "reason": "test-hook timing (thread CPU time between interrupt checks / simulated host polls) and its readout in the poll-gap and Stop tests; measures, refuses nothing"
+ },
+ "engine/mpoly/tests/f4_poll_gap.rs :: f4_host_poll_gap :: let cpu = hooks::max_poll_gap_cpu_ns(); #0": {
+  "class": "none",
+  "owner": "interrupt test hooks",
+  "reason": "test-hook timing (thread CPU time between interrupt checks / simulated host polls) and its readout in the poll-gap and Stop tests; measures, refuses nothing"
+ },
  "engine/mpoly/tests/f4_poll_gap.rs :: f4_host_poll_gap :: let gap = hooks::max_gap_ns(); #0": {
   "class": "none",
   "owner": "sage"

@@ -2,7 +2,7 @@
 // server's events say each new revision of the file; the file is then read once and shown, one read at a time,
 // the latest revision said winning.  A read that fails (the server busy, gone, the network) is tried again after
 // a delay that doubles up to RETRY_MAX_MS, or at once when the events reconnect, never in a loop; stopping
-// cancels whatever waits (astra's CORR-BOARDOPEN-1).
+// cancels whatever waits (the correctness review's CORR-BOARDOPEN-1).
 
 /** The first delay before a failed read is tried again, and the most it grows to (ms). */
 export const RETRY_FIRST_MS = 1000, RETRY_MAX_MS = 30_000;

@@ -10,7 +10,9 @@
 //   node scripts/core-api-stamp.mjs --pr-check    on every pull request and queue group (its merge commit checked
 //                                                 out): core-api-surface.json and CORE_API_LEVEL are the base's, or
 //                                                 the change is exactly a stamp's (the two files, the one level line,
-//                                                 the base's level + 1), whatever its branch; the checks job then
+//                                                 the base's level + 1), whatever its branch, or it is a master sync
+//                                                 (masterSync: new master history, and both files byte-identical to
+//                                                 master's at the merge base); the checks job then
 //                                                 recomputes such a surface on its own build (core-api-surface.mjs
 //                                                 --verify-stamp), so nothing rests on who pushed core-api/auto
 //
@@ -22,6 +24,7 @@
 //   - this is a push to master, and the checkout is that commit, clean;
 //   - --stamp records something (else: nothing to commit, and no pull request is opened or touched);
 //   - the change is exactly core-api-surface.json and the one CORE_API_LEVEL line of src/pkgset.ts;
+//   - origin/master doesn't already hold exactly these two files (else: current, as when nothing is recorded, #5675);
 //   - the commit's parent is this run's commit.
 // Then, on the one branch the stamp uses and at most one pull request from it, as the pin does: an open stamp pull
 // request with exactly this stamp, queued or pending, is left alone (or queued, if it isn't); an older one is dequeued,
@@ -40,6 +43,10 @@ const ROOT = fileURLToPath(new URL("..", import.meta.url));
 
 const realGit = (root) => (args) => execFileSync("git", ["-C", root, ...args], { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }).trim();
 const realGh = (args) => JSON.parse(execFileSync("gh", args, { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }) || "null");
+// (the enqueue retry on a just-pushed head GitHub hasn't caught up with: 3 tries, 15 s apart)
+export const ENQUEUE_TRIES = 3, ENQUEUE_BACKOFF_S = 15;
+export const HEAD_LAG = /expected head oid does not match/i;
+const realSleep = (ms) => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
 // (the stamp the build job made: exactly its two files, copied over this checkout's)
 export const fromDir = (root, dir) => () => {
   const names = existsSync(dir) ? readdirSync(dir).sort() : [];
@@ -49,20 +56,78 @@ export const fromDir = (root, dir) => () => {
   return `the stamp from ${dir}`;
 };
 
-// A pull request's merge commit (HEAD) against its base (HEAD^1): the problems, if it records the Core API other than
-// exactly as a stamp does.
-export function prProblems(git) {
-  const blob = (rev, f) => {
+const blobOf = (git) => (rev, f) => {
+  try {
+    return git(["rev-parse", `${rev}:${f}`]);
+  } catch {
+    return null;
+  }
+};
+
+// Whether HEAD only carries master's own Core API record into a track: a master sync (rlead's case, #6198, Dec 8 2026).
+// True only when HEAD isn't itself in master's history, brings new master history (its merge base with master is a
+// strict descendant of its first parent's), both files, the whole of src/pkgset.ts with core-api-surface.json, are
+// byte-identical to master's at HEAD's merge base, and the first parent's two files were master's at its own merge base
+// (the track never recorded levels of its own).  So a rollback that brings nothing new from master (Codex #6215 r1, 2) and a pkgset.ts change
+// beyond master's, CORE_API's major included (3), are no sync.  A missing master ref or an unreadable merge base (a
+// shallow checkout) is no sync: fail closed.  (masterRef: "origin/master" in CI)
+// (files: the record a sync must carry byte for byte; the Core API's pair by default, wasm/pins.json for
+//  wasm-pins.mjs --pr-check, rlead's #6198 after #6215, Dec 8 2026)
+// (history: the first parent's file need only be one master held on its own first-parent line, not exactly the one at its merge base:
+//  pins a track kept from an older master are stale, not its own; #6198's track/r kept master's Nov 26 pins through its
+//  Nov 30 sync.  Never for the Core API, whose record a track may make itself)
+export function masterSync(git, masterRef = "origin/master", files = FILES, { history = false } = {}) {
+  const blob = blobOf(git);
+  const mb = (rev) => {
     try {
-      return git(["rev-parse", `${rev}:${f}`]);
+      return git(["merge-base", rev, masterRef]);
     } catch {
       return null;
     }
   };
+  const head = mb("HEAD"), base = mb("HEAD^1");
+  if (!head || !base || head === base) return false;
+  // (HEAD already in master's history, a push to master: its stamp is master's own and is recomputed, never a sync;
+  //  Codex #6215 final round, 2)
+  let self = null;
+  try { self = git(["rev-parse", "HEAD"]); } catch { return false; }
+  if (head === self) return false;
+  try {
+    git(["merge-base", "--is-ancestor", base, head]);
+  } catch {
+    return false;
+  }
+  // (the first parent carried only master's record too, its files master's at its own merge base: a track that
+  //  recorded levels of its own is never rolled back to master's by a sync; Codex #6215 final round, 1)
+  const masters = (f) => {
+    try {
+      // (master's own snapshots only: its first-parent history, each commit, merges included, diffed against its first
+      //  parent, both sides; a topic branch's commits merged in are never walked, and a merge's own resolution is seen.
+      //  Codex #6523 r1, 1 and 2)
+      // (walked from master's own ref, never from the first parent's merge base, which can be a topic commit both
+      //  master and the track merged: Codex #6523 r2)
+      const raw = git(["log", "--first-parent", "--diff-merges=first-parent", "--format=", "--raw", "--no-abbrev", masterRef, "--", f]);
+      return new Set(raw.split("\n").flatMap((l) => l.split(/\s+/).slice(2, 4)).filter((b) => /^[0-9a-f]{40}$/.test(b) && !/^0+$/.test(b)));
+    } catch {
+      return new Set();
+    }
+  };
+  // (with history, only master's own line decides: the first parent's merge base can be a topic commit, whose file
+  //  equal to the track's proves nothing; Codex #6523 r2)
+  const prior = (f) => history ? blob("HEAD^1", f) !== null && masters(f).has(blob("HEAD^1", f)) : blob(base, f) === blob("HEAD^1", f);
+  return files.every((f) => blob(head, f) !== null && blob(head, f) === blob("HEAD", f) && prior(f));
+}
+
+// A pull request's merge commit (HEAD) against its base (HEAD^1): the problems, if it records the Core API other than
+// exactly as a stamp does, or as a master sync carries it (masterSync; core-api-surface.mjs --verify-stamp passes the
+// same sync, so the two checks agree, Codex #6215 r1, 1).
+export function prProblems(git, masterRef = "origin/master") {
+  const blob = blobOf(git);
   const level = (rev) => /^export const CORE_API_LEVEL = (\d+);$/m.exec(git(["show", `${rev}:src/pkgset.ts`]))?.[1] ?? null;
   const surface = blob("HEAD^1", "core-api-surface.json") !== blob("HEAD", "core-api-surface.json");
   const lb = level("HEAD^1"), lh = level("HEAD");
   if (!surface && lb === lh) return [];
+  if (masterSync(git, masterRef)) return [];
   const out = [];
   const files = git(["diff", "--name-only", "HEAD^1", "HEAD"]);
   if (files !== FILES.join("\n")) out.push(`core-api-surface.json or CORE_API_LEVEL changed with other files (${files.split("\n").join(", ")}): pull requests don't record the Core API; master's core-api-stamp job does after the merge (a removal or an incompatible change is a core-api-changes.json entry)`);
@@ -72,8 +137,8 @@ export function prProblems(git) {
   return out;
 }
 
-// Returns { action: "current" | "queued", lines }; throws on any refusal.  (`git`, `gh`, `stamp`: a test's stand-ins)
-export function stampCommit({ root = ROOT, env = process.env, git = realGit(root), gh = realGh, master = gh === realGh ? masterHead : () => null, stamp }) {
+// Returns { action: "current" | "queued" | "superseded", lines }; throws on any refusal.  (`git`, `gh`, `stamp`: a test's stand-ins)
+export function stampCommit({ root = ROOT, env = process.env, git = realGit(root), gh = realGh, master = gh === realGh ? masterHead : () => null, stamp, sleep = realSleep, log = (m) => console.error(m) }) {
   if (env.GITHUB_EVENT_NAME !== "push" || env.GITHUB_REF !== "refs/heads/master") throw new Error(`core-api-stamp: only on a push to master (this run: ${env.GITHUB_EVENT_NAME ?? "?"} ${env.GITHUB_REF ?? "?"})`);
   const sha = env.GITHUB_SHA ?? "";
   if (!/^[0-9a-f]{40}$/.test(sha) || git(["rev-parse", "HEAD"]) !== sha) throw new Error(`core-api-stamp: the checkout isn't this run's commit ${sha}`);
@@ -92,6 +157,18 @@ export function stampCommit({ root = ROOT, env = process.env, git = realGit(root
   const pkg = git(["diff", "-U0", "--", "src/pkgset.ts"]).split("\n").filter((l) => /^[-+](?![-+])/.test(l));
   if (pkg.length !== 2 || !pkg.every((l) => /^[-+]export const CORE_API_LEVEL = \d+;$/.test(l))) throw new Error(`core-api-stamp: src/pkgset.ts changes more than its CORE_API_LEVEL line: ${pkg.join(" | ")}`);
   const level = /^\+export const CORE_API_LEVEL = (\d+);$/m.exec(pkg.join("\n"))[1];
+  // (master already holds exactly this stamp, both files byte for byte: an older commit's artifact replayed after master
+  //  merged the identical stamp, with master's head unreadable so stillHead() failed open.  Nothing to commit, push or
+  //  open, #5675.  Master's files are fetched by their branch; a fetch that fails reads as not held: on as before)
+  const held = (() => {
+    try {
+      git(["fetch", "-q", "--no-tags", ...(git(["rev-parse", "--is-shallow-repository"]) === "true" ? ["--depth=1"] : []), "origin", "+refs/heads/master:refs/remotes/origin/master"]);
+      return FILES.every((f) => blobOf(git)("refs/remotes/origin/master", f) === git(["hash-object", "--", f]));
+    } catch {
+      return false;
+    }
+  })();
+  if (held) return { action: "current", lines: [`master already holds this stamp (core-api-surface.json and src/pkgset.ts at Core API level ${level}, byte for byte): nothing to stamp`] };
   const title = `Core API level ${level}: the stamp of ${sha.slice(0, 12)} (CI run ${env.GITHUB_RUN_ID ?? "?"})`;
   git(["commit", "-q", "-m", title, "--", ...FILES]);
   if (git(["rev-parse", "HEAD^"]) !== sha) throw new Error("core-api-stamp: the stamp commit's parent isn't this run's commit");
@@ -101,11 +178,23 @@ export function stampCommit({ root = ROOT, env = process.env, git = realGit(root
   const blobs = FILES.map((f) => git(["rev-parse", `HEAD:${f}`]));
   const lines = [`stamp commit ${commit} on ${sha}: Core API level ${level}`];
 
+  // (GitHub can answer "expected head oid does not match the current head oid" for a head it was just pushed and hasn't
+  //  caught up with: master went red on it at d17f2510 and 5707fa21 on Dec 20 with the pull request already at that head.
+  //  On that error alone: re-read the pull request's head; if it is still this commit, wait and try again, ENQUEUE_TRIES
+  //  in all; if it moved, stop (a newer run owns it).  Each retry is logged; any other error fails at once, as before)
   const enqueue = (pr, oid) => {
-    try {
-      gh(["api", "graphql", "-f", "query=mutation($id: ID!, $oid: GitObjectID!) { enablePullRequestAutoMerge(input: {pullRequestId: $id, expectedHeadOid: $oid}) { clientMutationId } }", "-f", `id=${pr.node_id}`, "-f", `oid=${oid}`]);
-    } catch (e) {
-      throw new Error(`core-api-stamp: pull request #${pr.number} at ${oid} couldn't be queued: ${String(e.stderr ?? e.message).trim().slice(0, 300)}`);
+    for (let attempt = 1; ; attempt++) {
+      try {
+        gh(["api", "graphql", "-f", "query=mutation($id: ID!, $oid: GitObjectID!) { enablePullRequestAutoMerge(input: {pullRequestId: $id, expectedHeadOid: $oid}) { clientMutationId } }", "-f", `id=${pr.node_id}`, "-f", `oid=${oid}`]);
+        return;
+      } catch (e) {
+        const why = String(e.stderr ?? e.message).trim().slice(0, 300);
+        if (!HEAD_LAG.test(why) || attempt >= ENQUEUE_TRIES) throw new Error(`core-api-stamp: pull request #${pr.number} at ${oid} couldn't be queued: ${why}`);
+        const now = gh(["api", `repos/${repo}/pulls/${pr.number}`])?.head?.sha;
+        if (now !== oid) throw new Error(`core-api-stamp: pull request #${pr.number} moved to ${now ?? "an unreadable head"} while queuing ${oid}: not retried (${why})`);
+        log(`core-api-stamp: #${pr.number} at ${oid.slice(0, 12)}: GitHub hasn't caught up with the head yet; retry ${attempt + 1}/${ENQUEUE_TRIES} in ${ENQUEUE_BACKOFF_S} s`);
+        sleep(ENQUEUE_BACKOFF_S * 1000);
+      }
     }
   };
   const queuedOrPending = (pr) => {

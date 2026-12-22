@@ -1,12 +1,12 @@
 {
  "lib/fredapi.py :: _error :: if code == \"rate_limited\": #0": {
   "class": "none",
-  "owner": "python (@sagebrush-python)",
+  "owner": "python",
   "reason": "live data's error vocabulary (no_key, rate_limited, ...) and yfinance's refusal text, relayed from upstream or the bridge: matched words that bound nothing here"
  },
  "lib/fredapi.py :: _error :: return RuntimeError(\"FRED is rate-limiting; try again in a minute\") #0": {
   "class": "none",
-  "owner": "python (@sagebrush-python)",
+  "owner": "python",
   "reason": "live data's error vocabulary (no_key, rate_limited, ...) and yfinance's refusal text, relayed from upstream or the bridge: matched words that bound nothing here"
  }
 }

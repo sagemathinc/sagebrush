@@ -225,7 +225,7 @@ await listenStops();
 
 // N15 [hook]: the budget held by the test (63 of 64 MiB): a serving reservation is granted while the background job's
 // reservations queued earlier wait; the 65th waiter is refused (and goes to the network); a job holds at most
-// MAX_JOB_FILES (8) waiting places, and with the budget back it completes every file (daybreak2's and daybreak3's
+// MAX_JOB_FILES (8) waiting places, and with the budget back it completes every file (the hardening review's and the hardening review's
 // rulings on the file cap)
 {
   const magma = itemPaths("magma");
@@ -293,7 +293,7 @@ await listenStops();
   ok(await until(async () => (await stops()) > s7, 30000), "N7 (setup): the job is held at its first put");
   await sleep(2500);
   await hook({ resume: true });
-  // (sticky, grader's T1: the job gone from status, the finals read; 5 s later read again: one final both times)
+  // (sticky, the test review's T1: the job gone from status, the finals read; 5 s later read again: one final both times)
   ok(await until(async () => !(await status()).job, 60000), "N7 (sticky): the job has left the status");
   const first7 = (await ev("window.__finals7")).length;
   await sleep(5000);

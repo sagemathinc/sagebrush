@@ -40,6 +40,8 @@ class RcParams(dict):
         check = _VALIDATE.get(key)
         if check is not None:
             value = check(key, value)
+        elif type(d[key]) is bool:
+            value = _v_bool(key, value)  # (every key of a boolean default: matplotlib's validate_bool)
         elif type(d[key]) is float and type(value) is not bool:
             if isinstance(value, int):
                 value = float(value)
@@ -178,6 +180,33 @@ def _v_color(key, v):
     return v
 
 
+def _v_color_rc(key, v):
+    # (a color as an rc value, as matplotlib's validate_color reads one: a color as it is ('001' a gray, 'C00' the
+    # cycle's first), else hex digits without the '#', else the numbers of an RGB(A) tuple in one string, comma
+    # separated, in parentheses or brackets or not, read as a Python literal (a list kept a list); a color Sagebrush
+    # doesn't read (xkcd) kept as given)
+    if isinstance(v, str):
+        import ast
+        from matplotlib.colors import to_rgba
+        def literal(s):
+            try:
+                c = ast.literal_eval(s.strip())
+            except (ValueError, SyntaxError, TypeError, MemoryError, RecursionError):
+                return None
+            return c if isinstance(c, (tuple, list)) else None
+        for c in (v, "#" + v, literal(v)):
+            if c is None:
+                continue
+            try:
+                to_rgba(c)
+                return c
+            except (ValueError, TypeError):
+                pass
+            except NotImplementedError:
+                return v
+    return _v_color(key, v)
+
+
 def _v_color_or_auto(key, v):
     return v if v == "auto" else _v_color(key, v)
 
@@ -204,10 +233,20 @@ def _to_bool(v):
 
 
 def _v_bool(key, v):
-    b = _to_bool(v)
-    if b is None:
-        _bad(key, "Cannot convert %r to bool" % (v,))
-    return b
+    """matplotlib's validate_bool: 't', 'y', 'yes', 'on', 'true', '1' (any case), 1 and True (1.0, numpy.True_)
+    are True; 'f', 'n', 'no', 'off', 'false', '0', 0 and False are False; anything else ValueError with its value
+    as compared (a string lowered), nothing set; an array's own error, with the key, as matplotlib's RcParams"""
+    b = v.lower() if isinstance(v, str) else v
+    try:
+        if b in ("t", "y", "yes", "on", "true", "1", 1, True):
+            return True
+        if b in ("f", "n", "no", "off", "false", "0", 0, False):
+            return False
+    except ValueError as e:  # (an array: NumPy's truth-value error)
+        raise ValueError("Key %s: %s" % (key, e)) from None
+    except TypeError:  # (an uncomparable value)
+        pass
+    _bad(key, "Cannot convert %r to bool" % (b,))
 
 
 def _v_axisbelow(key, v):
@@ -274,13 +313,21 @@ def _v_figsize(key, v):
         _bad(key, "Expected 2 values, not %r" % (v,))
 
 
+_TITLELOCS = dict.fromkeys(("left", "center", "right"))
+
+
 def _v_titleloc(key, v):
     # (as matplotlib's validator: equal to one of the three, case and all (a string-like value too), kept as that
     # location's own str, whatever the value's __str__ says; ported from Matplotlib 3.11.1's rcsetup
-    # ValidateInStrings, matplotlib License)
-    for loc in ("left", "center", "right"):
-        if v == loc:
-            return loc
+    # ValidateInStrings, matplotlib License; its dict lookup refuses an unhashable value, a list or an array, with
+    # TypeError before any comparison; a ValueError there, a writable memoryview's, is that key's, as any)
+    try:
+        v in _TITLELOCS
+        for loc in _TITLELOCS:
+            if v == loc:
+                return loc
+    except ValueError as e:
+        _bad(key, str(e))
     _bad(key, "%r is not a valid value for %s; supported values are ['left', 'center', 'right']" % (v, key))
 
 
@@ -308,22 +355,267 @@ def _v_fontsize(key, v):
         _bad(key, "%s is not a valid font size. Valid font sizes are %s." % (s, ", ".join(_FONTSIZES)))
 
 
+def _v_fontsize_none(key, v):
+    """A font size or None (also the string 'None'), as matplotlib's validate_fontsize_None reads
+    legend.title_fontsize."""
+    if v is None or v == "None":
+        return None
+    return _v_fontsize(key, v)
+
+
+_LEGEND_LOC_NAMES = ("best", "upper right", "upper left", "lower left", "lower right", "right", "center left",
+                     "center right", "lower center", "upper center", "center")
+
+
+# (ast.literal_eval of what a legend.loc string can be, which Sagebrush has no ast module for: a number (any base,
+# underscores, a sign), True, False or None, or a tuple of them, parenthesized or not, each in any number of
+# parentheses; anything else _NOT_LITERAL)
+_NOT_LITERAL = object()
+
+
+def _literal(text):
+    import re
+    num_int = r"0[xX](?:_?[0-9a-fA-F])+|0[oO](?:_?[0-7])+|0[bB](?:_?[01])+|[1-9](?:_?[0-9])*|0+(?:_?0)*"
+    exp = r"(?:[eE][-+]?[0-9](?:_?[0-9])*)"
+    num_float = (r"(?:[0-9](?:_?[0-9])*)?\.[0-9](?:_?[0-9])*%s?|[0-9](?:_?[0-9])*\.%s?|[0-9](?:_?[0-9])*%s"
+                 % (exp, exp, exp))
+
+    # the tokens, as Python's tokenizer reads them (literal_eval first strips leading spaces and tabs): whitespace is
+    # space, tab and form feed; a newline (\n, \r\n or \r) ends the expression outside parentheses (blank lines and
+    # comments may follow) and is skipped inside them; '#' starts a comment to the line's end; a backslash before a
+    # newline joins the lines (not as the text's end); a line starting a logical line may not be indented (a form feed
+    # resets the column) unless it is blank (only a comment or a newline follows, after joined lines too); at most 200
+    # parentheses open (Python's SyntaxError past that); a NUL or a lone surrogate anywhere, a comment too, is refused
+    # (CPython's "source code string cannot contain null bytes" and its UTF-8 encoding error)
+    if any(c == "\x00" or "\ud800" <= c <= "\udfff" for c in text):
+        return _NOT_LITERAL
+    text = text.lstrip(" \t")
+    word = re.compile(r"(?:[0-9A-Za-z_.]|(?<=[eE])[-+])+")
+    toks, depth, i, n, ended, bol, indent = [], 0, 0, len(text), False, True, False
+    while i < n:
+        c = text[i]
+        if bol:
+            bol, col = False, 0
+            while i < n and text[i] in " \t\f":
+                col = 0 if text[i] == "\f" else col + 1
+                i += 1
+            indent = indent or col > 0
+        elif c in " \t\f":
+            i += 1
+        elif c == "#":
+            indent = False
+            while i < n and text[i] not in "\r\n":
+                i += 1
+        elif c == "\\":
+            if text.startswith("\r\n", i + 1):
+                i += 3
+            elif text[i + 1:i + 2] in ("\r", "\n"):
+                i += 2
+            else:
+                return _NOT_LITERAL
+            if i == n:
+                return _NOT_LITERAL
+            bol = ended or not toks
+        elif c in "\r\n":
+            i += 2 if text.startswith("\r\n", i) else 1
+            indent = False
+            if not depth:
+                ended, bol = bool(toks), True
+        else:
+            if ended or indent:
+                return _NOT_LITERAL
+            if c in "(),+-":
+                depth += {"(": 1, ")": -1}.get(c, 0)
+                if depth < 0 or depth > 200:
+                    return _NOT_LITERAL
+                toks.append(c)
+                i += 1
+            else:
+                # (a name or a number, ASCII only: the exponent's sign stays in the number)
+                m = word.match(text, i)
+                if not m:
+                    return _NOT_LITERAL
+                toks.append(("w", m.group()))
+                i = m.end()
+    if depth or indent:
+        return _NOT_LITERAL
+
+    class Bad(Exception):
+        pass
+
+    pos = [0]
+
+    def peek():
+        return toks[pos[0]] if pos[0] < len(toks) else None
+
+    def take(t):
+        if peek() != t:
+            raise Bad
+        pos[0] += 1
+
+    def elem():
+        # a value and whether it is a number constant (which alone may take a sign: "-(1)" but not "-(-1)",
+        # "-(True)" or "-(1,)", as literal_eval); parentheses around one value add nothing
+        t = peek()
+        if t in ("+", "-"):
+            pos[0] += 1
+            if peek() in ("+", "-"):
+                raise Bad
+            v, num = elem()
+            if not num:
+                raise Bad
+            return (-v if t == "-" else v), False
+        if t == "(":
+            pos[0] += 1
+            if peek() == ")":
+                pos[0] += 1
+                return (), False
+            v = items(")")
+            take(")")
+            return v
+        if not isinstance(t, tuple):
+            raise Bad
+        pos[0] += 1
+        w = t[1]
+        if w in ("True", "False", "None"):
+            return {"True": True, "False": False, "None": None}[w], False
+        if re.fullmatch(num_int, w):
+            return int(w, 0), True
+        if re.fullmatch(num_float, w):
+            return float(w.replace("_", "")), True
+        raise Bad
+
+    def items(close):
+        # one value, or a tuple of values separated by commas (a trailing comma too) up to close
+        first = elem()
+        if peek() != ",":
+            return first
+        vals = [first[0]]
+        while peek() == ",":
+            pos[0] += 1
+            if peek() == close:
+                break
+            vals.append(elem()[0])
+        return tuple(vals), False
+
+    try:
+        v = items(None)[0]
+    except Bad:
+        return _NOT_LITERAL
+    return v if pos[0] == len(toks) else _NOT_LITERAL
+
+
+def _v_legend_loc(key, v):
+    """rcParams' legend.loc as matplotlib's _validate_legend_loc: a location's name in any case (made lower case), a
+    code 0 to 10, a pair of numbers, or a string of a code or a pair; else ValueError, nothing set"""
+    from numbers import Real
+    if isinstance(v, str):
+        if v.lower() in _LEGEND_LOC_NAMES:
+            return v.lower()
+        # (any other string as matplotlib's ast.literal_eval reads it, kept as it is where that fails)
+        lit = _literal(v)
+        if lit is not _NOT_LITERAL:
+            v = lit
+    if isinstance(v, int) and 0 <= v <= 10:
+        return v
+    if isinstance(v, tuple) and len(v) == 2 and all(isinstance(e, Real) for e in v):
+        return v
+    raise ValueError("Key %s: %s is not a valid legend location." % (key, v))
+
+
+def _v_date_converter(key, v):
+    if v not in ("auto", "concise"):
+        raise ValueError("Key %s: %r is not a valid value for date.converter; supported values are ['auto', 'concise']"
+                         % (key, v))
+    return v
+
+
+# (numpy.datetime64's ISO 8601 strings: a year of any number of digits, signed or not; then -MM, -DD, a T or a space
+# and HH, :MM, :SS, a fraction, and a time zone Z or +-HH[[:]MM], each part optional in turn)
+_DATETIME64 = _re.compile(r"([+-]?[0-9]+)(?:-([0-9][0-9])(?:-([0-9][0-9])(?:[T ]([0-9][0-9])(?::([0-9][0-9])"
+                          r"(?::([0-9][0-9])(?:\.[0-9]{0,18})?)?)?)?)?)?")
+_DATETIME64_TZ = _re.compile(r"(?:Z|[+-]([0-9][0-9])(?::?([0-9][0-9]))?)?[ \t\n\r\f\v]*")
+_ASCII_SPACE = " \t\n\r\f\v"
+
+
+def _datetime64_ok(v):
+    """whether numpy.datetime64(v) parses v, with its warnings: None, a date or a datetime, or a string (bytes as
+    ASCII): empty, NaT, today or now (any case), or, after leading ASCII whitespace, an ISO 8601 date (ASCII digits)
+    and time with a real day and time, seconds with up to 18 fraction digits (the point alone too), then a time-zone
+    offset that is a time and trailing whitespace. Like numpy: NaT (and None, and empty) warn that the generic
+    timedelta unit is deprecated; anything after a time (a time zone, or what fails) warns that time zones have no
+    representation"""
+    import datetime
+    if v is None or (isinstance(v, str) and v.lower() in ("", "nat")):
+        import warnings
+        warnings.warn("The 'generic' unit for NumPy timedelta is deprecated, and will raise an error in the future. "
+                      "This includes implicit conversion of bare integers (e.g. `+ 1`).Please use a specific unit "
+                      "instead.", DeprecationWarning, stacklevel=4)
+        return True
+    if isinstance(v, (datetime.date, datetime.datetime)):
+        return True
+    if isinstance(v, bytes):
+        try:
+            v = v.decode("ascii")
+        except UnicodeDecodeError:
+            return False
+    if not isinstance(v, str):
+        return False
+    if v.lower() in ("today", "now"):
+        return True
+    s = v.lstrip(_ASCII_SPACE)
+    m = _DATETIME64.match(s)
+    if m is None:
+        return False
+    rest = s[m.end():]
+    y = int(m.group(1))
+    mo, d, h, mi, sec = (int(g) if g else None for g in m.groups()[1:])
+    oh = om = None
+    if rest:
+        if h is None:
+            return False
+        import warnings
+        warnings.warn("no explicit representation of timezones available for np.datetime64", UserWarning,
+                      stacklevel=4)
+        t = _DATETIME64_TZ.fullmatch(rest)
+        if t is None:
+            return False
+        oh, om = (int(g) if g else None for g in t.groups())
+    leap = y % 4 == 0 and (y % 100 != 0 or y % 400 == 0)
+    days = [31, 29 if leap else 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31]
+    return ((mo is None or 1 <= mo <= 12) and (d is None or 1 <= d <= days[mo - 1])
+            and (h is None or h <= 23) and (mi is None or mi <= 59) and (sec is None or sec <= 59)
+            and (oh is None or oh <= 23) and (om is None or om <= 59))
+
+
+def _v_date_epoch(key, v):
+    """matplotlib's _validate_date: what numpy.datetime64 parses, kept as given"""
+    if not _datetime64_ok(v):
+        raise ValueError("Key %s: %r should be a string that can be parsed by numpy.datetime64" % (key, v))
+    return v
+
+
 _VALIDATE = {
-    "legend.fontsize": _v_fontsize,
+    "date.converter": _v_date_converter, "date.epoch": _v_date_epoch,
+    "legend.fontsize": _v_fontsize, "legend.loc": _v_legend_loc, "legend.title_fontsize": _v_fontsize_none,
     "axes.facecolor": _v_color, "axes.edgecolor": _v_color, "axes.labelcolor": _v_color,
     "axes.titlecolor": _v_color_or_auto, "text.color": _v_color, "xtick.color": _v_color,
     "ytick.color": _v_color, "grid.color": _v_color, "figure.facecolor": _v_color,
     "axes.linewidth": _v_float, "lines.linewidth": _v_float, "grid.linewidth": _v_float, "grid.alpha": _v_float,
     "axes.grid": _v_bool, "axes.axisbelow": _v_axisbelow, "grid.linestyle": _v_linestyle,
     "axes.prop_cycle": _v_cycle, "figure.figsize": _v_figsize, "axes.titlelocation": _v_titleloc,
+    "patch.edgecolor": _v_color_rc, "patch.force_edgecolor": _v_bool, "patch.linewidth": _v_float,
 }
 
 # the keys Sagebrush draws from (the others are kept, and a style that sets
 # them says so)
 # (axes.titlelocation is validated but not drawn: a title is drawn centered, and a style that sets it says so)
-_DRAWN = (frozenset(_VALIDATE) - {"axes.titlelocation"}) | {
+# (the patch keys are drawn for matplotlib.patches shapes only, not bars yet: a style that sets them still says so)
+_DRAWN = (frozenset(_VALIDATE) - {"axes.titlelocation", "date.converter", "date.epoch", "patch.edgecolor",
+                                  "patch.force_edgecolor", "patch.linewidth"}) | {
     "font.size", "xtick.labelsize", "axes.labelsize", "axes.titlesize", "figure.dpi",
-    "savefig.bbox", "savefig.format", "savefig.transparent", "savefig.facecolor", "savefig.dpi",
+    "lines.markersize", "scatter.edgecolors", "savefig.bbox", "savefig.format", "savefig.transparent", "savefig.facecolor", "savefig.dpi", "savefig.pad_inches",
+    "patch.facecolor",
 }
 
 _DEFAULTS = []
@@ -411,11 +703,16 @@ def __getattr__(name):
     if name == "colormaps":
         from matplotlib.cm import _colormaps
         return _colormaps
+    # (matplotlib.text, as an attribute of the package, as matplotlib's pyplot imports it: networkx subclasses
+    # mpl.text.Text; imported when first read, so a start that only imports pyplot doesn't load it)
+    if name == "text":
+        import matplotlib.text
+        return matplotlib.text
     msg = "module 'matplotlib' has no attribute %r" % name
     raise _missing(msg, name, __name__)
 
 
 try:
-    __import__("_not_yet").install(__name__, "animation", "cm", "gridspec", "image", "legend", "patches", "pyplot", "text", "transforms", "style")
+    __import__("_not_yet").install(__name__, "animation", "axes", "cm", "collections", "figure", "gridspec", "image", "legend", "lines", "patches", "pyplot", "text", "transforms", "style")
 except ImportError:  # (this file under CPython, loaded by path: no hook to install)
     pass

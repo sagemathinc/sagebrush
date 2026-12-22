@@ -116,7 +116,7 @@ function probe(setup: string, expr: string, after = -1): Promise<{ done: string;
   return new Promise((resolve, reject) => (w.on("message", (m) => (w.terminate(), resolve(m))), w.on("error", reject)));
 }
 
-// (daybreak2 PR134-INTR-1, astra2 CORR-PR134-1: Stop is tested every 65,536
+// (the hardening review PR134-INTR-1, the correctness review CORR-PR134-1: Stop is tested every 65,536
 // characters the scan inspects, across all its passes; positions from the
 // two ends shared one watermark, so a long trailing run of spaces hid the
 // body, or a leading one the trailing run)
@@ -136,7 +136,7 @@ test("Stop after the leading spaces' polls stops int() in its trailing pass (ast
   assert.equal(r.done, "KeyboardInterrupt");
 });
 
-// (daybreak2 PR134-MEM-1, astra2 CORR-PR134-2: a memoryview that isn't
+// (the hardening review PR134-MEM-1, the correctness review CORR-PR134-2: a memoryview that isn't
 // C-contiguous, or is released, is not bytes for int(), as in CPython, and is
 // refused before any copy of it)
 for (const [label, setup] of [

@@ -23,15 +23,20 @@ export const DEFAULTS = Object.freeze({
   project: "sagebrush-pretest",
   region: "us-central1",
   zones: Object.freeze(["us-central1-a", "us-central1-b", "us-central1-c", "us-central1-f"]),
-  // (4-vCPU spot shapes, in order of preference; CI's own runners are these sizes, so per-job timings compare)
-  types: Object.freeze(["n2d-standard-4", "c3d-standard-4", "c2d-standard-4"]),
+  // (4-vCPU spot shapes, in order of preference; CI's own runners are these sizes, so per-job timings compare. c2d first:
+  //  the first Chrome-image run (6477-mxf2h0ju) had n2d-standard-4 at least ~23% slower than GitHub (engine-modes ended at
+  //  its 18-min limit against a 14.6-min median), with timing-class failures; c2d's cores are faster at the same 4 vCPU)
+  types: Object.freeze(["c2d-standard-4", "n2d-standard-4", "c3d-standard-4"]),
   network: "pretest-net",
   subnet: "pretest-workers",
   imageFamily: "pretest-img",
   diskGb: 100,
   maxRunSeconds: 3 * 3600,
-  workers: 32,      // the 128 spot-vCPU quota (setup script SPOT_VCPUS) / 4
+  workers: 32,      // the 128 spot-vCPU quota (setup script SPOT_VCPUS) / 4; ci/pretest/app.json's "workers" overrides it
   dayUsd: 40,       // the $1200 monthly budget / 30
+  // (a day's own cap, by UTC day, over dayUsd: the coordinator's approval of $80 for the replay and the own-CI cutover,
+  //  UTC Dec 10 and 11 2026 only; every other day is dayUsd's)
+  dayUsdByDay: Object.freeze({ "2026-12-10": 80, "2026-12-11": 80 }),
   readyMs: 5 * 60_000,
 });
 // (us-central1 spot prices, USD per hour, read by hand from the pricing page Dec 4 2026: an over-estimate is safe here,
@@ -81,13 +86,17 @@ export function gcpWhy(r) {
   return parts.join("; ");
 }
 
-// (a worker's boot image, checked before any insert (sec2, Dec 6; defence in depth behind the org policy
+// (a worker's boot image, checked before any insert (the security review, Dec 6; defence in depth behind the org policy
 //  compute.trustedImageProjects): only one of this project's own pretest-img-* images, by the relative path the insert
 //  uses, which the API resolves in the controller's project; a family, another project's image or anything else is refused)
 //  (Compute's own image-name rule, length included: [a-z]([-a-z0-9]{0,61}[a-z0-9])?, so pretest-img--x is one)
 const OWN_IMAGE = /^global\/images\/([a-z](?:[-a-z0-9]{0,61}[a-z0-9])?)$/;
 export const ownImage = (sourceImage) => typeof sourceImage === "string" && OWN_IMAGE.exec(sourceImage)?.[1].startsWith("pretest-img-") === true;
 
+// (check-rules.sh's own names for its checks, as ssh-entry.py relays them: nothing else is believed)
+export const CHECK_ITEMS = Object.freeze(["resolver query failed", "v4 udp 53 drop missing", "v4 tcp 53 drop missing", "v4 reject missing", "v6 reject missing",
+  "resolv.conf isn't the stub", "resolv.conf names the metadata address", "a link's DNS is the metadata address", "resolved.conf isn't root's"]);
+export const checkItems = (out) => [...new Set(String(out ?? "").split("\n").map((l) => l.replace(/^check-rules: /, "").trim()).filter((l) => CHECK_ITEMS.includes(l)))];
 export class VmError extends Error {
   constructor(code, message) { super(`${code}: ${message}`); this.code = code; }
 }
@@ -163,21 +172,77 @@ export function pretestVm(opts = {}) {
 
   // (DAY_USD is a hard cap only with a ledger: required, and one that can't be read is no budget, never "nothing spent")
   if (typeof o.ledger !== "string" || !o.ledger) throw new VmError("bad_form", "pretestVm needs a ledger path (DAY_USD's record)");
-  const ledgerLines = () => {
-    let text;
-    try { text = fs.readFileSync(o.ledger, "utf8"); } catch (e) {
-      if (e?.code === "ENOENT") return [];
-      throw new VmError("capacity", "the ledger can't be read: no budget");
+  // (the ledger, read whole and parsed in one pass (an index of open runs by name, never a scan per record); its runs are
+  //  kept while its bytes are unchanged, so a listing or a budget read of an unchanged ledger costs a read and a compare,
+  //  never a parse of its history, and any write, truncation or replacement (whatever the file's times say) parses it
+  //  again (Codex on #11098). A last line without a newline is read like any other; one that doesn't parse is no budget)
+  let led = null; // { buf, runs: key -> run, open: name -> Set of runs without a delete record }
+  function ledgerRead() {
+    let buf;
+    try { buf = fs.readFileSync(o.ledger); } catch (e) {
+      if (e?.code !== "ENOENT") throw new VmError("capacity", "the ledger can't be read: no budget");
+      buf = Buffer.alloc(0);
     }
-    try { return text.split("\n").filter(Boolean).map((l) => JSON.parse(l)); } catch { throw new VmError("capacity", "the ledger doesn't parse: no budget"); }
-  };
+    if (led?.buf.equals(buf)) return led;
+    led = null;
+    const next = { buf, runs: new Map(), open: new Map() };
+    for (let p = 0; p < buf.length;) {
+      let nl = buf.indexOf(10, p);
+      if (nl < 0) nl = buf.length;
+      const text = buf.toString("utf8", p, nl), at = p;
+      p = nl + 1;
+      if (!text) continue;
+      let l;
+      try { l = JSON.parse(text); } catch { throw new VmError("capacity", "the ledger doesn't parse: no budget"); }
+      ledgerApply(next, l, at);
+    }
+    led = next;
+    return led;
+  }
+  const ledgerRuns = () => ledgerRead().runs;
+  /** One ledger line into the runs: a create opens a run; a delete record (the VM gone) ends it; a "deleting" record (a
+   *  delete asked for, still in progress) never ends it, but keeps its byte offset (asked), which a later listing
+   *  compares with its own start. A record with a zone applies to that zone's run only. */
+  function ledgerApply(into, l, pos) {
+    if (!Number.isFinite(l?.at)) throw new VmError("capacity", "a ledger record without a time: no budget");
+    const open = into.open.get(l?.name);
+    const mine = (r) => l.zone == null || r.zone == null || r.zone === l.zone;
+    if (l.op === "create") {
+      const key = l.name + "@" + l.at, run = { ...l, end: null, asked: null };
+      into.open.get(into.runs.get(key)?.name)?.delete(into.runs.get(key));
+      into.runs.set(key, run);
+      if (open) open.add(run); else into.open.set(l.name, new Set([run]));
+    }
+    if (l.op === "delete") for (const r of open ?? []) if (mine(r)) { r.end = l.at; open.delete(r); }
+    if (l.op === "deleting") for (const r of open ?? []) if (mine(r)) r.asked ??= pos;
+  }
+  /** The ledger's bytes now: a listing begun after them proves gone only the deletes recorded in them, and only while
+   *  the ledger still begins with them (null: none). */
+  function ledgerMark() {
+    try { return ledgerRead().buf; } catch { return null; }
+  }
   const record = (line) => fs.appendFileSync(o.ledger, JSON.stringify(line) + "\n", { mode: 0o600 });
 
   /** Every live pretest-w-* instance, from the API (never from memory): [{ name, zone, status, labels, created }]
    *  (created: GCP's creationTimestamp in ms, NaN when it has none). */
   async function live() {
+    const { out, mark } = await listing();
+    // (a ledger that can't be read or written is capacity()'s error, never the listing's: a run left open is counted to
+    //  its lifetime limit, never less spend)
+    try { confirmGone(out, mark); } catch { /* (capacity() reports it) */ }
+    return out;
+  }
+
+  // (a listing's warning that says results may be missing: at the top or in a zone, the listing is a part, never proof
+  //  that a VM is gone (Codex on #11098))
+  const PART_WARNINGS = new Set(["UNREACHABLE", "PARTIAL_SUCCESS", "LIST_OVERHEAD_QUOTA_EXCEED"]);
+  async function listing() {
     const out = [];
     let tok = "";
+    // (the ledger's bytes at the listing's start: a delete recorded in them and not listed is proven, confirmGone();
+    //  a position in those bytes, not a time, so a shared clock tick or a clock stepped back can't let an older listing
+    //  prove it, nor can a ledger replaced or rewritten meanwhile (Codex on #11098))
+    const mark = ledgerMark();
     do {
       const r = await api("GET", `/aggregated/instances?filter=${encodeURIComponent('name eq "pretest-w-.*"')}${tok ? `&pageToken=${encodeURIComponent(tok)}` : ""}`);
       if (r.status !== 200) throw new VmError("api", `list ${r.status}${gcpWhy(r) ? `: ${gcpWhy(r)}` : ""}`);
@@ -190,22 +255,39 @@ export function pretestVm(opts = {}) {
       // (a zone's own UNREACHABLE warning, with no top-level unreachables, is a part too: Compute's aggregated listing
       //  reports a zone it couldn't reach that way: Codex on #6305)
       for (const v of Object.values(r.json.items ?? {})) if (v?.warning?.code === "UNREACHABLE") throw new VmError("api", "list 200 with an unreachable zone");
+      for (const w of [r.json.warning, ...Object.values(r.json.items ?? {}).map((v) => v?.warning)]) if (PART_WARNINGS.has(w?.code)) throw new VmError("api", `list 200 with a warning that results may be missing (${w.code})`);
       for (const [z, v] of Object.entries(r.json?.items ?? {})) for (const i of v.instances ?? []) if (NAME.test(i.name)) out.push({ name: i.name, zone: z.split("/").pop(), status: i.status, labels: { ...(i.labels ?? {}) }, created: Date.parse(i.creationTimestamp ?? "") });
       tok = r.json?.nextPageToken ?? "";
     } while (tok);
-    return out;
+    return { out, mark };
   }
 
-  /** Spend today (UTC), from the ledger: started VMs counted to their delete, or to now while live. */
+  /** A delete GCP accepted but hadn't done (a PENDING operation) is only asked for: its run is closed in the ledger here,
+   *  once a whole listing that began after the ask was recorded no longer shows the VM in its zone (#6309). Throws a
+   *  capacity error when the ledger can't be read or written. */
+  function confirmGone(out, mark) {
+    if (mark == null) return;
+    const cur = ledgerRead();
+    // (the ledger rewritten or replaced since the listing began: its offsets aren't the listing's, and nothing is proven)
+    if (cur.buf.length < mark.length || cur.buf.compare(mark, 0, mark.length, 0, mark.length) !== 0) return;
+    const listed = new Set(out.map((v) => v.name + "@" + v.zone)), names = new Set(out.map((v) => v.name)), done = new Set();
+    for (const open of cur.open.values()) for (const r of [...open]) {
+      if (r.asked === null || r.asked >= mark.length || (r.zone == null ? names.has(r.name) : listed.has(r.name + "@" + r.zone)) || done.has(r.name + "@" + r.zone)) continue;
+      done.add(r.name + "@" + r.zone);
+      try { record({ op: "delete", name: r.name, zone: r.zone, at: now() }); } catch { throw new VmError("capacity", "the ledger can't be written: no budget"); }
+    }
+  }
+
+  /** Spend today (UTC), from the ledger: started VMs counted to their delete, or to now while live (a delete only
+   *  asked for, still in progress, is live). */
   function spentToday() {
     const day = new Date(now()).toISOString().slice(0, 10);
-    const start = Date.parse(`${day}T00:00:00Z`);
-    const runs = new Map();
-    for (const l of ledgerLines()) {
-      if (!Number.isFinite(l?.at)) throw new VmError("capacity", "a ledger record without a time: no budget");
-      if (l.op === "create") runs.set(l.name + "@" + l.at, { ...l, end: null });
-      if (l.op === "delete") for (const r of runs.values()) if (r.name === l.name && r.end === null) r.end = l.at;
-    }
+    return spentSince(Date.parse(`${day}T00:00:00Z`));
+  }
+  // (the workers' spend since a moment, from the ledger, across days: a replay's window cap reads this, so neither a
+  //  new UTC day nor a restart resets it (the replay review on #9917))
+  function spentSince(start) {
+    const runs = ledgerRuns();
     let usd = 0;
     for (const r of runs.values()) {
       // (a run with no delete record ended at its lifetime limit at the latest: GCP deletes it then)
@@ -216,8 +298,12 @@ export function pretestVm(opts = {}) {
   }
 
   async function capacity() {
-    const n = (await live()).length;
-    return { free: Math.max(0, o.workers - n), dayUsdLeft: Math.max(0, o.dayUsd - spentToday()) };
+    const { out, mark } = await listing();
+    confirmGone(out, mark);
+    const n = out.length;
+    const day = new Date(now()).toISOString().slice(0, 10);
+    const cap = Object.hasOwn(o.dayUsdByDay ?? {}, day) ? o.dayUsdByDay[day] : o.dayUsd;
+    return { free: Math.max(0, o.workers - n), dayUsdLeft: Math.max(0, cap - spentToday()) };
   }
 
   /**
@@ -298,6 +384,9 @@ export function pretestVm(opts = {}) {
     if (cap.free < 1) throw new VmError("capacity", "no free worker");
     if (cap.dayUsdLeft <= 0) throw new VmError("capacity", "the day's budget is spent");
     const image = await newestImage();
+    // (a pinned image (a replay): the family's newest must be exactly it, so a re-bake mid-replay stops new workers
+    //  instead of mixing images)
+    if (o.pinImage && image !== o.pinImage) throw new VmError("image", `the newest image is ${image}, not the pinned ${o.pinImage}`);
     const { dir, pub } = await keyPair(name);
     try {
       let lastRefusal = "";
@@ -421,11 +510,17 @@ export function pretestVm(opts = {}) {
   }
 
   /** SEC D2 before each run: the image's rules are all present (check-rules.sh as root). true, or false for anything else. */
-  async function check(name) {
+  // (the primitive true when every check holds, else the primitive false: never an object, which would be truthy (the security review).
+  //  On a failure, onItems gets the names check-rules.sh gives each failed check, fixed text the worker relays
+  //  (ssh-entry.py) and only from CHECK_ITEMS, so the run's record says which step failed)
+  async function check(name, { onItems = null } = {}) {
     const v = vms.get(name);
     if (!v?.ip) return false;
-    const r = await run("ssh", sshArgs(v, ["check"]), 60_000);
-    return r.code === 0 && !r.timedOut;
+    // (its stdout read, at most 4 KB: the failed checks' names, which ssh-entry.py relays (Codex on #6509: ignored before))
+    const r = await run("ssh", sshArgs(v, ["check"]), 60_000, { maxOut: 4096 });
+    if (r.code === 0 && !r.timedOut) return true;
+    try { onItems?.(checkItems(r.out)); } catch { /* (a record never changes the check's answer) */ }
+    return false;
   }
 
   async function fetchFile(name, file, maxBytes) {
@@ -444,10 +539,14 @@ export function pretestVm(opts = {}) {
     if (zone) {
       const r = await api("DELETE", `/zones/${zone}/instances/${name}`);
       if (r.status !== 200 && r.status !== 404) throw new VmError("api", `delete ${name} ${r.status}`);
-      record({ op: "delete", name, zone, at: now() });
+      // (gone: a 404, or an operation already DONE without an error, structured or an httpErrorStatusCode (Codex on
+      //  #11098). Otherwise (PENDING, RUNNING, an error) the VM may still run and bill: the run stays open until a
+      //  listing no longer shows it (confirmGone(): #6309))
+      const gone = r.status === 404 || (r.json?.status === "DONE" && r.json?.error == null && r.json?.httpErrorStatusCode == null);
+      record({ op: gone ? "delete" : "deleting", name, zone, at: now() });
     }
     if (v) { fs.rmSync(v.dir, { recursive: true, force: true }); vms.delete(name); }
   }
 
-  return { create, exec, check, fetch: fetchFile, destroy, capacity, live };
+  return { create, exec, check, fetch: fetchFile, destroy, capacity, live, newestImage, spentSince };
 }

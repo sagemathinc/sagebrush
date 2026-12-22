@@ -1,0 +1,505 @@
+[
+  {
+    "name": "scipy.linalg.eigvals",
+    "kind": "function",
+    "signature": "(a, b=None, overwrite_a=False, check_finite=True, homogeneous_eigvals=False)",
+    "summary": "The eigenvalues of a square matrix, always as complex numbers.",
+    "doc": "Unlike `numpy.linalg.eigvals`, the result is complex even when every eigenvalue is real. A stack of matrices gives one row of eigenvalues per matrix. An Inf or NaN raises ValueError unless `check_finite=False`.",
+    "examples": [
+      {
+        "code": "from scipy import linalg\nlinalg.eigvals([[2, 0], [0, 3]])",
+        "expected": "array([2.+0.j, 3.+0.j])\n"
+      },
+      {
+        "code": "from scipy import linalg\nlinalg.eigvals([[0, 1], [-1, 0]])",
+        "expected": "array([0.+1.j, 0.-1.j])\n"
+      }
+    ],
+    "differs": [
+      "The generalized problem (b) and homogeneous_eigvals=True are refused (NotImplementedError).",
+      "Matched to SciPy 1.18.1 by behaviour, on Sagebrush's numpy.linalg: from about 3 x 3 on, last bits can differ from SciPy's LAPACK results.",
+      "float32 input is computed in float64 and returned as float32."
+    ],
+    "status": "partial",
+    "see_also": [
+      "scipy.linalg.eig",
+      "numpy.linalg.eigvals"
+    ],
+    "upstream_version": "SciPy 1.18.1",
+    "tags": [
+      "linear algebra"
+    ]
+  },
+  {
+    "name": "scipy.linalg.eig",
+    "kind": "function",
+    "signature": "(a, b=None, left=False, right=True, overwrite_a=False, overwrite_b=False, check_finite=True, homogeneous_eigvals=False)",
+    "summary": "The eigenvalues (always complex) and right eigenvectors of a square matrix, as (w, vr).",
+    "doc": "`a @ vr[:, i] == w[i] * vr[:, i]`. The eigenvectors are real when every eigenvalue is real, complex otherwise; each has unit 2-norm. With `right=False` only `w` is returned.",
+    "examples": [
+      {
+        "code": "from scipy import linalg\nw, v = linalg.eig([[2, 0], [0, 3]])\nw",
+        "expected": "array([2.+0.j, 3.+0.j])\n"
+      },
+      {
+        "code": "from scipy import linalg\nlinalg.eig([[0.0, 1.0], [-1.0, 0.0]])[0]",
+        "expected": "array([0.+1.j, 0.-1.j])\n"
+      }
+    ],
+    "differs": [
+      "The generalized problem (b), left eigenvectors (left=True) and homogeneous_eigvals=True are refused (NotImplementedError).",
+      "Matched to SciPy 1.18.1 by behaviour, on Sagebrush's numpy.linalg: from about 3 x 3 on, last bits can differ from SciPy's LAPACK results.",
+      "float32 input is computed in float64 and returned as float32."
+    ],
+    "status": "partial",
+    "see_also": [
+      "scipy.linalg.eigvals",
+      "scipy.linalg.eigh"
+    ],
+    "upstream_version": "SciPy 1.18.1",
+    "tags": [
+      "linear algebra"
+    ]
+  },
+  {
+    "name": "scipy.linalg.eigh",
+    "kind": "function",
+    "signature": "(a, b=None, *, lower=True, eigvals_only=False, overwrite_a=False, overwrite_b=False, type=1, check_finite=True, subset_by_index=None, subset_by_value=None, driver=None)",
+    "summary": "The eigenvalues (ascending) and eigenvectors of a symmetric or Hermitian matrix.",
+    "doc": "Only the lower triangle (or the upper, with `lower=False`) is read. With `eigvals_only=True` only the eigenvalues are returned.",
+    "examples": [
+      {
+        "code": "from scipy import linalg\nw, v = linalg.eigh([[2.0, 1.0], [1.0, 2.0]])\nnp.round(w, 12)",
+        "expected": "array([1., 3.])\n"
+      }
+    ],
+    "differs": [
+      "The generalized problem (b, type), subset_by_index, subset_by_value and driver are refused (NotImplementedError).",
+      "Complex (Hermitian) matrices are refused (NotImplementedError).",
+      "Eigenvectors can differ from SciPy's in sign (SciPy's default LAPACK driver is another one), and eigenvalues in their last bits.",
+      "float32 input is computed in float64 and returned as float32."
+    ],
+    "status": "partial",
+    "see_also": [
+      "scipy.linalg.eigvalsh",
+      "numpy.linalg.eigh"
+    ],
+    "upstream_version": "SciPy 1.18.1",
+    "tags": [
+      "linear algebra"
+    ]
+  },
+  {
+    "name": "scipy.linalg.eigvalsh",
+    "kind": "function",
+    "signature": "(a, b=None, *, lower=True, overwrite_a=False, overwrite_b=False, type=1, check_finite=True, subset_by_index=None, subset_by_value=None, driver=None)",
+    "summary": "The eigenvalues (ascending, real) of a symmetric or Hermitian matrix.",
+    "doc": "Only the lower triangle (or the upper, with `lower=False`) is read.",
+    "examples": [
+      {
+        "code": "from scipy import linalg\nnp.round(linalg.eigvalsh([[2.0, 1.0], [1.0, 2.0]]), 12)",
+        "expected": "array([1., 3.])\n"
+      }
+    ],
+    "differs": [
+      "The generalized problem (b, type), subset_by_index, subset_by_value and driver are refused (NotImplementedError).",
+      "Complex (Hermitian) matrices are refused (NotImplementedError).",
+      "Eigenvalues can differ from SciPy's in their last bits.",
+      "float32 input is computed in float64 and returned as float32."
+    ],
+    "status": "partial",
+    "see_also": [
+      "scipy.linalg.eigh"
+    ],
+    "upstream_version": "SciPy 1.18.1",
+    "tags": [
+      "linear algebra"
+    ]
+  },
+  {
+    "name": "scipy.linalg.inv",
+    "kind": "function",
+    "signature": "(a, overwrite_a=False, check_finite=True, *, assume_a=None, lower=False)",
+    "summary": "The inverse of a square matrix.",
+    "doc": "Raises LinAlgError for a singular matrix, ValueError for one that is not square or has an Inf or NaN (unless `check_finite=False`).",
+    "examples": [
+      {
+        "code": "from scipy import linalg\nlinalg.inv([[2, 0], [0, 4]])",
+        "expected": "array([[0.5 , 0.  ],\n       [0.  , 0.25]])\n"
+      },
+      {
+        "code": "from scipy import linalg\nlinalg.inv([[1, 2], [2, 4]])",
+        "expected": "LinAlgError: A singular matrix detected: slice(s) [0] are singular.\n"
+      }
+    ],
+    "differs": [
+      "No LinAlgWarning for an ill-conditioned matrix.",
+      "assume_a's 'tridiagonal' and 'banded' are refused (NotImplementedError), and the other structures for a stack of matrices.",
+      "Complex matrices are refused (NotImplementedError).",
+      "Matched to SciPy 1.18.1 by behaviour, on Sagebrush's numpy.linalg: from about 3 x 3 on, last bits can differ from SciPy's LAPACK results.",
+      "float32 input is computed in float64 and returned as float32."
+    ],
+    "status": "partial",
+    "see_also": [
+      "scipy.linalg.solve",
+      "numpy.linalg.inv"
+    ],
+    "upstream_version": "SciPy 1.18.1",
+    "tags": [
+      "linear algebra"
+    ]
+  },
+  {
+    "name": "scipy.linalg.solve",
+    "kind": "function",
+    "signature": "(a, b, lower=False, overwrite_a=False, overwrite_b=False, check_finite=True, assume_a=None, transposed=False)",
+    "summary": "The solution x of the linear system a @ x = b, for a square matrix a.",
+    "doc": "b is a vector or a matrix whose columns are right-hand sides. `assume_a` ('sym', 'her', 'pos', 'diagonal', 'upper triangular', 'lower triangular') says which part of `a` is read; `transposed=True` solves `a.T @ x = b`. Raises LinAlgError for a singular matrix.",
+    "examples": [
+      {
+        "code": "from scipy import linalg\nlinalg.solve([[3, 1], [1, 2]], [9, 8])",
+        "expected": "array([2., 3.])\n"
+      },
+      {
+        "code": "from scipy import linalg\nlinalg.solve([[1, 2], [2, 4]], [1, 2])",
+        "expected": "LinAlgError: A singular matrix detected: slice(s) [0] are singular.\n"
+      }
+    ],
+    "differs": [
+      "No LinAlgWarning for an ill-conditioned matrix.",
+      "assume_a's 'tridiagonal' and 'banded' are refused (NotImplementedError), and the other structures for a stack of matrices.",
+      "Complex matrices are refused (NotImplementedError).",
+      "Matched to SciPy 1.18.1 by behaviour, on Sagebrush's numpy.linalg: from about 3 x 3 on, last bits can differ from SciPy's LAPACK results.",
+      "A float32 system (a and b both single precision) is computed in float64 and returned as float32; with a float64 or int64 b the result is float64, as SciPy's."
+    ],
+    "status": "partial",
+    "see_also": [
+      "scipy.linalg.lstsq",
+      "scipy.linalg.lu_solve",
+      "numpy.linalg.solve"
+    ],
+    "upstream_version": "SciPy 1.18.1",
+    "tags": [
+      "linear algebra"
+    ]
+  },
+  {
+    "name": "scipy.linalg.det",
+    "kind": "function",
+    "signature": "(a, overwrite_a=False, check_finite=True)",
+    "summary": "The determinant of a square matrix (an array of them for a stack of matrices).",
+    "doc": "Always floating point, also for an integer matrix; 1.0 for a 0 x 0 matrix.",
+    "examples": [
+      {
+        "code": "from scipy import linalg\nlinalg.det([[2, 0], [0, 4]])",
+        "expected": "np.float64(8.0)\n"
+      }
+    ],
+    "differs": [
+      "Complex matrices are refused (NotImplementedError).",
+      "Matched to SciPy 1.18.1 by behaviour, on Sagebrush's numpy.linalg: from about 3 x 3 on, last bits can differ from SciPy's LAPACK results."
+    ],
+    "status": "partial",
+    "see_also": [
+      "numpy.linalg.det"
+    ],
+    "upstream_version": "SciPy 1.18.1",
+    "tags": [
+      "linear algebra"
+    ]
+  },
+  {
+    "name": "scipy.linalg.norm",
+    "kind": "function",
+    "signature": "(a, ord=None, axis=None, keepdims=False, check_finite=True)",
+    "summary": "A matrix or vector norm (Frobenius, 1, 2, Inf, nuclear, ...), as numpy.linalg.norm's.",
+    "doc": "`ord`, `axis` and `keepdims` mean what they mean for `numpy.linalg.norm`. As SciPy's, a vector's 2-norm and a matrix's 1- and Inf-norms of a float array are Python floats, and an Inf or NaN raises ValueError unless `check_finite=False`.",
+    "examples": [
+      {
+        "code": "from scipy import linalg\nlinalg.norm([3.0, 4.0])",
+        "expected": "5.0\n"
+      },
+      {
+        "code": "from scipy import linalg\nlinalg.norm([[1, 2], [3, 4]], 1)",
+        "expected": "np.float64(6.0)\n"
+      }
+    ],
+    "differs": [
+      "A vector's 2-norm can differ from SciPy's (BLAS's) in its last bit."
+    ],
+    "status": "partial",
+    "see_also": [
+      "numpy.linalg.norm"
+    ],
+    "upstream_version": "SciPy 1.18.1",
+    "tags": [
+      "linear algebra"
+    ]
+  },
+  {
+    "name": "scipy.linalg.lstsq",
+    "kind": "function",
+    "signature": "(a, b, cond=None, overwrite_a=False, overwrite_b=False, check_finite=True, lapack_driver=None)",
+    "summary": "The least-squares solution of a @ x = b, as (x, residues, rank, singular values).",
+    "doc": "residues are the squared 2-norms of the residual's columns (a 0-d array for a vector b) when a has more rows than columns and full rank, else empty. Singular values below `cond` times the largest count as zero.",
+    "examples": [
+      {
+        "code": "from scipy import linalg\nx, res, rank, s = linalg.lstsq(np.array([[1.0, 0], [0, 1], [1, 1]]), np.array([1.0, 2, 4]))\nnp.round(x, 12), rank",
+        "expected": "(array([1.33333333, 2.33333333]), np.int64(2))\n"
+      }
+    ],
+    "differs": [
+      "lapack_driver 'gelsy' and 'gelss' are refused (NotImplementedError); only a matrix a and a vector or matrix b, not empty.",
+      "Matched to SciPy 1.18.1 by behaviour, on Sagebrush's numpy.linalg: from about 3 x 3 on, last bits can differ from SciPy's LAPACK results.",
+      "A float32 system (a and b both single precision) is computed in float64 and returned as float32; with a float64 or int64 b the result is float64, as SciPy's."
+    ],
+    "status": "partial",
+    "see_also": [
+      "numpy.linalg.lstsq"
+    ],
+    "upstream_version": "SciPy 1.18.1",
+    "tags": [
+      "linear algebra"
+    ]
+  },
+  {
+    "name": "scipy.linalg.svd",
+    "kind": "function",
+    "signature": "(a, full_matrices=True, compute_uv=True, overwrite_a=False, check_finite=True, lapack_driver='gesdd')",
+    "summary": "The singular value decomposition a = u @ diag(s) @ vh, as (u, s, vh).",
+    "doc": "s is descending; with `full_matrices=False` u and vh are reduced, with `compute_uv=False` only s is returned.",
+    "examples": [
+      {
+        "code": "from scipy import linalg\nnp.round(linalg.svd([[3.0, 0.0], [0.0, 4.0]], compute_uv=False), 12)",
+        "expected": "array([4., 3.])\n"
+      }
+    ],
+    "differs": [
+      "lapack_driver='gesvd' is refused (NotImplementedError).",
+      "Singular vectors can differ from SciPy's in sign.",
+      "Matched to SciPy 1.18.1 by behaviour, on Sagebrush's numpy.linalg: from about 3 x 3 on, last bits can differ from SciPy's LAPACK results.",
+      "float32 input is computed in float64 and returned as float32."
+    ],
+    "status": "partial",
+    "see_also": [
+      "scipy.linalg.svdvals",
+      "numpy.linalg.svd"
+    ],
+    "upstream_version": "SciPy 1.18.1",
+    "tags": [
+      "linear algebra"
+    ]
+  },
+  {
+    "name": "scipy.linalg.svdvals",
+    "kind": "function",
+    "signature": "(a, overwrite_a=False, check_finite=True)",
+    "summary": "The singular values of a matrix, descending.",
+    "examples": [
+      {
+        "code": "from scipy import linalg\nnp.round(linalg.svdvals([[3.0, 0.0], [0.0, 4.0]]), 12)",
+        "expected": "array([4., 3.])\n"
+      }
+    ],
+    "differs": [
+      "Matched to SciPy 1.18.1 by behaviour, on Sagebrush's numpy.linalg: from about 3 x 3 on, last bits can differ from SciPy's LAPACK results.",
+      "float32 input is computed in float64 and returned as float32."
+    ],
+    "status": "partial",
+    "see_also": [
+      "scipy.linalg.svd"
+    ],
+    "upstream_version": "SciPy 1.18.1",
+    "tags": [
+      "linear algebra"
+    ]
+  },
+  {
+    "name": "scipy.linalg.cholesky",
+    "kind": "function",
+    "signature": "(a, lower=False, overwrite_a=False, check_finite=True)",
+    "summary": "The Cholesky factor of a symmetric positive definite matrix: upper by default, lower with lower=True.",
+    "doc": "Unlike `numpy.linalg.cholesky`, the default is the upper factor `u` with `a = u.T @ u`. Only that triangle of `a` is read. A matrix that is not positive definite raises LinAlgError naming the first leading minor that is not.",
+    "examples": [
+      {
+        "code": "from scipy import linalg\nlinalg.cholesky([[4.0, 2.0], [2.0, 3.0]])",
+        "expected": "array([[2.        , 1.        ],\n       [0.        , 1.41421356]])\n"
+      },
+      {
+        "code": "from scipy import linalg\nlinalg.cholesky([[1.0, 2.0], [2.0, 1.0]])",
+        "expected": "LinAlgError: Internal potrf return info = [2] for slices [0].\n"
+      }
+    ],
+    "differs": [
+      "Complex matrices are refused (NotImplementedError).",
+      "Matched to SciPy 1.18.1 by behaviour, on Sagebrush's numpy.linalg: from about 3 x 3 on, last bits can differ from SciPy's LAPACK results.",
+      "float32 input is computed in float64 and returned as float32."
+    ],
+    "status": "partial",
+    "see_also": [
+      "numpy.linalg.cholesky"
+    ],
+    "upstream_version": "SciPy 1.18.1",
+    "tags": [
+      "linear algebra"
+    ]
+  },
+  {
+    "name": "scipy.linalg.lu",
+    "kind": "function",
+    "signature": "(a, permute_l=False, overwrite_a=False, check_finite=True, p_indices=False)",
+    "summary": "The LU factorization with partial pivoting a = p @ l @ u, as (p, l, u).",
+    "doc": "l is unit lower triangular and u upper triangular; for an m x n matrix, l is m x k and u k x n with k = min(m, n). `permute_l=True` returns (p @ l, u); `p_indices=True` returns p as row indices, with `a == l[p] @ u`.",
+    "examples": [
+      {
+        "code": "from scipy import linalg\np, l, u = linalg.lu([[1.0, 2.0], [3.0, 4.0]])\np",
+        "expected": "array([[0., 1.],\n       [1., 0.]])\n"
+      },
+      {
+        "code": "from scipy import linalg\nlinalg.lu(np.eye(3)[[2, 0, 1]], p_indices=True)[0]",
+        "expected": "array([2, 0, 1], dtype=int32)\n"
+      }
+    ],
+    "differs": [
+      "Complex matrices are refused (NotImplementedError).",
+      "Matched to SciPy 1.18.1 by behaviour, on Sagebrush's numpy.linalg: from about 3 x 3 on, last bits can differ from SciPy's LAPACK results.",
+      "float32 input is computed in float64 and returned as float32."
+    ],
+    "status": "partial",
+    "see_also": [
+      "scipy.linalg.lu_factor"
+    ],
+    "upstream_version": "SciPy 1.18.1",
+    "tags": [
+      "linear algebra"
+    ]
+  },
+  {
+    "name": "scipy.linalg.lu_factor",
+    "kind": "function",
+    "signature": "(a, overwrite_a=False, check_finite=True)",
+    "summary": "The packed LU factorization of a matrix, as (lu, piv) for lu_solve.",
+    "doc": "`lu` holds l below the diagonal (its unit diagonal not stored) and u on and above it; row i was interchanged with row `piv[i]`.",
+    "examples": [
+      {
+        "code": "from scipy import linalg\nlinalg.lu_factor([[1.0, 2.0], [3.0, 4.0]])[1]",
+        "expected": "array([1, 1], dtype=int32)\n"
+      }
+    ],
+    "differs": [
+      "Only a matrix (not a stack of them); complex matrices are refused (NotImplementedError).",
+      "No LinAlgWarning for an exactly singular matrix.",
+      "Matched to SciPy 1.18.1 by behaviour, on Sagebrush's numpy.linalg: from about 3 x 3 on, last bits can differ from SciPy's LAPACK results.",
+      "float32 input is computed in float64 and returned as float32."
+    ],
+    "status": "partial",
+    "see_also": [
+      "scipy.linalg.lu_solve",
+      "scipy.linalg.lu"
+    ],
+    "upstream_version": "SciPy 1.18.1",
+    "tags": [
+      "linear algebra"
+    ]
+  },
+  {
+    "name": "scipy.linalg.lu_solve",
+    "kind": "function",
+    "signature": "(lu_and_piv, b, trans=0, overwrite_b=False, check_finite=True)",
+    "summary": "The solution of a @ x = b (or a.T @ x = b) from lu_factor's factorization of a.",
+    "doc": "`trans=0` solves `a @ x = b`, `trans=1` or 2 solves `a.T @ x = b`. A b of 3 or more dimensions is a stack of (n, k) right-hand sides, its last two axes.",
+    "examples": [
+      {
+        "code": "from scipy import linalg\nf = linalg.lu_factor([[3.0, 1.0], [1.0, 2.0]])\nlinalg.lu_solve(f, [9.0, 8.0])",
+        "expected": "array([2., 3.])\n"
+      }
+    ],
+    "differs": [
+      "Complex factors or right-hand sides are refused (NotImplementedError).",
+      "The triangular solves are Sagebrush's own: last bits can differ from LAPACK's."
+    ],
+    "status": "partial",
+    "see_also": [
+      "scipy.linalg.lu_factor",
+      "scipy.linalg.solve"
+    ],
+    "upstream_version": "SciPy 1.18.1",
+    "tags": [
+      "linear algebra"
+    ]
+  },
+  {
+    "name": "scipy.linalg.qr",
+    "kind": "function",
+    "signature": "(a, overwrite_a=False, lwork=None, mode='full', pivoting=False, check_finite=True)",
+    "summary": "The QR factorization a = q @ r: the full q by default, reduced with mode='economic', r alone with mode='r'.",
+    "doc": "Unlike `numpy.linalg.qr`, the default (`mode='full'`) gives the square m x m q and the m x n r; `mode='economic'` gives the reduced factors, and `mode='r'` the 1-tuple `(r,)`.",
+    "examples": [
+      {
+        "code": "from scipy import linalg\nq, r = linalg.qr(np.ones((3, 2)))\nq.shape, r.shape",
+        "expected": "((3, 3), (3, 2))\n"
+      }
+    ],
+    "differs": [
+      "mode='raw' and pivoting=True are refused (NotImplementedError).",
+      "Q's columns and R's rows can differ from SciPy's in sign.",
+      "Matched to SciPy 1.18.1 by behaviour, on Sagebrush's numpy.linalg: from about 3 x 3 on, last bits can differ from SciPy's LAPACK results.",
+      "float32 input is computed in float64 and returned as float32."
+    ],
+    "status": "partial",
+    "see_also": [
+      "numpy.linalg.qr"
+    ],
+    "upstream_version": "SciPy 1.18.1",
+    "tags": [
+      "linear algebra"
+    ]
+  },
+  {
+    "name": "scipy.linalg.expm",
+    "kind": "function",
+    "signature": "(A)",
+    "summary": "The matrix exponential of a square matrix (of each, for a stack).",
+    "doc": "Computed by scaling and squaring with a Pade approximant (Higham, 2005); a diagonal matrix's is the exponential of its diagonal.",
+    "examples": [
+      {
+        "code": "from scipy import linalg\nlinalg.expm(np.zeros((2, 2)))",
+        "expected": "array([[1., 0.],\n       [0., 1.]])\n"
+      },
+      {
+        "code": "from scipy import linalg\nlinalg.expm([[0.0, 1.0], [0.0, 0.0]])",
+        "expected": "array([[1., 1.],\n       [0., 1.]])\n"
+      }
+    ],
+    "differs": [
+      "SciPy uses another algorithm (Al-Mohy and Higham, 2009): results agree to rounding, about 1e-14 relative, not to the last bit.",
+      "Complex matrices other than diagonal ones are refused (NotImplementedError).",
+      "float32 input is computed in float64 and returned as float32."
+    ],
+    "status": "partial",
+    "upstream_version": "SciPy 1.18.1",
+    "tags": [
+      "linear algebra"
+    ]
+  },
+  {
+    "name": "scipy.linalg.LinAlgWarning",
+    "kind": "class",
+    "signature": "(*args)",
+    "summary": "The warning that a linear algebra result may be inaccurate (a RuntimeWarning).",
+    "examples": [
+      {
+        "code": "from scipy import linalg\nissubclass(linalg.LinAlgWarning, RuntimeWarning)",
+        "expected": "True\n"
+      }
+    ],
+    "differs": [
+      "Sagebrush's scipy.linalg does not issue it yet."
+    ],
+    "status": "partial",
+    "upstream_version": "SciPy 1.18.1",
+    "tags": [
+      "linear algebra"
+    ]
+  }
+]

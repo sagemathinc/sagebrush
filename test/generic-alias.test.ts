@@ -14,11 +14,7 @@ test("generic alias: CPython's types.GenericAlias", () => {
   for (let i = 0; i < Math.max(want.length, got.length); i++) assert.equal(got[i], want[i], `${name} line ${i + 1}`);
 });
 
-// (astra CORR-6C8-1: type.__getattribute__ and object.__getattribute__ take
-// an exact str; a str subclass name is refused, not looked up by a payload
-// its own __hash__ or __eq__ might disagree with: their full treatment is
-// the str-subclass-attribute-names branch)
-test("type.__getattribute__ and object.__getattribute__ refuse a str subclass name", () => {
+test("object.__getattribute__ accepts str subclass names and propagates hash errors; type still refuses them", () => {
   const src = `
 class Name(str):
     def __str__(self): raise ValueError('override str')
@@ -33,7 +29,9 @@ for n in (Name('value'), PlainName('value')):
             print(f())
         except NotImplementedError as e:
             print(type(e).__name__, 'str subclasses' in str(e))
+        except ValueError as e:
+            print(type(e).__name__, str(e))
 `;
   const out = execFileSync(process.execPath, [__dirname + "/../src/cli.js", "-c", src], { encoding: "utf8" }).trimEnd().split("\n");
-  assert.deepEqual(out, Array(6).fill("NotImplementedError True"));
+  assert.deepEqual(out, ["NotImplementedError True", "ValueError override hash", "ValueError override hash", "NotImplementedError True", "91", "91"]);
 });

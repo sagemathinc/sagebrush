@@ -1,10 +1,11 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { Reactive, SCOPE_SEP, setTestHooks, type CellInfo, type CellState, type ExecResult, type WavePlan } from "../src/notebook-reactive";
+import { Reactive, SCOPE_SEP, setTestHooks, type CellInfo, type CellState, type ExecResult, type RunReport, type WavePlan } from "../src/notebook-reactive";
 import type { CellError } from "../src/notebook-graph";
 import type { WaveDecision } from "../src/wave-policy";
 import { Budget, BUDGET } from "../src/remote-approval";
 import { analyzeCell } from "../src/dataflow";
+import { analysisFromWire, analysisToWire } from "../src/analysis-wire";
 import { renameRedefinitions } from "../src/rename";
 
 // The reactive scheduler (src/notebook-reactive.ts) with a toy interpreter:
@@ -68,6 +69,7 @@ function notebook(codes: string[], manual: number[] = [], scoped = false, outs =
     r, globals, states, log,
     set(i: number, code: string) { cells[i] = { ...cells[i], code }; },
     del(i: number) { const id = cells[i].id; cells = cells.filter((_, j) => j !== i); return id; },
+    insert(i: number, cell: CellInfo) { cells.splice(i, 0, cell); },
     move(i: number, j: number) { const c = cells.splice(i, 1)[0]; cells.splice(j, 0, c); },
   };
 }
@@ -460,6 +462,76 @@ function hooked(codes: string[], over: { notRun?: Map<string, "skip" | "wait">; 
   });
   r.budget = Infinity;
   return { r, cells, states, events, executed, forgot };
+}
+
+test("restart during registration includes repaired errors, edits and moved cells in Run stale", async () => {
+  for (const action of ["edit", "move", "remove"]) {
+    const nb = notebook(action === "edit" ? ["x = (", "print(x)"] : ["x = 1", "x = 2", "print(x)"], [], action === "move");
+    const { r } = nb;
+    await r.runAll();
+    if (action === "edit") nb.set(0, "x = 1");
+    if (action === "move") nb.move(1, 0);
+    if (action === "remove") {
+      // Deleting the competing definition clears the other cells' errors.
+      assert.ok(r.errors.has("c0"));
+      nb.del(1);
+      r.host.rename = async () => null;
+    }
+    const analyze = r.host.analyze;
+    r.host.analyze = async (code) => {
+      r.host.analyze = analyze;
+      r.restarted();
+      return analyze(code);
+    };
+    nb.log.length = 0;
+    const report = await (action === "edit" ? r.run(["c0"]) : action === "move" ? r.reordered() : r.remove(["c1"]));
+    assert.equal(r.session, 1, action);
+    assert.deepEqual(report.ran, [], action);
+    assert.deepEqual(nb.log, [], action);
+    const expected = action === "move" ? ["c1", "c0", "c2"] : ["c0", action === "edit" ? "c1" : "c2"];
+    const stale = r.staleSummary().cells;
+    assert.deepEqual(stale, expected, action);
+    assert.deepEqual((await r.run(stale)).ran, expected, action);
+    assert.equal(r.stale.size, 0, action);
+  }
+});
+
+test("restart during analysis after removal does not put the deleted cell back in Run stale", async () => {
+  const { r, cells } = hooked(["x = 1", "y = 2"]);
+  await r.runAll();
+  cells.shift();
+  cells[0].code = "y = 3";
+  r.host.analyze = async (code) => { r.restarted(); return analyzeCell(code); };
+  await r.run(["c1"], { remove: ["c0"] });
+  assert.deepEqual([...r.stale], ["c1"]);
+});
+
+for (const stage of ["prepare", "forget", "deferred forget", "execute", "wave"]) {
+  test("restart during " + stage + " cannot run the next cell or publish a late success", async () => {
+    const { r, cells, executed, forgot } = hooked(["x = 1", "print(x)"]);
+    await r.runAll();
+    executed.length = 0;
+    cells[0].code = "x = 2";
+    if (stage === "prepare") r.host.prepare = async () => { r.restarted(); return undefined; };
+    if (stage === "forget" || stage === "deferred forget") r.host.forget = async () => r.restarted();
+    if (stage === "execute") r.host.execute = async (id) => {
+      assert.equal(id, "c0");
+      r.restarted();
+      return { ok: true, ms: 1 };
+    };
+    if (stage === "prepare") r.host.executeWave = async () => assert.fail("wave after restart");
+    if (stage === "deferred forget") r.host.executeWave = async () => null;
+    if (stage === "wave") r.host.executeWave = async ({ entries }) => {
+      r.restarted();
+      return { decisions: entries.map(() => ({ kind: "run" })), results: entries.map(() => ({ ok: true, ms: 1 })) };
+    };
+    await r.runAll();
+    assert.equal(r.session, 1);
+    assert.deepEqual(executed, []);
+    if (stage === "prepare") assert.deepEqual(forgot, []);
+    assert.equal(r.outcome.size, 0);
+    assert.deepEqual(r.staleSummary().cells, ["c0", "c1"]);
+  });
 }
 
 test("runSpec is exactly what execute passes the host; runOutput is it, frozen, the same object until the cell's own output changes", async () => {
@@ -1092,6 +1164,29 @@ test("output names: cells edited and then loaded (a board restoring its outputs)
   assert.ok(!nb.r.stale.has("c2"), JSON.stringify([...nb.r.stale]));
 });
 
+for (const how of ["removed", "dropped from the page"]) {
+  test(`output names: a deleted cell (${how}) restored with the same ID is unknown again: a reader below it waits for it (#5603)`, async () => {
+    // (c1 ran showing nothing; deleted and put back with the same ID, then edited to show v, it has no run record: c2,
+    // which reads `_`, waits for it and prints c1's value, not c0's old one)
+    const nb = notebook(["7", "w = 1", "print('restored', _)", "v = 2"], [], false, true);
+    nb.r.budget = Infinity;
+    await nb.r.load();
+    await nb.r.runAll();
+    const gone = nb.del(1);
+    // (a run of other cells removes the cells no longer on the page)
+    if (how === "removed") await nb.r.remove([gone]);
+    else await nb.r.run(["c0"]);
+    nb.insert(1, { id: gone, code: "w = 1", manual: false });
+    nb.set(1, "v");
+    nb.set(3, "v = 5");
+    nb.log.length = 0;
+    await nb.r.run(["c1", "c2", "c3"]);
+    assert.deepEqual(nb.log.filter((e) => !e.startsWith("forget:")), ["c3", "c1", "c2"]);
+    assert.equal(nb.r.graph.outputProviders().get("c2"), "_=c1");
+    assert.ok(!nb.r.stale.has("c2"), JSON.stringify([...nb.r.stale]));
+  });
+}
+
 test("follow-ups: a reader that ran before a writer in the same run reruns, its family not dropped in the first follow-up (web/test-reactive F8)", async () => {
   const nb = notebook(["print(1) # r:F", "x = 1 # w:F"], [], false, true);
   nb.r.budget = Infinity;
@@ -1136,4 +1231,323 @@ test("output names: a cell edited to show a value is waited for again by a reade
   // (c1 runs once, after c0: not first, reading the `_` c0 no longer leaves, and then again in a follow-up)
   assert.deepEqual(log, ["c2", "c0", "c1"]);
   assert.ok(!nb.r.stale.has("c1"), JSON.stringify([...nb.r.stale]));
+});
+
+test("the renamer's flags for a cell: one rule for the scheduler and the page (#5629 3)", async () => {
+  const renameFlags = (await import("../src/notebook-reactive") as any).renameFlags as (a: any, n: string) => { defines: boolean; soft: boolean; reads: boolean };
+  const sage = (code: string) => analyzeCell(code, "c", { mode: "sage" });
+  // (var() alone: a soft definition, as the scheduler has had it since #5608)
+  assert.deepEqual(renameFlags(sage("a = var('u')"), "u"), { defines: true, soft: true, reads: false });
+  // (an `except ... as u` alone defines u: it unbinds it, B1301 #6)
+  assert.deepEqual(renameFlags(sage("try:\n    int('1')\nexcept ValueError as u:\n    pass"), "u"), { defines: true, soft: false, reads: false });
+  assert.deepEqual(renameFlags(sage("print(u)"), "u"), { defines: false, soft: false, reads: true });
+  // (the page uses the same function)
+  const { readFileSync } = await import("node:fs");
+  assert.match(readFileSync(__dirname + "/../../web/notebook/notebook.js", "utf8"), /renameFlags\(a, name\)/);
+});
+
+test("the names a fix of a name must not make: every name the cells write, one rule for the scheduler and the page (#6394 review)", async () => {
+  const mod = await import("../src/notebook-reactive") as any;
+  const renameTaken = mod.renameTaken as (cells: { code: string; analysis?: any }[]) => Set<string>;
+  // (an except alias and a parameter named as the renamer would name a new x: taken, so the fix picks another)
+  const codes = ["x = 7", "try:\n    pass\nexcept ValueError as x:\n    pass", "try:\n    raise ValueError('ran')\nexcept ValueError as x_2:\n    pass", "def f(x_3): return x\nprint(x, f(1))"];
+  const taken = renameTaken(codes.map((code) => ({ code, analysis: analyzeCell(code) })));
+  assert.ok(taken.has("x_2") && taken.has("x_3"), JSON.stringify([...taken]));
+  const cells = codes.map((code, i) => ({ id: "c" + i, code, ...mod.renameFlags(analyzeCell(code), "x") }));
+  const r = renameRedefinitions(cells, "x", taken, "python", "_");
+  assert.ok(r, "renamed");
+  assert.equal(r!.get("c3"), "def f(x_3): return x_4\nprint(x_4, f(1))");
+  assert.equal(r!.has("c2"), false);
+  // (the page uses it)
+  const { readFileSync } = await import("node:fs");
+  assert.match(readFileSync(__dirname + "/../../web/notebook/notebook.js", "utf8"), /renameTaken\(/);
+});
+
+test("the names a fix of a name must not make include each written name as Python reads it (NFKC): a fullwidth parameter is taken (Codex round 2 of #6394)", async () => {
+  const mod = await import("../src/notebook-reactive") as any;
+  const codes = ["x = 7", "x = 8", "def first(x_2): return x_2\ndef second(ｘ_3): return x\nprint(second(99))"];
+  const taken = mod.renameTaken(codes.map((code: string) => ({ code, analysis: analyzeCell(code) })));
+  assert.ok(taken.has("x_3"), JSON.stringify([...taken]));
+  const cells = codes.map((code, i) => ({ id: "c" + i, code, ...mod.renameFlags(analyzeCell(code), "x") }));
+  const r = renameRedefinitions(cells, "x", taken, "python", "_");
+  assert.ok(r, "renamed");
+  assert.match(r!.get("c2")!, /return x_4\n/);
+});
+
+test("the names a fix of a name must not make: a name with any connector punctuation (a fullwidth low line) is scanned whole (coordinator check of #6394)", async () => {
+  const mod = await import("../src/notebook-reactive") as any;
+  const taken = mod.renameTaken([{ code: "def f(\uff58\uff3f\uff13): return 1\ndef g(x\u203f3): return 2" }]);
+  // (Python reads \uff58\uff3f\uff13 as x_3; x\u203f3 is a name of its own)
+  assert.ok(taken.has("x_3") && taken.has("x\u203f3"), JSON.stringify([...taken]));
+  const codes = ["x = 7", "x = 8", "def first(x_2): return x_2\ndef second(\uff58\uff3f\uff13): return x\nprint(second(99))"];
+  const cells = codes.map((code, i) => ({ id: "c" + i, code, ...mod.renameFlags(analyzeCell(code), "x") }));
+  const r = renameRedefinitions(cells, "x", mod.renameTaken(codes.map((code) => ({ code, analysis: analyzeCell(code) }))), "python", "_");
+  assert.match(r!.get("c2")!, /return x_4\n/);
+});
+
+// R cells (opaque until R has a def/use analysis: src/dataflow.ts): running one makes every R cell below it its
+// descendant, so a cell below never silently keeps a result from before it.  A toy R interpreter: `name <- value`
+// binds name, and a bare `name` shows its value.
+// (`ms`: each cell's run time by number; `waves`: the host also offers to run an action as one wave, counted)
+function rNotebook(codes: string[], manual: number[] = [], opts: { ms?: Record<number, number>; waves?: boolean } = {}) {
+  let waveCalls = 0;
+  let cells: CellInfo[] = codes.map((code, i) => ({ id: `c${i}`, code, manual: manual.includes(i) }));
+  const env = new Map<string, string>();
+  const shown = new Map<string, string>();
+  const log: string[] = [];
+  const states = new Map<string, CellState>();
+  const r = new Reactive({
+    cells: () => cells,
+    analyze: async (code) => analyzeCell(code, "c", { mode: "r", rNames: false }),
+    execute: async (id, code) => {
+      log.push(id);
+      const bind = /^\s*(\w+)\s*<-\s*(\S+)\s*$/.exec(code);
+      if (bind) env.set(bind[1], bind[2]);
+      else if (env.has(code.trim())) shown.set(id, `[1] ${env.get(code.trim())}`);
+      else return { ok: false, ms: 1 };
+      return { ok: true, ms: opts.ms?.[Number(id.slice(1))] ?? 1 };
+    },
+    forget: async () => {},
+    status: (id, s) => states.set(id, s),
+    ...(opts.waves ? { executeWave: async () => { waveCalls++; throw new Error("an R action is never sent as a wave"); } } : {}),
+  });
+  return { r, shown, log, states, waveCalls: () => waveCalls, set(i: number, code: string) { cells[i] = { ...cells[i], code }; } };
+}
+
+test("R: re-running a cell reruns the cells below it under autorun, and marks them stale otherwise; none keeps an old result", async () => {
+  // (the reported case: cell 1 `v <- 5`, cell 2 `v`; cell 1 becomes `v <- 939393` and is re-run)
+  const auto = rNotebook(["v <- 5", "v"]);
+  auto.r.budget = Infinity;
+  await auto.r.load();
+  await auto.r.run(["c0"]);
+  assert.equal(auto.shown.get("c1"), "[1] 5");
+  auto.set(0, "v <- 939393");
+  auto.log.length = 0;
+  const rep = await auto.r.run(["c0"]);
+  assert.deepEqual(rep.ran, ["c0", "c1"]);
+  assert.equal(auto.shown.get("c1"), "[1] 939393");
+  assert.equal(auto.r.stale.size, 0);
+  // (not autorun: the cell below is marked stale, not left showing [1] 5 as if current)
+  const lazy = rNotebook(["v <- 5", "v"]);
+  lazy.r.budget = Infinity;
+  await lazy.r.load();
+  await lazy.r.run(["c0"]);
+  lazy.r.budget = 0;
+  lazy.set(0, "v <- 939393");
+  assert.deepEqual((await lazy.r.run(["c0"])).ran, ["c0"]);
+  assert.deepEqual([...lazy.r.stale], ["c1"]);
+  assert.equal(lazy.states.get("c1")?.state, "stale");
+  // (every R cell below is downstream, in page order, not only the next one)
+  const three = rNotebook(["v <- 1", "w <- 2", "v"]);
+  three.r.budget = Infinity;
+  await three.r.load();
+  await three.r.run(["c0"]);
+  three.set(0, "v <- 3");
+  assert.deepEqual((await three.r.run(["c0"])).ran, ["c0", "c1", "c2"]);
+  assert.equal(three.shown.get("c2"), "[1] 3");
+  // (running a lower cell doesn't rerun the cells above it)
+  assert.deepEqual((await three.r.run(["c1"])).ran, ["c1", "c2"]);
+});
+
+test("R: running a cell doesn't run a stale manual cell above it (the cells above aren't its ancestors), nor does a failure above stop it", async () => {
+  // (x <- 10 has run; the manual cell x <- 11 above `x` is stale and was never run; running only `x` shows 10)
+  const nb = rNotebook(["x <- 10", "x <- 11", "x"], [1]);
+  nb.r.budget = Infinity;
+  await nb.r.load();
+  await nb.r.run(["c0"]);
+  assert.ok(nb.r.stale.has("c1"), "the manual cell is left stale");
+  nb.r.budget = 0;
+  nb.log.length = 0;
+  const rep = await nb.r.run(["c2"]);
+  assert.deepEqual(rep.ran, ["c2"]);
+  assert.deepEqual(nb.log, ["c2"]);
+  assert.equal(nb.shown.get("c2"), "[1] 10");
+  // (a cell that fails doesn't keep the cells below it from running: they don't wait on it)
+  const failing = rNotebook(["undefined_name", "y <- 2", "y"]);
+  failing.r.budget = Infinity;
+  await failing.r.load();
+  const all = await failing.r.run(["c0"]);
+  assert.deepEqual(all.ran, ["c0", "c1", "c2"]);
+  assert.equal(failing.shown.get("c2"), "[1] 2");
+});
+
+test("R: a person's Run all stops at a cell that fails, as Jupyter's does: the cells below it wait, stale, with what they showed; verify()'s recompute doesn't stop", async () => {
+  const nb = rNotebook(["y <- 2", "y", "z <- 3", "z"]);
+  nb.r.budget = Infinity;
+  await nb.r.load();
+  await nb.r.runAll();
+  assert.equal(nb.shown.get("c1"), "[1] 2");
+  // (the first cell now fails: Run all runs it, and nothing after it; a Run of it alone runs the cells below all the same)
+  nb.set(0, "undefined_name");
+  nb.log.length = 0;
+  const all = await nb.r.runAll({ stopAtFailure: true });
+  assert.deepEqual(nb.log, ["c0"]);
+  assert.deepEqual(all.ran, ["c0"]);
+  assert.deepEqual(all.failed, ["c0"]);
+  assert.deepEqual([...all.stale].sort(), ["c1", "c2", "c3"]);
+  for (const id of ["c1", "c2", "c3"]) assert.deepEqual(nb.states.get(id), { state: "stale", why: "raised" }, id);
+  assert.equal(nb.shown.get("c1"), "[1] 2");
+  nb.log.length = 0;
+  const one = await nb.r.run(["c0"]);
+  assert.deepEqual(one.ran, ["c0", "c1", "c2", "c3"]);
+  // (and a recompute of every cell (verify()'s, runAll without stopAtFailure) runs them all, past the failure)
+  const every = await nb.r.runAll();
+  assert.deepEqual(every.ran, ["c0", "c1", "c2", "c3"]);
+});
+
+test("R: a cell left stale by the budget keeps the cells below it stale too (they would read its old values), and an R action is never a wave", async () => {
+  // (x <- 1; a slow cell y <- 10 (3 s); y.  Under a 2 s budget, rerunning x <- 2 leaves the slow cell stale: y is
+  // stale with it, not rerun against the old y and shown as current)
+  const nb = rNotebook(["x <- 1", "y <- 10", "y"], [], { ms: { 1: 3000 }, waves: true });
+  nb.r.budget = Infinity;
+  await nb.r.load();
+  await nb.r.run(["c0", "c1", "c2"]);
+  assert.equal(nb.shown.get("c2"), "[1] 10");
+  nb.r.budget = 2000;
+  nb.set(0, "x <- 2");
+  nb.log.length = 0;
+  const rep = await nb.r.run(["c0"]);
+  assert.deepEqual(rep.ran, ["c0"]);
+  assert.deepEqual([...rep.stale].sort(), ["c1", "c2"]);
+  assert.deepEqual(nb.log, ["c0"]);
+  assert.equal(nb.states.get("c1")?.state, "stale");
+  assert.equal(nb.states.get("c2")?.state, "stale");
+  // (Run stale: both, in page order)
+  nb.r.budget = Infinity;
+  assert.deepEqual((await nb.r.run(["c1"])).ran, ["c1", "c2"]);
+  assert.equal(nb.r.stale.size, 0);
+  // (a failure doesn't hold the cells below, in an action with a wave-capable host too)
+  const failing = rNotebook(["stop_here", "print_me <- 42", "print_me"], [], { waves: true });
+  failing.r.budget = Infinity;
+  await failing.r.load();
+  assert.deepEqual((await failing.r.run(["c0"])).ran, ["c0", "c1", "c2"]);
+  assert.equal(failing.shown.get("c2"), "[1] 42");
+  assert.equal(nb.waveCalls() + failing.waveCalls(), 0);
+});
+
+test("R: with Auto Never, a non-adjacent runCells selection runs every cell asked for; only automatic reruns wait on a stale R cell", async () => {
+  // (Auto Never: runCells([c0, c2]) runs both; c1, between them and not asked for, is left stale)
+  const never = rNotebook(["v <- 1", "w <- 2", "v"]);
+  never.r.budget = Infinity;
+  await never.r.load();
+  await never.r.run(["c0", "c1", "c2"]);
+  never.r.budget = 0;
+  never.set(0, "v <- 5");
+  const rep = await never.r.run(["c0", "c2"]);
+  assert.deepEqual(rep.ran, ["c0", "c2"]);
+  assert.deepEqual(rep.stale, ["c1"]);
+  assert.equal(never.shown.get("c2"), "[1] 5");
+});
+
+test("R: an agent's edits run at budget 0 (applyEdits) run the edited cells, even with a stale R cell between them", async () => {
+  // (the notebook's own budget unlimited; the action's 0)
+  const edits = rNotebook(["v <- 1", "w <- 2", "v"]);
+  edits.r.budget = Infinity;
+  await edits.r.load();
+  await edits.r.run(["c0", "c1", "c2"]);
+  edits.set(0, "v <- 7");
+  const rep = await edits.r.run(["c0", "c2"], { budget: 0 });
+  assert.deepEqual(rep.ran, ["c0", "c2"]);
+  assert.equal(edits.shown.get("c2"), "[1] 7");
+});
+
+// (x <- 1; a slow y <- x (3 s, over a 2 s budget); z <- 1; y.  x and z changed, and c0 and c2 run as asked: c1 is
+// left stale by the budget, and c3, below it, must stay stale too, not rerun through c2 on c1's old value)
+async function staleThroughRequested(run: (nb: ReturnType<typeof rNotebook>) => Promise<RunReport>) {
+  const nb = rNotebook(["x <- 1", "y <- x", "z <- 1", "y"], [], { ms: { 1: 3000 } });
+  nb.r.budget = Infinity;
+  await nb.r.load();
+  assert.deepEqual((await nb.r.run(["c0", "c1", "c2", "c3"])).ran, ["c0", "c1", "c2", "c3"]);
+  nb.set(0, "x <- 2");
+  nb.set(2, "z <- 2");
+  nb.log.length = 0;
+  const rep = await run(nb);
+  assert.deepEqual(rep.ran, ["c0", "c2"]);
+  assert.deepEqual([...rep.stale].sort(), ["c1", "c3"]);
+  assert.deepEqual(nb.log, ["c0", "c2"]);
+  assert.equal(nb.states.get("c3")?.state, "stale");
+}
+
+test("R: a cell below a stale one stays stale through a requested cell between them (runCells, Auto 2 s)", async () => {
+  await staleThroughRequested(async (nb) => { nb.r.budget = 2000; return nb.r.run(["c0", "c2"]); });
+});
+
+test("R: a cell below a stale one stays stale through a requested cell between them (applyEdits, budget 2000)", async () => {
+  await staleThroughRequested((nb) => nb.r.run(["c0", "c2"], { budget: 2000 }));
+});
+
+test("R's opaque cells leave Python notebooks as they were: a cell no other reads reruns nothing", async () => {
+  const nb = notebook(["a = 1", "b = 2", "print(a)"]);
+  nb.r.budget = Infinity;
+  await nb.r.load();
+  await nb.r.run(["c0"]);
+  assert.deepEqual((await nb.r.run(["c1"])).ran, ["c1"]);
+  assert.deepEqual((await nb.r.run(["c0"])).ran, ["c0", "c2"]);
+  assert.equal(analyzeCell("a = 1").opaque, undefined);
+  assert.equal(analyzeCell("v <- 5", "c", { mode: "r", rNames: false }).opaque, true);
+  // (and the flag crosses from the analyzer worker to the page)
+  assert.equal(analysisFromWire(analysisToWire(analyzeCell("v <- 5", "c", { mode: "r", rNames: false }))).opaque, true);
+  assert.equal(analysisFromWire(analysisToWire(analyzeCell("a = 1"))).opaque, undefined);
+});
+
+// ---- plan: what a Run needs run first (the page says it, and asks before a slow one: web/notebook/notebook.js's
+// upstreamFirst). The planning rows of web/test-reactive-upstream.mjs, here on the scheduler itself.
+test("plan: a cell never run that the cell reads comes first; through a chain, in page order", async () => {
+  const nb = notebook(["a = 10", "b = a + 1", "print(b)"]);
+  // (nothing run, nothing registered: every cell's text is pending, as on a fresh page)
+  assert.deepEqual(await nb.r.plan(["c2"], ["c0", "c1", "c2"]), ["c0", "c1"]);
+  assert.deepEqual(await nb.r.plan(["c1"], ["c0", "c1", "c2"]), ["c0"]);
+  assert.deepEqual(nb.log, [], "planning runs nothing");
+});
+
+test("plan: a never-run cell the cell doesn't need stays as it is", async () => {
+  const nb = notebook(["a = 1", "z = 5", "print(a)"]);
+  assert.deepEqual(await nb.r.plan(["c2"], ["c0", "c1", "c2"]), ["c0"]);
+});
+
+test("plan: a cell that ran and was edited since (its new text pending) comes first", async () => {
+  const nb = notebook(["a = 1", "print(a)"]);
+  nb.r.budget = Infinity;
+  await nb.r.load();
+  await nb.r.run(["c0"]);
+  assert.deepEqual(await nb.r.plan(["c1"]), [], "nothing stale, nothing pending: nothing first");
+  nb.set(0, "a = 2");
+  assert.deepEqual(await nb.r.plan(["c1"], ["c0"]), ["c0"]);
+});
+
+test("plan: a cell edited to define another name comes first for that name's reader (its new text, not the old)", async () => {
+  const nb = notebook(["a = 1", "print(b)"]);
+  nb.r.budget = Infinity;
+  await nb.r.load();
+  await nb.r.run(["c0"]);
+  nb.set(0, "b = 2");
+  assert.deepEqual(await nb.r.plan(["c1"], ["c0"]), ["c0"]);
+});
+
+test("plan: independent parents come in the page's order, before and after a move", async () => {
+  const nb = notebook(["x = 2", "y = 4", "print(x + y)"]);
+  assert.deepEqual(await nb.r.plan(["c2"], ["c0", "c1", "c2"]), ["c0", "c1"]);
+  nb.move(1, 0); // y = 4, x = 2, print(x + y)
+  assert.deepEqual(await nb.r.plan(["c2"], ["c0", "c1", "c2"]), ["c1", "c0"]);
+});
+
+test("plan: a stale ancestor comes first; the cell itself never does", async () => {
+  const nb = notebook(["a = 1", "b = a + 1", "c = b + 1"]);
+  nb.r.budget = 0;
+  await nb.r.load();
+  await nb.r.run(["c0"]);
+  assert.deepEqual(await nb.r.plan(["c2"]), ["c1"]);
+  assert.deepEqual(await nb.r.plan(["c2"], ["c2"]), ["c1"], "the cell run isn't its own need, pending or not");
+});
+
+test("plan: a name defined only below the cell isn't run first (a run from the top hasn't reached it)", async () => {
+  const nb = notebook(["print(a)", "a = 1"]);
+  assert.deepEqual(await nb.r.plan(["c0"], ["c0", "c1"]), []);
+});
+
+test("plan: each name resolves to its nearest definition above; a cell that doesn't parse is left out", async () => {
+  const nb = notebook(["a = 1", "a = 2", "print(a)"]);
+  assert.deepEqual(await nb.r.plan(["c2"], ["c0", "c1", "c2"]), ["c1"]);
+  const bad = notebook(["a = (", "print(a)"]);
+  assert.deepEqual(await bad.r.plan(["c1"], ["c0", "c1"]), []);
 });

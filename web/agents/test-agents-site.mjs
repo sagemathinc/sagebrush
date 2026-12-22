@@ -12,7 +12,7 @@ const web = join(fileURLToPath(new URL(".", import.meta.url)), "..");
 const fails = [];
 const ok = (c, what) => (console.log(`${c ? "ok  " : "FAIL"} ${what}`), c || fails.push(what));
 
-const FILES = ["agents.js", "connect.md", "connect/copy.js", "connect/index.html", "fleet/fleet.js", "fleet/index.html", "index.html"];
+const FILES = ["agents.js", "connect.md", "connect/copy.js", "connect/index.html", "fleet/fleet.js", "fleet/host.js", "fleet/index.html", "index.html"];
 // (a directory's files, as paths under it, sorted)
 const walk = (dir, rel = "") => existsSync(join(dir, rel)) ? readdirSync(join(dir, rel), { withFileTypes: true }).flatMap((e) => e.isDirectory() ? walk(dir, rel + e.name + "/") : [rel + e.name]).sort() : [];
 const dist = join(web, "dist", "agents");
@@ -110,11 +110,14 @@ ok(JSON.stringify(cmds) === JSON.stringify([`npx -y ${tgz}`, `npx -y ${tgz} --or
   ok(marks.every((m) => agents.includes(m)) && carriers.length === 0, `the agent leg and the canon are in agents.js only (${js.length} other scripts in dist checked; carrying them: ${JSON.stringify(carriers)})`);
 }
 // (and its policy reaches the relay's agent leg on the page's own origin through 'self' (CSP Level 3 matches ws:/wss:
-//  of the same host), with no wss: source of any other host added)
+//  of the same host), with no wss: source of any other host added but the machines' ways in, exactly (web/csp-policy.mts
+//  MACHINE_WAYS, for the fleet page's terminal on a machine; web/test-machine-csp.mjs pins that list))
 {
+  const WAYS = ["wss://*.proxy.runpod.net", "wss://*.trycloudflare.com"];
   const rule = /^\/agents\/\*\n((?:[ \t].*\n?)*)/m.exec(readFileSync(join(web, "dist", "_headers"), "utf8"))?.[1] ?? "";
   const connect = /connect-src ([^;]*)/.exec(rule)?.[1] ?? "";
-  ok(connect.split(/\s+/).includes("'self'") && !/(^|\s)wss:/.test(connect) && !/wss:\/\/\*/.test(connect), `/agents/*'s connect-src: 'self', and no other host's wss: (${connect})`);
+  const words = connect.split(/\s+/), rest = words.filter((w) => !WAYS.includes(w)).join(" ");
+  ok(words.includes("'self'") && WAYS.every((w) => words.includes(w)) && !/(^|\s)wss:/.test(rest) && !/wss:\/\/\*/.test(rest), `/agents/*'s connect-src: 'self', the machines' ways in, and no other host's wss: (${connect})`);
 }
 
 // (the site, as web/site-dir.mts decides it: web/site present and SAGEBRUSH_NO_SITE not 1)

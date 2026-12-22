@@ -128,7 +128,7 @@ class _Hold:
 _HOLD = _Hold()
 _CTRL = []  # (the worker's console control routine, kept alive as long as it is installed)
 _RETRIES = 64  # (the exit cleanup's attempts when interrupted, before it gives up and reports)
-_RETIRED = []  # (and after: a break already on the control thread when it was removed may still run it, grader)
+_RETIRED = []  # (and after: a break already on the control thread when it was removed may still run it, the test review)
 
 
 def _ignore_sigint():
@@ -259,15 +259,15 @@ def _break_as_sigint(nt=None, boundary=None, at_exit=None, report=None, drain_s=
             # (first, SIGINT ignored: a conversion still in flight may deliver its SIGINT during the drain, and the
             # worker's handler would otherwise raise KeyboardInterrupt out of this cleanup; at exit nothing restores
             # it.  Off the main thread signal.signal can't be called, and the KeyboardInterrupt catch below does it)
-            # (each KeyboardInterrupt below is a real SIGINT or SIGBREAK delivered before (0) took effect, astra2,
-            # grader: the cleanup starts again from (0); every step is idempotent, so a retry finishes it)
+            # (each KeyboardInterrupt below is a real SIGINT or SIGBREAK delivered before (0) took effect, the correctness review,
+            # the test review: the cleanup starts again from (0); every step is idempotent, so a retry finishes it)
             for _ in range(_RETRIES):
                 try:
                     _ignore_sigint()
                     return _retire()
                 except KeyboardInterrupt:
                     continue
-            # (exhausted, astra2: the routine is left as it is, recorded in _CTRL and so alive, possibly not even
+            # (exhausted, the correctness review: the routine is left as it is, recorded in _CTRL and so alive, possibly not even
             # closing; the exhaustion is reported, and the process's exit proceeds; nothing is raised out of here)
             try:
                 report("the console routine's exit cleanup was interrupted %d times and gave up: the routine is left installed (and kept alive)" % _RETRIES)
@@ -289,7 +289,7 @@ def _break_as_sigint(nt=None, boundary=None, at_exit=None, report=None, drain_s=
                     return False
                 state.unregistered = True  # (so a retry after an interruption here never removes it twice)
             # (retired before it leaves _CTRL, each step idempotent, so an interruption between them, and the retry,
-            # never leave it in neither list: never freed, the thunk outlives any call already under way, grader)
+            # never leave it in neither list: never freed, the thunk outlives any call already under way, the test review)
             if r not in _RETIRED:
                 _RETIRED.append(r)
             if r in _CTRL:
@@ -612,7 +612,7 @@ def _worker():
         # (the run's end, in one step under the output lock: what is left of
         # its output drained, its capture sealed, its counts taken, and the
         # reply written, once.  A thread that still holds the run's stream
-        # writes into the sealed capture: dropped, astra PR120-SEM-8)
+        # writes into the sealed capture: dropped, the correctness review PR120-SEM-8)
         done, reply = [], None
         while not done:
             try:

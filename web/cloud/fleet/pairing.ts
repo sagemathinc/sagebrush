@@ -29,8 +29,9 @@ export const PAIRING_HOST_RESUME_MAX_MS = 7 * 24 * 3600_000;
  * limit is CPU time, not time spent awaiting D1, so a lapsed holder may still reach pairHost. What keeps a host in one
  * fleet is fleet_hosts.host, a global key that pairHost inserts only where it is absent. */
 export const PAIRING_CLAIM_MS = 60_000;
-/** A host-pair approval's sign-in age at the claim: the core's own (freshAuth's AUTH_MS, 5 minutes). */
-const AUTH_FRESH_MS = 5 * 60_000;
+/** How long after it is made an approval may be claimed (the security review: a pairing approval doesn't live as long
+ * as a long fresh-auth grant). */
+export const APPROVAL_CLAIM_MS = 15 * 60_000;
 /** A pairing request's body cap. */
 export const PAIRING_BODY_MAX = 4096;
 /** An approval's body: a person's approval and the host's certificate, each one signed object. Fixed, not SIGNED_MAX:
@@ -94,6 +95,12 @@ const HEADERS = { "content-type": "application/json", "cache-control": "no-store
 const json = (status: number, value: unknown) => new Response(JSON.stringify(value), { status, headers: HEADERS });
 const refusal = (code: string, extra: Record<string, unknown> = {}) => json(STATUS[code] ?? 500, { error: code, ...extra });
 const bare = (status: number) => new Response(null, { status, headers: { "cache-control": "no-store" } });
+// (a 503 for missing configuration names what is missing, by name only, never a value, so a DEV gap is obvious from
+//  one request: header fleet-unconfigured)
+const unconfigured = (env: Record<string, unknown>, names: readonly string[]): Response | null => {
+  const missing = names.filter((n) => !env[n]);
+  return missing.length ? new Response(null, { status: 503, headers: { "cache-control": "no-store", "fleet-unconfigured": missing.join(",") } }) : null;
+};
 const utf8 = new TextEncoder(), utf8d = new TextDecoder("utf-8", { fatal: true });
 class Refused extends Error { constructor(readonly code: string, readonly extra: Record<string, unknown> = {}) { super(code); } }
 const no = (code: string, extra?: Record<string, unknown>): never => { throw new Refused(code, extra); };
@@ -119,7 +126,8 @@ export async function handlePairing(req: Request, url: URL, env: Env, getCore: (
   // (the write gate: an approve not under the signer's deps is refused before anything, its body included, is read)
   if (path === APPROVE && deps?.signedWrites !== true) return refusal("signer_required");
   const db = env.FLEET_DB, aud = env.FLEET_AUD;
-  if (!db || !aud || !env.LEASE_KEY_SEED) return bare(503);
+  const gap = unconfigured(env as unknown as Record<string, unknown>, ["FLEET_DB", "FLEET_AUD", "LEASE_KEY_SEED"]);
+  if (gap || !db || !aud || !env.LEASE_KEY_SEED) return gap ?? bare(503);
   const core = getCore();
   const now = hooks.now ?? (() => Date.now());
   try {
@@ -139,7 +147,7 @@ export async function handlePairing(req: Request, url: URL, env: Env, getCore: (
     if (s.kind !== "ok") return refusal("unauthenticated");
     if (!ACCOUNT.test(s.account)) return bare(500);
     if (path === LOOKUP) return await lookup(db, core, codeKey, now, s.account, (req.headers.get("cf-connecting-ip") ?? "unknown").slice(0, 64), body);
-    return await approve(db, core, aud, now, hooks, s.account, s.reauthMs, body, { codeKey, issuer: env.WORKOS_ISSUER ?? null, identity: s.identity ?? null });
+    return await approve(db, core, aud, now, hooks, s.account, s.reauthMs, s.freshUntil ?? null, body, { codeKey, issuer: env.WORKOS_ISSUER ?? null, identity: s.identity ?? null });
   } catch (e) {
     if (e instanceof Refused) return refusal(e.code, e.extra);
     const code = codeOf(e);
@@ -349,7 +357,7 @@ async function lookup(db: D1, core: PairingCore, codeKey: CryptoKey, now: () => 
 /** What an attested approve checks its attestation against beyond the pairing: the code key, the session's own sign-in. */
 type AttestDeps = { codeKey: CryptoKey; issuer: string | null; identity: (() => Promise<{ issuer: string; subject: string } | null>) | null };
 
-async function approve(db: D1, core: PairingCore, aud: string, now: () => number, hooks: PairingHooks, account: string, reauthMs: number | null, bytes: Uint8Array, attest: AttestDeps): Promise<Response> {
+async function approve(db: D1, core: PairingCore, aud: string, now: () => number, hooks: PairingHooks, account: string, reauthMs: number | null, freshUntil: number | null, bytes: Uint8Array, attest: AttestDeps): Promise<Response> {
   const t = now();
   if (!(await bucket(db, `pair-approve:${account}`, PAIRING_LIMITS.approvesPerAccount, MINUTE, t, core.newId()))) no("rate");
   // (an attested approve also carries the pairing attestation, P1': in the body, never in a URL)
@@ -369,7 +377,15 @@ async function approve(db: D1, core: PairingCore, aud: string, now: () => number
   // 2. the approval, against the STORED pairing (never the request), with a fresh sign-in
   const spent = new Set((await db.prepare("SELECT approval FROM fleet_pairing_approvals WHERE pairing = ?1").bind(p.pairing).all<{ approval: string }>()).results.map((r) => r.approval));
   const expect = { kind: "host-pair", requester: { pairing: p.pairing }, subject: { host: p.host, sign_key: p.sign_key, enc_key: p.enc_key, fingerprint: p.fingerprint, name: p.name } };
-  const a = await core.verifyApproval(approvalBytes, { aud, fleet, chain: chain!.state, now: t, checkAuthTime: true, current: null, used: (id: string) => spent.has(id), expect });
+  // (the signed sign-in is checked against this session's own grant at the claim below (reauthCovers), unconditionally,
+  //  before anything is written: that replaces the core's fixed-age check of it here)
+  const a = await core.verifyApproval(approvalBytes, { aud, fleet, chain: chain!.state, now: t, checkAuthTime: false, current: null, used: (id: string) => spent.has(id), expect });
+  // (the checks' own sample decides first: a sign-in outside this session's grant, or ahead of the skew, is refused here,
+  //  before anything else is read; the claim below checks it again at its own fresh sample)
+  if (!reauthCovers(reauthMs, freshUntil, a.auth_time_ms, t)) no("stale_auth");
+  // (an approval names the chain it was made on: never one ahead of this fleet's head; an older one still counts, as the
+  //  device must count at the head too and the approval lives at most 10 minutes; SEC, #6740)
+  if (!(Number.isSafeInteger(a.chain_seq) && a.chain_seq <= chain!.head.seq)) no("approval_stale");
   // 3. the certificate's body names exactly the stored keys, in this account's fleet (pairHost verifies it in full)
   const cert = core.parseCanonical(certBytes, core.SIGNED_MAX)?.body;
   if (!cert || typeof cert !== "object") no("bad_form");
@@ -402,10 +418,13 @@ async function approve(db: D1, core: PairingCore, aud: string, now: () => number
   // the lease runs from it: a claim can't cross an expiry that the earlier sample didn't see
   const tc = now();
   if (tc >= a.not_after_ms || tc < a.at_ms - 5 * 60_000) no("approval_stale");
-  if (!(tc - a.auth_time_ms <= AUTH_FRESH_MS && a.auth_time_ms <= tc + AUTH_FRESH_MS)) no("stale_auth");
-  // (and that sign-in is this request session's own re-authentication, as for a chain append: the approval's signed
-  // auth_time alone could claim a fresh sign-in under a session that last signed in long ago, or under another session)
-  if (!reauthCovers(reauthMs, a.auth_time_ms, tc)) no("stale_auth");
+  // (an approval is claimed promptly: at most APPROVAL_CLAIM_MS after it was made, whatever the session's grant, so a
+  //  leaked pair code is good only briefly)
+  if (tc > a.at_ms + APPROVAL_CLAIM_MS) no("approval_stale");
+  // (and its sign-in is this request session's own re-authentication, within the session's own grant (fresh_until, as
+  // stored: End now ends it), as for a chain append: the approval's signed auth_time alone could claim a fresh sign-in
+  // under a session that last signed in long ago, or under another session)
+  if (!reauthCovers(reauthMs, freshUntil, a.auth_time_ms, tc)) no("stale_auth");
   // (an attested approve's attestation is still within its life at this same fresh sample, as the approval and the
   //  sign-in are: verified at t above, it may have run out during the reads since. Nothing is written yet)
   if (attested && attested.exp_s + ATTEST_SKEW_S <= Math.floor(tc / 1000)) no("attestation_invalid", { reason: "expired" });
@@ -441,7 +460,7 @@ async function approve(db: D1, core: PairingCore, aud: string, now: () => number
       fleet: fleet!, aud, bytes: certBytes,
       // (an attested approve's record and the gpu-course marker, in the pairing's own batch: they exist exactly when it paired)
       ...(attested ? { extra: (h: { host: string; sign_key: string; fingerprint: string }) => attestedPairStmts(db, { ...attested!, fleet: fleet!, ...h, at_ms: tc }) } : {}),
-      authorize: async (state) => { await core.verifyApproval(approvalBytes, { aud, fleet, chain: state, now: now(), checkAuthTime: true, current: null, used: () => false, expect }); },
+      authorize: async (state) => { await core.verifyApproval(approvalBytes, { aud, fleet, chain: state, now: now(), checkAuthTime: false, current: null, used: () => false, expect }); },
     });
   } catch (e) {
     await release(db, claim, p.pairing, null);

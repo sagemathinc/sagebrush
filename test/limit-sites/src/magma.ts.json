@@ -43,6 +43,19 @@
   "owner": "Magma translator",
   "reason": "matches 'unsupported' as a method name: chooses whether to say a construct is not supported yet, refusing nothing new"
  },
+ "src/magma.ts :: pyName :: \" MaximalOrder Signature IntegralBasis ClassNumber ClassGroup UnitGroup Regulator UnitRank Decomposition\").split(\" \")); #0": {
+  "class": "none",
+  "owner": "Magma compatibility",
+  "reason": "MaximalOrder is an intrinsic's name, not a cap: call-position lists, its argument dispatch and docstring"
+  },
+ "src/magma.ts :: refuse :: if (bracketDepth(nested) <= MAX_PY_NEST - Math.ceil(this.ind.length / 4 / 5)) return nested; #0": {
+  "class": "1",
+  "disposition": {
+   "1": "shared"
+  },
+  "owner": "Magma translator",
+  "reason": "the Magma translator's parser protection: a statement past the parser's budget, past what the engine compiles (brackets with indentation, indentation alone), or with an operator chain past its cap is refused in words, never a host stack overflow or Python error"
+ },
  "src/magma.ts :: refuse :: if (steps.length > MAX_OPS) this.refuse(TOO_LONG); #0": {
   "class": "1",
   "disposition": {

@@ -4,7 +4,7 @@
 // reaches it only through its installer, in server.ts). A widening batch (an append, a pairing, a grant) carries the
 // chain head it was verified against and writes nothing if the head has moved (§2.4); the caller then re-reads the chain
 // and verifies once more. A revocation only narrows: it needs no head, and nothing ever undoes it.
-import { GATE_OPEN_SQL, type D1, type D1Stmt } from "./store.ts";
+import { GATE_OPEN_SQL, gpuCourseForeign, type D1, type D1Stmt } from "./store.ts";
 
 /** The parts of the fleet core these writers use (the mirrored core's own functions). */
 export interface WriterCore {
@@ -70,6 +70,27 @@ export const HOSTS_MAX = 64;
  */
 export const HOST_ROWS_MAX = 256;
 
+/** How far an entry's at_ms may be from the service's clock (5 minutes, the clock skew; AUTH_SKEW_MS bounds a sign-in's the same way). */
+export const ENTRY_SKEW_MS = 300_000;
+/** A browser binding's longest life (SEC B9, Dec 8 2026: rebinding is one click). The core allows 30 days. */
+export const BIND_MAX_MS = 7 * 24 * 3600_000;
+/** Live bindings one device may hold at once (SEC B9). */
+export const BINDINGS_PER_DEVICE_MAX = 5;
+
+/**
+ * The service's own rules for a bind, beyond the core's (SEC B9, Dec 8 2026): bound purposes exactly ["channel-sign"],
+ * not_after_ms at most BIND_MAX_MS after at_ms, and the device holding at most BINDINGS_PER_DEVICE_MAX live bindings
+ * after it (a renewal supersedes its old one, so it doesn't count twice). The core already checks the signer is the
+ * live root device, the keys, the algs and the request. Null when allowed, else the refusal's code.
+ */
+export function bindPolicy(body: { at_ms: number; not_after_ms: number; device: string; bound: { purpose: string }[] }, next: { bindings: Map<string, { device: string; seq_ended: number | null; not_after_ms: number }> }, now: number): string | null {
+  if (!Array.isArray(body.bound) || body.bound.length !== 1 || body.bound[0]?.purpose !== "channel-sign") return "bad_form";
+  if (!(body.not_after_ms - body.at_ms <= BIND_MAX_MS)) return "bad_form";
+  let live = 0;
+  for (const b of next.bindings.values()) if (b.device === body.device && b.seq_ended === null && b.not_after_ms > now) live++;
+  return live > BINDINGS_PER_DEVICE_MAX ? "limit" : null;
+}
+
 /**
  * Append one chain entry under the person's `account` (the reads scope r4 §1): the core checks it against the stored
  * chain (auth_time included), then ONE batch. A genesis binds the fleet to the account in that batch, only if neither
@@ -77,7 +98,7 @@ export const HOST_ROWS_MAX = 256;
  * read-back decides: ok, or not_found (another account's fleet: the same answer as for any fleet that isn't yours),
  * not_granted (this account already has another fleet), or chain_fork (this account's own conflicting entry).
  */
-export async function appendChainEntry(db: D1, core: WriterCore, input: { fleet: string; aud: string; bytes: Uint8Array; now: number; account: string }, hooks: WriterHooks = {}): Promise<{ ok: true; seq: number } | { refused: string }> {
+export async function appendChainEntry(db: D1, core: WriterCore, input: { fleet: string; aud: string; bytes: Uint8Array; now: number; account: string; sessionChecked?: true }, hooks: WriterHooks = {}): Promise<{ ok: true; seq: number } | { refused: string }> {
   // (a later entry is judged only for the fleet's own account, before its chain is read)
   const owner = await db.prepare("SELECT account FROM fleet_accounts WHERE fleet = ?1").bind(input.fleet).first<{ account: string }>();
   if (owner && owner.account !== input.account) return { refused: "not_found" };
@@ -86,9 +107,21 @@ export async function appendChainEntry(db: D1, core: WriterCore, input: { fleet:
   let seq: unknown = null;
   try { seq = core.parseCanonical(input.bytes)?.body?.seq; } catch { /* (the core refuses the form below) */ }
   if (!owner && typeof seq === "number" && seq !== 0) return { refused: "not_found" };
-  if (owner && seq === 0) return { refused: "chain_fork" };
+  // (a genesis sent again, byte for byte, after a lost answer: already applied, so the page can confirm its own fleet;
+  //  any other genesis for an owned fleet is a fork)
+  if (owner && seq === 0) {
+    const first = await db.prepare("SELECT bytes FROM fleet_chain_entries WHERE fleet = ?1 AND seq = 0").bind(input.fleet).first<{ bytes: string }>();
+    return first && first.bytes === text(input.bytes) ? { ok: true, seq: 0 } : { refused: "chain_fork" };
+  }
   const chain = owner ? await loadChain(db, core, input.fleet, input.aud) : null;
-  const next = (await core.applyChainEntry(chain ? chain.state : null, input.bytes, { aud: input.aud, fleet: input.fleet, now: input.now, checkAuthTime: true })).state;
+  const next = (await core.applyChainEntry(chain ? chain.state : null, input.bytes, { aud: input.aud, fleet: input.fleet, now: input.now, checkAuthTime: input.sessionChecked !== true })).state;
+  const body = core.parseCanonical(input.bytes)?.body as { op?: string; at_ms?: number; not_after_ms?: number; device?: string; bound?: { purpose: string }[] };
+  // (every entry's own clock within the service's: an entry dated far off can't be kept to be used later or earlier)
+  if (typeof body?.at_ms !== "number" || Math.abs(input.now - body.at_ms) > ENTRY_SKEW_MS) return { refused: "bad_form" };
+  if (body.op === "bind") {
+    const refused = bindPolicy(body as Required<typeof body>, next as unknown as Parameters<typeof bindPolicy>[1], input.now);
+    if (refused) return { refused };
+  }
   const prev = chain ? chain.head : { seq: -1, hash: "" };
   if (hooks.beforeBatch) await hooks.beforeBatch(0);
   // ?1 fleet  ?2 seq  ?3 text  ?4 prev seq  ?5 prev hash  ?6 account
@@ -109,6 +142,12 @@ export async function appendChainEntry(db: D1, core: WriterCore, input: { fleet:
   if (!row) throw new Error("the append's read-back returned no row");
   if (row.owner !== null && row.owner !== input.account) return { refused: "not_found" };
   if (row.mine !== null && row.mine !== input.fleet) return { refused: "not_granted" };
+  // (two identical genesis POSTs racing: the one that lost the insert finds its own bytes already stored, under its own
+  //  account, and answers as the replay above does, so both see {ok, seq 0} and one entry is kept)
+  if (next.seq === 0 && row.owner === input.account) {
+    const first = await db.prepare("SELECT bytes FROM fleet_chain_entries WHERE fleet = ?1 AND seq = 0").bind(input.fleet).first<{ bytes: string }>();
+    if (first && first.bytes === text(input.bytes)) return { ok: true, seq: 0 };
+  }
   return { refused: "chain_fork" };
 }
 
@@ -189,8 +228,15 @@ export interface Pair { transfer: string; receipt: string }
 export type GrantResult = { ok: true; gen: number; reapply: boolean; replayed: boolean; pairs: Pair[] } | { refused: string };
 
 const TEN_MIN = 600_000, WINDOW_MS = 300_000;
-/** A signed write's sign-in is fresh this long (ms): the core's AUTH_MS (its freshAuth), which it doesn't export. */
-export const AUTH_MS = 300_000;
+/** `sessionChecked`: the caller (person.ts, the service's own submit paths) has just checked the signed sign-in against
+ * this session's own grant (reauthCovers), which replaces the core's fixed-age check of it; every other caller keeps
+ * the core's. */
+/** A signed write's sign-in is fresh this long (ms): the core's AUTH_MAX_AGE_MS (its freshAuth), which it doesn't export.
+ * 15 minutes, cocalc-ai's default fresh-auth window (William, Dec 9 2026). Served to the signer page as fresh_ms. */
+export const AUTH_MAX_AGE_MS = 900_000;
+/** How far ahead of the service's clock a sign-in time may be (ms): the core's AUTH_SKEW_MS, the 5-minute clock skew.
+ * test-fleet-auth-window.mjs keeps every copy of both equal. */
+export const AUTH_SKEW_MS = 300_000;
 /** §1.8: agents in one grant, so transfers in one request. */
 export const TRANSFERS_MAX = 64;
 /** The stored result's bytes (the JSON of its receipt pairs): the migration's CHECK is the same bound. */
@@ -204,7 +250,7 @@ export const RESULT_MAX = 1_048_576;
  * `serviceKeys` are the keys the Worker holds (the current one, and the next during a rotation): receipts are signed by
  * the one the fleet's chain has in force at the verified head.
  */
-export async function applyGrant(db: D1, core: WriterCore, input: { fleet: string; aud: string; grant: Uint8Array; transfers: Uint8Array[]; now: number; serviceKeys: ServiceKey[] },
+export async function applyGrant(db: D1, core: WriterCore, input: { fleet: string; aud: string; grant: Uint8Array; transfers: Uint8Array[]; now: number; serviceKeys: ServiceKey[]; sessionChecked?: true },
   hooks: WriterHooks = {}): Promise<GrantResult> {
   const { fleet, aud, now } = input;
   if (input.transfers.length > TRANSFERS_MAX) core.refuse("limit", "transfers in one request");
@@ -233,7 +279,7 @@ export async function applyGrant(db: D1, core: WriterCore, input: { fleet: strin
     if (host.revoked) return { refused: "host_revoked" };
     const cur = await db.prepare("SELECT gen, bytes FROM fleet_grants WHERE fleet = ?1 AND host = ?2 ORDER BY gen DESC LIMIT 1").bind(fleet, g.host).first<{ gen: number; bytes: string }>();
     const current = cur ? { gen: cur.gen, bytes: core.enc(cur.bytes), body: core.parseCanonical(core.enc(cur.bytes)).body as Grant } : null;
-    const v = await core.verifyGrant(input.grant, { ...ctx, cert: { body: { host: g.host }, hash: host.cert }, current, now, checkAuthTime: true });
+    const v = await core.verifyGrant(input.grant, { ...ctx, cert: { body: { host: g.host }, hash: host.cert }, current, now, checkAuthTime: input.sessionChecked !== true });
     // (§3.2: the byte-identical re-apply of the accepted grant is accepted with no effect. With transfers, only the
     // request's exact retry, served above, may name an accepted generation: anything else goes to the batch, whose
     // nonce check comes first (a reused nonce is a replay, §3.7.2) and whose generation check refuses the rest)
@@ -246,7 +292,7 @@ export async function applyGrant(db: D1, core: WriterCore, input: { fleet: strin
       const b = (await core.verifyAgentTransfer(t.bytes, ctx)).body;
       if (b.not_after_ms <= b.at_ms || b.not_after_ms - b.at_ms > TEN_MIN) core.refuse("bad_form", "a transfer lives at most 10 minutes");
       if (now < b.at_ms - WINDOW_MS || now >= b.not_after_ms) core.refuse("grant_expired");
-      if (!(now - b.auth_time_ms <= AUTH_MS && b.auth_time_ms <= now + AUTH_MS)) core.refuse("stale_auth");
+      if (!(now - b.auth_time_ms <= AUTH_MAX_AGE_MS && b.auth_time_ms <= now + AUTH_SKEW_MS)) core.refuse("stale_auth");
       if (moved.has(b.agent)) core.refuse("bad_form", "one agent moved twice in one request");
       moved.add(b.agent);
       if (nonces.has(b.nonce)) replayInRequest = true;
@@ -342,6 +388,8 @@ async function grantBatch(db: D1, d: {
     check("agent_revoked", "EXISTS (SELECT 1 FROM fleet_agents WHERE agent = ?2 AND fleet = ?3 AND revoked = 1) OR EXISTS (SELECT 1 FROM fleet_revocations WHERE fleet = ?3 AND kind = 'agent' AND id = ?2)", t.agent, d.fleet);
   // 4. to_host paired, unrevoked, with the certificate the grant names and the fingerprint each transfer names
   check("unknown_host", "NOT EXISTS (SELECT 1 FROM fleet_hosts WHERE host = ?2 AND fleet = ?3)", d.host, d.fleet);
+  // (G3: a gpu-course host is its member's only; store.ts gpuCourseForeign, census-pinned by test-fleet-g3.mjs)
+  check("not_granted", gpuCourseForeign("?2", "?3"), d.host, d.fleet);
   check("host_revoked", "EXISTS (SELECT 1 FROM fleet_hosts WHERE host = ?2 AND fleet = ?3 AND revoked = 1)", d.host, d.fleet);
   check("not_granted", "NOT EXISTS (SELECT 1 FROM fleet_host_certs WHERE fleet = ?3 AND host = ?2 AND cert = ?4)", d.host, d.fleet, d.cert);
   for (const t of d.transfers) check("not_granted", "NOT EXISTS (SELECT 1 FROM fleet_hosts WHERE host = ?2 AND fleet = ?3 AND fingerprint = ?4)", d.host, d.fleet, t.to_host_key);

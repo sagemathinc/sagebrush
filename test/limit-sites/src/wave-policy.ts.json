@@ -1,27 +1,27 @@
 {
  "src/wave-policy.ts ::  :: budget: number | null; #0": {
   "class": "none",
-  "owner": "sagebrush-remote-compute",
+  "owner": "remote compute",
   "reason": "The scheduler's existing automatic-run time budget, passed through the wave plan's signatures and policy (the waves design r3); it refuses nothing."
  },
  "src/wave-policy.ts ::  :: | { kind: \"stale\"; why: \"interrupted\" | \"budget\" | \"ancestor\" | \"approval\"; note?: string } #0": {
   "class": "none",
-  "owner": "sagebrush-remote-compute",
+  "owner": "remote compute",
   "reason": "The reactive scheduler's existing automatic-rerun time budget, and the wave policy's replay of it (src/wave-policy.ts, the waves design r3): an automatic rerun over it is marked stale (\"not rerun automatically\"), never refused; a person's Run runs the cell regardless. It limits no computation."
  },
  "src/wave-policy.ts :: waveDecide :: if (e.auto && !policy.all && policy.budget !== null && (policy.budget <= 0 || st.autoMs + e.est > policy.budget) && !e.parents.some((p) => staleParent(st, p))) { #0": {
   "class": "none",
-  "owner": "sagebrush-remote-compute",
+  "owner": "remote compute",
   "reason": "The reactive scheduler's existing automatic-rerun time budget, and the wave policy's replay of it (src/wave-policy.ts, the waves design r3): an automatic rerun over it is marked stale (\"not rerun automatically\"), never refused; a person's Run runs the cell regardless. It limits no computation."
  },
  "src/wave-policy.ts :: waveDecide :: return { kind: \"stale\", why: \"budget\" }; #0": {
   "class": "none",
-  "owner": "sagebrush-remote-compute",
+  "owner": "remote compute",
   "reason": "The reactive scheduler's existing automatic-rerun time budget, and the wave policy's replay of it (src/wave-policy.ts, the waves design r3): an automatic rerun over it is marked stale (\"not rerun automatically\"), never refused; a person's Run runs the cell regardless. It limits no computation."
  },
  "src/wave-policy.ts :: waveEnvelopeInvalid :: if (!isPlain(p) || typeof p.all !== \"boolean\" || !(p.budget === null || (typeof p.budget === \"number\" && Number.isFinite(p.budget)))) return \"the wave's policy\"; #0": {
   "class": "none",
-  "owner": "sagebrush-remote-compute",
+  "owner": "remote compute",
   "reason": "The wave envelope's validation of the scheduler's automatic-run time budget field (null or a finite number), before anything is admitted; it limits nothing, it refuses a malformed wave."
  }
 }

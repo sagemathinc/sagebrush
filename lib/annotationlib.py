@@ -401,6 +401,80 @@ def _constant(value):
     return _Node(repr(value))
 
 
+_Template = type(t"")
+
+
+# (Sagebrush: CPython's _template_to_ast and ast.unparse of it, as text: a t-string literal of each field's expression
+# as written, or, when one is blank or doesn't parse, a call of Template and Interpolation)
+def _template_text(template):
+    literal = all(part.expression.strip() for part in template.interpolations)
+    if literal:
+        try:
+            for part in template.interpolations:
+                # (an expression as a coroutine's, so an await is one too: t'{await f()}', as CPython 3.14.10
+                # writes it)
+                compile(f"async def _():\n return ({part.expression})\n", "<annotation>", "exec")
+        except (SyntaxError, ValueError):
+            literal = False
+    if not literal:
+        args = []
+        for part in template:
+            if isinstance(part, str):
+                args.append(_constant(part).text)
+            else:
+                fields = (part.value, part.expression, part.conversion, part.format_spec)
+                args.append("Interpolation(" + ", ".join(_constant(f).text for f in fields) + ")")
+        return f"Template({', '.join(args)})"
+    # (as CPython 3.14.10 writes it: the text escaped as repr() escapes it and its braces doubled; each expression
+    # exactly as written, after a space when it starts with a brace (t'{ {}}', not the escaped brace '{{'); a format
+    # spec's braces doubled (t'{1:{{2}}}'); in the first of ', ", three " and three ' that neither the text nor an
+    # expression holds, a single quote only when no expression spans lines: t"{'\n'}", and t\"\"\"...\"\"\" for an
+    # expression with both quotes; when each is held, in three ' with the text's ' escaped)
+    def pieces(escape_quote=False):
+        out = []
+        for part in template:
+            if isinstance(part, str):
+                text = _escape_text(part)
+                if escape_quote:
+                    text = text.replace("'", "\\'")
+                out.append(text.replace("{", "{{").replace("}", "}}"))
+            else:
+                field = "{" + (" " if part.expression.startswith("{") else "") + part.expression
+                if part.conversion:
+                    field += "!" + part.conversion
+                if part.format_spec:
+                    field += ":" + _escape_text(part.format_spec).replace("{", "{{").replace("}", "}}")
+                out.append(field + "}")
+        return "".join(out)
+
+    held = list(template.strings) + [p.expression for p in template.interpolations] + \
+        [p.format_spec for p in template.interpolations]
+    multiline = any("\n" in p.expression for p in template.interpolations)
+    body = pieces()
+    for quote in ("'", '"', 3 * '"', 3 * "'"):
+        if multiline and len(quote) == 1:
+            continue
+        # (a triple quote not right after a quote of its own kind, which would close it early)
+        if not any(quote in h for h in held) and not body.endswith(quote[0]):
+            return "t" + quote + body + quote
+    return "t" + 3 * "'" + pieces(escape_quote=True) + 3 * "'"
+
+
+
+def _escape_text(text):
+    """A string's text as repr() writes it inside its quotes, no quote escaped: backslashes, line breaks, tabs and
+    unprintable characters escaped, any other character as it is."""
+    out = []
+    for ch in text:
+        if ch == "\\":
+            out.append("\\\\")
+        elif ch.isprintable() or ch in "'\"":
+            out.append(ch)
+        else:
+            out.append(repr(ch)[1:-1])
+    return "".join(out)
+
+
 _EXTRA_NAME = __import__("re").compile(r"\b__annotationlib_name_\d+__\b")
 
 
@@ -439,6 +513,8 @@ class _Stringifier:
     def __convert_to_ast(self, other):
         if isinstance(other, _Stringifier):
             return other.__ast_node__, other.__extra_names__
+        elif type(other) is _Template:
+            return _Node(_template_text(other)), None
         elif (
             # In STRING format we don't bother with the create_unique_name() dance;
             # it's better to emit the repr() of the object instead of an opaque name.
@@ -747,6 +823,8 @@ def type_repr(value):
         if module is None or module == "builtins":
             return value.__qualname__
         return f"{module}.{value.__qualname__}"
+    elif isinstance(value, _Template):
+        return _template_text(value)
     if value is ...:
         return "..."
     return repr(value)
@@ -915,6 +993,8 @@ def _stringify_single(anno):
     # We have to handle str specially to support PEP 563 stringified annotations.
     elif isinstance(anno, str):
         return anno
+    elif isinstance(anno, _Template):
+        return _template_text(anno)
     else:
         return repr(anno)
 

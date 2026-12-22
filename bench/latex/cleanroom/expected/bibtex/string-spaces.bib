@@ -1,0 +1,35 @@
+
+@string{label = "Prefix "}
+@string{lead = "  Lead"}
+@string{both = "  Mid   dle  "}
+@string{sp = " "}
+@string{chain = label # "Chained "}
+@misc{x, title = label # "Suffix"}
+@misc{y, title = "A" # lead}
+@misc{z, title = "A" # both # "B"}
+@misc{w, title = both}
+@misc{v, title = "A" # sp # sp # "B"}
+@misc{u, title = " Q " # " R "}
+@misc{t, title = {  S  } # label}
+@misc{s, title = label}
+@misc{r, title = "X" # {   } # "Y"}
+@misc{q, title = chain # "End"}
+@misc{p, title = "Pre" # sp, note = sp # "Post"}
+@string{self = " "}
+@string{self = self # "Suffix"}
+@string{self2 = "X"}
+@string{self2 = "Q" # self2 # " Z"}
+@misc{o, title = "A" # self, note = "B" # self2}
+@string{nbsp = " "}
+@string{thin = " "}
+@misc{n, title = "A" # nbsp # "B", note = " C  D "}
+@misc{m, title = "A" # thin # "B", note = "C" # thin # " " # thin # "D"}
+@misc{l, title = "A	
+B", note = "CD"}
+@string{CAFÉ = "Alpha"}
+@string{café = CAFÉ # "Beta"}
+@string{Mx = "One"}
+@string{mX = MX # "Two"}
+@misc{k, title = café, note = cafÉ # mx}
+@misc{j, title = "Title:" # nbsp # "Second Word", note = "Note: Third Word"}
+@misc{i, title = "Title:Second Word", note = "Note:" # sp # "Third Word"}
