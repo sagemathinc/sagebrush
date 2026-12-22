@@ -26,6 +26,7 @@
   "rill-tests/closures/test_2.R",
   "rill-tests/closures/test_3.R",
   "rill-tests/closures/test_5.R",
+  "rill-tests/closures/test_13076.R",
   "rill-tests/closures/test_4.R",
   "rill-tests/core/test_2.R",
   "rill-tests/core/test_3.R",

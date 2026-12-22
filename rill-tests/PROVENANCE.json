@@ -94,6 +94,11 @@
     "locale_name": "C.UTF-8"
    }
   },
+  "rill-tests/closures/test_13076.R": {
+   "cases": 99,
+   "out_sha256": "c46981d0e843f280fb3c0e400f1e7264c77391fa7684fce5624151e465e6e947",
+   "r_sha256": "43ec37514c66e02bca5a80e05b323f464bcaa05833e58beae7b2efc330435b8d"
+  },
   "rill-tests/closures/test_2.R": {
    "cases": 16,
    "out_sha256": "20d85d9be2ec9ba6d09bad940d63ddabeb9369d79a45b1fe744821411a734d82",

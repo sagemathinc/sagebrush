@@ -1316,6 +1316,36 @@ class Session:
 
     # ---------------------------------------------------------------- replacement
 
+    def _own_function(self, name):
+        """The user's function that a call of name finds first, or None where that is a package's or base's."""
+        frame = self.frame
+        while True:
+            v, owner = self._binding(name, frame)
+            if v is None:
+                return None
+            if isinstance(v, _Promise):
+                v = self.evaluate(v)
+            if isinstance(v, (RClosure, RBuiltin)):
+                return v
+            if owner is None:
+                return None
+            frame = owner.parent
+
+    def _replacing_call(self, st, what, k, f):
+        """The call of the user's function f for level k's getter, or its "f<-": on the object so far, the level's other
+        arguments as written (forced if and when f uses them, R 4.5.3) and the value; named as R names it,
+        `foo<-`(`*tmp*`, value = 3)."""
+        if self.scopes or self.data_columns is not None:
+            raise NotSupported("a user closure called inside a data environment")
+        lv = st["levels"][k]
+        if lv.fn.name in ("$", "@"):
+            raise NotSupported("a user's own `%s%s`" % (lv.fn.name, "<-" if what == "set" else ""))
+        rest = lv.args[1:]
+        value = [("value", st["new"])] if what == "set" else []
+        shown = Lang(Sym(lv.fn.name + "<-") if what == "set" else lv.fn, [(None, sym("*tmp*"))] + st["written"][k].args[1:] + value)
+        first = (lv.args[0][0], _Literal(st["objs"][k]))
+        return ShownCall(f, [first] + rest + [(n, _Literal(v)) for n, v in value], shown)
+
     def _replace(self, e, st, val, konts):
         """One step of `f(x, ...) <- value` (R's *tmp* rewrite, design §8.3): st is None when the value has just
         been evaluated.  Then the getters run outward from x (every level but the outermost), and the "f<-"
@@ -1332,14 +1362,23 @@ class Session:
             if isinstance(t, Sym):
                 var = t.name
             elif isinstance(t, RVector) and t.type == "character" and len(t.data) == 1:
-                var = t.data[0]
+                # (names("x") <- v, where "x" <- v assigns: R 4.5.3)
+                raise RError("target of assignment expands to non-language object", e)
             else:
                 raise RError("invalid (do_set) left-hand side to assignment", e)
+            # (x[...] <- v: the arguments a `...` passes on; `written` keeps the call for messages)
+            written = levels
+            for lv in written:
+                for _, a in lv.args:
+                    if isinstance(a, Sym) and a.name == "..." and levels is written:
+                        levels = [Lang(lw.fn, lw.args[:1] + self._expand_dots(lw.args[1:], True)) for lw in written]
             setters = []
             for k, lv in enumerate(levels):
                 if lv.fn.name == "$" and (len(lv.args) != 2 or _dollar_name(lv.args[1][1]) is None):
                     raise NotSupported("this replacement target")
-                f = self.builtins.get(lv.fn.name + "<-")
+                f = self._own_function(lv.fn.name + "<-") or self.builtins.get(lv.fn.name + "<-")
+                if isinstance(f, RBuiltin):
+                    f = self.function(f.name, e)
                 if f is None:
                     # (R's message, with the note for a replacement function R has and Rill doesn't yet)
                     raise RError('could not find function "%s<-"' % lv.fn.name + _later(lv.fn.name + "<-"), e)
@@ -1359,11 +1398,16 @@ class Session:
             else:
                 objs[-1] = self.lookup(var)
             steps = [("get", k) for k in range(n - 1, 0, -1)] + [("set", k) for k in range(n)]
-            st = {"value": val, "new": val, "levels": levels, "setters": setters, "var": var, "objs": objs, "frame": frame,
+            st = {"value": val, "new": val, "levels": levels, "written": written, "setters": setters, "var": var, "objs": objs, "frame": frame,
                   "steps": steps, "cur": None, "pending": [], "args": [], "at": None}
         else:
             k, j = st["at"]
-            st["args"].append((st["levels"][k].args[j][0], val))
+            if j == "get":
+                st["objs"][k - 1] = val
+            elif j == "set":
+                st["new"] = val
+            else:
+                st["args"].append((st["levels"][k].args[j][0], val))
         while True:
             nxt = self._repl_next(st)
             if nxt is not None:
@@ -1374,8 +1418,9 @@ class Session:
                 lv, objs = st["levels"][k], st["objs"]
                 if what == "get":
                     # (under the getter's own call, on R's *tmp*: "Error in `*tmp*`[[3]] : subscript out of bounds")
-                    got = Lang(lv.fn, [(None, sym("*tmp*"))] + lv.args[1:])
-                    objs[k - 1] = self._apply(self.function(lv.fn.name, e), got, [(None, objs[k])] + st["args"])
+                    own = self._own_function(lv.fn.name)
+                    got = Lang(lv.fn, [(None, sym("*tmp*"))] + st["written"][k].args[1:])
+                    objs[k - 1] = self._apply(self.function(own.name if own else lv.fn.name, e), got, [(None, objs[k])] + st["args"])
                 else:
                     st["new"] = self._apply(st["setters"][k], e, [(None, objs[k])] + st["args"] + [("value", st["new"])])
                 st["cur"] = None
@@ -1383,7 +1428,12 @@ class Session:
                 self._bind(st["frame"], st["var"], st["new"])
                 return None, st
             st["cur"] = st["steps"].pop(0)
-            k = st["cur"][1]
+            what, k = st["cur"]
+            own = st["setters"][k] if what == "set" else self._own_function(st["levels"][k].fn.name)
+            if isinstance(own, RClosure):
+                st["cur"], st["at"] = None, (k, what)
+                konts.append(("repl", e, st))
+                return self._replacing_call(st, what, k, own), st
             if st["cur"][0] == "set" and st["levels"][k].fn.name == "[" and has_class(st["objs"][k], "Date") and \
                     (st["new"] is NULL or (isinstance(st["new"], (RVector, RList)) and not st["new"].data)) and \
                     not any(name in ("x", "value") for name, _ in st["levels"][k].args[1:]):
