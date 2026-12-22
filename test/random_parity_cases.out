@@ -1,0 +1,917 @@
+# names
+['Random', 'SystemRandom', 'betavariate', 'binomialvariate', 'choice', 'choices', 'expovariate', 'gammavariate', 'gauss', 'getrandbits', 'getstate', 'lognormvariate', 'normalvariate', 'paretovariate', 'randbytes', 'randint', 'random', 'randrange', 'sample', 'seed', 'setstate', 'shuffle', 'triangular', 'uniform', 'vonmisesvariate', 'weibullvariate']
+[]
+<class '_random.Random'> 3 6.283185307179586 1.3862943611198906 2.504077396776274 1.7155277699214135 53 1.1102230246251565e-16
+# seeds
+1 0 | None | a5ec417d None
+1 1 | None | 99841352 None
+1 -1 | None | 99841352 None
+1 2147483648 | None | c91e972e None
+1 4294967296 | None | 93ce31d2 None
+1 -4294967296 | None | 93ce31d2 None
+1 18446744073709551615 | None | 986be54f None
+1 1606938044258990275541962092341162602522202993782792835301379 | None | 0ec6536b None
+1 -1180591620717411303424 | None | 259b36c5 None
+1 True | None | 99841352 None
+1 0.0 | None | a5ec417d None
+1 -0.0 | None | a5ec417d None
+1 1.0 | None | 99841352 None
+1 1.5 | None | efdd2282 None
+1 -2.25 | None | d8e400e3 None
+1 1e+300 | None | 8cc6ec88 None
+1 inf | None | 7879c356 None
+1 '' | None | a5ec417d None
+1 'a' | None | 13d4ce67 None
+1 'héllo' | None | 481b4e18 None
+1 str 302 1e5f6762 | None | b86954ec None
+1 b'' | None | a5ec417d None
+1 b'a' | None | 13d4ce67 None
+1 b'\xff\x00' | None | 1594fc9a None
+1 bytearray(b'a') | TypeError: unhashable type: 'bytearray' | ea0eca88 -1.3965781047011498
+1 (1, 2) | TypeError: The only supported seed types are:
+None, int, float, str, bytes, and bytearray. | ea0eca88 -1.3965781047011498
+1 [1] | TypeError: The only supported seed types are:
+None, int, float, str, bytes, and bytearray. | ea0eca88 -1.3965781047011498
+1 {1} | TypeError: The only supported seed types are:
+None, int, float, str, bytes, and bytearray. | ea0eca88 -1.3965781047011498
+1 1j | TypeError: The only supported seed types are:
+None, int, float, str, bytes, and bytearray. | ea0eca88 -1.3965781047011498
+1 Fraction(1, 2) | TypeError: The only supported seed types are:
+None, int, float, str, bytes, and bytearray. | ea0eca88 -1.3965781047011498
+1 Index(3) | TypeError: The only supported seed types are:
+None, int, float, str, bytes, and bytearray. | ea0eca88 -1.3965781047011498
+1 range(0, 3) | TypeError: The only supported seed types are:
+None, int, float, str, bytes, and bytearray. | ea0eca88 -1.3965781047011498
+2 0 | None | a5ec417d None
+2 1 | None | 99841352 None
+2 -1 | None | 99841352 None
+2 2147483648 | None | c91e972e None
+2 4294967296 | None | 93ce31d2 None
+2 -4294967296 | None | 93ce31d2 None
+2 18446744073709551615 | None | 986be54f None
+2 1606938044258990275541962092341162602522202993782792835301379 | None | 0ec6536b None
+2 -1180591620717411303424 | None | 259b36c5 None
+2 True | None | 99841352 None
+2 0.0 | None | a5ec417d None
+2 -0.0 | None | a5ec417d None
+2 1.0 | None | 99841352 None
+2 1.5 | None | efdd2282 None
+2 -2.25 | None | d8e400e3 None
+2 1e+300 | None | 8cc6ec88 None
+2 inf | None | 7879c356 None
+2 '' | None | b46254fe None
+2 'a' | None | dc23d998 None
+2 'héllo' | None | 752b899d None
+2 str 302 1e5f6762 | None | 3715e792 None
+2 b'' | None | b46254fe None
+2 b'a' | None | dc23d998 None
+2 b'\xff\x00' | None | 44128c3e None
+2 bytearray(b'a') | None | dc23d998 None
+2 (1, 2) | TypeError: The only supported seed types are:
+None, int, float, str, bytes, and bytearray. | ea0eca88 -1.3965781047011498
+2 [1] | TypeError: The only supported seed types are:
+None, int, float, str, bytes, and bytearray. | ea0eca88 -1.3965781047011498
+2 {1} | TypeError: The only supported seed types are:
+None, int, float, str, bytes, and bytearray. | ea0eca88 -1.3965781047011498
+2 1j | TypeError: The only supported seed types are:
+None, int, float, str, bytes, and bytearray. | ea0eca88 -1.3965781047011498
+2 Fraction(1, 2) | TypeError: The only supported seed types are:
+None, int, float, str, bytes, and bytearray. | ea0eca88 -1.3965781047011498
+2 Index(3) | TypeError: The only supported seed types are:
+None, int, float, str, bytes, and bytearray. | ea0eca88 -1.3965781047011498
+2 range(0, 3) | TypeError: The only supported seed types are:
+None, int, float, str, bytes, and bytearray. | ea0eca88 -1.3965781047011498
+3 0 | None | a5ec417d None
+3 1 | None | 99841352 None
+3 -1 | None | 99841352 None
+3 2147483648 | None | c91e972e None
+3 4294967296 | None | 93ce31d2 None
+3 -4294967296 | None | 93ce31d2 None
+3 18446744073709551615 | None | 986be54f None
+3 1606938044258990275541962092341162602522202993782792835301379 | None | 0ec6536b None
+3 -1180591620717411303424 | None | 259b36c5 None
+3 True | None | 99841352 None
+3 0.0 | None | a5ec417d None
+3 -0.0 | None | a5ec417d None
+3 1.0 | None | 99841352 None
+3 1.5 | None | efdd2282 None
+3 -2.25 | None | d8e400e3 None
+3 1e+300 | None | 8cc6ec88 None
+3 inf | None | 7879c356 None
+3 bytearray(b'a') | TypeError: unhashable type: 'bytearray' | ea0eca88 -1.3965781047011498
+3 (1, 2) | TypeError: The only supported seed types are:
+None, int, float, str, bytes, and bytearray. | ea0eca88 -1.3965781047011498
+3 [1] | TypeError: The only supported seed types are:
+None, int, float, str, bytes, and bytearray. | ea0eca88 -1.3965781047011498
+3 {1} | TypeError: The only supported seed types are:
+None, int, float, str, bytes, and bytearray. | ea0eca88 -1.3965781047011498
+3 1j | TypeError: The only supported seed types are:
+None, int, float, str, bytes, and bytearray. | ea0eca88 -1.3965781047011498
+3 Fraction(1, 2) | TypeError: The only supported seed types are:
+None, int, float, str, bytes, and bytearray. | ea0eca88 -1.3965781047011498
+3 Index(3) | TypeError: The only supported seed types are:
+None, int, float, str, bytes, and bytearray. | ea0eca88 -1.3965781047011498
+3 range(0, 3) | TypeError: The only supported seed types are:
+None, int, float, str, bytes, and bytearray. | ea0eca88 -1.3965781047011498
+TypeError: The only supported seed types are:
+None, int, float, str, bytes, and bytearray. dc23d998 dc23d998 f81a91e4
+None 9e8c0172 TypeError: Random.seed() takes from 1 to 3 positional arguments but 4 were given
+True True
+# getstate, setstate
+<class 'tuple'> 3 3 625 (2147483648, 1379001394, 1835470967) 624 None
+None True True
+True 0.5 dbe1ac9b
+() | IndexError: tuple index out of range | 4c33817c 0.13853941251445523 0.22268633975498442
+('3', 1) | ValueError: not enough values to unpack (expected 3, got 1) | 4c33817c 0.13853941251445523 0.22268633975498442
+('1', 3) | ValueError: state with version 1 passed to Random.setstate() of version 3 | 4c33817c 0.13853941251445523 0.22268633975498442
+('4', 3) | ValueError: state with version 4 passed to Random.setstate() of version 3 | 4c33817c 0.13853941251445523 0.22268633975498442
+('3', 2) | ValueError: not enough values to unpack (expected 3, got 2) | 4c33817c 0.13853941251445523 0.22268633975498442
+('3', 4) | ValueError: too many values to unpack (expected 3, got 4) | 4c33817c 0.13853941251445523 0.22268633975498442
+('3', 3) | TypeError: state vector must be a tuple | 081cd0b4 0.13853941251445523 None
+('3', 3) | ValueError: state vector is the wrong size | 081cd0b4 0.13853941251445523 None
+('3', 3) | ValueError: state vector is the wrong size | 081cd0b4 0.13853941251445523 None
+('3', 3) | ValueError: invalid state | 081cd0b4 0.13853941251445523 None
+('3', 3) | ValueError: invalid state | 081cd0b4 0.13853941251445523 None
+('3', 3) | None | e0cffb4e 0.9605179179485582 None
+('3', 3) | None | 860dfd97 0.4745706786885481 None
+('3', 3) | OverflowError: can't convert negative value to unsigned int | 081cd0b4 0.13853941251445523 None
+('3', 3) | OverflowError: Python int too large to convert to C unsigned long | 081cd0b4 0.13853941251445523 None
+('3', 3) | None | e2f86250 0.6664104711248381 None
+('3', 3) | TypeError: an integer is required | 081cd0b4 0.13853941251445523 None
+('3', 3) | TypeError: an integer is required | 081cd0b4 0.13853941251445523 None
+('3', 3) | TypeError: 'float' object cannot be interpreted as an integer | 081cd0b4 0.13853941251445523 None
+('3', 3) | OverflowError: Python int too large to convert to C long | 081cd0b4 0.13853941251445523 None
+('3', 3) | None | 9176e9d4 0.2689949546566046 None
+('2', 3) | None | dbe1ac9b 0.6664104711248381 None
+('2', 3) | TypeError: an integer is required | 081cd0b4 0.13853941251445523 None
+('2', 3) | TypeError: not all arguments converted during string formatting | 081cd0b4 0.13853941251445523 None
+('2', 3) | TypeError: 'int' object is not iterable | 081cd0b4 0.13853941251445523 None
+5 | TypeError: 'int' object is not subscriptable | 4c33817c 0.13853941251445523 0.22268633975498442
+None | TypeError: 'NoneType' object is not subscriptable | 4c33817c 0.13853941251445523 0.22268633975498442
+'abc' | ValueError: state with version a passed to Random.setstate() of version 3 | 4c33817c 0.13853941251445523 0.22268633975498442
+list 7326 284837f2 | None | 61b647ed 0.6664104711248381 0.25
+('3', 3) | None | ab8568f6 0.0009765923095985674 'g'
+('3', 3) | TypeError: an integer is required | 081cd0b4 0.13853941251445523 None
+# pickle, copy
+Random False True {'gauss_next': -0.8461725947346109}; False
+Random False True {'gauss_next': -0.8461725947346109}; False
+Random False True {'gauss_next': -0.8461725947346109}; False
+Random False True {'gauss_next': -0.8461725947346109}; False
+Random False True {'gauss_next': -0.8461725947346109}; False
+Random False True {'gauss_next': -0.8461725947346109}; False
+Random False True {'gauss_next': -0.8461725947346109}; False
+Random False True {'gauss_next': -0.8461725947346109}; False
+Sub False True {'gauss_next': None}; False
+Sub False True {'gauss_next': None}; False
+Sub False True {'gauss_next': None}; False
+Sub False True {'gauss_next': None}; False
+Sub False True {'gauss_next': None}; False
+Sub False True {'gauss_next': None}; False
+Sub False True {'gauss_next': None}; False
+Sub False True {'gauss_next': None}; False
+(<class 'random.Random'>, ()) True True ['gauss_next']
+NotImplementedError: System entropy source does not have state. NotImplementedError: System entropy source does not have state.
+TypeError: cannot pickle '_random.Random' object TypeError: cannot pickle '_random.Random' object
+# bits and bytes
+random() | 0.6229016948897019 | 0.7417869892607294 | f7288fc0
+random(3,) | TypeError: Random.random() takes no arguments (1 given) | TypeError: Random.random() takes no arguments (1 given) | 9e8c0172
+getrandbits(0,) | 0 | 0 | 9e8c0172
+getrandbits(1,) | 1 | 0 | 8432f64a
+getrandbits(31,) | 1337671202 | 548563996 | 8432f64a
+getrandbits(32,) | 2675342405 | 1097127993 | 8432f64a
+getrandbits(33,) | 2675342405 | 3185950873 | f7288fc0
+getrandbits(64,) | 4712128852136459333 | 6613812840851947673 | f7288fc0
+getrandbits(100,) | 454911232961676339139289971781 | 1104634716630602621625635556919 | 111c7cd4
+getrandbits(3000,) | int 904 235ee144 | int 903 a7451800 | c3ca5434
+getrandbits(True,) | 1 | 0 | 8432f64a
+getrandbits(Index(9),) | 318 | 130 | 8432f64a
+getrandbits(-1,) | ValueError: Cannot convert negative int | ValueError: Cannot convert negative int | 9e8c0172
+getrandbits(1.0,) | TypeError: 'float' object cannot be interpreted as an integer | TypeError: 'float' object cannot be interpreted as an integer | 9e8c0172
+getrandbits('3',) | TypeError: 'str' object cannot be interpreted as an integer | TypeError: 'str' object cannot be interpreted as an integer | 9e8c0172
+getrandbits(None,) | TypeError: 'NoneType' object cannot be interpreted as an integer | TypeError: 'NoneType' object cannot be interpreted as an integer | 9e8c0172
+getrandbits() | TypeError: Random.getrandbits() takes exactly one argument (0 given) | TypeError: Random.getrandbits() takes exactly one argument (0 given) | 9e8c0172
+getrandbits(1, 2) | TypeError: Random.getrandbits() takes exactly one argument (2 given) | TypeError: Random.getrandbits() takes exactly one argument (2 given) | 9e8c0172
+getrandbits(18446744073709551616,) | OverflowError: Python int too large for C uint64_t | OverflowError: Python int too large for C uint64_t | 9e8c0172
+randbytes(0,) | b'' | b'' | 9e8c0172
+randbytes(1,) | b'\x9f' | b'A' | 8432f64a
+randbytes(3,) | b'|v\x9f' | b'\xd8dA' | 8432f64a
+randbytes(4,) | b'E|v\x9f' | b'9\xd8dA' | 8432f64a
+randbytes(5,) | b'E|v\x9fA' | b'\x99\xc0\xe5\xbd[' | f7288fc0
+randbytes(17,) | b'E|v\x9f9\xd8dA\x99\xc0\xe5\xbd\xbc\xfb\xc8[\xcb' | b'\xde\x1f\xc1\xb0\xeakD\xf10Cm\xd7)\xfei\xbd\xa6' | 445326b3
+randbytes(1000,) | bytes 2759 fb2058f8 | bytes 2839 d0def866 | db1cc55a
+randbytes(True,) | b'\x9f' | b'A' | 8432f64a
+randbytes(-1,) | ValueError: Cannot convert negative int | ValueError: Cannot convert negative int | 9e8c0172
+randbytes(1.5,) | TypeError: 'float' object cannot be interpreted as an integer | TypeError: 'float' object cannot be interpreted as an integer | 9e8c0172
+randbytes('a',) | TypeError: 'str' object cannot be interpreted as an integer | TypeError: 'str' object cannot be interpreted as an integer | 9e8c0172
+randbytes(None,) | TypeError: unsupported operand type(s) for *: 'NoneType' and 'int' | TypeError: unsupported operand type(s) for *: 'NoneType' and 'int' | 9e8c0172
+randbytes() | TypeError: Random.randbytes() missing 1 required positional argument: 'n' | TypeError: Random.randbytes() missing 1 required positional argument: 'n' | 9e8c0172
+# integers
+randrange(1,) | 0 | 0 | f7288fc0
+randrange(10,) | 9 | 4 | 8432f64a
+randrange(1180591620717411303424,) | 1103859587130241901295 | 589250926268681369719 | ff8b84ab
+randrange(0,) | ValueError: empty range for randrange() | ValueError: empty range for randrange() | 9e8c0172
+randrange(-3,) | ValueError: empty range for randrange() | ValueError: empty range for randrange() | 9e8c0172
+randrange(True,) | 0 | 0 | f7288fc0
+randrange(Index(8),) | 4 | 5 | f7288fc0
+randrange(5.0,) | TypeError: 'float' object cannot be interpreted as an integer | TypeError: 'float' object cannot be interpreted as an integer | 9e8c0172
+randrange(5.5,) | TypeError: 'float' object cannot be interpreted as an integer | TypeError: 'float' object cannot be interpreted as an integer | 9e8c0172
+randrange('5',) | TypeError: 'str' object cannot be interpreted as an integer | TypeError: 'str' object cannot be interpreted as an integer | 9e8c0172
+randrange(None,) | TypeError: 'NoneType' object cannot be interpreted as an integer | TypeError: 'NoneType' object cannot be interpreted as an integer | 9e8c0172
+randrange() | TypeError: Random.randrange() missing 1 required positional argument: 'start' | TypeError: Random.randrange() missing 1 required positional argument: 'start' | 9e8c0172
+randrange(3, 9) | 7 | 5 | 8432f64a
+randrange(-9, -3) | -5 | -7 | 8432f64a
+randrange(9, 3) | ValueError: empty range in randrange(9, 3) | ValueError: empty range in randrange(9, 3) | 9e8c0172
+randrange(3, 3) | ValueError: empty range in randrange(3, 3) | ValueError: empty range in randrange(3, 3) | 9e8c0172
+randrange(0, 1000000000000000000000000000000) | 454911232961676339139289971781 | 706899414540038233555879984681 | 6aa50e35
+randrange(-1000000000000000000000000000000, 1000000000000000000000000000000) | -69719791952737635299446326203 | 340724714654152934304231587369 | 6aa50e35
+randrange(0, 5.0) | TypeError: 'float' object cannot be interpreted as an integer | TypeError: 'float' object cannot be interpreted as an integer | 9e8c0172
+randrange(0.0, 5) | TypeError: 'float' object cannot be interpreted as an integer | TypeError: 'float' object cannot be interpreted as an integer | 9e8c0172
+randrange(0, '5') | TypeError: 'str' object cannot be interpreted as an integer | TypeError: 'str' object cannot be interpreted as an integer | 9e8c0172
+randrange(0, 100, 7) | 63 | 28 | 8432f64a
+randrange(0, 100, 1) | 79 | 32 | 8432f64a
+randrange(100, 0, -7) | 37 | 72 | 8432f64a
+randrange(0, 100, -7) | ValueError: empty range in randrange(0, 100, -7) | ValueError: empty range in randrange(0, 100, -7) | 9e8c0172
+randrange(100, 0, 7) | ValueError: empty range in randrange(100, 0, 7) | ValueError: empty range in randrange(100, 0, 7) | 9e8c0172
+randrange(0, 100, 1000) | 0 | 0 | f7288fc0
+randrange(0, 10, 0) | ValueError: zero step for randrange() | ValueError: zero step for randrange() | 9e8c0172
+randrange(0, 10, 1.0) | TypeError: 'float' object cannot be interpreted as an integer | TypeError: 'float' object cannot be interpreted as an integer | 9e8c0172
+randrange(0, 10, 2.0) | TypeError: 'float' object cannot be interpreted as an integer | TypeError: 'float' object cannot be interpreted as an integer | 9e8c0172
+randrange(0, 10, None) | TypeError: 'NoneType' object cannot be interpreted as an integer | TypeError: 'NoneType' object cannot be interpreted as an integer | 9e8c0172
+randrange(0, 10, True) | 9 | 4 | 8432f64a
+randrange(0, 10, Index(3)) | 6 | 6 | f7288fc0
+randrange(Index(1), Index(9), Index(2)) | 5 | 5 | f7288fc0
+randrange(0, 10000000000000000000000000000000000000000, 100000000000000000000) | 9694584922068421741300000000000000000000 | 9080086939106250255800000000000000000000 | 6aa50e35
+randrange(0, -10000000000000000000000000000000000000000, -3) | -8003796651640386376708338423555862067424 | -662503795694852203542701479239661627749 | af649db0
+randrange(5,){'step': 1} | 4 | 2 | 8432f64a
+randrange(5,){'step': 2} | TypeError: Missing a non-None stop argument | TypeError: Missing a non-None stop argument | 9e8c0172
+randrange(5, None, 1) | 4 | 2 | 8432f64a
+randrange(5, None, 2) | TypeError: Missing a non-None stop argument | TypeError: Missing a non-None stop argument | 9e8c0172
+randrange(5, None, 1.0) | TypeError: Missing a non-None stop argument | TypeError: Missing a non-None stop argument | 9e8c0172
+randrange(5, None, True) | TypeError: Missing a non-None stop argument | TypeError: Missing a non-None stop argument | 9e8c0172
+randrange(5, None, -1) | TypeError: Missing a non-None stop argument | TypeError: Missing a non-None stop argument | 9e8c0172
+randrange(){'start': 2, 'stop': 90, 'step': 11} | 46 | 57 | f7288fc0
+randrange(){'stop': 4} | TypeError: Random.randrange() missing 1 required positional argument: 'start' | TypeError: Random.randrange() missing 1 required positional argument: 'start' | 9e8c0172
+randrange(1, 2, 3, 4) | TypeError: Random.randrange() takes from 2 to 4 positional arguments but 5 were given | TypeError: Random.randrange() takes from 2 to 4 positional arguments but 5 were given | 9e8c0172
+randint(1, 6) | 5 | 3 | 8432f64a
+randint(1, 1) | 1 | 1 | f7288fc0
+randint(0, 1208925819614629174706176) | 1125820292505275313480431 | 602174468658084578670711 | ff8b84ab
+randint(-5, 5) | 4 | -1 | 8432f64a
+randint(2, 1) | ValueError: empty range in randint(2, 1) | ValueError: empty range in randint(2, 1) | 9e8c0172
+randint(True, 3) | 3 | 2 | 8432f64a
+randint(Index(1), Index(4)) | 3 | 3 | f7288fc0
+randint(1.0, 6) | TypeError: 'float' object cannot be interpreted as an integer | TypeError: 'float' object cannot be interpreted as an integer | 9e8c0172
+randint(1, 6.0) | TypeError: 'float' object cannot be interpreted as an integer | TypeError: 'float' object cannot be interpreted as an integer | 9e8c0172
+randint('', 2) | TypeError: 'str' object cannot be interpreted as an integer | TypeError: 'str' object cannot be interpreted as an integer | 9e8c0172
+randint(1, 'a') | TypeError: 'str' object cannot be interpreted as an integer | TypeError: 'str' object cannot be interpreted as an integer | 9e8c0172
+randint(None, None) | TypeError: 'NoneType' object cannot be interpreted as an integer | TypeError: 'NoneType' object cannot be interpreted as an integer | 9e8c0172
+randint(1,) | TypeError: Random.randint() missing 1 required positional argument: 'b' | TypeError: Random.randint() missing 1 required positional argument: 'b' | 9e8c0172
+randint(1, 2, 3) | TypeError: Random.randint() takes 3 positional arguments but 4 were given | TypeError: Random.randint() takes 3 positional arguments but 4 were given | 9e8c0172
+randint(){'a': 3, 'b': 8} | 7 | 5 | 8432f64a
+# sequences
+choice([1, 2, 3],) | 3 | 2 | 8432f64a
+choice('abcdef',) | 'e' | 'c' | 8432f64a
+choice((1,),) | 1 | 1 | f7288fc0
+choice(range(0, 1000000000000000),) | 287606570384453 | 403674277200025 | f7288fc0
+choice(b'abc',) | 99 | 98 | 8432f64a
+choice({0: 'a', 1: 'b', 2: 'c'},) | 'c' | 'b' | 8432f64a
+choice(Seq(),) | 16 | 25 | f7288fc0
+choice([],) | IndexError: Cannot choose from an empty sequence | IndexError: Cannot choose from an empty sequence | 9e8c0172
+choice('',) | IndexError: Cannot choose from an empty sequence | IndexError: Cannot choose from an empty sequence | 9e8c0172
+choice({},) | IndexError: Cannot choose from an empty sequence | IndexError: Cannot choose from an empty sequence | 9e8c0172
+choice({1, 2},) | TypeError: 'set' object is not subscriptable | TypeError: 'set' object is not subscriptable | f7288fc0
+choice({5: 1},) | KeyError: 0 | KeyError: 0 | f7288fc0
+choice(5,) | TypeError: object of type 'int' has no len() | TypeError: object of type 'int' has no len() | 9e8c0172
+choice(None,) | TypeError: object of type 'NoneType' has no len() | TypeError: object of type 'NoneType' has no len() | 9e8c0172
+choice(<list_iterator object>,) | TypeError: object of type 'list_iterator' has no len() | TypeError: object of type 'list_iterator' has no len() | 9e8c0172
+choice() | TypeError: Random.choice() missing 1 required positional argument: 'seq' | TypeError: Random.choice() missing 1 required positional argument: 'seq' | 9e8c0172
+[] | (None, []) | 9e8c0172
+[1] | (None, [1]) | 9e8c0172
+[0, 1] | (None, [0, 1]) | 8432f64a
+list 190 87b8bc5f | tuple 198 af27d090 | f295f4ec
+list 16890 ef5747ff | tuple 16898 40ecfc1c | ff2453b7
+bytearray(b'abcdefgh') | (None, bytearray(b'gdbahcfe')) | ff8b84ab
+{0: 0, 1: 1, 2: 2, 3: 3, 4: 4, 5: 5} | (None, {0: 1, 1: 0, 2: 3, 3: 5, 4: 2, 5: 4}) | 7dde1a76
+(1, 2, 3) | TypeError: 'tuple' object does not support item assignment | bdbfca8f
+(1,) | (None, (1,)) | 9e8c0172
+'ab' | TypeError: 'str' object does not support item assignment | 8432f64a
+'a' | (None, 'a') | 9e8c0172
+range(0, 4) | TypeError: 'range' object does not support item assignment | 8432f64a
+{1, 2} | TypeError: 'set' object is not subscriptable | 8432f64a
+5 | TypeError: object of type 'int' has no len() | 9e8c0172
+None | TypeError: object of type 'NoneType' has no len() | 9e8c0172
+TypeError: Random.shuffle() takes 2 positional arguments but 3 were given
+# sample
+0 2b4a 2b4a
+1 3b7d 6084 3b7d 6084
+2 ff60 41cf bfb9 41cf bfb9
+3 1a74 9488 3b9e 3b9e affc
+4 b95d 9681 59b8 b004 dae4 b004
+5 e24e 378d b891 465d 1f3d 465d 1f3d
+6 2ebf fa93 6224 b792 36b3 9ea5 36b3 9ea5
+7 60e0 a925 5f4e 7a49 c3f5 e847 e847 662a
+8 bff2 de64 a585 0fe9 6d85 3b9b 7694 d559
+9 cdbb 66b8 1f40 1b00 ffe5 3876 53c0 d0de
+10 04b3 fdf3 387e d360 efd1 5524 e9f4 d993
+11 7fc4 7af8 0dcf 8d7a f212 8404 5ab5 6b11
+12 b291 0345 ca23 824c 3769 3492 11f6 aebf
+13 7df6 8f4a 7302 b3ce 68d0 5c63 78f9 f50a
+14 41b4 342e a39b c3e9 4fed b4b3 6c6f 68be
+15 9d72 d0a9 e3d5 7816 e189 c61c 8ba2 2bd7
+16 0346 84c0 9ab4 9542 2b58 8545 231d f034 231d
+17 92b1 9999 ff77 c27b 584b 4e82 7a6d 7a6d 5f18
+18 e1d8 645b e1db 82c8 fed6 8f4e d5e2 907f e9d3
+19 baab b60f a14d f632 fedb 2ec5 8448 014c b064
+20 8a21 dbd6 8939 495a 8054 369d 3815 f426 24bc
+21 0def 2c1e d646 8405 94eb 9e3f e6cf a1fd d41c a1fd
+22 c4cf 6807 f5f8 579c 7247 12b7 7902 d29d ce15 d29d ce15
+23 6dbe f934 0247 660b f909 34c1 b0cb a549 52ce 52ce 435e
+24 fa27 6e1d f451 643f 5f54 b1aa aec7 ea29 100b 0bb1 8b65
+25 0f43 615c b3d6 098e 09de 0e0d 7d55 d595 3900 364b 9db4
+26 8c9c a8fc f211 2e83 ce43 e92f 5951 940c 27ea f699 6178
+27 757d ddbd 9639 cbd6 d08d f75b 01cc fa84 7dd1 3612 b6ea
+28 9b4b 20f3 28fd 2060 2f19 5948 be8a 076e a74e d8d2 45e2
+29 4749 8bad cb9a a55a 30f1 70b1 8716 28a7 0254 d912 021f
+30 b8b7 9f74 735a 0f49 ce0a 4e9a 7438 fe26 e7f6 d918 0400
+31 685c 8403 f3d3 b0df 32d9 2806 8d20 212b db1e 32b8 aa43
+32 dcac 124f 4d57 37b1 491f ef2b 38ee 1f4d fe0d 76d7 e961
+33 79c9 799d 1b60 0793 2b1f b508 e407 2ff9 d4c2 d46f 1ee3
+34 9b78 dbb7 491f 9532 d4d3 dd67 5091 0987 a053 ffb0 1836
+35 153e 95ed b59e 4490 33a7 0a34 49e6 05dd f52b f57a fded
+36 4218 6c86 08d9 6218 9a36 19a4 424d 06bd 7e8c d50c ec86
+37 868f 8b09 da04 c373 2f3b a6d8 822c e413 ce2a b471 59cc
+38 1293 759b 9c1f 7ba5 05b6 d3bc 74f7 9402 af5a b4e5 f2bc
+39 464c 59b5 35d6 71f1 9ee8 7b26 68a1 683c 1101 1939 0d6c
+84 fe2f d89c 22ac 0b5a a185 f9eb f171 6b3e c564 7f7a e413
+85 0525 bbbd c4cf ffd0 e8be 511a 4c0a 1ccd 182b 3519 1167 3519
+86 12b5 f6e9 2505 ac22 ca3d c2c6 a216 b523 816e 12fa 12fa 4a80
+87 4c42 3fe7 47b1 7c6e 4c27 74ac 980e 15df 2edc b924 a804 c9ae
+100 57a0 158b a9c3 888e 7224 b70f 1017 ff02 f4ed fd2d e417 e43b
+276 77ee e942 8cbe 364d 68bd ab13 7548 5e8f 53e3 56f1 2cf7 ae23
+277 7ef0 f80f 380f 9e4c 1f81 641b 7011 1d5d 7744 9935 788c 3fc7
+278 aa5e 4065 3509 c9dc c6a3 64d1 4be0 cbd4 8915 1502 1b2f 8b56
+300 c81a 1459 6d77 e5df a00d 074b 5e80 7f53 452c a3e0 4fa0 0387
+1045 9b6b 0ab4 34b6 6e5f bf5e 2c06 678e 10b6 74c7 c772 7b40 3b96
+1046 902c 9f6e 1e7e ca32 dc97 9776 b69f f0f2 98bb 202e 7b86 1c45
+1047 cd8a 7e24 03fe b1f4 b058 ca30 b26b 9b46 52d2 4ce9 958c a8e7
+5000 8be7 f841 acc2 ecae 6bd3 5211 3a70 4c49 8aaf b118 d964 bbcd
+[19, 8, 11, 20] 445326b3
+sample(range(0, 21), 4) | [19, 8, 11, 16] | [0, 14, 7, 1] | af649db0
+sample(range(0, 22), 4) | [19, 8, 11, 20] | [16, 0, 14, 7] | ff8b84ab
+sample([3, 3, 3], 2) | [3, 3] | [3, 3] | f7288fc0
+sample('abcdefghijklmnopqrstuvwxyz', 5) | ['t', 'i', 'x', 'l', 'z'] | ['w', 'x', 'u', 'q', 'a'] | 7dde1a76
+sample(b'abcdef', 3) | [101, 99, 102] | [102, 101, 97] | 7dde1a76
+sample((1, 2, 3), 3) | [3, 2, 1] | [3, 1, 2] | 0ec463fc
+sample(range(0, 1000000000000), 6) | [281848216645, 394027974809, 759329574455, 927465761770, 716142411305, 583781940640] | [923542545135, 852403358683, 274634625908, 58621899349, 175668030011, 408508109046] | f288ccbc
+sample(range(0, 1000000000000), 100) | list 1392 5126d45d | list 1395 1c5a6bc2 | 8fa1a854
+sample(range(0, -1000000000000000, -7), 4) | [-503302995142115, -706424162763823, -490715490469932, -102179603374163] | [-309062867216285, -732531550680762, -750213645715352, -200909148348888] | 40a6f68e
+sample(range(0, 9223372036854775807), 3) | [2356064425258417221, 3306906422018949273, 6368248133177167415] | [7761568686074522602, 6013930923205721641, 4888754783560498592] | 6aa50e35
+sample({1, 2, 3}, 2) | TypeError: Population must be a sequence.  For dicts or sets, use sorted(d). | TypeError: Population must be a sequence.  For dicts or sets, use sorted(d). | 9e8c0172
+sample(frozenset({1, 2}), 1) | TypeError: Population must be a sequence.  For dicts or sets, use sorted(d). | TypeError: Population must be a sequence.  For dicts or sets, use sorted(d). | 9e8c0172
+sample({1: 2}, 1) | TypeError: Population must be a sequence.  For dicts or sets, use sorted(d). | TypeError: Population must be a sequence.  For dicts or sets, use sorted(d). | 9e8c0172
+sample(<list_iterator object>, 1) | TypeError: Population must be a sequence.  For dicts or sets, use sorted(d). | TypeError: Population must be a sequence.  For dicts or sets, use sorted(d). | 9e8c0172
+sample(Seq(), 2) | TypeError: Population must be a sequence.  For dicts or sets, use sorted(d). | TypeError: Population must be a sequence.  For dicts or sets, use sorted(d). | 9e8c0172
+sample(5, 1) | TypeError: Population must be a sequence.  For dicts or sets, use sorted(d). | TypeError: Population must be a sequence.  For dicts or sets, use sorted(d). | 9e8c0172
+sample(None, 0) | TypeError: Population must be a sequence.  For dicts or sets, use sorted(d). | TypeError: Population must be a sequence.  For dicts or sets, use sorted(d). | 9e8c0172
+sample([1, 2], 3) | ValueError: Sample larger than population or is negative | ValueError: Sample larger than population or is negative | 9e8c0172
+sample([1, 2], -1) | ValueError: Sample larger than population or is negative | ValueError: Sample larger than population or is negative | 9e8c0172
+sample([], 0) | [] | [] | 9e8c0172
+sample([], 1) | ValueError: Sample larger than population or is negative | ValueError: Sample larger than population or is negative | 9e8c0172
+sample([1, 2, 3], 2.0) | TypeError: can't multiply sequence by non-int of type 'float' | TypeError: can't multiply sequence by non-int of type 'float' | 9e8c0172
+sample([1, 2, 3], 1.5) | TypeError: can't multiply sequence by non-int of type 'float' | TypeError: can't multiply sequence by non-int of type 'float' | 9e8c0172
+sample([1, 2, 3], True) | [3] | [2] | 8432f64a
+sample([1, 2, 3], 'a') | TypeError: '<=' not supported between instances of 'int' and 'str' | TypeError: '<=' not supported between instances of 'int' and 'str' | 9e8c0172
+sample([1, 2, 3], None) | TypeError: '<=' not supported between instances of 'int' and 'NoneType' | TypeError: '<=' not supported between instances of 'int' and 'NoneType' | 9e8c0172
+sample([1, 2, 3],) | TypeError: Random.sample() missing 1 required positional argument: 'k' | TypeError: Random.sample() missing 1 required positional argument: 'k' | 9e8c0172
+sample(bytearray(b'abc'), 2) | [99, 98] | [99, 98] | f7288fc0
+sample(<memory>, 2) | [99, 100] | [99, 100] | d9dea746
+sample(['a', 'b'], 5){'counts': [4, 2]} | ['b', 'a', 'b', 'a', 'a'] | ['a', 'a', 'a', 'b', 'a'] | 96e9a175
+sample(['a', 'b'],){'counts': [4, 2], 'k': 6} | ['b', 'a', 'b', 'a', 'a', 'a'] | ['a', 'a', 'b', 'b', 'a', 'a'] | e5f3d8ff
+sample(['a', 'b'], 7){'counts': [4, 2]} | ValueError: Sample larger than population or is negative | ValueError: Sample larger than population or is negative | 9e8c0172
+sample('abc', 4){'counts': (1000000000, 1, 1000000000000)} | ['c', 'c', 'c', 'c'] | ['c', 'c', 'c', 'c'] | 37495f39
+sample('abc', 2){'counts': [1, 2]} | ValueError: The number of counts does not match the population | ValueError: The number of counts does not match the population | 9e8c0172
+sample('ab', 2){'counts': [1, 2, 3]} | ValueError: The number of counts does not match the population | ValueError: The number of counts does not match the population | 9e8c0172
+sample('ab', 1){'counts': [1.0, 2.0]} | TypeError: Counts must be integers | TypeError: Counts must be integers | 9e8c0172
+sample('ab', 1){'counts': [1, 2.0]} | TypeError: Counts must be integers | TypeError: Counts must be integers | 9e8c0172
+sample('ab', 1){'counts': [1, -2]} | ValueError: Counts must be non-negative | ValueError: Counts must be non-negative | 9e8c0172
+sample('abc', 2){'counts': [3, -1, 2]} | ['c', 'c'] | ['c', 'c'] | d9dea746
+sample('ab', 0){'counts': [0, 0]} | [] | [] | 9e8c0172
+sample('ab', 1){'counts': [0, 0]} | ValueError: Sample larger than population or is negative | ValueError: Sample larger than population or is negative | 9e8c0172
+sample([], 0){'counts': []} | [] | [] | 9e8c0172
+sample([], 1){'counts': []} | ValueError: Sample larger than population or is negative | ValueError: Sample larger than population or is negative | 9e8c0172
+sample('ab', 1){'counts': 3} | TypeError: 'int' object is not iterable | TypeError: 'int' object is not iterable | 9e8c0172
+sample('ab', 1){'counts': 'xy'} | TypeError: Counts must be integers | TypeError: Counts must be integers | 9e8c0172
+sample('ab', 1){'counts': [True, True]} | ['b'] | ['b'] | f7288fc0
+sample('ab', 1){'counts': <list_iterator object>} | ['b'] | ValueError: The number of counts does not match the population | bdbfca8f
+sample('ab', 1, [1, 2]) | TypeError: Random.sample() takes 3 positional arguments but 4 were given | TypeError: Random.sample() takes 3 positional arguments but 4 were given | 9e8c0172
+sample('ab', 1){'counts': [Fraction(1, 1), Fraction(2, 1)]} | TypeError: Counts must be integers | TypeError: Counts must be integers | 9e8c0172
+sample({1, 2}, 1){'counts': [1, 2]} | TypeError: Population must be a sequence.  For dicts or sets, use sorted(d). | TypeError: Population must be a sequence.  For dicts or sets, use sorted(d). | 9e8c0172
+# choices
+choices('abc',) | ['b'] | ['c'] | f7288fc0
+choices('abc',){'k': 5} | ['b', 'c', 'c', 'c', 'c'] | ['c', 'a', 'b', 'c', 'b'] | af649db0
+choices(range(0, 1000000000000),){'k': 3} | [622901694889, 741786989260, 795193565565] | [942450283777, 739898574739, 922324996665] | 6aa50e35
+choices('abc', None){'k': 0} | [] | [] | 9e8c0172
+choices('abc', None){'k': -1} | [] | [] | 9e8c0172
+choices('abc',){'k': 2.0} | TypeError: 'float' object cannot be interpreted as an integer | TypeError: 'float' object cannot be interpreted as an integer | 9e8c0172
+choices('abc',){'k': None} | TypeError: 'NoneType' object cannot be interpreted as an integer | TypeError: 'NoneType' object cannot be interpreted as an integer | 9e8c0172
+choices('abc',){'k': True} | ['b'] | ['c'] | f7288fc0
+choices('abc', [1, 2, 3]){'k': 6} | ['c', 'c', 'c', 'c', 'c', 'c'] | ['a', 'b', 'c', 'c', 'c', 'a'] | f288ccbc
+choices('abc', [1, 0, 0]){'k': 4} | ['a', 'a', 'a', 'a'] | ['a', 'a', 'a', 'a'] | 37495f39
+choices('abc', [0, 0, 1]){'k': 4} | ['c', 'c', 'c', 'c'] | ['c', 'c', 'c', 'c'] | 37495f39
+choices('abc', [0.1, 0.2, 0.7]){'k': 6} | ['c', 'c', 'c', 'c', 'c', 'c'] | ['a', 'c', 'c', 'c', 'c', 'b'] | f288ccbc
+choices('abc', (1, 2.5, Fraction(1, 3))){'k': 5} | ['b', 'b', 'b', 'c', 'b'] | ['c', 'a', 'b', 'c', 'b'] | af649db0
+choices('abc',){'cum_weights': [1, 3, 6], 'k': 6} | ['c', 'c', 'c', 'c', 'c', 'c'] | ['a', 'b', 'c', 'c', 'c', 'a'] | f288ccbc
+choices('abc',){'cum_weights': (0.5, 0.75, 1.0), 'k': 6} | ['b', 'b', 'c', 'c', 'b', 'c'] | ['a', 'a', 'c', 'b', 'c', 'a'] | f288ccbc
+choices('abc',){'weights': [1, 2, 3], 'cum_weights': [1, 3, 6]} | TypeError: Cannot specify both weights and cumulative weights | TypeError: Cannot specify both weights and cumulative weights | 9e8c0172
+choices('abc', [1, 2]) | ValueError: The number of weights does not match the population | ValueError: The number of weights does not match the population | 9e8c0172
+choices('abc', [1, 2, 3, 4]) | ValueError: The number of weights does not match the population | ValueError: The number of weights does not match the population | 9e8c0172
+choices('abc',){'cum_weights': [1, 2]} | ValueError: The number of weights does not match the population | ValueError: The number of weights does not match the population | 9e8c0172
+choices('abc', 3) | TypeError: The number of choices must be a keyword argument: k=3 | TypeError: The number of choices must be a keyword argument: k=3 | 9e8c0172
+choices('abc', True) | TypeError: The number of choices must be a keyword argument: k=True | TypeError: The number of choices must be a keyword argument: k=True | 9e8c0172
+choices('abc', 1.5) | TypeError: 'float' object is not iterable | TypeError: 'float' object is not iterable | 9e8c0172
+choices('abc', [0, 0, 0]) | ValueError: Total of weights must be greater than zero | ValueError: Total of weights must be greater than zero | 9e8c0172
+choices('abc', [1, 1, -3]) | ValueError: Total of weights must be greater than zero | ValueError: Total of weights must be greater than zero | 9e8c0172
+choices('abc', [-1, 5, 2]){'k': 6} | ['b', 'c', 'c', 'c', 'c', 'c'] | ['b', 'b', 'c', 'b', 'c', 'b'] | f288ccbc
+choices('abc', [1, inf, 2]) | ValueError: Total of weights must be finite | ValueError: Total of weights must be finite | 9e8c0172
+choices('abc', [1, nan, 2]) | ValueError: Total of weights must be finite | ValueError: Total of weights must be finite | 9e8c0172
+choices('abc', ['a', 'b', 'c']) | TypeError: can only concatenate str (not "float") to str | TypeError: can only concatenate str (not "float") to str | 9e8c0172
+choices('abc',){'cum_weights': 'xyz'} | TypeError: can only concatenate str (not "float") to str | TypeError: can only concatenate str (not "float") to str | 9e8c0172
+choices('abc',){'cum_weights': 5} | TypeError: object of type 'int' has no len() | TypeError: object of type 'int' has no len() | 9e8c0172
+choices('abc',){'cum_weights': <list_iterator object>} | TypeError: object of type 'list_iterator' has no len() | TypeError: object of type 'list_iterator' has no len() | 9e8c0172
+choices('abc', <list_iterator object>){'k': 3} | ['c', 'c', 'c'] | ValueError: The number of weights does not match the population | d9dea746
+choices([],) | IndexError: list index out of range | IndexError: list index out of range | f7288fc0
+choices([],){'k': 0} | [] | [] | 9e8c0172
+choices([], []){'k': 0} | IndexError: list index out of range | IndexError: list index out of range | 9e8c0172
+choices([], []){'k': 1} | IndexError: list index out of range | IndexError: list index out of range | 9e8c0172
+choices({1, 2, 3},) | TypeError: 'set' object is not subscriptable | TypeError: 'set' object is not subscriptable | f7288fc0
+choices({1, 2, 3},){'k': 0} | [] | [] | 9e8c0172
+choices({0: 5, 1: 6},){'k': 3} | [6, 6, 6] | [6, 6, 6] | 6aa50e35
+choices(5,) | TypeError: object of type 'int' has no len() | TypeError: object of type 'int' has no len() | 9e8c0172
+choices(Seq(),){'k': 4} | [25, 36, 49, 64] | [36, 64, 0, 16] | 37495f39
+choicestuple 418 290aba09 | OverflowError: int too large to convert to float | OverflowError: int too large to convert to float | 9e8c0172
+choices('abc', [1152921504606846976, 2305843009213693952, 4611686018427387904]){'k': 5} | ['c', 'c', 'c', 'c', 'c'] | ['c', 'a', 'c', 'c', 'c'] | af649db0
+choices('abc', None, 3) | TypeError: Random.choices() takes from 2 to 3 positional arguments but 4 were given | TypeError: Random.choices() takes from 2 to 3 positional arguments but 4 were given | 9e8c0172
+choices(){'population': 'ab', 'k': 2} | ['b', 'b'] | ['b', 'b'] | 111c7cd4
+# distributions
+uniform(0, 1) | 0.6229016948897019 | 0.7417869892607294 | f7288fc0
+uniform(10, 20) | 16.22901694889702 | 17.417869892607293 | f7288fc0
+uniform(20, 10) | 13.77098305110298 | 12.582130107392706 | f7288fc0
+uniform(1.5, 1.5) | 1.5 | 1.5 | f7288fc0
+uniform(-inf, inf) | nan | nan | f7288fc0
+uniform(Fraction(1, 2), 3) | 2.057254237224255 | 2.3544674731518236 | f7288fc0
+uniform(1j, 2) | (1.2458033897794039+0.37709830511029807j) | (1.4835739785214588+0.2582130107392706j) | f7288fc0
+uniform('a', 1) | TypeError: unsupported operand type(s) for -: 'int' and 'str' | TypeError: unsupported operand type(s) for -: 'int' and 'str' | 9e8c0172
+uniform(1,) | TypeError: Random.uniform() missing 1 required positional argument: 'b' | TypeError: Random.uniform() missing 1 required positional argument: 'b' | 9e8c0172
+uniformtuple 406 4e970059 | OverflowError: int too large to convert to float | OverflowError: int too large to convert to float | f7288fc0
+triangular() | 0.5657775310337465 | 0.6406860629343258 | f7288fc0
+triangular(0, 1) | 0.5657775310337465 | 0.6406860629343258 | f7288fc0
+triangular(1, 3, 2) | 2.131555062067493 | 2.2813721258686517 | f7288fc0
+triangular(1, 3, 1) | 1.7718333906015877 | 1.9837067141041016 | f7288fc0
+triangular(1, 3, 3) | 2.578482429284155 | 2.72254113362872 | f7288fc0
+triangular(3, 1, 2) | 1.868444937932507 | 1.7186278741313483 | f7288fc0
+triangular(2, 2) | 2.0 | 2.0 | f7288fc0
+triangular(2, 2, 2) | 2 | 2 | f7288fc0
+triangular(0, 1, 5) | 1.7647970065841878 | 1.925859534416684 | f7288fc0
+triangular(0, 1, -5) | -0.5041907560751024 | -0.2446999897307076 | f7288fc0
+triangular(0, 1, None) | 0.5657775310337465 | 0.6406860629343258 | f7288fc0
+triangular(){'mode': 0.2} | 0.45074719473794356 | 0.5454998255320285 | f7288fc0
+triangular(){'low': 2, 'high': 9.0} | 5.960442717236225 | 6.48480244054028 | f7288fc0
+triangular(0, inf) | nan | nan | f7288fc0
+triangular('a', 1) | TypeError: unsupported operand type(s) for -: 'str' and 'int' | TypeError: unsupported operand type(s) for -: 'str' and 'int' | f7288fc0
+triangular(Fraction(1, 1), Fraction(5, 1), Fraction(2, 1)) | 2.87275303236235 | 3.239728393437181 | f7288fc0
+betavariate(1, 1) | 0.4187021668128151 | 0.35707336090920594 | 111c7cd4
+betavariate(0.5, 0.5) | 0.0005866509302588337 | 0.8245708536086684 | 14bc3fa8
+betavariate(3.0, 2.0) | 0.46175648810546344 | 0.9478458457308631 | 37495f39
+betavariate(0.001, 0.001) | 8.844134363853434e-107 | 1.0 | 37495f39
+betavariate(200.0, 0.1) | 0.9996560225371208 | 0.9978095546501257 | f288ccbc
+betavariate(0, 1) | ValueError: gammavariate: alpha and beta must be > 0.0 | ValueError: gammavariate: alpha and beta must be > 0.0 | 9e8c0172
+betavariate(1, 0) | ValueError: gammavariate: alpha and beta must be > 0.0 | ValueError: gammavariate: alpha and beta must be > 0.0 | f7288fc0
+betavariate(-1, 1) | ValueError: gammavariate: alpha and beta must be > 0.0 | ValueError: gammavariate: alpha and beta must be > 0.0 | 9e8c0172
+betavariate('a', 1) | TypeError: '<=' not supported between instances of 'str' and 'float' | TypeError: '<=' not supported between instances of 'str' and 'float' | 9e8c0172
+expovariate() | 0.9752493692643937 | 1.3539704116792968 | f7288fc0
+expovariate(1,) | 0.9752493692643937 | 1.3539704116792968 | f7288fc0
+expovariate(2.5,) | 0.39009974770575745 | 0.5415881646717187 | f7288fc0
+expovariate(-2,) | -0.4876246846321968 | -0.6769852058396484 | f7288fc0
+expovariate(0,) | ZeroDivisionError: division by zero | ZeroDivisionError: division by zero | f7288fc0
+expovariate(0.0,) | ZeroDivisionError: division by zero | ZeroDivisionError: division by zero | f7288fc0
+expovariate(inf,) | 0.0 | 0.0 | f7288fc0
+expovariate(1e-300,) | 9.752493692643936e+299 | 1.3539704116792966e+300 | f7288fc0
+expovariate('a',) | TypeError: unsupported operand type(s) for /: 'float' and 'str' | TypeError: unsupported operand type(s) for /: 'float' and 'str' | f7288fc0
+expovariate(){'lambd': 3} | 0.3250831230881312 | 0.45132347055976557 | f7288fc0
+gammavariate(0.3, 1.0) | 0.29260566661413767 | 1.062850016286424e-05 | 37495f39
+gammavariate(0.999, 2.0) | 2.54339351582974 | 2.0653808332428056 | 6aa50e35
+gammavariate(1.0, 1.0) | 0.9752493692643937 | 1.3539704116792968 | f7288fc0
+gammavariate(1, 3) | 2.925748107793181 | 4.06191123503789 | f7288fc0
+gammavariate(1.0000001, 2.0) | 3.303656990637046 | 7.765317915053357 | 111c7cd4
+gammavariate(2.0, 0.5) | 1.336109685547364 | 2.188436437099291 | 111c7cd4
+gammavariate(50.5, 3) | 159.2975608782261 | 173.5104191359048 | 111c7cd4
+gammavariate(1000000.0, 1.0) | 1000354.9478015088 | 1000959.6650936046 | 111c7cd4
+gammavariate(1e-10, 1) | 0.0 | 0.0 | 111c7cd4
+gammavariate(0, 1) | ValueError: gammavariate: alpha and beta must be > 0.0 | ValueError: gammavariate: alpha and beta must be > 0.0 | 9e8c0172
+gammavariate(1, 0) | ValueError: gammavariate: alpha and beta must be > 0.0 | ValueError: gammavariate: alpha and beta must be > 0.0 | 9e8c0172
+gammavariate(-1, 1) | ValueError: gammavariate: alpha and beta must be > 0.0 | ValueError: gammavariate: alpha and beta must be > 0.0 | 9e8c0172
+gammavariate(1, -1) | ValueError: gammavariate: alpha and beta must be > 0.0 | ValueError: gammavariate: alpha and beta must be > 0.0 | 9e8c0172
+gammavariate('a', 1) | TypeError: '<=' not supported between instances of 'str' and 'float' | TypeError: '<=' not supported between instances of 'str' and 'float' | 9e8c0172
+gammavariate(Fraction(1, 2), 1) | 0.0011792659478012922 | 2.008987064617793 | af649db0
+gammavariate(2,) | TypeError: Random.gammavariate() missing 1 required positional argument: 'beta' | TypeError: Random.gammavariate() missing 1 required positional argument: 'beta' | 9e8c0172
+gauss() | -1.1788417512306717 | -1.1481606807908016 | f7288fc0
+gauss(5,) | 3.8211582487693283 | 3.8518393192091986 | f7288fc0
+gauss(1, 2) | -1.3576835024613434 | -1.2963213615816032 | f7288fc0
+gauss(0, -1) | 1.1788417512306717 | 1.1481606807908016 | f7288fc0
+gauss(){'mu': 1, 'sigma': 0} | 1.0 | 1.0 | f7288fc0
+gauss(1j, 1) | (-1.1788417512306717+1j) | (-1.1481606807908016+1j) | f7288fc0
+gauss('a', 1) | TypeError: can only concatenate str (not "float") to str | TypeError: can only concatenate str (not "float") to str | f7288fc0
+gauss(0, 'a') | TypeError: can't multiply sequence by non-int of type 'float' | TypeError: can't multiply sequence by non-int of type 'float' | f7288fc0
+gausstuple 608 1c9aadb2 | OverflowError: int too large to convert to float | OverflowError: int too large to convert to float | f7288fc0
+normalvariate() | 0.816540072671196 | -1.5120487741240614 | 37495f39
+normalvariate(5,) | 5.816540072671196 | 3.4879512258759386 | 37495f39
+normalvariate(1, 2) | 2.633080145342392 | -2.0240975482481227 | 37495f39
+normalvariate(0, -1) | -0.816540072671196 | 1.5120487741240614 | 37495f39
+normalvariate(){'mu': 1, 'sigma': 0} | 1.0 | 1.0 | 37495f39
+normalvariate(1j, 1) | (0.816540072671196+1j) | (-1.5120487741240614+1j) | 37495f39
+normalvariate('a', 1) | TypeError: can only concatenate str (not "float") to str | TypeError: can only concatenate str (not "float") to str | 37495f39
+lognormvariate(0, 1) | 2.2626576476213778 | 0.22045784662842466 | 37495f39
+lognormvariate(2, 0.25) | 9.062409357210544 | 5.063144872128018 | 37495f39
+lognormvariate(1000, 1) | OverflowError: math range error | OverflowError: math range error | 37495f39
+lognormvariate(-1000, 1) | 0.0 | 0.0 | 37495f39
+lognormvariate(0,) | TypeError: Random.lognormvariate() missing 1 required positional argument: 'sigma' | TypeError: Random.lognormvariate() missing 1 required positional argument: 'sigma' | 9e8c0172
+lognormvariate('a', 1) | TypeError: can only concatenate str (not "float") to str | TypeError: can only concatenate str (not "float") to str | 37495f39
+vonmisesvariate(0, 0) | 3.9138067771482365 | 4.660785111979997 | f7288fc0
+vonmisesvariate(1, 1e-07) | 3.9138067771482365 | 4.660785111979997 | f7288fc0
+vonmisesvariate(1, 1e-06) | 3.9138067771482365 | 4.660785111979997 | f7288fc0
+vonmisesvariate(0, 4) | 0.7101215268784391 | 0.4405810680726547 | af649db0
+vonmisesvariate(3.0, 0.5) | 4.52619856480294 | 5.861746792650595 | 6aa50e35
+vonmisesvariate(-2, 100) | 4.4315102737634025 | 4.372868762339803 | af649db0
+vonmisesvariate(100, 10000000000.0) | 5.752235252096504 | 5.752229366702956 | af649db0
+vonmisesvariate(0, -1) | 3.9138067771482365 | 4.660785111979997 | f7288fc0
+vonmisesvariate(0, inf) | 0.0 | 0.0 | af649db0
+vonmisesvariate('a', 1) | TypeError: can only concatenate str (not "float") to str | TypeError: unsupported operand type(s) for -: 'str' and 'float' | 37495f39
+paretovariate(1,) | 2.651828413038103 | 3.872771542909375 | f7288fc0
+paretovariate(3.5,) | 1.3213351159890085 | 1.4723336942095624 | f7288fc0
+paretovariate(-2,) | 0.6140833046992061 | 0.5081466429479492 | f7288fc0
+paretovariate(0,) | ZeroDivisionError: division by zero | ZeroDivisionError: division by zero | f7288fc0
+paretovariate(0.0,) | ZeroDivisionError: division by zero | ZeroDivisionError: division by zero | f7288fc0
+paretovariate(0.001,) | OverflowError: (34, 'Numerical result out of range') | OverflowError: (34, 'Numerical result out of range') | f7288fc0
+paretovariate(inf,) | 1.0 | 1.0 | f7288fc0
+paretovariate('a',) | TypeError: unsupported operand type(s) for /: 'float' and 'str' | TypeError: unsupported operand type(s) for /: 'float' and 'str' | f7288fc0
+weibullvariate(1, 1) | 0.9752493692643937 | 1.3539704116792968 | f7288fc0
+weibullvariate(2, 1.5) | 1.9668615076077267 | 2.4477634458325013 | f7288fc0
+weibullvariate(1, 0) | ZeroDivisionError: division by zero | ZeroDivisionError: division by zero | f7288fc0
+weibullvariate(1, -2) | 1.0126098811158237 | 0.8594001261416843 | f7288fc0
+weibullvariate(0, 3) | 0.0 | 0.0 | f7288fc0
+weibullvariate('a', 1) | TypeError: can't multiply sequence by non-int of type 'float' | TypeError: can't multiply sequence by non-int of type 'float' | f7288fc0
+weibullvariate(1, inf) | 1.0 | 1.0 | f7288fc0
+binomialvariate() | 0 | 0 | f7288fc0
+binomialvariate(1, 0.3) | 0 | 0 | f7288fc0
+binomialvariate(0, 0.5) | 0 | 0 | f7288fc0
+binomialvariate(5, 0) | 0 | 0 | 9e8c0172
+binomialvariate(5, 1) | 5 | 5 | 9e8c0172
+binomialvariate(5, 1.0) | 5 | 5 | 9e8c0172
+binomialvariate(5, 0.5) | 5 | 0 | 19bf77bf
+binomialvariate(10, 0.2) | 5 | 0 | 19bf77bf
+binomialvariate(10, 0.9) | 8 | 7 | 19bf77bf
+binomialvariate(100, 0.05) | 6 | 6 | 14bc3fa8
+binomialvariate(100, 0.0999) | 13 | 7 | ff96bcfb
+binomialvariate(100, 0.1) | 11 | 16 | af649db0
+binomialvariate(100, 0.5) | 52 | 60 | af649db0
+binomialvariate(100, 0.7) | 68 | 61 | af649db0
+binomialvariate(1000000, 0.3) | 300161 | 300331 | 6aa50e35
+binomialvariate(1000000000, 1e-12) | 0 | 0 | f7288fc0
+binomialvariate(1000000000000000, 0.25) | 250000004817762 | 250000012703183 | 111c7cd4
+binomialvariate(100000000000000000000, 0.5) | 50000000001759199232 | 50000000003613425664 | 6aa50e35
+binomialvariate(50, 1e-300) | 0 | 0 | 9e8c0172
+binomialvariate(50, 1e-17) | 0 | 0 | 9e8c0172
+binomialvariate(-1, 0.5) | ValueError: n must be non-negative | ValueError: n must be non-negative | 9e8c0172
+binomialvariate(5, -0.1) | ValueError: p must be in the range 0.0 <= p <= 1.0 | ValueError: p must be in the range 0.0 <= p <= 1.0 | 9e8c0172
+binomialvariate(5, 1.1) | ValueError: p must be in the range 0.0 <= p <= 1.0 | ValueError: p must be in the range 0.0 <= p <= 1.0 | 9e8c0172
+binomialvariate(5, nan) | AssertionError:  | AssertionError:  | 9e8c0172
+binomialvariate(1, nan) | 0 | 0 | f7288fc0
+binomialvariate(5.5, 0.5) | 5 | 0 | 19bf77bf
+binomialvariate(25.5, 0.5) | 14 | 17 | f288ccbc
+binomialvariate('a', 0.5) | TypeError: '<' not supported between instances of 'str' and 'int' | TypeError: '<' not supported between instances of 'str' and 'int' | 9e8c0172
+binomialvariate(5, 'a') | TypeError: '<=' not supported between instances of 'str' and 'float' | TypeError: '<=' not supported between instances of 'str' and 'float' | 9e8c0172
+binomialvariate(){'n': 20, 'p': 0.25} | 6 | 6 | 14bc3fa8
+binomialvariate(True, 0.5) | 0 | 0 | f7288fc0
+binomialvariate(Fraction(40, 1), Fraction(1, 2)) | 21 | 26 | af649db0
+# subclasses
+OnlyRandom _randbelow_without_getrandbits
+  802  679841165  4  'c'  [1, 22, 18, 27]  [5, 7, 6, 4]
+  None [1, 9, 8, 4, 6, 2, 0, 5, 10, 7, 3, 11] ['c', 'b', 'a', 'd', 'b'] b'\xd8\x04\xb8' 8.28140957585957 29
+  -1.3403396059028883 2.157838039952148 34
+  tuple 7355 544bdccd
+OnlyBits _randbelow_with_getrandbits
+  243  280080820  3  'h'  [20, 18, 2, 19]  [0, 7, 4, 8]
+  None [6, 0, 2, 4, 1, 5, 10, 9, 8, 7, 11, 3] ['d', 'c', 'c', 'c', 'a'] b'`\x1b\xc2' 8.617473649381818 35
+  1.6778675473275662 3.0286234863477937 38
+  tuple 7356 d0475062
+Both _randbelow_with_getrandbits
+  243  280080820  3  'h'  [20, 18, 2, 19]  [0, 7, 4, 8]
+  None [6, 0, 2, 4, 1, 5, 10, 9, 8, 7, 11, 3] ['d', 'c', 'c', 'c', 'a'] b'`\x1b\xc2' 8.617473649381818 41
+  1.6778675473275662 3.0286234863477937 38
+  tuple 7356 d0475062
+BitsThenRandom _randbelow_without_getrandbits
+  248  0  3  'a'  [8, 9, 0, 1]
+  None [6, 4, 5, 7, 3, 10, 1, 0, 9, 11, 2, 8] ['b', 'b', 'b', 'b', 'b'] b'?\xeb<' 2.25 1
+  tuple 7340 a98a6a30
+Below _randbelow
+  999  1073741823  6  'h'  [9, 8, 7, 6]
+  None [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11] ['a', 'c', 'b', 'c', 'c'] b'\x7f\xc6\x10' 5.450395771253942 None
+  0.9458292332140816 2.7682392467851527 43
+  tuple 7356 18cb195f
+BelowRandom _randbelow_without_getrandbits
+  496  0  5  'a'
+  None [9, 3, 5, 8, 1, 10, 2, 0, 7, 6, 11, 4] ['c', 'c', 'c', 'c', 'c'] b'?\xeb<' 4.5 None
+  tuple 7340 a98a6a30
+NoSeed _randbelow_with_getrandbits
+  0  0  1  'a'  [0, 9, 8, 7]
+  None [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 0] ['a', 'a', 'a', 'a', 'a'] b'\x00\x00\x00' 0.0 None
+  tuple 1887 ab6ce730
+OwnInit _randbelow_with_getrandbits
+  654  272429856  3  'b'  [8, 22, 20, 9]  [2, 7, 4, 1]
+  None [0, 11, 1, 7, 10, 6, 4, 5, 9, 3, 8, 2] ['d', 'a', 'd', 'b', 'a'] b'\xa4 \xc5' 8.933359935775941 None
+  -0.2457816591663016 0.9878594678739994 47
+  tuple 7348 20136188
+FixedState _randbelow_with_getrandbits
+  243  280080820  3  'h'  [20, 18, 2, 19]  [0, 7, 4, 8]
+  None [6, 0, 2, 4, 1, 5, 10, 9, 8, 7, 11, 3] ['d', 'c', 'c', 'c', 'a'] b'`\x1b\xc2' 8.617473649381818 None
+  1.6778675473275662 3.0286234863477937 38
+  'mine'
+Logistic _randbelow_without_getrandbits
+  48  724114944  5  'a'  [28, 14, 24, 16]  [2, 6, 0, 7]
+  None [6, 8, 3, 5, 7, 10, 1, 9, 2, 0, 11, 4] ['c', 'b', 'b', 'd', 'b'] b'\x00\x00\x00' 4.601631115771681 None
+  1.2164496441759092 3.7322578277570386 37
+  tuple 1899 957414e6
+2143394811796802 274354535909990656 2143394811796802 ['Underlying random() generator does not supply \nenough bits to choose from a population range this large.\nTo remove the range limitation, add a getrandbits() method.', 'Underlying random() generator does not supply \nenough bits to choose from a population range this large.\nTo remove the range limitation, add a getrandbits() method.']
+0.49465059848518267 TypeError: OwnInit.__init__() missing 1 required positional argument: 'a' TypeError: OwnInit.__init__() missing 1 required positional argument: 'a'
+{'gauss_next': None, 'mt': 1, 'mti': 2, 'genrand': 3, 'random': <function <lambda>>} 0.75 0.23796462709189137 570665 16
+['Both', 'OnlyBits', 'OnlyRandom', 'Random', 'Random', 'object'] OnlyBits
+['J', 'OnlyRandom', 'Mixin', 'OnlyBits', 'Random', 'Random', 'object'] ['J', 'Mixin', 'Both', 'OnlyBits', 'OnlyRandom', 'SystemRandom', 'Random', 'Random', 'object'] ['J', 'Random', 'Mixin', 'object'] ['J', 'Random', 'Random', 'object']
+TypeError: multiple bases have instance lay-out conflict TypeError: multiple bases have instance lay-out conflict TypeError: multiple bases have instance lay-out conflict TypeError: multiple bases have instance lay-out conflict
+['c', 'c'] ['a', 'a']
+True 0.0 2 None
+# SystemRandom
+True True 0 9 True a 50 ['a', 'b'] True True
+None None NotImplementedError: System entropy source does not have state. NotImplementedError: System entropy source does not have state. ValueError: number of bits must be non-negative ValueError: negative argument not allowed TypeError: 'float' object cannot be interpreted as an integer TypeError: 'float' object cannot be interpreted as an integer <random.SystemRandom object> True
+100 _randbelow_with_getrandbits
+# the module's functions share one generator
+random 0.6229016948897019 True True
+getrandbits 403674277200025 True True
+randbytes b'7\xce\x91\xcb\xb0' True True
+randrange 95 True True
+randint 6 True True
+choice 'c' True True
+choices ['a', 'b', 'c', 'b'] True True
+sample [20, 14, 47, 60] True True
+uniform 1.8684454578650953 True True
+triangular 0.4363243730556231 True True
+betavariate 0.10822750866642468 True True
+expovariate 0.20098544516348257 True True
+gammavariate 7.919464619461531 True True
+gauss 1.8060104224003046 True True
+normalvariate -0.833621739754107 True True
+lognormvariate 1.3015780292358643 True True
+vonmisesvariate 1.023784220720198 True True
+paretovariate 1.1654821191375553 True True
+weibullvariate 1.4775920127802225 True True
+binomialvariate 24 True True
+True
+# drawn calls
+24 9811d651
+49 f89f4402
+74 24a8f199
+99 6eaf5993
+124 12c5d009
+149 0a7a2d2c
+174 15750e70
+199 4aac23d3
+224 723f9691
+249 f89a6280
+274 84325230
+299 ece0339f
+324 0a891d90
+349 5e53b142
+374 d33596eb
+399 cb767cec
+424 95ee643c
+449 13964f1d
+474 37b66c8d
+499 87daec6b
+524 aff1e3cc
+549 16a3d959
+574 e4522c3f
+599 0899d8eb
+624 309b6178
+649 4d3fe23b
+674 0f258492
+699 2f189cae
+724 a022a4b7
+749 0fdf0288
+774 bf8f4b98
+799 21c59c6a
+824 38f4c144
+849 a9da11f0
+874 895f5b05
+899 cd677a2c
+924 335a6322
+949 79c930ee
+974 02decd18
+999 e8ec98eb
+1024 2de25481
+1049 251ec850
+1074 5287ad71
+1099 920903d8
+1124 f41809da
+1149 239e121f
+1174 1b3c5b42
+1199 60d51161
+1224 5ef270f2
+1249 042493eb
+1274 863fcf3e
+1299 6de617ea
+1324 cfeb4fb9
+1349 b36c66da
+1374 a962f960
+1399 f0c395d4
+1424 328ae718
+1449 ff1c55ee
+1474 5f52600c
+1499 63f67bc1
+1524 674c1e91
+1549 f05afff6
+1574 2823ea52
+1599 ae630a78
+1624 00d939c8
+1649 f12fe742
+1674 694cc7f0
+1699 a9bcc6eb
+1724 c99624f6
+1749 784e4bb6
+1774 327baad0
+1799 e325a43c
+1824 9af3a538
+1849 88e36220
+1874 06341a1c
+1899 7ffa01dd
+1924 a15469f3
+1949 ecd3599f
+1974 e19a190c
+1999 adad72a9
+2024 8bd923da
+2049 8081d6e9
+2074 8d49890d
+2099 52171311
+2124 06712e76
+2149 9a077d62
+2174 df11913c
+2199 4950782c
+2224 3508b80e
+2249 8f435006
+2274 527b02f7
+2299 26c620f6
+2324 73c55b76
+2349 5917e387
+2374 e616d817
+2399 a7e61e4c
+2424 f4d80c45
+2449 23eff0c9
+2474 dcb46db1
+2499 500315b6
+2524 995f8006
+2549 99e8e4c1
+2574 7b66d309
+2599 d3ec0940
+2624 cb26eb30
+2649 336b6fbd
+2674 91bb1b03
+2699 0732787c
+2724 557fb173
+2749 c977ec84
+2774 f0a68b77
+2799 bba2e703
+2824 9adfffe0
+2849 bd2b4ea6
+2874 edc96b63
+2899 9f287ab1
+2924 cccad358
+2949 930e5e55
+2974 91505251
+2999 3478c17f
+3024 583ac19c
+3049 dd8dc5f2
+3074 5e297f59
+3099 c99c09cb
+3124 0af67b03
+3149 651eec3a
+3174 c6b9a1f9
+3199 9908ac99
+3224 f02782d8
+3249 99964181
+3274 993e18d5
+3299 98453d90
+3324 0486dfdb
+3349 aa4c451a
+3374 faac6f34
+3399 0f711bdb
+3424 eaa54c5b
+3449 1dee48ad
+3474 da7932d6
+3499 dcc47334
+3524 905cab17
+3549 000e8213
+3574 cb895fbe
+3599 6075c935
+3624 5f7b99d8
+3649 c0481683
+3674 a576438b
+3699 8b7cb4ae
+3724 f91664cd
+3749 7b731d0e
+3774 5572f5ee
+3799 2c2cb3f5
+3824 ae6ed631
+3849 9cf2713c
+3874 b9bc7e5b
+3899 d1e2e410
+3924 7be53e7f
+3949 9f61a562
+3974 b070dd56
+3999 bb0d42bc
+4024 ec563dde
+4049 21488915
+4074 c17913f6
+4099 1d859fc4
+4124 0ec14656
+4149 e67583f8
+4174 c5c20f6d
+4199 07930a30
+4224 2b7f2f1a
+4249 7d262955
+4274 9a03a98e
+4299 c708f2ce
+4324 40ecfc90
+4349 83a6c9df
+4374 90209e62
+4399 3f81c748
+4424 c267702f
+4449 5dffab83
+4474 1a2bdeae
+4499 f68d22ff
+4524 844b8d44
+4549 587aa012
+4574 67bb10c5
+4599 05f131c9
+4624 e8e03f9f
+4649 83832dda
+4674 43f82114
+4699 04677b79
+4724 e043f8ad
+4749 97726918
+4774 1de58054
+4799 7688e217
+4824 0100f2f6
+4849 a7ec9cff
+4874 009883be
+4899 24c0bbea
+4924 9047e75b
+4949 6180f6f0
+4974 7f6277dd
+4999 a24d98f7
+5024 98ec8cff
+5049 6eae0542
+5074 d4f5cd67
+5099 1b0b25f0
+5124 d66c3071
+5149 e55a48e5
+5174 1d2227cc
+5199 29d22bbc
+5224 b4469697
+5249 924eb805
+5274 2cae9dcd
+5299 63e09a12
+5324 a450d9e0
+5349 a9bda606
+5374 cf170a46
+5399 70a3f3e2
+5424 f6cc69cb
+5449 a409a697
+5474 4af97c80
+5499 d406a563
+5524 5c273588
+5549 717fd1c6
+5574 01601d98
+5599 547e5169
+5624 17d3e2ff
+5649 9f34d405
+5674 8e94c47d
+5699 505fb0bd
+5724 b44bdf80
+5749 6981bf63
+5774 11fd2728
+5799 74f908ee
+5824 ba6a8709
+5849 41534e12
+5874 b6749687
+5899 f2ffaccf
+5924 16df15d9
+5949 1c281fd2
+5974 f1998f5f
+5999 9031e687

@@ -2317,28 +2317,79 @@ export class MT {
   }
 }
 
+// _random.Random's instances: the generator behind a `$` name, so an attribute a subclass's instance sets (`mt`,
+// `random`) is the instance's own, never the runtime's.
+export class PyRandom {
+  static $joins = true;
+  $g = new MT();
+}
 newBuiltinModule("_random", (m) => {
-  const RandomType = Ty.builtinTypeFor("Random", MT, "_random", (x: any = undefined) => {
-    const r = new MT();
-    r.seed(x === undefined ? null : x);
+  // (random_seed's argument: one, positional; none is None)
+  const seed = (r: PyRandom, what: string, args: any[]): null => {
+    if (args.length > 1) raise(T.TypeError, `${what} expected at most 1 argument, got ${args.length}`);
+    r.$g.seed(args.length ? args[0] : null);
+    return null;
+  };
+  // (made with an all-zero state, then seeded by __init__, as CPython's PyType_GenericNew and random_init: a subclass
+  // whose __init__ never seeds draws zeros, as there. One word of the zeroed state is index 0, not "never seeded")
+  const make = (cls: any): PyRandom => {
+    const r = new PyRandom();
+    r.$g.mti = 0;
+    if (cls !== RandomType) Object.setPrototypeOf(r, cls.$ctor!.prototype);
+    return r;
+  };
+  const RandomType = Ty.builtinTypeFor("Random", PyRandom, "_random", (...args: any[]) => {
+    const r = make(RandomType);
+    seed(r, "Random", args);
     return r;
   });
-  Ty.method(RandomType, "seed", (r: MT, x: any = null) => (r.seed(x), null));
-  Ty.method(RandomType, "random", (r: MT) => O.mkfloat(r.random()));
+  Ty.subclassable(RandomType, PyRandom);
+  Ty.allocator(RandomType, (cls: any, ..._args: any[]) => make(cls), (pos) => make(pos[0]));
+  const noKeywords = (names: string[]) => {
+    if (names.length) raise(T.TypeError, "Random() takes no keyword arguments");
+  };
+  (RandomType as any).$kw = (pos: any[], names: string[], _values: any[]) => (noKeywords(names), RandomType(...pos));
+  const init = Ty.method(RandomType, "__init__", (r: PyRandom, ...args: any[]) => seed(r, "Random", args));
+  (init as any).$kw = (pos: any[], names: string[], _values: any[]) => (noKeywords(names), init(...pos));
+  Ty.method(RandomType, "seed", (r: PyRandom, ...args: any[]) => seed(r, "seed", args));
+  // (a wrong count named as CPython's METH_O and METH_NOARGS do, "Random.random() takes no arguments")
+  const counted = (name: string, f: any) => Ty.method(RandomType, name, f, null, undefined, `Random.${name}`);
+  counted("random", (r: PyRandom) => O.mkfloat(r.$g.random()));
   // (k an index, as CPython's uint64_t argument: a float or a str a TypeError, a negative one or one past 64 bits a
   // ValueError or OverflowError in its words; a large one a MemoryError, getrandbits's admission)
-  Ty.method(RandomType, "getrandbits", (r: MT, k: any) => {
+  counted("getrandbits", (r: PyRandom, k: any) => {
     const i = O.index(k);
     if (i < 0) raise(T.ValueError, "Cannot convert negative int");
     if (BigInt(i) >= 1n << 64n) raise(T.OverflowError, "Python int too large for C uint64_t");
-    return r.getrandbits(Number(i), String(i));
+    return r.$g.getrandbits(Number(i), String(i));
   });
-  Ty.method(RandomType, "getstate", (r: MT) => tuple([3, tuple([...r.mt, r.mti]), null]));
-  Ty.method(RandomType, "setstate", (r: MT, st: any) => {
-    const inner = O.toArray(st[1]);
-    r.mt = Uint32Array.from(inner.slice(0, 624).map(Number));
-    r.mti = Number(inner[624]);
+  // (random_getstate and random_setstate: a flat tuple of the 624 words and the index, checked whole before any of the
+  // state changes; a word is a C unsigned long, its low 32 bits kept)
+  counted("getstate", (r: PyRandom) => tuple([...r.$g.mt, r.$g.mti]));
+  counted("setstate", (r: PyRandom, st: any) => {
+    if (!isinstance(st, T.tuple)) raise(T.TypeError, "state vector must be a tuple");
+    if (st.length !== 625) raise(T.ValueError, "state vector is the wrong size");
+    const mt = new Uint32Array(624);
+    for (let i = 0; i < 624; i++) {
+      const x = unbox(st[i]);
+      if (!O.isPyInt(x)) raise(T.TypeError, "an integer is required");
+      const w = BigInt(x);
+      if (w < 0n) raise(T.OverflowError, "can't convert negative value to unsigned int");
+      if (w >= 1n << 64n) raise(T.OverflowError, "Python int too large to convert to C unsigned long");
+      mt[i] = Number(w & 0xffffffffn);
+    }
+    const at = BigInt(O.index(st[624]));
+    if (at >= 1n << 63n || at < -(1n << 63n)) raise(T.OverflowError, "Python int too large to convert to C long");
+    if (at < 0n || at > 624n) raise(T.ValueError, "invalid state");
+    r.$g.mt = mt;
+    r.$g.mti = Number(at);
     return null;
+  });
+  // (its state is in no __dict__: copied or pickled without a __reduce__ of its own, random.Random's, it would come back
+  // unseeded; refused in CPython's words)
+  Ty.method(RandomType, "__reduce__", (r: PyRandom) => {
+    const t: any = typeOf(r);
+    raise(T.TypeError, `cannot pickle '${t === RandomType ? "_random.Random" : t.$name}' object`);
   });
   m.Random = RandomType;
 });
@@ -3153,7 +3204,14 @@ newBuiltinModule("os", (m) => {
   m.system.$sig = { args: ["command"], posonly: 0, vararg: null, kwonly: [], kwarg: null };
   fn(m, "getpid", () => process.pid);
   fn(m, "cpu_count", () => nodeOs.cpus().length);
-  fn(m, "urandom", (n: any) => new PyBytes(new Uint8Array(require("crypto").randomBytes(Number(n)))));
+  fn(m, "urandom", (n: any) => {
+    const i = BigInt(O.index(n));
+    if (i >= 1n << 63n || i < -(1n << 63n)) raise(T.OverflowError, "Python int too large to convert to C ssize_t");
+    const size = Number(i);
+    if (size < 0) raise(T.ValueError, "negative argument not allowed");
+    admitHeap(size, `urandom(${size})`);
+    return new PyBytes(new Uint8Array(require("crypto").randomBytes(size)));
+  });
   fn(m, "fspath", (p: any) => {
     // (a str or bytes, subclasses included, as it is; a bytearray is neither)
     if (isinstance(p, T.str) || isinstance(p, T.bytes)) return p;

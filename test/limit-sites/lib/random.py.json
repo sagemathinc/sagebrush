@@ -1,0 +1,47 @@
+{
+ "lib/random.py :: Random._randbelow_without_getrandbits :: \"To remove the range limitation, add a getrandbits() method.\") #0": {
+  "class": "none",
+  "owner": "python",
+  "reason": "CPython's algorithm (Lib/random.py _randbelow_without_getrandbits): the bound maxsize and limit of a rejection step, and its warning's words; refuses nothing"
+ },
+ "lib/random.py :: Random._randbelow_without_getrandbits :: def _randbelow_without_getrandbits(self, n, maxsize=1<<BPF): #0": {
+  "class": "none",
+  "owner": "python",
+  "reason": "CPython's algorithm (Lib/random.py _randbelow_without_getrandbits): the bound maxsize and limit of a rejection step, and its warning's words; refuses nothing"
+ },
+ "lib/random.py :: Random._randbelow_without_getrandbits :: if n >= maxsize: #0": {
+  "class": "none",
+  "owner": "python",
+  "reason": "CPython's algorithm (Lib/random.py _randbelow_without_getrandbits): the bound maxsize and limit of a rejection step, and its warning's words; refuses nothing"
+ },
+ "lib/random.py :: Random._randbelow_without_getrandbits :: limit = (maxsize - rem) / maxsize # int(limit * maxsize) % n == 0 #0": {
+  "class": "none",
+  "owner": "python",
+  "reason": "CPython's algorithm (Lib/random.py _randbelow_without_getrandbits): the bound maxsize and limit of a rejection step, and its warning's words; refuses nothing"
+ },
+ "lib/random.py :: Random._randbelow_without_getrandbits :: rem = maxsize % n #0": {
+  "class": "none",
+  "owner": "python",
+  "reason": "CPython's algorithm (Lib/random.py _randbelow_without_getrandbits): the bound maxsize and limit of a rejection step, and its warning's words; refuses nothing"
+ },
+ "lib/random.py :: Random._randbelow_without_getrandbits :: return _floor(r * maxsize) % n #0": {
+  "class": "none",
+  "owner": "python",
+  "reason": "CPython's algorithm (Lib/random.py _randbelow_without_getrandbits): the bound maxsize and limit of a rejection step, and its warning's words; refuses nothing"
+ },
+ "lib/random.py :: Random._randbelow_without_getrandbits :: while r >= limit: #0": {
+  "class": "none",
+  "owner": "python",
+  "reason": "CPython's algorithm (Lib/random.py _randbelow_without_getrandbits): the bound maxsize and limit of a rejection step, and its warning's words; refuses nothing"
+ },
+ "lib/random.py :: Random.triangular :: Continuous distribution bounded by given lower and upper limits, #0": {
+  "class": "none",
+  "owner": "python",
+  "reason": "a docstring's words (the distribution's lower and upper limits), CPython's; refuses nothing"
+ },
+ "lib/random.py :: SystemRandom._notimplemented :: raise NotImplementedError('System entropy source does not have state.') #0": {
+  "class": "none",
+  "owner": "python",
+  "reason": "CPython's own refusal (Lib/random.py SystemRandom.getstate and setstate): the operating system's source has no state, in CPython's words"
+ }
+}

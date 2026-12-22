@@ -855,48 +855,122 @@
    }
   ]
  },
+ "random.betavariate": {
+  "calls": 49,
+  "differ": 0,
+  "first": []
+ },
+ "random.binomialvariate": {
+  "calls": 81,
+  "differ": 0,
+  "first": []
+ },
  "random.choice": {
   "calls": 27,
   "differ": 0,
   "first": []
  },
+ "random.choices": {
+  "calls": 80,
+  "differ": 0,
+  "first": []
+ },
+ "random.expovariate": {
+  "calls": 28,
+  "differ": 0,
+  "first": []
+ },
+ "random.gammavariate": {
+  "calls": 51,
+  "differ": 0,
+  "first": []
+ },
+ "random.gauss": {
+  "calls": 81,
+  "differ": 0,
+  "first": []
+ },
+ "random.getrandbits": {
+  "calls": 27,
+  "differ": 0,
+  "first": []
+ },
+ "random.getstate": {
+  "calls": 1,
+  "differ": 0,
+  "first": []
+ },
+ "random.lognormvariate": {
+  "calls": 53,
+  "differ": 0,
+  "first": []
+ },
+ "random.normalvariate": {
+  "calls": 81,
+  "differ": 0,
+  "first": []
+ },
+ "random.paretovariate": {
+  "calls": 27,
+  "differ": 0,
+  "first": []
+ },
+ "random.randbytes": {
+  "calls": 27,
+  "differ": 0,
+  "first": []
+ },
  "random.randint": {
-  "calls": 45,
-  "differ": 19,
-  "first": [
-   {
-    "args": "'', 2",
-    "cpython": "raise TypeError",
-    "sagebrush": "raise AttributeError"
-   },
-   {
-    "args": "'abc', 2",
-    "cpython": "raise TypeError",
-    "sagebrush": "raise AttributeError"
-   },
-   {
-    "args": "(), 2",
-    "cpython": "raise TypeError",
-    "sagebrush": "raise AttributeError"
-   },
-   {
-    "args": "(1, 2), 2",
-    "cpython": "raise TypeError",
-    "sagebrush": "raise AttributeError"
-   },
-   {
-    "args": "-0.0, 2",
-    "cpython": "raise TypeError",
-    "sagebrush": "raise AttributeError"
-   }
-  ]
+  "calls": 53,
+  "differ": 0,
+  "first": []
+ },
+ "random.random": {
+  "calls": 1,
+  "differ": 0,
+  "first": []
+ },
+ "random.randrange": {
+  "calls": 159,
+  "differ": 0,
+  "first": []
+ },
+ "random.sample": {
+  "calls": 53,
+  "differ": 0,
+  "first": []
+ },
+ "random.seed": {
+  "calls": 81,
+  "differ": 0,
+  "first": []
+ },
+ "random.setstate": {
+  "calls": 27,
+  "differ": 0,
+  "first": []
  },
  "random.shuffle": {
   "calls": 27,
   "differ": 0,
   "first": []
  },
+ "random.triangular": {
+  "calls": 160,
+  "differ": 0,
+  "first": []
+ },
  "random.uniform": {
+  "calls": 53,
+  "differ": 0,
+  "first": []
+ },
+ "random.vonmisesvariate": {
+  "calls": 52,
+  "differ": 0,
+  "first": []
+ },
+ "random.weibullvariate": {
   "calls": 53,
   "differ": 0,
   "first": []

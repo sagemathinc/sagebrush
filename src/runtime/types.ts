@@ -29,9 +29,10 @@ import { repr, str, defaultRepr, dictRepr, setRepr, format, formatConvert, forma
 
 // Store a builtin method (a JS function taking self first) in a type's dict.
 // (range: its positional counts, self included, when f's own parameter list doesn't say them)
-export function method(cls: PyType, name: string, f: any, s: Signature | null = null, range?: [number, number]) {
+// (shown: the name a wrong count's message gives, "Random.random" where CPython's is the qualified one)
+export function method(cls: PyType, name: string, f: any, s: Signature | null = null, range?: [number, number], shown = name) {
   if (s !== null) f.$sig = s;
-  f = checkArity(f, name, true, range);
+  f = checkArity(f, shown, true, range);
   pyfn(f, name, s);
   f.$builtinMethod = true;
   f.$owner = cls; // the type whose instances this method is for (a receiver check applies everywhere it is called)

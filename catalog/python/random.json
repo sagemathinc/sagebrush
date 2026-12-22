@@ -15,9 +15,9 @@
       }
     ],
     "differs": [
-      "Checked against Python 3.14 by its signature and examples, not reviewed line by line."
+      "Gives CPython 3.14.10's results, errors and generator state on test/random_parity_cases.py's calls."
     ],
-    "status": "partial",
+    "status": "full",
     "upstream_version": "Python 3.14"
   },
   {
@@ -32,9 +32,9 @@
       }
     ],
     "differs": [
-      "Checked against Python 3.14 by its signature and examples, not reviewed line by line."
+      "Gives CPython 3.14.10's results, errors and generator state on test/random_parity_cases.py's calls."
     ],
-    "status": "partial",
+    "status": "full",
     "upstream_version": "Python 3.14"
   },
   {
@@ -49,10 +49,9 @@
       }
     ],
     "differs": [
-      "On some values it raises AttributeError where Python 3.14 raises TypeError, e.g. randint('', 2).",
-      "Found by a probe of edge values against Python 3.14.8 (scripts/catalog-probe.py; catalog/python/probes/stdlib.json)."
+      "Gives CPython 3.14.10's results, errors and generator state on test/random_parity_cases.py's calls."
     ],
-    "status": "partial",
+    "status": "full",
     "upstream_version": "Python 3.14"
   },
   {
@@ -67,7 +66,7 @@
       }
     ],
     "differs": [
-      "Gives Python 3.14.8's answer on a probe of edge values of each argument (scripts/catalog-probe.py; catalog/python/probes/stdlib.json), and accepts every argument of its signature; not reviewed line by line."
+      "Gives CPython 3.14.10's results, errors and generator state on test/random_parity_cases.py's calls."
     ],
     "status": "full",
     "upstream_version": "Python 3.14"
@@ -84,7 +83,7 @@
       }
     ],
     "differs": [
-      "Gives Python 3.14.8's answer on a probe of edge values of each argument (scripts/catalog-probe.py; catalog/python/probes/stdlib.json), and accepts every argument of its signature; not reviewed line by line."
+      "Gives CPython 3.14.10's results, errors and generator state on test/random_parity_cases.py's calls."
     ],
     "status": "full",
     "upstream_version": "Python 3.14"
@@ -101,7 +100,347 @@
       }
     ],
     "differs": [
-      "Gives Python 3.14.8's answer on a probe of edge values of each argument (scripts/catalog-probe.py; catalog/python/probes/stdlib.json), and accepts every argument of its signature; not reviewed line by line."
+      "Gives CPython 3.14.10's results, errors and generator state on test/random_parity_cases.py's calls."
+    ],
+    "status": "full",
+    "upstream_version": "Python 3.14"
+  },
+  {
+    "name": "random.Random",
+    "kind": "class",
+    "signature": "(x=None)",
+    "summary": "A generator of its own, a Mersenne Twister with the module's functions as methods, seeded by x.",
+    "examples": [
+      {
+        "code": "r = random.Random(5)\nr.sample(range(22), 4)",
+        "expected": "[19, 8, 11, 20]\n"
+      }
+    ],
+    "differs": [
+      "Gives CPython 3.14.10's results, errors and generator state on test/random_parity_cases.py's calls."
+    ],
+    "status": "full",
+    "upstream_version": "Python 3.14"
+  },
+  {
+    "name": "random.SystemRandom",
+    "kind": "class",
+    "signature": "()",
+    "summary": "A generator over the operating system's randomness (os.urandom): no seed, no state.",
+    "examples": [
+      {
+        "code": "len(random.SystemRandom().randbytes(8))",
+        "expected": "8\n"
+      }
+    ],
+    "differs": [
+      "Gives CPython 3.14.10's errors; the draws are truly random, so only their ranges are checked."
+    ],
+    "status": "full",
+    "upstream_version": "Python 3.14"
+  },
+  {
+    "name": "random.betavariate",
+    "kind": "function",
+    "signature": "(alpha, beta)",
+    "summary": "A float in [0, 1] from the beta distribution.",
+    "examples": [
+      {
+        "code": "random.seed(6)\nrandom.betavariate(2, 3)",
+        "expected": "0.5981955864334099\n"
+      }
+    ],
+    "differs": [
+      "Gives CPython 3.14.10's results, errors and generator state on test/random_parity_cases.py's calls."
+    ],
+    "status": "full",
+    "upstream_version": "Python 3.14"
+  },
+  {
+    "name": "random.binomialvariate",
+    "kind": "function",
+    "signature": "(n=1, p=0.5)",
+    "summary": "The number of successes in n independent trials, each with probability p.",
+    "examples": [
+      {
+        "code": "random.seed(7)\nrandom.binomialvariate(100, 0.3)",
+        "expected": "28\n"
+      }
+    ],
+    "differs": [
+      "Gives CPython 3.14.10's results, errors and generator state on test/random_parity_cases.py's calls."
+    ],
+    "status": "full",
+    "upstream_version": "Python 3.14"
+  },
+  {
+    "name": "random.choices",
+    "kind": "function",
+    "signature": "(population, weights=None, *, cum_weights=None, k=1)",
+    "summary": "k elements of a population drawn with replacement, by weights or cumulative weights if given.",
+    "examples": [
+      {
+        "code": "random.seed(8)\nrandom.choices('abc', [1, 2, 7], k=6)",
+        "expected": "['b', 'c', 'b', 'c', 'a', 'b']\n"
+      }
+    ],
+    "differs": [
+      "Gives CPython 3.14.10's results, errors and generator state on test/random_parity_cases.py's calls."
+    ],
+    "status": "full",
+    "upstream_version": "Python 3.14"
+  },
+  {
+    "name": "random.expovariate",
+    "kind": "function",
+    "signature": "(lambd=1.0)",
+    "summary": "A float from the exponential distribution with rate lambd.",
+    "examples": [
+      {
+        "code": "random.seed(9)\nrandom.expovariate(2)",
+        "expected": "0.31088544313554606\n"
+      }
+    ],
+    "differs": [
+      "Gives CPython 3.14.10's results, errors and generator state on test/random_parity_cases.py's calls."
+    ],
+    "status": "full",
+    "upstream_version": "Python 3.14"
+  },
+  {
+    "name": "random.gammavariate",
+    "kind": "function",
+    "signature": "(alpha, beta)",
+    "summary": "A float from the gamma distribution with shape alpha and scale beta.",
+    "examples": [
+      {
+        "code": "random.seed(10)\nrandom.gammavariate(2, 3)",
+        "expected": "7.083665864298291\n"
+      }
+    ],
+    "differs": [
+      "Gives CPython 3.14.10's results, errors and generator state on test/random_parity_cases.py's calls."
+    ],
+    "status": "full",
+    "upstream_version": "Python 3.14"
+  },
+  {
+    "name": "random.gauss",
+    "kind": "function",
+    "signature": "(mu=0.0, sigma=1.0)",
+    "summary": "A float from the normal distribution; every second call uses the value the one before kept.",
+    "examples": [
+      {
+        "code": "random.seed(11)\nrandom.gauss(10, 2)",
+        "expected": "7.5518546485720695\n"
+      }
+    ],
+    "differs": [
+      "Gives CPython 3.14.10's results, errors and generator state on test/random_parity_cases.py's calls. A result can differ in its last digit: math.sin and math.cos is correctly rounded here, which the C library's is not always."
+    ],
+    "status": "full",
+    "upstream_version": "Python 3.14"
+  },
+  {
+    "name": "random.getrandbits",
+    "kind": "function",
+    "signature": "(k)",
+    "summary": "A random int of k bits.",
+    "examples": [
+      {
+        "code": "random.seed(12)\nrandom.getrandbits(40)",
+        "expected": "294096041694\n"
+      }
+    ],
+    "differs": [
+      "Gives CPython 3.14.10's results, errors and generator state on test/random_parity_cases.py's calls."
+    ],
+    "status": "full",
+    "upstream_version": "Python 3.14"
+  },
+  {
+    "name": "random.getstate",
+    "kind": "function",
+    "signature": "()",
+    "summary": "The generator's state, for setstate: CPython's own format.",
+    "examples": [
+      {
+        "code": "random.seed(13)\ns = random.getstate()\nx = random.random()\nrandom.setstate(s)\nx == random.random(), s[0], len(s[1])",
+        "expected": "(True, 3, 625)\n"
+      }
+    ],
+    "differs": [
+      "Gives CPython 3.14.10's results, errors and generator state on test/random_parity_cases.py's calls."
+    ],
+    "status": "full",
+    "upstream_version": "Python 3.14"
+  },
+  {
+    "name": "random.lognormvariate",
+    "kind": "function",
+    "signature": "(mu, sigma)",
+    "summary": "A float whose logarithm is normal with mean mu and standard deviation sigma.",
+    "examples": [
+      {
+        "code": "random.seed(14)\nrandom.lognormvariate(0, 0.5)",
+        "expected": "0.7681243909649319\n"
+      }
+    ],
+    "differs": [
+      "Gives CPython 3.14.10's results, errors and generator state on test/random_parity_cases.py's calls."
+    ],
+    "status": "full",
+    "upstream_version": "Python 3.14"
+  },
+  {
+    "name": "random.normalvariate",
+    "kind": "function",
+    "signature": "(mu=0.0, sigma=1.0)",
+    "summary": "A float from the normal distribution.",
+    "examples": [
+      {
+        "code": "random.seed(15)\nrandom.normalvariate(10, 2)",
+        "expected": "10.96165390888398\n"
+      }
+    ],
+    "differs": [
+      "Gives CPython 3.14.10's results, errors and generator state on test/random_parity_cases.py's calls."
+    ],
+    "status": "full",
+    "upstream_version": "Python 3.14"
+  },
+  {
+    "name": "random.paretovariate",
+    "kind": "function",
+    "signature": "(alpha)",
+    "summary": "A float from the Pareto distribution with shape alpha.",
+    "examples": [
+      {
+        "code": "random.seed(16)\nrandom.paretovariate(3)",
+        "expected": "1.1613189958260652\n"
+      }
+    ],
+    "differs": [
+      "Gives CPython 3.14.10's results, errors and generator state on test/random_parity_cases.py's calls."
+    ],
+    "status": "full",
+    "upstream_version": "Python 3.14"
+  },
+  {
+    "name": "random.random",
+    "kind": "function",
+    "signature": "()",
+    "summary": "A random float in [0, 1).",
+    "examples": [
+      {
+        "code": "random.seed(17)\nrandom.random()",
+        "expected": "0.5219839097124932\n"
+      }
+    ],
+    "differs": [
+      "Gives CPython 3.14.10's results, errors and generator state on test/random_parity_cases.py's calls."
+    ],
+    "status": "full",
+    "upstream_version": "Python 3.14"
+  },
+  {
+    "name": "random.randrange",
+    "kind": "function",
+    "signature": "(start, stop=None, step=1)",
+    "summary": "A random element of range(start, stop, step).",
+    "examples": [
+      {
+        "code": "random.seed(18)\nrandom.randrange(0, 100, 5)",
+        "expected": "25\n"
+      }
+    ],
+    "differs": [
+      "Gives CPython 3.14.10's results, errors and generator state on test/random_parity_cases.py's calls."
+    ],
+    "status": "full",
+    "upstream_version": "Python 3.14"
+  },
+  {
+    "name": "random.sample",
+    "kind": "function",
+    "signature": "(population, k, *, counts=None)",
+    "summary": "k distinct elements of a sequence, in the order drawn; a large range costs no more than a small one.",
+    "examples": [
+      {
+        "code": "random.seed(19)\nrandom.sample(range(10**12), 3)",
+        "expected": "[50152873559, 986918679366, 131084404015]\n"
+      }
+    ],
+    "differs": [
+      "Gives CPython 3.14.10's results, errors and generator state on test/random_parity_cases.py's calls."
+    ],
+    "status": "full",
+    "upstream_version": "Python 3.14"
+  },
+  {
+    "name": "random.setstate",
+    "kind": "function",
+    "signature": "(state)",
+    "summary": "Puts the generator in a state getstate gave, CPython's too.",
+    "examples": [
+      {
+        "code": "random.seed(20)\ns = random.getstate()\nrandom.seed(0)\nrandom.setstate(s)\nrandom.random()",
+        "expected": "0.9056396761745207\n"
+      }
+    ],
+    "differs": [
+      "Gives CPython 3.14.10's results, errors and generator state on test/random_parity_cases.py's calls."
+    ],
+    "status": "full",
+    "upstream_version": "Python 3.14"
+  },
+  {
+    "name": "random.triangular",
+    "kind": "function",
+    "signature": "(low=0.0, high=1.0, mode=None)",
+    "summary": "A float from the triangular distribution between low and high.",
+    "examples": [
+      {
+        "code": "random.seed(21)\nrandom.triangular(0, 10, 3)",
+        "expected": "2.2245189131576155\n"
+      }
+    ],
+    "differs": [
+      "Gives CPython 3.14.10's results, errors and generator state on test/random_parity_cases.py's calls."
+    ],
+    "status": "full",
+    "upstream_version": "Python 3.14"
+  },
+  {
+    "name": "random.vonmisesvariate",
+    "kind": "function",
+    "signature": "(mu, kappa)",
+    "summary": "An angle in [0, 2*pi) from the von Mises distribution with mean angle mu and concentration kappa.",
+    "examples": [
+      {
+        "code": "random.seed(22)\nrandom.vonmisesvariate(1, 4)",
+        "expected": "1.1483319096282854\n"
+      }
+    ],
+    "differs": [
+      "Gives CPython 3.14.10's results, errors and generator state on test/random_parity_cases.py's calls. A result can differ in its last digit: math.cos and math.acos is correctly rounded here, which the C library's is not always."
+    ],
+    "status": "full",
+    "upstream_version": "Python 3.14"
+  },
+  {
+    "name": "random.weibullvariate",
+    "kind": "function",
+    "signature": "(alpha, beta)",
+    "summary": "A float from the Weibull distribution with scale alpha and shape beta.",
+    "examples": [
+      {
+        "code": "random.seed(23)\nrandom.weibullvariate(1, 2)",
+        "expected": "1.6088729385798266\n"
+      }
+    ],
+    "differs": [
+      "Gives CPython 3.14.10's results, errors and generator state on test/random_parity_cases.py's calls."
     ],
     "status": "full",
     "upstream_version": "Python 3.14"

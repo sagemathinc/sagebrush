@@ -169,7 +169,9 @@ export function objectType(name: string, bases: PyType[], dict: Map<string, any>
     new Ctor().$warm = 0;
   }
   cls.$ctor = Ctor;
-  cls.$jsBase = layout === null ? null : layout === ListLayout || layout === TupleLayout ? layout : Ctor;
+  // (a layout marked $joins, _random.Random's, stays the builtin's own: two classes over it are bases together, as
+  // CPython's best_base finds one solid base for both)
+  cls.$jsBase = layout === null ? null : layout === ListLayout || layout === TupleLayout || layout.$joins === true ? layout : Ctor;
   finishType(cls, name, bases, dict, module);
   if (layout !== null && layout.prototype instanceof PrimBox) {
     const i = cls.$mro.findIndex((c) => c.$ctor === null && c.$jsBase !== undefined && c.$jsBase !== null);
