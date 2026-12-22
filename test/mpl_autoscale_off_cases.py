@@ -87,6 +87,13 @@ shared("read by a, b's y not scaled", lambda a, b: (a.get_xlim(), more(b, "y")))
 shared("read by a, b's x not scaled", lambda a, b: (a.get_xlim(), more(b, "x")))
 shared("not read, b not scaled", lambda a, b: more(b, "x", "y"))
 shared("x limits of a set, b's y not scaled", lambda a, b: (a.set_xlim(0, 3), more(b, "y")))
+# (an Axes whose x autoscaling is off: its plots scaling nothing leave the other's view too)
+shared("b's x off, b not scaled", lambda a, b: (
+    a.get_xlim(), b.autoscale(False, axis="x"), more(b, "x", "y"), a.get_xlim(), a.autoscale(False), b.get_xlim(),
+    a.autoscale(tight=True)))
+shared("a's x off, its data pending, b not scaled, then scaled", lambda a, b: (
+    a.get_xlim(), a.autoscale(False, axis="x"), more(a, "y"), b.plot([5, 6], [0, 3], scalex=False, scaley=False),
+    b.plot([-3, 5], [1, 5])))
 # (against no recorded value: the limits after a plot scaling neither axis are those without it)
 for label, first in (("plot", lambda ax: None), ("bar", lambda ax: ax.bar([7, 8], [40, 2])),
                      ("scatter", lambda ax: ax.scatter([-3, 2], [4, 30])),

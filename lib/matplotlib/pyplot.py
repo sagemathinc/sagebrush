@@ -1772,6 +1772,7 @@ def _rescale_views(ax, a, old):
             g._opts.pop(k, None)
     if not autoscale:
         return
+    group[0].__dict__.pop("_shared_view_" + a, None)  # (computed again, with the new scale's ticks)
     # (with nothing finite plotted on the axis, a view widened or set stays, as matplotlib's autoscale_view of no
     # data keeps it; the initial one (0 to 1) autoscales to the scale's default)
     i = 0 if a == "x" else 2
@@ -3671,7 +3672,7 @@ class Axes:
         o = "y" if a == "x" else "x"
         peers = [g for g in self._group(a) if g is not self and g._pending(o)]
         if peers:
-            self._shown(a)  # (the shared view computed by this Axes first, with its margins)
+            self._panel().ranges(500, 400)  # (the shared view computed by this Axes first, with its margins)
         for g in peers:
             g._limits_set_read(o)
 
@@ -4034,15 +4035,13 @@ class Axes:
                     # (autoscale() asked of an axis without data, not read yet)
                     for g in self._group(a):
                         g._drop_unheld_view(a)
-            elif not self._opts.get("_" + a + "fixed") and self._opts.get(a + "min") is None \
-                    and self._opts.get(a + "max") is None and self._opts.get("_" + a + "view") is None:
-                lo, hi = self._shown(a)
-                # (held on the Axes sharing the axis too, but not over a view one of them holds of its own, as one
-                # set_xlim(emit=False) gives it: matplotlib's views are each Axes')
-                for g in self._group(a):
-                    if g is self or (g._opts.get("_" + a + "view") is None and g._opts.get(a + "min") is None
-                                     and g._opts.get(a + "max") is None):
-                        g._opts["_" + a + "view"] = (min(lo, hi), max(lo, hi))
+            else:
+                # (held on each Axes sharing the axis that holds no view or limits of its own, as one set_xlim(emit=False)
+                # gives it: matplotlib's views are each Axes')
+                free = [g for g in self._group(a) if not g._opts.get("_" + a + "fixed") and all(
+                    g._opts.get(k) is None for k in (a + "min", a + "max", "_" + a + "view"))]
+                for g, lim in [(g, g._shown(a)) for g in free]:
+                    g._opts["_" + a + "view"] = (min(lim), max(lim))
         out = []
         for x, y, fmt in groups:
             # (a None among the coordinates kept, as matplotlib's object array, read back as given and drawn as a gap)
@@ -6900,7 +6899,14 @@ class Axes:
 
     def _shown(self, a):
         """the a axis's limits without a read: an autoscale pending on either axis stays pending"""
+        # (what computing it settles for the Axes sharing either axis put back)
+        saved = [(g, dict(g._opts), {k: g.__dict__.get(k) for k in ("_shared_view_x", "_shared_view_y")})
+                 for g in {id(g): g for b in ("x", "y") for g in self._group(b)}.values()]
         r = self._panel().ranges(500, 400)
+        for g, opts, views in saved:
+            g._opts.clear()
+            g._opts.update(opts)
+            g.__dict__.update(views)
         return (r[0], r[1]) if a == "x" else (r[2], r[3])
 
     def _xlim(self):
