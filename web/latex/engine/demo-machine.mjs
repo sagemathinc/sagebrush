@@ -589,9 +589,11 @@ export class Machine extends CoreMachine {
         // (elsarticle passes its sort, compress and sort&compress on to natbib, as pdflatex's [see 1–3, p. 5] shows)
         const pass = cls === "elsarticle" ? ["sort", "compress", "sort&compress"].filter((o) => lastClassOpt(co, o) !== null) : [];
         // (aastex and elsarticle's [authoryear] cite natbib's authors and years, as pdflatex's "(Jones et al. 1990)" shows:
-        //  marked so, the renderer's author-year citations; the other classes' natbib not marked, as before)
+        //  marked so, the renderer's author-year citations; the other classes' natbib not marked, as before,
+        //  and \citealt and the rest undefined there, said so: without the mark they'd have no author, year or number)
         if (!off) {
           this.setS("sb:natbib", "1", true);
+          if (cls === "elsarticle" || /^aastex/.test(cls)) natAlts(this);
           if (cls === "elsarticle" && lastClassOpt(co, "authoryear") === null) this.mark({ k: "natbib", opt: ["numbers", ...pass].join(",") });
           else if (cls === "elsarticle" || /^aastex/.test(cls)) this.mark({ k: "natbib", opt: pass.join(",") });
         }
@@ -642,9 +644,12 @@ export class Machine extends CoreMachine {
     P.prim("sb@geometry", function () { const a = this.toks2str(this.readArgRaw()); if (!this.getS("sb:indoc")) this.mark({ k: "geom", opt: a }); });
     // \usepackage and \RequirePackage: natbib's options marked (how its citations look: numbers, sort, compress), then
     //  the core's
+    // (natbib's other citations, defined as it loads: a document without it, or before it, may define these names itself)
+    const NAT_ALT = ["citealt", "citealp", "citeauthor", "citeyear", "citeyearpar"];
+    const natAlts = (m) => { for (const nm of NAT_ALT) m.setS("m:" + nm, m.getS("m:sb@" + nm), true); };
     const usePkg = (core) => function (t) {
       const opt = this.readOptRaw(); const names = this.readArgString();
-      if (names.split(",").some((x) => x.trim() === "natbib")) { this.mark({ k: "natbib", opt: opt ? this.toks2str(opt) : "" }); this.setS("sb:natbib", "1", true); }
+      if (names.split(",").some((x) => x.trim() === "natbib")) { this.mark({ k: "natbib", opt: opt ? this.toks2str(opt) : "" }); this.setS("sb:natbib", "1", true); natAlts(this); }
       // (geometry's options, its page: page.mjs)
       // (and \geometry defined, as the package defines it: a document's own \geometry, without the package, stays its own)
       if (names.split(",").some((x) => x.trim() === "geometry")) {
@@ -714,9 +719,6 @@ export class Machine extends CoreMachine {
     // (and the starred forms the packages define, their "*" read here, never taken for the key: hyperref's \ref*, \pageref*,
     //  \autoref*, \nameref* and cleveref's \cref*, \Cref*, a reference without a link (marked star); natbib's \cite*,
     //  \citet*, \citep*, with every author and still linked (not marked). \eqref has none, as in LaTeX)
-    // (natbib's other citations, \citealt, \citealp, \citeauthor, \citeyear, \citeyearpar: only where natbib is
-    //  loaded; elsewhere undefined, as in LaTeX, and left as they were)
-    const NAT_ALT = ["citealt", "citealp", "citeauthor", "citeyear", "citeyearpar"];
     const STARRED = new Set(["ref", "pageref", "autoref", "nameref", "cref", "Cref", "cite", "citep", "citet", ...NAT_ALT]);
     const CITES = new Set(["cite", "citep", "citet", ...NAT_ALT]);
     // (the classes that load natbib themselves, exactly those probed with pdflatex (\ifdefined\citeauthor just after each
@@ -739,8 +741,7 @@ export class Machine extends CoreMachine {
       let d = 0; for (let i = 0; i < ts.length; i++) { const x = ts[i]; if (isCs(x)) continue; const c = catOf(x); if (c === CAT.BGROUP) d++; else if (c === CAT.EGROUP && --d === 0 && i < ts.length - 1) return ts; }
       return ts.slice(1, -1);
     };
-    for (const nm of ["ref", "eqref", "pageref", "cite", "cref", "Cref", "autoref", "citep", "citet", "nameref", ...NAT_ALT]) P.prim(nm, function (t) {
-      if (NAT_ALT.includes(nm) && this.getS("sb:natbib") !== "1") { this.emit(t); return; }
+    for (const nm of ["ref", "eqref", "pageref", "cite", "cref", "Cref", "autoref", "citep", "citet", "nameref", ...NAT_ALT]) P.prim((NAT_ALT.includes(nm) ? "sb@" : "") + nm, function () {
       const s = STARRED.has(nm) ? this.nextRaw() : null, star = s !== null && !isCs(s) && codeOf(s) === 42;
       if (s !== null && !star) this.back(s);
       let opt = this.readOptRaw(), pre = null;
