@@ -30,6 +30,23 @@ const cases = [
   // one line; they must agree. One alias use passes: the line it points to
   // is itself checked)
   ["alias-step.yml", "the YAML has"],
+  // (setup-python names its Python exactly: a floating minor, a YAML number, a matrix list or include value that
+  // floats, a missing version, a composite action's step; and the exact forms, list and include, pass)
+  ["python-floating.yml", "floats"],
+  ["python-number.yml", "quoted"],
+  ["python-matrix-floating.yml", "matrix python value \"3.11\" floats"],
+  ["python-include-floating.yml", "matrix py value \"3.x\" floats"],
+  ["python-missing.yml", "quoted"],
+  ["python-composite-floating.yml", "floats"],
+  ["python-exact.yml", "ok"],
+  // (every job the matrix makes: an include row without the key is a job with no Python, TESTS on #3634; an include
+  // row adding keys to jobs that have it passes, as does an exclude that removes the floating one; a matrix that
+  // isn't a literal can't be checked; and Actions/Setup-Python is the same action, SEC on #3634)
+  ["python-include-missing.yml", "has no python"],
+  ["python-include-augments.yml", "ok"],
+  ["python-exclude.yml", "ok"],
+  ["python-matrix-expression.yml", "isn't a literal"],
+  ["python-mixed-case.yml", "floats"],
 ];
 let bad = 0;
 for (const [file, want] of cases) {
