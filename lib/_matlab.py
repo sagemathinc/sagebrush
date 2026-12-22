@@ -6274,20 +6274,31 @@ def round_(nargout, x, n=None, kind=None):
     if A.dtype.kind == "c":
         # (each part rounded on its own, as the real path rounds it, its own decade for
         # 'significant', as round's page says complex parts are rounded independently)
-        r = _cplx(_round_digits(_contig(A.real), d, sig), _round_digits(_contig(A.imag), d, sig))
+        r = _cplx(_round_digits(_contig(A.real), d, sig, cls == "single"), _round_digits(_contig(A.imag), d, sig, cls == "single"))
     else:
-        r = _round_digits(A, d, sig)
+        r = _round_digits(A, d, sig, cls == "single")
     # (the input's class, as round's page says: single stays single)
     return _finish(r, cls)
 
 
-def _round_shortest(x, k, significant):
+def _single_repr(x):
+    """the shortest decimal text that reads back as the single x (at most 9 digits)"""
+    for p in range(1, 9):
+        t = "%.*e" % (p - 1, x)
+        if float(np.float32(float(t))) == x:
+            return t
+    return "%.8e" % x
+
+
+def _round_shortest(x, k, significant, single=False):
     """round(x, k) (round(x, k, 'significant')) of one finite nonzero double x, the slow path of
     _round_digits: x's shortest decimal representation (repr, the shortest that reads back as x)
     rounded at 10^-k, half away from zero, in exact integer arithmetic, then read back as the
     nearest double (float of the decimal string: Inf beyond the largest double)"""
     from decimal import Decimal
-    sign, digits, e = Decimal(repr(x)).as_tuple()
+    sign, digits, e = Decimal(_single_repr(x) if single else repr(x)).as_tuple()
+    while single and len(digits) > 1 and digits[-1] == 0:
+        digits, e = digits[:-1], e + 1
     if significant:
         # (the decade of the decimal MATLAB displays: 10^(k-1) <= |x| < 10^k)
         k = k - (len(digits) + e)
@@ -6301,17 +6312,20 @@ def _round_shortest(x, k, significant):
     if abs(k) <= 22:
         # (round's page: a tie is x*10^k "within roundoff error" of a half-integer; its
         # 1.015:5.015 has 2.0149999999999997, whose x*100 is one unit in the last place below
-        # 201.5, rounded to 2.02; 2.05 - eps(2.05), two units below 20.5, rounds to 2)
+        # 201.5, rounded to 2.02; 2.05 - eps(2.05), two units below 20.5, rounds to 2.  From 2^42 one unit of x*10^k
+        # is 1/2048 and more, no roundoff of a tie: round(3/13, 16) has 2307692307692307.8 there, #16714.  A single's
+        # x*10^k is a single, whose units are 1/1024 from 2^13)
         a = abs(x) * 10.0 ** k if k >= 0 else abs(x) / 10.0 ** -k
+        a = float(np.float32(a)) if single else a
         h = _math.floor(a) + 0.5
-        if a < 2.0 ** 52 and abs(a - h) <= _math.ulp(h):
+        if a < (2.0 ** 13 if single else 2.0 ** 42) and abs(a - h) <= (float(np.spacing(np.float32(h))) if single else _math.ulp(h)):
             m = max(m, int(h + 0.5))
     if m == 0:
         return 0.0 * x
     return float(("-" if sign else "") + "%de%d" % (m, -k))
 
 
-def _round_digits(A, d, significant):
+def _round_digits(A, d, significant, single=False):
     """round(A, d) or round(A, d, 'significant') of a real double array: x rounded to a multiple of
     10^-k (k = d, or d - e with e x's decade, 10^(e-1) <= |x| < 10^e), half away from zero.
 
@@ -6332,8 +6346,13 @@ def _round_digits(A, d, significant):
       tie: s's one rounding moves it less than that, so floor(|s| + 0.5) is the decimal rule's
       multiple, and dividing it by (multiplying it by) the exact power is correctly rounded;
     - the rest (ties, large or tiny scales, and, for 'significant', |x| within 1e-12 of a power
-      of ten, where log10's decade may be off): one at a time, _round_shortest."""
+      of ten, where log10's decade may be off): one at a time, _round_shortest.
+
+    A single x is read as its own shortest decimal, 2.05 and not the double 2.0499999523162842 (#16716), always one at
+    a time but where |s| is further from a tie than x's own rounding moves it."""
     A = np.asarray(A, dtype=np.float64)
+    if single:
+        return _round_single(A, d, significant)
     with np.errstate(divide="ignore", invalid="ignore", over="ignore"):
         if not significant:
             # (one k for all: the scaling and the kept-digits test without log10)
@@ -6373,6 +6392,24 @@ def _round_digits(A, d, significant):
 
 # (10^0, ..., 10^22: the powers of ten that are doubles, exactly)
 _P10 = np.array([float(10 ** i) for i in range(23)])
+
+
+def _round_single(A, d, significant):
+    """_round_digits for the values of singles"""
+    r = A.copy()
+    slow = np.isfinite(A) & (A != 0)
+    if not significant and abs(d) <= 22:
+        P = 10.0 ** abs(d)
+        with np.errstate(all="ignore"):
+            S = np.abs(A * P if d >= 0 else A / P)
+            t = np.floor(S + 0.5)
+            # (every digit kept needs the slow path too: the multiple of 10^-d may be another single there)
+            fast = slow & (S < 2.0 ** 20) & (np.abs(S - t) < 0.5 - 1e-6 - 2.0 ** -23 * S)
+            r = np.where(fast, np.copysign(t / P if d >= 0 else t * P, A), r)
+        slow = slow & ~fast
+    for j in np.flatnonzero(slow):
+        r.flat[j] = _round_shortest(float(A.flat[j]), d, significant, True)
+    return r
 
 
 def _round_scaled(X, k):
