@@ -17,7 +17,7 @@ import numpy as np
 
 from ._pd_errors import unsupported_name, NotInSagebrushYet, context, hint
 from ._pd_column import Column, column_from
-from ._pd_dtypes import is_missing, infer, STR, INTS, FLOATS
+from ._pd_dtypes import is_missing, infer, STR, INTS, FLOATS, unzero
 from ._pd_datetime import DT, NAT_INT, as_us, is_time, Timestamp, NaT
 
 __all__ = ["Index", "RangeIndex", "DatetimeIndex", "default_index", "ensure_index"]
@@ -135,6 +135,7 @@ class Index(object):
         return iter(self.tolist())
 
     def __getitem__(self, i):
+        i = unzero(i)
         if isinstance(i, slice):
             # (the positions the slice selects, as range() gives them from
             # indices: then a plain slice from the first to just past the
@@ -211,6 +212,7 @@ class Index(object):
         return p
 
     def __contains__(self, key):
+        key = unzero(key)
         try:
             self._pd_positions(key)
             return True

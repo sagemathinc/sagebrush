@@ -6704,6 +6704,16 @@ function gemvN(f32: boolean, M: number, K: number, ad: any, pa: number, si: numb
 // matmul(x, y): mode "matmul", NumPy's matmul; "dot", the 1-D and 2-D products of NumPy's dot (cblas_matrixproduct:
 // a matrix neither C- nor F-contiguous is copied C-contiguous); "none", neither's gemv, each sum in order (NumPy's
 // dot of more than two dimensions, MATLAB's mtimes, the complex parts below)
+// The largest magnitude in an integer array
+function largest(a: NDArray): number {
+  const d = a.data;
+  let r = 0;
+  loop2(a.shape, a.strides, a.offset, a.strides, a.offset, (p) => {
+    const v = Math.abs(Number(d[p]));
+    if (v > r) r = v;
+  });
+  return r;
+}
 function matmul(x: any, y: any, laid = true, mode: "matmul" | "dot" | "none" = "matmul"): any {
   const a = operand(x).arr, b = operand(y).arr;
   checkMatmulDims(a, b);
@@ -6756,6 +6766,22 @@ function matmul(x: any, y: any, laid = true, mode: "matmul" | "dot" | "none" = "
           }
           od[ob(bk) + i * p + j] = sum;
         }
+    });
+    return squeezeMatmul(out, a, b, ct);
+  }
+  // (int32 and uint32 where a sum may pass 2**53, which a double no longer holds: in 32-bit arithmetic, wrapped as C's)
+  if ((ct === D.int32 || ct === D.uint32) && largest(A) * largest(B) * m > Number.MAX_SAFE_INTEGER) {
+    const row = new Int32Array(p);
+    loop2(batch, Ab, A.offset, Bb, B.offset, (pa, pb, bk) => {
+      const o = ob(bk);
+      for (let i = 0; i < n; i++) {
+        row.fill(0);
+        for (let k = 0; k < m; k++) {
+          const x = ad[pa + i * as0 + k * as1];
+          for (let j = 0, y = pb + k * bs0; j < p; j++, y += bs1) row[j] += Math.imul(x, bd[y]);
+        }
+        for (let j = 0; j < p; j++) od[o + i * p + j] = row[j];
+      }
     });
     return squeezeMatmul(out, a, b, ct);
   }
@@ -9948,6 +9974,12 @@ newBuiltinModule("_numpy", (m) => {
   // only after the square ufunc has resolved this dtype once.
   let square64Cached = false;
   function arrayPower(f: string, a: NDArray, target?: NDArray) {
+    // (NumPy's square has no boolean loop: a boolean's square is an int8)
+    if (f === "square" && a.dt.kind === "b") {
+      const two = empty([], D.int8);
+      two.data[0] = 2;
+      return binaryK("power", a, two);
+    }
     if (f !== "square" || a.dt !== D.complex64) return unary(f, a);
     const scalar = scalar64(a);
     if (!scalar) square64Cached = true;
@@ -10009,6 +10041,14 @@ newBuiltinModule("_numpy", (m) => {
   // reflected method)
   // (one of a priority below an array's leaves the result unwrapped)
   const lone = (a: NDArray, o: any, au: any): boolean => au === true && a.ndim === 0 && !isOperand(o) && arrayPriority(o) < 0;
+  // (a 0-d 64-bit integer array with a scalar or another 0-d array: computed as their scalars, exact past 2**53;
+  // undefined for any other pair)
+  const wide0 = (op: string, x: any, y: any): any => {
+    if (!BIG_OPS[op] && op !== "true_divide") return undefined;
+    const a = pyScalar(ret0(x), true), b = pyScalar(ret0(y), true);
+    return a && b && integralScalar(a) && integralScalar(b) && ((a.dt && isWide(a.dt)) || (b.dt && isWide(b.dt)))
+      ? wideScalarBinary(op, a, b, false) : undefined;
+  };
   for (const [py, op] of BINOPS) {
     const pick = (a: any, b: any) => {
       const both = operand(a).arr.dt.kind === "b" && operand(b).arr.dt.kind === "b";
@@ -10023,6 +10063,8 @@ newBuiltinModule("_numpy", (m) => {
       if (op === "add" && isS(a)) return strAdd(a, o);
       if (!isOperand(o)) return stdNumber(o) && !isS(a) ? stdNumberLoop(a, o, (x, y) => O.binaryDunder(x, y, py), false) : NotImplemented;
       const f = py === "pow" ? fastScalarPower(a, o) : null;
+      const w = f === null && a.ndim === 0 ? wide0(op, a, o) : undefined;
+      if (w !== undefined) return w;
       return operatorResult(f !== null ? arrayPower(f, a) : binaryK(pick(a, o), a, o));
     }).$fresh = true;
     M(`__r${py}__`, (a: NDArray, o: any) => {
@@ -10032,6 +10074,8 @@ newBuiltinModule("_numpy", (m) => {
       if (isO(a) || isO(o)) objRefuse();
       if (op === "add" && isS(a)) return strAdd(o, a);
       if (!isOperand(o)) return stdNumber(o) && !isS(a) ? stdNumberLoop(a, o, (x, y) => O.binaryDunder(y, x, py), false) : NotImplemented;
+      const w = a.ndim === 0 ? wide0(op, o, a) : undefined;
+      if (w !== undefined) return w;
       return operatorResult(binaryK(pick(o, a), o, a));
     }).$fresh = true;
     M(`__i${py}__`, (a: NDArray, o: any) => {
@@ -10089,6 +10133,8 @@ newBuiltinModule("_numpy", (m) => {
   });
   M("__divmod__", (a: NDArray, o: any) => {
     const au = overrideOf(o, true);
+    // (no divmod ufunc to ask an override through: its own reflected method, where it has one)
+    if (au !== undefined && Obj.lookupType(Obj.typeOf(o), "__rdivmod__") !== undefined) return NotImplemented;
     if (au === null || au === DEFER || priorityDefers(o)) return NotImplemented;
     return tuple([ret0(binaryK("floor_divide", a, o)), ret0(binaryK("remainder", a, o))]);
   });
@@ -10573,9 +10619,11 @@ newBuiltinModule("_numpy", (m) => {
       }
     }
     if (op === "divmod" || BIG_OPS[op] || CMP_OPS[op] || op === "true_divide") {
-      const a = pyScalar(x, true), b = pyScalar(y, true);
+      // (a 0-d array as its scalar, in a ufunc's words)
+      const zero = target === null && op !== "divmod" ? ret0 : (v: any) => v;
+      const a = pyScalar(zero(x), true), b = pyScalar(zero(y), true);
       if (a && b && integralScalar(a) && integralScalar(b) && ((a.dt && isWide(a.dt)) || (b.dt && isWide(b.dt)))) {
-        return wideScalarBinary(op, a, b, operator);
+        return wideScalarBinary(op, a, b, operator && !(x instanceof NDArray) && !(y instanceof NDArray));
       }
     }
     if (op === "divmod") return NotImplemented;

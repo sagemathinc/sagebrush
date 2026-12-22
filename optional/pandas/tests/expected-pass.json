@@ -107,5 +107,6 @@
   "test_value_counts_divergences.py",
   "test_value_counts_flags.py",
   "test_value_counts_objects.py",
+  "test_zero_d_values.py",
   "test_zz_grader_probe.py"
 ]

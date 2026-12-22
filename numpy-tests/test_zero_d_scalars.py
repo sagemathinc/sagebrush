@@ -177,3 +177,54 @@ f = np.array([1., 3.])
 for label, g in {"axis": lambda: m.sum(f[0, ...]), "eye": lambda: np.eye(f[1, ...]), "arange": lambda: np.arange(f[1, ...]),
                  "bool axis": lambda: np.eye(np.array([1.5])[0, ...])}.items():
     show(f"float {label}", g)
+
+# a 0-d integer view or array as a seed or a rate: the integer it holds
+n = np.array([5, 6])
+for v in (n[0, ...], np.array(5), np.array(5, dtype="u1")):
+    print(np.random.RandomState(v).rand(2), np.random.RandomState(v).poisson(v), np.random.RandomState(1).poisson(v, 4))
+    print(np.random.default_rng(1).poisson(v), np.random.default_rng(1).poisson(v, 4))
+    np.random.seed(v)
+    print(np.random.rand(2), np.random.poisson(v, 3))
+
+# a subclass of a floating scalar built from a 0-d array is of the subclass
+class Tagged(np.float64):
+    def __new__(cls, x, tag=1):
+        o = super().__new__(cls, x)
+        o.tag = tag
+        return o
+
+
+class Single(np.float32):
+    pass
+
+
+for v in (np.array(2.5), np.array([2.5, 3])[0, ...], np.array(2), 2.5):
+    print(type(Tagged(v, 7)).__name__, Tagged(v, 7).tag, float(Tagged(v, 7)), type(Single(v)).__name__, float(Single(v)))
+print(type(Tagged.__mro__[1]([1, 2])).__name__)
+
+# 64-bit integers past 2**53 in a 0-d view, and unsigned wraparound
+for dt, x in (("i8", 2**62), ("u8", 2**62), ("u8", 1)):
+    w = np.array([x, 1], dtype=dt)[0, ...]
+    for label, f in {"+1": lambda: w + 1, "1+": lambda: 1 + w, "-3": lambda: w - np.array(3, dtype=dt), "0-": lambda: 0 - w,
+                     "//3": lambda: w // 3, "|5": lambda: w | 5, "*5": lambda: w * 5, "/2": lambda: w / 2}.items():
+        show(f"{dt} {x} {label}", f)
+n = np.int64(2**53 + 1)
+print(n.T, n.nbytes, n.itemsize, n.flags.writeable, n.flags.c_contiguous)
+
+# the square of booleans is an int8
+b = np.array([[True, False], [False, True]])
+for x in (b, b[0, 0, ...], np.array(True), np.asfortranarray(b)):
+    show("bool squared", lambda: x**2)
+
+# scalar methods under a raising error state: a quiet one answers
+with np.errstate(all="raise"):
+    print(np.float64(1.5).round(25), np.float32(1.25).round(1), np.float64(1e300).sum(initial=1e300))
+    print(np.float64(0.0).prod(initial=5.0), np.float32(2).cumsum(), np.float64(2).cumprod(dtype="f4"))
+    for f in (lambda: np.float64(1e308).sum(initial=1e308), lambda: np.float32(3e38).round(1),
+              lambda: np.float64(1e308).cumsum(dtype="f4"), lambda: np.float64(1e200).prod(initial=1e200)):
+        try:
+            print(f())
+        except (FloatingPointError, NotImplementedError):
+            print("no answer")
+
+print(np.float64(2) * range(3), range(3) * np.float64(2), np.int64(2) * range(3), np.int64(2) * [1, 2])

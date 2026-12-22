@@ -106,7 +106,7 @@ def _poisson(g, lam, size):
     _nonneg(lam, "lam")
     size = _bsize(size, lam)
     if not _np.shape(lam):
-        return _r.poisson(g, lam, _size(size))
+        return _r.poisson(g, lam.item() if isinstance(lam, _np.ndarray) else lam, _size(size))
     lam = _np.broadcast_to(_np.asarray(lam, float), tuple(_size(size)))
     return _np.array([_r.poisson(g, float(v), None) for v in lam.ravel().tolist()], dtype=_np.int64).reshape(lam.shape)
 
@@ -172,6 +172,8 @@ class RandomState:
             # fresh entropy, as NumPy
             import os
             seed = [int.from_bytes(os.urandom(4), "little") for _ in range(8)]
+        if isinstance(seed, _np.ndarray) and seed.ndim == 0:
+            seed = _operator.index(seed)  # (as NumPy's: a 0-d integer array is that integer)
         if isinstance(seed, (list, tuple, _np.ndarray)):
             self._g = _r.mt19937([int(s) for s in _np.asarray(seed).ravel().tolist()])
         else:
