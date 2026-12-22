@@ -3,7 +3,8 @@
 // (createNotebook): a slow read (the CoCalc entry's project file read again on reconnect) that comes back after another
 // notebook was attached (File → New) or after a detach is never shown: the attach rejects (navWon), the later notebook
 // stays shown and keeps its store; a journal's store so overtaken is let go (its writer lock), unless it is the store
-// attached again. An attach not overtaken shows its document as before.
+// attached again. An attach not overtaken shows its document as before. A notebook opened again while its own save is
+// still under way shows what that save holds, never the version before it (#11582).
 //   CHROME=google-chrome bun web/notebook/test-attach-superseded.mjs
 import { spawn } from "node:child_process";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
@@ -19,7 +20,7 @@ let server, chrome, ws, checks = 0;
 const fails = [];
 const check = (ok, what, detail) => { checks++; if (!ok) fails.push(what + (detail === undefined ? "" : " " + J(detail).slice(0, 400))); };
 // (the page: stores whose read is released by the test, attached to one notebook in an overtaking order)
-const PAGE = `import { createNotebook } from "./all.js";
+const PAGE = `import { createNotebook, MemoryStore } from "./all.js";
 const store = (name, code) => { let release; const s = { name, gate: new Promise((r) => (release = r)), letRead: () => release(),
   async load() { await s.gate; return { name, mode: "python", cells: [{ id: name, code }] }; }, async save() {} }; return s; };
 const settle = () => new Promise((r) => setTimeout(r, 20));
@@ -58,13 +59,38 @@ window.run = async () => {
   const p5 = nb.attach(same).then(() => "attached", (e) => (e?.navWon ? "navWon" : "error: " + e?.message));
   await settle(); nb.detach(); const again = nb.attach(same); same.letRead();
   const r5 = { late: await p5, again: await again.then(() => "attached"), releases: same.releases, store: nb.store?.name ?? null };
+  // (6) left and opened again while its save is under way (#11582): shown once the save has landed, as saved; what is
+  //  typed next is saved over that; another notebook, or a store that shows what is queued itself, never waits for it
+  const held = (code, more = {}) => { const s = Object.assign(new MemoryStore({ name: code, mode: "python", cells: [{ id: "c", code }] }), more), save = s.save.bind(s); let open;
+    const gate = new Promise((r) => (open = r)); s.saves = 0; s.save = async (d) => { s.saves++; await gate; return save(d); }; return Object.assign(s, { letSave: open }); };
+  const code = (s) => s.doc.cells[0].code;
+  const reopen = async (first, again = first) => {
+    const other = new MemoryStore({ mode: "python", cells: [{ id: "o", code: "other" }] });
+    await nb.attach(first); nb.setInput(nb.cells()[0], "7 pages"); nb.flush(); nb.setInput(nb.cells()[0], "8 pages"); nb.flush();
+    const left = await Promise.race([nb.attach(other).then(() => codes()[0]), new Promise((r) => setTimeout(() => r("waited"), 500))]);
+    let shown = null; const p = nb.attach(again).then(() => (shown = codes()[0]));
+    await settle(); await settle(); const early = shown;
+    first.letSave(); await p; const opened = shown, stored = code(first);
+    nb.setInput(nb.cells()[0], codes()[0] + "!"); nb.flush(); await nb.saved();
+    return { left, early, opened, stored, end: code(first), saves: first.saves };
+  };
+  const plain = await reopen(held("2 pages"));
+  // (the page makes a new store for the same notebook each time it opens it)
+  const one = held("2 pages", { id: "nb1" }), two = { id: "nb1", load: () => one.load(), save: (d) => one.save(d) };
+  const byId = await reopen(one, two);
+  const cloud = held("2 pages", { noteQueued() {} });
+  await nb.attach(cloud); nb.setInput(nb.cells()[0], "7 pages"); nb.flush();
+  await nb.attach(new MemoryStore({ mode: "python", cells: [] }));
+  const quick = await Promise.race([nb.attach(cloud).then(() => "opened"), new Promise((r) => setTimeout(() => r("waited"), 1000))]);
+  cloud.letSave();
+  const r6 = { plain, byId, quick };
   nb.destroy(); root.remove();
-  return { r1, r2, r3, r4, r5 };
+  return { r1, r2, r3, r4, r5, r6 };
 };
 window.ready = true;
 `;
 try {
-  writeFileSync(join(site, "entry.js"), `export { createNotebook } from ${J(join(here, "notebook.js"))};`);
+  writeFileSync(join(site, "entry.js"), `export { createNotebook } from ${J(join(here, "notebook.js"))}; export { MemoryStore } from ${J(join(here, "stores.js"))};`);
   const b = await Bun.build({ entrypoints: [join(site, "entry.js")], outdir: site, naming: "all.js", target: "browser", format: "esm" });
   if (!b.success) throw new Error(String(b.logs));
   writeFileSync(join(site, "page.js"), PAGE);
@@ -98,6 +124,11 @@ try {
   check(J(r?.r3?.after) === J(["x = 1"]) && r?.r3?.store === "ok", "an attach not overtaken: shown, its store kept", r?.r3);
   check(r?.r4?.late === "navWon" && r?.r4?.first === 1 && r?.r4?.second === 0 && r?.r4?.store === "second", "two File → New's at once (a journal's stores): the overtaken one's store let go (its writer lock), the one shown kept", r?.r4);
   check(r?.r5?.late === "navWon" && r?.r5?.again === "attached" && r?.r5?.releases === 0 && r?.r5?.store === "same", "the same store attached again while its first attach is out: shown, never let go", r?.r5);
+  for (const [k, what] of [["plain", "the same store"], ["byId", "a new store for the same notebook"]]) {
+    const x = r?.r6?.[k];
+    check(x?.left === "other" && x?.early === null && x?.opened === "8 pages" && x?.stored === "8 pages" && x?.end === "8 pages!", `a notebook opened again during its own save (${what}): shown as that save left it, and edited from there; another opens meanwhile`, x);
+  }
+  check(r?.r6?.quick === "opened", "a store that shows its queued edits itself opens without waiting for its save", r?.r6?.quick);
   check(errors.length === 0, "no page errors", errors);
 } catch (e) {
   check(false, "the run threw: " + String(e?.stack ?? e).slice(0, 600));

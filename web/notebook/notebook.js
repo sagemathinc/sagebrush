@@ -3071,7 +3071,6 @@ export function createNotebook(root, opts = {}) {
   }
   // Keep the departure snapshot for recovery only. Each late write changes just the completed
   // cell in the current record, preserving edits, other results and unrelated cell metadata.
-  const lateSaves = new Map();
   const resultOf = (c) => ({ code: c.ta.value, outputs: cellOutputs(c), n: countOfCell(c)?.toString() ?? null });
   // Imported counts can be numbers. A textarea normalizes line endings before Run all sees the blank.
   const countKey = (n) => n?.toString() ?? null;
@@ -3135,7 +3134,7 @@ export function createNotebook(root, opts = {}) {
     // the current revision. Its opening read may itself have missed a concurrent save.
     result.pending = true;
     const opening = attaching?.store.id === doc.id ? attaching : null;
-    const destination = { async save() {
+    const destination = { id: doc.id, async save() {
       if (opening) await opening.done;
       // The predecessor may have committed while this save waited in the queue.
       before = targetOf(withLateResult(mine, doc));
@@ -3213,9 +3212,6 @@ export function createNotebook(root, opts = {}) {
     // Serialize with the edits, but give each cell write its own retry state. It cannot
     // supersede a whole document (or another cell), even when it succeeds.
     queueSave({ departure: mine, release }, destination, next, JSON.stringify(next));
-    const pending = saveChain;
-    lateSaves.set(doc.id, pending);
-    pending.then(() => { if (lateSaves.get(doc.id) === pending) lateSaves.delete(doc.id); });
   }
   // A journal compares the live document with its actual revision and must also write a
   // requested replacement verbatim. Neither uses classic run order or projected positions.
@@ -3291,6 +3287,9 @@ export function createNotebook(root, opts = {}) {
   // document, and sent again as it was by the next saved(), whether that document is still shown or was left;
   // nothing of it is lost while another tab holds the lock)
   const busy = new Map();
+  // (each stored notebook's latest save not yet answered, whichever showing of it asked: attach() reads after it)
+  const unsettled = new Map();
+  const saveKey = (st) => st.id ?? st;
   function queueSave(mine, st, doc, json, seen, afterMerge) {
     {
       // (this document's saves numbered: a busy one is kept only if no later save of it was asked for since, and
@@ -3389,6 +3388,8 @@ export function createNotebook(root, opts = {}) {
         saveFailed(mine, st, sent, json, seq, afterMerge, e ?? new Error("not saved"));
         emit("saved", "not saved: " + (e?.message ?? e));
       }).finally(() => { savesPending--; mine.inflight--; leftSettled(mine); guard(); });
+      const key = saveKey(st), pending = saveChain.catch(() => {}).then(() => { if (unsettled.get(key) === pending) unsettled.delete(key); });
+      unsettled.set(key, pending);
     }
   }
   // Every change so far saved: resolves once the saves asked for (this one
@@ -4102,8 +4103,11 @@ export function createNotebook(root, opts = {}) {
       let finish;
       const opening = attaching = { store: s, done: new Promise((resolve) => { finish = resolve; }) };
       if (timer) flush();
-      // A result already queued for this notebook must land before the read (and release its journal lock).
-      if (lateSaves.has(s.id)) await lateSaves.get(s.id);
+      // This notebook's own saves still under way, a late result's too, must land before the read (and release its
+      // journal lock), else what they hold is shown as it was before, as saved, and the next edit saved over it. A store
+      // told of what is queued (noteQueued) shows that itself, and a save to a project may take long, or be offline.
+      // (Those asked for by now only: a result that ends from here on waits for this opening to finish.)
+      if (!s.noteQueued) await unsettled.get(saveKey(s));
       // (while the next document loads, the one shown stays shown, editable, and attached to its own store: an edit typed
       //  meanwhile is saved to it, never dropped (a Codex review: a keystroke in B lost mid-switch))
       let doc;
