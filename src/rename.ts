@@ -113,6 +113,32 @@ const TYPE_BUILTINS = ["object", "int", "float", "complex", "str", "bytes", "byt
   "DeprecationWarning", "EncodingWarning", "FutureWarning", "ImportWarning", "PendingDeprecationWarning", "ResourceWarning",
   "RuntimeWarning", "SyntaxWarning", "UnicodeWarning", "UserWarning"];
 
+// Whether statement `st` surely evaluates `g.__annotations__`: not in a compound statement's body (`if debug:
+// print(g.__annotations__)`), nor in a part of an expression that may be skipped, or that runs later (#15416).
+function surelyAsks(st: any, g: string): boolean {
+  const sure = (q: any): boolean => {
+    if (!q || typeof q !== "object") return false;
+    if (Array.isArray(q)) return q.some(sure);
+    switch (q._type) {
+      case "Attribute": return (q.attr === "__annotations__" && q.value._type === "Name" && q.value.id === g) || sure(q.value);
+      case "BoolOp": return sure(q.values[0]);
+      case "IfExp": return sure(q.test) || (sure(q.body) && sure(q.orelse));
+      case "Compare": return sure([q.left, q.comparators[0]]);
+      case "Lambda": return sure([q.args.defaults, q.args.kw_defaults]);
+      case "ListComp": case "SetComp": case "DictComp": case "GeneratorExp": return sure(q.generators[0].iter);
+    }
+    return Object.keys(q).some((k) => k !== "_type" && sure(q[k]));
+  };
+  // (a compound statement's head, evaluated first; an annotated assignment's own annotation isn't evaluated there)
+  switch (st._type) {
+    case "Expr": case "Assign": case "AugAssign": return sure(st);
+    case "AnnAssign": return sure([st.value, st.target]);
+    case "If": case "While": case "Assert": return sure(st.test);
+    case "For": return sure(st.iter);
+  }
+  return false;
+}
+
 // What a scope's own code binds (not the bodies of the functions, lambdas, classes and comprehensions in it; a
 // comprehension's `:=` binds here), each name to its bindings: a class statement's node, or "other" (an assignment, a
 // parameter, an import, a def, ...), or "global" / "nonlocal" for a declaration.
@@ -531,7 +557,8 @@ function occurrences(tree: any, name: string, lines: string[], types: Set<string
           for (const k of Object.keys(q)) if (k !== "_type") scan(q[k]);
         };
         scan(b);
-        return ok;
+        // (nor where the same statement binds the name by a `:=`, before it asks or after)
+        return ok && walrusBinds(b, name) === "no" && surelyAsks(b, st.name);
       };
       const first = uses[0];
       const s: Shadow = then === bound || (!st.decorator_list.length && !uses.length) ? now()
