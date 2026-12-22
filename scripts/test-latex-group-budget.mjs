@@ -99,6 +99,7 @@ const lazyPinned = {
   GEOMETRY: [4562, 2019],
   HL: [4474, 2419],
   INTERACT: [9687, 3931],
+  JOURNALS: [1847, 778],
   NAMES: [96791, 36027],
   PRESENT: [16384, 6144],
   PYTHONTEX: [5120, 2304],
@@ -169,6 +170,7 @@ try {
   const tAt = lazyTree("tools-at", zeros(LATEX_LAZY_CAPS.TOOLS.raw)), tOver = lazyTree("tools-over", zeros(LATEX_LAZY_CAPS.TOOLS.raw + 1)), tNone = lazyTree("tools-none", null);
   check(tAt.ok && !tOver.ok && tOver.raw === LATEX_LAZY_CAPS.TOOLS.raw + 1 && !tNone.present && !tNone.ok, "a lazy chunk at its cap passes, one byte over fails, a missing one is not a pass", { at: tAt.raw, over: tOver.raw, missing: tNone.present });
   // (each chunk measured from its own file: all at distinct sizes, each row's name and raw its own)
+  // (400 + 53 i: the largest stays under the smallest cap, the journals' 1,847, up to 28 chunks)
   const sizes = Object.fromEntries(Object.keys(LATEX_LAZY).map((k, i) => [k, 400 + 53 * i]));
   const allWeb = join(tmp, "lazy-all");
   mkdirSync(join(allWeb, "dist"), { recursive: true });

@@ -19,6 +19,7 @@ export const LATEX_LAZY = {
   FIGURES: "dist/sagebrush-latex-figures.js",
   FRONTMATTER: "dist/sagebrush-latex-frontmatter.js",
   GEOMETRY: "dist/sagebrush-latex-geometry.js",
+  JOURNALS: "dist/sagebrush-latex-journals.js",
   PYTHONTEX: "dist/sagebrush-latex-pythontex.js",
   BIB: "dist/sagebrush-latex-bib.js",
   NAMES: "dist/sagebrush-latex-names.js",
@@ -228,6 +229,12 @@ export const LATEX_LAZY_CAPS = {
   //  geometry (#19956, moved out of the main group). 4,562 / 2,019: Dec 20 2026,
   //  4,498 raw (bun 1.4.5 build) / 1,955 gzip (Node v26 zlib, level 9) measured + 64)
   GEOMETRY: { label: "the LaTeX geometry chunk", raw: 4562, gzip: 2019 },
+  // (the astronomy journal abbreviations' text, engine/journals.mjs, the worker's, fetched when a document uses one:
+  //  \apj, \aap, \mnras and 46 more, in mnras's and AASTeX's forms. Dec 20 2026: a first cap, 2 KiB / 1 KiB, above a
+  //  minified build's 1,783 / 709; set to CI's measurement + 64 once its size gate has run)
+  // (JOURNALS: Dec 20 2026, its measurement + 64: 1,783 raw in CI's size gate, 714 gzip in the TESTS budget run (a
+  //  shipped build, the budget script under Node); was a provisional 2,048 / 1,024)
+  JOURNALS: { label: "the LaTeX journal abbreviations chunk", raw: 1847, gzip: 778 },
   // (PythonTeX's results pass: engine/pythontex.mjs, the worker's, fetched only when a document has a PythonTeX result to
   //  read back (a valid or stale one), never for one that only has PythonTeX items (Nov 10:
   //  its own row, not in an existing chunk; 5 KiB / 2.25 KiB, the smallest rounded cap above its first build's 4,540 / 2,008; 4,799 / 2,153 with the stale fade's code; 4,892 / 2,191 with display states made afresh on a cache hit)

@@ -55,6 +55,8 @@ export function declaresGeometry(text) {
   for (const m of head.matchAll(PKG_DECL)) if (m[1].split(",").some((n) => n.trim() === "geometry")) return true;
   return false;
 }
+/** The same for the journal abbreviations (engine/journals.mjs, \apj's text): a result that needs it (needJournals). */
+export const withJournals = async (r, load, again) => (r.needJournals ? withChunk(r, "the journal abbreviations", "journals", load, again) : r);
 // (a document whose text has a tikzpicture: the figures' chunk fetched before its first render, as a declared beamer
 //  class is; a picture this doesn't see (in an \input, made by a macro) is needFigures', after one render.  Not one
 //  after a % on its line, a comment's (#18030: a commented-out picture fetched the chunk for nothing); \% is a percent
@@ -118,14 +120,16 @@ export async function withChunks(r, {
   algorithms: loadAlgorithms,
   figures,
   geometry,
+  journals,
 }, again) {
   r = await withBeamer(r, beamer, again);
   if (r && r.needFrontmatter && frontmatter) r = await withFrontmatter(r, frontmatter, again);
   if (r && r.needAlgorithms && loadAlgorithms) r = await withChunk(r, "Algorithms", "algorithms", loadAlgorithms, again);
   if (r && r.needPy) r = await withPythontex(r, pythontex, again);
   if (r && r.needFigures) r = await withFigures(r, figures, again);
-  // (geometry's last: the page changes nothing the others decide)
-  return r && r.needGeometry && geometry ? withGeometry(r, geometry, again) : r;
+  // (geometry's and the journals' text last: neither changes anything the others decide)
+  if (r && r.needGeometry && geometry) r = await withGeometry(r, geometry, again);
+  return r && r.needJournals && journals ? withJournals(r, journals, again) : r;
 }
 
 // PythonTeX (a): the results pass, a lazy chunk (engine/pythontex.mjs), installed by the host; until it is, a
@@ -244,6 +248,7 @@ export class Engine {
       needAlgorithms: !!out.needAlgorithms,
       page: out.page ?? null,
       needGeometry: !!out.needGeometry,
+      needJournals: !!out.needJournals,
       needPy: needPy && !resultsPass,
       stats: Object.assign({}, out.stats, {
         mode, outcome, expandMs: +(t1 - t0).toFixed(1), renderMs: +(t2 - t1).toFixed(1), units: res.units.length, events: events.length,

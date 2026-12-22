@@ -23,6 +23,7 @@ import {
   installFigures,
   installFrontmatter,
   installGeometry,
+  installJournals,
   installAlgorithms,
 } from "./engine/render.mjs";
 import { previewResult } from "./preview-result";
@@ -48,6 +49,7 @@ const loadAlgorithms = once(() => import(/* @vite-ignore */ new URL("sagebrush-l
 // (geometry's options, engine/geometry.mjs: a chunk of its own, fetched with KaTeX's when the text loads geometry, else
 //  when a render says so (needGeometry))
 const loadGeometry = once(() => import(/* @vite-ignore */ new URL("sagebrush-latex-geometry.js", self.location.href).href).then(installGeometry));
+const loadJournals = once(() => import(/* @vite-ignore */ new URL("sagebrush-latex-journals.js", self.location.href).href).then(installJournals));
 // (PythonTeX's results pass, engine/pythontex.mjs: a chunk of its own too, fetched only when a document has a PythonTeX
 //  result to read back (the update's needPy); then the same text rendered again, not expanded again)
 // (a .bib's reading, bib.ts: a chunk of its own too, fetched when a document has a .bib read (and no .bbl): inputs.ts
@@ -100,6 +102,7 @@ self.onmessage = async (e: MessageEvent) => {
       algorithms: loadAlgorithms,
       figures: loadFigures,
       geometry: loadGeometry,
+      journals: loadJournals,
     }, () => eng.update(text, opts));
     // (the problems made exact with the names; the first time they are needed, the reply doesn't wait for their chunk: it
     //  goes now with the problems as far as known (unclassified), and a check-only reply for the same request follows

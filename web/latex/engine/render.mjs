@@ -22,7 +22,7 @@ setExtKnown((name) => {
 });
 import { needsSaying, ENV_PACKAGE, HARMLESS, STANDARD_CLASSES } from "./packages.mjs";
 import { pageOf } from "./page.mjs";
-import { TEXT_SYMBOLS, ACCENTS, SIZES, COLORS } from "./symbols.mjs";
+import { TEXT_SYMBOLS, ACCENTS, SIZES, COLORS, JOURNAL_NAMES } from "./symbols.mjs";
 import { TikzError, isTikzError, TIKZ_LIMITS, utf8Len, designWidth } from "./tikz-shared.mjs";
 import { itemOf, isCodeEnv, UNSUPPORTED_ENVS, stateOf, savedStates, mathPart, inlineHtml, blockHtml, mathFailHtml, whyRejected, staleTitle, STALE_TITLE, isPy, isMagma, isNonSage } from "./sagetex.mjs";
 
@@ -115,6 +115,13 @@ export function installFrontmatter(m) { m.install(Renderer.prototype, CMDS, { es
 // document that loads geometry has its class's page and the render says it needs it (needGeometry)
 let geometry = null;
 export function installGeometry(m) { geometry = m.install(); }
+// the journal abbreviations' text (\apj: "ApJ") is engine/journals.mjs, installed by the host (installJournals) as the
+// figures are: until then a journal's name shows as written and the render says it needs them (needJournals)
+let journals = null;
+// (AASTeX 6 and later: aastex6, aastex62, aastex63, aastex631, aastex701 print the same forms. The unversioned aastex
+//  class is AASTeX 5.x, whose forms differ (\apjl is "ApJ" there): no table, so its names are said as unknown, as before)
+const journalFamily = (cls) => (cls === "mnras" ? "mnras" : /^aastex[67]\d*$/.test(cls ?? "") ? "aastex" : null);
+export function installJournals(m) { journals = m.install(); }
 // (a preamble as LaTeX reads it: the spaces between its entries dropped (inside braces they are the entries' own),
 //  then each *{n}{cols} at brace depth 0 repeated, nested ones too, n at most 50, in at most 4,000 characters)
 function expandStars(s) {
@@ -960,6 +967,8 @@ class Renderer {
     if (Object.hasOwn(CMDS, name)) return CMDS[name].call(this, nodes, i, ctx, flow);
     if (Object.hasOwn(SIZES, name)) { st.size = SIZES[name]; return i; }
     if (Object.hasOwn(TEXT_SYMBOLS, name)) { flow.text(TEXT_SYMBOLS[name], st); return i; }
+    // (a journal's abbreviation, under the class that defines it: mnras's or AASTeX's forms; elsewhere unknown, as in LaTeX)
+    if (JOURNAL_NAMES.has(name) && journalFamily(this.cls)) { if (journals) flow.text(journals[journalFamily(this.cls)][name], st); else { this.needJournals = true; flow.text(name, st); } return i; }
     if (Object.hasOwn(ACCENTS, name)) {
       const [a, j] = this.arg(nodes, i);
       let base = this.str(a).replace(/^\{|\}$/g, "");
@@ -1654,6 +1663,8 @@ class Renderer {
         if (sym === "\n" || sym === "\r" || sym === "\t") return " ";
         if (m === "{" || m === "}") return "";
         const k = name ?? sym;
+        // (a journal's abbreviation, \cite[\apj]{k}, as in the text: the class's form once the chunk is in)
+        if (name && JOURNAL_NAMES.has(k) && journalFamily(this.cls)) { if (journals) return journals[journalFamily(this.cls)][k]; this.needJournals = true; return m; }
         return Object.hasOwn(TEXT_SYMBOLS, k) ? TEXT_SYMBOLS[k] : m;
       });
       out += plain ? typo(t) : esc(typo(t));
@@ -2461,5 +2472,6 @@ export function render(events, intern, opts) {
     needAlgorithms: !!R.needAlgorithms,
     page: R.cls === "beamer" ? null : pageOf(R.cls, R.clsOpt, R.geom ?? null, geometry),
     needGeometry: !geometry && !!R.geom && R.cls !== "beamer",
+    needJournals: !journals && !!R.needJournals,
     stats: Object.assign({}, R.stats, { unknown, labels: R.labels.size, refs: R.refs.length, toc: R.toc.length, sageItems: R.sageItems.length }) };
 }

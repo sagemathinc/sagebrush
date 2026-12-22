@@ -43,6 +43,7 @@ if (!checkOnly) {
     "sagebrush-latex-geometry.js",
     "sagebrush-latex-hl.js",
     "sagebrush-latex-interact.js",
+    "sagebrush-latex-journals.js",
     "sagebrush-latex-names.js",
     "sagebrush-latex-present.js",
     "sagebrush-latex-pythontex.js",

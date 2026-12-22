@@ -49,6 +49,7 @@ const LATEX_BUNDLES = [
   ["engine/geometry.mjs", "sagebrush-latex-geometry.js"],
   ["hl.ts", "sagebrush-latex-hl.js"],
   ["interact.ts", "sagebrush-latex-interact.js"],
+  ["engine/journals.mjs", "sagebrush-latex-journals.js"],
   ["names.ts", "sagebrush-latex-names.js"],
   ["present.ts", "sagebrush-latex-present.js"],
   ["engine/pythontex.mjs", "sagebrush-latex-pythontex.js"],
