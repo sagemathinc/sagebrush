@@ -3656,7 +3656,10 @@ export function createNotebook(root, opts = {}) {
         const lm = JSON.stringify(c.metadata ?? null), rm = JSON.stringify(rc.metadata ?? null);
         if (lm !== rm) {
           if (b && b.metadata === rm) dirty = true;
-          else c.metadata = rc.metadata ?? null;
+          else {
+            c.metadata = rc.metadata ?? null;
+            if (c.type === "code") showManual(c);
+          }
         }
       }
       // the last run time (a cache, never a conflict): a change here only is
@@ -3722,7 +3725,8 @@ export function createNotebook(root, opts = {}) {
           // change when merging an unrelated revision, just as for changed output above.
           if (!reactive() && !textChanged && b && countKey(rc.n) === countKey(b.n) && countKey(rc.n) !== countKey(countOfCell(c))) dirty = true;
           else if (!reactive() || !keepLocal || textChanged) setPrompt(c, rc.n != null ? `[${rc.n}]` : "[ ]");
-          const mark = baseMark === null ? localMark || remoteMark : localMark !== baseMark ? localMark : remoteMark;
+          // (a replacement that names the metadata: its mark, or none)
+          const mark = !keepLocal && "metadata" in rc ? remoteMark : baseMark === null ? localMark || remoteMark : localMark !== baseMark ? localMark : remoteMark;
           // (set even when unchanged: the metadata merged above may be the other side's; the same outputs, now marked
           //  otherwise than they were drawn: drawn again as the mark says (redrawAs))
           setHostOutputs(c, mark);

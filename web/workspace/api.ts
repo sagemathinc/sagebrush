@@ -1645,7 +1645,10 @@ export class Workspace {
     // (each cell with its id: one it was given, or the one the page gives it on every device and load (nbformat.js
     //  cellIdFor), so the notebook stored is the one shown: an agent's notebook that runs by itself is compared by its
     //  cells' ids)
-    const want = { ...rest, cells: withCellIds(ref, rest.cells) };
+    // (and in the form a tab that shows it keeps it, or its record is another document than this one (#15454): an empty
+    //  notebook has one empty cell, and a line of code ends in LF alone)
+    const given = rest.cells.length ? rest.cells.map((c: any) => (typeof c?.code === "string" && c.code.includes("\r") ? { ...c, code: c.code.replace(/\r\n?/g, "\n") } : c)) : [{ code: "" }];
+    const want = { ...rest, cells: withCellIds(ref, given) };
     // (an ok: the record holds this whole document (notebook-form docValue: every field but the store's envelope, each
     // cell whole), its language too if it names one)
     const withMode = want.mode !== undefined, key = docValue(want, withMode);

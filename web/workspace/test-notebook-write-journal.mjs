@@ -185,6 +185,17 @@ try {
       "W4f: after Run all, the cells have outputs, run times and metadata", { w0, cells: timed.content.cells });
     check(w1.ok && w1.rev === bare.rev && bare.content.cells.length === 2 && bare.content.cells.every((c) => c.ms == null && !c.metadata && !c.outputs?.length),
       "W4f: …and a whole write that names none of them is confirmed, and none is kept", { w1, cells: bare.content.cells });
+    // and the rest of what that tab keeps in its own form: the mark on outputs made on another computer (none here to
+    // draw again), the "run by hand" mark (its look too), a line end of CR LF, and a notebook of no cells
+    const marked = [{ id: "a", code: "import json", metadata: { sagebrush: { hostOutputs: true, manual: true } } }];
+    const w2a = await write(A, p, { cells: marked }, bare.rev);
+    const look = () => A.ev(`document.querySelector("#cells .cell").classList.contains("manual")`);
+    const by = await look(), w2b = await write(A, p, { cells: [{ id: "a", code: "import json" }] }, w2a.rev), plain = await read(A, p);
+    check(w2a.ok && by && w2b.ok && !plain.content.cells[0].metadata && !(await look()), "W4g: a write without a cell's marks is confirmed, and they go", { w2a, by, w2b, cells: plain.content.cells });
+    const w3 = await write(A, p, { cells: [{ id: "a", code: "x = 1\r\ny = 2\rz = 3" }] }, w2b.rev), lf = await read(A, p);
+    check(w3.ok && lf.content.cells[0].code === "x = 1\ny = 2\nz = 3", "W4h: a write with CR LF line ends is confirmed", { w3, cells: lf.content?.cells });
+    const w4 = await write(A, p, { cells: [] }, lf.rev), none = await read(A, p);
+    check(w4.ok && none.content.cells.length === 1 && none.content.cells[0].code === "", "W4i: a write of no cells is confirmed: one empty cell", { w4, cells: none.content?.cells });
   }
   // W3b: open an imported notebook as its writer. The prompt is [1], the cell count 9 and the result count 7.
   {
