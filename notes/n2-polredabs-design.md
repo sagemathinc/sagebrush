@@ -17,7 +17,7 @@
 5. Keep candidates whose $T_2$ equals the minimum, then apply rules 2 and 3 exactly on the integer polynomials.
 
 ## Exactness
-- $T_2$ is a real algebraic number, so minimality is decided numerically. Comparisons use interval enclosures at increasing precision. Two values count as tied only when their enclosures still overlap at 256 bits, and the minimal candidates' $T_2$ are re-checked at 512 bits. This is the one numerical step, and it is documented in the docstring.
+- $T_2$ is a real algebraic number, so minimality is decided numerically. Comparisons use interval enclosures at increasing precision. Enclosures are computed at 128 bits, then at 512 bits for what still overlaps; two values whose enclosures overlap at 512 bits count as tied. This is the one numerical step, and it is documented in the docstring.
 - Everything after the tie set (characteristic polynomials, discriminants, the lexicographic rule) is exact.
 
 ## Checks (independent of any reference output)
@@ -34,3 +34,9 @@
 ## Risks
 - Fields with many subfields have many small elements (the reference warns of exponential behaviour); the enumeration is metered and refuses honestly with an estimate.
 - Sage's `optimized_representation` may use the non-canonical `polredbest`; the target API is settled from the oracle's answers, not assumed.
+
+## As built (Dec 22)
+- `engine/classgroup/src/nf/polred.rs`: the enumeration uses the existing `short_vectors` (Fincke–Pohst) on the Gram matrix of an LLL basis (`nf/embed.rs`). The bound is the smallest $T_2$ of a primitive vector among the basis vectors and their pairwise sums and differences, else the image of $f$'s root. More than 200000 short vectors is refused with a clear message.
+- Characteristic polynomials come from the shared multimodular `sagebrush_arith::zmat::charpoly`; a test cross-checks it against Berkowitz.
+- Candidates are sorted by floating $T_2$; ties within a relative $10^{-6}$ of the first primitive one go to the certified enclosures (128, then 512 bits).
+- `K.optimized_representation()` in `lib/_sage_nf.py`: checks $P(\alpha) = 0$ in $K$, builds `from_L` with the certified `hom`, and `to_L` from the unique root $r$ of $f$ in $L$ with `from_L(r) == a`.

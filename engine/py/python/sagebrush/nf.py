@@ -60,6 +60,15 @@ def nf_data(f):
     return r
 
 
+def polredabs(f):
+    """The canonical defining polynomial of Q[x]/(f) (f monic, integral):
+    dict poly (integers, constant term first), alpha and den (a root of poly
+    in the field: numerators over f's power basis, over den), assumes."""
+    r = call("nf_polredabs", f=_ints(f))
+    return {"poly": [int(c) for c in r["poly"]], "alpha": [int(c) for c in r["alpha"]],
+            "den": int(r["den"]), "assumes": r.get("assumes", [])}
+
+
 def primes_above(f, p):
     """The prime ideals above p as dicts (p, e, f, pi, pi_den): P = (p, pi),
     pi = (pi numerators over the power basis) / pi_den."""

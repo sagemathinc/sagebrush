@@ -1,0 +1,7 @@
+{
+  "v": 1,
+  "reason": "polredabs for number fields: Fincke-Pohst enumeration on an LLL basis of the maximal order, exact characteristic polynomials through the shared multimodular routine, certified T2 enclosures for near ties, and the nf_polredabs op behind K.optimized_representation(). The pinned toolchain built 9378617 bytes on the base and 9414642 bytes with these changes.",
+  "bytes": {
+    "engine/sagebrush-engine.wasm": 36089
+  }
+}

@@ -45,7 +45,9 @@ pub struct Polred {
 pub const ENUM_LIMIT: usize = 200_000;
 
 /// det(x I - A) of a square integer matrix, monic, constant term first
-/// (Berkowitz: division free).
+/// (Berkowitz: division free).  Test-only: an independent cross-check of the
+/// shared multimodular characteristic polynomial the code uses.
+#[cfg(test)]
 pub fn charpoly(a: &[Vec<BigInt>]) -> Vec<BigInt> {
     let n = a.len();
     if n == 0 {
@@ -75,7 +77,7 @@ fn elt_charpoly(o: &Order, x: &[BigInt]) -> Vec<BigInt> {
         e[i] = BigInt::one();
         o.mul(x, &e)
     }).collect();
-    charpoly(&m)
+    sagebrush_arith::zmat::charpoly(&sagebrush_arith::zmat::ZMat::from_rows(m))
 }
 
 fn is_squarefree(p: &[BigInt]) -> bool {
@@ -255,6 +257,21 @@ mod tests {
         // companion of x^3 - 2: x^3 - 2
         let c = vec![b(&[0, 0, 2]), b(&[1, 0, 0]), b(&[0, 1, 0])];
         assert_eq!(charpoly(&c), b(&[-2, 0, 0, 1]));
+    }
+
+    #[test]
+    fn shared_charpoly_agrees_with_berkowitz() {
+        // the multiplication matrices of a few elements of a degree-6 order
+        let f = b(&[13, -5, 0, 3, 0, -2, 1]);
+        let (o, _, _) = maximal_order_assuming(&f).unwrap();
+        for x in [b(&[0, 1, 0, 0, 0, 0]), b(&[1, -2, 3, 0, 1, 0]), b(&[5, 0, 0, -1, 2, 7])] {
+            let m: Vec<Vec<BigInt>> = (0..6).map(|i| {
+                let mut e = vec![BigInt::zero(); 6];
+                e[i] = BigInt::one();
+                o.mul(&x, &e)
+            }).collect();
+            assert_eq!(elt_charpoly(&o, &x), charpoly(&m));
+        }
     }
 
     #[test]

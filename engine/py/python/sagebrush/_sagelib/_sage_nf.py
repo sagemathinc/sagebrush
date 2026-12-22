@@ -952,6 +952,48 @@ class NumberField_absolute(_ParentMethods):
             return True
         return bool(self._roots_in(other))
 
+    def _polredabs(self):
+        """(P, alpha): the canonical defining polynomial P of this field (as
+        integers, constant term first) and a root alpha of P in this field."""
+        r = getattr(self, "_polred", None)
+        if r is None:
+            d = _nf().polredabs(self._f)
+            alpha = self._from_model([_F(a, d["den"]) for a in d["alpha"]])
+            if _horner(d["poly"], alpha, self) != 0:  # (the certificate: P(alpha) == 0 in this field)
+                raise RuntimeError("internal error: polredabs gave a polynomial its root does not satisfy")
+            r = self._polred = (d["poly"], alpha)
+        return r
+
+    def optimized_representation(self, name=None, both_maps=True):
+        """An isomorphic field defined by the canonical polynomial of smallest
+        T2 norm (polredabs), with the maps between the two fields. Both maps
+        are checked exactly (each sends its generator to a root of the other
+        field's polynomial), and they are inverse to each other.
+
+        EXAMPLES::
+
+            sage: x = polygen(QQ, 'x')
+            sage: K.<a> = NumberField(x^2 + 16)
+            sage: L, from_L, to_L = K.optimized_representation(); L
+            Number Field in a1 with defining polynomial x^2 + 1
+            sage: to_L(a), from_L(L.gen())
+            (4*a1, 1/4*a)
+            sage: NumberField(x^3 - 16, 'b').optimized_representation()[0].polynomial()
+            x^3 - 2
+        """
+        poly, alpha = self._polredabs()
+        if name is None:
+            name = self._name + "1"
+        L = NumberField_absolute(list(poly), name, irreducible=True)
+        from_L = L.hom([alpha], self)
+        if not both_maps:
+            return L, from_L
+        g = self.gen()
+        ims = [r for r in self._roots_in(L) if from_L(r) == g]
+        if len(ims) != 1:
+            raise RuntimeError("internal error: no unique inverse of the optimized representation's map")
+        return L, from_L, self.hom([ims[0]], L)
+
     def is_totally_real(self):
         """Whether every embedding is real.
 
