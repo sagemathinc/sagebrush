@@ -5321,7 +5321,10 @@ def corrcoef(x, y=None, rowvar=True):
 # ------------------------------------------------------------------ shapes
 
 def shape(a):
-    # (NumPy asks an array-like, a scipy.sparse array say, for its own shape, ndim and transpose)
+    # (NumPy asks an array-like, a scipy.sparse array say, for its own shape, ndim and transpose. Scalars and
+    # sequences, which have none, are told by type: a caught AttributeError costs more than the answer)
+    if _type(a) in _METHODLESS:
+        return asarray(a).shape
     try:
         return a.shape
     except AttributeError:
@@ -5329,6 +5332,8 @@ def shape(a):
 
 
 def ndim(a):
+    if _type(a) in _METHODLESS:
+        return asarray(a).ndim
     try:
         return a.ndim
     except AttributeError:
@@ -5430,8 +5435,14 @@ def ravel(a, order="C"):
 
 
 def transpose(a, axes=None):
-    if _type(a) is not ndarray and _own(a) and hasattr(a, "transpose"):
-        return a.transpose(axes)
+    if _type(a) is not ndarray and _own(a):
+        method = getattr(a, "transpose", None)
+        if method is not None:
+            # (a TypeError sends NumPy back to the array, too)
+            try:
+                return method() if axes is None else method(axes)
+            except TypeError:
+                pass
     return _np.transpose(asarray(a), axes)
 
 
