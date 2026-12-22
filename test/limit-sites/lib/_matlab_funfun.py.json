@@ -1,8 +1,18 @@
 {
+ "lib/_matlab_funfun.py ::  :: _FMAX = 1.7976931348623157e308 #0": {
+  "class": "none",
+  "owner": "MATLAB front end",
+  "reason": "numerical method: the largest double, the step sizes odeset's MinStep and MaxStep allow, and the smallest step at t"
+ },
  "lib/_matlab_funfun.py ::  :: _QUAD_MAX_EVALS = 10001 #0": {
   "class": "3",
   "owner": "MATLAB numerical methods",
   "row": "inv-23"
+ },
+ "lib/_matlab_funfun.py :: _fzero_brent :: width = lambda p, q: max(-_FMAX, min(_FMAX, R(p - q))) if not F.single else R(p - q) #0": {
+  "class": "none",
+  "owner": "MATLAB front end",
+  "reason": "numerical method: the largest double, the step sizes odeset's MinStep and MaxStep allow, and the smallest step at t"
  },
  "lib/_matlab_funfun.py :: quad_ :: At most 10001 evaluations, the limit of GNU Octave's adaptive Simpson #0": {
   "class": "3",

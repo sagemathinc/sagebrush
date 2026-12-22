@@ -3579,17 +3579,31 @@ def histcounts_(nargout, args):
 
 @_fn("discretize")
 def discretize_(nargout, args):
-    """the bins of X's elements (NaN outside the edges), or the values given for the bins"""
-    X, edges, opts = _hc_args(args[:2] + [a for a in args[2:] if False], "discretize")
+    """the bins of X's elements (NaN outside the edges), or the values given for the bins, of any class"""
+    if len(args) < 2:
+        raise _m._err("Not enough input arguments.")
+    if not _m._isnumlike(args[0]) or type(args[0]) is _m.Char or not _m._isnumlike(args[1]) or type(args[1]) is _m.Char:
+        raise _m._err("discretize: X and the edges must be numeric in Sagebrush (datetime and duration values are not supported).")
+    X, edges, opts = _hc_args(args[:2], "discretize")
     rest = list(args[2:])
+    if len(edges) < 2 or any(not b >= a for a, b in zip(edges, edges[1:])):
+        raise _m._err("discretize: the edges must be a vector of at least two increasing values.")
     values = None
     if rest and not _m._istext(rest[0]):
-        values = _vec(rest.pop(0))
+        values = rest.pop(0)
+        if _m._numel(values) != len(edges) - 1:
+            raise _m._err("discretize: there must be one value for each of the %d bins." % (len(edges) - 1))
     right = False
-    for i in range(0, len(rest) - 1, 2):
-        if _m._text(rest[i]).lower() == "includededge":
-            right = _m._text(rest[i + 1]).lower() == "right"
-    out = []
+    while rest:
+        k = _m._text(rest.pop(0)).lower() if _m._istext(rest[0]) else ""
+        if k == "categorical":
+            raise _m._err("discretize: categorical arrays are not in Sagebrush; give the bins' names as a string array, "
+                          "discretize(X, edges, [\"low\" \"high\"]).")
+        side = _m._text(rest.pop(0)).lower() if rest and _m._istext(rest[0]) else ""
+        if k != "includededge" or side not in ("left", "right"):
+            raise _m._err("discretize: after the edges and the values comes 'IncludedEdge', 'left' or 'right'.")
+        right = side == "right"
+    bins = []
     for v in _vec(X):
         if right:
             # ((e(k), e(k+1)], the first bin closed)
@@ -3600,10 +3614,35 @@ def discretize_(nargout, args):
                     k += 1
         else:
             k = _bin_of(v, edges)
-        out.append(float("nan") if k == 0 else (values[k - 1] if values is not None else float(k)))
+        bins.append(k)
     d = _m._dims(X)
-    Y = _m._box(np.array(out).reshape(tuple(reversed(d)))) if out else np.zeros((0, 0))
-    return [Y, np.array(edges, dtype=float).reshape((len(edges), 1))][:max(1, nargout)] if nargout >= 2 else Y
+    Y = _bin_values(values, bins, d)
+    if nargout < 2:
+        return Y
+    # (the edges as they were given; a row when they were computed)
+    return [Y, _m.cp(args[1]) if _m._numel(args[1]) != 1 else np.array(edges, dtype=float).reshape((len(edges), 1))][:nargout]
+
+
+def _bin_values(values, bins, d):
+    """each bin's value (its number, when values is None), and outside the bins NaN, an integer class's 0 or a
+    missing string"""
+    shape = tuple(reversed(d))
+    if values is None:
+        return _m._box(np.array([float(k) if k else np.nan for k in bins], dtype=float).reshape(shape))
+    if type(values) is _m.StrArr or type(values) is _m.Str:
+        names = values.a if type(values) is _m.StrArr else [values.s]
+        return _m._strarr([names[k - 1] if k else None for k in bins], d)
+    if _m._isnumlike(values) and type(values) is not _m.Char and _m.class_(values) != "logical":
+        a = _m._arr(values).reshape(-1)
+        out = np.zeros(len(bins), dtype=a.dtype) if a.dtype.kind in "iu" else np.full(len(bins), np.nan, dtype=a.dtype)
+        for i, k in enumerate(bins):
+            if k:
+                out[i] = a[k - 1]
+        return _m._canon(out.reshape(shape)) if a.dtype != np.float64 else _m._box(out.reshape(shape))
+    if 0 in bins:
+        raise _m._err("discretize: every element of X must be in a bin when the values are of class %s." % _m.class_(values))
+    r = _m.index(values, [_m._box(np.array([[float(k)] for k in bins], dtype=float).reshape((1, len(bins))))])
+    return _m._B["reshape"].call(1, [r, _m._box(np.array(d, dtype=float).reshape((len(d), 1)))])
 
 
 

@@ -305,7 +305,7 @@ def _fzero_search(F, x0, show, outs):
     fa = fb = fx0
     if fx0 == 0:
         return a, fa, b, fb, 0, None, x0, fx0
-    dx = (x0 if x0 != 0 else 0.1) / 50
+    dx = (x0 if x0 != 0 else 0.1) / 50 or _math.copysign(5e-324, x0)  # (never 0, for a subnormal x0)
     k = 0
     while True:
         k += 1
@@ -346,6 +346,9 @@ def _fmt_val(v):
     return "complex" if type(v) is complex else "%.6g" % v
 
 
+_FMAX = 1.7976931348623157e308
+
+
 def _fzero_brent(F, a, fa, b, fb, tol, show, outs, it0):
     """Brent's zero-finder (R. P. Brent, Algorithms for Minimization without
     Derivatives, Prentice-Hall 1973, chapter 4, procedure zero; the Fortran
@@ -362,7 +365,9 @@ def _fzero_brent(F, a, fa, b, fb, tol, show, outs, it0):
     u = 2.0 ** -24 if F.single else 2.0 ** -53
     tol = R(tol)
     c, fc = a, fa
-    d = e = R(b - a)
+    # (a bracket wider than the largest double, [-1e308 1e308]: its width is that double)
+    width = lambda p, q: max(-_FMAX, min(_FMAX, R(p - q))) if not F.single else R(p - q)
+    d = e = width(b, a)
     proc = "initial"
     it = 0
     while True:
@@ -376,11 +381,12 @@ def _fzero_brent(F, a, fa, b, fb, tol, show, outs, it0):
             if _call_output(outs, b, vals, "iter"):
                 return b, fb, it, True
         tol1 = R(R(2 * u * abs(b)) + R(0.5 * tol))
-        xm = R(0.5 * R(c - b))
+        wide = _math.isinf(c - b)
+        xm = R(0.5 * c - 0.5 * b) if wide else R(0.5 * R(c - b))
         if abs(xm) <= tol1 or fb == 0:
             return b, fb, it, False
         proc = "bisection"
-        if abs(e) >= tol1 and abs(fa) > abs(fb):
+        if not wide and _math.isfinite(fa) and _math.isfinite(fc) and abs(e) >= tol1 and abs(fa) > abs(fb):
             s = R(fb / fa)
             if a == c:
                 p = R(R(2 * xm) * s)
@@ -409,7 +415,7 @@ def _fzero_brent(F, a, fa, b, fb, tol, show, outs, it0):
                        % ("a complex value" if type(fb) is complex else "NaN", b))
         if (fb > 0 and fc > 0) or (fb < 0 and fc < 0):
             c, fc = a, fa
-            d = e = R(b - a)
+            d = e = width(b, a)
 
 
 @_bi("fzero")
@@ -425,10 +431,10 @@ def fzero_(nargout, *args):
 
     Sagebrush's own choices, where the page fixes nothing: a NaN or
     complex value inside the bracket is an error rather than a guess;
-    exitflag -5 is never given, since the page says what it means (a
-    possible singular point) but not how it is detected, so a sign change
-    at a pole ends like any other, x the sign change's place and fval its
-    large value; output functions see
+    exitflag -5 (a possible singular point; the page does not say how it is
+    detected) is given when abs(fval) is larger than at both ends of the
+    interval that held the sign change, as at a pole, whose x and fval are
+    still returned; output functions see
     the search's steps as iterations too; the messages other than 'Zero
     found in the interval [a, b]' are Sagebrush's own; and PlotFcns is
     refused"""
@@ -503,9 +509,13 @@ def fzero_(nargout, *args):
                 flag, x, fx = -1, best[0], best[1]
         if flag is None:
             x, fx, iters, stopped = _fzero_brent(F, a, fa, b, fb, float(_m._scalar(tolx)), show, outs, intervals)
-            flag = -1 if stopped else 1
+            # (|f| grew while the interval shrank to nothing: no zero but a pole or a jump)
+            flag = -1 if stopped else -5 if abs(fx) > max(abs(fa0), abs(fb0)) else 1
     if flag == 1:
         msg = "Zero found in the interval [%g, %g]" % (a0, b0)
+    elif flag == -5:
+        msg = ("fzero found a change of sign near x = %g, but no zero there: abs(f(x)) is larger than at the ends of the "
+               "interval [%g, %g], so x may be a singular point." % (x, a0, b0))
     elif flag == -1:
         msg = "fzero stopped: an output function asked it to stop."
     elif flag == -6:
@@ -1467,6 +1477,9 @@ def _finish_integral(nargout, Q, E, single, shape):
         if isinstance(q, complex) and q.imag == 0:
             q = q.real
         out = _m._canon(np.array([[q]], dtype=np.complex64 if isinstance(q, complex) else np.float32)) if single else q
+        if single and _math.isfinite(abs(q)):
+            # (the error bound is of the value returned, rounded to single, and covers the sums' own rounding in double)
+            E = float(E) + abs(complex(_m._arr(out).reshape(-1)[0]) - q) + 8 * _EPS * abs(q)
     return out if nargout <= 1 else [out, float(E)][:nargout]
 
 
