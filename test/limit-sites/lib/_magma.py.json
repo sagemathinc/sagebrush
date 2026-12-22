@@ -792,6 +792,17 @@
   "owner": "Magma compatibility",
   "reason": "Admit the generator count before building the sequence of permutations"
  },
+ "lib/_magma.py :: _gen_sequence :: if R.n > _COLLECT_MAX: #0": {
+  "class": "2",
+  "disposition": {
+   "2": {
+    "route": "memguard"
+   }
+  },
+  "explained": true,
+  "owner": "Magma compatibility",
+  "reason": "R<[t]> of a multivariate polynomial ring: the collection bound on its rank, before a name and a generator are made for each variable"
+ },
  "lib/_magma.py :: _guarded.intrinsic :: \"limit for this run; this call is not supported\" % name, \"'%s'\" % name) #0": {
   "class": "3",
   "owner": "Magma compatibility",
