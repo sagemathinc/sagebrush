@@ -27,6 +27,7 @@ import { admitHeap, nativeHost } from "./heap";
 import * as CR from "./crmath";
 import * as RK from "./rk";
 import * as OD from "./odeint";
+import { hyp1f1, hyperu, status as confluent } from "./hyp1f1";
 import * as RKO from "./rkode";
 
 const { T, raise, tuple, typeName, NotImplemented } = Obj;
@@ -10970,6 +10971,27 @@ newBuiltinModule("_numpy", (m) => {
   fn("register_float64_fast", (cls: any, t: any, f: any) => {
     O.registerFloat64Fast(cls, t, f);
     return null;
+  });
+  fn("_confluent", (name: string, a: NDArray, b: NDArray, x: NDArray) => {
+    for (const col of [a, b, x]) {
+      if (!(col instanceof NDArray) || col.ndim !== 1 || !cContig(col) ||
+          (col.dt !== D.float64 && col.dt !== D.float32) || col.dt !== a.dt || col.size !== a.size) return null;
+    }
+    const out = empty(a.shape, a.dt);
+    const f = name === "hyp1f1" ? hyp1f1 : hyperu;
+    for (let i = 0; i < a.size; ++i) {
+      // One element takes from under a microsecond to some 45 milliseconds.
+      if (confluent.slow || (i & 1023) === 1023) {
+        O.pollInterrupt();
+        confluent.slow = false;
+      }
+      const av = a.data[a.offset + i], bv = b.data[b.offset + i], xv = x.data[x.offset + i];
+      const y = f(av, bv, xv);
+      if (Number.isNaN(y) && Number.isFinite(av) && Number.isFinite(bv) && Number.isFinite(xv) &&
+          (f === hyp1f1 || xv >= 0)) return i; // (refused: the facade names it)
+      out.data[i] = y;
+    }
+    return out;
   });
   // (scipy.integrate's Runge-Kutta arithmetic, native and bit-identical to its Python loops; rk.ts, #4220)
   fn("_rk_stage", RK.rkStage);

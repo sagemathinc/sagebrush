@@ -1,0 +1,96 @@
+// node notes/hyp1f1/mutants.mjs, after building. Each mutant changes one
+// place in the kernel and runs the committed tests in its own process.
+// Expected to survive, being below 2e-13 in the value: those marked (=). Their
+// safeguards are not needed for the value or the estimates send it on.
+import { readFileSync } from "node:fs";
+import { spawnSync } from "node:child_process";
+import { createRequire } from "node:module";
+import assert from "node:assert/strict";
+
+const K = "hyp1f1", B = "hyp1f1-big";
+export const mutants = [
+  ["series: mass ignored", K, ["return result(s + err, EPS * (2 + 3 * mass / abs(s)), e);", "return result(s + err, s + err ? EPS * (2 + 3 * mass / abs(s)) : Infinity, e);"], ["return result(s + err, EPS * 2, e);", "return result(s + err, EPS * 2, e);"]],
+  ["series: tail bound ignores the sign change of b", K, "  if (!(w > 0) || !(size < goal)) return false;", "  if (!(size < goal)) return false;\n  if (!(w > 0)) return n > z;"],
+  ["series: tail ratio not bounded", K, "return q <= .5 || (q < .99 && size < .01 * goal);", "return true;"],
+  ["series: low word dropped", K, "t *= ((u + low) * x) / (w * n);", "t *= (u * x) / (w * n);"],
+  ["series: later hump ignored", K, "return (v + log(m + 2)) / LN2[0];", "return -Infinity;"],
+  ["two-word series: low word of a dropped", K, "const ul = tail(a, j, u) + low, uu", "const ul = tail(a, j, u), uu"],
+  ["two-word series: error estimate dropped", K, "pair.err = 16 * EPS2 * mass + goal * abs(y);", "pair.err = 0;"],
+  ["asymptotic M: neglected part ignored", K, ["if (left > -29) return result(NaN, Infinity);", "base + exp(left) / abs(s) * 2"], ["", "base"]],
+  ["asymptotic M, short form: neglected part ignored", K, ["if (left < 1e-13 * abs(s) && ", " + 2 * left / abs(s));"], ["if (", ");"]],
+  ["asymptotic M: mass ignored", K, "base = EPS * (4 + 4 * mass / abs(s));", "base = EPS * 4;"],
+  ["asymptotic M: truncated early", K, "if (abs(t) < 3e-17 * abs(s) && later", "if (abs(t) < 3e-7 * abs(s) && later"],
+  ["asymptotic U: truncated early", K, "if ((abs(next) < 1e-17 * abs(s) && later", "if ((abs(next) < 1e-7 * abs(s) && later"],
+  ["asymptotic U: remainder and mass ignored", K, "begin(s, 0, EPS * (2 + 4 * mass / abs(s)) + 3 * abs(next / s));", "begin(s, 0, EPS);"],
+  ["descent in b: propagation ignored", K, "return result(y, sigma.v / abs(y) + EPS, e - Math.log2(s) + pair.e);\n}\nconst", "return result(y, EPS, e - Math.log2(s) + pair.e);\n}\nconst"],
+  ["(=) descent in b: low word dropped", K, "r = p + low * y + d;", "r = p + d;"],
+  ["two-word descent: low word dropped", K, "(a * yl + low * y)", "a * yl"],
+  ["Laguerre: propagation ignored", K, "return result(q, SIGMA * sqrt(qq) / abs(q) + EPS, e);", "return result(q, EPS, e);"],
+  ["Taylor steps: one word", K, "fl = ((p - q - lost(f, k, q)) + pl) / k;", "fl = 0;"],
+  ["terminating U: mass ignored", K, "EPS * (2 + 5 * mass / abs(s)) : Infinity, e);", "EPS : Infinity, e);"],
+  ["U recurrence: propagation ignored", K, "return result(t, sigma.v / abs(t) + 100 * EPS, e);", "return result(t, EPS, e);"],
+  ["two-word U recurrence: low word dropped", K, "add2(two(q[0], i), [q[1], 0])", "[q[0] + i, 0]"],
+  ["connection: cancellation ignored", K, "return result(s, (abs(u) * (em + g) + abs(v) * (en + g)) / abs(s));", "return result(s, EPS);"],
+  ["connection: low word dropped", K, "const u = gamma(d, dl) / gamma(c, cl) * m;", "const u = gamma(d, dl) / gamma(c) * m;"],
+  ["integral: coarser mesh", K, ["let h = min(.18, 1.35 / (4 + width), .68 / width);", "if (mesh > 5e-15 || (both && meshO > 5e-15 && trial < 2)) continue;"], ["let h = min(.72, 5.4 / (4 + width), 2.7 / width);", ""]],
+  ["integral: left tail truncated", K, "for (let n = 0; n <= 6; ++n) {", "for (let n = 0; n <= 0; ++n) {"],
+  ["(=) integral: low words dropped", K, "(Al * u + Cl * delta)", "0"],
+  ["(=) integral: node errors ignored", K, "state.err = EPS * (2 + noise / total) + mesh;", "state.err = 0;"],
+  ["U: reflection skipped", K, "const flip = a <= 0 && (c[0] > 0 || b < 1);", "const flip = false;"],
+  ["U: reflected exponent", K, "if (flip) powerFactor(x, d[0], d[1]);", "if (flip) powerFactor(x, d[0] + 1, d[1]);"],
+  ["(=) gamma: last coefficient", K, "7.782263439905071e-12", "7.8e-10"],
+  ["gamma: sign below zero", K, "return 1 / (p * v);", "return 1 / abs(p * v);"],
+  ["gamma: Stirling correction cut", K, "r * (1 / 12 - q * (1 / 360 - ", "r * (1 / 12 - 0 * (1 / 360 - "],
+  ["log: low word dropped", K, "return add2(mul2(LN2, [k, 0]), [2 * r[0], 2 * r[1]]);", "return [k * LN2[0] + 2 * r[0], 0];"],
+  ["scaling: overflow of a finite value", K, "while (e < -1000 && v) {", "while (e < -1e9 && v) {"],
+  ["fallback: accept any estimate", K, "if (err > ACCEPT) return result(NaN, Infinity);", ""],
+  ["goal: 1e-6", K, "const GOAL = 1e-13", "const GOAL = 1e-6"],
+  ["infinity: sign of a polynomial", K, "(x > 0 && a % 2 ? -1 : 1) * leading", "leading"],
+  ["Laguerre: scale lost", K, "if (abs(q) > 1e60) { q *= 2 ** -200; d *= 2 ** -200; e += 200;", "if (abs(q) > 1e60) { q *= 2 ** -200; d *= 2 ** -200;"],
+  ["U recurrence: scale lost", K, "e -= Math.log2(k);\n    }\n  };", "}\n  };"],
+  ["(=) two-word U recurrence: scale lost", K, "o = [o[0] * k, o[1] * k];\n      e -= Math.log2(k);", "o = [o[0] * k, o[1] * k];"],
+  ["terminating U: sign", K, "t *= -(a + j) * ((c + j) + cl)", "t *= (a + j) * ((c + j) + cl)"],
+  ["U at zero: low word dropped", K, "gammaFactor(c0, cl, -1);\n  } else {", "gammaFactor(c0, 0, -1);\n  } else {"],
+  ["infinity: sign of the gamma function", K, "a < 0 && floor(a) % 2 !== 0 ? -1 : 1", "a < 0 && floor(a) % 2 !== 0 ? 1 : 1"],
+  ["(=) asymptotic M tried from x = 12", K, "if (x > 28 && !ends", "if (x > 12 && !ends"],
+  ["(=) asymptotic U tried from x = 12", K, "if (x > 25 && abs(a * c[0])", "if (x > 12 && abs(a * c[0])"],
+  ["integral: mesh wider by a quarter", K, "let h = min(.18, 1.35 / (4 + width), .68 / width);", "let h = min(.225, 1.7 / (4 + width), .85 / width);"],
+  ["integral: right side cut for a small A", K, "(side > 0 ? f * z < 1e-19 * other : f", "(side > 0 ? true : f"],
+  ["(=) connection: low word of the exponent dropped", K, "dl ? pow(x, d) * (1 + dl * log(x)) : pow(x, d)", "pow(x, d)"],
+  ["U recurrence: rounding of c dropped", K, "const cl = tail(x, r, c) + (tail(q[0], s + i, r) + q[1]);", "const cl = 0;"],
+  ["(=) U recurrence: rounded 1/x", K, "g = o / x, bj", "g = o * y, bj"],
+  ["pole of M", K, "if (pole(b) && !(ends && b <= a)) return Infinity;", "if (pole(b)) return Infinity;"],
+  ["big: cancellation not measured", B, "const size = lg(S) - F, got = size - err;", "const size = lg(S) - F, got = prec;"],
+  ["big: tail bound ignores the sign change of b", B, "if (!(bv[0] + j > 0)) return late", "if (!(bv[0] + j > 0)) return true || late"],
+  ["big: exact zero not recognized", B, "return { m: 0n, e: 0 };\n    F +=", "return null;\n    F +="],
+  ["big: cancellation of the two solutions not measured", B, "if (got >= want) return r;", "return r;"],
+  ["big: integer b too far away, neighbors not compared", B, ["for (let h = 80; h < 500; h += 70) {", "if (s.m && (!d.m || size(d) < size(s) - 60))"], ["for (let h = 20; h < 500; h += 70) {", "if (true)"]],
+  ["big: powers in Stirling's series lose digits", B, "r = mul(r, r2, W);", "r = mul(r, r2, 40);"],
+  ["big: work cap removed", B, "export const WORK_MAX = 150000;", "export const WORK_MAX = 1e12;"],
+];
+if (process.env.CONFLUENT_MUTANT) {
+  const [, file, from, to] = mutants[+process.env.CONFLUENT_MUTANT - 1];
+  const require = createRequire("file://" + process.cwd() + "/package.json"), ts = require("typescript-api");
+  const Module = require("node:module"), target = process.cwd() + "/dist/src/runtime/" + file + ".js";
+  let src = readFileSync("src/runtime/" + file + ".ts", "utf8");
+  for (const [i, f] of [from].flat().entries()) {
+    assert.equal(src.split(f).length, 2, "not unique: " + f);
+    src = src.replace(f, () => [to].flat()[i]);
+  }
+  const js = ts.transpile(src, { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2023 });
+  const load = Module._extensions[".js"];
+  Module._extensions[".js"] = (m, name) => name === target ? m._compile(js, name) : load(m, name);
+} else if (process.argv[1]?.endsWith("mutants.mjs")) {
+  let survived = 0;
+  for (const [i, [name]] of mutants.entries()) {
+    const r = spawnSync(process.execPath, ["--import", import.meta.url, "dist/test/scipy-hyp1f1.test.js"], {
+      encoding: "utf8", env: { ...process.env, CONFLUENT_MUTANT: String(i + 1) }, timeout: 120000,
+    });
+    const failed = [...new Set(r.stdout.split("\n").filter(l => /^(✖|not ok)/.test(l) && !/failing/.test(l)).map(l => l.slice(0, 70)))];
+    if (/not unique/.test(r.stdout + r.stderr)) failed.push("MUTATION DOES NOT APPLY");
+    if (!/^# tests|^ℹ tests/m.test(r.stdout)) failed.push("NO TESTS RAN");
+    if (!r.status) ++survived;
+    console.log(r.status ? "caught  " : "SURVIVED", name, "|", failed.slice(0, 2).join(" | "));
+  }
+  console.log(mutants.length, "mutants,", survived, "survived");
+}

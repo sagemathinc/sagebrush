@@ -190,6 +190,24 @@
    "what": "qpoly_mul's fixed caps (zmul's, and the reply's bytes) and its metered work (the lcms, the reduction), qpoly_clear's (the same caps; the lcm and the scaling), zpoly_divrem's (the same caps; the metered division, the word ledger), qpoly_divrem's (its own work cap DIVREM_Q_WORK_MAX; the lcms, the division and the ledger), and qpoly_scale's, qpoly_derivative's, qpoly_integral's, qpoly_add's and qpoly_sub's (the same caps and the reply's closed-form bound; the metered maps, the ledger), and qpoly_eval's (the same caps and the reply's bound from the actual lcm; the metered lcm and Horner on one meter, the ledger), and zpoly_fdiv's (the same caps and the reply's per-token bound; the prepaid divisions, the ledger): lift the integer product's caps with FU-B18-2's product in blocks, and a larger work cap for qpoly_mul, with timings, as a later engine change. poly_compose shares that work budget and reserves memory on the engine ledger."
   },
   {
+   "id": "FU-B18-4",
+   "status": "open",
+   "keys": [
+    "src/runtime/hyp1f1-big.ts ::  :: export const WORK_MAX = 150000; #0",
+    "src/runtime/hyp1f1-big.ts :: one :: if (work + (5.5 * Number(xv) + 3 * P + abs(av) + abs(bv)) * (6 + P / 64) > WORK_MAX) return null; #0",
+    "src/runtime/hyp1f1-big.ts :: rgamma :: if (work > WORK_MAX) return null; #0",
+    "src/runtime/hyp1f1-big.ts :: scan :: if ((j & 63) === 63 && j * (6 + (big + F) / 64) > WORK_MAX) { work = Infinity; break; } #0",
+    "src/runtime/hyp1f1-big.ts :: scan :: if (work > WORK_MAX) return null; #0",
+    "src/runtime/hyp1f1-big.ts :: scan :: if (work > WORK_MAX) return null; #1",
+    "src/runtime/hyp1f1.ts :: growing :: const STEPS_MAX = 3e5; #0",
+    "src/runtime/hyp1f1.ts :: polynomial :: if (n <= STEPS_MAX) { #0",
+    "src/runtime/hyp1f1.ts :: tricomi :: if (n + s > STEPS_MAX) continue; #0",
+    "src/runtime/hyp1f1.ts :: tricomi :: if (n <= STEPS_MAX) { #0"
+   ],
+   "what": "scipy.special.hyp1f1 and hyperu refuse an element (NotImplementedError naming it) whose accurate value needs more than a fixed amount of work, some 45 ms: WORK_MAX and STEPS_MAX in src/runtime/hyp1f1-big.ts and hyp1f1.ts. To decide: an opt-in limit of lib/_limits.py, or methods for the regions left (b below about -2000 with large x, zeros of hyperu for a below about -300).",
+   "owner": "scipy.special"
+  },
+  {
    "id": "FU-B5-1",
    "keys": [
     "engine/modsym/src/traces.rs :: orbit_hecke_traces_from :: let head: Vec<u64> = primes.by_ref().take(usize::try_from(count).unwrap_or(usize::MAX)).collect(); #0",
