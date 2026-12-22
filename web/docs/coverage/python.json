@@ -326,7 +326,10 @@
       "title": "Signal processing (scipy.signal)",
       "catalog": {
         "files": [
-          "scipy-signal.json"
+          "scipy-signal.json",
+          "scipy-signal-processing.json",
+          "scipy-signal-windows.json",
+          "scipy-datasets.json"
         ],
         "tags": []
       },
