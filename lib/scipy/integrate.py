@@ -622,9 +622,45 @@ class OdeSolver:
         self.njev = 0
         self.nlu = 0
 
+    # The steps compute with the list _y, a plain attribute (rkode.ts reads and writes it). The caller's y is one array,
+    # to change or replace between steps as in SciPy: made when first read, it is y for as long as _y is the list it was
+    # made from (_y_of), and _sync brings its values into _y before they are used.
+    _y_array = _y_of = None
+
     @property
     def y(self):
+        if self._y_of is not self._y:
+            self._y_array, self._y_of = self._y_copy(), self._y
+        return self._y_array
+
+    @y.setter
+    def y(self, v):
+        self._y_array = self._as_state(v)
+        self._y = self._y_of = self._y_array.tolist()
+
+    def _sync(self):
+        if self._y_of is self._y:
+            self._y = self._y_of = self._y_array.tolist()
+
+    def _y_copy(self):
         return np.array(self._y, dtype=complex if self._complex else float)
+
+    def _as_state(self, v):
+        """v as an array of the state's type and size: itself if it is one."""
+        if v is None:
+            raise TypeError("a solver's y must be an array of numbers, not None")
+        v = np.asarray(v)
+        if v.dtype.kind == "c" and not self._complex:
+            raise TypeError("a complex y needs a solver started with a complex y0")
+        v = np.asarray(v, dtype=complex if self._complex else float)
+        if v.shape == (self.n,):
+            return v
+        if v.size == 1:
+            return np.full(self.n, v.item(), dtype=v.dtype)
+        if v.size == self.n == v.shape[-1]:
+            return v.reshape(self.n)
+        raise ValueError("operands could not be broadcast together with shapes %s (%d,) "
+                         % (str(v.shape).replace(" ", ""), self.n))
 
     def fun(self, t, y):
         return np.array(self._fun(float(t), np.asarray(y).tolist()), dtype=complex if self._complex else float)
@@ -644,6 +680,7 @@ class OdeSolver:
             self.status = "finished"
         else:
             t = self.t
+            self._sync()
             success, message = self._step_impl()
             if not success:
                 self.status = "failed"
@@ -659,6 +696,7 @@ class OdeSolver:
         return DenseOutput(self.t_old, self.t, self._interp(), self._complex)
 
     def _interp(self):
+        self._sync()
         if self.n == 0 or self.t == self.t_old:
             return _ConstInterp(self.t_old, self.t, self._y)
         return self._interp_impl()
@@ -741,21 +779,33 @@ class _RungeKutta(OdeSolver):
                 rejected = True
         self.h_previous = h
         self._y_old = y
+        if self._y_of is y:
+            # (the array the caller has as y is y_old now)
+            self._y_old_array, self._y_old_of = self._y_array, y
         self.t = t_new
         self._y = y_new
         self.h_abs = h_abs
         self._f = f_new
         return True, None
 
+    # (as y and _y)
+    _y_old_array = _y_old_of = None
+
     @property
     def y_old(self):
-        return None if self._y_old is None else np.array(self._y_old, dtype=complex if self._complex else float)
+        if self._y_old_of is not self._y_old:
+            self._y_old_array = np.array(self._y_old, dtype=complex if self._complex else float)
+            self._y_old_of = self._y_old
+        return self._y_old_array
 
     @y_old.setter
     def y_old(self, v):
-        self._y_old = v
+        self._y_old_array = None if v is None else self._as_state(v)
+        self._y_old = self._y_old_of = None if v is None else self._y_old_array.tolist()
 
     def _interp_impl(self):
+        if self._y_old is not None and self._y_old_of is self._y_old:
+            self._y_old = self._y_old_of = self._y_old_array.tolist()
         return _interpolant(self._tab, self._fun, self.t_old, self.t, self._y_old, self._y, self._f,
                             self.h_previous, self._K)
 
@@ -807,10 +857,11 @@ class _Implicit(OdeSolver):
 
         # Calls used for finite differences are excluded from nfev. Only
         # these calls can pass more than one column to a vectorized RHS.
+        # (fun and jac get copies: one that changes its y doesn't change the solver's)
         def single(t, y):
             if vectorized:
-                return np.asarray(fun(t, y[:, None]), dtype=dtype).ravel()
-            return np.asarray(fun(t, y), dtype=dtype)
+                return np.asarray(fun(t, y.copy()[:, None]), dtype=dtype).ravel()
+            return np.asarray(fun(t, y.copy()), dtype=dtype)
 
         def batch(t, y):
             if vectorized:
@@ -848,7 +899,7 @@ class _Implicit(OdeSolver):
             _ivp.string_comparison("_PyLongDType")
         if np.any(_ivp.less(self.atol, 0)):
             raise ValueError("`atol` must be positive.")
-        y = self.y
+        y = self._y_copy()
         f = self.fun(self.t, y)
         if first_step is None:
             self.h_abs = _ivp.initial_step(self.fun, self.t, y, f, self.direction, self._initial_order,
@@ -896,7 +947,7 @@ class _Implicit(OdeSolver):
 
             def supplied(t, y, f=None):
                 self.njev += 1
-                return as_matrix(jac(t, y))
+                return as_matrix(jac(t, y.copy()))
             self.jac = supplied if callable(jac) else None
             self.J = supplied(self.t, y) if callable(jac) else as_matrix(jac)
             if self.J.shape != (self.n, self.n):
@@ -932,7 +983,7 @@ class Radau(_Implicit):
 
     def _step_impl(self):
         t = self.t
-        y = self.y
+        y = self._y_copy()
         f = self.f
 
         max_step = self.max_step
@@ -1050,7 +1101,8 @@ class Radau(_Implicit):
 
         self.h_abs = h_abs * factor
 
-        self.y_old = y
+        # (the array the caller has as y is y_old now)
+        self.y_old = self._y_array if self._y_of is self._y else y
 
         self.t = t_new
         self._y = y_new.tolist()
@@ -1064,7 +1116,7 @@ class Radau(_Implicit):
         self.J = J
 
         self.t_old = t
-        self.sol = DenseOutput(t, self.t, _ivp.RadauInterp(t, self.t, y, Z))
+        self.sol = DenseOutput(t, self.t, _ivp.RadauInterp(t, self.t, self.y_old, Z))
         return True, None
 
     def _interp_impl(self):
@@ -1573,7 +1625,7 @@ def solve_ivp(fun, t_span, y0, method="RK45", t_eval=None, dense_output=False, e
             events = [(lambda t, x, ev=ev: ev(t, x, *args)) for ev in events]
         event_count = [0] * len(events)
         # (size-1 array: its element; ndarray.__float__ is 0-d only as NumPy 2.5.1's, this code relied on size-1)
-        g = [float(v.item() if isinstance(v, np.ndarray) and v.size == 1 else v) for v in (ev(t0, solver.y) for ev in events)]
+        g = [float(v.item() if isinstance(v, np.ndarray) and v.size == 1 else v) for v in (ev(t0, solver._y_copy()) for ev in events)]
         t_events = [[] for _ in events]
         y_events = [[] for _ in events]
     else:
@@ -1593,7 +1645,7 @@ def solve_ivp(fun, t_span, y0, method="RK45", t_eval=None, dense_output=False, e
         if dense_output:
             interpolants.append(sol)
         if events is not None:
-            ya = solver.y
+            ya = solver._y_copy()
             # (size-1 array: its element; ndarray.__float__ is 0-d only as NumPy 2.5.1's, this code relied on size-1)
             g_new = [float(v.item() if isinstance(v, np.ndarray) and v.size == 1 else v) for v in (ev(t, ya) for ev in events)]
             active = []

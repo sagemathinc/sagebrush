@@ -55,7 +55,8 @@
     ],
     "differs": [
       "Radau and BDF support dense Jacobians. Non-None jac_sparsity and method='LSODA' are refused.",
-      "Rounding in matrix products and LU solves can change adaptive steps and evaluation counts."
+      "Rounding in matrix products and LU solves can change adaptive steps and evaluation counts.",
+      "fun, jac and event functions that change the y they are given don't change the solution; in SciPy they can."
     ],
     "status": "partial",
     "upstream_version": "SciPy 1.18.1"
@@ -73,7 +74,8 @@
     ],
     "differs": [
       "Only dense Jacobians are supported. A non-None jac_sparsity raises NotImplementedError.",
-      "Rounding in matrix products and LU solves can change adaptive steps and evaluation counts."
+      "Rounding in matrix products and LU solves can change adaptive steps and evaluation counts.",
+      "The solver copies y0; in SciPy an array of floats is itself the solver's y, so changing one changes the other. A complex y can't be assigned to a solver started with a real y0 (TypeError)."
     ],
     "status": "partial",
     "upstream_version": "SciPy 1.18.1"
@@ -91,7 +93,8 @@
     ],
     "differs": [
       "Only dense Jacobians are supported. A non-None jac_sparsity raises NotImplementedError.",
-      "Rounding in matrix products and LU solves can change adaptive steps and evaluation counts."
+      "Rounding in matrix products and LU solves can change adaptive steps and evaluation counts.",
+      "The solver copies y0; in SciPy an array of floats is itself the solver's y, so changing one changes the other. A complex y can't be assigned to a solver started with a real y0 (TypeError)."
     ],
     "status": "partial",
     "upstream_version": "SciPy 1.18.1"
