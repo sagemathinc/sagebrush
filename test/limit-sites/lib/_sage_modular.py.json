@@ -59,20 +59,25 @@
   "owner": "elliptic curves/modular arithmetic",
   "row": "inv-29"
  },
- "lib/_sage_modular.py :: EllipticCurve_rational_field.analytic_rank :: NotImplementedError. #0": {
-  "class": "none",
-  "owner": "elliptic curves/modular arithmetic",
-  "reason": "refusal when the rank (equal to the analytic rank, a theorem) is not certified; not a resource limit"
- },
  "lib/_sage_modular.py :: EllipticCurve_rational_field.analytic_rank :: except NotImplementedError as e: #0": {
   "class": "none",
   "owner": "elliptic curves/modular arithmetic",
   "reason": "refusal when the rank (equal to the analytic rank, a theorem) is not certified; not a resource limit"
  },
- "lib/_sage_modular.py :: EllipticCurve_rational_field.analytic_rank :: raise NotImplementedError(\"analytic rank %d (the certified rank) but the numerics gave %d: \" #0": {
+ "lib/_sage_modular.py :: EllipticCurve_rational_field.analytic_rank :: raise NotImplementedError(\"the analytic rank is not proved here: L(E,1) and L'(E,1) do not \" #0": {
+  "class": "coverage",
+  "owner": "elliptic curves",
+  "reason": "analytic rank: an order of vanishing past 12, or a rank that is not proved, refused; not caps"
+ },
+ "lib/_sage_modular.py :: EllipticCurve_rational_field.analytic_rank :: the doubles rest on a threshold (r >= 2, where a lower derivative #0": {
   "class": "none",
-  "owner": "elliptic curves/modular arithmetic",
-  "reason": "refusal when the rank (equal to the analytic rank, a theorem) is not certified; not a resource limit"
+  "owner": "elliptic curves",
+  "reason": "docstring and definition lines naming max_rank or NotImplementedError: nothing is refused"
+ },
+ "lib/_sage_modular.py :: EllipticCurve_rational_field.analytic_rank :: this raises NotImplementedError. #0": {
+  "class": "none",
+  "owner": "elliptic curves",
+  "reason": "docstring and definition lines naming max_rank or NotImplementedError: nothing is refused"
  },
  "lib/_sage_modular.py :: EllipticCurve_rational_field.base_extend :: NotImplementedError: elliptic curves over Complex Field with 53 bits of precision are not available in Sagebrush yet #0": {
   "class": "coverage",
