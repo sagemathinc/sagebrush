@@ -1020,6 +1020,9 @@ class AlgebraicNumber:
         return AlgebraicReal if type(self) is AlgebraicReal and type(o) is AlgebraicReal else AlgebraicNumber
 
     def _binop(self, o, op, rev=False):
+        from _sage_expr import _unembedded
+        if _unembedded(o):
+            return NotImplemented
         o = self._coerce(o)
         if o is None:
             return NotImplemented

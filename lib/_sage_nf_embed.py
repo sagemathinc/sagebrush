@@ -282,7 +282,8 @@ def _numerical_approx(self, prec, digits, algorithm):
 # field of the lcm of their orders.
 
 def _is_embedded(K):
-    return K._emb is not None or hasattr(K, "_cyclotomic_order")
+    from _sage_nf import _is_embedded
+    return _is_embedded(K)
 
 
 def _is_real(K):

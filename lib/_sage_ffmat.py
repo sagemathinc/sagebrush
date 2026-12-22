@@ -380,7 +380,7 @@ def _symbolic_side(A, o):
     P = _vec_base(o)
     if P is None:
         P = getattr(o, "_base", None) or _scalar_parent(o)
-    if P is not SR:
+    if P is not SR or _loose(o):
         return None
     from _sage_nf_embed import _is_embedded
     if not _is_embedded(A._base):
@@ -556,6 +556,10 @@ def _admit(B, o):
     if o is None or isinstance(o, (list, tuple, str, dict)) or getattr(o, "_is_ffmatrix", False) or isinstance(o, FFVector):
         return None
     if not _strict_base(B):
+        if not _nf_base(B):
+            from _sage_expr import _unembedded
+            if _unembedded(o):
+                return None
         k = _num_kind(B)
         if k is not None and not k[0] and _complex_kind(o) is not None:
             # (a complex number meets a real numerical matrix in the complex
