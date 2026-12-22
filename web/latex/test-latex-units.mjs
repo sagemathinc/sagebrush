@@ -1470,6 +1470,14 @@ check("selftest-latex-names-are-the-judge's", judgeNames.length === 4 && JSON.st
       ]) { const got = optOf("\\usepackage[" + o + "]{natbib}", OBODY, OBIB); check("natbib-author-year-option-" + o.replace(",", "-"), got === want, got); }
       const lnf = optOf("\\usepackage[longnamesfirst]{natbib}", "A: \\citep{k}.\n\nB: \\citep{k}.\n\nC: \\citet{k}.\n\nD: \\citep*{k}.", "\\begin{thebibliography}{1}\n\\bibitem[Jones et~al.(1990)Jones, Baker, and Williams]{k} K.\n\\end{thebibliography}\n");
       check("natbib-author-year-longnamesfirst", lnf === "A: (Jones, Baker, and Williams, 1990). | B: (Jones et al., 1990). | C: Jones et al. (1990). | D: (Jones, Baker, and Williams, 1990).", lnf);
+      // (an edit that removes a key's first citation: the next is the first now, every author, as a cold run's)
+      {
+        const lb = "\\begin{thebibliography}{1}\n\\bibitem[Jones et~al.(1990)Jones, Baker, and Williams]{k} K.\n\\end{thebibliography}\n";
+        const ld = (a) => "\\documentclass{article}\n\\usepackage[longnamesfirst]{natbib}\n\\begin{document}\n" + a + "\n\n" + "Filler.\n\n".repeat(30) + "B: \\citep{k}.\n\n" + lb + "\\end{document}\n";
+        const lt = (r) => (r.chunks.join("\n").replace(/<[^>]+>/g, "").replace(/&nbsp;|\u00a0/g, " ").match(/^\s*[AB]: .*$/gm) || []).map((x) => x.trim()).join(" | ");
+        const le = new Engine(), l0 = lt(le.update(ld("A: \\citep{k}."), { cold: true })), l1 = lt(le.update(ld("A: none.")));
+        check("natbib-author-year-longnamesfirst-after-an-edit", l0 === "A: (Jones, Baker, and Williams, 1990). | B: (Jones et al., 1990)." && l1 === "A: none. | B: (Jones, Baker, and Williams, 1990).", [l0, l1]);
+      }
       const two = optOf("\\usepackage{natbib}", "A: \\citep{m}.\n\nB: \\citet[see][p.~2]{a,x}.\n\nC: \\citep{a,b}.", "\\begin{thebibliography}{1}\n\\bibitem[(1999)]{m} M.\n\\end{thebibliography}\n\\begin{thebibliography}{2}\n\\bibitem[{Smith}(2000)]{a} A.\n\\bibitem[Smith(2001)]{b} B.\n\\end{thebibliography}\n");
       check("natbib-author-year-two-lists-and-one-author", two === "A: (, 1999). | B: Smith (see 2000); ?, p. 2. | C: (Smith, 2000, 2001).", two);
     }
