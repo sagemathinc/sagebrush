@@ -130,34 +130,6 @@
     ]
   },
   {
-    "name": "extractAfter",
-    "kind": "function",
-    "signature": "newStr = extractAfter(str, pat)",
-    "summary": "The text after a pattern or position.",
-    "examples": [],
-    "differs": [],
-    "status": "absent",
-    "alternative": "k = strfind(str, pat); str(k(1)+numel(pat):end) for a character vector.",
-    "tags": [
-      "text",
-      "strings"
-    ]
-  },
-  {
-    "name": "extractBefore",
-    "kind": "function",
-    "signature": "newStr = extractBefore(str, pat)",
-    "summary": "The text before a pattern or position.",
-    "examples": [],
-    "differs": [],
-    "status": "absent",
-    "alternative": "k = strfind(str, pat); str(1:k(1)-1) for a character vector.",
-    "tags": [
-      "text",
-      "strings"
-    ]
-  },
-  {
     "name": "fmincon",
     "kind": "function",
     "signature": "x = fmincon(fun, x0, A, b)",
@@ -287,19 +259,6 @@
     "alternative": "Sage mode's MixedIntegerLinearProgram.",
     "tags": [
       "optimization"
-    ]
-  },
-  {
-    "name": "ismissing",
-    "kind": "function",
-    "signature": "TF = ismissing(A)",
-    "summary": "Which elements are missing (NaN, NaT, empty text and so on).",
-    "examples": [],
-    "differs": [],
-    "status": "absent",
-    "alternative": "isnan for numeric arrays; cellfun(@isempty, C) for cell arrays of text.",
-    "tags": [
-      "data cleaning"
     ]
   },
   {
