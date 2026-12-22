@@ -2467,6 +2467,14 @@ def EisensteinForms(group=1, weight=2, base_ring=None):
     return ModularForms(group, weight, base_ring).eisenstein_subspace()
 
 
+def _rational_scalar(c):
+    """c as a Fraction if its type is exact and rational, else None: a real
+    number is not a scalar of a space over QQ, whatever its value."""
+    if isinstance(c, (int, _Fr)) or type(c).__name__ in ("Integer", "Rational"):
+        return _qfrac(c)
+    return None
+
+
 class ModularFormElement:
     """An element of a space of modular forms: its coordinates in the
     space's basis; its q-expansion to any precision.
@@ -2481,6 +2489,8 @@ class ModularFormElement:
         (-2, [1, -2, -1, 2, 1])
         sage: M = ModularForms(11, 2); f == M(f), M(f).parent() == M
         (True, True)
+        sage: f / 2, bool(f), bool(f - f)
+        (1/2*q - q^2 - 1/2*q^3 + q^4 + 1/2*q^5 + O(q^6), True, False)
         sage: hash(f)  # sagebrush only
         Traceback (most recent call last):
         ...
@@ -2598,12 +2608,29 @@ class ModularFormElement:
     def __mul__(self, c):
         if isinstance(c, ModularFormElement):
             raise NotImplementedError("products of modular forms: not yet")
-        c = _Fr(_qfrac(c))
-        return ModularFormElement(self._P, [c * x for x in self._c])
+        c = _rational_scalar(c)
+        return NotImplemented if c is None else ModularFormElement(self._P, [c * x for x in self._c])
 
     __rmul__ = __mul__
 
+    def __truediv__(self, c):
+        c = _rational_scalar(c)
+        if c is None:
+            return NotImplemented
+        if not c:
+            raise ZeroDivisionError("rational division by zero")
+        return ModularFormElement(self._P, [x / c for x in self._c])
+
+    def __bool__(self):
+        return any(self._c)
+
     def __eq__(self, other):
+        if isinstance(other, Newform):
+            # (equal forms: Newforms(11)[0] == CuspForms(11).0, both ways)
+            try:
+                other = self._P._amb()(other)
+            except (TypeError, ValueError):
+                return False
         if not isinstance(other, ModularFormElement):
             return NotImplemented
         try:
@@ -3007,12 +3034,28 @@ class _QSpace:
             0
             sage: M = ModularForms(37, 2); S(M.basis()[1]) == S.1
             True
+            sage: f = Newforms(37, 2, names='a')[1]; S(f), f in S, M.gen(2) in S
+            (q + q^3 - 2*q^4 + O(q^6), True, False)
         """
+        if isinstance(x, (ModularFormElement, Newform)):
+            if (x.level(), x.weight()) != (self.level(), self.weight()):
+                raise TypeError("%s is not a form of level %d and weight %d" % (x, self.level(), self.weight()))
+        if isinstance(x, Newform):
+            if x._o.dimension() > 1 or x._o._chi is not None:
+                raise TypeError("%s does not have rational coefficients and trivial character" % x)
+            return ModularFormElement(self, self._coords_of(x._rational_coeffs))
         if isinstance(x, ModularFormElement):
             return ModularFormElement(self, self._coords_of(x._coeffs))
         if not isinstance(x, (list, tuple)) and x == 0:
             return ModularFormElement(self, [0] * self.dimension())
         raise TypeError("cannot make an element of %s from %r (linear_combination_of_basis takes coordinates)" % (self, x))
+
+    def __contains__(self, x):
+        try:
+            self(x)
+        except (TypeError, ValueError):
+            return False
+        return True
 
     def linear_combination_of_basis(self, v):
         """The form sum v[i] * basis()[i].
@@ -6203,7 +6246,12 @@ class Newform:
 
     def __eq__(self, other):
         # (the same newform, however made: Newforms(11)[0] == Newforms(Gamma0(11))[0])
+        if isinstance(other, ModularFormElement):
+            return other == self
         return isinstance(other, Newform) and other._key() == self._key()
+
+    def _rational_coeffs(self, prec):
+        return [_Fr(0)] + [_Fr(int(a)) for a in self._known(prec - 1)[:prec - 1]]
 
     def __ne__(self, other):
         return not self == other

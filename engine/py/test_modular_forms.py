@@ -313,6 +313,11 @@ def check_deviations():
         ("NotImplementedError", lambda: ModularForms(1, 2).new_subspace().dimension(), "0"),
         # The new part of a p-new space: every new form is p-new.
         ("NotImplementedError", lambda: CuspForms(66).new_subspace(2).new_subspace() == CuspForms(66).new_subspace(), "True"),
+        # Equality is symmetric: Sage has True for f == C.0 and False here.
+        ("False", lambda: C.gen(0) == f, "True"),
+        # A cusp form is a modular form: Sage has f in CuspForms(11), and
+        # C.0 in ModularForms(11), but not this.
+        ("False", lambda: f in ModularForms(11), "True"),
         # Not a prime: Sage has the whole space for p = 66, no lifts being taken from level 1.
         ("9", lambda: CuspForms(66).new_subspace(66).dimension(), "ValueError"),
         ("0", lambda: CuspForms(66).new_subspace(1).dimension(), "ValueError"),
