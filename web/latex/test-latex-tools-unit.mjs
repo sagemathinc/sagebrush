@@ -5,7 +5,7 @@
 import assert from "node:assert/strict";
 import katex from "katex";
 import { Engine } from "./engine/pipeline.mjs";
-import { setKatex, installBeamer } from "./engine/render.mjs";
+import { setKatex, installBeamer, NEWPAGE } from "./engine/render.mjs";
 import * as beamer from "./engine/beamer.mjs";
 import { itemKey, WRAPPER_VERSION } from "./engine/sagetex.mjs";
 import { mkdtempSync, writeFileSync, rmSync } from "node:fs";
@@ -14,7 +14,7 @@ import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { previewResult } from "./preview-result.ts";
 import { latexCheck } from "./tools.ts";
-import { pageSlices } from "./pages.ts";
+import { measurePage, pageSlices } from "./pages.ts";
 import { TALK, OV, SAGE, BIG } from "./latex-tools-fixtures.mjs";
 
 setKatex(katex.renderToString, katex.__renderToHTMLTree); installBeamer(beamer);
@@ -167,6 +167,62 @@ test("page-slices-nothing-drawn-no-page", () => {
   // (nothing drawn at all: the one page the preview shows)
   assert.equal(pageSlices(300, [], P, 60, []).length, 1);
 });
+// pdfLaTeX (TeX Live 2023), pdfinfo and pdftotext -bbox: article, \setlength{\textheight}{34pt},
+// \noindent A\\B\\C\\D\\E\\F\\G\\H\\I. Stack the three pages' lines at their measured pitch.
+// The preview has its own page height: put its limit inside D, then check which lines each slice contains.
+test("page-slices-whole-lines", () => {
+  const slices = (ink, ph, h, most = 60) => {
+    const node = { nodeValue: "text" }, top = 18;
+    const ownerDocument = {
+      createTreeWalker: () => { const nodes = [node]; return { nextNode: () => nodes.pop() }; },
+      createRange: () => ({ selectNodeContents() {}, getClientRects: () => ink.map(([a, b]) => ({ top: top + a, bottom: top + b })) }),
+    };
+    const m = measurePage({ ownerDocument, getBoundingClientRect: () => ({ top, height: h }), querySelectorAll: () => [] });
+    return pageSlices(m.h, m.cuts, ph, most, m.ink, m.lines);
+  };
+  const letters = "ABCDEFGHI";
+  const ink = Array.from(letters, (_, i) => [i * 11.955, i * 11.955 + 8.846788]);
+  const pages = slices(ink, 40, 110);
+  const text = pages.map(({ y, h }) => ink.map(([a, b], i) => a >= y && b <= y + h ? letters[i] : "").join(""));
+  assert.deepEqual(text, ["ABC", "DEF", "GHI"]);
+  // CLI, 120 "Note 001. The water in the lake is calm today." sentences, numbered consecutively.
+  // At 1148 px words 1055–1077 straddle the cut. Start the next slice at the preceding line's bottom.
+  const rows = [[1116.984375, 1140.984375], [1139.75, 1163.75], [1162.515625, 1186.515625]];
+  assert.deepEqual(slices(rows, 1148, 1372), [{ y: 0, h: 1141 }, { y: 1141, h: 231 }]);
+  assert.deepEqual(slices(rows, 1148, 1372, 1), [{ y: 0, h: 1141 }]);
+  // A short run in the second line ends inside a taller one. Neither belongs on page one.
+  assert.deepEqual(slices([[26, 39], [5, 19.2], [28, 46]], 40, 55), [{ y: 0, h: 20 }, { y: 20, h: 35 }]);
+  // No line fits, or a line ends exactly on the boundary: keep advancing, and drop empty space.
+  assert.deepEqual(slices([[0, 60], [60, 80]], 40, 150), [{ y: 0, h: 40 }, { y: 40, h: 40 }]);
+});
+
+// pdfLaTeX (TeX Live 2023), pdfinfo and pdftotext per page, omitting folios and whitespace.
+// Compare the text on each side of the actual page markers, including any spurious empty page.
+const documentPages = (cls, body, pre = "") => new Engine().update("\\documentclass" + cls + "\\pagestyle{empty}" + pre +
+  "\\begin{document}" + body + "\\end{document}").chunks.join("").split(NEWPAGE).map((s) => s.replace(/<[^>]+>|\s/g, ""));
+test("maketitle-page", () => {
+  const title = (cls, body = " Body") => documentPages(cls, "\\maketitle" + body, "\\title{Title}\\author{Author}\\date{}");
+  for (const cls of ["[titlepage]{article}", "[11pt, titlepage, oneside]{article}", "{report}", "{book}"])
+    assert.deepEqual(title(cls), ["TitleAuthor", "Body"], cls);
+  for (const cls of ["{article}", "[notitlepage,titlepage]{article}", "[notitlepage]{report}", "[notitlepage]{book}"])
+    assert.deepEqual(title(cls), ["TitleAuthorBody"], cls);
+  assert.deepEqual(title("{report}", ""), ["TitleAuthor"]);
+  // (a \thanks note is the title page's, at its foot, not the next page's)
+  const thanks = documentPages("{report}", "\\maketitle Body", "\\title{Title}\\author{Author\\thanks{Funded.}}\\date{}");
+  assert.equal(thanks.length, 2, JSON.stringify(thanks));
+  assert.ok(/Funded/.test(thanks[0]) && !/Funded/.test(thanks[1]) && /Body/.test(thanks[1]), JSON.stringify(thanks));
+  assert.deepEqual(title("{report}", "\\chapter{Alpha}\\clearpage\\chapter{Beta}"), ["TitleAuthor", "Chapter1Alpha", "Chapter2Beta"]);
+});
+test("chapter-pages", () => {
+  // Default book prints a blank verso too. The preview shows the two nonempty pages only.
+  for (const cls of ["{report}", "{book}", "[openany]{book}"]) {
+    assert.deepEqual(documentPages(cls, "\\chapter{Alpha}\\chapter{Beta}"), ["Chapter1Alpha", "Chapter2Beta"], cls);
+    assert.deepEqual(documentPages(cls, "\\chapter{Alpha}\\appendix\\chapter{Beta}"), ["Chapter1Alpha", "AppendixABeta"], cls);
+  }
+  assert.deepEqual(documentPages("{report}", "Intro\\chapter*{Alpha}Text\\chapter{Beta}"), ["Intro", "AlphaText", "Chapter1Beta"]);
+  assert.deepEqual(documentPages("{article}", "\\section{Alpha}\\appendix\\section{Beta}"), ["1AlphaABeta"]);
+});
+
 test("newpage-twocolumn-is-a-column-break", () => {
   const html = (cls, body) => new Engine({}).update("\\documentclass" + cls + "\n\\begin{document}\n" + body + "\n\\end{document}\n", {}).chunks.join("");
   const n = (h) => (h.match(/class="newpage"/g) || []).length;

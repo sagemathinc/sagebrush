@@ -1022,7 +1022,12 @@ class Renderer {
       for (const [k, th] of Object.entries(this.thms)) if (th.within === n.cmd) this.thmCtr[k] = 0;
       if (!n.star && (this.book || level >= 1)) num = this.secNum(level);
     }
-    if (n.cmd === "chapter" && this.book) this.flushFootnotes(flow);
+    if (n.cmd === "chapter" && this.book) {
+      this.flushFootnotes(flow);
+      // (report's and book's \chapter start a new page, as LaTeX's \clearpage; book's blank left-hand page before it
+      //  isn't drawn, as no page without ink is)
+      if (this.cls === "report" || this.cls === "book") { flow.pageBreak(); this.col = 1; }
+    }
     const id = this.nid("sec");
     // (only a numbered heading is a label's target: a \label after a starred one, or one past secnumdepth, is the last
     //  numbered one's, as in TeX)
@@ -1958,7 +1963,13 @@ const CMDS = {
   keywords: function (nodes, i, ctx) { const [a, j] = this.arg(nodes, i); this.meta.keywords = this.inline(a, ctx); return j; },
   subjclass: function (nodes, i, ctx) { const [o, j0] = this.opt(nodes, i); const [a, j] = this.arg(nodes, j0); this.meta.subjclass = { year: o ? esc(this.str(o).trim()) : "2020", h: this.inline(a, ctx) }; return j; },
   date: function (nodes, i, ctx) { const [a, j] = this.arg(nodes, i); this.fieldThanks("date", () => { [this.meta.date, this.metaSage.date] = this.captured(() => this.inline(a, ctx)); }); return j; },
-  maketitle: function (nodes, i, ctx, flow) { this.titleSeen = true; flow.block("\u0001TITLE\u0002"); if (this.titlePage()) this.titleNotesHere(flow); return i; },
+  // (the title page (report, book, amsbook, or the titlepage option; not with notitlepage): the title's notes and the
+  //  footnotes so far at its foot, then a page of its own, the text starting on the next, in its first column)
+  maketitle: function (nodes, i, ctx, flow) {
+    this.titleSeen = true; flow.block("\u0001TITLE\u0002");
+    if (this.titlePage()) { this.titleNotesHere(flow); if (!flow.inline) { flow.pageBreak(); this.col = 1; } }
+    return i;
+  },
   titlepage: function (nodes, i, ctx, flow) { flow.block("\u0001TITLE\u0002"); return i; },   // (beamer's title frame)
   alert: function (nodes, i, ctx, flow) { const j0 = this.spec(nodes, i); const [a, j] = this.arg(nodes, j0); flow.html('<span class="alert">' + this.inline(a, this.innerCtx(ctx, true)) + "</span>", ctx.st); return j; },
   structure: function (nodes, i, ctx, flow) { const j0 = this.spec(nodes, i); const [a, j] = this.arg(nodes, j0); flow.html('<span class="structure">' + this.inline(a, this.innerCtx(ctx, true)) + "</span>", ctx.st); return j; },
