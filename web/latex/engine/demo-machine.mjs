@@ -151,7 +151,7 @@ export class Machine extends CoreMachine {
   // Counter-dependent table templates cannot be replayed from already-expanded text. Retain one marker per
   // nested table group; ordinary documents and ungrouped row commands emit no additional events.
   columnCounter(n) {
-    if (!this.ev || !this.getS("ccreg:" + n)) return;
+    if (!this.ev || this.groups.length < 3 || !this.getS("ccreg:" + n)) return;
     let braces = 0;
     for (let k = this.groups.length - 1; k >= 0; k--) {
       const g = this.groups[k];

@@ -1427,7 +1427,7 @@ class Renderer {
       for (const x of ns) {
         if (x.t !== "g") { const t = this.str([x]); out += t; for (const c of t) if (!/\s/.test(c)) last = c; }
         else {
-          if (last === ">" || last === "<" || last === "!") { stateful ||= hasCounter(x.kids); material.push(x.kids); out += "{" + (material.length - 1) + "}"; }
+          if (last === ">" || last === "<" || last === "!") { const counter = hasCounter(x.kids); stateful ||= counter; material.push(counter ? [] : x.kids); out += "{" + (material.length - 1) + "}"; }
           else out += "{" + (last === "@" ? this.str(x.kids) : specText(x.kids)) + "}";
           last = "}";
         }
@@ -1633,8 +1633,8 @@ class Renderer {
       h += "</tr>";
     }
     h += "</tbody></table>";
-    if (stateful) { this.problem("not-rendered", "counter-dependent array column declarations"); flow.html('<span class="unk">Counter-dependent array column declarations are not rendered</span>', ctx.st); }
-    else flow.html(h, ctx.st);
+    if (stateful) this.problem("not-rendered", "counter-dependent array column declarations");
+    flow.html(h, ctx.st);
   }
   arrayEnv(n, ctx, flow) { flow.html(this.math("\\begin{array}" + this.mathStr(n.kids) + "\\end{array}", false), ctx.st); }
   // (the keys the document cites, \cite's through macros included and \nocite's, outside the bibliography itself (its
