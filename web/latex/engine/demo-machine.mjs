@@ -119,7 +119,7 @@ export function impliedBy(kind, name, opts = "") {
     for (const d of (IMPLIED["cls:" + name + "[" + o + "]"] || "").split(" ").filter(Boolean)) d[0] === "+" ? out.add(d.slice(1)) : out.delete(d.slice(1));
   return [...out];
 }
-const owns = (spec, kind, name) => kind === "pkg" ? (spec.packages || []).includes(name) : (spec.classes || []).some((c) => (typeof c === "string" ? c === name : c.test(name)));
+const owns = (spec, kind, name) => kind === "pkg" ? (spec.packages || []).includes(name) : (spec.classes || []).some((c) => (typeof c === "string" ? c === name : name.search(c) >= 0));
 // (the document's own packages: read while LOCAL_STY is on; the names read, for the pipeline, which renders the document
 //  again without them when one of them takes the expansion past a bound, pipeline.mjs)
 let LOCAL_STY = true, STY_READ = [];
@@ -163,8 +163,9 @@ export class Machine extends CoreMachine {
     //  AMS classes' \numberwithin under nomath too)
     const own = kind === "cls" && IMPLIED ? new Set((IMPLIED["cmd:" + name] || "").split(" ")) : null;
     // (defined in the group it is loaded in, as LaTeX's \newcommand and \def do: only "loaded" itself is global)
-    for (const spec of PKG_CMDS) for (const [cs, fn] of Object.entries(spec.commands || {})) if (owns(spec, kind, name) || own?.has(cs))
-      if (this.unset(cs)) this.setS("m:" + cs, meaning("prim", { name: cs, fn, pkg: true }), false);
+    // (named by the registration too: two packages' commands of one name are different ones to \ifx)
+    PKG_CMDS.forEach((spec, i) => { for (const [cs, fn] of Object.entries(spec.commands)) if (owns(spec, kind, name) || own?.has(cs))
+      if (this.unset(cs)) this.setS("m:" + cs, meaning("prim", { name: i + ":" + cs, fn, pkg: true }), false); });
   }
   // (a name LaTeX's \newcommand and \providecommand define: one without a meaning, or \relax, as \csname leaves it)
   unset(cs) { const m = this.getS("m:" + cs); return m === undefined || (m.type === "prim" && m.name === "relax"); }

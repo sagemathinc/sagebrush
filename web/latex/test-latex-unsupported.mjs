@@ -389,6 +389,8 @@ check(NAMES.COMMANDS.has("c" + "up") && NAMES.COMMANDS.has("usepackage") && NAME
   packageCommands({ packages: ["sbarg"], commands: { sbarg: function () { this.readArgShortRaw(); this.pushList(this.str2toks("ARG")); }, sbargb: function () { this.shortArg(); this.pushList(this.str2toks("ARG")); } } });
   packageCommands({ packages: ["sb+plus"], commands: { sbplus: say("PLUS") } });
   packageCommands({ packages: ["sbpkga"], commands: { sbtwo: say("A") } });
+  packageCommands({ packages: ["sbpkgb"], commands: { sbtwo: say("B") } });
+  packageCommands({ classes: [/^sbglobcls/g], commands: { sbglob: say("GLOB") } });
   const run = (pre, body, cls = "article") => { const r = new Engine({}).update("\\documentclass{" + cls + "}\n" + pre + "\n\\begin{document}\n" + body + "\n\\end{document}\n", {}); return { t: r.chunks.join("").replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim(), p: r.problems.map((p) => p.kind + ":" + (p.name ?? "")) }; };
   const is = (pre, body, want, what, cls) => { const r = run(pre, body, cls); check(r.t.replace(/ /g, "") === want.replace(/ /g, ""), what, [r.t.slice(0, 120), r.p]); return r; };
   // \relax is no meaning to \providecommand or \newcommand
@@ -417,6 +419,10 @@ check(NAMES.COMMANDS.has("c" + "up") && NAMES.COMMANDS.has("usepackage") && NAME
     const r = is(pre + "\\newcommand{\\sbfoo}{DOC}", "X\\sbfoo", "XPKG", "\\newcommand after the " + (pre ? "package" : "class") + ", in the preamble: the first one stays", cls);
     check(r.p.includes("redefined:" + name), "and it is said to be already defined", r.p);
   }
+  // two packages' commands of one name; a class pattern that keeps a position
+  is("\\usepackage{sbpkga}\\let\\savetwo\\sbtwo\\let\\sbtwo\\undefined\\usepackage{sbpkgb}", "\\ifx\\savetwo\\sbtwo SAME\\else DIFF\\fi-\\savetwo-\\sbtwo", "DIFF-A-B", "\\ifx on two packages' commands of one name: different");
+  is("\\usepackage{sbpkga}\\let\\savetwo\\sbtwo", "\\ifx\\savetwo\\sbtwo SAME\\else DIFF\\fi", "SAME", "\\ifx on a command and its \\let: the same");
+  for (const n of ["first", "second"]) is("", "X\\sbglob", "XGLOB", "a class's command in the " + n + " document of one class", "sbglobcls");
 }
 
 console.log(fails.length ? `FAIL: ${fails.length} of ${checks}:\n  ${fails.join("\n  ")}` : `ok: packages and misspelt commands in the preview, ${checks} checks`);
