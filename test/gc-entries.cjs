@@ -6,7 +6,7 @@
 //
 // An entry reaches the observer only after the event loop turns, a number of
 // turns no API promises (a single zero timer lost all of them in 5 of 60
-// runs: astra2's CORR-PR151-1).  So the number of collections is taken from
+// runs: the correctness review's CORR-PR151-1).  So the number of collections is taken from
 // a source that needs no turn: v8.GCProfiler, whose stop() returns every
 // collection since start() at once.  At the first beforeExit the loop is
 // turned (setImmediate) until that many entries have arrived, or 2 s have

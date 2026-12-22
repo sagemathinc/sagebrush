@@ -178,7 +178,7 @@ class PolynomialRing_nf_:
             t
         """
         if i != 0:
-            raise IndexError("generator not defined")
+            raise IndexError("generator n not defined")
         return Polynomial_nf(self, [0, 1])
 
     def gens(self):
@@ -342,6 +342,8 @@ class Polynomial_nf:
         y^2 + (a + 1)*y - a
         sage: f(a), f.degree(), f.parent()
         (10, 2, Univariate Polynomial Ring in y over Number Field in a with defining polynomial x^2 - 5)
+        sage: (y^3 + a*y + 1)[:2]
+        a*y + 1
     """
 
     __slots__ = ("_ring", "_c")
@@ -470,7 +472,8 @@ class Polynomial_nf:
 
     def __getitem__(self, i):
         if isinstance(i, slice):
-            return [self[j] for j in range(*i.indices(len(self._c)))]
+            from _sage_poly import _polynomial_slice
+            return _polynomial_slice(self, i)
         i = int(i)
         return self._c[i] if 0 <= i < len(self._c) else self._ring._base(0)
 

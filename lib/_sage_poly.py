@@ -194,7 +194,7 @@ class _Ring:
         K = _algebraic_extension(self, names)
         if K is not None:
             return K
-        return PolynomialRing(self, names)
+        return _bracket_ring(self, names)
 
     def _latex_(self):
         return "\\Bold{Q}" if self._field else "\\Bold{Z}"
@@ -742,7 +742,7 @@ class PolynomialRing_(_ParentMethods):
             t
         """
         if i != 0:
-            raise IndexError("generator not defined")
+            raise IndexError("generator n not defined")
         return Polynomial(self, [0, 1])
 
     def gens(self):
@@ -799,6 +799,11 @@ class PolynomialRing_(_ParentMethods):
             if self._base is ZZ and any(_F(a).denominator != 1 for a in x._c):
                 raise TypeError("no conversion of this rational to integer")
             return Polynomial(self, x._c)
+        ff = _sys.modules.get("_sage_ff")
+        if ff is not None and isinstance(x, ff.Polynomial_ff):
+            # Explicit coefficient conversion uses the same lifts and
+            # work budget as change_ring, including for quotient ideals.
+            return self(x.change_ring(self._base))
         if type(x).__name__ == "MPolynomial" and hasattr(x, "_ring") and hasattr(x._ring, "_names"):
             # ZZ['x'](x) for x in ZZ['x', 'y']: in the variable of this
             # ring's name, else a constant, as Sage converts
@@ -998,17 +1003,27 @@ def _dict_coeffs(B, terms, indexed=False, padic=False):
 def _check_ring_names(names):
     """Sage's refusals of a ring's variable names: none, one with a character
     other than a letter, a digit or _ (a{b, x.y, 'x '), or one that does not
-    start with a letter (1x, _x), in that order; a name of digits alone is
-    no name at all.  Keywords and letters beyond ASCII are names."""
+    start with a letter (1x, _x), in that order. Keywords and letters
+    beyond ASCII are names."""
+    seen = set()
     for n in names:
+        if n in seen:
+            raise ValueError("variable name %r appears more than once" % n)
+        seen.add(n)
         if n == "":
             raise ValueError("variable name must be nonempty")
-        if n.replace("_", "").isdigit():
-            raise TypeError("you must specify the names of the variables")
         if not n.replace("_", "").isalnum():
             raise ValueError("variable name %r is not alphanumeric" % (n,))
         if not n[0].isalpha():
             raise ValueError("variable name %r does not start with a letter" % (n,))
+
+
+def _bracket_ring(base, names):
+    # Brackets strip whitespace even around a single name. Pass it as
+    # a name, since a positional string of digits would specify a count.
+    if isinstance(names, str) and "," not in names:
+        names = (names,)
+    return PolynomialRing(base, names)
 
 
 def ring_names(names, n=None):
@@ -1026,9 +1041,7 @@ def ring_names(names, n=None):
     if n is not None:
         import _sage_mpoly
     if isinstance(names, (list, tuple)):
-        out = [str(t) for t in names]
-        if n is not None:
-            out = _sage_mpoly._normalize_names(n, out)
+        out = [str(t).strip() for t in names]
     elif isinstance(names, str) and "," in names:
         out = [t.strip() for t in names.split(",")]
     elif n is not None:
@@ -1087,35 +1100,77 @@ def PolynomialRing(base, *args, **kwds):
         Univariate Polynomial Ring in x over Rational Field
         sage: PolynomialRing(ZZ, 't')
         Univariate Polynomial Ring in t over Integer Ring
+        sage: PolynomialRing(QQ, Zmod(3)(2), 't') is PolynomialRing(QQ, '0x2', 't')
+        True
+        sage: PolynomialRing(QQ, name='a', names='a')
+        Traceback (most recent call last):
+        ...
+        TypeError: keyword argument 'name' cannot be combined with 'names'
+        sage: QQ[' t '] is QQ['t']
+        True
+        sage: PolynomialRing(QQ, names=[])
+        Multivariate Polynomial Ring in no variables over Rational Field
+        sage: QQ['u,v,u']
+        Traceback (most recent call last):
+        ...
+        ValueError: variable name 'u' appears more than once
         sage: S.<y> = ZZ[]; S
         Univariate Polynomial Ring in y over Integer Ring
         sage: PolynomialRing(QQ, 3, 'x'), PolynomialRing(QQ, 'a,b')
         (Multivariate Polynomial Ring in x0, x1, x2 over Rational Field, Multivariate Polynomial Ring in a, b over Rational Field)
     """
     internal = kwds.pop("_internal", False)
+    if "name" in kwds and "names" in kwds:
+        raise TypeError("keyword argument 'name' cannot be combined with 'names'")
     n = None
-    names = kwds.get("names", kwds.get("name"))
+    names = [kwds["name"]] if "name" in kwds else None
     for a in args:
-        if isinstance(a, int) and not isinstance(a, bool):
-            n = int(a)
-        elif type(a).__name__ == "Rational":
-            # (PolynomialRing(QQ, 4/2, 'x') was a ring in a variable named 2)
-            n = a.__index__()
-        elif a is not None and names is None:
+        if a is None:
+            raise TypeError("invalid arguments %r for PolynomialRing" % (args,))
+        # Positional arguments convertible to ZZ specify the arity.
+        # This includes integral reals, residues and base-prefixed strings.
+        ff = _sys.modules.get("_sage_ff")
+        if ff is not None and isinstance(a, ff.FiniteFieldElement):
+            count = ff._ffsub().prime_value(a)
+        else:
+            try:
+                count = int(ZZ(a))
+            except (TypeError, ValueError):
+                count = None
+        if count is not None:
+            if n is not None:
+                raise TypeError("number of variables specified twice: %s and %r" % (n, a))
+            if count < 0:
+                raise ValueError("number of variables must be nonnegative")
+            n = count
+        else:
+            if names is not None:
+                raise TypeError("variable names specified twice: %r and %r" % (names, a))
             names = a
-    order = kwds.get("order")
     if names is None:
-        names = "x"
+        if "names" not in kwds:
+            raise TypeError("you must specify the names of the variables")
+        names = kwds["names"] if kwds["names"] is not None else "None"
+    elif "names" in kwds:
+        given = kwds["names"]
+        normalized = tuple(ring_names(names, n))
+        if normalized != given:
+            raise TypeError("variable names specified twice inconsistently: %r and %r" % (normalized, given))
+    order = kwds.get("order")
     multi = n is not None or (isinstance(names, (list, tuple)) and len(names) != 1) or (isinstance(names, str) and "," in names)
+    for key in kwds:
+        if key not in ("names", "name", "order", "implementation", "sparse"):
+            kind = "_multi_variate" if multi else "_single_variate"
+            raise TypeError("%s() got an unexpected keyword argument %r" % (kind, key))
     if multi:
         import _sage_mpoly
         if not internal:
-            ring_names(names, n)
+            names = ring_names(names, n)
         return _sage_mpoly.MPolynomialRing(base, n, names, order or "degrevlex")
-    if isinstance(names, (tuple, list)):
-        names = names[0]
     if not internal:
         ring_names(names)
+    if isinstance(names, (tuple, list)):
+        names = names[0]
     names = str(names).strip()
     _check_implementation(base, kwds.get("implementation"), kwds.get("sparse"))
     # A rational Hecke polynomial, for example, needs none of the
@@ -1126,6 +1181,10 @@ def PolynomialRing(base, *args, **kwds):
             _RINGS[key] = PolynomialRing_(base, names)
         return _RINGS[key]
     import _sage_ff
+    # The generic coefficient arithmetic also used by characteristic
+    # polynomials of matrices over these exact fields.
+    if getattr(base, "_use_generic_polynomials", False):
+        return _sage_ff.PolynomialRing_ff(base, names)
     if _sage_ff._is_ff_base(base):
         # (an internal ring, _t, is built without the user-name check)
         return _sage_ff.PolynomialRing_ff(base, names) if internal else _sage_ff._poly_ring_from_names(base, names)
@@ -1185,6 +1244,28 @@ def poly_hash(terms):
     if list(t) == [()]:
         return hash(t[()])
     return hash(frozenset((m, hash(c)) for m, c in t.items()))
+
+
+def _polynomial_slice_stop(f, s):
+    """The number of coefficients in the requested prefix."""
+    if s.step is not None:
+        raise IndexError("polynomial slicing with a step is not defined")
+    if s.start is not None:
+        raise IndexError("polynomial slicing with a start is not defined")
+    stop = s.stop
+    if stop is None or stop > len(f._c):
+        stop = len(f._c)
+    elif not isinstance(stop, int):
+        if not hasattr(type(stop), "__index__"):
+            from _sage_series import _sage_type_name
+            raise TypeError("'%s' object cannot be interpreted as an integer" % _sage_type_name(stop))
+        stop = stop.__index__()
+    return max(0, stop)
+
+
+def _polynomial_slice(f, s):
+    """A prefix in the same parent, with the stop interpreted as a degree."""
+    return type(f)(f.parent(), f._c[:_polynomial_slice_stop(f, s)])
 
 
 class Polynomial:
@@ -1343,6 +1424,8 @@ class Polynomial:
         return self._out(self._c[0] if self._c else 0)
 
     def __getitem__(self, i):
+        if isinstance(i, slice):
+            return _polynomial_slice(self, i)
         return self._out(self._c[i] if 0 <= i < len(self._c) else 0)
 
     def __len__(self):
@@ -2329,6 +2412,15 @@ class Polynomial:
         if self._ring._base is QQ:
             return len(f) == 1 and f[0][1] == 1
         return len(f) == 1 and f[0][1] == 1 and f.unit() in (1, -1)
+
+    def root_field(self, names):
+        """Adjoin a root of this irreducible polynomial to the rationals."""
+        if not self or not self.is_irreducible():
+            raise ValueError("polynomial must be irreducible")
+        if self.degree() <= 1:
+            return QQ
+        from _sage_nf import NumberField, _generator_name
+        return NumberField(self, name=_generator_name(names))
 
     def galois_group(self, pari_group=False, algorithm=None, proof=None):
         """The Galois group of this irreducible polynomial over QQ (degree at

@@ -97,7 +97,7 @@ try {
   await runCode(L, "secret = 'local only'");
 
   // 2b. the module's load held (the first GPU choice imports sagebrush-remote.js): This browser is chosen meanwhile;
-  // when the load finishes, nothing is shown or connected (astra P1D-A1)
+  // when the load finishes, nothing is shown or connected (the correctness review P1D-A1)
   await send("Fetch.enable", { patterns: [{ urlPattern: "*sagebrush-remote.js*", requestStage: "Request" }] });
   await pick("gpu");
   for (let i = 0; i < 100 && !paused.length; i++) await sleep(50);

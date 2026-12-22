@@ -14,6 +14,7 @@ use crate::cost::{publish_progress, size_product, tally, tally_all, Family, FAMI
 use crate::nmod::{mul_shoup, Modulus};
 
 mod fast;
+mod hessenberg;
 
 pub use fast::{product_peak, reset_fast_product, with_fast_product};
 #[cfg(feature = "test-hooks")]
@@ -303,7 +304,7 @@ fn batch64(m: &Modulus) -> usize {
     if sq == 0 {
         1 << 30
     } else {
-        ((u64::MAX / sq) as usize).min(1 << 30)
+        (u64::MAX / sq).min(1 << 30) as usize
     }
 }
 
@@ -319,9 +320,8 @@ fn fold64(m: &Modulus) -> usize {
     if q == 0 {
         1 << 30
     } else {
-        ((u64::MAX - q) / (q * q)) as usize
+        ((u64::MAX - q) / (q * q)).min(1 << 30) as usize
     }
-    .min(1 << 30)
 }
 
 /// The least [`fold64`] at which a row update folds its u64 sums (reduces
@@ -1232,14 +1232,28 @@ impl Mat {
     }
 
     /// The characteristic polynomial det(x I - self), constant term first.
-    /// By the Krylov sequence of a pseudo-random vector when it spans
+    /// With room for delayed products, use column-wise Hessenberg
+    /// directly, including for noncyclic matrices. For wider residues,
+    /// by the Krylov sequence of a pseudo-random vector when it spans
     /// (then the minimal polynomial of the vector has degree n and is the
     /// characteristic polynomial: matrix-vector products and one
     /// elimination), else by Hessenberg reduction.
     pub fn charpoly(&self) -> Vec<u64> {
+        self.charpoly_prime(&mut true)
+    }
+
+    // A failed cyclic-vector search is only a performance hint for the
+    // next residue. Both reductions compute the full characteristic polynomial.
+    pub(crate) fn charpoly_prime(&self, try_krylov: &mut bool) -> Vec<u64> {
         assert_eq!(self.rows, self.cols);
-        if let Some(c) = self.charpoly_krylov() {
-            return c;
+        if fold64(&self.m) >= 4 {
+            return hessenberg::charpoly(self);
+        }
+        if *try_krylov {
+            if let Some(c) = self.charpoly_krylov() {
+                return c;
+            }
+            *try_krylov = false;
         }
         self.charpoly_hessenberg()
     }
@@ -1279,7 +1293,10 @@ impl Mat {
         }
         // A^n v = sum c_i A^i v: the charpoly is x^n - sum c_i x^i
         poll.count(Family::ModArith, n as u64);
-        let mut c: Vec<u64> = (0..n).map(|i| m.neg(s.d[i * (n + 1) + n])).collect();
+        // (exactly n + 1 words: zmat's reservation counts each retained
+        // residue at n + 1, and a push past a collected n would double it)
+        let mut c: Vec<u64> = Vec::with_capacity(n + 1);
+        c.extend((0..n).map(|i| m.neg(s.d[i * (n + 1) + n])));
         c.push(1 % m.n);
         Some(c)
     }
@@ -1318,11 +1335,11 @@ impl Mat {
                 }
             }
             if us.iter().any(|&u| u != 0) {
-                poll.add(n * (n - k));
                 let batch = batch_len(&m);
-                poll.count(Family::MulSchool, (n * us.len()) as u64);
-                poll.count(Family::ModArith, (n * us.len().div_ceil(batch)) as u64);
                 for r in 0..n {
+                    poll.add(n - k);
+                    poll.count(Family::MulSchool, us.len() as u64);
+                    poll.count(Family::ModArith, us.len().div_ceil(batch) as u64);
                     let row = &h.d[r * n + k + 1..(r + 1) * n];
                     let add = dot(row, &us, &m, batch);
                     h.d[r * n + k] = m.add(h.d[r * n + k], add);
@@ -1588,7 +1605,7 @@ mod tests {
                 assert_eq!(a.mul(&b).det(), m.mul(d, b.det()));
                 // charpoly: constant term (-1)^n det, trace, and Cayley-Hamilton
                 let cp = a.charpoly();
-                assert_eq!(cp, a.charpoly_hessenberg(), "Krylov and Hessenberg agree p={p} n={n}");
+                assert_eq!(cp, a.charpoly_hessenberg(), "charpoly and Hessenberg agree p={p} n={n}");
                 assert_eq!(cp.len(), n + 1);
                 assert_eq!(cp[0], if n % 2 == 0 { d } else { m.neg(d) });
                 let tr = (0..n).fold(0, |t, i| m.add(t, a.get(i, i)));
@@ -1622,6 +1639,108 @@ mod tests {
                 }
             }
         }
+    }
+
+    #[test]
+    fn charpoly_column_agreement() {
+        let mut s = 137;
+        for p in [2, 3, 5, 65537, 67108859, 1_000_000_007, (1 << 31) - 1, (1 << 31) + 11, (1 << 32) - 5, (1 << 62) - 57, 18446744073709551557] {
+            let m = Modulus::new(p);
+            let check = |a: &Mat| {
+                assert_eq!(a.charpoly(), a.charpoly_hessenberg(), "p={p} n={}", a.rows);
+            };
+            for n in 0..=64 {
+                let mut a = rand_mat(n, n, m, &mut s);
+                check(&a);
+                if n > 1 {
+                    a.d.copy_within(..n, (n - 1) * n);
+                    check(&a);
+                }
+            }
+            for n in [1, 8, 31, 64] {
+                let mut a = Mat::zero(n, n, m);
+                check(&a);
+                for i in 0..n {
+                    a.set(i, i, p - 1);
+                }
+                check(&a);
+                for i in 0..n {
+                    a.set(i, i, 0);
+                    if i > 0 {
+                        a.set(i, i - 1, 1);
+                    }
+                }
+                check(&a);
+                for i in 0..n {
+                    a.set(i, n - 1, rng(&mut s) % p);
+                }
+                check(&a);
+            }
+        }
+    }
+
+    #[test]
+    fn charpoly_failed_vector_is_not_retried() {
+        // After one failed cyclic-vector attempt, a residue costs exactly the
+        // Hessenberg route: a repeated attempt would add its mat-vec products
+        // and elimination to the tally.
+        let m = Modulus::new(crate::nmod::Primes::new().next().unwrap());
+        assert!(fold64(&m) < 4, "a wide prime takes the Krylov route");
+        let n = 24;
+        let mut a = Mat::identity(n, m);
+        for i in 1..n / 2 {
+            a.set(i, i - 1, 1);
+        }
+        let mut attempt = true;
+        let first = a.charpoly_prime(&mut attempt);
+        assert!(!attempt, "a scalar block makes the matrix noncyclic");
+        let units = |f: &dyn Fn() -> Vec<u64>| {
+            let before = crate::cost::tallied();
+            let c = f();
+            let after = crate::cost::tallied();
+            (c, (0..after.0.len()).map(|i| after.0[i] - before.0[i]).collect::<Vec<_>>())
+        };
+        let (again, w_again) = units(&|| a.charpoly_prime(&mut attempt.clone()));
+        let (hess, w_hess) = units(&|| a.charpoly_hessenberg());
+        assert_eq!(again, hess);
+        assert_eq!(first, hess);
+        assert_eq!(w_again, w_hess, "no second Krylov attempt");
+    }
+
+    #[test]
+    fn charpoly_failed_vector_is_only_a_hint() {
+        // A wide-prime reduction can be scalar even if the next one
+        // is cyclic. Neither residue can be discarded.
+        let mut primes = crate::nmod::Primes::new();
+        let mut attempt = true;
+        let a = Mat::identity(5, Modulus::new(primes.next().unwrap()));
+        assert_eq!(a.charpoly_prime(&mut attempt), a.charpoly_hessenberg());
+        assert!(!attempt);
+        let m = Modulus::new(primes.next().unwrap());
+        let mut b = Mat::identity(5, m);
+        for i in 1..5 {
+            b.set(i, i - 1, 1);
+        }
+        assert!(b.charpoly_krylov().is_some());
+        assert_eq!(b.charpoly_prime(&mut attempt), b.charpoly());
+    }
+
+    #[test]
+    fn charpoly_fold_and_swap() {
+        // Column 1 of A T accumulates nine (p-1)^2 products. Only
+        // four fit between folds, including in the short columns.
+        let m = Modulus::new((1 << 31) - 1);
+        let mut a = Mat::zero(11, 11, m);
+        a.set(1, 0, 1);
+        for i in 2..11 {
+            a.set(i, 0, m.n - 1);
+            a.set(0, i, m.n - 1);
+        }
+        assert_eq!(a.charpoly(), a.charpoly_hessenberg());
+
+        // Sage 10.10, matrix(ZZ, rows).charpoly().list(), reduced mod p.
+        let a = Mat::from_rows(&[vec![0, 2, 3], vec![0, 0, 5], vec![7, 11, 13]], m);
+        assert_eq!(a.charpoly(), [m.n - 70, m.n - 76, m.n - 13, 1]);
     }
 
     #[test]

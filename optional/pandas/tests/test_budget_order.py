@@ -1,5 +1,5 @@
 # read_csv's decoded-memory budget: admission comes BEFORE the growth it
-# admits (astra's PD626-3, daybreak3's #626 _mangle finding).  A cleanup check
+# admits (the correctness review's PD626-3, the hardening review's #626 _mangle finding).  A cleanup check
 # alone (nothing charged after a refusal) can't show that, since a copy made
 # before the first charge leaves no charge behind; so each case here records
 # the reads it governs and refuses at zero headroom, where nothing at all may
@@ -148,7 +148,7 @@ case("mangle.one-short", lambda: mangle_at(L - 1))
 case("mangle.unique-zero", lambda: (lambda h, b: (_mangle(h, b), h.reads))(Header(["x", "y"]), _Budget(0)))
 
 
-# a long collision chain (daybreak3's r2 note): a repeated label whose
+# a long collision chain (the hardening review's r2 note): a repeated label whose
 # candidates "x.1" ... "x.40" (each 200+ code points) are all taken.  Each
 # candidate is charged before it is made, and a taken one's reference is
 # dropped before its charge is returned (_mangle), so one candidate at most is

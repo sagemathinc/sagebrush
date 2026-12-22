@@ -1675,7 +1675,8 @@ class Expression:
             if _nonzero_proved(Expression(pairs[i + 1])):
                 keys.add(rk._s)
                 extra.extend((rk._s, _one("pow", pairs[i + 1], _to_s(-1))._s))
-        return _one("subs", self._s, *(pairs + extra))
+        result = _one("subs", self._s, *(pairs + extra))
+        return _reduce_maxima(result) if "F4:@max" in result._s else result
 
     substitute = subs
 
@@ -1717,11 +1718,33 @@ class Expression:
 
             sage: pi.n(), sqrt(2).n(), (1 + I).n(), exp(1).N()  # sagebrush only
             (3.14159265358979, 1.41421356237310, 1.00000000000000 + 1.00000000000000*I, 2.71828182845905)
+            sage: m = integrate(exp(-x^2)*log(x), x, 4, 5)
+            sage: m.n()
+            1.93316631591500e-8
+            sage: m.n(100)  # sagebrush only
+            Traceback (most recent call last):
+            ...
+            NotImplementedError: cannot evaluate integrate(e^(-x^2)*log(x), x, 4, 5) at 100 bits
         """
         if self.is_relational():
             return _one("rel", _relop(self._op()[0][4:]), _expr(self.lhs().n())._s, _expr(self.rhs().n())._s)
+        if "F9:integrate4{" in self._s:
+            from _sage_real import digits_to_prec
+            bits = digits_to_prec(digits) if digits is not None else prec
+            if self._s.startswith("F9:integrate4{"):
+                f, x, a, b = self.operands()
+                if not (set(f._names()) - {str(x)} or a._names() or b._names()):
+                    return _integral_value(f, x, a, b, bits)
+            else:
+                reduced = _evaluate_integrals(self, bits)
+                if reduced._s != self._s:
+                    if reduced._op()[0] == "float" and bits is not None and bits > 53:
+                        return float(reduced)
+                    return reduced.n(prec, digits)
         if self._names():
             return self._n_partial()
+        if self._s.startswith("F4:@max") and self._op()[0] == "fun:max":
+            return max(t.n(prec, digits) for t in self.operands())
         import _sage_real
         if digits is not None or (prec is not None and int(prec) != 53):
             return _sage_real.N(self, prec, digits)
@@ -1818,6 +1841,21 @@ class Expression:
 
     numerical_approx = N = n
 
+    def _mpmath_(self, prec, rounding):
+        from mpmath import mpf
+        value = _py_number(self._s)
+        if value is None:
+            if self._names():
+                raise TypeError("cannot evaluate symbolic expression numerically")
+            from _sage_real import evaluate, RealNumberMP
+            value = evaluate(self, prec)
+            if not isinstance(value, RealNumberMP):
+                raise TypeError("cannot create mpf from %s" % self)
+        if isinstance(value, _Fraction):
+            from mpmath.libmp import from_rational
+            value = from_rational(int(value.numerator), int(value.denominator), prec, rounding)
+        return mpf(value, prec=prec, rounding=rounding)
+
     def __float__(self):
         if self._names():
             raise TypeError("unable to simplify to float approximation")
@@ -1872,6 +1910,11 @@ class Expression:
         """A Python function of the variables (in sorted order) computing this
         expression in floating point (for plots)."""
         names = list(names) if names is not None else (self._names() or ["x"])  # a constant: f(x) = c
+        if self._s.startswith("F4:@max") and self._op()[0] == "fun:max":
+            functions = [t._fast_callable(names) for t in self.operands()]
+            return lambda *args: max(g(*args) for g in functions)
+        if "F4:@max" in self._s:
+            return _compose_fast(self, names, "F4:@max")
         if self._fast is None or self._fast[0] != names:
             src = "lambda %s: %s" % (", ".join("_v_" + n for n in names), _call("pysrc", self._s)[0])
             self._fast = (names, eval(src, _FAST_GLOBALS))
@@ -2129,7 +2172,20 @@ class Expression:
             return [r for r, _ in out]
         return out
 
-    def find_root(self, a, b, var=None):
+    def nintegral(self, x, a, b, desired_relative_error='1e-8', maximum_num_subintervals=200):
+        """Numerical integration with an evaluation count and status.
+
+        EXAMPLES::
+
+            sage: x.nintegral(x, 0, 1, 1e-15)
+            (0.0, 0.0, 0, 6)
+        """
+        return nintegral(self, x, a, b, desired_relative_error, maximum_num_subintervals)
+
+    nintegrate = nintegral
+
+    def find_root(self, a, b, var=None, xtol=1e-12, rtol=8.881784197001252e-16, maxiter=100, full_output=False,
+                  imaginary_tolerance=1e-8):
         """A numerical root in [a, b] (Brent's method).
 
         EXAMPLES::
@@ -2137,7 +2193,7 @@ class Expression:
             sage: (x^2 - 2).find_root(0, 2)
             1.4142135623731364
         """
-        return find_root(self, a, b, var)
+        return _find_root(self, a, b, xtol, rtol, maxiter, full_output, imaginary_tolerance)
 
     def integrate(self, *args, **kw):
         """The integral: integrate(x), or the definite integral integrate(x, a, b).
@@ -3133,6 +3189,56 @@ class _SeriesExpr(Expression):
         return Expression(self._s)
 
 
+class _ObjectExpression(Expression):
+    """An SR entry whose Python object cannot round-trip through the scalar engine."""
+
+    __slots__ = ("_value",)
+
+    def __init__(self, value):
+        self._value = value
+        self._fast = self._h = None
+
+    def __getattr__(self, name):
+        # Only serialize a scalar when an engine operation needs it.
+        if name != "_s":
+            raise AttributeError(name)
+        if not isinstance(self._value, (float, complex)):
+            raise TypeError("a matrix-valued expression is not a symbolic scalar")
+        self._s = _to_s(self._value)
+        return self._s
+
+    def _bin(self, op, other, rev=False):
+        # Arithmetic on the object itself keeps (1+0j)*2 complex and
+        # multiplies a matrix by 2 without flattening it into a scalar.
+        import operator
+        a = self._value
+        b = other._value if isinstance(other, _ObjectExpression) else other
+        if not isinstance(a, float) and (isinstance(b, int) or type(b) is type(a)):
+            f = {"add": operator.add, "sub": operator.sub, "mul": operator.mul,
+                 "div": operator.truediv, "pow": operator.pow}[op]
+            return _ObjectExpression(f(b, a) if rev else f(a, b))
+        return super()._bin(op, other, rev)
+
+    def __pow__(self, other, mod=None):
+        if mod is None and isinstance(other, int):
+            return self._bin("pow", other)
+        return super().__pow__(other, mod)
+
+    def __reduce__(self):
+        return (_ObjectExpression, (self._value,))
+
+    def pyobject(self):
+        return self._value
+
+    def __repr__(self):
+        return repr(self._value)
+
+    __str__ = __repr__
+
+
+_ObjectExpression.__name__ = "Expression"
+
+
 def _algebraic_mpoly(v, xs):
     # Algebraic multiplication cannot coerce a free variable.
     # Convert the coefficients before forming symbolic terms.
@@ -3217,6 +3323,27 @@ class _SymbolicRing:
             sage: SR(AA(2).sqrt()*AA['a,b'].gen())
             1.414213562373095?*a
         """
+        # A decimal literal keeps its digits for subsequent conversion to QQ.
+        if type(v) is complex or (isinstance(v, float) and type(v).__name__ == "_RealLiteral"):
+            return _ObjectExpression(v)
+        if isinstance(v, str):
+            # SR allows an implicit product before a name. Consume whole
+            # identifiers and numeric exponents so x2y and 2e3 stay intact.
+            def product(m):
+                word, space = m.groups()
+                # Only a complete i denotes the imaginary unit (2i, but 2ix).
+                if word == "i" and "i" not in _DECLARED_SYMBOLS:
+                    word = "I"
+                c = v[m.end():m.end() + 1]
+                if c == "(" and word in ("I", "pi", "e"):
+                    raise TypeError("%s is not callable" % word)
+                return word + space + ("*" if c.isalpha() or c == "_" else "")
+            token = r"([a-zA-Z_]\w*|(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d*)?|\))(\s*)"
+            s = _re.sub(token, product, v)
+            try:
+                return _expr(s)
+            except ValueError as e:
+                raise TypeError(str(e)) from None
         if type(v).__name__ == "MPolynomial":
             # Evaluate in symbolic variables, including for a constant
             # polynomial (where evaluation returns a scalar).
@@ -3250,7 +3377,18 @@ class _SymbolicRing:
             names = tuple(names[0])
         if len(names) == 1 and isinstance(names[0], str):
             names = names[0].replace(",", " ").split()
+        if kw.get("n") is not None:
+            # (var('x', n=3) is the tuple x0, x1, x2, as Sage's; x itself is not
+            # declared. Checked before anything is bound.)
+            import operator as _operator
+            if len(names) != 1:
+                raise ValueError("cannot specify n for multiple symbol names")
+            count = _operator.index(kw["n"])
+            if count <= 0:
+                raise ValueError("the number of variables should be a positive integer")
+            names = tuple("%s%d" % (names[0], k) for k in range(count))
         _check_var_names(names)
+        _DECLARED_SYMBOLS.update(names)
         vs = tuple(Expression(_sym_s(n)) for n in names)
         if kw.get("latex_name") is not None:
             for n in names:
@@ -3258,7 +3396,7 @@ class _SymbolicRing:
         if kw.get("domain") in ("positive", "integer", "real", "complex"):
             for v in vs:
                 assume(v, kw["domain"])
-        return vs[0] if len(vs) == 1 else vs
+        return vs if kw.get("n") is not None or len(vs) != 1 else vs[0]
 
     def _latex_(self):
         return "\\text{SR}"
@@ -4940,6 +5078,12 @@ def _check_var_names(names):
             raise ValueError("The name \"%s\" is not a valid Python identifier." % n)
 
 
+# (names of symbolic variables made in this session. Sage's string parser
+# reads a declared i as that variable rather than the imaginary unit, and
+# keeps doing so after reset('i'))
+_DECLARED_SYMBOLS = set()
+
+
 def var(*names, **kw):
     """var('x y') or var('x', 'y'): symbolic variables, also defined in __main__.
 
@@ -4954,7 +5098,18 @@ def var(*names, **kw):
         names = tuple(names[0])
     if len(names) == 1 and isinstance(names[0], str):
         names = names[0].replace(",", " ").split()
+    if kw.get("n") is not None:
+        # (var('x', n=3) is the tuple x0, x1, x2, as Sage's; x itself is not
+        # declared. Checked before anything is bound.)
+        import operator as _operator
+        if len(names) != 1:
+            raise ValueError("cannot specify n for multiple symbol names")
+        count = _operator.index(kw["n"])
+        if count <= 0:
+            raise ValueError("the number of variables should be a positive integer")
+        names = tuple("%s%d" % (names[0], k) for k in range(count))
     _check_var_names(names)
+    _DECLARED_SYMBOLS.update(names)
     vs = tuple(Expression(_sym_s(n)) for n in names)
     # (a symbol the user makes is not a solve family's integer, even with its
     # name: var('z1') after a solve that used z1)
@@ -4970,7 +5125,7 @@ def var(*names, **kw):
     if main is not None:
         for n, v in zip(names, vs):
             setattr(main, n, v)
-    return vs[0] if len(vs) == 1 else vs
+    return vs if kw.get("n") is not None or len(vs) != 1 else vs[0]
 
 
 def _numeric_arg(a):
@@ -5293,6 +5448,8 @@ def _special_function(name, nargs=(1,)):
     def f(*args):
         if len(args) not in nargs:
             raise TypeError("%s() takes %s arguments (%d given)" % (name, " or ".join(map(str, nargs)), len(args)))
+        if name == "zeta" and _is_mp_real(args[0]):
+            return args[0].zeta()
         if all(_numeric_arg(a) or isinstance(a, int) for a in args) and any(_numeric_arg(a) for a in args) \
                 and not (name == "psi" and len(args) == 2) and name != "zetaderiv":
             rr = _rr_args(args)
@@ -7687,7 +7844,8 @@ def _find_abs(e, x):
     return None
 
 
-_REAL_FUNS = frozenset(("fun:" + f for f in ("abs", "sin", "cos", "tan", "sinh", "cosh", "tanh", "arctan", "exp")))
+# (real for real arguments; floor and ceil too, #18018)
+_REAL_FUNS = frozenset(("fun:" + f for f in ("abs", "sin", "cos", "tan", "sinh", "cosh", "tanh", "arctan", "exp", "floor", "ceil")))
 
 
 def _real_given(u, x):
@@ -8103,6 +8261,8 @@ def integrate(f, *args, **kw):
         (2, 1)
         sage: integrate(1/x^2, x, 1, oo), integrate(1/(x^2 + x), x, 1, oo)
         (1, log(2))
+        sage: N(integrate(cos(x^2), x, 0, oo))
+        0.626657068657750
         sage: integrate(1/x, x, 1, oo)
         Traceback (most recent call last):
         ...
@@ -8116,7 +8276,15 @@ def integrate(f, *args, **kw):
     f, v, a, b = _int_args(f, args)
     if a is None:
         return _one("integrate", f._s, v)
-    return _one("integrate", f._s, v, _expr(a)._s, _expr(b)._s)
+    a, b = _expr(a), _expr(b)
+    # The two Fresnel half-line integrals are equal by rotation of the
+    # Gaussian integral. A finite quadrature on a mapped tail aliases them.
+    side = {"c-": -1, "n0/1;": 0, "c+": 1}
+    if a._s in side and b._s in side and f._op()[0] in ("fun:sin", "fun:cos"):
+        rate = Expression(f._op()[1]) / Expression(_sym_s(v))**2
+        if rate._s.startswith("n") and rate > 0:
+            return (side[b._s] - side[a._s]) * (pi / (8 * rate)).sqrt()
+    return _one("integrate", f._s, v, a._s, b._s)
 
 
 integral = integrate
@@ -8215,102 +8383,406 @@ def integrate_steps(f, *args):
     return IntegrationSteps(rows, f, v)
 
 
-def numerical_integral(f, a, b, max_points=None, params=None, eps_abs=1e-6, eps_rel=1e-6, rule=6, algorithm="qag"):
-    """(value, error estimate) of the integral of f from a to b: adaptive
-    Gauss-Kronrod (7-15 points, whatever `rule`); infinite bounds through
-    x = t/(1 - t^2).  At most max_points subintervals (200 by default); params are passed to
-    a Python function f(x, *params).  When the tolerance is not met (or the
-    values are not finite) a warning says so: the estimate is then not
-    reliable.
+def max_symbolic(*args):
+    """Return the maximum, leaving comparisons with free variables symbolic.
 
     EXAMPLES::
 
-        sage: numerical_integral(x^2, 0, 1)  # abs tol 1e-12
-        (0.3333333333333333, 0.0)
-        sage: numerical_integral(exp(-x^2), 0, 1)[0]  # abs tol 1e-12
-        0.746824132812427
+        sage: max_symbolic(x, 3)
+        max(x, 3)
+        sage: max_symbolic([1, 2]).diff(x)
+        0
     """
-    if algorithm not in ("qag", "qng"):
-        raise ValueError("algorithm must be 'qag' or 'qng'")
-    if isinstance(f, Expression) or hasattr(f, "_fast_callable"):
-        names = f._names() if isinstance(f, Expression) else None
-        g = f._fast_callable(names[:1] if names else ([] if names is not None else None))
-        if names is not None and not names:
-            c = float(f)
-            g = lambda t: c
-    elif params:
-        g = lambda t, _f=f, _p=tuple(params): _f(t, *_p)
-    else:
-        g = f
+    if not args:
+        raise ValueError("number of arguments must be > 0")
+    if len(args) == 1:
+        args = tuple(args[0])
+        if not args:
+            raise NotImplementedError("symbolic maximum of an empty iterator")
+        if len(args) == 1:
+            if isinstance(args[0], Expression):
+                raise TypeError("'sage.symbolic.expression.Expression' object is not iterable")
+            return args[0]
+        return _symbolic_max([_expr(v) for v in args])
+    if all(isinstance(v, (int, _Fraction)) for v in args):
+        return max(args)
+    return _symbolic_max([_expr(v) for v in args])
+
+
+def _symbolic_max(terms):
+    # Only numeric atoms participate in the comparison. Constants such
+    # as pi and sqrt(2) remain symbolic. Preserve argument order unless
+    # at least two numbers collapse to their maximum.
+    symbolic = []
+    best = key = None
+    for t in terms:
+        v = _py_number(t._s)
+        if t._op()[0] == "complex":
+            k = tuple(_py_number(_real_imag(t, i)._s) for i in (0, 1))
+        elif v is not None:
+            k = (v, 0)
+        else:
+            symbolic.append(t)
+            continue
+        if best is None or k > key:
+            key, best = k, t
+    if not symbolic:
+        return best
+    if len(symbolic) + 1 < len(terms):
+        terms = symbolic + [best]
+    return _one("fun", "max", *[v._s for v in terms])
+
+
+def _reduce_maxima(expr):
+    op = expr._op()
+    args = [Expression(s) for s in op[1:]]
+    rules = []
+    for i, t in enumerate(args):
+        if "F4:@max" in t._s:
+            args[i] = _reduce_maxima(t)
+            rules.extend((t._s, args[i]._s))
+    if op[0] == "fun:max":
+        return _symbolic_max(args)
+    return _one("subs", expr._s, *rules) if rules else expr
+
+
+_OPERATORS["max"] = max_symbolic
+
+
+def _evaluate_integrals(expr, bits):
+    # Reduce closed definite integrals before looking for free variables.
+    # The integration variable is bound only inside the integral.
+    if expr._s.startswith("F9:integrate4{"):
+        f, x, a, b = expr.operands()
+        if set(f._names()) - {str(x)} or a._names() or b._names():
+            return expr
+        return _expr(_integral_value(f, x, a, b, bits))
+    rules = []
+    for t in expr.operands():
+        if "F9:integrate4{" in t._s:
+            rules.extend((t._s, _evaluate_integrals(t, bits)._s))
+    return _one("subs", expr._s, *rules) if rules else expr
+
+
+def _moment_primitive(f, x, a, b):
+    # Power moments of exponentials and error functions, optionally with
+    # a logarithm, and quadratic oscillations have special-function
+    # primitives. Both our primitive evaluators and QAG use doubles.
+    kernel = None
+    logarithm = False
+    for t in (f.operands() if f._op()[0] == "mul" else [f]):
+        if not t._names() or t._s == x._s:
+            continue
+        op = t._op()
+        if op[:2] == ["pow", x._s] and not Expression(op[2])._names():
+            continue
+        if op[0] == "fun:log" and not (Expression(op[1]) / x)._names():
+            logarithm = True
+            continue
+        if kernel is not None:
+            return False
+        if op[:2] == ["pow", "ce"]:
+            exponent = Expression(op[2])
+            if not (exponent / x)._names():
+                kernel = "exponential"
+            elif not (exponent / x**2)._names():
+                kernel = "gaussian"
+            else:
+                return False
+        elif op[0] in ("fun:erf", "fun:erfc") and not (Expression(op[1]) / x)._names():
+            kernel = "error function"
+        elif op[0] in ("fun:sin", "fun:cos") and not (Expression(op[1]) / x**2)._names():
+            kernel = "oscillation"
+        else:
+            return False
+    # On the half-line Sage leaves the log-Gaussian tail unevaluated
+    # when the finite endpoint contributes a nonzero erf(x)*log(x).
+    if kernel == "gaussian" and logarithm and b._s == "c+":
+        return a._s in ("n0/1;", "n1/1;")
+    return kernel is not None
+
+
+def _integral_value(f, x, a, b, bits):
+    """Machine evaluation of a held definite integral.
+
+    Two quadratic kernels have special-function primitives. Evaluate
+    these before the quadrature fallback, since a rapidly oscillating
+    transformed tail can require many subdivisions.
+    """
+    # Check before rounding even the endpoints: distinct exact bounds
+    # can coincide as doubles. A small difference is not an error bound.
+    if bits is not None and bits > 53 and _moment_primitive(f, x, a, b):
+        raise NotImplementedError("cannot evaluate integrate(%s, %s, %s, %s) at %s bits" % (f, x, a, b, bits))
     a, b = float(a), float(b)
     if a == b:
-        return (0.0, 0.0)
-    sign = 1.0
+        return _real(0.0)
     if a > b:
-        a, b, sign = b, a, -1.0
-    if _m.isinf(a) or _m.isinf(b):
-        # x = t/(1 - t^2) on (-1, 1), or x = a + t/(1 - t) on [0, 1)
-        if _m.isinf(a) and _m.isinf(b):
-            h = lambda t: g(t / (1 - t * t)) * (1 + t * t) / (1 - t * t) ** 2
-            lo, hi = -1.0, 1.0
-        elif _m.isinf(b):
-            h = lambda t: g(a + t / (1 - t)) / (1 - t) ** 2
-            lo, hi = 0.0, 1.0
+        return -_integral_value(f, x, b, a, None)
+    if a > 0 and f._op()[0] == "mul":
+        factors = f.operands()
+        constants = [t for t in factors if not t._names()]
+        terms = [t for t in factors if t._names()]
+        if len(terms) == 2:
+            scale = 1.0
+            for c in constants:
+                scale *= float(c)
+            for term, weight in (terms, terms[::-1]):
+                op = term._op()
+                if op[:2] == ["pow", "ce"] and weight._s == log(x)._s and _m.isfinite(b):
+                    rate = -Expression(op[2]) / x**2
+                    if not rate._names() and float(rate) > 0:
+                        return _real(scale * _log_gaussian(float(rate), a, b))
+                if op[0] in ("fun:sin", "fun:cos") and weight._s == (x**-2)._s:
+                    rate = Expression(op[1]) / x**2
+                    if not rate._names() and float(rate) > 0:
+                        from sage_all import CC
+                        z = scale * _quadratic_tail(float(rate), a, b, op[0] == "fun:sin")
+                        return CC(z) if z.imag else _real(z.real)
+    # N returns a machine float even for explicit precision requests.
+    # Unlike numerical_integral, it has no error channel for a failed run.
+    from _sage_quadrature import _integrate
+    return _integrate(_integrand(f, None), a, b, 1e-6, 1e-6, 87, 6, "qag", checked=True)
+
+
+def _quadratic_tail(rate, a, b, sine):
+    # Substitute u = rate*x^2 and split sine or cosine into exponentials.
+    # The two upper incomplete gamma terms are complex conjugates.
+    import mpmath as mp
+    root = _m.sqrt(2 * rate)
+
+    def tail(t):
+        if _m.isinf(t):
+            return 0j
+        with mp.workprec(53):
+            z = complex(mp.gammainc(-0.5, complex(0, rate*t*t)))
+        if sine:
+            return ((-1+1j) * root * z - (1+1j) * z.conjugate() * root) / 8
+        return ((1+1j) * root * z + (1-1j) * z.conjugate() * root) / 8
+
+    return tail(a) - tail(b)
+
+
+def _log_gaussian(rate, a, b):
+    # Integration by parts gives sqrt(pi)/2 erf(u) log(x) - u H(u),
+    # divided by sqrt(rate), with u = sqrt(rate)*x and H a 2F2.
+    import mpmath as mp
+    root, half_gamma = _m.sqrt(rate), _m.sqrt(_m.pi) / 2
+
+    def primitive(t):
+        u = root * t
+        erf_u = _m.erf(u)
+        if erf_u == 1:
+            # The complementary tail is below roundoff. Use the limiting
+            # logarithmic moment, psi(1/2) = -EulerGamma - 2 log(2).
+            h = (half_gamma / u) * (_m.log(u) + float(mp.euler) / 2 + _m.log(2))
         else:
-            h = lambda t: g(b - (1 - t) / t) / t ** 2
-            lo, hi = 0.0, 1.0
-    else:
-        h, lo, hi = g, a, b
-    limit = 1 if algorithm == "qng" else 200 if max_points is None else max(1, int(max_points))
-    v, e = _gk_adaptive(h, lo, hi, max(eps_abs, 1e-14), eps_rel, limit)
-    if not (_m.isfinite(v) and _m.isfinite(e)):
-        import warnings
-        warnings.warn("numerical_integral: the integrand is not finite on the interval")
-    elif e > max(eps_abs, eps_rel * abs(v)):
-        import warnings
-        warnings.warn("numerical_integral: the requested tolerance was not met (error estimate %g after %d subintervals); the result is not reliable" % (e, limit))
-    return (sign * v, e)
+            h = float(mp.hyper([0.5, 0.5], [1.5, 1.5], -u*u))
+        return half_gamma * erf_u * _m.log(t) - u * h
+
+    with mp.workprec(53):
+        left, right = primitive(a), primitive(b)
+        return (right - left) / root
 
 
-_GK_X = (0.991455371120812639, 0.949107912342758525, 0.864864423359769073, 0.741531185599394440,
-         0.586087235467691130, 0.405845151377397167, 0.207784955007898468, 0.0)
-_GK_WK = (0.022935322010529225, 0.063092092629978553, 0.104790010322250184, 0.140653259715525919,
-          0.169004726639267903, 0.190350578064785410, 0.204432940075298892, 0.209482141084727828)
-_GK_WG = (0.129484966168869693, 0.279705391489276668, 0.381830050505118945, 0.417959183673469388)
+class _IntegrationPoint(float):
+    # Integer powers in a compiled symbolic integrand use binary powering.
+    def __pow__(self, n):
+        if _m.isfinite(n) and int(n) == n:
+            from _sage_rdf import _ipow
+            return _ipow(float(self), int(n))
+        if n == -0.5:
+            return 1 / _m.sqrt(self)
+        return float(self) ** n
 
 
-def _gk15(h, a, b):
-    c, r = (a + b) / 2, (b - a) / 2
-    fc = h(c)
-    k, g = fc * _GK_WK[7], fc * _GK_WG[3]
-    for i in range(7):
-        x = r * _GK_X[i]
-        s = h(c - x) + h(c + x)
-        k += _GK_WK[i] * s
-        if i % 2 == 1:
-            g += _GK_WG[i // 2] * s
-    return k * r, abs((k - g) * r)
+class _NIntegralPoint(float):
+    # The two interfaces round fractional powers differently. This can
+    # change the extrapolation error and hence the evaluation count.
+    def __pow__(self, n):
+        if n == -0.5:
+            return 1 / _m.sqrt(self)
+        if self > 0 and n % 1:
+            return _m.exp(n * _m.log(self))
+        return float(self) ** n
 
 
-def _gk_adaptive(h, a, b, eps_abs, eps_rel, limit=200):
-    v, e = _gk15(h, a, b)
-    parts = [(lo_hi_v_e) for lo_hi_v_e in [(a, b, v, e)]]
-    total, err = v, e
-    while err > max(eps_abs, eps_rel * abs(total)) and len(parts) < limit:
-        # split the interval with the largest error
-        k = max(range(len(parts)), key=lambda i: parts[i][3])
-        lo, hi, v0, e0 = parts.pop(k)
-        mid = (lo + hi) / 2
-        v1, e1 = _gk15(h, lo, mid)
-        v2, e2 = _gk15(h, mid, hi)
-        total += v1 + v2 - v0
-        err += e1 + e2 - e0
-        parts.append((lo, mid, v1, e1))
-        parts.append((mid, hi, v2, e2))
-    return float(total), float(abs(err))  # Sage returns Python floats
+def _compose_fast(expr, names, marker):
+    # Compile children unsupported by the scalar code generator separately,
+    # then pass their values as extra positional arguments to the parent.
+    if marker not in expr._s:
+        return expr._fast_callable(names)
+    if marker in ("P{", "n-1/2;") and expr._op()[0] == "pow":
+        # Preserve the respective rounding conventions on compound bases
+        # too. The scalar generator already emits sqrt for positive halves.
+        base, exponent = expr.operands()
+        if exponent._s.startswith("n") and exponent._s != "n1/2;":
+            power = float(exponent)
+            inner = _compose_fast(base, names, marker)
+            point = _NIntegralPoint if marker == "P{" else _IntegrationPoint
+            return lambda *args: point(inner(*args)) ** power
+    if marker == "F3:log" and expr._op()[0] == "fun:log":
+        inner = _compose_fast(expr.operands()[0], names, marker)
+
+        def logarithm(*args):
+            value = inner(*args)
+            return -_INF if value == 0 else _m.log(value)
+        return logarithm
+    if marker == "F4:@max" and expr._op()[0] == "fun:max":
+        return expr._fast_callable(names)
+    rules, functions = [], []
+    inputs = list(names)
+    for t in expr.operands():
+        if marker in t._s and t._s not in rules:
+            name = "_arg%d" % len(inputs)
+            while name in inputs:
+                name += "_"
+            inputs.append(name)
+            rules.extend((t._s, _sym_s(name)))
+            functions.append(_compose_fast(t, names, marker))
+    if not rules:
+        return expr._fast_callable(names)
+    outer = _one("subs", expr._s, *rules)._fast_callable(inputs)
+    return lambda *args: outer(*args, *(g(*args) for g in functions))
+
+
+def _integrand(f, params):
+    if _is_symbolic_function(f):
+        names = [str(v) for v in f.arguments()]
+        f = f.expression()
+    elif isinstance(f, Expression):
+        names = f._names()
+    if isinstance(f, Expression):
+        if not names:
+            return float(f)
+        args = () if params is None or len(names) == 1 else tuple(map(float, params))
+        if len(names) != 1 + len(args):
+            raise ValueError("The function to be integrated depends on %d variables (%s), and so cannot be "
+                             "integrated in one dimension. Please fix additional variables with the 'params' argument"
+                             % (len(names), ", ".join(names)))
+        fast = _compose_fast(f, names, "n-1/2;")
+
+        def sample(t):
+            try:
+                return fast(_IntegrationPoint(t), *args)
+            except ZeroDivisionError:
+                return _INF
+            except ValueError as err:
+                if "cannot evaluate" in str(err):
+                    raise
+                return _m.nan
+        return sample
+    if hasattr(f, "_fast_callable"):
+        return f._fast_callable()
+    if not callable(f):
+        if isinstance(f, (str, bytes)):
+            raise TypeError("must be real number, not %s" % type(f).__name__)
+        return float(f)
+    name = getattr(f, "__name__", None)
+    if _functions.get(name) is f:
+        raise TypeError("must be real number, not Function_%s" % name)
+    if params:
+        return lambda t: f(t, params)
+    code = getattr(f, "__code__", None)
+    if code and code.co_argcount > (2 if getattr(f, "__self__", None) is not None else 1):
+        raise ValueError("Integrand has parameters but no parameters specified")
+    return f
+
+
+def _quadrature_integer(value):
+    if value is None or isinstance(value, (str, bytes)):
+        raise TypeError("an integer is required")
+    return int(value)
+
+
+def numerical_integral(func, a, b=None, algorithm="qag", max_points=87, params=None, eps_abs=1e-6, eps_rel=1e-6, rule=6):
+    """Return the integral and its absolute error estimate.
+
+    QAG bisects the interval of greatest estimated error, up to
+    max_points intervals. Rules 1 through 6 use 15, 21, 31, 41, 51 and
+    61 points. QAGS extrapolates the adaptive 21-point rule.
+    QNG uses successive 21, 43 and 87 point Patterson rules
+    without subdivision. All return the final estimate even when the
+    requested tolerance is unmet.
+
+    EXAMPLES::
+
+        sage: numerical_integral(x, [0, 1])
+        (0.5, 5.551115123125783e-15)
+        sage: numerical_integral(sqrt(x), 0, 1, max_points=1)
+        (0.6666668625761593, 4.0514966681224663e-05)
+    """
+    from _sage_quadrature import _integrate
+    if b is None or isinstance(a, (tuple, list)):
+        a, b = a[0], a[1]
+    float_infinite = any(type(t) is float and _m.isinf(t) for t in (a, b))
+    a, b = float(a), float(b)
+    if a == b:
+        return 0.0, 0.0
+    g = _integrand(func, params)
+    if not callable(g):
+        return g * (b - a), 0.0
+    limit = _quadrature_integer(max_points)
+    if limit < 0:
+        raise OverflowError("can't convert negative value to size_t")
+    if limit > 2 * _sys.maxsize + 1:
+        raise OverflowError("Python int too large to convert to C unsigned long")
+    if not limit:
+        raise ValueError("max_points must be positive")
+    if algorithm not in ("qag", "qags", "qng"):
+        raise TypeError("invalid integration algorithm")
+    for tol in (eps_abs, eps_rel):
+        if isinstance(tol, (str, bytes)):
+            raise TypeError("must be real number, not %s" % type(tol).__name__)
+    if float_infinite or a == _INF or b == -_INF:
+        return _m.nan, _m.nan
+    if algorithm == "qag" and _m.isfinite(a) and _m.isfinite(b):
+        rule = _quadrature_integer(rule)
+        if not -_sys.maxsize - 1 <= rule <= _sys.maxsize:
+            raise OverflowError("Python int too large to convert to C long")
+        if not -(1 << 31) <= rule < 1 << 31:
+            raise OverflowError("value too large to convert to int")
+        rule = min(6, max(1, rule))
+    return _integrate(g, a, b, float(eps_abs), float(eps_rel), limit, rule, algorithm)
 
 
 integral_numerical = numerical_integral
+
+
+def nintegral(ex, x, a, b, desired_relative_error='1e-8', maximum_num_subintervals=200):
+    """Return value, absolute error, evaluation count and QUADPACK status.
+
+    EXAMPLES::
+
+        sage: from sage.calculus.calculus import nintegral
+        sage: nintegral(x, x, 0, 1, 1e-15)
+        (0.0, 0.0, 0, 6)
+    """
+    from _sage_quadrature import _adaptive, _GK21, _NINTEGRAL_EPS
+    if isinstance(desired_relative_error, str) and "/" in desired_relative_error:
+        desired_relative_error = _Fraction(desired_relative_error)
+    rel, limit = float(desired_relative_error), int(maximum_num_subintervals)
+    if not isinstance(maximum_num_subintervals, (int, str)) or limit < 0:
+        raise TypeError("maximum_num_subintervals must be a nonnegative integer")
+    if rel < 50 * _NINTEGRAL_EPS or limit == 0:
+        return 0.0, 0.0, 0, 6
+    a, b = float(a), float(b)
+    if not (_m.isfinite(a) and _m.isfinite(b)):
+        raise ValueError("Maxima (via quadpack) cannot compute the integral")
+    f = _expr(ex)
+    if isinstance(x, str) or set(f._names()) - {_var_name(x)}:
+        raise ValueError("Maxima (via quadpack) cannot compute the integral")
+    fast = _compose_fast(f, [_var_name(x)], "P{")
+
+    def g(t):
+        return fast(_NIntegralPoint(t))
+
+    try:
+        return _adaptive(g, a, b, 0.0, rel, limit, _GK21, True, _NINTEGRAL_EPS)
+    except (ZeroDivisionError, ValueError, TypeError, OverflowError):
+        raise ValueError("Maxima (via quadpack) cannot compute the integral") from None
+
+
+nintegrate = nintegral
 
 
 def _dvar(dvar, ivar=None):
@@ -8652,14 +9124,19 @@ def desolve_rk4(de, dvar, ics=None, ivar=None, end_points=None, step=0.1, output
     return pts
 
 
-def find_root(f, a, b, var=None, xtol=1e-12, maxiter=100):
+def find_root(f, a, b, xtol=1e-12, rtol=8.881784197001252e-16, maxiter=100, full_output=False):
     """A root of f in [a, b] (Brent's method), a Python float as in Sage.
     If f has the same sign at both ends, as in Sage a local minimum (both
     positive) or maximum (both negative) in [a, b] is found first, and the
-    root is sought between it and b.
+    root is sought between it and b. With full_output=True also return
+    the Brent solver's convergence information and evaluation counts.
 
     EXAMPLES::
 
+        sage: find_root(1/(x^2 - 2), 0, 3)
+        Traceback (most recent call last):
+        ...
+        NotImplementedError: Brent's method failed to find a zero for f on the interval
         sage: find_root(x^2 - 2, 0, 2)  # abs tol 1e-12
         1.41421356237314
         sage: find_root(cos(x) - x, 0, 1)  # abs tol 1e-12
@@ -8667,13 +9144,13 @@ def find_root(f, a, b, var=None, xtol=1e-12, maxiter=100):
         sage: find_root(x^2 - 16*sin(x), -5, 5)  # abs tol 1e-12
         2.677132750957597
     """
-    return float(_find_root(f, a, b, var, xtol, maxiter))
+    return _find_root(f, a, b, xtol, rtol, maxiter, full_output, 1e-8)
 
 
 def _fminbound(g, a, b, xtol=1.48e-8, maxfun=500):
     """(fmin, xmin): a local minimum of g on [a, b] by Brent's bounded method
     (golden section with parabolic steps, as scipy's fminbound)."""
-    sqrt_eps = 1.4901161193847656e-08
+    sqrt_eps = _m.sqrt(2.2e-16)
     golden = 0.5 * (3.0 - 5.0 ** 0.5)
     fulc = a + golden * (b - a)
     nfc, xf = fulc, fulc
@@ -8781,82 +9258,120 @@ def find_local_maximum(f, a, b, tol=1.48e-08, maxfun=500):
     return -float(v), float(s)
 
 
-def _find_root(f, a, b, var=None, xtol=1e-12, maxiter=100):
-    f = _expr(f)
-    if f.is_relational():
-        f = f.lhs() - f.rhs()
-    names = [_var_name(var)] if var is not None else f._names()
-    if len(names) != 1:
-        raise ValueError("find_root: give exactly one variable")
-    g = f._fast_callable(names)
-    a, b = float(a), float(b)
+def _find_root(f, a, b, xtol, rtol, maxiter, full_output, imaginary_tolerance):
+    if isinstance(f, Expression) or _is_symbolic_function(f):
+        f = _expr(f)
+        equation = f.is_relational()
+        if equation:
+            if f._op()[0] != "rel:Eq":
+                raise ValueError("Symbolic equation must be an equality.")
+            f = f.lhs() - f.rhs()
+        names = f._names()
+        if not names and not equation:
+            if f == 0:
+                return a
+            raise RuntimeError("no zero in the interval, since constant expression is not 0.")
+        if len(names) > 1:
+            raise NotImplementedError("root finding currently only implemented in 1 dimension.")
+        fast = _compose_fast(f, names or ["x"], "F3:log")
+
+        def g(t):
+            try:
+                v = fast(t)
+            except ZeroDivisionError:
+                return _m.nan
+            if isinstance(v, complex) or imaginary_tolerance <= 0:
+                if abs(v.imag) >= imaginary_tolerance:
+                    from sage_all import CDF
+                    raise ValueError("complex fast-callable function result %s for arguments %s" % (CDF(v), (t,)))
+                v = v.real
+            return float(v)
+    else:
+        def g(t):
+            return float(f(t))
+    a, b = sorted((float(a), float(b)))
     fa, fb = g(a), g(b)
-    if fa == 0:
-        return _real(a)
-    if fb == 0:
-        return _real(b)
-    if fa * fb > 0:
-        # as Sage: a point in [a, b] where f has the other sign, at a local
-        # minimum (maximum), then the root between it and b (find_root on
-        # [-5, 5] of x^2 - 16 sin(x) gave up although f < 0 near 1.3)
-        lo, hi = (a, b) if a <= b else (b, a)
-        if fa > 0:
-            v, s = _fminbound(g, lo, hi)
-            if v > 0:
-                if v < 1e-15:
-                    return _real(s)
-                raise RuntimeError("f appears to have no zero on the interval")
-        else:
-            v, s = _fminbound(lambda t: -g(t), lo, hi)
-            v = -v
-            if v < 0:
-                if abs(v) < 1e-15:
-                    return _real(s)
-                raise RuntimeError("f appears to have no zero on the interval")
-        a, b = s, hi
-        fa, fb = g(a), g(b)
-        if fa == 0:
-            return _real(a)
-        if fb == 0:
-            return _real(b)
-        if fa * fb > 0:
+    if _m.isnan(fa) or _m.isnan(fb):
+        # Try to bracket a zero inside the domain of a partial function.
+        fa, lo = _fminbound(g, a, b)
+        neg, hi = _fminbound(lambda t: -g(t), a, b)
+        fb = -neg
+        if not fa <= 0 <= fb:
             raise RuntimeError("f appears to have no zero on the interval")
+        a, b = lo, hi
+    elif fa > 0 and fb > 0 or fa < 0 and fb < 0:
+        # Search from a local extremum to the right endpoint. Compare
+        # signs directly, since multiplying tiny values can give zero.
+        sign = 1 if fa > 0 else -1
+        v, a = _fminbound(lambda t: sign * g(t), a, b)
+        if 0 < v < 1e-15:
+            return (float(a), "No extra data") if full_output else float(a)
+        if not v <= 0:
+            raise RuntimeError("f appears to have no zero on the interval")
+        fa = sign * v
+    if a == b and fa == 0:
+        raise ZeroDivisionError("division by zero")
+    from operator import index
+    maxiter = index(maxiter)
+    if xtol <= 0:
+        raise ValueError("xtol too small (%g <= 0)" % xtol)
+    if rtol < 4 * _sys.float_info.epsilon:
+        raise ValueError("rtol too small (%g < %g)" % (rtol, 4 * _sys.float_info.epsilon))
+    xtol, rtol = float(xtol), float(rtol)
+    if not -(1 << 31) <= maxiter < 1 << 31:
+        raise RuntimeError("Unable to parse arguments")
+    if maxiter < 0:
+        raise ValueError("maxiter must be >= 0")
+
+    def finish(root, iterations, calls):
+        # A narrow sign-changing bracket can contain a jump or a pole.
+        # This separate residual check isn't counted by the solver.
+        if not abs(g(root)) <= 1e-6:
+            raise NotImplementedError("Brent's method failed to find a zero for f on the interval")
+        if full_output:
+            from scipy.optimize import RootResults
+            return float(root), RootResults(float(root), iterations, calls, 0, "brentq")
+        return float(root)
+
+    # Run the same Brent iteration with or without diagnostics. The scalar
+    # path stays usable without SciPy in the Python package.
+    fa, fb = g(a), g(b)
+    if (fa > 0 and fb > 0) or (fa < 0 and fb < 0):
+        raise ValueError("f(a) and f(b) must have different signs")
+    if fa == 0 or fb == 0:
+        return finish(a if fa == 0 else b, 0, 2)
     c, fc, d = a, fa, b - a
     e_ = d
-    for _ in range(maxiter):
-        if fb * fc > 0:
+    for iteration in range(1, maxiter + 1):
+        if (fb > 0) == (fc > 0):
             c, fc, d = a, fa, b - a
             e_ = d
         if abs(fc) < abs(fb):
             a, b, c = b, c, b
             fa, fb, fc = fb, fc, fb
-        tol = 2 * 2.2e-16 * abs(b) + xtol / 2
+        tol = (rtol * abs(b) + xtol) / 2
         m = (c - b) / 2
-        if abs(m) <= tol or fb == 0:
-            return _real(b)
-        if abs(e_) >= tol and abs(fa) > abs(fb):
-            s = fb / fa
+        if abs(m) < tol or fb == 0:
+            return finish(b, iteration, iteration + 1)
+        step = previous = m
+        if abs(e_) > tol and abs(fa) > abs(fb):
+            # Preserve the rounding of the secant and inverse quadratic
+            # steps even for functions with very small values.
             if a == c:
-                p, q = 2 * m * s, 1 - s
+                trial = -fb * (b - a) / (fb - fa)
             else:
-                q, r = fa / fc, fb / fc
-                p = s * (2 * m * q * (q - r) - (b - a) * (r - 1))
-                q = (q - 1) * (r - 1) * (s - 1)
-            if p > 0:
-                q = -q
-            p = abs(p)
-            if 2 * p < min(3 * m * q - abs(tol * q), abs(e_ * q)):
-                e_, d = d, p / q
-            else:
-                d = m
-                e_ = d
-        else:
-            d = m
-            e_ = d
+                da, dc = (fa - fb) / (a - b), (fc - fb) / (c - b)
+                den = dc * da * (fc - fa)
+                trial = -fb * (fc * dc - fa * da) / den if den else m
+            if 2 * abs(trial) < min(3 * abs(m) - tol, abs(e_)):
+                step, previous = trial, d
+        e_, d = previous, step
         a, fa = b, fb
         b += d if abs(d) > tol else (tol if m > 0 else -tol)
         fb = g(b)
-    return _real(b)
+        if _m.isnan(fb):
+            raise ValueError("The function value at x=%s is NaN; solver cannot continue." % b)
+    raise RuntimeError("Failed to converge after %d iterations." % maxiter)
 
 
 def _real(v):
@@ -9166,6 +9681,287 @@ class _Latex:
 latex = _Latex()
 
 
+# Sage's standard LaTeX macros (sage.misc.latex_macros), as latex_extra_preamble() lists them before \Bold
+_LATEX_MACROS = (
+    '\\newcommand{\\ZZ}{\\Bold{Z}}',
+    '\\newcommand{\\NN}{\\Bold{N}}',
+    '\\newcommand{\\RR}{\\Bold{R}}',
+    '\\newcommand{\\CC}{\\Bold{C}}',
+    '\\newcommand{\\QQ}{\\Bold{Q}}',
+    '\\newcommand{\\QQbar}{\\overline{\\QQ}}',
+    '\\newcommand{\\GF}[1]{\\Bold{F}_{#1}}',
+    '\\newcommand{\\Zp}[1]{\\Bold{Z}_{#1}}',
+    '\\newcommand{\\Qp}[1]{\\Bold{Q}_{#1}}',
+    '\\newcommand{\\Zmod}[1]{\\ZZ/#1\\ZZ}',
+    '\\newcommand{\\CDF}{\\Bold{C}}',
+    '\\newcommand{\\CIF}{\\Bold{C}}',
+    '\\newcommand{\\CLF}{\\Bold{C}}',
+    '\\newcommand{\\RDF}{\\Bold{R}}',
+    '\\newcommand{\\RIF}{\\Bold{I} \\Bold{R}}',
+    '\\newcommand{\\RLF}{\\Bold{R}}',
+    '\\newcommand{\\SL}{\\mathrm{SL}}',
+    '\\newcommand{\\PSL}{\\mathrm{PSL}}',
+    '\\newcommand{\\lcm}{\\mathop{\\operatorname{lcm}}}',
+    '\\newcommand{\\dist}{\\mathrm{dist}}',
+)
+
+
+def _bold_macro():
+    """The \\Bold macro as latex.blackboard_bold() has it."""
+    return "\\newcommand{\\Bold}[1]{\\%s{#1}}" % ("mathbb" if latex._bb else "mathbf")
+
+
+def latex_extra_preamble():
+    """The LaTeX that a document typesetting Sage's LaTeX needs before its
+    body: the extra preamble, Sage's standard macros (\\ZZ, \\QQ, ...),
+    \\Bold, then the extra macros (sage.misc.latex.latex_extra_preamble).
+
+    EXAMPLES::
+
+        sage: from sage.misc.latex import latex_extra_preamble
+        sage: latex_extra_preamble().splitlines()[1:3]
+        ['\\\\newcommand{\\\\ZZ}{\\\\Bold{Z}}', '\\\\newcommand{\\\\NN}{\\\\Bold{N}}']
+    """
+    return "\n".join([latex._preamble] + list(_LATEX_MACROS) + [_bold_macro(), latex._macros])
+
+
+class MathJaxExpr:
+    """The HTML of a MathJax display, as MathJax()(x) returns it: it shows
+    as that HTML, and + joins two of them (or one and a string) into one
+    (sage.misc.html.MathJaxExpr)."""
+
+    def __init__(self, y):
+        self._y = str(y)
+
+    def __repr__(self):
+        return self._y
+
+    def __str__(self):
+        return self._y
+
+    def __add__(self, other):
+        return MathJaxExpr(self._y + str(other))
+
+    def __radd__(self, other):
+        return MathJaxExpr(str(other) + self._y)
+
+
+def _verb(s):
+    """A string as MathJax shows it: \\verb pieces, one per run of spaces
+    or of other characters (trailing spaces dropped), all between two of the
+    first of | " ' ` # that the whole string doesn't contain."""
+    import re
+    d = next((c for c in "|\"'`#" if c not in s), "!")
+    return "".join("\\verb%s%s%s" % (d, run, d) for run in re.findall(r" +|[^ ]+", s.rstrip()))
+
+
+_TEXTTT = "\\text{\\texttt{"
+_CHAR_ESC = "{\\char`\\"
+
+
+def _texttt_text(body, k):
+    """The text of the \\text{\\texttt{...}} whose contents start at body[k],
+    with latex()'s escapes undone ({ }, {-}, {\\char`\\c}), and the index
+    after its closing braces; None when they don't close."""
+    chars = []
+    while k < len(body):
+        c = body[k]
+        if c == "}":
+            return ("".join(chars), k + 2) if body.startswith("}}", k) else None
+        if body.startswith(_CHAR_ESC, k) and body.startswith("}", k + 9):
+            chars.append(body[k + 8])
+            k += 10
+        elif body.startswith("{ }", k) or body.startswith("{-}", k):
+            chars.append(body[k + 1])
+            k += 3
+        else:
+            chars.append(c)
+            k += 1
+    return None
+
+
+def _verb_texts(body):
+    """body with each string latex() wrote in it (\\text{\\texttt{...}}, one
+    per line of a string, in a list, a tuple or a dict or alone) as \\verb
+    pieces, as MathJax shows strings; an empty one as nothing."""
+    out, i = [], 0
+    while True:
+        j = body.find(_TEXTTT, i)
+        if j < 0:
+            out.append(body[i:])
+            return "".join(out)
+        got = _texttt_text(body, j + len(_TEXTTT))
+        if got is None:
+            out.append(body[i:j + len(_TEXTTT)])
+            i = j + len(_TEXTTT)
+            continue
+        out.append(body[i:j])
+        out.append(_verb(got[0]) if got[0] else "")
+        i = got[1]
+
+
+def _mathjax_body(x):
+    """x as MathJax's LaTeX: its latex(), with the strings in it as \\verb
+    pieces."""
+    return _verb_texts(str(latex(x)))
+
+
+def _mathjax_macros(body):
+    """The macro definitions MathJax puts before body: each of Sage's standard
+    macros that body or the extra macros use (and those they use in turn), in
+    their order, then \\Bold if anything uses it, then the extra macros.  A
+    macro counts as used when its name occurs in the text, as Sage tests it."""
+    import re
+    user = latex._macros
+    names = [re.match(r"\\newcommand\{(\\[A-Za-z]+)\}", m).group(1) for m in _LATEX_MACROS]
+    used = [False] * len(names)
+    text = body + user
+    changed = True
+    while changed:
+        changed = False
+        for i, n in enumerate(names):
+            if not used[i] and n in text:
+                used[i] = changed = True
+                text += _LATEX_MACROS[i]
+    pre = "".join(m for m, u in zip(_LATEX_MACROS, used) if u)
+    if "\\Bold" in text:
+        pre += _bold_macro()
+    return pre + user
+
+
+_MATHJAX_MODES = {"display": "<html>\\[%s\\]</html>", "inline": "<html>\\(%s\\)</html>",
+                  "display_left": "<html>\\(\\displaystyle %s\\)</html>", "plain": "%s"}
+
+
+class MathJax:
+    """MathJax()(x): x's LaTeX as HTML for MathJax, \\[...\\] in <html>,
+    after the macros it uses (Sage's standard macros, \\Bold) and the extra
+    macros, with < written &lt; (sage.misc.html.MathJax).  eval(x, mode=...)
+    also gives inline (\\(...\\)), display_left and plain (the LaTeX alone);
+    combine_all=True writes a tuple's entries side by side.
+
+    EXAMPLES::
+
+        sage: from sage.misc.html import MathJax
+        sage: mj = MathJax()
+        sage: mj(QQ)
+        <html>\\[\\newcommand{\\Bold}[1]{\\mathbf{#1}}\\Bold{Q}\\]</html>
+        sage: mj('a string')
+        <html>\\[\\verb|a|\\verb| |\\verb|string|\\]</html>
+        sage: mj.eval(Zmod(6), mode='inline')
+        <html>\\(\\newcommand{\\ZZ}{\\Bold{Z}}\\newcommand{\\Bold}[1]{\\mathbf{#1}}\\ZZ/6\\ZZ\\)</html>
+    """
+
+    def __call__(self, x, combine_all=False):
+        return self.eval(x, combine_all=combine_all)
+
+    def eval(self, x, globals=None, locals=None, mode="display", combine_all=False):
+        if mode not in _MATHJAX_MODES:
+            raise ValueError("mode must be either 'display', 'inline', 'display_left' or 'plain'")
+        if combine_all and type(x) is tuple:
+            body = " ".join(_mathjax_body(t) for t in x)
+        else:
+            body = _mathjax_body(x)
+        text = (_mathjax_macros(body) + body).replace("<", "&lt;")
+        if mode == "plain":
+            return text
+        return MathJaxExpr(_MATHJAX_MODES[mode] % text)
+
+
+class _LatexExample:
+    """One of latex_examples' objects: its text is what to try, its LaTeX the
+    example (sage.misc.latex.LatexExamples)."""
+
+    def __init__(self, name, text, tex):
+        self._name, self._text, self._tex = name, text, tex
+
+    def __repr__(self):
+        return self._text
+
+    def _latex_(self):
+        return self._tex
+
+
+class LatexExamples:
+    """Examples of LaTeX that needs a TeX package beyond plain LaTeX:
+    diagram() and knot() (xy-pic), graph() (tkz-graph, on TikZ/pgf) and
+    pstricks() (sage.misc.latex.latex_examples).  Each one's text says which
+    package to add to the preamble; latex() of it is a small example for that
+    package.  Sagebrush shows the LaTeX; it does not typeset it (no TeX
+    installation), so these are for a LaTeX document of your own.
+
+    EXAMPLES::
+
+        sage: from sage.misc.latex import latex_examples
+        sage: print(latex(latex_examples.diagram()).splitlines()[0])
+        \\xymatrix{
+    """
+
+    class diagram(_LatexExample):
+        def __init__(self):
+            _LatexExample.__init__(self, "diagram", (
+            "An example of LaTeX for a commutative diagram, drawn with the xy-pic package.\n"
+            "\n"
+            "Viewing it fails until xy-pic is in the preamble: run\n"
+            "'latex.add_to_preamble(\"\\\\usepackage[matrix,arrow,curve,cmtip]{xy}\")'\n"
+            "and view it again (in a LaTeX document: Sagebrush does not typeset it)."),
+            "\\xymatrix{\n"
+            "A \\ar[r]^{f} \\ar[d]_{g} & B \\ar[d]^{h} \\\\\n"
+            "C \\ar[r]_{k} & D\n"
+            "}")
+
+    class graph(_LatexExample):
+        def __init__(self):
+            _LatexExample.__init__(self, "graph", (
+            "An example of LaTeX for a graph, drawn with the tkz-graph package.\n"
+            "\n"
+            "Viewing it fails until tkz-graph is in the preamble: it needs a recent pgf\n"
+            "and the LaTeX package tkz-graph; run\n"
+            "'latex.add_to_preamble(\"\\\\usepackage{tkz-graph}\")'\n"
+            "and view it again (in a LaTeX document: Sagebrush does not typeset it)."),
+            "\\begin{tikzpicture}\n"
+            "  \\GraphInit[vstyle=Normal]\n"
+            "  \\Vertex{P}\n"
+            "  \\EA(P){Q}\n"
+            "  \\SO(P){R}\n"
+            "  \\Edge(P)(Q)\n"
+            "  \\Edge(Q)(R)\n"
+            "  \\Edge(R)(P)\n"
+            "\\end{tikzpicture}")
+
+    class pstricks(_LatexExample):
+        def __init__(self):
+            _LatexExample.__init__(self, "pstricks", (
+            "An example of LaTeX drawn with the pstricks package (a pendulum and the\n"
+            "forces on its mass).\n"
+            "\n"
+            "Viewing it fails until pstricks is in the preamble: run\n"
+            "'latex.add_to_preamble(\"\\\\usepackage{pstricks}\")'\n"
+            "and view it again with engine='latex' (pstricks does not work with lualatex);\n"
+            "in a LaTeX document: Sagebrush does not typeset it."),
+            "\\begin{pspicture}(0,-3)(2,0)\n"
+            "  \\psline{-}(0,0)(1,-2.5)\n"
+            "  \\qdisk(1,-2.5){3pt}\n"
+            "  \\psline{->}(1,-2.5)(1,-3)\n"
+            "\\end{pspicture}")
+
+    class knot(_LatexExample):
+        def __init__(self):
+            _LatexExample.__init__(self, "knot", (
+            "An example of LaTeX for a knot, drawn with the xy-pic package.\n"
+            "\n"
+            "Viewing it fails until xy-pic's knot features are in the preamble: run\n"
+            "'latex.add_to_preamble(\"\\\\usepackage[graph,knot,poly,curve]{xypic}\")'\n"
+            "and view it again (in a LaTeX document: Sagebrush does not typeset it)."),
+            "\\xygraph{\n"
+            "!{0;/r2pc/:}\n"
+            "[u] !{\\vover} [r] !{\\vunder} [l] !{\\vover}\n"
+            "}")
+
+
+latex_examples = LatexExamples()
+
+
 class SignError(ArithmeticError):
     """oo*0, oo - oo: arithmetic of infinity without a value (as Sage's
     sage.rings.infinity.SignError).
@@ -9183,6 +9979,24 @@ _SIGN_ERRORS = {"mul": "cannot multiply infinity by zero", "div": "cannot multip
                 "add": "cannot add infinity to minus infinity", "sub": "cannot add infinity to minus infinity"}
 
 
-class _LatexExpr(str):
+def _latex_join(a, b):
+    # (a LatexExpr added to anything: the two texts, a space between them
+    # unless one is empty or a space already meets the join, as Sage does)
+    if not a or not b or a.endswith(" ") or b.startswith(" "):
+        return _LatexExpr(a + b)
+    return _LatexExpr(a + " " + b)
+
+
+class LatexExpr(str):
+    # (a string that is LaTeX already: latex() and MathJax keep it as it is)
     def __repr__(self):
         return str(self)
+
+    def __add__(self, other):
+        return _latex_join(str(self), str(other))
+
+    def __radd__(self, other):
+        return _latex_join(str(other), str(self))
+
+
+_LatexExpr = LatexExpr
