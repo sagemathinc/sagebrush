@@ -178,7 +178,7 @@ def fwrite_(nargout, fid, A, precision=None, skip=None, machinefmt=None):
         else:
             lo, hi = {"B": (0, 255), "b": (-128, 127), "H": (0, 65535), "h": (-32768, 32767), "I": (0, 4294967295),
                       "i": (-2147483648, 2147483647), "Q": (0, 2 ** 64 - 1), "q": (-2 ** 63, 2 ** 63 - 1)}[code]
-            n = 0 if v != v else int(min(max(_math.floor(v + 0.5) if v >= 0 else -_math.floor(-v + 0.5), lo), hi)) if abs(v) != _math.inf else (hi if v > 0 else lo)
+            n = 0 if v != v else min(max(_math.trunc(v) + _math.trunc(2 * (v - _math.trunc(v))), lo), hi) if abs(v) != _math.inf else (hi if v > 0 else lo)
             b = struct.pack((">" if big else "<") + code, n)
         if gap:
             raw.seek(gap, 1)

@@ -340,7 +340,7 @@ type Stmt = { line: number; col: number } & (
 );
 
 // (nested: the functions defined in its body, in a file whose functions end with `end`)
-interface FuncDef { name: string; params: string[]; outs: string[]; body: Stmt[]; line: number; args: ArgEntry[]; nested?: FuncDef[] }
+interface FuncDef { name: string; params: string[]; outs: string[]; body: Stmt[]; line: number; args: ArgEntry[]; outArgs?: ArgEntry[]; nested?: FuncDef[] }
 
 /** an entry of an `arguments` block: x (1,:) double {mustBeNumeric} = 0, or opts.Name ... */
 /** a classdef file: the class's definition, and the local functions after it */
@@ -685,6 +685,7 @@ class Parser {
     }
     const body: Stmt[] = [];
     const args: ArgEntry[] = [];
+    const outArgs: ArgEntry[] = [];
     const nested: FuncDef[] = [];
     while (true) {
       this.skipSeps();
@@ -699,10 +700,13 @@ class Parser {
         continue;
       }
       if (this.at("end")) { this.next(); break; }
-      if (!body.length && !nested.length && this.atArgumentsBlock()) { this.argumentsBlock(args); continue; }
+      if (!body.length && !nested.length && this.atArgumentsBlock()) { this.argumentsBlock(args, outArgs, outs); continue; }
       body.push(...this.statementAndSep());
     }
-    return nested.length ? { name, params, outs, body, line: ft.line, args, nested } : { name, params, outs, body, line: ft.line, args };
+    const f: FuncDef = { name, params, outs, body, line: ft.line, args };
+    if (outArgs.length) f.outArgs = outArgs;
+    if (nested.length) f.nested = nested;
+    return f;
   }
 
   /** whether the file starts with classdef (after blank lines and comments) */
@@ -869,8 +873,8 @@ class Parser {
     return t.t === "id" && t.v === "arguments" && (u.t === "nl" || (u.t === "op" && u.v === "(" && u.line === t.line) || (u.t === "op" && u.v === ";"));
   }
 
-  /** an arguments block's entries (Output blocks are skipped; Repeating is not supported) */
-  argumentsBlock(out: ArgEntry[]) {
+  /** an arguments block's entries, an Output block's in outArgs (Repeating is not supported) */
+  argumentsBlock(out: ArgEntry[], outArgs: ArgEntry[], outs: string[]) {
     const kw = this.next();
     const attrs: string[] = [];
     if (this.eat("(")) {
@@ -891,6 +895,8 @@ class Parser {
       const name = this.ident();
       let field: string | null = null;
       if (this.at(".") && this.peek(1).t === "id") { this.next(); field = this.next().v; }
+      if (output && (field !== null || !outs.includes(name))) this.fail(`'${field === null ? name : `${name}.${field}`}' in the arguments (Output) block is not an output of the function`, t);
+      if (output && name === "varargout") this.fail("varargout in an arguments (Output) block is not supported yet", t);
       let dims: (number | null)[] | null = null;
       if (this.at("(") && this.peek().line === t.line) {
         this.next();
@@ -925,7 +931,8 @@ class Parser {
       }
       let dflt: Expr | null = null;
       if (this.eat("=")) dflt = this.expr();
-      if (!output) out.push({ name, field, dims, cls, validators, dflt, line: t.line });
+      if (output && dflt) this.fail("an output argument cannot have a default value", t);
+      (output ? outArgs : out).push({ name, field, dims, cls, validators, dflt, line: t.line });
     }
   }
 
@@ -1586,10 +1593,13 @@ class Emitter {
         for (const n of f.nested) this.funcDef(n, { py: nfns.get(n.name), nest });
       }
       this.emit(`_L = ${f.line}`);
+      if (f.outArgs) this.outputChecks(f, scope);
       this.emit("try:");
       this.indent(() => {
         this.argumentChecks(f, scope);
         this.stmts(f.body, scope);
+        // (inside the try: an output's validation error is traced to its line)
+        if (f.outArgs) this.emit(`return ${this.retExpr(f)}`);
       });
       this.emit("except BaseException as _e:");
       // (a private file's function: its frame quotes that file's lines, not those of a path function of the name)
@@ -1640,6 +1650,24 @@ class Emitter {
     }
   }
 
+  /** _oc, what a function with an arguments (Output) block returns through: the outputs asked for, converted and
+   * validated as the block says (its parameters are the outputs, so the function's own variables stay as they are) */
+  outputChecks(f: FuncDef, scope: Scope) {
+    this.emit(`def _oc(_nargout, ${f.outs.map(pyName).join(", ")}):`);
+    this.indent(() => {
+      this.emit("nonlocal _L");
+      for (const a of f.outArgs!) {
+        const k = f.outs.indexOf(a.name);
+        this.emit(`if ${k === 0 ? "True" : `_nargout > ${k}`}:`);
+        this.indent(() => {
+          this.emit(`_L = ${a.line}`);
+          this.emitArgCheck(pyName(a.name), a, `(${JSON.stringify(a.name)},)`, scope);
+        });
+      }
+      this.emit(`return ${this.retCall(f)}`);
+    });
+  }
+
   emitArgCheck(v: string, a: ArgEntry, pos: string, scope: Scope) {
     if (a.dims || a.cls) {
       const dims = a.dims ? `[${a.dims.map((d) => (d === null ? "None" : `${d}`)).join(", ")}]` : "None";
@@ -1658,6 +1686,10 @@ class Emitter {
   }
 
   retExpr(f: FuncDef) {
+    return f.outArgs ? `_oc(_nargout, ${f.outs.map(pyName).join(", ")})` : this.retCall(f);
+  }
+
+  retCall(f: FuncDef) {
     const varargout = f.outs[f.outs.length - 1] === "varargout";
     // (an output that is also an argument may still be the caller's value: b = f(a) of function x = f(x))
     const out = (n: string) => (!f.params.includes(n) ? pyName(n) : n === "varargin" ? `_m.cp(${pyName(n)})` : `_m.own(${pyName(n)}, _a)`);
@@ -2579,7 +2611,7 @@ export function checkTreeDepth(stmts: Stmt[], functions: FuncDef[]): void {
   for (let k = 0; k < fns.length; k++) {
     const f = fns[k];
     pushStmts(f.body, 1);
-    for (const a of f.args) { for (const v of a.validators) pushExpr(v, 1, a.line, 1); pushExpr(a.dflt, 1, a.line, 1); }
+    for (const a of [...f.args, ...(f.outArgs ?? [])]) { for (const v of a.validators) pushExpr(v, 1, a.line, 1); pushExpr(a.dflt, 1, a.line, 1); }
     if (f.nested) fns.push(...f.nested);
   }
   while (stack.length) {
