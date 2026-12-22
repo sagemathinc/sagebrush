@@ -49,16 +49,6 @@
   "owner": "NumPy shim",
   "reason": "String argmin and argmax compare values by Unicode code point. isMax selects the direction."
  },
- "src/runtime/numpy.ts :: arrayInput :: if (!(c >= -9223372036854775808 && c <= 9223372036854775807)) raise(T.ValueError, \"Maximum allowed size exceeded\"); #0": {
-  "class": "none",
-  "owner": "NumPy shim",
-  "reason": "NumPy checks whether the element count fits in npy_intp."
- },
- "src/runtime/numpy.ts :: arrayInput :: if (Number(ndmin) > MAX_DIMS) raise(T.ValueError, `ndmin must be <= ndmax (${MAX_DIMS})`); #0": {
-  "class": "none",
-  "owner": "NumPy shim",
-  "reason": "NumPy's NPY_MAXDIMS bounds ndmin before array construction."
- },
  "src/runtime/numpy.ts :: arrayTooBig :: if (bytes > INTP_MAX) raise(T.ValueError, \"array is too big; `arr.size * arr.dtype.itemsize` is larger than the maximum possible size.\"); #0": {
   "class": "none",
   "owner": "NumPy shim",
