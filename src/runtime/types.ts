@@ -2022,6 +2022,20 @@ function scanInt(t: IntText, base: number): IntScan {
   // passes, leading, trailing and body: never by a position, which the
   // trailing pass counts from the other end, the hardening review PR134-INTR-1)
   let work = 0;
+  // Signed hex coefficient lists from the engine: validate a plain
+  // token in one pass. Stay within a polling interval, accounting
+  // for the scan even on a miss. intOfScan still admits the digits.
+  if (base === 16 && typeof t === "string" && n < POLL) {
+    if (/^-?[0-9a-fA-F]+$/.test(t)) {
+      r.ok = true;
+      r.neg = t[0] === "-";
+      r.start = r.neg ? 1 : 0;
+      r.end = n;
+      r.digits = n - r.start;
+      return r;
+    }
+    work = n;
+  }
   const poll = () => {
     if (++work >= POLL) {
       work = 0;
