@@ -182,7 +182,9 @@ export const LATEX_LAZY_CAPS = {
   // Dec 20, the local .sty bound fallback's checks merged with master (23,071 / 9,412 measured, + 64 each)
   // Dec 21, #19470 (pages.ts's measurePage and pageSlices) merged with master after #19573 (25,331 / 10,247 measured, + 64 each)
   // (#22072: shipped CI job 157451435565 measured 25,401 raw; TESTS's packaged build measured 10,279 gzip, + 64 each)
-  TOOLS: { label: "the LaTeX agent tools' chunk", raw: 25465, gzip: 10343 },
+  // (#19379: check's lines for an environment ended by another's \end, or never ended (#19368): 25,729 raw and 10,379
+  //  gzip on the shipped build at 967cbf28, Node 24, + 64 each)
+  TOOLS: { label: "the LaTeX agent tools' chunk", raw: 25793, gzip: 10443 },
   // (the presenter: web/latex/present.ts with overlay.ts, fetched only when Present is pressed)
   PRESENT: { label: "the LaTeX presenter's chunk", raw: 16 * 1024, gzip: 6 * 1024 },
   // (a published document opened read only, doc.ts: fetched only for a /?tex-doc= link, the articles';
