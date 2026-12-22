@@ -1,4 +1,5 @@
-"""More of MATLAB's built-ins, for lib/_matlab.py: split, join and replace, the
+"""More of MATLAB's built-ins, for lib/_matlab.py: split, join, replace and
+the functions that take text apart by a pattern or a position, the
 conversions between numbers and binary or hexadecimal text (dec2bin,
 dec2hex, bin2dec, hex2dec), sub2ind and ind2sub, and mat2cell, as their
 documentation pages describe them.  Where a page leaves a case open,
@@ -18,9 +19,9 @@ _WSPACE = " \t\n\r\f\v"  # (isspace's characters)
 # ------------------------------------------------------------------ text: split and replace
 
 
-def _texts(v, name, what="str"):
-    """v's elements as Python strings, its dimensions, and whether it is a
-    string (or string array): a character vector, string, string array or
+def _texts(v, name, what="str", gone=False):
+    """v's elements as Python strings (with gone, a missing one as None; else
+    it is refused), its dimensions, and whether it is a string (or string array): a character vector, string, string array or
     cell array of character vectors"""
     t = type(v)
     if t is Char:
@@ -29,11 +30,11 @@ def _texts(v, name, what="str"):
             raise _err("%s: %s must be a character vector, not a character matrix." % (name, what))
         return [v.text()], (1, 1), False
     if t is Str:
-        if v.s is None:
+        if v.s is None and not gone:
             raise _err("%s: %s must not be a missing string." % (name, what))
         return [v.s], (1, 1), True
     if t is StrArr:
-        if any(s is None for s in v.a):
+        if not gone and any(s is None for s in v.a):
             raise _err("%s: %s must not contain missing strings." % (name, what))
         return list(v.a), v.shape, True
     if t is Cell:
@@ -170,7 +171,7 @@ def replace_(nargout, *args):
     documentation does not say which wins."""
     if len(args) != 3:
         raise _err("Not enough input arguments." if len(args) < 3 else "Too many input arguments.")
-    texts, dims, _ = _texts(args[0], "replace")
+    texts, dims, _ = _texts(args[0], "replace", gone=True)
     olds, odims, _ = _texts(args[1], "replace", "old")
     news, ndims, _ = _texts(args[2], "replace", "new")
     if any(o == "" for o in olds):
@@ -181,6 +182,8 @@ def replace_(nargout, *args):
         news = news * len(olds)
 
     def one(t):
+        if t is None:
+            return None
         out = []
         i = 0
         while i < len(t):
@@ -271,6 +274,329 @@ def join_(nargout, *args):
             sub[dim] = 0
         out.append("".join(parts))
     return _as(out, O, isstr)
+
+
+# ------------------------------------------------------------------ text by a pattern or a position
+
+
+def _like_input(v, out, dims):
+    """the results for v's elements in v's own class: a character vector, a string (array) or a cell array"""
+    return Char(out[0]) if type(v) is Char else _as(out, dims, type(v) is not Cell)
+
+
+def _for_each(v, dims, name, what):
+    """a pattern, a position or new text for each element of a text array of size dims: one for all of them, or an
+    array of that size"""
+    n = _m._prod(dims)
+    if _m._isnumlike(v) and type(v) is not Char:
+        items = [float(x) for x in _m._farr(v).real.reshape(-1)]
+        if any(not (x >= 0 and x == _math.floor(x)) or x == _math.inf for x in items):
+            raise _err("%s: %s must be nonnegative integers." % (name, what))
+        items, d = [int(x) for x in items], _m._dims(v)
+    else:
+        items, d, _ = _texts(v, name, what)
+        if what != "the new text" and "" in items:
+            raise _err("%s: %s must not be empty text." % (name, what))
+    if len(items) == 1:
+        return items * n
+    if tuple(d) != tuple(dims):
+        raise _err("%s: %s must be one value, or an array of the same size as str." % (name, what))
+    return items
+
+
+def _past(name, k):
+    return _err("%s: the position is outside the text of element %d." % (name, k + 1))
+
+
+def _extract(name, after):
+    def f(nargout, *args):
+        if len(args) != 2:
+            raise _err("Not enough input arguments." if len(args) < 2 else "Too many input arguments.")
+        texts, dims, isstr = _texts(args[0], name, gone=True)
+        at = _for_each(args[1], dims, name, "the pattern or position")
+        out = []
+        for k, (t, p) in enumerate(zip(texts, at)):
+            if t is None:
+                out.append(None)
+            elif type(p) is int:
+                # (the character at the position is left out of either part)
+                if not (p <= len(t) if after else 1 <= p <= len(t) + 1):
+                    raise _past(name, k)
+                out.append(t[p:] if after else t[:p - 1])
+            else:
+                i = t.find(p)
+                # (no match: a missing string, or '' where text is character vectors)
+                out.append((None if isstr else "") if i < 0 else t[i + len(p):] if after else t[:i])
+        return _like_input(args[0], out, dims)
+    f.__doc__ = ("%s(str, pat), %s(str, pos): the text %s the first match of pat, or the character at pos, which it does "
+                 "not include" % (name, name, "after" if after else "before"))
+    _bi(name)(f)
+
+
+_extract("extractAfter", True)
+_extract("extractBefore", False)
+
+
+def _insert(name, after):
+    def f(nargout, *args):
+        if len(args) != 3:
+            raise _err("Not enough input arguments." if len(args) < 3 else "Too many input arguments.")
+        texts, dims, _ = _texts(args[0], name, gone=True)
+        at = _for_each(args[1], dims, name, "the pattern or position")
+        new = _for_each(args[2], dims, name, "the new text") if not _m._isnumlike(args[2]) or type(args[2]) is Char else None
+        if new is None:
+            raise _err("%s: the new text must be text." % name)
+        out = []
+        for k, (t, p, w) in enumerate(zip(texts, at, new)):
+            if t is None:
+                out.append(None)
+            elif type(p) is int:
+                i = p if after else p - 1
+                if not 0 <= i <= len(t):
+                    raise _past(name, k)
+                out.append(t[:i] + w + t[i:])
+            else:
+                out.append(t.replace(p, p + w if after else w + p))
+        return _like_input(args[0], out, dims)
+    f.__doc__ = ("%s(str, pat, newText), %s(str, pos, newText): str with newText %s every match of pat, or the character "
+                 "at pos" % (name, name, "after" if after else "before"))
+    _bi(name)(f)
+
+
+_insert("insertAfter", True)
+_insert("insertBefore", False)
+
+
+def _spans(name, args, extra):
+    """extractBetween, replaceBetween and eraseBetween's arguments: the texts, their size, whether they are strings,
+    for each text the [start, end) of every part between its two marks, and the arguments between these and the options"""
+    if len(args) < 3 + extra:
+        raise _err("Not enough input arguments.")
+    opts = args[3 + extra:]
+    texts, dims, isstr = _texts(args[0], name, gone=True)
+    numeric = [_m._isnumlike(a) and type(a) is not Char for a in args[1:3]]
+    if numeric[0] != numeric[1]:
+        raise _err("%s: the start and the end must both be text or both be positions." % name)
+    # (between patterns these are left out, between positions the characters there are included)
+    inclusive = numeric[0]
+    if opts:
+        b = _m._text(opts[1]).lower() if len(opts) == 2 and _m._istext(opts[0]) and _m._istext(opts[1]) \
+            and _m._text(opts[0]).lower() == "boundaries" else None
+        if b not in ("inclusive", "exclusive"):
+            raise _err("%s: the option is 'Boundaries', 'inclusive' or 'exclusive'." % name)
+        inclusive = b == "inclusive"
+    starts = _for_each(args[1], dims, name, "the start")
+    ends = _for_each(args[2], dims, name, "the end")
+    spans = []
+    for k, (t, a, b) in enumerate(zip(texts, starts, ends)):
+        found = []
+        if t is None:
+            pass
+        elif numeric[0]:
+            i, j = (a - 1, b) if inclusive else (a, b - 1)
+            if a < 1 or b > len(t) or i > j:
+                raise _past(name, k)
+            found.append((i, j))
+        else:
+            i = t.find(a)
+            while i >= 0:
+                j = t.find(b, i + len(a))
+                if j < 0:
+                    break
+                found.append((i, j + len(b)) if inclusive else (i + len(a), j))
+                i = t.find(a, j + len(b))
+        spans.append(found)
+    return texts, dims, isstr, spans, args[3:3 + extra]
+
+
+@_bi("extractBetween")
+def extractBetween_(nargout, *args):
+    """extractBetween(str, start, end), with 'Boundaries': the text between every start and the end after it, or from
+    one position to another; the parts of each element along the first trailing dimension of str of size 1"""
+    texts, dims, isstr, spans, _ = _spans("extractBetween", args, 0)
+    parts = [[None] if t is None else [t[i:j] for i, j in s] for t, s in zip(texts, spans)]
+    n = len(parts[0]) if parts else 1
+    if any(len(p) != n for p in parts):
+        raise _err("extractBetween: every element of str must have the same number of matches; extract from them one at a time.")
+    dims = list(dims)
+    big = [k for k, d in enumerate(dims) if d != 1]
+    dim = big[-1] + 1 if big else 0
+    while len(dims) <= dim:
+        dims.append(1)
+    # (that dimension is the last of size over 1, so the parts follow one another in column-major order)
+    dims[dim] = n
+    out = [p[k] for k in range(n) for p in parts]
+    return _as(out, dims, isstr) if out or not isstr else StrArr([], dims)
+
+
+def _replaced(texts, spans, new):
+    out = []
+    for t, found, w in zip(texts, spans, new):
+        if t is not None:
+            for i, j in reversed(found):
+                t = t[:i] + w + t[j:]
+        out.append(t)
+    return out
+
+
+@_bi("replaceBetween")
+def replaceBetween_(nargout, *args):
+    """replaceBetween(str, start, end, newText), with 'Boundaries': str with the text between every start and the end
+    after it, or from one position to another, replaced"""
+    texts, dims, _, spans, (new,) = _spans("replaceBetween", args, 1)
+    if _m._isnumlike(new) and type(new) is not Char:
+        raise _err("replaceBetween: the new text must be text.")
+    return _like_input(args[0], _replaced(texts, spans, _for_each(new, dims, "replaceBetween", "the new text")), dims)
+
+
+@_bi("eraseBetween")
+def eraseBetween_(nargout, *args):
+    """eraseBetween(str, start, end), with 'Boundaries': str without the text between every start and the end after it,
+    or from one position to another"""
+    texts, dims, _, spans, _ = _spans("eraseBetween", args, 0)
+    return _like_input(args[0], _replaced(texts, spans, [""] * len(texts)), dims)
+
+
+@_bi("count")
+def count_(nargout, *args):
+    """count(str, pat), count(str, pat, 'IgnoreCase', true): the number of matches of pat in each element of str, from
+    the left, no text matched twice; of several patterns, all of their matches"""
+    if len(args) not in (2, 4):
+        raise _err("Not enough input arguments." if len(args) < 2 else "count: the option is 'IgnoreCase', true or false.")
+    fold = False
+    if len(args) == 4:
+        if not _m._istext(args[2]) or _m._text(args[2]).lower() != "ignorecase":
+            raise _err("count: the option is 'IgnoreCase', true or false.")
+        fold = bool(_m.cond(args[3]))
+    texts, dims, _ = _texts(args[0], "count")
+    pats, _, _ = _texts(args[1], "count", "pat")
+    if "" in pats:
+        raise _err("count: pat must not be empty text.")
+    if fold:
+        texts, pats = [t.lower() for t in texts], [q.lower() for q in pats]
+    out = []
+    for t in texts:
+        if len(pats) == 1:
+            out.append(float(t.count(pats[0])))
+            continue
+        n = i = 0
+        while i < len(t):
+            hit = next((q for q in pats if t.startswith(q, i)), None)
+            n += hit is not None
+            i += len(hit) if hit is not None else 1
+        out.append(float(n))
+    return _m._box(np.array(out).reshape(_m._stored(dims)))
+
+
+def _one_char(v, name, what):
+    c = _m._text(v) if _m._istext(v) else None
+    if c is None or len(c) != 1:
+        raise _err("%s: the character to %s must be one character." % (name, what))
+    return c
+
+
+@_bi("strip")
+def strip_(nargout, *args):
+    """strip(str), strip(str, side), strip(str, c), strip(str, side, c): str without the whitespace, or the character c,
+    at both ends or at the side 'left' or 'right'"""
+    if not 1 <= len(args) <= 3:
+        raise _err("Not enough input arguments." if not args else "Too many input arguments.")
+    rest, side, chars = list(args[1:]), "both", _WSPACE
+    if rest and _m._istext(rest[0]) and (_m._text(rest[0]) or "").lower() in ("left", "right", "both"):
+        side = _m._text(rest.pop(0)).lower()
+    if len(rest) > 1:
+        raise _err("strip: the side must be 'left', 'right' or 'both'.")
+    if rest:
+        chars = _one_char(rest[0], "strip", "remove")
+    f = {"left": str.lstrip, "right": str.rstrip, "both": str.strip}[side]
+    texts, dims, _ = _texts(args[0], "strip", gone=True)
+    return _like_input(args[0], [None if t is None else f(t, chars) for t in texts], dims)
+
+
+@_bi("pad")
+def pad_(nargout, *args):
+    """pad(str), pad(str, n), with a side and a character: str with spaces, or the character, added at the right, the
+    left or both sides, to n characters or the longest element's length"""
+    if not 1 <= len(args) <= 4:
+        raise _err("Not enough input arguments." if not args else "Too many input arguments.")
+    texts, dims, _ = _texts(args[0], "pad", gone=True)
+    rest, side, c = list(args[1:]), "right", " "
+    n = max([len(t) for t in texts if t is not None], default=0)
+    if rest and _m._isnumlike(rest[0]) and type(rest[0]) is not Char:
+        x = _m._real_scalar(rest.pop(0), "numberOfCharacters")
+        if not (x >= 0 and x == _math.floor(x) and _math.isfinite(x)):
+            raise _err("pad: the number of characters must be a nonnegative integer.")
+        n = int(x)
+    if rest and _m._istext(rest[0]) and (_m._text(rest[0]) or "").lower() in ("left", "right", "both"):
+        side = _m._text(rest.pop(0)).lower()
+    if len(rest) > 1:
+        raise _err("pad: the side must be 'left', 'right' or 'both'.")
+    if rest:
+        c = _one_char(rest[0], "pad", "pad with")
+    # (admitted before it is made: a character of a Python string is four bytes at most)
+    _m._admit_bytes(4 * sum(max(n - len(t), 0) for t in texts if t is not None), "pad to %d characters" % n)
+
+    def one(t):
+        k = max(n - len(t), 0) if t is not None else 0
+        # (both sides: an odd one goes to the right, as pad's page shows)
+        left = {"left": k, "right": 0, "both": k // 2}[side]
+        return c * left + t + c * (k - left) if k else t
+    return _like_input(args[0], [one(t) for t in texts], dims)
+
+
+@_bi("erase")
+def erase_(nargout, *args):
+    """erase(str, match): str without the matches of match, one or several"""
+    if len(args) != 2:
+        raise _err("Not enough input arguments." if len(args) < 2 else "Too many input arguments.")
+    return replace_(1, args[0], args[1], Char(""))
+
+
+@_bi("reverse")
+def reverse_(nargout, *args):
+    """reverse(str): each element of str with its characters in the opposite order"""
+    if len(args) != 1:
+        raise _err("Not enough input arguments." if not args else "Too many input arguments.")
+    texts, dims, _ = _texts(args[0], "reverse", gone=True)
+    return _like_input(args[0], [None if t is None else t[::-1] for t in texts], dims)
+
+
+@_bi("append")
+def append_(nargout, *args):
+    """append(str1, ..., strN): the texts joined element by element, white space kept, with implicit expansion; a string
+    array if any input is one, else a cell array if any is, else a character vector"""
+    if not args:
+        raise _err("Not enough input arguments.")
+    acc = None
+    for a in args:
+        t, d, _ = _texts(a, "append", "an input", gone=True)
+        if acc is None:
+            acc = t, tuple(d)
+        else:
+            pairs, dims = _m._str_pairs(acc[0], acc[1], t, tuple(d))
+            acc = [None if x is None or y is None else x + y for x, y in pairs], dims
+    kinds = [type(a) for a in args]
+    if Str in kinds or StrArr in kinds:
+        return _as(acc[0], acc[1], True)
+    return _as(acc[0], acc[1], False) if Cell in kinds else Char(acc[0][0])
+
+
+@_bi("splitlines")
+def splitlines_(nargout, *args):
+    """splitlines(str): str divided at its newlines, as split does"""
+    if len(args) != 1:
+        raise _err("Not enough input arguments." if not args else "Too many input arguments.")
+    return split_(1, args[0], StrArr(["\r\n", "\n", "\r"], (1, 3)))
+
+
+@_bi("strings")
+def strings_(nargout, *args):
+    """strings, strings(n), strings(m, n, ...): an array of strings without characters"""
+    if any(_m._istext(a) for a in args):
+        raise _err("strings: the sizes must be numeric.")
+    d, _ = _m._dimsarg(args, "strings")
+    with _m._made(d, 8, native=16):
+        return _m._strarr([""] * _m._prod(d), d)
 
 
 # ------------------------------------------------------------------ numbers as binary and hexadecimal text

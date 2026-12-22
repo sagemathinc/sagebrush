@@ -443,7 +443,7 @@
     "name": "rmmissing",
     "kind": "function",
     "signature": "R = rmmissing(A)\nR = rmmissing(A, dim)\nR = rmmissing(___, 'MinNumMissing', n)\nR = rmmissing(___, 'MissingLocations', L)\n[R, TF] = rmmissing(___)",
-    "summary": "Missing values (NaN) removed: a vector's entries, or the rows (or the slices along a dimension) that hold them.",
+    "summary": "Missing values (NaN, NaT, missing strings, '' in a cell array of character vectors) removed: a vector's entries, or the rows (or the slices along a dimension) that hold them.",
     "doc": "The default dimension is the first whose size isn't 1: a matrix loses its rows that hold a missing value, `dim` 2 its columns. 'MinNumMissing' removes only the slices with at least that many. 'MissingLocations' gives the missing entries instead of NaN. TF marks the slices removed. Integer, logical and char data have no missing value.",
     "examples": [
       {

@@ -479,7 +479,26 @@ def _arr(v):
 
 
 def _vo_op(name, a, b):
-    """an operator with a datetime, duration or calendarDuration operand: lib/_matlab_datetime.py's binop"""
+    """an operator with a datetime, duration or calendarDuration operand: lib/_matlab_datetime.py's binop; with a missing
+    one, the operator on the other operand's own missing value, and a comparison of two is false but for ~="""
+    if type(a) is Missing or type(b) is Missing:
+        if name in ("eq", "ne", "lt", "le", "gt", "ge"):
+            f = _B[name].call
+            if type(a) is Missing and type(b) is Missing:
+                return f(1, [_missing_as(a, 0.0), _missing_as(b, 0.0)])
+            x = b if type(a) is Missing else a
+            if type(x) is Char:
+                x = string_(x)
+            if type(x) is not Str and type(x) is not StrArr and not isinstance(x, ValueObj):
+                x = _box(_farr(x))
+            return f(1, [_missing_as(a, x), x] if type(a) is Missing else [x, _missing_as(b, x)])
+        if name == "plus":
+            x = b if type(a) is Missing else a
+            if type(x) is Str or type(x) is StrArr:
+                return _str_plus(_missing_as(a, x), x) if type(a) is Missing else _str_plus(x, _missing_as(b, x))
+        raise _err("Operator '%s' is not supported for operands of type 'missing'."
+                   % {"plus": "+", "minus": "-", "times": ".*", "mtimes": "*", "rdivide": "./", "mrdivide": "/", "uminus": "-",
+                      "power": ".^", "mpower": "^", "colon": ":"}.get(name, name))
     import _matlab_datetime
     return _matlab_datetime.binop(name, a, b)
 
@@ -2043,6 +2062,64 @@ class ValueObj:
     setprop(name, v) (dot access), and binop(name, other, swapped) for the operators it supports."""
     __slots__ = ()
     _value_class = True
+
+
+class Missing(ValueObj):
+    """missing: an array of missing values without a class of their own yet; assigned into or joined with other values
+    they become that class's (_missing_as)"""
+    __slots__ = ("a", "shape")
+    mclass = "missing"
+    fill = float("nan")
+
+    def __init__(self, shape):
+        self.shape = _canon_dims(shape)
+        self.a = np.full(_prod(self.shape), np.nan)
+
+    def _like(self, items, shape):
+        return Missing(shape)
+
+    def copy(self):
+        return Missing(self.shape)
+
+    def convert(self, v):
+        if type(v) is Missing:
+            return v
+        raise _err("Conversion to missing from %s is not possible." % class_(v), "MATLAB:invalidConversion")
+
+    def missing(self):
+        return np.ones(len(self.a), dtype=bool)
+
+    def texts(self, fmt=None):
+        return ["<missing>"] * len(self.a)
+
+    def elem_text(self):
+        return "<missing>"
+
+    def blocks(self):
+        import _matlab_datetime
+        return _matlab_datetime._blocks_of(self, self.texts())
+
+    def getprop(self, name):
+        raise _err("Dot indexing is not supported for variables of this type.")
+
+    def setprop(self, name, v):
+        raise _err("Unable to perform assignment because dot indexing is not supported for variables of this type.")
+
+
+def _missing_as(m, v):
+    """m's missing values as v's class has them: NaN, NaT or <missing> (missing's page); a class without a missing
+    value refuses them"""
+    n = len(m.a)
+    if type(v) is Missing:
+        return m
+    if isinstance(v, ValueObj):
+        return v._like([v.fill] * n, m.shape)
+    c = class_(v)
+    if c == "string":
+        return _strarr([None] * n, m.shape)
+    if c in ("double", "single"):
+        return _box(np.full(_stored(m.shape), np.nan, dtype=np.float32 if c == "single" else np.float64))
+    raise _err("Conversion to %s from missing is not possible." % c, "MATLAB:invalidConversion")
 
 
 class StrArr:
@@ -3854,6 +3931,8 @@ def _assign_paren_any(cur, args, v, brace=False):
         if cur is not None and not _isempty_double(cur):
             return _delete(cur, args)
         v = v.v
+    if type(v) is Missing and cur is not None and not _isempty_double(cur) and type(cur) is not Cell:
+        v = _missing_as(v, cur)
     if type(cur) is Sparse and not brace:
         return _sp.assign(cur, args, v)
     tv = type(v)
@@ -4252,6 +4331,16 @@ def _cat(vals, dim, narrow=True, keep=None):
     imaginary part is made real unless narrow is false. A container's elements are copied into the
     result (vcat copies the rows narrow false leaves), but those of keep, the old value of the
     variable assigned (c = [c, x], src/matlab.ts), move to it, so that c does not grow by copying c"""
+    if any(type(v) is Missing for v in vals):
+        # (missing beside values of a class becomes that class's own; a cell array takes it as an element)
+        to = next((v for v in vals if type(v) is Cell), None)
+        if to is not None:
+            vals = [Cell([v], (1, 1)) if type(v) is Missing else v for v in vals]
+        else:
+            known = [v for v in vals if type(v) is not Missing and not _isempty_double(v)]
+            to = next((v for v in known if type(v) is Str or type(v) is StrArr or isinstance(v, ValueObj)), known[0] if known else None)
+            if to is not None:
+                vals = [_missing_as(v, to) if type(v) is Missing else v for v in vals]
     for v in vals:
         if type(v) is Sparse:
             r = _sp.cat(vals, dim)
@@ -4860,6 +4949,8 @@ def _brief(v, in_cell):
         return "%s string" % _dimstr(d) if in_cell else "[%s string]" % _dimstr(d)
     if isinstance(v, ValueObj):
         # (a datetime, duration or calendarDuration: one is its text, {[09-Jan-2019]}; more, {1×3 datetime})
+        if type(v) is Missing:
+            return "%s missing" % _dimstr(d) if in_cell else "[%s missing]" % _dimstr(d)
         if len(v.a) == 1:
             return "[%s]" % v.elem_text() if in_cell else v.elem_text()
         return "%s %s" % (_dimstr(d), cls) if in_cell else "[%s %s]" % (_dimstr(d), cls)
@@ -6029,8 +6120,12 @@ def isreal_(x):
 
 def _convert(x, cls):
     t = type(x)
-    if t is Str and cls in ("double", "single"):
-        return _B["str2double"].f(1, x)
+    if (t is Str or t is StrArr) and cls in ("double", "single"):
+        # (each string read as a number, NaN when it is none or missing: double's page)
+        r = _B["str2double"].f(1, x)
+        return r if cls == "double" else _convert(r, cls)
+    if t is Missing and cls in ("double", "single"):
+        return _missing_as(x, 0.0 if cls == "double" else np.zeros((1, 1), dtype=np.float32))
     if t is Cell or t is Struct or t is Str or t is StrArr or _iscallable(x):
         raise _err("Conversion to %s from %s is not possible." % (cls, class_(x)), "MATLAB:invalidConversion")
     a = _arr(x)
@@ -6170,8 +6265,11 @@ def string_(x, *rest):
 
 @_bs("strlength")
 def strlength_(x):
+    # (a missing string has length NaN, strlength's page)
     if type(x) is StrArr:
-        return _box(np.array([float(len(s)) for s in x.a]).reshape(_stored(x.shape)))
+        return _box(np.array([_math.nan if s is None else float(len(s)) for s in x.a]).reshape(_stored(x.shape)))
+    if type(x) is Str and x.s is None:
+        return _math.nan
     if type(x) is Cell:
         return _box(np.array([float(len(_text(s))) for s in x.a]).reshape(_stored(x.shape)))
     return float(len(_text(x)))
@@ -6189,6 +6287,8 @@ def cellstr_(x, *rest):
         # (each row without its trailing white space, but for the significant kind, no-break spaces: cellstr's page)
         rows = [r.rstrip(_STRCAT_WS) for r in x.rows()] if x.a.size else [""]
         return Cell([Char(r) for r in rows], (len(rows), 1))
+    if type(x) in (Str, StrArr) and None in _strings_of(x):
+        raise _err("cellstr of a missing string is not supported in Sagebrush.")
     if type(x) is Str:
         return Cell([Char(x.s)], (1, 1))
     if type(x) is StrArr:
@@ -10025,6 +10125,8 @@ def _fmt_items(args):
     items = []
     for a in args:
         t = type(a)
+        if (t is Str or t is StrArr) and None in _strings_of(a):
+            raise _err("Formatting a missing string is not supported in Sagebrush: replace it first, as in s(ismissing(s)) = \"none\".")
         if t is Char:
             items.append(a.text())
         elif t is Str:
@@ -10522,6 +10624,8 @@ def str2double_(x):
         return _math.nan
     if type(x) is Char and x.a.ndim == 2 and _dims(x)[0] > 1:
         return _box(np.array([(_parse_number(r) if _parse_number(r) is not None else _math.nan) for r in x.rows()]).reshape((1, -1)))
+    if type(x) is Str and x.s is None:
+        return _math.nan
     v = _parse_number(_text(x))
     return _math.nan if v is None else v
 
@@ -10572,6 +10676,8 @@ def _str2num_eval(text, nargout):
 def str2num_(nargout, s):
     """str2num: numbers and matrices of numbers read directly; other text evaluated as MATLAB does"""
     # MATLAB rejects separately bracketed rows, but accepts brackets spanning rows.
+    if type(s) is Str and s.s is None:
+        raise _err("str2num of a missing string is not supported in Sagebrush.")
     lines = s.rows() if type(s) is Char else [_text(s)]
     if len(lines) > 1 and all(r.strip().startswith("[") and r.strip().endswith("]") for r in lines):
         out = np.zeros((0, 0))
@@ -10619,10 +10725,11 @@ def _textlike_map(x, f):
     t = type(x)
     if t is Cell:
         return Cell([_textlike_map(e, f) for e in x.a], x.shape)
+    # (a missing string stays missing)
     if t is Str:
-        return Str(f(x.s))
+        return Str(f(x.s)) if x.s is not None else x
     if t is StrArr:
-        return StrArr([f(s) for s in x.a], x.shape)
+        return StrArr([None if s is None else f(s) for s in x.a], x.shape)
     if t is Char:
         if _dims(x)[0] > 1:
             return _rows_char([f(r) for r in x.rows()])
@@ -10907,6 +11014,11 @@ def _text_size_key(d):
 def strfind_(s, pat):
     if type(s) is Cell:
         return Cell([strfind_(e, pat) for e in s.a], s.shape)
+    if type(s) is StrArr:
+        # (a string array: a cell array of its elements' positions, as strfind's page says)
+        return Cell([strfind_(Str(e), pat) for e in s.a], s.shape)
+    if type(s) is Str and s.s is None:
+        return np.zeros((0, 0))
     t = _text(s)
     p = _text(pat)
     idx = []
@@ -10998,10 +11110,13 @@ def _text_pred(name, f):
         ic = len(opts) >= 2 and _text(opts[0]).lower() == "ignorecase" and cond(opts[1])
         pats = [_text(e) for e in p.a] if type(p) is Cell else ([v for v in p.a] if type(p) is StrArr else [_text(p)])
         def one(t):
+            if t is None:
+                # (a missing string holds no text)
+                return False
             tt = t.lower() if ic else t
             return any(f(tt, q.lower() if ic else q) for q in pats)
         if type(s) is Cell or type(s) is StrArr:
-            return _box(np.array([one(_text(e) if type(e) is not str else e) for e in s.a], dtype=bool).reshape(_stored(s.shape)))
+            return _box(np.array([one(_text(e) if type(s) is Cell else e) for e in s.a], dtype=bool).reshape(_stored(s.shape)))
         return one(_text(s))
     _B[name] = Builtin(g, name)
 
@@ -11013,6 +11128,8 @@ _text_pred("endsWith", lambda t, q: t.endswith(q))
 
 def _char_pred(f):
     def g(nargout, s):
+        if type(s) in (Str, StrArr) and None in _strings_of(s):
+            raise _err("The characters of a missing string cannot be tested.")
         if type(s) is Cell or type(s) is StrArr:
             return Cell([g(1, Char(_text(e)) if type(e) is not str else Char(e)) for e in s.a], s.shape)
         if type(s) is not Char:
@@ -11312,11 +11429,15 @@ def regexprep_(s, pat, rep, *opts):
 
 @_bi("regexp")
 def regexp_(nargout, s, pat, *opts):
+    if type(s) in (Str, StrArr) and None in _strings_of(s):
+        raise _err("regexp of a missing string is not supported in Sagebrush.")
     return _regexp(nargout, s, pat, opts, 0)
 
 
 @_bi("regexpi")
 def regexpi_(nargout, s, pat, *opts):
+    if type(s) in (Str, StrArr) and None in _strings_of(s):
+        raise _err("regexpi of a missing string is not supported in Sagebrush.")
     return _regexp(nargout, s, pat, opts, _re.IGNORECASE)
 
 
@@ -12003,6 +12124,8 @@ def _isequal2(a, b, nan_equal):
         # (first, before strings, cells and structs: two datetimes, durations or calendarDurations of one size with the same values; NaT and NaN equal only
         # for isequaln; text with a datetime or duration is read in its format first, as MATLAB compares them)
         if type(a) is not type(b):
+            if type(a) is Missing or type(b) is Missing:
+                return False
             import _matlab_datetime
             conv = _matlab_datetime.equal_text(a, b)
             if conv is None:
@@ -15841,7 +15964,8 @@ import _matlab_numeric  # noqa: E402,F401  (more numerical built-ins)
 # (lib/_matlab_data.py, data analysis and signal functions: lazy, its own chunk matlab-data (web/lib-chunks.mts),
 # imported by the first call of one of its built-ins; design/matlab.md, one lazy group per family)
 _lazy_family("_matlab_data", ("filter", "conv2", "filter2", "gradient", "del2", "detrend", "cov", "corrcoef", "prctile", "quantile",
-           "normalize", "rescale", "zscore", "smoothdata", "fillmissing", "rmmissing", "curl", "divergence",
+           "normalize", "rescale", "zscore", "smoothdata", "fillmissing", "rmmissing",
+           "missing", "ismissing", "anymissing", "standardizeMissing", "curl", "divergence",
            "writematrix", "movsum", "movmean", "movprod", "movmax", "movmin", "movmedian", "movvar", "movstd",
            "maxk", "mink"))
 # (lib/_matlab_ode.py, odeset, odeget, ode45, ode23 and deval: lazy, its own chunk matlab-ode (web/lib-chunks.mts))

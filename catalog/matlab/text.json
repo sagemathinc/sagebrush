@@ -351,5 +351,497 @@
     "tags": [
       "strings"
     ]
+  },
+  {
+    "name": "append",
+    "kind": "function",
+    "signature": "str = append(str1, ..., strN)",
+    "summary": "Joins texts element by element, white space kept.",
+    "doc": "The result is a string array if any input is one, else a cell array if any is, else a character vector. Sizes combine by implicit expansion.",
+    "examples": [
+      {
+        "code": "append(\"Good\", ' ', \"Morning\")",
+        "expected": "\nans = \n\n    \"Good Morning\"\n\n"
+      },
+      {
+        "code": "append([\"A\"; \"B\"], [\"1\" \"2\"])",
+        "expected": "\nans = \n\n  2×2 string array\n\n    \"A1\"    \"A2\"\n    \"B1\"    \"B2\"\n\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "see_also": [
+      "strcat",
+      "join"
+    ],
+    "tags": [
+      "text",
+      "strings"
+    ]
+  },
+  {
+    "name": "count",
+    "kind": "function",
+    "signature": "A = count(str, pat)\nA = count(str, pat, 'IgnoreCase', true)",
+    "summary": "The number of matches of a pattern in each element of a text array.",
+    "doc": "Matches are taken from the left and don't overlap. With several patterns, all their matches are counted.",
+    "examples": [
+      {
+        "code": "count(\"paired with red shoes\", \"red\")",
+        "expected": "\nans =\n\n     2\n\n"
+      },
+      {
+        "code": "count([\"red green\"; \"blue red blue\"], [\"red\" \"blue\"])",
+        "expected": "\nans =\n\n     1\n     3\n\n"
+      }
+    ],
+    "differs": [
+      "Patterns are literal text: MATLAB's pattern objects are not in Sagebrush.",
+      "A missing string is refused."
+    ],
+    "status": "partial",
+    "see_also": [
+      "contains",
+      "strfind"
+    ],
+    "tags": [
+      "text",
+      "strings"
+    ]
+  },
+  {
+    "name": "erase",
+    "kind": "function",
+    "signature": "newStr = erase(str, match)",
+    "summary": "Removes every match of one or several texts.",
+    "doc": "A missing string stays missing.",
+    "examples": [
+      {
+        "code": "erase(\"Hello World\", \" World\")",
+        "expected": "\nans = \n\n    \"Hello\"\n\n"
+      }
+    ],
+    "differs": [
+      "Patterns are literal text: MATLAB's pattern objects are not in Sagebrush."
+    ],
+    "status": "partial",
+    "see_also": [
+      "replace",
+      "strip"
+    ],
+    "tags": [
+      "text",
+      "strings"
+    ]
+  },
+  {
+    "name": "eraseBetween",
+    "kind": "function",
+    "signature": "newStr = eraseBetween(str, startPat, endPat)\nnewStr = eraseBetween(str, startPos, endPos)\nnewStr = eraseBetween(___, 'Boundaries', bounds)",
+    "summary": "Removes the text between two patterns or positions.",
+    "doc": "Patterns are kept and the characters at positions are removed, unless 'Boundaries' says 'inclusive' or 'exclusive'.",
+    "examples": [
+      {
+        "code": "eraseBetween(\"Edgar Allen Poe\", 6, 11)",
+        "expected": "\nans = \n\n    \"Edgar Poe\"\n\n"
+      }
+    ],
+    "differs": [
+      "Patterns are literal text: MATLAB's pattern objects are not in Sagebrush."
+    ],
+    "status": "partial",
+    "see_also": [
+      "extractBetween",
+      "replaceBetween"
+    ],
+    "tags": [
+      "text",
+      "strings"
+    ]
+  },
+  {
+    "name": "extractAfter",
+    "kind": "function",
+    "signature": "newStr = extractAfter(str, pat)\nnewStr = extractAfter(str, pos)",
+    "summary": "The text after the first match of a pattern, or after a position.",
+    "doc": "The match, or the character at the position, is not included. Without a match a string gives a missing string, a character vector ''.",
+    "examples": [
+      {
+        "code": "extractAfter(\"quick brown fox\", \"quick \")",
+        "expected": "\nans = \n\n    \"brown fox\"\n\n"
+      },
+      {
+        "code": "extractAfter('peppers and onions', 12)",
+        "expected": "\nans =\n\n    'onions'\n\n"
+      }
+    ],
+    "differs": [
+      "Patterns are literal text: MATLAB's pattern objects are not in Sagebrush."
+    ],
+    "status": "partial",
+    "see_also": [
+      "extractBefore",
+      "extractBetween"
+    ],
+    "tags": [
+      "text",
+      "strings"
+    ]
+  },
+  {
+    "name": "extractBefore",
+    "kind": "function",
+    "signature": "newStr = extractBefore(str, pat)\nnewStr = extractBefore(str, pos)",
+    "summary": "The text before the first match of a pattern, or before a position.",
+    "doc": "The match, or the character at the position, is not included. Without a match a string gives a missing string, a character vector ''.",
+    "examples": [
+      {
+        "code": "extractBefore(\"quick brown fox\", \" fox\")",
+        "expected": "\nans = \n\n    \"quick brown\"\n\n"
+      }
+    ],
+    "differs": [
+      "Patterns are literal text: MATLAB's pattern objects are not in Sagebrush."
+    ],
+    "status": "partial",
+    "see_also": [
+      "extractAfter",
+      "extractBetween"
+    ],
+    "tags": [
+      "text",
+      "strings"
+    ]
+  },
+  {
+    "name": "extractBetween",
+    "kind": "function",
+    "signature": "newStr = extractBetween(str, startPat, endPat)\nnewStr = extractBetween(str, startPos, endPos)\nnewStr = extractBetween(___, 'Boundaries', bounds)",
+    "summary": "The text between two patterns or positions.",
+    "doc": "Every match gives an element. The result is a string array for strings, else a cell array.",
+    "examples": [
+      {
+        "code": "extractBetween(\"[a] and [b]\", \"[\", \"]\")",
+        "expected": "\nans = \n\n  2×1 string array\n\n    \"a\"\n    \"b\"\n\n"
+      },
+      {
+        "code": "extractBetween(\"Edgar Allen Poe\", 7, 11)",
+        "expected": "\nans = \n\n    \"Allen\"\n\n"
+      }
+    ],
+    "differs": [
+      "Patterns are literal text: MATLAB's pattern objects are not in Sagebrush."
+    ],
+    "status": "partial",
+    "see_also": [
+      "extractAfter",
+      "extractBefore"
+    ],
+    "tags": [
+      "text",
+      "strings"
+    ]
+  },
+  {
+    "name": "insertAfter",
+    "kind": "function",
+    "signature": "newStr = insertAfter(str, pat, newText)\nnewStr = insertAfter(str, pos, newText)",
+    "summary": "Inserts text after every match of a pattern, or after a position.",
+    "doc": "A missing string stays missing.",
+    "examples": [
+      {
+        "code": "insertAfter(\"The quick fox\", \"quick\", \" brown\")",
+        "expected": "\nans = \n\n    \"The quick brown fox\"\n\n"
+      }
+    ],
+    "differs": [
+      "Patterns are literal text: MATLAB's pattern objects are not in Sagebrush."
+    ],
+    "status": "partial",
+    "see_also": [
+      "insertBefore",
+      "replace"
+    ],
+    "tags": [
+      "text",
+      "strings"
+    ]
+  },
+  {
+    "name": "insertBefore",
+    "kind": "function",
+    "signature": "newStr = insertBefore(str, pat, newText)\nnewStr = insertBefore(str, pos, newText)",
+    "summary": "Inserts text before every match of a pattern, or before a position.",
+    "doc": "A missing string stays missing.",
+    "examples": [
+      {
+        "code": "insertBefore(\"The quick fox\", \" fox\", \" brown\")",
+        "expected": "\nans = \n\n    \"The quick brown fox\"\n\n"
+      }
+    ],
+    "differs": [
+      "Patterns are literal text: MATLAB's pattern objects are not in Sagebrush."
+    ],
+    "status": "partial",
+    "see_also": [
+      "insertAfter",
+      "replace"
+    ],
+    "tags": [
+      "text",
+      "strings"
+    ]
+  },
+  {
+    "name": "pad",
+    "kind": "function",
+    "signature": "newStr = pad(str)\nnewStr = pad(str, n)\nnewStr = pad(___, side)\nnewStr = pad(___, padCharacter)",
+    "summary": "Adds spaces, or another character, to a length.",
+    "doc": "Without a length, every element gets the longest one's. The side is 'right' (the default), 'left' or 'both'.",
+    "examples": [
+      {
+        "code": "pad([\"Mary\"; \"Elizabeth\"])",
+        "expected": "\nans = \n\n  2×1 string array\n\n    \"Mary     \"\n    \"Elizabeth\"\n\n"
+      },
+      {
+        "code": "pad(\"3.44\", 7, 'left', '0')",
+        "expected": "\nans = \n\n    \"0003.44\"\n\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "see_also": [
+      "strip",
+      "strtrim"
+    ],
+    "tags": [
+      "text",
+      "strings"
+    ]
+  },
+  {
+    "name": "replaceBetween",
+    "kind": "function",
+    "signature": "newStr = replaceBetween(str, startPat, endPat, newText)\nnewStr = replaceBetween(str, startPos, endPos, newText)\nnewStr = replaceBetween(___, 'Boundaries', bounds)",
+    "summary": "Replaces the text between two patterns or positions.",
+    "doc": "Patterns are kept and the characters at positions are replaced, unless 'Boundaries' says 'inclusive' or 'exclusive'.",
+    "examples": [
+      {
+        "code": "replaceBetween(\"The quick brown fox\", \"quick \", \" fox\", \"red\")",
+        "expected": "\nans = \n\n    \"The quick red fox\"\n\n"
+      }
+    ],
+    "differs": [
+      "Patterns are literal text: MATLAB's pattern objects are not in Sagebrush."
+    ],
+    "status": "partial",
+    "see_also": [
+      "extractBetween",
+      "eraseBetween"
+    ],
+    "tags": [
+      "text",
+      "strings"
+    ]
+  },
+  {
+    "name": "reverse",
+    "kind": "function",
+    "signature": "newStr = reverse(str)",
+    "summary": "Reverses the characters of each element of a text array.",
+    "examples": [
+      {
+        "code": "reverse([\"radar\" \"runway\"])",
+        "expected": "\nans = \n\n  1×2 string array\n\n    \"radar\"    \"yawnur\"\n\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "see_also": [
+      "flip"
+    ],
+    "tags": [
+      "text",
+      "strings"
+    ]
+  },
+  {
+    "name": "splitlines",
+    "kind": "function",
+    "signature": "newStr = splitlines(str)",
+    "summary": "Splits text at its line breaks.",
+    "doc": "Every element must have the same number of them.",
+    "examples": [
+      {
+        "code": "splitlines(\"one\" + newline + \"two\")",
+        "expected": "\nans = \n\n  2×1 string array\n\n    \"one\"\n    \"two\"\n\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "see_also": [
+      "split",
+      "newline"
+    ],
+    "tags": [
+      "text",
+      "strings"
+    ]
+  },
+  {
+    "name": "strings",
+    "kind": "function",
+    "signature": "str = strings\nstr = strings(n)\nstr = strings(sz1, ..., szN)",
+    "summary": "An array of strings without characters.",
+    "examples": [
+      {
+        "code": "strings(2, 3)",
+        "expected": "\nans = \n\n  2×3 string array\n\n    \"\"    \"\"    \"\"\n    \"\"    \"\"    \"\"\n\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "see_also": [
+      "zeros",
+      "cell"
+    ],
+    "tags": [
+      "text",
+      "strings"
+    ]
+  },
+  {
+    "name": "strip",
+    "kind": "function",
+    "signature": "newStr = strip(str)\nnewStr = strip(str, side)\nnewStr = strip(___, stripCharacter)",
+    "summary": "Removes white space, or another character, from the ends of text.",
+    "doc": "The side is 'both' (the default), 'left' or 'right'.",
+    "examples": [
+      {
+        "code": "strip(\"  a b  \")",
+        "expected": "\nans = \n\n    \"a b\"\n\n"
+      },
+      {
+        "code": "strip(\"0095.36\", 'left', '0')",
+        "expected": "\nans = \n\n    \"95.36\"\n\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "see_also": [
+      "strtrim",
+      "pad"
+    ],
+    "tags": [
+      "text",
+      "strings"
+    ]
+  },
+  {
+    "name": "missing",
+    "kind": "function",
+    "signature": "m = missing",
+    "summary": "A missing value.",
+    "doc": "Assigned into an array or joined with one, it becomes NaN, NaT or a missing string.",
+    "examples": [
+      {
+        "code": "[1 missing 3]",
+        "expected": "\nans =\n\n     1   NaN     3\n\n"
+      },
+      {
+        "code": "[\"a\" missing]",
+        "expected": "\nans = \n\n  1×2 string array\n\n    \"a\"    <missing>\n\n"
+      }
+    ],
+    "differs": [
+      "Arithmetic with missing itself is refused."
+    ],
+    "status": "partial",
+    "see_also": [
+      "ismissing",
+      "rmmissing"
+    ],
+    "tags": [
+      "data cleaning"
+    ]
+  },
+  {
+    "name": "ismissing",
+    "kind": "function",
+    "signature": "TF = ismissing(A)\nTF = ismissing(A, indicator)",
+    "summary": "Which elements are missing: NaN, NaT, a missing string, or '' in a cell array of character vectors.",
+    "doc": "Indicators replace these standard missing values; add missing to keep them.",
+    "examples": [
+      {
+        "code": "ismissing([3 NaN 5])",
+        "expected": "\nans =\n\n  1×3 logical array\n\n   0   1   0\n\n"
+      },
+      {
+        "code": "ismissing([\"a\" missing \"\"])",
+        "expected": "\nans =\n\n  1×3 logical array\n\n   0   1   0\n\n"
+      },
+      {
+        "code": "ismissing([0 -99 NaN], [0 -99])",
+        "expected": "\nans =\n\n  1×3 logical array\n\n   1   1   0\n\n"
+      }
+    ],
+    "differs": [
+      "Tables and their options are not in Sagebrush."
+    ],
+    "status": "partial",
+    "see_also": [
+      "anymissing",
+      "standardizeMissing",
+      "rmmissing"
+    ],
+    "tags": [
+      "data cleaning"
+    ]
+  },
+  {
+    "name": "anymissing",
+    "kind": "function",
+    "signature": "TF = anymissing(A)",
+    "summary": "Whether an array has a missing element.",
+    "examples": [
+      {
+        "code": "anymissing([3 NaN 5])",
+        "expected": "\nans =\n\n  logical\n\n   1\n\n"
+      }
+    ],
+    "differs": [
+      "Tables are not in Sagebrush."
+    ],
+    "status": "partial",
+    "see_also": [
+      "ismissing"
+    ],
+    "tags": [
+      "data cleaning"
+    ]
+  },
+  {
+    "name": "standardizeMissing",
+    "kind": "function",
+    "signature": "B = standardizeMissing(A, indicator)",
+    "summary": "Replaces the elements equal to an indicator by the missing value of the array's class.",
+    "doc": "Character arrays, which have no missing value, are unchanged.",
+    "examples": [
+      {
+        "code": "standardizeMissing([0 1 -99 8], -99)",
+        "expected": "\nans =\n\n     0     1   NaN     8\n\n"
+      }
+    ],
+    "differs": [
+      "Tables and their options are not in Sagebrush."
+    ],
+    "status": "partial",
+    "see_also": [
+      "ismissing",
+      "rmmissing"
+    ],
+    "tags": [
+      "data cleaning"
+    ]
   }
 ]
