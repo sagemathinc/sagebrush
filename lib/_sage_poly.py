@@ -2373,12 +2373,20 @@ class Polynomial:
             limit = _ENGINE_POLY_DEFAULT_BYTES
         if need > limit:
             raise _memguard.memory_guard("Polynomial subresultants", need, limit, "one polynomial computation")
+        # The engine has trimmed each row. As in _from_tokens, build
+        # each coefficient just once, keeping integral ones as ints.
+        from math import gcd
+        rat = _sa().Rational._from_coprime_ints
         out = []
         for j, row in poly._subresultants(a, b):
             d = da ** (n - j) * db ** (m - j)
             if d != 1:
-                row = [_F(c, d) for c in row]
-            out.append(Polynomial(ring, row))
+                for i, c in enumerate(row):
+                    h = gcd(c, d)
+                    row[i] = c // h if h == d else rat(c // h, d // h)
+            p = Polynomial.__new__(Polynomial)
+            p._ring, p._c = ring, row
+            out.append(p)
         return out
 
     def discriminant(self):
