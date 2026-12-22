@@ -1,0 +1,239 @@
+2970.2 0
+2970.20 ValueError: cannot specify both H- and V-representation.
+2970.21 TypeError: no common canonical parent for objects with parents: 'Polyhedra in ZZ^1' and 'Polyhedra in ZZ^2'
+2970.22 ValueError: Argument lengths differ!
+2970.23 ValueError: PPL::ray(e):
+e == 0, but the origin cannot be a ray.
+2970.24 TypeError: no conversion of this rational to integer
+2970.25 Integer Ring
+2970.28 [[1, 0, 0]]
+q.a1 ValueError: cannot specify both H- and V-representation.
+q.a2 ValueError: cannot specify both H- and V-representation.
+q.a3 ValueError: cannot specify both H- and V-representation.
+q.a4 ValueError: cannot specify both H- and V-representation.
+q.a5 ValueError: cannot specify both H- and V-representation.
+q.a6 A 1-dimensional polyhedron in QQ^1 defined as the convex hull of 1 vertex and 1 ray
+q.a7 ValueError: cannot specify both H- and V-representation.
+q.b1 TypeError: no common canonical parent for objects with parents: 'Polyhedra in ZZ^1' and 'Polyhedra in ZZ^2'
+q.b2 TypeError: unsupported operand parent(s) for +: 'Polyhedra in ZZ^1' and 'Polyhedra in ZZ^2'
+q.b3 False
+q.b4 True
+q.b5 A 2-dimensional polyhedron in ZZ^3 defined as the convex hull of 1 vertex and 2 rays
+q.b6 TypeError: no common canonical parent for objects with parents: 'Polyhedra in ZZ^1' and 'Polyhedra in ZZ^2'
+q.b8 TypeError: no common canonical parent for objects with parents: 'Polyhedra in ZZ^1' and 'Integer Ring'
+q.b11 False
+q.b12 False
+q.b14 Polyhedra in QQ^2
+q.b16 False
+q.b17 False
+q.b18 TypeError: no common canonical parent for objects with parents: 'Polyhedra in ZZ^2' and 'Polyhedra in ZZ^1'
+q.b19 False
+q.b20 True
+q.b21 True
+q.c1 ValueError: Argument lengths differ!
+q.c2 ValueError: Argument lengths differ!
+q.c3 ValueError: Argument lengths differ!
+q.c4 ValueError: Argument lengths differ!
+q.c5 ValueError: Argument lengths differ!
+q.c6 ValueError: Argument lengths differ!
+q.c7 ValueError: ambient space dimension mismatch. Try removing the "ambient_dim" parameter.
+q.c8 A 0-dimensional polyhedron in ZZ^2 defined as the convex hull of 1 vertex
+q.c9 ValueError: ambient space dimension mismatch. Try removing the "ambient_dim" parameter.
+q.c10 ValueError: Argument lengths differ!
+q.c11 ValueError: Argument lengths differ!
+q.c12 A 0-dimensional polyhedron in ZZ^0 defined as the convex hull of 1 vertex
+q.c14 A 0-dimensional polyhedron in QQ^0 defined as the convex hull of 1 vertex
+q.c15 The empty polyhedron in QQ^0
+q.d1 ValueError: PPL::ray(e):
+e == 0, but the origin cannot be a ray.
+q.d2 ValueError: PPL::ray(e):
+e == 0, but the origin cannot be a ray.
+q.d3 ValueError: PPL::line(e):
+e == 0, but the origin cannot be a line.
+q.d4 ValueError: PPL::line(e):
+e == 0, but the origin cannot be a line.
+q.d5 ValueError: PPL::ray(e):
+e == 0, but the origin cannot be a ray.
+q.d6 A 0-dimensional polyhedron in RDF^2 defined as the convex hull of 1 vertex
+q.d7 ValueError: PPL::ray(e):
+e == 0, but the origin cannot be a ray.
+q.d8 A 0-dimensional polyhedron in RDF^1 defined as the convex hull of 1 vertex
+q.d9 A 0-dimensional polyhedron in RDF^1 defined as the convex hull of 1 vertex
+q.e1 TypeError: no conversion of this rational to integer
+q.e2 TypeError: no conversion of this rational to integer
+q.e3 TypeError: no conversion of this rational to integer
+q.e4 TypeError: no conversion of this rational to integer
+q.e5 TypeError: no conversion of this rational to integer
+q.e6 A 1-dimensional polyhedron in ZZ^1 defined as the convex hull of 2 vertices
+q.e7 TypeError: Attempt to coerce non-integral RealNumber to Integer
+q.e8 A 0-dimensional polyhedron in ZZ^1 defined as the convex hull of 1 vertex
+q.e9 A 0-dimensional polyhedron in QQ^1 defined as the convex hull of 1 vertex
+q.e10 Polyhedra in QQ^1
+q.e11 A 1-dimensional polyhedron in ZZ^1 defined as the convex hull of 1 vertex and 1 ray
+q.e12 A 0-dimensional polyhedron in RDF^1 defined as the convex hull of 1 vertex
+q.e13 TypeError: no conversion of this rational to integer
+q.e14 TypeError: no conversion of this rational to integer
+q.f1 Polyhedra in ZZ^1
+q.f2 Polyhedra in ZZ^2
+q.f3 Polyhedra in ZZ^2
+q.f4 The empty polyhedron in ZZ^2
+q.f5 Polyhedra in QQ^1
+q.f6 Polyhedra in QQ^1
+q.f7 A 0-dimensional polyhedron in ZZ^0 defined as the convex hull of 1 vertex
+q.f8 The empty polyhedron in ZZ^0
+q.f9 A 1-dimensional polyhedron in ZZ^1 defined as the convex hull of 1 vertex and 1 line
+q.f10 Polyhedra in QQ^2
+q.f11 Polyhedra in ZZ^1
+q.f12 Polyhedra in QQ^1
+q.f13 Polyhedra in ZZ^2
+q.f14 (A ray in the direction (1),)
+q.f15 The empty polyhedron in ZZ^2
+q.f16 ()
+q.f17 Polyhedra in QQ^2
+q.f18 Polyhedra in ZZ^2
+q.h2 Polyhedra in ZZ^2
+q.h3 A 1-dimensional polyhedron in QQ^2 defined as the convex hull of 2 vertices
+q.h4 Polyhedra in QQ^2
+q.h5 Polyhedra in ZZ^2
+q.k1 [Polyhedra in QQ^2, Polyhedra in ZZ^2, Polyhedra in QQ^2, Polyhedra in QQ^2, Polyhedra in ZZ^2]
+q.k2 [Polyhedra in QQ^2, Polyhedra in ZZ^2, Polyhedra in QQ^2]
+q.k3 [Polyhedra in QQ^2, Polyhedra in ZZ^2, Polyhedra in ZZ^2]
+q.k4 Polyhedra in ZZ^2
+q.k5 Polyhedra in ZZ^2
+q.k6 Polyhedra in QQ^2
+q.k7 [Polyhedra in RDF^1, Polyhedra in QQ^1]
+q.k8 (A ray in the direction (1, 0),)
+q.k9 Polyhedra in QQ^1
+q.k10 Polyhedra in ZZ^1
+q.k11 Polyhedra in RDF^1
+q.k12 A 1-dimensional polyhedron in ZZ^1 defined as the convex hull of 1 vertex and 1 ray
+q.k13 TypeError: no conversion of this rational to integer
+q.k14 The empty polyhedron in ZZ^1
+q.k15 [False, True]
+q.k16 Polyhedra in ZZ^2
+q.k17 Polyhedra in ZZ^2
+q.k18 ValueError: ambient space dimension mismatch. Try removing the "ambient_dim" parameter.
+q.k19 The empty polyhedron in ZZ^2
+q.k20 A 0-dimensional polyhedron in RDF^1 defined as the convex hull of 1 vertex
+q.k21 A 0-dimensional polyhedron in QQ^2 defined as the convex hull of 1 vertex
+q.k22 TypeError: unsupported operand parent(s) for +: 'Polyhedra in ZZ^2' and 'Polyhedra in ZZ^3'
+A 4-dimensional polyhedron in QQ^4 defined as the convex hull of 4 vertices and 3 rays (1, 4, 17, 25, 13, 1) 13 0 False True False
+A 4-dimensional polyhedron in QQ^4 defined as the convex hull of 1 vertex, 3 rays, 1 line (1, 0, 1, 3, 3, 1) 3 0 False True False
+A 2-dimensional polyhedron in QQ^2 defined as the convex hull of 1 vertex, 1 ray, 1 line (1, 0, 1, 1) 1 0 False True False
+A 2-dimensional polyhedron in QQ^3 defined as the convex hull of 1 vertex, 1 ray, 1 line (1, 0, 1, 1) 1 1 False True False
+A 1-dimensional polyhedron in QQ^1 defined as the convex hull of 1 vertex and 1 line (1, 0, 1) 0 0 False True True
+A 3-dimensional polyhedron in QQ^3 defined as the convex hull of 1 vertex, 2 rays, 1 line (1, 0, 1, 2, 1) 2 0 False True False
+A 2-dimensional polyhedron in QQ^2 defined as the convex hull of 2 vertices and 1 ray (1, 2, 3, 1) 3 0 False True False
+A 3-dimensional polyhedron in ZZ^3 defined as the convex hull of 4 vertices (1, 4, 6, 4, 1) 4 0 True True False
+A 4-dimensional polyhedron in QQ^4 defined as the convex hull of 3 vertices and 2 lines (1, 0, 0, 3, 3, 1) 3 0 False True False
+A 3-dimensional polyhedron in QQ^4 defined as the convex hull of 2 vertices and 2 lines (1, 0, 0, 2, 1) 2 1 False True False
+A 1-dimensional polyhedron in ZZ^1 defined as the convex hull of 2 vertices (1, 2, 1) 2 0 True True True
+A 1-dimensional polyhedron in QQ^1 defined as the convex hull of 1 vertex and 1 line (1, 0, 1) 0 0 False True True
+A 2-dimensional polyhedron in QQ^2 defined as the convex hull of 1 vertex and 2 lines (1, 0, 0, 1) 0 0 False True True
+A 1-dimensional polyhedron in ZZ^1 defined as the convex hull of 2 vertices (1, 2, 1) 2 0 True True False
+A 2-dimensional polyhedron in QQ^2 defined as the convex hull of 1 vertex, 1 ray, 1 line (1, 0, 1, 1) 1 0 False True True
+A 2-dimensional polyhedron in QQ^4 defined as the convex hull of 1 vertex and 2 rays (1, 1, 2, 1) 2 2 False True False
+A 1-dimensional polyhedron in QQ^1 defined as the convex hull of 1 vertex and 1 line (1, 0, 1) 0 0 False True True
+A 3-dimensional polyhedron in QQ^3 defined as the convex hull of 1 vertex and 3 lines (1, 0, 0, 0, 1) 0 0 False True True
+A 4-dimensional polyhedron in QQ^4 defined as the convex hull of 2 vertices and 3 rays (1, 2, 7, 9, 5, 1) 5 0 False True False
+A 2-dimensional polyhedron in QQ^2 defined as the convex hull of 2 vertices and 2 rays (1, 2, 3, 1) 3 0 False True False
+A 1-dimensional polyhedron in QQ^4 defined as the convex hull of 1 vertex and 1 ray (1, 1, 1) 1 3 False True False
+A 2-dimensional polyhedron in QQ^2 defined as the convex hull of 2 vertices and 2 rays (1, 2, 3, 1) 3 0 False True True
+A 3-dimensional polyhedron in QQ^3 defined as the convex hull of 3 vertices, 1 ray, 1 line (1, 0, 3, 4, 1) 4 0 False True False
+A 2-dimensional polyhedron in QQ^2 defined as the convex hull of 1 vertex, 1 ray, 1 line (1, 0, 1, 1) 1 0 False True False
+A 1-dimensional polyhedron in QQ^3 defined as the convex hull of 1 vertex and 1 ray (1, 1, 1) 1 2 False True False
+A 1-dimensional polyhedron in QQ^1 defined as the convex hull of 1 vertex and 1 line (1, 0, 1) 0 0 False True True
+A 0-dimensional polyhedron in ZZ^4 defined as the convex hull of 1 vertex (1, 1) 0 4 True True False
+A 3-dimensional polyhedron in QQ^3 defined as the convex hull of 1 vertex, 1 ray, 2 lines (1, 0, 0, 1, 1) 1 0 False True False
+A 1-dimensional polyhedron in ZZ^1 defined as the convex hull of 2 vertices (1, 2, 1) 2 0 True True False
+A 2-dimensional polyhedron in QQ^2 defined as the convex hull of 1 vertex, 1 ray, 1 line (1, 0, 1, 1) 1 0 False True False
+A 1-dimensional polyhedron in QQ^2 defined as the convex hull of 1 vertex and 1 line (1, 0, 1) 0 1 False True False
+A 2-dimensional polyhedron in QQ^2 defined as the convex hull of 1 vertex and 2 lines (1, 0, 0, 1) 0 0 False True True
+A 1-dimensional polyhedron in ZZ^1 defined as the convex hull of 2 vertices (1, 2, 1) 2 0 True True False
+A 3-dimensional polyhedron in QQ^3 defined as the convex hull of 1 vertex, 2 rays, 1 line (1, 0, 1, 2, 1) 2 0 False True True
+A 3-dimensional polyhedron in QQ^3 defined as the convex hull of 1 vertex, 1 ray, 2 lines (1, 0, 0, 1, 1) 1 0 False True True
+A 0-dimensional polyhedron in ZZ^4 defined as the convex hull of 1 vertex (1, 1) 0 4 True True False
+A 3-dimensional polyhedron in QQ^4 defined as the convex hull of 1 vertex and 3 rays (1, 1, 3, 3, 1) 3 1 False True False
+A 3-dimensional polyhedron in QQ^3 defined as the convex hull of 3 vertices and 1 ray (1, 3, 6, 4, 1) 4 0 False True False
+A 4-dimensional polyhedron in QQ^4 defined as the convex hull of 3 vertices and 2 rays (1, 3, 9, 10, 5, 1) 5 0 False True False
+A 2-dimensional polyhedron in QQ^2 defined as the convex hull of 1 vertex and 2 lines (1, 0, 0, 1) 0 0 False True True
+A 2-dimensional polyhedron in QQ^2 defined as the convex hull of 2 vertices and 1 ray (1, 2, 3, 1) 3 0 False True False
+A 1-dimensional polyhedron in QQ^1 defined as the convex hull of 1 vertex and 1 line (1, 0, 1) 0 0 False True True
+A 1-dimensional polyhedron in QQ^1 defined as the convex hull of 1 vertex and 1 line (1, 0, 1) 0 0 False True True
+A 2-dimensional polyhedron in QQ^2 defined as the convex hull of 2 vertices and 1 ray (1, 2, 3, 1) 3 0 False True False
+A 3-dimensional polyhedron in QQ^4 defined as the convex hull of 1 vertex and 3 rays (1, 1, 3, 3, 1) 3 1 False True False
+A 1-dimensional polyhedron in QQ^2 defined as the convex hull of 2 vertices (1, 2, 1) 2 1 True True False
+A 2-dimensional polyhedron in QQ^2 defined as the convex hull of 2 vertices and 1 ray (1, 2, 3, 1) 3 0 False True False
+A 0-dimensional polyhedron in ZZ^3 defined as the convex hull of 1 vertex (1, 1) 0 3 True True False
+A 4-dimensional polyhedron in QQ^4 defined as the convex hull of 3 vertices, 2 rays, 1 line (1, 0, 3, 8, 6, 1) 6 0 False True False
+A 2-dimensional polyhedron in ZZ^2 defined as the convex hull of 1 vertex, 1 ray, 1 line (1, 0, 1, 1) 1 0 False True False
+A 0-dimensional polyhedron in ZZ^1 defined as the convex hull of 1 vertex (1, 1) 0 1 True True False
+A 2-dimensional polyhedron in QQ^4 defined as the convex hull of 2 vertices and 1 ray (1, 2, 3, 1) 3 2 False True False
+A 3-dimensional polyhedron in ZZ^4 defined as the convex hull of 4 vertices (1, 4, 6, 4, 1) 4 1 True True False
+A 3-dimensional polyhedron in QQ^3 defined as the convex hull of 2 vertices and 2 rays (1, 2, 5, 4, 1) 4 0 False True False
+A 2-dimensional polyhedron in QQ^4 defined as the convex hull of 2 vertices and 1 ray (1, 2, 3, 1) 3 2 False True False
+A 2-dimensional polyhedron in QQ^2 defined as the convex hull of 1 vertex and 2 lines (1, 0, 0, 1) 0 0 False True True
+A 2-dimensional polyhedron in ZZ^4 defined as the convex hull of 3 vertices (1, 3, 3, 1) 3 2 True True False
+A 1-dimensional polyhedron in QQ^1 defined as the convex hull of 1 vertex and 1 ray (1, 1, 1) 1 0 False True False
+A 2-dimensional polyhedron in QQ^2 defined as the convex hull of 1 vertex and 2 lines (1, 0, 0, 1) 0 0 False True True
+A 2-dimensional polyhedron in QQ^2 defined as the convex hull of 1 vertex and 2 lines (1, 0, 0, 1) 0 0 False True True
+A 3-dimensional polyhedron in QQ^3 defined as the convex hull of 2 vertices, 1 ray, 1 line (1, 0, 2, 3, 1) 3 0 False True True
+A 1-dimensional polyhedron in QQ^1 defined as the convex hull of 1 vertex and 1 line (1, 0, 1) 0 0 False True True
+A 1-dimensional polyhedron in QQ^1 defined as the convex hull of 1 vertex and 1 line (1, 0, 1) 0 0 False True True
+A 0-dimensional polyhedron in QQ^4 defined as the convex hull of 1 vertex (1, 1) 0 4 True True False
+A 1-dimensional polyhedron in ZZ^4 defined as the convex hull of 2 vertices (1, 2, 1) 2 3 True True False
+A 1-dimensional polyhedron in ZZ^1 defined as the convex hull of 2 vertices (1, 2, 1) 2 0 True True False
+A 4-dimensional polyhedron in QQ^4 defined as the convex hull of 2 vertices and 3 rays (1, 2, 7, 9, 5, 1) 5 0 False True False
+A 2-dimensional polyhedron in QQ^2 defined as the convex hull of 1 vertex and 2 lines (1, 0, 0, 1) 0 0 False True True
+A 3-dimensional polyhedron in QQ^3 defined as the convex hull of 1 vertex and 3 lines (1, 0, 0, 0, 1) 0 0 False True True
+A 2-dimensional polyhedron in QQ^4 defined as the convex hull of 2 vertices and 1 ray (1, 2, 3, 1) 3 2 False True False
+A 2-dimensional polyhedron in QQ^2 defined as the convex hull of 1 vertex and 2 lines (1, 0, 0, 1) 0 0 False True True
+A 1-dimensional polyhedron in ZZ^1 defined as the convex hull of 2 vertices (1, 2, 1) 2 0 True True False
+A 2-dimensional polyhedron in QQ^2 defined as the convex hull of 1 vertex and 2 lines (1, 0, 0, 1) 0 0 False True True
+A 3-dimensional polyhedron in QQ^3 defined as the convex hull of 1 vertex and 3 lines (1, 0, 0, 0, 1) 0 0 False True True
+A 2-dimensional polyhedron in QQ^2 defined as the convex hull of 1 vertex, 1 ray, 1 line (1, 0, 1, 1) 1 0 False True False
+A 4-dimensional polyhedron in QQ^4 defined as the convex hull of 2 vertices and 3 rays (1, 2, 7, 9, 5, 1) 5 0 False True True
+A 1-dimensional polyhedron in QQ^1 defined as the convex hull of 1 vertex and 1 line (1, 0, 1) 0 0 False True True
+A 4-dimensional polyhedron in QQ^4 defined as the convex hull of 4 vertices, 1 ray, 1 line (1, 0, 4, 9, 6, 1) 6 0 False True False
+A 3-dimensional polyhedron in QQ^3 defined as the convex hull of 1 vertex, 1 ray, 2 lines (1, 0, 0, 1, 1) 1 0 False True True
+A 2-dimensional polyhedron in QQ^2 defined as the convex hull of 1 vertex, 1 ray, 1 line (1, 0, 1, 1) 1 0 False True True
+A 2-dimensional polyhedron in QQ^2 defined as the convex hull of 1 vertex and 2 lines (1, 0, 0, 1) 0 0 False True True
+A 3-dimensional polyhedron in QQ^3 defined as the convex hull of 2 vertices and 3 rays (1, 2, 6, 5, 1) 5 0 False True False
+A 1-dimensional polyhedron in QQ^1 defined as the convex hull of 1 vertex and 1 line (1, 0, 1) 0 0 False True True
+A 2-dimensional polyhedron in QQ^2 defined as the convex hull of 3 vertices and 2 rays (1, 3, 4, 1) 4 0 False True False
+A 1-dimensional polyhedron in QQ^1 defined as the convex hull of 1 vertex and 1 line (1, 0, 1) 0 0 False True True
+A 2-dimensional polyhedron in QQ^2 defined as the convex hull of 3 vertices and 1 ray (1, 3, 4, 1) 4 0 False True False
+A 1-dimensional polyhedron in QQ^1 defined as the convex hull of 1 vertex and 1 ray (1, 1, 1) 1 0 False True True
+A 2-dimensional polyhedron in QQ^2 defined as the convex hull of 1 vertex, 1 ray, 1 line (1, 0, 1, 1) 1 0 False True True
+A 2-dimensional polyhedron in QQ^2 defined as the convex hull of 2 vertices and 2 rays (1, 2, 3, 1) 3 0 False True False
+A 1-dimensional polyhedron in QQ^1 defined as the convex hull of 1 vertex and 1 line (1, 0, 1) 0 0 False True True
+A 3-dimensional polyhedron in QQ^3 defined as the convex hull of 1 vertex and 3 lines (1, 0, 0, 0, 1) 0 0 False True True
+A 2-dimensional polyhedron in QQ^2 defined as the convex hull of 1 vertex and 2 rays (1, 1, 2, 1) 2 0 False True True
+A 3-dimensional polyhedron in QQ^3 defined as the convex hull of 1 vertex, 2 rays, 1 line (1, 0, 1, 2, 1) 2 0 False True True
+A 1-dimensional polyhedron in QQ^1 defined as the convex hull of 1 vertex and 1 line (1, 0, 1) 0 0 False True True
+A 2-dimensional polyhedron in QQ^2 defined as the convex hull of 1 vertex and 2 lines (1, 0, 0, 1) 0 0 False True True
+A 4-dimensional polyhedron in QQ^4 defined as the convex hull of 3 vertices, 3 rays, 1 line (1, 0, 3, 9, 7, 1) 7 0 False True False
+A 3-dimensional polyhedron in QQ^3 defined as the convex hull of 1 vertex and 3 lines (1, 0, 0, 0, 1) 0 0 False True True
+A 0-dimensional polyhedron in ZZ^2 defined as the convex hull of 1 vertex (1, 1) 0 2 True True False
+A 1-dimensional polyhedron in QQ^1 defined as the convex hull of 1 vertex and 1 line (1, 0, 1) 0 0 False True True
+A 0-dimensional polyhedron in QQ^4 defined as the convex hull of 1 vertex (1, 1) 0 4 True True False
+A 3-dimensional polyhedron in QQ^4 defined as the convex hull of 1 vertex, 1 ray, 2 lines (1, 0, 0, 1, 1) 1 1 False True False
+A 3-dimensional polyhedron in QQ^3 defined as the convex hull of 2 vertices and 2 lines (1, 0, 0, 2, 1) 2 0 False True False
+A 3-dimensional polyhedron in QQ^3 defined as the convex hull of 1 vertex, 2 rays, 1 line (1, 0, 1, 2, 1) 2 0 False True True
+A 4-dimensional polyhedron in QQ^4 defined as the convex hull of 2 vertices, 1 ray, 2 lines (1, 0, 0, 2, 3, 1) 3 0 False True False
+A 3-dimensional polyhedron in QQ^4 defined as the convex hull of 3 vertices and 1 ray (1, 3, 6, 4, 1) 4 1 False True False
+A 3-dimensional polyhedron in QQ^3 defined as the convex hull of 1 vertex, 1 ray, 2 lines (1, 0, 0, 1, 1) 1 0 False True True
+A 2-dimensional polyhedron in QQ^2 defined as the convex hull of 1 vertex, 1 ray, 1 line (1, 0, 1, 1) 1 0 False True False
+A 4-dimensional polyhedron in QQ^4 defined as the convex hull of 3 vertices, 1 ray, 1 line (1, 0, 3, 6, 4, 1) 4 0 False True False
+A 1-dimensional polyhedron in QQ^1 defined as the convex hull of 1 vertex and 1 line (1, 0, 1) 0 0 False True True
+A 2-dimensional polyhedron in QQ^2 defined as the convex hull of 1 vertex, 1 ray, 1 line (1, 0, 1, 1) 1 0 False True False
+A 4-dimensional polyhedron in QQ^4 defined as the convex hull of 3 vertices and 2 lines (1, 0, 0, 3, 3, 1) 3 0 False True False
+A 2-dimensional polyhedron in QQ^2 defined as the convex hull of 4 vertices (1, 4, 4, 1) 4 0 True True False
+A 1-dimensional polyhedron in QQ^1 defined as the convex hull of 1 vertex and 1 line (1, 0, 1) 0 0 False True True
+A 3-dimensional polyhedron in QQ^3 defined as the convex hull of 2 vertices and 2 lines (1, 0, 0, 2, 1) 2 0 False True False
+A 3-dimensional polyhedron in QQ^3 defined as the convex hull of 1 vertex, 1 ray, 2 lines (1, 0, 0, 1, 1) 1 0 False True False
+A 2-dimensional polyhedron in QQ^2 defined as the convex hull of 1 vertex and 2 lines (1, 0, 0, 1) 0 0 False True True
+A 1-dimensional polyhedron in ZZ^1 defined as the convex hull of 2 vertices (1, 2, 1) 2 0 True True False
+A 2-dimensional polyhedron in QQ^2 defined as the convex hull of 1 vertex, 1 ray, 1 line (1, 0, 1, 1) 1 0 False True True
+A 1-dimensional polyhedron in QQ^1 defined as the convex hull of 1 vertex and 1 line (1, 0, 1) 0 0 False True True
+A 3-dimensional polyhedron in QQ^4 defined as the convex hull of 4 vertices and 1 line (1, 0, 4, 4, 1) 4 1 False True False
