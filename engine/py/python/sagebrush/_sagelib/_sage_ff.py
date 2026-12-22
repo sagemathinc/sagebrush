@@ -4506,9 +4506,15 @@ class PolynomialRing_ff_(_ParentMethods):
             if x._ring is self:
                 return x
             return Polynomial_ff(self, [B(c) for c in x._c])
+        from _sage_poly import _is_vector
+        if _is_vector(x):
+            raise TypeError("unable to convert a vector to an element of %r" % (self,))
         if isinstance(x, (list, tuple)):
             return Polynomial_ff(self, [B(c) for c in x])
         if isinstance(x, str):
+            if isinstance(B, IntegerModRing_) and not B.is_field() and not any(ch.isalpha() for ch in x):
+                # (a number, read in QQ: '4/3' is a unit's quotient, not one of polynomials)
+                return self(_eval_str(x, self._name, None, _sa().QQ))
             r = _eval_str(x, self._name, self.gen(), lambda n: Polynomial_ff(self, [B(n)]))
             return r if isinstance(r, Polynomial_ff) and r._ring is self else self(r)
         if _has_coefficients(x) or _is_symbolic(x):

@@ -804,6 +804,15 @@ class PolynomialRing_(_ParentMethods):
             ....: except MemoryError as e:
             ....:     print(str(e).splitlines()[1])
             Converting this polynomial of degree 2000000 to a dense one needs about 17 MB, but Sagebrush has a fixed limit of about 8.3 MB for this conversion.
+
+        A coefficient that is not in the base ring is refused::
+
+            sage: S = ZZ['s']; S(4/2), S([1, 6/3])
+            (2, 2*s + 1)
+            sage: S(1/2)
+            Traceback (most recent call last):
+            ...
+            TypeError: no conversion of this rational to integer
         """
         if isinstance(x, dict):
             return Polynomial(self, _dict_coeffs(self._base, x))
@@ -832,7 +841,7 @@ class PolynomialRing_(_ParentMethods):
                 import _memguard
                 raise _memguard.memory_guard("Converting this polynomial of degree %d to a dense one" % max(cs),
                                              (max(cs) + 1) * 8, _MAX_DENSE_COEFFS * 8, "this conversion", fixed=True)
-            return Polynomial(self, [cs.get(i, 0) for i in range(max(cs) + 1)] if cs else [])
+            return self([cs.get(i, 0) for i in range(max(cs) + 1)] if cs else [])
         if type(x).__name__ == "FractionFieldElement" and isinstance(x._den, Polynomial):
             # a quotient with denominator 1 (its normal form), as Sage:
             # R((x^2 - 1)/(x - 1)) is x + 1; else Sage's TypeError, worded by
@@ -843,8 +852,12 @@ class PolynomialRing_(_ParentMethods):
             if d._ring._base is self._base:
                 raise TypeError("fraction must have unit denominator")
             raise TypeError("denominator must be a unit")
-        if isinstance(x, (list, tuple)):
-            return Polynomial(self, list(x))
+        if _is_vector(x):
+            raise TypeError("unable to convert a vector to an element of %r" % (self,))
+        if isinstance(x, (list, tuple, range)):
+            # (in ZZ or an error: Polynomial() itself moves to QQ for a
+            # coefficient that is not integral, as arithmetic wants)
+            return Polynomial(self, x if self._base is not ZZ else [a if type(a) is int else ZZ(a) for a in x])
         if isinstance(x, str):
             # (integer literals are rationals: plain eval made '1/10' a float
             # and '3' a Python int; a rational result in ZZ['x'] is refused
@@ -852,6 +865,10 @@ class PolynomialRing_(_ParentMethods):
             import _sage_ff
             r = _sage_ff._eval_str(x, self._name, self.gen(), QQ)
             return self(r if isinstance(r, Polynomial) else self._base(r))
+        if self._base is ZZ and type(x) is not int:
+            if type(x).__name__ in ("Polynomial_nf", "PolynomialInexact"):
+                return self(x.list())
+            x = ZZ(x)
         return Polynomial(self, [x])
 
     def is_field(self):
@@ -873,6 +890,13 @@ class PolynomialRing_(_ParentMethods):
             0
         """
         return 0
+
+
+def _is_vector(x):
+    # (a vector's entries are not coefficients, as Sage)
+    mat, ff = _sys.modules.get("_sage_matrix"), _sys.modules.get("_sage_ffmat")
+    return ((mat is not None and isinstance(x, mat.Vector)) or
+            (ff is not None and isinstance(x, ff.FFVector)))
 
 
 _RINGS = {}

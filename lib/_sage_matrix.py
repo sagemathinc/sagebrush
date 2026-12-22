@@ -4209,6 +4209,29 @@ def _matrix_data(entries, m, n, admit):
 
 
 
+def _entries_of_dim(n, entries=None):
+    """The entries vector(R, n, entries) or, n None, vector(R, dict) names."""
+    if n is None:
+        n = 1 + max(entries, default=-1)
+        if min(entries, default=0) < 0:
+            raise IndexError("vector index out of range")
+    n = _vector_dim(n)
+    if isinstance(entries, dict) and any(not -n <= i < n for i in entries):
+        raise ValueError("an index is outside a vector of dimension %d" % n)
+    if entries is None or isinstance(entries, dict):
+        _check_allocation("A vector of %d entries" % n, n * _SLOT_BYTES, _allocation_allowance(), "one vector")
+        v = [0] * n
+        for i, x in (entries or {}).items():
+            v[i] = x
+        return v
+    if not hasattr(entries, "__len__"):
+        raise TypeError("the entries of a vector of dimension %d must be a list, tuple or dict" % n)
+    entries = _bounded_list(entries)
+    if len(entries) != n:
+        raise ValueError("%d entries given for a vector of dimension %d" % (len(entries), n))
+    return entries
+
+
 def vector(*args):
     """vector([1, 2, 3]) or vector(QQ, [1/2, 1]).
 
@@ -4226,7 +4249,18 @@ def vector(*args):
         Traceback (most recent call last):
         ...
         TypeError: unable to find a common ring for all elements
+
+    With a dimension, the zero vector or the given entries::
+
+        sage: vector(QQ, 3), vector(ZZ, 2, [4, 5]), vector(ZZ, 3, {1: 7})
+        ((0, 0, 0), (4, 5), (0, 7, 0))
     """
+    if len(args) > 1 and isinstance(args[0], (int, list, tuple)):
+        raise TypeError("the first of several arguments must be a ring")
+    if len(args) in (2, 3) and isinstance(args[1], int):
+        args = (args[0], _entries_of_dim(*args[1:]))
+    elif args and isinstance(args[-1], dict):
+        args = args[:-1] + (_entries_of_dim(None, args[-1]),)
     nf = _sys.modules.get("_sage_nf")
     if len(args) == 1 and nf is not None and (isinstance(args[0], nf.NumberFieldElement) or nf._is_tower_element(args[0])):
         return args[0].vector()

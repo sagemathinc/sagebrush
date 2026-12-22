@@ -984,6 +984,9 @@ def _objgens(self):
 def _contains(self, x):
     if _finite_polynomial(self, x) and not _compatible(self, x):
         return False
+    if x is None or isinstance(x, (list, tuple, dict, str)):
+        # (they convert, but equal no polynomial)
+        return False
     if hasattr(x, "parent"):
         try:
             if x.parent() == self:
