@@ -39,9 +39,10 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 // (G, C: the grant and class routes (sagebrush#2345, #4142), which cloud/share/server.ts imports)
 // (V, B: the signer origin's share pieces, which cloud/share/server.ts imports (its cookies, kind sets and sign-in
 // context), and the route table they read (web/cloud/keys/allow.ts))
-const FILES = { G: "cloud/share/grants.ts", C: "cloud/share/classes.ts", V: "cloud/share/signer.ts", B: "cloud/keys/allow.ts", S: "cloud/site/src/admin/server.ts", Q: "cloud/site/src/admin/queries.ts", R: "cloud/site/src/admin/render.ts", E: "cloud/site/src/admin/test-entry.ts", H: "cloud/share/server.ts", A: "cloud/site/src/admin/activity.ts", P: "cloud/share/periods.ts", X: "cloud/remote/server.ts", Y: "cloud/remote/relay-caps.ts", I: "share/identity/workos.ts", K: "share/identity/seal.ts", L: "cloud/site/src/relay-token.ts" , N: "cloud/site/src/admin/lti.ts", J: "cloud/auth/fresh-grant.ts", O: "cloud/linux/src/ticket.ts" };
+// (T, U, W: the hosted relay, which cloud/share/server.ts imports for the purge, its tokens, and the host's wire.ts)
+const FILES = { G: "cloud/share/grants.ts", C: "cloud/share/classes.ts", V: "cloud/share/signer.ts", B: "cloud/keys/allow.ts", S: "cloud/site/src/admin/server.ts", Q: "cloud/site/src/admin/queries.ts", R: "cloud/site/src/admin/render.ts", E: "cloud/site/src/admin/test-entry.ts", H: "cloud/share/server.ts", A: "cloud/site/src/admin/activity.ts", P: "cloud/share/periods.ts", X: "cloud/remote/server.ts", Y: "cloud/remote/relay-caps.ts", I: "share/identity/workos.ts", K: "share/identity/seal.ts", L: "cloud/site/src/relay-token.ts" , N: "cloud/site/src/admin/lti.ts", J: "cloud/auth/fresh-grant.ts", O: "cloud/linux/src/ticket.ts", T: "cloud/hostrelay/server.ts", U: "cloud/hostrelay/tokens.ts", W: "../host/src/relay/wire.ts" };
 function build(subs = []) {
-  const dir = mkdtempSync(join(tmpdir(), "sb-admin-"));
+  const root = mkdtempSync(join(tmpdir(), "sb-admin-")), dir = join(root, "web"); // (the paths above are web/'s; one is beside it)
   for (const f of Object.values(FILES)) { mkdirSync(dirname(join(dir, f)), { recursive: true }); cpSync(join(web, f), join(dir, f)); }
   // (every relative import of a copied file is copied too, so the list can't go stale silently: a module that starts
   // importing another file fails here, by name, not as bun's unresolved import (the review's F1, CI 41300928357))
@@ -53,7 +54,7 @@ function build(subs = []) {
   if (missing.length) throw new Error("FILES lacks what the copied sources import: " + missing.join("; "));
   // (and the packages they import, jose for WorkOS tokens, resolve from core's own node_modules, as in place; rmSync
   // removes the link, never what it points to)
-  symlinkSync(join(web, "..", "node_modules"), join(dir, "node_modules"), "dir");
+  symlinkSync(join(web, "..", "node_modules"), join(root, "node_modules"), "dir");
   for (const [k, find, repl] of subs) {
     const p = join(dir, FILES[k]), s = readFileSync(p, "utf8"), n = s.split(find).length - 1;
     if (n !== 1) throw new Error(`a control's substitution in ${FILES[k]} matched ${n} times: ${find.slice(0, 80)}`);
@@ -517,7 +518,7 @@ async function run(subs, groups) {
     try { await GROUPS[g](); } catch (e) { c("threw", false, String(e?.stack ?? e)); }
   }
   await mf.dispose();
-  rmSync(b.dir, { recursive: true, force: true });
+  rmSync(dirname(b.dir), { recursive: true, force: true });
   return new Map(results);
 }
 

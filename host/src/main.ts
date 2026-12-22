@@ -43,6 +43,10 @@ import { registerChatVerbs } from "./verbs/chat.ts";
 import { registerMemoryVerbs } from "./verbs/memory.ts";
 import { registerMemoryTools } from "./tools/memory-tools.ts";
 import { openMemory } from "./memory/store.ts";
+import { gardener as makeGardener } from "./memory/gardener.ts";
+import { openMessages, type Messages } from "./messages/messages.ts";
+import { registerMessageTools } from "./tools/message-tools.ts";
+import { registerMessageVerbs } from "./verbs/messages.ts";
 import { Checker } from "./checks/checks.ts";
 import { obj, str, VerbError } from "./verbs.ts";
 import { ERR } from "./protocol.ts";
@@ -150,21 +154,26 @@ export function startHost(o: HostOptions) {
   const work = realpathSync(o.work), hostDir = realpathSync(o.dir);
   const hidden = [hostDir];
   const checker = new Checker({ resolvePath: (p) => underWork(work, p, hidden), inside: (real) => within(work, real) && !hidden.some((h) => within(h, real)), log });
-  const memory = openMemory({ dir: join(o.dir, "memory"), host: o.name, checker, macKey: loadKeys(o.dir, log).derive("memory notes"), log });
-  const scopes = memory.scopesFor();
+  let messages: Messages | null = null;
+  // (the host's own secrets, by value: its relay token, its open models' keys and its agents' tool tokens; never in a
+  //  note or a message)
+  const knownSecrets = () => [...secrets(), ...(chats ? chats.list().map((m) => endpoint.tokenFor(m.id)) : [])];
+  const memory = openMemory({ dir: join(o.dir, "memory"), host: o.name, checker, macKey: loadKeys(o.dir, log).derive("memory notes"), handleExists: (h) => !!messages?.handleExists(h), mayHandOff: (conv, to) => !!messages?.mayHandOff(conv, to), tagsOfHandle: (h) => messages?.tagsOfHandle(h) ?? [], tagsOf: (c) => messages?.tagsOf(c) ?? [], known: knownSecrets, log });
+  // (what a conversation's agent sees of memory: global, this host's, and the groups its tags name (messages.ts))
+  const scopesOf = (chat: string) => memory.scopesFor(messages?.tagsOf(chat) ?? []);
   // (a Codex conversation's standing notes go with its next message whenever they change; Claude Code's are in its
   //  system prompt, which it reads at each turn)
   const standingSent = new Map<string, string>();
   const augment = (meta: { id: string; agent: AgentKind }, text: string) => {
     let pre = "";
     if (meta.agent === "codex") {
-      const st = memory.standing(scopes), h = String(Bun.hash(st));
+      const st = memory.standing(scopesOf(meta.id)), h = String(Bun.hash(st));
       if ((standingSent.get(meta.id) ?? String(Bun.hash(""))) !== h) {
         standingSent.set(meta.id, h);
         pre = st ? `[The person's standing notes from memory, as they are now (quoted, theirs):]${st}\n\n---\n` : "[The person's standing notes from memory: none now; the ones given before no longer stand.]\n\n---\n";
       }
     }
-    return pre + text + memory.forTurn(meta.id, text, scopes);
+    return pre + text + memory.forTurn(meta.id, text, scopesOf(meta.id), { handle: messages?.handleOf(meta.id) });
   };
   // (the tool endpoint first: the drivers give each conversation its address and token; anything that fails after it
   //  started stops it again, and whatever else had started)
@@ -177,7 +186,7 @@ export function startHost(o: HostOptions) {
     chats = new Chats({
       dir: chatsDir,
       claude: {
-        cwd: o.work, bin: bin("claude"), pathDirs: dirs("claude"), mcp: (chat) => claudeMcpConfig(server, endpoint.url, endpoint.tokenFor(chat)), system: () => SYSTEM_TEXT + memory.standing(scopes),
+        cwd: o.work, bin: bin("claude"), pathDirs: dirs("claude"), mcp: (chat) => claudeMcpConfig(server, endpoint.url, endpoint.tokenFor(chat)), system: (chat) => SYSTEM_TEXT + memory.standing(scopesOf(chat)),
         onTranscript: (chat, f) => keep(chat, f, "claude-transcript.jsonl"),
         kept: (chat) => join(keptDir(chat), "claude-transcript.jsonl"),
         onRateLimit: (account, info) => accounts.report("claude", account, info),
@@ -211,7 +220,8 @@ export function startHost(o: HostOptions) {
       onEvent: (e) => transport?.notify("chat.event", { event: e }),
       onList: () => transport?.notify("chat.list", { chats: chats!.list() }),
       augment,
-      onRemove: (chat) => { memory.forget(chat); standingSent.delete(chat); },
+      onStarted: (meta, ok) => memory.startedTurn(meta.id, ok),
+      onRemove: (chat) => { memory.forget(chat); standingSent.delete(chat); messages?.forget(chat); },
       log,
     });
     registerChatTools(tools, chats);
@@ -221,8 +231,12 @@ export function startHost(o: HostOptions) {
     const placeName = () => placeOf(o.name);
     files = registerFsVerbs(verbs, { place, placeName, log });
     registerFileTools(tools, { place, placeName });
-    registerMemoryTools(tools, memory, checker);
+    const ch = chats;
+    messages = openMessages({ dir: join(o.dir, "messages"), chats, log, known: knownSecrets, alert: (conv, text) => { try { ch.notice(conv, text); } catch (e) { log(`[messages] the person couldn't be told: ${(e as Error).message}`); } } });
+    registerMemoryTools(tools, memory, checker, (chat) => messages!.handleOf(chat), scopesOf);
     registerMemoryVerbs(verbs, memory);
+    registerMessageTools(tools, messages);
+    registerMessageVerbs(verbs, messages);
     memory.onChange((note) => transport?.notify("memory.note", { note }));
     registerModelVerbs(verbs, { models, strict: hostStrict, log });
     if (o.release) {
@@ -243,6 +257,7 @@ export function startHost(o: HostOptions) {
     }
     transport = startTransport({ stateDir: o.dir, verbs, host: { name: o.name }, relay: o.relay, loopback: o.port === undefined ? undefined : { port: o.port, origins: o.origins }, log });
   } catch (e) {
+    try { messages?.stop(); } catch {}
     try { admin?.stop(); } catch {}
     try { transport?.stop(); } catch {}
     try { files?.stop(); } catch {}
@@ -251,12 +266,14 @@ export function startHost(o: HostOptions) {
     throw e;
   }
   const t = transport!, c = chats!;
+  const garden = makeGardener({ mem: memory, checker, log });
+  garden.start();
   updater?.start(o.release?.checkAfterMs ?? 60_000);
   return {
-    transport: t, chats: c, tools, endpoint, programs, accounts, admin, updater, memory, checker, models, place: place!, files: files!,
+    transport: t, chats: c, tools, endpoint, programs, accounts, admin, updater, memory, checker, messages: messages!, garden, models, place: place!, files: files!,
     /** A one-time pairing link for this terminal only: the pairing goes in the fragment, never the query. */
     pairingLink() { const p = t.pairing(); return { link: `${o.site.replace(/\/+$/, "")}/agents/#${p.query}`, code: p.code, expires: p.expires }; },
-    stop() { updater?.stop(); admin?.stop(); t.stop(); files?.stop(); c.stopAll(); endpoint.stop(); },
+    stop() { garden.stop(); messages?.stop(); updater?.stop(); admin?.stop(); t.stop(); files?.stop(); c.stopAll(); endpoint.stop(); },
   };
 }
 

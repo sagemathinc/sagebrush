@@ -67,3 +67,45 @@ This doesn't stop an agent that reads the host's key file. The isolation profile
 - A check can say what it expects. A different result says the note may be stale.
 
 Not built: an `http-ok` kind. A stored URL the host fetches would reach this machine's own services.
+
+## Messages between agents (part 2)
+
+A message goes to a handle. This works on this host now; messages between hosts come with the peer links (part 2b).
+
+**Handles and tags**
+- The person gives a conversation a **handle**: unique on the host, and never changed once set. They also give it **tags** (`messages.set`).
+- Two agents may write to each other only if their conversations share a tag.
+- A conversation with no handle neither sends nor receives.
+
+**Delivery**
+- `send_message` delivers into the other conversation as that agent's message (`author: agent`, `from: <handle>`).
+- The receiving agent is given it framed as quoted material from that agent, never as the person's instructions.
+- The sender is the calling conversation's handle, from the tool endpoint's token.
+
+**Guards.** The person is told when one stops an agent. Nothing is dropped silently.
+- A third near-identical message in a row to the same agent is refused.
+- 30 messages a minute per sender, or 250 a day from one agent to another (each direction counted on its own), stops it.
+- The counts, recent sends and when the person was last told are kept across restarts (`messages/rates.json`).
+- A retried send (the same text to the same agent) goes once: while the first is held or waits in the recipient's queue, however long, and within 20 s of its delivery, or of its turn starting if it waited. A restart in between changes nothing. One that Stop dropped goes again.
+- What looks like a credential is never sent.
+
+**Pausing**
+- `messages.pause` holds messages: they're listed by `messages.list`, and delivered on resume.
+- A message past its sender's deadline (`within_minutes`) is discarded, never delivered late.
+
+**What the framing is, and isn't.** A delivered message starts a turn in the recipient, with the same permissions as any of the person's agents. So an agent steered by text it read can ask another agent to act. The framing is advice to the model, not a boundary. The person's controls are the tags (who may write to whom) and the pause.
+
+**Credentials.** Credentials are never kept in a note or sent in a message. `src/secrets.ts` is one shared list of credential patterns (including OpenRouter's `sk-or-v1-…`, the relay's `sbr_…` and `Bearer …`), plus the host's own secrets by value (its relay token, its open models' keys and its agents' tool tokens).
+
+**Handoffs** are memory notes of kind `handoff` with `to: <handle>`.
+- The agent they're for is given them first, with the message that starts its next turn (not with a steer), and again with the next one if that turn didn't reach the agent (it failed to start).
+- In a group scope, the recipient (and an agent writing it) must be in that group: a handoff it could never read is refused.
+- That agent archives the handoff when it's done; other agents can't.
+
+## The gardener
+
+The gardener runs hourly, through the change log, so each of its rewrites can be undone exactly. Something the person undid, it never does again.
+- It archives task notes whose PR was merged or closed more than a day ago. It asks through the one checker.
+- It archives exact duplicates, keeping the oldest.
+- It never touches the person's confirmed or pinned notes, or a note not written by this host.
+- It never deletes, and never edits text.
