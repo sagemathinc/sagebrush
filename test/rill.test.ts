@@ -1840,12 +1840,14 @@ res = {"ran": {}, "refused": {}}
 for code in ['y <- gsub("a", "0123456789", s)', 'y <- gsub("", "--", s)', 'y <- gsub("a", "\\\\\\\\0\\\\\\\\1b", s)', 'y <- strrep("ab", 1e6)',
              'y <- strsplit(s, ",")', 'y <- strsplit(s, "")', 'y <- strsplit(v, ",")', 'y <- gregexpr("a", s)',
              'y <- gregexpr("a", v)', 'y <- chartr("a-z", "A-Z", v)', 'y <- chartr("a", "😀", s)',
-             'y <- grep("a", rep(v, 5))', 'y <- grep("a", rep(v, 5), invert = TRUE)', 'y <- regmatches(v, regexpr("a", v))', 'y <- regmatches(s, gregexpr("a", s), invert = TRUE)']:
+             'y <- grep("a", rep(v, 5))', 'y <- grep("a", rep(v, 5), invert = TRUE)', 'y <- regmatches(v, regexpr("a", v))', 'y <- regmatches(s, gregexpr("a", s), invert = TRUE)',
+             'y <- gsub("[a]", "0123456789", s)', 'y <- gsub("([a])", "<\\\\1>", s)', 'y <- gsub("x*", "-", s)', 'y <- strsplit(s, "[,]")',
+             'y <- strsplit(v, "[,]")', 'y <- strsplit(s, "x*")', 'y <- grepl("[b]", rep(v, 5))', 'y <- grep("[a]", rep(v, 5), value = TRUE)']:
     res["ran"][code] = measure(code)
     _rill._run(s, "y <- 0", out.append)
 mem._allowance = lambda: (max(0, (64 << 20) - mem.open_bytes()), None)
 for code in ['gsub("a", b, s)', 'gsub("", b, s)', 'strrep("ab", 1e9)', 'strrep(rep(b, 10), 1000)', 'strsplit(rep(s, 100), "")',
-             'gregexpr("", rep(s, 100))']:
+             'gregexpr("", rep(s, 100))', 'gsub("[a]", b, s)', 'strsplit(rep(s, 5), "x*")']:
     res["refused"][code] = measure(code)
 print(json.dumps(res))
 `;
@@ -1866,9 +1868,10 @@ print(json.dumps(res))
   }
 });
 
-// (textfns.py) A pattern Rill doesn't search for as plain text is refused, never handed to an engine: before any
-// argument runs where the call shows the pattern, and when it is reached otherwise. Loaded at its first call.
-test("regular expressions are refused, before any argument runs when the pattern is a constant", () => {
+// (textfns.py, regex.py) A pattern whose work isn't bounded, or whose match could differ from R's, is refused, never
+// handed to an engine: before any argument runs where the call shows it, and when it is reached otherwise. Loaded at
+// its first call.
+test("unproved regular expressions are refused, before any argument runs when the pattern is a constant", () => {
   const src = `
 import json, sys
 sys.path.append("lib")
@@ -1876,11 +1879,11 @@ import _rill
 _rill.run_cases([["start", "paste(1)"]])
 loaded = "_rill.textfns" in sys.modules
 x = '{cat("ran"); "a"}'
-now = ['grepl("a.c", %s)' % x, 'sub("a|b", %s, "a")' % x, 'gsub("^a", "", %s)' % x, 'grep("[a]", %s)' % x,
-       'regexpr("a+", %s)' % x, 'gregexpr("(a)", %s)' % x, 'strsplit(%s, "a?")' % x, 'strsplit(%s, ".", fixed = FALSE)' % x,
-       'gsub("\\\\\\\\", "", %s, perl = TRUE)' % x, 'grepl("a", %s, ignore.case = TRUE)' % x,
+now = ['grepl("(a+)+$", %s)' % x, 'sub("a?(ab)?", %s, "a")' % x, 'gsub("(a)\\\\\\\\1", "", %s)' % x, 'grep("(a|a)*b", %s)' % x,
+       'regexpr("a+", %s)' % x, 'gregexpr("(a)", %s)' % x, 'strsplit(%s, "(a*)*")' % x, 'sub("(.*?)-", "", %s, fixed = FALSE)' % x,
+       'gsub("a++", "", %s, perl = TRUE)' % x, 'regexpr("a", %s, ignore.case = TRUE)' % x,
        'grepl("a", %s, fixed = TRUE, useBytes = TRUE)' % x]
-later = ['p <- "a.c"; grepl(p, %s)' % x, 'i <- TRUE; grepl("a", %s, ignore.case = i)' % x, 'strsplit(%s, c("b", "."))' % x + '; strsplit(c("a", "b"), c("b", "."))']
+later = ['p <- "(a*)*"; grepl(p, %s)' % x, 'i <- TRUE; regexpr("a", %s, ignore.case = i)' % x, 'strsplit(%s, c("b", "(a*)*"))' % x + '; strsplit(c("a", "b"), c("b", "(a*)*"))']
 print(json.dumps([loaded, _rill.run_cases([["now", c] for c in now] + [["later", c] for c in later])]))
 `;
   const r = spawnSync("python3", ["-I", "-c", src], { cwd: ROOT, encoding: "utf8", timeout: 120000 });
@@ -1889,7 +1892,7 @@ print(json.dumps([loaded, _rill.run_cases([["now", c] for c in now] + [["later",
   assert.equal(loaded, false, "textfns isn't loaded by a session that doesn't use it");
   assert.equal(rows.length, 14);
   for (const { id, stdout, stderr, status } of rows) {
-    assert.match(stderr, /^Error: Sagebrush's R doesn't support (regular expressions in \w+\(\) \(only plain text, or fixed = TRUE\)|\w+\((ignore\.case|useBytes) = TRUE\)) yet\n$/);
+    assert.match(stderr, /^Error: Sagebrush's R doesn't support (regular expressions in \w+\(\) \(only plain text, or fixed = TRUE\)|\w+\(\) with [^\n]*|\w+\((ignore\.case|useBytes) = TRUE\)) yet\n$/);
     assert.equal(status, 1);
     if (id === "now") assert.equal(stdout, "", stderr);
     else assert.match(stdout, /^ran/, stderr);

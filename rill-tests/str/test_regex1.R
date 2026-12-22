@@ -1,0 +1,70 @@
+# Rill corpus: regular expressions in grepl, grep, sub, gsub and strsplit, in R's default dialect and with perl = TRUE
+# (R 4.5.3): what each piece of syntax means, longest and first match, groups, empty matches, invalid patterns. Each
+# case runs in a fresh R session; its recorded output is test_regex1.out.json (run.py --regen).
+#-- regex-everyday
+gsub("^\\s+|\\s+$", "", "  hi there "); sub("\\.csv$", "", c("a.csv", "acsv", "a.csv.gz")); gsub("[^A-Za-z]", "", "a1 b2-C")
+strsplit("a1b22c", "[0-9]+"); strsplit("one, two,three", ", *"); grepl("^[A-Za-z0-9._]+@[a-z]+\\.com$", c("a.b@c.com", "x@y"))
+grep("^b", c("abc", "bcd", NA, "b")); grep("[aeiou]{2}", c("book", "cat", "sea"), value = TRUE); sub(".*/", "", "/a/b/c.txt")
+#-- regex-groups
+sub("(\\w+) (\\w+)", "\\2 \\1", "hello world"); gsub("(\\d{4})-(\\d{2})-(\\d{2})", "\\3/\\2/\\1", c("2020-01-31", "x"))
+gsub("(.*)_(.*)", "\\2.\\1", "ab_cd_ef"); sub("(a)|(b)", "[\\1|\\2]", c("a", "b")); gsub("([a-z])", "<\\1\\1>", "ab1"); sub("(a)", "\\2\\0", "a")
+#-- regex-longest
+sub("Mr|Mrs", "X", "Mrs Lee"); sub("in|int|integer", "X", "integer"); sub("Mr|Mrs", "X", "Mrs Lee", perl = TRUE); sub("a?(ab)?", "X", "ab", perl = TRUE)
+#-- regex-lazy
+sub("<.*?>", "", "<b>bold</b>"); gsub("a.*?b", "-", "axbxbab"); sub("(.*?)-", "[\\1]", "a-b-c", perl = TRUE); sub(".+?", "-", "abc")
+#-- regex-empty-matches
+gsub("b*", "-", "abc"); gsub("b*", "-", "bbabb"); gsub("x*", "-", c("", "a")); gsub("^", "-", "ab"); gsub("$", "-", "ab"); gsub("b?", "-", "abb")
+gsub("b*", "-", "abc", perl = TRUE); gsub("()", "-", "ab"); gsub("^|b", "-", "abb"); sub("x*", "-", "abc")
+#-- regex-boundaries
+gsub("\\bcat\\b", "dog", "cat catcat cat"); gsub("\\b", "-", "ab cd"); gsub("\\b", "-", "ab cd", perl = TRUE); gsub("\\<", "-", "ab  cd"); gsub("\\>", "-", "ab  cd")
+gsub("\\ba", "-", "aa a"); gsub("\\ba", "-", "aa a", perl = TRUE); gsub("\\Ba", "-", "aaa"); gsub("\\Ba", "-", "aaa", perl = TRUE); grepl("\\b", c("", " ")); grepl("\\b", c("", " "), perl = TRUE)
+#-- regex-line-ends
+gsub(".", "-", "a\nb"); gsub(".", "-", "a\nb", perl = TRUE); gsub("a$", "-", "a\n"); gsub("a$", "-", "a\n", perl = TRUE); gsub("[^a]", "-", "a\nb"); gsub("^b", "-", "a\nb")
+#-- regex-brackets
+gsub("[]a]", "-", "]ab"); gsub("[^]a]", "-", "]ab"); gsub("[a-]", "-", "a-b"); gsub("[\\d]", "-", "d1\\"); gsub("[\\d]", "-", "d1\\", perl = TRUE); gsub("[a^]", "-", "a^b"); gsub("[+-9]", "-", "5a+")
+gsub("[[:space:][:digit:]]", "-", "a 1b"); gsub("[^[:alnum:]_]", "-", "a_b.c"); gsub("[[:punct:]]", "", "a.b,c!"); gsub("[[]", "(", "a[1]"); gsub("[.]", "", "a.b")
+#-- regex-literal-repeats
+gsub("*a", "-", "*a"); gsub("a|*b", "-", "a*b"); gsub("a)", "-", "a)"); gsub("a+?", "-", "aaa"); gsub("a{2}", "-", "aaaaa"); gsub("a{2,}", "-", "aaaaa"); gsub("a{x", "-", "a{x", perl = TRUE)
+#-- regex-ignore-case
+gsub("a", "-", "aAb", ignore.case = TRUE); gsub("[a-c]", "-", "ABd", ignore.case = TRUE); gsub("[^a]", "-", "Ab", ignore.case = TRUE); gsub("(?i)ab", "-", "xAB"); gsub("[[:upper:]]", "-", "aB", ignore.case = TRUE); grepl("HELLO", "say hello", ignore.case = TRUE); grep("b", c("B", "a"), ignore.case = TRUE)
+#-- regex-perl-case
+gsub("(^|\\s)(\\w)", "\\1\\U\\2", "the quick fox", perl = TRUE); gsub("(\\w)(\\w*)", "\\U\\1\\L\\2", "hELLO wORLD", perl = TRUE); gsub("(\\w+)", "\\U\\1\\E!", "ab cd", perl = TRUE); gsub("(a)", "\\U\\1", "aa")
+#-- regex-perl-lookaround
+gsub("a(?=b)", "-", "abac", perl = TRUE); gsub("a(?!b)", "-", "abac", perl = TRUE); gsub("(?<=a)b", "-", "abcb", perl = TRUE); gsub("(?<!a)b", "-", "abcb", perl = TRUE); strsplit("aBcD", "(?=[A-Z])", perl = TRUE)
+#-- regex-strsplit
+strsplit(c("a1b", "", NA, "1a1"), "[0-9]"); strsplit("abc", "b*"); strsplit("ab", "$"); strsplit("abb", "^|b"); strsplit("abb", "^|b", perl = TRUE); strsplit(c(x = "a.b", y = "c-d"), c("\\.", "-")); strsplit("  a b", " +"); strsplit("aab", "^a")
+#-- regex-na
+gsub("a+", "-", c(NA, "aa")); gsub("a+", NA, c("b", "aa")); grepl("a+", c(NA, "aa")); grep("a+", c(NA, "aa")); sub(NA, "x", c("a", NA))
+#-- regex-attributes
+gsub("a+", "-", c(x = "aa", y = "b")); gsub("[ab]", "-", factor(c("a", "c"))); gsub("[0-9]", "#", 10:12); gsub("a.", "-", matrix(c("ab", "c"), 1)); grep("^a", c(x = "ab", y = "b"), value = TRUE)
+#-- regex-unicode
+gsub("[é]", "e", "été"); gsub("\\w+", "<w>", "été日本 ab"); gsub("[[:upper:]]", "-", "Éé"); gsub("[^a-z]", "", "aéb"); gsub(".", "-", "日本"); gsub("\\w", "-", "éa", perl = TRUE); strsplit("é1ñ2", "[0-9]")
+#-- regex-invalid-repeat
+gsub("a**", "", "a")
+#-- regex-invalid-group
+grepl("(a", "a")
+#-- regex-invalid-bracket
+strsplit("a", "[a")
+#-- regex-invalid-braces
+sub("a{2,1}", "", "a")
+#-- regex-invalid-class
+grepl("[[:foo:]]", "a")
+#-- regex-invalid-range
+grepl("[b-a]", "a")
+#-- regex-invalid-backslash
+grepl("\\", "a")
+#-- regex-invalid-lookahead
+grepl("(?=a)", "a")
+#-- regex-invalid-perl-paren
+gsub("a)", "", "a", perl = TRUE)
+#-- regex-invalid-perl-repeat
+gsub("*a", "", "a", perl = TRUE)
+#-- regex-invalid-perl-group
+grepl("(a", "a", perl = TRUE)
+#-- regex-invalid-unicode
+grepl("(a", c("a", "é"))
+#-- regex-invalid-in-function
+f <- function(x) sub("[", "", x)
+f("a")
+#-- regex-runaway
+s <- strrep("a", 40); grepl("^[a-z]+$", s); nchar(gsub("a+", "b", s)); gsub("\\s+$", "", paste0("a", strrep(" ", 1000)))

@@ -103,7 +103,7 @@ def _regex(sess, call, p, texts, fn, fixed, perl, fold, groups=False):
     if not p:
         return None
     from . import regex
-    return regex.compile(sess, call, p, texts, fn, perl, fold, groups)
+    return regex.build(sess, call, p, texts, fn, perl, fold, groups)
 
 
 def _first(sess, call, a, name, fn, fixed=True, na_error=False):

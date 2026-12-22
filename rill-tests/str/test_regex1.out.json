@@ -1,0 +1,187 @@
+{
+ "cases": [
+  {
+   "id": "regex-everyday",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"hi there\"\n[1] \"a\"        \"acsv\"     \"a.csv.gz\"\n[1] \"abC\"\n[[1]]\n[1] \"a\" \"b\" \"c\"\n\n[[1]]\n[1] \"one\"   \"two\"   \"three\"\n\n[1]  TRUE FALSE\n[1] 2 4\n[1] \"book\" \"sea\" \n[1] \"c.txt\"\n"
+  },
+  {
+   "id": "regex-groups",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"world hello\"\n[1] \"31/01/2020\" \"x\"         \n[1] \"ef.ab_cd\"\n[1] \"[a|]\" \"[|b]\"\n[1] \"<aa><bb>1\"\n[1] \"0\"\n"
+  },
+  {
+   "id": "regex-longest",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"X Lee\"\n[1] \"X\"\n[1] \"Xs Lee\"\n[1] \"Xb\"\n"
+  },
+  {
+   "id": "regex-lazy",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"bold</b>\"\n[1] \"-xb-\"\n[1] \"[a]b-c\"\n[1] \"-bc\"\n"
+  },
+  {
+   "id": "regex-empty-matches",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"-a-c-\"\n[1] \"-a-\"\n[1] \"-\"   \"-a-\"\n[1] \"-ab\"\n[1] \"ab-\"\n[1] \"-a--\"\n[1] \"-a-c-\"\n[1] \"-a-b-\"\n[1] \"-a--\"\n[1] \"-abc\"\n"
+  },
+  {
+   "id": "regex-boundaries",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"dog catcat dog\"\n[1] \"-a-b- -c-d-\"\n[1] \"-ab- -cd-\"\n[1] \"-a-b  -c-d\"\n[1] \"ab-  cd-\"\n[1] \"-- -\"\n[1] \"-a -\"\n[1] \"a-a\"\n[1] \"a--\"\n[1] TRUE TRUE\n[1] FALSE FALSE\n"
+  },
+  {
+   "id": "regex-line-ends",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"---\"\n[1] \"-\\n-\"\n[1] \"a\\n\"\n[1] \"-\\n\"\n[1] \"a--\"\n[1] \"a\\nb\"\n"
+  },
+  {
+   "id": "regex-brackets",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"--b\"\n[1] \"]a-\"\n[1] \"--b\"\n[1] \"-1-\"\n[1] \"d-\\\\\"\n[1] \"--b\"\n[1] \"-a-\"\n[1] \"a--b\"\n[1] \"a_b-c\"\n[1] \"abc\"\n[1] \"a(1]\"\n[1] \"ab\"\n"
+  },
+  {
+   "id": "regex-literal-repeats",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"*-\"\n[1] \"-*-\"\n[1] \"-\"\n[1] \"---\"\n[1] \"--a\"\n[1] \"-\"\n[1] \"-\"\n"
+  },
+  {
+   "id": "regex-ignore-case",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"--b\"\n[1] \"--d\"\n[1] \"A-\"\n[1] \"x-\"\n[1] \"--\"\n[1] TRUE\n[1] 1\n"
+  },
+  {
+   "id": "regex-perl-case",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"The Quick Fox\"\n[1] \"Hello World\"\n[1] \"AB! CD!\"\n[1] \"UaUa\"\n"
+  },
+  {
+   "id": "regex-perl-lookaround",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"-bac\"\n[1] \"ab-c\"\n[1] \"a-cb\"\n[1] \"abc-\"\n[[1]]\n[1] \"a\" \"B\" \"c\" \"D\"\n\n"
+  },
+  {
+   "id": "regex-strsplit",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[[1]]\n[1] \"a\" \"b\"\n\n[[2]]\ncharacter(0)\n\n[[3]]\n[1] NA\n\n[[4]]\n[1] \"\"  \"a\"\n\n[[1]]\n[1] \"a\" \"\"  \"c\"\n\n[[1]]\n[1] \"ab\"\n\n[[1]]\n[1] \"a\" \"\"  \"\" \n\n[[1]]\n[1] \"a\" \"b\" \"b\"\n\n$x\n[1] \"a\" \"b\"\n\n$y\n[1] \"c\" \"d\"\n\n[[1]]\n[1] \"\"  \"a\" \"b\"\n\n[[1]]\n[1] \"\"  \"\"  \"b\"\n\n"
+  },
+  {
+   "id": "regex-na",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] NA  \"-\"\n[1] \"b\" NA \n[1] FALSE  TRUE\n[1] 2\n[1] NA NA\n"
+  },
+  {
+   "id": "regex-attributes",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  x   y \n\"-\" \"b\" \n[1] \"-\" \"c\"\n[1] \"##\" \"##\" \"##\"\n     [,1] [,2]\n[1,] \"-\"  \"c\" \n   x \n\"ab\" \n"
+  },
+  {
+   "id": "regex-unicode",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"ete\"\n[1] \"<w> <w>\"\n[1] \"-é\"\n[1] \"ab\"\n[1] \"--\"\n[1] \"é-\"\n[[1]]\n[1] \"é\" \"ñ\"\n\n"
+  },
+  {
+   "id": "regex-invalid-repeat",
+   "status": 1,
+   "stderr": "Error in gsub(\"a**\", \"\", \"a\") : \n  invalid regular expression 'a**', reason 'Invalid use of repetition operators'\nIn addition: Warning message:\nIn gsub(\"a**\", \"\", \"a\") :\n  TRE pattern compilation error 'Invalid use of repetition operators'\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "regex-invalid-group",
+   "status": 1,
+   "stderr": "Error in grepl(\"(a\", \"a\") : \n  invalid regular expression '(a', reason 'Missing ')''\nIn addition: Warning message:\nIn grepl(\"(a\", \"a\") : TRE pattern compilation error 'Missing ')''\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "regex-invalid-bracket",
+   "status": 1,
+   "stderr": "Error in strsplit(\"a\", \"[a\") : \n  invalid regular expression '[a', reason 'Missing ']''\nIn addition: Warning message:\nIn strsplit(\"a\", \"[a\") : TRE pattern compilation error 'Missing ']''\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "regex-invalid-braces",
+   "status": 1,
+   "stderr": "Error in sub(\"a{2,1}\", \"\", \"a\") : \n  invalid regular expression 'a{2,1}', reason 'Invalid contents of {}'\nIn addition: Warning message:\nIn sub(\"a{2,1}\", \"\", \"a\") :\n  TRE pattern compilation error 'Invalid contents of {}'\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "regex-invalid-class",
+   "status": 1,
+   "stderr": "Error in grepl(\"[[:foo:]]\", \"a\") : \n  invalid regular expression '[[:foo:]]', reason 'Unknown character class name'\nIn addition: Warning message:\nIn grepl(\"[[:foo:]]\", \"a\") :\n  TRE pattern compilation error 'Unknown character class name'\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "regex-invalid-range",
+   "status": 1,
+   "stderr": "Error in grepl(\"[b-a]\", \"a\") : \n  invalid regular expression '[b-a]', reason 'Invalid character range'\nIn addition: Warning message:\nIn grepl(\"[b-a]\", \"a\") :\n  TRE pattern compilation error 'Invalid character range'\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "regex-invalid-backslash",
+   "status": 1,
+   "stderr": "Error in grepl(\"\\\\\", \"a\") : \n  invalid regular expression '\\', reason 'Trailing backslash'\nIn addition: Warning message:\nIn grepl(\"\\\\\", \"a\") : TRE pattern compilation error 'Trailing backslash'\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "regex-invalid-lookahead",
+   "status": 1,
+   "stderr": "Error in grepl(\"(?=a)\", \"a\") : \n  invalid regular expression '(?=a)', reason 'Invalid regexp'\nIn addition: Warning message:\nIn grepl(\"(?=a)\", \"a\") : TRE pattern compilation error 'Invalid regexp'\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "regex-invalid-perl-paren",
+   "status": 1,
+   "stderr": "Error in gsub(\"a)\", \"\", \"a\", perl = TRUE) : \n  invalid regular expression 'a)'\nIn addition: Warning message:\nIn gsub(\"a)\", \"\", \"a\", perl = TRUE) : PCRE pattern compilation error\n\t'unmatched closing parenthesis'\n\tat ''\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "regex-invalid-perl-repeat",
+   "status": 1,
+   "stderr": "Error in gsub(\"*a\", \"\", \"a\", perl = TRUE) : \n  invalid regular expression '*a'\nIn addition: Warning message:\nIn gsub(\"*a\", \"\", \"a\", perl = TRUE) : PCRE pattern compilation error\n\t'quantifier does not follow a repeatable item'\n\tat 'a'\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "regex-invalid-perl-group",
+   "status": 1,
+   "stderr": "Error in grepl(\"(a\", \"a\", perl = TRUE) : invalid regular expression '(a'\nIn addition: Warning message:\nIn grepl(\"(a\", \"a\", perl = TRUE) : PCRE pattern compilation error\n\t'missing closing parenthesis'\n\tat ''\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "regex-invalid-unicode",
+   "status": 1,
+   "stderr": "Error in grepl(\"(a\", c(\"a\", \"é\")) : \n  invalid regular expression, reason 'Missing ')''\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "regex-invalid-in-function",
+   "status": 1,
+   "stderr": "Error in sub(\"[\", \"\", x) : \n  invalid regular expression '[', reason 'Missing ']''\nCalls: f -> sub\nIn addition: Warning message:\nIn sub(\"[\", \"\", x) : TRE pattern compilation error 'Missing ']''\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "regex-runaway",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] TRUE\n[1] 1\n[1] \"a\"\n"
+  }
+ ],
+ "file": "rill-tests/str/test_regex1.R",
+ "format": "rill-out",
+ "v": 1
+}

@@ -184,12 +184,14 @@ class _Parser:
         p, c = self.p, self.p[self.i]
         self.i += 1
         if c in "*+?":
-            # (one with nothing before it: itself in the default dialect, an error in perl's)
+            # (one with nothing before it: skipped in the default dialect, "*a" is "a"; an error in perl's)
             if self.perl:
                 self.bad(None, "quantifier does not follow a repeatable item", p[self.i:])
             if not first:
                 self.refuse("this repeat")
-            return self.one(ord(c))
+            if p[self.i:self.i + 1] in ("*", "+", "?", "{"):
+                self.refuse("this repeat")
+            return ("cat", [])
         if c == ".":
             return ("set", _negate(((10, 10),)) if self.perl else ((0, TOP),))
         if c == "^":
@@ -256,7 +258,7 @@ class _Parser:
         return self.one(ord(c))
 
     def repeats(self, node):
-        p, seen = self.p, False
+        p, seen = self.p, None
         while self.i < len(p) and (p[self.i] in "*+?" or p[self.i] == "{"):
             c, lazy = p[self.i], False
             if c == "{":
@@ -268,6 +270,8 @@ class _Parser:
                 self.i += 1
                 lo, hi = {"*": (0, None), "+": (1, None), "?": (0, 1)}[c]
             if seen:
+                if not self.perl and (seen != "*+" or c not in "*+"):
+                    self.refuse("a repeat of a repeat")  # ("a+{2}" and "a+??" are valid in R 4.5.3)
                 self.bad("Invalid use of repetition operators", "quantifier does not follow a repeatable item",
                          p[self.i:])
             if node[0] in ("at", "look"):
@@ -278,7 +282,7 @@ class _Parser:
                 lazy, self.i = True, self.i + 1
             elif self.perl and p.startswith("+", self.i):
                 self.refuse("a possessive repeat")
-            node, seen = ("rep", node, lo, hi, lazy), True
+            node, seen = ("rep", node, lo, hi, lazy), "*+" if c in "*+" and not lazy else "?"
         return node
 
     def bounds(self):
@@ -448,7 +452,7 @@ def _empty(node):
 
 
 def _odd_empty(tree):
-    """Whether the default dialect chooses between ways to match nothing that depend on assertions: there R's answers
+    """Whether the default dialect repeats an assertion or chooses between ways to match nothing that hang on one: there R's answers
     are its engine's own (R 4.5.3: "\\>|[^ ]|$" isn't found in ""), so such a pattern is refused."""
     for n in _walk(tree):
         if n[0] == "alt":
@@ -456,6 +460,8 @@ def _odd_empty(tree):
             ats = [m[1] for b in nothing for m in _walk(b) if m[0] == "at"]
             if ats and (len(nothing) > 1 or not _WORDS.isdisjoint(ats)):
                 return True
+        elif n[0] == "rep" and any(m[0] == "at" for m in _walk(n[1])):
+            return True  # ("\\<(\\B-*)??\\w" isn't found in "c a")
     return False
 
 
@@ -468,6 +474,24 @@ def _plain_lazy(tree, lazy):
     parts = tree[1] if tree[0] == "cat" else [tree]
     at = [i for i, n in enumerate(parts) if n is lazy]
     return bool(at) and not any(_numbered(n) for n in parts[at[0]:])
+
+
+def _skipped(tree):
+    """Whether a repeat holds a group that some of its turns can leave out, whose text Sagebrush's re can't keep from
+    an earlier turn."""
+    return any(n[0] == "rep" and n[3] != 1 and any(
+        m[0] == "alt" and any(map(_numbered, m[1])) or m[0] == "rep" and m[2] == 0 and _numbered(m[1])
+        for m in _walk(n[1])) for n in _walk(tree))
+
+
+def _uncaptured(node):
+    """node with its groups only grouping: nothing asks what they hold."""
+    kind = node[0]
+    if kind in ("cat", "alt"):
+        return kind, [_uncaptured(n) for n in node[1]]
+    if kind == "group":
+        return kind, _uncaptured(node[1]), None
+    return (kind, _uncaptured(node[1])) + node[2:] if kind == "rep" else node
 
 
 def _numbered(node):
@@ -774,9 +798,9 @@ def _emit(node, perl, begin):
 class Regex:
     """A pattern ready to run on the texts it was made for."""
 
-    def __init__(self, tree, groups, perl):
+    def __init__(self, tree, groups, perl, wide):
         import re
-        self.tree, self.groups, self.perl = tree, groups, perl
+        self.groups, self.perl, self.wide = groups, perl, wide
         ats = {n[1] for n in _walk(tree) if n[0] == "at"}
         self.first = re.compile(_emit(tree, perl, True))
         # (R's default dialect goes on after a match with the rest of the text alone: ^ doesn't hold there, and the
@@ -821,6 +845,9 @@ class Regex:
                 return
             b, e = base + m.start(), base + m.end()
             if e == at:
+                if self.wide and s.isascii():
+                    # (R 4.5.3: strsplit(c("\u00e9", "ab"), "^")[[2]] is "" "", not "a" "b")
+                    raise NotSupported("strsplit() at an empty match, where some of the text isn't ASCII")
                 yield at, at + 1  # (an empty match here cuts one character)
                 at += 1
             else:
@@ -875,9 +902,13 @@ def prepare(p, fn, perl=False, fold=False, groups=False, extra=()):
                     raise NotSupported(hard)
             if groups and parser.groups and _ambiguous(tree):
                 raise NotSupported(hard)
+        if groups and _skipped(tree):
+            raise NotSupported("%s with a group that a repeat around it can pass over" % what)
         _Cost(tree)
     except _Costly:
         raise NotSupported(hard) from None
+    if not groups:
+        tree = _uncaptured(tree)
     if len(_ready) >= 64:
         _ready.clear()
     _ready[key] = tree, parser
@@ -892,7 +923,7 @@ def check(p, fn, perl, fold, groups):
         pass  # (R's own error, when the call runs)
 
 
-def compile(sess, call, p, texts, fn, perl=False, fold=False, groups=False):
+def build(sess, call, p, texts, fn, perl=False, fold=False, groups=False):
     """Pattern p for texts (a list, None for NA), or R's warning and error, or a refusal.  groups: whether what the
     pattern's groups match is asked for."""
     what = fn + "()"
@@ -905,6 +936,9 @@ def compile(sess, call, p, texts, fn, perl=False, fold=False, groups=False):
             if not perl and any(n[0] == "at" and n[1] in _WORDS for n in _walk(tree)):
                 raise NotSupported("%s with a word boundary in text that isn't ASCII" % what)
             if parser.classes:
+                # (R 4.5.3 finds "\\W{2}" in "bb" when another text isn't ASCII)
+                if any(n[0] == "rep" and (n[2] > 1 or n[3] not in (None, 1)) for n in _walk(tree)):
+                    raise NotSupported("%s with a character class repeated by {}, in text that isn't ASCII" % what)
                 odd = set()
                 for s in texts:
                     if s is not None and not s.isascii():
@@ -917,10 +951,12 @@ def compile(sess, call, p, texts, fn, perl=False, fold=False, groups=False):
         if perl:
             sess.warn("PCRE pattern compilation error\n\t'%s'\n\tat '%s'" % err.args, call)
             raise RError(shown, call) from None
+        if not ascii_only and fn in ("grepl", "grep"):
+            raise RError("invalid regular expression, reason '%s'" % err.args, call) from None
         sess.warn("TRE pattern compilation error '%s'" % err.args, call)
         raise RError("%s, reason '%s'" % (shown, err.args[0]), call) from None
     anchored = tree == ("at", "start") or tree[0] == "cat" and tree[1][:1] == [("at", "start")]
-    rx = Regex(tree, parser.groups, perl)
+    rx = Regex(tree, parser.groups if groups else 0, perl, not perl and not ascii_only)
     if _Cost(tree).bound(texts, anchored) > BUDGET or rx.fresh and sum(len(s) ** 2 for s in texts if s) > 4 * 10 ** 9:
         raise NotSupported("%s with this regular expression on text this long" % what)
     return rx

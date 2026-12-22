@@ -1880,19 +1880,19 @@
   },
   "builtin:grepl": {
    "decision": "internal",
-   "why": "searches strings for plain text in the session, never through a regular-expression engine (lib/_rill/textfns.py): no host effect"
+   "why": "searches strings in the session, as plain text or by a regular expression that lib/_rill/regex.py parsed and whose work it bounds: no host effect"
   },
   "builtin:grep": {
    "decision": "internal",
-   "why": "searches strings for plain text in the session, never through a regular-expression engine (lib/_rill/textfns.py): no host effect"
+   "why": "searches strings in the session, as plain text or by a regular expression that lib/_rill/regex.py parsed and whose work it bounds: no host effect"
   },
   "builtin:sub": {
    "decision": "internal",
-   "why": "searches strings for plain text in the session, never through a regular-expression engine (lib/_rill/textfns.py): no host effect"
+   "why": "searches strings in the session, as plain text or by a regular expression that lib/_rill/regex.py parsed and whose work it bounds: no host effect"
   },
   "builtin:gsub": {
    "decision": "internal",
-   "why": "searches strings for plain text in the session, never through a regular-expression engine (lib/_rill/textfns.py): no host effect"
+   "why": "searches strings in the session, as plain text or by a regular expression that lib/_rill/regex.py parsed and whose work it bounds: no host effect"
   },
   "builtin:regexpr": {
    "decision": "internal",
@@ -1908,23 +1908,23 @@
   },
   "builtin:strsplit": {
    "decision": "internal",
-   "why": "searches strings for plain text in the session, never through a regular-expression engine (lib/_rill/textfns.py): no host effect"
+   "why": "searches strings in the session, as plain text or by a regular expression that lib/_rill/regex.py parsed and whose work it bounds: no host effect"
   },
   "preflight:grepl": {
    "decision": "refused",
-   "why": "regular expressions, ignore.case = TRUE and useBytes = TRUE, refused before any argument runs when the call shows them as constants"
+   "why": "regular expressions not proved bounded and unambiguous (lib/_rill/regex.py), and useBytes = TRUE, refused before any argument runs when the call shows them as constants"
   },
   "preflight:grep": {
    "decision": "refused",
-   "why": "regular expressions, ignore.case = TRUE and useBytes = TRUE, refused before any argument runs when the call shows them as constants"
+   "why": "regular expressions not proved bounded and unambiguous (lib/_rill/regex.py), and useBytes = TRUE, refused before any argument runs when the call shows them as constants"
   },
   "preflight:sub": {
    "decision": "refused",
-   "why": "regular expressions, ignore.case = TRUE and useBytes = TRUE, refused before any argument runs when the call shows them as constants"
+   "why": "regular expressions not proved bounded and unambiguous (lib/_rill/regex.py), and useBytes = TRUE, refused before any argument runs when the call shows them as constants"
   },
   "preflight:gsub": {
    "decision": "refused",
-   "why": "regular expressions, ignore.case = TRUE and useBytes = TRUE, refused before any argument runs when the call shows them as constants"
+   "why": "regular expressions not proved bounded and unambiguous (lib/_rill/regex.py), and useBytes = TRUE, refused before any argument runs when the call shows them as constants"
   },
   "preflight:regexpr": {
    "decision": "refused",
@@ -1936,11 +1936,11 @@
   },
   "preflight:strsplit": {
    "decision": "refused",
-   "why": "regular expressions, ignore.case = TRUE and useBytes = TRUE, refused before any argument runs when the call shows them as constants"
+   "why": "regular expressions not proved bounded and unambiguous (lib/_rill/regex.py), and useBytes = TRUE, refused before any argument runs when the call shows them as constants"
   },
-  "gate:regular expressions": {
+  "gate:unproved regular expressions": {
    "decision": "refused",
-   "why": "no regular-expression engine yet: only plain text is searched for (lib/_rill/textfns.py)"
+   "why": "a pattern runs only where its work is bounded and its match is surely R's (lib/_rill/regex.py); none in regexpr and gregexpr yet"
   }
  }
 }

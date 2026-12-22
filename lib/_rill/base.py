@@ -1679,7 +1679,7 @@ PREFLIGHT["read.csv"] = _preflight_read_csv
 
 
 def _preflight_pattern(call, plan):
-    # gate: regular expressions refused (a constant pattern before any argument runs: textfns.py)
+    # gate: unproved regular expressions refused (a constant pattern before any argument runs: textfns.py, regex.py)
     from .textfns import preflight
     preflight(call, plan)
 
