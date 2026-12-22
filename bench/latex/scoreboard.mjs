@@ -420,11 +420,14 @@ if (process.argv.includes("--self-test")) {
 // ---- the pool
 mkdirSync(join(OUT, "docs"), { recursive: true });
 const results = []; let next = 0;
+// (a rescore keeps the run's own provenance (its preview commit, TeX, machine); the scorer that rescored it is said apart)
+let savedHost = null;
 const t0 = Date.now();
 if (RESCORE) {
   // (each saved document scored again: TeX's PDF text and the preview's HTML as saved, the source from the cached
   //  archive, verified against its pin as in a run)
-  const saved = JSON.parse(readFileSync(join(RESCORE, "scoreboard.json"), "utf8")).results;
+  const run = JSON.parse(readFileSync(join(RESCORE, "scoreboard.json"), "utf8")), saved = run.results;
+  savedHost = run.host;
   for (const old of saved) {
     const d = DOCS.find((x) => x.id === old.id); if (!d) continue;
     const r = Object.fromEntries(Object.entries(old).filter(([k]) => ["id", "name", "field", "cls", "tags", "tex", "preview", "problems", "checkFailed", "renders", "error"].includes(k)));
@@ -450,6 +453,7 @@ if (RESCORE) {
 }));
 results.sort((a, b) => a.id.localeCompare(b.id));
 const host = { cpus: cpus().length, cpu: cpus()[0]?.model, node: process.version, tex: spawnSync("pdflatex", ["--version"], { encoding: "utf8" }).stdout?.split("\n")[0], commit: spawnSync("git", ["rev-parse", "HEAD"], { cwd: root, encoding: "utf8" }).stdout?.trim() };
+if (savedHost) Object.assign(host, savedHost, { rescoredBy: host.commit });
 writeFileSync(join(OUT, "scoreboard.json"), JSON.stringify({ started: new Date(t0).toISOString(), minutes: (Date.now() - t0) / 60000, host, bar: BAR, results }, null, 1) + "\n");
 
 // ---- the scoreboard
@@ -460,7 +464,7 @@ const line = (label, rs) => `| ${label} | ${rs.length} | ${pct(rs.filter((r) => 
 const groups = (k) => [...new Set(typeset.map(k))].sort().map((g) => line(g, typeset.filter((r) => k(r) === g)));
 const md = [
   `# LaTeX preview scoreboard (${new Date(t0).toISOString().slice(0, 10)})`, "",
-  `${DOCS.length} documents; TeX Live typeset ${typeset.length} (the others are left out of the rates: ${results.filter((r) => r.tex?.timeout).length} timed out, ${results.filter((r) => r.error).length} not run (${[...new Set(results.filter((r) => r.error).map((r) => r.error.split(":")[0]))].join("; ") || "none"})); ${typeset.filter((r) => r.tex.rc !== 0).length} of the typeset ones with a nonzero TeX exit. Commit ${host.commit?.slice(0, 10)}, ${host.tex}.`,
+  `${DOCS.length} documents; TeX Live typeset ${typeset.length} (the others are left out of the rates: ${results.filter((r) => r.tex?.timeout).length} timed out, ${results.filter((r) => r.error).length} not run (${[...new Set(results.filter((r) => r.error).map((r) => r.error.split(":")[0]))].join("; ") || "none"})); ${typeset.filter((r) => r.tex.rc !== 0).length} of the typeset ones with a nonzero TeX exit. Commit ${host.commit?.slice(0, 10)}, ${host.tex}${host.rescoredBy ? `; scored again by scoreboard.mjs at ${host.rescoredBy.slice(0, 10)}` : ""}.`,
   `A document passes when the preview renders, text Dice >= ${BAR.text}, structure >= ${BAR.struct} and visual >= ${BAR.visual}. Medians below; math is the formulas drawn of those in the preview (a red KaTeX error is one not drawn; reported, not part of the pass), and red is their total count. Text leaves out KaTeX's MathML copy and a red formula's source.`, "",
   "| group | docs | pass | renders | text | struct | visual | math | red |", "|---|---|---|---|---|---|---|---|---|",
   line("**all**", typeset), ...groups((r) => r.field), ...["beamer", "tikz", "pgfplots", "xelatex"].map((t) => line("tag: " + t, typeset.filter((r) => r.tags?.includes(t)))), "",
