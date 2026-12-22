@@ -19,6 +19,17 @@ o = np.array([1, None], object); o.flat[:] = np.array([3, 4]).flat; o.tolist()
 o = np.array([1, None], object); o.flat = np.array([5, 'x'], object).flat; o.tolist()
 o = np.array([1, None], object); o[0] = o.flat; o.flat[1] = np.arange(2).flat; [type(x).__name__ for x in o]
 o = np.array([1, None], object); o[[0]] = np.arange(1).flat; o.tolist()
+o = np.empty(2, object); o.flat[:] = [1, 'x']; o.tolist()
+o = np.empty(2, object); o.flat[[0, 1]] = (True, 'x'); o.tolist()
+o = np.empty(2, object); o.flat = [2.5, b'x']; o.tolist()
+o = np.empty(4, object); o.flat[np.array([True, False, True, True])] = ['a', 1, None]; o.tolist()
+o = np.empty((2, 3), object); o.flat[...] = [[1, 'x', 2.5], [None, True, 'y']]; o.tolist()
+o = np.empty(4, object); o.flat[::2] = [np.int64(3), 'x']; [type(x).__name__ for x in o]
+o = np.empty(4, object); o.flat[1:] = [1, [2, 'x']]; o.tolist()
+o = np.empty(2, object); o.flat[:] = np.array(['a', 'b']); [type(x).__name__ for x in o]
+o = np.empty(2, object); o.flat[:] = ['a\0', 2**80]; o.tolist()
+o = np.empty(2, object); o.flat[:] = 'ab'; o.tolist()
+o = np.empty((2, 2), object); o.flat[:] = o.flat = [[1, 'x'], [2, 'y']]; o.T.flat[1:3] = o[0]; o.tolist()
 o = np.array([1, None], object); np.concatenate([o.flat, o.flat]).tolist(), np.where([True, False], o.flat, 0).tolist()
 s = np.array(['aa', 'bb']); s.flat[0] = ['x', 'y']
 s = np.array(['aa', 'bb']); s.flat[0] = np.array(['x'])

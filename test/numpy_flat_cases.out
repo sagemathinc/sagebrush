@@ -8,6 +8,17 @@ ValueError operands could not be broadcast together with shapes (3,2) (3,)
 [5, 'x']
 ['flatiter', 'flatiter']
 [0, None]
+[1, 'x']
+[True, 'x']
+[2.5, b'x']
+['a', None, 1, None]
+[[1, 'x', 2.5], [None, True, 'y']]
+['int64', 'NoneType', 'str', 'NoneType']
+[None, 1, [2, 'x'], 1]
+['str', 'str']
+['a\x00', 1208925819614629174706176]
+['ab', 'ab']
+[[1, 'x'], [1, 'y']]
 ([1, None, 1, None], [1, 0])
 ValueError Error setting single item of array.
 ValueError Error setting single item of array.

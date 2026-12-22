@@ -3176,7 +3176,8 @@ class FlatIter {
     let other: any;
     if (!write) other = this.empty(shape);
     else if (isS(a)) other = strOperand(value);
-    else if (isO(a)) other = objOperand(value);
+    // (converted with the object dtype, as objSetitem's: [1, 'x'] stores the int 1)
+    else if (isO(a)) other = value instanceof ObjArray ? value : value instanceof NDArray || value instanceof StrArray ? toObj(value) : objFromPy(value);
     // (an array is cast only where something is stored: a value the runtime's 64-bit integers can't hold is refused
     // there, not in a cast nothing reads)
     else if (value instanceof NDArray && a.dt.isInt && value.dt !== a.dt) {
