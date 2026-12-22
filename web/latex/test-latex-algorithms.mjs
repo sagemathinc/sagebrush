@@ -237,6 +237,9 @@ guard("line added to", px, alg(tex`\State a\addtocounter{ALG@line}{-1}\State b`)
 guard("line stepped", px, alg(tex`\State a\stepcounter{ALG@line}\State b\refstepcounter{ALG@line}\State c`), "1: a 3: b 5: c");
 guard("line set before the list", px, tex`\setcounter{ALG@line}{9}` + alg(tex`\State a\State b`), "1: a 2: b");
 guard("line set, every second", px, alg(tex`\State a\setcounter{ALG@line}{9}\State b\State c`, "[2]"), "a 10: b c");
+guard("line set to a counter's value", px + tex`\newcounter{q}\setcounter{q}{4}`, alg(tex`\State a\setcounter{ALG@line}{\value{q}}\State b`), "1: a 5: b");
+guard("line set, every second, by rows", px, alg(tex`\setcounter{ALG@line}{5}\State a\State b\State c\State d`, "[2]"), "a 7: b c 9: d");
+guard("line set to what isn't read", px, alg(tex`\State a\setcounter{ALG@line}{\numexpr 3+4\relax}\State b`), "1: a \\numexpr 3+4 2: b", "command:numexpr");
 guard("own words", px + input, alg(tex`\Require a\Ensure b\If{x}\State b\EndIf`), "Input: a Ensure: b 1: if x then 2: b 3: end if");
 guard("own words, algorithmic", cl + input + tex`\renewcommand{\algorithmicensure}{\textbf{Output:}}`, alg(tex`\REQUIRE a\ENSURE b\STATE b`), "Input: a Output: b 1: b");
 guard("own words, \\algrenewcommand", px + tex`\algrenewcommand\algorithmicrequire{\textbf{Input:}}`, alg(tex`\Require a\State b`), "Input: a 1: b");

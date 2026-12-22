@@ -177,6 +177,8 @@ function pseudocode(r, kids, ctx, flow, frequency) {
   // (the line's counter, which the document may set or add to between rows)
   const counter = classic ? "ALC@line" : "ALG@line";
   r.ctr[counter] = 0;
+  // (every second row is numbered, say, by the rows themselves, not by the number they have come to)
+  let count = 0;
   r.inline(list.first, ctx);
   for (const { cmd, depth, start, end, condition, node, words } of list.rows) {
     if (node.p !== undefined) r.lastPos = node.p;
@@ -185,7 +187,7 @@ function pseudocode(r, kids, ctx, flow, frequency) {
     const id = r.nid("algline");
     let line = 0;
     if (!given) {
-      r.setTarget(line = ++r.ctr[counter], id, "algline");
+      r.setTarget(line = ++r.ctr[counter], id, "algline"); count++;
       r.target.local = true; // a label after the list again names the enclosing float
     }
     let prefix = "";
@@ -196,7 +198,7 @@ function pseudocode(r, kids, ctx, flow, frequency) {
       const test = cmd === "If" || cmd === "ElsIf";
       prefix = "<b>" + (cmd === "ElsIf" ? "else if" : cmd.toLowerCase()) + "</b> " + r.inline(condition, ctx) + (test ? " <b>then</b> " : " <b>do</b> ");
     } else if (cmd !== "State") prefix = "<b>" + cmd.replace(/^End/, "end ").toLowerCase() + "</b> ";
-    const number = !given && frequency && line % frequency === 0 ? line + ":" : "";
+    const number = !given && frequency && count % frequency === 0 ? line + ":" : "";
     const gutter = frequency && !given ? '<span style="flex:0 0 1.5em;text-align:right;padding-right:0.625em;font-size:0.8em">' + number + '</span>' : "";
     flow.block('<div id="' + id + '" style="display:flex">' + gutter + '<div class="algline" style="padding-left:' + (indent * depth) + 'em">' + prefix + r.inline(kids.slice(start, end), ctx) + '</div></div>');
   }

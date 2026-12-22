@@ -186,7 +186,13 @@ export class Machine extends CoreMachine {
   // (a pseudocode line's counter set, or added to, for the renderer; v: its next argument, unless given; false: not one)
   lineCounter(name, add, v) {
     if (!LINE_COUNTERS[name] || this.counterReg(name) >= 0 || !this.loaded("pkg", LINE_COUNTERS[name])) return false;
-    if (!v) { this.pushList(this.readArgRaw().concat(this.csTok("relax"))); v = this.scanInt(); }
+    if (!v) {
+      this.pushList(this.readArgRaw().concat(this.csTok("relax")));
+      // (not a number the machine reads, \numexpr or this counter's own \value: the command shown, the numbers kept)
+      const t = this.nextX(); if (t !== null) this.back(t);
+      if (t !== null && isCs(t) && !/^(count|chardef)$/.test(this.mean(t)?.type) && this.mean(t)?.name !== "count") return true;
+      v = this.scanInt();
+    }
     this.mark({ k: "ctr", name, v, add });
     return true;
   }

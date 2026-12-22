@@ -1428,6 +1428,11 @@ check("selftest-latex-names-are-the-judge's", judgeNames.length === 4 && JSON.st
       check("astronomy-journal-abbreviations-not-aastex6-under-aastex5", !/ApJL|PhRvD/.test(txt(old)) && ["apjl", "prd"].every((n) => old.problems.some((p) => p.kind === "command" && p.name === n)), [txt(old), old.problems.map((p) => p.name)]);
       check("astronomy-journal-abbreviations-aastex62-and-701", txt(a62) === txt(aas) && txt(a701) === txt(aas), [txt(a62), txt(a701)]);
     }
+    // (\value{q} as a number: \setcounter{p}{\value{q}} set 0)
+    {
+      const v = txt(new Engine().update("\\documentclass{article}\n\\newcounter{q}\\newcounter{p}\\setcounter{q}{4}\\setcounter{p}{\\value{q}}\n\\begin{document}\n\\arabic{p}, \\setcounter{section}{\\value{p}}\\addtocounter{q}{\\value{q}}\\arabic{q}, \\ifnum\\value{q}>7 more\\fi\\section{A}\n\\end{document}\n", { cold: true })).replace(/\s+/g, "");
+      check("a-counters-value-as-a-number", v === "4,8,more5A", v);
+    }
     // (a class's own commands have a meaning before they are drawn: \ifdefined, \let, \providecommand, as pdflatex)
     {
       const run = (cls, pre, b) => txt(new Engine().update("\\documentclass{" + cls + "}\n" + pre + "\n\\begin{document}\n" + b + "\n\\end{document}\n", { cold: true }));

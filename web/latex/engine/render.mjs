@@ -1192,7 +1192,7 @@ class Renderer {
         let kids = n.kids; let head = this.name("proof", "Proof");
         const [o, j] = this.opt(kids, -1); if (o) { head = this.inline(o, ctx); kids = kids.slice(j + 1); }
         const b = flow.open("div", ' class="proof"');
-        flow.html('<span class="proofhead">' + head + ".</span> ", c2.st);
+        flow.html('<span class="proofhead">' + head + (/[.?!:;]$/.test(noHt(head).replace(/<[^>]*>/g, "").trim()) ? "" : ".") + "</span> ", c2.st);
         this.proofBody(kids, c2, flow);
         flow.close(b); return;
       }

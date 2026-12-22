@@ -69,24 +69,35 @@ export const LANGS = languages(KEYS);
 export function install({ meaning, mkChar, CAT, depthOf }) {
   const open = mkChar(CAT.BGROUP, 123), close = mkChar(CAT.EGROUP, 125), star = mkChar(CAT.OTHER, 42);
   const NUM = "\ue005";   // (stands for the number in \autoref's text)
-  const USERS = new Set(["part", "chapter", "caption", "autoref", "abstract", "proof", "thebibliography"]);
+  const USERS = new Set(["part", "chapter", "section", "caption", "autoref", "abstract", "proof", "thebibliography"]);
   const TOKENS = new Set(["tableofcontents", "today", "maketitle", "titlepage", "printbibliography"]);
   const LANG = new RegExp("^(english|american|USenglish|canadian|" + Object.keys(LANGS).join("|") + ")$");
-  const prim = Object.fromEntries(KEYS.map((nm) => [nm, meaning("prim", { name: nm, fn: function () { this.emit(this.csTok(nm)); } })]));
+  const prim = Object.fromEntries(KEYS.map((nm) => [nm, meaning("prim", { name: nm, fn: function () { langNow(this); this.emit(this.csTok(nm)); } })]));
+  // (a name in the text itself is printed in the language there, though no caption or heading has said it yet)
+  const langNow = (m) => {
+    const s = m.getS("sb:nm") ?? "", l = m.getS("sb:lang") ?? "", was = /^lang:([^,]*),/.exec(s)?.[1] ?? "";
+    if (l !== was) { m.mark({ k: "nm", name: "", lang: l }); m.setS("sb:nm", (l ? "lang:" + l + "," : "") + s.replace(/^lang:[^,]*,/, ""), true); }
+  };
+  // (what \captionsetup[figure]{name=...} gives a caption, \figurename aside)
+  const CAPTION = ["sb@capfigurename", "sb@captablename"];
+  // (a name that runs other commands, {\ifsupp Supplementary \fi Figure}: read again each time it is about to print)
+  const live = (x) => !!x.body?.some((t) => t < 0);
   // (every name whose meaning isn't its own, with a hash of it, and the language: what the renderer must have)
   const sig = (m) => {
     const I = m.intern;
     if (I !== m.nameI) { m.nameI = I; m.nameAt = 0; m.nameMore = []; }
     for (; m.nameAt < I.names.length; m.nameAt++) { const s = I.names[m.nameAt]; if (s.endsWith("autorefname") && !Object.hasOwn(NAMES, s)) m.nameMore.push(s); }
     let s = m.getS("sb:lang") ? "lang:" + m.getS("sb:lang") + "," : "";
-    for (const list of [KEYS, m.nameMore]) for (const nm of list) { const x = m.getS("m:" + nm); if (x !== undefined && x !== prim[nm]) s += nm + ":" + x.vh + ","; }
+    for (const list of [KEYS, CAPTION, m.nameMore]) for (const nm of list) { const x = m.getS("m:" + nm); if (x !== undefined && x !== prim[nm]) s += nm + ":" + x.vh + (live(x) ? "*" : "") + ","; }
     return s;
   };
   const read = (s) => new Map(s.split(",").filter(Boolean).map((x) => x.split(":")));
   const own = (m, keys, over) => { for (const nm of keys) if (over || m.getS("m:" + nm) === undefined) m.setS("m:" + nm, prim[nm], false); };
   const useLang = (m, l) => {
+    // (one babel wasn't given is loaded where it is selected)
     const ls = (m.getS("sb:langs") ?? "").split(",");
-    if (!l || !ls.includes(l)) return;
+    //  (its names; French's dash in a caption is its own package file's)
+    if (!LANG.test(l) || (LANGS[l]?.sep !== ":" && LANGS[l] && !ls.includes(l))) return;
     m.setS("sb:lang", l === "spanish" && ls.includes("es-tabla") ? "spanishtabla" : l, false);
     own(m, m.getS("sb:autolang") ? KEYS : CAPS, true);
     m.pushList(["captions", "extras"].filter((x) => m.getS("m:" + x + l) !== undefined).map((x) => m.csTok(x + l)));
@@ -94,8 +105,15 @@ export function install({ meaning, mkChar, CAT, depthOf }) {
   const options = (s) => s.split(",").map((x) => x.trim());
   // (the caption package's name=, and figurename= and tablename=)
   const capNames = (m, s, type) => {
-    for (const x of s.matchAll(/(?:^|,)\s*(figure|table)?name\s*=\s*(\{[^{}]*\}|[^,{}]*)/g)) if (x[1] ?? type)
-      m.setS("m:" + (x[1] ?? type) + "name", meaning("macro", { pre: [], delims: [], body: m.tokenizeString(x[2].trim().replace(/^\{|\}$/g, "")), long: false, prot: false }), false);
+    let d = 0, at = 0;
+    for (let i = 0; i <= s.length; i++) {
+      if (s[i] === "{") d++; else if (s[i] === "}") d--;
+      if (i < s.length && (s[i] !== "," || d > 0)) continue;
+      const x = /^\s*(figure|table)?name\s*=\s*([^]*?)\s*$/.exec(s.slice(at, i)); at = i + 1;
+      if (!x || !(x[1] || /^(figure|table)$/.test(type))) continue;
+      const v = /^\{(?:[^{}]|\{(?:[^{}]|\{[^{}]*\})*\})*\}$/.test(x[2]) ? x[2].slice(1, -1) : x[2];
+      m.setS("m:" + (x[1] ? x[1] + "name" : "sb@cap" + type + "name"), meaning("macro", { pre: [], delims: [], body: m.tokenizeString(v), long: false, prot: false }), false);
+    }
   };
   // (hyperref: its names for \autoref, which babel sets again for its language if it was loaded first; beamer has none)
   const hyperref = (m) => {
@@ -107,12 +125,16 @@ export function install({ meaning, mkChar, CAT, depthOf }) {
   const machine = {
     // (before the command or environment nm, its tokens ts, prints a name: the names that changed first, then ts again)
     first(m, nm, ...ts) {
-      if (!USERS.has(nm) || sig(m) === (m.getS("sb:nm") ?? "")) return false;
+      if (!USERS.has(nm) || (nm === "section" && !/^ams/.test(m.getS("sb:cls") ?? ""))) return false;
+      // (said just now, for this very command)
+      if (m.getS("sb:nmsaid")) { m.setS("sb:nmsaid", 0, true); return false; }
+      const s = sig(m); if (s === (m.getS("sb:nm") ?? "") && !s.includes("*")) return false;
       m.pushList([m.csTok("sb@names"), ...ts]);
       return true;
     },
     env(m, nm, t) { return USERS.has(nm) && machine.first(m, nm, t, open, ...m.str2toks(nm), close); },
-    token(m, t) { return TOKENS.has(m.intern.name(t)) && machine.first(m, "caption", t); },
+    // (\today in a group with the language's mark, so \date\today has one argument)
+    token(m, t) { const n = m.intern.name(t); return TOKENS.has(n) && machine.first(m, "caption", ...(n === "today" ? [open, t, close] : [t])); },
     prims(m) {
       m.prim("sb@names", function () {
         const s = sig(this), old = read(this.getS("sb:nm") ?? ""), now = read(s), out = [];
@@ -120,12 +142,13 @@ export function install({ meaning, mkChar, CAT, depthOf }) {
         if (old.get("lang") !== now.get("lang")) this.mark({ k: "nm", name: "", lang: now.get("lang") ?? "" });
         old.delete("lang"); now.delete("lang");
         for (const nm of old.keys()) if (!now.has(nm)) this.mark({ k: "nm", name: nm, lang: "" });
-        for (const [nm, h] of now) if (old.get(nm) !== h) {
+        for (const [nm, h] of now) if (old.get(nm) !== h || h.endsWith("*")) {
           out.push(this.csTok("sb@nm"), open, ...this.str2toks(nm), close, this.csTok(nm));
           // (as hyperref runs it, so \def\equationautorefname~#1\null{(#1)\null} takes the number)
           if (nm.endsWith("autorefname")) out.push(this.intern.tok("\u0001~"), mkChar(CAT.OTHER, NUM.charCodeAt(0)), this.csTok("null"));
           out.push(this.csTok("sb@eot"));
         }
+        this.setS("sb:nmsaid", 1, true);
         this.pushList(out);
       });
       m.prim("sb@nm", function () { this.mark({ k: "nm", name: this.readArgString() }); });
@@ -151,27 +174,32 @@ export function install({ meaning, mkChar, CAT, depthOf }) {
     pkg(m, name, opt) {
       if (name === "babel") {
         const o = options(opt), main = /(?:^|,)\s*main\s*=\s*(\w+)/.exec(opt)?.[1];
+        // (the last option that names a language, one without a list above too: its names stay English, not another's)
+        const last = main ?? o.filter((x) => /^[A-Za-z]+$/.test(x) && !/^(active|safe|math|base|strings|noconfigs|showlanguages|silent|KeepShorthands\w+)/.test(x)).at(-1);
         let ls = o.filter((x) => LANG.test(x)); if (main) ls.push(main); if (!ls.length) ls = options(m.getS("sb:clsopt") ?? "").filter((x) => LANG.test(x));
-        m.setS("sb:langs", ls.join() + (o.includes("es-tabla") ? ",es-tabla" : ""), true); m.setS("sb:main", ls.at(-1) ?? "", true);
+        m.setS("sb:langs", ls.join() + (o.includes("es-tabla") ? ",es-tabla" : ""), true); m.setS("sb:main", last && !LANG.test(last) ? "" : ls.at(-1) ?? "", true);
+        // (\date{\today} in the preamble is printed by \maketitle, in the document's language)
+        m.mark({ k: "nm", name: "", lang: "=" + m.getS("sb:main") });
         for (const nm of ["selectlanguage", "foreignlanguage", "otherlanguage", "endotherlanguage", "addto"]) if (m.getS("m:" + nm) === undefined) m.setS("m:" + nm, m.getS(nm === "addto" ? "m:g@addto@macro" : "m:sb@" + nm), true);
       }
-      if (name === "caption") capNames(m, opt);
+      // (its options after babel's names, if it is loaded after it)
+      if (name === "caption") { capNames(m, opt); if (m.getS("sb:langs")) m.setS("sb:capopt", opt, true); }
       hyperref(m);
     },
     // (at \begin{document} babel sets its language's names, over a \renewcommand{\figurename} in the preamble, and then
     //  runs what \addto\captionsngerman added)
-    start(m) { useLang(m, m.getS("sb:main")); },
+    start(m) { useLang(m, m.getS("sb:main")); if (m.getS("sb:capopt")) capNames(m, m.getS("sb:capopt")); },
   };
   const esc = (s) => s.replace(/[&<>]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" })[c]);
   const text = (k, lang) => esc(LANGS[lang]?.n[k] ?? NAMES[k] ?? "");
   const renderer = {
-    mark(r, n) { if (n.name) r.nm = { ...r.nm, [n.name]: n.lang === undefined ? r.inline(n.kids, { st: {} }) : undefined }; else r.lang = n.lang; },
+    mark(r, n) { if (n.name) r.nm = { ...r.nm, [n.name]: n.lang === undefined ? r.inline(n.kids, { st: {} }) : undefined }; else if (n.lang[0] === "=") r.mainLang = n.lang.slice(1); else r.lang = n.lang; },
     // (a name as it prints, HTML: the document's own, else the language's)
-    name: (r, k) => r.nm[k] ?? text(k, r.lang),
+    name: (r, k) => r.nm["sb@cap" + k] ?? r.nm[k] ?? text(k, r.lang),
     text: (r, k) => (Object.hasOwn(NAMES, k) ? text(k, r.lang) : null),
     // (French sets a caption's number and text apart with a dash)
     sep: (r) => LANGS[r.lang]?.sep,
-    today: (r, d) => LANGS[r.lang]?.today(d),
+    today: (r, d) => LANGS[r.inPreamble ? r.mainLang : r.lang]?.today(d),
     // (\autoref's text for a number (HTML): the name of the counter as it was at the \autoref, or none)
     auto(k, num, [nm, lang]) {
       const h = nm[k + "autorefname"], d = text(k + "autorefname", lang);

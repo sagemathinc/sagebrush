@@ -57,6 +57,8 @@ const t1 = (cls, front) => text(html(doc(cls, front)));
   check("revtex: \\thanks and \\email marked on the authors they follow, no stray mark before the title", c4.startsWith("T A ^∗ and B ^† X ∗ N † E"), c4);
   const pc = t1("[aps,prb]{revtex4-2}", "\\providecommand{\\affiliation}[1]{}\\title{T}\\author{A}\\affiliation{X}\\maketitle");
   check("revtex: a \\providecommand of the class's \\affiliation is nothing", pc.startsWith("T A X"), pc);
+  const jr = t1("[aps,prb]{revtex4-2}", "\\providecommand{\\prl}{PRL}\\title{T}\\author{A}\\maketitle \\prl, \\nat.");
+  check("revtex: its journals, over a \\providecommand", jr.includes("Phys. Rev. Lett., Nature (London)."), jr);
   // (elsarticle's title block at its front matter's end, its abstract typeset before it: longnamesfirst's first citation)
   installNatbib(natbibCode);
   const lnf = (abs) => t1("[authoryear,longnamesfirst]{elsarticle}", "\\begin{frontmatter}" + abs + "\\title{On \\citet{a}}\\author{A}\\address{X}\\end{frontmatter}See \\citet{a}.\\begin{thebibliography}{9}\\bibitem[Ann(2000)Ann and Al]{a} A.\\end{thebibliography}");

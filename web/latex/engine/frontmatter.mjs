@@ -11,8 +11,11 @@
 let esc = null, Flow = null;
 // (the commands each class defines, as pdfLaTeX's \ifdefined has them: a document's \providecommand of one is nothing)
 const SHARED = ["affiliation", "address"], AASREV = ["affiliation", "altaffiliation", "email", "keywords", "collaboration"];
+// (and revtex's journals, as it prints them)
+const JOURNALS = { apj: "Astrophys. J.", ao: "Appl. Opt.", pra: "Phys. Rev. A", prb: "Phys. Rev. B", prc: "Phys. Rev. C", prd: "Phys. Rev. D", pre: "Phys. Rev. E",
+  prl: "Phys. Rev. Lett.", nat: "Nature (London)", jcp: "J. Chem. Phys." };
 export const CLASS_COMMANDS = [
-  [/^revtex4-[12]$/, [...AASREV, "address", "homepage", "noaffiliation", "pacs", "preprint"]],
+  [/^revtex4-[12]$/, [...AASREV, "address", "homepage", "noaffiliation", "pacs", "preprint", ...Object.keys(JOURNALS)]],
   [/^aastex\d*$/, [...AASREV, "correspondingauthor"]],
   [/^elsarticle$/, [...SHARED, "ead", "corref", "cortext", "sep", "tnoteref", "tnotetext", "fnref", "fntext"]],
 ];
@@ -71,6 +74,7 @@ export function install(proto, CMDS, deps) {
     return j;
   };
   own("affiliation", affil);
+  for (const [nm, h] of Object.entries(JOURNALS)) own(nm, function (nodes, i, ctx, flow) { if (this.fm === "rev") flow.text(h, ctx.st); else this.unk(nm, flow, ctx.st); return i; });
   only("address", affil);
   // (revtex's \altaffiliation[prefix]{place}: a note, the place with its prefix if one is given (none by default))
   own("altaffiliation", function (nodes, i, ctx) {

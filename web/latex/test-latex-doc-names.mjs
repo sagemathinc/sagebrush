@@ -27,7 +27,7 @@ const RENAMED = ["Fig. 1: x", "Tab. 1: y", "Inhalt", "Summary a", "Lit [1] b"], 
   check(r.needDocNames === true && plain(r) === "Figure 1: x", "ngerman without the chunk: English, needDocNames", [r.needDocNames, plain(r)]);
   const need = (pre) => !!new Engine().update(doc(pre, FIG), { cold: true }).needDocNames;
   for (const pre of ["", "\\usepackage{caption}", "\\usepackage{hyperref,amsthm}", "\\title{T}\\newcommand{\\name}{N}"]) check(!need(pre), "no chunk: " + pre);
-  for (const pre of ["\\renewcommand{\\figurename}{Fig.}", "\\def\\sectionautorefname{Sec.}", "\\newcommand{\\thmautorefname}{Theorem}", "\\usepackage{caption}\\captionsetup[figure]{name=Fig.}"]) check(need(pre), "the chunk: " + pre);
+  for (const pre of ["\\renewcommand{\\figurename}{Fig.}", "\\def\\sectionautorefname{Sec.}", "\\newcommand{\\thmautorefname}{Theorem}", "\\usepackage{caption}\\captionsetup[figure]{name=Fig.}", "\\usepackage{subcaption}\\captionsetup[figure]{name=Fig.}"]) check(need(pre), "the chunk: " + pre);
   // (hyperref's own names need none)
   const own = plain(new Engine().update(doc("\\usepackage{amsthm,hyperref}\\newtheorem{thm}{Theorem}\\newtheorem{theorem}{Satz}", "\\section{A}\\label{s}\\begin{thm}a\\label{a}\\end{thm}\\begin{theorem}b\\label{b}\\end{theorem}\\begin{equation}x\\label{e}\\end{equation} R [\\autoref{s}][\\autoref{a}][\\autoref{b}][\\autoref{e}]"), { cold: true }));
   check(own.endsWith("R [section 1][1][Theorem 1][Equation 1]"), "\\autoref without the chunk", own.slice(-120));
@@ -104,14 +104,49 @@ refs(H, SE, "[1][1]", "beamer: the number alone", "beamer");
   refs(th + "\\newtheorem{theorem}{Satz}", "\\begin{theorem}a\\label{a}\\end{theorem} R [\\autoref{a}]", "[Theorem 1]", "a theorem environment named theorem: hyperref's name for it");
 }
 
+// ---- whole documents, the text pdfLaTeX (TeX Live 2025) prints: a name in the text, caption's names and babel's, names
+// that run other commands, the appendix of an amsart, a proof's name with its own punctuation
+for (const [what, cls, pre, body, want] of [
+  ["txt", "article", "\\usepackage[ngerman]{babel}", "Siehe \\figurename~1 und \\tablename~1.", "Siehe Abbildung 1 und Tabelle 1."],
+  ["txtadd", "article", "\\usepackage[ngerman]{babel}\\addto\\captionsngerman{\\renewcommand{\\figurename}{Abb.}}", "\\figurename~1, \\tablename~1", "Abb. 1, Tabelle 1"],
+  ["capb1", "article", "\\usepackage{caption}\\captionsetup[figure]{name=\\textbf{Fig.}}", "\\begin{figure}[h]\\caption{x}\\end{figure}", "Fig. 1: x"],
+  ["capb2", "article", "\\usepackage{caption}\\captionsetup[figure]{name={Fig.~\\textit{S}}}", "\\begin{figure}[h]\\caption{x}\\end{figure}", "Fig. S 1: x"],
+  ["capg", "article", "\\usepackage[ngerman]{babel}\\usepackage{caption}\\captionsetup[figure]{name=Abb.}", "\\begin{figure}[h]\\caption{x}\\end{figure} \\figurename", "Abb. 1: x Abbildung"],
+  ["capg2", "article", "\\usepackage[english]{babel}\\usepackage[figurename=Fig.]{caption}", "\\begin{figure}[h]\\caption{x}\\end{figure} \\figurename", "Fig. 1: x Fig."],
+  ["capg3", "article", "\\usepackage[figurename=Fig.]{caption}\\usepackage[english]{babel}", "\\begin{figure}[h]\\caption{x}\\end{figure}", "Figure 1: x"],
+  ["capren", "article", "\\usepackage{caption}\\captionsetup[figure]{name=Fig.}\\renewcommand{\\figurename}{Zed}", "\\begin{figure}[h]\\caption{x}\\end{figure} \\figurename", "Fig. 1: x Zed"],
+  ["caprenopt", "article", "\\usepackage[figurename=Fig.]{caption}\\renewcommand{\\figurename}{Zed}", "\\begin{figure}[h]\\caption{x}\\end{figure} \\figurename", "Zed 1: x Zed"],
+  ["capsel", "article", "\\usepackage[ngerman,english]{babel}\\usepackage{caption}\\captionsetup[figure]{name=Abb.}", "\\begin{figure}[h]\\caption{x}\\end{figure}\\selectlanguage{ngerman}\\begin{figure}[h]\\caption{x}\\end{figure}", "Abb. 1: x Abb. 2: x"],
+  ["capselopt", "article", "\\usepackage[ngerman,english]{babel}\\usepackage[figurename=Abb.]{caption}", "\\begin{figure}[h]\\caption{x}\\end{figure}\\selectlanguage{ngerman}\\begin{figure}[h]\\caption{x}\\end{figure}", "Abb. 1: x Abbildung 2: x"],
+  ["capref", "article", "\\usepackage{hyperref}\\usepackage{caption}\\captionsetup[figure]{name=Fig.}", "\\begin{figure}[h]\\caption{x}\\label{f}\\end{figure}\\autoref{f}", "Fig. 1: x Figure 1"],
+  ["stale", "article", "\\newif\\ifsupp\\renewcommand{\\figurename}{\\ifsupp Supplementary \\fi Figure}", "\\begin{figure}[h]\\caption{x}\\end{figure}\\supptrue\\begin{figure}[h]\\caption{x}\\end{figure}", "Figure 1: x Supplementary Figure 2: x"],
+  ["stale2", "article", "\\newcommand{\\lab}{Fig.}\\renewcommand{\\figurename}{\\lab}", "\\begin{figure}[h]\\caption{x}\\end{figure}\\renewcommand{\\lab}{Plate}\\begin{figure}[h]\\caption{x}\\end{figure}", "Fig. 1: x Plate 2: x"],
+  ["stale3", "article", "\\renewcommand{\\figurename}{Fig. \\thesection.}", "\\section{A}\\begin{figure}[h]\\caption{x}\\end{figure}\\section{B}\\begin{figure}[h]\\caption{x}\\end{figure}", "1A Fig. 1. 1: x 2B Fig. 2. 2: x"],
+  ["amsapp", "amsart", "\\renewcommand{\\appendixname}{Supplement}", "\\section{A}\\appendix\\section{X}", "1. A Supplement A. X"],
+  ["amsapp2", "amsart", "\\usepackage[ngerman]{babel}", "\\section{A}\\appendix\\section{X}\\section{Y}", "1. A Anhang A. X Anhang B. Y"],
+  ["proof1", "article", "\\usepackage{amsthm}\\renewcommand{\\proofname}{Solution:}", "\\begin{proof}q\\end{proof}", "Solution: q"],
+  ["proof2", "article", "\\usepackage{amsthm}\\renewcommand{\\proofname}{Proof.}", "\\begin{proof}q\\end{proof}", "Proof. q"],
+  ["proof3", "article", "\\usepackage{amsthm}\\renewcommand{\\proofname}{Really?}", "\\begin{proof}q\\end{proof}\\begin{proof}[Answer.]q\\end{proof}\\begin{proof}[Sol!]q\\end{proof}\\begin{proof}[A,]q\\end{proof}", "Really? q Answer. q Sol! q A,. q"],
+  ["date1", "article", "\\usepackage[ngerman]{babel}\\title{T}\\author{A}\\date\\today", "\\maketitle", "T A 22. Dezember 2026"],
+  ["date2", "article", "\\usepackage[ngerman]{babel}\\title{T}\\author{A}\\date{\\today}", "\\maketitle", "T A 22. Dezember 2026"],
+  ["est", "article", "\\usepackage[ngerman,estonian]{babel}", "X\\begin{figure}[h]\\caption{x}\\end{figure}", "X Joonis 1: x"],
+  ["txt2", "article", "\\usepackage[ngerman]{babel}", "\\section*{\\contentsname} Q \\selectlanguage{english}\\figurename", "Inhaltsverzeichnis Q Figure"],
+].map((r) => (/^date/.test(r[0]) ? [...r.slice(0, 4), "T A " + new Date().toLocaleDateString("de", { year: "numeric", month: "long", day: "numeric" })] : r))) {
+  const got = plain(new Engine().update(doc(pre, body, cls), { cold: true })).replace(/∎/g, "").replace(/[\s.]+/g, " ").trim();
+  check(got === want.replace(/[\s.]+/g, " ").trim(), what, [got, want]);
+}
+
 // ---- an edit at a time, against a render from nothing
 {
-  const base = "\\usepackage[ngerman,english]{babel}" + H, parts = [FIG, "Words.\n\n", "\\renewcommand{\\figurename}{Fig.}\n\n", FIG, "{\\selectlanguage{ngerman}" + FIG + "}\n\n", SE + "\n\n", "\\def\\sectionautorefname{Sec.}\n\n", FIG + BIB, "See \\autoref{s}.\n\n"];
+  for (const [base, parts] of [["\\usepackage[ngerman,english]{babel}" + H, [FIG, "Words.\n\n", "\\renewcommand{\\figurename}{Fig.}\n\n", FIG, "{\\selectlanguage{ngerman}" + FIG + "}\n\n", SE + "\n\n", "\\def\\sectionautorefname{Sec.}\n\n", FIG + BIB, "See \\autoref{s}.\n\n"]],
+    ["\\usepackage[ngerman,english]{babel}\\usepackage{caption}\\usepackage{amsthm}\\newif\\ifsupp\\newcommand{\\lab}{Fig.}", [FIG, "In \\tablename.\n\n", "\\renewcommand{\\figurename}{\\ifsupp Sup. \\fi\\lab}\n\n", FIG, "\\supptrue\n\n", FIG, "{\\selectlanguage{ngerman}In \\tablename." + TAB + "}\n\n",
+      "\\captionsetup[figure]{name=\\textbf{P}}\n\n", FIG, "\\renewcommand{\\lab}{Plate}\n\n", FIG + TAB, "\\begin{proof}q\\end{proof}\n\n", "\\selectlanguage{ngerman}\n\n", "\\figurename, \\today.\n\n", FIG + BIB]]]) {
   const eng = new Engine(); let bad = 0, n = 0;
   const step = (ps) => { const s = doc(base, ps.join("")); const a = plain(eng.update(s, {})), b = plain(new Engine().update(s, { cold: true })); n++; if (a !== b) bad++; };
   step(parts);
   for (let i = 0; i < parts.length; i++) { step(parts.filter((_, k) => k !== i)); step(parts); step(parts.map((x, k) => (k === i ? "New. " + x : x))); step(parts); }
   check(bad === 0, "edited step by step: as rendered from nothing", [bad, n]);
+  }
 }
 
 console.log(fails.length ? `FAIL: ${fails.length} of ${checks}:\n  ${fails.join("\n  ")}` : `ok: the names a document prints, ${checks} checks`);
