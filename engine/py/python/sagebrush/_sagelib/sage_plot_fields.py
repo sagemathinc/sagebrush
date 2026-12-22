@@ -479,6 +479,50 @@ class _ContourPlot(Patches):
         return ", ".join(layer.describe() for layer in self._layers) or "empty contour plot"
 
 
+def _numpy():
+    # The native wheel can run without NumPy.
+    try:
+        import numpy
+    except ModuleNotFoundError as e:
+        if e.name != "numpy":
+            raise
+        return None
+    return numpy
+
+
+class _RGBGrid:
+    """Packed doubles for complex_plot without NumPy. Expose rows, pixels
+    (data[y, x]) and channels (data[y, x, c]) in the same order."""
+
+    def __init__(self, ny, nx, rows):
+        from array import array
+        self.shape = (ny, nx, 3)
+        self._data = memoryview(array("d", (t for row in rows for pixel in row for t in pixel)))
+
+    def __len__(self):
+        return self.shape[0]
+
+    def __getitem__(self, key):
+        ny, nx, _ = self.shape
+        if not isinstance(key, tuple):
+            y = range(ny)[key]
+            return [self[y, x] for x in range(nx)]
+        if len(key) == 3:
+            y, x, c = key
+            return self[y, x][c]
+        y, x = key
+        start = (range(ny)[y] * nx + range(nx)[x]) * 3
+        return self._data[start:start + 3]
+
+    def rgba(self):
+        ny, nx, _ = self.shape
+        raw = bytearray()
+        for i in range(0, len(self._data), 3):
+            raw.extend(int(t * 255 + 0.5) for t in self._data[i:i + 3])
+            raw.append(255)
+        return memoryview(raw).cast("B", (ny, nx, 4))
+
+
 class _ComplexPlot(Patches):
     def __init__(self, data, box):
         super().__init__([], [], bbox=box)
@@ -491,12 +535,15 @@ class _ComplexPlot(Patches):
         return "complex plot colored by phase and magnitude"
 
     def svg(self, P):
-        import numpy as np
         from _graphics import Image, png_url
-        ny, nx, _ = self.rgb_data.shape
-        rgba = np.empty((ny, nx, 4), dtype=np.uint8)
-        rgba[:, :, :3] = self.rgb_data * 255 + 0.5
-        rgba[:, :, 3] = 255
+        if isinstance(self.rgb_data, _RGBGrid):
+            rgba = self.rgb_data.rgba()
+        else:
+            import numpy as np
+            ny, nx, _ = self.rgb_data.shape
+            rgba = np.empty((ny, nx, 4), dtype=np.uint8)
+            rgba[:, :, :3] = self.rgb_data * 255 + 0.5
+            rgba[:, :, 3] = 255
         box = self.bbox()
         return Image(png_url(rgba), *box, first_row_y=box[2]).svg(P)
 
@@ -512,7 +559,6 @@ def complex_plot(f, x_range, y_range, contoured=False, tiled=False, cmap=None,
         sage: complex_plot(z^2, (-2, 2), (-1, 1), plot_points=(40, 20))[0]
         ComplexPlot defined by a 20 x 40 data grid
     """
-    import numpy as np
     from colorsys import hls_to_rgb
     from _sage_expr import Expression, _is_symbolic_function
     if contoured or tiled or cmap is not None:
@@ -554,10 +600,18 @@ def complex_plot(f, x_range, y_range, contoured=False, tiled=False, cmap=None,
     # Row zero is the lower edge. Build one row at a time so only the
     # packed RGB data, not a Python tuple per pixel, remains on the heap.
     xs = [xa + (xb - xa) * i / (nx - 1) for i in range(nx)]
-    data = np.empty((ny, nx, 3), dtype=float)
-    for j in range(ny):
+
+    def row(j):
         y = ya + (yb - ya) * j / (ny - 1)
-        data[j] = [rgb(x, y) for x in xs]
+        return [rgb(x, y) for x in xs]
+
+    np = _numpy()
+    if np is None:
+        data = _RGBGrid(ny, nx, (row(j) for j in range(ny)))
+    else:
+        data = np.empty((ny, nx, 3), dtype=float)
+        for j in range(ny):
+            data[j] = row(j)
     gopts.setdefault("aspect_ratio", "automatic")
     return Graphics([_ComplexPlot(data, box)], **_frame_opts(gopts, box))
 
@@ -886,6 +940,28 @@ def _int_ticks(lo, hi):
     return [float(k * step) for k in range(int(math.ceil(lo / step)), int(math.floor(hi / step)) + 1)]
 
 
+def _matrix_rgba(rows, cmap, lo, hi):
+    """The named-table case of _graphics.image_rgba without NumPy."""
+    from _graphics import cmap_table
+    if not rows or not rows[0]:
+        return memoryview(bytes(4)).cast("B", (1, 1, 4))
+    if lo > hi:
+        raise ValueError("minvalue must be less than or equal to maxvalue")
+    table = cmap_table(cmap or "viridis")
+    lut = [bytes(int(v * 255) for v in rgb) + b"\xff" for rgb in table]
+    n = len(lut)
+    raw = bytearray()
+    for row in rows:
+        for v in row:
+            if not math.isfinite(v):
+                raw.extend(b"\0\0\0\0")
+                continue
+            t = (v - lo) / (hi - lo) if hi > lo else 0.0
+            i = 0 if not math.isfinite(t) or t <= 0 else n - 1 if t >= 1 else int(t * n)
+            raw.extend(lut[i])
+    return memoryview(raw).cast("B", (len(rows), len(rows[0]), 4))
+
+
 def matrix_plot(mat, xrange=None, yrange=None, **options):
     """A matrix (or a 2D array, or a list of lists) as a picture, each entry a
     cell colored by its value between vmin and vmax (the smallest and largest
@@ -907,7 +983,6 @@ def matrix_plot(mat, xrange=None, yrange=None, **options):
         sage: matrix_plot(M, cmap='jet', colorbar=True)
         Graphics object consisting of 1 graphics primitive
     """
-    import numpy as np
     from _graphics import Image, image_rgba, png_url
     nr, nc, rows = _matrix_rows(mat)
     opts = {"cmap": "Greys", "colorbar": False, "colorbar_options": {"orientation": "vertical", "format": None},
@@ -926,11 +1001,19 @@ def matrix_plot(mat, xrange=None, yrange=None, **options):
     xa, xb = (float(xrange[0]), float(xrange[1])) if xrange is not None else (-0.5, nc - 0.5)
     ya, yb = (float(yrange[0]), float(yrange[1])) if yrange is not None else (-0.5, nr - 0.5)
     flip = bool(opts["flip_y"])
-    F = np.array(rows, dtype=float).reshape(nr, nc)
-    finite = F[np.isfinite(F)]
-    lo = float(opts["vmin"]) if opts["vmin"] is not None else (float(finite.min()) if finite.size else 0.0)
-    hi = float(opts["vmax"]) if opts["vmax"] is not None else (float(finite.max()) if finite.size else 1.0)
-    px = image_rgba(F, cmap, lo, hi) if nr and nc else np.zeros((1, 1, 4), dtype=np.uint8)
+    np = _numpy()
+    if np is None:
+        lo = float(opts["vmin"]) if opts["vmin"] is not None else min(
+            (v for row in rows for v in row if math.isfinite(v)), default=0.0)
+        hi = float(opts["vmax"]) if opts["vmax"] is not None else max(
+            (v for row in rows for v in row if math.isfinite(v)), default=1.0)
+        px = _matrix_rgba(rows, cmap, lo, hi)
+    else:
+        F = np.array(rows, dtype=float).reshape(nr, nc)
+        finite = F[np.isfinite(F)]
+        lo = float(opts["vmin"]) if opts["vmin"] is not None else (float(finite.min()) if finite.size else 0.0)
+        hi = float(opts["vmax"]) if opts["vmax"] is not None else (float(finite.max()) if finite.size else 1.0)
+        px = image_rgba(F, cmap, lo, hi) if nr and nc else np.zeros((1, 1, 4), dtype=np.uint8)
     # (row i at y near i, whichever way the axis runs: flip_y inverts the axis, the rows stay)
     inner = Image(png_url(px), xa, xb, ya, yb, first_row_y=ya, first_col_x=xa,
                   pixelated=True, what="matrix plot of a %d by %d matrix" % (nr, nc))

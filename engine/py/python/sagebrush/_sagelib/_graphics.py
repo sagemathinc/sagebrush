@@ -4399,23 +4399,25 @@ def save_svg(svg, filename):
 
 
 def save_figure(svg, filename, dpi=None, transparent=False):
-    """Sage's Graphics.save: an SVG file, or a PNG (the SVG drawn by
-    Sagebrush's PNG module, lib/_png.py: dpi pixels per inch, 100 SVG units
-    to the inch, default 100, on white unless transparent).  The other
-    formats Sage writes (.eps, .pdf, .pgf, .ps, .sobj) are NotImplementedError;
-    any other extension is Sage's ValueError."""
+    """Sage's Graphics.save: SVG, vector PDF, or PNG at dpi pixels per inch.
+    Unknown extensions raise ValueError."""
+    if filename is None:
+        raise TypeError("expected str, bytes or os.PathLike object, not NoneType")
     name = filename if hasattr(filename, "write") else str(filename)
     ext = name.rsplit(".", 1)[-1].lower() if isinstance(name, str) and "." in name else "svg"
     if ext == "svg":
         return save_svg(svg, filename)
-    if ext == "png":
-        png = svg_png(svg, dpi, transparent)
-        with open(name, "wb") as f:
-            f.write(png)
-        return
-    if ext in ("eps", "pdf", "pgf", "ps", "sobj"):
+    if ext == "pdf":
+        from _pdf import figure_pdf
+        data = figure_pdf(svg, transparent)
+    elif ext == "png":
+        data = svg_png(svg, dpi, transparent)
+    elif ext in ("eps", "pgf", "ps", "sobj"):
         raise NotImplementedError("saving a picture as .%s is not implemented in Sagebrush: use .svg or .png" % ext)
-    raise ValueError("allowed file extensions for images are '.eps', '.pdf', '.pgf', '.png', '.ps', '.sobj', '.svg'!")
+    else:
+        raise ValueError("allowed file extensions for images are '.eps', '.pdf', '.pgf', '.png', '.ps', '.sobj', '.svg'!")
+    with open(name, "wb") as f:
+        f.write(data)
 
 
 # ------------------------------------------------------------------ sampling

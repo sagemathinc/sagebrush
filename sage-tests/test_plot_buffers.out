@@ -1,0 +1,4 @@
+fields [1, 1]
+phase ((5, 3, 3), [98, 197, 0], 197, (ComplexPlot defined by a 5 x 3 data grid, True))
+matrix (MatrixPlot defined by a 2 x 3 data grid, True)
+masked (MatrixPlot defined by a 2 x 2 data grid, True)
