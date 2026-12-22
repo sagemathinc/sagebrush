@@ -1,0 +1,145 @@
+// ci: web-artifacts.1 order=21 runner=bun chrome
+// The Agents page's smoke test, run for each UI: the next one (?ui=next, page/ui-flag.ts) and the classic one (the
+// default). Open the page; chat with the in-tab scripted agent, which opens a file in a tab beside the chat; start a
+// second chat; switch back to the first; reload, and nothing is lost. Each page-landing slice keeps this passing both ways.
+//   SAGEBRUSH_AGENTS=1 bun web/build.ts && CHROME=google-chrome bun web/agents/test-agents-smoke.mjs
+import { spawn } from "node:child_process";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { devtoolsPort, startServe } from "../test-port.mjs";
+
+const here = dirname(fileURLToPath(import.meta.url));
+const KEY = "sb-agents-layout-v1";
+const STORE = "sagebrush-agents-preview-v1";
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+let fails = 0, checks = 0;
+const ok = (id, cond, msg, detail) => {
+  checks++;
+  if (!cond) fails++;
+  console.log(`${cond ? "ok  " : "FAIL"} ${id}: ${msg}${!cond && detail !== undefined ? "  " + JSON.stringify(detail).slice(0, 400) : ""}`);
+};
+
+let server;
+const port = await startServe(() => (server = spawn("python3", [join(here, "..", "serve.py"), "0"], { stdio: ["ignore", "pipe", "pipe"] }))).port;
+const origin = `http://127.0.0.1:${port}`;
+const profile = mkdtempSync(join(tmpdir(), "sb-agents-smoke-"));
+const chrome = spawn(process.env.CHROME ?? "chromium", ["--headless", "--no-sandbox", "--disable-gpu", "--remote-debugging-port=0", `--user-data-dir=${profile}`, "about:blank"], { stdio: ["ignore", "ignore", "pipe"] });
+let code = 1;
+try {
+  const cdpPort = await devtoolsPort(profile, undefined, { child: chrome });
+  let targets;
+  for (let i = 0; i < 300 && !targets; i++) targets = await fetch(`http://127.0.0.1:${cdpPort}/json`).then((r) => r.json(), () => sleep(100).then(() => undefined));
+  const cdp = new WebSocket(targets.find((t) => t.type === "page").webSocketDebuggerUrl);
+  await new Promise((r) => (cdp.onopen = r));
+  let n = 0;
+  const waiting = new Map();
+  let exceptions = [];
+  let fetchAnswer = null, fetchAsked = 0;
+  cdp.onmessage = (e) => {
+    const m = JSON.parse(e.data);
+    if (m.id && waiting.has(m.id)) (waiting.get(m.id)(m.result ?? m.error), waiting.delete(m.id));
+    else if (m.method === "Runtime.exceptionThrown") exceptions.push(m.params.exceptionDetails.exception?.description ?? m.params.exceptionDetails.text);
+    // (the account's endpoint, answered by the test while a case sets fetchAnswer: {responseCode, body}; null: 404)
+    else if (m.method === "Fetch.requestPaused") {
+      fetchAsked++;
+      const a = fetchAnswer ?? { responseCode: 404, body: "" };
+      cdp.send(JSON.stringify({ id: ++n, method: "Fetch.fulfillRequest", params: { requestId: m.params.requestId, responseCode: a.responseCode, responseHeaders: [{ name: "content-type", value: "application/json" }], body: Buffer.from(a.body).toString("base64") } }));
+    }
+  };
+  const send = (method, params = {}) => new Promise((r) => { const id = ++n; waiting.set(id, r); cdp.send(JSON.stringify({ id, method, params })); });
+  const ev = async (expression) => { const r = await send("Runtime.evaluate", { expression, awaitPromise: true, returnByValue: true }); if (r.exceptionDetails) throw new Error(JSON.stringify(r.exceptionDetails).slice(0, 300)); return r.result?.value; };
+  const until = async (expr, ms = 20000) => { const t = Date.now(); while (Date.now() - t < ms) { if (await ev(expr).catch(() => false)) return true; await sleep(50); } throw new Error("timeout: " + expr); };
+  const size = (width, height = 900) => send("Emulation.setDeviceMetricsOverride", { width, height, deviceScaleFactor: 1, mobile: false });
+  await send("Runtime.enable");
+  await send("Page.enable");
+
+  /** A fresh page at `width`: chats and the stored layout cleared, then `stored` (a raw string) put back if given. */
+  // (speed: the scripted preview's pace; 20 by default, so its replies are over at once; a case that needs a turn still
+  //  running when it looks gives a slower one)
+  const fresh = async (width, { stored = null, query = "", speed = 20 } = {}) => {
+    await size(width);
+    const url = `${origin}/agents/?speed=${speed}${query}`;
+    await send("Page.navigate", { url });
+    await until(`location.origin === ${JSON.stringify(origin)} && document.readyState === 'complete'`);
+    await ev(`(() => { localStorage.clear(); ${stored == null ? "" : `localStorage.setItem(${JSON.stringify(KEY)}, ${JSON.stringify(stored)});`} })()`);
+    exceptions = [];
+    await send("Page.navigate", { url });
+    await sleep(300);
+    // (the page loaded with its editor, as before, AND either the layout mounted (its separators wired and valued: apply()
+    // writes aria-valuenow only after mountLayout wires them) OR a page exception since this navigate (a mount that throws
+    // never values the separators; the case's own checks must then fail it, not this wait); 20 s)
+    const loaded = `document.readyState === 'complete' && !!document.querySelector('#editor .mb')`;
+    const mounted = `document.getElementById('sep-side').hasAttribute('aria-valuenow')`;
+    for (const t = Date.now(); ; await sleep(50)) {
+      if ((await ev(loaded).catch(() => false)) && (exceptions.length > 0 || (await ev(mounted).catch(() => false)))) break;
+      if (Date.now() - t > 20000) throw new Error("timeout: the page's load with the layout's mount (or a page exception) at " + url);
+    }
+    await sleep(300);
+  };
+  /** A message sent through the composer (the editor focused, the text typed, Ctrl+Enter), and its turn waited out. */
+  const say = async (text, wait) => {
+    if (!(await ev(`!!document.querySelector('#editor textarea')`))) {
+      const [x, y] = await ev(`(() => { const r = document.querySelector('#editor .mb-block').getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; })()`);
+      for (const type of ["mousePressed", "mouseReleased"]) await send("Input.dispatchMouseEvent", { type, x, y, button: "left", clickCount: 1 });
+    }
+    await until(`!!document.querySelector('#editor textarea')`);
+    await ev(`document.querySelector('#editor textarea').focus()`);
+    await send("Input.insertText", { text });
+    for (const type of ["keyDown", "keyUp"]) await send("Input.dispatchKeyEvent", { type, key: "Enter", code: "Enter", modifiers: 8, windowsVirtualKeyCode: 13 });
+    await until(wait, 30000);
+    await sleep(500); // (the chats' save, 300 ms after the last change)
+  };
+  /** The chats as this browser keeps them (the page's store). */
+  const stored = () => ev(`(() => { const s = JSON.parse(localStorage.getItem(${JSON.stringify(STORE)}) ?? 'null'); return s && { current: s.current, threads: s.threads.map((t) => ({ id: t.id, entries: t.entries.length, turns: t.entries.filter((e) => e.kind === 'turn').length, artifacts: t.artifacts.length })) }; })()`);
+
+  // A hidden pane can still contain the previous chat's tab nodes.
+  const visibleFile = () => ev(`(() => {
+    const pane = document.getElementById('artifacts');
+    const tab = pane.querySelector('.tab.on[data-tab]');
+    return pane.getBoundingClientRect().width >= 320 && tab?.checkVisibility({ visibilityProperty: true }) &&
+      tab.offsetWidth && tab.offsetHeight ? tab.dataset.tab : null;
+  })()`);
+  // One pass per UI: the next (?ui=next) and the classic (the default). In each: a chat with the in-tab scripted agent
+  // that opens a file in a tab beside it; a second chat; back to the first, its file still there; a reload, nothing lost.
+  for (const [ui, query] of [["next", "&ui=next"], ["classic", ""]]) {
+    await fresh(1600, { query });
+    ok(`SM-${ui}-mode`, (await ev(`document.body.classList.contains('ui-next')`)) === (ui === "next"), `the ${ui} UI is the one shown`);
+    // (a chat that opens a file in a tab: the scripted agent's code artifact)
+    await say("plot a Fourier series", `!!document.querySelector('#artifacts [data-tab]') && document.querySelector('#stop').hidden`);
+    const a = await stored();
+    const first = a?.threads.find((t) => t.id === a.current);
+    const file = await visibleFile();
+    ok(`SM-${ui}-file-tab`, !!file && !!first && first.turns >= 1 && first.artifacts >= 1 && (await ev(`document.querySelectorAll('#artifacts [data-tab]').length`)) >= 1, "a chat with the in-tab agent opens its file in a tab beside the chat", { first });
+    // (a second chat)
+    await ev(`(document.getElementById('new').click(), true)`);
+    await until(`!document.querySelector('#artifacts [data-tab]') || !document.body.classList.contains('has-artifact')`, 5000);
+    await say("What can you do?", `document.querySelector('#stop').hidden && document.querySelectorAll('#threads [data-thread]').length >= 2 && (() => { const s = JSON.parse(localStorage.getItem(${JSON.stringify(STORE)}) ?? 'null'); const t = s?.threads.find((x) => x.id === s.current); return !!t && t.entries.some((e) => e.kind === 'turn'); })()`);
+    const b = await stored();
+    ok(`SM-${ui}-second-chat`, b.threads.length === 2 && b.current !== first.id, "a second chat, with its own reply", b);
+    // (back to the first: its messages and its file are there)
+    await ev(`(document.querySelector('#threads [data-thread="${first.id}"]').click(), true)`);
+    await until(`!!document.querySelector('#artifacts [data-tab]') && !!document.querySelector('#threads [data-thread="${first.id}"].on')`, 5000);
+    await sleep(500); // (the chats' save)
+    const back = await stored();
+    ok(`SM-${ui}-switch-back`, !!file && await visibleFile() === file && back.current === first.id && back.threads.find((t) => t.id === first.id).entries === first.entries, "back to the first chat: its messages and its file tab are there", back);
+    // (a reload: the chats, their replies and files, and the UI chosen, all kept; the next UI without its query, remembered)
+    await send("Page.navigate", { url: `${origin}/agents/?speed=20` });
+    await sleep(500);
+    // Workspace opening can finish after the editor appears. The layout mounts just before renderAll().
+    await until(`document.readyState === 'complete' && !!document.querySelector('#editor .mb') && document.getElementById('sep-side').hasAttribute('aria-valuenow')`);
+    const r = await stored();
+    const same = JSON.stringify(r.threads.map((t) => [t.id, t.entries, t.turns, t.artifacts]).sort()) === JSON.stringify(back.threads.map((t) => [t.id, t.entries, t.turns, t.artifacts]).sort());
+    ok(`SM-${ui}-reload`, same && !!file && await visibleFile() === file && (await ev(`document.querySelectorAll('#threads [data-thread]').length`)) === 2 && (await ev(`document.body.classList.contains('ui-next')`)) === (ui === "next"), "after a reload: both chats, their replies and files, and the UI chosen", { before: back, after: r });
+    ok(`SM-${ui}-no-errors`, exceptions.length === 0, "no page exceptions", exceptions.slice(0, 3));
+  }
+  console.log(`${checks - fails}/${checks} passed${fails ? "" : ", all passed"}`);
+  code = fails ? 1 : 0;
+} finally {
+  chrome.kill("SIGKILL");
+  server?.kill("SIGKILL");
+  await sleep(200);
+  rmSync(profile, { recursive: true, force: true });
+}
+process.exit(code);
