@@ -134,6 +134,9 @@ def seq(sess, call, args):
         return dates.seq(sess, call, args)
     if has_class(to, "Date") or has_class(from_, "difftime") or has_class(to, "difftime"):
         raise NotSupported("seq() with these classed endpoints")
+    if any(has_class(by, c) for c in ("Date", "difftime", "POSIXt")):
+        # (R's arithmetic on them is an error, Ops.Date's or `/.difftime`'s; never read as plain numbers)
+        raise NotSupported("seq() with a by of this class")
     lo, along = _arg(args, "length.out"), _arg(args, "along.with")
     for name, _ in args:
         if name not in ("from", "to", "by", "length.out", "along.with"):
@@ -172,6 +175,7 @@ def seq(sess, call, args):
                     _scalar(v, what, mc)
             one = RVector("integer", [1])
             return _colon(sess, None, from_ if from_ is not None else one, to if to is not None else one, call)
+        _factor_by(sess, from_, to, by, call)
         return _seq_by(from_, to, by, call)
     if along is not None and lo is NULL and n and from_ is None and to is None and by is None:
         # (an explicit length.out = NULL beside along.with gives doubles, R 4.5.3:
@@ -192,6 +196,26 @@ def _colon(sess, x, a, b, call):
         if e.call is where and x is None:
             _framed(e)
         raise
+
+
+def _factor_by(sess, from_, to, by, call):
+    """seq(from, to, by) with a factor by: the warning that it has no quotient, then the error for one (R 4.5.3:
+    seq(1, 2, by = factor(1)) is "invalid '(to - from)/by'").  R's warning also names a call of its own; Rill's
+    names none.  A factor end is refused."""
+    if not any(has_class(v, "factor") for v in (from_, to, by)):
+        return
+    mc = _method_call(call, "seq.default")
+    a = 1.0 if from_ is None else _scalar(from_, "from", mc)
+    b = 1.0 if to is None else _scalar(to, "to", mc)
+    if a == b == 0:
+        # (zero ends come before by is used: seq(0, 0, by = factor(1)) is 0, R 4.5.3)
+        return
+    if has_class(from_, "factor") or has_class(to, "factor"):
+        raise NotSupported("seq() with by and a factor end")
+    _by(by, mc)
+    sess.warn("'/' is not meaningful for ordered factors" if has_class(by, "ordered") else
+              "\u2018/\u2019 not meaningful for factors", caller=False)
+    raise _seq_error("invalid '(to - from)/by'", call)
 
 
 def _seq_by(from_, to, by, call):
@@ -282,6 +306,10 @@ def _seq_length(from_, to, by, lo, n, call):
     lo_int = lo is None or _int_like(lo)
     if has_from and has_to:
         a, b = _scalar(from_, "from", mc), _scalar(to, "to", mc)
+        factors = has_class(from_, "factor") + has_class(to, "factor")
+        if factors == 2 or factors and n > 2:
+            # (only one factor end of two is answered, by its code, and only for one or two elements)
+            raise NotSupported("seq(length.out =) with a factor end")
         if n <= 2:
             # (the ends themselves, of the higher of their types; seq(TRUE, FALSE, length.out = 2) is logical,
             # seq(1L, 5L, length.out = 2) integer, and seq(-0, 0, length.out = 2) is -0 then +0)
@@ -307,6 +335,14 @@ def _seq_length(from_, to, by, lo, n, call):
             # (the ends themselves: seq(-0, 1, length.out = 3) starts at -0)
             xs[0], xs[-1] = a, b
             return RVector("double", xs)
+    if has_class(by, "factor"):
+        # (NA for each element in R 4.5.3, with a warning)
+        raise NotSupported("seq(length.out =) with a factor by")
+    for v, what in ((from_, "from"), (to, "to")):
+        if has_class(v, "factor"):
+            # (NA or an error in R 4.5.3, with a warning)
+            _scalar(v, what, mc)
+            raise NotSupported("seq(length.out =) with a factor end")
     s = 1.0 if not has_by else _scalar(by, "by", mc)
     # (with by given, its type and the end's decide; without it, length.out's too)
     step_int = _int_like(by) if has_by else lo_int

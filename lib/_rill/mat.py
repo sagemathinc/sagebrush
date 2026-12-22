@@ -11,7 +11,7 @@ NA).  Every result's size is reserved before it is built (§8.5).
 """
 
 from . import fmt, mem
-from .eval import LazyArg, NotSupported, RError, _argument_order, _named, force_arg
+from .eval import EMPTY_DOT, LazyArg, NotSupported, RError, _argument_order, _named, force_arg
 from .values import MISSING, NULL, Lang, RBuiltin, RList, RVector, Sym, cplx_of, cplx_parts, sym
 
 RANK = {"logical": 0, "integer": 1, "double": 2, "complex": 3, "character": 4}
@@ -1416,6 +1416,9 @@ def _outer_apply(sess, f, name, call, x, y, xr, yr, extra, nx, ny, xn, yn):
     if name in ("rm", "with"):
         # (they read their arguments as language, which R's FUN(X, Y, ...) hands them as ..1, X and Y: refused)
         raise NotSupported("outer(FUN = %s)" % name)
+    if any((v.expr if isinstance(v, LazyArg) else v) in (MISSING, EMPTY_DOT) for _, v in extra):
+        # (R passes it on to FUN, which dispatches on it or counts it)
+        raise NotSupported("outer() with an empty argument for FUN")
     # Nested outer and warning need their own argument order.
     lazy = name in ("outer", "warning")
     if not lazy:

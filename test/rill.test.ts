@@ -443,8 +443,7 @@ test("a typed lookup past an attached binding refuses a dataset Rill doesn't hol
 
 test("match.call() refuses the calls whose R form Rill doesn't make, never shows them wrong", () => {
   // (R 4.5.3 shows its own code's expressions in a builtin's call: lapply's FUN(x = X[[i]]), Map's
-  // dots[[1L]][[1L]], do.call(quote = TRUE)'s base::quote(1); do.call()'s vectors as written, f(x = 1:3); and a
-  // named empty argument doesn't keep its formal, f(x = , 2) is f(x = 2))
+  // dots[[1L]][[1L]], do.call(quote = TRUE)'s base::quote(1); do.call()'s vectors as written, f(x = 1:3))
   for (const [src, what] of [
     ["f <- function(x) match.call(); lapply(1:2, f)[[1]]", "a call a builtin made"],
     ["f <- function(x, y) match.call(); Map(f, 1, 2)[[1]]", "a call a builtin made"],
@@ -452,12 +451,81 @@ test("match.call() refuses the calls whose R form Rill doesn't make, never shows
     ['g <- function(x) tryCatch(stop("a"), error = function(e) match.call()); g(1)', "a call a builtin made"],
     ['f <- function(x) match.call(); do.call("f", list(1), quote = TRUE)', "a call a builtin made"],
     ['f <- function(x, y) match.call(); do.call("f", list(1:3, list(a = 1)))', "do.call\\(\\) with an argument other than a single plain value"],
-    ['f <- function(x) match.call(); do.call("f", list(c(a = 1)))', "do.call\\(\\) with an argument other than a single plain value"],
-    ["f <- function(x, y) match.call(); f(x = , 2)", "a call with an empty named argument"]] as const) {
+    ['f <- function(x) match.call(); do.call("f", list(c(a = 1)))', "do.call\\(\\) with an argument other than a single plain value"]] as const) {
     const r = rill(src, ROOT);
     assert.equal(r.status, 1, src);
     assert.equal(r.stdout, "", src);
     assert.match(r.stderr, new RegExp(`^Error: Sagebrush's R doesn't support match\\.call\\(\\) of ${what} yet\\n$`), src);
+  }
+});
+
+test("a builtin refuses a named empty argument R would dispatch on or count", () => {
+  // (R 4.5.3 dispatches on the empty argument, and nargs() counts it: format(x = , factor("a")) is "1", diag(x = , 3)
+  // 1 by 1)
+  for (const [src, what] of [
+    ['d <- data.frame(a = 1:3, b = 4:6); subset(x = , d, a > 1)', "subset() with an empty x = and a value for it"],
+    ['d <- data.frame(a = 1:3); subset(d, x = , a > 1)', "subset() with an empty x = and a value for it"],
+    ['f <- function(...) format(...); f(x = , factor("a"))', "format() with an empty x = and a value for it"],
+    ['f <- function(...) as.Date(...); f(x = , "2024-01-02")', "as.Date() with an empty x = and a value for it"],
+    ['f <- function(...) diff(...); f(x = , c(1, 5))', "diff() with an empty x = and a value for it"],
+    ['f <- function(...) summary(...); f(object = , factor("a"))', "summary() with an empty object = and a value for it"],
+    ['f <- function(...) print(...); f(x = , 1)', "print() with an empty x = and a value for it"],
+    ['f <- function(...) str(...); f(object = , 1)', "str() with an empty object = and a value for it"],
+    ['f <- function(...) weekdays(...); f(x = , as.Date(1))', "weekdays() with an empty x = and a value for it"],
+    ['f <- function(...) months(...); f(x = , as.Date(1))', "months() with an empty x = and a value for it"],
+    ['f <- function(...) droplevels(...); f(x = , factor("a"))', "droplevels() with an empty x = and a value for it"],
+    ['f <- function(...) mean(...); f(x = , c(1, 2))', "mean() with an empty x = and a value for it"],
+    ['f <- function(...) seq(...); f(from = , 5)', "seq() with a named empty argument"],
+    ['f <- function(...) seq(...); f(from = , 3:7)', "seq() with a named empty argument"],
+    ['f <- function(...) seq(...); f(from = , 2.5)', "seq() with a named empty argument"],
+    ['f <- function(...) seq(...); f(5, by = )', "seq() with a named empty argument"],
+    ['f <- function(...) diag(...); f(x = , 3)', "diag() with a named empty argument"],
+    ['f <- function(...) diag(...); f(3, nrow = )', "diag() with a named empty argument"]] as const) {
+    const r = rill(src, ROOT);
+    assert.equal(r.status, 1, src);
+    assert.equal(r.stdout, "", src);
+    assert.equal(r.stderr, `Error: Sagebrush's R doesn't support ${what} yet\n`, src);
+  }
+});
+
+test("seq() with a factor by warns without R's internal call", () => {
+  // (R 4.5.3's warning also names a call of its own)
+  for (const [by, message] of [["factor(1)", "\u2018/\u2019 not meaningful for factors"],
+                               ["ordered(1)", "'/' is not meaningful for ordered factors"]]) {
+    const r = rill(`seq(1, 2, by = ${by})`, ROOT);
+    assert.equal(r.status, 1, by);
+    assert.equal(r.stdout, "", by);
+    assert.equal(r.stderr, `Error in seq.default(1, 2, by = ${by}) : invalid '(to - from)/by'\n` +
+      `Calls: seq -> seq.default\nIn addition: Warning message:\n${message} \n`, by);
+  }
+});
+
+test("seq() refuses the factor arguments whose NA arithmetic it doesn't make", () => {
+  // (R 4.5.3 warns and gives NA or an error; a factor is never read as its codes)
+  for (const src of ['seq(factor(1), 3, by = 1)',
+                     'seq(1, factor(3), by = 1)',
+                     'seq(1, by = factor(1), length.out = 3)',
+                     'seq(factor(5), length.out = 3)',
+                     'seq(to = factor(5), length.out = 3)',
+                     'seq(1, factor(5), length.out = 3)',
+                     'seq(factor(5), factor(5), length.out = 2)',
+                     'seq(1, 2, by = as.Date(1))',
+                     'seq(as.Date("2024-01-01"), by = 1, length.out = factor(3))']) {
+    const r = rill(src, ROOT);
+    assert.equal(r.status, 1, src);
+    assert.equal(r.stdout, "", src);
+    assert.match(r.stderr, /^Error: Sagebrush's R doesn't support seq\(.* yet\n$/, src);
+  }
+});
+
+test("order(method = \"radix\") refuses a complex key beside a classed one", () => {
+  // (R 4.5.3 stops in a call of its own, on the keys' xtfrm() values, which its error names)
+  for (const src of ['order(factor(c("a", "a")), c(2i, 1i), method = "radix")',
+                     'order(I(c(1, 1)), c(2i, 1i), method = "radix")']) {
+    const r = rill(src, ROOT);
+    assert.equal(r.status, 1, src);
+    assert.equal(r.stdout, "", src);
+    assert.match(r.stderr, /^Error: Sagebrush's R doesn't support order\(method = "radix"\) of a complex key beside a classed one yet\n$/, src);
   }
 });
 

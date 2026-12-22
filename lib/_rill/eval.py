@@ -53,6 +53,11 @@ FORMAL_ORDER = {"warning", "outer", "%o%", "array", "matrix", "runif", "rnorm", 
 # not one: R has no function of that name, ??x is ? of ?x)
 HELP_FORMS = {"help", "?", "example", "demo", "help.start", "help.search"}
 # (array(, 2) is array(NA, 2), setNames(, x) is setNames(x, x), and subset(d, , b) leaves the condition out: R 4.5.3)
+# (the builtins a named empty first argument may be replaced in, setNames(object = , 1:2, "a"): none dispatches on it or
+# counts its arguments, R 4.5.3: rill-tests/closures/test_6.R)
+EMPTY_FIRST = {"array", "outer", "setNames", "library", "require"} | _T_F_DISTRIBUTIONS
+# (R counts a named empty argument in nargs(), which these answer by: diag(x = , 3) is 1 by 1, diag(3) 3 by 3)
+COUNT_ARGS = {"diag", "seq"}
 EMPTY_ARGS = {"[", "outer", "%o%", "list", "library", "require", "array", "setNames", "subset"} | _T_F_DISTRIBUTIONS | HELP_FORMS
 # builtins (closures in R) whose `...` R forces only when the body passes them on: they reach the builtin
 # unevaluated, as LazyArg, and it evaluates each when R would (outer(1, 1, "nosuch", bad = unknownExtra) is the
@@ -939,9 +944,9 @@ class Session:
         return "return", None, lgl([self._is_missing(arg.name, frame)])
 
     def _on_exit(self, call):
-        from .args import Closure, match
-        plan = match(call, Closure("expr", "add", "after"), "on.exit")
-        args = {name: value for (_, value), name in zip(call.args, plan)}
+        from .args import Closure, match, supplied
+        given, plan = supplied(call.args, match(call, Closure("expr", "add", "after"), "on.exit"))
+        args = {name: value for (_, value), name in zip(given, plan) if value is not MISSING}
         if self.frame is None:
             self.visible = False
             return NULL
@@ -961,9 +966,9 @@ class Session:
         function it is called in, whose default is the choices.  NULL is the first choice, and so is arg identical
         to the choices (all of them with several.ok); else each element matches a choice exactly or by a unique
         prefix."""
-        from .args import Closure, match
-        plan = match(call, Closure("arg", "choices", "several.ok"), "match.arg")
-        args = {name: value for (_, value), name in zip(call.args, plan)}
+        from .args import Closure, match, supplied
+        given, plan = supplied(call.args, match(call, Closure("arg", "choices", "several.ok"), "match.arg"))
+        args = {name: value for (_, value), name in zip(given, plan) if value is not MISSING}
         if "arg" not in args:
             raise NotSupported("match.arg() without arg")
 
@@ -1053,10 +1058,6 @@ class Session:
                                                     and not a.value.attrs):
                     raise NotSupported("match.call() of do.call() with an argument other than a single plain value")
             written = Lang(written.fn, [(tag, a.value if isinstance(a, _Literal) else a) for tag, a in written.args])
-        if any(tag is not None and a is MISSING for tag, a in written.args):
-            # (R 4.5.3: f <- function(x, y) match.call(); f(x = , 2) is f(x = 2): a named empty argument doesn't
-            # keep its formal, which Rill's matching doesn't follow yet)
-            raise NotSupported("match.call() of a call with an empty named argument")
         actuals = [(tag, a.expr if isinstance(a, _Promise) else a) for tag, a in written.args]
         if any(isinstance(a, Sym) and a.name == "..." for _, a in actuals) or frame.via_recall:
             raise NotSupported("match.call() of a call forwarding ...")
@@ -1068,7 +1069,8 @@ class Session:
                 out.extend((tag, a) for (tag, a), p in zip(actuals, plan) if p is None)
             else:
                 # (an empty argument matched to a formal is left out, R 4.5.3: f <- function(x, y) match.call();
-                # f(, 2) is f(y = 2); in ... it stays, f(1, , 3) with function(x, ...) is f(x = 1, , 3))
+                # f(, 2) is f(y = 2), and f(x = , 2) is f(x = 2); in ... it stays, f(1, , 3) with function(x, ...) is
+                # f(x = 1, , 3))
                 out.extend((f, a) for (_, a), p in zip(actuals, plan) if p == f and a is not MISSING)
         return Lang(written.fn, out)
         yield
@@ -1537,8 +1539,24 @@ class Session:
         plan = None
         try:
             if sig is not None:
-                from .args import match
+                from .args import match, supplied
                 plan = match(e, sig, name)
+                if name in COUNT_ARGS and any(tag is not None and (v is MISSING or v is EMPTY_DOT) for tag, v in args):
+                    raise NotSupported("%s() with a named empty argument" % name)
+                kept, kept_plan = supplied(args, plan)
+                if kept is not args and name not in PRIMITIVES_WITH_CLOSURE_MATCHING:
+                    # (R 4.5.3: setNames(1:2, nm = , c("a", "b")) has the names "a" and "b"; a primitive evaluates
+                    # the empty argument: f <- function(...) rep(...); f(x = , 1:2, 2) is an error)
+                    first = sig.formals[0]
+                    if name not in EMPTY_FIRST and plan.count(first) > kept_plan.count(first):
+                        # (R dispatches on the empty argument, so on the default method, whatever replaced it: f <-
+                        # function(...) format(...); f(x = , factor("a")) is "1")
+                        raise NotSupported("%s() with an empty %s = and a value for it" % (name, first))
+                    args, plan = kept, kept_plan
+                    if isinstance(e, _AliasCall):
+                        e = _AliasCall(name, args, e.alias, e.shown)
+                    else:
+                        e = ShownCall(e.fn, args, e.shown if isinstance(e, ShownCall) and e.shown is not None else e)
             check = self.preflight.get(name)
             if check is not None:
                 check(e, plan)

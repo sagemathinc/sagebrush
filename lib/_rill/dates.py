@@ -849,12 +849,17 @@ def seq(sess, call, args):
                 raise NotSupported("seq.Date() with a non-finite endpoint")
     n = None
     if length is not None and length is not NULL:
+        if has_class(length, "factor"):
+            # (Math.factor's error in R, never read as its codes)
+            raise NotSupported("seq(length.out =) of a factor")
         n = seqrep._length_out(sess, length, call)
     ends = int(a is not None) + int(b is not None)
     if by is None and ends == 1 and n is None:
         raise error("without 'by', when one of 'to', 'from' is missing, 'length.out' / 'along.with' must be specified")
     if by is not None and ends + int(n is not None) != 2:
         raise error("given 'by', exactly two of 'to', 'from' and 'length.out' / 'along.with' must be specified")
+    if has_class(by, "factor") or has_class(by, "Date"):
+        raise error("invalid mode for 'by'")
     months = None
     if isinstance(by, RVector) and by.type == "character":
         s = strings._string1(by, "seq.Date(by =)", call)

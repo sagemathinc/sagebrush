@@ -3,7 +3,7 @@
 import math
 
 from . import mem
-from .args import Closure, match
+from .args import Closure, match, supplied
 from .eval import Callback, NotSupported, RError, _Promise, _aliased, _condition
 from .lists import RANK, _element, names_of
 from .values import GLOBAL_ENV, MISSING, NULL, Lang, RBuiltin, RClosure, REnv, RList, RVector, Sym, chr_, has_class, lgl, sym
@@ -538,7 +538,7 @@ def ifelse(sess, call):
     from .base import coerce_elt
     sig = Closure("test", "yes", "no")
     args = sess._expand_dots(call.args)
-    plan = match(Lang(call.fn, args), sig, "ifelse")
+    args, plan = supplied(args, match(Lang(call.fn, args), sig, "ifelse"))
     vals = {formal: value for (_, value), formal in zip(args, plan)}
     if vals.get("test", MISSING) is MISSING:
         raise RError('argument "test" is missing, with no default', call)

@@ -1,0 +1,73 @@
+{
+ "cases": [
+  {
+   "id": "order-radix-second-key-complex",
+   "status": 1,
+   "stderr": "Error in order(c(1, 1), c(0+2i, 0+1i), method = \"radix\") : \n  Arg 2 is type 'complex', not yet supported\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "order-radix-second-key-complex-decreasing",
+   "status": 1,
+   "stderr": "Error in order(c(1, 1), c(0+2i, 0+1i), method = \"radix\", decreasing = TRUE) : \n  Arg 2 is type 'complex', not yet supported\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "order-radix-third-key-complex",
+   "status": 1,
+   "stderr": "Error in order(c(1, 1, 1), c(2, 1, 1), c(0+3i, 0+2i, 0+1i), method = \"radix\") : \n  Arg 3 is type 'complex', not yet supported\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "order-radix-two-complex-keys",
+   "status": 1,
+   "stderr": "Error in order(c(\"b\", \"b\") == \"b\", c(0+2i, 0+1i), c(0+3i, 0+1i), method = \"radix\") : \n  Arg 2 is type 'complex', not yet supported\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "order-radix-complex-key-partial-method",
+   "status": 1,
+   "stderr": "Error in order(c(1, 1), c(0+2i, 0+1i), method = \"r\") : \n  Arg 2 is type 'complex', not yet supported\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "order-radix-complex-key-forwarded",
+   "status": 1,
+   "stderr": "Error in order(...) : Arg 2 is type 'complex', not yet supported\nCalls: f -> order\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "order-radix-complex-key-not-reached",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 2 1\n[1] 2 1\n[1] 1 2\n[1] 1\ninteger(0)\n"
+  },
+  {
+   "id": "order-radix-complex-key-na-dropped",
+   "status": 1,
+   "stderr": "Error in order(c(1, 2), c(0+2i, 0+1i), method = \"radix\", na.last = NA) : \n  Arg 2 is type 'complex', not yet supported\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "order-radix-first-key-complex",
+   "status": 1,
+   "stderr": "Error in order(c(0+2i, 0+1i), c(1, 1), method = \"radix\") : \n  First arg is type 'complex', not yet supported\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "order-complex-keys-other-methods",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 2 1\n[1] 1 2\n[1] 2 1\n[1] 2 1\n[1] 2 1\n[1] 1 2\n[1] 2 1\n[1] 0+1i 0+2i\n[1] 0+2i 0+1i\n"
+  },
+  {
+   "id": "order-radix-lengths-before-complex-key",
+   "status": 1,
+   "stderr": "Error in order(c(1, 1), c(0+2i, 0+1i, 0+3i), method = \"radix\") : \n  argument lengths differ\nExecution halted\n",
+   "stdout": ""
+  }
+ ],
+ "file": "rill-tests/vec/test_13.R",
+ "format": "rill-out",
+ "v": 1
+}

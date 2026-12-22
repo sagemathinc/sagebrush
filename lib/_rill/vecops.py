@@ -916,6 +916,35 @@ def _order_method(sess, v, call):
     return _match_arg(sess, v, ("auto", "shell", "radix"), "method", "order")
 
 
+def _order_error(message, call):
+    """An error of order()'s own, its frame on the "Calls:" line (R 4.5.3: f <- function(x) order(x, 1:3); f(1) is
+    under "Calls: f -> order")."""
+    e = RError(message, call)
+    e.frames = ["order"]
+    return e
+
+
+def _radix_checked(vs, drop, call):
+    """R's error for an unclassed complex key after the first, which its radix sort meets only while the keys before it
+    leave a tie, or always when it drops NAs (R 4.5.3: order(c(1, 1), 2:1 * 1i, method = "radix") is "Arg 2 is type
+    'complex', not yet supported", with c(1, 2) for the first key 1 2)."""
+    n = len(vs[0].data)
+    for j, v in enumerate(vs[1:], 1):
+        if v.type != "complex" or (v.attrs or {}).get("class"):
+            continue
+        if not drop:
+            # (the keys' columns, a tuple for each row and its slot in the set)
+            with mem.reserve(n, "list", *[(n, "list")] * j, extra_bytes=n * (120 + 8 * j)):
+                # (an NA or NaN ties with its like)
+                rows = zip(*[[None if _is_na(e) else e for e in u.data] for u in vs[:j]])
+                if len(set(rows)) == n:
+                    return
+        if any((u.attrs or {}).get("class") for u in vs):
+            # (R orders classed keys by xtfrm() in a call of its own, which its error names)
+            raise NotSupported("order(method = \"radix\") of a complex key beside a classed one")
+        raise _order_error("Arg %d is type 'complex', not yet supported" % (j + 1), call)
+
+
 def order(sess, call, args):
     keys = [v for name, v in args if name is None]
     decreasing = _flag(_arg(args, "decreasing"), "decreasing", call)
@@ -939,7 +968,7 @@ def order(sess, call, args):
     for k, v in enumerate(keys):
         # (NULL or no vector at all, a function, symbol or environment, R 4.5.3: order(rank) with no rank column)
         if v is NULL or not isinstance(v, (RVector, RList)):
-            raise RError("argument %d is not a vector" % (k + 1), call)
+            raise _order_error("argument %d is not a vector" % (k + 1), call)
     # (R 4.5.3's radix sort takes no unclassed list or complex first key, checked after a NULL key and before or
     # after the lengths: order(list(1), method = "radix"), order(1i, method = "radix"); a classed one, I(1i) or a
     # data frame, goes by its class)
@@ -947,13 +976,15 @@ def order(sess, call, args):
     radix_bad = method == "radix" and isinstance(k0, (RList, RVector)) and not (k0.attrs or {}).get("class") and (
         isinstance(k0, RList) or k0.type == "complex")
     if radix_bad and isinstance(keys[0], RList):
-        raise RError("First arg is type 'list', not yet supported", call)
+        raise _order_error("First arg is type 'list', not yet supported", call)
     vs = [_vec(v, "order") for v in keys]
     n = len(vs[0].data)
     if any(len(v.data) != n for v in vs):
-        raise RError("argument lengths differ", call)
+        raise _order_error("argument lengths differ", call)
     if radix_bad:
-        raise RError("First arg is type 'complex', not yet supported", call)
+        raise _order_error("First arg is type 'complex', not yet supported", call)
+    if method == "radix":
+        _radix_checked(vs, na_where == "drop", call)
     if len(vs) == 1:
         # (the result, the positions and the sort keys, one per element but NA; NA last, first or dropped)
         keyed = _keyed(vs[0])
