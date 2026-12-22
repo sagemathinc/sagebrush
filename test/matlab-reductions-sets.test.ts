@@ -38,8 +38,8 @@ function errors(rows: [string, string][]) {
   }
 }
 
-// (a script's local functions: the second output of a call; x after a write into its 0th difference)
-const SECOND = "\nfunction r = second(f)\n[~, r] = f();\nend\nfunction x = zeroth(x)\ny = diff(x, 0); y(1) = 9;\nend\n";
+// (a script's local functions: the second output of a call; x after a write into its 0th difference; whether mustBeMember accepts v)
+const SECOND = "\nfunction r = second(f)\n[~, r] = f();\nend\nfunction x = zeroth(x)\ny = diff(x, 0); y(1) = 9;\nend\nfunction r = member(v, s)\ntry, mustBeMember(v, s); r = true; catch e, r = ~strcmp(e.identifier, 'MATLAB:validators:mustBeMember'); end\nend\n";
 
 test("max and min: linear order of ties, complex values with a NaN part, dimensions past the array's", () => {
   checks([
@@ -155,5 +155,12 @@ test("ismember: complex values, text, empty inputs", () => {
   ]);
   errors([
     ["ismember(1, 1, 'stable')", "'rows' and 'legacy'"],
+  ]);
+});
+
+test("mustBeMember checks numbers and text against a set", () => {
+  checks([
+    "member(2, [1 2])", "member('b', {'a', 'b'})", "member([\"a\" \"b\"], [\"b\" \"a\"])", "member([], [1 2])",
+    "~member(3, [1 2])", "~member({'a', 'z'}, {'a', 'b'})",
   ]);
 });

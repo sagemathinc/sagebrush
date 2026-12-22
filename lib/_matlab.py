@@ -12805,7 +12805,7 @@ def mustBeInRange_(nargout, v, lo, hi, *opt):
 
 @_bi("mustBeMember")
 def mustBeMember_(nargout, v, s):
-    membership = ismember_(1, v, s)
+    membership = _B["ismember"].f(1, v, s)
     if not cond(membership if _numel(membership) else True):
         items = [_text(element) for element in s.a] if type(s) is Cell else ([str(element) for element in s.a] if type(s) is StrArr else [_num2str_g(float(element)) for element in _farr(s).reshape(-1)])
         quote_items = type(s) is Cell or type(s) is StrArr
