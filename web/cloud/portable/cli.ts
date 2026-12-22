@@ -1,6 +1,8 @@
 // sagebrush-server: a self-hosted site's one command.
 //   sagebrush-server init --data DIR --admin-email EMAIL [--auth builtin|workos] [--public-url URL] [--listen HOST:PORT]
-//                         [--files-url URL] [--listen-files HOST:PORT] [--trusted-proxy ADDR]
+//                         [--files-url URL] [--listen-files HOST:PORT] [--trusted-proxy ADDR] [--signup]
+//   sagebrush-server signup --data DIR on|off       whether people can make their own accounts (built-in sign-in; off
+//                                                  unless init had --signup); from the server's next start
 //   sagebrush-server serve --data DIR [--share DIR] [--previous DIR]
 //   sagebrush-server check --data DIR [--share DIR]
 //   sagebrush-server --version
@@ -49,6 +51,9 @@ export interface SiteConfig {
    * machine can reach the server then); null: the socket's peer, always.
    */
   trusted_proxy?: string | null;
+  /** sign-up (built-in sign-in only): whoever can reach the site can make a user account.  Absent or false: only an
+   * admin makes them.  `sagebrush-server signup on|off` changes it, from the server's next start. */
+  signup?: boolean;
   /** every account's limits unless the admin sets its own (JSON as core's DEFAULT_LIMITS); 5 GiB by default */
   default_limits: { storage_bytes: number; max_file_bytes: number };
   /**
@@ -250,7 +255,9 @@ async function init(argv: string[]) {
     const listen = arg(argv, "listen") ?? "127.0.0.1:8787";
     const proxy = arg(argv, "trusted-proxy") ?? (listen.startsWith("127.0.0.1:") ? "127.0.0.1" : null);
     if (proxy !== null && !isIP(proxy)) die("--trusted-proxy is one IP address (the reverse proxy's, as this server sees it)");
+    if (argv.includes("--signup") && auth !== "builtin") die("--signup is for the built-in sign-in (with WorkOS, accounts are made there)");
     c = {
+      ...(argv.includes("--signup") ? { signup: true } : {}),
       v: 1, auth, public_url: arg(argv, "public-url") ?? "http://site.localhost:8787", listen, trusted_proxy: proxy,
       files_url: arg(argv, "files-url") ?? "http://files.localhost:8788", listen_files: arg(argv, "listen-files") ?? "127.0.0.1:8788",
       session_key: randomBytes(32).toString("base64url"), control_secret: randomBytes(32).toString("base64url"), url_key: randomBytes(32).toString("base64url"),
@@ -403,7 +410,7 @@ async function serve(argv: string[]) {
     const assets = new PortableAssets(join(share, "site"), JSON.parse(readFileSync(join(share, "site-manifest.json"), "utf8")));
     const s = await startSyncServer({
       dataDir: p.data, stateDir: p.state, bucket: new PortableDiskBucket(p.bucket), hostname: host, port: Number(portS),
-      auth: c.auth === "builtin" ? { mode: "builtin", origin: pub.origin } : undefined,
+      auth: c.auth === "builtin" ? { mode: "builtin", origin: pub.origin, signup: c.signup === true } : undefined,
       site: { origin: pub.origin, filesOrigin: new URL(c.files_url!).origin, assets, engines, filesHostname: fhost, filesPort: Number(fportS), dailyHourUtc: c.daily_hour_utc ?? 9 },
       vars: { SESSION_KEY: c.session_key, DEFAULT_LIMITS: JSON.stringify(c.default_limits), SYNC_PLAN: JSON.stringify({ ...c.default_limits, sync: { enabled: true, version_bytes: 10 * 2 ** 20, read_bytes_per_day: 10 * GB } }), SYNC_ADMIT: "all", SYNC_URL_KEY: c.url_key, AUTH_PROVIDER: "local" },
       trustedProxy: c.trusted_proxy ?? undefined,
@@ -657,6 +664,17 @@ function version() {
   console.log(`sagebrush-server: ${what}; Bun ${Bun.version}`);
 }
 
+/** Sign-up on or off, in the config; a running server reads it at its next start */
+async function signup(argv: string[]) {
+  const dir = resolve(arg(argv, "data") ?? die("--data DIR"));
+  const want = argv.find((a, i) => (a === "on" || a === "off") && argv[i - 1] !== "--data");
+  if (!want) die("signup --data DIR on|off");
+  const c = readConfig(dir);
+  if (c.auth !== "builtin") die("sign-up is for the built-in sign-in: this site's accounts are made in WorkOS");
+  writeConfig(dir, { ...c, signup: want === "on" });
+  console.log(`Sign-up is ${want}${want === "on" ? `: whoever can reach ${c.public_url} can make an account there, with any address they type (nothing is mailed to check it)` : ": only an admin makes accounts"}. It takes effect when the server next starts.`);
+}
+
 /** The command line: init, serve, admin, check, --version (the compiled binary's entry calls this too) */
 export async function main(argv: string[]) {
   const [cmd, ...rest] = argv;
@@ -664,8 +682,8 @@ export async function main(argv: string[]) {
     version();
     process.exit(0);
   }
-  const run = { init, serve, admin, check, backup, restore, "backup-key": backupKey, integrity }[cmd as string] ?? null;
-  if (!run) die("usage: sagebrush-server init|serve|admin|check|backup|restore|backup-key ... | --version");
+  const run = { init, serve, admin, signup, check, backup, restore, "backup-key": backupKey, integrity }[cmd as string] ?? null;
+  if (!run) die("usage: sagebrush-server init|serve|admin|signup|check|backup|restore|backup-key ... | --version");
   await run!(rest);
 }
 

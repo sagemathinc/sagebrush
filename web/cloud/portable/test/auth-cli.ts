@@ -183,6 +183,20 @@ const resumed = run("init", "--data", half2, "--admin-email", "admin@example.org
 ok(resumed.status === 0 && otpOf(resumed.stdout) && JSON.parse(readFileSync(join(half2, "config.json"), "utf8")).session_key === "kept-session-key", "init after a crash past the config resumes with the same secrets");
 
 
+// ---- sign-up: off unless init says so, changed by its own command; with WorkOS there is none
+{
+  const cfg = (d: string) => JSON.parse(readFileSync(join(d, "config.json"), "utf8")) as { signup?: boolean; session_key: string };
+  ok(cfg(dir).signup === undefined, "a site's sign-up is off unless init says so");
+  const open = join(root, "open");
+  const made = run("init", "--data", open, "--admin-email", "admin@example.org", "--signup"), key = cfg(open).session_key;
+  ok(made.status === 0 && cfg(open).signup === true, "init --signup turns it on");
+  ok(run("signup", "--data", open, "off").status === 0 && cfg(open).signup === false, "signup off turns it off");
+  ok(run("signup", "--data", open, "on").status === 0 && cfg(open).signup === true && cfg(open).session_key === key, "signup on turns it on again, the rest of the config kept");
+  ok(run("signup", "--data", open).status === 2 && run("signup", "--data", open, "maybe").status === 2 && cfg(open).signup === true, "neither on nor off: refused, nothing changed");
+  const w = run("init", "--data", join(root, "wk"), "--admin-email", "admin@example.org", "--auth", "workos", "--signup");
+  ok(w.status !== 0 && /built-in sign-in/.test(w.stderr) && !existsSync(join(root, "wk", "config.json")), "with WorkOS, --signup is refused before anything is written");
+}
+
 // ---- serve: the lock, the control socket
 const port = await new Promise<number>((res) => {
   const l = Bun.listen({ hostname: "127.0.0.1", port: 0, socket: { data() {} } });
