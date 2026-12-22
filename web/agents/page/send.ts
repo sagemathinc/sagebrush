@@ -1,6 +1,7 @@
 // The Agents page (web/agents/page.ts): sending.
 import type { Thread, UserEntry } from "../../workspace/agent-chat/events";
 import { putDraft } from "./drafts";
+import { hooks } from "./hooks";
 import { chooseLinuxAgent } from "./linux";
 import { renderAll, renderThread, scrollToEnd } from "./render";
 import { current, live, session } from "./session";
@@ -24,6 +25,7 @@ export function submit(mode: UserEntry["mode"]) {
   // (dictating stops as the message or note goes, its words heard so far in it: none is added after it)
   dictation.finish();
   if (!session.submit(editor.value, mode)) return;
+  for (const f of hooks.sent) f(current());
   editor.value = "";
   putDraft(draftOf || current().id, "", true);
   renderAll();

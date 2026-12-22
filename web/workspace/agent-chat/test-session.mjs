@@ -932,6 +932,67 @@ const turnOf = (t, id) => t.entries.find((e) => e.kind === "turn" && e.turn_id =
   check((await s.stopThen(t, () => late++)) === true && late === 1, "nothing running: done at once");
 }
 
+// each turn says the message it answers, in the order they went, not the order they were written: B queued, then C sent
+// now while A runs, run as A, C, B
+{
+  const answers = (t) => t.entries.filter((e) => e.kind === "turn").map((e) => t.entries.find((u) => u.kind === "user" && u.id === e.answers)?.text ?? null).join();
+  {
+    const { h, host: hs } = host();
+    const s = new ChatSession(hs), t = s.current();
+    s.submit("A", "sent"); h.demos[0].emit({ type: "turn_started" });
+    s.submit("B", "queued"); s.submit("C", "sent");
+    for (const i of [0, 1, 2]) { h.demos[i].emit({ type: "turn_started" }); h.demos[i].finish(); await tick(); }
+    check(h.demos.map((d) => d.prompt).join() === "A,C,B" && answers(t) === "A,C,B", "Send now before one queued: each turn says its own message (a turn in the page)", answers(t));
+  }
+  const granted = (sent, features) => { const p = pairing(); p.sent = sent; p.hello = { agent: { name: "Claude" }, features, log: { instance: "aaaaaaaaaaaaaaaa" } }; return p; };
+  let seq = 0;
+  const mk = () => {
+    seq = 0;
+    const { h, host: hs } = host({ demo: undefined, mayDemo: () => false });
+    const sent = [];
+    h.pairing = granted(sent, ["chat.resume", "chat.steer"]);
+    const s = new ChatSession(hs), t = s.current();
+    const ev = (turn_id, event) => s.onAgent("turn.event", { conversation: t.id, turn_id, seq: ++seq, event });
+    const go = (id) => ev(id, { type: "turn_started" }), end = (id) => ev(id, { type: "turn_finished", outcome: "completed" });
+    return { h, s, t, sent, go, end, ev };
+  };
+  {
+    const { s, t, sent, go, end } = mk();
+    s.submit("A", "sent"); go("T1"); s.submit("B", "queued"); s.submit("C", "sent"); end("T1");
+    go("T2"); end("T2"); go("T3"); end("T3"); go("T4");
+    check(sent.filter(([m]) => m === "chat.message").map(([, p]) => p.text).join() === "A,C,B" && answers(t) === "A,C,B,", "…with a connected agent too; a turn it begins on its own answers none", answers(t));
+  }
+  {
+    // (a steer the agent queued runs next on its side, before what waits here; one it refused is never answered)
+    const { s, t, go, end } = mk();
+    s.submit("A", "sent"); go("T1"); s.submit("S", "steer"); s.submit("B", "queued");
+    const steer = t.entries.find((e) => e.text === "S");
+    s.onAgent("chat.receipt", { conversation: t.id, id: steer.id, state: "queued", reason: "ended", seq: ++seq });
+    end("T1"); go("T2"); end("T2"); go("T3");
+    check(answers(t) === "A,S,B", "…a steer the agent queued: its own turn, then the one queued here", answers(t));
+    end("T3"); s.submit("D", "sent");
+    s.onAgent("chat.rejected", { conversation: t.id, id: t.entries.at(-1).id, reason: { code: "busy" } });
+    go("T4");
+    check(answers(t) === "A,S,B,", "…a message refused: the next turn isn't its answer", answers(t));
+  }
+  {
+    // (the connection lost before a message's turn began: the agent's log says whether it has it)
+    for (const has of [true, false]) {
+      const { h, s, t, go, end } = mk();
+      s.submit("A", "sent"); go("T1"); end("T1"); s.submit("L", "sent");
+      const lost = t.entries.at(-1).id;
+      s.endLive(true);
+      h.pairing = granted([], ["chat.resume"]);
+      s.resume();
+      const events = has ? [{ seq: ++seq, method: "chat.message", params: { conversation: t.id, id: lost, author: "person", text: "L" } }] : [];
+      s.onAgent("chat.replay", { conversation: t.id, instance: "aaaaaaaaaaaaaaaa", last: seq, done: true, events });
+      if (!has) s.submit("M", "sent");
+      go("T2");
+      check(answers(t) === (has ? "A,L" : "A,M"), `…the connection lost as it went, ${has ? "in the agent's log: its turn's" : "never in it: the next message's turn isn't its"}`, answers(t));
+    }
+  }
+}
+
 const failed = results.filter(([ok]) => !ok).length;
 console.log(failed ? `test-session: ${failed} failed` : `ok: the agents chat's session, ${results.length} checks`);
 process.exit(failed ? 1 : 0);

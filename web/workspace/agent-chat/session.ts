@@ -67,6 +67,10 @@ export class ChatSession {
   private readonly local = new Map<string, { turn: LocalTurn; turn_id: string }>(); // scripted turns, by thread
   private readonly liveRunning = new Set<string>(); // threads with a turn of the paired agent running
   private readonly atEnd = new Map<string, () => void>(); // what stopThen does as a thread's turn ends
+  /** the messages that went to the paired agent and no turn has begun for, by thread, in the order it runs them, each with
+   *  the run of the agent it went to: the turn that begins next answers the first (`has`: the agent said it has it; one
+   *  only sent may be lost with the connection, and is the agent's again once its log says so) */
+  private readonly went = new Map<string, { id: string; run?: string; has: boolean }[]>();
 
   constructor(private readonly host: SessionHost) {
     const kept = host.load();
@@ -243,6 +247,13 @@ export class ChatSession {
     return true;
   }
 
+  /** A message is the agent's to run (sent to it, or in its log): kept until its turn begins. */
+  private goes(thread: Thread, message: string, has: boolean) {
+    const run = this.resumable(), q = (this.went.get(thread.id) ?? []).filter((x) => x.run === run);
+    if (!q.some((x) => x.id === message) && !thread.entries.some((e) => e.kind === "turn" && e.answers === message)) q.push({ id: message, run, has });
+    this.went.set(thread.id, q);
+  }
+
   private startLocal(thread: Thread, entry: UserEntry) {
     const turn_id = `turn-${id()}`;
     // (the agent that runs it: its chat's own, as the message goes out; never the chat shown now)
@@ -289,7 +300,7 @@ export class ChatSession {
         this.liveRunning.delete(thread.id);
         // (over a runner, each cause in its own words: a queue that's full now, or a message over the connection's limit)
         this.host.notSent(pairing.link && sent === "full" ? "full" : pairing.link && sent === "over" ? "over" : "disconnected");
-      }
+      } else this.goes(thread, entry.id, false);
       this.host.changed(false);
     } else if (this.host.demo && this.host.mayDemo(thread)) {
       // (it goes to this chat's agent as it is now, which runs it: if the chat switched agents while it was queued,
@@ -406,7 +417,10 @@ export class ChatSession {
       entry.receipt = p.state;
       if (typeof p.reason === "string") entry.receipt_reason = p.reason.slice(0, 16);
       if (p.state === "delivered") this.steeredInto(thread, entry);
+      if (p.state === "queued") this.goes(thread, entry.id, true);
     }
+    // (refused: no turn will answer it)
+    if (p.state === "rejected") this.went.set(thread.id, (this.went.get(thread.id) ?? []).filter((x) => x.id !== p.id));
     this.save();
     if (!replayed) this.host.changed(true);
   }
@@ -442,6 +456,11 @@ export class ChatSession {
     this.emit(thread, p.turn_id, ev as Draft, replayed);
     const turn = thread.entries.find((e): e is Turn => e.kind === "turn" && e.turn_id === p.turn_id);
     if (turn && !turn.agent) turn.agent = this.host.pairing()?.hello?.agent.name ?? "agent";
+    if (turn && !known) {
+      const run = this.resumable(), q = (this.went.get(thread.id) ?? []).filter((x) => x.run === run), m = q.shift();
+      this.went.set(thread.id, q);
+      if (m) turn.answers = m.id;
+    }
     if (p.event.type === "turn_finished") {
       this.liveRunning.delete(thread.id);
       this.next(thread);
@@ -489,6 +508,7 @@ export class ChatSession {
         if (e.method === "chat.message" && !thread.entries.some((x) => x.kind === "user" && x.id === m.id)) {
           thread.entries.push({ kind: "user", id: m.id, text: m.text, mode: (e.params as { steer?: unknown }).steer === true ? "steer" : "sent", time: Date.now() });
         }
+        if (e.method === "chat.message" && (e.params as { steer?: unknown }).steer !== true) this.goes(thread, m.id, true);
       }
     }
     const last = p.last as number;
@@ -522,5 +542,7 @@ export class ChatSession {
       else this.emit(thread, r.turn_id, { type: "turn_finished", outcome: "interrupted" });
     }
     this.liveRunning.clear();
+    // (what the agent didn't say it has: its log says, if it keeps one, once connected again)
+    for (const [tid, q] of this.went) this.went.set(tid, resumable ? q.filter((x) => x.has) : []);
   }
 }

@@ -4,7 +4,8 @@
 // turn as far on as either has it; the chat's own fields three ways), and tabs sharing one store: a stale tab's write
 // never loses what another wrote, a deletion stays, the old single key read once and removed (or, with keepLegacy, merged
 // and left in place), a write that fails keeps
-// everything in memory, and a tab that goes away leaves its last changes in a journal the next page merges.
+// everything in memory, and a tab that goes away leaves its last changes in a journal the next page merges. The Turns
+// view's read marks (a chat's `reader`) are merged by their own rules: none made in either tab is lost.
 //   bun web/workspace/agent-chat/test-thread-store.mjs
 const { mergeThread, mergeEntries } = await import("./thread-merge.ts");
 const { ChatStore, memoryBackend, LEGACY_KEY, JOURNAL_PREFIX, INDEX_KEY, LIVE_PREFIX, MAX_WAIT_MS } = await import("./thread-store.ts");
@@ -633,6 +634,62 @@ for (const order of ["IndexedDB, then a reopen on the fallback, then IndexedDB",
   const I2 = await tab(envI);
   seen.push(texts(I.x("J") ?? { entries: [] }).join(), texts(I2.x("J") ?? { entries: [] }).join());
   check(seen.at(-1) === "first,last" && seen.at(-2) === "first,last" && seen.every((x) => x === "" || x === "first,last"), `the journal written on ${order}: \`last\` never lost, on every reopen that has the chat`, seen);
+}
+
+{
+  // The Turns view's state, two tabs (reader-model.ts): tab A opens a turn and stars it, tab B (a stale copy of the chat,
+  // its own marks) marks another unread and stars it; whatever the order of their writes, every mark of both is kept,
+  // in the store and in each tab's memory. Then A marks all read and goes away before its write: the journal keeps it.
+  const R = await import("./reader-model.ts");
+  const env = { backend: memoryBackend(), bus: bus(), local: kv() };
+  const A = await tab(env);
+  A.state.threads.push(thread("R", [user("a", "one", { time: 10 }), turn("t1", ["r1"], { started: 11, finished: 12, outcome: "completed" }), user("b", "two", { time: 20 }), turn("t2", ["r2"], { started: 21, finished: 22, outcome: "completed" })], { reader: { v: "turns", w: 0 } }));
+  await A.store.flush();
+  const B = await tab(env);
+  const items = R.readerItems(A.x("R"));
+  A.x("R").reader = R.setStarred(items[0], true, R.markRead(items, items[0], A.x("R").reader));
+  B.x("R").reader = R.setStarred(items[1], true, R.markUnread(items[1], B.x("R").reader));
+  B.x("R").entries.push(user("c", "from B", { time: 30 }));
+  await B.store.flush(); await A.store.flush();
+  const stored1 = (await storedThread(env, "R")).reader;
+  const marks = (st) => ({ readA: R.isRead(items[0], st), unreadB: !R.isRead(items[1], st), stars: [...(st?.s ?? [])].sort().join() });
+  const want = JSON.stringify({ readA: true, unreadB: true, stars: "u:a,u:b" });
+  check(JSON.stringify(marks(stored1)) === want && texts(await storedThread(env, "R")).join() === "one,two,from B", "two tabs' read marks and stars: both kept in the store (B wrote first, A's stale copy after)", stored1);
+  check(JSON.stringify(marks(A.x("R").reader)) === want, "…and in the tab that wrote last", A.x("R").reader);
+  await sleep(60); await B.store.takeRemote();
+  check(JSON.stringify(marks(B.x("R").reader)) === want && B.x("R").reader.v === "turns", "…and in the other, as it hears the write", B.x("R").reader);
+  // (A marks all read; its write never finishes: the page is gone)
+  A.x("R").reader = R.markAllRead(R.readerItems(A.x("R")), A.x("R").reader, 1000);
+  A.store.save(A.state);
+  env.backend.update = async () => { throw new Error("page gone"); };
+  A.store.pagehide();
+  await sleep(10);
+  const fresh = memoryBackend();
+  for (const [k, v] of env.backend.recs) fresh.recs.set(k, v);
+  const C = await tab({ ...env, backend: fresh });
+  const cr = C.x("R")?.reader;
+  check(!!cr && R.readerItems(C.x("R")).every((it) => R.isRead(it, cr)) && [...(cr.s ?? [])].sort().join() === "u:a,u:b", "a tab gone before its write: the next page has its Mark all read (its journal), the stars kept", cr);
+}
+
+{
+  // The same turn opened in two tabs, in one as it still ran, in the other once it had ended, an earlier one unread (so
+  // the watermark can't cover it): read in both, whichever writes last
+  const R = await import("./reader-model.ts");
+  for (const endFirst of [true, false]) {
+    const env = { backend: memoryBackend(), bus: bus(), local: kv() }, A = await tab(env), B = await tab(env);
+    const run = turn("t2", ["working"], { started: 100_000 });
+    A.state.threads.push(thread("O", [user("a", "one", { time: 10 }), turn("t1", ["r1"], { started: 11, finished: 12, outcome: "completed" }), user("b", "two", { time: 100_000 }), run], { reader: { v: "turns", w: 0 } }));
+    await A.store.flush();
+    await sleep(80);
+    const open = (T) => { const x = T.x("O"), items = R.readerItems(x); x.reader = R.markRead(items, items[1], x.reader); };
+    open(B);
+    Object.assign(A.x("O").entries[3], { outcome: "completed", state: "completed", finished: 100_005 });
+    open(A);
+    for (const T of endFirst ? [A, B] : [B, A]) await T.store.flush();
+    await sleep(120);
+    const read = (t) => R.isRead(R.readerItems(t)[1], t.reader) && !R.isRead(R.readerItems(t)[0], t.reader);
+    check(read(await storedThread(env, "O")) && read(A.x("O")) && read(B.x("O")), `a turn opened in one tab while it ran and in the other at its end (${endFirst ? "the ended" : "the running"} copy written first): read`, [(await storedThread(env, "O")).reader, A.x("O").reader, B.x("O").reader]);
+  }
 }
 
 const failed = results.filter(([ok]) => !ok).length;

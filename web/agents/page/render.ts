@@ -90,6 +90,8 @@ export function renderAll() {
 // What's in the DOM, by entry, so a streaming turn re-renders alone.
 const rendered = new Map<string, { node: HTMLElement; key: string }>();
 let renderedThread = "";
+/** The node drawn for an entry of the chat shown (a person's message by its id, a turn by its turn_id), if it's drawn. */
+export const renderedNode = (id: string): HTMLElement | null => (renderedThread === current().id ? rendered.get(id)?.node ?? null : null);
 
 export function renderThread() {
   const thread = current();
@@ -109,23 +111,30 @@ export function renderThread() {
   // (a steer shown inside the turn it went into isn't shown again on its own; that turn redraws when its tag changes)
   const inline = new Map<string, UserEntry>();
   for (const e of thread.entries) if (e.kind === "turn") for (const p of e.parts) if (p.kind === "steer") { const u = thread.entries.find((x): x is UserEntry => x.kind === "user" && x.id === p.id); if (u) inline.set(u.id, u); }
-  for (const entry of thread.entries) {
+  // (what an addition shows instead of the whole chat: the Turns view's open turn, or nothing under its list)
+  let shown: (UserEntry | Turn)[] | null = null;
+  for (const f of hooks.threadEntries) if ((shown = f(thread))) break;
+  for (const entry of shown ?? thread.entries) {
     if (entry.kind === "user" && inline.has(entry.id)) continue;
     const eid = entry.kind === "user" ? entry.id : entry.turn_id;
     seen.add(eid);
     const steers = entry.kind === "turn" ? entry.parts.filter((p) => p.kind === "steer").map((p) => { const u = inline.get((p as { id: string }).id); return u ? `${u.receipt ?? ""}|${!!u.settled}` : ""; }) : [];
     // (the next UI: the Working line's live figures redraw the turn too)
     const key = entry.kind === "user" ? `${entry.mode}|${entry.receipt ?? ""}|${!!entry.settled}` : JSON.stringify([entry.parts, entry.tools, entry.attention, entry.state, entry.error, !!entry.away, steers, ...(uiNext() ? [entry.live ?? null, entry.usage ?? null, !!entry.retried, entry.outcome === "error" || entry.outcome === "interrupted" ? JSON.stringify(retryableOf(thread, entry)) : ""] : [])]);
-    let r = rendered.get(eid);
+    let r = rendered.get(eid), made = false;
     if (!r || r.key !== key) {
+      made = true;
       const node = entry.kind === "user" ? userNode(entry) : turnNode(thread, entry);
       if (r) r.node.replaceWith(node);
-      else if (prev) prev.after(node);
-      else log.append(node);
       r = { node, key };
       rendered.set(eid, r);
-      typeset(node, thread);
     }
+    // (each in its place: just after the entry before it, the first just after the log's own head; a node kept from
+    //  before is moved there if it isn't. The Turns view draws one turn at a time in this log, so what it held (a later
+    //  turn) can't be relied on to be where the chat puts it)
+    const after: Element = prev ?? $("#empty");
+    if (after.nextElementSibling !== r.node) after.after(r.node);
+    if (made) typeset(r.node, thread);
     prev = r.node;
   }
   for (const [k, r] of rendered) if (!seen.has(k)) (r.node.remove(), rendered.delete(k));

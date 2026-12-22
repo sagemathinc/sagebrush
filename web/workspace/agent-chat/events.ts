@@ -159,14 +159,15 @@ export interface Turn {
   finished?: number;
   // set for a turn of an agent on the person's computer (else the scripted demo's)
   agent?: string;
+  /** the person's message it answers (its id), as the page sent it (session.ts); absent in a chat kept from before, and
+   *  in a turn the agent began on its own */
+  answers?: string;
   // the connection to its agent was lost while it ran (a reload, a navigation, a dropped pairing); the agent's log
   // says how it went once the page is paired again (chat.resume), and its turn_finished clears this
   away?: true;
   /** the person tried this failed or interrupted turn again (the next UI's Retry): a new turn below answers the same
    *  message */
   retried?: true;
-  /** a turn run in this page: the id of the person's message it answers (messages queued meanwhile come before it) */
-  answers?: string;
 }
 
 export interface Thread {
@@ -184,6 +185,9 @@ export interface Thread {
   /** #1792: the artifacts whose tabs the person closed (their ids): kept with the chat; opening one again brings its tab
    *  back */
   closed?: string[];
+  /** the Turns view's state for this chat (reader-model.ts): its view, what's read, starred; merged across tabs by its
+   *  own rules (thread-merge.ts) */
+  reader?: import("./reader-model").ReaderState;
 }
 
 export function newThread(id: string, title: string): Thread {
