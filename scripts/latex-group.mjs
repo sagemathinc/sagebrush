@@ -295,7 +295,8 @@ export const LATEX_LAZY_CAPS = {
   //  + 64 B each)
   HL: { label: "the LaTeX highlighting chunk", raw: 4474, gzip: 2419 },
   // Pending shipped CI measurement + 64 bytes each. Fail closed until both pins are set.
-  ALGORITHMS: { label: "the LaTeX algorithms chunk", raw: null, gzip: null },
+  // (#22138: shipped CI job 157534745209 measured 7,362 raw / 2,903 gzip; each cap is measured + 64)
+  ALGORITHMS: { label: "the LaTeX algorithms chunk", raw: 7426, gzip: 2967 },
 };
 
 /** Each lazy chunk of `files`, measured against its own cap; one not in this tree: present false (and not ok). */
