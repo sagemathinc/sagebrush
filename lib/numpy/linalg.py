@@ -773,10 +773,81 @@ def _cond(x, p=None):
     return r
 
 
+def _chain_factors(arrays):
+    """The two operands of the final dot in a minimum-cost product."""
+    n = len(arrays)
+    if n == 2:
+        return arrays
+    if n == 3:
+        a, b, c = arrays
+        m, k = a.shape
+        q, p = c.shape
+        if m * q * (k + p) < k * p * (m + q):
+            return _np.dot(a, b), c
+        return a, _np.dot(b, c)
+
+    # Matrix-chain order (Cormen et al.). For each interval keep the first
+    # split attaining the least cost, so ties associate as in NumPy.
+    dims = [a.shape[0] for a in arrays] + [arrays[-1].shape[1]]
+    cost = _np.zeros((n, n))
+    split = _np.empty((n, n), dtype=_np.intp)
+    for width in range(1, n):
+        for i in range(n - width):
+            j = i + width
+            best = _math.inf
+            for k in range(i, j):
+                work = cost[i, k] + cost[k + 1, j] + dims[i] * dims[k + 1] * dims[j + 1]
+                if work < best:
+                    best = work
+                    split[i, j] = k
+            cost[i, j] = best
+
+    def product(i, j):
+        if i == j:
+            return arrays[i]
+        k = int(split[i, j])
+        return _np.dot(product(i, k), product(k + 1, j))
+
+    k = int(split[0, n - 1])
+    return product(0, k), product(k + 1, n - 1)
+
+
 def multi_dot(arrays, *, out=None):
-    r = _np.asarray(arrays[0])
-    for a in arrays[1:]:
-        r = r @ _np.asarray(a)
+    n = len(arrays)
+    if n < 2:
+        raise ValueError("Expecting at least two arrays.")
+    arrays = [_np.asarray(a) for a in arrays]
+    first = n > 2 and arrays[0].ndim == 1
+    last = n > 2 and arrays[-1].ndim == 1
+    if first:
+        arrays[0] = arrays[0][None, :]
+    if last:
+        arrays[-1] = arrays[-1][:, None]
+    if n > 2:
+        for a in arrays:
+            if a.ndim != 2:
+                raise LinAlgError("%d-dimensional array given. Array must be two-dimensional" % a.ndim)
+
+    # dot requires an exact output buffer, before undoing vector promotion.
+    a, b = _chain_factors(arrays)
+    if out is not None:
+        if not isinstance(out, _np.ndarray):
+            raise TypeError("'out' must be an array")
+        if not a.ndim or not b.ndim:
+            shape = a.shape + b.shape
+        else:
+            shape = a.shape[:-1] + b.shape[:-2] + (b.shape[-1:] if b.ndim > 1 else ())
+        if out.dtype != _np.result_type(a, b) or out.ndim != len(shape) or not out.flags.carray:
+            raise ValueError("output array is not acceptable (must have the right datatype, number of dimensions, and be a C-Array)")
+        if out.shape != shape:
+            raise ValueError("output array has wrong dimensions")
+    r = _np.dot(a, b, out=out)
+    if out is not None and out.ndim == 0:
+        return out[()]
+    if first and last:
+        return r[0, 0]
+    if first or last:
+        return r.ravel()
     return r
 
 
