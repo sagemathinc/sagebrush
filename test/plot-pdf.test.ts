@@ -112,3 +112,9 @@ test("a PDF draws #rgb colors as #rrggbb", () => {
   assert.equal(short, long);
   assert.match(mixed, /\n0\.2 0\.4 0\.8 RG\n/);
 });
+
+test("a PDF has no line for thickness 0", () => {
+  const [zero, one] = drawings("line([(0, 0), (1, 1)], thickness=0)", "line([(0, 0), (1, 1)], thickness=1)");
+  assert.doesNotMatch(zero, /\nS\n/);
+  assert.match(one, /\nS\n/);
+});

@@ -151,6 +151,8 @@ def _drawing(svg, transparent):
             if "var(--sb-legend-bg" in e.get("style", ""):
                 fill = "white"
             stroke = e.get("stroke", "none")
+            if float(e.get("stroke-width", 1)) == 0:
+                stroke = "none"  # (SVG draws no such line; a PDF's 0 width is the thinnest one)
             for color, op in ((fill, "rg"), (stroke, "RG")):
                 if color != "none":
                     rgb = rgb_bytes(CSS_COLORS.get(color.lower(), color))
