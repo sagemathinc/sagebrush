@@ -1,0 +1,8 @@
+{
+  "v": 1,
+  "reason": "L(E,s) of elliptic curves over Q at any complex s, with derivatives, enclosed on balls (Dokchitser's method: jets in s, Stirling and incomplete gamma with proved truncation bounds, Gamma(s, nb) stepped in x), with the functional-equation check at two splitting points on every evaluation. The pinned toolchain built 9378617 bytes on the base and 9429326 bytes with these changes; the CLI bundle grew from 29807166 to 29877146 bytes.",
+  "bytes": {
+    "engine/sagebrush-engine.wasm": 50773,
+    "cli/pyjs.cjs": 70044
+  }
+}

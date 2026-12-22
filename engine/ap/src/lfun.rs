@@ -528,7 +528,7 @@ fn power_table(s: &CBall, m: usize, wp: u64) -> Option<(Vec<Ball>, Vec<CBall>)> 
 /// sum_(n<=M) a_n (A/n)^(s+e) Gamma(s+e, n b) as a jet (one of the two
 /// parts of Lambda), with Gamma(s, nb) for n <= 4 from the series and then
 /// stepped: Gamma(s, (n+1) b) = Gamma(s, nb) - int_(nb)^((n+1)b) (x >= 4h).
-fn part_sum(an: &[i64], m: usize, s: &CBall, a_: &Ball, la: &Ball, b: &Ball, len: usize, wp: u64) -> Option<Jet> {
+fn part_sum(an: &[i64], m: usize, s: &CBall, la: &Ball, b: &Ball, len: usize, wp: u64) -> Option<Jet> {
     let g = gamma_jet(s, len, wp)?;
     let (lg, pw) = power_table(s, m, wp)?;
     let lb = b.log(wp)?;
@@ -592,8 +592,8 @@ pub fn lambda_parts(an: &[i64], n: u64, s0: &CBall, k: usize, t: &Ball, wp: u64)
         let la = a_.log(wp)?;
         let s2 = CBall::real(Ball::from_i64(2)).sub(s0, wp);
         let tinv = t.recip(wp)?;
-        let mut p = part_sum(an, m as usize, s0, &a_, &la, &t.div(&a_, wp)?, len, wp)?;
-        let mut q = reflect(&part_sum(an, m as usize, &s2, &a_, &la, &tinv.div(&a_, wp)?, len, wp)?);
+        let mut p = part_sum(an, m as usize, s0, &la, &t.div(&a_, wp)?, len, wp)?;
+        let mut q = reflect(&part_sum(an, m as usize, &s2, &la, &tinv.div(&a_, wp)?, len, wp)?);
         add_cauchy(&mut p, tail_bound(&s0.re, t, &a_, m, 64)?);
         add_cauchy(&mut q, tail_bound(&s2.re, &tinv, &a_, m, 64)?);
         Some((p, q))
