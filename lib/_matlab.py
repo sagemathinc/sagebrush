@@ -3931,10 +3931,8 @@ def _assign_paren_any(cur, args, v, brace=False):
         if cur is not None and not _isempty_double(cur):
             return _delete(cur, args)
         v = v.v
-    if type(v) is Missing and cur is not None and not _isempty_double(cur) and type(cur) is not Cell:
-        v = _missing_as(v, cur)
     if type(cur) is Sparse and not brace:
-        return _sp.assign(cur, args, v)
+        return _sp.assign(cur, args, _missing_as(v, 0.0) if type(v) is Missing else v)
     tv = type(v)
     # fast path: a(k) = scalar, within bounds
     if cur is not None and type(cur) is np.ndarray and tv is float and cur.dtype == np.float64 and len(args) <= 2 and type(args[0]) is float:
@@ -3956,6 +3954,9 @@ def _assign_paren_any(cur, args, v, brace=False):
             if i == a0 and j == a1:
                 cur[j - 1, i - 1] = v
                 return cur
+    if tv is Missing and cur is not None and not _isempty_double(cur) and type(cur) is not Cell:
+        v = _missing_as(v, cur)
+        tv = type(v)
     if cur is None or (_isempty_double(cur) and not brace):
         # ([] takes the class of what is assigned into it)
         cur = _empty_like(v)
@@ -4326,21 +4327,21 @@ def _cat_class(vals):
     return "double"
 
 
+def _missing_joined(vals):
+    """the parts of a concatenation, some missing, some not: the missing ones as the others' class has them, or as
+    elements of a cell array"""
+    if any(type(v) is Cell for v in vals):
+        return [Cell([v], (1, 1)) if type(v) is Missing else v for v in vals]
+    known = [v for v in vals if type(v) is not Missing and not _isempty_double(v)]
+    to = next((v for v in known if type(v) is Str or type(v) is StrArr or isinstance(v, ValueObj)), known[0])
+    return [_missing_as(v, to) if type(v) is Missing else v for v in vals]
+
+
 def _cat(vals, dim, narrow=True, keep=None):
     """concatenation along MATLAB dimension dim (1 or more); a complex result with no nonzero
     imaginary part is made real unless narrow is false. A container's elements are copied into the
     result (vcat copies the rows narrow false leaves), but those of keep, the old value of the
     variable assigned (c = [c, x], src/matlab.ts), move to it, so that c does not grow by copying c"""
-    if any(type(v) is Missing for v in vals):
-        # (missing beside values of a class becomes that class's own; a cell array takes it as an element)
-        to = next((v for v in vals if type(v) is Cell), None)
-        if to is not None:
-            vals = [Cell([v], (1, 1)) if type(v) is Missing else v for v in vals]
-        else:
-            known = [v for v in vals if type(v) is not Missing and not _isempty_double(v)]
-            to = next((v for v in known if type(v) is Str or type(v) is StrArr or isinstance(v, ValueObj)), known[0] if known else None)
-            if to is not None:
-                vals = [_missing_as(v, to) if type(v) is Missing else v for v in vals]
     for v in vals:
         if type(v) is Sparse:
             r = _sp.cat(vals, dim)
@@ -4348,6 +4349,8 @@ def _cat(vals, dim, narrow=True, keep=None):
                 return r
             break
         if isinstance(v, ValueObj):
+            if any(type(x) is Missing for x in vals) and any(type(x) is not Missing and not _isempty_double(x) for x in vals):
+                return _cat(_missing_joined(vals), dim, narrow, keep)
             # (a value class's concatenation: every part converted to it, as its own conversions allow)
             parts = [v.convert(x) for x in vals if _numel(x) != 0]
             if not parts:
