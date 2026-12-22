@@ -1435,6 +1435,27 @@ check("selftest-latex-names-are-the-judge's", judgeNames.length === 4 && JSON.st
     ];
     for (const [name, cls, body, bib, want] of opts) { const got = lineOf(cls, "", body, bib); check(name, got === want, got); }
   }
+  // (natbib's author-year citations, from each entry's \bibitem[Short(Year)Long] label: before, the raw label in brackets,
+  //  "[Jones et al.(1990)Jones, Baker, and Williams]". Each line pdflatex's (two passes) for this source; a label with
+  //  nested braces and \natexlab's year letters (2020a), and one that is a single group; aastex's without the comma)
+  {
+    const AYBIB = "\\begin{thebibliography}{6}\n\\providecommand{\\natexlab}[1]{#1}\n\\bibitem[Jones et~al.(1990)Jones, Baker, and Williams]{jon90} Jones, Baker, Williams. 1990.\n\\bibitem[Jones et~al.(1991)Jones, Baker, and Williams]{jon91} Jones again. 1991.\n\\bibitem[James(1991)]{jam91} James. 1991.\n\\bibitem[{{\\v{S}}mith} \\& {Br{\\\"o}wn}(2020{\\natexlab{a}})]{smi20a} Smith a.\n\\bibitem[{{\\v{S}}mith} \\& {Br{\\\"o}wn}(2020{\\natexlab{b}})]{smi20b} Smith b.\n\\bibitem[{Lone(2001)}]{lone} Lone.\n\\end{thebibliography}\n";
+    const AYBODY = "A: \\citep{jon90}.\n\nB: \\citet{jon90}.\n\nC: \\citep[see][chap.~2]{jon90}.\n\nD: \\citet[p.~5]{jon90}.\n\nE: \\citep{jon90,jam91,jon91}.\n\nF: \\citep{jon90,jon91}.\n\nG: \\citep*{jon90}.\n\nH: \\cite{jon90}.\n\nI: \\citep{jon90,nos,jam91}.\n\nJ: \\citep[p.~2]{smi20a,smi20b}.\n\nK: \\citet{smi20a,smi20b}.\n\nL: \\citet[see][p.~3]{smi20a,jam91}.\n\nM: \\citep{lone}.\n\nN: \\cite[p.~2]{jam91}.\n\nO: \\citet*{jon90}.";
+    const ayOf = (cls, pre) => { const r = new Engine().update("\\documentclass" + cls + "\n" + pre + "\n\\begin{document}\n" + AYBODY + "\n" + AYBIB + "\\end{document}\n", { cold: true });
+      const h = r.chunks.join("\n"); return [(h.replace(/<[^>]+>/g, "").replace(/&nbsp;/g, "\u00a0").replace(/&amp;/g, "&").match(/^\s*[A-O]: .*$/gm) || []).map((x) => x.trim().replace(/\s+/g, " ")).join(" | "), h]; };
+    const [nat, nh] = ayOf("{article}", "\\usepackage{natbib}");
+    const AYNAT = "A: (Jones et al., 1990). | B: Jones et al. (1990). | C: (see Jones et al., 1990, chap. 2). | D: Jones et al. (1990, p. 5). | E: (Jones et al., 1990; James, 1991; Jones et al., 1991). | F: (Jones et al., 1990, 1991). | G: (Jones, Baker, and Williams, 1990). | H: Jones et al. (1990). | I: (Jones et al., 1990; ?; James, 1991). | J: (Šmith & Bröwn, 2020a,b, p. 2). | K: Šmith & Bröwn (2020a,b). | L: Šmith & Bröwn (see 2020a); James (see 1991, p. 3). | M: (Lone, 2001). | N: (James, 1991, p. 2). | O: Jones, Baker, and Williams (1990).";
+    check("natbib-author-year-labels", nat === AYNAT, nat);
+    // (natbib's author-year list has no labels: no "[Jones et al.(1990)...]" before an entry)
+    check("natbib-author-year-list-unlabelled", !/class="biblab"/.test(nh) && /<a href="#bib-1">1990<\/a>/.test(nh), nh.slice(nh.indexOf("bibhead"), nh.indexOf("bibhead") + 300));
+    const [aas] = ayOf("{aastex701}", "");
+    check("natbib-author-year-aastex", aas === "A: (Jones et al. 1990). | B: Jones et al. (1990). | C: (see Jones et al. 1990, chap. 2). | D: Jones et al. (1990, p. 5). | E: (Jones et al. 1990; James 1991; Jones et al. 1991). | F: (Jones et al. 1990, 1991). | G: (Jones, Baker, and Williams 1990). | H: Jones et al. (1990). | I: (Jones et al. 1990; ?; James 1991). | J: (Šmith & Bröwn 2020a,b, p. 2). | K: Šmith & Bröwn (2020a,b). | L: Šmith & Bröwn (see 2020a); James (see 1991, p. 3). | M: (Lone 2001). | N: (James 1991, p. 2). | O: Jones, Baker, and Williams (1990).", aas);
+    const [els] = ayOf("[authoryear]{elsarticle}", "");
+    check("natbib-author-year-elsarticle", els === AYNAT, els);
+    // (one entry without natbib's label, \bibitem{k}, and natbib numbers them all, as pdflatex's "(1)": never author-year)
+    const one = new Engine().update("\\documentclass{article}\n\\usepackage{natbib}\n\\begin{document}\nA: \\citep{k}.\n\\begin{thebibliography}{2}\n\\bibitem[Jones(1990)]{k} J.\n\\bibitem{m} M.\n\\end{thebibliography}\n\\end{document}\n", { cold: true }).chunks.join("").replace(/<[^>]+>/g, "");
+    check("natbib-author-year-needs-every-label", !/Jones, 1990/.test(one) && /A: \S/.test(one), one.slice(0, 120));
+  }
   // (a .bbl's own \url and \href (apsrev's, natbib-style), \providecommand'ed over the renderer's: their \endgroup closed
   //  more than they opened, ending the bibliography's group and every \providecommand in it, so each \bibinfo,
   //  \bibnamefont and \BibitemShut after the first \url was shown as an unknown command; the expected text is pdflatex's)

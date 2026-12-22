@@ -527,7 +527,13 @@ export class Machine extends CoreMachine {
         const off = (cls === "acmart" && lastClassOpt(co, "natbib") === "false") || (cls === "elsarticle" && lastClassOpt(co, "nonatbib") !== null);
         // (elsarticle passes its sort, compress and sort&compress on to natbib, as pdflatex's [see 1–3, p. 5] shows)
         const pass = cls === "elsarticle" ? ["sort", "compress", "sort&compress"].filter((o) => lastClassOpt(co, o) !== null) : [];
-        if (!off) { this.setS("sb:natbib", "1", true); if (cls === "elsarticle" && lastClassOpt(co, "authoryear") === null) this.mark({ k: "natbib", opt: ["numbers", ...pass].join(",") }); }
+        // (aastex and elsarticle's [authoryear] cite natbib's authors and years, as pdflatex's "(Jones et al. 1990)" shows:
+        //  marked so, the renderer's author-year citations; the other classes' natbib not marked, as before)
+        if (!off) {
+          this.setS("sb:natbib", "1", true);
+          if (cls === "elsarticle" && lastClassOpt(co, "authoryear") === null) this.mark({ k: "natbib", opt: ["numbers", ...pass].join(",") });
+          else if (cls === "elsarticle" || /^aastex/.test(cls)) this.mark({ k: "natbib", opt: pass.join(",") });
+        }
       }
       if (cls === "book") for (const nm of ["frontmatter", "mainmatter", "backmatter"]) this.defineMacro(nm, meaning("macro", { pre: [], delims: [], body: [this.csTok("sb@" + nm)], long: false, prot: false }), true);
       { const u = urlOwners(URL_CLASSES, cls); if (u) this.defineUrl(u); }
@@ -671,7 +677,8 @@ export class Machine extends CoreMachine {
       //  note after. Only where natbib is loaded: elsewhere LaTeX's \cite takes one)
       if (opt !== null && CITES.has(nm) && this.getS("sb:natbib") === "1") { const o2 = this.readOptRaw(); if (o2 !== null) { pre = opt; opt = o2; } pre = ungroup(pre); opt = ungroup(opt); }
       const key = this.readArgString();
-      this.mark({ k: "ref", cmd: nm, key, opt: opt ? this.toks2str(opt) : null, ...(pre ? { pre: this.toks2str(pre) } : {}), ...(star && !CITES.has(nm) ? { star: true } : {}) });
+      // (natbib's \citep* and \citet*: every author, the long form of an author-year label (marked all), still linked)
+      this.mark({ k: "ref", cmd: nm, key, opt: opt ? this.toks2str(opt) : null, ...(pre ? { pre: this.toks2str(pre) } : {}), ...(star && !CITES.has(nm) ? { star: true } : {}), ...(star && CITES.has(nm) ? { all: true } : {}) });
     });
     // \newcommand (and \newcommand*) on a name that already has a meaning: LaTeX's "already defined" error, and the old
     // meaning stays (the core's own prim reported E-ALREADY-DEFINED but redefined anyway); the arguments are consumed

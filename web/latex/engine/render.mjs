@@ -213,7 +213,7 @@ export function buildTree(events, items = []) {
       // (PythonTeX: a stale result read back begins (on) or ends; what is drawn in between is faded, R3-4)
       case "z": top().kids.push({ t: "Z", on: e.on }); break;
       case "label": top().kids.push({ t: "L", key: e.key, spec: e.spec }); break;
-      case "ref": top().kids.push({ t: "R", cmd: e.cmd, key: e.key, opt: e.opt, ...(e.pre ? { pre: e.pre } : {}), star: !!e.star }); break;
+      case "ref": top().kids.push({ t: "R", cmd: e.cmd, key: e.key, opt: e.opt, ...(e.pre ? { pre: e.pre } : {}), star: !!e.star, ...(e.all ? { all: true } : {}) }); break;
       case "doc": st.length = 1; root.kids.push({ t: "doc" }); break;
       case "cls": top().kids.push({ t: "cls", cls: e.cls, opt: e.opt }); break;
       case "natbib": top().kids.push({ t: "natbib", opt: e.opt }); break;
@@ -1546,10 +1546,24 @@ class Renderer {
     // (the labels' column as wide as the widest label, or the {widest} argument's, as LaTeX sizes it: the page's 2.6em
     //  unless a label needs more, as [BM03] does)
     let li = null, widest = labelEm(this.str(w).trim());
+    // (natbib's author-year citations, "(Jones et al., 1990)": when it is loaded without [numbers] and every entry's label
+    //  is natbib's Short(Year)Long, as pdflatex's; one entry without, \bibitem{k}, and natbib numbers them all. The list
+    //  then has no labels, as natbib's)
+    const items = [];
+    for (let i = 0; i < kids.length; i++) if (this.csName(kids[i]) === "bibitem") items.push(this.opt(kids, i)[0]);
+    const ay = !!this.nat && !this.nat.numbers && items.length > 0 && items.every((o) => o && this.ayLabel(o));
+    this.bib.ay = ay;
     for (let i = 0; i < kids.length; i++) {
       if (this.csName(kids[i]) === "bibitem") {
         const [o, j1] = this.opt(kids, i); const [k, j2] = this.arg(kids, j1);
         if (li) flow.close(li);
+        if (ay) {
+          const key = this.str(k).trim(), num = ++this.bibN, L = this.ayLabel(o);
+          const h = (ns) => this.inline(ns, ctx), sh = h(L.short), lo = L.long.some((n) => !this.isSp(n)) ? h(L.long) : sh;
+          this.bib.set(key, { lab: sh, id: "bib-" + num, num, who: sh, ay: { short: sh, long: lo, year: h(L.year), au: this.str(L.short).replace(/\s+/g, " ").trim(), y: L.y } });
+          li = flow.open("li", ' id="bib-' + num + '"');
+          i = j2; continue;
+        }
         // (under natbib's numbers, an entry is its number whatever label BibTeX gave it, "Knuth(1984)": the label's
         //  author, before its "(", is what \citet names)
         const key = this.str(k).trim(); const num = ++this.bibN, nn = !!this.nat?.numbers;
@@ -1564,7 +1578,8 @@ class Renderer {
       this.walk(kids.slice(start, end), ctx, flow); i = end - 1;
     }
     if (li) flow.close(li);
-    if (widest > 2.6) b.attrs += ' style="padding-left:' + widest.toFixed(2) + 'em"';
+    if (ay) b.attrs += ' style="padding-left:0"';
+    else if (widest > 2.6) b.attrs += ' style="padding-left:' + widest.toFixed(2) + 'em"';
     flow.close(b); this.inBib = false;
   }
 
@@ -1649,6 +1664,7 @@ class Renderer {
     // (a starred reference, \ref*{key}: the same text, without its link)
     if (r.star && !plain) return this.resolveRef(Object.assign({}, r, { star: false }), false).replace(/<a\b[^>]*>|<\/a>/g, "");
     if ((r.cmd === "cite" || r.cmd === "citep" || r.cmd === "citet") && this.nat?.numbers) return this.natCite(r, plain);
+    if ((r.cmd === "cite" || r.cmd === "citep" || r.cmd === "citet") && this.nat && this.bib.ay) return this.ayCite(r, plain);
     if (r.cmd === "cite" || r.cmd === "citep" || r.cmd === "citet") {
       const parts = r.key.split(",").map((k) => k.trim()).filter(Boolean).map((k) => { const b = this.bib.get(k); return b ? (plain ? b.lab : '<a href="#' + b.id + '">' + b.lab + "</a>") : this.citeMiss(k, plain); });
       return "[" + this.preNote(r, plain) + parts.join(", ") + (r.opt ? ", " + this.noteHtml(r.opt, plain) : "") + "]";
@@ -1707,6 +1723,49 @@ class Renderer {
       if (j - i >= 2) { out.push(link(b) + "\u2013" + link(found[j].b)); i = j; } else out.push(link(b));
     }
     return "[" + pre + out.join(", ") + note + "]";
+  }
+  // (a natbib label, \bibitem[Jones et~al.(1990)Jones, Baker, and Williams]{k}: the short form before its "(", the year
+  //  inside (natbib's \natexlab{a} its letter, 1990a), the long form after (none: the short); a label that is one group,
+  //  [{Lone(2001)}], read inside it. Null if it has no "(Year)" after a short form: not natbib's)
+  ayLabel(o) {
+    const solid = o.filter((n) => !this.isSp(n));
+    if (solid.length === 1 && solid[0].t === "g") o = solid[0].kids;
+    const i = o.findIndex((n) => this.isChar(n, 40));
+    if (i <= 0 || !o.slice(0, i).some((n) => !this.isSp(n))) return null;
+    let d = 0, j = -1;
+    for (let k = i + 1; k < o.length && j < 0; k++) { if (this.isChar(o[k], 40)) d++; else if (this.isChar(o[k], 41)) { if (d === 0) j = k; else d--; } }
+    if (j < 0) return null;
+    // (\natexlab{a}, its argument in its place, the .bbl's \providecommand{\natexlab}[1]{#1})
+    const unlab = (ns) => { const out = []; for (let k = 0; k < ns.length; k++) { const n = ns[k]; if (this.csName(n) === "natexlab") continue; out.push(n.t === "g" ? Object.assign({}, n, { kids: unlab(n.kids) }) : n); } return out; };
+    const year = unlab(o.slice(i + 1, j));
+    return { short: o.slice(0, i), year, long: o.slice(j + 1), y: this.str(year).replace(/[{}\s]/g, "") };
+  }
+  // (natbib's author-year citations, as pdflatex sets them (TeX Live's natbib, round): \citep "(Jones et al., 1990)",
+  //  aastex's without the comma, "(Jones et al. 1990)"; several "; "-separated, one author's next ones by year alone,
+  //  "(Jones et al., 1990, 1991)", and one year's letters together, "2020a,b"; \citet "Jones et al. (1990)", each
+  //  author's own parentheses, the note before in each and the note after in the last; \cite \citet's, \citep's with a
+  //  note; the starred forms the long author list; a missing key "?")
+  ayCite(r, plain) {
+    const cmd = r.cmd === "cite" ? (r.opt != null || r.pre != null ? "citep" : "citet") : r.cmd;
+    const sep = /^aastex/.test(this.cls || "") ? " " : ", ", pre = this.preNote(r, plain), note = r.opt ? ", " + this.noteHtml(r.opt, plain) : "";
+    const txt = (h) => (plain ? h.replace(/<[^>]*>/g, "").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&amp;/g, "&") : h);
+    const link = (b, h) => (plain ? txt(h) : '<a href="#' + b.id + '">' + h + "</a>");
+    const found = r.key.split(",").map((k) => k.trim()).filter(Boolean).map((k) => ({ k, b: this.bib.get(k) }));
+    if (this.nat.sort) found.sort((x, y) => (x.b ? x.b.num : Infinity) - (y.b ? y.b.num : Infinity));
+    // (groups: one author's citations in a row, by the author as the label gives it)
+    const groups = [];
+    for (const { k, b } of found) {
+      const last = groups[groups.length - 1], au = b && (r.all ? b.ay.long : b.ay.au);
+      if (b && last && last.au === au) last.items.push(b); else groups.push({ k, au, items: b ? [b] : [] });
+    }
+    const years = (g) => g.items.map((b, n) => {
+      const p = g.items[n - 1], m = /^(.*\d)([a-z]+)$/.exec(b.ay.y), mp = p && /^(.*\d)([a-z]+)$/.exec(p.ay.y);
+      if (m && mp && m[1] === mp[1]) return "," + link(b, m[2]);
+      return (n ? ", " : "") + link(b, b.ay.year);
+    }).join("");
+    const who = (g) => txt(r.all ? g.items[0].ay.long : g.items[0].ay.short);
+    if (cmd === "citet") return groups.map((g, n) => g.items.length ? who(g) + " (" + pre + years(g) + (n === groups.length - 1 ? note : "") + ")" : this.citeMiss(g.k, plain)).join("; ");
+    return "(" + pre + groups.map((g) => g.items.length ? who(g) + sep + years(g) : this.citeMiss(g.k, plain)).join("; ") + note + ")";
   }
   // (natbib's note before a citation, "[see 1, p. 5]": its text and a space, first inside the brackets)
   preNote(r, plain) { return r.pre && r.pre.trim() ? this.noteHtml(r.pre, plain) + " " : ""; }
