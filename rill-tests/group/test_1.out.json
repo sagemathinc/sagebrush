@@ -1,0 +1,367 @@
+{
+ "cases": [
+  {
+   "id": "split-vector",
+   "status": 0,
+   "stderr": "",
+   "stdout": "$a\n[1]  8 23\n\n$b\n[1]  4 15\n\n$c\n[1] 16 42\n\n$c\n[1] 16 42\n\n$b\n[1]  4 15\n\n$a\n[1]  8 23\n\n$z\nnumeric(0)\n\n$a\n[1]  8 23\n\n$b\n[1]  4 15\n\n$c\n[1] 16 42\n\n"
+  },
+  {
+   "id": "split-names-types",
+   "status": 0,
+   "stderr": "",
+   "stdout": "$x\na c \n1 3 \n\n$y\nb \n2 \n\n$`FALSE`\n[1] \"b\" \"d\"\n\n$`TRUE`\n[1] \"a\" \"c\"\n\n$`1`\n$`1`[[1]]\n[1] 1\n\n$`1`[[2]]\n[1] TRUE\n\n\n$`2`\n$`2`[[1]]\n[1] \"a\"\n\n\n$`1e-05`\n[1] 2\n\n$`1e+05`\n[1] 1\n\n$`123456789`\n[1] 3\n\n$`1e+15`\n[1] 4\n\n"
+  },
+  {
+   "id": "split-na-groups",
+   "status": 0,
+   "stderr": "",
+   "stdout": "$a\n[1] 1\n\n$b\n[1] 3\n\n$`1`\n[1] 2\n\n$`NaN`\n[1] 1\n\n$`-Inf`\n[1] 2\n\n$`0`\n[1] 3\n\n$`Inf`\n[1] 1\n\n$a\n[1] 1\n\n$b\n[1] 3\n\n$<NA>\n[1] 2\n\n"
+  },
+  {
+   "id": "split-empty",
+   "status": 1,
+   "stderr": "Error in split.default(NULL, 1) : first argument must be a vector\nCalls: split -> split.default\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "split-recycled",
+   "status": 0,
+   "stderr": "Warning message:\nIn split.default(1:5, 1:2) :\n  data length is not a multiple of split variable\n",
+   "stdout": "$`1`\n[1] 1 3 5\n\n$`2`\n[1] 2 4 6\n\n$`1`\n[1] 1 3 5\n\n$`2`\n[1] 2 4\n\n"
+  },
+  {
+   "id": "split-two-factors",
+   "status": 0,
+   "stderr": "",
+   "stdout": "$a.u\n[1] 23\n\n$b.u\n[1]  4 15\n\n$c.u\nnumeric(0)\n\n$a.v\n[1] 8\n\n$b.v\nnumeric(0)\n\n$c.v\n[1] 16 42\n\n$a.u\n[1] 23\n\n$b.u\n[1]  4 15\n\n$a.v\n[1] 8\n\n$c.v\n[1] 16 42\n\n[1] \"a_u\" \"a_v\" \"b_u\" \"b_v\" \"c_u\" \"c_v\"\n"
+  },
+  {
+   "id": "split-data-frame",
+   "status": 0,
+   "stderr": "",
+   "stdout": "   x g h\n2  8 a v\n5 23 a u\n[1] 16 42\n[1] \"a.u\" \"b.u\" \"a.v\" \"c.v\"\na b c \n2 2 2 \n   a    b    c \n15.5  9.5 29.0 \n"
+  },
+  {
+   "id": "split-apply",
+   "status": 0,
+   "stderr": "",
+   "stdout": "   a    b    c \n15.5  9.5 29.0 \n      a  b  c\n[1,]  8  4 16\n[2,] 23 15 42\n  [,1] [,2]\na    8   23\nb    4   15\nc   16   42\na1 a2 b1 b2 c1 c2 \n 8 31  4 19 16 58 \n"
+  },
+  {
+   "id": "split-error-missing-f",
+   "status": 1,
+   "stderr": "Error in split.default(1:2) : argument \"f\" is missing, with no default\nCalls: split -> split.default\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "split-error-zero-length",
+   "status": 1,
+   "stderr": "Error in split.default(1:3, integer(0)) : \n  group length is 0 but data length > 0\nCalls: do.call -> split -> split.default\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "split-masked",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"mine\"\n[[1]]\n[1] \"mine\"\n\n"
+  },
+  {
+   "id": "split-as-value",
+   "status": 0,
+   "stderr": "",
+   "stdout": "$a\n$a$p\n[1] 1 3\n\n$a$q\n[1] 2 4\n\n\n$b\n$b$p\n[1] 5 7\n\n$b$q\n[1] 6 8\n\n\n$`1`\n[1] 1 3\n\n$`2`\n[1] 2 4\n\n"
+  },
+  {
+   "id": "unsplit",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1]  4  8 15 16 23 42\n   x g h\n1  4 b u\n2  8 a v\n3 15 b u\n4 16 c v\n5 23 a u\n6 42 c v\n[1]  -5.5  -7.5   5.5 -13.0   7.5  13.0\n"
+  },
+  {
+   "id": "tapply-one",
+   "status": 0,
+   "stderr": "",
+   "stdout": " a  b  c \n31 19 58 \n$a\n[1] 15.5\n\n$b\n[1] 9.5\n\n$c\n[1] 29\n\n   a    b    c \nTRUE TRUE TRUE \nFALSE  TRUE \n    6    24 \n 1  2 10 \n 9  7  5 \n"
+  },
+  {
+   "id": "tapply-two",
+   "status": 0,
+   "stderr": "",
+   "stdout": "     u  v\na 23.0  8\nb  9.5 NA\nc   NA 29\n   H\nG    u  v\n  a  1  1\n  b  2 NA\n  c NA  2\n   u  v\na 23  8\nb 19  0\nc  0 58\n"
+  },
+  {
+   "id": "tapply-data-frame-groups",
+   "status": 0,
+   "stderr": "",
+   "stdout": "   h\ng    u  v\n  a 23  8\n  b 19 NA\n  c NA 58\n a  b  c \n31 19 58 \ng\n a  b  c \n31 19 58 \n"
+  },
+  {
+   "id": "tapply-title",
+   "status": 0,
+   "stderr": "",
+   "stdout": "k\n a  b  c \n31 19 58 \nk\n b  a  c \n19 31 58 \nk\n a  b \n31 19 \n a \n31 \nk\n a \n31 \nk\n c  b  a \n58 19 31 \n"
+  },
+  {
+   "id": "tapply-vectors",
+   "status": 0,
+   "stderr": "",
+   "stdout": "$a\n[1]  8 23\n\n$b\n[1]  4 15\n\n$c\n[1] 16 42\n\n[1]  8 23\n[1]  4 15\n  [,1] [,2]\na    8   23\nb    4   15\nc   16   42\n a  b  c \n23 15 42 \n[1] \"a\" \"b\" \"c\"\n[1] \"array\"\n[1] 3\n"
+  },
+  {
+   "id": "tapply-extra-args",
+   "status": 0,
+   "stderr": "",
+   "stdout": " low  mid high \n  NA    2    7 \n low  mid high \n 2.5  2.0  7.0 \n low  mid high \n 2.5  2.0  7.0 \n"
+  },
+  {
+   "id": "tapply-empty-and-na",
+   "status": 0,
+   "stderr": "",
+   "stdout": " a  b  c \n 4  2 NA \na \n4 \nlogical(0)\n$a\nNULL\n\n$b\nNULL\n\n"
+  },
+  {
+   "id": "tapply-inf-nan",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  a   b \nNaN NaN \n a  b  c \n 1 NA  3 \n"
+  },
+  {
+   "id": "tapply-three",
+   "status": 0,
+   "stderr": "",
+   "stdout": ", , p\n\n   x  y\na  1  2\nb NA NA\n\n, , q\n\n   x  y\na NA NA\nb  3  4\n\n"
+  },
+  {
+   "id": "tapply-no-fun",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1 2 1\n[1] 1 2 3\n"
+  },
+  {
+   "id": "tapply-error-lengths",
+   "status": 1,
+   "stderr": "Error in tapply(d, 1:2, sum) : arguments must have same length\nCalls: h -> tapply\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "tapply-error-in-fun",
+   "status": 1,
+   "stderr": "Error in v[[\"nope\"]] : subscript out of bounds\nCalls: tapply -> lapply -> FUN\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "tapply-error-no-function",
+   "status": 1,
+   "stderr": "Error in get(as.character(FUN), mode = \"function\", envir = envir) : \n  object 'nosuch' of mode 'function' was not found\nCalls: tapply -> match.fun -> get\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "tapply-results-used",
+   "status": 0,
+   "stderr": "",
+   "stdout": " c  a  b \n58 31 19 \n a  c \n31 58 \nc \n3 \n[1] \"c\"\n   a    b    c \n28.7 17.6 53.7 \n    a     b     c total \n   31    19    58   108 \n"
+  },
+  {
+   "id": "tapply-bound",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  sum n\na  31 2\nb  19 2\nc  58 2\n      a  b  c\n[1,] 31 19 58\n[2,] 23 15 42\n     [,1] [,2] [,3]\n[1,]   31   19   58\n"
+  },
+  {
+   "id": "tapply-in-sapply",
+   "status": 0,
+   "stderr": "",
+   "stdout": "   p   q\na 31 -31\nb 19 -19\nc 58 -58\n   p   q\na 31 -31\nb 19 -19\nc 58 -58\n  [,1] [,2]\na    4   10\nb    2    5\n[[1]]\n a  b  c \n31 19 58 \n\n[[2]]\n  a   b   c \n-31 -19 -58 \n\n"
+  },
+  {
+   "id": "tapply-as-value",
+   "status": 0,
+   "stderr": "",
+   "stdout": " a  b  c \n31 19 58 \n   a    b    c \n15.5  9.5 29.0 \n     a      b      c \n\"mine\" \"mine\" \"mine\" \n"
+  },
+  {
+   "id": "tapply-matrix",
+   "status": 0,
+   "stderr": "",
+   "stdout": "a b \n4 6 \n$a\n[1] 1 3\n\n$b\n[1] 2 4\n\n"
+  },
+  {
+   "id": "by-vector",
+   "status": 0,
+   "stderr": "",
+   "stdout": "d$g: a\n[1] 15.5\n------------------------------------------------------------ \nd$g: b\n[1] 9.5\n------------------------------------------------------------ \nd$g: c\n[1] 29\nd$g: a\n   Min. 1st Qu.  Median    Mean 3rd Qu.    Max. \n   8.00   11.75   15.50   15.50   19.25   23.00 \n------------------------------------------------------------ \nd$g: b\n   Min. 1st Qu.  Median    Mean 3rd Qu.    Max. \n   4.00    6.75    9.50    9.50   12.25   15.00 \n------------------------------------------------------------ \nd$g: c\n   Min. 1st Qu.  Median    Mean 3rd Qu.    Max. \n   16.0    22.5    29.0    29.0    35.5    42.0 \n"
+  },
+  {
+   "id": "by-data-frame",
+   "status": 0,
+   "stderr": "",
+   "stdout": "d$g: a\n[1] 15.5\n------------------------------------------------------------ \nd$g: b\n[1] 9.5\n------------------------------------------------------------ \nd$g: c\n[1] 29\nd$g: a\n   x g h\n2  8 a v\n5 23 a u\n------------------------------------------------------------ \nd$g: b\n   x g h\n1  4 b u\n3 15 b u\n------------------------------------------------------------ \nd$g: c\n   x g h\n4 16 c v\n6 42 c v\nG: a\nH: u\n[1] 1\n------------------------------------------------------------ \nG: b\nH: u\n[1] 2\n------------------------------------------------------------ \nG: c\nH: u\n[1] NA\n------------------------------------------------------------ \nG: a\nH: v\n[1] 1\n------------------------------------------------------------ \nG: b\nH: v\n[1] NA\n------------------------------------------------------------ \nG: c\nH: v\n[1] 2\n"
+  },
+  {
+   "id": "by-value",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  [,1] [,2]\na    8   23\nb    4   15\nc   16   42\n[1]  8 23\n$a\n[1] 31\n\n$b\n[1] 19\n\n$c\n[1] 58\n\n[1] \"a\" \"b\" \"c\"\n[1] \"by\"\n"
+  },
+  {
+   "id": "ave",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1]  9.5 15.5  9.5 29.0 15.5 29.0\n[1] 0.2105263 0.2580645 0.7894737 0.2758621 0.7419355 0.7241379\n[1] 2 1 2 2 1 2\n[1] 2.5 2.5 2.5 2.5\n   x g h    m\n1  4 b u  9.5\n2  8 a v 15.5\n3 15 b u  9.5\n4 16 c v 29.0\n5 23 a u 15.5\n6 42 c v 29.0\n"
+  },
+  {
+   "id": "rowsum-vector",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  [,1]\na   31\nb   19\nc   58\n  [,1]\nb    4\na    7\nc   10\n  [,1]\n1   NA\n2    3\n  [,1]\n1    1\n2    3\n"
+  },
+  {
+   "id": "rowsum-matrix",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  [,1] [,2]\na    2    5\nb    4   10\n   x\na 31\nb 19\nc 58\n"
+  },
+  {
+   "id": "rowsum-error-length",
+   "status": 1,
+   "stderr": "Error in rowsum.default(1:3, 1:2) : incorrect length for 'group'\nCalls: rowsum -> rowsum.default\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "rowsum-error-character",
+   "status": 1,
+   "stderr": "Error in rowsum.default(\"a\", 1) : 'x' must be numeric\nCalls: rowsum -> rowsum.default\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "interaction",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] b.u a.v b.u c.v a.u c.v\nLevels: a.u b.u c.u a.v b.v c.v\n[1] b.u a.v b.u c.v a.u c.v\nLevels: a.u b.u a.v c.v\n[1] a.x b.y\nLevels: a.x a.y b.x b.y\n[1] \"a-u\" \"b-u\" \"c-u\" \"a-v\" \"b-v\" \"c-v\"\n[1] 1 2\nLevels: 1 2\n"
+  },
+  {
+   "id": "interaction-error",
+   "status": 1,
+   "stderr": "Error in interaction() : No factors specified\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "relevel",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] low  mid  high mid  low \nLevels: high low mid\n[1] low  mid  high mid  low \nLevels: mid low high\n[1] \"c\" \"a\" \"b\"\n"
+  },
+  {
+   "id": "relevel-error-level",
+   "status": 1,
+   "stderr": "Error in relevel.factor(f, \"none\") : 'ref' must be an existing level\nCalls: relevel -> relevel.factor\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "relevel-error-ordered",
+   "status": 1,
+   "stderr": "Error in relevel.ordered(factor(\"a\", ordered = TRUE), \"a\") : \n  'relevel' only for unordered factors\nCalls: relevel -> relevel.ordered\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "relevel-error-not-factor",
+   "status": 1,
+   "stderr": "Error in relevel.default(1:3, 1) : 'relevel' only for (unordered) factors\nCalls: relevel -> relevel.default\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "levels-assign",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] L M H M L\nLevels: L M H\n[1] L   Mid H   Mid L  \nLevels: L Mid H\n[1] L L H L L\nLevels: L H\n[1] l l h l l\nLevels: l h\n"
+  },
+  {
+   "id": "levels-assign-merge",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] x   mid x   mid x  \nLevels: x mid\n[1] 1 2 1 2 1\n"
+  },
+  {
+   "id": "levels-assign-list",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] A A B A A\nLevels: A B\n"
+  },
+  {
+   "id": "levels-assign-error",
+   "status": 1,
+   "stderr": "Error in `levels<-.factor`(`*tmp*`, value = c(\"a\", \"b\")) : \n  number of levels differs\nCalls: levels<- -> levels<-.factor\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "add-na",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] a    <NA> b   \nLevels: a b <NA>\n[1] \"a\" \"b\" NA \n[1] FALSE FALSE FALSE\n[1] 3\n[1] a\nLevels: a\n   a    b <NA> \n   1    3    2 \n[1]  TRUE FALSE FALSE\n"
+  },
+  {
+   "id": "factor-subset-by-comparison",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] low  high low \nLevels: low mid high\n[1] low  high low \nLevels: low high\n[1] 2\n[1] 2 4\n[1] FALSE  TRUE FALSE  TRUE FALSE\n[1] NA NA NA NA NA\n"
+  },
+  {
+   "id": "factor-compare-two",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] TRUE TRUE TRUE TRUE TRUE\n[1] TRUE TRUE TRUE TRUE TRUE\n[1] FALSE\n[1] FALSE FALSE  TRUE\n"
+  },
+  {
+   "id": "factor-compare-error-levels",
+   "status": 1,
+   "stderr": "Error in Ops.factor(f, factor(c(\"a\", \"b\", \"a\", \"b\", \"a\"))) : \n  level sets of factors are different\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "factor-compare-order",
+   "status": 0,
+   "stderr": "Warning message:\nIn Ops.factor(f, \"mid\") : ‘<’ not meaningful for factors\n",
+   "stdout": "[1] NA NA NA NA NA\n"
+  },
+  {
+   "id": "ordered-compare",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1]  TRUE FALSE\n[1] FALSE  TRUE  TRUE\n[1] L M\nLevels: S < M < L\n[1]  TRUE FALSE  TRUE\n[1] NA NA NA\n[1] FALSE  TRUE  TRUE\n[1] \"small\" \"big\"   \"big\"  \n"
+  },
+  {
+   "id": "ordered-group",
+   "status": 0,
+   "stderr": "",
+   "stdout": "S M L \n1 3 2 \n$S\n[1] 1\n\n$M\n[1] 3\n\n$L\n[1] 2\n\n[1] L\nLevels: S < M < L\n"
+  },
+  {
+   "id": "factor-combine",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] low  mid  high mid  low  zz  \nLevels: low mid high zz\n[1] a b a\nLevels: a b\n[1] \"1\" \"b\"\n[1] \"b\" \"1\"\n[1]  1 NA\n[1] a b\nLevels: a b\n"
+  },
+  {
+   "id": "ordered-combine",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] S L M S L M\nLevels: S < M < L\n[1] S L M S\nLevels: S M L\n"
+  },
+  {
+   "id": "levels-as-value",
+   "status": 0,
+   "stderr": "",
+   "stdout": "$a\n[1] \"q\"\n\n$b\n[1] \"r\" \"s\"\n\na b \n1 2 \n"
+  },
+  {
+   "id": "str-nested-data-frame",
+   "status": 0,
+   "stderr": "",
+   "stdout": "List of 1\n $ d:'data.frame':\t2 obs. of  2 variables:\n  ..$ a: int [1:2] 1 2\n  ..$ b: chr [1:2] \"x\" \"y\"\nList of 2\n $ x:'data.frame':\t2 obs. of  2 variables:\n  ..$ a: int [1:2] 1 3\n  ..$ g: chr [1:2] \"x\" \"x\"\n $ y:'data.frame':\t1 obs. of  2 variables:\n  ..$ a: int 2\n  ..$ g: chr \"y\"\n"
+  }
+ ],
+ "file": "rill-tests/group/test_1.R",
+ "format": "rill-out",
+ "v": 1
+}
