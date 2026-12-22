@@ -323,6 +323,7 @@ try {
   const sheet = await P.ev(`(() => { const d = document.querySelector('dialog.sheet[open]'), r = d.querySelector('#delegate-run'); return { editors: d.querySelectorAll('textarea').length, title: d.querySelector('h3').textContent, about: d.querySelector('.about').textContent, task: d.querySelector('#delegate-task').textContent, folded: !d.querySelector('details.options').open, runOff: r.disabled && !r.checked, runNote: r.closest('.field').querySelector('small').textContent, threadRuns: !!document.querySelector('.sbag-bar .chip')?.title.includes('may run code'), where: d.textContent.includes('This computer'), submit: d.querySelector('button[type=submit]').textContent }; })()`);
   ok(sheet.editors === 0 && sheet.title === "Run this as a task?" && /in the background/.test(sheet.about) && /Your files don't change until you merge/.test(sheet.about) && sheet.task === "Tidy these notes" && sheet.submit === "Run in background", "the dialog: no editor, says it runs in the background and comes back as a proposal, names the task by its first line; Run in background", sheet);
   ok(sheet.folded && sheet.where && sheet.threadRuns && sheet.runOff && sheet.runNote === "Running code in a delegated task isn't available yet.", "the options folded: Where (this computer) and May run code, off and disabled while running code in a task isn't available (#1612)", sheet);
+  ok((await P.ev(`!document.querySelector('dialog.sheet[open] .runs-here') && !document.querySelector('dialog.sheet[open]').textContent.includes('It may run code')`)), "an agent that can't run a task's code: nothing says it may");
   await P.ev(`document.querySelector('dialog.sheet[open] button[type=submit]').click()`);
   await sleep(200);
   ok(/No documents/.test(await P.ev(`document.querySelector('dialog.sheet[open] .msg').textContent`)) && !H.got.some((m) => m.method === "tasks.start"), "Run with no documents: says so, nothing sent");
@@ -468,6 +469,40 @@ try {
   await P.until(`!!document.querySelector('dialog.sheet[open]')`);
   const runs = await P.ev(`(() => { const r = document.querySelector('dialog.sheet[open] #delegate-run'); return { disabled: r.disabled, checked: r.checked, note: r.closest('.field').querySelector('small').textContent, threadRuns: !!document.querySelector('.sbag-bar .chip')?.title.includes('may run code') }; })()`);
   ok(runs.threadRuns && !runs.disabled && runs.checked && runs.note === "Fixed for this task once it starts.", "an agent that offers delegate.run: May run code can be chosen, and starts ticked as the thread may run code", runs);
+  // (and said outside Options while ticked: seen with Options folded, at a desktop's and a phone's size, following the
+  //  box as a person clicks it, and in the accessibility tree: a status, and the focused button's description)
+  const LINE = "It may run code on this computer.";
+  const line = () => P.ev(`(() => { const d = document.querySelector('dialog.sheet[open]'), e = d.querySelector('.runs-here'), r = e.getBoundingClientRect(), b = d.getBoundingClientRect(), s = d.querySelector('button[type=submit]').getBoundingClientRect(); const at = r.height ? document.elementFromPoint(r.x + 5, r.y + r.height / 2) : null; return { text: e.textContent, inOptions: !!e.closest('details'), folded: !d.querySelector('details.options').open, seen: at === e && r.top >= 0 && r.bottom <= innerHeight && r.right <= innerWidth && b.right <= innerWidth, startSeen: s.top >= 0 && s.bottom <= innerHeight, wide: d.scrollWidth <= d.clientWidth, w: innerWidth, h: innerHeight }; })()`);
+  const ax = async () => {
+    const { nodes } = await P.send("Accessibility.getFullAXTree");
+    const live = nodes.filter((n) => n.role?.value === "status" && !n.ignored);
+    const kids = (n) => (n.childIds ?? []).flatMap((id) => { const c = nodes.find((x) => x.nodeId === id); return c ? [c.name?.value ?? "", ...kids(c)] : []; });
+    const start = nodes.find((n) => n.role?.value === "button" && n.name?.value === "Run in background");
+    return { status: live.some((n) => kids(n).includes(LINE)), described: start?.description?.value ?? "" };
+  };
+  const press = async (sel) => {
+    const at = await P.ev(`(() => { const e = document.querySelector('dialog.sheet[open] ${sel}'); e.scrollIntoView({ block: 'nearest' }); const r = e.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; })()`);
+    for (const type of ["mousePressed", "mouseReleased"]) await P.send("Input.dispatchMouseEvent", { type, ...at, button: "left", clickCount: 1 });
+  };
+  await P.send("Accessibility.enable");
+  for (const [name, size] of [["desktop", null], ["phone", { width: 390, height: 844 }], ["small phone", { width: 320, height: 568 }]]) {
+    if (size) await P.send("Emulation.setDeviceMetricsOverride", { ...size, deviceScaleFactor: 2, mobile: true });
+    if (size) { await P.ev(`document.querySelector('dialog.sheet[open] button[value=cancel]').click()`); await P.ev(`document.querySelector('#delegate').click()`); await P.until(`!!document.querySelector('dialog.sheet[open]')`); }
+    const shut = await line();
+    ok(shut.text === LINE && !shut.inOptions && shut.folded && shut.seen && shut.startSeen && shut.wide && (!size || shut.w === size.width), name + ": May run code ticked, Options folded: the dialog says so in view, above the button", shut);
+    await shot("runs-here-" + name.replace(" ", "-"));
+    const tree = await ax();
+    ok(tree.status && tree.described === LINE && await P.ev(`document.activeElement?.textContent === 'Run in background'`), name + ": a status for a screen reader, and the focused button's description", tree);
+    await press("details.options summary");
+    await press("#delegate-run");
+    const off = await line(), offTree = await ax();
+    ok(off.text === "" && !(await P.ev(`document.querySelector('#delegate-run').checked`)) && !offTree.status && !offTree.described, name + ": unticked: the line goes", { off, offTree });
+    await press("#delegate-run");
+    const on = await line();
+    ok(on.text === LINE && (await ax()).status && await P.ev(`document.querySelector('#delegate-run').checked`), name + ": ticked again: the line is back", on);
+  }
+  await P.send("Emulation.clearDeviceMetricsOverride");
+  await P.send("Accessibility.disable");
   ok(await P.ev(`document.querySelector('dialog.sheet[open] #delegate-task').textContent`) === prompt, "the dialog shows all 80 code points from the composer");
   await P.ev(`(() => {
     document.querySelector('#delegate-add').value = 'work/notes.txt';

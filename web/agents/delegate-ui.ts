@@ -5,7 +5,7 @@
 //   - Task… beside Send (William, Dec 10 2026: the person types the task in the message box, as always, then chooses
 //     Task… instead of Send): off while the box is empty; a dialog with no editor says what will happen, with the
 //     documents (the file open in the pane, editable) and, folded under Options, where it runs (this computer) and
-//     May run code (only if the grant may, frozen at Start); the title is the task's first line;
+//     May run code (only if the grant may, frozen at Start; said outside Options while ticked); the title is the task's first line;
 //   - the Tasks list under the chats, each with its chip;
 //   - a task's view in place of the chat: its status, its thread (the agent's turns), and its proposal's card, which
 //     opens the proposal view (the review chunk's) in a dialog, with its actions: Merge (delegate-merge.ts: each
@@ -42,6 +42,7 @@ export const DELEGATE_UI_TEXT = {
   whereNote: "The task's copy and its runs stay on this computer.",
   run: "May run code",
   runNote: "Fixed for this task once it starts.",
+  runsHere: "It may run code on this computer.",
   runNotGranted: "Your grant to this agent doesn't allow running code.",
   runsUnavailable: "Running code in a delegated task isn't available yet.",
   noDocs: "No documents: add one under Documents, or open a file in the pane first.",
@@ -315,6 +316,15 @@ export function mountDelegate(h: DelegateHost) {
     const run = el("input", { type: "checkbox", id: "delegate-run", disabled: !mayRun, checked: mayRun });
     const msg = el("p", { className: "msg", role: "alert" });
     const start = el("button", { type: "submit", className: "primary", textContent: T.runBg });
+    // (May run code is folded under Options and can start ticked: said outside them too while it is, just above the
+    //  button. A status, so a change is announced, and the button's description, as the dialog opens on it)
+    const runsHere = mayRun ? el("p", { className: "runs-here", id: "delegate-runs-here", role: "status" }) : null;
+    if (runsHere) {
+      const say = () => { runsHere.textContent = run.checked ? T.runsHere : ""; };
+      run.onchange = say;
+      say();
+      start.setAttribute("aria-describedby", runsHere.id);
+    }
     const dlg = el("dialog", { className: "delegate-dlg sheet", ariaLabel: T.sheetTitle });
     const first = titleOf(task);
     const form = el("form", {},
@@ -325,6 +335,7 @@ export function mountDelegate(h: DelegateHost) {
       el("details", { className: "options" }, el("summary", { textContent: T.options }),
         el("div", { className: "field" }, el("label", {}, el("input", { type: "radio", checked: true, name: "where" }), " ", T.where), el("small", { textContent: T.whereNote })),
         el("div", { className: "field" }, el("label", {}, run, " ", T.run), el("small", { textContent: !runs ? T.runsUnavailable : h.mayRun() ? T.runNote : T.runNotGranted }))),
+      ...(runsHere ? [runsHere] : []),
       msg,
       el("menu", {}, el("button", { type: "button", value: "cancel", textContent: "Cancel", onclick: () => dlg.close() }), " ", start));
     dlg.append(form);
