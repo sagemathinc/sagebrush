@@ -1,0 +1,109 @@
+# 3-descent and 4-descent for elliptic curves over Q: design
+
+Status: plan, Dec 22 2026. Sprint workstream A.
+
+## Contract
+
+For E/Q given by a Weierstrass model:
+
+- **4-descent** (from a 2-covering $C: y^2 = g(x)$, $g$ a quartic, everywhere locally soluble):
+  - the elements of the 4-Selmer group above $C$, each as a pair of quadrics $(Q_1, Q_2)$ in $\mathbb{P}^3$;
+  - each pair minimised and reduced;
+  - the covering map to $C$ (degree 4);
+  - a point search on the 4-coverings, which finds points of $E$ at about a quarter of the naive height.
+- **3-isogeny descent** (when E has a rational 3-isogeny $\phi$): the $\phi$- and $\hat\phi$-Selmer groups in cube classes of $\mathbb{Q}(\sqrt{d})$, and the rank bound they give.
+- **Full 3-descent**: $\mathrm{Sel}^{(3)}(E/\mathbb{Q})$ with its size, and each element as a plane cubic $C$ with a covering map $C \to E$ of degree 9, minimised and reduced.
+- **Rank bounds** combining $\mathrm{Sel}^{(2)}$, $\mathrm{Sel}^{(3)}$ and $\mathrm{Sel}^{(4)}$ with the torsion.
+
+Guarantees:
+
+- Every covering returned is proved: the covering identity holds as a polynomial identity, and its invariants equal those of E.
+- Every Selmer group size is proved under GRH (project policy: proven). The only other dependence is the class and unit groups from the engine's `bnf_relations`, which are GRH-certified.
+- A size that cannot be proved within the budget is refused, never guessed.
+
+Speed: within 2x of Magma's `ThreeDescent` and `FourDescent` on the corpus families F1 to F4. F5 is reported, not targeted; the Magma version is 2.18, and FLINT has no descent, so Magma is the only reference.
+
+## Mathematics (papers only; clean room)
+
+Sources (all published; Sage, Magma, PARI, eclib and FLINT are black boxes):
+
+- [CFOSS-I] Cremona, Fisher, O'Neil, Simon, Stoll, "Explicit n-descent on elliptic curves I. Algebra", J. reine angew. Math. 615 (2008).
+- [CFOSS-II] same authors, "II. Geometry", J. reine angew. Math. 632 (2009).
+- [CFOSS-III] same authors, "III. Algorithms", Math. Comp. 84 (2015).
+- [SS] Schaefer and Stoll, "How to do a p-descent on an elliptic curve", Trans. AMS 356 (2004).
+- [MSS] Merriman, Siksek and Smart, "Explicit 4-descents on an elliptic curve", Acta Arith. 77 (1996).
+- [W] Womack, "Explicit descent on elliptic curves", PhD thesis, Nottingham (2003).
+- [CFS] Cremona, Fisher and Stoll, "Minimisation and reduction of 2-, 3- and 4-coverings of elliptic curves", Algebra & Number Theory 4 (2010).
+- [F] Fisher, "The invariants of a genus one curve", Proc. LMS 97 (2008).
+- [ARVT] Artin, Rodriguez-Villegas and Tate, "On the Jacobians of plane cubics", Adv. Math. 198 (2005).
+- [SC] Selmer groups of 3-isogenies: Cohen and Pazuki, "Elementary 3-descent with a 3-isogeny", Acta Arith. 140 (2009).
+
+### Full 3-descent ([SS] for the Selmer group, [CFOSS-II] and [CFOSS-III] for the coverings)
+
+1. **The flex algebra.** $R$ is the étale algebra of the 8 nonzero points of $E[3]$: degree 8 over $\mathbb{Q}$, split into fields by the Galois orbits.
+2. **The map to $R$.** For a 3-torsion point $T$, the tangent line $\ell_T$ at $T$ has divisor $3(T) - 3(O)$. The map is $P \mapsto \ell_T(P) \in R^*/R^{*3}$.
+3. **The Selmer group** is $\mathrm{Sel}^{(3)} \subset R(S,3)$, cut out by local images at $p \in S$, where $S$ is 3 together with the bad primes, plus the norm and "w" conditions of [SS] §5. $R(S,3)$ comes from the S-unit and class groups of the component fields, via the engine's `bnf_relations`, as the 2-descent through the cubic algebra already does.
+4. **Local images.** $\dim E(\mathbb{Q}_p)/3E(\mathbb{Q}_p) = \dim E(\mathbb{Q}_p)[3] + [p = 3]$. Sample points of $E(\mathbb{Q}_p)$, map them, and stop once the span reaches that dimension (the dimension is known exactly, so the stopping rule is exact).
+5. **The covering from $\xi \in \mathrm{Sel}^{(3)}$** ([CFOSS-II]): a ternary cubic from the trace form, then minimisation and reduction ([CFS]). The covering map is given by covariants of the cubic ([ARVT]).
+6. **Points.** Search on the reduced cubic and map the points found to E.
+
+### 4-descent ([MSS], [W], [CFOSS-III])
+
+1. Start from a 2-covering $y^2 = g(x)$; the existing 2-descent gives these, through `engine/ap/src/quartic.rs`.
+2. $L = \mathbb{Q}[\theta]/(g)$, a quartic algebra. The 4-Selmer elements above $C$ are $\xi \in L^*$ with norm the leading coefficient times a square, the right local images at $S$ and the right class-group conditions.
+3. The quadric pair is $Q_1$ from $g$ and $Q_2 = \mathrm{tr}(\xi \cdot \ldots)$, as in [MSS]; then minimisation and reduction ([CFS]).
+4. Search for points on the intersection of the two quadrics, then map them to C and on to E.
+
+### 3-isogeny descent ([SC])
+
+$E: y^2 = x^3 + d(ax + b)^2$ form. The $\phi$-Selmer group lies in $K^*/K^{*3}$ with $K = \mathbb{Q}(\sqrt{d})$ (or $\mathbb{Q}^*/\mathbb{Q}^{*3}$ when $d$ is a square). Only quadratic class groups are needed, so this is fast. It is the second method in the cross-check of full 3-descent sizes.
+
+## Independent correctness checks (sprint rule: no visible expected values)
+
+Each check is written separately from the algorithm, in its own module:
+
+1. **Covering identity**:
+   - 3-coverings: $E(\pi(P)) \equiv 0 \bmod C$, as a polynomial identity in $\mathbb{Q}[x,y,z]$;
+   - 4-coverings: the same modulo the ideal $(Q_1, Q_2)$, through a Gröbner or normal form.
+2. **Invariants**: the Aronhold invariants $S, T$ of the cubic, and the pencil invariants of $(Q_1, Q_2)$ through $\det(xA - yB)$, a quartic with invariants $I, J$. Both must equal $(\lambda^4 c_4, \lambda^6 c_6)$ of E.
+3. **Local solubility**: every covering is soluble over $\mathbb{R}$ and over $\mathbb{Q}_p$ for each bad $p$ and for $p = 3$ (or 2). The test is Hensel lifting, separate from the Selmer computation.
+4. **Inequivalence**: distinct Selmer elements give coverings that are not equivalent; compare minimised invariants and the class in $R^*/R^{*3}$, recomputed from the covering.
+5. **Size cross-checks**, two methods each:
+   - $\#\mathrm{Sel}^{(3)}$ by full 3-descent vs 3-isogeny descent, where a 3-isogeny exists. The exact sequence relates the two, which gives a bound and a parity.
+   - $\#\mathrm{Sel}^{(3)} = 3^{r + t_3} \cdot \#\mathrm{Sha}[3]$, with $r$ the certified rank (rank = ord, proved). The $\mathrm{Sha}[3]$ side uses the analytic Sha order, which is a cross-check only, never an input.
+6. **Points**: every point found satisfies the equation of E exactly, and its preimage lies on the covering.
+
+The oracle tables (Magma's `ThreeDescent`/`FourDescent` counts, and ranks and Sha from Cremona's tables, both black box) are generated and frozen by a harness the implementer does not import. The tests compare against them only in the harness.
+
+## Corpus (seeded, frozen with SHA256SUMS)
+
+| Family | Content | Purpose |
+|---|---|---|
+| F1 | every isogeny class of conductor < 1000 | bulk correctness, rank 0 to 2 |
+| F2 | curves with $3 \mid \#\mathrm{Sha}$ (analytic), conductor < 20000 | Sel^(3) larger than E(Q)/3E(Q) |
+| F3 | curves with $\mathrm{Sha}[2] \ne 0$ (571a1, 960d1, ...) | 4-descent sharpens the 2-descent bound |
+| F4 | with and without a rational 3-isogeny, matched in conductor | the two 3-descent routes |
+| F5 | rank 3 and 4 (5077a1, 234446a1), and large $\lvert\Delta\rvert$ | the degree-8 class groups; scale |
+
+## Order of work
+
+1. **A1, harness**: corpus, oracle tables, and the checker (items 1 to 4 and 6 above). Negative runs: break a covering on purpose and check that the checker refuses it.
+2. **A2, 4-descent** on the existing 2-coverings: the quartic algebra, quadric pairs, minimisation and reduction, point search.
+3. **A3, 3-isogeny descent.**
+4. **A4, full 3-descent**: the flex algebra, $\mathrm{Sel}^{(3)}$, coverings, minimisation and reduction.
+5. **A5, the caller switch**:
+   - Magma `ThreeDescent`, `FourDescent`, `ThreeIsogenyDescent`;
+   - Sage `three_selmer_rank()`;
+   - rank bounds and `gens()` using 4-coverings.
+   
+   One PR per caller; user-visible changes go to the coordinator first.
+
+## Risks
+
+- **Degree-8 class groups** (full 3-descent when the flex algebra has a large field factor) may be slow. Mitigation: row H (subexponential class groups) feeds this; meanwhile the operation is metered with an estimate and refuses with a time estimate, not by guessing.
+- **Minimisation at 3** for cubics, and at 2 for quadric pairs, is the delicate part of [CFS]. The checker's invariant test catches wrong minimisation (the invariants must stay minimal and equal to E's).
+- **Magma 2.18 is old** (2012); where its output looks wrong, cross-check against the theory (sizes against rank and Sha) before calling our row wrong.
+
+## As built
+
+(filled in as the work lands)
