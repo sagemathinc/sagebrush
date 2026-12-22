@@ -104,6 +104,7 @@
     "differs": [
       "The generalized problem (b, type), subset_by_index, subset_by_value and driver are refused (NotImplementedError).",
       "Complex (Hermitian) matrices are refused (NotImplementedError).",
+      "The eigenvalues of a diagonal matrix with entries as far apart as 1e200 and 1e-200 are its entries; SciPy 1.18.1's small one is off in the first digits.",
       "Eigenvalues can differ from SciPy's in their last bits.",
       "float32 input is computed in float64 and returned as float32."
     ],

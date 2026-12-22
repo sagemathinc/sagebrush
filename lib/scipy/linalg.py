@@ -120,10 +120,36 @@ def _eig_checks(a, b, check_finite, homogeneous_eigvals):
     return a
 
 
+def _in_range(a):
+    """(a / 2**k, k), k an exponent for each matrix of the stack a: 0 unless
+    the squares of its entries would overflow or underflow.  Entries that are
+    too large are scaled down only as far as needed, as in LAPACK's
+    eigenvalue drivers: small ones beside them count, and underflow last"""
+    top = np.abs(a).max(axis=(-2, -1)) if a.size else np.zeros(a.shape[:-2])
+    k = [0 if not 0 < t < _math.inf or 2.0 ** -460 < t < 2.0 ** 490 else _math.frexp(t)[1] - (490 if t > 1 else 0)
+         for t in np.asarray(top).ravel().tolist()]
+    if not any(k):
+        return a, None
+    k = np.array(k).reshape(a.shape[:-2])
+    return _times_power2(a, -k[..., None, None]), k[..., None]
+
+
+def _times_power2(x, k):
+    """x * 2**k, k an integer or an array of them (2**k itself may be out of
+    range); x if k is None"""
+    if k is None:
+        return x
+    half = np.asarray(k) // 2
+    for e in (half, k - half):
+        x = x * np.array([2.0 ** n for n in e.ravel().tolist()]).reshape(e.shape)
+    return x
+
+
 def _eig_both(a):
     single = _single(a)
-    w, v = np.linalg.eig(_work(a))
-    w = np.asarray(w).astype(np.complex128)
+    a1, k = _in_range(_work(a))
+    w, v = np.linalg.eig(a1)
+    w = _times_power2(np.asarray(w).astype(np.complex128), k)
     v = np.asarray(v)
     # (a real matrix's eigenvectors are real when every eigenvalue is, as LAPACK's dgeev gives them)
     if a.dtype.kind != "c" and v.dtype.kind == "c" and not w.imag.any():
@@ -175,8 +201,9 @@ def eigh(a, b=None, *, lower=True, eigvals_only=False, overwrite_a=False, overwr
     triangle of a is read."""
     a = _eigh_checks(a, b, check_finite, type, subset_by_index, subset_by_value, driver)
     single = _single(a)
-    w, v = np.linalg.eigh(_work(a), UPLO="L" if lower else "U")
-    w, v = _back(w, single), _back(v, single)
+    a1, k = _in_range(np.tril(_work(a)) if lower else np.triu(_work(a)))
+    w, v = np.linalg.eigh(a1, UPLO="L" if lower else "U")
+    w, v = _back(_times_power2(w, k), single), _back(v, single)
     if eigvals_only:
         return w
     # (a stack of matrices gives a list, as SciPy's)
@@ -187,7 +214,8 @@ def eigvalsh(a, b=None, *, lower=True, overwrite_a=False, overwrite_b=False, typ
              subset_by_index=None, subset_by_value=None, driver=None):
     """The eigenvalues (ascending, real) of the symmetric or Hermitian matrix a."""
     a = _eigh_checks(a, b, check_finite, type, subset_by_index, subset_by_value, driver)
-    return _back(np.linalg.eigvalsh(_work(a), UPLO="L" if lower else "U"), _single(a))
+    a1, k = _in_range(np.tril(_work(a)) if lower else np.triu(_work(a)))
+    return _back(_times_power2(np.linalg.eigvalsh(a1, UPLO="L" if lower else "U"), k), _single(a))
 
 
 # ---------------------------------------------------------------- inverse, solve, determinant
