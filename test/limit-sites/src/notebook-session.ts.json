@@ -1,0 +1,76 @@
+{
+ "src/notebook-session.ts ::  :: const MAX_ABOVE = 4096; #0": {
+  "class": "1",
+  "disposition": {
+   "1": "shared"
+  },
+  "owner": "notebook/kernel",
+  "reason": "a reactive run's list of the cells above it (for _, __, ___): a protocol guard on a message field; only the first three that showed a value are used, so a page longer than this still binds correctly unless 4096 cells above showed nothing"
+ },
+ "src/notebook-session.ts ::  :: export const STATUS_MAX = 4096; #0": {
+  "class": "1",
+  "owner": "notebook/kernel",
+  "row": "src-17"
+ },
+ "src/notebook-session.ts :: aboveOf :: return m.above.filter((k: unknown): k is string => typeof k === \"string\" && /^[A-Za-z0-9]{1,128}$/.test(k)).slice(0, MAX_ABOVE); #0": {
+  "class": "1",
+  "disposition": {
+   "1": "shared"
+  },
+  "owner": "notebook/kernel",
+  "reason": "applies the cap above (MAX_ABOVE)"
+ },
+ "src/notebook-session.ts :: cut :: if (!used.cut && current !== null) post({ id: current, cut: why ?? (opts.limit!.item - used.item <= opts.limit!.run - used.run ? \"item\" : \"run\") }); #0": {
+  "class": "1",
+  "owner": "notebook/kernel",
+  "row": "src-17"
+ },
+ "src/notebook-session.ts :: cut :: if (opts.limit && current !== null) { #0": {
+  "class": "1",
+  "owner": "notebook/kernel",
+  "row": "src-17"
+ },
+ "src/notebook-session.ts :: display :: if (n > room() || used.displays >= opts.limit.displays) { #0": {
+  "class": "1",
+  "owner": "notebook/kernel",
+  "row": "src-17"
+ },
+ "src/notebook-session.ts :: display :: if (opts.limit) { #0": {
+  "class": "1",
+  "owner": "notebook/kernel",
+  "row": "src-17"
+ },
+ "src/notebook-session.ts :: exitStatus :: export class LimitsError extends Error {} #0": {
+  "class": "1",
+  "owner": "notebook/kernel",
+  "row": "src-17"
+ },
+ "src/notebook-session.ts :: exitText :: return t.length > STATUS_MAX ? `${t.slice(0, STATUS_MAX)}… (${t.length - STATUS_MAX} more characters)` : t; #0": {
+  "class": "1",
+  "owner": "notebook/kernel",
+  "row": "src-17"
+ },
+ "src/notebook-session.ts :: interact :: if (n > room() || used.displays >= opts.limit.displays) { #0": {
+  "class": "1",
+  "owner": "notebook/kernel",
+  "row": "src-17"
+ },
+ "src/notebook-session.ts :: interact :: if (opts.limit) { #0": {
+  "class": "1",
+  "owner": "notebook/kernel",
+  "row": "src-17"
+ },
+ "src/notebook-session.ts :: notebookSession :: export function notebookSession(post: (m: any) => void, opts: { captureStreams?: boolean; init?: (R: any) => void; runs?: RunHooks; limit?: { item: number; run: number; displays: number }; limits?: LimitsText | Promise<LimitsText>; hooks?: SessionHooks; stdin?: (req: StdinRequest) => StdinAnswer; liveData?: (req: LiveRequest) => LiveAnswer | null } = {}): Session { #0": {
+  "class": "1",
+  "disposition": {
+   "1": "shared"
+  },
+  "owner": "notebook/kernel",
+  "reason": "the session's output bound per item and run (limit: item, run, displays): protects the page that receives a run's streams and displays; refuses nothing and stops no computation (the rest of the output is cut, said once); the line changed only by X1's test hooks and input()'s stdin option"
+ },
+ "src/notebook-session.ts :: room :: const room = () => (opts.limit ? Math.min(opts.limit.item - used.item, opts.limit.run - used.run) : Infinity); #0": {
+  "class": "1",
+  "owner": "notebook/kernel",
+  "row": "src-17"
+ }
+}

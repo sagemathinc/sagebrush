@@ -1,0 +1,231 @@
+name: cloud-prod
+# The PROD deploy of the hosted service: William's own, by dispatch, approved in the `prod` environment (William the one
+# required reviewer, self-review prevented, master only).  It promotes the very artifact DEV's deploy built and verified
+# for a master commit, never a new build:
+#   evidence (no secret, no environment): the commit is on master's first-parent line; the DEV deploy of it succeeded,
+#   from authoritative sources only (web/cloud/deploy/dev-evidence.mjs: the workflow's own deployment record and its
+#   green run, and that run's release artifact, downloaded and checked byte for byte); the artifact's release n is above
+#   PROD's last (web/cloud/deploy/prod.mjs order: PROD never goes back; a rollback is a revert on master, deployed
+#   forward); the compat gate against PROD's served floors; the engine already published for PROD.
+#   deploy (Environment prod): first PROD's D1 migrations, the files the input `migrations` names, if any (below); then
+#   the artifact's prod/ and files-prod/ Build Outputs with `cf deploy --prebuilt` (the cf CLI from
+#   web/cloud/{site,files}'s lockfiles, --ignore-scripts), PROD's own Worker secrets left as they are; then PROD must
+#   serve the artifact's n and exactly its stamp; the outcome recorded once (deployments, prod-site).
+# The D1 migrations (web/cloud/deploy/d1-migrate.mjs --mode prod, the script cloud-dev.yml's deploy runs in mode dev;
+# with the secret CF_PROD_D1_TOKEN: D1 edit (account-scoped: Cloudflare can't narrow D1 tokens per database); used only
+# by this step, for PROD's ids read from cloudflare.config.ts, as CLOUDFLARE_API_TOKEN; cf's stdout and stderr logged
+# apart and both scanned for it by scan-log.mjs before a line of either is printed): the input `migrations` is "" (none)
+# or JSON [{"name": "<full path>", "sha256": "<hex>"}], the shape of cloud-dev.yml's migrations_applied, and William's
+# approval of the run is his OK of each file it names.
+#   - EMPTY ("" or []): the step does nothing, no cf call and no use of the token ("no migrations named: D1
+#     untouched"), and PROD's D1 ISN'T CHECKED: a pending migration there goes unnoticed by this run.  The shell
+#     decides this before any node call, so a commit from before d1-migrate.mjs still promotes; with files named, such
+#     a commit is refused ("d1-migrate.mjs is not in <commit>").
+#   - Files named: the pending-set check always runs, FAIL CLOSED.  The databases are read from
+#     web/cloud/site/cloudflare.config.ts at the commit: the share database (its migrations, web/share and
+#     web/cloud/share's, merged into one flat dir) and the fleet database once FLEET_DB_ID.prod is set (until then a
+#     named fleet file is refused).  Each named file's sha256 must be its own at the commit; PROD's pending list (cf d1
+#     migrations list, read from cf's stdout only, and only when exactly one JSON list is in it) must be exactly the
+#     named files, nothing more or less, every database's list before any apply, or the run stops before anything is
+#     applied; then cf d1 migrations apply on a dir holding only the named files of each database (none named in it:
+#     no apply), and every list after must be [].  Only then are the Workers deployed.
+# No schedule, no pull_request_target, no automatic rollback: a failure is recorded and reported, and William decides.
+on:
+  workflow_dispatch:
+    inputs:
+      commit:
+        description: "the master commit to promote: DEV must already run it (a full SHA)"
+        type: string
+        required: true
+      migrations:
+        description: "the PROD D1 migrations to apply first: JSON [{name, sha256}], exactly PROD's pending files (full paths); empty: D1 untouched and unchecked"
+        type: string
+        default: ""
+
+permissions: {}
+
+concurrency:
+  group: cloud-prod
+  cancel-in-progress: false
+
+jobs:
+  evidence:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      actions: read
+      deployments: read
+    outputs:
+      dev_run: ${{ steps.run.outputs.dev_run }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          ref: master
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: "24.21.0"
+      - name: the commit is on master's first-parent line, and has its release n
+        env:
+          COMMIT: ${{ inputs.commit }}
+        run: |
+          [[ "$COMMIT" =~ ^[0-9a-f]{40}$ ]] || { echo "::error::not a full commit: $COMMIT"; exit 1; }
+          git rev-list --first-parent HEAD | grep -qxF "$COMMIT" || { echo "::error::$COMMIT isn't on master's first-parent line"; exit 1; }
+          node web/cloud/deploy/release-id.mjs derive . "$COMMIT"
+      - name: the DEV deploy run that built it
+        id: run
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          COMMIT: ${{ inputs.commit }}
+        run: echo "dev_run=$(node web/cloud/deploy/dev-evidence.mjs --discover "$COMMIT")" >> "$GITHUB_OUTPUT"
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: release-${{ steps.run.outputs.dev_run }}
+          run-id: ${{ steps.run.outputs.dev_run }}
+          github-token: ${{ github.token }}
+          path: ${{ runner.temp }}/release
+      - name: the evidence (DEV's own deploy of this artifact, from authoritative sources), the artifact, the order, the compat gate, the engine
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          COMMIT: ${{ inputs.commit }}
+          DEV_RUN: ${{ steps.run.outputs.dev_run }}
+        run: |
+          set -eo pipefail
+          R="$RUNNER_TEMP/release"
+          E=$(jq -r .engine "$R/MANIFEST.json")
+          node web/cloud/deploy/dev-evidence.mjs "$COMMIT" "$COMMIT" "$R" "$R/engine/$E/manifest.json"
+          node web/cloud/deploy/check-artifact.mjs "$R" "$COMMIT" "$COMMIT" "$DEV_RUN"
+          node web/cloud/deploy/prod.mjs order "$R"
+          node web/cloud/deploy/gates.mjs compat https://sagebrush.space --artifact "$R"
+          node web/cloud/deploy/engine-check.mjs https://sagebrush.space "$R/engine/$E/manifest.json" --present
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: prod-release-${{ github.run_id }}
+          path: ${{ runner.temp }}/release
+          retention-days: 90
+          if-no-files-found: error
+          include-hidden-files: true
+
+  deploy:
+    needs: evidence
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    environment: prod
+    permissions:
+      contents: read
+      deployments: write
+      issues: write
+    env:
+      PROD_MESSAGE: cloud-prod run ${{ github.run_id }} attempt ${{ github.run_attempt }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          ref: ${{ inputs.commit }}
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: "24.21.0"
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: prod-release-${{ github.run_id }}
+          path: ${{ runner.temp }}/release
+      - name: the artifact again, in this job
+        env:
+          COMMIT: ${{ inputs.commit }}
+          DEV_RUN: ${{ needs.evidence.outputs.dev_run }}
+        run: |
+          echo check-artifact > "$RUNNER_TEMP/step"
+          node web/cloud/deploy/check-artifact.mjs "$RUNNER_TEMP/release" "$COMMIT" "$COMMIT" "$DEV_RUN"
+      - name: the cf CLI, from the lockfiles, without install scripts
+        run: |
+          echo npm-ci > "$RUNNER_TEMP/step"
+          (cd web/cloud/site && npm ci --ignore-scripts)
+          (cd web/cloud/files && npm ci --ignore-scripts)
+      - name: PROD's D1 migrations, exactly the files named (pending list, apply, pending list []; before the Workers)
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CF_PROD_D1_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
+          MIGRATIONS: ${{ inputs.migrations }}
+          COMMIT: ${{ inputs.commit }}
+          SCAN_NAMES: CLOUDFLARE_API_TOKEN
+          NO_COLOR: "1"
+          CF_SEND_TELEMETRY: "false"
+        run: |
+          set -o pipefail
+          echo d1-migrate > "$RUNNER_TEMP/step"
+          M=$(printf '%s' "${MIGRATIONS:-}" | tr -d '[:space:]')
+          if [ -z "$M" ] || [ "$M" = "[]" ]; then echo "no migrations named: D1 untouched"; exit 0; fi
+          [ -f web/cloud/deploy/d1-migrate.mjs ] || { echo "::error::d1-migrate.mjs is not in ${COMMIT:-the commit deployed}: promote a commit that has it"; exit 1; }
+          D="$RUNNER_TEMP/d1"
+          node web/cloud/deploy/d1-migrate.mjs plan --mode prod "$D"
+          for phase in before apply after; do
+            for db in share fleet; do
+              [ -f "$D/$db.id" ] || continue
+              id=$(cat "$D/$db.id")
+              verb=list; dir="$D/$db"
+              if [ "$phase" = apply ]; then
+                [ -d "$D/$db-apply" ] || continue
+                verb=apply; dir="$D/$db-apply"
+              fi
+              OUT="$D/$db-$phase.out"; ERR="$D/$db-$phase.err"
+              rc=0; (cd web/cloud/site && npx cf d1 migrations "$verb" "$id" --dir "$dir" < /dev/null) > "$OUT" 2> "$ERR" || rc=$?
+              node web/cloud/deploy/scan-log.mjs "$OUT" "$ERR"
+              tail -n 40 "$OUT" "$ERR"
+              [ "$rc" = 0 ] || exit "$rc"
+              node web/cloud/deploy/d1-migrate.mjs check "$D" "$db" "$phase" "$OUT"
+            done
+          done
+      - name: deploy the PROD site and files Workers (cf deploy --prebuilt; their secrets as they are)
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CF_PROD_WORKER_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
+          SCAN_NAMES: CLOUDFLARE_API_TOKEN
+          NO_COLOR: "1"
+          CF_SEND_TELEMETRY: "false"
+        run: |
+          set -o pipefail
+          for w in site:prod files:files-prod; do
+            dir=web/cloud/${w%%:*}; out=${w#*:}
+            echo "cf-deploy-${w%%:*}" > "$RUNNER_TEMP/step"
+            rm -rf "$dir/.cloudflare" && mkdir -p "$dir/.cloudflare"
+            cp -a "$RUNNER_TEMP/release/$out/output" "$dir/.cloudflare/output"
+            LOG="$RUNNER_TEMP/deploy-${w%%:*}.log"
+            rc=0; (cd "$dir" && npx cf deploy --prebuilt --message "$PROD_MESSAGE") > "$LOG" 2>&1 || rc=$?
+            node web/cloud/deploy/scan-log.mjs "$LOG"
+            tail -20 "$LOG"
+            [ "$rc" = 0 ] || exit "$rc"
+          done
+      - name: PROD serves the artifact's n and exactly its stamp
+        run: |
+          echo verify > "$RUNNER_TEMP/step"
+          sleep 10
+          node web/cloud/deploy/prod.mjs verify "$RUNNER_TEMP/release"
+      - name: record the deploy
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          RECORD_ENV: prod-site
+          COMMIT: ${{ inputs.commit }}
+          DEV_RUN: ${{ needs.evidence.outputs.dev_run }}
+        run: |
+          echo record-success > "$RUNNER_TEMP/step"
+          node web/cloud/deploy/prod.mjs payload "$RUNNER_TEMP/release" "$DEV_RUN" "${{ github.run_id }}" > "$RUNNER_TEMP/payload.json"
+          node web/cloud/deploy/record.mjs success "$COMMIT" "$RUNNER_TEMP/payload.json" "deployed to PROD by run ${{ github.run_id }}"
+      - name: "record the failure once and note it (no rollback: William decides)"
+        if: failure() || cancelled()
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          RECORD_ENV: prod-site
+          COMMIT: ${{ inputs.commit }}
+        run: |
+          STEP=$(cat "$RUNNER_TEMP/step" 2>/dev/null || echo setup)
+          node web/cloud/deploy/prod.mjs failure "$COMMIT" "$STEP" "the PROD deploy failed at $STEP" > "$RUNNER_TEMP/payload.json"
+          node web/cloud/deploy/record.mjs failure "$COMMIT" "$RUNNER_TEMP/payload.json" "PROD deploy failed at $STEP, run ${{ github.run_id }}"
+          node web/cloud/deploy/issue.mjs "$RUNNER_TEMP/payload.json" "The PROD deploy failed at $STEP"

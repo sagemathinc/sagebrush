@@ -43,7 +43,7 @@ const rel = JSON.parse(readFileSync(join(releaseDir, "RELEASE.json"), "utf8")) a
 const ver = JSON.parse(readFileSync(join(releaseDir, "prod/output/v0/workers/default/assets/version.json"), "utf8")) as { build?: string };
 if (!Number.isSafeInteger(rel.n) || rel.n < 1 || !/^[0-9a-f]{40}$/.test(rel.core)) throw new Error("the release's RELEASE.json isn't {n, core}");
 if (!ver.build || !/^[0-9a-z]+$/.test(ver.build)) throw new Error("the release's version.json has no build id");
-// (the same RELEASE line build-release.sh appends: scripts/deploy/release-id.mjs's releaseLine)
+// (the same RELEASE line build-release.sh appends: web/cloud/deploy/release-id.mjs's releaseLine)
 const releaseLine = (n: number, core: string) => `export const RELEASE = {"n":${n},"core":"${core}"};`;
 writeFileSync(join(root, "web/cloud/site/src/build-id.ts"), `// written by web/cloud/portable/build/compile.ts: the release's own build id (its version.json) and its served release\nexport const BUILD = ${JSON.stringify(ver.build)};\n${releaseLine(rel.n, rel.core)}\n`);
 const entry = join(portable, "compiled-entry.gen.ts");

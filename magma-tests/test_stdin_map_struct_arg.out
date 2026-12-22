@@ -1,0 +1,26 @@
+
+>> q(Q);
+    ^
+Runtime error in map application: Element is not in the domain of the map
+
+
+>> p(P);
+    ^
+Runtime error in map application: Element is not in the domain of the map
+
+
+>> im := h(Sym(15));
+          ^
+Runtime error in map application: Element is not in the domain of the map
+
+
+>> v := Q @ q;
+          ^
+Runtime error in map application: Element is not in the domain of the map
+
+
+>> w := [ Q @ q ];
+            ^
+Runtime error in map application: Element is not in the domain of the map
+
+END

@@ -24,17 +24,16 @@ const SITE = "https://sagebrush.test";
 // (synthetic accounts: P1 on, P2 on with the sharing read failing; P3 off, P4 off with it failing)
 const P1 = "5c5c5c5c-0001-45c5-85c5-5c5c5c5c5c01", P2 = "5c5c5c5c-0002-45c5-85c5-5c5c5c5c5c02";
 const P3 = "5c5c5c5c-0003-45c5-85c5-5c5c5c5c5c03", P4 = "5c5c5c5c-0004-45c5-85c5-5c5c5c5c5c04";
-const plan = { storage_bytes: 1 << 30, max_file_bytes: 50_000, sync: { enabled: true, version_bytes: 1000, read_bytes_per_day: 1 << 20 } };
+// (their plan: DEV's fixed one, SHARE_DEV "1" with no other plan source: 1 GiB of storage)
 
 // ---- the Worker's own answers
 const script = execFileSync("bun", ["build", join(here, "test-entry.ts"), "--format", "esm", "--target", "browser", "--external", "cloudflare:workers"], { encoding: "utf8", maxBuffer: 64 << 20 });
 const mf = new Miniflare(convertV4MiniflareOptions({
   workers: [{
     modules: true, script, compatibilityDate: "2026-10-01", d1Databases: ["SHARE_DB"], r2Buckets: ["SHARE_BUCKET"], name: "sync",
-    bindings: { SESSION_KEY: "session-key", SHARE_DEV: "1", DEV_AUTH_TOKEN: "dev-token", COCALC_ORIGIN: "https://cocalc.test", COCALC_CLIENT_SECRET: "client-secret", PURGE_KEY: "purge-key", LIMITS_KEY: "limits-key", SYNC_URL_KEY: "url-key", FILES_ORIGIN: "https://files.test", SYNC_SITE_ORIGIN: SITE, SYNC_TEST_PIN_MS: "1000", SYNC_ACCOUNTS: [P1, P2, P3, P4].join(","), SYNC_TEST_FAIL_SHARING_READ: `${P2},${P4}` },
+    bindings: { SESSION_KEY: "session-key", SHARE_DEV: "1", DEV_AUTH_TOKEN: "dev-token", SYNC_URL_KEY: "url-key", FILES_ORIGIN: "https://files.test", SYNC_SITE_ORIGIN: SITE, SYNC_TEST_PIN_MS: "1000", SYNC_ACCOUNTS: [P1, P2, P3, P4].join(","), SYNC_TEST_FAIL_SHARING_READ: `${P2},${P4}` },
     durableObjects: { SYNC_ACCOUNT: { className: "SyncAccount", useSQLite: true }, SYNC_DOC: { className: "SyncDoc", useSQLite: true } },
     routes: ["sagebrush.test/*"],
-    outboundService: (req) => (new URL(req.url).pathname === "/api/v2/sagebrush/limits" ? Response.json(plan) : new Response("not found", { status: 404 })),
     ratelimits: { SYNC_PREAUTH: { namespace_id: "1101", simple: { limit: 100000, period: 60 } }, SYNC_INGRESS_IP: { namespace_id: "81101", simple: { limit: 1000000, period: 60 } }, SYNC_ACCOUNT_INGRESS: { namespace_id: "91101", simple: { limit: 1000000, period: 60 } } },
   }],
 }));

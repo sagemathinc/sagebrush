@@ -1,0 +1,18 @@
+1 ('None', False, ['z', 'type'])
+2 'abc' ok 'abc'
+2 5 ok '5'
+2 1.5 ok '1.5'
+2 True ok 'True'
+2 [1, 2] ValueError: Invalid value of type 'builtins.list' received for the 'uid' property of scatter3d None
+2 b'x' ValueError: Invalid value of type 'builtins.bytes' received for the 'uid' property of scatter3d None
+2 1j ValueError: Invalid value of type 'builtins.complex' received for the 'uid' property of scatter3d None
+2 {} ValueError: Invalid value of type 'builtins.dict' received for the 'uid' property of scatter3d None
+2 (1,) ValueError: Invalid value of type 'builtins.tuple' received for the 'uid' property of scatter3d None
+3 ("'a'", True, ['type', 'uid'])
+3 ('None', False, ['z', 'type']) None
+4 ('None', False, ['z', 'type'])
+5 ("'a'", True, ['type', 'uid'])
+5 ("'b'", True, ['type', 'uid'])
+6 ValueError: Invalid value of type 'builtins.int' received for the 'opacity' property of scatter3d
+6 ("'b'", True, ['visible', 'uid'])
+7 ['type', 'uid', 'opacity']

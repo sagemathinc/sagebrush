@@ -12,9 +12,10 @@
 //   - the 70-agent scenario: the hosts page shows at most 15 agents, and every page draws.
 //   CHROME=chromium bun web/agents/pilot/test-pilot.mjs
 import { spawn, spawnSync } from "node:child_process";
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { CHROME_START_MS, devtoolsPort, devtoolsTargets } from "../../test-port.mjs";
 import { buildSite, siteFile } from "./serve.ts";
 
 const here = new URL(".", import.meta.url).pathname;
@@ -35,8 +36,9 @@ const base = `http://127.0.0.1:${server.port}`;
 let chrome, ws;
 try {
   chrome = spawn(process.env.CHROME ?? "chromium", ["--headless", "--no-sandbox", "--remote-debugging-port=0", `--user-data-dir=${profile}`, "--window-size=1280,900", "about:blank"], { stdio: "ignore", detached: true });
-  let port; for (let i = 0; i < 200 && !port; i++) { try { port = readFileSync(join(profile, "DevToolsActivePort"), "utf8").split("\n")[0]; } catch { await sleep(50); } }
-  const targets = await (await fetch(`http://127.0.0.1:${port}/json`, { signal: AbortSignal.timeout(5000) })).json();
+  // (the port once Chrome has written its whole line, then its targets once its listener answers: #13411)
+  const port = await devtoolsPort(profile, CHROME_START_MS, { child: chrome });
+  const targets = await devtoolsTargets(port);
   ws = new WebSocket(targets.find((t) => t.type === "page").webSocketDebuggerUrl);
   await new Promise((ok, no) => { ws.onopen = ok; ws.onerror = no; setTimeout(() => no(new Error("socket")), 5000); });
   let n = 0; const pending = new Map(), errors = [];
@@ -70,6 +72,18 @@ try {
   check(/^## Steps/.test(copied) && /\| Step \| Agent \| State \|\n\| --- \| --- \| --- \|/.test(copied) && /- \[[x ]\] /.test(copied), "copying rendered Markdown gives Markdown (heading, task list, table)", copied);
   await ev("document.dispatchEvent(new MouseEvent('mouseup', { bubbles: true })), true");
   check(await until("!document.querySelector('.selbar').hidden"), "a selection shows Reply, Quote and Copy");
+  // (the chat log behind the viewer keeps growing and scrolling: that never hides the bar; a scroll of the viewer does)
+  check(await ev("(() => { const log = document.querySelector('.pc-stream'); log.dispatchEvent(new Event('scroll')); return !document.querySelector('.selbar').hidden; })()"), "another pane scrolling (the chat log behind the viewer) leaves the bar shown");
+  check(await ev("(() => { const v = document.querySelector('dialog.artv[open] .artv-body'); v.dispatchEvent(new Event('scroll')); const hidden = document.querySelector('.selbar').hidden; document.dispatchEvent(new MouseEvent('mouseup', { bubbles: true })); return hidden; })()"), "a scroll of the viewer holding the selection hides the bar");
+  check(await until("!document.querySelector('.selbar').hidden"), "and the next mouseup shows it again");
+  // (a scroller inside the viewer holding the selection, as a wide code block scrolled sideways: hides it too)
+  const sel0 = "(() => { const b = document.querySelector('.artv-body'), r = document.createRange(); r.setStartBefore(b.querySelector('h2')); r.setEndAfter(b.querySelector('table')); const s = getSelection(); s.removeAllRanges(); s.addRange(r); return true; })()";
+  await ev("(() => { const td = document.querySelector('.artv-body table td'), r = document.createRange(); r.selectNodeContents(td); const s = getSelection(); s.removeAllRanges(); s.addRange(r); document.dispatchEvent(new MouseEvent('mouseup', { bubbles: true })); return true; })()");
+  await until("!document.querySelector('.selbar').hidden");
+  check(await ev("(() => { document.querySelector('.artv-body table').dispatchEvent(new Event('scroll')); return document.querySelector('.selbar').hidden; })()"), "a scroll of an element inside the viewer that holds the selection hides the bar");
+  await ev(sel0);
+  await ev("document.dispatchEvent(new MouseEvent('mouseup', { bubbles: true })), true");
+  await until("!document.querySelector('.selbar').hidden");
   await ev("document.querySelector('.selbar [data-sel=quote]').click(), true");
   check(await until("!document.querySelector('dialog.artv[open]') && /^> ## Steps/.test(document.querySelector('.pc-box .mb')?.innerText ?? '')"), "Quote puts the selection into the composer as a quote");
 

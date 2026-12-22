@@ -124,7 +124,8 @@ pub fn class_group_certified(d: &BigInt) -> Result<(ClassGroup, Timing, bool), S
 }
 
 /// class_group_certified, with the analytic certificate only if `certify`.
-/// Without it the result is conditional on GRH and on the stopping rule's
+/// See lib/_erh.py for the GRH policy.
+/// Without it the result can still depend on the stopping rule's
 /// estimate (like PARI's quadclassunit), and the flag is false, except
 /// where h is proven without the certificate: |D| below SMALL_D (an
 /// exhaustive count) and h* = 1.

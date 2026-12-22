@@ -1,0 +1,371 @@
+{
+  "chapter": 8,
+  "source": "https://docs.python.org/3.14/tutorial/errors.html",
+  "oracle": "CPython 3.14.10",
+  "cases": [
+    {
+      "id": "08.001",
+      "source": "https://docs.python.org/3.14/tutorial/errors.html#syntax-errors",
+      "language": "python3",
+      "mode": "repl",
+      "input": [
+        "while True print('Hello world')"
+      ],
+      "reference": {
+        "stdout": "",
+        "stderr": "SyntaxError: invalid syntax\n"
+      }
+    },
+    {
+      "id": "08.002",
+      "source": "https://docs.python.org/3.14/tutorial/errors.html#exceptions",
+      "language": "python3",
+      "mode": "repl",
+      "input": [
+        "10 * (1/0)",
+        "4 + spam*3",
+        "'2' + 2"
+      ],
+      "reference": {
+        "stdout": "",
+        "stderr": "ZeroDivisionError: division by zero\nNameError: name 'spam' is not defined\nTypeError: can only concatenate str (not \"int\") to str\n"
+      }
+    },
+    {
+      "id": "08.003",
+      "source": "https://docs.python.org/3.14/tutorial/errors.html#handling-exceptions",
+      "language": "python3",
+      "mode": "repl-stdin",
+      "input": [
+        "while True:\n    try:\n        x = int(input(\"Please enter a number: \"))\n        break\n    except ValueError:\n        print(\"Oops!  That was no valid number.  Try again...\")\n"
+      ],
+      "reference": {
+        "status": 0,
+        "stdout": "Please enter a number: Oops!  That was no valid number.  Try again...\nPlease enter a number: ",
+        "stderr": ""
+      },
+      "stdin": "bad\n42\n"
+    },
+    {
+      "id": "08.004",
+      "source": "https://docs.python.org/3.14/tutorial/errors.html#handling-exceptions",
+      "language": "python3",
+      "mode": "script",
+      "input": "... except RuntimeError, TypeError, NameError:\n...     pass",
+      "reference": null,
+      "skip": "An isolated except clause."
+    },
+    {
+      "id": "08.005",
+      "source": "https://docs.python.org/3.14/tutorial/errors.html#handling-exceptions",
+      "language": "python3",
+      "mode": "script",
+      "input": "class B(Exception):\n    pass\n\nclass C(B):\n    pass\n\nclass D(C):\n    pass\n\nfor cls in [B, C, D]:\n    try:\n        raise cls()\n    except D:\n        print(\"D\")\n    except C:\n        print(\"C\")\n    except B:\n        print(\"B\")",
+      "reference": {
+        "status": 0,
+        "stdout": "B\nC\nD\n",
+        "stderr": ""
+      }
+    },
+    {
+      "id": "08.006",
+      "source": "https://docs.python.org/3.14/tutorial/errors.html#handling-exceptions",
+      "language": "python3",
+      "mode": "repl",
+      "input": [
+        "try:\n    raise Exception('spam', 'eggs')\nexcept Exception as inst:\n    print(type(inst))    # the exception type\n    print(inst.args)     # arguments stored in .args\n    print(inst)          # __str__ allows args to be printed directly,\n                         # but may be overridden in exception subclasses\n    x, y = inst.args     # unpack args\n    print('x =', x)\n    print('y =', y)\n"
+      ],
+      "reference": {
+        "stdout": "<class 'Exception'>\n('spam', 'eggs')\n('spam', 'eggs')\nx = spam\ny = eggs\n",
+        "stderr": ""
+      }
+    },
+    {
+      "id": "08.007",
+      "source": "https://docs.python.org/3.14/tutorial/errors.html#handling-exceptions",
+      "language": "python3",
+      "mode": "script",
+      "input": "import sys\n\ntry:\n    f = open('myfile.txt')\n    s = f.readline()\n    i = int(s.strip())\nexcept OSError as err:\n    print(\"OS error:\", err)\nexcept ValueError:\n    print(\"Could not convert data to an integer.\")\nexcept Exception as err:\n    print(f\"Unexpected {err=}, {type(err)=}\")\n    raise",
+      "reference": {
+        "status": 0,
+        "stdout": "",
+        "stderr": ""
+      },
+      "files": {
+        "myfile.txt": "42\nsecond line\n"
+      }
+    },
+    {
+      "id": "08.008",
+      "source": "https://docs.python.org/3.14/tutorial/errors.html#handling-exceptions",
+      "language": "python3",
+      "mode": "script",
+      "input": "for arg in sys.argv[1:]:\n    try:\n        f = open(arg, 'r')\n    except OSError:\n        print('cannot open', arg)\n    else:\n        print(arg, 'has', len(f.readlines()), 'lines')\n        f.close()",
+      "reference": {
+        "status": 0,
+        "stdout": "myfile.txt has 2 lines\ncannot open missing.txt\n",
+        "stderr": ""
+      },
+      "setup": "import sys",
+      "args": [
+        "myfile.txt",
+        "missing.txt"
+      ],
+      "files": {
+        "myfile.txt": "42\nsecond line\n"
+      }
+    },
+    {
+      "id": "08.009",
+      "source": "https://docs.python.org/3.14/tutorial/errors.html#handling-exceptions",
+      "language": "python3",
+      "mode": "repl",
+      "input": [
+        "def this_fails():\n    x = 1/0\n",
+        "try:\n    this_fails()\nexcept ZeroDivisionError as err:\n    print('Handling run-time error:', err)\n"
+      ],
+      "reference": {
+        "stdout": "Handling run-time error: division by zero\n",
+        "stderr": ""
+      }
+    },
+    {
+      "id": "08.010",
+      "source": "https://docs.python.org/3.14/tutorial/errors.html#raising-exceptions",
+      "language": "python3",
+      "mode": "repl",
+      "input": [
+        "raise NameError('HiThere')"
+      ],
+      "reference": {
+        "stdout": "",
+        "stderr": "NameError: HiThere\n"
+      }
+    },
+    {
+      "id": "08.011",
+      "source": "https://docs.python.org/3.14/tutorial/errors.html#raising-exceptions",
+      "language": "python3",
+      "mode": "script",
+      "input": "raise ValueError  # shorthand for 'raise ValueError()'",
+      "reference": {
+        "status": 1,
+        "stdout": "",
+        "stderr": "ValueError\n"
+      }
+    },
+    {
+      "id": "08.012",
+      "source": "https://docs.python.org/3.14/tutorial/errors.html#raising-exceptions",
+      "language": "python3",
+      "mode": "repl",
+      "input": [
+        "try:\n    raise NameError('HiThere')\nexcept NameError:\n    print('An exception flew by!')\n    raise\n"
+      ],
+      "reference": {
+        "stdout": "An exception flew by!\n",
+        "stderr": "NameError: HiThere\n"
+      }
+    },
+    {
+      "id": "08.013",
+      "source": "https://docs.python.org/3.14/tutorial/errors.html#exception-chaining",
+      "language": "python3",
+      "mode": "repl",
+      "input": [
+        "try:\n    open(\"database.sqlite\")\nexcept OSError:\n    raise RuntimeError(\"unable to handle error\")\n"
+      ],
+      "reference": {
+        "stdout": "",
+        "stderr": "FileNotFoundError: [Errno 2] No such file or directory: 'database.sqlite'\n\nDuring handling of the above exception, another exception occurred:\n\nRuntimeError: unable to handle error\n"
+      }
+    },
+    {
+      "id": "08.014",
+      "source": "https://docs.python.org/3.14/tutorial/errors.html#exception-chaining",
+      "language": "python3",
+      "mode": "script",
+      "input": "# exc must be exception instance or None.\nraise RuntimeError from exc",
+      "reference": {
+        "status": 1,
+        "stdout": "",
+        "stderr": "ValueError: example\n\nThe above exception was the direct cause of the following exception:\n\nRuntimeError\n"
+      },
+      "setup": "exc = ValueError(\"example\")"
+    },
+    {
+      "id": "08.015",
+      "source": "https://docs.python.org/3.14/tutorial/errors.html#exception-chaining",
+      "language": "python3",
+      "mode": "repl",
+      "input": [
+        "def func():\n    raise ConnectionError\n",
+        "try:\n    func()\nexcept ConnectionError as exc:\n    raise RuntimeError('Failed to open database') from exc\n"
+      ],
+      "reference": {
+        "stdout": "",
+        "stderr": "ConnectionError\n\nThe above exception was the direct cause of the following exception:\n\nRuntimeError: Failed to open database\n"
+      }
+    },
+    {
+      "id": "08.016",
+      "source": "https://docs.python.org/3.14/tutorial/errors.html#exception-chaining",
+      "language": "python3",
+      "mode": "repl",
+      "input": [
+        "try:\n    open('database.sqlite')\nexcept OSError:\n    raise RuntimeError from None\n"
+      ],
+      "reference": {
+        "stdout": "",
+        "stderr": "RuntimeError\n"
+      }
+    },
+    {
+      "id": "08.017",
+      "source": "https://docs.python.org/3.14/tutorial/errors.html#defining-clean-up-actions",
+      "language": "python3",
+      "mode": "repl",
+      "input": [
+        "try:\n    raise KeyboardInterrupt\nfinally:\n    print('Goodbye, world!')\n"
+      ],
+      "reference": {
+        "stdout": "Goodbye, world!\n",
+        "stderr": "KeyboardInterrupt\n"
+      }
+    },
+    {
+      "id": "08.018",
+      "source": "https://docs.python.org/3.14/tutorial/errors.html#defining-clean-up-actions",
+      "language": "python3",
+      "mode": "repl",
+      "input": [
+        "def bool_return():\n    try:\n        return True\n    finally:\n        return False\n",
+        "bool_return()"
+      ],
+      "reference": {
+        "stdout": "False\n",
+        "stderr": "SyntaxWarning: 'return' in a 'finally' block\n"
+      }
+    },
+    {
+      "id": "08.019",
+      "source": "https://docs.python.org/3.14/tutorial/errors.html#defining-clean-up-actions",
+      "language": "python3",
+      "mode": "repl",
+      "input": [
+        "def divide(x, y):\n    try:\n        result = x / y\n    except ZeroDivisionError:\n        print(\"division by zero!\")\n    else:\n        print(\"result is\", result)\n    finally:\n        print(\"executing finally clause\")\n",
+        "divide(2, 1)",
+        "divide(2, 0)",
+        "divide(\"2\", \"1\")"
+      ],
+      "reference": {
+        "stdout": "result is 2.0\nexecuting finally clause\ndivision by zero!\nexecuting finally clause\nexecuting finally clause\n",
+        "stderr": "TypeError: unsupported operand type(s) for /: 'str' and 'str'\n"
+      }
+    },
+    {
+      "id": "08.020",
+      "source": "https://docs.python.org/3.14/tutorial/errors.html#predefined-clean-up-actions",
+      "language": "python3",
+      "mode": "script",
+      "input": "for line in open(\"myfile.txt\"):\n    print(line, end=\"\")",
+      "reference": {
+        "status": 0,
+        "stdout": "42\nsecond line\n",
+        "stderr": ""
+      },
+      "files": {
+        "myfile.txt": "42\nsecond line\n"
+      }
+    },
+    {
+      "id": "08.021",
+      "source": "https://docs.python.org/3.14/tutorial/errors.html#predefined-clean-up-actions",
+      "language": "python3",
+      "mode": "script",
+      "input": "with open(\"myfile.txt\") as f:\n    for line in f:\n        print(line, end=\"\")",
+      "reference": {
+        "status": 0,
+        "stdout": "42\nsecond line\n",
+        "stderr": ""
+      },
+      "files": {
+        "myfile.txt": "42\nsecond line\n"
+      }
+    },
+    {
+      "id": "08.022",
+      "source": "https://docs.python.org/3.14/tutorial/errors.html#raising-and-handling-multiple-unrelated-exceptions",
+      "language": "python3",
+      "mode": "repl",
+      "input": [
+        "def f():\n    excs = [OSError('error 1'), SystemError('error 2')]\n    raise ExceptionGroup('there were problems', excs)\n",
+        "f()",
+        "try:\n    f()\nexcept Exception as e:\n    print(f'caught {type(e)}: {e}')\n"
+      ],
+      "reference": {
+        "stdout": "caught <class 'ExceptionGroup'>: there were problems (2 sub-exceptions)\n",
+        "stderr": "  + Exception Group Traceback (most recent call last):\n  | ExceptionGroup: there were problems (2 sub-exceptions)\n  +-+---------------- 1 ----------------\n    | OSError: error 1\n    +---------------- 2 ----------------\n    | SystemError: error 2\n    +------------------------------------\n"
+      }
+    },
+    {
+      "id": "08.023",
+      "source": "https://docs.python.org/3.14/tutorial/errors.html#raising-and-handling-multiple-unrelated-exceptions",
+      "language": "python3",
+      "mode": "repl",
+      "input": [
+        "def f():\n    raise ExceptionGroup(\n        \"group1\",\n        [\n            OSError(1),\n            SystemError(2),\n            ExceptionGroup(\n                \"group2\",\n                [\n                    OSError(3),\n                    RecursionError(4)\n                ]\n            )\n        ]\n    )\n",
+        "try:\n    f()\nexcept* OSError as e:\n    print(\"There were OSErrors\")\nexcept* SystemError as e:\n    print(\"There were SystemErrors\")\n"
+      ],
+      "reference": {
+        "stdout": "There were OSErrors\nThere were SystemErrors\n",
+        "stderr": "  + Exception Group Traceback (most recent call last):\n  | ExceptionGroup: group1 (1 sub-exception)\n  +-+---------------- 1 ----------------\n    | ExceptionGroup: group2 (1 sub-exception)\n    +-+---------------- 1 ----------------\n      | RecursionError: 4\n      +------------------------------------\n"
+      }
+    },
+    {
+      "id": "08.024",
+      "source": "https://docs.python.org/3.14/tutorial/errors.html#raising-and-handling-multiple-unrelated-exceptions",
+      "language": "python3",
+      "mode": "repl",
+      "input": [
+        "excs = []",
+        "for test in tests:\n    try:\n        test.run()\n    except Exception as e:\n        excs.append(e)\n",
+        "if excs:\n   raise ExceptionGroup(\"Test Failures\", excs)\n"
+      ],
+      "reference": {
+        "stdout": "",
+        "stderr": "  + Exception Group Traceback (most recent call last):\n  | ExceptionGroup: Test Failures (2 sub-exceptions)\n  +-+---------------- 1 ----------------\n    | ZeroDivisionError: division by zero\n    +---------------- 2 ----------------\n    | ValueError: invalid literal for int() with base 10: 'bad'\n    +------------------------------------\n"
+      },
+      "setup": "from types import SimpleNamespace\n\ntests = [SimpleNamespace(run=lambda: 1 / 0), SimpleNamespace(run=lambda: int(\"bad\"))]"
+    },
+    {
+      "id": "08.025",
+      "source": "https://docs.python.org/3.14/tutorial/errors.html#enriching-exceptions-with-notes",
+      "language": "python3",
+      "mode": "repl",
+      "input": [
+        "try:\n    raise TypeError('bad type')\nexcept Exception as e:\n    e.add_note('Add some information')\n    e.add_note('Add some more information')\n    raise\n"
+      ],
+      "reference": {
+        "stdout": "",
+        "stderr": "TypeError: bad type\nAdd some information\nAdd some more information\n"
+      }
+    },
+    {
+      "id": "08.026",
+      "source": "https://docs.python.org/3.14/tutorial/errors.html#enriching-exceptions-with-notes",
+      "language": "python3",
+      "mode": "repl",
+      "input": [
+        "def f():\n    raise OSError('operation failed')\n",
+        "excs = []",
+        "for i in range(3):\n    try:\n        f()\n    except Exception as e:\n        e.add_note(f'Happened in Iteration {i+1}')\n        excs.append(e)\n",
+        "raise ExceptionGroup('We have some problems', excs)"
+      ],
+      "reference": {
+        "stdout": "",
+        "stderr": "  + Exception Group Traceback (most recent call last):\n  | ExceptionGroup: We have some problems (3 sub-exceptions)\n  +-+---------------- 1 ----------------\n    | OSError: operation failed\n    | Happened in Iteration 1\n    +---------------- 2 ----------------\n    | OSError: operation failed\n    | Happened in Iteration 2\n    +---------------- 3 ----------------\n    | OSError: operation failed\n    | Happened in Iteration 3\n    +------------------------------------\n"
+      }
+    }
+  ]
+}

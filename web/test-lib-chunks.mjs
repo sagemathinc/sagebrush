@@ -12,7 +12,10 @@ const ok = (c, what) => { checks++; if (!c) { fails++; console.log("FAIL " + wha
 const mod = (path) => ({ path, code: "(function ($g, R) {})", lineMap: [] });
 const lib = { "core.py": "C = 1\n", "_matlab.py": "M = 1\n", "scipy/__init__.py": "\n", "other.py": "O = 1\n" };
 const packages = {
-  registry: { format: 1, modules: { "scipy.io": "@sagebrush/scipy-io@0.1.0", spare: "@sagebrush/spare@0.1.0" }, packages: {} },
+  registry: { format: 1, modules: { "scipy.io": "@sagebrush/scipy-io@0.1.0", spare: "@sagebrush/spare@0.1.0" }, packages: {
+    "@sagebrush/scipy-io@0.1.0": { dir: "scipy-io", root: "py", manifest_sha256: "0".repeat(64), files: { "py/scipy/io/__init__.py": "a".repeat(64), "py/scipy/io/matlab.py": "b".repeat(64) } },
+    "@sagebrush/spare@0.1.0": { dir: "spare", root: "py", manifest_sha256: "1".repeat(64), files: { "py/spare.py": "c".repeat(64) } },
+  } },
   files: { "scipy-io/py/scipy/io/__init__.py": "from .matlab import loadmat\n", "scipy-io/py/scipy/io/matlab.py": "def loadmat(): pass\n", "spare/py/spare.py": "S = 1\n" },
 };
 const rec = (modules) => ({ build: "b", modules });
@@ -41,7 +44,13 @@ ok(manifest.modes.matlab.at(-1) === "pkg-scipy-io" && manifest.modes.matlab.incl
 ok(!manifest.modes.matlab.includes("pkg-spare") && !manifest.modes.matlab.some((x) => /ghost/.test(x)), "...and no package it didn't import, nor one that doesn't exist");
 const allPre = Object.values(manifest.chunks).filter((c) => c.pre).flatMap((c) => Object.keys(body(c.pre).modules));
 ok(!allPre.includes("py|ghost") && !allPre.includes("py|io2"), "recorded code for a file no package or library has is in no chunk: " + JSON.stringify(allPre));
-ok(manifest.packages.files["scipy-io/py/scipy/io/matlab.py"] === "pkg-scipy-io", "the manifest maps each package file to its group");
+ok(manifest.packages.dirs["scipy-io"] === "pkg-scipy-io" && !("files" in manifest.packages), "the manifest maps each package's directory to its group, not each file");
+ok(Object.values(manifest.packages.registry.packages).every((e) => !("files" in e)) && manifest.packages.registry.packages["@sagebrush/scipy-io@0.1.0"].manifest_sha256 === "0".repeat(64), "the manifest's registry has no per-file pins, its other members kept");
+ok(JSON.stringify(body(g.src).pins) === JSON.stringify({ id: "@sagebrush/scipy-io@0.1.0", files: packages.registry.packages["@sagebrush/scipy-io@0.1.0"].files }), "the package's src chunk carries its id and pins: " + JSON.stringify(body(g.src).pins));
+ok(JSON.stringify(packages.registry.packages["@sagebrush/scipy-io@0.1.0"].files) === JSON.stringify({ "py/scipy/io/__init__.py": "a".repeat(64), "py/scipy/io/matlab.py": "b".repeat(64) }), "the registry passed in (the CLI's) is unchanged");
+let noEntry = "";
+try { libChunks(lib, recordings, "b", { registry: { packages: {} }, files: packages.files }); } catch (e) { noEntry = String(e.message); }
+ok(/has files but no registry entry/.test(noEntry), "a package's files without its registry entry are refused: " + noEntry);
 // (without packages: the library's chunks and modes as before)
 const plain = libChunks(lib, { py: recordings.py, matlab: rec({ "py|core": mod("core.py"), "py|_matlab": mod("_matlab.py") }) }, "b");
 ok(JSON.stringify(plain.manifest.modes.matlab) === JSON.stringify(["core", "matlab"]) && JSON.stringify(manifest.modes.matlab) === JSON.stringify(["core", "matlab", "mod-scipy", "pkg-scipy-io"]), "without packages, the library's start as before; with them, the same plus scipy's own group (not MATLAB's) and the package's: " + JSON.stringify([plain.manifest.modes.matlab, manifest.modes.matlab]));
@@ -72,6 +81,35 @@ ok(fl["_matlab_lu.py"] === "matlab-lu" && fl["_matlab_colamd.py"] === "matlab-lu
 ok(["_matlab_plot.py", "_matlab_lu_extra.py", "_matlab_colamd_extra.py", "_matlab_tex.py"].every((f) => fl[f] === "matlab-more") && fl["_matlab.py"] === "matlab", "the other MATLAB extras stay in matlab-more, _matlab in matlab: " + JSON.stringify(fl));
 ok(lu.manifest.chunks["matlab-lu"]?.src && !lu.manifest.chunks["matlab-lu"].pre && !lu.manifest.modes.matlab.includes("matlab-lu"), "matlab-lu: sources only, and no mode's start fetches it");
 ok(JSON.stringify(Object.keys(JSON.parse(lu.chunks.get(lu.manifest.chunks["matlab-lu"].src.file).toString()).files).sort()) === JSON.stringify(["_matlab_colamd.py", "_matlab_lu.py"]), "its chunk holds exactly those two files");
+// (MATLAB's data analysis and signal functions, _matlab_data, are their own group, matlab-data: sources only,
+// fetched by no start; a name that only starts alike stays in matlab-more)
+const md = libChunks({ "core.py": "", "_matlab.py": "", "_matlab_data.py": "D = 1\n", "_matlab_data_extra.py": "", "_matlab_plot.py": "" },
+  { py: rec({ "py|core": mod("core.py") }), matlab: rec({ "py|core": mod("core.py"), "py|_matlab": mod("_matlab.py") }) }, "b");
+ok(md.manifest.files["_matlab_data.py"] === "matlab-data" && md.manifest.files["_matlab_data_extra.py"] === "matlab-more" && md.manifest.files["_matlab_plot.py"] === "matlab-more", "_matlab_data: matlab-data; the others stay in matlab-more: " + JSON.stringify(md.manifest.files));
+ok(md.manifest.chunks["matlab-data"]?.src && !md.manifest.chunks["matlab-data"].pre && !md.manifest.modes.matlab.includes("matlab-data"), "matlab-data: sources only, and no mode's start fetches it");
+ok(JSON.stringify(Object.keys(JSON.parse(md.chunks.get(md.manifest.chunks["matlab-data"].src.file).toString()).files)) === JSON.stringify(["_matlab_data.py"]), "its chunk holds exactly _matlab_data.py");
+// (and MATLAB's function functions, _matlab_funfun, matlab-funfun, the same way)
+const mff = libChunks({ "core.py": "", "_matlab.py": "", "_matlab_funfun.py": "F = 1\n", "_matlab_funfun_extra.py": "" },
+  { py: rec({ "py|core": mod("core.py") }), matlab: rec({ "py|core": mod("core.py"), "py|_matlab": mod("_matlab.py") }) }, "b");
+ok(mff.manifest.files["_matlab_funfun.py"] === "matlab-funfun" && mff.manifest.files["_matlab_funfun_extra.py"] === "matlab-more", "_matlab_funfun: matlab-funfun; a name that only starts alike stays in matlab-more");
+ok(mff.manifest.chunks["matlab-funfun"]?.src && !mff.manifest.chunks["matlab-funfun"].pre && !mff.manifest.modes.matlab.includes("matlab-funfun"), "matlab-funfun: sources only, and no mode's start fetches it");
+// (and eigs, _matlab_eigs, matlab-eigs, the same way)
+const meg = libChunks({ "core.py": "", "_matlab.py": "", "_matlab_eigs.py": "E = 1\n", "_matlab_eigs_extra.py": "" },
+  { py: rec({ "py|core": mod("core.py") }), matlab: rec({ "py|core": mod("core.py"), "py|_matlab": mod("_matlab.py") }) }, "b");
+ok(meg.manifest.files["_matlab_eigs.py"] === "matlab-eigs" && meg.manifest.files["_matlab_eigs_extra.py"] === "matlab-more", "_matlab_eigs: matlab-eigs; a name that only starts alike stays in matlab-more");
+ok(meg.manifest.chunks["matlab-eigs"]?.src && !meg.manifest.chunks["matlab-eigs"].pre && !meg.manifest.modes.matlab.includes("matlab-eigs"), "matlab-eigs: sources only, and no mode's start fetches it");
+// (and the ODE solvers, _matlab_ode, matlab-ode, the same way; _matlab_ode_stiff stays in matlab-more)
+const mod_ = libChunks({ "core.py": "", "_matlab.py": "", "_matlab_ode.py": "O = 1\n", "_matlab_ode_stiff.py": "" },
+  { py: rec({ "py|core": mod("core.py") }), matlab: rec({ "py|core": mod("core.py"), "py|_matlab": mod("_matlab.py") }) }, "b");
+ok(mod_.manifest.files["_matlab_ode.py"] === "matlab-ode" && mod_.manifest.files["_matlab_ode_stiff.py"] === "matlab-more", "_matlab_ode: matlab-ode; _matlab_ode_stiff stays in matlab-more");
+ok(mod_.manifest.chunks["matlab-ode"]?.src && !mod_.manifest.chunks["matlab-ode"].pre && !mod_.manifest.modes.matlab.includes("matlab-ode"), "matlab-ode: sources only, and no mode's start fetches it");
+// (MATLAB's matrix functions, _matlab_matfun, are their own group too, matlab-matfun: sources only, fetched by no
+// start; a name that only starts alike stays in matlab-more)
+const mf = libChunks({ "core.py": "", "_matlab.py": "", "_matlab_matfun.py": "M = 1\n", "_matlab_matfun_extra.py": "", "_matlab_plot.py": "" },
+  { py: rec({ "py|core": mod("core.py") }), matlab: rec({ "py|core": mod("core.py"), "py|_matlab": mod("_matlab.py") }) }, "b");
+ok(mf.manifest.files["_matlab_matfun.py"] === "matlab-matfun" && mf.manifest.files["_matlab_matfun_extra.py"] === "matlab-more" && mf.manifest.files["_matlab_plot.py"] === "matlab-more", "_matlab_matfun: matlab-matfun; the others stay in matlab-more: " + JSON.stringify(mf.manifest.files));
+ok(mf.manifest.chunks["matlab-matfun"]?.src && !mf.manifest.chunks["matlab-matfun"].pre && !mf.manifest.modes.matlab.includes("matlab-matfun"), "matlab-matfun: sources only, and no mode's start fetches it");
+ok(JSON.stringify(Object.keys(JSON.parse(mf.chunks.get(mf.manifest.chunks["matlab-matfun"].src.file).toString()).files)) === JSON.stringify(["_matlab_matfun.py"]), "its chunk holds exactly _matlab_matfun.py");
 const luRec = libChunks({ "core.py": "", "_matlab.py": "", "_matlab_lu.py": "" }, { py: rec({}), matlab: rec({ "py|_matlab": mod("_matlab.py"), "py|_matlab_lu": mod("_matlab_lu.py") }) }, "b");
 ok(luRec.manifest.files["_matlab_lu.py"] === "matlab", "a start that compiled _matlab_lu keeps it in its own group (the recordings first)");
 // (live data, fredapi, yfinance and their bridge _sbdata_live, is one group, mod-live-data: three top-level
@@ -100,6 +138,12 @@ ok(sageDomainRoot("_sage_graph", noStart, { _sage_graph: ["sage_plot"] }) === "_
   "_sage_graph (DEPS: sage_plot) keeps its own group; _sage_crystals (DEPS: _sage_lie) still follows");
 ok(fe["sagebrush/__init__.py"] === "sage-more", "the sagebrush package stays in sage-more: " + JSON.stringify(fe));
 ok(ec.manifest.chunks["mod-sage-ec-ff"]?.src && !ec.manifest.chunks["mod-sage-ec-ff"].pre && !ec.manifest.modes.sage.includes("mod-sage-ec-ff"), "mod-sage-ec-ff: sources only, and Sage mode's start doesn't fetch it");
+// (GF(p) echelon's binary route, _sage_ffmat_bin, is its own group, mod-sage-ffmat-bin, apart from the
+// _sage_ffmat that Magma's start loads (mod-sage-ffmat): that start fetches none of it)
+const fb = libChunks({ "core.py": "", "_magma.py": "", "_sage_ffmat.py": "M = 1\n", "_sage_ffmat_bin.py": "B = 1\n" },
+  { py: rec({ "py|core": mod("core.py") }), magma: rec({ "py|core": mod("core.py"), "py|_magma": mod("_magma.py"), "py|_sage_ffmat": mod("_sage_ffmat.py") }) }, "b");
+ok(fb.manifest.files["_sage_ffmat.py"] === "mod-sage-ffmat" && fb.manifest.files["_sage_ffmat_bin.py"] === "mod-sage-ffmat-bin", "_sage_ffmat: mod-sage-ffmat, _sage_ffmat_bin: mod-sage-ffmat-bin: " + JSON.stringify(fb.manifest.files));
+ok(fb.manifest.chunks["mod-sage-ffmat-bin"]?.src && !fb.manifest.chunks["mod-sage-ffmat-bin"].pre && Object.values(fb.manifest.modes).every((g) => !g.includes("mod-sage-ffmat-bin")), "mod-sage-ffmat-bin: sources only, and no mode's start fetches it");
 // (Rill's routing, design/rill.md §6.1 and §6.5: Rill's start is checked last, so a file another start uses stays in
 // core, sci or sage; the start's own files are rill; Rill's other files go by family, never mod-rill; no other mode's
 // start fetches a Rill group; and the offline inventory's Rill item owns every rill-* group)
@@ -173,5 +217,9 @@ ok(["sprig", "sprig-more", "sprig-plot"].every((g) => itemOfGroup(g) === "sprig"
   try { familyViolation("posixpath.py", "sci") && (() => { throw new Error(familyViolation("posixpath.py", "sci")); })(); } catch (e) { refused = String(e.message); }
   ok(/posixpath\.py is in the sci group, but isn't one of sci's own files/.test(refused), "...and says which file and group: " + refused);
 }
+// (numpy._ufunc_loops, which numpy imports on a ufunc call's first dtype=, signature= or casting='no' or 'equiv': its
+// own group, neither numpy's other lazy files' (mod-numpy) nor, while sci's start doesn't import it, sci's)
+ok(groupOf("numpy/_ufunc_loops.py", { py: new Set(["core.py"]), sci: new Set(["numpy/__init__.py"]) }) === "mod-numpy-ufunc-loops" && groupOf("numpy/_linalg_complex.py", { py: new Set(["core.py"]), sci: new Set(["numpy/__init__.py"]) }) === "mod-numpy",
+  "numpy._ufunc_loops is mod-numpy-ufunc-loops, numpy's other lazy files mod-numpy");
 console.log(`${checks - fails}/${checks} checks passed`);
 process.exit(fails ? 1 : 0);

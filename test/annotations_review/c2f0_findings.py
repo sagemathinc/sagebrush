@@ -1,4 +1,4 @@
-# astra's lazy-annotations 2f02dd88 findings (CORR-2F0-1); her raw-write
+# the correctness review's lazy-annotations 2f02dd88 findings (CORR-2F0-1); her raw-write
 # case (CORR-2F0-2) is refused instead: test/annotations-review.test.ts
 class M(type):
     @classmethod

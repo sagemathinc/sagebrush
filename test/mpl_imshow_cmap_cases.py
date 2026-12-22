@@ -43,3 +43,11 @@ print("infinities", pixels(fig))
 fig, ax = plt.subplots()
 ax.imshow(B, cmap="viridis")
 print("infinities viridis", pixels(fig))
+# (equal color limits, a constant array or vmin == vmax: matplotlib's Normalize gives 0, the first color)
+for label, X, kw in [("constant viridis", np.full((2, 2), 2.0), {"cmap": "viridis"}),
+                     ("constant listed", np.full((2, 2), 2.0), {"cmap": ListedColormap(["red", (0, 1, 0, 0.5), "blue"])}),
+                     ("one finite", np.array([[np.inf, -np.inf, 1.0]]), {"cmap": "viridis"}),
+                     ("equal vmin vmax", np.array([[0.0, 1.0, 2.0]]), {"cmap": "viridis", "vmin": 1.0, "vmax": 1.0})]:
+    fig, ax = plt.subplots()
+    ax.imshow(X, **kw)
+    print(label, pixels(fig))

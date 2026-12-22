@@ -1,0 +1,499 @@
+{
+  "chapter": 6,
+  "source": "https://docs.python.org/3.14/tutorial/modules.html",
+  "oracle": "CPython 3.14.10",
+  "cases": [
+    {
+      "id": "06.001",
+      "source": "https://docs.python.org/3.14/tutorial/modules.html#modules",
+      "language": "python3",
+      "mode": "script",
+      "input": "# Fibonacci numbers module\n\ndef fib(n):\n    \"\"\"Write Fibonacci series up to n.\"\"\"\n    a, b = 0, 1\n    while a < n:\n        print(a, end=' ')\n        a, b = b, a+b\n    print()\n\ndef fib2(n):\n    \"\"\"Return Fibonacci series up to n.\"\"\"\n    result = []\n    a, b = 0, 1\n    while a < n:\n        result.append(a)\n        a, b = b, a+b\n    return result",
+      "reference": {
+        "status": 0,
+        "stdout": "",
+        "stderr": ""
+      }
+    },
+    {
+      "id": "06.002",
+      "source": "https://docs.python.org/3.14/tutorial/modules.html#modules",
+      "language": "python3",
+      "mode": "repl",
+      "input": [
+        "import fibo"
+      ],
+      "reference": {
+        "stdout": "",
+        "stderr": ""
+      },
+      "files": {
+        "fibo.py": "# Fibonacci numbers module\n\ndef fib(n):\n    \"\"\"Write Fibonacci series up to n.\"\"\"\n    a, b = 0, 1\n    while a < n:\n        print(a, end=' ')\n        a, b = b, a+b\n    print()\n\ndef fib2(n):\n    \"\"\"Return Fibonacci series up to n.\"\"\"\n    result = []\n    a, b = 0, 1\n    while a < n:\n        result.append(a)\n        a, b = b, a+b\n    return result\n"
+      }
+    },
+    {
+      "id": "06.003",
+      "source": "https://docs.python.org/3.14/tutorial/modules.html#modules",
+      "language": "python3",
+      "mode": "repl",
+      "input": [
+        "fibo.fib(1000)",
+        "fibo.fib2(100)",
+        "fibo.__name__"
+      ],
+      "reference": {
+        "stdout": "0 1 1 2 3 5 8 13 21 34 55 89 144 233 377 610 987 \n[0, 1, 1, 2, 3, 5, 8, 13, 21, 34, 55, 89]\n'fibo'\n",
+        "stderr": ""
+      },
+      "setup": "import fibo",
+      "files": {
+        "fibo.py": "# Fibonacci numbers module\n\ndef fib(n):\n    \"\"\"Write Fibonacci series up to n.\"\"\"\n    a, b = 0, 1\n    while a < n:\n        print(a, end=' ')\n        a, b = b, a+b\n    print()\n\ndef fib2(n):\n    \"\"\"Return Fibonacci series up to n.\"\"\"\n    result = []\n    a, b = 0, 1\n    while a < n:\n        result.append(a)\n        a, b = b, a+b\n    return result\n"
+      }
+    },
+    {
+      "id": "06.004",
+      "source": "https://docs.python.org/3.14/tutorial/modules.html#modules",
+      "language": "python3",
+      "mode": "repl",
+      "input": [
+        "fib = fibo.fib",
+        "fib(500)"
+      ],
+      "reference": {
+        "stdout": "0 1 1 2 3 5 8 13 21 34 55 89 144 233 377 \n",
+        "stderr": ""
+      },
+      "setup": "import fibo",
+      "files": {
+        "fibo.py": "# Fibonacci numbers module\n\ndef fib(n):\n    \"\"\"Write Fibonacci series up to n.\"\"\"\n    a, b = 0, 1\n    while a < n:\n        print(a, end=' ')\n        a, b = b, a+b\n    print()\n\ndef fib2(n):\n    \"\"\"Return Fibonacci series up to n.\"\"\"\n    result = []\n    a, b = 0, 1\n    while a < n:\n        result.append(a)\n        a, b = b, a+b\n    return result\n"
+      }
+    },
+    {
+      "id": "06.005",
+      "source": "https://docs.python.org/3.14/tutorial/modules.html#more-on-modules",
+      "language": "python3",
+      "mode": "repl",
+      "input": [
+        "from fibo import fib, fib2",
+        "fib(500)"
+      ],
+      "reference": {
+        "stdout": "0 1 1 2 3 5 8 13 21 34 55 89 144 233 377 \n",
+        "stderr": ""
+      },
+      "files": {
+        "fibo.py": "# Fibonacci numbers module\n\ndef fib(n):\n    \"\"\"Write Fibonacci series up to n.\"\"\"\n    a, b = 0, 1\n    while a < n:\n        print(a, end=' ')\n        a, b = b, a+b\n    print()\n\ndef fib2(n):\n    \"\"\"Return Fibonacci series up to n.\"\"\"\n    result = []\n    a, b = 0, 1\n    while a < n:\n        result.append(a)\n        a, b = b, a+b\n    return result\n"
+      }
+    },
+    {
+      "id": "06.006",
+      "source": "https://docs.python.org/3.14/tutorial/modules.html#more-on-modules",
+      "language": "python3",
+      "mode": "repl",
+      "input": [
+        "from fibo import *",
+        "fib(500)"
+      ],
+      "reference": {
+        "stdout": "0 1 1 2 3 5 8 13 21 34 55 89 144 233 377 \n",
+        "stderr": ""
+      },
+      "files": {
+        "fibo.py": "# Fibonacci numbers module\n\ndef fib(n):\n    \"\"\"Write Fibonacci series up to n.\"\"\"\n    a, b = 0, 1\n    while a < n:\n        print(a, end=' ')\n        a, b = b, a+b\n    print()\n\ndef fib2(n):\n    \"\"\"Return Fibonacci series up to n.\"\"\"\n    result = []\n    a, b = 0, 1\n    while a < n:\n        result.append(a)\n        a, b = b, a+b\n    return result\n"
+      }
+    },
+    {
+      "id": "06.007",
+      "source": "https://docs.python.org/3.14/tutorial/modules.html#more-on-modules",
+      "language": "python3",
+      "mode": "repl",
+      "input": [
+        "import fibo as fib",
+        "fib.fib(500)"
+      ],
+      "reference": {
+        "stdout": "0 1 1 2 3 5 8 13 21 34 55 89 144 233 377 \n",
+        "stderr": ""
+      },
+      "files": {
+        "fibo.py": "# Fibonacci numbers module\n\ndef fib(n):\n    \"\"\"Write Fibonacci series up to n.\"\"\"\n    a, b = 0, 1\n    while a < n:\n        print(a, end=' ')\n        a, b = b, a+b\n    print()\n\ndef fib2(n):\n    \"\"\"Return Fibonacci series up to n.\"\"\"\n    result = []\n    a, b = 0, 1\n    while a < n:\n        result.append(a)\n        a, b = b, a+b\n    return result\n"
+      }
+    },
+    {
+      "id": "06.008",
+      "source": "https://docs.python.org/3.14/tutorial/modules.html#more-on-modules",
+      "language": "python3",
+      "mode": "repl",
+      "input": [
+        "from fibo import fib as fibonacci",
+        "fibonacci(500)"
+      ],
+      "reference": {
+        "stdout": "0 1 1 2 3 5 8 13 21 34 55 89 144 233 377 \n",
+        "stderr": ""
+      },
+      "files": {
+        "fibo.py": "# Fibonacci numbers module\n\ndef fib(n):\n    \"\"\"Write Fibonacci series up to n.\"\"\"\n    a, b = 0, 1\n    while a < n:\n        print(a, end=' ')\n        a, b = b, a+b\n    print()\n\ndef fib2(n):\n    \"\"\"Return Fibonacci series up to n.\"\"\"\n    result = []\n    a, b = 0, 1\n    while a < n:\n        result.append(a)\n        a, b = b, a+b\n    return result\n"
+      }
+    },
+    {
+      "id": "06.009",
+      "source": "https://docs.python.org/3.14/tutorial/modules.html#executing-modules-as-scripts",
+      "language": "python3",
+      "mode": "shell",
+      "input": "python fibo.py <arguments>",
+      "reference": null,
+      "skip": "Shell command template with a placeholder argument."
+    },
+    {
+      "id": "06.010",
+      "source": "https://docs.python.org/3.14/tutorial/modules.html#executing-modules-as-scripts",
+      "language": "python3",
+      "mode": "script",
+      "input": "if __name__ == \"__main__\":\n    import sys\n    fib(int(sys.argv[1]))",
+      "reference": {
+        "status": 0,
+        "stdout": "0 1 1 2 3 5 8 13 21 34 \n",
+        "stderr": ""
+      },
+      "filename": "fibo.py",
+      "setup": "# Fibonacci numbers module\n\ndef fib(n):\n    \"\"\"Write Fibonacci series up to n.\"\"\"\n    a, b = 0, 1\n    while a < n:\n        print(a, end=' ')\n        a, b = b, a+b\n    print()\n\ndef fib2(n):\n    \"\"\"Return Fibonacci series up to n.\"\"\"\n    result = []\n    a, b = 0, 1\n    while a < n:\n        result.append(a)\n        a, b = b, a+b\n    return result\n",
+      "args": [
+        "50"
+      ]
+    },
+    {
+      "id": "06.011",
+      "source": "https://docs.python.org/3.14/tutorial/modules.html#executing-modules-as-scripts",
+      "language": "shell-session",
+      "mode": "invoke",
+      "input": "python fibo.py 50",
+      "reference": {
+        "status": 0,
+        "stdout": "0 1 1 2 3 5 8 13 21 34 \n",
+        "stderr": ""
+      },
+      "args": [
+        "50"
+      ],
+      "files": {
+        "fibo.py": "# Fibonacci numbers module\n\ndef fib(n):\n    \"\"\"Write Fibonacci series up to n.\"\"\"\n    a, b = 0, 1\n    while a < n:\n        print(a, end=' ')\n        a, b = b, a+b\n    print()\n\ndef fib2(n):\n    \"\"\"Return Fibonacci series up to n.\"\"\"\n    result = []\n    a, b = 0, 1\n    while a < n:\n        result.append(a)\n        a, b = b, a+b\n    return result\n\nif __name__ == \"__main__\":\n    import sys\n    fib(int(sys.argv[1]))\n"
+      },
+      "filename": "fibo.py"
+    },
+    {
+      "id": "06.012",
+      "source": "https://docs.python.org/3.14/tutorial/modules.html#executing-modules-as-scripts",
+      "language": "python3",
+      "mode": "repl",
+      "input": [
+        "import fibo"
+      ],
+      "reference": {
+        "stdout": "",
+        "stderr": ""
+      },
+      "files": {
+        "fibo.py": "# Fibonacci numbers module\n\ndef fib(n):\n    \"\"\"Write Fibonacci series up to n.\"\"\"\n    a, b = 0, 1\n    while a < n:\n        print(a, end=' ')\n        a, b = b, a+b\n    print()\n\ndef fib2(n):\n    \"\"\"Return Fibonacci series up to n.\"\"\"\n    result = []\n    a, b = 0, 1\n    while a < n:\n        result.append(a)\n        a, b = b, a+b\n    return result\n"
+      }
+    },
+    {
+      "id": "06.013",
+      "source": "https://docs.python.org/3.14/tutorial/modules.html#standard-modules",
+      "language": "python3",
+      "mode": "repl",
+      "input": [
+        "import sys",
+        "sys.ps1",
+        "sys.ps2",
+        "sys.ps1 = 'C> '",
+        "print('Yuck!')"
+      ],
+      "reference": {
+        "stdout": "'>>> '\n'... '\nYuck!\n",
+        "stderr": ">>> >>> >>> >>> >>> >>> >>> C> C> C> C> "
+      },
+      "compare": "prompts"
+    },
+    {
+      "id": "06.014",
+      "source": "https://docs.python.org/3.14/tutorial/modules.html#standard-modules",
+      "language": "python3",
+      "mode": "repl",
+      "input": [
+        "import sys",
+        "sys.path.append('extra_modules')"
+      ],
+      "reference": {
+        "stdout": "",
+        "stderr": ""
+      },
+      "adaptation": "Illustrative absolute path replaced with a relative name."
+    },
+    {
+      "id": "06.015",
+      "source": "https://docs.python.org/3.14/tutorial/modules.html#the-dir-function",
+      "language": "python3",
+      "mode": "repl",
+      "input": [
+        "import fibo, sys",
+        "dir(fibo)",
+        "dir(sys)"
+      ],
+      "reference": {
+        "stdout": "['__builtins__', '__cached__', '__doc__', '__file__', '__loader__', '__name__', '__package__', '__spec__', 'fib', 'fib2']\n['__breakpointhook__', '__displayhook__', '__doc__', '__excepthook__', '__interactivehook__', '__loader__', '__name__', '__package__', '__spec__', '__stderr__', '__stdin__', '__stdout__', '__unraisablehook__', '_base_executable', '_baserepl', '_clear_internal_caches', '_clear_type_cache', '_clear_type_descriptors', '_current_exceptions', '_current_frames', '_debugmallocstats', '_dump_tracelets', '_framework', '_get_cpu_count_config', '_getframe', '_getframemodulename', '_git', '_home', '_is_gil_enabled', '_is_immortal', '_is_interned', '_jit', '_setprofileallthreads', '_settraceallthreads', '_stdlib_dir', '_xoptions', 'abiflags', 'activate_stack_trampoline', 'addaudithook', 'api_version', 'argv', 'audit', 'base_exec_prefix', 'base_prefix', 'breakpointhook', 'builtin_module_names', 'byteorder', 'call_tracing', 'copyright', 'deactivate_stack_trampoline', 'displayhook', 'dont_write_bytecode', 'exc_info', 'excepthook', 'exception', 'exec_prefix', 'executable', 'exit', 'flags', 'float_info', 'float_repr_style', 'get_asyncgen_hooks', 'get_coroutine_origin_tracking_depth', 'get_int_max_str_digits', 'getallocatedblocks', 'getdefaultencoding', 'getdlopenflags', 'getfilesystemencodeerrors', 'getfilesystemencoding', 'getprofile', 'getrecursionlimit', 'getrefcount', 'getsizeof', 'getswitchinterval', 'gettrace', 'getunicodeinternedsize', 'hash_info', 'hexversion', 'implementation', 'int_info', 'intern', 'is_finalizing', 'is_remote_debug_enabled', 'is_stack_trampoline_active', 'maxsize', 'maxunicode', 'meta_path', 'modules', 'monitoring', 'orig_argv', 'path', 'path_hooks', 'path_importer_cache', 'platform', 'platlibdir', 'prefix', 'ps1', 'ps2', 'pycache_prefix', 'remote_exec', 'set_asyncgen_hooks', 'set_coroutine_origin_tracking_depth', 'set_int_max_str_digits', 'setdlopenflags', 'setprofile', 'setrecursionlimit', 'setswitchinterval', 'settrace', 'stderr', 'stdin', 'stdlib_module_names', 'stdout', 'thread_info', 'unraisablehook', 'version', 'version_info', 'warnoptions']\n",
+        "stderr": ""
+      },
+      "files": {
+        "fibo.py": "# Fibonacci numbers module\n\ndef fib(n):\n    \"\"\"Write Fibonacci series up to n.\"\"\"\n    a, b = 0, 1\n    while a < n:\n        print(a, end=' ')\n        a, b = b, a+b\n    print()\n\ndef fib2(n):\n    \"\"\"Return Fibonacci series up to n.\"\"\"\n    result = []\n    a, b = 0, 1\n    while a < n:\n        result.append(a)\n        a, b = b, a+b\n    return result\n"
+      }
+    },
+    {
+      "id": "06.016",
+      "source": "https://docs.python.org/3.14/tutorial/modules.html#the-dir-function",
+      "language": "python3",
+      "mode": "repl",
+      "input": [
+        "a = [1, 2, 3, 4, 5]",
+        "import fibo",
+        "fib = fibo.fib",
+        "dir()"
+      ],
+      "reference": {
+        "stdout": "['__builtins__', '__doc__', '__loader__', '__name__', '__package__', '__spec__', 'a', 'fib', 'fibo', 'sys']\n",
+        "stderr": ""
+      },
+      "setup": "import sys",
+      "files": {
+        "fibo.py": "# Fibonacci numbers module\n\ndef fib(n):\n    \"\"\"Write Fibonacci series up to n.\"\"\"\n    a, b = 0, 1\n    while a < n:\n        print(a, end=' ')\n        a, b = b, a+b\n    print()\n\ndef fib2(n):\n    \"\"\"Return Fibonacci series up to n.\"\"\"\n    result = []\n    a, b = 0, 1\n    while a < n:\n        result.append(a)\n        a, b = b, a+b\n    return result\n"
+      }
+    },
+    {
+      "id": "06.017",
+      "source": "https://docs.python.org/3.14/tutorial/modules.html#the-dir-function",
+      "language": "python3",
+      "mode": "repl",
+      "input": [
+        "import builtins",
+        "dir(builtins)"
+      ],
+      "reference": {
+        "stdout": "['ArithmeticError', 'AssertionError', 'AttributeError', 'BaseException', 'BaseExceptionGroup', 'BlockingIOError', 'BrokenPipeError', 'BufferError', 'BytesWarning', 'ChildProcessError', 'ConnectionAbortedError', 'ConnectionError', 'ConnectionRefusedError', 'ConnectionResetError', 'DeprecationWarning', 'EOFError', 'Ellipsis', 'EncodingWarning', 'EnvironmentError', 'Exception', 'ExceptionGroup', 'False', 'FileExistsError', 'FileNotFoundError', 'FloatingPointError', 'FutureWarning', 'GeneratorExit', 'IOError', 'ImportError', 'ImportWarning', 'IndentationError', 'IndexError', 'InterruptedError', 'IsADirectoryError', 'KeyError', 'KeyboardInterrupt', 'LookupError', 'MemoryError', 'ModuleNotFoundError', 'NameError', 'None', 'NotADirectoryError', 'NotImplemented', 'NotImplementedError', 'OSError', 'OverflowError', 'PendingDeprecationWarning', 'PermissionError', 'ProcessLookupError', 'PythonFinalizationError', 'RecursionError', 'ReferenceError', 'ResourceWarning', 'RuntimeError', 'RuntimeWarning', 'StopAsyncIteration', 'StopIteration', 'SyntaxError', 'SyntaxWarning', 'SystemError', 'SystemExit', 'TabError', 'TimeoutError', 'True', 'TypeError', 'UnboundLocalError', 'UnicodeDecodeError', 'UnicodeEncodeError', 'UnicodeError', 'UnicodeTranslateError', 'UnicodeWarning', 'UserWarning', 'ValueError', 'Warning', 'ZeroDivisionError', '_IncompleteInputError', '__build_class__', '__debug__', '__doc__', '__import__', '__loader__', '__name__', '__package__', '__spec__', 'abs', 'aiter', 'all', 'anext', 'any', 'ascii', 'bin', 'bool', 'breakpoint', 'bytearray', 'bytes', 'callable', 'chr', 'classmethod', 'compile', 'complex', 'copyright', 'credits', 'delattr', 'dict', 'dir', 'divmod', 'enumerate', 'eval', 'exec', 'exit', 'filter', 'float', 'format', 'frozenset', 'getattr', 'globals', 'hasattr', 'hash', 'help', 'hex', 'id', 'input', 'int', 'isinstance', 'issubclass', 'iter', 'len', 'license', 'list', 'locals', 'map', 'max', 'memoryview', 'min', 'next', 'object', 'oct', 'open', 'ord', 'pow', 'print', 'property', 'quit', 'range', 'repr', 'reversed', 'round', 'set', 'setattr', 'slice', 'sorted', 'staticmethod', 'str', 'sum', 'super', 'tuple', 'type', 'vars', 'zip']\n",
+        "stderr": ""
+      }
+    },
+    {
+      "id": "06.018",
+      "source": "https://docs.python.org/3.14/tutorial/modules.html#packages",
+      "language": "text",
+      "mode": "script",
+      "input": "sound/                          Top-level package\n      __init__.py               Initialize the sound package\n      formats/                  Subpackage for file format conversions\n              __init__.py\n              wavread.py\n              wavwrite.py\n              aiffread.py\n              aiffwrite.py\n              auread.py\n              auwrite.py\n              ...\n      effects/                  Subpackage for sound effects\n              __init__.py\n              echo.py\n              surround.py\n              reverse.py\n              ...\n      filters/                  Subpackage for filters\n              __init__.py\n              equalizer.py\n              vocoder.py\n              karaoke.py\n              ...",
+      "reference": null,
+      "skip": "Package layout diagram."
+    },
+    {
+      "id": "06.019",
+      "source": "https://docs.python.org/3.14/tutorial/modules.html#packages",
+      "language": "python3",
+      "mode": "script",
+      "input": "import sound.effects.echo",
+      "reference": {
+        "status": 0,
+        "stdout": "",
+        "stderr": ""
+      },
+      "files": {
+        "sound/__init__.py": "",
+        "sound/formats/__init__.py": "",
+        "sound/effects/__init__.py": "__all__ = ['echo', 'surround', 'reverse']\n",
+        "sound/effects/echo.py": "def echofilter(input, output, delay, atten):\n    print(input, output, delay, atten)\n",
+        "sound/effects/surround.py": "",
+        "sound/effects/reverse.py": "",
+        "sound/filters/__init__.py": "",
+        "sound/filters/equalizer.py": ""
+      }
+    },
+    {
+      "id": "06.020",
+      "source": "https://docs.python.org/3.14/tutorial/modules.html#packages",
+      "language": "python3",
+      "mode": "script",
+      "input": "sound.effects.echo.echofilter(input, output, delay=0.7, atten=4)",
+      "reference": {
+        "status": 0,
+        "stdout": "in out 0.7 4\n",
+        "stderr": ""
+      },
+      "setup": "import sound.effects.echo\n\ninput, output = 'in', 'out'",
+      "files": {
+        "sound/__init__.py": "",
+        "sound/formats/__init__.py": "",
+        "sound/effects/__init__.py": "__all__ = ['echo', 'surround', 'reverse']\n",
+        "sound/effects/echo.py": "def echofilter(input, output, delay, atten):\n    print(input, output, delay, atten)\n",
+        "sound/effects/surround.py": "",
+        "sound/effects/reverse.py": "",
+        "sound/filters/__init__.py": "",
+        "sound/filters/equalizer.py": ""
+      }
+    },
+    {
+      "id": "06.021",
+      "source": "https://docs.python.org/3.14/tutorial/modules.html#packages",
+      "language": "python3",
+      "mode": "script",
+      "input": "from sound.effects import echo",
+      "reference": {
+        "status": 0,
+        "stdout": "",
+        "stderr": ""
+      },
+      "files": {
+        "sound/__init__.py": "",
+        "sound/formats/__init__.py": "",
+        "sound/effects/__init__.py": "__all__ = ['echo', 'surround', 'reverse']\n",
+        "sound/effects/echo.py": "def echofilter(input, output, delay, atten):\n    print(input, output, delay, atten)\n",
+        "sound/effects/surround.py": "",
+        "sound/effects/reverse.py": "",
+        "sound/filters/__init__.py": "",
+        "sound/filters/equalizer.py": ""
+      }
+    },
+    {
+      "id": "06.022",
+      "source": "https://docs.python.org/3.14/tutorial/modules.html#packages",
+      "language": "python3",
+      "mode": "script",
+      "input": "echo.echofilter(input, output, delay=0.7, atten=4)",
+      "reference": {
+        "status": 0,
+        "stdout": "in out 0.7 4\n",
+        "stderr": ""
+      },
+      "setup": "from sound.effects import echo\n\ninput, output = 'in', 'out'",
+      "files": {
+        "sound/__init__.py": "",
+        "sound/formats/__init__.py": "",
+        "sound/effects/__init__.py": "__all__ = ['echo', 'surround', 'reverse']\n",
+        "sound/effects/echo.py": "def echofilter(input, output, delay, atten):\n    print(input, output, delay, atten)\n",
+        "sound/effects/surround.py": "",
+        "sound/effects/reverse.py": "",
+        "sound/filters/__init__.py": "",
+        "sound/filters/equalizer.py": ""
+      }
+    },
+    {
+      "id": "06.023",
+      "source": "https://docs.python.org/3.14/tutorial/modules.html#packages",
+      "language": "python3",
+      "mode": "script",
+      "input": "from sound.effects.echo import echofilter",
+      "reference": {
+        "status": 0,
+        "stdout": "",
+        "stderr": ""
+      },
+      "files": {
+        "sound/__init__.py": "",
+        "sound/formats/__init__.py": "",
+        "sound/effects/__init__.py": "__all__ = ['echo', 'surround', 'reverse']\n",
+        "sound/effects/echo.py": "def echofilter(input, output, delay, atten):\n    print(input, output, delay, atten)\n",
+        "sound/effects/surround.py": "",
+        "sound/effects/reverse.py": "",
+        "sound/filters/__init__.py": "",
+        "sound/filters/equalizer.py": ""
+      }
+    },
+    {
+      "id": "06.024",
+      "source": "https://docs.python.org/3.14/tutorial/modules.html#packages",
+      "language": "python3",
+      "mode": "script",
+      "input": "echofilter(input, output, delay=0.7, atten=4)",
+      "reference": {
+        "status": 0,
+        "stdout": "in out 0.7 4\n",
+        "stderr": ""
+      },
+      "setup": "from sound.effects.echo import echofilter\n\ninput, output = 'in', 'out'",
+      "files": {
+        "sound/__init__.py": "",
+        "sound/formats/__init__.py": "",
+        "sound/effects/__init__.py": "__all__ = ['echo', 'surround', 'reverse']\n",
+        "sound/effects/echo.py": "def echofilter(input, output, delay, atten):\n    print(input, output, delay, atten)\n",
+        "sound/effects/surround.py": "",
+        "sound/effects/reverse.py": "",
+        "sound/filters/__init__.py": "",
+        "sound/filters/equalizer.py": ""
+      }
+    },
+    {
+      "id": "06.025",
+      "source": "https://docs.python.org/3.14/tutorial/modules.html#importing-from-a-package",
+      "language": "python3",
+      "mode": "script",
+      "input": "__all__ = [\"echo\", \"surround\", \"reverse\"]",
+      "reference": {
+        "status": 0,
+        "stdout": "",
+        "stderr": ""
+      }
+    },
+    {
+      "id": "06.026",
+      "source": "https://docs.python.org/3.14/tutorial/modules.html#importing-from-a-package",
+      "language": "python3",
+      "mode": "script",
+      "input": "__all__ = [\n    \"echo\",      # refers to the 'echo.py' file\n    \"surround\",  # refers to the 'surround.py' file\n    \"reverse\",   # !!! refers to the 'reverse' function now !!!\n]\n\ndef reverse(msg: str):  # <-- this name shadows the 'reverse.py' submodule\n    return msg[::-1]    #     in the case of a 'from sound.effects import *'",
+      "reference": {
+        "status": 0,
+        "stdout": "",
+        "stderr": ""
+      }
+    },
+    {
+      "id": "06.027",
+      "source": "https://docs.python.org/3.14/tutorial/modules.html#importing-from-a-package",
+      "language": "python3",
+      "mode": "script",
+      "input": "import sound.effects.echo\nimport sound.effects.surround\nfrom sound.effects import *",
+      "reference": {
+        "status": 0,
+        "stdout": "",
+        "stderr": ""
+      },
+      "files": {
+        "sound/__init__.py": "",
+        "sound/formats/__init__.py": "",
+        "sound/effects/__init__.py": "__all__ = ['echo', 'surround', 'reverse']\n",
+        "sound/effects/echo.py": "def echofilter(input, output, delay, atten):\n    print(input, output, delay, atten)\n",
+        "sound/effects/surround.py": "",
+        "sound/effects/reverse.py": "",
+        "sound/filters/__init__.py": "",
+        "sound/filters/equalizer.py": ""
+      }
+    },
+    {
+      "id": "06.028",
+      "source": "https://docs.python.org/3.14/tutorial/modules.html#intra-package-references",
+      "language": "python3",
+      "mode": "invoke",
+      "input": "from . import echo\nfrom .. import formats\nfrom ..filters import equalizer",
+      "reference": {
+        "status": 0,
+        "stdout": "",
+        "stderr": ""
+      },
+      "files": {
+        "sound/__init__.py": "",
+        "sound/formats/__init__.py": "",
+        "sound/effects/__init__.py": "__all__ = ['echo', 'surround', 'reverse']\n",
+        "sound/effects/echo.py": "def echofilter(input, output, delay, atten):\n    print(input, output, delay, atten)\n",
+        "sound/effects/surround.py": "from . import echo\nfrom .. import formats\nfrom ..filters import equalizer\n",
+        "sound/effects/reverse.py": "",
+        "sound/filters/__init__.py": "",
+        "sound/filters/equalizer.py": ""
+      },
+      "module": "sound.effects.surround"
+    }
+  ]
+}

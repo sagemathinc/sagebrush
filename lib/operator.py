@@ -1,4 +1,4 @@
-# Copied unchanged from CPython 3.14 Lib/operator.py (PSF License; see cdn/LICENSE-CPython.txt).
+# Based on CPython 3.14 Lib/operator.py (PSF License; see cdn/LICENSE-CPython.txt).
 """
 Operator Interface
 
@@ -222,7 +222,8 @@ def length_hint(obj, default=0):
     if val is NotImplemented:
         return default
     if not isinstance(val, int):
-        msg = ('__length_hint__ must be integer, not %s' %
+        # (CPython's words: its operator is the C _operator's, not this file's, "must be integer")
+        msg = ('__length_hint__ must be an integer, not %s' %
                type(val).__name__)
         raise TypeError(msg)
     if val < 0:
@@ -420,10 +421,15 @@ def ixor(a, b):
 
 
 try:
-    from _operator import *
+    import _operator as _operator_impl
 except ImportError:
     pass
 else:
+    # Populate Sagebrush's wrappers even if _operator was imported first.
+    _populate = getattr(_operator_impl, "_builtins_of_operator", None)
+    if _populate is not None:
+        _populate()
+    from _operator import *
     from _operator import __doc__  # noqa: F401
 
 # All of these "__func__ = func" assignments have to happen after importing

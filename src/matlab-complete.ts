@@ -42,10 +42,23 @@ export function matlabCompletions(main: any, line: string): [string[], string] {
   return [[...hits].sort(), word];
 }
 
-// Whether the end of `s` is inside a '...' or "..." literal: a quote opens one where a value can't end before it
-// (after an identifier, a number, a closing bracket or a transpose, ' is the transpose); doubled quotes stay in.
+/** At a terminal prompt, Tab inside a character vector or string is a character of it, as MATLAB's Command Window
+ * inserts it (audit B1297): [[the text before the caret's last word and a tab], that word], the one completion
+ * readline inserts in place; null outside a literal.  The prompt's own (src/cli.ts): a notebook or Jupyter cell
+ * keeps the editor's Tab. */
+export function matlabPromptTab(line: string): [string[], string] | null {
+  const word = /[A-Za-z]\w*$/.exec(line)?.[0] ?? "";
+  return inString(line.slice(0, line.length - word.length)) ? [[word + "\t"], word] : null;
+}
+
+// Whether the end of `s` is inside a '...' or "..." literal; doubled quotes stay in. A ' is a transpose after a value
+// (an identifier, a number, a closing bracket, a transpose or a literal), with spaces between too, outside [ ] and
+// { } (MATLAB's rule; audit B1297: length('ab') ' is a transpose); inside [ ] or { }, a space before it starts a
+// literal, as does a space after a statement's first word (command syntax: disp 'x').
 function inString(s: string): boolean {
   let q: string | null = null;
+  const brackets: string[] = [];
+  let stmt = 0; // where the statement starts
   for (let i = 0; i < s.length; i++) {
     const c = s[i];
     if (q) {
@@ -53,8 +66,32 @@ function inString(s: string): boolean {
         if (s[i + 1] === q) i++;
         else q = null;
       }
-    } else if (c === '"' || (c === "'" && !/[\w)\]}.'"]/.test(s[i - 1] ?? " "))) q = c;
-    else if (c === "%") return false;
+      continue;
+    }
+    if (c === "%") return false;
+    if (c === "[" || c === "{" || c === "(") brackets.push(c);
+    else if (c === "]" || c === "}" || c === ")") brackets.pop();
+    else if (!brackets.length && (c === ";" || c === "," || c === "\n")) stmt = i + 1;
+    if (c === '"') q = c;
+    else if (c === "'" && !transpose(s, i, brackets[brackets.length - 1], stmt)) q = c;
   }
   return q !== null;
+}
+
+// Whether the ' at s[i] is a transpose: a value before it, and no space before it where a space separates elements
+// ([ ] or { }) or makes a command (a statement's first word, then a space; and in a command, fprintf '%s\n' 'x',
+// every argument after it)
+function transpose(s: string, i: number, inner: string | undefined, stmt: number): boolean {
+  let j = i - 1;
+  while (j >= 0 && (s[j] === " " || s[j] === "\t")) j--;
+  if (j < 0 || !/[\w)\]}.'"]/.test(s[j])) return false;
+  // (a keyword is no value: case 'ab opens a literal; but end in an index is one, x(end)')
+  const w = /[A-Za-z]\w*$/.exec(s.slice(0, j + 1));
+  if (w && KEYWORDS.includes(w[0]) && !(w[0] === "end" && inner !== undefined)) return false;
+  if (j === i - 1) return true;
+  if (inner === "[" || inner === "{") return false;
+  const cmd = /^\s*([A-Za-z]\w*)[ \t]+'/.exec(s.slice(stmt, i + 1));
+  // (but a keyword starts no command: if 'x' ' == 120 transposes)
+  if (inner === undefined && cmd && !KEYWORDS.includes(cmd[1])) return false;
+  return true;
 }

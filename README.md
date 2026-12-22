@@ -1,5 +1,8 @@
 # Sagebrush
 
+> **Early alpha, pre-launch:** Sagebrush is not yet security-hardened.
+> Don't store anything sensitive in it. See [SECURITY.md](SECURITY.md).
+
 *What Sagebrush is, in one page: [PRODUCT.md](PRODUCT.md) (Sagebrush Space, the Sagebrush app and the Sagebrush engine).*
 
 Fast, certified, parallel engines for research mathematics, written in Rust
@@ -56,7 +59,7 @@ These define what Sagebrush is.
    number. The goal is to win on the large computations that research needs,
    not on toy sizes.
 5. **Proven, or labelled.** Every result says what it rests on: *proven*,
-   *conditional on GRH*, or *heuristic*.
+   *proven (ERH)*, or *heuristic*.
 6. **Familiar, checked interfaces.** Sage's and Magma's APIs are consistent,
    documented and known to mathematicians, so Sagebrush speaks both. The test
    suites check printed output byte for byte against Sage and Magma
@@ -93,10 +96,14 @@ by prime with point counts from `ap`. See
 
 **Class groups and units** (`engine/classgroup`, MIT/Apache, clean-room;
 see [its README](engine/classgroup/README.md) for the tables). Against
-PARI 2.17 on one core of an AMD EPYC 7B13. *Certified* is the default call:
-under GRH, with an analytic certificate. *Uncertified* is
-`certify=False`, conditional on GRH and a heuristic stopping rule like
-PARI's `quadclassunit`, which does not certify:
+PARI 2.17 on one core of an AMD EPYC 7B13. *Certified* uses the analytic
+proof by default (see [lib/_erh.py](lib/_erh.py)). By default Sage and
+Magma modes require a certificate and proofs of the primes used for the
+maximal order. Miller's test handles large factors under GRH. Its work
+allowance (`poly.work`) is unlimited by default.
+In Sage mode, `proof=True, unconditional=True` selects the independent
+class group certificate with the same maximal order checks. *Uncertified* uses `certify=False` and can depend on a
+heuristic stopping estimate, as in PARI's `quadclassunit`.
 
 - **Imaginary quadratic fields:** Jacobson's sieve.
   - Certified: faster than PARI from about 10^27, and 18-32x faster at
@@ -226,8 +233,10 @@ modes `w` and `a` and binary `wb` and `ab`, with a `str` path. Any other
 unclosed file is written when a notebook cell or the program ends. That
 includes one released by `del`, by rebinding or by a function's return, and a
 write inside a larger expression, such as `print(open(f, "w").write(s))`, or
-in a lambda. Opening the same path again doesn't write it first, as CPython
-doesn't. A held file writes its whole contents when flushed, not from its
+in a lambda. Before a file is opened for reading, its unclosed writers show
+what they hold, so `json.dump(x, open(p, "w"))` then `json.load(open(p))`
+reads `x` back, as in CPython. A file still held shows too, where CPython's
+buffer would hold a small write back (design/python-deviations.md). A held file writes its whole contents when flushed, not from its
 position. At an `open(f, m).write(s)` statement, a write error such as a full
 disk raises there, where CPython's small buffered write reports it only when
 the file is finalized. pyjs writes UTF-8 with `"\n"` newlines, CPython's
@@ -239,9 +248,13 @@ POSIX defaults.
   from other sites, and counting use do send data or make requests: see
   [What leaves this browser](https://sagebrush.space/docs/storage#leaves) and
   [web/README.md](web/README.md).
-- **Command line:** `npx sagebrush`, or one self-contained executable for
-  Linux, macOS or Windows from the [releases
-  page](https://github.com/sagemathinc/sagebrush/releases).
+- **Command line:** one self-contained executable, no Node or Python needed
+  (Linux and macOS: `curl -fsSL https://get.sagebrush.space/install.sh | sh`,
+  which checks it against the release's SHA256SUMS and installs it in
+  `~/.local/bin`; Windows: the .zip on the [releases
+  page](https://github.com/sagemathinc/sagebrush/releases)), or `npx sagebrush`
+  (Node 22 or newer). On a GPU pod, the installer first; with Python,
+  `pip install sagebrush`.
 - **Sage mode** (`--sage`): Sage's preparser (`src/sagepre.ts`): `2^3 == 8`,
   `2/3` is an exact rational, `[1..10]`, `[1,3..99]`, `(1..)`, `1.5` prints
   as `1.50000000000000`, `100r`, `12.factor()`, `R.<x> = ZZ[]`, `R.0`,
@@ -351,6 +364,59 @@ POSIX defaults.
   browser, with `scipy.io.loadmat` for their MATLAB data. See
   [PLOTTING.md](PLOTTING.md).
 
+## Build and test
+
+On a fresh Linux or macOS machine, with only git, make and a C compiler
+(`sudo apt-get install build-essential git curl unzip xz-utils` on Ubuntu,
+`xcode-select --install` on a Mac):
+
+```sh
+git clone https://github.com/sagemathinc/sagebrush
+cd sagebrush
+make
+```
+
+`make` installs the toolchains a build needs (Node.js, pnpm, bun and Rust,
+at the versions in `ci/toolchain.env`, as you under
+`~/.cache/sagebrush/tools`; a Rust already on your system is left alone),
+then builds the CLI with the native engine and ends by saying how to run it:
+
+```sh
+build/bin/sagebrush                         # a prompt
+build/bin/sagebrush --sage                  # Sage mode
+build/bin/sagebrush -c "print(2**100)"
+```
+
+Where the native engine doesn't build, `build/bin/sagebrush` runs on
+WebAssembly and says so. `make all` builds everything else too (the desktop
+app, the Python wheel, the notebook page: `scripts/build-all.sh`), and
+`make help` lists the targets. Then run the tests:
+
+```sh
+make test
+```
+
+`make test` first installs every toolchain the tests need (Node.js, pnpm,
+bun, Deno, Python, Rust, and Chrome for the browser tests), at the
+versions in `ci/toolchain.env`, as you under `~/.cache/sagebrush/tools`.
+The one exception is Chrome on Linux x86-64: there it is Google Chrome
+stable's current package, as CI's runner has, not a pinned version
+(elsewhere, Chrome for Testing at the pinned version).
+Nothing is installed system-wide. If something only root can install is
+missing, it tells you the exact command and stops. Then it runs CI's
+Linux jobs in parallel lanes on your working tree, committed or not. Each
+failed job is run once more alone, to tell a flaky one from a real one.
+It ends with one report naming every failure and its failing step's last
+lines. The jobs are CI's own (`.github/workflows/ci.yml`), run by the
+same `scripts/ci-local.py` steps.
+
+```sh
+make test-full                              # every job (make test leaves out ci/test-tiers.json's slowest)
+make test ARGS="--only checks,engine-rust"  # some jobs only
+make bootstrap                              # the toolchains only
+. "$(scripts/bootstrap.sh --env)"           # put them first on PATH in your shell
+```
+
 ## Try it
 
 From Python (3.10 or later; a wheel of about 7 MB for Linux, macOS and Windows):
@@ -383,6 +449,7 @@ toolchain, and rustup installs it), `uv` and Node.js 24:
 ```sh
 cd engine
 uv venv .venv && uv pip install --python .venv/bin/python maturin ipython
+(cd .. && pnpm install && pnpm wasm && pnpm run build && node scripts/build-cli.mjs && scripts/sync-python-package.sh)   # the Python module's documentation indexes
 (cd py && ../.venv/bin/maturin develop --release)   # Python module
 node/build.sh                                       # Node addon
 ./try-python                                        # IPython, m = sagebrush.modsym
@@ -505,7 +572,7 @@ view. See [app/README.md](app/README.md).
 ### A Jupyter kernel
 
 ```sh
-npx sagebrush --install-jupyter-kernel              # "Sagebrush (Sage)"; --mode all adds Python, Magma and MATLAB
+npx sagebrush --install-jupyter-kernel              # "Sagebrush (Sage)"; --mode all adds Python, Magma, MATLAB and R
 ```
 
 The kernel is pyjs with the engines and SVG graphics. It speaks the
@@ -578,7 +645,7 @@ fn main() -> Result<(), String> {
     // 2^128 + 1 = 59649589127497217 * 5704689200685129054721 (the quadratic sieve)
     let n: BigInt = (BigInt::from(1) << 128u32) + 1;
     println!("{:?}", sagebrush_classgroup::api::factor_integer(&n)?);
-    // Q[x]/(x^3 - 11): h = 2, R = 5.5872066260609077619 (assuming GRH: see k.certified)
+    // Q[x]/(x^3 - 11): h = 2, R = 5.5872066260609077619 (see k.certified and k.assumed_primes)
     let k = sagebrush_classgroup::api::bnf(&z(&[-11, 0, 0, 1]))?;
     println!("h = {}, cyc = {:?}, R = {}", k.h, k.cyc, k.regulator);
     // a_p of 11a1 for p <= 30 (None at the bad prime 11)
@@ -654,9 +721,10 @@ T_2 and T_3 at about 100 levels up to 2003.
 
 ### Merge queue on master
 
-`master`'s branch ruleset already requires GitHub's merge queue (squash, build concurrency 4, groups of 1 to 5,
-status-check timeout 90 minutes) but no status checks. Once the queue-aware workflows have landed, and `app-ci`
-has run at least once, a repository administrator edits that ruleset (**Settings → Rules → Rulesets**):
+`master`'s branch ruleset requires GitHub's merge queue. Its settings on Dec 2 2026: squash, build concurrency 12,
+groups of 1 to 10 merged with no minimum and no wait, status-check timeout 360 minutes, required checks `ci` and
+`app-ci`, and **Only merge non-failing pull requests** off. A repository administrator set it up this way
+(**Settings → Rules → Rulesets**):
 
 - Add **Require status checks to pass**, with the checks `ci` and `app-ci`, source **GitHub Actions**. `ci`
   aggregates the selected core jobs (size included); `app-ci` requires the page and all three desktop platforms.
@@ -666,10 +734,10 @@ has run at least once, a repository administrator edits that ruleset (**Settings
   because of a path filter. `app-ci` appears in the check picker only after it has run once.
 - Add **Require a pull request before merging**, with **0** required approvals: changes are reviewed outside
   GitHub's approval flow.
-- In **Require merge queue**, turn **Only merge non-failing pull requests** on (it is off now), so an entry whose
-  own run failed never lands inside a passing group, and raise the status-check timeout to **120 minutes**: a
-  queue run of the desktop app can take about 80 minutes before it waits for a runner. Keep squash, build
-  concurrency 4 and groups of 1 to 5.
+- In **Require merge queue**, leave **Only merge non-failing pull requests** off: a later entry's passing run, which
+  tests every entry ahead of it, lands them together, so an earlier entry's flaky failure doesn't eject it. Keep the
+  status-check timeout well above a queue run of the desktop app, which can take about 80 minutes before it waits for
+  a runner.
 
 An open pull request reports `app-ci` only after its next CI run, so a pull request opened before these
 workflows landed needs a new run (a push, or a re-run) before it can enter the queue.
@@ -680,6 +748,21 @@ lost; the slower nightly tier stays nightly. A queue run builds the engine's mod
 pins are committed on master after the merge (design/wasm-artifacts.md section 13), and a build that differs from
 pins recording its own source fails it. Size comparisons use the payload's `base_sha` and `head_sha`, not
 a moving master or `HEAD^1`, so a group is measured as one change.
+
+#### Reordering the queue
+
+Every queue entry is tested on top of the entries ahead of it, so a change at the front of the queue (a jump, a
+dequeue or a re-enqueue) cancels and rebuilds every group behind it; a group takes about an hour to run. On Dec 2
+2026, 134 of 206 queue runs since 07:00 UTC were cancelled this way, and master merged twice in four hours. The
+queue's policy since then:
+
+1. No jump, dequeue or re-enqueue among the entries whose groups are building (up to the build concurrency, 12 on
+   Dec 2 2026) while they run. The one exception: dequeue just the pull request whose own change breaks groups.
+2. Jumps are batched by the coordinator, in one move, right after a group merges, at most once an hour.
+3. A jumped pull request is never reordered again before it lands.
+4. A re-enqueue after a fix goes to the back, never with `jump: true`, unless the pull request fixes master for
+   everyone.
+5. The CI report counts queue runs cancelled by reordering, per hour; the target is under 10% of runs.
 
 The guarded merge script must retain review, expected-head and required-check
 checks, first verify that master actively requires the queue (refuse if that cannot
@@ -792,3 +875,7 @@ submitted for inclusion in Sagebrush, as defined in the Apache-2.0 license,
 is dual licensed as above, without any additional terms or conditions.
 This doesn't apply to `web/cloud/`: changes to it are accepted only from SageMath, Inc. See
 [CONTRIBUTING.md](CONTRIBUTING.md).
+
+## Trademarks
+
+Sagebrush is an independent project, and its language modes are independent implementations. It is not affiliated with, sponsored by or endorsed by The MathWorks, Inc., Wolfram Research, Inc., the Python Software Foundation, the Computational Algebra Group at the University of Sydney (Magma) or the R Foundation. MATLAB is a registered trademark of The MathWorks, Inc.; Mathematica is a registered trademark of Wolfram Research, Inc.; Python is a registered trademark of the Python Software Foundation. Other product names may be trademarks of their respective owners.

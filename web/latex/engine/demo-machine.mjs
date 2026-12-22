@@ -6,6 +6,7 @@
 // incremental-demo.mjs is core/incremental.mjs with only its two import lines changed (to this module).
 import { isCodeEnv, utf8len } from "./sagetex.mjs";
 import { Machine as CoreMachine, Intern, BoundError, StopError, setCurrentIntern, DEFAULT_LIMITS, CAT, mkChar, isCs, catOf, codeOf, SPACE_TOK, meaning } from "../core/machine.mjs";
+import { needsSaying } from "./packages.mjs";
 
 export { Intern, BoundError, StopError, setCurrentIntern, DEFAULT_LIMITS, CAT, mkChar, isCs, catOf, codeOf, SPACE_TOK };
 
@@ -43,6 +44,19 @@ class RunawayArg extends Error { constructor(text) { super("runaway argument"); 
 const L = true, S = false;
 // (secnumdepth and tocdepth by class, as TeX Live 2025's classes set them)
 export const depthOf = (cls) => (/^(book|report|scrbook|scrreprt)$/.test(cls) ? 2 : cls === "memoir" ? 1 : 3);
+// (TeX Live's document classes, the ones papers and notes use, by name (from its file lists, not their code): a
+//  \documentclass naming none of them is looked for beside the .tex as \input looks, and, not there, latex check warns,
+//  as pdfLaTeX stops at "File `x.cls' not found" (#5850). A class missing from this list is only a warning, never more;
+//  a name here must be a TeX Live file, or a missing class goes unsaid (review of #10220: ones not in its catalog dropped))
+const TEXLIVE_CLASSES = new Set(("article report book letter slides proc minimal ltxdoc ltxguide ltnews l3doc " +
+  "amsart amsbook amsproc amsdtx amsldoc scrartcl scrreprt scrbook scrlttr2 memoir beamer standalone subfiles " +
+  "extarticle extreport extbook extletter extproc artikel1 artikel2 artikel3 rapport1 rapport3 boek boek3 brief " +
+  "elsarticle revtex4-1 revtex4-2 IEEEtran IEEEconf acmart llncs mnras achemso nature " +
+  "aomart tufte-book tufte-handout elegantbook elegantpaper elegantnote yathesis moderncv " +
+  "exam examdesign flashcards leaflet octavo novel screenplay combine powerdot prosper seminar ffslides tikzposter " +
+  "a0poster sciposter beamerswitch dinbrief isodoc newlfm " +
+  "ucthesis uwthesis lni ctexart ctexrep ctexbook ctexbeamer jarticle jbook jreport ujarticle ujbook ujreport " +
+  "ltjsarticle ltjsbook ltjarticle ltjbook bxjsarticle bxjsbook ltugboat ltugproc").split(" "));
 const ARG_MODES = new Map([["footnote", [S, L]], ["caption", [L, L]], ["thanks", [L, L]],
   ...["newcommand", "renewcommand", "providecommand", "DeclareRobustCommand"].map((n) => [n, [S, S, L]])]);
 function guardRunaway(name, fn) {
@@ -54,6 +68,8 @@ function guardRunaway(name, fn) {
     finally { this.argFrames.pop(); }
   };
 }
+// (a \\bibliography's .bib names asked for: the host reads at most 64 files, inputs.ts INPUT_BOUNDS.files)
+export const BIB_NAMES = 64;
 let POS_EPOCH = 0;
 export function setPosEpoch(n) { POS_EPOCH = n; }
 // PythonTeX (a), plan r3.1: the results pass's (engine/pythontex.mjs) read-back, called on the machine with each item's
@@ -67,16 +83,85 @@ export function setPyResults(p) { PY = p; }
 // file not found or refused, or nested deeper than INPUT_NEST (a cycle)
 // (and \bibliography: the host's \jobname, whose .bbl, made by BibTeX beside the .tex, is read as \input reads)
 let INPUT_RESOLVE = null, INPUT_JOB = null;
+// (the commands the host draws though this machine doesn't define them: the math renderer's (render.mjs setKatex), for
+//  \let to them, core/machine.mjs extMean; none until it is set)
+let EXT_KNOWN = null;
+export function setExtKnown(f) { EXT_KNOWN = f; }
+// ---- package and class commands: the one way a package's or class's own commands are added (staff rule, Dec 2026).
+// A command a package (or class) defines is defined when the document loads that package (\usepackage, \RequirePackage)
+// or class (\documentclass), as LaTeX defines it, and only if the document hasn't defined that name already
+// (\providecommand's rule): a document's \newcommand before the \usepackage is kept, one after it is LaTeX's "already
+// defined", its \renewcommand its own. Without the package, the name stays undefined (what the renderer draws, if
+// anything, as before). Register with packageCommands({ packages: ["xspace"], classes: [/^revtex/], commands: { name:
+// function (t) {...} } }): each command a primitive, called with the machine as this.
+const PKG_CMDS = [];
+// (registered through implied.mjs's packageCommands, which installs the class and package table first: importing the
+//  API is what brings the table, so a chunk can't register without it; this one refuses before the table is there)
+export function registerPackageCommands(spec) {
+  if (!IMPLIED) throw new Error("packageCommands: import it from ./implied.mjs (the implied-loads table isn't installed)");
+  PKG_CMDS.push(spec);
+}
+// (the packages a class or package loads itself, so their registered commands are defined with it: implied.mjs, from
+//  pdfLaTeX's own file list for each (scripts/latex-implied-loads.mjs), each list already whole;
+//  a class's options as the document gives them change that: "cls:acmart[natbib=false]" is "-natbib")
+// (the table itself is implied.mjs, out of the main group: it installs itself when imported, and a chunk that
+//  registers commands (packageCommands) imports it first; with nothing registered, nothing reads it)
+let IMPLIED = null;
+export function setImplied(t) { IMPLIED = t; }
+export function impliedBy(kind, name, opts = "") {
+  if (!IMPLIED) return [];
+  const out = new Set((IMPLIED[kind + ":" + name] || "").split(" ").filter(Boolean));
+  if (kind === "cls") for (const o of opts.split(",").map((x) => x.replace(/\s+/g, "")).filter(Boolean))
+    for (const d of (IMPLIED["cls:" + name + "[" + o + "]"] || "").split(" ").filter(Boolean)) d[0] === "+" ? out.add(d.slice(1)) : out.delete(d.slice(1));
+  return [...out];
+}
+const owns = (spec, kind, name) => kind === "pkg" ? (spec.packages || []).includes(name) : (spec.classes || []).some((c) => (typeof c === "string" ? c === name : c.test(name)));
+// (the document's own packages: read while LOCAL_STY is on; the names read, for the pipeline, which renders the document
+//  again without them when one of them takes the expansion past a bound, pipeline.mjs)
+let LOCAL_STY = true, STY_READ = [];
+// (the names url and hyperref define, \url and \href)
+const URL_NAMES = ["url", "href"];
+// (who defines them, as pdflatex reports \ifdefined\href and \ifdefined\url just after loading each, and which of
+//  hyperref and url each loads itself (its \listfiles, as implied.mjs has it): classes that load hyperref themselves
+//  (beamer, acmart, mnras, AASTeX) give both, revtex gives both with url alone; achemso loads url (llncs's own \url reads
+//  % as a comment, so it isn't this one); among packages, hyperref and doi give both, and url, xurl, biblatex and uri
+//  give \url. A later \usepackage of one it loads is nothing, as in LaTeX, with or without implied.mjs's table)
+const BOTH = ["url", "href"], URL_ONLY = ["url"];
+export const URL_CLASSES = [[/^(beamer|acmart|mnras|aastex\d*)$/, BOTH, ["hyperref", "url"]], [/^revtex4-[12]$/, BOTH, ["url"]], [/^achemso$/, URL_ONLY, ["url"]]];
+export const URL_PACKAGES = [[/^hyperref$/, BOTH, ["url"]], [/^doi$/, BOTH, ["hyperref", "url"]], [/^(xurl|biblatex|uri)$/, URL_ONLY, ["url"]], [/^url$/, URL_ONLY, []]];
+export function setLocalSty(on) { LOCAL_STY = !!on; STY_READ = []; }
+export function localStyRead() { return STY_READ.slice(); }
 export function setInputResolver(f, jobname = null) { INPUT_RESOLVE = f; INPUT_JOB = typeof jobname === "string" && jobname ? jobname : null; }
 const INPUT_NEST = 16;
 
+// (the counters the renderer numbers itself; SECTIONS, of those, the ones the machine steps alike)
+const SECTIONS = new Set(["part", "chapter", "section", "subsection", "subsubsection", "paragraph", "subparagraph"]);
+const STEP_FOLLOWED = new Set(["equation", "figure", "table", "footnote"]);
+const RENDER_OWNED = new Set([...SECTIONS, "equation", "figure", "table", "footnote", "enumi", "enumii", "enumiii", "enumiv", "page"]);
 export class Machine extends CoreMachine {
   constructor(opts) {
     super(Object.assign({}, opts, { known: ALL_KNOWN }));
+    this.extKnown = (name) => !!EXT_KNOWN && EXT_KNOWN(name);
+    // (a counter the renderer numbers itself: its value here is stale, so \arabic of it is left for the renderer, said)
+    // (and a counter reset within one of them, \newcounter{ex}[enumi]: the renderer's resets never reach it here)
+    this.rendererCounts = (name) => (RENDER_OWNED.has(name) && !SECTIONS.has(name)) || this.resetByRenderer(name);
     this.ev = []; this.nev = 0; this.deadline = Date.now() + TIME_LIMIT_MS; this.posFrontier = -1;
     this.installDemoPrimitives();
   }
   emit(t) { if (++this.nev > MAX_EVENTS) throw new BoundError("E-BOUND-OUTPUT", "events"); this.ev.push(t); super.emit(t); }
+  // (a package or class loaded: its registered commands defined, each only where the document has no meaning of its own
+  //  for the name; the load kept in the state ("ld:pkg:x", "ld:cls:x") for loaded())
+  loadOwner(kind, name, opts = "") {
+    if (this.getS("ld:" + kind + ":" + name)) return;
+    this.setS("ld:" + kind + ":" + name, 1, true);
+    for (const p of impliedBy(kind, name, opts)) this.loadOwner("pkg", p);
+    // (and a command a class defines itself, whatever its options load (implied.mjs "cmd:", pdfLaTeX's \ifdefined): the
+    //  AMS classes' \numberwithin under nomath too)
+    const own = kind === "cls" && IMPLIED ? new Set((IMPLIED["cmd:" + name] || "").split(" ")) : null;
+    for (const spec of PKG_CMDS) for (const [cs, fn] of Object.entries(spec.commands || {})) if (owns(spec, kind, name) || own?.has(cs))
+      if (this.getS("m:" + cs) === undefined) this.setS("m:" + cs, meaning("prim", { name: cs, fn }), true);
+  }
+  loaded(kind, name) { return !!this.getS("ld:" + kind + ":" + name); }
   mark(o) { if (++this.nev > MAX_EVENTS) throw new BoundError("E-BOUND-OUTPUT", "events"); this.ev.push(o); this.reserve(32); }
   // where an item's command was read (R3.1-1 "at"): each frame's read point, bottom up, the main file's relative to H
   // (so an edit above doesn't move it)
@@ -98,6 +183,77 @@ export class Machine extends CoreMachine {
     this.mark(o);
     PY?.call(this, o, ap);
   }
+  // (TeX's ^^ notation, as TeX reads it: wherever the tokenizer reads a character, a superscript character twice and
+  //  then a character (or two lowercase hex digits) is that one character, written back into the line, so it is read
+  //  again (^^5e^M is ^^M is a return) and can be a backslash, a letter of a name or the symbol after a backslash
+  //  (\^^M is the control symbol \<return>, as a backslash ending a line is). The core reads it only where a token
+  //  starts and not in names; this is the core's readTok with it everywhere. Only what the tokenizer reads is decoded:
+  //  a verbatim's raw text keeps ^^ as written, as TeX's does)
+  caret(f, i) {
+    let L = f.line;
+    for (;;) {
+      const s = L.codePointAt(i);
+      if (s === undefined || this.cat(s) !== CAT.SUP || L.codePointAt(i + 1) !== s || i + 2 >= L.length) return;
+      const h = L.slice(i + 2, i + 4), hex = /^[0-9a-f]{2}$/.test(h), x = L.charCodeAt(i + 2);
+      if (!hex && x >= 128) return;
+      const c = hex ? parseInt(h, 16) : x < 64 ? x + 64 : x - 64;
+      L = f.line = L.slice(0, i) + String.fromCharCode(c) + L.slice(i + (hex ? 4 : 3));
+    }
+  }
+  readTok(f) {
+    for (;;) {
+      if (f.line === null || f.li >= f.line.length) { if (!this.loadLine(f)) return null; }
+      this.caret(f, f.li);
+      const L = f.line;
+      const tstart = f.li;
+      const c = L.codePointAt(f.li), clen = c > 0xffff ? 2 : 1;
+      const cat = this.cat(c);
+      switch (cat) {
+        case CAT.ESC: {
+          const j = f.li + clen;
+          if (j >= L.length) { f.li = j; this.charge(1); this.countSrc(f, tstart); return this.intern.tok(""); }
+          this.caret(f, j);
+          const M = f.line, c2 = M.codePointAt(j);
+          if (this.cat(c2) === CAT.LETTER) {
+            let k = j;
+            while (k < f.line.length) { this.caret(f, k); const ck = f.line.codePointAt(k); if (ck === undefined || this.cat(ck) !== CAT.LETTER) break; k += ck > 0xffff ? 2 : 1; }
+            const name = f.line.slice(j, k); f.li = k; f.st = 2;    // state S
+            this.charge(1); this.countSrc(f, tstart); return this.csTok(name);
+          }
+          const w = c2 > 0xffff ? 2 : 1;
+          f.li = j + w; f.st = this.cat(c2) === CAT.SPACE ? 2 : 1;
+          this.charge(1); this.countSrc(f, tstart); return this.csTok(String.fromCodePoint(c2));
+        }
+        case CAT.EOL: {
+          const st = f.st; f.li = L.length;
+          if (st === 0) { this.charge(1); this.countSrc(f, tstart); return this.csTok("par"); }
+          if (st === 1) { this.charge(1); this.countSrc(f, tstart); return SPACE_TOK; }
+          continue;
+        }
+        case CAT.IGN: f.li += clen; continue;
+        case CAT.SPACE: f.li += clen; if (f.st === 1) { f.st = 2; this.charge(1); this.countSrc(f, tstart); return SPACE_TOK; } continue;
+        case CAT.COMMENT: f.li = L.length; f.st = 2; f.line = null; continue;  // the endline char is discarded too
+        case CAT.INVALID: f.li += clen; this.d("E-INVALID-CHAR"); continue;
+        case CAT.ACTIVE: f.li += clen; f.st = 1; this.charge(1); this.countSrc(f, tstart); return this.csTok("\u0001" + String.fromCodePoint(c));
+        default: f.li += clen; f.st = 1; this.charge(1); this.countSrc(f, tstart); return mkChar(cat, c);
+      }
+    }
+  }
+  // (a counter as LaTeX prints it, \the<counter>, read through: other \the's in it, \arabic, \alph, \Alph, \roman,
+  //  \Roman of counters, each a mark with its value that the renderer's formats print (labelFill); anything else: its
+  //  arabic value. \thesection.\arabic{exercise} is 1.1)
+  resetByRenderer(name) {
+    for (const p of RENDER_OWNED) if (!SECTIONS.has(p) && (this.getS("cl:" + p)?.data ?? []).includes(name)) return true;
+    return false;
+  }
+  theText(name) {
+    const val = (c) => { const r = this.counterReg(c); return r >= 0 ? this.regGet(r) : 0; };
+    let t = "\\the" + name + " ";
+    for (let k = 0; k < 8 && /\\the[A-Za-z@]/.test(t); k++) t = t.replace(/\\the([A-Za-z@]+) ?/g, (m, c) => { const d = this.getS("m:the" + c); return d && ((d.type === "macro" && !d.delims.length) || (d.type === "lmacro" && d.n === 0)) ? this.toks2str(d.body) : m; });
+    // (a counter the renderer numbers itself, an item's, a figure's: its name, the renderer's value filled in)
+    t = t.replace(/\\(arabic|roman|Roman|alph|Alph) ?\{([^{}]*)\}/g, (m, f, c) => "\u0001" + f + ":" + (RENDER_OWNED.has(c.trim()) && !SECTIONS.has(c.trim()) ? "@" + c.trim() : val(c.trim())) + "\u0002").trim();
+    return /[\\{}]/.test(t) ? String(val(name)) : t;
+  }
   charge(n) { super.charge(n); if (this.sincePoll === 0 && Date.now() > this.deadline) throw new BoundError("E-BOUND-TIME"); }
   beginGroup(kind) { super.beginGroup(kind); if (kind === "brace") this.mark({ k: "o" }); }
   endGroup(kind) { if (kind === "brace") this.mark({ k: "c" }); super.endGroup(kind); }
@@ -109,7 +265,7 @@ export class Machine extends CoreMachine {
   // (the marked-line frontier, restored: it is always the start of the line holding the main file's source high-water
   //  mark (the core's srcSeen, restored and shifted with the checkpoint): every counted main token marks its line
   //  unless a line at or after it is marked, so the highest line marked is that of the highest offset counted. Not the
-  //  outer reader's place: after the main file read itself, that is behind lines already marked (astra4 POS-A4-1))
+  //  outer reader's place: after the main file read itself, that is behind lines already marked (the correctness review POS-A4-1))
   restore(ck, files, delta = 0) {
     super.restore(ck, files, delta); this.ev = []; this.nev = 0; this.deadline = Date.now() + TIME_LIMIT_MS; this.fposF = null;
     this.akH = this.srcSeen.get(this.mainPath); this.rt = 0; this.dd = 0;
@@ -158,6 +314,31 @@ export class Machine extends CoreMachine {
     if (open.length > INPUT_NEST) return miss(open.some((f) => f.path === r.key) ? "an \\input cycle: stopped " + INPUT_NEST + " deep" : "nested more than " + INPUT_NEST + " deep");
     this.openFile(r.key);
   }
+  // (a \usepackage line's package at its turn: its \url or \href (url, hyperref), then its registered commands)
+  //  (a \url or \href an earlier package file gave, \providecommand's fallback, is replaced, as the later package's own
+  //  definition replaces it in TeX; the document's own, outside any package file, is kept)
+  //  (a package already loaded, by an earlier line, a package's \RequirePackage or another package's own loads, is
+  //  nothing again, as LaTeX's \usepackage of a loaded package)
+  ownPkg(st) { if (this.getS("ld:pkg:" + st.name) || this.getS("ldu:pkg:" + st.name)) return; if (st.url) this.defineUrl(st.url, this.styUrl); this.urlLoads(URL_PACKAGES, st.name); this.loadOwner("pkg", st.name); }
+  nextPkg() {
+    const fr = this.pkgFrames?.at(-1);
+    if (!fr) return;
+    const read = (this.styRead ??= new Set());
+    while (fr.steps.length) {
+      const st = fr.steps[0], k = st.key;
+      if (k && !st.opened && !read.has(k)) {
+        st.opened = true;
+        if (this.stack.filter((f) => f.kind === "file").length > INPUT_NEST) this.mark({ k: "err", code: "input", name: k.split("/").pop(), text: "nested more than " + INPUT_NEST + " deep" });
+        else { read.add(k); st.urlBefore = URL_NAMES.map((nm) => this.getS("m:" + nm)); this.pushList([this.csTok("sb@nextpkg")]); this.openFile(k); return; }
+      }
+      // (its file read (or none): its registered commands now)
+      // (a \url or \href its file defined: the package's, for a later package to replace)
+      if (st.urlBefore) URL_NAMES.forEach((nm, i) => { if (this.getS("m:" + nm) !== st.urlBefore[i]) (this.styUrl ??= new Set()).add(nm); });
+      fr.steps.shift(); this.ownPkg(st);
+    }
+    this.pkgFrames.pop();
+    this.setS("cat:64", fr.cat, false);
+  }
   // push "{s}" back as an argument, for a core primitive that reads it again
   pushArg(s) {
     const toks = [mkChar(CAT.BGROUP, 123)].concat(this.str2toks(s), [mkChar(CAT.EGROUP, 125)]);
@@ -195,6 +376,9 @@ export class Machine extends CoreMachine {
     }
   }
   readArgShortRaw() { return this.nextLong() ? this.readArgRaw() : this.shortArg(); }
+  // (a number being read, \ifnum's or \number's: \z@ there is 0 alone, its unit marker only where a dimension is
+  //  read, the renderer's)
+  scanInt() { this.inNum = (this.inNum ?? 0) + 1; try { return super.scanInt(); } finally { this.inNum--; } }
   readArgString() { return this.nextLong() ? super.readArgString() : this.toks2str(this.shortArg()).trim(); }
   csArg() {                 // \x or {\x}: the braces read short for a short argument (\newcommand{\x then a blank line)
     if (this.nextLong()) return super.csArg();
@@ -211,16 +395,19 @@ export class Machine extends CoreMachine {
   }
   readOptRaw() {            // [ ... ] if present (else null): short for a short argument, else the core's
     if (this.nextLong()) return super.readOptRaw();
+    return this.shortOpt(91, 93);
+  }
+  shortOpt(open, close) {
     const t = this.skipSpacesRaw();
     if (t === null) return null;
-    if (t !== mkChar(CAT.OTHER, 91)) { this.back(t); return null; }
+    if (t !== mkChar(CAT.OTHER, open)) { this.back(t); return null; }
     const out = []; let depth = 0;
     for (;;) {
       const u = this.nextRaw();
-      if (u === null) { this.d("E-RUNAWAY"); throw new RunawayArg("[" + this.toks2str(out)); }
-      if (isCs(u) && this.intern.name(u) === "par") { this.d("E-RUNAWAY-PAR"); this.back(u); throw new RunawayArg("[" + this.toks2str(out)); }
+      if (u === null) { this.d("E-RUNAWAY"); throw new RunawayArg(String.fromCharCode(open) + this.toks2str(out)); }
+      if (isCs(u) && this.intern.name(u) === "par") { this.d("E-RUNAWAY-PAR"); this.back(u); throw new RunawayArg(String.fromCharCode(open) + this.toks2str(out)); }
       if (!isCs(u)) { const c = catOf(u); if (c === CAT.BGROUP) depth++; else if (c === CAT.EGROUP) depth--; }
-      if (depth === 0 && u === mkChar(CAT.OTHER, 93)) return out;
+      if (depth === 0 && u === mkChar(CAT.OTHER, close)) return out;
       out.push(u); this.charge(1);
       if (out.length > this.limits.tokenList) throw new BoundError("E-BOUND-TOKENS");
     }
@@ -323,6 +510,8 @@ export class Machine extends CoreMachine {
 
   installDemoPrimitives() {
     const P = this;
+    // (\<return> and \<tab>, \^^M and \^^I: control spaces, as plain TeX and LaTeX define them, so \ifdefined and \let see them)
+    for (const c of ["\r", "\t"]) this.defineMacro(c, meaning("macro", { pre: [], delims: [], body: [this.csTok(" ")], long: false, prot: false }), true);
     const core = (nm) => this.A.get("m:" + nm).fn;
     const coreBegin = core("begin"), coreEnd = core("end"), coreClass = core("documentclass"), coreLabel = core("label"), coreUse = core("usepackage");
     const isVerb = (env) => VERBATIM.has(env);
@@ -345,7 +534,7 @@ export class Machine extends CoreMachine {
     // \AtBeginDocument: its tokens kept, globally, in \sb@bdhook (LaTeX's \@begindocumenthook) and read at \begin{document}
     // (as doc's \AtBeginDocument{\MakeShortVerb{\|}}: run at once, "|" was \verb in the preamble that follows, #622);
     // in the document, read at once. The hook is one token list: bounded as one (limits.tokenList), its copy charged and
-    // reserved before it replaces the one before, which a refusal leaves as it was (astra, #631 LATEX631-HOOK-1): so its
+    // reserved before it replaces the one before, which a refusal leaves as it was (the correctness review, #631 LATEX631-HOOK-1): so its
     // memory is checked first, setS's own 64 bytes included
     P.prim("AtBeginDocument", function () {
       const a = this.readArgRaw();
@@ -358,36 +547,161 @@ export class Machine extends CoreMachine {
     });
     P.prim("end", function (t) {
       const env = this.readArgString();
+      if (env === "columns" && this.groups[this.groups.length - 1]?.kind === "sbcol") this.endGroup("sbcol");
       if (env !== "document" && this.getS("m:end" + env) === undefined) this.mark({ k: "ee", env });
       this.pushArg(env);
       coreEnd.call(this, t);
+    });
+    // \begingroup and \endgroup go on to the renderer too, so what is set between them there (a font switch, beamer's
+    // colours) ends with the group, as in TeX
+    const coreBG = core("begingroup"), coreEG = core("endgroup");
+    P.prim("begingroup", function (t) { coreBG.call(this, t); this.emit(t); });
+    P.prim("endgroup", function (t) { this.emit(t); coreEG.call(this, t); });
+    // \relax goes on to the renderer (which shows nothing for it), so a length assignment ends where TeX ends it:
+    // "\parskip=2pt\relax plus 1pt" keeps "plus 1pt" as text, which TeX prints
+    // (as \relax itself, whatever name it was reached by: \let\nothing\relax is \relax, not an unknown \nothing)
+    P.prim("relax", function () { this.emit(this.csTok("relax")); });
+    // beamer's short form \column (beamer's class only: defined at \documentclass{beamer}) in a columns environment: each
+    // column a group of its own, as the column environment is (a \renewcommand in one not the next one's), to the next
+    // \column or \end{columns}; the command goes on to the renderer. (\begin{column} runs it too, as LaTeX runs an
+    // environment's command: there, nothing)
+    P.prim("sb@column", function (t) {
+      const top = this.groups[this.groups.length - 1];
+      if (top?.env === "column") return;
+      if (top?.kind === "sbcol") this.endGroup("sbcol");
+      this.emit(t);
+      if (this.groups[this.groups.length - 1]?.env === "columns") this.beginGroup("sbcol");
     });
     // a user environment's end: the end macro's output comes first, then the marker
     P.prim("sb@endgroup", function () { const g = this.groups[this.groups.length - 1]; this.mark({ k: "ee", env: g ? g.env : "?" }); this.endGroup("env"); });
     // the document class (the core reads and drops it)
     P.prim("documentclass", function (t) {
-      const opt = this.readOptRaw(); const cls = this.readArgString();
-      this.mark({ k: "cls", cls, opt: opt ? this.toks2str(opt) : "" }); this.setS("sb:cls", cls, true);
+      const ev0 = this.ev, i0 = ev0.length;   // (where a missing class is said: the line \documentclass starts on)
+      // (read as readArgString reads it, untrimmed: the name's spaces matter to the file looked for)
+      const opt = this.readOptRaw(); const raw = this.toks2str(this.nextLong() ? this.readArgRaw() : this.shortArg()), cls = raw.trim();
+      this.mark({ k: "cls", cls, opt: opt ? this.toks2str(opt) : "" }); this.setS("sb:cls", cls, true); this.loadOwner("cls", cls, opt ? this.toks2str(opt) : "");
+      // (a class that loads natbib, as pdflatex's \ifdefined\citeauthor reports: acmart unless its last natbib= setting is
+      //  false (natbib={false} too); other classes ignore that option. elsarticle's citations are natbib's numbers unless
+      //  [authoryear], and it doesn't load natbib at all with [nonatbib])
+      if (NATBIB_CLASSES.test(cls)) {
+        const co = opt ? this.toks2str(opt) : "";
+        const off = (cls === "acmart" && lastClassOpt(co, "natbib") === "false") || (cls === "elsarticle" && lastClassOpt(co, "nonatbib") !== null);
+        // (elsarticle passes its sort, compress and sort&compress on to natbib, as pdflatex's [see 1–3, p. 5] shows)
+        const pass = cls === "elsarticle" ? ["sort", "compress", "sort&compress"].filter((o) => lastClassOpt(co, o) !== null) : [];
+        if (!off) { this.setS("sb:natbib", "1", true); if (cls === "elsarticle" && lastClassOpt(co, "authoryear") === null) this.mark({ k: "natbib", opt: ["numbers", ...pass].join(",") }); }
+      }
+      if (cls === "book") for (const nm of ["frontmatter", "mainmatter", "backmatter"]) this.defineMacro(nm, meaning("macro", { pre: [], delims: [], body: [this.csTok("sb@" + nm)], long: false, prot: false }), true);
+      { const u = urlOwners(URL_CLASSES, cls); if (u) this.defineUrl(u); this.urlLoads(URL_CLASSES, cls); }
+      // (a class not TeX Live's: asked of the host by its file name, as \input asks; marked for latex check only when the
+      //  host found no such file (absent), never when it couldn't look (outside the folder, too many files, not read yet).
+      //  The name as pdfLaTeX looks for it: leading spaces dropped, a trailing one kept ("article .cls"); a name with a
+      //  control sequence in it (\documentclass{\cls}) is expanded by LaTeX, not here, so not looked for)
+      const nm = raw.replace(/^ +/, "");
+      if (!TEXLIVE_CLASSES.has(nm) && !nm.includes("\\")) {
+        const f = nm + ".cls";
+        this.mark({ k: "inref", name: f });
+        const r = INPUT_RESOLVE ? INPUT_RESOLVE(f) : this.files.has(this.mainDir + f) ? { key: this.mainDir + f } : { why: "not found", absent: true };
+        if (r && r.absent && !r.key) {
+          const e = { k: "err", code: "class", name: nm, text: r.why || "not found" };
+          // (at the \documentclass's own line: before the markers of the lines its arguments ran over)
+          if (this.ev === ev0) { this.mark(e); ev0.pop(); ev0.splice(i0, 0, e); } else this.mark(e);
+        }
+      }
+      if (cls === "beamer") this.setS("m:column", this.getS("m:sb@column"), true);
       // (the class's secnumdepth and tocdepth, as TeX Live's classes set them: book, report and KOMA's two 2, memoir 1, the
       //  rest (article) 3; so an \addtocounter on them starts from the class's value)
       { const d = depthOf(cls); for (const c of ["secnumdepth", "tocdepth"]) { const r = this.counterReg(c); if (r >= 0) this.regSet(r, d, true); } }
       this.pushArg(cls);
       coreClass.call(this, t);
+      // (LaTeX's numbering of headings: each level's \the<counter> its parent's and its own, a book's sections within
+      //  chapters, and each counter reset by its parent's step, so \the<counter> reads as the class prints it)
+      const def = (c, body) => this.setS("m:the" + c, meaning("macro", { pre: [], delims: [], body: this.tokenizeString(body), long: false, prot: false }), true);
+      const book = depthOf(cls) < 3, lv = ["chapter", "section", "subsection", "subsubsection", "paragraph", "subparagraph"];
+      for (let k = book ? 1 : 2; k < lv.length; k++) def(lv[k], "\\the" + lv[k - 1] + ".\\arabic{" + lv[k] + "}");
+      for (let k = book ? 0 : 1; k < lv.length - 1; k++) this.setS("cl:" + lv[k], meaning("data", { data: [lv[k + 1]] }), true);
+    });
+    // \appendix as LaTeX's: a book's chapters, else the sections, counted again from 0 and lettered (\Alph), whatever
+    // the document's \the was; then on to the renderer
+    P.prim("appendix", function (t) {
+      const c = depthOf(this.getS("sb:cls") ?? "") < 3 ? "chapter" : "section", r = this.counterReg(c);
+      if (r >= 0) this.regSet(r, 0, true);
+      this.setS("m:the" + c, meaning("macro", { pre: [], delims: [], body: this.tokenizeString("\\Alph{" + c + "}"), long: false, prot: false }), true);
+      this.emit(t);
     });
     // \penalty<number>: a line-breaking hint, nothing to see in the preview (BibTeX's plainnat writes "156:\penalty0 2399");
     // the number read as TeX reads it, and dropped
     P.prim("penalty", function () { this.scanInt(); });
-    // \usepackage: natbib's options marked (how its citations look: numbers, sort, compress), then the core's
-    P.prim("usepackage", function (t) {
+    // \sb@geometry, the package's \geometry{...} (defined when it is loaded): in the preamble, its options, as
+    //  \usepackage[...]{geometry}'s (geometry's own is the preamble's only)
+    P.prim("sb@geometry", function () { const a = this.toks2str(this.readArgRaw()); if (!this.getS("sb:indoc")) this.mark({ k: "geom", opt: a }); });
+    // \usepackage and \RequirePackage: natbib's options marked (how its citations look: numbers, sort, compress), then
+    //  the core's
+    const usePkg = (core) => function (t) {
       const opt = this.readOptRaw(); const names = this.readArgString();
-      if (names.split(",").some((x) => x.trim() === "natbib")) this.mark({ k: "natbib", opt: opt ? this.toks2str(opt) : "" });
-      this.pushArg(names);
-      coreUse.call(this, t);
-    });
+      if (names.split(",").some((x) => x.trim() === "natbib")) { this.mark({ k: "natbib", opt: opt ? this.toks2str(opt) : "" }); this.setS("sb:natbib", "1", true); }
+      // (geometry's options, its page: page.mjs)
+      // (and \geometry defined, as the package defines it: a document's own \geometry, without the package, stays its own)
+      if (names.split(",").some((x) => x.trim() === "geometry")) {
+        this.mark({ k: "geom", opt: opt ? this.toks2str(opt) : "" });
+        this.defineMacro("geometry", meaning("macro", { pre: [], delims: [], body: [this.csTok("sb@geometry")], long: false, prot: false }), true);
+      }
+      // (the names, for check: render.mjs says each package the preview neither draws nor ignores, packages.mjs. Only a
+      //  name as written (\usepackage{\loadme} is a macro's, not said). A package beside the .tex (a conference's style
+      //  file) is the document's own: asked of the host as an \input's file is, and said only once the host has looked
+      //  and it isn't there; "local" while it is, "pending" until then)
+      const list = names.split(",").map((x) => x.trim().replace(/^(\.\/)+/, "")).filter((x) => /^[A-Za-z0-9_.@-]+$/.test(x)).slice(0, 64), where = {}, reads = [], keyOf = {};
+      for (const n of list) {
+        if (!needsSaying(n)) continue;
+        this.mark({ k: "inref", name: n + ".sty" });
+        const r = INPUT_RESOLVE ? INPUT_RESOLVE(n + ".sty") : (this.files.has(this.mainDir + n + ".sty") ? { key: 1 } : { why: "not found" });
+        // (there, or there but unreadable (too large, a link outside): the document's own; only "not found" is absent)
+        if (r.key || (r.why && !/^not found/.test(r.why) && r.why !== "not read yet")) where[n] = "local"; else if (r.why === "not read yet") where[n] = "pending";
+        // (read, as LaTeX reads a package: in order, each once, with @ a letter: only a .sty the host has given)
+        if (LOCAL_STY && r.key && /\.sty$/i.test(r.key) && this.files.has(r.key)) { reads.push(r.key); keyOf[n] = r.key; if (STY_READ.length < 64) STY_READ.push(n); }
+      }
+      this.mark({ k: "pkg", names: list, where });
+      // (a package whose file is read here, in order, isn't the core's to read again: with the host's key the same
+      //  path as the core's own (mainDir + name), it would be read twice, the second time after the later packages)
+      this.pushArg(Object.keys(keyOf).length ? names.split(",").filter((x) => !keyOf[x.trim().replace(/^(\.\/)+/, "")]).join(",") : names);
+      core.call(this, t);
+      // (each package in the line's order: one beside the .tex read first, then its registered commands defined; a later
+      //  package's only after an earlier one's file, as LaTeX loads them, \usepackage{edition,hyperref})
+      //  (hyperref's \href and url's \url too: defined at their package's turn, so an earlier package's file doesn't see them)
+      const steps = list.map((n) => ({ name: n, key: keyOf[n], url: urlOwners(URL_PACKAGES, n) }));
+      if (!reads.length) for (const st of steps) this.ownPkg(st);
+      else { (this.pkgFrames ??= []).push({ steps, cat: this.cat(64) }); this.setS("cat:64", CAT.LETTER, false); this.nextPkg(); }
+    };
+    // (the next of a \usepackage line's own packages, after the one before it has been read to its end: one file open at a
+    //  time, so a package's own \RequirePackage runs inside it, before its later lines, as in LaTeX; the line's last one
+    //  read, @ goes back to what it was before the line)
+    P.prim("sb@nextpkg", function () { this.nextPkg(); });
+    // (a package's own size commands, \renewcommand\normalsize{\@setfontsize\normalsize\@xpt\@xipt}, and LaTeX 2.09's
+    //  \@setsize\small{11pt}\ixpt\@ixpt: their arguments read, as LaTeX reads them, and the size passed on to the
+    //  renderer unexpanded, which draws \normalsize and the rest itself; expanded, the size would run its own definition
+    //  again, without end)
+    //  (each argument read whole, braced or not; only LaTeX's own sizes go on, a document's own (\mysize) is nothing, the
+    //  font size not drawn)
+    const SIZES = new Set(["tiny", "scriptsize", "footnotesize", "small", "normalsize", "large", "Large", "LARGE", "huge", "Huge"]);
+    const sizeOf = (m, a) => { const t = a.filter((x) => !(!isCs(x) && catOf(x) === CAT.SPACE)); return t.length === 1 && isCs(t[0]) && SIZES.has(m.intern.name(t[0])) ? t[0] : null; };
+    P.prim("@setfontsize", function () { const cs = sizeOf(this, this.readArgRaw()); this.readArgRaw(); this.readArgRaw(); if (cs !== null) this.emit(cs); });
+    P.prim("@setsize", function () { const cs = sizeOf(this, this.readArgRaw()); this.readArgRaw(); this.readArgRaw(); this.readArgRaw(); if (cs !== null) this.emit(cs); });
+    P.prim("usepackage", usePkg(coreUse));
+    // (a package file's own declarations, read in the document's own packages above: the preview keeps no options, so
+    //  each takes its arguments and does nothing)
+    const star = (m) => { const t = m.skipSpacesRaw(); if (t !== mkChar(CAT.OTHER, 42) && t !== null) m.back(t); };
+    P.prim("ProvidesPackage", function () { this.readArgRaw(); this.readOptRaw(); });
+    P.prim("ProvidesFile", function () { this.readArgRaw(); this.readOptRaw(); });
+    P.prim("NeedsTeXFormat", function () { this.readArgRaw(); this.readOptRaw(); });
+    P.prim("DeclareOption", function () { const t = this.skipSpacesRaw(); if (t !== mkChar(CAT.OTHER, 42)) { if (t !== null) this.back(t); this.readArgRaw(); } this.readArgRaw(); });
+    P.prim("ExecuteOptions", function () { this.readArgRaw(); });
+    P.prim("PassOptionsToPackage", function () { this.readArgRaw(); this.readArgRaw(); });
+    P.prim("ProcessOptions", function () { star(this); });
+    P.prim("RequirePackage", usePkg(core("RequirePackage")));
     // labels and references: the key is kept as a marker
     P.prim("label", function (t) {
+      const o = this.getS("sb:cls") === "beamer" && this.shortOpt(60, 62);
       const key = this.readArgString();
-      this.mark({ k: "label", key });
+      this.mark({ k: "label", key, spec: o ? this.toks2str(o) : undefined });
       this.pushArg(key);
       coreLabel.call(this, t);
     });
@@ -396,11 +710,35 @@ export class Machine extends CoreMachine {
     //  \citet*, \citep*, with every author and still linked (not marked). \eqref has none, as in LaTeX)
     const STARRED = new Set(["ref", "pageref", "autoref", "nameref", "cref", "Cref", "cite", "citep", "citet"]);
     const CITES = new Set(["cite", "citep", "citet"]);
+    // (the classes that load natbib themselves, exactly those probed with pdflatex (\ifdefined\citeauthor just after each
+    //  loads; the same set as the generated table of classes' implied packages). It goes when that table lands: then
+    //  natbib's loading is asked of it, the package and the classes in one place)
+    const NATBIB_CLASSES = /^(revtex4-1|revtex4-2|acmart|aastex631|aastex701|achemso|elsarticle)$/;
+    // (a class option's last setting, key=value with the value's braces taken off ({false}); "key" alone is "true"; null if
+    //  not given. Split at the commas outside braces)
+    const lastClassOpt = (s, key) => {
+      const items = []; let d = 0, cur = "";
+      for (const ch of s) { if (ch === "{") d++; else if (ch === "}") d--; if (ch === "," && d === 0) { items.push(cur); cur = ""; } else cur += ch; }
+      items.push(cur);
+      let v = null;
+      for (const it of items) { const m = /^\s*([^=\s]+)\s*(?:=\s*([\s\S]*?))?\s*$/.exec(it); if (!m || m[1] !== key) continue; let x = m[2] ?? "true"; const g = /^\{([\s\S]*)\}$/.exec(x); if (g) x = g[1].trim(); v = x; }
+      return v;
+    };
+    // (a note that is one group, [{}] or [{p.~5}]: natbib reads it without its braces, so [{}] is an empty note, left out)
+    const ungroup = (ts) => {
+      if (!ts || ts.length < 2 || isCs(ts[0]) || catOf(ts[0]) !== CAT.BGROUP) return ts;
+      let d = 0; for (let i = 0; i < ts.length; i++) { const x = ts[i]; if (isCs(x)) continue; const c = catOf(x); if (c === CAT.BGROUP) d++; else if (c === CAT.EGROUP && --d === 0 && i < ts.length - 1) return ts; }
+      return ts.slice(1, -1);
+    };
     for (const nm of ["ref", "eqref", "pageref", "cite", "cref", "Cref", "autoref", "citep", "citet", "nameref"]) P.prim(nm, function () {
       const s = STARRED.has(nm) ? this.nextRaw() : null, star = s !== null && !isCs(s) && codeOf(s) === 42;
       if (s !== null && !star) this.back(s);
-      const opt = this.readOptRaw(); const key = this.readArgString();
-      this.mark({ k: "ref", cmd: nm, key, opt: opt ? this.toks2str(opt) : null, ...(star && !CITES.has(nm) ? { star: true } : {}) });
+      let opt = this.readOptRaw(), pre = null;
+      // (natbib's two notes, \citep[see][p.~5]{k}: the first before the citation, the second after it; one alone is the
+      //  note after. Only where natbib is loaded: elsewhere LaTeX's \cite takes one)
+      if (opt !== null && CITES.has(nm) && this.getS("sb:natbib") === "1") { const o2 = this.readOptRaw(); if (o2 !== null) { pre = opt; opt = o2; } pre = ungroup(pre); opt = ungroup(opt); }
+      const key = this.readArgString();
+      this.mark({ k: "ref", cmd: nm, key, opt: opt ? this.toks2str(opt) : null, ...(pre ? { pre: this.toks2str(pre) } : {}), ...(star && !CITES.has(nm) ? { star: true } : {}) });
     });
     // \newcommand (and \newcommand*) on a name that already has a meaning: LaTeX's "already defined" error, and the old
     // meaning stays (the core's own prim reported E-ALREADY-DEFINED but redefined anyway); the arguments are consumed
@@ -434,13 +772,13 @@ export class Machine extends CoreMachine {
     P.prim("sageplot", function () {
       const ap = this.placeOf(), o1 = this.readOptRaw(); const o2 = o1 === null ? null : this.readOptRaw();
       const opts = [o1, o2].filter((o) => o !== null).map((o) => this.toks2str(o).trim());
-      // (options are kept whole: over 1 KiB is an error, never a silent truncation; astra4 S1E01-A2)
+      // (options are kept whole: over 1 KiB is an error, never a silent truncation; the correctness review S1E01-A2)
       const tooLong = opts.some((o) => o.length > 1024);
       const a = this.readSageArg();
       this.item(Object.assign({ k: "sage", mode: "plot", opts: tooLong ? [] : opts }, a, tooLong && !a.err ? { err: "optstoolong", code: undefined } : {}), ap);
     });
     // SageTeX commands this preview doesn't support: their arguments are consumed RAW here, never expanded, so a
-    // \sage inside them can't become a hidden item (astra4 S1E01-A3); a chip shows each one
+    // \sage inside them can't become a hidden item (the correctness review S1E01-A3); a chip shows each one
     for (const [nm, nargs] of [["sagestr", 1], ["sagetexpause", 0], ["sagetexunpause", 0], ["sagetexindent", 1],
       // (PythonTeX's inline commands: the same "not run" chip; its code environments are shown as code)
       ["pyc", 1], ["pys", 1], ["pyb", 1]]) P.prim(nm, function () {
@@ -454,19 +792,159 @@ export class Machine extends CoreMachine {
       P.prim(nm, function () {
         const s = this.skipSpacesRaw(); const star = s === mkChar(CAT.OTHER, 42); if (!star && s !== null) this.back(s);
         const o = this.readOptRaw(), arg = this.readArgShortRaw();
-        if (ctr && !star && this.counterReg(ctr) >= 0) this.stepCounterRef(ctr);
+        // (book's \frontmatter and \backmatter: a chapter there unnumbered, its counter not stepped (\thechapter and
+        //  \ref follow), still in the contents)
+        const nonum = nm === "chapter" && !star && (this.getS("sb:matter") ?? "main") !== "main";
+        if (ctr && !star && !nonum && this.counterReg(ctr) >= 0) this.stepCounterRef(ctr);
         // (the short form, \section[short]{..}, as written: beamer's headlines show it)
-        this.mark({ k: "sec", cmd: nm, star, short: o ? this.toks2str(o) : null });
+        this.mark({ k: "sec", cmd: nm, star, short: o ? this.toks2str(o) : null, ...(nonum ? { nonum } : {}) });
         this.pushList(arg.concat([this.csTok("sb@eot")]));
       });
     }
     P.prim("sb@eot", function () { this.mark({ k: "eot" }); });
+    // (book's matter switches, \sb@frontmatter...: \frontmatter and the others defined as them by the book class only
+    //  (documentclass), so a document's own \frontmatter elsewhere is its own; amsbook, memoir and scrbook number their
+    //  matter their own ways: as before)
+    for (const [nm, v] of [["frontmatter", "front"], ["mainmatter", "main"], ["backmatter", "back"]]) P.prim("sb@" + nm, function () { this.setS("sb:matter", v, true); });
+    // \@startsection{name}{level}{indent}{beforeskip}{afterskip}{style}, as a class or a preamble defines a heading with
+    // it (\renewcommand{\paragraph}{\@startsection{paragraph}{4}\z@{..}{-.5em}{\bfseries}}): a heading at its level, a
+    // standard name's the renderer's own (its numbering), another's numbered by its own counter (\newcounter{hsec}), its
+    // arabic value; numbered only to secnumdepth, and only then its counter stepped, as LaTeX's \@sect; the style set
+    // on the title as LaTeX does, before it as a group (\textit takes all of it); its afterskip, expanded, not above
+    // zero (-.5em, \z@, a macro for one) a run-in heading, else one of its own
+    P.prim("@startsection", function () {
+      const name = this.toks2str(this.readArgRaw()).trim(), level = parseInt(this.toks2str(this.readArgRaw()), 10);
+      this.readArgRaw(); this.readArgRaw();
+      const afterToks = this.readArgRaw(), style = this.readArgRaw();
+      this.pushList([mkChar(CAT.BGROUP, 123)].concat(afterToks, [mkChar(CAT.EGROUP, 125)]));
+      const after = this.toks2str(this.readGroupExpanded()).replace(/\s+/g, "");
+      const LEVELS = ["chapter", "section", "subsection", "subsubsection", "paragraph", "subparagraph"];
+      const own = LEVELS.includes(name), nm = own ? name : LEVELS[level] ?? "paragraph";
+      const lead = /^[+]*(\d*[.,]?\d*)/.exec(after)[1];
+      const runin = after.startsWith("-") || (after.startsWith("\\") ? false : !/[1-9]/.test(lead));
+      const s = this.skipSpacesRaw(); const star = s === mkChar(CAT.OTHER, 42); if (!star && s !== null) this.back(s);
+      const o = this.readOptRaw(), arg = this.readArgShortRaw();
+      const dr = this.counterReg("secnumdepth"), depth = dr >= 0 ? this.regGet(dr) : 3, cr = this.counterReg(name);
+      const numbered = !star && Number.isFinite(level) && level <= depth && cr >= 0;
+      if (numbered) this.stepCounterRef(name);
+      // (a counter of its own printed as LaTeX prints it, \the<counter>: \thesection.\arabic{exercise} is 1.1)
+      const num = !own && numbered ? this.theText(name) : "";
+      this.mark(Object.assign({ k: "sec", cmd: nm, star, short: o ? this.toks2str(o) : null, runin }, own ? (Number.isFinite(level) ? { lvl: level } : {}) : { num }));
+      const B = mkChar(CAT.BGROUP, 123), E = mkChar(CAT.EGROUP, 125);
+      this.pushList([B].concat(style, [B], arg, [E, E, this.csTok("sb@eot")]));
+    });
+    // \@plus and \@minus, the kernel's words for glue (0pt \@plus 1pt), and \z@, its zero register: 0 and a marker,
+    // \sb@zpt, that ends a number there (\ifnum\z@>1 is 0 > 1, \number\z@ 0) and that the renderer reads as pt after
+    // a number (\kern\z@, \z@\@plus 1pt) and shows as nothing
+    P.xprim("@plus", function () { this.pushList(this.str2toks("plus")); });
+    P.xprim("@minus", function () { this.pushList(this.str2toks("minus")); });
+    P.xprim("z@", function () { this.pushList(this.inNum ? [mkChar(CAT.OTHER, 48)] : [mkChar(CAT.OTHER, 48), this.csTok("sb@zpt")]); });
+    // (hyperref's \hyperlink{name}, \hypertarget{name}, the kernel's \MakeLinkTarget*[prefix]{name}, needspace's and
+    //  NFSS's \Needspace{len} and \fontencoding{enc}: their name or argument read as LaTeX reads it, before expansion
+    //  (\hyperlink\key{Go}: \key is the name), the name then passed on in braces (\sb@hyperlink {abc}), the others gone)
+    for (const nm of ["hyperlink", "hypertarget"]) P.prim(nm, function () {
+      const a = this.readArgRaw(); this.pushList([this.csTok("sb@" + nm), mkChar(CAT.BGROUP, 123)].concat(a, [mkChar(CAT.EGROUP, 125)]));
+    });
+    P.prim("MakeLinkTarget", function () {
+      const s = this.skipSpacesRaw(); const star = s === mkChar(CAT.OTHER, 42); if (!star && s !== null) this.back(s);
+      this.readOptRaw(); const a = this.readArgRaw();
+      if (star) this.pushList([this.csTok("sb@hypertarget"), mkChar(CAT.BGROUP, 123)].concat(a, [mkChar(CAT.EGROUP, 125), mkChar(CAT.BGROUP, 123), mkChar(CAT.EGROUP, 125)]));
+    });
+    for (const nm of ["Needspace", "needspace", "fontencoding"]) P.prim(nm, function () {
+      const s = this.skipSpacesRaw(); if (s !== mkChar(CAT.OTHER, 42) && s !== null) this.back(s);
+      this.readArgRaw();
+    });
+    // \g@addto@macro\cs{tokens} (or {\cs}{tokens}): the tokens added to the end of a macro without parameters, globally
+    // (the kernel's); an undefined one starts empty; anything else (a primitive, a macro with parameters) left as it
+    // was. Bounded as \AtBeginDocument's hook is.
+    P.prim("g@addto@macro", function () {
+      const c = this.readArgRaw(), a = this.readArgRaw(); const cs = c.length === 1 ? c[0] : null;
+      if (cs === null || !isCs(cs)) return;
+      const nm = this.intern.name(cs), m = this.getS("m:" + nm);
+      const plain = m === undefined || (m.type === "macro" && !m.pre.length && !m.delims.length) || (m.type === "lmacro" && m.n === 0);
+      if (!plain) return;
+      const old = m ? m.body : [], n = old.length + a.length;
+      if (n > this.limits.tokenList) throw new BoundError("E-BOUND-TOKENS");
+      if (this.memBytes + n * 4 + 128 > this.limits.memBytes) throw new BoundError("E-BOUND-MEMORY");
+      this.charge(n); this.reserve(n * 4 + 64);
+      const { type, vh, ...rest } = m ?? { type: "macro", pre: [], delims: [], long: true, prot: false }; void vh;
+      this.defineMacro(nm, meaning(type, Object.assign({}, rest, { body: old.concat(a) })), true);
+    });
+    // \@for\x:=list\do{body}, as the kernel's: the list one group: its braces off; its first token expanded once (a
+    // macro holding the list, with its arguments: \lst,c is \lst's items and c); the body run for each comma-separated
+    // item, \x defined as the item (one group: its braces off; spaces kept), and \x then \@nil, as the kernel leaves it;
+    // an empty list, no run. The body kept once, as a macro of the loop's own, each run one call of it: a large body
+    // costs its size once
+    P.prim("@for", function () {
+      const cs = this.nextRaw(); if (cs === null || !isCs(cs)) return;
+      const isB = (t) => !isCs(t) && catOf(t) === CAT.BGROUP, isE = (t) => !isCs(t) && catOf(t) === CAT.EGROUP;
+      // (one group alone: its inside)
+      const strip = (l) => { if (l.length < 2 || !isB(l[0]) || !isE(l[l.length - 1])) return l; for (let k = 1, d = 1; k < l.length - 1; k++) { if (isB(l[k])) d++; else if (isE(l[k]) && --d === 0) return l; } return l.slice(1, -1); };
+      let l = [];
+      for (let t = this.nextRaw(), d = 0; ; t = this.nextRaw()) {
+        if (t === null) throw new BoundError("E-RUNAWAY-DEF");
+        if (d === 0 && isCs(t) && this.intern.name(t) === "do") break;
+        if (isB(t)) d++; else if (isE(t)) d--;
+        l.push(t); this.charge(1);
+      }
+      const body = this.readArgRaw();
+      if (l[0] === mkChar(CAT.OTHER, 58) && l[1] === mkChar(CAT.OTHER, 61)) l = l.slice(2);
+      l = strip(l);
+      if (l.length && isCs(l[0])) {
+        const end = this.csTok("sb@forend");
+        this.pushList(l.concat([end])); this.nextXOnce();
+        l = [];
+        for (let t = this.nextRaw(); t !== end; t = this.nextRaw()) { if (t === null) throw new BoundError("E-RUNAWAY-DEF"); l.push(t); this.charge(1); }
+      }
+      if (!l.length) return;
+      const items = [[]];
+      for (let k = 0, d = 0; k < l.length; k++) {
+        const t = l[k];
+        if (isB(t)) d++; else if (isE(t)) d--;
+        if (d === 0 && t === mkChar(CAT.OTHER, 44)) { items.push([]); continue; }
+        items[items.length - 1].push(t);
+      }
+      const n = this.getS("sb:forn") ?? 0; this.setS("sb:forn", n + 1, true);
+      const bodyCs = this.csTok("sb@for@" + n);
+      this.defineMacro("sb@for@" + n, meaning("macro", { pre: [], delims: [], body, long: true, prot: false }), false);
+      const B = mkChar(CAT.BGROUP, 123), E = mkChar(CAT.EGROUP, 125), def = this.csTok("def");
+      let size = 6; for (const it of items) size += it.length + 5;
+      if (size > this.limits.tokenList) throw new BoundError("E-BOUND-TOKENS");
+      this.charge(size); this.reserve(size * 4);
+      const out = [];
+      for (const it of items) { out.push(def, cs, B); for (const t of strip(it)) out.push(t); out.push(E, bodyCs); }
+      out.push(def, cs, B, this.csTok("@nil"), E);
+      this.pushList(out);
+    });
+    // \refstepcounter: the core's, and the counter's new value and its \the marked for the renderer, so a \label after it
+    //  is that counter's, as LaTeX's \@currentlabel is (\theexercise, 1.1), not the section's before it
+    // \stepcounter of a figure's, a table's, an equation's or a footnote's counter: the renderer's numbering steps with it,
+    //  as LaTeX's does (a caption after \stepcounter{figure} is the next one; \thefigure in a \the reads it)
+    { const f = core("stepcounter");
+      P.prim("stepcounter", function (t) {
+        const name = this.readArgString(); this.pushArg(name); f.call(this, t);
+        if (STEP_FOLLOWED.has(name) && this.counterReg(name) >= 0) this.mark({ k: "ctrstep", name });
+      }); }
+    //  (a counter the renderer numbers itself, a section's, an item's, an equation's, is left to it, as before; so is one
+    //  reset by such a counter other than a section's, [enumi] or [figure], whose value here doesn't follow the renderer's)
+    { const f = core("refstepcounter");
+      P.prim("refstepcounter", function (t) {
+        const name = this.readArgString(); this.pushArg(name); f.call(this, t);
+        if (!RENDER_OWNED.has(name) && this.counterReg(name) >= 0 && !this.resetByRenderer(name)) this.mark({ k: "rsc", name, num: this.theText(name) });
+      }); }
     // \setcounter and \addtocounter: the core's, and the counter's new value marked for the renderer, whose own numbering
-    // (sections, figures, tables, equations, footnotes, enumerate's items) follows it (astra4's fidelity digest, gap 1)
+    // (sections, figures, tables, equations, footnotes, enumerate's items) follows it (the correctness review's fidelity digest, gap 1)
     for (const nm of ["setcounter", "addtocounter"]) {
       const f = core(nm);
       P.prim(nm, function (t) {
-        const name = this.readArgString(); this.pushArg(name); f.call(this, t);
+        const name = this.readArgString();
+        // Beamer's theorem counter steps in the renderer. Pass additions as deltas, not stale totals.
+        if (name === "theorem" && this.getS("sb:cls") === "beamer" && this.counterReg(name) < 0) {
+          this.pushList(this.readArgRaw().concat(this.csTok("relax")));
+          this.mark({ k: "ctr", name, v: this.scanInt(), add: nm === "addtocounter" });
+          return;
+        }
+        this.pushArg(name); f.call(this, t);
         const r = this.counterReg(name); if (r >= 0) this.mark({ k: "ctr", name, v: this.regGet(r) });
       });
     }
@@ -534,6 +1012,34 @@ export class Machine extends CoreMachine {
     // \index and \glossary read their argument with the short verbatim characters as other characters, as LaTeX's
     // \@sanitize does (makeindex's "|" in \index{x|(}, amsldoc's first index entry, was a \verb to the end of the line
     // that took the closing brace); then the command and its argument go on as before (render.mjs GOBBLE drops them)
+    // \url{address} and \href[options]{address}{text}, as hyperref and url read them: the address with %, #, &, ~, _, ^
+    // and $ as other characters (a .bbl's doi:10.1000/a%2Fb kept, not a comment to the end of the line), read after the
+    // spaces and comments before its brace (\href[page=2]% a note); hyperref's options dropped; then the command and its
+    // address go on to the renderer as before. Defined only where LaTeX defines them: by \usepackage{url} (\url) or
+    // {hyperref} (both), or a class that loads them (URL_CLASSES). There a .bbl's \providecommand\url and \href (apsrev's, whose
+    // \endgroup closes the bibliography's group) leaves them, as LaTeX leaves the package's, and \ifdefined and \let
+    // see them; elsewhere a document's own \url is its own, and the renderer draws \url and \href as before
+    const URL_CPS = [37, 35, 38, 126, 95, 94, 36];
+    const urlPrim = (nm) => function (t) {
+      if (nm === "href") this.readOptRaw();
+      const b = this.skipSpacesRaw();
+      if (b === null || b !== mkChar(CAT.BGROUP, 123)) { if (b !== null) this.back(b); this.emit(t); return; }
+      const saved = URL_CPS.map((cp) => this.cat(cp)); for (const cp of URL_CPS) this.setS("cat:" + cp, CAT.OTHER, true);
+      let arg; try { this.back(b); arg = this.readArgRaw(); } finally { URL_CPS.forEach((cp, k) => this.setS("cat:" + cp, saved[k], true)); }
+      this.emit(t); this.pushList([mkChar(CAT.BGROUP, 123), ...arg, mkChar(CAT.EGROUP, 125)]);
+    };
+    const URL_FNS = { url: urlPrim("url"), href: urlPrim("href") };
+    // (who defines them, as pdflatex reports \ifdefined\href and \ifdefined\url just after loading each: classes that load
+    //  hyperref themselves (beamer, acmart, revtex, mnras, AASTeX) give both; achemso loads url (llncs's own \\url reads
+    //  % as a comment, so it isn't this one); among packages,
+    //  hyperref and doi give both, and url, xurl, biblatex and uri give \url)
+    const urlOwners = (table, name) => table.find(([re]) => re.test(name))?.[1] ?? null;
+    // (the package's or class's: each defined once, as a global meaning, unless the document defined its own first)
+    //  (or over a package file's own, \providecommand's fallback: those in over)
+    // (hyperref and url as loaded by a class or package that loads them itself ("ldu:", apart from loadOwner's "ld:", whose
+    //  registered commands are still to come with implied.mjs's table)
+    P.urlLoads = function (table, name) { for (const p of table.find(([re]) => re.test(name))?.[2] ?? []) this.setS("ldu:pkg:" + p, 1, true); };
+    P.defineUrl = function (names, over) { for (const nm of names) if (this.getS("m:" + nm) === undefined || over?.has(nm)) { this.setS("m:" + nm, meaning("prim", { name: nm, fn: URL_FNS[nm] }), true); over?.delete(nm); } };
     for (const nm of ["index", "glossary"]) P.prim(nm, function (t) {
       const cps = [...(this.getS("svchars") ?? "")].map((c) => c.codePointAt(0));
       const saved = cps.map((cp) => this.cat(cp)); for (const cp of cps) this.setS("cat:" + cp, CAT.OTHER, true);
@@ -543,11 +1049,17 @@ export class Machine extends CoreMachine {
     // \bibliography{refs} reads \jobname.bbl, as LaTeX's does: the thebibliography BibTeX wrote beside the .tex, read
     // as \input reads it (asked of the host by name, never fetched here). Without one, or before the host has read it,
     // the command and its argument go on as before (render.mjs: the placeholder saying BibTeX is not run)
+    // (and each .bib it names, asked of the host too: with no .bbl, inputs.ts makes the .bbl from them, plain's style)
     P.prim("bibliography", function (t) {
       const arg = this.readArgRaw();
       if (INPUT_JOB && INPUT_RESOLVE) {
         const name = INPUT_JOB + ".bbl";
         this.mark({ k: "inref", name });
+        // (each name's .bib asked for, up to BIB_NAMES, the host's own bound on the files it reads (inputs.ts INPUT_BOUNDS.files);
+        //  past it, said, never dropped unseen)
+        const bibs = this.toks2str(arg).split(",").map((x) => x.trim()).filter(Boolean);
+        for (const b of bibs.slice(0, BIB_NAMES)) this.mark({ k: "inref", name: /\.bib$/i.test(b) ? b : b + ".bib" });
+        if (bibs.length > BIB_NAMES) this.mark({ k: "err", code: "input", name: bibs[BIB_NAMES] + (bibs.length > BIB_NAMES + 1 ? " and " + (bibs.length - BIB_NAMES - 1) + " more" : ""), text: "past the " + BIB_NAMES + " files the preview reads" });
         const r = INPUT_RESOLVE(name);
         if (r && r.key && this.files.has(r.key) && this.stack.filter((f) => f.kind === "file").length <= INPUT_NEST) { this.openFile(r.key); return; }
       }

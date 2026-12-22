@@ -1,31 +1,22 @@
-// ci: web-runner order=356 runner=bun chrome
-// A notebook's patches on the wire under end-to-end encryption (web/workspace/doc-seal.ts), in headless Chromium with
-// its real WebCrypto, against fixture key generations: the slice's prefix byte for byte, every malformed prefix
-// refused before any key is looked up, exactly the named generation looked up (never another, never the current one
-// by default), an edited prefix or a patch moved to another place refused, and the whole slice bounded by the
-// protocol's patch limit at the exact edge, with the longest key generation id.
-//   CHROME=google-chrome bun web/workspace/test-doc-seal.mjs
-import { writeFileSync, mkdtempSync, rmSync } from "node:fs";
+// ci: web-runner order=356 runner=bun
+// A notebook's patches on the wire under end-to-end encryption (web/workspace/doc-seal.ts), with the runtime's own
+// WebCrypto (no page: the code each row ran in the page runs unchanged here), against fixture key generations: the
+// slice's prefix byte for byte, every malformed prefix refused before any key is looked up, exactly the named
+// generation looked up (never another, never the current one by default), an edited prefix or a patch moved to another
+// place refused, and the whole slice bounded by the protocol's patch limit at the exact edge, with the longest key
+// generation id.
+//   bun web/workspace/test-doc-seal.mjs
 import { join } from "node:path";
-import { tmpdir } from "node:os";
-import { browser } from "../agents/a14-cases.mjs";
 
-const here = new URL(".", import.meta.url).pathname;
 let failures = 0;
 const ok = (c, msg, detail) => { console.log((c ? "ok   " : "FAIL ") + msg + (!c && detail !== undefined ? "  " + JSON.stringify(detail).slice(0, 600) : "")); if (!c) failures++; };
 const J = (v) => JSON.stringify(v);
 
-const dir = mkdtempSync(join(tmpdir(), "sb-doc-seal-"));
-const entry = join(dir, "entry.ts");
-writeFileSync(entry, [
-  `export * as S from ${J(join(here, "doc-seal.ts"))};`,
-  `export * as e2e from ${J(join(here, "e2e", "index.ts"))};`,
-  `export { LIMITS } from ${J(join(here, "..", "sync-protocol", "protocol.ts"))};`,
-].join("\n"));
-const built = await Bun.build({ entrypoints: [entry], target: "browser", format: "esm" });
-rmSync(dir, { recursive: true, force: true });
-if (!built.success) throw new Error("doc-seal didn't build: " + built.logs.join("\n"));
-const js = await built.outputs[0].text();
+// (what the page imported, imported here, as globals for the rows' code)
+const S$ = await import("./doc-seal.ts");
+const e2e$ = await import("./e2e/index.ts");
+const { LIMITS: LIMITS$ } = await import("../sync-protocol/protocol.ts");
+Object.assign(globalThis, { S: S$, e2e: e2e$, LIMITS: LIMITS$ });
 // (the page: a fixture key provider over named generations, counting every lookup)
 const html = `<!doctype html><script type="module">import * as m from "/s.js"; Object.assign(window, m);
 window.hx = (b) => Array.from(new Uint8Array(b), (x) => x.toString(16).padStart(2, "0")).join("");
@@ -40,18 +31,13 @@ window.provider = async (gens, current) => {
   } };
 };
 window.ready = true;</script>`;
-const server = Bun.serve({ port: 0, hostname: "127.0.0.1", fetch: (r) => {
-  if (new URL(r.url).pathname === "/s.js") return new Response(js, { headers: { "content-type": "text/javascript" } });
-  return new Response(html, { headers: { "content-type": "text/html" } });
-} });
-const B = await browser();
+// (the page's script after its import, run here: its window is this process's globalThis)
+(0, eval)(html.slice(html.indexOf("Object.assign(window, m);") + "Object.assign(window, m);".length, html.lastIndexOf("</script>")).replace(/\bwindow\./g, "globalThis."));
 const DOC = "6f1c2a9e-0d3b-4c1e-9a7f-2b8d4e6f0a11";
 const W = { doc: DOC, epoch: 2, client: "c7xq", cseq: 41, id: "0000001732466400000_c7xq", parents: ["0000001732466300000_c7xq"] };
 const GENS = [{ doc: DOC, cekId: "k-1", keyEpoch: 5, fill: 0x11 }, { doc: DOC, cekId: "k-2", keyEpoch: 5, fill: 0x22 }, { doc: DOC, cekId: "k-1", keyEpoch: 6, fill: 0x33 }];
 try {
-  const P = await B.tab();
-  { const n = P.loads; await P.send("Page.navigate", { url: `http://127.0.0.1:${server.port}/` }); for (const t = Date.now(); P.loads === n && Date.now() - t < 10000; ) await new Promise((r) => setTimeout(r, 50)); await P.until(`window.ready === true`, 10000); }
-  console.log(`# in ${await P.ev(`navigator.userAgent`)}`);
+  const P = { ev: async (src) => (0, eval)(src) };
 
   // ---- D-1: the slice's layout, and a round trip
   {
@@ -154,9 +140,6 @@ try {
   }
 } catch (e) {
   ok(false, "the test ran to its end: " + (e?.stack ?? e));
-} finally {
-  await B.close();
-  server.stop(true);
 }
 console.log(failures ? `${failures} FAILED` : "all passed");
 process.exit(failures ? 1 : 0);

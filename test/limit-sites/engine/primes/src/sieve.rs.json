@@ -1,0 +1,7 @@
+{
+ "engine/primes/src/sieve.rs :: isqrt_is_exact :: for n in (0..10_000u64).chain([u64::MAX, u64::MAX - 1, (1 << 32) * ((1 << 32) - 1), 999_999_999_999_999_999]) { #0": {
+  "class": "none",
+  "owner": "the primes engine (li, prime_pi, zeta zeros)",
+  "reason": "a unit test's inputs; refuses nothing"
+ }
+}

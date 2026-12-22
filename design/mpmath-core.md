@@ -1,6 +1,6 @@
 # One multiprecision core: mpmath on Rust (design)
 
-*@sagebrush-sage2, November 9, 2026. This is a design document only; code follows once it merges, one phase at a time.*
+*The engine review, November 9, 2026. This is a design document only; code follows once it merges, one phase at a time.*
 
 ## In plain words
 
@@ -29,7 +29,7 @@
 
 The goals: "(1) don't allow duplication of code, and (2) try to BEAT mpmath." On SymPy: "We will likely eventually do the same with sympy, so we might as well plan that from the start ... we reimplement the same api ... longterm plan."
 
-The approved route, as relayed by @sagebrush:
+The approved route, as relayed by the coordinator:
 1. A Rust/wasm big-float core behind mpmath's own backend hook, with mpmath's API and test suite as the oracle.
 2. Then the hot paths move into Rust, phase by phase: elementary functions, hypergeometric series, quadrature, zeta, matrices.
 3. The end state is a full Rust-backed mpmath API, which the SymPy-API work and Sage mode build on.
@@ -38,7 +38,7 @@ The approved route, as relayed by @sagebrush:
 
 ### 2.1 The baseline
 
-The baseline report is `/scratch/wake/mpmath-perf-2026-11-09.md`. It ran `bench/mpmath/perf.py`, best of 3, on a loaded 16-core machine, so read every ratio as plus or minus 20%. All times are in seconds.
+The baseline report is a local copy, `mpmath-perf-2026-11-09.md`. It ran `bench/mpmath/perf.py`, best of 3, on a loaded 16-core machine, so read every ratio as plus or minus 20%. All times are in seconds.
 
 | Benchmark | CPython + gmpy | CPython, no gmpy | Sagebrush (Node) | Pyodide (Chromium) |
 |---|---:|---:|---:|---:|
@@ -59,7 +59,7 @@ On mpmath's own test suite (`bench/mpmath/compare.py`, no gmpy), Sagebrush passe
 
 ### 2.2 Cost per operation
 
-I measured this for this design with `/scratch/sage2-notes/mpcore/xcost.py`: best of 5, at dps=15, using Sagebrush at master d34023b8 plus #922, and the oracle's CPython 3.14 with mpmath. All times are in microseconds per operation.
+I measured this for this design with a local copy, `xcost.py`: best of 5, at dps=15, using Sagebrush at master d34023b8 plus #922, and the oracle's CPython 3.14 with mpmath. All times are in microseconds per operation.
 
 | Operation | CPython, gmpy | CPython, no gmpy | Sagebrush |
 |---|---:|---:|---:|
@@ -93,6 +93,18 @@ I measured this for this design with `/scratch/sage2-notes/mpcore/xcost.py`: bes
 So there is one exp and one zeta at multiprecision, behind three policies. Matrices are different (see the table below). The F64 tier stays separate. A 53-bit evaluation through a big-float core costs many times what a tuned double-precision kernel costs (Phase 0 measures the factor for exp and gamma), and SciPy and MATLAB users would pay for that on every call.
 
 **Rigorous bounds come per function, not all at once.** mpmath's algorithms carry heuristic error estimates, not proofs. A kernel can serve MP before its bound is proven. It serves CR and BALL only once the bound is proven, with the proof cited in its doc comment. That proof is what lets Sage's and the ball code's own copies be deleted.
+
+**Directed rounding in MP, and `iv` until Phase 6.** Until the core's kernels carry proven bounds, two contracts hold, and they differ:
+- **MP's raw directed rounding is best effort.** A raw mpf function called with a directed rounding (`mpf_exp(x, prec, 'u')`, `'d'`, `'f'`, `'c'`) gives mpmath 1.3.0's result, which is usually on the requested side. Guard bits make it so, but no proof does: a few results land on the wrong side. That is upstream's behaviour, and the core keeps it bit for bit, since MP's rule is the reference's results.
+- **`iv` checks and widens selected endpoints.** mpmath's `iv` builds its endpoints from those directed results. The overlay's `sagebrush` branch in `libmpi.py` therefore checks the endpoints of `exp`, `log`, `atan`, `atan2`, `pi`, `gamma`, `rgamma` and `loggamma` (#2476):
+  - Each endpoint is compared with the function at `prec + 64` and `prec + 128` bits. While those two disagree by more than two units of the lower one's last place, the working precision doubles.
+  - An endpoint that isn't past the higher evaluation by four units of the lower one's last place becomes that bound, rounded outward to the interval's precision: one rounding, whatever the endpoint's distance or sign.
+  - An integer argument of the gamma family keeps an exact value only when its three evaluations, at `prec`, `prec + 64` and `prec + 128` bits, agree on it bit for bit.
+  - The grids in `test/mpmath_iv_containment_cases.py` pin this: 0 misses, where the rollback misses 1,042 of 2,400 `log` cases and 364 of 1,440 `loggamma` near ties. Rows there give the correction an endpoint of the wrong sign, or one far off, and it returns the right bound at once.
+  - Interval `+ - * /` and `sqrt` are correctly rounded already, and need no check.
+  - The other functions keep upstream's evaluation. Of them, `sin` and `cos` are in the near-tie grid, with 0 misses on both backends.
+- **What the check is not.** Two agreeing higher-precision evaluations and a margin are evidence, not a proof, so this is not yet a containment guarantee. One known gap is recorded rather than hidden: a directed result of exactly zero, infinity or nan is returned unchecked, so a function that underflows to zero on the wrong side keeps that zero. No test grid has hit it.
+- **Phase 6 replaces the check.** `libmpi` moves onto the BALL policy, whose radii come from the kernels' proven bounds (§6). Only then does `iv` carry a proof that it contains the true value.
 
 **The ball contract for basic operations.** Balls `a +- r` and `b +- s` (midpoints exact dyadics, radii upper bounds) give these results. `e` is the rounding error of computing the midpoint, rounded upward into the radius.
 - `+` and `-`: midpoint `a +- b`, radius `r + s + e`.
@@ -149,6 +161,10 @@ Our backend supplies those same names, with the semantics mpmath's own pure-Pyth
 
 It also supplies three that Sage's branch doesn't: `libmpc`'s `mpc_mul`, `mpc_div` and `mpc_abs`, in the same `'sagebrush'` branch. Each builds its result from exact products (`mpf_mul` at precision 0) that it then rounds once. Through the hooks alone, each exact product crossed into Python as an int and back, and complex arithmetic was slower than on the Python backend: mpmath's own `test_polyroots_legendre` took 102 s against 28 s (Nov 10, one run each, the machine shared). In the core, the products never leave it: 17.1 s against 26.1 s.
 
+Two of the `'sagebrush'` branches also set what mpmath's own Python reads under a backend other than `'python'` (the B1423 and B1424 audits, pinned by `test/mpmath_numpy_cases.py`):
+- **`libelefun`:** `EXP_COSH_CUTOFF` and `COS_SIN_CACHE_PREC` are set back to the python backend's 600 and 400 bits, which the core's own fixed-point functions use. With the values upstream sets for gmpy, the Python `mpf_cos_sin` and `cosh`/`sinh` changed the last bits of contour derivatives and Taylor coefficients past 200 bits.
+- **`ctx_mp`:** Sagebrush's NumPy integer and bool scalars are `int` subclasses, and its `float32`, `complex64` and `str_` scalars are `float`, `complex` and `str` subclasses; CPython's NumPy has none of these but `str_`. So `mp.convert` sends them to `npconvert` (which refuses `np.True_`), `mpf()` refuses them as upstream's `mpf_convert_arg` does, and `iv`'s `convert` refuses them, all as CPython's mpmath treats NumPy's.
+
 Every other mpmath module stays the upstream Python, now running on fast primitives. Keeping the raw-tuple `libmp` functions (`mpf_add(s, t, prec, rnd)`) matters beyond mpmath itself: SymPy's evalf calls them directly.
 
 **How the wheel finds the backend: an overlay under a Sagebrush namespace (O1, recommended by SEC).** `BACKEND == 'sage'` guards, with direct `sage.libs.mpmath` imports, appear in seven files: `libmp/backend.py`, `ctx_mp.py`, `libmp/libmpf.py`, `libmp/libelefun.py`, `libmp/libmpc.py`, `libmp/libhyper.py` and `libmp/libintmath.py`. So a branch in `backend.py` alone would not be a complete integration. The overlay:
@@ -161,11 +177,11 @@ Every other mpmath module stays the upstream Python, now running on fast primiti
 - **Mantissas stay Python ints.** The `'sage'` branch also sets `MPZ = sage.Integer`, and the pickling helpers branch on it. The `'sagebrush'` branch leaves `MPZ = int`, so `MPZ_TYPE` is `int`. That keeps `mpf.man`, the raw tuples' mantissas, pickles and `isinstance(man, int)` exactly as upstream's python backend has them, which SymPy's evalf, user code and §6.1's tuple comparator rely on. Pickles made in Sagebrush must load in CPython's mpmath 1.3.0, and the other way round; the merged Phase 1's conformance list (§4.6) checks both directions.
 - **What ships is the effective source.** pypi-import applies the patch when the package is imported into the tree (`packages/pypi-mpmath/py`) and records the three hash sets, and `--check` re-derives them. The runtime never patches anything. Whether the patch file itself ships is a size question (python's view: it doesn't need to).
 - **Where the ABI comes from.** The ABI that `_sagebrush_mpcore` implements is derived only from mpmath's own BSD-licensed call sites in these branches and its pure-Python reference functions. Sage's `sage/libs/mpmath` (GPL) is never read for signatures or semantics; Sage is a black-box oracle only.
-- **Ownership.** python's lane owns the overlay mechanism as a Phase 0/1 deliverable: the patch file, the wheel, patch and effective-source hashes, `pypi-import --check`, failing closed (@sagebrush's ruling). The patch lives in `packages/pypi-mpmath/` next to the wheel pin, and its hashes are recorded in the package's `sagebrush.json`. A new upstream version means the patch is reviewed again, never applied with fuzz.
+- **Ownership.** python's lane owns the overlay mechanism as a Phase 0/1 deliverable: the patch file, the wheel, patch and effective-source hashes, `pypi-import --check`, failing closed (the coordinator's ruling). The patch lives in `packages/pypi-mpmath/` next to the wheel pin, and its hashes are recorded in the package's `sagebrush.json`. A new upstream version means the patch is reviewed again, never applied with fuzz.
 - **The Core API surface** (`scripts/core-api-surface.mjs`) records mpmath's public names before and after every phase. No name is lost without a stated divergence.
 - **Phases 1 to 5 ship upstream's code plus the overlay, nothing else.** No upstream file is edited beyond its hook branches. The rewrite replaces modules wholesale in Phase 6, which deletes the wheel bytes and the overlay in the same PR.
 
-@sagebrush ruled O1 this way (Nov 9): a pinned overlay and adaptor under a Sagebrush-owned namespace, with no impersonation, covering the full cross-module hook surface. SEC (MPC940-1), python and ENGINE each confirmed the seven-file surface from the pinned source.
+The coordinator ruled O1 this way (Nov 9): a pinned overlay and adaptor under a Sagebrush-owned namespace, with no impersonation, covering the full cross-module hook surface. SEC (MPC940-1), python and ENGINE each confirmed the seven-file surface from the pinned source.
 
 **Phase 6 on: our own `mpmath` module.** The pinned wheel is retired. The high-level Python (the functions, calculus and matrices modules that remain Python) becomes a Sagebrush module, ported from mpmath with its BSD notice kept. It has the same names, signatures and behaviour, the same `mp`/`fp`/`iv` contexts, and the same docstrings (`function_docs`). The upstream suite still runs against it unchanged.
 
@@ -174,7 +190,7 @@ Every other mpmath module stays the upstream Python, now running on fast primiti
 The exact ABI and the numeric thresholds are Phase 0 decisions. These invariants are not; every shipping phase must meet them:
 1. **Sizes are checked before allocation.** Precision, exponent, matrix dimension and limb count are each checked against the session's limits, and the arithmetic that sizes a buffer is checked for overflow, before anything is allocated. A request over a limit is refused with the limits' usual error.
 2. **Every allocation is charged and bounded.** WebAssembly linear memory, native heap and retained caches (constants per precision, quadrature nodes, Bernoulli numbers) are charged to the session's memory accounting. Each cache is per session, with a stated bound and an eviction rule.
-3. **Ownership: the core holds no number between calls** (the JS-resident limbs, @sagebrush's ruling, Nov 10). There are no handles, so nothing can be stale or forged.
+3. **Ownership: the core holds no number between calls** (the JS-resident limbs, the coordinator's ruling, Nov 10). There are no handles, so nothing can be stale or forged.
    - A big number's limbs live in the JavaScript heap, in a plain array of 32-bit words (each an exact JavaScript number) owned by its `mpf` object: ordinary garbage-collected storage, with no `ArrayBuffer` backing store. They go with that object when it is collected, as a Python int's digits do. The `_mpf_` tuple, once made, is kept on the same object. The core's memory never holds a session value, only its caches.
    - **Retained memory.** A number of n limbs holds 2n words (about 16n bytes of elements) and, once `_mpf_` is read, its int (about 8n). In sampled workloads (the live heap per value after a full collection, at dps 30 and 1000), it was 1.7 to 2.2 times the python backend's storage with the limbs alone, and 2.5 to 3.2 times once `_mpf_` was read (dps 30: 187 B against 314 and up to 514 B; dps 1000: about 590 B against 1,300 and up to 1,905 B). These are measured ratios, not a bound, and retained payload, not a cap on a call. Retained values are in the same regime as every other Python value: the host's garbage-collected heap, with no counter of their own (SEC's ruling, Nov 10).
    - **Every copy in the JavaScript heap is admitted before anything is made.** The limb count is checked against the per-number limit (2^22 limbs: a 32 MiB payload), then the copy's peak against the session's heap limit, as `format.ts`'s `admitDigits` admits an int's conversion to text. The peaks, in bytes, for n limbs:
@@ -201,7 +217,7 @@ Results stay bit-identical (§6) because each phase moves only code whose observ
   - Every result has the same type (`mpf`, `mpc`, `constant`, or `NotImplemented` for foreign operands), and errors raise the same exceptions.
   - Pickling, hashing (equal hashes with equal `int`, `float` and `Fraction` values), and comparison with other types all behave the same.
   - A conformance list generated from `ctx_mp_python`'s public surface is checked alongside the suite. It gates the merged Phase 1; it isn't deferred.
-  - **The hybrid number (Phase 0's finding).** The predicate is on the raw tuple's mantissa, which is unsigned (the sign is the tuple's separate `sign`, and `mpf.man` is `_mpf_[1]`): a number with `0 <= man < 2^53` is held inline, as its raw tuple of exact JavaScript numbers. One with `man >= 2^53` keeps its mantissa JavaScript-side as packed limbs (a plain array of 32-bit words, two to each 64-bit limb, little-endian), with its sign, exponent and `bc`. Each operation copies its operands' limbs into the core and the result's limbs out (§4.5): the JS-resident limbs of @sagebrush's ruling (Nov 10), which replaced Phase 0's core-resident handles. The sign never decides the storage, and the fuzzer pins both signs at mantissas 2^53 - 1, 2^53 and 2^53 + 1 (§6.1). Storage is never observable (python's R1):
+  - **The hybrid number (Phase 0's finding).** The predicate is on the raw tuple's mantissa, which is unsigned (the sign is the tuple's separate `sign`, and `mpf.man` is `_mpf_[1]`): a number with `0 <= man < 2^53` is held inline, as its raw tuple of exact JavaScript numbers. One with `man >= 2^53` keeps its mantissa JavaScript-side as packed limbs (a plain array of 32-bit words, two to each 64-bit limb, little-endian), with its sign, exponent and `bc`. Each operation copies its operands' limbs into the core and the result's limbs out (§4.5): the JS-resident limbs of the coordinator's ruling (Nov 10), which replaced Phase 0's core-resident handles. The sign never decides the storage, and the fuzzer pins both signs at mantissas 2^53 - 1, 2^53 and 2^53 + 1 (§6.1). Storage is never observable (python's R1):
     - every observable value (`mpf.man`, `._mpf_`, `mpc._mpc_`, the `libmp` raw tuples, pickles) is a plain Python `int` tuple, identical to the python backend's;
     - `type(x.man) is int`;
     - `x._mpf_ is x._mpf_` holds, as upstream's: the tuple is materialized once per object and kept.
@@ -288,7 +304,7 @@ Every phase has these, in addition to its own targets:
 - **Its oracle:**
   - mpmath's upstream suite, unchanged: 339/339 in `bench/mpmath/compare.py` and the curated package's `pypi-tests/mpmath`;
   - `bench/mpmath/perf.py`'s result checksums, identical to CPython's (hashes of the raw tuples, §6.1);
-  - from Phase 3 on, Sage pins recorded from the Sage oracle (`/scratch/sage-oracle/sage/sage`), including the zeta and prime-counting pins at high precision.
+  - from Phase 3 on, Sage pins recorded from the Sage oracle (the local Sage oracle), including the zeta and prime-counting pins at high precision.
 - **Bit-identical results:** through Phase 5, every result is bit for bit what upstream mpmath gives on CPython with the python backend. The kernels port mpmath's algorithms, and the suite and doctests stay exactly as they are. Where upstream has since fixed a bug (mpf_div at precision 0, in mpmath 1.4.1), the core follows the fix, so until Sagebrush's mpmath is 1.4.1 those results differ from its own python backend's. Where 1.4.1 still has a bug, the core goes past it, pinned by a regression row and reported upstream (https://github.com/mpmath/mpmath/issues/1225): at precision 0 with a power-of-two divisor, 1.4.1's mpf_div rounds the quotient to one bit, or with round_floor or round_down doesn't return; the core gives the exact quotient. A faster algorithm that changes last bits is a separate, explicitly reviewed PR after Phase 5.
 - **A differential fuzzer:** specified in §6.1.
 - **A rollback:** through Phase 5, a setting (`SAGEBRUSH_MPMATH_BACKEND=python`, plus a session option) selects upstream's pure-Python backend, which is still in the tree. Reverting a phase's PR also restores the previous state.
@@ -298,13 +314,13 @@ Every phase has these, in addition to its own targets:
 | Phase | What | Targets: ratios of medians to a named paired baseline (§6.3): `SB` is Sagebrush at the phase's base master, `CG` is CPython 3.14 with mpmath 1.3.0 and gmpy, `PY` is Pyodide; seconds from the Nov 9 report only for orientation | Size budget | Go / kill |
 |---|---|---|---|---|
 | **0. Spike** (nothing ships; done, §6.4) | The crate's skeleton with `mpf_add`/`mpf_mul`, and three bindings measured on the per-operation microbenchmark: (i) direct wasm exports with an i64 fast path and limbs in memory; (ii) handles to wasm-resident numbers; (iii) today. The benchmark harness's browser driver is repaired, so that Sagebrush has a Chromium column next to Pyodide's. | Small operations: `mpf + mpf` and `mpf * mpf` at dps 15 and 30, called from mpmath's Python, at most 1.5 microseconds each, absolute (today 6.18 and 3.74 at dps 15), in Node **and** in Chromium. The high-precision multiply at dps 1000 (limbs) has its own gate: at most 1.25 times paired CPython + gmpy's median (about 2.48 microseconds there) and at most 1.0 times paired Sagebrush's. Every case includes allocation, handle lifetime and the transfer of operands and results | none shipped | Two separate gates. **Small operations (dps 15 and 30) gate Phase 1:** at most 1.5 microseconds is GO; between 1.5 and 2.5, **redesign**, and no Phase 1 ships; above 2.5, the per-operation WebAssembly approach is killed (§7, risk 1). **The dps 1000 multiply gates Phase 3 only:** failing it means **redesign** of the limb path, which must pass before Phase 3 starts (§6.4); it doesn't block Phase 1. Outcome (§6.4): small operations GO; the dps 1000 multiply failed and goes to the redesign
-| **1. Native types, arithmetic and elementary functions** (r5: the former Phases 1 and 2, merged by @sagebrush's Phase 0 ruling) | The native `Context` with the `mpf` and `mpc` types, holding the hybrid number (§4.6); `normalize`, `from_man_exp`, `mpf_add/sub/mul/div/sqrt`, `mpc` arithmetic and the integer helpers; `mpf_exp/log/cos/sin/pow`, `exp_fixed`, `cos_sin_fixed`, `log_int_fixed` and the cached constants; all behind python's overlay of the seven files (O1) | arith loop at most 1.0 x `CG` (about 0.07 s); complex loop at most 1.0 x `CG` (about 0.04 s); `fp` loop at most 1.0 x `SB` (F64, unchanged); pi at 100k digits at most 0.65 x `SB`; suite at most 0.70 x `SB`; macro at most 0.48 x `SB`; every row at most 1.0 x `SB`; `import mpmath` at most 1.0 x `SB` | core +100 KiB raw / +40 KiB gzip-9 (re-justified with measurements in r7, §6.2); glue at most 14,631 / 5,743 bytes (r10; 12 / 5 KiB through r9); both hard no-ship ceilings (§6.2) | **Stop and rethink** if the macro isn't at most 0.67 x `SB`, or if the arith loop isn't at most 2.0 x `CG` |
+| **1. Native types, arithmetic and elementary functions** (r5: the former Phases 1 and 2, merged by the coordinator's Phase 0 ruling) | The native `Context` with the `mpf` and `mpc` types, holding the hybrid number (§4.6); `normalize`, `from_man_exp`, `mpf_add/sub/mul/div/sqrt`, `mpc` arithmetic and the integer helpers; `mpf_exp/log/cos/sin/pow`, `exp_fixed`, `cos_sin_fixed`, `log_int_fixed` and the cached constants; all behind python's overlay of the seven files (O1) | arith loop at most 1.0 x `CG` (about 0.07 s); complex loop at most 1.0 x `CG` (about 0.04 s); `fp` loop at most 1.0 x `SB` (F64, unchanged); pi at 100k digits at most 0.65 x `SB`; suite at most 0.70 x `SB`; macro at most 0.48 x `SB`; every row at most 1.0 x `SB`; `import mpmath` at most 1.0 x `SB` | core +100 KiB raw / +40 KiB gzip-9 (re-justified with measurements in r7, §6.2); glue at most 14,631 / 5,743 bytes (r10; 12 / 5 KiB through r9); both hard no-ship ceilings (§6.2) | **Stop and rethink** if the macro isn't at most 0.67 x `SB`, or if the arith loop isn't at most 2.0 x `CG` |
 | **3. Series, gamma, zeta; Sage CR** | `hypsum_internal`, gamma and log-gamma, zeta and Hurwitz zeta, Bernoulli numbers, the Riemann-Siegel kernels. Sage's `RealField` and `ComplexField` move onto the core, with proven bounds for the CR functions they use | hyp2f1 at most 1.0 x `CG` (about 0.015 s); gamma(1/3) at 1000 digits at most 1.0 x `CG` (about 0.68 s); zetazero(100) at most 1.0 x `CG` (about 0.10 s); Sage's `zeta(3).n(100)` agrees with the oracle | +70 KiB raw / +31 KiB gzip, net of its own deletions (§6.2) | **Stop** if any Sage pin changes its printed digits |
 | **4. Calculus** | Quadrature nodes and weights, weighted sums, extrapolation tables. The loops that call user functions stay in Python (§4.6) | quad at dps=50 at most 1.0 x `CG` (about 0.04 s); suite at most 0.37 x `SB` (about 80 s) | +35 KiB raw / +15 KiB gzip (§6.2) | |
 | **5. Matrices** | MP LU, QR, eigenproblems, SVD and inverse, operation for operation (§4.6) | 30x30 inverse at dps=30 at most 1.0 x `CG` (about 0.10 s) | +55 KiB raw / +23 KiB gzip, net of its own deletions (§6.2) | |
 | **6. Our own mpmath** | The wheel is retired. The remaining high-level Python is ported (BSD notice kept) and compiled lazily; `engine/ball` and `libmpi` move onto the BALL policy | **Macro time at most 0.90 of paired CPython + gmpy's median** in Node, a measured win rather than a tie. In Chromium, at least 3 times faster than paired Pyodide. Suite time no slower than paired CPython + gmpy's (at worst, no regression from Phase 4). `import mpmath` no slower than paired Pyodide's | every row at most #927's baseline, everything counted (§6.2) | rollback is reverting the PR |
 
-Every target is a ratio to a baseline measured at the same time on the same machine (§6.3). The seconds in the table apply those ratios to the Nov 9 report, only for orientation: that report's total isn't a valid gate (§6.3, P2). PERF (daybreak4) owns the measurement.
+Every target is a ratio to a baseline measured at the same time on the same machine (§6.3). The seconds in the table apply those ratios to the Nov 9 report, only for orientation: that report's total isn't a valid gate (§6.3, P2). PERF (the hardening review) owns the measurement.
 
 ### 6.1 How the oracle is run (TESTS)
 
@@ -363,7 +379,7 @@ Every size in this section is in KiB (1 KiB = 1,024 bytes), raw or gzip-9 as sta
 - `engine/sagebrush-notebook.js`: +48;
 - `cli/lib.gen.js`: +2,153.
 
-B927 is re-recorded with the size gate's own tools (raw and gzip for every row, plus the offline inventory and the CLI's install size), at the same path and with the same toolchain. This is the last Phase 0 item: a pre-implementation input, due before the merged Phase 1's PR opens (@sagebrush's explicit ruling on r6). Every cap below is checked against that record.
+B927 is re-recorded with the size gate's own tools (raw and gzip for every row, plus the offline inventory and the CLI's install size), at the same path and with the same toolchain. This is the last Phase 0 item: a pre-implementation input, due before the merged Phase 1's PR opens (the coordinator's explicit ruling on r6). Every cap below is checked against that record.
 
 **What ships.**
 - **One core asset.** It is content-addressed and lazy, shared by the web editor, the CLI and the offline inventory. The native packaging compiles the same crate. A check fails the build if the asset is copied into more than one web chunk, or embedded in the worker's or the notebook's startup.
@@ -383,7 +399,7 @@ B927 is re-recorded with the size gate's own tools (raw and gzip for every row, 
 - **Arithmetic.** The spike's module, measured, is 42,999 bytes raw and 16,829 gzip-9. That covers the arithmetic (u128 and limb paths, the 28-bit SIMD product) plus the handle store and a profiling export that won't ship.
 - **Elementary functions and constants.** `exp`, `log`, `cos`/`sin`, `atan`, `pow` and the constants are ported from `libelefun` (1,428 lines of Python). They are estimated at no more than 35 KiB raw.
 - **The cap set in r5.** 80 / 32 KiB covered both with the slack of one estimate, not two.
-- **The measurement (r7).** The built Phase 1 core missed that cap, so it is re-justified here from measurements, as the next bullet's rule requires (@sagebrush's ruling, Nov 9).
+- **The measurement (r7).** The built Phase 1 core missed that cap, so it is re-justified here from measurements, as the next bullet's rule requires (the coordinator's ruling, Nov 9).
   - **As first built:** 143.4 KiB raw / 49.5 KiB gzip-9. That was the literal port on value-returning `Result` arithmetic: each of about 350 `?` sites inlined its error path and the drops of every live big integer.
   - **After the restructure:** 95.6 / 38.8 KiB (97,886 / 39,752 bytes), at commit 1b7a1761, with no change to what the core does.
     - Failures are sticky, checked once per call.
@@ -399,7 +415,7 @@ B927 is re-recorded with the size gate's own tools (raw and gzip for every row, 
     - the ported algorithms and the call interface: about 62 KB.
   - **What r5's estimate left out:** the tables, the heap, the panic machinery and the full call interface. The 43 KiB spike covered add and multiply only.
 - **The cap (r7).** 100 / 40 KiB: the measured 95.6 / 38.8 with about 4% of headroom. The 20 / 8 KiB comes out of the later phases' increments (the table above), so the cumulative total through Phase 5 stays 260 / 109 KiB, and Phase 6's cap is unchanged.
-- **A later size option, not taken now (@sagebrush's ruling, Nov 10).**
+- **A later size option, not taken now (the coordinator's ruling, Nov 10).**
   - **The change:** build the core `no_std` in WebAssembly, with its own panic handler.
   - **What it costs:**
     - stable `core` has no `f64::mul_add`, `trunc` or `powi`, so it needs a hand-written, correctly rounded fma for the glibc pow port, verified against hardware fma;
@@ -409,16 +425,16 @@ B927 is re-recorded with the size gate's own tools (raw and gzip for every row, 
   - **Gate:** it comes, if ever, as its own reviewed PR.
 - **Size is tracked, not capped** (William, Nov 10, 1:58 PM PST: "Yes: no hard limit for the lazy core, track size only."). The core asset `sagebrush-mp.wasm` and its glue each have a tracking marker at the landing measurement plus 64 bytes, raw and gzip-9, renewed at every landing. A rise is disclosed in review and never blocks a PR by itself. The worker's eager and startup groups keep their hard caps. This replaces the no-ship ceilings of r6 to r10.
 - **The glue.** The spike's runtime binding is 5,796 bytes raw and 2,083 gzip for add, sub and mul plus the handles. The native type adds comparisons, hashing, conversions, pickling and `mpc`, so the glue kept r4's cumulative 12 / 5 KiB as a ceiling, not an entitlement, through r9; since r10 the ceiling is 14,631 / 5,743 bytes (the amendment below).
-  - **How the glue is counted (@sagebrush's ruling, Nov 10).** One total covers the minified runtime binding, the overlay and any other `_sagebrush_mpcore` support. The core asset counts only against its own cap. That total was 12,288 / 5,120 bytes through r9 and is 14,631 / 5,743 bytes since r10.
+  - **How the glue is counted (the coordinator's ruling, Nov 10).** One total covers the minified runtime binding, the overlay and any other `_sagebrush_mpcore` support. The core asset counts only against its own cap. That total was 12,288 / 5,120 bytes through r9 and is 14,631 / 5,743 bytes since r10.
   - **Measured (r8).** The binding (`src/runtime/mpcore.ts`, minified by bun 1.4.4, gzip-9 by node 24.21.0's zlib) is 7,142 / 3,265 bytes, and the overlay's added lines are 4,328 / 1,304. Together: 11,470 / 4,569 bytes, inside 12,288 / 5,120.
   - **Measured (r9).** The binding with SEC's admission and Stop polls and PERF's fixes is 7,548 / 3,497 bytes; with the overlay, 11,876 / 4,801 bytes, still inside 12,288 / 5,120.
-  - **The amendment (r10, @sagebrush's ruling, Nov 10, option 1).** Two later requirements added glue, both to the binding (which the worker carries too, below), and a little to the overlay:
+  - **The amendment (r10, the coordinator's ruling, Nov 10, option 1).** Two later requirements added glue, both to the binding (which the worker carries too, below), and a little to the overlay:
     - **The drop-in contract** (§4.3; python's list). Each hook now takes its call as the reference's def does: keyword arguments, defaults, a missing or extra argument, and the reference's error messages. Before this, a keyword call such as `mpf_div(s, t, prec, rnd=rnd)`, which mpmath's callers make, raised "takes no keyword arguments", and a missing `prec` was accepted. In the minified binding this is +1,622 / +471 bytes, mostly the 30 signatures' parameter names.
     - **The fix for a regression in the new default.** mpmath's own `test_calculus` ran about three times slower on the core than on the python backend: each complex product's exact `mpf_mul` crossed into Python as an int and back. `mpc_mul`, `mpc_div` and `mpc_abs` became hooks, three lines in the overlay, and small mantissas convert without text (§4.3): +806 / +324 bytes in the binding.
     - **Measured:** the binding (bun 1.4.4, gzip-9 by node 24.21.0's zlib) is 9,991 / 4,296 bytes, and the overlay's added lines are 4,540 / 1,345. Together: 14,531 / 5,641 bytes, at commit e6429262 (the branch merged with master e7d6512d).
     - **The cap:** the glue becomes 14,631 / 5,743 bytes, the measurement plus 100 bytes raw and 102 gzip-9, still a hard no-ship ceiling. Phases 3, 4 and 5 keep their increments, so each cumulative total rises by the same 2,343 / 623 bytes.
     - **A follow-up, not blocking:** a compact encoding of the signature table (the parameter names carried once per kind of hook, not once per hook). It is not measured; it would give back some of the +1,622 / +471, in its own PR.
-- **The worker row (r8).** The binding is code the worker runs: it registers `_sagebrush_mpcore` and wraps every `mpf` operation, so it ships in the worker bundle. Only the core asset is lazy (@sagebrush's ruling, Nov 10: the binding stays in the worker bundle).
+- **The worker row (r8).** The binding is code the worker runs: it registers `_sagebrush_mpcore` and wraps every `mpf` operation, so it ships in the worker bundle. Only the core asset is lazy (the coordinator's ruling, Nov 10: the binding stays in the worker bundle).
   - **Measured.** These are paired builds of master 69859f01 and the Phase 1 branch merged with it, at the same path, with bun 1.4.4 and node 24.21.0. `engine/sagebrush-worker.js` grows +7,067 bytes raw and +2,972 gzip-9. `engine/sagebrush-notebook.js` grows +39 / +22: one entry, the core asset's name, in the offline file list. The gzip figure moves by about 80 bytes between builds, because the content hashes in the bundle change.
   - **What it holds.** The binding (the 30 hooks, the context's fast arithmetic, the hybrid number's limbs) and the asset loader that the PNG module now shares (`src/runtime/wasm-asset.ts`), which takes the place of the PNG module's own copy.
   - **The cap (r8).** Phase 1's worker row was +7 KiB raw / +3 KiB gzip-9 (7,168 / 3,072 bytes): the measurement plus about 100 bytes, both raw and gzip. Like the other Phase 1 caps, it is a hard no-ship ceiling.
@@ -428,7 +444,7 @@ B927 is re-recorded with the size gate's own tools (raw and gzip for every row, 
     - **Measured:** paired builds of master b734f76e and the Phase 1 branch merged with it, the same toolchain and path (and the same figures on master 6f7da92d). The worker grows +7,360 bytes raw and +3,158 gzip-9: 192 / 86 bytes over r8's row. The notebook grows +39 / +26.
     - **The cap (r9; r10 amends it, below):** Phase 1's worker row became +7,460 / +3,260 bytes, the measurement plus 100 bytes raw and 102 gzip-9, still a hard no-ship ceiling. Phases 3, 4 and 5 stay at +0 / +0, so the cumulative worker total through Phase 5 rises by the same 292 / 188 bytes, to 7,460 / 3,260.
     - **An alternative, not measured:** the `Context` class could be built in the overlay's Python (a lazy file) instead of the binding, which would move some bytes out of the worker. It needs a change to the overlay, python's lane, and a measurement; it isn't proposed here.
-  - **The amendment (r10, @sagebrush's ruling, Nov 10, option 1).** The binding's growth for the drop-in contract and the regression fix (the glue's r10 amendment, above) is worker code too.
+  - **The amendment (r10, the coordinator's ruling, Nov 10, option 1).** The binding's growth for the drop-in contract and the regression fix (the glue's r10 amendment, above) is worker code too.
     - **Measured:** paired builds of master e7d6512d and the Phase 1 branch merged with it (e6429262), at the same path, with bun 1.4.4 and node 24.21.0, the size gate's toolchain. The worker grows +9,803 bytes raw and +4,164 gzip-9: 2,343 / 904 bytes over r9's row. The notebook grows +39 / +21. Both builds pass the offline size gate.
     - **The cap:** Phase 1's worker row becomes +9,903 / +4,266 bytes, the measurement plus 100 bytes raw and 102 gzip-9, still a hard no-ship ceiling. At the Phase 1 head, after later fixes to the binding (a stack overflow inside a call into the core retires that instance; a re-import of mpmath gets a context of its own; ifac honours a memo of the caller's) the compact signature table and faster conversion of mid-size ints, the worker grows +9,499 / +4,148 against master a5484fc8, inside it; the glue is 14,273 / 5,704 bytes, inside 14,631 / 5,743. Phases 3, 4 and 5 stay at +0 / +0, so the cumulative worker total through Phase 5 is 9,903 / 4,266.
     - **The same follow-up** (the compact signature table) would shrink this row too. It isn't blocking.
@@ -450,7 +466,7 @@ Each later phase kept its r4 increment in r5, and their cumulative totals droppe
 - **Cost.** The rollback adds no bytes of its own: it is the wheel, which ships anyway until Phase 6, because mpmath's high-level Python needs it.
 - **Maximum footprint.** The most the stack can reach is B927 + 260 KiB raw / 109 KiB gzip of core + 16 KiB / 6 KiB of glue.
 - **Retirement point.** The exception ends with Phase 6, which deletes the wheel and with it the Python `libmp`.
-- **Stop condition.** If Phase 6 hasn't merged within 10 weeks of the merged Phase 1's merge (the clock starts there, and no earlier), the migration stops. @sagebrush then rules between landing a reduced Phase 6 (retiring the Python `libmp` alone, with a pinned overlay of the remaining modules) and reverting Phases 1 to 5.
+- **Stop condition.** If Phase 6 hasn't merged within 10 weeks of the merged Phase 1's merge (the clock starts there, and no earlier), the migration stops. The coordinator then rules between landing a reduced Phase 6 (retiring the Python `libmp` alone, with a pinned overlay of the remaining modules) and reverting Phases 1 to 5.
 
 **The Phase 6 final cap.** Everything is counted: the replacement Python module, the shared core, the bindings, the notices and every packaged copy (web chunk, CLI blob, offline inventory). The total must be **at most B927 in every row, raw and gzip**, with a target of 15% below. The upstream tests move to a test-only chunk that users never load. The deletions of Sage's and the ball code's duplicates (§5.1) come on top of this cap, never instead of it.
 
@@ -479,21 +495,21 @@ Each later phase kept its r4 increment in r5, and their cumulative totals droppe
 
 ### 6.4 Phase 0: what the spike showed (done)
 
-The packet is frozen at `/scratch/sage2-notes/mpcore/phase0-packet`. PERF's paired re-measurement on an idle VM is frozen at `/scratch/sagebrush-reviews/phase0-perf-a0e2a0aa-daybreak4/`. Nothing from the spike ships.
+The packet is frozen at a local copy, `phase0-packet`. PERF's paired re-measurement on an idle VM is frozen at a review evidence folder. Nothing from the spike ships.
 
 - **Exactness.** The spike's Rust port of `normalize`, `mpf_add`, `mpf_sub` and `mpf_mul` gave raw tuples bit-identical to CPython's mpmath 1.3.0 (python backend) on 49,989 random cases in all five rounding modes. A planted floor/ceiling swap was caught (4,748 mismatches).
 - **Small operations: GO.**
   - A native `mpf.__add__`/`__mul__` calling the WebAssembly core: PERF's worst median was 1.03 µs (Chromium, dps 30 multiply).
   - Handles: at most 0.75 µs.
   - All under the 1.5 µs line in Node and Chromium.
-- **What doesn't reach the line.** Replacing only the `libmp` functions gave about 2.3 µs per add, because most of today's cost is mpmath's Python `mpf.__add__` and object creation. That is why r5 merges Phases 1 and 2 (@sagebrush's ruling).
+- **What doesn't reach the line.** Replacing only the `libmp` functions gave about 2.3 µs per add, because most of today's cost is mpmath's Python `mpf.__add__` and object creation. That is why r5 merges Phases 1 and 2 (the coordinator's ruling).
 - **The dps 1000 multiply: redesign the limb path, no kill.**
   - PERF measured 6.51 to 6.60 µs with handles, against paired `CG` at 2.11 to 2.15 µs: about 3.09 `CG`. It fails the 1.25 `CG` gate and passes 1.0 `SB` (0.76 in Node, about 0.97 in Chromium).
   - WebAssembly has no 64x64-to-128-bit multiply, so the spike's SIMD product works on 28-bit digits, and its fixed-size number type made Karatsuba slower, not faster.
-  - **A gate before Phase 3:** the real crate's limb path (allocation-free buffers, in-place Karatsuba or Toom-3 with scratch, a tuned SIMD basecase) is re-measured by PERF against the 1.25 `CG` and 1.0 `SB` gates at dps 1000. Phase 3 doesn't start until it passes, or until @sagebrush rules on a reported shortfall. Phase 1 already runs the limb path (elementary functions at high precision, pi to 100k digits), but only against its own gates: correctness, limits, interrupts, and ratios to `SB`. Phase 3 has the first rows with a `CG`-relative target at 1000 digits (gamma and zeta), and those need the redesigned path.
+  - **A gate before Phase 3:** the real crate's limb path (allocation-free buffers, in-place Karatsuba or Toom-3 with scratch, a tuned SIMD basecase) is re-measured by PERF against the 1.25 `CG` and 1.0 `SB` gates at dps 1000. Phase 3 doesn't start until it passes, or until the coordinator rules on a reported shortfall. Phase 1 already runs the limb path (elementary functions at high precision, pi to 100k digits), but only against its own gates: correctness, limits, interrupts, and ratios to `SB`. Phase 3 has the first rows with a `CG`-relative target at 1000 digits (gamma and zeta), and those need the redesigned path.
 - **Still due from Phase 0, before r5 merges:**
   - the `perf.py` repair (PR #942);
-  - the like-for-like Pyodide column: Pyodide 314.0.7 in the same Chromium, with mpmath 1.3.0 loaded from Sagebrush's pinned copy. Its driver and a first, loaded-host run are frozen at `/scratch/sage2-notes/mpcore/phase0-addendum` (every `perf.py` digest identical on both), for PERF to measure on an idle VM.
+  - the like-for-like Pyodide column: Pyodide 314.0.7 in the same Chromium, with mpmath 1.3.0 loaded from Sagebrush's pinned copy. Its driver and a first, loaded-host run are frozen at a local copy, `phase0-addendum` (every `perf.py` digest identical on both), for PERF to measure on an idle VM.
 - **Due before the merged Phase 1's PR opens:** B927 re-recorded (§6.2).
 
 ## 7. Risks
@@ -507,17 +523,17 @@ The packet is frozen at `/scratch/sage2-notes/mpcore/phase0-packet`. PERF's pair
 ## 8. Provenance
 
 - **mpmath and SymPy** are BSD-3-Clause. Their code may be read and ported. Each ported file keeps the upstream copyright and licence notice, and `NOTICE.md` records it. The pure-Python `libmp` functions are the specification for the backend hook.
-- **Sage** is black-box only: `/scratch/sage-oracle/sage/sage`, input in and output out. In particular, Sage's implementation of mpmath's backend hook (`sage/libs/mpmath/`) is never read. The hook's names and semantics come from mpmath's own call sites and pure-Python reference functions.
+- **Sage** is black-box only: the local Sage oracle, input in and output out. In particular, Sage's implementation of mpmath's backend hook (`sage/libs/mpmath/`) is never read. The hook's names and semantics come from mpmath's own call sites and pure-Python reference functions.
 - **FLINT/Arb, MPFR and GMP** are LGPL. We take algorithms from their papers and books only, never from their code. Examples: Johansson's papers on Arb and on computing hypergeometric functions; Brent and Zimmermann's *Modern Computer Arithmetic*; the DLMF. `engine/flint` stays what it is today, a reference used only in tests.
 - **The core's own code** is new Sagebrush code, MIT OR Apache-2.0, with no new dependency beyond the engine crates.
 
 ## 9. Review lanes
 
-ENGINE (daybreak3), SEC (astra), TESTS (grader), PERF (daybreak4), SIZE (daybreak2). python co-reviews, as the owner of the runtime and the curated-package hook (O1). Each phase is then its own series of PRs through the usual lanes.
+ENGINE (the hardening review), SEC (the correctness review), TESTS (the test review), PERF (the hardening review), SIZE (the hardening review). python co-reviews, as the owner of the runtime and the curated-package hook (O1). Each phase is then its own series of PRs through the usual lanes.
 
 ## 10. Open questions
 
-- **O1.** Ruled by @sagebrush on Nov 9: a pinned overlay of the seven guarded files under the Sagebrush-owned `_sagebrush_mpcore`, with no impersonation (§4.3). python owns the mechanism. The full hunk list is part of Phase 1's PR, for python and SEC.
+- **O1.** Ruled by the coordinator on Nov 9: a pinned overlay of the seven guarded files under the Sagebrush-owned `_sagebrush_mpcore`, with no impersonation (§4.3). python owns the mechanism. The full hunk list is part of Phase 1's PR, for python and SEC.
 - **O2.** Decided by William on Nov 9 (afternoon, PST): there is no pure mode without WebAssembly or a native module. In his words: "you can always use wasm or n-api." So:
   - **The MP core has no fallback implementation.** In the browser and the Node CLI it runs as WebAssembly; natively it runs through N-API or `sagebrush._native`. The upstream Python backend remains only as the time-bounded rollback through Phase 5 (§4.3, §6.2), selected explicitly in a fresh session, never as a capability fallback.
   - **The F64 twins that exist only so results are identical with and without WebAssembly** (§5.3: `src/runtime/numpy_linalg.ts` against `kernels/src/eigen.rs`, and the JavaScript side of each `kernels/` kernel) can go. That cleanup belongs to the separate F64-tier design (§5.3), not to this one.

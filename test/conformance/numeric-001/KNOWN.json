@@ -1,0 +1,1273 @@
+{
+  "NP251-division-002": {
+    "reason": "True division checks the Python integer against the input integer dtype before floating promotion (B40 F1).",
+    "observed": {
+      "error": {
+        "class": "OverflowError",
+        "message": "Python integer 128 out of bounds for int8",
+        "phase": "expression"
+      },
+      "id": "NP251-division-002",
+      "warnings": []
+    }
+  },
+  "NP251-division-003": {
+    "reason": "True division checks the Python integer against the input integer dtype before floating promotion (B40 F1).",
+    "observed": {
+      "error": {
+        "class": "OverflowError",
+        "message": "Python integer 129 out of bounds for int8",
+        "phase": "expression"
+      },
+      "id": "NP251-division-003",
+      "warnings": []
+    }
+  },
+  "NP251-division-006": {
+    "reason": "True division checks the Python integer against the input integer dtype before floating promotion (B40 F1).",
+    "observed": {
+      "error": {
+        "class": "OverflowError",
+        "message": "Python integer 256 out of bounds for uint8",
+        "phase": "expression"
+      },
+      "id": "NP251-division-006",
+      "warnings": []
+    }
+  },
+  "NP251-division-007": {
+    "reason": "True division checks the Python integer against the input integer dtype before floating promotion (B40 F1).",
+    "observed": {
+      "error": {
+        "class": "OverflowError",
+        "message": "Python integer 257 out of bounds for uint8",
+        "phase": "expression"
+      },
+      "id": "NP251-division-007",
+      "warnings": []
+    }
+  },
+  "NP251-division-008": {
+    "reason": "True division checks the Python integer against the input integer dtype before floating promotion (B40 F1).",
+    "observed": {
+      "error": {
+        "class": "OverflowError",
+        "message": "Python integer -1 out of bounds for uint8",
+        "phase": "expression"
+      },
+      "id": "NP251-division-008",
+      "warnings": []
+    }
+  },
+  "NP251-division-010": {
+    "reason": "True division checks the Python integer against the input integer dtype before floating promotion (B40 F1).",
+    "observed": {
+      "error": {
+        "class": "OverflowError",
+        "message": "Python integer 32768 out of bounds for int16",
+        "phase": "expression"
+      },
+      "id": "NP251-division-010",
+      "warnings": []
+    }
+  },
+  "NP251-division-011": {
+    "reason": "True division checks the Python integer against the input integer dtype before floating promotion (B40 F1).",
+    "observed": {
+      "error": {
+        "class": "OverflowError",
+        "message": "Python integer 32769 out of bounds for int16",
+        "phase": "expression"
+      },
+      "id": "NP251-division-011",
+      "warnings": []
+    }
+  },
+  "NP251-division-014": {
+    "reason": "True division checks the Python integer against the input integer dtype before floating promotion (B40 F1).",
+    "observed": {
+      "error": {
+        "class": "OverflowError",
+        "message": "Python integer 65536 out of bounds for uint16",
+        "phase": "expression"
+      },
+      "id": "NP251-division-014",
+      "warnings": []
+    }
+  },
+  "NP251-division-015": {
+    "reason": "True division checks the Python integer against the input integer dtype before floating promotion (B40 F1).",
+    "observed": {
+      "error": {
+        "class": "OverflowError",
+        "message": "Python integer 65537 out of bounds for uint16",
+        "phase": "expression"
+      },
+      "id": "NP251-division-015",
+      "warnings": []
+    }
+  },
+  "NP251-division-016": {
+    "reason": "True division checks the Python integer against the input integer dtype before floating promotion (B40 F1).",
+    "observed": {
+      "error": {
+        "class": "OverflowError",
+        "message": "Python integer -1 out of bounds for uint16",
+        "phase": "expression"
+      },
+      "id": "NP251-division-016",
+      "warnings": []
+    }
+  },
+  "NP251-division-018": {
+    "reason": "True division checks the Python integer against the input integer dtype before floating promotion (B40 F1).",
+    "observed": {
+      "error": {
+        "class": "OverflowError",
+        "message": "Python integer 2147483648 out of bounds for int32",
+        "phase": "expression"
+      },
+      "id": "NP251-division-018",
+      "warnings": []
+    }
+  },
+  "NP251-division-019": {
+    "reason": "True division checks the Python integer against the input integer dtype before floating promotion (B40 F1).",
+    "observed": {
+      "error": {
+        "class": "OverflowError",
+        "message": "Python integer 2147483649 out of bounds for int32",
+        "phase": "expression"
+      },
+      "id": "NP251-division-019",
+      "warnings": []
+    }
+  },
+  "NP251-division-022": {
+    "reason": "True division checks the Python integer against the input integer dtype before floating promotion (B40 F1).",
+    "observed": {
+      "error": {
+        "class": "OverflowError",
+        "message": "Python integer 4294967296 out of bounds for uint32",
+        "phase": "expression"
+      },
+      "id": "NP251-division-022",
+      "warnings": []
+    }
+  },
+  "NP251-division-023": {
+    "reason": "True division checks the Python integer against the input integer dtype before floating promotion (B40 F1).",
+    "observed": {
+      "error": {
+        "class": "OverflowError",
+        "message": "Python integer 4294967297 out of bounds for uint32",
+        "phase": "expression"
+      },
+      "id": "NP251-division-023",
+      "warnings": []
+    }
+  },
+  "NP251-division-024": {
+    "reason": "True division checks the Python integer against the input integer dtype before floating promotion (B40 F1).",
+    "observed": {
+      "error": {
+        "class": "OverflowError",
+        "message": "Python integer -1 out of bounds for uint32",
+        "phase": "expression"
+      },
+      "id": "NP251-division-024",
+      "warnings": []
+    }
+  },
+  "NP251-division-026": {
+    "reason": "True division checks the Python integer against the input integer dtype before floating promotion (B40 F1).",
+    "observed": {
+      "error": {
+        "class": "OverflowError",
+        "message": "Python int too large to convert to C long",
+        "phase": "expression"
+      },
+      "id": "NP251-division-026",
+      "warnings": []
+    }
+  },
+  "NP251-division-027": {
+    "reason": "True division checks the Python integer against the input integer dtype before floating promotion (B40 F1).",
+    "observed": {
+      "error": {
+        "class": "OverflowError",
+        "message": "Python int too large to convert to C long",
+        "phase": "expression"
+      },
+      "id": "NP251-division-027",
+      "warnings": []
+    }
+  },
+  "NP251-division-030": {
+    "reason": "True division checks the Python integer against the input integer dtype before floating promotion (B40 F1).",
+    "observed": {
+      "error": {
+        "class": "OverflowError",
+        "message": "Python int too large to convert to C long",
+        "phase": "expression"
+      },
+      "id": "NP251-division-030",
+      "warnings": []
+    }
+  },
+  "NP251-division-031": {
+    "reason": "True division checks the Python integer against the input integer dtype before floating promotion (B40 F1).",
+    "observed": {
+      "error": {
+        "class": "OverflowError",
+        "message": "Python int too large to convert to C long",
+        "phase": "expression"
+      },
+      "id": "NP251-division-031",
+      "warnings": []
+    }
+  },
+  "NP251-division-032": {
+    "reason": "True division checks the Python integer against the input integer dtype before floating promotion (B40 F1).",
+    "observed": {
+      "error": {
+        "class": "OverflowError",
+        "message": "Python integer -1 out of bounds for uint64",
+        "phase": "expression"
+      },
+      "id": "NP251-division-032",
+      "warnings": []
+    }
+  },
+  "NP251-weak-scalar-012": {
+    "reason": "Weak complex scalar conversion or rounding differs from NumPy (B40 F3 / existing complex64 rounding).",
+    "observed": {
+      "id": "NP251-weak-scalar-012",
+      "value": {
+        "array": "complex64",
+        "shape": [
+          2
+        ],
+        "values": {
+          "items": [
+            {
+              "complex": [
+                {
+                  "float64": "4170000020000000"
+                },
+                {
+                  "float64": "0000000000000000"
+                }
+              ]
+            },
+            {
+              "complex": [
+                {
+                  "float64": "4170000040000000"
+                },
+                {
+                  "float64": "0000000000000000"
+                }
+              ]
+            }
+          ],
+          "sequence": "list"
+        }
+      },
+      "warnings": []
+    }
+  },
+  "NP251-weak-scalar-015": {
+    "reason": "Weak complex scalar conversion or rounding differs from NumPy (B40 F3 / existing complex64 rounding).",
+    "observed": {
+      "id": "NP251-weak-scalar-015",
+      "value": {
+        "array": "complex64",
+        "shape": [
+          2
+        ],
+        "values": {
+          "items": [
+            {
+              "complex": [
+                {
+                  "float64": "7ff0000000000000"
+                },
+                {
+                  "float64": "0000000000000000"
+                }
+              ]
+            },
+            {
+              "complex": [
+                {
+                  "float64": "7ff0000000000000"
+                },
+                {
+                  "float64": "0000000000000000"
+                }
+              ]
+            }
+          ],
+          "sequence": "list"
+        }
+      },
+      "warnings": []
+    }
+  },
+  "NP251-weak-scalar-020": {
+    "reason": "Weak complex scalar conversion or rounding differs from NumPy (B40 F3 / existing complex64 rounding).",
+    "observed": {
+      "id": "NP251-weak-scalar-020",
+      "value": {
+        "array": "complex128",
+        "shape": [
+          2
+        ],
+        "values": {
+          "items": [
+            {
+              "complex": [
+                {
+                  "float64": "7ff0000000000000"
+                },
+                {
+                  "float64": "0000000000000000"
+                }
+              ]
+            },
+            {
+              "complex": [
+                {
+                  "float64": "7ff0000000000000"
+                },
+                {
+                  "float64": "0000000000000000"
+                }
+              ]
+            }
+          ],
+          "sequence": "list"
+        }
+      },
+      "warnings": []
+    }
+  },
+  "NP251-reflected-001": {
+    "reason": "Reflected scalar dispatch loses NumPy scalar dtype, boolean semantics, or overflow warning (B40 F4).",
+    "observed": {
+      "id": "NP251-reflected-001",
+      "value": {
+        "int": "2"
+      },
+      "warnings": []
+    }
+  },
+  "NP251-reflected-002": {
+    "reason": "Reflected scalar dispatch loses NumPy scalar dtype, boolean semantics, or overflow warning (B40 F4).",
+    "observed": {
+      "id": "NP251-reflected-002",
+      "value": {
+        "int": "0"
+      },
+      "warnings": []
+    }
+  },
+  "NP251-reflected-003": {
+    "reason": "Reflected scalar dispatch loses NumPy scalar dtype, boolean semantics, or overflow warning (B40 F4).",
+    "observed": {
+      "id": "NP251-reflected-003",
+      "value": {
+        "int": "1"
+      },
+      "warnings": []
+    }
+  },
+  "NP251-reflected-004": {
+    "reason": "Reflected scalar dispatch loses NumPy scalar dtype, boolean semantics, or overflow warning (B40 F4).",
+    "observed": {
+      "id": "NP251-reflected-004",
+      "value": {
+        "int": "1"
+      },
+      "warnings": []
+    }
+  },
+  "NP251-reflected-005": {
+    "reason": "Reflected scalar dispatch loses NumPy scalar dtype, boolean semantics, or overflow warning (B40 F4).",
+    "observed": {
+      "id": "NP251-reflected-005",
+      "value": {
+        "int": "-1"
+      },
+      "warnings": []
+    }
+  },
+  "NP251-reflected-006": {
+    "reason": "Reflected scalar dispatch loses NumPy scalar dtype, boolean semantics, or overflow warning (B40 F4).",
+    "observed": {
+      "id": "NP251-reflected-006",
+      "value": {
+        "int": "0"
+      },
+      "warnings": []
+    }
+  },
+  "NP251-reflected-007": {
+    "reason": "Reflected scalar dispatch loses NumPy scalar dtype, boolean semantics, or overflow warning (B40 F4).",
+    "observed": {
+      "id": "NP251-reflected-007",
+      "value": {
+        "scalar": "int8",
+        "value": {
+          "int": "-128"
+        }
+      },
+      "warnings": []
+    }
+  },
+  "NP251-constructor-001": {
+    "reason": "Constructor conversion differs for truth, bytes, typed narrow integers or exact exception text (B40 F5-F7 / error details).",
+    "observed": {
+      "error": {
+        "class": "TypeError",
+        "message": "can't convert complex to float",
+        "phase": "expression"
+      },
+      "id": "NP251-constructor-001",
+      "warnings": []
+    }
+  },
+  "NP251-constructor-002": {
+    "reason": "Constructor conversion differs for truth, bytes, typed narrow integers or exact exception text (B40 F5-F7 / error details).",
+    "observed": {
+      "error": {
+        "class": "TypeError",
+        "message": "float() argument must be a string or a real number, not 'bytes'",
+        "phase": "expression"
+      },
+      "id": "NP251-constructor-002",
+      "warnings": []
+    }
+  },
+  "NP251-constructor-007": {
+    "reason": "Constructor conversion differs for truth, bytes, typed narrow integers or exact exception text (B40 F5-F7 / error details).",
+    "observed": {
+      "error": {
+        "class": "TypeError",
+        "message": "can't convert complex to float",
+        "phase": "expression"
+      },
+      "id": "NP251-constructor-007",
+      "warnings": []
+    }
+  },
+  "NP251-constructor-008": {
+    "reason": "Constructor conversion differs for truth, bytes, typed narrow integers or exact exception text (B40 F5-F7 / error details).",
+    "observed": {
+      "error": {
+        "class": "TypeError",
+        "message": "float() argument must be a string or a real number, not 'bytes'",
+        "phase": "expression"
+      },
+      "id": "NP251-constructor-008",
+      "warnings": []
+    }
+  },
+  "NP251-constructor-009": {
+    "reason": "Constructor conversion differs for truth, bytes, typed narrow integers or exact exception text (B40 F5-F7 / error details).",
+    "observed": {
+      "error": {
+        "class": "OverflowError",
+        "message": "Python integer 257 out of bounds for uint8",
+        "phase": "expression"
+      },
+      "id": "NP251-constructor-009",
+      "warnings": []
+    }
+  },
+  "NP251-constructor-010": {
+    "reason": "Constructor conversion differs for truth, bytes, typed narrow integers or exact exception text (B40 F5-F7 / error details).",
+    "observed": {
+      "error": {
+        "class": "OverflowError",
+        "message": "Python integer -1 out of bounds for uint8",
+        "phase": "expression"
+      },
+      "id": "NP251-constructor-010",
+      "warnings": []
+    }
+  },
+  "NP251-constructor-011": {
+    "reason": "Constructor conversion differs for truth, bytes, typed narrow integers or exact exception text (B40 F5-F7 / error details).",
+    "observed": {
+      "error": {
+        "class": "TypeError",
+        "message": "float() argument must be a string or a real number, not 'NoneType'",
+        "phase": "expression"
+      },
+      "id": "NP251-constructor-011",
+      "warnings": []
+    }
+  },
+  "NP251-constructor-013": {
+    "reason": "Constructor conversion differs for truth, bytes, typed narrow integers or exact exception text (B40 F5-F7 / error details).",
+    "observed": {
+      "error": {
+        "class": "TypeError",
+        "message": "can't convert complex to float",
+        "phase": "expression"
+      },
+      "id": "NP251-constructor-013",
+      "warnings": []
+    }
+  },
+  "NP251-constructor-014": {
+    "reason": "Constructor conversion differs for truth, bytes, typed narrow integers or exact exception text (B40 F5-F7 / error details).",
+    "observed": {
+      "error": {
+        "class": "TypeError",
+        "message": "float() argument must be a string or a real number, not 'bytes'",
+        "phase": "expression"
+      },
+      "id": "NP251-constructor-014",
+      "warnings": []
+    }
+  },
+  "NP251-constructor-017": {
+    "reason": "Constructor conversion differs for truth, bytes, typed narrow integers or exact exception text (B40 F5-F7 / error details).",
+    "observed": {
+      "error": {
+        "class": "TypeError",
+        "message": "float() argument must be a string or a real number, not 'NoneType'",
+        "phase": "expression"
+      },
+      "id": "NP251-constructor-017",
+      "warnings": []
+    }
+  },
+  "NP251-constructor-019": {
+    "reason": "Constructor conversion differs for truth, bytes, typed narrow integers or exact exception text (B40 F5-F7 / error details).",
+    "observed": {
+      "error": {
+        "class": "TypeError",
+        "message": "can't convert complex to float",
+        "phase": "expression"
+      },
+      "id": "NP251-constructor-019",
+      "warnings": []
+    }
+  },
+  "NP251-constructor-020": {
+    "reason": "Constructor conversion differs for truth, bytes, typed narrow integers or exact exception text (B40 F5-F7 / error details).",
+    "observed": {
+      "error": {
+        "class": "TypeError",
+        "message": "float() argument must be a string or a real number, not 'bytes'",
+        "phase": "expression"
+      },
+      "id": "NP251-constructor-020",
+      "warnings": []
+    }
+  },
+  "NP251-signed-unsigned-001": {
+    "reason": "Wide uint64/int64 inputs are explicitly unsupported beyond 2**53.",
+    "observed": {
+      "error": {
+        "class": "NotImplementedError",
+        "message": "int64 values beyond 2**53 are not supported yet",
+        "phase": "setup"
+      },
+      "id": "NP251-signed-unsigned-001",
+      "warnings": []
+    }
+  },
+  "NP251-signed-unsigned-002": {
+    "reason": "Wide uint64/int64 inputs are explicitly unsupported beyond 2**53.",
+    "observed": {
+      "error": {
+        "class": "NotImplementedError",
+        "message": "int64 values beyond 2**53 are not supported yet",
+        "phase": "setup"
+      },
+      "id": "NP251-signed-unsigned-002",
+      "warnings": []
+    }
+  },
+  "NP251-signed-unsigned-003": {
+    "reason": "Wide uint64/int64 inputs are explicitly unsupported beyond 2**53.",
+    "observed": {
+      "error": {
+        "class": "NotImplementedError",
+        "message": "int64 values beyond 2**53 are not supported yet",
+        "phase": "setup"
+      },
+      "id": "NP251-signed-unsigned-003",
+      "warnings": []
+    }
+  },
+  "NP251-signed-unsigned-004": {
+    "reason": "Wide uint64/int64 inputs are explicitly unsupported beyond 2**53.",
+    "observed": {
+      "error": {
+        "class": "NotImplementedError",
+        "message": "uint64 values beyond 2**53 are not supported yet",
+        "phase": "setup"
+      },
+      "id": "NP251-signed-unsigned-004",
+      "warnings": []
+    }
+  },
+  "NP251-signed-unsigned-005": {
+    "reason": "Wide uint64/int64 inputs are explicitly unsupported beyond 2**53.",
+    "observed": {
+      "error": {
+        "class": "NotImplementedError",
+        "message": "uint64 values beyond 2**53 are not supported yet",
+        "phase": "setup"
+      },
+      "id": "NP251-signed-unsigned-005",
+      "warnings": []
+    }
+  },
+  "NP251-signed-unsigned-006": {
+    "reason": "Wide uint64/int64 inputs are explicitly unsupported beyond 2**53.",
+    "observed": {
+      "error": {
+        "class": "NotImplementedError",
+        "message": "uint64 values beyond 2**53 are not supported yet",
+        "phase": "setup"
+      },
+      "id": "NP251-signed-unsigned-006",
+      "warnings": []
+    }
+  },
+  "NP251-signed-unsigned-007": {
+    "reason": "Wide uint64/int64 inputs are explicitly unsupported beyond 2**53.",
+    "observed": {
+      "error": {
+        "class": "NotImplementedError",
+        "message": "uint64 values beyond 2**53 are not supported yet",
+        "phase": "setup"
+      },
+      "id": "NP251-signed-unsigned-007",
+      "warnings": []
+    }
+  },
+  "NP251-signed-unsigned-008": {
+    "reason": "Wide uint64/int64 inputs are explicitly unsupported beyond 2**53.",
+    "observed": {
+      "error": {
+        "class": "NotImplementedError",
+        "message": "uint64 values beyond 2**53 are not supported yet",
+        "phase": "setup"
+      },
+      "id": "NP251-signed-unsigned-008",
+      "warnings": []
+    }
+  },
+  "NP251-signed-unsigned-009": {
+    "reason": "Wide uint64/int64 inputs are explicitly unsupported beyond 2**53.",
+    "observed": {
+      "error": {
+        "class": "NotImplementedError",
+        "message": "uint64 values beyond 2**53 are not supported yet",
+        "phase": "setup"
+      },
+      "id": "NP251-signed-unsigned-009",
+      "warnings": []
+    }
+  },
+  "NP251-seterr-005": {
+    "reason": "Accepted warn/raise floating-point mode is ignored by arithmetic (B40 F2).",
+    "observed": {
+      "id": "NP251-seterr-005",
+      "value": {
+        "array": "float64",
+        "shape": [
+          1
+        ],
+        "values": {
+          "items": [
+            {
+              "float64": "7ff0000000000000"
+            }
+          ],
+          "sequence": "list"
+        }
+      },
+      "warnings": []
+    }
+  },
+  "NP251-seterr-006": {
+    "reason": "Accepted warn/raise floating-point mode is ignored by arithmetic (B40 F2).",
+    "observed": {
+      "id": "NP251-seterr-006",
+      "value": {
+        "array": "float64",
+        "shape": [
+          1
+        ],
+        "values": {
+          "items": [
+            {
+              "float64": "nan"
+            }
+          ],
+          "sequence": "list"
+        }
+      },
+      "warnings": []
+    }
+  },
+  "NP251-seterr-007": {
+    "reason": "Accepted warn/raise floating-point mode is ignored by arithmetic (B40 F2).",
+    "observed": {
+      "id": "NP251-seterr-007",
+      "value": {
+        "array": "float64",
+        "shape": [
+          1
+        ],
+        "values": {
+          "items": [
+            {
+              "float64": "7ff0000000000000"
+            }
+          ],
+          "sequence": "list"
+        }
+      },
+      "warnings": []
+    }
+  },
+  "NP251-seterr-008": {
+    "reason": "Accepted warn/raise floating-point mode is ignored by arithmetic (B40 F2).",
+    "observed": {
+      "id": "NP251-seterr-008",
+      "value": {
+        "array": "float64",
+        "shape": [
+          1
+        ],
+        "values": {
+          "items": [
+            {
+              "float64": "0000000000000000"
+            }
+          ],
+          "sequence": "list"
+        }
+      },
+      "warnings": []
+    }
+  },
+  "NP251-seterr-009": {
+    "reason": "Accepted warn/raise floating-point mode is ignored by arithmetic (B40 F2).",
+    "observed": {
+      "id": "NP251-seterr-009",
+      "value": {
+        "array": "float64",
+        "shape": [
+          1
+        ],
+        "values": {
+          "items": [
+            {
+              "float64": "7ff0000000000000"
+            }
+          ],
+          "sequence": "list"
+        }
+      },
+      "warnings": []
+    }
+  },
+  "NP251-seterr-010": {
+    "reason": "Accepted warn/raise floating-point mode is ignored by arithmetic (B40 F2).",
+    "observed": {
+      "id": "NP251-seterr-010",
+      "value": {
+        "array": "float64",
+        "shape": [
+          1
+        ],
+        "values": {
+          "items": [
+            {
+              "float64": "nan"
+            }
+          ],
+          "sequence": "list"
+        }
+      },
+      "warnings": []
+    }
+  },
+  "NP251-seterr-011": {
+    "reason": "Accepted warn/raise floating-point mode is ignored by arithmetic (B40 F2).",
+    "observed": {
+      "id": "NP251-seterr-011",
+      "value": {
+        "array": "float64",
+        "shape": [
+          1
+        ],
+        "values": {
+          "items": [
+            {
+              "float64": "7ff0000000000000"
+            }
+          ],
+          "sequence": "list"
+        }
+      },
+      "warnings": []
+    }
+  },
+  "NP251-seterr-012": {
+    "reason": "Accepted warn/raise floating-point mode is ignored by arithmetic (B40 F2).",
+    "observed": {
+      "id": "NP251-seterr-012",
+      "value": {
+        "array": "float64",
+        "shape": [
+          1
+        ],
+        "values": {
+          "items": [
+            {
+              "float64": "0000000000000000"
+            }
+          ],
+          "sequence": "list"
+        }
+      },
+      "warnings": []
+    }
+  },
+  "NP251-astype-002": {
+    "reason": "astype ignores safe/same_kind casting restrictions (known casting keyword gap).",
+    "observed": {
+      "id": "NP251-astype-002",
+      "value": {
+        "array": "int8",
+        "shape": [
+          5
+        ],
+        "values": {
+          "items": [
+            {
+              "int": "0"
+            },
+            {
+              "int": "1"
+            },
+            {
+              "int": "0"
+            },
+            {
+              "int": "0"
+            },
+            {
+              "int": "0"
+            }
+          ],
+          "sequence": "list"
+        }
+      },
+      "warnings": [
+        {
+          "class": "RuntimeWarning",
+          "message": "invalid value encountered in cast"
+        }
+      ]
+    }
+  },
+  "NP251-astype-003": {
+    "reason": "astype ignores safe/same_kind casting restrictions (known casting keyword gap).",
+    "observed": {
+      "id": "NP251-astype-003",
+      "value": {
+        "array": "int8",
+        "shape": [
+          5
+        ],
+        "values": {
+          "items": [
+            {
+              "int": "0"
+            },
+            {
+              "int": "1"
+            },
+            {
+              "int": "0"
+            },
+            {
+              "int": "0"
+            },
+            {
+              "int": "0"
+            }
+          ],
+          "sequence": "list"
+        }
+      },
+      "warnings": [
+        {
+          "class": "RuntimeWarning",
+          "message": "invalid value encountered in cast"
+        }
+      ]
+    }
+  },
+  "NP251-astype-005": {
+    "reason": "astype ignores safe/same_kind casting restrictions (known casting keyword gap).",
+    "observed": {
+      "id": "NP251-astype-005",
+      "value": {
+        "array": "uint8",
+        "shape": [
+          5
+        ],
+        "values": {
+          "items": [
+            {
+              "int": "0"
+            },
+            {
+              "int": "1"
+            },
+            {
+              "int": "0"
+            },
+            {
+              "int": "0"
+            },
+            {
+              "int": "0"
+            }
+          ],
+          "sequence": "list"
+        }
+      },
+      "warnings": [
+        {
+          "class": "RuntimeWarning",
+          "message": "invalid value encountered in cast"
+        }
+      ]
+    }
+  },
+  "NP251-astype-006": {
+    "reason": "astype ignores safe/same_kind casting restrictions (known casting keyword gap).",
+    "observed": {
+      "id": "NP251-astype-006",
+      "value": {
+        "array": "uint8",
+        "shape": [
+          5
+        ],
+        "values": {
+          "items": [
+            {
+              "int": "0"
+            },
+            {
+              "int": "1"
+            },
+            {
+              "int": "0"
+            },
+            {
+              "int": "0"
+            },
+            {
+              "int": "0"
+            }
+          ],
+          "sequence": "list"
+        }
+      },
+      "warnings": [
+        {
+          "class": "RuntimeWarning",
+          "message": "invalid value encountered in cast"
+        }
+      ]
+    }
+  },
+  "NP251-astype-008": {
+    "reason": "astype ignores safe/same_kind casting restrictions (known casting keyword gap).",
+    "observed": {
+      "id": "NP251-astype-008",
+      "value": {
+        "array": "int32",
+        "shape": [
+          5
+        ],
+        "values": {
+          "items": [
+            {
+              "int": "0"
+            },
+            {
+              "int": "1"
+            },
+            {
+              "int": "-2147483648"
+            },
+            {
+              "int": "-2147483648"
+            },
+            {
+              "int": "-2147483648"
+            }
+          ],
+          "sequence": "list"
+        }
+      },
+      "warnings": [
+        {
+          "class": "RuntimeWarning",
+          "message": "invalid value encountered in cast"
+        }
+      ]
+    }
+  },
+  "NP251-astype-009": {
+    "reason": "astype ignores safe/same_kind casting restrictions (known casting keyword gap).",
+    "observed": {
+      "id": "NP251-astype-009",
+      "value": {
+        "array": "int32",
+        "shape": [
+          5
+        ],
+        "values": {
+          "items": [
+            {
+              "int": "0"
+            },
+            {
+              "int": "1"
+            },
+            {
+              "int": "-2147483648"
+            },
+            {
+              "int": "-2147483648"
+            },
+            {
+              "int": "-2147483648"
+            }
+          ],
+          "sequence": "list"
+        }
+      },
+      "warnings": [
+        {
+          "class": "RuntimeWarning",
+          "message": "invalid value encountered in cast"
+        }
+      ]
+    }
+  },
+  "NP251-astype-011": {
+    "reason": "astype ignores safe/same_kind casting restrictions (known casting keyword gap).",
+    "observed": {
+      "id": "NP251-astype-011",
+      "value": {
+        "array": "int64",
+        "shape": [
+          5
+        ],
+        "values": {
+          "items": [
+            {
+              "int": "0"
+            },
+            {
+              "int": "1"
+            },
+            {
+              "int": "-9223372036854775808"
+            },
+            {
+              "int": "-9223372036854775808"
+            },
+            {
+              "int": "-9223372036854775808"
+            }
+          ],
+          "sequence": "list"
+        }
+      },
+      "warnings": [
+        {
+          "class": "RuntimeWarning",
+          "message": "invalid value encountered in cast"
+        }
+      ]
+    }
+  },
+  "NP251-astype-012": {
+    "reason": "astype ignores safe/same_kind casting restrictions (known casting keyword gap).",
+    "observed": {
+      "id": "NP251-astype-012",
+      "value": {
+        "array": "int64",
+        "shape": [
+          5
+        ],
+        "values": {
+          "items": [
+            {
+              "int": "0"
+            },
+            {
+              "int": "1"
+            },
+            {
+              "int": "-9223372036854775808"
+            },
+            {
+              "int": "-9223372036854775808"
+            },
+            {
+              "int": "-9223372036854775808"
+            }
+          ],
+          "sequence": "list"
+        }
+      },
+      "warnings": [
+        {
+          "class": "RuntimeWarning",
+          "message": "invalid value encountered in cast"
+        }
+      ]
+    }
+  },
+  "NP251-astype-014": {
+    "reason": "astype ignores safe/same_kind casting restrictions (known casting keyword gap).",
+    "observed": {
+      "id": "NP251-astype-014",
+      "value": {
+        "array": "uint64",
+        "shape": [
+          5
+        ],
+        "values": {
+          "items": [
+            {
+              "int": "0"
+            },
+            {
+              "int": "1"
+            },
+            {
+              "int": "9223372036854775808"
+            },
+            {
+              "int": "0"
+            },
+            {
+              "int": "9223372036854775808"
+            }
+          ],
+          "sequence": "list"
+        }
+      },
+      "warnings": [
+        {
+          "class": "RuntimeWarning",
+          "message": "invalid value encountered in cast"
+        }
+      ]
+    }
+  },
+  "NP251-astype-015": {
+    "reason": "astype ignores safe/same_kind casting restrictions (known casting keyword gap).",
+    "observed": {
+      "id": "NP251-astype-015",
+      "value": {
+        "array": "uint64",
+        "shape": [
+          5
+        ],
+        "values": {
+          "items": [
+            {
+              "int": "0"
+            },
+            {
+              "int": "1"
+            },
+            {
+              "int": "9223372036854775808"
+            },
+            {
+              "int": "0"
+            },
+            {
+              "int": "9223372036854775808"
+            }
+          ],
+          "sequence": "list"
+        }
+      },
+      "warnings": [
+        {
+          "class": "RuntimeWarning",
+          "message": "invalid value encountered in cast"
+        }
+      ]
+    }
+  },
+  "NP251-promotion-011": {
+    "reason": "float16 dtype is explicitly unsupported.",
+    "observed": {
+      "error": {
+        "class": "NotImplementedError",
+        "message": "dtype 'float16': float16 (half precision) is not supported yet",
+        "phase": "expression"
+      },
+      "id": "NP251-promotion-011",
+      "warnings": []
+    }
+  },
+  "NP251-promotion-012": {
+    "reason": "float16 dtype is explicitly unsupported.",
+    "observed": {
+      "error": {
+        "class": "NotImplementedError",
+        "message": "dtype 'float16': float16 (half precision) is not supported yet",
+        "phase": "expression"
+      },
+      "id": "NP251-promotion-012",
+      "warnings": []
+    }
+  },
+  "NP251-result-type-004": {
+    "reason": "Structured dtype promotion is silently replaced by float64 (B40 F8).",
+    "observed": {
+      "id": "NP251-result-type-004",
+      "value": {
+        "dtype": "float64"
+      },
+      "warnings": []
+    }
+  },
+  "NP251-result-type-005": {
+    "reason": "Structured dtype promotion is silently replaced by float64 (B40 F8).",
+    "observed": {
+      "id": "NP251-result-type-005",
+      "value": {
+        "dtype": "float64"
+      },
+      "warnings": []
+    }
+  }
+}

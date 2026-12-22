@@ -5,6 +5,7 @@ import { appendFileSync, cpSync, mkdirSync, mkdtempSync, readdirSync, readFileSy
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { CLI, HOST_DETAIL, py, ROOT, sprig } from "./sprig-helpers";
+import { loadLimitRegistry } from "./limit-registry";
 
 // Sprig's memory ledger and number range (design/sprig-mvp.md §8.4, §5.2): each mechanism admitted at its peak and
 // refused one byte past it, machine Reals past the machine range, and the limits census's nested discovery.
@@ -93,7 +94,7 @@ probe("literal", mem.int_bytes(bits), lambda err: len(parse("1*^20000")))
 big = 2 ** 9000
 probe("sum", chunk + mem.int_bytes(9002), lambda err: _sprig.input_form(s.evaluate(Expr("Plus", big, big)))[:3])
 probe("root", chunk + mem.int_bytes(2 * (big + 1).bit_length()), lambda err: _sprig.input_form(s.evaluate(Expr("Power", big + 1, Fraction(1, 2))))[:3])
-# (grader's A10) a product of two exact numbers, reserved before it is computed: its bound, the operands' bits + 1
+# (the test review's A10) a product of two exact numbers, reserved before it is computed: its bound, the operands' bits + 1
 p1, p2 = 3 ** 300000, 7 ** 200000
 probe("times", chunk + mem.int_bytes(base.result_bits("*", p1, p2)), lambda err: _sprig.input_form(s.evaluate(Expr("Times", p1, p2)))[:3])
 # a Listable call threaded over lists
@@ -108,7 +109,7 @@ print(json.dumps(out))
   }
 });
 
-// (astra2 on #911 r2: under the production policy, SMALL_BYTES as shipped, many small reservations held at once are
+// (the correctness review on #911 r2: under the production policy, SMALL_BYTES as shipped, many small reservations held at once are
 // checked as their sum, and Print reserves its whole line, sized by every argument, a long number by its digits)
 test("§8.4, the default policy: stacked continuation chunks are checked as their sum, and the allowance is read", () => {
   const got = py(`
@@ -319,7 +320,7 @@ for _ in range(400):
         v = a + b if op == "+" else a * b
         if _bits(v) > result_bits(op, a, b):
             bad.append([op, str(a)[:40], str(b)[:40]])
-# astra2's case: 512-bit denominators
+# the correctness review's case: 512-bit denominators
 a, b = Fraction(1, 2**512 - 1), Fraction(1, 2**511 + 1)
 print(json.dumps({"bad": bad, "astra2": [_bits(a + b), result_bits("+", a, b)]}))
 `);
@@ -447,7 +448,7 @@ print(json.dumps({"names": len(names), "missing": sorted(n for n in names if n n
   assert.deepEqual(got.missing, []);
 });
 
-// (the grader's rows on #911 r4: a long name's own-size charge, the charge handed back with the session, the unmeasured
+// (the test review's rows on #911 r4: a long name's own-size charge, the charge handed back with the session, the unmeasured
 // refusal's stated figure, and the refusals' singular and plural subjects)
 test("§8.4: a name longer than one chunk is charged at its own size, and restore takes the session's charge away", () => {
   const got = py(`
@@ -620,8 +621,8 @@ print(json.dumps(sorted({p for _, p, _ in L.sites()})))
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
-  const reg = JSON.parse(readFileSync(join(ROOT, "test", "limit-sites.json"), "utf8"));
-  const sites = Object.entries(reg.sites ?? reg).filter(([k]) => k.startsWith("lib/_sprig/")) as [string, any][];
+  const reg = loadLimitRegistry(ROOT);
+  const sites = Object.entries(reg).filter(([k]) => k.startsWith("lib/_sprig/")) as [string, any][];
   assert.ok(sites.length > 0, "Sprig's sites are in the registry");
   // (the ledger's sites are class 2, through the memory guard; the machine Real range's are coverage: arbitrary precision
   // is S2's, General::notyet until then, not a cap)

@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, symlinkSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, realpathSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 
@@ -140,6 +140,54 @@ test("which and exist find what the search path finds", () => {
   assert.equal(r.out, "'x' is a variable.\nbuilt-in (Sagebrush)\n'nothere' not found.\n   1\n     2\n     2\n");
 });
 
+test("mfilename is the file the call is in: the program, a function file (where it was loaded), a local function, a script by name", () => {
+  const dir = tree({
+    "lib/where.m": "function r = where()\n  r = [mfilename ' ' mfilename('fullpath')];\nend\n",
+    "tellme.m": "disp(['script: ' mfilename])\n",
+    "other/.keep": "",
+  });
+  // (the folder as the program sees it, its links resolved, as the current folder is)
+  const real = realpathSync(dir);
+  const r = run(dir, [
+    "disp(mfilename)",
+    "disp(strcmp(mfilename('fullpath'), fullfile(pwd, 'main')))",
+    "addpath lib",
+    "disp(where())",
+    "cd other",
+    "disp(where())",
+    "cd('..')",
+    "tellme",
+    "loc()",
+    "disp(size(mfilename('class')))",
+    "f = @mfilename; disp(['[' f() ']'])",
+    // (any other single argument gives the name, as MATLAB's does: the options match exactly; two are too many)
+    "disp(mfilename('nope')), disp(mfilename('FULLPATH')), disp(mfilename(3))",
+    "try, mfilename('fullpath', 1), catch e, disp(e.identifier), end",
+    "[d, n] = fileparts(mfilename('fullpath')); disp(strcmp(d, pwd)), disp(n)",
+    "function loc()",
+    "  disp(['local: ' mfilename])",
+    "end",
+  ].join("\n") + "\n");
+  assert.equal(r.err, "");
+  const where = `where ${join(real, "lib", "where")}`;
+  assert.equal(r.out, [
+    "main", "   1",
+    // (the function file's own name and path, also after cd: its path as it was loaded)
+    where, where,
+    "script: tellme", "local: main",
+    "     0     0",
+    // (@mfilename names no file: empty)
+    "[]",
+    "main", "main", "main",
+    "MATLAB:maxrhs",
+    "   1", "main", "",
+  ].join("\n"));
+  // (a variable named mfilename is the variable; code in no file gives an empty char)
+  assert.equal(run(dir, "mfilename = 3;\ndisp(mfilename)\n").out, "     3\n");
+  const c = spawnSync(process.execPath, [cli, "--matlab", "-c", "disp(['[' mfilename ']'])"], { cwd: dir, encoding: "utf8" });
+  assert.equal(c.stdout, "[]\n");
+});
+
 test("Octave's pkg loads nothing and says so; pkg list gives no packages", () => {
   const dir = tree({});
   let r = run(dir, "pkg load statistics\ndisp(1)\n");
@@ -161,13 +209,76 @@ test("notebook session: the path, imports and scripts last from cell to cell; a 
     const msgs: any[] = [];
     const s = notebookSession((m: any) => msgs.push(m), { captureStreams: true });
     await s.ready;
-    const cells = ["addpath lib", "disp(cube(2))", "setup", "disp(k)", "import geom.*", "disp(twice(3))", "x = 1;", "bump", "disp(y)"];
+    const cells = ["addpath lib", "disp(cube(2))", "setup", "disp(k)", "import geom.*", "disp(twice(3))", "x = 1;", "bump", "disp(y)", "disp(['[' mfilename ']'])"];
     for (let i = 0; i < cells.length; i++) await s.handle({ id: i + 1, code: cells[i], matlab: true });
     const out = (id: number) => msgs.filter((m) => m.id === id && m.stream === "stdout").map((m) => m.text).join("");
     const errs = msgs.filter((m) => m.stream === "stderr").map((m) => m.text).join("");
     assert.equal(errs, "");
-    assert.deepEqual([2, 4, 6, 8, 9].map(out), ["     8\n", "    42\n", "     6\n", "bumped to 2\n", "     2\n"]);
+    // (a cell is in no file: mfilename is empty)
+    assert.deepEqual([2, 4, 6, 8, 9, 10].map(out), ["     8\n", "    42\n", "     6\n", "bumped to 2\n", "     2\n", "[]\n"]);
   } finally {
     process.chdir(cwd);
   }
+});
+
+test("rehash: a name looked up before its file was written is found after rehash, and a changed file is read again", () => {
+  const dir = tree({ "lib/keep.m": fn("keep", "r = 1;", "") });
+  const r = run(dir, [
+    "addpath('lib');",
+    "try, later(); catch e, fprintf('before|%s\\n', e.message); end",
+    "fid = fopen(fullfile('lib', 'later.m'), 'w'); fprintf(fid, 'function later()\\n  disp(''found'')\\nend\\n'); fclose(fid);",
+    "fprintf('kept|%g\\n', keep());",
+    "fid = fopen(fullfile('lib', 'keep.m'), 'w'); fprintf(fid, 'function r = keep()\\n  r = 2;\\nend\\n'); fclose(fid);",
+    "rehash",
+    "later();",
+    "fprintf('changed|%g\\n', keep());",
+  ].join("\n") + "\n");
+  assert.equal(r.err, "");
+  assert.equal(r.out, "before|Unrecognized function or variable 'later'.\nkept|1\nfound\nchanged|2\n");
+});
+
+test("rehash keeps what didn't change: a program's own rehash.m first, a loaded class kept, a changed function's persistents cleared, its options", () => {
+  // (a file named rehash.m in the current folder comes before the built-in, as MATLAB's precedence puts it)
+  const own = run(tree({ "rehash.m": fn("rehash", "r = 73;", "") }), "fprintf('%g\\n', rehash());\n");
+  assert.equal(own.err, "");
+  assert.equal(own.out, "73\n");
+  // (a rehash.m script named in a function is refused, as any script is there, and writes nothing)
+  const scr = run(tree({ "rehash.m": "x = 99;\n", "f.m": "function r = f()\n  x = 1;\n  rehash;\n  r = x;\nend\n" }),
+    "x = 5;\ntry, f(); catch e, fprintf('scr|%s\\n', e.message); end\nfprintf('base|%g\\n', x);\n");
+  assert.equal(scr.err, "");
+  assert.match(scr.out, /^scr\|Calling the script 'rehash' from a function is not supported in Sagebrush yet.*\nbase\|5\n$/s);
+  // (editing one file clears only its main function's persistent variables: another file's local helper of the same
+  // name keeps its counter, 1|20 then 2|30)
+  const two = run(tree({
+    "first.m": "function r = first()\n  r = helper();\nend\nfunction c = helper()\n  persistent n\n  if isempty(n), n = 0; end\n  n = n + 1;\n  c = n;\nend\n",
+    "second.m": "function r = second()\n  r = helper();\nend\nfunction c = helper()\n  c = 20;\nend\n",
+  }), [
+    "fprintf('%g|%g\\n', first(), second());",
+    "fid = fopen('second.m', 'w'); fprintf(fid, 'function r = second()\\n  r = helper();\\nend\\nfunction c = helper()\\n  c = 30;\\nend\\n'); fclose(fid);",
+    "rehash; fprintf('%g|%g\\n', first(), second());",
+  ].join("\n") + "\n");
+  assert.equal(two.err, "");
+  assert.equal(two.out, "1|20\n2|30\n");
+  const dir = tree({
+    "Revision.m": "classdef Revision\n  properties\n    p = 1\n  end\nend\n",
+    "cnt.m": "function c = cnt()\n  persistent n\n  if isempty(n), n = 0; end\n  n = n + 1;\n  c = n;\nend\n",
+  });
+  const r = run(dir, [
+    // (a loaded class isn't read again: objects made before rehash are of the same class as those made after, even
+    // when the file changed, until clear functions)
+    "a = Revision(); rehash; fprintf('same|%d\\n', isequal(a, Revision()));",
+    "fid = fopen('Revision.m', 'w'); fprintf(fid, 'classdef Revision\\n  properties\\n    p = 2\\n  end\\nend\\n'); fclose(fid);",
+    "rehash path; b = Revision(); fprintf('kept|%g %g\\n', a.p, b.p);",
+    // (a changed function is read again, its persistent variables cleared: 1, then 10)
+    "fprintf('cnt|%g\\n', cnt());",
+    "fid = fopen('cnt.m', 'w'); fprintf(fid, 'function c = cnt()\\n  persistent n\\n  if isempty(n), n = 0; end\\n  n = n + 10;\\n  c = n;\\nend\\n'); fclose(fid);",
+    "rehash; fprintf('cnt|%g\\n', cnt());",
+    // (an unchanged function keeps its persistent variables)
+    "rehash; fprintf('cnt|%g\\n', cnt());",
+    "try, rehash toolboxcache, catch e, fprintf('opt|%s\\n', e.identifier); end",
+    "try, rehash('bogus'), catch e, fprintf('opt|%s\\n', e.identifier); end",
+    "try, rehash(1, 2), catch e, fprintf('opt|%s\\n', e.identifier); end",
+  ].join("\n") + "\n");
+  assert.equal(r.err, "");
+  assert.equal(r.out, "same|1\nkept|1 1\ncnt|1\ncnt|10\ncnt|20\nopt|Sagebrush:rehash:UnsupportedOption\nopt|Sagebrush:rehash:UnknownOption\nopt|MATLAB:TooManyInputs\n");
 });

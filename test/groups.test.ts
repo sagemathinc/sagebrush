@@ -33,6 +33,20 @@ print(PSL(2, 7).order(), SymmetricGroup(30).order() == factorial(30), SymmetricG
   ]);
 });
 
+test("is_primitive(domain) takes the points is_transitive(domain) takes: p-adic and mixed orbits (#4613)", () => {
+  const out = cli("--sage", "-c", `
+G = PermutationGroup(['(2,3)'])
+print([(G.is_transitive(d), G.is_primitive(d)) for d in [[Zp(5)(2), Zp(5)(3)], [Qp(5)(2), Qp(5)(3)], [Zp(7)(2), 3], [2.0, 3.0], [2, 3]]])
+# (p-adic units only: Sage hashes a non-unit such as Zp(3)(6) apart from the 6 it equals)
+H = PermutationGroup(['(1,2)(3,4)', '(1,3)(2,4)', '(5,6)'])
+print(H.is_primitive([Zp(5)(1), 2, 3, 4]), H.is_primitive([5, Zp(7)(6)]), H.is_primitive([Zp(5)(1), 2]))
+`);
+  assert.deepEqual(out.trim().split("\n"), [
+    "[(True, True), (True, True), (True, True), (True, True), (True, True)]",
+    "False True False",
+  ]);
+});
+
 test("Galois groups (engine/galois): f.galois_group(), NumberField, TransitiveGroup", () => {
   const out = cli("--sage", "-c", `
 R.<x> = QQ[]
@@ -118,8 +132,9 @@ for ai in [[0,1,1,-2,0], [0,0,1,-7,6], [0,-1,1,-929,-10595]]:
     print(E.two_descent(), E.selmer_rank(), E.rank_bounds())
 `);
   // 389a1 rank 2, 5077a1 rank 3; 571a1 has Sha = (Z/2)^2, so descent cannot
-  // decide, but analytic rank 0 proves rank 0
-  assert.deepEqual(out.trim().split("\n"), ["True 2 (2, 2)", "True 3 (3, 3)", "False 2 (0, 0)"]);
+  // decide: rank_bounds() is the descent's (0, 2), as Sage 10.10's (rank()
+  // is 0, from analytic rank 0)
+  assert.deepEqual(out.trim().split("\n"), ["True 2 (2, 2)", "True 3 (3, 3)", "False 2 (0, 2)"]);
 });
 
 test("elliptic curves: generators in rank >= 2 (saturation)", () => {
@@ -149,21 +164,73 @@ print(E.selmer_rank())
 # 9709b3: |j| ~ 4e20, the quartic search's floating-point bounds lose half
 # the Selmer group; the cubic field's count corrects the upper bound
 E = EllipticCurve([0,1,1,-3145717,-2148521298])
-print(E.rank_bounds(), E._descent_assumes_grh())
-# 8255g2: too many quartics; rank 2 from the cubic field, assuming GRH
-E = EllipticCurve([0,1,1,-169525,179243204])
-try:
-    E.rank()
-except NotImplementedError as e:
-    print(str(e)[:30])
-print(E.rank(proof=False), round(float(E.regulator_of_points(E.gens(proof=False))), 10))
+print(E.rank_bounds(), E.descent_assumptions())
 `);
-  // Selmer ranks: Sha(571a1)[2] = (Z/2)^2; 234446a1 has rank 4.  8255g2's
-  // regulator is Cremona's 0.182887025652959
+  // Selmer ranks: Sha(571a1)[2] = (Z/2)^2; 234446a1 has rank 4.
   assert.deepEqual(out.trim().split("\n"), [
-    "11a1 0 (0, 0)", "37a1 1 (1, 1)", "389a1 2 (2, 2)", "5077a1 3 (3, 3)", "571a1 2 (0, 0)", "4",
-    "(0, 2) True", "the rank is 2 assuming GRH (th", "2 0.1828870257",
+    "11a1 0 (0, 0)", "37a1 1 (1, 1)", "389a1 2 (2, 2)", "5077a1 3 (3, 3)", "571a1 2 (0, 2)", "4",
+    "(0, 2) []",
   ]);
+});
+
+test("elliptic curves: GRH alone proves the descent bound", () => {
+  // Sage 10.10, comparing regulators since generators can differ by a
+  // change of basis (gens(algorithm="pari", proof=True) for 8255g2).
+  const out = cli("--sage", "-c", `
+for lab, model in [('11a1', '11a1'), ('37a1', '37a1'), ('389a1', '389a1'),
+                   ('5077a1', [0,0,1,-7,6]), ('8255g2', [0,1,1,-169525,179243204])]:
+    E = EllipticCurve(model)
+    # Exercise the class group even where low rank or the table suffices.
+    E.two_descent()
+    print(lab, E._two_descent["algorithm"], E.descent_assumptions(), E.selmer_rank())
+    for opts in ({}, {"proof": True}):
+        G = E.gens(**opts)
+        print(E.rank(**opts), len(G), round(float(E.regulator_of_points(G)), 10) if G else 1)
+`);
+  assert.deepEqual(out.trim().split("\n"), [
+    "11a1 quartic [] 0", "0 0 1", "0 0 1",
+    "37a1 quartic [] 1", "1 1 0.0511114082", "1 1 0.0511114082",
+    "389a1 quartic [] 2", "2 2 0.1524601779", "2 2 0.1524601779",
+    "5077a1 quartic [] 3", "3 3 0.4171435588", "3 3 0.4171435588",
+    "8255g2 cubic [] 2", "2 2 0.1828870257", "2 2 0.1828870257",
+  ]);
+});
+
+test("elliptic curves: extra descent assumptions still block proof", () => {
+  // Inject failures at the relation boundary on 5077a1 (Sage 10.10
+  // rank and Selmer rank 3), leaving the actual point search intact.
+  const out = cli("--sage", "-c", `
+import _sagebrush_lib._engine as engine
+original = engine.call
+def relations(op, **kw):
+    if op == "bnf_relations" and reason == "floating point":
+        raise NotImplementedError("no cubic cross-check")
+    d = original(op, **kw)
+    if op == "bnf_relations":
+        if reason != "uncertified stopping estimate":
+            d["assumes"].append(reason)
+        d["certified"] = "estimate" not in reason
+    return d
+engine.call = relations
+def refused(f, **kw):
+    try:
+        f(**kw)
+    except NotImplementedError:
+        return True
+    return False
+for reason in ["floating point", "h R is near its estimate (uncertified stopping rule)",
+               "559214439402128615888602808274787300496943708407782643850777127 is prime (Baillie-PSW)", "uncertified stopping estimate"]:
+    E = EllipticCurve([0,0,1,-7,6])
+    if "estimate" in reason:
+        E._general_two_descent(algorithm="cubic")
+    print(E.rank_bounds(), E.rank(proof=False), len(E.gens(proof=False)))
+    a = E.descent_assumptions()
+    print(len(a) == 1 and reason in a[0], refused(E.selmer_rank), refused(E.two_descent))
+    for f in (E.rank, E.gens):
+        print(refused(f), refused(f, proof=True))
+`);
+  const refused = ["(3, 3) 3 3", "True True True", "True True", "True True"];
+  assert.deepEqual(out.trim().split("\n"), [...refused, ...refused, ...refused, ...refused]);
 });
 
 test("elliptic curves: the CPS height bound proves generators (5510b1)", () => {
@@ -171,21 +238,16 @@ test("elliptic curves: the CPS height bound proves generators (5510b1)", () => {
 print(round(float(EllipticCurve('11a1').CPS_height_bound()), 4), round(float(EllipticCurve('37a1').CPS_height_bound()), 3))
 E = EllipticCurve([1,1,0,-6308,170512])
 print(round(float(E.regulator_of_points(E.gens(proof=False))), 10))
-try:
-    E.gens()
-except NotImplementedError as e:
-    print("gens() refused:", "GRH" in str(E.descent_assumptions()))
+print(E.rank(), round(float(E.regulator_of_points(E.gens())), 10))
 `);
   // 11a1: 6/5 log 11 = 2.8775 (split I5 at 11; the archimedean term is a
   // certified lower bound, EC-F10), sharper than Sage/Magma's 4/3 log 11;
   // 37a1 as Magma's SiksekBound.  5510b1 needed a search to naive height
   // 18.1 with Silverman's bound: Cremona's regulator 0.394907586803796.
-  // Its rank 2 rests on the cubic field's class group (GRH; R2-EC-F1), so
-  // only gens(proof=False) accepts it.
-  assert.deepEqual(out.trim().split("\n"), ["2.8775 0.164", "0.3949075868", "gens() refused: True"]);
+  assert.deepEqual(out.trim().split("\n"), ["2.8775 0.164", "0.3949075868", "2 0.3949075868"]);
 });
 
-test("elliptic curves: analytic rank (numerical beyond 1; proof=True only for 0 and 1)", () => {
+test("elliptic curves: analytic rank (numerical; proof=True the certified rank, equal to it)", () => {
   const out = cli("--sage", "-c", `
 for ai in [[0,0,1,-1,0], [0,1,1,-2,0], [0,0,1,-7,6]]:
     E = EllipticCurve(ai)
@@ -197,5 +259,5 @@ for ai in [[0,0,1,-1,0], [0,1,1,-2,0], [0,0,1,-7,6]]:
     print(r, round(float(lc), 5), p, E.rank(proof=False))
 `);
   // L'(37a,1), L''(389a,1), L'''(5077a,1), as Sage's analytic_rank(leading_coefficient=True)
-  assert.deepEqual(out.trim().split("\n"), ["1 0.306 1 1", "2 1.51863 - 2", "3 10.3911 - 3"]);
+  assert.deepEqual(out.trim().split("\n"), ["1 0.306 1 1", "2 1.51863 2 2", "3 10.3911 3 3"]);
 });

@@ -408,9 +408,13 @@ pub(crate) fn run_bounded(target: &Path, args: &[&str], run: &VersionRun, dirs: 
 pub fn parse_claude_version(out: &[u8]) -> Option<String> {
     let s = std::str::from_utf8(out).ok()?;
     let v = s.strip_suffix(" (Claude Code)\n")?;
+    canonical_version(v).then(|| v.to_string())
+}
+
+/// A version as the agent writes it: MAJOR.MINOR.PATCH, decimal, no leading zeros, each part at most 6 digits.
+pub fn canonical_version(v: &str) -> bool {
     let parts: Vec<&str> = v.split('.').collect();
-    let canonical = |p: &&str| !p.is_empty() && p.len() <= 6 && p.bytes().all(|b| b.is_ascii_digit()) && (p.len() == 1 || !p.starts_with('0'));
-    (parts.len() == 3 && parts.iter().all(canonical)).then(|| v.to_string())
+    parts.len() == 3 && parts.iter().all(|p| !p.is_empty() && p.len() <= 6 && p.bytes().all(|b| b.is_ascii_digit()) && (p.len() == 1 || !p.starts_with('0')))
 }
 
 #[cfg(not(unix))]

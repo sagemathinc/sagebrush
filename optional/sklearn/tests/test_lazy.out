@@ -1,0 +1,6 @@
+import (False, False)
+fit 0.0 [[3, 0], [0, 3]] 3
+after fit (False, False)
+import datasets (False, False)
+load_iris (150, 4) (False, True)
+as_frame DataFrame (True, True)

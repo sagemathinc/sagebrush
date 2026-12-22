@@ -6,7 +6,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 // The data replay layer (lib/_sbdata.py, lib/urllib/request.py): the frozen
-// vectors of replay-layer r2 (test/sbdata/make.py, HARNESS.md, grader's
+// vectors of replay-layer r2 (test/sbdata/make.py, HARNESS.md, the test review's
 // freeze bd8b9d49 and H2 ruling).  Each row runs in a fresh CLI process under
 // the network spy (test/sbdata/spy.cjs) with a 5 s deadline; its last output
 // line must be the row's expected line exactly, and the spy must record one
@@ -17,7 +17,7 @@ const ROOT = join(__dirname, "..", "..");
 const CLI = join(ROOT, "dist", "src", "cli.js");
 const SPY = join(ROOT, "test", "sbdata", "spy.cjs");
 // (scaled by SAGEBRUSH_TIME_SCALE where the machine is slower than the test's, as
-// the other wall-clock bounds are: CI sets 2 for node-tests and 3 for engine-node,
+// the other wall-clock bounds are: CI sets 2 for node-tests and 3 on its engine pass (engine_full),
 // where a row's process alone takes 2-3.5 s; unset, as in the counted runs, 5 s)
 const DEADLINE_MS = 5000 * (Number(process.env.SAGEBRUSH_TIME_SCALE) || 1);
 
@@ -61,7 +61,7 @@ function runRow(id: string, argv: string[], cwd: string, writer?: [string, strin
 
 // (a run passes when it beat the deadline, exited with the row's expected
 // status (0 unless the row says otherwise) and no signal, and its last output
-// line is the row's expected line exactly (grader, runRow rc miss))
+// line is the row's expected line exactly (the test review, runRow rc miss))
 function checkRun(id: string, run: Run, expect: string, rc = 0) {
   assert.ok(!run.timedOut, `${id}: over the ${DEADLINE_MS} ms deadline (${run.ms} ms)`);
   assert.equal(run.signal, null, `${id}: killed by ${run.signal}`);
@@ -182,7 +182,7 @@ test("sbdata H4: no run recorded any network use", () => {
 });
 
 // (H6: the exit status is enforced: F1's program printing F1's exact line and
-// then exiting 1, or raising, must FAIL the row check (grader, runRow rc miss))
+// then exiting 1, or raising, must FAIL the row check (the test review, runRow rc miss))
 test("sbdata H6: a right line followed by a failing exit fails the row", async () => {
   const r = rows.F1;
   const base = join(fx, "F1");

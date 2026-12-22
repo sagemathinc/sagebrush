@@ -4,6 +4,7 @@ import { execFileSync } from "node:child_process";
 import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { X86_64, bitsWithinUlp } from "./x86-golden";
 
 // The elementary functions of src/runtime/fdlibm.ts and libm.ts give the same
 // bits in every JavaScript engine (TimeTravel replays a session in another
@@ -86,7 +87,8 @@ print(json.dumps({
   const check = (name: string, f: (i: number) => number) => {
     let bad = 0, ex = "";
     ref[name].forEach((r: string | null, i: number) => {
-      if (r !== null && bits(f(i)) !== r) { bad++; ex ||= `#${i}`; }
+      // (glibc's bits on x86-64; aarch64's glibc may differ in the last bit, x86-golden.ts)
+      if (r !== null && bits(f(i)) !== r && (X86_64 || !bitsWithinUlp(bits(f(i)), r))) { bad++; ex ||= `#${i}`; }
     });
     assert.equal(bad, 0, `${name}: ${bad} of ${n} differ from glibc (${ex})`);
   };

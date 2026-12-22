@@ -1,0 +1,475 @@
+{
+ "cases": [
+  {
+   "id": "quantile-default",
+   "status": 0,
+   "stderr": "",
+   "stdout": "   0%   25%   50%   75%  100% \n 1.00  3.25  5.50  7.75 10.00 \n10% 90% \n1.8 9.1 \n  0%  25%  50%  75% 100% \n 0.0  0.5  1.0  1.0  1.0 \n"
+  },
+  {
+   "id": "quantile-types",
+   "status": 0,
+   "stderr": "",
+   "stdout": "10% 25% 50% 75% 90% \n  2   4   7  10  15 \n10% 25% 50% 75% 90% \n  2   4   7  10  15 \n10% 25% 50% 75% 90% \n  2   4   5  10  12 \n  10%   25%   50%   75%   90% \n 2.00  4.00  6.00  9.75 12.30 \n 10%  25%  50%  75%  90% \n 2.8  4.0  7.0 10.5 13.8 \n10% 25% 50% 75% 90% \n  2   4   7  11  15 \n 10%  25%  50%  75%  90% \n 3.6  4.0  7.0 10.0 12.6 \n      10%       25%       50%       75%       90% \n 2.533333  4.000000  7.000000 10.666667 14.200000 \n   10%    25%    50%    75%    90% \n 2.600  4.000  7.000 10.625 14.100 \n"
+  },
+  {
+   "id": "quantile-types-even",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] -3.5 -0.5  0.4  1.0  2.4  8.0\n[1] -3.5 -0.5  0.4  1.0  2.4  8.0\n[1] -3.5 -0.5  0.4  1.0  2.4  8.0\n[1] -3.5 -0.5  0.4  1.0  2.4  8.0\n[1] -3.5 -0.5  0.4  1.0  2.4  8.0\n[1] -3.5 -0.5  0.4  1.0  2.4  8.0\n[1] -3.5 -0.5  0.4  1.0  2.4  8.0\n[1] -3.5 -0.5  0.4  1.0  2.4  8.0\n[1] -3.5 -0.5  0.4  1.0  2.4  8.0\n"
+  },
+  {
+   "id": "quantile-type7-bits",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"0.46000000000000002\" \"0.6399999999999999\"  \"0.82000000000000006\"\n[4] \"1.1200000000000001\" \n"
+  },
+  {
+   "id": "quantile-position-fuzz",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"5.03125\"\n[1] \"5.0435546874999995\"\n"
+  },
+  {
+   "id": "quantile-position-fuzz-type4",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"60\"\n"
+  },
+  {
+   "id": "quantile-position-fuzz-small-g",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"7.0078125000000009\"\n"
+  },
+  {
+   "id": "quantile-discontinuous-fuzz",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 4.0625\n[1] 123\n"
+  },
+  {
+   "id": "quantile-equal-neighbours",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"-0.00175\"\n[1] 4.940656e-324\n"
+  },
+  {
+   "id": "quantile-infinite",
+   "status": 0,
+   "stderr": "",
+   "stdout": "50% \nNaN \n  0%  25%  50%  75% 100% \n-Inf -Inf    1  Inf  Inf \n75% \nInf \n"
+  },
+  {
+   "id": "quantile-names",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"0%\"          \"0.00000001%\" \"0.001%\"      \"1.234568%\"   \"33.33333%\"  \n[6] \"50%\"         \"66.66667%\"   \"100%\"        \"100%\"       \n[1] \"0%\"          \"0.00000001%\" \"0.001%\"      \"1.23%\"       \"33.3%\"      \n[6] \"50%\"         \"66.7%\"       \"100%\"        \"100%\"       \n[1] \"0%\"             \"0.00000001%\"    \"0.001%\"         \"1.23456789%\"   \n[5] \"33.3333333333%\" \"50%\"            \"66.6666666667%\" \"99.999999%\"    \n[9] \"100%\"          \n"
+  },
+  {
+   "id": "quantile-names-na",
+   "status": 0,
+   "stderr": "",
+   "stdout": "    50%     \n NA 5.5 NaN \nnumeric(0)\nnumeric(0)\n"
+  },
+  {
+   "id": "quantile-probs-edge",
+   "status": 0,
+   "stderr": "",
+   "stdout": "0% \n 1 \n100% \n   5 \n"
+  },
+  {
+   "id": "quantile-probs-outside",
+   "status": 1,
+   "stderr": "Error in quantile.default(1:5, -2.3e-14) : 'probs' outside [0,1]\nCalls: quantile -> quantile.default\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "quantile-empty",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  0%  25%  50%  75% 100% \n  NA   NA   NA   NA   NA \n[1] NA NA NA NA NA\n  0%  25%  50%  75% 100% \n  NA   NA   NA   NA   NA \n  0%  25%  50%  75% 100% \n   1    1    1    1    1 \n"
+  },
+  {
+   "id": "quantile-na",
+   "status": 1,
+   "stderr": "Error in quantile.default(c(1, NA)) : \n  missing values and NaN's not allowed if 'na.rm' is FALSE\nCalls: quantile -> quantile.default\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "quantile-na-before-probs",
+   "status": 1,
+   "stderr": "Error in quantile.default(c(NA_real_, NaN, Inf, -Inf), probs = c(-1e-10,  : \n  missing values and NaN's not allowed if 'na.rm' is FALSE\nCalls: quantile -> quantile.default\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "quantile-named-matrix",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  0%  25%  50%  75% 100% \n   1    2    3    4    5 \n  0%  25%  50%  75% 100% \n1.00 2.25 3.50 4.75 6.00 \n"
+  },
+  {
+   "id": "quantile-type-errors",
+   "status": 1,
+   "stderr": "Error in quantile.default(1:5, type = 10) : \n  'type' must be an integer in 1..9\nCalls: quantile -> quantile.default\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "quantile-type-logical",
+   "status": 1,
+   "stderr": "Error in quantile.default(1:5, type = TRUE) : \n  'type' must be an integer in 1..9\nCalls: quantile -> quantile.default\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "quantile-factor",
+   "status": 1,
+   "stderr": "Error in quantile.default(factor(1:3)) : \n  (unordered) factors are not allowed\nCalls: quantile -> quantile.default\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "quantile-strings",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  0%  25%  50%  75% 100% \n \"a\"  \"a\"  \"b\"  \"c\"  \"d\" \n  50%             \n  \"a\"    NA \"NaN\" \n  50%       \n   NA \"NaN\" \n"
+  },
+  {
+   "id": "quantile-strings-type7",
+   "status": 1,
+   "stderr": "Error in (1 - h) * qs[i] : non-numeric argument to binary operator\nCalls: quantile -> quantile.default\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "quantile-strings-probs",
+   "status": 1,
+   "stderr": "Error in max(n - 1, 0) * probs : non-numeric argument to binary operator\nCalls: quantile -> quantile.default\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "quantile-missing-x",
+   "status": 1,
+   "stderr": "Error in quantile.default(probs = 0.5) : \n  argument \"x\" is missing, with no default\nCalls: quantile -> quantile.default -> is.factor\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "median-basics",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 2\n[1] 2.5\n[1] 0.5\n[1] TRUE\n[1] TRUE\n[1] 2\n"
+  },
+  {
+   "id": "median-types",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"double\"\n[1] \"integer\"\n[1] \"logical\"\n[1] \"integer\"\n"
+  },
+  {
+   "id": "median-na",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] NA\n[1] NA\n[1] NA\n[1] 1\n[1] NA\nNULL\n"
+  },
+  {
+   "id": "median-extremes",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1.797693e+308\n[1] NaN\n[1] 2147483646\n[1] \"0.39999999999999997\"\n"
+  },
+  {
+   "id": "median-strings",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"b\"\n[1] NA\n[1] 2+3i\n[1] 0+1i\n"
+  },
+  {
+   "id": "median-strings-even",
+   "status": 0,
+   "stderr": "Warning message:\nIn mean.default(sort(x, partial = half + 0L:1L)[half + 0L:1L]) :\n  argument is not numeric or logical: returning NA\n",
+   "stdout": "[1] NA\n"
+  },
+  {
+   "id": "median-factor",
+   "status": 1,
+   "stderr": "Error in median.default(factor(1:3)) : need numeric data\nCalls: median -> median.default\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "median-missing-x",
+   "status": 1,
+   "stderr": "Error in median.default(na.rm = TRUE) : \n  argument \"x\" is missing, with no default\nCalls: median -> median.default -> is.factor\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "var-basics",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1.666667\n[1] 0.5\n[1] 0.5\n[1] 2\n[1] 1.290994\n[1] 0.5773503\n[1] 1.414214\n"
+  },
+  {
+   "id": "var-na",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] NA\n[1] NA\n[1] NA\n[1] NA\n[1] NaN\n[1] NA\n[1] NA\n[1] NA\n"
+  },
+  {
+   "id": "var-extended-precision",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"2.2445000000000609e+31\"\n[1] \"5.9564207930327298\"\n[1] \"2.0000000000000181e+32\"\n[1] \"2.4405779629081161\"\n"
+  },
+  {
+   "id": "var-coercion",
+   "status": 0,
+   "stderr": "Warning message:\nIn var(c(\"1\", \"3\", \"x\")) : NAs introduced by coercion\n",
+   "stdout": "[1] NA\n"
+  },
+  {
+   "id": "var-complex",
+   "status": 0,
+   "stderr": "Warning message:\nIn var(c(0+1i, 2)) : imaginary parts discarded in coercion\nWarning message:\nIn var(if (is.vector(x) || is.factor(x)) x else as.double(x), na.rm = na.rm) :\n  imaginary parts discarded in coercion\n",
+   "stdout": "[1] 2\n[1] 1.414214\n"
+  },
+  {
+   "id": "var-null",
+   "status": 1,
+   "stderr": "Error in var(NULL) : 'x' is NULL\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "var-factor",
+   "status": 1,
+   "stderr": "Error in var(factor(1:3)) : Calling var(x) on a factor x is defunct.\n  Use something like 'all(duplicated(x)[-1L])' to test for a constant vector.\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "sd-factor",
+   "status": 1,
+   "stderr": "Error in var(if (is.vector(x) || is.factor(x)) x else as.double(x), na.rm = na.rm) : \n  Calling var(x) on a factor x is defunct.\n  Use something like 'all(duplicated(x)[-1L])' to test for a constant vector.\nCalls: sd -> var\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "sd-strings",
+   "status": 0,
+   "stderr": "Warning message:\nIn var(if (is.vector(x) || is.factor(x)) x else as.double(x), na.rm = na.rm) :\n  NAs introduced by coercion\n",
+   "stdout": "[1] NA\n"
+  },
+  {
+   "id": "var-na-rm-na",
+   "status": 1,
+   "stderr": "Error in if (na.rm) \"na.or.complete\" else \"everything\" : \n  missing value where TRUE/FALSE needed\nCalls: var\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "sd-na-rm-na",
+   "status": 1,
+   "stderr": "Error in if (na.rm) \"na.or.complete\" else \"everything\" : \n  missing value where TRUE/FALSE needed\nCalls: sd -> var\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "var-two",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1\n"
+  },
+  {
+   "id": "var-missing-x",
+   "status": 1,
+   "stderr": "Error in var() : argument \"x\" is missing, with no default\nCalls: var -> is.data.frame\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "sd-missing-x",
+   "status": 1,
+   "stderr": "Error in sd() : argument \"x\" is missing, with no default\nCalls: sd -> var -> is.data.frame\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "fivenum-basics",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1.0 1.5 2.5 3.5 4.0\n[1] 1 2 3 4 5\n[1] 1 1 2 3 3\n[1] NA NA NA NA NA\n[1] NA NA NA NA NA\n[1] 0.0 0.0 0.5 1.0 1.0\n"
+  },
+  {
+   "id": "fivenum-names-overflow",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  a   a   a   b   b \n1.0 1.0 1.5 2.0 2.0 \n[1] Inf Inf Inf Inf Inf\n[1] -Inf -Inf  NaN  Inf  Inf\n[1] 1 1 1 1 1\n"
+  },
+  {
+   "id": "fivenum-strings",
+   "status": 1,
+   "stderr": "Error in x[floor(d)] + x[ceiling(d)] : \n  non-numeric argument to binary operator\nCalls: fivenum\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "iqr-basics",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 4.5\n[1] 2\n[1] 5\n[1] NA\n[1] 0.5\n[1] 1\n"
+  },
+  {
+   "id": "iqr-na",
+   "status": 1,
+   "stderr": "Error in quantile.default(as.numeric(x), c(0.25, 0.75), na.rm = na.rm,  : \n  missing values and NaN's not allowed if 'na.rm' is FALSE\nCalls: IQR -> diff -> quantile -> quantile.default\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "iqr-strings",
+   "status": 1,
+   "stderr": "Error in quantile.default(as.numeric(x), c(0.25, 0.75), na.rm = na.rm,  : \n  missing values and NaN's not allowed if 'na.rm' is FALSE\nCalls: IQR -> diff -> quantile -> quantile.default\nIn addition: Warning message:\nIn quantile(as.numeric(x), c(0.25, 0.75), na.rm = na.rm, names = FALSE,  :\n  NAs introduced by coercion\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "iqr-missing-x",
+   "status": 1,
+   "stderr": "Error in IQR() : argument \"x\" is missing, with no default\nCalls: IQR -> diff -> quantile\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "mad-basics",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1.4826\n[1] 1.4826\n[1] 0.7413\n[1] 2.2239\n[1] NA\n[1] 1.4826\n[1] NA\n[1] 0\n[1] 3.7065\n[1] 1\n"
+  },
+  {
+   "id": "mad-low-high",
+   "status": 1,
+   "stderr": "Error in mad(1:4, low = TRUE, high = TRUE) : \n  'low' and 'high' cannot be both TRUE\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "summary-numeric",
+   "status": 0,
+   "stderr": "",
+   "stdout": "   Min. 1st Qu.  Median    Mean 3rd Qu.    Max. \n      1       2       3      22       4     100 \n   Min. 1st Qu.  Median    Mean 3rd Qu.    Max. \n   1.00    3.25    5.50    5.50    7.75   10.00 \n   Min. 1st Qu.  Median    Mean 3rd Qu.    Max. \n  1.235   1.426   1.617   1.617   1.809   2.000 \n   Min. 1st Qu.  Median    Mean 3rd Qu.    Max. \n  1.414   2.066   2.718  11.849  17.067  31.416 \n   Min. 1st Qu.  Median    Mean 3rd Qu.    Max. \n   3.00    6.75   10.50  671.25 1005.38 2000.25 \n"
+  },
+  {
+   "id": "summary-na",
+   "status": 0,
+   "stderr": "",
+   "stdout": "   Min. 1st Qu.  Median    Mean 3rd Qu.    Max.    NA's \n    0.0     0.5     1.0     1.0     1.5     2.0       1 \n   Min. 1st Qu.  Median    Mean 3rd Qu.    Max.    NA's \n    1.5     1.5     1.5     1.5     1.5     1.5       2 \n   Min. 1st Qu.  Median    Mean 3rd Qu.    Max.    NA's \n     NA      NA      NA     NaN      NA      NA       2 \n   Min. 1st Qu.  Median    Mean 3rd Qu.    Max.    NA's \n      1       1       1       1       1       1       1 \n   Min. 1st Qu.  Median    Mean 3rd Qu.    Max.    NA's \n    1.0     1.5     2.0     2.0     2.5     3.0       2 \n"
+  },
+  {
+   "id": "summary-zap",
+   "status": 0,
+   "stderr": "",
+   "stdout": "   Min. 1st Qu.  Median    Mean 3rd Qu.    Max. \n    0.0     0.5     1.0     1.0     1.5     2.0 \n   Min. 1st Qu.  Median    Mean 3rd Qu.    Max. \n      0   25000   50000   50000   75000  100000 \n   Min. 1st Qu.  Median    Mean 3rd Qu.    Max. \n      0  308642  617284  617284  925925 1234567 \n   Min. 1st Qu.  Median    Mean 3rd Qu.    Max. \n   0.00    0.25    0.50    0.50    0.75    1.00 \n   Min. 1st Qu.  Median    Mean 3rd Qu.    Max. \n1.0e-08 2.5e-01 5.0e-01 5.0e-01 7.5e-01 1.0e+00 \n"
+  },
+  {
+   "id": "summary-layouts",
+   "status": 0,
+   "stderr": "",
+   "stdout": "     Min.   1st Qu.    Median      Mean   3rd Qu.      Max. \n        1  30864198  61728395  61728395  92592592 123456789 \n     Min.   1st Qu.    Median      Mean   3rd Qu.      Max. \n1.234e-05 1.426e-05 1.617e-05 1.617e-05 1.809e-05 2.000e-05 \n     Min.   1st Qu.    Median      Mean   3rd Qu.      Max. \n1.000e+10 1.500e+10 2.000e+10 2.110e+10 2.665e+10 3.330e+10 \n   Min. 1st Qu.  Median    Mean 3rd Qu.    Max. \n1.0e+00 2.5e+14 5.0e+14 5.0e+14 7.5e+14 1.0e+15 \n     Min.   1st Qu.    Median      Mean   3rd Qu.      Max. \n2.147e+09 2.147e+09 2.147e+09 2.147e+09 2.147e+09 2.147e+09 \n   Min. 1st Qu.  Median    Mean 3rd Qu.    Max. \n-1e+300 -5e+299   0e+00   0e+00  5e+299  1e+300 \n   Min. 1st Qu.  Median    Mean 3rd Qu.    Max. \n      1  250001  500000  500000  750000 1000000 \n   Min. 1st Qu.  Median    Mean 3rd Qu.    Max. \n  1e+05   1e+05   1e+05   1e+05   1e+05   1e+05 \n   Min. 1st Qu.  Median    Mean 3rd Qu.    Max. \n      1       1       1       1       1       1 \n   Min. 1st Qu.  Median    Mean 3rd Qu.    Max. \n      0       0       0       0       0       0 \n"
+  },
+  {
+   "id": "summary-blank",
+   "status": 0,
+   "stderr": "",
+   "stdout": "   Min. 1st Qu.  Median    Mean 3rd Qu.    Max. \n                                                \n   Min. 1st Qu.  Median    Mean 3rd Qu.    Max. \n   -Inf                                     Inf \n   Min. 1st Qu.  Median    Mean 3rd Qu.    Max. \n   -Inf    -Inf     1.0    -Inf     1.5     2.0 \n   Min. 1st Qu.  Median    Mean 3rd Qu.    Max.    NA's \n    1.0     1.5     2.0     Inf     Inf     Inf       1 \n   Min. 1st Qu.  Median    Mean 3rd Qu.    Max.    NA's \n      1     Inf     Inf     Inf     Inf     Inf       1 \n"
+  },
+  {
+   "id": "summary-tiny",
+   "status": 0,
+   "stderr": "",
+   "stdout": "   Min. 1st Qu.  Median    Mean 3rd Qu.    Max. \n 1e-320  1e-320  1e-320  1e-320  1e-320  1e-320 \n   Min. 1st Qu.  Median    Mean 3rd Qu.    Max. \n 1e-304  1e-304  1e-304  1e-304  1e-304  1e-304 \n      Min.    1st Qu.     Median       Mean    3rd Qu.       Max. \n 0.000e+00  0.000e+00  0.000e+00 3.333e-305 5.000e-305 1.000e-304 \n   Min. 1st Qu.  Median    Mean 3rd Qu.    Max. \n -2.000  -1.125   0.000     Inf     Inf     Inf \n"
+  },
+  {
+   "id": "summary-digits",
+   "status": 0,
+   "stderr": "",
+   "stdout": "   Min. 1st Qu.  Median    Mean 3rd Qu.    Max. \n    1.0     1.5     2.0     2.0     2.5     3.0 \n   Min. 1st Qu.  Median    Mean 3rd Qu.    Max. \n   1.23    1.43    1.62    1.62    1.81    2.00 \n   Min. 1st Qu.  Median    Mean 3rd Qu.    Max. \n    0.0     0.5     1.0     1.0     1.5     2.0 \n"
+  },
+  {
+   "id": "summary-quantile-type",
+   "status": 0,
+   "stderr": "",
+   "stdout": "   Min. 1st Qu.  Median    Mean 3rd Qu.    Max. \n      1       1       2       2       3       3 \n   Min. 1st Qu.  Median    Mean 3rd Qu.    Max. \n   1.00    1.25    2.50    2.50    3.75    4.00 \n"
+  },
+  {
+   "id": "summary-print-digits",
+   "status": 0,
+   "stderr": "",
+   "stdout": "    Min.  1st Qu.   Median     Mean  3rd Qu.     Max. \n1.234568 1.425926 1.617284 1.617284 1.808642 2.000000 \n   Min. 1st Qu.  Median    Mean 3rd Qu.    Max. \n 0.1000  0.1750  0.2500  0.2278  0.2917  0.3333 \n[1] \"Min.\"    \"1st Qu.\" \"Median\"  \"Mean\"    \"3rd Qu.\" \"Max.\"   \n"
+  },
+  {
+   "id": "summary-other-types",
+   "status": 0,
+   "stderr": "",
+   "stdout": "   Mode   FALSE    TRUE    NA's \nlogical       1       1       1 \n   Mode   FALSE \nlogical       2 \n   Mode \nlogical \n   Mode    NA's \nlogical       1 \n   Length     Class      Mode \n       26 character character \n Length   Class    Mode \n      2 complex complex \nLength  Class   Mode \n     0   NULL   NULL \n"
+  },
+  {
+   "id": "summary-factor",
+   "status": 0,
+   "stderr": "",
+   "stdout": "a b \n2 1 \n   a    b NA's \n   2    1    1 \ninteger(0)\n"
+  },
+  {
+   "id": "summary-missing-object",
+   "status": 1,
+   "stderr": "Error in summary.default() : \n  argument \"object\" is missing, with no default\nCalls: summary -> summary.default -> is.factor\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "deparse-division",
+   "status": 0,
+   "stderr": "",
+   "stdout": "a/b\n1/3 - 2^-52\na%%b\na%/%b\na %in% b\n(a + b)/c\n"
+  },
+  {
+   "id": "audit-witnesses",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 0\n[1] 2\n[1] 1\n[1] 1\n0% \n 1 \n"
+  },
+  {
+   "id": "quantile-digits-infinite",
+   "status": 0,
+   "stderr": "Warning message:\nIn formatC(x, format = \"fg\", width = 1, digits = digits) :\n  'digits' reduced to 50\n",
+   "stdout": "  0%  25%  50%  75% 100% \n 1.0  1.5  2.0  2.5  3.0 \n"
+  },
+  {
+   "id": "quantile-digits-below-one",
+   "status": 1,
+   "stderr": "Error in quantile.default(1:3, digits = -Inf) : digits >= 1 is not TRUE\nCalls: quantile -> quantile.default -> stopifnot\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "quantile-digits-na-probs",
+   "status": 1,
+   "stderr": "Error in quantile.default(1:3, c(NA, NaN, 1/3), digits = -Inf) : \n  digits >= 1 is not TRUE\nCalls: quantile -> quantile.default -> stopifnot\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "quantile-digits-nan",
+   "status": 1,
+   "stderr": "Error in quantile.default(1:3, 0.5, digits = NaN) : \n  digits >= 1 is not TRUE\nCalls: quantile -> quantile.default -> stopifnot\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "quantile-digits-string",
+   "status": 1,
+   "stderr": "Error in quantile.default(1:3, 0.5, digits = \"2\") : \n  is.numeric(digits) is not TRUE\nCalls: quantile -> quantile.default -> stopifnot\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "quantile-digits-unused",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 2\nnumeric(0)\n33.33333% \n 1.666667 \n                    33.33333% \n       NA       NaN  1.666667 \n"
+  },
+  {
+   "id": "quantile-names-few-digits",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  0%  25%  50%  75% 100% \n 1.0  1.5  2.0  2.5  3.0 \n[1] \"26%\"  \"100%\" \"33%\"  \"5%\"   \"12%\"  \"100%\" \"1%\"  \n[1] \"26%\"  \"1.2%\"\n50% \n  2 \n"
+  },
+  {
+   "id": "zapsmall-rounded-log",
+   "status": 0,
+   "stderr": "",
+   "stdout": "   Min. 1st Qu.  Median    Mean 3rd Qu.    Max. \n 0.1235  2.5617  5.0000  5.0378  7.4950  9.9900 \n   Min. 1st Qu.  Median    Mean 3rd Qu.    Max. \n0.01235 0.13117 0.25000 0.25412 0.37500 0.50000 \n   Min. 1st Qu.  Median    Mean 3rd Qu.    Max. \n  1.000   1.050   1.100   1.112   1.167   1.235 \n"
+  }
+ ],
+ "file": "rill-tests/stats/test_2.R",
+ "format": "rill-out",
+ "v": 1
+}

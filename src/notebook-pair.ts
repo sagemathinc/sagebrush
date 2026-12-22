@@ -1,5 +1,5 @@
 // `sagebrush notebook --pair`: this computer's side of "Your computer (paired)", the sagebrush.space page's
-// third runner (design: /scratch/sagebrush-reviews/remote-compute/local-kernel-plan-r3.1, plan-r2 + delta-r3 +
+// third runner (design: a review evidence folder, plan-r2 + delta-r3 +
 // delta-r3.1).  Phase 2: the pairing alone; no kernel yet (a request after the hello is refused, "not-yet").
 //
 // The contract is the agent pairing's (design/workspace-agent-protocol.md §2), at its own path:
@@ -99,6 +99,20 @@ const canonical32 = (c: string) => B64URL43.test(c) && b64url(Buffer.from(c, "ba
 /** The key is a point on P-256 (node's import checks the curve equation). */
 function onCurve(j: any) {
   try { createPublicKey({ key: { kty: j.kty, crv: j.crv, x: j.x, y: j.y }, format: "jwk" }); return true; } catch { return false; }
+}
+
+/** Why a hello's page key (params.jwk and params.jkt) is refused, or null: cheapest first (sizes, shape, canonical
+ * encoding, the curve), only then its thumbprint (counted in stats.thumbprints).  The pairing's hello and
+ * `sagebrush --gateway-fd`'s (src/gateway-fd.ts) share it. */
+export function pageKeyError(p: any, stats: { thumbprints: number }): string | null {
+  const tooLong = (v: unknown) => typeof v === "string" && v.length > PAIR_LIMITS.keyChars;
+  if (tooLong(p.jkt) || tooLong(p.jwk?.x) || tooLong(p.jwk?.y)) return "the page's key is too long";
+  if (!jwkShape(p.jwk)) return "the page's key must be an EC P-256 public key";
+  if (typeof p.jkt !== "string" || !B64URL43.test(p.jkt) || !canonical32(p.jwk.x) || !canonical32(p.jwk.y)) return "the page's key is not canonical base64url";
+  if (!onCurve(p.jwk)) return "the page's key isn't a point on P-256";
+  stats.thumbprints++;
+  if (p.jkt !== jwkThumbprint(p.jwk)) return "the key's thumbprint doesn't match";
+  return null;
 }
 
 /**
@@ -475,14 +489,8 @@ export class PairServer {
     if (p.protocol !== 1) return this.refuse(c, msg.id, "protocol", "protocol 1 only");
     const hasCode = typeof p.code === "string", hasSession = typeof p.session === "string";
     if (hasCode === hasSession) return this.refuse(c, msg.id, "refused", "a hello carries exactly one of code and session");
-    // (the key, cheapest first: sizes, shape, canonical encoding, the curve; only then its thumbprint, then the code)
-    const tooLong = (v: unknown) => typeof v === "string" && v.length > PAIR_LIMITS.keyChars;
-    if (tooLong(p.jkt) || tooLong(p.jwk?.x) || tooLong(p.jwk?.y)) return this.refuse(c, msg.id, "refused", "the page's key is too long");
-    if (!jwkShape(p.jwk)) return this.refuse(c, msg.id, "refused", "the page's key must be an EC P-256 public key");
-    if (typeof p.jkt !== "string" || !B64URL43.test(p.jkt) || !canonical32(p.jwk.x) || !canonical32(p.jwk.y)) return this.refuse(c, msg.id, "refused", "the page's key is not canonical base64url");
-    if (!onCurve(p.jwk)) return this.refuse(c, msg.id, "refused", "the page's key isn't a point on P-256");
-    this.stats.thumbprints++;
-    if (p.jkt !== jwkThumbprint(p.jwk)) return this.refuse(c, msg.id, "refused", "the key's thumbprint doesn't match");
+    const bad = pageKeyError(p, this.stats);
+    if (bad) return this.refuse(c, msg.id, "refused", bad);
     if (hasCode) {
       if (this.codeUsed) return this.refuse(c, msg.id, "refused", "this code was used: run the command again for a new one");
       if (this.codeRetired) return this.refuse(c, msg.id, "refused", "too many wrong attempts: run the command again for a new code");

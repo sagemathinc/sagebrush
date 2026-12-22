@@ -1,0 +1,7 @@
+{
+ "engine/sym/tests/runaway_stop.rs :: n_of_erf_answers :: \"n\\u{1f}F3:sgn1{M2{F3:erf1{F3:arg1{ce}}}{F4:@max2{n1/2;}{F4:@max2{f0;}{n0/1;}}}}\", #0": {
+  "class": "none",
+  "owner": "Symbolic engine tests (Stop and runaway cases)",
+  "reason": "a fuzz request string in a test that contains @max (Sage's max_symbolic), not a limit"
+ }
+}

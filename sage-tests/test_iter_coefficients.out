@@ -1,0 +1,46 @@
+list(Zmod(2)['a'].gen()) [0, 1]
+list(Zmod(2)['a'](0)) []
+list(2*x^3 + 4) [4, 0, 0, 2]
+[c for c in x^2 + 1] [1, 0, 1]
+tuple(GF(9, 'b')['y'].gen() + 1) (1, 1)
+sum over coefficients 1
+list(1 + 2*t + t^3 + O(t^5)) [1, 2, 0, 1]
+list(1/(1 - t)) [1, 1, 1, 1, 1]
+list(u^-1 + 1 + O(u^2)) [1, 1]
+list(1 + s^2 + O(s^4)) [1, 0, 1]
+-- ring elements stay entries: iterable, but never a matrix or vector row
+matrix([g, g]) over Univariate Polynomial Ring in x over Finite Field of size 5 ((1, 2), '[x x]')
+matrix([[g, 1], [0, g]]) over Univariate Polynomial Ring in x over Finite Field of size 5 (2, 2)
+vector([g, g]) over Univariate Polynomial Ring in x over Finite Field of size 5 (2, '(x, x)')
+matrix([g, g]) over Univariate Polynomial Ring in x over Rational Field ((1, 2), '[x x]')
+matrix([[g, 1], [0, g]]) over Univariate Polynomial Ring in x over Rational Field (2, 2)
+vector([g, g]) over Univariate Polynomial Ring in x over Rational Field (2, '(x, x)')
+matrix([g, g]) over Power Series Ring in t over Rational Field ((1, 2), '[t t]')
+matrix([[g, 1], [0, g]]) over Power Series Ring in t over Rational Field (2, 2)
+vector([g, g]) over Power Series Ring in t over Rational Field (2, '(t, t)')
+matrix([g, g]) over Univariate Polynomial Ring in x over 3-adic Field with capped relative precision 6 ((1, 2), '[(1 + O(3^6))*x (1 + O(3^6))*x]')
+matrix([[g, 1], [0, g]]) over Univariate Polynomial Ring in x over 3-adic Field with capped relative precision 6 (2, 2)
+vector([g, g]) over Univariate Polynomial Ring in x over 3-adic Field with capped relative precision 6 (2, '((1 + O(3^6))*x, (1 + O(3^6))*x)')
+matrix(GF(5), 1, 2, GF(5)['x'].gen()) !TypeError
+-- coefficients keep their parent
+[c.parent() for c in f], sum(f).parent() ([Rational Field, Rational Field], Rational Field)
+[c.parent() for c in u^-1 + 3] [Rational Field, Rational Field]
+[c.parent() for c in QQ['x']([1, 2])] [Rational Field, Rational Field]
+-- p-adic polynomials
+list(Qp(3, 6)['x'].gen()) [0, 1 + O(3^6)]
+list(Zp(3, 6)['x']([1, 0, 2])) [1 + O(3^6), 0, 2 + O(3^6)]
+-- a p-adic polynomial is a scalar to the matrix constructors
+matrix(2, 2, p^3) '[(1 + O(3^5))*x^3                0]\n[               0 (1 + O(3^5))*x^3]'
+matrix(K, 1, 2, p) !TypeError
+MatrixSpace(K, 1, 2)(p) !TypeError
+matrix(K, 2, 2, K(3)) '[3 + O(3^6)          0]\n[         0 3 + O(3^6)]'
+-- a ring element with an explicit ring is converted into it; matrix(n, e) is a scalar too
+matrix(QQ, 2, 2, a) !TypeError
+matrix(2, a) '[x 0]\n[0 x]'
+matrix(2, QQ['y'].gen()) '[y 0]\n[0 y]'
+matrix(2, [1, 2, 3, 4]) '[1 2]\n[3 4]'
+-- p-adic series iterate their coefficients, not up to their precision
+list(1 + O(t^3)), 0 in it ([1 + O(3^5)], False)
+list((1 + t).add_bigoh(3)), 0 in it ([1 + O(3^5), 1 + O(3^5)], False)
+list(t^2 + O(t^5)), 0 in it ([0, 0, 1 + O(3^5)], True)
+list(PowerSeriesRing(K, 't')([1, 2])) [1 + O(3^5), 2 + O(3^5)]

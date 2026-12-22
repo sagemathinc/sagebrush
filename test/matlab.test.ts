@@ -60,7 +60,8 @@ test("in brackets, whitespace separates elements", () => {
   assert.equal(elems("[1 -2 + 3]"), "1.0, _m.plus((-2.0), 3.0)");
   assert.equal(elems("[a' b']").match(/_m\.ctranspose\(/g)?.length, 2);
   assert.match(elems("[f (1)]"), /^_m\.val\(.*\), 1\.0$/);
-  assert.match(elems("[f(1)]"), /^_m\.paren\(/);
+  // (a named function's call: its arguments evaluated first, _m.paren_r)
+  assert.match(elems("[f(1)]"), /^_m\.paren(_r)?\(/);
 });
 
 test("command syntax: format long, hold on", () => {
@@ -259,6 +260,25 @@ test("reactive notebook: a MATLAB cell's definitions and references (src/dataflo
   // (ans is every bare expression's: no cell's to share)
   assert.deepEqual(names("f(y)\n3 + 4\nans"), [[], ["f", "y"]]);
   assert.deepEqual(names("for k = 1:n\n  s = s + k;\nend"), [["k", "s"], ["n", "s"]]);
+  // (audit B1299: names the translation spells another way or passes as text. A variable named like a Python
+  // keyword (_k_lambda), globals and locals too (Codex on #5367), and BaseException when the cell names it, which the
+  // translation's own handlers otherwise read; a string 'BaseException' does not name it)
+  assert.deepEqual(names("lambda = 1;"), [["lambda"], []]);
+  assert.deepEqual(names("y = lambda;"), [["y"], ["lambda"]]);
+  assert.deepEqual(names("disp(globals); y = locals;"), [["y"], ["disp", "globals", "locals"]]);
+  assert.deepEqual(names("globals = 7;"), [["globals"], []]);
+  assert.deepEqual(names("y = BaseException;"), [["y"], ["BaseException"]]);
+  assert.deepEqual(names("msg = 'BaseException';"), [["msg"], []]);
+  // (handles and calls name functions, not this analysis's names: a cell with h = @f and one defining f, or
+  // f calling g, have no edge (Codex on #5367: they made cycles); nor do globals, which every function shares)
+  assert.deepEqual(names("h = @f; y = h(1);"), [["h", "y"], []]);
+  assert.deepEqual(names("function y = g(x)\n  y = f(x);\nend"), [["g"], []]);
+  assert.deepEqual(names("function setg()\n  global g; g = 5;\nend"), [["setg"], []]);
+  // (clear deletes no name here, as before: a guarded read or an untaken clear made wrong orders (Codex round 2 on
+  // #5367); backlog #5472)
+  const del = (src: string) => [...analyzeCell(src, "c", { mode: "matlab" }).deleted].sort();
+  assert.deepEqual(del('x = 7; if false, clear("x"); end;'), []);
+  assert.deepEqual(del("clear x y"), []);
   assert.throws(() => analyzeCell("x = [1 2", "c", { mode: "matlab" }), MatlabSyntaxError);
   // (page-order scoping: test/matlab-page-order.test.ts)
   assert.equal(renameInCell("x = 1", "x", "x_2", { mode: "matlab" }), "x_2 = 1");
@@ -431,7 +451,7 @@ test("what is not implemented is refused, never answered approximately: linsolve
     "interp2([1 3 2], 1:3, magic(3), 2, 2)",
     "interp2(magic(3), 2, 2, 'makima')",
     "median([1 2], 'foo')", "sum([1 2], 'foo')", "mode([1 2], 'omitnan')", "any([1 0], 'omitnan')", "max([1 2], [], 'foo')",
-    "diff([1 2 4], 1, 'foo')", "sort([1 2], 'foo')", "sort([3 NaN 1], 'MissingPlacement', 'first')",
+    "diff([1 2 4], 1, 'foo')", "sort([1 2], 'foo')", "sort([3 NaN 1], 'MissingPlacement', 'middle')",
     "histcounts([1 2 3], 'foo')", "histcounts([1 2 3], 'BinMethod', 'nosuchmethod')",
   ];
   // (funm's @exp is the local exp below, not the built-in)
@@ -554,7 +574,7 @@ test("rank-deficient least squares: the published examples' tolerances and basic
 test("magic(8) \\ ones(8,1): MATLAB's singular-matrix warning, on stderr, and its answer (the oracle William ran on 2026-11-04)", () => {
   // Real MATLAB (scratch oracle matlab-magic8-2026-11-04.txt): for A = magic(8), min(abs(diag(U))) and rcond(A) are 0;
   // A\ones(8,1) warns "Matrix is singular to working precision." and gives NaN x5, Inf, -Inf, -0.0312. The pins, per
-  // the grader's notes: x(1:5) NaN only (their order is the elimination's), x(6) and x(7) exactly +-Inf, x(8) in
+  // the test review's notes: x(1:5) NaN only (their order is the elimination's), x(6) and x(7) exactly +-Inf, x(8) in
   // [-0.03125, -0.03115); the warning's text, that it goes to stderr, once, and its identifier.
   const { spawnSync } = require("node:child_process");
   const cli = require("node:path").join(__dirname, "..", "src", "cli.js");
@@ -816,7 +836,8 @@ test("fzero's other exits: no sign change, overflow, a sign change at a pole (ne
   const out = execFileSync(process.execPath, [require("node:path").join(__dirname, "..", "src", "cli.js"), "--matlab", "-c", [
     "o = optimset('Display', 'off');",
     "[x,f,e] = fzero(@(x) sqrt(x) - 10, 1, o); disp(mat2str([x f e]));",
-    "[x,f,e] = fzero(@(x) 1./x + 1, 0, o); disp(mat2str([x f e]));",
+    // (an Inf or NaN value at the starting guess is MATLAB's error, as R2026b records it: MATLAB:fzero:ValueAtInitGuessComplexOrNotFinite)
+    "try, fzero(@(x) 1./x + 1, 0, o), catch err, disp([err.identifier ' ' err.message]), end",
     "[x,f,e] = fzero(@(x) x.^2 + 1, 1, o); disp(mat2str([x f e]));",
     "[x,f,e] = fzero(@(x) 1 + 0*x, 1, o); disp(mat2str([x f e]));",
     "[x,f,e] = fzero(@tan, [1 2], o); disp(mat2str([abs(x - pi/2) < 1e-15 abs(f) > 1e14 e]));",
@@ -834,7 +855,7 @@ test("fzero's other exits: no sign change, overflow, a sign change at a pole (ne
     "x = fzero(@(x) x.^2 + 1, 1);",
   ].join("\n")], { encoding: "utf8" });
   assert.deepEqual(out.trim().split("\n").map((s: string) => s.trim()), [
-    "[NaN NaN -4]", "[NaN NaN -3]", "[NaN NaN -3]", "[NaN NaN -6]", "[1 1 1]", "[0 0 1 1]",
+    "[NaN NaN -4]", "MATLAB:fzero:ValueAtInitGuessComplexOrNotFinite Initial function value must be finite and real.", "[NaN NaN -3]", "[NaN NaN -6]", "[1 1 1]", "[0 0 1 1]",
     "fzero: the function values at the interval endpoints must differ in sign.",
     "fzero: the interval x0 must be finite.",
     "fzero: x0 must be a real scalar or a two-element real vector.",
@@ -1675,7 +1696,7 @@ test("statistics as documented: moving windows padded by 'Endpoints', quantile i
     "f = {@movmean, @movmedian, @movmax, @movsum, @movprod, @movvar, @movstd};",
     "for k = 1:numel(f), y = f{k}(x, 3, 'Endpoints', 2); fprintf('%.6g %.6g|', y(1), y(end)); end; fprintf('\\n');",
     "y = movmin(x, 3, 'Endpoints', 99); fprintf('%g %g\\n', y(1), y(end));",
-    "fprintf('%.6g ', movmean(x, 3, 'Endpoints', 'fill'), movmean(x, 3, 'Endpoints', 'fill', 'omitnan')); fprintf('\\n');",
+    "fprintf('%.6g ', movmean(x, 3, 'Endpoints', 'fill'), movmean(x, 3, 'omitnan', 'Endpoints', 'fill')); fprintf('\\n');",
     "fprintf('%g ', movsum([1 2; 3 4; 5 6], 2, 'Endpoints', true)); fprintf('\\n');",
     "fprintf('%d %d|', size(quantile([2 4 8], [0.25; 0.75])), size(quantile([2; 4; 8], [0.25 0.75])), size(prctile([2 4 8], [25; 75])), size(prctile([2; 4; 8], [25 75])), size(quantile(9, [0 0.5 1]))); fprintf('\\n');",
     "fprintf('%g ', quantile([1 2; 3 4; 5 6], [0.25 0.75])); fprintf('\\n');",
@@ -1700,7 +1721,7 @@ test("moving statistics with a fill take the window's outside positions as the f
   const t0 = Date.now();
   // (one 1 and 10000 filled zeros: the mean 1/10001; the sum 1; the max 1; with a NaN fill and omitnan, 1)
   const out = execFileSync(process.execPath, [require("node:path").join(__dirname, "..", "src", "cli.js"), "--matlab", "-c",
-    "fprintf('%.12g %.12g %.12g %.12g\\n', movmean(1, [5000 5000], 'Endpoints', 0), movsum(2, [5000 5000], 'Endpoints', 0), movmax(-1, [5000 5000], 'Endpoints', 0), movmean(1, [5000 5000], 'Endpoints', 'fill', 'omitnan'))"],
+    "fprintf('%.12g %.12g %.12g %.12g\\n', movmean(1, [5000 5000], 'Endpoints', 0), movsum(2, [5000 5000], 'Endpoints', 0), movmax(-1, [5000 5000], 'Endpoints', 0), movmean(1, [5000 5000], 'omitnan', 'Endpoints', 'fill'))"],
     { encoding: "utf8", timeout: 60000 });
   const ms = Date.now() - t0;
   assert.equal(out.trim(), "9.99900009999e-05 2 0 1");
@@ -2269,7 +2290,7 @@ test("repmat refuses a result past its limits (8 MiB numeric, 200,000 objects), 
     { encoding: "utf8", timeout: 60000 });
   assert.equal(r.status, 0, r.stderr);
   assert.deepEqual(r.stdout.split("\n").map((s: string) => s.trim()).filter((s: string) => s !== ""), [
-    "refused: repmat: a result of 1000000000", "refused: repmat: a result of 4002000 el", "refused: repmat: a result of 1000000000", "refused: repmat: a result of 100000000", "refused: repmat: a result of 1000000 el", "refused: repmat: a result of 16000000 e", "refused: repmat: a result of 200001 ele", "refused: repmat: a result of 250000 ele", "refused: repmat: a result of 4000000000", "1000000", "200000", "0",
+    "refused: repmat: a result of 1000000000", "refused: repmat: a result of 4002000 el", "refused: repmat: a result of 1000000000", "refused: repmat: a result of 100000000", "refused: repmat: a result of 1000000 el", "refused: repmat: a result of 16000000 e", "refused: repmat: a result of 200001 ele", "refused: repmat: a result of 250000 ele", "refused: Requested array exceeds the ma", "1000000", "200000", "0",
     "524288", "refused: repmat: a result of 524289 ele", "1048576", "refused: repmat: a result of 1048577 el"]);
 });
 
@@ -2278,10 +2299,11 @@ test("a MATLAB function Sagebrush lacks is refused with the catalog's alternativ
   const run = (code: string) => execFileSync(process.execPath, [require("node:path").join(__dirname, "..", "src", "cli.js"), "--matlab", "-c", code],
     { encoding: "utf8" }).split("\n").map((s: string) => s.trim()).filter((s: string) => s !== "");
   const msg = (e: string) => `try, ${e}; disp('ran'), catch err, disp(err.message), end`;
-  const out = run([msg("s = sym(1/4)"), msg("g = graph([1 2], [2 3])"), msg("m = containers.Map()"), msg("y = rats"), msg("z = not_a_function_at_all(2)")].join("\n"));
+  const out = run([msg("s = sym(1/4)"), msg("g = graph([1 2], [2 3])"), msg("d = datenum(2026, 11, 21)"), msg("y = rats"), msg("z = not_a_function_at_all(2)")].join("\n"));
   assert.match(out[0], /^Unrecognized function or variable 'sym'\. sym is not in Sagebrush; instead: Sage mode .*rat\(X\)/);
   assert.match(out[1], /^Unrecognized function or variable 'graph'\. graph is not in Sagebrush; instead: Sage mode's Graph/);
-  assert.match(out[2], /^Unrecognized function or variable 'containers'\. containers\.Map is not in Sagebrush; instead: A struct with dynamic field names/);
+  // (containers.Map was the example of a dotted name; Sagebrush has it now)
+  assert.match(out[2], /^Unrecognized function or variable 'datenum'\. datenum is not in Sagebrush; instead: No serial dates/);
   assert.match(out[3], /^Unrecognized function or variable 'rats'\. rats is not in Sagebrush; instead: \[N, D\] = rat\(X\)/);
   assert.equal(out[4], "Unrecognized function or variable 'not_a_function_at_all'.");
   const show = (e: string) => `x = ${e}; disp([class(x) ' ' mat2str(x, 6)])`;
@@ -2312,14 +2334,14 @@ test("perms and xcorr are made within their limits, and refused past them", () =
   const { spawnSync } = require("node:child_process");
   const tryIt = (e: string) => `try, x = ${e}; disp(mat2str(size(x))), catch err, m = err.message; disp(['refused: ' m(1:min(numel(m), 24))]), end`;
   const code = [
-    tryIt("perms(1:8)"), tryIt("perms(int8(1:9))"), tryIt("perms('abcdefghi')"), tryIt("perms(1:9)"), tryIt("perms(1:1e6)"),
+    tryIt("perms(1:8)"), tryIt("perms(int8(1:9))"), tryIt("perms('abcdefghi')"), tryIt("perms(1:9)"), tryIt("perms(1:1e5)"),
     tryIt("xcorr([1 2], 499999)"), tryIt("xcorr([1 2], 500000)"), tryIt("xcorr([], [], 1e9)"), tryIt("xcorr(ones(1, 3000))"), tryIt("xcorr(ones(1, 4000))"),
   ].join("\n");
   const r = spawnSync(process.execPath, [MATLAB_HEAP, require("node:path").join(__dirname, "..", "src", "cli.js"), "--matlab", "-c", code],
     { encoding: "utf8", timeout: 120000 });
   assert.equal(r.status, 0, r.stderr);
   assert.deepEqual(r.stdout.split("\n").map((s: string) => s.trim()).filter((s: string) => s !== ""), [
-    "[40320 8]", "[362880 9]", "refused: perms of 9 elements is n", "refused: perms of 9 elements is n", "refused: perms of 1000000 element",
+    "[40320 8]", "[362880 9]", "refused: perms of 9 elements is n", "refused: perms of 9 elements is n", "refused: perms of 100000 elements",
     "[1 999999]", "refused: xcorr at 1000001 lags is", "refused: xcorr of empty vectors i", "[1 5999]", "refused: xcorr of vectors of 4000"]);
 });
 
@@ -2407,10 +2429,12 @@ test("edge values from the catalog probe: rem(x, 0), prod of complex, polyval wi
     tryIt("interp1([1 2 3], [10 20 30], 1 + 2i)"), tryIt("cumsum([1 2; 3 4], 'all')"), tryIt("sum([1 2; 3 4], [])"),
     tryIt("mod(5, Inf)"), tryIt("mod([1 2], [Inf 1])"),
   ].join("\n")), [
-    "refused", "refused", "refused", "refused", "refused", "refused", "refused", "refused", "refused", "refused", "refused", "refused", "refused", "refused",
+    // (rem(5, Inf), mod(5, Inf) and mod([1 2], [Inf 1]) run: MATLAB gives their values, observed MATLAB R2026b,
+    // 2026-11-21; test/matlab-elementwise-corpus.test.ts pins them)
+    "ran", "refused", "refused", "refused", "refused", "refused", "refused", "refused", "refused", "refused", "refused", "refused", "refused", "refused",
     "refused", "refused", "refused", "refused", "refused", "refused", "refused", "refused", "refused", "refused", "refused", "refused", "refused",
     "refused", "refused", "refused", "refused", "refused", "refused", "refused", "refused", "ran",
-    "refused", "refused", "refused", "refused", "refused", "refused", "refused", "refused", "refused",
+    "refused", "refused", "refused", "refused", "refused", "refused", "refused", "ran", "ran",
   ]);
   assert.deepEqual(run([
     "disp(isfield(5, 'a'))", "disp(isfield(struct('a', 1), 5))", show("sprintf('%d', 1 + 2i)"), show("sprintf('')"), show("linspace(0, 1, NaN)"),
@@ -2589,7 +2613,7 @@ test("spline and interp1's spline solve their tridiagonal system in its band, wi
     "interp1's 'spline' method with 100001 sample points for 2 columns of values is not supported in Sagebrush: too much work.", "[2.5 7]"]);
 });
 
-test("atan2 at signed zeros as MathWorks documents (0 for (0,-0) and (-0,-0), unlike IEEE and Octave); deconv and gamma(-Inf) refused in words", () => {
+test("atan2 at signed zeros as MATLAB gives them (0 for every pair of zeros, unlike IEEE and Octave; observed MATLAB R2026b, 2026-11-21, for (-0, 0)); deconv refused in words; gamma(-Inf) is Inf", () => {
   const { execFileSync } = require("node:child_process");
   const out = execFileSync(process.execPath, [require("node:path").join(__dirname, "..", "src", "cli.js"), "--matlab", "-c", [
     "disp([atan2(0, -0), atan2(-0, -0), 1 / atan2(0, -0), 1 / atan2(-0, -0)])",
@@ -2598,13 +2622,13 @@ test("atan2 at signed zeros as MathWorks documents (0 for (0,-0) and (-0,-0), un
     "try, [q, r] = deconv([Inf 2 3], [1 2]); catch e, disp(e.message), end",
     "try, q = deconv([1 2 3], [NaN 2]); catch e, disp(e.message), end",
     "[q, r] = deconv([1 2 3], [1 2]); disp(mat2str([q r]))",
-    "try, y = gamma([1 -Inf]); catch e, disp(e.message), end",
+    "y = gamma([1 -Inf]); disp(y)",
     "disp([gamma(Inf), 1 / gamma(0)])",
   ].join("\n")], { encoding: "utf8" });
   const refused = "deconv of values that include Inf or NaN is not supported in Sagebrush: its result for them is not certified. Divide finite values.";
   assert.deepEqual(out.trim().split("\n").map((s: string) => s.trim()).filter((s: string) => s !== ""), [
-    "0     0   Inf   Inf", "0      -Inf    1.5708   -1.5708", "single", "0", refused, refused, "[1 0 0 0 3]",
-    "gamma of -Inf is not supported in Sagebrush: it has no limit there.", "Inf     0"]);
+    "0     0   Inf   Inf", "0       Inf    1.5708   -1.5708", "single", "0", refused, refused, "[1 0 0 0 3]",
+    "1   Inf", "Inf     0"]);
 });
 
 test("trapz with a scalar spacing X is X*trapz(Y), as MathWorks documents, where X/2 or half a pair sum is subnormal (Octave departs there)", () => {
@@ -2617,6 +2641,19 @@ test("trapz with a scalar spacing X is X*trapz(Y), as MathWorks documents, where
   ].join("\n")], { encoding: "utf8" });
   assert.deepEqual(out.trim().split("\n").map((s: string) => s.trim()), [
     "4.9406564584124657e-24 1", "0 1", "single 1.40129842e-07 1", "single 0 1"]);
+});
+
+test("trapz returns Inf and NaN without NumPy reduction warnings", () => {
+  const { spawnSync } = require("node:child_process");
+  const cli = require("node:path").join(__dirname, "..", "src", "cli.js");
+  const r = spawnSync(process.execPath, [cli, "--matlab", "-c", [
+    "disp(trapz([1e308 0 1e308]))", // test_sweep50.matlab.out
+    "disp(trapz([0 1 2 3], [8e307 8e307 8e307 8e307]))",
+    "disp(trapz([Inf 0 -Inf]))",
+  ].join("\n")], { encoding: "utf8" });
+  assert.equal(r.status, 0, r.stderr);
+  assert.equal(r.stderr, "");
+  assert.deepEqual(r.stdout.trim().split(/\s+/), ["Inf", "Inf", "NaN"]);
 });
 
 test("trapz in single admits its steps' work before making them: refused in words past the budget, made below it", () => {
@@ -2666,7 +2703,7 @@ test("complex .^ past the floating-point range gives each part's true value (Oct
     "C = sparse([1 2 4], [1 3 4], [1+2i, -3, 2i], 4, 4);",
     "try, w = C .^ -3; p(full(w(2, 1))), catch e, disp(e.message), end",
     "try, p((1e300+1e-10i) .^ 2), catch e, disp(e.message), end",
-    // (astra's probes: a part that the scaling would turn into 0, a log-modulus that rounds to 0
+    // (the correctness review's probes: a part that the scaling would turn into 0, a log-modulus that rounds to 0
     // under a huge imaginary exponent, an angle that underflows to 0 under a large power)
     "try, p(complex(1e300, 5e-324) .^ 2), catch e, disp(e.message), end",
     "try, p(complex(-1e300, 5e-324) .^ 2), catch e, disp(e.message), end",
@@ -2712,7 +2749,7 @@ test("complex .^ recomputes at most _RESCUE_MAX out-of-range elements, counted b
 
 test("empty mean median std and var retain NaN with missing-value flags (MCF-11)", () => {
   const { execFileSync } = require("node:child_process");
-  // Real MATLAB R2026b Update 1: /scratch/matlab-tmp/mcf11/transcript.txt.
+  // Real MATLAB R2026b Update 1: a review evidence folder.
   // SHA256 c3b4b49ad0e9cd05239f1c6cf1c2e59a781ca267fddafb101a9d2f182e47a2ff.
   const expressions = [
     "mean([],'omitnan')", "median([],'omitnan')", "std([],'omitnan')", "var([],'omitnan')",
@@ -2727,7 +2764,7 @@ test("empty mean median std and var retain NaN with missing-value flags (MCF-11)
 
 test("median and movmedian preserve infinite middle values without finite overflow (MCF-09)", () => {
   const { execFileSync } = require("node:child_process");
-  // Real MATLAB R2026b Update 1: /scratch/matlab-tmp/mcf09/transcript.txt.
+  // Real MATLAB R2026b Update 1: a review evidence folder.
   // SHA256 33232a341ba37a60ae62e7950c1200e0189c31d5c488998656a45a9447fd7030.
   const expressions = [
     "median([Inf Inf])", "median([-Inf 1])", "median([-Inf -Inf])",
@@ -2749,7 +2786,7 @@ test("median and movmedian preserve infinite middle values without finite overfl
 
 test("nthroot preserves zero roots, infinities and single class (MCF-13)", () => {
   const { execFileSync } = require("node:child_process");
-  // Real MATLAB R2026b Update 1: /scratch/matlab-tmp/o3/transcript.txt,
+  // Real MATLAB R2026b Update 1: a review evidence folder,
   // SHA256 9c5b8c0c9932b9c3720bc70c44a48d69132ed33b6e131c17b2e691c5a790e094. K1-K6.
   const calls = ["nthroot(0,-1)", "nthroot([0 0 0],[-1 -2 2])", "nthroot([-8 8],3)",
     "nthroot(0,0)", "nthroot(single(0),single(-1))"];
@@ -2766,10 +2803,10 @@ test("nthroot preserves zero roots, infinities and single class (MCF-13)", () =>
 
 test("str2num preserves character-array rows (MCF-30)", () => {
   const { execFileSync } = require("node:child_process");
-  // MATLAB R2026b Update 1, frozen /scratch/matlab-tmp/mcf30/transcript.txt:
+  // MATLAB R2026b Update 1, frozen in a review evidence folder:
   // SHA256 f3eee5c037f55905b2a6374da7d752da7e428afcf8abb461af6a4eb2669d22c0.
   // Pin dimensions as well as values: flattening used to turn case 1 into 1234.
-  // Extra bracket cases: MATLAB differs from Octave; /scratch/matlab-tmp/mcf32b/transcript.txt,
+  // Extra bracket cases: MATLAB differs from Octave; a review evidence folder,
   // SHA256 c5b40ef5bd08fe2532d2bb98962d26398157a6519f10a1cedef5ff888a99e701.
   const inputs = ["['12';'34']", "['1 2';'3 4']", "['1 ';' 2']", "['[1 2';'3 4]']", "['1 2';'3  ']",
     "['[1 2]';'[3 4]']", "'[1 2;3 4]'", "['[1 2]';'[3  ]']"];
@@ -2790,7 +2827,7 @@ test("str2num preserves character-array rows (MCF-30)", () => {
 
 test("str2num evaluates [text] as MATLAB does, in a workspace of its own: [] and false where that errors", () => {
   const { execFileSync } = require("node:child_process");
-  // MATLAB R2026b Update 1, frozen /scratch/matlab-tmp/o19 (results.md, rows 7-15; SHA256SUMS sha256
+  // MATLAB R2026b Update 1, frozen in a review evidence folder (results.md, rows 7-15; SHA256SUMS sha256
   // d1c4de9f74f1403763c4149cb0d213b480c3e1a80f68f2b97aeac3520f92527e): unknown names and syntax errors give
   // [] and false, expressions evaluate, and the caller's variable xv is not seen
   const pinned = ["'hello world'", "'abc'", "'pi*2'", "'sin(1)'", "'1+'", "'[1 2] hello'", "'2*xq_undefined'", "'xv'"];
@@ -2815,13 +2852,13 @@ test("str2num evaluates [text] as MATLAB does, in a workspace of its own: [] and
 
 test("histc counts along the requested dimension (MCF-32)", () => {
   const { execFileSync } = require("node:child_process");
-  // Real MATLAB R2026b Update 1, frozen /scratch/matlab-tmp/mcf32/transcript.txt:
+  // Real MATLAB R2026b Update 1, frozen in a review evidence folder:
   // SHA256 aed0a2b033a35fe955410f4f89f944091af6e7888d0ea4fab44ff456b2f05422.
   const calls = ["[0 1;2 3],[0 1 2],2", "0,[0 1],1", "[0 1;2 3],[0 1],2", "[0 1;2 3],[0 1 2],1", "[0 1;2 3],[0 1 2]"];
-  // Vector/default/singleton-axis controls: /scratch/matlab-tmp/mcf32b/transcript.txt,
+  // Vector/default/singleton-axis controls: a review evidence folder,
   // SHA256 c5b40ef5bd08fe2532d2bb98962d26398157a6519f10a1cedef5ff888a99e701.
   calls.push("[0 1 2],[0 1 2]", "[0;1;2],[0 1 2]", "0,[0 1]");
-  // Empty axes differ from Octave: frozen /scratch/matlab-tmp/o1/transcript.txt,
+  // Empty axes differ from Octave: frozen in a review evidence folder,
   // SHA256 71d71687659ad5b07e16cad8101c3c026963d1447a8e05be2527542962167f4d.
   calls.push("[],[0 1]", "zeros(0,3),[0 1]", "zeros(1,0),[0 1]");
   const code = calls.map((s) => `[n,b]=histc(${s}); disp(mat2str(size(n))); disp(mat2str(n)); disp(mat2str(size(b))); disp(mat2str(b));`).join("\n") +
@@ -2873,6 +2910,274 @@ test("axis equal in 2-D keeps the axes box and widens the limits to its shape (M
     const [, , bw, bh] = equal.box.split(" ").map(Number);
     const ux = (equal.x[1] - equal.x[0]) / bw, uy = (equal.y[1] - equal.y[0]) / bh;
     assert.ok(Math.abs(ux / uy - 1) < 1e-3, `units per pixel: ${ux} ${uy}`);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+// (MathWorks: imagesc(x,y,C) places C's pixel centres at x(1)..x(end) and
+// y(1)..y(end), so the image reaches half a pixel past them; axis image "use[s]
+// the same length for the data units along each axis and fit[s] the axes box
+// tightly around the data": XLim [x(1)-dx/2 x(end)+dx/2], YLim alike, and the
+// plot box, not the limits, takes the image's shape. #15800: the limits were
+// left at [0 1] and widened to the box, the image drawn from -0.85 to 1.85)
+test("imagesc(x,y,C); axis image: the limits are the image's pixel edges, for a wide and a tall grid, axis xy and ij (#15800)", async () => {
+  const { spawnSync } = await import("node:child_process");
+  const { mkdtempSync, writeFileSync, readFileSync, rmSync } = await import("node:fs");
+  const { join } = await import("node:path");
+  const { tmpdir } = await import("node:os");
+  const dir = mkdtempSync(join(tmpdir(), "sb-axim-"));
+  // (the issue's grid, 429 by 600, and a tall one, 121 by 50)
+  const grids = [{ x: [-2.5, 1.0, 600], y: [-1.25, 1.25, 429] }, { x: [0, 1, 50], y: [-3, 3, 121] }];
+  try {
+    const lines: string[] = [];
+    grids.forEach((g, i) => {
+      lines.push(`x = linspace(${g.x[0]}, ${g.x[1]}, ${g.x[2]}); y = linspace(${g.y[0]}, ${g.y[1]}, ${g.y[2]});`,
+        "imagesc(x, y, x + y'); axis image",
+        "fprintf('%.15g %.15g %.15g %.15g %s %s\\n', xlim, ylim, get(gca, 'YDir'), get(gca, 'DataAspectRatioMode'));",
+        `saveas(gcf, 'ij${i}.svg');`,
+        "axis xy",
+        "fprintf('%.15g %.15g %.15g %.15g %s\\n', xlim, ylim, get(gca, 'YDir'));",
+        `saveas(gcf, 'xy${i}.svg');`,
+        "axis ij",
+        "fprintf('%.15g %.15g %.15g %.15g %s\\n', xlim, ylim, get(gca, 'YDir'));");
+    });
+    writeFileSync(join(dir, "im.m"), lines.join("\n") + "\n");
+    const r = spawnSync(process.execPath, [join(__dirname, "..", "src", "cli.js"), "--matlab", "im.m"], { cwd: dir, encoding: "utf8" });
+    const out = r.stdout.trim().split("\n").filter((s: string) => /^-?[0-9]/.test(s));
+    assert.equal(out.length, 6, r.stdout + r.stderr);
+    const panel = (name: string) => {
+      const m = /data-xr="([^ ]+) ([^"]+)" data-yr="([^ ]+) ([^"]+)" data-box="([^"]+)"/.exec(readFileSync(join(dir, name), "utf8"));
+      assert.ok(m, name);
+      return { x: [Number(m![1]), Number(m![2])], y: [Number(m![3]), Number(m![4])], box: m![5].split(" ").map(Number) };
+    };
+    const close = (a: number[], b: number[], what: string) =>
+      assert.ok(a.length === b.length && a.every((v, k) => Math.abs(v - b[k]) < 1e-12), `${what}: ${a} vs ${b}`);
+    grids.forEach((g, i) => {
+      const dx = (g.x[1] - g.x[0]) / (g.x[2] - 1), dy = (g.y[1] - g.y[0]) / (g.y[2] - 1);
+      const xl = [g.x[0] - dx / 2, g.x[1] + dx / 2], yl = [g.y[0] - dy / 2, g.y[1] + dy / 2];
+      const rows = out.slice(3 * i, 3 * i + 3).map((s: string) => s.split(" "));
+      // (imagesc's axes are ij; axis image keeps the direction, axis xy and ij turn only it)
+      assert.deepEqual(rows.map((t: string[]) => t[4]), ["reverse", "normal", "reverse"]);
+      assert.equal(rows[0][5], "manual");
+      for (const t of rows) close(t.slice(0, 4).map(Number), [...xl, ...yl], `grid ${i} limits`);
+      // (drawn on exactly those limits, the y axis flipped for ij, with equal data units: the box takes the shape)
+      const ij = panel(`ij${i}.svg`), xy = panel(`xy${i}.svg`);
+      close(xy.x, xl, `grid ${i} xy drawn x`);
+      close(xy.y, yl, `grid ${i} xy drawn y`);
+      close(ij.x, xl, `grid ${i} ij drawn x`);
+      close(ij.y, [-yl[1], -yl[0]], `grid ${i} ij drawn y`);
+      for (const p of [ij, xy]) {
+        const ux = (p.x[1] - p.x[0]) / p.box[2], uy = (p.y[1] - p.y[0]) / p.box[3];
+        assert.ok(Math.abs(ux / uy - 1) < 1e-2, `grid ${i} units per pixel: ${ux} ${uy}`);
+      }
+    });
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+// (axis equal without tight, on the issue's image: the limits stay automatic, the
+// image's own extent, and the box keeps its place; the drawing widens one pair of
+// limits to the box's shape, the image whole inside it, as for any axis equal)
+test("imagesc(x,y,C); axis equal: the whole image drawn, its automatic limits widened to the box (#15800)", async () => {
+  const { spawnSync } = await import("node:child_process");
+  const { mkdtempSync, writeFileSync, readFileSync, rmSync } = await import("node:fs");
+  const { join } = await import("node:path");
+  const { tmpdir } = await import("node:os");
+  const dir = mkdtempSync(join(tmpdir(), "sb-axeqim-"));
+  try {
+    writeFileSync(join(dir, "eq.m"), "x = linspace(-2.5, 1, 600); y = linspace(-1.25, 1.25, 429);\nimagesc(x, y, x + y'); axis xy\n" +
+      "saveas(gcf, 'plain.svg');\naxis equal\nfprintf('%s %s\\n', get(gca, 'XLimMode'), get(gca, 'YLimMode'));\nsaveas(gcf, 'equal.svg');\n");
+    const r = spawnSync(process.execPath, [join(__dirname, "..", "src", "cli.js"), "--matlab", "eq.m"], { cwd: dir, encoding: "utf8" });
+    assert.ok(r.stdout.includes("auto auto"), r.stdout + r.stderr);
+    const panel = (name: string) => {
+      const m = /data-xr="([^ ]+) ([^"]+)" data-yr="([^ ]+) ([^"]+)" data-box="([^"]+)"/.exec(readFileSync(join(dir, name), "utf8"));
+      assert.ok(m, name);
+      return { x: [Number(m![1]), Number(m![2])], y: [Number(m![3]), Number(m![4])], box: m![5].split(" ").map(Number) };
+    };
+    const plain = panel("plain.svg"), equal = panel("equal.svg");
+    assert.deepEqual(equal.box, plain.box);
+    const dx = 3.5 / 599, dy = 2.5 / 428;
+    // (the image's extent inside the drawn limits, on both axes)
+    assert.ok(equal.x[0] <= -2.5 - dx / 2 + 1e-12 && equal.x[1] >= 1 + dx / 2 - 1e-12, `x: ${equal.x}`);
+    assert.ok(equal.y[0] <= -1.25 - dy / 2 + 1e-12 && equal.y[1] >= 1.25 + dy / 2 - 1e-12, `y: ${equal.y}`);
+    const ux = (equal.x[1] - equal.x[0]) / equal.box[2], uy = (equal.y[1] - equal.y[0]) / equal.box[3];
+    assert.ok(Math.abs(ux / uy - 1) < 1e-3, `units per pixel: ${ux} ${uy}`);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+// (MathWorks: axis tight and axis image leave the limits automatic with the
+// limit method 'tight' (XLimitMethod), so they follow data changed or added
+// later; axis auto restores the default 'tickaligned' method; axis square is a
+// square plot box with the data units free; with the limits and DataAspectRatio
+// both given (axis equal after xlim/ylim, or axis image's tight limits) the plot
+// box adjusts and the limits are kept. imagesc's XData/YData are the first and
+// last pixel centres, descending ones turning the image, a scalar the first
+// centre with the pixels 1 apart; under axis xy row 1 is at the bottom. #15800)
+test("axis image and axis tight: automatic tight limits that follow the data; axis square; image edges and orientation (#15800)", async () => {
+  const { spawnSync } = await import("node:child_process");
+  const { mkdtempSync, writeFileSync, readFileSync, rmSync } = await import("node:fs");
+  const { join } = await import("node:path");
+  const { tmpdir } = await import("node:os");
+  const dir = mkdtempSync(join(tmpdir(), "sb-axtight-"));
+  try {
+    const code = [
+      "h=imagesc([0 1],[0 1],[1 2;3 4]); axis image; set(h,'YData',[10 11]); disp(mat2str(ylim)); disp([get(gca,'XLimMode') ' ' get(gca,'YLimMode') ' ' get(gca,'YLimitMethod')]); saveas(gcf,'ydata.svg');",
+      "figure; imagesc(1:10,1:5,rand(5,10)); axis image; hold on; plot([0 20],[0 10]); disp(mat2str(axis)); disp([get(gca,'XLimMode') ' ' get(gca,'YLimMode')]); saveas(gcf,'hold.svg');",
+      "figure; plot([0 4],[0 1]); axis tight; hold on; plot([4 8],[1 2]); disp(mat2str(axis));",
+      "figure; plot([0 4.3],[0 1.1]); axis tight; disp(mat2str(axis)); axis auto; disp(mat2str(axis)); disp(get(gca,'XLimitMethod'));",
+      "figure; plot([0 4.3],[0 1.1]); axis image; axis auto; disp(mat2str(axis)); disp(get(gca,'YLimitMethod'));",
+      "figure; plot(1:10,(1:10)/10); xlim([0 10]); ylim([0 1]); axis square; disp(mat2str(axis)); disp(get(gca,'DataAspectRatioMode')); saveas(gcf,'square.svg');",
+      "figure; plot(1:10,(1:10)/10); xlim([0 10]); ylim([0 1]); axis equal; disp(mat2str(axis)); saveas(gcf,'eqset.svg');",
+      "figure; plot([0 1],[0 1]); saveas(gcf,'plain.svg'); axis equal; saveas(gcf,'eqauto.svg');",
+      "C=[1 2 3;4 5 6;7 8 9]; figure; imagesc([14 10],[26 20],C); axis image; disp(mat2str(axis)); saveas(gcf,'desc.svg');",
+      "figure; imagesc(10,20,C); axis image; disp(mat2str(axis)); saveas(gcf,'scalar.svg');",
+      "figure; imagesc([0 1],[0 1],[0 0;1 1]); colormap(gray(2)); axis image; saveas(gcf,'ij.svg'); axis xy; saveas(gcf,'xy.svg');",
+    ].join("\n");
+    writeFileSync(join(dir, "t.m"), code + "\n");
+    const r = spawnSync(process.execPath, [join(__dirname, "..", "src", "cli.js"), "--matlab", "t.m"], { cwd: dir, encoding: "utf8" });
+    const out = r.stdout.split("\n").map((s: string) => s.trim()).filter((s: string) => s && !/^(Saved|\(figures|Figure|Plot)/.test(s));
+    assert.deepEqual(out, [
+      "[9.5 11.5]", "auto auto tight",
+      "[0 20 0 10]", "auto auto",
+      "[0 8 0 2]",
+      "[0 4.3 0 1.1]", "[0 5 0 1.2]", "tickaligned",
+      "[0 5 0 1.2]", "tickaligned",
+      "[0 10 0 1]", "auto",
+      "[0 10 0 1]",
+      "[9 15 18.5 27.5]",
+      "[9.5 12.5 19.5 22.5]",
+    ], r.stdout + r.stderr);
+    const svg = (name: string) => {
+      const t = readFileSync(join(dir, name), "utf8");
+      const m = /data-xr="([^ ]+) ([^"]+)" data-yr="([^ ]+) ([^"]+)" data-box="([^"]+)"/.exec(t);
+      assert.ok(m, name);
+      const im = /<image [^>]*?x="([^"]+)" y="([^"]+)" width="([^"]+)" height="([^"]+)"[^>]*?(?:transform="matrix\(([-0-9]+) 0 0 ([-0-9]+)[^"]*")?\/>/.exec(t);
+      return { x: [Number(m![1]), Number(m![2])], y: [Number(m![3]), Number(m![4])], box: m![5].split(" ").map(Number),
+        image: im ? { rect: im.slice(1, 5).map(Number), flip: [Number(im[5] ?? 1), Number(im[6] ?? 1)] } : null };
+    };
+    const near = (a: number[], b: number[], tol: number, what: string) =>
+      assert.ok(a.length === b.length && a.every((v, k) => Math.abs(v - b[k]) <= tol), `${what}: ${a} vs ${b}`);
+    // (the updated image drawn, over the whole panel: its limits followed the YData)
+    const yd = svg("ydata.svg");
+    near(yd.y, [-11.5, -9.5], 1e-9, "YData updated: drawn y (ij)");
+    near(yd.image!.rect, yd.box, 0.02, "YData updated: image covers the panel");
+    // (the line added after axis image inside the drawn limits, the image a part of the panel)
+    const hd = svg("hold.svg");
+    near(hd.x, [0, 20], 1e-9, "hold on: drawn x");
+    assert.ok(hd.image!.rect[2] < hd.box[2], "hold on: the image narrower than the panel");
+    // (axis square: a square box, the limits as set; axis equal with both limits set: the limits kept, the box their
+    // shape; axis equal with automatic limits: the box kept, x widened)
+    const sq = svg("square.svg");
+    near(sq.x, [0, 10], 1e-9, "square x");
+    near(sq.y, [0, 1], 1e-9, "square y");
+    assert.ok(Math.abs(sq.box[2] - sq.box[3]) < 0.02, `square box: ${sq.box}`);
+    const es = svg("eqset.svg");
+    near(es.x, [0, 10], 1e-9, "equal, limits set: x");
+    near(es.y, [0, 1], 1e-9, "equal, limits set: y");
+    assert.ok(Math.abs(es.box[2] / es.box[3] - 10) < 0.01, `equal, limits set: box ${es.box}`);
+    const pl = svg("plain.svg"), ea = svg("eqauto.svg");
+    near(ea.box, pl.box, 1e-9, "equal, automatic limits: box kept");
+    assert.ok(ea.x[0] < 0 && ea.x[1] > 1, `equal, automatic limits: x widened ${ea.x}`);
+    near(ea.y, [0, 1], 1e-9, "equal, automatic limits: y");
+    // (descending XData and YData: the image over the whole panel, turned both ways (C(1,1) at x 14, y 26, the
+    // bottom right under ij); a scalar: three pixels from 10 and from 20, drawn)
+    const de = svg("desc.svg");
+    near(de.image!.rect, de.box, 0.02, "descending: image covers the panel");
+    assert.deepEqual(de.image!.flip, [-1, -1]);
+    const sc = svg("scalar.svg");
+    near(sc.image!.rect, sc.box, 0.02, "scalar: image covers the panel");
+    assert.ok(sc.image!.rect[2] > 0 && sc.image!.rect[3] > 0);
+    // (axis ij: row 1 at the top, the picture as it is; axis xy: row 1 at the bottom, the picture turned)
+    assert.deepEqual(svg("ij.svg").image!.flip, [1, 1]);
+    assert.deepEqual(svg("xy.svg").image!.flip, [1, -1]);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+// (MathWorks: axis manual, and xlim/ylim manual or XLimMode 'manual', freeze
+// the limits at their current values, the tight ones after axis tight or axis
+// image (axis tight manual is the documented way to keep them as data is
+// added); a replacing plot (hold off) resets the axes, the plot box's aspect
+// ratio among them. #15800 review)
+test("axis tight manual, xlim/ylim manual after axis tight or image freeze the shown limits; a new plot resets axis square (#15800)", async () => {
+  const { spawnSync } = await import("node:child_process");
+  const { mkdtempSync, writeFileSync, readFileSync, rmSync } = await import("node:fs");
+  const { join } = await import("node:path");
+  const { tmpdir } = await import("node:os");
+  const dir = mkdtempSync(join(tmpdir(), "sb-axman-"));
+  try {
+    const modes = "disp([get(gca,'XLimMode') ' ' get(gca,'YLimMode')]);";
+    const code = [
+      `plot([0 4],[0 1]); axis tight manual; hold on; plot([4 8],[1 2]); disp(mat2str(axis)); ${modes}`,
+      `figure; imagesc([1 3],[10 12],[1 2 3;4 5 6]); axis image manual; hold on; plot([1 3],[14 16]); disp(mat2str(axis)); ${modes}`,
+      "figure; plot([10 20],[3 7]); axis tight; xlim manual; disp(mat2str(xlim)); saveas(gcf,'xman.svg');",
+      "figure; plot([10 20],[3 7]); axis tight; set(gca,'XLimMode','manual'); disp(mat2str(xlim));",
+      "figure; plot([10 20],[3 7]); axis tight; xlim('manual'); hold on; plot([0 30],[0 9]); disp(mat2str(axis));",
+      "figure; imagesc([1 3],[10 12],[1 2 3;4 5 6]); axis image; ylim manual; disp(mat2str(ylim)); saveas(gcf,'yman.svg');",
+      "figure; plot(1:10); saveas(gcf,'plain.svg');",
+      "figure; plot(1:3); axis square; plot(1:10); disp(get(gca,'PlotBoxAspectRatioMode')); saveas(gcf,'after.svg');",
+      // (the review's own inputs)
+      `figure; plot([2 6],[3 5]); axis tight manual; hold on; plot([6 9],[5 8]); disp(mat2str(axis)); ${modes}`,
+      "figure; plot([2 6],[3 5]); axis tight; xlim manual; disp(mat2str(axis)); saveas(gcf,'line.svg');",
+      "figure('Position',[50 50 600 400]); axes('Position',[.1 .1 .8 .8]); plot(1:4); saveas(gcf,'pos0.svg'); axis square; plot(1:4); disp(get(gca,'PlotBoxAspectRatioMode')); saveas(gcf,'pos.svg');",
+      "figure; plot([0 4],[0 1]); axis tight; disp(get(gca,'ZLimitMethod')); axis image; disp(get(gca,'ZLimitMethod'));",
+      // (axis auto: all three axes automatic and tick-aligned again, z included)
+      "figure; plot3([1 2],[1 2],[1 2]); axis tight manual; hold on; plot3([2 3],[2 3],[2 8]); axis auto; disp(mat2str(zlim));",
+      "figure; plot3([0 1],[0 1],[0 1]); axis tight manual; axis auto; disp([get(gca,'ZLimMode') ' ' get(gca,'ZLimitMethod')]);",
+      "figure; plot3([0 1],[0 1],[0 1]); axis manual; axis auto; disp([get(gca,'XLimMode') ' ' get(gca,'YLimMode') ' ' get(gca,'ZLimMode')]);",
+      "figure; plot([0 4],[0 1]); axis tight; axis auto; disp(get(gca,'ZLimitMethod'));",
+    ].join("\n");
+    writeFileSync(join(dir, "t.m"), code + "\n");
+    const r = spawnSync(process.execPath, [join(__dirname, "..", "src", "cli.js"), "--matlab", "t.m"], { cwd: dir, encoding: "utf8" });
+    const out = r.stdout.split("\n").map((s: string) => s.trim()).filter((s: string) => s && !/^(Saved|\(figures|Figure|Plot)/.test(s));
+    assert.deepEqual(out, [
+      "[0 4 0 1]", "manual manual",
+      "[0.5 3.5 9 13]", "manual manual",
+      "[10 20]",
+      "[10 20]",
+      "[10 20 0 9]",
+      "[9 13]",
+      "auto",
+      "[2 6 3 5]", "manual manual",
+      "[2 6 3 5]",
+      "auto",
+      "tight", "tight",
+      "[0 8]",
+      "auto tickaligned",
+      "auto auto auto",
+      "tickaligned",
+    ], r.stdout + r.stderr);
+    const svg = (name: string) => {
+      const t = readFileSync(join(dir, name), "utf8");
+      const m = /data-xr="([^ ]+) ([^"]+)" data-yr="([^ ]+) ([^"]+)" data-box="([^"]+)"/.exec(t);
+      assert.ok(m, name);
+      const im = /<image [^>]*?x="([^"]+)" y="([^"]+)" width="([^"]+)" height="([^"]+)"/.exec(t);
+      return { x: [Number(m![1]), Number(m![2])], y: [Number(m![3]), Number(m![4])], box: m![5].split(" ").map(Number),
+        image: im ? im.slice(1, 5).map(Number) : null };
+    };
+    // (frozen at the line's own range, the line drawn; the image's frozen limits drawn, the image over the panel)
+    const xm = svg("xman.svg");
+    assert.deepEqual(xm.x, [10, 20]);
+    const ym = svg("yman.svg");
+    assert.deepEqual(ym.y, [-13, -9]);
+    assert.ok(ym.image && ym.image.every((v, k) => Math.abs(v - ym.box[k]) <= 0.02), `image ${ym.image} box ${ym.box}`);
+    // (the frozen limits the line's own, the line drawn inside them)
+    const ln = readFileSync(join(dir, "line.svg"), "utf8");
+    assert.deepEqual(svg("line.svg").x, [2, 6]);
+    assert.deepEqual(svg("line.svg").y, [3, 5]);
+    assert.ok(/<polyline|<path/.test(ln), "line drawn");
+    // (the 600x400 figure's 0.8 by 0.8 axes: the replacing plot's box as before axis square, 480 by 320 wide, not square)
+    const p0 = svg("pos0.svg"), p1 = svg("pos.svg");
+    assert.deepEqual(p1.box, p0.box);
+    assert.ok(Math.abs(p1.box[2] / p1.box[3] - 1.5) < 0.01, `box ${p1.box}`);
+    // (the replacing plot's box the ordinary one, not axis square's)
+    assert.deepEqual(svg("after.svg").box, svg("plain.svg").box);
+    assert.ok(Math.abs(svg("after.svg").box[2] - svg("after.svg").box[3]) > 50);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

@@ -1,0 +1,62 @@
+{
+ "lib/_matlab_mat.py ::  :: MAX_INFLATED = 1 << 28 #0": {
+  "class": "1",
+  "owner": "file formats/runtime",
+  "row": "inv-32"
+ },
+ "lib/_matlab_mat.py ::  :: MAX_INFLATED = int(_os.environ.get(\"SAGEBRUSH_MAT_MAX_INFLATED\", MAX_INFLATED)) # (lower for tests) #0": {
+  "class": "1",
+  "owner": "file formats/runtime",
+  "row": "inv-32"
+ },
+ "lib/_matlab_mat.py ::  :: MAX_NZMAX = 1 << 27 #0": {
+  "class": "1",
+  "owner": "file formats/runtime",
+  "row": "inv-32"
+ },
+ "lib/_matlab_mat.py ::  :: MAX_SAVED_PAD = 1 << 20 #0": {
+  "class": "1",
+  "owner": "file formats/runtime",
+  "row": "inv-32"
+ },
+ "lib/_matlab_mat.py :: _inflate :: at most budget bytes\"\"\" #0": {
+  "class": "1",
+  "owner": "file formats/runtime",
+  "row": "inv-32"
+ },
+ "lib/_matlab_mat.py :: _inflate :: def _inflate(payload, budget): #0": {
+  "class": "1",
+  "owner": "file formats/runtime",
+  "row": "inv-32"
+ },
+ "lib/_matlab_mat.py :: _inflate :: if hasattr(zlib, \"_decompress_limited\"): #0": {
+  "class": "1",
+  "owner": "file formats/runtime",
+  "row": "inv-32"
+ },
+ "lib/_matlab_mat.py :: _inflate :: if len(out) > budget: #0": {
+  "class": "1",
+  "owner": "file formats/runtime",
+  "row": "inv-32"
+ },
+ "lib/_matlab_mat.py :: _inflate :: out = d.decompress(data, budget + 1) #0": {
+  "class": "1",
+  "owner": "file formats/runtime",
+  "row": "inv-32"
+ },
+ "lib/_matlab_mat.py :: _inflate :: out, end = zlib._decompress_limited(data, budget) #0": {
+  "class": "1",
+  "owner": "file formats/runtime",
+  "row": "inv-32"
+ },
+ "lib/_matlab_mat.py :: _inflate :: raise MatError(\"the file's compressed data expands to more than %d bytes\" % MAX_INFLATED) #0": {
+  "class": "1",
+  "owner": "file formats/runtime",
+  "row": "inv-32"
+ },
+ "lib/_matlab_mat.py :: _inflate :: raise MatError(\"the file's compressed data expands to more than %d bytes\" % MAX_INFLATED) #1": {
+  "class": "1",
+  "owner": "file formats/runtime",
+  "row": "inv-32"
+ }
+}

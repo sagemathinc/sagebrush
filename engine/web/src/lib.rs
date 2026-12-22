@@ -17,11 +17,110 @@ use sagebrush_modsym::dirichlet::DirichletGroup;
 use sagebrush_modsym::general::{Character, GeneralSpace};
 use serde_json::{json, Value};
 
+pub mod bin_ops;
 mod hmf;
 mod hmfq;
 pub mod nmod_ops;
+pub mod series_ops;
 
 static mut REPLY: Vec<u8> = Vec::new();
+
+// ---- a panic's message, for the host
+//
+// A panic in wasm traps (`unreachable`), and the trap says nothing more.  So
+// before it traps, a hook (installed at a call's entry) records the panic's
+// message and place, its first PANIC_MAX bytes, where the host reads them
+// after the trap (sb_panic_ptr, sb_panic_len: the trapped instance's memory
+// is still readable) to raise a typed error.  An interruption (Stop) is not
+// recorded: the host knows its own Stop.  Nothing is allocated: the record
+// is a fixed static, written in place.
+
+const PANIC_MAX: usize = 512;
+static PANIC: [std::sync::atomic::AtomicU8; PANIC_MAX] = [const { std::sync::atomic::AtomicU8::new(0) }; PANIC_MAX];
+static PANIC_LEN: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+
+/// The panic record's writer: the first PANIC_MAX bytes, cut back to whole
+/// UTF-8 characters by the reader (`panic_record`).
+#[cfg_attr(not(target_arch = "wasm32"), allow(dead_code))]
+struct PanicRecord(usize);
+
+impl std::fmt::Write for PanicRecord {
+    fn write_str(&mut self, s: &str) -> std::fmt::Result {
+        for &b in s.as_bytes() {
+            if self.0 == PANIC_MAX {
+                return Err(std::fmt::Error);
+            }
+            PANIC[self.0].store(b, std::sync::atomic::Ordering::Relaxed);
+            self.0 += 1;
+        }
+        Ok(())
+    }
+}
+
+fn record_panics() {
+    // (wasm only: natively a panic unwinds to its caller, and the test
+    // harness's own hook reports it)
+    // (a record is this call's: a panic traps and the instance is retired,
+    // so none could be left, but per call it needs no such argument)
+    PANIC_LEN.store(0, std::sync::atomic::Ordering::Relaxed);
+    #[cfg(target_arch = "wasm32")]
+    static ONCE: std::sync::Once = std::sync::Once::new();
+    #[cfg(target_arch = "wasm32")]
+    ONCE.call_once(|| {
+        std::panic::set_hook(Box::new(|info| {
+            if info.payload().is::<sagebrush_interrupt::Interrupted>() {
+                return;
+            }
+            let mut w = PanicRecord(0);
+            let _ = std::fmt::Write::write_fmt(&mut w, format_args!("{info}"));
+            PANIC_LEN.store(w.0, std::sync::atomic::Ordering::Relaxed);
+        }));
+    });
+}
+
+/// The recorded panic message, as the host reads it (whole UTF-8 characters).
+pub fn panic_record() -> String {
+    let n = PANIC_LEN.load(std::sync::atomic::Ordering::Relaxed);
+    let b: Vec<u8> = PANIC[..n].iter().map(|b| b.load(std::sync::atomic::Ordering::Relaxed)).collect();
+    match std::str::from_utf8(&b) {
+        Ok(s) => s.to_string(),
+        Err(e) => String::from_utf8_lossy(&b[..e.valid_up_to()]).into_owned(),
+    }
+}
+
+/// The panic record (bytes; sb_panic_len of them): read by the host after a
+/// trap.  An optional export: a host that doesn't look for it reports the
+/// trap as it is.
+#[no_mangle]
+// SAFETY: an export of the engine's wasm ABI (no_mangle; the sb_ prefix keeps
+// the symbol unique); no unsafe operation (AtomicU8 has u8's layout).
+#[allow(unsafe_code)]
+pub extern "C" fn sb_panic_ptr() -> *const u8 {
+    PANIC.as_ptr() as *const u8
+}
+
+/// The engine's clock slot (sagebrush_interrupt::clock_slot): a host with a
+/// clock writes it, microseconds modulo 2^30, during `sagebrush.interrupted`,
+/// and the checks between two questions then follow the time between them.
+/// An optional export: a host that doesn't read it gives no clock, and the
+/// engine asks every 1024 checks.
+#[cfg(target_arch = "wasm32")]
+#[no_mangle]
+// SAFETY: an export of the engine's wasm ABI (no_mangle; the sb_ prefix keeps
+// the symbol unique); no unsafe operation.
+#[allow(unsafe_code)]
+pub extern "C" fn sb_clock_slot() -> *const u32 {
+    sagebrush_interrupt::clock_slot()
+}
+
+/// The panic record's length: 0 when no panic was recorded.
+#[no_mangle]
+// SAFETY: an export of the engine's wasm ABI (no_mangle; the sb_ prefix keeps
+// the symbol unique); no unsafe operation.
+#[allow(unsafe_code)]
+pub extern "C" fn sb_panic_len() -> usize {
+    PANIC_LEN.load(std::sync::atomic::Ordering::Relaxed)
+}
 
 #[no_mangle]
 // SAFETY: an export of the engine's wasm ABI (no_mangle; the sb_ prefix keeps
@@ -56,6 +155,19 @@ pub extern "C" fn sb_reply_len() -> usize {
     unsafe { (*std::ptr::addr_of!(REPLY)).len() }
 }
 
+/// A top-level call starts: frames and live-progress state a trapped call
+/// left behind (a trap runs no destructors) are forgotten.  Public for the
+/// native addon (engine/node), whose calls start the same way.
+pub fn new_run() {
+    sagebrush_ledger::set_cache_reclaimer(sagebrush_bigint::clear_transform_caches);
+    sagebrush_interrupt::progress::reset_frames();
+    sagebrush_arith::smith::progress::reset();
+    sagebrush_poly::reset_binomial_units();
+    sagebrush_arith::nmod_mat::reset_fast_product();
+    sagebrush_sym::num::reset_steps();
+    sagebrush_interrupt::new_call_tick();
+}
+
 #[no_mangle]
 // SAFETY: an export of the engine's wasm ABI (no_mangle; the sb_ prefix keeps
 // the symbol unique);
@@ -65,6 +177,8 @@ pub extern "C" fn sb_reply_len() -> usize {
 // this).  That is the supported boundary: any other native caller is unsupported.
 #[allow(unsafe_code)]
 pub unsafe extern "C" fn sb_call(ptr: *const u8, len: usize) -> *const u8 {
+    record_panics();
+    new_run();
     let req = std::str::from_utf8(std::slice::from_raw_parts(ptr, len)).unwrap_or("");
     let r = &mut *std::ptr::addr_of_mut!(REPLY);
     // the previous reply is freed first (the host copied it after the last
@@ -75,7 +189,8 @@ pub unsafe extern "C" fn sb_call(ptr: *const u8, len: usize) -> *const u8 {
 }
 
 /// A symbolic-engine call (engine/sym/src/api.rs: "op\x1fargs..."); the
-/// reply is in the same buffer as sb_call's.
+/// reply is in the same buffer as sb_call's. This also carries enclose_ball's
+/// exact dyadic endpoints without a conversion to JavaScript numbers.
 #[no_mangle]
 // SAFETY: an export of the engine's wasm ABI (no_mangle; the sb_ prefix keeps
 // the symbol unique);
@@ -85,6 +200,8 @@ pub unsafe extern "C" fn sb_call(ptr: *const u8, len: usize) -> *const u8 {
 // this).  That is the supported boundary: any other native caller is unsupported.
 #[allow(unsafe_code)]
 pub unsafe extern "C" fn sb_sym_call(ptr: *const u8, len: usize) -> *const u8 {
+    record_panics();
+    new_run();
     let req = std::str::from_utf8(std::slice::from_raw_parts(ptr, len)).unwrap_or("");
     let r = &mut *std::ptr::addr_of_mut!(REPLY);
     drop(std::mem::take(r));
@@ -103,10 +220,33 @@ pub unsafe extern "C" fn sb_sym_call(ptr: *const u8, len: usize) -> *const u8 {
 // this).  That is the supported boundary: any other native caller is unsupported.
 #[allow(unsafe_code)]
 pub unsafe extern "C" fn sb_mp_call(ptr: *const u8, len: usize) -> *const u8 {
+    record_panics();
+    new_run();
     let req = std::slice::from_raw_parts(ptr, len);
     let r = &mut *std::ptr::addr_of_mut!(REPLY);
     drop(std::mem::take(r));
     *r = sagebrush_mpoly::call_framed(req);
+    r.as_ptr()
+}
+
+/// A binary call (SBW1, engine/wire: bin_ops.rs): the reply, `ok` or `er`
+/// in band, is in the same buffer as sb_call's.  Never the headerless
+/// mpoly frames: those are sb_mp_call's.
+#[no_mangle]
+// SAFETY: an export of the engine's wasm ABI (no_mangle; the sb_ prefix keeps
+// the symbol unique);
+// the host wrote `len` request bytes at `ptr` (a block from sb_alloc), so the
+// slice is readable; REPLY is replaced on one thread with no other reference
+// to it live (wasm is single-threaded; natively only one-test ABI binaries call
+// this).  That is the supported boundary: any other native caller is unsupported.
+#[allow(unsafe_code)]
+pub unsafe extern "C" fn sb_bin_call(ptr: *const u8, len: usize) -> *const u8 {
+    record_panics();
+    new_run();
+    let req = std::slice::from_raw_parts(ptr, len);
+    let r = &mut *std::ptr::addr_of_mut!(REPLY);
+    drop(std::mem::take(r));
+    *r = bin_ops::call_bin(req);
     r.as_ptr()
 }
 
@@ -159,8 +299,8 @@ pub extern "C" fn sb_set_instance_total(bytes: f64, status: u32) -> i32 {
     }
 }
 
-/// The ledger's live estimate (committed pages, or the baseline plus
-/// residents, whichever is larger: no-cliffs plan C r13) and its gross
+/// The ledger's live estimate (initial pages plus the greater of live heap
+/// blocks and registered residents) and its gross
 /// outstanding obligations: the host's common-domain check reads them (C-2).
 #[no_mangle]
 // SAFETY: an export of the engine's wasm ABI (no_mangle; the sb_ prefix keeps
@@ -197,7 +337,7 @@ pub extern "C" fn sb_set_retired_bytes(bytes: f64, faulted: u32) -> i32 {
 }
 
 /// One slot of the host map: a live reservation (or none) and the slot's
-/// generation, which every handle to it carries (astra2 CORR-C2B-HANDLE-1:
+/// generation, which every handle to it carries (the correctness review CORR-C2B-HANDLE-1:
 /// a stale handle never reaches the slot's next reservation).
 struct HostSlot {
     gen: u32,
@@ -212,8 +352,8 @@ thread_local! {
     /// ledger's lock.
     static HOST: std::cell::RefCell<Vec<HostSlot>> = const { std::cell::RefCell::new(Vec::new()) };
     /// The map's capacity in bytes, a registered resident of the instance
-    /// (daybreak2 LIMIT-C2BI-1: a zero-byte handle still costs its slot;
-    /// astra2 CORR-C2B-MAP-OWNER-1: not any operation's chain).
+    /// (the hardening review LIMIT-C2BI-1: a zero-byte handle still costs its slot;
+    /// the correctness review CORR-C2B-MAP-OWNER-1: not any operation's chain).
     static HOST_MAP: std::cell::RefCell<Option<sagebrush_ledger::Resident>> = const { std::cell::RefCell::new(None) };
     /// The reusable released slots in HOST (a reservation takes one before
     /// growing the map).
@@ -238,7 +378,7 @@ pub fn host_map_bytes() -> u64 {
 /// Room for one more slot in a full host map.  The doubled capacity is
 /// admitted on the current chain (under its rules) and at once becomes a
 /// registered resident: the map outlives the operation that grew it, so its
-/// charge has the instance's lifetime, not the chain's (astra2
+/// charge has the instance's lifetime, not the chain's (the correctness review
 /// CORR-C2B-MAP-OWNER-1).  The old capacity's resident stays until the
 /// reallocation has moved the slots (it holds both), then is dropped with
 /// the old buffer.  Allocation is outside the ledger's lock.
@@ -310,9 +450,19 @@ fn set_reply(v: Value) {
 #[allow(unsafe_code)]
 pub unsafe extern "C" fn sb_reserve(what_ptr: *const u8, what_len: usize, bytes: f64) -> f64 {
     let what = if what_len == 0 { "host" } else { std::str::from_utf8(std::slice::from_raw_parts(what_ptr, what_len)).unwrap_or("host") };
+    let (handle, reply) = host_reserve(what, bytes);
+    if let Some(v) = reply {
+        set_reply(v);
+    }
+    handle
+}
+
+/// sb_reserve's body, shared with the native addon (engine/node): the
+/// handle (0 refused with a memory reply, -1 an error reply), and the reply
+/// to leave for the host.
+pub fn host_reserve(what: &str, bytes: f64) -> (f64, Option<Value>) {
     let Some(x) = host_bytes(bytes) else {
-        set_reply(json!({ "error": format!("sb_reserve: {} is not a byte count", bytes) }));
-        return -1.0;
+        return (-1.0, Some(json!({ "error": format!("sb_reserve: {} is not a byte count", bytes) })));
     };
     let placed = sagebrush_ledger::reserve(what, x).and_then(|r| {
         HOST.with(|h| {
@@ -345,15 +495,9 @@ pub unsafe extern "C" fn sb_reserve(what_ptr: *const u8, what_len: usize, bytes:
         })
     });
     match placed {
-        Ok(handle) => handle,
-        Err(sagebrush_ledger::EngineError::Memory(r)) => {
-            set_reply(json!({ "memory": memory_error_value(&r) }));
-            0.0
-        }
-        Err(e) => {
-            set_reply(json!({ "error": e.to_string() }));
-            -1.0
-        }
+        Ok(handle) => (handle, None),
+        Err(sagebrush_ledger::EngineError::Memory(r)) => (0.0, Some(json!({ "memory": memory_error_value(&r) }))),
+        Err(e) => (-1.0, Some(json!({ "error": e.to_string() }))),
     }
 }
 
@@ -365,26 +509,28 @@ pub unsafe extern "C" fn sb_reserve(what_ptr: *const u8, what_len: usize, bytes:
 // the symbol unique); no unsafe operation.
 #[allow(unsafe_code)]
 pub extern "C" fn sb_grow(handle: f64, bytes: f64) -> i32 {
+    let (code, reply) = host_grow(handle, bytes);
+    if let Some(v) = reply {
+        set_reply(v);
+    }
+    code
+}
+
+/// sb_grow's body, shared with the native addon: 0 grown, 1 refused (a
+/// memory reply), -1 an error reply.
+pub fn host_grow(handle: f64, bytes: f64) -> (i32, Option<Value>) {
     let Some(x) = host_bytes(bytes) else {
-        set_reply(json!({ "error": format!("sb_grow: {} is not a byte count", bytes) }));
-        return -1;
+        return (-1, Some(json!({ "error": format!("sb_grow: {} is not a byte count", bytes) })));
     };
     // (the reservation is taken out for the admission, so no borrow is held
     // across the ledger's lock, then put back in the same slot)
     let Some((i, mut r)) = slot_take(handle) else {
-        set_reply(json!({ "error": format!("sb_grow: no host handle {}", handle) }));
-        return -1;
+        return (-1, Some(json!({ "error": format!("sb_grow: no host handle {}", handle) })));
     };
     let out = match r.grow("host result", x) {
-        Ok(()) => 0,
-        Err(sagebrush_ledger::EngineError::Memory(m)) => {
-            set_reply(json!({ "memory": memory_error_value(&m) }));
-            1
-        }
-        Err(e) => {
-            set_reply(json!({ "error": e.to_string() }));
-            -1
-        }
+        Ok(()) => (0, None),
+        Err(sagebrush_ledger::EngineError::Memory(m)) => (1, Some(json!({ "memory": memory_error_value(&m) }))),
+        Err(e) => (-1, Some(json!({ "error": e.to_string() }))),
     };
     HOST.with(|h| h.borrow_mut()[i].r = Some(r));
     out
@@ -397,6 +543,11 @@ pub extern "C" fn sb_grow(handle: f64, bytes: f64) -> i32 {
 // the symbol unique); no unsafe operation.
 #[allow(unsafe_code)]
 pub extern "C" fn sb_release(handle: f64) -> i32 {
+    host_release(handle)
+}
+
+/// sb_release's body, shared with the native addon: 0 released, -1 no such handle.
+pub fn host_release(handle: f64) -> i32 {
     match slot_take(handle) {
         Some((i, r)) => {
             drop(r);
@@ -435,7 +586,7 @@ fn slot_take(handle: f64) -> Option<(usize, sagebrush_ledger::Reservation)> {
 /// parse (no-cliffs plan C r10; callers adopt it as their caps go).
 pub fn memory_error_value(r: &sagebrush_ledger::Refusal) -> Value {
     json!({ "what": r.what, "row": r.row, "need": r.need, "allowance": r.allowance, "live": r.live, "outstanding": r.outstanding,
-            "total": r.total, "status": r.status.name(), "joint": r.joint, "retired": r.retired })
+            "total": r.total, "status": r.status.name(), "joint": r.joint, "retired": r.retired, "available": r.available })
 }
 
 /// After a trap (an error aborts in WebAssembly): "err\x1fKind\x1fmessage"
@@ -473,13 +624,16 @@ pub extern "C" fn sb_progress_ptr() -> *const u32 {
 
 /// The hosts' progress self-test: `depth` nested calls of op `op`, the
 /// innermost counting `steps` steps (each a coarse interrupt check, so the
-/// host copies the frames), then an in-band error if `fail`.  It computes
-/// nothing; the hosts' tests use it (test/progress.test.ts).
+/// host copies the frames, or a check if `fine`), then a panic if `panic`, or
+/// an in-band error if `fail`.  It computes nothing; the hosts' tests use it
+/// (test/progress.test.ts, test/engine-tick.test.ts).
 fn progress_selftest(v: &Value) -> Result<Value, String> {
     use sagebrush_interrupt::progress;
     let depth = v.get("depth").and_then(Value::as_u64).unwrap_or(1).clamp(1, 40) as usize;
     let steps = v.get("steps").and_then(Value::as_u64).unwrap_or(1).min(1 << 32);
     let op = v.get("op").and_then(Value::as_u64).unwrap_or(1) as u32;
+    // (each step a check, not a coarse one: the hosts' tests of the tick)
+    let fine = v.get("fine").and_then(Value::as_bool).unwrap_or(false);
     let mut calls: Vec<progress::Call> = (0..depth).map(|_| progress::begin(op)).collect();
     let last = calls.last_mut().expect("depth >= 1");
     for k in 1..=steps {
@@ -492,7 +646,14 @@ fn progress_selftest(v: &Value) -> Result<Value, String> {
         r.unit = 8;
         r.work = k;
         last.publish();
-        sagebrush_interrupt::check_coarse();
+        if fine {
+            sagebrush_interrupt::check();
+        } else {
+            sagebrush_interrupt::check_coarse();
+        }
+    }
+    if v.get("panic").and_then(Value::as_bool).unwrap_or(false) {
+        panic!("progress_selftest: the requested panic");
     }
     // (innermost first, as nested calls end)
     while let Some(c) = calls.pop() {
@@ -508,16 +669,47 @@ thread_local! {
     /// A memory refusal a dispatched op met, for call's typed "memory" reply
     /// (in place of its error text).
     static REFUSED: std::cell::RefCell<Option<sagebrush_ledger::Refusal>> = const { std::cell::RefCell::new(None) };
+    /// Reservations an op keeps until call has written its reply (the
+    /// reply's text is made after the op returns): released by call, on
+    /// every path, once the reply string exists.
+    static HELD_FOR_REPLY: std::cell::RefCell<Vec<sagebrush_ledger::Reservation>> = const { std::cell::RefCell::new(Vec::new()) };
+}
+
+/// Keep a reservation until call has serialized the reply.
+fn hold_for_reply(r: sagebrush_ledger::Reservation) {
+    HELD_FOR_REPLY.with(|h| h.borrow_mut().push(r));
+}
+
+/// Releases what ops held for their reply when dropped: call's guard,
+/// dropped after the returned string is made (an unwinding too).
+struct ReleaseHeld;
+
+impl Drop for ReleaseHeld {
+    fn drop(&mut self) {
+        HELD_FOR_REPLY.with(|h| h.borrow_mut().clear());
+    }
 }
 
 /// The same JSON call natively (examples/atlas.rs builds the atlas with it).
 pub fn call(req: &str) -> String {
+    sagebrush_ledger::set_cache_reclaimer(sagebrush_bigint::clear_transform_caches);
+    // (what an op held for its reply is released once the reply's text
+    // exists, or as an interrupt unwinds; a wasm trap doesn't unwind, and
+    // the next call's start releases it)
+    HELD_FOR_REPLY.with(|h| h.borrow_mut().clear());
+    let _release = ReleaseHeld;
     REFUSED.with(|c| c.borrow_mut().take());
     // (an internal error's provenance: cleared here, read by error_json)
     let _ = sagebrush_poly::take_internal_raised();
     // the capped ops' request sizes are admitted before serde copies
     // anything (the last top-level fn name is read by one scan that owns no
     // text: every other value skipped), their own byte limits first
+    let series = series_op(req);
+    if let Some(op) = series {
+        if req.len() > op.max_request {
+            return json!({ "error": format!("{}: the request has {} bytes, more than {}", op.name, req.len(), op.max_request) }).to_string();
+        }
+    }
     let op = capped_op(req);
     if let Some(op) = op {
         if req.len() > op.max_request {
@@ -528,11 +720,18 @@ pub fn call(req: &str) -> String {
     // bound by a scan that allocates nothing (json_tree_bound), reserved
     // with the memory ledger (whatever its structure: unknown names, extra
     // or mistyped fields included); refused, the typed memory reply
-    let parse = match sagebrush_ledger::reserve("a JSON request's parsed form", json_tree_bound(req)) {
+    let (bound, plain) = json_charges(req);
+    let parse = match sagebrush_ledger::reserve_parse(bound, plain) {
         Ok(r) => r,
         Err(sagebrush_ledger::EngineError::Memory(m)) => return json!({ "memory": memory_error_value(&m) }).to_string(),
         Err(e) => return json!({ "error": e.to_string(), "internal": true }).to_string(),
     };
+    if let Some(sop) = series {
+        // (a series op parses its own request, the parse reserved meanwhile)
+        let r = series_ops::run(sop, req);
+        drop(parse);
+        return r;
+    }
     if let Some(f) = op.and_then(|op| op.run.map(|f| (op, f))) {
         // (the parse reserved while the op parses its request: its own
         // peak formulas admit the rest)
@@ -543,7 +742,7 @@ pub fn call(req: &str) -> String {
     let v = serde_json::from_str::<Value>(req).map_err(|e| e.to_string());
     // (parsed: the tree is live, measured from here, no longer outstanding)
     drop(parse);
-    match v.and_then(|v| dispatch(&v)) {
+    match v.and_then(|v| dispatch_with_proofs(&v)) {
         Ok(v) => json!({ "ok": v }),
         Err(e) => match REFUSED.with(|c| c.borrow_mut().take()) {
             Some(r) => json!({ "memory": memory_error_value(&r) }),
@@ -599,6 +798,12 @@ pub const JSON_ESCAPED_TEXT_BYTES: u64 = 3;
 /// error, having built less).  Stop is checked every 64 KB, inside long
 /// tokens too.
 pub fn json_tree_bound(req: &str) -> u64 {
+    json_charges(req).0
+}
+
+// The tree bound and the longest contiguous plain string in it.
+fn json_charges(req: &str) -> (u64, u64) {
+    let mut plain = 0;
     const DEPTH: usize = 128;
     // (is an object, elements or entries so far, the next string is a key)
     let mut stack = [(false, 0u64, false); DEPTH];
@@ -654,6 +859,7 @@ pub fn json_tree_bound(req: &str) -> u64 {
                     escaped += len;
                 } else {
                     text += len;
+                    plain = plain.max(len);
                 }
                 i += 1;
             }
@@ -687,10 +893,11 @@ pub fn json_tree_bound(req: &str) -> u64 {
             _ => i += 1,
         }
     }
-    bytes
+    let bound = bytes
         .saturating_add(longest.saturating_mul(JSON_ARRAY_GROWTH_BYTES))
         .saturating_add(text.saturating_mul(JSON_TEXT_BYTES))
-        .saturating_add(escaped.saturating_mul(JSON_ESCAPED_TEXT_BYTES))
+        .saturating_add(escaped.saturating_mul(JSON_ESCAPED_TEXT_BYTES));
+    (bound, plain)
 }
 
 /// The polynomials' factorization as modsym's factor callback (`run` gets
@@ -737,6 +944,13 @@ fn error_json(e: String, raised: bool) -> Value {
     } else {
         json!({ "error": e })
     }
+}
+
+/// The row of [`series_ops::OPS`] named exactly by the request's last
+/// top-level "fn", if any.
+fn series_op(req: &str) -> Option<&'static series_ops::SeriesOp> {
+    static NAMES: [&str; 17] = [series_ops::OPS[0].name, series_ops::OPS[1].name, series_ops::OPS[2].name, series_ops::OPS[3].name, series_ops::OPS[4].name, series_ops::OPS[5].name, series_ops::OPS[6].name, series_ops::OPS[7].name, series_ops::OPS[8].name, series_ops::OPS[9].name, series_ops::OPS[10].name, series_ops::OPS[11].name, series_ops::OPS[12].name, series_ops::OPS[13].name, series_ops::OPS[14].name, series_ops::OPS[15].name, series_ops::OPS[16].name];
+    last_fn(req, &NAMES).map(|i| &series_ops::OPS[i])
 }
 
 /// The row of [`nmod_ops::OPS`] named exactly by the request's last
@@ -915,6 +1129,18 @@ fn u(v: &Value, k: &str) -> Result<u64, String> {
     v.get(k).and_then(Value::as_u64).ok_or_else(|| format!("missing integer argument '{}'", k))
 }
 
+/// cusp_hecke_matrix's admission: its L bytes reserved in the ledger, held
+/// until the op returns.
+struct HeckeAdmit(Option<sagebrush_ledger::Reservation>);
+
+impl sagebrush_modsym::hecke_q::Admit for HeckeAdmit {
+    fn admit(&mut self, _work: u64, bytes: u64) -> Result<(), String> {
+        let r = sagebrush_ledger::reserve("cusp_hecke_matrix", bytes).map_err(|e| format!("cusp_hecke_matrix: {} bytes refused: {:?}", bytes, e))?;
+        self.0 = Some(r);
+        Ok(())
+    }
+}
+
 /// A size argument (a count, a bound, a weight, a number of points) at most
 /// `max`, so that it means the same on every target: usize is 32 bits in
 /// WebAssembly, and an unchecked cast changed 2^32 to 0 there.
@@ -948,8 +1174,8 @@ fn assumes(w_proven: bool, certified: bool) -> Value {
     assumes_with(w_proven, certified, &[])
 }
 
-/// assumes, and the probable primes the maximal order's maximality assumes
-/// prime (BPSW, above 2^64; the systematic review's NFD-F4).
+/// Keep GRH in the engine data. See lib/_erh.py for the proof policy.
+/// Also record any maximal-order factors left unproven by work or memory limits.
 fn assumes_with(w_proven: bool, certified: bool, primes: &[sagebrush_bigint::BigInt]) -> Value {
     let mut a: Vec<String> = vec!["GRH".into()];
     if !w_proven {
@@ -1046,6 +1272,232 @@ fn with_rounds<T>(v: &Value, f: impl FnOnce() -> Result<T, String>) -> Result<T,
         None => f(),
         Some(n) => sagebrush_classgroup::limits::with_round_limit(usize::try_from(n).unwrap_or(usize::MAX), f),
     }
+}
+
+/// The bytes `zz_gcd_op` reserves for operands of `hex_a` and `hex_b`
+/// hexadecimal digits (a sign aside): the decoded operands (dashu's heap
+/// words, `wire::bigint_heap_words`), the facade call's peak
+/// (`sagebrush_bigint::gcd_call_peak_bytes`, its results included), the
+/// reply (three results of at most the larger operand's digits, each in the
+/// reply's Value and again in its text), then an eighth more and 64 KiB for
+/// the allocator's own overhead (headers, alignment, the rounding of each
+/// block).  None on an overflow.
+fn zz_gcd_reservation(hex_a: u64, hex_b: u64) -> Option<u64> {
+    let (bits_a, bits_b) = (hex_a.checked_mul(4)?, hex_b.checked_mul(4)?);
+    let limbs = |bits: u64| bits.div_ceil(64);
+    let heap = |bits: u64| sagebrush_wire::bigint_heap_words(limbs(bits))?.checked_mul(8);
+    let inputs = heap(bits_a)?.checked_add(heap(bits_b)?)?;
+    let call = sagebrush_bigint::gcd_call_peak_bytes(bits_a, bits_b)?;
+    let reply = hex_a.max(hex_b).checked_add(2)?.checked_mul(3 * 2)?.checked_add(1024)?;
+    let total = inputs.checked_add(call)?.checked_add(reply)?;
+    total.checked_add(total / 8)?.checked_add(64 << 10)
+}
+
+/// "zz_gcd" (a, b), "zz_xgcd" (a, b) and "zz_invmod" (a, m > 0): the gcd,
+/// the extended gcd (Euclid's cofactors, checked: g = s a + t b) and the
+/// inverse of a modulo m in [0, m) (null when there is none), every integer
+/// as signed hexadecimal, never decimal (no quadratic conversion, whatever
+/// the size).  The call's bytes are reserved before any integer is decoded
+/// (`zz_gcd_reservation`); refused, the typed memory reply.
+fn zz_gcd_op(f: &str, v: &Value) -> Result<Value, String> {
+    let k2 = if f == "zz_invmod" { "m" } else { "b" };
+    let text = |k: &str| v.get(k).and_then(Value::as_str).ok_or_else(|| format!("{}: '{}' must be a hexadecimal integer", f, k));
+    let (ta, tb) = (text("a")?, text(k2)?);
+    let digits = |t: &str| u64::try_from(t.trim_start_matches('-').len()).unwrap_or(u64::MAX);
+    let need = zz_gcd_reservation(digits(ta), digits(tb)).ok_or_else(|| format!("{}: operands too large to bound", f))?;
+    let held = match sagebrush_ledger::reserve(f, need) {
+        Ok(r) => r,
+        Err(sagebrush_ledger::EngineError::Memory(r)) => {
+            let m = format!("{}: the call's memory reservation was refused", f);
+            REFUSED.with(|c| *c.borrow_mut() = Some(r));
+            return Err(m);
+        }
+        Err(e) => return Err(e.to_string()),
+    };
+    // (held until call has written the reply, whose text the reservation counts)
+    hold_for_reply(held);
+    let parse = |k: &str, t: &str| BigInt::parse_bytes(t.as_bytes(), 16).ok_or_else(|| format!("{}: '{}' is not a hexadecimal integer", f, k));
+    let (a, b) = (parse("a", ta)?, parse(k2, tb)?);
+    let hex = |x: &BigInt| x.to_str_radix(16);
+    match f {
+        "zz_gcd" => Ok(json!({ "g": hex(&sagebrush_bigint::gcd(&a, &b)) })),
+        "zz_xgcd" => {
+            let (e, _) = sagebrush_bigint::extended_gcd_metered(&a, &b);
+            Ok(json!({ "g": hex(&e.gcd), "s": hex(&e.x), "t": hex(&e.y) }))
+        }
+        _ => {
+            if b.sign() != sagebrush_bigint::Sign::Plus {
+                return Err(format!("{}: the modulus must be positive", f));
+            }
+            let (x, _) = sagebrush_bigint::modinv_metered(&a, &b);
+            Ok(json!({ "inv": x.as_ref().map(hex) }))
+        }
+    }
+}
+
+/// The Farey ops' admission: their peak bytes reserved in the ledger and
+/// held until the op returns (op_reserve records a refusal for call's
+/// typed "memory" reply). A later admission replaces an earlier one.
+struct FareyAdmit(&'static str, Option<sagebrush_ledger::Reservation>);
+
+impl sagebrush_modsym::hecke_q::Admit for FareyAdmit {
+    fn admit(&mut self, _work: u64, bytes: u64) -> Result<(), String> {
+        if let Some(r) = &mut self.1 {
+            // Keep live bytes covered, charging only the peak increase.
+            return r.grow(self.0, bytes.saturating_sub(r.amount())).map_err(|e| op_error(self.0, e));
+        }
+        self.1 = Some(op_reserve(self.0, bytes)?);
+        Ok(())
+    }
+}
+
+fn farey_err(e: sagebrush_modsym::farey::Error) -> String {
+    e.to_string()
+}
+
+/// A ledger reservation for an op, a memory refusal recorded for call's
+/// typed "memory" reply (its text the error).
+fn op_reserve(what: &str, bytes: u64) -> Result<sagebrush_ledger::Reservation, String> {
+    sagebrush_ledger::reserve(what, bytes).map_err(|e| op_error(what, e))
+}
+
+fn op_error(what: &str, e: sagebrush_ledger::EngineError) -> String {
+    if let sagebrush_ledger::EngineError::Memory(r) = e {
+        REFUSED.with(|c| *c.borrow_mut() = Some(r));
+        format!("{}: the call's memory reservation was refused", what)
+    } else {
+        e.to_string()
+    }
+}
+
+thread_local! {
+    /// The resident that holds this thread's Bernoulli table
+    /// (sagebrush_bigint::exact), registered by the "bernoulli" op that made
+    /// it and replaced when one makes it longer.
+    static BERNOULLI_TABLE: std::cell::RefCell<Option<sagebrush_ledger::Resident>> = const { std::cell::RefCell::new(None) };
+}
+
+/// "bernoulli" (n): B_n in lowest terms, {"num", "den"} in signed
+/// hexadecimal (never decimal: linear on both sides, whatever the size).
+/// When the thread's table must be made longer (exact::table_target), the
+/// new table's bytes (exact::table_bytes) and the making's own
+/// (exact::make_extra_bytes) are reserved before it is made: refused, the
+/// typed memory reply, and the old table stays.  Made, the new table's
+/// reservation becomes the resident that holds it, replacing the old one's.
+/// The reply (B_n as a value, then twice as text) is reserved in either case.
+fn bernoulli_op(v: &Value) -> Result<Value, String> {
+    let n = v.get("n").and_then(Value::as_u64).ok_or("bernoulli: 'n' must be a nonnegative integer")?;
+    // (B_n = 0 for every odd n > 1: answered at once, with no table and no
+    // reservation, however large n is)
+    if n > 1 && n % 2 == 1 {
+        return Ok(json!({ "num": "0", "den": "1" }));
+    }
+    let n = usize::try_from(n).map_err(|_| "bernoulli: 'n' too large".to_string())?;
+    let too_large = || "bernoulli: n too large to bound".to_string();
+    // (B_n: one entry's bound, O(1) for any n; B_0 and B_1 are a few words)
+    let entry = if n >= 2 { sagebrush_bigint::exact::entry_bytes(n as u64 / 2).ok_or_else(too_large)? } else { 64 };
+    let reply = entry.checked_mul(3).and_then(|x| x.checked_add(1024)).ok_or_else(too_large)?;
+    let _reply = op_reserve("bernoulli", reply)?;
+    let made = match sagebrush_bigint::exact::table_target(n) {
+        None => None,
+        Some(t) => {
+            let keep = sagebrush_bigint::exact::table_bytes(t).ok_or_else(too_large)?;
+            let extra = sagebrush_bigint::exact::make_extra_bytes(t).ok_or_else(too_large)?;
+            Some((op_reserve("bernoulli", keep)?, op_reserve("bernoulli", extra)?))
+        }
+    };
+    let b = sagebrush_bigint::exact::bernoulli_number(n);
+    if let Some((keep, _extra)) = made {
+        let resident = keep.register_resident();
+        BERNOULLI_TABLE.with(|c| drop(c.borrow_mut().replace(resident)));
+    }
+    Ok(json!({ "num": b.numer().to_str_radix(16), "den": b.denom().to_str_radix(16) }))
+}
+
+thread_local! {
+    /// The pi this thread's partitions_p calls computed last (its precision,
+    /// the ball, and its bytes as a ledger resident): reused by a later call
+    /// that needs no more bits.  Per thread, so concurrent calls never share it.
+    static PARTITIONS_PI: std::cell::RefCell<Option<(u64, sagebrush_arith::partitions_hrr::Ball, sagebrush_ledger::Resident)>> = const { std::cell::RefCell::new(None) };
+}
+
+/// A ball's bytes beyond its midpoint's: the exponent, radius and Vec header.
+const PI_RESIDENT_SLACK: u64 = 256;
+
+/// The bytes a kept pi of p bits is charged: its midpoint's words w (at
+/// most p / 64 + 2) as the integer type allocates them, at most w + w/4 + 4
+/// words (its largest compact capacity; a fresh clone takes w + w/8 + 2),
+/// and the slack.
+fn pi_resident_bytes(p: u64) -> u64 {
+    let w = p / 64 + 2;
+    8 * (w + w / 4 + 4) + PI_RESIDENT_SLACK
+}
+
+/// "partitions_p" (n): p(n) in hexadecimal, by the Hardy-Ramanujan-Rademacher
+/// formula (sagebrush_arith::partitions_hrr: every term's error proven, the
+/// integer certified).  The call's peak (partitions_hrr::peak_bytes, a
+/// closed form in n) is reserved first; n outside the route's range is a
+/// cap refusal.
+fn partitions_p_op(v: &Value) -> Result<Value, String> {
+    use sagebrush_arith::partitions_hrr as hrr;
+    let n = v.get("n").and_then(Value::as_u64).ok_or("partitions_p: 'n' must be a nonnegative integer")?;
+    let peak = hrr::peak_bytes(n).ok_or_else(|| format!("partitions_p: n = {} is outside [{}, {}]", n, hrr::N_MIN, hrr::N_MAX))?;
+    // pi from this thread's cache when it has enough bits (any enclosure of
+    // pi gives the same certified p(n)); a larger one computed here replaces it
+    let need = hrr::pi_precision(n).ok_or("partitions_p: n outside the range")?;
+    // a kept pi with too few bits is dropped before the reservation (this call
+    // replaces it anyway), so that it never holds the room this call needs
+    PARTITIONS_PI.with(|c| {
+        let mut c = c.borrow_mut();
+        if c.as_ref().is_some_and(|(p, _, _)| *p < need) {
+            drop(c.take());
+        }
+    });
+    // refused with a kept pi, the pi is dropped and the reservation asked
+    // once more (the same computation, with pi computed: the kept pi only
+    // saves time, so it never decides whether a call runs)
+    // a kept pi this call uses is rounded to its precision first, which
+    // copies the kept midpoint once: that copy is reserved with the call
+    let copy = PARTITIONS_PI.with(|c| c.borrow().as_ref().map_or(0, |(p, _, _)| pi_resident_bytes(*p)));
+    let _held = match op_reserve("partitions_p", peak + copy) {
+        Ok(h) => h,
+        Err(e) => match PARTITIONS_PI.with(|c| c.borrow_mut().take()) {
+            Some(kept) => {
+                drop(kept);
+                REFUSED.with(|c| c.borrow_mut().take());
+                op_reserve("partitions_p", peak)?
+            }
+            None => return Err(e),
+        },
+    };
+    // (rounded to this call's precision before it is copied out of the cache)
+    let cached = PARTITIONS_PI.with(|c| c.borrow().as_ref().filter(|(p, _, _)| *p >= need).map(|(_, b, _)| (need, b.rounded(need))));
+    let r = hrr::partitions_hrr_pi(n, cached.as_ref().map(|(p, b)| (*p, b)));
+    if let (Ok((_, (p, b))), None) = (&r, &cached) {
+        // the kept pi's bytes on the ledger as a resident, as the Bernoulli
+        // table's (at most about 130 KB, n = N_MAX's pi); refused, nothing is
+        // kept and nothing is recorded (the call itself succeeded)
+        let bytes = pi_resident_bytes(*p);
+        if let Ok(res) = sagebrush_ledger::reserve("partitions_p's pi", bytes) {
+            let resident = res.register_resident();
+            PARTITIONS_PI.with(|c| drop(c.borrow_mut().replace((*p, b.clone(), resident))));
+        }
+    }
+    match r.map(|(v, _)| v) {
+        Ok(p) => Ok(json!(p.to_str_radix(16))),
+        // (never a value: the sum is recomputed with more guard bits first)
+        Err(e) => Err(format!("partitions_p: internal error, the sum did not certify ({:?})", e)),
+    }
+}
+
+/// "c0,c1,..." in hexadecimal, each optionally signed (no decimal
+/// conversion on either side, whatever the size).
+fn hex_bigs(v: Option<&Value>) -> Result<Vec<BigInt>, String> {
+    let s = v.and_then(Value::as_str).ok_or("missing hex integer list")?;
+    if s.is_empty() {
+        return Ok(vec![]);
+    }
+    s.split(',').map(|t| BigInt::parse_bytes(t.as_bytes(), 16).ok_or_else(|| format!("bad hex integer {:?}", t.chars().take(20).collect::<String>()))).collect()
 }
 
 fn bigs(v: Option<&Value>) -> Result<Vec<BigInt>, String> {
@@ -1412,6 +1864,13 @@ fn primes_op(v: &Value) -> Result<Value, String> {
     Ok(json!(sagebrush_primes::primes_in(start, stop)))
 }
 
+fn dispatch_with_proofs(v: &Value) -> Result<Value, String> {
+    match opt_u64(v, "prime_work")? {
+        Some(w) => sagebrush_classgroup::nf::miller::with_work(w, || dispatch(v)),
+        None => dispatch(v),
+    }
+}
+
 fn dispatch(v: &Value) -> Result<Value, String> {
     let f = v.get("fn").and_then(Value::as_str).ok_or("missing fn")?;
     match f {
@@ -1468,7 +1927,13 @@ fn dispatch(v: &Value) -> Result<Value, String> {
             let beta = |x: u64| -> i64 {
                 sagebrush_modsym::exact::factor(x).iter().map(|&(_, e)| match e { 1 => -2, 2 => 1, _ => 0 }).product()
             };
-            let new: i64 = (1..=n).filter(|m| n % m == 0 && m % f == 0).map(|m| beta(n / m) * dim_cusp_forms(&eps.restrict(m), k) as i64).sum();
+            // (a Stop check every 4096 candidates: n can be large)
+            let new: i64 = (1..=n).filter(|m| {
+                if m & 0xfff == 0 {
+                    sagebrush_interrupt::check();
+                }
+                n % m == 0 && m % f == 0
+            }).map(|m| beta(n / m) * dim_cusp_forms(&eps.restrict(m), k) as i64).sum();
             Ok(json!({ "order": eps.order, "conductor": f, "cusp": dim_cusp_forms(&eps, k),
                        "eisenstein": dim_eisenstein(&eps, k), "modsym": dim_modsym(&eps, k), "new": new }))
         }
@@ -1486,6 +1951,54 @@ fn dispatch(v: &Value) -> Result<Value, String> {
             let eps = character(n, v)?.minimal();
             let sp = GeneralSpace::new(n, k, &eps, sign)?;
             Ok(json!({ "dim": sp.dimension(), "ell": sp.p, "zeta": sp.zeta, "charpoly": sp.hecke_charpoly(q)? }))
+        }
+        "farey_space" => {
+            let f = sagebrush_modsym::farey_space(level(v)?, sign(v)?, &mut FareyAdmit("Farey presentation", None)).map_err(farey_err)?;
+            Ok(json!({"dim":f.dim, "gens":f.gens, "t":f.t, "s":f.s, "r":f.r}))
+        }
+        "farey_coordinates" => {
+            let f = sagebrush_modsym::farey_coordinates(level(v)?, sign(v)?, &mut FareyAdmit("Farey presentation", None)).map_err(farey_err)?;
+            let _held = op_reserve("Farey coordinate reply", f.paths.len() as u64 * 512)?;
+            Ok(json!({"basis":f.basis, "paths":f.paths, "terms":f.terms}))
+        }
+        "_farey_sage" => {
+            let mut a = FareyAdmit("Farey presentation", None);
+            let s = sign(v)?;
+            let f = sagebrush_modsym::farey_coordinates(level(v)?, s, &mut a).map_err(farey_err)?;
+            let kept = f.sage_basis(s, &mut a).map_err(farey_err)?;
+            drop(a);
+            let held = op_reserve("Farey basis reply", f.paths.len() as u64 * 896)?;
+            hold_for_reply(held);
+            Ok(json!({"points":f.points(), "kept":kept, "paths":f.paths, "terms":f.terms}))
+        }
+        "_farey_inverse" => {
+            let mut a = FareyAdmit("Farey inverse", None);
+            let f = sagebrush_modsym::farey_coordinates(level(v)?, sign(v)?, &mut a).map_err(farey_err)?;
+            let ids = v["kept"].as_array().ok_or("missing basis")?;
+            if ids.len() != f.space.dim {
+                return Err("wrong basis dimension".into());
+            }
+            let kept = ids.iter().map(|x| x.as_u64().and_then(|i| usize::try_from(i).ok())
+                .ok_or("invalid basis index")).collect::<Result<Vec<_>, _>>()?;
+            let rows = f.sage_inverse(&kept, &mut a).map_err(farey_err)?;
+            let bytes = rows.iter().map(|r| r.len() as u64 * 256).sum::<u64>();
+            if bytes > u(v, "budget")? {
+                return Ok(json!({"need":bytes}));
+            }
+            // Keep the rows covered while serializing the reply.
+            hold_for_reply(op_reserve("Farey inverse reply", bytes)?);
+            Ok(json!({"rows":rows}))
+        }
+        "farey_hecke" => {
+            let h = sagebrush_modsym::farey_hecke(level(v)?, sign(v)?, u(v, "p")?, &mut FareyAdmit("Farey Hecke matrix", None)).map_err(farey_err)?;
+            let d = h.len() as u64;
+            let _held = op_reserve("Farey matrix reply", d.saturating_mul(64 + 80*d))?;
+            let mut rows = Vec::with_capacity(h.len());
+            for row in h {
+                sagebrush_interrupt::check();
+                rows.push(json!(row));
+            }
+            Ok(Value::Array(rows))
         }
         // ---- sagebrush.modsym: weight 2, trivial character, sign +1 ----
         "ec_modsym" => {
@@ -1594,7 +2107,24 @@ fn dispatch(v: &Value) -> Result<Value, String> {
             let (units, bits) = sagebrush_classgroup::nf::cost::probe(kind, u(v, "limbs")?)?;
             Ok(json!({ "units": units.to_string(), "bits": bits }))
         }
+        "miller_bound" | "is_prime_proven" => {
+            use sagebrush_classgroup::nf::miller;
+            let t = v.get("n").and_then(Value::as_str).ok_or("missing hexadecimal integer")?;
+            let _held = typed(sagebrush_ledger::reserve("primality input", 2 * t.len() as u64 + 128).map_err(Into::into))?;
+            let n = BigInt::parse_bytes(t.as_bytes(), 16).ok_or("bad hexadecimal integer")?;
+            if f == "miller_bound" {
+                Ok(json!(typed(miller::miller_bound(&n))?.to_string()))
+            } else {
+                Ok(json!(typed(miller::is_prime_proven(&n))?))
+            }
+        }
         "is_prime" => Ok(json!(sagebrush_classgroup::api::is_prime(&big1(v.get("n"))?))),
+        // ---- integer gcd, extended gcd and inverse (the Sage and Magma layers' route above their crossovers) ----
+        "zz_gcd" | "zz_xgcd" | "zz_invmod" => zz_gcd_op(f, v),
+        // ---- Sage's bernoulli from its crossover: the shared table (engine/bigint exact.rs), admitted ----
+        "bernoulli" => bernoulli_op(v),
+        // ---- Sage's number_of_partitions from its crossover: Hardy-Ramanujan-Rademacher, certified ----
+        "partitions_p" => partitions_p_op(v),
         "nf_data" => {
             let d = typed(sagebrush_classgroup::api::nf_data(&bigs(v.get("f"))?))?;
             Ok(json!({ "degree": d.degree, "r1": d.r1, "r2": d.r2, "disc": d.disc.to_string(), "index": d.index.to_string(),
@@ -1748,6 +2278,27 @@ fn dispatch(v: &Value) -> Result<Value, String> {
             Ok(json!(sagebrush_arith::zmat::det(&a).to_string()))
         }
         "mat_rank" => Ok(json!(sagebrush_arith::zmat::rank(&zmat(v.get("m"))?))),
+        "mat_smith_form" => {
+            // (D, U, V) with U m V = D; "cols" gives the width of a matrix
+            // with no rows
+            let mut a = zmat(v.get("m"))?;
+            if a.rows == 0 {
+                let c = v.get("cols").map_or(Some(0), Value::as_u64).ok_or("'cols' must be a nonnegative integer")?;
+                a.cols = usize::try_from(c).map_err(|_| "'cols' does not fit this target's index size")?;
+            }
+            // (L, before the transforms are allocated: their entries and
+            // D's, 8 bytes each at least, admitted by the memory ledger)
+            let need = sagebrush_arith::smith::floor_bytes(a.rows, a.cols).ok_or("mat_smith_form: the transforms' size overflows")?;
+            let _held = sagebrush_ledger::reserve("the Smith form's transforms", need).map_err(|e| e.to_string())?;
+            let s = sagebrush_arith::smith::smith_form(&a)?;
+            let route = match s.route {
+                sagebrush_arith::smith::Route::Cyclic => "cyclic",
+                sagebrush_arith::smith::Route::Trailing => "trailing",
+                sagebrush_arith::smith::Route::Classical => "classical",
+                sagebrush_arith::smith::Route::Hermite => "hermite",
+            };
+            Ok(json!({ "d": zrows(&s.d, v), "u": zrows(&s.u, v), "v": zrows(&s.v, v), "route": route, "attempts": s.attempts }))
+        }
         "mat_rref" => {
             let (n, den, piv) = sagebrush_arith::zmat::rref(&zmat(v.get("m"))?);
             Ok(json!({ "rows": zrows(&n, v), "den": den.to_string(), "pivots": piv }))
@@ -1778,7 +2329,8 @@ fn dispatch(v: &Value) -> Result<Value, String> {
             if a.rows != a.cols {
                 return Err("mat_charpoly of a non-square matrix".into());
             }
-            Ok(zvec(&sagebrush_arith::zmat::charpoly(&a), v))
+            let c = sagebrush_arith::zmat::charpoly_reserved(&a, |bytes| op_reserve("mat_charpoly", bytes))?;
+            Ok(zvec(&c, v))
         }
         "nmod_charpoly" => {
             // m: rows "a,b;c,d" of entries in [0, p), p a prime below 2^63
@@ -1811,12 +2363,12 @@ fn dispatch(v: &Value) -> Result<Value, String> {
             }
             Ok(zrows(&a.mul(&b), v))
         }
-        // ---- sagebrush.poly: products and gcds in Z[x] ----
-        "poly_mul" => Ok(zvec(
-            &sagebrush_arith::zpoly::mul(&sagebrush_arith::zpoly::trim(bigs(v.get("a"))?), &sagebrush_arith::zpoly::trim(bigs(v.get("b"))?)),
-            v,
-        )),
+        // ---- sagebrush.poly: gcds and exact division in Z[x] (products:
+        // poly_mul, admitted before any parse, series_ops.rs) ----
         "poly_gcd" => Ok(zvec(&sagebrush_arith::zpoly::gcd(&bigs(v.get("a"))?, &bigs(v.get("b"))?), v)),
+        // (the result in hex: 2 bytes per byte, linear to parse; the library
+        // admits it, its string and the reply before the call)
+        "poly_resultant" => Ok(json!(sagebrush_arith::zpoly::resultant(&hex_bigs(v.get("a"))?, &hex_bigs(v.get("b"))?).to_str_radix(16))),
         "poly_divexact" => {
             let a = sagebrush_arith::zpoly::trim(bigs(v.get("a"))?);
             let b = sagebrush_arith::zpoly::trim(bigs(v.get("b"))?);
@@ -1855,6 +2407,27 @@ fn dispatch(v: &Value) -> Result<Value, String> {
                 }).collect::<Vec<_>>());
             }
             Ok(out)
+        }
+        // ---- sagebrush.mf: T_q on S_k(Gamma0(N)) in its echelon basis ----
+        "cusp_hecke_matrix" => {
+            let (n, k) = (level(v)?, weight(v)?);
+            let q = u(v, "q")?;
+            // (a domain bound, prec - 1 below 2^30, not a cost cap: the op's
+            // admission refuses by its lower bound L)
+            let prec = size(v, "prec", None, sagebrush_modsym::linalg::MAX_HECKE_PRIME)?;
+            let new_only = v.get("new_only").and_then(Value::as_bool).unwrap_or(false);
+            let factor = |f: &[BigInt]| sagebrush_poly::try_factor(f).map(|r| r.1);
+            let mut admit = HeckeAdmit(None);
+            // (the units the op tallied, per family: the same on every
+            // target, the kernels' parallel jobs added at their joins)
+            let before = sagebrush_arith::cost::tallied();
+            let h = keeping_internal(&factor, |fac| sagebrush_modsym::hecke_q::cusp_hecke_matrix(n, k, q, prec, new_only, fac, &mut admit))?;
+            let after = sagebrush_arith::cost::tallied();
+            let units: Vec<String> = after.0.iter().zip(before.0).map(|(a, b)| a.wrapping_sub(b).to_string()).collect();
+            Ok(json!({ "dim": h.dim, "pivots": h.pivots, "basis": h.basis.iter().map(|r| big(r)).collect::<Vec<_>>(),
+                       "matrix": h.matrix.iter().map(|r| big(r)).collect::<Vec<_>>(), "den": big(std::slice::from_ref(&h.den))[0], "units": units,
+                       "stats": { "e": h.stats.e, "primes": h.stats.primes, "seeded": h.stats.seeded, "combined": h.stats.combined,
+                                  "rejected": sagebrush_modsym::traces::Reject::ALL.iter().zip(h.stats.rejected).map(|(r, c)| (r.name().to_string(), json!(c))).collect::<serde_json::Map<_, _>>() } }))
         }
         // ---- sagebrush.ap: traces of Frobenius of elliptic curves ----
         "ap" => {
@@ -1990,6 +2563,33 @@ fn dispatch(v: &Value) -> Result<Value, String> {
 }
 
 #[cfg(test)]
+mod panic_record_tests {
+    use super::*;
+
+    #[test]
+    fn the_record_keeps_its_first_bytes_in_whole_characters() {
+        // (the one test that writes the record)
+        let put = |s: &str| {
+            let mut w = PanicRecord(0);
+            let r = std::fmt::Write::write_str(&mut w, s);
+            PANIC_LEN.store(w.0, std::sync::atomic::Ordering::Relaxed);
+            r
+        };
+        assert_eq!(panic_record(), "");
+        assert!(put("index out of bounds: the len is 0 but the index is 4").is_ok());
+        assert_eq!(panic_record(), "index out of bounds: the len is 0 but the index is 4");
+        assert_eq!(sb_panic_len(), 52);
+        // too long: its first PANIC_MAX bytes, then whole characters only
+        let long = format!("{}{}", "a".repeat(PANIC_MAX - 1), "é tail");
+        assert!(put(&long).is_err());
+        assert_eq!(sb_panic_len(), PANIC_MAX);
+        assert_eq!(panic_record(), "a".repeat(PANIC_MAX - 1));
+        assert!(put(&"b".repeat(PANIC_MAX)).is_ok());
+        assert_eq!(panic_record(), "b".repeat(PANIC_MAX));
+    }
+}
+
+#[cfg(test)]
 mod tests {
     use super::call;
 
@@ -2005,7 +2605,7 @@ mod tests {
 
     /// newspace/newforms: an internal error from the factor callback is the
     /// reply's error, flagged internal; a resource refusal keeps
-    /// checked_factor's message (CORR-RANK3-INTERNAL-1, astra2)
+    /// checked_factor's message (CORR-RANK3-INTERNAL-1, the correctness review)
     #[test]
     fn newspace_keeps_an_internal_factor_error() {
         use sagebrush_bigint::BigInt;

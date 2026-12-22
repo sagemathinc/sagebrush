@@ -1,0 +1,22 @@
+{
+ "engine/web/tests/nmod_ops.rs :: caps_and_refusals :: assert!(err(&short(1, ECH_MAX_DIM + 1)).contains(\"rows and cols\")); #0": {
+  "class": "none",
+  "owner": "engine web + finite-field matrices"
+ },
+ "engine/web/tests/nmod_ops.rs :: caps_and_refusals :: assert!(err(&short(ECH_MAX_DIM + 1, 1)).contains(\"rows and cols\")); #0": {
+  "class": "none",
+  "owner": "engine web + finite-field matrices"
+ },
+ "engine/web/tests/nmod_ops.rs :: caps_and_refusals :: assert_eq!(ok(&ech(ECH_MAX_DIM, ECH_MAX_DIM))[\"pivots\"], \"\"); #0": {
+  "class": "none",
+  "owner": "engine web + finite-field matrices"
+ },
+ "engine/web/tests/nmod_ops.rs :: echelon_envelope_constants :: assert_eq!(ECH_MAX_REQUEST, 20_975_616); #0": {
+  "class": "none",
+  "owner": "engine web + finite-field matrices"
+ },
+ "engine/web/tests/nmod_ops.rs :: echelon_envelope_constants :: assert_eq!(ECH_MAX_TEXT, 20 * 1024 * 1024); #0": {
+  "class": "none",
+  "owner": "engine web + finite-field matrices"
+ }
+}

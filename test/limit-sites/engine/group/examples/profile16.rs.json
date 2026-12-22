@@ -1,0 +1,7 @@
+{
+ "engine/group/examples/profile16.rs :: main :: let t0 = Instant::now(); let mut mx = 0; for g in &groups { mx = mx.max(g.blocks_containing(0).unwrap().len()); } println!(\"blocks {:?} (max {})\", t0.elapsed(), mx); #0": {
+  "class": "none",
+  "owner": "Galois groups and permutation groups (engine/galois, engine/group)",
+  "reason": "an invariant's degree and exponent, and an example's printout of the largest number of blocks: computations, not limits (re-spelled for the fallible group API)"
+ }
+}

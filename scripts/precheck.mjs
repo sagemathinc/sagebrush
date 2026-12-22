@@ -31,9 +31,10 @@ export const STEPS = [
   { tier: "quick", ci: true, name: "public text", run: "node scripts/test-public-text.mjs && node scripts/public-text.mjs" },
   { tier: "quick", ci: true, name: "core imports no server code", run: "bun scripts/test-check-no-server-imports.mjs && bun scripts/check-no-server-imports.mjs", needs: "bun" },
   { tier: "quick", ci: true, name: "actions pinned", run: "bun scripts/test-check-action-pins.mjs && bun scripts/check-action-pins.mjs", needs: "bun" },
-  { tier: "quick", ci: true, name: "limits census", run: "python3 test/limit_sites.py --check > census.json || { cat census.json; exit 1; }", leaves: "census.json" },
+  { tier: "quick", ci: true, name: "limits census", run: 'python3 test/limit_sites.py --check ${CENSUS_SINCE:+--since "$CENSUS_SINCE"} > census.json || { cat census.json; exit 1; }', leaves: "census.json" },
   { tier: "quick", ci: true, name: "limits sweep manifest", run: "python3 test/limit_sweep.py verify" },
   { tier: "quick", ci: true, name: "census suites", run: "node scripts/web-tests.mjs run census" },
+  { tier: "quick", ci: true, name: "generated records", run: "node scripts/web-tests.mjs run records" },
   { tier: "quick", ci: true, name: "unsafe inventory", run: "node scripts/unsafe-inventory.mjs --check" },
   { tier: "build", ci: true, name: "CLI build", run: "node scripts/build-cli.mjs" },
   { tier: "build", ci: true, name: "third-party notices", run: "node scripts/third-party-notices.mjs --check" },
@@ -127,7 +128,8 @@ function main(argv) {
     return 0;
   }
   const logs = mkdtempSync(join(tmpdir(), "precheck-"));
-  const env = { ...process.env, PRECHECK_BASE: base };
+  // (the census's base, as CI's: the baseline may only shrink against the branch's merge base)
+  const env = { ...process.env, PRECHECK_BASE: base, CENSUS_SINCE: process.env.CENSUS_SINCE || base };
   const results = [];
   const ciLines = workflowLines();
   const run = (s) => {

@@ -28,7 +28,7 @@ export const RETRIES = 2;
 export const FLOOR_SQL = "SELECT (SELECT c FROM client_floor WHERE kind = 'reload') AS r, c, epoch, state, set_at FROM client_floor WHERE kind = 'compat'";
 const MAX = 2 ** 31 - 1;
 
-/** The release registry bundled with this Worker: n -> core sha (releases.json, checked by scripts/check-releases.mjs) */
+/** The release registry bundled with this Worker: n -> core sha (the frozen releases.json, then every master commit the release build adds: web/cloud/deploy/release-id.mjs registry) */
 let REGISTRY: ReadonlyMap<number, string> = new Map((RELEASES as { n: number; core: string }[]).map((e) => [e.n, e.core]));
 export const registry = () => REGISTRY;
 /** Tests only (test mode): another registry, and another served release (the bundled ones otherwise) */

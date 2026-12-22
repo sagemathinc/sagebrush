@@ -137,3 +137,21 @@ test("ff.embed_max bounds #92's splitting fields too: at the bit pre-check (EMBE
   boundary("sage", "ff.embed_max", 512, s2, "ADMITTED 512", sageRefusal, true);
   assert.ok(run("sage", s2, { "ff.embed_max": 256 }).out.includes(sageRefusal));
 });
+
+test("a vector's coercion between finite fields shares one ff.work budget; Resultant says an embedding bound's refusal as it is", () => {
+  // (two entries of 96,096 cops each: one budget of 100,000 refuses the vector, unlimited admits it)
+  const src = "F<a> := GF(4); G<b> := GF(2, 10); V := Parent(Matrix(F, 1, 2, [0, 0])[1]); print V!Matrix(G, 1, 2, [b^341, b^682])[1];\n";
+  // (its entries padded to one width, as Magma prints it: "(  a a^2)")
+  const yes = run("magma", src, null);
+  assert.match(yes.out, /\(\s*a a\^2\)/, yes.out);
+  const no = run("magma", src, { "ff.work": 100000 });
+  assert.ok(no.out.includes("not supported yet") && !/\(\s*a a\^2\)/.test(no.out), no.out);
+  // (an entry not in the field said at once, before a later entry's work: Magma's coercion error at the same cap)
+  const bad = "F<a> := GF(4); G<b> := GF(2, 10); V := Parent(Matrix(F, 1, 2, [0, 0])[1]); print V!Matrix(G, 1, 2, [b, b^682])[1];\n";
+  assert.ok(run("magma", bad, { "ff.work": 100000 }).out.includes("Cannot coerce element from source coefficent ring into the destination coefficient ring"));
+  // (GF(2^10) past ff.embed_max = 256: the bound's refusal, never Magma's Bad argument types)
+  const res = "G<a> := GF(4); H<b> := GF(2, 10); P<x> := PolynomialRing(H); print Resultant(x, a) eq b^341;\n";
+  assert.ok(run("magma", res, null).out.includes("true"));
+  const capped = run("magma", res, { "ff.embed_max": 256 });
+  assert.ok(capped.out.includes("not supported yet") && !capped.out.includes("Bad argument types"), capped.out);
+});

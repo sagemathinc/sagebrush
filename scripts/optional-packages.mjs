@@ -2,7 +2,8 @@
 // Optional packages (optional/<name>/; plan-modular-packages-r4): check them,
 // lint them against the Core API contract, and build package sets.  None of
 // this is part of the core's build: optional/ is outside the build id, the
-// worker's manifest and the CLI bundle, and its CI tier is optional.yml.
+// worker's manifest and the CLI bundle. optional.yml checks package changes,
+// and the Node conformance suite also checks pandas against core changes.
 //
 //   node scripts/optional-packages.mjs check [NAME...]
 //       each package's sagebrush.json, its pins, and the contract lint (§5)
@@ -17,12 +18,13 @@
 // parser (src/parse.ts), and checks every reference against
 // core-api-surface.json (scripts/core-api-surface.mjs).
 import { createHash } from "node:crypto";
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
 import { existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { dirname, join, relative } from "node:path";
+import { dirname, join, relative, resolve } from "node:path";
 import { createRequire } from "node:module";
 import { fileURLToPath } from "node:url";
+import { expectedPass } from "./numeric-corpus.mjs";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const require = createRequire(import.meta.url);
@@ -77,7 +79,7 @@ export function readOptional(rootDir = root, names = null) {
       out.push(readJsPackage(rootDir, dir, at, m, bad));
       continue;
     }
-    const known = new Set(["name", "version", "kind", "sagebrush", "modes", "python", "requires", "private_prefix", "provides", "distribution", "oracle", "files"]);
+    const known = new Set(["name", "version", "kind", "sagebrush", "modes", "python", "requires", "optional_requires", "private_prefix", "provides", "distribution", "oracle", "files"]);
     for (const k of Object.keys(m)) if (!known.has(k)) bad(`unknown field ${k}`);
     if (m.name !== `@sagebrush/${dir}`) bad(`name must be @sagebrush/${dir}`);
     if (typeof m.version !== "string" || !/^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$/.test(m.version)) bad("version must be MAJOR.MINOR.PATCH");
@@ -88,6 +90,16 @@ export function readOptional(rootDir = root, names = null) {
     if (!py || !safePath(py.root)) bad("python.root must be a directory inside the package");
     if (!Array.isArray(py.modules) || !py.modules.length || !py.modules.every((x) => typeof x === "string" && x.split(".").every((s) => IDENT.test(s)))) bad("python.modules must be module names");
     if (!Array.isArray(m.requires) || !m.requires.every((r) => typeof r === "string" && /^@sagebrush\/[a-z0-9][a-z0-9-]*@\d+\.\d+\.\d+$/.test(r))) bad("requires lists exact package ids");
+    // (packages it imports only on some calls, as scikit-learn imports pandas: used as a required package's public
+    // names, but not in the set's requires, so they are fetched when imported, not with the package)
+    if (m.optional_requires !== undefined) {
+      if (!Array.isArray(m.optional_requires) || !m.optional_requires.every((r) => typeof r === "string" && /^@sagebrush\/[a-z0-9][a-z0-9-]*@\d+\.\d+\.\d+$/.test(r))) bad("optional_requires lists exact package ids");
+      if (new Set(m.optional_requires).size !== m.optional_requires.length) bad("optional_requires lists a package twice");
+      for (const r of m.optional_requires) {
+        if (m.requires.includes(r)) bad(`${r} is in both requires and optional_requires`);
+        if (r.slice(0, r.lastIndexOf("@")) === m.name) bad("optional_requires names the package itself");
+      }
+    }
     if (typeof m.private_prefix !== "string" || !/^_[a-z][a-z0-9]*_$/.test(m.private_prefix)) bad('private_prefix must look like "_name_"');
     if (m.provides !== undefined && (typeof m.provides !== "object" || Array.isArray(m.provides))) bad("provides must be {class: {method: [argument]}}");
     // (the distribution the package stands for, as PyPI names it: importlib.metadata.version(name) answers its version)
@@ -226,6 +238,16 @@ export async function buildJsModule(p, rootDir = root) {
 
 const BANNED_NAMES = new Set(["eval", "exec", "compile", "getattr", "setattr", "delattr", "hasattr", "vars", "globals", "locals", "dir", "__import__", "__builtins__", "breakpoint"]);
 const BANNED_MODULES = new Set(["importlib", "builtins", "inspect", "ctypes", "gc"]);
+// (a banned module's read-only submodules: a package's files and a distribution's version, never a module object or
+// a namespace; they take the core-module check as any other module, and the rest of their parent stays banned)
+const READONLY_SUBMODULES = ["importlib.resources", "importlib.metadata"];
+const readonlyModule = (name) => READONLY_SUBMODULES.some((m) => name === m || name.startsWith(m + "."));
+const bannedModule = (name) => BANNED_MODULES.has(name.split(".")[0]) && !readonlyModule(name);
+// (importlib.metadata's read-only names: a distribution's version, metadata, requirements and files. Its other names
+// reach code: EntryPoint(...).load(), entry_points(), a Distribution's entry_points, and its own import of
+// import_module are a dynamic import and a getattr; the branch's security review)
+const METADATA_READONLY = new Set(["version", "metadata", "requires", "files", "packages_distributions", "PackageNotFoundError"]);
+const metadataName = (target) => (target.startsWith("importlib.metadata.") ? target.slice("importlib.metadata.".length).split(".")[0] : null);
 const BANNED_ATTRS = new Set(["__dict__", "__getattribute__", "__setattr__", "__delattr__", "__globals__", "__code__", "__closure__", "__builtins__", "__subclasses__", "__mro__", "__bases__", "_getframe"]);
 
 function nodes(tree, visit) {
@@ -256,14 +278,16 @@ export function lintPackage(pkg, api, others = []) {
   const ownTop = new Set([...own].map((m) => m.split(".")[0]));
   // (the modules of the packages it requires, as their manifests list them)
   const required = new Set();
-  for (const r of pkg.manifest.requires ?? []) {
+  // (and of those it imports only on some calls, optional_requires: the same rules)
+  const deps = (pkg.manifest.requires ?? []).concat(pkg.manifest.optional_requires ?? []);
+  for (const r of deps) {
     const dep = others.find((o) => o.id === r && o.kind !== "js");
     if (dep) for (const m of dep.manifest.python.modules) required.add(m);
   }
   const requiredModule = (name) => required.has(name);
   // (the modules of every other package read with it: one it doesn't require is never its to import, declared or not)
   const foreign = new Set();
-  for (const o of others) if (o.kind !== "js" && o.id !== pkg.id && !(pkg.manifest.requires ?? []).includes(o.id)) for (const m of o.manifest.python.modules) foreign.add(m);
+  for (const o of others) if (o.kind !== "js" && o.id !== pkg.id && !deps.includes(o.id)) for (const m of o.manifest.python.modules) foreign.add(m);
   const foreignModule = (name) => foreign.has(name) && !own.has(name);
   const prefix = pkg.manifest.private_prefix;
   const coreModule = (name) => Object.hasOwn(api.modules, name);
@@ -273,7 +297,7 @@ export function lintPackage(pkg, api, others = []) {
   // (a declared dynamic access waives its finding and is a use of the core
   // name it reaches, "access" (else its target), in its stated call form,
   // "call": [parameter names], or else at that name's maximum parameter
-  // level: §5.3, §6.2, astra's CORR-PR68-2)
+  // level: §5.3, §6.2, the correctness review's CORR-PR68-2)
   // (a finding no declaration waives: another package's private names and changes to its modules, which a reviewed
   // exception may never reach)
   const hard = (file, line, construct, target, message) => findings.push({ file, line, construct, target, message, hard: true });
@@ -298,11 +322,13 @@ export function lintPackage(pkg, api, others = []) {
     const coreAlias = new Map(); // local name -> "module" or "module.attr"
     const requiredAlias = new Set(); // local names bound to a required package's modules or names
     const requiredModules = new Map(); // local name -> the required module it is bound to
+    const ownModules = new Set(); // local names bound to the package's own modules
     nodes(tree, (n) => {
       if (n.k === "Import") {
         for (const a of n.names) {
           const parts = a.name.split(".");
-          if (!ownTop.has(parts[0])) {
+          if (ownTop.has(parts[0])) ownModules.add(a.asname ?? parts[0]);
+          else {
             if (requiredModule(a.name)) {
               if (parts.some((p) => p.startsWith("_"))) hard(file, n.line, "import", a.name, `imports the private module ${a.name} of a required package`);
               else {
@@ -316,13 +342,19 @@ export function lintPackage(pkg, api, others = []) {
               continue;
             }
             if (parts.some((p) => p.startsWith("_"))) flag(file, n.line, "import", a.name, `imports the private module ${a.name}`);
-            if (BANNED_MODULES.has(parts[0])) flag(file, n.line, "import", a.name, `imports ${a.name}, a reflection or dynamic-import module`);
+            if (bannedModule(a.name)) flag(file, n.line, "import", a.name, `imports ${a.name}, a reflection or dynamic-import module`);
+            // (import importlib.resources binds importlib itself, in whatever scope it runs: only the as form binds
+            // just the read-only submodule)
+            else if (!a.asname && bannedModule(parts[0])) flag(file, n.line, "import", a.name, `import ${a.name} binds ${parts[0]}, a reflection or dynamic-import module: import ${a.name} as a name, or from ${a.name} import its names`);
             else if (!coreModule(a.name)) flag(file, n.line, "import", a.name, `${a.name} is not a public core module (core-api-surface.json)`);
+            // (the module itself is a use, at its level, whether or not a name of it is)
+            else uses.push({ file, line: n.line, target: a.name, bound: null });
             coreAlias.set(a.asname ?? parts[0], a.asname ? a.name : parts[0]);
           }
         }
       } else if (n.k === "ImportFrom") {
         const mod = n.module ?? "";
+        if (n.level === 0 && ownTop.has(mod.split(".")[0])) for (const a of n.names) if (own.has(`${mod}.${a.name}`)) ownModules.add(a.asname ?? a.name);
         if (n.level > 0 || ownTop.has(mod.split(".")[0])) return;
         if (requiredModule(mod)) {
           if (mod.split(".").some((p) => p.startsWith("_"))) {
@@ -344,7 +376,8 @@ export function lintPackage(pkg, api, others = []) {
           return;
         }
         if (mod.split(".").some((p) => p.startsWith("_"))) flag(file, n.line, "import", mod, `imports from the private module ${mod}`);
-        if (BANNED_MODULES.has(mod.split(".")[0])) flag(file, n.line, "import", mod, `imports from ${mod}, a reflection or dynamic-import module`);
+        // (from importlib import resources: only read-only submodules from a banned module)
+        if (bannedModule(mod) && !n.names.every((a) => readonlyModule(`${mod}.${a.name}`))) flag(file, n.line, "import", mod, `imports from ${mod}, a reflection or dynamic-import module`);
         else if (!coreModule(mod)) flag(file, n.line, "import", mod, `${mod} is not a public core module (core-api-surface.json)`);
         for (const a of n.names) {
           if (a.name === "*") flag(file, n.line, "import", mod + ".*", "from ... import * hides which core names are used");
@@ -418,6 +451,33 @@ export function lintPackage(pkg, api, others = []) {
         if (m !== null) hard(file, n.line, "escape", m, `uses ${m}, a required package's module, other than as the base of an attribute`);
       }
     });
+    // (how many times each name is bound anywhere in the file: an import, an assignment or other store, a def or
+    // class, a parameter, an except or match capture. A name bound more than once may be a local callable, not the
+    // core one, where a call is made: the lint doesn't follow scopes, so it checks a call's arguments only through a
+    // name bound once)
+    const bindings = new Map();
+    const bind = (name) => bindings.set(name, (bindings.get(name) ?? 0) + 1);
+    const walkAll = (x, visit) => {
+      if (x === null || typeof x !== "object") return;
+      if (Array.isArray(x)) for (const y of x) walkAll(y, visit);
+      else {
+        visit(x);
+        for (const v of Object.values(x)) walkAll(v, visit);
+      }
+    };
+    walkAll(tree, (x) => {
+      if (x.k === "Import") for (const a of x.names) bind(a.asname ?? a.name.split(".")[0]);
+      else if (x.k === "ImportFrom") for (const a of x.names) bind(a.asname ?? a.name);
+      if ((x.k === "FunctionDef" || x.k === "AsyncFunctionDef" || x.k === "ClassDef") && typeof x.name === "string") bind(x.name);
+      // (an except handler: {type, name, body}, with no k)
+      if (x.k === undefined && typeof x.name === "string" && "body" in x && "type" in x) bind(x.name);
+      // (a def's or lambda's parameters)
+      if (x.k === undefined && "posonly" in x && Array.isArray(x.args)) {
+        for (const a of [...x.args, ...(x.kwonly ?? [])]) bind(a.name);
+        for (const v of [x.vararg, x.kwarg]) if (typeof v === "string") bind(v);
+      }
+      for (const t of [...(Array.isArray(x.targets) ? x.targets : []), x.target, x.optional_vars]) for (const name of boundNames(t, [])) bind(name);
+    });
     // the resolved core target of an expression, or null
     const resolve = (e) => {
       if (e?.k === "Name") return coreAlias.get(e.id) ?? null;
@@ -428,6 +488,71 @@ export function lintPackage(pkg, api, others = []) {
       return null;
     };
     const rootName = (e) => (e?.k === "Attribute" ? rootName(e.value) : e?.k === "Name" ? e.id : null);
+    // (importlib.resources.files(anchor) imports the module a string anchor names: a literal one is checked as an
+    // import of it, and a computed one is a dynamic import; a module object, __name__, __package__ or no anchor
+    // imports nothing the package hasn't)
+    const RESOURCE_FILES = "importlib.resources.files";
+    // (the lint's aliases are per file, not per scope: every import binding of each name, by what it imports, and the
+    // names bound some other way anywhere in the file, as a parameter, an assignment target and so on)
+    const importKeys = new Map(), otherBound = new Set();
+    const bindTargets = (t) => {
+      if (typeof t === "string") otherBound.add(t);
+      else if (t?.k === "Name") otherBound.add(t.id);
+      else if (t?.k === "Tuple" || t?.k === "List") for (const y of t.elts ?? []) bindTargets(y);
+      else if (t?.k === "Starred") bindTargets(t.value);
+    };
+    const bindArgs = (a) => {
+      for (const x of [...(a?.args ?? []), ...(a?.kwonly ?? [])]) otherBound.add(x.name);
+      for (const x of [a?.vararg, a?.kwarg]) if (typeof x === "string") otherBound.add(x);
+    };
+    nodes(tree, (n) => {
+      const key = (name, k) => (importKeys.get(name) ?? importKeys.set(name, new Set()).get(name)).add(k);
+      if (n.k === "Import") for (const a of n.names) key(a.asname ?? a.name.split(".")[0], a.asname ? a.name : a.name.split(".")[0]);
+      else if (n.k === "ImportFrom") for (const a of n.names) key(a.asname ?? a.name, `${".".repeat(n.level ?? 0)}${n.module ?? ""}.${a.name}`);
+      else if (n.k === "Assign" || n.k === "Delete") for (const t of n.targets ?? []) bindTargets(t);
+      else if (n.k === "AugAssign" || n.k === "AnnAssign" || n.k === "NamedExpr" || n.k === "For" || n.k === "AsyncFor" || n.k === "comprehension") bindTargets(n.target);
+      else if (n.k === "Comp") for (const g of n.generators ?? []) bindTargets(g.target);
+      else if (n.k === "With" || n.k === "AsyncWith") for (const i of n.items ?? []) bindTargets(i.target);
+      else if (n.k === "withitem") bindTargets(n.optional_vars);
+      else if (n.k === "Try") for (const h of n.handlers ?? []) bindTargets(h.name);
+      else if (n.k === "FunctionDef" || n.k === "AsyncFunctionDef" || n.k === "Lambda" || n.k === "ClassDef") {
+        if (n.name) otherBound.add(n.name);
+        bindArgs(n.args);
+      }
+    });
+    // (every core name an expression may be, through any import binding of its root name)
+    const mayResolve = (e) => {
+      if (e?.k === "Name") return [...(importKeys.get(e.id) ?? [])];
+      if (e?.k === "Attribute") return mayResolve(e.value).map((b) => `${b}.${e.attr}`);
+      return [];
+    };
+    const mayBeFiles = (e) => resolve(e) === RESOURCE_FILES || mayResolve(e).includes(RESOURCE_FILES);
+    // (a name the anchor's value comes from only through one import: elsewhere it may be bound to anything)
+    const importedOnly = (a) => {
+      const r = rootName(a);
+      return r !== null && !otherBound.has(r) && importKeys.get(r)?.size === 1;
+    };
+    const checkAnchor = (line, a) => {
+      if (a === undefined || (a.k === "Name" && (a.id === "__name__" || a.id === "__package__") && !otherBound.has(a.id))) return;
+      if (a.k === "Const" && a.value?.t === "str") {
+        const name = a.value.v, parts = name.split(".");
+        if (ownTop.has(parts[0])) return;
+        if (requiredModule(name)) {
+          if (parts.some((p) => p.startsWith("_"))) hard(file, line, "import", name, `files(${JSON.stringify(name)}) imports the private module ${name} of a required package`);
+        } else if (foreignModule(name)) hard(file, line, "import", name, `files(${JSON.stringify(name)}) imports ${name}, a module of a package it doesn't require`);
+        else {
+          if (parts.some((p) => p.startsWith("_"))) flag(file, line, "import", name, `files(${JSON.stringify(name)}) imports the private module ${name}`);
+          if (bannedModule(name)) flag(file, line, "import", name, `files(${JSON.stringify(name)}) imports ${name}, a reflection or dynamic-import module`);
+          else if (!coreModule(name)) flag(file, line, "import", name, `files(${JSON.stringify(name)}) imports ${name}, not a public core module (core-api-surface.json)`);
+          // (the module it imports is a use, at its level)
+          else uses.push({ file, line, target: name, bound: null });
+        }
+        return;
+      }
+      const r = resolve(a);
+      if (importedOnly(a) && ((r !== null && coreModule(r)) || (a.k === "Name" && ownModules.has(a.id)) || requiredModuleOf(a) !== null)) return;
+      flag(file, line, "import", RESOURCE_FILES, "files() with a computed anchor imports a module named at run time: pass a module, or its name as a literal");
+    };
     // (the name an attribute or item of a required package's binding starts from: xs[0].attr is xs's)
     const requiredRoot = (e) => (e?.k === "Attribute" || e?.k === "Subscript" ? requiredRoot(e.value) : e?.k === "Name" ? e.id : null);
     // the names and attributes stored to, and those only read as the start of
@@ -436,7 +561,7 @@ export function lintPackage(pkg, api, others = []) {
     // the exact argument nodes of a reviewed dynamic access, such as the m of a
     // declared getattr(m, "f"): they reach what the declaration says and no more,
     // so they are not escapes. Only those nodes: any other reference on the same
-    // line is judged on its own (astra's CORR-PR68-2 on 18a26195).
+    // line is judged on its own (the correctness review's CORR-PR68-2 on 18a26195).
     const declaredArgs = new Set();
     const stored = (x) => {
       if (x?.k === "Tuple" || x?.k === "List") for (const y of x.elts ?? []) stored(y);
@@ -480,8 +605,12 @@ export function lintPackage(pkg, api, others = []) {
       if (n.k === "Call") {
         const t = resolve(n.func);
         const unpack = (n.args ?? []).some((a) => a.k === "Starred") || (n.keywords ?? []).some((k) => k.arg === null);
+        if (mayBeFiles(n.func)) {
+          if (unpack) flag(file, n.line, "import", RESOURCE_FILES, "files() with unpacked arguments imports a module named at run time");
+          else checkAnchor(n.line, (n.args ?? [])[0] ?? (n.keywords ?? []).find((k) => k.arg === "anchor" || k.arg === "package")?.value);
+        }
         const bound = { npos: (n.args ?? []).filter((a) => a.k !== "Starred").length, kw: (n.keywords ?? []).filter((k) => k.arg !== null).map((k) => k.arg), unpack };
-        if (t !== null) uses.push({ file, line: n.line, target: t, bound });
+        if (t !== null) uses.push({ file, line: n.line, target: t, bound, checked: bindings.get(rootName(n.func)) === 1 });
         // (a method call on a receiver the lint can't type: every core member of that name counts, §6.2)
         else if (n.func?.k === "Attribute" && !n.func.attr.startsWith("_")) uses.push({ file, line: n.line, target: "*." + n.func.attr, bound });
       }
@@ -490,6 +619,10 @@ export function lintPackage(pkg, api, others = []) {
       if ((n.k === "Name" || n.k === "Attribute") && !notEscaping.has(n) && !declaredArgs.has(n)) {
         const t = resolve(n);
         if (t !== null) uses.push({ file, line: n.line, target: t, bound: "any" });
+        // (files, or its module, passed or stored is called where its anchor can't be checked)
+        if (mayBeFiles(n) || t === "importlib.resources" || mayResolve(n).includes("importlib.resources")) flag(file, n.line, "import", t, `${t} passed, returned or stored: the module files() imports can't be checked`);
+        // (and importlib.metadata itself: its names that reach code can't be checked where it is passed to)
+        else if (t === "importlib.metadata" || mayResolve(n).includes("importlib.metadata")) flag(file, n.line, "import", t, `${t} passed, returned or stored: which of its names are used can't be checked (an entry point's load is a dynamic import)`);
       } else if (n.k === "Attribute") {
         const t = resolve(n);
         if (t !== null) uses.push({ file, line: n.line, target: t, bound: null });
@@ -499,11 +632,21 @@ export function lintPackage(pkg, api, others = []) {
   // core_req: the highest level any use needs (§6.2)
   let level = 1;
   for (const u of uses) {
+    const md = metadataName(u.target);
+    if (md !== null && !METADATA_READONLY.has(md)) {
+      findings.push({ file: u.file, line: u.line, construct: "import", target: u.target, hard: true, message: `${u.target}: importlib.metadata allows only its read-only names (${[...METADATA_READONLY].join(", ")}); ${md} reaches code (an entry point's load is a dynamic import)` });
+      continue;
+    }
     const l = useLevel(api, u);
     if (l === null) {
       // (a reviewed declaration may waive it, as it may the other findings: one exact line and target)
       if (!u.target.startsWith("*.") && !u.declared && !referenceWaiver(u.file, u.line, u.target)) findings.push({ file: u.file, line: u.line, construct: "reference", target: u.target, message: `${u.target} is not in the Core API (core-api-surface.json)` });
-    } else level = Math.max(level, l);
+    } else {
+      level = Math.max(level, l);
+      // (a call no recorded signature accepts fails at run time, at any level)
+      // (only through a name bound once in its file; a reviewed declaration of construct "call" waives it)
+      if (u.checked && !declaration(u.file, u.line, "call", u.target)) for (const message of unboundArgs(api, u)) findings.push({ file: u.file, line: u.line, construct: "call", target: u.target, message });
+    }
   }
   return { findings, uses, level };
 }
@@ -535,12 +678,36 @@ function deepLevel(e) {
   for (const m of Object.values(e.members ?? {})) l = Math.max(l, deepLevel(m));
   return l;
 }
+// the arguments of a call that its entry's recorded parameters can't take: a
+// keyword that names no parameter, with no **kwargs to take it, or positional
+// arguments past the last positional parameter, with no *args (a call through
+// * or ** unpacking, or on a receiver the lint can't type, isn't checked), or a
+// keyword naming a parameter a positional argument already filled
+export function unboundArgs(api, use) {
+  const b = use.bound;
+  if (!b || b === "any" || b.unpack || use.target.startsWith("*.")) return [];
+  const params = entryFor(api, use.target)?.params;
+  if (!Array.isArray(params)) return [];
+  // (a leading self or cls parameter may be filled by Python, for a bound method or a classmethod, or by the
+  // caller, for a plain function or Cls.method(obj, ...): the surface doesn't say which, so it counts as the
+  // caller's, and a call one positional argument over through a bound receiver isn't caught)
+  const out = [];
+  const positional = params.filter((p) => p.kind === "posonly" || p.kind === "pos");
+  if (b.npos > positional.length && !params.some((p) => p.kind === "varargs")) out.push(`${use.target} takes at most ${positional.length} positional argument${positional.length === 1 ? "" : "s"}, not ${b.npos}`);
+  const filled = new Set(positional.slice(0, b.npos));
+  for (const kw of b.kw) {
+    const p = params.find((q) => q.name === kw && q.kind !== "posonly" && q.kind !== "varargs" && q.kind !== "varkw");
+    if (p && filled.has(p)) out.push(`${use.target} gets two values for ${kw}: a positional argument and the keyword`);
+    else if (!p && !params.some((q) => q.kind === "varkw")) out.push(`${use.target} has no parameter ${kw}`);
+  }
+  return out;
+}
 // the level a use needs: the entry's since and its bound parameters' (§6.2);
 // bound null is a bare reference (an import, or the start of a longer one),
 // bound "any" one that may be called with every parameter. An escaping core
 // name (an alias, passed or stored) can be used later in ways the lint can't
 // follow, so it takes the highest level of everything reachable from it: a
-// class's members too, and a module's every name and submodule (astra's
+// class's members too, and a module's every name and submodule (the correctness review's
 // CORR-PR68-2 on c6580f48: `n = m; n.f(1, extra=True)`).
 export function useLevel(api, use) {
   if (use.bound === "any" && !use.target.startsWith("*.")) {
@@ -609,6 +776,16 @@ export async function buildSet(pkgs, api, outDir, { pre = null, costs = null } =
   const ix = { format: "sagebrush-pkgset", v: pkgs.some((p) => p.kind === "js") ? 2 : 1, core_api: api.api, packages: {} };
   const meta = {};
   const jsChunks = new Map();
+  // (a package's optional_requires are linted as its requires are, whether or not this set holds them: read from
+  // optional/ when it doesn't)
+  const lintWith = [...pkgs];
+  for (const p of pkgs) {
+    for (const r of p.manifest?.optional_requires ?? []) {
+      if (lintWith.some((o) => o.id === r)) continue;
+      const dir = r.slice("@sagebrush/".length, r.lastIndexOf("@"));
+      if (existsSync(join(root, "optional", dir, "sagebrush.json"))) lintWith.push(...readOptional(root, [dir]).filter((o) => o.id === r));
+    }
+  }
   for (const p of pkgs) {
     if (p.kind === "js") {
       const m = await buildJsModule(p);
@@ -617,7 +794,7 @@ export async function buildSet(pkgs, api, outDir, { pre = null, costs = null } =
       ix.packages[p.id] = { dir: p.dir, js: { ...ref, host_req: m.host_req } };
       continue;
     }
-    const lint = lintPackage(p, api, pkgs);
+    const lint = lintPackage(p, api, lintWith);
     if (lint.findings.length) throw new Error(`${p.id}: the contract lint failed:\n` + lint.findings.map((f) => `  ${f.file}:${f.line} ${f.message}`).join("\n"));
     const files = {};
     for (const [f, text] of Object.entries(p.files)) files[f] = sha256(Buffer.from(text, "utf8"));
@@ -671,6 +848,35 @@ function recordPre(outDir, S, pkgs) {
   } finally {
     rmSync(tmp, { recursive: true, force: true });
   }
+}
+
+// Each program gets timeoutMs (120 s by default; the slowest, test_budget_map.py,
+// takes about 12 s on an idle 4-vCPU machine). One that runs past it is killed
+// and counted as failing, so the ratchet names it instead of the run stopping.
+// (SIGKILL: spawnSync waits for the child to exit, so a SIGTERM the program
+// ignored would hang the run with no name)
+// (write: --write-expected; a pinned program that now fails or timed out keeps its pin and the write is refused,
+// unless allowDrop, --allow-drop)
+function testPandas(dir, cli, set, write, timeoutMs = 120_000, allowDrop = false) {
+  const rows = {};
+  for (const name of readdirSync(dir).filter(f => /^test_.*\.py$/.test(f)).sort()) {
+    const limits = name.replace(/\.py$/, ".limits.json");
+    const want = readFileSync(join(dir, name.replace(/\.py$/, ".out")), "utf8");
+    const run = spawnSync(process.execPath, [cli, ...(existsSync(join(dir, limits)) ? ["--limits", limits] : []),
+      "--pkgset", set, name], { cwd: dir, encoding: "utf8", timeout: timeoutMs, killSignal: "SIGKILL" });
+    if (run.error?.code === "ETIMEDOUT") {
+      rows[name] = false;
+      console.log(`${name}: TIMEOUT (killed after ${timeoutMs / 1000} s)`);
+      continue;
+    }
+    if (run.error) throw new Error(`${name}: ${run.error.message}`);
+    if (run.signal) throw new Error(`${name}: Sagebrush killed by ${run.signal}`);
+    const pass = run.status === 0 && run.stdout === want;
+    rows[name] = pass;
+    if (!pass) console.log(`${name}: DIFF (exit ${run.status})\n--- expected\n${want}--- got\n${run.stdout}${run.stderr}`);
+  }
+  const update = 'node scripts/optional-packages.mjs test --pkgset "$PKGSET" --write-expected pandas';
+  console.log(`pandas: ${expectedPass(join(dir, "expected-pass.json"), rows, update, write, undefined, allowDrop)}`);
 }
 
 export function loadApi(rootDir = root) {
@@ -730,12 +936,29 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
       // test_<name>.limits.json, when present, is that test's --limits file
       const set = opt("--pkgset");
       if (!set) throw new Error("test needs --pkgset DIR/pkgset/<S>.json");
-      const cli = join(root, "build", "cli", "pyjs.cjs");
+      const cli = resolve(opt("--cli") ?? join(root, "build", "cli", "pyjs.cjs"));
+      const write = flag("--write-expected");
+      const allowDrop = flag("--allow-drop");
+      // (--timeout SECONDS: each pandas program's, 120 by default)
+      const timeout = opt("--timeout");
+      if (timeout !== null && !(Number(timeout) > 0)) throw new Error("--timeout needs a positive number of seconds");
+      // (checked once every option is taken out of rest, so that options come in any order)
+      if (write && (rest.length !== 1 || rest[0] !== "pandas")) throw new Error("--write-expected requires pandas");
+      if (allowDrop && !write) throw new Error("--allow-drop needs --write-expected");
       let bad = 0;
       for (const p of readOptional(root, rest)) {
         // (a js package's tests run in a browser: web/shell/test-shell.mjs)
         if (p.kind === "js") continue;
         const tdir = join(root, "optional", p.dir, "tests");
+        if (p.dir === "pandas") {
+          try {
+            testPandas(tdir, cli, set, write, timeout === null ? undefined : Number(timeout) * 1000, allowDrop);
+          } catch (e) {
+            console.error(e.message);
+            bad++;
+          }
+          continue;
+        }
         if (!existsSync(tdir)) continue;
         const known = existsSync(join(root, "optional", p.dir, "known.json")) ? JSON.parse(readFileSync(join(root, "optional", p.dir, "known.json"), "utf8")).tests ?? [] : [];
         for (const t of readdirSync(tdir).filter((f) => /^test_.*\.py$/.test(f)).sort()) {
@@ -764,7 +987,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
       }
       process.exit(bad ? 1 : 0);
     } else {
-      console.error("usage: optional-packages.mjs check [NAME...] | build --out DIR [--pre] [--costs FILE] [NAME...] | test --pkgset FILE [NAME...]");
+      console.error("usage: optional-packages.mjs check [NAME...] | build --out DIR [--pre] [--costs FILE] [NAME...] | test --pkgset FILE [--cli FILE] [--write-expected [--allow-drop]] [--timeout SECONDS] [NAME...]");
       process.exit(2);
     }
   } catch (e) {

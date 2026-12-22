@@ -1,0 +1,42 @@
+{
+ "engine/poly/src/modp.rs ::  :: use crate::budget::{big_bytes, limbs, FResult, Reservation}; #0": {
+  "class": "none",
+  "owner": "polynomial factorization",
+  "reason": "the modular phase's budget parameter, imports and work bounds; its reservations and debits refuse through the engine Budget's own sites; refuses nothing itself"
+ },
+ "engine/poly/src/modp.rs ::  :: use crate::{clog2, Budget, FPoly, Rng}; #0": {
+  "class": "none",
+  "owner": "polynomial factorization",
+  "reason": "the modular phase's budget parameter, imports and work bounds; its reservations and debits refuse through the engine Budget's own sites; refuses nothing itself"
+ },
+ "engine/poly/src/modp.rs :: edf :: pub(crate) fn edf(b: &Budget, fp: &Fp, g: &[u64], d: usize, rng: &mut Rng, out: &mut Vec<FPoly>) -> FResult<()> { #0": {
+  "class": "none",
+  "owner": "polynomial factorization",
+  "reason": "the modular phase's budget parameter, imports and work bounds; its reservations and debits refuse through the engine Budget's own sites; refuses nothing itself"
+ },
+ "engine/poly/src/modp.rs :: edf_by :: pub(crate) fn edf_by(b: &Budget, fp: &Fp, g: &[u64], d: usize, rng: &mut Rng, out: &mut Vec<FPoly>, force: Option<EdfRoute>) -> FResult<()> { #0": {
+  "class": "none",
+  "owner": "polynomial factorization",
+  "reason": "the modular phase's budget parameter, imports and work bounds; its reservations and debits refuse through the engine Budget's own sites; refuses nothing itself"
+ },
+ "engine/poly/src/modp.rs :: new :: let tl = table_len(len).ok_or_else(|| b.refuse(\"memory (overflow)\", u64::MAX, 0))?; #0": {
+  "class": "2",
+  "disposition": {
+   "2": {
+    "route": "engine-budget-memory"
+   }
+  },
+  "owner": "polynomial factorization",
+  "reason": "the modular phase's transform-table length overflowing a word: refused as memory through the engine Budget, before any table is built"
+ },
+ "engine/poly/src/modp.rs :: new :: pub fn new(b: &'b Budget, p: u64, len: usize) -> FResult<Fp<'b>> { #0": {
+  "class": "none",
+  "owner": "polynomial factorization",
+  "reason": "the modular phase's budget parameter, imports and work bounds; its reservations and debits refuse through the engine Budget's own sites; refuses nothing itself"
+ },
+ "engine/poly/src/modp.rs :: tables_work :: b: &'b Budget, #0": {
+  "class": "none",
+  "owner": "polynomial factorization",
+  "reason": "the modular phase's budget parameter, imports and work bounds; its reservations and debits refuse through the engine Budget's own sites; refuses nothing itself"
+ }
+}

@@ -1,0 +1,32 @@
+{
+ "lib/_sage_padic_ext.py :: EisensteinExtensionElement._coerce :: raise TypeError(\"unsupported operand parent(s): '%r' and '%r'\" % (P, B)) #0": {
+  "class": "none",
+  "owner": "p-adics",
+  "reason": "print_max_terms, cap and max_ram_terms names, Python's max, Sage's precision-cap error text: not caps"
+ },
+ "lib/_sage_padic_ext.py :: EisensteinExtensionGeneric.__call__ :: c = _from_base(E, self._base(coefficient), cap) #0": {
+  "class": "none",
+  "owner": "p-adics",
+  "reason": "print_max_terms, cap and max_ram_terms names, Python's max, Sage's precision-cap error text: not caps"
+ },
+ "lib/_sage_padic_ext.py :: EisensteinExtensionGeneric.__call__ :: raise NotImplementedError(\"extension conversion requires at most two coefficients\") #0": {
+  "class": "coverage",
+  "owner": "p-adics (extensions)",
+  "reason": "extension conversions Sagebrush does not model"
+ },
+ "lib/_sage_padic_ext.py :: EisensteinExtensionGeneric.__call__ :: raise NotImplementedError(\"extension conversion with different polynomial variables\") #0": {
+  "class": "coverage",
+  "owner": "p-adics (extensions)",
+  "reason": "extension conversions Sagebrush does not model"
+ },
+ "lib/_sage_padic_ext.py :: EisensteinExtensionGeneric.__call__ :: y = _add(E, y, c, cap) #0": {
+  "class": "none",
+  "owner": "p-adics",
+  "reason": "print_max_terms, cap and max_ram_terms names, Python's max, Sage's precision-cap error text: not caps"
+ },
+ "lib/_sage_padic_ext.py :: EisensteinExtensionGeneric.__call__ :: y = _make(E, _F(int(x.lift())), 0, n, cap) #0": {
+  "class": "none",
+  "owner": "p-adics",
+  "reason": "print_max_terms, cap and max_ram_terms names, Python's max, Sage's precision-cap error text: not caps"
+ }
+}

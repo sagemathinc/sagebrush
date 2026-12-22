@@ -169,15 +169,25 @@ prints them, and the arithmetic runs in the Rust engine
 - factorization by Trager's norm method (Cohen, GTM 138, Algorithm
   3.6.4), checked by multiplying the factors back together.
 
-Class groups and regulators assume GRH, as PARI's do and as Sage's do with
-`proof=False`; the methods are Jacobson's sieve for imaginary quadratic
-fields and Buchmann's subexponential method for general fields (see
-[class groups](/articles/number-theory/04-class-groups)). With
-`proof=True`, the engine returns an unconditional certificate when it can
-find one within its limits; otherwise it raises `NotImplementedError` and
-says why. It never returns the GRH value as proven. `unit_group()` gives
-the rank, proven from the signature by certified root isolation, and the
-roots of unity; fundamental units are not available yet.
+Class groups and regulators use Jacobson's sieve for imaginary quadratic
+fields and Buchmann's method for general fields (see
+[class groups](/articles/number-theory/04-class-groups)). By default
+`proof.number_field()` is true. The fast analytic certificate proves the
+result when only GRH remains in the engine's assumptions (see `lib/_erh.py`).
+The maximal order computation proves large primes with Miller's test
+under GRH. Its work allowance (`poly.work`) is unlimited by default.
+If work or memory limits prevent a prime proof, or if the result relies
+on a stopping estimate, Sagebrush raises `NotImplementedError` unless
+you pass `proof=False` or disable the flag.
+Use `K.class_group(proof=True, unconditional=True)` for the independent
+class group certificate. Both certificates require the same maximal order
+checks. These options also work for `class_number`, `regulator`,
+`unit_group` and `units`.
+
+`unit_group()` reports the rank and torsion order and also checks that all
+roots of unity have been found when proof is enabled. `units()` returns an
+empty tuple for rank zero and a fundamental unit for real quadratic fields.
+Explicit units in higher degree with positive rank are unavailable.
 
 **Algebraic numbers.** `QQbar` and `AA` are exact. An element is a
 polynomial in a chosen root of an irreducible integer polynomial, and it
@@ -250,10 +260,13 @@ is read.
 Matrices over finite fields use Gaussian elimination over the field,
 with echelon forms, kernels, inverses, solving, characteristic polynomials
 and multiplicative orders. Over $\mathbb{Z}/n\mathbb{Z}$ with $n$
-composite, which is not a field, the ring arithmetic works, but the same
-elimination can meet a pivot that is not a unit, and then it raises an
-error instead of answering. For example, the determinant of
-`matrix(Zmod(6), [[2, 0], [0, 3]])` (which is $0$) is not computed yet.
+composite, which is not a field, the ring arithmetic works, and the
+determinant never divides: row operations of determinant 1 built from
+extended gcds clear each column, so `matrix(Zmod(12), [[5, 2], [9, 0]]).det()`
+is $6$, as in Sage, and `is_invertible()` asks whether the determinant is a
+unit. Other eliminations (echelon forms, inverses, solving) can still meet
+a pivot that is not a unit, and then they raise an error instead of
+answering.
 
 **Hilbert modular forms.** `HilbertModularForms(N)` gives the forms of
 weight $(2,2)$ over $F = \mathbb{Q}(\sqrt 5)$. It ports William Stein's
@@ -283,12 +296,18 @@ as a bug.
 **`proof=True` means proven.** Where Sage distinguishes proven from
 probable results, Sagebrush does too:
 
-- `is_prime(n)` with `proof=True` either proves primality or raises
-  `NotImplementedError`. "Composite" is always proven.
-- Class groups say when they depend on GRH.
+- `is_prime(n)` with `proof=True` proves the answer or raises a resource
+  error if the proof exceeds the available work or memory. "Composite"
+  is always proven.
+- Class groups use the analytic proof by default (see `lib/_erh.py`).
 - Gröbner bases over $\mathbb{Q}$ are proven by default, as Sage expects.
 
 A result is never presented as proven when it rests on an unproven step.
+
+**Fixed limits.** Matrix products and echelon forms over GF(p) with
+$p < 2^{63}$ (the fields the engine's binary route takes) whose request
+passes the 256 MiB frame are refused with a fixed-limit error; the limit is
+the same in every runtime.
 
 ## 6. How it was tested
 

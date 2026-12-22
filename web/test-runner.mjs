@@ -324,7 +324,7 @@ function selectorFixtures() {
 async function run(code) {
   await ev(`(() => { const cs = [...document.querySelectorAll('.cell')]; let c = cs.at(-1); if (c.querySelector('textarea').value.trim()) { document.querySelector('#add').click(); c = [...document.querySelectorAll('.cell')].at(-1); } const ta = c.querySelector('textarea'); ta.value = ${JSON.stringify(code)}; ta.dispatchEvent(new Event('input', {bubbles: true})); ta.dispatchEvent(new KeyboardEvent('keydown', {key: 'Enter', shiftKey: true, bubbles: true})); })()`);
   await sleep(150);
-  await until("(() => { const c = [...document.querySelectorAll('.cell')].filter(c => c.querySelector('textarea').value.trim()).at(-1); return !c.classList.contains('running') && !c.classList.contains('queued') && /\\[\\d+\\]/.test(c.querySelector('.n').textContent); })()", 60000);
+  await until("(() => { const c = [...document.querySelectorAll('.cell')].filter(c => c.querySelector('textarea').value.trim()).at(-1); return !c.classList.contains('running') && !c.classList.contains('queued') && c.querySelector('.time').textContent.endsWith(' ms'); })()", 60000);
   return ev("[...document.querySelectorAll('.cell')].filter(c => c.querySelector('textarea').value.trim()).at(-1).querySelector('.out').textContent");
 }
 // what a script in a context can reach
@@ -377,8 +377,18 @@ try {
   ok((await run("import heapq\nprint(heapq.nsmallest(2, [3, 1, 2]))")).includes("[1, 2]"), "a library module imported later: its chunk through the frame");
   // (a package's submodule under a library package: scipy is lib/'s, scipy.io
   // @sagebrush/scipy-io's, found by its full name; its chunk through the frame)
+  const deflates = () => libFetched.filter((g) => g === "mod-mat-deflate-js").length;
+  ok((await run("import scipy\nprint(scipy.__name__)")).trim() === "scipy" && deflates() === 0, "startup and importing scipy fetch no MAT deflater");
   const mat = (await run("import scipy.io as sio, numpy as np\nsio.savemat('t.mat', {'A': np.arange(4.)})\nprint(sio.loadmat('t.mat')['A'].tolist(), sio.__name__)")).trim();
   ok(mat === "[[0.0, 1.0, 2.0, 3.0]] scipy.io", "a package's submodule imports (scipy.io, @sagebrush/scipy-io), savemat and loadmat: " + mat);
+  ok(deflates() === 0, "importing scipy.io and writing plain MAT v5 fetch no deflater");
+  // SciPy 1.18.1's complete miCOMPRESSED element, after the dated header.
+  const element = "0f00000030000000789ce36360600800623620e680d220c00ae53302310b9866647004d29c40acc0800e3ed843190e108ac30100529102a8";
+  const compressed = "from io import BytesIO\nf = BytesIO()\nsio.savemat(f, {'A': np.arange(4.)}, do_compression=True)\nprint(f.getvalue()[128:].hex())";
+  for (const call of ["first", "second"]) {
+    const got = (await run(compressed)).trim();
+    ok(got === element && deflates() === 1, `compressed MAT v5 (${call} call) matches SciPy with one deflate fetch in total (${deflates()}): ${got}`);
+  }
   // (changing the language of a notebook with code asks first: yes)
   await ev("(() => { window.confirm = () => true; const m = document.querySelector('#mode'); m.value = 'sage'; m.dispatchEvent(new Event('change', {bubbles: true})); })()");
   await sleep(500);
@@ -388,12 +398,12 @@ try {
   // no domain's group, mod-sage-*, web/lib-chunks.mts)
   ok(libFetched.every((g) => !g.startsWith("mod-sage-")), "Sage's start fetches no domain's group (mod-sage-*): " + JSON.stringify(libFetched));
   // (GF, lib/_sage_ff.py, is a domain's, mod-sage-ff, and finite-field matrices, lib/_sage_ffmat.py, another's,
-  // mod-sage-ffmat: the first matrix over GF(p) fetches exactly those two groups, once; the expected line is SageMath
-  // 10.9's output of the same statement)
+  // mod-sage-ffmat: the first matrix over GF(p) fetches exactly those two groups, once, and its first echelon (the rank)
+  // the binary route's, mod-sage-ffmat-bin; the expected line is SageMath 10.9's output of the same statement)
   const fetchedBefore = libFetched.length;
   const ffm = (await run("M = matrix(GF(7), [[1, 2], [3, 4]]); print(M * vector(GF(7), [1, 1]), M.rank())")).trim();
-  ok(ffm === "(3, 0) 2" && JSON.stringify(libFetched.slice(fetchedBefore)) === JSON.stringify(["mod-sage-ff", "mod-sage-ffmat"]),
-    "a matrix over GF(p) fetches exactly mod-sage-ff and mod-sage-ffmat, once, and gives Sage's answer: " + JSON.stringify([ffm, libFetched.slice(fetchedBefore)]));
+  ok(ffm === "(3, 0) 2" && JSON.stringify(libFetched.slice(fetchedBefore)) === JSON.stringify(["mod-sage-ff", "mod-sage-ffmat", "mod-sage-ffmat-bin"]),
+    "a matrix over GF(p) fetches exactly mod-sage-ff and mod-sage-ffmat, then its echelon mod-sage-ffmat-bin, each once, and gives Sage's answer: " + JSON.stringify([ffm, libFetched.slice(fetchedBefore)]));
   // (a package's module, packages/cremona-small: its chunk through the frame,
   // checked against the registry, src/compile.ts)
   const ec = (await run("EllipticCurve('11a1').ainvs()")).trim();

@@ -324,7 +324,7 @@ try {
   r = await run("printf '<b>x</b>\\n'");
   check(r?.out === "<b>x</b>\n" && (await evaluate(`!document.querySelector(".sb-term b")`)), "markup from data stays text");
 
-  // ---- the input sources (plan §2, astra TX1): what the output asks never becomes input
+  // ---- the input sources (plan §2, the correctness review TX1): what the output asks never becomes input
   await evaluate(`window.__execs = 0; const ex = ${T}.opts.host.exec.bind(${T}.opts.host); ${T}.opts.host.exec = (...a) => (window.__execs++, ex(...a)); 1`);
   r = await run("printf 'q\\033[6n\\033[c\\033[>c\\033[?1000h\\n'");
   await pause(300);
@@ -352,10 +352,10 @@ try {
   check((await evaluate(`window.__execs`)) === ex4 && (await evaluate(`${T}.editor.buf`)) === "echo 日本", "TP-4: Enter while composing runs nothing and keeps the line");
   await evaluate(`${TA}.dispatchEvent(new CompositionEvent("compositionend", { data: "語", bubbles: true })), 1`);
   check((await evaluate(`${T}.editor.buf`)) === "echo 日本語", "an input method's text arrives from compositionend");
-  // (grader X5: a browser that follows compositionend with an insertText of the same text: the text arrives once)
+  // (the test review X5: a browser that follows compositionend with an insertText of the same text: the text arrives once)
   await evaluate(`(() => { ${TA}.dispatchEvent(new CompositionEvent("compositionend", { data: "本", bubbles: true })); ${TA}.dispatchEvent(new InputEvent("input", { inputType: "insertText", data: "本", bubbles: true })); return 1; })()`);
   check((await evaluate(`${T}.editor.buf`)) === "echo 日本語本", `X5: compositionend then the same insertText: inserted once: ${JSON.stringify(await evaluate(`${T}.editor.buf`))}`);
-  // (grader X7: a phone keyboard: keydown 229, not composing, then insertText: inserted once; its Enter (229, then
+  // (the test review X7: a phone keyboard: keydown 229, not composing, then insertText: inserted once; its Enter (229, then
   // insertLineBreak) never submits)
   await evaluate(`${T}.editor.reset("echo ")`);
   const ex7 = await evaluate(`window.__execs`);
@@ -458,7 +458,7 @@ try {
   check(e3.ends === 0 && e3.held && e3.buf === "echo early" && e3.note === "A command is running: Stop it first.", `reset during a start: the start not ended, the admission held, another Enter refused with its line kept: ${JSON.stringify(e3)}`);
   await evaluate(`window.__startGo(), 1`);
   check(!!(await until(`${T}.cmd === null && ${T}.ready && window.__ends === 1`, 20000)), "and once that start is done: one end, one fresh start, the admission let go");
-  // (grader A4: an Enter the editor refuses (a reverse search's match past the bound) lets its admission go: the next
+  // (the test review A4: an Enter the editor refuses (a reverse search's match past the bound) lets its admission go: the next
   // command runs)
   await evaluate(`(() => { const t = ${T}, h = t.editor.history; h.entries.push("y".repeat(t.editor.maxBytes + 1)); t.editor.search = { q: "y", at: h.entries.length - 1, failed: false, saved: "", savedCur: 0 }; return 1; })()`);
   await focusTerm();
@@ -530,7 +530,7 @@ try {
   await realKey("Enter");
   check((await evaluate(`window.__execs`)) === exQ && (await evaluate(`${T}.editor.buf`)) === "echo queued" && (await evaluate(`document.querySelector(".sb-term-note").textContent`)) === "A command is running: Stop it first.",
     "Enter while running: nothing submitted or queued, the typed-ahead line kept, the note shown");
-  // (r4 12, astra T854-5, daybreak3 E4: Ctrl-R, a match, Enter while a command runs: refused by the one admission
+  // (r4 12, the correctness review T854-5, the hardening review E4: Ctrl-R, a match, Enter while a command runs: refused by the one admission
   // before the editor takes the line; the search stays as it was, nothing submitted, the history untouched)
   await evaluate(`document.querySelector(".sb-term-note").textContent = ""`);
   const hQ = await evaluate(`${T}.editor.history.entries.length`);
@@ -764,7 +764,7 @@ try {
   await realKey("Enter", { text: "\r" });
   const kb = await evaluate(`({ hidden: document.querySelector(".sb-term").hidden, focus: document.activeElement?.id || document.activeElement?.tagName })`);
   check(reopened && kb.hidden === true && kb.focus === "morebtn", `TP-7-R2: reopened from the ⋯ menu by keyboard, hidden by keyboard: focus on the ⋯ button (${JSON.stringify(kb)})`);
-  // (#852 V11, grader X4: an opener still in the page and focusable gets focus back, not the ⋯ fallback)
+  // (#852 V11, the test review X4: an opener still in the page and focusable gets focus back, not the ⋯ fallback)
   await evaluate(`(() => { const b = document.createElement("button"); b.id = "x4opener"; b.textContent = "x4"; document.body.appendChild(b); b.focus(); ${T}.show(); return 1; })()`);
   await until(`!document.querySelector(".sb-term").hidden`, 5000);
   const x4in = await evaluate(`document.querySelector(".sb-term").contains(document.activeElement)`);
@@ -919,8 +919,9 @@ try {
   // (under 700 px: a full-height sheet, with the extra keys on a touch screen)
   await send("Emulation.setDeviceMetricsOverride", { width: 600, height: 800, deviceScaleFactor: 1, mobile: false });
   await pause(300);
-  const sheet = await evaluate(`(() => { const r = document.querySelector(".sb-term").getBoundingClientRect(); return { top: r.top, h: r.height, ih: innerHeight }; })()`);
-  check(sheet && sheet.top <= 1 && sheet.h >= sheet.ih * 0.85, `under 700 px the dock is a full-height sheet: ${JSON.stringify(sheet)}`);
+  // (full height: the window's height above the notices at its foot, the site's early-alpha notice and a preview's)
+  const sheet = await evaluate(`(() => { const r = document.querySelector(".sb-term").getBoundingClientRect(); const room = Math.min(innerHeight, ...["sb-alpha-banner", "sb-preview-notice"].map((id) => document.getElementById(id)).filter((e) => e && e.getBoundingClientRect().height > 0).map((e) => e.getBoundingClientRect().top)); return { top: r.top, h: r.height, bottom: r.bottom, room, ih: innerHeight }; })()`);
+  check(sheet && sheet.top <= 1 && sheet.h >= sheet.room * 0.85, `under 700 px the dock is a full-height sheet above the notices at the foot: ${JSON.stringify(sheet)}`);
   await send("Emulation.clearDeviceMetricsOverride");
   // ---- the ⋯ and File menus' last entries, pressable by a real hit test (board's B380-1..3)
   const MENUS = [["#morebtn", "#moremenu"], ["#filebtn", "#filemenu"]];
@@ -1001,7 +1002,7 @@ try {
     await grabWs();
   };
   // (two Opens at once, the Terminal closed: the second's folder check held while the first's Terminal opens, is ended
-  //  and its commands cleared; let go, it opens a Terminal with none of them and no line (astra's SEC-HISTORY-OPEN-1))
+  //  and its commands cleared; let go, it opens a Terminal with none of them and no line (the correctness review's SEC-HISTORY-OPEN-1))
   const race9 = async (page, end, open) => {
     // (the Terminal ended, its clear done, then commands kept as by an earlier visit: the Terminal closed, commands kept)
     const g = (await evaluate(`${WS}.termKept()`))?.gen;
@@ -1037,7 +1038,7 @@ try {
   await run("cd /h9kept");
   await run("echo kept-1");
   await run(" echo not-kept");
-  // (reloaded at once, no grace: what the last command did is kept as it happens, daybreak3's #1)
+  // (reloaded at once, no grace: what the last command did is kept as it happens, the hardening review's #1)
   await reopen9();
   const stored9 = await evaluate(`${WS}.termKept()`);
   const back9 = await evaluate(`({ note: document.querySelector(".sb-term-note").textContent, cwd: document.querySelector(".sb-term-cwd").textContent, last: ${T}.editor.history.entries.at(-1), n: ${T}.editor.history.entries.length })`);
@@ -1047,7 +1048,7 @@ try {
   check(stored9?.cwd === "/h9kept" && stored9.history?.at(-1) === "echo kept-1" && !stored9.history.some((h) => /not-kept/.test(h))
     && back9.cwd === "/h9kept" && back9.note === `Back in /h9kept, with your last ${back9.n} commands (press ↑). Kept only in this browser.` && back9.last === "echo kept-1" && up9 === "echo kept-1",
     `H9: after a reload, the folder and the commands are back, said; one starting with a space never kept: ${JSON.stringify({ stored: { cwd: stored9?.cwd, last: stored9?.history?.at(-1), n: stored9?.history?.length }, back9, up9 })}`);
-  // (the panel's own clear and reset kept too, each the last command before a reload: daybreak3's #2)
+  // (the panel's own clear and reset kept too, each the last command before a reload: the hardening review's #2)
   await run("clear");
   await reopen9();
   const lastClear = await evaluate(`${T}.editor.history.entries.at(-1)`);
@@ -1055,7 +1056,7 @@ try {
   await reopen9();
   const lastReset = await evaluate(`${T}.editor.history.entries.at(-1)`);
   check(lastClear === "clear" && lastReset === "reset", `H9: clear and reset, each the last command, are kept across a reload: ${JSON.stringify({ lastClear, lastReset })}`);
-  // (End terminal session… then Terminal at once: the new one waits for the clear, so it starts afresh (daybreak3's #3);
+  // (End terminal session… then Terminal at once: the new one waits for the clear, so it starts afresh (the hardening review's #3);
   //  a write for the cleared generation is refused)
   const gen9 = (await evaluate(`${WS}.termKept()`)).gen;
   // (the clear made slow, so a Terminal opened without waiting for it would read the old commands: deterministic)
@@ -1069,7 +1070,7 @@ try {
   check(late9 === false && cleared9.gen === gen9 + 1 && cleared9.history.length === 0 && cleared9.cwd === "/" && fresh9.note === "" && fresh9.cwd === "/" && fresh9.n === 0,
     `H9: End terminal session… then Terminal at once: the new one starts afresh (/, no history, no line); a late write for before it is refused: ${JSON.stringify({ late9, cleared9, fresh9 })}`);
   await race9("notebook", `document.querySelector("#termendbtn").click()`, `document.querySelector("#termbtn").click()`);
-  // (End whose clear fails: said, in board's words (grader's K14); then the Terminal opened again)
+  // (End whose clear fails: said, in board's words (the test review's K14); then the Terminal opened again)
   await evaluate(`(() => { const w = ${WS}; window.__c9 = w.clearTermKept; w.clearTermKept = () => Promise.reject(new Error("refused")); document.querySelector("#saved").textContent = ""; return 1; })()`);
   await evaluate(`(document.querySelector("#termendbtn").click(), 1)`);
   const failSaid = await until(`document.querySelector("#saved").textContent === "The commands kept in this browser couldn't be cleared"`, 10000);
@@ -1077,14 +1078,14 @@ try {
   await until(`!!document.querySelector(".sb-term") && !document.querySelector(".sb-term").hidden && !!${T} && !document.querySelector(".sb-term-loading")`, 30000);
   await evaluate(HELPERS);
   check(!!failSaid, `H9: an End whose clear fails says so: ${JSON.stringify(await evaluate(`document.querySelector("#saved").textContent`))}`);
-  // (a cd as the last command, then a reload: the folder it went to is kept, from the folder line (grader's K18))
+  // (a cd as the last command, then a reload: the folder it went to is kept, from the folder line (the test review's K18))
   await run("cd /");
   await run("cd /h9kept");
   await reopen9();
   const cdLast = await evaluate(`({ cwd: document.querySelector(".sb-term-cwd").textContent, stored: null })`);
   cdLast.stored = (await evaluate(`${WS}.termKept()`))?.cwd;
   check(cdLast.cwd === "/h9kept" && cdLast.stored === "/h9kept", `H9: a cd as the last command is kept across a reload: ${JSON.stringify(cdLast)}`);
-  // (what is stored is what is kept: a leading space, the newest 500, one over 1 MiB alone not stored (grader's K9),
+  // (what is stored is what is kept: a leading space, the newest 500, one over 1 MiB alone not stored (the test review's K9),
   //  read from the store itself, not through the read's own filter)
   const raw9 = await evaluate(`(async () => { const w = ${WS}, g = (await w.termKept()).gen;
     const h = [" echo secret", ...Array.from({ length: 600 }, (_, i) => "c" + i), "x".repeat(${1 << 20} + 1)];
@@ -1093,7 +1094,7 @@ try {
     return { ok, n: row?.history?.length, first: row?.history?.[0], last: row?.history?.at(-1), spaced: row?.history?.some((c) => /^\\s/.test(c)) }; })()`);
   check(raw9?.ok === true && raw9.n === 500 && raw9.first === "c100" && raw9.last === "c599" && raw9.spaced === false,
     `H9: the stored row holds only what is kept (the newest 500, none with a leading space, none over 1 MiB): ${JSON.stringify(raw9)}`);
-  // (a kept folder that's a file now, Trash itself, a folder in Trash or in a folder in Trash: the top, said (grader's
+  // (a kept folder that's a file now, Trash itself, a folder in Trash or in a folder in Trash: the top, said (the test review's
   //  K15, K16))
   await run("mkdir -p /h9t/sub");
   await run("echo f > /h9f.txt");
@@ -1144,7 +1145,7 @@ try {
   await grabWs();
   await race9("board", `document.querySelector("#board [data-sbb=termend]").click()`, `${BTERM}.click()`);
   // (End terminal session… then ⋯ ▸ Terminal at once, the clear made slow, on the board page too: the new one waits for
-  //  the clear, so it starts afresh (grader's TESTS977-R4))
+  //  the clear, so it starts afresh (the test review's TESTS977-R4))
   await run("echo board-kept");
   const genB = (await evaluate(`${WS}.termKept()`)).gen;
   await evaluate(`(() => { const w = ${WS}, c = w.clearTermKept.bind(w); window.__cB = w.clearTermKept; w.clearTermKept = () => new Promise((r) => setTimeout(r, 400)).then(c); return 1; })()`);
@@ -1233,10 +1234,11 @@ try {
     `board: End terminal session… asks once, in the same words, and No keeps the session (TESTS973-3): ${JSON.stringify(keptB)}`);
   await send("Emulation.setDeviceMetricsOverride", { width: 600, height: 800, deviceScaleFactor: 1, mobile: false });
   await pause(300);
-  const bsheet = await evaluate(`(() => { const r = document.querySelector(".sb-term").getBoundingClientRect(); return { top: r.top, h: r.height, ih: innerHeight }; })()`);
-  check(bsheet && bsheet.top <= 1 && bsheet.h >= bsheet.ih * 0.85, `board: under 700 px the dock is a full-height sheet: ${JSON.stringify(bsheet)}`);
+  // (full height: the window's height above the notices at its foot, the site's early-alpha notice and a preview's)
+  const bsheet = await evaluate(`(() => { const r = document.querySelector(".sb-term").getBoundingClientRect(); const room = Math.min(innerHeight, ...["sb-alpha-banner", "sb-preview-notice"].map((id) => document.getElementById(id)).filter((e) => e && e.getBoundingClientRect().height > 0).map((e) => e.getBoundingClientRect().top)); return { top: r.top, h: r.height, bottom: r.bottom, room, ih: innerHeight }; })()`);
+  check(bsheet && bsheet.top <= 1 && bsheet.h >= bsheet.room * 0.85, `board: under 700 px the dock is a full-height sheet above the notices at the foot: ${JSON.stringify(bsheet)}`);
   await send("Emulation.clearDeviceMetricsOverride");
-  // (grader T4, astra's ask: the first command while the shell starts, then ✕, then the start resolves: no exec, nothing
+  // (the test review T4, the correctness review's ask: the first command while the shell starts, then ✕, then the start resolves: no exec, nothing
   // drawn)
   await evaluate(`(() => { const t = ${T}, h = t.opts.host; window.__x4 = 0; const x0 = h.exec.bind(h); h.exec = (...a) => (window.__x4++, x0(...a));
     t.ready = false; t.starting = new Promise((r) => (window.__go4 = () => { t.ready = true; r(); })); window.__t4 = t; return 1; })()`);
@@ -1246,7 +1248,7 @@ try {
   await pause(100);
   const w4 = await evaluate(`window.__t4.writer.stats.writes`);
   const shown4 = await evaluate(`!document.querySelector("[data-sbb=termend]").hidden && document.querySelector("[data-sbb=termend]").previousElementSibling?.dataset.sbb === "term"`);
-  // (and its clear failing: said, in board's words (grader's K14, the board page))
+  // (and its clear failing: said, in board's words (the test review's K14, the board page))
   await evaluate(`(() => { window.__alertB = null; window.alert = (m) => { window.__alertB = m; }; ${WS}.clearTermKept = () => Promise.reject(new Error("refused")); return 1; })()`);
   await evaluate(`document.querySelector("#termendbtn, [data-sbb=termend]").click()`);
   check(!!(await until(`window.__alertB === "The commands kept in this browser couldn't be cleared."`, 10000)), `board: an End whose clear fails says so: ${JSON.stringify(await evaluate(`window.__alertB`))}`);
