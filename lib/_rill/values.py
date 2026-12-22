@@ -272,7 +272,9 @@ INTERNAL_CLASSES = frozenset((
     "condition", "simpleError", "simpleWarning", "simpleCondition", "simpleMessage", "message", "try-error",
     # (connections, conns.py: each is c(kind, "connection"); the kinds R's ?connections documents)
     "connection", "terminal", "file", "url", "gzfile", "bzfile", "xzfile", "unz", "pipe", "fifo", "gzcon",
-    "textConnection", "rawConnection"))
+    "textConnection", "rawConnection",
+    # (hist()'s value)
+    "histogram"))
 
 
 # the classes with a method, in R 4.5.3's default namespaces, for a generic a user-marked value may reach (print,
