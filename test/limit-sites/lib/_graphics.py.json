@@ -32,25 +32,25 @@
   "owner": "matplotlib",
   "reason": "which primitives count for the data limits (nolimits: add_collection(autolim=False)); not a size limit"
  },
- "lib/_graphics.py :: Panel.ranges :: if mx and xlo is not None and xhi is not None and o.get(\"xmin\") is None and o.get(\"xmax\") is None: #0": {
+ "lib/_graphics.py :: Panel.ranges :: and o.get(\"xmin\") is None and o.get(\"xmax\") is None: #0": {
   "class": "none",
   "owner": "matplotlib graphics",
-  "reason": "xmax/ymax/_vmax are axis limits and tick bounds, not caps: autolimit_mode round_numbers rounding of an autoscaled view (refuses nothing)"
+  "reason": "axis limits, not caps: autolimit_mode round_numbers rounding of an autoscaled view, not with ticks set (refuses nothing)"
  },
- "lib/_graphics.py :: Panel.ranges :: if my and ylo is not None and yhi is not None and o.get(\"ymin\") is None and o.get(\"ymax\") is None: #0": {
+ "lib/_graphics.py :: Panel.ranges :: and o.get(\"ymin\") is None and o.get(\"ymax\") is None: #0": {
   "class": "none",
   "owner": "matplotlib graphics",
-  "reason": "xmax/ymax/_vmax are axis limits and tick bounds, not caps: autolimit_mode round_numbers rounding of an autoscaled view (refuses nothing)"
+  "reason": "axis limits, not caps: autolimit_mode round_numbers rounding of an autoscaled view, not with ticks set (refuses nothing)"
  },
- "lib/_graphics.py :: Panel.ranges :: if o.get(\"autolimit_round\") and not o.get(\"_tight\") and xlo > 0 and xhi > 0: #0": {
+ "lib/_graphics.py :: Panel.ranges :: if o.get(\"autolimit_round\") and not o.get(\"_tight\") and o.get(\"xticks\") is None \\ #0": {
   "class": "none",
   "owner": "matplotlib graphics",
-  "reason": "matplotlib's round_numbers on a log axis (LogLocator.view_limits): decades for a positive view not tight; past the doubles matplotlib's ValueError, below them a named refusal (semantic, not a limit)"
+  "reason": "axis limits, not caps: autolimit_mode round_numbers rounding of an autoscaled view, not with ticks set (refuses nothing)"
  },
- "lib/_graphics.py :: Panel.ranges :: if o.get(\"autolimit_round\") and not o.get(\"_tight\") and ylo > 0 and yhi > 0: #0": {
+ "lib/_graphics.py :: Panel.ranges :: if o.get(\"autolimit_round\") and not o.get(\"_tight\") and o.get(\"yticks\") is None \\ #0": {
   "class": "none",
   "owner": "matplotlib graphics",
-  "reason": "matplotlib's round_numbers on a log axis (LogLocator.view_limits): decades for a positive view not tight; past the doubles matplotlib's ValueError, below them a named refusal (semantic, not a limit)"
+  "reason": "axis limits, not caps: autolimit_mode round_numbers rounding of an autoscaled view, not with ticks set (refuses nothing)"
  },
  "lib/_graphics.py :: Panel.ranges :: if o.get(\"autolimit_round\") and not o.get(\"_tight\"): #0": {
   "class": "none",

@@ -2701,26 +2701,31 @@ class Panel:
             ylo, yhi = _mpl_autoscale(ylo, yhi, m_y, sy, nf[1])
         if o.get("autolimit_round") and not o.get("_tight"):
             # (axes.autolimit_mode 'round_numbers': the autoscaled view out to its outer ticks, as matplotlib's
-            # MaxNLocator.view_limits, with the axis's own number of ticks)
+            # MaxNLocator.view_limits, with the axis's own number of ticks; not with ticks set, as its FixedLocator's
+            # view_limits rounds nothing)
             bins = o.get("tick_bins") or {}
-            if mx and xlo is not None and xhi is not None and o.get("xmin") is None and o.get("xmax") is None:
+            if mx and o.get("xticks") is None and xlo is not None and xhi is not None \
+                    and o.get("xmin") is None and o.get("xmax") is None:
                 t = mpl_ticks(min(xlo, xhi), max(xlo, xhi), bins.get("x") or 9, round_numbers=True)
                 xlo, xhi = t[0], t[-1]
-            if my and ylo is not None and yhi is not None and o.get("ymin") is None and o.get("ymax") is None:
+            if my and o.get("yticks") is None and ylo is not None and yhi is not None \
+                    and o.get("ymin") is None and o.get("ymax") is None:
                 t = mpl_ticks(min(ylo, yhi), max(ylo, yhi), bins.get("y") or 9, round_numbers=True)
                 ylo, yhi = t[0], t[-1]
         # (an axis whose limits are both set doesn't autoscale: none of its warnings)
         if mlog and xlog:
             if o.get("xmin") is None or o.get("xmax") is None:
                 xlo, xhi = _mpl_log_autoscale(xlo, xhi, m_x, sx, o.get("log_warned"), "x overflow")
-                if o.get("autolimit_round") and not o.get("_tight") and xlo > 0 and xhi > 0:
+                if o.get("autolimit_round") and not o.get("_tight") and o.get("xticks") is None \
+                        and xlo > 0 and xhi > 0:
                     # (round_numbers: out to the decades, as matplotlib's LogLocator.view_limits; not when tight)
                     xlo, xhi = _mpl_round_log_view(xlo, xhi, "x")
             m_x = 0.0
         if mlog and ylog:
             if o.get("ymin") is None or o.get("ymax") is None:
                 ylo, yhi = _mpl_log_autoscale(ylo, yhi, m_y, sy, o.get("log_warned"), "y overflow")
-                if o.get("autolimit_round") and not o.get("_tight") and ylo > 0 and yhi > 0:
+                if o.get("autolimit_round") and not o.get("_tight") and o.get("yticks") is None \
+                        and ylo > 0 and yhi > 0:
                     # (round_numbers: out to the decades, as matplotlib's LogLocator.view_limits; not when tight)
                     ylo, yhi = _mpl_round_log_view(ylo, yhi, "y")
             m_y = 0.0

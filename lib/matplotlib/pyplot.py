@@ -4914,12 +4914,14 @@ class Axes:
             # (categories: ticks at 0, 1, ... labelled with them)
             self._opts["xticks"] = list(range(len(cats)))
             self._opts["xticklabels"] = cats
-        if tick_label is not None:
-            self._set_ticks("x", [float(v) for v in xs], labels, {})
         self._opts.setdefault("_bars", True)
         # (each bar's base a sticky y value, as matplotlib's bar sets sticky_edges.y)
         self._opts.setdefault("_ysticky", []).extend(float(b) for b in bs)
-        return _Artist(self._add(p), "container.BarContainer")
+        self._add(p)
+        if tick_label is not None:
+            # (after the bars, as matplotlib's: the view autoscaled to them first, with the ticks there were)
+            self._set_ticks("x", [float(v) for v in xs], labels, {})
+        return _Artist(p, "container.BarContainer")
 
     def barh(self, y, width, height=0.8, left=None, color=None, label=None, edgecolor=None, alpha=None, **kw):
         kw, lw_iter = _lw_once(kw)
@@ -7027,9 +7029,10 @@ class Axes:
                 and self._opts.get(a + "ticks") is not None:
             # (labels another call set with ticks (a bar's tick_label): matplotlib's labels by value)
             self._opts["_" + a + "fmt"] = ("dict", dict(zip(self._opts[a + "ticks"], self._opts[a + "ticklabels"])))
+        # (the view read before the ticks are set: under 'round_numbers' it is rounded out to the ticks it had)
+        self._ticks_view(a, vals, major=True)
         self._opts["_" + a + "ticks_given"] = list(ticks)
         self._opts[a + "ticks"] = vals
-        self._ticks_view(a, vals)
         # (the formatter there was labels the new ticks first, as matplotlib's: new labels refused leave those)
         self._apply_tick_format(a)
         if labels is not None:
@@ -7116,9 +7119,15 @@ class Axes:
             return keep, _mpl_log_format(keep, lo, hi)
         return keep, [""] * len(keep)
 
-    def _ticks_view(self, a, ticks):
+    def _ticks_view(self, a, ticks, major=False):
         # (the view widened, for every Axes sharing the axis)
         from matplotlib._axes_geometry import ticks_view
+        if major and rcParams.get("axes.autolimit_mode") == "round_numbers" \
+                and (self._has_data(a) or self._opts.get(a + "scale") == "log") and (ticks or not self._pending(a)):
+            # (a view rounded out to the automatic ticks stays when they are replaced, until autoscaled again)
+            # (no ticks: nothing read, as matplotlib's)
+            lim = self._shown(a) if not ticks else self._xlim() if a == "x" else self._ylim()
+            _hold_view(self._group(a), a, lim, reader=self)
         ticks_view(self, a, ticks)
         self._sync(a)
 
