@@ -100,7 +100,7 @@ for (const [src, want] of [
   }
   check(!bad, `parts lose text of ${J(bad)}`);
   let reads = 0;
-  const src = "$ {".repeat(20000), starts = String.prototype.startsWith;
+  const src = "\\( ".repeat(20000), starts = String.prototype.startsWith;
   String.prototype.startsWith = function (...a) { reads++; return starts.apply(this, a); };
   try { latexParts(src); } finally { String.prototype.startsWith = starts; }
   check(reads <= 60 * src.length, `20,000 equations never closed: ${reads} reads for ${src.length} characters`);

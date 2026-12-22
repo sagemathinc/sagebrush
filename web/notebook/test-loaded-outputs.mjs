@@ -86,6 +86,8 @@ try {
     check(J(l.saved) === J(l.savedWant), `text/latex ${l.tex}: saved as it came`, l.saved);
   }
   check(r.liveLatex.typed && J(r.liveLatex.saved) === J([{ output_type: "display_data", data: { "text/latex": "$x^2$" }, metadata: {} }]), "a live LaTeX-only display is typeset, and saved with the types it came with", r.liveLatex);
+  check(r.late.text === "20%\n30%" && J(r.late.saved) === J([{ output_type: "stream", name: "stdout", text: "10%\r20%\n30%\r" }]), "a loaded stream written to again is saved with what was added", r.late);
+  check(J(r.lateReturn) === J([{ output_type: "stream", name: "stdout", text: "AB\bC\n\r" }]), "…a carriage return too, which changes nothing shown", r.lateReturn);
   check(J(r.host.sent) === J([{ id: "o1", kind: "math", body: "\\alpha" }, { id: "o2", kind: "text", body: "and" }, { id: "o3", kind: "math", body: "\\beta" }]) && !r.host.here && /alpha.* and .*beta/.test(r.host.text),
     "a remote kernel's LaTeX goes to the isolated frame, part by part, never typeset on the page; its whole text until then", r.host);
   check(J(r.liveSaved) === J([{ output_type: "stream", name: "stdout", text: "step 1/3\rstep 2/3\rstep 3/3\nok\n" }]), "…saved as written", r.liveSaved);

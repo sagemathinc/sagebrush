@@ -70,6 +70,7 @@ window.run = async () => {
   for (const [i, c] of LATEX.entries()) cells.push({ id: `l${i}`, code: `l${i}`, outputs: [{ output_type: "display_data", data: { "text/latex": c.tex, ...c.extra }, metadata: {} }] });
   const hostAt = cells.length;
   cells.push({ id: "host", code: "host", metadata: { sagebrush: { hostOutputs: true } }, outputs: [{ output_type: "display_data", data: { "text/latex": "$\\alpha$ and $\\beta$" }, metadata: {} }] });
+  cells.push({ id: "late", code: "late", outputs: ctlIn }, { id: "late2", code: "late2", outputs: bsIn });
   cells.push({ id: "tex", code: "tex" }, { id: "back", code: "back", outputs: [{ output_type: "stream", name: "stdout", text: BACK }] });
   const w0 = { terminate() {}, postMessage(m) {
     if (m.code === undefined) return;
@@ -138,6 +139,12 @@ window.run = async () => {
     return { tex: l.tex, want: [l.want, l.text], got: el && [math.map((m) => [m.dataset.tex, m.classList.contains("display")]), [...el.childNodes].filter((n) => n.nodeType === 3).map((n) => n.data).join("")],
       typeset: math.every((m) => m.querySelector(".katex") && !m.querySelector(".katex-error")), saved: nb.snapshot().cells[latexAt + i].outputs, savedWant: cells[latexAt + i].outputs };
   });
+  // (written to after it was loaded, with nothing shown of it yet: a return, then a newline to come)
+  nb.output.text(out(hostAt + 1), "30%", false);
+  nb.output.text(out(hostAt + 1), "\r", false);
+  r.late = { text: out(hostAt + 1).textContent, saved: nb.snapshot().cells[hostAt + 1].outputs };
+  nb.output.text(out(hostAt + 2), "\r", false);
+  r.lateReturn = nb.snapshot().cells[hostAt + 2].outputs;
   const hostEl = out(hostAt).querySelector("sb-host-output");
   r.host = { sent: hostEl?.sbOutputs ?? null, here: !!out(hostAt).querySelector(".katex, [data-tex]"), text: hostEl?.textContent ?? "" };
   await nb.run(c[last - 1]);

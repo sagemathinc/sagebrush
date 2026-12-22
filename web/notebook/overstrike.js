@@ -1,7 +1,7 @@
 // A stream's text as JupyterLab (4.6.7) shows it when it holds carriage returns or backspaces: one line being written,
 // with a cursor in it.
-// - A carriage return not before a newline takes the cursor to the line's start; what follows writes over the line, one
-//   UTF-16 unit over another. Before a newline it is part of the line break, also when the newline comes in a later part.
+// - A carriage return takes the cursor to the line's start; what follows writes over the line, one UTF-16 unit over
+//   another. A newline ends the whole line wherever the cursor is, so "\r\n" is a line break, in one part or two.
 // - A backspace takes out the character before the cursor and, where the cursor is inside the line, the one under it
 //   too ("abcdef\rxy\bZ" is "xZef"); at the line's start it does nothing, and it never reaches the line before.
 // The line is kept as two stacks, what is before the cursor and what is after it (its nearest last), so every character
@@ -9,7 +9,7 @@
 const CONTROL = /[\r\b]/;
 export const hasOverstrike = (text) => CONTROL.test(text);
 
-export const newLine = () => ({ before: [], after: [], cr: false });
+export const newLine = () => ({ before: [], after: [] });
 
 /** `text` taken into the line `o`. Returns the finished lines it completed (`done`, newlines included) and how the line
  * shown changes: its first `keep` units and its last `tail` ones stay, `mid` stands between them now. */
@@ -19,15 +19,10 @@ export function take(o, text) {
   const rest = () => { let s = ""; for (let i = after.length - 1; i >= 0; i--) s += after[i]; return s; };
   for (let i = 0; i < text.length; i++) {
     const c = text[i];
-    if (o.cr) {
-      o.cr = false;
-      if (c !== "\n") {
-        while (before.length) after.push(before.pop());
-        keep = 0;
-      }
-    }
-    if (c === "\r") o.cr = true;
-    else if (c === "\n") {
+    if (c === "\r") {
+      while (before.length) after.push(before.pop());
+      keep = 0;
+    } else if (c === "\n") {
       done += before.join("") + rest() + "\n";
       before.length = after.length = keep = tail = 0;
     } else {
