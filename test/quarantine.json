@@ -188,19 +188,6 @@
   },
   {
     "suite": "web",
-    "name": "web/cloud/remote/test-relay-engine.mjs",
-    "issue": 14395,
-    "since": "2026-12-21",
-    "expires": "2026-12-28",
-    "evidence": [
-      48234349342,
-      47925850149,
-      47925780027,
-      47590552520
-    ]
-  },
-  {
-    "suite": "web",
     "name": "web/cloud/share/test-share-dialog.mjs",
     "issue": 14395,
     "since": "2026-12-21",
@@ -219,39 +206,6 @@
       47071485899,
       46500665116,
       46671805693
-    ]
-  },
-  {
-    "suite": "web",
-    "name": "web/cloud/sync/test-sync.mjs",
-    "issue": 14395,
-    "since": "2026-12-21",
-    "expires": "2026-12-28",
-    "evidence": [
-      49120345902,
-      48995670217,
-      49015042993,
-      48820995147,
-      47988564501,
-      47930048958,
-      47951790732,
-      47237847048,
-      47050239354,
-      46850367067
-    ]
-  },
-  {
-    "suite": "web",
-    "name": "web/cloud/sync/test-tiered.mjs",
-    "issue": 14395,
-    "since": "2026-12-21",
-    "expires": "2026-12-28",
-    "evidence": [
-      47963710804,
-      47686263607,
-      47459692274,
-      47329201077,
-      47200194507
     ]
   },
   {
@@ -623,16 +577,6 @@
     "expires": "2026-12-28",
     "evidence": [
       49107468217
-    ]
-  },
-  {
-    "suite": "web",
-    "name": "web/cloud/sync/test-workspace-sync-client.mjs",
-    "issue": 14847,
-    "since": "2026-12-21",
-    "expires": "2026-12-28",
-    "evidence": [
-      49209198350
     ]
   }
 ]
