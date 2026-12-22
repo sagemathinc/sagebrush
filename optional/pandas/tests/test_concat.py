@@ -128,6 +128,79 @@ for join in ("inner", "outer"):
 case("columns-same-unhashable-inner", lambda: (lambda x: pd.concat([x, x], axis=1, join="inner").to_numpy().tolist())(pd.Series([1, 2], index=O([[1], [2]]))))
 
 
+# (issue #19254: concat side by side of pieces that all have a DatetimeIndex, as pandas 3's union of times: each label
+# as often as the index that has it most, sorted (NaT last) unless sort=False is given, and when sort=True even for
+# equal indexes; an empty index adds nothing to the union but empties an inner join; a piece whose index is the
+# result's keeps its rows by position; an inner join with a repeated label, or a repeated label to reindex, is
+# refused: ValueError for Series, InvalidIndexError for frames)
+def times_concat(shapes, frames=False, **kw):
+    def piece(i, x):
+        idx = pd.DatetimeIndex(x) if x else pd.DatetimeIndex([])
+        vals = [float(10 * (i + 1) + k) for k in range(len(x))]
+        return pd.DataFrame({"x%d" % i: vals}, index=idx) if frames else pd.Series(vals, index=idx, name="s%d" % i)
+
+    def run():
+        try:
+            r = pd.concat([piece(i, x) for i, x in enumerate(shapes)], axis=1, **kw)
+        except Exception as ex:
+            return type(ex).__name__
+        return [str(v) for v in r.index.tolist()], r.to_numpy().tolist()
+    return run
+
+
+TU, TT, NT, TW = "2024-01-02", "2024-01-01", None, "2024-01-03"
+for name, shapes, kw in [
+        ("unsorted", [[TU, TT], [TT]], {}), ("unsorted-sort-false", [[TU, TT], [TT]], {"sort": False}),
+        ("unsorted-sort-true", [[TU, TT], [TT]], {"sort": True}), ("nat-twice-once", [[NT, NT], [NT]], {}),
+        ("nat-once-twice", [[NT], [NT, NT]], {}), ("t-twice-once", [[TT, TT], [TT]], {}),
+        ("nat-last", [[NT, TT], [TT, NT]], {}), ("equal-unsorted", [[TU, TT], [TU, TT]], {}),
+        ("equal-sort-true", [[TU, TT], [TU, TT]], {"sort": True}), ("equal-and-empty", [[TU, TT], [TU, TT], []], {}),
+        ("repeats-and-empty", [[TT, NT, NT], []], {}), ("t-twice-and-empty", [[TT, TT], []], {}),
+        ("empty-sort-true", [[TU, TT], []], {"sort": True}), ("inner-nat-twice-once", [[NT, NT], [NT]], {"join": "inner"}),
+        ("inner-empty", [[TU, TT], []], {"join": "inner"}), ("inner-empty-repeats", [[], [NT, NT]], {"join": "inner"}),
+        ("reindex-repeats", [[NT, NT], [TT]], {}), ("reindex-repeats-sorted", [[NT, TT, NT], [TT]], {}),
+        ("repeats-in-place", [[NT, TT, NT], [TT]], {"sort": False}), ("repeats-sort-true-empty", [[NT, TT, NT], []], {"sort": True})]:
+    case("times-%s" % name, times_concat(shapes, **kw))
+    case("times-%s-frames" % name, times_concat(shapes, frames=True, **kw))
+# (the union is pandas' Index.union of each index in turn: where the next repeats a label, each label together as
+# often as the side that has it most, in order of first appearance; with sort not given, unsorted where each
+# non-empty index next to a non-empty one is increasing and ends at or before the next one starts and the last index
+# is increasing (an empty index between two others breaks the chain, NaT is in no order), else each union in turn
+# sorted, but for an equal or empty operand; a frame without columns is checked for repeats too; verify_integrity's
+# columns come first)
+for name, shapes, kw in [
+        ("grouped-repeat-sort-false", [[TT, TU], [TT, TT, TU]], {"sort": False}),
+        ("interleaved-repeat-sort-false", [[TT, TU], [TT, TU, TT]], {"sort": False}),
+        ("equal-third-sort-false", [[TT, TU, TT], [TT], [TT, TU, TT]], {"sort": False}),
+        ("empty-between", [[TU, TT], [], [TT]], {}), ("empty-between-new", [[TU, TT], [], ["2024-01-03"]], {}),
+        ("empty-last", [[TU, TT], [TT], []], {}), ("empty-first", [[], [TU, TT], [TT]], {}),
+        ("empty-between-nat", [[TU, TT], [], [NT]], {}), ("nat-empty-between", [[NT], [], [TU, TT]], {}),
+        ("nat-empty-between-later", [[NT], [], [TT]], {}), ("empty-between-repeats", [[TT, TU, TT], [], [TU, TT]], {}),
+        ("empty-between-out-of-order", [[TW], [], [TW], [TT]], {}), ("empty-after-out-of-order", [[TW], [TW], [], [TT]], {}),
+        ("empty-around-unsorted", [[TW], [], [TU, TT], []], {})]:
+    case("times-%s" % name, times_concat(shapes, **kw))
+    case("times-%s-frames" % name, times_concat(shapes, frames=True, **kw))
+
+
+def _no_columns_repeats():
+    try:
+        r = pd.concat([pd.DataFrame(index=pd.DatetimeIndex([TT, TT])), pd.DataFrame({"y": [20.0, 21.0]}, index=pd.DatetimeIndex([TT, TU]))], axis=1)
+        return [str(v) for v in r.index], r.to_numpy().tolist()
+    except Exception as ex:
+        return type(ex).__name__
+
+
+def _integrity_first():
+    try:
+        pd.concat([pd.DataFrame({"x": [1, 2]}, index=pd.DatetimeIndex([TT, TT])), pd.DataFrame({"x": [3]}, index=pd.DatetimeIndex([TU]))],
+                  axis=1, join="inner", verify_integrity=True)
+        return "joined"
+    except Exception as ex:
+        return type(ex).__name__, str(ex).split(":")[0]
+
+
+case("times-no-columns-repeats", _no_columns_repeats)
+case("times-integrity-before-rows", _integrity_first)
 # (a sorted concat of indexes pandas' Index.equals finds equal (None against a float NaN), where the sort leaves the
 # first index's order: pandas reindexes no piece whose index equals the sorted one, so the values stay by position)
 def sorted_pair(a, b):

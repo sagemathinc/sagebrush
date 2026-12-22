@@ -311,6 +311,20 @@
    "new": "(self, real=, binary=, integer=, nonnegative=, name=, indices=)",
    "reason": "Sage 10.10 positional order; was binary-first. new_variable(True) now declares a real family and new_variable(False, True) a binary one, as in Sage; an unknown keyword raises TypeError, as in Sage.",
    "pr": 20589
+  },
+  {
+   "name": "sage_all.find_root",
+   "old": "(f, a, b, var=, xtol=, maxiter=)",
+   "new": "(f, a, b, xtol=, rtol=, maxiter=, full_output=)",
+   "reason": "Sage 10.10's own signature",
+   "pr": 20257
+  },
+  {
+   "name": "sage_all.numerical_integral",
+   "old": "(f, a, b, max_points=, params=, eps_abs=, eps_rel=, rule=, algorithm=)",
+   "new": "(func, a, b=, algorithm=, max_points=, params=, eps_abs=, eps_rel=, rule=)",
+   "reason": "Sage 10.10's own signature",
+   "pr": 20257
   }
  ]
 }
