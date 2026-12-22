@@ -1853,6 +1853,82 @@
   "preflight:gzcon": {
    "decision": "refused",
    "why": "unsupported connection, refused before arguments run"
+  },
+  "builtin:strrep": {
+   "decision": "internal",
+   "why": "repeats strings in the session, the peak reserved first (lib/_rill/textfns.py): no host effect"
+  },
+  "builtin:chartr": {
+   "decision": "internal",
+   "why": "translates characters in the session (lib/_rill/textfns.py): no host effect"
+  },
+  "builtin:strtoi": {
+   "decision": "internal",
+   "why": "reads integers from strings in the session (lib/_rill/textfns.py): no host effect"
+  },
+  "builtin:grepl": {
+   "decision": "internal",
+   "why": "searches strings for plain text in the session, never through a regular-expression engine (lib/_rill/textfns.py): no host effect"
+  },
+  "builtin:grep": {
+   "decision": "internal",
+   "why": "searches strings for plain text in the session, never through a regular-expression engine (lib/_rill/textfns.py): no host effect"
+  },
+  "builtin:sub": {
+   "decision": "internal",
+   "why": "searches strings for plain text in the session, never through a regular-expression engine (lib/_rill/textfns.py): no host effect"
+  },
+  "builtin:gsub": {
+   "decision": "internal",
+   "why": "searches strings for plain text in the session, never through a regular-expression engine (lib/_rill/textfns.py): no host effect"
+  },
+  "builtin:regexpr": {
+   "decision": "internal",
+   "why": "searches strings for plain text in the session, never through a regular-expression engine (lib/_rill/textfns.py): no host effect"
+  },
+  "builtin:gregexpr": {
+   "decision": "internal",
+   "why": "searches strings for plain text in the session, never through a regular-expression engine (lib/_rill/textfns.py): no host effect"
+  },
+  "builtin:regmatches": {
+   "decision": "internal",
+   "why": "cuts strings at regexpr()'s or gregexpr()'s positions in the session (lib/_rill/textfns.py): no host effect"
+  },
+  "builtin:strsplit": {
+   "decision": "internal",
+   "why": "searches strings for plain text in the session, never through a regular-expression engine (lib/_rill/textfns.py): no host effect"
+  },
+  "preflight:grepl": {
+   "decision": "refused",
+   "why": "regular expressions, ignore.case = TRUE and useBytes = TRUE, refused before any argument runs when the call shows them as constants"
+  },
+  "preflight:grep": {
+   "decision": "refused",
+   "why": "regular expressions, ignore.case = TRUE and useBytes = TRUE, refused before any argument runs when the call shows them as constants"
+  },
+  "preflight:sub": {
+   "decision": "refused",
+   "why": "regular expressions, ignore.case = TRUE and useBytes = TRUE, refused before any argument runs when the call shows them as constants"
+  },
+  "preflight:gsub": {
+   "decision": "refused",
+   "why": "regular expressions, ignore.case = TRUE and useBytes = TRUE, refused before any argument runs when the call shows them as constants"
+  },
+  "preflight:regexpr": {
+   "decision": "refused",
+   "why": "regular expressions, ignore.case = TRUE and useBytes = TRUE, refused before any argument runs when the call shows them as constants"
+  },
+  "preflight:gregexpr": {
+   "decision": "refused",
+   "why": "regular expressions, ignore.case = TRUE and useBytes = TRUE, refused before any argument runs when the call shows them as constants"
+  },
+  "preflight:strsplit": {
+   "decision": "refused",
+   "why": "regular expressions, ignore.case = TRUE and useBytes = TRUE, refused before any argument runs when the call shows them as constants"
+  },
+  "gate:regular expressions": {
+   "decision": "refused",
+   "why": "no regular-expression engine yet: only plain text is searched for (lib/_rill/textfns.py)"
   }
  }
 }

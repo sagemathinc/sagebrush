@@ -1,0 +1,199 @@
+{
+ "cases": [
+  {
+   "id": "strrep-basic",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"ababab\"\n[1] \"a\"   \"bb\"  \"ccc\"\n[1] \"\"    \"-\"   \"--\"  \"---\"\n[1] \"a\"  \"bb\" \"c\" \n[1] \"\"\n[1] \"é日é日\"\n[1] \"aa\"\n[1] \"zz\"\n"
+  },
+  {
+   "id": "strrep-na-and-empty",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"aa\" NA  \n[1] \"a\" NA \n[1] NA\n[1] NA\ncharacter(0)\ncharacter(0)\ncharacter(0)\ncharacter(0)\n"
+  },
+  {
+   "id": "strrep-names",
+   "status": 0,
+   "stderr": "",
+   "stdout": "   x    y \n\"aa\" \"bb\" \n[1] \"a\"    \"bb\"   \"aaa\"  \"bbbb\"\n[1] \"a\"  \"aa\"\n[1] \"a\"  \"aa\"\n[1] \"11\" \"22\"\n[1] \"aa\" \"bb\"\n"
+  },
+  {
+   "id": "strrep-coercion",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"1.51.5\"\n[1] \"TRUETRUE\"\n[1] \"uu\"\n[1] \"2020-01-022020-01-02\"\n[1] \"aa\"\n[1] \"a\"\n"
+  },
+  {
+   "id": "strrep-times-warnings",
+   "status": 0,
+   "stderr": "Warning message:\nIn strrep(\"a\", c(\"1\", \"z\")) : NAs introduced by coercion\nWarning message:\nIn strrep(\"a\", 3e+09) : NAs introduced by coercion to integer range\n",
+   "stdout": "[1] \"a\" NA \n[1] NA\n"
+  },
+  {
+   "id": "strrep-negative",
+   "status": 1,
+   "stderr": "Error in strrep(\"a\", c(1, -1)) : invalid 'times' value\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "strrep-too-long",
+   "status": 1,
+   "stderr": "Error in strrep(\"é\", 1.1e+09) : \n  R character strings are limited to 2^31-1 bytes\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "strrep-missing-times",
+   "status": 1,
+   "stderr": "Error in strrep(\"a\") : argument \"times\" is missing, with no default\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "strrep-in-a-function",
+   "status": 1,
+   "stderr": "Error in strrep(\"=\", n) : invalid 'times' value\nCalls: rule -> strrep\nExecution halted\n",
+   "stdout": "==================== \n   *\n  ***\n *****\n\n"
+  },
+  {
+   "id": "chartr-basic",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"xxyyzz\"\n[1] \"xxyycc\"\n[1] \"yby\"\n[1] \"abc\"\n[1] \"ete 本\"\n       x        y \n\"bénéné\"       NA \n     [,1] [,2]\n[1,] \"b\"  \"c\" \n"
+  },
+  {
+   "id": "chartr-ranges",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"ABCd-\"\n[1] \"Uryyb, Jbeyq\"\n[1] \"xyb\"\n[1] \"yxb\"\n[1] \"123d54\"\n[1] \"fde\"\n[1] \"abc\"\n"
+  },
+  {
+   "id": "chartr-empty-and-coerced",
+   "status": 0,
+   "stderr": "",
+   "stdout": "character(0)\ncharacter(0)\n[1] NA\n[1] \"b\" \"c\"\n[1] \"222\"\n[1] \"tRUE\"\n"
+  },
+  {
+   "id": "chartr-old-longer",
+   "status": 1,
+   "stderr": "Error in chartr(\"abc\", \"xy\", \"aabbcc\") : 'old' is longer than 'new'\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "chartr-old-longer-range",
+   "status": 1,
+   "stderr": "Error in chartr(\"a-c\", \"A-\", \"abc\") : 'old' is longer than 'new'\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "chartr-decreasing",
+   "status": 1,
+   "stderr": "Error in chartr(\"c-a\", \"A-C\", \"abc\") : \n  decreasing range specification ('c-a')\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "chartr-decreasing-dash",
+   "status": 1,
+   "stderr": "Error in chartr(\"a--\", \"xyz\", \"a-b\") : \n  decreasing range specification ('a--')\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "chartr-na-old",
+   "status": 1,
+   "stderr": "Error in chartr(NA, \"a\", \"abc\") : invalid 'old' argument\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "chartr-na-new",
+   "status": 1,
+   "stderr": "Error in chartr(\"a\", NA_character_, \"abc\") : invalid 'new' argument\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "chartr-number-new",
+   "status": 1,
+   "stderr": "Error in chartr(\"a\", 2, \"a\") : invalid 'new' argument\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "chartr-vector-old-new",
+   "status": 0,
+   "stderr": "Warning messages:\n1: In chartr(c(\"a\", \"b\"), c(\"x\", \"y\"), \"abc\") :\n  argument 'old' has length > 1 and only the first element will be used\n2: In chartr(c(\"a\", \"b\"), c(\"x\", \"y\"), \"abc\") :\n  argument 'new' has length > 1 and only the first element will be used\n",
+   "stdout": "[1] \"xbc\"\n"
+  },
+  {
+   "id": "chartr-vector-old-empty-new",
+   "status": 1,
+   "stderr": "Error in chartr(c(\"a\", \"b\"), character(0), \"abc\") : \n  invalid 'new' argument\nIn addition: Warning message:\nIn chartr(c(\"a\", \"b\"), character(0), \"abc\") :\n  argument 'old' has length > 1 and only the first element will be used\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "chartr-noncharacter",
+   "status": 1,
+   "stderr": "Error in chartr(\"a\", \"b\", c(\"a\", \"a\\uffff\")) : \n  invalid input 'a￿' in 'utf8towcs'\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "strtoi-bases",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 511\n[1] 255 255 255\n[1] 1295 1295 1189\n[1] 5\n[1]  8 77 NA 12\n[1] 10\n"
+  },
+  {
+   "id": "strtoi-automatic-base",
+   "status": 0,
+   "stderr": "",
+   "stdout": " [1]  77  63  31   0   0  NA -31 -63  NA  NA  NA\n[1] 63 31 12\n"
+  },
+  {
+   "id": "strtoi-invalid-text",
+   "status": 0,
+   "stderr": "",
+   "stdout": " [1]  NA  NA  NA  12  12  12 -12  NA  NA  NA  NA  NA  NA  NA  NA\n[1] NA NA NA NA\n[1] NA NA\n"
+  },
+  {
+   "id": "strtoi-overflow",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1]  2147483647          NA -2147483647          NA          NA\n[1] 2147483647         NA         NA\n[1] NA\n[1] 7\n"
+  },
+  {
+   "id": "strtoi-na-empty-coerced",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 10 16 NA\ninteger(0)\ninteger(0)\n[1] 12\n[1] NA\n[1] 12\n[1] 1 2\n[1] 8\n[1] 1\n[1] 1\n"
+  },
+  {
+   "id": "strtoi-base-1",
+   "status": 1,
+   "stderr": "Error in strtoi(\"1\", 1) : invalid 'base' argument\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "strtoi-base-37",
+   "status": 1,
+   "stderr": "Error in strtoi(character(0), 37L) : invalid 'base' argument\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "strtoi-base-na",
+   "status": 1,
+   "stderr": "Error in strtoi(\"1\", NA) : invalid 'base' argument\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "strtoi-base-text",
+   "status": 1,
+   "stderr": "Error in strtoi(\"1\", \"x\") : invalid 'base' argument\nIn addition: Warning message:\nIn strtoi(\"1\", \"x\") : NAs introduced by coercion\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "strtoi-binary-digits",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 22\n[1] 22\n"
+  }
+ ],
+ "file": "rill-tests/str/test_16.R",
+ "format": "rill-out",
+ "v": 1
+}

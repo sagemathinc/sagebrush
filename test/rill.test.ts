@@ -1808,6 +1808,93 @@ print(json.dumps(res))
   assert.equal(open2, 0, "nothing left open");
 });
 
+// (the text functions, textfns.py) gsub, strrep and strsplit can make far more than they are given: the result is
+// measured first, reserved, then built; refused with nothing built when it doesn't fit. Measured on the host's CPython.
+test("§8.5: gsub, strrep, strsplit and gregexpr admit their whole peak, or are refused first (measured)", () => {
+  const src = `
+import json, sys, tracemalloc
+sys.path.append("lib")
+import _rill
+from _rill import mem
+from _rill.eval import Session
+out = []
+s = Session(out.append, out.append)
+_rill._run(s, 's <- strrep("a,", 200000); b <- strrep("b", 100000); v <- rep(c("a,b", "x"), 10000); n <- 0', out.append)
+_rill._run(s, 'n <- sub("a", "b", "a")', out.append)
+reserved = [0]
+real_enter = mem.Reservation.__enter__
+def spy(self):
+    r = real_enter(self)
+    reserved[0] = max(reserved[0], mem.open_bytes())
+    return r
+mem.Reservation.__enter__ = spy
+def measure(code):
+    del out[:]
+    reserved[0] = 0
+    tracemalloc.start()
+    st = _rill._run(s, code, out.append)
+    peak = tracemalloc.get_traced_memory()[1]
+    tracemalloc.stop()
+    return [st, peak, reserved[0], mem.open_bytes(), "".join(out)[:60]]
+res = {"ran": {}, "refused": {}}
+for code in ['y <- gsub("a", "0123456789", s)', 'y <- gsub("", "--", s)', 'y <- gsub("a", "\\\\\\\\0\\\\\\\\1b", s)', 'y <- strrep("ab", 1e6)',
+             'y <- strsplit(s, ",")', 'y <- strsplit(s, "")', 'y <- strsplit(v, ",")', 'y <- gregexpr("a", s)',
+             'y <- gregexpr("a", v)', 'y <- chartr("a-z", "A-Z", v)', 'y <- regmatches(s, gregexpr("a", s), invert = TRUE)']:
+    res["ran"][code] = measure(code)
+    _rill._run(s, "y <- 0", out.append)
+mem._allowance = lambda: (max(0, (64 << 20) - mem.open_bytes()), None)
+for code in ['gsub("a", b, s)', 'gsub("", b, s)', 'strrep("ab", 1e9)', 'strrep(rep(b, 10), 1000)', 'strsplit(rep(s, 100), "")',
+             'gregexpr("", rep(s, 100))']:
+    res["refused"][code] = measure(code)
+print(json.dumps(res))
+`;
+  const r = spawnSync("python3", ["-I", "-c", src], { cwd: ROOT, encoding: "utf8", timeout: 120000 });
+  assert.equal(r.status, 0, r.stderr);
+  const res = JSON.parse(r.stdout.trim().split("\n").pop()!);
+  for (const [code, [st, peak, reserved, open, said]] of Object.entries<any>(res.ran)) {
+    assert.equal(st, 0, `${code}: ran (${said})`);
+    assert.ok(peak > 100000, `${code}: the measure saw the result (${peak})`);
+    assert.ok(peak <= reserved, `${code}: allocated ${peak} bytes, reserved ${reserved}`);
+    assert.equal(open, 0, `${code}: nothing left open`);
+  }
+  for (const [code, [st, peak, , open, said]] of Object.entries<any>(res.refused)) {
+    assert.equal(st, 1, `${code}: refused`);
+    assert.match(said, /^Error: cannot allocate/, `${code}: ${said}`);
+    assert.ok(peak < 1000000, `${code}: refused having held ${peak} bytes`);
+    assert.equal(open, 0, `${code}: the refusal gives back its reservation`);
+  }
+});
+
+// (textfns.py) A pattern Rill doesn't search for as plain text is refused, never handed to an engine: before any
+// argument runs where the call shows the pattern, and when it is reached otherwise. Loaded at its first call.
+test("regular expressions are refused, before any argument runs when the pattern is a constant", () => {
+  const src = `
+import json, sys
+sys.path.append("lib")
+import _rill
+_rill.run_cases([["start", "paste(1)"]])
+loaded = "_rill.textfns" in sys.modules
+x = '{cat("ran"); "a"}'
+now = ['grepl("a.c", %s)' % x, 'sub("a|b", %s, "a")' % x, 'gsub("^a", "", %s)' % x, 'grep("[a]", %s)' % x,
+       'regexpr("a+", %s)' % x, 'gregexpr("(a)", %s)' % x, 'strsplit(%s, "a?")' % x, 'strsplit(%s, ".", fixed = FALSE)' % x,
+       'gsub("\\\\\\\\", "", %s, perl = TRUE)' % x, 'grepl("a", %s, ignore.case = TRUE)' % x,
+       'grepl("a", %s, fixed = TRUE, useBytes = TRUE)' % x]
+later = ['p <- "a.c"; grepl(p, %s)' % x, 'i <- TRUE; grepl("a", %s, ignore.case = i)' % x, 'strsplit(%s, c("b", "."))' % x + '; strsplit(c("a", "b"), c("b", "."))']
+print(json.dumps([loaded, _rill.run_cases([["now", c] for c in now] + [["later", c] for c in later])]))
+`;
+  const r = spawnSync("python3", ["-I", "-c", src], { cwd: ROOT, encoding: "utf8", timeout: 120000 });
+  assert.equal(r.status, 0, r.stderr);
+  const [loaded, rows] = JSON.parse(r.stdout.trim().split("\n").pop()!);
+  assert.equal(loaded, false, "textfns isn't loaded by a session that doesn't use it");
+  assert.equal(rows.length, 14);
+  for (const { id, stdout, stderr, status } of rows) {
+    assert.match(stderr, /^Error: Sagebrush's R doesn't support (regular expressions in \w+\(\) \(only plain text, or fixed = TRUE\)|\w+\((ignore\.case|useBytes) = TRUE\)) yet\n$/);
+    assert.equal(status, 1);
+    if (id === "now") assert.equal(stdout, "", stderr);
+    else assert.match(stdout, /^ran/, stderr);
+  }
+});
+
 test("§9: file reads use the session HOME and the working directory, and leave no write route", () => {
   const rows = py(String.raw`
 import json, _rill

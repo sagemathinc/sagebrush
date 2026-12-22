@@ -6,7 +6,7 @@ from . import mem
 from .args import Closure, match
 from .eval import Callback, NotSupported, RError, _Promise, _aliased, _condition
 from .lists import RANK, _element, names_of
-from .values import GLOBAL_ENV, MISSING, NULL, Lang, RBuiltin, RClosure, REnv, RList, RVector, Sym, chr_, has_class, lgl, sym
+from .values import GLOBAL_ENV, MISSING, NULL, Lang, RBuiltin, RClosure, REnv, RList, RVector, Sym, chr_, has_class, lgl, sym, unmatched
 
 # (the call lapply, sapply and vapply make of FUN, which names it in an error's header and on the "Calls:" line,
 # R 4.5.3: "Error in FUN(X[[i]], ...) : x", "Calls: lapply -> FUN")
@@ -143,7 +143,7 @@ def _simplify(result, scalar_names=True):
     width = len(first)
     if not width or any(not isinstance(v, (RVector, RList)) or len(v) != width for v in result.data):
         return result
-    if any(v.attrs and set(v.attrs) != {"names"} for v in result.data):
+    if any(unmatched(v).attrs and set(v.attrs) != {"names"} for v in result.data):
         raise NotSupported("simplifying callback results with attributes other than names")
     names = names_of(result)
     if any(isinstance(v, RList) for v in result.data):

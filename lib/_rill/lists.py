@@ -13,7 +13,7 @@ import math
 
 from . import mem
 from .eval import NotSupported, RError
-from .values import MISSING, NULL, Lang, RBuiltin, RClosure, REnv, RList, RVector, Sym
+from .values import MISSING, NULL, Lang, RBuiltin, RClosure, REnv, RList, RVector, Sym, unmatched
 
 RANK = {"logical": 0, "integer": 1, "double": 2, "complex": 3, "character": 4}
 
@@ -112,6 +112,7 @@ def double_bracket(sess, call, args):
         # (several subscripts: R's recursive indexing on a list, an error on an atomic vector; refused until a case
         # needs them)
         raise NotSupported("[[ with several subscripts")
+    x = unmatched(x)
     is_list = isinstance(x, RList)
     from .frames import double_bracket_df, is_df
     if is_df(x):
@@ -302,6 +303,7 @@ def _leaves(x):
             continue
         if not isinstance(v, RVector):
             raise NotSupported("unlist() of this kind of value")
+        v = unmatched(v)
         if v.attrs and set(v.attrs) != {"names"}:
             raise NotSupported("unlist() of a vector with attributes other than names")
         if v.attrs:
