@@ -1,13 +1,17 @@
 // ci: web-runner order=609 runner=bun
 // The Agents page's side of /linux/frame (agent-frame-host.ts): the handshake's origin checks, the port's one-key
 // messages and their rules, and the grant every guest tool call is checked against: only a granted tool, only during a
-// running turn of that chat's agent, bounded both ways. With the page's own grant (page/linux-grant.ts), the Linux
-// origin map (linux-origin.ts) and the Agents page's frame-src (csp-policy.mts). A stand-in frame on real MessagePorts.
+// running turn of that chat's agent, bounded both ways; an answer only on the port its call came from; a prompt over the
+// frame's 1 MiB ended here; Stop before the frame connected takes the turn out of the queue; when the frame took a
+// prompt. With the page's own grant (page/linux-grant.ts: its run verb arguments as the executor takes them, and a run
+// verb's call ending with its turn), the Linux origin map (linux-origin.ts) and the Agents page's frame-src
+// (csp-policy.mts). A stand-in frame on real MessagePorts.
 //   bun web/workspace/test-agent-frame-host.mjs
 import { ACTOR, cleanDraft, cleanResult, FRAME_PROTOCOL, hostFrame } from "./agent-frame-host.ts";
 import { LINUX_FRAME_ORIGIN, linuxOriginFor } from "./linux-origin.ts";
 import { agentsPagePolicy, LINUX_FRAME_ORIGINS, machinePagePolicy } from "../csp-policy.mts";
-import { linuxGrant, readablePlaces, RUN_NAMES, runArgs } from "../agents/page/linux-grant.ts";
+import { frameRunSide, linuxGrant, readablePlaces, RUN_NAMES, runArgs } from "../agents/page/linux-grant.ts";
+import { runParams, runVerbsFor } from "./run-holder.ts";
 import { FILE_TOOLS } from "../agents/om/file-tools.ts";
 
 let failures = 0, count = 0;
@@ -230,7 +234,97 @@ function setup(over = {}) {
   ok(t.seen.some((m) => m.terminal) && t.seen.some((m) => m.clear?.chat === "c9") && !t.seen.some((m) => m.clear?.chat === "../x"), ">_ and clear go to the frame (a chat id that isn't one, never)");
 }
 
+// ---- a prompt the frame would refuse (over 1 MiB, or empty): the turn ends here, said, never left running
+{
+  const t = setup();
+  t.hello();
+  await tick();
+  for (const [what, prompt] of [["1,048,577 characters", "x".repeat((1 << 20) + 1)], ["no characters", ""]]) {
+    const emitted = [];
+    const turn = t.host.turn({ chat: "c1", agent: "claude", model: "", effort: "", prompt }, (d) => emitted.push(d));
+    await tick();
+    const done = await Promise.race([turn.done.then(() => true), tick(20).then(() => false)]);
+    ok(done && emitted.some((d) => d.type === "turn_error") && emitted.at(-1)?.type === "turn_finished" && emitted.at(-1).outcome === "error" && !t.seen.some((m) => m.turn) && t.host.running().length === 0, `a prompt of ${what}: an error and turn_finished, done resolved, nothing sent, nothing running`, emitted);
+  }
+  const emitted = [];
+  t.host.turn({ chat: "c1", agent: "claude", model: "", effort: "", prompt: "x".repeat(1 << 20) }, (d) => emitted.push(d));
+  await tick();
+  ok(t.seen.filter((m) => m.turn).length === 1 && !emitted.some((d) => d.type === "turn_error"), "a prompt of exactly 1 MiB: sent");
+}
+
+// ---- an answer only on the port its call came from: a call from a port replaced meanwhile is never answered on the new one
+{
+  const t = setup();
+  t.hello();
+  await tick();
+  t.host.turn({ chat: "c1", agent: "claude", model: "", effort: "", prompt: "one" }, () => {});
+  await tick();
+  const release = [];
+  t.setAnswer(() => new Promise((res) => release.push(res)));
+  t.fromFrame({ call: { id: 1, chat: "c1", actor: ACTOR.claude, name: "read", args: { path: "browser:/a" } } });
+  await tick();
+  // (the frame reloads: a new port, its call numbers from 1 again)
+  t.hello();
+  await tick();
+  const from = t.seen.length;
+  t.host.turn({ chat: "c1", agent: "claude", model: "", effort: "", prompt: "two" }, () => {});
+  await tick();
+  t.fromFrame({ call: { id: 1, chat: "c1", actor: ACTOR.claude, name: "read", args: { path: "browser:/b" } } });
+  await tick();
+  release[0]?.({ content: [{ type: "text", text: "old answer" }] });
+  await tick();
+  release[1]?.({ content: [{ type: "text", text: "new answer" }] });
+  await tick(10);
+  const got = t.seen.slice(from).filter((m) => m.result).map((m) => m.result);
+  ok(release.length === 2 && got.length === 1 && got[0].id === 1 && !got[0].isError && got[0].content[0].text === "new answer", "the new port gets only its own call's answer (the old call's, ended with its turn, goes nowhere)", got);
+}
+
+// ---- Stop before the frame connected: the turn taken out of the queue, never sent
+{
+  const t = setup();
+  const e1 = [];
+  const turn = t.host.turn({ chat: "c1", agent: "claude", model: "", effort: "", prompt: "cancelled" }, (d) => e1.push(d));
+  turn.interrupt();
+  const ended = await Promise.race([turn.done.then(() => true), tick(30).then(() => false)]);
+  ok(ended && e1.at(-1)?.type === "turn_finished" && e1.at(-1).outcome === "interrupted" && t.host.running().length === 0, "Stop before the frame connected: interrupted at once, nothing running", e1);
+  // (a second turn in a chat whose first is still queued: the first taken out too)
+  const e2 = [];
+  t.host.turn({ chat: "c2", agent: "claude", model: "", effort: "", prompt: "replaced" }, (d) => e2.push(d));
+  t.host.turn({ chat: "c2", agent: "claude", model: "", effort: "", prompt: "kept" }, () => {});
+  t.hello();
+  await tick();
+  ok(JSON.stringify(t.seen.map((m) => Object.keys(m)[0])) === JSON.stringify(["grant", "turn"]) && t.seen[1].turn.prompt === "kept" && e2.at(-1)?.outcome === "interrupted", "once connected: the grant, then only the turn still wanted (no cancelled prompt, no interrupt for it)", t.seen);
+}
+
+// ---- when the frame has taken a turn's prompt (accepted): told once, never for a turn that failed before it
+{
+  const t = setup();
+  t.hello();
+  await tick();
+  let a1 = 0, a2 = 0;
+  t.host.turn({ chat: "c1", agent: "claude", model: "", effort: "", prompt: "p" }, () => {}, () => a1++);
+  await tick();
+  const id1 = t.seen.filter((m) => m.turn).at(-1).turn.id;
+  for (const draft of [{ type: "turn_started" }, { type: "turn_info", model: "claude-opus-5-6" }, { type: "thinking_delta", text: "Starting Claude Code in this tab…" }, { type: "turn_error", code: "claude", message: "Couldn't reach Claude Code" }, { type: "turn_finished", outcome: "error" }]) t.fromFrame({ event: { turn: id1, draft } });
+  await tick();
+  ok(a1 === 0, "a turn that failed while its agent started (before the prompt was taken): not accepted", a1);
+  t.host.turn({ chat: "c1", agent: "claude", model: "", effort: "", prompt: "p" }, () => {}, () => a2++);
+  await tick();
+  const id2 = t.seen.filter((m) => m.turn).at(-1).turn.id;
+  t.fromFrame({ event: { turn: id2, draft: { type: "turn_started" } } });
+  t.fromFrame({ steerable: { turn: id2, on: true } });
+  t.fromFrame({ event: { turn: id2, draft: { type: "message_revised", message: "m", revision: 1 } } });
+  t.fromFrame({ event: { turn: id2, draft: { type: "text_delta", message: "m", revision: 1, text: "hi" } } });
+  t.fromFrame({ event: { turn: id2, draft: { type: "turn_finished", outcome: "completed" } } });
+  await tick();
+  ok(a2 === 1, "a turn whose prompt the agent took (steerable, its text, completed): accepted, once", a2);
+}
+
 // ---- cleanDraft and cleanResult on their own
+{
+  const over = cleanResult({ content: [{ type: "text", text: "a".repeat((4 << 20) + 1) }] }).content[0].text;
+  ok(over.length === 4 << 20 && /\[cut at 4 MiB\]$/.test(over) && cleanResult({ content: [{ type: "text", text: "a".repeat(4 << 20) }] }).content[0].text.length === 4 << 20, "cleanResult: a text one over 4 MiB cut to exactly 4,194,304 characters, its notice included (the frame's limit); one of exactly 4 MiB whole", over.length);
+}
 ok(cleanDraft({ type: "turn_info", model: "claude-opus-5-6" })?.model === "claude-opus-5-6" && cleanDraft({ type: "turn_info", model: "a b" }) === null && cleanDraft({ type: "turn_error", code: "x y", message: "m" }) === null && cleanDraft({ type: "turn_meta", subject: "x" }) === null, "cleanDraft: plain model names only; no turn_meta from the frame");
 ok(cleanResult({ content: [] }).content[0].text === "no answer" && cleanResult({ content: [], isError: true }).isError === true, "cleanResult: never an empty answer");
 
@@ -248,6 +342,46 @@ ok(cleanResult({ content: [] }).content[0].text === "no answer" && cleanResult({
     try { runArgs(name, a); } catch { threw = true; }
     ok(threw, `run verb arguments refused: ${name} ${JSON.stringify(a).slice(0, 60)}`);
   }
+  // (latex_build's pages as the executor takes them (run-holder.ts runParams): 1 to 4 numbers, each 1 to 10,000; the
+  //  advertised schema says the same)
+  for (const pages of [[], [10001], [0], [1, 2, 3, 4, 5], [1.5], [1], [10000], [1, 2, 3, 4]]) {
+    let mine = true;
+    try { runArgs("latex_build", { path: "/x.tex", pages }); } catch { mine = false; }
+    const theirs = runParams("workspace.latex_build", { path: "/x.tex", pages }) === null;
+    ok(mine === theirs, `latex_build pages ${JSON.stringify(pages)}: ${theirs ? "accepted" : "refused"}, as the executor does`, { mine, theirs });
+  }
+  const pagesSchema = linuxGrant().tools.find((x) => x.name === "latex_build").inputSchema.properties.pages;
+  ok(pagesSchema.minItems === 1 && pagesSchema.maxItems === 4 && pagesSchema.items.minimum === 1 && pagesSchema.items.maximum === 10000, "latex_build's advertised pages: 1 to 4 numbers, each 1 to 10,000", pagesSchema);
+}
+
+// ---- a run verb's call ends with its turn: the run's grant is in force only while the turn runs, and the run is told
+{
+  const ac = new AbortController();
+  const got = [];
+  const side = frameRunSide({ actor: ACTOR.claude, agent: "Claude in your browser", signal: ac.signal, open: () => true, context: { conversation: "c1", turnId: "T1" }, done: (v) => got.push(v) });
+  ok(side.current(side.grant) && side.live.state() === "granted" && side.live.grant() === side.grant && side.grant.run === true && JSON.stringify(side.grant.folders) === JSON.stringify(["/"]) && side.context.turnId === "T1", "a run verb's side while its turn runs: this browser's whole workspace, May run code, bound to the chat's turn");
+  // (the run verbs themselves (run-holder.ts runVerbsFor), with a run held at its first step until the test lets it go)
+  globalThis.document ??= (() => { const node = () => ({ append() {}, remove() {}, setAttribute() {} }); return { createElement: node, head: node(), body: node() }; })();
+  let release;
+  const steps = [];
+  const gate = new Promise((r) => (release = r));
+  const verbs = runVerbsFor({ host: () => ({}), load: async () => ({ run: async (_m, _p, ctx) => {
+    let ended = null;
+    const un = ctx.onChange(() => { if (!ctx.live()) ended = "revoked"; });
+    try {
+      await gate; // (its snapshot)
+      if (ended) return { ok: false, ended };
+      steps.push("listed", "start");
+      return { ok: true, ended: "done" };
+    } finally { un(); }
+  } }) });
+  const served = verbs.serve("workspace.run_file", { path: "/x.py" }, side);
+  await tick();
+  ac.abort();
+  ok(!side.current(side.grant) && side.live.state() === "closed", "the turn ended (its signal aborted): the run's grant no longer in force");
+  release();
+  await served;
+  ok(steps.length === 0 && got.length === 1 && got[0].result?.ok === false && got[0].result.ended === "revoked", "a run held at its first step when the turn ended: it stops there (never listed, never started), answered as ended", { steps, got });
 }
 
 // ---- where the frame comes from: a fixed map; the page's frame-src

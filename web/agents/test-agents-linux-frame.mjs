@@ -8,7 +8,9 @@
 // window ignored; the grant (exactly the file tools and run verbs); read and write of this browser's files through it,
 // the change credited to the agent; a tool outside the grant, the other agent's actor, a call for another chat and a
 // write outside this browser refused; a message while the turn can't take a steer queued and sent after it, and once it
-// can, a steer; handoff to another agent carrying the conversation; >_ shows the panel; the reload guard.
+// can, a steer; handoff to another agent carrying the conversation, and given again by Retry after a failed start;
+// notebook_check running code cells; a new chat keeping the agent it inherited when another chat switches later; a
+// context clear kept across reloads until the frame has it; >_ shows the panel; the reload guard.
 // The page's CSP admits only https://linux-dev.sagebrush.space in frame-src (test-agent-frame-host.mjs checks that), so
 // this test bypasses CSP to frame its loopback stand-in.
 //   SAGEBRUSH_AGENTS=1 bun web/build.ts && CHROME=/usr/bin/chromium bun web/agents/test-agents-linux-frame.mjs
@@ -153,10 +155,10 @@ try {
   ok("LF-text", true, "the turn's text drawn in the chat");
 
   // ---- tool calls through the grant
-  const call = async (c) => {
+  const call = async (c, ms = 20000) => {
     const id = await fe(`(__f.nextId = (__f.nextId ?? 100) + 1)`);
     await fe(`(__f.send({ call: { id: ${id}, ...${JSON.stringify(c)} } }), true)`);
-    await fUntil(`__f.seen.some((m) => m.result?.id === ${id})`, 20000);
+    await fUntil(`__f.seen.some((m) => m.result?.id === ${id})`, ms);
     return JSON.parse(await fe(`JSON.stringify(__f.seen.find((m) => m.result?.id === ${id}).result)`));
   };
   let r = await call({ chat, actor: "agent:claude-in-browser", name: "read", args: { path: "browser:/notes.md" } });
@@ -236,6 +238,83 @@ try {
   const t3 = JSON.parse(await fe(`JSON.stringify(__f.seen.filter((m) => m.turn)[2].turn)`));
   ok("LF-handoff", t3.agent === "codex" && /continuing a conversation that another coding agent had/.test(t3.prompt) && /hello frame/.test(t3.prompt) && /The person's new message:\s+carry on$/.test(t3.prompt), "Codex's first turn: the conversation so far, then the new message", t3.prompt.slice(0, 200));
   await fe(`(__f.send({ event: { turn: ${t3.id}, draft: { type: "turn_finished", outcome: "completed" } } }), true)`);
+  await sleep(300);
+  const turnsSent = () => fe(`JSON.stringify(__f.seen.filter((m) => m.turn).map((m) => m.turn))`).then(JSON.parse);
+  const nthTurn = async (n) => { await fUntil(`__f.seen.filter((m) => m.turn).length >= ${n}`, 20000); return (await turnsSent())[n - 1]; };
+  const pick = async (short) => {
+    await ev(`(document.getElementById('who').click(), true)`);
+    await until(`!!document.querySelector('.lp-dlg .lp-two .lp-agent')`);
+    await ev(`([...document.querySelectorAll('.lp-dlg .lp-agent')].find((b) => b.querySelector('b')?.textContent === ${JSON.stringify(short)}).click(), true)`);
+    await until(`[...document.querySelectorAll('.lp-dlg .lp-opt')].some((b) => b.textContent.startsWith(${JSON.stringify(short + " in your browser")}))`);
+    await ev(`([...document.querySelectorAll('.lp-dlg .lp-opt')].find((b) => b.textContent.startsWith(${JSON.stringify(short + " in your browser")})).click(), true)`);
+    await until(`!document.querySelector('.lp-dlg')`);
+  };
+  // (a person's click, where the page asks for one (isTrusted): at the element's middle)
+  const press = async (sel) => {
+    await until(`!!document.querySelector(${JSON.stringify(sel)})`, 10000);
+    const [x, y] = await ev(`(() => { const e = document.querySelector(${JSON.stringify(sel)}); e.scrollIntoView({ block: "center" }); const r = e.getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; })()`);
+    for (const type of ["mousePressed", "mouseReleased"]) await send("Input.dispatchMouseEvent", { type, x, y, button: "left", clickCount: 1 });
+  };
+  const showChat = async (id) => { await press(`#threads [data-thread="${id}"]`); await until(`!!document.querySelector('#threads [data-thread="${id}"].on')`); };
+
+  // ---- Retry after the agent failed to start (before it took the prompt): the conversation carried at a switch goes again
+  await pick("Claude");
+  await say("retry me");
+  const t4 = await nthTurn(4);
+  ok("LF-retry-first", t4.agent === "claude" && /continuing a conversation that another coding agent had/.test(t4.prompt) && /The person's new message:\s+retry me$/.test(t4.prompt), "switched back to Claude, carrying the conversation: its first turn has it", t4.prompt.slice(0, 120));
+  await fe(`(() => { for (const d of [{ type: "turn_started" }, { type: "thinking_delta", text: "Starting Claude Code in this tab…" }, { type: "turn_error", code: "claude", message: "Couldn't reach Claude Code: it didn't start" }, { type: "turn_finished", outcome: "error" }]) __f.send({ event: { turn: ${t4.id}, draft: d } }); return true; })()`);
+  await until(`!!document.querySelector('#log .turn button.retry')`, 10000);
+  await press("#log .turn button.retry");
+  const t5 = await nthTurn(5);
+  ok("LF-retry-handoff", t5.agent === "claude" && /continuing a conversation that another coding agent had/.test(t5.prompt) && /hello frame/.test(t5.prompt) && /The person's new message:\s+retry me$/.test(t5.prompt), "Retry after a failed start: the carried conversation sent again, then the message", t5.prompt.slice(0, 160));
+
+  // ---- notebook_check runs the code cells, on a copy (during that turn)
+  const nb = { cells: [{ cell_type: "code", source: ["x = 1\n"], metadata: {}, outputs: [], execution_count: null }, { cell_type: "code", source: ["1/0\n"], metadata: {}, outputs: [], execution_count: null }], metadata: {}, nbformat: 4, nbformat_minor: 5 };
+  await ev(`${REG}.create("/check.ipynb", new TextEncoder().encode(${JSON.stringify(JSON.stringify(nb))})).then(() => true)`);
+  r = await call({ chat, actor: "agent:claude-in-browser", name: "notebook_check", args: { path: "browser:/check.ipynb" } }, 120000);
+  ok("LF-nb-check", /code cells run on a copy: 1 failed/.test(r.content?.[0]?.text ?? "") && /code cell 2: .*ZeroDivisionError/.test(r.content[0].text), "notebook_check: its code cells run on a copy, the failing one said with its error", r.content?.[0]?.text?.slice(0, 300));
+  await fe(`(() => { __f.send({ steerable: { turn: ${t5.id}, on: true } }); __f.send({ event: { turn: ${t5.id}, draft: { type: "turn_finished", outcome: "completed" } } }); return true; })()`);
+  await sleep(300);
+
+  // ---- each chat keeps its agent: a new chat's inherited agent is its own once used, whatever another chat chooses later
+  const chatA = chat;
+  await pick("Codex");
+  await press("#new");
+  await until(`!!document.querySelector('#threads [data-thread].on') && document.querySelector('#threads [data-thread].on').dataset.thread !== ${JSON.stringify(chatA)}`);
+  const chatB = await ev(`document.querySelector('#threads [data-thread].on').dataset.thread`);
+  await say("in B");
+  const t6 = await nthTurn(6);
+  ok("LF-inherit", t6.chat === chatB && t6.agent === "codex", "a new chat with the agent last chosen (Codex): its turn goes to Codex", t6);
+  await fe(`(__f.send({ event: { turn: ${t6.id}, draft: { type: "turn_finished", outcome: "completed" } } }), true)`);
+  await sleep(300);
+  await showChat(chatA);
+  await pick("Claude");
+  await showChat(chatB);
+  await say("B again");
+  const t7 = await nthTurn(7);
+  ok("LF-chat-keeps-agent", t7.chat === chatB && t7.agent === "codex", "another chat switched to Claude afterwards: this chat's next turn still goes to Codex", t7);
+  await fe(`(__f.send({ event: { turn: ${t7.id}, draft: { type: "turn_finished", outcome: "completed" } } }), true)`);
+  await sleep(500);
+
+  // ---- a context clear kept across reloads: confirmed before the frame is made, then reloaded, it reaches the frame first
+  const reload = async () => { await send("Page.reload"); await sleep(300); await until(`document.readyState === 'complete' && !!document.querySelector('#editor .mb')`, 30000); };
+  await reload();
+  await until(`!!document.querySelector('#threads [data-thread="${chatB}"].on')`, 10000).catch(() => showChat(chatB));
+  await say("/clear");
+  await until(`!!document.querySelector('.cl-dlg')`, 5000);
+  await press(".cl-dlg .cl-clear-go");
+  await until(`[...document.querySelectorAll('#log .marker')].some((m) => /^Context cleared/.test(m.textContent))`, 5000);
+  ok("LF-clear-noframe", await ev(`!document.querySelector('.lp-panel')`), "/clear confirmed before Linux is needed: no frame made for it");
+  await reload();
+  await until(`!!document.querySelector('#threads [data-thread="${chatB}"].on')`, 10000).catch(() => showChat(chatB));
+  await say("after the clear");
+  await until(`!!document.querySelector('.lp-panel iframe')`);
+  F = await frameSession();
+  await fUntil(`__f.seen.some((m) => m.turn)`);
+  const afterClear = JSON.parse(await fe(`JSON.stringify(__f.seen)`));
+  ok("LF-clear-reload", JSON.stringify(afterClear.map((m) => Object.keys(m)[0]).slice(0, 3)) === JSON.stringify(["grant", "clear", "turn"]) && afterClear[1].clear.chat === chatB && afterClear[2].turn.chat === chatB, "after two reloads: the grant, the chat's clear, then its turn", afterClear.map((m) => Object.keys(m)[0]));
+  const t8 = afterClear.find((m) => m.turn).turn;
+  await fe(`(__f.send({ event: { turn: ${t8.id}, draft: { type: "turn_finished", outcome: "completed" } } }), true)`);
   await sleep(300);
   ok("LF-no-exceptions", exceptions.length === 0, "no page exceptions", exceptions);
   console.log(`${checks - fails}/${checks} passed${fails ? "" : ", all passed"}`);

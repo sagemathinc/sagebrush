@@ -2,12 +2,14 @@
 // each against it): the tools the guest's MCP servers list, and the lines its instructions get about them. No DOM here.
 import { BROWSER_PLACE } from "../../workspace/address";
 import type { ToolGrant, ToolSchema } from "../../workspace/agent-frame-host";
+import type { Grant } from "../../workspace/agent-grant";
+import type { PairState, RunSide } from "../../workspace/agent-pair";
 import { FILE_TOOLS, FILES_INSTRUCTION } from "../om/file-tools";
 
 export const RUN_TOOLS: ToolSchema[] = [
   { name: "run_notebook", description: "Run a notebook in this browser (its path, /x.ipynb or browser:/x.ipynb), cell by cell, in the notebook beside the chat (opened there if it isn't): its outputs are shown and saved, and returned here.", inputSchema: { type: "object", properties: { path: { type: "string" }, timeout_s: { type: "integer", minimum: 1, maximum: 600 } }, required: ["path"], additionalProperties: false } },
   { name: "run_file", description: "Run a Python (.py) or Sage (.sage) script in this browser (its path) in Sagebrush's sandbox in the page; its output is returned. (MATLAB or Magma code: a notebook of that mode, with run_notebook.)", inputSchema: { type: "object", properties: { path: { type: "string" }, timeout_s: { type: "integer", minimum: 1, maximum: 600 } }, required: ["path"], additionalProperties: false } },
-  { name: "latex_build", description: "Build a LaTeX document in this browser (.tex: articles, Beamer slides, SageTeX with its Sage code run) as Sagebrush shows it beside the chat. Returns the build's report (its errors and warnings, by line) and up to 4 rendered pages as images. Build after writing a .tex file and fix what the report says.", inputSchema: { type: "object", properties: { path: { type: "string" }, pages: { type: "array", items: { type: "integer", minimum: 1 }, maxItems: 4 }, timeout_s: { type: "integer", minimum: 1, maximum: 600 } }, required: ["path"], additionalProperties: false } },
+  { name: "latex_build", description: "Build a LaTeX document in this browser (.tex: articles, Beamer slides, SageTeX with its Sage code run) as Sagebrush shows it beside the chat. Returns the build's report (its errors and warnings, by line) and up to 4 rendered pages as images. Build after writing a .tex file and fix what the report says.", inputSchema: { type: "object", properties: { path: { type: "string" }, pages: { type: "array", items: { type: "integer", minimum: 1, maximum: 10000 }, minItems: 1, maxItems: 4 }, timeout_s: { type: "integer", minimum: 1, maximum: 600 } }, required: ["path"], additionalProperties: false } },
 ];
 export const RUN_NAMES = new Set(RUN_TOOLS.map((t) => t.name));
 export const RUN_INSTRUCTION = "Run what you make with run_notebook (a notebook), run_file (a .py or .sage script) and latex_build (a .tex document): they take a file in this browser, by its path (/notes/x.ipynb, or browser:/notes/x.ipynb). After you change a .tex file, build it and fix what the report says; after you change a notebook, run it or check it with notebook_check.";
@@ -31,8 +33,28 @@ export function runArgs(name: string, a: Record<string, unknown>): { path: strin
   if (a.timeout_s !== undefined && !(Number.isSafeInteger(a.timeout_s) && (a.timeout_s as number) >= 1 && (a.timeout_s as number) <= 600)) throw new Error("timeout_s must be 1 to 600 seconds");
   if (name === "latex_build") {
     if (!/\.tex$/i.test(path)) throw new Error("latex_build builds a .tex file");
-    if (a.pages !== undefined && !(Array.isArray(a.pages) && a.pages.length <= 4 && a.pages.every((n) => Number.isSafeInteger(n) && n >= 1 && n <= 100000))) throw new Error("pages: at most 4 page numbers, from 1");
+    // (as the executor takes them (run-holder.ts runParams): 1 to 4 page or frame numbers, each 1 to 10,000)
+    if (a.pages !== undefined && !(Array.isArray(a.pages) && a.pages.length >= 1 && a.pages.length <= 4 && a.pages.every((n) => Number.isSafeInteger(n) && n >= 1 && n <= 10000))) throw new Error("pages: 1 to 4 page numbers, each 1 to 10,000");
   }
   if (Object.keys(a).some((k) => !["path", "timeout_s", ...(name === "latex_build" ? ["pages"] : [])].includes(k))) throw new Error(`${name} takes path${name === "latex_build" ? ", pages" : ""} and timeout_s only`);
   return { path, ...(a.timeout_s !== undefined ? { timeout_s: a.timeout_s as number } : {}), ...(a.pages !== undefined ? { pages: a.pages as number[] } : {}) };
+}
+/** The run verbs' side for an agent in the browser's run (page/linux.ts linuxRun): its grant this browser's whole
+ *  workspace with "May run code" (no grant dialog yet, #15053 c), bound to the chat's running turn. The grant is in force
+ *  only while the page's agents are (`open`) and that turn runs (`signal`, aborted when the turn ends, by Stop, its
+ *  finish or the frame going): once it isn't, the run is told (onChange) and ends at its next step, as a pairing's run
+ *  ends when its grant does. */
+export function frameRunSide(o: { actor: string; agent: string; signal: AbortSignal; open(): boolean; context: { conversation: string; turnId: string }; done(v: unknown): void }): RunSide {
+  const now = Date.now();
+  const grant: Grant = { id: "linux-frame", agent: o.agent, client: /codex/.test(o.actor) ? "codex" : "claude-code", folders: ["/"], write: true, run: true, expires: null, created: now, lastUsed: now };
+  const on = () => !o.signal.aborted && o.open();
+  return {
+    grant, agent: grant.agent, actor: o.actor, now: () => Date.now(),
+    current: (g) => g === grant && on(),
+    live: { state: (): PairState => (on() ? "granted" : "closed"), grant: () => (on() ? grant : null), closeReason: () => (o.signal.aborted ? "the turn ended" : "") },
+    onChange: (cb) => { const f = () => cb(); o.signal.addEventListener("abort", f, { once: true }); return () => o.signal.removeEventListener("abort", f); },
+    reply: (result) => o.done({ result }),
+    fail: (code, message) => o.done({ error: { code, message } }),
+    context: o.context,
+  };
 }

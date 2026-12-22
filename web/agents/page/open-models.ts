@@ -56,6 +56,10 @@ function openFiles(chat: string): { address: string; shown?: boolean }[] {
   }
   return out;
 }
+/** notebook_check's code cells for Claude or Codex in the browser (page/linux.ts): run on a copy by the chunk's runner,
+ *  as an open model's are (the chunk fetched if it isn't here yet; null if it can't be: they aren't run). */
+export const runCellsHere = (cells: string[], signal?: AbortSignal) =>
+  (import(new URL("./open-models.js", import.meta.url).href) as Promise<Chunk>).then((c) => c.runCells(cells, signal), () => null);
 let chunk: Promise<{ c: Chunk; om: ReturnType<Chunk["openModels"]> }> | null = null;
 /** The chunk, fetched once (a failed fetch tried again next time). */
 function load() {

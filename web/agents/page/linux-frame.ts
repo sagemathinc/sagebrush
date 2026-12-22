@@ -6,8 +6,9 @@
 //   - each chat's model and thinking menus under the composer (#agent-opts), named with exact versions;
 //   - >_ beside the header's status: the frame's panel (its terminal, where the person signs in);
 //   - the reload guard while an agent in this tab is working.
-// Each chat's choice (agent, model, thinking level, a carried conversation) is kept in this origin's localStorage, as
-// before (lp-chat-<id>); its agent's own session or thread is the frame's, on the Linux origin.
+// Each chat's choice (agent, model, thinking level, a carried conversation, a clear the frame hasn't had yet) is kept in
+// this origin's localStorage, as before (lp-chat-<id>); its agent's own session or thread is the frame's, on the Linux
+// origin. A new chat starts with the agent last chosen, and keeps it as its own from its first turn.
 import { hostFrame, okArg, okChat, type AgentId, type CodexModel, type FrameCall, type FrameHost, type ToolGrant, type ToolResult } from "../../workspace/agent-frame-host";
 import type { Draft as ChatDraft } from "../../workspace/agent-chat/events";
 import type { LocalTurn } from "../../workspace/agent-chat/session";
@@ -50,7 +51,9 @@ export const claudeModel = (m: unknown) => {
 };
 const CLAUDE_EFFORTS = ["low", "medium", "high", "xhigh", "max"];
 
-type Chat = { agent?: AgentId | null; model?: string; effort?: string; preamble?: string; wide?: boolean };
+// (forget: a clear the frame hasn't taken yet (asked for with no frame connected): sent before the chat's next turn, and
+//  kept, across reloads, until the frame has taken that turn's prompt)
+type Chat = { agent?: AgentId | null; model?: string; effort?: string; preamble?: string; wide?: boolean; forget?: number };
 /** Whether this chat's agent may also read the person's computers and Cloud (off unless turned on for the chat). */
 export function readsWide(id: string): boolean { return chatOf(id).wide === true; }
 const LAST = "lp-agent";
@@ -91,9 +94,9 @@ export function linuxAgents(d: LinuxFrameDeps): LinuxAgents {
   if (!document.getElementById("lp-css")) document.head.append(el("style", { id: "lp-css", textContent: css }));
   let host: FrameHost | null = null, panel: HTMLElement | null = null;
   let shownChat: string | null = null;
-  // (a chat's agent told to forget before the frame was made: told once it is, before any turn)
-  const clears = new Set<string>();
-  const forget = (id: string) => { if (host) host.clear(id); else clears.add(id); };
+  // (a chat's agent told to forget: at once while the frame is connected; otherwise marked in the chat's settings (the
+  //  caller saves them) and told before its next turn, so a reload meanwhile loses nothing)
+  const forget = (id: string, c: Chat) => { if (host?.connected()) host.clear(id); else c.forget = Date.now() + Math.random(); };
   let codexModels: CodexModel[] = (() => { try { const v = JSON.parse(localStorage.getItem("lp-codex-models") ?? "[]"); return Array.isArray(v) ? v : []; } catch { return []; } })();
   const termBtn = el("button", { id: "lp-term-btn", type: "button", textContent: ">_", title: "Linux in this tab: show the terminal" });
   termBtn.setAttribute("aria-pressed", "false");
@@ -127,8 +130,6 @@ export function linuxAgents(d: LinuxFrameDeps): LinuxAgents {
       lost: () => d.say?.("Linux in this tab restarted: the agent's turn stopped."),
       dropped: (why) => console.warn(`linux frame: ${why}`),
     });
-    for (const id of clears) host.clear(id);
-    clears.clear();
     return host;
   }
   termBtn.onclick = () => {
@@ -165,7 +166,7 @@ export function linuxAgents(d: LinuxFrameDeps): LinuxAgents {
       // (the agent switched to starts a new session; its process in the frame ends; a conversation given at an
       //  earlier switch goes (the page gives it again if this switch keeps it))
       c.agent = agent; delete c.model; delete c.effort; delete c.preamble;
-      forget(id);
+      forget(id, c);
     }
     putChat(id, c);
     try { localStorage.setItem(LAST, agent); } catch {}
@@ -253,14 +254,29 @@ export function linuxAgents(d: LinuxFrameDeps): LinuxAgents {
         emit({ type: "turn_started" }); emit({ type: "turn_error", code: "no_agent", message: "Choose this chat's agent above (Claude or Codex in your browser)." }); emit({ type: "turn_finished", outcome: "error" }); finish();
         return { interrupt() {}, answer() {}, done };
       }
-      // (the conversation so far, given once to an agent switched to, before the person's message)
-      if (typeof c.preamble === "string" && c.preamble) { prompt = `${c.preamble}\n\n---\n\nThe person's new message:\n\n${prompt}`; delete c.preamble; putChat(id, c); }
+      // (the chat's agent its own from its first turn: one inherited from the agent last chosen is saved with the chat, so
+      //  another chat's later choice never changes it)
+      putChat(id, c);
+      const h = ensure();
+      // (a clear the frame hasn't had: first, on the same port as the turn)
+      const forgot = c.forget;
+      if (forgot !== undefined) h.clear(id);
+      // (the conversation so far, given to an agent switched to, before the person's message: kept until the frame has
+      //  taken a turn's prompt, so a turn that failed before that (its agent didn't start) and its Retry give it again)
+      const preamble = typeof c.preamble === "string" && c.preamble ? c.preamble : null;
+      if (preamble) prompt = `${preamble}\n\n---\n\nThe person's new message:\n\n${prompt}`;
+      const accepted = forgot === undefined && !preamble ? undefined : () => {
+        const k = chatOf(id);
+        if (forgot !== undefined && k.forget === forgot) delete k.forget;
+        if (preamble && k.preamble === preamble) delete k.preamble;
+        putChat(id, k);
+      };
       const model = c.agent === "claude" ? claudeModel(c.model) : okArg(c.model) && codexModels.some((m) => m.slug === c.model) ? c.model! : "";
-      return ensure().turn({ chat: id, agent: c.agent, model, effort: okArg(c.effort) ? c.effort! : "", prompt }, emit as (d: Record<string, unknown> & { type: string }) => void) as LocalTurn;
+      return h.turn({ chat: id, agent: c.agent, model, effort: okArg(c.effort) ? c.effort! : "", prompt }, emit as (d: Record<string, unknown> & { type: string }) => void, accepted) as LocalTurn;
     },
     choose,
     showChat: (id) => drawOptions(id),
-    clear(id) { const c = chatOf(id); delete c.preamble; putChat(id, c); forget(id); },
+    clear(id) { const c = chatOf(id); delete c.preamble; forget(id, c); putChat(id, c); },
     setPreamble(id, log) {
       const c = chatOf(id);
       const text = String(log ?? "");

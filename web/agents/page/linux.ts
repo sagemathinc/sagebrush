@@ -2,8 +2,7 @@
 // (./linux-frame.ts draws them here; web/workspace/agent-frame-host.ts is the port and its grant; the frame itself is
 // web/cloud/linux's /linux/frame). This module gives the frame what it may use: the GRANT, below.
 import { runningTurn } from "../../workspace/agent-chat/events";
-import { RUN_VERBS, type PairState, type RunSide } from "../../workspace/agent-pair";
-import type { Grant } from "../../workspace/agent-grant";
+import { RUN_VERBS } from "../../workspace/agent-pair";
 import { runVerbsFor } from "../../workspace/run-holder";
 import type { Workspace } from "../../workspace/api";
 import { handoffMarkdown } from "../../workspace/agent-chat/transcript";
@@ -11,7 +10,7 @@ import { authorOf } from "../../workspace/author";
 import type { FrameCall, ToolResult } from "../../workspace/agent-frame-host";
 import { linuxOrigin } from "../../workspace/linux-origin";
 import { fileTools, FILE_TOOLS, type FileToolsDeps } from "../om/file-tools";
-import { linuxGrant, readablePlaces, RUN_NAMES, runArgs } from "./linux-grant";
+import { frameRunSide, linuxGrant, readablePlaces, RUN_NAMES, runArgs } from "./linux-grant";
 import { locations } from "../../workspace/locations";
 import { agentRuns } from "./agent-pane";
 import { personName } from "./account";
@@ -24,7 +23,7 @@ import { submit } from "./send";
 import { current, state } from "./session";
 import { addMarker } from "./sidebar";
 import { editor, linuxClaude, linuxOf, pageAgent, pendingFirst, setLinuxClaude, setPendingFirst, workspace } from "./state";
-import { chooseOpenModel, hasOpenModel, stopOpenModel } from "./open-models";
+import { chooseOpenModel, hasOpenModel, runCellsHere, stopOpenModel } from "./open-models";
 import { uiNext } from "./ui-flag";
 import { PI_MARK, PI_TITLE } from "../../workspace/agent-chat/pi-mark";
 import type { Thread } from "../../workspace/agent-chat/events";
@@ -60,6 +59,8 @@ function filesFor(c: FrameCall): FileToolsDeps {
     writeHosts: () => false,
     author: () => authorOf({ kind: "agent", actor: c.actor, label: NAMES[c.actor] ?? "An agent in your browser", place: "this browser", person: personName() || null }),
     seen: seenOf(`${c.chat}\u0000${c.actor}`),
+    // (notebook_check's code cells, run on a copy in a fresh interpreter, as an open model's are)
+    runCells: runCellsHere,
   };
 }
 const text = (t: string, isError = false): ToolResult => ({ content: [{ type: "text", text: t }], ...(isError ? { isError: true } : {}) });
@@ -69,7 +70,7 @@ export async function frameCall(c: FrameCall, signal: AbortSignal): Promise<Tool
   if (RUN_NAMES.has(c.name)) {
     let params;
     try { params = runArgs(c.name, c.args); } catch (e) { return text(String((e as Error).message), true); }
-    const r = await linuxRun(c.actor, `workspace.${c.name}`, params, c.chat) as { result?: Record<string, unknown>; error?: { code: string; message: string } };
+    const r = await linuxRun(c.actor, `workspace.${c.name}`, params, c.chat, signal) as { result?: Record<string, unknown>; error?: { code: string; message: string } };
     if (r?.error) return text(`${r.error.code}: ${r.error.message}`, true);
     if (c.name === "latex_build") {
       // (the report as text, the pages as images: what the agent made, seen)
@@ -107,30 +108,20 @@ let linuxRunVerbs: { ws: Workspace; verbs: ReturnType<typeof runVerbsFor> } | nu
 const LINUX_RUN_VERBS = new Set(["workspace.run_notebook", "workspace.run_file", "workspace.latex_build"]);
 /** An in-browser agent's run verb call, bound to the chat that called it and that chat's running turn (as a pairing's
  *  run.context binds it): its result, or { error: { code, message } }. The grant is this browser's whole workspace
- *  with "May run code", for this page only (no grant dialog yet, #15053 c). */
-function linuxRun(actor: string, method: string, params: unknown, chat: string): Promise<unknown> {
+ *  with "May run code", for this page only (no grant dialog yet, #15053 c), and only while that turn runs: `signal`,
+ *  aborted when it ends, ends the run at its next step (linux-grant.ts frameRunSide). */
+function linuxRun(actor: string, method: string, params: unknown, chat: string, signal: AbortSignal): Promise<unknown> {
   return new Promise((resolve) => {
     if (!workspace || !/^agent:(claude|codex)-in-browser$/.test(actor)) return resolve({ error: { code: "missing", message: "The Sagebrush workspace isn't open on the page." } });
     if (!LINUX_RUN_VERBS.has(method) || !(RUN_VERBS as readonly string[]).includes(method)) return resolve({ error: { code: "invalid", message: `no run verb ${method}` } });
     const thread = state.threads.find((t) => t.id === chat);
     const turn = thread ? runningTurn(thread) : null;
-    if (!thread || !turn) return resolve({ error: { code: "invalid", message: "no running turn in that chat" } });
+    if (!thread || !turn || signal.aborted) return resolve({ error: { code: "invalid", message: "no running turn in that chat" } });
     if (linuxRunVerbs?.ws !== workspace) linuxRunVerbs = { ws: workspace, verbs: runVerbsFor(agentRuns(workspace)) };
     const verbs = linuxRunVerbs.verbs;
-    const now = Date.now();
-    const mine = linuxOf(thread.id);
-    const grant: Grant = { id: "linux-frame", agent: mine?.name ?? "agent in browser", client: /codex/.test(actor) ? "codex" : "claude-code", folders: ["/"], write: true, run: true, expires: null, created: now, lastUsed: now };
     let done = false;
     const end = (v: unknown) => { if (!done) { done = true; resolve(v); } };
-    const side: RunSide = {
-      grant, agent: grant.agent, actor, now: () => Date.now(),
-      current: (g) => g === grant && !!linuxClaude,
-      live: { state: () => (linuxClaude ? "granted" : "closed") as PairState, grant: () => grant, closeReason: () => "" },
-      onChange: () => () => {},
-      reply: (result) => end({ result }),
-      fail: (code, message) => end({ error: { code, message } }),
-      context: { conversation: thread.id, turnId: turn.turn_id },
-    };
+    const side = frameRunSide({ actor, agent: linuxOf(thread.id)?.name ?? "agent in browser", signal, open: () => !!linuxClaude, context: { conversation: thread.id, turnId: turn.turn_id }, done: end });
     verbs.serve(method, params, side).catch((e) => end({ error: { code: "internal", message: String((e as Error)?.message ?? e) } }));
   });
 }

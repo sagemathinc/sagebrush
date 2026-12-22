@@ -19,7 +19,8 @@
 //   - only for a chat with a turn this page started and that is still running, by that chat's agent (the actor must be
 //     agent:claude-in-browser for a Claude turn, agent:codex-in-browser for a Codex one);
 //   - its arguments a plain object of bounded size; its answer bounded too (text, or a PNG/JPEG image);
-//   - a call still running when its turn ends is aborted.
+//   - a call still running when its turn ends is aborted, and a call is answered only on the port it came from;
+//   - a turn's prompt is at most 1 MiB (the frame's own limit): a longer one ends here, said, never sent.
 // The answers themselves come from the page's own tools (`call`): the address-based file tools and the run verbs.
 
 export const FRAME_PROTOCOL = 1;
@@ -64,8 +65,10 @@ export interface FrameHostOptions {
   channel?(): ChannelLike;
 }
 export interface FrameHost {
-  /** a turn of `agent` in `chat`; its events go to `emit` (checked first), ended once */
-  turn(t: { chat: string; agent: AgentId; model: string; effort: string; prompt: string }, emit: (d: Draft) => void): FrameTurn;
+  /** a turn of `agent` in `chat`; its events go to `emit` (checked first), ended once. `accepted`: told once, when the
+   *  frame shows its agent took the prompt (steerable, or its first text, tool call or usage, or completed); never for a
+   *  turn that ended before that (its agent failed to start, it was stopped while queued) */
+  turn(t: { chat: string; agent: AgentId; model: string; effort: string; prompt: string }, emit: (d: Draft) => void, accepted?: () => void): FrameTurn;
   /** the chat's agent forgets (a new session or thread at its next turn) */
   clear(chat: string): void;
   /** boot Linux if needed and show its terminal */
@@ -90,6 +93,9 @@ export const okArg = (v: unknown): v is string => typeof v === "string" && /^[A-
 const TOOL_NAME = /^[a-z][a-z0-9_]{0,63}$/;
 const VERSION = /^\d{1,4}\.\d{1,4}\.\d{1,6}$/;
 export const MAX_TEXT = 4 << 20;
+/** a turn's prompt, at most (the frame refuses a longer one, or an empty one, as `malformed turn`, naming no turn) */
+export const MAX_PROMPT = 1 << 20;
+const CUT = "\n[cut at 4 MiB]";
 const MAX_IMAGE = 2 << 20;
 const jsonSize = (v: unknown) => { try { return JSON.stringify(v).length; } catch { return Infinity; } };
 const ACTORS = new Map(Object.entries(ACTOR).map(([a, x]) => [x, a as AgentId]));
@@ -127,7 +133,7 @@ export function cleanDraft(d: unknown): Draft | null {
 /** A tool's answer as the frame may be given it: bounded text, or a PNG or JPEG image as base64. */
 export function cleanResult(r: ToolResult): ToolResult {
   const content = (Array.isArray(r?.content) ? r.content : []).slice(0, 8).flatMap((c): ToolContent[] => {
-    if (c?.type === "text" && typeof c.text === "string") return [{ type: "text", text: c.text.length > MAX_TEXT ? c.text.slice(0, MAX_TEXT) + "\n[cut at 4 MiB]" : c.text }];
+    if (c?.type === "text" && typeof c.text === "string") return [{ type: "text", text: c.text.length > MAX_TEXT ? c.text.slice(0, MAX_TEXT - CUT.length) + CUT : c.text }];
     if (c?.type === "image" && typeof c.data === "string" && c.data.length <= MAX_IMAGE && /^[A-Za-z0-9+/]+=*$/.test(c.data) && (c.mimeType === "image/png" || c.mimeType === "image/jpeg")) return [{ type: "image", data: c.data, mimeType: c.mimeType }];
     return [];
   });
@@ -156,11 +162,16 @@ export function hostFrame(o: FrameHostOptions): FrameHost {
   let nextTurn = 0;
   // (gen: the port the turn was sent on, numbered as ports are handed over; 0 while it waits for one. A call is answered
   //  only for a chat whose turn was sent on the port it came from)
-  type Running = { chat: string; agent: AgentId; emit: (d: Draft) => void; steerable: boolean; end: () => void; ac: AbortController; gen: number };
+  //  msg: the turn message itself, while it waits in `pending` for a port (taken out if the turn ends first)
+  type Running = { chat: string; agent: AgentId; emit: (d: Draft) => void; steerable: boolean; end: () => void; ac: AbortController; gen: number; msg: unknown; accepted?: () => void };
   let portGen = 0;
   const turns = new Map<number, Running>();
   const send = (m: unknown) => { if (port) port.postMessage(m); else pending.push(m); };
   const drop = (why: string) => { o.dropped?.(why); if (port) port.postMessage({ refused: { why } }); };
+  /** The frame took this turn's prompt: said once. */
+  const took = (t: Running) => { const f = t.accepted; t.accepted = undefined; f?.(); };
+  /** A turn still waiting for a port: taken out of the queue (never sent); true if it was there. */
+  const unqueue = (t: Running) => { const i = pending.indexOf(t.msg); if (i < 0) return false; pending.splice(i, 1); return true; };
   /** Every running turn ended here (the frame went away): an error, and turn_finished, once each. */
   const endAll = (message: string) => {
     for (const [id, t] of [...turns]) {
@@ -178,7 +189,8 @@ export function hostFrame(o: FrameHostOptions): FrameHost {
     // (the frame loaded again: what ran in the one before is gone)
     if (port) { if (turns.size) { endAll("Linux in this tab restarted; this turn stopped."); o.lost?.(); } try { port.close?.(); } catch {} port = null; }
     const ch = o.channel?.() ?? (new MessageChannel() as unknown as ChannelLike);
-    ch.port1.onmessage = onPort;
+    const mine = ch.port1;
+    ch.port1.onmessage = (e) => onPort(e, mine);
     w.postMessage({ connect: { v: FRAME_PROTOCOL } }, o.origin, [ch.port2]);
     port = ch.port1;
     portGen++;
@@ -190,9 +202,11 @@ export function hostFrame(o: FrameHostOptions): FrameHost {
   };
   o.win.addEventListener("message", onHello);
 
-  async function onCall(c: { id: number; chat: string; actor: string; name: string; args: Record<string, unknown> }) {
+  async function onCall(c: { id: number; chat: string; actor: string; name: string; args: Record<string, unknown> }, from: PortLike) {
     const agent = ACTORS.get(c.actor)!;
-    const answer = (r: ToolResult) => port?.postMessage({ result: { id: c.id, ...cleanResult(r) } });
+    // (answered only on the port the call came from, while it is still this page's port: the frame numbers its calls
+    //  afresh when it loads again, so an old call's answer on the new port would answer a new call of the same id)
+    const answer = (r: ToolResult) => { if (port === from) from.postMessage({ result: { id: c.id, ...cleanResult(r) } }); };
     const t = [...turns.values()].find((x) => x.chat === c.chat);
     // (the grant: a running turn of this page's, of that chat, by that agent; a tool it names)
     if (!t || t.agent !== agent || !t.gen || t.gen !== portGen) return answer(refusal("Sagebrush's tools answer only during a turn of this chat's agent."));
@@ -203,7 +217,8 @@ export function hostFrame(o: FrameHostOptions): FrameHost {
     if (t.ac.signal.aborted) r = refusal("The turn ended before this answered.");
     answer(r);
   }
-  function onPort(e: { data: unknown; ports?: readonly unknown[] }) {
+  function onPort(e: { data: unknown; ports?: readonly unknown[] }, from: PortLike) {
+    if (from !== port) return;
     const m = e.data, k = oneKey(m);
     if (!k || !Object.hasOwn(IN, k) || e.ports?.length || !IN[k]((m as Record<string, unknown>)[k])) return drop(k && Object.hasOwn(IN, k) ? `malformed ${k}` : "unknown message");
     const v = (m as Record<string, any>)[k];
@@ -213,14 +228,15 @@ export function hostFrame(o: FrameHostOptions): FrameHost {
       case "show": return o.show?.(v.on);
       case "catalog": return o.catalog?.(v.codex.map((x: CodexModel) => ({ slug: x.slug, name: x.name, efforts: [...x.efforts], isDefault: x.isDefault, defaultEffort: x.defaultEffort })));
       case "refused": return o.refused?.(v.why);
-      case "steerable": { const t = turns.get(v.turn); if (t) t.steerable = v.on; return; }
+      case "steerable": { const t = turns.get(v.turn); if (t) { t.steerable = v.on; if (v.on) took(t); } return; }
       case "steerLost": { const t = turns.get(v.turn); return o.steerLost?.(t?.chat ?? ""); }
-      case "call": return void onCall(v);
+      case "call": return void onCall(v, from);
       case "event": {
         const t = turns.get(v.turn);
         if (!t) return drop("event for no running turn");
         const d = cleanDraft(v.draft);
         if (!d) return drop("malformed event");
+        if (d.type === "text_delta" || d.type === "tool_call_started" || d.type === "turn_usage" || (d.type === "turn_finished" && d.outcome === "completed")) took(t);
         t.emit(d);
         if (d.type === "turn_finished") { turns.delete(v.turn); t.ac.abort(); t.end(); }
         return;
@@ -229,18 +245,30 @@ export function hostFrame(o: FrameHostOptions): FrameHost {
   }
 
   return {
-    turn(t, emit) {
+    turn(t, emit, accepted) {
       const id = ++nextTurn;
       let end!: () => void;
       const done = new Promise<void>((r) => (end = r));
-      const me: Running = { chat: t.chat, agent: t.agent, emit, steerable: false, end, ac: new AbortController(), gen: port ? portGen : 0 };
-      // (one turn per chat here: one still running in the chat is stopped first, as the frame does)
-      for (const [x, r] of turns) if (r.chat === t.chat) { turns.delete(x); r.ac.abort(); send({ interrupt: { turn: x } }); r.emit({ type: "turn_finished", outcome: "interrupted" }); r.end(); }
+      // (a prompt the frame would refuse (it says only "malformed turn", naming no turn): ended here, said, never sent)
+      if (typeof t.prompt !== "string" || !t.prompt || t.prompt.length > MAX_PROMPT) {
+        emit({ type: "turn_started" });
+        emit({ type: "turn_error", code: "too_long", message: t.prompt ? `This message is too long for the agent in your browser: at most ${MAX_PROMPT.toLocaleString("en-US")} characters, with any conversation given to it at a switch. Nothing was sent.` : "Nothing to send." });
+        emit({ type: "turn_finished", outcome: "error" });
+        end();
+        return { interrupt() {}, answer() {}, steer: () => false, done };
+      }
+      const msg = { turn: { id, chat: t.chat, agent: t.agent, model: okArg(t.model) ? t.model : "", effort: okArg(t.effort) ? t.effort : "", prompt: t.prompt } };
+      const me: Running = { chat: t.chat, agent: t.agent, emit, steerable: false, end, ac: new AbortController(), gen: port ? portGen : 0, msg, ...(accepted ? { accepted } : {}) };
+      // (one turn per chat here: one still running in the chat is stopped first, as the frame does; one still queued for a
+      //  port is taken out, never sent)
+      for (const [x, r] of turns) if (r.chat === t.chat) { turns.delete(x); r.ac.abort(); if (!unqueue(r)) send({ interrupt: { turn: x } }); r.emit({ type: "turn_finished", outcome: "interrupted" }); r.end(); }
       turns.set(id, me);
-      send({ turn: { id, chat: t.chat, agent: t.agent, model: okArg(t.model) ? t.model : "", effort: okArg(t.effort) ? t.effort : "", prompt: t.prompt } });
+      send(msg);
       return {
         interrupt() {
-          if (!turns.has(id)) return;
+          if (turns.get(id) !== me) return;
+          // (Stop before the frame connected: the turn taken out of the queue and ended here, never sent)
+          if (unqueue(me)) { turns.delete(id); me.ac.abort(); emit({ type: "turn_finished", outcome: "interrupted" }); end(); return; }
           send({ interrupt: { turn: id } });
           // (the frame says interrupted; if it doesn't (it's gone), the turn ends here anyway)
           setTimeout(() => { if (turns.get(id) === me) { turns.delete(id); me.ac.abort(); emit({ type: "turn_finished", outcome: "interrupted" }); end(); } }, 5000);
