@@ -1250,6 +1250,10 @@ def _print_with_attributes(sess, v, digits):
 
 
 def _print_factor(sess, v, opts):
+    # (print(f, width = 40) sets the levels line's width alone: the labels keep options("width"), R 4.5.3)
+    ordered = "ordered" in v.attrs["class"].data
+    line = fmt.levels_line(factors.levels_of(v), ordered, opts.width)
+    opts = fmt.Options(opts.digits, opts.scipen, sess.options["width"])
     try:
         labels = factors.labels_of(v)
     except RError as err:
@@ -1264,10 +1268,6 @@ def _print_factor(sess, v, opts):
             raise NotSupported("printing a factor array")
         attrs = {k: a for k, a in v.attrs.items() if k in ("dim", "dimnames")}
         m = RVector("character", ["<NA>" if s is None else s for s in labels], attrs)
-        line = "Levels: " + (" < " if "ordered" in v.attrs["class"].data else " ").join(
-            fmt.escape_string(l, "") for l in factors.levels_of(v))
-        if fmt.width(line) > opts.width:
-            raise NotSupported("printing a factor whose levels are wider than the line")
         with _print_reservation(m):
             print_matrix(m, sess.write_out, opts, quote=False)
         sess.write_out(line + "\n")
@@ -1276,9 +1276,7 @@ def _print_factor(sess, v, opts):
     # (the labels as strings, laid out as a character vector of them would be: its own reservation)
     with _print_reservation(RVector("character", ["<NA>" if s is None else s for s in labels],
                                     {"names": names} if names is not None else None)):
-        if fmt.print_factor(labels, factors.levels_of(v), "ordered" in v.attrs["class"].data,
-                            names.data if names is not None else None, sess.write_out, opts) is None:
-            raise NotSupported("printing a factor whose levels are wider than the line")
+        fmt.print_factor(labels, line, ordered, names.data if names is not None else None, sess.write_out, opts)
 
 
 def _print_list(sess, v, opts):

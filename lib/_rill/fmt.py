@@ -298,15 +298,11 @@ def print_value(v, write, opts=DEFAULT, quote=True):
     return True
 
 
-def print_factor(labels, levels, ordered, names, write, opts=DEFAULT):
+def print_factor(labels, line, ordered, names, write, opts=DEFAULT):
     """print() of a factor (R 4.5.3, rill-tests/fac/): its labels unquoted, NA as <NA>, laid out as a character
-    vector (left-justified, or under its names), then "Levels:" and the levels, " < " between them for an ordered
-    one; an empty factor is factor() (ordered() for an ordered one).  Labels and levels are escaped as print()
-    escapes a string, without quotes: a newline is \\n.  A levels line wider than `width` is refused (R shortens
-    it, by rules Rill doesn't model yet); it is checked before anything is written."""
-    line = "Levels: " + (" < " if ordered else " ").join(escape_string(l, "") for l in levels)
-    if width(line) > opts.width:
-        return None
+    vector (left-justified, or under its names), then line, its levels_line; an empty factor is factor() (ordered()
+    for an ordered one).  Labels and levels are escaped as print() escapes a string, without quotes: a newline is
+    \\n."""
     if not labels:
         write("ordered()\n" if ordered else "factor()\n")
     else:
@@ -322,7 +318,25 @@ def print_factor(labels, levels, ordered, names, write, opts=DEFAULT):
                 lab = ("[%d]" % (i + 1)).rjust(labw)
                 write(lab + "".join(" " + _pad(s, w, True) for s in strs[i:i + per]) + "\n")
     write(line + "\n")
-    return True
+
+
+def levels_line(levels, ordered, line_width):
+    """The "Levels:" line under a factor (R 4.5.3, rill-tests/apply/test_wrong_1.R).  The levels that fit are counted
+    from the first, each with its separator, in line_width - 15 columns.  When that isn't all of them, the line gives
+    their number, all but one of those that fit (at least one), " ... " and the last level: factor(1:26) at width 60
+    is "26 Levels: 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 ... 26".  Where only one fits, or none, the last is left
+    out too: "3 Levels: 1 < ...".  A single level is never shortened, and the line is never wrapped."""
+    shown = [escape_string(l, "") for l in levels]
+    sep = " < " if ordered else " "
+    fit = used = 0
+    for s in shown:
+        used += width(s) + len(sep)
+        if used > line_width - 15:
+            break
+        fit += 1
+    if fit == len(shown) or len(shown) == 1:
+        return "Levels: " + sep.join(shown)
+    return "%d Levels: " % len(shown) + sep.join(shown[:max(1, fit - 1)] + ["..."] + (shown[-1:] if fit > 1 else []))
 
 
 def _print_named(strs, names, write, opts, complex_values=False, gap=1, value_width=0, missing=None):
