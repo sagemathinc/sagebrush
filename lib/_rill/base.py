@@ -1309,6 +1309,12 @@ def _print_list(sess, v, opts):
     reserved, before anything is written: one leaf is laid out at a time, so the peak is the largest leaf's layout
     with the longest tag (§8.5).  The walks keep their own stacks (nesting is as deep as the evaluator allows)."""
     write = sess.write_out
+    cls = v.attrs.get("class") if v.attrs else None
+    if cls is not None and set(v.attrs) == {"names", "class"} and list(cls.data) == ["histogram"]:
+        # (hist()'s value: print.default's plain list, then its class attribute, R 4.5.3)
+        _print_list(sess, RList(v.data, {"names": v.attrs["names"]}), opts)
+        write('attr(,"class")\n[1] "histogram"\n')
+        return
     strings = extra = tag_chars = 0
     stack = [(v, 0)]  # (list, the characters of its tag prefix)
     while stack:
@@ -1819,6 +1825,10 @@ arrows_g = _lazy("graphics", "arrows")
 rect_g = _lazy("graphics", "rect")
 polygon_g = _lazy("graphics", "polygon")
 curve_g = _lazy("graphics", "curve")
+# (R-80 family 6: hist(), barplot(), boxplot(); graphics.py)
+hist_g = _lazy("graphics", "hist")
+barplot_g = _lazy("graphics", "barplot")
+boxplot_g = _lazy("graphics", "boxplot")
 # (first-hour fh-097: readcsv.py, loaded at the first call; text = only, design §9)
 read_csv_ = _lazy("readcsv", "read.csv")
 # (aggregate(), in rill-more)
@@ -2049,6 +2059,17 @@ FORMALS = {
     "polygon": Closure("x", "y", "density", "angle", "border", "col", "lty", DOTS, "fillOddEven", required=("x",)),
     "curve": Closure("expr", "from", "to", "n", "add", "type", "xname", "xlab", "ylab", "log", "xlim", DOTS,
                      required=("expr",)),
+    # (hist.default's, barplot.default's and boxplot.default's formals, ?hist, ?barplot, ?boxplot; boxplot's data
+    # is its formula method's)
+    "hist": Closure("x", "breaks", "freq", "probability", "include.lowest", "right", "fuzz", "density", "angle",
+                    "col", "border", "main", "xlim", "ylim", "xlab", "ylab", "axes", "plot", "labels", "nclass",
+                    "warn.unused", DOTS, required=("x",)),
+    "barplot": Closure("height", "width", "space", "names.arg", "legend.text", "beside", "horiz", "density", "angle",
+                       "col", "border", "main", "sub", "xlab", "ylab", "xlim", "ylim", "xpd", "log", "axes",
+                       "axisnames", "cex.axis", "cex.names", "inside", "plot", "axis.lty", "offset", "add", "ann",
+                       "args.legend", DOTS, required=("height",)),
+    "boxplot": Closure("x", DOTS, "range", "width", "varwidth", "notch", "outline", "names", "plot", "border", "col",
+                       "log", "pars", "ann", "horizontal", "add", "at", "data"),
     "print": Closure("x", "digits", "quote", DOTS, "width", "max", required=("x",)),
     "cat": Closure(DOTS, "file", "sep", "fill", "labels", "append"),
     "invisible": Primitive("x", dots=False, least=0),
@@ -2582,6 +2603,9 @@ BUILTINS["arrows"] = arrows_g
 BUILTINS["rect"] = rect_g
 BUILTINS["polygon"] = polygon_g
 BUILTINS["curve"] = curve_g
+BUILTINS["hist"] = hist_g
+BUILTINS["barplot"] = barplot_g
+BUILTINS["boxplot"] = boxplot_g
 # A3: str (strs.py, rill-more)
 BUILTINS["str"] = str_
 BUILTINS["table"] = table_
@@ -2890,7 +2914,9 @@ TABLE_BUILTINS = frozenset((
     "tolower", "toupper", "trimws", "typeof", "unique", "unlist", "which", "which.max", "which.min", "%in%", "$",
     # (the mathematical functions: a table's counts, its dim, dimnames and class kept, mathfn.py)
     "sqrt", "exp", "expm1", "log", "log10", "log2", "log1p", "floor", "ceiling", "trunc", "round", "signif",
-    "sin", "cos", "tan", "asin", "acos", "atan", "sinpi", "cospi", "tanpi", "sign"))
+    "sin", "cos", "tan", "asin", "acos", "atan", "sinpi", "cospi", "tanpi", "sign",
+    # (barplot: a table's bars as its counts', the midpoints R 4.5.3 returns; graphics.barplot)
+    "barplot"))
 
 # (the builtins an array of one dimension or of three and more may reach, each checked on one against R 4.5.3:
 # rill-tests/arr/; eval._array_checked refuses the rest)

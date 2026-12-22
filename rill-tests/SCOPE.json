@@ -200,6 +200,7 @@
   "rill-tests/str/test_19.R",
   "rill-tests/graphics/test_1.R",
   "rill-tests/graphics/test_2.R",
+  "rill-tests/graphics/test_3.R",
   "rill-tests/access/test_2.R",
   "rill-tests/props/test_1.R",
   "rill-tests/session/test_1.R",
