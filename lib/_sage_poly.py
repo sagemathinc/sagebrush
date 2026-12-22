@@ -2288,6 +2288,8 @@ class Polynomial:
         a = P(self)
         if B.is_field():
             return a.resultant(other)
+        if B.characteristic() == 1:
+            return B(0)
         if not a or not other:
             raise ValueError("The Sylvester matrix is not defined for zero polynomials")
         # (Z/n: a determinant commutes with reduction, and lifting the reduced

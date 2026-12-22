@@ -184,3 +184,141 @@ GF(2305843009213693951^2) inverse_mod | (263082759440488571*a + 4642636931302739
 10007 9 12 | 2912*x^4 + 964*x^3 + 4200*x^2 + 1332*x + 6847 | 722 | Ring of integers modulo 10007
 10007 10 -x^2 + 19*x - 19 | 2126*x^4 + 1471*x^3 + 2361*x^2 + 5649*x + 144 | 3597 | Ring of integers modulo 10007
 10007 11 14*x^5 - 17*x^4 + 15*x^3 + 17*x^2 + 8*x + 5 | 7524*x + 4579 | 6528 | Ring of integers modulo 10007
+49 quo_rem q+1 | TypeError
+49 gcd q+1 | TypeError
+49 xgcd q+1 | TypeError
+49 resultant q+1 | TypeError
+49 quo_rem q^2+3 | TypeError
+49 gcd q^2+3 | TypeError
+49 xgcd q^2+3 | TypeError
+49 resultant q^2+3 | TypeError
+49 quo_rem QQ[x] 2 | TypeError
+49 gcd QQ[x] 2 | TypeError
+49 xgcd QQ[x] 2 | TypeError
+49 resultant QQ[x] 2 | TypeError
+49 quo_rem NF[x] | TypeError
+49 gcd NF[x] | TypeError
+49 xgcd NF[x] | TypeError
+49 resultant NF[x] | TypeError
+49 quo_rem Qp[x] | TypeError
+49 gcd Qp[x] | TypeError
+49 xgcd Qp[x] | TypeError
+49 resultant Qp[x] | TypeError
+49 quo_rem GF(7)[[y]] | TypeError
+49 gcd GF(7)[[y]] | TypeError
+49 xgcd GF(7)[[y]] | TypeError
+49 resultant GF(7)[[y]] | TypeError
+49 quo_rem vector | TypeError
+49 gcd vector | TypeError
+49 xgcd vector | TypeError
+49 resultant vector | TypeError
+49 quo_rem y+1 | TypeError
+49 gcd y+1 | TypeError
+49 xgcd y+1 | TypeError
+49 resultant y+1 | TypeError
+49 inverse_mod q^2+3 | 2*x + 2
+49 inverse_mod q+1 | 3
+49 inverse_mod QQ[x] 2 | 0
+49 inverse_mod t^2+3 | 2*x + 2
+49 inverse_mod QQ 1/3 | 0
+49 inverse_mod 3 | 0
+8 quo_rem q+1 | TypeError
+8 gcd q+1 | TypeError
+8 xgcd q+1 | TypeError
+8 resultant q+1 | TypeError
+8 quo_rem q^2+3 | TypeError
+8 gcd q^2+3 | TypeError
+8 xgcd q^2+3 | TypeError
+8 resultant q^2+3 | TypeError
+8 quo_rem QQ[x] 2 | TypeError
+8 gcd QQ[x] 2 | TypeError
+8 xgcd QQ[x] 2 | TypeError
+8 resultant QQ[x] 2 | TypeError
+8 quo_rem NF[x] | TypeError
+8 gcd NF[x] | TypeError
+8 xgcd NF[x] | TypeError
+8 resultant NF[x] | TypeError
+8 quo_rem Qp[x] | TypeError
+8 gcd Qp[x] | TypeError
+8 xgcd Qp[x] | TypeError
+8 resultant Qp[x] | TypeError
+8 quo_rem GF(7)[[y]] | TypeError
+8 gcd GF(7)[[y]] | TypeError
+8 xgcd GF(7)[[y]] | TypeError
+8 resultant GF(7)[[y]] | TypeError
+8 quo_rem vector | TypeError
+8 gcd vector | TypeError
+8 xgcd vector | TypeError
+8 resultant vector | TypeError
+8 quo_rem y+1 | TypeError
+8 gcd y+1 | TypeError
+8 xgcd y+1 | TypeError
+8 resultant y+1 | TypeError
+8 inverse_mod QQ[x] 2 | error
+8 inverse_mod QQ 1/3 | 0
+8 inverse_mod 3 | 0
+7 quo_rem q+1 | TypeError
+7 gcd q+1 | TypeError
+7 xgcd q+1 | TypeError
+7 resultant q+1 | TypeError
+7 quo_rem q^2+3 | TypeError
+7 gcd q^2+3 | TypeError
+7 xgcd q^2+3 | TypeError
+7 resultant q^2+3 | TypeError
+7 quo_rem QQ[x] 2 | TypeError
+7 gcd QQ[x] 2 | TypeError
+7 xgcd QQ[x] 2 | TypeError
+7 resultant QQ[x] 2 | TypeError
+7 quo_rem NF[x] | TypeError
+7 gcd NF[x] | TypeError
+7 xgcd NF[x] | TypeError
+7 resultant NF[x] | TypeError
+7 quo_rem Qp[x] | TypeError
+7 gcd Qp[x] | TypeError
+7 xgcd Qp[x] | TypeError
+7 resultant Qp[x] | TypeError
+7 quo_rem GF(7)[[y]] | TypeError
+7 gcd GF(7)[[y]] | TypeError
+7 xgcd GF(7)[[y]] | TypeError
+7 resultant GF(7)[[y]] | TypeError
+7 quo_rem vector | TypeError
+7 gcd vector | TypeError
+7 xgcd vector | TypeError
+7 resultant vector | TypeError
+7 quo_rem y+1 | TypeError
+7 gcd y+1 | TypeError
+7 xgcd y+1 | TypeError
+7 resultant y+1 | TypeError
+7 inverse_mod q^2+3 | 2*x + 2
+7 inverse_mod q+1 | 3
+7 inverse_mod QQ[x] 2 | 0
+7 inverse_mod t^2+3 | 2*x + 2
+7 inverse_mod QQ 1/3 | 0
+7 inverse_mod 3 | 0
+Zmod(1) [1] | 0 | Ring of integers modulo 1
+Zmod(1) [1, 1] | 0 | Ring of integers modulo 1
+Zmod(1) [0] | 0 | Ring of integers modulo 1
+NF quo_rem t^2+3 | (x, (s - 3)*x + 1) | Univariate Polynomial Ring in x over Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095?
+NF gcd t^2+3 | 1 | Univariate Polynomial Ring in x over Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095?
+NF inverse_mod t^2+3 | (5/127*s + 33/254)*x + 9/254*s + 17/254 | Univariate Polynomial Ring in x over Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095?
+NF + t^2+3 | x^3 + x^2 + s*x + 4 | Univariate Polynomial Ring in x over Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095?
+NF r* t^2+3 | x^5 + (s + 3)*x^3 + x^2 + 3*s*x + 3 | Univariate Polynomial Ring in x over Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095?
+NF % t^2+3 | (s - 3)*x + 1 | Univariate Polynomial Ring in x over Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095?
+NF quo_rem q/3+1 | (3*x^2 - 9*x + 3*s + 27, -3*s - 26) | Univariate Polynomial Ring in x over Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095?
+NF gcd q/3+1 | 1 | Univariate Polynomial Ring in x over Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095?
+NF inverse_mod q/3+1 | 3/658*s - 13/329 | Univariate Polynomial Ring in x over Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095?
+NF + q/3+1 | x^3 + (s + 1/3)*x + 2 | Univariate Polynomial Ring in x over Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095?
+NF r* q/3+1 | 1/3*x^4 + x^3 + 1/3*s*x^2 + (s + 1/3)*x + 1 | Univariate Polynomial Ring in x over Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095?
+NF % q/3+1 | -3*s - 26 | Univariate Polynomial Ring in x over Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095?
+NF quo_rem QQ[x] 2 | (1/2*x^3 + 1/2*s*x + 1/2, 0) | Univariate Polynomial Ring in x over Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095?
+NF gcd QQ[x] 2 | 1 | Univariate Polynomial Ring in x over Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095?
+NF inverse_mod QQ[x] 2 | 0 | Univariate Polynomial Ring in x over Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095?
+NF + QQ[x] 2 | x^3 + s*x + 3 | Univariate Polynomial Ring in x over Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095?
+NF r* QQ[x] 2 | 2*x^3 + 2*s*x + 2 | Univariate Polynomial Ring in x over Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095?
+NF % QQ[x] 2 | 0 | Univariate Polynomial Ring in x over Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095?
+NF quo_rem 2 | (1/2*x^3 + 1/2*s*x + 1/2, 0) | Univariate Polynomial Ring in x over Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095?
+NF gcd 2 | 1 | Univariate Polynomial Ring in x over Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095?
+NF inverse_mod 2 | 0 | Univariate Polynomial Ring in x over Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095?
+NF + 2 | x^3 + s*x + 3 | Univariate Polynomial Ring in x over Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095?
+NF r* 2 | 2*x^3 + 2*s*x + 2 | Univariate Polynomial Ring in x over Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095?
+NF % 2 | 0 | Univariate Polynomial Ring in x over Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095?

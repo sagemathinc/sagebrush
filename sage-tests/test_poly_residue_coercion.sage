@@ -27,3 +27,24 @@ for n in (4, 6, 8, 9, 15, 100, 2, 7, 10007):
         try: r = f.resultant(g); r = "%s | %s" % (r, r.parent())
         except Exception as e: r = type(e).__name__ + ": " + str(e)
         print(n, i, f, "|", g, "|", r)
+
+# Operands without a common parent, never read as one field element or as zero; a modulus is converted. (inverse_mod by
+# x/3 + 1 over GF(49) is left out: Sage gives 0, which is no inverse; see design/sage-deviations.md.)
+others = [("q+1", q+1), ("q^2+3", q^2+3), ("QQ[x] 2", QQ['x'](2)), ("NF[x]", QuadraticField(2,'s')['x'].gen()+1), ("Qp[x]", Qp(7,5)['x'].gen()+1), ("GF(7)[[y]]", GF(7)[['y']].gen()+1), ("vector", vector(GF(7),[1,2])), ("y+1", ZZ['y'].gen()+1)]
+for K in (GF(49,'a'), GF(8,'a'), GF(7)):
+    x = K['x'].gen(); f = x^3 + 2*x + 1; g = x^2 + K.gen()
+    for n, b in others:
+        for op in ("quo_rem", "gcd", "xgcd", "resultant"):
+            try: getattr(f, op)(b); r = "answers"
+            except TypeError: r = "TypeError"
+            print(K.order(), op, n, "|", r)
+    for n, b in [("q^2+3", q^2+3), ("q+1", q+1), ("QQ[x] 2", QQ['x'](2)), ("t^2+3", t^2+3), ("QQ 1/3", QQ(1)/3), ("3", 3)]:
+        if K.order() != 8 or n == "QQ[x] 2" or n == "3" or n == "QQ 1/3":
+            try: print(K.order(), "inverse_mod", n, "|", f.inverse_mod(b))
+            except (ValueError, ArithmeticError, TypeError) as e: print(K.order(), "inverse_mod", n, "|", "error")
+for c in ([1], [1, 1], [0]): show("Zmod(1) %s" % c, lambda: (t^2+3).resultant(Zmod(1)['x'](c)))
+# Over a number field, polynomials over ZZ and QQ do have a common parent.
+L = QuadraticField(2, 's'); s = L.gen(); w = L['x'].gen(); h = w^3 + s*w + 1
+for n, b in [("t^2+3", t^2+3), ("q/3+1", q/3+1), ("QQ[x] 2", QQ['x'](2)), ("2", 2)]:
+    for op in ("quo_rem", "gcd", "inverse_mod"): show("NF %s %s" % (op, n), lambda: getattr(h, op)(b))
+    show("NF + " + n, lambda: h + b); show("NF r* " + n, lambda: b * h); show("NF % " + n, lambda: h % b)

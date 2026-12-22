@@ -4911,15 +4911,14 @@ class Polynomial_ff:
             if b._ring is R or b._ring == R:
                 return b
             raise TypeError("unsupported operand parent(s): '%r' and '%r'" % (R, b._ring))
-        if getattr(R._base, "_use_generic_polynomials", False) and _has_coefficients(b):
+        if isinstance(b, (list, tuple)) or _has_coefficients(b):
+            # (never R._base(b) of these: an extension field converts a list or a polynomial to one element, its value
+            # at the generator, which made f % g zero; only a polynomial over ZZ in this variable has a coercion)
             if not hasattr(b, "variable_name") or b.variable_name() != R._name:
                 return None
-            return R(b)
-        import _sage_poly
-        if _sage_poly._is_polynomial(b):
-            # (never R._base(b): an extension field converts a polynomial to
-            # its value at the generator, a constant, which made f % g zero)
-            if b.base_ring() is _sage_poly.ZZ and b.parent().variable_name() == R._name:
+            import _sage_poly
+            if not R._base.characteristic() or _sage_poly._is_polynomial(b) and b.base_ring() is _sage_poly.ZZ:
+                # (over a number field, one over QQ too)
                 return R(b)
             return None
         try:
@@ -5410,11 +5409,34 @@ class Polynomial_ff:
 
             sage: R.<x> = GF(7)[]; (x + 1).inverse_mod(x^2 + 1)
             3*x + 4
+
+        A modulus over QQ is reduced first. (Sage 10.10 gives 0 for the last
+        one, which is no inverse: 5*f = 1 modulo x/3 + 1 = 5*x + 1)::
+
+            sage: K.<a> = GF(49); S.<x> = K[]; f = x^3 + 2*x + 1; q = QQ['x'].gen()
+            sage: f.inverse_mod(q^2 + 3), f.inverse_mod(q + 1)
+            (2*x + 2, 3)
+            sage: f.inverse_mod(q/3 + 1)  # sagebrush only
+            5
+            sage: (5*f) % S([1, 5])
+            1
         """
-        g, s, t = self.xgcd(m)
+        import _sage_poly
+        if _sage_poly._is_polynomial(m) and m.parent().variable_name() == self._ring._name:
+            # (the modulus is converted, not coerced, as Sage's: one over QQ too)
+            m = self._ring(m)
+        try:
+            a, m = self._common(m)
+        except TypeError:
+            # (a scalar is converted too: a unit, modulo which everything is 0)
+            a, c = self, self._coerce(m)
+            if c is None:
+                raise
+            m = c
+        g, s, t = a.xgcd(m)
         if g.degree() != 0:
             raise ValueError("the polynomials are not coprime")
-        return s % self._coerce(m)
+        return s % m
 
     def divides(self, b):
         """Whether self divides b.
