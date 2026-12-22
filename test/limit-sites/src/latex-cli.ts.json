@@ -43,13 +43,13 @@
   "owner": "the LaTeX CLI",
   "reason": "matched text that refuses nothing: help text (unsupported), path.delimiter, CSS max-width"
  },
- "src/latex-cli.ts :: inputsNow :: const imageLimits: { kind: string; name: string; at: number }[] = []; #0": {
+ "src/latex-cli.ts :: inputsNow :: const imageLimits: { kind: string; name: string; at: number; file?: string; fline?: number }[] = []; #0": {
   "class": "1",
   "disposition": {
    "1": "shared"
   },
   "owner": "LaTeX CLI",
-  "reason": "Bounds embedded image bytes in self-contained HTML, including repeated occurrences; omitted images receive display placeholders and warnings."
+  "reason": "Bounds embedded image bytes in self-contained HTML, including repeated occurrences; omitted images receive display placeholders and warnings at the placement source."
  },
  "src/latex-cli.ts :: inputsNow :: const result = checkResult(file, text, { outcome: String(r.stats.outcome), beamer: !!r.beamer, problems: problems.concat(tooLarge, imageLimits, stale), frames: r.frames, #0": {
   "class": "1",
@@ -75,13 +75,13 @@
   "owner": "LaTeX CLI",
   "reason": "Bounds embedded image bytes in self-contained HTML, including repeated occurrences; omitted images receive display placeholders and warnings."
  },
- "src/latex-cli.ts :: inputsNow :: imageLimits.push({ kind: \"image-embed\", name: asset.name + \": \" + why, at: r.chunkPos?.[g] ?? -1 }); #0": {
+ "src/latex-cli.ts :: inputsNow :: imageLimits.push({ kind: \"image-embed\", name: asset.name + \": \" + why, ...use!.where }); #0": {
   "class": "1",
   "disposition": {
    "1": "shared"
   },
   "owner": "LaTeX CLI",
-  "reason": "Bounds embedded image bytes in self-contained HTML, including repeated occurrences; omitted images receive display placeholders and warnings."
+  "reason": "Bounds embedded image bytes in self-contained HTML, including repeated occurrences; omitted images receive display placeholders and warnings at the placement source."
  },
  "src/latex-cli.ts :: katexCss :: .sb-standalone .page.beamer { max-width: none; width: ${SLIDE_W}px; margin: 0 auto; padding: 16px; background: transparent; box-shadow: none; box-sizing: content-box; } #0": {
   "class": "none",

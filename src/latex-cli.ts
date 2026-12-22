@@ -181,6 +181,7 @@ export function renderTex(file: string, text: string): { result: CheckResult; ht
   // (admitted images stay out of the splitter, as with the editor's blob URLs; the export embeds them after
   //  splitting, so an image's data isn't treated as markup against the block limit)
   const imageAssets = new Map<string, { data: string; name: string }>();
+  const imageUses = new Map<string, { url: string; where: { at: number; file?: string; fline?: number } }>();
   const imgReport: ImageReport[] = [];
   const root = realpathSync(process.cwd());
   const inRoot = (p: string) => p === root || p.startsWith(root.endsWith(sep) ? root : root + sep);
@@ -253,7 +254,7 @@ export function renderTex(file: string, text: string): { result: CheckResult; ht
       got = { why: notFoundWhy(doc!, c.searched, up, true, name) };
     }
     if ("url" in got) {
-      const url = "blob:sb-latex-cli-asset/" + imageAssets.size;
+      const url = "data:application/x-sb-latex-cli-asset," + imageAssets.size;
       imageAssets.set(url, { data: got.url, name });
       images[name] = url;
       imgReport.push({ name, found: true, path: got.path });
@@ -262,20 +263,26 @@ export function renderTex(file: string, text: string): { result: CheckResult; ht
   }
   // (the code items' results, from `sagebrush latex run`'s file beside it, for the items still as they were run)
   const saved = readResults(file);
-  const r = new Engine({ images, sage: { saved: saved.states } }).update(text, { cold: true, inputs: inputsNow().opt });
+  const r = new Engine({ images, imageUrl: (url: string, where: { at: number; file?: string; fline?: number }) => {
+    if (!imageAssets.has(url)) return url;
+    // (one token per placement preserves its exact source position, even when a paragraph repeats one image)
+    const token = url + "/" + imageUses.size;
+    imageUses.set(token, { url, where });
+    return token;
+  }, sage: { saved: saved.states } }).update(text, { cold: true, inputs: inputsNow().opt });
   const states = r.sageStates as State[];
   // (the page as the editor's preview shows it, split once as its worker splits it, web/latex/split.ts: a placeholder
   //  where the preview has one, and check's warning for it)
   const tooLarge: { kind: string; name: string; at: number }[] = [];
-  const imageLimits: { kind: string; name: string; at: number }[] = [];
+  const imageLimits: { kind: string; name: string; at: number; file?: string; fline?: number }[] = [];
   let embeddedImageBytes = 0;
   const pieces = (r.chunks as string[]).map((c, g) => splitChunk(c, (why, size) => tooLarge.push(tooLargeProblem(why, size, r.chunkPos?.[g]))).join("")
-    .replace(/<img class="graphic" src="(blob:sb-latex-cli-asset\/\d+)"[^>]*>/g, (tag, url) => {
-      const asset = imageAssets.get(url);
+    .replace(/<img class="graphic" src="(data:application\/x-sb-latex-cli-asset,\d+\/\d+)"[^>]*>/g, (tag, url) => {
+      const use = imageUses.get(url), asset = use && imageAssets.get(use.url);
       if (!asset) return tag;
       if (asset.data.length > EMBEDDED_IMAGE_MAX - embeddedImageBytes) {
         const why = "past the self-contained HTML's 64 MiB of embedded images (including repeats)";
-        imageLimits.push({ kind: "image-embed", name: asset.name + ": " + why, at: r.chunkPos?.[g] ?? -1 });
+        imageLimits.push({ kind: "image-embed", name: asset.name + ": " + why, ...use!.where });
         const alt = /\salt="([^"]*)"/.exec(tag)?.[1] ?? "";
         return '<span class="imgph">[image: ' + alt + ": " + why + "]</span>";
       }
