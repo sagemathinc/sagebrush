@@ -388,6 +388,8 @@ fn mutants_of_the_m23_certificate_are_refused() {
         let mut m = c.clone();
         chain(&mut m).witnesses[0] = Witness::Frobenius { prime };
         refused(&f, &m, &format!("a Frobenius witness at {}", prime));
+        // (the refusal names the maximal subgroup)
+        assert!(check::check(&f, &m).unwrap_err().contains("maximal subgroup 0"));
     }
     let mut m = c.clone();
     chain(&mut m).witnesses[0] = Witness::Parity;
@@ -471,6 +473,45 @@ fn values_witnesses_and_eliminations() {
             refused(&f, &c, "an elimination without its primes");
         }
     }
+}
+
+/// A polynomial with a repeated factor is refused at once (no prime has a
+/// squarefree reduction: the cycle types would be searched for forever).
+#[test]
+fn non_squarefree_polynomials_are_refused() {
+    // (x^4 - x - 1)^2 and x^8
+    let square = z(&[1, 2, 1, 0, -2, -2, 0, 0, 1]);
+    let x8 = z(&[0, 0, 0, 0, 0, 0, 0, 0, 1]);
+    for f in [square, x8] {
+        let c = Certificate { n: 8, k: 50, kind: Kind::Unique { primes: vec![3, 5, 7] } };
+        let e = check::check(&f, &c).unwrap_err();
+        assert!(e.contains("squarefree"), "{}", e);
+    }
+}
+
+/// A numbering at a prime above 2^62 (no word arithmetic mod p) with a step
+/// proven by its integral value: x^3 - 3x + 1 (Gal = A3), S3 > A3 by the
+/// product (x0 - x1)(x1 - x2)(x0 - x2), whose square is disc = 81.  One sign
+/// of the value is right for these roots: accepted; the other is refused;
+/// neither panics.
+#[test]
+fn a_numbering_prime_above_two_to_the_62() {
+    use sagebrush_galois::cert::{Chain, Invariant, Numbering, Step, ValueProof};
+    let f = z(&[1, -3, 0, 1]);
+    let p = 4611686018427388081u64;
+    let roots = [59587881266790760u64, 1825588989112092167, 2726509148048505154];
+    let cert = |value: i64| Certificate {
+        n: 3,
+        k: 1,
+        kind: Kind::Chain(Chain {
+            numbering: Numbering { p, modulus: vec![0, 1], roots: roots.iter().map(|&r| vec![r]).collect() },
+            alternating: false,
+            steps: vec![Step { maximal: 0, proof: StepProof::Value(ValueProof { invariant: Invariant::Product(vec![(vec![0], vec![1])]), tschirnhausen: z(&[0, 1]), value: BigInt::from(value) }) }],
+            witnesses: vec![],
+        }),
+    };
+    let results: Vec<bool> = [9, -9].iter().map(|&v| check::check(&f, &cert(v)).is_ok()).collect();
+    assert_eq!(results.iter().filter(|&&ok| ok).count(), 1, "{:?}", results);
 }
 
 /// The checker is independent of the solver: it imports the tables, the

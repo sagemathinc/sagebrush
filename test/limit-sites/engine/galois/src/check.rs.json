@@ -29,10 +29,10 @@
   "owner": "Galois groups and permutation groups (engine/galois, engine/group)",
   "reason": "maximal subgroups (a word, not a limit), saturating byte counts for the memory ledger (whose reservation refuses what cannot fit), sentinels and float maxima: computations, not limits"
  },
- "engine/galois/src/check.rs :: reserve_precision :: let bytes = ((n as u128 + 8) * d as u128 * (bits as u128 / 8 + 32) * 8).min(u64::MAX as u128) as u64; #0": {
+ "engine/galois/src/check.rs :: reserve_elements :: let bytes = (count as u128 * d as u128 * (bits as u128 / 8 + 32)).min(u64::MAX as u128) as u64; #0": {
   "class": "none",
   "owner": "Galois groups and permutation groups (engine/galois, engine/group)",
-  "reason": "maximal subgroups (a word, not a limit), saturating byte counts for the memory ledger (whose reservation refuses what cannot fit), sentinels and float maxima: computations, not limits"
+  "reason": "maximal subgroups (a word, not a limit) and saturating byte counts for the memory ledger, whose reservation refuses what cannot fit: computations, not limits"
  },
  "engine/galois/src/check.rs :: set_orbit :: let bytes = most.saturating_mul(40).min(u64::MAX as u128) as u64; #0": {
   "class": "none",

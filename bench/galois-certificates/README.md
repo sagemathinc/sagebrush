@@ -14,7 +14,9 @@ proof=True refused every step of huge index). Magma 2.18 ran on the same machine
 M23 polynomial did not finish within its 1200 s cap (nor within an hour on a shared machine).
 
 The target was at most 10x the unproven time on the degree-23 rows, and under 60 s for M23:
-the M23 rows take 1.25-1.28 s, 8.9-9.1x; every degree-23 row is within 9.1x.
+the M23 rows take 1.25-1.28 s, 8.9-9.1x; every degree-23 row is within 9.1x.  Harder M23
+inputs exceed 10x: Tschirnhausen transforms of the M23 polynomials took 11-48x and f(x + 5)
+12-13x, all well under 60 s (an independent verification's single runs on a loaded machine).
 
 | row | group | master: unproven (s) | master: proof=True | this branch: proven (s) | proven / unproven | Magma 2.18 GaloisGroup, unproven (s) | how |
 |---|---|---:|---:|---:|---:|---:|---|

@@ -42,7 +42,9 @@ certified by its primes alone.
 arithmetic over Z, F_p, F_q and Z_q/p^J: monic form, discriminant, irreducibility, cycle
 types, the roots' validity and lifts, the Frobenius, orbits, bounds, the identity, coset
 representatives. It shares no code with the solver (a test pins its imports).
-Trusted: the transitive-group tables, big-integer and word arithmetic, stabilizer chains.
+Trusted: the transitive-group tables, big-integer and word arithmetic, stabilizer chains,
+and sagebrush-poly's exact irreducibility test (a fallback when the factor degrees mod primes
+don't decide).
 
 **Cost (M23).** About 0.8 s to build (11 Frobenius orbits of 23 heptads each, a product
 tree of Kronecker products) and 0.4 s to check (about 70 word primes), against 0.15 s

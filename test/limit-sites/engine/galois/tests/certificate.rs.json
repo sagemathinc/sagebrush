@@ -1,4 +1,14 @@
 {
+ "engine/galois/tests/certificate.rs :: a_numbering_prime_above_two_to_the_62 :: steps: vec![Step { maximal: 0, proof: StepProof::Value(ValueProof { invariant: Invariant::Product(vec![(vec![0], vec![1])]), tschirnhausen: z(&[0, 1]), value: BigInt::from(value) }) }], #0": {
+  "class": "none",
+  "owner": "Galois groups and permutation groups (engine/galois, engine/group)",
+  "reason": "maximal subgroups (a word, not a limit) and saturating byte counts for the memory ledger, whose reservation refuses what cannot fit: computations, not limits"
+ },
+ "engine/galois/tests/certificate.rs :: mutants_of_the_m23_certificate_are_refused :: assert!(check::check(&f, &m).unwrap_err().contains(\"maximal subgroup 0\")); #0": {
+  "class": "none",
+  "owner": "Galois groups and permutation groups (engine/galois, engine/group)",
+  "reason": "maximal subgroups (a word, not a limit) and saturating byte counts for the memory ledger, whose reservation refuses what cannot fit: computations, not limits"
+ },
  "engine/galois/tests/certificate.rs :: mutants_of_the_m23_certificate_are_refused :: refused(&f, &m, \"a missing maximal subgroup\"); #0": {
   "class": "none",
   "owner": "Galois groups and permutation groups (engine/galois, engine/group)",
