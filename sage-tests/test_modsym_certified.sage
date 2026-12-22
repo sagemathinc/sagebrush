@@ -33,3 +33,14 @@ for how, f in [("copy", copy), ("deepcopy", deepcopy), ("pickle", lambda x: pick
 F = ModularSymbols(37).cuspidal_submodule().simple_factors()
 for how, f in [("copy", copy), ("pickle", lambda x: pickle.loads(pickle.dumps(x)))]:
     show(how + " factors", lambda: [(f(D) == D, f(D).sign(), f(D).hecke_polynomial(3)) for D in F])
+
+# Newness at a composite p says nothing about its prime factors.
+for N, k, ps in [(10, 4, [10]), (66, 2, [6, 11]), (44, 2, [4, 11]), (12, 4, [12]), (66, 2, [33, 2])]:
+    def restricted():
+        X = ModularSymbols(N, k).cuspidal_submodule()
+        for p in ps:
+            X = X.new_submodule(p)
+        return X
+    show("new %d %d %s" % (N, k, ps), lambda: (restricted().dimension(), restricted().new_submodule().dimension(),
+                                               restricted().is_new(), ModularSymbols(N, k).cuspidal_submodule().new_submodule().dimension()))
+show("prime p q-expansions", lambda: list(ModularSymbols(33).cuspidal_submodule().new_submodule(3).q_expansion_basis(8)))

@@ -1360,6 +1360,11 @@ def _old_rows(sp, low):
     return rows
 
 
+def _new_everywhere(new_at, N):
+    """Whether new_at records newness at every prime dividing N."""
+    return all(new_at % q == 0 for q, _ in _factor(N))
+
+
 def _lower_primes(N, p):
     if p is None:
         return [q for q, _ in _factor(N)]
@@ -2095,7 +2100,13 @@ class _ModularSymbolsSubspace:
         # inherits its parent's star sign, even when its basis is empty.
         self._A, self._basis, self._kind = parent.ambient(), basis, kind
         self._sign = parent.sign() if sign is None else sign
-        self._new_at = new_at  # divisibility by p records a p-new restriction
+        # The product of the primes p at which the subspace is known to be
+        # p-new (or the level, for the new subspace). A composite p in
+        # new_submodule(p) proves nothing about its prime factors: it sets
+        # _partial instead, a restriction that q-expansions cannot describe.
+        self._new_at = new_at
+        self._partial = False
+        self._orbit = False  # a simple cuspidal factor: one newform orbit
 
     @property
     def _B(self):
@@ -2406,12 +2417,14 @@ class _ModularSymbolsSubspace:
 
     __radd__ = __add__
 
-    def _meet(self, other, kind, new_at=1):
+    def _meet(self, other, kind, new_at=1, partial=False):
         import _sage_modsym as ms
         with self._A._exact().work("The intersection of two subspaces of %r" % (self._A,),
                                    live=[sum(ms._row_bytes(r) for r in self._B + list(other))]):
             basis = ms._intersect(self._B, other, self._A.dimension())
-            return _ModularSymbolsSubspace(self, basis, kind, new_at=_lcm(self._new_at, new_at))
+            meet = _ModularSymbolsSubspace(self, basis, kind, new_at=_lcm(self._new_at, new_at))
+            meet._partial = self._partial or partial
+            return meet
 
     def is_cuspidal(self):
         """Whether the subspace is cuspidal.
@@ -2453,12 +2466,12 @@ class _ModularSymbolsSubspace:
             sage: ModularSymbols(33).cuspidal_submodule().new_submodule().dimension()
             2
         """
-        if self._new_at == self.level():
+        if _new_everywhere(self._new_at, self.level()):
             return self
         other = self._A.new_submodule(p)
         if other is self._A:
             return self
-        return self._meet(other._B, self._kind, other._new_at)
+        return self._meet(other._B, self._kind, other._new_at, other._partial)
 
     def old_submodule(self, p=None):
         """Intersection with the degeneracy images from lower levels."""
@@ -2478,6 +2491,12 @@ class _ModularSymbolsSubspace:
     eisenstein_subspace = eisenstein_submodule
 
     def __eq__(self, o):
+        """Equal ambient space, equal subspace and equal sign.
+
+        The sign is part of a subspace's identity, as in Sage 10.10: a
+        star eigenspace D of a sign-zero space has sign 1 or -1, while
+        D + D and the star image of D have sign 0, so they compare unequal
+        to D although they span the same vectors."""
         if self is o:
             return True
         if isinstance(o, ModularSymbols):
@@ -2990,8 +3009,12 @@ class ModularSymbolsMethods:
             ncols = len(cols[0]) if cols else 0
             if not ncols:
                 return self
-            new_at = self._N if p is None else (qs[0] if qs else 1)
-            return _ModularSymbolsSubspace(self, ms._left_kernel(cols, ncols), "new", new_at=new_at)
+            # Only a prime records newness: a composite q proves nothing
+            # about its prime factors.
+            new_at = self._N if p is None else (qs[0] if is_prime(qs[0]) else 1)
+            new = _ModularSymbolsSubspace(self, ms._left_kernel(cols, ncols), "new", new_at=new_at)
+            new._partial = p is not None and qs[0] > 1 and not is_prime(qs[0])
+            return new
 
     def old_submodule(self, p=None):
         """The span of both degeneracy images from each level N/q.
