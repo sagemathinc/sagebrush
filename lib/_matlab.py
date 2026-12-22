@@ -7583,6 +7583,18 @@ def _fft1(A, n, ax, inverse):
 
 
 def _fft_call(x, args, inverse, name):
+    with np.errstate(over="ignore", invalid="ignore"):
+        r = _fft_call1(x, args, inverse, name)
+    if type(r) is np.ndarray and r.dtype.itemsize >= 8 and not np.all(np.isfinite(r)) and class_(x) != "single":
+        A = _farr(x, name)
+        if A.size and np.all(np.isfinite(A)):
+            # (a sum that overflowed on the way: the transform of x/2^k, scaled back, is Inf only where the result is)
+            k = _math.frexp(A.size)[1] + 2
+            return _box(_scale2(_farr(_fft_call1(_box(_scale2(A, -k)), args, inverse, name)), k))
+    return r
+
+
+def _fft_call1(x, args, inverse, name):
     args = list(args)
     symmetric = False
     if args and _istext(args[-1]):
@@ -7592,11 +7604,17 @@ def _fft_call(x, args, inverse, name):
         elif flag != "nonsymmetric":
             raise _err("Invalid option.")
         args.pop()
+    if len(args) > 2:
+        raise _err("%s: too many input arguments." % name)
     A = _farr(x, name)
     d = _dims(x)
     n = None if not args or _numel(args[0]) == 0 else args[0]
     dim = _default_dim(d) if len(args) < 2 else _int_arg(args[1], "dimension")
+    if dim < 1:
+        raise _err("Dimension argument must be a positive integer scalar within indexing range.", "MATLAB:getdimarg:invalidDim")
     if n is not None:
+        if _numel(n) != 1 or not _isnumlike(n) or not isreal_(n):
+            raise _err("N must be a positive integer scalar.")
         n = _scalar(n)
         if n != _math.floor(n) or n < 0:
             raise _err("N must be a positive integer scalar.")
@@ -14240,10 +14258,16 @@ def _pchip_slopes(x, y):
     if n == 2:
         return [delta[0], delta[0]]
     for k in range(1, n - 1):
-        if delta[k - 1] * delta[k] > 0:
+        if delta[k - 1] > 0 < delta[k] or delta[k - 1] < 0 > delta[k]:
             w1 = 2 * h[k] + h[k - 1]
             w2 = h[k] + 2 * h[k - 1]
-            d[k] = (w1 + w2) / (w1 / delta[k - 1] + w2 / delta[k])
+            if min(abs(delta[k - 1]), abs(delta[k])) > 1e-290:
+                d[k] = (w1 + w2) / (w1 / delta[k - 1] + w2 / delta[k])
+            else:
+                # (w/delta may overflow: relative to the larger difference)
+                s = max(abs(delta[k - 1]), abs(delta[k])) * (1 if delta[k] > 0 else -1)
+                a, b = delta[k - 1] / s, delta[k] / s
+                d[k] = s * ((w1 + w2) * a * b / (w1 * b + w2 * a))
         else:
             d[k] = 0.0
 
@@ -14257,6 +14281,33 @@ def _pchip_slopes(x, y):
     d[0] = end(h[0], h[1], delta[0], delta[1])
     d[-1] = end(h[-1], h[-2], delta[-1], delta[-2])
     return d
+
+
+def _keys_slopes(x, y):
+    """the slopes of cubic convolution on evenly spaced points (Keys 1981, a = -1/2): the central differences, and at
+    each end the condition 3 y1 - 3 y2 + y3 for the value beyond it"""
+    h = (x[-1] - x[0]) / (len(x) - 1)
+    return [(4 * y[1] - 3 * y[0] - y[2]) / (2 * h)] + [(y[k + 1] - y[k - 1]) / (2 * h) for k in range(1, len(x) - 1)] + \
+        [(3 * y[-1] - 4 * y[-2] + y[-3]) / (2 * h)]
+
+
+def _makima_slopes(x, y):
+    """modified Akima slopes, by the formula of MathWorks' makima page: a weighted mean of the two adjacent
+    differences, the weights |d2 - d1| + |d2 + d1|/2 of the opposite sides; two more differences beyond each end, in
+    a straight line"""
+    n = len(x)
+    d = [(y[k + 1] - y[k]) / (x[k + 1] - x[k]) for k in range(n - 1)]
+    if n == 2:
+        return [d[0], d[0]]
+    a = 2 * d[0] - d[1]
+    b = 2 * d[-1] - d[-2]
+    d = [2 * a - d[0], a] + d + [b, 2 * b - d[-1]]
+    out = []
+    for k in range(n):
+        w1 = abs(d[k + 3] - d[k + 2]) + abs(d[k + 3] + d[k + 2]) / 2
+        w2 = abs(d[k + 1] - d[k]) + abs(d[k + 1] + d[k]) / 2
+        out.append(0.0 if w1 + w2 == 0 else w1 / (w1 + w2) * d[k + 1] + w2 / (w1 + w2) * d[k + 2])
+    return out
 
 
 def _spline_slopes(x, y, dense=None):
@@ -14336,12 +14387,10 @@ def interp1_n(*args):
             t = _text(a).lower()
             if t == "extrap":
                 extrap = "extrap"
-            elif t == "makima":
-                raise _err("interp1: the 'makima' method is not supported in Sagebrush; for double values, 'pchip' and 'spline' are.")
             elif t == "pp":
                 raise _err("interp1: the piecewise polynomial form, interp1(..., 'pp'), is not supported in Sagebrush.")
-            elif t in ("linear", "nearest", "next", "previous", "pchip", "cubic", "spline", "*linear", "*cubic"):
-                methods.append({"*linear": "linear", "cubic": "pchip", "*cubic": "pchip"}.get(t, t))
+            elif t in ("linear", "nearest", "next", "previous", "pchip", "cubic", "v5cubic", "makima", "spline", "*linear", "*cubic"):
+                methods.append({"*linear": "linear", "*cubic": "cubic", "v5cubic": "cubic"}.get(t, t))
             else:
                 raise _err("interp1: invalid interpolation method '%s'." % _text(a), "MATLAB:interp1:InvalidMethod")
         else:
@@ -14360,7 +14409,7 @@ def interp1_n(*args):
     # (which of x, v and xq are single: a step of the linear formula is single when an operand is)
     x_single, v_single, q_single = (False, class_(args[0]) == "single", class_(args[1]) == "single") \
         if len(args) == 2 else tuple(class_(a) == "single" for a in args[:3])
-    if single and method in ("pchip", "spline", "makima"):
+    if single and method in ("pchip", "spline", "makima", "cubic"):
         raise _err("interp1's '%s' method with single values is not supported in Sagebrush: its slopes would "
                    "have to be computed in single arithmetic at each step." % method)
     if len(args) == 2:
@@ -14372,9 +14421,9 @@ def interp1_n(*args):
         x = _farr(x).reshape(-1)
     X = list(float(t) for t in x)
     vec = _isvec(v)
-    V = _mat(v)
-    if vec:
-        V = V.reshape((-1, 1))
+    # (each column of a matrix or N-D v apart; the result's dimensions after the queries' own)
+    rest = _dims(v)[1:]
+    V = _farr(v).reshape((-1, 1)) if vec else np.array(_farr(v).reshape((_prod(rest), _dims(v)[0])).T)
     # (the sample points: one per value, at least two, distinct and not NaN, as the page requires)
     if len(X) != V.shape[0]:
         raise _err("interp1: the sample points and the values must have the same length.", "MATLAB:interp1:YVectorInvalidNumRows")
@@ -14395,7 +14444,16 @@ def interp1_n(*args):
     if single and qs.size * V.shape[1] > _SINGLE_STEPS_WORK:
         raise _err("interp1 at %d query points for %d column%s of values is not supported in Sagebrush: "
                    "too much work." % (qs.size, V.shape[1], "s" * (V.shape[1] != 1)))
-    cubic = method in ("pchip", "spline", "makima")
+    nofill = method in ("pchip", "spline", "makima")
+    if method == "cubic":
+        # (cubic convolution, since R2020b, for evenly spaced points; for others the page's fallback, spline)
+        if len(X) < 3:
+            raise _err("interp1: the 'cubic' method needs at least three sample points.")
+        h = (X[-1] - X[0]) / (len(X) - 1)
+        tol = 64 * 2.220446049250313e-16 * h + 4 * 2.220446049250313e-16 * max(abs(X[0]), abs(X[-1]))
+        if any(abs(X[t + 1] - X[t] - h) > tol for t in range(len(X) - 1)):
+            method = "spline"
+    cubic = nofill or method in ("cubic", "spline")
     if cubic:
         # (the slopes are set up one sample at a time, a complex column as two real ones; a
         # spline's tridiagonal system is solved in its band, but densely when an entry is not
@@ -14421,7 +14479,7 @@ def interp1_n(*args):
     if extrap is not None and extrap != "extrap":
         fill, fv = outside, _scalar(extrap)
     else:
-        fill, fv = (outside if extrap != "extrap" and not cubic else np.zeros(qs.size, dtype=bool)), _math.nan
+        fill, fv = (outside if extrap != "extrap" and not nofill else np.zeros(qs.size, dtype=bool)), _math.nan
     # (a NaN query that is not filled gives NaN; the rest are interpolated)
     nan_left = nanq & ~fill
     live = ~(fill | nan_left)
@@ -14437,23 +14495,28 @@ def interp1_n(*args):
             dq = R(qs - xk, q_single or x_single)
             return R(R(sl * dq, True) + y0, True)
         t = (qs - xk) / (xk1 - xk)
-        return y0 + t * (y1 - y0)
+        # (at a sample point, the sample, whatever its neighbour: y0 + (y1 - y0) may round, or be NaN)
+        return np.where(qs == xk, y0, np.where(qs == xk1, y1, y0 + t * (y1 - y0)))
 
     # (every query is computed, and the filled ones replaced afterwards)
     with np.errstate(all="ignore"):
         for j in range(V.shape[1]):
             col = V[:, j]
             if cubic:
-                y = [col[t] for t in range(len(X))]
+                def piecewise(y):
+                    d = _pchip_slopes(X, y) if method == "pchip" else _spline_slopes(X, y, dense) if method == "spline" else \
+                        _makima_slopes(X, y) if method == "makima" else _keys_slopes(X, y)
+                    vals = np.zeros(qs.size)
+                    for i in np.flatnonzero(live):
+                        vals[i] = _hermite(X, y, d, float(qs[i]), int(k[i]))
+                    return vals
                 if V.dtype.kind == "c":
-                    dr = _pchip_slopes(X, [z.real for z in y]) if method == "pchip" else _spline_slopes(X, [z.real for z in y], dense)
-                    di = _pchip_slopes(X, [z.imag for z in y]) if method == "pchip" else _spline_slopes(X, [z.imag for z in y], dense)
-                    d = [complex(a, b) for a, b in zip(dr, di)]
+                    # (the real and imaginary parts apart: a NaN in one leaves the other)
+                    vals = np.empty(qs.size, dtype=np.complex128)
+                    vals.real = piecewise([float(z) for z in col.real])
+                    vals.imag = piecewise([float(z) for z in col.imag])
                 else:
-                    d = _pchip_slopes(X, [float(t) for t in y]) if method == "pchip" else _spline_slopes(X, [float(t) for t in y], dense)
-                vals = np.zeros(qs.size, dtype=out.dtype)
-                for i in np.flatnonzero(live):
-                    vals[i] = _hermite(X, y, d, float(qs[i]), int(k[i]))
+                    vals = piecewise([float(z) for z in col])
             else:
                 yk, yk1 = col[k], col[k + 1]
                 if method == "nearest":
@@ -14471,7 +14534,12 @@ def interp1_n(*args):
                 else:
                     vals = lin(yk, yk1)
             out[:, j] = np.where(fill, fv, np.where(nan_left, _math.nan, vals))
-    r = _box(out.reshape(-1).reshape(Q.shape)) if vec else _unmat(out)
+    if vec:
+        r = _box(out.reshape(-1).reshape(Q.shape))
+    else:
+        qd = _dims(xq)
+        dims = _canon_dims(([qs.size] if len(qd) == 2 and 1 in qd else list(qd)) + list(rest))
+        r = _box(_contig(out.T.reshape(tuple(reversed(dims)))))
     # (a matrix of values: one column per column of v, a row per query; single if an input is)
     return _finish(_farr(r), "single") if single else r
 
