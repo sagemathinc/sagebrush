@@ -700,6 +700,7 @@ fn powers<T: FNum>(s0: &CBall, m: usize, wp: u64) -> Option<std::rc::Rc<Powers<T
             }
         }
     }
+    let real = s0.im.is_exact() && s0.im.mid().0.is_zero();
     let mut lg = vec![T::zero(); m + 1];
     let mut pw = vec![FC::<T>::one(); m + 1];
     let mut pwi = vec![FC::<T>::one(); m + 1];
@@ -707,9 +708,16 @@ fn powers<T: FNum>(s0: &CBall, m: usize, wp: u64) -> Option<std::rc::Rc<Powers<T
         let p = spf[i];
         if p == i {
             let l = Ball::from_i64(i as i64).log(wp)?;
-            let z = s0.scale(&l, wp).exp(wp)?;
-            pwi[i] = FC::from_cball(&z.recip(wp)?);
-            pw[i] = FC::from_cball(&z);
+            if real {
+                // (real s: one real exponential and a real reciprocal)
+                let z = s0.re.mul(&l, wp).exp(wp)?;
+                pwi[i] = FC::real(T::from_ball(&z.recip(wp)?));
+                pw[i] = FC::real(T::from_ball(&z));
+            } else {
+                let z = s0.scale(&l, wp).exp(wp)?;
+                pwi[i] = FC::from_cball(&z.recip(wp)?);
+                pw[i] = FC::from_cball(&z);
+            }
             lg[i] = T::from_ball(&l);
         } else {
             lg[i] = lg[p].add(&lg[i / p]);
