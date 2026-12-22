@@ -1839,7 +1839,8 @@ def measure(code):
 res = {"ran": {}, "refused": {}}
 for code in ['y <- gsub("a", "0123456789", s)', 'y <- gsub("", "--", s)', 'y <- gsub("a", "\\\\\\\\0\\\\\\\\1b", s)', 'y <- strrep("ab", 1e6)',
              'y <- strsplit(s, ",")', 'y <- strsplit(s, "")', 'y <- strsplit(v, ",")', 'y <- gregexpr("a", s)',
-             'y <- gregexpr("a", v)', 'y <- chartr("a-z", "A-Z", v)', 'y <- regmatches(s, gregexpr("a", s), invert = TRUE)']:
+             'y <- gregexpr("a", v)', 'y <- chartr("a-z", "A-Z", v)', 'y <- chartr("a", "😀", s)',
+             'y <- grep("a", rep(v, 5))', 'y <- grep("a", rep(v, 5), invert = TRUE)', 'y <- regmatches(v, regexpr("a", v))', 'y <- regmatches(s, gregexpr("a", s), invert = TRUE)']:
     res["ran"][code] = measure(code)
     _rill._run(s, "y <- 0", out.append)
 mem._allowance = lambda: (max(0, (64 << 20) - mem.open_bytes()), None)

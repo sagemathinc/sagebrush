@@ -48,6 +48,13 @@ _T_F_DISTRIBUTIONS = {"dt", "pt", "qt", "df", "pf", "qf"}
 # x <- 1; array(dim = {x <- 2; 2}, data = x) is 1 1)
 # (runif and rnorm force n, then the parameters, in their formals' order whatever the call's: R 4.5.3, #16132)
 FORMAL_ORDER = {"warning", "outer", "%o%", "array", "matrix", "runif", "rnorm", "gl", "lengths"} | _T_F_DISTRIBUTIONS
+# (the text functions force their arguments in one order however the call is written, R 4.5.3: x before pattern, but
+# for grep: textfns.py)
+TEXT_ORDER = {"grep": ("pattern", "x", "ignore.case", "value", "perl", "fixed", "useBytes", "invert"),
+              "strsplit": ("x", "split", "fixed", "perl", "useBytes"), "chartr": ("x", "old", "new"),
+              "strrep": ("x", "times"), "strtoi": ("x", "base"), "regmatches": ("x", "m", "invert")}
+for _name in ("grepl", "sub", "gsub", "regexpr", "gregexpr"):
+    TEXT_ORDER[_name] = ("x", "text", "pattern", "replacement", "ignore.case", "perl", "fixed", "useBytes")
 # (help, ?, example, demo, help.start, help.search: soft refusals, helpstub.py; each reads its arguments unevaluated and
 # takes an empty one, help(, package = "stats") or help(mean, ), as R 4.5.3 does, and the session goes on. `??` is
 # not one: R has no function of that name, ??x is ? of ?x)
@@ -1977,6 +1984,8 @@ def _argument_order(name, sig, plan, count):
             if name == "warning" and plan.count(None) > 1:
                 fs = (*fs[1:], "...")
             order.sort(key=lambda j: fs.index(plan[j] or "..."))
+        if name in TEXT_ORDER:
+            order.sort(key=lambda j: TEXT_ORDER[name].index(plan[j]))
         if name == "setNames":
             # (R 4.5.3's setNames forces nm before object, its default: set.seed(42); setNames(runif(1), runif(1))
             # names the second draw with the first)

@@ -198,6 +198,7 @@
   "rill-tests/str/test_17.R",
   "rill-tests/str/test_18.R",
   "rill-tests/str/test_19.R",
+  "rill-tests/str/test_20.R",
   "rill-tests/graphics/test_1.R",
   "rill-tests/graphics/test_2.R",
   "rill-tests/graphics/test_3.R",

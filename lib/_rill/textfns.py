@@ -236,14 +236,16 @@ def chartr(sess, call, a):
     x = _text(a["x"], "chartr()")
     if any("\ufffe" in s or "\uffff" in s for s in specs):
         raise NotSupported("chartr() to or from U+FFFE or U+FFFF")
-    chars, top = 0, 127
+    chars, top, longest = 0, 127, 0
     for s in x:
         if s is not None:
             chars += len(s)
+            longest = max(longest, len(s))
             if not s.isascii():
                 top = max(top, ord(max(s)))
-    # (the runs, a map of x's distinct characters, at most top + 1 of them, and the strings, as long as x's)
-    with mem.reserve(len(x), "character", extra_bytes=CHAR_BYTES * chars
+    # (the runs, a map of x's distinct characters, at most top + 1 of them, and the strings, as long as x's, the
+    # longest one twice while it is made)
+    with mem.reserve(len(x), "character", extra_bytes=CHAR_BYTES * (chars + longest)
                      + 256 * (len(specs[0]) + len(specs[1]) + min(chars, top + 1))):
         (old, n_old), (new, n_new) = (_ranges(s, call) for s in specs)
         if n_old > n_new:
@@ -321,8 +323,9 @@ def grep(sess, call, a):
     p, x, names = _first(sess, call, a, "pattern", "grep", fixed), _text(a["x"], "grep()"), _names(a["x"])
     n = len(x)
     # (an NA pattern: NA for every element, whatever invert; an NA element matches nothing)
+    # (the places found, and grep()'s own positions, one more each: two lists of n integers of their own)
     held = [(n, "integer")] + ([(n, "character")] if value and names is not None else [])
-    with mem.reserve(n, "character" if value else "integer", *held):
+    with mem.reserve(n, "character" if value else "integer", *held, extra_bytes=0 if value else 32 * n):
         at = [i for i, s in enumerate(x) if p is None or (s is not None and p in s) != invert]
         if not value:
             return int_([None if p is None else i + 1 for i in at])
@@ -512,18 +515,19 @@ def regmatches(sess, call, a):
         at, lengths = _match_data(m)
         if invert is False:
             # (one match per string that has one; the names of a character vector go with them)
-            keep = [i for i in range(n) if at[i] is not None and at[i] > -1]
-            names = names if v is not NULL and v.type == "character" else None
-            cuts = lambda i: _cut(x[i], at[i], at[i] + lengths[i] - 1)
-            size = 0
-            for i in keep:
-                if x[i] is not None:
-                    b, e = cuts(i)
-                    size += e - b
-            k = len(keep)
-            with mem.reserve(k, "character", (k, "character"), extra_bytes=CHAR_BYTES * size):
-                return chr_([None if x[i] is None else x[i][slice(*cuts(i))] for i in keep],
-                            None if names is None else {"names": chr_([names.data[i] for i in keep])})
+            with mem.reserve(0, "character", (n, "integer")):
+                keep = [i for i in range(n) if at[i] is not None and at[i] > -1]
+                names = names if v is not NULL and v.type == "character" else None
+                cuts = lambda i: _cut(x[i], at[i], at[i] + lengths[i] - 1)
+                size = 0
+                for i in keep:
+                    if x[i] is not None:
+                        b, e = cuts(i)
+                        size += e - b
+                k = len(keep)
+                with mem.reserve(k, "character", (k, "character"), extra_bytes=CHAR_BYTES * size):
+                    return chr_([None if x[i] is None else x[i][slice(*cuts(i))] for i in keep],
+                                None if names is None else {"names": chr_([names.data[i] for i in keep])})
         matches = lambda i: ((at[i],), (lengths[i],))
     else:
         matches = lambda i: _match_data(m.data[i])
@@ -578,16 +582,19 @@ def strsplit(sess, call, a):
 
 def match_op(sess, call, args, op):
     """op on operands one of which is a match vector (regexpr(p, x) > 0, regexpr(p, x) - 1L): arithmetic keeps the
-    match attributes of an operand as long as the result, the left one's first; comparison and logic drop them, R
-    4.5.3."""
+    match attributes of the operands as long as the result, the left one's where both have one, and none of an empty
+    result of two operands; comparison and logic drop them, R 4.5.3."""
     vs = [v for _, v in args]
     if any(isinstance(v, RVector) and v.attrs and not set(v.attrs) <= MATCH_ATTRS for v in vs):
         raise NotSupported("operands with these attributes")
     r = op(sess, call, [(name, RVector(v.type, v.data) if isinstance(v, RVector) else v) for name, v in args])
     if call.fn.name in ("+", "-", "*", "/", "^", "%%", "%/%"):
-        for v in vs:
-            if isinstance(v, RVector) and v.attrs and len(v.data) == len(r.data):
-                return RVector(r.type, r.data, dict(v.attrs))
+        attrs = {}
+        for v in reversed(vs):
+            if isinstance(v, RVector) and v.attrs and len(v.data) == len(r.data) and (r.data or len(vs) == 1):
+                attrs = {**attrs, **v.attrs}
+        if attrs:
+            return RVector(r.type, r.data, attrs)
     return r
 
 
