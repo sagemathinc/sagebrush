@@ -19,3 +19,13 @@ x^2+3 (x-5) | 6 (0, 1) True
 x^4+1  | 8 (0, 2) True
 x^4+1 (x+M) | 8 (0, 2) True
 x^4+1 (x-5) | 8 (0, 2) True
+x^2-5 scaled 2^1024 | 2 (2, 0) True
+x^2-5 scaled 2^3000 | 2 (2, 0) True
+x^2+1 scaled 2^1024 | 4 (0, 1) True
+x^2+1 scaled 2^3000 | 4 (0, 1) True
+x^2+3 scaled 2^1024 | 6 (0, 1) True
+x^2+3 scaled 2^3000 | 6 (0, 1) True
+x^3-2 scaled 2^1024 | 2 (1, 1) True
+x^3-2 scaled 2^3000 | 2 (1, 1) True
+x^4+1 scaled 2^1024 | 8 (0, 2) True
+x^4+1 scaled 2^3000 | 8 (0, 2) True
