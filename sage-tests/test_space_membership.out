@@ -1,0 +1,64 @@
+V [1, 2] <class 'list'> False
+V (1, 2) <class 'tuple'> False
+V [] <class 'list'> False
+V (1, 2) Ambient free module of rank 2 over the principal ideal domain Integer Ring True
+V (1, 1) Ambient free module of rank 2 over the principal ideal domain Integer Ring True
+V (1/2, 1) Vector space of dimension 2 over Rational Field True
+V (1, 2, 3) Ambient free module of rank 3 over the principal ideal domain Integer Ring False
+V (1, 2) Vector space of dimension 2 over Finite Field of size 7 False
+V (1.00000000000000, 2.00000000000000) Vector space of dimension 2 over Real Field with 53 bits of precision True
+V (1.50000000000000, 3.00000000000000) Vector space of dimension 2 over Real Field with 53 bits of precision True
+V (1, 2) Vector space of dimension 2 over Symbolic Ring True
+V 0 Integer Ring True
+V 1 Integer Ring False
+V 'ab' <class 'str'> False
+V None <class 'NoneType'> False
+V 1/2 Rational Field False
+U [1, 2] <class 'list'> False
+U (1, 2) <class 'tuple'> False
+U [] <class 'list'> False
+U (1, 2) Ambient free module of rank 2 over the principal ideal domain Integer Ring True
+U (1, 1) Ambient free module of rank 2 over the principal ideal domain Integer Ring False
+U (1/2, 1) Vector space of dimension 2 over Rational Field True
+U (1, 2, 3) Ambient free module of rank 3 over the principal ideal domain Integer Ring False
+U (1, 2) Vector space of dimension 2 over Finite Field of size 7 False
+U (1.00000000000000, 2.00000000000000) Vector space of dimension 2 over Real Field with 53 bits of precision True
+U (1.50000000000000, 3.00000000000000) Vector space of dimension 2 over Real Field with 53 bits of precision True
+U (1, 2) Vector space of dimension 2 over Symbolic Ring False
+U 0 Integer Ring True
+U 1 Integer Ring False
+U 'ab' <class 'str'> False
+U None <class 'NoneType'> False
+U 1/2 Rational Field False
+G [1, 2] <class 'list'> False
+G (1, 2) <class 'tuple'> False
+G [] <class 'list'> False
+G (1, 2) Ambient free module of rank 2 over the principal ideal domain Integer Ring True
+G (1, 1) Ambient free module of rank 2 over the principal ideal domain Integer Ring True
+G (1/2, 1) Vector space of dimension 2 over Rational Field False
+G (1, 2, 3) Ambient free module of rank 3 over the principal ideal domain Integer Ring False
+G (1, 2) Vector space of dimension 2 over Finite Field of size 7 True
+G (1.00000000000000, 2.00000000000000) Vector space of dimension 2 over Real Field with 53 bits of precision False
+G (1.50000000000000, 3.00000000000000) Vector space of dimension 2 over Real Field with 53 bits of precision False
+G (1, 2) Vector space of dimension 2 over Symbolic Ring False
+G 0 Integer Ring True
+G 1 Integer Ring False
+G 'ab' <class 'str'> False
+G None <class 'NoneType'> False
+G 1/2 Rational Field False
+E [1, 2] <class 'list'> False
+E (1, 2) <class 'tuple'> False
+E [] <class 'list'> False
+E (1, 2) Ambient free module of rank 2 over the principal ideal domain Integer Ring False
+E (1, 1) Ambient free module of rank 2 over the principal ideal domain Integer Ring False
+E (1/2, 1) Vector space of dimension 2 over Rational Field False
+E (1, 2, 3) Ambient free module of rank 3 over the principal ideal domain Integer Ring False
+E (1, 2) Vector space of dimension 2 over Finite Field of size 7 False
+E (1.00000000000000, 2.00000000000000) Vector space of dimension 2 over Real Field with 53 bits of precision False
+E (1.50000000000000, 3.00000000000000) Vector space of dimension 2 over Real Field with 53 bits of precision False
+E (1, 2) Vector space of dimension 2 over Symbolic Ring False
+E 0 Integer Ring True
+E 1 Integer Ring False
+E 'ab' <class 'str'> False
+E None <class 'NoneType'> False
+E 1/2 Rational Field False

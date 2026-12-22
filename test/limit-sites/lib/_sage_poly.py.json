@@ -9,6 +9,11 @@
   "owner": "polynomial coercion",
   "row": "inv-14"
  },
+ "lib/_sage_poly.py :: Polynomial._over_residue :: TypeError: unsupported operand parent(s) for +: 'Univariate Polynomial Ring in x over Rational Field' and 'Finite Field of size 7' #0": {
+  "class": "none",
+  "owner": "coercion between rings",
+  "reason": "a doctest's expected output: Sage's own TypeError where two parents have no common one"
+ },
  "lib/_sage_poly.py :: Polynomial._root_power :: raise NotImplementedError(\"a polynomial to a fractional power (an n-th root) is not implemented in Sagebrush\") #0": {
   "class": "coverage",
   "owner": "univariate polynomials (Sage mode)",
@@ -51,6 +56,11 @@
   "explained": true,
   "owner": "univariate polynomials/runtime memory",
   "row": "inv-13"
+ },
+ "lib/_sage_poly.py :: PolynomialRing_.__contains__ :: except (TypeError, ValueError, ArithmeticError, NotImplementedError, AttributeError): #0": {
+  "class": "none",
+  "owner": "coercion between rings",
+  "reason": "the question where two rings meet, or whether a value converts, is answered 'no' or 'unknown' and the caller goes on; refuses nothing"
  },
  "lib/_sage_poly.py :: _admit_resultant :: if limit is None: #0": {
   "class": "2",

@@ -49,6 +49,11 @@
   "owner": "polynomials over inexact fields",
   "reason": "docstring text and examples of the dense coefficient bound; refuses nothing"
  },
+ "lib/_sage_rpoly.py :: PolynomialRingInexact.__contains__ :: except (TypeError, ValueError, ArithmeticError, AttributeError, NotImplementedError): #0": {
+  "class": "none",
+  "owner": "coercion between rings",
+  "reason": "the question where two rings meet, or whether a value converts, is answered 'no' or 'unknown' and the caller goes on; refuses nothing"
+ },
  "lib/_sage_rpoly.py :: _admit :: cap = _sage_poly._MAX_DENSE_COEFFS #0": {
   "class": "2",
   "disposition": {

@@ -189,6 +189,18 @@ def _ring_exponent_error(e):
     return TypeError("exponent in %s is not a well-defined integer; use an integer exponent, e.g. a^ZZ(e) or a^e.lift()" % name)
 
 
+def _exponent(e):
+    """The exponent e as an int, as Sage's Integer(e) reads one: an integral
+    rational or real number (2.0) is its integer, any other is a TypeError
+    (int(e) truncated it: a^(1/2) was a^0 and a^1.5 was a), and so is a
+    Python Fraction, integral or not."""
+    if type(e) is int:
+        return e
+    if type(e) is _F:
+        raise TypeError("unable to coerce %s to an integer" % type(e))
+    return int(_Integer(e))
+
+
 from _parents import ParentMethods as _ParentMethods  # Sage's generic parent methods (defaults)
 class IntegerModRing_(_ParentMethods):
     """The ring Z/nZ: Integers(n), IntegerModRing(n), Zmod(n); GF(p) is the
@@ -816,7 +828,7 @@ class UnitGroupElement_:
         return self._group._el([a + b for a, b in zip(self._e, other._e)])
 
     def __pow__(self, k):
-        k = int(k)
+        k = _exponent(k)
         return self._group._el([a * k for a in self._e])
 
     def __invert__(self):
@@ -1085,8 +1097,12 @@ class IntegerMod:
 
         EXAMPLES::
 
-            sage: GF(5)(3)^3, Mod(3, 7)^-1
-            (2, 5)
+            sage: GF(5)(3)^3, Mod(3, 7)^-1, GF(7)(3)^2.0
+            (2, 5, 2)
+            sage: GF(7)(3)^1.5
+            Traceback (most recent call last):
+            ...
+            TypeError: Attempt to coerce non-integral RealNumber to Integer
             sage: GF(5)(3)^GF(5)(3)  # sagebrush only
             Traceback (most recent call last):
             ...
@@ -1102,10 +1118,7 @@ class IntegerMod:
         """
         if isinstance(e, (IntegerMod, FiniteFieldElement, RingExtensionElement_ff)):
             raise _ring_exponent_error(e)
-        if isinstance(e, _F) and e.denominator != 1:
-            # (int() truncated it: pow(GF(5)(2), 3/2, 5) was 2), as Sage
-            raise TypeError("no conversion of this rational to integer")
-        e = int(e)
+        e = _exponent(e)
         n = self._parent._n
         if e < 0:
             return _elt(self._parent, pow(self._inverse_value(self._v, n), -e, n))
@@ -3113,7 +3126,9 @@ class FiniteFieldElement:
     def __pow__(self, e, mod=None):
         if isinstance(e, (IntegerMod, FiniteFieldElement, RingExtensionElement_ff)):
             raise _ring_exponent_error(e)
-        e = int(e)
+        if e is None or (isinstance(e, str) and e.strip().lstrip("+-").isdigit()):
+            raise ValueError("exponent must be an integer")
+        e = _exponent(e)
         K = self._parent
         if e < 0:
             return self._inverse() ** (-e)
@@ -4335,6 +4350,22 @@ class PolynomialRing_ff_(_ParentMethods):
         gf2 = " (using GF2X)" if _is_ff_base(self._base) and self._base.order() == 2 else ""
         return "Univariate Polynomial Ring in %s over %r%s" % (self._name, self._base, gf2)
 
+    def __contains__(self, x):
+        # (conversion alone doesn't decide: x is an element only when it is
+        # equal to its image, so a list, a string, or 1/2 for GF(7)[x], isn't)
+        if x is None or isinstance(x, (str, list, tuple, dict)):
+            return False
+        try:
+            if getattr(getattr(x, "_ring", None), "_name", self._name) != self._name:
+                return False
+            p = self(x)
+            if p == x:
+                return True
+            # (a constant and a real number are not compared as polynomials)
+            return bool((isinstance(x, float) or hasattr(x, "exact_rational") and not hasattr(x, "degree")) and p.degree() < 1 and self._base(p[0]) == x)
+        except (TypeError, ValueError, ArithmeticError, NotImplementedError, AttributeError):
+            return False
+
     def base_ring(self):
         """The coefficient field.
 
@@ -4992,6 +5023,10 @@ class Polynomial_ff:
         """Find a common parent before converting a scalar. Explicit
         conversion into the base can also reduce rationals and lift
         residues of unrelated characteristic, neither a coercion."""
+        if isinstance(b, (list, tuple)) or type(b).__name__ == "FFVector":
+            # (a vector or list is not one of coefficients: x*vector([1, 2])
+            # was x*(1 + 2*x))
+            return self, None
         if isinstance(b, str):
             # Only explicit conversion parses strings in the coefficient ring.
             if op == "==":
@@ -5144,7 +5179,7 @@ class Polynomial_ff:
         if binary and isinstance(e, str):
             raise TypeError("an integer is required")
         try:
-            e = _Integer(e)
+            e = _exponent(e)
         except TypeError:
             if binary:
                 raise TypeError("Only integral powers defined.") from None
@@ -6308,6 +6343,8 @@ class Polynomial_ff:
             x^2 + 3
             sage: S.<t> = GF(4)[]; (t^2 + t + 1).change_ring(GF(16))
             t^2 + t + 1
+            sage: matrix(RR, [[1.5, 2], [3, 4]]).charpoly().change_ring(QQ)
+            x^2 - 11/2*x
 
         As Sage's: the integers and the rationals take a prime field's
         elements (by their lifts), the integers also an element of a larger
@@ -6335,9 +6372,10 @@ class Polynomial_ff:
                     raise TypeError("not in prime subfield")
                 return P(vs)
             S.charge(budget, len(cs), refuse)
-            if getattr(B, "_use_generic_polynomials", False):
-                # No integer lifts in characteristic zero. In particular
-                # int(AA(1/2)) would silently drop a nonzero coefficient.
+            if not isinstance(B, IntegerModRing_):
+                # No integer lifts outside Z/n: int() of a coefficient in
+                # AA, RR or CC would silently drop its fractional part (the
+                # characteristic polynomial of a real matrix is one).
                 return P([R(c) for c in cs])
             return P([int(c) for c in cs])
         if _is_finite_field(B) and _is_finite_field(R) and (_ff_embeds(B, R) or _ff_embeds(R, B)):

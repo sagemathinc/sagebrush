@@ -1,0 +1,98 @@
+1/2 in ZZ['x'] -> False
+4/2 in ZZ['x'] -> True
+3 in ZZ['x'] -> True
+b in ZZ['x'] -> False
+s in ZZ['x'] -> False
+[1, 2] in ZZ['x'] -> False
+[1/2] in ZZ['x'] -> False
+None in ZZ['x'] -> False
+'x' in ZZ['x'] -> False
+'1/2' in ZZ['x'] -> False
+(q/2) in ZZ['x'] -> False
+(2*q + 1) in ZZ['x'] -> True
+RR(1.5) in ZZ['x'] -> False
+RR(2) in ZZ['x'] -> True
+{0: 1/2} in ZZ['x'] -> False
+infinity in ZZ['x'] -> False
+1/q in ZZ['x'] -> False
+polygen(ZZ, 'y') in ZZ['x'] -> False
+1/2 in QQ['x'] -> True
+4/2 in QQ['x'] -> True
+3 in QQ['x'] -> True
+GF(5)(2) in QQ['x'] -> False
+b in QQ['x'] -> False
+s in QQ['x'] -> False
+[1, 2] in QQ['x'] -> False
+[1/2] in QQ['x'] -> False
+None in QQ['x'] -> False
+'x' in QQ['x'] -> False
+'1/2' in QQ['x'] -> False
+(q/2) in QQ['x'] -> True
+(2*q + 1) in QQ['x'] -> True
+u in QQ['x'] -> False
+RR(1.5) in QQ['x'] -> True
+RR(2) in QQ['x'] -> True
+{0: 1/2} in QQ['x'] -> False
+infinity in QQ['x'] -> False
+1/q in QQ['x'] -> False
+polygen(ZZ, 'y') in QQ['x'] -> False
+1/2 in GF(7)['x'] -> False
+4/2 in GF(7)['x'] -> False
+3 in GF(7)['x'] -> True
+GF(5)(2) in GF(7)['x'] -> False
+b in GF(7)['x'] -> False
+s in GF(7)['x'] -> False
+[1, 2] in GF(7)['x'] -> False
+[1/2] in GF(7)['x'] -> False
+None in GF(7)['x'] -> False
+'x' in GF(7)['x'] -> False
+'1/2' in GF(7)['x'] -> False
+(q/2) in GF(7)['x'] -> False
+(2*q + 1) in GF(7)['x'] -> False
+u in GF(7)['x'] -> True
+RR(1.5) in GF(7)['x'] -> False
+RR(2) in GF(7)['x'] -> False
+{0: 1/2} in GF(7)['x'] -> False
+infinity in GF(7)['x'] -> False
+1/q in GF(7)['x'] -> False
+polygen(ZZ, 'y') in GF(7)['x'] -> False
+ZZ['x'](1/2) -> TypeError
+ZZ['x'](4/2) -> 2 | Univariate Polynomial Ring in x over Integer Ring
+ZZ['x']([1/2, 1]) -> TypeError
+ZZ['x']([4/2, 1]) -> x + 2 | Univariate Polynomial Ring in x over Integer Ring
+ZZ['x']({1: 1/2}) -> TypeError
+ZZ['x'](GF(7)(3)) -> 3 | Univariate Polynomial Ring in x over Integer Ring
+ZZ['x'](s) -> TypeError
+ZZ['x'](L(2)) -> 2 | Univariate Polynomial Ring in x over Integer Ring
+ZZ['x'](u) -> x | Univariate Polynomial Ring in x over Integer Ring
+ZZ['x'](RR(1.5)) -> TypeError
+ZZ['x'](RR(2)) -> 2 | Univariate Polynomial Ring in x over Integer Ring
+ZZ['x']([1.5, 2]) -> TypeError
+ZZ['x']([GF(7)(3), 1]) -> x + 3 | Univariate Polynomial Ring in x over Integer Ring
+ZZ['x'](q/2) -> TypeError
+ZZ['x'](2*q + 1) -> 2*x + 1 | Univariate Polynomial Ring in x over Integer Ring
+ZZ['x'](infinity) -> TypeError
+ZZ['x'](AA(2)) -> 2 | Univariate Polynomial Ring in x over Integer Ring
+ZZ['x'](SR(2)) -> 2 | Univariate Polynomial Ring in x over Integer Ring
+ZZ['x'](1/q) -> TypeError
+ZZ['x'](None) -> 0 | Univariate Polynomial Ring in x over Integer Ring
+QQ['x'](1/2) -> 1/2 | Univariate Polynomial Ring in x over Rational Field
+QQ['x'](4/2) -> 2 | Univariate Polynomial Ring in x over Rational Field
+QQ['x']([1/2, 1]) -> x + 1/2 | Univariate Polynomial Ring in x over Rational Field
+QQ['x']([4/2, 1]) -> x + 2 | Univariate Polynomial Ring in x over Rational Field
+QQ['x']({1: 1/2}) -> 1/2*x | Univariate Polynomial Ring in x over Rational Field
+QQ['x'](GF(7)(3)) -> 3 | Univariate Polynomial Ring in x over Rational Field
+QQ['x'](s) -> TypeError
+QQ['x'](L(2)) -> 2 | Univariate Polynomial Ring in x over Rational Field
+QQ['x'](u) -> x | Univariate Polynomial Ring in x over Rational Field
+QQ['x'](RR(1.5)) -> 3/2 | Univariate Polynomial Ring in x over Rational Field
+QQ['x'](RR(2)) -> 2 | Univariate Polynomial Ring in x over Rational Field
+QQ['x']([1.5, 2]) -> 2*x + 3/2 | Univariate Polynomial Ring in x over Rational Field
+QQ['x']([GF(7)(3), 1]) -> x + 3 | Univariate Polynomial Ring in x over Rational Field
+QQ['x'](q/2) -> 1/2*x | Univariate Polynomial Ring in x over Rational Field
+QQ['x'](2*q + 1) -> 2*x + 1 | Univariate Polynomial Ring in x over Rational Field
+QQ['x'](infinity) -> TypeError
+QQ['x'](AA(2)) -> 2 | Univariate Polynomial Ring in x over Rational Field
+QQ['x'](SR(2)) -> 2 | Univariate Polynomial Ring in x over Rational Field
+QQ['x'](1/q) -> TypeError
+QQ['x'](None) -> 0 | Univariate Polynomial Ring in x over Rational Field

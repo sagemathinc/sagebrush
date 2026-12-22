@@ -1118,7 +1118,7 @@ class SandpileConfig(dict):
         return (self + o).stabilize()
 
     def __pow__(self, k):
-        k = int(k)
+        k = int(_sa().Integer(k))
         if k == 0:
             return self._S.identity()
         if k < 0:

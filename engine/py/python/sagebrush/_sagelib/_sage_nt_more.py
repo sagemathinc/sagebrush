@@ -2,6 +2,7 @@
 sage_all's thin wrappers (CRT_list, two_squares, solve_mod, hilbert_symbol,
 QuadraticForm, ...), kept out of the eagerly loaded prelude."""
 
+import sage_all as _sa
 from sage_all import (GAPError, Integer, QQ, RR, SR, ZZ, _Fraction, _Polynomial, _QQ, _c_long, _math, _q, _real_kind, _symbolic, binomial, crt, digits, e, factor, factorial, gamma, inverse_mod, is_prime, lcm, legendre_symbol, matrix, n, next_prime, parent, prod, sign, sum, valuation, x)
 
 def is_pseudoprime(n):
@@ -66,6 +67,8 @@ def squarefree_part(x):
         x = ZZ(x)
     if isinstance(x, _Polynomial) and x.base_ring() is QQ:
         return prod(f for f, e in x.squarefree_decomposition() if e % 2)
+    if type(x).__name__ in _RESIDUES:
+        return residue_factor(x).unit
     return x.squarefree_part()
 
 def radical(n, *args, **kwds):
@@ -79,6 +82,9 @@ def radical(n, *args, **kwds):
     if not n:
         return Integer(0) if isinstance(n, int) else n
     if _real_kind(n):
+        return Integer(1)
+    if type(n).__name__ in _RESIDUES:
+        residue_factor(n)
         return Integer(1)
     if kwds.get("algorithm") not in (None, "pari", "flint", "qsieve", "kash", "magma", "ecm"):
         raise ValueError("algorithm is not known")
@@ -719,3 +725,212 @@ class QuadraticForm:
                     raise TypeError("no canonical coercion from %s to %s" % (parent(a), self._ring))
         v = [self._ring(a) for a in v]
         return sum(c*v[i]*v[j] for (i, j), c in self._coeffs.items())
+
+
+# ------------------------------------------------------------------ residues
+# gcd, lcm, xgcd, valuation and the functions of an integer's factorization
+# at an element of GF(q) or Z/nZ.  Such an element belongs to its own ring: a
+# nonzero one of a field is a unit, and one of Z/nZ generates the ideal of
+# gcd(lift, n).  It is never the integer that represents it (gcd(10,
+# Mod(10, 49)) was 10, lcm(GF(7)(3), 11) was 33).
+
+def _residue_meet(a, b):
+    """(R, a, b) with a and b in the ring R where their parents meet, R None
+    when Sage has no common parent."""
+    from _sage_ffmat import _mod_ring, _scalar_parent, _vector_pushout
+    A, B = _scalar_parent(a), _scalar_parent(b)
+    sr = _sa.SR
+    if A is sr or B is sr:
+        raise TypeError("positive characteristic not allowed in symbolic computations")
+    polys = [isinstance(x, _Polynomial) or type(x).__name__ == "Polynomial_ff" for x in (a, b)]
+    if A is None or B is None:
+        return None, a, b
+    try:
+        R = _vector_pushout(A.base_ring() if polys[0] else A, B.base_ring() if polys[1] else B)
+    except NotImplementedError:
+        R = None
+    if R is None or not _mod_ring(R):
+        return None, a, b
+    if polys[0] and polys[1] and A.variable_name() != B.variable_name():
+        return None, a, b
+    if any(polys):
+        R = _sa.PolynomialRing(R, (A if polys[0] else B).variable_name())
+    return R, R(a), R(b)
+
+
+def _no_common_parent(a, b):
+    from _sage_ffmat import _scalar_parent
+    A, B = [_scalar_parent(x) or type(x) for x in (a, b)]
+    return TypeError("no common canonical parent for objects with parents: '%s' and '%s'" % (A, B))
+
+
+def residue_universe(args):
+    """The elements of a list with residues among them in their common ring,
+    as in Sage's sequences.
+
+    EXAMPLES::
+
+        sage: lcm([Mod(5, 6), 1/2])
+        Traceback (most recent call last):
+        ...
+        TypeError: no common canonical parent for objects with parents: 'Ring of integers modulo 6' and 'Rational Field'
+    """
+    r = next(x for x in args if type(x).__name__ in _RESIDUES)
+    for a in args:
+        R, _, a1 = _residue_meet(r, a)
+        if R is None:
+            raise _no_common_parent(r, a)
+        r = a1
+    R = _sa.parent(r)
+    return tuple(R(a) for a in args)
+
+
+def residue_gcd(a, b):
+    """gcd(a, b) when a or b is an element of GF(q) or Z/nZ: in the ring
+    where the two meet, the generator dividing n of the ideal (a, b) (1 in a
+    field, 0 for two zeros).
+
+    EXAMPLES::
+
+        sage: gcd(10, Mod(10, 49)), gcd(GF(7)(3), 12), gcd(GF(7)(0), 0)
+        (1, 1, 0)
+        sage: gcd(Mod(8, 12), Mod(2, 12)), gcd(Mod(8, 12), 0), gcd(Mod(8, 12), 0).parent()
+        (2, 4, Ring of integers modulo 12)
+        sage: gcd(GF(7)(3), 1/2)
+        Traceback (most recent call last):
+        ...
+        TypeError: no common canonical parent for objects with parents: 'Finite Field of size 7' and 'Rational Field'
+    """
+    R, x, y = _residue_meet(a, b)
+    if R is None:
+        raise _no_common_parent(a, b)
+    if hasattr(x, "gcd"):
+        return x.gcd(y)
+    if R.is_field():
+        return R(1 if x or y else 0)
+    return R(_math.gcd(x.lift(), y.lift(), R._n))
+
+
+def residue_lcm(a, b):
+    """lcm(a, b) when a or b is an element of GF(q) or Z/nZ: 1, or 0 when
+    either is 0, in a field; in Z/nZ that of the representatives, an integer,
+    as in Sage.
+
+    EXAMPLES::
+
+        sage: lcm(GF(7)(3), 11), lcm(GF(7)(3), 11).parent(), lcm(GF(7)(3), 7)
+        (1, Finite Field of size 7, 0)
+        sage: lcm(Mod(8, 12), Mod(9, 12)), lcm(Mod(8, 12), Mod(9, 12)).parent()
+        (72, Integer Ring)
+        sage: lcm(1/2, GF(7)(3))
+        Traceback (most recent call last):
+        ...
+        TypeError: unable to find lcm of 1/2 and 3
+    """
+    ZZ = _sa.ZZ
+    try:
+        # (Z/nZ's own elements have no lcm in Sage, which then takes the
+        # integers that represent the two)
+        R, x, y = (None, a, b) if _in_z_mod_n(a) else _residue_meet(a, b)
+    except TypeError:
+        R = None
+    if R is not None:
+        if hasattr(x, "lcm"):
+            return x.lcm(y)
+        if R.is_field():
+            return R(1 if x and y else 0)
+        a, b = x, y
+    try:
+        if _Fraction in (type(a), type(b)):
+            raise TypeError
+        x, y = ZZ(a), ZZ(b)
+    except TypeError:
+        raise TypeError("unable to find lcm of %s and %s" % (a, repr(b) if isinstance(b, str) else b)) from None
+    return Integer(_math.lcm(x, y))
+
+
+def residue_xgcd(a, b):
+    """xgcd(a, b) when a or b is an element of GF(q): (1, 1/a, 0), (1, 0,
+    1/b) for a = 0, or zeros, in the field where the two meet.
+
+    EXAMPLES::
+
+        sage: xgcd(GF(7)(3), 12), xgcd(7, GF(7)(3)), xgcd(GF(7)(0), 0)
+        ((1, 5, 0), (1, 0, 5), (0, 0, 0))
+    """
+    if _in_z_mod_n(a):
+        raise AttributeError("%r object has no attribute 'xgcd'" % type(a).__name__)
+    R, x, y = _residue_meet(a, b)
+    if R is None:
+        raise _no_common_parent(a, b)
+    if hasattr(x, "xgcd"):
+        return x.xgcd(y)
+    if not R.is_field():
+        raise AttributeError("%r object has no attribute 'xgcd'" % type(x).__name__)
+    if x:
+        return R(1), 1 / x, R(0)
+    return (R(1), R(0), 1 / y) if y else (R(0), R(0), R(0))
+
+
+def residue_valuation(n, p):
+    """valuation(n, p) for n in GF(q) or Z/nZ: the largest k with n in the
+    ideal of p^k (+Infinity when n is in all of them), as Sage's wherever
+    that answers.  A unit p has no valuation.
+
+    EXAMPLES::
+
+        sage: valuation(Mod(2, 12), 2), valuation(Mod(8, 12), 4), valuation(Mod(5, 6), 2)
+        (1, +Infinity, 0)
+        sage: valuation(GF(7)(3), 3)
+        Traceback (most recent call last):
+        ...
+        ValueError: Valuation with respect to a unit is not defined.
+    """
+    if _real_kind(p):
+        # (Sage converts both into ZZ)
+        return valuation(_sa.ZZ(n), p)
+    R = n.parent()
+    if type(p).__name__ not in _RESIDUES or p.parent() != R:
+        p = _sa.ZZ(p)
+    p = R(p)
+    if p.is_unit():
+        raise ValueError("Valuation with respect to a unit is not defined.")
+    if not n:
+        return _sa.oo
+    if not p:
+        return 0
+    # (only Z/nZ is left: n is in the ideal of q when gcd(q, N) divides it)
+    N, n, p = R._n, n.lift(), p.lift()
+    k, g = 0, _math.gcd(p, N)
+    while n % g == 0:
+        k, last, g = k + 1, g, _math.gcd(g * p, N)
+        if g == last:
+            return _sa.oo
+    return k
+
+
+_RESIDUES = ("IntegerMod", "IntegerMod_int", "IntegerMod_int64", "IntegerMod_gmp", "FiniteFieldElement")
+
+
+def _in_z_mod_n(x):
+    return type(x).__name__ in _RESIDUES[:4] and not x.parent().is_field()
+
+
+def residue_factor(n):
+    """factor(n) for n in GF(q) or Z/nZ: a unit of a field, no prime.
+
+    EXAMPLES::
+
+        sage: factor(GF(7)(3)), list(factor(GF(7)(3))), prime_divisors(GF(7)(3)), moebius(GF(7)(3))
+        (3, [], [], 1)
+        sage: prime_divisors(Mod(10, 49))
+        Traceback (most recent call last):
+        ...
+        TypeError: unable to factor 10
+    """
+    if type(n).__name__ != "FiniteFieldElement" and not n.parent()._is_gf:
+        # (an element of Zmod(7) isn't factored, one of GF(7) is a unit)
+        raise TypeError("unable to factor %s" % n)
+    if not n:
+        raise ArithmeticError("factorization of 0 is not defined")
+    return _sa.Factorization([], n)

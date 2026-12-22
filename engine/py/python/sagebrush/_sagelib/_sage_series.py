@@ -488,10 +488,20 @@ class SeriesRing_(_ParentMethods):
                 and not _coerces_into(x, self._base) and _variable_of(x) in (None, self._name))
 
     def __contains__(self, x):
+        """Whether x is in a ring that maps to this one (Sage's rule here:
+        1/2 + O(t^3) over QQ equals no element over ZZ, and 2 + O(t^3) over
+        QQ is not in ZZ[[t]] either).
+
+        EXAMPLES::
+
+            sage: R = GF(7)[['t']]; QQ['t'].gen() in R, 1/2 in R, ZZ['t'].gen() in R, 3 in R, [1, 2] in R
+            (False, False, True, True, False)
+        """
+        if x is None or isinstance(x, (str, list, tuple, dict)):
+            return False
         try:
-            self(x)
-            return True
-        except (TypeError, ValueError):
+            return bool(self.has_coerce_map_from(_sa().parent(x))) and bool(self(x) == x)
+        except (TypeError, ValueError, ArithmeticError, AttributeError, NotImplementedError):
             return False
 
 

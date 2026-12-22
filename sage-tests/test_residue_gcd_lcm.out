@@ -1,0 +1,123 @@
+gcd(GF(7)(3), 11) -> 1 | Finite Field of size 7
+gcd(11, GF(7)(3)) -> 1 | Finite Field of size 7
+gcd(10, Mod(10, 49)) -> 1 | Ring of integers modulo 49
+gcd(Mod(10, 49), 10) -> 1 | Ring of integers modulo 49
+gcd(Mod(8, 12), Mod(2, 12)) -> 2 | Ring of integers modulo 12
+gcd(Mod(8, 12), Mod(9, 12)) -> 1 | Ring of integers modulo 12
+gcd(Mod(8, 12), 0) -> 4 | Ring of integers modulo 12
+gcd(GF(7)(3), 7) -> 1 | Finite Field of size 7
+gcd(a, GF(7)(3)) -> 1 | Finite Field in a of size 7^2
+gcd(a, 12) -> 1 | Finite Field in a of size 7^2
+gcd(GF(7)(3), GF(5)(2)) -> TypeError
+gcd(Mod(5, 6), Mod(10, 49)) -> TypeError
+gcd(GF(7)(3), 1/2) -> TypeError
+gcd(a, 2/3) -> TypeError
+gcd(GF(7)(3), SR(2)) -> TypeError
+gcd(GF(7)(3), x + 1) -> 1 | Univariate Polynomial Ring in x over Finite Field of size 7
+gcd(GF(7)(0), x + 1) -> x + 1 | Univariate Polynomial Ring in x over Finite Field of size 7
+gcd(Mod(14, 49), Mod(21, 49)) -> 7 | Ring of integers modulo 49
+lcm(GF(7)(3), 11) -> 1 | Finite Field of size 7
+lcm(11, GF(7)(3)) -> 1 | Finite Field of size 7
+lcm(10, Mod(10, 49)) -> 10
+lcm(Mod(10, 49), 10) -> 10
+lcm(Mod(8, 12), Mod(2, 12)) -> 8
+lcm(Mod(8, 12), Mod(9, 12)) -> 72
+lcm(Mod(8, 12), 0) -> 0
+lcm(GF(7)(3), 7) -> 0 | Finite Field of size 7
+lcm(a, GF(7)(3)) -> 1 | Finite Field in a of size 7^2
+lcm(a, 12) -> 1 | Finite Field in a of size 7^2
+lcm(GF(7)(3), GF(5)(2)) -> 6
+lcm(Mod(5, 6), Mod(10, 49)) -> 10
+lcm(GF(7)(3), 1/2) -> TypeError
+lcm(a, 2/3) -> TypeError
+lcm(GF(7)(3), SR(2)) -> 6
+lcm(GF(7)(3), x + 1) -> x + 1 | Univariate Polynomial Ring in x over Finite Field of size 7
+lcm(GF(7)(0), x + 1) -> 0 | Univariate Polynomial Ring in x over Finite Field of size 7
+lcm(Mod(14, 49), Mod(21, 49)) -> 42
+gcd([12, 18, Mod(8, 12)]) -> 2 | Ring of integers modulo 12
+gcd([12, GF(7)(3)]) -> 1 | Finite Field of size 7
+lcm([12, GF(7)(3), 11]) -> 1 | Finite Field of size 7
+lcm([1/2, GF(7)(3)]) -> TypeError
+xgcd(GF(7)(3), 12) -> (1, 5, 0) | <class 'tuple'>
+xgcd(7, GF(7)(3)) -> (1, 0, 5) | <class 'tuple'>
+xgcd(a, 2) -> (1, 2*a + 5, 0) | <class 'tuple'>
+xgcd(Mod(5, 6), 2) -> AttributeError
+xgcd(1/2, GF(7)(3)) -> TypeError
+valuation(12, GF(7)(3)) -> 1
+valuation(12, Mod(2, 7)) -> 2
+valuation(GF(7)(3), 3) -> ValueError
+valuation(Mod(10, 49), 2) -> ValueError
+valuation(Mod(2, 12), 2) -> 1
+valuation(Mod(8, 12), 4) -> +Infinity
+valuation(Mod(5, 6), 2) -> 0
+valuation(GF(7)(3), 0) -> 0
+valuation(RR(12), 3) -> 1
+valuation(RR(3.5), 3) -> TypeError
+inverse_mod(GF(7)(3), 11) -> TypeError
+inverse_mod(Mod(5, 6), 7) -> TypeError
+inverse_mod(RR(3), 7) -> 5
+inverse_mod(RR(1.5), 7) -> TypeError
+divisors(GF(7)(3)) -> [1] | <class 'list'>
+divisors(GF(7)(0)) -> ArithmeticError
+divisors(a) -> [1] | <class 'list'>
+divisors(Mod(5, 6)) -> TypeError
+divisors(Mod(10, 49)) -> TypeError
+list(factor(GF(7)(3))) -> [] | <class 'list'>
+list(factor(GF(7)(0))) -> ArithmeticError
+list(factor(a)) -> [] | <class 'list'>
+list(factor(Mod(5, 6))) -> TypeError
+list(factor(Mod(10, 49))) -> TypeError
+prime_divisors(GF(7)(3)) -> [] | <class 'list'>
+prime_divisors(GF(7)(0)) -> ArithmeticError
+prime_divisors(a) -> [] | <class 'list'>
+prime_divisors(Mod(5, 6)) -> TypeError
+prime_divisors(Mod(10, 49)) -> TypeError
+prime_factors(GF(7)(3)) -> [] | <class 'list'>
+prime_factors(GF(7)(0)) -> ArithmeticError
+prime_factors(a) -> [] | <class 'list'>
+prime_factors(Mod(5, 6)) -> TypeError
+prime_factors(Mod(10, 49)) -> TypeError
+sigma(GF(7)(3)) -> 4
+sigma(GF(7)(0)) -> ArithmeticError
+sigma(a) -> TypeError
+sigma(Mod(5, 6)) -> 6
+sigma(Mod(10, 49)) -> 18
+moebius(GF(7)(3)) -> 1
+moebius(GF(7)(0)) -> ArithmeticError
+moebius(a) -> 1
+moebius(Mod(5, 6)) -> TypeError
+moebius(Mod(10, 49)) -> TypeError
+is_squarefree(GF(7)(3)) -> True
+is_squarefree(GF(7)(0)) -> False
+is_squarefree(a) -> True
+is_squarefree(Mod(5, 6)) -> TypeError
+is_squarefree(Mod(10, 49)) -> TypeError
+squarefree_part(GF(7)(3)) -> 3 | Finite Field of size 7
+squarefree_part(GF(7)(0)) -> ArithmeticError
+squarefree_part(a) -> a | Finite Field in a of size 7^2
+squarefree_part(Mod(5, 6)) -> TypeError
+squarefree_part(Mod(10, 49)) -> TypeError
+radical(GF(7)(3)) -> 1
+radical(GF(7)(0)) -> 0 | Finite Field of size 7
+radical(a) -> 1
+radical(Mod(5, 6)) -> TypeError
+radical(Mod(10, 49)) -> TypeError
+number_of_divisors(GF(7)(3)) -> 2
+number_of_divisors(GF(7)(0)) -> ValueError
+number_of_divisors(a) -> TypeError
+number_of_divisors(Mod(5, 6)) -> 2
+number_of_divisors(Mod(10, 49)) -> 4
+factorial(GF(7)(3)) -> TypeError
+factorial(GF(7)(0)) -> TypeError
+factorial(a) -> TypeError
+factorial(Mod(5, 6)) -> TypeError
+factorial(Mod(10, 49)) -> TypeError
+prime_pi(GF(7)(3)) -> TypeError
+prime_pi(GF(7)(0)) -> TypeError
+prime_pi(a) -> TypeError
+prime_pi(Mod(5, 6)) -> TypeError
+prime_pi(Mod(10, 49)) -> TypeError
+euler_phi(GF(7)(0)) -> 0
+is_prime(GF(7)(3)) -> False
+is_prime(GF(7)(0)) -> False
+is_prime(a) -> False

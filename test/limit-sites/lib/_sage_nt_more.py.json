@@ -3,5 +3,10 @@
   "class": "coverage",
   "owner": "number theory",
   "reason": "Positive definiteness is undefined over finite fields."
+ },
+ "lib/_sage_nt_more.py :: _residue_meet :: except NotImplementedError: #0": {
+  "class": "none",
+  "owner": "coercion between rings",
+  "reason": "the question where two rings meet, or whether a value converts, is answered 'no' or 'unknown' and the caller goes on; refuses nothing"
  }
 }

@@ -44,6 +44,11 @@
   "owner": "finite fields + configuration",
   "reason": "domain refusals: the unit-group and roots-of-unity methods of Z/n with n composite (Sage's values there are not modelled), and lift_centered of a vector over a non-prime field; not a size or work limit"
  },
+ "lib/_sage_ff.py :: PolynomialRing_ff_.__contains__ :: except (TypeError, ValueError, ArithmeticError, NotImplementedError, AttributeError): #0": {
+  "class": "none",
+  "owner": "coercion between rings",
+  "reason": "the question where two rings meet, or whether a value converts, is answered 'no' or 'unknown' and the caller goes on; refuses nothing"
+ },
  "lib/_sage_ff.py :: PolynomialRing_ff_.irreducible_element :: raise NotImplementedError(\"irreducible_element with algorithm=%r is not supported yet (only 'first_lexicographic')\" % algorithm) #0": {
   "class": "none",
   "owner": "finite fields + configuration",

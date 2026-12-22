@@ -887,7 +887,10 @@ class DirichletCharacter:
         return DirichletCharacter(self._G, [a + b for a, b in zip(self._e, other._e)])
 
     def __pow__(self, n):
-        return DirichletCharacter(self._G, [a * int(n) for a in self._e])
+        if n is None:
+            raise TypeError("unsupported operand type(s) for ** or pow(): 'DirichletCharacter' and 'NoneType'")
+        n = int(__import__("sage_all").Integer(n))  # (int(n) truncated chi^(1/2) to chi^0)
+        return DirichletCharacter(self._G, [a * n for a in self._e])
 
     def __invert__(self):
         return self ** -1

@@ -228,7 +228,7 @@ def _refused_exponent(n):
     """True if Sage refuses n as the exponent of a polynomial ("non-integral exponents
     not supported"), False if it takes n (an integer value of another type)."""
     if isinstance(n, _F):
-        return n.denominator != 1
+        return type(n) is _F or n.denominator != 1
     if type(n) is complex:
         return True
     s = _scalar(n)
@@ -451,6 +451,24 @@ class PolynomialRingInexact:
             0
         """
         return 0
+
+    def __contains__(self, x):
+        """Whether x equals an element of this ring.
+
+        EXAMPLES::
+
+            sage: R = RR['t']; 1/2 in R, QQ['t'].gen() in R, QQ['u'].gen() in R, GF(7)(3) in R, 't' in R
+            (True, True, False, False, False)
+        """
+        if x is None or isinstance(x, (str, list, tuple, dict)):
+            return False
+        try:
+            par = x.parent() if callable(getattr(x, "parent", None)) else None
+            if hasattr(x, "degree") and hasattr(par, "variable_name"):
+                return str(par.variable_name()) == str(self.variable_name()) and not par.characteristic() and all(c in self.base_ring() for c in x.list())
+            return not (par is not None and par.characteristic()) and x in self.base_ring()
+        except (TypeError, ValueError, ArithmeticError, AttributeError, NotImplementedError):
+            return False
 
     def __call__(self, x=0):
         """Convert a list of coefficients (constant first), a number, a polynomial
@@ -902,7 +920,7 @@ class PolynomialInexact:
             sage: (1.1*t + 1)^3
             1.3310000000000004*t^3 + 3.630000000000001*t^2 + 3.3000000000000003*t + 1.0
         """
-        if type(n).__name__ == "Expression" or not (isinstance(n, int) or type(n).__name__ == "Integer" or (isinstance(n, _F) and n.denominator == 1)):
+        if type(n).__name__ == "Expression" or not (isinstance(n, int) or type(n).__name__ == "Integer" or (isinstance(n, _F) and type(n) is not _F and n.denominator == 1)):
             if _refused_exponent(n):
                 raise TypeError("non-integral exponents not supported")
             # (Sage takes an integer value of another type: RR(2), SR(2), Mod(2, 5))

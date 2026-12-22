@@ -1,4 +1,9 @@
 {
+ "lib/_sage_modular.py :: DirichletCharacter.__pow__ :: raise TypeError(\"unsupported operand type(s) for ** or pow(): 'DirichletCharacter' and 'NoneType'\") #0": {
+  "class": "none",
+  "owner": "coercion between rings",
+  "reason": "Sage's own TypeError where two parents have no common one, or for an exponent None; refuses nothing for size"
+ },
  "lib/_sage_modular.py :: EllipticCurvePoint._multiplier :: raise TypeError(\"unsupported operand parent(s) for *: %s and %s\" % (names if left else names[::-1])) #0": {
   "class": "none",
   "owner": "elliptic curves/modular arithmetic",

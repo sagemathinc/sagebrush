@@ -677,6 +677,8 @@ class Polynomial_nf:
         return self.__mul__(b)
 
     def __pow__(self, e, mod=None):
+        if type(e) is _F:
+            raise TypeError("non-integral exponents not supported")
         e = _exact_int(e)
         if e < 0:
             raise ValueError("negative exponent")

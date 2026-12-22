@@ -74,6 +74,11 @@
   "owner": "series rings",
   "reason": "Laurent series slicing is not available yet (an unsupported feature, not a cap)"
  },
+ "lib/_sage_series.py :: SeriesRing_.__contains__ :: except (TypeError, ValueError, ArithmeticError, AttributeError, NotImplementedError): #0": {
+  "class": "none",
+  "owner": "coercion between rings",
+  "reason": "the question where two rings meet, or whether a value converts, is answered 'no' or 'unknown' and the caller goes on; refuses nothing"
+ },
  "lib/_sage_series.py :: _admit_slots :: if need > limit: #0": {
   "class": "2",
   "disposition": {

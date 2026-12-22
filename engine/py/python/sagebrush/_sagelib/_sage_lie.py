@@ -2703,7 +2703,7 @@ class WeylGroupElement:
         return NotImplemented
 
     def __pow__(self, k):
-        k = int(k)
+        k = int(_sa().Integer(k))
         r = self._W._one
         b = self if k >= 0 else self.inverse()
         for _ in range(abs(k)):
@@ -3904,7 +3904,7 @@ class WeylCharacterRingElement:
         return NotImplemented
 
     def __pow__(self, n):
-        n = int(n)
+        n = int(_sa().Integer(n))
         r = self._P.one()
         for _ in range(n):
             r = r * self
@@ -4382,7 +4382,7 @@ class WeightRingElement:
 
     def __pow__(self, n):
         r = self._P.one()
-        for _ in range(int(n)):
+        for _ in range(int(_sa().Integer(n))):
             r = r * self
         return r
 

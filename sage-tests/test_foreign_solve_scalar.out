@@ -1,0 +1,126 @@
+F.solve_right(vector(ZZ, [1, 2])) -> (0, 4) | Vector space of dimension 2 over Finite Field of size 7
+F.solve_right(vector(QQ, [1, 2])) -> TypeError
+F.solve_right(vector(GF(7), [1, 2])) -> (0, 4) | Vector space of dimension 2 over Finite Field of size 7
+F.solve_right(vector(GF(5), [1, 2])) -> TypeError
+F.solve_right(vector(Zmod(6), [1, 2])) -> TypeError
+F.solve_right(vector(Zmod(49), [1, 2])) -> (0, 4) | Vector space of dimension 2 over Finite Field of size 7
+F.solve_left(vector(ZZ, [1, 2])) -> (1, 0) | Vector space of dimension 2 over Finite Field of size 7
+F.solve_left(vector(QQ, [1, 2])) -> TypeError
+F.solve_left(vector(GF(7), [1, 2])) -> (1, 0) | Vector space of dimension 2 over Finite Field of size 7
+F.solve_left(vector(GF(5), [1, 2])) -> TypeError
+F.solve_left(vector(Zmod(6), [1, 2])) -> TypeError
+F.solve_left(vector(Zmod(49), [1, 2])) -> (1, 0) | Vector space of dimension 2 over Finite Field of size 7
+A.solve_right(vector(ZZ, [1, 2])) -> (0, 1/2) | Vector space of dimension 2 over Rational Field
+A.solve_right(vector(QQ, [1, 2])) -> (0, 1/2) | Vector space of dimension 2 over Rational Field
+A.solve_right(vector(GF(7), [1, 2])) -> TypeError
+A.solve_right(vector(GF(5), [1, 2])) -> TypeError
+A.solve_right(vector(Zmod(6), [1, 2])) -> TypeError
+A.solve_right(vector(K, [1, 2])) -> TypeError
+A.solve_right(vector(Zmod(49), [1, 2])) -> TypeError
+A.solve_left(vector(ZZ, [1, 2])) -> (1, 0) | Vector space of dimension 2 over Rational Field
+A.solve_left(vector(QQ, [1, 2])) -> (1, 0) | Vector space of dimension 2 over Rational Field
+A.solve_left(vector(GF(7), [1, 2])) -> TypeError
+A.solve_left(vector(GF(5), [1, 2])) -> TypeError
+A.solve_left(vector(Zmod(6), [1, 2])) -> TypeError
+A.solve_left(vector(K, [1, 2])) -> TypeError
+A.solve_left(vector(Zmod(49), [1, 2])) -> TypeError
+vector(ZZ, [1, 2]) in V -> True
+vector(QQ, [1, 2]) in V -> False
+vector(GF(7), [1, 2]) in V -> True
+vector(GF(5), [1, 2]) in V -> False
+vector(Zmod(6), [1, 2]) in V -> False
+vector(Zmod(49), [1, 2]) in V -> True
+vector(ZZ, [1, 2]) in W -> True
+vector(QQ, [1, 2]) in W -> False
+vector(GF(7), [1, 2]) in W -> True
+vector(GF(5), [1, 2]) in W -> False
+vector(Zmod(6), [1, 2]) in W -> False
+vector(K, [1, 2]) in W -> True
+vector(Zmod(49), [1, 2]) in W -> True
+A*Mod(5, 6) -> TypeError
+Mod(5, 6)*A -> TypeError
+A*(1/2) -> [1/2   1]; [3/2   2] | Full MatrixSpace of 2 by 2 dense matrices over Rational Field
+(1/2)*A -> [1/2   1]; [3/2   2] | Full MatrixSpace of 2 by 2 dense matrices over Rational Field
+A*RR(1.5) -> [1.50000000000000 3.00000000000000]; [4.50000000000000 6.00000000000000] | Full MatrixSpace of 2 by 2 dense matrices over Real Field with 53 bits of precision
+RR(1.5)*A -> [1.50000000000000 3.00000000000000]; [4.50000000000000 6.00000000000000] | Full MatrixSpace of 2 by 2 dense matrices over Real Field with 53 bits of precision
+D*GF(7)(3) -> TypeError
+GF(7)(3)*D -> TypeError
+D*GF(5)(2) -> TypeError
+GF(5)(2)*D -> TypeError
+D*b -> TypeError
+b*D -> TypeError
+D*Mod(5, 6) -> TypeError
+Mod(5, 6)*D -> TypeError
+D*(1/2) -> [0.500000000000000  1.00000000000000]; [ 1.50000000000000  2.00000000000000] | Full MatrixSpace of 2 by 2 dense matrices over Real Field with 53 bits of precision
+(1/2)*D -> [0.500000000000000  1.00000000000000]; [ 1.50000000000000  2.00000000000000] | Full MatrixSpace of 2 by 2 dense matrices over Real Field with 53 bits of precision
+D*RR(1.5) -> [1.50000000000000 3.00000000000000]; [4.50000000000000 6.00000000000000] | Full MatrixSpace of 2 by 2 dense matrices over Real Field with 53 bits of precision
+RR(1.5)*D -> [1.50000000000000 3.00000000000000]; [4.50000000000000 6.00000000000000] | Full MatrixSpace of 2 by 2 dense matrices over Real Field with 53 bits of precision
+F*GF(7)(3) -> [3 6]; [2 5] | Full MatrixSpace of 2 by 2 dense matrices over Finite Field of size 7
+GF(7)(3)*F -> [3 6]; [2 5] | Full MatrixSpace of 2 by 2 dense matrices over Finite Field of size 7
+F*GF(5)(2) -> TypeError
+GF(5)(2)*F -> TypeError
+F*Mod(5, 6) -> TypeError
+Mod(5, 6)*F -> TypeError
+F*(1/2) -> TypeError
+(1/2)*F -> TypeError
+F*RR(1.5) -> TypeError
+RR(1.5)*F -> TypeError
+vector(RR, [1, 2])*GF(7)(3) -> TypeError
+GF(7)(3)*vector(RR, [1, 2]) -> TypeError
+vector(RR, [1, 2])*GF(5)(2) -> TypeError
+GF(5)(2)*vector(RR, [1, 2]) -> TypeError
+vector(RR, [1, 2])*b -> TypeError
+b*vector(RR, [1, 2]) -> TypeError
+vector(RR, [1, 2])*Mod(5, 6) -> TypeError
+Mod(5, 6)*vector(RR, [1, 2]) -> TypeError
+vector(RR, [1, 2])*(1/2) -> (0.500000000000000, 1.00000000000000) | Vector space of dimension 2 over Real Field with 53 bits of precision
+(1/2)*vector(RR, [1, 2]) -> (0.500000000000000, 1.00000000000000) | Vector space of dimension 2 over Real Field with 53 bits of precision
+vector(RR, [1, 2])*RR(1.5) -> (1.50000000000000, 3.00000000000000) | Vector space of dimension 2 over Real Field with 53 bits of precision
+RR(1.5)*vector(RR, [1, 2]) -> (1.50000000000000, 3.00000000000000) | Vector space of dimension 2 over Real Field with 53 bits of precision
+vector(QQ, [1, 2])*Mod(5, 6) -> TypeError
+Mod(5, 6)*vector(QQ, [1, 2]) -> TypeError
+vector(QQ, [1, 2])*(1/2) -> (1/2, 1) | Vector space of dimension 2 over Rational Field
+(1/2)*vector(QQ, [1, 2]) -> (1/2, 1) | Vector space of dimension 2 over Rational Field
+vector(QQ, [1, 2])*RR(1.5) -> (1.50000000000000, 3.00000000000000) | Vector space of dimension 2 over Real Field with 53 bits of precision
+RR(1.5)*vector(QQ, [1, 2]) -> (1.50000000000000, 3.00000000000000) | Vector space of dimension 2 over Real Field with 53 bits of precision
+vector(GF(7), [1, 2])*GF(7)(3) -> (3, 6) | Vector space of dimension 2 over Finite Field of size 7
+GF(7)(3)*vector(GF(7), [1, 2]) -> (3, 6) | Vector space of dimension 2 over Finite Field of size 7
+vector(GF(7), [1, 2])*GF(5)(2) -> TypeError
+GF(5)(2)*vector(GF(7), [1, 2]) -> TypeError
+vector(GF(7), [1, 2])*b -> (b, 2*b) | Vector space of dimension 2 over Finite Field in b of size 7^2
+b*vector(GF(7), [1, 2]) -> (b, 2*b) | Vector space of dimension 2 over Finite Field in b of size 7^2
+vector(GF(7), [1, 2])*Mod(5, 6) -> TypeError
+Mod(5, 6)*vector(GF(7), [1, 2]) -> TypeError
+vector(GF(7), [1, 2])*(1/2) -> TypeError
+(1/2)*vector(GF(7), [1, 2]) -> TypeError
+vector(GF(7), [1, 2])*RR(1.5) -> TypeError
+RR(1.5)*vector(GF(7), [1, 2]) -> TypeError
+matrix(CDF, [[1, 2]])*GF(7)(3) -> TypeError
+GF(7)(3)*matrix(CDF, [[1, 2]]) -> TypeError
+matrix(CDF, [[1, 2]])*GF(5)(2) -> TypeError
+GF(5)(2)*matrix(CDF, [[1, 2]]) -> TypeError
+matrix(CDF, [[1, 2]])*b -> TypeError
+b*matrix(CDF, [[1, 2]]) -> TypeError
+matrix(CDF, [[1, 2]])*Mod(5, 6) -> TypeError
+Mod(5, 6)*matrix(CDF, [[1, 2]]) -> TypeError
+matrix(CDF, [[1, 2]])*(1/2) -> [0.5 1.0] | Full MatrixSpace of 1 by 2 dense matrices over Complex Double Field
+(1/2)*matrix(CDF, [[1, 2]]) -> [0.5 1.0] | Full MatrixSpace of 1 by 2 dense matrices over Complex Double Field
+matrix(CDF, [[1, 2]])*RR(1.5) -> [1.5 3.0] | Full MatrixSpace of 1 by 2 dense matrices over Complex Double Field
+RR(1.5)*matrix(CDF, [[1, 2]]) -> [1.5 3.0] | Full MatrixSpace of 1 by 2 dense matrices over Complex Double Field
+vector(ZZ, [1, 2])*GF(7)(3) -> (3, 6) | Vector space of dimension 2 over Finite Field of size 7
+GF(7)(3)*vector(ZZ, [1, 2]) -> (3, 6) | Vector space of dimension 2 over Finite Field of size 7
+vector(ZZ, [1, 2])*GF(5)(2) -> (2, 4) | Vector space of dimension 2 over Finite Field of size 5
+GF(5)(2)*vector(ZZ, [1, 2]) -> (2, 4) | Vector space of dimension 2 over Finite Field of size 5
+vector(ZZ, [1, 2])*b -> (b, 2*b) | Vector space of dimension 2 over Finite Field in b of size 7^2
+b*vector(ZZ, [1, 2]) -> (b, 2*b) | Vector space of dimension 2 over Finite Field in b of size 7^2
+vector(ZZ, [1, 2])*Mod(5, 6) -> (5, 4) | Ambient free module of rank 2 over Ring of integers modulo 6
+Mod(5, 6)*vector(ZZ, [1, 2]) -> (5, 4) | Ambient free module of rank 2 over Ring of integers modulo 6
+vector(ZZ, [1, 2])*(1/2) -> (1/2, 1) | Vector space of dimension 2 over Rational Field
+(1/2)*vector(ZZ, [1, 2]) -> (1/2, 1) | Vector space of dimension 2 over Rational Field
+vector(ZZ, [1, 2])*RR(1.5) -> (1.50000000000000, 3.00000000000000) | Vector space of dimension 2 over Real Field with 53 bits of precision
+RR(1.5)*vector(ZZ, [1, 2]) -> (1.50000000000000, 3.00000000000000) | Vector space of dimension 2 over Real Field with 53 bits of precision
+A/GF(7)(3) -> [5 3]; [1 6] | Full MatrixSpace of 2 by 2 dense matrices over Finite Field of size 7
+D/GF(7)(3) -> TypeError
+vector(RR, [1, 2])/GF(7)(3) -> TypeError
+F/3 -> [5 3]; [1 6] | Full MatrixSpace of 2 by 2 dense matrices over Finite Field of size 7
+F/(1/2) -> TypeError

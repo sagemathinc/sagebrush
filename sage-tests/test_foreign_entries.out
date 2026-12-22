@@ -1,0 +1,77 @@
+vector(ZZ, [b, 1]) -> TypeError
+vector(ZZ, [GF(7)(3), 1]) -> (3, 1) | Ambient free module of rank 2 over the principal ideal domain Integer Ring
+vector(ZZ, [s, 1]) -> TypeError
+vector(ZZ, [L(2), 1]) -> (2, 1) | Ambient free module of rank 2 over the principal ideal domain Integer Ring
+vector(ZZ, [x, 1]) -> TypeError
+vector(ZZ, [R(2), 1]) -> (2, 1) | Ambient free module of rank 2 over the principal ideal domain Integer Ring
+vector(ZZ, [F7x(3), 1]) -> (3, 1) | Ambient free module of rank 2 over the principal ideal domain Integer Ring
+vector(ZZ, [1/x, 1]) -> TypeError
+vector(ZZ, [RR(1.5), 1]) -> TypeError
+vector(ZZ, [RR(2), 1]) -> (2, 1) | Ambient free module of rank 2 over the principal ideal domain Integer Ring
+vector(ZZ, [AA(2), 1]) -> (2, 1) | Ambient free module of rank 2 over the principal ideal domain Integer Ring
+vector(ZZ, [SR(2), 1]) -> (2, 1) | Ambient free module of rank 2 over the principal ideal domain Integer Ring
+vector(ZZ, [sqrt(2), 1]) -> TypeError
+vector(ZZ, [CC(2), 1]) -> TypeError
+vector(ZZ, [I, 1]) -> TypeError
+vector(ZZ, ['1/2', 1]) -> TypeError
+vector(ZZ, [infinity, 1]) -> TypeError
+vector(QQ, [b, 1]) -> TypeError
+vector(QQ, [GF(7)(3), 1]) -> (3, 1) | Vector space of dimension 2 over Rational Field
+vector(QQ, [s, 1]) -> TypeError
+vector(QQ, [L(2), 1]) -> (2, 1) | Vector space of dimension 2 over Rational Field
+vector(QQ, [x, 1]) -> TypeError
+vector(QQ, [R(2), 1]) -> (2, 1) | Vector space of dimension 2 over Rational Field
+vector(QQ, [F7x(3), 1]) -> (3, 1) | Vector space of dimension 2 over Rational Field
+vector(QQ, [1/x, 1]) -> TypeError
+vector(QQ, [RR(1.5), 1]) -> (3/2, 1) | Vector space of dimension 2 over Rational Field
+vector(QQ, [RR(2), 1]) -> (2, 1) | Vector space of dimension 2 over Rational Field
+vector(QQ, [AA(2), 1]) -> (2, 1) | Vector space of dimension 2 over Rational Field
+vector(QQ, [SR(2), 1]) -> (2, 1) | Vector space of dimension 2 over Rational Field
+vector(QQ, [sqrt(2), 1]) -> TypeError
+vector(QQ, [CC(2), 1]) -> TypeError
+vector(QQ, [I, 1]) -> TypeError
+vector(QQ, ['1/2', 1]) -> (1/2, 1) | Vector space of dimension 2 over Rational Field
+vector(QQ, [infinity, 1]) -> TypeError
+matrix(ZZ, [[b, 1]]) -> TypeError
+matrix(ZZ, [[GF(7)(3), 1]]) -> [3 1] | Full MatrixSpace of 1 by 2 dense matrices over Integer Ring
+matrix(ZZ, [[s, 1]]) -> TypeError
+matrix(ZZ, [[L(2), 1]]) -> [2 1] | Full MatrixSpace of 1 by 2 dense matrices over Integer Ring
+matrix(ZZ, [[x, 1]]) -> TypeError
+matrix(ZZ, [[R(2), 1]]) -> [2 1] | Full MatrixSpace of 1 by 2 dense matrices over Integer Ring
+matrix(ZZ, [[F7x(3), 1]]) -> [3 1] | Full MatrixSpace of 1 by 2 dense matrices over Integer Ring
+matrix(ZZ, [[1/x, 1]]) -> TypeError
+matrix(ZZ, [[RR(1.5), 1]]) -> TypeError
+matrix(ZZ, [[RR(2), 1]]) -> [2 1] | Full MatrixSpace of 1 by 2 dense matrices over Integer Ring
+matrix(ZZ, [[AA(2), 1]]) -> [2 1] | Full MatrixSpace of 1 by 2 dense matrices over Integer Ring
+matrix(ZZ, [[SR(2), 1]]) -> [2 1] | Full MatrixSpace of 1 by 2 dense matrices over Integer Ring
+matrix(ZZ, [[sqrt(2), 1]]) -> TypeError
+matrix(ZZ, [[CC(2), 1]]) -> TypeError
+matrix(ZZ, [[I, 1]]) -> TypeError
+matrix(ZZ, [['1/2', 1]]) -> TypeError
+matrix(ZZ, [[infinity, 1]]) -> TypeError
+matrix(QQ, [[b, 1]]) -> TypeError
+matrix(QQ, [[GF(7)(3), 1]]) -> [3 1] | Full MatrixSpace of 1 by 2 dense matrices over Rational Field
+matrix(QQ, [[s, 1]]) -> TypeError
+matrix(QQ, [[L(2), 1]]) -> [2 1] | Full MatrixSpace of 1 by 2 dense matrices over Rational Field
+matrix(QQ, [[x, 1]]) -> TypeError
+matrix(QQ, [[R(2), 1]]) -> [2 1] | Full MatrixSpace of 1 by 2 dense matrices over Rational Field
+matrix(QQ, [[F7x(3), 1]]) -> [3 1] | Full MatrixSpace of 1 by 2 dense matrices over Rational Field
+matrix(QQ, [[1/x, 1]]) -> TypeError
+matrix(QQ, [[RR(1.5), 1]]) -> [3/2   1] | Full MatrixSpace of 1 by 2 dense matrices over Rational Field
+matrix(QQ, [[RR(2), 1]]) -> [2 1] | Full MatrixSpace of 1 by 2 dense matrices over Rational Field
+matrix(QQ, [[AA(2), 1]]) -> [2 1] | Full MatrixSpace of 1 by 2 dense matrices over Rational Field
+matrix(QQ, [[SR(2), 1]]) -> [2 1] | Full MatrixSpace of 1 by 2 dense matrices over Rational Field
+matrix(QQ, [[sqrt(2), 1]]) -> TypeError
+matrix(QQ, [[CC(2), 1]]) -> TypeError
+matrix(QQ, [[I, 1]]) -> TypeError
+matrix(QQ, [['1/2', 1]]) -> [1/2   1] | Full MatrixSpace of 1 by 2 dense matrices over Rational Field
+matrix(QQ, [[infinity, 1]]) -> TypeError
+vector([GF(7)(3), 1/2]) -> TypeError
+vector([GF(7)(3), 5]) -> (3, 5) | Vector space of dimension 2 over Finite Field of size 7
+vector([GF(7)(3), GF(5)(2)]) -> TypeError
+vector([1/2, F7x(3)]) -> TypeError
+matrix([[1/2, GF(7)(3)]]) -> TypeError
+matrix([[s, GF(7)(3)]]) -> TypeError
+diagonal_matrix([1/2, F7x(3)]) -> TypeError
+diagonal_matrix([1/2, GF(7)(3)]) -> TypeError
+diagonal_matrix(QQ, [b, 1]) -> TypeError

@@ -142,6 +142,19 @@ class _FractionField(_ParentMethods):
         return True
 
 
+_CONVERTED = ("IntegerMod_int", "IntegerMod_int64", "IntegerMod_gmp", "FiniteFieldElement", "Expression", "PolynomialInexact", "AlgebraicNumber",
+              "AlgebraicReal")
+
+
+def _only_converts(R, x):
+    """Whether x (a residue, a symbolic constant, ...) converts into ZZ[x] or
+    QQ[x] but does not coerce: no operand beside its fractions."""
+    if type(x).__name__ not in _CONVERTED and not type(x).__name__.startswith("pAdic"):
+        return False
+    from _sage_poly import PolynomialRing_
+    return isinstance(R, PolynomialRing_)
+
+
 def _is_poly(x, R):
     try:
         return x.parent() == R
@@ -164,10 +177,68 @@ def _compatible(R, p):
     return _over_zz(R) and R.variable_name() == p.parent().variable_name()
 
 
+def _fraction_exponent(f, n):
+    """The exponent n of a fraction with numerator f, as Sage reads one: an
+    int, or (p, q) for a fractional p/q; TypeError for another (int(n)
+    truncated 1/2 to 0 and 1.5 to 1)."""
+    if type(n) is int:
+        return n
+    from _sage_poly import Polynomial
+    kind = type(f).__name__
+    if kind == "MPolynomial":
+        # (any number with a rational value)
+        if isinstance(n, str) or n is None:
+            raise TypeError("%r is neither an integer nor a rational" % (n,))
+        try:
+            q = _sa().QQ(n)
+        except (TypeError, ValueError):
+            raise TypeError("%s is neither an integer nor a rational" % (n,)) from None
+        return int(q.numerator()) if q.denominator() == 1 else (int(q.numerator()), int(q.denominator()))
+    if kind == "Polynomial_ff":
+        if type(n) is _F or not (isinstance(n, (int, _F)) or type(n).__name__ in ("Expression", "IntegerMod_int", "IntegerMod_int64", "IntegerMod_gmp")):
+            raise TypeError("'%s' object cannot be interpreted as an integer" % type(n).__name__)
+        if isinstance(n, _F) and n.denominator != 1:
+            raise TypeError("unable to convert rational %s to an integer" % (n,))
+        return int(_sa().ZZ(n))
+    try:
+        return Polynomial._exponent(n)
+    except TypeError:
+        raise TypeError("no canonical coercion from %s to Rational Field" % (
+            type(n) if isinstance(n, (float, complex, str)) or type(n) is _F or n is None else _sa().parent(n),)) from None
+
+
+def _polynomial_root(f, q):
+    """The q-th root of a polynomial over ZZ or QQ (its own nth_root over
+    another ring), ValueError when it is not a q-th power.
+
+    EXAMPLES::
+
+        sage: from _sage_frac import _polynomial_root  # sagebrush only
+        sage: R.<x> = QQ[]; _polynomial_root(4*x^2 + 8*x + 4, 2)  # sagebrush only
+        2*x + 2
+    """
+    from _sage_poly import Polynomial
+    if not isinstance(f, Polynomial) or not f:
+        return f.nth_root(q) if f else f
+    QQ = _sa().QQ
+    g = f.parent().change_ring(QQ)(1)
+    if f.degree() > 0:
+        for p, e in f.change_ring(QQ).factor():
+            if e % q:
+                raise ValueError("not a power")
+            g *= p ** (e // q)
+    g *= QQ(QQ(f.leading_coefficient()) / QQ(g.leading_coefficient()) ** q).nth_root(q)
+    return f.parent()(g)
+
+
 def _pair(a, b, op, reverse=False):
     """a (a fraction or an element of a quotient) and b in their common
     parent, for the operator op; (a, None) if b is nothing they can meet.
     No common parent is Sage's TypeError, except that == is then False."""
+    if isinstance(b, (list, tuple)) or type(b).__name__ == "FFVector":
+        # (a vector is not a list of coefficients: x*vector([1, 2]) was
+        # x*(1 + 2*x))
+        return a, None
     if type(b) is type(a) and (b._S is a._S if isinstance(a, QuotientElement) else b._num.parent() is a._num.parent()):
         return a, b
     if op == "/" and not reverse and isinstance(a, QuotientElement) and _finite_polynomial(a._S._R, b) and not b.parent().is_integral_domain():
@@ -475,7 +546,7 @@ class FractionFieldElement:
             # a rational number in Frac(ZZ[x]): F(x) + 1/2 is (2*x + 1)/2
             q = _F(o)
             return FractionFieldElement(R(q.numerator), R(q.denominator), False)
-        if _foreign_nf_operand(o, R):
+        if _foreign_nf_operand(o, R) or _only_converts(R, o):
             return None
         try:
             return FractionFieldElement(R(o), R(1), False)
@@ -490,7 +561,7 @@ class FractionFieldElement:
 
     def __radd__(self, o):
         self, o = _pair(self, o, "+", True)
-        return self.__add__(o)
+        return NotImplemented if o is None else self.__add__(o)
 
     def __neg__(self):
         return FractionFieldElement(-self._num, self._den, False)
@@ -503,7 +574,7 @@ class FractionFieldElement:
 
     def __rsub__(self, o):
         self, o = _pair(self, o, "-", True)
-        return (-self) + o
+        return NotImplemented if o is None else (-self) + o
 
     def __mul__(self, o):
         self, o = _pair(self, o, "*")
@@ -513,7 +584,7 @@ class FractionFieldElement:
 
     def __rmul__(self, o):
         self, o = _pair(self, o, "*", True)
-        return self.__mul__(o)
+        return NotImplemented if o is None else self.__mul__(o)
 
     def __truediv__(self, o):
         self, o = _pair(self, o, "/")
@@ -526,7 +597,27 @@ class FractionFieldElement:
         return NotImplemented if o is None else o / self
 
     def __pow__(self, n):
-        n = int(n)
+        """A power by an integer, or by p/q for a q-th power.
+
+        EXAMPLES::
+
+            sage: R.<x> = QQ[]; (x/(x + 1))^2, (x^2/(x + 1)^2)^(1/2)
+            (x^2/(x^2 + 2*x + 1), x/(x + 1))
+            sage: (x/(x + 1))^(1/2)
+            Traceback (most recent call last):
+            ...
+            ValueError: not a 2nd power
+        """
+        n = _fraction_exponent(self._num, n)
+        if type(n) is tuple:
+            p, q = n
+            try:
+                r = FractionFieldElement(_polynomial_root(self._num, q), _polynomial_root(self._den, q))
+            except ValueError:
+                raise ValueError("not a %d%s power" % (q, "th" if q % 100 in (11, 12, 13) else {1: "st", 2: "nd", 3: "rd"}.get(q % 10, "th"))) from None
+            except AttributeError:
+                raise NotImplementedError("fractional powers in %r are not available in sagebrush yet" % (self.parent(),)) from None
+            return r ** p
         if n < 0:
             return FractionFieldElement(self._den ** (-n), self._num ** (-n))
         return FractionFieldElement(self._num ** n, self._den ** n, False)
@@ -1505,6 +1596,8 @@ class QuotientElement:
     def _coerce(self, o):
         if isinstance(o, QuotientElement):
             return o if o._S == self._S else None
+        if _only_converts(self._S._R, o):
+            return None
         try:
             return self._S(o)
         except (TypeError, ValueError, ArithmeticError):
@@ -1518,7 +1611,7 @@ class QuotientElement:
 
     def __radd__(self, o):
         self, o = _pair(self, o, "+", True)
-        return self.__add__(o)
+        return NotImplemented if o is None else self.__add__(o)
 
     def __neg__(self):
         return type(self)(self._S, -self._p)
@@ -1531,7 +1624,7 @@ class QuotientElement:
 
     def __rsub__(self, o):
         self, o = _pair(self, o, "-", True)
-        return (-self) + o
+        return NotImplemented if o is None else (-self) + o
 
     def __mul__(self, o):
         self, o = _pair(self, o, "*")
@@ -1541,10 +1634,17 @@ class QuotientElement:
 
     def __rmul__(self, o):
         self, o = _pair(self, o, "*", True)
-        return self.__mul__(o)
+        return NotImplemented if o is None else self.__mul__(o)
 
     def __pow__(self, n, mod=None):
-        n = int(n)
+        if type(n) is not int:
+            if n is None:
+                raise TypeError("unsupported operand type(s) for ** or pow(): '%s' and 'NoneType'" % type(self).__name__)
+            try:
+                # (an integral value of any kind; int(n) truncated 1/2 to 0)
+                n = int(_sa().Integer(n))
+            except ValueError:
+                raise TypeError("the exponent %s is not an integer" % (n,)) from None
         if n < 0:
             return (~self) ** (-n)
         f = self._S._f

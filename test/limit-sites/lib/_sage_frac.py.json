@@ -1,8 +1,18 @@
 {
+ "lib/_sage_frac.py :: FractionFieldElement.__pow__ :: raise NotImplementedError(\"fractional powers in %r are not available in sagebrush yet\" % (self.parent(),)) from None #0": {
+  "class": "coverage",
+  "owner": "coercion between rings",
+  "reason": "an operation Sagebrush does not have yet, refused for its rings and not for size"
+ },
  "lib/_sage_frac.py :: PrincipalIdeal.__getattr__ :: if name == \"is_maximal\": #0": {
   "class": "none",
   "owner": "number theory",
   "reason": "dispatch for the maximal ideal predicate in ZZ, no resource check"
+ },
+ "lib/_sage_frac.py :: QuotientElement.__pow__ :: raise TypeError(\"unsupported operand type(s) for ** or pow(): '%s' and 'NoneType'\" % type(self).__name__) #0": {
+  "class": "none",
+  "owner": "coercion between rings",
+  "reason": "Sage's own TypeError where two parents have no common one, or for an exponent None; refuses nothing for size"
  },
  "lib/_sage_frac.py :: _divisible_mod :: S.charge(budget, w * (len(a) + len(b)) * (n.bit_length() + 2 * len(a) + 3), refuse) #0": {
   "class": "3",

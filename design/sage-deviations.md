@@ -440,3 +440,23 @@ Ruling: December 21, 2026 (project ruling), as a general rule: where Sage's nume
 The proof: reduction is a continuous ring map $\varphi:\mathbb{Z}[[t]]\to\mathbb{F}_7[[t]]$, and an operation between the two rings takes place in $\mathbb{F}_7[[t]]$ (in Sage as well: `(1 + s)(7 + r)` is `1 + t` there). So $f(x)=f(\varphi(x))$, with $\varphi(7+t)=t$ and $\varphi(7t+t^2)=t^2$, and $f=1+s+O(s^3)$ at $t^2$ is $1+t^2+O(t^6)$. In the last row Sage's answer is wrong: $1+7r+r^2+r^3$ is one of the series that $1+7r+r^2+O(r^3)$ stands for, and its value is $1+t^2+t^3$, which `1 + t^2 + O(t^4)` excludes.
 
 Pinned by the examples in `lib/_sage_series.py` (`Series.__call__`).
+
+## Exponents and entries that Sage fails on by accident
+
+An exponent equal to an integer or a rational number has one meaning whatever its type, and Sagebrush keeps the power
+where Sage 10.10 raises an error for the type alone. A conversion is exact, or it is refused.
+
+| Input | Sage 10.10 | Sagebrush | Why Sagebrush's is right |
+|---|---|---|---|
+| `matrix(QQ, [[1, 2], [3, 4]])^SR(2)` | `ImportError` or `SystemError` | `[[7, 10], [15, 22]]` | It is the product of the matrix with itself. |
+| `AA(2)^AA(2)` | `TypeError` | `4` | It is `AA(2)*AA(2)`. |
+| `(1 + t)^Fraction(1, 2)` in `QQ[[t]]` | `AttributeError` | `1 + 1/2*t - 1/8*t^2 + ...` | Its square is `1 + t`, and it equals `(1 + t)^(1/2)`, which Sage gives. |
+| `Zp(5)(2)^QQ(3)` | `NotImplementedError` | `3 + 5 + O(5^20)` | It is `Zp(5)(2)^3`, which Sage gives. |
+| `GF(49, 'a')('1/2')` | `0` | `4` | `2*4 = 1` in GF(7), and Sage's `GF(49, 'a')(1/2)` is `4`. |
+| `matrix(ZZ, [[1, 2]]).augment(vector([1/2]))` | `TypeError` | `[1, 2, 1/2]` over QQ | Sage's `stack` of the same operands is over QQ. |
+| `matrix(ZZ, [[1, 2]]).augment(matrix(QQ, [[1/2]]))` | `TypeError` | `[1, 2, 1/2]` over QQ | The same, and so for matrices over RR, CDF or SR. Where every entry is an integer the result is over ZZ, as in Sage. |
+| `matrix(GF(2), [[1]]).augment(matrix(K, [[a]]))` with `K.<a> = GF(4)` | `TypeError` | `[1, a]` over GF(4) | The same: GF(2) is a subfield of GF(4), and Sage's `stack` is over GF(4). |
+| `matrix(QQ, [[1, 2], [3, 4]])*GF(2)(1)` | `ZeroDivisionError` | `[[1, 0], [1, 0]]` over GF(2) | Every denominator is 1. Sage's `vector(QQ, [1, 2])*GF(2)(1)` is `(1, 0)`, and its product with `GF(3)(1)` is `[[1, 2], [0, 1]]`. |
+| `ZZ['x']([1, 2])/Mod(5, 6)` | `TypeError` | `4*x + 5` over Z/6Z | `5*5 = 1` in Z/6Z, and Sage's `ZZ['x']([1, 2])*Mod(5, 6)^-1` is `4*x + 5`. |
+
+Pinned by `test/sage-exponents-entries.test.ts`.

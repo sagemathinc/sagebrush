@@ -2146,6 +2146,14 @@ class MPolynomial:
             TypeError: unsupported operand parent(s) for *: 'Ring of integers modulo 6' and 'Multivariate Polynomial Ring in x, y over Finite Field of size 7'
         """
         t = _operands(self, o, op == "==")
+        if t is False and (op == "*" or op == "/" and not reflected) and self._ring._base is _sa().QQ:
+            import _sage_ffmat
+            S = _sage_ffmat._scalar_parent(o) if type(o).__name__ in ("IntegerMod_int", "IntegerMod_int64", "IntegerMod_gmp", "FiniteFieldElement") else None
+            if S is not None and S.is_field():
+                # (a scalar of GF(q) acts on the polynomials over QQ whose
+                # denominators it can invert: 1/2*x*GF(7)(3), as in Sage)
+                T = self._ring.change_ring(S)
+                return T(self), T(o)
         if t is False and op != "==":
             P, Q = "%s" % (self._ring,), _parent_text(o)
             if reflected:

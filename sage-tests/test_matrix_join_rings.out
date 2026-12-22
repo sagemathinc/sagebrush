@@ -1,0 +1,84 @@
+A.augment(Z) -> [1 2 1 2]; [3 4 3 4] | Full MatrixSpace of 2 by 4 dense matrices over Rational Field
+A.augment(F) -> TypeError
+A.augment(G) -> TypeError
+A.augment(D) -> [1.00000000000000 2.00000000000000 1.50000000000000 2.00000000000000]; [3.00000000000000 4.00000000000000 3.00000000000000 4.00000000000000] | Full MatrixSpace of 2 by 4 dense matrices over Real Field with 53 bits of precision
+A.augment(C) -> [1.0 2.0 1.0 2.0]; [3.0 4.0 3.0 4.0] | Full MatrixSpace of 2 by 4 dense matrices over Complex Double Field
+A.augment(T) -> [1 2 x 1]; [3 4 2 3] | Full MatrixSpace of 2 by 4 dense matrices over Symbolic Ring
+Z.augment(A) -> [1 2 1 2]; [3 4 3 4] | Full MatrixSpace of 2 by 4 dense matrices over Integer Ring
+Z.augment(F) -> [1 2 1 2]; [3 4 3 4] | Full MatrixSpace of 2 by 4 dense matrices over Integer Ring
+Z.augment(G) -> [1 2 1 2]; [3 4 3 4] | Full MatrixSpace of 2 by 4 dense matrices over Integer Ring
+F.augment(A) -> TypeError
+F.augment(Z) -> [1 2 1 2]; [3 4 3 4] | Full MatrixSpace of 2 by 4 dense matrices over Finite Field of size 7
+F.augment(G) -> TypeError
+F.augment(D) -> TypeError
+F.augment(C) -> TypeError
+F.augment(T) -> TypeError
+D.augment(A) -> [1.50000000000000 2.00000000000000 1.00000000000000 2.00000000000000]; [3.00000000000000 4.00000000000000 3.00000000000000 4.00000000000000] | Full MatrixSpace of 2 by 4 dense matrices over Real Field with 53 bits of precision
+D.augment(Z) -> [1.50000000000000 2.00000000000000 1.00000000000000 2.00000000000000]; [3.00000000000000 4.00000000000000 3.00000000000000 4.00000000000000] | Full MatrixSpace of 2 by 4 dense matrices over Real Field with 53 bits of precision
+D.augment(F) -> TypeError
+D.augment(G) -> TypeError
+D.augment(C) -> [1.5 2.0 1.0 2.0]; [3.0 4.0 3.0 4.0] | Full MatrixSpace of 2 by 4 dense matrices over Complex Double Field
+D.augment(T) -> [1.50000000000000 2.00000000000000                x                1]; [3.00000000000000 4.00000000000000                2                3] | Full MatrixSpace of 2 by 4 dense matrices over Symbolic Ring
+C.augment(A) -> [1.0 2.0 1.0 2.0]; [3.0 4.0 3.0 4.0] | Full MatrixSpace of 2 by 4 dense matrices over Complex Double Field
+C.augment(Z) -> [1.0 2.0 1.0 2.0]; [3.0 4.0 3.0 4.0] | Full MatrixSpace of 2 by 4 dense matrices over Complex Double Field
+C.augment(F) -> TypeError
+C.augment(G) -> TypeError
+C.augment(D) -> [1.0 2.0 1.5 2.0]; [3.0 4.0 3.0 4.0] | Full MatrixSpace of 2 by 4 dense matrices over Complex Double Field
+C.augment(T) -> [1.0 2.0   x   1]; [3.0 4.0   2   3] | Full MatrixSpace of 2 by 4 dense matrices over Symbolic Ring
+A.stack(Z) -> [1 2]; [3 4]; [1 2]; [3 4] | Full MatrixSpace of 4 by 2 dense matrices over Rational Field
+A.stack(F) -> TypeError
+A.stack(G) -> TypeError
+A.stack(D) -> [1.00000000000000 2.00000000000000]; [3.00000000000000 4.00000000000000]; [1.50000000000000 2.00000000000000]; [3.00000000000000 4.00000000000000] | Full MatrixSpace of 4 by 2 dense matrices over Real Field with 53 bits of precision
+A.stack(C) -> [1.0 2.0]; [3.0 4.0]; [1.0 2.0]; [3.0 4.0] | Full MatrixSpace of 4 by 2 dense matrices over Complex Double Field
+A.stack(T) -> [1 2]; [3 4]; [x 1]; [2 3] | Full MatrixSpace of 4 by 2 dense matrices over Symbolic Ring
+Z.stack(A) -> [1 2]; [3 4]; [1 2]; [3 4] | Full MatrixSpace of 4 by 2 dense matrices over Rational Field
+Z.stack(F) -> [1 2]; [3 4]; [1 2]; [3 4] | Full MatrixSpace of 4 by 2 dense matrices over Finite Field of size 7
+Z.stack(G) -> [1 2]; [3 4]; [1 2]; [3 4] | Full MatrixSpace of 4 by 2 dense matrices over Finite Field of size 5
+Z.stack(D) -> [1.00000000000000 2.00000000000000]; [3.00000000000000 4.00000000000000]; [1.50000000000000 2.00000000000000]; [3.00000000000000 4.00000000000000] | Full MatrixSpace of 4 by 2 dense matrices over Real Field with 53 bits of precision
+Z.stack(C) -> [1.0 2.0]; [3.0 4.0]; [1.0 2.0]; [3.0 4.0] | Full MatrixSpace of 4 by 2 dense matrices over Complex Double Field
+Z.stack(T) -> [1 2]; [3 4]; [x 1]; [2 3] | Full MatrixSpace of 4 by 2 dense matrices over Symbolic Ring
+F.stack(A) -> TypeError
+F.stack(Z) -> [1 2]; [3 4]; [1 2]; [3 4] | Full MatrixSpace of 4 by 2 dense matrices over Finite Field of size 7
+F.stack(G) -> TypeError
+F.stack(D) -> TypeError
+F.stack(C) -> TypeError
+F.stack(T) -> TypeError
+D.stack(A) -> [1.50000000000000 2.00000000000000]; [3.00000000000000 4.00000000000000]; [1.00000000000000 2.00000000000000]; [3.00000000000000 4.00000000000000] | Full MatrixSpace of 4 by 2 dense matrices over Real Field with 53 bits of precision
+D.stack(Z) -> [1.50000000000000 2.00000000000000]; [3.00000000000000 4.00000000000000]; [1.00000000000000 2.00000000000000]; [3.00000000000000 4.00000000000000] | Full MatrixSpace of 4 by 2 dense matrices over Real Field with 53 bits of precision
+D.stack(F) -> TypeError
+D.stack(G) -> TypeError
+D.stack(C) -> [1.5 2.0]; [3.0 4.0]; [1.0 2.0]; [3.0 4.0] | Full MatrixSpace of 4 by 2 dense matrices over Complex Double Field
+D.stack(T) -> [1.50000000000000 2.00000000000000]; [3.00000000000000 4.00000000000000]; [               x                1]; [               2                3] | Full MatrixSpace of 4 by 2 dense matrices over Symbolic Ring
+C.stack(A) -> [1.0 2.0]; [3.0 4.0]; [1.0 2.0]; [3.0 4.0] | Full MatrixSpace of 4 by 2 dense matrices over Complex Double Field
+C.stack(Z) -> [1.0 2.0]; [3.0 4.0]; [1.0 2.0]; [3.0 4.0] | Full MatrixSpace of 4 by 2 dense matrices over Complex Double Field
+C.stack(F) -> TypeError
+C.stack(G) -> TypeError
+C.stack(D) -> [1.0 2.0]; [3.0 4.0]; [1.5 2.0]; [3.0 4.0] | Full MatrixSpace of 4 by 2 dense matrices over Complex Double Field
+C.stack(T) -> [1.0 2.0]; [3.0 4.0]; [  x   1]; [  2   3] | Full MatrixSpace of 4 by 2 dense matrices over Symbolic Ring
+A.augment(F, subdivide=True) -> TypeError
+F.augment(F, subdivide=True) -> [1 2|1 2]; [3 4|3 4] | Full MatrixSpace of 2 by 4 dense matrices over Finite Field of size 7
+F.stack(vector(GF(7), [5, 6]), subdivide=True) -> [1 2]; [3 4]; [---]; [5 6] | Full MatrixSpace of 3 by 2 dense matrices over Finite Field of size 7
+A.augment(vector(GF(7), [5, 6])) -> TypeError
+F.augment(vector(ZZ, [5, 6])) -> [1 2 5]; [3 4 6] | Full MatrixSpace of 2 by 3 dense matrices over Finite Field of size 7
+A.stack(vector(RR, [5, 6])) -> [1.00000000000000 2.00000000000000]; [3.00000000000000 4.00000000000000]; [5.00000000000000 6.00000000000000] | Full MatrixSpace of 3 by 2 dense matrices over Real Field with 53 bits of precision
+block_matrix([[A, F]]) -> TypeError
+block_matrix([[Z, F]]) -> [1 2|1 2]; [3 4|3 4] | Full MatrixSpace of 2 by 4 dense matrices over Finite Field of size 7
+block_matrix([[A, D]]) -> [1.00000000000000 2.00000000000000|1.50000000000000 2.00000000000000]; [3.00000000000000 4.00000000000000|3.00000000000000 4.00000000000000] | Full MatrixSpace of 2 by 4 dense matrices over Real Field with 53 bits of precision
+block_matrix([[F, G]]) -> TypeError
+block_matrix([[A, T]]) -> [1 2|x 1]; [3 4|2 3] | Full MatrixSpace of 2 by 4 dense matrices over Symbolic Ring
+block_matrix([[F, T]]) -> TypeError
+setcol(A, vector(ZZ, [5, 6])) -> [5 2]; [6 4] | Full MatrixSpace of 2 by 2 dense matrices over Rational Field
+setcol(A, vector(QQ, [5, 6])) -> [5 2]; [6 4] | Full MatrixSpace of 2 by 2 dense matrices over Rational Field
+setcol(A, vector(GF(7), [5, 6])) -> [5 2]; [6 4] | Full MatrixSpace of 2 by 2 dense matrices over Rational Field
+setcol(A, vector(GF(5), [5, 6])) -> [0 2]; [1 4] | Full MatrixSpace of 2 by 2 dense matrices over Rational Field
+setcol(A, vector(RR, [5, 6])) -> [5 2]; [6 4] | Full MatrixSpace of 2 by 2 dense matrices over Rational Field
+setcol(Z, vector(ZZ, [5, 6])) -> [5 2]; [6 4] | Full MatrixSpace of 2 by 2 dense matrices over Integer Ring
+setcol(Z, vector(QQ, [5, 6])) -> [5 2]; [6 4] | Full MatrixSpace of 2 by 2 dense matrices over Integer Ring
+setcol(Z, vector(GF(7), [5, 6])) -> [5 2]; [6 4] | Full MatrixSpace of 2 by 2 dense matrices over Integer Ring
+setcol(Z, vector(GF(5), [5, 6])) -> [0 2]; [1 4] | Full MatrixSpace of 2 by 2 dense matrices over Integer Ring
+setcol(Z, vector(RR, [5, 6])) -> [5 2]; [6 4] | Full MatrixSpace of 2 by 2 dense matrices over Integer Ring
+setcol(F, vector(ZZ, [5, 6])) -> [5 2]; [6 4] | Full MatrixSpace of 2 by 2 dense matrices over Finite Field of size 7
+setcol(F, vector(QQ, [5, 6])) -> [5 2]; [6 4] | Full MatrixSpace of 2 by 2 dense matrices over Finite Field of size 7
+setcol(F, vector(GF(7), [5, 6])) -> [5 2]; [6 4] | Full MatrixSpace of 2 by 2 dense matrices over Finite Field of size 7
+setcol(F, vector(GF(5), [5, 6])) -> [0 2]; [1 4] | Full MatrixSpace of 2 by 2 dense matrices over Finite Field of size 7
+setcol(F, vector(RR, [5, 6])) -> [5 2]; [6 4] | Full MatrixSpace of 2 by 2 dense matrices over Finite Field of size 7
