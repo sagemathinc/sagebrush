@@ -39,6 +39,11 @@
   "class": "none",
   "owner": "multivariate polynomials"
  },
+ "lib/_sage_mpoly.py :: MPolynomialIdeal._over_field :: raise NotImplementedError(\"%s for an ideal over ZZ (change_ring(QQ) gives the ideal over QQ)\" % what) #0": {
+  "class": "coverage",
+  "owner": "ideals/varieties",
+  "reason": "dimension, elimination, radical and the like of an ideal over ZZ (an unsupported feature, not a cap)"
+ },
  "lib/_sage_mpoly.py :: MPolynomialIdeal._variety_algebraic :: B = I.normal_basis(_limit=_VARIETY_MAX_POINTS) #0": {
   "class": "2+3",
   "owner": "ideals/varieties",

@@ -83,3 +83,14 @@ for o in ('neglex', 'negdegrevlex', 'negdeglex'):
               [x^2*y+x^3, y^2*x+x^4, x^5], [x*(1-x), y*(1+x)]):
         I = R.ideal(F)
         print(o, F, I.groebner_basis(), x in I, x^3*y in I, y in I, I.vector_space_dimension())
+
+print('-- ideals over ZZ')
+R.<x,y> = ZZ[]
+for F in ([2*x, 2*y], [2*x, 3*y], [R(2), x], [R(6), 4*x], [x^2+y, x*y-1], [2*x^2+y, 3*x*y-1], [2*x+3*y, 4*x+5*y], [-x], [6*x+9], [2*x+1, 5*y+x], [R(0)], [R(1)], [R(2), R(3)], [4*x, 6*x^2], [4*x^2+7*y, 6*x+5], [5*x+7*y, 3*y^2], [x*y, x+4*y]):
+    I = R.ideal(F)
+    print(F, I.groebner_basis(), x in I, x*y in I, 6*x*(y+1) in I, I.is_one(), I == R.ideal(x), I == R.ideal([-f for f in F] + [F[0]*y]), I.reduce(F[0]*(x+3)))
+print(R.ideal(2*x).reduce(3*x))
+for o in ('degrevlex', 'lex', 'deglex'):
+    R = PolynomialRing(ZZ, 'x,y,z', order=o); x, y, z = R.gens()
+    for F in ([x+y+z, x*y+y*z+z*x, x*y*z-1], [3*x*y-z^2, 2*y*z+x, x^2-5], [2*x^2-3*y, 4*y^2-x*z], [6*x*y, 10*y*z, 15*x*z], [x^2+y^2-5, x*y-2], [2*x-y^2, 3*y-z^2]):
+        I = R.ideal(F); print(o, F, [(g.lc(), g.lm()) for g in I.groebner_basis()], x*F[0]-2*F[1] in I, x*y*z in I)

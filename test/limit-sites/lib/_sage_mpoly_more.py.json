@@ -1,0 +1,7 @@
+{
+ "lib/_sage_mpoly_more.py :: int_basis :: raise NotImplementedError(\"Groebner bases over ZZ in a local term order are not available in sagebrush yet\") #0": {
+  "class": "coverage",
+  "owner": "ideals/varieties",
+  "reason": "a basis over ZZ in a local term order (an unsupported feature, not a cap)"
+ }
+}

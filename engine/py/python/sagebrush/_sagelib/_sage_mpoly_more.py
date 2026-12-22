@@ -1,5 +1,5 @@
-"""Multivariate polynomials: divisibility over Z/n, and standard bases in
-the local term orders (neglex, negdegrevlex, negdeglex).
+"""Multivariate polynomials: divisibility over Z/n, standard bases in the
+local term orders (neglex, negdegrevlex, negdeglex), and Groebner bases over ZZ.
 
 (Rarely used, so in its own module, imported when first needed.)
 """
@@ -226,3 +226,136 @@ def _reduce_tails(G, R):
                     p.pop(t, None)
         out.append(_m.MPolynomial(R, r))
     return out
+
+
+# ------------------------------------------------------------------ Groebner bases over ZZ
+
+def _int_reduce(d, G, key, tail=True):
+    """The normal form of the integer polynomial d ({exponents: coefficient})
+    by G, a list of (exponents, coefficient > 0, dict) of leading terms: each
+    term's coefficient is reduced into (-c/2, c/2] by the smallest leading
+    coefficient c whose monomial divides the term's."""
+    d, out = dict(d), {}
+    while d:
+        e = max(d, key=key)
+        a = d.pop(e)
+        best = None
+        for t in G:
+            if (best is None or t[1] < best[1]) and _m._divides_e(t[0], e):
+                best = t
+        if best is not None:
+            c = best[1]
+            q = -((c - 2 * a) // (2 * c))  # (a - q c lies in (-c/2, c/2])
+            if q:
+                a -= q * c
+                m = tuple(x - y for x, y in zip(e, best[0]))
+                for f, b in best[2].items():
+                    if f != best[0]:
+                        f = tuple(x + y for x, y in zip(f, m))
+                        v = d.get(f, 0) - q * b
+                        if v:
+                            d[f] = v
+                        else:
+                            d.pop(f, None)
+        if a:
+            out[e] = a
+            if not tail:
+                out.update(d)
+                break
+    return out
+
+
+def int_basis(F, R):
+    """The reduced strong Groebner basis over ZZ of the ideal of F: the
+    leading term of every element of the ideal, coefficient included, is a
+    multiple of one of the basis.  (The basis over QQ generates a larger
+    ideal: that of (2*x, 3*y) is [x, y].)
+
+    Buchberger's algorithm over a principal ideal domain: for each pair the
+    S-polynomial, and the G-polynomial, whose leading coefficient is the gcd
+    of the two when neither divides the other.  The result is unique, tails
+    being reduced into (-c/2, c/2], so equal ideals have equal bases.
+
+        sage: R.<x,y> = ZZ[]; R.ideal(2*x, 3*y).groebner_basis(), R.ideal(6, 4*x).groebner_basis()
+        ([x*y, 2*x, 3*y], [2*x, 6])
+        sage: x in R.ideal(2*x), x*y in R.ideal(2*x, 3*y), R.ideal(2*x) == R.ideal(x)
+        (False, True, False)
+    """
+    import heapq
+    from math import gcd
+    if not R._order.is_global():
+        raise NotImplementedError("Groebner bases over ZZ in a local term order are not available in sagebrush yet")
+    key = R._key
+    G = {}  # index: (exponents, coefficient, dict)
+    done, heap, count = set(), [], [0]
+    todo = [{e: int(c) for e, c in f._d.items()} for f in F]
+
+    def combine(s, a, t, b, l):
+        # a * (s moved to the monomial l) + b * (t moved to l)
+        r = {}
+        for u, c in ((s, a), (t, b)):
+            m = tuple(x - y for x, y in zip(l, u[0]))
+            for f, v in u[2].items():
+                f = tuple(x + y for x, y in zip(f, m))
+                v = r.get(f, 0) + c * v
+                if v:
+                    r[f] = v
+                else:
+                    r.pop(f, None)
+        return r
+
+    while todo or heap:
+        if todo:
+            r = todo.pop()
+        else:
+            i, j = heapq.heappop(heap)[-1]
+            done.add((i, j))
+            if i not in G or j not in G:
+                continue
+            s, t = G[i], G[j]
+            l = _m._lcm_e(s[0], t[0])
+            a, b = s[1], t[1]
+            g = gcd(a, b)
+            if g != a and g != b and not any(u[1] <= g and g % u[1] == 0 and _m._divides_e(u[0], l) for u in G.values()):
+                u = pow(a // g, -1, b // g)
+                todo.append(combine(s, u, t, (g - u * a) // b, l))
+            c = a * b // g
+            if g == 1 and _m._is_coprime(s[0], t[0]):
+                continue
+            if any(k != i and k != j and c % u[1] == 0 and _m._divides_e(u[0], l)
+                   and (min(i, k), max(i, k)) in done and (min(j, k), max(j, k)) in done for k, u in G.items()):
+                continue
+            r = combine(s, c // a, t, -(c // b), l)
+        r = _int_reduce(r, list(G.values()), key)
+        if not r:
+            continue
+        e = max(r, key=key)
+        if r[e] < 0:
+            r = {f: -c for f, c in r.items()}
+        h = (e, r[e], r)
+        for i in [i for i, u in G.items() if u[1] % h[1] == 0 and _m._divides_e(e, u[0])]:
+            todo.append(G.pop(i)[2])
+        n = count[0]
+        count[0] += 1
+        for i, u in G.items():
+            heapq.heappush(heap, (key(_m._lcm_e(u[0], e)), i, n, (i, n)))
+        G[n] = h
+    B = sorted(G.values(), key=lambda t: key(t[0]), reverse=True)
+    out = []
+    for k, t in enumerate(B):
+        d = _int_reduce({e: c for e, c in t[2].items() if e != t[0]}, B[k + 1:] + B[:k], key)
+        d[t[0]] = t[1]
+        out.append(_m.MPolynomial(R, {e: R._dom._conv(c) for e, c in d.items()}))
+    return out
+
+
+def int_normal_form(f, G):
+    """The normal form of f by the strong Groebner basis G over ZZ: 0 exactly
+    when f is in the ideal."""
+    R = f._ring
+    T = []
+    for g in G:
+        e, c = g._leading()
+        T.append((e, int(c), {k: int(v) for k, v in g._d.items()}))
+    d = _int_reduce({e: int(c) for e, c in f._d.items()}, T, R._key)
+    return _m.MPolynomial(R, {e: R._dom._conv(c) for e, c in d.items()})

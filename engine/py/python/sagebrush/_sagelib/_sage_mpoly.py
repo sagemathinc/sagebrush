@@ -4697,7 +4697,7 @@ class MPolynomialIdeal:
         return R
 
     def groebner_basis(self, algorithm=None, deg_bound=None, mult_bound=None, prot=False, *args, **kwds):
-        """The reduced Groebner basis (over a field; for ZZ, over QQ), by
+        """The reduced Groebner basis (over ZZ the strong one, _sage_mpoly_more.int_basis), by
         decreasing leading monomial as Sage lists it.
 
         EXAMPLES::
@@ -4754,10 +4754,11 @@ class MPolynomialIdeal:
         # review's G2; a proven one serves both)
         from _sage_lang import proof
         if self._gb is None or (proof.polynomial() and not self._gb_proven):
-            S = self._field_ring()
-            G = groebner_basis([MPolynomial(S, g._d) for g in self._gens], S)
-            if S is not self._ring:
-                G = [MPolynomial(self._ring, _primitive_int(g)._d) for g in G]
+            if self._ring._base is _sa().ZZ:
+                import _sage_mpoly_more
+                G = _sage_mpoly_more.int_basis(self._gens, self._ring)
+            else:
+                G = groebner_basis(self._gens, self._ring)
             self._gb = PolynomialSequence(self._ring, G)
             self._gb_proven = bool(proof.polynomial())
         return self._gb
@@ -4771,6 +4772,10 @@ class MPolynomialIdeal:
             True
         """
         G = self._groebner()
+        if self._ring._base is _sa().ZZ:
+            # (the leading coefficients too: 2*x, 3*y miss x*y)
+            mine = [g._leading() for g in self._gens if g._d]
+            return all(any(_divides_e(m, e) and c % b == 0 for m, b in mine) for e, c in (g._leading() for g in G))
         lms = [g._leading()[0] for g in G]
         mine = [g._leading()[0] for g in self._gens if g._d]
         return all(any(_divides_e(m, e) for m in mine) for e in lms)
@@ -4787,8 +4792,10 @@ class MPolynomialIdeal:
         """
         R = self._ring
         f = R(f)
-        self._over_field("reduce")
         G = self._groebner()
+        if R._base is _sa().ZZ:
+            import _sage_mpoly_more
+            return _sage_mpoly_more.int_normal_form(f, G)
         return _divide(f, list(G))[1]
 
     def change_ring(self, base):
@@ -4816,12 +4823,10 @@ class MPolynomialIdeal:
         return MPolynomialIdeal(S, [MPolynomial(S, {e: S._dom._conv(c) for e, c in g._d.items()}) for g in self._gens])
 
     def _over_field(self, what):
-        """Normal forms, membership, equality and elimination need a basis
-        over the coefficient ring: over ZZ the basis over QQ answers for the
-        ideal over QQ (x was in (2 x) over ZZ, and (2 x) == (x): the
-        systematic review's GB-F4).  Refused until bases over ZZ exist."""
+        """Dimension, elimination and the like are written for a coefficient
+        field: over ZZ they are refused."""
         if self._ring._base is _sa().ZZ:
-            raise NotImplementedError("%s for an ideal over ZZ (Groebner bases over ZZ are not implemented; change_ring(QQ) gives the ideal over QQ)" % what)
+            raise NotImplementedError("%s for an ideal over ZZ (change_ring(QQ) gives the ideal over QQ)" % what)
 
     normal_form = reduce
 
@@ -4857,7 +4862,6 @@ class MPolynomialIdeal:
             o = self._ring.ideal(f)
         if o._ring != self._ring:
             return False
-        self._over_field("ideal equality")
         if not self._ring._order.is_global():
             # (a standard basis in a local order is not unique)
             return all(g in o for g in self._gens) and all(g in self for g in o._gens)
@@ -4925,7 +4929,6 @@ class MPolynomialIdeal:
             sage: R.<x,y> = QQ[]; R.ideal(x, x + 1).is_one()
             True
         """
-        self._over_field("is_one")
         return 1 in self
 
     def dimension(self, singular=None):
@@ -6121,7 +6124,7 @@ class QuotientRing_:
             raise ValueError("the number of names must equal the number of generators")
         # (the elements are printed as polynomials in these names)
         self._show = MPolynomialRing_(R._base, names, R._order)
-        I.groebner_basis()  # (refused here over ZZ: no bases over ZZ yet)
+        I.groebner_basis()
 
     def __repr__(self):
         return "Quotient of %r by the ideal (%s)" % (self._R, ", ".join(repr(g) for g in self._I._gens))

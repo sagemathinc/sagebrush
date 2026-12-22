@@ -15,6 +15,10 @@ Sagebrush decides it modulo each prime power p^k of n. There f = p^j f1 with f1 
 
 **Number field polynomials with RR, CC, AA or QQbar (refused).** `QuadraticField(2,'s')['x,z']` with `RR['x,z']`, `AA['x,z']` or an element of `RR` or `AA` has a common parent in Sage, through the field's embedding: `N.0 + RR(2)` is over `RR`. Sagebrush raises a `TypeError`, because number field elements do not convert to those fields yet. (It gave a polynomial over the number field before.) `==` works when the number field's coefficients are rational, and is a `NotImplementedError` when one is irrational.
 
+**Remainders in the tails of a Groebner basis over ZZ.** Sagebrush reduces every tail coefficient into `(-c/2, c/2]`, `c` the leading coefficient that divides the monomial, so the basis is unique and equal ideals have equal bases. Sage leaves some unreduced: `ZZ['x,y'].ideal(x+2, x+5)` has the basis `[x + 2, 3]` in Sage and `[x - 1, 3]` in Sagebrush, and `(x + 2) - (x - 1) = 3`. The leading terms agree.
+
+**Dimension, elimination, radical and the like for an ideal over ZZ (refused).** They raise a `NotImplementedError`, as before.
+
 **A truncated Groebner basis (refused).** `groebner_basis(deg_bound=...)` and `mult_bound=...` raise a `NotImplementedError`. (They were ignored.)
 
 **Division by a unit scalar over Z/n, n composite.** `x/Mod(3, 14)` over `Zmod(14)['x,z']` is `5*x` in Sagebrush (`3*5 = 15 = 1`); Sage raises `TypeError: self must be an integral domain`.

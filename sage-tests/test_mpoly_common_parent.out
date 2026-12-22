@@ -1423,3 +1423,40 @@ negdeglex [x + y^2, y + x^2] [x, y] True True True 1
 negdeglex [2 + x + y] [1] True True True 0
 negdeglex [x^3 + x^2*y, x*y^2 + x^4, x^5] [x^3 + x^2*y, x*y^2] False True False +Infinity
 negdeglex [x - x^2, y + x*y] [x, y] True True True 1
+-- ideals over ZZ
+[2*x, 2*y] [2*x, 2*y] False False True False False True 0
+[2*x, 3*y] [x*y, 2*x, 3*y] False True True False False True 0
+[2, x] [x, 2] True True True False False True 0
+[6, 4*x] [2*x, 6] False False True False False True 0
+[x^2 + y, x*y - 1] [x^2 + y, x*y - 1, y^2 + x] False False False False False True 0
+[2*x^2 + y, 3*x*y - 1] [x^2*y - y^2 - x, 2*x^2 + y, 3*x*y - 1, 3*y^2 + 2*x] False False False False False True 0
+[2*x + 3*y, 4*x + 5*y] [2*x, y] False True True False False True 0
+[-x] [x] True True True False True True 0
+[6*x + 9] [6*x + 9] False False False False False True 0
+[2*x + 1, x + 5*y] [x + 5*y, 10*y - 1] False False False False False True 0
+[0] [0] False False False False False True 0
+[1] [1] True True True True False True 0
+[2, 3] [1] True True True True False True 0
+[4*x, 6*x^2] [2*x^2, 4*x] False False False False False True 0
+[4*x^2 + 7*y, 6*x + 5] [x*y - 21*y^2 + x + 3*y + 5, 2*x + 21*y + 10, 63*y + 25] False False False False False True 0
+[5*x + 7*y, 3*y^2] [x*y^2 - y^3, 3*y^2, 5*x + 7*y] False False False False False True 0
+[x*y, x + 4*y] [4*y^2, x + 4*y] False True False False False True 0
+x
+degrevlex [x + y + z, x*y + x*z + y*z, x*y*z - 1] [(1, z^3), (1, y^2), (1, x)] True False
+degrevlex [3*x*y - z^2, 2*y*z + x, x^2 - 5] [(1, z^4), (1, x*y*z), (1, x*z^2), (2, z^3), (1, x^2), (3, x*y), (30, y^2), (2, y*z)] True False
+degrevlex [2*x^2 - 3*y, 4*y^2 - x*z] [(1, x^3*z), (2, x^2), (4, y^2)] True False
+degrevlex [6*x*y, 10*y*z, 15*x*z] [(1, x*y*z), (6, x*y), (15, x*z), (10, y*z)] True True
+degrevlex [x^2 + y^2 - 5, x*y - 2] [(1, y^3), (1, x^2), (1, x*y)] True False
+degrevlex [-y^2 + 2*x, -z^2 + 3*y] [(1, y^2), (1, z^2)] True False
+lex [x + y + z, x*y + x*z + y*z, x*y*z - 1] [(1, x), (1, y^2), (1, z^3)] True False
+lex [3*x*y - z^2, x + 2*y*z, x^2 - 5] [(1, x), (1, y^2*z^2), (3, y^2*z), (15, y^2), (2, z^3)] True False
+lex [2*x^2 - 3*y, -x*z + 4*y^2] [(2, x^2), (8, x*y^2), (1, x*z), (32, y^4)] True False
+lex [6*x*y, 10*y*z, 15*x*z] [(1, x*y*z), (6, x*y), (15, x*z), (10, y*z)] True True
+lex [x^2 + y^2 - 5, x*y - 2] [(1, x^2), (1, x*y), (2, x), (1, y^4)] True False
+lex [2*x - y^2, 3*y - z^2] [(1, x*y), (2, x), (3, y)] True False
+deglex [x + y + z, x*y + x*z + y*z, x*y*z - 1] [(1, z^3), (1, y^2), (1, x)] True False
+deglex [3*x*y - z^2, 2*y*z + x, x^2 - 5] [(1, z^4), (1, x*y*z), (1, x*z^2), (2, z^3), (1, x^2), (3, x*y), (30, y^2), (2, y*z)] True False
+deglex [2*x^2 - 3*y, -x*z + 4*y^2] [(32, y^4), (8, x*y^2), (2, x^2), (1, x*z)] True False
+deglex [6*x*y, 10*y*z, 15*x*z] [(1, x*y*z), (6, x*y), (15, x*z), (10, y*z)] True True
+deglex [x^2 + y^2 - 5, x*y - 2] [(1, y^3), (1, x^2), (1, x*y)] True False
+deglex [-y^2 + 2*x, -z^2 + 3*y] [(1, y^2), (1, z^2)] True False
