@@ -10,6 +10,7 @@ protocol as the gateway drives it, with this Python's own python3 Jupyter kernel
 - SIGINT to the group: the kernel's run is interrupted (KeyboardInterrupt), the child goes on and runs again;
 - the kernel is in the child's process group: the group's kill ends both;
 - a kernel that exited and couldn't be started again: started at a later run, once it can be (#4291);
+- a kernel that takes seconds to start is waited for (#10149, #8968); one that exits instead is said so at once;
 - no such kernelspec: ready, then every run says why.
 Skipped, with the reason, when this Python has no jupyter_client or no python3 kernelspec.
 
@@ -467,6 +468,50 @@ def test_a_failed_restart_is_tried_again():
     finally:
         import shutil
         shutil.rmtree(base, ignore_errors=True)
+
+
+def with_kernelspec(name, argv, f):
+    """f(a child of a kernelspec of this argv, the seconds its start took)."""
+    import shutil
+    import tempfile
+    base = tempfile.mkdtemp()
+    try:
+        d = os.path.join(base, "kernels", name)
+        os.makedirs(d)
+        with open(os.path.join(d, "kernel.json"), "w") as o:
+            json.dump({"argv": argv, "display_name": name, "language": "python"}, o)
+        t0 = time.monotonic()
+        c = Child(name, env=dict(os.environ, JUPYTER_PATH=base))
+        try:
+            f(c, time.monotonic() - t0)
+        finally:
+            c.close()
+    finally:
+        shutil.rmtree(base, ignore_errors=True)
+
+
+def test_a_slow_kernel_is_waited_for():
+    """#10149, #8968: a kernel that runs but doesn't answer yet (4 s here: a busy machine, a slow disk) isn't dead."""
+    def check(c, took):
+        assert c.ready["jupyter"] == "slow4", (c.ready, c.run("1"))
+        assert took >= 4, took
+        out, err, _, done = c.run("print(42)")
+        assert out == "42\n" and err == "" and not done.get("error"), (out, err, done)
+    with_kernelspec("slow4", ["/bin/sh", "-c", 'sleep 4; exec "$0" -m ipykernel_launcher -f "$1"', sys.executable,
+                              "{connection_file}"], check)
+
+
+def test_a_kernel_that_exits_while_starting_is_said_so():
+    """Its exit ends the wait, long before READY_S, with its status and what it wrote: at once, or after 3 s."""
+    for wait, end, status in (("0", "exit 7", "status 7"), ("3", "exit 7", "status 7"), ("3", "kill -9 $$", "status -9")):
+        def check(c, took):
+            assert c.ready["jupyter"] is None, c.ready
+            assert took < float(wait) + 30, took
+            _, err, _, done = c.run("1")
+            assert done["error"] and done["ename"] == "Unavailable", (err, done)
+            assert status in err and "no such library" in err, err
+        with_kernelspec("dies", ["/bin/sh", "-c", "echo no such library >&2; sleep %s; %s" % (wait, end), "{connection_file}"],
+                        check)
 
 
 def test_big_output_in_pieces():
