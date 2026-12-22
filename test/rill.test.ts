@@ -1897,6 +1897,56 @@ print(json.dumps(res))
   }
 });
 
+test("§8.5: factor() matching or excluding given numeric levels by value stays within its reservation (measured)", () => {
+  const src = `
+import json, sys, tracemalloc
+sys.path.insert(0, "lib")
+import _rill
+from _rill import mem
+from _rill.eval import Session
+reserved = [0]
+real_enter = mem.Reservation.__enter__
+def spy(self):
+    r = real_enter(self)
+    reserved[0] = max(reserved[0], mem.open_bytes())
+    return r
+mem.Reservation.__enter__ = spy
+CODES = ["r <- factor(1L, levels = x, exclude = 0L)", "r <- factor(1L, levels = x)", "r <- factor(x, exclude = 0L)",
+         "r <- factor(as.numeric(x), levels = x, exclude = FALSE)", "r <- factor(x, levels = as.numeric(x), exclude = 1 + 1e-15)"]
+out = {"measured": {}, "boundary": {}}
+for code in CODES:
+    o = []
+    s = Session(o.append, o.append)
+    _rill._run(s, "x <- seq_len(40000)", o.append)
+    reserved[0] = 0
+    tracemalloc.start()
+    st = _rill._run(s, code, o.append)
+    out["measured"][code] = [st, tracemalloc.get_traced_memory()[1], reserved[0], mem.open_bytes()]
+    tracemalloc.stop()
+real_allowance = mem._allowance
+need = out["measured"][CODES[0]][2]
+for label, cap in (("at", need), ("short", need - 1)):
+    o = []
+    s = Session(o.append, o.append)
+    _rill._run(s, "x <- seq_len(40000)", o.append)
+    mem._allowance = lambda: (cap, None)
+    st = _rill._run(s, CODES[0], o.append)
+    mem._allowance = real_allowance
+    out["boundary"][label] = [st, mem.open_bytes()]
+print(json.dumps(out))
+`;
+  const r = spawnSync("python3", ["-I", "-c", src], { cwd: ROOT, encoding: "utf8", timeout: 240000 });
+  assert.equal(r.status, 0, r.stderr);
+  const out = JSON.parse(r.stdout.trim().split("\n").pop()!);
+  for (const [code, [st, peak, reserved, open]] of Object.entries<any>(out.measured)) {
+    assert.equal(st, 0, `${code}: ran`);
+    assert.ok(peak <= reserved, `${code}: allocated ${peak} bytes, reserved ${reserved}`);
+    assert.equal(open, 0, `${code}: nothing left open`);
+  }
+  assert.deepEqual(out.boundary.at, [0, 0], "admitted at its reservation");
+  assert.deepEqual(out.boundary.short, [1, 0], "refused one byte short, nothing left open");
+});
+
 test("§8.5: a factor's [(drop = TRUE) admits its whole peak before building (measured)", () => {
   const src = `
 import json, sys, tracemalloc

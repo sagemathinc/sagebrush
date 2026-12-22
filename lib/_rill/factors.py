@@ -100,6 +100,15 @@ def _sorted_unique(x, skey=collate.key):
 
 # ---------------------------------------------------------------- factor and ordered
 
+_NUMERIC = ("integer", "double", "logical")
+
+
+def _value_key(v):
+    """A number's or logical's key for matching by value, the value itself (Python's 1, 1.0 and True are one key, and
+    -0.0 is 0), but NaN, which matches NaN in R's match."""
+    return "NaN" if v != v else v
+
+
 def factor(sess, call, args, force_ordered=False):
     """factor(x = character(), levels, labels = levels, exclude = NA, ordered = is.ordered(x)); ordered() is
     factor() with ordered TRUE, whatever x is (R 4.5.3: ordered(factor("x")) is ordered)."""
@@ -132,6 +141,10 @@ def factor(sess, call, args, force_ordered=False):
     # (given numeric levels are new strings with a key and an index entry each; under a scipen that allows long
     # text the strings' allowance no longer leaves room for the key, so each pays one more allowance)
     index = [(nlev, "character"), (nlev, "integer")] if lv_src is lv0 and mem.long_text_possible(lv_src) else []
+    # (given numeric or logical levels with exclude =: the kept values' list beside the kept levels' (one pointer
+    # each); matching by value keys the index with the values themselves, as the text index would the strings)
+    if _arg(args, "exclude") is not MISSING and isinstance(lv0, RVector) and lv0.type in _NUMERIC and not is_factor(lv0):
+        index.append((nlev, "logical"))
     with collate.Sorting(lambda extra: mem.reserve(n, "integer", (n, "character"), (nlev, "character"), *index,
                                                    extra_bytes=extra + text),
                          x.data if sorting else []) as skey:
@@ -149,6 +162,13 @@ def factor(sess, call, args, force_ordered=False):
             levels = _strings(lv, "factor(levels =)")
             if any(l is None for l in levels):
                 raise NotSupported("factor() with NA among the levels")
+        # (integers and logicals meet numeric and logical levels by value, not by their text: R 4.5.3,
+        # factor(100000L, levels = 100000) is code 1 though the level's text is "1e+05", factor(1L, levels =
+        # c(1 + 1e-15, 2)) is NA though both read "1", and FALSE is 0; doubles, strings and mixed kinds meet by
+        # their text, factor(0.1 + 0.2, levels = 0.3) is code 1 and factor(100000, levels = 100000L) is NA)
+        x_whole = x.type in ("integer", "logical") and not was_factor
+        lv_numeric = isinstance(lv, RVector) and lv.type in _NUMERIC and not is_factor(lv)
+        values_of_levels = lv.data if lv_numeric else None
         ex = _arg(args, "exclude")
         explicit_exclude = ex is not MISSING and not (isinstance(ex, RVector) and ex.type == "logical" and (
             len(ex.data) == 1 and list(ex.data) == [None]))
@@ -158,42 +178,69 @@ def factor(sess, call, args, force_ordered=False):
                 # (R: an exclude without NA makes NA a level of its own, sorted last, which Rill doesn't model yet;
                 # refused, never a level lost)
                 raise NotSupported("factor() whose exclude = keeps NA as a level")
-            drop = set(s for s in excluded if s is not None)
-            levels = [l for l in levels if l not in drop]
-        # (a value takes its level's first place; a level given again matches nothing, R 4.5.3:
-        # factor(1:3, levels = c(1, 2, 2), labels = c("a", "b", "c")) has levels "a" "b" "c" and codes 1 2 NA)
-        where = {}
-        for k, l in enumerate(levels):
-            where.setdefault(l, k + 1)
-        codes = [None if s is None else where.get(s) for s in values]
+            ex_numeric = isinstance(ex, RVector) and ex.type in _NUMERIC and not is_factor(ex)
+            if ex_numeric and (lv_numeric or (lv is MISSING and x_whole)):
+                # (numeric or logical levels are excluded by value, whatever the values: R 4.5.3, factor(c(0, 1, 2),
+                # levels = 0:2, exclude = FALSE) and factor(0:2, exclude = FALSE) drop the level 0, factor(1:2,
+                # levels = 1:2, exclude = 1 + 1e-15) drops nothing; a double's own levels keep the text,
+                # factor(c(1e5, 2), exclude = 100000L) keeps 1e+05)
+                drop = {_value_key(v) for v in ex.data if v is not None}
+                if lv_numeric:
+                    kept_levels, kept_values = [], []
+                    for l, v in zip(levels, values_of_levels):
+                        if _value_key(v) not in drop:
+                            kept_levels.append(l)
+                            kept_values.append(v)
+                    levels, values_of_levels = kept_levels, kept_values
+                else:
+                    levels = [l for l in levels
+                              if _value_key(1 if l == "TRUE" else 0 if l == "FALSE" else int(l)) not in drop]
+            else:
+                drop = set(s for s in excluded if s is not None)
+                if lv_numeric:
+                    kept_levels, kept_values = [], []
+                    for l, v in zip(levels, values_of_levels):
+                        if l not in drop:
+                            kept_levels.append(l)
+                            kept_values.append(v)
+                    levels, values_of_levels = kept_levels, kept_values
+                else:
+                    levels = [l for l in levels if l not in drop]
         lab = _arg(args, "labels")
-        duplicated = len(where) != len(levels)
-        if duplicated and explicit_exclude:
-            # (R excludes by value, exclude = FALSE dropping a level 0, which moves the places; refused)
-            raise NotSupported("factor() with duplicated levels and exclude =")
-        if lab is MISSING and duplicated:
-            # (without labels, R's own error from levels<-, at the first level given again, R 4.5.3:
-            # factor(1:3, levels = c(1, 2, 2)) is "factor level [3] is duplicated")
-            first = next(k for k, l in enumerate(levels) if where[l] != k + 1)
-            e = RError("factor level [%d] is duplicated" % (first + 1),
-                       Lang(sym("levels<-"), [(None, sym("*tmp*")),
-                                              ("value", Lang(sym("as.character"), [(None, sym("levels"))]))]))
-            e.frames = ("ordered", "factor") if force_ordered else ("factor",)
-            raise e
-        if duplicated:
-            # (R matches integer and logical values with numeric or logical levels by value, and doubles, strings
-            # and mixed kinds by their text, R 4.5.3: factor(1L, levels = c(1 + 1e-15, 1 + 1e-15, 1), labels =
-            # c("a", "b", "c")) is "c", factor(0.1 + 0.2, levels = c(0.3, 0.3), labels = "x") is "x1", and
-            # factor(100000, levels = c(100000L, 100000L), labels = "x") is NA ("1e+05" against "100000"))
+        if len(set(levels)) != len(levels):
+            if explicit_exclude:
+                # (excluding a level moves the places of the ones after it; not modelled with duplicates, refused)
+                raise NotSupported("factor() with duplicated levels and exclude =")
+            if lab is MISSING:
+                # (without labels, R's own error from levels<-, at the first level given again, R 4.5.3:
+                # factor(1:3, levels = c(1, 2, 2)) is "factor level [3] is duplicated")
+                seen = set()
+                for k, l in enumerate(levels):
+                    if l in seen:
+                        break
+                    seen.add(l)
+                e = RError("factor level [%d] is duplicated" % (k + 1),
+                           Lang(sym("levels<-"), [(None, sym("*tmp*")),
+                                                  ("value", Lang(sym("as.character"), [(None, sym("levels"))]))]))
+                e.frames = ("ordered", "factor") if force_ordered else ("factor",)
+                raise e
             if was_factor or not isinstance(lv, RVector) or lv.attrs:
                 raise NotSupported("factor() with duplicated levels of this kind")
-            if x.type in ("integer", "logical") and lv.type in ("integer", "double", "logical"):
-                if any(v is None or v != v for v in lv.data):
-                    raise NotSupported("factor() with duplicated levels and NaN among them")
-                at = {}
-                for k, v in enumerate(lv.data):
-                    at.setdefault(float(v), k + 1)
-                codes = [None if v is None else at.get(float(v)) for v in x.data]
+            if x_whole and lv_numeric and any(v != v for v in values_of_levels):
+                raise NotSupported("factor() with duplicated levels and NaN among them")
+        # (a value takes its level's first place; a level given again matches nothing, R 4.5.3:
+        # factor(1:3, levels = c(1, 2, 2), labels = c("a", "b", "c")) has levels "a" "b" "c" and codes 1 2 NA, and
+        # factor(1L, levels = c(1 + 1e-15, 1 + 1e-15, 1), labels = c("a", "b", "c")) is "c", by value; one index is
+        # built, of the values or of the texts, which the reservation covers)
+        where = {}
+        if x_whole and lv_numeric:
+            for k, v in enumerate(values_of_levels):
+                where.setdefault(_value_key(v), k + 1)
+            codes = [None if v is None else where.get(_value_key(v)) for v in x.data]
+        else:
+            for k, l in enumerate(levels):
+                where.setdefault(l, k + 1)
+            codes = [None if s is None else where.get(s) for s in values]
         if lab is not MISSING:
             labels = _strings(lab, "factor(labels =)")
             k = len(levels)
