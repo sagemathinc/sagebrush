@@ -168,6 +168,17 @@ check(J(back.cells.map((c) => [c.id, c.type ?? "code", c.code])) === J(got.cells
     check(J(heading(source, level)) === J([["markdown", want, {}]]), `nbformat 3 heading ${J(source)}: ${J(want)}, as nbformat joins its lines`, heading(source, level));
   const code = (more) => cells(v3({ cell_type: "code", language: "python", metadata: {}, input: "1", outputs: [], ...more }))[0];
   check(J([code({ collapsed: true }), code({ collapsed: false }), code({ collapsed: true, metadata: { collapsed: false } }), code({})]) === J([["code", "1", { collapsed: true }], ["code", "1", { collapsed: false }], ["code", "1", { collapsed: true }], ["code", "1", {}]]), "nbformat 3 code cell: `collapsed` kept, in its metadata, over one already there", code({ collapsed: true }));
+  // (a text split into lines: nbformat 2's have no line ends, 3's have them, or don't, as its first line says)
+  const split = (v, cell) => read({ nbformat: v, metadata: {}, worksheets: [{ metadata: {}, cells: [cell] }] }).cells[0];
+  const src = (v, lines) => split(v, { cell_type: "code", language: "python", metadata: {}, input: lines, outputs: [] }).source.join("");
+  for (const [v, lines, want] of [[2, ["x = 1", "if x:", "    y = 2"], "x = 1\nif x:\n    y = 2"], [2, ["x = 1\n", "y"], "x = 1\n\ny"], [3, ["x = 1", "y"], "x = 1\ny"], [3, ["x = 1\n", "y"], "x = 1\ny"], [3, ["x = 1\n", "\n", "y"], "x = 1\n\ny"], [2, [], ""], [3, [], ""]])
+    check(src(v, lines) === want, `nbformat ${v} source ${J(lines)}: ${J(want)}, as nbformat joins it`, src(v, lines));
+  check(split(2, { cell_type: "markdown", source: ["a", "", "b"] }).source.join("") === "a\n\nb", "nbformat 2: a Markdown cell's lines the same");
+  for (const v of [2, 3]) {
+    const outs = split(v, { cell_type: "code", language: "python", metadata: {}, input: "1", outputs: [{ output_type: "stream", stream: "stdout", text: ["a", "b"] }, { output_type: "pyout", prompt_number: 1, metadata: {}, text: ["p", "q"], html: ["<i>", "</i>"] }] }).outputs;
+    check(outs[0].text.join("") === "a\nb" && J(outs[1].data) === J({ "text/plain": "p\nq", "text/html": "<i>\n</i>" }), `nbformat ${v}: an output's lines the same`, outs);
+  }
+  check(J(cells({ nbformat: 4, nbformat_minor: 5, metadata: {}, cells: [{ cell_type: "raw", metadata: {}, source: ["a", "b"] }] })) === J([["raw", "ab", {}]]), "nbformat 4: a list's lines joined as they are");
   // (nbformat 1: code and text, prompt_number; nbformat also adds collapsed: false, its default, left out here)
   const v1 = read({ nbformat: 1, cells: [{ cell_type: "code", code: "x", prompt_number: 3 }, { cell_type: "text", text: "hi" }, { cell_type: "code" }] });
   check(J(v1.cells.map((c) => [c.cell_type, c.source.join(""), c.execution_count])) === J([["code", "x", 3], ["markdown", "hi", undefined], ["code", "", null]]), "nbformat 1: a code cell's `code` and a text cell's `text` read", v1.cells);
