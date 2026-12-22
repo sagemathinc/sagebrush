@@ -203,3 +203,32 @@ except (TypeError, ValueError) as exc:
     print("undefined", type(exc) is (ValueError if in_sagebrush else TypeError))
 else:
     print("undefined", False)
+
+# Constants stay addressable as keys and evaluate between substitutions.
+def constant_result(label, r):
+    print(label, r, r == 0, bool(r))
+
+constant_result("I cancellation", (n**2+1).subs(n,I))
+constant_result("I square", (n**2).subs(n,I))
+constant_result("I product", (n*n).subs(n,I) + 1)
+constant_result("I fourth", (n**4).subs(n,I))
+constant_result("I factors", ((n-I)*(n+I)).subs(n,0))
+constant_result("I inverse", (n**(-1)).subs(n,I))
+constant_result("I multiply", n.subs(n,I)*I)
+constant_result("I sum", (n*2+1).subs(n,I))
+constant_result("I scaled", (n**2+4).subs(n,-2*I))
+constant_result("I nested", u(n**2+1).subs(n,I))
+constant_result("I sequential", (n**2).subs([(n,I),(I,3)]))
+constant_result("I retained", (n+1).subs(n,I).subs(I,3))
+for c, lower in ((pi,9), (e,7), (euler_gamma,1), (golden_ratio,2)):
+    r = (n**2).subs(n,c)
+    print("constant square", r, r > lower, bool(r), r.n())
+    constant_result("constant difference", (n-c).subs(n,c))
+from sympy import Rational as sympy_rational
+r = n.subs(n,pi)
+print("close comparison", r > sympy_rational(314159265358979323846,10**20),
+      r < sympy_rational(314159265358979323847,10**20))
+try:
+    constant_result("exp zero", exp(n).subs(n,0))
+except TypeError as exc:
+    print("exp zero", type(exc).__name__, str(exc))

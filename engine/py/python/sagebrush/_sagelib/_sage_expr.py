@@ -1655,6 +1655,8 @@ class Expression:
                     add(r)
             elif isinstance(a, Expression) and a.is_relational():
                 pairs.extend((a.lhs()._s, a.rhs()._s))
+            elif isinstance(a, getattr(_sys.modules.get("sympy"), "Symbol", ())):
+                raise TypeError("not able to determine a substitution from %s" % a)
             else:
                 raise TypeError("subs: expected a relation or a dictionary, got %r" % (a,))
         for a in args:
@@ -6655,6 +6657,8 @@ e = Expression("ce")
 I = Expression(_call("const", "I")[0])
 oo = infinity = Infinity = Expression("c+")
 euler_gamma = Expression("cg")
+golden_ratio = (1 + Expression("n5/1;") ** Expression("n1/2;")) / 2
+golden_ratio._repr = "golden_ratio"
 x = Expression(_sym_s("x"))
 
 

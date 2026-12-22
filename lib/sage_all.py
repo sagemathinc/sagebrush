@@ -56,7 +56,7 @@ __all__ = [
     # the language: [a..b], 1.5, f(x) = ...
     "ellipsis_range", "ellipsis_iter", "RealNumber", "symbolic_expression",
     # symbolic expressions (the Rust engine, engine/sym)
-    "var", "x", "SR", "I", "i", "oo", "infinity", "Infinity", "euler_gamma", "function",
+    "var", "x", "SR", "I", "i", "oo", "infinity", "Infinity", "euler_gamma", "golden_ratio", "function",
     "sin", "cos", "tan", "cot", "sec", "csc", "asin", "acos", "atan", "arcsin", "arccos", "arctan",
     "arccot", "arcsec", "arccsc", "atan2", "arctan2", "sinh", "cosh", "tanh", "coth", "sech", "csch",
     "arcsinh", "arccosh", "arctanh", "asinh", "acosh", "atanh", "exp", "log", "ln", "floor", "ceil",
@@ -93,7 +93,7 @@ from _sage_lazy import lazy_import as _lazy_import, LazyImport as _LazyImport
 _lazy_import("_sage_table", "table", globals())
 _lazy_import("_sage_cached", ["cached_function", "cached_method"], globals())
 from _sage_expr import (Expression as _Expr, _expr, var, x, pi, e, I, oo, infinity, Infinity, symbolic_sum, assume, forget, assumptions, assuming,
-                        euler_gamma, SR, function, sin, cos, tan, cot, sec, csc, asin, acos, atan,
+                        euler_gamma, golden_ratio, SR, function, sin, cos, tan, cot, sec, csc, asin, acos, atan,
                         arcsin, arccos, arctan, arccot, arcsec, arccsc, atan2, arctan2, sinh, cosh,
                         tanh, coth, sech, csch, arcsinh, arccosh, arctanh, asinh, acosh, atanh, exp,
                         log, ln, floor, ceil, ceiling, gamma, erf, sgn, sign, heaviside, dirac_delta, laplace, inverse_laplace, diff,
