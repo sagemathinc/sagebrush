@@ -15,7 +15,7 @@ show(lambda: (K['t'].gen() + 1)(2.5r))
 show(lambda: CyclotomicField(3).gen() * CC(1, 1))
 show(lambda: Zmod(1)(0) + 2.0r)
 show(lambda: Zmod(1)['u'].gen() * 2.0r)
-# No factorization during a refusal (astra's REFUSAL-WORK-1): with the factor backends made to fail, refusals of a
+# No factorization during a refusal (the correctness review's REFUSAL-WORK-1): with the factor backends made to fail, refusals of a
 # Python float with quadratic fields, a large constant term included, still give Sage's text, twice over.
 import _sage_ff, sage_all
 def _no_factor(*a, **k):

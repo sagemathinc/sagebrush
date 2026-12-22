@@ -161,7 +161,7 @@ def _division_roots(E):
     from fractions import Fraction
     from math import lcm
     import _sage_ec
-    b = [Fraction(v) if isinstance(v, int) else Fraction(v.exact_rational()) for v in E.b_invariants()[:3]]
+    b = [Fraction(v) if isinstance(v, (int, Fraction)) else Fraction(v.exact_rational()) for v in E.b_invariants()[:3]]
     c = [Fraction(4), b[0], 2 * b[1], b[2]]
     den = lcm(*(t.denominator for t in c))
     c0, c1, c2, c3 = (int(t * den) for t in c)

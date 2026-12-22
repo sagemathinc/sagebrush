@@ -1,5 +1,5 @@
 // ci: web-browser/notebook order=185
-// Live data's page side (design-data-access r3.1, grader's bridge controls B1-B8): WorkerKernel's admission
+// Live data's page side (design-data-access r3.1, the test review's bridge controls B1-B8): WorkerKernel's admission
 // (web/notebook/worker-kernel.js) with LiveCalls (web/notebook/live-data.js) and a synthetic adapter that holds a
 // canary reader key, against fake workers posting {liveData} messages as a compromised interpreter could; and the
 // runner frame's forwarding (web/runner/index.html's script, run against a fake Worker and port).  No browser, no
@@ -24,7 +24,7 @@ const ok = (c, msg) => {
 const tick = (ms = 0) => new Promise((r) => setTimeout(r, ms));
 const sink = () => ({ start() {}, out() {}, display() {}, interact() {}, clear() {}, done() {}, stopped() {} });
 const KEY = "reader-canary-" + Math.random().toString(36).slice(2);
-const BYTES = 8 + (8 << 20);
+const BYTES = 8 + 2 * (4 << 20) + 64; // src/live-data.ts's 8 + LIVE_MAX_BYTES
 const answerOf = (buffer) => {
   const ctl = new Int32Array(buffer, 0, 2);
   if (Atomics.load(ctl, 0) === 0) return null;
@@ -196,7 +196,7 @@ const ask = (id, key, extra = {}) => ({ id, target: null, liveData: { op: "fred.
   }
 }
 
-// grader's r691 pins
+// the test review's r691 pins
 // R4: the highest count advances with each key: t.1, t.2, then t.2 again, the third refused (no fetch, no answer)
 {
   const ad = adapter();
@@ -261,7 +261,7 @@ const ask = (id, key, extra = {}) => ({ id, target: null, liveData: { op: "fred.
   ok(answerOf(q.buffer)?.error === "unavailable", "a piece that isn't bytes: unavailable");
 }
 
-// astra's LIVE691-PARTS-1: the pieces a stream gives are bounded too, empty ones counted: a stream of empty or tiny
+// the correctness review's LIVE691-PARTS-1: the pieces a stream gives are bounded too, empty ones counted: a stream of empty or tiny
 // pieces is cut, its fetch aborted, as one over the bytes is; the same answer in at most maxPieces pieces passes
 {
   const dates = Array.from({ length: 12 }, (_, m) => `2020-${String(m + 1).padStart(2, "0")}-01`);
@@ -289,7 +289,7 @@ const ask = (id, key, extra = {}) => ({ id, target: null, liveData: { op: "fred.
   }
 }
 
-// astra's LIVE691-SEEN-1: a worker's replay state is its tag and highest count, a fixed size however many keys it
+// the correctness review's LIVE691-SEEN-1: a worker's replay state is its tag and highest count, a fixed size however many keys it
 // sends (refused ones, with no adapter, too); past them, an old count or another tag is refused, a higher count asked
 {
   const t = kernel(null);
@@ -386,7 +386,7 @@ for (const [name, act] of [["Stop", (t) => t.k.interrupt()], ["Forget", (t) => t
   ok(answerOf(m2.buffer) === null, "after a Stop: none written");
 }
 
-// astra's LIVE691-REPLAY-1: a request whose key is already open in the frame changes nothing there and isn't
+// the correctness review's LIVE691-REPLAY-1: a request whose key is already open in the frame changes nothing there and isn't
 // forwarded, so the first request's answer, late, still goes to the first buffer and never to the duplicate's; a
 // new key of the same run is forwarded (and replaces the run's earlier one), and the run's end retires it
 {
@@ -447,4 +447,105 @@ for (const [name, act] of [["Stop", (t) => t.k.interrupt()], ["Forget", (t) => t
   const m = ask(k.nextId - 1, "abc.1");
   k.worker.onmessage({ data: m });
   ok(answerOf(m.buffer)?.error === "unavailable", "no adapter: unavailable");
+}
+
+// seaborn.dataset (src/live-data.ts): no adapter needed; the page fetches the one URL the checked name makes, a plain
+// GET with no credentials, referrer or redirect; a 404 is not_found; past its cap, unavailable; kept for the session
+{
+  const fetches = [];
+  let reply = (url) => new Response("total_bill,tip\n1,2\n", { status: 200 });
+  const fetch = async (url, init) => (fetches.push({ url, init }), reply(url, init));
+  const { run, deliver } = kernel(null, { fetch });
+  const id = run();
+  await tick();
+  const dataset = (key, params) => ({ ...ask(id, key), liveData: { op: "seaborn.dataset", params, key } });
+  const a1 = dataset("sns.1", { name: "tips" });
+  deliver(a1);
+  await tick(10);
+  ok(JSON.stringify(answerOf(a1.buffer)) === JSON.stringify({ ok: { text: "total_bill,tip\n1,2\n" } }), "a dataset's text, from the page's fetch");
+  const f = fetches[0];
+  ok(fetches.length === 1 && f.url === "https://raw.githubusercontent.com/mwaskom/seaborn-data/master/tips.csv", "exactly the dataset's URL");
+  ok(f.init.method === "GET" && f.init.credentials === "omit" && f.init.redirect === "error" && f.init.referrerPolicy === "no-referrer" && f.init.body === undefined && f.init.headers === undefined, "a plain GET: no credentials, referrer, redirect, headers or body");
+  // kept: the same name again is answered without a fetch
+  const a2 = dataset("sns.2", { name: "tips" });
+  deliver(a2);
+  await tick(10);
+  ok(answerOf(a2.buffer)?.ok?.text === "total_bill,tip\n1,2\n" && fetches.length === 1, "a dataset read once per session");
+  // refused before any fetch: a name a path or query could be made of, extra parameters (a URL)
+  let n = 3;
+  for (const params of [{ name: "../tips" }, { name: "tips.csv" }, { name: "tips?x" }, { name: "tips", url: "https://example.com/" }, {}]) {
+    const m = dataset(`sns.${n++}`, params);
+    deliver(m);
+    await tick(5);
+    ok(answerOf(m.buffer)?.error === "unavailable", `refused: ${JSON.stringify(params)}`);
+  }
+  ok(fetches.length === 1, "nothing fetched for them");
+  // the repository's answers: a 404, another status, a network error, a body too big, not UTF-8, a control character
+  const cases = [
+    ["missing", () => new Response("404: Not Found", { status: 404 }), "not_found"],
+    ["e500", () => new Response("x", { status: 500 }), "unavailable"],
+    ["redir", () => { throw new TypeError("redirect"); }, "unavailable"],
+    ["huge", () => new Response(new Uint8Array((4 << 20) + 1).fill(97)), "unavailable"],
+    ["latin", () => new Response(new Uint8Array([0x61, 0xff])), "unavailable"],
+    ["ctrl", () => new Response("a\u0000b"), "unavailable"],
+    ["nel", () => new Response('a,"x\u0085y"\n'), "unavailable"],
+  ];
+  for (const [name, r, want] of cases) {
+    reply = r;
+    const m = dataset(`sns.${n++}`, { name });
+    deliver(m);
+    await tick(20);
+    ok(answerOf(m.buffer)?.error === want, `${name}: ${want} (${JSON.stringify(answerOf(m.buffer))?.slice(0, 60)})`);
+  }
+  // (at the byte cap, every quote escaped in its JSON: still within the bridge's buffer, #5822)
+  const quotes = "x\n" + '"'.repeat((4 << 20) - 2);
+  reply = () => new Response(quotes);
+  const q = dataset(`sns.${n++}`, { name: "quotes" });
+  deliver(q);
+  await tick(20);
+  ok(answerOf(q.buffer)?.ok?.text === quotes, "quotes: a dataset at the byte cap, all escapes, answered");
+  // (an error isn't kept: the next ask fetches again)
+  reply = () => new Response("a\n1\n");
+  const again = dataset(`sns.${n++}`, { name: "missing" });
+  deliver(again);
+  await tick(10);
+  ok(answerOf(again.buffer)?.ok?.text === "a\n1\n", "a dataset not found before is asked again");
+  // FRED still needs its adapter: none here, unavailable, nothing fetched
+  const before = fetches.length;
+  const fred = ask(id, `sns.${n++}`);
+  deliver(fred);
+  await tick(5);
+  ok(answerOf(fred.buffer)?.error === "unavailable" && fetches.length === before, "FRED without an adapter: unavailable, nothing fetched");
+}
+
+// a dataset's fetch past the deadline is aborted (its signal) and answers timeout
+{
+  let signal = null;
+  const fetch = (url, init) => ((signal = init.signal), new Promise((_, rej) => init.signal.addEventListener("abort", () => rej(new DOMException("aborted", "AbortError")))));
+  const { run, deliver } = kernel(null, { fetch, deadlineMs: 30 });
+  const id = run();
+  await tick();
+  const m = { ...ask(id, "dl.1"), liveData: { op: "seaborn.dataset", params: { name: "tips" }, key: "dl.1" } };
+  deliver(m);
+  await tick(80);
+  ok(answerOf(m.buffer)?.error === "timeout" && signal?.aborted === true, "past the deadline: timeout, the fetch aborted");
+}
+
+// every dataset of a session kept: the first again after seventeen others, not fetched again
+{
+  const fetches = [];
+  const fetch = async (url) => (fetches.push(url), new Response(`u\n${url}\n`));
+  const { run, deliver } = kernel(null, { fetch });
+  const id = run();
+  await tick();
+  const ask1 = (key, name) => ({ ...ask(id, key), liveData: { op: "seaborn.dataset", params: { name }, key } });
+  for (let i = 0; i < 18; i++) {
+    const m = ask1(`kk.${i + 1}`, `d${i}`);
+    deliver(m);
+    await tick(10);
+  }
+  const m = ask1("kk.19", "d0");
+  deliver(m);
+  await tick(10);
+  ok(fetches.length === 18 && answerOf(m.buffer)?.ok?.text === "u\nhttps://raw.githubusercontent.com/mwaskom/seaborn-data/master/d0.csv\n", `the first of 18 datasets kept (${fetches.length} fetches)`);
 }

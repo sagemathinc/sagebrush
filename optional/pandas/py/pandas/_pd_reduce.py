@@ -15,6 +15,7 @@ numpy returns a 0-d array where NumPy returns a scalar (a known bug), so
 each result is taken with [()].
 """
 
+import decimal
 import functools
 import operator
 
@@ -23,17 +24,61 @@ import numpy as np
 from ._pd_column import Column
 from ._pd_dtypes import STR, INTS, FLOATS, is_missing
 
-__all__ = ["check_args", "reduce_column", "truth_column", "compare", "logical"]
+__all__ = ["check_args", "numpy_keywords", "reduce_column", "moment_column", "truth_column", "compare", "logical",
+           "cumulative_column", "arg_column", "round_column"]
 
 
 def _unsupported(what):
     return NotImplementedError("pandas.%s is not in Sagebrush's pandas 0.x subset" % what)
 
 
-def check_args(name, axis, kwargs, min_count=0):
+# (pandas' NumPy compatibility, pandas.compat.numpy.function: the keywords a NumPy function hands a pandas method, np.sum
+# its out=, say, each taken at its default only)
+_SUM = {"dtype": None, "out": None, "axis": None, "keepdims": False, "initial": None}
+_MINMAX = {"axis": None, "dtype": None, "out": None, "keepdims": False}
+_LOGICAL = {"out": None, "keepdims": False}
+_CUM = {"dtype": None, "out": None}
+_DDOF = {"dtype": None, "out": None, "keepdims": False}
+_NUMPY_KEYWORDS = {"sum": _SUM, "prod": _SUM, "mean": _SUM, "min": _MINMAX, "max": _MINMAX, "std": _DDOF, "var": _DDOF,
+                   "any": _LOGICAL, "all": _LOGICAL, "cumsum": _CUM, "cumprod": _CUM, "argmax": {"out": None},
+                   "argmin": {"out": None}, "round": {"out": None}}
+
+
+def numpy_keywords(fname, kwargs):
+    """pandas' validation of the keywords NumPy passes on to its method
+    fname: a keyword it doesn't know a TypeError, one away from its default
+    a ValueError, as pandas'."""
+    defaults = _NUMPY_KEYWORDS[fname]
+    # (pandas' argmin validates with argmax's name, so its errors say argmax())
+    fname = "argmax" if fname == "argmin" else fname
+    for k in kwargs:
+        if k not in defaults:
+            raise TypeError("%s() got an unexpected keyword argument '%s'" % (fname, k))
+    for k, v in kwargs.items():
+        d = defaults[k]
+        if (v is None) != (d is None):
+            same = False
+        else:
+            # (pandas compares with ==, and with `is` where that gives no bool)
+            try:
+                same = v == d
+                if isinstance(same, np.ndarray) and same.ndim == 0:
+                    same = same[()]
+                if not isinstance(same, (bool, np.bool_)):
+                    raise ValueError
+            except ValueError:
+                same = v is d
+        if not same:
+            raise ValueError("the '%s' parameter is not supported in the pandas implementation of %s()" % (k, fname))
+
+
+def check_args(name, axis, kwargs, min_count=0, axes=(None, 0, "index")):
     if kwargs:
-        raise _unsupported("%s(%s=)" % (name, ", ".join(sorted(kwargs))))
-    if axis not in (None, 0, "index"):
+        fname = name.rsplit(".", 1)[-1]
+        if fname not in _NUMPY_KEYWORDS:
+            raise _unsupported("%s(%s=)" % (name, ", ".join(sorted(kwargs))))
+        numpy_keywords(fname, kwargs)
+    if axis not in axes:
         raise _unsupported("%s(axis=%r)" % (name, axis))
     if min_count != 0:
         raise _unsupported("%s(min_count=)" % name)
@@ -83,7 +128,15 @@ def reduce_column(col, op, skipna):
         if op == "sum":
             if d.startswith("uint"):
                 return np.uint64(int(_scalar(v.astype("uint64").sum())) if len(v) else 0)
-            return np.int64(int(_scalar(v.astype("int64").sum())) if len(v) else 0)
+            try:
+                return np.int64(int(_scalar(v.astype("int64").sum())) if len(v) else 0)
+            except NotImplementedError:
+                # (Sagebrush's numpy refuses an int64 sum passing 2**53 on the way: summed exactly, as numpy's int64
+                # sum is when it doesn't wrap, so [2**53, 1, -2**53] gives 1; a sum itself beyond 2**53 still refuses)
+                r = sum(int(x) for x in v.tolist())
+                if abs(r) > 2 ** 53:
+                    raise
+                return np.int64(r)
         if op == "mean":
             return float("nan") if not len(v) else np.float64(float(_scalar(v.astype("float64").mean())))
         if not len(v):
@@ -96,20 +149,27 @@ def reduce_column(col, op, skipna):
         v = col._pd_values
         if not len(v):
             return np.float64(0.0) if op == "sum" else float("nan")
-        if skipna:
-            v = v[~(v != v)]
-            if not len(v):
+        mask = v != v
+        nmissing = int(_scalar(mask.sum()))
+        if skipna and nmissing:
+            if nmissing == len(v):
                 # (all missing: the sum 0.0 and min/max NaN are NumPy's; the
                 # mean is a Python float, as for no values)
                 if op == "mean":
                     return float("nan")
                 return np.float64(0.0 if op == "sum" else float("nan"))
-        elif len(v) and bool(_scalar((v != v).any())):
+            if op in ("sum", "mean"):
+                # (pandas' nanops: the missing values filled with 0 in place, then numpy's pairwise sum of them all
+                # (over the count for the mean), so the order of the additions is the row's, NaN or not)
+                filled = v.copy()
+                filled[mask] = 0.0
+                r = float(_scalar(filled.sum()))
+                return np.float64(r if op == "sum" else r / (len(v) - nmissing))
+            v = v[~mask]
+        elif nmissing:
             return np.float64(float("nan"))
         if op == "sum":
-            return np.float64(float(_scalar(v.sum())) if len(v) else 0.0)
-        if not len(v):
-            return float("nan")
+            return np.float64(float(_scalar(v.sum())))
         r = v.mean() if op == "mean" else (v.min() if op == "min" else v.max())
         return np.float64(float(_scalar(r)))
     # (str and object: Python values)
@@ -118,13 +178,19 @@ def reduce_column(col, op, skipna):
         raise TypeError("Cannot perform reduction 'mean' with string dtype")
     if skipna:
         vals = [x for x in vals if not is_missing(x)]
-    elif any(is_missing(x) for x in vals):
-        return float("nan")
+    elif any(is_missing(x) and (op != "sum" or not isinstance(x, (complex, np.complexfloating, decimal.Decimal)))
+             for x in vals):
+        # (pandas sums complex and Decimal NaNs with the rest: (nan+1j) + 1j is (nan+2j), not a float NaN; an object
+        # mean's NaN is NumPy's)
+        return np.float64(float("nan")) if op == "mean" else float("nan")
     if d is STR:
         if op == "mean":
             raise TypeError("Cannot perform reduction 'mean' with string dtype")
         if op == "sum":
             return "".join(vals)
+    if op == "mean" and not vals:
+        # (no values, or only missing ones: NaN, as for any other dtype)
+        return float("nan")
     if op == "mean":
         raise NotImplementedError("pandas.Series.mean of an object Series is not in Sagebrush's pandas 0.x subset")
     if not vals:
@@ -308,3 +374,186 @@ def logical(col, right, op):
     else:
         r = a ^ b
     return Column("bool", np.asarray(r, dtype=bool))
+
+
+# --- prod, std, var, cumsum, cumprod, argmax, argmin, round --------------
+
+def _wrapped(r, unsigned):
+    # (an exact integer product as NumPy's int64 or uint64 product loop leaves it: modulo 2**64)
+    r %= 2 ** 64
+    return np.uint64(r) if unsigned else np.int64(r - 2 ** 64 if r >= 2 ** 63 else r)
+
+
+def _numeric(col, op):
+    d = col.dtype
+    if d is STR:
+        raise TypeError("Cannot perform reduction '%s' with string dtype" % op)
+    if not (d in INTS or d in FLOATS or d == "bool"):
+        raise _unsupported("Series.%s of a %s column" % (op, d))
+    return d
+
+
+def bool_skipna(skipna):
+    """pandas' validate_bool_kwarg for skipna (sum, prod, std, var, ...)."""
+    if not isinstance(skipna, (bool, np.bool_)):
+        raise ValueError('For argument "skipna" expected type bool, received type %s.' % type(skipna).__name__)
+    return bool(skipna)
+
+
+def cumulative_skipna(skipna, fname):
+    """pandas' cumsum/cumprod skipna: None is True; any other value that
+    isn't a bool is taken as NumPy's dtype argument, refused as pandas
+    refuses it."""
+    if skipna is None:
+        return True
+    if not isinstance(skipna, (bool, np.bool_)):
+        raise ValueError("the 'dtype' parameter is not supported in the pandas implementation of %s()" % fname)
+    return bool(skipna)
+
+
+def numeric_scalars_column(vals):
+    """A frame reduction's results, one numpy number per column, of
+    different dtypes: a column of NumPy's promotion of them (uint64 with
+    int64 float64, uint8 with int64 int64), as pandas types its result;
+    None where they aren't all numpy numbers, or are of one dtype. A uint64
+    result is outside the subset: refused."""
+    if not vals or not all(isinstance(v, (np.integer, np.floating)) for v in vals):
+        return None
+    kinds = set(type(v) for v in vals)
+    if len(kinds) < 2:
+        return None
+    d = str(np.result_type(*kinds))
+    if d not in INTS and d not in FLOATS:
+        raise _unsupported("a frame reduction whose result is %s" % d)
+    return Column(d, np.array([v.item() for v in vals], dtype=d))
+
+
+def moment_column(col, op, skipna, ddof=1, min_count=0):
+    """Series.prod, std or var of one column, as pandas 3.1's nanops
+    (nanprod, nanvar, nanstd; measured on the oracle):
+
+    - prod: an integer or bool column's product in int64 (uint64 when
+      unsigned), wrapping as NumPy's; a float column's in its own dtype, its
+      missing values taken as 1 (with skipna=False, NaN); fewer values than
+      min_count NaN (np.float32 or np.float64 for a float column, else a
+      Python float);
+    - var: the values in float64 (a float column's missing ones skipped, or
+      with skipna=False making it NaN), their mean, the squared deviations
+      summed over count - ddof (NaN when count <= ddof), back to a float
+      column's dtype; std its root; no values a Python float NaN;
+    - str: pandas' TypeError; datetime, category and object columns refused."""
+    d = _numeric(col, op)
+    v = col._pd_values
+    floats = d in FLOATS
+    mask = (v != v) if floats and skipna else None
+    missing = int(_scalar(mask.sum())) if mask is not None else 0
+    if op == "prod":
+        if floats:
+            if missing:
+                v = v.copy()
+                v[mask] = 1
+            r = _scalar(v.prod())
+            r = np.float32(r) if d == "float32" else np.float64(r)
+        else:
+            r = functools.reduce(operator.mul, (int(x) for x in v.tolist()), 1)
+            r = _wrapped(r, d.startswith("uint"))
+        if min_count > 0 and len(v) - missing < min_count:
+            return np.float32("nan") if d == "float32" else np.float64("nan") if d == "float64" else float("nan")
+        return r
+    if not len(v):
+        return float("nan")
+    count = len(v) - missing
+    if float(count) <= ddof:  # (pandas' count is a float: a ddof of None its TypeError)
+        var = float("nan")
+    else:
+        work = v.astype("float64")
+        if missing:
+            work[mask] = 0.0
+        with np.errstate(all="ignore"):
+            avg = np.float64(_scalar(work.sum())) / np.float64(count)
+        sqr = (avg - work) ** 2
+        if missing:
+            sqr[mask] = 0.0
+        with np.errstate(all="ignore"):
+            var = float(np.float64(_scalar(sqr.sum())) / np.float64(count - ddof))
+    r = np.float32(var) if d == "float32" else np.float64(var)
+    return np.sqrt(r) if op == "std" else r
+
+
+def cumulative_column(col, op, skipna, name):
+    """Series.cumsum or cumprod of one column (op "sum" or "prod"), as
+    pandas 3.1 (measured on the oracle): an integer or bool column's in int64
+    (an unsigned one's is uint64, not in the subset: refused); a float
+    column's in its own dtype, its missing values left missing and skipped
+    (with skipna=False, NaN from the first one on); a str column's cumprod
+    pandas' TypeError (its cumsum, which concatenates, refused); others
+    refused."""
+    d = col.dtype
+    if d is STR and op == "prod":
+        raise TypeError("operation 'cumprod' not supported for dtype 'str'")
+    f = np.cumsum if op == "sum" else np.cumprod
+    v = col._pd_values
+    if d in FLOATS:
+        mask = v != v
+        if skipna and bool(mask.any()):
+            filled = v.copy()
+            filled[mask] = 0 if op == "sum" else 1
+            r = f(filled)
+            r[mask] = np.nan
+            return Column(d, r)
+        return Column(d, f(v))
+    if d == "bool" or (d in INTS and not d.startswith("uint")):
+        return Column("int64", f(v.astype("int64")))
+    raise _unsupported("%s of a %s column" % (name, d))
+
+
+def arg_column(col, op, skipna):
+    """Series.argmax or argmin (op "max" or "min") of one column, as pandas
+    3.1's nanargmax: the position of the first largest (smallest) value,
+    missing values skipped; pandas' ValueErrors for no values, for a missing
+    value with skipna=False and for all missing; numbers, bools and str
+    without missing values, others refused."""
+    name = "arg" + op
+    v = col._pd_values
+    if not len(v):
+        raise ValueError("attempt to get %s of an empty sequence" % name)
+    d = col.dtype
+    if d in FLOATS:
+        mask = v != v
+        if bool(mask.any()):
+            if not skipna:
+                raise ValueError("Encountered an NA value with skipna=False")
+            if bool(mask.all()):
+                raise ValueError("Encountered all NA values")
+            # (as pandas: the first largest (smallest) of the values present, a missing one never winning a tie)
+            keep = [i for i, m in enumerate(mask.tolist()) if not m]
+            sub = v[np.array(keep, dtype=np.int64)]
+            return np.int64(keep[int(_scalar(np.argmax(sub) if op == "max" else np.argmin(sub)))])
+        return np.int64(int(_scalar(np.argmax(v) if op == "max" else np.argmin(v))))
+    if d in INTS or d == "bool":
+        return np.int64(int(_scalar(np.argmax(v) if op == "max" else np.argmin(v))))
+    if d is STR and not bool(col.isna().any()):
+        best = 0
+        for i in range(1, len(v)):
+            if (v[i] > v[best]) if op == "max" else (v[i] < v[best]):
+                best = i
+        return np.int64(best)
+    raise _unsupported("Series.%s of a %s column" % (name, "str with missing values" if d is STR else d))
+
+
+def round_column(col, decimals, frame=False):
+    """Series.round of one column, as pandas 3.1: a float column rounded as
+    NumPy rounds it (half to even), in its own dtype; an integer one too
+    for negative decimals, else unchanged; bool and str unchanged; others
+    refused (a frame's left as they are, as DataFrame.round leaves its
+    non-numeric columns)."""
+    d = col.dtype
+    v = col._pd_values
+    if d in FLOATS or d in INTS:
+        # (pandas rounds the values with NumPy's round, which takes decimals as an index: 1.5 its TypeError; an integer
+        # column with decimals >= 0 comes back unchanged)
+        decimals = operator.index(decimals)
+        return Column(d, np.round(v, decimals) if d in FLOATS or decimals < 0 else v.copy())
+    if d in INTS or d == "bool" or d is STR or frame:
+        return col.copy()
+    raise _unsupported("Series.round of a %s column" % d)

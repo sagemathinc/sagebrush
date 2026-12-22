@@ -301,5 +301,83 @@ lifecycle("keyword-only default", ["a", "*r", "k:"], ["a", "*r", "k:="], ["a", "
   }
 }
 
+// --stamp and --verify-stamp, end to end: the stamp of a base on this build passes the verification as its commit's
+// child; a tampered surface, a level jump and an unchanged surface are told apart
+{
+  const dir = mkdtempSync(join(tmpdir(), "sb-core-api-stamp-"));
+  const script = join(dirname(fileURLToPath(import.meta.url)), "core-api-surface.mjs");
+  const env = { ...process.env, CORE_API_ROOT: dir, CORE_API_GENERATED: join(dir, "generated.json") };
+  const run = (...args) => spawnSync(process.execPath, [script, ...args], { cwd: dir, env, encoding: "utf8" });
+  const git = (...args) => execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@t", ...args], { cwd: dir, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });
+  try {
+    mkdirSync(join(dir, "src"));
+    writeFileSync(join(dir, "core-api-surface.json"), JSON.stringify({ format: "sagebrush-core-api", api: 1, level: 61, prefixes: [], modules: { m: { since: 1, names: { f: { kind: "function", since: 1, params: sig(["a"], 1) } } } }, removed: {} }));
+    writeFileSync(join(dir, "src", "pkgset.ts"), "export const CORE_API = 1;\nexport const CORE_API_LEVEL = 61;\n");
+    writeFileSync(env.CORE_API_GENERATED, JSON.stringify({ ...generated(["a", "grow="]), failed: {} }));
+    git("init", "-q");
+    git("add", "core-api-surface.json", "src/pkgset.ts");
+    git("commit", "-q", "-m", "base");
+    writeFileSync(join(dir, "other.txt"), "x\n");
+    git("add", "other.txt");
+    git("commit", "-q", "-m", "an ordinary change");
+    const same = run("--verify-stamp");
+    check("CLI: --verify-stamp on an unchanged surface passes, verifying nothing", same.status === 0 && same.stdout.includes("unchanged"), same.stdout + same.stderr);
+    const add = run("--check");
+    check("CLI: --check reports an addition without failing", add.status === 0 && add.stdout.includes("recorded at level 62 after the merge"), add.stdout + add.stderr);
+    const st = run("--stamp");
+    check("CLI: --stamp records level 62 and sets CORE_API_LEVEL", st.status === 0 && readFileSync(join(dir, "src", "pkgset.ts"), "utf8").includes("CORE_API_LEVEL = 62;"), st.stdout + st.stderr);
+    git("commit", "-q", "-am", "stamp");
+    const ok1 = run("--verify-stamp");
+    check("CLI: the stamp passes --verify-stamp", ok1.status === 0 && ok1.stdout.includes("exactly the stamp"), ok1.stdout + ok1.stderr);
+    // (tampered: a since moved)
+    const rec = JSON.parse(readFileSync(join(dir, "core-api-surface.json"), "utf8"));
+    rec.modules.m.names.f.params[1].since = 1;
+    writeFileSync(join(dir, "core-api-surface.json"), JSON.stringify(rec).replace(/},"/g, '},\n"') + "\n");
+    git("commit", "-q", "-am", "tampered");
+    git("reset", "-q", "--soft", "HEAD~2");
+    git("commit", "-q", "-m", "a tampered stamp");
+    const bad = run("--verify-stamp");
+    check("CLI: a tampered stamp fails --verify-stamp", bad.status === 1 && bad.stderr.includes("isn't the stamp this build makes"), bad.stdout + bad.stderr);
+    // (a level jump: the file at 63)
+    git("reset", "-q", "--hard", "HEAD~1");
+    run("--stamp");
+    writeFileSync(join(dir, "src", "pkgset.ts"), "export const CORE_API = 1;\nexport const CORE_API_LEVEL = 63;\n");
+    git("commit", "-q", "-am", "jump");
+    const jump = run("--verify-stamp");
+    check("CLI: a CORE_API_LEVEL other than the parent's + 1 fails", jump.status === 1 && jump.stderr.includes("the stamp's level is 62"), jump.stdout + jump.stderr);
+    // (a track's master sync, Codex #6215 r1, 1: master stamped twice (62, then 63) while the track went on; the track
+    //  merges master in.  Its surface is master's, two levels past its first parent's: --verify-stamp passes it as a
+    //  master sync, by the same predicate as --pr-check; with its surface edited, or no master ref, it fails)
+    git("reset", "-q", "--hard", "HEAD~1");
+    git("checkout", "-q", "-B", "master");
+    git("checkout", "-q", "-B", "track", "HEAD~1");
+    writeFileSync(join(dir, "track.txt"), "t\n");
+    git("add", "track.txt");
+    git("commit", "-q", "-m", "track work");
+    git("checkout", "-q", "master");
+    run("--stamp");
+    git("commit", "-q", "-am", "master's stamp 62");
+    const r63 = JSON.parse(readFileSync(join(dir, "core-api-surface.json"), "utf8"));
+    r63.level = 63;
+    writeFileSync(join(dir, "core-api-surface.json"), JSON.stringify(r63) + "\n");
+    writeFileSync(join(dir, "src", "pkgset.ts"), "export const CORE_API = 1;\nexport const CORE_API_LEVEL = 63;\n");
+    git("commit", "-q", "-am", "master's stamp 63");
+    git("checkout", "-q", "track");
+    git("merge", "-q", "--no-ff", "--no-edit", "master");
+    const sync = spawnSync(process.execPath, [script, "--verify-stamp"], { cwd: dir, env: { ...env, CORE_API_MASTER_REF: "master" }, encoding: "utf8" });
+    check("CLI: a master sync two stamps ahead of its first parent passes --verify-stamp", sync.status === 0 && sync.stdout.includes("master sync"), sync.stdout + sync.stderr);
+    const noref = spawnSync(process.execPath, [script, "--verify-stamp"], { cwd: dir, env: { ...env, CORE_API_MASTER_REF: "no-such-ref" }, encoding: "utf8" });
+    check("CLI: the same sync with no master ref fails closed", noref.status === 1, noref.stdout + noref.stderr);
+    writeFileSync(join(dir, "src", "pkgset.ts"), "export const CORE_API = 2;\nexport const CORE_API_LEVEL = 63;\n");
+    git("commit", "-q", "-am", "edit");
+    git("reset", "-q", "--soft", "HEAD~1");
+    git("commit", "-q", "--amend", "--no-edit");
+    const edited = spawnSync(process.execPath, [script, "--verify-stamp"], { cwd: dir, env: { ...env, CORE_API_MASTER_REF: "master" }, encoding: "utf8" });
+    check("CLI: a sync whose pkgset.ts isn't master's fails --verify-stamp", edited.status === 1, edited.stdout + edited.stderr);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+}
+
 console.log(`test-core-api-surface: ${passed} passed, ${failures} failed`);
 if (failures) process.exit(1);

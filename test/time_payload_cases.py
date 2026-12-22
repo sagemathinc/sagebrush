@@ -1,5 +1,5 @@
 # C-boundary payloads and argument conversions of time and datetime (S2;
-# astra's CORR-DCB-2..4 and CORR-A7A-1..3 repros first, then more): a float,
+# the correctness review's CORR-DCB-2..4 and CORR-A7A-1..3 repros first, then more): a float,
 # int, str or tuple subclass's own value is read, its methods unused; each
 # integer argument converted once, in CPython's order; replace()'s and
 # combine()'s None and True are values. Compared with CPython 3.14.
@@ -177,7 +177,7 @@ tp = TP((1, 2))
 show('tuple subclass copy', lambda: (tuple(tp), type(tuple(tp)).__name__, tuple(tp) is tp))
 show('list of tuple subclass iter', lambda: list(TupleIter((1, 2))))
 
-# ---- datetime's constructors: every integer argument converted, in order, before any check (astra's note on 6f3746ea)
+# ---- datetime's constructors: every integer argument converted, in order, before any check (the correctness review's note on 6f3746ea)
 calls = []
 class C:
     def __init__(s, v, t): s.v, s.t = v, t

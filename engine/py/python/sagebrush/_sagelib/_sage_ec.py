@@ -13,103 +13,12 @@ Elliptic Curves (2nd ed.), 3.2 and 2.11.
 import math as _m
 import cmath as _cm
 from fractions import Fraction as _F
+# (the local data, minimal models and torsion live in _sage_ec_local, a smaller
+# module the cheap calls load alone; their names stay importable from here)
+from _sage_ec_local import (_add, _b, _c, _change, _cubic_roots_mod, _disc, _factor_int, _int_roots_cubic, _inv, _legendre, _nl_torsion, _quadratic, _v, add, from_j, integral_scale, local_data, minimal_model, reduced_model, tate, torsion_order)
 
 
 # ------------------------------------------------------------------ helpers
-
-def _v(n, p):
-    """p-adic valuation of an integer (infinity for 0)."""
-    if n == 0:
-        return 10 ** 9
-    k = 0
-    while n % p == 0:
-        n //= p
-        k += 1
-    return k
-
-
-def _b(a):
-    a1, a2, a3, a4, a6 = a
-    b2 = a1 * a1 + 4 * a2
-    b4 = 2 * a4 + a1 * a3
-    b6 = a3 * a3 + 4 * a6
-    b8 = a1 * a1 * a6 + 4 * a2 * a6 - a1 * a3 * a4 + a2 * a3 * a3 - a4 * a4
-    return b2, b4, b6, b8
-
-
-def _c(a):
-    b2, b4, b6, b8 = _b(a)
-    return b2 * b2 - 24 * b4, -b2 ** 3 + 36 * b2 * b4 - 216 * b6
-
-
-def _disc(a):
-    b2, b4, b6, b8 = _b(a)
-    return -b2 * b2 * b8 - 8 * b4 ** 3 - 27 * b6 * b6 + 9 * b2 * b4 * b6
-
-
-def _change(a, r, s, t):
-    """The model for x = x' + r, y = y' + s x' + t (u = 1)."""
-    a1, a2, a3, a4, a6 = a
-    return (a1 + 2 * s,
-            a2 - s * a1 + 3 * r - s * s,
-            a3 + r * a1 + 2 * t,
-            a4 - s * a3 + 2 * r * a2 - (t + r * s) * a1 + 3 * r * r - 2 * s * t,
-            a6 + r * a4 + r * r * a2 + r ** 3 - t * a3 - t * t - r * t * a1)
-
-
-def _inv(x, p):
-    return pow(x % p, -1, p)
-
-
-def _legendre(a, p):
-    a %= p
-    if a == 0:
-        return 0
-    return 1 if pow(a, (p - 1) // 2, p) == 1 else -1
-
-
-def _quadratic(A, B, C, p):
-    """For A X^2 + B X + C mod p with A a unit: (distinct roots?, roots in F_p?, the double root)."""
-    if p == 2:
-        if B % 2:
-            # X^2 + X + C/A: roots in F_2 iff C even
-            return True, C % 2 == 0, None
-        # (X + r)^2 with r^2 = C/A
-        return False, True, C % 2
-    d = (B * B - 4 * A * C) % p
-    if d:
-        return True, _legendre(d, p) == 1, None
-    return False, True, (-B * _inv(2 * A, p)) % p
-
-
-def _factor_int(n):
-    from sage_all import factor
-    return [(int(p), int(e)) for p, e in factor(abs(n))]
-
-
-def _cubic_roots_mod(c2, c1, c0, p):
-    """Roots of T^3 + c2 T^2 + c1 T + c0 mod p with multiplicities, as {root: mult}."""
-    if p < 2000:
-        roots = {}
-        rem = [1, c2 % p, c1 % p, c0 % p]
-        for x in range(p):
-            # synthetic division repeatedly
-            while len(rem) > 1:
-                q, r = [rem[0]], rem[0]
-                for c in rem[1:]:
-                    r = (r * x + c) % p
-                    q.append(r)
-                if q[-1] != 0:
-                    break
-                rem = q[:-1]
-                roots[x] = roots.get(x, 0) + 1
-        return roots
-    from _sagebrush_lib._engine import call
-    out = {}
-    for g, e in call("factor_mod", f=[str(c0), str(c1), str(c2), "1"], p=int(p)):
-        if len(g) == 2:  # monic linear: g0 + T
-            out[(-int(g[0])) % p] = out.get((-int(g[0])) % p, 0) + e
-    return out
 
 
 # ------------------------------------------------------------------ Tate's algorithm
@@ -117,251 +26,7 @@ def _cubic_roots_mod(c2, c1, c0, p):
 _KODAIRA = {"I0": "I0", "II": "II", "III": "III", "IV": "IV", "I0*": "I0*", "IV*": "IV*", "III*": "III*", "II*": "II*"}
 
 
-def tate(a, p):
-    """Tate's algorithm at p for an integral model a = (a1, ..., a6).
-    Returns (kodaira symbol, conductor exponent f_p, Tamagawa number c_p,
-    the number k of times the model was scaled by p (so that the minimal
-    discriminant has valuation v_p(Delta) - 12 k))."""
-    a = tuple(int(x) for x in a)
-    k = 0
-    while True:
-        D = _disc(a)
-        vD = _v(D, p)
-        if vD == 0:
-            return "I0", 0, 1, k
-        b2, b4, b6, b8 = _b(a)
-        c4, c6 = _c(a)
-        a1, a2, a3, a4, a6 = a
-        # step 2: move the singular point to (0, 0)
-        if p == 2:
-            if b2 % 2 == 0:
-                r = a4 % 2
-                t = (r * (1 + a2 + a4) + a6) % 2
-            else:
-                r = a3 % 2
-                t = (r + a4) % 2
-        elif p == 3:
-            r = (-b6) % 3 if b2 % 3 == 0 else (-b2 * b4) % 3
-            t = (a1 * r + a3) % 3
-        else:
-            if c4 % p == 0:
-                r = (-b2 * _inv(12, p)) % p
-            else:
-                r = (-(c6 + b2 * c4) * _inv(12 * c4, p)) % p
-            t = (-(a1 * r + a3) * _inv(2, p)) % p
-        a = _change(a, r, 0, t)
-        a1, a2, a3, a4, a6 = a
-        assert a3 % p == 0 and a4 % p == 0 and a6 % p == 0, "Tate step 2"
-        b2, b4, b6, b8 = _b(a)
-        if b2 % p:
-            # multiplicative: I_n
-            n = vD
-            dist, split, _ = _quadratic(1, a1, -a2, p)
-            c = n if split else (2 if n % 2 == 0 else 1)
-            return "I%d" % n, 1, c, k
-        if _v(a6, p) < 2:
-            return "II", vD, 1, k
-        if _v(b8, p) < 3:
-            return "III", vD - 1, 2, k
-        if _v(b6, p) < 3:
-            dist, split, _ = _quadratic(1, a3 // p, -(a6 // (p * p)), p)
-            return "IV", vD - 2, (3 if split else 1), k
-        # step 6: p | a1, a2; p^2 | a3, a4; p^3 | a6
-        if p == 2:
-            s = a2 % 2
-            t = 2 * ((a6 // 4) % 2)
-        else:
-            s = (-a1 * _inv(2, p)) % p
-            t = (-a3 * _inv(2, p * p)) % (p * p)
-        a = _change(a, 0, s, t)
-        a1, a2, a3, a4, a6 = a
-        assert a1 % p == 0 and a2 % p == 0 and a3 % (p * p) == 0 and a4 % (p * p) == 0 and a6 % p ** 3 == 0, "Tate step 6"
-        roots = _cubic_roots_mod(a2 // p, a4 // (p * p), a6 // p ** 3, p)
-        mults = sorted(roots.values())
-        nroots = len(roots)
-        # distinct roots in an algebraic closure: the cubic's discriminant
-        P2, P1, P0 = a2 // p, a4 // (p * p), a6 // p ** 3
-        dP = (18 * P2 * P1 * P0 - 4 * P2 ** 3 * P0 + P2 * P2 * P1 * P1 - 4 * P1 ** 3 - 27 * P0 * P0) % p
-        if dP:
-            return "I0*", vD - 4, 1 + nroots, k
-        if mults != [3]:
-            # I_n^*: a simple and a double root; put the double root at 0
-            dbl = [x for x, mlt in roots.items() if mlt == 2][0]
-            a = _change(a, dbl * p, 0, 0)
-            a1, a2, a3, a4, a6 = a
-            n = 1
-            j = 1
-            while True:
-                if n % 2 == 1:
-                    # Y^2 + (a3 / p^(j+1)) Y - a6 / p^(2j+2)
-                    py = p ** (j + 1)
-                    dist, split, rt = _quadratic(1, a3 // py, -(a6 // (py * py)), p)
-                    if dist:
-                        c = 4 if split else 2
-                        break
-                    a = _change(a, 0, 0, rt * py)
-                    a1, a2, a3, a4, a6 = a
-                else:
-                    # (a2 / p) X^2 + (a4 / p^(j+2)) X + a6 / p^(2j+3)
-                    px = p ** (j + 1)
-                    dist, split, rt = _quadratic(a2 // p, a4 // (p * px), a6 // (p * px * px), p)
-                    if dist:
-                        c = 4 if split else 2
-                        break
-                    a = _change(a, rt * px, 0, 0)
-                    a1, a2, a3, a4, a6 = a
-                    j += 1
-                n += 1
-            return "I%d*" % n, vD - 4 - n, c, k
-        # a triple root: move it to 0
-        tr = list(roots.keys())[0]
-        a = _change(a, tr * p, 0, 0)
-        a1, a2, a3, a4, a6 = a
-        dist, split, rt = _quadratic(1, a3 // (p * p), -(a6 // p ** 4), p)
-        if dist:
-            return "IV*", vD - 6, (3 if split else 1), k
-        a = _change(a, 0, 0, rt * p * p)
-        a1, a2, a3, a4, a6 = a
-        if _v(a4, p) < 4:
-            return "III*", vD - 7, 2, k
-        if _v(a6, p) < 6:
-            return "II*", vD - 8, 1, k
-        # not minimal: scale by p
-        a = (a1 // p, a2 // p ** 2, a3 // p ** 3, a4 // p ** 4, a6 // p ** 6)
-        k += 1
-
-
-def minimal_model(a):
-    """A global minimal model, reduced as in Cremona (a1, a3 in {0, 1},
-    a2 in {-1, 0, 1}), and its local data {p: (kodaira, f_p, c_p)}."""
-    a = tuple(int(x) for x in a)
-    D = _disc(a)
-    u = 1
-    for p, _ in _factor_int(D):
-        k = tate(a, p)[3]
-        u *= p ** k
-    c4, c6 = _c(a)
-    c4, c6 = c4 // u ** 4, c6 // u ** 6
-    # Cremona's reduced model from (c4, c6)
-    b2 = (-c6) % 12
-    if b2 > 6:
-        b2 -= 12
-    b4 = (b2 * b2 - c4) // 24
-    b6 = (-b2 ** 3 + 36 * b2 * b4 - c6) // 216
-    a1 = b2 % 2
-    a3 = b6 % 2
-    a2 = (b2 - a1) // 4
-    a4 = (b4 - a1 * a3) // 2
-    a6 = (b6 - a3) // 4
-    m = (a1, a2, a3, a4, a6)
-    assert _c(m) == (c4, c6), "minimal model"
-    return m
-
-
-def local_data(a):
-    """{p: (kodaira, f_p, c_p)} for the bad primes of a (minimal) model."""
-    out = {}
-    for p, _ in _factor_int(_disc(a)):
-        kod, f, c, k = tate(a, p)
-        out[p] = (kod, f, c)
-    return out
-
-
 # ------------------------------------------------------------------ torsion
-
-def _add(P, Q, A):
-    """Group law on y^2 = x^3 + A x + B (affine points as Fractions, None = O)."""
-    if P is None:
-        return Q
-    if Q is None:
-        return P
-    x1, y1 = P
-    x2, y2 = Q
-    if x1 == x2:
-        if y1 == -y2:
-            return None
-        lam = (3 * x1 * x1 + A) / (2 * y1)
-    else:
-        lam = (y2 - y1) / (x2 - x1)
-    x3 = lam * lam - x1 - x2
-    return (x3, lam * (x1 - x3) - y1)
-
-
-def _int_roots_cubic(A, C):
-    """Integer roots of x^3 + A x + C (exactly, by factoring over Z)."""
-    from _sagebrush_lib._engine import call
-    if C == 0:
-        roots = {0}
-        # x^2 + A
-        r = _m.isqrt(-A) if A <= 0 else -1
-        if r >= 0 and r * r == -A:
-            roots |= {r, -r}
-        return roots
-    roots = set()
-    for g, e in call("factor", f=[str(C), str(A), "0", "1"])["factors"]:
-        if len(g) == 2 and int(g[1]) == 1:
-            roots.add(-int(g[0]))
-    return roots
-
-
-def _nl_torsion(a):
-    """The points of finite order but O, exactly: Nagell-Lutz on
-    y^2 = x^3 - 27 c4 x - 54 c6 (whose c4, c6 and discriminant a translated
-    model shares with its minimal one), as (A, [(X, Y), ...])."""
-    c4, c6 = _c(a)
-    A, B = -27 * c4, -54 * c6
-    disc = 4 * A ** 3 + 27 * B * B
-    # square divisors of disc: from its factorization (that of Delta, times 2s and 3s)
-    fac = {}
-    n = abs(disc)
-    for q in (2, 3):
-        while n % q == 0:
-            fac[q] = fac.get(q, 0) + 1
-            n //= q
-    for q, e in _factor_int(_disc(a)):
-        while n % q == 0:
-            fac[q] = fac.get(q, 0) + 1
-            n //= q
-    if n > 1:
-        for q, e in _factor_int(n):
-            fac[q] = fac.get(q, 0) + e
-    ys = [1]
-    for q, e in fac.items():
-        ys = [y * q ** i for y in ys for i in range(e // 2 + 1)]
-    cands = []
-    for y in [0] + ys:
-        for x in _int_roots_cubic(A, B - y * y):
-            cands.append((_F(x), _F(y)))
-            if y:
-                cands.append((_F(x), _F(-y)))
-    out = []
-    for P in cands:
-        Q = P
-        for n in range(1, 13):
-            if Q is None:
-                break
-            Q = _add(Q, P, A)
-            if Q is not None and (Q[0].denominator != 1 or Q[1].denominator != 1):
-                Q = "not torsion"
-                break
-        if Q is None:
-            out.append(P)
-    return A, out
-
-
-def torsion_order(a, aps):
-    """#E(Q)_tors: bounded by #E(F_p) at good primes, then Nagell-Lutz on
-    y^2 = x^3 - 27 c4 x - 54 c6."""
-    D = _disc(a)
-    bound = 0
-    for p, ap in aps:
-        if ap is not None and p > 2:
-            bound = _m.gcd(bound, p + 1 - ap)
-            if bound == 1:
-                return 1
-    count = 1 + len(_nl_torsion(a)[1])
-    assert bound % count == 0, "torsion bound"
-    return count
 
 
 def torsion_points(a):
@@ -450,6 +115,95 @@ def _real_roots_fixed(coeffs, K=_K):
 def _fx(X):
     """X / 2^K as a float."""
     return X / (1 << _K) if abs(X) < (1 << 900) else float(_F(X, 1 << _K))
+
+
+def period_basis(a, bits=200):
+    """Enclose both periods by bisection and the arithmetic-geometric mean.
+
+    Completing the square and translating gives y^2 = x^3 + A*x + B
+    with the same differential. Set x = u^2 X, y = u^3 Y with u = 2^m
+    so |A/u^4| < 16 and |B/u^6| < 64. All roots now have modulus < 16.
+    Work with outward-rounded integer intervals in units of 2^-bits.
+    Only return a period when both bounds round to the same 53 bits.
+    """
+    from sage_all import RR
+    c4, c6 = _c(a)
+    A, B = -_F(c4)/48, -_F(c6)/864
+    m = max((v.numerator.bit_length()-v.denominator.bit_length()) // w
+            for v, w in ((A, 4), (B, 6)) if v)
+    u = _F(2)**m
+    A, B = A/u**4, B/u**6
+    S = 1 << bits
+    # floor(pi * 2^200), from the hexadecimal expansion of pi.
+    pi = 0x3243f6a8885a308d313198a2e03707344a4093822299f31d008
+    den = _m.lcm(A.denominator, B.denominator)
+    ax, bx = int(A*den)*S*S, int(B*den)*S**3
+
+    def sign(x):
+        return (den*x*x + ax)*x + bx
+
+    def root(lo, hi):
+        left = sign(lo)
+        if left * sign(hi) >= 0:
+            raise ArithmeticError("insufficient separation of the cubic roots")
+        while hi-lo > 1:
+            mid = (hi+lo)//2
+            value = sign(mid)
+            if not value:
+                return mid, mid
+            if (value < 0) == (left < 0):
+                lo = mid
+            else:
+                hi = mid
+        return lo, hi
+
+    def sqrt(lo, hi):
+        if lo <= 0:
+            raise ArithmeticError("insufficient separation of the cubic roots")
+        return _m.isqrt(lo*S), _m.isqrt(hi*S)+1
+
+    def period(a, b, half=False):
+        # AGM lies between the geometric and arithmetic iterates.
+        lo, hi = min(a[0], b[0]), max(a[1], b[1])
+        x, y = a
+        v, w = b
+        for _ in range(32):
+            x, v = (x+v)//2, _m.isqrt(x*v)
+            y, w = (y+w+1)//2, _m.isqrt(y*w)+1
+            lo, hi = max(lo, min(x, v)), min(hi, max(y, w))
+            if hi-lo < 64:
+                break
+        # The differential scales by 1/u. Divide exactly before rounding.
+        # The enclosure of pi stays at 200 bits. The AGM bounds have
+        # bits fractional bits, including on higher-precision retries.
+        scale = u * (2 if half else 1) / (1 << (bits-200))
+        lower = RR(_F(pi, hi)/scale)
+        upper = RR(_F(pi+1, lo)/scale)
+        if lower != upper or not lower:
+            raise ArithmeticError("unable to round period at 53 bits")
+        return lower
+
+    if _disc(a) > 0:
+        t = _m.isqrt(-ax//(3*den))
+        z, y, x = root(-16*S, -t), root(-t, t), root(t, 16*S)
+
+        def gap(a, b):
+            return sqrt(a[0]-b[1], a[1]-b[0])
+
+        b = gap(x, z)
+        return period(gap(x, y), b), period(gap(y, z), b)
+
+    # One real root e. The other two have real part -e/2 and
+    # distance r = sqrt(3e^2 + A) from e. One AGM step on the
+    # conjugate square roots gives sqrt((r+3e/2)/2) and sqrt(r).
+    x, y = root(-16*S, 16*S)
+    lo = 0 if x <= 0 <= y else min(x*x, y*y)
+    hi = max(x*x, y*y)
+    r, t = sqrt((3*lo + ax//den)//S, (3*hi + ax//den)//S+2)
+    h = sqrt((2*r+3*x)//4, (2*t+3*y)//4+1)
+    g = sqrt((2*r-3*y)//4, (2*t-3*x)//4+1)
+    b = sqrt(r, t)
+    return period(h, b), period(g, b, True)
 
 
 def real_period(a):
@@ -750,28 +504,6 @@ def neg(a, P):
     a1, a2, a3, a4, a6 = a
     x, y = P
     return (x, -y - a1 * x - a3)
-
-
-def add(a, P, Q):
-    """P + Q on y^2 + a1 xy + a3 y = x^3 + a2 x^2 + a4 x + a6."""
-    if P is None:
-        return Q
-    if Q is None:
-        return P
-    a1, a2, a3, a4, a6 = a
-    x1, y1 = P
-    x2, y2 = Q
-    if x1 == x2:
-        if y1 + y2 + a1 * x2 + a3 == 0:
-            return None
-        lam = (3 * x1 * x1 + 2 * a2 * x1 + a4 - a1 * y1) / (2 * y1 + a1 * x1 + a3)
-        nu = (-x1 ** 3 + a4 * x1 + 2 * a6 - a3 * y1) / (2 * y1 + a1 * x1 + a3)
-    else:
-        lam = (y2 - y1) / (x2 - x1)
-        nu = (y1 * x2 - y2 * x1) / (x2 - x1)
-    x3 = lam * lam + a1 * lam - a2 - x1 - x2
-    y3 = -(lam + a1) * x3 - nu - a3
-    return (x3, y3)
 
 
 def mul(a, n, P):
@@ -1749,7 +1481,9 @@ def two_descent(a, quartic_bound=60, point_bound=6.0, max_candidates=1e10, algor
     algorithm "quartic": the BSD quartics, found by a search that visits
     about |Delta|^(1/2) candidates (1e10 takes seconds); "cubic": the
     2-Selmer group from S-units of the cubic field Q[x]/(f)
-    (_sage_ec_cubic.py), with points from a search on E only.  By default
+    (_sage_ec_cubic.py), with points from a search on E only.
+    In either case 'assumes' lists what remains unproven about the
+    upper bound. Only the cubic field can certify the count. By default
     the quartics, and the cubic field beyond max_candidates."""
     from _sagebrush_lib._engine import call
     if algorithm == "cubic":
@@ -1817,7 +1551,7 @@ def two_descent(a, quartic_bound=60, point_bound=6.0, max_candidates=1e10, algor
     lower = len(span).bit_length() - 1
     out = dict(selmer=s, rank_bounds=(lower, upper), points=gens, closed=closed,
                undecided=undecided, quartics=len(qs), work=res["work"], cost=res["cost"],
-               algorithm="quartic", grh=False)
+               algorithm="quartic")
     # (also when the quartic algorithm was asked for: its classes come from
     # floating point, and it returned Selmer order 2 for 9709b3, whose rank
     # is 2, with closed=True: the systematic review's EC-F9)
@@ -1826,7 +1560,7 @@ def two_descent(a, quartic_bound=60, point_bound=6.0, max_candidates=1e10, algor
     # point (covariants, the resolvent's roots), which lose their digits when
     # |j| is huge: 9709b3 (|j| ~ 4e20) misses half the Selmer group, 1342c3
     # (|j| ~ 1e26) splits the trivial class in two.  The cubic field's count
-    # is exact assuming GRH (its class group), and decides when they differ.
+    # decides when they differ, subject to its class group's assumptions.
     # The quartic count alone is not certified (floating-point classes), and
     # agreeing with the cubic count does not certify it: the upper bound then
     # rests on the cubic field's class group, with what that assumes; without
@@ -1837,15 +1571,14 @@ def two_descent(a, quartic_bound=60, point_bound=6.0, max_candidates=1e10, algor
         sel_c = cd.selmer(a)
         sc = sel_c["dim"]
     except (ArithmeticError, NotImplementedError, ValueError, RuntimeError):
-        out.update(grh=True, certified=False, assumes=["the quartic descent's Selmer classes (floating point, without the cubic field's cross-check)"])
+        out.update(certified=False, assumes=["the quartic descent's Selmer classes (floating point, without the cubic field's cross-check)"])
         return out
-    out.update(grh=True, assumes=sel_c.get("assumes", ["GRH"]), certified=sel_c.get("certified", False))
+    out.update(assumes=sel_c["assumes"], certified=sel_c["certified"])
     sq = (s - 1).bit_length() if closed and s & (s - 1) == 0 else None
     if sq != sc:
         bad = [p for p, _ in _factor_int(D)]
         pts = independent_points(a, list(gens) + point_search_engine(a, 10.0, limit=20000), bad, sc)
-        out.update(selmer=2 ** sc, rank_bounds=(max(lower, len(pts)), sc), points=pts, grh=True, quartic_selmer=s,
-                   assumes=sel_c.get("assumes", ["GRH"]), certified=sel_c.get("certified", False))
+        out.update(selmer=2 ** sc, rank_bounds=(max(lower, len(pts)), sc), points=pts, quartic_selmer=s)
     return out
 
 
@@ -1891,9 +1624,9 @@ def _det_float(G):
 
 
 def two_descent_cubic(a, heights=(8.0, 10.0, 12.0)):
-    """two_descent by the cubic field: the 2-Selmer group exactly (the rank
-    is at most its dimension), and independent points from searches on E
-    up to the given naive heights, until there are as many."""
+    """two_descent by the cubic field: the 2-Selmer group subject to the
+    returned assumptions, and independent points from searches on E
+    up to the given naive heights, stopping when the bounds meet."""
     import _sage_ec_cubic as cd
     sel = cd.selmer(a)
     s = sel["dim"]
@@ -1904,8 +1637,8 @@ def two_descent_cubic(a, heights=(8.0, 10.0, 12.0)):
             break
         pts = independent_points(a, point_search_engine(a, H, limit=20000), bad, s)
     return dict(selmer=2 ** s, rank_bounds=(len(pts), s), points=pts, closed=True,
-                undecided=0, quartics=None, work=None, cost=None, algorithm="cubic", grh=True,
-                assumes=sel.get("assumes", ["GRH"]), certified=sel.get("certified", False))
+                undecided=0, quartics=None, work=None, cost=None, algorithm="cubic",
+                assumes=sel["assumes"], certified=sel["certified"])
 
 
 # ------------------------------------------------------------------ saturation

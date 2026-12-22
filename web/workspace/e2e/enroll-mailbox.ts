@@ -1,0 +1,87 @@
+// Second-device enrollment: the mailbox client (notes e2e-enroll-protocol r8). The server's enrollment mailbox
+// (/api/sync/v1/e2e/enroll/<session>/<1-5>, web/sync/e2e-chain.ts) keeps each phase's message once, in order, for 10
+// minutes; it is untrusted, so every message read here goes through enroll-wire.ts's closed schemas before use.
+import type { Transport } from "./device-keys.ts";
+import { parsePhase, phaseText, type Phase, type Phase1, type Phase2, type Phase3, type Phase4, type Phase5 } from "./enroll-wire.ts";
+
+const BASE = "/api/sync/v1/e2e/enroll";
+/** How often a waiting side reads the mailbox, and for how long at most (the session lives 10 minutes). */
+export const POLL_MS = 1500;
+export const WAIT_MS = 10 * 60_000;
+
+export class EnrollError extends Error {
+  constructor(readonly code: "cancelled" | "expired" | "server" | "bad_message" | "mismatch" | "stale" | "exists" | "busy" | "limit" | "unconfirmed", message: string) { super(message); }
+}
+
+/** Post a phase's message (its canonical text); the mailbox takes each phase once. */
+export async function post(t: Transport, session: string, phase: number, m: Phase): Promise<void> {
+  const r = await t("POST", `${BASE}/${session}/${phase}`, { msg: phaseText(m) });
+  if (r.status === 201) return;
+  const code = (r.json as { error?: { code?: unknown } })?.error?.code;
+  if (code === "exists") throw new EnrollError("exists", "that step was already sent");
+  if (code === "missing") throw new EnrollError("expired", "this setup expired; start again");
+  // (the account's bound on live setups, 16 at once: each ends 10 minutes after it began)
+  if (code === "limit") throw new EnrollError("limit", "too many device setups at once for this account; try again in a few minutes");
+  throw new EnrollError("server", `the setup message couldn't be sent (${r.status})`);
+}
+
+/** Read a phase's message text, or null while it isn't there yet. */
+async function read(t: Transport, session: string, phase: number): Promise<string | null> {
+  const r = await t("GET", `${BASE}/${session}/${phase}`);
+  if (r.status === 200 && typeof r.json.msg === "string") return r.json.msg;
+  if (r.status === 404 || r.status === 429) return null;
+  throw new EnrollError("server", `the setup message couldn't be read (${r.status})`);
+}
+
+export type WaitOpts = { signal?: AbortSignal; pollMs?: number; waitMs?: number; now?: () => number;
+  /** (approved, complete) called synchronously with the last Cancel check, right before the durable commit: after it a
+   * Cancel changes nothing, so a page hides its Cancel here (no click can come in between) */
+  onCommit?: () => void };
+
+/** Wait for a phase's message and parse it (closed schema); refuses on cancel, expiry, or a malformed message. */
+export function wait(t: Transport, session: string, phase: 1, o?: WaitOpts): Promise<Phase1>;
+export function wait(t: Transport, session: string, phase: 2, o?: WaitOpts): Promise<Phase2>;
+export function wait(t: Transport, session: string, phase: 3, o?: WaitOpts): Promise<Phase3>;
+export function wait(t: Transport, session: string, phase: 4, o?: WaitOpts): Promise<Phase4>;
+export function wait(t: Transport, session: string, phase: 5, o?: WaitOpts): Promise<Phase5>;
+export async function wait(t: Transport, session: string, phase: number, o: WaitOpts = {}): Promise<Phase> {
+  const now = o.now ?? Date.now;
+  const until = now() + (o.waitMs ?? WAIT_MS);
+  for (;;) {
+    if (o.signal?.aborted) throw new EnrollError("cancelled", "setup was cancelled");
+    const text = await read(t, session, phase);
+    if (text !== null) {
+      try {
+        return parsePhase(phase as 1, text);
+      } catch {
+        throw new EnrollError("bad_message", "the other device's setup message isn't valid; start again");
+      }
+    }
+    if (now() >= until) throw new EnrollError("expired", "this setup expired; start again");
+    await new Promise((ok) => setTimeout(ok, o.pollMs ?? POLL_MS));
+  }
+}
+
+/** Take the per-session Web Lock and hold it until the returned release is called, so a second tab can't drive the
+ * same session; refuses at once if another tab holds it. (Without Web Locks, nothing to hold.) */
+export async function acquire(session: string): Promise<() => void> {
+  const locks = (globalThis.navigator as { locks?: LockManager } | undefined)?.locks;
+  if (!locks) return () => {};
+  let release!: () => void;
+  const held = new Promise<void>((ok) => { release = ok; });
+  const got = await new Promise<boolean>((answer) => {
+    void locks.request(`sb-e2e-enroll:${session}`, { ifAvailable: true }, async (lock) => {
+      answer(!!lock);
+      if (lock) await held;
+    });
+  });
+  if (!got) throw new EnrollError("busy", "this setup is already open in another tab");
+  return release;
+}
+
+/** Whether another tab holds the session's Web Lock now (false without Web Locks). */
+export async function held(session: string): Promise<boolean> {
+  const locks = (globalThis.navigator as { locks?: LockManager } | undefined)?.locks;
+  if (!locks) return false;
+  return locks.request(`sb-e2e-enroll:${session}`, { ifAvailable: true }, async (lock) => lock === null);
+}

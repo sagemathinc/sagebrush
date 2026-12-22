@@ -22,13 +22,13 @@
 // colors.  Typeset math is the renderer's own paths, which it has checked.
 
 import { Lexer, type Token, type Tokens } from "marked";
-import { cleanDoc, layout, lookOf, pageView, refLabel, type BoardDoc, type Measure, type MeasuredNote } from "./doc";
+import { cleanDoc, isRound, layout, lookOf, onlyImage, pageView, refLabel, type BoardDoc, type Measure, type MeasuredNote } from "./doc";
 import { backShapes, edgeLabelBox, xmlEscape } from "./print";
 import { inkPath } from "./ink";
 import { iconEmoji } from "./stickers";
 import type { Item } from "./board";
 import { previewLabel, type Preview } from "./preview";
-import { PixelBudget, imageSize, pictureKey, pictureSize, pictureUrl, svgDataUrl } from "../image-size";
+import { PixelBudget, imageSize, pictureKey, pictureSize, pictureUrl, svgAspect, svgDataUrl, svgText } from "../image-size";
 
 // ---- text: its widths ------------------------------------------------------
 
@@ -38,7 +38,63 @@ const BOLD = [348, 456, 521, 838, 696, 1002, 872, 306, 457, 457, 523, 838, 380, 
 const MONO = 602;
 // (wide: East Asian scripts and emoji, a full em)
 const wide = (c: number) => (c >= 0x1100 && c <= 0x115f) || (c >= 0x2e80 && c <= 0xa4cf) || (c >= 0xac00 && c <= 0xd7a3) || (c >= 0xf900 && c <= 0xfaff) || (c >= 0xfe30 && c <= 0xfe4f) || (c >= 0xff00 && c <= 0xff60) || (c >= 0x1f000 && c <= 0x1faff) || (c >= 0x20000 && c <= 0x3fffd);
-interface Run { t: string; b?: boolean; i?: boolean; m?: boolean; math?: MathSvg }
+const emoji = (c: number) => c >= 0x1f000 && c <= 0x1faff;
+// (code's characters a grapheme each, as drawn: a kana and its voicing mark, an emoji and its selector or skin tone, a
+//  flag's two letters, a character outside the BMP, one glyph)
+const GRAPHEMES = new Intl.Segmenter(undefined, { granularity: "grapheme" });
+function graphemes(t: string): string[] {
+  if (/^[\x00-\x7f]*$/.test(t)) return [...t];
+  // Segmenter groups consecutive leading jamo. Without a vowel each consonant
+  // has its own advance and can wrap independently.
+  return [...GRAPHEMES.segment(t)].flatMap(({ segment: g }) =>
+    g.length > 1 && jamoLead(g.codePointAt(0)!) && [...g].every((ch) => jamoLead(ch.codePointAt(0)!)) ? [...g] : [g]);
+}
+const EMOJI = /\p{Emoji_Presentation}|\uFE0F/u;
+// (a grapheme of code: its width, thousandths of the size, as Chrome draws it in the monospace font and its fallbacks
+//  (Noto Sans CJK, Noto Color Emoji): a CJK character a full em, a Hangul syllable 0.92 of one, an emoji 1.248; and
+//  whether it is known, ASCII or CJK (an emoji's font differs from system to system); another character a cell each, as before)
+//  (an emoji asked for as text, U+FE0E, or a syllable of conjoining jamo: drawn by the monospace font, a cell each, as
+//  before; skin tones not after an emoji they modify: each one an emoji of its own)
+//  (a conjoining-jamo syllable after a precomposed Hangul syllable on the same line, though: the syllable has already
+//  put the run in the Korean fallback font, which composes the jamo into one syllable of 0.92 em, as Chrome draws
+//  "한글: " and three such syllables on one line where three cells a syllable wrapped them early, #13963; on their
+//  own the jamo stay a cell each, three to a line in a detail, as before. Its width is still not known for the cut
+//  check: which font a viewer's monospace stack falls back to is theirs)
+const MODIFIER = /\p{Emoji_Modifier}/u, MODIFIED = /\p{Emoji_Modifier_Base}/u;
+const jamoLead = (c: number) => (c >= 0x1100 && c <= 0x115f) || (c >= 0xa960 && c <= 0xa97f);
+const jamoRest = (c: number) => (c >= 0x1160 && c <= 0x11ff) || (c >= 0xd7b0 && c <= 0xd7ff);
+const hangulSyllable = (c: number) => c >= 0xac00 && c <= 0xd7a3;
+// (in code a Hangul label ending in a colon keeps the narrower advance through
+//  spaces before its first word. Other separators still allow syllable composition)
+type Hangul = false | "adjacent" | "label" | "separated";
+function hangulAfter(hangul: Hangul, t: string, mono = false): Hangul {
+  for (const ch of t) {
+    const c = ch.codePointAt(0)!;
+    if (hangulSyllable(c)) hangul = "adjacent";
+    else if (!hangul) continue;
+    else if (mono && ch === ":" && hangul === "adjacent") hangul = "label";
+    else if (ch === " " && hangul === "label") continue;
+    else if (jamoLead(c) || jamoRest(c)) {
+      if (hangul === "label") hangul = "adjacent";
+    } else if (EMOJI.test(ch) || /\p{Symbol}/u.test(ch)) hangul = false;
+    else if (/\p{Letter}/u.test(ch) && !/\p{Script=Hangul}/u.test(ch)) hangul = false;
+    else hangul = "separated";
+  }
+  return hangul;
+}
+const leadWidth = (hangul: Hangul) => hangul === "adjacent" || hangul === "label" ? 790 : 1000;
+const composedJamo = (g: string) => { const cs = [...g]; return cs.length > 1 && jamoLead(cs[0].codePointAt(0)!) && cs.slice(1).every((ch) => jamoRest(ch.codePointAt(0)!)); };
+function monoGlyph(g: string, hangul: Hangul = false): { w: number; known: boolean } {
+  const c = g.codePointAt(0)!, cs = [...g];
+  if (EMOJI.test(g) && !g.includes("\uFE0E")) return { w: 1248 * Math.max(1, cs.filter((x, k) => MODIFIER.test(x) && !(k && MODIFIED.test(cs[k - 1]))).length + (MODIFIER.test(cs[0]) ? 0 : 1)), known: false };
+  if (hangul && composedJamo(g)) return { w: 920, known: false };
+  if (jamoLead(c) && cs.length === 1) return { w: leadWidth(hangul), known: true };
+  if (wide(c) && !emoji(c) && !jamoLead(c)) return { w: hangulSyllable(c) ? 920 : 1000, known: true };
+  return { w: MONO * [...g].length, known: /^[\x20-\x7e]$/.test(g) };
+}
+// (a run's `h`: the Korean fallback is active in this font on this line)
+interface Run { t: string; b?: boolean; i?: boolean; m?: boolean; h?: Hangul; math?: MathSvg }
+const sameFont = (a: Run, b: Run) => !a.b === !b.b && !a.i === !b.i && !a.m === !b.m;
 /** Math typeset as SVG (src/board-math.ts): its viewBox and inside, and its
  * width, height and depth below the baseline, in pixels. */
 export interface MathSvg { viewBox: string; inner: string; w: number; h: number; d: number }
@@ -56,12 +112,43 @@ function typeset(m: string, size: number): MathSvg | null {
 }
 function width(r: Run, size: number): number {
   if (r.math) return r.math.w;
-  let w = 0;
-  for (const ch of r.t) {
-    const c = ch.codePointAt(0)!;
-    w += r.m ? MONO : c >= 32 && c <= 126 ? (r.b ? BOLD : REG)[c - 32] : wide(c) ? 1000 : r.b ? 700 : 640;
+  if (r.m) {
+    let w = 0, hangul: Hangul = r.h ?? false;
+    for (const g of graphemes(r.t)) { w += monoGlyph(g, hangul).w; hangul = hangulAfter(hangul, g, true); }
+    return (w * size) / 1000;
+  }
+  // (text: a cell a jamo too, unless a precomposed syllable earlier on this line puts them in the
+  //  Korean fallback font, above; a composed syllable a full em here)
+  let w = 0, hangul: Hangul = r.h ?? false, composing = false;
+  const chars = [...r.t];
+  for (let i = 0; i < chars.length; i++) {
+    const c = chars[i].codePointAt(0)!;
+    if (jamoRest(c) && composing) { hangul = hangulAfter(hangul, chars[i]); continue; }
+    const syllable = jamoLead(c) && jamoRest(chars[i + 1]?.codePointAt(0) ?? 0);
+    composing = !!hangul && syllable;
+    if (jamoLead(c)) w += syllable ? (composing ? 1000 : MONO) : leadWidth(hangul);
+    else if (jamoRest(c)) w += MONO;
+    else w += c >= 32 && c <= 126 ? (r.b ? BOLD : REG)[c - 32] : wide(c) ? 1000 : r.b ? 700 : 640;
+    hangul = hangulAfter(hangul, chars[i]);
   }
   return (w * size) / 1000;
+}
+// (a run's glyphs as drawn: its advance, and where its last glyph with ink ends (not a blank's): code a grapheme at a
+//  time at its width as measured (monoGlyph), but for the fullwidth signs (U+FFE0 to U+FFE6), drawn a full em by the
+//  fallback font where the measure counts them at the monospace advance; an ideograph's, a kana's or a Hangul syllable's
+//  ink a twentieth of an em in from its side (a fullwidth letter's or sign's, an emoji's, to its side))
+const inset = (c: number) => (c >= 0x3040 && c <= 0x30ff) || (c >= 0x3400 && c <= 0x4dbf) || (c >= 0x4e00 && c <= 0x9fff) || (c >= 0xac00 && c <= 0xd7a3) || (c >= 0xf900 && c <= 0xfaff) || (c >= 0x20000 && c <= 0x3fffd);
+function inkRun(r: Run, size: number): [number, number] {
+  if (r.math) return [r.math.w, r.math.w];
+  if (!r.m) return [width(r, size), width({ ...r, t: r.t.trimEnd() }, size)];
+  let w = 0, end = 0, hangul: Hangul = r.h ?? false;
+  for (const g of graphemes(r.t)) {
+    const c = g.codePointAt(0)!, composed = hangul && composedJamo(g);
+    w += c >= 0xffe0 && c <= 0xffe6 ? 1000 * [...g].length : monoGlyph(g, hangul).w;
+    if (!/^\s+$/u.test(g)) end = w - (inset(c) || composed ? 50 : 0);
+    hangul = hangulAfter(hangul, g, true);
+  }
+  return [(w * size) / 1000, (end * size) / 1000];
 }
 
 // ---- text: Markdown as lines -----------------------------------------------
@@ -70,10 +157,12 @@ function width(r: Run, size: number): number {
  * centered); `base`: its baseline from its top, when math makes it taller. */
 // (a table's row: its cells at their columns' x, and the grid's columns, xs, from 0 to the table's width)
 interface Cell { lines: Line[]; x: number; w: number; align: "left" | "center" | "right" }
-interface Line { runs: Run[]; size: number; lh: number; indent: number; gap: number; color?: string; box?: "code"; base?: number; cells?: Cell[]; grid?: { xs: number[]; top: boolean; head: boolean }; pic?: { src: string; w: number } }
+interface Line { runs: Run[]; size: number; lh: number; indent: number; gap: number; color?: string; box?: "code"; rule?: boolean; base?: number; cells?: Cell[]; grid?: { xs: number[]; top: boolean; head: boolean }; pic?: { src: string; w: number } }
 const FONT = 14, LH = 1.45;
 // (a table's cell: its padding; its grid's lines, the header's rule)
 const CELL_X = 6, CELL_Y = 3, GRID = "#c8ccd2", GRID_HEAD = "#8a9099";
+// (a note's detail: board.css's --board-detail-ink, and its dashed rule's --board-border-strong)
+const DETAIL_INK = "#3a4436", DETAIL_RULE = "rgba(0,0,0,.18)";
 const ENT: Record<string, string> = { amp: "&", lt: "<", gt: ">", quot: '"', apos: "'", nbsp: " " };
 const decode = (s: string) => s.replace(/&(#x[0-9a-f]+|#\d+|[a-z]+);/gi, (m, e: string) => {
   if (e[0] !== "#") return ENT[e.toLowerCase()] ?? m;
@@ -155,9 +244,13 @@ function lines(md: string, w: number, size = FONT, color?: string, plain?: Omit<
     // (the widths as a browser lays out a table on its own: each column at most as wide as its widest cell, and at
     // least as its longest word; when they don't all fit at their widest, the room past the words' share is given
     // out as each column wants more)
-    const longest = (rs: Run[]) => Math.max(0, ...rs.flatMap((r) => (r.math ? [r.math.w] : r.t.split(/\s+/).map((p) => width({ ...r, t: p }, size)))));
+    const longest = (rs: Run[]) => Math.max(0, ...rs.flatMap((r) => {
+      if (r.math) return [r.math.w];
+      return r.t.split(/\s+/).map((t) => width({ ...r, t }, size));
+    }));
     const most = Array.from({ length: n }, (_, k) => Math.max(...rows.map((r) => natural(r[k]))) + 2 * CELL_X);
-    const least = Array.from({ length: n }, (_, k) => Math.max(...rows.map((r) => longest(r[k]))) + 2 * CELL_X);
+    // A word measured alone can be wider than the cell where its jamo compose.
+    const least = most.map((max, k) => Math.min(max, Math.max(...rows.map((r) => longest(r[k]))) + 2 * CELL_X));
     const room = w - indent, sum = (a: number[]) => a.reduce((x, c) => x + c, 0);
     let cw = most;
     if (sum(most) > room) {
@@ -175,13 +268,13 @@ function lines(md: string, w: number, size = FONT, color?: string, plain?: Omit<
   };
   // (runs wrapped into lines at width ww: at spaces, a word longer than a line at a character)
   const flow = (runs: Run[], ww: number, s: number, indent: number, gap: number, box?: "code", into: Line[] = out) => {
-    let line: Run[] = [], used = 0, first = true;
+    let line: Run[] = [], used = 0, first = true, hangul: Hangul = false;
     const end = () => {
       // (math taller than the text: the line as tall as it, its baseline lower)
       const ms = line.filter((r) => r.math).map((r) => r.math!);
       const above = Math.max(s * LH * 0.74, ...ms.map((m) => m.h - m.d + 3)), below = Math.max(s * LH * 0.26, ...ms.map((m) => m.d + 3));
       into.push({ runs: line, size: s, lh: ms.length ? above + below : s * LH, indent, gap: first ? gap : 0, color, ...(box ? { box } : {}), ...(ms.length ? { base: above } : {}) });
-      line = []; used = 0; first = false;
+      line = []; used = 0; first = false; hangul = false;
     };
     for (const r of runs) {
       if (r.t === "\n") { end(); continue; }
@@ -191,29 +284,46 @@ function lines(md: string, w: number, size = FONT, color?: string, plain?: Omit<
         if (used && (display || used + r.math.w > ww)) { while (line.length && /^ $/.test(line[line.length - 1].t)) { used -= width(line.pop()!, s); } end(); }
         line.push(r);
         used += r.math.w;
+        hangul = false; // (a formula ends the SVG text element)
         if (display) end();
         continue;
       }
-      for (const piece of r.t.split(/(\s+)/)) {
+      // (code: broken at its spaces only, as pre-wrap does; an ideographic space, U+3000, a character of its own)
+      // (a precomposed syllable puts the following jamo in the Korean fallback font, even across
+      //  spaces; a word moved to a line of its own measured afresh, its conjoining jamo a cell each)
+      if (line.length && !sameFont(line[line.length - 1], r)) hangul = false;
+      for (const piece of r.t.split(box === "code" ? /( +)/ : /(\s+)/)) {
         if (!piece) continue;
-        const space = /^\s+$/.test(piece);
+        const space = box === "code" ? /^ +$/.test(piece) : /^\s+$/.test(piece);
         // (what touches a formula's end, its punctuation: never at the start of the next line)
         const glued = !space && line.length > 0 && !!line[line.length - 1].math;
         // (code keeps its spaces as they are, at a line's start too: its indentation)
-        const p: Run = { ...r, t: space && box !== "code" ? " " : piece };
+        const p: Run = { ...r, t: space && box !== "code" ? " " : piece, ...(hangul ? { h: hangul } : {}) };
         let pw = width(p, s);
-        if (space) { if ((used || box === "code") && used + pw <= ww) { line.push(p); used += pw; } continue; }
-        if (used + pw > ww && used && !glued) { while (line.length && /^ $/.test(line[line.length - 1].t)) { used -= width(line.pop()!, s); } end(); }
-        // (a word wider than the line: broken)
-        while (pw > ww && p.t.length > 1) {
-          let k = 1;
-          while (k < p.t.length && width({ ...p, t: p.t.slice(0, k + 1) }, s) <= ww - used) k++;
-          line.push({ ...p, t: p.t.slice(0, k) });
+        if (space) {
+          if ((used || box === "code") && used + pw <= ww) { line.push(p); used += pw; hangul = hangulAfter(hangul, p.t, p.m); }
+          continue;
+        }
+        if (used + pw > ww && used && !glued) {
+          while (line.length && /^ $/.test(line[line.length - 1].t)) { used -= width(line.pop()!, s); }
           end();
-          p.t = p.t.slice(k);
+          if (p.h) { delete p.h; pw = width(p, s); }
+        }
+        // (a word wider than the line: broken, between graphemes)
+        let gs = graphemes(p.t);
+        while (pw > ww && gs.length > 1) {
+          let k = 1;
+          while (k < gs.length && width({ ...p, t: gs.slice(0, k + 1).join("") }, s) <= ww - used) k++;
+          const head = gs.slice(0, k).join("");
+          line.push({ ...p, t: head });
+          end();
+          delete p.h;
+          gs = gs.slice(k);
+          p.t = gs.join("");
           pw = width(p, s);
         }
         line.push(p);
+        hangul = hangulAfter(hangul, p.t, p.m);
         used += pw;
       }
     }
@@ -246,7 +356,7 @@ const PAD_X = 10, PAD_Y = 8, TITLE = 15;
 // (an outline other than a rectangle: its side padding, as board.css's)
 const sidePad = (shape?: string) => (!shape || shape === "rect" || shape === "round" ? PAD_X : shape === "stadium" || shape === "circle" ? 18 : shape === "subroutine" ? 16 : shape === "cylinder" ? PAD_X : 26);
 // a note's content: its title, text, code, picture and link, as lines at width w
-function content(n: { title?: string; text?: string; code?: string; hideCode?: boolean; ref?: string; img?: { w: number; h: number }; preview?: Preview }, w: number): { ls: Line[]; pic?: number } {
+function content(n: { title?: string; text?: string; code?: string; hideCode?: boolean; detail?: string; ref?: string; img?: { w: number; h: number }; preview?: Preview }, w: number): { ls: Line[]; pic?: number } {
   const ls: Line[] = [];
   if (n.title) ls.push(...lines(n.title.replace(/\n/g, " "), w, TITLE, undefined, { b: true }));
   let pic: number | undefined;
@@ -260,6 +370,14 @@ function content(n: { title?: string; text?: string; code?: string; hideCode?: b
     ls.push(...cl);
   }
   if (n.code !== undefined) ls.push(...outputLines(n.preview, w));
+  // (its detail, as the board's .board-detail shows it close up: 11 px at line height 1.4, in its ink, under a dashed
+  //  rule, 6 px of margin above the rule and 5 px of padding below it)
+  if (n.detail) {
+    // (its code at board.css's 10 px, .board-detail code and pre: narrower than laid out at 11, so nothing wraps anew)
+    const d = lines(n.detail, w, 11, DETAIL_INK).map((l) => (l.base === undefined && !l.cells && !l.pic ? (l.box === "code" ? { ...l, size: 10, lh: 10 * 1.4 } : { ...l, lh: 11 * 1.4 }) : l));
+    if (d.length) { d[0].gap = 12; d[0].rule = true; }
+    ls.push(...d);
+  }
   // (a link: one line, cut with an ellipsis, as on the board; text only)
   // (its words as on the board, and too long, its start cut, not its end: the file's name is the part a reader wants, round 0's 10)
   if (n.ref) ls.push({ runs: [{ t: "↗ " + ellipsisStart({ t: refLabel(n.ref), m: true }, 11, w - width({ t: "↗ ", m: true }, 11)), m: true }], size: 11, lh: 16, indent: 0, gap: 6, color: "#2a6f2f" });
@@ -322,19 +440,35 @@ const n1 = (v: number) => (Number.isFinite(v) ? String(Math.round(v * 10) / 10) 
 const LIM = 1e7;
 const BG = "#fafaf7", TEXT = "#1d241a";
 
-function outline(it: Item, fill: string): string {
-  const { x, y, w, h } = it, s = it.shape ?? "rect", X = n1(x), Y = n1(y), W = n1(w), H = n1(h);
-  const poly = (pts: [number, number][]) => `<polygon points="${pts.map(([a, b]) => `${n1(x + a)},${n1(y + b)}`).join(" ")}" fill="${fill}" stroke="#000" stroke-opacity=".28" stroke-width="1.2"/>`;
-  switch (s) {
-    case "diamond": return poly([[16, 0], [w - 16, 0], [w, h / 2], [w - 16, h], [16, h], [0, h / 2]]);
-    case "hexagon": return poly([[12, 0], [w - 12, 0], [w, h / 2], [w - 12, h], [12, h], [0, h / 2]]);
-    case "lean-right": return poly([[14, 0], [w, 0], [w - 14, h], [0, h]]);
-    case "lean-left": return poly([[0, 0], [w - 14, 0], [w, h], [14, h]]);
-    case "trapezoid": return poly([[14, 0], [w - 14, 0], [w, h], [0, h]]);
-    case "inv-trapezoid": return poly([[0, 0], [w, 0], [w - 14, h], [14, h]]);
-    case "flag": return poly([[0, 0], [w, 0], [w, h], [0, h], [14, h / 2]]);
+// (an outline's corners, as the note's polygon's points (x, y from its corner), or its rectangle's corner radii)
+function outlineGeometry(it: Item): { pts: [number, number][] } | { rx: number; ry?: number } {
+  const { w, h } = it;
+  switch (it.shape ?? "rect") {
+    case "diamond": return { pts: [[16, 0], [w - 16, 0], [w, h / 2], [w - 16, h], [16, h], [0, h / 2]] };
+    case "hexagon": return { pts: [[12, 0], [w - 12, 0], [w, h / 2], [w - 12, h], [12, h], [0, h / 2]] };
+    case "lean-right": return { pts: [[14, 0], [w, 0], [w - 14, h], [0, h]] };
+    case "lean-left": return { pts: [[0, 0], [w - 14, 0], [w, h], [14, h]] };
+    case "trapezoid": return { pts: [[14, 0], [w - 14, 0], [w, h], [0, h]] };
+    case "inv-trapezoid": return { pts: [[0, 0], [w, 0], [w - 14, h], [14, h]] };
+    case "flag": return { pts: [[0, 0], [w, 0], [w, h], [0, h], [14, h / 2]] };
+    case "cylinder": return { rx: w / 2, ry: 14 };
+    case "round": return { rx: 16 };
+    // (board.css's 999px: half the shorter side)
+    case "stadium": case "circle": return { rx: Math.min(w, h) / 2 };
   }
-  const rx = s === "round" ? 16 : s === "stadium" || s === "circle" ? Math.min(w, h) / 2 : 8;
+  return { rx: 8 };
+}
+// (a note's clip, as the board clips its box: its own corners (round, a stadium's or circle's ends, a cylinder's), so
+//  nothing it holds shows past them; a polygon's text the board clips to its box of 8 px corners, as here)
+function clipShape(it: Item): string {
+  // (a picture alone keeps the 8 px clip it had: the board shows it square, whatever its note's outline)
+  const g = outlineGeometry(it), c = "pts" in g || onlyImage(it) ? { rx: 8, ry: undefined } : g;
+  return `<rect x="${n1(it.x)}" y="${n1(it.y)}" width="${n1(it.w)}" height="${n1(it.h)}" rx="${n1(c.rx)}"${c.ry !== undefined ? ` ry="${n1(c.ry)}"` : ""}/>`;
+}
+function outline(it: Item, fill: string): string {
+  const { x, y, w, h } = it, s = it.shape ?? "rect", X = n1(x), Y = n1(y), W = n1(w), H = n1(h), g = outlineGeometry(it);
+  if ("pts" in g) return `<polygon points="${g.pts.map(([a, b]) => `${n1(x + a)},${n1(y + b)}`).join(" ")}" fill="${fill}" stroke="#000" stroke-opacity=".28" stroke-width="1.2"/>`;
+  const rx = g.rx;
   const box = `<rect x="${X}" y="${Y}" width="${W}" height="${H}" rx="${n1(rx)}" fill="${fill}" stroke="#000" stroke-opacity=".12"/>`;
   if (s === "cylinder") return `<rect x="${X}" y="${Y}" width="${W}" height="${H}" rx="${n1(w / 2)}" ry="14" fill="${fill}" stroke="#000" stroke-opacity=".12"/><path d="M${X} ${n1(y + 14)}A${n1(w / 2)} 14 0 0 0 ${n1(x + w)} ${n1(y + 14)}" fill="none" stroke="#000" stroke-opacity=".2"/>`;
   if (s === "subroutine") return box + `<path d="M${n1(x + 6)} ${Y}V${n1(y + h)}M${n1(x + w - 6)} ${Y}V${n1(y + h)}" stroke="#000" stroke-opacity=".4"/>`;
@@ -366,7 +500,7 @@ function drawRuns(out: string[], ls: Run[], x: number, base: number, size: numbe
       continue;
     }
     const p = runs[runs.length - 1];
-    if (p && !p.b === !r.b && !p.i === !r.i && !p.m === !r.m) p.t += r.t; else runs.push({ ...r });
+    if (p && sameFont(p, r)) p.t += r.t; else runs.push({ ...r });
     rx += width(r, size);
   }
   flush();
@@ -376,6 +510,8 @@ function textBlock(ls: Line[], x: number, y: number, w: number, center: boolean)
   let at = y;
   for (const l of ls) {
     at += l.gap;
+    // (a detail's rule: dashed, across the text's width, its 5 px of padding above the first line)
+    if (l.rule) out.push(`<path d="M${n1(x)} ${n1(at - 5.5)}H${n1(x + w)}" fill="none" stroke="${DETAIL_RULE}" stroke-dasharray="3 3"/>`);
     // (a picture: an <image> of a raster data: URL, the only source a line's picture has)
     if (l.pic) {
       if (picOk(l.pic.src)) out.push(`<image x="${n1(x)}" y="${n1(at)}" width="${n1(l.pic.w)}" height="${n1(l.lh)}" href="${esc(l.pic.src)}"/>`);
@@ -426,6 +562,109 @@ export function boardSvg(doc: BoardDoc, o: { page?: number; math?: MathRenderer 
   pixels = new PixelBudget();
   try { return drawBoard(doc, o); } finally { mathOf = null; mathCache = new Map(); pixels = new PixelBudget(); }
 }
+// (the code items' stored previews, by id: the layout's items don't carry them)
+function previewsOf(v: BoardDoc): Map<string, Preview> {
+  const previews = new Map<string, Preview>();
+  const walk = (ns: readonly any[] | undefined) => { for (const n of ns ?? []) { if (n?.kind === "group") walk(n.children); else if (n?.preview && n.code !== undefined) previews.set(n.id, n.preview); } };
+  walk(v.nodes);
+  return previews;
+}
+// (a note's side padding: the layout's for a stadium or circle it sized to fit, else its outline's, as board.css's)
+const notePad = (it: Item) => (it.kind === "note" && it.pad ? it.pad : sidePad(it.shape));
+// (how far a line's glyphs reach, as drawn from where its measure puts its start: its runs' ink from its indent, or,
+//  centered, from half its measured width left of the center, as far as that start at least; as drawRuns draws them,
+//  the text after a formula from where the measure puts it; a table's grid, or its cells' glyphs, if further)
+// (where a table's cell's line is drawn from, from the table's left, as textBlock draws it)
+const cellAt = (c: Cell, cl: Line) => { const room = c.w - 2 * CELL_X, used = lineWidth(cl); return c.x + CELL_X + (c.align === "center" ? (room - used) / 2 : c.align === "right" ? room - used : 0); };
+function inkOf(l: Line): number {
+  let reach = 0;
+  if (l.grid) {
+    reach = lineWidth(l) - l.indent;
+    for (const c of l.cells ?? []) for (const cl of c.lines) reach = Math.max(reach, cellAt(c, cl) + inkOf(cl));
+    return reach;
+  }
+  let x = 0, sx = 0, p = 0;
+  for (const r of l.runs) {
+    const [adv, end] = inkRun(r, l.size);
+    if (r.math) { x += adv; reach = Math.max(reach, x); sx = x; p = 0; continue; }
+    reach = Math.max(reach, sx + p + end);
+    p += adv;
+    x += width(r, l.size);
+  }
+  return reach;
+}
+const inkHalf = (l: Line) => { const lw = lineWidth(l) - l.indent; return Math.max(lw / 2, inkOf(l) - lw / 2); };
+const noteContent = (it: Item, preview?: Preview) => content({ title: it.title, text: it.text, code: it.code, hideCode: it.hideCode, detail: it.detail, ref: it.ref, img: it.image, preview }, it.w - 2 * notePad(it) - 2);
+// (whether a note's content is cut by its box: too tall or too wide for it, or, a stadium or circle, out past its round
+//  ends; a shape's lines are drawn centered, without their indent; a stadium or circle too tall for its box not cut when
+//  its lines are all ASCII or CJK code whose glyphs are inside its outline, the rest cut as in a box; or a line's glyphs
+//  out past its box's side, where the SVG clips them. A picture alone never: drawn as the picture filling its box,
+//  whatever its outline, as board.css's .board-picture)
+function noteCut(it: Item, c: { ls: Line[]; pic?: number }): boolean {
+  if (onlyImage(it)) return false;
+  const sp = notePad(it), t = heightOf(c.ls) + (c.pic ? c.pic + 8 : 0), round = it.kind === "note" && isRound(it.shape);
+  const tall = t + 2 * PAD_Y + 2 + (it.shape === "cylinder" ? 10 : 0) > it.h + 0.5;
+  return (!round && tall) || c.ls.some((l) => lineWidth(l) - (it.shape ? l.indent : 0) > it.w - 2 * sp - 2 + 0.5) || c.ls.some((l) => (it.shape ? it.w / 2 + inkHalf(l) : sp + 1 + l.indent + inkOf(l)) > it.w + 0.5) || (round && roundCut(it, c, sp, tall));
+}
+// (a code line of ASCII and CJK only: drawn in the monospace font its measure counts, CJK a full em in its fallback,
+//  so its glyphs are where it's measured, centered; a line with any other character is drawn partly in a fallback font
+//  of widths not known here)
+const knownCode = (l: Line) => l.box === "code" && !l.pic && l.runs.every((r) => r.m && !r.math && graphemes(r.t).every((g) => monoGlyph(g).known));
+// (whether a stadium's or circle's content, centered as drawn, has a corner out past its corners of radius half its
+//  shorter side (board.css's 999px): each text line its own width, an ASCII or CJK code line its glyphs', a picture or
+//  another code line the whole text width; and any line but a picture its glyphs' reach from its drawn start, from above
+//  its baseline by more than a capital's height to below it by a descender's (a table's cells' lines, each its own, in its
+//  row); and, its content too tall for its box (`tall`), whether it is more than ASCII or CJK code lines whose glyphs are
+//  inside the outline, to the pixel (a picture's, a text line's or another fallback font's extent not known here so well,
+//  an underscore's ink down to the descender's depth)
+function roundCut(it: Item, c: { ls: Line[]; pic?: number }, sp: number, tall: boolean): boolean {
+  const w = it.w - 2 * sp - 2, r = Math.min(it.w, it.h) / 2, t = heightOf(c.ls) + (c.pic ? c.pic + 8 : 0);
+  const out = (half: number, y0: number, y1: number, tol = 0.5) => {
+    const dx = Math.max(0, half - (it.w / 2 - r)), dy = Math.max(0, Math.max(Math.abs(y0), Math.abs(y1)) - (it.h / 2 - r));
+    return dx * dx + dy * dy > (r + tol) ** 2;
+  };
+  // (from the content's top, as the note's center sees it)
+  let at = Math.max(PAD_Y + 1, (it.h - t) / 2) - it.h / 2;
+  if (c.pic) { if (tall || out(w / 2, at, at + c.pic)) return true; at += c.pic + 8; }
+  for (const l of c.ls) {
+    at += l.gap;
+    // (an ASCII or CJK code line counts its glyphs, not its box's shading: the clip cutting only the shading cuts nothing of
+    //  the text; its width as measured, from above its baseline by more than a capital's height to below it by a descender's;
+    //  any other code line its box, the whole text width and its line's height)
+    if (knownCode(l)) {
+      const b = at + (l.base ?? l.lh * 0.74);
+      if (out((lineWidth(l) - l.indent) / 2, b - 0.88 * l.size, b + 0.24 * l.size, tall ? 0 : 0.5)) return true;
+    } else {
+      const b = at + (l.base ?? l.lh * 0.74);
+      if (tall || out(l.pic || l.box === "code" ? w / 2 : (lineWidth(l) - l.indent) / 2, at, at + l.lh)) return true;
+      if (!l.pic && !l.grid && out(inkHalf(l), b - 0.88 * l.size, b + 0.24 * l.size)) return true;
+      // (a table: each cell's line its glyphs' reach from where it's drawn, at its own glyphs' height in its row)
+      if (l.grid) {
+        const gw = lineWidth(l) - l.indent;
+        for (const c of l.cells ?? []) {
+          let cy = at + CELL_Y;
+          for (const cl of c.lines) {
+            const cb = cy + (cl.base ?? cl.lh * 0.74);
+            if (out(Math.max(gw / 2, cellAt(c, cl) + inkOf(cl) - gw / 2), cb - 0.88 * cl.size, cb + 0.24 * cl.size)) return true;
+            cy += cl.lh;
+          }
+        }
+      }
+    }
+    at += l.lh;
+  }
+  return false;
+}
+/** The notes of page `page` (0-based) of a cleaned board whose content the SVG export would cut (its overflow list),
+ * with their sizes: for `board check`, without drawing. */
+export function cutNotes(d: BoardDoc, page: number, o: { math?: MathRenderer } = {}): { id: string; shape?: string; w: number; h: number }[] {
+  mathOf = o.math ?? null;
+  mathCache = new Map();
+  try {
+    const v = pageView(d, page), previews = previewsOf(v);
+    return layout(v, measure, { deferRoutes: true }).items.filter((it) => (it.kind === "note" || it.kind === "shape") && noteCut(it, noteContent(it, it.code !== undefined ? previews.get(it.id) : undefined))).map((it) => ({ id: it.id, shape: it.shape, w: it.w, h: it.h }));
+  } finally { mathOf = null; mathCache = new Map(); }
+}
 function drawBoard(doc: BoardDoc, o: { page?: number }): { svg: string; left: string[]; overflow: string[] } {
   const d = cleanDoc(doc), v = pageView(d, o.page ?? 0), left = new Set<string>(), overflow: string[] = [];
   const { items, edges } = layout(v, measure);
@@ -474,30 +713,33 @@ function drawBoard(doc: BoardDoc, o: { page?: number }): { svg: string; left: st
   }
   // notes, inner last; each clipped to its box, as on the board
   const notes = items.filter((it) => it.kind === "note" || it.kind === "shape").sort((a, b) => (a.depth ?? 0) - (b.depth ?? 0));
-  // (the code items' stored previews, by id: the layout's items don't carry them)
-  const previews = new Map<string, Preview>();
-  const walk = (ns: readonly any[] | undefined) => { for (const n of ns ?? []) { if (n?.kind === "group") walk(n.children); else if (n?.preview && n.code !== undefined) previews.set(n.id, n.preview); } };
-  walk(v.nodes);
+  const previews = previewsOf(v);
   notes.forEach((it, k) => {
-    const fill = esc(it.color ?? "#fff"), sp = sidePad(it.shape), centered = !!it.shape;
+    const fill = esc(it.color ?? "#fff"), sp = notePad(it), centered = !!it.shape;
     const preview = it.code !== undefined ? previews.get(it.id) : undefined;
-    const c = content({ title: it.title, text: it.text, code: it.code, hideCode: it.hideCode, ref: it.ref, img: it.image, preview }, it.w - 2 * sp - 2);
+    const c = noteContent(it, preview);
     if (it.code !== undefined && !preview) left.add(previews.size ? "code's outputs (of the items with no stored preview)" : "code's outputs");
-    clips.push(`<clipPath id="c${k}"><rect x="${n1(it.x)}" y="${n1(it.y)}" width="${n1(it.w)}" height="${n1(it.h)}" rx="8"/></clipPath>`);
+    clips.push(`<clipPath id="c${k}">${clipShape(it)}</clipPath>`);
     const h = heightOf(c.ls) + (c.pic ? c.pic + 8 : 0);
-    if (h + 2 * PAD_Y + 2 + (it.shape === "cylinder" ? 10 : 0) > it.h + 0.5 || c.ls.some((l) => lineWidth(l) > it.w - 2 * sp - 2 + 0.5)) overflow.push(it.id);
+    if (noteCut(it, c)) overflow.push(it.id);
     let ty = it.y + PAD_Y + 1 + (it.shape === "cylinder" ? 10 : 0);
     if (centered) ty = Math.max(ty, it.y + (it.h - h) / 2);
     let body = "";
-    // (the picture itself when its bytes are in the file and within the budget, else a box saying so)
-    const src = it.image?.src;
-    if (c.pic && src !== undefined && picOk(src)) {
-      body += `<image x="${n1(it.x + sp + 1)}" y="${n1(ty)}" width="${n1(it.w - 2 * sp - 2)}" height="${n1(c.pic)}" href="${esc(src)}" preserveAspectRatio="xMidYMid meet"/>`;
-      ty += c.pic + 8;
-    } else if (c.pic) {
+    // (the picture itself when its bytes are in the file and within the budget, else a box saying so; a picture alone
+    //  the whole box, unpadded, as board.css's .board-picture draws it (its <img> at 100% by 100%): a raster one
+    //  stretched to it, an SVG one placed in it by its own root's preserveAspectRatio, as the <img> does, that value
+    //  given to the <image> too (Chromium fits an SVG <image> by the root's, Firefox by the <image>'s: svgAspect))
+    const src = it.image?.src, alone = onlyImage(it), u = src !== undefined ? pictureUrl(src) : null;
+    const fit = !alone ? "xMidYMid meet" : u?.type !== "image/svg+xml" ? "none" : svgAspect(svgText(u.base64) ?? "");
+    const px = alone ? it.x : it.x + sp + 1, pw = alone ? it.w : it.w - 2 * sp - 2, ph = alone ? it.h : c.pic ?? 0;
+    if (alone) ty = it.y;
+    if (ph && src !== undefined && picOk(src)) {
+      body += `<image x="${n1(px)}" y="${n1(ty)}" width="${n1(pw)}" height="${n1(ph)}" href="${esc(src)}" preserveAspectRatio="${fit}"/>`;
+      ty += ph + 8;
+    } else if (ph) {
       left.add("pictures (shown as a box)");
-      body += `<rect x="${n1(it.x + sp + 1)}" y="${n1(ty)}" width="${n1(it.w - 2 * sp - 2)}" height="${n1(c.pic)}" rx="4" fill="#000" fill-opacity=".06"/><text x="${n1(it.x + it.w / 2)}" y="${n1(ty + c.pic / 2 + 4)}" text-anchor="middle" font-size="11" fill="#667">picture</text>`;
-      ty += c.pic + 8;
+      body += `<rect x="${n1(px)}" y="${n1(ty)}" width="${n1(pw)}" height="${n1(ph)}" rx="4" fill="#000" fill-opacity=".06"/><text x="${n1(it.x + it.w / 2)}" y="${n1(ty + ph / 2 + 4)}" text-anchor="middle" font-size="11" fill="#667">picture</text>`;
+      ty += ph + 8;
     }
     body += textBlock(c.ls, it.x + sp + 1, ty, it.w - 2 * sp - 2, centered);
     out.push(outline(it, fill) + `<g clip-path="url(#c${k})" fill="${TEXT}">${body}</g>`);

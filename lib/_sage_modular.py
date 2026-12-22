@@ -249,6 +249,16 @@ class _Cyc:
             b, n = b * b, n >> 1
         return r
 
+    def parent(self):
+        """Q(zeta_m) (QQ for m <= 2).
+
+        EXAMPLES::
+
+            sage: DirichletGroup(5).gen()(2).parent()
+            Cyclotomic Field of order 4 and degree 2
+        """
+        return _space_base_ring(self.m)
+
     def __eq__(self, other):
         if isinstance(other, _Cyc):
             a, b = self._common(other)
@@ -260,7 +270,8 @@ class _Cyc:
         c = list(self.c)
         while c and c[-1] == 0:
             c.pop()
-        return hash(c[0]) if len(c) <= 1 else hash((self.m, tuple(c)))
+        # (zero, all its coefficients popped, hashes as 0 does: it raised IndexError)
+        return hash(c[0] if c else 0) if len(c) <= 1 else hash((self.m, tuple(c)))
 
 
 def _field_order(chi):
@@ -277,6 +288,14 @@ def _field_order(chi):
 
 def _ring_name(m):
     return "Rational Field" if m <= 2 else "Cyclotomic Field of order %d and degree %d" % (m, _phi(m))
+
+
+def _space_base_ring(m):
+    """QQ, or Q(zeta_m) for m > 2."""
+    if m <= 2:
+        from sage_all import QQ
+        return QQ
+    return _BaseRing(m)
 
 
 def _check_base_ring(base_ring, chi):
@@ -334,12 +353,48 @@ class Polynomial:
             return [c if isinstance(c, int) else c[0] for c in self._c]
         return [_Cyc(self._m, c).to_field(self._n) for c in self._c]
 
-    coefficients = list
+    def coefficients(self, sparse=True):
+        """The nonzero coefficients, constant term first (all of them, as
+        list(), with sparse=False), as Sage's.
+
+        EXAMPLES::
+
+            sage: P = ModularSymbols(DirichletGroup(32)[12], 2, sign=-1).hecke_polynomial(2)
+            sage: P.coefficients(), P.coefficients(sparse=False)
+            ([-zeta4 + 1, 1], [0, -zeta4 + 1, 1])
+        """
+        c = self.list()
+        return [a for a in c if not a == 0] if sparse else c
+
+    def base_ring(self):
+        """The coefficients' field.
+
+        EXAMPLES::
+
+            sage: ModularSymbols(DirichletGroup(5).gen(), 3, sign=1).hecke_polynomial(2).base_ring()
+            Cyclotomic Field of order 4 and degree 2
+        """
+        return _space_base_ring(self._n)
+
+    def variable_name(self):
+        """The variable's name.
+
+        EXAMPLES::
+
+            sage: ModularSymbols(DirichletGroup(5).gen(), 3, sign=1).hecke_polynomial(2, 'y').variable_name()
+            'y'
+        """
+        return self._var
 
     def __eq__(self, other):
+        # (polynomials in different variables lie in different rings, and differ: Sage's)
         if isinstance(other, Polynomial):
-            return self._c == other._c and self._m == other._m
+            return self._c == other._c and self._m == other._m and self._var == other._var
         return NotImplemented
+
+    def __ne__(self, other):
+        r = self.__eq__(other)
+        return r if r is NotImplemented else not r
 
     def __hash__(self):
         return hash(repr(self))
@@ -369,11 +424,60 @@ class Polynomial:
             (x - 3) * (x^2 + x - 1)^2
             sage: ModularSymbols(37).hecke_polynomial(2).factor()
             (x - 3) * x^2 * (x + 2)^2
+
+        With a character, over its cyclotomic field::
+
+            sage: e = DirichletGroup(13).0^2
+            sage: ModularSymbols(e, 2).T(2).charpoly('x').factor()
+            (x - zeta6 - 2) * (x - 2*zeta6 - 1) * (x + zeta6 + 1)^2
         """
-        raise NotImplementedError("factoring polynomials over ZZ is not available in sagebrush yet")
+        from sage_all import ZZ, PolynomialRing
+        if self._m <= 2:
+            return PolynomialRing(ZZ, self._var)(self.list()).factor()
+        # (over the number field Q(zeta_n) itself: the coefficients' power
+        # basis coordinates are the field's own)
+        import _sage_nf
+        K = _sage_nf.CyclotomicField(self._n)
+        cs = [_sage_nf.NumberFieldElement(K, _Cyc(self._m, c).to_field(self._n).c) for c in self._c]
+        return PolynomialRing(K, self._var)(cs).factor()
 
 
 # ------------------------------------------------------------------ groups and characters
+
+def _level(N):
+    """A level as Sage takes it: an integer (QQ(11) and 11.0 are 11), positive."""
+    from sage_all import ZZ
+    N = ZZ(N)
+    if N <= 0:
+        raise ArithmeticError("Congruence groups only defined for positive levels.")
+    return int(N)
+
+
+def _dims(N, k, chi=None):
+    """The engine's dimensions (cusp, eisenstein, modsym, new) at any integer
+    weight k, as Sage's: none below weight 2 but the constants, M_0 = E_0 of
+    dimension 1 for the trivial character (none at all for k < 0 or k = 1);
+    from k = 2^31 on, past the engine's weights, by their formulas' period:
+    on k = k0 mod 12, k0 >= 14, each is affine in k."""
+    k = int(k)
+    if k == 1 and chi is not None:
+        # (weight 1 needs an odd character, and the engine's forms start at
+        # weight 2)
+        raise NotImplementedError("weight 1 with a character: not yet")
+    if 2 <= k < 1 << 31:
+        return _mf.dims(N, k, chi)
+    d = dict(_mf.dims(N, 2, chi))
+    if k < 2:
+        e = 1 if k == 0 and chi is None else 0
+        d.update(cusp=0, eisenstein=e, modsym=0, new=0)
+        return d
+    k0 = 14 + (k - 14) % 12
+    a, b = _mf.dims(N, k0, chi), _mf.dims(N, k0 + 12, chi)
+    t = (k - k0) // 12
+    for key in ("cusp", "eisenstein", "modsym", "new"):
+        d[key] = a[key] + t * (b[key] - a[key])
+    return d
+
 
 def _group_name(N):
     return "Modular Group SL(2,Z)" if N == 1 else "Congruence Subgroup Gamma0(%d)" % N
@@ -456,7 +560,7 @@ class Gamma0:
         ArithmeticError: Congruence groups only defined for positive levels.
     """
     def __init__(self, N):
-        self._N = _positive_level(N)
+        self._N = _level(N)
 
     def level(self):
         """The level N.
@@ -486,7 +590,8 @@ class Gamma0:
         return hash(("Gamma0", self._N))
 
     def _dims(self, k):
-        return _mf.dims(self._N, k)
+        from sage_all import ZZ
+        return _dims(self._N, ZZ(k))
 
     def dimension_cusp_forms(self, k=2):
         """The dimension of the space of cusp forms of weight k on Gamma0(N).
@@ -556,7 +661,7 @@ _MORE_GAMMA0 = frozenset([
     "is_even", "is_odd", "is_congruence", "sturm_bound",
 ])
 _MORE_MODSYM = frozenset([
-    "_exact", "hecke_matrix", "basis", "manin_symbols_basis", "sturm_bound", "_split",
+    "_exact", "hecke_matrix", "basis", "manin_symbols_basis", "sturm_bound", "_split", "_cuspidal_basis",
     "cuspidal_submodule", "eisenstein_submodule", "cuspidal_subspace", "eisenstein_subspace",
     "is_cuspidal", "is_eisenstein", "new_submodule", "old_submodule",
 ])
@@ -970,7 +1075,7 @@ def _group_and_char(group):
         return group.modulus(), group
     if isinstance(group, Gamma0):
         return group.level(), None
-    return _positive_level(group), None
+    return _level(group), None
 
 
 def _char_part(chi):
@@ -984,6 +1089,13 @@ class ModularSymbols:
     """Modular symbols for Gamma_0(N) of weight k, possibly with a
     character, and sign 0, 1 or -1.
 
+    In weight two with trivial character the Farey engine uses its own
+    basis of Manin symbols in projective-line order. This default differs
+    from Sage's basis, so coordinates and Hecke matrices can differ.
+    Dimensions, characteristic polynomials, decompositions and q-expansions
+    agree. Pass sagemath_basis=True for Sage's basis. Other weights,
+    nontrivial characters and the elimination fallback retain their bases.
+
     EXAMPLES::
 
         sage: M = ModularSymbols(11); M
@@ -996,15 +1108,19 @@ class ModularSymbols:
         Modular Symbols space of dimension 4 and level 13, weight 2, character [zeta6], sign 0, over Cyclotomic Field of order 6 and degree 2
     """
 
-    def __init__(self, group=1, weight=2, sign=0, base_ring=None):
+    def __init__(self, group=1, weight=2, sign=0, base_ring=None, *, sagemath_basis=False):
+        from sage_all import ZZ
         self._N, self._chi = _group_and_char(group)
-        self._k = int(weight)
+        self._k = int(ZZ(weight))  # (as Sage: 4.0 is 4, 4.5 is refused)
+        if self._k < 2:
+            raise ValueError("the weight must be at least 2")
         self._sign = int(sign)
         if self._sign not in (-1, 0, 1):
-            raise ValueError("sign must be -1, 0 or 1")
+            raise ValueError("sign must be -1, 0, or 1")
         if self._chi is not None and self._chi.order() == 1:
             self._chi = None
         _check_base_ring(base_ring, self._chi)
+        self._sagemath_basis = bool(sagemath_basis)
         self._dim = None
         self._polys = {}
 
@@ -1058,8 +1174,10 @@ class ModularSymbols:
 
             sage: ModularSymbols(11).base_ring()
             Rational Field
+            sage: ModularSymbols(1).base_ring()(1), ModularSymbols(1).base_ring() is QQ
+            (1, True)
         """
-        return _BaseRing(_field_order(self._chi))
+        return _space_base_ring(_field_order(self._chi))
 
     def dimension(self):
         """The dimension of the space of modular symbols.
@@ -1071,6 +1189,16 @@ class ModularSymbols:
             sage: ModularSymbols(389, sign=1).dimension()
             33
         """
+        if self._dim is None and self._chi is None and self._k == 2:
+            if getattr(self, "_space", None) is not None:
+                self._dim = self._space.dimension()
+            else:
+                from _sagebrush_lib import modsym
+                if hasattr(modsym, "farey_space"):
+                    try:
+                        self._dim = modsym.farey_space(self._N, self._sign)["dim"]
+                    except NotImplementedError:
+                        pass
         if self._dim is None:
             self._dim = len(self._hecke(2)) - 1
         return self._dim
@@ -1088,11 +1216,34 @@ class ModularSymbols:
     def _hecke(self, q):
         q = int(q)
         if q not in self._polys:
-            r = _mf.charpoly(self._N, self._k, q, self._chi, self._sign)
+            from sage_all import is_prime
+            # For prime level and weight two, the two signs have the
+            # same cuspidal Hecke polynomial (Eichler-Shimura). The two
+            # rational cusps give a single Eisenstein line, in the plus
+            # space, with eigenvalue q+1 for a prime q away from the level. Use the
+            # engine's proven plus quotient and divide out that line once.
+            # Respect the input domain of the specialized engine.
+            prime_level = (self._chi is None and self._k == 2 and self._N <= 1 << 31
+                           and 1 < q < 1 << 30 and self._N % q and is_prime(q) and is_prime(self._N, proof=True))
+            if prime_level:
+                from _sagebrush_lib import modsym, poly
+                r = modsym.charpoly_exact(self._N, q)
+            else:
+                r = _mf.charpoly(self._N, self._k, q, self._chi, self._sign)
             if r["status"] != "proven":
                 raise ArithmeticError("the engine could not prove the charpoly of T_%d: %s" % (q, r["checks"]))
-            self._polys[q] = r["coeffs"]
-            self._dim = r["dim"]
+            if prime_level:
+                plus = r["charpoly"]
+                cusp = plus[1:]
+                for j in range(len(cusp) - 1, 0, -1):
+                    cusp[j - 1] += (q + 1) * cusp[j]
+                if plus[0] + (q + 1) * cusp[0]:
+                    raise ArithmeticError("missing Eisenstein factor in T_%d" % q)
+                coeffs = plus if self._sign == 1 else cusp if self._sign == -1 else poly.mul(plus, cusp)
+                self._polys[q] = [[a] for a in coeffs]
+            else:
+                self._polys[q] = r["coeffs"]
+            self._dim = len(self._polys[q]) - 1
         return self._polys[q]
 
     def hecke_polynomial(self, n, var="x"):
@@ -1113,8 +1264,9 @@ class ModularSymbols:
         m = self._m()
         c = self._hecke(n)
         if m <= 2:
-            from _sage_poly import PolynomialRing, ZZ
-            return PolynomialRing(ZZ, var)([row[0] for row in c])
+            # (over the space's base ring, QQ, as Sage's)
+            from _sage_poly import PolynomialRing, QQ
+            return PolynomialRing(QQ, var)([row[0] for row in c])
         return Polynomial(c, var, m, _field_order(self._chi))
 
 
@@ -1168,6 +1320,18 @@ class ModularSymbols:
 
     T = hecke_operator
 
+    def _key(self):
+        return (self._N, self._chi, self._k, self._sign, self._sagemath_basis)
+
+    def __eq__(self, other):
+        return isinstance(other, ModularSymbols) and other._key() == self._key()
+
+    def __ne__(self, other):
+        return not self == other
+
+    def __hash__(self):
+        return hash(("ModularSymbols",) + self._key())
+
     def __getattr__(self, name):
         if name in _MORE_MODSYM and _load_modsym():
             return getattr(self, name)
@@ -1191,6 +1355,24 @@ class _BaseRing:
 
     def __repr__(self):
         return _ring_name(self._m)
+
+    def __call__(self, x):
+        """A rational number as an element of the cyclotomic field.
+
+        EXAMPLES::
+
+            sage: ModularSymbols(DirichletGroup(5).gen(), 3, sign=1).base_ring()(1)
+            1
+        """
+        from sage_all import QQ
+        x = QQ(x)
+        return _Cyc(self._m, [x] + [0] * (_phi(self._m) - 1))
+
+    def __eq__(self, other):
+        return isinstance(other, _BaseRing) and other._m == self._m
+
+    def __hash__(self):
+        return hash(("cyclotomic", self._m))
 
 
 class _Printed(str):
@@ -1255,11 +1437,11 @@ class HeckeOperator:
         return _HeckeAlgebra(self._M)
 
     def matrix(self):
-        """The matrix of T_n on Sage's basis.
+        """The matrix of T_n on the module's chosen basis.
 
         EXAMPLES::
 
-            sage: ModularSymbols(11).T(2).matrix()
+            sage: ModularSymbols(11, sagemath_basis=True).T(2).matrix()  # sagebrush only
             [ 3  0 -1]
             [ 0 -2  0]
             [ 0  0 -2]
@@ -1275,8 +1457,8 @@ class HeckeOperator:
 # The bases of M_k(Gamma0(N)), its cuspidal and Eisenstein subspaces and their
 # new parts, as q-expansions over QQ, in Sage's convention: each part (cusp
 # forms, Eisenstein series) in reduced echelon form, the cusp forms first.
-# Built from the engine's newform orbits (sagebrush.mf: each orbit's trace
-# form): an orbit's span over QQ is a simple module over the Hecke algebra
+# Built from plus modular symbols or from the engine's newform orbits
+# (sagebrush.mf: each orbit's trace form): an orbit's span over QQ is a simple module over the Hecke algebra
 # and its trace form is not 0, so the Hecke translates T_m of the trace form
 # span it; old forms are f(q^d); the Eisenstein series are the E_k^(chi,
 # chibar)(q^t), split into their components over QQ(chi).  Every part's rank
@@ -1452,27 +1634,90 @@ def _mf_engine_dims(N, k):
 
 
 _NEWROWS = {}
+# Where the new space is not all of the cusp space, the symbol route
+# needs a Galois orbit of at least this dimension (measured crossover:
+# about 5x faster at r = 12, even at r = 8, slower below).
+_SYMBOL_ORBIT = 9
+
+
+def _cusp_echelon(rows):
+    """Admit the rational result and the engine's row-scaled inputs.
+    Clearing a row's denominators multiplies it by their LCM, so its
+    entries take at most the largest numerator's bits plus the LCM's.
+    By the determinant expansion a minor uses at most the sum of the
+    resulting row bounds plus log2(d!) bits. RREF entries are ratios
+    of two such minors. The engine meters its own working storage.
+    """
+    if not rows:
+        return []
+    import _sage_modsym as ms
+    from math import lcm
+    ch = ms._charge()
+    d, n = len(rows), len(rows[0])
+    bits = d * d.bit_length()
+    for r in rows:
+        bits += max(abs(x.numerator).bit_length() for x in r)
+        bits += lcm(*(x.denominator for x in r)).bit_length()
+    ms._reserve(ch, 3*d*n, 2*bits)
+    return _rref_exact(rows)
 
 
 def _new_cusp_rows(M, k, prec):
-    """A basis over QQ of S_k^new(Gamma0(M)) to precision prec (not echelon):
-    for each newform orbit, the Hecke translates of its trace form until
-    their rank is the orbit's dimension."""
+    """Echelon basis over QQ of S_k^new(Gamma0(M)) to precision prec."""
+    import _sage_modsym as ms
     key = (M, k)
     have = _NEWROWS.get(key)
     if have is not None and have[0] >= prec:
+        ms._charge().take(sum(ms._row_bytes(r) for r in have[1]))
         return [r[:prec] for r in have[1]]
-    if k % 2 or k < 2 or _mf_engine_dims(M, k)["new"] == 0:
-        _NEWROWS[key] = (prec, [])
+    dims = _mf_engine_dims(M, k)
+    dim = dims["new"]
+    if not dim:
         return []
-    data = _mf.newforms(M, k, None, bound=prec)
+    # Merel's sum grows quadratically with precision. For long tails in
+    # higher weight (polynomial action per matrix), use the trace route.
+    # A one-dimensional new space already has its normalized trace form.
+    ch = ms._charge()
+    data = None
+    symbols = dim > 1 and (k == 2 or prec <= _sturm_bound(M, k) * dim)
+    if symbols and dim != dims["cusp"] and _SYMBOL_ORBIT > 1:
+        # With old forms, isolating the new symbols costs more than the
+        # traces unless an orbit is large: the translates of its trace
+        # form need about 1.25 r times the precision in traces.
+        taken = ms._reserve(ch, 2 * dim * prec, k * prec.bit_length() + dim.bit_length())
+        data = _mf.newforms(M, k, None, bound=prec)
+        orbits = data["newforms"] if isinstance(data, dict) else data
+        symbols = max(int(o["dim"]) for o in orbits) >= _SYMBOL_ORBIT
+        if symbols:
+            data = None
+            ms._settle_bytes(ch, taken, 0)
+    if symbols:
+        start = ch.used
+        rows = ms._symbol_basis(M, k, prec, dim, dim != dims["cusp"])
+        # Only the result survives into the next divisor's computation.
+        ms._settle_bytes(ch, ch.used - start, sum(ms._row_bytes(r) for r in rows) if rows else 0)
+        if rows is not None:
+            _NEWROWS[key] = (prec, rows)
+            return rows
+    # |a_n| <= tau(n) n^((k-1)/2) for each normalized eigenform.
+    # Allow for all conjugates in the traces, and for their translates.
+    if data is None:
+        ms._reserve(ch, 2 * dim * prec, k * prec.bit_length() + dim.bit_length())
+        data = _mf.newforms(M, k, None, bound=prec)
     orbits = data["newforms"] if isinstance(data, dict) else data
+    if dim == 1:
+        rows = [[_Fr(0)] + [_Fr(x) for x in orbits[0]["traces"][:prec-1]]]
+        if len(rows[0]) != prec or rows[0][1] != 1:
+            raise ArithmeticError("incomplete normalized newform")
+        _NEWROWS[key] = (prec, rows)
+        return rows
     # (the translates T_1, ..., T_m of an orbit of dimension r reached rank r
     # by m = 1.3 r at most on levels 23, 37, 389, weights 2 and 4; the bound
     # doubles when they don't)
     r_max = max(int(o["dim"]) for o in orbits)
     bound = (prec - 1) * (r_max + r_max // 4 + 8) + 1
     while True:
+        ms._reserve(ch, 3 * dim * bound, 2*k*bound.bit_length() + dim.bit_length())
         data = _mf.newforms(M, k, None, bound=bound)
         orbits = data["newforms"] if isinstance(data, dict) else data
         rows, short = [], False
@@ -1498,8 +1743,11 @@ def _new_cusp_rows(M, k, prec):
         if not short:
             break
         bound *= 2
+    rows = _cusp_echelon(rows)
+    if len(rows) != dim:
+        raise ArithmeticError("unexpected dimension of the new cusp forms")
     _NEWROWS[key] = (prec, rows)
-    return [r[:prec] for r in rows]
+    return rows
 
 
 def _char_table(L):
@@ -1652,24 +1900,32 @@ def _qbasis(N, k, which, prec):
     key = (N, k, which)
     have = _QBASIS.get(key)
     if have is not None and have[0] >= prec:
+        if which in ("cusp", "cusp_new"):
+            import _sage_modsym as ms
+            ms._charge().take(len(have[1]) * (prec+1) * ms._SLOT)
         return [r[:prec] for r in have[1]]
     work = max(prec, _sturm_bound(N, k) + 2)
     d = _mf_engine_dims(N, k)
-    if which == "cusp":
-        rows, want = [], d["cusp"]
-        for M in _divisors(N):
-            new = _new_cusp_rows(M, k, work)
-            for t in _divisors(N // M):
-                rows += [_subs_qd(v, t, work) for v in new]
-    elif which == "cusp_new":
-        rows, want = _new_cusp_rows(N, k, work), d["new"]
+    if which in ("cusp", "cusp_new"):
+        import _sage_modsym as ms
+        with ms._Charging(ms._Charge("The cuspidal q-expansion basis")) as ch:
+            want = d["cusp"] if which == "cusp" else d["new"]
+            ms._reserve(ch, want * (work+1), k * work.bit_length())
+            if want == d["new"]:
+                basis = _new_cusp_rows(N, k, work)
+            else:
+                rows = []
+                for M in _divisors(N):
+                    new = _new_cusp_rows(M, k, work)
+                    for t in _divisors(N // M):
+                        rows += [_subs_qd(v, t, work) for v in new]
+                basis = _cusp_echelon(rows)
     elif which == "eis":
-        rows, want = _eis_rows(N, k, work), d["eisenstein"]
+        basis, want = _rref_exact(_eis_rows(N, k, work)), d["eisenstein"]
     elif which == "eis_new":
-        rows, want = _eis_rows(N, k, work, new=True), _part_dim(N, k, "eis_new")
+        basis, want = _rref_exact(_eis_rows(N, k, work, new=True)), _part_dim(N, k, "eis_new")
     else:
         raise ValueError(which)
-    basis = _rref_exact(rows)
     if want is not None and len(basis) != want:
         raise RuntimeError("internal error: the q-expansion basis of %s of weight %d level %d has rank %d, the dimension is %d"
                            % (which, k, N, len(basis), want))
@@ -1688,10 +1944,12 @@ class _Basis(list):
 
 
 def _series(coeffs, prec):
-    from sage_all import QQ
+    from sage_all import QQ, Rational
     from _sage_series import PowerSeriesRing, Series
     v = next((i for i, x in enumerate(coeffs[:prec]) if x), prec)
-    return Series(PowerSeriesRing(QQ, "q"), v, [QQ(x) for x in coeffs[v:prec]], prec)
+    # The rows already consist of reduced Fractions.
+    return Series(PowerSeriesRing(QQ, "q"), v,
+                  [Rational._from_coprime_ints(x.numerator, x.denominator) for x in coeffs[v:prec]], prec)
 
 
 def _prec_arg(prec):
@@ -1960,7 +2218,13 @@ class _QSpace:
             ...
             NotImplementedError: spaces with a nontrivial character need the engine's forms over Q(chi); not yet
         """
-        n = len(self._qrows(1))
+        # These are coordinate vectors. Only expanding an element needs
+        # the actual q-series, at the precision requested there.
+        self._check_trivial()
+        n = self.dimension()
+        if n:
+            import _sage_modsym as ms
+            ms._reserve(ms._charge(), n*(n+1), 1)
         return _Basis(ModularFormElement(self, [1 if j == i else 0 for j in range(n)]) for i in range(n))
 
     def gens(self):
@@ -2028,6 +2292,7 @@ class _QSpace:
 
     def hecke_matrix(self, n):
         """The matrix of T_n on the basis: its rows are the images of the basis elements.
+        As in Sage, it is immutable.
 
         EXAMPLES::
 
@@ -2038,7 +2303,18 @@ class _QSpace:
             [ 0  0  0]
             [ 1 -2  0]
             [ 0  0  3]
+            sage: H = ModularForms(11, 2).hecke_matrix(2); H.is_immutable(), CuspForms(37).T(3).matrix().is_immutable()
+            (True, True)
+            sage: H[0, 0] = 5
+            Traceback (most recent call last):
+            ...
+            ValueError: matrix is immutable; please change a copy instead (i.e., use copy(M) to change a copy of M).
         """
+        M = self._hecke_matrix(n)
+        M.set_immutable()
+        return M
+
+    def _hecke_matrix(self, n):
         from sage_all import ZZ, QQ, matrix
         n = int(ZZ(n))
         if n < 1:
@@ -2192,8 +2468,11 @@ class ModularForms(_QSpace):
     """
 
     def __init__(self, group=1, weight=2, base_ring=None):
+        from sage_all import ZZ
         self._N, self._chi = _group_and_char(group)
-        self._k = int(weight)
+        self._k = int(ZZ(weight))  # (as Sage: 4.0 and '4' are 4, 4.5 is refused)
+        if self._k < 1:
+            raise NotImplementedError("weight must be at least 1")
         if self._chi is not None and self._chi.order() == 1:
             self._chi = None
         _check_base_ring(base_ring, self._chi)
@@ -2201,16 +2480,7 @@ class ModularForms(_QSpace):
 
     def _dims(self):
         if self._d is None:
-            if self._k <= 0:
-                raise NotImplementedError("weight must be at least 1")
-            if self._k == 1:
-                # (weight 1 needs an odd character: none for Gamma0(N); the
-                # engine's forms start at weight 2)
-                if self._chi is not None:
-                    raise NotImplementedError("weight 1 with a character: not yet")
-                self._d = {"cusp": 0, "eisenstein": 0, "new": 0}
-            else:
-                self._d = _mf.dims(self._N, self._k, self._chi)
+            self._d = _dims(self._N, self._k, self._chi)
         return self._d
 
     def _parts(self):
@@ -2365,6 +2635,29 @@ class ModularForms(_QSpace):
         """
         return newform_orbits(self._chi or self._N, self._k, prec)
 
+    def base_ring(self):
+        """The base ring: QQ, or a cyclotomic field for a character.
+
+        EXAMPLES::
+
+            sage: ModularForms(11, 2).base_ring() is QQ
+            True
+        """
+        return _space_base_ring(_field_order(self._chi))
+
+    def _key(self):
+        return (self._N, self._chi, self._k)
+
+    def __eq__(self, other):
+        # (spaces made apart are equal when their level, character and weight are: Sage's)
+        return isinstance(other, ModularForms) and other._key() == self._key()
+
+    def __ne__(self, other):
+        return not self == other
+
+    def __hash__(self):
+        return hash(("ModularForms",) + self._key())
+
     def _ambient_repr(self):
         if self._chi is None:
             return "Modular Forms space of dimension %d for %s of weight %d over Rational Field" % (
@@ -2496,6 +2789,19 @@ class _Subspace(_QSpace):
             return []
         return self._A.newform_orbits(prec)
 
+    def _key(self):
+        return (self._A, self._kind, self._part)
+
+    def __eq__(self, other):
+        # (the same subspace of equal ambient spaces: CuspForms(11, 2) == CuspForms(11, 2))
+        return isinstance(other, _Subspace) and other._key() == self._key()
+
+    def __ne__(self, other):
+        return not self == other
+
+    def __hash__(self):
+        return hash(("subspace",) + self._key())
+
     def __repr__(self):
         return "%s of dimension %d of %s" % (self._kind, self._dim, self._A._ambient_repr())
 
@@ -2545,6 +2851,43 @@ def _legendre(a, p):
     return 1 if pow(a, (p - 1) // 2, p) == 1 else -1
 
 
+def _minimal_by_gcd(a):
+    """A sufficient test that an integral model is minimal, without loading
+    the elliptic-curve module: a model that is not minimal at p scales by
+    u = p to an integral model, so p^4 divides both c4 and c6.  When
+    0 < |gcd(c4, c6)| < 16 no fourth power of a prime divides it, and the
+    model is minimal at every prime.  The primes below 100 are divided out
+    and checked; a cofactor below 100^4 has no fourth power of a larger
+    prime in it.  False means "not decided here".
+
+    EXAMPLES::
+
+        sage: import _sage_modular  # sagebrush only
+        sage: _sage_modular._minimal_by_gcd([0, 1, 1, -2, 0]), _sage_modular._minimal_by_gcd([0, 0, 1, -1, 0]), _sage_modular._minimal_by_gcd([0, 0, 0, -432*16, 0])  # sagebrush only
+        (True, True, False)
+    """
+    try:
+        a1, a2, a3, a4, a6 = (int(x) for x in a)
+        if any(int(x) != x for x in a):
+            return False
+    except (TypeError, ValueError):
+        return False
+    b2, b4, b6 = a1 * a1 + 4 * a2, 2 * a4 + a1 * a3, a3 * a3 + 4 * a6
+    c4 = b2 * b2 - 24 * b4
+    c6 = -b2 ** 3 + 36 * b2 * b4 - 216 * b6
+    g = abs(_gcd(c4, c6))
+    if g == 0:
+        return False
+    for q in (2, 3, 5, 7, 11, 13, 17, 19, 23, 29, 31, 37, 41, 43, 47, 53, 59, 61, 67, 71, 73, 79, 83, 89, 97):
+        e = 0
+        while g % q == 0:
+            g //= q
+            e += 1
+        if e >= 4:
+            return False
+    return g < 100 ** 4
+
+
 class EllipticCurve_rational_field:
     """y^2 + a1 xy + a3 y = x^3 + a2 x^2 + a4 x + a6 over QQ.  a_p at good
     primes comes from the engine; at bad primes a_p = p - #{affine points
@@ -2559,7 +2902,9 @@ class EllipticCurve_rational_field:
     """
 
     def __init__(self, ainvs, label=None):
-        self._a = tuple(int(x) for x in ainvs)
+        a = tuple(_qfrac(x) for x in ainvs)
+        self._integral = all(t.denominator == 1 for t in a)
+        self._a = tuple(int(t) if t.denominator == 1 else t for t in a)
         self._label = label
 
     def a_invariants(self):
@@ -2570,7 +2915,8 @@ class EllipticCurve_rational_field:
             sage: EllipticCurve([1, 2, 3, 4, 5]).a_invariants()
             (1, 2, 3, 4, 5)
         """
-        return self._a
+        from sage_all import QQ
+        return tuple(map(QQ, self._a))
 
     ainvs = a_invariants
 
@@ -2582,12 +2928,9 @@ class EllipticCurve_rational_field:
             sage: EllipticCurve([1, 2, 3, 4, 5]).b_invariants()
             (9, 11, 29, 35)
         """
-        a1, a2, a3, a4, a6 = self._a
-        b2 = a1 * a1 + 4 * a2
-        b4 = 2 * a4 + a1 * a3
-        b6 = a3 * a3 + 4 * a6
-        b8 = a1 * a1 * a6 + 4 * a2 * a6 - a1 * a3 * a4 + a2 * a3 * a3 - a4 * a4
-        return (b2, b4, b6, b8)
+        import _sage_ec as ec
+        from sage_all import QQ
+        return tuple(map(QQ, ec._b(self._a)))
 
     def c_invariants(self):
         """The c-invariants (c4, c6).
@@ -2597,8 +2940,9 @@ class EllipticCurve_rational_field:
             sage: EllipticCurve([1, 2, 3, 4, 5]).c_invariants()
             (-183, -3429)
         """
-        b2, b4, b6, b8 = self.b_invariants()
-        return (b2 * b2 - 24 * b4, -b2 ** 3 + 36 * b2 * b4 - 216 * b6)
+        import _sage_ec as ec
+        from sage_all import QQ
+        return tuple(map(QQ, ec._c(self._a)))
 
     def a1(self):
         """The coefficient a1.
@@ -2608,7 +2952,7 @@ class EllipticCurve_rational_field:
             sage: EllipticCurve([1, 2, 3, 4, 5]).a1()
             1
         """
-        return self._a[0]
+        return self.a_invariants()[0]
 
     def a2(self):
         """The coefficient a2.
@@ -2618,7 +2962,7 @@ class EllipticCurve_rational_field:
             sage: EllipticCurve([1, 2, 3, 4, 5]).a2()
             2
         """
-        return self._a[1]
+        return self.a_invariants()[1]
 
     def a3(self):
         """The coefficient a3.
@@ -2628,7 +2972,7 @@ class EllipticCurve_rational_field:
             sage: EllipticCurve([1, 2, 3, 4, 5]).a3()
             3
         """
-        return self._a[2]
+        return self.a_invariants()[2]
 
     def a4(self):
         """The coefficient a4.
@@ -2638,7 +2982,7 @@ class EllipticCurve_rational_field:
             sage: EllipticCurve([1, 2, 3, 4, 5]).a4()
             4
         """
-        return self._a[3]
+        return self.a_invariants()[3]
 
     def a6(self):
         """The coefficient a6.
@@ -2648,7 +2992,7 @@ class EllipticCurve_rational_field:
             sage: EllipticCurve([1, 2, 3, 4, 5]).a6()
             5
         """
-        return self._a[4]
+        return self.a_invariants()[4]
 
     def b2(self):
         """The invariant b2 = a1^2 + 4 a2.
@@ -2720,8 +3064,9 @@ class EllipticCurve_rational_field:
             sage: EllipticCurve('11a1').discriminant()
             -161051
         """
-        b2, b4, b6, b8 = self.b_invariants()
-        return -b2 * b2 * b8 - 8 * b4 ** 3 - 27 * b6 * b6 + 9 * b2 * b4 * b6
+        import _sage_ec as ec
+        from sage_all import QQ
+        return QQ(ec._disc(self._a))
 
     def j_invariant(self):
         """The j-invariant c4^3 / Delta.
@@ -2733,9 +3078,79 @@ class EllipticCurve_rational_field:
             sage: EllipticCurve([0, 1]).j_invariant()
             0
         """
+        import _sage_ec as ec
         from sage_all import QQ
-        c4, _ = self.c_invariants()
-        return QQ(c4 ** 3, self.discriminant())
+        return QQ(ec._c(self._a)[0] ** 3) / QQ(ec._disc(self._a))
+
+    def change_weierstrass_model(self, u, r, s, t):
+        """Substitute x = u^2 X + r, y = u^3 Y + s u^2 X + t.
+
+        Silverman, The Arithmetic of Elliptic Curves, III.1.
+        """
+        import _sage_ec as ec
+        u, r, s, t = map(_qfrac, (u, r, s, t))
+        if not u:
+            raise ValueError("u must be nonzero")
+        a = ec._change(self._a, r, s, t)
+        return EllipticCurve_rational_field([c / u**i for c, i in zip(a, (1, 2, 3, 4, 6))])
+
+    def short_weierstrass_model(self, complete_cube=True):
+        """Complete the square, then optionally remove the quadratic term."""
+        import _sage_ec as ec
+        a1, a2, a3, a4, a6 = self._a
+        if not (a1 or a3 or (complete_cube and a2)):
+            return self
+        b2, b4, b6, _ = ec._b(self._a)
+        if not complete_cube or not b2:
+            return EllipticCurve_rational_field((0, b2, 0, 8*b4, 16*b6))
+        c4, c6 = ec._c(self._a)
+        return EllipticCurve_rational_field((0, 0, 0, -27*c4, -54*c6))
+
+    def is_isomorphic(self, other):
+        """Test equality of reduced global minimal equations over QQ."""
+        return (isinstance(other, EllipticCurve_rational_field)
+                and self.j_invariant() == other.j_invariant()
+                and self.minimal_model() == other.minimal_model())
+
+    def has_cm(self):
+        """The thirteen rational singular moduli (orders of class number one)."""
+        return self.j_invariant() in (0, 1728, -3375, 8000, -32768, 54000,
+                                      287496, -884736, -12288000, 16581375,
+                                      -884736000, -147197952000, -262537412640768000)
+
+    def division_polynomial(self, m, x=None, two_torsion_multiplicity=2):
+        """Evaluate the division recurrence at x or return the polynomial."""
+        from _sage_ec_qq import division_polynomial
+        return division_polynomial(self, m, x, two_torsion_multiplicity)
+
+    def two_division_polynomial(self):
+        return self.division_polynomial(2)
+
+    def local_data(self, p=None):
+        """Reduction data at p, or at all places of bad reduction."""
+        from sage_all import is_prime
+        if p is None:
+            return [self.local_data(q) for q in self.bad_primes()]
+        from _sage_ec_qq import _LocalData
+        from _sage_frac import PrincipalIdeal
+        from _sage_poly import ZZ
+        if isinstance(p, PrincipalIdeal) and p.ring() is ZZ:
+            p = p.gen()
+        p = _exact_int(p, "p")
+        if not is_prime(p):
+            raise TypeError("the place must be a prime")
+        return _LocalData(self, p)
+
+    def has_good_reduction(self, p):
+        return self.local_data(p).has_good_reduction()
+
+    def isogeny_class(self):
+        from _sage_ec_qq import isogeny_class
+        return isogeny_class(self)
+
+    def integral_points(self, mw_base=None, both_signs=False):
+        from _sage_ec_qq import integral_points
+        return integral_points(self, mw_base, both_signs)
 
     def _cremona_entry(self):
         if self._label is not None:
@@ -2752,9 +3167,10 @@ class EllipticCurve_rational_field:
             sage: EllipticCurve([0, 1, 1, -2, 0]).cremona_label()
             '389a1'
         """
-        lab = self._cremona_entry()
+        lab = self._cremona_entry() or self.minimal_model()._cremona_entry()
         if lab is None:
             raise LookupError("this curve is not in sagebrush's table (Cremona's curves of conductor < 1000)")
+        self._label = lab
         return lab
 
     label = cremona_label
@@ -2762,7 +3178,7 @@ class EllipticCurve_rational_field:
     # ---- local and global arithmetic (lib/_sage_ec.py)
     def _ld(self):
         if getattr(self, "_local", None) is None:
-            import _sage_ec as _ec
+            import _sage_ec_local as _ec
             self._local = _ec.local_data(self.minimal_model()._a if not self._is_minimal() else self._a)
         return self._local
 
@@ -2771,8 +3187,14 @@ class EllipticCurve_rational_field:
         # a model that is not the reduced representative can still be minimal
         # ([1, 2, 3, 4, 5]: the systematic review's EC-F5)
         if getattr(self, "_minimal", None) is None:
-            import _sage_ec as _ec
-            self._minimal = abs(_ec._disc(_ec.minimal_model(self._a))) == abs(_ec._disc(self._a))
+            if not self._integral:
+                self._minimal = False
+                return False
+            if _minimal_by_gcd(self._a):
+                self._minimal = True
+                return True
+            import _sage_ec_local as _ec
+            self._minimal = _ec._disc(self.minimal_model()._a) == _ec._disc(self._a)
         return self._minimal
 
     def minimal_model(self):
@@ -2785,9 +3207,13 @@ class EllipticCurve_rational_field:
             sage: EllipticCurve([1, 2, 3, 4, 5]).minimal_model()
             Elliptic Curve defined by y^2 + x*y = x^3 - x^2 + 4*x + 3 over Rational Field
         """
-        import _sage_ec as _ec
-        m = _ec.minimal_model(self._a)
-        return self if m == self._a else EllipticCurve_rational_field(m)
+        import _sage_ec_local as _ec
+        if not hasattr(self, "_reduced"):
+            a = self._a if self._integral else _ec.integral_scale(self._a)[1]
+            m = _ec.minimal_model(a)
+            self._reduced = self if m == self._a else EllipticCurve_rational_field(m)
+            self._reduced._minimal = True
+        return self._reduced
 
     global_minimal_model = minimal_model
 
@@ -2801,7 +3227,7 @@ class EllipticCurve_rational_field:
             sage: EllipticCurve([0, 0, 0, 16, 64]).minimal_model().is_minimal()
             True
         """
-        return self._is_minimal()
+        return self == self.minimal_model()
 
     def conductor(self):
         """The conductor, by Tate's algorithm at the primes dividing the discriminant.
@@ -2842,7 +3268,7 @@ class EllipticCurve_rational_field:
             sage: EllipticCurve('11a1').kodaira_symbol(11)
             I5
         """
-        return _Printed(self._ld().get(int(p), ("I0", 0, 1))[0])
+        return self.local_data(p).kodaira_symbol()
 
     def tamagawa_number(self, p):
         """The Tamagawa number c_p (Tate's algorithm).
@@ -2854,7 +3280,7 @@ class EllipticCurve_rational_field:
             sage: EllipticCurve([0, 0, 0, -192, 512]).tamagawa_number(2)
             1
         """
-        return self._ld().get(int(p), ("I0", 0, 1))[2]
+        return self.local_data(p).tamagawa_number()
 
     def tamagawa_numbers(self):
         """The Tamagawa numbers at the bad primes.
@@ -2902,7 +3328,7 @@ class EllipticCurve_rational_field:
         return 2 if self.discriminant() > 0 else 1
 
     def period_lattice(self):
-        """The period lattice (Sagebrush: its least real period, omega()).
+        """The period lattice, with a real basis and the full real volume.
 
         EXAMPLES::
 
@@ -2911,6 +3337,7 @@ class EllipticCurve_rational_field:
             sage: L.omega()  # abs tol 1e-12
             5.98691729246392
         """
+        from _sage_ec_qq import _PeriodLattice
         return _PeriodLattice(self)
 
     def _ldata(self):
@@ -2937,16 +3364,16 @@ class EllipticCurve_rational_field:
 
         INPUT:
 
-        - ``proof`` -- (default: False) if True, return only ranks that are
-          proved: 0 and 1 (nothing has to vanish then: root number -1 forces
-          L(E,1) = 0).  The root number and L(E,1) or L'(E,1) are enclosed
-          on balls (engine/ap/src/lcert.rs: every exponential and E_1
-          enclosed, the tails bounded with |a_n| <= 2n), so a nonzero
-          enclosure proves rank 0 (Kolyvagin) or 1 (Gross-Zagier, Kolyvagin)
-          with no floating-point assumption.  For r >= 2 it raises NotImplementedError, since
-          showing that L^(k)(E,1) is exactly 0 for k < r is a separate
-          problem: possible for r = 2, 3 (modular symbols, Gross-Zagier),
-          not implemented here, and open for every curve when r >= 4.
+        - ``proof`` -- (default: False) if True, return only a proved order
+          of vanishing.  For 0 and 1 the root number and L(E,1) or L'(E,1)
+          are enclosed on balls (engine/ap/src/lcert.rs: every exponential
+          and E_1 enclosed, the tails bounded with |a_n| <= 2n), so a nonzero
+          enclosure proves it with no floating-point assumption.  For r >= 2
+          it is the certified rank (see rank()): the order of vanishing of
+          L(E,s) at s = 1 equals the rank of E(Q) for every E/Q, proved in
+          the preprint cited in rank().  A numerically small L^(k)(E,1) is
+          never taken to be 0; when the rank is not certified this raises
+          NotImplementedError.
         - ``leading_coefficient`` -- (default: False) if True, return
           (r, L^(r)(E,1)), as Sage does.
 
@@ -2962,36 +3389,39 @@ class EllipticCurve_rational_field:
             sage: EllipticCurve('37a1').analytic_rank(proof=True)  # sagebrush only
             1
             sage: EllipticCurve('389a1').analytic_rank(proof=True)  # sagebrush only
-            Traceback (most recent call last):
-            ...
-            NotImplementedError: analytic rank 2 is only numerical: ...
+            2
 
-        OPEN PROBLEM: prove that some elliptic curve over Q has analytic rank
-        at least 4, for instance 234446a1 = [1, -1, 0, -79, 289], the curve of
-        rank 4 with the smallest conductor.  Numerically L(E,s) vanishes to
-        order 4 at s = 1, and E(Q) has rank 4; no proof that L^(k)(E,1) = 0
-        for k < 4 is known for any curve.  (For rank 3 it was done for 5077a1
-        by Buhler, Gross and Zagier, using Gross-Zagier.)  A proof would be a
-        major advance on the Birch and Swinnerton-Dyer conjecture::
+        Analytic rank 4, for 234446a1 = [1, -1, 0, -79, 289], the curve of
+        rank 4 with the smallest conductor, was out of reach before the rank
+        part of BSD was proved: no L^(k)(E,1) = 0 had been shown for k >= 3
+        beyond 5077a1 (Buhler, Gross and Zagier).  It is now the rank::
 
             sage: E = EllipticCurve([1, -1, 0, -79, 289])
             sage: E.conductor()
             234446
             sage: E.analytic_rank()    # numerical: proof=False is the default  # long time
             4
-            sage: E.analytic_rank(proof=True)    # an open problem  # long time  # sagebrush only
-            Traceback (most recent call last):
-            ...
-            NotImplementedError: analytic rank 4 is only numerical: ...
+            sage: E.analytic_rank(proof=True)    # long time  # sagebrush only
+            4
         """
         import _sage_ec as _ec
         ld = self._ldata()
         r, v = _ec.analytic_rank_numerical(ld, _ec.root_number(ld))
         if proof and r >= 2:
-            raise NotImplementedError(
-                "analytic rank %d is only numerical: L^(k)(E,1) for k < %d are merely small "
-                "(use proof=False)" % (r, r))
-        if proof and _ec.certified_low_rank(ld) != r:
+            # (the order of vanishing is the rank, a theorem: the rank, when
+            # certified, is the analytic rank; small numerical values of
+            # L^(k)(E,1) are never taken as zeros)
+            try:
+                rc = self.rank(proof=True)
+            except NotImplementedError as e:
+                raise NotImplementedError(
+                    "analytic rank %d is only numerical: the rank, equal to it, is not certified here (%s); "
+                    "use proof=False" % (r, e))
+            if rc != r and leading_coefficient:
+                raise NotImplementedError("analytic rank %d (the certified rank) but the numerics gave %d: "
+                                          "the leading coefficient is not computed" % (rc, r))
+            r = rc
+        elif proof and _ec.certified_low_rank(ld) != r:
             raise NotImplementedError("analytic rank %d: the error bounds do not decide it (use proof=False)" % r)
         if leading_coefficient:
             from sage_all import RR
@@ -2999,12 +3429,12 @@ class EllipticCurve_rational_field:
         return r
 
     def _proven_analytic_rank(self):
-        """The analytic rank if it is 0 or 1 (then equal to the rank, by
-        Gross-Zagier and Kolyvagin), else None."""
-        try:
-            return self.analytic_rank(proof=True)
-        except NotImplementedError:
-            return None
+        """The analytic rank if it is 0 or 1, decided on balls (then equal to
+        the rank, by Gross-Zagier and Kolyvagin), else None.  (Never through
+        analytic_rank(proof=True), which for r >= 2 asks rank(), which asks
+        this.)"""
+        import _sage_ec as _ec
+        return _ec.certified_low_rank(self._ldata())
 
     def lseries(self):
         """The L-series of E (value at s = 1 and L_ratio()).
@@ -3049,6 +3479,8 @@ class EllipticCurve_rational_field:
         D = _exact_int(D, "D")
         if D == 0:
             raise ValueError("the twisting parameter must be nonzero")
+        if not self._integral:
+            return self.minimal_model().quadratic_twist(D)
         c4, c6 = (int(c) for c in self.c_invariants())
         return EllipticCurve_rational_field([0, 0, 0, -27 * D * D * c4, -54 * D ** 3 * c6]).minimal_model()
 
@@ -3156,8 +3588,13 @@ class EllipticCurve_rational_field:
         if len(args) == 1:
             point = args[0]
             if isinstance(point, EllipticCurvePoint):
-                # Torsion elements iterate over subgroup coordinates.
-                args = point._key()
+                if tuple(point._E._a) == tuple(self._a):
+                    # (a point of this curve, a torsion subgroup's element
+                    # too: the point itself on this curve)
+                    return EllipticCurvePoint(self, point._P)
+                # (another curve's point by its projective coordinates,
+                # never a torsion element's group coordinates)
+                args = point._projective()
             elif not isinstance(point, (list, tuple)) and point == 0:
                 return EllipticCurvePoint(self, None)
             else:
@@ -3224,6 +3661,8 @@ class EllipticCurve_rational_field:
             [(0 : 1 : 0), (-1 : 0 : 1), (0 : 0 : 1), (1 : 0 : 1)]
         """
         import _sage_ec as _ec
+        if not self._integral:
+            return [EllipticCurvePoint(self, self._to_min(P)) for P in self.minimal_model().torsion_points()]
         out = [EllipticCurvePoint(self, None)]
         # (all of them, exactly, by Nagell-Lutz on the short model: a search on
         # this model's own coordinates missed those of a translated model,
@@ -3255,11 +3694,13 @@ class EllipticCurve_rational_field:
             [(-1 : -1 : 1), (-1 : 0 : 1), (0 : -1 : 1), (0 : 0 : 1), (1 : -1 : 1), (1 : 0 : 1), (2 : -3 : 1), (2 : 2 : 1), (6 : -15 : 1), (6 : 14 : 1), (1/4 : -5/8 : 1), (1/4 : -3/8 : 1)]
         """
         import _sage_ec as _ec
+        if not self._integral:
+            raise NotImplementedError("point_search requires an integral model")
         return [EllipticCurvePoint(self, P) for P in _ec.point_search(self._a, float(height_limit))]
 
     def _bad(self):
-        import _sage_ec as _ec
-        return [p for p, _ in _ec._factor_int(self.minimal_model().discriminant())]
+        import _sage_ec_local as _ec
+        return [p for p, _ in _ec._factor_int(_ec._disc(self.minimal_model()._a))]
 
     def height_pairing_matrix(self, points):
         """The matrix of canonical height pairings of the points.
@@ -3363,8 +3804,8 @@ class EllipticCurve_rational_field:
                     raise ArithmeticError("not an exact power")
                 return lo
             return Fr(iroot(q.numerator), iroot(q.denominator))
-        c4, c6 = self.c_invariants()
-        d4, d6 = other.c_invariants()
+        c4, c6 = _ec._c(self._a)
+        d4, d6 = _ec._c(other._a)
         if c4 and c6:
             u2 = Fr(c6 * d4, c4 * d6)
         elif c6 == 0:
@@ -3390,7 +3831,8 @@ class EllipticCurve_rational_field:
         Rank 1 (analytic rank 1): the non-torsion point of least canonical
         height among the points of naive height at most height_limit (default
         9) on the minimal model.  Rank >= 2 (the rank from Cremona's table or
-        2-descent, or with proof=False the analytic rank): independent points
+        certified 2-descent including GRH, or with proof=False a conditional
+        bound or the analytic rank): independent points
         from the 2-descent and a point search, LLL-reduced for the height
         pairing and saturated at every prime up to a bound on their index
         (the Cremona-Prickett-Siksek height bound and an exhaustive search;
@@ -3419,7 +3861,7 @@ class EllipticCurve_rational_field:
                 lo, hi = self.rank_bounds()
             except NotImplementedError:
                 lo, hi = 0, None
-            if lo == hi and (proof is False or not self._descent_assumes_grh()):
+            if lo == hi and (proof is False or not self.descent_assumptions()):
                 r = lo
             elif self._cremona_entry() is not None:
                 r = _cremona()[0][self._cremona_entry()][1]
@@ -3546,7 +3988,7 @@ class EllipticCurve_rational_field:
         EXAMPLES::
 
             sage: EllipticCurve('37a1').regulator()  # abs tol 1e-12
-            0.0511114082399687
+            0.0511114082399688
             sage: EllipticCurve('11a1').regulator()
             1.00000000000000
         """
@@ -3556,20 +3998,33 @@ class EllipticCurve_rational_field:
 
     def rank(self, only_use_mwrank=True, proof=None):
         """The rank of E(Q): from Cremona's table (conductor < 1000), else the
-        analytic rank when it is 0 or 1 (equal to the rank by Gross-Zagier and
-        Kolyvagin), else 2-descent (via 2-isogeny, or general) when its
-        bounds meet.  The general 2-descent's upper bound comes from the
-        class group of a cubic field (the quartic search's classes are
-        numerical, and agreeing with it does not certify them), so it
-        assumes GRH, and only proof=False accepts it.  With proof=False, falls back to the numerical analytic
-        rank (assuming the Birch and Swinnerton-Dyer rank conjecture) when
-        these do not decide.
+        analytic rank when it is 0 or 1 (certified on balls), else 2-descent
+        (via 2-isogeny, or general) narrowed by parity, when the bounds meet.
+        The general 2-descent's upper bound comes from the class group of a
+        cubic field. A certificate relying only on GRH suffices. Only
+        proof=False accepts further assumptions, including floating-point
+        quartic classes without a cubic cross-check.  With proof=False, falls
+        back to the numerical analytic rank when these do not decide.
+
+        Theorems used: the rank of E(Q) equals the order of vanishing of
+        L(E,s) at s = 1, and Sha(E/Q) is finite, for every E/Q: "On the
+        Birch and Swinnerton-Dyer Conjecture for elliptic curves over Q" and
+        "Finiteness of Tate-Shafarevich groups of abelian varieties over
+        number fields" (preprints, December 19 2026, in
+        https://github.com/openai/math/tree/main/preprints; Lean
+        formalizations in
+        https://github.com/openai/math/tree/main/lean/OAI/NumberTheory/BSD).
+        With Sha finite, the p-parity
+        theorem of T. and V. Dokchitser gives rank = (1 - w)/2 mod 2 for the
+        root number w, which is decided on balls (engine/ap/src/lcert.rs):
+        a lower bound of the wrong parity goes up by one, an upper bound of
+        the wrong parity down by one.
 
         EXAMPLES::
 
             sage: [EllipticCurve(lab).rank() for lab in ['11a1', '37a1', '389a1']]
             [0, 1, 2]
-            sage: EllipticCurve([0, 0, 1, -7, 6]).rank(proof=False)
+            sage: EllipticCurve([0, 0, 1, -7, 6]).rank(proof=True)
             3
             sage: EllipticCurve([0, 0, 0, -1681, 0]).rank()
             2
@@ -3584,8 +4039,9 @@ class EllipticCurve_rational_field:
             lo, hi = self.rank_bounds()
         except NotImplementedError:
             lo, hi = 0, None
+        lo, hi = self._parity_bounds(lo, hi)
         if lo == hi:
-            if self._descent_assumes_grh() and proof is not False:
+            if self.descent_assumptions() and proof is not False:
                 raise NotImplementedError("the rank is %d assuming %s (the 2-Selmer group); proof=False accepts it" % (lo, "; ".join(self.descent_assumptions())))
             return lo
         if proof is False:
@@ -3595,17 +4051,10 @@ class EllipticCurve_rational_field:
         bounds = "rank bounds %d <= r <= %d" % (lo, hi) if hi is not None else "no rank bounds"
         raise NotImplementedError("%s: 2-descent does not decide (Sha[2] nontrivial, or generators too large); proof=False uses the analytic rank" % bounds)
 
-    def _descent_assumes_grh(self):
-        """Whether the rank upper bound of the general 2-descent rests on the
-        cubic field's class group (GRH, or more: descent_assumptions)."""
-        d = getattr(self, "_two_descent", None)
-        return bool(d and d.get("grh"))
-
     def descent_assumptions(self):
-        """What the last general 2-descent's rank bounds assume: [] (proven),
-        ['GRH'] for the cubic field's certified class group, and anything
-        more the class group needed (its uncertified stopping rule); a
-        sagebrush extension.
+        """Outstanding assumptions of the last general 2-descent (a
+        sagebrush extension). GRH is proven by project policy. An
+        uncertified estimate or a probable prime remains conditional.
 
         EXAMPLES::
 
@@ -3614,9 +4063,7 @@ class EllipticCurve_rational_field:
             []
         """
         d = getattr(self, "_two_descent", None)
-        if not d or not d.get("grh"):
-            return []
-        return list(d.get("assumes", ["GRH"]))
+        return list(d["assumes"]) if d else []
 
     def two_descent_by_two_isogeny(self, search_bound=60):
         """Descent via 2-isogeny (needs a rational 2-torsion point): (lower, upper)
@@ -3637,8 +4084,11 @@ class EllipticCurve_rational_field:
         return d["rank_bounds"]
 
     def rank_bounds(self):
-        """(lower, upper) bounds for the rank (2-isogeny descent; lower bound
-        also from the analytic rank when it is 0 or 1).
+        """(lower, upper) bounds for the rank from 2-descent: the general
+        descent's alone, as Sage's (571a1: (0, 2), Sha[2] of order 4).  With a
+        rational point of order 2 the descent is via 2-isogeny, weaker than
+        Sage's full 2-descent, and a certified analytic rank 0 or 1 gives
+        the bounds instead, as Sage's descent finds them there.
 
         EXAMPLES::
 
@@ -3646,13 +4096,41 @@ class EllipticCurve_rational_field:
             (2, 2)
             sage: EllipticCurve([0, 0, 1, -7, 6]).rank_bounds()  # sagebrush only
             (3, 3)
+            sage: E = EllipticCurve('571a1'); E.rank_bounds(), E.rank()
+            ((0, 2), 0)
+            sage: [EllipticCurve([-n*n, 0]).rank_bounds() for n in [33, 79]]
+            [(0, 0), (1, 1)]
+
+        A known difference: 960d1 has a point of order 2 and Sha[2] of order
+        4.  Sage's full 2-descent gives (0, 2); here the analytic rank 0
+        gives (0, 0), also correct (sage-tests/test_ec_rank_ord.deviations.md)::
+
+            sage: EllipticCurve('960d1').rank_bounds()  # sagebrush only; Sage 10.10: (0, 2)
+            (0, 0)
         """
-        r = self._proven_analytic_rank()
-        if r is not None:
-            return (r, r)
         if self.torsion_order() % 2 == 0:
+            r = self._proven_analytic_rank()
+            if r is not None:
+                return (r, r)
             return self.two_descent_by_two_isogeny()
         return self._general_two_descent()["rank_bounds"]
+
+    def _parity_bounds(self, lo, hi):
+        """(lo, hi) narrowed by parity: rank = (1 - w)/2 mod 2 (Sha is finite,
+        and the Dokchitsers' p-parity theorem), when the root number w is
+        decided on balls; as they are when it is not."""
+        import _sage_ec as _ec
+        lv = _ec.l_value_ball(self._ldata())
+        if lv is None:
+            return lo, hi
+        e = 0 if lv[0] == 1 else 1
+        if (lo - e) % 2:
+            lo += 1
+        if hi is not None and (hi - e) % 2:
+            hi -= 1
+        if hi is not None and lo > hi:
+            raise ArithmeticError("rank bounds %d <= r <= %d contradict the root number %d" % (lo, hi, lv[0]))
+        return lo, hi
 
     def _general_two_descent(self, max_candidates=1e10, algorithm=None):
         if getattr(self, "_two_descent", None) is None or (algorithm is not None and self._two_descent.get("algorithm", "quartic") != algorithm):
@@ -3665,7 +4143,7 @@ class EllipticCurve_rational_field:
     def two_descent(self, verbose=False, selmer_only=False, max_candidates=1e10, algorithm=None):
         """General 2-descent (curves without rational 2-torsion).  Returns
         True if the rank was determined (the points found fill the 2-Selmer
-        group).
+        group). Requires a certified Selmer count.
 
         algorithm="quartic": integral binary quartics (Birch and
         Swinnerton-Dyer), found by a search that grows like |Delta|^(1/2)
@@ -3699,13 +4177,15 @@ class EllipticCurve_rational_field:
             2
         """
         lo, hi = self._general_two_descent(max_candidates, algorithm)["rank_bounds"]
+        selmer = self.selmer_rank()
         if verbose:
-            print("2-Selmer rank %d; rank bounds %d <= r <= %d" % (self.selmer_rank(), lo, hi))
+            print("2-Selmer rank %d; rank bounds %d <= r <= %d" % (selmer, lo, hi))
         return lo == hi
 
     def selmer_rank(self):
         """The F_2-dimension of the 2-Selmer group (here for curves without
-        rational 2-torsion, by general 2-descent).
+        rational 2-torsion, by general 2-descent). Requires a certified
+        cubic count, even if the numerical quartic classes agree.
 
         EXAMPLES::
 
@@ -3714,7 +4194,10 @@ class EllipticCurve_rational_field:
             sage: EllipticCurve('571a1').selmer_rank()
             2
         """
-        return (self._general_two_descent()["selmer"] - 1).bit_length()
+        d = self._general_two_descent()
+        if d["assumes"]:
+            raise NotImplementedError("the 2-Selmer rank assumes %s" % "; ".join(d["assumes"]))
+        return (d["selmer"] - 1).bit_length()
 
 
     def torsion_order(self):
@@ -3727,8 +4210,10 @@ class EllipticCurve_rational_field:
             sage: EllipticCurve([1, 0, 1, -19, 26]).torsion_order()
             12
         """
+        if not self._integral:
+            return self.minimal_model().torsion_order()
         if getattr(self, "_tors", None) is None:
-            import _sage_ec as _ec
+            import _sage_ec_local as _ec
             # (the bound from the minimal model's a_p, which every model of the
             # curve shares: a translated model's coefficients can exceed the
             # engine's 64-bit integers, ECTORS-ENG-1)
@@ -3799,7 +4284,7 @@ class EllipticCurve_rational_field:
         a = [0] * (n + 1)
         if n >= 1:
             a[1] = 1
-        disc = self.discriminant()
+        disc = int(self.discriminant())
         aps = dict(zip([p for p, _ in _ap.aplist(self._a, n)], self.aplist(n))) if n >= 2 else {}
         for p, apv in aps.items():
             good = disc % p != 0
@@ -3847,18 +4332,9 @@ class EllipticCurve_rational_field:
             sage: EllipticCurve('11a1').sato_tate_moments(10^4)  # sagebrush only
             (1228, [0.9914529326087385, 1.9367905170996187, 4.7107981374954235, 12.841340031077893])
         """
+        if not self._integral:
+            return self.minimal_model().sato_tate_moments(n, kmax)
         return _ap.moments(self._a, int(n), int(kmax))
-
-    def base_ring(self):
-        """Rational Field.
-
-        EXAMPLES::
-
-            sage: EllipticCurve([-1, 0]).base_ring()
-            Rational Field
-        """
-        from _sage_poly import QQ
-        return QQ
 
     def base_extend(self, R):
         """The curve with the a-invariants mapped into R: QQ (or ZZ, which
@@ -3890,14 +4366,12 @@ class EllipticCurve_rational_field:
             import _sage_ec_rr
             return _sage_ec_rr.elliptic_curve(self._a)
         import _sage_ec_ff
+        if type(R).__name__ == "FiniteField_ext":
+            return EllipticCurve(R, self.a_invariants())
         if not _sage_ec_ff._is_modp_ring(R):
             raise NotImplementedError("elliptic curves over %s are not available in Sagebrush yet" % (R,))
-        p = R._n
-        E = _sage_ec_ff.elliptic_curve(R, [int(a) % p for a in self._a])
-        if self.discriminant() % p == 0:
-            # (Sage's message: the reduced equation)
-            raise ArithmeticError("%s defines a singular curve" % (repr(E).split(" defined by ", 1)[1].rsplit(" over ", 1)[0],))
-        return E
+        a = self._a if self._integral else [R(c.numerator) / R(c.denominator) for c in self._a]
+        return _sage_ec_ff.elliptic_curve(R, a)
 
     def change_ring(self, R):
         """The same as base_extend(R).
@@ -3908,6 +4382,19 @@ class EllipticCurve_rational_field:
             (0, 1, 1, 99, 0)
         """
         return self.base_extend(R)
+
+    def base_ring(self):
+        """The field of definition, QQ (B26-F5).
+
+        EXAMPLES::
+
+            sage: EllipticCurve('37a1').base_ring(), EllipticCurve([1, 2]).base_field()
+            (Rational Field, Rational Field)
+        """
+        from sage_all import QQ
+        return QQ
+
+    base_field = base_ring
 
     def plot(self, xmin=None, xmax=None, components='both', **args):
         """The real points, as Sage draws them: the bounded component (if
@@ -3947,11 +4434,11 @@ class EllipticCurve_rational_field:
         def term(c, mono):
             if c == 0:
                 return ""
-            s = (" + " if c > 0 else " - ") + ("" if abs(c) == 1 else "%d*" % abs(c))
+            s = (" + " if c > 0 else " - ") + ("" if abs(c) == 1 else "%s*" % abs(c))
             return s + mono
 
         lhs = "y^2" + term(a1, "x*y") + term(a3, "y")
-        rhs = _poly_repr([a6, a4, a2, 1], "x")
+        rhs = _poly_repr([str(c) for c in (a6, a4, a2, 1)], "x")
         return "Elliptic Curve defined by %s = %s over Rational Field" % (lhs, rhs)
 
     def _latex_(self):
@@ -3973,64 +4460,11 @@ class EllipticCurve_rational_field:
             sign = " + " if c > 0 else " - "
             if not mono:
                 return sign + str(abs(c))
-            return sign + ("" if abs(c) == 1 else "%d " % abs(c)) + mono
+            return sign + ("" if abs(c) == 1 else "%s " % abs(c)) + mono
 
         lhs = "y^2" + term(a1, "x y") + term(a3, "y")
         rhs = "x^{3}" + term(a2, "x^{2}") + term(a4, "x") + term(a6, "")
         return "%s = %s " % (lhs, rhs)
-
-
-class _PeriodLattice:
-    def __init__(self, E):
-        self._E = E
-
-    def omega(self, prec=None):
-        """The least positive real period of this model's invariant
-        differential times the number of components of E(R), in
-        RealField(prec) (53 bits by default), correctly rounded from the
-        engine's balls.  It is of the model itself: a model scaled by u
-        (a_i -> u^i a_i) has its period divided by u, as in Sage.
-
-        EXAMPLES::
-
-            sage: EllipticCurve('11a1').period_lattice().omega()
-            1.26920930427955
-            sage: EllipticCurve('37a1').period_lattice().omega()
-            5.98691729246392
-            sage: EllipticCurve([-16, 0]).period_lattice().omega(), EllipticCurve([-1, 0]).period_lattice().omega(100)
-            (2.62205755429212, 5.2441151085842396209296791798)
-            sage: EllipticCurve([-1, 0]).base_extend(RR).period_lattice().omega()
-            5.24411510858424
-
-        Two real roots 2^-199 apart (Sage 10.10's value of this model over
-        RealField(1024), rounded to RR, is 5.20203938628368e-58)::
-
-            sage: A = 2^400; EllipticCurve([0, A - 2, 0, 1 - 2*A, A - 1]).period_lattice().omega()  # sagebrush only
-            5.20203938628368e-58
-        """
-        import _sage_ec as _ec
-        from fractions import Fraction
-        # (Sage's int(prec): 53/2 is 26, RR(53.7) is 53; text is refused)
-        if isinstance(prec, (str, bytes)):
-            raise TypeError("an integer is required")
-        p = 53 if prec is None else int(prec)
-        if not 1 <= p <= 9223372036854775551:
-            raise ValueError("prec (=%s) must be >= 1 and <= 9223372036854775551" % (prec,))
-        a, k = self._integral_model()
-        return _ec.real_period_rounded(a, p, Fraction(2) ** k)
-
-    def _integral_model(self):
-        """(a, k): an integral model a_i' = 2^(i k) a_i of the curve (exact;
-        the coefficients of a curve over RR are dyadic) and k, so that
-        Omega_E = 2^k Omega_E'."""
-        from fractions import Fraction
-        a = [Fraction(c) if isinstance(c, int) else Fraction(c.exact_rational()) for c in self._E._a]
-        # (each denominator is 2^e, cleared by 2^(i k) once i k >= e)
-        k = max(-(-(c.denominator.bit_length() - 1) // i) for i, c in zip((1, 2, 3, 4, 6), a))
-        return [int(c * 2 ** (i * k)) for i, c in zip((1, 2, 3, 4, 6), a)], k
-
-    def __repr__(self):
-        return "Period lattice associated to %r" % (self._E,)
 
 
 def _iroot12(q):
@@ -4338,7 +4772,7 @@ class _LSeries:
             raise ArithmeticError("L(E,1)/Omega in [%r, %r] is not a rational with denominator dividing %d" % (float(xlo), float(xhi), D))
         if len(ks) > 1:
             raise ArithmeticError("L(E,1)/Omega in [%r, %r]: the enclosure is too wide to identify it" % (float(xlo), float(xhi)))
-        return QQ(ks[0], D)
+        return QQ((ks[0], D))
 
 
 class _Sha:
@@ -4389,7 +4823,7 @@ class _Sha:
         if q == 0:
             raise NotImplementedError("Sha.an() in analytic rank >= 2 is not implemented")
         s = Fraction(int(q.numerator()), int(q.denominator())) * T * T / E.tamagawa_product()
-        return Integer(s.numerator) if s.denominator == 1 else QQ(s.numerator, s.denominator)
+        return Integer(s.numerator) if s.denominator == 1 else QQ((s.numerator, s.denominator))
 
     def an_interval(self):
         """(lo, hi): exact Fractions enclosing the BSD quotient
@@ -4506,12 +4940,16 @@ class EllipticCurvePoint:
         ((1 : 0 : 1), (1 : 0 : 1), (0 : -1 : 1), (0 : 1 : 0))
     """
 
-    def __init__(self, E, P):
+    def __init__(self, E, P, group=None):
         self._E = E
         self._P = P
+        # (a torsion subgroup's element has that group as its parent, as
+        # in Sage; None: the curve's group of points)
+        self._group = group
 
     def curve(self):
-        """The curve the point is on.
+        """The curve the point is on (a torsion subgroup's element has
+        none, as in Sage: element() is the point).
 
         EXAMPLES::
 
@@ -4520,27 +4958,99 @@ class EllipticCurvePoint:
         """
         return self._E
 
-    def _new(self, P):
-        return EllipticCurvePoint(self._E, P)
+    def parent(self):
+        """The group of points of its curve (each curve its own, B26-F2), or
+        the torsion subgroup an element belongs to.
+
+        EXAMPLES::
+
+            sage: E = EllipticCurve('37a1'); E(0, 0).parent()
+            Abelian group of points on Elliptic Curve defined by y^2 + y = x^3 - x over Rational Field
+            sage: E(0).parent() == EllipticCurve('11a1')(0).parent()
+            False
+            sage: E(0, 0).parent()(0)
+            (0 : 1 : 0)
+        """
+        if self._group is not None:
+            return self._group
+        from _sage_ec_ff import point_set
+        return point_set(self._E)
+
+    def element(self):
+        """The point itself, in the curve's group of points.
+
+        EXAMPLES::
+
+            sage: EllipticCurve('11a1').torsion_subgroup().gens()[0].element()
+            (5 : 5 : 1)
+        """
+        return EllipticCurvePoint(self._E, self._P)
+
+    def __bool__(self):
+        """False only for the point at infinity, as in Sage (B26-F1).
+
+        EXAMPLES::
+
+            sage: E = EllipticCurve('37a1'); bool(E(0)), bool(E(0, 0))
+            (False, True)
+        """
+        return self._P is not None
+
+    def _new(self, P, other=None):
+        # (within one torsion subgroup the result stays in it; with a point
+        # of the curve's group it is a point of that group, as in Sage)
+        g = self._group if other is None or other._group == self._group else None
+        Q = EllipticCurvePoint(self._E, P)
+        return Q if g is None else g._element(Q)
 
     def __add__(self, other):
         import _sage_ec as _ec
+        from _sage_ec_ff import _zero_scalar
+        if _zero_scalar(other):
+            # (the integer 0 is the identity, as in Sage: P + 0, sum([P, Q]))
+            return self
         if not isinstance(other, EllipticCurvePoint) or other._E._a != self._E._a:
             raise TypeError("points on different curves cannot be added")
-        return self._new(_ec.add(self._E._a, self._P, other._P))
+        return self._new(_ec.add(self._E._a, self._P, other._P), other)
+
+    def __radd__(self, other):
+        from _sage_ec_ff import _zero_scalar
+        if _zero_scalar(other):
+            return self
+        return NotImplemented
 
     def __neg__(self):
         import _sage_ec as _ec
         return self._new(_ec.neg(self._E._a, self._P))
 
     def __sub__(self, other):
+        from _sage_ec_ff import _zero_scalar
+        if _zero_scalar(other):
+            return self
         return self + (-other)
+
+    def __rsub__(self, other):
+        from _sage_ec_ff import _zero_scalar
+        if _zero_scalar(other):
+            return -self
+        return NotImplemented
+
+    def _multiplier(self, n, left):
+        # (a torsion subgroup's element takes integers only, as Sage's: a
+        # rational, even 2/1, has no common parent with the group)
+        from fractions import Fraction
+        if self._group is not None and isinstance(n, Fraction) and not isinstance(n, int):
+            names = ("'%r'" % (self._group,), "'Rational Field'")
+            raise TypeError("unsupported operand parent(s) for *: %s and %s" % (names if left else names[::-1]))
+        return _exact_int(n, "a multiplier")
 
     def __mul__(self, n):
         import _sage_ec as _ec
-        return self._new(_ec.mul(self._E._a, _exact_int(n, "a multiplier"), self._P))
+        return self._new(_ec.mul(self._E._a, self._multiplier(n, True), self._P))
 
-    __rmul__ = __mul__
+    def __rmul__(self, n):
+        import _sage_ec as _ec
+        return self._new(_ec.mul(self._E._a, self._multiplier(n, False), self._P))
 
     def __eq__(self, other):
         if isinstance(other, int) and other == 0:
@@ -4555,13 +5065,20 @@ class EllipticCurvePoint:
         if tuple(self._E._a) != tuple(other._E._a):
             raise TypeError("unsupported operand parent(s) for %s: 'Abelian group of points on %r' and 'Abelian group of points on %r'" % (op, self._E, other._E))
 
-    def _key(self):
-        # (Sage orders points by their projective coordinates [x, y, z])
+    def _keys(self, other):
+        # Within one torsion subgroup use group coordinates. For curve
+        # points the identity precedes affine points ordered by x then y.
+        if self._group is not None and other._group == self._group:
+            return self._coordinates, other._coordinates
+        return (self._P is not None, self._P), (other._P is not None, other._P)
+
+    def _projective(self):
+        # (the projective coordinates (x, y, 1), or (0, 1, 0))
         from fractions import Fraction
         return (Fraction(0), Fraction(1), Fraction(0)) if self._P is None else (self._P[0], self._P[1], Fraction(1))
 
     def __lt__(self, other):
-        """Points compare by their coordinates (x : y : z), as in Sage.
+        """The identity first, then affine points by x and y.
 
         EXAMPLES::
 
@@ -4571,25 +5088,29 @@ class EllipticCurvePoint:
         if not isinstance(other, EllipticCurvePoint):
             return NotImplemented
         self._same_curve(other, "<")
-        return self._key() < other._key()
+        a, b = self._keys(other)
+        return a < b
 
     def __le__(self, other):
         if not isinstance(other, EllipticCurvePoint):
             return NotImplemented
         self._same_curve(other, "<=")
-        return self._key() <= other._key()
+        a, b = self._keys(other)
+        return a <= b
 
     def __gt__(self, other):
         if not isinstance(other, EllipticCurvePoint):
             return NotImplemented
         self._same_curve(other, ">")
-        return self._key() > other._key()
+        a, b = self._keys(other)
+        return a > b
 
     def __ge__(self, other):
         if not isinstance(other, EllipticCurvePoint):
             return NotImplemented
         self._same_curve(other, ">=")
-        return self._key() >= other._key()
+        a, b = self._keys(other)
+        return a >= b
 
     def is_zero(self):
         """Whether this is the point at infinity.
@@ -4604,7 +5125,7 @@ class EllipticCurvePoint:
 
     def _coord(self, t):
         from sage_all import QQ
-        return QQ(t.numerator, t.denominator)
+        return QQ((t.numerator, t.denominator))
 
     def xy(self):
         """The affine coordinates (x, y).
@@ -4616,23 +5137,42 @@ class EllipticCurvePoint:
             sage: (3*EllipticCurve('37a1')(0, 0)).xy()
             (-1, -1)
         """
+        return self._affine()
+
+    def _affine(self):
         if self._P is None:
             raise ZeroDivisionError("the point at infinity has no affine coordinates")
         return (self._coord(self._P[0]), self._coord(self._P[1]))
 
-    def __getitem__(self, i):
+    def _coords(self):
+        # (a torsion element: its coordinates in the group's basis, as in
+        # Sage's tuple(g); a point: projective (x : y : z))
+        if self._group is not None:
+            return self._coordinates
         if self._P is None:
-            return [self._coord(0), self._coord(1), self._coord(0)][i]
-        return [self._coord(self._P[0]), self._coord(self._P[1]), self._coord(1)][i]
+            return (self._coord(0), self._coord(1), self._coord(0))
+        return (self._coord(self._P[0]), self._coord(self._P[1]), self._coord(1))
+
+    def __getitem__(self, i):
+        return self._coords()[i]
+
+    def __iter__(self):
+        return iter(self._coords())
+
+    def __len__(self):
+        if self._group is not None:
+            raise TypeError("object of type 'EllipticCurveTorsionSubgroup_with_category.element_class' has no len()")
+        return 3
 
     def __repr__(self):
         if self._P is None:
             return "(0 : 1 : 0)"
-        x, y = self.xy()
+        x, y = self._affine()
         return "(%s : %s : 1)" % (x, y)
 
-    def order(self):
+    def order(self, algorithm=None):
         """The order of the point (+Infinity for a point of infinite order).
+        ``algorithm`` is one of Sage's names (see the points over GF(p)).
 
         EXAMPLES::
 
@@ -4642,7 +5182,9 @@ class EllipticCurvePoint:
             +Infinity
         """
         import _sage_ec as _ec
+        from _sage_ec_ff import _check_order_algorithm
         from sage_all import Integer
+        _check_order_algorithm(algorithm)
         if self._P is None:
             return Integer(1)
         n = _ec.point_order(self._E._a, self._P)
@@ -4666,20 +5208,49 @@ class EllipticCurvePoint:
         import _sage_ec as _ec
         return self._P is None or _ec.point_order(self._E._a, self._P) != 0
 
+    def division_points(self, n):
+        """Rational preimages under multiplication by n.
+
+        One division point and the rational kernel give an entire fibre.
+        Work one prime at a time on the minimal equation.
+        """
+        import _sage_ec as ec
+        n = _exact_int(n, "n")
+        E = self._E
+        if not n:
+            return [E(0)] if not self else []
+        m = E.minimal_model()
+        pts = [m._to_min(self if n > 0 else -self)]
+        for p, e in ec._factor_int(abs(n)):
+            kernel = [T._P for T in m.torsion_points() if not p*T]
+            for _ in range(e):
+                out = []
+                for R in pts:
+                    Q = ec.divide_point(m._a, R, p)
+                    if Q is not None or R is None:
+                        out.extend(ec.add(m._a, Q, T) for T in kernel)
+                pts = out
+        return sorted(EllipticCurvePoint(E, m._move_to(P, E) if m != E else P) for P in pts)
+
     def height(self):
         """The canonical (Neron-Tate) height, normalized as in Sage and Cremona's tables.
 
         EXAMPLES::
 
             sage: EllipticCurve('37a1')(0, 0).height()  # abs tol 1e-12
-            0.0511114082399687
+            0.0511114082399688
             sage: EllipticCurve('389a1')(-1, 1).height()  # abs tol 1e-12
             0.686667083305587
         """
         import _sage_ec as _ec
         from sage_all import RR
         m = self._E.minimal_model()
-        return RR(_ec.canonical_height(m._a, m._to_min(self), self._E._bad()))
+        P = m._to_min(self)
+        if _ec.point_order(m._a, P):
+            from sage_all import QQ
+            return QQ(0)
+        lo, hi = _ec.canonical_height_ball(m._a, P, self._E._bad())
+        return RR(float((lo + hi) / 2))
 
 
 def _RR():
@@ -4691,14 +5262,19 @@ def _is_RR(R):
     return type(R).__name__ == "_RealField"
 
 
-# (Sage's classes of complex values, in its TypeError for ZZ: CDF's, else
-# ComplexField's)
-_COMPLEX_CLASS = {"ComplexDoubleElement": "sage.rings.complex_double.ComplexDoubleElement"}
+def _coefficients(a):
+    if len(a) == 2:
+        return (0, 0, 0, a[0], a[1])
+    if len(a) != 5:
+        raise ValueError("an elliptic curve is [a1, a2, a3, a4, a6] or [a4, a6]")
+    return tuple(a)
 
 
-def EllipticCurve(x, y=None):
-    """EllipticCurve([a1, a2, a3, a4, a6]), EllipticCurve([a4, a6]) or a
-    Cremona label of conductor < 1000 ('389a1', '11a').
+def EllipticCurve(x=None, y=None, j=None, minimal_twist=True):
+    """Construct from two or five coefficients, a rational j-invariant,
+    or a Cremona label of conductor below 1000. A coefficient list can
+    be preceded by a base field. Extension-field point counts support
+    fields of order at most 4096.
 
     EXAMPLES::
 
@@ -4719,116 +5295,8 @@ def EllipticCurve(x, y=None):
         ...
         ValueError: unknown Cremona label '11z1'
     """
-    if y is not None and isinstance(y, (list, tuple)) and not isinstance(x, (list, tuple, str)):
-        # EllipticCurve(R, [a1, ...]): over QQ/ZZ below, over GF(p)/Zmod(p) in _sage_ec_ff
-        from _sage_poly import QQ, ZZ
-        if x is QQ or x is ZZ:
-            # (the field given: a real coefficient is QQ's, as QQ(RR(0.5)) is
-            # 1/2; a Python float, RDF's and another precision's too, as
-            # QQ(float(-1)) is -1; a complex one is Sage's TypeError, never
-            # a curve over CC)
-            import _sage_real
-            # (each coefficient in turn, as Sage converts them: an RDF
-            # infinity before a complex one is an OverflowError)
-            out = []
-            for t in y:
-                if isinstance(t, complex) or type(t).__name__ in ("ComplexNumberMP", "ComplexDoubleElement"):
-                    if x is QQ:
-                        raise TypeError("unable to convert %s to a rational" % (t,))
-                    cls = "complex" if type(t) is complex else _COMPLEX_CLASS.get(type(t).__name__, "sage.rings.complex_mpfr.ComplexNumber")
-                    raise TypeError("unable to coerce <class '%s'> to an integer" % cls)
-                if isinstance(t, float) and (t != t or t in (float("inf"), float("-inf"))):
-                    # (Sage's errors: QQ's ValueError, ZZ's int() error)
-                    if x is QQ:
-                        raise ValueError("cannot convert NaN or infinity to rational number")
-                    int(t)
-                if x is ZZ:
-                    # (a non-integral value at its place, with Sage's error:
-                    # EllipticCurve(ZZ, [1/2, RDF(inf)]) is the rational's)
-                    import _sage_lang
-                    from fractions import Fraction
-                    if isinstance(t, Fraction) and not isinstance(t, int) and t.denominator != 1:
-                        if type(t) is Fraction:
-                            # (Python's own fraction: Sage's coercion message)
-                            raise TypeError("unable to coerce <class 'fractions.Fraction'> to an integer")
-                        raise TypeError("no conversion of this rational to integer")
-                    if isinstance(t, _sage_real.RealNumberMP):
-                        # (another precision's real, its infinities and NaN
-                        # included, is RR's error)
-                        try:
-                            integral = t == int(t)
-                        except (ValueError, OverflowError):
-                            integral = False
-                        if not integral:
-                            raise TypeError("Attempt to coerce non-integral RealNumber to Integer")
-                    elif isinstance(t, float) and t == t and t != int(t):
-                        if isinstance(t, _sage_lang.RealNumber):
-                            raise TypeError("Attempt to coerce non-integral RealNumber to Integer")
-                        raise TypeError("cannot convert non-integral float to integer")
-                # (another precision's real only over QQ: over ZZ it is
-                # refused below, as before)
-                out.append(QQ(t) if isinstance(t, float) or (x is QQ and isinstance(t, _sage_real.RealNumberMP)) else t)
-            x, y = out, None
-        elif _is_RR(x):
-            import _sage_ec_rr
-            return _sage_ec_rr.elliptic_curve(y)
-        else:
-            import _sage_ec_ff
-            return _sage_ec_ff.elliptic_curve(x, y)
-    if y is not None:
-        x = [x, y]
-    if isinstance(x, (list, tuple)):
-        # coefficients in GF(p) or Zmod(p) (Mod(7, 11), GF(p)(3)): the curve over that ring
-        import _sage_ff
-        for t in x:
-            if isinstance(t, (_sage_ff.IntegerMod, _sage_ff.FiniteFieldElement)):
-                import _sage_ec_ff
-                return _sage_ec_ff.elliptic_curve(t.parent(), x)
-        # a real coefficient: the curve over its field, as Sage infers it
-        # (RR when any coefficient is in RR, the field the others coerce to;
-        # a complex one makes it a curve over CC, not available yet)
-        import _sage_lang
-        for t in x:
-            if isinstance(t, complex) or type(t).__name__ in ("ComplexNumberMP", "ComplexDoubleElement"):
-                P = t.parent() if hasattr(t, "parent") else "Complex Field with 53 bits of precision"
-                raise NotImplementedError("elliptic curves over %s are not available in Sagebrush yet" % (P,))
-        if any(isinstance(t, _sage_lang.RealNumber) for t in x):
-            import _sage_ec_rr
-            return _sage_ec_rr.elliptic_curve(x)
-        for t in x:
-            if type(t) is float:
-                raise TypeError("R (=<class 'float'>) must be a commutative ring")
-            if isinstance(t, float) or type(t).__name__ in ("RealNumberMP", "_RealLiteralMP"):
-                P = t.parent()
-                raise NotImplementedError("elliptic curves over %s are not available in Sagebrush yet" % (P,))
-    if isinstance(x, str):
-        lab = x.strip()
-        if _re.fullmatch(r"\d+[a-z]+", lab):
-            lab += "1"
-        by_label = _cremona()[0]
-        if lab not in by_label:
-            m = _re.fullmatch(r"(\d+)[a-z]+\d*", lab)
-            if m and int(m.group(1)) >= 1000:
-                # a curve Sage has (its database goes much further): a
-                # refusal, not an error
-                raise NotImplementedError("Cremona label %r: sagebrush's table has the curves of conductor < 1000; this one is not available in sagebrush yet" % x)
-            raise ValueError("unknown Cremona label %r" % x)
-        return EllipticCurve_rational_field(by_label[lab][0], lab)
-    # integral models only: a coefficient 1/2 became 0 (the systematic
-    # review's EC-F1)
-    import _sage_expr
-    if any(isinstance(t, _sage_expr.Expression) and t._s in ("c+", "c-") for t in x):
-        # (Sage's curve arithmetic meets oo*0 or oo - oo)
-        raise _sage_expr.SignError("cannot multiply infinity by zero")
-    a = [_exact_int(t, "a coefficient (rational coefficients are not supported yet)") for t in x]
-    if len(a) == 2:
-        a = [0, 0, 0, a[0], a[1]]
-    if len(a) != 5:
-        raise ValueError("an elliptic curve is [a1, a2, a3, a4, a6] or [a4, a6]")
-    E = EllipticCurve_rational_field(a)
-    if E.discriminant() == 0:
-        raise ArithmeticError("invariants %s define a singular curve" % (tuple(a),))
-    return E
+    from _sage_ec_qq import construct
+    return construct(x, y, j, minimal_twist)
 
 
 # ------------------------------------------------------------------ newforms
@@ -4839,6 +5307,18 @@ def EllipticCurve(x, y=None):
 # formalized.
 _BSD_RANK_LE_1 = ('the full BSD formula in analytic rank <= 1, claimed in "Exact Birch-Swinnerton-Dyer '
                   'Formula from Low Selmer Corank" (OpenAI, October 2026: unrefereed, not yet formalized)')
+
+# The rank part of BSD over Q (rank E(Q) = ord_{s=1} L(E,s)) and the finiteness
+# of Sha, proved December 19 2026 (preprints in github.com/openai/math, with Lean
+# formalizations in its lean/OAI/NumberTheory/BSD).  With the p-parity theorem of
+# T. and V. Dokchitser (finite Sha gives rank = (1 - w)/2 mod 2), the rank of
+# every E/Q is computable: see EllipticCurve_rational.rank().
+_OPENAI_MATH = "https://github.com/openai/math/blob/main/preprints/"
+_BSD_RANK_EQ_ORD = ('"On the Birch and Swinnerton-Dyer Conjecture for elliptic curves over Q" (December 19 2026, '
+                    + _OPENAI_MATH + 'On-the-Birch-and-Swinnerton-Dyer-Conjecture-for-elliptic-curves-over-Q-December-19-2026/paper.pdf)')
+_SHA_FINITE = ('"Finiteness of Tate-Shafarevich groups of abelian varieties over number fields" (December 19 2026, '
+               + _OPENAI_MATH + 'Finiteness-of-Tate-Shafarevich-groups-of-abelian-varieties-over-number-fields-December-19-2026/paper.pdf)')
+_BSD_LEAN = "https://github.com/openai/math/tree/main/lean/OAI/NumberTheory/BSD"
 
 
 def _nonneg(n):
@@ -5001,11 +5481,13 @@ def newform_orbits(group=1, weight=2, prec=100):
         sage: [f.dimension() for f in newform_orbits(389)]  # sagebrush only
         [1, 2, 3, 6, 20]
     """
+    from sage_all import ZZ
     N, chi = _group_and_char(group)
+    weight = int(ZZ(weight))  # (2.5 was taken as 2)
     if chi is not None and chi.order() == 1:
         chi = None
-    d = _mf.newforms(N, int(weight), chi=chi, bound=int(prec))
-    return [NewformOrbit(N, int(weight), chi, o, d["T"]) for o in d["newforms"]]
+    d = _mf.newforms(N, weight, chi=chi, bound=int(prec))
+    return [NewformOrbit(N, weight, chi, o, d["T"]) for o in d["newforms"]]
 
 
 class Newform:
@@ -5042,29 +5524,68 @@ class Newform:
         """
         return self._o._k
 
-    def coefficients(self, n=None):
-        """[a_1, ..., a_n] (or the list for n a list of indices).
+    def coefficients(self, X):
+        """[a_1, ..., a_X] for an integer X; for any other X, the
+        coefficients a_n for n in X (a rational number is one index, taken
+        to an integer as int() does), as Sage's: rational numbers.
 
         EXAMPLES::
 
-            sage: Newforms(11, names='a')[0].coefficients(10)
+            sage: f = Newforms(11, names='a')[0]
+            sage: f.coefficients(10)
             [1, -2, -1, 2, 1, 2, -2, 0, -2, -2]
+            sage: f.coefficients([1, 3]), f.coefficients(QQ(2)), f.coefficients(QQ(7)/3)
+            ([1, -1], [-2], [-2])
+            sage: f.coefficients(QQ(1)/2)
+            Traceback (most recent call last):
+            ...
+            IndexError: n must be a positive integer
         """
-        if isinstance(n, (list, tuple)):
-            return [self[i] for i in n]
-        n = n if n is not None else 20
-        return list(self._o._known(_nonneg(n))[:n])
+        from sage_all import QQ
+        if isinstance(X, int) or type(X).__name__ == "Integer":
+            # (the first X: f.coefficients(QQ(2)) is [a_2], not [a_1, a_2])
+            X = range(1, int(X) + 1)
+        elif type(X).__name__ == "Rational":
+            X = [X]  # (a rational number iterates as itself in Sage)
+        out = []
+        for n in X:
+            n = int(n)
+            if n <= 0:
+                raise IndexError("n must be a positive integer")
+            out.append(QQ(self._o._known(n)[n - 1]))
+        return out
 
     def __getitem__(self, n):
-        # (a negative n read the cached list from its end, so f[-2] depended
-        # on the precision computed so far: the second review's R2-MOD-F5)
-        n = _nonneg(n)
-        if n == 0:
-            return 0
-        return self._o._known(n)[n - 1]
+        """a_n, a rational number (0 for n <= 0, as Sage's); a slice gives a list.
+
+        EXAMPLES::
+
+            sage: f = Newforms(11, names='a')[0]
+            sage: f[2], parent(f[2]), f[0], f[-1], f[1:4]
+            (-2, Rational Field, 0, 0, [1, -2, -1])
+        """
+        from sage_all import QQ, ZZ
+        if isinstance(n, slice):
+            return [self[i] for i in range(*n.indices(max(n.stop or 0, 0)))]
+        n = int(ZZ(n))  # (as Sage: QQ(2) and 2.0 are 2, 5/2 is refused)
+        if n <= 0:
+            return QQ(0)
+        return QQ(self._o._known(n)[n - 1])
+
+    def _key(self):
+        return (self._o._N, self._o._k, self._o._chi, self._o._letter)
+
+    def __eq__(self, other):
+        # (the same newform, however made: Newforms(11)[0] == Newforms(Gamma0(11))[0])
+        return isinstance(other, Newform) and other._key() == self._key()
+
+    def __ne__(self, other):
+        return not self == other
+
+    __hash__ = None  # (unhashable, as Sage's)
 
     def q_expansion(self, prec=6):
-        """The q-expansion to the given precision: a power series over QQ.
+        """The q-expansion to the given precision (6 for None): a power series over QQ.
 
         EXAMPLES::
 
@@ -5077,6 +5598,8 @@ class Newform:
         """
         from sage_all import QQ, ZZ
         from _sage_series import PowerSeriesRing, Series
+        if prec is None:
+            prec = 6  # (the default precision, as Sage's; it was O(q^0))
         prec = int(ZZ(prec))  # (as Sage: True is 1, "3" and 2.0 are 3 and 2; 2.5 and 1/2 are refused)
         if prec < 0:
             raise ValueError("prec (= %d) must be nonnegative" % prec)

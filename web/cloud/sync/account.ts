@@ -18,11 +18,11 @@ import {
 } from "../../sync-protocol/protocol.ts";
 import { FloorCache, admitted, floorWire, floorResult, isStaleBuild, releaseOf } from "./floors.ts";
 import { ackBatch, docCheck, patchRef, unwrap, type BatchOut, type ClaimOut, type FenceOut, type SessionIn, type SnapshotOut } from "./doc.ts";
-import { MAX_CK_HOLDS, RESERVE_MS } from "./checkpoint.ts";
+import { MAX_CK_HOLDS, RESERVE_MS as CK_RESERVE_MS } from "./checkpoint.ts";
 import { CLAIM_BOUNDS, DOC_CEILING, batchCharge, clientsCharge, docCaps, docCeiling, fieldsBytes, fixedCharge, snapshotCharge, snapshotsTableCharge, type DocCaps } from "./charge.ts";
 import { PULL_FIELDS, checkDocClaim, checkDocFence, checkFgen, checkPullStart, checkSnapshot, checkUpto, type DocClaim, type DocFence, type Snapshot } from "../../sync-protocol/doc-protocol.ts";
 import { agentOn, allowed, e2eOn, gate, gateOn, testMode, tieredOn, type SyncEnv } from "../../sync/env.ts";
-import { NOT_YET, emailListed, noPlanSource } from "./interim-plan.ts";
+import { NOT_YET, classStorage, emailListed, noPlanSource } from "./interim-plan.ts";
 import { E2E, E2E_KEEP, E2EStore, e2eAccount, e2eAud } from "../../sync/e2e-chain.ts";
 import { sealedOpMessage } from "../../workspace/e2e/sealed-op.mjs";
 import { e2eCore } from "../../workspace/e2e/core-ready.ts";
@@ -37,7 +37,7 @@ import { TIERED, canonical, checkManifest, sha256Hex, type Manifest } from "./ma
 import { Sha256, type ShaState } from "../../sync/sha256.ts";
 import { wire, wireRefuseStale, wireText } from "./wire.ts";
 import { testPlan } from "./test-plan.ts";
-import { MAX_PUT, sharingUsed, nowSeconds } from "../share/server.ts";
+import { MAX_PUT, sharingUsed, nowSeconds, seamPlan } from "../share/server.ts";
 import { SESSION_CHECK_DUE, pastEnd, recheckMs, sessionEnd } from "./session-end.ts";
 
 type Row = Record<string, ArrayBuffer | string | number | null>;
@@ -112,7 +112,19 @@ const VERSIONS_SCAN = 2000;
 /** Open batch holds an account may have at once (LIMIT-97A-2): as many as the live batches a document keeps. */
 const MAX_HOLDS = LIMITS.liveBatches;
 
-/** The limits CoCalc gives an account (web/cloud/design/sync-server.md §6), as this service reads them. */
+/**
+ * The interim plan for `account` (not DEV): on SYNC_EMAILS, DEV's fixed plan; on an active class's list
+ * (sagebrush#4142), the same plan at the class's storage per student; on both, the larger storage.  Either source
+ * listing the account grants it, even while the other can't say; "not" only when both say not; else "unknown" (D1
+ * can't say), and the caller grants nothing new.  Registered or not, an account gets the same answer (emailLimits, planOf).
+ */
+async function interimPlan(env: SyncEnv, account: string): Promise<{ plan: Limits } | "not" | "unknown"> {
+  const [r, cs] = await Promise.all([emailListed(env, account), classStorage(env, account)]);
+  if (r === "listed" || typeof cs === "number") return { plan: { ...DEV_LIMITS, storage_bytes: Math.max(r === "listed" ? DEV_LIMITS.storage_bytes : 0, typeof cs === "number" ? cs : 0) } };
+  return r === "not" && cs === null ? "not" : "unknown";
+}
+
+/** An account's limits, its plan (web/cloud/design/sync-server.md §6), as this service reads them. */
 /** (one storage_bytes for sharing and sync together, §6.1: sync has no storage limit of its own) */
 /** A held blob's identity: its address, its stored bytes' SHA-256 and its size (e2e PR 3a). */
 /** A sealed op's answer: decided (accepted, with the hash of the envelope the log holds; or refused), or undecided. */
@@ -122,8 +134,10 @@ export type Held = { address: string; ct_sha256: string; size: number };
 export type MembershipLimit = "storage_bytes" | "max_file_bytes";
 export type Upgrade = Partial<Record<MembershipLimit, { tier: string; value: number } | null>>;
 export interface Limits { storage_bytes: number; max_file_bytes: number; sync: { enabled: boolean; version_bytes: number; read_bytes_per_day: number; retention_days?: number; doc_fence_rows?: number; snapshots_kept?: number; claims_unused?: number; verify_bytes_per_day?: number }; issued?: number; tier?: string; upgrade?: Upgrade }
-/** Dev deployments with no CoCalc to ask (SHARE_DEV=1): small, fixed limits. */
-/** After CoCalc couldn't say an account's plan, how long before it's asked again (LIMIT-SYNC-STATUS-1). */
+/** Dev deployments (SHARE_DEV=1): small, fixed limits (DEV_LIMITS, below). */
+/** The plan sources this code stores (limits_source); a stored plan marked with any other is a retired source's. */
+const LIVE_SOURCES = new Set(["test", "email", "local", "plan"]);
+/** After no source could say an account's plan, how long before it's asked again (LIMIT-SYNC-STATUS-1). */
 const PLAN_RETRY_MS = 5000;
 /** the interim list's plan: asked again when older than this, and dropped when unconfirmed for longer than the TTL */
 const EMAIL_RECHECK_MS = 60_000;
@@ -132,7 +146,7 @@ const EMAIL_PLAN_TTL_MS = 15 * 60_000;
 // dry run)
 const DEV_LIMITS: Limits = { tier: "Dev", upgrade: { storage_bytes: null, max_file_bytes: null }, storage_bytes: 1 << 30, max_file_bytes: MAX_PUT, sync: { enabled: true, version_bytes: 256 << 20, read_bytes_per_day: 4 * 2 ** 30 } };
 /** How long an upload may take before its reservation is reaped (§5.4). */
-const RESERVE_MS = 3600_000;
+const UPLOAD_RESERVE_MS = 3600_000;
 /** Keys knownKeys checks in one statement (LIMIT-268-2). */
 const KNOWN_CHUNK = 100;
 /** Tickets issued a minute, per session and per account (LIMIT-6D6-3). */
@@ -190,6 +204,7 @@ export class SyncAccount extends DurableObject<SyncEnv> {
   private e2eMail = new Bucket(E2E.mailPerMinute, E2E.mailPerMinute / 60);
   private e2eResets = new Bucket(E2E.resetsPerMinute, E2E.resetsPerMinute / 60);
   private e2eResetWork = new Bucket(E2E.resetWorkPerMinute, E2E.resetWorkPerMinute / 60);
+  private e2eVolumeKeyPuts = new Bucket(E2E.volumeKeyPutsPerMinute, E2E.volumeKeyPutsPerMinute / 60);
   private e2eStore: E2EStore | null = null;
   /** tests only: the E2E clock (the rate buckets' and the mailbox's), shifted (ms) or frozen at a moment; and the next E2E
    * write's transaction made to fail after its writes */
@@ -312,15 +327,15 @@ export class SyncAccount extends DurableObject<SyncEnv> {
    * answers its own generation; one being deleted refuses until it's done.
    *
    * The plan comes first: enable never answers for an account whose plan
-   * CoCalc hasn't told (`busy`, "CoCalc can't be reached"), and never turns
+   * can't be had (`busy`, "this account's plan can't be checked right now"), and never turns
    * sync on for a plan without it (`forbidden`, "sync isn't available for
    * this account").  An account already on answers with the state its plan
    * gives it: `readonly` once the plan has no sync (§6.2).
    */
-  /** enable's refusal when no plan is known: CoCalc's outage (busy, try again), or, with no plan source but the interim
-   * list, plainly not available (never "CoCalc can't be reached") */
+  /** enable's refusal when no plan is known: the plan source unable to answer (busy, try again), or, with no plan source
+   * but the interim list, plainly not available (never "can't be checked right now") */
   private noPlan(): SyncError {
-    return noPlanSource(this.env) ? new SyncError("forbidden", NOT_YET) : new SyncError("busy", "CoCalc can't be reached to check this account's plan; try again", { retry_after: PLAN_RETRY_MS });
+    return noPlanSource(this.env) ? new SyncError("forbidden", NOT_YET) : new SyncError("busy", "this account's plan can't be checked right now; try again", { retry_after: PLAN_RETRY_MS });
   }
   async enable(a: { account: string; hash: string }): Promise<Result<{ state: string; generation: number }>> {
     // (before the transaction, which can't await: an account already here refreshes its own limits,
@@ -356,8 +371,7 @@ export class SyncAccount extends DurableObject<SyncEnv> {
       this.set("state", "registering");
       // (the plan just checked is the one kept: a second enable meanwhile, and the confirm, find it)
       // (DEV's fixed plan is stored as from the test list, so it lasts only while that holds: revokeTestPlan)
-      this.storeLimits(plan, plan.issued ?? Date.now(), Date.now(), testPlan(this.env, a.account) ? "test" : noPlanSource(this.env) ? "email" : "cocalc");
-      this.set("limits_issued", plan.issued ?? 0);
+      this.storeLimits(plan, plan.issued ?? Date.now(), Date.now(), testPlan(this.env, a.account) ? "test" : noPlanSource(this.env) ? "email" : "plan");
       this.set("limits_fetched", Date.now());
       return { state: "registering", generation };
     }));
@@ -366,12 +380,13 @@ export class SyncAccount extends DurableObject<SyncEnv> {
   /**
    * The page's question (GET /api/sync/v1/status): whether this account may
    * turn sync on, or how it is now.  It writes nothing, here or anywhere: an
-   * account never synced is answered from CoCalc's plan, asked and stored
-   * nowhere (a plan CoCalc gave is kept in memory for a minute, so a page
-   * that asks often doesn't ask CoCalc as often); an account on answers its
+   * account never synced is answered from its plan, asked and stored
+   * nowhere (a plan given is kept in memory for a minute, so a page that
+   * asks often doesn't ask the plan source as often); an account on answers its
    * state and generation.
-   *   - `available: false`: `reason` is "plan_has_no_sync", "cocalc_unreachable"
-   *     or "deleted" (CoCalc deleted the account);
+   *   - `available: false`: `reason` is "plan_has_no_sync", "plan_unavailable"
+   *     (the plan can't be checked now; MIT core's server says "cocalc_unreachable")
+   *     or "deleted" (the account was deleted, by CoCalc's former signed purge);
    *   - `state`: "off" (never on, or its data deleted), "registering", "active",
    *     "readonly" or "deleting".
    * With every answer, for the page's storage line (the status-limit plan r2): `limit_bytes`, the plan's
@@ -386,13 +401,15 @@ export class SyncAccount extends DurableObject<SyncEnv> {
     if (!allowed(this.env, a.account)) return { available: false, reason: "not_allowlisted", state: "off", ...(nps ? { message: NOT_YET } : {}), ...none };
     if (this.deleted()) return { available: false, reason: "deleted", state: "off", ...none };
     if (this.exists() && this.get("account_id") === a.account) {
-      // (no plan stored, as after a test plan's revocation: available only once CoCalc gives one; normally a plan is kept.
+      // (no plan stored, as after a test plan's revocation: available only once the plan source gives one; normally a plan is kept.
       // With no plan source but the interim list, the list is asked every time (limits() rate-limits it): an address
       // gone from it, or no longer verified, ends the plan here as well as at the next write)
-      if ((nps || !this.get("limits")) && !(await (nps ? this.emailLimits(a.account, true) : this.limits()).catch(() => null)))
+      // (a plan stored from a source that no longer exists is no plan: the current source's is read now, legacyPlan)
+      const relegacy = this.dropLegacyPlan();
+      if ((nps || relegacy || !this.get("limits")) && !(await (nps ? this.emailLimits(a.account, true) : this.limits()).catch(() => null)))
         return nps
           ? { available: false, reason: "plan_has_no_sync", message: NOT_YET, state: this.state(), generation: Number(this.get("generation")), ...none }
-          : { available: false, reason: "cocalc_unreachable", state: this.state(), generation: Number(this.get("generation")), retry_after: PLAN_RETRY_MS, ...none };
+          : { available: false, reason: "plan_unavailable", state: this.state(), generation: Number(this.get("generation")), retry_after: PLAN_RETRY_MS, ...none };
       // (the plan as stored now: limitsNow, through the test plan's revocation, CORR-CLOUD26-1)
       const l = this.limitsNow();
       return { available: true, state: this.state(), generation: Number(this.get("generation")), limit_bytes: l ? l.storage_bytes : null, sync_settled: l ? this.used() + this.docsBytesRead() + this.outboxBytesRead() : 0 };
@@ -402,13 +419,13 @@ export class SyncAccount extends DurableObject<SyncEnv> {
     // already here)
     const plan = nps ? await this.planOf(a.account).catch(() => null) : await this.sharedPlan(a.account, true);
     if (!plan && nps) return { available: false, reason: "plan_has_no_sync", message: NOT_YET, state: "off", ...none };
-    if (!plan) return { available: false, reason: "cocalc_unreachable", state: "off", retry_after: PLAN_RETRY_MS, ...none };
+    if (!plan) return { available: false, reason: "plan_unavailable", state: "off", retry_after: PLAN_RETRY_MS, ...none };
     if (!plan.sync.enabled) return { available: false, reason: "plan_has_no_sync", state: "off", limit_bytes: plan.storage_bytes, sync_settled: 0 };
     return { available: true, state: "off", limit_bytes: plan.storage_bytes, sync_settled: 0 };
   }
 
-  // ---- CoCalc's plan for an account not registered here (enable, status), stored nowhere: one fetch at
-  // a time in this object, whoever asks, and none again for PLAN_RETRY_MS after CoCalc couldn't answer;
+  // ---- the plan for an account not registered here (enable, status), stored nowhere: one lookup at
+  // a time in this object, whoever asks, and none again for PLAN_RETRY_MS after none could be had;
   // a plan it gave is remembered a minute, for status only (LIMIT-SYNC-STATUS-1)
   private planSeen?: { account: string; at: number; plan: Limits };
   private planFetch?: { account: string; p: Promise<Limits | null> };
@@ -443,7 +460,7 @@ export class SyncAccount extends DurableObject<SyncEnv> {
    */
   async confirm(a: { account: string; generation: number }): Promise<Result<{ state: string; generation: number }>> {
     // the plan first, before any write is admitted: a plan without sync makes it read-only from the
-    // start (CORR-445-2); CoCalc unreachable, the plan is fetched again before the first write that needs it
+    // start (CORR-445-2); no plan to be had, the plan is fetched again before the first write that needs it
     if (this.exists() && this.get("account_id") === a.account && allowed(this.env, a.account)) await this.limits().catch(() => null);
     return attempt(() => {
       if (!allowed(this.env, a.account)) throw new SyncError("forbidden", "sync isn't enabled for this account");
@@ -584,6 +601,18 @@ export class SyncAccount extends DurableObject<SyncEnv> {
     if (live(ws)) wireRefuseStale(ws, { message: e.message, ...e.detail });
   }
   /** The receipt check of a write (the commit's own check is in its transaction) */
+  /**
+   * Before a write on a socket, with the interim plan (no plan source, SYNC_ADMIT "all" admitting everyone): a stored
+   * interim plan not confirmed within EMAIL_RECHECK_MS is confirmed now, so a student who lost their last class has the
+   * write refused as read-only (the lapse), not taken (Codex #4692 final round item 1).  At most one D1 read a minute
+   * per writing account; the lists unable to say change nothing here (the TTL then lapses the plan).
+   */
+  private async interimFresh(): Promise<void> {
+    if (!noPlanSource(this.env) || this.get("limits_source") !== "email") return;
+    if (Date.now() - Number(this.get("limits_fetched") ?? 0) < (testMode(this.env) ? 0 : EMAIL_RECHECK_MS)) return;
+    const own = this.get("account_id");
+    if (own) await this.emailLimits(own, true).catch(() => null);
+  }
   private admitAtReceipt(release: Release): Promise<void> {
     return admitted(this.floors, this.env.SHARE_DB, () => this.floors.check(release));
   }
@@ -695,7 +724,10 @@ export class SyncAccount extends DurableObject<SyncEnv> {
     const req = m.req;
     if (!isNat(req)) throw new SyncError("invalid", "req");
     // (every write checked at its receipt; each commit checks again in its own transaction, census r3 §1)
-    if (t === "ops" || t === "sops" || t === "doc_claim" || t === "doc_fence" || t === "batch" || t === "clear" || t === "snapshot") await this.admitAtReceipt(releaseOf(att));
+    if (t === "ops" || t === "sops" || t === "doc_claim" || t === "doc_fence" || t === "batch" || t === "clear" || t === "snapshot") {
+      await this.admitAtReceipt(releaseOf(att));
+      await this.interimFresh();
+    }
     if (t === "ops") {
       fields(m, ["t", "req", "ops"], "ops");
       const before = this.indexHead();
@@ -842,6 +874,20 @@ export class SyncAccount extends DurableObject<SyncEnv> {
   private clearNotify() {
     if (this.notifyTimer) clearTimeout(this.notifyTimer);
     this.notifyTimer = null;
+  }
+
+  /** A cloud volume of this account's moved its HEAD (web/cloud/sync/volume.ts, DEV): its open sockets are told, so a
+   * tab on the volume pulls.  Called only by the volume's own object; nothing a client sends reaches it. */
+  async volumeHead(a: { vid: string; generation: number; snapshot: string; device: string }): Promise<void> {
+    if (!this.exists() || this.state() === "deleting") return;
+    const msg = JSON.stringify({ t: "volume_head", vid: a.vid, generation: a.generation, snapshot: a.snapshot, device: a.device });
+    for (const ws of this.ctx.getWebSockets()) {
+      if (ws.readyState !== 1) continue;
+      if (!(ws.deserializeAttachment() as Attachment | null)?.device) continue;
+      try {
+        if (live(ws)) wireText(ws, msg);
+      } catch {}
+    }
   }
 
   /** A client's binding (§5.2 hello, §5.4's headers): the account's hash and its generation, each if given,
@@ -1540,7 +1586,7 @@ export class SyncAccount extends DurableObject<SyncEnv> {
     // (the documents' bytes as one number, §6.1: changed with the row)
     this.set("docs_bytes", Math.max(0, this.docsBytes() + out.total - Number(before.bytes)));
   }
-  /** The plan as last fetched (or noticed), if any. */
+  /** The plan as last fetched, if any. */
   private limitsNow(): Limits | null {
     this.revokeTestPlan();
     const v = this.get("limits");
@@ -1731,15 +1777,17 @@ export class SyncAccount extends DurableObject<SyncEnv> {
   // ---- limits (§6)
 
   /**
-   * The account's limits: cached LIMITS_TTL_MS; fetched again when older,
-   * the cached value kept if CoCalc can't be reached (an outage is never
-   * read as zero, or as no limit); null if nothing is known.
+   * The account's limits, from the sources this deployment has: a DEV test account's fixed plan, the interim plan
+   * (or a "local" deployment's own), and on DEV (SHARE_DEV "1") its fixed plan, a stored one counting for
+   * LIMITS_TTL_MS after it was stored; null if nothing is known.
    */
   private async limits(): Promise<Limits | null> {
+    // (a plan stored from a source that no longer exists is no plan: the current source decides, dropLegacyPlan)
+    this.dropLegacyPlan();
     // (a DEV test account: the fixed plan, stored as any plan is and marked as the test list's, so every reader sees it
-    // and it lasts only while the test list's guard holds; CoCalc never asked.  Stored as CoCalc's plan is: storeLimits,
-    // then the alarm armed, which gives back what a lower limit leaves the claim holding, CORR-BDA-1)
-    this.revokeTestPlan();
+    // and it lasts only while the test list's guard holds.  Stored as any plan is: storeLimits, then the alarm armed,
+    // which gives back what a lower limit leaves the claim holding, CORR-BDA-1)
+    this.revokeTestPlan(noPlanSource(this.env));
     const own = this.get("account_id");
     // (no plan source but the interim list: DEV's fixed plan while the account is listed, asked again at most every
     // EMAIL_RECHECK_MS; listed no longer, any stored plan goes; D1 unable to say, only an email plan still fresh stands)
@@ -1747,7 +1795,6 @@ export class SyncAccount extends DurableObject<SyncEnv> {
     if (own && testPlan(this.env, own)) {
       if (this.get("limits") !== JSON.stringify(DEV_LIMITS) || this.get("limits_source") !== "test") {
         this.storeLimits(DEV_LIMITS, Date.now(), Date.now(), "test");
-        this.set("limits_issued", 0);
         this.arm();
       }
       this.set("limits_fetched", Date.now());
@@ -1756,19 +1803,28 @@ export class SyncAccount extends DurableObject<SyncEnv> {
     const cached = this.get("limits");
     const fetched = Number(this.get("limits_fetched") ?? 0);
     if (cached && Date.now() - fetched < (testMode(this.env) ? 1000 : LIMITS_TTL_MS)) return JSON.parse(cached);
-    const env = this.env;
-    if (!env.COCALC_ORIGIN || !env.COCALC_CLIENT_SECRET) return env.SHARE_DEV === "1" ? DEV_LIMITS : cached ? JSON.parse(cached) : null;
-    try {
-      const l = await this.askCoCalc(this.get("account_id")!);
-      // (after the await: what is stored now, since a notice may have landed meanwhile; a newer one
-      // stands, never undone by a fetch, §6, CORR-5E2-3)
-      const now = this.get("limits");
-      if (now && Number(this.get("limits_issued") ?? 0) > (l.issued ?? 0)) {
+    // (tests only: the plan a test entry's seam gives, share/server.ts seamPlan, applied as a plan source's is; never in
+    // production, where no seam is installed)
+    const t = await seamPlan(this.env, this.get("account_id")!);
+    // (no plan source to ask: DEV's fixed plan where SHARE_DEV is "1", stored as the account's plan, so every reader
+    // (status, the caps, retention) sees the plan DEV gives, never an older one; else what is stored, else none)
+    if (t === undefined) {
+      if (this.env.SHARE_DEV !== "1") return cached ? JSON.parse(cached) : null;
+      if (this.exists()) {
+        if (cached !== JSON.stringify(DEV_LIMITS) || this.get("limits_source") !== "plan") {
+          this.storeLimits(DEV_LIMITS, Date.now(), Date.now(), "plan");
+          this.arm();
+        }
         this.set("limits_fetched", Date.now());
-        return JSON.parse(now);
       }
+      return DEV_LIMITS;
+    }
+    try {
+      if (t === null) throw new Error("no plan");
+      const l = checkLimits(t);
+      // (the plan as the source gives it now stands: with CoCalc's signed plan notice removed, nothing else stores one
+      // meanwhile that a newer `issued` would have to protect, so the old newer-notice rule, CORR-5E2-3, is gone)
       this.storeLimits(l, l.issued ?? Date.now());
-      this.set("limits_issued", l.issued ?? 0);
       this.set("limits_fetched", Date.now());
       // (a lower limit can leave the claim holding more than fits: the alarm gives it back, CORR-BDA-1)
       this.arm();
@@ -1780,7 +1836,7 @@ export class SyncAccount extends DurableObject<SyncEnv> {
     }
   }
   /**
-   * The interim plan (no CoCalc, not DEV): DEV's fixed plan, stored as from the list (limits_source "email"), while
+   * The interim plan (not DEV): DEV's fixed plan, stored as from the list (limits_source "email"), while
    * emailListed says the account is listed; asked again once the stored one is older than EMAIL_RECHECK_MS, or always
    * with `recheck` (status and enable).  Listed no
    * longer (removed from SYNC_EMAILS, its address changed or no longer verified): whatever plan is stored goes, as a
@@ -1788,26 +1844,39 @@ export class SyncAccount extends DurableObject<SyncEnv> {
    * and a stored email plan stands only until EMAIL_PLAN_TTL_MS after it was last confirmed (revokeEmailPlan).
    */
   private async emailLimits(own: string, recheck = false): Promise<Limits | null> {
+    // (a plan from a source that no longer exists counts as the lists' own, unconfirmed: dropLegacyPlan)
+    this.dropLegacyPlan();
     // (a deployment whose sign-in is its own: its configured plan, the same for every account, never an email list)
     if (localMode(this.env)) return this.localLimits(own);
-    this.revokeEmailPlan();
     const fresh = !recheck && this.get("limits_source") === "email" && Date.now() - Number(this.get("limits_fetched") ?? 0) < (testMode(this.env) ? 0 : EMAIL_RECHECK_MS);
     if (fresh) return this.limitsNow();
-    const r = await emailListed(this.env, own);
-    if (r === "listed") {
-      if (this.get("limits") !== JSON.stringify(DEV_LIMITS) || this.get("limits_source") !== "email") {
-        this.storeLimits(DEV_LIMITS, Date.now(), Date.now(), "email");
-        this.set("limits_issued", 0);
+    const r = await interimPlan(this.env, own);
+    if (typeof r === "object") {
+      const plan = r.plan;
+      if (this.get("limits") !== JSON.stringify(plan) || this.get("limits_source") !== "email") {
+        this.storeLimits(plan, Date.now(), Date.now(), "email");
         this.arm();
       }
       this.set("limits_fetched", Date.now());
-      return DEV_LIMITS;
+      return plan;
     }
     if (r === "not") {
+      // (listed no longer, by either source: a registered account that held an interim plan keeps it with sync off, as
+      // a lapsed membership does (§6.2): read-only, its downloads still served, the retention clock started; listed
+      // again before the deadline, writes return.  With SYNC_ADMIT "all" admission never closes, so this is what ends
+      // writes (Codex #4692 r1 item 1).  Any other plan stored goes, as before.)
+      const lapsed = this.lapseEmailPlan();
+      if (lapsed) {
+        this.set("limits_fetched", Date.now());
+        return lapsed;
+      }
       if (this.get("limits")) this.dropPlan();
       return null;
     }
-    return this.get("limits_source") === "email" ? this.limitsNow() : null;
+    // (the lists unable to say: a stored interim plan stands until EMAIL_PLAN_TTL_MS after it was last confirmed, then
+    // lapses to read-only (revokeEmailPlan); nothing new is granted)
+    this.revokeEmailPlan();
+    return this.get("limits_source") === "email" ? this.get("limits") ? (JSON.parse(this.get("limits")!) as Limits) : null : null;
   }
   /** With AUTH_PROVIDER "local": the configured plan (localPlan), stored as this account's while it is valid; invalid or
    * missing, any stored plan goes and none is granted (fail closed). */
@@ -1822,27 +1891,29 @@ export class SyncAccount extends DurableObject<SyncEnv> {
     }
     if (this.get("limits") !== JSON.stringify(l) || this.get("limits_source") !== "local") {
       this.storeLimits(l, Date.now(), Date.now(), "local");
-      this.set("limits_issued", 0);
       this.arm();
     }
     return l;
   }
-  /** CoCalc's plan for an account, as it answers now; throws if it can't be reached or answers badly. */
-  private async askCoCalc(account: string): Promise<Limits> {
-    const u = new URL("/api/v2/sagebrush/limits", this.env.COCALC_ORIGIN);
-    u.searchParams.set("account_id", account);
-    const r = await fetch(u, { headers: { authorization: "Basic " + btoa("sagebrush:" + this.env.COCALC_CLIENT_SECRET) }, signal: AbortSignal.timeout(5000) });
-    if (!r.ok) throw new Error(String(r.status));
-    return checkLimits(await r.json());
-  }
-  /** The plan of an account not registered here, stored nowhere: null if CoCalc can't say (§6). */
+  /** The plan of an account not registered here, stored nowhere: null if no source gives one (§6). */
   private async planOf(account: string): Promise<Limits | null> {
     const env = this.env;
     if (localMode(env)) return localPlan(env, await accountOverride(env, account));
     if (testPlan(env, account)) return DEV_LIMITS;
-    if (noPlanSource(env)) return (await emailListed(env, account)) === "listed" ? DEV_LIMITS : null;
-    if (!env.COCALC_ORIGIN || !env.COCALC_CLIENT_SECRET) return env.SHARE_DEV === "1" ? DEV_LIMITS : null;
-    return this.askCoCalc(account).catch(() => null);
+    if (noPlanSource(env)) {
+      const r = await interimPlan(env, account);
+      return typeof r === "object" ? r.plan : null;
+    }
+    // (tests only: the plan a test entry's seam gives, share/server.ts seamPlan)
+    const t = await seamPlan(env, account);
+    if (t !== undefined) {
+      try {
+        return t === null ? null : checkLimits(t);
+      } catch {
+        return null;
+      }
+    }
+    return env.SHARE_DEV === "1" ? DEV_LIMITS : null;
   }
   private used(): number {
     return Number(this.get("used_bytes") ?? 0);
@@ -1999,7 +2070,30 @@ export class SyncAccount extends DurableObject<SyncEnv> {
    * zero, so the next write has D1 check the claim against it again, and the
    * alarm gives back what no longer fits.
    */
-  private storeLimits(l: Limits, at: number, now = Date.now(), source: "test" | "cocalc" | "email" | "local" = "cocalc") {
+  /**
+   * A stored plan from a source that no longer exists (limits_source "cocalc", as CoCalc's limits fetch and plan notice
+   * stored it, or none at all) is treated as absent, and the current source decides (never purged on its word).  With no
+   * plan source but the interim lists (production), it is marked as the lists' plan, unconfirmed, so the lists are asked
+   * at once: listed, it renews as an email plan does; listed no longer, it lapses as one does.  Elsewhere (DEV), the
+   * plan and any read-only clock it started go, and the next read stores the current source's plan (DEV's fixed one).
+   * Answers whether it found one.  No migration: an old value is rewritten here, when the account is next read.
+   */
+  private dropLegacyPlan(): boolean {
+    if (!this.exists() || !this.get("limits") || LIVE_SOURCES.has(this.get("limits_source") ?? "")) return false;
+    if (noPlanSource(this.env)) {
+      this.set("limits_source", "email");
+      this.set("limits_fetched", 0);
+      return true;
+    }
+    if (this.state() !== "deleting") {
+      this.sql.exec("DELETE FROM meta WHERE k IN ('readonly_since', 'readonly_received', 'purge_after')");
+      if (this.state() === "readonly") this.set("state", "active");
+    }
+    this.set("limits_source", "plan");
+    this.set("limits_fetched", 0);
+    return true;
+  }
+  private storeLimits(l: Limits, at: number, now = Date.now(), source: "test" | "plan" | "email" | "local" = "plan") {
     const before = this.get("limits");
     if (!before || (JSON.parse(before) as Limits).storage_bytes !== l.storage_bytes) {
       this.set("blob_cap", 0);
@@ -2009,8 +2103,9 @@ export class SyncAccount extends DurableObject<SyncEnv> {
       this.set("limits_rev", Number(this.get("limits_rev") ?? 0) + 1);
     }
     this.set("limits", JSON.stringify(l));
-    // (where the plan came from: DEV's fixed plan for a test account or for one on the interim list, or CoCalc's,
-    // fetched or noticed)
+    // (where the plan came from: DEV's fixed plan for a test account or for one on the interim list, a local
+    // deployment's, or a plan source's ("plan"); any other stored value is a source that no longer exists:
+    // dropLegacyPlan)
     this.set("limits_source", source);
     this.applyPlan(l, at, now);
   }
@@ -2024,8 +2119,10 @@ export class SyncAccount extends DurableObject<SyncEnv> {
    * caps go to zero, as for a new storage_bytes, so a raise in flight installs nothing; the claim stays held, and a
    * release D1 missed is still written by the alarm (tendClaim) (CORR-CLOUD26-1, CORR-CLOUD26-2).
    */
-  private revokeTestPlan() {
-    this.revokeEmailPlan();
+  private revokeTestPlan(skipEmail = false) {
+    // (skipEmail: the caller asks the lists right after (limits(), the interim plan), so a stale interim plan is decided
+    // by their answer, not lapsed first and restored a moment later)
+    if (!skipEmail) this.revokeEmailPlan();
     if (this.get("limits_source") !== "test") return;
     const own = this.get("account_id");
     if (own && testPlan(this.env, own)) return;
@@ -2039,12 +2136,34 @@ export class SyncAccount extends DurableObject<SyncEnv> {
    */
   private revokeEmailPlan() {
     if (this.get("limits_source") !== "email") return;
-    if (noPlanSource(this.env) && Date.now() - Number(this.get("limits_fetched") ?? 0) <= (testMode(this.env) ? 2000 : EMAIL_PLAN_TTL_MS)) return;
-    this.dropPlan();
+    // (a deployment that has a plan source now: the interim plan goes, and that source's plan replaces it)
+    if (!noPlanSource(this.env)) return this.dropPlan();
+    if (Date.now() - Number(this.get("limits_fetched") ?? 0) <= (testMode(this.env) ? 2000 : EMAIL_PLAN_TTL_MS)) return;
+    // (unconfirmed past the TTL: never dropped, which would leave a registered account active with no plan, taking
+    // writes and refusing downloads (Codex #4692 final round item 1); it lapses to read-only, and a lapsed plan stays,
+    // so its downloads go on.  The next answer of the lists decides: listed again, writes return)
+    if (!this.lapseEmailPlan()) this.dropPlan();
+  }
+  /**
+   * The stored interim plan with sync off, as a lapsed membership (§6.2): read-only, downloads still served, the
+   * retention clock started once.  Stored only if it changes something (a lapsed plan is kept as it is).  Returns the
+   * lapsed plan, or null when there is nothing to lapse (no account, or no interim plan stored).
+   */
+  private lapseEmailPlan(): Limits | null {
+    const prev = this.get("limits");
+    if (!prev || this.get("limits_source") !== "email" || !this.exists()) return null;
+    const p = JSON.parse(prev) as Limits;
+    const lapsed: Limits = { ...p, sync: { ...p.sync, enabled: false, retention_days: p.sync.retention_days ?? 90 } };
+    if (prev !== JSON.stringify(lapsed)) {
+      this.storeLimits(lapsed, Date.now(), Date.now(), "email");
+      this.arm();
+    }
+    return lapsed;
   }
   /** No plan stored, as if none had been: the caps to zero, so a raise in flight installs nothing (CORR-CLOUD26-1) */
   private dropPlan() {
-    // (synchronous, no await: one atomic write, inside a caller's transaction or not)
+    // (synchronous, no await: one atomic write, inside a caller's transaction or not; limits_issued, no longer written,
+    // still goes from an account that has it)
     for (const k of ["limits", "limits_source", "limits_issued", "limits_fetched"]) this.sql.exec("DELETE FROM meta WHERE k = ?", k);
     this.set("blob_cap", 0);
     this.set("doc_cap", 0);
@@ -2056,10 +2175,9 @@ export class SyncAccount extends DurableObject<SyncEnv> {
   // ---- after a membership ends (§6.2)
   //
   // A plan without sync makes the account read-only and starts a clock, once: readonly_since, the time
-  // CoCalc says the plan changed (never later than now).  A plan with sync again, before the deadline,
-  // ends it.  At readonly_since + sync.retention_days (90 if CoCalc says nothing), the alarm runs the
-  // same purge as "Delete my synced data".  Limits apply only if newer than those held (`issued`), so a
-  // late or repeated notice can neither reset the clock nor end it.
+  // the plan says it changed (`issued`, never later than now).  A plan with sync again, before the deadline,
+  // ends it.  At readonly_since + sync.retention_days (90 if the plan says nothing), the alarm runs the
+  // same purge as "Delete my synced data".
 
   private dayMs(): number {
     return testMode(this.env) ? 1000 : 86_400_000;
@@ -2072,8 +2190,8 @@ export class SyncAccount extends DurableObject<SyncEnv> {
    * When a read-only account's data is deleted, or null if it isn't
    * read-only: fixed when the lapse is recorded, never moved by later limits
    * (CORR-445-1).  It is max(issued + retention_days, received + 14 days):
-   * CoCalc's time is authoritative, but a late notice never deletes without
-   * the warning emails' time (§6.2).
+   * the plan's time is authoritative, but a late plan never deletes without
+   * 14 days' warning (§6.2).
    */
   private deadline(): number | null {
     const d = this.get("purge_after");
@@ -2128,21 +2246,15 @@ export class SyncAccount extends DurableObject<SyncEnv> {
     ).catch(() => {}));
     return "purge";
   }
-  /** Where the account stands after a membership ended (§6.2): for /me and CoCalc's emails. */
+  /** Where the account stands after a membership ended (§6.2): for /me. */
   private retention(): { state: string; readonly_since: number | null; purge_after: number | null } {
     const since = this.get("readonly_since");
     return { state: this.state(), readonly_since: since === undefined ? null : Number(since), purge_after: this.deadline() };
-  }
-  /** CoCalc's signed question (§6.2): when this account's synced data will be deleted, if it will. */
-  async retentionOf(a: { account: string }): Promise<{ state: string; readonly_since: number | null; purge_after: number | null } | null> {
-    if (!this.exists() || this.get("account_id") !== a.account) return null;
-    return this.retention();
   }
   /** Tests only: a plan arriving as if the clock said `now` (CORR-445-1's boundaries, with the alarm far off). */
   async planAt(a: { limits: unknown; issued: number; now: number }): Promise<{ state: string; readonly_since: number | null; purge_after: number | null } | null> {
     if (!testMode(this.env) || !this.exists()) return null;
     this.storeLimits(checkLimits({ ...(a.limits as object), issued: a.issued }), a.issued, a.now);
-    this.set("limits_issued", a.issued);
     return this.retention();
   }
   /** Tests only: when the purge runs (the deadline plus this account's delay). */
@@ -2162,10 +2274,75 @@ export class SyncAccount extends DurableObject<SyncEnv> {
     const done = await this.purgeStep();
     return { done, reservations: this.exists() ? Number(this.one("SELECT COUNT(*) AS n FROM reservations")!.n) : 0 };
   }
-  /** Tests only: the alarm's retention decision, as if now were `at`. */
+  /** Tests only: the plan as a reader that consults no source sees it (limitsNow: the TTL applied), or null. */
+  /**
+   * Tests only: the stored plan's meta rows (limits, limits_source, limits_fetched, readonly_since, purge_after, state),
+   * read; with `set`, first written as given (null deletes the row), as an older version left them (a plan from a source
+   * that no longer exists, a read-only clock it started).
+   */
+  async testPlanMeta(a: { set?: Record<string, string | number | null> } = {}): Promise<Record<string, string | null> | null> {
+    if (!testMode(this.env) || !this.exists()) return null;
+    const keys = ["limits", "limits_source", "limits_fetched", "readonly_since", "readonly_received", "purge_after", "state"];
+    for (const [k, v] of Object.entries(a.set ?? {})) {
+      if (!keys.includes(k)) throw new Error("not a plan meta row: " + k);
+      if (v === null) this.sql.exec("DELETE FROM meta WHERE k = ?", k);
+      else this.set(k, v);
+    }
+    return Object.fromEntries(keys.map((k) => [k, this.get(k) ?? null]));
+  }
+  async testLimitsNow(): Promise<Limits | null> {
+    if (!testMode(this.env) || !this.exists()) return null;
+    return this.limitsNow();
+  }
+  /** Tests only: the plan asked again now, as limits() asks it once its TTL has passed (a test's setPlan then applies
+   * at once, as CoCalc's removed plan notice did); the plan now, or null. */
+  async testReplan(): Promise<Limits | null> {
+    if (!testMode(this.env) || !this.exists()) return null;
+    this.set("limits_fetched", 0);
+    return this.limits();
+  }
+  /** Tests only: the alarm's retention decision, as if now were `at` (the interim plan's re-check included). */
   async retainAt(a: { at: number }): Promise<string | null> {
     if (!testMode(this.env) || !this.exists()) return null;
-    return this.retain(a.at);
+    const r = await this.retainChecked(a.at);
+    return r === "keep-going" ? this.retainLast : r;
+  }
+  private retainLast: string = "none";
+  /**
+   * The alarm's retention step at `now`.  An interim plan's lapse, at its deadline: the lists are asked again first.
+   * Listed now, the lapse ends and nothing is deleted, however long it went unasked ("renewed"); the lists unable to
+   * say, the purge waits an hour ("wait"); only "not" from both lets retain() run (Codex #4692 final round item 2: a
+   * student relisted but idle was purged).  "purge" when a purge started (the alarm stops there), else "keep-going".
+   */
+  private async retainChecked(now: number): Promise<"renewed" | "wait" | "purge" | "keep-going"> {
+    // (a lapse a source that no longer exists started is no lapse of the current plan's: dropLegacyPlan; on DEV it ends
+    // here, on PROD the interim lists decide below, as for an email plan)
+    if (this.dropLegacyPlan() && !noPlanSource(this.env)) {
+      await this.limits().catch(() => null);
+      if (this.state() !== "readonly") return "renewed";
+    }
+    if (this.state() === "readonly" && this.get("limits_source") === "email" && noPlanSource(this.env)) {
+      const d = this.purgeAt(), own = this.get("account_id");
+      if (d !== null && now >= d) {
+        const r = own ? await interimPlan(this.env, own).catch(() => "unknown" as const) : "unknown";
+        if (typeof r === "object") {
+          this.storeLimits(r.plan, now, now, "email");
+          if (this.state() === "readonly") {
+            this.sql.exec("DELETE FROM meta WHERE k IN ('readonly_since', 'readonly_received', 'purge_after')");
+            this.set("state", "active");
+          }
+          this.set("limits_fetched", now);
+          this.arm();
+          return "renewed";
+        }
+        if (r === "unknown") {
+          this.wakeBy(now + (testMode(this.env) ? 1000 : 3_600_000));
+          return "wait";
+        }
+      }
+    }
+    this.retainLast = this.retain(now);
+    return this.retainLast === "purge" ? "purge" : "keep-going";
   }
   /** What sync claims at a time: L / 64, between 4 and 64 MiB, never more than L (in tests, at least 64 bytes, or a seam's). */
   private chunk(L: number): number {
@@ -2345,13 +2522,13 @@ export class SyncAccount extends DurableObject<SyncEnv> {
   private ensureCkHolds() {
     this.sql.exec(CK_HOLDS_DDL);
   }
-  /** Tests only: the reserve window (ms) for this object (the deployment's RESERVE_MS otherwise) */
+  /** Tests only: the reserve window (ms) for this object (the deployment's CK_RESERVE_MS otherwise) */
   private testReserve = 0;
   async testReserveMs(a: { ms: number }): Promise<void> {
     if (testMode(this.env)) this.testReserve = a.ms;
   }
   private reserveMs(): number {
-    return testMode(this.env) && this.testReserve > 0 ? this.testReserve : RESERVE_MS;
+    return testMode(this.env) && this.testReserve > 0 ? this.testReserve : CK_RESERVE_MS;
   }
   /** Tests only: a document's snapshot pins, and the account's held bytes (BH-0 r9 §6.4's physical liability) */
   async testCkPins(a: { doc: string }): Promise<{ pins: Row[]; held: number } | null> {
@@ -2675,53 +2852,29 @@ export class SyncAccount extends DurableObject<SyncEnv> {
     this.set("held_bytes", Math.max(0, this.heldBytes() - Number(h.bytes)));
   }
 
-  /**
-   * CoCalc's signed plan notice (§6), already verified by the Worker:
-   * applied only if `issued` is newer than what this account holds, so a
-   * replay or a late notice can never undo a newer one.  An account that
-   * never turned sync on gets nothing made for it.
-   */
-  async notice(a: { account: string; issued: number; limits: unknown }): Promise<Result<{ applied: boolean }>> {
-    return attempt(() => {
-      if (!this.exists() || this.get("account_id") !== a.account) return { applied: false };
-      let l: Limits;
-      try {
-        l = checkLimits({ ...(a.limits as object), issued: a.issued });
-      } catch {
-        throw new SyncError("invalid", "these limits aren't well-formed");
-      }
-      if (Number(this.get("limits_issued") ?? 0) >= a.issued) return { applied: false };
-      this.ctx.storage.transactionSync(() => {
-        this.storeLimits(l, a.issued);
-        this.set("limits_issued", a.issued);
-        this.set("limits_fetched", Date.now());
-      });
-      // (a lower limit can leave the claim holding more than fits: the alarm gives it back, CORR-BDA-1)
-      this.arm();
-      return { applied: true };
-    });
-  }
-
   // ---- deleting (§7)
 
   /**
    * Start deleting everything this account synced: "Delete my synced data"
-   * (kind self) or CoCalc's purge of the account (kind admin).  In one
+   * (kind self; also the retention purge).  Kind admin was CoCalc's signed purge of
+   * the account, removed: nothing calls it with that kind now, but its handling stays,
+   * as the object's own record of one already started (purge_kind, `deleted`) is
+   * still read and finished by purgeStep and recordPurged.  In one
    * transaction the account becomes `deleting`, so every request is refused
    * from then on; its sockets close; the alarm does the rest (purgeStep).
    * Idempotent by request id; a different id while one runs joins it.
    *
    * `generation` is the one to delete: the user's own deletion names the one
    * their device was given (CORR-3ED-1), and a late request for an older one
-   * leaves a newer alone (`stale`).  CoCalc's purge of a deleted account names
-   * none: whatever is here goes.  With no storage, nothing is held, and
+   * leaves a newer alone (`stale`).  A purge naming none (kind admin did)
+   * deletes whatever is here.  With no storage, nothing is held, and
    * nothing can be until an enable makes the next generation (`none`, with the
    * highest retired, every one of which the Worker may mark purged in D1).
    *
-   * CoCalc's purge also leaves this object deleted for good, storage or none
+   * Kind admin also left this object deleted for good, storage or none
    * (CORR-B92-1): an enable or a request already past its session check when
    * the account was deleted, arriving after, is refused, as is every one
-   * after it.  CoCalc never reuses an account id.
+   * after it.  An object already deleted that way stays so (deleted()).
    */
   async purge(a: { request_id: string; kind: "self" | "admin"; generation?: number }): Promise<{ state: string; request_id: string; kind?: string; generation?: number; retired?: number }> {
     if (a.kind === "admin")
@@ -2755,18 +2908,6 @@ export class SyncAccount extends DurableObject<SyncEnv> {
     this.known.clear();
     this.wakeBy(Date.now());
     return st;
-  }
-
-  /**
-   * Where CoCalc's purge of this account stands, from this object alone, the
-   * authority (CORR-5D0-1): `deleting` while its purge runs; `purged` once it
-   * has, `never_synced` if there was nothing to delete; `not_requested` if no
-   * CoCalc purge has reached it (CoCalc then sends it again).  Reads only.
-   */
-  async purgeState(): Promise<{ state: "deleting" | "purged" | "never_synced" | "not_requested" }> {
-    if (!this.deleted()) return { state: "not_requested" };
-    if (this.exists()) return { state: this.state() === "deleting" ? "deleting" : "not_requested" };
-    return { state: this.retired() > 0 ? "purged" : "never_synced" };
   }
 
   /**
@@ -2895,7 +3036,8 @@ export class SyncAccount extends DurableObject<SyncEnv> {
         db.prepare("UPDATE sync_accounts SET state = 'purged', finished = ?2, docs = COALESCE(docs, 0), bytes = COALESCE(bytes, 0), claim_bytes = 0 WHERE account_hash = ?1 AND generation < ?3 AND state <> 'purged'")
           .bind(v.hash, v.finished, v.generation),
         // every CoCalc request still waiting on this account is done (CORR-1C2-1): its receipt, by its
-        // own id, apart from the row; the account is fenced, so this purge is its last
+        // own id, apart from the row; the account is fenced, so this purge is its last.  (No new receipt is written
+        // since CoCalc's signed purge was removed; one an admin purge already started left still gets its end.)
         ...(v.kind === "admin"
           ? [db.prepare("UPDATE sync_admin_requests SET state = 'purged', finished = ?2, docs = ?3, bytes = ?4 WHERE account_hash = ?1 AND state = 'deleting'").bind(v.hash, v.finished, v.docs, v.bytes)]
           : []),
@@ -2967,7 +3109,7 @@ export class SyncAccount extends DurableObject<SyncEnv> {
       if (!this.fits(a.size, "file")) throw new SyncError("busy", "try again", { retry_after: 200 });
       const id = randomHex(16);
       const key = `s/${this.get("account_hash")!.slice(0, 32)}/${randomHex(18)}`;
-      const ends = now + (testMode(this.env) ? 3000 : RESERVE_MS);
+      const ends = now + (testMode(this.env) ? 3000 : UPLOAD_RESERVE_MS);
       this.sql.exec("INSERT INTO reservations (id, sha256, bytes, key, expires, ct_sha256) VALUES (?, ?, ?, ?, ?, ?)", id, a.sha256, a.size, key, ends, a.ct_sha256);
       this.addUsed(a.size);
       // (a dead upload's bytes come back at its end, even if nothing else happens here: LIMIT-7FB-1)
@@ -3934,6 +4076,21 @@ export class SyncAccount extends DurableObject<SyncEnv> {
     });
   }
 
+  /** A storage volume's wrapped master key, signed by a current device of the chain (volume-key.mjs). */
+  async e2eVolumeKeyPut(a: { account: string; bind?: { account?: string; generation?: number }; volume: string; body: Record<string, unknown> }): Promise<Result<Awaited<ReturnType<E2EStore["volumeKeyPut"]>>>> {
+    return attemptAsync(async () => {
+      const store = this.e2e(a.account, a.bind);
+      const wait = this.e2eVolumeKeyPuts.take(1, this.e2eNow());
+      if (wait) throw new SyncError("rate", "too many volume-key writes; wait", { retry_after: wait });
+      return store.volumeKeyPut(a.volume, a.body);
+    });
+  }
+
+  /** A storage volume's wrapped master keys. */
+  async e2eVolumeKeys(a: { account: string; bind?: { account?: string; generation?: number }; volume: string }): Promise<Result<ReturnType<E2EStore["volumeKeys"]>>> {
+    return attempt(() => this.e2e(a.account, a.bind).volumeKeys(a.volume));
+  }
+
   /** The enrollment mailbox: post one phase's message. */
   async e2eMailPost(a: { account: string; bind?: { account?: string; generation?: number }; session: unknown; phase: unknown; msg: unknown }): Promise<Result<{ expires: number }>> {
     return attempt(() => {
@@ -3989,7 +4146,7 @@ export class SyncAccount extends DurableObject<SyncEnv> {
     if (a.keyrings === "swap-last") this.sql.exec("UPDATE e2e_keyrings SET bytes = randomblob(60), hash = 'x' WHERE epoch = (SELECT MAX(epoch) FROM e2e_keyrings)");
     if (a.corrupt === "state_hash" || a.corrupt === "hash") this.sql.exec(`UPDATE e2e_checkpoint SET ${a.corrupt} = 'x' WHERE id = 1`);
     const out: Record<string, number> = {};
-    for (const t of ["e2e_chain", "e2e_keyrings", "e2e_wrappers", "e2e_head", "e2e_checkpoint", "e2e_mailbox"]) {
+    for (const t of ["e2e_chain", "e2e_keyrings", "e2e_wrappers", "e2e_head", "e2e_checkpoint", "e2e_mailbox", "e2e_volume_keys"]) {
       const there = this.one("SELECT 1 AS x FROM sqlite_master WHERE type = 'table' AND name = ?", t);
       out[t] = there ? Number(this.one(`SELECT COUNT(*) AS n FROM ${t}`)!.n) : -1;
     }
@@ -4722,7 +4879,7 @@ export class SyncAccount extends DurableObject<SyncEnv> {
       return;
     }
     const now = Date.now();
-    if (this.retain(now) === "purge") return;
+    if ((await this.retainChecked(now)) !== "keep-going") return;
     this.sql.exec("DELETE FROM revoked_sessions WHERE expires < ?", now);
     this.ctx.storage.transactionSync(() => {
       this.sql.exec("DELETE FROM finalized WHERE at < ?", now - IDLE_HOLDING_MS);

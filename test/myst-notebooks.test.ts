@@ -69,7 +69,7 @@ test("R-1: which files are MyST (the 4 KiB rule), and the reader's edge cases", 
   assert.ok(!isMystHead("# x\n" + head(MYST_FM) + body), "format_name: myst outside the front matter: not MyST");
   assert.ok(!isMystHead(head(MYST_FM).replace(/\n---\n$/, "\n") + body), "an unclosed front matter: not MyST");
   assert.throws(() => fromMyst("x.md", "# not myst\n", newId), /not a Jupytext MyST notebook/);
-  // the 4 KiB rule in UTF-8 bytes, cut before decoding (astra's finding on 911e5662): the whole text and its first
+  // the 4 KiB rule in UTF-8 bytes, cut before decoding (the correctness review's finding on 911e5662): the whole text and its first
   // 4096 bytes decoded, as the file browser reads them, always give the same answer
   const enc = new TextEncoder(), dec = new TextDecoder();
   const head4k = (s: string) => dec.decode(enc.encode(s).subarray(0, 4096));

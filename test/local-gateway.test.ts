@@ -4,13 +4,13 @@ import { slowSkip } from "./slow-tests";
 import { createHash, generateKeyPairSync, randomBytes, sign as edSign } from "node:crypto";
 import { PairServer, PAIR_LIMITS } from "../src/notebook-pair";
 import { sessionLimits, setSessionLimits } from "../src/limits";
-import { GATEWAY_LIMITS, SYNTHETIC_BASE, BODY_MAX, RESPONSE_MAX, workerPort, processPort, nativeSessions, type SessionPort, type WorkerHandle } from "../src/local-gateway";
+import { GATEWAY_LIMITS, SYNTHETIC_BASE, BODY_MAX, RESPONSE_MAX, workerPort, processPort, nativeSessions, outputKind, type SessionPort, type WorkerHandle } from "../src/local-gateway";
 import { existsSync, mkdtempSync, mkdirSync, readFileSync, realpathSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, relative, sep } from "node:path";
 
 // The local gateway (src/local-gateway.ts), local kernel phase 3a: the frozen cases
-// /scratch/sagebrush-reviews/remote-compute/local-kernel-p3a-cases-v3/cases.md (59dcf129, SUMS dde00911); each test's
+// a review evidence folder (59dcf129, SUMS dde00911); each test's
 // name starts with its case.  A stub socket is paired through phase 2's real hello; the page's requests are frames
 // with real DPoP proofs (ES256, the page's own key); the Worker is a scripted port (the real Worker in the cases
 // that say so), on an injected clock.
@@ -1929,7 +1929,7 @@ test("L36f-fb-wave mid-wave: L36e's wave, its entry 100 ignoring the interrupt; 
 // ================= 4.10 The fake census: fail closed [S3, G6]
 
 const tsapi = require("typescript-api");
-/** The bare packages the CLI bundle may import (astra's ruling on the L41 boundary): reviewed, each pinned to its exact
+/** The bare packages the CLI bundle may import (the correctness review's ruling on the L41 boundary): reviewed, each pinned to its exact
  * version and its reviewed importers.  A TRUSTED boundary: the census does not walk into them, and a listed package
  * could itself import files of this tree, so the list is what the census checks, not proof of all Bun bundles. */
 const BUNDLED_PACKAGES: Record<string, { version: string; importers: string[] }> = {
@@ -1937,13 +1937,15 @@ const BUNDLED_PACKAGES: Record<string, { version: string; importers: string[] }>
   "mathjax-full": { version: "3.2.2", importers: ["src/board-math.ts"] },
   // (`sagebrush latex`'s math: src/latex-cli.ts, in its own lazily loaded file, LAZY_REVIEWED below)
   "katex": { version: "0.19.0", importers: ["src/latex-cli.ts"] },
+  // (scipy.io's compressed MAT v5 writes: required lazily inside zlib._deflate, pinned exactly in package.json)
+  "pako": { version: "1.0.11", importers: ["src/runtime/zlib.ts"] },
 };
 /** The closure's reviewed lazily loaded modules: file -> {fn, target, sha256}. `sagebrush latex`'s module,
  * src/latex-cli.ts, is built as its own file beside the bundle (scripts/build-cli.mjs) and loaded by path only by
  * src/cli.ts's loadLatex, through createRequire. That one createRequire is accepted only inside that function, once,
  * and only while the function's whole source (whitespace runs as one space: fnPin) is the reviewed one, its sha256 here:
  * what the returned require loads (its fixed candidates, all sagebrush-latex.cjs) is part of what is pinned, so any
- * change to the loader fails until it is reviewed and the pin renewed (astra's L41-LAZY-1). The census then follows it
+ * change to the loader fails until it is reviewed and the pin renewed (the correctness review's L41-LAZY-1). The census then follows it
  * into the target, whose closure is checked like the rest; any other createRequire fails.
  * (Renewed for the relocatable lookup: loadLatex looks first beside the CLI's real entry, the launcher's worker naming
  * the bundle, then where it looked before; the candidates are still only files named sagebrush-latex.cjs.) */
@@ -2114,7 +2116,7 @@ for (const [name, files, want] of [
     assert.equal(verdict(c), want, `${JSON.stringify([...c.files])} ${JSON.stringify(c.problems)}`);
   });
 }
-// ---- the boundary's fixtures (astra's L41 ruling): each negative violates exactly ONE of the five conditions and
+// ---- the boundary's fixtures (the correctness review's L41 ruling): each negative violates exactly ONE of the five conditions and
 // satisfies the other four; its refusal is checked by its own words.  Packages are stubbed in pnpm's layout:
 // node_modules/.pnpm/<name>@<dirVersion>/node_modules/<name>/{package.json, files}, and node_modules/<name> a symlink.
 // r3.2 (the r3.1 run's BASE failure): the stubs are TYPED (index.d.ts and `types`; mathjax-full's subpath its own
@@ -2252,5 +2254,113 @@ test("native engine fault: the run ends engine_fault, the Worker is ended and ne
     const rs = await t.page.request("g.restart", { b }, { epoch: 1 }).answer();
     assert.equal(rs.status, 200);
     assert.equal(t.port.workers.length, workers, "no Worker started by a restart");
+  } finally { await t.s.close(); }
+});
+
+// ================= a chunk's kind (#2577): the run's error and its value go on with their stream events
+
+test("output kinds: a run's error ({exception, mark}) and value ({result, mark}) go on with their events; malformed ones are dropped, the text stays (gateway.py's test_output_kind_carried, the same cases)", async () => {
+  const t = await setup();
+  try {
+    const b = await bind(t.page);
+    const r = await admitRun(t, b, "req-1");
+    const on = (m: any) => t.port.last().onMessage({ id: r.workerId, ...m });
+    on({ stream: "stderr", text: "Traceback...\n", exception: { ename: "ValueError", evalue: "bad" }, mark: 3 });
+    on({ stream: "stdout", text: "2\n", result: true, mark: 4 });
+    on({ stream: "stdout", text: "plain\n" });
+    on({ stream: "stderr", text: "a\n", exception: { ename: 7, evalue: "x" }, mark: 5 }); // (ename not a string)
+    on({ stream: "stdout", text: "b\n", result: "yes", mark: 6 }); // (result not true)
+    on({ stream: "stdout", text: "c\n", result: true, mark: true }); // (a boolean is no mark)
+    on({ stream: "stderr", text: "d".repeat(6000) + "\n", exception: { ename: "E".repeat(100), evalue: "v".repeat(5000) }, mark: 0 }); // (a traceback holds its evalue)
+    on({ display: { "text/plain": "M" }, result: true });
+    on({ display: { "text/plain": "D" } });
+    r.finish();
+    await until(() => t.s.gateway.binding!.runs.get("req-1")!.outcome !== null, "the run ended");
+    const ev = t.s.gateway.binding!.runs.get("req-1")!.events.filter((e: any) => e.type === "stream" || e.type === "display").map(({ seq, ...e }: any) => e);
+    assert.deepEqual(ev, [
+      { type: "stream", name: "stderr", text: "Traceback...\n", exception: { ename: "ValueError", evalue: "bad" }, mark: 3 },
+      { type: "stream", name: "stdout", text: "2\n", result: true, mark: 4 },
+      { type: "stream", name: "stdout", text: "plain\n" },
+      { type: "stream", name: "stderr", text: "a\n" },
+      { type: "stream", name: "stdout", text: "b\n" },
+      { type: "stream", name: "stdout", text: "c\n", result: true },
+      { type: "stream", name: "stderr", text: "d".repeat(6000) + "\n", exception: { ename: "E".repeat(64), evalue: "v".repeat(4096) } },
+      { type: "display", data: { "text/plain": "M" }, result: true },
+      { type: "display", data: { "text/plain": "D" } },
+    ]);
+  } finally { await t.s.close(); }
+});
+
+test("output kinds: ename and evalue clipped by code points, as Python's s[:n], never half of a surrogate pair", () => {
+  const e = "\u{1F600}";
+  const k = (ename: string, evalue: string) => outputKind({ exception: { ename, evalue }, mark: 1 }) as any;
+  assert.equal(k("E", "x".repeat(4095) + e).exception.evalue, "x".repeat(4095) + e, "4096 code points: kept whole");
+  assert.equal(k("E", "x".repeat(4096) + e).exception.evalue, "x".repeat(4096), "the 4097th dropped whole");
+  assert.equal(k("E", e.repeat(5000)).exception.evalue, e.repeat(4096));
+  assert.equal(k(e.repeat(70), "v").exception.ename, e.repeat(64));
+});
+
+// (a run's retained kinds, recounted from its events: their uncharged bytes within its charged bytes plus the slack, one
+//  error's ename and evalue at their largest encoding and 1 KiB; gateway.py's _kind_bound_holds)
+const KIND_KEYS_T = ["exception", "result", "mark"];
+const byteLen = (v: unknown) => Buffer.byteLength(JSON.stringify(v), "utf8");
+function kindBound(run: any): { ok: boolean; kinds: number; charged: number } {
+  let kinds = 0, charged = 0;
+  for (const e of run.events) {
+    const base = byteLen(Object.fromEntries(Object.entries(e).filter(([k]) => !KIND_KEYS_T.includes(k))));
+    charged += base;
+    kinds += byteLen(e) - base;
+  }
+  return { ok: kinds === run.kindBytes && charged === run.eventBytes && kinds <= charged + 6 * (4096 + 64) + 1024, kinds, charged };
+}
+test("kind bytes: a worker saying an evalue on every chunk, or a new mark on each: one evalue a mark, the uncharged bytes within the run's charged ones plus one evalue, every chunk's text kept (gateway.py's, the same rows)", async () => {
+  const t = await setup();
+  try {
+    const b = await bind(t.page);
+    const big = "\u{1F600}".repeat(4096);
+    for (const [request, same] of [["req-1", true], ["req-2", false]] as const) {
+      const r = await admitRun(t, b, request, `code ${request}`);
+      for (let j = 0; j < 2000; j++) t.port.last().onMessage({ id: r.workerId, stream: "stderr", text: "x", exception: { ename: "E", evalue: big }, mark: same ? 1 : j + 1 });
+      r.finish();
+      await until(() => t.s.gateway.binding!.runs.get(request)!.outcome !== null, "ended");
+      const run: any = t.s.gateway.binding!.runs.get(request);
+      const k = kindBound(run);
+      assert.ok(k.ok, `${request}: kinds ${k.kinds}, charged ${k.charged}`);
+      assert.equal(run.events.filter((e: any) => e.type === "stream").map((e: any) => e.text).join(""), "x".repeat(2000));
+      if (same) assert.ok(run.events.filter((e: any) => e.exception?.evalue).length <= 1, "one evalue for the mark at most");
+    }
+  } finally { await t.s.close(); }
+});
+test("kind bytes never change eviction: the same output with kinds and without, the same events kept at the same point", async () => {
+  const t = await setup();
+  try {
+    const b = await bind(t.page);
+    const piece = "y".repeat(60000);
+    for (const request of ["req-1", "req-2"]) {
+      const r = await admitRun(t, b, request, `code ${request}`);
+      for (let j = 0; j < 80; j++) t.port.last().onMessage({ id: r.workerId, stream: "stderr", text: piece, ...(request === "req-1" ? { exception: { ename: "E", evalue: j === 0 ? "v".repeat(4096) : "" }, mark: 7 } : {}) });
+      r.finish();
+      await until(() => t.s.gateway.binding!.runs.get(request)!.outcome !== null, "ended");
+    }
+    const [r1, r2]: any[] = ["req-1", "req-2"].map((q) => t.s.gateway.binding!.runs.get(q));
+    assert.ok(r1.firstSeq > 1, "the oldest went");
+    assert.equal(r1.firstSeq, r2.firstSeq);
+    assert.equal(r1.eventBytes, r2.eventBytes);
+    assert.deepEqual(r1.events.map((e: any) => e.text), r2.events.map((e: any) => e.text));
+    assert.ok(kindBound(r1).ok);
+  } finally { await t.s.close(); }
+});
+test("kind bytes: one evalue a mark, even where the budget would allow each (chunks of real size)", async () => {
+  const t = await setup();
+  try {
+    const b = await bind(t.page);
+    const r = await admitRun(t, b, "req-1");
+    for (let j = 0; j < 20; j++) t.port.last().onMessage({ id: r.workerId, stream: "stderr", text: "z".repeat(30000), exception: { ename: "E", evalue: "v".repeat(4096) }, mark: 5 });
+    r.finish();
+    await until(() => t.s.gateway.binding!.runs.get("req-1")!.outcome !== null, "ended");
+    const ev = t.s.gateway.binding!.runs.get("req-1")!.events.filter((e: any) => e.exception).map((e: any) => e.exception.evalue);
+    assert.equal(ev.length, 20);
+    assert.equal(ev[0], "v".repeat(4096));
+    assert.ok(ev.slice(1).every((v: string) => v === ""));
   } finally { await t.s.close(); }
 });

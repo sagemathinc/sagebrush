@@ -4,7 +4,7 @@ import { execFileSync } from "node:child_process";
 
 // sys.float_info (src/runtime/modules.ts): every field CPython's type, so its
 // max is a float (an integral JS number is an int in Sagebrush: max was one,
-// and numpy refused it as an int64 beyond 2**53, daybreak3 on #489), and the
+// and numpy refused it as an int64 beyond 2**53, the hardening review on #489), and the
 // values the IEEE double's.
 const py = (code: string) => execFileSync(process.execPath, [__dirname + "/../src/cli.js", "-c", code], { encoding: "utf8" });
 

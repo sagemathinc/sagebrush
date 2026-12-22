@@ -3,8 +3,8 @@
 //! live memory is within its reservation and at least its memory lower
 //! bound; a refused pair allocates exactly its gcd workspace; an integer
 //! far above the former cap decodes within its need; a refused aggregate
-//! memory admission allocates nothing.  One test (the counters are
-//! global).
+//! memory admission allocates nothing.
+//! The counters are per thread, so a measurement sees only its own thread's allocations.
 
 use dashu_int::UBig;
 use sagebrush_arith::coprime::pair_work;
@@ -361,6 +361,13 @@ fn another_thread_allocating_does_not_reach_a_measurement() {
         std::thread::yield_now();
         drop(std::hint::black_box(block));
         assert_eq!((peak() - base, live() - base), (4096, 0), "another thread's allocations reached the measurement");
+        // (a free never raises the peak: with the peak set below the live bytes, freeing a block leaves it
+        // there, even with another block still live above it)
+        let (kept, block) = (vec![1u8; 4096], vec![1u8; 4096]);
+        set_peak(base);
+        drop(std::hint::black_box(block));
+        assert_eq!((peak() - base, live() - base), (0, 4096), "a free raised the peak");
+        drop(std::hint::black_box(kept));
     }
     stop.store(true, Ordering::Relaxed);
     noise.join().unwrap();

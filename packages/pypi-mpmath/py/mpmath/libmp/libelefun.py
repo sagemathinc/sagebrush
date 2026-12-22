@@ -1445,3 +1445,9 @@ elif BACKEND == 'sagebrush':
     mpf_pi = def_mpf_constant(pi_fixed)
     mpf_ln2 = def_mpf_constant(ln2_fixed)
     mpf_e = def_mpf_constant(e_fixed)
+    # (the python backend's cutoffs, which the core's own fixed-point functions
+    # use: this module's Python mpf_cos_sin and cosh/sinh read them at each
+    # call, and with the values set above for a backend not 'python' (gmpy's)
+    # their last bits were not the python backend's)
+    EXP_COSH_CUTOFF = 600
+    COS_SIN_CACHE_PREC = 400

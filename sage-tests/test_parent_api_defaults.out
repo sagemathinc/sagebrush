@@ -1,0 +1,383 @@
+-- Integer Ring
+is_exact True
+zero 0
+one 1
+cardinality +Infinity
+is_finite False
+gens (1,)
+base_ring Integer Ring
+is_integral_domain True
+has_coerce_map_from(ZZ) True
+has_coerce_map_from(QQ) False
+has_coerce_map_from(itself) True
+coerce(ZZ(2)) 2
+convert_map_from(ZZ)(3) 3
+-- Rational Field
+is_exact True
+zero 0
+one 1
+cardinality +Infinity
+is_finite False
+gens (1,)
+base_ring Rational Field
+is_integral_domain True
+has_coerce_map_from(ZZ) True
+has_coerce_map_from(QQ) True
+has_coerce_map_from(itself) True
+coerce(ZZ(2)) 2
+convert_map_from(ZZ)(3) 3
+-- Finite Field of size 5
+is_exact True
+zero 0
+one 1
+cardinality 5
+is_finite True
+gens (1,)
+base_ring Finite Field of size 5
+is_integral_domain True
+has_coerce_map_from(ZZ) True
+has_coerce_map_from(QQ) False
+has_coerce_map_from(itself) True
+coerce(ZZ(2)) 2
+convert_map_from(ZZ)(3) 3
+-- Finite Field in a of size 3^2
+is_exact True
+zero 0
+one 1
+cardinality 9
+is_finite True
+gens (a,)
+base_ring Finite Field of size 3
+is_integral_domain True
+has_coerce_map_from(ZZ) True
+has_coerce_map_from(QQ) False
+has_coerce_map_from(itself) True
+coerce(ZZ(2)) 2
+convert_map_from(ZZ)(3) 0
+-- Ring of integers modulo 8
+is_exact True
+zero 0
+one 1
+cardinality 8
+is_finite True
+gens (1,)
+base_ring Ring of integers modulo 8
+is_integral_domain False
+has_coerce_map_from(ZZ) True
+has_coerce_map_from(QQ) False
+has_coerce_map_from(itself) True
+coerce(ZZ(2)) 2
+convert_map_from(ZZ)(3) 3
+-- Real Field with 53 bits of precision
+is_exact False
+zero 0.000000000000000
+one 1.00000000000000
+cardinality +Infinity
+is_finite False
+gens (1.00000000000000,)
+base_ring Real Field with 53 bits of precision
+is_integral_domain True
+has_coerce_map_from(ZZ) True
+has_coerce_map_from(QQ) True
+has_coerce_map_from(itself) True
+coerce(ZZ(2)) 2.00000000000000
+convert_map_from(ZZ)(3) 3.00000000000000
+-- Real Field with 100 bits of precision
+is_exact False
+zero 0.00000000000000000000000000000
+one 1.0000000000000000000000000000
+cardinality +Infinity
+is_finite False
+gens (1.0000000000000000000000000000,)
+base_ring Real Field with 100 bits of precision
+is_integral_domain True
+has_coerce_map_from(ZZ) True
+has_coerce_map_from(QQ) True
+has_coerce_map_from(itself) True
+coerce(ZZ(2)) 2.0000000000000000000000000000
+convert_map_from(ZZ)(3) 3.0000000000000000000000000000
+-- Real Double Field
+is_exact False
+zero 0.0
+one 1.0
+cardinality +Infinity
+is_finite False
+gens (1.0,)
+base_ring Real Double Field
+is_integral_domain True
+has_coerce_map_from(ZZ) True
+has_coerce_map_from(QQ) True
+has_coerce_map_from(itself) True
+coerce(ZZ(2)) 2.0
+convert_map_from(ZZ)(3) 3.0
+-- Complex Field with 53 bits of precision
+is_exact False
+zero 0.000000000000000
+one 1.00000000000000
+cardinality +Infinity
+is_finite False
+gens (1.00000000000000*I,)
+base_ring Real Field with 53 bits of precision
+is_integral_domain True
+has_coerce_map_from(ZZ) True
+has_coerce_map_from(QQ) True
+has_coerce_map_from(itself) True
+coerce(ZZ(2)) 2.00000000000000
+convert_map_from(ZZ)(3) 3.00000000000000
+-- Complex Field with 80 bits of precision
+is_exact False
+zero 0.00000000000000000000000
+one 1.0000000000000000000000
+cardinality +Infinity
+is_finite False
+gens (1.0000000000000000000000*I,)
+base_ring Real Field with 80 bits of precision
+is_integral_domain True
+has_coerce_map_from(ZZ) True
+has_coerce_map_from(QQ) True
+has_coerce_map_from(itself) True
+coerce(ZZ(2)) 2.0000000000000000000000
+convert_map_from(ZZ)(3) 3.0000000000000000000000
+-- Complex Double Field
+is_exact False
+zero 0.0
+one 1.0
+cardinality +Infinity
+is_finite False
+gens (1.0*I,)
+base_ring Complex Double Field
+is_integral_domain True
+has_coerce_map_from(ZZ) True
+has_coerce_map_from(QQ) True
+has_coerce_map_from(itself) True
+coerce(ZZ(2)) 2.0
+convert_map_from(ZZ)(3) 3.0
+-- Algebraic Field
+is_exact True
+zero 0
+one 1
+cardinality +Infinity
+is_finite False
+gens (I,)
+base_ring Algebraic Real Field
+is_integral_domain True
+has_coerce_map_from(ZZ) True
+has_coerce_map_from(QQ) True
+has_coerce_map_from(itself) True
+coerce(ZZ(2)) 2
+convert_map_from(ZZ)(3) 3
+-- Algebraic Real Field
+is_exact True
+zero 0
+one 1
+cardinality +Infinity
+is_finite False
+gens (1,)
+base_ring Algebraic Real Field
+is_integral_domain True
+has_coerce_map_from(ZZ) True
+has_coerce_map_from(QQ) True
+has_coerce_map_from(itself) True
+coerce(ZZ(2)) 2
+convert_map_from(ZZ)(3) 3
+-- Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
+is_exact True
+zero 0
+one 1
+cardinality +Infinity
+is_finite False
+gens (a,)
+base_ring Rational Field
+is_integral_domain True
+has_coerce_map_from(ZZ) True
+has_coerce_map_from(QQ) True
+has_coerce_map_from(itself) True
+coerce(ZZ(2)) 2
+convert_map_from(ZZ)(3) 3
+-- Univariate Polynomial Ring in x over Rational Field
+is_exact True
+zero 0
+one 1
+cardinality +Infinity
+is_finite False
+gens (x,)
+base_ring Rational Field
+is_integral_domain True
+has_coerce_map_from(ZZ) True
+has_coerce_map_from(QQ) True
+has_coerce_map_from(itself) True
+coerce(ZZ(2)) 2
+convert_map_from(ZZ)(3) 3
+-- Univariate Polynomial Ring in x over Integer Ring
+is_exact True
+zero 0
+one 1
+cardinality +Infinity
+is_finite False
+gens (x,)
+base_ring Integer Ring
+is_integral_domain True
+has_coerce_map_from(ZZ) True
+has_coerce_map_from(QQ) False
+has_coerce_map_from(itself) True
+coerce(ZZ(2)) 2
+convert_map_from(ZZ)(3) 3
+-- Univariate Polynomial Ring in x over Finite Field of size 5
+is_exact True
+zero 0
+one 1
+cardinality +Infinity
+is_finite False
+gens (x,)
+base_ring Finite Field of size 5
+is_integral_domain True
+has_coerce_map_from(ZZ) True
+has_coerce_map_from(QQ) False
+has_coerce_map_from(itself) True
+coerce(ZZ(2)) 2
+convert_map_from(ZZ)(3) 3
+-- Univariate Polynomial Ring in x over Ring of integers modulo 6
+is_exact True
+zero 0
+one 1
+cardinality +Infinity
+is_finite False
+gens (x,)
+base_ring Ring of integers modulo 6
+is_integral_domain False
+has_coerce_map_from(ZZ) True
+has_coerce_map_from(QQ) False
+has_coerce_map_from(itself) True
+coerce(ZZ(2)) 2
+convert_map_from(ZZ)(3) 3
+-- Multivariate Polynomial Ring in x, y over Rational Field
+is_exact True
+zero 0
+one 1
+cardinality +Infinity
+is_finite False
+gens (x, y)
+base_ring Rational Field
+is_integral_domain True
+has_coerce_map_from(ZZ) True
+has_coerce_map_from(QQ) True
+has_coerce_map_from(itself) True
+coerce(ZZ(2)) 2
+convert_map_from(ZZ)(3) 3
+-- Power Series Ring in t over Rational Field
+is_exact False
+zero 0
+one 1
+cardinality !AttributeError
+is_finite False
+gens (t,)
+base_ring Rational Field
+is_integral_domain True
+has_coerce_map_from(ZZ) True
+has_coerce_map_from(QQ) True
+has_coerce_map_from(itself) True
+coerce(ZZ(2)) 2
+convert_map_from(ZZ)(3) 3
+-- Fraction Field of Univariate Polynomial Ring in x over Rational Field
+is_exact True
+zero 0
+one 1
+cardinality +Infinity
+is_finite False
+gens (x,)
+base_ring Rational Field
+is_integral_domain True
+has_coerce_map_from(ZZ) True
+has_coerce_map_from(QQ) True
+has_coerce_map_from(itself) True
+coerce(ZZ(2)) 2
+convert_map_from(ZZ)(3) 3
+-- coercion of fields with a generator into polynomial rings
+QQ['x,y'].has_coerce_map_from(GF(9, 'a')) False
+GF(3)['a,b'].has_coerce_map_from(GF(9, 'a')) False
+QQ['x,y'].has_coerce_map_from(CC) False
+-- coercion between parents not yet on the model
+~PowerSeriesRing(S5, 'u')(2) 3
+QQ['a,b'].has_coerce_map_from(QuadraticField(2, 'a')) False
+GF(5)['x'].has_coerce_map_from(GF(3)) False
+GF(5)['x'].coerce(GF(3)(2)) !TypeError
+PowerSeriesRing(QQ, 'x').coerce(QQ['y'].gen()) !TypeError
+QQ['x'].fraction_field().coerce(QQ['y'].gen()) !TypeError
+CC.coerce('2') !TypeError
+QQ['x'].fraction_field().coerce(RR(2)) !TypeError
+GF(5)['x'].coerce(ZZ['x'].gen() + 7) x + 2
+QQ['x'].has_coerce_map_from(ZZ['x']) True
+ZZ['x'].has_coerce_map_from(QQ['x']) False
+PowerSeriesRing(QQ, 'x').has_coerce_map_from(QQ['x']) True
+QQ['x'].fraction_field().has_coerce_map_from(QQ['x']) True
+GF(9, 'a').has_coerce_map_from(GF(3)['a']) False
+GF(9, 'a').has_coerce_map_from(GF(3)) True
+QQbar.has_coerce_map_from(QuadraticField(2, 'a')) True
+CC.has_coerce_map_from(QQbar) True
+RR.has_coerce_map_from(float), QQ['x'].has_coerce_map_from(float) (True, False)
+CDF.has_coerce_map_from(complex), RR.has_coerce_map_from(complex) (True, False)
+-- characteristic 0 into characteristic p, fields into non-fields, Laurent series
+Univariate Polynomial Ring in x over Finite Field of size 5 from Algebraic Field False
+Univariate Polynomial Ring in x over Finite Field of size 5 from Algebraic Real Field False
+Univariate Polynomial Ring in x over Finite Field of size 5 from Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095? False
+Univariate Polynomial Ring in x over Finite Field of size 5 from Real Field with 53 bits of precision False
+Univariate Polynomial Ring in x over Finite Field of size 5 from Real Double Field False
+Univariate Polynomial Ring in x over Finite Field of size 5 from Fraction Field of Univariate Polynomial Ring in x over Rational Field False
+Univariate Polynomial Ring in x over Finite Field of size 5 from Univariate Polynomial Ring in x over Integer Ring True
+Univariate Polynomial Ring in x over Ring of integers modulo 6 from Algebraic Field False
+Univariate Polynomial Ring in x over Ring of integers modulo 6 from Algebraic Real Field False
+Univariate Polynomial Ring in x over Ring of integers modulo 6 from Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095? False
+Univariate Polynomial Ring in x over Ring of integers modulo 6 from Real Field with 53 bits of precision False
+Univariate Polynomial Ring in x over Ring of integers modulo 6 from Real Double Field False
+Univariate Polynomial Ring in x over Ring of integers modulo 6 from Fraction Field of Univariate Polynomial Ring in x over Rational Field False
+Univariate Polynomial Ring in x over Ring of integers modulo 6 from Univariate Polynomial Ring in x over Integer Ring True
+Power Series Ring in t over Finite Field of size 5 from Algebraic Field False
+Power Series Ring in t over Finite Field of size 5 from Algebraic Real Field False
+Power Series Ring in t over Finite Field of size 5 from Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095? False
+Power Series Ring in t over Finite Field of size 5 from Real Field with 53 bits of precision False
+Power Series Ring in t over Finite Field of size 5 from Real Double Field False
+Power Series Ring in t over Finite Field of size 5 from Fraction Field of Univariate Polynomial Ring in x over Rational Field False
+Power Series Ring in t over Finite Field of size 5 from Univariate Polynomial Ring in x over Integer Ring False
+Power Series Ring in t over Rational Field from Frac(QQ[x]) False
+Laurent Series Ring in t over Rational Field from Frac(QQ[x]) False
+Multivariate Polynomial Ring in x, y over Rational Field from LaurentSeriesRing(QQ) False
+Multivariate Polynomial Ring in a, b over Finite Field of size 3 from LaurentSeriesRing(QQ) False
+Multivariate Polynomial Ring in x, y over Integer Ring from LaurentSeriesRing(QQ) False
+-- exact algebraic fields into the floating-point fields; Python floats by precision
+Real Field with 53 bits of precision from Algebraic Real Field, Algebraic Field, Number Field in a wi, Number Field in i wi, Number Field in b wi, Cyclotomic Field of  [True, False, True, False, False, False]
+Complex Field with 53 bits of precision from Algebraic Real Field, Algebraic Field, Number Field in a wi, Number Field in i wi, Number Field in b wi, Cyclotomic Field of  [True, True, True, True, False, True]
+Real Double Field from Algebraic Real Field, Algebraic Field, Number Field in a wi, Number Field in i wi, Number Field in b wi, Cyclotomic Field of  [True, False, True, False, False, False]
+Complex Double Field from Algebraic Real Field, Algebraic Field, Number Field in a wi, Number Field in i wi, Number Field in b wi, Cyclotomic Field of  [True, True, True, True, False, True]
+Real Field with 100 bits of precision from Algebraic Real Field, Algebraic Field, Number Field in a wi, Number Field in i wi, Number Field in b wi, Cyclotomic Field of  [True, False, True, False, False, False]
+RealField(100), ComplexField(100) from float, complex (False, False)
+GF(5)['x'].has_coerce_map_from(Zmod(10)) True
+LaurentSeriesRing(QQ, 'x') from QQ['x'], PowerSeriesRing(QQ, 'x') (True, True)
+-- series rings into polynomial and fraction rings with the same variable names; exactness of polynomial rings over floating-point fields
+QQ['x,y'], GF(5)['x,y'] from LaurentSeriesRing in x (False, False)
+QQ['x,y'], QQ['x'], Frac(QQ['x']) from PowerSeriesRing(QQ, 'x') (False, False, False)
+PowerSeriesRing(QQ, 'x') from LaurentSeriesRing(QQ, 'x') False
+is_exact of RR['x,y'], CC['x,y'], RR['x'], CDF['x'], RealField(100)['x,y'], QQ['x,y'], GF(5)['x,y'] [False, False, False, False, False, True, True]
+-- coercion between floating-point fields: precision, real into complex, intervals
+Real Field with 53 bits of precision from RR, RF100, RF30, RDF, CC, CF100, CF30, CDF, RIF, RIF100 '1101000000'
+Real Field with 100 bits of precision from RR, RF100, RF30, RDF, CC, CF100, CF30, CDF, RIF, RIF100 '0100000000'
+Real Field with 30 bits of precision from RR, RF100, RF30, RDF, CC, CF100, CF30, CDF, RIF, RIF100 '1111000000'
+Real Double Field from RR, RF100, RF30, RDF, CC, CF100, CF30, CDF, RIF, RIF100 '1101000000'
+Complex Field with 53 bits of precision from RR, RF100, RF30, RDF, CC, CF100, CF30, CDF, RIF, RIF100 '1101110100'
+Complex Field with 100 bits of precision from RR, RF100, RF30, RDF, CC, CF100, CF30, CDF, RIF, RIF100 '0100010000'
+Complex Field with 30 bits of precision from RR, RF100, RF30, RDF, CC, CF100, CF30, CDF, RIF, RIF100 '1111111100'
+Complex Double Field from RR, RF100, RF30, RDF, CC, CF100, CF30, CDF, RIF, RIF100 '1101110100'
+RR.coerce(RealField(100)(1)), CC.coerce(RDF(2)), CDF.coerce(RR(3)) (1.00000000000000, 2.00000000000000, 3.0)
+RealField(100).coerce(RR(1)) !TypeError
+RR.coerce(CC(1)) !TypeError
+-- coerce between floating-point fields: values rounded to nearest whatever the source's rounding mode, and past the doubles' range
+RR.coerce of 0.1 rounded down and up at 100 bits (as floats) (0.1, 0.1)
+CC.coerce of 0.1 rounded down and up at 100 bits (real parts as floats) (0.1, 0.1)
+RDF.coerce, CDF.coerce of 0.1 rounded down at 100 bits (the source's rounding, as Sage) (0.09999999999999999, 0.09999999999999999)
+RR.coerce(RealField(100, rnd='RNDD')('1e400')) 1.00000000000000e400
+RR.coerce(RealField(100)('1e-320')) 1.00000000000000e-320
+RR.coerce(RealField(100)(1/3)), CC.coerce(ComplexField(100)(1/3, -2/7)) (0.333333333333333, 0.333333333333333 - 0.285714285714286*I)
+-- decimal literals of more than 15 digits into CC: rounded once from their digits, both parts
+float(CC(0.3333333333333333).real()), 3*CC(0.3333333333333333) == 1 (0.3333333333333333, True)
+float(CC.coerce(0.3333333333333333).real()), float(CC(0, 0.3333333333333333).imag()) (0.3333333333333333, 0.3333333333333333)
+float parts of CC(0.6666666666666666, 0.1000000000000000055511151231257827) (0.6666666666666666, 0.1)
+CC(RealField(100)(2^-1074)) == CC(2^-1074) True

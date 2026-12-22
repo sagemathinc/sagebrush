@@ -11,6 +11,13 @@ import _sage_ff as _ff
 from _sage_ffmat import FFMatrix, FFVector, FFSubspace, identity_matrix, _sa, _vec_base
 
 
+def _check_mutable(M):
+    """Sage's refusal of an in-place change to an immutable matrix (the in-place operations changed
+    one, a code's cached generator matrix among them, and so its encodings)."""
+    if getattr(M, "_immutable", False):
+        raise ValueError("matrix is immutable; please change a copy instead (i.e., use copy(M) to change a copy of M).")
+
+
 class _Sequence(list):
     """A list printed one item per line, as Sage's sequences of vectors or
     of (eigenvalue, eigenspace) pairs: also inside a tuple's repr."""
@@ -62,6 +69,7 @@ class FFMatrixMethods:
             [10 14]
             [ 3  4]
         """
+        _check_mutable(self)
         i, j, s = self._row_index(i), self._row_index(j), self._base(s)
         ri, rj = self._rows[i], self._rows[j]
         for k in range(int(start_col), self._ncols):
@@ -76,6 +84,7 @@ class FFMatrixMethods:
             [1 1]
             [3 1]
         """
+        _check_mutable(self)
         i, j, s = self._col_index(i), self._col_index(j), self._base(s)
         for r in self._rows[int(start_row):]:
             r[i] = r[i] + s * r[j]
@@ -89,6 +98,7 @@ class FFMatrixMethods:
             [ 1  2]
             [15 20]
         """
+        _check_mutable(self)
         i, s = self._row_index(i), self._base(s)
         r = self._rows[i]
         for k in range(int(start_col), self._ncols):
@@ -102,7 +112,17 @@ class FFMatrixMethods:
             sage: A = matrix(GF(101), [[1, 2], [3, 4]]); A.rescale_col(0, 2); A
             [2 2]
             [6 4]
+
+        An immutable matrix is refused, as Sage's::
+
+            sage: A.set_immutable()
+            sage: try:
+            ....:     A.rescale_col(0, 0)
+            ....: except ValueError as e:
+            ....:     print(e)
+            matrix is immutable; please change a copy instead (i.e., use copy(M) to change a copy of M).
         """
+        _check_mutable(self)
         i, s = self._col_index(i), self._base(s)
         for r in self._rows[int(start_row):]:
             r[i] = r[i] * s
@@ -116,6 +136,7 @@ class FFMatrixMethods:
             [3 4]
             [1 2]
         """
+        _check_mutable(self)
         r1, r2 = self._row_index(r1), self._row_index(r2)
         self._rows[r1], self._rows[r2] = self._rows[r2], self._rows[r1]
 
@@ -128,6 +149,7 @@ class FFMatrixMethods:
             [2 1]
             [4 3]
         """
+        _check_mutable(self)
         c1, c2 = self._col_index(c1), self._col_index(c2)
         for r in self._rows:
             r[c1], r[c2] = r[c2], r[c1]
@@ -630,6 +652,7 @@ class FFMatrixMethods:
             sage: A.subdivisions()
             ([1], [1])
         """
+        _check_mutable(self)
         def norm(x, n):
             if x is None:
                 return []
@@ -672,6 +695,8 @@ class FFMatrixMethods:
         if not self.is_square():
             raise TypeError("self must be square")
         out = []
+        if hasattr(self._base, "_split_eigenvalues"):
+            return self._base._split_eigenvalues(self.charpoly())
         for g, e in self.charpoly().factor():
             if g.degree() != 1:
                 raise NotImplementedError(what)
@@ -794,7 +819,7 @@ class FFMatrixMethods:
         """
         return self._eigenspaces("left")
 
-    def LU(self, pivot=None, format="plu"):
+    def LU(self, *args, **kwds):
         """(P, L, U) with self = P L U: L unit lower triangular, U in echelon
         form. Over a finite field Sage pivots on the first nonzero entry of
         each column (pivot='nonzero'); format='compact' gives (perm, M), L
@@ -808,6 +833,25 @@ class FFMatrixMethods:
             [1 0], [0 1], [0 1]
             )
         """
+        if getattr(self._base, "_numeric", False):
+            import sys
+            _sage_rdf = sys.modules.get("_sage_rdf")
+            if _sage_rdf is not None and (self._base is _sage_rdf.RDF or self._base is _sage_rdf.CDF):
+                # (LAPACK's partial pivoting, as Sage's RDF and CDF LU, which
+                # takes no arguments, not even pivot=None or format='plu': the
+                # first nonzero pivot of the field's elimination lost an
+                # entry of [[1e-20, 1], [1, 1]] in P L U)
+                if args:
+                    raise TypeError("LU() takes exactly 0 positional arguments (%d given)" % len(args))
+                if kwds:
+                    raise TypeError("LU() got an unexpected keyword argument '%s'" % next(iter(kwds)))
+                return _sage_rdf._LU(self)
+
+        def LU(pivot=None, format="plu"):
+            return pivot, format
+        pivot, format = LU(*args, **kwds)
+        if getattr(self._base, "_numeric", False):
+            raise TypeError("base ring of the matrix must be exact, not %s" % (self._base,))
         if pivot == "partial":
             raise TypeError("cannot take absolute value of matrix entries, try 'pivot=nonzero'")
         if pivot not in (None, "nonzero"):
@@ -913,6 +957,8 @@ class FFMatrixMethods:
         try:
             ev = self._split_eigenvalues("")
         except NotImplementedError:
+            if hasattr(self._base, "_split_eigenvalues"):
+                raise
             raise RuntimeError("Some eigenvalue does not exist in %r." % self._base)
         zero, one = self._base.zero(), self._base.one()
         J = [[zero] * n for _ in range(n)]

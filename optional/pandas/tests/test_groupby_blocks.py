@@ -37,3 +37,8 @@ def added_f32_col():
 
 case("blocks.ctor-f32-std", lambda: [str(d) for d in pd.DataFrame({"k": [1, 1, 2, 2], "a": added_f32_col()["a"], "b": added_f32_col()["b"]}).groupby("k").std().dtypes])
 case("blocks.added-f32-std", lambda: [str(d) for d in added_f32_col().groupby("k").std().dtypes])
+
+# (known.json's other value divergence: StringDtype with no na_value is the str dtype, where pandas makes its nullable
+# 'string' dtype with pd.NA, which the subset lacks; a missing value shows NaN here, pd.NA in pandas)
+case("str-dtype.no-na-value", lambda: (str(pd.StringDtype()), pd.StringDtype() == "str",
+                                       pd.Series(["x", None], dtype=pd.StringDtype()).tolist()))

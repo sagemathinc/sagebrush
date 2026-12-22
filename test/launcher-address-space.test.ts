@@ -19,7 +19,7 @@ function probe(options: any = {}) {
     platform: options.platform ?? "linux", versions: options.versions ?? { node: "26.13.1" },
     allowedNodeEnvironmentFlags: new Set(options.unsupported ? [] : ["--disable-wasm-trap-handler"]),
     execArgv: options.execArgv ?? ["--stack-trace-limit=12"], env,
-    execPath: "/usr/bin/node", argv: ["/usr/bin/node", "/tmp/sagebrush.cjs", "--sage", "-c", "print(1)"],
+    execPath: "/usr/bin/node", argv: ["/usr/bin/node", "/tmp/sagebrush.cjs", ...(options.args ?? ["--sage", "-c", "print(1)"])],
     pid: 123, stderr: { write: (s: string) => calls.push(["stderr", s]) },
     exit: (code: number) => { calls.push(["exit", code]); throw STOP; },
     kill: (pid: number, signal: string) => { calls.push(["kill", pid, signal]); throw STOP; },
@@ -30,7 +30,7 @@ function probe(options: any = {}) {
     if (name === "node:fs") return { readFileSync: () => {
       if (options.unreadable) throw new Error("EACCES");
       return options.maps ?? low;
-    } };
+    }, fstatSync: (fd: number) => { if ((options.closedFds ?? []).includes(fd)) throw Object.assign(new Error("EBADF"), { code: "EBADF" }); return {}; } };
     if (name === "node:child_process") return { spawnSync: (...args: any[]) => {
       calls.push(["spawn", ...args]); return options.child ?? { status: 7 };
     } };
@@ -106,4 +106,18 @@ test("real Node restart reaches the program worker once with bounds checks enabl
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
+});
+
+test("older Node fallback keeps the fd of `sagebrush --gateway-fd N`, and only as the command", () => {
+  const gw = probe({ oldNode: true, args: ["--gateway-fd", "5"] });
+  assert.deepEqual(Array.from(gw.calls[0][3].stdio), ["inherit", "inherit", "inherit", "ignore", "ignore", 5]);
+  // (a closed fd: not passed, so the restart doesn't fail with EBADF and the CLI says what's wrong)
+  assert.equal(probe({ oldNode: true, args: ["--limits", "/tmp/l.json", "--gateway-fd", "200"], closedFds: [200] }).calls[0][3].stdio, "inherit");
+  assert.equal(probe({ oldNode: true, args: ["--gateway-fd", "200"], closedFds: [200] }).calls[0][3].stdio, "inherit");
+  // (after the --limits FILE the CLI takes out first, as `sagebrush --limits FILE --gateway-fd 3`)
+  const lim = probe({ oldNode: true, args: ["--limits", "/tmp/l.json", "--gateway-fd", "3"] });
+  assert.deepEqual(Array.from(lim.calls[0][3].stdio), ["inherit", "inherit", "inherit", 3]);
+  // (a program's own arguments are its own: no descriptor is taken for them, stdio stays "inherit")
+  for (const args of [["-c", "import sys; print(sys.argv[1:])", "--gateway-fd", "200"], ["--figures", "d", "--gateway-fd", "5"], ["x.py", "--gateway-fd", "5"], ["--limits", "f", "--sage", "--gateway-fd", "5"], ["--sage", "--gateway-fd", "5"], ["--gateway-fd", "2"], ["--gateway-fd", "x"]])
+    assert.equal(probe({ oldNode: true, args }).calls[0][3].stdio, "inherit", args.join(" "));
 });

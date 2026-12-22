@@ -1,0 +1,40 @@
+# 0 to a zero inexact power is 1.0, in CDF and through an algebraic base, as Sage 10.10 (Codex review of #9255)
+def show(l, f):
+    try:
+        r = f(); print(l, r, parent(r))
+    except Exception as e:
+        print(l, type(e).__name__)
+show("QQbar(0)^RDF(0)", lambda: QQbar(0)**RDF(0))
+show("QQbar(0)^float(0)", lambda: QQbar(0)**float(0))
+show("QQbar(0)^RR(0)", lambda: QQbar(0)**RR(0))
+show("QQbar(0)^RDF(2)", lambda: QQbar(0)**RDF(2))
+show("QQbar(0)^RDF(0.5)", lambda: QQbar(0)**RDF(0.5))
+show("QQbar(0)^RDF(-1)", lambda: QQbar(0)**RDF(-1))
+show("QQbar(2)^RDF(0)", lambda: QQbar(2)**RDF(0))
+show("AA(0)^RDF(0)", lambda: AA(0)**RDF(0))
+show("AA(0)^float(0)", lambda: AA(0)**float(0))
+show("CDF(0)^RDF(0)", lambda: CDF(0)**RDF(0))
+show("CDF(0)^CDF(0)", lambda: CDF(0)**CDF(0))
+show("CDF(0)^0", lambda: CDF(0)**0)
+show("CDF(0)^2", lambda: CDF(0)**2)
+show("CDF(0)^-1", lambda: CDF(0)**-1)
+show("CDF(0)^-2", lambda: CDF(0)**-2)
+show("CDF(0)^-3", lambda: CDF(0)**-3)
+show("CDF(0)^Integer(-6)", lambda: CDF(0)**Integer(-6))
+show("CDF(0)^QQ(-2)", lambda: CDF(0)**QQ(-2))
+show("CDF(0)^RDF(-2)", lambda: CDF(0)**RDF(-2))
+show("abs filter", lambda: [z for z in [CDF(0), CDF(1), CDF(2)] if abs(z**(-2)) > 1])
+# Every exponent class for CDF(0): integers, rationals, reals, complex, signed zeros (coordinator's ruling on #9255)
+z = CDF(0)
+for e in [1, 2, 3, -1, -2, -3, -4, Integer(5), Integer(-4)]:
+    show("int %s" % e, lambda: z**e)
+for e in [QQ(1)/2, QQ(-1)/2, QQ(-2), QQ(3), QQ(0)]:
+    show("QQ %s" % e, lambda: z**e)
+for e in [RDF(0.5), RDF(-1.5), RDF(2), RDF(-2), RDF(0), RDF(-0.0)]:
+    show("RDF %s" % e, lambda: z**e)
+for e in [0.5, -2.0, 0.0, -0.0]:
+    show("float %s" % e, lambda: z**e)
+for e in [CDF(1, 1), CDF(-1, 1), CDF(0, 1), CDF(-1), CDF(0), complex(1, 1), complex(0, 0)]:
+    show("complex %s" % e, lambda: z**e)
+show("CDF(-0.0)^-2", lambda: CDF(-0.0)**-2)
+show("CDF(0,-0.0)^-3", lambda: CDF(0, -0.0)**-3)

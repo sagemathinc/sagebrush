@@ -1,4 +1,4 @@
-// What looks like a secret in a file about to be shared (Share folder, book links B2; @sagebrush's Nov 4 ruling:
+// What looks like a secret in a file about to be shared (Share folder, book links B2; the coordinator's Nov 4 ruling:
 // a file holding a key-like string starts unticked, with the reason and where). Small on purpose: a known key's
 // shape anywhere, or a long hex or base64 token assigned to a name saying key, token, secret or password. It reads
 // text only, line by line, and says the first finding of a file; a miss is possible, so the author still decides.
@@ -59,7 +59,7 @@ export function secretName(name: string): string | null {
 export const SCANNED = /\.(py|sage|ipynb|r|jl|m|sh|txt|md|json|ya?ml|toml|ini|cfg|conf|js|ts)$/i;
 
 /** The warning's words: "looks like it contains an API key: qrpm_funcs.py:12". */
-export function secretWarning(file: string, hit: SecretHit | { what: string; line?: undefined }, cell?: number): string {
-  const at = hit.line === undefined ? file : cell === undefined ? `${file}:${hit.line}` : `${file}, cell ${cell}, line ${hit.line}`;
+export function secretWarning(file: string, hit: SecretHit | { what: string; line?: undefined }, cell?: number | string): string {
+  const at = hit.line === undefined ? file : cell === undefined ? `${file}:${hit.line}` : `${file}, ${typeof cell === "number" ? "cell " + cell : cell}, line ${hit.line}`;
   return `looks like it contains ${hit.what}: ${at}`;
 }

@@ -338,3 +338,9 @@ class Polynomial(ABCPolyBase):
             return arg_str
         else:
             return f"{arg_str}^{{{i}}}"
+
+
+try:
+    __import__("_not_yet").install(__name__)
+except ImportError:  # (this file under CPython, loaded by path: no hook to install)
+    pass

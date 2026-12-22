@@ -2,7 +2,16 @@
 // on any host, and the files Worker on host files.test.
 import { handleFiles } from "../../share/files.ts";
 import { holdDb, holdRoute } from "../../share/test-d1-hold.ts";
-import { handleShare, scheduled, sharePreview, type ShareEnv } from "./server.ts";
+import { handleShare, returnPath, scheduled, setPlanSeam, sharePreview, type ShareEnv } from "./server.ts";
+import { devHarnessPlan, testPlansTable } from "./test-plans.ts";
+
+// (tests only: per-account plans from the test's own test_plans table, test-plans.ts)
+// (and, where a test writes none, the plans core's dev harness seeds for the MIT suites run against this server:
+// run-mit-suite.mjs, devHarnessPlan)
+setPlanSeam(async (env, account) => {
+  const t = await testPlansTable(env, account);
+  return t !== undefined ? t : devHarnessPlan(env, account);
+});
 
 export default {
   async fetch(req: Request, env: ShareEnv, ctx: { waitUntil(p: Promise<unknown>): void }) {
@@ -15,6 +24,8 @@ export default {
       const e = p[2] === "nodb" ? { ...env, SHARE_DB: undefined } : p[2] === "dberr" ? { ...env, SHARE_DB: failing as never } : env;
       return Response.json(await sharePreview(e, p[1], p[2] && p[2] !== "nodb" && p[2] !== "dberr" ? p[2] : null));
     }
+    // (tests only: returnPath's answer, the sign-in return check WorkOS's sign-in uses)
+    if (new URL(req.url).pathname === "/__return") return Response.json({ ret: returnPath(new URL(req.url).searchParams.get("p"), new URL(req.url).origin) });
     // (tests only: a D1 write held between its checks and its commit, test-d1-hold.ts)
     const held = await holdRoute(req);
     if (held) return held;

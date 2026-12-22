@@ -1,0 +1,13 @@
+before
+
+[test_error_call_frames.m:6](
+    x: 3
+)
+h(
+    u: 3
+)
+In file "test_error_call_frames.m", line 4, column 12:
+>>   return u div 0;
+              ^
+Runtime error in 'div': Division by zero
+

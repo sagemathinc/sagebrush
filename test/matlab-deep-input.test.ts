@@ -205,7 +205,7 @@ test("mixed nesting adds up: every mix is MATLAB's syntax error past the shared 
       assert.match(String(cell(src, "matlabblock 1")), /this code is nested too deeply/, `${name} ${n}: matlab_cell`);
     }
   }
-  // (astra's reproducer, exactly)
+  // (the correctness review's reproducer, exactly)
   assert.equal(translate("x=" + ("-".repeat(100) + "(").repeat(40) + "1" + ")".repeat(40)), "syntax: " + NESTING_MESSAGE);
   // (a mix inside the budget translates)
   assert.equal(translate("x=" + ("-".repeat(10) + "(").repeat(5) + "1" + ")".repeat(5)), "ok");
