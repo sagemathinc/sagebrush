@@ -4,6 +4,14 @@
   "owner": "engine web + finite-field polynomials",
   "reason": "the binary ops' plumbing (the table's fields, the request-cap arithmetic, mapping a refusal or invariant to its reply code); refuses nothing itself"
  },
+ "engine/web/src/bin_ops.rs :: echelon :: if f.op == GF2_ECH && rows.checked_mul(cols).is_none_or(|n| n > isize::MAX as usize / 8) { #0": {
+  "class": "1",
+  "disposition": {
+   "1": "shared"
+  },
+  "owner": "engine web + finite-field linear algebra",
+  "reason": "Check representability of SBW1 packed elimination frames, workspace and replies before allocation."
+ },
  "engine/web/src/bin_ops.rs :: echelon :: if p >= MAX_P || !is_prime(p) { #0": {
   "class": "1",
   "disposition": {
@@ -12,18 +20,26 @@
   "owner": "engine web + finite-field linear algebra",
   "reason": "the binary echelon's admission: the modulus range (a prime below 2^63, as the JSON op) and the frame cap (its request cap); past the frame cap the library keeps its memory-admitted Python path, so no user computation is limited"
  },
- "engine/web/src/bin_ops.rs :: echelon :: if rows.checked_mul(cols).is_none_or(|n| n > isize::MAX as usize / 8) { #0": {
+ "engine/web/src/bin_ops.rs :: echelon :: let cap = fail(Code::Cap, 0, \"a memory bound too large\"); #0": {
+  "class": "none",
+  "owner": "engine web + finite-field linear algebra",
+  "reason": "Maps a size error to the protocol code or retries without an optional table."
+ },
+ "engine/web/src/bin_ops.rs :: echelon :: let count = rows.checked_mul(cols.div_ceil(64)).ok_or(cap)?; #0": {
   "class": "1",
   "disposition": {
    "1": "shared"
   },
   "owner": "engine web + finite-field linear algebra",
-  "reason": "SBW1 packed binary matrices: check that the frame, workspace and reply sizes are representable before allocation."
+  "reason": "Check representability of SBW1 packed elimination frames, workspace and replies before allocation."
  },
- "engine/web/src/bin_ops.rs :: echelon :: let len = echelon_reply_len(rows, cols, piv.len(), want_rows).ok_or(fail(Code::Internal, 0, \"a result too large to frame\"))?; #0": {
-  "class": "none",
+ "engine/web/src/bin_ops.rs :: echelon :: let need = echelon_reservation(rows, cols, want_rows).ok_or(cap)?; #0": {
+  "class": "1",
+  "disposition": {
+   "1": "shared"
+  },
   "owner": "engine web + finite-field linear algebra",
-  "reason": "the binary echelon's plumbing (the reply's exact length, an invariant if it fails); refuses nothing itself"
+  "reason": "Check representability of SBW1 packed elimination frames, workspace and replies before allocation."
  },
  "engine/web/src/bin_ops.rs :: echelon :: let need = echelon_reservation(rows, cols, want_rows).ok_or(fail(Code::Cap, 0, \"a memory bound too large\"))?; #0": {
   "class": "1",
@@ -33,6 +49,22 @@
   "owner": "engine web + finite-field linear algebra",
   "reason": "the binary echelon's reservation bound overflowing its u64 (no shape the frame admits reaches it): refused as Cap, as the poly ops' bound; past the frame cap the library keeps its memory-admitted Python path"
  },
+ "engine/web/src/bin_ops.rs :: echelon :: let reply = echelon_reply_len(rows, mat.cols, k, want_rows).ok_or(cap)?; #0": {
+  "class": "1",
+  "disposition": {
+   "1": "shared"
+  },
+  "owner": "engine web + finite-field linear algebra",
+  "reason": "Check representability of SBW1 packed elimination frames, workspace and replies before allocation."
+ },
+ "engine/web/src/bin_ops.rs :: echelon :: let work = count.checked_add(k.checked_mul(2).ok_or(cap)?).ok_or(cap)?; #0": {
+  "class": "1",
+  "disposition": {
+   "1": "shared"
+  },
+  "owner": "engine web + finite-field linear algebra",
+  "reason": "Check representability of SBW1 packed elimination frames, workspace and replies before allocation."
+ },
  "engine/web/src/bin_ops.rs :: echelon :: return Err(fail(Code::Cap, 0, \"an expanded matrix too large\")); #0": {
   "class": "1",
   "disposition": {
@@ -40,6 +72,11 @@
   },
   "owner": "engine web + finite-field linear algebra",
   "reason": "SBW1 packed binary matrices: check that the frame, workspace and reply sizes are representable before allocation."
+ },
+ "engine/web/src/bin_ops.rs :: echelon_reply :: let len = echelon_reply_len(1, data.len(), piv.len(), want_rows).ok_or(fail(Code::Internal, 0, \"a result too large to frame\"))?; #0": {
+  "class": "none",
+  "owner": "engine web + finite-field linear algebra",
+  "reason": "Computes the exact reply length after admission, an invariant check."
  },
  "engine/web/src/bin_ops.rs :: gf2_pack :: let cap = fail(Code::Cap, 0, \"a memory bound too large\"); #0": {
   "class": "none",
@@ -69,6 +106,51 @@
   },
   "owner": "engine web + finite-field linear algebra",
   "reason": "SBW1 packed binary matrices: check that the frame, workspace and reply sizes are representable before allocation."
+ },
+ "engine/web/src/bin_ops.rs :: gf2_transform :: .into_iter().try_fold(0usize, usize::checked_add).ok_or(cap)?; #0": {
+  "class": "1",
+  "disposition": {
+   "1": "shared"
+  },
+  "owner": "engine web + finite-field linear algebra",
+  "reason": "Check representability of SBW1 packed elimination frames, workspace and replies before allocation."
+ },
+ "engine/web/src/bin_ops.rs :: gf2_transform :: let aug = r.checked_mul(n.div_ceil(64)).ok_or(cap)?; #0": {
+  "class": "1",
+  "disposition": {
+   "1": "shared"
+  },
+  "owner": "engine web + finite-field linear algebra",
+  "reason": "Check representability of SBW1 packed elimination frames, workspace and replies before allocation."
+ },
+ "engine/web/src/bin_ops.rs :: gf2_transform :: let cap = fail(Code::Cap, 0, \"a memory bound too large\"); #0": {
+  "class": "none",
+  "owner": "engine web + finite-field linear algebra",
+  "reason": "Maps a size error to the protocol code or retries without an optional table."
+ },
+ "engine/web/src/bin_ops.rs :: gf2_transform :: let len = wire::ok_u641_len(&[size]).ok_or(cap)?; #0": {
+  "class": "1",
+  "disposition": {
+   "1": "shared"
+  },
+  "owner": "engine web + finite-field linear algebra",
+  "reason": "Check representability of SBW1 packed elimination frames, workspace and replies before allocation."
+ },
+ "engine/web/src/bin_ops.rs :: gf2_transform :: let n = c.div_ceil(64).checked_mul(64).and_then(|x| x.checked_add(k)).ok_or(cap)?; #0": {
+  "class": "1",
+  "disposition": {
+   "1": "shared"
+  },
+  "owner": "engine web + finite-field linear algebra",
+  "reason": "Check representability of SBW1 packed elimination frames, workspace and replies before allocation."
+ },
+ "engine/web/src/bin_ops.rs :: gf2_transform :: let size = nr.checked_mul(nc.div_ceil(64)).ok_or(cap)?; #0": {
+  "class": "1",
+  "disposition": {
+   "1": "shared"
+  },
+  "owner": "engine web + finite-field linear algebra",
+  "reason": "Check representability of SBW1 packed elimination frames, workspace and replies before allocation."
  },
  "engine/web/src/bin_ops.rs :: irreducible :: let fv = poly_view(arg(1)?, IRRED_MAX_LEN, p)?; #0": {
   "class": "1",
@@ -278,6 +360,48 @@
   "owner": "engine web + finite-field polynomials",
   "reason": "the binary powmod's and irreducibility test's plumbing: the ledger's refusal mapped to its reply code (Cap), the one-result reply's length (an invariant if it fails); the ledger decides, refuses nothing itself"
  },
+ "engine/web/src/bin_ops.rs :: reserve_bits :: Err(e) if e.code == Code::Cap => (), #0": {
+  "class": "none",
+  "owner": "engine web + finite-field linear algebra",
+  "reason": "Maps a size error to the protocol code or retries without an optional table."
+ },
+ "engine/web/src/bin_ops.rs :: reserve_bits :: if reply > isize::MAX as usize || work > isize::MAX as usize / 8 { #0": {
+  "class": "1",
+  "disposition": {
+   "1": "shared"
+  },
+  "owner": "engine web + finite-field linear algebra",
+  "reason": "Check representability of SBW1 packed elimination frames, workspace and replies before allocation."
+ },
+ "engine/web/src/bin_ops.rs :: reserve_bits :: let cap = fail(Code::Cap, 0, \"a memory bound too large\"); #0": {
+  "class": "none",
+  "owner": "engine web + finite-field linear algebra",
+  "reason": "Maps a size error to the protocol code or retries without an optional table."
+ },
+ "engine/web/src/bin_ops.rs :: reserve_bits :: let extra = words(gf2_mat::table_words(rows, cols, MAT_MUL_FAST_ALLOWANCE)).ok_or(cap)?; #0": {
+  "class": "1",
+  "disposition": {
+   "1": "shared"
+  },
+  "owner": "engine web + finite-field linear algebra",
+  "reason": "Check representability of SBW1 packed elimination frames, workspace and replies before allocation."
+ },
+ "engine/web/src/bin_ops.rs :: reserve_bits :: let need = words(work).and_then(|w| w.checked_add(reply as u64)).and_then(|w| w.checked_add(ECH_SLACK)).ok_or(cap)?; #0": {
+  "class": "1",
+  "disposition": {
+   "1": "shared"
+  },
+  "owner": "engine web + finite-field linear algebra",
+  "reason": "Check representability of SBW1 packed elimination frames, workspace and replies before allocation."
+ },
+ "engine/web/src/bin_ops.rs :: reserve_bits :: return Err(cap); #0": {
+  "class": "1",
+  "disposition": {
+   "1": "shared"
+  },
+  "owner": "engine web + finite-field linear algebra",
+  "reason": "Check representability of SBW1 packed elimination frames, workspace and replies before allocation."
+ },
  "engine/web/src/bin_ops.rs :: reserve_matrix :: sagebrush_ledger::EngineError::Memory(_) => fail(Code::Cap, 0, \"the call's memory reservation was refused\"), #0": {
   "class": "none",
   "owner": "engine web + finite-field linear algebra",
@@ -363,5 +487,13 @@
   },
   "owner": "engine web + finite-field polynomials",
   "reason": "binary powmod/irreducibility admission: a prime below 2^63, the frame cap (poly lengths, exponent words) and the reservation's u64 overflow (Cap); past these the library keeps its memory-admitted Python path, so no user computation is limited"
+ },
+ "engine/web/src/bin_ops.rs :: spec :: return Some(OpSpec { min_args: 4, max_args: 4, request_cap: wire::FRAME_CAP }); #0": {
+  "class": "1",
+  "disposition": {
+   "1": "shared"
+  },
+  "owner": "engine web + finite-field linear algebra",
+  "reason": "Check representability of SBW1 packed elimination frames, workspace and replies before allocation."
  }
 }

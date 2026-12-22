@@ -221,3 +221,6 @@ impl Mat {
 
 #[cfg(test)]
 mod tests;
+
+mod echelon;
+pub use echelon::table_words;

@@ -109,12 +109,15 @@ fn u641(w: &[u64]) -> Vec<u8> {
 }
 
 fn req(p: u64, rows: usize, cols: usize, words: &[u64], flags: u64) -> Vec<u8> {
+    frame("nmod_echelon", p, rows, cols, words, flags)
+}
+
+fn frame(op: &str, p: u64, rows: usize, cols: usize, words: &[u64], flags: u64) -> Vec<u8> {
     let mut m = b"MAT1".to_vec();
     m.extend_from_slice(&(rows as u32).to_le_bytes());
     m.extend_from_slice(&(cols as u32).to_le_bytes());
     m.extend(u641(words));
     let args = [u641(&[p]), m, u641(&[flags])];
-    let op = "nmod_echelon";
     let mut v = wire::MAGIC.to_vec();
     v.extend_from_slice(&(op.len() as u32).to_le_bytes());
     v.extend_from_slice(op.as_bytes());
@@ -228,7 +231,33 @@ fn the_echelon_allocates_within_its_reservation_and_at_least_its_largest_phase()
     // the op, freed before the error reply: never the decode)
     assert_eq!((g, first), (wire::ERROR_REPLY_MAX, "nmod_echelon".len()));
     assert_eq!(sagebrush_web::sb_outstanding_bytes(), held);
+    // A packed request at the exact no-table bound. The first attempt
+    // at a table must give way to ordinary packed elimination.
+    let (r, c) = (256, 129);
+    let data: Vec<u64> = (0..r * 3).map(|i| rng(&mut s) & if i % 3 == 2 { 1 } else { !0 }).collect();
+    let q = frame("gf2_reduce", c as u64, r, 3, &data, 3);
+    let need = 8 * (data.len() + 2 * c) + echelon_reply_len(r, 3, c, true).unwrap() + 4096;
+    let at = 4 * (num * (o + need as u64)).div_ceil(den);
+    sagebrush_ledger::hooks::set_fake_rows(Some(vec![(at, 0, None)]));
+    let (growth, _, slow) = measured(&q);
+    assert!(matches!(wire::parse_reply(&slow), Ok(Ok(_))));
+    assert!(growth <= need);
+    sagebrush_ledger::hooks::set_fake_rows(Some(vec![(at - 4, 0, None)]));
+    let (_, first, refused) = measured(&q);
+    assert_eq!(wire::parse_reply(&refused).unwrap(), Err((wire::Code::Cap as u16, 0)));
+    assert_eq!(first, "gf2_reduce".len());
     sagebrush_ledger::hooks::set_fake_rows(None);
+    assert_eq!(call_bin(&q), slow);
+    assert_eq!(sagebrush_web::sb_outstanding_bytes(), held);
+    let mut invalid = data.clone();
+    invalid[2] |= 2;
+    let bad = frame("gf2_reduce", c as u64, r, 3, &invalid, 3);
+    assert_eq!(wire::parse_reply(&call_bin(&bad)).unwrap().unwrap_err().0, wire::Code::Domain as u16);
+    let plain = sagebrush_arith::gf2_mat::Mat::from_words(r, c, data.clone()).unwrap().unpack();
+    for flags in 0..4 {
+        let compact = frame("gf2_echelon", c as u64, r, 3, &data, flags);
+        assert_eq!(call_bin(&compact), call_bin(&req(2, r, c, &plain, flags)));
+    }
     sagebrush_web::sb_set_memory_total((1u64 << 34) as f64, 0, 0);
 }
 

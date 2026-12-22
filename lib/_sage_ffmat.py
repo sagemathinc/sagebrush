@@ -2488,9 +2488,9 @@ class FFMatrix:
             [0 1 1]
             [0 0 0]
         """
-        res = _echelon_packed(self, True) if _packed_words(self) is not None else None
+        res = _echelon_packed(self, True)
         if res is not None:
-            return _packed(self._base, self._nr, self._ncols, res[0])
+            return _packed(self._base, self.nrows(), self._ncols, res[0])
         m, piv, d = _echelon(self._rows, self._base, self._ncols)
         return FFMatrix(self._base, m, self._ncols)
 
@@ -2504,7 +2504,7 @@ class FFMatrix:
             sage: matrix(GF(2), [[1, 1, 0], [0, 1, 1], [1, 0, 1]]).pivots()
             (0, 1)
         """
-        res = _echelon_packed(self, False) if _packed_words(self) is not None else None
+        res = _echelon_packed(self, False)
         if res is not None:
             return tuple(res[1])
         return tuple(_echelon(self._rows, self._base, self._ncols, want_rows=False)[1])
@@ -2520,7 +2520,7 @@ class FFMatrix:
         D = _rdf_loaded()
         if D is not None and (self._base is D.RDF or self._base is D.CDF):
             return D._rank(self)
-        res = _echelon_packed(self, False) if _packed_words(self) is not None else None
+        res = _echelon_packed(self, False)
         if res is not None:
             return _sa().Integer(len(res[1]))
         # (RR, CC and RealField(p) of any precision: the pivots of Sage's
@@ -2671,9 +2671,9 @@ class FFMatrix:
             return d
         if isinstance(self._base, _ff.IntegerModRing_) and not _field(self._base):
             return _ff._elt(self._base, _det_mod(self._rows, self._base._n))
-        res = _echelon_packed(self, False) if _packed_words(self) is not None else None
+        res = _echelon_packed(self, False)
         if res is not None:
-            return res[2] if len(res[1]) == self._nr else self._base.zero()
+            return res[2] if len(res[1]) == self.nrows() else self._base.zero()
         m, piv, d = _echelon(self._rows, self._base, self._ncols, want_rows=False)
         return d if len(piv) == self.nrows() else self._base.zero()
 
@@ -2726,6 +2726,10 @@ class FFMatrix:
             return FFMatrix(base, [[_ff._elt(base, v) for v in r] for r in x], n)
         B = _ech_bin(base, n, 2 * n)
         p = B._ech_bin_route(base, n, 2 * n, True, B._ech_out_cost(base, n, n), lambda m: B._ech_out_cost(base, m, m)) if B else None
+        if p == 2:
+            inv = B._gf2_transform(self, b"gf2_transform", 1, n, n)
+            if inv is not None:
+                return inv
         box = B._ech_bin_call((itertools.chain(r, (1 if i == j else 0 for j in range(n))) for i, r in enumerate(self._rows)), base, n, 2 * n, p, True) if p else None
         if box is not None:
             rd = box.pop()
@@ -2831,6 +2835,14 @@ class FFMatrix:
             [1 0 2]
             [0 1 4]
         """
+        matrix = _gf2_kernel(self)
+        if matrix is not None:
+            space = FFSubspace(self._base, self._ncols, [])
+            if matrix.nrows():
+                _admit_size(self._base, matrix.nrows(), self._ncols, 2)
+                del space._basis
+                space._packed_basis = matrix
+            return space
         return FFSubspace(self._base, self._ncols, self._kernel_basis())
 
     def right_kernel_matrix(self, basis="echelon"):
@@ -2842,6 +2854,9 @@ class FFMatrix:
             [1 0 2]
             [0 1 4]
         """
+        matrix = _gf2_kernel(self)
+        if matrix is not None:
+            return matrix
         B = self._kernel_basis()
         return FFMatrix(self._base, B, self._ncols)
 
@@ -2855,7 +2870,7 @@ class FFMatrix:
             Basis matrix:
             [1 3]
         """
-        return self.transpose().right_kernel()
+        return _solve_transpose(self).right_kernel()
 
     kernel = left_kernel
 
@@ -2945,6 +2960,10 @@ class FFMatrix:
             B = _ech_bin(base, self.nrows(), n + k) if k else None
             out_of = lambda m: B._ech_out_cost(base, m, k)
             p = B._ech_bin_route(base, self.nrows(), n + k, True, B._ech_out_cost(base, n, k), out_of) if B else None
+            if p == 2 and b._base is base:
+                result = B._gf2_transform(self, b"gf2_solve", k, n, k, b)
+                if result is not None:
+                    return result
             box = B._ech_bin_call((itertools.chain(r, br) for r, br in zip(self._rows, b._rows)), base, self.nrows(), n + k, p, True) if p else None
             if box is not None:
                 # all right-hand sides in one [A | B], packed a row at a
@@ -2981,6 +3000,12 @@ class FFMatrix:
         n = self._ncols
         B = _ech_bin(self._base, self.nrows(), n + 1)
         p = B._ech_bin_route(self._base, self.nrows(), n + 1, True, B._ech_out_cost(self._base, 1, n), lambda m: B._ech_out_cost(self._base, 1, m)) if B else None
+        if p == 2:
+            import array
+            rhs = _packed(self._base, self.nrows(), 1, array.array("Q", map(int, b)))
+            result = B._gf2_transform(self, b"gf2_solve", 1, n, 1, rhs)
+            if result is not None:
+                return FFVector(self._base, [result[i, 0] for i in range(n)])
         box = B._ech_bin_call((itertools.chain(r, (bi,)) for r, bi in zip(self._rows, b)), self._base, self.nrows(), n + 1, p, True) if p else None
         if box is not None:
             rd = box.pop()
@@ -3042,10 +3067,11 @@ class FFMatrix:
         if isinstance(b, FFMatrix):
             if b.ncols() != self.ncols():
                 raise ValueError("number of columns of self must equal number of columns of right-hand side")
-            return self.transpose().solve_right(b.transpose()).transpose()
+            result = _solve_transpose(self).solve_right(_solve_transpose(b))
+            return _solve_transpose(result)
         e = _rhs_entries(b, self.ncols(), "columns")
         # (a vector keeps its field, for solve_right's pushout)
-        return self.transpose().solve_right(FFVector(b._base, e) if isinstance(b, FFVector) else e)
+        return _solve_transpose(self).solve_right(FFVector(b._base, e) if isinstance(b, FFVector) else e)
 
     def __truediv__(self, o):
         from _sage_matrix import Matrix
@@ -3646,27 +3672,66 @@ def _echelon_packed(M, want_rows):
     """(the reduced echelon form's words or None, pivots, determinant
     factor) of a packed matrix through the binary nmod_echelon, or None
     when the route doesn't take it (the caller's rows path)."""
-    w = M._w
-    if w is None:
+    w = _packed_words(M)
+    if w is None and not (isinstance(M._base, _ff.IntegerModRing_) and M._base._n == 2):
         return None
-    base, r, c = M._base, M._nr, M._ncols
+    base, r, c = M._base, M.nrows(), M._ncols
     if r < 1 or c < 1:
         return None
     B = _ech_bin(base, r, c)
     if B is None:
         return None
-    out = B._ech_packed_out_cost(r, c) if want_rows else 0
-    p = B._ech_bin_route(base, r, c, want_rows, out, (lambda n: B._ech_packed_out_cost(n, n)) if want_rows else (lambda n: 0))
+    cost = B._ech_packed_out_cost if w is not None else lambda m, n: B._ech_out_cost(base, m, n)
+    out = cost(r, c) if want_rows else 0
+    p = B._ech_bin_route(base, r, c, want_rows, out, (lambda n: cost(n, n)) if want_rows else (lambda n: 0))
     if not p:
         return None
-    box = B._ech_bin_call(M._bits or w, base, r, c, p, want_rows)
+    box = B._ech_bin_call(M if p == 2 else w, base, r, c, p, want_rows)
     if box is None:
         return None
     rd = box.pop()
     piv, d = box
     del box
-    mw = B._ech_words(rd, r, c) if want_rows else None
+    mw = rd if p == 2 else (B._ech_words(rd, r, c) if want_rows else None)
     return mw, piv, _ff._elt(base, d)
+
+
+def _solve_transpose(M):
+    """Transpose used by left solve and kernel, whose results drop subdivisions."""
+    r, c, base = M.nrows(), M.ncols(), M._base
+    if isinstance(base, _ff.IntegerModRing_) and base._n == 2:
+        B = _ech_bin(base, r, c)
+        if B and B._ech_request_len(r, c) <= B._ech_frame_cap() and B._ech_need(r, c, True, 0) <= B._ech_bound():
+            _admit_size(base, c, r)
+            t = B._gf2_transform(M, b"gf2_transform", 0, c, r)
+            if t is not None:
+                return t
+    return M.transpose()
+
+
+def _gf2_kernel(M):
+    """Keep the two admissions of _kernel_basis_words, including the
+    second elimination at the known nullity. Its result is already canonical."""
+    r, c, base = M.nrows(), M.ncols(), M._base
+    if not isinstance(base, _ff.IntegerModRing_) or base._n != 2:
+        return None
+    B = _ech_bin(base, r, c)
+    if not B or B._ech_bin_route(base, r, c, True, B._ech_kernel_out(r, c), lambda n: B._ech_kernel_out(n, n)) != 2:
+        return None
+    box = B._ech_bin_call(M, base, r, c, 2, True)
+    if box is None:
+        return None
+    k = len(box[0])
+    nf = c - k
+    need, bound = B._ech_kernel_need2(base, k, c), B._ech_bound()
+    if need > bound:
+        raise B._ech_refuse(base, nf, c, need, bound, True, lambda n: B._ech_out_cost(base, n, n),
+                            "A kernel basis of %d vectors of %d entries over %r" % (nf, c, base))
+    _admit_size(base, nf, c)
+    if not nf:
+        return FFMatrix(base, [], c)
+    B._ech_bin_route(base, nf, c, True, B._ech_out_cost(base, nf, c))
+    return B._gf2_transform(_packed(base, r, c, box[2]), b"gf2_kernel", k, nf, c)
 
 
 def _packed_from_ints(base, rows, m, n):
@@ -4186,6 +4251,13 @@ class FFSubspace(FFVectorSpace):
         else:
             self._basis = []
 
+    def __getattr__(self, name):
+        if name == "_basis" and "_packed_basis" in self.__dict__:
+            self._basis = self._packed_basis._rows
+            del self._packed_basis
+            return self._basis
+        raise AttributeError("'%s' object has no attribute '%s'" % (type(self).__name__, name))
+
     def __repr__(self):
         s = "Vector space of degree %d and dimension %d over %r\nBasis matrix:\n" % (self._n, len(self._basis), self._base)
         if not self._basis:
@@ -4200,6 +4272,8 @@ class FFSubspace(FFVectorSpace):
             sage: matrix(GF(2), [[1, 1, 0], [0, 1, 1]]).row_space().dimension()
             2
         """
+        if hasattr(self, "_packed_basis"):
+            return _sa().Integer(self._packed_basis.nrows())
         return _sa().Integer(len(self._basis))
 
     dim = dimension
@@ -4232,6 +4306,8 @@ class FFSubspace(FFVectorSpace):
             sage: V = VectorSpace(GF(2), 3); V.subspace([V([1, 1, 0])]).basis_matrix()
             [1 1 0]
         """
+        if hasattr(self, "_packed_basis"):
+            return self._packed_basis.copy()
         return FFMatrix(self._base, self._basis, self._n)
 
     def ambient_vector_space(self):

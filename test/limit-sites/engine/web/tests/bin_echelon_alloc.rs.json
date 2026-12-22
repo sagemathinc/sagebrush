@@ -8,5 +8,10 @@
   "class": "none",
   "owner": "engine binary transport (sagebrush-wire)",
   "reason": "test code: the binary transport's parser, op and allocation tests; refuses nothing itself"
+ },
+ "engine/web/tests/bin_echelon_alloc.rs :: the_echelon_allocates_within_its_reservation_and_at_least_its_largest_phase :: assert_eq!(wire::parse_reply(&refused).unwrap(), Err((wire::Code::Cap as u16, 0))); #0": {
+  "class": "none",
+  "owner": "engine web + finite-field linear algebra",
+  "reason": "Test assertion for refusal below the packed allocation bound."
  }
 }

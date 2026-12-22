@@ -361,22 +361,49 @@ class _EchReply:
 def _ech_bin_call(rowsrc, base, r, c, p, want_rows):
     """One binary echelon of the r x c matrix whose rows rowsrc yields (each
     an iterable of c elements over base, or ints in [0, p)): a box [pivots,
-    the determinant factor as an int, an _EchReply positioned at the rows or
-    None], or None when the engine predates the op (the caller's other
+    the determinant factor as an int, an _EchReply positioned at the rows,
+    packed GF(2) rows for an FFMatrix, or None], or None when the engine
+    predates the op (the caller's other
     path).  The caller takes the reply out of the box (box.pop()), so no
     frame of its own keeps it.  The engine's refusals map by code: its
     reservation refused (Cap) is the memory error, a protocol or invariant
     failure RuntimeError, a domain failure ValueError; a Stop is
     KeyboardInterrupt, never retried."""
     import array
+    compact = isinstance(rowsrc, _fm.FFMatrix)
+    if compact:
+        rowsrc = _gf2_bits(rowsrc, base, r, c, None)
+        if rowsrc is None:
+            return None
     if isinstance(rowsrc, _fm._BitRows):
-        pieces = [_gf2_head(b"gf2_echelon", c), rowsrc.head]
+        pieces = [_gf2_head(b"gf2_reduce" if compact else b"gf2_echelon", c), rowsrc.head]
         pieces.extend(rowsrc.pieces)
         pieces.append(_ff._sbw1_u641(array.array("Q", (3 if want_rows else 0,))))
     elif isinstance(rowsrc, array.array):
         pieces = _ech_pack_words(rowsrc, r, c, p, 3 if want_rows else 0)
     else:
         pieces = _ech_pack(rowsrc, r, c, p, 3 if want_rows else 0)
+    rd = _ech_request(pieces, base, r, c, want_rows)
+    if rd is None:
+        return None
+    del pieces
+    if int.from_bytes(rd.take(4), "little") != (3 if want_rows else 2):
+        raise RuntimeError("Sagebrush engine: a malformed nmod_echelon reply")
+    piv = rd.words(rd.u641())
+    if rd.u641() != 1:
+        raise RuntimeError("Sagebrush engine: a malformed nmod_echelon reply")
+    d = rd.words(1)[0]
+    if not want_rows:
+        rd.done()
+        return [piv, d, None]
+    if compact:
+        return [piv, d, _gf2_read(rd, base, r, c, single=False)]
+    if rd.u641() != r * c:
+        raise RuntimeError("Sagebrush engine: a malformed nmod_echelon reply")
+    return [piv, d, rd]
+
+
+def _ech_request(pieces, base, r, c, want_rows):
     from _sagebrush_lib._engine import call_bin
     try:
         reply = call_bin(pieces)
@@ -405,19 +432,14 @@ def _ech_bin_call(rowsrc, base, r, c, p, want_rows):
             raise _memguard.memory_guard("The echelon form of a %d x %d matrix over %r" % (r, c, base),
                                          _ech_engine_reservation(r, c, want_rows), 0, "one matrix",
                                          unmeasured="the engine's memory ledger refused its reservation")
+        if code == 6 and text == "Matrix does not have full rank.":
+            raise ZeroDivisionError(text)
+        if code == 6 and text == "matrix equation has no solutions":
+            raise ValueError(text)
         raise (ValueError if code == 6 else RuntimeError)("Sagebrush engine: nmod_echelon: %s" % text)
-    if head[4:] != b"ok" or int.from_bytes(rd.take(4), "little") != (3 if want_rows else 2):
+    if head[4:] != b"ok":
         raise RuntimeError("Sagebrush engine: a malformed nmod_echelon reply")
-    piv = rd.words(rd.u641())
-    if rd.u641() != 1:
-        raise RuntimeError("Sagebrush engine: a malformed nmod_echelon reply")
-    d = rd.words(1)[0]
-    if not want_rows:
-        rd.done()
-        return [piv, d, None]
-    if rd.u641() != r * c:
-        raise RuntimeError("Sagebrush engine: a malformed nmod_echelon reply")
-    return [piv, d, rd]
+    return rd
 
 
 def _ech_row_runs(rd, r, c):
@@ -703,16 +725,18 @@ def _mat_head(rows, cols):
     return _ff._struct.pack("<I4sII4sQ", 24 + 8 * n, b"MAT1", rows, cols, b"U641", n)
 
 
-def _gf2_head(op, c):
-    return _ff._struct.pack("<4sI%dsII4sQQ" % len(op), b"SBW1", len(op), op, 3, 20, b"U641", 1, c)
+def _gf2_head(op, c, count=3):
+    return _ff._struct.pack("<4sI%dsII4sQQ" % len(op), b"SBW1", len(op), op, count, 20, b"U641", 1, c)
 
 
-def _gf2_read(rd, base, r, c):
+def _gf2_read(rd, base, r, c, single=True):
     stride = (c + 63) // 64
     n = 8 * r * stride
-    # Validate the single-result count, payload length, tag and word count
-    # in one read, including when the header straddles a piece boundary.
-    if rd.take(20) != _ff._struct.pack("<II4sQ", 1, 12 + n, b"U641", r * stride):
+    # The echelon reader has already consumed the result count.
+    header = _ff._struct.pack("<II4sQ", 1, 12 + n, b"U641", r * stride)
+    if not single:
+        header = header[4:]
+    if rd.take(len(header)) != header:
         raise RuntimeError("Sagebrush engine: a malformed packed GF(2) reply")
     pieces = [rd.take(min(n - i, _ECH_PIECE)) for i in range(0, n, _ECH_PIECE)]
     rd.done()
@@ -725,6 +749,12 @@ def _gf2_bits(M, base, r, c, shape):
     bits = M._bits
     if bits:
         return bits
+    if shape is None:
+        # A rank-only request normally has no matrix reply. Account for
+        # the cache fill separately, especially for a single tall column.
+        out = _ech_packed_out_cost(r, (c + 63) // 64)
+        if _ech_need(r, c, True, out) > _ech_bound():
+            return None
     import array
     pending = []
     M._bits = pending
@@ -735,7 +765,7 @@ def _gf2_bits(M, base, r, c, shape):
     buf = _mul_fill(pieces, [], M._rows_ if w is None else w, r, c)
     if buf:
         pieces.append(array.array("Q", buf).tobytes())
-    rd = _mul_request(pieces, base, *shape, 2)
+    rd = _mul_request(pieces, base, *shape, 2) if shape else _ech_request(pieces, base, r, c, False)
     if rd is None:
         return None
     del pieces
@@ -743,6 +773,29 @@ def _gf2_bits(M, base, r, c, shape):
     if M._bits is pending:
         M._bits = bits
     return bits
+
+
+def _gf2_transform(M, op, param, nr, nc, rhs=None):
+    """One packed matrix result after the caller's shape/heap checks.
+    The input and optional right-hand side are never expanded to rows."""
+    import array
+    base, r, c = M._base, M.nrows(), M.ncols()
+    a = _gf2_bits(M, base, r, c, None)
+    if a is None:
+        return None
+    pieces = [_gf2_head(op, c, 4 if rhs is not None else 3), a.head]
+    pieces.extend(a.pieces)
+    pieces.append(_ff._sbw1_u641(array.array("Q", (param,))))
+    if rhs is not None:
+        b = _gf2_bits(rhs, base, r, nc, None)
+        if b is None:
+            return None
+        pieces.append(b.head)
+        pieces.extend(b.pieces)
+    rd = _ech_request(pieces, base, r, c, True)
+    if rd is None:
+        return None
+    return _fm._packed(base, nr, nc, _gf2_read(rd, base, nr, nc))
 
 
 def _mul_pack(arows, brows, r, k, c, p):

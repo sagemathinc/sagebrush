@@ -12,8 +12,10 @@
 //!   `MAT1` of words, row-major (below);
 //! - `gf2_mat_pack(A)` -> [packed A], `gf2_mat_mul(c, A, B)` -> [packed A B]
 //!   and `gf2_echelon(c, A, flags)` -> the same reply as nmod_echelon.
-//!   Packed MAT1 columns count words. The scalar c counts logical columns
-//!   in the last matrix. For a product, B's row count gives A's width.
+//!   gf2_reduce uses the same flags and returns the rows bit-packed.
+//!   gf2_solve, gf2_kernel and gf2_transform return one packed matrix.
+//!   Packed MAT1 columns count words. Scalars give logical column counts.
+//!   For a product, B's row count gives A's width.
 //!
 //! p is a typed scalar (a `U641` of one word), prime, below 2^63.  A
 //! polynomial is a `U641` of its coefficients,
@@ -109,8 +111,11 @@ fn spec(name: &str) -> Option<OpSpec> {
     if name == GF2_PACK {
         return Some(OpSpec { min_args: 1, max_args: 1, request_cap: wire::FRAME_CAP });
     }
-    if matches!(name, ECHELON | MAT_MUL | GF2_MUL | GF2_ECH) {
+    if matches!(name, ECHELON | MAT_MUL | GF2_MUL | GF2_ECH | GF2_REDUCE | GF2_TRANSFORM | GF2_KERNEL) {
         return Some(OpSpec { min_args: 3, max_args: 3, request_cap: wire::FRAME_CAP });
+    }
+    if name == GF2_SOLVE {
+        return Some(OpSpec { min_args: 4, max_args: 4, request_cap: wire::FRAME_CAP });
     }
     if name == POWMOD {
         return Some(OpSpec { min_args: 4, max_args: 4, request_cap: request_cap(3, POWMOD_MAX_LEN)? });
@@ -237,7 +242,10 @@ fn run_with(req: &[u8], frame_cap: usize) -> Result<Vec<u8>, WireError> {
     if f.op == GF2_PACK {
         return gf2_pack(&f);
     }
-    if f.op == ECHELON || f.op == GF2_ECH {
+    if matches!(f.op, GF2_TRANSFORM | GF2_KERNEL | GF2_SOLVE) {
+        return gf2_transform(&f);
+    }
+    if matches!(f.op, ECHELON | GF2_ECH | GF2_REDUCE) {
         return echelon(&f);
     }
     if f.op == MAT_MUL || f.op == GF2_MUL {
@@ -419,6 +427,10 @@ fn echelon_decode(v: &U64s) -> Vec<u64> {
 
 const GF2_PACK: &str = "gf2_mat_pack";
 const GF2_MUL: &str = "gf2_mat_mul";
+const GF2_REDUCE: &str = "gf2_reduce";
+const GF2_TRANSFORM: &str = "gf2_transform";
+const GF2_KERNEL: &str = "gf2_kernel";
+const GF2_SOLVE: &str = "gf2_solve";
 const GF2_ECH: &str = "gf2_echelon";
 
 fn bit_columns(width: u64) -> Result<usize, WireError> {
@@ -461,12 +473,100 @@ fn gf2_pack(f: &wire::Frame) -> Result<Vec<u8>, WireError> {
     product_reply(len, &data)
 }
 
+fn decode_bits(rows: usize, cols: usize, view: &U64s) -> Result<gf2_mat::Mat, WireError> {
+    gf2_mat::Mat::from_words(rows, cols, echelon_decode(view))
+        .ok_or(fail(Code::Internal, 0, "invalid validated matrix"))
+}
+
+// Inputs, working matrices, pivot buffers and reply are mandatory. Only
+// the table is optional. No matrix is decoded before admission.
+fn reserve_bits(op: &'static str, work: usize, reply: usize, rows: usize, cols: usize)
+    -> Result<(sagebrush_ledger::Reservation, u64), WireError> {
+    let cap = fail(Code::Cap, 0, "a memory bound too large");
+    if reply > isize::MAX as usize || work > isize::MAX as usize / 8 {
+        return Err(cap);
+    }
+    let need = words(work).and_then(|w| w.checked_add(reply as u64)).and_then(|w| w.checked_add(ECH_SLACK)).ok_or(cap)?;
+    let extra = words(gf2_mat::table_words(rows, cols, MAT_MUL_FAST_ALLOWANCE)).ok_or(cap)?;
+    if extra != 0 {
+        if let Some(total) = need.checked_add(extra) {
+            match reserve_matrix(op, total) {
+                Ok(r) => return Ok((r, MAT_MUL_FAST_ALLOWANCE)),
+                Err(e) if e.code == Code::Cap => (),
+                Err(e) => return Err(e),
+            }
+        }
+    }
+    Ok((reserve_matrix(op, need)?, 0))
+}
+
+// gf2_transform(c, A, 0|1) transposes or inverts. gf2_kernel(c, R, rank)
+// takes a reduced matrix after admission at the actual nullity.
+// gf2_solve(c, A, k, B) uses k right-hand sides. All replies are packed.
+fn gf2_transform(f: &wire::Frame) -> Result<Vec<u8>, WireError> {
+    let arg = |i| f.arg(i).ok_or(fail(Code::Internal, 0, "an admitted argument missing"));
+    let matrix = |i, cols| {
+        let m = wire::mat1(arg(i)?, wire::ElemKind::Words, false)?;
+        let wire::Elems::Words(v) = m.elems else {
+            return Err(fail(Code::Internal, 0, "a words matrix of another kind"));
+        };
+        bit_scan(&v, m.cols, cols)?;
+        Ok((m.rows, v))
+    };
+    let c = bit_columns(wire::scalar(arg(0)?)?)?;
+    let (r, a) = matrix(1, c)?;
+    let param = bit_columns(wire::scalar(arg(2)?)?)?;
+    let cap = fail(Code::Cap, 0, "a memory bound too large");
+    let mut rhs = None;
+    // nr x nc output, m x n elimination, additional live words.
+    let (op, nr, nc, m, n, extra) = match f.op {
+        GF2_KERNEL if param <= r.min(c) => (GF2_KERNEL, c - param, c, c - param, c, param),
+        GF2_TRANSFORM if param == 0 => (GF2_TRANSFORM, c, r, 0, 0, 0),
+        GF2_TRANSFORM | GF2_SOLVE => {
+            let k = if f.op == GF2_SOLVE {
+                let (rows, b) = matrix(3, param)?;
+                if rows != r {
+                    return Err(fail(Code::Domain, 0, "incompatible row counts"));
+                }
+                rhs = Some(b);
+                param
+            } else if param == 1 && r == c {
+                c
+            } else {
+                return Err(fail(Code::Domain, 0, "invalid matrix transform"));
+            };
+            let n = c.div_ceil(64).checked_mul(64).and_then(|x| x.checked_add(k)).ok_or(cap)?;
+            let aug = r.checked_mul(n.div_ceil(64)).ok_or(cap)?;
+            let op = if rhs.is_some() { GF2_SOLVE } else { GF2_TRANSFORM };
+            (op, c, k, r, n, aug)
+        }
+        _ => return Err(fail(Code::Domain, 0, "invalid rank")),
+    };
+    let size = nr.checked_mul(nc.div_ceil(64)).ok_or(cap)?;
+    let len = wire::ok_u641_len(&[size]).ok_or(cap)?;
+    let work = [a.count, rhs.map_or(0, |b| b.count), size, m.min(n), extra]
+        .into_iter().try_fold(0usize, usize::checked_add).ok_or(cap)?;
+    let (_r, allowance) = reserve_bits(op, work, len, m, n)?;
+    let a = decode_bits(r, c, &a)?;
+    let result = if op == GF2_KERNEL {
+        a.kernel(param, allowance).ok_or(fail(Code::Domain, 0, "invalid echelon profile"))?
+    } else if let Some(b) = rhs {
+        a.solve(Some(&decode_bits(r, param, &b)?), allowance)
+            .ok_or(fail(Code::Domain, 0, "matrix equation has no solutions"))?
+    } else if param == 0 {
+        a.transpose()
+    } else {
+        a.solve(None, allowance).ok_or(fail(Code::Domain, 0, "Matrix does not have full rank."))?
+    };
+    product_reply(len, &result.into_words())
+}
+
 fn echelon(f: &wire::Frame) -> Result<Vec<u8>, WireError> {
     let arg = |i: usize| f.arg(i).ok_or(fail(Code::Internal, 0, "an admitted argument missing"));
     // S2: every schema and domain, allocation-free
     let pa = arg(0)?;
     let scalar = wire::scalar(pa)?;
-    let packed = f.op == GF2_ECH;
+    let packed = f.op != ECHELON;
     let p = if packed { 2 } else { scalar };
     if p >= MAX_P || !is_prime(p) {
         let at = pa.offset.checked_add(12).ok_or(fail(Code::Internal, 0, "an offset past u64"))?;
@@ -487,7 +587,7 @@ fn echelon(f: &wire::Frame) -> Result<Vec<u8>, WireError> {
     let cols = if packed { bit_columns(scalar)? } else { mat.cols };
     if packed {
         bit_scan(&v, mat.cols, cols)?;
-        if rows.checked_mul(cols).is_none_or(|n| n > isize::MAX as usize / 8) {
+        if f.op == GF2_ECH && rows.checked_mul(cols).is_none_or(|n| n > isize::MAX as usize / 8) {
             return Err(fail(Code::Cap, 0, "an expanded matrix too large"));
         }
     } else {
@@ -495,33 +595,51 @@ fn echelon(f: &wire::Frame) -> Result<Vec<u8>, WireError> {
     }
     // S2/S3: one reservation of the whole call's bound, before any
     // allocation, held to the end (released on every exit, unwinding too)
-    let need = echelon_reservation(rows, cols, want_rows).ok_or(fail(Code::Cap, 0, "a memory bound too large"))?;
-    let _r = reserve_matrix(if packed { GF2_ECH } else { ECHELON }, need)?;
-    let d = if packed {
-        // Expand directly into the echelon workspace, one row word at a time.
-        let mut d = Vec::with_capacity(rows * cols);
-        for i in 0..v.count {
-            let w = v.get(i);
-            let bits = (cols - (i % mat.cols) * 64).min(64);
-            d.extend((0..bits).map(|j| (w >> j) & 1));
-            if i % (ECH_CHUNK / 64) == 0 {
-                sagebrush_interrupt::check_coarse();
-            }
+    if p == 2 {
+        let cap = fail(Code::Cap, 0, "a memory bound too large");
+        let count = rows.checked_mul(cols.div_ceil(64)).ok_or(cap)?;
+        let (_r, allowance) = if f.op == GF2_REDUCE {
+            let k = rows.min(cols);
+            let reply = echelon_reply_len(rows, mat.cols, k, want_rows).ok_or(cap)?;
+            let work = count.checked_add(k.checked_mul(2).ok_or(cap)?).ok_or(cap)?;
+            reserve_bits(GF2_REDUCE, work, reply, rows, cols)?
+        } else {
+            // Keep the original admission and wire format. During elimination
+            // the rest of the old word matrix is available for the table.
+            // During expansion the packed copy fits in the reply allowance.
+            let need = echelon_reservation(rows, cols, want_rows).ok_or(cap)?;
+            let guard = reserve_matrix(if packed { GF2_ECH } else { ECHELON }, need)?;
+            (guard, MAT_MUL_FAST_ALLOWANCE.min((rows * cols - count) as u64))
+        };
+        let mut a = if packed {
+            decode_bits(rows, cols, &v)?
+        } else {
+            gf2_mat::Mat::pack(rows, cols, |i| v.get(i))
+        };
+        let piv = a.echelon(reduced, allowance);
+        let data = if !want_rows { Vec::new() } else if f.op == GF2_REDUCE { a.into_words() } else { a.unpack() };
+        let mut columns = Vec::with_capacity(piv.len());
+        for part in piv.chunks(ECH_CHUNK) {
+            columns.extend(part.iter().map(|&c| c as u64));
+            tally(Family::Move, part.len() as u64);
+            sagebrush_interrupt::check_coarse();
         }
-        tally(Family::Move, d.len() as u64);
-        d
-    } else {
-        echelon_decode(&v)
-    };
-    let mut a = Mat { rows, cols, m: Modulus::new(p), d };
+        return echelon_reply(&columns, 1, &data, want_rows);
+    }
+    let need = echelon_reservation(rows, cols, want_rows).ok_or(fail(Code::Cap, 0, "a memory bound too large"))?;
+    let _r = reserve_matrix(ECHELON, need)?;
+    let mut a = Mat { rows, cols, m: Modulus::new(p), d: echelon_decode(&v) };
     let (piv, det) = a.echelon(reduced, true);
     let piv: Vec<u64> = piv.into_iter().map(|c| c as u64).collect();
-    // S3: the reply at its exact length, within the reservation's bound
-    let len = echelon_reply_len(rows, cols, piv.len(), want_rows).ok_or(fail(Code::Internal, 0, "a result too large to frame"))?;
+    echelon_reply(&piv, det, &a.d, want_rows)
+}
+
+fn echelon_reply(piv: &[u64], det: u64, data: &[u64], want_rows: bool) -> Result<Vec<u8>, WireError> {
+    let len = echelon_reply_len(1, data.len(), piv.len(), want_rows).ok_or(fail(Code::Internal, 0, "a result too large to frame"))?;
     let _phase = sagebrush_interrupt::enter("reply");
     let mut out = Vec::with_capacity(len);
     let det = [det];
-    let results: [&[u64]; 3] = [&piv, &det, &a.d];
+    let results: [&[u64]; 3] = [piv, &det, data];
     let n = if want_rows { 3 } else { 2 };
     wire::write_ok_u641_with(&mut out, &results[..n], ECH_CHUNK, |k| {
         tally(Family::Move, k as u64);
@@ -609,10 +727,6 @@ fn mat_mul(f: &wire::Frame) -> Result<Vec<u8>, WireError> {
         let work = gf2_mat::product_words(r, k, c, MAT_MUL_FAST_ALLOWANCE).and_then(words).ok_or(cap)?;
         let need = work.checked_add(len as u64).and_then(|w| w.checked_add(ECH_SLACK)).ok_or(cap)?;
         let _r = reserve_matrix(GF2_MUL, need)?;
-        let decode_bits = |rows, cols, view| {
-            gf2_mat::Mat::from_words(rows, cols, echelon_decode(view))
-                .ok_or(fail(Code::Internal, 0, "invalid validated matrix"))
-        };
         let a = decode_bits(r, k, &va)?;
         let b = decode_bits(k, c, &vb)?;
         let entries = {

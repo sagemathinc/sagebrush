@@ -126,3 +126,151 @@ fn allowance_meter_and_stop() {
         });
     }
 }
+
+const ALLOWANCE: u64 = 1 << 24;
+
+fn duplicate(a: &Mat) -> Mat {
+    Mat::from_words(a.rows, a.cols, a.data.clone()).unwrap()
+}
+
+#[test]
+fn echelon_grid() {
+    use crate::{nmod::Modulus, nmod_mat};
+    let mut rng = Rng(0x1a71_9b4d_561e);
+    let sizes = [0, 1, 2, 63, 64, 65, 127, 128, 129, 300];
+    for m in sizes {
+        for n in sizes {
+            for trial in 0..20 {
+                let mut a = match trial % 4 {
+                    0 => pack(m, n, &rng.bits(m * n, 1)),
+                    1 => pack(m, n, &rng.bits(m * n, 31)),
+                    2 => {
+                        let r = (trial + 1) * m.min(n) / 20;
+                        pack(m, r, &rng.bits(m * r, 1)).mul_naive(&pack(r, n, &rng.bits(r * n, 1)))
+                    }
+                    _ => {
+                        let mut v = rng.bits(m * n, 1);
+                        if m >= 2 {
+                            v.copy_within(0..n, n);
+                            v[(m - 1) * n..].fill(0);
+                        }
+                        pack(m, n, &v)
+                    }
+                };
+                let mut reference = nmod_mat::Mat { rows: m, cols: n, m: Modulus::new(2), d: a.unpack() };
+                let mut forward = duplicate(&a);
+                let allowance = if trial < 4 { 0 } else { ALLOWANCE };
+                let mut ordinary = nmod_mat::Mat { rows: m, cols: n, m: Modulus::new(2), d: reference.d.clone() };
+                assert_eq!(forward.echelon(false, allowance), ordinary.echelon(false, true).0);
+                assert_eq!(forward.unpack(), ordinary.d, "ordinary {m}x{n} trial {trial}");
+                let (piv, det) = reference.echelon(true, true);
+                assert_eq!(det, 1);
+                assert_eq!(a.echelon(true, allowance), piv);
+                check_padding(&a);
+                assert_eq!(a.unpack(), reference.d, "reduced {m}x{n} trial {trial}");
+            }
+        }
+    }
+}
+
+#[test]
+fn panel_boundary_and_swap() {
+    // Width five puts columns 63 and 64 in one panel. Exercise both
+    // halves of its key in a trailing row and force an initial swap.
+    let mut a = Mat::pack(128, 129, |i| {
+        let (r, c) = (i / 129, i % 129);
+        u64::from(matches!((r, c), (0, 64) | (1, 63) | (2, 63 | 64 | 128)))
+    });
+    assert_eq!(a.echelon(true, ALLOWANCE), [63, 64, 128]);
+    assert_eq!(a.data[..9], [1 << 63, 0, 0, 0, 1, 0, 0, 0, 1]);
+    assert_eq!(table_words(128, 129, 0), 0);
+    assert!(table_words(128, 129, 95) <= 95);
+}
+
+#[test]
+fn echelon_certificates() {
+    let mut rng = Rng(0x18fc_7f11_c87b);
+    for n in [65, 300, 1025, 2048] {
+        let rank = n / 2;
+        let mut l = rng.bits(n * rank, 1);
+        let mut u = rng.bits(rank * n, 1);
+        for i in 0..rank {
+            l[i * rank + i..(i + 1) * rank].fill(0);
+            l[i * rank + i] = 1;
+            u[i * n..i * n + i].fill(0);
+            u[i * n + i] = 1;
+        }
+        l[..rank].fill(0);
+        l[(n - 1) * rank..].fill(0);
+        l[(n - 1) * rank] = 1;
+        let a = pack(n, rank, &l).mul(&pack(rank, n, &u), ALLOWANCE);
+        let mut r = duplicate(&a);
+        let piv = r.echelon(true, ALLOWANCE);
+        assert_eq!(piv.len(), rank);
+        assert_eq!(a.transpose().echelon(false, ALLOWANCE).len(), rank);
+        check_padding(&r);
+        for (i, row) in a.data.chunks_exact(a.stride).enumerate() {
+            let mut rem = row.to_vec();
+            for (j, &c) in piv.iter().enumerate() {
+                assert_eq!((r.data[i * r.stride + c / 64] >> (c % 64)) & 1, u64::from(i == j));
+                if rem[c / 64] & (1 << (c % 64)) != 0 {
+                    for (x, y) in rem.iter_mut().zip(&r.data[j * r.stride..]) {
+                        *x ^= y;
+                    }
+                }
+            }
+            assert!(rem.iter().all(|&x| x == 0));
+        }
+        let mut e = duplicate(&a);
+        let (perm, lower, profile) = e.ple();
+        assert_eq!(profile, piv);
+        let product = lower.mul(&e, ALLOWANCE);
+        for (i, &j) in perm.iter().enumerate() {
+            assert_eq!(product.data[i * a.stride..(i + 1) * a.stride], a.data[j * a.stride..(j + 1) * a.stride]);
+        }
+        let mut basis = r.kernel(rank, ALLOWANCE).unwrap();
+        check_padding(&basis);
+        assert_eq!(basis.rows, n - rank);
+        assert!(a.mul(&basis.transpose(), ALLOWANCE).data.iter().all(|&x| x == 0));
+        assert_eq!(basis.echelon(false, ALLOWANCE).len(), n - rank);
+        let mut b = a.mul(&pack(n, 67, &rng.bits(n * 67, 1)), ALLOWANCE);
+        let x = a.solve(Some(&b), ALLOWANCE).unwrap();
+        check_padding(&x);
+        assert_eq!(a.mul(&x, ALLOWANCE), b);
+        b.data[0] ^= 1;
+        assert!(a.solve(Some(&b), ALLOWANCE).is_none());
+        assert!(a.solve(None, ALLOWANCE).is_none());
+        let mut triangle = rng.bits(n * n, 1);
+        for i in 0..n {
+            triangle[i * n..i * n + i].fill(0);
+            triangle[i * n + i] = 1;
+        }
+        let t = pack(n, n, &triangle);
+        let f = t.mul(&t.transpose(), ALLOWANCE);
+        let inv = f.solve(None, ALLOWANCE).unwrap();
+        check_padding(&inv);
+        assert_eq!(f.mul(&inv, ALLOWANCE), Mat::pack(n, n, |i| u64::from(i / n == i % n)));
+    }
+}
+
+#[test]
+fn echelon_meter_and_stop() {
+    use std::sync::{atomic::AtomicBool, Arc};
+    let mut rng = Rng(0x51dd_5392);
+    let a = pack(512, 513, &rng.bits(512 * 513, 1));
+    for allowance in [0, ALLOWANCE] {
+        let mut b = duplicate(&a);
+        let before = tallied();
+        b.echelon(true, allowance);
+        let end = tallied();
+        for family in [Family::Move, Family::ModArith] {
+            assert!(end.get(family) > before.get(family));
+        }
+        let mut b = duplicate(&a);
+        let flag = Arc::new(AtomicBool::new(false));
+        sagebrush_interrupt::with_session_stop(flag.clone(), || {
+            flag.store(true, std::sync::atomic::Ordering::Relaxed);
+            assert!(sagebrush_interrupt::catch(|| b.echelon(true, allowance)).is_err());
+        });
+    }
+}
