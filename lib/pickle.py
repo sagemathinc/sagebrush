@@ -1876,33 +1876,44 @@ class _Unpickler:
         setstate = getattr(inst, "__setstate__", _NoValue)
         if setstate is not _NoValue:
             setstate(state)
-            # Legacy Sage-mode number fields were memoized by NEWOBJ
-            # before their defining data arrived. Replace that temporary
-            # parent on both the stack and subsequent memo reads. New
-            # pickles use REDUCE and never need this migration.
-            nf = sys.modules.get("_sage_nf")
-            if nf is not None and type(inst) is nf.NumberField_absolute:
-                parent = nf._unique(inst)
-                if parent is not inst:
-                    stack[-1] = parent
-                    for key, value in self.memo.items():
-                        if value is inst:
-                            self.memo[key] = parent
+        else:
+            slotstate = None
+            if isinstance(state, tuple) and len(state) == 2:
+                state, slotstate = state
+            if state:
+                inst_dict = inst.__dict__
+                intern = sys.intern
+                for k, v in state.items():
+                    if type(k) is str:
+                        inst_dict[intern(k)] = v
+                    else:
+                        inst_dict[k] = v
+            if slotstate:
+                for k, v in slotstate.items():
+                    setattr(inst, k, v)
+        # Legacy Sage parents were memoized by NEWOBJ before their
+        # defining data arrived. New pickles use REDUCE. Intern the old
+        # object too, including subsequent references from its elements.
+        nf = sys.modules.get("_sage_nf")
+        padic = sys.modules.get("_sage_padic")
+        ext = sys.modules.get("_sage_padic_ext")
+        rel = sys.modules.get("_sage_nf_relative")
+        cls = type(inst)
+        if nf is not None and cls is nf.NumberField_absolute:
+            canonical = nf._unique(inst)
+        elif ((padic is not None and (cls is padic.pAdicFieldCappedRelative or cls is padic.pAdicRingCappedRelative))
+              or (ext is not None and (cls is ext.EisensteinExtensionFieldCappedRelative
+                                       or cls is ext.EisensteinExtensionRingCappedRelative))
+              or (rel is not None and (cls is rel.NumberField_relative or cls is rel._RelativeElement))):
+            restore, args = cls.__reduce__(inst)
+            canonical = restore(*args)
+        else:
             return
-        slotstate = None
-        if isinstance(state, tuple) and len(state) == 2:
-            state, slotstate = state
-        if state:
-            inst_dict = inst.__dict__
-            intern = sys.intern
-            for k, v in state.items():
-                if type(k) is str:
-                    inst_dict[intern(k)] = v
-                else:
-                    inst_dict[k] = v
-        if slotstate:
-            for k, v in slotstate.items():
-                setattr(inst, k, v)
+        if canonical is not inst:
+            stack[-1] = canonical
+            for key, value in self.memo.items():
+                if value is inst:
+                    self.memo[key] = canonical
     dispatch[BUILD[0]] = load_build
 
     def load_mark(self):

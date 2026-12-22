@@ -192,6 +192,17 @@ class pAdicGeneric_:
         self._p, self._prec, self._mode, self._pos, self._max_terms = p, prec, mode, pos, max_terms
         self._alphabet, self._name, self._sep, self._show = alphabet, name, sep, show
 
+    def __setstate__(self, state):
+        # Earlier capped-relative parents stored the mode but no
+        # printer options. Elements and extensions share that parent.
+        self._name, self._sep = str(state["_p"]), "|"
+        self._show = "dots" if state["_mode"] in ("digits", "bars") else "bigoh"
+        self.__dict__.update(state)
+
+    def __reduce__(self):
+        return _parent, (self._p, self._prec, self._field, self._mode, self._pos,
+                         self._max_terms, self._alphabet, self._name, self._sep, self._show)
+
     def __repr__(self):
         return "%d-adic %s with capped relative precision %d" % (self._p, "Field" if self._field else "Ring", self._prec)
 

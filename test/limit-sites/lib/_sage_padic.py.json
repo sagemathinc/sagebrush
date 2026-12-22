@@ -279,6 +279,11 @@
   "owner": "p-adics",
   "reason": "Printer settings and format validation do not bound arithmetic."
  },
+ "lib/_sage_padic.py :: pAdicGeneric_.__reduce__ :: self._max_terms, self._alphabet, self._name, self._sep, self._show) #0": {
+  "class": "none",
+  "owner": "number fields",
+  "reason": "Serialization preserves the existing printer options."
+ },
  "lib/_sage_padic.py :: pAdicGeneric_.fraction_field :: return _parent(self._p, self._prec, True, self._mode, self._pos, self._max_terms, self._alphabet, self._name, self._sep, self._show) #0": {
   "class": "none",
   "owner": "p-adics",

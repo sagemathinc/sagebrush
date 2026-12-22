@@ -224,6 +224,9 @@ class EisensteinExtensionGeneric:
         from _sage_poly import _latex_variable_name
         return "%s[%s]" % (self._base._latex_(), _latex_variable_name(self._name))
 
+    def __reduce__(self):
+        return _extension, (self._base, self._c1, self._c0, self._name, self._varname, self._k)
+
     def __hash__(self):
         return hash((self._p, self._c1, self._c0, self._name, self._field, self._prec, self._k))
 
@@ -1899,7 +1902,11 @@ class Polynomial_padic:
         if d == 0:
             return out
         if i and d == 1:
-            return out + g.roots(K)
+            # After removing an exact power of x, division in the
+            # original parent retains the relative digits of both
+            # coefficients. A common absolute cutoff can erase this root.
+            r = -g[0] / g[1]
+            return out if not K._field and r.valuation() < 0 else out + [(K(r), 1)]
         if g[0].is_zero() or d < 2:
             raise PrecisionError("undetermined constant term")
         # A single nonintegral slope excludes all base-field roots.
@@ -1946,6 +1953,8 @@ class Polynomial_padic:
         from _sage_padic import _is_padic_ring
         if not _is_padic_ring(K) or K.prime() != self._R._base.prime():
             raise TypeError("roots require the same residue characteristic")
+        if not K._field and any(c is not None and c.valuation() < 0 for c in self._c):
+            raise ValueError("nonintegral coefficient in a p-adic integer polynomial")
         try:
             factors, n = self._lift_factors(True)
         except PrecisionError:
