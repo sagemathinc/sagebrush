@@ -2184,6 +2184,89 @@ def test_a_base_from_before_the_racy_rule():
         p.close()
 
 
+class CasePair(Pair):
+    """A pair planned as on a case-insensitive disk. Both sides are renamed before each run here, so this disk's own rule
+    doesn't matter."""
+
+    def plan(self):
+        real = P.plan
+        P.plan = lambda *a, **k: real(*a, case_insensitive=True, **k)
+        try:
+            return super().plan()
+        finally:
+            P.plan = real
+
+    def rename(self, old, new):
+        os.rename(self.path(old), self.path(new))
+        for d in (self.ws.files, self.ws.kinds, self.ws.revs):
+            if old in d:
+                d[new] = d.pop(old)
+
+
+def test_base_row_moved_after_a_case_rename():
+    for edit in ("here", "there"):
+        for how in ("whole", "backwards", "stopped", "failed", "crashed"):
+            p = CasePair({"FOO": b"v1"})
+            try:
+                p.sync()
+                fid = p.ws.files["FOO"][0]
+                p.rename("FOO", "foo")
+                if edit == "here":
+                    p.write("foo", b"v2")
+                else:
+                    p.ws.put("foo", b"v2")
+                pl = p.plan()
+                kind, verb = (P.UPLOAD, "write") if edit == "here" else (P.DOWNLOAD, "read")
+                assert [(s.kind, s.path, s.old) for s in pl.steps] == [(P.RENAME_ROW, "foo", "FOO"), (kind, "foo", None)]
+                if how == "whole":
+                    p.sync(pl)
+                    assert p.kinds() == [(P.RENAME_ROW, "foo", A.DONE, None), (kind, "foo", A.DONE, None)], p.kinds()
+                    assert all("FOO" not in line for line in p.lines()), p.lines()
+                elif how == "backwards":
+                    pl.steps.reverse()
+                    p.sync(pl)
+                    assert sorted(p.base.rows()) == ["foo"] and p.base.rows()["foo"].sha256 == sha(b"v2")
+                elif how in ("stopped", "failed"):
+                    # (the run stops at a 429, or the step is refused, after the row moved: the row is foo's, unchanged)
+                    p.ws.fail[verb] = [W.RateLimited(5) if how == "stopped" else W.Conflict()]
+                    p.sync(pl)
+                    assert sorted(p.base.rows()) == ["foo"] and p.base.rows()["foo"].sha256 == sha(b"v1"), p.base.rows()
+                else:
+                    # (it dies between the two steps, before the batch is committed: the row is still FOO's)
+                    def die(step):
+                        raise KeyboardInterrupt
+                    try:
+                        p.sync(pl, hooks={"after_action": die})
+                        raise AssertionError("not reached")
+                    except KeyboardInterrupt:
+                        pass
+                    p.base.conn.execute("ROLLBACK")
+                    assert sorted(p.base.rows()) == ["FOO"]
+                p.sync(now=NOW + 100)
+                assert in_sync(p), (edit, how, p.plan().steps)
+                assert p.read("foo") == b"v2" and p.ws.files == {"foo": (fid, b"v2")}, (edit, how, p.ws.files)
+                assert sorted(p.base.rows()) == ["foo"] and os.listdir(p.local) == ["foo"], (edit, how)
+            finally:
+                p.close()
+
+
+def test_snapshot_follows_a_case_rename():
+    p = CasePair()
+    try:
+        p.ws.put_doc("N.ipynb", b"one")
+        p.sync()
+        p.rename("N.ipynb", "n.ipynb")
+        p.sync(now=NOW + 100)
+        assert p.kinds() == [(P.RENAME_ROW, "n.ipynb", A.DONE, None)] and in_sync(p), p.kinds()
+        row = p.base.rows()["n.ipynb"]
+        assert sorted(p.base.rows()) == ["n.ipynb"] and row.snapshot and row.sha256 == sha(b"one") and row.revision, row
+        p.ws.put("n.ipynb", b"two")
+        p.sync(now=NOW + 200)
+        assert p.read("n.ipynb") == b"two" and in_sync(p), p.kinds()
+    finally:
+        p.close()
+
+
 if __name__ == "__main__":
     for name, f in list(globals().items()):
         if name.startswith("test_") and callable(f):
