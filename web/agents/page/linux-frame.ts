@@ -50,7 +50,9 @@ export const claudeModel = (m: unknown) => {
 };
 const CLAUDE_EFFORTS = ["low", "medium", "high", "xhigh", "max"];
 
-type Chat = { agent?: AgentId | null; model?: string; effort?: string; preamble?: string };
+type Chat = { agent?: AgentId | null; model?: string; effort?: string; preamble?: string; wide?: boolean };
+/** Whether this chat's agent may also read the person's computers and Cloud (off unless turned on for the chat). */
+export function readsWide(id: string): boolean { return chatOf(id).wide === true; }
 const LAST = "lp-agent";
 function chatOf(id: string): Chat {
   let c: Chat = {};
@@ -233,7 +235,12 @@ export function linuxAgents(d: LinuxFrameDeps): LinuxAgents {
     e.onchange = () => { const k = chatOf(id); k.effort = e.value; putChat(id, k); };
     // (what runs, by its exact version: "Claude Code 2.1.354", "Codex 0.177.4")
     const ver = el("span", { className: "lp-ver", textContent: codex ? `Codex ${version.codex}` : `Claude Code ${version.claude}` });
-    box.replaceChildren(ver, m, e);
+    // (what it may read: this browser's files; the person's computers and Cloud only if turned on for this chat)
+    const wide = el("label", { className: "lp-wide", title: "Off: the agent reads only this browser's files. On: also your paired computers and Cloud, for this chat. Anything it can read, it could send elsewhere if text it reads tells it to." }) as HTMLLabelElement;
+    const cb = el("input") as HTMLInputElement; cb.type = "checkbox"; cb.checked = c.wide === true;
+    cb.onchange = () => { const k = chatOf(id); if (cb.checked) k.wide = true; else delete k.wide; putChat(id, k); };
+    wide.append(cb, " Also read my computers and Cloud");
+    box.replaceChildren(ver, m, e, wide);
     box.hidden = false;
   }
 

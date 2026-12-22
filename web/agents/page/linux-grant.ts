@@ -16,6 +16,12 @@ export function linuxGrant(): ToolGrant {
   const tools: ToolSchema[] = FILE_TOOLS.map((t) => ({ name: t.name, description: t.doc, inputSchema: { type: "object", properties: t.args, required: t.required, additionalProperties: false } }));
   return { tools: [...tools, ...RUN_TOOLS], instructions: `${FILES_INSTRUCTION} ${RUN_INSTRUCTION}` };
 }
+/** The places an agent in the browser may read for a chat (William, Dec 21: "My files by default"): this browser's own
+ *  files only, unless the person turned on "also read my computers and Cloud" for that chat. Reads are the real bound on
+ *  what such an agent could send elsewhere (web/cloud/linux/FRAME-THREAT-MODEL.md), so the default is the narrow one. */
+export function readablePlaces<L extends { kind: string }>(all: readonly L[], wide: boolean): L[] {
+  return wide ? [...all] : all.filter((l) => l.kind === "browser");
+}
 /** A run verb's arguments, checked before the verbs see them. */
 export function runArgs(name: string, a: Record<string, unknown>): { path: string; timeout_s?: number; pages?: number[] } {
   if (typeof a.path !== "string" || !a.path || a.path.length > 4096) throw new Error("path must be a file's path in this browser");

@@ -11,12 +11,13 @@ import { authorOf } from "../../workspace/author";
 import type { FrameCall, ToolResult } from "../../workspace/agent-frame-host";
 import { linuxOrigin } from "../../workspace/linux-origin";
 import { fileTools, FILE_TOOLS, type FileToolsDeps } from "../om/file-tools";
-import { linuxGrant, RUN_NAMES, runArgs } from "./linux-grant";
+import { linuxGrant, readablePlaces, RUN_NAMES, runArgs } from "./linux-grant";
+import { locations } from "../../workspace/locations";
 import { agentRuns } from "./agent-pane";
 import { personName } from "./account";
 import { toast } from "./dom";
 import { renderHeader } from "./header";
-import { linuxAgents } from "./linux-frame";
+import { linuxAgents, readsWide } from "./linux-frame";
 import { openLocationFile } from "./location-file";
 import { renderComposer } from "./render";
 import { submit } from "./send";
@@ -35,7 +36,8 @@ import type { OMThread } from "../om/label";
 // again for every call by agent-frame-host.ts (a running turn of that chat's agent, a tool named here), is its whole
 // reach outside that Linux:
 //   - the address-based file tools (om/file-tools.ts, as open models have them): volumes, ls, read, open and
-//     notebook_check wherever the Files section reaches (this browser, Cloud, the person's hosts); write and edit in
+//     notebook_check on this browser's files, and also the person's hosts and Cloud only where the person turned that
+//     on for the chat (linux-grant.ts readablePlaces: "My files by default", William Dec 21); write and edit in
 //     THIS BROWSER ONLY (writeHosts is off, with no switch for it yet), never in /Cloud/ (Cloud's), only where the
 //     place keeps history, each change credited to the agent (S6) and made only on a revision it read;
 //   - the run verbs run_notebook, run_file and latex_build, on this browser's files (a notebook run in the chat's pane,
@@ -50,6 +52,8 @@ const katex = () => (import(new URL("../sagebrush-math.js", import.meta.url).hre
 /** The file tools for one chat's agent: its changes by it (S6), shown in that chat, this browser only. */
 function filesFor(c: FrameCall): FileToolsDeps {
   return {
+    // (reads: this browser's files only, unless "also read my computers and Cloud" is on for this chat)
+    locations: () => readablePlaces(locations(), readsWide(c.chat)),
     open: (loc, e, _shown) => openLocationFile(loc, e, c.chat),
     person: personName,
     katex,

@@ -7,7 +7,7 @@
 import { ACTOR, cleanDraft, cleanResult, FRAME_PROTOCOL, hostFrame } from "./agent-frame-host.ts";
 import { LINUX_FRAME_ORIGIN, linuxOriginFor } from "./linux-origin.ts";
 import { agentsPagePolicy, LINUX_FRAME_ORIGINS, machinePagePolicy } from "../csp-policy.mts";
-import { linuxGrant, RUN_NAMES, runArgs } from "../agents/page/linux-grant.ts";
+import { linuxGrant, readablePlaces, RUN_NAMES, runArgs } from "../agents/page/linux-grant.ts";
 import { FILE_TOOLS } from "../agents/om/file-tools.ts";
 
 let failures = 0, count = 0;
@@ -260,6 +260,15 @@ ok(cleanResult({ content: [] }).content[0].text === "no answer" && cleanResult({
   ok([["http://localhost:5000/", "https://evil.example"], ["http://localhost:5000/", "http://localhost:5000"], ["http://localhost:5000/", "http://localhost:5001/x"], ["http://localhost:5000/", "*"], ["http://localhost:5000/", "http://evil.localhost:1"]].every(([p, s]) => linuxOriginFor(at(p), s) === null), "  ...never another site, the page's own origin, a path, a wildcard or a subdomain");
   const p = agentsPagePolicy(["'sha256-x'"]);
   ok(/(^|; )frame-src 'self' https:\/\/linux-dev\.sagebrush\.space(;|$)/.test(p) && p.replace(/frame-src [^;]*/, "") === machinePagePolicy(["'sha256-x'"], "'none'").replace(/frame-src [^;]*/, ""), "the Agents page's policy: frame-src 'self' and the Linux origin exactly; everything else the machine page's, framed by none", p);
+}
+
+
+// ---- what an agent in the browser may read (William, Dec 21: "My files by default")
+{
+  const all = [{ id: "browser", kind: "browser" }, { id: "machine:m1", kind: "machine" }, { id: "cloud:v1", kind: "cloud" }];
+  ok(JSON.stringify(readablePlaces(all, false).map((l) => l.id)) === JSON.stringify(["browser"]), "by default only this browser's files: not the person's computers, not Cloud");
+  ok(JSON.stringify(readablePlaces(all, true).map((l) => l.id)) === JSON.stringify(["browser", "machine:m1", "cloud:v1"]), "with the chat's switch on: every Files place");
+  ok(readablePlaces([{ id: "machine:m1", kind: "machine" }], false).length === 0, "no browser place and the switch off: nothing to read");
 }
 
 console.log(failures ? `${failures} of ${count} FAILED` : `all ${count} passed`);
