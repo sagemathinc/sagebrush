@@ -28,7 +28,7 @@ def shares(a, r):
 
 
 def desc(a, r):
-    # Include the copy's layout even for K and for A casts of noncontiguous inputs.
+    # Check the layout of copies too, including K and A casts of permuted inputs.
     s = "is=%s share=%s dt=%s own=%s shape=%s" % (r is a, shares(a, r), r.dtype, r.flags.owndata, r.shape)
     return s + " C=%s F=%s strides=%s" % (r.flags.c_contiguous, r.flags.f_contiguous, r.strides)
 
@@ -141,7 +141,7 @@ for tag, mk in [("array(m.T)", lambda: np.array(m.T)), ("asarray(m.T, float)", l
     print(tag, "->", r.tolist(), m.tolist())
 
 # (ndmin's axes in front with an order: their stride the itemsize for order F, a 0-d array or an F-ordered one, else
-# the first axis's extent; K and A shown where nothing is copied, or the input is C-contiguous)
+# the first axis's extent)
 ins = {"1d": np.arange(3.0), "0d": np.array(5.0), "row": np.arange(3.0).reshape(1, 3), "C": np.arange(6.0).reshape(2, 3),
        "F": np.asfortranarray(np.arange(6.0).reshape(2, 3)), "rev": np.arange(4.0)[::-1], "strided": np.arange(12.0).reshape(3, 4)[:, ::2],
        "empty": np.zeros((0, 3)), "col": np.arange(3.0).reshape(3, 1), "bcast": np.broadcast_to(np.arange(3.0), (2, 3))}
@@ -149,8 +149,6 @@ for name, a in ins.items():
     for o in "KACF":
         for c in [None, True]:
             for dt in [None, "float32"]:
-                if o in "KA" and (dt is not None or c) and not a.flags.c_contiguous:
-                    continue
                 try:
                     r = np.array(a, ndmin=3, order=o, copy=c, dtype=dt)
                     print("ndmin-order", name, o, c, dt, r.strides, r.flags.c_contiguous, r.flags.f_contiguous)
@@ -279,6 +277,49 @@ for f in ["np.asarray(s, s.dtype) is s", "np.asanyarray(s, str) is s", "np.asarr
           "np.dtype('U2') is np.dtype('U2')", "np.dtype('U2') == s.dtype", "np.dtype(s.dtype) is s.dtype", "np.array(s, dtype=np.dtype(str), copy=None) is s",
           "np.array(s, dtype=np.dtype('U2'), copy=True).base is None", "s.astype(np.dtype('U2'), copy=False) is s", "np.array(np.arange(2), dtype='i8', copy=None).base"]:
     show(f, {"s": s})
+
+# (#14780: longlong named as a string ('q', '<q', '=q', 'longlong'): a view, never x itself, so a flag set on the
+# result leaves x's alone; 'l', 'i8', 'int64', int and x's own descriptor: x. The type np.longlong is the same object as
+# np.int64 here (#4349), so it is left out: it gives x, as np.int64 does, where NumPy gives a view (documented #4349
+# deviation, not printed), and np.dtype('q') is x's own descriptor here (#4349 too, not printed))
+for dt in ["'q'", "'<q'", "'=q'", "'longlong'", "'l'", "'i8'", "'int64'", "'long'", "int", "x.dtype", "np.dtype('l')"]:
+    x = np.arange(4)
+    r = eval("np.array(x, dtype=%s, copy=None)" % dt); r.flags.writeable = False
+    print("14780", dt, x.flags.writeable)
+    x = np.arange(4)
+    print("14780 asarray", dt, eval("np.asarray(x, %s)" % dt) is x, eval("np.array(x, dtype=%s, copy=False, order='C')" % dt) is x)
+x = np.arange(4); r = np.array(x, dtype='q', copy=None, order='C', ndmin=1); r.flags.writeable = False; print("14780 C", r.base is x, x.flags.writeable)
+# (#14829 review round 2: a type object (np.int64, np.intp, np.int_, int) is x's own dtype: x itself through asarray,
+# with or without order=, asanyarray and np.array(copy=None), so a write through it after x is made read-only is
+# refused, as NumPy's; the string 'q' a view, whose write goes through (NumPy's too))
+for dt in ["np.int64", "np.intp", "np.int_", "int", "'q'"]:
+    for call in ["np.asarray(x, dtype=%s)", "np.asarray(x, dtype=%s, order='C')", "np.asanyarray(x, dtype=%s)", "np.asanyarray(x, dtype=%s, order='C')",
+                 "np.array(x, dtype=%s, copy=None)", "np.array(x, dtype=%s, copy=None, order='C')"]:
+        f = call % dt
+        x = np.arange(4); r = eval(f)
+        s = r is x
+        r.flags.writeable = False; flag = x.flags.writeable; r.flags.writeable = True
+        x.flags.writeable = False
+        try:
+            r[0] = 99; w = "wrote x[0]=%s" % x[0]
+        except ValueError as e:
+            w = type(e).__name__
+        print("14829r2", f, s, flag, w)
+# (#14801: each string array made from data has its own descriptor; another array's of the same size, or np.dtype('U2'),
+# gives a view of a in that descriptor, never a itself; a's own (or a view's or copy's of a) gives a)
+a = np.array(["ab"]); b = np.array(["cd"])
+c = np.asarray(a, b.dtype); c.flags.writeable = False
+print("14801", c is a, c.base is a, c.dtype is b.dtype, a.flags.writeable, a.dtype is b.dtype, a.dtype == b.dtype)
+for f in ["np.asarray(a, b.dtype) is a", "np.array(a, dtype=b.dtype, copy=None).dtype is b.dtype", "np.asarray(a, a[...].dtype) is a",
+          "np.asarray(a, a.copy().dtype) is a", "np.asarray(a.T, a.dtype) is a", "np.array(a, dtype=b.dtype, copy=True).dtype is b.dtype",
+          "a.astype(b.dtype, copy=False) is a", "a.astype(b.dtype).dtype is b.dtype", "np.array(a, dtype=b.dtype, copy=False).base is a",
+          "np.asarray(np.array([['ab', 'c'], ['d', 'ef']]).T, b.dtype).base is not None"]:
+    show(f, {"a": a, "b": b})
+# (#14829 finding 11: an array made with a string descriptor has that descriptor itself as its dtype)
+for f in ["np.array(['a'], dtype=d).dtype is d", "np.asarray(['a'], dtype=d).dtype is d", "np.zeros(2, dtype=d).dtype is d", "np.full(2, 'x', dtype=d).dtype is d",
+          "np.array(['b']).astype(d).dtype is d", "np.array(np.arange(2), dtype=d).dtype is d", "np.array(['abc'], dtype=d).dtype is d", "np.array(['a'], dtype=d).tolist()"]:
+    for spec in ["'U1'", "'U3'"]:
+        show(f, {"d": eval("np.dtype(%s)" % spec)})
 
 # (ndmin keeps exact strides, a size-0 array's past 2**53 too; ndmin an integer as NumPy reads it)
 show("np.array(np.zeros(0, 'i1').reshape(0, 100000001, 100000001), copy=False, ndmin=4).strides")

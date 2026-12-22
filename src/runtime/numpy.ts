@@ -1672,6 +1672,12 @@ function bufferNoCopy(x: any, dtype: any) {
   if (dtype !== null && dtype !== undefined && toDtype(dtype) !== b.dt) raise(T.ValueError, NO_COPY_ERROR);
   raise(T.NotImplementedError, "an array sharing a bytearray's or memoryview's memory (copy=False) is not supported yet: Sagebrush's arrays copy a buffer's items");
 }
+// (np.array's ndmin as NumPy reads it, a C int: one no C long holds, or no C int, NumPy's OverflowError)
+function ndminRange(ndmin: any): void {
+  const b = BigInt(ndmin);
+  if (b < -(2n ** 63n) || b >= 2n ** 63n) raise(T.OverflowError, "Python int too large to convert to C long");
+  if (b < -(2n ** 31n) || b >= 2n ** 31n) raise(T.OverflowError, "Python int too large to convert to C int");
+}
 // (strOK: the caller takes a string array, which is returned for data with
 // strings in it or a string dtype; any other caller gets none: refused)
 export function fromPy(x: any, dtype: any = null, copyKw: any = undefined, strOK = false): NDArray {
@@ -2022,6 +2028,7 @@ function resolveIndex(a: NDArray, key: any, before?: (shape: number[]) => void):
   // gather is built
   let ellipses = 0, scalarArr = false;
   items = items.map((k) => {
+    k = unflat(k);
     const b = boolScalarIndex(k);
     if (b !== undefined) return new BoolIndex(b);
     // (a list or a tuple: an index array only of integers or booleans; of anything else (floats, strings, None) NumPy's
@@ -7765,12 +7772,10 @@ function strView(v: NDArray, dt = v.dt as unknown as StrDType): StrArray {
   if (warnOnWrite.has(v)) warnOnWrite.add(s);
   return s;
 }
-const STR_DTS = new Map<number, StrDType>();
-function strDtype(n: number): StrDType {
-  let d = STR_DTS.get(n);
-  if (d === undefined) STR_DTS.set(n, (d = new StrDType(n)));
-  return d;
-}
+// (a new string descriptor: each array made from data has its own, as NumPy's (np.array(['ab']).dtype is not
+// np.array(['cd']).dtype), so that np.asarray(a, b.dtype) can tell b's descriptor from a's; a view or copy keeps its
+// array's)
+const strDtype = (n: number): StrDType => new StrDType(n);
 // NumPy's scalar type for an element (np.str_, registered by lib/numpy)
 let strScalar: any = null;
 // (np.generic, np.float16 (refused) and the abstract scalar types with NumPy's TypeError for each: lib/numpy's,
@@ -7912,7 +7917,7 @@ function strReshape(a: StrArray, shape: number[]): StrArray {
 }
 function numToStr(a: NDArray, sd: StrDType): StrArray {
   const n = sd.n || defaultLen(a.dt);
-  const out = strEmpty(a.shape, strDtype(n)), od = out.data;
+  const out = strEmpty(a.shape, sd.n ? sd : strDtype(n)), od = out.data;
   loop1(a.shape, a.strides, a.offset, (p, k) => (od[k] = strStore(numStr(a.dt, a.data, p), n)));
   return out;
 }
@@ -7992,7 +7997,7 @@ function strFromPy(x: any, dtype: any, objOK = false): StrArray | NDArray {
   };
   walk(x, 0);
   const n = sized ? sd.n : Math.max(1, len);
-  const out = new StrArray(strDtype(n), vals.map((s) => strStore(s, n)), shape.slice(), allocStrides(shape));
+  const out = new StrArray(sized ? sd : strDtype(n), vals.map((s) => strStore(s, n)), shape.slice(), allocStrides(shape));
   admitArray(shape, out.dt as unknown as DType);
   return given || dtype === null || dtype === undefined ? out : strAstype(out, dtype);
 }
@@ -8742,7 +8747,11 @@ function objSetitem(a: ObjArray, key: any, value: any) {
   // (the value converted after the index, before an advanced index's arrays are bounded, as setitem's)
   let src: ObjArray | null = null, skip = false;
   // (the value converted with the target's object dtype, as NumPy's: ragged or deep sequences stay elements)
-  const conv = (): ObjArray => src ?? (src = value instanceof ObjArray ? value : value instanceof NDArray || value instanceof StrArray ? toObj(value) : objFromPy(value));
+  const conv = (): ObjArray => {
+    if (src !== null) return src;
+    const v = unflat(value);
+    return (src = v instanceof ObjArray ? v : v instanceof NDArray || v instanceof StrArray ? toObj(v) : objFromPy(v));
+  };
   const r = resolveIndex(NO(a), key, (shape) => (skip = fancyValueCheck(a.shape, key, shape, valueShape(value, conv))));
   // (one element set to a value: the value itself, a list or an array too, as NumPy's)
   if ("view" in r && r.view.ndim === 0) {
@@ -9110,6 +9119,7 @@ function flatSelection(f: FlatIter, key: any, set = false) {
   const tooMany = (d: number) => raise(T.IndexError, `too many indices for flat iterator: flat iterator is 1-dimensional, but ${d} were indexed`);
   flatIndexCheck(f, key, set);
   if (Array.isArray(key) && (key as any).$t) key = key.length ? key[0] : Obj.Ellipsis;
+  key = unflat(key);
   if (Array.isArray(key)) {
     key = seqIndex(key);
     if (key.dt.kind === "b") raise(T.IndexError, FLAT_BOOL);
@@ -9448,7 +9458,8 @@ newBuiltinModule("_numpy", (m) => {
     return getitem(a, k);
   });
   M("__setitem__", (a: NDArray, k: any, v: any) => {
-    v = unflat(v);
+    // (one element of an object array takes the iterator itself, anything else its elements: objSetitem)
+    if (!isO(a)) v = unflat(v);
     if (isS(a)) strSetitem(a, k, v);
     else if (isO(a)) objSetitem(a, k, v);
     else setitem(a, k, v);
@@ -9852,7 +9863,9 @@ newBuiltinModule("_numpy", (m) => {
   fn("array", (obj: any, dtype: any = null, copyFlag: any = true, ndmin: any = 0, order = "K") => dtypeScope(() => {
     // (ndmin checked first, as NumPy's: before any conversion or protocol call)
     if (Obj.isinstance(ndmin, T.float)) raise(T.TypeError, "integer argument expected, got float");
-    const rank = Number(O.index(ndmin));
+    ndmin = O.index(ndmin);
+    ndminRange(ndmin);
+    const rank = Number(ndmin);
     if (rank > MAX_DIMS) raise(T.ValueError, `ndmin must be <= ndmax (${MAX_DIMS})`);
     const r: any = construct(obj, dtype, copyFlag, order);
     if (r.ndim >= rank) return r;
@@ -10474,7 +10487,7 @@ newBuiltinModule("_numpy", (m) => {
     const xs = given.map((x: any) => {
       if (anyObj || anyArray(x) || !isSeq(x) || strArg(x)) return x;
       const r: any = fromPy(x, null, undefined, true);
-      if (r instanceof NDArray) return r;
+      if (r instanceof NDArray || r instanceof StrArray) return r;
       return r instanceof ObjArray && !r.data.some((v: any) => v instanceof Obj.PyBytes) ? r : x;
     });
     // (an object array among them: an object array of every element, as NumPy's)

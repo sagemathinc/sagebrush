@@ -339,6 +339,16 @@
   "owner": "NumPy shim",
   "reason": "matched text that refuses nothing of a cap: isMax/max name the max/min fold's direction, no refusal"
  },
+ "src/runtime/numpy.ts :: ndminRange :: if (b < -(2n ** 31n) || b >= 2n ** 31n) raise(T.OverflowError, \"Python int too large to convert to C int\"); #0": {
+  "class": "none",
+  "owner": "NumPy shim",
+  "reason": "matched text that refuses nothing of a cap: the C int range through which NumPy reads np.array's ndmin, past which its conversion raises OverflowError; NumPy's semantics, not a Sagebrush limit"
+ },
+ "src/runtime/numpy.ts :: ndminRange :: if (b < -(2n ** 63n) || b >= 2n ** 63n) raise(T.OverflowError, \"Python int too large to convert to C long\"); #0": {
+  "class": "none",
+  "owner": "NumPy shim",
+  "reason": "matched text that refuses nothing of a cap: the C long range through which NumPy reads np.array's ndmin, past which its conversion raises OverflowError; NumPy's semantics, not a Sagebrush limit"
+ },
  "src/runtime/numpy.ts :: nestedTooDeep :: return raise(T.ValueError, `setting an array element with a sequence. The requested array would exceed the maximum number of dimension of ${MAX_DIMS}.`) as never; #0": {
   "class": "none",
   "owner": "NumPy shim",
