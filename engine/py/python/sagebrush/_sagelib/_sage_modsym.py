@@ -538,19 +538,8 @@ class Space:
         if N > 1 and _gcd(_gcd(nc, nd), N) != 1:
             return {}
         q = self._pidx[self._norm(nc, nd)]
-        w = self.k - 2
-        out = {}
-        # X^i Y^(w-i) -> (a X + b Y)^i (gc X + gd Y)^(w-i)
-        for s in range(i + 1):
-            cs = _comb(i, s) * a ** s * b ** (i - s)
-            if not cs:
-                continue
-            for t in range(w - i + 1):
-                v = cs * _comb(w - i, t) * gc ** t * gd ** (w - i - t)
-                if v:
-                    key = (s + t) * self._np + q
-                    out[key] = out.get(key, 0) + v
-        return {key: v for key, v in out.items() if v}
+        np = self._np
+        return {e * np + q: v for e, v in _monomial_image(g, self.k - 2, i)}
 
     def _path(self, i, dest, scale):
         f = self._farey
@@ -928,24 +917,25 @@ class Space:
         return M
 
 
-def _monomial_images(g, w, used):
-    """For g = [a, b; c, d], the images (a X + b Y)^i (c X + d Y)^(w-i) of
-    the monomials X^i Y^(w-i), i in used: {i: list of (power of X, nonzero
-    coefficient)}, in the order Space._act forms them."""
+def _monomial_image(g, w, i):
+    """For g = [a, b; c, d], the image (a X + b Y)^i (c X + d Y)^(w-i) of
+    the monomial X^i Y^(w-i): a list of (power of X, nonzero coefficient)."""
     a, b, gc, gd = g
-    rows = {}
-    for i in used:
-        out = {}
-        for s in range(i + 1):
-            cs = _comb(i, s) * a ** s * b ** (i - s)
-            if not cs:
-                continue
-            for t in range(w - i + 1):
-                v = cs * _comb(w - i, t) * gc ** t * gd ** (w - i - t)
-                if v:
-                    out[s + t] = out.get(s + t, 0) + v
-        rows[i] = [(e, v) for e, v in out.items() if v]
-    return rows
+    out = {}
+    for s in range(i + 1):
+        cs = _comb(i, s) * a ** s * b ** (i - s)
+        if not cs:
+            continue
+        for t in range(w - i + 1):
+            v = cs * _comb(w - i, t) * gc ** t * gd ** (w - i - t)
+            if v:
+                out[s + t] = out.get(s + t, 0) + v
+    return [(e, v) for e, v in out.items() if v]
+
+
+def _monomial_images(g, w, used):
+    """{i: _monomial_image(g, w, i)} for the exponents i in used."""
+    return {i: _monomial_image(g, w, i) for i in used}
 
 
 def _relations(buckets, ch):
