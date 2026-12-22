@@ -195,6 +195,20 @@ const lines = (...xs) => xs.map((x) => (typeof x === "string" ? x : JSON.stringi
   } finally { rmSync(dir, { recursive: true, force: true }); }
   ok(t.raw.prepare("SELECT count(*) AS k FROM change_notes").get().k === 1, "and the notes are still there");
 }
+// the last note withdrawn, by an empty file or by its label: the page loses the text once its minute is over, and still
+// lists the pull request
+for (const mode of ["dev", "prod"]) for (const how of ["an empty file", "the label"]) {
+  const t = database(), gh = github({ records: [rec(1, 900, 100, 1), rec(2, 901, 101, 2)] }), text = JSON.stringify({ number: 11, headline: "The last note", summary: "It works.", tags: ["python"], audience: "user" }) + "\n";
+  const put = (read) => sync({ gh, repo: "o/r", mode, q: t.q, log: quiet, read }), at = Date.now();
+  const served = async (later) => { const r = await handleDeploys(new Request("https://x/deploys.json"), t.db, at + later); return { status: r.status, text: await r.text() }; };
+  await put(() => text);
+  const before = await served(0);
+  ok(before.text.includes("The last note") && JSON.parse(before.text).deploys.every((x) => x.env === mode), `${mode}: the last note is shown`);
+  if (how === "the label") gh.labelled = [11];
+  const r = await put(() => (how === "the label" ? text : ""));
+  const after = await served(61_000);
+  ok(r.removed === 1 && r.notes === 0 && after.status === 200 && !after.text.includes("The last note") && !after.text.includes("It works.") && parseDeploys(JSON.parse(after.text))[0].prs.map((p) => p.number + ":" + p.note).join() === "11:null", `${mode}, ${how}: a minute later its text is gone and its pull request still listed: ` + after.text);
+}
 {
   const t = database(false), bare = database(false);
   const r = await sync({ gh: github({ records: [rec(1, 900, 100, 1)] }), repo: "o/r", mode: "dev", q: t.q, log: quiet });
