@@ -709,12 +709,6 @@ ellipk = _ufunc("ellipk", 1, _guard("ellipk", _ellipk, pole=lambda m: _INF))
 ellipe = _ufunc("ellipe", 1, _guard("ellipe", _ellipe))
 
 
-def _complex_bessel(name):
-    def g(v, z):
-        raise NotImplementedError("scipy.special.%s: a complex argument is not supported in Sagebrush" % name)
-    return g
-
-
 # SciPy 1.18.1, xsf/amos/amos.h (BSD-3-Clause, see NOTICE.md). Specialize
 # AMOS besj to J_v(x) = exp(i*pi*v/2) I_v(-ix) for positive half-integer
 # orders. Keep the two rotations separate: their rounding is visible in
@@ -872,6 +866,12 @@ def _amos_jv_half(v, x):
     angle = (v - 2 * (n // 2)) * (_math.pi / 2)
     phase = complex(_math.cos(angle), _math.sin(angle))
     return (y * (-phase if n // 2 % 2 else phase)).real
+
+
+def _complex_bessel(name):
+    def g(v, z):
+        raise NotImplementedError("scipy.special.%s: a complex argument is not supported in Sagebrush" % name)
+    return g
 
 
 def _jv(v, x):
