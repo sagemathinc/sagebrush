@@ -123,3 +123,15 @@ for seed in range(3):
         b = [x + 2**32 * y if hasattr(words, "integers") else 2**32 * x + y for x, y in zip(b[::2], b[1::2])]
         print(a == b, a, f(2**64, dtype=np.uint64) == (int.from_bytes(words.bytes(8), "little") if hasattr(words, "integers")
                                                        else words.randint(2**64, dtype=np.uint64)))
+
+# glibc's log at inputs whose rounded result needs its fused sums: through math.log, np.log (short and long arrays),
+# and RandomState's exponentials, one at a time and 256 at once
+import math
+hard = [float.fromhex(h) for h in "0x1.39e0e5afbefafp-1 0x1.51ff34af9e9edp-1 0x1.02c3e8a8befacp-1 0x1.49efc45107b3cp-1 "
+        "0x1.3c00160e53844p-3 0x1.82860627f187cp-2 0x1.1f7fcc1c3f944p-2 0x1.27ffb173e1cf6p-2".split()]
+print([math.log(x).hex() for x in hard])
+print([x.hex() for x in np.log(np.array(hard)).tolist()], [x.hex() for x in np.log(np.array(hard * 50)).tolist()[-8:]])
+for n in (None, 1, 255, 256, 1000):
+    r = np.random.RandomState(42)
+    r.random(568247)
+    print(float(np.ravel(r.standard_exponential(n))[0]).hex(), r.random())

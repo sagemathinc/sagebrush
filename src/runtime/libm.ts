@@ -69,7 +69,13 @@ export function glibcLog(x: number, fma = true): number {
   const hi = w + r;
   const lo = w - hi + r + kd * LN2LO;
   const r2 = r * r;
-  return lo + r2 * A[0] + r * r2 * (A[1] + r * A[2] + r2 * (A[3] + r * A[4])) + hi;
+  const t = lo + r2 * A[0] + r * r2 * (A[1] + r * A[2] + r2 * (A[3] + r * A[4])), y = t + hi;
+  // With FMA these products are fused into their sums too (found by comparing each way to fuse them with the output
+  // of glibc 2.39's log on 2 10^8 inputs).  That moves t by less than 2^-64 and changes the rounded result for about
+  // one input in 10^7, so the fused form is computed only near a rounding boundary.
+  if (!fma || (t - 2 ** -64 + hi === y && t + 2 ** -64 + hi === y)) return y;
+  const p = fmaE(r2, fmaE(r, A[4], A[3]), fmaE(r, A[2], A[1]));
+  return fmaE(r * r2, p, fmaE(r2, A[0], lo)) + hi;
 }
 
 // glibc's exp (ARM optimized-routines math/exp.c, MIT OR Apache-2.0 WITH
