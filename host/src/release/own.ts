@@ -25,9 +25,9 @@ const FOLDERS: Record<string, (name: string, path: string) => boolean> = {
   logs: files("host.log"),
 };
 const list = (p: string) => { try { return readdirSync(p); } catch { return []; } };
-/** The install lock, also as it's being taken over (service.ts locked): ours says so, with its process's number, or holds
- *  nothing yet (another program's lock may well be a number alone). */
-const LOCK = /^install\.lock(\.tmp-[0-9a-f]{8})?$/;
+/** The install lock, also before it's put in place, and the claim to remove one left over (service.ts locked): ours says
+ *  so, with its process's number, or holds nothing (an older version's; another program's may well be a number alone). */
+const LOCK = /^install\.lock(\.tmp-[0-9a-f]{8}|\.over)?$/;
 export const LOCK_TEXT = /^(?:sagebrush-host (\d{1,10})\n)?$/;
 export const lockText = (pid: number) => `sagebrush-host ${pid}\n`;
 const lockIsOurs = (p: string) => { try { return LOCK_TEXT.test(readSmall(p, 100)); } catch { return false; } };
@@ -99,14 +99,14 @@ export function folderProblem(dir: string, real: string, home = homedir()): stri
   }
   // (its links to a version, which an install replaces: never something else that has the name)
   for (const l of [layout(dir).current, layout(dir).previous]) if (linkVersion(l) === null && (isLink(l) || existsSync(l))) return `${l} isn't sagebrush-host's (it isn't a link to one of its versions), and installing would replace it. Give the host a folder of its own (--dir), or move that file away`;
-  // (a folder of its own that's a link to one elsewhere, another host's say: this one's links, versions or lock would go
-  //  in there. Its conversations or logs may well be on another disk)
+  // (a folder of its own that's a link, to another host's say, which may lie inside this one: this one's links, versions
+  //  or lock would go in there. Its conversations or logs may well be on another disk)
   for (const n of ["bin", "versions", "state"]) {
     const p = join(dir, n);
     if (!isLink(p)) continue;
-    let to: string | null = null;
+    let to = "nothing";
     try { to = realpathSync(p); } catch {}
-    if (to === null || !to.startsWith(real.replace(/\/+$/, "") + "/")) return `${p} leads to ${to ?? "nothing"}, outside ${dir}: installing here would change what's there. Make it a folder of its own, or give the host another folder (--dir)`;
+    return `${p} is a link, and leads to ${to}: installing here would change what's there. Make it a folder of its own, or give the host another folder (--dir)`;
   }
   if (isHostFolder(dir) || onlyUnfinished(dir)) return null;
   const { own, other: theirs } = ownEntries(dir), other = [...theirs, ...own].map((p) => p.slice(dir.length + 1)).filter((n) => !NOTHING.test(n));

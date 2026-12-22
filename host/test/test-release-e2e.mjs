@@ -161,8 +161,17 @@ if (process.platform === "linux") {
     const d = join(home, `held-shared-${n}`), was = shot();
     mkdirSync(d); symlinkSync(join(dirI, n), join(d, n));
     r = await exec(v2, ["install", "--no-start", "--dir", d, "--name", "held"]);
-    ok(r.code !== 0 && /leads to .*outside/.test(r.out) && /Nothing was changed/.test(r.out) && shot() === was && !existsSync(join(dirI, "versions", "0.1.2")) && !existsSync(join(dirI, "state", "install.lock")) && readdirSync(d).join() === n && !existsSync(unitPath("held", home)), `install into a folder whose ${n} is a link to another host's: refused, that host's links and versions as they were`, r.out);
-    if (n === "bin") { let e = ""; mkdirSync(join(d, "versions", "0.1.2"), { recursive: true }); copyFileSync(v2, exeOf(d, "0.1.2")); try { switchTo(d, "0.1.2"); } catch (x) { e = x.message; } ok(/outside/.test(e) && shot() === was, "…and no link is ever written there", e); }
+    ok(r.code !== 0 && /is a link, and leads to /.test(r.out) && /Nothing was changed/.test(r.out) && shot() === was && !existsSync(join(dirI, "versions", "0.1.2")) && !existsSync(join(dirI, "state", "install.lock")) && readdirSync(d).join() === n && !existsSync(unitPath("held", home)), `install into a folder whose ${n} is a link to another host's: refused, that host's links and versions as they were`, r.out);
+    if (n === "bin") { let e = ""; mkdirSync(join(d, "versions", "0.1.2"), { recursive: true }); copyFileSync(v2, exeOf(d, "0.1.2")); try { switchTo(d, "0.1.2"); } catch (x) { e = x.message; } ok(/not a folder of its own/.test(e) && shot() === was, "…and no link is ever written there", e); }
+  }
+  // (nor one that lies in this very folder)
+  {
+    const d = join(home, "held-nest"), inner = join(d, "inner"), at = () => readlinkSync(join(inner, "bin", "current"));
+    r = await exec(v1, ["install", "--no-start", "--dir", inner, "--name", "nest"]);
+    symlinkSync(join("inner", "bin"), join(d, "bin"));
+    const was = at(), r2 = await exec(v2, ["install", "--no-start", "--dir", d, "--name", "outer"]);
+    let e = ""; mkdirSync(join(d, "versions", "0.1.2"), { recursive: true }); copyFileSync(v2, exeOf(d, "0.1.2")); try { switchTo(d, "0.1.2"); } catch (x) { e = x.message; }
+    ok(r.code === 0 && r2.code !== 0 && /Nothing was changed/.test(r2.out) && /not a folder of its own/.test(e) && at() === was && !existsSync(unitPath("outer", home)), "a folder whose bin is a link to a host's inside it: refused, that host's links as they were", { out: r.out + r2.out, e });
   }
   // (what an install that was killed left isn't in the way of the next)
   const dirQ = join(home, "quit");

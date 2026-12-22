@@ -269,43 +269,43 @@ const say = (text: string) => console.log(text);
 const fail = (text: string) => { console.log(text); process.exitCode = 1; };
 
 /** One install or uninstall at a time on a folder: `f` run with <dir>/state/install.lock held (it names this process; one
- *  whose process is gone is taken over). A folder made only for the lock goes with it. */
-async function locked<T>(dir: string, f: () => Promise<T>, waitMs = 30_000): Promise<T> {
-  const state = join(dir, "state"), file = join(state, "install.lock"), made = [state, dir].filter((d) => !existsSync(d));
+ *  whose process is gone is taken over). A folder made only for the lock goes with it. (Exported for its test.) */
+export async function locked<T>(dir: string, f: () => Promise<T>, waitMs = 30_000): Promise<T> {
+  const state = join(dir, "state"), file = join(state, "install.lock"), claimed = `${file}.over`, made = [state, dir].filter((d) => !existsSync(d));
   let said = false;
   let pid = NaN;
   for (const until = Date.now() + waitMs; ; ) {
-    if (Date.now() > until) bad(`another install or uninstall is running on ${dir}${Number.isNaN(pid) ? "" : ` (process ${pid})`}: nothing was changed. If it's waiting for running turns to end, this stops them:${lines(command(dir, "upgrade", "--now"))}\nIf none is running, delete ${file}`);
+    if (Date.now() > until) bad(`another install or uninstall is running on ${dir}${Number.isNaN(pid) ? "" : ` (process ${pid})`}: nothing was changed. If it's waiting for running turns to end, this stops them:${lines(command(dir, "upgrade", "--now"))}\nIf none is running, delete ${existsSync(claimed) ? `${file} and ${claimed}` : file}`);
     // (each time: the one that had the lock may have removed a folder it made)
     mkdirSync(state, { recursive: true, mode: 0o700 });
-    try { writeFileSync(file, lockText(process.pid), { flag: "wx", mode: 0o600 }); break; } catch (e: any) {
+    try { if (claim(file)) break; } catch (e: any) {
       if (e?.code === "ENOENT") { await sleep(20); continue; }
-      // (made, but not written: a full disk)
-      if (e?.code !== "EEXIST") { rmSync(file, { force: true }); throw new Error(`can't change anything in ${dir}: ${e?.message ?? e}`); }
+      throw new Error(`can't change anything in ${dir}: ${e?.message ?? e}`);
     }
-    let over = false, text = "";
+    let over = false;
     pid = NaN;
-    try {
+    const look = () => {
       if (!lstatSync(file).isFile()) bad("it isn't a file: something else put it there");
-      text = readFileSync(file, "utf8");
-      const m = LOCK_TEXT.exec(text);
+      const m = LOCK_TEXT.exec(readFileSync(file, "utf8"));
       if (!m) bad("sagebrush-host didn't write it");
       pid = Number(m?.[1] ?? NaN);
-      over = Number.isSafeInteger(pid) ? !alive(pid) || beforeBoot(file) : statSync(file).mtimeMs < Date.now() - 10_000;
-    } catch (e: any) {
+      // (an empty one: an older version's, killed before it wrote its number)
+      return Number.isSafeInteger(pid) ? !alive(pid) || beforeBoot(file) : statSync(file).mtimeMs < Date.now() - 10_000;
+    };
+    try { over = look(); } catch (e: any) {
       // (gone between the two: try again)
       if (e?.code === "ENOENT") { await sleep(20); continue; }
       throw new Error(`can't use the install lock ${file}: ${e?.message ?? e}. Nothing was changed. If no install is running, delete it`);
     }
     if (over) {
-      // (moved aside first: of two that find it left over, one takes it; what the other moved is that one's new lock, not
-      //  what was read here, and goes back)
-      const aside = `${file}.tmp-${randomBytes(4).toString("hex")}`;
-      try { renameSync(file, aside); if (readFileSync(aside, "utf8") !== text) renameSync(aside, file); else unlinkSync(aside); } catch {}
+      // (only the one holding the claim removes a lock left over, and looks again first: of two that found it so, the
+      //  second then sees the first one's new lock, and leaves it)
+      let mine = false;
+      try { mine = claim(claimed); if (mine && look()) unlinkSync(file); } catch {} finally { if (mine) rmSync(claimed, { force: true }); }
       await sleep(20);
       continue;
     }
-    if (!said) { said = true; say(`Waiting for another install on ${dir} to end (process ${pid}).`); }
+    if (!said) { said = true; say(`Waiting for another install on ${dir} to end${Number.isNaN(pid) ? "" : ` (process ${pid})`}.`); }
     await sleep(300);
   }
   try { return await f(); }
@@ -313,6 +313,15 @@ async function locked<T>(dir: string, f: () => Promise<T>, waitMs = 30_000): Pro
     try { if (readFileSync(file, "utf8") === lockText(process.pid)) unlinkSync(file); } catch {}
     for (const d of made) try { rmdirSync(d); } catch {}
   }
+}
+/** Make lock file `f`, naming this process: false if it's there. Written under a name of its own and linked into place, so
+ *  it's never there without its text. */
+function claim(f: string): boolean {
+  if (existsSync(f)) return false;
+  const tmp = `${f.replace(/\.over$/, "")}.tmp-${randomBytes(4).toString("hex")}`;
+  try { writeFileSync(tmp, lockText(process.pid), { flag: "wx", mode: 0o600 }); linkSync(tmp, f); return true; }
+  catch (e: any) { if (e?.code === "EEXIST") return false; throw e; }
+  finally { rmSync(tmp, { force: true }); }
 }
 const alive = (pid: number) => { try { process.kill(pid, 0); return true; } catch { return false; } };
 const textOf = (f: string) => { try { return readFileSync(f, "utf8"); } catch (e: any) { if (e?.code === "ENOENT") return null; throw e; } };
