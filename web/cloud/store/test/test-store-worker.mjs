@@ -314,6 +314,27 @@ export default { fetch(q, e, c) {
       await (await D("<eu>region-a/home9")).claim("eu");
       const t9 = (await mintIn("home9", "region-a")).status;
       ok(t9 === 200, "jurisdictions: a first request cut off before the record: the next one goes on", t9);
+      // refused where the table is wrong, a volume from before the records is served once the table is right
+      const o11 = await D("region-a/home11"); await o11.fence();
+      const t11 = []; for (const j of ["us", "none"]) { await start({ sb: "none", "region-a": j }); const m = await mintIn("home11", "region-a"); t11.push(m.status, /jurisdiction none, used/.test(m.text)); }
+      ok(t11.join() === "409,true,200,false" && (await (await D("region-a/home11")).state()).epoch === 1, "jurisdictions: a mint refused under a wrong table leaves nothing behind that refuses it under the right one, and says where the ledger is", t11);
+      // a volume that was only recorded, its bucket's name then bound to another R2 bucket in the same jurisdiction
+      await start({ sb: "eu", "region-a": "eu" });
+      const v12 = JSON.parse((await go(B2 + "/v1/volumes", { method: "POST", body: "{}" })).text), m12 = (await mintIn("home12", "region-a")).status;
+      await start({ sb: "eu", "region-a": "eu" }, {}, { BUCKET: "other-s12", R2_REGION_A: "other-a12" });
+      const t12 = [m12, (await mintIn("home12", "region-a")).status, (await mintIn(v12.volume, "sb")).status];
+      ok(t12.join() === "200,409,409", "jurisdictions: a volume that was only recorded doesn't move to another R2 bucket in the same jurisdiction", t12);
+      // cut off after the record of an earlier version's volume was written: its ledger's own check closes the exemption
+      await start({ sb: "none", "region-a": "none" });
+      const o13 = await D("region-a/home13"); await o13.adopt([{ key: "vols/home13/repo/data/ab/p", etag: "x", size: 1 }], "region-a"); await o13.claim("none"); const was13 = (await o13.state()).claimed;
+      await (await m2.getR2Bucket("R2_REGION_A", "store")).put("_sb/places/home13.json", JSON.stringify({ volume: "home13", bucket: "region-a", jurisdiction: "none" }));
+      await o13.copyUsage(); const now13 = (await o13.state()).claimed;
+      ok(was13 === "late" && now13 === "recorded", "jurisdictions: a first mint cut off after the record: the ledger's alarm notes that it was made", { was13, now13 });
+      // an owner is told no more than that
+      await start({ sb: "us", "region-a": "eu" });
+      const time = String(Math.floor(Date.now() / 1000)), body = JSON.stringify({ volume: v12.volume, mode: "rw" });
+      const own12 = await go(B2 + "/v1/tokens", { method: "POST", body, headers: { "x-sb-time": time, authorization: "SBOwner " + ownerSig(v12.ownerKey, `sb-mint\n${v12.volume}\nrw\n${time}\n${sha(body)}`) } });
+      ok(own12.status === 409 && !/jurisdiction|record/i.test(own12.text), "jurisdictions: an owner is told only that the volume can't be served now", [own12.status, own12.text]);
       // a damaged record: refused, and the admin is told
       await (await m2.getR2Bucket("R2_REGION_A", "store")).put("_sb/places/home10.json", "");
       const t10 = await mintIn("home10", "region-a");

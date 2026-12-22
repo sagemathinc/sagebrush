@@ -45,8 +45,8 @@ interface Places {
   jurisdictionOf?: (bucket: string) => Jurisdiction | undefined;
   /** tell the volume's ledger that it's the volume's: kept, so that it is found from anywhere else (worker.ts) */
   claimLedger?: (bucket: string, volume: string, recorded?: boolean) => Promise<void>;
-  /** whether the volume has a ledger that a volume without a record can't have (worker.ts) */
-  strayLedger?: (bucket: string, volume: string) => Promise<boolean>;
+  /** the ledgers the volume has that a volume without a record can't have: where each is, in words for the admin (worker.ts) */
+  strayLedger?: (bucket: string, volume: string) => Promise<string[]>;
 }
 
 /**
@@ -57,6 +57,7 @@ export async function recordPlace(env: Places, bucket: string, volume: string): 
   if (!env.jurisdictionOf) return;
   await env.claimLedger?.(bucket, volume);
   await writePlace(env, bucket, volume);
+  await env.claimLedger?.(bucket, volume, true);
 }
 
 async function writePlace(env: Places, bucket: string, volume: string) {
@@ -88,13 +89,16 @@ export async function checkPlace(env: Places, bucket: string, volume: string, fi
   let why = await look();
   if (why !== "none") return why;
   if (!first) return "the volume has no recorded jurisdiction: mint a token for it first";
-  await env.claimLedger?.(bucket, volume);
   // (another ledger, or a used one with no record: the bucket's name was bound to another R2 bucket, its jurisdiction
-  //  changed, or both. A new ledger would forget its epoch, so its revoked tokens would work again)
-  if (await env.strayLedger?.(bucket, volume)) {
+  //  changed, or both. A new ledger would forget its epoch, so its revoked tokens would work again. Looked for before the
+  //  claim, so that a request refused here leaves none behind; and after it, for one made meanwhile)
+  for (const claimed of [false, true]) {
+    if (claimed) await env.claimLedger?.(bucket, volume);
+    const stray = (await env.strayLedger?.(bucket, volume)) ?? [];
+    if (!stray.length) continue;
     // (unless another first request has recorded the volume meanwhile, and used its ledger)
     why = await look();
-    return why === "none" ? "the volume has been used, but its bucket holds no record of it" : why;
+    return why === "none" ? `the volume has a ledger already (${stray.join("; ")}), but its bucket holds no record of it` : why;
   }
   await writePlace(env, bucket, volume);
   why = await look();

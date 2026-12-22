@@ -25,6 +25,8 @@ interface DoStorage {
 const bucketBinding = (env: Record<string, unknown>, name: string) =>
   env[bindingOf(name)] as R2Bucket | undefined;
 
+type Claimed = "late" | "new" | "recorded";
+
 export class VolumeLedger extends DurableObject<Record<string, unknown>> {
   private core: LedgerCore;
   private store: LedgerStore;
@@ -80,6 +82,8 @@ export class VolumeLedger extends DurableObject<Record<string, unknown>> {
       return undefined;
     }
     this.here = true;
+    // (the request that recorded the place may have been cut off before it said so)
+    if ((await this.storage.get("claimed")) !== "recorded") await this.storage.put("claimed", "recorded");
     return b;
   }
 
@@ -97,16 +101,16 @@ export class VolumeLedger extends DurableObject<Record<string, unknown>> {
 
   /**
    * This object is the volume's ledger, in jurisdiction `j`: said before the volume's place is recorded, and kept. "late"
-   * if it had been used by then, as by a version that recorded no places, until the place is `recorded`.
+   * if it had been used by then, as by a version that recorded no places, else "new"; "recorded" once the place is.
    */
   async claim(j: Jurisdiction, recorded = false): Promise<void> {
-    if (recorded) return this.storage.put("claimed", "new");
+    if (recorded) return this.storage.put("claimed", "recorded");
     if ((await this.storage.get("jurisdiction")) !== undefined) return;
     await this.storage.put("claimed", everUsed(await this.core.state()) ? "late" : "new");
     await this.storage.put("jurisdiction", j);
   }
-  async state(): Promise<LedgerState & { claimed?: "late" | "new" }> {
-    const s = await this.core.state(), claimed = await this.storage.get<"late" | "new">("claimed");
+  async state(): Promise<LedgerState & { claimed?: Claimed }> {
+    const s = await this.core.state(), claimed = await this.storage.get<Claimed>("claimed");
     return claimed ? { ...s, claimed } : s;
   }
   epoch(): Promise<number> { return this.core.epoch(); }

@@ -40,17 +40,18 @@ function wire(w: WorkerEnv): Env {
   // (looked for in every jurisdiction, by the object's id only: no name leaves the volume's own)
   const strayLedger = async (b: string, v: string) => {
     const now = table.get(b);
-    const found = await Promise.all(JURISDICTIONS.map(async (j) => {
+    const found = await Promise.all(JURISDICTIONS.map(async (j): Promise<string[]> => {
       let o: VolumeLedger;
       // (made without a call: a runtime that has no such jurisdiction has no objects there)
-      try { o = object(j, b, v); } catch { return false; }
+      try { o = object(j, b, v); } catch { return []; }
       const s = await o.state(), used = everUsed(s);
-      if (j !== now) return used || s.claimed !== undefined;
-      // (here: its own claim, just made or left by a request that was cut off, isn't another's; a used one is, except an
-      //  unrestricted one that was used before it was ever claimed: volumes had those before their places were recorded)
-      return used && !(j === "none" && s.claimed === "late");
+      // (here: its own claim, just made or left by a request that was cut off, isn't another's. One whose place was
+      //  recorded is, and so is a used one, except an unrestricted one that was used before it was ever claimed: volumes
+      //  had those before their places were recorded)
+      const stray = j !== now ? used || s.claimed !== undefined : s.claimed === "recorded" || (used && !(j === "none" && s.claimed !== "new"));
+      return stray ? [`jurisdiction ${j}, ${used ? "used" : s.claimed === "recorded" ? "recorded, never used" : "never used"}`] : [];
     }));
-    return found.includes(true);
+    return found.flat();
   };
   const ledger = (b: string, v: string): Ledger => {
     const j = table.get(b);

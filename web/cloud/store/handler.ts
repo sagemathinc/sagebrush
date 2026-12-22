@@ -43,7 +43,7 @@ export interface Env {
   jurisdictionOf?: (bucket: string) => Jurisdiction | undefined;
   /** (the Worker) claim a volume's ledger, and find one that a volume with no record can't have (jurisdiction.ts) */
   claimLedger?: (bucket: string, volume: string, recorded?: boolean) => Promise<void>;
-  strayLedger?: (bucket: string, volume: string) => Promise<boolean>;
+  strayLedger?: (bucket: string, volume: string) => Promise<string[]>;
   /** where the store records the volumes it made (_sb/volumes/, the default bucket's only); default "sb" */
   META_BUCKET?: string;
   /** the path the store is mounted at, e.g. "/sb-store" (requests may arrive with or without it) */
@@ -527,7 +527,7 @@ async function mint(req: Request, env: Env, st: State, publicUrl: string): Promi
   }
   // (an owner's volume exists, so its first mint may record it as well as the admin's)
   const wrong = await misplaced(env, st, bucket, volume, true);
-  if (wrong) return jsonErr(409, "WrongJurisdiction", who.admin ? wrong : NOT_HERE);
+  if (wrong) return who.admin ? jsonErr(409, "WrongJurisdiction", wrong) : jsonErr(409, "Unavailable", NOT_HERE);
   const maxTtl = mode === "ro" ? 7 * 86400 : mode === "prune" ? PRUNE_TTL_S : 6 * 3600;
   const ttl = Math.max(60, Math.min(maxTtl, b.ttlSec === undefined ? 3600 : Math.floor(Number(b.ttlSec)) || 3600));
   const expires = Math.floor((env.now ?? Date.now)() / 1000) + ttl;
@@ -552,7 +552,7 @@ async function usage(req: Request, env: Env, st: State, u: URL): Promise<Respons
   if (who instanceof Response) return who;
   if (!who.admin && bucket !== DEFAULT_BUCKET) return jsonErr(403, "AccessDenied", "an owner sees its own bucket's usage only");
   const wrong = await misplaced(env, st, bucket, volume, false);
-  if (wrong) return jsonErr(409, "WrongJurisdiction", who.admin ? wrong : NOT_HERE);
+  if (wrong) return who.admin ? jsonErr(409, "WrongJurisdiction", wrong) : jsonErr(409, "Unavailable", NOT_HERE);
   const c = conf(env);
   await st.reads.flush();
   const led = st.ledger(bucket, volume);

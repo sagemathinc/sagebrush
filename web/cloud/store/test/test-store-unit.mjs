@@ -576,7 +576,7 @@ try {
       ok(rs.filter((x) => x === null).length === 1, "jurisdictions: two first requests under two tables: exactly one stands", rs);
       ok((await checkPlace(at("eu"), "sb", "v2", false)) !== null && (await checkPlace(at("eu"), "sb", "v2", false)) !== null, "jurisdictions: a volume with no record isn't given one by an ordinary request");
       ok((await checkPlace({ backend }, "sb", "v2", false)) === null, "jurisdictions: a store with no table (the Bun entry) has none");
-      const used = { ...at("eu"), strayLedger: async () => true };
+      const used = { ...at("eu"), strayLedger: async () => ["jurisdiction us, used"] };
       ok((await checkPlace(used, "sb", "v3", true)) !== null && (await checkPlace(used, "sb", "v3", true)) !== null && !(await backend.head("sb", "_sb/places/v3.json")), "jurisdictions: a volume with a used ledger and no record isn't given one");
     }
 
