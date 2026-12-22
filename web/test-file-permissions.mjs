@@ -1,6 +1,6 @@
 // ci: web-runner order=116 chrome
 // A notebook's permission to change files (web/notebook/permissions.js; William, Nov 2: code from elsewhere runs, but
-// changes nothing until the person allows it; plan-no-mutation r3, astra's CLEAR 5fe204ad), in headless Chromium:
+// changes nothing until the person allows it; plan-no-mutation r3, the correctness review's CLEAR 5fe204ad), in headless Chromium:
 //   - a remote notebook (?open=…&run) runs nothing on open; Run all then runs it: it reads the person's files, and its
 //     write, mkdir, remove, rename and replace each raise PermissionError, /tmp's writes don't; the workspace is unchanged
 //     and the page shows "This notebook wants to change files";
@@ -12,7 +12,7 @@
 //   - a change past the queue's own check, held there, then "don't allow": the workspace's locked admission refuses it
 //     (a new file, a write over one, a remove), as it refuses one from an interpreter since restarted (a late message
 //     from the old worker included), and the old
-//     store's write where there is no workspace (astra's NM-ADMIT-1); with each a control that does write;
+//     store's write where there is no workspace (the correctness review's NM-ADMIT-1); with each a control that does write;
 //   - a notebook of the person's reopened while the page runs (?runner=0) starts a plain interpreter, never a refusing one;
 //   - "don't allow" holds in the page when storage can't keep it, and says so; no number of other choices evicts a
 //     "don't allow" back into the own-notebook default (NM-DENY-2: the record's own module, in node).
@@ -76,8 +76,8 @@ let checks = 0;
 const check = (ok, what) => { checks++; console.log((ok ? "ok   " : "FAIL ") + what); if (!ok) fails.push(what); };
 // ---- the record itself, with a storage of its own; the confinement spec's phase 1b (r3.2): file changes are OFF for
 // every document until the person allows them (O1, O6); the switch is the scoped record's write scope "/"; the old
-// switch's key is read once, its explicit choices moved into the record, then retired (@sagebrush's ruling A). The
-// scoped grants are recorded, canonical, the latest decision winning atomically, and bounded (@sagebrush's R2-R4)
+// switch's key is read once, its explicit choices moved into the record, then retired (the coordinator's ruling A). The
+// scoped grants are recorded, canonical, the latest decision winning atomically, and bounded (the coordinator's R2-R4)
 {
   const store = new Map(); let failing = false;
   Object.defineProperty(globalThis, "localStorage", { configurable: true, value: { getItem: (k) => store.get(k) ?? null, setItem: (k, v) => { if (failing) throw new Error("QuotaExceededError"); store.set(k, String(v)); }, removeItem: (k) => store.delete(k) } });
@@ -124,7 +124,7 @@ const check = (ok, what) => { checks++; console.log((ok ? "ok   " : "FAIL ") + w
   failing = false;
   check(mf.may("h", "files") === false && mf.may("a", "files") === true && store.has("sagebrush-permissions") && !store.has("sagebrush-grants"), "the record can't be written: the old choices hold in this page, and the old key stays");
   check(createPermissions().may("a", "files") === true && !store.has("sagebrush-permissions"), "…and the next load migrates them");
-  // (astra's MIG-RETRY-1: the migration's write fails, storage recovers, the person turns file changes off: that
+  // (the correctness review's MIG-RETRY-1: the migration's write fails, storage recovers, the person turns file changes off: that
   // write carries the pending old choices first, with the mark, so the newer choice wins and a reload keeps it)
   store.clear();
   store.set("sagebrush-permissions", JSON.stringify({ r1: { files: true }, r2: { files: true } }));
@@ -136,7 +136,7 @@ const check = (ok, what) => { checks++; console.log((ok ? "ok   " : "FAIL ") + w
   const mr2 = createPermissions();
   check(mr2.may("r1", "files") === false && mr2.may("r2", "files") === true, "…a reload keeps the newer \"don't allow\" (the old allow isn't replayed), and the other notebook's old allow");
   check(mr.revoke("r2", "write", "/") && mr.may("r2", "files") === false, "…and in the first page, what it held for the old choices is let go once they are stored: removing the other notebook's grant there turns it off");
-  // (daybreak3's same-choice case: the migration's write fails, storage recovers, the person repeats an old allow: a
+  // (the hardening review's same-choice case: the migration's write fails, storage recovers, the person repeats an old allow: a
   // change of nothing itself, the write still carries the pending migration, so the notebook stays allowed)
   store.clear();
   store.set("sagebrush-permissions", JSON.stringify({ same: { files: true }, other: { files: true } }));
@@ -147,7 +147,7 @@ const check = (ok, what) => { checks++; console.log((ok ? "ok   " : "FAIL ") + w
   check(rec().migrated === 1 && rec().docs.same?.write?.includes("/") && rec().docs.other?.write?.includes("/") && !store.has("sagebrush-permissions"), "…that write carried both old choices and the mark, and the old key is retired");
   const ms2 = createPermissions();
   check(ms2.may("same", "files") === true && ms2.may("other", "files") === true && rec().migrated === 1, "…and a reload is stable");
-  // (astra's MIG-BOUND-2: held in the page, the old choices are bounded as the record is: every "don't allow", and
+  // (the correctness review's MIG-BOUND-2: held in the page, the old choices are bounded as the record is: every "don't allow", and
   // only the newest docsKept allows; a "don't allow" held over a stored grant still wins)
   store.clear();
   store.set("sagebrush-grants", JSON.stringify({ v: 1, seq: 1, docs: { gd: { write: ["/"], t: 1 } } }));

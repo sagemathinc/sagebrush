@@ -7,10 +7,9 @@
 // SAGEBRUSH_LATEX_PREVIEW=test, served by web/serve.py:
 //   SAGEBRUSH_LATEX_PREVIEW=test bun web/build.ts && node web/shell/test-panel-editors.mjs
 import { spawn } from "node:child_process";
-import { existsSync, mkdtempSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { existsSync } from "node:fs";
 import { join } from "node:path";
-import { devtoolsPort, startServe } from "../test-port.mjs";
+import { devtoolsPort, launchChrome, startServe } from "../test-port.mjs";
 
 const here = join(import.meta.dirname, "..");
 if (!existsSync(join(here, "dist", "shell", "preview-set.json"))) throw new Error("build web/dist first (SAGEBRUSH_LATEX_PREVIEW=test bun web/build.ts)");
@@ -19,12 +18,11 @@ const fails = [];
 const check = (ok, what) => { checks++; if (!ok) fails.push(what); console.log(`${ok ? "ok" : "FAIL"} ${what}`); };
 const pause = (ms) => new Promise((r) => setTimeout(r, ms));
 let server = null, chrome = null;
-const profile = mkdtempSync(join(tmpdir(), "sb-test-editors-"));
 try {
   const port = await startServe(() => (server = spawn("python3", [join(here, "serve.py"), "0"], { stdio: ["ignore", "pipe", "pipe"] }))).port;
   const base = `http://127.0.0.1:${port}/`;
-  chrome = spawn(process.env.CHROME ?? "chromium", ["--headless", "--no-sandbox", "--disable-gpu", "--remote-debugging-port=0", "--window-size=1100,800", `--user-data-dir=${profile}`, "about:blank"], { stdio: "ignore", detached: true });
-  const dport = await devtoolsPort(profile);
+  chrome = launchChrome("sb-test-editors-", ["--headless", "--no-sandbox", "--disable-gpu", "--remote-debugging-port=0", "--window-size=1100,800", "about:blank"]);
+  const dport = await devtoolsPort(chrome.profile);
   const target = (await (await fetch(`http://127.0.0.1:${dport}/json/list`)).json()).find((t) => t.type === "page");
   const ws = new WebSocket(target.webSocketDebuggerUrl);
   await new Promise((r, j) => ((ws.onopen = r), (ws.onerror = j)));
@@ -125,10 +123,9 @@ try {
 } catch (e) {
   fails.push("threw: " + (e?.stack ?? e));
 } finally {
-  // (its whole process group: the renderer and GPU processes too, not only the main one)
-  try { if (chrome?.pid) process.kill(-chrome.pid, "SIGKILL"); } catch {}
+  // (Chrome with its renderer and GPU processes, and its profile: launchChrome)
   server?.kill("SIGKILL");
-  rmSync(profile, { recursive: true, force: true });
+  await chrome?.close();
 }
 if (fails.length) {
   console.log(`test-panel-editors: ${fails.length} of ${checks} FAILED\n  ` + fails.join("\n  "));

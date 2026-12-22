@@ -8,14 +8,128 @@
 // says (port 0: the system's choice), or on port 0 itself; web/serve.py, on
 // port 0, says the port it took once it is listening, and startServe() waits
 // for that (no port chosen here that something else can take first).
-import { readdirSync, readFileSync, rmSync } from "node:fs";
+import { spawn } from "node:child_process";
+import { mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import { createServer } from "node:net";
+import { constants, tmpdir } from "node:os";
 import { join } from "node:path";
 import { deadline } from "./test-deadline.mjs";
 
 /** How much of a Chrome's stderr devtoolsPort keeps (its last bytes), and how many profile entries a timeout names. */
 export const CHROME_STDERR_TAIL = 2048, PROFILE_LIST_MAX = 12;
 export const CHROME_START_MS = 60_000;
+
+// ---- a Chrome that ends with its test.  A test killed by a signal (a harness timeout's SIGTERM, Ctrl-C) runs no
+// `finally`, and its Chrome, re-parented to init, keeps its memory and its profile for good.  launchChrome() ends every
+// Chrome it started on each way out: close(), a normal exit, and SIGTERM, SIGINT or SIGHUP (then exit 128 + the
+// signal's number).  Chrome stays in the test's process group (not detached), so a supervisor's SIGKILL to that group,
+// which no handler sees, still reaches it.  Ending one kills its whole process tree (its renderers and helpers, read
+// from /proc where there is one) and waits, 5 s at most, until those processes are gone before the profile is removed:
+// a renderer outliving the main process for a moment writes there still.
+/** @type {Set<{ chrome: import("node:child_process").ChildProcess, profile: string }>} */
+const liveChromes = new Set();
+/** @param {{ chrome: import("node:child_process").ChildProcess, profile: string }} entry */
+function endChrome(entry) {
+  const { pid } = entry.chrome;
+  const tree = pid ? [pid, ...descendants(pid)] : [];
+  for (const p of tree) try { process.kill(p, "SIGKILL"); } catch {}
+  try { entry.chrome.kill("SIGKILL"); } catch {}
+  return tree;
+}
+/** Every descendant of `pid` (Linux /proc; none where it can't be read).
+ * @param {number} pid */
+function descendants(pid) {
+  /** @type {Map<number, number[]>} */
+  const children = new Map();
+  try {
+    for (const d of readdirSync("/proc")) {
+      if (!/^\d+$/.test(d)) continue;
+      try {
+        const stat = readFileSync(`/proc/${d}/stat`, "utf8");
+        const ppid = Number(stat.slice(stat.lastIndexOf(")") + 2).split(" ")[1]);
+        const list = children.get(ppid) ?? [];
+        list.push(Number(d));
+        children.set(ppid, list);
+      } catch {}
+    }
+  } catch { return []; }
+  const out = [], queue = [pid];
+  while (queue.length) for (const c of children.get(/** @type {number} */ (queue.pop())) ?? []) { out.push(c); queue.push(c); }
+  return out;
+}
+/** Whether `pid` still runs (a zombie, dead but not yet reaped, doesn't).
+ * @param {number} pid */
+function running(pid) {
+  try { process.kill(pid, 0); } catch { return false; }
+  try { return !/^\S+ \(.*\) Z/.test(readFileSync(`/proc/${pid}/stat`, "utf8")); } catch { return true; }
+}
+/** Wait, synchronously (an exit handler can't await), until none of `pids` runs, `ms` at most.
+ * @param {number[]} pids @param {number} ms */
+function waitGone(pids, ms) {
+  const cell = new Int32Array(new SharedArrayBuffer(4));
+  for (const end = Date.now() + ms; pids.some(running) && Date.now() < end; ) Atomics.wait(cell, 0, 0, 20);
+}
+/** @param {{ profile: string }} entry */
+const removeProfile = (entry) => { try { rmSync(entry.profile, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }); } catch {} };
+let reaping = false;
+function reapOnExit() {
+  if (reaping) return;
+  reaping = true;
+  const endAll = () => {
+    const entries = [...liveChromes];
+    waitGone(entries.flatMap(endChrome), 5000);
+    for (const entry of entries) { removeProfile(entry); liveChromes.delete(entry); }
+  };
+  process.once("exit", endAll);
+  // (kept installed, and a repeat ignored, while the first one cleans up: a listener removed by once() would hand a
+  //  second signal (timeout(1) sends TERM to the test and then to its group) back to the default action, killing the
+  //  test mid-cleanup with Chrome and its profile left behind)
+  let ending = false;
+  for (const sig of /** @type {const} */ (["SIGTERM", "SIGINT", "SIGHUP"])) process.on(sig, () => {
+    if (ending) return;
+    ending = true;
+    endAll();
+    process.exit(128 + constants.signals[sig]);
+  });
+}
+
+/** Start Chrome ($CHROME, else chromium) with `args` in a fresh profile, a directory named `prefix`... under
+ * os.tmpdir(), ended on every way out (above), a test that simply ends included.  close() kills its process tree, waits for it to be gone (5 s at most:
+ * it writes to its profile until then), and removes the profile, rejecting if that fails; calling it again gives the
+ * same promise.
+ * A Chrome stays on the exit list until its profile is gone, so a test that exits (or is signalled) before close() has
+ * finished, or whose close() failed, still has it ended and removed at exit.
+ * @param {string} prefix
+ * @param {string[]} args (Chrome's switches and its first URL, without --user-data-dir)
+ * @param {{ stdio?: import("node:child_process").StdioOptions }} [options]
+ * @returns {{ chrome: import("node:child_process").ChildProcess, profile: string, close: () => Promise<void> }} */
+export function launchChrome(prefix, args, { stdio = "ignore" } = {}) {
+  reapOnExit();
+  const profile = mkdtempSync(join(tmpdir(), prefix));
+  /** @type {import("node:child_process").ChildProcess} */
+  let chrome;
+  try {
+    chrome = spawn(process.env.CHROME ?? "chromium", [`--user-data-dir=${profile}`, ...args], { stdio });
+  } catch (error) {
+    removeProfile({ profile });
+    throw error;
+  }
+  // (unreferenced, it and its pipes: a test that simply ends, with no close() or process.exit(), isn't kept running by
+  //  its Chrome, so it reaches the exit hook, which ends Chrome; the test's own waits keep it running until then)
+  chrome.unref();
+  for (const s of [chrome.stdin, chrome.stdout, chrome.stderr]) /** @type {{ unref?: () => void } | null} */ (s)?.unref?.();
+  const entry = { chrome, profile };
+  liveChromes.add(entry);
+  /** @type {Promise<void> | null} */
+  let closed = null;
+  const close = () => (closed ??= (async () => {
+    const tree = endChrome(entry);
+    for (const end = Date.now() + 5000; tree.some(running) && Date.now() < end; ) await new Promise((r) => setTimeout(r, 20));
+    rmSync(profile, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+    liveChromes.delete(entry);
+  })());
+  return { chrome, profile, close };
+}
 
 /** Launch Chrome with one retry after a failed port announcement. Each attempt
  * has its own deadline; a failed child must exit before the next attempt.

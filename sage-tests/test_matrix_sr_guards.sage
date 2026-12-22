@@ -1,4 +1,4 @@
-# Matrices over SR (lane 4b): sagebrush-only checks of the guards (plan r3 R1/T5/T8, astra3's admission
+# Matrices over SR (lane 4b): sagebrush-only checks of the guards (plan r3 R1/T5/T8, the correctness review's admission
 # contract d07cd196).  No Sage counterpart: the .out is ours, each line a structural fact.  Spies make a
 # helper that must not be reached raise; boundary pairs use stub matrices (only their shape), never a
 # large allocation.  One statement per line; an error prints as its type (and which guard, where it matters).
@@ -89,7 +89,7 @@ print(limited(10**6, lambda: matrix([[x, 1, 2], [3, x, 4], [5, 6, x]]).echelon_f
 print(spied('_echelon', lambda: matrix(SR, 4, 4, lambda i, j: x^(i + j)).det()))
 print(spied('det', lambda: matrix(SR, 5, 5, lambda i, j: x^(i + j)).adjugate()))
 print(spied('det', lambda: matrix(SR, 4, 4, lambda i, j: x^(i + j)).adjugate()))
-# the zero-proof stage's contract (astra3's A3 ruling 17cfbcee): G40-52; the reducer's one call is S._reduce_trig
+# the zero-proof stage's contract (the correctness review's A3 ruling 17cfbcee): G40-52; the reducer's one call is S._reduce_trig
 def val(f):
     try:
         return str(f())
@@ -156,7 +156,7 @@ print(counted(lambda: matrix([[sin(x)*cos(x), 1], [x, x^2]]).rank()))
 print(outcome(lambda: matrix([[W10]]).rank()))
 print(outcome(lambda: matrix([[W11]]).rank()))
 print(val(lambda: matrix([[(x + 1)^2 - x^2 - 2*x - 1]]).rank()))
-# the gate is structural (astra3's A3-STRUCT-1): a user function named like a tag, a wave nested in an argument, a name in multibyte UTF-8
+# the gate is structural (the correctness review's A3-STRUCT-1): a user function named like a tag, a wave nested in an argument, a name in multibyte UTF-8
 print(counted(lambda: matrix([[function('F3:sin1{')(x)]]).rank()))
 print(counted(lambda: matrix([[function('g')(sin(x)*cos(x))]]).rank()))
 print(counted(lambda: matrix([[function('ééé')(sin(x))]]).rank()))

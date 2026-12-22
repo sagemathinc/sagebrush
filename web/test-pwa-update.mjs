@@ -197,7 +197,7 @@ async function siteReady(url, ms = READY_MS) {
   {
     let t = 0;
     const clock = () => t, tick = async (d) => { t += d; };
-    // (astra's probe: every call takes 29 s and answers no; until(x, 90 s) with 30 s calls)
+    // (the correctness review's probe: every call takes 29 s and answers no; until(x, 90 s) with 30 s calls)
     const slow = makeUntil(async (_, deadline) => { t += Math.min(29_000, deadline); return undefined; }, tick, 30_000, clock);
     ok((await slow("x", 90_000)) === false && t <= 90_000 + 30_000, `(self-check) until with 29 s calls ends by its bound of 90 + 30 s (virtual ${t} ms)`);
     // (the last call starts 1 ms before the cutoff, and nothing answers it: it gets only the time left to the wall)
