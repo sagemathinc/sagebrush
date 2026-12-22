@@ -268,6 +268,8 @@ try {
   await settle(`!${TA} && !${closeX}`);
   const kept = await ev(`Object.keys(sessionStorage).filter((k) => k.startsWith("sb-location-unsaved:")).map((k) => JSON.parse(sessionStorage.getItem(k)).text)`);
   ok("LF-gone-place-leave", !(await ev(`!!${closeX}`)) && kept.includes(mineWaiting), "…leaving the chat isn't held up: its text kept for when it's shown again", { chat, kept, bar: await ev(bar) });
+  // (it's kept only in this browser tab: closing the tab from the other chat still asks first)
+  ok("LF-gone-place-leave-guard", await ev(`(() => { const e = new Event("beforeunload", { cancelable: true }); dispatchEvent(e); return e.defaultPrevented; })()`), "…and leaving the page from the other chat still asks first");
   await ev(`(document.querySelector('[data-thread="${chat}"], [data-id="${chat}"]')?.click(), true)`);
   await settle(`/isn't connected here now/.test(document.querySelector('#artifacts').textContent) || !!${closeX}`);
   await register("# Notes\n\nchanged there");
