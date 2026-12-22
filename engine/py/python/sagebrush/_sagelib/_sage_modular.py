@@ -3453,11 +3453,7 @@ class _Subspace(_QSpace):
             sage: S = CuspForms(66, 2); [S.new_subspace(p).dimension() for p in (2, 3, 11)]
             [3, 5, 9]
             sage: S.new_subspace(2).basis()
-            [
-            q + q^4 + q^5 + O(q^6),
-            q^2 - 2*q^5 + O(q^6),
-            q^3 - 3*q^5 + O(q^6)
-            ]
+            [q + q^4 + q^5 + O(q^6), q^2 - 2*q^5 + O(q^6), q^3 - 3*q^5 + O(q^6)]
             sage: S.new_subspace(5)
             Traceback (most recent call last):
             ...
