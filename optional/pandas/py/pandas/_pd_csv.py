@@ -103,14 +103,88 @@ _SUPPORTED = frozenset(["sep", "header", "names", "index_col", "usecols", "na_va
                         "keep_default_na", "dtype", "nrows", "skiprows", "quotechar", "parse_dates"])
 
 
+class _Narrowed(str):
+    """A dtype pandas parses as a wider one and then casts to (float32 as float64, a smaller integer as int64): equal
+    to the wide dtype, so the parser fills that, the requested one in .target for the cast and the messages."""
+
+    __slots__ = ("target",)
+
+    def __new__(cls, wide, target):
+        s = str.__new__(cls, wide)
+        s.target = target
+        return s
+
+
+_NARROW = {"float32": "float64", "int8": "int64", "int16": "int64", "int32": "int64", "uint8": "int64",
+           "uint16": "int64", "uint32": "int64"}
+_INT_RANGE = {"int8": (-2 ** 7, 2 ** 7 - 1), "int16": (-2 ** 15, 2 ** 15 - 1), "int32": (-2 ** 31, 2 ** 31 - 1),
+              "uint8": (0, 2 ** 8 - 1), "uint16": (0, 2 ** 16 - 1), "uint32": (0, 2 ** 32 - 1)}
+
+
+def _narrowing(d):
+    # (whether a dtype argument asks for float32 or a smaller integer)
+    if isinstance(d, _Narrowed):
+        return True
+    try:
+        return str(resolve_dtype(d)) in _NARROW
+    except Exception:
+        return False
+
+
+def _named(d):
+    # (the dtype as the caller asked for it, for pandas' messages)
+    return d.target if isinstance(d, _Narrowed) else d
+
+
 def _parsed_dtype(d):
-    # (the dtypes the parser fills: str, object, float64, int64 and bool; datetime64[us] is pandas' TypeError, and
-    # any other dtype (the smaller integers, float32), which pandas parses into, is refused rather than mis-built)
+    # (the dtypes the parser fills: str, object, float64, int64 and bool; float32 and the smaller integers are parsed
+    # as float64 or int64 and then cast, as pandas' parser converts them; datetime64[us] is pandas' TypeError, and any
+    # other dtype is refused rather than mis-built)
+    if d is not None and d is not STR and d in _NARROW:
+        return _Narrowed(_NARROW[d], str(d))
     if d is not None and d is not STR and d not in ("object", "float64", "int64", "bool"):
         if d is DT:
             raise TypeError("the dtype %s is not supported for parsing, pass this column using parse_dates instead" % (d,))
         raise _unsupported("dtype=%s" % (d,))
     return d
+
+
+def _narrowed(col, d, j, fl, budget):
+    """col, parsed as d's wide dtype, cast to the dtype asked for, as pandas' parser casts it, the column's output
+    charged in the new dtype in place of the wide one: float32 rounded from the float64 (beyond its range infinite,
+    under the caller's errstate, as NumPy's cast); a smaller integer only when every value is in its range, else
+    pandas' ValueError naming the dtype, the data's (float64 where a float's text was read: fl) and the column's
+    position j."""
+    if not isinstance(d, _Narrowed) or col is None or not isinstance(col._pd_values, np.ndarray):
+        return col
+    t, v = d.target, col._pd_values
+    n = len(v)
+    if t != "float32":
+        lo, hi = _INT_RANGE[t]
+        if n and (int(_scalar_of(v.min())) < lo or int(_scalar_of(v.max())) > hi):
+            raise ValueError("cannot safely convert passed user dtype of %s for %s dtyped data in column %d"
+                             % (t, "float64" if fl else col.dtype, j))
+    budget.release(8 * n)
+    budget.charge(_ITEMSIZE[t] * n, "a column's output")
+    out = v.astype(t)
+    if t == "float32" and n:
+        # (a finite float64 beyond float32's range becomes infinite: NumPy's cast reports that overflow under the
+        # caller's errstate, which Sagebrush's cast doesn't yet, so it is reported here as NumPy would)
+        grew = np.isinf(out) & np.isfinite(v)
+        if bool(grew.any()):
+            mode = np.geterr()["over"]
+            if mode == "raise":
+                raise FloatingPointError("overflow encountered in cast")
+            if mode != "ignore":
+                warnings.warn("overflow encountered in cast", RuntimeWarning, stacklevel=2)
+    return Column(t, out)
+
+
+_ITEMSIZE = {"float32": 4, "int8": 1, "int16": 2, "int32": 4, "uint8": 1, "uint16": 2, "uint32": 4}
+
+
+def _scalar_of(x):
+    return x[()] if isinstance(x, np.ndarray) else x
 
 
 def _unsupported(what):
@@ -187,14 +261,14 @@ def _make_budget(who="read_csv"):
 
 # --- column builders -------------------------------------------------------
 
-def _wide_first(texts):
-    # (an integer beyond uint64 among texts before the first that isn't an integer)
-    if max(map(len, texts)) < 20:
+def _wide_first(texts, low=-_U64_MAX - 1, high=_U64_MAX):
+    # (an integer beyond uint64 (or outside [low, high]) among texts before the first that isn't an integer)
+    if max(map(len, texts)) < 19:
         return False
     for t in texts:
         if not _INT_RE.fullmatch(t):
             return False
-        if int(t) > _U64_MAX:
+        if not low <= int(t) <= high:
             return True
     return False
 
@@ -204,7 +278,8 @@ class _Builder(object):
     'int', 'float', 'bool' or 'str'; or a forced dtype."""
 
     __slots__ = ("state", "n", "nums", "cap", "charged", "raw", "widen_at", "lst", "lcap",
-                 "lcharged", "has_na", "na_before", "budget", "forced", "j", "big", "chunks", "cast", "na_f", "fl", "ci", "bigs")
+                 "lcharged", "has_na", "na_before", "budget", "forced", "j", "big", "chunks", "cast", "na_f", "fl", "ci", "bigs",
+                 "na_raw", "na_lost")
 
     def __init__(self, budget, forced, j, na_f=frozenset(), ci=True):
         # (a forced int64, float64 or bool column is inferred, then cast as pandas does: '1.0' is the int 1, 'TRUE'
@@ -232,8 +307,14 @@ class _Builder(object):
         self.j = j
         self.big = None         # (an integer outside int64, while no text has come)
         self.bigs = 0           # (which such integers: 1 positive within uint64, 2 negative, 4 beyond uint64, 8 one
-                                # beyond uint64 before any float's text: pandas' uint64 parse overflows first)
+                                # beyond uint64 before any float's text: pandas' uint64 parse overflows first; 16 a
+                                # negative float's text after one, 32 another float's text after one: with only
+                                # negative ones, pandas' uint64 parse sees the sign and gives up, so the column keeps
+                                # its texts, while an unsigned one sends it to the float parse)
         self.chunks = None      # [(position, joined original texts)] of non-canonical chunks
+        self.na_raw = None      # {position: text} of the missing values after such an integer (pandas may keep the
+                                # column's texts, theirs too)
+        self.na_lost = False    # (a missing value came before it: its text is gone)
 
     # (growth, preflighted)
     def _num_append(self, v):
@@ -314,8 +395,11 @@ class _Builder(object):
                     self.big = None
                 elif not _INT_RE.fullmatch(text):
                     self.fl = True
+                    self.bigs |= 16 if text.lstrip().startswith("-") else 32
                 else:
                     self._mark_big(text)
+            elif self.big is not None:
+                self._keep_na_text(text)
             self._list_append(float("nan") if na else self._new_str(text))
             return
         if st == "bool":
@@ -367,8 +451,16 @@ class _Builder(object):
             self.state = "str"
             self._start_list_after_na()
         self.big = text.strip()
+        if any(isinstance(v, float) for v in self.lst):
+            self.na_lost = True
         self._mark_big(text)
         self._list_append(self._new_str(text))
+
+    def _keep_na_text(self, text):
+        self.budget.charge(_string_charge(len(text)) + _RAW_ENTRY, "a missing value's original text")
+        if self.na_raw is None:
+            self.na_raw = {}
+        self.na_raw[self.n] = text
 
     def _mark_big(self, text):
         v = int(text)
@@ -529,8 +621,9 @@ class _Builder(object):
                     for t in texts:
                         self.add(t, False)
                     return
-                if not self.fl and not ints and _wide_first(texts):
-                    # (an integer beyond uint64 before the first float's text: pandas' uint64 parse overflows first)
+                if not self.fl and not ints and _wide_first(texts, _I64_MIN, _I64_MAX):
+                    # (an integer outside int64 before the first float's text: pandas' uint64 parse overflows first, or
+                    # gives up at a sign, _big_int)
                     for t in texts:
                         self.add(t, False)
                     return
@@ -594,6 +687,23 @@ class _Builder(object):
         self.n += len(vals)
 
     def finish(self):
+        """The column, cast to float32 or a smaller integer where that was asked for (see _narrowed), right after it
+        is parsed, so that its errors come in field order, as pandas' parser converts each column in turn."""
+        d, j, fl, budget = self.cast, self.j, self.fl, self.budget
+        if not isinstance(d, _Narrowed):
+            return self._finish_wide()
+        try:
+            col = self._finish_wide()
+        except NotImplementedError as e:
+            # (an integer beyond 2**53, which Sagebrush's int64 doesn't hold: out of every smaller integer's range,
+            # pandas' unsafe conversion)
+            if d.target == "float32" or "2**53" not in str(e):
+                raise
+            raise ValueError("cannot safely convert passed user dtype of %s for int64 dtyped data in column %d"
+                             % (d.target, j)) from None
+        return _narrowed(col, d, j, fl, budget)
+
+    def _finish_wide(self):
         """The column; charges the output and the one conversion copy,
         then releases the builder; a forced int64 or float64 cast as pandas
         casts the inferred column."""
@@ -609,8 +719,18 @@ class _Builder(object):
                 # uint64, and uint64 has no missing value)
                 if self.bigs & 8:
                     raise OverflowError("Overflow")
+                if self.bigs & 48 == 16:
+                    # (only negative floats' texts after it: pandas' uint64 parse refuses the sign; one beyond uint64,
+                    # or negative ones without a positive one, overflow)
+                    if self.bigs & 4 or self.bigs & 3 == 2:
+                        raise OverflowError("Overflow")
+                    raise ValueError("Cannot convert to numerical dtype")
                 if self.fl:
-                    raise ValueError("cannot safely convert passed user dtype of int64 for float64 dtyped data in column %d" % j)
+                    # (the column is float64: pandas casts it to int64 first, numpy's invalid cast for a value outside
+                    # int64 or missing; -2**63 - 1 rounds to -2**63, in range)
+                    if any(not -2.0 ** 63 <= _big_float(v) < 2.0 ** 63 for v in self.lst):
+                        _invalid_cast()
+                    raise ValueError("cannot safely convert passed user dtype of %s for float64 dtyped data in column %d" % (_named(d), j))
                 # (one beyond uint64 overflows it; negative and positive ones together, or a missing value, are
                 # numpy's refusal of the object array; negative ones alone overflow int64)
                 if self.bigs & 4:
@@ -621,7 +741,7 @@ class _Builder(object):
                     raise OverflowError("Overflow")
                 if any(isinstance(v, float) for v in self.lst):
                     raise ValueError("Cannot convert to numerical dtype")
-                raise ValueError("cannot safely convert passed user dtype of int64 for uint64 dtyped data in column %d" % j)
+                raise ValueError("cannot safely convert passed user dtype of %s for uint64 dtyped data in column %d" % (_named(d), j))
             return self._big_floats()
         raw, chunks = self.raw, self.chunks
         if d == "float64" and self.state == "int" and (max(self.nums) > _EXACT or min(self.nums) < -_EXACT):
@@ -660,16 +780,19 @@ class _Builder(object):
                     raise ValueError("Integer column has NA values in column %d" % j)
             else:
                 self._masked(col)
-                if np.isnan(arr).any():
-                    raise ValueError("cannot safely convert passed user dtype of int64 for float64 dtyped data in column %d" % j)
-            if not (np.all(arr == np.floor(arr)) and np.all((arr >= -2.0 ** 63) & (arr < 2.0 ** 63))):
-                raise ValueError("cannot safely convert passed user dtype of int64 for float64 dtyped data in column %d" % j)
+            inv = ~((arr >= -2.0 ** 63) & (arr < 2.0 ** 63))
+            if inv.any() or not np.all(arr == np.floor(arr)):
+                if inv.any():
+                    # (a missing, infinite or out-of-range value: pandas casts the floats to int64 before it compares
+                    # them, numpy's invalid cast first)
+                    _invalid_cast()
+                raise ValueError("cannot safely convert passed user dtype of %s for float64 dtyped data in column %d" % (_named(d), j))
             return Column("int64", arr.astype(np.int64))
         if dt == "object":
             # (bools with missing values)
             if d == "int64":
-                raise ValueError("cannot safely convert passed user dtype of int64 for <class 'numpy.bool'> dtyped "
-                                 "data in column %d due to NA values" % j)
+                raise ValueError("cannot safely convert passed user dtype of %s for <class 'numpy.bool'> dtyped "
+                                 "data in column %d due to NA values" % (_named(d), j))
             return Column("float64", np.array([x if isinstance(x, float) else float(x) for x in v], dtype=np.float64))
         # (text: each value converted as Python does, the first failure its error; values that all convert are
         # still pandas' refusal, strings not being equal to numbers)
@@ -684,7 +807,7 @@ class _Builder(object):
                 if d == "int64":
                     raise ValueError("invalid literal for int() with base 10: %r" % x) from None
                 raise ValueError("could not convert string to float: %r" % x) from None
-        raise ValueError("cannot safely convert passed user dtype of %s for object dtyped data in column %d" % (d, j))
+        raise ValueError("cannot safely convert passed user dtype of %s for object dtyped data in column %d" % (_named(d), j))
 
     def _big_floats(self):
         """A column of integers outside int64 (and floats, missing values) as float64, its output charged before
@@ -784,11 +907,14 @@ class _Builder(object):
             self.lst = None
             return col
         if st == "str":
-            if self.big is not None and self.fl and not self.bigs & 8:
+            if self.big is not None and self.fl and not self.bigs & 8 and self.bigs & 48 != 16:
                 # (integers outside int64 with a float's text before any integer beyond uint64: pandas parses floats)
                 return self._big_floats()
-            if self.big is not None and self.fl and not any(isinstance(v, float) for v in self.lst):
-                # (one beyond uint64 before a float's text, no missing value: pandas keeps the texts)
+            if self.big is not None and self.fl and not self.na_lost:
+                # (one beyond uint64 before a float's text, or only negative floats' texts after one: pandas keeps the
+                # texts, a missing value's too)
+                for pos, text in (self.na_raw or {}).items():
+                    self.lst[pos] = text
                 return self._finish_list(STR)
             if self.big is not None:
                 raise NotImplementedError("pandas.read_csv: the integer %s is outside int64 (pandas makes uint64 or object), not in Sagebrush's pandas 0.x subset" % self.big)
@@ -797,7 +923,7 @@ class _Builder(object):
         if d in ("float64", "int64", "bool"):
             item = 1 if d == "bool" else 8
             b.charge(2 * item * n, "a column's output")
-            col = Column(d, np.array(self.lst, dtype=d))
+            col = Column(str(d), np.array(self.lst, dtype=str(d)))
             b.release(self.lcharged + item * n)
             self.lst = None
             return col
@@ -848,6 +974,8 @@ class _Reader(object):
         self.skip = frozenset()
         self.skip_n = 0
         self.skip_max = -1
+        self.kept = 0          # (the records kept so far, blank ones not counted)
+        self.need = None       # (with a callable skiprows and nrows: the records pandas reads, past which it isn't called)
         self.total = 0
         self.block_charge = 0
         # (where pandas' reads begin, as positions in the text: tokenizer.c's WHITESPACE_LINE backs up to a line's
@@ -870,11 +998,16 @@ class _Reader(object):
     def skipping(self, skip, skip_n):
         self.skip = skip
         self.skip_n = skip_n
-        self.skip_max = max(skip) if skip else -1
+        self.skip_max = (float("inf") if isinstance(skip, _SkipCall) else max(skip)) if skip else -1
 
     def _skipped(self, rec):
-        # (tokenizer.c's skip_this_line, for the record after rec records)
-        return rec < self.skip_n or rec in self.skip
+        # (tokenizer.c's skip_this_line, for the record after rec records; a callable isn't called past the records
+        # pandas tokenizes)
+        if rec < self.skip_n:
+            return True
+        if self.need is not None and self.kept >= self.need:
+            return False
+        return rec in self.skip
 
     def _block(self):
         # (pandas' read size, so that each read here is one of pandas': a stream returning less than asked has
@@ -1056,6 +1189,7 @@ class _Reader(object):
                     if len(r) > 1 or r[0].strip(" \t"):
                         rows.append(r)
                         nums.append(rec + 1)
+                        self.kept += 1
                 continue
             else:
                 # (a skipped line's first character is in a field, sep too, so a quote after it is no field's start:
@@ -1068,6 +1202,7 @@ class _Reader(object):
                 if not skipped:
                     rows.append(r)
                     nums.append(rec + 1)
+                    self.kept += 1
                 continue
             got = self._machine(text, pos)
             if got is None:
@@ -1076,6 +1211,7 @@ class _Reader(object):
                 break
             rows += got[0]
             nums += got[1]
+            self.kept += len(got[0])
             if self.error is not None:
                 pos = got[2]
                 break
@@ -1124,6 +1260,16 @@ class _Reader(object):
         skip, skip_n = self.skip, self.skip_n
         first = nums[0] - 1 if len(nums) else 0
         nums = list(nums)
+        if isinstance(skip, _SkipCall):
+            # (a callable: called record by record, in order, while pandas would read on)
+            out, onums = [], []
+            for r, num in zip(rows, nums):
+                if self._skipped(num - 1) or _is_blank_row(r):
+                    continue
+                out.append(r)
+                onums.append(num)
+                self.kept += 1
+            return out, onums
         if (skip_n and first < skip_n) or (skip and self.skip_max >= first):
             keep = [i for i in range(len(rows)) if first + i >= skip_n and (first + i) not in skip]
             if len(keep) != len(rows):
@@ -1560,14 +1706,21 @@ def read_csv(filepath_or_buffer, *, sep=",", header="infer", names=None, index_c
         skip, skip_n = frozenset(), skiprows
     elif isinstance(skiprows, (list, tuple, set, range)):
         skip, skip_n = frozenset(skiprows), 0
+    elif callable(skiprows):
+        # (called with each record's number, as pandas' skip_this_line: a true result skips the record)
+        skip, skip_n = _SkipCall(skiprows), 0
     else:
         raise _unsupported("skiprows=%r" % (skiprows,))
     na = set(_DEFAULT_NA) if keep_default_na else set()
     if na_values is not None:
-        if isinstance(na_values, str):
+        if isinstance(na_values, (str, bytes, int, float, np.number, np.bool_)):
+            # (one marker, as pandas takes a scalar)
             na.update(_na_texts([na_values]))
         elif isinstance(na_values, (list, tuple, set)):
             na.update(_na_texts(na_values))
+        elif isinstance(na_values, np.ndarray) and na_values.ndim == 1:
+            # (its elements as numpy scalars: a float32 one's str is its own shortest text)
+            na.update(_na_texts([na_values[i] for i in range(len(na_values))]))
         else:
             raise _unsupported("na_values of type %s" % type(na_values).__name__)
     if index_col is not None and index_col is not False and (isinstance(index_col, bool) or not isinstance(index_col, (int, str))):
@@ -1576,6 +1729,11 @@ def read_csv(filepath_or_buffer, *, sep=",", header="infer", names=None, index_c
         # (pandas reads every entry's dtype, a column's or not)
         for d in dtype.values():
             _dtype_arg(d)
+        if index_col is not None and index_col is not False and usecols is not None and \
+                any(isinstance(k, int) and _narrowing(v) for k, v in dtype.items()):
+            # (a dtype by position for float32 or a smaller integer, with usecols and an index column: which column
+            # pandas narrows there is not followed here; refused rather than left wide)
+            raise _unsupported("dtype={position: float32 or a smaller integer} with usecols= and index_col=")
     elif dtype is not None:
         _dtype_arg(dtype)
 
@@ -1592,12 +1750,45 @@ def read_csv(filepath_or_buffer, *, sep=",", header="infer", names=None, index_c
 _USECOLS_MSG = "'usecols' must either be list-like of all strings, all unicode, all integers or a callable."
 
 
+class _SkipCall(object):
+    """A callable skiprows as the set of the records it skips: called once
+    per record, as pandas (the reader may look at a record twice)."""
+
+    __slots__ = ("f", "seen")
+
+    def __init__(self, f):
+        self.f = f
+        self.seen = {}
+
+    def __contains__(self, rec):
+        seen = self.seen
+        if rec not in seen:
+            if len(seen) > 64:
+                # (records come in order: only the latest can be looked at again)
+                for r in [r for r in seen if r < rec - 32]:
+                    del seen[r]
+            seen[rec] = bool(self.f(rec))
+        return seen[rec]
+
+    def __bool__(self):
+        return True
+
+
 def _usecols_arg(usecols):
     """usecols as pandas' _validate_usecols_arg: list-like, all strings or all integers (no bools), as a list without
-    repeats; a callable is refused."""
+    repeats; a callable as it is (called with each column's label once the labels are known, _parse_rows)."""
     if callable(usecols):
-        raise _unsupported("usecols=<a callable>")
+        return usecols
+    if isinstance(usecols, Index):
+        # (an Index: its labels, if integers, strings or objects; pandas infers the others' kind from the dtype, so
+        # an empty bool or float Index is refused as a non-empty one is)
+        if str(usecols.dtype) not in ("int64", "int32", "int16", "int8", "uint32", "uint16", "uint8", "str", "object"):
+            raise ValueError(_USECOLS_MSG)
+        usecols = usecols.tolist()
     if isinstance(usecols, (str, bytes)) or not isinstance(usecols, (list, tuple, set, frozenset, range, dict, np.ndarray)):
+        raise ValueError(_USECOLS_MSG)
+    if isinstance(usecols, np.ndarray) and usecols.dtype.kind not in "iuUSO":
+        # (pandas infers the array's kind: an empty float array is 'floating', not 'empty')
         raise ValueError(_USECOLS_MSG)
     out = []
     for u in usecols:
@@ -1636,6 +1827,34 @@ def _dtype_arg(d):
             raise TypeError("data type %r not understood" % (d,))
     elif isinstance(d, (int, float)) and not isinstance(d, bool):
         raise TypeError("Cannot interpret '%r' as a data type" % (d,))
+
+
+def _invalid_cast():
+    """numpy's invalid value in a float-to-int64 cast, as its error state (np.errstate, np.seterr) has it: a
+    RuntimeWarning, nothing, or FloatingPointError."""
+    mode = np.geterr()["invalid"]
+    if mode == "raise":
+        raise FloatingPointError("invalid value encountered in cast")
+    if mode == "warn":
+        warnings.warn("invalid value encountered in cast", RuntimeWarning, stacklevel=3)
+
+
+def _big_float(v):
+    # (a value of a column of integers outside int64 (its text, or NaN for a missing one) as float64)
+    try:
+        return float(v)
+    except (OverflowError, ValueError):
+        return float("nan")
+
+
+def _no_rows_label_error(dtype, n):
+    """A missing index_col label with no rows: pandas' empty-frame path reads a dict dtype's integer keys as
+    positions among the n columns (the kept ones, or all with no usecols or usecols=[]) first, one out of range its
+    IndexError; then it takes the label as a position, its TypeError."""
+    if isinstance(dtype, dict) and any(isinstance(k, int) and not isinstance(k, bool) and not -n <= k < n
+                                       for k in dtype):
+        return IndexError("list index out of range")
+    return TypeError("unsupported operand type(s) for -: 'str' and 'int'")
 
 
 def _index_column(col, convert=True, na_f=None, budget=None):
@@ -1714,8 +1933,11 @@ def _cast_index(col, d, budget):
             return Column("bool", arr.astype(bool))
         if d == "int64":
             if col.dtype == "float64":
-                if np.isnan(arr).any():
-                    raise _unsupported("an index of missing values cast to int64")
+                if not np.isfinite(arr).all():
+                    # (a label made missing by a numeric marker ('-0' with na_values='0'), or an infinite one: pandas'
+                    # astype refuses it)
+                    from .errors import IntCastingNaNError
+                    raise IntCastingNaNError("Cannot convert non-finite values (NA or inf) to integer")
                 if not bool(((arr == np.floor(arr)) & (arr >= -2.0 ** 63) & (arr < 2.0 ** 63)).all()):
                     raise ValueError("Trying to coerce float values to integers")
             return Column("int64", arr.astype(np.int64))
@@ -1832,37 +2054,58 @@ def _negative_zeros(arr, raw, chunks):
 
 
 def _na_texts(values):
-    # (pandas' _stringify_na_values: each marker's str, and an integral number's integer and float texts too:
-    # na_values=[0.0] makes '0' missing, na_values=['-0'] '0' and '0.0'; and a number's int() text, so that
-    # na_values=[1.5] makes '1' missing, as pandas 3.1)
+    # (pandas' _stringify_na_values, as the C parser matches its set: each marker's str (a bytes marker its UTF-8 text
+    # too); for a text Python's float() reads ('1.50', b'1.50', '1_0.5', ' 1.5'), that float's str; for an integral
+    # one its integer and float texts too: na_values=['1.50'] makes '1.5' missing, na_values=[0.0] '0', na_values=['-0']
+    # '0' and '0.0'; and a marker's int() text, so that na_values=[1.5] makes '1' missing, as pandas 3.1. A number's
+    # own float equals it, so it adds no text of its own (np.float32(0.1) makes '0.1' missing, not
+    # '0.10000000149011612'): it is in the set as a float, which only a float column's value matches (_na_floats).
+    # An infinity or NaN adds no text of its float)
     for x in values:
         yield str(x)
+        y = x
+        if isinstance(x, bytes):
+            try:
+                y = x.decode("utf-8")
+            except UnicodeDecodeError:
+                continue
+            yield y
         try:
-            v = float(x)
+            v = float(y)
             if v == int(v):
-                yield "%d.0" % int(v)
-                yield "%d" % int(v)
+                v = int(v)
+                yield "%d.0" % v
+                yield "%d" % v
+            elif isinstance(y, str):
+                yield str(v)
+            else:
+                yield v
         except (ValueError, OverflowError, TypeError):
             pass
         try:
-            yield "%d" % int(x)
+            yield "%d" % int(y)
         except (ValueError, OverflowError, TypeError):
             pass
 
 
 def _na_floats(na):
-    # (the missing-value markers that are numbers, as floats; NaN itself left out)
+    # (pandas' _floatify_na_values: every marker Python's float() reads, as a float (NaN itself left out): a float
+    # column's value equal to one is missing, so na_values=['1_0.5'] makes 10.5 missing)
     for t in na:
-        if _INT_RE.fullmatch(t) or _FLOAT_RE.fullmatch(t):
+        try:
             v = float(t)
-            if v == v:
-                yield v
+        except (ValueError, OverflowError, TypeError):
+            continue
+        if v == v:
+            yield v
 
 
 def _empty_column(d):
     if d is None or d is STR or d == "object":
         return Column("object" if d is None else d, [])
-    return Column(d, np.array([], dtype=d))
+    # (a narrowed dtype's empty column is already the dtype asked for: nothing to cast)
+    t = str(_named(d))
+    return Column(t, np.array([], dtype=t))
 
 
 def _f64(arr):
@@ -1895,6 +2138,12 @@ def _join_blocks(parts, budget):
     n = sum(len(c) for c in parts)
     if len(dts) == 1 or all(d in ("int64", "float64") for d in dts):
         d = dts[0] if len(dts) == 1 else "float64"
+        if d in _ITEMSIZE:
+            # (blocks cast to float32 or a smaller integer: one dtype, joined as it is)
+            budget.charge(_ITEMSIZE[d] * n, "a column's blocks joined")
+            col = Column(d, np.concatenate([np.asarray(c._pd_values) for c in parts]))
+            budget.release(sum(_ITEMSIZE[d] * len(c) for c in parts))
+            return col, False
         if d in ("int64", "float64", "bool"):
             budget.charge((1 if d == "bool" else 8) * n, "a column's blocks joined")
             col = Column(d, np.concatenate([_f64(np.asarray(c._pd_values)) if d == "float64" else np.asarray(c._pd_values).astype(d) for c in parts]))
@@ -1996,6 +2245,9 @@ def _charge_columns(labels, budget):
 
 def _parse_rows(reader, header, names, index_col, usecols, na, dtype, nrows, skip, skip_n, budget):
     src = _Rows(reader, skip, skip_n)
+    if isinstance(skip, _SkipCall) and nrows is not None:
+        # (pandas tokenizes the header's rows and nrows rows, at least one: a callable skiprows isn't called after)
+        reader.need = (0 if header is None else header + 1) + max(nrows, 1)
     no_index = index_col is False
     if no_index:
         index_col = None
@@ -2039,6 +2291,18 @@ def _parse_rows(reader, header, names, index_col, usecols, na, dtype, nrows, ski
             labels = list(names) if names is not None else list(range(len(first)))
         _charge_columns(labels, budget)
     passed = len(labels)
+    if callable(usecols):
+        # (pandas' _evaluate_usecols: the positions of the labels the callable keeps)
+        if names is None and header is None:
+            raise _unsupported("usecols=<a callable> with header=None and no names (pandas calls it with other labels)")
+        if first is not None and len(first) > passed and not no_index:
+            raise _unsupported("usecols=<a callable> with an implicit index column (a first row with more fields than the header)")
+        usecols = [i for i, lab in enumerate(labels) if usecols(lab)]
+        if not usecols and index_col is not None and not no_index:
+            # (no column kept, but an index asked for: pandas' own errors, where it takes the index from the columns)
+            if isinstance(index_col, str):
+                raise TypeError("unsupported operand type(s) for -: 'str' and 'int'")
+            raise IndexError("pop from empty list")
     if first is None:
         width = passed
     else:
@@ -2050,10 +2314,17 @@ def _parse_rows(reader, header, names, index_col, usecols, na, dtype, nrows, ski
     if usecols is not None:
         if not no_index and len(usecols) != passed:
             if names is None and len(usecols) < passed and width > passed:
-                if nrows != 0:
+                if nrows == 0:
+                    # (no rows read: pandas' empty frame of the columns kept, index_col ignored)
+                    index_col = None
+                elif width == passed + 1 and index_col in (None, 0) and not isinstance(index_col, bool) \
+                        and usecols and all(isinstance(u, str) for u in usecols):
+                    # (labels kept, one more field than labels: pandas' implicit index, the first field, each label
+                    # its field after it, as without usecols.  By position pandas pairs a label with the field before
+                    # its own, refused below)
+                    leading = 1
+                else:
                     raise _unsupported("usecols with an implicit index column (a first row with more fields than the header)")
-                # (no rows read: pandas' empty frame of the columns kept, index_col ignored)
-                index_col = None
             elif passed != width:
                 raise ValueError("Number of passed names did not match number of header fields in the file")
     elif width > passed and not no_index and nrows != 0:
@@ -2104,7 +2375,11 @@ def _parse_rows(reader, header, names, index_col, usecols, na, dtype, nrows, ski
             # are read; its frame of no rows doesn't carry it; then a column's position, as pandas')
             lab = labels[j]
             if carry and lab not in dtype and j in renamed:
-                lab = renamed[j]
+                # (an object entry carried to a renamed column is str: pandas keeps object only for a column its
+                # dtype names)
+                d = _parsed_dtype(resolve_dtype(dtype[renamed[j]])) if renamed[j] in dtype else None
+                if d is not None:
+                    return STR if d == "object" else d
             if lab in dtype:
                 return _parsed_dtype(resolve_dtype(dtype[lab]))
             if pos[j] in dtype:
@@ -2148,15 +2423,17 @@ def _parse_rows(reader, header, names, index_col, usecols, na, dtype, nrows, ski
     def finish_all(bs):
         # (a dropped field's column that Sagebrush can't build (pandas' uint64 or object) is dropped all the same:
         # its parser dtype alone is kept, for the warnings)
-        out = []
-        for i, b in enumerate(bs):
+        # (converted in the order of their fields, as pandas': an implicit index's first, its error first)
+        out = [None] * len(bs)
+        for i in sorted(range(len(bs)), key=lambda i: reads[i]):
+            b = bs[i]
             if i < len(bs) - len(extra):
-                out.append(b.finish())
+                out[i] = b.finish()
             else:
                 try:
-                    out.append(b.finish())
+                    out[i] = b.finish()
                 except NotImplementedError:
-                    out.append(_big_block(b))
+                    out[i] = _big_block(b)
         return out
 
     builders = new_builders()
@@ -2273,7 +2550,7 @@ def _parse_rows(reader, header, names, index_col, usecols, na, dtype, nrows, ski
             elif index_col in labels:
                 j = labels.index(index_col)
             else:
-                raise ValueError("Index %s invalid" % index_col)
+                raise _no_rows_label_error(dtype, passed)
             name = None if j in unnamed else labels[j]
             if isinstance(dtype, dict):
                 # (looked up by the index's name: an unnamed one, None, takes no entry)
@@ -2317,7 +2594,7 @@ def _parse_rows(reader, header, names, index_col, usecols, na, dtype, nrows, ski
     cast = None
     if leading:
         icol, name = cols.pop(), None
-        if scalar == "object":
+        if idx_forced == "object":
             # (an implicit index of strings read as object is str, as pandas' Index of them)
             v = icol._pd_values
             if any(isinstance(x, str) for x in v) and all(isinstance(x, str) or x != x for x in v):
@@ -2329,6 +2606,8 @@ def _parse_rows(reader, header, names, index_col, usecols, na, dtype, nrows, ski
             k = index_col % len(kept_labels)
         else:
             if index_col not in kept_labels:
+                if not count:
+                    raise _no_rows_label_error(dtype, len(kept_labels) if usecols else passed)
                 raise ValueError("Index %s invalid" % index_col)
             k = kept_labels.index(index_col)
         if isinstance(dtype, dict):
@@ -2336,6 +2615,8 @@ def _parse_rows(reader, header, names, index_col, usecols, na, dtype, nrows, ski
             # Python's indexing, a later entry replacing an earlier: so {-1: 'str'} with index_col=-1 is a str
             # index, and {'a': 'float64', 0: 'str'} an index of '1.0')
             cast = _index_cast(dtype, kept_labels, kept_labels[k])
+            if _narrowing(cast):
+                raise _unsupported("dtype=%s for an index column" % (_named(cast),))
         icol = cols.pop(k)
         name = None if keep[k] in unnamed else kept_labels[k]
         if empty_dt is not None:
@@ -2378,4 +2659,11 @@ def _parse_rows(reader, header, names, index_col, usecols, na, dtype, nrows, ski
         index = default_index(count)
     from ._pd_frame import DataFrame
     columns = Index(kept_labels) if kept_labels else Index([], dtype="object")
-    return DataFrame._pd_new(cols, columns, index)
+    if str(index.dtype) in _ITEMSIZE:
+        # (an index column cast to float32 or a smaller integer: pandas then makes the index its own way (an int64
+        # RangeIndex for consecutive integers, numeric missing markers applied after the cast), which is not followed
+        # here; refused rather than mis-built)
+        raise _unsupported("dtype=%s for an index column" % index.dtype)
+    # (pandas' parser builds the frame without consolidating it: each column a block of its own, which decides how its
+    # values are exported, a float32 one's strings among them)
+    return DataFrame._pd_new(cols, columns, index)._pd_set_groups(range(len(cols)))

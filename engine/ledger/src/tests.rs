@@ -5,7 +5,7 @@
 use super::*;
 use std::sync::{Arc, Barrier};
 
-static SERIAL: Mutex<()> = Mutex::new(());
+pub(super) static SERIAL: Mutex<()> = Mutex::new(());
 
 fn fresh(total_bytes: u64) -> std::sync::MutexGuard<'static, ()> {
     let g = SERIAL.lock().unwrap_or_else(|e| e.into_inner());
@@ -42,7 +42,7 @@ fn total_for_usable(n: u64) -> u64 {
 
 #[test]
 fn the_union_counts_pending_and_measured_bytes() {
-    // astra2's witness (C r4) with a measured domain: 10 in use, then 40
+    // the correctness review's witness (C r4) with a measured domain: 10 in use, then 40
     // reserved (not yet allocated), then the domain grows by 40 outside the
     // ledger (50 in use); a new 20 against 80 usable: 50 + 40 + 20 = 110,
     // refused; without the pending 40, 50 + 20 = 70 fits
@@ -59,8 +59,24 @@ fn the_union_counts_pending_and_measured_bytes() {
 }
 
 #[test]
+fn plain_parse_charge_covers_the_measured_peak() {
+    // The "one long string" row in web/tests/json_parse_alloc.rs:
+    // the request stays live alongside the native parser's peak.
+    let (input, plain, peak, bound) = (1_600_037u64, 1_600_000, 1_600_650, 1_601_266);
+    // Apply reserve_parse's measured wasm growth ratio and 1.5 margin.
+    let required = ((input + peak) * 3 * 81_330_176).div_ceil(2 * 81_269_699);
+    let refuses = |allowance| row_refuses(allowance * SHARE_DEN, input, 0, None, 0, bound, plain).is_some();
+    assert!(refuses(required - 1), "the charge must cover {required} bytes");
+
+    // Both plain spans cost 25/16, the remaining bytes 21/8.
+    let charge = (25 * 2 * plain + 42 * (input + bound - 2 * plain)).div_ceil(16);
+    assert!(refuses(charge - 1));
+    assert!(!refuses(charge));
+}
+
+#[test]
 fn retained_growth_after_a_release_is_seen_by_the_next_check() {
-    // astra2's C r12 case: usage 100; reserve 100; a covered allocation
+    // the correctness review's C r12 case: usage 100; reserve 100; a covered allocation
     // grows the domain to 200; free it and release O, no resident; the next
     // check reads 200 (no cached measure).
     let _g = fresh(total_for_usable(256));
@@ -309,7 +325,7 @@ fn internal_errors_are_not_memory_errors() {
 
 #[test]
 fn every_applicable_row_is_checked_not_only_the_least() {
-    // astra2's probe (C r17 section 1.1), natively: the least figure is 4 GiB
+    // the correctness review's probe (C r17 section 1.1), natively: the least figure is 4 GiB
     // (here 256 MiB used), a larger joint row is 8 GiB (2304 MiB used).  With
     // phi = 21/8, 32 MiB fits the least row (21/8 (256 + 32) = 756 <= 1024
     // MiB) but not the joint one (21/8 (2304 + 32) > 2048 MiB): refused, on
@@ -388,7 +404,7 @@ fn scratch_dir(tag: &str) -> std::path::PathBuf {
 #[test]
 #[cfg(target_os = "linux")]
 fn a_measure_that_becomes_unreadable_uncertifies_and_refuses() {
-    // astra2's CORR-C2A-1 probe, on a real (cgroup-format) usage file: high
+    // the correctness review's CORR-C2A-1 probe, on a real (cgroup-format) usage file: high
     // usage refuses; the same opened file made non-numeric must neither
     // certify nor admit (no residents-only fallback); a valid figure again
     // recovers
@@ -431,7 +447,7 @@ fn a_fake_unreadable_measure_fails_closed() {
 #[test]
 #[cfg(target_os = "linux")]
 fn any_number_of_rows_is_measured_no_cutoff() {
-    // daybreak2's LIMIT-C2A-1: no fixed row table.  16, 17 and a deep chain
+    // the hardening review's LIMIT-C2A-1: no fixed row table.  16, 17 and a deep chain
     // of 70 cgroup rows (as _cgroup_dirs can walk) plus the physical row are
     // all certified, and every row is checked: one high row among 70 refuses
     let _g = fresh(total_for_usable(1000));
@@ -458,7 +474,7 @@ fn any_number_of_rows_is_measured_no_cutoff() {
 #[test]
 #[cfg(target_os = "linux")]
 fn a_certified_operation_is_not_downgraded_by_a_refresh() {
-    // astra2's refresh/reopen probe (CORR-C2A-1): an operation entered as
+    // the correctness review's refresh/reopen probe (CORR-C2A-1): an operation entered as
     // certification-dependent keeps refusing when a total refresh leaves a
     // row unknown or unmeasured, or the host source fails; an ordinary
     // operation in the same state keeps C-1's unmeasured check
@@ -593,7 +609,7 @@ fn a_permit_beyond_what_the_room_granted_refuses_with_need_k() {
 
 #[test]
 fn commit_releases_the_full_k_so_the_boundary_admission_fits() {
-    // daybreak2's case (C r15 section 2.3): baseline + resident dominate L,
+    // the hardening review's case (C r15 section 2.3): baseline + resident dominate L,
     // so a grow raises M but not L (Delta-L = 0); the full k still leaves O,
     // and a host admission at the exact boundary fits.  (Mutation: release
     // Delta-L instead of k; then O keeps 2 pages and the boundary refuses.)
@@ -853,7 +869,7 @@ fn nominal_room(live: u64, retired: u64) -> u64 {
 
 #[test]
 fn no_usable_row_is_never_permission_the_nominal_total_is_checked() {
-    // LIMIT-C2BII-1 (astra2): an absent shared total and no instance total
+    // LIMIT-C2BII-1 (the correctness review): an absent shared total and no instance total
     // fail closed to the nominal total, for growth (never the whole
     // envelope) and for ordinary reservations (never no check at all)
     let _g = paged(10 * P, 100 * P);

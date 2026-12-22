@@ -1,0 +1,144 @@
+zz-plus-qq	Rational Field
+int-plus-zz	Integer Ring
+int-div-int	Rational Field
+zz-floordiv	Integer Ring
+qq-plus-rr	Real Field with 53 bits of precision
+zz-times-rdf	Real Double Field
+rr-plus-cc	Complex Field with 53 bits of precision
+rr-prec-mix	Real Field with 53 bits of precision
+rdf-plus-rr	Real Double Field
+float-plus-qq	Real Field with 53 bits of precision
+python-float-plus-zz	<class 'float'>
+zz-plus-gf	Finite Field of size 7
+qq-plus-gf	!TypeError
+gf-plus-gf-other	!TypeError
+zmod-plus-zmod-other	0
+zmod-plus-gf	Finite Field of size 7
+qq-plus-qqbar	Algebraic Field
+aa-plus-qqbar	Algebraic Field
+qqbar-plus-rr	Complex Field with 53 bits of precision
+qqbar-plus-cc	Complex Field with 53 bits of precision
+nf-plus-qq	Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
+nf-plus-rr	2.41421356237309
+nf-two-fields	!TypeError
+zz-plus-sr	Symbolic Ring
+rr-plus-sr	Symbolic Ring
+qqbar-plus-sr	Symbolic Ring
+gf-plus-sr	!TypeError
+zz-poly-plus-qq	Univariate Polynomial Ring in x over Rational Field
+zz-poly-div-int	Univariate Polynomial Ring in x over Rational Field
+poly-div-poly	Fraction Field of Univariate Polynomial Ring in x over Rational Field
+poly-floordiv	x + 1
+poly-diff-vars	!TypeError
+poly-tower	Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Rational Field
+poly-zz-plus-gf	Univariate Polynomial Ring in x over Finite Field of size 5
+poly-gf-plus-poly-zz	Univariate Polynomial Ring in x over Finite Field of size 5
+poly-plus-sr	Symbolic Ring
+multivar-plus-univar	Multivariate Polynomial Ring in x, y over Rational Field
+poly-eval-parent	Rational Field
+poly-eval-rr	1.25000000000000
+poly-eval-matrix	[0 0]\n[0 0]
+mat-zz-times-qq	Full MatrixSpace of 2 by 2 dense matrices over Rational Field
+mat-zz-plus-mat-qq	Full MatrixSpace of 2 by 2 dense matrices over Rational Field
+mat-inverse-parent	Full MatrixSpace of 2 by 2 dense matrices over Rational Field
+mat-inverse-zz-nonunit	Full MatrixSpace of 2 by 2 dense matrices over Rational Field
+mat-times-vector	Vector space of dimension 2 over Rational Field
+mat-gf-times-zz	Full MatrixSpace of 2 by 2 dense matrices over Finite Field of size 5
+mat-incompatible	!TypeError
+mat-wrong-shape	!TypeError
+mat-rdf-times-qq	Full MatrixSpace of 2 by 2 dense matrices over Real Double Field
+vector-zz-plus-qq	Vector space of dimension 2 over Rational Field
+vector-dot	Rational Field
+mat-det-parent	Integer Ring
+mat-sr-entries	Full MatrixSpace of 2 by 2 dense matrices over Symbolic Ring
+conv-qq-to-zz	2
+conv-qq-to-zz-fail	!TypeError
+conv-rr-to-zz	3
+conv-rr-to-zz-fail	!TypeError
+conv-rr-to-qq	1/8
+conv-gf-to-zz	5
+conv-qq-to-gf	5
+conv-qq-to-gf-fail	!ZeroDivisionError
+conv-zmod-to-gf-other	3
+conv-str-to-zz	123456789012345678901234567890
+conv-str-to-zz-base	255
+conv-str-bad	!TypeError
+conv-cc-to-rr	2.00000000000000
+conv-cc-to-rr-fail	!TypeError
+conv-sr-to-qq	2
+conv-sr-to-qq-fail	!TypeError
+conv-sr-to-rr	4.55580621596289
+conv-sr-to-qqbar	3.146264369941973?
+conv-sr-to-aa	1.259921049894873?
+conv-sr-to-zz-fail	!TypeError
+conv-poly-to-coeff	5
+conv-poly-to-coeff-fail	!TypeError
+conv-sr-to-poly	x^2 + 2*x + 1
+conv-sr-to-poly-fail	!TypeError
+conv-poly-change-ring	x^2 + 1
+conv-list-to-poly	3*x^2 + 2*x + 1
+conv-nf-to-qq	(3, 5)
+conv-nf-to-qq-fail	!TypeError
+conv-qqbar-to-nf	a
+conv-int-overflow	1180591620717411303424
+conv-float-of-qq	0.3333333333333333
+conv-complex-of-cc	(1+2j)
+has-coerce-map	(True, False, True, False)
+has-coerce-map-gf	(True, False, True)
+has-coerce-map-poly	(True, False, True)
+has-coerce-map-algebraic	(True, False, True, True)
+coerce-model-common-parent	Real Field with 53 bits of precision
+coerce-explicit	3
+coerce-explicit-fail	!TypeError
+convert-map-from	5
+parent-of-int	Integer Ring
+parent-of-float	Real Field with 53 bits of precision
+parent-of-i	Number Field in I with defining polynomial x^2 + 1 with I = 1*I
+parent-of-pi	Symbolic Ring
+parent-of-x	Symbolic Ring
+parent-of-sqrt2	Symbolic Ring
+parent-of-sqrt4	Integer Ring
+parent-of-int-sqrt	Integer Ring
+parent-of-int-sqrt-nonsquare	Symbolic Ring
+parent-of-power-neg	Rational Field
+parent-of-power-frac	sqrt(2)
+parent-of-list-sum	Rational Field
+parent-of-gcd-qq	Rational Field
+parent-of-abs	(Integer Ring, Real Field with 53 bits of precision)
+parent-of-exp-int	e^2
+parent-of-exp-rr	7.38905609893065
+parent-of-log-zz	(3, Integer Ring)
+parent-of-n	Real Field with 53 bits of precision
+parent-of-n-digits	3.14159265358979323846264338328
+base-ring	[Rational Field, Finite Field of size 5, Rational Field, Integer Ring]
+element-in-parent	(True, False, True, True, False)
+element-in-gf	(True, False)
+element-in-poly-ring	(True, True, True)
+is-parent-of	(True, True)
+matrix-space	Full MatrixSpace of 2 by 3 dense matrices over Rational Field
+matrix-space-dims	(4, (2, 2), [1 0]\n[0 1])
+vector-space	Vector space of dimension 3 over Finite Field of size 2
+vector-space-subspace	(2, [\n(1, 0, 1),\n(0, 1, 1)\n])
+free-module	Ambient free module of rank 3 over the principal ideal domain Integer Ring
+free-module-span	Free module of degree 2 and rank 2 over Integer Ring\nEchelon basis matrix:\n[2 0]\n[0 4]
+vector-space-quotient-dim	2
+cartesian-product	(6, (1, 2))
+hom-ring	Set of Homomorphisms from Integer Ring to Rational Field
+ring-hom	x^2 + 2*x + 1
+ring-hom-nf	(-a + 1, 2)
+ring-hom-gf	4
+ring-hom-bad	!ValueError
+sequences	([1, 1/2], Rational Field)
+sequences-mixed	Finite Field of size 5
+sets-set	(3, True)
+sets-union	{1, 2, 3}
+range-srange	([0, 1/4, 1/2, 3/4], Integer Ring)
+xsrange	[1, 4, 7]
+zz-range-in	[0, 1, 2]
+aa-into-rr	True
+aa-into-realfield-100	True
+aa-into-realfield-20	True
+aa-into-realfield-53-rndd	True
+aa-into-rdf	True
+realfield-rndd-into-rr	True
+realfield-rndd-into-rdf	True

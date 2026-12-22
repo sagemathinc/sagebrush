@@ -23,6 +23,10 @@ export const VOLUME = {
   metaMax: 4096,
   /** index files one HEAD names */
   indexMax: 1000,
+  /** a key file's bytes at most (restic's are about 450) */
+  keyMax: 16 * 1024,
+  /** key ids listed at most */
+  keysListMax: 100,
   /** a commit's packs at most: the packs this push adds (each checked staged or stored; the base's are not relisted) */
   packsMax: 1000,
   /** a HEAD's locator, kept as given (no locator objects in this subset) */
@@ -73,6 +77,8 @@ export const keys = {
   index: (vid: string, id: string) => `v/${vid}/index/${id}`,
   snapshot: (vid: string, id: string) => `v/${vid}/snapshots/${id}`,
   staging: (vid: string, push: string) => `up/${vid}/${push}/`,
+  key: (vid: string, id: string) => `v/${vid}/keys/${id}`,
+  keys: (vid: string) => `v/${vid}/keys/`,
 };
 
 export class SyncVolume extends DurableObject<VolumeEnv> {
@@ -137,35 +143,70 @@ export class SyncVolume extends DurableObject<VolumeEnv> {
   }
 
   /** A new volume: its config (written here: config isn't content-addressed, so no device writes it, §3) and HEAD at generation 0. */
-  async create(a: { owner: string; vid: string; device: string; sealed_meta: string; config: string; key_commitment: string }): Promise<VolResult<{ vid: string; generation: number }>> {
+  async create(a: { owner: string; vid: string; device: string; sealed_meta: string; config: string; key_commitment: string; key?: string }): Promise<VolResult<{ vid: string; generation: number; key?: string }>> {
     if (!VID.test(a.vid)) return err(400, "invalid", "a volume id");
     if (this.get("owner")) return err(409, "conflict", "this volume exists");
     if (typeof a.sealed_meta !== "string" || a.sealed_meta.length > VOLUME.metaMax) return err(400, "invalid", "sealed_meta");
     if (typeof a.key_commitment !== "string" || a.key_commitment.length > 256) return err(400, "invalid", "key_commitment");
     const config = b64bytes(a.config);
     if (!config || config.length === 0 || config.length > VOLUME.configMax) return err(400, "invalid", "config");
+    // (the repository's key file, sealed by the passphrase on the page: at most one at creation this week, stored at
+    // keys/<its SHA-256> as restic names key files)
+    const keyFile = a.key === undefined ? null : b64bytes(a.key);
+    if (a.key !== undefined && (!keyFile || keyFile.length === 0 || keyFile.length > VOLUME.keyMax)) return err(400, "invalid", "key");
     // (one create at a time: a volume id names this one object, so a second create of the same id waits for nothing and
-    // writes nothing; it is refused before its first await, and the one in progress writes config and HEAD alone)
+    // writes nothing; it is refused before its first await, and the one in progress writes config, key and HEAD alone)
     if (this.creating) return err(409, "conflict", "this volume exists");
     this.creating = true;
     try {
       const b = this.bucket();
       // (a volume id is random and fresh: anything already at its HEAD means it isn't, refused)
       if (await b.head(keys.head(a.vid))) return err(409, "conflict", "this volume exists");
-      await b.put(keys.config(a.vid), config);
-      const head: Head = { v: 1, snapshot: null, generation: 0, device: a.device, time_ms: Date.now(), declared_bytes: 0, index: [], locator: null, sealed_meta: a.sealed_meta };
-      const put = await b.put(keys.head(a.vid), JSON.stringify(head), { onlyIf: new Headers({ "if-none-match": "*" }) });
-      if (!put) return err(409, "conflict", "this volume exists");
+      // (HEAD last: it is what makes the volume exist. A write that fails before it removes what this create wrote, so
+      // nothing is left unreachable and a retry of the same id starts clean)
+      const keyId = keyFile ? hexOf(await crypto.subtle.digest("SHA-256", keyFile)) : undefined;
+      const written: string[] = [];
+      try {
+        await b.put(keys.config(a.vid), config);
+        written.push(keys.config(a.vid));
+        if (keyFile && keyId) {
+          written.push(keys.key(a.vid, keyId));
+          await b.put(keys.key(a.vid, keyId), keyFile, { sha256: keyId });
+        }
+        const head: Head = { v: 1, snapshot: null, generation: 0, device: a.device, time_ms: Date.now(), declared_bytes: 0, index: [], locator: null, sealed_meta: a.sealed_meta };
+        const put = await b.put(keys.head(a.vid), JSON.stringify(head), { onlyIf: new Headers({ "if-none-match": "*" }) });
+        if (!put) return err(409, "conflict", "this volume exists");
+      } catch (e) {
+        await b.delete(written).catch(() => {});
+        throw e;
+      }
       this.set("owner", a.owner);
       this.set("vid", a.vid);
       this.set("key_commitment", a.key_commitment);
       this.set("created", String(Date.now()));
-      return { ok: { vid: a.vid, generation: 0 } };
+      return { ok: { vid: a.vid, generation: 0, ...(keyId ? { key: keyId } : {}) } };
     } finally {
       this.creating = false;
     }
   }
   private creating = false;
+
+  /** The ids of the volume's key files (keys/), for the page to try its passphrase on: the owner's only. */
+  async keyIds(a: { owner: string }): Promise<VolResult<{ keys: string[] }>> {
+    const o = this.own(a.owner);
+    if ("error" in o) return o;
+    const prefix = keys.keys(o.ok), ids: string[] = [];
+    for (let cursor: string | undefined; ; ) {
+      const page = await this.bucket().list({ prefix, cursor, limit: 1000 });
+      for (const x of page.objects) {
+        const id = x.key.slice(prefix.length);
+        if (HEX64.test(id)) ids.push(id);
+      }
+      if (!page.truncated || ids.length >= VOLUME.keysListMax) break;
+      cursor = page.cursor;
+    }
+    return { ok: { keys: ids.slice(0, VOLUME.keysListMax) } };
+  }
 
   async head(a: { owner: string }): Promise<VolResult<{ snapshot: string | null; generation: number; etag: string; index: string[]; locator: unknown; sealed_meta: string }>> {
     const o = this.own(a.owner);
@@ -196,18 +237,26 @@ export class SyncVolume extends DurableObject<VolumeEnv> {
     return { ok: { lease_ms: until - now } };
   }
   /** Whether `push_id` is a live lease of this device's on this account's volume (the proxy's PUT asks it first). */
-  async lease(a: { owner: string; device: string; push_id: string }): Promise<VolResult<{ vid: string }>> {
+  async lease(a: { owner: string; device: string; push_id: string }): Promise<VolResult<{ vid: string; until_ms: number }>> {
     const o = this.own(a.owner);
     if ("error" in o) return o;
-    if (!this.livePush(a.push_id, a.device)) return err(410, "gone", "this push's lease has ended");
-    return { ok: { vid: o.ok } };
+    const p = this.livePush(a.push_id, a.device);
+    if (!p) return err(410, "gone", "this push's lease has ended");
+    // (until_ms: when the lease ends as it stands now, never past its 24-hour cap; A2's upload URLs expire by then)
+    return { ok: { vid: o.ok, until_ms: p.until } };
   }
-  private livePush(id: string, device: string): { started: number; base_generation: number } | null {
+  // (tests only, off outside test mode: move a push's lease end, to check what's issued near it)
+  async testLeaseUntil(a: { push_id: string; expires: number; started?: number }): Promise<void> {
+    if (!testMode(this.env)) return;
+    this.sql.exec("UPDATE pushes SET expires = ? WHERE push_id = ?", a.expires, a.push_id);
+    if (a.started !== undefined) this.sql.exec("UPDATE pushes SET started = ? WHERE push_id = ?", a.started, a.push_id);
+  }
+  private livePush(id: string, device: string): { started: number; base_generation: number; until: number } | null {
     const r = this.sql.exec("SELECT started, base_generation, expires, device FROM pushes WHERE push_id = ?", id).toArray()[0] as
       | { started: number; base_generation: number; expires: number; device: string }
       | undefined;
     if (!r || r.device !== device || r.expires <= Date.now() || r.started + VOLUME.leaseCapMs <= Date.now()) return null;
-    return { started: Number(r.started), base_generation: Number(r.base_generation) };
+    return { started: Number(r.started), base_generation: Number(r.base_generation), until: Math.min(Number(r.expires), Number(r.started) + VOLUME.leaseCapMs) };
   }
 
   /**

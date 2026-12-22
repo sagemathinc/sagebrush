@@ -1,4 +1,4 @@
-// The decision-tree kernel (engine/skltree, wasm/sagebrush-skltree.wasm; the design note sklearn-trees r3) as
+// The decision-tree kernel (engine/skltree, wasm/sagebrush-skltree.wasm; the decision-tree design note r3) as
 // the private builtin module `_skltree`, which lib/sagebrush/skltree.py makes public as sagebrush.skltree.
 // This first part hands datasets over: dataset(X, y, mask) copies X (C-contiguous float32), y (float64) and
 // the missing-value mask into the module once, checks them there, and returns an opaque token; release(token)

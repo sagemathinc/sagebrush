@@ -16,7 +16,7 @@ export function panelTab(host: ShellHost): PanelTab & { requests: number } {
   let lastTab: string | null = null;
   let root0: HTMLElement | null = null;
   // (any key but Tab (history's Up/Down, Ctrl-C, Enter, an edit) supersedes what a Tab has in flight: the panel calls
-  // reset() for each, so an Up then Down back to the same text can't revive it: astra TH-C3)
+  // reset() for each, so an Up then Down back to the same text can't revive it: the correctness review TH-C3)
   const self = {
     /** the listings asked of the host (the tests' counter, E5) */
     requests: 0,

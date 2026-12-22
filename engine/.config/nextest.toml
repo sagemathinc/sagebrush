@@ -1,7 +1,7 @@
 # cargo-nextest's configuration for the engine's workspace (CI's engine-rust job and `make test` run nextest here).
 #
 # The "timing" group: tests that assert a wall-clock bound (the gap between Stop polls, an admission window) run one
-# at a time and alone, never beside sibling tests of the same run (numeric-lead's decision, Dec 4 2026, on the fresh
+# at a time and alone, never beside sibling tests of the same run (the numeric review's decision, Dec 4 2026, on the fresh
 # machine runs: plans/own-ci-fresh-failures.md). They are kept as they are; only their scheduling changes.
 #   - max-threads = 1: at most one of them at a time;
 #   - threads-required = "num-test-threads": each takes every test slot while it runs, so nothing else runs beside it.
@@ -19,3 +19,9 @@ timing = { max-threads = 1 }
 filter = 'binary(/_poll_gap$/) | (package(sagebrush-ap) & binary(=stop)) | (package(sagebrush-par) & binary(=gate3)) | (package(sagebrush-arith) & (binary(=zmat_progress) | binary(=smith_progress)))'
 test-group = "timing"
 threads-required = "num-test-threads"
+
+# A JUnit report of every run, at target/nextest/default/junit.xml: CI's engine-rust job names the failing tests from
+# it in its last step, after the doctests and reports that follow the test run (a pretest worker keeps only the end of a
+# job's output; #9191's image-10 reds: nextest exit 100 with no test named in what was kept).
+[profile.default.junit]
+path = "junit.xml"

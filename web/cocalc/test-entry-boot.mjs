@@ -132,6 +132,8 @@ function fakeWin({ hash = `#code=C1&project=${PROJECT}&path=hw%2Flab1.ipynb`, ex
   const e = await finishCocalcEntry(startCocalcEntry({ doc, win: w, connect: w.connect }), { doc, root, open: async (store) => { await store.load(); } });
   const saved = await e.store.save({ name: "lab1", mode: "python", cells: [{ id: "c1", type: "code", code: "100+9" }] }).then(() => "saved", (x) => x.message);
   ok(ENTRY_WRITES === false && e.store.state === "readOnly" && saved === "not saved: read-only here" && !w.project.calls.writeIfUnchanged, `M1: the store sees a read-only session; a save is refused as read-only (${saved}), nothing written`);
+  // (#6276: and says so before any edit, so the page locks the notebook's edits rather than take one it refuses)
+  ok(e.store.runOnly === true, `M1: the store is run-only before anything is typed (${e.store.runOnly})`);
   e.store.close?.();
 }
 // #6318: the origin's shared storage, where a sign-out is recorded for the project's other tabs
@@ -223,6 +225,171 @@ function fakeWin({ hash = `#code=C1&project=${PROJECT}&path=hw%2Flab1.ipynb`, ex
   f.emit("reconnected");
   for (let i = 0; i < 20 && opened.length < 2; i++) await new Promise((r) => setTimeout(r, 5));
   ok(opened.length === 2 && opened[1]?.cells?.[0]?.code === "# Lab 1", "reconnected: the file read again and shown", opened.length);
+  e.store.close?.();
+}
+{
+  // (#6279) an edit made while the file was refused is never replaced by the reconnect's read: kept, and said
+  const f = fakeSession({ projectId: PROJECT, files: { "hw/lab1.ipynb": NB } });
+  f.fail("AUTH_LAPSED", { times: 1 });
+  const doc = fakeDoc(true), root = doc.createElement("div"), statuses = [];
+  const opened = [];
+  const note = { name: "lab1", mode: "python", cells: [{ id: "c1", type: "markdown", code: "# Lab 1" }, { id: "c2", type: "code", code: "# Keep this offline note" }] };
+  let store = null, typed = null;
+  const entry = { hub: COCALC_HUB, ready: Promise.resolve({ files: f.files, session: Object.assign(Object.create(f.session), { path: "hw/lab1.ipynb" }) }) };
+  const e = await finishCocalcEntry(entry, { doc, root, status: (t) => statuses.push(t), open: async (s) => { store = s; opened.push(await s.load()); },
+    flushEdits: () => typed ? store.save(typed) : undefined });
+  ok(e.store.state === "refused" && opened.length === 1, "#6279: the first read refused (a lapsed sign-in)", e.store.state);
+  // (typed in the editor, not yet autosaved: the reconnect's flush hands it to the store, which refuses and keeps it)
+  typed = note;
+  f.emit("reconnected");
+  for (let i = 0; i < 20 && !statuses.length; i++) await new Promise((r) => setTimeout(r, 5));
+  ok(opened.length === 1 && e.store.refusedDoc?.cells[1].code === "# Keep this offline note" && /^Reconnected, but this notebook wasn't read again from CoCalc: it has changes made here/.test(statuses[0] ?? ""),
+    "…an edit made meanwhile: reconnected, the file not read over it, the edit kept, and the page says why", { opens: opened.length, statuses });
+  // (once the edit is discarded, a later reconnect reads the file again)
+  e.store.discardUnsaved(); typed = null;
+  f.emit("reconnected");
+  for (let i = 0; i < 20 && opened.length < 2; i++) await new Promise((r) => setTimeout(r, 5));
+  ok(opened.length === 2 && opened[1]?.cells?.[0]?.code === "# Lab 1", "…with nothing unsaved, the next reconnect reads the file again", opened.length);
+  e.store.close?.();
+}
+{
+  // (#7736 review round 1) the retry's reads, as the page's open does them: a refused read, then the file
+  const boot = async ({ shown = () => true, read = null, flushWait = undefined } = {}) => {
+    const f = fakeSession({ projectId: PROJECT, files: { "hw/lab1.ipynb": NB } });
+    f.fail("AUTH_LAPSED", { times: 1 });
+    const doc = fakeDoc(true), root = doc.createElement("div");
+    const t = { statuses: [], opened: [], locks: [], flushes: 0, typed: null, store: null };
+    const entry = { hub: COCALC_HUB, ready: Promise.resolve({ files: f.files, session: Object.assign(Object.create(f.session), { path: "hw/lab1.ipynb" }) }) };
+    t.e = await finishCocalcEntry(entry, { doc, root, status: (x) => t.statuses.push(x), shown, flushWait, lockEdits: (on) => t.locks.push(on),
+      open: async (s) => { t.store = s; if (t.opened.length && read) await read(); t.opened.push({ doc: await s.load(), locked: t.locks.at(-1) === true }); },
+      flushEdits: () => { t.flushes++; if (t.flush) return t.flush(); return t.typed ? t.store.save(t.typed) : undefined; } });
+    t.f = f;
+    t.wait = async (c) => { for (let i = 0; i < 40 && !c(); i++) await new Promise((r) => setTimeout(r, 5)); };
+    return t;
+  };
+  const note = { name: "lab1", mode: "python", cells: [{ id: "c1", type: "code", code: "# Keep this offline note" }] };
+  // (1) the retry's read held: the file is shown once it comes back. Nothing typed meanwhile is replaced, by #13713's
+  //     loadGuard (checked after the read), not by an edit lock: the lock is never taken
+  {
+    let release;
+    const t = await boot({ read: () => new Promise((r) => (release = r)) });
+    t.f.emit("reconnected");
+    await t.wait(() => release);
+    // (the edit lock is never taken (#13713's design: a lock undid a quarantine's read-only state, and a refused sign-out
+    //  left the editor locked): what is typed during the read is kept by the store's loadGuard, a row below)
+    const lockedDuringRead = t.locks.length === 0;
+    release();
+    await t.wait(() => t.opened.length === 2);
+    await t.wait(() => t.locks.length === 2);
+    ok(lockedDuringRead && t.opened.length === 2 && !t.opened[1].locked && t.opened[1].doc?.cells?.[0]?.code === "# Lab 1" && t.locks.length === 0 && t.statuses.length === 0,
+      "#7736 (1): the retry's read, held: the file then shown, nothing said, the edit lock never touched", t.locks);
+    t.e.store.close?.();
+  }
+  {
+    // (…and a retry whose read fails unlocks the editor again)
+    const t = await boot({ read: async () => { throw new Error("gone again"); } });
+    t.f.emit("reconnected");
+    await t.wait(() => t.locks.length === 2);
+    ok(t.locks.length === 0, "#7736 (1): a retry that fails: the edit lock never touched", t.locks);
+    t.e.store.close?.();
+  }
+  // (2) an edit undone again (the editor as the refusal showed it, autosaved and refused): nothing held, the file read
+  {
+    const t = await boot();
+    await t.e.store.save(note).catch(() => {});
+    t.typed = JSON.parse(JSON.stringify(t.opened[0].doc));
+    t.f.emit("reconnected");
+    await t.wait(() => t.opened.length === 2);
+    ok(t.opened.length === 2 && t.opened[1].doc?.cells?.[0]?.code === "# Lab 1" && t.statuses.length === 0 && !t.e.store.refusedDoc,
+      "#7736 (2): an edit deleted again (the editor back to the refusal shown): reconnect reads the file, nothing said", { opens: t.opened.length, statuses: t.statuses });
+    t.e.store.close?.();
+  }
+  // (#7736 review round 2) only the title changed (autosaved and refused): an edit, kept, and said
+  {
+    const t = await boot();
+    t.typed = { ...JSON.parse(JSON.stringify(t.opened[0].doc)), name: "My offline draft" };
+    t.f.emit("reconnected");
+    await t.wait(() => t.statuses.length);
+    ok(t.opened.length === 1 && t.e.store.refusedDoc?.name === "My offline draft" && /^Reconnected, but this notebook wasn't read again/.test(t.statuses[0] ?? ""),
+      "#7736 round 2 (2): a title changed only: the file not read over it, the title kept in the store, and said", { opens: t.opened.length, statuses: t.statuses });
+    t.e.store.close?.();
+  }
+  // (3) another notebook shown (the edit kept as its own copy when it was left): nothing read over it, nothing said
+  //     (the page's line naming the copy stays), no flush or lock of the other notebook
+  {
+    const t = await boot({ shown: () => false });
+    await t.e.store.save(note).catch(() => {});
+    t.f.emit("reconnected");
+    await t.wait(() => false);
+    ok(t.opened.length === 1 && t.statuses.length === 0 && t.flushes === 0 && t.locks.length === 0 && t.e.store.refusedDoc?.cells[0].code === "# Keep this offline note",
+      "#7736 (3): another notebook shown: the file not read, nothing said, the other notebook neither flushed nor locked", { opens: t.opened.length, statuses: t.statuses, flushes: t.flushes, locks: t.locks });
+    t.e.store.close?.();
+  }
+  // (4) the reconnect's flush doesn't settle in time, the newest document still queued behind an earlier save
+  //     (noteQueued): discardUnsaved would drop it, so it is kept, the file not read over it, and said
+  {
+    const t = await boot({ flushWait: 20 });
+    t.flush = () => { t.store.noteQueued(note); return new Promise(() => {}); };
+    t.f.emit("reconnected");
+    await t.wait(() => t.statuses.length);
+    ok(t.opened.length === 1 && t.e.store.queuedDoc?.cells[0].code === "# Keep this offline note" && /^Reconnected, but this notebook wasn't read again/.test(t.statuses[0] ?? "") && t.locks.length === 0,
+      "#7736 (4): a flush that times out with an edit queued: the file not read over it, the edit kept in the store, said, the edit lock never touched", { opens: t.opened.length, statuses: t.statuses, locks: t.locks });
+    t.e.store.close?.();
+  }
+  // (5) a cell typed under the refusal shown (the document still holds the refusal's own cell, so it is never
+  //     written): kept as the refused edit, the file not read over it, and said
+  {
+    const t = await boot();
+    const shownDoc = JSON.parse(JSON.stringify(t.opened[0].doc));
+    t.typed = { ...shownDoc, cells: [...shownDoc.cells, { id: "c9", type: "code", code: "x = 1  # typed while refused" }] };
+    t.f.emit("reconnected");
+    await t.wait(() => t.statuses.length);
+    ok(t.opened.length === 1 && t.e.store.refusedDoc?.cells?.at(-1)?.code === "x = 1  # typed while refused" && /^Reconnected, but this notebook wasn't read again/.test(t.statuses[0] ?? ""),
+      "#7736 (5): a cell typed under the refusal shown: kept, the file not read over it, and said", { opens: t.opened.length, statuses: t.statuses });
+    t.e.store.close?.();
+  }
+}
+{
+  // (#6278) another notebook opened while the sign-in was being renewed (File → New): the reconnect leaves it shown
+  const f = fakeSession({ projectId: PROJECT, files: { "hw/lab1.ipynb": NB } });
+  f.fail("AUTH_LAPSED", { times: 1 });
+  const doc = fakeDoc(true), root = doc.createElement("div");
+  let current = null;
+  const opens = [];
+  const entry = { hub: COCALC_HUB, ready: Promise.resolve({ files: f.files, session: Object.assign(Object.create(f.session), { path: "hw/lab1.ipynb" }) }) };
+  const e = await finishCocalcEntry(entry, { doc, root, shown: (path) => current === "cocalc:" + path,
+    open: async (store, path, how) => { opens.push(how ?? null); current = "cocalc:" + path; await store.load(); } });
+  ok(e.store.state === "refused" && current === "cocalc:hw/lab1.ipynb", "the first read refused (a lapsed sign-in), the project file shown", e.store.state);
+  current = "browser:new-workspace-notebook";
+  f.emit("reconnected");
+  for (let i = 0; i < 10; i++) await new Promise((r) => setTimeout(r, 5));
+  ok(opens.length === 1 && current === "browser:new-workspace-notebook", "reconnected after File → New: the later notebook stays shown, the project file not reopened", { opens, current });
+  // (still shown: reopened, and the page told it is a reopen, to check again holding its navigation lease)
+  current = "cocalc:hw/lab1.ipynb";
+  f.fail("AUTH_LAPSED", { times: 1 });
+  await e.store.load().catch(() => {});
+  f.emit("reconnected");
+  for (let i = 0; i < 20 && opens.length < 2; i++) await new Promise((r) => setTimeout(r, 5));
+  ok(opens.length === 2 && opens[1]?.reopen === true, "…while it is still shown, reconnected reopens it (as a reopen)", opens);
+  e.store.close?.();
+}
+{
+  // (#6278, with the page's notebook given, as index.html does: another notebook shown meanwhile (File → New) isn't taken
+  //  for edits to the placeholder: nothing is reopened and nothing said about changes made here)
+  const f = fakeSession({ projectId: PROJECT, files: { "hw/lab1.ipynb": NB } });
+  f.fail("AUTH_LAPSED", { times: 1 });
+  const doc = fakeDoc(true), root = doc.createElement("div");
+  let current = null;
+  const opened = [], statuses = [];
+  const nb = { doc: null, snapshot() { return structuredClone(this.doc); } };
+  const entry = { hub: COCALC_HUB, ready: Promise.resolve({ files: f.files, session: Object.assign(Object.create(f.session), { path: "hw/lab1.ipynb" }) }) };
+  const e = await finishCocalcEntry(entry, { doc, root, notebook: nb, status: (t) => statuses.push(t), shown: (path) => current === "cocalc:" + path,
+    open: async (store, path) => { current = "cocalc:" + path; const d = await store.load(); opened.push(d); nb.doc = structuredClone(d); } });
+  current = "browser:new-workspace-notebook";
+  nb.doc = { cells: [{ id: "a", type: "code", code: "" }] };
+  f.emit("reconnected");
+  for (let i = 0; i < 10; i++) await new Promise((r) => setTimeout(r, 5));
+  ok(opened.length === 1 && current === "browser:new-workspace-notebook" && !statuses.some((t) => /changes made here/.test(t)), "reconnected after File → New (the page's notebook given): the later notebook stays shown, nothing said about changes", { n: opened.length, current, statuses });
   e.store.close?.();
 }
 {
@@ -355,13 +522,16 @@ function fakeWin({ hash = `#code=C1&project=${PROJECT}&path=hw%2Flab1.ipynb`, ex
   const start = src.indexOf("const ENTRY = startCocalcEntry();"), hashRead = src.indexOf("if (!pairLink() && !location.search && !location.hash)");
   ok(start > 0 && hashRead > start, "index.html starts the entry before the page first reads location.hash");
   ok(/const nb = createNotebook\(\$\("#cells"\), \{[^}]*cocalcBlobs: ENTRY\?\.hub \?\? null,/.test(src), "…gives the notebook cocalcBlobs (the hub) on the entry, null elsewhere");
-  ok(/  if \(ENTRY\) \{[\s\S]{0,5000}finishCocalcEntry\(ENTRY, \{ open: \(store, path\) => open\(store, "cocalc:" \+ path, "cocalc"\)[\s\S]{0,1200}\n  \}\n  else if \(LOCAL\) \{/.test(src), "…opens the entry's file through the page's own open, before (and instead of) its own first notebook");
+  ok(/  if \(ENTRY\) \{[\s\S]{0,5000}finishCocalcEntry\(ENTRY, \{ open: \(store, path, how\) => open\(store, "cocalc:" \+ path, "cocalc", null, how\?\.reopen \? \{ attach: attachSeq, current: \(\) => entryShown\(path\) \} : null\),\s+shown: \(path\) => entryShown\(path\)[\s\S]{0,1200}\n  \}\n(?:  \/\/[^\n]*\n)*  else if \(LOCAL && nbParam [^\n]*\{\}\n  else if \(LOCAL\) \{/.test(src), "…opens the entry's file through the page's own open, before (and instead of) its own first notebook");
   ok(/if \(!LOCAL && !ENTRY\) addEventListener\("hashchange"/.test(src), "…and handles no share-link fragments on the entry");
   ok(/if \(!ENTRY && qs\.has\("resume"\)\)/.test(src) && /if \(!ENTRY && remote && !opened\)/.test(src), "…never opens ?resume= or ?open= on the entry (a refused exchange opens nothing)");
   ok(/const signedOut = \(\) => \{[\s\S]{0,1500}ttShow\(false\); ttView\?\.destroy\(\);[\s\S]{0,200}\$\("#ttview"\)\.replaceChildren\(\)[\s\S]{0,200}kernels\.delete\(oid\)[\s\S]{0,200}consoleKernel = null;/.test(src) && /flushEdits: \(\) => nb\.saved\(\),/.test(src), "…sign-out tears down every view (TimeTravel, the interpreters, the console), and the editor's edits are flushed before sign-out decides");
-  ok(/function startKernel\(e\) \{\n  if \(e\.started \|\| !kernelsMayStart \|\| entryGone\) return;/.test(src) && /async function toggleConsole\(show = consoleEl\.hidden\) \{\n  if \(entryGone\) return;/.test(src) && /sagebrush-console\.js", location\.href\)\.href\);[^\n]*\n[^\n]*\n  if \(entryGone\) \{ consoleEl\.hidden = true;/.test(src) && /const signedOut = \(\) => \{\n      entryGone = true;/.test(src) && /lockEdits: \(on\) => \{ if \(on\) \{[^}]*nb\.setReadOnly\(true\); \} else if \(!entryGone\) nb\.setReadOnly\(editsWereReadOnly\); \},/.test(src), "…signed out, no interpreter or console starts again (one still loading included), and the editor is locked while sign-out runs");
+  ok(/function startKernel\(e\) \{\n  if \(e\.started \|\| !kernelsMayStart \|\| entryGone\) return;/.test(src) && /async function toggleConsole\(show = consoleEl\.hidden\) \{\n  if \(entryGone\) return;/.test(src) && /sagebrush-console\.js", location\.href\)\.href\);[^\n]*\n[^\n]*\n  if \(entryGone\) \{ consoleEl\.hidden = true;/.test(src) && /const signedOut = \(\) => \{\n      entryGone = true;/.test(src) && /lockEdits: \(on\) => \{ if \(on\) nb\.lockEdits\(true\); else if \(!entryGone\) nb\.lockEdits\(false\); \},/.test(src), "…signed out, no interpreter or console starts again (one still loading included), and the editor is locked while sign-out runs");
   ok(/onSignedOut: signedOut/.test(src) && /const signedOut = \(\) => \{[\s\S]{0,1000}\.close\?\.\(\)[\s\S]{0,1500}nbHistory = null;\s*try \{ nb\.discardUnsaved\(\); \} catch \{\}[\s\S]{0,200}replaceChildren\(\);[\s\S]{0,700}void Promise\.race\(\[Promise\.all\(\[dropEntryNotebook\(\), draftsGone\]\), new Promise\(\(r\) => setTimeout\(r, 5000\)\)\]\)\.finally\(\(\) => \{ historyQueue = \[\]; location\.reload\(\); \}\);/.test(src) && /async function dropEntryNotebook\(\) \{\n  const endSwitch = await navLease\(\);\n  try \{\n    try \{ nb\.discardUnsaved\(\); nb\.detach\(\); nb\.load\(\{ mode: nb\.mode, cells: \[\] \}\); \} catch \{\}\n  \} finally \{ endSwitch\(\); \}/.test(src), "…after sign-out closes the store and history, forgets the unsaved edits, removes the view, empties the model holding the navigation lease, then loads the page again (a cancelled leave prompt keeps nothing of it)");
   ok(/const signedOut = \(\) => \{[\s\S]{0,400}const draftsGone = who \? clearDrafts\(null, who\.accountId\)/.test(src) && /const signedOut = \(\) => \{[\s\S]{0,2500}document\.getElementById\("projlost"\)\?\.remove\(\);/.test(src), "…and removes the account's project drafts kept in this browser, and any offer of a refused draft's bytes, before the reload");
+  // (one shown option, #6278's (the entry's file the document shown): a second, later key would override it)
+  { const call = src.slice(src.indexOf("finishCocalcEntry(ENTRY, {"), src.indexOf("if (e.handedOff) window.close();"));
+    ok(/flushEdits: \(\) => nb\.saved\(\),/.test(call) && (call.match(/\bshown: /g) ?? []).length === 1 && /shown: \(path\) => entryShown\(path\)/.test(call), "…and a reconnect reads the entry's file again (and flushes its edits) only while the notebook shows it (#6279, #6278)"); }
   ok(/entryBar\?\.setPath\(kind === "cocalc" \? id\.slice\("cocalc:"\.length\) : ""\);/.test(src) && /entryBar = e\.bar \?\? null;/.test(src), "…and keeps the trust bar's Open in CoCalc on the document shown");
 }
 

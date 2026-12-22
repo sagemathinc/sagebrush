@@ -18,7 +18,7 @@ import {
 } from "../../sync-protocol/protocol.ts";
 import { FloorCache, admitted, floorWire, floorResult, isStaleBuild, releaseOf } from "./floors.ts";
 import { ackBatch, docCheck, patchRef, unwrap, type BatchOut, type ClaimOut, type FenceOut, type SessionIn, type SnapshotOut } from "./doc.ts";
-import { MAX_CK_HOLDS, RESERVE_MS } from "./checkpoint.ts";
+import { MAX_CK_HOLDS, RESERVE_MS as CK_RESERVE_MS } from "./checkpoint.ts";
 import { CLAIM_BOUNDS, DOC_CEILING, batchCharge, clientsCharge, docCaps, docCeiling, fieldsBytes, fixedCharge, snapshotCharge, snapshotsTableCharge, type DocCaps } from "./charge.ts";
 import { PULL_FIELDS, checkDocClaim, checkDocFence, checkFgen, checkPullStart, checkSnapshot, checkUpto, type DocClaim, type DocFence, type Snapshot } from "../../sync-protocol/doc-protocol.ts";
 import { agentOn, allowed, e2eOn, gate, gateOn, testMode, tieredOn, type SyncEnv } from "../../sync/env.ts";
@@ -146,7 +146,7 @@ const EMAIL_PLAN_TTL_MS = 15 * 60_000;
 // dry run)
 const DEV_LIMITS: Limits = { tier: "Dev", upgrade: { storage_bytes: null, max_file_bytes: null }, storage_bytes: 1 << 30, max_file_bytes: MAX_PUT, sync: { enabled: true, version_bytes: 256 << 20, read_bytes_per_day: 4 * 2 ** 30 } };
 /** How long an upload may take before its reservation is reaped (§5.4). */
-const RESERVE_MS = 3600_000;
+const UPLOAD_RESERVE_MS = 3600_000;
 /** Keys knownKeys checks in one statement (LIMIT-268-2). */
 const KNOWN_CHUNK = 100;
 /** Tickets issued a minute, per session and per account (LIMIT-6D6-3). */
@@ -2522,13 +2522,13 @@ export class SyncAccount extends DurableObject<SyncEnv> {
   private ensureCkHolds() {
     this.sql.exec(CK_HOLDS_DDL);
   }
-  /** Tests only: the reserve window (ms) for this object (the deployment's RESERVE_MS otherwise) */
+  /** Tests only: the reserve window (ms) for this object (the deployment's CK_RESERVE_MS otherwise) */
   private testReserve = 0;
   async testReserveMs(a: { ms: number }): Promise<void> {
     if (testMode(this.env)) this.testReserve = a.ms;
   }
   private reserveMs(): number {
-    return testMode(this.env) && this.testReserve > 0 ? this.testReserve : RESERVE_MS;
+    return testMode(this.env) && this.testReserve > 0 ? this.testReserve : CK_RESERVE_MS;
   }
   /** Tests only: a document's snapshot pins, and the account's held bytes (BH-0 r9 §6.4's physical liability) */
   async testCkPins(a: { doc: string }): Promise<{ pins: Row[]; held: number } | null> {
@@ -3109,7 +3109,7 @@ export class SyncAccount extends DurableObject<SyncEnv> {
       if (!this.fits(a.size, "file")) throw new SyncError("busy", "try again", { retry_after: 200 });
       const id = randomHex(16);
       const key = `s/${this.get("account_hash")!.slice(0, 32)}/${randomHex(18)}`;
-      const ends = now + (testMode(this.env) ? 3000 : RESERVE_MS);
+      const ends = now + (testMode(this.env) ? 3000 : UPLOAD_RESERVE_MS);
       this.sql.exec("INSERT INTO reservations (id, sha256, bytes, key, expires, ct_sha256) VALUES (?, ?, ?, ?, ?, ?)", id, a.sha256, a.size, key, ends, a.ct_sha256);
       this.addUsed(a.size);
       // (a dead upload's bytes come back at its end, even if nothing else happens here: LIMIT-7FB-1)

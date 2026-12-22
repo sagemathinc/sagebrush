@@ -2,6 +2,7 @@
 // nodes (textures, cached file contents and cyclic links never go through JSON).
 import * as THREE from "three";
 import { render as markdown } from "../../markdown.ts";
+import { cayley } from "./cayley.ts";
 import { editor } from "./code.ts";
 import { copyOwn, type WriteSpace } from "./files.ts";
 import { checkSpace, jsonSize, LIMITS } from "./read.ts";
@@ -12,8 +13,13 @@ import { SIGN, standY } from "./ground.ts";
 type Point = [number, number];
 const snap = (x: number) => Math.abs(x - Math.round(x)) < 0.23 ? Math.round(x) : Math.round(x * 100) / 100;
 
+const resultFields = ["output", "outputError", "displays", "png", "svg", "scene", "surface"];
+export function hasOutput(n) {
+  return resultFields.some(k => n[k] != null);
+}
 export function clearOutput(n) {
-  for (const k of ["output", "outputError", "displays", "png", "svg", "scene"]) delete n[k];
+  delete n.ranAt;
+  for (const k of resultFields) delete n[k];
 }
 
 // Keep the implicit programs in history without adding boards to the layout or
@@ -108,7 +114,7 @@ export function editSpace(root: HTMLElement, view) {
     if (!active) return;
     menu(false);
     const n = node(), e = edges()[edge];
-    part("text").disabled = !n || !["note", "code", "plot3d"].includes(n.kind) || !!n.cell;
+    part("text").disabled = !n || !["note", "code", "plot3d", "math"].includes(n.kind) || !!n.cell;
     part("link").disabled = !n || doc.nodes.length < 2;
     part("link").setAttribute("aria-pressed", String(linking));
     part("link").textContent = linking ? "Cancel link" : "Link";
@@ -148,15 +154,48 @@ export function editSpace(root: HTMLElement, view) {
     pick.blur();
   };
 
+  // Drawer runs live on displayed copies. Remember the newest run seen on each
+  // history node, so undo and redo bring back what was on screen for that
+  // revision, even after a save rewrote a later one. A fresh edit makes new
+  // nodes: it keeps only the run on screen, for the same object id and program.
+  let runs = new WeakMap<object, any>();
+  function record() {
+    doc.nodes.forEach((n, i) => {
+      const shown = view.nodes[i];
+      if (!view.runnable(n) || shown?.id !== n.id || typeof shown.ranAt !== "number") return;
+      if ((runs.get(n)?.ranAt ?? -Infinity) >= shown.ranAt) return;
+      const run = { ranAt: shown.ranAt };
+      for (const f of resultFields) if (shown[f] != null) run[f] = shown[f];
+      runs.set(n, run);
+    });
+  }
+  function withRuns(next) {
+    record();
+    const current = new Map();
+    for (const n of doc.nodes) if (runs.has(n)) current.set(n.id, n);
+    let carried = false;
+    const nodes = next.nodes.map(n => {
+      const same = current.get(n.id);
+      const candidates = [runs.get(n), same && same.text === n.text && same.lang === n.lang && same.code === n.code && same.mode === n.mode ? runs.get(same) : undefined];
+      const run = candidates.reduce((a, c) => c && (!a || c.ranAt > a.ranAt) ? c : a, undefined);
+      if (!run || (n.ranAt != null && run.ranAt <= n.ranAt)) return n;
+      const saved = { ...n };
+      clearOutput(saved);
+      Object.assign(saved, run);
+      carried = true;
+      return saved;
+    });
+    return carried ? { ...next, nodes } : next;
+  }
   function show(next, i, message) {
-    const prev = doc;
+    const prev = doc, displayed = withRuns(next);
     doc = next;
     index = i; edge = -1; linking = false;
-    view.render(doc, prev);
+    view.render(displayed, prev);
     if (doc.edges !== prev.edges || doc.nodes.length !== prev.nodes.length || doc.nodes.some((n, j) => n.title !== prev.nodes[j]?.title)) choices();
     refresh(message);
   }
-  function commit(next, i, message, draw = true) {
+  function commit(next, i, message, draw = true, request?: symbol) {
     if (loading) return false;
     try { checkSpace(view.display(fileData(next))); }
     catch (e) {
@@ -166,26 +205,38 @@ export function editSpace(root: HTMLElement, view) {
       else view.refused(error);
       return false;
     }
+    // Only consecutive edits of this request belong together. A manual edit
+    // or a save between worker runs must keep its own undo boundary.
+    const previous = past.at(-1);
+    const merge = request && previous?.request === request && doc !== clean && !saving;
+    const before = merge ? previous.before : doc;
     // Arrays share their unchanged objects. Budget the old references and the values retired
     // by this step against the reader's byte budget, keeping at least the last undo.
     const kept = new Set([...next.nodes, ...(next.edges ?? [])]);
-    const cost = [...doc.nodes, ...edges()].reduce((sum, x) => sum + 8 + (kept.has(x) ? 0 : jsonSize(x)), 0)
-      + (doc.tours !== next.tours ? jsonSize(doc.tours) : 0)
-      + (doc.textures !== next.textures ? jsonSize(doc.textures) : 0)
-      + (doc[programs] !== next[programs] ? jsonSize(doc[programs]) : 0);
-    past.push({ before: doc, after: next, from: index, to: i, cost });
+    const cost = [...before.nodes, ...(before.edges ?? [])].reduce((sum, x) => sum + 8 + (kept.has(x) ? 0 : jsonSize(x)), 0)
+      + (before.tours !== next.tours ? jsonSize(before.tours) : 0)
+      + (before.textures !== next.textures ? jsonSize(before.textures) : 0)
+      + (before[programs] !== next[programs] ? jsonSize(before[programs]) : 0);
+    if (merge) bytes -= past.pop().cost;
+    past.push({ before, after: next, from: merge ? previous.from : index, to: i, cost, request });
     bytes += cost;
     while (past.length > 1 && bytes > LIMITS.bytes) bytes -= past.shift().cost;
     future.length = 0;
     if (draw) show(next, i, message);
-    else { doc = next; status(); }
+    else { record(); doc = next; status(); }
     return true;
   }
-  function replace(i, patch, message, draw = true) {
+  function replace(i, patch, message, draw = true, request?: symbol) {
     const nodes = doc.nodes.slice();
-    nodes[i] = { ...nodes[i], ...patch };
-    if (view.runnable(nodes[i]) && (nodes[i].text !== doc.nodes[i].text || nodes[i].lang !== doc.nodes[i].lang)) clearOutput(nodes[i]);
-    return commit({ ...doc, nodes }, i, message, draw);
+    // Discard old displays before merging any output computed for the new program.
+    const old = nodes[i];
+    nodes[i] = { ...old };
+    const changed = old.kind === "math"
+      ? ("code" in patch && patch.code !== old.code) || ("mode" in patch && patch.mode !== old.mode)
+      : ("text" in patch && patch.text !== old.text) || ("lang" in patch && patch.lang !== old.lang);
+    if (view.runnable(old) && (changed || "output" in patch)) clearOutput(nodes[i]);
+    Object.assign(nodes[i], patch);
+    return commit({ ...doc, nodes }, i, message, draw, request);
   }
   function undo(redo = false) {
     const step = (redo ? future : past).pop();
@@ -222,19 +273,27 @@ export function editSpace(root: HTMLElement, view) {
       return Math.abs(x - a) < (w + ow) / 2 + 0.6 && Math.abs(z - b) < (d + od) / 2 + 2;
     });
   }
+  // Titles can fill gaps. Identity must survive deletion, history eviction and reopening.
+  function newId(kind: string) {
+    return kind + "-" + Array.from(crypto.getRandomValues(new Uint32Array(4)), x => x.toString(16).padStart(8, "0")).join("");
+  }
   function add(kind: string) {
     let k = 1;
     const prefix = kind === "note" ? "Note " : "Code ";
     const titles = new Set(doc.nodes.map((n) => n.title));
     while (titles.has(prefix + k)) k++;
-    // Titles can fill gaps. Identity must survive deletion, history eviction and reopening.
-    const id = kind + "-" + Array.from(crypto.getRandomValues(new Uint32Array(4)), x => x.toString(16).padStart(8, "0")).join("");
-    const n = { id, kind, title: prefix + k, text: "", ...(kind === "code" ? { lang: "python" } : {}) };
-    const dir = camera.getWorldDirection(new THREE.Vector3()), eye = camera.position;
+    const n = kind === "math"
+      ? { id: newId(kind), kind, title: "Cayley cubic", code: cayley, mode: "sage", resolution: 40, budget: 20 }
+      : { id: newId(kind), kind, title: prefix + k, text: "", ...(kind === "code" ? { lang: "python" } : {}) };
+    placeNew(n);
+  }
+  function placeNew(n, position?: [number, number, number], request?: symbol) {
+    if (position && (position.length !== 3 || !position.every(Number.isFinite))) throw Error("Invalid position");
+    const dir = camera.getWorldDirection(new THREE.Vector3()), eye = camera.getWorldPosition(new THREE.Vector3());
     const t = dir.y < -0.05 ? Math.max(8, (SIGN - eye.y) / dir.y) : 12;
     const x = snap(eye.x + t * dir.x), z = snap(eye.z + t * dir.z);
     // Square spiral from the sight, trying the closest spots first.
-    let a = x, b = z, dx = 0, dz = 3;
+    let a = position?.[0] ?? x, b = position?.[2] ?? z, dx = 0, dz = 3;
     for (let length = 1; !free(n, a, b); length++) {
       for (let side = 0; side < 2 && !free(n, a, b); side++) {
         for (let step = 0; step < length && !free(n, a, b); step++) {
@@ -244,11 +303,13 @@ export function editSpace(root: HTMLElement, view) {
         [dx, dz] = [dz, -dx];
       }
     }
-    const nodes = [...doc.nodes, { ...n, groundPosition: [snap(a), snap(b)], position: [a, 0, b] }];
-    commit({ ...doc, nodes }, nodes.length - 1, "Placed · Text to write, drag to move");
+    const at = position && !doc.room ? { position: [a, position[1], b] } : { groundPosition: [snap(a), snap(b)], position: [a, 0, b] };
+    const nodes = [...doc.nodes, { ...n, ...at }];
+    return commit({ ...doc, nodes }, nodes.length - 1, "Placed · Text to write, drag to move", true, request);
   }
   part("add").onclick = () => menu(!!kinds.hidden);
   part("note").onclick = () => add("note");
+  part("math").onclick = () => add("math");
   part("code").onclick = () => add("code");
 
   function move([x, z]: Point) {
@@ -337,7 +398,7 @@ export function editSpace(root: HTMLElement, view) {
   dialog.addEventListener("keydown", (e) => e.stopPropagation());
   dialog.oninput = () => { changed = true; status(); };
   function compose(copy = false) {
-    const n = node(), note = n?.kind === "note", shown = view.nodes[index];
+    const n = node(), note = n?.kind === "note", math = n?.kind === "math", shown = view.nodes[index];
     part("kind").textContent = copy ? "Save a copy in your files" : note ? "Markdown" : "Code";
     name.setAttribute("aria-label", copy ? "File name" : "Title");
     name.value = copy ? (file.split("/").pop() || "My space").replace(/\.space\.json$/i, "") + " copy" : n.title ?? n.id;
@@ -363,9 +424,9 @@ export function editSpace(root: HTMLElement, view) {
       value = () => ta.value;
       ta.focus();
     } else if (!copy) {
-      lang.replaceChildren(...view.languages.map((l) => new Option(l, l)));
+      lang.replaceChildren(...(math ? ["sage", "python"] : view.languages).map((l) => new Option(l, l)));
       lang.value = view.language(shown);
-      const ed = editor(draft, { value: shown.text, lang: lang.value, onRun: () => form.requestSubmit(), onChange: () => { changed = true; status(); } });
+      const ed = editor(draft, { value: math ? shown.code : shown.text, lang: lang.value, onRun: () => form.requestSubmit(), onChange: () => { changed = true; status(); } });
       draft.querySelector("textarea")!.setAttribute("aria-label", "Code");
       lang.onchange = () => { ed.lang = lang.value; };
       value = () => ed.value;
@@ -376,8 +437,8 @@ export function editSpace(root: HTMLElement, view) {
       if (loading) return;
       if (copy) { void persist(name.value.trim()); return; }
       const patch = { title: name.value,
-        ...(value() !== (shown.text ?? "") ? { text: value() } : {}),
-        ...(!note && lang.value !== view.language(shown) ? { lang: lang.value } : {}) };
+        ...(value() !== ((math ? shown.code : shown.text) ?? "") ? { [math ? "code" : "text"]: value() } : {}),
+        ...(!note && lang.value !== view.language(shown) ? { [math ? "mode" : "lang"]: lang.value } : {}) };
       if (Object.entries(patch).every(([key, v]) => n[key] === v) || replace(index, patch, "Text updated")) dismiss();
     };
   }
@@ -391,8 +452,9 @@ export function editSpace(root: HTMLElement, view) {
     apply.disabled = part("cancel").disabled = true;
     status();
     try {
-      const data = fileData(savingDoc, withPicture);
-      if (pictures.size) checkSpace(view.display(data));
+      const snapshot = withRuns(savingDoc);
+      const data = fileData(snapshot, withPicture);
+      checkSpace(view.display(data));
       if (copy !== undefined) {
         const made = await copyOwn(copy, data);
         file = made.path;
@@ -402,6 +464,9 @@ export function editSpace(root: HTMLElement, view) {
         dismiss();
       } else await write!(data);
       conflict = false;
+      // History and the clean marker share this document. Update just the
+      // revision written, even if another edit arrived during the write.
+      savingDoc.nodes = snapshot.nodes;
       clean = savingDoc;
       if (doc === clean) view.saved();
       warn("Saved · " + file);
@@ -475,7 +540,27 @@ export function editSpace(root: HTMLElement, view) {
     e.preventDefault();
   }, true);
 
+  // Agent changes use the same document as the tools above. Never redirect an open
+  // draft or drag to an object that just arrived, or edit the parent from a room.
+  function editable() {
+    if (loading) throw Error("Wait for the space to load");
+    if (!doc || toggle.hidden) throw Error("Return to an editable space first");
+    if (dialog.open || drag) throw Error("Finish the current edit first");
+  }
   return {
+    insert(data, position?: [number, number, number], request?: symbol) {
+      editable();
+      const id = newId(data.kind);
+      if (!placeNew({ ...data, id }, position, request)) throw Error("Cannot place this object within the space limits");
+      return id;
+    },
+    update(id: string, patch, request?: symbol) {
+      editable();
+      const i = doc.nodes.findIndex((n) => n.id === id), n = doc.nodes[i];
+      if (!n) throw new RangeError("Object no longer in the space");
+      if (n.cell || !(patch.lang ? ["code", "plot3d"].includes(n.kind) : n.kind === "note")) throw Error("Wrong object kind");
+      if (!replace(i, patch, "Object updated", true, request)) throw Error("Change exceeds the space limits");
+    },
     get active() { return active; },
     get dirty() { return dirty() || saving; },
     get saving() { return saving; },
@@ -484,7 +569,7 @@ export function editSpace(root: HTMLElement, view) {
       loading = on;
       if (on) stopDrag(false);
       tools.inert = dialog.inert = part("overlay").inert = part("patterns").inert = on;
-      toggle.disabled = part("add").disabled = part("note").disabled = part("code").disabled = apply.disabled = on;
+      toggle.disabled = part("add").disabled = part("note").disabled = part("code").disabled = part("math").disabled = apply.disabled = on;
       part("add").textContent = on ? "loading…" : "+ Add";
       apply.textContent = on ? "loading…" : preview.hidden && lang.hidden ? "Create" : "Apply";
       status();
@@ -498,7 +583,7 @@ export function editSpace(root: HTMLElement, view) {
       const program = doc[programs]?.find(p => p.id === n.id);
       if (!program || program.text !== n.text || program.lang !== n.lang) return;
       if (n.text === preset(n).text && n.lang === preset(n).lang) return;
-      pictures.set(n.id, { program, image: n.png ? { png: n.png } : { svg: n.svg } });
+      pictures.set(n.id, { program, image: { ranAt: n.ranAt, ...(n.png ? { png: n.png } : { svg: n.svg }) } });
     },
     get original() { return clean.textures ?? defaultBindings(clean[programs]); },
     reset(data, path, writer?: WriteSpace) {
@@ -506,7 +591,9 @@ export function editSpace(root: HTMLElement, view) {
       if (active) mode(false);
       if (dialog.open) dismiss();
       pictures.clear();
-      doc = clean = data.textures == null ? { ...data, [programs]: defaults(view.display(data).nodes) } : data;
+      // The page API may pass the same objects again; runs never cross a reopen.
+      runs = new WeakMap();
+      doc = clean = data.textures == null ? { ...data, [programs]: defaults(view.display(data).nodes) } : { ...data };
       file = path; write = writer;
       index = edge = -1;
       past.length = future.length = bytes = 0;
@@ -537,6 +624,9 @@ export function editSpace(root: HTMLElement, view) {
     code(i, n, modeChanged = false) {
       if (loading) return false;
       if (!doc || toggle.hidden) return;
+      if (doc.nodes[i]?.kind === "math") {
+        return replace(i, modeChanged ? { mode: n.mode } : { code: n.code }, "", false);
+      }
       const patch = modeChanged ? { lang: n.lang } : { text: n.text };
       if (i < 0) {
         const j = doc[programs]?.findIndex(p => p.id === n.id) ?? -1;
@@ -545,8 +635,10 @@ export function editSpace(root: HTMLElement, view) {
         extra[j] = { ...extra[j], ...patch };
         return commit({ ...doc, [programs]: extra, textures: doc.textures ?? defaultBindings(extra) }, index, "", false);
       }
-      if (doc.nodes[i]) return replace(i, patch, "", false);
-      return true;
+      // Generated directory objects come after the file's. Never write another object.
+      if (!doc.nodes[i]) return true;
+      if (doc.nodes[i].id !== n.id) return false;
+      return replace(i, patch, "", false);
     },
   };
 }

@@ -93,5 +93,7 @@ test("generic_small and hybrid don't count the curve, and agree with its count",
     "                bad.append((p, c, Q))\n" +
     "print(bad)\n");
   assert.equal(r.status, 0, r.stderr);
-  assert.equal(r.stdout.trim(), "2 2 NotImplementedError\n330 330\n[]");
+  // (order() over GF(2^127 - 1) counts the curve: its baby-step table, about 2^32.5 points, is refused against
+  // the memory figure on any host, #5441)
+  assert.equal(r.stdout.trim(), "2 2 SagebrushMemoryError\n330 330\n[]");
 });

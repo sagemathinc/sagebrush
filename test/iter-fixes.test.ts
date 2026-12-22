@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 
-// astra3's A27, A28, A31, A32 and map's strict, compared with CPython 3.14
+// the correctness review's A27, A28, A31, A32 and map's strict, compared with CPython 3.14
 // (test/iter_fixes_cases.py)
 const TEST = __dirname + "/../../test/";
 test("iterators as CPython's: itertools constructors, deque iteration and searches, min and max, map strict (iter_fixes_cases.py)", () => {

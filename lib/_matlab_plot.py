@@ -315,6 +315,7 @@ class Axes(GObj):
     def defaults(self):
         return {"XLim": np.array([[0.0], [1.0]]), "YLim": np.array([[0.0], [1.0]]), "ZLim": np.array([[-1.0], [1.0]]),
                 "XLimMode": _m.Char("auto"), "YLimMode": _m.Char("auto"), "ZLimMode": _m.Char("auto"),
+                "XLimitMethod": _m.Char("tickaligned"), "YLimitMethod": _m.Char("tickaligned"), "ZLimitMethod": _m.Char("tickaligned"),
                 "NextPlot": _m.Char("replace"), "XScale": _m.Char("linear"), "YScale": _m.Char("linear"), "ZScale": _m.Char("linear"),
                 "DataAspectRatio": np.array([[1.0], [1.0], [1.0]]), "ZTick": np.zeros((0, 0)), "ZTickMode": _m.Char("auto"),
                 "ZTickLabel": _m.Cell([], (0, 1)), "ZTickLabelMode": _m.Char("auto"),
@@ -407,6 +408,10 @@ class Axes(GObj):
             self.touch()
             return
         if k in ("XLimMode", "YLimMode", "ZLimMode"):
+            if (_m._istext(value) and _m._text(value) == "manual" and _m._text(self.props[k]) == "auto"):
+                # (automatic to manual: the limits frozen at their current value, the one the axes shows (tight to the
+                # data under axis tight or image), not the stored default, MathWorks' xlim manual)
+                self.props[k[:4]] = self.auto_limits(k[0])
             self.props[k] = value
             # (automatic limits on a linked axes: the axes it is linked to go automatic too, and all take the limits
             # of their data together, Codex train review on #12733)
@@ -463,6 +468,11 @@ class Axes(GObj):
             self.legend = None
             for k in ("XLimMode", "YLimMode", "ZLimMode", "CLimMode", "XTickMode", "YTickMode", "XTickLabelMode", "YTickLabelMode"):
                 self.props[k] = _m.Char("auto")
+            for k in ("XLimitMethod", "YLimitMethod", "ZLimitMethod"):
+                self.props[k] = _m.Char("tickaligned")
+            # (and the plot box's shape, as axis square left it, to its default, as DataAspectRatioMode is)
+            self.props["PlotBoxAspectRatio"] = np.array([[1.0], [1.0], [1.0]])
+            self.props["PlotBoxAspectRatioMode"] = _m.Char("auto")
             self.props["XScale"] = _m.Char("linear")
             self.props["YScale"] = _m.Char("linear")
             self.props["XDir"] = _m.Char("normal")
@@ -472,6 +482,9 @@ class Axes(GObj):
             for k in ("XGrid", "YGrid", "ZGrid"):
                 self.props[k] = _m.Char("off")
         self.touch()
+
+    def tight_method(self, axis):
+        return _m._text(self.props.get(axis.upper() + "LimitMethod", _m.Char("tickaligned"))) == "tight"
 
     def data_range(self, axis):
         axis = axis.lower()
@@ -495,6 +508,9 @@ class Axes(GObj):
         # axes is asked: TESTS on #8833, a 3-D surface linked with a 2-D line)
         tight = any(isinstance(c, Image) or (isinstance(c, Contour) and not (isinstance(c, Surface) and a.is3d())) or (type(c) is Bar and (axis.lower() == "x") != (_m._text(c.props["Horizontal"]) == "on"))
                     for a in group for c in a.children)
+        # (axis tight and axis image: the limit method 'tight', the limits still automatic, so they follow the data as
+        # it changes, MathWorks' XLimitMethod)
+        tight = tight or any(a.tight_method(axis) for a in group)
         if lo == hi:
             lo, hi = lo - 1, hi + 1
         elif not tight:
@@ -818,20 +834,26 @@ class Image(GObj):
         return {"CData": np.zeros((0, 0)), "XData": np.array([[1.0], [1.0]]), "YData": np.array([[1.0], [1.0]]),
                 "CDataMapping": _m.Char("direct"), "AlphaData": 1.0}
 
+    def edges(self, axis):
+        """the image's outer pixel edges along axis ('x': the columns, 'y': the rows), first then last: MathWorks'
+        XData/YData are the first and last pixel centres (descending ones turn the image), a scalar the first centre
+        with the pixels 1 apart; each pixel reaches half the centres' spacing past its centre"""
+        d = _m._dims(self.props["CData"])
+        v = _vec(self.props["XData" if axis == "x" else "YData"])
+        n = d[1] if axis == "x" else d[0]
+        if not v:
+            v = [1.0]
+        a = v[0]
+        b = v[-1] if len(v) > 1 else a + max(n - 1, 0)
+        half = abs(b - a) / (n - 1) / 2 if n > 1 else 0.5
+        s = -1.0 if b < a else 1.0
+        return a - s * half, b + s * half
+
     def extent(self, axis):
-        C = self.props["CData"]
-        d = _m._dims(C)
-        if axis == "x":
-            v = _vec(self.props["XData"])
-            n = d[1]
-        elif axis == "y":
-            v = _vec(self.props["YData"])
-            n = d[0]
-        else:
+        if axis not in ("x", "y"):
             return None
-        a, b = v[0], v[-1]
-        half = (b - a) / (n - 1) / 2 if n > 1 else 0.5
-        return (min(a, b) - half, max(a, b) + half)
+        e = self.edges(axis)
+        return (min(e), max(e))
 
     def crange(self):
         if _m._text(self.props["CDataMapping"]) != "scaled":
@@ -2888,6 +2910,16 @@ _FUNCS["grid"] = _onoff("grid")
 _FUNCS["box"] = _onoff("box")
 
 
+def _axis_tight(ax):
+    """axis tight: the x and y limits automatic, with the limit method 'tight' (MathWorks' XLimitMethod): the data's
+    extent as it is when they are read or drawn (an image's to its pixels' outer edges), not a snapshot of it"""
+    # (z too: MathWorks' axis tight and axis image set all three limit methods)
+    for k in ("XLim", "YLim", "ZLim"):
+        for b in [ax] + _linked(ax, k):
+            b.props[k[0] + "LimitMethod"] = _m.Char("tight")
+        ax.set_prop(k + "Mode", _m.Char("auto"))
+
+
 @_fn("axis")
 def axis_(nargout, args):
     if args and type(args[0]) is _m.HandleArr:
@@ -2900,21 +2932,38 @@ def axis_(nargout, args):
     for a in args:
         if _m._istext(a):
             t = _m._text(a).lower()
-            if t in ("equal", "image", "square"):
+            if t in ("equal", "image"):
+                # (MathWorks: "the same length for the data units along each axis", DataAspectRatio [1 1 1])
                 ax.props["DataAspectRatioMode"] = _m.Char("manual")
+                ax.props["DataAspectRatio"] = np.array([[1.0], [1.0], [1.0]])
                 if t == "image":
-                    ax.props["XLimMode"] = _m.Char("tight")
+                    # (MathWorks: axis image also "fit[s] the axes box tightly around the data": axis tight's limits,
+                    # the image's half pixel past its first and last centre included, and the plot box, not the
+                    # limits, takes their shape, _equal.  The limits were left at their stored [0 1] before, the
+                    # image drawn on the wrong x range, #15800)
+                    _axis_tight(ax)
+            elif t == "square":
+                # (MathWorks: "axis lines with equal lengths", the data units free: a square plot box, not equal units)
+                ax.props["PlotBoxAspectRatio"] = np.array([[1.0], [1.0], [1.0]])
+                ax.props["PlotBoxAspectRatioMode"] = _m.Char("manual")
             elif t == "tight":
-                for k in ("XLim", "YLim"):
-                    r = ax.data_range(k[0].lower())
-                    if r is not None and r[0] < r[1]:
-                        ax.props[k] = np.array([[r[0]], [r[1]]])
-                        ax.props[k + "Mode"] = _m.Char("manual")
-                        _sync_links(ax, k)
+                _axis_tight(ax)
+            elif t == "manual":
+                # (MathWorks: axis manual freezes the limits at their current values (axis tight manual: the tight
+                # ones), so data added later leaves them)
+                for k in ("XLimMode", "YLimMode") + (("ZLimMode",) if ax.is3d() else ()):
+                    ax.set_prop(k, _m.Char("manual"))
             elif t in ("auto", "normal", "fill"):
-                ax.set_prop("XLimMode", _m.Char("auto"))
-                ax.set_prop("YLimMode", _m.Char("auto"))
+                # (all three axes: MathWorks' axis auto makes every limit automatic and tick-aligned, z too after
+                # axis tight manual on a 3-D plot)
+                for k in ("XLim", "YLim", "ZLim"):
+                    ax.props[k[0] + "LimitMethod"] = _m.Char("tickaligned")
+                    for b in _linked(ax, k):
+                        b.props[k[0] + "LimitMethod"] = _m.Char("tickaligned")
+                    ax.set_prop(k + "Mode", _m.Char("auto"))
                 ax.props["DataAspectRatioMode"] = _m.Char("auto")
+                if t != "auto":
+                    ax.props["PlotBoxAspectRatioMode"] = _m.Char("auto")
             elif t == "off":
                 ax.props["Visible"] = _m.Char("off")
             elif t == "on":
@@ -3176,14 +3225,6 @@ def _linked(ax, k):
     """the other axes whose limit k (XLim, YLim, ZLim) is linked to ax's"""
     d = k[0].lower()
     return [b for ln in _links if ln[1] == d and any(a is ax for a in ln[0]) for b in ln[0] if b is not ax and b.valid]
-
-
-def _sync_links(ax, k):
-    """after ax's limit k changed other than by setting it (axis tight): its linked axes take the same limit"""
-    for b in _linked(ax, k):
-        b.props[k] = _m.cp(ax.props[k])
-        b.props[k + "Mode"] = _m.Char("manual")
-        b.touch()
 
 
 def _aspect(prop):
@@ -3609,11 +3650,30 @@ def render(fig):
     return mfig
 
 
-def _equal(mx):
-    """An equal aspect as MATLAB's axes keep it: the box stays, the ranges
-    widen to its shape (matplotlib's adjustable='box' would shrink the box)."""
+def _equal(mx, ax=None):
+    """An equal aspect as MATLAB's axes keep it: with a limit automatic (the
+    usual tick-aligned method), the box stays and the ranges widen to its shape
+    (matplotlib's adjustable='box' would shrink the box).  A 2-D axes ax whose
+    x and y limits are both fixed, set (xlim, ylim, axis([...])) or tight to the
+    data (axis image, axis tight), keeps them and its plot box shrinks to their
+    shape, centred where it was: MathWorks' axes with the limits and
+    DataAspectRatio both given adjust the plot box, and axis image "fit[s] the
+    axes box tightly around the data" (#15800)."""
+    if ax is not None and all(_m._text(ax.props[k + "LimMode"]) == "manual" or ax.tight_method(k) for k in "XY"):
+        mx.set_aspect("equal", adjustable="box")
+        return
     mx.set_aspect("equal")
     mx._opts["_adjustable"] = "_widen"
+
+
+def _plot_box(mx, ax, xl, yl):
+    """a 2-D axes' PlotBoxAspectRatio set (axis square, pbaspect): its box takes that shape, centred, the limits kept"""
+    pb = _vec(ax.props["PlotBoxAspectRatio"])
+    log = lambda k: _m._text(ax.props[k + "Scale"]) == "log"
+    span = lambda l, lg: abs(math.log10(l[1]) - math.log10(l[0])) if lg and l[0] > 0 and l[1] > 0 else abs(l[1] - l[0])
+    sx, sy = span(xl, log("X")), span(yl, log("Y"))
+    if len(pb) >= 2 and pb[0] > 0 and pb[1] > 0 and sx > 0 and sy > 0:
+        mx.set_aspect(pb[1] / pb[0] * sx / sy, adjustable="box")
 
 
 def _set_title(ax, mx):
@@ -3763,7 +3823,9 @@ def _draw_axes(ax, mx, mfig):
     if _m._text(ax.props["XGrid"]) == "on" or _m._text(ax.props["YGrid"]) == "on":
         mx.grid(True)
     if _m._text(ax.props["DataAspectRatioMode"]) == "manual":
-        _equal(mx)
+        _equal(mx, ax)
+    elif _m._text(ax.props.get("PlotBoxAspectRatioMode", _m.Char("auto"))) == "manual":
+        _plot_box(mx, ax, xl, yl)
     if _m._text(ax.props["Visible"]) == "off":
         mx.axis("off")
     if ax.legend is not None and _m._text(ax.legend.props["Visible"]) == "on":
@@ -4062,11 +4124,7 @@ def _draw_image(c, mx, cmap, clim):
     from matplotlib.pyplot import _png_url
     C = c.props["CData"]
     d = _m._dims(C)
-    xs = _vec(c.props["XData"])
-    ys = _vec(c.props["YData"])
     nr, nc = d[0], d[1]
-    hx = (xs[-1] - xs[0]) / (nc - 1) / 2 if nc > 1 else 0.5
-    hy = (ys[-1] - ys[0]) / (nr - 1) / 2 if nr > 1 else 0.5
     A = _m._farr(C).real
     if len(d) == 3 and d[2] == 3:
         scale = 255.0 if _m.class_(C) == "uint8" else (65535.0 if _m.class_(C) == "uint16" else 1.0)
@@ -4089,9 +4147,12 @@ def _draw_image(c, mx, cmap, clim):
         for r in cmap.M:
             palette.append(tuple(max(0, min(255, int(round(float(v) * 255)))) for v in r) + (255,))
         url = _png_url(k, palette)
-    x0, x1 = xs[0] - hx, xs[-1] + hx
-    ytop, ybot = _fy(ys[0] - hy), _fy(ys[-1] + hy)
-    mx._add(GImage(url, x0, x1, min(ytop, ybot), max(ytop, ybot), what="image %d by %d" % (nr, nc), pixelated=True))
+    # (the first column at the first x edge and the first row at the first y edge, wherever the axes' directions put
+    # them: descending XData or YData turn the picture, and so does axis xy, row 1 then at the bottom)
+    x0, x1 = c.edges("x")
+    y0, y1 = (_fy(e) for e in c.edges("y"))
+    mx._add(GImage(url, min(x0, x1), max(x0, x1), min(y0, y1), max(y0, y1), what="image %d by %d" % (nr, nc), pixelated=True,
+                   first_col_x=x0, first_row_y=y0))
 
 
 # ------------------------------------------------------------------ 3-D: MATLAB's view, drawn in 2-D

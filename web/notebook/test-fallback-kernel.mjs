@@ -5,7 +5,8 @@
 // cell; a remote interpreter doesn't take a fallback language's cells; the run's options (key, private names, cells
 // above, scoped names) reach the runtime; a restart (history replay) restarts the runtime and makes outputs stale;
 // Stop interrupts with variables kept, skips what was queued, restarts a run that doesn't stop, and ends a cell once;
-// choosing the language starts its runtime; output is capped; R's stale marks survive switching notebooks.
+// choosing the language starts its runtime; output is capped; R's stale marks survive switching notebooks; GNU R's Run
+// all stops at a cell that fails.
 // The runtimes themselves (Pyodide, webR, from their CDNs): web/fallback/test-fallback-runtimes.mjs.
 //   CHROME=google-chrome bun web/notebook/test-fallback-kernel.mjs
 import { spawn } from "node:child_process";
@@ -24,6 +25,7 @@ const check = (ok, what, detail) => { checks++; if (!ok) fails.push(what + (deta
 try {
   writeFileSync(join(site, "entry.js"), [
     `export { createNotebook } from ${J(join(web, "notebook/notebook.js"))};`,
+    `export const registerOctaveNames = () => import(${J(join(here, "octave-names.js"))});`,
     `export { FallbackKernel, routeFallback, fallbackOf, restartFallbacks } from ${J(join(web, "notebook/fallback-kernel.js"))};`,
   ].join("\n"));
   const b = await Bun.build({ entrypoints: [join(site, "entry.js")], outdir: site, naming: "all.js", target: "browser", format: "esm" });
@@ -54,7 +56,30 @@ try {
   await send("Runtime.enable");
   await send("Page.navigate", { url: `http://127.0.0.1:${server.port}/` });
   for (let i = 0; i < 200 && !(await ev("window.ready === true").catch(() => false)); i++) await sleep(50);
+  await ev("prepareTabs()");
+  for (const type of ["keyDown", "keyUp"]) await send("Input.dispatchKeyEvent", { type, key: "Tab", code: "Tab", windowsVirtualKeyCode: 9 });
+  const cold = await ev("cold()");
+  check(J(cold) === J(["my_lo    ", 0]), "Tab before a run indents without starting a runtime", cold);
+  const tabs = await ev("tabs()");
+  check(tabs.name === "first\nmy_long_name", "Tab sends only the current line and inserts its match", tabs);
+  check(tabs.empty === "unknown", "a capable completer with no match leaves the input alone", tabs);
+  check(tabs.error === "error    " && tabs.timeout === "timeout    " && tabs.rejected === "reject    ", "failed, timed out and rejected questions indent", tabs);
+  check(tabs.changed === "changed", "a stale timeout never indents edited text", tabs);
+  check(tabs.busy === "my_lo    " && J(tabs.lines.slice(0, 4)) === J(["my_lo", "unknown", "timeout", "error"]), "a busy runtime is never asked", tabs);
+  check(tabs.pair === "pair", "a common prefix never ends in half a character (a surrogate pair kept whole)", J(tabs.pair));
+  check(tabs.wide === "wide_", "Tab inserts the common prefix of every match, not only of those listed (500 at most)", tabs.wide);
+  const tq = tabs.queue;
+  check(J(tq.second) === "{}" && tq.secondMs < 50 && J(tq.third) === "{}" && J(tq.fourth?.matches) === J(["my_long_name"]) && tq.firstTab === "timeout    " && J(tabs.lines.slice(4)) === J(["timeout", "my_lo", "wide", "pair"]), "a question while another is in the runtime (past its deadline too) is declined at once, never queued", tq);
+  check(tabs.context?.key === "c1" && tabs.context?.mangle === false && tabs.context?.above === null, "a question carries its cell's run options (key, mangle, above)", tabs.context);
+  check(tabs.sage === "print", "Sage Tab still asks the inner interpreter", tabs);
   const r = await ev("window.run()", 60000);
+  const missing = r.octaveMissing;
+  check(missing.state === "failed" && /GNU Octave: renaming scoped identifiers is unavailable/.test(missing.out) && missing.forgetError,
+    "Octave without the lexer: scoped code and a scoped forget alone fail clearly", missing);
+  check(J(missing.sent) === J(["disp(1)"]), "Octave without the lexer: only the plain cell reaches the runtime", missing);
+  check(r?.octave === "k__sb2__ = [1 2]'; # kʹ2\n%{\nkʹ2\n%}\ndisp('kʹ2'); disp(k__sb2__)", "Octave: only identifiers change across transpose, comments and strings", r?.octave);
+  check(J(r.octaveScoped) === J({ k__sb2__: "k" }) && J(r.octaveForget) === J(["old__sb10__", "x"]),
+    "Octave: scoped output and forgotten names use the same spelling", r);
   const s = r?.separate;
   check(s?.a === "42" && /NameError/.test(s?.b) && s?.bState === "failed", "separate notebooks: one defines v, the other doesn't see it (NameError, failed)", s);
   check(s?.two === true && s?.same === true && s?.routerOfRouter === true && s?.inner === 0, "…each interpreter's router has its own fallback kernel, the same router for the same interpreter, a router never routed again; Sagebrush's interpreter asked nothing", s);
@@ -62,6 +87,13 @@ try {
   const e = r?.errors;
   check(e?.failed === "failed" && e?.ok === "ok" && /ValueError/.test(e?.text), "errors: a run that raises fails its cell (not only stderr); one that succeeds is ok", e);
   check(e?.r === "failed", "…in R (GNU R) too", e);
+  check(J(e?.rMark) === "[true,true]" && J(e?.pyMark) === "[false,false]", "…GNU R's raised cell marked failed, its class and its metadata (sagebrush.failed); CPython's not so", e);
+  check(J(e?.rStopped) === "[false,false]", "…a GNU R run that is interrupted isn't marked failed", e);
+  const gr = r?.gnurRunAll;
+  check(J(gr?.staleKept) === J(["1", true, "stale"]), "…and a skipped cell below cells that ran again keeps its output, marked stale", gr);
+  const gq = r?.gnurQueued;
+  check(gq?.lang === "7" && /NameError/.test(gq?.inB) && gq?.inA === "42" && gq?.edited === "2" && J(gq?.blankTyped) === J(["[ ]", "7"]), "GNU R's Run all runs what it queued: in R though the page switched to Python, in its own notebook's runtime though another notebook was opened, as written though edited meanwhile, a blank cell typed into meanwhile not run", gq);
+  check(J(gr?.before) === J(["[2]1", "[3]1"]) && J(gr?.after) === J(gr?.before) && gr?.first === "failed", "GNU R's Run all stops at a cell that fails: the cells after it keep their outputs and counts", gr);
   check(J(r?.streams) === J(["prefix", "suffix"]), "streams: a partial line stays in its own run's cell", r?.streams);
   const m = r?.remote;
   check(m?.out === "7" && J(m?.inner) === J([]) && m?.state === "ok", "routing: with a remote interpreter selected, a fallback language's cells run in the browser's runtime, never sent to the remote one", m);
@@ -85,14 +117,33 @@ try {
   const rf = r?.restartFallbacks;
   check(J(rf?.inner) === J(["1", true]) && J(rf?.router) === J(["1", true]) && J(rf?.remote) === J(["1", true]) && rf?.none === true, "restartFallbacks: through the interpreter or its router (a remote interpreter's too) the fallback runtime restarts; with none made, nothing", rf);
   check(r?.rStop?.ms < 1000 && r?.rStop?.state === "stale" && r?.rStop?.staleAfter === true, "R: Stop restarts a run it can't interrupt at once (not after the 5 s wait), every output stale, the stopped one too", r?.rStop);
+  const reason = "R (webR) stopped with an error: unreachable. The R session was restarted; run the cells again.";
+  const title = "The R session was restarted after an error. Run the cells you need again.";
+  const stopped = "Stopped: the runtime restarted after an error in an earlier cell";
+  check(J(r.ordinary) === J(["ValueError: boom", "", 0, "1"]), "R: ordinary failure leaves no restart tooltip and keeps variables", r.ordinary);
+  check(J(r.trap.stopped) === J([[reason, title], [stopped, title]]) && r.trap.restarts === 1 && /NameError/.test(r.trap.fresh),
+    "R: trap and queued cell explain the restart in their timing tooltips, with a fresh session afterwards", r.trap);
+  check(J(r.lateTrap.stopped) === J([reason, stopped]) && r.lateTrap.restarts === 1 && /NameError/.test(r.lateTrap.fresh),
+    "R: a trap after the Tab deadline is explained on the asking cell and stops the queue", r.lateTrap);
+  check(J(r.remove) === J(["", "", reason, 1]), "R: a standalone removal reports a trap only on its surviving owner", r.remove);
+  check(r.clearedState === "not run", "R: clearing outputs cannot make a cancelled registration look successful", r.clearedState);
+  check(r.reactiveTrap[0] === reason && !r.reactiveTrap[1].length && /NameError/.test(r.reactiveTrap[2]),
+    "R: a run trap cancels a directly queued reactive run, with a fresh session afterwards", r.reactiveTrap);
+  check(r.otherDoc === "", "R: a completion trap never writes to another document with the same cell id", r.otherDoc);
+  check(/did not stop when interrupted/.test(r.rStop.title), "R: a real Stop retains the interrupt explanation", r.rStop);
+
   check(errors.length === 0, "no page errors", errors);
   // The page's own wiring (web/index.html, which this suite doesn't load): checked in its source.
   const page = readFileSync(join(web, "index.html"), "utf8");
+  check(page.includes('import "./notebook/octave-names.js"'), "the notebook page registers Octave renaming");
   const recompute = page.slice(page.indexOf("async function recompute("), page.indexOf("async function recompute(") + 1200);
   check(/restartFallbacks\(nb\.kernel\)/.test(recompute) && /restartFallbacks\(kernel\)/.test(recompute), "the page: a recomputed version restarts the fallback runtimes of the notebook's interpreter (a remote one too) and the page's", recompute.slice(0, 300));
-  check(/const makeFallback = \(\) => new FallbackKernel\(/.test(page) && /routeFallback\(k, makeFallback\)/.test(page), "the page: every interpreter given to the notebook is routed, each with a new fallback kernel");
+  const router = readFileSync(join(here, "fallback-kernel.js"), "utf8");
+  check(/nb\.setKernel = \(k, o\) => set\.call\(nb, routeNotebookKernel\(k, kernel, fallbackStores\), o\)/.test(page) &&
+    /routeFallback\(inner, \(\) => new FallbackKernel\(\{ files \}\)\)/.test(router),
+    "the page: each interpreter gets its own fallback kernel with the notebook's file store");
   check((page.match(/o\.kernel\.close\(\);\s*restartFallbacks\(o\.kernel\)/g) ?? []).length === 2, "the page: an interpreter closed (evicted, or all at once) ends its fallback runtimes too");
-  check(/if \(isFallbackMode\(m\) \|\| FALLBACK_ON\) offerFallbacks\(\);\s*else for \(const o of \[\.\.\.modeEl\.options\]\) if \(isFallbackMode\(o\.value\)\) o\.remove\(\);/.test(page), "the page: with the flag off, the options leave every notebook not using one");
+  check(/if \(isFallbackMode\(m\) \|\| FALLBACK_ON\) offerFallbacks\(m\);\s*else for \(const o of \[\.\.\.modeEl\.options\]\) if \(isFallbackMode\(o\.value\)\) o\.remove\(\);/.test(page), "the page: with the flag off, the options leave every notebook not using one");
 } catch (e) {
   check(false, "the run threw: " + String(e?.stack ?? e).slice(0, 600));
 } finally {

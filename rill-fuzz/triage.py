@@ -107,7 +107,9 @@ def downstream(view, flow):
         stmt["upstream"] = upstream
         if stmt["cls"] != "Match" and upstream:
             stmt["cls"], stmt["action"] = "Dependent", "count"
-        if stmt["cls"] != "Match" or upstream:
+        # (an Error text producer still bound the same value on both sides: only the
+        # message wording differs, so its readers are compared, not excused)
+        if stmt["cls"] not in ("Match", "Error text") or upstream:
             tainted |= binds
 
 

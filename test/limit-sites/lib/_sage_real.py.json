@@ -104,10 +104,50 @@
   "owner": "Sage kernel",
   "reason": "a complex value past the doubles: CC's numbers are doubles in Sagebrush, so a log_gamma whose part leaves them is refused rather than given as an infinity (an unsupported case, not a cap)"
  },
+ "lib/_sage_real.py :: _certified_n :: except NotImplementedError: #0": {
+  "class": "coverage",
+  "owner": "symbolic numerical evaluation",
+  "reason": "Preserve the 53-bit complex field's refusal when a component cannot be represented exactly as a double."
+ },
+ "lib/_sage_real.py :: _certified_n :: if w == limit: #0": {
+  "class": "coverage",
+  "owner": "symbolic numerical evaluation",
+  "reason": "Ziv refinement within the existing real field precision range. Refuse when the endpoints still round differently."
+ },
+ "lib/_sage_real.py :: _certified_n :: limit = min(_EXACT_BITS, 64 * prec) #0": {
+  "class": "coverage",
+  "owner": "symbolic numerical evaluation",
+  "reason": "Ziv refinement within the existing real field precision range. Refuse when the endpoints still round differently."
+ },
+ "lib/_sage_real.py :: _certified_n :: raise NotImplementedError(\"cannot certify numerical approximation to %s bits at %s working bits\" % (prec, w)) #0": {
+  "class": "coverage",
+  "owner": "symbolic numerical evaluation",
+  "reason": "Ziv refinement within the existing real field precision range. Refuse when the endpoints still round differently."
+ },
+ "lib/_sage_real.py :: _certified_n :: raise NotImplementedError(\"the value %s is past the range of CC's numbers, which are doubles in Sagebrush\" % (z,)) #0": {
+  "class": "coverage",
+  "owner": "symbolic numerical evaluation",
+  "reason": "Preserve the 53-bit complex field's refusal when a component cannot be represented exactly as a double."
+ },
+ "lib/_sage_real.py :: _certified_n :: w = min(limit, 2 * w) #0": {
+  "class": "coverage",
+  "owner": "symbolic numerical evaluation",
+  "reason": "Ziv refinement within the existing real field precision range. Refuse when the endpoints still round differently."
+ },
+ "lib/_sage_real.py :: _certified_n :: w = min(limit, prec + 24) #0": {
+  "class": "coverage",
+  "owner": "symbolic numerical evaluation",
+  "reason": "Ziv refinement within the existing real field precision range. Refuse when the endpoints still round differently."
+ },
  "lib/_sage_real.py :: _complex_result :: except NotImplementedError: #0": {
   "class": "none",
   "owner": "Sage-mode real numbers (MPFR's exponent range)",
   "reason": "a 53-bit complex result past the double range kept as the MP element, with MPFR's exponents, as Sage's: no refusal, no cap"
+ },
+ "lib/_sage_real.py :: _ev :: if name == \"max\" and not cx: #0": {
+  "class": "none",
+  "owner": "Sage numerics",
+  "reason": "Symbolic maximum evaluation."
  },
  "lib/_sage_real.py :: _log_abs_cr :: raise NotImplementedError(\"log|z| correctly rounded to %d bits is not decided in sagebrush yet\" % R._prec) #0": {
   "class": "coverage",
@@ -118,6 +158,11 @@
   "class": "coverage",
   "owner": "Sage kernel",
   "reason": "fail-closed Ziv check of log_gamma's principal branch at a negative real: a real part whose correct rounding is not decided after _ZIV_CHECK_TRIES doublings of the working precision is refused, never guessed; not a resource cap"
+ },
+ "lib/_sage_real.py :: _nearest_double :: raise NotImplementedError(\"%s of a number beyond the range of doubles is not available in sagebrush yet\" % what) #0": {
+  "class": "coverage",
+  "owner": "Sage-mode complex numbers (CC's double range)",
+  "reason": "CC's numbers are doubles: a part that a double can't hold at 53 bits (past 2^1024, or a subnormal that would lose bits) is refused, not rounded off; Sage's CC holds it (MPFR's exponents): an unsupported range, not a cap"
  },
  "lib/_sage_real.py :: _real_complex_pow :: if _cpow_scale(a, b) >= _CPOW_SCALE_MAX: #0": {
   "class": "2+3",

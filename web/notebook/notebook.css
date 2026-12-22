@@ -40,6 +40,13 @@
 .sbnb .cell.markdown .runb::after { content: "Show"; }
 .sbnb .cell.running .runb::after, .sbnb .cell.queued .runb::after { content: "Stop"; }
 .sbnb .cell:hover .n, .sbnb .cell.active .n, .sbnb .cell.running .n, .sbnb .cell.queued .n { visibility: hidden; }
+/* Leave room beside the prompt for Run and Stop without adding a row to every cell. */
+.sbnb .cell .gutter .n.position { visibility: visible; }
+@media screen {
+  .sbnb:not(.readonly) .cells:has(.n.position) .cell { grid-template-columns: auto minmax(0, 1fr); }
+  .sbnb:not(.readonly) .cells:has(.n.position) .gutter { min-width: calc(var(--gutter) + 36px); padding-left: 40px; }
+  .sbnb .cell .gutter .n.position + .runb { left: 4px; right: auto; }
+}
 /* one cell's controls at a time: while the mouse is over another cell, the
    active cell's toolbar and run button give way (a running cell keeps its ring) */
 .sbnb .cells:hover .cell.active:not(:hover) .head { visibility: hidden; }
@@ -71,7 +78,9 @@
 .sbnb .cell.dragging { opacity: .4; }
 .sbnb .addend { display: flex; justify-content: center; gap: 8px; margin: 26px 0 0; }
 .sbnb .addend button { font-size: 13px; padding: 3px 14px; border-radius: 14px; color: var(--muted); }
-.sbnb.readonly .addend, .sbnb.readonly .cell .adder, .sbnb.readonly .cell .head, .sbnb.readonly .cell .runb, .sbnb.readonly .cell .n { display: none; }
+.sbnb.readonly .addend, .sbnb.readonly .cell .adder, .sbnb.readonly .cell .head, .sbnb.readonly .cell .runb, .sbnb.readonly .cell .n:not(.position) { display: none; }
+/* (run-only: nothing to edit, but each cell's Run and its count stay, #6276) */
+.sbnb.runonly .addend, .sbnb.runonly .cell .adder, .sbnb.runonly .cell .head { display: none; }
 
 /* the editor: a transparent textarea over its syntax-highlighted copy */
 .sbnb .ed { position: relative; background: var(--edbg); border: 1px solid var(--line); border-radius: 4px; }

@@ -12,11 +12,11 @@
 //   - the 70-agent scenario: the hosts page shows at most 15 agents, and every page draws.
 //   CHROME=chromium bun web/agents/pilot/test-pilot.mjs
 import { spawn, spawnSync } from "node:child_process";
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { CHROME_START_MS, devtoolsPort, devtoolsTargets } from "../../test-port.mjs";
 import { buildSite, siteFile } from "./serve.ts";
-import { CHROME_START_MS, devtoolsPort } from "../../test-port.mjs";
 
 const here = new URL(".", import.meta.url).pathname;
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -36,8 +36,9 @@ const base = `http://127.0.0.1:${server.port}`;
 let chrome, ws;
 try {
   chrome = spawn(process.env.CHROME ?? "chromium", ["--headless", "--no-sandbox", "--remote-debugging-port=0", `--user-data-dir=${profile}`, "--window-size=1280,900", "about:blank"], { stdio: "ignore", detached: true });
+  // (the port once Chrome has written its whole line, then its targets once its listener answers: #13411)
   const port = await devtoolsPort(profile, CHROME_START_MS, { child: chrome });
-  const targets = await (await fetch(`http://127.0.0.1:${port}/json`, { signal: AbortSignal.timeout(5000) })).json();
+  const targets = await devtoolsTargets(port);
   ws = new WebSocket(targets.find((t) => t.type === "page").webSocketDebuggerUrl);
   await new Promise((ok, no) => { ws.onopen = ok; ws.onerror = no; setTimeout(() => no(new Error("socket")), 5000); });
   let n = 0; const pending = new Map(), errors = [];

@@ -7,7 +7,7 @@ use crate::{
 use jiff::Timestamp;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 const VOLUME: &str = "/volume";
 const FILE_LIMIT: usize = 64 * MIB; // cloud-core.ts MAX_FILE_BYTES
@@ -295,20 +295,31 @@ impl Repo {
         if n.kind != "file" {
             return Err(Unsupported);
         }
-        if n.size > FILE_LIMIT as u64 {
+        self.bytes(n.size, &n.content, fetch, &mut cache).await
+    }
+
+    // A file's bytes from its chunk list, each chunk checked, the total exactly its size.
+    async fn bytes(
+        &self,
+        size: u64,
+        content: &Option<Vec<String>>,
+        fetch: &mut impl Fetch,
+        cache: &mut Cache,
+    ) -> Result<Vec<u8>> {
+        if size > FILE_LIMIT as u64 {
             return Err(TooLarge);
         }
         let mut out = Vec::new();
-        for id in n.content.iter().flatten() {
+        for id in content.iter().flatten() {
             let part = cache
                 .get(&self.key, &self.index, fetch, Kind::Data, id)
                 .await?;
-            if out.len() + part.len() > n.size as usize {
+            if out.len() + part.len() > size as usize {
                 return Err(CorruptBlob);
             }
             out.extend(part);
         }
-        if out.len() != n.size as usize {
+        if out.len() != size as usize {
             return Err(CorruptBlob);
         }
         Ok(out)
@@ -353,7 +364,7 @@ impl Repo {
                         if n.kind == "dir" {
                             dirs[i] = n.subtree;
                         } else {
-                            leaves[i] = Some((n.view(&name)?, n.content));
+                            leaves[i] = Some((n.view(&name)?, n.content, n.size, n.kind == "file"));
                         }
                     }
                 }
@@ -363,6 +374,21 @@ impl Repo {
                 if leaves[0] == leaves[1] {
                     continue;
                 }
+                // The same file under other chunk boundaries (another writer's chunker: the CLI's content-defined
+                // chunks against this core's fixed 1 MiB ones) is no change: with equal metadata and size, compare
+                // the bytes (sagebrush#13606).  Any error reading either is the diff's error, never "unchanged"; a file
+                // over the read limit isn't compared and stays "changed", as before.
+                if let [Some((v0, c0, s0, true)), Some((v1, c1, s1, true))] = &leaves
+                    && v0 == v1
+                    && s0 == s1
+                    && c0 != c1
+                    && *s0 <= FILE_LIMIT as u64
+                {
+                    let a = self.bytes(*s0, c0, fetch, &mut cache).await?;
+                    if a == self.bytes(*s1, c1, fetch, &mut cache).await? {
+                        continue;
+                    }
+                }
                 let kind = if leaves[0].is_none() {
                     "added"
                 } else if leaves[1].is_none() {
@@ -371,7 +397,7 @@ impl Repo {
                     "changed"
                 };
                 let mut row = json!({"path":path,"kind":kind});
-                if let Some((node, _)) = leaves[1].take() {
+                if let Some((node, ..)) = leaves[1].take() {
                     row["node"] = node;
                 }
                 result.push(row);
@@ -428,10 +454,18 @@ impl Repo {
         // One final change per path (the last wins), then every delete before every
         // write, so the result never depends on the order of distinct paths.
         let mut last: BTreeMap<String, usize> = BTreeMap::new();
+        // (paths this batch wrote before its final change to them: a final delete of one undoes the batch's own
+        // file, so over a directory it leaves the directory alone, sagebrush#13581)
+        let mut wrote_before: BTreeSet<String> = BTreeSet::new();
         for (i, c) in changes.iter().enumerate() {
             check(&c.path)?;
             if c.mode.is_some_and(|m| m > 0o7777) {
                 return Err(Unsupported);
+            }
+            if let Some(&j) = last.get(&c.path) {
+                if changes[j].bytes.is_some() {
+                    wrote_before.insert(c.path.clone());
+                }
             }
             last.insert(c.path.clone(), i);
         }
@@ -481,6 +515,10 @@ impl Repo {
                 let next = dirs.len();
                 let node = dirs[at].tree.get_mut(part).unwrap();
                 if node.kind != "dir" {
+                    // (a delete under a file is a delete of a missing path: nothing to do, as in the stand-in)
+                    if c.bytes.is_none() {
+                        continue 'changes;
+                    }
                     return Err(Unsupported);
                 }
                 if let Some(child) = node.child {
@@ -501,15 +539,38 @@ impl Repo {
                 });
                 at = next;
             }
-            // A directory this batch emptied may become a file; any other directory may not.
+            // A directory this batch emptied may become a file; any other directory may not.  Emptied counts
+            // nested directories too: what's left in it is only directories this batch emptied (sagebrush#13615).
+            // An empty directory counts only if this batch removed something from it: a delete of a missing
+            // path loads the directories on its way without touching them, and an untouched empty directory
+            // is still content.  Iterative, so any nesting depth is a plain loop, never a stack overflow.
+            fn hollow(dirs: &[Branch], i: usize) -> bool {
+                let mut stack = vec![i];
+                while let Some(i) = stack.pop() {
+                    if dirs[i].tree.is_empty() && !dirs[i].removed {
+                        return false;
+                    }
+                    for n in dirs[i].tree.values() {
+                        match (n.kind == "dir", n.child) {
+                            (true, Some(j)) => stack.push(j),
+                            _ => return false,
+                        }
+                    }
+                }
+                true
+            }
             let emptied = dirs[at]
                 .tree
                 .get(name)
                 .and_then(|n| n.child)
-                .is_some_and(|i| dirs[i].tree.is_empty());
+                .is_some_and(|i| hollow(&dirs, i));
             let tree = &mut dirs[at].tree;
             if let Some(old) = tree.get(name) {
                 if old.kind == "dir" && !(emptied && c.bytes.is_some()) {
+                    // (this batch wrote a file here first, and the delete only undoes it: the directory stays)
+                    if c.bytes.is_none() && wrote_before.contains(&c.path) {
+                        continue 'changes;
+                    }
                     // (a directory is deleted file by file: deleting its path is refused, never a silent no-op)
                     return Err(Unsupported);
                 }

@@ -54,8 +54,9 @@ function dist({ files = 3, stored = 300, maxEntry = 200, transfer = 100, invRaw,
   writeFileSync(join(d, "docs-index-python.json"), docs);
   const inv = `{"format":"sagebrush-offline-1","items":[],"totals":{"files":${files},"stored":${stored},"transfer":${transfer},"maxEntry":${maxEntry}},"c":"${commit}"`;
   writeFileSync(join(d, "offline-inventory.json"), sized({ prefix: inv + ',"pad":"', suffix: '"}\n', raw: invRaw ?? inv.length + 20, gz: invGz }));
-  const digests = { "docs-index-python.json": { sha256: sha(docs), size: docs.length, headers: {} }, "offline-inventory.json": { sha256: sha(readFileSync(join(d, "offline-inventory.json"))), size: 1, headers: {} },
-    ...Object.fromEntries(lazy.map((p, i) => [p, { sha256: build == null ? "0".repeat(64) : h(`s${i}`, 64), size: sizes[i], headers: {} }])),
+  // (in the short form web/build.ts writes, web/sw-digests.mjs: { sha256, size } for every entry but the page)
+  const digests = { "docs-index-python.json": { sha256: sha(docs), size: docs.length }, "offline-inventory.json": { sha256: sha(readFileSync(join(d, "offline-inventory.json"))), size: 1 },
+    ...Object.fromEntries(lazy.map((p, i) => [p, { sha256: build == null ? "0".repeat(64) : h(`s${i}`, 64), size: sizes[i] }])),
     ...(build == null ? {} : { "./": { sha256: h(".", 64), size: 10, headers: { "Content-Security-Policy": `script-src 'self' 'sha256-${createHash("sha256").update(build).digest("base64")}'` } } }) };
   const shell = build == null ? [] : ["./", `sagebrush-engine.wasm?h=${h("w", 16)}`, `lib/core.pre.${h("p", 16)}.json`, `lib/tzdata/${h("t", 64)}.tzif`, `lib/tzdata/index-${h("i", 64)}.json`];
   const swHead = `const VERSION = "${sha(commit).slice(0, 16)}";\nconst SHELL = ${JSON.stringify(shell)};\nconst LAZY = ${JSON.stringify(lazy)};\nconst DIGESTS = ${JSON.stringify(digests)};\nconst CACHE = "sagebrush-" + VERSION;\n//`;
@@ -103,12 +104,12 @@ for (const [row, over] of cases) {
   ok(r.status === 1 && /OVER LAZY files/.test(r.stdout), "the gate's --check exits 1 and names the row: " + r.status + " " + r.stdout.split("\n")[0]);
   rmSync(d, { recursive: true });
 }
-// the method is bound (daybreak3): the committed ceilings name this runtime; another node, zlib or method fails closed;
+// the method is bound (the hardening review): the committed ceilings name this runtime; another node, zlib or method fails closed;
 // the same input compressed twice must agree
 const refuses = (f, re) => { try { f(); return false; } catch (e) { return re.test(String(e)); } };
 const c = readCeilings(), here = { node: process.version, zlib: process.versions.zlib };
 ok(!refuses(() => assertRuntime(c), /./) && c.method === METHOD, `the committed ceilings name this runtime: ${c.method}; node ${c.node}; zlib ${c.zlib}`);
-ok(refuses(() => assertRuntime(c, { ...here, node: "v24.99.0" }), /node v24\.21\.0, this is v24\.99\.0/), "another Node fails closed");
+ok(refuses(() => assertRuntime(c, { ...here, node: "v24.99.0" }), /node v24\.22\.3, this is v24\.99\.0/), "another Node fails closed");
 ok(refuses(() => assertRuntime(c, { ...here, zlib: "1.3.1" }), /zlib .*this is 1\.3\.1/), "another zlib fails closed");
 ok(refuses(() => assertRuntime({ ...c, method: "gzip -9c" }), /measured with "gzip -9c"/), "ceilings measured with another method are refused");
 const sample = Buffer.from(noise(50000, 3));
@@ -120,7 +121,7 @@ ok(refuses(() => assertRuntime({ ...c, normalized: undefined }), /unnormalized/)
 ok(c.topology === "inventory-3span" && c.baseTopology === "legacy-2span", "the committed ceilings pin the topologies: head inventory-3span, base legacy-2span");
 for (const [k, v] of [["topology", undefined], ["topology", "legacy-2span"], ["baseTopology", undefined], ["baseTopology", "inventory-3span"]]) ok(refuses(() => assertRuntime({ ...c, [k]: v }), /name topologies/), `ceilings with ${k} ${v ?? "absent"} are refused`);
 
-// Rule A (daybreak3): the normalization
+// Rule A (the hardening review): the normalization
 {
   const a = dist({ commit: "aaaaaaa1" }), b = dist({ commit: "bbbbbbb2" });
   const rd = (d) => (n) => readFileSync(join(d, n)), swOf = (d) => readFileSync(join(d, "sw.js"));
@@ -164,7 +165,7 @@ for (const [k, v] of [["topology", undefined], ["topology", "legacy-2span"], ["b
     const n1 = named("icons/1111111111111111.png"), n2 = named("icons/0123456789abcdef.png"), n3 = named("icons/0123456789abcdef-large.png");
     ok(n1.equals(n2) && n3.length > n2.length && gzip9(n3) > gzip9(n2), "two hex-looking names normalize the same; a longer name still measures larger");
     // (the containment guard: an authenticated digest found outside the three literals, as in a comment, is refused)
-    const outside = sp.replace(/"docs-index-python\.json":\{"sha256":"[0-9a-f]{64}","size":\d+,"headers":\{\}\},/, "") + `//"docs-index-python.json":{"sha256":"${createHash("sha256").update(readFileSync(join(p, "docs-index-python.json"))).digest("hex")}"\n`;
+    const outside = sp.replace(/"docs-index-python\.json":\{"sha256":"[0-9a-f]{64}","size":\d+},/, "") + `//"docs-index-python.json":{"sha256":"${createHash("sha256").update(readFileSync(join(p, "docs-index-python.json"))).digest("hex")}"\n`;
     ok(outside !== sp && refuses(() => normalizeSw(Buffer.from(outside), rd(p)), /normalization touched other than its spans' bytes/), "refused: an authenticated digest outside the literals (the containment guard)");
     // (the literal's end: brackets inside strings, escaped quotes included, don't count)
     const lit = '["a]b", "c\\"]d", {"e": "}"}]';
@@ -210,10 +211,10 @@ for (const [k, v] of [["topology", undefined], ["topology", "legacy-2span"], ["b
     bad(`a sha256 of 63 hex for ${n}`, (s) => s.replace(new RegExp(`("${q}":\\{"sha256":")[0-9a-f]`), "$1"), /not 64 hex/);
     bad(`a sha256 not ${n}'s`, (s) => s.replace(new RegExp(`("${q}":\\{"sha256":")[0-9a-f]{64}`), "$1" + "f".repeat(64)), /not its dist file's/);
   }
-  // (the topology is pinned per ceiling record, never inferred, daybreak3: inventory-3span needs the inventory's file
+  // (the topology is pinned per ceiling record, never inferred, the hardening review: inventory-3span needs the inventory's file
   // and entry, legacy-2span needs both absent; any mismatch or an unknown topology fails closed)
   {
-    const noEntry = (s) => s.replace(/"offline-inventory\.json":\{"sha256":"[0-9a-f]{64}","size":1,"headers":\{\}\},/, "");
+    const noEntry = (s) => s.replace(/"offline-inventory\.json":\{"sha256":"[0-9a-f]{64}","size":1},/, "");
     const rdNoFile = (n) => { if (n === "offline-inventory.json") throw Object.assign(new Error("ENOENT"), { code: "ENOENT" }); return rd(a)(n); };
     ok(noEntry(t) !== t, "(the fixture's inventory entry can be removed)");
     ok(refuses(() => normalizeSw(sw, rdNoFile, "inventory-3span"), /ENOENT/), "inventory-3span: the inventory's file deleted fails closed");

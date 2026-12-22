@@ -49,6 +49,12 @@ const table = (h) => (/<table[\s\S]*?<\/table>/.exec(h) ?? [h.slice(0, 400)])[0]
   const nest = table(doc("\\begin{tabular}{c}\\multicolumn{1}{c@{\\textbf{!}}}{x}\\end{tabular}"));
   check(/x<span class="b">!<\/span><\/td>/.test(nest), "\\multicolumn{1}{c@{\\textbf{!}}}: nested braces in its @ material", nest);
 }
+// ---- the row's leading @ material: blank under a \multicolumn in the first column (its own template replaces the
+//      column's), the material itself in the rows without one
+{
+  const t = table(doc("\\begin{tabular}{@{[}c|c}\\multicolumn{1}{c|}{x}&B\\\\A&B\\end{tabular}"));
+  check(/<tr><td class="tsep" style="padding:0;"><\/td><td class="al-c"[^>]*>x<\/td>/.test(t) && /<tr><td class="tsep" style="padding:0;">\[<\/td><td class="al-c"[^>]*>A<\/td>/.test(t), "{@{[}c|c}: a blank @ cell under \\multicolumn{1}{c|}{x}, [ before A", t);
+}
 // ---- P2/P3: a blank line before \multicolumn; *{n}{p{..}}; ||; a span's own rules; p{+60pt}
 {
   check(/<td colspan="2" class="al-c">A<\/td>/.test(table(doc("\\begin{tabular}{cc}\n\n\\multicolumn{2}{c}{A}\\end{tabular}"))), "a blank line before \\multicolumn: still the span", null);

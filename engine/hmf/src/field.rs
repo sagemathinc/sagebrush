@@ -330,7 +330,7 @@ pub fn sqrt_mod_p(a: u64, p: u64) -> Option<u64> {
 /// composite cofactor m < 2^64 has a prime factor below m^(1/2) < 2^32,
 /// found in about 2^16 steps expected (the rho heuristic, Brent 1980): the
 /// limit allows 64 times that before the factorization fails with an error
-/// (daybreak HARD-3AE-2: trial division by every odd number took seconds,
+/// (the hardening review HARD-3AE-2: trial division by every odd number took seconds,
 /// without an interrupt check).
 pub const FACTOR_STEPS: u64 = 1 << 22;
 
@@ -422,7 +422,7 @@ fn pollard_brent(n: u64, budget: &mut u64) -> Option<u64> {
         while g == 1 {
             x = y;
             // the steps are debited before they are taken, and checked one
-            // by one: r doubles, up to about 2^20 (daybreak HARD-FE6-2)
+            // by one: r doubles, up to about 2^20 (the hardening review HARD-FE6-2)
             *budget = budget.checked_sub(r)?;
             for _ in 0..r {
                 sagebrush_interrupt::check();

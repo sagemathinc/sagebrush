@@ -15,7 +15,9 @@
 import { parse } from "../pyparse/src/index";
 import { preparse } from "./sagepre";
 import { isTranslated, type ModeName } from "./modes";
-import { matlabNamesInWorkspace, matlabReachesWorkspace, renameMatlabCell } from "./rename-matlab";
+import { octaveName } from "./matlab";
+import { matlabNamesInWorkspace, matlabReachesWorkspace, renameMatlabCell, matlabRebindsFieldOnly } from "./rename-matlab";
+import { leadingIndent } from "./help-syntax";
 
 type Mode = ModeName;
 
@@ -1485,7 +1487,7 @@ function maskMagics(source: string, name: string | null): string | null {
   return refused ? null : lines.join("\n");
 }
 
-export function renameInCell(source: string, name: string, to: string, opts: { mode?: Mode; from?: "all" | "definition"; before?: string; types?: Set<string> } = {}): string | null {
+export function renameInCell(source: string, name: string, to: string, opts: { mode?: Mode; from?: "all" | "definition"; before?: string; rebound?: boolean; octave?: boolean; types?: Set<string> } = {}): string | null {
   // (MATLAB in its own tokens: src/rename-matlab.ts; Magma is not renamed yet)
   if (opts.mode === "matlab") return renameMatlabCell(source, name, to, opts);
   if (isTranslated(opts.mode)) return null;
@@ -1826,7 +1828,13 @@ export function renameRedefinitions(
   taken: Set<string>,
   mode: Mode = "python",
   sep = "_",
+  octave = false,
 ): Map<string, string> | null {
+  // (a Python or Sage cell as it runs: its common leading indent removed, IPython's, as its analysis reads it; the
+  // renamed code runs so, Codex round 1 on #10795)
+  // (the dedent only, which keeps line ends as they are: a cell with no common indent is kept exactly as written, and
+  // an indented one keeps its CRLF line ends too; the run reads them as \n, cellIndent)
+  if (mode === "python" || mode === "sage") cells = cells.map((c) => ({ ...c, code: leadingIndent(c.code) }));
   // (a quoted annotation naming it, in any cell, resolves to the global as
   // written: refused, REACT-9848-1)
   if (cells.some((c) => forwardRefers(c.code, name, mode))) return null;
@@ -1840,7 +1848,10 @@ export function renameRedefinitions(
   if (cells.some((c, i) => renameUnsafe(c.code, name, mode, i >= renamedFrom, taken))) return null;
   // (MATLAB: a cell after the second definition that lists the workspace or reaches it by a computed name sees the
   // renamed spellings, even one that never names it: refused, Codex round 1 on #9253)
-  if (mode === "matlab" && cells.some((c, i) => i >= renamedFrom && (matlabReachesWorkspace(c.code) || matlabNamesInWorkspace(c.code, name)))) return null;
+  // (MATLAB: a cell that makes isfield, strcmp and the like its own: their string arguments may reach a variable by
+  // name in any cell, the Codex review of #7560 round 2)
+  const rebound = mode === "matlab" && cells.some((c) => matlabRebindsFieldOnly(c.code, octave));
+  if (mode === "matlab" && cells.some((c, i) => i >= renamedFrom && (matlabReachesWorkspace(c.code, octave) || matlabNamesInWorkspace(c.code, name, rebound, octave)))) return null;
   // (Sage: a notebook that binds its own var (a def, an assignment, an import, read in its tree): its calls are not
   // Sage's, and cannot be told apart, B1303-12; a cell that only reads the name but calls var('x') rebinds it, B1303
   // review 6)
@@ -1852,7 +1863,9 @@ export function renameRedefinitions(
   const fresh = () => {
     let n: string;
     do n = `${name}${sep}${++k}`;
-    while (taken.has(n));
+    // The notebook's taken set includes identifiers in every cell, even
+    // later ones. Reserve the runtime spelling as well as the graph name.
+    while (taken.has(n) || (octave && taken.has(octaveName(n))));
     taken.add(n);
     return n;
   };
@@ -1861,7 +1874,7 @@ export function renameRedefinitions(
       const to = fresh();
       // its reads before its definition are of the previous name (one pass: a Sage
       // cell is mapped back through the preparser by the original name)
-      let code = renameInCell(c.code, name, to, { mode, from: "definition", types, ...(current === name ? {} : { before: current }) });
+      let code = renameInCell(c.code, name, to, { mode, octave, rebound, from: "definition", types, ...(current === name ? {} : { before: current }) });
       if (code === null) return null;
       if (code === c.code && mode === "sage") code = renameVar(c.code, name, to, current, types);
       if (code === null || code === c.code) return null;
@@ -1877,7 +1890,7 @@ export function renameRedefinitions(
     } else if (c.defines) {
       seen = true;
     } else if (c.reads && current !== name) {
-      const code = renameInCell(c.code, name, current, { mode, types });
+      const code = renameInCell(c.code, name, current, { mode, octave, rebound, types });
       if (code === null) return null;
       out.set(c.id, code);
     }

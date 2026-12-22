@@ -412,7 +412,7 @@ for f in [lambda: float((X + 1).subs(X, np.float32(2**24))),
           lambda: Float(2.5) * np.float32(1.5),
           lambda: np.array(Matrix([2**54 + 1]), dtype=np.int64),
           lambda: (X + Y + Z).subs({X + Y: 1, Y + Z: 2}),
-          lambda: (X**Y).subs(X**2, Z)]:
+          lambda: (X**(2*Y)).subs(X**Y, Z)]:
     try:
         print("no error", f())
     except NotImplementedError as e:
@@ -425,7 +425,7 @@ print((X + Y + Z).subs([(X + Y, 1), (Y + Z, 2)]), float((X + 1).subs(X, np.float
     "NotImplementedError a NumPy float32",
     "NotImplementedError int64 values beyond 2**53 are not supported yet",
     "NotImplementedError subs with a dict whose keys of the same size give different results in different orders (SymPy orders them by its sort key; pass a list of pairs)",
-    "NotImplementedError subs of X**2 in X**Y (a symbolic exponent)",
+    "NotImplementedError subs of X**Y in X**(2*Y) (a symbolic exponent)",
     "Z + 1 16777217.0",
     "",
   ].join("\n"));
@@ -438,12 +438,12 @@ from sympy.abc import X, Y
 print((X/Y).subs(X, 0), (1/X).subs(X, 1), (X/(X - 1)).subs(X, 2))
 for f in (lambda: (1/X).subs(X, 0), lambda: (1/X + Y).subs(X, 0), lambda: (X**-2).subs({X: 0}), lambda: (Y/X).subs([(X, 0), (Y, 0)]),
           lambda: (X**Rational(-1, 2)).subs(X, 0), lambda: (1/X).subs(X, 0.0), lambda: Matrix([1/X, X]).subs(X, 0),
-          lambda: (1/(X*Y)).subs(X*Y, 0), lambda: (1/(X*Y)).subs({X*Y: 0}), lambda: (1/(1/X + 1)).subs(X, 0),
-          lambda: (X**-0.5).subs(X, Rational(1, 10**400))):
+          lambda: (1/(X*Y)).subs(X*Y, 0), lambda: (1/(X*Y)).subs({X*Y: 0}), lambda: (1/(1/X + 1)).subs(X, 0)):
     try:
         f()
     except NotImplementedError as e:
-        print(str(e).split(" is not part")[0])  # (SymPy: zoo, Y + zoo, zoo, nan, zoo, zoo, [[zoo], [0]], zoo, zoo, 0, 1.00000000000000e+200)
+        print(str(e).split(" is not part")[0])  # (SymPy: zoo, Y + zoo, zoo, nan, zoo, zoo, [[zoo], [0]], zoo, zoo, 0)
+print((X**-0.5).subs(X, Rational(1, 10**400)))
 `);
   assert.equal(out, [
     "0 1 2",
@@ -457,7 +457,7 @@ for f in (lambda: (1/X).subs(X, 0), lambda: (1/X + Y).subs(X, 0), lambda: (X**-2
     "subs that divides by zero on the way (SymPy's zoo or nan at a pole, or a value SymPy reaches another way)",
     "subs that divides by zero on the way (SymPy's zoo or nan at a pole, or a value SymPy reaches another way)",
     "subs that divides by zero on the way (SymPy's zoo or nan at a pole, or a value SymPy reaches another way)",
-    "subs that divides by zero on the way (SymPy's zoo or nan at a pole, or a value SymPy reaches another way)",
+    "1.00000000000000e+200",
     "",
   ].join("\n"));
 });
@@ -706,6 +706,122 @@ print(Rational(x), Rational(x, 2), Rational(2, x))
     "TypeError",
     "3/4 1/2 -1/2 1/2 4 -1/2 12",
     "1/3 1/6 6",
+    "",
+  ].join("\n"));
+});
+
+test("sympy: Rational is a class with p, q, numerator and denominator, and an Integer or an exact quotient is an instance of it, as SymPy 1.14 (#5172)", () => {
+  const out = py(`
+from sympy import Rational, Integer, Float, Expr, sympify, diff
+from sympy.abc import X
+for r in (Rational(2), Rational(2, 3), Rational(-4, 6), Rational(6, -4), Rational(0), Rational("1/3"), Rational(0.5), Integer(-7),
+          Rational(1, 2) + 1, Integer(1) / 3, sympify("3/4"), Rational(1, 2)*2, (X/2).subs(X, 3), diff(X**2/3, X).subs(X, 1)):
+    print(r, isinstance(r, Rational), isinstance(r, Integer), isinstance(r, Expr) or isinstance(r, Integer), r.p, r.q, r.numerator, r.denominator, type(r.p) is int and type(r.q) is int)
+print(isinstance(X, Rational), isinstance(X + 1, Rational), isinstance(X**-1, Rational), isinstance(Float(1.5), Rational), isinstance(1.5, Rational), isinstance(2, Rational), isinstance(True, Rational))
+print(issubclass(Integer, Rational), issubclass(Rational, Expr), issubclass(int, Rational), Rational.__name__, type(Rational(2, 3)).__name__)
+print(Rational(3, 4) == Rational(6, 8), hash(Rational(3, 4)) == hash(Rational(6, 8)), Rational(5, 2).p * 2, Rational(2, 3) * 3, -Rational(1, 2), Rational(1, 2)**2, float(Rational(1, 4)))
+`);
+  assert.equal(out, [
+    "2 True True True 2 1 2 1 True",
+    "2/3 True False True 2 3 2 3 True",
+    "-2/3 True False True -2 3 -2 3 True",
+    "-3/2 True False True -3 2 -3 2 True",
+    "0 True True True 0 1 0 1 True",
+    "1/3 True False True 1 3 1 3 True",
+    "1/2 True False True 1 2 1 2 True",
+    "-7 True True True -7 1 -7 1 True",
+    "3/2 True False True 3 2 3 2 True",
+    "1/3 True False True 1 3 1 3 True",
+    "3/4 True False True 3 4 3 4 True",
+    "1 True True True 1 1 1 1 True",
+    "3/2 True False True 3 2 3 2 True",
+    "2/3 True False True 2 3 2 3 True",
+    "False False False False False False False",
+    "True True False Rational Rational",
+    "True True 10 2 -1/2 1/4 0.25",
+    "",
+  ].join("\n"));
+});
+
+test("sympy: a Rational copies and pickles, a subclass of Rational (with abc.ABC too) makes its own instances, as SymPy 1.14 (#5172)", () => {
+  const out = py(`
+import copy, pickle
+from abc import ABC
+from sympy import Rational, Integer
+for r in (Rational(2, 3), Integer(2) / 3, Rational(-5, 7)):
+    print(copy.copy(r), copy.deepcopy(r), [pickle.loads(pickle.dumps(r, protocol=k)) for k in range(2, 6)], type(copy.copy(r)).__name__, copy.deepcopy(r) == r, pickle.loads(pickle.dumps(r)).p)
+class R(Rational):
+    pass
+x = R(2, 3)
+print(isinstance(x, R), type(x).__name__, isinstance(x, Rational), x, x.p, x.q, type(R(4, 2)).__name__, R(4, 2), isinstance(Integer(2), R), issubclass(Integer, R), issubclass(R, Rational))
+y = copy.deepcopy(x); z = pickle.loads(pickle.dumps(x))
+print(type(y).__name__, y, type(z).__name__, z, type(x + 1).__name__)
+class S(Rational, ABC):
+    pass
+s = S(2, 3)
+print(isinstance(s, S), type(s).__name__, s, isinstance(s, Rational), isinstance(Integer(2), Rational), issubclass(Integer, Rational), issubclass(int, Rational), isinstance(2, Rational), isinstance(True, Rational))
+`);
+  assert.equal(out, [
+    "2/3 2/3 [2/3, 2/3, 2/3, 2/3] Rational True 2",
+    "2/3 2/3 [2/3, 2/3, 2/3, 2/3] Rational True 2",
+    "-5/7 -5/7 [-5/7, -5/7, -5/7, -5/7] Rational True -5",
+    "True R True 2/3 2 3 Integer 2 False False True",
+    "R 2/3 R 2/3 Rational",
+    "True S 2/3 True True True False False False",
+    "",
+  ].join("\n"));
+});
+
+test("sympy: copying or pickling a Rational subclass keeps its state and __getnewargs__, and pickle protocols 0 and 1 are refused, as SymPy 1.14 (#5172)", () => {
+  const out = py(`
+import copy, pickle
+from sympy import Rational
+
+def trip(x):
+    return [copy.copy(x), copy.deepcopy(x)] + [pickle.loads(pickle.dumps(x, protocol=k)) for k in (2, 3, 4, 5)]
+
+class Labeled(Rational):
+    def __getstate__(self):
+        return {"label": self.label}
+    def __setstate__(self, state):
+        self.label = state["label"]
+x = Labeled(2, 3); x.label = "units"
+print([(type(y).__name__, y, getattr(y, "label", None)) for y in trip(x)])
+class Plain(Rational):
+    pass
+y = Plain(2, 3); y.tag = 7
+print([(type(z).__name__, z, getattr(z, "tag", None)) for z in trip(y)])
+class NewArgs(Rational):
+    def __new__(cls, p, q, unit="m"):
+        o = Rational.__new__(cls, p, q)
+        o.unit = unit
+        return o
+    def __getnewargs__(self):
+        return (self.p, self.q, self.unit)
+print([(type(z).__name__, z, getattr(z, "unit", None)) for z in trip(NewArgs(2, 3, "kg"))])
+class Red(Rational):
+    def __reduce__(self):
+        return (Rational, (1, 7))
+class Sl(Rational):
+    __slots__ = ("u",)
+print([(type(z).__name__, z) for z in trip(Red(2, 3)) + trip(Sl(-2, 3))])
+r = Rational(4, 9)
+l = pickle.loads(pickle.dumps([r, r, {"k": r}], 5))
+print(l, l[0] is l[1], l[0] is l[2]["k"], Rational(2, 3).__getstate__())
+for k in (0, 1):
+    try:
+        print(k, pickle.loads(pickle.dumps(Rational(2, 3), protocol=k)))
+    except Exception as e:
+        print(k, type(e).__name__)
+`);
+  assert.equal(out, [
+    "[('Labeled', 2/3, 'units'), ('Labeled', 2/3, 'units'), ('Labeled', 2/3, 'units'), ('Labeled', 2/3, 'units'), ('Labeled', 2/3, 'units'), ('Labeled', 2/3, 'units')]",
+    "[('Plain', 2/3, 7), ('Plain', 2/3, 7), ('Plain', 2/3, 7), ('Plain', 2/3, 7), ('Plain', 2/3, 7), ('Plain', 2/3, 7)]",
+    "[('NewArgs', 2/3, 'kg'), ('NewArgs', 2/3, 'kg'), ('NewArgs', 2/3, 'kg'), ('NewArgs', 2/3, 'kg'), ('NewArgs', 2/3, 'kg'), ('NewArgs', 2/3, 'kg')]",
+    "[('Rational', 1/7), ('Rational', 1/7), ('Rational', 1/7), ('Rational', 1/7), ('Rational', 1/7), ('Rational', 1/7), ('Sl', -2/3), ('Sl', -2/3), ('Sl', -2/3), ('Sl', -2/3), ('Sl', -2/3), ('Sl', -2/3)]",
+    "[4/9, 4/9, {'k': 4/9}] True True None",
+    "0 NotImplementedError",
+    "1 NotImplementedError",
     "",
   ].join("\n"));
 });
@@ -1012,7 +1128,7 @@ for f in (lambda: sp.symbols("n", integer=True), lambda: sp.Symbol("s", nonnegat
   // (#13899 review, item 7: the engine keys symbols by name, so an expression never has a positive t and another t)
   const assumptions = " is not part of Sagebrush's sympy, which takes the names, seq, real=True and positive=True";
   const covered = " is not part of Sagebrush's sympy, which covers symbols (sympy.abc and symbols(), real=True and positive=True), " +
-    "sqrt, Rational, sympify of a string, numeric comparisons, arithmetic, diff, subs, expand, solve of a polynomial with rational roots, " +
+    "Rational, N, evalf (n), sqrt, pi, sympify of a string, numeric comparisons, arithmetic, diff, subs, expand, solve of a polynomial with rational roots, " +
     "nsolve of one equation in one variable, and Matrix (jacobian, subs, NumPy arrays)";
   const mixed = "an expression with both a positive symbol t and a t that isn't positive" +
     covered.replace("sympy, which", "sympy (its symbols are keyed by name), which");
@@ -1148,4 +1264,102 @@ for f, x0 in [(1/x, 0), (x - Rational(1, 10**330), 1), (x - 2, 10**309), (x*x + 
     // (x0 + 1/4 is x0 as a double: SymPy's 2.0 needs finer points (Codex final round))
     "NotImplementedError",
   ].join("\n") + "\n");
+});
+
+test("sympy: N and evalf print SymPy 1.14's digits and refuse unsupported options and operations (#16006)", () => {
+  const out = py(`
+from sympy import N, Rational, pi, sqrt, symbols
+x = symbols("x")
+print(N(sqrt(2)), N(Rational(1, 3), 5), N(pi*2), (x**2 + 1).n(subs={x: Rational(3, 2)}))
+print(N(Rational(13, 4), 1), N(Rational(1, 3*10**6), 1), N(Rational(10**20, 3), 20))
+v = N(Rational(1, 3), 20)
+for f in (lambda: N(10**400), lambda: N(x**2 + 1), lambda: v + 1, lambda: 1 * v,
+          lambda: v.subs(x, 1), lambda: x.evalf(strict=True), lambda: N(1, quad="osc"),
+          lambda: N(1, chop=True), lambda: N(1, maxn=20), lambda: N(1, verbose=True)):
+    try:
+        print(f())
+    except Exception as e:
+        print(type(e).__name__)
+`);
+  assert.equal(out, [
+    "1.41421356237310 0.33333 6.28318530717959 3.25000000000000",
+    "3.0 3.e-7 33333333333333333333.",
+    ...Array(10).fill("NotImplementedError"),
+    "",
+  ].join("\n"));
+});
+
+test("sympy: evalf refuses unsupported poles, substitutions and nested powers by name (#16006)", () => {
+  const out = py(`
+from sympy import Integer, N, Rational, sqrt, symbols
+x = symbols("x")
+for f in (lambda: N(1/x, subs={x: 0}), lambda: N(x, subs={"x": sqrt(2)}),
+          lambda: N((Integer(20)**Rational(1, 4))**0.3),
+          lambda: N((Integer(18)**Rational(3, 4))**2.0)):
+    try:
+        print(f())
+    except NotImplementedError as e:
+        print(str(e).split(" is not part")[0])
+print(N((Integer(12)**Rational(2, 3))**2.0))
+`);
+  assert.equal(out, [
+    "sympy.evalf of a singular power",
+    "sympy.evalf with an expression for a string key",
+    "sympy.numeric product with a Float exponent",
+    "sympy.numeric product with a Float exponent",
+    "27.4731418212800",
+    "",
+  ].join("\n"));
+});
+
+test("sympy: symmetric numeric keys (sympy-tests/test_evalf.deviations.md)", () => {
+  const out = py(`
+from decimal import Decimal
+from fractions import Fraction
+from sympy import Float, Integer, N, Rational
+
+def check(a, b, equal):
+    for x, y in ((a, b), (b, a)):
+        assert (x == y) == equal and (x != y) != equal, (x, y)
+        assert not equal or hash(x) == hash(y), (x, y)
+        assert len({x, y}) == (1 if equal else 2), (x, y)
+        d = {x: 1, y: 2}
+        assert len(d) == len({x, y}) and d[x] == (2 if equal else 1), (x, y)
+
+assert issubclass(Integer, int)
+for n in (0, 1, -1, -42):
+    keys = (Integer(n), n, float(n), Float(n), Float(n, 5), N(n, 3), N(n, 30), Fraction(n), Decimal(n))
+    for a in keys:
+        for b in keys:
+            check(a, b, True)
+    assert len(set(keys)) == len(set(reversed(keys))) == 1
+check(Integer(2), Fraction(2), True)
+check(Integer(2), Decimal("2"), True)
+check(Integer(2**53 + 1), Float(2**53 + 1, 30), True)
+check(Integer(2**53 + 1), Float(2**53 + 1, 15), False)
+check(Integer(1), Float("1.00000000000000000001", 30), False)
+check(Integer(0), Rational(1, 2)**1075.0, False)
+check(Integer(0), Float("1e-400", 30), False)
+print("ok")
+`);
+  assert.equal(out, "ok\n");
+});
+
+// Building polynomials and solving them loads no Sage layer: neither
+// sage_all nor _sage_poly, which a rational coefficient's complexity check
+// and solve's factorization loaded, costing a fresh kernel about 0.75 s on
+// its first polynomial (the course labs' speed lane, #8522). A count, not a
+// timing: both modules are absent after two solve() calls, and the roots are
+// SymPy's.
+test("sympy: polynomials and solve load no Sage layer (sage_all, _sage_poly), and the roots are unchanged", () => {
+  const out = py(`
+import sys
+from sympy import symbols, solve, Rational
+x = symbols('x')
+before = [m for m in ('_sage_poly', 'sage_all') if m in sys.modules]
+print(solve(x**2 - 5*x + 6, x), solve(x**3 - x, x), solve(4*x**2 - 1, x))
+print(solve(x**2 - Rational(1, 4), x), solve(6*x**3 - 11*x**2 + 6*x - 1, x))
+print(before, [m for m in ('_sage_poly', 'sage_all') if m in sys.modules])
+`);
+  assert.equal(out, "[2, 3] [-1, 0, 1] [-1/2, 1/2]\n[-1/2, 1/2] [1/3, 1/2, 1]\n[] []\n");
 });
