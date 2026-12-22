@@ -673,3 +673,19 @@ fn always_certifies_degrees_one_and_two() {
         assert_eq!(c.summary(), format!("{}: the only transitive group of degree {}", label, &label[..1]));
     }
 }
+
+/// Degree 3 has two transitive groups (3T1 = A3, 3T2 = S3): a certificate the
+/// discriminant's parity alone decides must not claim uniqueness in its degree.
+#[test]
+fn cubic_certificates_do_not_claim_uniqueness() {
+    for (f, label) in [(z(&[-2, 0, 0, 1]), "3T2"), (z(&[1, -3, 0, 1]), "3T1")] {
+        let g = galois_group_with(&f, Proof::Always).unwrap();
+        assert_eq!(g.label(), label);
+        let c = g.certificate.unwrap_or_else(|| panic!("{}: no certificate", label));
+        assert!(g.proven);
+        check::check(&f, &c).unwrap();
+        let s = c.summary();
+        assert!(!s.contains("the only transitive group"), "{}: {}", label, s);
+        assert!(s.starts_with(label), "{}: {}", label, s);
+    }
+}

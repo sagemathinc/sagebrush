@@ -139,7 +139,8 @@ impl Certificate {
     /// A one-line description: the kind of each step and witness.
     pub fn summary(&self) -> String {
         match &self.kind {
-            Kind::Unique { primes } if primes.is_empty() => format!("{}T{}: the only transitive group of degree {}", self.n, self.k, self.n),
+            Kind::Unique { primes } if primes.is_empty() && self.n <= 2 => format!("{}T{}: the only transitive group of degree {}", self.n, self.k, self.n),
+            Kind::Unique { primes } if primes.is_empty() => format!("{}T{}: the only candidate left by the parity of the discriminant", self.n, self.k),
             Kind::Unique { primes } => format!("{}T{}: the only candidate left by the cycle types mod {} primes", self.n, self.k, primes.len()),
             Kind::Chain(c) => {
                 let steps: Vec<String> = c
