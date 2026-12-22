@@ -217,7 +217,8 @@ def data_frame(sess, call, args):
             v = RVector(c.type, list(data), _date_attrs(c, n) if _is_date_column(c) else None)
             # (stringsAsFactors makes factors of the character vectors given here, not of a frame's columns)
             if as_factors and c.type == "character" and not from_frame:
-                v = f.factor(sess, call, [("x", v)])
+                from .mkfactor import factor
+                v = factor(sess, call, [("x", v)])
             out.append(v)
         if row_names is NULL:
             rn = _auto_rows(n)

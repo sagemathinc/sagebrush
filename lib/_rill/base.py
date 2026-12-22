@@ -13,7 +13,7 @@ import math
 
 from . import collate, factors, fmt, frames, lists, mem
 from .packages import preflight_library, search
-from .factors import as_vector, cut, droplevels, factor, is_factor_, is_ordered, levels, nlevels, ordered
+from .factors import as_vector, cut, droplevels, is_factor_, is_ordered, levels, nlevels
 from .gl import gl
 from .frames import data_frame, dim_, dimnames_, dollar_assign, head, ncol, nrow, tail
 from .lists import double_bracket, is_list, list_, unlist_
@@ -23,7 +23,7 @@ from .access import (option_refused, as_character, as_complex, as_double, as_int
                      names_, options, refuse_raw)
 from .args import DOTS, Closure, Primitive
 from .assign import names_assign, subassign, subassign2
-from .strings import (LETTERS, MONTH_ABB, MONTH_NAME, endsWith, formatC, format_, letters, nchar, paste, paste0,
+from .strings import (LETTERS, MONTH_ABB, MONTH_NAME, endsWith, format_, letters, nchar, paste, paste0,
                       pretty_num, sprintf, startsWith, substr, substring, tolower, toupper, trimws)
 from .seqrep import rep, rep_len, rev, seq, seq_along, seq_len
 from .summary import max_, mean, min_, prod, sum_
@@ -1746,6 +1746,10 @@ def _lazy(module, name):
             from .helpstub import ENTRIES
         elif module == "datasets":
             from .datasets import ENTRIES
+        elif module == "mkfactor":
+            from .mkfactor import ENTRIES
+        elif module == "formatc":
+            from .formatc import ENTRIES
         elif module == "rng":
             from .rng import ENTRIES
         else:
@@ -1754,6 +1758,9 @@ def _lazy(module, name):
     return run
 
 
+factor_ = _lazy("mkfactor", "factor")
+ordered_ = _lazy("mkfactor", "ordered")
+formatc_ = _lazy("formatc", "formatC")
 warning_ = _lazy("warnings", "warning")
 complex_ = _lazy("rare", "complex")
 warnings_ = _lazy("warnings", "warnings")
@@ -2508,8 +2515,8 @@ BUILTINS["df"] = df_
 BUILTINS["pf"] = pf_
 BUILTINS["qf"] = qf_
 # A3: factors (factors.py)
-BUILTINS["factor"] = factor
-BUILTINS["ordered"] = ordered
+BUILTINS["factor"] = factor_
+BUILTINS["ordered"] = ordered_
 BUILTINS["levels"] = levels
 BUILTINS["nlevels"] = nlevels
 BUILTINS["is.factor"] = is_factor_
@@ -2571,7 +2578,7 @@ BUILTINS["endsWith"] = endsWith
 BUILTINS["sprintf"] = sprintf
 BUILTINS["prettyNum"] = pretty_num
 BUILTINS["format"] = format_
-BUILTINS["formatC"] = formatC
+BUILTINS["formatC"] = formatc_
 BUILTINS["format.pval"] = format_pval_
 BUILTINS["printCoefmat"] = print_coefmat_
 # A3 calendar values (dates.py, rill-more)
