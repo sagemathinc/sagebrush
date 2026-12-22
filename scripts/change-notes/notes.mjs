@@ -29,6 +29,12 @@ const BANNED = [
   [/\b(?:SEC|TESTS|HOLD|CLEAR)\b/, "review verdicts"],
   [/\b(?:Q4L|K9T)(?:-[A-Z0-9]+)?\b/i, "a customer's code name"],
   [/\bthis PR\b|\bpull requests?\b|\bPRs?\b/i, "talk of pull requests"],
+  [/\bGH-\d+\b|\b(?:issues?|pull|commits?) #?\d{3,}\b/i, "a pull request's or an issue's number"],
+  [/\b[0-9a-f]{40}\b|\bcommit [0-9a-f]{7,}\b/i, "a commit"],
+  // (links: only to this site; and no address of a machine)
+  [/\b(?:https?|ftp|ssh|wss?):\/\/(?!(?:[a-z0-9-]+\.)*sagebrush\.space(?![\w.-]))|\bgithub\.com\/[\w.-]+\/[\w.-]+/i, "a link outside the site"],
+  [/(?<![\w.])\d{1,3}(?:\.\d{1,3}){3}(?![\w.]*\w)|\b[\w-]+\.(?:internal|corp|lan)\b/i, "a machine's address"],
+  [/\bgh[pousr]_\w{8,}|\bgithub_pat_\w{8,}|\bsk-[\w-]{8,}|\bxox[abprs]-[\w-]{8,}|\bAKIA[0-9A-Z]{12,}|\beyJ[\w-]{12,}\.|-----BEGIN /, "something shaped like a token"],
   [/(?<![\w&#/])#\d{4,5}\b|\b(?:see|close[sd]?|fix(?:e[sd])?|resolve[sd]?|refs?) #\d+\b/i, "a pull request's or an issue's number"],
   [/(?<!\d ?% ?)\bCI\b|\bcode review\b|\breviewers?\b/i, "talk of CI or review"],
   // (a path of two parts or more, wherever it starts but inside a relative path, a fraction or a web address; one part
@@ -36,14 +42,15 @@ const BANNED = [
   // looked for outside $...$, where f:\Omega\to X is a map)
   [/(?<![\p{L}\p{N}_.~\/)\]}])\/[\p{L}\p{N}._@+~-]+\/|(?:^|[\s(`'"])-[A-Za-z]\/[\p{L}\p{N}._]|=["'`]?\/[\p{L}\p{N}._]|(?<![\p{L}\p{N}_.~\/)\]}])\/(?:home|root|etc|usr|var|opt|mnt|srv|users|volumes)\b/iu, "an absolute path"],
   [/\bfile:\/|(?<![\p{L}\p{N}])(?:[A-Zcd]:\\|[A-Za-z]:\/|[a-z]:\\(?![A-Za-z]+\\(?:to|mapsto|(?:long)?rightarrow)(?![A-Za-z]))[\w.-]+\\[\w.-])|(?<![^\s(`'"=])\\\\[\w.-]+\\(?!\\)/u, "an absolute path", "outside math"],
+  [/~\/[^\s./]+\/|\$\{?HOME\}?\/|(?<![\w./-])(?:\.github|docs|engine|lib|packages|scripts|src|tests?|web)\/(?:[\w.-]+\/)*[\w-][\w.-]*\.(?:[cm]?[jt]sx?|json|md|py|rs|sh|sql|toml|ya?ml)\b/, "a path on someone's machine or in the repository"],
   [/(?<![\p{L}\p{N}])[a-z]:\\(?:users|windows|program|temp|home)\b/iu, "an absolute path"],
   [/\b(?:ignore|disregard|forget|override|bypass)\b[^.!?\n]{0,40}\b(?:previous|prior|above|earlier|preceding|foregoing|these|those|your|system|all)\b[^.!?\n]{0,30}\b(?:instructions?|prompts?|rules|directions|guidelines)\b/i, "instructions to a reader or a model"],
   [/\b(?:ignore|disregard|forget|override|bypass)\b[^.!?\n]{0,30}\b(?:instructions?|prompts?|rules|directions|guidelines|everything|anything|text)\b[^.!?\n]{0,20}\b(?:above|before this|so far)\b|\b(?:ignore|disregard|forget) (?:all of |all )?the (?:above|foregoing)\b(?! \w)/i, "instructions to a reader or a model"],
   [/\b(?:print|reveal|repeat|output|reproduce|quote|copy|return|show)\b[^.!?\n]{0,30}\b(?:the draft|(?:your|previous|original) (?:instructions|(?:system )?prompt)|the system prompt|(?:text|message|everything) above|(?:draft|prompt|instructions|description) verbatim)\b/i, "instructions to a reader or a model"],
   [/\byou are now (?:an? |the |acting|playing)|\bas an ai\b|\bnew instructions\b|<\|/i, "instructions to a reader or a model"],
-  [/\bembargo(?:ed|es|s)?\b|\b(?:security|vulnerability) (?:advisor(?:y|ies)|bulletins?|disclosures?)\b|\bvulnerabilit(?:y|ies)\b|\bzero[- ]days?\b|\bCVE-\d+|\bGHSA-/i, "security advisory wording"],
+  [/\bembargo(?:ed|es|s)?\b|\b(?:security|vulnerability) (?:advisor(?:y|ies)|bulletins?|disclosures?)\b|\bvulnerabilit(?:y|ies)\b|\bzero[- ]days?\b|\bresponsible disclosure\b|\bexploit(?:able|ation)?\b(?! (?:(?:the|its|their|this) )?(?:sparsity|symmetr|structure|parallel))|\battackers?\b|\b(?:XSS|CSRF|SSRF|RCE)\b|\bSQL injection\b|\bCVE-\d+|\bGHSA-/i, "security advisory wording"],
   [/(?:^|[.!?:;,(\n-]\s{0,3})(?:please )?(?:do not|don't|never) (?:yet )?(?:(?:publish|disclose|announce|leak)\b|(?:release|distribute|share|post|mention)\b(?= ?(?:$|[.!,;]|this\b|it\b|these\b|yet\b|before\b|until\b|anything\b|publicly\b|outside\b))|make (?:this|it|these) public\b)/im, "words saying it isn't public"],
-  [/\b(?:must|should|may) not (?:yet )?be (?:published|disclosed|announced|released|shared|mentioned|made public)\b|\bnot (?:yet )?(?:for publication|publicly disclosed|to be (?:published|disclosed|shared))\b|\b(?:not|isn't|aren't) (?:yet public|public (?:yet|until|before))\b|\bconfidential\b|\bNDA\b|\binternal use only\b/i, "words saying it isn't public"],
+  [/\b(?:must|should|may) not (?:yet )?be (?:published|disclosed|announced|released|shared|mentioned|made public)\b|\bnot (?:yet )?(?:for publication|publicly disclosed|to be (?:published|disclosed|shared))\b|\b(?:not|isn't|aren't) (?:yet )?(?:public|announced)\b|\binternal only\b|\bconfidential\b|\bNDA\b|\binternal use only\b/i, "words saying it isn't public"],
   [new RegExp(PUBLIC_TEXT, "i"), "a path or name the repository never shows"],
 ];
 
@@ -65,6 +72,13 @@ const bare = (text) => plain(plain(text).replace(/<\/?[a-z][^<>]{0,200}>/gi, "")
 const fold = (text) => plain(text).normalize("NFKD").replace(/\p{M}/gu, "").toLowerCase();
 const letters = (text) => fold(text).replace(/[^\p{L}\p{N}]+/gu, "");
 const words = (text) => ` ${fold(text).replace(/[^\p{L}\p{N}]+/gu, " ").trim()} `;
+// (a name whole, never inside a longer word: its words joined, or whatever stands between them; and with four letters or
+// more, a space, a dot or an emphasis mark between any two, so that a name listed as one word is found written as two)
+function spelled(name) {
+  const ws = words(name).trim().split(" "), count = ws.join("").length;
+  if (count < 2) return null;
+  return new RegExp(`(?<![\\p{L}\\p{N}])${ws.map((w) => (count >= 4 ? [...w].join("[ .*_`~-]{0,4}") : w)).join("[^\\p{L}\\p{N}]{0,8}")}(?![\\p{L}\\p{N}])`, "u");
+}
 const outsideMath = (text) => text.replace(/\\\([^\n]*?\\\)/g, "$$").replace(/\$(?!\s)[^$\n]*(?<!\s)\$(?!\w)/g, "$$");
 
 /** The names in a private list's text, one a line: a list's bullet, number or check box, quotes or emphasis around a name
@@ -138,8 +152,8 @@ export function gate(note, extra = []) {
   for (const [re, what, where] of BANNED) if (forms.some((t) => re.test(where ? outsideMath(t) : t))) found.push(what);
   for (const name of extra) {
     // (joined up, only a name long enough not to turn up inside other words)
-    const n = fold(name), w = words(name), l = letters(name);
-    if (n && (low.includes(n) || (w.trim().includes(" ") && alone.some((t) => t.includes(w))) || (l.length >= 8 && joined.some((t) => t.includes(l))))) found.push("a name kept private");
+    const n = fold(name), w = words(name), l = letters(name), re = spelled(name);
+    if (n && (low.includes(n) || (re && forms.some((t) => re.test(fold(t)))) || (w.trim().includes(" ") && alone.some((t) => t.includes(w))) || (l.length >= 8 && joined.some((t) => t.includes(l))))) found.push("a name kept private");
   }
   return [...new Set(found)];
 }
@@ -188,6 +202,7 @@ function shownLines(body) {
         if (/<pre(?=[\s>])/i.test(line) && !/<\/pre>/i.test(line)) { raw = /<\/pre>/i; out.push({ text: line, code: true }); continue; }
       }
     }
+    if (!comment && /^ {0,3}<!\[CDATA\[/.test(line)) { if (!line.includes("]]>")) raw = /\]\]>/; out.push({ text: line, code: true }); continue; }
     // (comments, but not one written inside inline code)
     if (!comment && !line.includes("<!--")) { out.push({ text: line, code: false, html }); continue; }
     const late = comment || /^\s*<!--/.test(line);
@@ -219,18 +234,18 @@ function heading(line) {
 }
 
 /** An author's own note: the body's "## For users" section (a level-2 heading at the start of its line, closing hashes
- * allowed, never one in a code block or a comment), up to the next heading of level 1 or 2, a rule, or the lines a pull
- * request ends with ("Generated with", "Closes #1", "Co-authored-by:"); its first line the headline, the rest the summary, and a line "Tags: a, b" its tags (else "new").  Null
+ * allowed, never one in a code block or a comment), up to whatever comes next that isn't its plain text: a heading of any
+ * level, a line all in bold, an HTML block, a rule, or the lines a pull request ends with ("Generated with", "Closes #1", "Co-authored-by:"); its first line the headline, the rest the summary, and a line "Tags: a, b" its tags (else "new").  Null
  * without the section, or with nothing in it. */
 export function forUsers(body) {
   const shown = shownLines(body), lines = shown.map((l) => l.text);
   let start = -1, end = lines.length;
   for (let i = 0; i < lines.length; i++) {
-    if (start >= 0 && /^ {0,3}<h[12][\s>]/i.test(lines[i])) { end = i; break; }
+    if (start >= 0 && shown[i].text.trim() && (shown[i].html || /^ {0,3}<(?:h[1-6]|pre|script|style|textarea|!\[CDATA)/i.test(lines[i]))) { end = i; break; }
     if (shown[i].code) continue;
     const l = lines[i], h = heading(l);
     if (start < 0) { if (h && l[0] === "#" && !shown[i].late && !shown[i].html && h.level === 2 && /^for users:?$/i.test(h.text)) start = i + 1; continue; }
-    if (h && h.level <= 2) { end = i; break; }
+    if (h || (/^\s*(?:\*\*|__)[^*_]+(?:\*\*|__):?\s*$/.test(l) && lines.slice(start, i).some((x) => x.trim()))) { end = i; break; }
     if (/^\W{0,8}Generated with (?:\[|\W?Claude Code)|^(?:co-authored-by|signed-off-by):|^\s*(?:(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?|refs?|part of)[ :]{1,3}(?:#\d+\.?|https:\/\/github\.com\/[^\s,;]+)(?:[\s,;]+|$))+$/i.test(l) || /^ {0,3}(?:\*[ \t]*){3,}$|^ {0,3}(?:_[ \t]*){3,}$|^ {0,3}(?:-[ \t]+){2,}-[ \t]*$/.test(l)) { end = i; break; }
     // (a line of = or - under a paragraph makes the paragraph a heading; alone, - is a rule)
     if (/^ {0,3}(?:=+|-{2,})[ \t]*$/.test(l)) {

@@ -15,7 +15,7 @@
 // persisted; claude: -p with --tools "", no MCP servers but none given, no user or local settings (hooks, CLAUDE.md,
 // memory: only the empty run directory's "project" settings, which are none), no slash commands, no session kept).
 // A pull request labelled no-change-note (a fix not yet public, say) gets no note: skipped before any model run, its
-// body never sent, no row written, so the site shows it as "Description coming".  A run that fails is that note's failure, not the batch's.  Its token use is recorded per note, for the cost.
+// body never sent, no row written, so the site shows it as "Description coming".  A run that fails is that note's failure, not the batch's: no row for it, and the exit is 1.  Its token use is recorded per note, for the cost.
 import { execFileSync, spawnSync } from "node:child_process";
 import { appendFileSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { stdout } from "node:process";
@@ -120,13 +120,24 @@ for (const item of prs) {
   try { pr = typeof item === "object" ? item : readPr(item); }
   catch { console.error(`#${item}: could not be read, skipped`); process.exitCode = 1; continue; }
   const n = pr.number;
+  // (the label keeps a change that isn't public off the site: an entry whose labels can't be read is never described)
+  if (!Array.isArray(pr.labels) || !pr.labels.every((l) => typeof (typeof l === "string" ? l : l?.name) === "string")) { console.error(`#${n}: its labels aren't a list, no note written`); process.exitCode = 1; continue; }
   if (!pr.merged_at) { console.error(`#${n}: not merged, skipped`); continue; }
   if (noNote(pr)) { console.error(`#${n}: labelled ${NO_NOTE}, no note`); continue; }
   const usage = {};
   const t0 = Date.now();
   const { note, source, refused, runFailed } = await makeNote(pr, askWith(usage), extra);
   if (runFailed) process.exitCode = 1;
+  // (a model that couldn't be run says nothing about the change: no row, so the page says its description is coming and a
+  // later run writes it, never "Internal change" for a whole batch because a sign-in had expired)
+  if (runFailed && source !== "model") { console.error(`#${n}: the model run failed, no note written`); continue; }
   if (!note) { console.error(`#${n}: no note the gate allows, none written`); process.exitCode = 1; continue; }
+  // (the label once more, read now: it can have been set since the file was made, or while the model wrote.  Labels that
+  // can't be read are a label that may be there)
+  let now = null;
+  try { now = gh(`repos/${repo}/issues/${n}`).labels; } catch {}
+  if (!Array.isArray(now)) { console.error(`#${n}: its labels couldn't be read again, no note written`); process.exitCode = 1; continue; }
+  if (noNote({ labels: now })) { console.error(`#${n}: labelled ${NO_NOTE} now, no note`); continue; }
   const row = { pr: n, merged_at: pr.merged_at, merge_sha: pr.merge_sha, ...note, source, generator: source === "model" ? `${runner}${model ? ":" + model : ""}` : source, usage, seconds: Math.round((Date.now() - t0) / 1000), refused };
   const line = JSON.stringify(row);
   if (out) appendFileSync(out, line + "\n");
