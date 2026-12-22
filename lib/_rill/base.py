@@ -1689,6 +1689,8 @@ def _lazy(module, name):
             from .readcsv import ENTRIES
         elif module == "withdata":
             from .withdata import ENTRIES
+        elif module == "lengths":
+            from .lengths import ENTRIES
         elif module == "setnames":
             from .setnames import ENTRIES
         elif module == "subset":
@@ -1777,6 +1779,8 @@ aggregate_ = _lazy("aggregate", "aggregate")
 # (first-hour fh-053: withdata.py, loaded at the first call)
 with_ = _lazy("withdata", "with")
 transform_ = _lazy("withdata", "transform")
+# (lengths(): lengths.py, loaded at the first call)
+lengths_ = _lazy("lengths", "lengths")
 # (messages.py, loaded at the first call: message)
 message_ = _lazy("messages", "message")
 # (tries.py, loaded at the first call: try)
@@ -2138,6 +2142,7 @@ FORMALS = {
     "read.csv": Closure("file", "header", "sep", "quote", "dec", "fill", "comment.char", DOTS),
     "with": Closure("data", DOTS, required=("data",)),
     "transform": Closure("_data", DOTS, required=("_data",)),
+    "lengths": Closure("x", "use.names", required=("x",)),
     "setNames": Closure("object", "nm", required=("nm",)),
     "subset": Closure("x", DOTS, required=("x",)),
     "median": Closure("x", "na.rm", DOTS, required=("x",)),
@@ -2384,6 +2389,7 @@ BUILTINS["merge"] = merge_
 BUILTINS["read.csv"] = read_csv_
 BUILTINS["with"] = with_
 BUILTINS["transform"] = transform_
+BUILTINS["lengths"] = lengths_
 BUILTINS["message"] = message_
 BUILTINS["try"] = try_
 BUILTINS["setNames"] = set_names_
