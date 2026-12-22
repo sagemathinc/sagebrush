@@ -484,7 +484,10 @@ class interp1d(_Interpolator1D):
                 return None, False
             search = _bisect_left if self._side == "left" else _bisect_right
             for v in vs:
-                i = min(max(search(bds, v), i_lo), i_hi) + shift
+                # Keep the same NaN order as searchsorted on the array path,
+                # without copying all the boundaries for a few points.
+                pos = search(bds, np._search_key(v), key=np._search_key)
+                i = min(max(pos, i_lo), i_hi) + shift
                 rows.append(_y[i].tolist())
         else:
             return None, False

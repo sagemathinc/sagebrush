@@ -15,6 +15,8 @@
   "files": [
     "web/test-port.mjs",
     "web/cloud-volume/mock-source.ts",
+    "web/cloud-volume/location.ts",
+    "web/cloud-volume/mock-demo.ts",
     "web/workspace/longtask-span.ts",
     "web/sync-protocol/doc-protocol.ts",
     "web/workspace/agent-schema.ts",
