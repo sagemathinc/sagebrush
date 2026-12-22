@@ -6,7 +6,7 @@ from fractions import Fraction as _F
 import sys as _sys
 
 from _sage_frac import QuotientRing_, QuotientElement
-from _sage_nf import NumberField_absolute, _ParentMethods, _RationalValue, _is_nf_polynomial, _sa
+from _sage_nf import NumberField_absolute, _ParentMethods, _RationalValue, _is_nf_polynomial, _more, _sa
 
 class NumberField_relative(QuotientRing_, _ParentMethods):
     """A simple extension K[b] of an absolute number field K."""
@@ -152,3 +152,7 @@ class _RelativeElement(_RationalValue, QuotientElement):
                 raise TypeError("Cannot coerce element into this number field")
         r = _sa().QQ(q) ** _sa().QQ(e)
         return self._S(r) if isinstance(r, (int, _F)) else r
+
+
+# (QuotientElement has methods of its own by some of these names: a relative element has the number field's from the start)
+_more()

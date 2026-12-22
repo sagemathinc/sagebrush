@@ -2404,7 +2404,7 @@ class Matrix:
             (-4, 9/2)
         """
         if _is_ffvector(B):
-            return _ffmat()._solve_right(self, B)
+            return _ffmat()._nf()._solve_right(self, B)
         if not isinstance(B, (Matrix, Vector)):
             # (as Sage: a list, tuple or generator is refused, not read)
             raise TypeError("the second argument must be a vector or a matrix")

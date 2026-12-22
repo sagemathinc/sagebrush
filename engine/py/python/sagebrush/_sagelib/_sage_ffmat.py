@@ -562,7 +562,7 @@ def _admit(B, o):
         import _sage_qqbar as qb
         if P is B or P == B or (B is qb.QQbar and P is qb.AA):
             return B(o)
-        if _nf_ring(B) and _nf_ring(P) and _nf_pushout(B, P) is B:
+        if _nf_ring(B) and _nf_ring(P) and _nf()._nf_pushout(B, P) is B:
             return B(o)
     return None
 
@@ -806,21 +806,7 @@ def _vector_pushout(R, S):
     if "nf" in (a, b) or "rel" in (a, b):
         if a == "QQ" or b == "QQ":
             return S if a == "QQ" else R
-        if a in ("nf", "rel") and b in ("nf", "rel"):
-            return _nf_pushout(R, S)
-        # (a number field without an embedding, and a relative one, meets
-        # nothing else: Sage's TypeError.  With one, it meets SR, and AA (a
-        # real field) and QQbar, by its embedding, and the numerical fields:
-        # not modelled)
-        import _sage_nf, _sage_qqbar as qb
-        K, X, c = (R, S, b) if a in ("nf", "rel") else (S, R, a)
-        if not _sage_nf._nf_embedded(K):
-            return None
-        if c == "SR" or c == "QQbar":
-            return X
-        if c == "AA":
-            return X if _sage_nf._nf_real(K) else None
-        raise NotImplementedError("vectors over %r and %r are not available together in sagebrush yet" % (R, S))
+        return _nf()._nf_meet(R, S, a, b)
     if "SR" in (a, b):
         return _sa().SR
     if a == "QQ":
@@ -836,74 +822,11 @@ def _vector_pushout(R, S):
     return qb.QQbar  # (AA and QQbar)
 
 
-def _nf_pushout(R, S):
-    """Where two number fields R and S meet, as Sage: the one of two
-    cyclotomic fields the other maps into (R when each does); a relative
-    field, for its base field and the cyclotomic fields inside that; None
-    for fields of which neither holds the other, or without an embedding;
-    NotImplementedError where one holds the other by their embeddings
-    (QuadraticField(5) in CyclotomicField(5)): not modelled."""
-    import _sage_nf
-    for L, K in ((R, S), (S, R)):
-        if _rel_base(L):
-            B = None if _rel_base(K) else L.base_field()
-            if B is None:
-                return None
-            if K is B or K == B or _sage_nf._cyclo_maps(K, B):
-                return L
-            if not (_sage_nf._nf_embedded(K) and _sage_nf._nf_embedded(B) and _sage_nf._nf_inside(K, B)):
-                return None
-            break
-    else:
-        F = _cyclo_meet(R, S)
-        if F is not None:
-            return F
-        if not (_sage_nf._nf_embedded(R) and _sage_nf._nf_embedded(S)):
-            return None
-        if not (_sage_nf._nf_inside(R, S) or _sage_nf._nf_inside(S, R)):
-            return None
-    raise NotImplementedError("vectors over %r and %r are not available together in sagebrush yet" % (R, S))
-
-
-# Sagebrush keeps some values "over SR" with number field entries as they
-# are: matrix([[a, 1], [1, a]]) and its rows, which Sage has over the field.
-# Beside a vector or matrix over a number field they are read over it.
-
-def _nf_view(x):
-    """x over the number field of its entries when it is a vector or matrix
-    over SR of which every entry is rational or in one number field, one of
-    them at least in the field (a new vector or matrix); else x."""
-    import _sage_matrix as sm
-    if isinstance(x, sm.Matrix):
-        if x._base is not _sa().SR:
-            return x
-        K = sm._entries_number_field(map(sm._sr_rational, itertools.chain.from_iterable(x._rows)))
-        return x if K is None else FFMatrix(K, [[sm._sr_rational(e) for e in r] for r in x._rows], x.ncols())
-    if isinstance(x, sm.Vector) and not isinstance(x, sm.SeriesVector) and x.base_ring() is _sa().SR:
-        K = sm._entries_number_field(map(sm._sr_rational, list.__iter__(x)))
-        return x if K is None else FFVector(K, [sm._sr_rational(e) for e in x])
-    return x
-
-
-def _loose(x):
-    """Whether the vector or matrix x, over SR for want of the ring Sage
-    has, holds entries of other rings (polynomials over a number field):
-    it is computed with entry by entry, as it is."""
-    import _sage_matrix as sm
-    if isinstance(x, sm.Matrix):
-        rows = x._rows if x._base is _sa().SR else ()
-    elif isinstance(x, sm.Vector) and not isinstance(x, sm.SeriesVector):
-        rows = (x,)
-    else:
-        return False
-    return any(not isinstance(e, (int, _F, float, complex)) and type(e).__name__ != "NumberFieldElement"
-               and not sm._is_sr_scalar(e) and sm._inexact_parent(e) is None for r in rows for e in list.__iter__(r))
-
-
-def _plain(v):
-    """The vector v, or a list of entries, as a Vector whose ring its entries tell."""
-    import _sage_matrix
-    return _sage_matrix.Vector(list(v))
+def _nf():
+    """lib/_sage_ffmat_nf.py, loaded on first use: vectors and matrices over
+    number fields beside other rings, and slice assignment."""
+    import _sage_ffmat_nf
+    return _sage_ffmat_nf
 
 
 def _sr_entry(x):
@@ -914,56 +837,20 @@ def _sr_entry(x):
 
 def _over(K, entries):
     """The vector over K of entries: an FFVector, or a Vector over SR."""
-    if K is not _sa().SR:
-        return FFVector(K, entries)
-    import _sage_matrix
-    w = _sage_matrix.Vector(entries)
-    w._ring = K
-    return w
-
-
-def _sr_matrix(M):
-    """The matrix M over SR, its number field entries by their embedding."""
-    import _sage_matrix
-    return _sage_matrix.Matrix(_sa().SR, [[_sr_entry(x) for x in r] for r in M._rows], M.ncols())
+    return FFVector(K, entries) if K is not _sa().SR else _nf()._sr_vector(entries)
 
 
 def _matrix_times_vector(M, v, left):
     """M * v (v * M when left) for a matrix M over ZZ, QQ or SR and an
     FFVector v, in the ring where they meet, as Sage; TypeError where there
     is none or the sizes differ."""
-    if _nf_ring(v._base):
-        M = _nf_view(M)
-    n = M.nrows() if left else M.ncols()
-    if n == len(v._e):
-        if isinstance(M, FFMatrix):
-            return M._vecmat(v) if left else M * v
-        # (over ZZ in every ring, GF(q) too; over QQ in characteristic 0)
-        B = v._base
-        if M._base is _sa().ZZ or M._base is _sa().QQ and B.characteristic() == 0:
-            # (by shape: a matrix with no rows keeps its columns)
-            A = matrix(B, M.nrows(), M.ncols(), [x for r in M._rows for x in r])
-            return A._vecmat(v) if left else A * v
-        if M._base is _sa().SR and _nf_ring(B) and _loose(M):
-            return _plain(v) * M if left else M * _plain(v)
-        if M._base is _sa().SR and _nf_ring(B) and _vector_pushout(B, M._base) is not None:
-            w, A = _over(M._base, [_sr_entry(x) for x in v._e]), _sr_matrix(M)
-            return w * A if left else A * w
-    raise TypeError("unsupported operand parent(s) for *: '%s' and '%s'" % ((v.parent(), M.parent()) if left else (M.parent(), v.parent())))
-
-
-def _solve_right(M, v):
-    """x with M x = v, for a matrix M over ZZ, QQ or SR and an FFVector v,
-    over the ring where they meet."""
-    M = _nf_view(M)
-    if isinstance(M, FFMatrix):
-        return M.solve_right(v)
-    P = _vector_pushout(M._base, v._base)
-    if P is None:
-        raise TypeError("no common canonical parent for objects with parents: '%r' and '%r'" % (M.parent(), v.parent()))
-    if P is _sa().SR:
-        return _sr_matrix(M).solve_right(_over(P, [_sr_entry(x) for x in v._e]))
-    return FFMatrix(P, M._rows, M.ncols()).solve_right(v)
+    # (over ZZ in every ring, GF(q) too; over QQ in characteristic 0)
+    B = v._base
+    if (M._base is _sa().ZZ or M._base is _sa().QQ and B.characteristic() == 0) and (M.nrows() if left else M.ncols()) == len(v._e):
+        # (by shape: a matrix with no rows keeps its columns)
+        A = matrix(B, M.nrows(), M.ncols(), [x for r in M._rows for x in r])
+        return A._vecmat(v) if left else A * v
+    return _nf()._matrix_times_vector(M, v, left)
 
 
 def _matrix_divide(A, B):
@@ -979,8 +866,10 @@ def _matrix_divide(A, B):
         sage: vector(QQ, [1, 2]) / matrix(QQ, [[2, 1], [1, 1]])
         (-1, 3)
     """
-    A, B = _nf_view(A), _nf_view(B)
     RA, RB = A.base_ring(), B.base_ring()
+    if _sa().SR in (RA, RB):
+        A, B = _nf()._nf_view(A), _nf()._nf_view(B)
+        RA, RB = A.base_ring(), B.base_ring()
     # (B's ring first: of RDF and RR, or CDF and CC, B's, as Sage's
     # B.solve_left(A): matrix(RR, ...)/matrix(RDF, ...) is over RDF)
     R = RA if RA is RB else _vector_pushout(RB, RA)
@@ -1151,28 +1040,14 @@ def _coerced_eq(x, y):
         return False
     if R is b[1] or R == b[1]:
         return all(bool(u == v) for u, v in zip(_entries(rows), _entries(b[2])))
-    if _sa().SR in (R, b[1]) and _nf_ring(b[1] if R is _sa().SR else R):
-        x, y = _nf_view(x), _nf_view(y)
-        if _sa().SR not in (_shape(x)[1], _shape(y)[1]):
-            return _coerced_eq(x, y)
-        if _loose(x) or _loose(y):
-            return all(bool(u == v) for u, v in zip(_entries(rows), _entries(b[2])))
-    import _sage_nf
-    if _sage_nf._nf_embedded(R) and _sage_nf._nf_embedded(b[1]):
-        # (numbers, by the two embeddings, whether or not one field holds
-        # the other; vectors over fields that don't meet are unequal in Sage)
-        if _nf_unrelated(R, b[1]):
-            return False
-        return all(_sage_nf._embedded_eq(u, v) for u, v in zip(_entries(rows), _entries(b[2])))
+    if _nf_ring(R) or _nf_ring(b[1]):
+        r = _nf()._nf_eq(x, y, R, b[1], rows, b[2])
+        if r is not None:
+            return r
     P = _vector_pushout(R, b[1])
     if P is None:
         return False
     return all(bool(P(u) == P(v)) for u, v in zip(_entries(rows), _entries(b[2])))
-
-
-def _nf_unrelated(R, S):
-    import _sage_nf
-    return not (_sage_nf._nf_inside(R, S) or _sage_nf._nf_inside(S, R))
 
 
 def _matrix_hash(rows, ncols):
@@ -1234,11 +1109,9 @@ def _vector_op(u, v, op):
     rings for dot and cross products), ArithmeticError for dot products of
     different degrees."""
     if _nf_ring(_vec_base(u)) or _nf_ring(_vec_base(v)):
-        u, v = _nf_view(u), _nf_view(v)
-        if (_loose(u) or _loose(v)) and len(u) == len(v):
-            if op == "cross":
-                return _plain(_cross(list(u), list(v))) if len(u) in (3, 7) else _plain(u).cross_product(_plain(v))
-            return {"+": _plain(u).__add__, "-": _plain(u).__sub__}.get(op, _plain(u).__mul__)(_plain(v))
+        u, v, r = _nf()._nf_vector_op(u, v, op)
+        if r is not None:
+            return r
     R, S = _vec_base(u), _vec_base(v)
     n, m = len(u), len(v)
     sym = "*" if op in ("dot", "cross") else op
@@ -1498,15 +1371,7 @@ class FFVector:
         if self._immutable:
             raise ValueError("vector is immutable; please change a copy instead (use copy())")
         if isinstance(i, slice):
-            at = range(*i.indices(len(self._e)))
-            if not hasattr(v, "__iter__") and not hasattr(v, "__getitem__"):
-                raise TypeError("'%s' object is not iterable" % type(v).__name__)
-            v = list(v) if hasattr(v, "__len__") else list(itertools.islice(v, len(at) + 1))
-            if len(v) != len(at):
-                raise IndexError("slice assignment would change dimension")
-            # (all converted before any is stored)
-            for k, x in zip(at, [self._entry(x) for x in v]):
-                self._e[k] = x
+            _nf()._set_slice(self, i, v)
             return
         self._e[i] = self._entry(v)
 
@@ -1612,21 +1477,11 @@ class FFVector:
 
     def _order(self, o, op):
         """self op o for "<", "<=", ">", ">=", when either is over a number
-        field: by the first entries that differ, in the ring where the two
-        meet, as Sage; NotImplemented otherwise."""
+        field; NotImplemented otherwise."""
         S = _vec_base(o)
         if S is None or not (_nf_ring(self._base) or _nf_ring(S)) or len(o) != len(self._e):
             return NotImplemented
-        o = _nf_view(o)
-        S = _vec_base(o)
-        P = _vector_pushout(self._base, S)
-        if P is None:
-            return NotImplemented
-        for x, y in zip(self._e, o):
-            x, y = P(x), P(y)
-            if not bool(x == y):
-                return bool(x < y if op[0] == "<" else x > y)
-        return len(op) == 2
+        return _nf()._vector_order(self, o, op)
 
     def __lt__(self, o):
         return self._order(o, "<")
@@ -1709,19 +1564,11 @@ class FFVector:
         if not (nf or _mod_ring(B)) or _vec_base(o) is not None:
             return None
         if nf:
-            P = _scalar_parent(o)
-            if P is None or P is B or _ring_class(P) in (None, "ZZ", "QQ"):
-                return None
-            K = _vector_pushout(B, P)
-            if K is B:
-                return None  # (_admit)
-            if K is None:
-                raise TypeError("unsupported operand parent(s) for *: '%s' and '%s'" % (self.parent(), P))
-        else:
-            K = _pushout(B, o)
-            if K is None:
-                return None
-        return K, (self if K is B else _over(K, [K(a) for a in self._e])), K(o)
+            return _nf()._scalar_meet(self, o)
+        K = _pushout(B, o)
+        if K is None:
+            return None
+        return K, (self if K is B else FFVector(K, [K(a) for a in self._e])), K(o)
 
     def _beside(self, o):
         """Whether this vector is over a number field and o an element of a
@@ -1751,7 +1598,7 @@ class FFVector:
             if self._beside(o):
                 # (in the entries' and o's common ring, K[x] or its fraction
                 # field, where Sage has the vector over that)
-                return _plain([a * o for a in self._e])
+                return _nf()._plain([a * o for a in self._e])
             return NotImplemented
         return FFVector(self._base, [a * c for a in self._e])
 
@@ -1781,7 +1628,7 @@ class FFVector:
             if self._beside(o):
                 # (in the entries' and o's common ring, K[x] or its fraction
                 # field, where Sage has the vector over that)
-                return _plain([o * a for a in self._e])
+                return _nf()._plain([o * a for a in self._e])
             return NotImplemented
         return FFVector(self._base, [c * a for a in self._e])
 
@@ -2718,7 +2565,7 @@ class FFMatrix:
         the matrix's rows (or columns) or the two fields do not meet."""
         n = len(self._rows) if left else self._ncols
         if _nf_ring(self._base):
-            v = _nf_view(v)
+            v = _nf()._nf_view(v)
         B = _vec_base(v)
         P = _vector_pushout(self._base, B) if len(v) == n else None
         if P is None:
@@ -2728,7 +2575,7 @@ class FFMatrix:
             # (a matrix over AA meets a vector over QQbar in QQbar, as two
             # matrices do: _common_field; other larger rings are not modelled)
             if P is _sa().SR and _nf_ring(self._base):
-                return _sr_matrix(self), _over(P, [_sr_entry(x) for x in v])
+                return _nf()._sr_matrix(self), _over(P, [_sr_entry(x) for x in v])
             if _meet(self._base, B) is not P and not _nf_ring(self._base):
                 raise NotImplementedError("a matrix over %r and a vector over %r are not available together in sagebrush yet" % (self._base, B))
             A = FFMatrix(P, self._rows, self._ncols)

@@ -1,6 +1,6 @@
 # test_nf_cyclo_better: recorded deviations from Sage 10.10
 
-Every line of test_nf_cyclo_better.out is Sagebrush's; Sage 10.10 (Dec 22 2026) gives a TypeError for D1-D6, D9-D12 and D15, a ValueError for D16, False throughout for D13 and D14, `(3, 2)` for D7 and `(False, False)` for D8. The rows where Sage and Sagebrush agree are in test_nf_cyclo_b1356 and test_nf_vector_b1356.
+Every line of test_nf_cyclo_better.out is Sagebrush's; Sage 10.10 (Dec 22 2026) gives a TypeError for D1-D6, D9-D12, D15 and D17, a ValueError for D16, False throughout for D13 and D14, `(3, 2)` for D7 and `(False, False)` for D8. The rows where Sage and Sagebrush agree are in test_nf_cyclo_b1356 and test_nf_vector_b1356.
 
 - D1-D6, a vector or matrix over ZZ or QQ with a scalar of `CyclotomicField(5, 'z')`: Sage has these products for the default generator name only (`CyclotomicField(5).gen()` gives `(zeta5, 2*zeta5)`) and refuses the same field under another name. The name of the generator has no part in the product: QQ is in Q(zeta_5), so a vector over QQ is one over Q(zeta_5), and the coordinates are the products of its entries with z.
 - D7, D8, hashes: Sage has `z9^3 == z3` and gives the two different hashes, so a set holds both. Python requires equal hashes of equal objects. Here an element is hashed by its coordinates in the smallest cyclotomic field that holds it (`_cyclo_lowest`), which do not depend on the field it was made in.
@@ -10,3 +10,4 @@ Every line of test_nf_cyclo_better.out is Sagebrush's; Sage 10.10 (Dec 22 2026) 
 - D13, D14, order: a rational element of a field without a real embedding is compared by its rational value, so `N(1) < 5` holds, and sorting vectors such as `vector([b, 0])`, `vector([b, 1])` follows it. Sage answers False to `N(1) < 5` and to `N(1) > 5` alike. Irrational elements of such fields are refused by Sagebrush.
 - D15, `a.divides(3)`: every nonzero element of a field divides 3 in the field; Sage refuses the integer 3 and answers True to `a.divides(K(3))`. 0 divides 0.
 - D16, the conjugate of a rational element is itself, in every number field; Sage has a ValueError where the field has no complex conjugation.
+- D17, `vector([a, 1])*oo`: a product with the symbolic infinity, over the symbolic ring entry by entry, as `a*oo` is; Sage's infinity is in its own ring, which has no common parent with Q(sqrt 2), and it refuses the vector (a TypeError).
