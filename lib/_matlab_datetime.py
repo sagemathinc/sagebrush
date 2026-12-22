@@ -1,5 +1,5 @@
 """MATLAB's datetime, duration and calendarDuration (design/matlab-datetime.md), from MathWorks' documentation and
-black-box behaviour: construction and display (the first part; arithmetic, comparisons, text input and time zones
+black-box behaviour: construction from numbers and text, display, arithmetic and comparisons, and date numbers (time zones
 come next).
 
 Each class is a value object (_m.ValueObj): its whole array is one object, as in MATLAB, holding `a`, a float64 array
@@ -325,6 +325,137 @@ def _parse(fmt, text):
     return float(_ms_of(np.array([y]), np.array([mo]), np.array([d]), h, mi, s, frac)[0])
 
 
+# (the formats text is read in when none is given: unambiguous ones, a fraction of seconds allowed after ss; datetime's page
+# lists none, and 03/04/2020 could be two dates)
+_AUTO_FORMATS = ("uuuu-MM-dd HH:mm:ss", "uuuu-MM-dd HH:mm", "uuuu-MM-dd", "uuuu-MM-dd'T'HH:mm:ss", "uuuu-MM-dd'T'HH:mm",
+                 "dd-MMM-uuuu HH:mm:ss", "dd-MMM-uuuu HH:mm", "dd-MMM-uuuu", "uuuu/MM/dd HH:mm:ss", "uuuu/MM/dd HH:mm",
+                 "uuuu/MM/dd")
+
+
+def _input_pattern(fmt, fraction):
+    """the regular expression that reads text in an input format, and the field of each of its groups"""
+    import re as _re
+    toks, pat, groups = _tokens(fmt), [], []
+    for k, (c, n) in enumerate(toks):
+        end = k + 1 == len(toks) or toks[k + 1][0] is None
+        if c is None:
+            pat.append("".join("\\s+" if x.isspace() else _re.escape(x) for x in n))
+            continue
+        if c in "yu":
+            f, r = ("yy", "\\d{2}") if c == "y" and n == 2 else ("y", "-?\\d+" if end and c == "u" else "\\d+" if end else "\\d{%d}" % n)
+        elif c in "MdHhms" and n <= 2:
+            # (one digit is enough where something else than a field follows)
+            f, r = c, "\\d{1,2}" if end else "\\d{2}"
+        elif c == "M" and n in (3, 4):
+            f, r = "Mname", "|".join(x if n == 4 else x[:3] for x in _MONTHS)
+        elif c in "eE" and n in (3, 4):
+            f, r = "", "|".join(x if n == 4 else x[:3] for x in _DAYS)
+        elif c == "S":
+            f, r = "S", "\\d{%d}" % n
+        elif c == "a":
+            f, r = "a", "AM|PM"
+        elif c in "zZxXVvO":
+            raise _err("Time zones are not supported in Sagebrush yet: the input format '%s' has one." % fmt)
+        else:
+            raise _err("Reading text with '%s' in the input format '%s' is not supported in Sagebrush." % (c * n, fmt))
+        if f and f in groups:
+            raise _err("The input format '%s' has a field more than once." % fmt)
+        groups.append(f)
+        pat.append("(%s)" % r)
+        if fraction and c == "s":
+            groups.append("S")
+            pat.append("(?:\\.(\\d{1,9}))?")
+    if "h" in groups and "a" not in groups and "H" not in groups:
+        # (hh without AM or PM: MATLAB reads it as an hour before noon, and its page does not say so)
+        raise _err("The input format '%s' has 12-hour hours without AM or PM (a); use HH for 24-hour ones." % fmt)
+    return _re.compile("".join(pat), _re.IGNORECASE), groups
+
+
+def _read_input(pattern, groups, text, pivot, today):
+    """the milliseconds of text in an input format, or None when it is not in it or names no date"""
+    from decimal import Decimal as _Decimal
+    m = pattern.fullmatch(text.strip())
+    if m is None:
+        return None
+    got = {f: g for f, g in zip(groups, m.groups()) if f and g is not None}
+    if not {"y", "yy", "M", "Mname", "d"} & set(got):
+        y, mo, d = today
+    else:
+        y = int(got["y"]) if "y" in got else pivot + (int(got["yy"]) - pivot) % 100 if "yy" in got else today[0]
+        mo = int(got["M"]) if "M" in got else 1
+        if "Mname" in got:
+            mo = [x[:3].lower() for x in _MONTHS].index(got["Mname"][:3].lower()) + 1
+        d = int(got.get("d", 1))
+    h, mi, sec = int(got.get("H", 0)), int(got.get("m", 0)), int(got.get("s", 0))
+    if "h" in got:
+        h = int(got["h"])
+        if not 1 <= h <= 12:
+            return None
+        h = h % 12 + (12 if got["a"].lower() == "pm" else 0)
+    if not (abs(y) <= 10 ** 9 and 1 <= mo <= 12 and 1 <= d <= int(_days_in_month_one(y, mo)) and h <= 23 and mi <= 59 and sec <= 59):
+        return None
+    # (the fraction read exactly, in milliseconds)
+    frac = float(_Decimal("0." + got["S"]) * 1000) if "S" in got else 0.0
+    return float(_ms_of(np.array([y]), np.array([mo]), np.array([d]), h, mi, sec, frac)[0])
+
+
+def _datetime_text(v, infmt, opts, fmt, keep):
+    """datetime(DateStrings): text read in the input format, or in the first of the automatic ones that reads every element;
+    text without characters, 'NaT' and a missing string are NaT, as is an element not in the input format when others
+    are; the display is the default one, or with keep the input's"""
+    if type(v) is Char:
+        texts = v.rows() if _m._numel(v) else [""]
+        shape = (len(texts), 1)
+    else:
+        if type(v) is Cell and not all(type(e) is Char for e in v.a):
+            raise _err("Input data must be a numeric or a date/time character vector or string array.")
+        texts = [_m._text(e) for e in v.a] if type(v) is Cell else _m._strings_of(v)
+        shape = tuple(_m._dims(v))
+    today = [int(x[0]) for x in _fields(_now(0.0, None, True).a)[:3]]
+    pivot = today[0] - 50
+    if "PivotYear" in opts:
+        pivot = _m._real_scalar(opts["PivotYear"], "PivotYear")
+        if pivot != _math.floor(pivot) or abs(pivot) > 1e9:
+            raise _err("The pivot year must be an integer.")
+        pivot = int(pivot)
+    if "Locale" in opts:
+        loc = _m._text(opts["Locale"]) if _m._istext(opts["Locale"]) else ""
+        if loc != "system" and not loc.startswith("en"):
+            raise _err("Locale '%s' is not supported in Sagebrush: only English locales ('en_US', 'system')." % loc)
+    known = [k for k, t in enumerate(texts) if t is not None and t.strip() and t.strip().lower() != "nat"]
+    out = np.full(len(texts), np.nan)
+    used = infmt
+    formats = (infmt,) if infmt is not None else _AUTO_FORMATS
+    if infmt is None and fmt is not None:
+        # (a display format is tried first, datetime's page; one that cannot be read is for display only)
+        try:
+            _input_pattern(fmt, False)
+            formats = (fmt,) + formats
+        except _m.MatlabError:
+            pass
+    for f in formats:
+        pattern, groups = _input_pattern(f, infmt is None and f != fmt)
+        got = [_read_input(pattern, groups, texts[k], pivot, today) for k in known]
+        used = f
+        if None not in got or infmt is not None:
+            break
+    if known:
+        if infmt is not None and all(x is None for x in got):
+            raise _err("Unable to convert '%s' to datetime using the format '%s'." % (texts[known[0]], infmt),
+                       "MATLAB:datetime:ParseErr")
+        if infmt is None and None in got:
+            import re as _re
+            bad = texts[known[got.index(None)]]
+            if _re.fullmatch(r"\s*\d{1,2}/\d{1,2}/\d{4}.*", texts[known[0]]):
+                raise _err("Could not tell the month from the day in '%s': give the format, as in 'InputFormat','MM/dd/uuuu'."
+                           % texts[known[0]], "MATLAB:datetime:UnrecognizedDateStringSuggestLocale")
+            raise _err("Could not recognize the date/time format of '%s': give it, as in 'InputFormat','dd.MM.uuuu HH:mm'." % bad,
+                       "MATLAB:datetime:UnrecognizedDateStringSuggestLocale")
+        out[known] = [np.nan if x is None else x for x in got]
+    timed = any(c is not None and c in "HhmsS" for c, _ in _tokens(used))
+    return Datetime(out, shape, used if keep and known else fmt, not timed)
+
+
 def _days_in_month_one(y, m):
     ny, nm = (y + 1, 1) if m == 12 else (y, m + 1)
     return _days_from_civil(np.array([ny]), np.array([nm]), np.array([1]))[0] - _days_from_civil(
@@ -369,7 +500,7 @@ def _from_text(t, v):
     return Datetime(np.array(vals), shape, t.fmt, t.dateonly)
 
 
-def _dur_from_text(d, v):
+def _dur_from_text(d, v, reading=False):
     """text compared with duration d, read exactly in d's digital format (dd:hh:mm:ss, hh:mm:ss, mm:ss or hh:mm, with an
     optional fraction of seconds); for a unit format (hours(1): '1 hr'), only hh:mm:ss or dd:hh:mm:ss text, the
     unambiguous layouts; anything else raises"""
@@ -382,7 +513,7 @@ def _dur_from_text(d, v):
         for x in texts:
             if x is None:
                 raise _err("Unable to read a missing or non-text element as a duration.", "MATLAB:duration:ParseErr")
-            vals.append(_dur_from_text(d, Char(x)).a[0])
+            vals.append(_dur_from_text(d, Char(x), reading).a[0])
         return Duration(np.array(vals), v.shape)
     if not _m._istext(v):
         return None
@@ -392,6 +523,9 @@ def _dur_from_text(d, v):
         n = text.split(".")[0].count(":") + 1
         layout = {3: ["hh", "mm", "ss"], 4: ["dd", "hh", "mm", "ss"]}.get(n)
         if layout is None:
+            if reading:
+                raise _err("The text '%s' is not read as a duration: give it as hh:mm:ss or dd:hh:mm:ss, or give its "
+                           "'InputFormat'." % text, "MATLAB:duration:ParseErr")
             raise _err("Comparison of a duration in the format '%s' with the text '%s' is not supported in Sagebrush "
                        "yet: give the text as hh:mm:ss or dd:hh:mm:ss." % (fmt, text))
     else:
@@ -863,16 +997,18 @@ def datetime_(nargout, *args):
                                  "Epoch", "TicksPerSecond", "TimeStandard"))
     fmt = _format_opt(opts)
     _no_zone(opts)
-    for k in ("InputFormat", "Locale", "PivotYear", "TimeStandard"):
-        if k in opts:
-            raise _err("datetime's '%s' option is not supported in Sagebrush yet." % k)
+    if "TimeStandard" in opts:
+        raise _err("datetime's 'TimeStandard' option is not supported in Sagebrush yet.")
+    text = len(pos) == 1 and type(pos[0]) in (Char, Str, StrArr, Cell)
+    if not text and any(k in opts for k in ("InputFormat", "Locale", "PivotYear")):
+        raise _err("datetime's 'InputFormat', 'Locale' and 'PivotYear' options go with text.")
     if "ConvertFrom" in opts:
         if len(pos) != 1:
             raise _err("datetime(X,'ConvertFrom',type) takes one array X.")
         return _convert_from(pos[0], opts, fmt)
     if not pos:
         return _now(0.0, fmt, False)
-    if len(pos) == 1 and _m._istext(pos[0]):
+    if text and _m._istext(pos[0]) and "InputFormat" not in opts and _m._text(pos[0]) is not None:
         word = _m._text(pos[0]).lower()
         if word == "now":
             return _now(0.0, fmt, False)
@@ -880,13 +1016,13 @@ def datetime_(nargout, *args):
             t = _now(0.0, fmt, True)
             day = np.floor(t.a / _MS_DAY) + {"today": 0, "tomorrow": 1, "yesterday": -1}[word]
             return Datetime(day * _MS_DAY, (1, 1), fmt, True)
-        raise _err("Text input to datetime is not supported in Sagebrush yet: give the year, month and day as numbers "
-                   "(datetime(Y,M,D)), or 'now', 'today', 'tomorrow' or 'yesterday'.")
     if len(pos) == 1 and type(pos[0]) is Datetime:
         t = pos[0]
         return Datetime(t.a.copy(), t.shape, fmt if fmt is not None else t.fmt, t.dateonly)
-    if len(pos) == 1 and (type(pos[0]) is Cell or type(pos[0]) is StrArr or type(pos[0]) is Str):
-        raise _err("Text input to datetime is not supported in Sagebrush yet: give the year, month and day as numbers.")
+    if text:
+        infmt = _format_arg(opts["InputFormat"]) if "InputFormat" in opts else None
+        keep = "Format" in opts and _format_arg(opts["Format"]).lower() == "preserveinput"
+        return _datetime_text(pos[0], infmt, opts, fmt, keep)
     if len(pos) == 1:
         # (date vectors: rows of [Y M D] or [Y M D H MI S], one datetime per row)
         # (Sagebrush stores a matrix transposed, its reshape(-1) column-major: .T is MATLAB's rows and columns)
@@ -1020,12 +1156,19 @@ def duration_(nargout, *args):
     if "Format" in opts:
         fmt = _format_arg(opts["Format"])
         _check_dur_format(fmt)
-    if "InputFormat" in opts:
-        raise _err("duration's 'InputFormat' option is not supported in Sagebrush yet.")
+    text = len(pos) == 1 and (_m._istext(pos[0]) or type(pos[0]) in (Cell, StrArr))
+    if "InputFormat" in opts and not text:
+        raise _err("duration's 'InputFormat' option goes with text.")
     if len(pos) == 1:
-        if _m._istext(pos[0]) or type(pos[0]) in (Cell, StrArr):
-            raise _err("Text input to duration is not supported in Sagebrush yet: give the hours, minutes and seconds "
-                       "as numbers.")
+        if text:
+            # (hh:mm:ss or dd:hh:mm:ss, or the input format's fields, each of any size: 78:34 as mm:ss is 01:18:34)
+            infmt = _format_arg(opts["InputFormat"]) if "InputFormat" in opts else "s"
+            if infmt != "s":
+                _check_dur_format(infmt)
+                if infmt in _UNITS:
+                    raise _err("duration's input format must be 'dd:hh:mm:ss', 'hh:mm:ss', 'mm:ss' or 'hh:mm'.")
+            r = _dur_from_text(Duration(np.zeros(1), (1, 1), infmt), pos[0], True)
+            return Duration(r.a, r.shape, fmt)
         X = _numeric(pos[0], "The input").T
         if X.ndim != 2 or X.shape[1] != 3:
             raise _err("Numeric input to duration must be a matrix with three columns (hours, minutes and seconds).")

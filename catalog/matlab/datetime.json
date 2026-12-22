@@ -2,9 +2,9 @@
   {
     "name": "datetime",
     "kind": "function",
-    "signature": "t = datetime(Y, M, D)\nt = datetime(Y, M, D, H, MI, S)\nt = datetime(Y, M, D, H, MI, S, MS)\nt = datetime(DateVectors)\nt = datetime('now')\nt = datetime(X, 'ConvertFrom', type)\nt = datetime(___, 'Format', fmt)",
+    "signature": "t = datetime(Y, M, D)\nt = datetime(Y, M, D, H, MI, S)\nt = datetime(Y, M, D, H, MI, S, MS)\nt = datetime(DateVectors)\nt = datetime(DateStrings)\nt = datetime(DateStrings, 'InputFormat', infmt)\nt = datetime('now')\nt = datetime(X, 'ConvertFrom', type)\nt = datetime(___, 'Format', fmt)",
     "summary": "Dates and times as an array type.",
-    "doc": "- From numbers: the year, month and day (and hour, minute, second and millisecond); months past 12 and days past a month's end carry over, and fractional days, hours, minutes and seconds count.\n- From date vectors: rows of `[Y M D]` or `[Y M D H MI S]`.\n- `'now'`, `'today'`, `'tomorrow'` and `'yesterday'`: the local date and time.\n- `'ConvertFrom'`: `'datenum'`, `'excel'`, `'excel1904'`, `'posixtime'`, `'juliandate'`, `'modifiedjuliandate'` or `'yyyymmdd'`.\n- `'Format'`: the display format, in the documented letters (`yyyy`, `MMM`, `dd`, `eeee`, `HH`, `mm`, `ss`, `SSS`, `a`, ...). The default shows the date alone when no value has a time of day, else the date and time (`dd-MMM-uuuu HH:mm:ss`).\n- Properties: `Format`, `Year`, `Month`, `Day`, `Hour`, `Minute`, `Second` (read and set).\n\nA datetime here has no time zone (`TimeZone` is `''`).",
+    "doc": "- From numbers: the year, month and day (and hour, minute, second and millisecond); months past 12 and days past a month's end carry over, and fractional days, hours, minutes and seconds count.\n- From date vectors: rows of `[Y M D]` or `[Y M D H MI S]`.\n- From text: in the format `'InputFormat'` gives, or without one as `2014-05-26`, `2014/05/26` or `26-May-2014`, with a time such as `13:30:15.5` or not.\n- `'now'`, `'today'`, `'tomorrow'` and `'yesterday'`: the local date and time.\n- `'ConvertFrom'`: `'datenum'`, `'excel'`, `'excel1904'`, `'posixtime'`, `'juliandate'`, `'modifiedjuliandate'` or `'yyyymmdd'`.\n- `'Format'`: the display format, in the documented letters (`yyyy`, `MMM`, `dd`, `eeee`, `HH`, `mm`, `ss`, `SSS`, `a`, ...). The default shows the date alone when no value has a time of day, else the date and time (`dd-MMM-uuuu HH:mm:ss`).\n- Properties: `Format`, `Year`, `Month`, `Day`, `Hour`, `Minute`, `Second` (read and set).\n\nA datetime here has no time zone (`TimeZone` is `''`).",
     "examples": [
       {
         "code": "t = datetime(2014, 1, 31);\ndisp(t)",
@@ -17,10 +17,15 @@
       {
         "code": "t = datetime([20140628 20140701], 'ConvertFrom', 'yyyymmdd');\ndisp(t.Month)",
         "expected": "     6     7\n"
+      },
+      {
+        "code": "t = datetime('26.05.2014 13:30', 'InputFormat', 'dd.MM.yyyy HH:mm');\ndisp(t)",
+        "expected": "   26-May-2014 13:30:00\n"
       }
     ],
     "differs": [
-      "Arithmetic, comparisons, text input (InputFormat), time zones and locales are not supported yet: they come in later releases (design/matlab-datetime.md)."
+      "Time zones and locales other than English are not supported yet (design/matlab-datetime.md).",
+      "Text such as 03/04/2020, where the month and the day could be exchanged, is refused without 'InputFormat'."
     ],
     "status": "partial",
     "see_also": [
@@ -47,7 +52,7 @@
       }
     ],
     "differs": [
-      "Arithmetic, comparisons, text input (InputFormat), time zones and locales are not supported yet: they come in later releases (design/matlab-datetime.md)."
+      "Time zones and locales other than English are not supported yet (design/matlab-datetime.md)."
     ],
     "status": "partial",
     "see_also": [
@@ -71,7 +76,7 @@
       }
     ],
     "differs": [
-      "Arithmetic, comparisons, text input (InputFormat), time zones and locales are not supported yet: they come in later releases (design/matlab-datetime.md)."
+      "Time zones and locales other than English are not supported yet (design/matlab-datetime.md)."
     ],
     "status": "partial",
     "see_also": [
@@ -95,7 +100,7 @@
       }
     ],
     "differs": [
-      "Arithmetic, comparisons, text input (InputFormat), time zones and locales are not supported yet: they come in later releases (design/matlab-datetime.md)."
+      "Time zones and locales other than English are not supported yet (design/matlab-datetime.md)."
     ],
     "status": "partial",
     "see_also": [
@@ -108,7 +113,7 @@
   {
     "name": "duration",
     "kind": "function",
-    "signature": "d = duration(H, MI, S)\nd = duration(H, MI, S, MS)\nd = duration(X)\nd = duration(___, 'Format', fmt)",
+    "signature": "d = duration(H, MI, S)\nd = duration(H, MI, S, MS)\nd = duration(X)\nd = duration(___, 'Format', fmt)\nd = duration(TimeStrings)\nd = duration(TimeStrings, 'InputFormat', infmt)",
     "summary": "Lengths of time as an array type.",
     "doc": "- From numbers: hours, minutes and seconds (and milliseconds), or the rows `[H MI S]` of a matrix.\n- `'Format'`: `'hh:mm:ss'` (the default), `'dd:hh:mm:ss'`, `'mm:ss'`, `'hh:mm'`, with up to nine `S` for fractional seconds (`'hh:mm:ss.SSS'`), or a unit: `'s'`, `'m'`, `'h'`, `'d'` or `'y'`.\n- Numbers concatenated with durations are days.",
     "examples": [
@@ -119,10 +124,14 @@
       {
         "code": "disp(duration(1, 30, 5.25, 'Format', 'hh:mm:ss.SS'))",
         "expected": "   01:30:05.25\n"
+      },
+      {
+        "code": "d = duration('78:34', 'InputFormat', 'mm:ss');\ndisp(d)",
+        "expected": "   01:18:34\n"
       }
     ],
     "differs": [
-      "Arithmetic, comparisons, text input (InputFormat), time zones and locales are not supported yet: they come in later releases (design/matlab-datetime.md)."
+      "Time zones and locales other than English are not supported yet (design/matlab-datetime.md)."
     ],
     "status": "partial",
     "see_also": [
@@ -148,7 +157,7 @@
       }
     ],
     "differs": [
-      "Arithmetic, comparisons, text input (InputFormat), time zones and locales are not supported yet: they come in later releases (design/matlab-datetime.md)."
+      "Time zones and locales other than English are not supported yet (design/matlab-datetime.md)."
     ],
     "status": "partial",
     "see_also": [
@@ -171,7 +180,7 @@
       }
     ],
     "differs": [
-      "Arithmetic, comparisons, text input (InputFormat), time zones and locales are not supported yet: they come in later releases (design/matlab-datetime.md)."
+      "Time zones and locales other than English are not supported yet (design/matlab-datetime.md)."
     ],
     "status": "partial",
     "see_also": [
@@ -195,7 +204,7 @@
       }
     ],
     "differs": [
-      "Arithmetic, comparisons, text input (InputFormat), time zones and locales are not supported yet: they come in later releases (design/matlab-datetime.md)."
+      "Time zones and locales other than English are not supported yet (design/matlab-datetime.md)."
     ],
     "status": "partial",
     "see_also": [
@@ -219,7 +228,7 @@
       }
     ],
     "differs": [
-      "Arithmetic, comparisons, text input (InputFormat), time zones and locales are not supported yet: they come in later releases (design/matlab-datetime.md)."
+      "Time zones and locales other than English are not supported yet (design/matlab-datetime.md)."
     ],
     "status": "partial",
     "see_also": [
@@ -243,7 +252,7 @@
       }
     ],
     "differs": [
-      "Arithmetic, comparisons, text input (InputFormat), time zones and locales are not supported yet: they come in later releases (design/matlab-datetime.md)."
+      "Time zones and locales other than English are not supported yet (design/matlab-datetime.md)."
     ],
     "status": "partial",
     "see_also": [
@@ -268,7 +277,7 @@
       }
     ],
     "differs": [
-      "Arithmetic, comparisons, text input (InputFormat), time zones and locales are not supported yet: they come in later releases (design/matlab-datetime.md)."
+      "Time zones and locales other than English are not supported yet (design/matlab-datetime.md)."
     ],
     "status": "partial",
     "see_also": [
@@ -293,7 +302,7 @@
       }
     ],
     "differs": [
-      "Arithmetic, comparisons, text input (InputFormat), time zones and locales are not supported yet: they come in later releases (design/matlab-datetime.md)."
+      "Time zones and locales other than English are not supported yet (design/matlab-datetime.md)."
     ],
     "status": "partial",
     "see_also": [
@@ -318,7 +327,7 @@
       }
     ],
     "differs": [
-      "Arithmetic, comparisons, text input (InputFormat), time zones and locales are not supported yet: they come in later releases (design/matlab-datetime.md)."
+      "Time zones and locales other than English are not supported yet (design/matlab-datetime.md)."
     ],
     "status": "partial",
     "see_also": [
@@ -343,7 +352,7 @@
       }
     ],
     "differs": [
-      "Arithmetic, comparisons, text input (InputFormat), time zones and locales are not supported yet: they come in later releases (design/matlab-datetime.md)."
+      "Time zones and locales other than English are not supported yet (design/matlab-datetime.md)."
     ],
     "status": "partial",
     "see_also": [
@@ -366,7 +375,7 @@
       }
     ],
     "differs": [
-      "Arithmetic, comparisons, text input (InputFormat), time zones and locales are not supported yet: they come in later releases (design/matlab-datetime.md)."
+      "Time zones and locales other than English are not supported yet (design/matlab-datetime.md)."
     ],
     "status": "partial",
     "see_also": [
@@ -390,7 +399,7 @@
       }
     ],
     "differs": [
-      "Arithmetic, comparisons, text input (InputFormat), time zones and locales are not supported yet: they come in later releases (design/matlab-datetime.md)."
+      "Time zones and locales other than English are not supported yet (design/matlab-datetime.md)."
     ],
     "status": "partial",
     "see_also": [
@@ -414,7 +423,7 @@
       }
     ],
     "differs": [
-      "Arithmetic, comparisons, text input (InputFormat), time zones and locales are not supported yet: they come in later releases (design/matlab-datetime.md)."
+      "Time zones and locales other than English are not supported yet (design/matlab-datetime.md)."
     ],
     "status": "partial",
     "see_also": [
@@ -439,7 +448,7 @@
       }
     ],
     "differs": [
-      "Arithmetic, comparisons, text input (InputFormat), time zones and locales are not supported yet: they come in later releases (design/matlab-datetime.md)."
+      "Time zones and locales other than English are not supported yet (design/matlab-datetime.md)."
     ],
     "status": "partial",
     "see_also": [
@@ -463,7 +472,7 @@
       }
     ],
     "differs": [
-      "Arithmetic, comparisons, text input (InputFormat), time zones and locales are not supported yet: they come in later releases (design/matlab-datetime.md)."
+      "Time zones and locales other than English are not supported yet (design/matlab-datetime.md)."
     ],
     "status": "partial",
     "see_also": [
@@ -488,7 +497,7 @@
       }
     ],
     "differs": [
-      "Text input in general (InputFormat), time zones and locales are not supported yet (design/matlab-datetime.md)."
+      "Time zones and locales other than English are not supported yet (design/matlab-datetime.md)."
     ],
     "status": "partial",
     "see_also": [
@@ -513,7 +522,7 @@
       }
     ],
     "differs": [
-      "Text input in general (InputFormat), time zones and locales are not supported yet (design/matlab-datetime.md)."
+      "Time zones and locales other than English are not supported yet (design/matlab-datetime.md)."
     ],
     "status": "partial",
     "see_also": [
@@ -537,7 +546,7 @@
       }
     ],
     "differs": [
-      "Text input in general (InputFormat), time zones and locales are not supported yet (design/matlab-datetime.md)."
+      "Time zones and locales other than English are not supported yet (design/matlab-datetime.md)."
     ],
     "status": "partial",
     "see_also": [
@@ -561,7 +570,7 @@
       }
     ],
     "differs": [
-      "Text input in general (InputFormat), time zones and locales are not supported yet (design/matlab-datetime.md)."
+      "Time zones and locales other than English are not supported yet (design/matlab-datetime.md)."
     ],
     "status": "partial",
     "see_also": [
@@ -585,7 +594,7 @@
       }
     ],
     "differs": [
-      "Text input in general (InputFormat), time zones and locales are not supported yet (design/matlab-datetime.md)."
+      "Time zones and locales other than English are not supported yet (design/matlab-datetime.md)."
     ],
     "status": "partial",
     "see_also": [
@@ -609,7 +618,7 @@
       }
     ],
     "differs": [
-      "Text input in general (InputFormat), time zones and locales are not supported yet (design/matlab-datetime.md)."
+      "Time zones and locales other than English are not supported yet (design/matlab-datetime.md)."
     ],
     "status": "partial",
     "see_also": [
@@ -634,7 +643,7 @@
       }
     ],
     "differs": [
-      "Text input in general (InputFormat), time zones and locales are not supported yet (design/matlab-datetime.md)."
+      "Time zones and locales other than English are not supported yet (design/matlab-datetime.md)."
     ],
     "status": "partial",
     "see_also": [
@@ -658,7 +667,7 @@
       }
     ],
     "differs": [
-      "Text input in general (InputFormat), time zones and locales are not supported yet (design/matlab-datetime.md)."
+      "Time zones and locales other than English are not supported yet (design/matlab-datetime.md)."
     ],
     "status": "partial",
     "see_also": [
@@ -682,7 +691,7 @@
       }
     ],
     "differs": [
-      "Text input in general (InputFormat), time zones and locales are not supported yet (design/matlab-datetime.md)."
+      "Time zones and locales other than English are not supported yet (design/matlab-datetime.md)."
     ],
     "status": "partial",
     "see_also": [
@@ -706,7 +715,7 @@
       }
     ],
     "differs": [
-      "Text input in general (InputFormat), time zones and locales are not supported yet (design/matlab-datetime.md)."
+      "Time zones and locales other than English are not supported yet (design/matlab-datetime.md)."
     ],
     "status": "partial",
     "see_also": [
@@ -730,7 +739,7 @@
       }
     ],
     "differs": [
-      "Text input in general (InputFormat), time zones and locales are not supported yet (design/matlab-datetime.md)."
+      "Time zones and locales other than English are not supported yet (design/matlab-datetime.md)."
     ],
     "status": "partial",
     "see_also": [
@@ -754,7 +763,7 @@
       }
     ],
     "differs": [
-      "Text input in general (InputFormat), time zones and locales are not supported yet (design/matlab-datetime.md)."
+      "Time zones and locales other than English are not supported yet (design/matlab-datetime.md)."
     ],
     "status": "partial",
     "see_also": [
@@ -777,7 +786,7 @@
       }
     ],
     "differs": [
-      "Text input in general (InputFormat), time zones and locales are not supported yet (design/matlab-datetime.md)."
+      "Time zones and locales other than English are not supported yet (design/matlab-datetime.md)."
     ],
     "status": "partial",
     "see_also": [
@@ -801,7 +810,7 @@
       }
     ],
     "differs": [
-      "Text input in general (InputFormat), time zones and locales are not supported yet (design/matlab-datetime.md)."
+      "Time zones and locales other than English are not supported yet (design/matlab-datetime.md)."
     ],
     "status": "partial",
     "see_also": [

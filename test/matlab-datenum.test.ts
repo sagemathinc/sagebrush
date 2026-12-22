@@ -68,3 +68,25 @@ test("weekday, eomday, addtodate, calendar, now and etime", () => {
     "     5     6     7     8     9    10    11", "    12    13    14    15    16    17    18", "    19    20    21    22    23    24    25",
     "    26    27    28    29    30    31     0", "     0     0     0     0     0     0     0"]);
 });
+
+test("datetime and duration read text, with an input format or in unambiguous ones", () => {
+  const show = (e: string) => `try, t = ${e}; disp(strjoin(string(t(:)'), ' | ')), catch e, disp(['! ' e.message]), end`;
+  const cases: [string, string][] = [
+    ["datetime({'2014-05-26';'2014-08-03'}, 'InputFormat', 'yyyy-MM-dd')", "26-May-2014 | 03-Aug-2014"], ["datetime([\"2016-03-24\" \"2016-04-19\"])", "24-Mar-2016 | 19-Apr-2016"],
+    ["datetime('2018-06-25 11:23:37.712', 'InputFormat', 'yyyy-MM-dd HH:mm:ss.SSS')", "25-Jun-2018 11:23:37"],
+    ["datetime('2018-06-25 11:23:37.712', 'Format', 'MMM dd, yyyy HH:mm:ss.SSS')", "Jun 25, 2018 11:23:37.712"],
+    ["datetime('2018-06-25 11:23', 'InputFormat', 'yyyy-MM-dd HH:mm', 'Format', 'preserveinput')", "2018-06-25 11:23"],
+    ["datetime('24-Oct-2014 12:45:07')", "24-Oct-2014 12:45:07"], ["datetime('2014-05-26T13:30:15')", "26-May-2014 13:30:15"],
+    ["datetime('03/04/2020', 'Format', 'dd/MM/uuuu')", "03/04/2020"], ["month(datetime('03/04/2020', 'Format', 'dd/MM/uuuu'))", "4"],
+    ["datetime('3/4/20 5:07 PM', 'InputFormat', 'MM/dd/yy h:mm a')", "04-Mar-2020 17:07:00"], ["datetime('3/4/80', 'InputFormat', 'M/d/yy', 'PivotYear', 1900)", "04-Mar-1980"],
+    ["datetime('3/4/80', 'InputFormat', 'M/d/yy', 'PivotYear', 2000)", "04-Mar-2080"], ["datetime('26052014', 'InputFormat', 'ddMMyyyy')", "26-May-2014"],
+    ["datetime('Monday, May 26, 2014', 'InputFormat', 'eeee, MMMM d, yyyy')", "26-May-2014"], ["isnat(datetime({'2014-05-26', 'junk', ''}, 'InputFormat', 'yyyy-MM-dd'))", "false | true | true"],
+    ["datetime('junk', 'InputFormat', 'yyyy-MM-dd')", "! Unable to convert 'junk' to datetime using the format 'yyyy-MM-dd'."],
+    ["datetime('2014-02-30')", "! Could not recognize the date/time format of '2014-02-30': give it, as in 'InputFormat','dd.MM.uuuu HH:mm'."],
+    ["duration({'12:54:37', '8:03:12'})", "12:54:37 | 08:03:12"], ["duration('1:00:54:21')", "24:54:21"], ["duration('78:34', 'InputFormat', 'mm:ss')", "01:18:34"],
+    ["duration({'1:34.862' '67:07.218'}, 'InputFormat', 'mm:ss.SSS', 'Format', 'hh:mm:ss.SSS')", "00:01:34.862 | 01:07:07.218"], ["duration('-04:23:45')", "-04:23:45"],
+    ["duration('5:30')", "! The text '5:30' is not read as a duration: give it as hh:mm:ss or dd:hh:mm:ss, or give its 'InputFormat'."],
+  ];
+  const got = run(cases.map(([e]) => show(e)));
+  cases.forEach(([e, want], k) => assert.equal(got[k], want, e));
+});

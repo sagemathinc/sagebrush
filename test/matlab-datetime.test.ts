@@ -131,11 +131,11 @@ test("the Command Window's display and the documentation's: datetime array heade
   assert.match(doc.stdout, /\{'text'\}    \{\[09-Jan-2019\]\}    \{\[1 hr\]\}/);
 });
 
-test("what comes in later parts is refused clearly: arithmetic and numeric functions, text input, time zones", () => {
+test("what comes in later parts is refused clearly: arithmetic and numeric functions, time zones", () => {
   for (const [code, msg] of [
     ["t = datetime(2020,1,1); y = sum(t)", /Arithmetic, comparisons and numeric functions on datetime values are not supported in Sagebrush yet/],
-    ["t = datetime('2014-05-26','InputFormat','yyyy-MM-dd')", /'InputFormat' option is not supported in Sagebrush yet/],
-    ["t = datetime('2014-05-26')", /Text input to datetime is not supported in Sagebrush yet/],
+    ["t = datetime('2014-05-26 10:00Z','InputFormat','yyyy-MM-dd HH:mmX')", /Time zones are not supported in Sagebrush yet/],
+    ["t = datetime('03/04/2020')", /Could not tell the month from the day in '03\/04\/2020'/],
     ["t = datetime(2020,1,1,'TimeZone','UTC')", /Time zones are not supported in Sagebrush yet/],
   ] as [string, RegExp][]) {
     const r = run(code);
