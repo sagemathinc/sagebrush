@@ -1847,7 +1847,7 @@ for code in ['y <- gsub("a", "0123456789", s)', 'y <- gsub("", "--", s)', 'y <- 
     _rill._run(s, "y <- 0", out.append)
 mem._allowance = lambda: (max(0, (64 << 20) - mem.open_bytes()), None)
 for code in ['gsub("a", b, s)', 'gsub("", b, s)', 'strrep("ab", 1e9)', 'strrep(rep(b, 10), 1000)', 'strsplit(rep(s, 100), "")',
-             'gregexpr("", rep(s, 100))', 'gsub("[a]", b, s)', 'strsplit(rep(s, 5), "x*")']:
+             'gregexpr("", rep(s, 100))', 'gsub("[a]", b, s)', 'strsplit(rep(s, 2), "x*")']:
     res["refused"][code] = measure(code)
 print(json.dumps(res))
 `;

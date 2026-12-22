@@ -213,7 +213,7 @@ test("control: a corpus below its floor is caught", () => {
   for (const area of readdirSync(join(b, "rill-tests"))) {
     const dir = join(b, "rill-tests", area);
     if (area === "arith" || area === "heldout" || !statSync(dir).isDirectory()) continue;
-    for (const f of readdirSync(dir)) if (/^test_\d+\.(R|out\.json)$/.test(f)) {
+    for (const f of readdirSync(dir)) if (/^test_.*\.(R|out\.json)$/.test(f)) {
       rmSync(join(dir, f));
       if (f.endsWith(".R")) gone.push(`rill-tests/${area}/${f}`);
     }

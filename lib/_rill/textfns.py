@@ -424,11 +424,11 @@ def _replace(rx, x, r, perl, every, attrs):
                     total += len(s) + size
                     longest = max(longest, len(s) + size)
                     most = max(most, count)
-        if longest > _INT_MAX:
-            raise NotSupported("strings longer than 2^31 - 1 characters")
         # (one string's pieces at a time: for each match the text before it and the replacement)
         with mem.reserve(len(x), "character", (2 * most + 1, "character"),
                          extra_bytes=CHAR_BYTES * (total + 2 * longest)):
+            if longest > _INT_MAX:
+                raise NotSupported("strings longer than 2^31 - 1 characters")
             out = []
             for s in x:
                 if s is None:
