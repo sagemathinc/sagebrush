@@ -12,9 +12,12 @@
 //   key, the first 32 bytes of message 2), and hands the core a key that gives back exactly those: noiseKey(peers).
 //   The core itself is unchanged.
 // - One key per origin (PROD and DEV are separate origins, so separate keys). Forgetting it (resetDeviceKey) makes
-//   this browser a new device to every host: each must pair it again.
+//   this browser a new device to every host: each must pair it again. So does signing out (sign-out.ts), and a key
+//   being made when that comes isn't kept.
 
-const DB = "sagebrush-host-device-v1";
+import { deleteDb, DEVICE_DB, HOSTS_KEY, linkEpoch, undoOnForget } from "./sign-out";
+
+const DB = DEVICE_DB;
 const STORE = "keys";
 const ID = "x25519";
 const ALG = { name: "X25519" } as const;
@@ -45,7 +48,18 @@ export async function x25519Available(): Promise<boolean> {
 
 const NO_KEY = "this browser can't hold a Sagebrush device key (it needs WebCrypto X25519): use a current Chrome, Edge, Firefox or Safari";
 
-function idbStore(): KeyStore {
+const SIGNED_OUT = "signed out";
+
+/** Another tab's sign-out was heard after this tab made a key: the key goes, unless a host is remembered (paired since,
+ *  and it knows this browser by the key that's here) or this tab has made another since. */
+let lastMade: CryptoKeyPair | undefined;
+function unmake(k: CryptoKeyPair) {
+  if (lastMade !== k) return;
+  try { if (JSON.parse(localStorage.getItem(HOSTS_KEY) ?? "[]").length) return; } catch {}
+  void deleteDb(DB);
+}
+
+function idbStore(epoch = linkEpoch()): KeyStore {
   const open = () => new Promise<IDBDatabase>((resolve, reject) => {
     const r = indexedDB.open(DB, 1);
     r.onupgradeneeded = () => { r.result.createObjectStore(STORE); };
@@ -64,7 +78,11 @@ function idbStore(): KeyStore {
         const s = db.transaction(STORE, "readwrite").objectStore(STORE);
         // (in the same transaction as the write: two tabs making a key at once can't both keep one)
         if (await req(s.get(ID))) return "exists";
+        // (signed out since: not written. A write already begun is deleted by the sign-out, which waits its turn)
+        if (linkEpoch() !== epoch) throw new Error(SIGNED_OUT);
         await req(s.put(k, ID));
+        lastMade = k;
+        undoOnForget(() => unmake(k));
         return "put";
       } finally { db.close(); }
     },
@@ -81,13 +99,15 @@ function isKeyPair(k: unknown): k is CryptoKeyPair {
 }
 
 /** This browser's device key: the one kept, else a new one made and kept. Fails plainly where WebCrypto X25519 is
- *  missing, or the key can't be kept (no fallback of any kind). */
+ *  missing, or the key can't be kept (no fallback of any kind), and when a sign-out comes while a new one is made. */
 export async function deviceKey(store: KeyStore = idbStore()): Promise<DeviceKey> {
+  const epoch = linkEpoch();
   let pair = await store.get();
   if (!isKeyPair(pair)) {
     let made: CryptoKeyPair;
     try { made = (await crypto.subtle.generateKey(ALG, false, ["deriveBits"])) as CryptoKeyPair; } catch { throw new Error(NO_KEY); }
     if (made.privateKey.extractable !== false) throw new Error(NO_KEY);
+    if (linkEpoch() !== epoch) throw new Error(SIGNED_OUT);
     if ((await store.put(made)) === "exists") made = (await store.get()) as CryptoKeyPair;
     if (!isKeyPair(made)) throw new Error("this browser's device key couldn't be kept");
     pair = made;

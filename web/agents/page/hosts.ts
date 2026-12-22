@@ -9,7 +9,7 @@
 //   terminal or panel, never from a message.
 import { forgetHost, hostRecords, pairFromLink, type HostRecord } from "../../workspace/hostlink/hosts";
 import { pageRelays, readPairing, scrubbed, type Pairing } from "../../workspace/hostlink/pair-url";
-import { HOSTS_FORGOTTEN } from "../../workspace/hostlink/sign-out";
+import { HOSTS_FORGOTTEN, linkEpoch } from "../../workspace/hostlink/sign-out";
 import { esc, toast } from "./dom";
 import { hooks } from "./hooks";
 
@@ -90,12 +90,20 @@ function askToPair(p: Pairing) {
   //  would only hide it)
   let busy = false;
   d.addEventListener("cancel", (e) => { if (busy) e.preventDefault(); });
+  // (a sign-out, in this tab or another, forgot this browser's hosts: the link goes with them, asked about or under way,
+  //  so the next person here has nothing to press. Taken out here, not left to its close event: a tab in the background
+  //  gets that only once it's looked at)
+  let dropped = false;
+  const drop = () => { dropped = true; d.close(); d.remove(); toast("Sign out was chosen in this browser, so this pairing was stopped. To pair, open a new link from the host.", 5000); };
+  window.addEventListener(HOSTS_FORGOTTEN, drop, { once: true });
+  d.addEventListener("close", () => window.removeEventListener(HOSTS_FORGOTTEN, drop));
   yes.onclick = async () => {
     busy = true; yes.disabled = true; no.disabled = true; yes.textContent = "Pairing…"; msg.textContent = "";
     let r: Awaited<ReturnType<typeof pairFromLink>>;
     try { r = await pairFromLink(p, { relays: RELAYS, token: hostLinkAuth.token, name: browserName() }); }
     catch (e) { r = { ok: false, message: String((e as Error)?.message ?? e).slice(0, 300) }; }
     finally { busy = false; no.disabled = false; }
+    if (dropped) return;
     if (r.ok === false) { msg.textContent = r.message; yes.disabled = false; yes.textContent = "Try again"; return; }
     d.close();
     toast(`Paired with ${r.record.name}. The host's log shows this browser as ${r.fingerprint}.`, 5000);
@@ -135,7 +143,9 @@ hooks.headerRender.push(() => {
 // (the link this page was opened with, once the page is up)
 const show = (f: ReturnType<typeof readPairing>) => { if ("refused" in f) refused(f.refused); else if ("pairing" in f) askToPair(f.pairing); };
 if (typeof document !== "undefined" && !("none" in found)) {
-  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", () => show(found), { once: true }); else queueMicrotask(() => show(found));
+  // (a sign-out in another tab while this page was still loading: the link is dropped, as an open dialog's is)
+  const at = linkEpoch(), up = () => { if (linkEpoch() === at) show(found); };
+  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", up, { once: true }); else queueMicrotask(up);
 }
 // (a pairing link opened in a tab already on this page changes only the fragment: no load, so it's read here, taken
 //  out of the address bar at once the same way, and asked about)

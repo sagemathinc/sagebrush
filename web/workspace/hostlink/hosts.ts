@@ -6,7 +6,7 @@
 import { deviceKey, type DeviceKey } from "./device-key";
 import { b64u, connectHost, hello, type ConnectOptions, type HostAddress, type HostClient, type Reply } from "./host-client";
 import { allowedRelay, HOST_ID, NOISE_KEY, relayAddress, type Pairing } from "./pair-url";
-import { HOSTS_KEY, linkEpoch } from "./sign-out";
+import { HOSTS_KEY, linkEpoch, undoOnForget } from "./sign-out";
 
 export type HostRecord = { id: string; name: string; key: string; relay?: string; port?: number; paired: number };
 const KEY = HOSTS_KEY;
@@ -50,12 +50,14 @@ export type PairOptions = Omit<ConnectOptions, "device"> & {
 
 /** Whether this browser can keep one more host record (a full localStorage is found before the host is asked). */
 function roomFor(storage: Storage): boolean {
-  const before = storage.getItem(KEY);
+  // (tried under a name of its own: the records themselves are never touched, for another tab may be writing them, and
+  //  reads their removal as a sign-out (sign-out.ts))
+  const room = `${KEY}-room`;
   try {
-    storage.setItem(KEY, JSON.stringify([...hostRecords(storage), { id: "a".repeat(26), name: "x".repeat(80), key: "A".repeat(43), relay: "wss://" + "r".repeat(60), port: 65535, paired: Date.now() }]));
+    storage.setItem(room, JSON.stringify([{ id: "a".repeat(26), name: "x".repeat(80), key: "A".repeat(43), relay: "wss://" + "r".repeat(60), port: 65535, paired: Date.now() }]));
     return true;
   } catch { return false; }
-  finally { try { if (before === null) storage.removeItem(KEY); else storage.setItem(KEY, before); } catch {} }
+  finally { try { storage.removeItem(room); } catch {} }
 }
 export type PairResult = { ok: true; record: HostRecord; fingerprint: string } | { ok: false; message: string; reply?: Reply };
 
@@ -68,20 +70,20 @@ export async function pairFromLink(p: Pairing, o: PairOptions): Promise<PairResu
   const known = hostRecords(storage).find((x) => x.id === p.host);
   if (known && known.key !== p.key) return { ok: false, message: "This browser already knows that host with another key. Forget it first, then pair again." };
   if (!roomFor(storage)) return { ok: false, message: "This browser's storage for this site is full, so it couldn't remember the host. Free some space (or clear this site's data), then pair again." };
+  const signedOut: PairResult = { ok: false, message: "Signed out while pairing, so this browser didn't pair with the host." };
   let device: DeviceKey;
-  try { device = o.device ?? (await deviceKey()); } catch (e) { return { ok: false, message: (e as Error).message }; }
+  try { device = o.device ?? (await deviceKey()); } catch (e) { return linkEpoch() !== epoch ? signedOut : { ok: false, message: (e as Error).message }; }
   const connect = o.connect ?? connectHost;
   let last = "the host couldn't be reached";
-  const signedOut: PairResult = { ok: false, message: "Signed out while pairing, so this browser didn't pair with the host." };
   for (const a of addressesOf(p)) {
     // (signed out while pairing (sign-out.ts): the host isn't given the code, and nothing is kept)
     if (linkEpoch() !== epoch) return signedOut;
     const c = await connect(a, { ...o, device });
     if ("failed" in c) { last = c.failed.reason || `closed (${c.failed.code})`; continue; }
     const r = await hello(c.client, { code: p.code, name: o.name });
+    if (linkEpoch() !== epoch) { c.client.close(1000, "signed out"); return signedOut; }
     const res = r.result as { host?: { id: string; name: string }; device?: { fingerprint: string }; paired?: string } | undefined;
     if (!res?.host || res.host.id !== p.host) { c.client.close(1000, "refused"); return { ok: false, message: r.error?.message ?? (r.closed || r.timeout ? "the host closed the connection while pairing" : "the host refused the pairing"), reply: r }; }
-    if (linkEpoch() !== epoch) { c.client.close(1000, "signed out"); return signedOut; }
     const record: HostRecord = { id: p.host, name: String(res.host.name ?? "").slice(0, 80) || "a host", key: p.key, ...(p.relay ? { relay: p.relay } : {}), ...(p.port ? { port: p.port } : {}), paired: (o.now ?? Date.now)() };
     let kept = false, why = "";
     try { kept = keepHost(record, storage); } catch (e) { why = String((e as Error)?.message ?? e).slice(0, 200); }
@@ -98,23 +100,29 @@ export async function pairFromLink(p: Pairing, o: PairOptions): Promise<PairResu
           : `The host now knows this browser, but this browser couldn't remember the host${where}. Free some space for this site, then open the same link again to finish.`,
       };
     }
+    undoOnForget(() => { if (hostRecords(storage).some((x) => x.id === record.id && x.paired === record.paired)) forgetHostRecord(record.id, storage); });
     c.client.close(1000, "paired");
     return { ok: true, record, fingerprint: res.device?.fingerprint ?? "" };
   }
+  if (linkEpoch() !== epoch) return signedOut;
   return { ok: false, message: `The host couldn't be reached: ${last}.` };
 }
 
 /** Connect to a remembered host and say hello (this browser's device key, no code): the client, or why not. */
 export async function openHost(r: HostRecord, o: Omit<PairOptions, "storage" | "name">): Promise<{ client: HostClient; hello: Reply } | { failed: string }> {
+  // (a sign-out at any point ends it (sign-out.ts): no other way in is tried, and no connection given back)
+  const epoch = linkEpoch(), signedOut = { failed: "signed out" };
   let device: DeviceKey;
   try { device = o.device ?? (await deviceKey()); } catch (e) { return { failed: (e as Error).message }; }
   const connect = o.connect ?? connectHost;
   let last = "the host couldn't be reached";
   for (const a of addressesOf(r)) {
+    if (linkEpoch() !== epoch) return signedOut;
     if ("relay" in a.way && !allowedRelay(a.way.relay, o.relays)) continue;
     const c = await connect(a, { ...o, device });
     if ("failed" in c) { last = c.failed.reason || `closed (${c.failed.code})`; continue; }
     const h = await hello(c.client);
+    if (linkEpoch() !== epoch) { c.client.close(1000, "signed out"); return signedOut; }
     if (h.error) { c.client.close(1000, "refused"); return { failed: h.error.message }; }
     // (no answer to hello (the connection closed, or timed out): this way didn't work; the next is tried)
     if (h.result === undefined) { c.client.close(1000, "no hello"); last = h.closed ? (h.closed.reason || `closed (${h.closed.code})`) : "the host didn't answer"; continue; }
@@ -126,8 +134,10 @@ export async function openHost(r: HostRecord, o: Omit<PairOptions, "storage" | "
 /** Forget a host: this browser asks the host to drop its device key (when it can reach it), then forgets the record. */
 export async function forgetHost(r: HostRecord, o: Omit<PairOptions, "name">): Promise<{ removedAtHost: boolean }> {
   let removedAtHost = false;
+  const epoch = linkEpoch();
   try {
     const device = o.device ?? (await deviceKey());
+    if (linkEpoch() !== epoch) return { removedAtHost };
     const h = await openHost(r, { ...o, device });
     if ("client" in h) {
       const rr = await h.client.call("device.remove", { key: b64u(device.publicRaw) });
@@ -135,6 +145,7 @@ export async function forgetHost(r: HostRecord, o: Omit<PairOptions, "name">): P
       h.client.close();
     }
   } catch {}
-  forgetHostRecord(r.id, o.storage ?? localStorage);
+  // (signed out meanwhile: the record went with the rest, and one there now is a newer pairing's)
+  if (linkEpoch() === epoch) forgetHostRecord(r.id, o.storage ?? localStorage);
   return { removedAtHost };
 }

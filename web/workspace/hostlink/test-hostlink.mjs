@@ -247,6 +247,16 @@ dead.stop(true);
   await forgetHosts();
   const r = await under;
   ok(!r.ok && /Signed out while pairing/.test(r.message) && hostRecords(m).length === 0 && count() === n0, "S: a pairing under way at a sign-out keeps nothing, and the host isn't given the code", r);
+  // (a connection whose relay sign-in is waiting when the sign-out comes: its other way in isn't tried either)
+  {
+    let free; let sockets = 0;
+    class Counted { constructor() { sockets++; throw new Error("counted, not opened"); } }
+    const opening = openHost({ ...r0, port: H.loopbackPort }, { ...so, token: () => new Promise((r) => { free = r; }), WebSocketImpl: Counted }).catch((e) => ({ threw: String(e) }));
+    ok(await until(() => !!free, 5000), "S: a connection waits for its relay's sign-in, with loopback next");
+    await forgetHosts(); free(CLIENT_TOKEN);
+    const o = await opening;
+    ok(sockets === 0 && o.failed === "signed out", "S: …and a sign-out then stops it: no socket opened, by the relay or over loopback", { o, sockets });
+  }
   // (nothing open, and again: nothing thrown)
   let threw = null; try { await forgetHosts(); await forgetHosts(); } catch (e) { threw = String(e); }
   ok(threw === null, "S: forgetHosts with nothing open, twice: safe", threw);

@@ -5,7 +5,8 @@
 // - Light: no Noise code, so a page's account menu can import it without loading the host client.
 // - Every connection host-client.ts opens is tracked here while it's open, so forgetHosts closes it.
 // - The other tabs hear it on a BroadcastChannel (and from the records' removal, a storage event): each drops its
-//   links, and a connection still getting ready when it heard opens no socket.
+//   links, and a connection still getting ready when it heard opens no socket. What it wrote in the moment between the
+//   forgetting and hearing of it (a record, a new key) it takes back then (undoOnForget).
 // - Nothing paired: the same steps, each doing nothing. Twice: the same.
 
 /** The host records' localStorage key (hosts.ts). */
@@ -17,11 +18,11 @@ export const FORGET_CHANNEL = "sagebrush-hosts-forget";
 /** Dispatched on window once this tab has dropped its host links, for whatever shows the hosts. */
 export const HOSTS_FORGOTTEN = "sb-hosts-forgotten";
 
-type Links = { open: Set<() => void>; epoch: number; listening: boolean; chan?: BroadcastChannel };
+type Links = { open: Set<() => void>; undo: (() => unknown)[]; epoch: number; listening: boolean; chan?: BroadcastChannel };
 // (one set per page: a chunk with its own copy of this module shares it, by this key)
 const KEY = Symbol.for("sagebrush.hostLinks");
 const g = globalThis as any;
-const links: Links = (g[KEY] ??= { open: new Set(), epoch: 0, listening: false });
+const links: Links = (g[KEY] ??= { open: new Set(), undo: [], epoch: 0, listening: false });
 
 /** Track an open (or opening) host connection: `close` ends it. Returns the untrack, for when it ends by itself. */
 export function trackLink(close: () => void): () => void {
@@ -29,13 +30,23 @@ export function trackLink(close: () => void): () => void {
   return () => { links.open.delete(close); };
 }
 
+/** This tab wrote a host record, or made a device key: `undo` takes back that write, and no other, when another tab's
+ *  sign-out is heard, for the write may have come after that tab forgot everything. (A tab that was asleep hears it
+ *  late, when this browser may have paired anew: what's been kept since stays.) */
+export function undoOnForget(undo: () => unknown): void { links.undo.push(undo); }
+
 /** Bumped by every forget: a connection still getting ready (no socket yet, so not tracked) opens none, and a pairing
  *  under way keeps nothing. */
 export const linkEpoch = (): number => links.epoch;
 
-/** Close every host connection in this tab (this tab heard a sign-out, its own or another tab's). */
-function dropLinks() {
+/** Close every host connection in this tab: its own sign-out, or (`heard`) another tab's, when this tab's own late
+ *  writes are taken back too. */
+function dropLinks(heard = false) {
   links.epoch++;
+  // (the latest write first: a key goes only once the record made with it has. A moment later, for this tab may hear of
+  //  the sign-out before its own view of the storage has: a list written from the old view would bring records back)
+  const undo = links.undo.splice(0).reverse();
+  if (heard && undo.length) setTimeout(() => { for (const f of undo) { try { f(); } catch {} } }, 1000);
   const all = [...links.open];
   links.open.clear();
   for (const close of all) { try { close(); } catch {} }
@@ -48,7 +59,7 @@ function listen() {
   try {
     if (typeof BroadcastChannel !== "undefined") {
       links.chan = new BroadcastChannel(FORGET_CHANNEL);
-      links.chan.onmessage = () => dropLinks();
+      links.chan.onmessage = () => dropLinks(true);
       // (outside a page (Bun, Node: the tests) the channel doesn't hold the process open)
       (links.chan as any).unref?.();
     }
@@ -58,14 +69,14 @@ function listen() {
       window.addEventListener("storage", (e) => {
         // (the records removed, which only a forget does (a Forget of the last host leaves "[]"), or this site's whole
         //  storage cleared)
-        if ((e.key === HOSTS_KEY && e.newValue === null) || e.key === null) dropLinks();
+        if ((e.key === HOSTS_KEY && e.newValue === null) || e.key === null) dropLinks(true);
       });
     }
   } catch {}
 }
 listen();
 
-const deleteDb = (name: string) => new Promise<void>((done) => {
+export const deleteDb = (name: string) => new Promise<void>((done) => {
   try {
     const r = indexedDB.deleteDatabase(name);
     // (blocked: another tab has it open for a moment (device-key.ts closes it after each use); the deletion goes on
