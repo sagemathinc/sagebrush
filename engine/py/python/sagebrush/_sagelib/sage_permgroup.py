@@ -820,7 +820,7 @@ class PermutationGroup:
             if isinstance(self, SymmetricGroup):
                 d = list(self.domain())
                 pairs = [(i + 1, self([(d[i], d[i + 1])])) for i in range(len(d) - 1)]
-            elif type(self) is PermutationGroup:
+            elif type(self) in (PermutationGroup, _Subgroup):
                 pairs = [(i, g) for i, g in enumerate(bounded(self.gens()))]
             else:
                 raise NotImplementedError("the default generators of %s's Cayley graph are not Sage's in Sagebrush: give generators=" % type(self).__name__)
