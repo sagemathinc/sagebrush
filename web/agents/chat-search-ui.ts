@@ -9,7 +9,7 @@
 //     the host lanes. A result opens its chat at its place.
 // Snippets are plain text (textContent), never Markdown or HTML.
 import type { Thread } from "../workspace/agent-chat/events";
-import { fieldsOf, matcher, searchThread, snippet, type Field, type Hit, type SearchOptions } from "../workspace/agent-chat/search";
+import { fieldsOf, matcher, searchThread, snippet, type Field, type FieldRef, type Hit, type SearchOptions } from "../workspace/agent-chat/search";
 
 const el = <K extends keyof HTMLElementTagNameMap>(tag: K, props: Partial<HTMLElementTagNameMap[K]> & { cls?: string } = {}, ...kids: (Node | string)[]) => {
   const { cls, ...rest } = props;
@@ -71,7 +71,7 @@ function iconButton(cls: string, title: string, label: string): HTMLButtonElemen
 // ======== find in this chat
 
 /** Where to go once the chat is drawn: a hit of a message, part and field (a result of Search chats). */
-export type FindTarget = { entry: string; field?: Field; key?: string };
+export type FindTarget = FieldRef;
 
 export interface FindBarOptions {
   /** the chat's header: the bar goes right after it */
@@ -161,7 +161,7 @@ export function mountFindBar(o: FindBarOptions): FindBar {
   }
 
   const opts: SearchOptions = { matchCase: false, wholeWord: false };
-  let hits: Hit[] = [], capped = false, idx = -1, ms = 0, query = "", threadId: string | null = null;
+  let hits: Hit[] = [], capped = false, total = 0, idx = -1, ms = 0, query = "", threadId: string | null = null;
   let target: (FindTarget & { until: number }) | null = null;
   let domCache = new Map<HTMLElement, Range[]>();
   const opened = new Set<HTMLDetailsElement>();
@@ -201,11 +201,13 @@ export function mountFindBar(o: FindBarOptions): FindBar {
   };
 
   const label = () => {
-    count.textContent = !query ? "" : !hits.length ? "No results" : `${idx + 1} of ${hits.length}${capped ? "+" : ""}`;
+    count.textContent = !query ? "" : !hits.length ? "No results" : `${hits[idx].ord + 1} of ${total}${capped ? "+" : ""}`;
     prevB.disabled = nextB.disabled = hits.length < 2;
   };
   const unflash = () => { flashEl?.classList.remove("sb-find-flash"); flashEl = null; };
-  const paint = (scroll: boolean) => {
+  /** Draw the hits. `go`: the person went to this one (typed, stepped, opened a result), so a turn the Turns view isn't
+   *  showing is opened for it; never as the chat is only drawn again, which would undo their going back to the list. */
+  const paint = (scroll: boolean, go = false) => {
     label();
     unflash();
     const all: Range[] = [];
@@ -213,7 +215,7 @@ export function mountFindBar(o: FindBarOptions): FindBar {
     if (idx >= 0) {
       const h = hits[idx];
       // (the Turns view shows one turn at a time: the one holding the hit, opened)
-      if (!o.node(h.turn ?? h.entry) && o.reveal?.(h.turn ?? h.entry)) domCache = new Map();
+      if (go && !o.node(h.turn ?? h.entry) && o.reveal?.(h.turn ?? h.entry)) domCache = new Map();
       cur = rangeOf(h);
       // (the hits near the current one, all highlighted; the rest are a step away)
       for (let i = Math.max(0, idx - 150); i < Math.min(hits.length, idx + 150); i++) { const r = i === idx ? cur : rangeOf(hits[i]); if (r) all.push(r); }
@@ -260,49 +262,52 @@ export function mountFindBar(o: FindBarOptions): FindBar {
   };
   const same = (a: Hit, b: Hit) => a.entry === b.entry && a.part === b.part && a.field === b.field && a.key === b.key && a.nth === b.nth;
 
-  /** Search again. `how`: "new" (another query: from what's in view), "keep" (the same hit, if it's still there). */
-  const run = (how: "new" | "keep") => {
+  /** Search again. `how`: "new" (another query: from what's in view), "keep" (the same hit, if it's still there); `go`:
+   *  the person's own act (see paint), which goes to the hit. */
+  const run = (how: "new" | "keep", go = false) => {
     const t = o.thread();
     const was = idx >= 0 ? hits[idx] : null;
     domCache = new Map();
     const t0 = performance.now();
-    if (!t || !query) { hits = []; capped = false; }
-    else { const r = searchThread(t, query, opts); hits = r.hits; capped = r.capped; }
+    if (!t || !query) { hits = []; capped = false; total = 0; }
+    else { const r = searchThread(t, query, { ...opts, reach: target ?? (how === "keep" && was ? was : undefined) }); hits = r.hits; capped = r.capped; total = r.total; }
     ms = performance.now() - t0;
     threadId = t?.id ?? null;
-    let scroll = false;
+    let scroll = go;
     if (target && hits.length) {
-      const k = hits.findIndex((h) => (h.entry === target!.entry || h.turn === target!.entry) && (!target!.field || h.field === target!.field) && (target!.key === undefined || h.key === target!.key));
-      const k2 = k >= 0 ? k : hits.findIndex((h) => h.entry === target!.entry || h.turn === target!.entry);
-      if (k2 >= 0) { idx = k2; target = null; scroll = true; }
+      // (its own field; else, the chat changed since, the same message or tool row; else its entry)
+      const g = target, on = (h: Hit) => h.entry === g.entry || h.turn === g.entry;
+      const field = (h: Hit) => on(h) && (!g.field || h.field === g.field) && (g.key === undefined || h.key === g.key);
+      let k = hits.findIndex((h) => field(h) && (g.part === undefined || h.part === g.part));
+      if (k < 0) k = hits.findIndex(field);
+      if (k < 0) k = hits.findIndex(on);
+      if (k >= 0) { idx = k; target = null; paint(true, true); return; }
     }
     if (target && Date.now() > target.until) target = null;
-    if (!scroll) {
-      if (!hits.length) idx = -1;
-      else if (how === "keep" && was) { const k = hits.findIndex((h) => same(h, was)); idx = k >= 0 ? k : Math.min(idx, hits.length - 1); }
-      else { idx = firstInView(); scroll = true; }
-    }
-    paint(scroll);
+    if (!hits.length) idx = -1;
+    else if (how === "keep" && was) { const k = hits.findIndex((h) => same(h, was)); idx = k >= 0 ? k : Math.min(idx, hits.length - 1); }
+    else { idx = firstInView(); scroll = true; }
+    paint(scroll, go);
   };
   const step = (d: number) => {
     if (!hits.length) return;
     idx = (idx + d + hits.length) % hits.length;
-    paint(true);
+    paint(true, true);
   };
 
   let typing: ReturnType<typeof setTimeout> | undefined;
-  input.oninput = () => { clearTimeout(typing); typing = setTimeout(() => { query = input.value; run("new"); }, 60); };
+  input.oninput = () => { clearTimeout(typing); typing = setTimeout(() => { query = input.value; run("new", true); }, 60); };
   input.onkeydown = (e) => {
     if (e.key === "Enter") {
       e.preventDefault();
       // (Enter right after typing: the search first)
-      if (input.value !== query) { clearTimeout(typing); query = input.value; run("new"); if (!e.shiftKey) return; }
+      if (input.value !== query) { clearTimeout(typing); query = input.value; run("new", true); if (!e.shiftKey) return; }
       step(e.shiftKey ? -1 : 1);
     } else if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); api.close(); }
   };
   prevB.onclick = () => step(-1);
   nextB.onclick = () => step(1);
-  const toggle = (b: HTMLButtonElement, k: "matchCase" | "wholeWord") => { opts[k] = !opts[k]; b.setAttribute("aria-pressed", String(opts[k])); run("new"); input.focus(); };
+  const toggle = (b: HTMLButtonElement, k: "matchCase" | "wholeWord") => { opts[k] = !opts[k]; b.setAttribute("aria-pressed", String(opts[k])); run("new", true); input.focus(); };
   caseB.onclick = () => toggle(caseB, "matchCase");
   wordB.onclick = () => toggle(wordB, "wholeWord");
   closeB.onclick = () => api.close();
@@ -330,13 +335,19 @@ export function mountFindBar(o: FindBarOptions): FindBar {
       if (q !== undefined) input.value = q;
       input.focus();
       input.select();
-      if (input.value !== query || oo?.target || o.thread()?.id !== threadId || oo) { query = input.value; run("new"); }
-      else paint(true);
+      clearTimeout(typing);
+      // (searched again even for the same words: the chat went on while the bar was closed)
+      const how = input.value !== query || o.thread()?.id !== threadId || oo ? "new" : "keep";
+      query = input.value;
+      run(how, true);
     },
     close() {
       if (bar.hidden) return;
       bar.hidden = true;
       target = null;
+      // (a search still to come, of what was just typed or of the chat drawn again: not after this)
+      clearTimeout(typing);
+      clearTimeout(soon);
       clearPaint();
       o.focusBack?.();
     },
@@ -354,9 +365,9 @@ export function mountFindBar(o: FindBarOptions): FindBar {
 
 // ======== search chats
 
-/** A result: a field of a chat with a match (its first match's snippet, how many). */
-export type ChatHit = { chat: string; title: string; t: number; entry: string; kind: "user" | "turn"; field: Field; key?: string; snippet: { text: string; start: number; end: number }; n: number };
-export type OpenHit = { chat: string; entry: string; field: Field; key?: string; query: string; matchCase: boolean; wholeWord: boolean };
+/** A result: a field of a chat with a match (its first match's snippet, how many: `more`, at least that many). */
+export type ChatHit = { chat: string; title: string; t: number; entry: string; kind: "user" | "turn"; part: number; field: Field; key?: string; snippet: { text: string; start: number; end: number }; n: number; more?: true };
+export type OpenHit = { chat: string; entry: string; part: number; field: Field; key?: string; query: string; matchCase: boolean; wholeWord: boolean };
 
 export interface ChatsSearchOptions {
   /** the Agents heading's row: the search button goes there */
@@ -367,29 +378,34 @@ export interface ChatsSearchOptions {
   list: HTMLElement;
   /** this browser's chats */
   local(): Thread[];
+  /** the box's place on the page shown, if it's hidden (the section folded, the sidebar away): asked before it opens */
+  show?(): void;
   open(h: OpenHit): void;
 }
 
-/** This browser's own chats searched: a result per field with a match (its first match's snippet, how many). */
-export function searchLocal(threads: Thread[], query: string, o: SearchOptions = {}, max = 300): ChatHit[] {
-  const m = matcher(query, o), out: ChatHit[] = [];
-  if (!m) return out;
+const PER_CHAT = 50, PER_FIELD = 1000;
+/** This browser's own chats searched: a result per field with a match (its first match's snippet, how many). `cut`: the
+ *  chats with more results than their PER_CHAT here; `more`: there are results past these (a chat's, or past `max`). */
+export function searchLocal(threads: Thread[], query: string, o: SearchOptions = {}, max = 300): { hits: ChatHit[]; cut: Set<string>; more: boolean } {
+  const m = matcher(query, o), hits: ChatHit[] = [], cut = new Set<string>();
+  if (!m) return { hits, cut, more: false };
   for (const t of threads) {
     let inChat = 0;
     for (const f of fieldsOf(t)) {
       let first: [number, number] | null = null, n = 0;
-      m(f.text, (a, b) => { if (!first) first = [a, b]; return ++n < 1000; });
+      m(f.text, (a, b) => { if (!first) first = [a, b]; return ++n <= PER_FIELD; });
       if (!first) continue;
-      out.push({ chat: t.id, title: t.title, t: f.time, entry: f.entry, kind: f.kind, field: f.field, key: f.key, snippet: snippet(f.text, first[0], first[1]), n });
-      if (++inChat >= 50 || out.length >= max) break;
+      if (hits.length >= max) return { hits, cut, more: true };
+      if (inChat >= PER_CHAT) { cut.add(t.id); break; }
+      inChat++;
+      hits.push({ chat: t.id, title: t.title, t: f.time, entry: f.entry, kind: f.kind, part: f.part, field: f.field, key: f.key, snippet: snippet(f.text, first[0], first[1]), n: Math.min(n, PER_FIELD), ...(n > PER_FIELD ? { more: true as const } : {}) });
     }
-    if (out.length >= max) break;
   }
-  return out;
+  return { hits, cut, more: cut.size > 0 };
 }
 
 /** Where a search looked (this browser; a host, with the host lanes) and what it found there. */
-type Source = { id: string; name: string; hits: ChatHit[]; status: string };
+type Source = { id: string; name: string; hits: ChatHit[]; cut: Set<string>; status: string };
 
 export interface ChatsSearch {
   /** scope: "all" or "browser" */
@@ -440,6 +456,7 @@ export function mountChatsSearch(o: ChatsSearchOptions): ChatsSearch {
     const sorted = [...groups.values()].sort((a, b) => b.t - a.t);
     results.replaceChildren(...sorted.map((g) => {
       const head = el("div", { cls: "sb-cs-ghead", title: g.title }, g.title || "Chat");
+      if (g.src.cut.has(g.chat)) head.append(el("small", { textContent: ` · the first ${g.hits.length}` }));
       const box = el("div", { cls: "sb-cs-group" }, head);
       box.dataset.chat = g.chat;
       box.dataset.source = g.src.id;
@@ -447,9 +464,9 @@ export function mountChatsSearch(o: ChatsSearchOptions): ChatsSearch {
         const s = h.snippet;
         const b = el("button", { type: "button", cls: "sb-cs-hit" },
           s.text.slice(0, s.start), el("mark", { textContent: s.text.slice(s.start, s.end) }), s.text.slice(s.end),
-          el("span", { cls: "sb-cs-meta", textContent: [h.kind === "user" ? "message" : FIELD_WORD[h.field] || "agent", h.n > 1 ? `${h.n} matches` : "", ago(h.t)].filter(Boolean).join(" · ") }));
+          el("span", { cls: "sb-cs-meta", textContent: [h.kind === "user" ? "message" : FIELD_WORD[h.field] || "agent", h.n > 1 ? `${h.n}${h.more ? "+" : ""} matches` : "", ago(h.t)].filter(Boolean).join(" · ") }));
         b.dataset.entry = h.entry;
-        b.onclick = () => o.open({ chat: h.chat, entry: h.entry, field: h.field, key: h.key, query, ...opts });
+        b.onclick = () => o.open({ chat: h.chat, entry: h.entry, part: h.part, field: h.field, key: h.key, query, ...opts });
         box.append(b);
       }
       return box;
@@ -463,8 +480,8 @@ export function mountChatsSearch(o: ChatsSearchOptions): ChatsSearch {
     o.list.hidden = true;
     // (every place there is to search: this browser's chats, for now)
     if (scope.value === "all" || scope.value === "browser") {
-      const hits = searchLocal(o.local(), query, opts);
-      sources.push({ id: "browser", name: "This browser", hits, status: `${hits.length} result${hits.length === 1 ? "" : "s"}` });
+      const { hits, cut, more } = searchLocal(o.local(), query, opts);
+      sources.push({ id: "browser", name: "This browser", hits, cut, status: `${hits.length}${more ? "+" : ""} result${hits.length === 1 ? "" : "s"}` });
     }
     draw();
   };
@@ -489,6 +506,7 @@ export function mountChatsSearch(o: ChatsSearchOptions): ChatsSearch {
 
   const api: ChatsSearch = {
     open(sc, q) {
+      o.show?.();
       box.hidden = false;
       btn.setAttribute("aria-expanded", "true");
       if (sc && [...scope.options].some((x) => x.value === sc)) scope.value = sc;

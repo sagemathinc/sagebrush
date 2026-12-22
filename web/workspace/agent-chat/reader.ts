@@ -20,7 +20,7 @@
 // so it survives reloads, and merged across tabs with it (thread-merge.ts). The open item is this tab's.
 // In CoCalc's reader's spirit (cocalc-ai src/packages/frontend/chat/reader-view.tsx, © 2026 Sagemath, Inc., MS-RSL,
 // William Stein's own code); plain DOM, in the page's look.
-import type { Thread, UserEntry } from "./events";
+import { errorLine, type Thread, type UserEntry } from "./events";
 import {
   entryKey, findItem, isRead, isStarred, itemDuration, itemMeta, itemPriority, itemState, itemTokens, markAllRead, markRead, markUnread, needsYou, origin,
   originLabel, readerItems, replyLine, setStarred, startLine, viewOf, type Entry, type ReaderItem, type ReaderState,
@@ -59,6 +59,13 @@ function dur(ms: number) {
   return s < 60 ? `${s} s` : s < 3600 ? `${Math.round(s / 60)} min` : `${Math.floor(s / 3600)} h ${Math.round((s % 3600) / 60)} min`;
 }
 const tok = (n: number) => (n < 1000 ? `${n}` : n < 10_000 ? `${(n / 1000).toFixed(1)}k` : n < 1e6 ? `${Math.round(n / 1000)}k` : `${(n / 1e6).toFixed(1)}M`);
+/** What came of an item, one line: its reply's first sentence, else how it stands (an error in the words the chat's own
+ *  view says it in: a sign-in reason in the page's words, never the agent's text). */
+export function replyOrState(it: ReaderItem): string {
+  const reply = replyLine(it), state = itemState(it), error = it.turns.at(-1)?.error;
+  if (reply) return reply;
+  return state === "running" ? "Working…" : state === "away" ? "Not connected: connect to see how it went" : state === "waiting" ? "Waiting for its turn" : error ? errorLine(error.code, error.message) : state === "interrupted" ? "Interrupted" : "";
+}
 const STATE_WORDS: Record<string, string> = { running: "running", away: "not connected", error: "error", interrupted: "interrupted", waiting: "waiting" };
 
 const CSS = `
@@ -290,8 +297,7 @@ export function mountReader(d: ReaderDeps) {
     for (let k = a; k < b; k++) {
       const it = vis[k];
       const read = isRead(it, st), needs = needsYou(it), star = isStarred(it, st), pri = itemPriority(it), subject = itemMeta(it).subject;
-      const o = origin(it), state = itemState(it);
-      const reply = replyLine(it) || (state === "running" ? "Working…" : state === "away" ? "Not connected: connect to see how it went" : state === "waiting" ? "Waiting for its turn" : it.turns.at(-1)?.error ? it.turns.at(-1)!.error!.message : state === "interrupted" ? "Interrupted" : "");
+      const o = origin(it), reply = replyOrState(it);
       const ms = itemDuration(it, now), n = itemTokens(it);
       const stats = [it.turns.length ? dur(ms) : "", n ? `${tok(n)} tokens` : ""].filter(Boolean).join(" · ");
       const startT = startLine(it) || (o === "agent" ? "On its own" : "");
@@ -312,7 +318,8 @@ export function mountReader(d: ReaderDeps) {
 
   // ---- acts
   function redraw() { rowsSig = ""; d.redraw(); }
-  function openItem(it: ReaderItem | undefined, how: "top" | "end" = "top", focus = true) {
+  /** An item opened, its log scrolled to its top or end (`how` null: left where it is, for the caller to scroll). */
+  function openItem(it: ReaderItem | undefined, how: "top" | "end" | null = "top", focus = true) {
     if (!it || !cur) return;
     opened.set(cur.t.id, it.id);
     selected.set(cur.t.id, it.id);
@@ -340,6 +347,8 @@ export function mountReader(d: ReaderDeps) {
     rowsSig = "";
     scrollRow(k);
     rows(cur.t, vis, stateOf(cur.t));
+    // (the keys are the list's from here, wherever the focus was (the Turns button just pressed): Enter opens the row)
+    list.focus({ preventScroll: true });
   }
   function nextUnread() {
     if (!cur) return;
@@ -425,7 +434,8 @@ export function mountReader(d: ReaderDeps) {
       case "j": case "ArrowDown": step(1); break;
       case "k": case "ArrowUp": step(-1); break;
       case "Enter": case "o":
-        if (open || (target && target.closest("button:not(.rl-star), a"))) { done = false; break; }
+        // (Enter on a button or a link is that button's; o is no button's key)
+        if (open || (e.key === "Enter" && target && target.closest("button:not(.rl-star), a"))) { done = false; break; }
         { const sel = selected.get(cur.t.id); const it = cur.vis.find((x) => x.id === sel); if (it) openItem(it); else done = false; }
         break;
       case "Escape": if (open) back(); else done = false; break;
@@ -453,13 +463,13 @@ export function mountReader(d: ReaderDeps) {
       pendingScroll = "end";
     },
     /** In the Turns view, the item holding an entry (a message's id or a turn's turn_id) opened, so the page draws it
-     *  (find in the chat going to a hit); without moving focus. False: the reader is off, or no item holds it. */
+     *  (find in the chat going to a hit, which it then scrolls to itself); without moving focus. False: the reader is off, or no item holds it. */
     reveal(entry: string): boolean {
       if (!cur) return false;
       const it = cur.items.find((x) => x.entries.some((e) => (e.kind === "turn" ? e.turn_id : e.id) === entry));
       if (!it || it === cur.open) return false;
       if (!cur.vis.includes(it)) highOnly = false;
-      openItem(it, "top", false);
+      openItem(it, null, false);
       return true;
     },
     /** Tests: the open item's id in the chat shown, or null. */

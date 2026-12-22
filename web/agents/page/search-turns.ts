@@ -33,7 +33,16 @@ async function openHit(h: OpenHit) {
     renderAll();
   }
   document.body.classList.remove("nav-open");
-  findBar?.open(h.query, { matchCase: h.matchCase, wholeWord: h.wholeWord, target: { entry: h.entry, field: h.field, key: h.key } });
+  findBar?.open(h.query, { matchCase: h.matchCase, wholeWord: h.wholeWord, target: { entry: h.entry, part: h.part, field: h.field, key: h.key } });
+}
+
+/** The chat list's section in view, as the person's own clicks would show it: unfolded, its sidebar shown (kept so, as
+ *  those are), and where the sidebar is the narrow window's overlay, that opened. */
+function showChats() {
+  const sec = $("#side-agents"), is = (c: string) => document.body.classList.contains(c);
+  if (!sec.classList.contains("open")) $(".sec-h", sec).click();
+  if (is("side-hidden")) $("#menu").click();
+  if (matchMedia("(max-width: 900px)").matches || is("side-collapsed")) document.body.classList.add("nav-open");
 }
 
 function start({ headerTools }: PageSlots) {
@@ -55,6 +64,7 @@ function start({ headerTools }: PageSlots) {
   chatsSearch = mountChatsSearch({
     head: $("#side-agents .sec-hrow"), body: $("#side-agents .sec-b"), list: $("#threads"),
     local: () => state.threads,
+    show: showChats,
     open: (h) => void openHit(h),
   });
   // (tests: the find bar's, the search's and the Turns view's state)
