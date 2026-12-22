@@ -1571,7 +1571,7 @@ def _engine_bin_op(op, p, *args):
         return out
     if err[0] == 3:
         return None
-    if err[0] == 7 and op == "nmod_poly_resultant":
+    if err[0] == 7 and op in ("nmod_poly_resultant", "nmod_poly_subresultants"):
         raise MemoryError(err[2])
     raise (RuntimeError if err[0] == 8 else ValueError)(err[2])
 
@@ -5921,7 +5921,7 @@ class Polynomial_ff:
 
     def subresultants(self, other):
         """The nonzero subresultants S_0, ..., S_{d-1} of self and other (d
-        the smaller degree), each by its determinant formula.
+        the smaller degree), by a subresultant remainder sequence.
 
         EXAMPLES::
 
@@ -5929,27 +5929,72 @@ class Polynomial_ff:
             [2, x + 1]
             sage: (x^2 + 1).subresultants(x^2 + 1)
             []
+
+        A zero polynomial in either place is Sage's pseudo-division error (it
+        silently returned [])::
+
+            sage: x.subresultants(R(0))
+            Traceback (most recent call last):
+            ...
+            ZeroDivisionError: Pseudo-division by zero is not possible
+            sage: R(0).subresultants(x)
+            Traceback (most recent call last):
+            ...
+            ZeroDivisionError: Pseudo-division by zero is not possible
+            sage: x.subresultants(R(3))
+            []
         """
         self._need_field("subresultants")
         f, g = self, self._coerce(other)
+        if not f or not g:
+            raise ZeroDivisionError("Pseudo-division by zero is not possible")
         if f.degree() < g.degree():
             f, g = g, f
         m, n = f.degree(), g.degree()
+        if not n:
+            return []
+        import _capacity
+        import _memguard
         B = self._ring._base
-        from _sage_ffmat import matrix
+        p = _engine_prime(B) if isinstance(B, IntegerModRing_) else None
+        count = n * (n + 1) // 2
+        limit = _capacity.heap_figure() // 4
+        if p and m + 1 <= _ENGINE_RESULTANT_MAX:
+            need = 4096 + 160 * (m + n) + 48 * count
+            if need > limit:
+                raise _memguard.memory_guard("Polynomial subresultants", need, limit, "one polynomial computation")
+            words = _engine_bin_op("nmod_poly_subresultants", p, f, g)
+            if words is not None:
+                lengths, coeffs = words
+                out, start = [], 0
+                for length in lengths:
+                    out.append(_from_words(self._ring, coeffs[start:start + length]))
+                    start += length
+                return out
+
+        # Field form of the Ducos recurrence (engine/arith zpoly).
+        # For a drop from n to k, retain S_(n-1) and, across a gap,
+        # S_k. Only the intervening indices vanish.
+        need = 4096 + (m + n + count) * (256 + 64 * int(B.degree()))
+        if need > limit:
+            raise _memguard.memory_guard("Polynomial subresultants", need, limit, "one polynomial computation")
+        l = g.leading_coefficient()
+        s = l ** (m - n)
+        r = (f % g) * ((-l) ** (m - n + 1))
         out = []
-        for j in range(n):
-            L = m + n - j
-            rows = [list(reversed(f.shift(k).padded_list(L))) for k in range(n - j - 1, -1, -1)]
-            rows += [list(reversed(g.shift(k).padded_list(L))) for k in range(m - j - 1, -1, -1)]
-            N = m + n - 2 * j
-            c = []
-            for i in range(j + 1):
-                M = matrix(B, N, N, [x for r in rows for x in (r[:N - 1] + [r[L - 1 - i]])])
-                c.append(M.det())
-            s = Polynomial_ff(self._ring, c)
-            if s:
-                out.append(s)
+        while r:
+            k = r.degree()
+            d = g.degree() - k
+            out.append(r)
+            ratio = r.leading_coefficient() / s
+            if d > 1:
+                out.append(r * (ratio ** (d - 1)))
+            if not k:
+                break
+            s = out[-1].leading_coefficient()
+            factor = ratio * s / g.leading_coefficient()
+            g, r = r, (g % r) * (factor if d % 2 else -factor)
+        out.reverse()
         return out
 
     def inverse_series_trunc(self, prec):

@@ -2324,6 +2324,71 @@ class Polynomial:
         g = _sa().gcd(r, d)
         return _sa().Rational._from_coprime_ints(r // g, d // g)
 
+    def subresultants(self, other):
+        """Nonzero Sylvester subresultants, in increasing index below the
+        smaller degree. A degree gap can give two proportional rows.
+
+        EXAMPLES::
+
+            sage: R.<x> = ZZ[]
+            sage: (x^2 + 1).subresultants(x)
+            [1]
+            sage: f, g = 3*x^5 + 2*x + 1, 5*x^4 + 2
+            sage: g.subresultants(f)
+            [3637, 320*x + 400, 20*x + 25]
+            sage: (f/2).subresultants(g/3)
+            [3637/3888, 40/81*x + 50/81, 10/9*x + 25/18]
+            sage: f.subresultants(f), g.subresultants(2)
+            ([], [])
+            sage: R(0).subresultants(x)
+            Traceback (most recent call last):
+            ...
+            ZeroDivisionError: Pseudo-division by zero is not possible
+        """
+        import _capacity
+        import _memguard
+        from _sagebrush_lib import poly
+        f, g = self, self._coerce(other)
+        if g is None:
+            raise TypeError("expected a polynomial or a number")
+        if not f or not g:
+            raise ZeroDivisionError("Pseudo-division by zero is not possible")
+        if f.degree() < g.degree():
+            f, g = g, f
+        m, n = len(f._c) - 1, len(g._c) - 1
+        if not n:
+            return []
+        ring = self._qq_ring() if f._ring._base is QQ or g._ring._base is QQ else self._ring
+        da, a = f._integral()
+        db, b = g._integral()
+        # Sum the minor sizes over j: sum(j+1)(n-j) = N(n+2)/3.
+        # Include the denominator and the hex reply alongside the result.
+        count = n * (n + 1) // 2
+        x = max(abs(c).bit_length() for c in a) + len(a).bit_length() + (da - 1).bit_length()
+        y = max(abs(c).bit_length() for c in b) + len(b).bit_length() + (db - 1).bit_length()
+        bits = count * ((n + 2) * x + (3 * m - 2 * n + 2) * y) // 3
+        need = 4096 + 256 * count + bits + 128 * (m + n)
+        limit = _capacity.poly_share()
+        if limit is None:
+            limit = _ENGINE_POLY_DEFAULT_BYTES
+        if need > limit:
+            raise _memguard.memory_guard("Polynomial subresultants", need, limit, "one polynomial computation")
+        # The engine has trimmed each row. As in _from_tokens, build
+        # each coefficient just once, keeping integral ones as ints.
+        from math import gcd
+        rat = _sa().Rational._from_coprime_ints
+        out = []
+        for j, row in poly._subresultants(a, b):
+            d = da ** (n - j) * db ** (m - j)
+            if d != 1:
+                for i, c in enumerate(row):
+                    h = gcd(c, d)
+                    row[i] = c // h if h == d else rat(c // h, d // h)
+            p = Polynomial.__new__(Polynomial)
+            p._ring, p._c = ring, row
+            out.append(p)
+        return out
+
     def discriminant(self):
         """The discriminant.
 
@@ -2541,6 +2606,13 @@ class Polynomial:
             ([], [])
             sage: sorted((x^2 - 2).roots(QuadraticField(2, 'a')), key=str)
             [(-a, 1), (a, 1)]
+
+        A root far below 1 is kept to RR's precision; Sage 10.10 returns 0.0
+        here, an intentional divergence (design/sage-deviations.md, "Roots that
+        Sage rounds below its own precision")::
+
+            sage: (x - 1/2^125).roots(RR)  # sagebrush only
+            [(2.35098870164458e-38, 1)]
         """
         R = ring if ring is not None else self._ring._base
         sa = _sa()
