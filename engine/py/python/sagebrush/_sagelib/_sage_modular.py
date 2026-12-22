@@ -2452,6 +2452,7 @@ class ModularFormElement:
     qexp = q_expansion
 
     def __getitem__(self, n):
+        """a_n; a slice omits trailing zeros, as Sage's."""
         if isinstance(n, slice):
             from _sage_modforms import _form_slice
             return _form_slice(self, n)
@@ -6008,7 +6009,8 @@ class Newform:
         return forms._newform_coefficients(self, X)
 
     def __getitem__(self, n):
-        """a_n (0 for n = 0 or -1); a slice gives a list.
+        """a_n (0 for n = 0 or -1); a slice gives a list
+        without trailing zeros, as Sage's.
 
         EXAMPLES::
 

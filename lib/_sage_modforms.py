@@ -269,6 +269,8 @@ def _victor_miller_basis(k, prec, cusp_only, var):
 
 
 def _form_slice(f, sl):
+    """The slice of the coefficient list a_0, a_1, ... without its trailing
+    zeros, as in Sage: f[2:3] is [] when a_2 = 0 ends the list."""
     # Include the stop exponent when determining the last nonzero term.
     # Negative bounds and strides are relative to this unpadded list.
     prec = 6 if sl.stop is None else _prec_arg(sl.stop + 1)
