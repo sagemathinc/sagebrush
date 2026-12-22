@@ -202,6 +202,8 @@ const lines = (...xs) => xs.map((x) => (typeof x === "string" ? x : JSON.stringi
   const t = database(), records = [rec(1, 900, 100, 1), rec(2, 901, 102, 2)];
   await throws(() => sync({ gh: github({ records, status: "diverged" }), repo: "o/r", mode: "dev", q: t.q, log: quiet }), /aren't one line/, "commits that don't follow the deploy before");
   ok(t.raw.prepare("SELECT run_id FROM site_deploys").all().map((x) => x.run_id).join() === "900", "that deploy isn't written, the one before it is");
+  const row = (number) => JSON.stringify({ number, headline: "A note", summary: "It works.", tags: ["python"], audience: "user" }) + "\n", kept = () => t.raw.prepare("SELECT number FROM change_notes").all().map((x) => x.number).join(), stuck = github({ records, status: "diverged" });
+  for (const [labelled, want] of [[[], "1,2"], [[1], "2"]]) { stuck.labelled = labelled; await throws(() => sync({ gh: stuck, repo: "o/r", mode: "dev", q: t.q, log: quiet, read: () => row(1) + row(2) }), /aren't one line/, "a deploy refused, with notes"); ok(kept() === want, "its notes are stored, or taken back, all the same: " + kept()); }
   await throws(() => sync({ gh: github({ records, total: 7 }), repo: "o/r", mode: "dev", q: t.q, log: quiet }), /of 7 commits read/, "a list of commits not read to its end");
   const short = github({ records }); short.list = async () => ({ items: records, complete: false });
   await throws(() => sync({ gh: short, repo: "o/r", mode: "dev", q: t.q, log: quiet }), /weren't read to their end/, "deploy records not read to their end");

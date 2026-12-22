@@ -165,28 +165,31 @@ SELECT value->>'$.number', value->>'$.headline', value->>'$.summary', value->'$.
 ON CONFLICT (number) DO UPDATE SET headline = excluded.headline, summary = excluded.summary, tags = excluded.tags, audience = excluded.audience`;
 
 /** `read`: gives the notes file's text, or null when there is none.  It is called only once the deploys are written, so a
- * file that can't be read, or is refused, costs the list no deploy. */
+ * file that can't be read, or is refused, costs the list no deploy; and a deploy that is refused doesn't keep a note up
+ * that has been taken back: the notes are stored all the same, and then the run fails. */
 export async function sync({ gh, repo, mode, q, read = () => null, log = console.log }) {
   const tables = await q("SELECT name FROM sqlite_master WHERE type = 'table' AND name IN ('site_deploys', 'change_notes')");
   if (tables.length !== 2) { log("the tables aren't in this database yet (0023_site_changes.sql): nothing written"); return { deploys: 0, notes: 0, removed: 0 }; }
   const known = new Map((await q("SELECT id, previous_core FROM site_deploys")).map((r) => [r.id, r.previous_core]));
   const deploys = await deploysOf(gh, repo, mode, known);
-  let added = 0;
+  let added = 0, refused = null;
   for (let i = 0; i < deploys.length; i++) {
     const d = deploys[i], prev = i ? deploys[i - 1].core : null;
     if (known.has(d.id) && known.get(d.id) === prev) continue;
     // (the first deploy recorded has none before it to compare with: listed without changes)
-    const prs = prev ? landed(await between(gh, repo, prev, d.core), d.core) : [];
+    let prs = [];
+    try { if (prev) prs = landed(await between(gh, repo, prev, d.core), d.core); } catch (err) { refused = err; log(`deploy ${d.n} isn't written: ${err.message}`); break; }
     await q("INSERT INTO site_deploys (id, run_id, env, at_ms, core, previous_core, n, prs) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8) ON CONFLICT (id) DO UPDATE SET previous_core = excluded.previous_core, prs = excluded.prs", [d.id, d.run_id, mode, d.at_ms, d.core, prev, d.n, JSON.stringify(prs)]);
     added++;
     log(`deploy ${d.n} (${d.core.slice(0, 8)}, run ${d.run_id}): ${prs.length} pull requests`);
   }
   const text = read();
-  if (text === null) { log("no notes file: the notes stay as they are"); return { deploys: added, notes: 0, removed: 0 }; }
+  if (text === null) { log("no notes file: the notes stay as they are"); if (refused) throw refused; return { deploys: added, notes: 0, removed: 0 }; }
   const file = notesOf(text), hidden = await hiddenNow(gh, repo), notes = file.filter((x) => !hidden.has(x.number));
   const gone = await q("DELETE FROM change_notes WHERE number NOT IN (SELECT value FROM json_each(?1)) RETURNING number", [JSON.stringify(notes.map((x) => x.number))]);
   for (let i = 0; i < notes.length; i += 200) await q(PUT_NOTES, [JSON.stringify(notes.slice(i, i + 200))]);
   log(`notes: ${notes.length} stored, ${gone.length} removed, ${file.length - notes.length} labelled no-change-note`);
+  if (refused) throw refused;
   return { deploys: added, notes: notes.length, removed: gone.length };
 }
 
