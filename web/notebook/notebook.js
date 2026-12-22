@@ -242,7 +242,7 @@ const KEYS_HTML = `<form method="dialog"><b>Keyboard shortcuts</b><button aria-l
 let saveTab, saveSequence = 0;
 function nextAutosaveId() {
   saveTab ??= crypto.getRandomValues(new Uint32Array(4)).join("-");
-  return saveTab + "." + ++saveSequence;
+  return saveTab + "." + ++saveSequence + "." + Date.now();
 }
 
 /**
