@@ -14,9 +14,11 @@ use crate::cost::{publish_progress, size_product, tally, tally_all, Family, FAMI
 use crate::nmod::{mul_shoup, Modulus};
 
 mod fast;
+mod frobenius;
 mod hessenberg;
 
 pub use fast::{product_peak, reset_fast_product, with_fast_product};
+pub use frobenius::{attempt_cap, invariant_factors_words};
 #[cfg(feature = "test-hooks")]
 pub use fast::{fast_allowance_left, fast_n0, fast_product_state, leave_fast_product_state, set_fast_n0};
 
@@ -1229,6 +1231,21 @@ impl Mat {
                 r
             })
             .collect()
+    }
+
+    /// The invariant factors of a square matrix (its rational canonical
+    /// form's polynomials), smallest first, each monic (constant term
+    /// first) and of degree at least 1, each dividing the next: the last is
+    /// the minimal polynomial.  Certified (see `nmod_mat/frobenius.rs`);
+    /// None when [`attempt_cap`] Krylov sequences gave no certified answer.
+    pub fn invariant_factors(&self) -> Option<Vec<Vec<u64>>> {
+        frobenius::invariant_factors(self, attempt_cap(self.rows))
+    }
+
+    /// As [`Mat::invariant_factors`], with at most `attempts` Krylov
+    /// sequences.
+    pub fn invariant_factors_capped(&self, attempts: usize) -> Option<Vec<Vec<u64>>> {
+        frobenius::invariant_factors(self, attempts)
     }
 
     /// The characteristic polynomial det(x I - self), constant term first.

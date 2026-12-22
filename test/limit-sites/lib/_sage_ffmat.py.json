@@ -14,6 +14,14 @@
   "owner": "engine web + finite-field matrices",
   "row": "inv-7"
  },
+ "lib/_sage_ffmat.py ::  :: _ENGINE_FROBENIUS_MAX_N = 1024 #0": {
+  "class": "1",
+  "disposition": {
+   "1": "shared"
+  },
+  "owner": "engine web + finite-field matrices",
+  "reason": "nmod_frobenius admission: the request and its matrix text capped before parsing, the rows counted without allocating, n <= 1024 as nmod_echelon; past it the library keeps its Python paths (minpoly, invariant factors), so no user computation is limited"
+ },
  "lib/_sage_ffmat.py :: FFMatrix :: TypeError: unsupported operand type(s) for *: 'complex' and 'FFMatrix' #0": {
   "class": "none",
   "owner": "Sage-mode matrices (shape and exponent checks)",
@@ -269,6 +277,14 @@
   "class": "2",
   "owner": "linear algebra/runtime memory",
   "row": "inv-6"
+ },
+ "lib/_sage_ffmat.py :: _engine_invariant_factors :: if not (0 < n <= _ENGINE_FROBENIUS_MAX_N and n == M._ncols): #0": {
+  "class": "1",
+  "disposition": {
+   "1": "shared"
+  },
+  "owner": "engine web + finite-field matrices",
+  "reason": "nmod_frobenius admission: the request and its matrix text capped before parsing, the rows counted without allocating, n <= 1024 as nmod_echelon; past it the library keeps its Python paths (minpoly, invariant factors), so no user computation is limited"
  },
  "lib/_sage_ffmat.py :: _heap_budget :: (lib/_capacity.py) where there is one, else _heap_limit().\"\"\" #0": {
   "class": "2",

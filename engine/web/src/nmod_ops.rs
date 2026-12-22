@@ -24,10 +24,13 @@
 //! - nmod_poly_mul: R + 8 (la + lb) + 128 N      <= MUL_PEAK = 12 MiB;
 //! - nmod_poly_divrem: R + 16 (la + lb) + 32 ql + 128 N <= DIV_PEAK = 14 MiB;
 //! - nmod_poly_gcd: R + 8 (la + lb) + 128 N + 320 L + 4 KiB <= GCD_PEAK < 10 MiB
-//!   (L = max(la, lb); N = GCD_NTT_N, the padded transform length bound).
+//!   (L = max(la, lb); N = GCD_NTT_N, the padded transform length bound);
+//! - nmod_frobenius: R + 20 E + 24 E + 192 n + 4672 <= FROB_PEAK (E = n^2;
+//!   its reservation, the terms after 20 E, is held with the memory
+//!   ledger before the matrix is parsed).
 
 use sagebrush_arith::nmod::{is_prime, Modulus};
-use sagebrush_arith::nmod_mat::Mat;
+use sagebrush_arith::nmod_mat::{invariant_factors_words, Mat};
 use sagebrush_arith::{nmod_poly, ntt};
 use serde_json::{json, Map, Value};
 use std::fmt::Write;
@@ -165,7 +168,7 @@ const _: () = assert!(GCD_PEAK <= 10 * MIB);
 
 /// The ops whose requests are capped before serde (looked up by the exact
 /// name of the request's last top-level "fn").
-pub static OPS: [Op; 5] = [
+pub static OPS: [Op; 6] = [
     Op {
         name: "nmod_charpoly",
         max_request: crate::NMOD_MAX_REQUEST,
@@ -177,7 +180,49 @@ pub static OPS: [Op; 5] = [
     Op { name: "nmod_poly_mul", max_request: MUL_MAX_REQUEST, peak: MUL_PEAK, work: MUL_WORK, run: Some(poly_mul) },
     Op { name: "nmod_poly_divrem", max_request: DIV_MAX_REQUEST, peak: DIV_PEAK, work: DIV_WORK, run: Some(poly_divrem) },
     Op { name: "nmod_poly_gcd", max_request: GCD_MAX_REQUEST, peak: GCD_PEAK, work: GCD_WORK, run: Some(poly_gcd) },
+    Op { name: "nmod_frobenius", max_request: FROB_MAX_REQUEST, peak: FROB_PEAK, work: FROB_WORK, run: Some(frobenius) },
 ];
+
+/// nmod_frobenius: 1 <= n <= FROB_MAX_N (a square matrix; n = 0, the
+/// empty text, answers no factors).
+pub const FROB_MAX_N: usize = 1024;
+pub const FROB_MAX_TEXT: usize = mul(ENTRY_TEXT, mul(FROB_MAX_N, FROB_MAX_N));
+pub const FROB_MAX_REQUEST: usize = add(FROB_MAX_TEXT, FIELDS);
+/// The reply's text: at most 2 n coefficients (n + the number of factors),
+/// 20 bytes each, and 64.
+const fn frob_reply(n: usize) -> usize {
+    add(mul(2 * ENTRY_TEXT, n), 64)
+}
+/// The call's reservation beyond its request and serde's tree, reserved
+/// with the memory ledger before the matrix is parsed: the entries (8 n^2),
+/// the work space (nmod_mat::invariant_factors_words), the reply's text and
+/// 4 KiB (the Poll, the phases, rounding).  None on an overflow.
+pub const fn frobenius_reservation(n: usize) -> Option<usize> {
+    let Some(e) = n.checked_mul(n) else { return None };
+    let Some(w) = invariant_factors_words(n) else { return None };
+    let Some(words) = e.checked_add(w) else { return None };
+    let Some(bytes) = words.checked_mul(8) else { return None };
+    let Some(r) = bytes.checked_add(frob_reply(n)) else { return None };
+    r.checked_add(4096)
+}
+/// parse: R + 20 E (serde's "m"); compute: R + 20 E (the text, kept until
+/// the entries are parsed) + the reservation.
+pub const FROB_PEAK: usize = match frobenius_reservation(FROB_MAX_N) {
+    Some(r) => add(add(FROB_MAX_REQUEST, FROB_MAX_TEXT), r),
+    None => panic!("overflow"),
+};
+/// Declared, not enforced at runtime (as for the other ops here): each of
+/// at most nmod_mat::attempt_cap(n) Krylov sequences spins at most n
+/// vectors, each a product A v and a reduction (2 n^2), and ends with a
+/// back substitution and the lift's polynomials (2 n^2).  A run whose
+/// levels all pass their checks the first time spins n vectors in all:
+/// about 2 n^3.
+pub const FROB_WORK: u64 = {
+    let n = FROB_MAX_N as u64;
+    (4 * n + 64) * (2 * n * n * n + 2 * n * n)
+};
+
+const _: () = assert!(FROB_PEAK <= 76 * MIB);
 
 /// The admitted request's own path (the request is at most op.max_request
 /// bytes): parse, run, and the whole reply text.
@@ -437,5 +482,71 @@ fn poly_gcd(o: Map<String, Value>) -> Result<String, String> {
     let _phase = sagebrush_interrupt::enter("reply");
     let mut out = Reply::new(ENTRY_TEXT * g.len() + 2);
     out.list(&g);
+    Ok(out.done())
+}
+
+/// nmod_frobenius: {p, m: "a,b;c,d"} -> the invariant factors of the
+/// square matrix m (its rational canonical form's polynomials), smallest
+/// first, each monic with its constant term first, "c0,c1,...;c0,...", the
+/// last the minimal polynomial; the empty text for the 0 x 0 matrix; or
+/// "unproved" when nmod_mat's Krylov sequences gave no certified answer
+/// within their cap (the caller takes another route).  Each answer is
+/// certified (nmod_mat/frobenius.rs).  The call's reservation
+/// ([`frobenius_reservation`]) is held with the memory ledger from before
+/// the entries are parsed to the end; refused, the typed memory reply.
+fn frobenius(mut o: Map<String, Value>) -> Result<String, String> {
+    const OP: &str = "nmod_frobenius";
+    let m = prime(&o, OP)?;
+    let s = take_str(&mut o, "m", OP)?;
+    drop(o);
+    if s.len() > FROB_MAX_TEXT {
+        return Err(format!("{}: the matrix text has {} bytes, more than {}", OP, s.len(), FROB_MAX_TEXT));
+    }
+    let n = if s.is_empty() { 0 } else { s.bytes().filter(|&c| c == b';').count() + 1 };
+    if n > FROB_MAX_N {
+        return Err(format!("{}: {} rows, more than {}", OP, n, FROB_MAX_N));
+    }
+    let need = frobenius_reservation(n).ok_or_else(|| format!("{}: a memory bound too large", OP))?;
+    let _r = match sagebrush_ledger::reserve(OP, need as u64) {
+        Ok(r) => r,
+        Err(sagebrush_ledger::EngineError::Memory(r)) => return Ok(json!({ "memory": crate::memory_error_value(&r) }).to_string()),
+        Err(e) => return Err(e.to_string()),
+    };
+    let mut d = Vec::with_capacity(n * n);
+    {
+        let _phase = sagebrush_interrupt::enter("parse");
+        for r in s.split(';').filter(|_| n > 0) {
+            sagebrush_interrupt::check_coarse();
+            parse_list(r, n, true, m.n, &mut d, OP)?;
+        }
+    }
+    drop(s);
+    let a = Mat { rows: n, cols: n, m, d };
+    let f = {
+        let _phase = sagebrush_interrupt::enter("frobenius");
+        a.invariant_factors()
+    };
+    drop(a);
+    let _phase = sagebrush_interrupt::enter("reply");
+    let mut out = Reply::new(frob_reply(n));
+    match f {
+        None => out.raw("\"unproved\""),
+        Some(f) => {
+            out.raw("\"");
+            for (i, c) in f.iter().enumerate() {
+                sagebrush_interrupt::check_coarse();
+                if i > 0 {
+                    out.raw(";");
+                }
+                for (j, x) in c.iter().enumerate() {
+                    if j > 0 {
+                        out.raw(",");
+                    }
+                    let _ = write!(out.0, "{}", x);
+                }
+            }
+            out.raw("\"");
+        }
+    }
     Ok(out.done())
 }

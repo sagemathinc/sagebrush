@@ -989,6 +989,12 @@ class FFMatrixMethods:
         # without the units, each dividing the next
         n = self.nrows()
         R = _ff.PolynomialRing_ff(self._base, "x")
+        from _sage_ffmat import _engine_invariant_factors
+        inv = _engine_invariant_factors(self)
+        if inv is not None:
+            # (in Rust over a prime field, certified: engine/arith
+            # nmod_mat/frobenius.rs)
+            return [R([self._base(t) for t in f]) for f in inv]
         x = R.gen()
         M = [[(x if i == j else R(0)) - R(self._rows[i][j]) for j in range(n)] for i in range(n)]
         out = []

@@ -9,6 +9,14 @@
   "owner": "engine web + finite-field matrices",
   "reason": "nmod_poly_gcd's declared peak, work and transform-length bounds, derived from the GCD_MAX_LEN cap (whose own site refuses); refuses nothing itself"
  },
+ "engine/web/src/nmod_ops.rs :: add :: Op { name: \"nmod_frobenius\", max_request: FROB_MAX_REQUEST, peak: FROB_PEAK, work: FROB_WORK, run: Some(frobenius) }, #0": {
+  "class": "1",
+  "disposition": {
+   "1": "shared"
+  },
+  "owner": "engine web + finite-field matrices",
+  "reason": "nmod_frobenius admission: the request and its matrix text capped before parsing, the rows counted without allocating, n <= 1024 as nmod_echelon; past it the library keeps its Python paths (minpoly, invariant factors), so no user computation is limited"
+ },
  "engine/web/src/nmod_ops.rs :: add :: const GCD_FRAMES: usize = match nmod_poly::gcd_frame_bytes(GCD_MAX_LEN, GCD_MAX_LEN) { #0": {
   "class": "none",
   "owner": "engine web + finite-field matrices",
@@ -59,6 +67,30 @@
   "owner": "engine web + finite-field matrices",
   "row": "inv-7"
  },
+ "engine/web/src/nmod_ops.rs :: add :: pub const FROB_MAX_N: usize = 1024; #0": {
+  "class": "1",
+  "disposition": {
+   "1": "shared"
+  },
+  "owner": "engine web + finite-field matrices",
+  "reason": "nmod_frobenius admission: the request and its matrix text capped before parsing, the rows counted without allocating, n <= 1024 as nmod_echelon; past it the library keeps its Python paths (minpoly, invariant factors), so no user computation is limited"
+ },
+ "engine/web/src/nmod_ops.rs :: add :: pub const FROB_MAX_REQUEST: usize = add(FROB_MAX_TEXT, FIELDS); #0": {
+  "class": "1",
+  "disposition": {
+   "1": "shared"
+  },
+  "owner": "engine web + finite-field matrices",
+  "reason": "nmod_frobenius admission: the request and its matrix text capped before parsing, the rows counted without allocating, n <= 1024 as nmod_echelon; past it the library keeps its Python paths (minpoly, invariant factors), so no user computation is limited"
+ },
+ "engine/web/src/nmod_ops.rs :: add :: pub const FROB_MAX_TEXT: usize = mul(ENTRY_TEXT, mul(FROB_MAX_N, FROB_MAX_N)); #0": {
+  "class": "1",
+  "disposition": {
+   "1": "shared"
+  },
+  "owner": "engine web + finite-field matrices",
+  "reason": "nmod_frobenius admission: the request and its matrix text capped before parsing, the rows counted without allocating, n <= 1024 as nmod_echelon; past it the library keeps its Python paths (minpoly, invariant factors), so no user computation is limited"
+ },
  "engine/web/src/nmod_ops.rs :: add :: pub const GCD_MAX_LEN: usize = 1 << 14; #0": {
   "class": "1+3",
   "owner": "engine web + finite-field matrices",
@@ -98,5 +130,60 @@
   "class": "1+3",
   "owner": "engine web + finite-field matrices",
   "row": "inv-7"
+ },
+ "engine/web/src/nmod_ops.rs :: frobenius :: if n > FROB_MAX_N { #0": {
+  "class": "1",
+  "disposition": {
+   "1": "shared"
+  },
+  "owner": "engine web + finite-field matrices",
+  "reason": "nmod_frobenius admission: the request and its matrix text capped before parsing, the rows counted without allocating, n <= 1024 as nmod_echelon; past it the library keeps its Python paths (minpoly, invariant factors), so no user computation is limited"
+ },
+ "engine/web/src/nmod_ops.rs :: frobenius :: if s.len() > FROB_MAX_TEXT { #0": {
+  "class": "1",
+  "disposition": {
+   "1": "shared"
+  },
+  "owner": "engine web + finite-field matrices",
+  "reason": "nmod_frobenius admission: the request and its matrix text capped before parsing, the rows counted without allocating, n <= 1024 as nmod_echelon; past it the library keeps its Python paths (minpoly, invariant factors), so no user computation is limited"
+ },
+ "engine/web/src/nmod_ops.rs :: frobenius :: let need = frobenius_reservation(n).ok_or_else(|| format!(\"{}: a memory bound too large\", OP))?; #0": {
+  "class": "1",
+  "disposition": {
+   "1": "shared"
+  },
+  "owner": "engine web + finite-field matrices",
+  "reason": "nmod_frobenius reservation bound overflowing its usize (no admitted n reaches it): refused, never wrapped; the library then keeps its Python paths"
+ },
+ "engine/web/src/nmod_ops.rs :: frobenius :: return Err(format!(\"{}: the matrix text has {} bytes, more than {}\", OP, s.len(), FROB_MAX_TEXT)); #0": {
+  "class": "1",
+  "disposition": {
+   "1": "shared"
+  },
+  "owner": "engine web + finite-field matrices",
+  "reason": "nmod_frobenius admission: the request and its matrix text capped before parsing, the rows counted without allocating, n <= 1024 as nmod_echelon; past it the library keeps its Python paths (minpoly, invariant factors), so no user computation is limited"
+ },
+ "engine/web/src/nmod_ops.rs :: frobenius :: return Err(format!(\"{}: {} rows, more than {}\", OP, n, FROB_MAX_N)); #0": {
+  "class": "1",
+  "disposition": {
+   "1": "shared"
+  },
+  "owner": "engine web + finite-field matrices",
+  "reason": "nmod_frobenius admission: the request and its matrix text capped before parsing, the rows counted without allocating, n <= 1024 as nmod_echelon; past it the library keeps its Python paths (minpoly, invariant factors), so no user computation is limited"
+ },
+ "engine/web/src/nmod_ops.rs :: frobenius_reservation :: Some(r) => add(add(FROB_MAX_REQUEST, FROB_MAX_TEXT), r), #0": {
+  "class": "none",
+  "owner": "engine web + finite-field matrices",
+  "reason": "nmod_frobenius declared peak and work bounds, derived from the FROB_MAX_N cap (whose own site refuses); refuses nothing itself"
+ },
+ "engine/web/src/nmod_ops.rs :: frobenius_reservation :: let n = FROB_MAX_N as u64; #0": {
+  "class": "none",
+  "owner": "engine web + finite-field matrices",
+  "reason": "nmod_frobenius declared peak and work bounds, derived from the FROB_MAX_N cap (whose own site refuses); refuses nothing itself"
+ },
+ "engine/web/src/nmod_ops.rs :: frobenius_reservation :: pub const FROB_PEAK: usize = match frobenius_reservation(FROB_MAX_N) { #0": {
+  "class": "none",
+  "owner": "engine web + finite-field matrices",
+  "reason": "nmod_frobenius declared peak and work bounds, derived from the FROB_MAX_N cap (whose own site refuses); refuses nothing itself"
  }
 }

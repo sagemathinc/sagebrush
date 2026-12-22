@@ -3115,6 +3115,11 @@ class FFMatrix:
         """
         n = self.nrows()
         R = _ff.PolynomialRing_ff(self._base, var)
+        inv = _engine_invariant_factors(self)
+        if inv is not None:
+            # (in Rust: the last invariant factor, certified; engine/arith
+            # nmod_mat/frobenius.rs)
+            return R([self._base(t) for t in inv[-1]])
         powers = [identity_matrix(self._base, n)]
         for d in range(1, n + 1):
             powers.append(powers[-1] * self)
@@ -3262,6 +3267,35 @@ class FFMatrix:
 # engine/web nmod_charpoly's admission (NMOD_MAX_N): larger matrices keep
 # the Python path
 _ENGINE_CHARPOLY_MAX_N = 512
+
+# engine/web nmod_frobenius's admission (nmod_ops.rs FROB_MAX_N): larger
+# matrices keep the Python paths
+_ENGINE_FROBENIUS_MAX_N = 1024
+
+
+def _engine_invariant_factors(M):
+    """The invariant factors of a square matrix M over a prime field, as
+    lists of ints (each monic, constant term first, smallest first), from
+    the engine's nmod_frobenius; None when the route doesn't take M (not a
+    prime field, empty, not square, past the engine's admission or its
+    transport's, or the engine's Krylov sequences gave no certified
+    answer): the caller's Python path."""
+    n = M.nrows()
+    if not (0 < n <= _ENGINE_FROBENIUS_MAX_N and n == M._ncols):
+        return None
+    if not isinstance(M._base, _ff.IntegerModRing_):
+        return None
+    p = _engine_prime(M._base)
+    if not p or not _engine_echelon_transport_fits(n, n):
+        return None
+    from _sagebrush_lib._engine import call
+    rows = ";".join(",".join(str(int(x)) for x in r) for r in M._rows)
+    r = call("nmod_frobenius", m=rows, p=str(p))
+    del rows
+    if r == "unproved":
+        return None
+    return [[int(t) for t in f.split(",")] for f in r.split(";")]
+
 
 # engine/web nmod_echelon's admission (nmod_ops.rs ECH_MAX_DIM), for the
 # matrix actually eliminated ([A | B] when solving, [A | I] when
