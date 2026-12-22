@@ -6,6 +6,7 @@
 import matplotlib
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
+import numpy as np
 r = lambda t: tuple(round(float(v), 6) for v in t)
 def case(label, read, off, more=lambda ax: ax.plot([1, 10], [1, 20])):
     fig, ax = plt.subplots()
@@ -134,3 +135,27 @@ for label, f in (
         ("autoscale_view(tight=True), then False", lambda ax: (
             ax.autoscale_view(tight=True), ax.autoscale_view(tight=False))[1])):
     limits("round_numbers, " + label, f, "round_numbers")
+
+# contourf's grid edges are sticky and its view is autoscaled at once, for every Axes sharing it; data after it widens the
+# limits. A view autoscaled without data is read with the Axes sharing it.
+Z = np.arange(12).reshape(3, 4)
+for label, f in (
+        ("imshow, contourf", lambda a, b: (a.imshow(Z), b.contourf(Z))),
+        ("bar, contourf", lambda a, b: (a.bar([0, 10], [5, 10]), b.contourf(Z))),
+        ("plot, contourf", lambda a, b: (a.plot([0, 10], [0, 10]), b.contourf(Z))),
+        ("contourf, plot", lambda a, b: (a.contourf(Z), b.plot([0, 10], [0, 10]))),
+        ("autoscale(tight=True), contourf", lambda a, b: (a.bar([0, 10], [5, 10]), a.autoscale(tight=True), b.contourf(Z))),
+        ("two contourf", lambda a, b: (a.contourf(Z), b.contourf(np.arange(30).reshape(5, 6)))),
+        ("autoscale(), read, y not scaled", lambda a, b: (b.autoscale(), a.get_xlim(), b.plot([11], [66], scaley=False))),
+        ("autoscale(), autoscale_view(), x not scaled", lambda a, b: (
+            a.autoscale(), b.autoscale_view(scalex=False), b.plot([34], [60], scalex=False)))):
+    for share in ({"sharex": True}, {"sharex": True, "sharey": True}):
+        fig, (a, b) = plt.subplots(1, 2, **share)
+        f(a, b)
+        print(label, *share, [r(g()) for g in (a.get_xlim, a.get_ylim, b.get_xlim, b.get_ylim)])
+        plt.close(fig)
+fig, ax = plt.subplots()
+ax.plot([0, 10], [0, 10])
+ax.contourf(Z)
+ax.autoscale_view()
+print("one Axes, plot, contourf, autoscale_view()", r(ax.get_xlim()), r(ax.get_ylim()))

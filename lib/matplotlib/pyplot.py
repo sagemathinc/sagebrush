@@ -3614,6 +3614,12 @@ class Axes:
                     ax._drop_unheld_view(a)
         return p
 
+    def _collection_read(self):
+        """the read of the view matplotlib's add_collection makes before the collection is in: what is pending on the
+        axes shared used up"""
+        if any(len(self._group(a)) > 1 and self._pending(a) for a in ("x", "y")):
+            self._settle()
+
     def _child(self):
         # (matplotlib's label of an artist given none: '_child<n>', n the artists the Axes holds, a LineCollection
         # one whatever lines draw it (_lcx: the lines more than one))
@@ -3665,7 +3671,10 @@ class Axes:
                         ax._opts[a + "min"], ax._opts[a + "max"] = lo, hi
             # (the request used up, by every Axes sharing the axis, as matplotlib's _unstale_viewLim)
             self._mark_read_axis(a)
-            if len(group) > 1 and self._autoscale_on(a) and self._has_data(a):
+            # (without data a view held stays, set again nowhere, unless only autoscaling made it)
+            if len(group) > 1 and self._autoscale_on(a) and (self._has_data(a) or self._opts.get(
+                    "_" + a + "view_auto") or all(
+                    self._opts.get(k) is None for k in (a + "min", a + "max", "_" + a + "view"))):
                 self._peers_read(a)
 
     def _peers_read(self, a):
@@ -3676,7 +3685,9 @@ class Axes:
         if peers:
             self._panel().ranges(500, 400)  # (the shared view computed by this Axes first, with its margins)
         for g in peers:
-            g._limits_set_read(o)
+            # (one read answers for every Axes sharing that other axis)
+            if g._pending(o):
+                g._limits_set_read(o)
 
     def _has_data(self, a):
         """whether any artist of the Axes sharing the a axis has a finite value on it"""
@@ -3825,11 +3836,14 @@ class Axes:
         # (a peer that doesn't autoscale the axis holds those limits as its own, as matplotlib's _set_lim sets
         # them on it: later data doesn't move them)
         lim = self._xlim() if a == "x" else self._ylim()
-        for g in self._group(a):
-            if g is not self and not g._autoscale_on(a):
-                g._opts[a + "min"], g._opts[a + "max"] = lim
-                g._opts.pop("_" + a + "view", None)
-                g._opts.pop(a + "invert", None)
+        off = [g for g in self._group(a) if g is not self and not g._autoscale_on(a)]
+        for g in off:
+            g._opts[a + "min"], g._opts[a + "max"] = lim
+            g._opts.pop("_" + a + "view", None)
+            g._opts.pop(a + "invert", None)
+        if off:
+            # (the others hold it too, until one that autoscales reads new data)
+            _hold_view(self._group(a), a, lim, reader=self)
         self._peers_read(a)
 
     def _joined_view(self, a, v, own, was_log):
@@ -3941,7 +3955,7 @@ class Axes:
             return None if seg is None or None in seg else seg
         items = []
         for ax in group:
-            prs = tuple((id(p), rng(p)) for p in ax._prims if rng(p) is not None)
+            prs = tuple((i, seg) for i, seg in ((id(p), rng(p)) for p in ax._prims) if seg is not None)
             req = ax.__dict__.get("_areq_" + a, 0)
             marg = (ax._opts.get(a + "margin"), ax._opts.get("margins"))
             # (an Axes without data or requests is not in it, whatever margins rcParams gave it when made: an empty
@@ -4820,6 +4834,7 @@ class Axes:
                 import warnings
                 warnings.warn("No data for colormapping provided via 'c'. Parameters %s will be ignored"
                               % ", ".join("'%s'" % k for k in extra), UserWarning, stacklevel=2)
+        self._collection_read()
         art = _Artist(self._add(p), "collections.PathCollection")
         # (its alpha, a number, as a colorbar's extensions take it)
         art._alpha = alpha if isinstance(alpha, (int, float)) else None
@@ -5298,6 +5313,7 @@ class Axes:
             g = _given_rgba(given)
             # (numpy floats, as a collection's facecolors are an array)
             p.options["face_given"] = tuple(np.float64(v) for v in g) if isinstance(g, tuple) else g
+        self._collection_read()
         a = _FillBetween(self._add(p), "collections.FillBetweenPolyCollection")
         a._rings = rings
         return a
@@ -5422,8 +5438,14 @@ class Axes:
         if tight is not None:
             self._opts["_tight"] = bool(tight)
         for a, scale in (("x", scalex), ("y", scaley)):
-            if scale and self._autoscale_on(a) and self._has_data(a):
+            if not scale or not self._autoscale_on(a):
+                continue
+            if self._has_data(a):
                 self._autoscale_axis(a)
+            elif (self._opts.get("_" + a + "view_auto") or self._opts.get("_" + a + "view") is None) and all(
+                    len(self._group(o)) > 1 and not any(g._opts.get("_" + o + "fixed") for g in self._group(o)) for o in "xy"):
+                # (no data, nor a view set: matplotlib's default limits set, and with them the Axes sharing them read)
+                self._peers_read(a)
         stale = self.__dict__.get("_stale_view", set())
         if scalex:
             stale.discard("x")
@@ -6726,11 +6748,17 @@ class Axes:
             url = _png_url(np.array(palette, dtype=np.uint8)[idx[::-1]])
         self._add(Image(url, x0, x1, y0, y1, first_row_y=y1, first_col_x=x0,
                         pixelated=True, what="filled contours, %d levels from %s to %s" % (len(L), _short(L[0]), _short(L[-1]))))
-        self._opts.setdefault("xmin", x0)
-        self._opts.setdefault("xmax", x1)
-        self._opts.setdefault("ymin", y0)
-        self._opts.setdefault("ymax", y1)
-        self._opts["margins"] = 0
+        # (the grid's edges sticky, then the view autoscaled at once, as matplotlib's ContourSet does)
+        self._opts.setdefault("_xsticky", []).extend((x0, x1))
+        self._opts.setdefault("_ysticky", []).extend((y0, y1))
+        self.autoscale_view(tight=True)
+        # (and asked for again, as its contourf does: by the next Axes read, with that one's margins)
+        self._request("x", "y")
+        for a in ("x", "y"):
+            group = self._group(a)
+            if len(group) > 1 and any(g._opts.get("_" + a + "fixed") for g in group):
+                for g in group:
+                    g._opts["_" + a + "stale"] = True
         cs._ax = self
         return cs
 
