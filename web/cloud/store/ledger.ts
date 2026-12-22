@@ -30,7 +30,8 @@ export interface Budget { q?: number; b?: number; l?: number; snapshot?: string 
 export interface LedgerState { epoch: number; bytes: number; objects: number; nextId: number; outstanding: number; open: number; checking: number; budget: Budget; ceiling: number | null }
 export interface Reservation { id: number; key: string; bytes: number; newObject: boolean; epoch: number; at: number; h?: string }
 export interface KeyRec { size: number; etag: string; h?: string }
-interface Deleting { at: number; fresh: boolean }
+// (seq: the key's sequence when the delete was marked)
+interface Deleting { at: number; seq: number }
 export interface Limits { bytes: number; objects: number }
 
 export type ReserveResult =
@@ -64,7 +65,7 @@ export const ceilingFrom = (b: Budget): number | null =>
   b.b ?? (b.q !== undefined ? K_HEADROOM * b.q + Math.max(64 * 2 ** 20, Math.ceil(b.q / 10)) : null);
 
 // (prune*: the usage and the limit prune's allowance was last counted from)
-interface Meta { pruneBase?: number; pruneObjects?: number; pruneCap?: number; epoch: number; bytes: number; objects: number; nextId: number; budget?: Budget }
+interface Meta { pruneBase?: number; pruneObjects?: number; pruneCap?: number; pruneCapObjects?: number; epoch: number; bytes: number; objects: number; nextId: number; budget?: Budget }
 // (r: open reservations; k: what the ledger counts for a key; q: a key's sequence; c: keys to check;
 //  d: deletes on their way, by key and id)
 const META = "meta", R = "r:", K = "k:", Q = "q:", C = "c:", D = "d:";
@@ -104,7 +105,7 @@ export class LedgerCore {
     const m = await this.meta();
     let outstanding = 0, open = 0;
     for (const r of (await this.s.list<Reservation>(R)).values()) { outstanding += r.bytes; open++; }
-    const { budget, pruneBase: _b, pruneObjects: _o, pruneCap: _c, ...rest } = m;
+    const { budget, pruneBase: _b, pruneObjects: _o, pruneCap: _c, pruneCapObjects: _d, ...rest } = m;
     return { ...rest, outstanding, open, checking: (await this.s.list(C)).size, budget: budget ?? {}, ceiling: ceilingFrom(budget ?? {}) };
   }
 
@@ -140,7 +141,7 @@ export class LedgerCore {
     // (counted from the usage at the first prune under this limit, kept across commits and restarts: only shrinkage, an
     //  inventory or a changed limit moves it, never another reservation)
     const cap = ceiling ?? o.limits.bytes;
-    const pinned = m.pruneCap === cap;
+    const pinned = m.pruneCap === cap && m.pruneCapObjects === o.limits.objects;
     const base = pinned ? Math.min(m.pruneBase ?? m.bytes, m.bytes) : m.bytes;
     const baseObjects = pinned ? Math.min(m.pruneObjects ?? m.objects, m.objects) : m.objects;
     const lease = !!o.pruning && o.bytes <= LEASE_MAX && /^(?:vols\/[^/]+\/)?prune\.lock$/.test(o.key);
@@ -164,7 +165,7 @@ export class LedgerCore {
     }
     const id = m.nextId, at = this.now();
     await this.s.put(R + id, { id, key: o.key, bytes: o.bytes, newObject, epoch: o.epoch, at, ...(o.bindH ? { h: o.bindH } : {}) } satisfies Reservation);
-    await this.s.put(META, { ...m, ...(o.pruning ? { pruneBase: base, pruneObjects: baseObjects, pruneCap: cap } : {}), nextId: id + 1 });
+    await this.s.put(META, { ...m, ...(o.pruning ? { pruneBase: base, pruneObjects: baseObjects, pruneCap: cap, pruneCapObjects: o.limits.objects } : {}), nextId: id + 1 });
     return { ok: true, id, deadline: at + this.graceMs - DEADLINE_MARGIN_MS };
   }
 
@@ -200,10 +201,10 @@ export class LedgerCore {
     const m = await this.meta();
     if (epoch < m.epoch) return false;
     if (alone && (await this.openOn(key)).length > 0) return "busy";
-    const fresh = (await this.s.get(C + key)) === undefined;
-    await this.s.put(D + key + "\n" + m.nextId, { at: this.now(), fresh } satisfies Deleting);
+    await this.s.put(D + key + "\n" + m.nextId, { at: this.now(), seq: await this.seq(key) } satisfies Deleting);
     await this.s.put(META, { ...m, nextId: m.nextId + 1 });
-    await this.check(key);
+    // (minus its id: a mark that is this delete's alone, which undelete may take back)
+    if ((await this.s.get(C + key)) === undefined) await this.s.put(C + key, -m.nextId);
     return m.nextId;
   }
 
@@ -212,7 +213,7 @@ export class LedgerCore {
     const d = await this.s.get<Deleting>(D + key + "\n" + id);
     if (!d) return;
     await this.s.delete(D + key + "\n" + id);
-    if (d.fresh && (await this.marks(key)).size === 0 && (await this.openOn(key)).length === 0) await this.s.delete(C + key);
+    if ((await this.s.get(C + key)) === -id && (await this.marks(key)).size === 0) await this.s.delete(C + key);
   }
 
   /**
@@ -222,16 +223,19 @@ export class LedgerCore {
    */
   async deleted(key: string, id?: number): Promise<number | null> {
     const k = await this.s.get<KeyRec>(K + key);
-    const known = !!k || (await this.seq(key)) > 0;
+    const seq = await this.seq(key), known = !!k || seq > 0;
+    const d = id === undefined ? undefined : await this.s.get<Deleting>(D + key + "\n" + id);
+    if (id !== undefined) await this.s.delete(D + key + "\n" + id);
+    else for (const x of (await this.marks(key)).keys()) await this.s.delete(x);
+    // (a write already open when the delete began was counted since: only a look can tell which came last)
+    if (k && d && d.seq !== seq) { await this.check(key); return null; }
     if (k) {
       const m = await this.meta();
       await this.s.delete(K + key);
       await this.bump(key);
       await this.s.put(META, { ...m, bytes: Math.max(0, m.bytes - k.size), objects: Math.max(0, m.objects - 1) });
     }
-    if (id !== undefined) await this.s.delete(D + key + "\n" + id);
-    else for (const d of (await this.marks(key)).keys()) await this.s.delete(d);
-    if (known && (await this.openOn(key)).length === 0) await this.s.delete(C + key);
+    if (known && (await this.openOn(key)).length === 0 && (await this.marks(key)).size === 0) await this.s.delete(C + key);
     return k ? k.size : null;
   }
 
@@ -250,7 +254,8 @@ export class LedgerCore {
     const before = await this.meta();
     for (const it of items) {
       if (await this.s.get<KeyRec>(K + it.key)) continue;
-      if ((await this.openOn(it.key)).length > 0 || (await this.s.get(C + it.key)) !== undefined) { await this.check(it.key); continue; }
+      // (one the ledger has known and uncounted was perhaps deleted since the listing: looked at too)
+      if ((await this.openOn(it.key)).length > 0 || (await this.s.get(C + it.key)) !== undefined || (await this.seq(it.key)) > 0) { await this.check(it.key); continue; }
       await this.record(it.key, it.etag, it.size);
       n++;
     }

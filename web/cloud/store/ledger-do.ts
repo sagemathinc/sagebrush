@@ -70,18 +70,19 @@ export class VolumeLedger extends DurableObject<Record<string, unknown>> {
   abandon(id: number): Promise<void> { return this.core.abandon(id); }
   async deleted(key: string, id?: number): Promise<number | null> {
     const n = await this.core.deleted(key, id);
-    if ((await this.core.state()).checking > 0) await this.arm();
+    await this.arm();
     return n;
   }
   undelete(key: string, id: number): Promise<void> { return this.core.undelete(key, id); }
-  async deleting(key: string, epoch: number, alone?: boolean): Promise<false | "busy" | number> {
+  async deleting(key: string, epoch: number, alone?: boolean, bucket?: string): Promise<false | "busy" | number> {
+    if (bucket !== undefined) await this.name(bucket);
     const id = await this.core.deleting(key, epoch, alone);
     if (typeof id === "number") await this.arm();
     return id;
   }
   async commit(o: { id: number; etag: string; size: number; h?: string }, key?: string): Promise<void> {
     await this.core.commit(o, key);
-    if ((await this.core.state()).checking > 0) await this.arm();
+    await this.arm();
   }
 
   async reserve(o: { bucket: string; key: string; bytes: number; epoch: number; limits: Limits; bindH?: string | null; pruning?: boolean }): Promise<ReserveResult> {

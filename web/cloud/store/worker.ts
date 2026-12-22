@@ -41,7 +41,7 @@ function wire(w: WorkerEnv): Env {
       adopt: (items) => stub().adopt(items, b),
       commit: (o, key) => stub().commit(o, key),
       abandon: (id) => stub().abandon(id),
-      deleting: (key, epoch, alone) => stub().deleting(key, epoch, alone),
+      deleting: (key, epoch, alone) => stub().deleting(key, epoch, alone, b),
       undelete: (key, id) => stub().undelete(key, id),
       deleted: (key, id) => stub().deleted(key, id),
       key: (key) => stub().key(key),

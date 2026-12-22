@@ -95,7 +95,7 @@ async function removeKey(env: Env, led: Ledger, bucket: string, key: string, rel
   const id = await led.deleting(key, claims.n ?? 0, guarded);
   if (id === false) return { code: "AccessDenied", status: 403, why: "the token predates the volume's current epoch; mint a new one" };
   if (id === "busy") return { code: "SlowDown", status: 503, why: "a write on this key is in progress; try again" };
-  let sent = false;
+  let sent = false, seen: number | undefined;
   try {
     if (guarded) {
       const grace = typeof env.pruneGraceMs === "number" && env.pruneGraceMs >= 0 ? env.pruneGraceMs : PRUNE_GRACE_MS;
@@ -104,10 +104,11 @@ async function removeKey(env: Env, led: Ledger, bucket: string, key: string, rel
         await led.undelete(key, id).catch(() => {});
         return { code: "AccessDenied", status: 403, why: `prune deletes no repository object younger than ${grace / 3600_000} h` };
       }
+      seen = h?.size;
     }
     if (now() - t0 > DELETE_SEND_MS) throw new Error("the delete took too long to start");
     sent = true;
-    const size = await env.backend.delete(bucket, key);
+    const size = await env.backend.delete(bucket, key, seen);
     // (uncounted once, by the ledger's own record of its size; if this doesn't reach it, the mark settles it later)
     await led.deleted(key, id).catch(() => {});
     return { size };

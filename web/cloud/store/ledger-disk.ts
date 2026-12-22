@@ -76,7 +76,7 @@ export class FileLedgers {
 
   /** Settle every volume with open reservations or keys to check (after a restart too: the database knows them). */
   async reconcileAll(look: (bucket: string, key: string) => Promise<Look>): Promise<void> {
-    const vols = this.db.query<{ vol: string }, []>("SELECT DISTINCT vol FROM kv WHERE (k >= 'c:' AND k < 'c;') OR (k >= 'r:' AND k < 'r;')").all();
+    const vols = this.db.query<{ vol: string }, []>("SELECT DISTINCT vol FROM kv WHERE (k >= 'c:' AND k < 'c;') OR (k >= 'r:' AND k < 'r;') OR (k >= 'd:' AND k < 'd;')").all();
     for (const { vol } of vols) {
       const [bucket, volume] = vol.split("/");
       await this.run(bucket, volume, (c) => c.reconcile((k) => look(bucket, k))).catch(() => {});

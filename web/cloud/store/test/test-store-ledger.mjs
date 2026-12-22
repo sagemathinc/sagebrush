@@ -236,6 +236,15 @@ try {
     ok(await L.deleted(key, id) === 4 && (await again()).ok, "…and one is as soon as the delete is answered");
   }
 
+  {
+    // (a volume from before the ledger, no inventory, being cleaned up: its deletes leave nothing behind)
+    const v = await volume(), L = await ledgerOf(v.volume), b = await bucket();
+    const cl = await adminMint({ volume: v.volume, mode: "cleanup" }), st = [];
+    for (const n of ["a", "b", "c"]) { await b.put(`vols/${v.volume}/repo/data/aa/${n}`, n); st.push((await s3(v, cl, "DELETE", `repo/data/aa/${n}`)).status); }
+    const r = await L.reconcile(0), s = await L.state();
+    ok(st.join() === "204,204,204" && r.remaining === 0 && s.checking === 0 && s.bytes === 0, "deletes on a volume whose ledger never saw a write are settled", [st, r, s]);
+  }
+
   // ---------- (c) racing compare-and-swap writers ----------
   {
     const v = await volume(), rw = await mint(v, "rw");

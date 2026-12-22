@@ -66,8 +66,8 @@ try {
     ok((await L.deleted("x", a)) === 5 && (await w("x")).why === "busy", "…nor while the second is unanswered");
     await L.undelete("x", b);
     ok((await w("x")).ok && (await L.state()).bytes === 0, "…then a write is admitted, and the object was uncounted once");
-    const c = await L.deleting("y", 0, true); await L.undelete("y", c);
-    ok((await L.state()).checking === 0, "a delete that is never sent leaves nothing to check", await L.state());
+    const n0 = (await L.state()).checking, c = await L.deleting("y", 0, true); await L.undelete("y", c);
+    ok((await L.state()).checking === n0, "a delete that is never sent leaves nothing to check", await L.state());
     await L.deleting("z", 0, true); t += 99;
     ok((await w("z")).why === "busy", "an unanswered delete holds its key within the grace"); t += 1;
     ok((await w("z")).ok, "…and no longer");
@@ -75,6 +75,34 @@ try {
     await L.reconcile(async () => null); t += 1000; await L.reconcile(async () => null);
     const s = await L.state();
     ok(s.bytes === 0 && s.checking === 0, "an object deleted between an inventory's listing and its count isn't counted", s);
+  }
+  {
+    // what a delete, an inventory and a write leave when they cross: a look settles it, whichever came last
+    const there = (o) => async (k) => o[k] ?? null, add = async (L, key, size, etag) => { const r = await L.reserve({ key, bytes: size, epoch: 0, limits: lim }); await L.commit({ id: r.id, etag, size }); };
+    let t = 0, L = new LedgerCore(new MemStore(), () => t, 10);
+    await add(L, "k", 77, "k1"); await L.deleted("k", await L.deleting("k", 0, true)); await L.adopt([{ key: "k", size: 77, etag: "k1" }]);
+    await L.reconcile(there({})); let s = await L.state();
+    ok(s.bytes === 0 && s.checking === 0, "an inventory that listed a known object before its delete doesn't bring it back", s);
+    const id = await L.deleting("u", 0, true); await L.adopt([{ key: "u", size: 50, etag: "u1" }]); await L.undelete("u", id);
+    await L.reconcile(there({ u: { etag: "u1", size: 50 } })); s = await L.state();
+    ok(s.bytes === 50 && s.checking === 0, "an object an inventory met while prune looked at it is counted", s);
+    for (const [last, want] of [["the write", 9], ["the delete", 0]]) {
+      L = new LedgerCore(new MemStore(), () => t, 10); await add(L, "l", 5, "l1");
+      const w = await L.reserve({ key: "l", bytes: 9, epoch: 0, limits: lim }), d = await L.deleting("l", 0);
+      await L.commit({ id: w.id, etag: "l2", size: 9 }); await L.deleted("l", d);
+      await L.reconcile(there(want ? { l: { etag: "l2", size: 9 } } : {})); s = await L.state();
+      ok(s.bytes === want && s.checking === 0, `a write open when a delete began, ${last} landing last: ${want} bytes`, s);
+    }
+    L = new LedgerCore(new MemStore(), () => t, 10); await add(L, "m", 3, "m1");
+    const a = await L.deleting("m", 0, true); await L.deleting("m", 0, true); await L.deleted("m", a); t += 10; await L.reconcile(there({})); s = await L.state();
+    ok(s.bytes === 0 && s.checking === 0 && (await L.reserve({ key: "m", bytes: 1, epoch: 0, limits: lim })).ok, "two deletes, one answer lost: settled after the grace", s);
+    // (the object limit lowered, as the byte limit above)
+    L = new LedgerCore(new MemStore(), () => t, 10); const big = { bytes: 2 ** 40, objects: 5000 }, small = { bytes: 2 ** 40, objects: 10 };
+    const pr = (limits, k) => L.reserve({ key: "repo/index/" + k, bytes: 1, epoch: 0, limits, pruning: true });
+    await L.abandon((await pr(big, "a")).id); await L.adopt(Array.from({ length: 5 }, (_, i) => ({ key: "o" + i, size: 1, etag: "e" })));
+    for (let i = 0; i < 1500; i++) await add2(L, "n" + i);
+    ok((await pr(small, "b")).ok, "after the object limit is lowered below what a volume holds, prune still writes its index");
+    async function add2(L, key) { const r = await L.reserve({ key, bytes: 1, epoch: 0, limits: big }); await L.commit({ id: r.id, etag: "e", size: 1 }); }
   }
   {
     // a record's host: a commit that comes after its reservation was settled, and both lengths of claim
