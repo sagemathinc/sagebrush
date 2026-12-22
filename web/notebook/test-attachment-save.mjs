@@ -132,6 +132,10 @@ try {
   const un = cl?.untouched, ty = cl?.typed;
   check(un?.shown === 1 && un.writer && un.closed && un.files.length === 1 && un.said.length === 0 && un.cells === 0, "a notebook just made, closed untouched in the pane: no copy kept beside it (#21857)", un);
   check(ty?.shown === 1 && ty.writer && ty.closed && ty.files.length === 2 && ty.said.length === 1 && J(ty.copy) === J([["code", "x = 1"]]), "a notebook just made, typed in, its save refused, closed: what was typed kept as a copy", ty);
+  const keptAs = (v, cells) => v?.writer && v.closed && v.files.length === 2 && v.said.length === 1 && J(v.copy) === J(cells);
+  check(keptAs(cl?.retyped, [["markdown", ""]]), "a notebook just made, its blank cell made Markdown, the save refused, closed: kept as a copy", cl?.retyped);
+  check(cl?.crlf?.writer && cl.crlf.closed && cl.crlf.shown === 2 && cl.crlf.files.length === 1 && cl.crlf.said.length === 0, "a notebook with Windows line endings, closed untouched: no copy kept beside it", cl?.crlf);
+  check(keptAs(cl?.crlfTyped, [["markdown", "One\nTwo"], ["code", "x = 1\ny = 2\nz = 3"]]), "the same, typed in, its save refused, closed: what was typed kept as a copy", cl?.crlfTyped);
   check(errors.length === 0, "no page errors", errors);
 } catch (e) {
   check(false, "the run threw: " + String(e?.stack ?? e).slice(0, 600));

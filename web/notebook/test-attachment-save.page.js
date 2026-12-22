@@ -469,8 +469,8 @@ window.runClose = async () => {
   }
   // A notebook just made, no cells yet (the pane shows a blank one), closed untouched (#21857); then the same with that
   // cell changed, the store refusing the save (a page's tests hook): its own content is still kept as a copy.
-  const made = async (path, change) => {
-    const id = (await w.create(path)).ref, said = [];
+  const made = async (path, change, content) => {
+    const id = (await w.create(path, content ? { content } : {})).ref, said = [];
     const pane = mountNotebook(w, path, document.body.appendChild(document.createElement("div")), quiet(said), Promise.resolve(null));
     await pane.ready;
     const shown = pane.el.querySelectorAll(".cell").length;
@@ -488,6 +488,20 @@ window.runClose = async () => {
     ta.value = "x = 1";
     ta.dispatchEvent(new Event("input", { bubbles: true }));
   });
+  // (the blank cell made Markdown, still without text: a change all the same)
+  out.retyped = await made("/made-retyped.ipynb", (pane) => {
+    const sel = pane.el.querySelector('.cell [data-a="type"]');
+    sel.value = "markdown";
+    sel.dispatchEvent(new Event("change", { bubbles: true }));
+  });
+  // (Windows line endings, which the editor's text boxes don't keep)
+  const crlf = { mode: "python", cells: [{ id: "a", type: "markdown", code: "One\r\nTwo" }, { id: "b", code: "x = 1\r\ny = 2" }] };
+  out.crlf = await made("/made-crlf.ipynb", null, crlf);
+  out.crlfTyped = await made("/made-crlf-typed.ipynb", (pane) => {
+    const ta = [...pane.el.querySelectorAll(".cell textarea")].at(-1);
+    ta.value += "\nz = 3";
+    ta.dispatchEvent(new Event("input", { bubbles: true }));
+  }, crlf);
   return out;
 };
 window.ready = true;
