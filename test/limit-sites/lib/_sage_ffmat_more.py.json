@@ -1,8 +1,23 @@
 {
+ "lib/_sage_ffmat_more.py :: FFMatrixMethods._rdivide :: raise TypeError(\"unsupported operand parent(s) for /: '%s' and '%s'\" % (_sa().parent(o), self.parent())) #0": {
+  "class": "none",
+  "owner": "sage kernel",
+  "reason": "a TypeError for a number and a matrix or vector that do not meet (a non-square matrix, a vector), Sage's coercion message; refuses nothing for size"
+ },
+ "lib/_sage_ffmat_more.py :: FFMatrixMethods._rdivide :: raise TypeError(\"unsupported operand parent(s) for /: '%s' and '%s'\" % (_sa().parent(o), self.parent())) #1": {
+  "class": "none",
+  "owner": "sage kernel",
+  "reason": "a TypeError for a number and a matrix or vector that do not meet (a non-square matrix, a vector), Sage's coercion message; refuses nothing for size"
+ },
  "lib/_sage_ffmat_more.py :: FFMatrixMethods._split_eigenvalues :: raise NotImplementedError(what) #0": {
   "class": "none",
   "owner": "finite fields + configuration",
   "reason": "domain refusals: eigen data where the charpoly does not split over the field (Sage answers in extension fields), jordan_form's RuntimeError there as Sage's, lift_centered over a non-prime field; not a size or work limit"
+ },
+ "lib/_sage_ffmat_more.py :: FFMatrixMethods._uncoerced :: raise TypeError(\"unsupported operand parent(s) for %s: '%r' and '%r'\" % ((op,) + pair)) #0": {
+  "class": "none",
+  "owner": "Sage-mode matrices (shape and exponent checks)",
+  "reason": "Sage's TypeError text for a scalar over QQ or a coprime Z/m with a finite-field matrix, which Sage refuses too; not a cap"
  },
  "lib/_sage_ffmat_more.py :: FFMatrixMethods.eigenvalues :: NotImplementedError: eigenvalues of a matrix whose characteristic polynomial does not split over Finite Field of size 101 are not supported yet (Sage gives them in extension fields) #0": {
   "class": "none",

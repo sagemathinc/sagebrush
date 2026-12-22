@@ -249,7 +249,8 @@ class Vector(list):
     def __truediv__(self, other):
         if isinstance(other, Matrix) or isinstance(other, _ffmat().FFMatrix):
             # (by a matrix: X with X*other = self, as Sage)
-            return _ffmat()._matrix_divide(self, other)
+            from _sage_ffmat_more import _matrix_divide
+            return _matrix_divide(self, other)
         L = self._inexact_lift(other)
         if L is not None:
             # (by the inverse, as Sage: v/CDF(1, 2) is v times 1/CDF(1, 2))
@@ -1780,7 +1781,8 @@ class Matrix:
         """
         if isinstance(other, Matrix) or isinstance(other, _ffmat().FFMatrix):
             # (by a matrix: X with X*other = self, as Sage's other.solve_left(self))
-            return _ffmat()._matrix_divide(self, other)
+            from _sage_ffmat_more import _matrix_divide
+            return _matrix_divide(self, other)
         L = self._inexact_lift(other)
         if L is not None:
             # (by the inverse, as Sage's M/RR(1.5))
