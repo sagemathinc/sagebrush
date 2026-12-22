@@ -165,7 +165,7 @@ def _ufunc(name, nin, real, cplx=None, work=None, nout=1, integer=False, complex
                 and any(type(x) is int for x in args) and any(a.dtype.kind == "b" for a in arrs)):
             c = "d"
         # An ld->d (or lddd->d) loop precedes the all-floating loops.
-        if integer and np.can_cast(arrs[0].dtype, "l", "safe") and c in "fd":
+        if (integer or name == "eval_legendre") and np.can_cast(arrs[0].dtype, "l", "safe") and c in "fd":
             c = "d"
         try:
             b = np.broadcast_arrays(*arrs)
@@ -714,7 +714,7 @@ def lambertw(z, k=0, tol=1e-8):
     """lambertw(z, k=0, tol=1e-8): the branch k of the Lambert W function,
     always complex, as SciPy's (tol is accepted; the result is accurate to
     double precision)."""
-    zs, ks = np.broadcast_arrays(np.asarray(z), np.asarray(k))
+    zs, ks, _ = np.broadcast_arrays(np.asarray(z), np.asarray(k), np.asarray(tol))
     out = []
     for zv, kv in zip(zs.astype("D").ravel().tolist(), ks.ravel().tolist()):
         zv = complex(zv)
@@ -725,6 +725,12 @@ def lambertw(z, k=0, tol=1e-8):
             # (SciPy: inf + 2 pi k i)
             out.append(complex(_INF, 2 * _math.pi * int(kv)))
             continue
+        if zv == 0 and kv != 0:
+            out.append(complex(-_INF, 0.0))
+            continue
+        if kv == -1 and zv.imag == 0 and -1 / _math.e < zv.real < 0:
+            # (SciPy's: W_-1's real value on (-1/e, 0) for a zero imaginary part of either sign)
+            zv = zv.real
         try:
             out.append(complex(_S.lambert_w(zv, int(kv))))
         except _S.NotCovered as e:
@@ -1332,7 +1338,9 @@ def _legendre_work(n, x):
     return (n if n >= 2 else 0), "a degree above %d (its recurrence's work)" % _WORK_MAX
 
 
-eval_legendre = _ufunc("eval_legendre", 2, _guard("eval_legendre", _legendre), work=_legendre_work)
+_legendre_real = _guard("eval_legendre", _legendre)
+# (P_0 = P_-1 = 1 at every x, a NaN too, as SciPy's)
+eval_legendre = _ufunc("eval_legendre", 2, lambda n, x: 1.0 if n in (0, -1) else _legendre_real(n, x), work=_legendre_work)
 lpmv = _ufunc("lpmv", 3, _guard("lpmv", _lpmv))
 
 
@@ -1889,7 +1897,11 @@ def _binom(n, k):
     # (xsf's binom: the product for small integer k, the beta function otherwise)
     if n < 0 and n == _math.floor(n):
         return _NAN
+    if _math.isinf(k):
+        return 0.0 if k < 0 else _NAN
     kx = _math.floor(k)
+    if n == _INF and k == kx:
+        return 0.0 if k < 0 else 1.0 if k == 0 else _INF
     if k == kx and (abs(n) > 1e-8 or n == 0):
         nx = _math.floor(n)
         if nx == n and kx > nx / 2 and nx > 0:
@@ -1974,6 +1986,8 @@ def _poch(a, m):
             v = _poch_exact(a, m)
             if v is not None:
                 return v
+        if _math.isfinite(a) and _math.isfinite(m) and _is_nonpos_int(a) and a + m > 0:
+            return 0.0  # (0 is among the factors a, a + 1, ..., a + m - 1)
         return _poch_cephes(a, m)
     if a > 1e4:
         # (Cephes's steps and asymptotic series, where the gamma ratio of large arguments would cancel:
@@ -2097,7 +2111,8 @@ def _scaled(r, e, d, plain=None):
         return _math.copysign(_INF, v)
 
 
-poch = _ufunc("poch", 2, _guard("poch", _poch))
+_poch_real = _guard("poch", _poch)
+poch = _ufunc("poch", 2, lambda a, m: 1.0 if m == 0 else _poch_real(a, m))  # (1 at m = 0 for a NaN a too)
 
 
 def _comb_int(n, k):
@@ -2515,7 +2530,7 @@ def logsumexp(a, axis=None, b=None, keepdims=False, return_sign=False):
         shape = list(a.shape)
         for ax in (axis if isinstance(axis, tuple) else (axis,)):
             shape[ax] = 1
-        out = np.full(tuple(shape), -np.inf)
+        out = np.full(tuple(shape), -np.inf, dtype=dt)
         sgn = np.sign(out)
     if not keepdims:
         out = np.squeeze(out, axis=axis)
