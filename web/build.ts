@@ -7,6 +7,7 @@ import { execFileSync } from "node:child_process";
 import { mkdirSync, copyFileSync, statSync, readFileSync, writeFileSync, rmSync, readdirSync, existsSync, cpSync, mkdtempSync } from "node:fs";
 import { dirname, join, relative } from "node:path";
 import { tmpdir } from "node:os";
+import { algorithmPlugins } from "./latex/algorithm-build.mjs";
 import { latexModeName } from "./latex/build-mode.mjs";
 import { bundledPackageDir } from "./build-package-dir.mjs";
 import { checkWire, distribution, publishSources } from "../scripts/octave-sources.mjs";
@@ -37,6 +38,7 @@ const LATEX_DEFINE = LATEX ? { __SB_LATEX__: "true", __SB_LATEX_TEST__: String(L
 //  by file, so that two changes that each add a chunk don't conflict)
 const LATEX_BUNDLES = [
   ["agent.ts", "sagebrush-latex-agent.js"],
+  ["engine/algorithms.mjs", "sagebrush-latex-algorithms.js"],
   ["engine/beamer.mjs", "sagebrush-latex-beamer.js"],
   ["bib.ts", "sagebrush-latex-bib.js"],
   ["comments-doc.ts", "sagebrush-latex-comments-doc.js"],
@@ -502,11 +504,11 @@ if (LATEX) {
   // the agent tools' work, tools.ts, a third, fetched on an agent's first latex_check or latex_render; the presenter,
   // present.ts, a fourth, fetched when Present is pressed; and beamer's code, engine/beamer.mjs, the worker's, fetched
   // when a document first needs it: the class beamer, or an overlay command; TikZ's drawing, engine/figures.mjs, the worker's too,
-  // fetched when a document has a tikzpicture; PythonTeX's results pass,
+  // fetched when a document has a tikzpicture; algorithms.mjs on a pseudocode or algorithm package; PythonTeX's results pass,
   // engine/pythontex.mjs, the worker's too, fetched when a document has a PythonTeX result to read back; a .bib's
   // reading, bib.ts, the worker's too, fetched when a document has a .bib read)
   for (const [entry, name] of LATEX_BUNDLES) {
-    const r = await Bun.build(<any>{ metafile: true, entrypoints: [join(here, "latex", entry)], outdir: join(here, "dist"), naming: name, target: "browser", format: "esm", minify: true, define: LATEX_DEFINE });
+    const r = await Bun.build(<any>{ metafile: true, entrypoints: [join(here, "latex", entry)], outdir: join(here, "dist"), naming: name, target: "browser", format: "esm", minify: true, define: LATEX_DEFINE, plugins: algorithmPlugins(entry) });
     builds.push([`the LaTeX editor (${name})`, r]);
     if (!r.success) { for (const l of r.logs) console.error(l); process.exit(1); }
   }

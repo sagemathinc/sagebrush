@@ -32,6 +32,7 @@ if (!checkOnly) {
   const FILES = ["index.html", "sagebrush-app.js", "sagebrush-worker.js", "sagebrush-engine.wasm", "sagebrush-raster.wasm", "sagebrush-nd.wasm", "sagebrush-mp.wasm", "sagebrush-skltree.wasm", "sagebrush-console.js", "sagebrush-math.js", "output-shell-math.js", "output-shell-math.css", "sagebrush-myst.js", "sagebrush-plotly.js", "sagebrush-pdf.js", "sagebrush-pdf-worker.js", "sagebrush-pdf-cmaps.bin", "sagebrush-pdf-openjpeg.wasm", "sagebrush-pdf-jbig2.wasm", "sagebrush-viewer3d.js", "sagebrush-viewer3d-xr.js", "sagebrush-history.js", "sagebrush-analyze.js", "sagebrush-remote.js", "sagebrush-remote-terminal.js", "sagebrush-export.js", "sagebrush-export-worker.js", "sagebrush-gitpush-panel.js", "sagebrush-examples-panel.js", "sagebrush-gradescope.js", "sagebrush-code.js", "sagebrush-gitpush-worker.js",
     // (the LaTeX editor's files: one a line and sorted, so that two changes that each add one don't conflict)
     "sagebrush-latex-agent.js",
+    "sagebrush-latex-algorithms.js",
     "sagebrush-latex-beamer.js",
     "sagebrush-latex-bib.js",
     "sagebrush-latex-comments-doc.js",

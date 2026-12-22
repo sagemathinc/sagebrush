@@ -7,6 +7,8 @@
 //   pos: per group, the source offset where it begins (-1: none known), for keeping source and preview in sync.
 // KaTeX's renderToString and layout tree come from the site's shared sagebrush-math.js, imported once (no copy of KaTeX here).
 import "./engine/shim.mjs";
+// The algorithms chunk's implied.mjs imports these from this bundle (algorithm-build.mjs).
+export { setImplied, registerPackageCommands } from "./engine/demo-machine.mjs";
 // (the lists below that every lazy chunk adds itself to are one a line, so that two changes that each add a chunk don't conflict)
 import {
   Engine, withChunks, installPythontex, once,
@@ -19,6 +21,7 @@ import {
   installBeamer,
   installFigures,
   installGeometry,
+  installAlgorithms,
 } from "./engine/render.mjs";
 import { previewResult } from "./preview-result";
 import { WRAPPER_VERSION } from "./engine/sagetex.mjs";
@@ -36,6 +39,7 @@ const loadBeamer = once(() => import(/* @vite-ignore */ new URL("sagebrush-latex
 // (TikZ's drawing, engine/figures.mjs: a chunk of its own too, fetched with KaTeX's when the text has a tikzpicture, else
 //  when a render first meets one (needFigures); a failed fetch stays failed until a reload)
 const loadFigures = once(() => import(/* @vite-ignore */ new URL("sagebrush-latex-figures.js", self.location.href).href).then(installFigures));
+const loadAlgorithms = once(() => import(/* @vite-ignore */ new URL("sagebrush-latex-algorithms.js", self.location.href).href).then(installAlgorithms));
 // (geometry's options, engine/geometry.mjs: a chunk of its own, fetched with KaTeX's when the text loads geometry, else
 //  when a render says so (needGeometry))
 const loadGeometry = once(() => import(/* @vite-ignore */ new URL("sagebrush-latex-geometry.js", self.location.href).href).then(installGeometry));
@@ -86,6 +90,7 @@ self.onmessage = async (e: MessageEvent) => {
     r = await withChunks(r, {
       beamer: loadBeamer,
       pythontex: loadPythontex,
+      algorithms: loadAlgorithms,
       figures: loadFigures,
       geometry: loadGeometry,
     }, () => eng.update(text, opts));

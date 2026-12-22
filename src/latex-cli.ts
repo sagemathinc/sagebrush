@@ -21,10 +21,12 @@ import {
   installBeamer,
   installFigures,
   installGeometry,
+  installAlgorithms,
 } from "../web/latex/engine/render.mjs";
 import * as beamerCode from "../web/latex/engine/beamer.mjs";
 import * as figuresCode from "../web/latex/engine/figures.mjs";
 import * as geometryCode from "../web/latex/engine/geometry.mjs";
+import * as algorithmCode from "../web/latex/engine/algorithms.mjs";
 import * as pythontexCode from "../web/latex/engine/pythontex.mjs";
 import { itemKey, MAX_RESULT, WRAPPER_VERSION, depsOf, safeRel, DEPS_MAX, DEPS_BYTES, staleOfSync, readComplete, BLOCKED } from "../web/latex/engine/sagetex.mjs";
 import { PAGE_CSS } from "../web/latex/style";
@@ -44,6 +46,7 @@ setKatex(katex.renderToString, (katex as any).__renderToHTMLTree);
 installBeamer(beamerCode);
 installFigures(figuresCode);
 installGeometry(geometryCode);
+installAlgorithms(algorithmCode);
 installPythontex(pythontexCode);
 
 /** The largest .tex read (the editor's own bound on a document is far below it). */
