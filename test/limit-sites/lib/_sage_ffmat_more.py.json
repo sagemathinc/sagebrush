@@ -1,4 +1,12 @@
 {
+ "lib/_sage_ffmat_more.py :: FFMatrixMethods._join_field :: 24 cases after CORR-ABC-1); NotImplementedError for a widening #0": {
+  "class": "coverage",
+  "owner": "Sage polynomial matrices"
+ },
+ "lib/_sage_ffmat_more.py :: FFMatrixMethods._join_field :: raise NotImplementedError(\"%s a matrix over %r with one over %r is not available in sagebrush yet\" % (what, self._base, other._base)) #0": {
+  "class": "coverage",
+  "owner": "Sage polynomial matrices"
+ },
  "lib/_sage_ffmat_more.py :: FFMatrixMethods._split_eigenvalues :: raise NotImplementedError(what) #0": {
   "class": "none",
   "owner": "finite fields + configuration",

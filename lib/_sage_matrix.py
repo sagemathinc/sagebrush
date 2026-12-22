@@ -1792,7 +1792,8 @@ class Matrix:
             F = S if R is _sa().ZZ or getattr(S, "_is_generic_field", False) and not poly else f._common_field(R, S)
         if F is None:
             raise TypeError("no common canonical parent for objects with parents: '%s' and '%s'" % (self.parent(), other.parent()))
-        return f._over(self, F), f._over(other, F)
+        from _sage_ffmat_more import _over
+        return _over(self, F), _over(other, F)
 
     def _polynomial_lift(self, other):
         """self over the ring of other, a scalar or vector over a polynomial

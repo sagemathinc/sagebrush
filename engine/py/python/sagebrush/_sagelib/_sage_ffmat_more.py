@@ -8,7 +8,8 @@ Their values, errors and printing are the same whenever this loads."""
 import itertools
 
 import _sage_ff as _ff
-from _sage_ffmat import FFMatrix, FFVector, FFSubspace, identity_matrix, _prime_poly, _qq_mpoly, _sa, _vec_base
+from _sage_ffmat import (FFMatrix, FFVector, FFSubspace, identity_matrix, _admit_size, _characteristic, _common_field, _entries_ring,
+                         _num_pushout, _numerical_pair, _poly_base, _prime_poly, _qq_mpoly, _sa, _vec_base)
 
 
 def _check_mutable(M):
@@ -44,9 +45,132 @@ class _UserSubspace(FFSubspace):
         return s + repr(FFMatrix(self._base, self._basis, self._n))
 
 
+def _over(M, F):
+    """The matrix M over F, a ring its own goes into."""
+    if M._base is F or M._base == F:
+        return M
+    if F is _sa().SR:
+        import _sage_matrix
+        return _sage_matrix.Matrix(F, [[F(x) for x in r] for r in M._rows], M.ncols())
+    return FFMatrix(F, M._rows, M.ncols())
+
+
 class FFMatrixMethods:
     """FFMatrix's methods loaded on first use (copied onto FFMatrix by
     _sage_ffmat._load_more; not instantiated)."""
+
+    def _join_field(self, other, what):
+        """For augment and stack: nothing when other is over this field;
+        Sage's TypeError when the two fields have no common field (astra's
+        24 cases after CORR-ABC-1); NotImplementedError for a widening
+        sagebrush does not do here (AA with QQbar on the right)."""
+        F = _common_field(self._base, other._base)
+        if F is None:
+            raise TypeError("no common canonical parent for objects with parents: '%r' and '%r'" % (self.parent(), other.parent()))
+        if F is not self._base and F != self._base:
+            raise NotImplementedError("%s a matrix over %r with one over %r is not available in sagebrush yet" % (what, self._base, other._base))
+
+    def _joined(self, other, column):
+        """(self, other) for augment (a vector is a column) and stack: a vector
+        as a matrix over this ring, or, when a polynomial or the symbolic ring
+        is one of the two, both over the ring where they meet, as Sage's
+        coercion has it; TypeError where they don't."""
+        R, S = self._base, _vec_base(other)
+        if S is None:
+            if not isinstance(other, FFMatrix) and type(other).__name__ != "Matrix":
+                raise TypeError("a matrix or a vector is needed, not %r" % (other,))
+            S = other._base
+        else:
+            if S is not _sa().SR and not (_poly_base(R) or _poly_base(S)):
+                # (one column, also of no rows: a vector of length 0 adds one)
+                if S is _sa().QQ and _characteristic(R) and not (column and _characteristic(R) == 2):
+                    # (GF(2)'s augment converts, in Sage too)
+                    raise TypeError("no common canonical parent for objects with parents: '%r' and '%r'" % (self.parent(), other.parent()))
+                return self, FFMatrix(R, [[x] for x in other], 1) if column else FFMatrix(R, [list(other)])
+            other = _sa().matrix(S, len(other) if column else 1, 1 if column else len(other), list(other))
+        S = _entries_ring(other)
+        if S is not _sa().SR and not (_poly_base(R) or _poly_base(S)):
+            return self, other
+        F = _sa().SR if S is _sa().SR and _characteristic(R) == 0 else _common_field(R, S)
+        if F is None:
+            raise TypeError("no common canonical parent for objects with parents: '%r' and '%r'" % (self.parent(), other.parent()))
+        return _over(self, F), _over(other, F)
+
+    def augment(self, other, subdivide=False):
+        """[self | other].
+
+        EXAMPLES::
+
+            sage: matrix(GF(2), [[1, 0]]).augment(matrix(GF(2), [[1]]))
+            [1 0 1]
+        """
+        self, other = self._joined(other, True)
+        if not isinstance(self, FFMatrix):
+            return self.augment(other, subdivide)
+        if other.nrows() != self.nrows():
+            raise TypeError("number of rows must be the same, %d != %d" % (self.nrows(), other.nrows()))
+        if isinstance(other, FFMatrix):
+            if _numerical_pair(self._base, other._base):
+                # (two numerical fields: over this matrix's field, as Sage's
+                # augment; the right one's entries converted into it)
+                _admit_size(self._base, self.nrows(), self._ncols + other.ncols())
+                other = FFMatrix(self._base, [[self._base(x) for x in r] for r in other._rows], other.ncols())
+            else:
+                self._join_field(other, "augmenting")
+        _admit_size(self._base, self.nrows(), self._ncols + other.ncols())
+        m = FFMatrix(self._base, [r + s for r, s in zip(self._rows, other._rows)], self._ncols + other.ncols(), self.is_sparse() and _poly_base(self._base))
+        if subdivide:
+            m._subdiv = ([], [self._ncols])
+        return m
+
+    def stack(self, other, subdivide=False):
+        """self on top of other.
+
+        EXAMPLES::
+
+            sage: matrix(GF(2), [[1, 0]]).stack(matrix(GF(2), [[0, 1]]))
+            [1 0]
+            [0 1]
+        """
+        self, other = self._joined(other, False)
+        if not isinstance(self, FFMatrix):
+            return self.stack(other, subdivide)
+        if other.ncols() != self._ncols:
+            raise TypeError("number of columns must be the same, %d != %d" % (self._ncols, other.ncols()))
+        if isinstance(other, FFMatrix):
+            if _numerical_pair(self._base, other._base):
+                # (two numerical fields: over their pushout, as Sage's stack)
+                F = _num_pushout(self._base, other._base)
+                _admit_size(F, self.nrows() + other.nrows(), self._ncols)
+                rows = [[F(x) for x in r] for M in (self, other) for r in M._rows]
+                m = FFMatrix(F, rows, self._ncols)
+                if subdivide:
+                    m._subdiv = ([self.nrows()], [])
+                return m
+            self._join_field(other, "stacking")
+        _admit_size(self._base, self.nrows() + other.nrows(), self._ncols)
+        m = FFMatrix(self._base, self._rows + other._rows, self._ncols, self.is_sparse() and _poly_base(self._base))
+        if subdivide:
+            m._subdiv = ([self.nrows()], [])
+        return m
+
+    def apply_map(self, phi, R=None):
+        """The matrix of phi(x) for each entry x, over R or the ring where the values meet.
+
+        EXAMPLES::
+
+            sage: matrix(GF(7), [[1, 2], [3, 4]]).apply_map(lambda x: x^2)
+            [1 4]
+            [2 2]
+        """
+        rows = [[phi(x) if R is None else R(phi(x)) for x in r] for r in self._rows]
+        if not rows or not self._ncols:
+            m = _sa().zero_matrix(self._base if R is None else R, len(rows), self._ncols)
+        else:
+            m = _sa().matrix(rows) if R is None else _sa().matrix(R, rows)
+        if self._subdiv is not None:
+            m._subdiv = tuple(map(list, self._subdiv))
+        return m
 
     def _row_index(self, i):
         i = int(i)
