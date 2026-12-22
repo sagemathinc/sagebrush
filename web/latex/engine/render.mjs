@@ -98,7 +98,7 @@ const OV_STEPS_MAX = 100;   // (a frame's steps, at most)
 // the CLI and the tests at once. Until then they render as an unknown environment or command would
 const BEAMER_CMDS = new Set(["only", "uncover", "visible", "invisible", "pause", "onslide", "alt"]);
 let beamer = false;
-export function installBeamer(m) { m.install(Renderer.prototype, CMDS, { esc, OV_STEPS_MAX, colWidth }); beamer = true; }
+export function installBeamer(m) { m.install(Renderer.prototype, CMDS, { esc, OV_STEPS_MAX, colWidth, SIZE_EM }); beamer = true; }
 // TikZ's drawing is engine/figures.mjs (tikz.mjs), installed by the host (installFigures) as beamer's is: until then a
 // tikzpicture is a placeholder and the render says it needs the figures (needFigures), and the host renders it again
 let figures = false;
@@ -1226,7 +1226,7 @@ class Renderer {
   //  centres its lines)
   column(kids, po, w, spec, act, ctx, flow) {
     const al = (po ? colAlign(this.str(po)) : "") || ctx.colAl || "c", only = spec && act === "only";
-    const bc = flow.open("div", ' class="minipage col-' + al + (only ? " ov" : "") + '"' + (only ? ' data-ov="' + esc(spec) + '" data-ovm="only"' : "") + ' style="' + (ctx.colCss ? ctx.colCss(this.str(w)) : "width:" + colWidth(this.str(w))) + '"');
+    const bc = flow.open("div", ' class="minipage col-' + al + (only ? " ov" : "") + '"' + (only ? ' data-ov="' + esc(spec) + '" data-ovm="only"' : "") + ' style="' + (ctx.colCss ? ctx.colCss(this.str(w), ctx, flow) : "width:" + colWidth(this.str(w))) + '"');
     if (spec && !only && act !== "alert" && act !== "structure") { const b = flow.open("div", ' class="ov" data-ov="' + esc(spec) + '" data-ovm="' + (act === "invisible" ? "invisible" : "uncover") + '"'); this.walk(kids, ctx, flow); flow.close(b); }
     else this.walk(kids, ctx, flow);
     flow.close(bc);

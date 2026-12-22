@@ -178,24 +178,29 @@ const html = (r) => r.chunks.join("");
   const plus = row("<+->[T]", two, "\\uncover<+->{After}");
   check(plus.includes('class="bcols ov" data-ov="1-"') && plus.includes('data-ov="2-" data-ovm="uncover">After'), "columns<+->: one step, the next + the next", plus.slice(plus.indexOf("bcols")));
   check(!row("<alert@2>").includes('class="bcols ov"'), "columns<alert@2>: the row on every step", at(row("<alert@2>")));
-  // (the free width between the columns; a column's share still the frame's, not the row's; a length a share too, of 16:9's 140 mm)
-  const gap = (o, body) => { const m = [...row(o, body).matchAll(/class="minipage[^"]*" style="width:([\d.]+)%(?:;margin-left:max\(0%, (-?[\d.]+)%\))?"/g)]; return m.map((x) => (x[2] === undefined ? "" : +x[2] + "+") + +x[1]).join(" "); };
-  const half = "\\column{.5\\textwidth}A\\column{.5\\textwidth}B", cm = "\\begin{column}{2cm}A\\end{column}\\begin{column}{2cm}B\\end{column}";
-  check(gap("[onlytextwidth]") === "30 40+30" && gap("[onlytextwidth]", half) === "50 0+50", "onlytextwidth: the text's width; two halves fill it exactly", [gap("[onlytextwidth]"), gap("[onlytextwidth]", half)]);
-  check(gap("[T,totalwidth=.8\\textwidth]") === "30 20+30" && gap("[totalwidth=1.1\\textwidth]") === "30 50+30" && gap("[totalwidth=\\textwidth]") === "30 40+30", "totalwidth: a share of the text's width, past it too", [gap("[totalwidth=1.1\\textwidth]"), gap("[totalwidth=\\textwidth]")]);
-  check(gap("[totalwidth=5cm]", cm) === "14.287 7.139+14.287" && gap("[totalwidth=3cm]", cm).includes(" -7.1"), "totalwidth: a length, the columns' too, in proportion at any size", [gap("[totalwidth=5cm]", cm), gap("[totalwidth=3cm]", cm)]);
-  check(gap("[onlytextwidth,totalwidth=.8\\textwidth]") === "30 20+30" && gap("[totalwidth=.8\\textwidth,onlytextwidth]") === "30 40+30", "the last of the two wins", gap("[onlytextwidth,totalwidth=.8\\textwidth]"));
-  check(gap("[onlytextwidth]", "\\column{.2\\textwidth}A\\column<2->{.2\\textwidth}B\\column[t]{.2\\textwidth}C") === "20 20+20 20+20", "three columns: an equal share between each", gap("[onlytextwidth]", "\\column{.2\\textwidth}A\\column<2->{.2\\textwidth}B\\column[t]{.2\\textwidth}C"));
-  const nest = row("[onlytextwidth]", "\\begin{column}{.5\\textwidth}\\begin{columns}" + two + "\\end{columns}\\end{column}\\begin{column}{.4\\textwidth}Z\\end{column}");
-  check((nest.match(/margin-left/g) ?? []).length === 1, "a row inside a column: its own width, not the outer one's", at(nest));
-  // (both rows with a width: inner 30 + 10 + 30 of .7, then the outer's next column by the outer's own gap, 100 - 50 - 40)
-  for (const [o, c] of [["\\begin{column}{.5\\textwidth}", "\\end{column}\\begin{column}{.4\\textwidth}Z\\end{column}"], ["\\column{.5\\textwidth}", "\\column{.4\\textwidth}Z"]]) {
-    const body = o + "\\begin{columns}[totalwidth=.7\\textwidth]" + two + "\\end{columns}" + c;
-    check(gap("[onlytextwidth]", body) === "50 30 10+30 10+40" && gap("", body) === "50 30 10+30 40", "a row in a row: each its own gap, the outer's kept after it", [gap("[onlytextwidth]", body), gap("", body)]);
+  // (the row's width, its columns' shares of it; a length a share too, of 16:9's 140 mm, or of the column the row is in)
+  const wid = (o, body) => [...row(o, body).matchAll(/class="(bcols|minipage)[^"]*"(?: style="width:([\d.]+(?:%|em|pt)))?/g)].map((x) => (x[1] === "bcols" ? "row" : "") + (x[2] ?? "")).join(" ");
+  const cm = (a, b) => "\\begin{column}{" + a + "}A\\end{column}\\begin{column}{" + b + "}B\\end{column}";
+  const is = (o, body, want, what) => check(wid(o, body) === want, what, [wid(o, body), want]);
+  is("[onlytextwidth]", two, "row100.000% 30.000% 30.000%", "onlytextwidth: the text's width");
+  is("[T,totalwidth=.8\\textwidth]", two, "row80.000% 37.500% 37.500%", "totalwidth: a share of the text's width");
+  is("[totalwidth=1.1\\textwidth]", two, "row110.000% 27.273% 27.273%", "totalwidth: past the text's width");
+  is("[totalwidth=5cm]", cm("2cm", "2cm"), "row35.713% 40.004% 40.004%", "totalwidth: a length, the columns' too, in proportion at any size");
+  is("[onlytextwidth,totalwidth=.8\\textwidth]", two, "row80.000% 37.500% 37.500%", "the last of the two wins: totalwidth");
+  is("[totalwidth=.8\\textwidth,onlytextwidth]", two, "row100.000% 30.000% 30.000%", "the last of the two wins: onlytextwidth");
+  is("[onlytextwidth]", cm("6em", "8em"), "row100.000% 16.486% 21.981%", "columns in em: a share too, of the type size (Computer Modern Sans at 11pt)");
+  is("[T]", cm("2cm", ".3\\textwidth"), "row 56.91pt 30.00%", "no width given: the columns as they were");
+  // (a row in a row: a length is a share of the column it is in; each row's own width, the outer's kept after it)
+  for (const [x, y] of [["\\begin{column}{.5\\textwidth}", "\\end{column}\\begin{column}{.4\\textwidth}Z\\end{column}"], ["\\column{.5\\textwidth}", "\\column{.4\\textwidth}Z"]]) {
+    is("[onlytextwidth]", x + "\\begin{columns}[totalwidth=.8\\textwidth]" + cm("1.4cm", ".3\\textwidth") + "\\end{columns}" + y, "row100.000% 50.000% row80.000% 24.998% 37.500% 40.000%", "a row in a row, both with a width");
+    is("", x + "\\begin{columns}[onlytextwidth]" + cm("1.4cm", ".3\\textwidth") + "\\end{columns}" + y, "row 50.00% row100.000% 19.998% 30.000% 40.00%", "a row with a width in one without");
+    is("[onlytextwidth]", x + "\\begin{columns}" + cm("1.4cm", ".3\\textwidth") + "\\end{columns}" + y, "row100.000% 50.000% row 39.83pt 30.00% 40.000%", "a row without a width in one with");
   }
+  const sp = row("[onlytextwidth]", "\\column<only@2>{.3\\textwidth}Alpha\\column{.3\\textwidth}Beta");
+  check(/class="bcols spread" style="width:100\.000%"><span style="font-size:0"> <\/span><div class="minipage col-c ov"[^>]*>.*?<\/div><\/div><span style="font-size:0"> <\/span><div class="minipage col-c"/.test(sp), "a space of no width before each column", at(sp));
   const cent = html(deck("", "\\begin{frame}{F}\\centering\\begin{columns}[onlytextwidth]" + two + "\\end{columns}\\end{frame}"));
-  check(cent.includes('class="bcols" style="text-align:left"') && cent.includes('<div class="p">Alpha'), "an outer \\centering: not the columns'", at(cent));
-  check(row("[T]").includes('class="bcols"><div') && !row("[T]").includes("margin-left"), "no width given: the row as it was", at(row("[T]")));
+  check(cent.includes('class="bcols spread"') && cent.includes('<div class="p">Alpha'), "an outer \\centering: not the columns'", at(cent));
+  check(row("[T]").includes('class="bcols"><div') && !row("[T]").includes("font-size:0"), "no width given: the row as it was", at(row("[T]")));
 }
 
 // ---- a \cite in the title's math, the bibliography on a later frame: its number in each frame's footer (#3607)
