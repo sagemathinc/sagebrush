@@ -29,6 +29,21 @@ download signed and install when the person asks, rolling back by themselves if 
 | `release/manifest.ts`, `release/install-sh.ts` | a release's unsigned manifest, and its install.sh with the production keys filled in |
 | `release/sign.sh`, `release/workflow.yml` | the signer (OpenSSL only: manifests, and key statements by the recovery key), and the proposed two-job release workflow |
 
+## P4, this host's files
+
+The person's clients reach this host's files with the `fs.*` verbs, and its agents with the file tools, both over
+one rule: the host's own folder (its keys, devices, admin token, conversations) is never reachable
+([docs/files.md](docs/files.md)).
+
+| file | what |
+|---|---|
+| `src/files/place.ts` | the files: read, write (atomic, etag-guarded), list and pages in the tree's order, move, copy, the Trash, search; the host's folder refused by real path |
+| `src/files/noreplace.ts` | a rename that never replaces anything, in one step where the system has it (Linux `renameat2`, macOS `renameatx_np`, through Bun's FFI) |
+| `src/files/watch.ts` | folder watches: one OS watch a folder, capped per connection and per host, ended with the connection |
+| `src/files/edit.ts` | revisions (a file's SHA-256) and exact edits, so an agent never writes over a change it hasn't read |
+| `src/verbs/fs.ts` | `fs.home`, `fs.list`, `fs.stat`, `fs.read`, `fs.write`, `fs.mkdir`, `fs.rename`, `fs.copy`, `fs.trash`, `fs.trashList`, `fs.restore`, `fs.watch`, `fs.unwatch`, `fs.search`; `fs.changed` to the watching connection |
+| `src/tools/file-tools.ts` | the agents' `ls`, `read`, `write`, `edit`, `search`, `copy`, `move`, `trash`, by address (`<place>:~/…`, `<place>:/…`) |
+
 ## P8a, open models
 
 A third agent beside Claude Code and Codex: any OpenAI-compatible model (OpenRouter's, or an endpoint of the person's),
