@@ -271,6 +271,18 @@
       "search": "scipy.linalg"
     },
     {
+      "id": "physical-constants",
+      "title": "Physical constants (scipy.constants)",
+      "catalog": {
+        "files": [
+          "scipy-constants.json"
+        ],
+        "tags": []
+      },
+      "suites": [],
+      "search": "scipy.constants"
+    },
+    {
       "id": "special-functions",
       "title": "Special functions (scipy.special)",
       "catalog": {

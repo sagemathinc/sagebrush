@@ -186,5 +186,17 @@ const make = () => mockCloud({ now, volumes: [{ vid: "v1", name: "Research", fil
   ok(refused === 3, "…NaN, Infinity and a negative refused", refused);
 }
 
+// ---- offline, a file all here opens as the version that's here: at an older generation with another version of it,
+//      it needs the volume
+{
+  const m = mockCloud({ now, volumes: [{ vid: "v", name: "V", files: { "/a": "old", "/b": "b" } }] });
+  m.commit("v", { "/a": "new" });
+  m.commit("v", { "/b": "b2" });
+  m.setCached("v", "/a", "all");
+  m.setState("v", "offline");
+  ok(dec.decode(await readAll(m.source.read("v", "/a"))) === "new" && dec.decode(await readAll(m.source.read("v", "/a", { at: 1 }))) === "new", "offline: the version here opens, at HEAD or at a generation with that same version");
+  ok((await code(readAll(m.source.read("v", "/a", { at: 0 })))) === "offline", "…at a generation with another version of it: offline (needs the volume)");
+}
+
 console.log(failures ? `FAIL: ${failures} of ${checks} checks` : `ok: the mock Cloud source, ${checks} checks`);
 process.exit(failures ? 1 : 0);

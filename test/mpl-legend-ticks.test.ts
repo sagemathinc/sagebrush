@@ -124,6 +124,15 @@ ValueError The truth value of an array with more than one element is ambiguous. 
 `);
 });
 
+test("pyplot stem draws Matplotlib's default C3 baseline", () => {
+  assert.equal(run(["-c", svgStrokes + `
+fig, ax = plt.subplots()
+ax.set_axis_off()
+ax.stem([1, 2], [-1, 2])
+print(strokes(fig))
+`]), "['#1f77b4@1', '#1f77b4@1', '#d62728@1']\n");
+});
+
 test("stem colors, format symbols and empty baseline in getters and SVG", () => {
   assert.equal(run(["-c", svgStrokes + `
 for fmt in ("black", "#ff0000", "C1", "0.5", (1, 0, 0.5), "k-", "r--", "go", "oC12--", "1"):
