@@ -2021,8 +2021,9 @@ class Emitter {
     // (in a function, top=False: a script mfilename.m on the path is refused there, as any script named in a function)
     const found = name === "mfilename" ? `_m.mfilename_in(${this.mfile}${scope.fn ? ", top=False" : ""}${this.pvArg()})` : null;
     // (in a class's methods, resolution knows the class: a private method dispatches there, and only there)
-    // (narginchk and nargoutchk check the function they are in: given its counts, _m.counted)
-    const counts = (f: string) => scope.fn && (name === "narginchk" || name === "nargoutchk") ? `_m.counted(${f}, _a, _nargout)` : f;
+    // (nargin and nargout, where they are called, nargin() or nargin;, and narginchk and nargoutchk read the counts of
+    // the function they are in: _m.counted)
+    const counts = (f: string) => scope.fn && /^narg(in|out)(chk)?$/.test(name) ? `_m.counted(${f}, _a, _nargout)` : f;
     if (scope.fn && this.classCtx && !found) {
       const imps = scope.imports ? `(${scope.imports.map((i) => JSON.stringify(i)).join(", ")},)` : "None";
       return counts(`_m.fn(${JSON.stringify(name)}, False, ${imps}, ${JSON.stringify(this.classCtx)}${this.pvArg()})`);

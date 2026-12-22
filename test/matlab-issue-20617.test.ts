@@ -155,6 +155,14 @@ test("argument checks count name-value arguments, handles, methods and nested fu
   ], ["     1", "1 -1 -2", "     3", "ok", "outside", "anonymous"]);
 });
 
+test("nargin and nargout called with parentheses, as a statement or in a multiple assignment give the function's own counts", () => {
+  check([
+    "f(1,2); q=g(1);",
+    "function f(varargin), nargin; disp(ans), if nargin()==2, disp('two'), end, [n]=nargin; disp(n), nargin('g'); disp(ans), end",
+    "function r=g(a), r=nargout(); disp(r), end",
+  ], ["     2", "two", "     2", "     1", "     1"]);
+});
+
 test("setxor's class: double with logical is double, and different classes other than double are refused", () => {
   check([
     "c=setxor(true,[2 3]); fprintf('%s ',class(c)); fprintf('%d ',c); c=setxor([1 2],true); fprintf('%s %d\\n',class(c),c)",
