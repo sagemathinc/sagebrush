@@ -8,6 +8,12 @@ import type { MyFiles, MyFilesView } from "../../workspace/my-files";
 import { SyncOwner } from "../../workspace/sync-owner";
 import { hosts, workspace } from "./state";
 import { uiNext } from "./ui-flag";
+import { signedInHere } from "../../workspace/signed-in";
+import { accountHash } from "../../sync-protocol/protocol";
+
+// (who was signed in here as this page loaded, and when: a file made on this page before its account was read (offline,
+//  or the account's lookup failed) is that account's once it's read as the same one (signed-in.ts))
+const loadedAt = Date.now(), signedInAtLoad = signedInHere();
 
 let account: string | null = null;
 let mf: MyFiles | null = null;
@@ -33,6 +39,7 @@ const flushOpen = () => Promise.all([...hosts.values()].map((h) => Promise.resol
 (globalThis as { __sbAccountHooks?: unknown }).__sbAccountHooks = {
   flush: async () => { await flushOpen(); if (mf) await mf.flush(8000); },
   unsent: async () => (mf ? mf.pendingNow() : 0),
+  unsaved: () => [...hosts.values()].filter((h) => { try { return !!h.unsaved?.(); } catch { return false; } }).length,
 };
 
 /** The signed-in account (its id), when the account control has read it. */
@@ -49,8 +56,9 @@ function maybeStart() {
   if (mf || starting || !account || !workspace || !uiNext()) return;
   const ws = workspace, who = account;
   starting = true;
-  import(/* @vite-ignore */ new URL("../sagebrush-cloud.js", import.meta.url).href).then((m: { bootMyFiles(ws: unknown, o: { account: string; nudgeWorkspaceSync?: () => void }): MyFiles }) => {
-    mf = m.bootMyFiles(ws, { account: who, nudgeWorkspaceSync: () => SyncOwner.of(ws).nudge("off") });
+  const at = accountHash(who).then((h) => (h === signedInAtLoad && signedInHere() === h ? loadedAt : Date.now()), () => Date.now());
+  Promise.all([import(/* @vite-ignore */ new URL("../sagebrush-cloud.js", import.meta.url).href), at]).then(([m, since]: [{ bootMyFiles(ws: unknown, o: { account: string; since?: number; nudgeWorkspaceSync?: () => void }): MyFiles }, number]) => {
+    mf = m.bootMyFiles(ws, { account: who, since, nudgeWorkspaceSync: () => SyncOwner.of(ws).nudge("off") });
     mf.onChange((v) => {
       view = v.state === "unavailable" ? null : v;
       for (const f of [...subs]) try { f(); } catch (e) { console.warn("my files:", e); }

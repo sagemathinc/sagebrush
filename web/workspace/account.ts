@@ -4,6 +4,7 @@
 // them, Sign out); for any other answer (another status, a parse or network
 // error, or the 10 s timeout), nothing. Read once as the page loads: a sign-in or a sign-out reloads the page.
 import { signInUrl, type ShareStatus } from "../share-client/upload";
+import { setSignedInHere } from "./signed-in";
 
 /** The account's endpoint: a 2xx with JSON means signed in, 401 signed out; anything else (another status, a parse or
  * network error, or the 10 s timeout) hides the control. */
@@ -179,9 +180,16 @@ export function mountAccount(slot: HTMLElement, host: AccountHost = {}): { ready
       // (what the page holds that isn't saved yet (its open files' edits, My files' changes) saved before it goes, at
       //  most 8 s; a click with a modifier opens the sign-in elsewhere and leaves this page as it is)
       link.addEventListener("click", (ev) => {
+        // (whoever signs in next isn't known until a page reads it: nobody, meanwhile (signed-in.ts))
+        void setSignedInHere(null);
         if (ev.defaultPrevented || ev.button !== 0 || ev.metaKey || ev.ctrlKey || ev.shiftKey || ev.altKey || !pageHooks().flush) return;
         ev.preventDefault();
-        void flushPage(8000).finally(() => location.assign(link.href));
+        // (an open file's edit that couldn't be saved: asked first, never dropped silently)
+        void flushPage(8000).then(() => {
+          const k = unsavedOpen();
+          if (k > 0 && !confirm(unsavedQuestion(k, "Sign in anyway?"))) return;
+          location.assign(link.href);
+        });
       });
       slot.append(link);
     }
@@ -249,8 +257,11 @@ export function mountAccount(slot: HTMLElement, host: AccountHost = {}): { ready
   };
   // (whichever read, one that fails outright is "none", hidden, as any other error is: never an uncaught rejection)
   const read = host.status ? host.status.then(accountFrom) : readAccount(abort.signal);
-  const ready = read.catch((): AccountState => ({ state: "none" })).then((a) => {
+  const ready = read.catch((): AccountState => ({ state: "none" })).then(async (a) => {
     clearTimeout(timer);
+    // (who is signed in here, for every tab (signed-in.ts): written before anything follows it; not known, left as it was)
+    if (a.state === "in") await setSignedInHere(a.id).catch(() => {});
+    else if (a.state === "out") await setSignedInHere(null).catch(() => {});
     if (!gone) draw(a);
     return a;
   });
@@ -265,10 +276,17 @@ export function mountAccount(slot: HTMLElement, host: AccountHost = {}): { ready
 const SITE_KEY_DB = "sagebrush-site-key-v1";
 
 /** What a page tells the account control (the Agents page sets them): `flush` saves its open files' edits and sends My
- *  files' changes; `unsent` counts the changes still not in Cloud after. */
-type PageHooks = { flush?: () => Promise<unknown>; unsent?: () => Promise<number> };
+ *  files' changes; `unsent` counts the changes still not in Cloud after; `unsaved` the open files whose edits still
+ *  aren't saved after (a save refused: changed elsewhere meanwhile), which leaving the page would drop. */
+type PageHooks = { flush?: () => Promise<unknown>; unsent?: () => Promise<number>; unsaved?: () => number };
 const pageHooks = (): PageHooks => ((globalThis as { __sbAccountHooks?: PageHooks }).__sbAccountHooks ?? {});
 const flushPage = (ms: number) => { const f = pageHooks().flush; return f ? Promise.race([f().then(() => {}, () => {}), new Promise<void>((r) => setTimeout(r, ms))]) : Promise.resolve(); };
+const unsavedOpen = () => { try { return pageHooks().unsaved?.() ?? 0; } catch { return 0; } };
+
+/** What leaving asks when an open file's edits aren't saved. */
+export const unsavedQuestion = (n: number, then = "Sign out anyway?") =>
+  `${n === 1 ? "An open file has" : `${n} open files have`} changes that aren't saved (changed elsewhere meanwhile, or the save failed). ` +
+  `Leaving this page drops ${n === 1 ? "them" : "those changes"}: stay to copy or keep them. ${then}`;
 
 /** What a sign-out asks when changes haven't reached Cloud. */
 export const unsentQuestion = (n: number) =>
@@ -277,17 +295,24 @@ export const unsentQuestion = (n: number) =>
 
 /** Before a sign-out: the page's edits saved and My files' changes sent (at most 8 s); then, if some still haven't
  *  reached Cloud, the person asked. Whether to sign out. Nothing is dropped either way: what wasn't sent stays here. */
-export async function signOutGuard(o: { flush?: () => Promise<unknown>; unsent?: () => Promise<number>; confirm?: (text: string) => boolean; ms?: number } = {}): Promise<boolean> {
+export async function signOutGuard(o: { flush?: () => Promise<unknown>; unsent?: () => Promise<number>; unsaved?: () => number; confirm?: (text: string) => boolean; ms?: number } = {}): Promise<boolean> {
   const hooks = pageHooks();
-  const flush = o.flush ?? hooks.flush, unsent = o.unsent ?? hooks.unsent;
+  const flush = o.flush ?? hooks.flush, unsent = o.unsent ?? hooks.unsent, unsaved = o.unsaved ?? hooks.unsaved;
+  const ask = o.confirm ?? ((t: string) => confirm(t));
   if (flush) await Promise.race([flush().then(() => {}, () => {}), new Promise<void>((r) => setTimeout(r, o.ms ?? 8000))]);
+  // (an open file's edit the flush couldn't save (refused: changed elsewhere since) is lost by the reload: asked first)
+  let k = 0;
+  try { k = unsaved ? unsaved() : 0; } catch {}
+  if (k > 0 && !ask(unsavedQuestion(k))) return false;
   const n = unsent ? await unsent().catch(() => 0) : 0;
   if (!(n > 0)) return true;
-  return (o.confirm ?? ((t: string) => confirm(t)))(unsentQuestion(n));
+  return ask(unsentQuestion(n));
 }
 
 async function signOut(): Promise<void> {
   if (!(await signOutGuard())) return;
+  // (nobody is signed in here from now: no file made meanwhile is the account's (signed-in.ts))
+  await setSignedInHere(null);
   try { await fetch(SIGN_OUT_URL, { method: "POST", credentials: "same-origin", headers: { "content-type": "application/json" }, body: "{}" }); } catch {}
   await new Promise<void>((done) => { try { const r = indexedDB.deleteDatabase(SITE_KEY_DB); r.onsuccess = r.onerror = r.onblocked = () => done(); } catch { done(); } });
   location.reload();

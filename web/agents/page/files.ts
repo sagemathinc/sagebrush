@@ -45,7 +45,7 @@ async function keepFileCopy(path: string, text: string, signal?: AbortSignal): P
   }
 }
 export type Released = { ok: true } | { ok: false; why: string };
-type FileHost = { text: () => string; flush: () => Promise<void>; release: () => Promise<Released>; dispose: () => Promise<void>; download: () => { name: string; text: string; type: string } | null };
+type FileHost = { text: () => string; flush: () => Promise<void>; unsaved?: () => boolean; release: () => Promise<Released>; dispose: () => Promise<void>; download: () => { name: string; text: string; type: string } | null };
 // (a code or text file's colours, as the code page's (web/code/tokens.ts): up to this many characters; plain above)
 const FILE_COLOR_MAX = 256 * 1024;
 export function mountFile(a: Artifact, box: HTMLElement, saved: HTMLElement): FileHost {
@@ -258,6 +258,8 @@ export function mountFile(a: Artifact, box: HTMLElement, saved: HTMLElement): Fi
   return {
     text: () => latest(),
     flush: () => (alive && open && latest() !== savedText ? write() : inflight),
+    // (text shown that the file doesn't have: a save refused or failed, or one not made yet)
+    unsaved: () => alive && open && rev >= 0 && latest() !== savedText,
     // (one at a time: a Close, a thread switch and a Try again share the one under way)
     release: () => (releasing ??= doRelease().finally(() => (releasing = null))),
     dispose,

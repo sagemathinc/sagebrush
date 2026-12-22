@@ -11,20 +11,26 @@
 // - One tab per browser syncs, under a Web Lock; the others show its state (a BroadcastChannel) and their own count of
 //   changes waiting. The holder syncs on every change (a moment after), when the browser is back online, every
 //   PULL_MS while the page is visible, and when it's shown again.
-// - The files that were here before this browser became the account's copy are held back (by identity) until the
-//   person moves them into My files ("Move them to Cloud"): nothing goes up without their word, nothing is dropped.
-// - Bound to one account: another account signed in here gets no sync (said), and this account's files stay as they are.
+// - A file goes up only when it is the account's (my-files-bind.ts owners, by identity): made here while this account
+//   was signed in and My files was looking (any tab), pulled from its My files, or moved into it by the person. The files
+//   that were here before this browser became the account's copy, and any made while nobody (or another account) was
+//   signed in here, are held back until the person moves them into My files ("Move them to Cloud"): nothing goes up
+//   without their word, nothing is dropped. Where the volume has a file at a held file's path, the held one is moved
+//   aside (a conflict copy, still held, still only here) and the volume's written at its name.
+// - Bound to one account: another account signed in here gets no sync (said), and this account's files stay as they are;
+//   the files made meanwhile are that other account's, kept here and never sent to this one's Cloud.
 //
 // Never lost, on any path: every change is in this browser's storage first; a sync that fails, or a reload in the middle
 // of one, moves no base and removes nothing (VolumeSync's rules); changed on two devices, both are kept (a conflict copy)
 // and said; a write the browser's storage refuses (full) is said, and nothing of the volume's is taken as removed.
-import type { Workspace } from "./api";
+import type { Workspace, Entry } from "./api";
 import { CloudClient, CloudError } from "./cloud-client";
 import type { Core, Repo } from "./cloud-core";
 import { VolumeSync, type BaseStore, type SyncState } from "./cloud-volume";
 import { passphraseProblem } from "./cloud-mount";
 import { myFilesFiles, identOf, DRIVE_FOLDER } from "./my-files-ws";
-import { readMyFiles, updateMyFiles, type MyFilesBinding } from "./my-files-bind";
+import { readMyFiles, updateMyFiles, ownersOf, claimFor, type MyFilesBinding } from "./my-files-bind";
+import { signedInHere, SIGNED_IN_KEY } from "./signed-in";
 import { accountHash } from "../sync-protocol/protocol";
 
 export const MY_FILES = {
@@ -37,6 +43,9 @@ export const MY_FILES = {
   /** one request to Cloud at most (its body read included): a connection that hangs fails the sync, which is tried
    *  again, never one that waits for good */
   requestMs: 120_000,
+  /** a start that failed (Cloud didn't answer, or answered an error) tried again this long after, as well as when the
+   *  browser is back online */
+  retryMs: 15_000,
 };
 
 /** fetch, each request given up after MY_FILES.requestMs (its body too: the abort reaches a body still being read). */
@@ -95,6 +104,11 @@ export type MyFilesHost = {
   online?: () => boolean;
   /** tests: VolumeSync's hooks */
   hooks?: ConstructorParameters<typeof VolumeSync>[1]["hooks"];
+  /** the account signed in here now (its hash; "" none; null not known): signed-in.ts by default */
+  signedIn?: () => string | null;
+  /** files made here from this time on are the account's, while it stays signed in here (the page's load, when the
+   *  account it read is the one that was signed in before it loaded); the start by default */
+  since?: number;
 };
 
 const plural = (n: number, one: string, many = one + "s") => `${n} ${n === 1 ? one : many}`;
@@ -122,7 +136,15 @@ export function lineOf(v: Pick<MyFilesView, "state" | "pending" | "conflicts" | 
   return s;
 }
 
-type Msg = { t: "view"; view: MyFilesView } | { t: "view?" } | { t: "flush"; id: string } | { t: "flushed"; id: string; pending: number };
+type Msg =
+  | { t: "view"; view: MyFilesView; tooLargeAt?: Record<string, string> }
+  | { t: "view?" }
+  | { t: "flush"; id: string }
+  | { t: "flushed"; id: string; pending: number }
+  /** the binding changed in another tab (files moved into My files): counted again, synced by the holder */
+  | { t: "changed" }
+  /** unlocked in another tab: the holder opens the volume with the same passphrase (this browser's tabs only) */
+  | { t: "unlock"; vid: string; pass: string };
 
 export class MyFiles {
   view: MyFilesView = { state: "starting", pending: 0, conflicts: [], held: 0, holder: false, line: "opening…" };
@@ -140,9 +162,16 @@ export class MyFiles {
   private settle: ReturnType<typeof setTimeout> | null = null;
   private counting: ReturnType<typeof setTimeout> | null = null;
   private syncState: SyncState | null = null;
-  private heldSet = new Set<string>();
-  private tooLarge = new Set<string>();
+  /** files too large for Cloud, by path, at the SHA-256 they were too large at (a file changed since is waiting again) */
+  private tooLarge = new Map<string, string>();
   private unlocking: Promise<boolean> | null = null;
+  /** this account's hash */
+  private me = "";
+  /** files made here from this time are this account's (Infinity: not while another, or nobody, is signed in here) */
+  private since = Infinity;
+  private observing = false;
+  private claiming: ReturnType<typeof setTimeout> | null = null;
+  private retrying = false;
 
   constructor(h: MyFilesHost) {
     this.h = h;
@@ -160,18 +189,31 @@ export class MyFiles {
     next.line = lineOf(next);
     this.view = next;
     for (const f of this.subs) try { f(next); } catch (e) { console.warn("my files:", e); }
-    if (next.holder) this.post({ t: "view", view: next });
+    if (next.holder) this.post({ t: "view", view: next, tooLargeAt: Object.fromEntries(this.tooLarge) });
   }
   private online() { return this.h.online ? this.h.online() : typeof navigator === "undefined" || navigator.onLine !== false; }
   private post(m: Msg) { try { this.ch?.postMessage(m); } catch {} }
 
-  /** Opens My files for the account: unavailable, another account's, locked, or syncing (this tab or another). */
+  /** Opens My files for the account: unavailable, another account's, locked, or syncing (this tab or another). A start
+   *  that fails (Cloud's error, no answer) says so and is tried again (MY_FILES.retryMs, and when back online). */
   async start(): Promise<MyFilesView> {
+    try { return await this.startOnce(); }
+    catch (e) {
+      if (this.stopped) return this.view;
+      const message = e instanceof Error ? e.message : String(e);
+      this.set(this.online() && !/fetch|network|NetworkError|Load failed|in time/i.test(message) ? { state: "error", message } : { state: "offline", message });
+      this.retryStart();
+      return this.view;
+    }
+  }
+  private async startOnce(): Promise<MyFilesView> {
     const { ws } = this.h;
-    const me = await accountHash(this.h.account);
+    const me = (this.me = await accountHash(this.h.account));
+    if (!this.observing && this.signedIn() === me) this.since = this.h.since ?? Date.now();
     let bound = await readMyFiles(ws);
     if (bound === "unreadable") { this.set({ state: "error", message: "this browser's My files record can't be read; nothing is synced (reload, or see Storage)" }); return this.view; }
-    if (bound && bound.account !== me) { this.set({ state: "other-account" }); return this.view; }
+    // (another account's copy: nothing synced; the files made here meanwhile are this account's, never the other's)
+    if (bound && bound.account !== me) { this.observe(); this.set({ state: "other-account" }); return this.view; }
     // (the account's own volume, asked once: no route here (404) is "unavailable", unless this browser is its copy
     //  already, which stays My files offline too; any other failure (offline) is retried as the browser comes back)
     let own: string | null | undefined;
@@ -196,13 +238,74 @@ export class MyFiles {
       return this.view;
     }
     this.binding = bound;
-    this.heldSet = new Set(bound.held);
+    this.observe();
     this.attach(vid!, repo);
     return this.view;
   }
 
+  // ---- whose files are whose (my-files-bind.ts owners)
+  private signedIn(): string | null { return this.h.signedIn ? this.h.signedIn() : signedInHere(); }
+  /** Whether files made now are this account's: it is the one signed in here (never one this tab only remembers). The
+   *  time they are from moves on whenever another account (or nobody) was signed in between. */
+  private following(): boolean {
+    if (!this.me || this.signedIn() !== this.me) { this.since = Infinity; return false; }
+    if (this.since === Infinity) this.since = Date.now();
+    return true;
+  }
+  private claimable(e: Entry): boolean {
+    return e.kind !== "folder" && !e.trashed && !DRIVE_FOLDER.test(e.path.slice(1)) && e.created >= this.since && this.following();
+  }
+  /** The files made here while this account is signed in, given to it (those nobody owns, not held): the binding after. */
+  private async claim(entries: Entry[]): Promise<MyFilesBinding | null> {
+    const { ws } = this.h;
+    const b = await readMyFiles(ws);
+    if (!b || b === "unreadable") return null;
+    if (!this.following()) return b;
+    const held = new Set(b.held), known = ownersOf(b);
+    const ids = entries.filter((e) => this.claimable(e)).map((e) => identOf(e)).filter((id) => !held.has(id) && !known.has(id));
+    if (!ids.length) return b;
+    const after = await updateMyFiles(ws, (cur) => {
+      if (!cur || cur === "unreadable" || !this.following()) return undefined;
+      const h = new Set(cur.held);
+      return claimFor(cur, this.me, ids.filter((id) => !h.has(id)));
+    });
+    return after && after !== "unreadable" ? after : b;
+  }
+  /** Which files are this account's, to send (the sync asks at each listing, and before any file is read or written). */
+  private async owned(entries: Entry[]): Promise<(e: Entry) => boolean> {
+    const b = await this.claim(entries);
+    if (!b || b.account !== this.me) return () => false;
+    const held = new Set(b.held), owners = ownersOf(b), me = this.me;
+    return (e) => { const id = identOf(e); return !held.has(id) && owners.get(id) === me; };
+  }
+  /** A file pulled from this account's My files, new here: its. */
+  private async adopt(e: Entry) {
+    await updateMyFiles(this.h.ws, (cur) => (cur && cur !== "unreadable" && cur.account === this.me ? claimFor(cur, this.me, [identOf(e)]) : undefined));
+  }
+  /** Files made in any tab, given to the account signed in here as they're made; who is signed in followed as it changes. */
+  private observe() {
+    if (this.observing) return;
+    this.observing = true;
+    const { ws } = this.h;
+    const soon = () => {
+      if (this.claiming || this.stopped) return;
+      this.claiming = setTimeout(() => {
+        this.claiming = null;
+        if (this.stopped) return;
+        void ws.list("/", { recursive: true }).then((entries) => this.claim(entries)).catch((e) => console.warn("my files: owners", e));
+      }, Math.min(MY_FILES.countMs, 100));
+    };
+    this.timers.push(ws.watch(soon));
+    if (typeof addEventListener === "function") {
+      const storage = (ev: StorageEvent) => { if (ev.key === SIGNED_IN_KEY || ev.key === null) this.following(); };
+      addEventListener("storage", storage);
+      this.timers.push(() => removeEventListener("storage", storage));
+    }
+    this.timers.push(() => { if (this.claiming) clearTimeout(this.claiming); this.claiming = null; });
+  }
+
   /** The volume opened (made if the account has none), with the passphrase; null if the person cancels. */
-  private async openOrCreate(own: string | null): Promise<{ vid: string; repo: Repo } | null> {
+  private async openOrCreate(own: string | null): Promise<{ vid: string; repo: Repo; pass: string } | null> {
     const { core } = this.h;
     let again: string | undefined;
     for (let tries = 0; tries < 3; tries++) {
@@ -221,9 +324,11 @@ export class MyFiles {
       try {
         const repo = await VolumeSync.open(this.client, core, own!, pass);
         this.keepPass(own!, pass);
-        return { vid: own!, repo };
+        return { vid: own!, repo, pass };
       } catch (e) {
-        if ((e as { kind?: string })?.kind !== "BadKey") throw e;
+        // (Cloud didn't answer: the passphrase given is kept for this tab, so the start tried again doesn't ask again;
+        //  one that proves wrong then is forgotten and asked for)
+        if ((e as { kind?: string })?.kind !== "BadKey") { this.keepPass(own!, pass); throw e; }
         this.forgetPass(own!);
         again = "That passphrase doesn't open your My files.";
       }
@@ -245,22 +350,29 @@ export class MyFiles {
     return after;
   }
 
+  /** The start tried again: when the browser is back online, or after MY_FILES.retryMs (a Cloud that answered an error
+   *  and a browser that never went offline), once at a time. */
   private retryStart() {
-    const again = () => { if (!this.stopped) void this.start(); };
-    if (typeof addEventListener === "function") {
-      addEventListener("online", again, { once: true });
-      this.timers.push(() => removeEventListener("online", again));
-    }
+    if (this.retrying || this.stopped) return;
+    this.retrying = true;
+    let t: ReturnType<typeof setTimeout> | null = null;
+    const off = () => { if (t) clearTimeout(t); t = null; if (typeof removeEventListener === "function") removeEventListener("online", again); };
+    const again = () => { off(); this.retrying = false; if (!this.stopped && !this.sync) void this.start(); };
+    if (typeof addEventListener === "function") addEventListener("online", again);
+    t = setTimeout(again, MY_FILES.retryMs);
+    this.timers.push(() => { off(); this.retrying = false; });
   }
 
   /** Asks for the passphrase again (the notice's Unlock): whether My files opened. */
   unlock(): Promise<boolean> {
     return (this.unlocking ??= (async () => {
       try {
-        if (!this.sync) { this.stop(); this.stopped = false; await this.start(); return !!this.sync?.unlocked; }
+        if (!this.sync) { this.stop(); this.stopped = false; this.observing = false; await this.start(); return !!this.sync?.unlocked; }
         const opened = await this.openOrCreate(this.sync.vid);
         if (!opened) return false;
         this.sync.setRepo(opened.repo);
+        // (not the tab that syncs: the one that does opens it too, with the same passphrase, and syncs)
+        if (!this.view.holder) this.post({ t: "unlock", vid: opened.vid, pass: opened.pass });
         this.kick(0);
         return true;
       } finally { this.unlocking = null; }
@@ -270,7 +382,7 @@ export class MyFiles {
   // ---- the sync, this tab's or another's
   private attach(vid: string, repo: Repo | null) {
     const { ws } = this.h;
-    const files = myFilesFiles(ws, { scope: vid, held: () => this.heldSet, ...(this.store ? { store: this.store } : {}) });
+    const files = myFilesFiles(ws, { scope: vid, owned: (entries) => this.owned(entries), adopt: (e) => this.adopt(e), ...(this.store ? { store: this.store } : {}) });
     const sync = new VolumeSync(files, { vid, client: this.client, device: this.h.device, ...(repo ? { repo } : {}), ...(this.store ? { store: this.store } : {}), ...(this.h.hooks ? { hooks: this.h.hooks } : {}) });
     this.sync = sync;
     this.set({ vid, state: repo ? "syncing" : "locked" });
@@ -356,14 +468,33 @@ export class MyFiles {
   /** This browser's changes My files doesn't have yet (none when this browser isn't a copy). */
   async pendingNow(): Promise<number> {
     if (!this.sync) return 0;
-    try { const p = await this.sync.pending(); return p.paths.filter((x) => !this.tooLarge.has(x)).length; } catch { return this.view.pending; }
+    try { const p = await this.sync.pending(); return p.paths.filter((x) => !this.isTooLarge(x, p.shas[x])).length; } catch { return this.view.pending; }
+  }
+  /** Too large for Cloud as it is now (the version the sync found too large; a file changed since is waiting again). */
+  private isTooLarge(path: string, sha: string | null | undefined) {
+    const at = this.tooLarge.get(path);
+    return at !== undefined && sha !== null && sha !== undefined && at === sha;
   }
 
   private async heard(m: Msg) {
     if (!m || typeof m !== "object") return;
-    if (m.t === "view?" && this.view.holder) this.post({ t: "view", view: this.view });
-    else if (m.t === "view" && !this.view.holder) { this.holderView = m.view; this.onSyncState(this.syncState); }
+    if (m.t === "view?" && this.view.holder) this.post({ t: "view", view: this.view, tooLargeAt: Object.fromEntries(this.tooLarge) });
+    else if (m.t === "view" && !this.view.holder) {
+      this.holderView = m.view;
+      // (the holder's files too large for Cloud: named here too, and not counted as waiting)
+      this.tooLarge = new Map(Object.entries(m.tooLargeAt ?? {}));
+      this.onSyncState(this.syncState);
+      this.recount();
+    }
     else if (m.t === "flush" && this.view.holder) { const pending = await this.flush(); this.post({ t: "flushed", id: m.id, pending }); }
+    else if (m.t === "changed") { this.recount(); this.kick(0); }
+    else if (m.t === "unlock" && this.view.holder && this.sync && !this.sync.unlocked && m.vid === this.sync.vid && typeof m.pass === "string") {
+      try {
+        this.sync.setRepo(await VolumeSync.open(this.client, this.h.core, m.vid, m.pass));
+        this.keepPass(m.vid, m.pass);
+        this.kick(0);
+      } catch (e) { console.warn("my files: unlock from another tab", e); }
+    }
   }
 
   // ---- the view
@@ -382,7 +513,7 @@ export class MyFiles {
       case "pulling": case "pushing": this.set({ state: "syncing", message: undefined, quota: undefined }); break;
       case "idle":
         if (s.conflicts.length) this.addConflicts(s.conflicts);
-        this.tooLarge = new Set(s.too_large ?? []);
+        this.tooLarge = new Map(Object.entries(s.too_large_at ?? {}));
         this.set({ state: "saved", message: undefined, quota: undefined });
         this.recount();
         break;
@@ -416,9 +547,9 @@ export class MyFiles {
         const paths = new Set(entries.map((e) => e.path.slice(1)));
         const conflicts = this.keptConflicts().filter((c) => paths.has(c));
         if (conflicts.length !== this.keptConflicts().length) try { this.store?.set(this.conflictKey(), JSON.stringify(conflicts)); } catch {}
-        const held = entries.filter((e) => e.kind !== "folder" && this.heldSet.has(identOf(e)) && !DRIVE_FOLDER.test(e.path.slice(1))).length;
-        // (a file too large for Cloud is kept here and named, never counted as waiting: it never goes)
-        const tooLarge = p.paths.filter((x) => this.tooLarge.has(x));
+        const held = (await this.heldOf(entries)).length;
+        // (a file too large for Cloud is kept here and named, never counted as waiting: it never goes, as it is)
+        const tooLarge = p.paths.filter((x) => this.isTooLarge(x, p.shas[x]));
         const pending = p.count - tooLarge.length;
         const state = this.view.state === "saved" && pending > 0 ? "waiting" : this.view.state === "waiting" && pending === 0 ? "saved" : this.view.state;
         this.set({ pending, conflicts, held, state, tooLarge });
@@ -430,20 +561,37 @@ export class MyFiles {
     }, MY_FILES.countMs);
   }
 
-  /** The files from before, still held back: their paths. */
-  async heldFiles(): Promise<string[]> {
-    const entries = await this.h.ws.list("/", { recursive: true });
-    return entries.filter((e) => e.kind !== "folder" && this.heldSet.has(identOf(e)) && !DRIVE_FOLDER.test(e.path.slice(1))).map((e) => e.path).sort();
+  /** The files held back here (from before, or made while this account wasn't the one signed in here), never another
+   *  account's: as the binding says now (any tab may have moved them). */
+  private async heldOf(entries: Entry[]): Promise<Entry[]> {
+    const b = await readMyFiles(this.h.ws);
+    if (!b || b === "unreadable" || b.account !== this.me) return [];
+    const held = new Set(b.held), owners = ownersOf(b);
+    return entries.filter((e) => {
+      if (e.kind === "folder" || e.trashed || DRIVE_FOLDER.test(e.path.slice(1))) return false;
+      const id = identOf(e);
+      return held.has(id) || (!owners.has(id) && !this.claimable(e));
+    });
   }
-  /** "Move them to Cloud": the files from before go into My files (uploaded by the next sync; where the volume has a
-   *  file at the same path, both are kept). Returns how many. */
+  /** The files held back: their paths. */
+  async heldFiles(): Promise<string[]> {
+    return (await this.heldOf(await this.h.ws.list("/", { recursive: true }))).map((e) => e.path).sort();
+  }
+  /** "Move them to Cloud": the files held back go into My files (uploaded by the next sync, from whichever tab syncs;
+   *  where the volume has a file at the same path, both are kept). Never another account's. Returns how many. */
   async moveHeld(): Promise<number> {
-    const n = (await this.heldFiles()).length;
-    const after = await updateMyFiles(this.h.ws, (cur) => (cur && cur !== "unreadable" ? { ...cur, held: [] } : undefined));
-    if (after && after !== "unreadable") { this.binding = after; this.heldSet = new Set(after.held); }
+    const ids = (await this.heldOf(await this.h.ws.list("/", { recursive: true }))).map((e) => identOf(e));
+    const move = new Set(ids);
+    const after = await updateMyFiles(this.h.ws, (cur) => {
+      if (!cur || cur === "unreadable" || cur.account !== this.me) return undefined;
+      const next = { ...cur, held: cur.held.filter((id) => !move.has(id)) };
+      return claimFor(next, this.me, ids) ?? next;
+    });
+    if (after && after !== "unreadable") this.binding = after;
+    this.post({ t: "changed" });
     this.recount();
     this.kick(0);
-    return n;
+    return ids.length;
   }
 
   stop() {

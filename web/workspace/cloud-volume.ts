@@ -13,10 +13,13 @@
 //
 // What it never does (the security review's ruling, A0 §1b): treat an error as an empty volume. On any error, no remote
 // removal is applied, every local file is kept and the base doesn't move: a pull that fails partway may already have
-// written some files, but each only once its own bytes were read and checked, and removals come after all of them, so
-// the next sync converges. A volume that answers 404 or 410 stops here as "volume-missing", every local
+// written some files, but each only once its own bytes were read and checked, and removals come after all of them (but
+// one that makes way for a file or folder of the same name, unchanged here, to Trash: clearWay), so the next sync
+// converges. A volume that answers 404 or 410 stops here as "volume-missing", every local
 // file kept, and is recreated only when the person confirms (not this week). A remote removal moves the local file to
-// Trash (Files.remove), never deletes it outright; a remote write over a file changed since it was listed keeps both.
+// Trash (Files.remove), never deletes it outright; a remote write over a file changed since it was listed keeps both. A
+// file that isn't the volume's (Files.owned: held back, another account's) is never read for a push, written over or
+// removed: where the volume writes its path, it is moved aside first, still not the volume's.
 
 import { CloudClient, CloudError } from "./cloud-client.ts";
 import { MAX_NAME, PathError } from "./paths.ts";
@@ -39,6 +42,15 @@ export interface Files {
   rename(from: string, to: string): Promise<void>;
   /** called after any change under the folder (to sync soon); returns its unsubscribe */
   watch?(f: () => void): () => void;
+  /** whether the file at `path` is the volume's to receive (true when nothing is there): one that isn't (held back,
+   *  another account's) is listed as skipped, never read for a push, never written over and never removed; a pull
+   *  that meets one at a path the volume writes moves it aside, still not the volume's */
+  owned?(path: string): Promise<boolean>;
+  /** what is at `path` here: a file, a folder, or nothing (a pull meets a file where the volume has a folder, or the
+   *  reverse) */
+  kind?(path: string): Promise<"file" | "folder" | null>;
+  /** removes the folder at `path`, which has no file left in it (to Trash) */
+  rmdir?(path: string): Promise<void>;
 }
 
 /** Where a device keeps its base between page loads. */
@@ -49,7 +61,7 @@ export interface BaseStore {
 
 export type SyncState =
   /** too_large: files over the core's per-file limit, kept here and not pushed */
-  | { state: "idle"; generation: number; snapshot: string | null; conflicts: string[]; too_large?: string[] }
+  | { state: "idle"; generation: number; snapshot: string | null; conflicts: string[]; too_large?: string[]; too_large_at?: Record<string, string> }
   | { state: "pulling" }
   | { state: "pushing"; staged: number; total: number }
   /** quota: this device's storage refused a write (full) */
@@ -132,6 +144,8 @@ export class VolumeSync {
   private again = false;
   private unwatch: (() => void) | null = null;
   private repo: Repo | null;
+  /** conflict copies made by an attempt that started again (a file and a folder met): said with the sync's end */
+  private carried: string[] = [];
 
   constructor(readonly files: Files, o: VolumeOptions) {
     this.o = o;
@@ -198,7 +212,7 @@ export class VolumeSync {
 
   /** This device's changes the volume doesn't have yet, as far as this device knows (no request): every file written,
    *  made or removed here since the last sync agreed. Files over the core's per-file limit count (they never go up). */
-  async pending(): Promise<{ count: number; paths: string[] }> {
+  async pending(): Promise<{ count: number; paths: string[]; shas: Record<string, string | null> }> {
     const base = this.loadBase();
     const baseFiles: Record<string, string> = base?.files ?? Object.create(null);
     const skipped = new Set<string>();
@@ -206,7 +220,9 @@ export class VolumeSync {
     const paths: string[] = [];
     for (const [p, sha] of local) if (baseFiles[p] !== sha) paths.push(p);
     for (const p of Object.keys(baseFiles)) if (!local.has(p) && !skipped.has(p)) paths.push(p);
-    return { count: paths.length, paths: paths.sort() };
+    const shas: Record<string, string | null> = Object.create(null);
+    for (const p of paths) shas[p] = local.get(p) ?? null;
+    return { count: paths.length, paths: paths.sort(), shas };
   }
 
   private baseKey() {
@@ -306,8 +322,12 @@ export class VolumeSync {
       const baseSnap = base?.snapshot ? await repo.snapshot(base.snapshot, this.fetch) : null;
       const diff = await repo.diff(baseSnap, headSnap, this.fetch);
       const taken = (p: string) => local.has(p) || skipped.has(p) || ours.has(p);
+      // (a path the volume now has as a file where this device has a folder, or under what is a file here: made room
+      //  for first, with nothing lost (clearWay); started again when a whole folder had to move aside)
+      if (await this.clearWay(diff, { local, skipped, ours, baseFiles, conflicts, taken })) return "moved";
       // (written and changed files first, each once its own bytes are read and checked; removals only after all of
-      // them: a pull that fails partway has written only correct files, removed nothing, and not moved the base)
+      // them: a pull that fails partway has written only correct files, removed nothing but what made way (to Trash,
+      // unchanged here), and not moved the base)
       const ordered = [...diff.filter((d) => d.kind !== "removed"), ...diff.filter((d) => d.kind === "removed")];
       for (const d of ordered) {
         const p = d.path;
@@ -325,8 +345,20 @@ export class VolumeSync {
           ours.delete(p);
           continue;
         }
-        // (changed on both sides, or changed here since it was listed: both kept, ours under a new name)
-        const changedHere = ours.has(p) ? ours.get(p) !== null : now !== null && now !== (baseFiles[p] ?? null);
+        // (a file here that isn't the volume's (held back, another account's) where the volume has one: moved aside, still
+        //  not the volume's (never sent), and the volume's written at its name; nothing of it goes up)
+        if (now !== null && this.files.owned && !(await this.files.owned(p))) {
+          const aside = conflictName(p, device, taken);
+          await this.files.rename(p, aside);
+          skipped.delete(p);
+          skipped.add(aside);
+          await this.files.write(p, bytes, null);
+          ours.delete(p);
+          continue;
+        }
+        // (changed on both sides, or changed here since it was listed: both kept, ours under a new name. Removed here
+        //  when listed but there again now (made again since): changed here too, never written over)
+        const changedHere = now !== null && ((ours.has(p) && ours.get(p) !== null) || now !== (baseFiles[p] ?? null));
         let expect: string | null = now;
         if (now !== null && changedHere) {
           const copy = conflictName(p, device, taken);
@@ -342,6 +374,7 @@ export class VolumeSync {
       }
     }
 
+    conflicts.push(...this.carried.splice(0));
     if (ours.size === 0) {
       this.saveBase({ generation: head.generation, snapshot: head.snapshot, files: agreed });
       return this.tell({ state: "idle", generation: head.generation, snapshot: head.snapshot, conflicts });
@@ -357,9 +390,11 @@ export class VolumeSync {
     // (ours, pushed on HEAD; a file over the core's per-file limit is kept here and named, never sent)
     const changes: Change[] = [];
     const pushed: Record<string, string | null> = Object.create(null);
-    const tooLarge: string[] = [];
+    const tooLarge: string[] = [], tooLargeAt: Record<string, string> = Object.create(null);
     for (const [p] of ours) {
       const sha = await this.files.sha(p);
+      // (asked again right before it's read: a file that isn't the volume's is never sent, whatever path brought it here)
+      if (sha !== null && this.files.owned && !(await this.files.owned(p))) continue;
       if (sha === null) {
         if (p in agreed) changes.push({ path: p, bytes: null, mtime_ms: this.now() });
         pushed[p] = null;
@@ -368,6 +403,7 @@ export class VolumeSync {
       const bytes = await this.files.read(p);
       if (bytes.length > MAX_FILE_BYTES) {
         tooLarge.push(p);
+        tooLargeAt[p] = sha;
         continue;
       }
       changes.push({ path: p, bytes, mtime_ms: this.now() });
@@ -375,7 +411,7 @@ export class VolumeSync {
     }
     if (changes.length === 0) {
       this.saveBase({ generation: head.generation, snapshot: head.snapshot, files: agreed });
-      return this.tell({ state: "idle", generation: head.generation, snapshot: head.snapshot, conflicts, ...(tooLarge.length ? { too_large: tooLarge } : {}) });
+      return this.tell({ state: "idle", generation: head.generation, snapshot: head.snapshot, conflicts, ...(tooLarge.length ? { too_large: tooLarge, too_large_at: tooLargeAt } : {}) });
     }
     // (too large for one push: half of it, then half again, until it fits; the rest goes in the next push)
     let batch = changes, staged: Staged;
@@ -399,7 +435,55 @@ export class VolumeSync {
     }
     this.saveBase({ generation, snapshot: staged.snapshot, files: agreed });
     if (deferred.size > 0) return "more";
-    return this.tell({ state: "idle", generation, snapshot: staged.snapshot, conflicts, ...(tooLarge.length ? { too_large: tooLarge } : {}) });
+    return this.tell({ state: "idle", generation, snapshot: staged.snapshot, conflicts, ...(tooLarge.length ? { too_large: tooLarge, too_large_at: tooLargeAt } : {}) });
+  }
+
+  /** Where the volume has a file at a path that is a folder here, or a folder (a file under it) at a path that is a file
+   *  here: room made first, nothing lost. A file in the way that the volume removed and that is unchanged here goes to
+   *  Trash (as that removal would); any other (changed here, made here, not the volume's) is renamed aside, as a
+   *  conflict copy. A folder in the way left with no file in it goes; one still holding files is renamed aside, and the
+   *  attempt starts again (true): its files are listed again where they are now. */
+  private async clearWay(diff: { path: string; kind: string }[], m: { local: Map<string, string>; skipped: Set<string>; ours: Map<string, string | null>; baseFiles: Record<string, string>; conflicts: string[]; taken: (p: string) => boolean }): Promise<boolean> {
+    const files = this.files, { local, skipped, ours, baseFiles, conflicts, taken } = m, { device } = this.o;
+    if (!files.kind) return false;
+    const removing = new Set(diff.filter((d) => d.kind === "removed").map((d) => d.path));
+    const kinds = new Map<string, "file" | "folder" | null>();
+    const kindOf = async (p: string) => { if (!kinds.has(p)) kinds.set(p, await files.kind!(p)); return kinds.get(p)!; };
+    // (unchanged here, the volume's, and removed there: it goes to Trash, as its removal would)
+    const removable = async (p: string) => removing.has(p) && !ours.has(p) && local.has(p) && (!files.owned || (await files.owned(p))) && (await files.sha(p)) === local.get(p);
+    for (const d of diff) {
+      if (d.kind === "removed") continue;
+      const parts = d.path.split("/");
+      for (let i = 1; i < parts.length; i++) {
+        const a = parts.slice(0, i).join("/");
+        if ((await kindOf(a)) !== "file") continue;
+        if (await removable(a)) await files.remove(a, local.get(a));
+        else {
+          const aside = conflictName(a, device, taken);
+          await files.rename(a, aside);
+          const s = local.get(a);
+          if (s !== undefined) { local.set(aside, s); ours.set(aside, s); conflicts.push(aside); }
+          if (skipped.delete(a)) skipped.add(aside);
+          if (a in baseFiles && !removing.has(a)) ours.set(a, null);
+          else ours.delete(a);
+        }
+        local.delete(a);
+        kinds.set(a, null);
+      }
+      if ((await kindOf(d.path)) !== "folder") continue;
+      const under = (q: string) => q.startsWith(d.path + "/");
+      for (const q of [...local.keys()].filter(under)) if (await removable(q)) { await files.remove(q, local.get(q)); local.delete(q); }
+      if (![...local.keys(), ...skipped].some(under) && files.rmdir) {
+        await files.rmdir(d.path);
+        kinds.set(d.path, null);
+        continue;
+      }
+      const aside = conflictName(d.path, device, taken);
+      await files.rename(d.path, aside);
+      this.carried.push(aside);
+      return true;
+    }
+    return false;
   }
 
   /** Upload `staged` under a push's lease and commit it at `base`: the new generation, or "moved" on a 409. A 410

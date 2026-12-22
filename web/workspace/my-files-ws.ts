@@ -1,6 +1,8 @@
 // VolumeSync's Files (cloud-volume.ts) over this browser's whole workspace, as My files' local copy (my-files.ts): data
 // files, notebooks and boards, each by its path from the workspace's top ("a/b.ipynb", no leading "/"). Trash isn't in
-// it (the workspace's list leaves Trash out), nor what the person hasn't moved into My files yet (`held`, by identity).
+// it (the workspace's list leaves Trash out), nor any file that isn't the bound account's (`owned`, by identity: held
+// back until the person moves it, or another account's): such a file is never read for a push, never written over and
+// never taken as removed, whatever path it is at (my-files-bind.ts).
 //
 // A notebook goes to the volume as its .ipynb text, a board as its .board.json text (what Download writes): the volume
 // holds files any tool can read, the same bytes a host's folder or the CLI would. A document pulled from the volume is
@@ -41,18 +43,29 @@ type Aliases = Record<string, { local: string; remote: string }>;
 type Unreadable = Record<string, string>;
 
 export type MyFilesOptions = {
-  /** identities not in My files yet (the files from before, until the person moves them) */
-  held?: () => ReadonlySet<string>;
+  /** which files are the bound account's (my-files.ts): asked afresh at each listing and before a file is read for a
+   *  push or written over; absent, every file */
+  owned?: (entries: Entry[]) => Promise<(e: Entry) => boolean>;
+  /** a file this copy made from the volume (pulled, new here): the bound account's from now on */
+  adopt?: (e: Entry) => Promise<void>;
   /** where the aliases and the unreadable documents are kept (the page's localStorage by default) */
   store?: BaseStore;
   /** this copy's own key in `store` (the volume's id and the workspace's identity: another volume or workspace starts afresh) */
   scope: string;
 };
 
-export function myFilesFiles(ws: Workspace, o: MyFilesOptions): Files & { held(): ReadonlySet<string> } {
+/** Why a file isn't sent: it isn't the bound account's (held back, or another account's). */
+export class NotOwned extends Error {
+  constructor(path: string) {
+    super(`${path} isn't in My files (held back in this browser, or another account's): it is never sent`);
+    this.name = "NotOwned";
+  }
+}
+
+export function myFilesFiles(ws: Workspace, o: MyFilesOptions): Files {
   const { workspace, generation } = ws.identity;
   const store: BaseStore | null = o.store ?? (typeof localStorage === "undefined" ? null : { get: (k) => localStorage.getItem(k), set: (k, v) => localStorage.setItem(k, v) });
-  const held = o.held ?? (() => new Set<string>());
+  const owned = o.owned ?? (async () => () => true);
   const key = (what: string) => `sagebrush-myfiles-${what}:${o.scope}`;
   const load = <T extends object>(what: string): T => {
     try { const v = JSON.parse(store?.get(key(what)) ?? "null"); return v && typeof v === "object" ? Object.assign(Object.create(null), v) : Object.create(null); }
@@ -112,22 +125,28 @@ export function myFilesFiles(ws: Workspace, o: MyFilesOptions): Files & { held()
     const now = e ? await shaOf(e) : null;
     if (now !== expect) throw new ChangedHere(rel);
   };
+  // (a document's text as the volume should see it, from a read of it: an alias's remote SHA-256 for one only pulled)
+  const docShaOf = async (rel: string, kind: Entry["kind"], content: unknown) => {
+    const text = enc.encode(kind === "notebook" ? toIpynb(content as Parameters<typeof toIpynb>[0]) : canonical(content as BoardDoc));
+    const s = await sha256(text), al = load<Aliases>("aliases")[rel];
+    return al && al.local === s ? al.remote : s;
+  };
   return {
     scope: JSON.stringify(["my-files", workspace, generation, o.scope]),
-    held,
     async list(skipped) {
       const out = new Map<string, string>();
       const entries = await ws.list("/", { recursive: true });
       here();
-      const h = held();
+      const mine = await owned(entries);
       for (const e of entries) {
         const rel = relOf(e.path);
         if (rel === null || e.kind === "folder" || e.trashed) continue;
         if (DRIVE_FOLDER.test(rel)) { skipped?.add(rel); continue; }
-        // (held, or not here: neither sent nor taken as removed, and its name never taken by a conflict copy)
+        // (not the account's (held, another account's), or not here: neither sent nor taken as removed, and its name
+        //  never taken by a conflict copy)
         // (a file whose contents are on another device (the workspace sync's, never fetched) or missing here: not here
         //  to send, and never taken as removed either)
-        if (h.has(identOf(e)) || e.remote || e.missing) { skipped?.add(rel); continue; }
+        if (!mine(e) || e.remote || e.missing) { skipped?.add(rel); continue; }
         const s = await shaOf(e);
         if (s === null) { skipped?.add(rel); continue; }
         out.set(rel, s);
@@ -140,9 +159,28 @@ export function myFilesFiles(ws: Workspace, o: MyFilesOptions): Files & { held()
       if (e) return shaOf(e);
       return load<Unreadable>("unreadable")[rel] ?? null;
     },
+    async owned(rel) {
+      const e = await statFile(rel);
+      return !e || (await owned([e]))(e);
+    },
+    async kind(rel) {
+      const e = await ws.stat(abs(rel));
+      here();
+      return !e || e.trashed ? null : e.kind === "folder" ? "folder" : "file";
+    },
+    async rmdir(rel) {
+      here();
+      const p = abs(rel), e = await ws.stat(p);
+      if (!e || e.kind !== "folder") return;
+      // (only a folder with no file left in it, its folders' included: nothing of the person's goes with it)
+      if ((await ws.list(p, { recursive: true })).some((x) => x.kind !== "folder")) throw new Error(`${p} isn't empty`);
+      await ws.remove(p, { kind: e.kind, ref: e.ref, fid: e.fid, created: e.created });
+    },
     async read(rel) {
       const e = await statFile(rel);
       if (!e) throw new Error(`${rel}: no such file`);
+      // (every read for a push asks again: a file that isn't the account's is never sent, whatever asked for it)
+      if (!(await owned([e]))(e)) throw new NotOwned(rel);
       const b = await textOf(e);
       if (b === null) throw new Error(`${rel}: its contents aren't in this browser`);
       return b;
@@ -156,9 +194,13 @@ export function myFilesFiles(ws: Workspace, o: MyFilesOptions): Files & { held()
       if (!e) await parents(rel);
       if (kind === "file") {
         if (e && e.kind !== "file") throw new Error(`${p} is a ${e.kind}, not a file`);
-        if (e) await ws.write(p, bytes, { base: e.rev ?? 0, ...(e.fid ? { fid: e.fid } : {}), keepEmpty: true });
-        // (new here: made only if nothing is at its path, never over a file another tab made meanwhile)
-        else await ws.create(p, { content: bytes });
+        if (e) {
+          // (never over a file that isn't the account's: the sync moves such a file aside first)
+          if (!(await owned([e]))(e)) throw new NotOwned(rel);
+          await ws.write(p, bytes, { base: e.rev ?? 0, ...(e.fid ? { fid: e.fid } : {}), keepEmpty: true });
+        }
+        // (new here: made only if nothing is at its path, never over a file another tab made meanwhile; the account's)
+        else await o.adopt?.(await ws.create(p, { content: bytes }));
         return;
       }
       // (a document: read as one, or left in the volume, out of this copy, if it can't be)
@@ -173,27 +215,34 @@ export function myFilesFiles(ws: Workspace, o: MyFilesOptions): Files & { held()
         save("unreadable", u);
         return;
       }
-      let written: Entry;
+      // (the revision this write made: the alias below is of that revision's text, never of a later one)
+      let written: Entry, rev: number | null;
       if (e) {
         if (e.kind !== kind) throw new Error(`${p} is a ${e.kind}, not a ${kind}`);
+        if (!(await owned([e]))(e)) throw new NotOwned(rel);
         // (the revision written over is the one whose text was just checked: a change since is refused by the workspace)
         const r = await ws.read(p);
         here();
-        if (expect !== undefined) {
-          const text = enc.encode(kind === "notebook" ? toIpynb(r.content) : canonical(r.content as BoardDoc));
-          const s = await sha256(text), al = load<Aliases>("aliases")[rel];
-          if ((al && al.local === s ? al.remote : s) !== expect) throw new ChangedHere(rel);
-        }
-        written = (await ws.write(p, doc, { base: r.rev, expect: { kind: e.kind, fid: e.fid, created: e.created, ref: e.ref } })).entry;
-      } else written = await ws.create(p, { content: doc });
+        if (expect !== undefined && (await docShaOf(rel, kind, r.content)) !== expect) throw new ChangedHere(rel);
+        ({ entry: written, rev } = await ws.write(p, doc, { base: r.rev, expect: { kind: e.kind, fid: e.fid, created: e.created, ref: e.ref } }));
+      } else {
+        written = await ws.create(p, { content: doc });
+        await o.adopt?.(written);
+        rev = null;
+      }
       const u = load<Unreadable>("unreadable");
       if (rel in u) { delete u[rel]; save("unreadable", u); }
-      // (its text as written here, against the bytes pulled: the pair kept when they differ)
-      const now = await textOf((await ws.stat(p)) ?? written);
-      const local = now ? await sha256(now) : null, remote = await sha256(bytes);
+      // (its text as written here, against the bytes pulled: the pair kept when they differ. Read back as this write left
+      //  it: if the person saved an edit in between (another revision, or another document there), no pair is kept, so
+      //  that edit counts as a change here and goes up, never taken for the text pulled)
       const a = load<Aliases>("aliases");
-      if (local && local !== remote) a[rel] = { local, remote };
-      else delete a[rel];
+      delete a[rel];
+      const r = await ws.read(p).catch(() => null);
+      const same = !!r && r.entry.ref === written.ref && r.entry.created === written.created && (rev !== null ? r.rev === rev : r.entry.updated === written.updated);
+      if (same) {
+        const local = await sha256(enc.encode(kind === "notebook" ? toIpynb(r!.content) : canonical(r!.content as BoardDoc))), remote = await sha256(bytes);
+        if (local !== remote) a[rel] = { local, remote };
+      }
       save("aliases", a);
     },
     async remove(rel, expect) {
@@ -204,9 +253,21 @@ export function myFilesFiles(ws: Workspace, o: MyFilesOptions): Files & { held()
         if (rel in u) { delete u[rel]; save("unreadable", u); }
         return;
       }
-      await check(rel, e, expect);
-      const rev = e.kind === "file" ? e.rev : undefined;
-      await ws.remove(p, { kind: e.kind, ref: e.ref, fid: e.fid, created: e.created, ...(rev !== undefined ? { rev } : {}) });
+      // (never a file that isn't the account's)
+      if (!(await owned([e]))(e)) throw new NotOwned(rel);
+      // (removed only at the revision whose text was just checked, a document's too: a change since is refused by the
+      //  workspace, kept, and met by the next sync)
+      let rev: number | undefined;
+      if (e.kind === "file") { await check(rel, e, expect); rev = e.rev ?? 0; }
+      else {
+        const r = await ws.read(p);
+        here();
+        if (r.entry.ref !== e.ref || r.entry.created !== e.created) throw new ChangedHere(rel);
+        if (expect !== undefined && (await docShaOf(rel, e.kind, r.content)) !== expect) throw new ChangedHere(rel);
+        rev = r.rev;
+      }
+      try { await ws.remove(p, { kind: e.kind, ref: e.ref, fid: e.fid, created: e.created, rev }); }
+      catch (err) { if ((err as { code?: string })?.code === "conflict") throw new ChangedHere(rel); throw err; }
     },
     async rename(from, to) {
       here();

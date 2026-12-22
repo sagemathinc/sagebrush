@@ -169,6 +169,7 @@ export function mountHost(threadId: string, a: Artifact, h: Host) {
     const f = mountFile(a, $(".file-body", h.el), $(".saved", h.el));
     h.copy = f.text;
     h.flush = f.flush;
+    if (f.unsaved) h.unsaved = f.unsaved;
     h.release = f.release;
     h.dispose = f.dispose;
     h.download = f.download;

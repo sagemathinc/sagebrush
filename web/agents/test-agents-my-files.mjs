@@ -11,7 +11,11 @@
 //   - the other device, signed in to the same account: its passphrase asked to open the same My files; it has both
 //     files;
 //   - the workspace's own account sync is off on the page (one sync on these files), its line saying why;
-//   - Sign out with a change not in Cloud yet: asked first; staying keeps the page and the change, which goes up later.
+//   - Sign out with a change not in Cloud yet: asked first; staying keeps the page and the change, which goes up later;
+//   - an open file's edit that can't be saved (the file changed on the other device meanwhile, "Not saved"): Sign out
+//     asks first, and staying keeps the text in its pane;
+//   - the account's lookup failing (503) as the page loads, a file made offline: once back online the account is read
+//     again, My files starts by itself and the file goes up.
 //   SAGEBRUSH_AGENTS=1 bun web/build.ts && CHROME=chromium node web/agents/test-agents-my-files.mjs
 import { existsSync } from "node:fs";
 import { dirname, join } from "node:path";
@@ -123,6 +127,51 @@ try {
   await a.until(`(${PLACE}).line === "saved"`, 30000);
   await b.until(`window.__pageSync.owner.w.stat("/unsent.txt").then((e) => !!e)`, 30000);
   ok((await get(b, "/unsent.txt")) === "not in Cloud yet", "a: …and it goes up once online; b has it");
+  const quiet = (p) => p.catch((e) => { console.log("  (" + String(e?.message ?? e).slice(0, 200) + ")"); return null; });
+
+  // ---- an open file's edit that couldn't be saved: Sign out asks first
+  {
+    const ROW = (name) => `[...document.querySelectorAll('#side-files-body .ft-row')].find((r) => r.dataset.place === "browser" && !r.classList.contains('ft-place') && r.querySelector('.ft-name')?.textContent === ${J(name)})`;
+    await put(a, "/stale.txt", "first version");
+    await a.until(`(${PLACE}).line === "saved"`, 30000);
+    await b.until(`${W}.stat("/stale.txt").then((e) => !!e)`, 30000);
+    await a.until(`!!${ROW("stale.txt")}`, 10000);
+    await a.ev(`(${ROW("stale.txt")}.click(), true)`);
+    await a.until(`[...document.querySelectorAll('#artifacts .mode-toggle')].some((t) => !t.hidden && t.offsetParent !== null) && [...document.querySelectorAll('#artifacts .saved')].some((s) => s.textContent === "Saved")`, 20000);
+    await a.ev(`(() => { const t = [...document.querySelectorAll('#artifacts .mode-toggle')].find((x) => !x.hidden && x.offsetParent !== null); if (t.textContent !== "View") t.click(); return true; })()`);
+    await a.until(`!!document.querySelector('#artifacts textarea.code-edit')`);
+    await put(b, "/stale.txt", "changed on the other device");
+    await a.until(`${W}.read("/stale.txt").then((r) => new TextDecoder().decode(r.content) === "changed on the other device")`, 30000);
+    await a.ev(`(() => { const ta = document.querySelector('#artifacts textarea.code-edit'); ta.value += " plus my edit"; ta.dispatchEvent(new Event("input")); return true; })()`);
+    await a.until(`[...document.querySelectorAll('#artifacts .saved')].some((s) => /^Not saved/.test(s.textContent))`, 10000);
+    const d0 = dialogs.length, loads0 = a.loads;
+    answer = false;
+    await a.ev(`(() => { document.querySelector("#acctslot .sbacct-btn").click(); [...document.querySelectorAll("#acctslot .sbacct-menu button")].find((x) => x.textContent === "Sign out").click(); return true; })()`);
+    for (let i = 0; i < 100 && dialogs.length === d0 && a.loads === loads0; i++) await new Promise((r) => setTimeout(r, 100));
+    await new Promise((r) => setTimeout(r, 300));
+    const kept = await a.ev(`document.querySelector('#artifacts textarea.code-edit')?.value ?? null`).catch(() => null);
+    ok(dialogs.length > d0 && /changes that aren't saved/.test(dialogs[d0]) && a.loads === loads0 && kept === "first version plus my edit", "a: Sign out with an open file's edit that couldn't be saved (changed on the other device): asked first; staying keeps the text", { asked: dialogs.slice(d0), reloaded: a.loads !== loads0, kept });
+  }
+
+  // ---- the account's lookup failing as the page loads; a file made offline goes up once it's read again
+  {
+    let hits = 0;
+    origins[0].rewrite((url) => (url.startsWith("/api/share/me") && hits++ === 0 ? 503 : null));
+    answer = true; // (leaving the page with the pane's unsaved text: the browser's own question, answered)
+    const n = a.loads;
+    await a.send("Page.navigate", { url: origins[0].origin + "/agents/?ui=next&chat&speed=20" });
+    for (let i = 0; i < 150 && a.loads === n; i++) await new Promise((r) => setTimeout(r, 100));
+    await a.until(`document.readyState === "complete" && !!window.__pageSync?.owner`, 30000);
+    for (let i = 0; i < 100 && hits === 0; i++) await new Promise((r) => setTimeout(r, 100));
+    await offline(a, true);
+    await a.until(`navigator.onLine === false`);
+    await put(a, "/after-lookup-failed.txt", "made while the account couldn't be read");
+    await offline(a, false);
+    const up = (await quiet(a.until(`(${PLACE})?.label === "My files" && (${PLACE}).line === "saved"`, 40000))) !== null;
+    await quiet(b.until(`${W}.stat("/after-lookup-failed.txt").then((e) => !!e)`, 30000));
+    ok(hits >= 1 && up && (await get(b, "/after-lookup-failed.txt")) === "made while the account couldn't be read", "a: the account's lookup failed (503) as the page loaded, a file made offline: back online, My files starts by itself and the file goes up", { hits, place: await line(a) });
+    origins[0].rewrite(null);
+  }
   const errors = [...a.errors, ...b.errors].filter((e) => !/WebSocket|Failed to fetch|NetworkError|ERR_INTERNET_DISCONNECTED|net::/.test(String(e)));
   ok(errors.length === 0, "no page exceptions", errors.slice(0, 3));
 } catch (e) {
