@@ -1,0 +1,35 @@
+# Review of #22297: factor()'s duplicated levels that remain after exclude =, or stand beside NaN, and the labels
+# error of factor() and ordered() (R 4.5.3).
+#-- fac-22297-duplicates-after-exclude
+q <- function(e) tryCatch({ r <- e; cat("codes", as.integer(r), "levels", sprintf("<%s>", levels(r)), is.ordered(r), "\n") }, error = function(err) cat("ERR:", conditionMessage(err), "\n"))
+q(factor(0:1, levels = c(0, 0, 1), exclude = TRUE, labels = c("x", "y")))
+q(factor(0:1, levels = c(0, 0, 1), exclude = TRUE, labels = c("x", "x")))
+q(factor(0:1, levels = c(0, 0, 1), exclude = TRUE, labels = "x"))
+q(factor(0:1, levels = c(0, 0, 1), exclude = TRUE))
+q(factor(0:1, levels = c(0, 0, 1), exclude = TRUE, labels = c("x", "y", "z")))
+q(factor(0:1, levels = c(0, 0, 1), exclude = FALSE))
+q(factor(0:1, levels = c(0, 1, 1), exclude = FALSE, labels = c("x", "y")))
+q(factor(0:2, levels = c(2, 0, 1, 1, 2), exclude = 0, labels = letters[1:4]))
+q(factor(0:2, levels = c(2, 0, 1, 1, 2), exclude = 0))
+q(factor(c("a", "b", "c"), levels = c("c", "a", "b", "b"), exclude = "a", labels = c("x", "y", "z")))
+q(factor(c("a", "b", "c"), levels = c("c", "a", "b", "b"), exclude = "a"))
+q(factor(c(1, 2, 3), levels = c(3, 1, 2, 2), exclude = 3, labels = c("x", "y", "z")))
+q(factor(c(1, 2, 3), levels = c(3, 1, 2, 2), exclude = NA_character_, labels = c("x", "y", "z", "w")))
+q(factor(c(1L, NA), levels = c(1, 1, 2), exclude = 2, labels = c("x", "y")))
+q(factor(c("1", "2"), levels = c(1, 1, 2), exclude = 2L, labels = c("x", "y")))
+q(factor(c(1, 100000), levels = c(1, 1, 100000), exclude = "1e+05", labels = c("x", "y")))
+q(factor(c(1L, 100000L), levels = c(1, 1, 100000), exclude = 100000L, labels = c("x", "y")))
+q(factor(1L, levels = c(1 + 1e-15, 1, 1), exclude = 1, labels = "x"))
+q(factor(1L, levels = c(1 + 1e-15, 1, 1), exclude = 1 + 1e-15, labels = c("p", "q")))
+q(ordered(0:1, levels = c(0, 0, 1), exclude = TRUE, labels = c("x", "y")))
+#-- fac-22297-duplicates-beside-nan
+q <- function(e) tryCatch({ r <- e; cat("codes", as.integer(r), "levels", sprintf("<%s>", levels(r)), "\n") }, error = function(err) cat("ERR:", conditionMessage(err), "\n"))
+q(factor(0:1, levels = c(0, 0, NaN), labels = c("x", "y", "z")))
+q(factor(c(0, NaN), levels = c(0, NaN, NaN), labels = c("x", "y", "z")))
+#-- fac-22297-many-levels
+x <- seq_len(5000); r <- factor(c(1L, 5000L, 5001L), levels = x); as.integer(r); nlevels(r)
+r <- factor(c(1L, 5000L), levels = x, exclude = 1L); as.integer(r); nlevels(r)
+r <- factor(1L, levels = rep(1L, 300), labels = paste(rep("a", 100), collapse = "")); as.integer(r); nlevels(r); nchar(levels(r)[c(1, 300)])
+#-- fac-22297-labels-length
+q <- function(e) tryCatch(print(e), error = function(err) cat("ERR:", conditionMessage(err), "\n"))
+q(ordered(1L, levels = 1:2, labels = 1:3)); q(factor(1L, levels = 1:2, labels = 1:3))

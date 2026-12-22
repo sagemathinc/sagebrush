@@ -1,5 +1,5 @@
 # matrix of a graph: its adjacency matrix, as Sage; a graph before other
-# arguments is Sage's TypeError (astra's hunt at e4a9ce94 and CORR-EA6-1)
+# arguments is Sage's TypeError (the correctness review's hunt at e4a9ce94 and CORR-EA6-1)
 def T(name, fun):
     try: print(name, '::', fun())
     except Exception as e: print(name, '::', type(e).__name__)
