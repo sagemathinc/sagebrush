@@ -256,8 +256,8 @@ def _compare(sess, name, f, e, args):
 def _arithmetic(sess, name, f, e, args):
     vals = [v for _, v in args]
     if len(vals) == 2 and name in ("+", "-") and any(map(_is_time, vals)):
-        from .dates import _bare as own
-        raise own("non-numeric argument to binary operator")
+        from . import dates
+        raise dates._bare("non-numeric argument to binary operator")
     if any(not (v is NULL or isinstance(v, RList) or isinstance(v, RVector) and "class" not in (v.attrs or ()))
            for v in vals):
         raise _Keep
@@ -277,8 +277,8 @@ def _not(sess, name, f, e, args):
 def _logic(sess, name, f, e, args):
     timed = next((v for _, v in args if _is_time(v)), None)
     if timed is not None:
-        from .dates import _bare as own, logic_error
-        raise own('%s not defined for "Date" objects' % name) if has_class(timed, "Date") else logic_error(e, timed)
+        from . import dates
+        raise dates._bare('%s not defined for "Date" objects' % name) if has_class(timed, "Date") else dates.logic_error(e, timed)
     if any(not (isinstance(v, RList) or _bare(v) and v.data) for _, v in args):
         raise _Keep
     raise RError("operations are possible only for numeric, logical or complex types", e)
@@ -579,8 +579,8 @@ def join(args):
         before = [v for _, v in args[:next(i for i, (_, v) in enumerate(args) if isinstance(v, RList))]]
         if has_class(first, "Date") and all(k not in ("recursive", "use.names") for k, _ in args) and \
                 all(v is NULL or _is_time(v) or _bare(v) and v.type != "character" for v in before):
-            from .dates import _bare as own
-            raise own("do not know how to convert 'e' to class \u201cDate\u201d")
+            from . import dates
+            raise dates._bare("do not know how to convert 'e' to class \u201cDate\u201d")
         raise _Keep
     total = boxes = 0
     for k, v in args:
@@ -772,11 +772,11 @@ def _data_frame(sess, name, f, e, args):
 def _as_date(sess, name, f, e, args):
     """as.Date() of a list is R's error, which shows the argument as written."""
     from . import fmt
-    from .dates import _bare as own
+    from . import dates
     if len(args) != 1 or not isinstance(e.fn, Sym) or e.fn.name != "as.Date" or len(e.args) != 1 or \
             e.args[0][0] not in (None, "x"):
         raise _Keep
-    raise own("do not know how to convert '%s' to class \u201cDate\u201d" % fmt.deparse_call_line(e.args[0][1]))
+    raise dates._bare("do not know how to convert '%s' to class \u201cDate\u201d" % fmt.deparse_call_line(e.args[0][1]))
 
 
 def choose(test, mask, used):
