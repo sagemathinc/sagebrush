@@ -646,6 +646,13 @@ class OdeSolver:
     _fun_rule = "solve_ivp"
     _keep_first = False
 
+    # (each solver has its own y and fun, from __init__; the class has them for the Core API's record of its members)
+    y = None
+
+    def fun(self, t, y):
+        self.nfev += 1
+        return self.fun_single(t, y)
+
     def __init__(self, fun, t0, y0, t_bound, vectorized, support_complex=False):
         self._set_state(t0, y0, t_bound, support_complex)
         self.vectorized = vectorized
@@ -769,6 +776,7 @@ class OdeSolver:
 
 class _RungeKutta(OdeSolver):
     _tab = None
+    y_old = None
 
     def __init__(self, fun, t0, y0, t_bound, max_step=math.inf, rtol=1e-3, atol=1e-6, vectorized=False,
                  first_step=None, **extraneous):
