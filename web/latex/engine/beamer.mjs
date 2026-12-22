@@ -208,6 +208,7 @@ export function install(proto, CMDS, deps) {
       this.noamsthm = opts.includes("noamsthm");
       if (this.noamsthm || opts.includes("notheorems")) return;
       const within = opts.includes("envcountsect") ? "section" : null;
+      if (within) (this.subs[within] ??= []).push("theorem");
       for (const name of ["theorem", "corollary", "fact", "lemma", "problem", "solution", "definition", "definitions", "example", "examples"]) {
         const style = name.startsWith("example") ? "example" : name.startsWith("definition") ? "definition" : "plain";
         this.thms[name] = { title: name[0].toUpperCase() + name.slice(1), style, shared: "theorem", within };
@@ -230,7 +231,7 @@ export function install(proto, CMDS, deps) {
         if (th.style === "example") kind = "exampleblock";
         id = ' id="' + target.id + '"';
         const template = ctx.btpl?.theorems, ams = template === "ams style";
-        const number = (ams || template === "numbered") && target.num ? " " + esc(target.num) : "";
+        const number = (ams || template === "numbered") && target.num ? " " + this.numHtml(target.num) : "";
         title = esc(th.title) + number + (title ? " (" + title + ")" : "") + (ams ? "." : "");
         ctx.st.i = th.style === "plain";
       } else if (th?.proof) {

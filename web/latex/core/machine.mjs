@@ -601,8 +601,11 @@ export class Machine {
     const n = this.counterReg(name);
     if (n < 0) { this.d("E-NO-COUNTER"); return; }
     this.regSet(n, this.regGet(n) + 1, true);
-    const cl = this.getS("cl:" + name);
-    if (cl) for (const sub of cl.data) { const r = this.counterReg(sub); if (r >= 0) this.regSet(r, 0, true); }
+    this.resetSubs(name, new Set([name]));
+  }
+  // (the counters reset within it, and those within them: LaTeX steps each from -1, which resets its own in turn)
+  resetSubs(name, seen) {
+    for (const sub of this.getS("cl:" + name)?.data ?? []) if (!seen.has(sub)) { seen.add(sub); const r = this.counterReg(sub); if (r >= 0) this.regSet(r, 0, true); this.resetSubs(sub, seen); }
   }
 
   // ---------------- the stomach (main loop)

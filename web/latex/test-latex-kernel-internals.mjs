@@ -228,7 +228,7 @@ const hrefs = (h) => (h.match(/ href="#h[tl]-[^"]*"/g) ?? []).map((x) => x.slice
   const g1 = sh(doc("\\newcounter{ex}" + R, "\\section{X}{\\refstepcounter{ex}}\\label{e}[\\ref{e}]")), g2 = sh(doc("\\newcounter{ex}" + R, "\\section{X}\\begin{center}\\refstepcounter{ex}\\end{center}\\label{e}[\\ref{e}]"));
   check(g1.includes("[1]") && g2.includes("[1]"), "a \\refstepcounter in a group or an environment: the label after it the section's", [g1, g2]);
   const en = sh(doc("", "\\begin{enumerate}\\item A\\item B\\refstepcounter{enumi}\\label{e}\\item C\\end{enumerate}[\\ref{e}]"));
-  check(en.includes("1.A2.B3.C[2]"), "\\refstepcounter{enumi}: the items' numbering left to the renderer, as before", en);
+  check(en.includes("1.A2.B4.C[3]"), "\\refstepcounter{enumi}: a number passed over, the label its own, as pdflatex", en);
   const ng = sh(doc("\\newcounter{ex}", "\\setcounter{ex}{-2}" + E + "[\\ref{e}]"));
   check(ng.includes("[-1]") && !ng.includes("arabic"), "a negative value: -1", ng);
   const mt = sh(doc("\\newcounter{ex}", "$" + E + "x$[\\ref{e}]"));

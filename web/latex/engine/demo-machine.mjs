@@ -9,8 +9,9 @@ import { Machine as CoreMachine, Intern, BoundError, StopError, setCurrentIntern
 import { needsSaying } from "./packages.mjs";
 
 export { Intern, BoundError, StopError, setCurrentIntern, DEFAULT_LIMITS, CAT, mkChar, isCs, catOf, codeOf, SPACE_TOK };
-// (the formats LaTeX defines for headings' and items' numbers and items' labels, which the renderer fills in: markFormat)
-const FORMAT_LIST = ["thechapter", "thesection", "thesubsection", "thesubsubsection", "theparagraph", "thesubparagraph", "theenumi", "theenumii", "theenumiii", "theenumiv", "labelenumi", "labelenumii", "labelenumiii", "labelenumiv"];
+// (the formats LaTeX defines for the numbers the renderer gives (headings, items, equations, floats, footnotes) and for
+//  items' labels, which it fills in: markFormat)
+const FORMAT_LIST = ["thechapter", "thesection", "thesubsection", "thesubsubsection", "theparagraph", "thesubparagraph", "theequation", "thefigure", "thetable", "thefootnote", "theenumi", "theenumii", "theenumiii", "theenumiv", "labelenumi", "labelenumii", "labelenumiii", "labelenumiv"];
 const FORMAT_NAMES = new RegExp("^(" + FORMAT_LIST.join("|") + ")$");
 
 // every name counts as "known": an undefined control sequence is EMITTED (the renderer decides how to show it)
@@ -139,19 +140,53 @@ const INPUT_NEST = 16;
 
 // (the counters the renderer numbers itself; SECTIONS, of those, the ones the machine steps alike)
 const SECTIONS = new Set(["part", "chapter", "section", "subsection", "subsubsection", "paragraph", "subparagraph"]);
-const STEP_FOLLOWED = new Set(["equation", "figure", "table", "footnote"]);
-const RENDER_OWNED = new Set([...SECTIONS, "equation", "figure", "table", "footnote", "enumi", "enumii", "enumiii", "enumiv", "page"]);
+// (LaTeX's own \the of an item's counter)
+const THE_ITEM = { theenumi: "\\arabic{enumi}", theenumii: "\\alph{enumii}", theenumiii: "\\roman{enumiii}", theenumiv: "\\Alph{enumiv}" };
+const RENDER_OWNED = new Set([...SECTIONS, "equation", "parentequation", "figure", "table", "footnote", "enumi", "enumii", "enumiii", "enumiv", "page"]);
+const VALUE = meaning("xprim", { name: "value", cond: false, fn: function (t) {
+  const a = this.readArgRaw(), name = this.toks2str(a).trim(), left = [t, mkChar(CAT.BGROUP, 123), ...a, mkChar(CAT.EGROUP, 125)];
+  if (!this.rendererCounts(name)) { const c = "c@" + name; this.back(this.csTok(this.counterReg(name) >= 0 ? c : "relax")); return; }
+  if (this.inCalc) { this.valLeft = left; this.pushList(this.str2toks("0")); return; }
+  // (0, and said: \ifnum\value{enumi}>5 can't be decided here)
+  this.mark({ k: "own", kind: "command", name: "value" }); this.pushList(this.str2toks("0"));
+} });
 export class Machine extends CoreMachine {
   constructor(opts) {
     super(Object.assign({}, opts, { known: ALL_KNOWN }));
     this.extKnown = (name) => !!EXT_KNOWN && EXT_KNOWN(name);
     // (a counter the renderer numbers itself: its value here is stale, so \arabic of it is left for the renderer, said)
     // (and a counter reset within one of them, \newcounter{ex}[enumi]: the renderer's resets never reach it here)
-    this.rendererCounts = (name) => (RENDER_OWNED.has(name) && !SECTIONS.has(name)) || this.resetByRenderer(name);
+    this.rendererCounts = (name) => this.owned(name);
     this.ev = []; this.nev = 0; this.deadline = Date.now() + TIME_LIMIT_MS; this.posFrontier = -1;
-    this.installDemoPrimitives();
+    this.installDemoPrimitives(); this.nwTok = this.csTok("numberwithin"); this.slTok = this.csTok("setlist"); this.valTok = this.csTok("value");
   }
-  emit(t) { if (++this.nev > MAX_EVENTS) throw new BoundError("E-BOUND-OUTPUT", "events"); this.ev.push(t); super.emit(t); }
+  // (\numberwithin[\format]{c}{p} and LaTeX's \counterwithin: \the<c> is \the<p>.\format{c} from here on, globally, and c
+  //  is reset with p; \counterwithout: \arabic{c}, no longer reset with it)
+  formatWithin(f, c, p, off) {
+    const n = "the" + c;
+    if (this.counterReg(c) >= 0 || this.isFormat(n)) {
+      const before = this.getS("m:" + n);
+      const body = [...(off ? [] : [this.csTok("the" + p), mkChar(CAT.OTHER, 46)]), ...(f ?? [this.csTok("arabic")]), mkChar(CAT.BGROUP, 123), ...this.str2toks(c), mkChar(CAT.EGROUP, 125)];
+      this.setS("m:" + n, meaning("macro", { pre: [], delims: [], body, long: false, prot: false }), true);
+      this.markFormat(n, before);
+    }
+    this.resetWithin(c, p, off);
+  }
+  resetWithin(c, p, off) {
+    const list = (this.getS("cl:" + p)?.data ?? []).filter((x) => x !== c);
+    this.setS("cl:" + p, meaning("data", { data: off ? list : [...list, c] }), true);
+    this.setS("in:" + c, meaning("data", { data: [...(this.getS("in:" + c)?.data ?? []).filter((x) => x !== p), ...(off ? [] : [p])] }), true);
+    if (!off && this.owned(p) && this.counterReg(c) >= 0 && !RENDER_OWNED.has(c)) this.setS("own:" + c, 1, true);
+    if (this.owned(c)) this.mirror(c);
+    if (this.counts(c)) { this.mark({ k: "nc", name: c, within: p, off }); if (!off) this.mirror(p); }
+  }
+  // (a number's format the renderer reads: LaTeX's own, or a theorem's, \the<name>, as \newtheorem declares it)
+  isFormat(n) { return FORMAT_NAMES.test(n) || (n.startsWith("the") && (this.getS("thm:" + n.slice(3)) ?? this.getS("mir:" + n.slice(3))) !== undefined); }
+  // (amsmath's \numberwithin is seen here, not defined, so \ifdefined still says whether amsmath is loaded)
+  // (and enumitem's \setlist: what its labels name, \theenumi, \thesection, is read where a list uses it, not here)
+  emit(t) { if (t === this.nwTok || t === this.slTok) this.pushList([this.csTok(t === this.nwTok ? "sb@numberwithin" : "sb@setlist")]); else this.put(t); }
+  asNamed(toks, re) { return toks.flatMap((t) => (isCs(t) && re.test(this.intern.name(t)) ? [this.csTok("noexpand"), t] : [t])); }
+  put(t) { if (++this.nev > MAX_EVENTS) throw new BoundError("E-BOUND-OUTPUT", "events"); this.ev.push(t); super.emit(t); }
   // (a package or class loaded: its registered commands defined, each only where the document has no meaning of its own
   //  for the name; the load kept in the state ("ld:pkg:x", "ld:cls:x") for loaded())
   loadOwner(kind, name, opts = "") {
@@ -245,39 +280,79 @@ export class Machine extends CoreMachine {
   // (a counter as LaTeX prints it, \the<counter>, read through: other \the's in it, \arabic, \alph, \Alph, \roman,
   //  \Roman of counters, each a mark with its value that the renderer's formats print (labelFill); anything else: its
   //  arabic value. \thesection.\arabic{exercise} is 1.1)
-  resetByRenderer(name) {
-    for (const p of RENDER_OWNED) if (!SECTIONS.has(p) && (this.getS("cl:" + p)?.data ?? []).includes(name)) return true;
-    return false;
+  // (own: a counter reset within one the renderer counts, \newcounter{ex}[enumi], [figure] or a theorem's, or within
+  //  such a one: the renderer counts it too, "nc")
+  // (thc: one given such a counter's value, \setcounter{old}{\value{enumi}}, until it is set to a number or reset)
+  owned(name) { return (RENDER_OWNED.has(name) && !SECTIONS.has(name)) || this.getS("own:" + name) === 1 || this.getS("thc:" + name) === "1" || this.getS("thm:" + name) !== undefined; }
+  // (mir: a counter the document made that a number of the renderer's depends on: its steps are marked, so the renderer
+  //  counts it alike, its format, and those it is reset within, too)
+  counts(name) { return RENDER_OWNED.has(name) || this.owned(name) || this.getS("mir:" + name) === 1; }
+  mirror(name) {
+    const r = this.counterReg(name);
+    if (r < 0 || RENDER_OWNED.has(name) || this.getS("thm:" + name) !== undefined || this.getS("mir:" + name) === 1) return;
+    this.setS("mir:" + name, 1, true);
+    this.mark({ k: "nc", name, v: this.regGet(r) });
+    for (const p of this.getS("in:" + name)?.data ?? []) { this.mark({ k: "nc", name, within: p }); this.mirror(p); }
+    this.markFormat("the" + name);
   }
-  theText(name) {
+  newCounter(name, within) {
+    const had = this.counterReg(name) >= 0; super.newCounter(name, within);
+    if (had || !within) return;
+    this.setS("in:" + name, meaning("data", { data: [within] }), true);
+    if (this.owned(within)) { this.setS("own:" + name, 1, true); this.mirror(name); }
+  }
+  // (a counter reset is 0, whatever it was given)
+  resetSubs(name, seen) {
+    super.resetSubs(name, seen);
+    for (const x of this.getS("cl:" + name)?.data ?? []) if (this.getS("thc:" + x) === "1") this.setS("thc:" + x, "", true);
+  }
+  // (ref: as \refstepcounter keeps it for \ref, \p@<counter> first. A macro of the document's in it is read through, one
+  //  without arguments; what then still isn't text and numbers can't be read)
+  theText(name, ref) {
     const val = (c) => { const r = this.counterReg(c); return r >= 0 ? this.regGet(r) : 0; };
-    let t = "\\the" + name + " ";
-    for (let k = 0; k < 8 && /\\the[A-Za-z@]/.test(t); k++) t = t.replace(/\\the([A-Za-z@]+) ?/g, (m, c) => { const d = this.getS("m:the" + c); return d && ((d.type === "macro" && !d.delims.length) || (d.type === "lmacro" && d.n === 0)) ? this.toks2str(d.body) : m; });
+    let t = (ref && this.getS("m:p@" + name) ? "\\p@" + name + " " : "") + "\\the" + name + " ";
+    for (let k = 0, was = ""; k < 12 && t !== was && t.length < 2000; k++) { was = t; t = t.replace(/\\([A-Za-z@]+) ?/g, (m, c) => {
+      const d = this.getS("m:" + c);
+      if (Object.hasOwn(THE_ITEM, c) && d === this.getS("fmtbase:" + c)) return THE_ITEM[c];
+      return d && ((d.type === "macro" && !d.delims.length) || (d.type === "lmacro" && d.n === 0)) ? this.toks2str(d.body) : m; }); }
+    t = t.replace(/\\(?:@(arabic|roman|Roman|alph|Alph)|number|the) *(?:\\c@([A-Za-z@]+) ?|\\value *\{([^{}]*)\})/g, (m, f, c, v) => "\\" + (f || "arabic") + "{" + (c ?? v) + "}");
     // (a counter the renderer numbers itself, an item's, a figure's: its name, the renderer's value filled in)
-    t = t.replace(/\\(arabic|roman|Roman|alph|Alph) ?\{([^{}]*)\}/g, (m, f, c) => "\u0001" + f + ":" + (RENDER_OWNED.has(c.trim()) && !SECTIONS.has(c.trim()) ? "@" + c.trim() : val(c.trim())) + "\u0002").trim();
-    return /[\\{}]/.test(t) ? String(val(name)) : t;
+    t = t.replace(/\\(arabic|roman|Roman|alph|Alph) ?\{([^{}]*)\}/g, (m, f, c) => "\u0001" + f + ":" + (this.owned(c.trim()) ? "@" + c.trim() : val(c.trim())) + "\u0002").trim();
+    if (!t.includes("\\")) return t.replace(/[{}]/g, "").replace(/~/g, "\u00a0");
+    return this.owned(name) ? "\u0001arabic:@" + name + "\u0002" : String(val(name));
   }
   // (the document's own format for a heading's or an item's number, or an item's label (\renewcommand\thesection
   //  {\Roman{section}}, \labelenumi{(\alph{enumi})}): its text passed to the renderer, which numbers headings and items
   //  and fills it in, in reading order, so a definition in a group ends with it; only when the definition changed
   //  (\providecommand of one that exists doesn't); a format with arguments is passed as none, LaTeX's own then)
   markFormat(name, before) {
-    if (!FORMAT_NAMES.test(name)) return;
+    if (!this.isFormat(name)) return;
     const d = this.getS("m:" + name); if (d === before) return;
     const plain = d && ((d.type === "macro" && !d.delims.length) || (d.type === "lmacro" && d.n === 0));
-    this.mark({ k: "fmt", name, tpl: plain ? this.toks2str(d.body) : null });
+    const tpl = plain ? this.toks2str(d.body) : null;
+    // (the document's own counters in it, \thelecture.\arabic{equation}: counted by the renderer from here on)
+    if (tpl) for (const m of tpl.matchAll(/\\the([A-Za-z]+)|\\c@([A-Za-z]+)|\{ *([^{}\\]+?) *\}/g)) this.mirror(m[1] ?? m[2] ?? m[3]);
+    this.mark({ k: "fmt", name, tpl });
   }
+  // (\value{m} is a number only where TeX reads one, \setcounter{n}{\value{m}}; anywhere else the core leaves it as it
+  //  stands, where TeX would read an assignment to the counter. One the renderer counts, an item's, a figure's, whose
+  //  value here is stale: left as it stands too, and so said)
+  numeric(f) { const was = this.inNum; this.inNum = true; try { return f(); } finally { this.inNum = was; } }
+  scanInt() { return this.numeric(() => super.scanInt()); }
+  mean(t) { const m = super.mean(t); return m === undefined && this.inNum && t === this.valTok ? VALUE : m; }
   charge(n) { super.charge(n); if (this.sincePoll === 0 && Date.now() > this.deadline) throw new BoundError("E-BOUND-TIME"); }
   beginGroup(kind) { super.beginGroup(kind); if (kind === "brace") this.mark({ k: "o" }); }
   // (a group's end, braces, \begingroup's or an environment's: the formats it changed (markFormat) back to what they were
   //  before it, marked for the renderer, null being LaTeX's own)
   endGroup(kind) {
-    const before = FORMAT_LIST.map((n) => this.getS("m:" + n));
+    const saved = this.groups[this.groups.length - 1]?.saved, names = [];
+    if (saved) for (const k of saved.keys()) if (k.startsWith("m:") && this.isFormat(k.slice(2))) names.push(k.slice(2));
+    const before = names.map((n) => this.getS("m:" + n));
     if (kind === "brace") this.mark({ k: "c" });
     super.endGroup(kind);
     // (the format macros' own meanings compared, so whatever TeX keeps or restores at the group's end (a local
     //  \renewcommand undone, a \global\let kept) the renderer's format follows)
-    FORMAT_LIST.forEach((n, i) => {
+    names.forEach((n, i) => {
       const d = this.getS("m:" + n); if (d === before[i]) return;
       // (the class's own meaning, from \documentclass, given back: LaTeX's default for the level, not the machine's text
       //  for it (\theenumii is \alph in LaTeX))
@@ -558,6 +633,15 @@ export class Machine extends CoreMachine {
       else this.mark({ k: "be", env, user: this.getS("m:" + env) !== undefined });
       this.pushArg(env);
       coreBegin.call(this, t);
+      // (a list's own options: the same for an enclosing list's number, label=\theenumi.\arabic*)
+      if (env.startsWith("enumerate") && this.loaded("pkg", "enumitem")) { const o = this.readOptRaw(); if (o) this.pushList([mkChar(CAT.OTHER, 91), ...this.asNamed(o, /^theenum/), mkChar(CAT.OTHER, 93)]); }
+      // (amsmath's subequations: \theequation in it is the parent's number, \theparentequation, and a letter)
+      if (env === "subequations" && this.getS("m:" + env) === undefined) {
+        if (this.counterReg("parentequation") < 0) this.newCounter("parentequation", null);
+        const before = this.getS("m:theequation");
+        this.setS("m:theequation", meaning("macro", { pre: [], delims: [], body: this.tokenizeString("\\theparentequation\\alph{equation}"), long: false, prot: false }), false);
+        this.markFormat("theequation", before);
+      }
       if (env === "document") { this.setS("sb:indoc", 1, true); const h = this.getS("m:sb@bdhook"); if (h) this.pushList(h.body); }
     });
     // \AtBeginDocument: its tokens kept, globally, in \sb@bdhook (LaTeX's \@begindocumenthook) and read at \begin{document}
@@ -648,6 +732,7 @@ export class Machine extends CoreMachine {
       const book = depthOf(cls) < 3, lv = ["chapter", "section", "subsection", "subsubsection", "paragraph", "subparagraph"];
       for (let k = book ? 1 : 2; k < lv.length; k++) def(lv[k], "\\the" + lv[k - 1] + ".\\arabic{" + lv[k] + "}");
       for (let k = book ? 0 : 1; k < lv.length - 1; k++) this.setS("cl:" + lv[k], meaning("data", { data: [lv[k + 1]] }), true);
+      if (book) for (const c of ["equation", "figure", "table"]) def(c, "\\thechapter.\\arabic{" + c + "}");
       // (each format's meaning as the class leaves it, before any of the document's: a group's end that gives this back is
       //  LaTeX's default for the level (markFormat, endGroup), whatever the document assigned earlier, \def or \let)
       const none = meaning("data", { data: "none" });
@@ -703,7 +788,7 @@ export class Machine extends CoreMachine {
         // (read, as LaTeX reads a package: in order, each once, with @ a letter: only a .sty the host has given)
         if (LOCAL_STY && r.key && /\.sty$/i.test(r.key) && this.files.has(r.key)) { reads.push(r.key); keyOf[n] = r.key; if (STY_READ.length < 64) STY_READ.push(n); }
       }
-      this.mark({ k: "pkg", names: list, where });
+      this.mark({ k: "pkg", names: list, where, ...(opt && list.includes("enumitem") ? { opt: this.toks2str(opt) } : {}) });
       // (a package whose file is read here, in order, isn't the core's to read again: with the host's key the same
       //  path as the core's own (mainDir + name), it would be read twice, the second time after the later packages)
       this.pushArg(Object.keys(keyOf).length ? names.split(",").filter((x) => !keyOf[x.trim().replace(/^(\.\/)+/, "")]).join(",") : names);
@@ -802,6 +887,46 @@ export class Machine extends CoreMachine {
       coreNew.call(this, t);
       this.markFormat(this.intern.name(cs), before);
     });
+    // (\newtheorem{c}[shared]{Title}[within], read by the renderer: \the<c> defined as LaTeX's, a format it fills in)
+    P.prim("newtheorem", function () {
+      const s = this.skipSpacesRaw(), star = s === mkChar(CAT.OTHER, 42); if (!star && s !== null) this.back(s);
+      // (half typed, a braced argument missing: what follows isn't taken for it)
+      const braced = () => { const t = this.skipSpacesRaw(); if (t !== null) this.back(t); return t !== null && !isCs(t) && catOf(t) === CAT.BGROUP; };
+      const a = braced() ? this.readArgShortRaw() : null, sh = a && this.readOptRaw(), title = a && braced() ? this.readArgShortRaw() : null, w = title && !sh ? this.readOptRaw() : null;
+      const c = a ? this.toks2str(a).trim() : "", n = "the" + c;
+      if (!star && /^[A-Za-z]+$/.test(c) && this.getS("m:" + n) === undefined) {
+        const of = (o) => this.csTok("the" + this.toks2str(o).trim()), B = mkChar(CAT.BGROUP, 123), E = mkChar(CAT.EGROUP, 125);
+        const m = meaning("macro", { pre: [], delims: [], body: sh ? [of(sh)] : [...(w ? [of(w), mkChar(CAT.OTHER, 46)] : []), this.csTok("arabic"), B, ...this.str2toks(c), E], long: false, prot: false });
+        this.setS("thm:" + c, 1, true); this.setS("m:" + n, m, true); this.setS("fmtbase:" + n, m, true);
+        if (w) this.mirror(this.toks2str(w).trim());
+      }
+      this.emit(this.csTok("newtheorem"));
+      if (star) this.emit(s);
+      const g = (x, o, e) => (x ? [o, ...x, e] : []), B = mkChar(CAT.BGROUP, 123), E = mkChar(CAT.EGROUP, 125), L = mkChar(CAT.OTHER, 91), R = mkChar(CAT.OTHER, 93);
+      this.pushList([...g(a, B, E), ...g(sh, L, R), ...g(title, B, E), ...g(w, L, R)]);
+    });
+    P.prim("sb@numberwithin", function () { const f = this.readOptRaw(), c = this.readArgString().trim(); this.formatWithin(f, c, this.readArgString().trim()); });
+    for (const nm of ["counterwithin", "counterwithout", "@addtoreset"]) P.prim(nm, function () {
+      const s = this.skipSpacesRaw(), star = s === mkChar(CAT.OTHER, 42); if (!star && s !== null) this.back(s);
+      const f = this.readOptRaw(), c = this.readArgString().trim(), p = this.readArgString().trim(), off = nm === "counterwithout";
+      if (star || nm[0] === "@") this.resetWithin(c, p, off); else this.formatWithin(f, c, p, off);
+    });
+    P.prim("sb@setlist", function () {
+      const o = this.readOptRaw(), a = this.readArgRaw(), c = (n) => mkChar(CAT.OTHER, n);
+      this.put(this.slTok);
+      this.pushList([...(o ? [c(91), ...o, c(93)] : []), mkChar(CAT.BGROUP, 123), ...this.asNamed(a, /^the[A-Za-z]|^(arabic|roman|Roman|alph|Alph)$/), mkChar(CAT.EGROUP, 125)]);
+    });
+    // (and \def and \let of one, \def\theequation{\thesection.\arabic{equation}})
+    for (const nm of ["def", "gdef", "edef", "xdef", "let"]) {
+      const coreDef = core(nm);
+      P.prim(nm, function (t) {
+        const cs = this.nextRaw(); if (cs === null) return;
+        this.back(cs);
+        const n = isCs(cs) ? this.intern.name(cs) : "", before = this.isFormat(n) ? this.getS("m:" + n) : null;
+        coreDef.call(this, t);
+        if (before !== null) this.markFormat(n, before);
+      });
+    }
     // (\renewcommand and \providecommand: as the core's, and a number's or a list label's format passed on, markFormat)
     for (const nm of ["renewcommand", "providecommand"]) {
       const coreDef = core(nm);
@@ -809,7 +934,7 @@ export class Machine extends CoreMachine {
         const s0 = this.skipSpacesRaw(); const star = s0 === mkChar(CAT.OTHER, 42); if (!star && s0 !== null) this.back(s0);
         const cs = this.csArg(); if (cs === null) return;
         // (\providecommand of a format LaTeX always defines, \labelenumi, \thesection: it exists, so nothing changes)
-        if (nm === "providecommand" && FORMAT_NAMES.test(this.intern.name(cs))) { this.readOptRaw(); this.readOptRaw(); this.readArgRaw(); this.finishAssignment(); return; }
+        if (nm === "providecommand" && this.isFormat(this.intern.name(cs))) { this.readOptRaw(); this.readOptRaw(); this.readArgRaw(); this.finishAssignment(); return; }
         this.pushList([mkChar(CAT.BGROUP, 123), cs, mkChar(CAT.EGROUP, 125)]);
         if (star) this.back(mkChar(CAT.OTHER, 42));
         const before = this.getS("m:" + this.intern.name(cs));
@@ -981,52 +1106,48 @@ export class Machine extends CoreMachine {
     });
     // \refstepcounter: the core's, and the counter's new value and its \the marked for the renderer, so a \label after it
     //  is that counter's, as LaTeX's \@currentlabel is (\theexercise, 1.1), not the section's before it
-    // \stepcounter of a figure's, a table's, an equation's or a footnote's counter: the renderer's numbering steps with it,
-    //  as LaTeX's does (a caption after \stepcounter{figure} is the next one; \thefigure in a \the reads it)
-    { const f = core("stepcounter");
-      P.prim("stepcounter", function (t) {
-        const name = this.readArgString(); this.pushArg(name); f.call(this, t);
-        if (STEP_FOLLOWED.has(name) && this.counterReg(name) >= 0) this.mark({ k: "ctrstep", name });
-      }); }
-    //  (a counter the renderer numbers itself, a section's, an item's, an equation's, is left to it, as before; so is one
-    //  reset by such a counter other than a section's, [enumi] or [figure], whose value here doesn't follow the renderer's)
+    // (a counter the renderer counts, a section's, an item's, a figure's, a theorem's or one reset within these: stepped
+    //  there, with what it resets, a caption after \stepcounter{figure} the next one, and a \label then named by it)
     { const f = core("refstepcounter");
       P.prim("refstepcounter", function (t) {
         const name = this.readArgString(); this.pushArg(name); f.call(this, t);
-        if (this.counterReg(name) < 0) this.mark({ k: "ctr", name, v: 1, add: true });
-        else if (this.getS("thc:" + name) === "1") this.mark({ k: "ctr", name, v: 1, add: true, base: 0 });
-        else if (!RENDER_OWNED.has(name) && !this.resetByRenderer(name)) this.mark({ k: "rsc", name, num: this.theText(name) });
+        if (this.counterReg(name) < 0 || RENDER_OWNED.has(name)) this.mark({ k: "rsc", name, step: true });
+        else this.mark({ k: "rsc", name, num: this.theText(name, true), ...(this.counts(name) ? { step: true } : {}) });
       }); }
     { const f = core("stepcounter");
       P.prim("stepcounter", function (t) {
         const name = this.readArgString(); this.pushArg(name); f.call(this, t);
-        if (this.counterReg(name) < 0) this.mark({ k: "ctr", name, v: 1, add: true });
-        else if (this.getS("thc:" + name) === "1") this.mark({ k: "ctr", name, v: 1, add: true, base: 0 });
+        if (this.counterReg(name) < 0 || this.counts(name)) this.mark({ k: "ctrstep", name });
       }); }
     // \setcounter and \addtocounter: the core's, and the counter's new value marked for the renderer, whose own numbering
     // (sections, figures, tables, equations, footnotes, enumerate's items) follows it (the correctness review's fidelity digest, gap 1)
     for (const nm of ["setcounter", "addtocounter"]) {
       const f = core(nm);
       P.prim(nm, function (t) {
-        const name = this.readArgString(), raw = this.readArgRaw(), src = this.toks2str(raw).trim(), r = this.counterReg(name), add = nm === "addtocounter";
+        const name = this.readArgString(), r = this.counterReg(name), add = nm === "addtocounter"; let raw = this.readArgRaw(), src = this.toks2str(raw).trim();
         // (a value that is one counter's, \value{c}, \the\value{c}, \arabic{c} or \thec. A theorem's counter and an
         //  item's are the renderer's: such a value is passed by its name (from), and so is one kept from it,
         //  \setcounter{old}{\value{thm}})
         const m = /^(?:\\the *)?\\value *\{ *([^{}\\]+?) *\}$|^\\arabic *\{ *([^{}\\]+?) *\}$|^\\the([A-Za-z]+)$/.exec(src);
         let from = m && (m[1] ?? m[2] ?? m[3]);
-        const fr = from ? this.counterReg(from) : -1, kept = from && (/^enumi{1,3}v?$/.test(from) || this.getS("thc:" + from) === "1");
+        const fr = from ? this.counterReg(from) : -1, kept = from && (/^enumi{1,3}v?$/.test(from) || (this.owned(from) && (!m[3] || this.theText(from) === "\u0001arabic:@" + from + "\u0002")));
         if (m?.[3] && !kept && (fr >= 0 || this.getS("m:the" + from) !== undefined)) from = null;
         if (from && (kept || fr < 0)) {
-          this.mark({ k: "ctr", name, v: 0, from, add, ...(r >= 0 ? { base: this.regGet(r) } : {}) });
-          if (r >= 0) this.setS("thc:" + name, "1", true);
+          if (r >= 0) { this.mirror(name); this.setS("thc:" + name, "1", true); }
+          this.mark({ k: "ctr", name, v: 0, from, add });
           return;
         }
-        if (r < 0 || (add && (/^enumi{1,3}v?$/.test(name) || this.getS("thc:" + name) === "1"))) {
+        // (calc's: the value an expression, worked out by engine/lists.mjs, a lazy chunk; a renderer's own counter alone is
+        //  passed by its name, above)
+        const calc = this.loaded("pkg", "calc") || this.loaded("pkg", "mathtools");
+        if (calc && !this.calcInt) this.mark({ k: "lists" });
+        if (calc && this.calcInt && !from) { this.pushList([mkChar(CAT.BGROUP, 123), ...raw, mkChar(CAT.EGROUP, 125)]); const v = String(this.calcInt()); src = v; raw = [...v].map((c) => mkChar(CAT.OTHER, c.charCodeAt(0))); }
+        if (r < 0 || (add && this.owned(name))) {
           // (the additions to a theorem's counter as they are, not as totals; a value only LaTeX's arithmetic on such a
           //  counter gives isn't read here: the numbering then goes on as if it weren't set)
-          if (!from && /\\(?:value|arabic|the|numexpr)(?![A-Za-z])/.test(src)) return;
+          if (!from && r < 0 && /\\(?:value|arabic|the|numexpr)(?![A-Za-z])/.test(src)) return;
           if (!from) this.pushList(raw.concat(this.csTok("relax")));
-          this.mark({ k: "ctr", name, v: from ? this.regGet(fr) : this.scanInt(), add, ...(r >= 0 ? { base: 0 } : {}) });
+          this.mark({ k: "ctr", name, v: from ? this.regGet(fr) : this.scanInt(), add });
           return;
         }
         if (from) this.pushArg(String(this.regGet(fr))); else this.pushList([mkChar(CAT.BGROUP, 123), ...raw, mkChar(CAT.EGROUP, 125)]);
