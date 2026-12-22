@@ -213,5 +213,15 @@
   "class": "none",
   "owner": "modular forms (Sage mode)",
   "reason": "the trace-form bound for the Hecke translates, from the largest orbit's dimension; it doubles when short, so it refuses nothing"
+ },
+ "lib/_sage_modular.py :: _residue_arg :: raise TypeError(\"unsupported operand parent(s) for %: 'Real Double Field' and 'Real Double Field'\") #0": {
+  "class": "none",
+  "owner": "elliptic curves/modular arithmetic",
+  "reason": "Sage's refusal text for an RDF character argument (the % operator between Real Double Field parents): a message, it refuses only a type"
+ },
+ "lib/_sage_modular.py :: _residue_arg :: raise TypeError(\"unsupported operand parent(s) for %: 'Symbolic Ring' and 'Symbolic Ring'\") #0": {
+  "class": "none",
+  "owner": "elliptic curves/modular arithmetic",
+  "reason": "Sage's refusal text for a symbolic character argument (the % operator between Symbolic Ring parents): a message, it refuses only a type"
  }
 }
