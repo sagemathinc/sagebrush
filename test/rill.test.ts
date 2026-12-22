@@ -1311,6 +1311,8 @@ from _rill.parse import parse
 s = Session(lambda t: None, lambda t: None)
 s.evaluate(parse('lab <- seq(0.5, by = 1, length.out = 100000L)')[0])
 s.evaluate(parse('lab2 <- seq(1000000.5, by = 1, length.out = 80000L)')[0])
+# (gl.py, imported at the first call, compiled outside the measure)
+s.evaluate(parse('gl(1, 1)')[0])
 reserved = [0]
 before = [None]
 real_enter = mem.Reservation.__enter__
@@ -2514,6 +2516,9 @@ s.evaluate(parse('x <- c("%s", "%s", rep("a", 4094L))' % ("a" * 2000000, "b" * 2
 s.evaluate(parse('o <- c("%s", "%s")' % ("b" * 2000000, "a" * 2000000))[0])
 # (review: one long string among NAs, checked but never compared)
 s.evaluate(parse('one <- c("%s", NA, NA)' % ("a" * 3000000))[0])
+# (vecops.py, imported at the first call, compiled outside the measure)
+for code in ("rank('a')", "sort('a')", "order('a')"):
+    s.evaluate(parse(code)[0])
 mem._allowance = lambda: (max(0, 2000000 - mem._open[0]), None)
 reserved = [0]
 real_enter = mem.Reservation.__enter__
