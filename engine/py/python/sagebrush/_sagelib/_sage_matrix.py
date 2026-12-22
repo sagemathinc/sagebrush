@@ -107,13 +107,28 @@ def _poly_scalar(o):
             (frac is not None and isinstance(o, frac.FractionFieldElement)))
 
 
+def _poly_base(B):
+    poly = _sys.modules.get("_sage_poly")
+    nfp = _sys.modules.get("_sage_nfpoly")
+    frac = _sys.modules.get("_sage_frac")
+    return ((poly is not None and isinstance(B, poly.PolynomialRing_)) or
+            (nfp is not None and isinstance(B, nfp.PolynomialRing_nf_)) or
+            (frac is not None and isinstance(B, frac._FractionField)))
+
+
 def _poly_action(v, scalar, divide=False):
     # Extend the coefficient ring before scaling, including for empty
     # vectors. In particular a vector never supplies polynomial coefficients.
-    from _sage_frac import FractionFieldElement
+    from _sage_frac import FractionFieldElement, _FractionField
     frac = isinstance(scalar, FractionFieldElement)
     R = scalar._num.parent() if frac else scalar.parent()
     B = v.base_ring()
+    field = isinstance(B, _FractionField)
+    if _poly_base(B):
+        S = B.ring() if field else B
+        if S.variable_name() != R.variable_name():
+            return NotImplemented
+        B = S.base_ring()
     C = R.base_ring()
     if (B is _sa().QQ and C is _sa().ZZ) or (_ffmat()._nf_base(B) and C in (_sa().ZZ, _sa().QQ)):
         R = B[R.variable_name()]
@@ -122,9 +137,9 @@ def _poly_action(v, scalar, divide=False):
         return NotImplemented
     if divide:
         scalar = 1 / scalar
-    w = Vector(c * scalar for c in v)
-    w._ring = scalar.parent()
-    return w
+    if field and not isinstance(scalar, FractionFieldElement):
+        scalar = R.fraction_field()(scalar)
+    return scalar
 
 
 def _scalar_field(o):
@@ -253,12 +268,15 @@ class Vector(list):
             return None
         if getattr(F, "_cyclotomic_order", None) and other._pushout_scalar() is not other:
             raise TypeError("no scalar action on this rational vector")
-        return _sa().vector(F, list(self))
+        return _sa().vector(F, self)
 
     def __mul__(self, other):
-        if _poly_scalar(other):
-            return _poly_action(self, other)
-        L = self._scalar_lift(other)
+        poly = _poly_scalar(other)
+        if poly:
+            other = _poly_action(self, other)
+            if other is NotImplemented:
+                return NotImplemented
+        L = None if poly else self._scalar_lift(other)
         if L is not None:
             return L * other
         if _is_ffvector(other):
@@ -283,11 +301,15 @@ class Vector(list):
             if len(other) != len(self):
                 _different_degrees(self, other, "*")
             return _qq_scalar(_norm(sum(a * b for a, b in zip(self, other))), self, other)
-        return _over_qq(Vector(_norm(a * other) for a in self), self, other)
+        w = Vector(_norm(a * other) for a in self)
+        if poly:
+            w._ring = other.parent()
+            return w
+        return _over_qq(w, self, other)
 
     def __rmul__(self, other):
         if _poly_scalar(other):
-            return _poly_action(self, other)
+            return self * other
         L = self._scalar_lift(other)
         if L is not None:
             return other * L
@@ -298,7 +320,8 @@ class Vector(list):
             # (by a matrix: X with X*other = self, as Sage)
             return _ffmat()._matrix_divide(self, other)
         if _poly_scalar(other):
-            return _poly_action(self, other, divide=True)
+            scalar = _poly_action(self, other, divide=True)
+            return NotImplemented if scalar is NotImplemented else Vector.__mul__(self, scalar)
         nf = _sys.modules.get("_sage_nf")
         if nf is not None and isinstance(other, nf.NumberFieldElement) and not other:
             raise ZeroDivisionError("division by zero")
@@ -673,6 +696,12 @@ def _over_qq(r, *operands):
     vector(QQ, [1, 2]) + vector(QQ, [1, 2]) is over QQ, not ZZ); with SR
     when an operand is a vector over SR."""
     sa = _sa()
+    if isinstance(operands[0], Vector) and _poly_base(operands[0]._ring):
+        r._ring = operands[0]._ring
+    if len(operands) > 1 and isinstance(operands[1], Vector) and _poly_base(operands[1]._ring):
+        r._ring = operands[1]._ring if r._ring is None else _ffmat()._vector_pushout(r._ring, operands[1]._ring)
+    if r._ring is not None:
+        return r
     if any(_sr_operand(o) for o in operands):
         r._ring = sa.SR
     elif any(_qq_operand(o) for o in operands) and all(isinstance(x, int) or type(x).__name__ == "Rational" for x in r):
@@ -3110,7 +3139,7 @@ class Matrix:
                 name = "%s%d" % (var, len(out))
                 K = _sage_nf.NumberField(PolynomialRing(sa.QQ, "x")([_F(c, g[-1]) for c in g]), name)
                 kb = _sage_qqbar._nf_eigen_kernel(a._rows, g)
-                vecs = [Vector(K(list(c) + [0] * (len(g) - 1 - len(c))) for c in v) for v in kb]
+                vecs = [Vector(K._from_model(K._from_user(c)) for c in v) for v in kb]
                 lam = K.gen()
                 sp = _EigenSpace(repr(K), n, vecs)
             out.append((lam, sp, e) if algebraic_multiplicity else (lam, sp))
@@ -4082,7 +4111,7 @@ def vector(*args):
         TypeError: unable to find a common ring for all elements
     """
     nf = _sys.modules.get("_sage_nf")
-    if len(args) == 1 and nf is not None and isinstance(args[0], nf.NumberFieldElement):
+    if len(args) == 1 and nf is not None and (isinstance(args[0], nf.NumberFieldElement) or nf._is_tower_element(args[0])):
         return args[0].vector()
     import _sage_ffmat
     if len(args) == 2 and _sage_ffmat._is_ff(args[0]):

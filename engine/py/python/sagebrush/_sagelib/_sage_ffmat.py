@@ -764,6 +764,24 @@ def _vector_pushout(R, S):
     """
     if R is S or R == S:
         return R
+    import _sage_matrix
+    if _sage_matrix._poly_base(R) or _sage_matrix._poly_base(S):
+        from _sage_frac import _FractionField
+        if not _sage_matrix._poly_base(R):
+            R, S = S, R
+        A = R.ring() if isinstance(R, _FractionField) else R
+        if _sage_matrix._poly_base(S):
+            B = S.ring() if isinstance(S, _FractionField) else S
+            if A.variable_name() != B.variable_name():
+                return None
+            C = B.base_ring()
+        else:
+            C = S
+        base = _vector_pushout(A.base_ring(), C)
+        if base is None:
+            return None
+        P = base[A.variable_name()]
+        return P.fraction_field() if isinstance(R, _FractionField) or isinstance(S, _FractionField) else P
     a, b = _ring_class(R), _ring_class(S)
     if a is None or b is None:
         raise NotImplementedError("vectors over %r and %r are not available together in sagebrush yet" % (R, S))
@@ -1456,7 +1474,7 @@ class FFVector:
         if _nf_base(self._base):
             import _sage_matrix
             if _sage_matrix._poly_scalar(o):
-                return _sage_matrix._poly_action(self, o)
+                return _sage_matrix.Vector.__mul__(self, o)
         if _vec_base(o) is not None:
             return _vector_op(self, o, "*")
         m = self._inexact_meet(o) or self._finite_meet(o)
@@ -1496,7 +1514,7 @@ class FFVector:
         if _nf_base(self._base):
             import _sage_matrix
             if _sage_matrix._poly_scalar(o):
-                return _sage_matrix._poly_action(self, o)
+                return _sage_matrix.Vector.__mul__(self, o)
         if _vec_base(o) is not None:
             return _vector_op(o, self, "*")
         m = self._inexact_meet(o) or self._finite_meet(o)
@@ -1528,7 +1546,7 @@ class FFVector:
         if _nf_base(self._base):
             import _sage_matrix
             if _sage_matrix._poly_scalar(o):
-                return _sage_matrix._poly_action(self, o, divide=True)
+                return _sage_matrix.Vector.__truediv__(self, o)
         if isinstance(o, (FFMatrix, Matrix)):
             # (by a matrix: X with X*M = v, as Sage)
             return _matrix_divide(self, o)

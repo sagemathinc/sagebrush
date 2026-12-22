@@ -1,0 +1,78 @@
+((x^2, 2*x^2), (1, 2), False, True)
+((x, 2*x), True, True, True)
+((), (), True, True)
+((), True, True, True)
+((0, x^2), (0, 1), False, True)
+((0, x), True, True, True)
+(-1.41421356237309, -1.41421356237309, True, True, True)
+(2.23606797749979, 2.23606797749979, True, True, True)
+(-2.82842712474619, -2.82842712474619, True, True, True)
+(-1.00000000000000*I, -1.00000000000000*I, True, True, True)
+(True, True, False, True)
+(True, True, False, True)
+(True, True, False)
+True True False True
+(True, True, True, True)
+True True False True
+(True, True, True, True)
+(True, True, 2*b, True)
+True
+(b*x, b*x, True, x + b)
+((d, 1), True, [d, 1, 3, d], True)
+(True, True)
+(b*x, b*x, True, x + b)
+((d, 1), True, [d, 1, 3, d], True)
+(True, True)
+(c*x, c*x, True, x + c)
+((d, 1), True, [d, 1, d, d], True)
+(True, True)
+[True, True, False, True, False, False, False, True, False, False, True, False]
+[True, True, False, True, False, False, False, False, True, True, False, False]
+[True, True, False, True, False, False, False, False, True, True, False, False]
+[True, False, False, True, False, False, False, True, False, False, True, False]
+[False, False, False, False, False, False, False, False, False, False, True, False]
+[True, False, False, False, False, False, False, False, False, False, False, False]
+[True, False, True, True, True, True, True, True, False, True, True, True]
+True True False False
+False True
+False False True True True True False False
+False False True True True True False False
+False False True True True True False False
+False True False True False True False True
+True True False False False False True True
+True True False False False False True True
+True True False False False False True True
+True True False False False False True True
+False True False True False True False True
+True True False False False False True True
+False False True True False False True True
+False False True True False False True True
+False False True True False False True True
+False True False True False True False True
+False False True True False False True True
+False False True True True True False False
+False False True True True True False False
+False False True True True True False False
+False True False True False True False True
+True True False False False False True True
+False False True True False False True True
+False False True True False False True True
+False False True True False False True True
+False True False True False True False True
+False False True True False False True True
+TypeError
+['TypeError', 'TypeError', 'TypeError', 'TypeError']
+['IndexError', 'IndexError', 'IndexError', 'IndexError']
+['IndexError', 'IndexError', 'IndexError', 'IndexError']
+[Number Field in u with defining polynomial x^2 - 3, Number Field in u with defining polynomial x^2 - 3 over its base field, Number Field in u with defining polynomial x^2 - 3, Number Field in u with defining polynomial x^2 - 3 with u = 1.732050807568878?]
+['IndexError', Number Field in u with defining polynomial x^2 - 3 over its base field, 'IndexError', 'IndexError']
+True
+(zeta5 + 1,) [zeta5 + 1]
+(zeta8^2 + zeta8 + 1,) [zeta8^2 + zeta8 + 1]
+(-zeta10 + 1,) [-zeta10 + 1]
+(zeta12 - 1,) [zeta12 - 1]
+(Fractional ideal (a + 1))^2 * (Fractional ideal (a))^2
+(Fractional ideal (-b + 1))^2 * (Fractional ideal (2*b - 3)) * (Fractional ideal (2*b - 1))
+(a0, Vector space of degree 2 and dimension 1 over Number Field in a0 with defining polynomial x^2 + 3
+User basis matrix:
+[     1 a0 - 1])
