@@ -208,6 +208,7 @@ export async function openSession(o) {
   let lapsed = startLapsed, signedOut = false, timer = null, retry = 0, gen = 0, pausedUntil = 0;
   let lapseReason = startLapsed ? startReason : null;
   let conn = null, connN = 0; // (connN: one more for each connection made)
+  let renewN = 0; // (renews answered: one between a call's sending and its refusal makes that refusal stale, #17691)
   const connectNow = () => { conn?.close(); conn = o.connect({ host: cur.host, token: () => cur?.token, projectId }); connN++; };
   const live = (g) => g === gen && !signedOut;
   // (signed out here: the session, its token and its connection gone; `elsewhere`: by another tab of the project,
@@ -271,7 +272,7 @@ export async function openSession(o) {
       }
       if (!live(g)) throw fault("AUTH_LAPSED", "superseded", { superseded: true });
       const moved = adopt(r, false);
-      retry = 0;
+      retry = 0; renewN++;
       if (moved) { connectNow(); emit("placementChanged", cur.host.id); }
       schedule();
     } finally { renewing = null; }
@@ -293,9 +294,18 @@ export async function openSession(o) {
   if (!lapsed) { connectNow(); schedule(); }
 
   // (one attempt on the current connection, the refusal mapped)
+  //  (a refusal that needs the person, for an attempt sent before a renew that has since been answered with write access,
+  //  says nothing about the session now (#17691): the caller may simply call again, as after a superseded renew. That
+  //  call is sent after the renew, so a refusal still true lapses the session then. Counted per attempt, not per call:
+  //  the retry after a call's own renew is a new attempt, and the renew's own refusal is never stale)
   const attempt = async (name, args) => {
     if (signedOut || lapsed || outElsewhere()) throw fault("AUTH_LAPSED", undefined, { reason: lapseReason });
-    try { return await conn[name](...args); } catch (e) { throw contractError(e); }
+    const g = gen, n = renewN;
+    try { return await conn[name](...args); } catch (e) {
+      const err = contractError(e);
+      if (needsPerson(err) && live(g) && !lapsed && renewN !== n && session.caps.write) throw fault("OFFLINE", "the session was renewed meanwhile: call again");
+      throw err;
+    }
   };
   // (each call: one 30 s deadline over everything it does; an expired token or a stale placement renews (re-resolving
   //  the host), reconnects and retries once (the call was refused before it ran, so even writeIfUnchanged is safe to

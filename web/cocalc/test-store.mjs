@@ -5,6 +5,8 @@
 //   bun web/cocalc/test-store.mjs
 import { toIpynb } from "../notebook/ipynb.js";
 import { Drafts, SESSION_MARKER, draftKey } from "./drafts.js";
+import { TYPING_MS, wireEntryWrites } from "./entry-writes.js";
+import { openSession, RENEW_LEAD_MS } from "./session.js";
 import { CocalcProjectStore, CHECK_HIDDEN_MS, CHECK_VISIBLE_MS, MAX_NOTEBOOK_BYTES, MIN_WRITE_GAP_MS as MIN_GAP } from "./store.js";
 
 let checks = 0;
@@ -1821,6 +1823,161 @@ for (const access of ["reconnect", "reconnect with poll", "caps only"]) {
   reconnect(s, true); await c.advance(60_000);
   ok(blocked && p.writes.length === 1 && await cleanAfterSave(t), "#16583 a current lapse still waits for reconnect");
   store.close();
+}
+// #17691: the real session over the same project. A renew takes write access away at 5 s and another gives it back at
+// 10 s, with no reconnect; the call held since before then is refused only after that. Only the session sees the order.
+async function renewedSession({ access = [false, true] } = {}) {
+  const p = project(nb("x = 1")), c = clock(), kv = memKv(), hub = { renews: 0, dead: false };
+  const caps = [true, ...access];
+  const send = (name) => (...a) => p.files[name](...a);
+  const { files, session: s } = await openSession({
+    hub: "https://cocalc.test", location: { hash: "#code=C1&project=p1&path=hw%2Flab1.ipynb", pathname: "/", search: "" },
+    history: { replaceState() {} }, storage: { getItem: () => null, setItem() {}, removeItem() {} },
+    channel: () => ({ postMessage() {}, close() {} }), openWindow: () => null,
+    now: c.env.now, setTimer: c.env.setTimeout, clearTimer: c.env.clearTimeout,
+    connect: () => ({ close() {}, read: send("read"), versions: send("versions"), writeIfUnchanged: send("writeIfUnchanged") }),
+    fetch: async (url) => {
+      if (url.endsWith("/renew")) {
+        hub.renews++;
+        if (hub.dead) return { ok: false, status: 401, json: async () => ({ code: "SID_DEAD" }) };
+      }
+      const write = caps.shift() ?? true;
+      return { ok: true, status: 200, json: async () => ({ token: `t${hub.renews}`, exp: c.now + RENEW_LEAD_MS + (caps.length ? 5000 : 900_000),
+        sid: "sid", project: { id: "p1", title: "Lab" }, account: { account_id: "a1", name: "Student" },
+        host: { id: "host-a", connect_url: "https://host-a.cocalc.test" }, path: "hw/lab1.ipynb", caps: { write } }) };
+    },
+  });
+  const lapses = []; s.on("authLapse", (e) => lapses.push(e));
+  const drafts = new Drafts({ kv, project: "p1", path: "hw/lab1.ipynb", tab: "t1", now: () => c.now });
+  const store = new CocalcProjectStore({ files, session: s, path: "hw/lab1.ipynb", env: c.env, drafts, writes: true });
+  await store.load();
+  const settle = async () => { for (let i = 0; i < 5; i++) await c.settle(); };
+  // (an edit whose write (or the read verifying it) is on the wire, unanswered: `release()` delivers its refusal)
+  const hold = async (method, code) => {
+    let release;
+    if (method === "read") p.fail.write = [{ err: { code: "OFFLINE" } }];
+    else release = delayReply(p, method, code);
+    store.markEdited();
+    const save = Promise.allSettled([store.save(docOf("mine"))]);
+    await settle();
+    if (method === "read") { release = delayReply(p, method, code); await c.advance(1000); }
+    return { save, release: async () => { release(); await settle(); } };
+  };
+  // (past both renews, the store polling after each)
+  const renewals = async () => { for (const at of [5000, 10_000]) { await c.advance(at - c.now); await settle(); await store.check(); await settle(); } };
+  return { p, c, kv, s, hub, lapses, drafts, store, settle, hold, renewals, confirmUnchanged: true };
+}
+for (const method of ["writeIfUnchanged", "read"]) for (const code of ["AUTH_LAPSED", "ARCHIVED"]) {
+  for (const access of [[false, true], [true, true]]) {
+    const t = await renewedSession({ access }), { p, c, s, store, hub } = t;
+    const { release } = await t.hold(method, code);
+    await t.renewals();
+    const held = hub.renews === 2 && s.caps.write && !!store.inflight && !p.writes.length;
+    await release(); await c.advance(60_000); await t.settle();
+    ok(held && !t.lapses.length && !s.lapsed && !store.paused && p.writes.length === 1 && p.text.includes('"mine"') && await cleanAfterSave(t),
+      `#17691 a stale ${code} (${method}, ${access[0] ? "access kept" : "access lost and back"}) never lapses the session: verified again, saved once`);
+    store.close();
+  }
+  // Reload discarded the edit: the stale refusal leaves the page clean, and a later edit saves.
+  {
+    const t = await renewedSession(), { p, c, s, store } = t;
+    const { release } = await t.hold(method, code);
+    p.edit(nb("outside")); await store.check();
+    await c.advance(5000 - c.now); await t.settle(); await store.check();
+    const chosen = store.reload();
+    await c.advance(10_000 - c.now); await t.settle(); await store.check();
+    await release(); await c.advance(60_000); await t.settle();
+    const clean = chosen?.cells[0].code === "outside" && !t.lapses.length && !store.paused && store.state === "clean" &&
+      !store.unsynced() && p.text === nb("outside") && !p.writes.length;
+    store.markEdited(); void store.save(docOf("next")); await c.advance(MIN_GAP); await t.settle();
+    ok(clean && p.writes.length === 1 && p.text.includes('"next"') && s.caps.write, `#17691 Reload, then a stale ${code} (${method}): clean, and a later edit saves`);
+    store.close();
+  }
+  // The file changed meanwhile, and a newer edit was made: asked, nothing written over it, the newest edit kept.
+  {
+    const t = await renewedSession(), { p, c, store } = t;
+    const { release } = await t.hold(method, code);
+    await t.renewals();
+    store.markEdited(); void store.save(docOf("newer")).catch(() => {});
+    p.edit(nb("outside"));
+    await release(); await c.advance(60_000); await t.settle();
+    const asked = store.state === "diskChanged" && p.text === nb("outside") && !p.writes.length && store.newestOwn().cells[0].code === "newer";
+    void store.overwrite(store.newestOwn()); await c.advance(MIN_GAP); await t.settle();
+    ok(asked && p.writes.length === 1 && p.text.includes('"newer"'), `#17691 a stale ${code} (${method}) after an outside change: asked first, the newest edit kept`);
+    store.close();
+  }
+  // Refusals that are current: the session lapses and saving pauses, the edit kept.
+  for (const what of ["no renew since", "access still lost", "sent after the renews", "still true on the retry"]) {
+    const t = await renewedSession(), { p, c, s, store } = t;
+    if (what === "sent after the renews") await t.renewals();
+    const { release } = await t.hold(method, code);
+    if (what === "access still lost") await c.advance(5000 - c.now);
+    if (what === "still true on the retry") {
+      await t.renewals();
+      const refused = async () => { throw { code }; };
+      p.files.read = refused; p.files.versions = refused; p.files.writeIfUnchanged = refused;
+    }
+    await t.settle(); await release();
+    const at = t.lapses.length;
+    await c.advance(60_000); await t.settle();
+    ok(at === (what === "still true on the retry" ? 0 : 1) && t.lapses.length === 1 && s.lapsed && store.paused && store.unsynced() &&
+      !p.writes.length && store.newestOwn().cells[0].code === "mine", `#17691 a current ${code} (${method}, ${what}) lapses: paused, the edit kept`);
+    store.close();
+  }
+}
+// (a stale placement's own renew refused: the renew was sent last, so its refusal is current, whatever renews came before)
+{
+  const t = await renewedSession(), { p, s, store, hub } = t;
+  const { release } = await t.hold("writeIfUnchanged", "TOKEN_EXPIRED");
+  await t.renewals();
+  hub.dead = true;
+  await release(); await t.settle();
+  ok(t.lapses.length === 1 && t.lapses[0].reason === "SID_DEAD" && s.lapsed && store.paused && !p.writes.length && store.unsynced(), "#17691 a call's own renew refused after earlier renews: lapsed");
+  store.close();
+}
+
+// #17692: Reload while typing (undone before its save) or a run is under way, and access back before that ends. The
+// page's own wiring and dialog; the end of the typing or the run is all that is left to say "clean".
+const tinyDoc = () => {
+  const make = (tag) => { const el = { tag, children: [], textContent: "", setAttribute() {},
+    append(...xs) { for (const x of xs) { x.parent = el; el.children.push(x); } },
+    remove() { const xs = el.parent?.children; if (xs?.includes(el)) xs.splice(xs.indexOf(el), 1); } }; return el; };
+  return { createElement: make };
+};
+const allEls = (el) => [el, ...el.children.flatMap(allEls)];
+for (const why of ["typing", "run"]) for (const access of ["caps only", "reconnect"]) for (const first of ["reply", why]) {
+  const t = await writableStore(), { store, p, s, c, drafts, kv } = t;
+  const on = {}, doc = tinyDoc(), root = doc.createElement("div");
+  const page = { doc: docOf("discarded"), store, on: (ev, f) => { on[ev] = f; return () => {}; }, snapshot: () => page.doc, applyRemote: (d) => { page.doc = d; } };
+  const off = wireEntryWrites({ store, notebook: page, root, doc, timers: c.env });
+  const release = delayReply(p, "writeIfUnchanged", "AUTH_LAPSED");
+  on.change();
+  const save = Promise.allSettled([store.save(page.doc)]);
+  await c.settle();
+  if (why === "typing") on.dirty(); else on.running(true, store);
+  if (access === "caps only") { s.caps.write = false; await store.check(); } else reconnect(s, false);
+  p.edit(nb("outside")); await store.check();
+  await allEls(root).find((b) => b.textContent.startsWith("Reload")).onclick();
+  if (access === "caps only") { s.caps.write = true; await store.check(); } else reconnect(s, true);
+  const counted = store.unsynced() && store.state === "dirty";
+  const end = async () => { if (why === "run") on.running(false, store); await c.advance(TYPING_MS); };
+  if (first === "reply") { release(); await c.settle(); await end(); } else { await end(); release(); await c.settle(); }
+  const atOnce = store.state;
+  await c.advance(60_000); await drafts.queue;
+  ok(counted && atOnce === "clean" && store.state === "clean" && !store.unsynced() && p.text === nb("outside") && !p.writes.length &&
+    page.doc.cells[0].code === "outside" && !(await kv.get(drafts.key)) && readOnlyRefusal((await pending(c, save))[0]),
+    `#17692 Reload, access back (${access}), then the ${why} ends, ${first} first: clean`);
+  off(); store.close();
+}
+// (an edit not saved yet stays "dirty" when typing or a run ends; a closed store says nothing)
+{
+  const { store, states } = await writableStore();
+  store.runStarted(); store.markTyping(true); store.markEdited();
+  store.markTyping(false); store.runEnded();
+  const n = states.length;
+  ok(store.state === "dirty" && store.unsynced(), "#17692 an unsaved edit stays dirty when typing and a run end");
+  store.discardUnsaved(); store.close(); store.markTyping(false);
+  ok(states.length === n && store.state === "dirty", "#17692 a closed store tells its listeners nothing");
 }
 // The session opens read-only and later becomes writable, without browser drafts.
 {
