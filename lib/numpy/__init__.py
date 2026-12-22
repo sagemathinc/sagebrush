@@ -7075,14 +7075,14 @@ def flatnonzero(a):
 def argwhere(a):
     a = asarray(a)
     if a.ndim == 0:
-        return zeros((int(bool(a.item())), 0), intp)
+        return zeros((int(_builtins.bool(a.item())), 0), intp)
     nz = nonzero(a)
     return stack(nz, axis=1) if nz else zeros((0, 0), int64)
 
 
 def _stable(kind, stable):
     # (object and string argsort use NumPy's introsort by default)
-    return bool(stable) or kind in ("stable", "mergesort")
+    return _builtins.bool(stable) or kind in ("stable", "mergesort")
 
 
 def sort(a, axis=-1, kind=None, order=None, *, stable=None):
@@ -10256,7 +10256,7 @@ def genfromtxt(fname, dtype=float, comments="#", delimiter=None, skip_header=0, 
         if not fields:
             continue
         rows.append((k + 1, [f.strip() for f in fields]))
-    found = bool(rows)
+    found = _builtins.bool(rows)
     if skip_footer > 0:
         rows = rows[:-skip_footer] if skip_footer < len(rows) else []
     if not rows:
