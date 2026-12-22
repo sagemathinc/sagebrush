@@ -182,36 +182,27 @@ export class NotebookHistory extends PatchHistory {
   }
   // A peer saved these while its history was loading. Wait until our
   // editor actually builds on them before taking over the recording.
-  queueSaved(doc, base) {
-    if (!this.session) return;
-    const pending = this.peerSaves ??= [];
-    const last = pending.at(-1);
-    const before = toRecords(base);
-    if (last && (last.rev + 1 !== doc.rev || !last.after.isEqual(before))) pending.length = 0;
-    pending.push({ before, after: toRecords(doc), rev: doc.rev });
+  queueSaved(doc, base, autosaveId) {
+    if (!this.session || !autosaveId) return;
+    (this.peerSaves ??= []).push({ doc: fromRecords(toRecords(doc)), base, meta: { autosaveId } });
   }
-  recordSaved(base) {
-    const pending = this.peerSaves;
-    this.peerSaves = null;
-    if (!pending?.length || base.noVersions || !pending.at(-1).after.isEqual(toRecords(base))) return;
-    // Only take a continuous chain from the committed head to the exact
-    // snapshot we opened or edited. A peer may have caught up meanwhile.
-    const head = this.committed();
-    // Returning to the opening text is a real edit. A matching final
-    // value alone cannot tell us how many revisions were kept. Match
-    // the longest ordered prefix ending at the current history head.
-    const times = this.editTimes();
-    let start = Math.min(pending.length, times.length);
-    for (; start > 0; start--) {
-      if (!head.isEqual(pending[start - 1].after)) continue;
-      let j = start - 1;
-      while (j >= 0 && this.valueAt(times[times.length - start + j]).isEqual(pending[j].after)) j--;
-      if (j < 0) break;
+  // Different tabs can deliver the same save via the editor, its store
+  // and the history channel. Only an explicit patch id acknowledges it.
+  recordBatch(edits, seen = new Set()) {
+    if (!edits.length) return;
+    for (const time of this.editTimes()) {
+      const id = this.metaOf(time)?.autosaveId;
+      if (id) seen.add(id);
     }
-    if (!start && !head.isEqual(pending[0].before)) return;
-    for (let i = start; i < pending.length; i++) {
-      if (!this.committed().isEqual(pending[i].before)) break;
-      this.commit(pending[i].after);
+    let prior;
+    for (const edit of edits) {
+      const id = edit.meta?.autosaveId;
+      if (!id || !seen.has(id)) {
+        // Fast consecutive flushes can share a synced base until storage catches up.
+        this.record(edit.doc, prior?.base === edit.base ? prior.doc : edit.base, edit.meta);
+        if (id) seen.add(id);
+      }
+      prior = edit;
     }
   }
   /** Record what was typed on this page as a version (nothing if nothing was): `base` is the document the page's
@@ -231,7 +222,11 @@ export class NotebookHistory extends PatchHistory {
       pending.edits.push({ doc: toRecords(doc), before, meta });
       return null;
     }
-    if (this.peerSaves) this.recordSaved(base);
+    if (this.peerSaves) {
+      const edits = this.peerSaves;
+      this.peerSaves = null;
+      this.recordBatch(edits);
+    }
     return this.commit(this.mergedWith(doc, base), meta);
   }
   /** The head with what `doc` changed from `base` merged in (record's version, before it is committed). */

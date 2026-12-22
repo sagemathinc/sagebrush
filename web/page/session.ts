@@ -15,46 +15,63 @@ export type PageContext = Record<string, any>;
 // wait for a peer and closing the saving tab removes the advertisement.
 function pendingSaves(id: string) {
   const name = "sagebrush-history-loading:" + id;
-  const saves: any[] = [];
+  const owner = crypto.getRandomValues(new Uint32Array(4)).join("-");
+  const saves: any[] = [], incoming: any[] = [];
   let channel: BroadcastChannel | undefined, release: (() => void) | undefined;
-  const stores = new Set<any>();
-  function saved(doc: any, base: any) {
+  const stores = new Map<any, () => void>();
+  function saved(doc: any, base: any, autosaveId: string) {
+    if (!autosaveId) return;
     if (!channel && navigator.locks && typeof BroadcastChannel === "function") {
       channel = new BroadcastChannel(name);
       channel.onmessage = ({ data }) => {
-        if (typeof data?.request === "string") channel?.postMessage({ reply: data.request, saves });
+        if (typeof data?.request === "string") channel?.postMessage({ reply: data.request, owner, saves });
       };
       const done = new Promise<void>(resolve => { release = resolve; });
-      void navigator.locks.request(name, { mode: "shared" }, () => done).catch(() => {});
+      void navigator.locks.request(name + ":" + owner, { mode: "shared" }, () => done).catch(() => {});
     }
     const cells = doc.cells.map(({ id, code, type, attachments }: any) =>
       ({ id, code, type, ...(type === "markdown" ? { attachments } : {}) }));
-    saves.push({ base, doc: { mode: doc.mode, cells }, rev: doc.rev });
+    saves.push({ meta: { autosaveId }, base, doc: { mode: doc.mode, cells }, rev: doc.rev });
   }
   return {
     attach(store: any) {
       if (!store?.loadRecord || store.journaled) return;
-      stores.add(store);
+      if (stores.has(store)) return;
+      stores.set(store, store.subscribe((doc: any, base: any, autosaveId: string) => {
+        if (base && autosaveId) incoming.push({ doc, base, rev: doc.rev, meta: { autosaveId } });
+      }));
       store.pendingHistorySave = saved;
     },
+    hasPending() { return saves.length || incoming.length; },
+    ordered(previous: any[]) {
+      return [...previous, ...incoming, ...saves].sort((a, b) => a.rev - b.rev);
+    },
     close() {
-      for (const store of stores) if (store.pendingHistorySave === saved) delete store.pendingHistorySave;
+      for (const [store, off] of stores) {
+        off();
+        if (store.pendingHistorySave === saved) delete store.pendingHistorySave;
+      }
       channel?.close();
       release?.();
     },
     async previous(): Promise<any[]> {
-      if (saves.length || !navigator.locks || typeof BroadcastChannel !== "function") return [];
+      if (!navigator.locks || typeof BroadcastChannel !== "function") return [];
       const { held } = await navigator.locks.query();
-      if (!held?.some(lock => lock.name === name)) return [];
+      const peers = new Set(held?.flatMap(lock => lock.name?.startsWith(name + ":") ? [lock.name.slice(name.length + 1)] : []));
+      peers.delete(owner);
+      if (!peers.size) return [];
       const peer = new BroadcastChannel(name);
-      const request = crypto.randomUUID();
+      const request = owner;
       try {
         return await new Promise<any[]>(resolve => {
-          const timeout = setTimeout(() => resolve([]), 1000);
+          const replies: any[] = [];
+          const timeout = setTimeout(() => resolve(replies), 1000);
           peer.onmessage = ({ data }) => {
-            if (data?.reply !== request || !Array.isArray(data.saves)) return;
+            if (data?.reply !== request || !Array.isArray(data.saves) || !peers.delete(data.owner)) return;
+            replies.push(...data.saves);
+            if (peers.size) return;
             clearTimeout(timeout);
-            resolve(data.saves);
+            resolve(replies);
           };
           peer.postMessage({ request });
         });
@@ -93,8 +110,8 @@ export function pageSession(p: PageContext) {
     p.nbHistory = h;
     p.kernels.get(id)?.journal?.flushPending(id);
     const off = h.on(() => { if (!p.ttEl.hidden) p.ttRefresh(false); });
-    const unsubscribe = !nbJournal && p.nb.store?.subscribe?.((doc: any, base: any) => {
-      if (base) h.queueSaved(doc, base);
+    const unsubscribe = !nbJournal && p.nb.store?.subscribe?.((doc: any, base: any, autosaveId: string) => {
+      if (base) h.queueSaved(doc, base, autosaveId);
     });
     nbHistoryOff = () => { off(); if (unsubscribe) unsubscribe(); };
     if (!p.ttEl.hidden) p.ttRefresh(true);
@@ -123,7 +140,10 @@ export function pageSession(p: PageContext) {
     if (!entry) {
       const queue = [{ doc: p.nb.snapshot(), base: "head" }];
       const saves = pendingSaves(id);
-      const ready = openHistory(id, queue, saves).finally(() => { saves.close(); loading.delete(id); });
+      const ready = openHistory(id, queue, saves).finally(() => {
+        if (loading.get(id)?.queue === queue) loading.delete(id);
+        saves.close();
+      });
       entry = { queue, ready, saves };
       loading.set(id, entry);
     } else if (entry.queue.length === 1) {
@@ -134,14 +154,16 @@ export function pageSession(p: PageContext) {
     return entry.ready;
   }
   async function openHistory(id: string, queue: any[], saves: ReturnType<typeof pendingSaves>) {
-    // Listen even while the history DB opens. A version another tab
-    // commits now cannot cover any edits we queue after hearing about it.
-    const observed = new Map<string, number>();
-    const off = p.IdbPatchStore && new p.IdbPatchStore(null, id).subscribe((env: any) => observed.set(env.time, queue.length));
+    // History broadcasts may arrive before our database is ready.
+    const observed = { advanced: false, ids: new Set<string>() };
+    const off = p.IdbPatchStore && new p.IdbPatchStore(null, id).subscribe((env: any) => {
+      observed.advanced = true;
+      if (env.meta?.autosaveId) observed.ids.add(env.meta.autosaveId);
+    });
     try { await loadHistory(id, queue, observed, saves); }
     finally { off?.(); }
   }
-  async function loadHistory(id: string, queue: any[], observed: Map<string, number>, saves: ReturnType<typeof pendingSaves>) {
+  async function loadHistory(id: string, queue: any[], observed: { advanced: boolean; ids: Set<string> }, saves: ReturnType<typeof pendingSaves>) {
     const shown = () => p.current.id === id && p.historyQueue === queue;
     const needed = () => shown() || queue.length > 1;
     const hdb = await p.historyDbReady;
@@ -153,55 +175,41 @@ export function pageSession(p: PageContext) {
     }
     const store = new p.IdbPatchStore(hdb, id);
     const before = await store.latestVersionTime();
-    let NotebookHistory: any, toRecords: any;
-    try { ({ NotebookHistory, toRecords, textHash: p.textHashFn } = await p.loadHistory()); } catch (e) { return console.warn("history:", e); }
+    let NotebookHistory: any;
+    try { ({ NotebookHistory, textHash: p.textHashFn } = await p.loadHistory()); } catch (e) { return console.warn("history:", e); }
     if (!needed()) return;
     // (one history of a notebook per tab: an agent's write's own, opened while the page didn't show it, closed first)
     await p.agentHistoryIdle?.(id);
     if (!needed()) return;
     const previous = await saves.previous().catch(() => []);
-    const h = new NotebookHistory(store);
-    await h.init();
-    if (!needed()) return h.close();
-    // Never apply an old opening snapshot to a newer head. A later
-    // committed version can already include a prefix of our saves (e.g.
-    // the other tab opened on the last one). Only merge the remaining
-    // edits, each from its own base. Older repeated text does not count.
-    const edits = queue.splice(0);
-    const times: string[] = h.editTimes();
-    let first = times.lastIndexOf(before) + 1;
-    if (observed.size) {
-      const seen = times.findIndex(t => observed.has(t));
-      if (seen >= 0) first = Math.min(first, seen);
-    }
-    let start = 0;
-    if (first < times.length) {
-      start = 1;
-      // Only a contiguous prefix already recorded in order can be
-      // acknowledged. Do not merge a superseded edit into a newer head.
-      for (let i = first; i < times.length && start < edits.length; i++) {
-        const time = times[i], limit = observed.get(time) ?? edits.length;
-        if (start < limit && h.valueAt(time).isEqual(toRecords(edits[start].doc))) start++;
+    // Two loaders can finish together with the same handed-off ids.
+    // Serialize reading and appending that batch until it is visible to
+    // the next loader. The editor remains usable while appends drain.
+    const replay = async () => {
+      const h = new NotebookHistory(store);
+      await h.init();
+      if (!needed()) return h.close();
+      const [opening, ...local] = queue.splice(0);
+      const ordered = saves.ordered(previous);
+      // A fresh notebook starts at the first save's base, even if we opened
+      // on a later save. Never replay an old opening over a newer head.
+      if (!h.head() || (!ordered.length && !observed.advanced && h.head() === before)) {
+        const doc = ordered[0]?.base ?? opening.doc;
+        h.record(doc, h.docOfHead(), p.agentMissed?.(id, h.missedKey?.(doc)) ?? undefined);
       }
-      // A newer save can also arrive without a cooperating peer. Its
-      // predecessor must not be merged into it as a concurrent edit.
-      const limit = observed.get(times.at(-1)!) ?? edits.length;
-      while (start < limit && !h.committed().isEqual(toRecords(edits[start].base))) start++;
-    } else if (previous.length) {
-      for (const { doc, base, rev } of previous) h.queueSaved({ ...doc, rev }, base);
-      h.recordSaved(edits[0].doc);
-    }
-    let prior = edits[start - 1];
-    for (const { doc, base } of edits.slice(start)) {
-      // (the open's own version, of the notebook as stored: an agent's change whose version was missed, when it is that,
-      // recorded as the agent's (S6, agent-history.ts takeMissed))
-      if (base === "head") h.record(doc, h.docOfHead(), p.agentMissed?.(id, h.missedKey?.(doc)) ?? undefined);
-      // Multiple flushes can share the same synced base until storage catches up.
-      else h.record(doc, prior?.base === base ? prior.doc : base);
-      prior = { doc, base };
-    }
-    if (shown()) showHistory(id, h);
-    else h.close();
+      // Store revisions order the handoff across tabs. Still-unwritten
+      // local flushes follow in page order, with their original bases.
+      h.recordBatch([...ordered, ...local], observed.ids);
+      // A return while the appends drain needs a new queue.
+      loading.delete(id);
+      if (shown()) showHistory(id, h);
+      else h.close();
+    };
+    if (!navigator.locks || (!previous.length && !saves.hasPending())) return replay();
+    await navigator.locks.request("sagebrush-history-replay:" + id, async () => {
+      await replay();
+      await store.appending;
+    });
   }
   // (a read-only tab that became the writer: reopened as it, quietly (focus takeover: the tab in use writes), the
   // reader's place kept: the scroll, the cell that had the focus and where in it (board's 2); then what was typed
