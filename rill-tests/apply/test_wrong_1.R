@@ -111,3 +111,6 @@ print(lm(mpg ~ wt, mtcars), quote = TRUE); print(lm(mpg ~ wt, mtcars), right = T
 print(list("a", c("a", "bbb"), list(z = c("q", "longer"), m = matrix(c("a", "bb"), 2)), c(a = "x", bb = NA), 1:3), right = TRUE)
 #-- print-right-factor
 print(factor(1:3), right = TRUE); print(factor(c("a", "bbb", NA)), right = TRUE); print(setNames(factor(c("a", "bbb")), c("x", "yyyyy")), right = TRUE)
+#-- filter-labels
+Filter(function(...) all(rbind(...) > 1), 1:3); Filter(cbind, 0:2)
+Filter(function(...) { print(rbind(...)); print(names(data.frame(...))); print(table(...)); TRUE }, 1:2)

@@ -245,6 +245,12 @@
    "status": 0,
    "stderr": "",
    "stdout": "[1] 1 2 3\nLevels: 1 2 3\n[1]    a  bbb <NA>\nLevels: a bbb\n    x yyyyy \n    a   bbb \nLevels: a bbb\n"
+  },
+  {
+   "id": "filter-labels",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 2 3\n[1] 1 2\n     [,1]\n[1,]    1\n[1] \"X..i..\"\n\n1 \n1 \n     [,1]\n[1,]    2\n[1] \"X..i..\"\n\n2 \n1 \n[1] 1 2\n"
   }
  ],
  "file": "rill-tests/apply/test_wrong_1.R",

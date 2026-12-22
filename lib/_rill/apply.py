@@ -498,7 +498,7 @@ def _filter(sess, call, vals):
     with mem.reserve(len(values), kind, (len(values), "character") if names is not None else (0, "list")):
         selected, kept_names = [], []
         for i in range(len(values)):
-            keep = yield _invoke(target, [(None, _element(values, i))])
+            keep = yield _invoke(target, [(None, _element(values, i))], written=FUN_ARGS)
             if (isinstance(keep, RVector) and keep.type in ("logical", "integer", "double") and len(keep) == 1
                     and (keep.data[0] is None or keep.data[0] != keep.data[0])):
                 continue
