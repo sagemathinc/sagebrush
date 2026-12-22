@@ -21,7 +21,7 @@ from copy import copy, deepcopy  # (globals in Sage)
 __all__ = [
     "AbelianGroup", "GL", "MatrixGroup", "Sp",
     # permutation groups (Sagebrush's engine)
-    "PermutationGroup", "PermutationGroupElement", "SymmetricGroup", "AlternatingGroup",
+    "GroupAlgebra", "PermutationGroup", "PermutationGroupElement", "SymmetricGroup", "AlternatingGroup",
     "CyclicPermutationGroup", "DihedralGroup", "MathieuGroup", "PSL", "PGL", "KleinFourGroup", "TransitiveGroup", "TransitiveGroups",
     "AffineSpace", "Curve",
     # modular forms and elliptic curves (Sagebrush's engines)
