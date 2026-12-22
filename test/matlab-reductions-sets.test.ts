@@ -108,6 +108,9 @@ test("set functions: NaN in its place, each distinct; complex values with a NaN 
     "isequal(second(@() union([3 NaN 1], [NaN 2])), [3; 1; 2])",
     "numel(unique([complex(NaN, 1) complex(NaN, 1)], 'TreatMissingAsDistinct', false)) == 1 && numel(unique([complex(NaN, 1) complex(NaN, 1)])) == 2",
     "isequal(unique([1i 1 -1 1i 0]), [0 1 1i -1]) && isequal(union(0, 1i, 'stable'), [0 1i]) && isequal(unique([1i; 1i], 'rows'), 1i)",
+    // (a real input with a complex one)
+    "isequal(intersect([1 2], [2 1i]), 2) && isequal(setdiff([1 2], [2 1i]), 1) && isequal(setdiff([2 1i], [1 2]), 1i) && isequal(union([1 2], [1 1i]), [1 1i 2])",
+    "isequal(union([1 2; 3 4], [1 2; 1i 1], 'rows'), [1 2; 1i 1; 3 4])",
   ]);
 });
 

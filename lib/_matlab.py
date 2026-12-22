@@ -13649,6 +13649,14 @@ def _set_keys(items, base=None):
     return keys, lost
 
 
+def _set_complex(A, B):
+    """the items of two inputs, all made complex when either input is: a real number's key is not its complex equal's"""
+    if any(type(e) is complex for v in (A, B) for x in v[:1] for e in (x if type(x) is tuple else (x,))):
+        cx = lambda x: tuple(complex(e) for e in x) if type(x) is tuple else complex(x)
+        return [cx(x) for x in A], [cx(x) for x in B]
+    return A, B
+
+
 def _set_class(op, a, b):
     """the class of a set function's result, as the pages say: with a double, the other numeric class or char, but
     double for logical; a string array with other text. Other pairs don't combine"""
@@ -13731,6 +13739,7 @@ def _setfn(nargout, op, a, b, opts):
     B = items(b) if b is not None else []
     if rows and b is not None and _dims(a)[1] != _dims(b)[1] and (_numel(a) and _numel(b)):
         raise _err("%s: with 'rows', the inputs must have the same number of columns." % op)
+    A, B = _set_complex(A, B)
     KA, ma = _set_keys(A, 0 if distinct else None)
     KB, mb = _set_keys(B, len(A))
     # (the first occurrence, as since R2013a; 'legacy' and unique's 'last': the last)
@@ -13840,9 +13849,7 @@ def ismember_s(nargout, a, s, *opts):
         shape = (len(A), 1)
         if A and S and len(A[0]) != len(S[0]):
             raise _err("ismember: with 'rows', the inputs must have the same number of columns.")
-    if any(type(e) is complex for v in (A, S) for x in v[:1] for e in (x if type(x) is tuple else (x,))):
-        cx = lambda x: tuple(complex(e) for e in x) if type(x) is tuple else complex(x)
-        A, S = [cx(x) for x in A], [cx(x) for x in S]
+    A, S = _set_complex(A, S)
     KA, ma = _set_keys(A)
     KS, ms = _set_keys(S)
     # (Locb: the lowest index, or with "legacy" the highest, as R2012b gave; a missing value is a member of nothing)
