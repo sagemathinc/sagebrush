@@ -24,11 +24,6 @@
   "owner": "Galois groups and permutation groups (engine/galois, engine/group)",
   "reason": "maximal subgroups (a word, not a limit), saturating byte counts for the memory ledger (whose reservation refuses what cannot fit), sentinels and float maxima: computations, not limits"
  },
- "engine/galois/src/prove.rs :: orbit_proof :: t.iter().enumerate().filter(|(_, c)| !c.is_zero()).map(|(jj, c)| log2_bound(c) + jj as f64 * lr).fold(f64::NEG_INFINITY, f64::max) + terms.log2() #0": {
-  "class": "none",
-  "owner": "Galois groups and permutation groups (engine/galois, engine/group)",
-  "reason": "maximal subgroups (a word, not a limit), saturating byte counts for the memory ledger (whose reservation refuses what cannot fit), sentinels and float maxima: computations, not limits"
- },
  "engine/galois/src/prove.rs :: search_structure :: if orbit_id[s as usize] == u32::MAX { #0": {
   "class": "none",
   "owner": "Galois groups and permutation groups (engine/galois, engine/group)",
@@ -43,5 +38,10 @@
   "class": "none",
   "owner": "Galois groups and permutation groups (engine/galois, engine/group)",
   "reason": "maximal subgroups (a word, not a limit), saturating byte counts for the memory ledger (whose reservation refuses what cannot fit), sentinels and float maxima: computations, not limits"
+ },
+ "engine/galois/src/prove.rs :: tsch_log2 :: t.iter().enumerate().filter(|(_, c)| !c.is_zero()).map(|(jj, c)| log2_bound(c) + jj as f64 * lr).fold(f64::NEG_INFINITY, f64::max) + terms.log2() #0": {
+  "class": "none",
+  "owner": "Galois groups and permutation groups (engine/galois, engine/group)",
+  "reason": "a float maximum in a bound for the generator's precision: a computation, not a limit"
  }
 }
