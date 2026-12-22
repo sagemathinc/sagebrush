@@ -50,7 +50,7 @@ def _arg_wlen_as_expected(value):
     if value is None:
         # (no window: the whole signal)
         value = -1
-    elif 1 < value:
+    elif _greater(value, 1):
         # (SciPy rounds up a Python float or a float64, then converts as
         # np.intp does: a float32, a 0-d array, a Fraction or Decimal truncate)
         if isinstance(value, float) and (not isinstance(value, np.generic) or isinstance(value, np.float64)):
@@ -59,6 +59,42 @@ def _arg_wlen_as_expected(value):
     else:
         raise ValueError(f"`wlen` must be larger than 1, was {value}")
     return value
+
+
+def _is_complex(value):
+    """Is value a NumPy complex number or array?  (Not a Python complex, which
+    has no order: SciPy's comparisons raise TypeError for it.)"""
+    return isinstance(value, (np.ndarray, np.generic)) and value.dtype.kind == "c"
+
+
+def _held(value):
+    """The NumPy complex number a 0-d object array holds, any other value itself."""
+    if isinstance(value, np.ndarray) and value.ndim == 0 and isinstance(value[()], np.complexfloating):
+        return value[()] if value.dtype == object else value
+    return value
+
+
+def _less(value, bound):
+    """value < bound, a real number: as NumPy orders complex numbers, by the
+    real part and then by the imaginary one.  A NaN imaginary part makes the
+    comparison False for an array, not for a scalar."""
+    value = _held(value)
+    if not _is_complex(value):
+        return value < bound
+    re, im = value.real, value.imag
+    if isinstance(value, np.ndarray):
+        return ((re < bound) & (im == im)) | ((re == bound) & (im < 0))
+    return re < bound or (re == bound and im < 0)
+
+
+def _greater(value, bound):
+    value = _held(value)
+    if not _is_complex(value):
+        return bound < value
+    re, im = value.real, value.imag
+    if isinstance(value, np.ndarray):
+        return ((bound < re) & (im == im)) | ((re == bound) & (0 < im))
+    return bound < re or (re == bound and 0 < im)
 
 
 def _scalar(value):
@@ -70,14 +106,27 @@ def _scalar(value):
     return value
 
 
+def _array_float(value):
+    """float(value) of an array, 0-d: its item's float, so a string's number
+    is read and a complex number is a TypeError (a NumPy complex number in an
+    object array is itself, and cast)."""
+    number = _scalar(value)
+    return float(number if value.dtype == object else number.item())
+
+
 def _np_intp(value):
     """np.intp(value): a NumPy float out of range (or not finite) becomes the
     smallest intp with NumPy's cast warning, a NumPy unsigned integer wraps."""
-    value = _scalar(value)
-    if isinstance(value, np.complexfloating):
+    held = isinstance(value, np.ndarray) and value.dtype == object
+    value = _held(value)
+    if _is_complex(value):
         _warnings.warn("Casting complex values to real discards the imaginary part", np.exceptions.ComplexWarning,
                        stacklevel=4)
-        value = value.real
+        value = np.asarray(value).real
+    value = _scalar(value)
+    if held:
+        # (its int(), with Python's errors)
+        return _intp(value)
     if isinstance(value, np.unsignedinteger):
         value = int(value)
         return value - 2 ** 64 if 2 ** 63 <= value else value
@@ -99,7 +148,8 @@ def _intp(value):
 
 def _real(value):
     """A float argument of SciPy's compiled peak functions (a C double)."""
-    value = _scalar(value)
+    if isinstance(value, np.ndarray):
+        return _array_float(value)
     if isinstance(value, np.complexfloating):
         _warnings.warn("Casting complex values to real discards the imaginary part", np.exceptions.ComplexWarning,
                        stacklevel=4)
@@ -365,7 +415,7 @@ def find_peaks(x, height=None, threshold=None, distance=None, prominence=None, w
     holding what the conditions given computed.
     """
     x = _arg_x_as_expected(x)
-    if distance is not None and distance < 1:
+    if distance is not None and _less(distance, 1):
         raise ValueError("`distance` must be greater or equal to 1")
 
     peaks, left_edges, right_edges = _local_maxima_1d(x)

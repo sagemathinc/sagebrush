@@ -297,6 +297,33 @@ for name, x, peak, prominence in (("steep", [0, 2, 0], 1, -1.0), ("flat", [1, 1,
     show("data-below-0-" + name, lambda: peak_widths(x, [peak], prominence_data=(
         np.array([prominence]), np.array([0]), np.array([len(x) - 1]))))
 
+# A NumPy complex wlen or distance: compared as NumPy orders complex numbers
+# (the real part, then the imaginary), then cast to its real part with a
+# ComplexWarning.  A Python complex has no order, and a 0-d complex array is
+# no C double (distance).  A 0-d object array is the number it holds.
+def held(v):
+    a = np.empty((), dtype=object)
+    a[()] = v
+    return a
+
+
+for name, v in (("128", np.complex128(3)), ("64", np.complex64(3 + 2j)), ("2.5", np.complex128(2.5)),
+                ("half", np.complex128(0.5)), ("half-im", np.complex128(0.5 + 9j)), ("1", np.complex128(1)),
+                ("1-below", np.complex128(1 - 1j)), ("1-above", np.complex128(1 + 1j)),
+                ("nan", np.complex128(complex(np.nan, 0))), ("nan-im", np.complex128(complex(3, np.nan))),
+                ("nan-im-half", np.complex128(complex(0.5, np.nan))), ("inf", np.complex128(complex(np.inf, 0))),
+                ("0d-nan-im", np.array(complex(3, np.nan))), ("0d-nan-im-half", np.array(complex(0.5, np.nan))),
+                ("0d-1-below", np.array(1 - 1j)), ("0d-1-above", np.array(1 + 1j)), ("0d-1", np.array(1 + 0j)),
+                ("0d", np.array(3 + 0j)), ("0d-64", np.array(3 + 1j, np.complex64)), ("1d", np.array([3 + 0j])),
+                ("1d-half", np.array([0.5 + 0j])), ("1d-two", np.array([3 + 0j, 3])), ("python", 3 + 0j),
+                ("object", held(np.complex128(3 + 1j))), ("object-half", held(np.complex64(0.5))),
+                ("object-python", held(3 + 0j)), ("object-uint64", held(np.uint64(2 ** 63))),
+                ("object-inf", held(np.float32(np.inf))), ("object-float", held(np.float32(3.5)))):
+    show("complex-distance-" + name, lambda: find_peaks([0, 1, 0, 3, 1, 2, 0], distance=v))
+    show("complex-wlen-" + name, lambda: peak_prominences(y, [2], wlen=v))
+    show("complex-wlen-fp-" + name, lambda: find_peaks(y, prominence=0, wlen=v))
+    show("complex-wlen-widths-" + name, lambda: peak_widths(y, [2], wlen=v))
+
 # The warning's class, as SciPy names it
 with warnings.catch_warnings(record=True) as ws:
     warnings.simplefilter("always")
