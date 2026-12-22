@@ -320,7 +320,7 @@ DEPS = {
     '_sage_families': ('_sage_combinat', '_sage_enumerated'),
     '_sage_ff': ('_sage_frac',),
     '_sage_ffmat': ('_sage_ff',),
-    '_sage_graph': ('_sage_combinat', '_sage_graph_search', 'sage_plot'),
+    '_sage_graph': ('_sage_combinat', '_sage_graph_search', 'sage_permgroup', 'sage_plot'),
     '_sage_hmf': ('_sage_lang',),
     '_sage_poly': ('_sage_frac',),
     'sage_plot_fields': ('sage_plot',),
