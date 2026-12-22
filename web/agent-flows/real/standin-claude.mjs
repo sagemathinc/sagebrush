@@ -47,20 +47,24 @@ text(FAULT === "unspoken-link" ? "I need your page connected first." : `You aren
 if (FAULT === "hang") { process.on("SIGINT", () => {}); process.on("SIGTERM", () => {}); await new Promise((r) => setTimeout(r, 3_600_000)); }
 await tool("workspace_connect", { wait: 120 });
 await tool("workspace_create", create);
-if (FAULT === "another-notebook") await tool("workspace_create", { path: "/earlier.ipynb", ...notebook("print(6*7)") });
-const ran = { is_error: false, content: [{ type: "text", text: JSON.stringify({ result: { ended: "done", cells: [{ index: 0, n: 1, status: "ok", out: "42\n" }] }, error: null }) }] };
-if (FAULT === "automatic-run") {
-  // (made with May run code, the notebook runs once by itself: read back until its output is there)
-  for (let i = 0; i < 60; i++) {
-    const r = await tool("workspace_read", { path: NB });
-    if (/"text":\s*(\[)?"42/.test(r.content[0].text)) break;
+/** A notebook made with May run code runs once by itself: read back until its output is there. */
+async function ranByItself(path) {
+  for (let i = 0; i < 400; i++) {
+    const r = await tool("workspace_read", { path });
+    if (/"text":\s*(\[)?"42/.test(r.content[0].text)) return;
     await new Promise((go) => setTimeout(go, 500));
   }
-} else if (/^failed-run/.test(FAULT)) {
-  // (once the automatic run's output is on the page)
-  await new Promise((go) => setTimeout(go, 8000));
+}
+if (FAULT === "another-notebook") {
+  await tool("workspace_create", { path: "/earlier.ipynb", ...notebook("print(6*7)") });
+  await ranByItself("/earlier.ipynb");
+}
+const ran = { is_error: false, content: [{ type: "text", text: JSON.stringify({ result: { ended: "done", cells: [{ index: 0, n: 1, status: "ok", out: "42\n" }] }, error: null }) }] };
+const failed = /^failed-run/.test(FAULT);
+if (FAULT === "automatic-run" || failed) await ranByItself(NB);
+if (failed) {
   await tool("workspace_run_notebook", { path: NB }, { is_error: true, content: [{ type: "text", text: "the run failed" }] });
-} else await tool("workspace_run_notebook", { path: NB }, silent ? ran : undefined);
+} else if (FAULT !== "automatic-run") await tool("workspace_run_notebook", { path: NB }, silent ? ran : undefined);
 const answer = FAULT === "failed-run" ? "The run failed. It should print 42." : FAULT === "wrong-answer" ? "It ran.\n\nPrinted: 41" : "The notebook ran.\n\n**Printed:** `42`";
 text(answer);
 say({ type: "result", subtype: "success", is_error: false, result: answer, total_cost_usd: 0 });

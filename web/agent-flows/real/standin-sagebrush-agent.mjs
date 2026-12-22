@@ -53,8 +53,19 @@ if (FAULT === "no-proposal") await sleep(3_600_000);
 const one = `## ${title}\n\nSquares: ${squares}`;
 // (an earlier run's cell proposed again, or in the notebook already: what a check of the whole preview would find)
 const earlier = FAULT === "earlier-cell-proposed" ? [YESTERDAY] : [];
-await round(t.task, 1, withCells(base, ...earlier, one), { "propose-running": "running", "propose-error": "error" }[FAULT]);
+// (a first proposal, then another in the same turn: the one the person reviews is "round 2" already)
+if (FAULT === "proposes-twice") {
+  turn(t.task, { type: "turn_started" });
+  for (const p of ["a", "b"]) {
+    turn(t.task, { type: "tool_call_started", call: p, tool: "tool", name: "propose", summary: "" });
+    await H.propose(t.task, { [DOC]: withCells(base, p === "a" ? `## ${title}` : one) });
+    turn(t.task, { type: "tool_call_finished", call: p, status: "ok", duration_ms: 5 });
+    await sleep(500);
+  }
+  turn(t.task, { type: "turn_finished", outcome: "completed" });
+} else await round(t.task, 1, withCells(base, ...earlier, one), { "propose-running": "running", "propose-error": "error" }[FAULT]);
 while (!H.asks.length) await sleep(50);
+if (FAULT === "proposes-twice") await sleep(3000); // (at work on what was asked)
 const missing = FAULT === "earlier-run" || FAULT === "earlier-cell-proposed";
 await round(t.task, 2, withCells(base, ...earlier, missing ? one : `${one}\n\nCubes: ${cubes}`));
 if (FAULT === "lost-merge") {

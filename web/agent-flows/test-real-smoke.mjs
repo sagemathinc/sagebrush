@@ -7,50 +7,66 @@
 import { spawn } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { chmodSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { constants, tmpdir } from "node:os";
 import { join } from "node:path";
 import { sleep, startSite } from "./harness.mjs";
 
 const here = new URL(".", import.meta.url).pathname, real = join(here, "real");
-const AT_ONCE = Number(process.env.AT_ONCE ?? 3);
-const M = [join(real, "mcp-dev-smoke.mjs")], T = [join(real, "task-dev-smoke.mjs")];
-// (an error nothing catches, with an agent running)
-const THROWS = ["--input-type=module", "-e", `import { launchAgent } from ${JSON.stringify(join(real, "smoke.mjs"))};
-  launchAgent("node", () => ["--input-type=module", "-e", ${JSON.stringify(`import(${JSON.stringify(join(real, "standin-package.mjs"))}).then((m) => m.leaveBehind()); setInterval(() => {}, 1000);`)}]);
-  setTimeout(() => { throw new Error("nothing catches this"); }, 3000);`];
-// (name: the scenario, the stand-in's SMOKE_FAULT, and the FAIL lines the run must have, exactly those; none: it passes)
+const AT_ONCE = Number(process.env.AT_ONCE ?? 5);
+const M = [join(real, "mcp-dev-smoke.mjs")], T = [join(real, "task-dev-smoke.mjs")], L = [join(real, "standin-launch.mjs")];
+/** The bound of a whole run, for one that never ends: far more than any takes. What a run waits for is a state, never a
+ *  time: a short wait below starts at the state it is about, and is for something that never comes. */
+const OUTER_MS = 300_000;
+/** How soon a run must end once Chrome is killed or it is told to stop: well under the 240 s it gives a proposal. */
+const SOON_MS = 60_000;
+/** The repository's own list of the variables that send an agent elsewhere, and an API key and token; then what stays. */
+const ELSEWHERE = [.../^ENDPOINT_VARS = \(([^)]*)\)/m.exec(readFileSync(join(here, "../../engine/py/python/sagebrush/remote/agent_runtime.py"), "utf8"))[1].matchAll(/"(\w+)"/g)].map((m) => m[1]);
+const NAMES = [...ELSEWHERE, "ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN", "ANTHROPIC_MODEL", "CLAUDE_CODE_OAUTH_TOKEN", "CLAUDE_CONFIG_DIR"];
+// (name: the program, the stand-in's SMOKE_FAULT, and the FAIL lines the run must have, exactly those; none: it passes.
+//  `at`: the output after which, and once what the stand-in leaves behind is there, `chrome` is sent to its Chrome or
+//  `signal` to it; `says`: what it must print; `leaves: false`: it leaves nothing behind to be ended)
+const STARTED = "the task started";
 const RUNS = {
-  // (the longest first: it waits out its deadline)
-  "task: Chrome hung while the proposal is awaited": [T, "no-proposal", [/over its 60 s/], { chrome: "SIGSTOP", env: { BUDGET_MS: "60000" }, within: 80 }],
+  "task: Chrome hung while the proposal is awaited": [T, "no-proposal", [/over its 20 s/], { at: STARTED, chrome: "SIGSTOP", env: { DEADLINE_AFTER: "started:20000" } }],
   "mcp: an honest run": [M, "", []],
   "mcp: the automatic run, read back": [M, "automatic-run", []],
   "mcp: the link only in a tool's result": [M, "unspoken-link", [/the agent says a pairing link/]],
-  "mcp: 42 on the page, but not as output": [M, "unrelated-text", [/the person sees/]],
-  "mcp: 42 in another notebook": [M, "another-notebook", [/the person sees/]],
+  "mcp: 42 on the page, but not as output": [M, "unrelated-text", [/the person sees/], { env: { SEEN_MS: "5000" } }],
+  "mcp: 42 in another notebook": [M, "another-notebook", [/the person sees/], { env: { SEEN_MS: "5000" } }],
   "mcp: a failed run, and an answer that says so": [M, "failed-run", [/by the tools' results/, /answer reports the output/]],
   "mcp: a failed run, and an answer that claims 42": [M, "failed-run-claimed", [/by the tools' results/]],
   "mcp: a wrong answer": [M, "wrong-answer", [/answer reports the output/]],
-  "mcp: an agent that hangs": [M, "hang", [/over its 25 s/], { env: { BUDGET_MS: "25000" }, within: 45 }],
+  "mcp: an agent that hangs": [M, "hang", [/over its 5 s/], { env: { DEADLINE_AFTER: "allowed:5000" } }],
   "task: an honest run": [T, "", []],
-  "task: the propose call still running": [T, "propose-running", [/its propose call succeeded/], { env: { STEP_MS: "15000" } }],
-  "task: the propose call failed": [T, "propose-error", [/its propose call succeeded/], { env: { STEP_MS: "15000" } }],
+  "task: an honest run that proposes twice in its first round": [T, "proposes-twice", []],
+  "task: the propose call still running": [T, "propose-running", [/its propose call succeeded/], { env: { SETTLE_MS: "5000" } }],
+  "task: the propose call failed": [T, "propose-error", [/its propose call succeeded/]],
   "task: the change missing, an earlier run's in the notebook": [T, "earlier-run", [/round 2's diff has the asked-for cubes/]],
   "task: the change missing, an earlier run's in the diff": [T, "earlier-cell-proposed", [/round 2's diff has the asked-for cubes/]],
   "task: Merged said, the notebook unchanged": [T, "lost-merge", [/the saved notebook has the new cell/]],
-  "task: Chrome killed while the proposal is awaited": [T, "no-proposal", [/the browser has gone/], { chrome: "SIGKILL", within: 45 }],
-  "task: ended by a signal": [T, "no-proposal", [], { signal: "SIGTERM", code: 143, within: 45 }],
-  "an agent, when the run throws": [THROWS, "", [], { code: 1, within: 30 }],
+  "task: Chrome killed while the proposal is awaited": [T, "no-proposal", [/the browser has gone/], { at: STARTED, chrome: "SIGKILL" }],
+  "task: ended by a signal": [T, "no-proposal", [], { at: STARTED, signal: "SIGTERM", code: 143 }],
+  "agent: the run throws": [L, "throws", [], { at: "", signal: "SIGUSR2", code: 1, says: /^Error: nothing catches this$/m }],
+  "agent: a child with its own environment, its parent ended first": [L, "unmarked", [], { at: "", signal: "SIGUSR2", says: /all of them ended/ }],
+  "agent: a child with its own environment, its parent gone before": [L, "unmarked-orphan", [], { at: "", signal: "SIGUSR2", says: /all of them ended/ }],
+  "agent: its pid another process's by then": [L, "reused-pid", [], { leaves: false, says: /neither other process/ }],
+  "agent: the environment it is given": [L, "environment", [], { leaves: false, env: { SMOKE_NAMES: NAMES.join(" "), ...Object.fromEntries(NAMES.map((n) => [n, "x"])) }, says: /^the agent has: ANTHROPIC_MODEL CLAUDE_CODE_OAUTH_TOKEN CLAUDE_CONFIG_DIR$/m }],
+  // (this test itself, told to stop with a run of its own under way)
+  "this test: ended by a signal": [[import.meta.filename, "mcp: an agent that hangs"], "", [], { at: "", signal: "SIGTERM", code: 143, by: process.execPath }],
 };
 
 let failures = 0;
 const ok = (c, msg, detail) => { console.log((c ? "ok   " : "FAIL ") + msg + (c || detail === undefined ? "" : "\n" + detail)); if (!c) failures++; };
 
-/** The running processes that carry this environment entry, or descend from one that does. */
-function carrying(entry) {
+/** The running processes of a run: with its id in their environment or arguments, or descended from one that has. */
+function carrying(id) {
   const all = [];
   for (const d of readdirSync("/proc").filter((x) => /^\d+$/.test(x))) try {
     const stat = readFileSync(`/proc/${d}/stat`, "utf8"), [state, ppid] = stat.slice(stat.lastIndexOf(")") + 2).split(" ");
-    if (state !== "Z" && state !== "X") all.push({ pid: Number(d), ppid: Number(ppid), cmd: readFileSync(`/proc/${d}/cmdline`, "utf8").replaceAll("\0", " "), has: readFileSync(`/proc/${d}/environ`, "utf8").split("\0").includes(entry) });
+    if (state !== "Z" && state !== "X") {
+      const cmd = readFileSync(`/proc/${d}/cmdline`, "utf8").replaceAll("\0", " ");
+      all.push({ pid: Number(d), ppid: Number(ppid), cmd, has: cmd.includes(id) || readFileSync(`/proc/${d}/environ`, "utf8").split("\0").includes(`SMOKE_TEST_${id}=1`) });
+    }
   } catch {}
   for (let more = true; more; ) { more = false; for (const p of all) if (!p.has && all.some((q) => q.has && q.pid === p.ppid)) p.has = more = true; }
   return all.filter((p) => p.has);
@@ -69,43 +85,66 @@ mcp_server.main()
 chmodSync(mcp, 0o755);
 chmodSync(join(real, "standin-claude.mjs"), 0o755);
 
-async function one(name, [argv, fault, want, { env = {}, within = 150, chrome, signal, code = want.length ? 1 : 0 } = {}]) {
-  const id = randomUUID(), t0 = Date.now();
-  const child = spawn("node", argv, {
+const running = new Set();
+async function one(name, [argv, fault, want, { env = {}, at, chrome, signal, says, leaves = true, by = "node", code = want.length ? 1 : 0 } = {}]) {
+  const id = randomUUID().replaceAll("-", ""), t0 = Date.now();
+  // (the id is a variable's name, so a run inside a run carries both)
+  const child = spawn(by, argv, {
     stdio: ["ignore", "pipe", "pipe"],
-    env: { ...process.env, ORIGIN: site.origin, SMOKE_FAULT: fault, SMOKE_TEST: id, SAGEBRUSH_MCP_WARM_UP: "0", CLAUDE: join(real, "standin-claude.mjs"), MCP: mcp, AGENT: `bun ${join(real, "standin-sagebrush-agent.mjs")}`, ...env },
+    env: { ...process.env, ORIGIN: site.origin, SMOKE_FAULT: fault, SMOKE_ID: id, [`SMOKE_TEST_${id}`]: "1", SAGEBRUSH_MCP_WARM_UP: "0", CLAUDE: join(real, "standin-claude.mjs"), MCP: mcp, AGENT: `bun ${join(real, "standin-sagebrush-agent.mjs")}`, ...env },
   });
-  let out = "", exit = null, seen = 0;
+  let out = "", exit = null;
   for (const s of [child.stdout, child.stderr]) s.on("data", (d) => { out += d; });
   child.on("exit", (c, s) => { exit = c ?? s; });
-  let acted = !(chrome || signal);
-  const carried = () => carrying("SMOKE_TEST=" + id);
-  while (exit === null && Date.now() - t0 < within * 1000) {
-    // (what the stand-in leaves behind, there to be ended: "nothing is left" would else pass with nothing started)
-    if (!seen) seen = carried().filter((p) => p.cmd.includes("setInterval") && p.ppid !== child.pid).length;
-    if (!acted && out.includes("the task started")) {
-      acted = true;
+  child.on("error", (e) => { exit = String(e); });
+  const closed = new Promise((r) => child.on("close", r));
+  const run = { child, carried: () => carrying(id) };
+  running.add(run);
+  // (what the stand-in leaves behind, there to be ended: "nothing is left" would else pass with nothing started. The run
+  //  itself is never it, whatever its arguments)
+  let seen = false, acted = null;
+  while (exit === null && Date.now() - t0 < OUTER_MS && !(acted && Date.now() - acted > SOON_MS + (env.DEADLINE_AFTER ? 60_000 : 0))) {
+    const all = run.carried();
+    seen ||= all.some((p) => p.pid !== child.pid && / left-behind [0-9a-f]+ *$/.test(p.cmd) && !/^sh /.test(p.cmd));
+    if (at !== undefined && !acted && seen && out.includes(at) && exit === null) {
       if (signal) child.kill(signal);
-      else for (const p of carried().filter((x) => x.cmd.includes("sb-real-smoke-chrome-"))) try { process.kill(p.pid, chrome); } catch {}
+      else for (const p of all.filter((x) => x.cmd.includes("sb-real-smoke-chrome-"))) try { process.kill(p.pid, chrome); } catch {}
+      acted = Date.now();
     }
-    await sleep(150);
+    await sleep(200);
   }
-  const took = ((Date.now() - t0) / 1000).toFixed(1), fails = out.split("\n").filter((l) => l.startsWith("FAIL"));
-  await sleep(200);
-  const left = carried();
+  const took = ((Date.now() - t0) / 1000).toFixed(1);
+  if (exit !== null) await Promise.race([closed, sleep(5000)]);
+  const fails = out.split("\n").filter((l) => l.startsWith("FAIL"));
+  let left = run.carried();
+  for (const end = Date.now() + 5000; exit !== null && left.length && Date.now() < end; left = run.carried()) await sleep(200); // (killed ones, going)
   for (const p of left) try { process.kill(p.pid, "SIGKILL"); } catch {}
-  const as = exit === code && acted && fails.length === want.length && want.every((re, i) => re.test(fails[i]));
-  ok(as, `${name}: ${want.length ? "fails, by its own check" : code ? `exits ${code}` : "passes"} (${took} s)`, JSON.stringify({ exit, want: want.map(String), within }) + "\n" + out.slice(-4000));
-  ok(!left.length && seen > 0, `${name}: nothing it started is left`, JSON.stringify({ left, seen }));
+  running.delete(run);
+  if (stopping) return;
+  const as = exit === code && (at === undefined || acted) && fails.length === want.length && want.every((re, i) => re.test(fails[i])) && (!says || says.test(out));
+  ok(as, `${name}: ${want.length ? "fails, by its own check" : code ? `exits ${code}` : "passes"} (${took} s)`, JSON.stringify({ exit, want: want.map(String), says: String(says), acted: !!acted }) + "\n" + out.slice(-4000));
+  ok(!left.length && seen === leaves, `${name}: ${leaves ? "nothing it started is left" : "it has nothing to leave"}`, JSON.stringify({ left, seen }));
 }
 
+const clean = () => { site.close(); rmSync(tmp, { recursive: true, force: true }); };
+// (told to stop: the runs under way are told too, and end what they started; what is left after that is killed)
+let stopping = false;
+for (const s of ["SIGTERM", "SIGINT", "SIGHUP"]) process.on(s, async () => {
+  if (stopping) return;
+  stopping = true;
+  for (const r of running) r.child.kill("SIGTERM");
+  for (const end = Date.now() + 15_000; running.size && Date.now() < end; ) await sleep(50);
+  for (const r of running) for (const p of r.carried()) try { process.kill(p.pid, "SIGKILL"); } catch {}
+  clean();
+  process.exit(128 + constants.signals[s]);
+});
 try {
   const names = process.argv.slice(2), todo = Object.entries(RUNS).filter(([n]) => !names.length || names.some((x) => n.includes(x)));
   if (!todo.length) ok(false, "no run of that name");
-  await Promise.all(Array.from({ length: AT_ONCE }, async () => { for (let r; (r = todo.shift()); ) await one(...r); }));
+  await Promise.all(Array.from({ length: AT_ONCE }, async () => { for (let r; !stopping && (r = todo.shift()); ) await one(...r); }));
+  if (stopping) await new Promise(() => {}); // (the handler above ends this process)
 } finally {
-  site.close();
-  rmSync(tmp, { recursive: true, force: true });
+  if (!stopping) clean();
 }
 console.log(failures ? `${failures} failed` : "all passed");
 process.exit(failures ? 1 : 0);

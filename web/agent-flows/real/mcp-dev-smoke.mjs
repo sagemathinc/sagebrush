@@ -16,7 +16,7 @@ import { launchAgent, linkIn, openBrowser, scenario } from "./smoke.mjs";
 const ORIGIN = process.env.ORIGIN ?? "https://dev.sagebrush.space";
 const BUDGET_MS = Number(process.env.BUDGET_MS ?? 300_000);
 /** How long the output has to show once the agent has answered. */
-const SEEN_MS = 20_000;
+const SEEN_MS = Number(process.env.SEEN_MS ?? 20_000);
 const NB = `/mcp-smoke-${new Date().toISOString().replace(/[-:T.Z]/g, "").slice(0, 14)}.ipynb`;
 const PROMPT = `Use the sagebrush tools. If a tool says you aren't connected, it gives a link: say the link, then call workspace_connect with wait 120 and wait for it. Once connected, create a Python notebook at ${NB} with one code cell that prints 6*7, run it, and tell me exactly what it printed. End your answer with a line that says "Printed: " and then the output, exactly as the run gave it.`;
 const PRODUCT = /6\s*\*\s*7/;
@@ -123,7 +123,7 @@ async function body({ ok, must, mark, ending }) {
   ok(seen, `the person sees ${NB}, and 42 under its cell`);
   const code = await cc.exited;
   // (its last lines read; a process it left behind may hold its stdout open)
-  await Promise.race([closed, new Promise((r) => setTimeout(r, 1000))]);
+  await Promise.race([closed, new Promise((r) => setTimeout(r, 10_000))]);
   ok(code === 0, "Claude Code ended normally", { code, err: cc.stderr().slice(-300) });
   const why = whyNotRun([...calls.values()]);
   ok(!why, "the notebook was made and ran, by the tools' results", why);

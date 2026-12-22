@@ -15,8 +15,10 @@ import { launchAgent, linkIn, openBrowser, savedCells, scenario } from "./smoke.
 const ORIGIN = process.env.ORIGIN ?? "https://dev.sagebrush.space";
 const STEP_MS = Number(process.env.STEP_MS ?? 240_000);
 const BUDGET_MS = Number(process.env.BUDGET_MS ?? 2 * STEP_MS + 180_000);
+/** How long the page has for each step of its own, with no model at work. */
+const UI_MS = 60_000;
 /** How long the propose call and its turn have to finish once the proposal shows. */
-const SETTLE_MS = Math.min(30_000, STEP_MS);
+const SETTLE_MS = Number(process.env.SETTLE_MS ?? 60_000);
 const DOC = "Welcome.ipynb";
 // (this run's own title, in letters only: no earlier run's cell has it, and it holds none of the numbers looked for)
 const TITLE = "Smoke " + [...randomBytes(12)].map((b) => String.fromCharCode(97 + (b % 26))).join("");
@@ -48,78 +50,84 @@ async function body({ ok, must, mark, ending }) {
   const primary = `[...document.querySelectorAll(".sbag-box")].at(-1)?.querySelector("button.primary")`;
   must(await page.until(`!!(${primary})`, 60_000), "the link opens Connect");
   await page.ev(`(${primary}.click(), true)`);
-  must(await page.until(`!!document.querySelector(".sbag-box .folders")`, 30_000), "Allow this agent?");
+  must(await page.until(`!!document.querySelector(".sbag-box .folders")`, UI_MS), "Allow this agent?");
   await page.ev(`([...document.querySelectorAll(".sbag-box")].at(-1).querySelectorAll("button.primary")).forEach((b) => b.click()), true`);
-  must(await page.until(`document.querySelector("#connect")?.textContent === "Connected"`, 30_000), "connected");
+  must(await page.until(`document.querySelector("#connect")?.textContent === "Connected"`, UI_MS), "connected");
   mark("connected");
   const on = `document.querySelector("#delegate-switch")?.getAttribute("aria-pressed")`;
-  must(await page.until(`${on} != null && !!document.querySelector("#delegate-switch").offsetParent`, 30_000), "the page offers tasks with this agent");
+  must(await page.until(`${on} != null && !!document.querySelector("#delegate-switch").offsetParent`, UI_MS), "the page offers tasks with this agent");
   if (!(await page.until(`${on} === "true"`, 3000))) {
     await page.ev(`(${on} === "false" && document.querySelector("#delegate-switch").click(), true)`);
-    await page.until(`!!document.querySelector("dialog.delegate-dlg[open] button[value=ok]") || ${on} === "true"`, 10_000);
+    await page.until(`!!document.querySelector("dialog.delegate-dlg[open] button[value=ok]") || ${on} === "true"`, UI_MS);
     await page.ev(`(${on} === "false" && document.querySelector("dialog.delegate-dlg[open] button[value=ok]")?.click(), true)`);
   }
-  must(await page.until(`${on} === "true"`, 30_000), "tasks on");
+  must(await page.until(`${on} === "true"`, UI_MS), "tasks on");
 
   // ---- the task: typed in the message box (its textarea is there once a real click on its block starts it), then started
   const task = `In ${DOC}, add one markdown cell at the very end titled "${TITLE}" that lists the squares of 1 to 5. Change nothing else.`;
-  must(await page.until(`!!document.querySelector("#editor .mb-block, #editor textarea")`, 30_000), "the message box");
+  must(await page.until(`!!document.querySelector("#editor .mb-block, #editor textarea")`, UI_MS), "the message box");
   if (await page.ev(`!!document.querySelector("#editor textarea")`)) await page.ev(`(document.querySelector("#editor textarea").focus(), true)`);
   else {
     const p = await page.ev(`(() => { const r = document.querySelector("#editor .mb-block").getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; })()`);
     for (const type of ["mousePressed", "mouseReleased"]) await page.send("Input.dispatchMouseEvent", { type, ...p, button: "left", clickCount: 1 });
   }
-  await page.until(`!!document.activeElement?.closest("#editor")`, 10_000);
+  await page.until(`!!document.activeElement?.closest("#editor")`, UI_MS);
   await page.send("Input.insertText", { text: task });
-  must(await page.until(`document.querySelector("#editor textarea")?.value === ${JSON.stringify(task)} && document.querySelector("#delegate").getAttribute("aria-disabled") === null`, 10_000), "the task is typed in the message box");
+  must(await page.until(`document.querySelector("#editor textarea")?.value === ${JSON.stringify(task)} && document.querySelector("#delegate").getAttribute("aria-disabled") === null`, UI_MS), "the task is typed in the message box");
   await page.ev(`(document.querySelector("#delegate").click(), true)`);
-  must(await page.until(`!!document.querySelector("dialog.sheet[open]")`, 10_000), "the task dialog");
+  must(await page.until(`!!document.querySelector("dialog.sheet[open]")`, UI_MS), "the task dialog");
   await page.ev(`(() => { const d = document.querySelector("dialog.sheet[open]"); if (![...d.querySelectorAll(".docs li")].some((l) => l.dataset.path === ${JSON.stringify(DOC)})) { const i = d.querySelector("#delegate-add"); i.value = ${JSON.stringify(DOC)}; i.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter" })); } d.querySelector("button[type=submit]").click(); return true; })()`);
-  const started = await page.until(`!document.querySelector("dialog.sheet[open]") && !!${VIEW}?.offsetParent`, 30_000);
+  const started = await page.until(`!document.querySelector("dialog.sheet[open]") && !!${VIEW}?.offsetParent`, UI_MS);
   must(started, "the task started: its view", started || (await page.ev(`document.querySelector("dialog.sheet[open] .msg")?.textContent`)));
   mark("started");
 
-  // ---- a round: its proposal, and the call and the turn that made it, finished
+  // ---- a round: its proposal, and the call and the turn that made it, finished.  An agent may propose more than once in
+  // a round, each time a proposal with the next number, so a round is what came after the turns before it, not a number.
   const chip = `${VIEW}?.querySelector(".task-head .chip")`;
-  const turns = () => page.ev(`(() => { const v = ${VIEW}, name = (d) => { const s = d.querySelector("summary").cloneNode(true); s.querySelectorAll("code, .meta").forEach((x) => x.remove()); return s.textContent.replace(/^\\W+/, "").trim(); };
-    return { tools: [...v.querySelectorAll("details.tool")].map((d) => ({ name: name(d), status: d.classList[1] })), going: v.querySelectorAll(".spinner, .status.working").length, error: v.querySelector(".turn-error")?.textContent ?? null, interrupted: [...v.querySelectorAll(".turn > .status")].some((s) => s.textContent === "Interrupted"),
+  const turnsAfter = (n) => page.ev(`(() => { const v = ${VIEW}, all = [...v.querySelectorAll(".turn")], own = all.slice(${n}), name = (d) => { const s = d.querySelector("summary").cloneNode(true); s.querySelectorAll("code, .meta").forEach((x) => x.remove()); return s.textContent.replace(/^\\W+/, "").trim(); };
+    return { turns: all.length, tools: own.flatMap((t) => [...t.querySelectorAll("details.tool")]).map((d) => ({ name: name(d), status: d.classList[1] })), going: v.querySelectorAll(".spinner, .status.working").length, error: v.querySelector(".turn-error")?.textContent ?? null, interrupted: [...v.querySelectorAll(".turn > .status")].some((s) => s.textContent === "Interrupted"),
       model: v.querySelector(".who-info")?.textContent ?? null, tokens: [...v.querySelectorAll(".status.done summary")].map((s) => s.textContent).filter((t) => /tokens/.test(t)) }; })()`);
-  const finished = async (round) => {
-    let t = null, good = false;
-    for (const end = Date.now() + SETTLE_MS; !good && Date.now() < end; await new Promise((r) => setTimeout(r, 200))) {
-      t = await turns();
+  /** Waits for the round after the first `before` turns to finish; how many turns there are then. */
+  const finished = async (round, before) => {
+    let t = null, good = false, ended = false;
+    for (const end = Date.now() + SETTLE_MS; !good && !ended && Date.now() < end; await new Promise((r) => setTimeout(r, 200))) {
+      t = await turnsAfter(before);
       const proposes = t.tools.filter((x) => /propose/.test(x.name));
-      good = proposes.at(-1)?.status === "ok" && proposes.filter((x) => x.status === "ok").length >= round && !t.going && !t.error && !t.interrupted;
+      good = proposes.at(-1)?.status === "ok" && !t.going && !t.error && !t.interrupted;
+      ended = t.turns > before && !t.going; // (nothing more comes)
     }
-    info = { model: t.model, tools: t.tools.map((x) => x.name), tokens: t.tokens };
+    info = { model: t.model, tools: [...info.tools, ...t.tools.map((x) => x.name)], tokens: t.tokens };
     must(good, `round ${round}: its propose call succeeded, and its turn finished`, t);
+    return t.turns;
   };
   // (this run's own cell in the diff shown, as the proposal has it: its kept and added lines)
   const cell = `[...(${DIALOG}?.querySelectorAll(".sbpv .cell.add, .sbpv .cell.chg") ?? [])].map((c) => [...c.querySelectorAll(".l, .l\\\\+")].map((l) => l.textContent).join("\\n")).filter((t) => t.includes(${JSON.stringify(TITLE)}))`;
-  const cellShown = async () => { await page.until(`(${cell}).length > 0`, 30_000); return page.ev(cell); };
+  const cellShown = async () => { await page.until(`(${cell}).length > 0`, UI_MS); return page.ev(cell); };
 
   await page.until(`!!${chip} && !${chip}.classList.contains("working")`, STEP_MS);
   must(await page.ev(`${chip}.classList.contains("proposal")`), "a proposal is ready", await page.ev(`${chip}?.textContent`));
   mark("proposal");
-  await finished(1);
+  const firstTurns = await finished(1, 0);
   await page.ev(`(${VIEW}.querySelector(".proposal-card").click(), true)`);
   const first = await cellShown();
   must(first.length === 1 && lists(first[0], SQUARES), "the proposal's diff has the new cell, with the squares", first);
 
-  // ---- Ask for changes, round 2 (its own heading, not the "working on round 2" note the send leaves)
+  // ---- Ask for changes, round 2 (its own heading's number, not the "working on round 2" note the send leaves)
+  const number = `Number(${DIALOG}?.querySelector(".sbpv h3")?.textContent.match(/\\d+$/)?.[0] ?? 1)`;
+  const shown = await page.ev(number);
   const act = (name) => `${DIALOG}?.querySelector('button[data-act="${name}"]')`;
-  must(await page.until(`${act("ask")}?.getAttribute("aria-disabled") === null`, 30_000), "Ask for changes is offered");
+  must(await page.until(`${act("ask")}?.getAttribute("aria-disabled") === null`, UI_MS), "Ask for changes is offered");
   await page.ev(`(${act("ask")}.click(), true)`);
-  must(await page.until(`!!document.querySelector("#delegate-note")`, 10_000), "its note");
+  must(await page.until(`!!document.querySelector("#delegate-note")`, UI_MS), "its note");
   await page.ev(`(() => { const t = document.querySelector("#delegate-note"); t.value = "Also list the cubes of 1 to 5 in the same cell."; t.dispatchEvent(new Event("input")); t.closest(".ask-block").querySelector("button.primary").click(); return true; })()`);
-  must(await page.until(`${DIALOG}?.querySelector(".sbpv h3")?.textContent.endsWith("round 2")`, STEP_MS), "round 2 replaces the proposal in place", await page.ev(`${chip}?.textContent`));
+  must(await page.until(`${number} > ${shown}`, STEP_MS), "round 2 replaces the proposal in place", await page.ev(`${chip}?.textContent`));
   mark("round2");
-  await finished(2);
+  await finished(2, firstTurns);
   const second = await cellShown();
   must(second.length === 1 && lists(second[0], SQUARES) && lists(second[0], CUBES), "round 2's diff has the asked-for cubes, in the new cell, beside the squares", second);
 
   // ---- Merge: said by the page, and there in the saved notebook
-  must(await page.until(`${act("merge")}?.getAttribute("aria-disabled") === null`, 30_000), "Merge is offered");
+  must(await page.until(`${act("merge")}?.getAttribute("aria-disabled") === null`, UI_MS), "Merge is offered");
   await page.ev(`(${act("merge")}.click(), true)`);
   must(await page.until(`${chip}?.classList.contains("merged")`, 60_000), "the page says it is merged", await page.ev(`${DIALOG}?.querySelector("[role=status]")?.textContent`));
   mark("merged");
