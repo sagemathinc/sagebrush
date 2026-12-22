@@ -17,6 +17,8 @@ def val(v):
         return repr(v)
     if isinstance(v, float):
         return "f" + FB(v)
+    if isinstance(v, np.ndarray):
+        return [v.dtype.str, v.shape, v.tobytes().hex()]
     if isinstance(v, list):
         return [val(x) for x in v]
     return repr(type(v))
@@ -32,7 +34,7 @@ def shifts(t, y):
     return y
 
 
-STATE = ("t", "t_old", "t_bound", "direction", "status", "nfev", "h_abs", "h_previous", "_y", "_f", "_y_old", "_K", "n")
+STATE = ("t", "t_old", "t_bound", "direction", "status", "nfev", "h_abs", "h_previous", "y", "_f", "y_old", "_K", "n")
 
 
 def run(core, case):
@@ -181,6 +183,13 @@ CASES = [
     C("f clamps y in place, dop853", clamps, [1.0, 0.0], 0.0, [0.25, 0.5, 1.0], "dop853"),
     C("f clamps y in place, vode", clamps, [1.0, 0.0], 0.0, [0.25, 0.5, 1.0], "vode"),
     C("f shifts y in place and returns it", shifts, [1.0], 0.0, [0.5, 1.0]),
+    C("f counts at 0.5 in place", lambda t, y: (y.__iadd__(t == 0.5), [0.0])[1], [1.0], 0.0, [0.5, 1.0]),
+    C("f counts at 0.5 in place, dop853", lambda t, y: (y.__iadd__(t == 0.5), [0.0])[1], [1.0], 0.0, [0.5, 1.0],
+      "dop853"),
+    C("a column view of y", lambda t, y: y[:, None], [1.0, 2.0], 0.0, [0.125, 0.5], "dopri5",
+      {"first_step": np.float64(0.125)}),
+    C("a column view of y, dop853", lambda t, y: y[:, None], [1.0, 2.0], 0.0, [0.125, 0.5], "dop853",
+      {"first_step": 0.125}),
     C("dop853 n=3 lorenz", lorenz, [1.0, 0.0, 20.0], 0.0, [0.2 * k for k in range(1, 20)], "dop853", {},
       args=(10.0, 28.0, 8 / 3)),
 ]

@@ -300,3 +300,183 @@ for m in ("Radau", "BDF"):
                     return q.success, r(q.y[:, -1]), q.nfev, q.njev, q.nlu
 
                 show("%s n=%d %s, %s jac:" % (m, n, nm, jn), nested)
+
+# ---- every solver attribute is an ordinary one: a subclass may keep it by a property of its own
+for c in SOLVERS:
+    for nm in ("y", "y_old", "t"):
+        def own():
+            k = type("Own", (c,), {nm: property(lambda s: getattr(s, "_own_" + nm),
+                                                lambda s, v: setattr(s, "_own_" + nm, v))})
+            q = solve_ivp(lambda t, y: -y, (0, 1), [1.0, 2.0], method=k, first_step=0.25, dense_output=True)
+            return q.nfev, r(q.y), r(q.sol(0.3))
+
+        show("%s own %s" % (c.__name__, nm), own)
+
+    class Clipped(c):
+        y = property(lambda s: s._own_y_, lambda s, v: setattr(s, "_own_y_", np.maximum(v, 0.5)))
+
+    show(c.__name__ + " own y, clipped",
+         lambda: r(solve_ivp(lambda t, y: -y, (0, 1), [1.0, 0.4], method=Clipped, first_step=0.5).y))
+
+# ---- the arrays fun got or returned are the solver's own
+for c in (RK45, RK23, DOP853):
+    nm = c.__name__
+
+    def kept(at):
+        a, calls = [], [0]
+
+        def f(t, y):
+            calls[0] += 1
+            a.append(y)
+            if calls[0] == at:
+                a[-at + c.n_stages + 1][0] += 1.0
+            return [0.0]
+
+        s = c(f, 0.0, [1.0], 1.0, first_step=0.25)
+        s.step()
+        if not at:
+            a[-1][0] = 7.0
+        s.step()
+        return r(s.y), r(s.y_old)
+
+    show(nm + " kept by fun, written after the step", lambda: kept(0))
+    for more in (2, 3, 4):
+        show("%s kept by fun, written in call %d of the next step" % (nm, more), lambda: kept(c.n_stages + 1 + more))
+
+    def buffer(shape, vectorized=False):
+        b = np.zeros(2)
+
+        def f(t, y):
+            y = y.ravel()
+            b[0], b[1] = y[1], -y[0] - t
+            return b.reshape(shape)
+
+        q = solve_ivp(f, (0, 2), [1.0, 0.0], method=c, dense_output=True, first_step=1.0, rtol=1e-5,
+                      vectorized=vectorized)
+        return q.nfev, np.round(q.y[:, -1], 5).tolist(), np.round(q.sol(0.7), 5).tolist()
+
+    show(nm + " fun returns one buffer", lambda: buffer((2,)))
+    show(nm + " fun returns one buffer, (1, n)", lambda: buffer((1, 2)))
+    show(nm + " fun returns one buffer, vectorized", lambda: buffer((2, 1), True))
+
+    def interpolant(how):
+        s = c(lambda t, y: y, 0.0, [1.0], 1.0, first_step=0.25)
+        s.step()
+        how(s)
+        return r(s.dense_output()(0.125))
+
+    show(nm + " dense output, y written", lambda: interpolant(lambda s: s.y.__setitem__(0, 5.0)))
+    show(nm + " dense output, y replaced", lambda: interpolant(lambda s: setattr(s, "y", np.array([5.0]))))
+
+    def linked():
+        s = c(lambda t, y: [0.0], 0.0, [1.0], 1.0, first_step=0.25)
+        s.step()
+        a = s.y
+        s.step()
+        d = s.dense_output()
+        a[0] = 4.0
+        return r(s.y_old), r(d(0.5)), r(d([0.3, 0.5]))
+
+    show(nm + " an interpolant follows y_old", linked)
+
+    def other():
+        s = c(lambda t, y: -y, 0.0, [1.0], 1.0, first_step=0.1)
+        s.step()
+        f = s.fun
+        s.fun = lambda t, y: f(t, y) + 3.0
+        s.step()
+        s.step()
+        return r(s.y), s.nfev
+
+    show(nm + " another fun", other)
+
+    def derivative():
+        s = c(lambda t, y: -y, 0.0, [1.0, 2.0], 1.0, first_step=0.1)
+        s.step()
+        f = r(s.f)
+        s.f = np.array([1.0, 1.0])
+        s.step()
+        return f, r(s.y)
+
+    show(nm + " f", derivative)
+    for v in (np.array([[2.0]]), [2.0], 2.0, np.array(3.0), np.array([1.0, 2.0]), np.array([])):
+        def replaced():
+            s = c(lambda t, y: -y, 0.0, [1.0], 1.0, first_step=0.1)
+            s.step()
+            s.y = v
+            s.step()
+            return np.shape(s.y), r(s.y), np.shape(s.y_old)
+
+        show("%s y replaced by %r:" % (nm, v), replaced)
+
+    def none():
+        s = c(lambda t, y: -y, 0.0, [1.0], 1.0, first_step=0.1)
+        s.step()
+        s.y = None
+        try:
+            s.step()
+        except TypeError:
+            return "TypeError"
+
+    show(nm + " y replaced by None", none)
+    for f in (lambda t, y: -y[None], lambda t, y: [-y], lambda t, y: -1.0, lambda t, y: np.array([-1.0])):
+        def shapes():
+            seen = []
+            s = c(lambda t, y: (seen.append(np.shape(y)), f(t, y))[1], 0.0, [1.0, 2.0], 1.0)
+            s.step()
+            return s.f.shape, sorted(set(seen)), r(s.y)
+
+        show(nm + " shapes", shapes)
+
+for c in SOLVERS:
+    for v in (False, True):
+        def functions():
+            s = c(lambda t, y: y, 0.0, [1.0, 2.0], 1.0, vectorized=v)
+            k = s.nfev
+            a, b, m = s.fun(0.0, s.y), s.fun_single(0.0, s.y), s.fun_vectorized(0.0, np.eye(2))
+            y = s.y
+            y[0] = 5.0
+            return s.nfev - k, a is y, b is y, r(a), r(b), r(m)
+
+        show("%s fun, fun_single, fun_vectorized, vectorized=%s" % (c.__name__, v), functions)
+
+
+class InPlace(Euler):
+    def _step_impl(self):
+        self.y += self.h
+        self.t += self.h
+        return True, None
+
+
+class Single(Euler):
+    def _step_impl(self):
+        self.y = self.y + self.h * self.fun_single(self.t, self.y)
+        self.t += self.h
+        return True, None
+
+
+class Vectorized(Euler):
+    def _step_impl(self):
+        self.y = self.y + self.h * self.fun_vectorized(self.t, self.y[:, None])[:, 0]
+        self.t += self.h
+        return True, None
+
+
+class Lists(Euler):
+    def _step_impl(self):
+        self.y = [v + self.h for v in self.y]
+        self.t += self.h
+        return True, None
+
+
+for c in (InPlace, Single, Vectorized, Lists):
+    for y0 in ([1.0], np.array([1.0]), np.array([1]), (1.0, 2.0)):
+        show("%s %r:" % (c.__name__, y0), lambda: (lambda q: (q.nfev, r(q.y)))(
+            solve_ivp(lambda t, y: np.ones_like(y), (0, 1), y0, method=c, h=0.5)))
+
+for name in ("dopri5", "dop853"):
+    for step in (0.125, np.float64(0.125)):
+        for nm, f in (("y[:, None]", lambda t, y: y[:, None]), ("y[::-1]", lambda t, y: y[::-1]), ("y", lambda t, y: y),
+                      ("y[None]", lambda t, y: y[None])):
+            show("ode %s returns %s:" % (name, nm), lambda: r(
+                ode(f).set_integrator(name, first_step=step).set_initial_value([1.0, 2.0]).integrate(0.125)))
