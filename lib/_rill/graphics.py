@@ -589,7 +589,10 @@ def _label(call, formal, sig):
         k = e.data
         if e.type == "integer" and all(b - a == 1 for a, b in zip(k, k[1:])):
             return "%d:%d" % (k[0], k[-1])
-        return "c(%s)" % ", ".join(fmt.deparse(RVector(e.type, [v])) for v in k)
+        text = "c(%s)" % ", ".join(fmt.deparse(RVector(e.type, [v])) for v in k)
+        if len(text) > 450:
+            raise NotSupported("plot() of a long value without xlab and ylab")  # (R breaks its deparse into lines)
+        return text
     # (deparse1(substitute(x)), as ?plot.default's labels: a name without backticks, and a deparse of more than one
     #  line joined by spaces, at a width cutoff of 500)
     if isinstance(e, Sym):
@@ -2609,9 +2612,6 @@ def hist(sess, call, args):
         mids = [(breaks[i] + breaks[i + 1]) / 2 for i in range(k)]
     sig = _formals("hist")
     xname = _label(call, "x", sig)
-    if "<vector>" in xname:
-        # (do.call()'s x is a value, whose deparse R names)
-        raise NotSupported("hist() of a value passed by do.call()")
     # (named breaks, as quantile()'s: their names kept, the upper ones on mids, R 4.5.3)
     bn = break_vector.attrs.get("names") if break_vector.attrs else None
     mid_attrs = {"names": RVector("character", list(bn.data[1:]))} if bn is not None else None

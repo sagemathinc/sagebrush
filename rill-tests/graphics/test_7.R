@@ -58,3 +58,9 @@ plot(1:3); print(legend("top", "a", title = "T", text.col = NA, title.col = NA)$
 layout(matrix(1:2, 1), respect = 0)
 #-- matplot-y-only
 matplot(y = matrix(1:6, 3)); par("usr")
+#-- hist-do-call-value
+print(do.call(hist, list(c(1, 2, 3), plot = FALSE)))
+#-- hist-do-call-integers
+print(do.call(hist, list(1:3, plot = FALSE))$xname)
+#-- hist-dots-in-function
+v <- c(1, 2, 9); print((function(...) hist(..., plot = FALSE))(v)$xname)
