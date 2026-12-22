@@ -52,7 +52,7 @@ other things in it. Installs on the same folder at the same time run one after t
 | option | what |
 |---|---|
 | `--relay URL` | a relay (`wss://`) this host and your browsers can both reach; its sign-in token goes in the environment, `SB_RELAY_TOKEN` |
-| `--site URL` | the site whose Agents page the pairing link opens (default https://sagebrush.space) |
+| `--site URL` | the site whose Agents page the pairing link opens: `https://` and a host, no path (default https://sagebrush.space) |
 | `--origin O` | a page origin (`https://` and a host, no path) that may connect to the host over loopback; repeat it for several (default sagebrush.space's) |
 | `--port N` | the loopback port (default: one the host picks at its first start) |
 | `--work W` | the folder the agents work in (default: your home folder) |

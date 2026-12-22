@@ -35,6 +35,7 @@ import { startToolEndpoint } from "./tools/endpoint.ts";
 import { ToolTable } from "./tools/table.ts";
 import { startTransport } from "./transport.ts";
 import { loadKeys } from "./link/keys.ts";
+import { pairingUrl } from "./link/pair-link.ts";
 import { startAdmin, type Admin } from "./release/admin.ts";
 import { builtInChannel, builtInKeys, type Channel } from "./release/key.ts";
 import { awayFrom, command, linkText, userName } from "./release/advice.ts";
@@ -187,7 +188,7 @@ export function startHost(o: HostOptions) {
   // (upgrades: the updater downloads, the admin endpoint and host.upgrade install; host.status for the page)
   let updater: Updater | null = null, admin: Admin | null = null;
   // (a pairing link: the pairing goes in the fragment, never the query)
-  const pairingLink = (t: ReturnType<typeof startTransport>) => { const p = t.pairing(); return { link: `${o.site.replace(/\/+$/, "")}/agents/#${p.query}`, code: p.code, expires: p.expires }; };
+  const pairingLink = (t: ReturnType<typeof startTransport>) => { const p = t.pairing(); return { link: pairingUrl(o.site, p.query), code: p.code, expires: p.expires }; };
   let place: Place | null = null, files: ReturnType<typeof registerFsVerbs> | null = null;
   try {
     const verbs = new VerbTable(log);

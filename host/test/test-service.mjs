@@ -54,6 +54,11 @@ if (Bun.which("systemd-analyze")) {
   ok(!/not executable|No such file/.test(said), "systemd-analyze verify finds the executable in a folder with a $ in its name", said);
   (await import("node:fs")).rmSync(t, { recursive: true, force: true });
 }
+// (and gives back the variables it was made with)
+for (const env of [{ PATH: "/usr/bin:/bin", LANG: "C.UTF-8" }, { PATH: `/a b:/c%d:/e"f:/g\\h:/i$j:/k%%l:/<m>&n;` }]) {
+  const with1 = JSON.stringify({ ...env, SB_HOST_SERVICE: "1" });
+  ok(JSON.stringify(svc.serviceEnv(systemdUnit({ ...spec, env }))) === with1 && JSON.stringify(svc.serviceEnv(launchdPlist({ ...spec, env }))) === with1, "the variables in a unit and in a plist, read back", [svc.serviceEnv(systemdUnit({ ...spec, env })), svc.serviceEnv(launchdPlist({ ...spec, env }))]);
+}
 // (each unit and plist names the host folder it's for; one without the mark isn't this installer's)
 for (const d of ["/home/u/.sagebrush-host", "/home/u/a b--c%d/h", "/home/ü/x"]) {
   ok(serviceOwner(systemdUnit({ ...spec, dir: d })) === d && serviceOwner(launchdPlist({ ...spec, dir: d })) === d, `the unit and the plist name their host folder (${d})`);
@@ -106,6 +111,8 @@ if (was === undefined) delete process.env.SB_CALLER_CWD; else process.env.SB_CAL
   const no = (f) => { try { f(); return null; } catch (e) { return e.message; } };
   ok(/--origin/.test(no(() => svc.serviceArgs("/h", { "--origin": ["https://a.example/page"] }, []))) && originOf("https://a.example/page") === null && originOf("sagebrush.space") === null && originOf("http://localhost:9/") === "http://localhost:9", "an origin with a path, or with no https://: refused");
   ok(/--port/.test(no(() => runOptions(["--port=x"]))) && /--relay/.test(no(() => runOptions(["--relay=https://r"]))) && /--site/.test(no(() => runOptions(["--site=sagebrush.space"]))) && /nope/.test(no(() => runOptions(["--nope"]))), "the host's own parser: each bad option named");
+  ok(["wss://r.example/relay?x=1", "wss://r.example/a/../b", "wss://u:p@r.example/relay"].every((u) => /--relay/.test(no(() => runOptions([`--relay=${u}`])) ?? "")) && runOptions(["--relay=wss://r.example/relay"]).relay === "wss://r.example/relay", "a relay address its own link couldn't use: refused with the options");
+  ok(runOptions(["--site=https://bücher.example/"]).site === "https://xn--bcher-kva.example" && runOptions(["--site=https://a.example/course/x"]).site === "https://a.example", "the site is its origin, as a browser writes it");
   ok(siteNotAllowed(runOptions(["--site=https://a.example"])) === "https://a.example" && siteNotAllowed(runOptions(["--site=https://a.example/", "--origin=https://a.example/"])) === null && siteNotAllowed(runOptions([])) === null, "a --site whose page couldn't connect over loopback (no --origin for it) is noticed");
 }
 // (the end of a log that install shows: never a link, never the same line twice, nothing a terminal would act on)
@@ -137,6 +144,16 @@ if (was === undefined) delete process.env.SB_CALLER_CWD; else process.env.SB_CAL
   o = ownEntries(d);
   const mixed = svc.leftText(d, home), cmd = /^  rm -rf (.*)$/m.exec(mixed)?.[1].split(" ") ?? [];
   ok(["thesis.tex", "bin/myscript", "chats/holiday"].every((n) => o.other.includes(join(d, n))) && !cmd.includes(d) && !cmd.includes(join(d, "bin")) && !cmd.includes(join(d, "chats")) && cmd.includes(join(d, "bin", "current")) && cmd.includes(join(d, "versions")) && !/^  .*(thesis|myscript|holiday)/m.test(mixed) && /thesis\.tex/.test(mixed), "a folder with other things in it: only the host's own entries are in the command, and it says what stays", mixed);
+  // (by what they are, not only by name: a version's folder with something else in it, a bin/current that's no link)
+  {
+    const { rmSync } = await import("node:fs"), x = (...f) => { const q = join(t, "looks"); rmSync(q, { recursive: true, force: true }); for (const [n, text] of f) { mkdirSync(join(q, n, ".."), { recursive: true }); if (text === null) mkdirSync(join(q, n)); else if (text[0] === ">") symlinkSync(text.slice(1), join(q, n)); else writeFileSync(join(q, n), text); } return q; };
+    const E = ["versions/0.1.2/sagebrush-host", ""], bad = (q) => folderProblem(q, q, home), rest = (q) => ownEntries(q).other.map((p) => p.slice(q.length + 1)).join();
+    ok(rest(x(["versions/1.2.3/diary.txt", "mine"], E)) === "versions/1.2.3" && rest(x(["bin/current", "mine"])) === "bin/current" && rest(x(["bin/current", ">/opt/tool/current"])) === "bin/current" && rest(x(["accounts.json", null])) === "accounts.json" && rest(x(["versions/0.1.2/manifest.json", "{}"], ["versions/0.1.2/manifest.sig", ""], ["versions/0.1.2/sagebrush-host.part", ""], ["versions/0.1.2/sagebrush-host.part-01234567", ""], E)) === "", "the host's own files are told by what they are, not only by their names");
+    for (const [what, ...f] of [["accounts.json", ["accounts.json", "x"]], ["config.json", ["config.json", "{}"]], ["a file named bin/current", ["bin/current", "x"]], ["a link of someone's named bin/current", ["bin/current", ">/opt/tool/current"]], ["the same in a host's folder", ["bin/current", ">/opt/tool/current"], ["host-keys.json", '{"v":1}']], ["a document in versions/1.2.3", ["versions/1.2.3/diary.txt", "x"]], ["one beside an executable", E, ["versions/1.2.3/diary.txt", "x"]], ["a conversation-like folder", ["chats/abcdefghijklmnop/meta.json", "{}"]], ["accounts.json beside an executable", E, ["accounts.json", "x"]], ["a log", E, ["logs/host.log", "x"]]])
+      ok(bad(x(...f)) !== null, `never a new host's folder: one with ${what}`, f);
+    for (const [what, ...f] of [["an empty one", ["versions", null]], ["a lock alone", ["state/install.lock", "5"]], ["an executable half copied", ["versions/0.1.2/sagebrush-host.part-01234567", "x"], ["state/install.lock", "5"]], ["everything an install writes before its links", E, ["state/install.lock", "5"], ["state/relay-token", "t"], ["config.json", "{}"], [".config.json.0123456789ab.tmp", "{}"]], ["a file system's own", ["lost+found", null], [".DS_Store", "x"]]])
+      ok(bad(x(...f)) === null, `an install that didn't finish isn't in the next one's way: ${what}`, bad(x(...f)));
+  }
   const udir = join(home, ".config", "systemd", "user");
   mkdirSync(udir, { recursive: true }); writeFileSync(join(udir, "two.service"), systemdUnit({ ...spec, dir: join(t, "second") }));
   const shared = svc.leftText(d, home);

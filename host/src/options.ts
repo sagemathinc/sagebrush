@@ -4,6 +4,7 @@ import { homedir } from "node:os";
 import { join, resolve } from "node:path";
 import { parseArgs } from "node:util";
 import { pairingUrl } from "./link/pair-link.ts";
+import { relayBase } from "./relay/address.ts";
 import { defaultDir } from "./release/upgrade.ts";
 
 export const DEFAULT_ORIGINS = ["https://sagebrush.space", "https://dev.sagebrush.space"];
@@ -33,8 +34,11 @@ export function runOptions(argv: string[]) {
   const port = v.port === undefined ? null : /^\d{1,5}$/.test(v.port) ? Number(v.port) : NaN;
   if (port !== null && !(port >= 0 && port <= 65535)) throw new Error(`--port: a port number (not ${JSON.stringify(v.port)})`);
   if (v.relay && !(/^wss?:\/\//.test(v.relay) && URL.canParse(v.relay))) throw new Error(`--relay: a ws:// or wss:// URL (not ${JSON.stringify(v.relay)})`);
-  const site = v.site ?? DEFAULT_ORIGINS[0];
-  try { pairingUrl(site, ""); } catch { throw new Error(`--site: an https:// address (or http:// on this computer), not ${JSON.stringify(site)}`); }
+  // (as the relay link will read it: a query, say, is refused there)
+  if (v.relay) try { relayBase(v.relay); } catch (e: any) { throw new Error(`--relay ${v.relay}: ${e?.message ?? e}`); }
+  // (its origin: an internationalized name as a browser sends it, and no path, which a pairing link has no place for)
+  let site = v.site ?? DEFAULT_ORIGINS[0];
+  try { pairingUrl(site, ""); site = new URL(site).origin; } catch { throw new Error(`--site: an https:// address (or http:// on this computer), not ${JSON.stringify(site)}`); }
   return {
     dir: dirOf(argv), name: v.name, work: resolve(v.work ?? homedir()), port, site,
     // (one that isn't an origin matches no page's: kept as given here, refused by install)

@@ -25,10 +25,10 @@
 //       entrypoint, which starts bin/current again whenever it exits with RESTART_CODE).
 // The unit and plist are made by pure functions (systemdUnit, launchdPlist), tested on their own.
 import { createHash, randomBytes } from "node:crypto";
-import { accessSync, chmodSync, constants, copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, realpathSync, renameSync, rmSync, rmdirSync, statSync, unlinkSync, writeFileSync } from "node:fs";
+import { accessSync, chmodSync, constants, copyFileSync, existsSync, linkSync, lstatSync, mkdirSync, readFileSync, readdirSync, realpathSync, renameSync, rmSync, rmdirSync, statSync, unlinkSync, utimesSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { basename, dirname, isAbsolute, join, resolve } from "node:path";
-import { keptPort, portHelp, portTaken, portWhy } from "../link/port.ts";
+import { keptPort, portFile, portHelp, portTaken, portWhy } from "../link/port.ts";
 import { originOf, runOptions, siteNotAllowed } from "../options.ts";
 import { readState, writeFileAtomic, writeState, type StateFormat } from "../state-file.ts";
 import { SERVICE_ENV } from "./admin.ts";
@@ -92,6 +92,15 @@ export function systemdUnit(s: ServiceSpec): string {
     "WantedBy=default.target",
     "",
   ].join("\n");
+}
+/** The variables a unit or plist of this installer's gives its host (envLine's, or launchdPlist's, quoting undone). */
+export function serviceEnv(text: string): Record<string, string> {
+  const got: Record<string, string> = {};
+  for (const m of text.matchAll(/^Environment="([A-Za-z_][A-Za-z0-9_]*)=((?:[^"\\]|\\.)*)"$/gm)) got[m[1]] = m[2].replace(/\\(.)/g, "$1").replace(/%%/g, "%");
+  const un = (s: string) => s.replace(/&quot;/g, '"').replace(/&gt;/g, ">").replace(/&lt;/g, "<").replace(/&amp;/g, "&");
+  const dict = /<key>EnvironmentVariables<\/key>\s*<dict>([\s\S]*?)<\/dict>/.exec(text)?.[1] ?? "";
+  for (const m of dict.matchAll(/<key>([^<]*)<\/key>\s*<string>([^<]*)<\/string>/g)) got[un(m[1])] = un(m[2]);
+  return got;
 }
 const xml = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 /** The LaunchAgent: started at login and kept alive (an upgrade's exit too), its output in `log`. */
@@ -200,17 +209,32 @@ const writeConfig = (dir: string, c: HostConfig) => writeState(configFile(dir), 
 /** Is this the compiled sagebrush-host (a file that can be copied), not bun running the sources? */
 export const compiled = () => Bun.main.startsWith("/$bunfs/") || /^[A-Za-z]:\\~BUN\\/.test(Bun.main);
 const sha256Of = (f: string) => createHash("sha256").update(readFileSync(f)).digest("hex");
+/** The executable an install replaces (another build of the same version), kept beside it until the install is done. */
+type Replaced = { dest?: string; keep?: string };
+const putExeBack = (o: Replaced) => { if (o.keep) renameSync(o.keep, o.dest!); o.keep = undefined; };
 /** This executable, as this version, in <dir>/versions/<version>/sagebrush-host (copied under a temporary name, then
  *  renamed; nothing of a copy that fails, on a full disk say, is left); not copied again when the same bytes are there.
- *  Whether it was copied. */
-function placeSelf(dir: string): boolean {
+ *  Whether it was copied. (`old`: the one it replaces is kept, for putExeBack) */
+function placeSelf(dir: string, old?: Replaced): boolean {
   mkdirSync(dir, { recursive: true, mode: 0o700 });
   const dest = exeOf(dir, VERSION), self = resolve(process.execPath), tmp = `${dest}.part-${randomBytes(4).toString("hex")}`;
   if (self === dest) return false;
   if (existsSync(dest) && statSync(dest).size === statSync(self).size && sha256Of(dest) === sha256Of(self)) return false;
   mkdirSync(join(dest, ".."), { recursive: true, mode: 0o700 });
-  try { copyFileSync(self, tmp); chmodSync(tmp, 0o755); renameSync(tmp, dest); }
-  catch (e) { rmSync(tmp, { force: true }); try { rmdirSync(dirname(dest)); } catch {} throw e; }
+  let keep: string | undefined;
+  try {
+    copyFileSync(self, tmp); chmodSync(tmp, 0o755);
+    // (a copy can carry its source's time; this one says when it was put here)
+    const now = new Date();
+    utimesSync(tmp, now, now);
+    if (old && existsSync(dest)) {
+      keep = `${dest}.part-${randomBytes(4).toString("hex")}`;
+      // (its time stays: a host started since then runs it)
+      try { linkSync(dest, keep); } catch { const t = statSync(dest); copyFileSync(dest, keep); chmodSync(keep, 0o755); utimesSync(keep, t.atime, t.mtime); }
+      Object.assign(old, { dest, keep });
+    }
+    renameSync(tmp, dest);
+  } catch (e) { rmSync(tmp, { force: true }); if (keep) { rmSync(keep, { force: true }); old!.keep = undefined; } try { rmdirSync(dirname(dest)); } catch {} throw e; }
   return true;
 }
 const HOST_VALUE_OPTS = ["--relay", "--site", "--origin", "--port", "--work", "--name-host"];
@@ -224,6 +248,7 @@ export function serviceArgs(dir: string, given: Record<string, string[]>, before
   for (const k of HOST_VALUE_OPTS) {
     const now = given[k], all = now ? now.filter((v) => v !== "").map((v) => (k === "--work" ? expand(v) : v)) : had[runName(k)] ?? [];
     for (let v of k === "--origin" ? all : all.slice(-1)) {
+      if (k === "--site") v = originOf(v) ?? (now ? bad(`--site: the site's address with nothing after the host, like https://sage.example.edu (not ${JSON.stringify(v)})`) : v);
       if (k === "--origin") v = originOf(v) ?? bad(`--origin: a page's address with nothing after the host, like https://sage.example.edu (not ${JSON.stringify(v)})`);
       const w = `${runName(k)}=${v}`;
       if (args.includes(w)) continue;
@@ -248,26 +273,34 @@ const fail = (text: string) => { console.log(text); process.exitCode = 1; };
 async function locked<T>(dir: string, f: () => Promise<T>, waitMs = 30_000): Promise<T> {
   const state = join(dir, "state"), file = join(state, "install.lock"), made = [state, dir].filter((d) => !existsSync(d));
   let said = false;
+  let pid = NaN;
   for (const until = Date.now() + waitMs; ; ) {
+    if (Date.now() > until) bad(`another install or uninstall is running on ${dir}${Number.isNaN(pid) ? "" : ` (process ${pid})`}: nothing was changed. If it's waiting for running turns to end, this stops them:${lines(command(dir, "upgrade", "--now"))}\nIf none is running, delete ${file}`);
     // (each time: the one that had the lock may have removed a folder it made)
     mkdirSync(state, { recursive: true, mode: 0o700 });
     try { writeFileSync(file, `${process.pid}\n`, { flag: "wx", mode: 0o600 }); break; } catch (e: any) {
-      if (e?.code === "ENOENT") continue;
+      if (e?.code === "ENOENT") { await sleep(20); continue; }
       // (made, but not written: a full disk)
       if (e?.code !== "EEXIST") { rmSync(file, { force: true }); throw new Error(`can't change anything in ${dir}: ${e?.message ?? e}`); }
     }
-    let pid = NaN, over = false;
+    let over = false;
+    pid = NaN;
     try {
+      if (!lstatSync(file).isFile()) bad("it isn't a file: something else put it there");
       pid = Number(readFileSync(file, "utf8").trim() || NaN);
       over = Number.isSafeInteger(pid) ? !alive(pid) || beforeBoot(file) : statSync(file).mtimeMs < Date.now() - 10_000;
-    } catch { continue; }
+    } catch (e: any) {
+      // (gone between the two: try again)
+      if (e?.code === "ENOENT") { await sleep(20); continue; }
+      throw new Error(`can't use the install lock ${file}: ${e?.message ?? e}. Nothing was changed. If no install is running, delete it`);
+    }
     if (over) {
       // (moved aside first: of two that find it left over, one takes it)
       const aside = `${file}.tmp-${randomBytes(4).toString("hex")}`;
       try { renameSync(file, aside); if (Number(readFileSync(aside, "utf8").trim() || NaN) !== pid && !Number.isNaN(pid)) renameSync(aside, file); else unlinkSync(aside); } catch {}
+      await sleep(20);
       continue;
     }
-    if (Date.now() > until) bad(`another install or uninstall is running on ${dir} (process ${pid}): nothing was changed. If it's waiting for running turns to end, this stops them:${lines(command(dir, "upgrade", "--now"))}`);
     if (!said) { said = true; say(`Waiting for another install on ${dir} to end (process ${pid}).`); }
     await sleep(300);
   }
@@ -335,10 +368,13 @@ export async function install(argv: string[]) {
   const no = folderProblem(dir, realFolder(dir));
   if (no) throw new Error(`${no}. Nothing was changed`);
   if (got["--wait"] !== undefined && !/^\d{1,7}$/.test(String(got["--wait"]))) throw new Error("--wait: a number of seconds");
-  await locked(dir, () => installLocked(dir, got, multi));
+  await locked(dir, async () => {
+    const old: Replaced = {};
+    try { await installLocked(dir, got, multi, old); } finally { if (old.keep) rmSync(old.keep, { force: true }); }
+  });
 }
 
-async function installLocked(dir: string, got: Record<string, string | true>, multi: Record<string, string[]>) {
+async function installLocked(dir: string, got: Record<string, string | true>, multi: Record<string, string[]>, old1: Replaced) {
   const linux = platform === "linux", L = layout(dir);
   // ---- everything checked before anything changes: the options, the config, and the unit or plist, if there, this host's
   const given = multi["--port"]?.at(-1), relay = multi["--relay"]?.at(-1);
@@ -365,10 +401,11 @@ async function installLocked(dir: string, got: Record<string, string | true>, mu
   // (the options as the host will read them, read by its own parser)
   const { args, kept } = serviceArgs(dir, multi, cfg.service?.args ?? []);
   const opts = (() => { try { return runOptions(args); } catch (e: any) { throw new Error(`the host couldn't start with these options: ${e?.message ?? e}. Nothing was changed`); } })();
-  const env: Record<string, string> = {}, had = cfg.service?.env ?? {};
+  // (an install from before config.json kept them: the unit or plist it wrote has them)
+  const env: Record<string, string> = {}, had = cfg.service?.env ?? (cfg.service ? serviceEnv(textOf(f) ?? "") : {});
   // (the PATH and LANG of the first install stay, whatever shell this one is run from; a program named in the environment
   //  now is a choice made now)
-  for (const k of PASS_ENV) { const v = /^(PATH|LANG)$/.test(k) && cfg.service?.env && !got["--new-path"] ? had[k] : process.env[k] || had[k]; if (v) env[k] = v; }
+  for (const k of PASS_ENV) { const v = /^(PATH|LANG)$/.test(k) && cfg.service && Object.keys(had).length && !got["--new-path"] ? had[k] : process.env[k] || had[k]; if (v) env[k] = v; }
   const spec: ServiceSpec = { exec: L.current, args, env, dir, name, log: svc.log }, text = linux ? systemdUnit(spec) : launchdPlist(spec);
 
   // (the host running on this folder now, if any: one that can't be asked to restart is never restarted unasked, since
@@ -386,7 +423,8 @@ async function installLocked(dir: string, got: Record<string, string | true>, mu
   }
   const canAsk = start && !!s0;
   // (an older version, a release folder served again as it was, say, is never gone back to without saying so)
-  const here = s0?.version ?? linkVersion(L.current);
+  // (older than what runs, or than what's in place for the next start: --no-start leaves the two different)
+  const here = [s0?.version, linkVersion(L.current)].filter((v): v is string => !!v).sort(compareVersions).at(-1);
   if (here && compareVersions(VERSION, here) < 0 && !got["--allow-downgrade"]) throw new Error(`this is sagebrush-host ${VERSION}, older than the ${here} installed in ${dir}. Nothing was changed. To go back to it anyway, run the same command again with --allow-downgrade at its end`);
   // (the port: listened on for a moment, unless this folder's own host has it now)
   let keptNow: number | null = null;
@@ -404,10 +442,12 @@ async function installLocked(dir: string, got: Record<string, string | true>, mu
 
   // ---- the files, with what was there kept, to be put back if the host doesn't come up
   const tokenFile = relayTokenFile(dir), token = process.env.SB_RELAY_TOKEN?.trim() ? process.env.SB_RELAY_TOKEN.trim() + "\n" : null;
-  const prev = { unit: textOf(f), config: textOf(configFile(dir)), token: textOf(tokenFile), current: linkVersion(L.current), previous: linkVersion(L.previous) };
+  const prev = { unit: textOf(f), config: textOf(configFile(dir)), token: textOf(tokenFile), port: textOf(portFile(dir)), current: linkVersion(L.current), previous: linkVersion(L.previous) };
   const urlChanged = url !== undefined && (url || undefined) !== cfg.update_url;
   const putBack = (links = false) => {
     put(f, prev.unit); put(configFile(dir), prev.config); put(tokenFile, prev.token);
+    if (prev.port !== null) put(portFile(dir), prev.port);
+    putExeBack(old1);
     if (links && prev.current && prev.current !== linkVersion(L.current)) {
       rmSync(L.pending, { force: true });
       if (prev.previous) try { switchTo(dir, prev.previous); } catch {}
@@ -417,7 +457,7 @@ async function installLocked(dir: string, got: Record<string, string | true>, mu
   };
   const newUnit = prev.unit !== text, staged: ReturnType<typeof stage>[] = [];
   try {
-    const placed = placeSelf(dir), newToken = token !== null && token !== prev.token;
+    const placed = placeSelf(dir, old1), newToken = token !== null && token !== prev.token;
     if (newToken) staged.push(stage(tokenFile, token));
     if (url !== undefined) { if (url) cfg.update_url = url; else delete cfg.update_url; }
     cfg.service = { name, args, installed: new Date().toISOString(), version: VERSION, env, changed: placed || newToken || newUnit ? Date.now() : cfg.service?.changed ?? 0, ...(cfg.service?.loaded ? { loaded: cfg.service.loaded } : {}) };
@@ -472,6 +512,8 @@ async function installLocked(dir: string, got: Record<string, string | true>, mu
     fail(`${why}\n${logTail(svc)}`);
     if (!prev.unit) return;
     const not = (await adminCall(dir, "status"))?.pid ?? oldHost(dir)?.pid;
+    // (stopped first: one that keeps trying to start would write its new port over the one put back)
+    if (linux) run(["systemctl", "--user", "stop", `${svc.name}.service`]); else run(["launchctl", "bootout", target(svc.name)]);
     try { putBack(true); } catch (e: any) { return fail(`What was there before couldn't be put back: ${e?.message ?? e}`); }
     const bad = load(svc), b = bad ? null : await waitUp(dir, not, upMs);
     const v = linkVersion(L.current);
@@ -479,8 +521,10 @@ async function installLocked(dir: string, got: Record<string, string | true>, mu
     else say(`Its version (${v}) and options from before are put back, but it isn't up: ${bad ?? (b ? b.s.waiting?.why : "it doesn't answer")}.`);
   };
   let up: HostStatus | null = null;
+  // (when the executable in place was put there: a host started before that runs another build of this version)
+  const exeAt = (() => { const t = statSync(exeOf(dir, VERSION)).mtimeMs; return t > Date.now() ? 0 : t; })();
   const loadedNow = linux || cfg.service!.loaded === hashOf(text);
-  if (canAsk && s0!.version === VERSION && s0!.started >= cfg.service!.changed! && !s0!.draining && !s0!.waiting && loadedNow) {
+  if (canAsk && s0!.version === VERSION && s0!.started >= Math.max(cfg.service!.changed!, exeAt) && !s0!.draining && !s0!.waiting && loadedNow) {
     switchTo(dir, VERSION);
     say(`Already running: sagebrush-host ${VERSION}, with these options (process ${s0!.pid}): not restarted.`);
     up = s0;
@@ -501,8 +545,9 @@ async function installLocked(dir: string, got: Record<string, string | true>, mu
       b = await waitRestart(dir, s0!.pid, VERSION, seconds, "restart");
       if (b.is === "later") { process.exitCode = 1; return; }
       if (b.is === "cancelled") { putBack(); return fail("Its options are as they were."); }
-      // (launchd starts it again with the options it was loaded with: others need it loaded again)
-      if (b.is === "up" && !loadedNow) { const why = load(svc); if (why) return undo(`NOT STARTED: launchctl couldn't load it again: ${why}`); b = await waitUp(dir, b.s.pid, upMs); }
+      // (launchd starts it again with the options it was loaded with: others need it loaded again, also when the host only
+      //  waits for its port, which may be what's changing)
+      if ((b.is === "up" || b.is === "waiting") && !loadedNow) { const why = load(svc); if (why) return undo(`NOT STARTED: launchctl couldn't load it again: ${why}`); b = await waitUp(dir, b.s.pid, upMs); }
     } else {
       const why = load(svc);
       if (why) return undo(`NOT STARTED: ${why}`);

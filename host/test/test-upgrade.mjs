@@ -5,7 +5,7 @@
 //   bun host/test/test-upgrade.mjs
 // ci: checks.1 order=66 runner=bun
 import { generateKeyPairSync, createHash } from "node:crypto";
-import { chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, readlinkSync, utimesSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, readlinkSync, rmSync, utimesSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { startAdmin } from "../src/release/admin.ts";
 import { adminCall, checkDone, checkStatus, makePrivateFolder, oldHost, socketFolders } from "../src/release/ask.ts";
@@ -562,7 +562,8 @@ chats.paused = null;
   writeFileSync(file, was, { mode: 0o600 });
   ad.stop();
   // (a path too long for a socket: the user's private run folder, or their home; never TCP)
-  const base = tempHome("sblong-"), long = join(base, "x".repeat(120), "h"), run = join(base, "run"), home = join(base, "home");
+  // (short whatever TMPDIR is: the fallback folder has to be)
+  const base = mkdtempSync("/tmp/sblong-"), long = join(base, "x".repeat(120), "h"), run = join(base, "run"), home = join(base, "home");
   mkdirSync(run, { mode: 0o700 }); mkdirSync(home);
   ok(socketFolders(long, { XDG_RUNTIME_DIR: run }, home).join() === [join(long, "state"), join(run, "sagebrush-host"), join(home, ".sagebrush-host-run")].join(), "where a host's socket may go");
   chmodSync(run, 0o755);
@@ -578,6 +579,7 @@ chats.paused = null;
   const theirMode = statSync(join(base, "theirs")).mode;
   const said = [];
   L = startAdmin({ dir: long, version: "0.1.1", chats: chat, updater: null, service: true, exit: () => {}, folders: [join(long, "state"), inHome], log: (x) => said.push(x) });
+  process.on("exit", () => rmSync(base, { recursive: true, force: true }));
   ok(L.socket === null && !L.reachable && statSync(join(base, "theirs")).mode === theirMode && !existsSync(layout(long).admin) && said.some((x) => /no place for this host's own socket/.test(x)), "a run folder that's a symlink isn't used: no endpoint at all then, said, never a TCP one", said);
   L.stop();
   // (a socket left by a host that was killed goes at the next start; one in use stays)

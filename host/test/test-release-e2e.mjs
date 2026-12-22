@@ -6,7 +6,7 @@
 //   bun host/test/test-release-e2e.mjs
 // ci: checks.1 order=70 runner=bun
 import { generateKeyPairSync, createHash } from "node:crypto";
-import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { appendFileSync, copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { buildHost } from "../build.ts";
 import { FORMAT, exeOf, linkVersion, layout, platformKey, readFailed, readNote, readPending, signManifest, switchTo, writePending } from "../src/release/upgrade.ts";
@@ -24,6 +24,7 @@ const home = tempHome("sbrel-"), out = join(home, "build"), dir = join(home, "ho
 const keys = { active: testKey, recovery };
 const [v1] = buildHost({ version: "0.1.1", out: join(out, "1"), targets: [platformKey()], keys });
 const [v2] = buildHost({ version: "0.1.2", out: join(out, "2"), targets: [platformKey()], keys });
+const [v2b] = buildHost({ version: "0.1.2", out: join(out, "2b"), targets: [platformKey()], keys, entry: new URL("./stubs/other-build.ts", import.meta.url).pathname });
 const linkOf = (out) => { const l = /https:\/\/\S+\/agents\/#\S+/g; return [...out.matchAll(l)].at(-1)?.[0]; };
 let basePath = process.env.PATH;
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -124,6 +125,40 @@ if (process.platform === "linux") {
     r = await exec(v1, ["install", "--no-start", "--dir", dirK, "--name", "k"]);
     ok(r.code !== 0 && readFileSync(join(dirK, "config.json"), "utf8") === bad && !existsSync(join(dirK, "versions")) && !existsSync(unitPath("k", home)), `install over a config.json it can't read (${bad.slice(0, 12)}): refused, left as it is`, r.out);
   }
+  // (a folder in use for something else: refused by what's in it, not by names a host's files have too)
+  const mine = { "accounts.json": "my bank", "bin/current": "a file of mine", "versions/1.2.3/notes.txt": "a diary", "state/relay-token": "x", "config.json": JSON.stringify({ v: 1, data: {} }) };
+  for (const [f, text] of Object.entries(mine)) {
+    const d = join(home, `held-${f.split("/")[0]}`);
+    mkdirSync(join(d, f, ".."), { recursive: true }); writeFileSync(join(d, f), text);
+    r = await exec(v1, ["install", "--no-start", "--dir", d, "--name", "held"]);
+    ok(r.code !== 0 && /Nothing was changed/.test(r.out) && r.out.includes(f.split("/")[0]) && readFileSync(join(d, f), "utf8") === text && readdirSync(d).join() === f.split("/")[0] && !existsSync(unitPath("held", home)), `install into a folder with ${f}, that isn't a host's: refused, nothing in it changed`, r.out);
+  }
+  // (what an install that was killed left isn't in the way of the next)
+  const dirQ = join(home, "quit");
+  mkdirSync(join(dirQ, "versions", "0.1.1"), { recursive: true }); mkdirSync(join(dirQ, "state"));
+  copyFileSync(v1, exeOf(dirQ, "0.1.1")); writeFileSync(`${exeOf(dirQ, "0.1.1")}.part-0123abcd`, "half"); writeFileSync(join(dirQ, "state", "install.lock"), "999999999\n"); writeFileSync(join(dirQ, "config.json"), JSON.stringify({ v: 1, data: {} }));
+  r = await exec(v1, ["install", "--no-start", "--dir", dirQ, "--name", "quit"]);
+  ok(r.code === 0 && linkVersion(layout(dirQ).current) === "0.1.1", "install where an install before was killed half way: goes on", r.out);
+  // (a lock that can't be one: said at once, never waited on or spun on)
+  for (const [what, make, undo] of [["a folder", (f) => mkdirSync(f), (f) => rmSync(f, { recursive: true })], ["a link to nothing", (f) => symlinkSync("nowhere", f), (f) => rmSync(f)]]) {
+    const f = join(dirQ, "state", "install.lock"), t0 = Date.now();
+    make(f);
+    r = await exec("/usr/bin/timeout", ["20", v1, "install", "--no-start", "--dir", dirQ, "--name", "quit"]);
+    ok(r.code === 1 && /install\.lock: it isn't a file/.test(r.out) && Date.now() - t0 < 10_000, `an install.lock that's ${what}: refused at once`, { code: r.code, out: r.out });
+    undo(f);
+  }
+  // (a host installed before config.json kept its PATH: the unit's stays)
+  {
+    const cf = join(dirQ, "config.json"), qu = unitPath("quit", home), j = JSON.parse(readFileSync(cf, "utf8"));
+    delete j.data.service.env;
+    writeFileSync(cf, JSON.stringify(j));
+    const odd = `${stubs}:/opt/a 100% "b" c\\d/bin:/usr/bin:/bin`, q = `Environment="PATH=${odd.replace(/%/g, "%%").replace(/\\/g, "\\\\").replace(/"/g, '\\"')}"`;
+    writeFileSync(qu, readFileSync(qu, "utf8").replace(/^Environment="PATH=.*$/m, () => q));
+    r = await exec(v1, ["install", "--no-start", "--dir", dirQ, "--name", "quit"], { PATH: `${stubs}:/usr/bin:/bin:/other` });
+    ok(r.code === 0 && readFileSync(qu, "utf8").split("\n").includes(q) && cfgOf(dirQ).data.service.env.PATH === odd && /keeps the PATH/.test(r.out), "installed over a host whose config has no PATH: the one in its unit stays", { out: r.out, unit: readFileSync(qu, "utf8") });
+    r = await exec(v1, ["install", "--no-start", "--dir", dirQ, "--name", "quit", "--new-path"], { PATH: `${stubs}:/usr/bin:/bin:/other` });
+    ok(r.code === 0 && cfgOf(dirQ).data.service.env.PATH === `${stubs}:/usr/bin:/bin:/other`, "…and --new-path takes this shell's", r.out);
+  }
   // (uninstall: only a host installed from that folder; a service that won't stop is left installed)
   r = await exec(v1, ["uninstall", "--dir", join(home, "nowhere")]);
   ok(r.code !== 0 && existsSync(unit), "uninstall from a folder with no host installed: refused, the default host's unit untouched", r.out);
@@ -212,6 +247,7 @@ case $2 in
   enable) [ "$3" != --now ] || echo r > want ;;
   restart) echo r > want ;;
   disable) echo s > want ;;
+  stop) echo s > want; while [ -e want ] || [ -e active ]; do sleep 0.05; done ;;
   is-active) if [ -e active ]; then echo active; else echo inactive; exit 3; fi ;;
 esac`);
   stub("loginctl", `if [ "$1" = enable-linger ]; then echo yes > "${sd}/linger"; else cat "${sd}/linger"; fi`);
@@ -318,7 +354,7 @@ esac`);
 
   // (what can't work is found before anything is touched)
   const F0 = files(), C0 = () => calls().split("\n").filter((l) => /restart|reload/.test(l)).length, c0 = C0(), busyPort = Bun.listen({ hostname: "127.0.0.1", port: 0, socket: { data() {} } });
-  const tries = [["a port another program has", ["--port", String(busyPort.port)], /is taken/], ["a port 0", ["--port", "0"], /1 to 65535/], ["a relay that's no relay", ["--relay", "https://r.example"], /--relay/], ["a work folder it can't make", ["--work", "/proc/none/x"], /can't work in/], ["a work folder that's a file", ["--work", agent], /can't work in/], ["an origin with a path", ["--origin", "https://a.example/x"], /--origin/], ["a site that's no address", ["--site", "sage.example.edu"], /--site/], ["a line break in an option", ["--name-host", "a\nb"], /line break/], ["a wait that's no number", ["--wait", "soon"], /--wait/]];
+  const tries = [["a port another program has", ["--port", String(busyPort.port)], /is taken/], ["a port 0", ["--port", "0"], /1 to 65535/], ["a relay that's no relay", ["--relay", "https://r.example"], /--relay/], ["a relay address the host can't use", ["--relay", "wss://r.example/relay?x=1"], /--relay .*no query/], ["a site with a path", ["--site", "https://one.example/course"], /--site: the site's address with nothing after/], ["a work folder it can't make", ["--work", "/proc/none/x"], /can't work in/], ["a work folder that's a file", ["--work", agent], /can't work in/], ["an origin with a path", ["--origin", "https://a.example/x"], /--origin/], ["a site that's no address", ["--site", "sage.example.edu"], /--site/], ["a line break in an option", ["--name-host", "a\nb"], /line break/], ["a wait that's no number", ["--wait", "soon"], /--wait/]];
   const eacces = (() => { try { Bun.listen({ hostname: "127.0.0.1", port: 1, socket: { data() {} } }).stop(true); return false; } catch (e) { return e.code === "EACCES"; } })();
   if (eacces) tries.push(["a port this user can't have", ["--port", "1"], /isn't this user's/]);
   for (const [what, opts, why] of tries) {
@@ -379,6 +415,34 @@ esac`);
   r = await inst(H, ["install", "--port="]);
   ok(r.code === 0 && !args().includes("--port") && linkOf(r.out)?.endsWith(`port=${P2}`), "…and keeps it, even once the option is dropped (--port=)", { out: r.out, args: args() });
 
+  // (a site whose name isn't in Latin letters: as a browser sends it, in the origin and in the link)
+  r = await inst(H, ["install", "--site", "https://bücher.example", "--origin", "https://bücher.example/"]);
+  ok(r.code === 0 && linkOf(r.out)?.startsWith("https://xn--bcher-kva.example/agents/#pair=") && args().includes("--site=https://xn--bcher-kva.example") && !/WARNING/.test(r.out), "an internationalized --site and --origin: the link works", { out: r.out, args: args() });
+  await inst(H, ["install", "--site=", "--origin", "https://two.example"]);
+
+  // (a start that fails after the new port was kept: the port before is put back too)
+  const P3 = await freePort(), F4 = files(), om = join(h, "sagebrush-open-models");
+  rmSync(om, { recursive: true, force: true }); writeFileSync(om, "");
+  r = await inst(H, ["install", "--work=", "--port", String(P3), "--wait", "6"]);
+  rmSync(om);
+  s = await st();
+  ok(r.code === 1 && /it runs again: sagebrush-host 0\.1\.2/.test(r.out) && files() === F4 && port() === P2 && s?.port === P2 && linkOf((await inst(H, ["pair"])).out)?.endsWith(`port=${P2}`), "a host that doesn't come up after it kept another port: the port paired browsers know is put back", { out: r.out, port: port(), s });
+
+  // (another build of the same version)
+  const sum = (f) => createHash("sha256").update(readFileSync(f)).digest("hex"), inPlace = () => sum(exeOf(D, "0.1.2")), parts = () => readdirSync(join(D, "versions", "0.1.2")).filter((n) => /part/.test(n)).length;
+  const p7 = (await st()).pid;
+  writeFileSync(join(sd, "nobus"), "");
+  r = await inst(v2b, ["install"]);
+  rmSync(join(sd, "nobus"));
+  ok(sum(v2) !== sum(v2b) && r.code === 1 && /NOT INSTALLED/.test(r.out) && inPlace() === sum(v2) && files() === F4 && (await st()).pid === p7 && parts() === 0, "another build of the running version, with no user session: not installed, and the executable from before is put back", r.out);
+  r = await inst(v2b, ["install"]);
+  const p8 = (await st()).pid;
+  ok(r.code === 0 && /Started:/.test(r.out) && p8 !== p7 && inPlace() === sum(v2b) && parts() === 0, "…again with one: the host restarts into it", r.out);
+  await sleep(50);
+  rmSync(exeOf(D, "0.1.2")); copyFileSync(v2, exeOf(D, "0.1.2"));
+  r = await inst(v2, ["install"]);
+  ok(r.code === 0 && !/Already running/.test(r.out) && (await st()).pid !== p8, "…and one put there by an install that was stopped before it said so: the next install restarts the host into it", r.out);
+
   // (new options the host won't start with after all: the ones before come back)
   extra = (words) => (words.includes("--name=broken") ? ["--no-such-option"] : []);
   const F2 = files();
@@ -391,6 +455,12 @@ esac`);
   s = await st();
   ok(s?.version === "0.1.1", "(back on 0.1.1)", s);
   const A1 = args();
+  // (a newer one in place for the next start: an older one isn't put over it, though it's the one that runs)
+  r = await inst(v2, ["install", "--no-start"]);
+  const F5 = files(), staged = r.code;
+  r = await inst(v1, ["install"]);
+  ok(staged === 0 && r.code !== 0 && /older than the 0\.1\.2/.test(r.out) && files() === F5 && linkVersion(layout(D).current) === "0.1.2", "an older version over a newer one installed with --no-start: refused, though the older one is running", r.out);
+  switchTo(D, "0.1.1");
   r = await inst(v2, ["install", "--name-host", "new"]);
   s = await st();
   ok(r.code === 1 && /back on 0\.1\.1/.test(r.out) && /failed: Unknown option '--no-such-option'/.test(r.out) && !/Started:/.test(r.out) && s.version === "0.1.1" && args() === A1 && !kid.spawnargs.includes("--name=new"), "a version that won't start: rolled back, with the real reason; install says which one runs, puts its options back and exits 1", { out: r.out, s, args: args() });
@@ -483,14 +553,14 @@ case $1 in
   print) [ -e loaded ] || exit 113; [ -e pid ] && echo "	pid = $(cat pid)"; exit 0 ;;
 esac
 `, { mode: 0o755 });
-  let kid = null, on = false;
+  let kid = null, on = false, atExit = () => {};
   const run1 = () => {
     const t = readFileSync(join(sd, "loaded"), "utf8"), un = (x) => x.replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&amp;/g, "&");
     const words = [.../<key>ProgramArguments<\/key>\s*<array>([\s\S]*?)<\/array>/.exec(t)[1].matchAll(/<string>(.*?)<\/string>/g)].map((m) => un(m[1]));
     const env = Object.fromEntries([.../<key>EnvironmentVariables<\/key>\s*<dict>([\s\S]*?)<\/dict>/.exec(t)[1].matchAll(/<key>(.*?)<\/key><string>(.*?)<\/string>/g)].map((m) => [un(m[1]), un(m[2])]));
     const p = kid = spawnTracked(words[0], words.slice(1), { env: { HOME: h, ...env }, stdio: "ignore" });
     writeFileSync(join(sd, "pid"), String(p.pid));
-    p.on("exit", () => { rmSync(join(sd, "pid"), { force: true }); if (kid === p) kid = null; if (on) setTimeout(() => { if (on && !kid) run1(); }, 100); });
+    p.on("exit", () => { atExit(); rmSync(join(sd, "pid"), { force: true }); if (kid === p) kid = null; if (on) setTimeout(() => { if (on && !kid) run1(); }, 100); });
   };
   const poll = setInterval(() => {
     let w; try { w = readFileSync(join(sd, "want"), "utf8").trim(); } catch { return; }
@@ -514,6 +584,15 @@ esac
   writeFileSync(cf, JSON.stringify(j));
   r = await go(["install"]);
   ok(r.code === 0 && !/Already running/.test(r.out) && /Started:/.test(r.out) && kid.spawnargs.includes("--name=two"), "macOS: a plist written but never loaded (an install interrupted): the next install loads it, and doesn't say its options run before they do", { out: r.out, args: kid?.spawnargs });
+  // (its port taken, the host waiting for it: moved to a free one)
+  const M1 = (await st()).port, M2 = await freePort();
+  let sq = null;
+  atExit = () => { sq ??= Bun.listen({ hostname: "127.0.0.1", port: M1, socket: { data() {} } }); };
+  kid.kill("SIGTERM");
+  ok(await until(async () => (await st())?.waiting?.port === M1, 15000, 100), "(macOS: the host waits for its port)");
+  r = await go(["install", "--port", String(M2)]);
+  ok(r.code === 0 && (await st())?.port === M2 && !(await st()).waiting && linkOf(r.out)?.endsWith(`port=${M2}`), "macOS: a host that waits for its port, installed with --port N: it's loaded again and runs on N", { out: r.out, args: kid?.spawnargs });
+  atExit = () => {}; sq?.stop(true);
   // (a running host that doesn't answer isn't restarted unasked)
   const am = readFileSync(layout(D).admin, "utf8"), p1 = kid.pid;
   rmSync(layout(D).admin);
