@@ -332,9 +332,16 @@ def _eig(a, balance=True):
     _square(a)
     nobalance = not balance
     def eig1(m):
-        # (brought near 1 as dgeev does: the products of entries near 1e200 or 1e-200 over- and underflowed)
-        m, k = _scaled(m)
-        w, v = _L.eig(m, nobalance)
+        # (scaled as dgeev does: the products of entries near 1e200 or 1e-200 over- and underflowed.  A small matrix
+        # is brought to 1, a large one only down to 2^480, and not when that would round its small entries away: a
+        # graded matrix, 2^750 beside 2^-750, is the balancing's work)
+        s, k = _scaled(m)
+        if k < 0:
+            k = min(0, k + 480)
+            s = _ldexp(m, k)
+            if not bool(_np.all(_ldexp(s, -k) == m)):
+                s, k = m, 0
+        w, v = _L.eig(s, nobalance)
         return (_ldexp(w, -k) if k else w), v
     return _stacked(eig1, a, empty=lambda m, n, dt: [((n,), dt), ((n, n), dt)])
 
