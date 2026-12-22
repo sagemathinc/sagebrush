@@ -3371,7 +3371,7 @@ async function openDiskFile(o) {
   try {
     nb.flush();
     if (/\.ipynb$/i.test(name)) await bindDiskFile(f);
-    else { diskFile = null; await openDocument(fromFile(name, await io.readText(), nb.mode), false, "person"); }
+    else { diskFile = null; await openDocument(fromFile(name, await io.readText(), newMode(nb.mode)), false, "person"); }
     // the folder's files (not hidden; up to 64 MB each, 256 MB in all) for Python
     diskFiles = [];
     let total = 0;
@@ -4917,7 +4917,7 @@ $("#importinput").onchange = async (e) => {
       statusEl.textContent = `opened ${f.name} with its history: TimeTravel can resume its versions`;
       return;
     }
-    const doc = fromFile(f.name, await f.text(), nb.mode);
+    const doc = fromFile(f.name, await f.text(), newMode(nb.mode));
     saveNow();
     await openDocument(doc);
     statusEl.textContent = `opened ${f.name}`;
@@ -5233,7 +5233,7 @@ async function openAs(e, as) {
   if (as === "board") return toBoard("/board/?openas=" + encodeURIComponent(e.path) + "&fid=" + encodeURIComponent(e.fid));
   try {
     let said = "";
-    const made = await convertCopy(ws, e, "notebook", { maxBytes: LIMITS.maxBoardBytes, mode: nb.mode, myst: fromMyst, said: (m) => { said = m; } });
+    const made = await convertCopy(ws, e, "notebook", { maxBytes: LIMITS.maxBoardBytes, mode: newMode(nb.mode), myst: fromMyst, said: (m) => { said = m; } });
     wsBrowser?.refresh();
     // (what was said, after the notebook opened: its own status lines come first)
     if (!said) return openEntry(made);
@@ -6760,7 +6760,7 @@ const historyDbReady = openHistoryDb({ onVersionChange: () => { nbHistory?.close
       try {
         const f = await h.getFile();
         saveNow();
-        await openDocument(fromFile(f.name, await f.text(), nb.mode));
+        await openDocument(fromFile(f.name, await f.text(), newMode(nb.mode)));
       } catch (e) { statusEl.textContent = "could not open the file: " + (e?.message ?? e); }
     }
   });

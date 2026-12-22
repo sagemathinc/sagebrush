@@ -5,6 +5,7 @@
 // can never reach another document at the same path; under sync's journal, the page's own journal store, with its
 // writer lock: the pane writes while it holds it, else follows the tab that does, as another tab of the page would
 // (web/page/handover.ts), and an agent's edit asks for it; remote pictures wait for a click whatever the document says.
+import { cantRun } from "../notebook/nbformat.js";
 import { writerHandover } from "../page/handover";
 import type { Workspace } from "../workspace/api";
 import { imageFolder, saveImage } from "../workspace/image-store";
@@ -106,13 +107,8 @@ function lazyKernel(mod: any, closing: () => boolean = () => false) {
   k.execute = (code: string, o: any, sink: any) => {
     // (a notebook closing runs nothing, by whatever path a Run came: ART-C2b r4)
     if (closing()) return sink?.stopped?.("\nNot run: this notebook is closing.\n");
-    // (this pane has only Sagebrush's own interpreter, which would take GNU Octave's code for Python)
-    if (o?.mode === "octave") {
-      sink?.start?.();
-      sink?.out?.("GNU Octave isn't available in this pane. Open the notebook in its own page to run it.\n", true);
-      return sink?.done?.(0, { error: true });
-    }
-    if (!k.worker) k.start();
+    // (a language this pane's interpreter doesn't run is refused by execute: no worker is started for it)
+    if (!k.worker && !cantRun(o?.mode)) k.start();
     return execute(code, o, sink);
   };
   return k;
@@ -428,6 +424,8 @@ export function mountNotebook(ws: Workspace, path: string, box: HTMLElement, ui:
         }
         if (!here()) return lost();
         const s = comp.snapshot();
+        // (a language this pane doesn't run: "fallback", whose run refuses it as the agent's error, no cell touched)
+        if (cantRun(s.mode)) return "fallback";
         return { mode: typeof s.mode === "string" ? s.mode : "python", cells: s.cells.map((c: any) => ({ id: String(c.id), type: c.type ?? "code", code: String(c.code ?? "") })) };
       };
       return {

@@ -9,6 +9,8 @@
 //   kernel.on("loading", (what) => ...);  // a mode's library is being fetched ("Sage"), or done (null)
 //   kernel.start();
 
+import { cantRun } from "./nbformat.js";
+
 const STOPPED = "\nStopped: it did not stop when interrupted, so the interpreter was restarted; variables are gone.\n";
 // the flush request's bit in the interrupt word (src/runtime/interrupt.ts INTR_FLUSH), and how often it is set
 const INTR_FLUSH = 16, FLUSH_MS = 200;
@@ -470,8 +472,15 @@ export class WorkerKernel {
    * raised (interrupted: KeyboardInterrupt from interrupt()), whether a repl
    * run left its prompt (exited: exit() or quit(), the Console's), and
    * which files it read and wrote ({reads, writes}: paths).
+   * A fallback runtime's mode (nbformat.js cantRun) is refused: an error, nothing sent and nothing journaled.
    */
   execute(code, opts, sink) {
+    const no = cantRun(opts.mode);
+    if (no) {
+      sink.start?.();
+      sink.out?.(no + "\n", true);
+      return sink.done?.(0, { error: true });
+    }
     if (!this.worker) return sink.stopped?.("\nThe interpreter was stopped.\n");
     this.retryStart();
     const id = this.nextId++;
@@ -567,7 +576,8 @@ export class WorkerKernel {
   /** Ask the interpreter a question ({complete: text}, {check: source} or {warm: true}); resolves to its reply, or `fallback` if it restarts. */
   ask(msg, mode, fallback, entry0 = null) {
     return new Promise((resolve) => {
-      if (!this.worker) return resolve(fallback);
+      // (a question about code in a language this interpreter doesn't run has no answer here)
+      if (!this.worker || ((msg.complete !== undefined || msg.check !== undefined) && cantRun(mode))) return resolve(fallback);
       this.retryStart();
       const id = this.nextId++;
       const entry = { reply: resolve, stopped: () => resolve(fallback) };

@@ -25,7 +25,10 @@ async function octaveFiles(signal) {
     catch (e) { throw new Error(`its runtime file ${name} couldn't be downloaded (${e?.message ?? e})`); }
   };
   // (a server may answer a missing file with its home page)
-  const there = (r) => r.ok && !/^text\/html/i.test(r.headers.get("content-type") ?? "");
+  const home = (r) => /^text\/html/i.test(r.headers.get("content-type") ?? "");
+  const there = (r) => r.ok && !home(r);
+  // (only these say the file isn't there: any other answer (429, 503) is a server that can't send it now)
+  const gone = (r) => r.status === 404 || r.status === 410 || (r.ok && home(r));
   const list = Object.entries(files);
   // A cached "not found" must not outlive the missing file, so ask the server itself before saying so.
   const answers = list.map(async ([name, { wire }]) => {
@@ -33,9 +36,10 @@ async function octaveFiles(signal) {
     return there(r) ? r : ask(name, wire, "reload");
   });
   // One missing file is a broken copy, named. All of them missing is a build without Octave.
-  const some = Promise.any(answers.map(async (a) => { if (!there(await a)) throw new Error("missing"); }));
+  const some = Promise.any(answers.map(async (a) => { if (gone(await a)) throw new Error("missing"); }));
   some.catch(() => {});
   const read = async (name, wire, r) => {
+    if (!there(r) && !gone(r)) throw new Error(`its runtime file ${name} couldn't be downloaded (HTTP ${r.status}). Try Restart`);
     if (!there(r)) {
       await some.catch(() => { throw Object.assign(new Error(OCTAVE_UNAVAILABLE), { unavailable: true }); });
       throw new Error(`its runtime file ${name} is missing from this site (HTTP ${r.status})`);

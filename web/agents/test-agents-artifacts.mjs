@@ -662,16 +662,16 @@ try {
     await converse();
   }
 
-  // ======================================================================== a GNU Octave notebook: said, never run as Python
-  if (want("octave")) {
-    const path = "/notes/octave.ipynb", n = workerCount();
+  // ======================================================================== another runtime's notebook: said, never run as Python
+  if (want("octave")) for (const [mode, name] of [["octave", "MATLAB (GNU Octave)"], ["gnur", "R (GNU R)"], ["cpython", "Python (CPython)"]]) {
+    const path = `/notes/${mode}.ipynb`, n = workerCount();
     await call("workspace.create", { path, content: docFor(path, [{ code: "disp(6 * 7)" }]), mode: "matlab" });
     // (an agent can only ask for Sagebrush's own languages: the notebook page saves this one, as here)
-    await putRecord({ ...(await record(await refOf(path))), mode: "octave" });
+    await putRecord({ ...(await record(await refOf(path))), mode });
     await openNotebook(path);
     await ev(`${cellJs(0)}.querySelector('.runb').click()`);
-    await until(`/GNU Octave/.test(${cellJs(0)}.textContent)`, 30000);
-    ok(/GNU Octave isn't available in this pane/.test(await outs()) && workerCount() === n, "a GNU Octave notebook says it can't run in the pane, and nothing runs it as Python", await outs());
+    await until(`/can't run here/.test(${cellJs(0)}.textContent)`, 30000);
+    ok((await outs()).includes(name + " can't run here, so nothing was run.") && workerCount() === n, `a ${name} notebook says it can't run in the pane, and nothing runs it as Python`, await outs());
   }
 
   // ======================================================================== Open in Sagebrush: the file's own page

@@ -44,6 +44,7 @@ try {
     if (!name) return new Response(null, { status: 404 });
     asked.push(name);
     const how = answer(name), headers = { "content-type": "application/octet-stream", "cache-control": "public, max-age=31536000, immutable" };
+    if (typeof how === "number") return new Response("busy", { status: how });
     if (how === "missing") return new Response("Not Found", { status: 404, headers });
     if (how === "home") return new Response("<!doctype html><title>home</title>", { headers: { ...headers, "content-type": "text/html" } });
     return new Response("other bytes", { headers });
@@ -120,6 +121,14 @@ try {
   const none = await octaveRun("missing", false);
   check(none.out === unavailable && none.state === "failed" && none.again === unavailable, "Octave: no file there at all: not in this build", none);
   check(works(none), "…the other cells keep working", none);
+  for (const status of [503, 429]) {
+    await send("Network.clearBrowserCache");
+    const busy = await octaveRun(status, false);
+    check(/couldn't start: its runtime file \S+ couldn't be downloaded \(HTTP (503|429)\)\. Try Restart$/.test(busy.out) && busy.out.includes(String(status)) && works(busy), `Octave: HTTP ${status} for every file is a failed download, not a build without it`, busy);
+  }
+  await send("Network.clearBrowserCache");
+  const gone = await octaveRun(410, false);
+  check(gone.out === unavailable, "Octave: HTTP 410 for every file: not in this build", gone);
   answer = () => "wrong"; asked.length = 0;
   const off = await ev("octaveCells({ octave: false })");
   check(off.out === unavailable && off.state === "failed" && off.again === unavailable && off.frames === 0 && asked.length === 0, "Octave left out by the build: said at once, no frame and no download, chosen or run", { off, asked });

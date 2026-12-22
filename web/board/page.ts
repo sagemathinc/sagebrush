@@ -349,6 +349,9 @@ let unsaved: string | null = null;
   const made = q.getAll("new"), recent = !made.length, asked = (recent ? q.getAll("recent") : made)[0];
   if (asked !== undefined && !embedded()) {
     const mode = MODES.includes(asked) ? asked : "python";
+    // (a notebook's language that boards don't have: the board is Python's, said on it)
+    const other = ({ r: "R", octave: "MATLAB (GNU Octave)" } as Record<string, string>)[asked];
+    if (other) carryNotice(`Boards don't run ${other}. This board is in Python; choose another language from its menu.`);
     let id: string | null = null;
     if (ws) {
       try { id = (recent ? await latestInWorkspace(ws, mode) : null) ?? (await makeInWorkspace(ws, blankBoard(mode), true, undefined, { person: true })); } catch (e) { console.warn("workspace:", e); }

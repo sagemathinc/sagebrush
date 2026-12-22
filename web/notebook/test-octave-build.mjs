@@ -3,7 +3,9 @@
 // in that language, a reload, a new notebook. In a build without the runtime (CI's), the menu doesn't offer it, and a
 // saved notebook keeps its language and says "GNU Octave isn't available in this build", loading nothing. In a build with
 // it (scripts/vendor-octave.mjs), the menu offers it, and with one of its files missing the cell names the file.
-// Either way, a Python notebook opened next still runs.
+// Either way, a Python notebook opened next still runs; a Python file opened from an Octave notebook is a notebook that
+// can run here; a board made from one says it is in Python; and the Console, which has only Sagebrush's interpreter,
+// refuses the code of GNU Octave, GNU R and CPython notebooks (it ran it as Python).
 // Serve web/dist first (python3 web/serve.py 8765), then
 //   node web/notebook/test-octave-build.mjs
 import assert from "node:assert/strict";
@@ -70,5 +72,46 @@ try {
   await t.until(`sagebrush.notebook.store.id === ${J(py)}`);
   const p = await run();
   check(p.out === "42", "a Python notebook still runs", p);
+
+  // 5. the Console of each runtime's notebook: an error naming the language, never Python's answer (3^2 is 1 there)
+  const screen = () => t.ev(`[...document.querySelectorAll("#term .xterm-rows > div")].map((d) => d.textContent).join("").replace(/\\s+/g, " ")`);
+  const typed = async (text) => {
+    await t.ev('(document.querySelector("#term textarea").focus(), 1)');
+    await t.send("Input.insertText", { text });
+    for (const type of ["keyDown", "keyUp"]) await t.send("Input.dispatchKeyEvent", { type, key: "Enter", code: "Enter", windowsVirtualKeyCode: 13, ...(type === "keyDown" ? { text: "\r" } : {}) });
+  };
+  for (const [mode, name, answer] of [["octave", "MATLAB (GNU Octave)", null], ["gnur", "R (GNU R)", null], ["cpython", "Python (CPython)", null], ["python", "Python", "print(700 + 7)"]]) {
+    const at = await t.ev(`sagebrush.workspace.create("/console-${mode}.ipynb", { mode: ${J(mode)}, content: { mode: ${J(mode)}, cells: [{ id: "k", code: "" }] } }).then((e) => e.ref)`);
+    await open("?nb=" + encodeURIComponent(at));
+    await t.until(`sagebrush.notebook.store.id === ${J(at)}`);
+    await t.ev('(document.querySelector("#consolebtn").click(), 1)');
+    await t.until('sagebrush.consoleKernel?.ready && !!document.querySelector("#term textarea")', 60000);
+    await typed(answer ?? "print(3^2 + 700)");
+    const want = answer ? "707" : "can't run here";
+    await t.until(`document.querySelector("#term").textContent.replace(/\\s+/g, " ").includes(${J(want)}) || /70[0-9]/.test(document.querySelector("#term .xterm-rows").textContent.replace(/print\\([^)]*\\)/g, ""))`, 60000);
+    const s = await screen();
+    check(answer ? s.includes("707") : s.includes(name + " can't run here") && !/\b70\d\b(?!\))/.test(s.replace(/print\([^)]*\)/g, "")), answer ? "the Console of a Python notebook still runs" : `the Console of a ${name} notebook says it can't run it`, s);
+  }
+
+  // 6. a Python file opened by the installed app while an Octave notebook is shown
+  await t.send("Page.enable");
+  const hook = await t.send("Page.addScriptToEvaluateOnNewDocument", { source: "Object.defineProperty(window, 'launchQueue', { value: { setConsumer(f) { window.__launch = f; } } });" });
+  await open("?nb=" + encodeURIComponent(ref));
+  await t.until(`sagebrush.notebook.store.id === ${J(ref)} && typeof window.__launch === "function"`);
+  await t.ev('window.__launch({ files: [{ getFile: async () => new File(["x = 1\\n"], "foo.py") }] })', 60000);
+  await t.until(`sagebrush.notebook.store.id !== ${J(ref)}`);
+  check(await t.ev("sagebrush.notebook.mode") === (built ? "octave" : "matlab"), "a file opened from an Octave notebook gets a language this build can run", await t.ev("sagebrush.notebook.mode"));
+  await t.send("Page.removeScriptToEvaluateOnNewDocument", { identifier: hook.identifier });
+  const src = readFileSync(new URL("../index.html", import.meta.url), "utf8");
+  check(!/fromFile\([^\n]*, nb\.mode\)|convertCopy\([^\n]*mode: nb\.mode/.test(src), "...and so do the page's other ways to open one");
+
+  // 7. a new board from a notebook in a language boards don't have: Python's, and it says so; one they have keeps it
+  for (const [mode, name] of [["octave", "MATLAB (GNU Octave)"], ["r", "R"], ["matlab", null]]) {
+    await t.go(base + "board/?new=" + mode);
+    await t.until("window.sagebrush?.board?.opened()", 60000);
+    if (name) await t.until(`document.body.textContent.includes("Boards don't run")`, 15000).catch(() => {});
+    const b = await t.ev(`({ said: document.body.innerText.includes(${J(`Boards don't run ${name}. This board is in Python`)}), any: document.body.innerText.includes("Boards don't run") })`);
+    check(name ? b.said : !b.any, name ? `a board from a ${name} notebook says it is in Python` : "a board from a MATLAB notebook says nothing", b);
+  }
 } finally { await br.close(); }
 console.log("ok: GNU Octave's availability said at every way in");

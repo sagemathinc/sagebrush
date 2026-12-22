@@ -20,6 +20,7 @@
 // built by the LaTeX engine from the snapshot (web/latex/build.ts), its SageTeX items run in the run's sandbox only if
 // it has any, then built again with their results and the code's admitted writes; the report and up to 4 pages.
 
+import { cantRun } from "../notebook/nbformat.js";
 import { covers, meetTrees, stateOf } from "../notebook/confine.js";
 import { BRANCHES, TRASH, within, nameOf } from "./paths";
 import { inGrant, norm, type Grant } from "./agent-grant";
@@ -80,6 +81,7 @@ export const RUN_TEXT = {
   more: (n: number) => `and ${n} more`,
   outside: (n: number) => `${n} outside what you can read`,
   notNotebook: (p: string) => `invalid: ${p} isn't a notebook`,
+  cantRun: (p: string, why: string) => `invalid: ${p}: ${why}`,
   notCode: (p: string) => `invalid: ${p} isn't a .py or .sage file`,
   notLatex: (p: string) => `invalid: ${p} isn't a .tex file`,
   noLatex: "no LaTeX: Sagebrush's LaTeX editor isn't available here",
@@ -581,6 +583,9 @@ async function runNow(method: "workspace.run_notebook" | "workspace.run_file" | 
       const r = await ws.read(real!, admitRead);
       if (r.entry?.kind !== "notebook" || r.entry.ref !== target.ref) throw new RunError("changed", RUN_TEXT.changed(viewPath));
       doc = r.content; rev = r.rev; ref = r.entry?.ref;
+      // (before any interpreter starts: an error to the agent, and no cell or output of the notebook touched)
+      const no = cantRun(doc?.mode);
+      if (no) refuse(RUN_TEXT.cantRun(viewPath, no));
       const cells = Array.isArray(doc?.cells) ? doc.cells : [];
       if (cells.length > RUN_LIMITS.cells) refuse(RUN_TEXT.tooManyCells(cells.length));
       const src = cells.reduce((n: number, c: any) => n + enc.encode(String(c?.code ?? "")).length, 0);

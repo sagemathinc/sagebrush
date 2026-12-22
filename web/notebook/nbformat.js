@@ -50,6 +50,12 @@ export const LINK_MODES = ["python", "sage", "magma", "matlab", "r", "cpython", 
 export const linkMode = (hash) => { const m = /(?:^#?|&)m=([a-z]+)(?=&|$)/.exec(hash)?.[1]; return LINK_MODES.includes(m) ? m : "python"; };
 /** The fallback runtimes' modes (web/notebook/fallback-kernel.js), and the language each is a runtime of. */
 export const FALLBACK_BASE = Object.freeze({ cpython: "python", gnur: "r", octave: "matlab" });
+// (a plain object, not frozen, as LINK_MODES: left out of a bundle that never reads it)
+const FALLBACK_NAME = { cpython: "Python (CPython)", gnur: "R (GNU R)", octave: "MATLAB (GNU Octave)" };
+/** Why Sagebrush's own interpreter doesn't run a mode (a fallback runtime's, whose code it would take for Python), or
+ *  null for every mode it runs: its languages, none, or a name it doesn't know, which is Python as ever. */
+export const cantRun = (mode) => (typeof mode === "string" && Object.hasOwn(FALLBACK_NAME, mode)
+  ? `${FALLBACK_NAME[mode]} can't run here, so nothing was run. Open the notebook in its own page and run it in a cell.` : null);
 export function modeOf(metadata) {
   const k = metadata?.kernelspec ?? {};
   const lang = `${k.name ?? ""} ${k.language ?? ""} ${metadata?.language_info?.name ?? ""}`;
