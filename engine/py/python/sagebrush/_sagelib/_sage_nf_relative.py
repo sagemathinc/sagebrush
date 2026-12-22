@@ -308,6 +308,8 @@ class _TowerField(NumberField_relative):
         """This field's extension by a root of a rational polynomial."""
         from _sage_nf import _generator_name, _sa
         name = _generator_name(name, names)
+        if name == self._name:
+            raise ValueError("base field and extension cannot have the same name '%s'" % name)
         try:
             c = [_sa().QQ(t) for t in (polynomial if isinstance(polynomial, list) else polynomial.list())]
         except (TypeError, AttributeError):

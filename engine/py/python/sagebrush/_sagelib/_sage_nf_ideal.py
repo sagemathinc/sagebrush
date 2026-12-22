@@ -381,12 +381,11 @@ class NumberFieldIdeal:
         return ~(self + 1)
 
     def is_coprime(self, other):
-        """Whether no prime occurs in both factorizations."""
+        """Whether no prime divides both ideals: every prime divides the
+        zero ideal, so only the unit ideal is coprime to it."""
         a, b = self, self._other(other)
-        if not a:
-            raise AttributeError("the zero ideal has no factorization")
-        if not b:
-            return False
+        if not a or not b:
+            return (a or b) == self._K.ideal(1)
         a, b = a.numerator() * a.denominator(), b.numerator() * b.denominator()
         return (a + b).norm() == 1
 

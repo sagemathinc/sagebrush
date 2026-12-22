@@ -748,6 +748,47 @@ def _complexified(R):
     return R if k[0] else sa.ComplexField(k[2])
 
 
+def _order_field(R):
+    """R, or its field when R is an order of a number field: vectors and
+    matrices are over the field (Sage keeps the order where it can)."""
+    m = _sys.modules.get("_sage_nf_ideal")
+    return R._K if m is not None and isinstance(R, m.Order) else R
+
+
+def _check_base_extend(R, S):
+    """Sage's TypeError where R doesn't coerce into S (QQ into GF(5))."""
+    try:
+        P = _vector_pushout(R, S)
+    except NotImplementedError:
+        return
+    if P is None or P is not S and P != S and _order_field(S) is S:
+        raise TypeError("no base extension defined")
+
+
+def _embedded(K):
+    """Whether the number field K comes with an embedding into the numbers."""
+    return bool(getattr(K, "_emb", None)) or hasattr(K, "_cyclotomic_order")
+
+
+def _loose(v):
+    """Whether v is a vector or matrix whose ring sagebrush doesn't record:
+    SR stands for it, though no entry is symbolic (elements of a tower,
+    polynomials)."""
+    import _sage_matrix
+    sa = _sa()
+    if isinstance(v, _sage_matrix.Vector):
+        if v._ring is not None or v.base_ring() is not sa.SR:
+            return False
+        rows = (v,)
+    elif isinstance(v, _sage_matrix.Matrix) and v._base is sa.SR:
+        rows = v._rows
+    else:
+        return False
+    from _sage_expr import Expression
+    es = [x for x in _entries(rows) if not isinstance(x, (int, _F))]
+    return bool(es) and not any(isinstance(x, Expression) for x in es)
+
+
 def _vector_pushout(R, S):
     """The ring in which vectors over R and over S meet (their sum, product
     and cross product lie over it), as Sage's coercion finds it; None when
@@ -766,6 +807,9 @@ def _vector_pushout(R, S):
         NotImplementedError: vectors over Real Double Field and Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095? are not available together in sagebrush yet
     """
     if R is S or R == S:
+        return R
+    R, S = _order_field(R), _order_field(S)
+    if R is S:
         return R
     import _sage_matrix
     if _sage_matrix._poly_base(R) or _sage_matrix._poly_base(S):
@@ -786,7 +830,11 @@ def _vector_pushout(R, S):
         if base is None:
             return None
         P = base[A.variable_name()]
-        return P.fraction_field() if isinstance(R, _FractionField) or isinstance(S, _FractionField) else P
+        if isinstance(R, _FractionField) or isinstance(S, _FractionField):
+            if not hasattr(P, "fraction_field"):
+                raise NotImplementedError("vectors over %r and %r are not available together in sagebrush yet" % (R, S))
+            return P.fraction_field()
+        return P
     a, b = _ring_class(R), _ring_class(S)
     if a is None or b is None:
         raise NotImplementedError("vectors over %r and %r are not available together in sagebrush yet" % (R, S))
@@ -800,9 +848,16 @@ def _vector_pushout(R, S):
         if a == "QQ" or b == "QQ":
             return S if a == "QQ" else R
         # (a number field without an embedding meets nothing else: Sage's
-        # TypeError; with one, it meets AA, QQbar, the numerical fields and
-        # other number fields by its embedding: not modelled)
-        if "SR" not in (a, b) and any(c == "nf" and not getattr(X, "_emb", None) for c, X in ((a, R), (b, S))):
+        # TypeError; with one, it meets SR, AA, QQbar, the numerical fields
+        # and other number fields by its embedding: not modelled)
+        if any(c == "nf" and not _embedded(X) for c, X in ((a, R), (b, S))):
+            return None
+        import _sage_qqbar as qb
+        if qb.AA in (R, S) and not (R if a == "nf" else S)._real_embedding():
+            return None
+        if a == b and not (hasattr(R, "_cyclotomic_order") and hasattr(S, "_cyclotomic_order")):
+            # (two embedded fields meet only where one is a cyclotomic field
+            # inside the other)
             return None
         raise NotImplementedError("vectors over %r and %r are not available together in sagebrush yet" % (R, S))
     if "SR" in (a, b):
@@ -1019,12 +1074,51 @@ def _coerced_eq(x, y):
     # (a matrix and a vector, or different shapes: no common parent)
     if kind != b[0] or len(rows) != len(b[2]) or ncols != b[3]:
         return False
-    if R is b[1] or R == b[1]:
-        return all(bool(u == v) for u, v in zip(_entries(rows), _entries(b[2])))
-    P = _vector_pushout(R, b[1])
-    if P is None:
-        return False
-    return all(bool(P(u) == P(v)) for u, v in zip(_entries(rows), _entries(b[2])))
+    if R is b[1] or R == b[1] or _loose(x) or _loose(y):
+        return _raw_eq(rows, b[2])
+    poly = _sage_matrix._poly_base(R) or _sage_matrix._poly_base(b[1])
+    try:
+        P = _vector_pushout(R, b[1])
+        if P is None:
+            return False
+        return all(bool(P(u) == P(v)) for u, v in zip(_entries(rows), _entries(b[2])))
+    except (TypeError, NotImplementedError):
+        # (a ring of polynomials or fractions sagebrush has no images in:
+        # the entries themselves)
+        if not poly:
+            raise
+        return _raw_eq(rows, b[2])
+
+
+def _raw_eq(a, b):
+    """Whether the entries of the rows a and b are equal, each as it is."""
+    for u, v in zip(_entries(a), _entries(b)):
+        try:
+            if not bool(_constant(u) == _constant(v)):
+                return False
+        except TypeError:  # (elements that meet in no ring)
+            return False
+    return True
+
+
+def _constant(x):
+    """The coefficient of a constant polynomial or fraction, a rational
+    element of a number field as a rational number; any other x itself."""
+    import _sage_matrix
+    if _sage_matrix._poly_scalar(x):
+        frac = _sys.modules.get("_sage_frac")
+        if frac is not None and isinstance(x, frac.FractionFieldElement):
+            if x._num.degree() > 0 or x._den.degree() > 0:
+                return x
+            x = x._num[0] / x._den[0]
+        elif x.degree() > 0:
+            return x
+        else:
+            x = x[0]
+    nf = _sys.modules.get("_sage_nf")
+    if nf is not None and isinstance(x, nf.NumberFieldElement) and not any(x._c[1:]):
+        return _sa().QQ(x._c[0])
+    return x
 
 
 def _matrix_hash(rows, ncols):
@@ -1092,6 +1186,8 @@ def _vector_op(u, v, op):
         raise ArithmeticError("degrees (%d and %d) must be the same" % (n, m))
     if op in ("+", "-", "*") and n != m:
         raise TypeError("unsupported operand parent(s) for %s: '%r' and '%r'" % (sym, u.parent(), v.parent()))
+    if _loose(u) or _loose(v):
+        return _loose_op(u, v, op)
     P = _vector_pushout(R, S)
     if P is None:
         if op in ("dot", "cross"):
@@ -1122,6 +1218,32 @@ def _vector_op(u, v, op):
         w._ring = P
         return w
     return FFVector(P, r)
+
+
+def _loose_op(u, v, op):
+    """_vector_op when sagebrush doesn't record one vector's ring: entry by
+    entry, over the ring of the entries that result where that is known."""
+    import _sage_matrix
+    a, b = list(u), list(v)
+    if op == "cross":
+        if not (len(a) == len(b) and len(a) in (3, 7)):
+            raise TypeError("Cross product only defined for vectors of length three or seven, not (%d and %d)" % (len(a), len(b)))
+        r = _cross(a, b)
+    elif op in ("+", "-"):
+        r = [x + y if op == "+" else x - y for x, y in zip(a, b)]
+    else:
+        s = 0
+        for x, y in zip(a, b):
+            s = s + x * y
+        return s
+    w = _sage_matrix.Vector(r)
+    P = _sa().ZZ
+    for x in r:
+        E = _scalar_parent(x)
+        P = None if E is None else _vector_pushout(P, E)
+        if P is None:
+            return w
+    return FFVector(P, [P(x) for x in r]) if _is_ff(P) else _sage_matrix.vector(P, r) if _sage_matrix._poly_base(P) else w
 
 
 def _symbolic(s):
@@ -3348,7 +3470,18 @@ class FFMatrix:
         return FFMatrix(self._base, self._rows + other._rows, self._ncols)
 
     def base_extend(self, R):
-        """This matrix over the larger ring R."""
+        """This matrix over the larger ring R.
+
+        EXAMPLES::
+
+            sage: matrix(GF(5), [[1, 2]]).base_extend(GF(25, 'a')).base_ring()
+            Finite Field in a of size 5^2
+            sage: matrix(GF(5), [[1, 2]]).base_extend(QQ)
+            Traceback (most recent call last):
+            ...
+            TypeError: no base extension defined
+        """
+        _check_base_extend(self._base, R)
         return self.change_ring(R)
 
     def change_ring(self, R):

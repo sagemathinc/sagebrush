@@ -392,6 +392,9 @@ class Vector(list):
         if isinstance(other, Matrix) or isinstance(other, _ffmat().FFMatrix):
             # (by a matrix: X with X*other = self, as Sage)
             return _ffmat()._matrix_divide(self, other)
+        if isinstance(other, (list, tuple)) and not isinstance(other, Vector):
+            # (a list is no scalar, not even of GF(9), whose elements GF(9)([1, 2]) makes)
+            raise TypeError("unsupported operand parent(s) for /: '%s' and '%s'" % (self.parent(), _sa().parent(other)))
         if _poly_scalar(other):
             if self.base_ring() is _sa().SR:
                 return self * (1 / other)
@@ -777,8 +780,12 @@ def _over_qq(r, *operands):
     sa = _sa()
     if isinstance(operands[0], Vector) and _poly_base(operands[0]._ring):
         r._ring = operands[0]._ring
+        if len(operands) > 1 and _sr_operand(operands[1]):
+            r._ring = sa.SR
+            return r
     if len(operands) > 1 and isinstance(operands[1], Vector) and _poly_base(operands[1]._ring):
-        r._ring = operands[1]._ring if r._ring is None else _ffmat()._vector_pushout(r._ring, operands[1]._ring)
+        B = r._ring if r._ring is not None else operands[0].base_ring() if isinstance(operands[0], Vector) and not _ffmat()._loose(operands[0]) else None
+        r._ring = operands[1]._ring if B is None else _ffmat()._vector_pushout(B, operands[1]._ring)
     elif len(operands) > 1 and r._ring is not None and len(r):
         # (a scalar whose ring _scale_poly_vector doesn't know: the entries tell)
         E = _ffmat()._scalar_parent(list.__getitem__(r, 0))
@@ -1889,7 +1896,18 @@ class Matrix:
     T = property(transpose)
 
     def base_extend(self, R):
-        """This matrix over the larger ring R."""
+        """This matrix over the larger ring R.
+
+        EXAMPLES::
+
+            sage: matrix(GF(5), [[1, 2]]).base_extend(GF(25, 'a')).base_ring()
+            Finite Field in a of size 5^2
+            sage: matrix(GF(5), [[1, 2]]).base_extend(QQ)
+            Traceback (most recent call last):
+            ...
+            TypeError: no base extension defined
+        """
+        _ffmat()._check_base_extend(self._base, R)
         return self.change_ring(R)
 
     def change_ring(self, R):
@@ -2185,6 +2203,9 @@ class Matrix:
                 v = Vector(_norm(r[0]) for r in c)
             else:
                 v = Vector(_norm(sum((a * b for a, b in zip(r, ov)), 0)) for r in self._rows)
+            if self._base is _sa().SR and _poly_base(other._ring) and not _ffmat()._loose(self):
+                v._ring = _sa().SR
+                return v
             return _over_qq(v, other) if self._base is not _sa().QQ else self._vector(v)
         if isinstance(other, (list, tuple)):
             # (Sage multiplies no sequence by a matrix; this was a list

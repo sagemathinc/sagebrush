@@ -5,6 +5,7 @@ printed as Sage prints them.  Dense, coefficients constant term first."""
 
 from fractions import Fraction as _F
 import re as _re
+import sys as _sys
 import _parents
 # (Sage's sage.structure.coerce_exceptions.CoercionException and
 # sage.categories.pushout.pushout, served to Sage's module paths)
@@ -229,7 +230,11 @@ class _Ring:
             h += 1
 
     def __contains__(self, x):
+        rel = _sys.modules.get("_sage_nf_relative")
         try:
+            if rel is not None and isinstance(x, rel._RelativeElement):
+                # (a rational element of a tower of number fields)
+                x = x._rational_()
             return self._field and _F(x) is not None or (not self._field and _F(x).denominator == 1)
         except Exception:
             return False
