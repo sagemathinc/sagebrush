@@ -17,7 +17,6 @@ import { devtoolsPort, startServe } from "../test-port.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const KEY = "sb-agents-layout-v1";
-const STORE = "sagebrush-agents-preview-v1";
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let fails = 0, checks = 0;
 const ok = (id, cond, msg, detail) => {
@@ -119,7 +118,7 @@ try {
   ok("LF-readonly", pane.saved.includes("Read only") && !pane.edit, "Cloud is read only for now: said so, no ✎ Edit", pane);
   // (the chat's record keeps the tab, not the file's text)
   await sleep(500);
-  const rec = await ev(`(() => { const s = JSON.parse(localStorage.getItem(${JSON.stringify(STORE)}) ?? 'null'); const t = s?.threads.find((x) => x.id === s.current); return t?.artifacts.map((a) => ({ id: a.id, location: a.location, path: a.path, body: a.body })); })()`);
+  const rec = await ev(`(async () => { await window.__sbChatStore.flush(); const s = await window.__sbChatStore.read(); const t = s.threads.find((x) => x.id === s.current); return t?.artifacts.map((a) => ({ id: a.id, location: a.location, path: a.path, body: a.body })); })()`);
   ok("LF-record", rec?.length === 1 && rec[0].location === "cloud:mock-research" && rec[0].path === "/README.txt" && rec[0].body === "", "the chat keeps the tab (its place and path), not a copy of the file", rec);
   // (a reload: the tab and its text back)
   await send("Page.navigate", { url: `${origin}/agents/?speed=20&chat&cloud=mock` });
