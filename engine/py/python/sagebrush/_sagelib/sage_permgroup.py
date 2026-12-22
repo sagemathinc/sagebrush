@@ -882,14 +882,22 @@ class PermutationGroup:
         """
         return [tuple(_Int(x + 1) for x in o) for o in self._cached("orbits", "orbits")]
 
-    def orbit(self, point):
-        """The orbit of a point.
+    def orbit(self, point, action="OnPoints"):
+        """The orbit of a point, or with action='OnTuples' or 'OnSets' of a
+        tuple or a set of points.
 
         EXAMPLES::
 
             sage: PermutationGroup(['(1,2)(3,4)', '(2,3)']).orbit(1)
             (1, 2, 3, 4)
+            sage: S = SymmetricGroup(3); S.orbit((1, 2), action='OnSets')
+            ({1, 2}, {2, 3}, {1, 3})
+            sage: SymmetricGroup(2).orbit((1, 2), action='OnTuples')
+            ((1, 2), (2, 1))
         """
+        if action != "OnPoints":
+            from _sage_permgroup_more import orbit
+            return orbit(self, point, action)
         return tuple(_Int(x + 1) for x in self._q("orbit", point=int(point) - 1))
 
     def is_transitive(self, domain=None):
@@ -970,14 +978,19 @@ class PermutationGroup:
         return [_Int(x + 1) for x in self._q("min_block", block=[int(p) - 1 for p in points])]
 
     # --- subgroups
-    def stabilizer(self, point):
-        """The stabilizer of a point.
+    def stabilizer(self, point, action="OnPoints"):
+        """The stabilizer of a point, or with action='OnSets' of a set of points.
 
         EXAMPLES::
 
             sage: SymmetricGroup(4).stabilizer(1).order()
             6
+            sage: MathieuGroup(24).stabilizer([1, 2, 3], action='OnSets').order()
+            120960
         """
+        if action != "OnPoints":
+            from _sage_permgroup_more import set_stabilizer
+            return set_stabilizer(self, point, action)
         r = self._q("stabilizer", point=int(point) - 1)
         H = self._sub(r["gens"])
         H._cache["order"] = r["order"]
@@ -1645,7 +1658,9 @@ class _Projective(_Named):
                 labels = tuple(labels[i] for i in edge)
         self._traversal = (base, labels)
 
-    def orbit(self, point):
+    def orbit(self, point, action="OnPoints"):
+        if action != "OnPoints":
+            return super().orbit(point, action)
         start = _pt(point) - 1
         if not 0 <= start < self._n:
             raise ValueError("point outside the domain")
@@ -1683,7 +1698,9 @@ class _Projective(_Named):
             self._cache["chain"] = levels
         return self._cache["chain"]
 
-    def stabilizer(self, point):
+    def stabilizer(self, point, action="OnPoints"):
+        if action != "OnPoints":
+            return super().stabilizer(point, action)
         point = _pt(point)
         if not 1 <= point <= self._n:
             raise ValueError("point outside the domain")
@@ -1756,10 +1773,10 @@ class _ProjectiveStabilizer(PermutationGroup):
     def gens(self):
         return tuple(super().gens())
 
-    def orbit(self, point):
-        if self._orbit is not None and point in self._orbit:
+    def orbit(self, point, action="OnPoints"):
+        if action == "OnPoints" and self._orbit is not None and point in self._orbit:
             return self._orbit
-        return super().orbit(point)
+        return super().orbit(point, action)
 
     def orbits(self):
         if self._orbit is None:

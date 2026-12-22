@@ -93,3 +93,211 @@ def cosets(G, S, side):
     if side == "left":
         out.sort(key=lambda c: c[0])
     return [[G._elt(x) for x in c] for c in out]
+
+
+# ----------------------------------------------- tuples and sets of points
+
+def _positions(G, points):
+    """The 0-based positions of points in the group's domain."""
+    where = {x: i for i, x in enumerate(G.domain())}
+    out = []
+    for x in points:
+        # (2.0 is the point 2, as in Sage)
+        try:
+            i = where.get(x)
+        except TypeError:
+            i = None
+        if i is None:
+            raise ValueError("%s is not part of the domain" % (x,))
+        out.append(i)
+    return out
+
+
+def orbit(G, seed, action):
+    from sage_all import GAPError
+    if action not in ("OnTuples", "OnSets"):
+        raise NotImplementedError("the orbit for the action %r is not supported in Sagebrush" % (action,))
+    hash(seed)
+    seed = tuple(_positions(G, seed))
+    gens = _gens(G)
+    labels = list(G.domain())
+    if action == "OnSets":
+        if len(set(seed)) != len(seed):
+            raise GAPError("OnSets: a point is repeated in the set")
+        seed = tuple(sorted(seed))
+    admit = admission("An orbit on %s of points" % ("tuples" if action == "OnTuples" else "sets"))
+    each = 512 + 128 * len(seed)
+    seen, out = {seed}, [seed]
+    for x in out:
+        for g in gens:
+            y = tuple([g[i] for i in x])
+            if action == "OnSets":
+                y = tuple(sorted(y))
+            if y not in seen:
+                if not len(out) % 1024:
+                    admit((len(out) + 1024) * each)
+                seen.add(y)
+                out.append(y)
+    if action == "OnTuples":
+        return tuple(tuple(labels[i] for i in x) for x in out)
+    from _sage_combinat import Set
+    return tuple(Set([labels[i] for i in x]) for x in out)
+
+
+def set_stabilizer(G, points, action):
+    from sage_all import GAPError
+    if action != "OnSets":
+        raise ValueError("the action must be 'OnPoints' or 'OnSets', not %r" % (action,))
+    points = _positions(G, points)
+    if len(set(points)) != len(points):
+        raise GAPError("OnSets: a point is repeated in the set")
+    n = G._n
+    # (the same group stabilizes the complement)
+    inside = set(points) if 2 * len(points) <= n else set(range(n)) - set(points)
+    if not inside:
+        return G.subgroup(G.gens())
+
+    def choose(orbits):
+        moved = [b for b in inside if len(orbits[0][b]) > 1]
+        return min(moved, key=lambda b: (len(orbits[0][b] & inside), b)) if moved else None
+
+    chain, rest = _chain(n, [_gens(G)], choose)
+
+    def images(level, state):
+        (orbit,), (g,) = chain[level][1], state
+        return [c for c in (g[x] for x in orbit) if c in inside]
+
+    def accept(state):
+        # (the points of the set outside the base are checked here)
+        return state[0] if all(state[0][x] in inside for x in inside) else None
+
+    gens, index = _search(n, chain, images, accept)
+    # The elements fixing every point of the set are in the stabilizer.
+    H = G.subgroup([G._elt(g) for g in _reduced(n, rest[0] + gens)])
+    if int(H.order()) != index * _order(n, rest[0]):
+        raise ArithmeticError("the set stabilizer's generators have the wrong order")
+    return H
+
+
+# ----------------------------------------------------- the backtrack search
+#
+# Subgroups of G (or of G and K) defined by a property of their elements are
+# found by a depth-first search over the images of a base, which finds the
+# subgroup's own stabilizer chain from the last level up: C. C. Sims,
+# "Computation with permutation groups" (1971); D. F. Holt, B. Eick and
+# E. A. O'Brien, Handbook of Computational Group Theory (2005), section 4.6;
+# A. Seress, Permutation Group Algorithms (2003), chapter 9.  At a level, the
+# elements found so far act on the images still to try, so one failure
+# excludes a whole orbit of them.
+
+def _order(n, gens):
+    return int(_engine(n, gens, "order"))
+
+
+def _point_orbit(gens, b):
+    seen, out = {b}, [b]
+    for x in out:
+        for g in gens:
+            if g[x] not in seen:
+                seen.add(g[x])
+                out.append(g[x])
+    return out
+
+
+def _orbit_sets(n, gens):
+    out = [None] * n
+    for b in range(n):
+        if out[b] is None:
+            o = _point_orbit(gens, b)
+            s = frozenset(o)
+            for x in o:
+                out[x] = s
+    return out
+
+
+def _transversal(n, gens, b):
+    """{x: an element taking b to x} over the orbit of b."""
+    out, todo = {b: tuple(range(n))}, [b]
+    for x in todo:
+        t = out[x]
+        for g in gens:
+            y = g[x]
+            if y not in out:
+                out[y] = _mul(t, g)
+                todo.append(y)
+    return out
+
+
+def _chain(n, groups, choose):
+    """Stabilizer chains of the groups along one base, whose next point is
+    choose([each group's orbits, by point]), None at the end: the levels
+    (point, [each group's transversal]) and the last stabilizers' generators."""
+    admit = admission("The stabilizer chains of a permutation group search")
+    levels, entries = [], 0
+    while True:
+        b = choose([_orbit_sets(n, gens) for gens in groups])
+        if b is None:
+            return levels, groups
+        entries += sum(len(_point_orbit(gens, b)) for gens in groups)
+        admit(entries * (128 + 16 * n))
+        levels.append((b, [_transversal(n, gens, b) for gens in groups]))
+        groups = [[tuple(g) for g in _engine(n, gens, "stabilizer", point=b)["gens"]] for gens in groups]
+
+
+def _search(n, chain, images, accept):
+    """Generators and the index over the last stabilizers of the subgroup
+    whose elements have base images in images(level, state), the state
+    holding each group's element so far, and pass accept(state) at the end
+    (the element, or None)."""
+
+    def descend(level, state):
+        # (an explicit stack: a base can be longer than the recursion limit)
+        stack = []
+        while True:
+            if level == len(chain):
+                g = accept(state)
+                if g is not None:
+                    return g
+            else:
+                stack.append((level, state, iter(images(level, state))))
+            while stack:
+                level, state, todo = stack[-1]
+                c = next(todo, None)
+                if c is not None:
+                    state = step(level, state, c)
+                    level += 1
+                    break
+                stack.pop()
+            else:
+                return None
+
+    def step(level, state, c):
+        # the elements taking this base point to c and the earlier ones
+        # where the state's elements take them
+        return tuple(_mul(t[g.index(c)], g) for t, g in zip(chain[level][1], state))
+
+    identity = tuple(tuple(range(n)) for _ in (chain[0][1] if chain else ()))
+    gens, order = [], 1
+    for level in range(len(chain) - 1, -1, -1):
+        b = chain[level][0]
+        reached, failed = {b}, set()
+        for c in images(level, identity):
+            if c in reached or c in failed:
+                continue
+            g = descend(level + 1, step(level, identity, c))
+            if g is None:
+                failed.update(_point_orbit(gens, c))
+            else:
+                gens.append(g)
+                reached = set(_point_orbit(gens, b))
+        order *= len(reached)
+    return gens, order
+
+
+def _reduced(n, gens):
+    """The generators, in order, that the earlier ones don't generate."""
+    out = []
+    for g in gens:
+        if any(i != x for i, x in enumerate(g)) and not (out and _contains(n, out, [g])):
+            out.append(tuple(g))
+    return out

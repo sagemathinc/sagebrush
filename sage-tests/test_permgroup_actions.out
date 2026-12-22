@@ -1,0 +1,40 @@
+orbit of a tuple in S2: ((1, 2), (2, 1))
+orbit of a tuple in S4: ((3, 1), (4, 2), (3, 2), (1, 3), (4, 1), (4, 3), (2, 4), (2, 3), (1, 2), (1, 4), (3, 4), (2, 1))
+orbit of a tuple with a repeated point: ((1, 1), (2, 2), (3, 3))
+orbit of a tuple with 2.0: ((1, 2), (2, 3), (2, 1), (3, 1), (1, 3), (3, 2))
+orbit of a set in S3: ({1, 2}, {2, 3}, {1, 3})
+orbit of a set in S4: ({1, 3}, {2, 4}, {2, 3}, {1, 4}, {3, 4}, {1, 2})
+orbit of a Set: ({1, 2}, {2, 3}, {1, 3})
+orbit of a frozenset: ({1, 2}, {2, 3}, {1, 3})
+orbit of a set in C5: ({1, 3}, {2, 4}, {3, 5}, {1, 4}, {2, 5})
+orbit of a set in PSL(2,5): ({1, 2}, {2, 5}, {2, 3}, {1, 5}, {4, 5}, {1, 3}, {3, 6}, {1, 6}, {2, 4}, {3, 4}, {1, 4}, {2, 6}, {5, 6}, {4, 6}, {3, 5})
+orbit of a set in M24, as a set: 2024
+orbit of a tuple in D4, as a set: [(1, 3), (2, 4), (3, 1), (4, 2)]
+orbit of the empty tuple and set: (((),), ({},))
+orbit on points by name: (1, 2, 3)
+orbit of a set with a repeated point: GAPError
+orbit of a list: TypeError
+orbit of a set literal: TypeError
+orbit of a point as a tuple: TypeError
+orbit of a point outside: ValueError
+orbit of a set outside: ValueError
+orbit of 2.5: ValueError
+orbit of a nested tuple: ValueError
+orbit under an unknown action: NotImplementedError
+stabilizer of a set in S2 and S3: (2, 2)
+stabilizer of a set in S4: ['()', '(1,2)', '(1,2)(3,4)', '(3,4)']
+stabilizer of three points in S4: ['()', '(1,2)', '(1,2,3)', '(1,3)', '(1,3,2)', '(2,3)']
+stabilizer of a set in PSL(2,7): ['()', '(1,2)(3,4)(5,8)(6,7)', '(1,2)(3,6)(4,5)(7,8)', '(1,2)(3,8)(4,7)(5,6)', '(3,5,7)(4,6,8)', '(3,7,5)(4,8,6)']
+stabilizers of sets in M24: [120960, 384]
+stabilizers of sets in M12: [432, 120, 432]
+stabilizer of ten points in S20: 13168189440000
+stabilizers of sets in D30: [1, 6]
+stabilizer of four points in PGL(2,7): 12
+stabilizer of all points and of none: (True, True)
+stabilizer of a set literal: 4
+stabilizer of a set with a repeated point: GAPError
+stabilizer of a set outside: ValueError
+stabilizer of a set with a letter: ValueError
+stabilizer of a point as a set: TypeError
+stabilizer of a tuple: ValueError
+stabilizer under an unknown action: ValueError
