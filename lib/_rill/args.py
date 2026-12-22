@@ -35,12 +35,14 @@ class Closure:
 class Primitive:
     """A primitive's signature: it takes exactly len(names) arguments (or, with
     dots, at least `least` and any more after them, ignored by the caller)."""
-    __slots__ = ("names", "dots", "least")
+    __slots__ = ("names", "dots", "least", "any_name")
 
-    def __init__(self, *names, dots=False, least=None):
+    def __init__(self, *names, dots=False, least=None, any_name=False):
         self.names = names
         self.dots = dots
         self.least = len(names) if least is None else least
+        # (a primitive that takes its argument by position whatever its name, R 4.5.3: cumsum(z = 1) is 1)
+        self.any_name = any_name
 
 
 def _deparse_args(call, idx, multiline):
@@ -117,7 +119,7 @@ def _match_primitive(call, sig, name):
     plan = []
     for i, (an, _) in enumerate(actuals):
         formal = sig.names[i] if i < len(sig.names) else None
-        if an is not None and formal is not None and an != formal:
+        if an is not None and formal is not None and an != formal and not sig.any_name:
             raise RError("supplied argument name '%s' does not match '%s'" % (an, formal), call)
         plan.append(formal)
     return plan
@@ -144,7 +146,10 @@ def check_required(call, sig, plan):
             if frames is not None:
                 err.frames = frames[0]
                 if frames[1] is not None:
-                    err.call = Lang(sym(frames[1]), call.args)
+                    # (the method's header takes the call's arguments as written: a closure's forwarded `...`
+                    # stays `...`, R 4.5.3: f <- function(...) median(...); f() is "Error in median.default(...)")
+                    from .values import written_args
+                    err.call = Lang(sym(frames[1]), written_args(call))
             raise err
 
 

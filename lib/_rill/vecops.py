@@ -152,6 +152,49 @@ def _is_factor_value(v):
     return is_factor(v)
 
 
+def _range_recursive(call, args):
+    """range()'s recursive = (#16688, #18758; R 4.5.3, black box). range.default hands its values to
+    c(..., recursive = TRUE), so a caller's recursive = repeats that formal: "repeated formal argument
+    'recursive'" in .rangeNum, whatever its value. A recursive = NULL is dropped first unless it is the first of
+    the arguments other than na.rm and finite (use.names counts): range(3:4, recursive = NULL) is 3 4,
+    range(na.rm = TRUE, recursive = NULL, 3:4) the error. The method is that first argument's, recursive's own
+    value included: a factor first keeps Summary.factor's or Summary.ordered's error (factor_summaries); a Date, a
+    difftime, a data frame or any other classed value first is refused (R's text or frames differ). The arguments, NULL recursive = dropped."""
+    from .factors import is_factor
+    if not any(name == "recursive" for name, _ in args):
+        return args
+    head = [v for name, v in args if name not in ("na.rm", "finite")]
+    rec = [v for name, v in args if name == "recursive"]
+    if head and has_class(head[0], "ordered") and any(is_factor(v) for v in rec):
+        # (an ordered factor's recursive = another factor: Summary.ordered passes the check and range.default
+        # meets the repeated argument, with Summary.ordered -> do.call frames Rill doesn't write: refused)
+        raise NotSupported("range() of an ordered factor with a factor as recursive =")
+    if head and is_factor(head[0]):
+        # (a factor first is Summary.factor's or Summary.ordered's, recursive = included as given, NULL too:
+        # Summary.factor(1L, recursive = NULL, na.rm = FALSE); an ordered factor's is the "same level sets"
+        # error; factor_summaries writes both)
+        return args
+    out, k = [], 0
+    for name, v in args:
+        if name in ("na.rm", "finite"):
+            out.append((name, v))
+            continue
+        if name == "recursive" and v is NULL and k > 0:
+            continue
+        out.append((name, v))
+        k += 1
+    if not any(name == "recursive" for name, _ in out):
+        return out
+    firsts = [v for name, v in out if name not in ("na.rm", "finite")]
+    first = firsts[0]
+    if isinstance(first, (RVector, RList)) and first.attrs and "class" in first.attrs:
+        raise NotSupported("range() with recursive = and a classed value first")
+    from .parse import parse
+    err = RError("repeated formal argument 'recursive'", parse("c(..., recursive = TRUE)")[0])
+    err.frames = ["range", ".rangeNum"]
+    raise err
+
+
 def range_(sess, call, args):
     """range(..., na.rm, finite): the arguments combined as c() combines them (range(9, 10, "5") is "10" "9"),
     then min and max of that; finite = TRUE drops NA, NaN and the infinities from numbers, and is na.rm for
@@ -159,6 +202,11 @@ def range_(sess, call, args):
     from .base import combine
     from .summary import factor_summaries, max_, min_
     from .factors import is_factor
+    from .summary import frame_summaries
+    # (a data frame first: Summary.data.frame's values, then range.default as for any vector; #3149)
+    args = frame_summaries(call, args, "range", ("na.rm", "finite"))
+    # (after the frame: R 4.5.3's range(df, recursive = NULL) is an error, and refused there)
+    args = _range_recursive(call, args)
 
     def classed(v):
         return has_class(v, "Date") or has_class(v, "difftime") or is_factor(v)
@@ -202,14 +250,30 @@ def range_(sess, call, args):
                 drop = fin.data[0] or (nr is not None and nr.data[0])
                 return dates.range_(sess, call, rest + [("na.rm", RVector("logical", [bool(drop)]))])
         return dates.range_(sess, call, args)
-    na_rm = _flag(_arg(args, "na.rm"), "na.rm", call)
     finite = _flag(_arg(args, "finite"), "finite", call)
+    na_arg = _arg(args, "na.rm")
+    plain = na_arg is None or isinstance(na_arg, RVector) and na_arg.type == "logical" and len(na_arg.data) == 1 \
+        and na_arg.data[0] is not None
+    na_rm = _flag(na_arg, "na.rm", call) if plain else None
     vals = [(None, v) for name, v in args if name not in ("na.rm", "finite")]
     x = combine(sess, call, vals) if vals else NULL
     if x is NULL:
         x = RVector("logical", [])
     if not isinstance(x, RVector):
         raise NotSupported("range() of this kind of value")
+    if na_rm is None:
+        # (any other na.rm: numbers go to .rangeNum's if (na.rm), whose condition is if's, R 4.5.3: list() and
+        # logical(0) are "argument is of length zero", list(TRUE, FALSE) "the condition has length > 1", list(TRUE)
+        # not interpretable, 1 and "T" are TRUE; #3149. Logicals and strings go elsewhere: still refused)
+        if finite or x.type not in ("integer", "double") or x.attrs and set(x.attrs) - {"names"}:
+            raise NotSupported("na.rm = other than TRUE or FALSE")
+        from .eval import _condition
+        from .parse import parse
+        try:
+            na_rm = _condition(na_arg, parse("if (na.rm) x <- x[!is.na(x)]")[0])
+        except RError as err:
+            err.frames = ["range", ".rangeNum"]
+            raise
     n = len(x.data)
     # (the combined vector, and the finite copy, held while min and max run)
     with mem.reserve(n, x.type, *([(n, x.type)] if finite else [])):
@@ -244,6 +308,19 @@ def _cumulative(sess, call, args, op):
         # (R's cumulative functions dispatch to Math.factor: its error, in sumfactor (rill-more))
         from .sumfactor import math_error
         raise math_error(op, call)
+    if has_class(x, "Date") or has_class(x, "difftime"):
+        # (Math.Date's and Math.difftime's errors, the argument as written, whatever its name: R 4.5.3,
+        # cumsum(z = as.Date(0)) is 'cumsum not defined for "Date" objects' in Math.Date(z = as.Date(0)); #16668)
+        from .values import Lang, sym
+        if has_class(x, "Date"):
+            err = RError('%s not defined for "Date" objects' % op, Lang(sym("Math.Date"), call.args))
+            err.frames = ["Math.Date"]
+        else:
+            err = RError("'%s' not defined for \"difftime\" objects" % op, Lang(sym("Math.difftime"), call.args))
+            err.frames = ["Math.difftime"]
+        raise err
+    if x.attrs and "class" in x.attrs:
+        raise NotSupported("%s() of a classed value" % op)
     if x.type in ("character", "complex"):
         raise NotSupported("%s() of a %s vector" % (op, x.type))
     n = len(x.data)
@@ -312,8 +389,8 @@ def _int_arg(v, what, call):
             raise NotSupported("diff() with an NA %s" % what)
         if e >= 1:
             return math.inf if math.isinf(e) else int(e)
-    from .values import Lang, sym
-    e = RError("'lag' and 'differences' must be integers >= 1", Lang(sym("diff.default"), call.args))
+    from .values import Lang, sym, written_args
+    e = RError("'lag' and 'differences' must be integers >= 1", Lang(sym("diff.default"), written_args(call)))
     e.frames = ["diff", "diff.default"]
     raise e
 
@@ -546,22 +623,38 @@ def _incomparable_keys(inc, t):
     raise NotSupported("incomparables of a higher type than x (%s for %s)" % (inc.type, t))
 
 
-def _labels(v):
-    """match's view of an operand: a factor is its labels (match(factor("a"), 1L) is NA, R 4.5.3)."""
+def _labels(v, dates=True):
+    """Before choosing a common type, match and %in% use factor labels and Date text on either side. With an empty
+    operand nothing is compared, so no Date text is made (match(as.Date(1e12), character(0)) is nomatch, R 4.5.3)."""
     from .factors import is_factor, labels_of
-    return RVector("character", labels_of(v)) if is_factor(v) else v
+    if is_factor(v):
+        return RVector("character", labels_of(v))
+    if dates and has_class(v, "Date"):
+        from .dates import text_of
+        if v.type == "complex" and all(e is None or e.imag == 0 for e in v.data):
+            # (as.Date(0) + 0i matches its own text, R 4.5.3: match(d, "1970-01-01") is 1)
+            v = RVector("double", [None if e is None else e.real for e in v.data], v.attrs)
+        return RVector("character", text_of(v))
+    return v
 
 
-def _label_extra(*vs):
-    """The reservation for factor operands' labels (each a character vector as long as the factor)."""
+def _both_labels(x, table):
+    dates = len(x.data) > 0 and len(table.data) > 0
+    return _labels(x, dates), _labels(table, dates)
+
+
+def _label_reserve(*vs):
+    """Keep both character vectors reserved through matching, including numeric text for out-of-range dates."""
     from .factors import is_factor
-    return [(len(v.data), "character") for v in vs if is_factor(v)]
+    labels = [v for v in vs if is_factor(v) or has_class(v, "Date")]
+    return mem.reserve(0, "character", *[(len(v.data), "character") for v in labels],
+                       extra_bytes=sum(mem.text_extra(v) for v in labels))
 
 
 def match(sess, call, args):
     x, table = _vec(_arg(args, "x"), "match"), _vec(_arg(args, "table", NULL), "match")
-    with mem.reserve(0, "character", *_label_extra(x, table)):
-        return _match(sess, call, args, _labels(x), _labels(table))
+    with _label_reserve(x, table):
+        return _match(sess, call, args, *_both_labels(x, table))
 
 
 def _match(sess, call, args, x, table):
@@ -585,18 +678,21 @@ def _match(sess, call, args, x, table):
             # match(NaN, c(NA, NaN), incomparables = c(NA, NaN)) is 2 but with c(NaN, NA) is NA; refused there only.
             # An element that isn't one of them matches as usual, and a single incomparable is exact, in a sweep of
             # 8,000 cases. duplicated() and unique() exclude every one of them, in any order, as here)
-            if len(bad) > 1 and any(_key(e, t) in bad for e in xs):
+            # (an excluded element with no match in the table is nomatch whatever the order, so only one that the
+            # table holds is refused: match(as.Date(0), "1970-01-03", incomparables = c("1970-01-01", "x")) is NA)
+            pos = list(_match_positions(x, table))
+            if len(bad) > 1 and any(_key(e, t) in bad and p is not None for e, p in zip(xs, pos)):
                 raise NotSupported("match() of a value among two or more incomparables")
             return RVector("integer", [nm if _key(e, t) in bad or p is None else p
-                                       for e, p in zip(xs, _match_positions(x, table))])
+                                       for e, p in zip(xs, pos)])
     with _match_reserve(x, table, "integer"):
         return RVector("integer", [p if p is not None else nm for p in _match_positions(x, table)])
 
 
 def in_(sess, call, args):
     x, table = _vec(args[0][1], "%in%"), _vec(args[1][1], "%in%")
-    with mem.reserve(0, "character", *_label_extra(x, table)):
-        return _in(_labels(x), _labels(table))
+    with _label_reserve(x, table):
+        return _in(*_both_labels(x, table))
 
 
 def _in(x, table):
@@ -811,6 +907,10 @@ def _kernels_on():
 
 
 def sort(sess, call, args):
+    d = _arg(args, "decreasing")
+    if d is not None and not (isinstance(d, RVector) and d.type == "logical" and len(d.data) == 1):
+        # (checked first, before a NULL x or other arguments, R 4.5.3: sort(NULL, decreasing = 1, method = "shell"))
+        raise RError("'decreasing' must be a length-1 logical vector.\nDid you intend to set 'partial'?", call)
     for name, _ in args:
         if name not in ("x", "decreasing", "na.last"):
             # (R passes the rest to sort.int: method, partial, or R's "unused argument" error)
@@ -914,12 +1014,23 @@ def order(sess, call, args):
         # (no keys: NULL, R 4.5.3)
         return NULL
     for k, v in enumerate(keys):
-        if v is NULL:
+        # (NULL or no vector at all, a function, symbol or environment, R 4.5.3: order(rank) with no rank column)
+        if v is NULL or not isinstance(v, (RVector, RList)):
             raise RError("argument %d is not a vector" % (k + 1), call)
+    # (R 4.5.3's radix sort takes no unclassed list or complex first key, checked after a NULL key and before or
+    # after the lengths: order(list(1), method = "radix"), order(1i, method = "radix"); a classed one, I(1i) or a
+    # data frame, goes by its class)
+    k0 = keys[0]
+    radix_bad = method == "radix" and isinstance(k0, (RList, RVector)) and not (k0.attrs or {}).get("class") and (
+        isinstance(k0, RList) or k0.type == "complex")
+    if radix_bad and isinstance(keys[0], RList):
+        raise RError("First arg is type 'list', not yet supported", call)
     vs = [_vec(v, "order") for v in keys]
     n = len(vs[0].data)
     if any(len(v.data) != n for v in vs):
         raise RError("argument lengths differ", call)
+    if radix_bad:
+        raise RError("First arg is type 'complex', not yet supported", call)
     if len(vs) == 1:
         # (the result, the positions and the sort keys, one per element but NA; NA last, first or dropped)
         keyed = _keyed(vs[0])

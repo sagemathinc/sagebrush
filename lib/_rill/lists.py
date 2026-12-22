@@ -22,12 +22,20 @@ def names_of(v):
     return v.attrs.get("names") if isinstance(v, (RVector, RList)) and v.attrs else None
 
 
+# (classes whose lists R reads with a plain list's $ and [[ (no methods of their own), and prints as a plain list
+# followed by attr(,"class"): simple.list (R.version, version) and histogram (hist()'s value), R 4.5.3)
+PLAIN_CLASSES = (["simple.list"], ["histogram"])
+
+
 def _only_names(v, what, simple_list=False):
-    """Refused unless v has no attributes but names; with simple_list, R's simple.list class (R.version, version) is
-    accepted too: its $ and [[ are a plain list's, an element with no class of its own."""
+    """Refused unless v has no attributes but names; with simple_list, R's classes in PLAIN_CLASSES are accepted
+    too: their $ and [[ are a plain list's, an element with no class of its own; so is warnings()'s value, whose
+    $ and [[ extract a plain list element."""
     if v.attrs and set(v.attrs) != {"names"}:
         cls = v.attrs.get("class")
-        if simple_list and set(v.attrs) == {"names", "class"} and cls is not None and list(cls.data) == ["simple.list"]:
+        if simple_list and set(v.attrs) == {"names", "class"} and cls is not None and list(cls.data) in PLAIN_CLASSES:
+            return
+        if simple_list and cls is not None and list(cls.data) == ["warnings"]:
             return
         if simple_list:
             # (a list with attributes or a class of the user's own, plan80 family 4: its $ and [[ are a plain list's

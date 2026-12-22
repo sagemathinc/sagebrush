@@ -71,15 +71,21 @@ def _calls_line(frames):
     return line
 
 
-def _warning_lines(warnings, scipen=None):
+def _warning_lines(sess):
     """R's report of a statement's warnings (R 4.5.3): one as "Warning message:", up to ten numbered under "Warning
     messages:", and more than ten only counted (50 or more as "50 or more")."""
     from . import fmt
+    warnings, scipen = sess.warnings, sess.options["scipen"]
+    # R's default nwarnings is 50. Quiet statements leave the last reported batch intact.
+    # A synthetic call (e.g. do.call with a vector) may have no complete
+    # deparse. Keep the warning but omit that call from both reports.
+    sess.last_warnings = [(fmt.warning_call(c), m) for c, m in warnings[:50]]
     n = len(warnings)
     if n >= 50:
         return "There were 50 or more warnings (use warnings() to see the first 50)\n"
     if n > 10:
         return "There were %d warnings (use warnings() to see them)\n" % n
+    warnings = sess.last_warnings
     if n == 1:
         call, message = warnings[0]
         if call is None:
@@ -353,7 +359,7 @@ def _run_statements(sess, src, write_err, error):
                 # (a warning raised before the error is reported after it, R 4.5.3: "In addition: Warning
                 # message:")
                 try:
-                    text += "In addition: " + _warning_lines(sess.warnings, sess.options["scipen"])
+                    text += "In addition: " + _warning_lines(sess)
                 except NotSupported as n:
                     text = _not_supported(n.what) + "\n"
                     message = text[len("Error: "):-1]
@@ -365,7 +371,7 @@ def _run_statements(sess, src, write_err, error):
             return fail(text.split("\n", 1)[0][len("Error: "):], text + "\n")
         if sess.warnings:
             try:
-                write_err(_warning_lines(sess.warnings, sess.options["scipen"]))
+                write_err(_warning_lines(sess))
             except NotSupported as e:
                 return fail(_not_supported(e.what)[len("Error: "):], _not_supported(e.what) + "\n")
 
