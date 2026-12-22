@@ -47,15 +47,15 @@ def _header_value(v):
     names = list(v.attrs["names"].data) if v.attrs else None
     if v.type == "integer":
         return _int_header(v.data, names)
-    if names is not None or v.type == "complex":
+    if (names is not None and v.type != "double") or v.type == "complex":
         raise NotSupported("this value in an error's call")
-    if len(v.data) == 1:
+    if len(v.data) == 1 and names is None:
         return v
     if not v.data:
         return Lang(sym(_EMPTY_CALL[v.type]), [(None, RVector("double", [0.0]))])
     every_na = all(e is None for e in v.data)
-    return Lang(sym("c"), [(None, RVector(v.type if (e is not None or every_na) else "logical", [e]))
-                           for e in (v.data[i] for i in range(_shown(len(v.data))))])
+    return Lang(sym("c"), [(names and names[i], RVector(v.type if (e is not None or every_na) else "logical", [e]))
+                           for i, e in enumerate(v.data[i] for i in range(_shown(len(v.data))))])
 
 
 def _codes_header(f, names):

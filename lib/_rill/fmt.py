@@ -284,7 +284,11 @@ def print_value(v, write, opts=DEFAULT, quote=True):
     strs = format_elements(v, quote, opts)
     names = names_of(v)
     if names is not None:
-        missing = [cplx_na(z) for z in v.data] if v.type == "complex" else None
+        missing = None
+        if v.type == "complex":
+            # (an NaN imaginary part isn't padded to the others' width under a name, as it is without names, R 4.5.3)
+            missing = [True if cplx_na(z) else None if z.imag != z.imag else False for z in v.data]
+            strs = [s[:s.rindex("+") + 1] + "NaNi" if m is None else s for s, m in zip(strs, missing)]
         _print_named(strs, names.data, write, opts, complex_values=v.type == "complex", missing=missing)
         return True
     n = len(strs)
@@ -328,7 +332,8 @@ def print_factor(labels, levels, ordered, names, write, opts=DEFAULT):
 def _print_named(strs, names, write, opts, complex_values=False, gap=1, value_width=0, missing=None):
     """Print each block's names above its values, escaping names without quotes.  Complex values keep their own
     width under wider names, but an NA among them is padded to the column's (missing marks which), R 4.5.3:
-    c(a = 0i, longname = NA) prints "0+0i       NA" under "       a longname"."""
+    c(a = 0i, longname = NA) prints "0+0i       NA" under "       a longname"; one missing marks None (an NaN
+    imaginary part) isn't padded at all."""
     shown = ["<NA>" if nm is None else escape_string(nm, "") for nm in names]
     value_w = max(value_width, max(map(width, strs)))
     w = value_w
@@ -340,7 +345,7 @@ def _print_named(strs, names, write, opts, complex_values=False, gap=1, value_wi
         if complex_values:
             na = missing[i:i + per] if missing else [False] * len(strs[i:i + per])
             # (the NA's field is capped at 999 columns, R 4.5.3: under a name of 1000 characters it takes 999)
-            write(" ".join(_pad(s, min(w, 999) if m else value_w, False) for s, m in zip(strs[i:i + per], na)) + "\n")
+            write(" ".join(_pad(s, min(w, 999) if m else 0 if m is None else value_w, False) for s, m in zip(strs[i:i + per], na)) + "\n")
         else:
             write("".join(_pad(s, w, False) + " " * gap for s in strs[i:i + per]) + "\n")
 

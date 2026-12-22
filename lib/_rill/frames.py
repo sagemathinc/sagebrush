@@ -409,7 +409,7 @@ def dollar_assign(sess, call, args):
     """`$<-`(x, name, value) on a data frame (R 4.5.3, rill-tests/df/): the column of that exact name replaced,
     else added last; NULL removes it (a name it lacks, nothing); a value of one or more rows recycled when the
     data frame's rows are a multiple of them, else R's "replacement has 2 rows, data has 3".  The value's names
-    are dropped; a factor stays a factor."""
+    are dropped; a factor stays a factor.  On a list or NULL it is `[[<-` by that name."""
     if len(args) != 3 or not (isinstance(args[1][1], RVector) and args[1][1].type == "character" and
                               len(args[1][1].data) == 1 and args[1][1].data[0] is not None):
         raise NotSupported("$<- with this name")
@@ -423,10 +423,10 @@ def dollar_assign(sess, call, args):
     if isinstance(x, REnv):
         from .envs import env_dollar_assign
         return env_dollar_assign(sess, x, name, value, call)
+    if x is NULL or (isinstance(x, RList) and not is_df(x)):
+        from .assign import subassign2
+        return subassign2(sess, call, args)
     if not is_df(x):
-        if isinstance(x, RList):
-            from .lists import dollar_assign_list
-            return dollar_assign_list(sess, x, name, value)
         raise NotSupported("$<- on this kind of value")
     old = x.attrs["names"].data
     if value is NULL:

@@ -261,7 +261,8 @@ def _character_dates(sess, x, patterns, tries, optional, origin=False):
             return None if day is None else float(day)
 
         if patterns is None:
-            first = next((s for s in x.data if s is not None), None)
+            # (an empty string is NA too, R 4.5.3: as.Date(c("", "2024-01-01")) is NA and the date)
+            first = next((s for s in x.data if s), None)
             with mem.reserve(len(x.data), "double"):
                 if first is None:
                     return _date(dbl([None] * len(x.data), x.attrs))
@@ -666,20 +667,26 @@ def _recycled_names(out, x, y):
 def comparison(sess, call, args):
     from .base import compare
     vals = [v for _, v in args]
-    if any(has_class(v, "difftime") for v in vals):
-        raise NotSupported("comparison mixing Date and difftime values")
+    durations = [v for v in vals if has_class(v, "difftime")]
+    if durations and not all(
+            list(v.attrs["units"].data) == list(durations[0].attrs["units"].data) if has_class(v, "difftime") else
+            v is NULL or isinstance(v, RVector) and v.type in ("logical", *NUMERIC) and not (v.attrs and "class" in v.attrs)
+            for v in vals):
+        # (a time difference is compared by its number with a plain one or one in the same unit)
+        raise NotSupported("comparison of a time difference with a value of another unit or kind")
     for i, v in enumerate(vals):
         if isinstance(v, RVector) and v.type == "character":
             vals[i] = as_date(sess, call, [("x", v)])
-    # (R 4.5.3: Ops.Date's NextMethod runs the default method, named with the arguments as written in warnings and
-    # errors, `<.default`(d, m); an error R reports without a call is NextMethod's, under Ops.Date -> NextMethod)
+    # (R 4.5.3: Ops.Date's (and Ops.difftime's) NextMethod runs the default method, named with the arguments as written
+    # in warnings and errors, `<.default`(d, m); an error R reports without a call is NextMethod's, under Ops.Date ->
+    # NextMethod)
     default = Lang(sym(call.fn.name + ".default"), call.args)
     try:
         return compare(sess, default, [(None, _unclassed(v)) for v in vals], op=call.fn.name)
     except RError as err:
         if err.call is None:
             err.call = Lang(sym("NextMethod"), [(None, sym(".Generic"))])
-        raise _framed(err, "Ops.Date", "NextMethod")
+        raise _framed(err, "Ops.difftime" if durations else "Ops.Date", "NextMethod")
 
 
 def difftime(sess, call, args):
@@ -816,9 +823,115 @@ def extreme(sess, call, args, which):
     return restore(out, next(v for name, v in args if is_data(name)))
 
 
-def first_is_date(args, controls=("na.rm",)):
-    """Whether the first value among args (not a control such as na.rm) is a Date: Summary dispatches on it."""
-    return _is_date(next((v for name, v in args if name not in controls), NULL))
+def summary(sess, call, args, which):
+    """sum, prod, any, all, max, min or range() whose first value is a Date or a time difference, as R 4.5.3's
+    Summary.Date and Summary.difftime give them: a Date has max, min and range only; a time difference those and
+    sum, of time differences only, in their unit, or in seconds when the units differ."""
+    data = [(name, v) for name, v in args if name != "na.rm"]
+    date = _is_date(data[0][1])
+    if date and which in ("max", "min"):
+        return extreme(sess, call, args, which)
+    if date or which not in ("sum", "max", "min", "range"):
+        raise _summary_error("Summary.Date" if date else "Summary.difftime",
+                             ("%s not defined for \"Date\" objects" if date else
+                              "'%s' not defined for \"difftime\" objects") % which, args)
+    if not all(has_class(v, "difftime") for _, v in data):
+        # (a plain number, and NULL, too: max(d, 40) for a time difference d)
+        err = RError("comparison of these types is not implemented", _parsed("units == units[1L]"))
+        err.frames = ["Summary.difftime"]
+        raise err
+    na_rm = next((v for name, v in args if name == "na.rm"), RVector("logical", [False]))
+    from .summary import _extreme, _sum, truth
+    if truth(na_rm) is None or which == "range" and na_rm.type != "logical":
+        # (R sums a longer na.rm with the values, and names the error of one that is NA by the values' call)
+        raise NotSupported("%s() of time differences with this na.rm" % which)
+    unit = data[0][1].attrs["units"]
+    if any(list(v.attrs["units"].data) != list(unit.data) for _, v in data):
+        unit = chr_(["secs"])
+    with mem.reserve(0, "double", *((len(v.data), "double") for _, v in data)):
+        vals = [(name, _numbers(v, unit.data[0])) for name, v in data] + [("na.rm", na_rm)]
+        if which == "range":
+            out = vecops.range_(sess, call, vals)
+        elif which == "sum":
+            out = _sum(sess, call, vals)
+        else:
+            drop = truth(na_rm)
+            nothing = all(drop and vecops._is_na(e) for _, v in vals[:-1] for e in v.data)
+            # (the warning for no values names them as numbers: max(numeric(0), na.rm = FALSE))
+            out = _extreme(sess, _values_call(which, vals) if nothing else call, vals, which)
+        return _duration(out, unit.data[0])
+
+
+def _parsed(text):
+    from .parse import parse
+    return parse(text)[0]
+
+
+def _values_call(name, args):
+    """name(...) with the arguments' values as R writes them in an error's or warning's call, a Date and a time
+    difference as their numbers: Summary.Date(c(1, 8, 15), na.rm = FALSE)."""
+    from .sumfactor import CALL_CODE_BYTES, _header_value, _shown
+
+    def shown(v):
+        if not (_is_date(v) or has_class(v, "difftime")):
+            return v
+        return RVector(v.type, v.data, {"names": v.attrs["names"]} if "names" in v.attrs else None)
+    longest = max(len(v.data) if isinstance(v, RVector) else 1 for _, v in args)
+    with mem.reserve(0, "list", extra_bytes=len(args) * _shown(longest) * CALL_CODE_BYTES):
+        head = [(n, _header_value(shown(v))) for n, v in args if n != "na.rm"]
+        na_rm = next((_header_value(v) for n, v in args if n == "na.rm"), RVector("logical", [False]))
+        return Lang(sym(name), head + [("na.rm", na_rm)])
+
+
+def _summary_error(method, message, args):
+    err = RError(message, _values_call(method, args))
+    err.frames = [method]
+    return err
+
+
+def math_error(name, call, x):
+    """R's Math.Date or Math.difftime error for a function it doesn't take, its call the argument as written."""
+    date = _is_date(x)
+    return _method(call, "Math.Date" if date else "Math.difftime",
+                   ("%s not defined for \"Date\" objects" if date else "'%s' not defined for \"difftime\" objects") % name)
+
+
+def _numbers(x, unit):
+    """A time difference's numbers in unit, without names (R 4.5.3: times the ratio of the units' seconds)."""
+    k = UNIT_SECONDS[x.attrs["units"].data[0]] / UNIT_SECONDS[unit]
+    return RVector(x.type, x.data) if k == 1 else dbl([None if e is None else e * k for e in x.data])
+
+
+def difftime_numbers(call, x, extra):
+    """as.numeric(x, units = "auto") of a time difference (as.double.difftime, R 4.5.3): its numbers in those units,
+    matched to the formal by its name or the start of it, else by position; "auto" keeps x's own.  Other arguments
+    are ignored."""
+    given = [v for name, v in extra if name == "units"] or \
+        [v for name, v in extra if name and "units".startswith(name)]
+    if len(given) > 1 or any(name and "x".startswith(name) for name, _ in extra):
+        raise NotSupported("as.numeric() of a time difference with these arguments")
+    if not given:
+        given = [v for name, v in extra if name is None][:1]
+    if not given:
+        return RVector(x.type, x.data)
+    units_ = given[0]
+    if units_ is not NULL and not (isinstance(units_, RVector) and not (units_.attrs and "class" in units_.attrs)):
+        raise NotSupported("as.numeric() of a time difference with this units =")
+    n = 0 if units_ is NULL else len(units_.data)
+    e = units_.data[0] if n else None
+    if n != 1 or e is None:
+        message = "argument is of length zero" if n == 0 else "the condition has length > 1" if n > 1 else \
+            "missing value where TRUE/FALSE needed"
+        err = RError(message, _parsed('if (units != "auto") units(x) <- units'))
+        err.frames = [call.fn.name, "as.double.difftime"]
+        raise err
+    if e == "auto":
+        return RVector(x.type, x.data)
+    if e not in UNIT_SECONDS:
+        err = RError("invalid units specified", _parsed("`units<-.difftime`(`*tmp*`, value = units)"))
+        err.frames = [call.fn.name, "as.double.difftime", "units<-", "units<-.difftime"]
+        raise err
+    return _numbers(x, e)
 
 
 def range_(sess, call, args):
