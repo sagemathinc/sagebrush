@@ -384,7 +384,8 @@ class _Parser:
                 f = {"ln": "log", "arcsin": "asin", "arccos": "acos", "arctan": "atan"}.get(v, v)
                 return getattr(S, f)(arg)
             if v in _CONSTANTS:
-                return {"pi": S.pi, "e": S.e, "I": S.I, "i": S.I}[v]
+                # (SR(I): I itself is an element of QQ(I), whose real_part() is a rational, not an expression)
+                return {"pi": S.pi, "e": S.e, "I": S.SR(S.I), "i": S.SR(S.I)}[v]
             return S.var(v)
         if (kind, v) == ("op", "("):
             self.enter()
