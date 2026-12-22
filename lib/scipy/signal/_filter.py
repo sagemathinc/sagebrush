@@ -70,6 +70,8 @@ def correlate(in1, in2, mode="full", method="auto"):
         if _np_conv_ok(in1, in2, mode):
             a_in1 = np.asarray(in1)
             a_in2 = np.asarray(in2)
+            _nonempty(a_in1, "first array argument")
+            _nonempty(a_in2, "second array argument")
             out = np.correlate(a_in1, a_in2, mode)
             return np.asarray(out)
         swapped_inputs = (
@@ -410,6 +412,11 @@ def _reverse_and_conj(x):
         return x_rev
 
 
+def _nonempty(x, name):
+    if not x.size:
+        raise ValueError(name + " cannot be empty")
+
+
 def _np_conv_ok(volume, kernel, mode):
     if volume.ndim == kernel.ndim == 1:
         if mode in ("full", "valid"):
@@ -467,6 +474,8 @@ def convolve(in1, in2, mode="full", method="auto"):
         if _np_conv_ok(volume, kernel, mode):
             a_volume = np.asarray(volume)
             a_kernel = np.asarray(kernel)
+            _nonempty(a_volume, "a")
+            _nonempty(a_kernel, "v")
             out = np.convolve(a_volume, a_kernel, mode)
             return np.asarray(out)
         return correlate(volume, _reverse_and_conj(kernel), mode, "direct")
@@ -623,6 +632,8 @@ def lfilter(b, a, x, axis=-1, zi=None):
         raise ValueError(f"Parameter b is not a non-empty 1d array, since b.shape={b.shape!r}!")
     if not (a.ndim == 1 and np.size(a) > 0):
         raise ValueError(f"Parameter a is not a non-empty 1d array, since a.shape={a.shape!r}!")
+    if len(a) > 1 and x.ndim == 0:
+        raise ValueError("selected axis is out of range")
     x = _validate_x(x)
     dtype = np.result_type(b, a, x) if zi is None else np.result_type(b, a, x, zi)
     if dtype.char not in "fdgFDG":
@@ -632,6 +643,8 @@ def lfilter(b, a, x, axis=-1, zi=None):
             )
         raise NotImplementedError(f"input type '{dtype}' not supported\n")
     fir = len(a) == 1
+    if fir and zi is None and not -x.ndim <= axis < x.ndim:
+        raise np.exceptions.AxisError(axis, x.ndim)
     if not fir and not -x.ndim <= axis < x.ndim:
         raise ValueError("selected axis is out of range")
     if not fir and a[0] == 0:
@@ -656,6 +669,10 @@ def lfilter(b, a, x, axis=-1, zi=None):
     state = np.zeros(shape, dtype) if zi is None else zi.astype(dtype).copy()
     state = np.moveaxis(state, axis, -1)
     x = np.moveaxis(x.astype(dtype), axis, -1)
+    if fir and not x.size:
+        if 0 in x.shape[:-1]:
+            raise ValueError("Cannot apply_along_axis when any iteration dimensions are 0")
+        _nonempty(x, "v")
     y = np.empty_like(x)
     for index in _indices(x.shape[:-1]):
         z = state[index]
