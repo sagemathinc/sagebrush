@@ -644,3 +644,145 @@ def _check_pencil(A, B, g):
             raise ArithmeticError("4-descent: det(A X + B) is not a multiple of g")
     if not ratio:
         raise ArithmeticError("4-descent: a degenerate quadric pair")
+
+
+def _adj(M):
+    """The adjugate of a 4 x 4 matrix (Fractions)."""
+    n = len(M)
+    out = [[None] * n for _ in range(n)]
+    for i in range(n):
+        for j in range(n):
+            minor = [[M[r][c] for c in range(n) if c != j] for r in range(n) if r != i]
+            out[j][i] = (-1) ** (i + j) * _det(minor)
+    return out
+
+
+def _interp_matrices(mats, deg):
+    """Matrix coefficients (constant first) of a matrix polynomial of the
+    given degree from its values at X = 0..deg."""
+    n = len(mats[0])
+    xs = list(range(deg + 1))
+    # Lagrange: solve the Vandermonde system entrywise
+    V = [[_F(x) ** k for k in range(deg + 1)] for x in xs]
+    inv = _inverse(V)
+    return [[[sum(inv[k][t] * mats[t][i][j] for t in range(deg + 1)) for j in range(n)] for i in range(n)]
+            for k in range(deg + 1)]
+
+
+def _inverse(M):
+    n = len(M)
+    A = [list(r) + [_F(int(i == j)) for j in range(n)] for i, r in enumerate(M)]
+    for c in range(n):
+        p = next(r for r in range(c, n) if A[r][c] != 0)
+        A[c], A[p] = A[p], A[c]
+        iv = 1 / A[c][c]
+        A[c] = [v * iv for v in A[c]]
+        for r in range(n):
+            if r != c and A[r][c] != 0:
+                f = A[r][c]
+                A[r] = [x - f * y for x, y in zip(A[r], A[c])]
+    return [r[n:] for r in A]
+
+
+def covering_map(A, B):
+    """The forms (T1, T2) (symmetric matrices) with X = -T1/T2 the map from
+    {A = B = 0} to Y^2 = g(X), g(X) = det(A X + B) (Fisher section 3):
+    adj(adj(A) X + adj(B)) = a^2 A X^3 + a T1 X^2 + e T2 X + e^2 B with a,
+    e the leading and constant coefficients of det(A X + B)."""
+    aA, aB = _adj(A), _adj(B)
+    vals = [_adj([[aA[i][j] * x + aB[i][j] for j in range(4)] for i in range(4)]) for x in range(4)]
+    C = _interp_matrices(vals, 3)
+    dets = [_det([[A[i][j] * x + B[i][j] for j in range(4)] for i in range(4)]) for x in range(5)]
+    V = _inverse([[_F(x) ** k for k in range(5)] for x in range(5)])
+    gco = [sum(V[k][t] * dets[t] for t in range(5)) for k in range(5)]
+    lead, const = gco[4], gco[0]
+    T1 = [[C[2][i][j] / lead for j in range(4)] for i in range(4)]
+    T2 = [[C[1][i][j] / const for j in range(4)] for i in range(4)]
+    return T1, T2, gco
+
+
+def _qf(M, v):
+    return sum(M[i][j] * v[i] * v[j] for i in range(4) for j in range(4))
+
+
+def _isqrt_rat(x):
+    import math
+    x = _F(x)
+    if x < 0:
+        return None
+    n, d = x.numerator, x.denominator
+    rn, rd = math.isqrt(n), math.isqrt(d)
+    if rn * rn == n and rd * rd == d:
+        return _F(rn, rd)
+    return None
+
+
+def search_points(A, B, bound):
+    """Points of {A = B = 0} in P^3(Q) with |x1|, |x2|, |x3| <= bound (x4
+    from the first quadric), as integer 4-tuples."""
+    import math
+    out = []
+    # write A(v) = alpha x4^2 + beta(x1..x3) x4 + gamma(x1..x3)
+    for x1 in range(0, bound + 1):
+        for x2 in range(-bound, bound + 1):
+            for x3 in range(-bound, bound + 1):
+                if x1 == 0 and (x2 < 0 or (x2 == 0 and x3 <= 0)):
+                    continue
+                v = [_F(x1), _F(x2), _F(x3), _F(0)]
+                for M, N in ((A, B), (B, A)):
+                    alpha = M[3][3]
+                    beta = 2 * sum(M[i][3] * v[i] for i in range(3))
+                    gamma = _qf(M, v)
+                    if alpha == 0:
+                        if beta == 0:
+                            continue
+                        roots = [-gamma / beta]
+                    else:
+                        r = _isqrt_rat(beta * beta - 4 * alpha * gamma)
+                        if r is None:
+                            continue
+                        roots = [(-beta + r) / (2 * alpha), (-beta - r) / (2 * alpha)]
+                    for x4 in roots:
+                        w = [x1, x2, x3, x4]
+                        if _qf(N, w) == 0:
+                            den = 1
+                            for c in w:
+                                den = den * _F(c).denominator // _gcd(den, _F(c).denominator)
+                            iw = [int(_F(c) * den) for c in w]
+                            gg = 0
+                            for c in iw:
+                                gg = _gcd(gg, c)
+                            iw = [c // gg for c in iw]
+                            if iw not in out and [-c for c in iw] not in out:
+                                out.append(iw)
+                    break
+    return out
+
+
+def point_to_E(a_inv, A, B, g, P):
+    """The point of E (minimal model a_inv) under {A = B = 0} -> Y^2 = g(X) -> E,
+    for g from the 2-descent (invariants I = c4, J = 2 c6); checked on E."""
+    import _sage_ec as ec
+    T1, T2, _ = covering_map(A, B)
+    n, d = -_qf(T1, P), _qf(T2, P)
+    if d == 0:
+        x0, z0 = 1, 0
+    else:
+        q = _F(n) / _F(d)
+        x0, z0 = q.numerator, q.denominator
+    f = list(reversed(g))
+    v = sum(c * x0 ** (4 - i) * z0 ** i for i, c in enumerate(f))
+    import math
+    if v < 0 or math.isqrt(v) ** 2 != v:
+        raise ArithmeticError("4-descent: the covering map left the quartic")
+    s = math.isqrt(v)
+    if s == 0:
+        raise ArithmeticError("4-descent: a ramification point")
+    X, Y = ec._quartic_to_E(f, x0, z0, s)
+    b2 = ec._b(a_inv)[0]
+    a1, a3 = a_inv[0], a_inv[2]
+    x = (X - 3 * b2) / 36
+    y = (Y / 108 - a1 * x - a3) / 2
+    if not ec.on_curve(a_inv, (x, y)):
+        raise ArithmeticError("4-descent: the covering map left the curve")
+    return (x, y)
