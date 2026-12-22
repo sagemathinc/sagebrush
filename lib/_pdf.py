@@ -222,27 +222,32 @@ for _face, _w, _chars in (
 _LOW = frozenset("acegmnopqrsuvwxyzαγεϵηικμνπρςστυχωϖ−-=~·≈∞→,.:;_")
 
 
-def _measure(s, em, face):
-    weight, family = face
-    bold = weight == "bold" or weight.isdigit() and int(weight) >= 600
+def _measurer():
+    """_layout's show for one label drawn in Arial: only sizes, no pieces."""
+    last = 0  # (the height of the letter before, which an accent in the next piece stands on)
 
-    def one(c):
-        if family == "monospace" and c != "\u200b":
-            return 600
-        if bold and c in _ARIAL_BOLD:
-            return _ARIAL_BOLD[c]
-        if "\u0300" <= c <= "\u036f" or "\u20d0" <= c <= "\u20ff":
-            return 0  # (an accent on the letter before it)
-        if "\u2e80" <= c < "\U0001d400" or c > "\U0001d7ff":
-            return 1000  # (CJK and emoji; between them are the mathematical alphabets)
-        return _ARIAL.get(c, _WIDTH["F"].get(c, 556))
-    high = 0
-    for c in s:
-        if "\u0300" <= c <= "\u036f" or "\u20d0" <= c <= "\u20ff":
-            high += 0.24  # (an accent stands on its letter)
-        elif not (c.isspace() or c == "\u200b"):
-            high = max(high, 0.56 if c in _LOW else 0.77)
-    return "", sum(map(one, s)) * em / 1000, high * em
+    def measure(s, em, face):
+        nonlocal last
+        weight, family = face
+        bold = weight == "bold" or weight.isdigit() and int(weight) >= 600
+        width = high = 0
+        for c in s:
+            if "\u0300" <= c <= "\u036f" or "\u20d0" <= c <= "\u20ff":
+                last += 0.24
+                high = max(high, last)
+                continue  # (an accent takes no room)
+            last = 0 if c.isspace() or c == "\u200b" else 0.56 if c in _LOW else 0.77
+            high = max(high, last)
+            if family == "monospace" and c != "\u200b":
+                width += 600
+            elif bold and c in _ARIAL_BOLD:
+                width += _ARIAL_BOLD[c]
+            elif "\u2e80" <= c < "\U0001d400" or c > "\U0001d7ff":
+                width += 1000  # (CJK and emoji; between them are the mathematical alphabets)
+            else:
+                width += _ARIAL.get(c, _WIDTH["F"].get(c, 556))
+        return "", width * em / 1000, high * em
+    return measure
 
 
 _BAR = ' text-decoration="overline"'
@@ -267,7 +272,7 @@ def draw_bars(svg):
             return text
         e = fromstring(text)
         size = float(e.get("font-size", sizes[-1]))
-        _, width, bars = _layout(e, size, _measure)
+        _, width, bars = _layout(e, size, _measurer())
         # (the baselines in Arial: half its x-height, half its ascent less descent, its hanging one)
         x, y = _origin(e, size, width, {"middle": 0.26, "central": 0.35, "hanging": 0.72})
         d = "".join("M%s %sh%sv%sh-%sz" % tuple(map(_num, (x + dx, y - top, w, h, w))) for dx, top, w, h in bars)

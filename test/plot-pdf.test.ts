@@ -253,7 +253,7 @@ function inked(png: Buffer): [number, number][] {
 
 test("a drawn SVG has each label's bar above its letters", () => {
   const labels = ["\\bar{x}", "0.\\overline{12}", "\\bar{X}", "\\bar{b}", "\\overline{x+y}", "\\bar{\\alpha}", "\\bar{\\bar{x}}",
-    "2^{\\overline{ab}}", "\\overline{\\hat{b}}", "\\overline{x^2}", "\\mathbf{\\overline{1b}}"];
+    "2^{\\overline{ab}}", "\\overline{\\hat{b}}", "\\overline{\\dot{x}}", "\\overline{\\vec{v}}", "\\overline{\\tilde{X}y}", "\\overline{x^2}", "\\mathbf{\\overline{1b}}"];
   // the bars alone, then the letters alone (by the PNG module, once the bars' mark that it refuses is off)
   const out = execFileSync(process.execPath, [join(__dirname, "../src/cli.js"), "--sage", "-c", String.raw`
 import base64, re
