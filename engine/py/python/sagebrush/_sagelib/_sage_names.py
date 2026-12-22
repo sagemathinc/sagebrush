@@ -11,6 +11,7 @@ runs --check (see that script for what it verifies).
 # public name -> the module that defines it
 NAMES = {
     'AA': '_sage_qqbar',
+    'AffineSpace': '_sage_mpoly',
     'AlphabeticStrings': '_sage_coding',
     'AlternatingGroup': 'sage_permgroup',
     'Animation': 'sage_plot',
@@ -28,6 +29,7 @@ NAMES = {
     'ComplexIntervalField': '_sage_balls',
     'ComplexNumber': '_sage_real',
     'Compositions': '_sage_combinat',
+    'Curve': '_sage_mpoly',
     'Cusp': '_sage_modular',
     'CuspForms': '_sage_modular',
     'CyclicPermutationGroup': 'sage_permgroup',
@@ -336,6 +338,7 @@ ALIASES = {
 # the names `from sage_all import *` gives (sage_all.__all__)
 ALL = (
     'AA',
+    'AffineSpace',
     'AlphabeticStrings',
     'AlternatingGroup',
     'Animation',
@@ -355,6 +358,7 @@ ALL = (
     'ComplexIntervalField',
     'ComplexNumber',
     'Compositions',
+    'Curve',
     'Cusp',
     'CuspForms',
     'CyclicPermutationGroup',

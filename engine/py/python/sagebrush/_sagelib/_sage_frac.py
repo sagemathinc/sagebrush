@@ -1328,20 +1328,20 @@ class QuotientElement:
         self, o = _pair(self, o, "+")
         if o is None:
             return NotImplemented
-        return QuotientElement(self._S, (self._p + o._p) % self._S._f)
+        return type(self)(self._S, (self._p + o._p) % self._S._f)
 
     def __radd__(self, o):
         self, o = _pair(self, o, "+", True)
         return self.__add__(o)
 
     def __neg__(self):
-        return QuotientElement(self._S, -self._p)
+        return type(self)(self._S, -self._p)
 
     def __sub__(self, o):
         self, o = _pair(self, o, "-")
         if o is None:
             return NotImplemented
-        return QuotientElement(self._S, (self._p - o._p) % self._S._f)
+        return type(self)(self._S, (self._p - o._p) % self._S._f)
 
     def __rsub__(self, o):
         self, o = _pair(self, o, "-", True)
@@ -1351,7 +1351,7 @@ class QuotientElement:
         self, o = _pair(self, o, "*")
         if o is None:
             return NotImplemented
-        return QuotientElement(self._S, (self._p * o._p) % self._S._f)
+        return type(self)(self._S, (self._p * o._p) % self._S._f)
 
     def __rmul__(self, o):
         self, o = _pair(self, o, "*", True)
@@ -1370,10 +1370,10 @@ class QuotientElement:
             n >>= 1
             if n:
                 b = (b * b) % f
-        return QuotientElement(self._S, r)
+        return type(self)(self._S, r)
 
     def __invert__(self):
-        return QuotientElement(self._S, _inverse_mod(self._p, self._S._f))
+        return type(self)(self._S, _inverse_mod(self._p, self._S._f))
 
     def _divide(self, o, reverse):
         a, b = _pair(self, o, "/", reverse)
