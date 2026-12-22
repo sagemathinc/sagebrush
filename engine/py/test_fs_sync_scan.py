@@ -1025,6 +1025,39 @@ def test_no_key_on_a_memory_filesystem():
         shutil.rmtree(root)
 
 
+def test_case_probe_letters_without_a_pair():
+    # #14514: sharp s and dotless i are swapped to letters most disks don't match them with ("STRASSE" for "stra\u00dfe"),
+    # so a first name with one read as "tells case apart", and the whole case rule was off for the run
+    class St:
+        def __init__(self, ino):
+            self.st_ino, self.st_dev = ino, 1
+
+    def probe(names, fold):
+        def stat(name, dir_fd=None, follow_symlinks=True):
+            for i, n in enumerate(names):
+                if fold(n) == fold(name):
+                    return St(i)
+            raise FileNotFoundError(name)
+        real = S.os.stat
+        S.os.stat = stat
+        try:
+            return S._case_insensitive(0, names)
+        finally:
+            S.os.stat = real
+    # (NTFS's rule: one letter to one capital, neither of these two has one, nor has Georgian)
+    upcase = lambda s: "".join(c.upper() if len(c.upper()) == 1 and c.upper().lower() == c and not "\u10d0" <= c <= "\u10ff" else c for c in s)
+    for names in (["Stra\u00dfe"], ["\u0131s\u0131"], ["\u0131", "a"], ["\u00df", "\u0434\u043e\u043c"], ["\u10d3", "a"], ["abc"],
+                  ["1", "\u0434\u043e\u043c"]):
+        assert probe(names, upcase) is True, names
+        assert probe(names, lambda s: s) is False, names
+    saved = S.sys.platform
+    try:
+        for S.sys.platform, default in (("darwin", True), ("linux", False)):    # (nothing to go by: the platform's)
+            assert probe(["1", "\u0131"], upcase) is default
+    finally:
+        S.sys.platform = saved
+
+
 if __name__ == "__main__":
     for name, f in list(globals().items()):
         if name.startswith("test_") and callable(f):

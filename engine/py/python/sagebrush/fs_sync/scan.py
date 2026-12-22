@@ -467,23 +467,35 @@ def workspace_refuses(rel, workspace_path):
     return None
 
 
+def _ascii_swap(name):
+    return "".join(c.swapcase() if c.isascii() else c for c in name)
+
+
+def _pair_swap(name):
+    """`name` with each letter that has a one-to-one partner in the other case swapped (not sharp s, dotless i, ...)."""
+    return "".join(o if len(o) == 1 and o.swapcase() == c else c for c in name for o in (c.swapcase(),))
+
+
 def _case_insensitive(root_fd, names):
     """Whether this filesystem matches names without regard to case, found without writing anything (so `--dry-run`
     writes nothing): an existing name with letters, looked up with its case swapped, names the same file. With no such
     name, the platform's default (macOS: insensitive). So on Linux, a case-insensitive filesystem (exFAT on a USB
     drive, ext4 casefold) with no top-level name that has letters is taken as case-sensitive: two workspace names that
     differ only in case aren't then listed as a clash, and the second download's no-replace install refuses instead
-    (§4.1), so nothing is overwritten."""
-    for n in names:
-        s = n.swapcase()
-        if s == n:
-            continue
-        try:
-            a = os.stat(n, dir_fd=root_fd, follow_symlinks=False)
-            b = os.stat(s, dir_fd=root_fd, follow_symlinks=False)
-        except OSError:
-            return False                    # the swapped name isn't there: this filesystem tells case apart
-        return (a.st_ino, a.st_dev) == (b.st_ino, b.st_dev)
+    (§4.1), so nothing is overwritten.
+    Only letters every such filesystem pairs are swapped (#14514: `Straße` was looked up as `sTRASSE`, which NTFS doesn't
+    match, so it read as case-sensitive): the ASCII letters of any name first, then other scripts' one-to-one pairs."""
+    for swap in (_ascii_swap, _pair_swap):
+        for n in names:
+            s = swap(n)
+            if s == n:
+                continue
+            try:
+                a = os.stat(n, dir_fd=root_fd, follow_symlinks=False)
+                b = os.stat(s, dir_fd=root_fd, follow_symlinks=False)
+            except OSError:
+                return False                # the swapped name isn't there: this filesystem tells case apart
+            return (a.st_ino, a.st_dev) == (b.st_ino, b.st_dev)
     return sys.platform == "darwin"
 
 
