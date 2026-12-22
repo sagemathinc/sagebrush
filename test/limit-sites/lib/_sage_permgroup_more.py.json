@@ -9,6 +9,11 @@
   "owner": "permutation groups",
   "reason": "The limit given to the engine is the group's own order, after its memory is admitted: it refuses nothing."
  },
+ "lib/_sage_permgroup_more.py :: intersection :: raise NotImplementedError(\"the intersection of groups on other points than 1, ..., n is not supported in Sagebrush\") #0": {
+  "class": "coverage",
+  "owner": "permutation groups",
+  "reason": "PermutationGroup.intersection: groups on points other than 1, ..., n are refused as not available."
+ },
  "lib/_sage_permgroup_more.py :: orbit :: raise NotImplementedError(\"the orbit for the action %r is not supported in Sagebrush\" % (action,)) #0": {
   "class": "coverage",
   "owner": "permutation groups",

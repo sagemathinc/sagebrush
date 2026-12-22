@@ -303,6 +303,45 @@ def _reduced(n, gens):
     return out
 
 
+# ----------------------------------------------------------- intersection
+
+def intersection(G, K):
+    from sage_permgroup import PermutationGroup
+    _need_group(K)
+    for H in (G, K):
+        if any(x != i for i, x in enumerate(H.domain(), 1)):
+            raise NotImplementedError("the intersection of groups on other points than 1, ..., n is not supported in Sagebrush")
+    n = max(G._n, K._n)
+    a, b = _gens(G, n), _gens(K, n)
+    order = None
+    if _contains(n, b, a):
+        gens = a
+    elif _contains(n, a, b):
+        gens = b
+    else:
+        def choose(orbits):
+            # the point with the fewest common images; a point only one
+            # group moves is fixed first
+            moved = [x for x in range(n) if len(orbits[0][x]) > 1 or len(orbits[1][x]) > 1]
+            return min(moved, key=lambda x: min(len(orbits[0][x]), len(orbits[1][x]))) if moved else None
+
+        chain, _ = _chain(n, [a, b], choose)
+
+        def images(level, state):
+            first, second = chain[level][1]
+            other = {state[1][x] for x in second}
+            return [c for c in (state[0][x] for x in first) if c in other]
+
+        gens, order = _search(n, chain, images, lambda state: state[0] if state[0] == state[1] else None)
+        gens = _reduced(n, gens)
+        if _order(n, gens) != order:
+            raise ArithmeticError("the intersection's generators have the wrong order")
+    # (the domain ends at the last point moved, as Sage's)
+    degree = max((i + 1 for g in gens for i, x in enumerate(g) if i != x), default=1)
+    return PermutationGroup([list(range(1, degree + 1)) if not any(i != x for i, x in enumerate(g))
+                             else [x + 1 for x in g[:degree]] for g in gens], canonicalize=False)
+
+
 # --------------------------------------------------------------- subgroups
 
 class _Table:

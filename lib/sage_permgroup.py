@@ -1160,6 +1160,19 @@ class PermutationGroup:
         from _sage_permgroup_more import normal_subgroups
         return normal_subgroups(self)
 
+    def intersection(self, other):
+        """The permutations in both groups.
+
+        EXAMPLES::
+
+            sage: AlternatingGroup(4).intersection(DihedralGroup(4)).order()
+            4
+            sage: SymmetricGroup(12).intersection(MathieuGroup(12)) == MathieuGroup(12)
+            True
+        """
+        from _sage_permgroup_more import intersection
+        return intersection(self, other)
+
     def cycle_type_counts(self, limit=200000, samples=10000):
         """{cycle type: number of elements}, exact when the order is at most
         limit.  Otherwise a CycleTypeSample: {cycle type: number among
