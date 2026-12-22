@@ -45,15 +45,20 @@ export const withBeamer = async (r, load, again) => (r.needBeamer ? withChunk(r,
 export const withFigures = async (r, load, again) => (r.needFigures ? withChunk(r, "TikZ's pictures", "figures", load, again) : r);
 /** The same for geometry's options (engine/geometry.mjs, the page's margins): a result that needs it (needGeometry). */
 export const withGeometry = async (r, load, again) => (r.needGeometry ? withChunk(r, "geometry's page", "geometry", load, again) : r);
+/** The same for natbib's citations (engine/natbib.mjs): a result that needs it (needNatbib). */
+export const withNatbib = async (r, load, again) => (r.needNatbib ? withChunk(r, "natbib's citations", "natbib", load, again) : r);
 // (a document that loads geometry in its first 4,096 characters: its chunk fetched before the first render, so the
 //  first paint has the page; one this misses is needGeometry's, one render later. Read as TeX reads it: a comment (a %
 //  not escaped by an odd run of backslashes) dropped with its line end, so a declaration over lines is one; \verb's
 //  text dropped; then \usepackage or \RequirePackage, its options, and geometry exactly among its names)
 const PKG_DECL = /\\(?:usepackage|RequirePackage)\s*(?:\[[^\]]*\]\s*)?\{([^}]*)\}/g;
-export function declaresGeometry(text) {
+export const declaresGeometry = (text) => declaresPkg(text, "geometry");
+// (natbib by \usepackage, or by a class that cites with it: aastex, elsarticle)
+export const declaresNatbib = (text) => declaresPkg(text, "natbib", /\\documentclass\s*(?:\[[^\]]*\]\s*)?\{\s*(?:aastex\w*|elsarticle)\s*\}/);
+function declaresPkg(text, name, cls) {
   const head = text.slice(0, 4096).replace(/(?<!\\)((?:\\\\)*)%[^\n]*(\n[ \t]*)?/g, "$1").replace(/\\verb\*?([^a-zA-Z\s*])[^\n]*?\1/g, "");
-  for (const m of head.matchAll(PKG_DECL)) if (m[1].split(",").some((n) => n.trim() === "geometry")) return true;
-  return false;
+  for (const m of head.matchAll(PKG_DECL)) if (m[1].split(",").some((n) => n.trim() === name)) return true;
+  return !!cls && cls.test(head);
 }
 /** The same for the journal abbreviations (engine/journals.mjs, \apj's text): a result that needs it (needJournals). */
 export const withJournals = async (r, load, again) => (r.needJournals ? withChunk(r, "the journal abbreviations", "journals", load, again) : r);
@@ -112,7 +117,8 @@ async function withChunk(r, what, kind, load, again) {
 }
 /** Every chunk a result needs, in the one order that loses nothing: beamer's (the class decides the rest), a journal
  *  class's front matter (the class decides it; it makes no result or picture), algorithms (definitions can change the items), PythonTeX's results pass (a result can make a picture), then the
- *  figures' (TikZ's drawing; nothing it draws makes a result or a class). Each loads once and renders the same text again (again()); a failed one's notice stays on what follows. */
+ *  figures' (TikZ's drawing; nothing it draws makes a result or a class). Each loads once and renders the same text
+ *  again (again()); a failed one's notice stays on what follows. */
 export async function withChunks(r, {
   beamer,
   frontmatter,
@@ -121,12 +127,14 @@ export async function withChunks(r, {
   figures,
   geometry,
   journals,
+  natbib,
 }, again) {
   r = await withBeamer(r, beamer, again);
   if (r && r.needFrontmatter && frontmatter) r = await withFrontmatter(r, frontmatter, again);
   if (r && r.needAlgorithms && loadAlgorithms) r = await withChunk(r, "Algorithms", "algorithms", loadAlgorithms, again);
   if (r && r.needPy) r = await withPythontex(r, pythontex, again);
   if (r && r.needFigures) r = await withFigures(r, figures, again);
+  if (r && r.needNatbib && natbib) r = await withNatbib(r, natbib, again);
   // (geometry's and the journals' text last: neither changes anything the others decide)
   if (r && r.needGeometry && geometry) r = await withGeometry(r, geometry, again);
   return r && r.needJournals && journals ? withJournals(r, journals, again) : r;
@@ -249,6 +257,7 @@ export class Engine {
       page: out.page ?? null,
       needGeometry: !!out.needGeometry,
       needJournals: !!out.needJournals,
+      needNatbib: !!out.needNatbib,
       needPy: needPy && !resultsPass,
       stats: Object.assign({}, out.stats, {
         mode, outcome, expandMs: +(t1 - t0).toFixed(1), renderMs: +(t2 - t1).toFixed(1), units: res.units.length, events: events.length,

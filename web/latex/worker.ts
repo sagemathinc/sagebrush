@@ -16,6 +16,7 @@ import {
   declaresFigures,
   declaresFrontmatter,
   declaresGeometry,
+  declaresNatbib,
 } from "./engine/pipeline.mjs";
 import {
   setKatex,
@@ -24,6 +25,7 @@ import {
   installFrontmatter,
   installGeometry,
   installJournals,
+  installNatbib,
   installAlgorithms,
 } from "./engine/render.mjs";
 import { previewResult } from "./preview-result";
@@ -50,6 +52,8 @@ const loadAlgorithms = once(() => import(/* @vite-ignore */ new URL("sagebrush-l
 //  when a render says so (needGeometry))
 const loadGeometry = once(() => import(/* @vite-ignore */ new URL("sagebrush-latex-geometry.js", self.location.href).href).then(installGeometry));
 const loadJournals = once(() => import(/* @vite-ignore */ new URL("sagebrush-latex-journals.js", self.location.href).href).then(installJournals));
+// (natbib's citations, engine/natbib.mjs: the same, when the text loads natbib or a render says so (needNatbib))
+const loadNatbib = once(() => import(/* @vite-ignore */ new URL("sagebrush-latex-natbib.js", self.location.href).href).then(installNatbib));
 // (PythonTeX's results pass, engine/pythontex.mjs: a chunk of its own too, fetched only when a document has a PythonTeX
 //  result to read back (the update's needPy); then the same text rendered again, not expanded again)
 // (a .bib's reading, bib.ts: a chunk of its own too, fetched when a document has a .bib read (and no .bbl): inputs.ts
@@ -75,6 +79,7 @@ self.onmessage = async (e: MessageEvent) => {
       declaresFigures(t0) && loadFigures().catch(() => {}),
       declaresFrontmatter(t0) && loadFrontmatter().catch(() => {}),
       declaresGeometry(t0) && loadGeometry().catch(() => {}),
+      declaresNatbib(t0) && loadNatbib().catch(() => {}),
     ]);
     // (saved results only of this wrapper: sagetex.mjs's WRAPPER_VERSION is part of every item's key too)
     const sage = m.sage && m.sage.wrapper === WRAPPER_VERSION && Array.isArray(m.sage.saved) ? { saved: m.sage.saved.slice(0, 1000) } : undefined;
@@ -103,6 +108,7 @@ self.onmessage = async (e: MessageEvent) => {
       figures: loadFigures,
       geometry: loadGeometry,
       journals: loadJournals,
+      natbib: loadNatbib,
     }, () => eng.update(text, opts));
     // (the problems made exact with the names; the first time they are needed, the reply doesn't wait for their chunk: it
     //  goes now with the problems as far as known (unclassified), and a check-only reply for the same request follows
