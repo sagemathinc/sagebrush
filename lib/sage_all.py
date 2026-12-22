@@ -3077,13 +3077,129 @@ class Factorization(list):
     """
     def __init__(self, pairs, unit=1):
         super().__init__(pairs)
-        self.unit = unit
+        self._unit = unit
+
+    def __reduce__(self):
+        return Factorization, (list(self), self._unit)
+
+    def unit(self):
+        """The unit of the factorization, 1 or -1.
+
+        EXAMPLES::
+
+            sage: factor(-12).unit(), factor(3/4).unit(), factor(1).unit()
+            (-1, 1, 1)
+        """
+        return Integer(self._unit)
+
+    def is_integral(self):
+        """Whether no exponent is negative.
+
+        EXAMPLES::
+
+            sage: factor(-12).is_integral(), factor(3/4).is_integral()
+            (True, False)
+        """
+        return all(e >= 0 for _, e in self)
+
+    def radical(self):
+        """The product of the primes, each once and without the unit, as a
+        factorization; radical_value() is its value.
+
+        EXAMPLES::
+
+            sage: factor(-12).radical(), factor(-12).radical_value()
+            (2 * 3, 6)
+        """
+        if not self.is_integral():
+            raise ValueError("all exponents in the factorization must be positive")
+        return Factorization([(p, Integer(1)) for p, _ in self])
+
+    def radical_value(self):
+        """The product of the primes, each once.
+
+        EXAMPLES::
+
+            sage: factor(360).radical_value()
+            30
+        """
+        return self.radical().value()
+
+    def __eq__(self, other):
+        """Equal pairs and equal units.
+
+        EXAMPLES::
+
+            sage: factor(-12) == factor(12), factor(-12) == factor(-12)
+            (False, True)
+        """
+        if isinstance(other, Factorization) and other._unit != self._unit:
+            return False
+        return list.__eq__(self, other)
+
+    def __ne__(self, other):
+        r = self.__eq__(other)
+        return r if r is NotImplemented else not r
+
+    __hash__ = None
+
+    def _merged(self, other, op):
+        """The primes of both, each with the exponent op(e, f), 0 where one
+        of the two does not have it; without the unit."""
+        a, b = dict(self), dict(other)
+        pairs = [(p, op(a.get(p, 0), b.get(p, 0))) for p in sorted(set(a) | set(b))]
+        return [(p, Integer(e)) for p, e in pairs if e]
+
+    def __mul__(self, other):
+        """The factorization of the product.
+
+        EXAMPLES::
+
+            sage: factor(-12) * factor(10), factor(12) / factor(10), factor(-12)^3
+            (-1 * 2^3 * 3 * 5, 2 * 3 * 5^-1, -1 * 2^6 * 3^3)
+            sage: 2 * factor(12), factor(12) / 2
+            (2^3 * 3, 2 * 3)
+        """
+        if isinstance(other, int):
+            other = factor(other)
+        if not isinstance(other, Factorization):
+            return NotImplemented
+        return Factorization(self._merged(other, lambda e, f: e + f), self._unit * other._unit)
+
+    __rmul__ = __mul__
+
+    def __truediv__(self, other):
+        if isinstance(other, int):
+            other = factor(other)
+        if not isinstance(other, Factorization):
+            return NotImplemented
+        return Factorization(self._merged(other, lambda e, f: e - f), self._unit * other._unit)
+
+    def __pow__(self, n):
+        n = _integer_exactly(n)
+        return Factorization([(p, Integer(e * n)) for p, e in self] if n else [], self._unit if n % 2 else 1)
+
+    def __invert__(self):
+        return self ** -1
+
+    def gcd(self, other):
+        """The common part of two factorizations, without a unit.
+
+        EXAMPLES::
+
+            sage: factor(12).gcd(factor(18)), factor(12).lcm(factor(18))
+            (2 * 3, 2^2 * 3^2)
+        """
+        return Factorization(self._merged(other, min))
+
+    def lcm(self, other):
+        return Factorization(self._merged(other, max))
 
     def __repr__(self):
         if not self:
-            return str(self.unit)
+            return str(self._unit)
         s = " * ".join(f"{p}^{e}" if e != 1 else str(p) for p, e in self)
-        return ("-1 * " if self.unit == -1 else "") + s
+        return ("-1 * " if self._unit == -1 else "") + s
 
     __str__ = __repr__
 
@@ -3097,9 +3213,9 @@ class Factorization(list):
         """
         from _sage_poly import _latex_factorization
         if not self:
-            return str(latex(self.unit))
+            return str(latex(self._unit))
         return _latex_factorization([(str(latex(p)), e) for p, e in self],
-                                    "-1" if self.unit == -1 else None, bare_unit=True)
+                                    "-1" if self._unit == -1 else None, bare_unit=True)
 
     def prod(self):
         """The product of the factorization: value() (as Sage's prod(F)).
@@ -3120,7 +3236,7 @@ class Factorization(list):
             -360
         """
         # exact (rationally for negative exponents): never a float
-        v = self.unit
+        v = self._unit
         for p, e in self:
             v *= (QQ(p) ** e) if e < 0 else p ** e
         return v
@@ -3192,7 +3308,7 @@ def factor(n, proof=None, **kwds):
     if isinstance(n, _Fraction) and n.denominator != 1:
         num, den = factor(n.numerator, proof=proof), factor(n.denominator, proof=proof)
         pairs = sorted(list(num) + [(p, -e) for p, e in den])
-        return Factorization(pairs, num.unit)
+        return Factorization(pairs, num._unit)
     n = _integer_exactly(n)
     if n == 0:
         raise ArithmeticError("factorization of 0 is not defined")

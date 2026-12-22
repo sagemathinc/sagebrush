@@ -1,0 +1,35 @@
+1 | (1, 1, Integer Ring, True, 1)
+radical | (1, 1)
+rebuilt | True
+powers | (1, 1, 1, 1, 1, 1)
+-1 | (-1, -1, Integer Ring, True, -1)
+radical | (1, 1)
+rebuilt | True
+powers | (1, -1, 1, -1, -1, -1)
+12 | (2^2 * 3, 1, Integer Ring, True, 12)
+radical | (2 * 3, 6)
+rebuilt | True
+powers | (1, 2^2 * 3, 2^4 * 3^2, 2^6 * 3^3, 2^-2 * 3^-1, 2^-2 * 3^-1)
+-12 | (-1 * 2^2 * 3, -1, Integer Ring, True, -12)
+radical | (2 * 3, 6)
+rebuilt | True
+powers | (1, -1 * 2^2 * 3, 2^4 * 3^2, -1 * 2^6 * 3^3, -1 * 2^-2 * 3^-1, -1 * 2^-2 * 3^-1)
+1/2 | (2^-1, 1, Integer Ring, False, 1/2)
+radical | ERR ValueError
+rebuilt | True
+powers | (1, 2^-1, 2^-2, 2^-3, 2, 2)
+-3/4 | (-1 * 2^-2 * 3, -1, Integer Ring, False, -3/4)
+radical | ERR ValueError
+rebuilt | True
+powers | (1, -1 * 2^-2 * 3, 2^-4 * 3^2, -1 * 2^-6 * 3^3, -1 * 2^2 * 3^-1, -1 * 2^2 * 3^-1)
+5 | (5, 1, Integer Ring, True, 5)
+radical | (5, 5)
+rebuilt | True
+powers | (1, 5, 5^2, 5^3, 5^-1, 5^-1)
+products | (-1 * 2^3 * 3 * 5, -1 * 2^3 * 3 * 5, 2^4 * 3^2, -1 * 2 * 3 * 5^-1, -1 * 2^-1 * 3^-1 * 5, 1, -1 * 2^3 * 3, -1 * 2^3 * 3, 5)
+equal | (False, True, True, False, False)
+gcd, lcm | (2 * 3, 2^2 * 3^2, 2^-2 * 3, 2^-1 * 3)
+as pairs | (2, (2, 2), (3, 1), True, {2: 2, 3: 1}, [(2, 2), (3, 1)])
+rational power | ERR TypeError
+copy | -1 * 2^2 * 3
+latex | -1 \cdot 2^{2} \cdot 3

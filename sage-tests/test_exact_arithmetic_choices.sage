@@ -27,3 +27,5 @@ show("RR, no solution", lambda: matrix(RR, [[1], [1]]).solve_right(vector(RR, [1
 show("RR, singular, no solution", lambda: matrix(RR, [[1, 1], [1, 1]]).solve_right(vector(RR, [1, 2])))
 show("singular values of a singular matrix", lambda: [matrix(RDF, [[t, t], [t, t]]).singular_values()[1] for t in [1e160, 1e-170]])
 show("subnormal singular value", lambda: matrix(RDF, [[0, 1, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0], [-5e-324, 0, 5e-324, -5e-324]]).singular_values())
+show("factor(-12) * (-3)", lambda: factor(-12) * (-3))
+show("factor(12) * 0", lambda: factor(12) * 0)

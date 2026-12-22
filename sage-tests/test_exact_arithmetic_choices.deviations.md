@@ -27,3 +27,5 @@ The `.out` file is Sagebrush's output. Sage's is quoted below; each entry says w
   residue.
 - The matrix with rows (0, 1, 0, 0), 0, 0 and t*(-1, 0, 1, -1), t = 2^-1074: its nonzero rows are orthogonal, so the
   singular values are 1 and sqrt(3)*t. The double nearest to 1.73*t is 2*t, printed 1e-323; Sage prints t, 5e-324.
+- `factor(-12) * (-3)`: Sage prints `-1 * -3 * 2^2 * 3`, with -3 as a prime beside 3; the product is 36 = 2^2 * 3^2.
+  `factor(12) * 0`: Sage prints `0 * 2^2 * 3`; 0 has no factorization, and `factor(0)` is an ArithmeticError in both.
