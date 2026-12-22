@@ -141,6 +141,13 @@ try {
       const closed = await seen(T, `!document.querySelector("dialog.sb-hosts-dlg")`, 3000);
       ok(closed && await until(() => socks.size === 0, 3000) && devices() === n0 && (await T.ev(`localStorage.getItem("sb-hosts-v1")`)) === null, `${n}: ${how} while waiting: the dialog goes, its socket is closed, nothing is paired`, { closed, socks: socks.size });
     }
+    // (Chrome holds a dialog's close event back while its tab is hidden: here it never comes, and the host answers right after)
+    for (const [n, how, stop] of [["N-16", "Cancel", (T) => T.ev(`${DLG}.querySelector(".sb-no").click()`)], ["N-17", "Escape", (T) => T.key("Escape")]]) {
+      const T = await busy("all");
+      await T.ev(`addEventListener("close", (e) => e.stopImmediatePropagation(), true)`);
+      await stop(T);
+      ok(await until(() => socks.size === 0, 3000) && devices() === n0 && (await T.ev(`localStorage.getItem("sb-hosts-v1")`)) === null, `${n}: ${how}, with the dialog's close event held back: the connection is stopped at once all the same`, { socks: socks.size });
+    }
     const T = await busy("hello");
     ok(await until(() => hold === "answers", 5000) && await until(() => devices() === n0 + 1, 5000), "C7: the code is sent, and the host's answer is on its way");
     ok(await T.ev(`${DLG}.querySelector(".sb-no").disabled`), "C7: …from then on Cancel can't be pressed (the pairing is under way at the host)");

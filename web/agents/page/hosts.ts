@@ -74,11 +74,11 @@ function askToPair(link: Pairing) {
   //  the dialog stays to say how it ended: a second Escape closes it all the same in Chrome, and it is shown again)
   const stop = new AbortController();
   let sent = false;
-  const p = { ...link, signal: stop.signal, onCode: () => { sent = true; no.disabled = true; } };
-  d.addEventListener("cancel", (e) => { if (sent) e.preventDefault(); });
+  // (stopped at the press itself: Chrome holds the dialog's close event back while the tab is hidden)
+  d.addEventListener("cancel", (e) => { if (sent) e.preventDefault(); else stop.abort(); });
   d.addEventListener("close", () => { if (sent) { document.body.append(d); d.showModal(); } else stop.abort(); });
-  const note = askNote(p);
-  const via = p.relay ? `through the relay ${p.relay}` : `on this computer (port ${p.port})`;
+  const note = askNote(link);
+  const via = link.relay ? `through the relay ${link.relay}` : `on this computer (port ${link.port})`;
   d.innerHTML = `<h3>Pair this browser with a host?</h3>
     <p>The link names a host reached ${esc(via)}.</p>
     <p class="sb-hosts-warn"><b>${esc(WARNING)}</b></p>${note && `
@@ -88,12 +88,12 @@ function askToPair(link: Pairing) {
     <div class="row"><button type="button" class="sb-no">Cancel</button> <button type="button" class="sb-yes primary">Pair</button></div>`;
   const msg = d.querySelector(".sb-hosts-msg") as HTMLElement;
   const no = d.querySelector(".sb-no") as HTMLButtonElement;
-  no.onclick = () => d.close();
+  no.onclick = () => { stop.abort(); d.close(); };
   const yes = d.querySelector(".sb-yes") as HTMLButtonElement;
   yes.onclick = async () => {
     yes.disabled = true; yes.textContent = "Pairing…"; msg.textContent = "";
     let r: Awaited<ReturnType<typeof pairFromLink>>;
-    try { r = await pairFromLink(p, { relays: RELAYS, token: hostLinkAuth.token, name: browserName() }); }
+    try { r = await pairFromLink(link, { relays: RELAYS, token: hostLinkAuth.token, name: browserName(), signal: stop.signal, onCode: () => { sent = true; no.disabled = true; } }); }
     catch (e) { r = { ok: false, message: String((e as Error)?.message ?? e).slice(0, 300) }; }
     finally { sent = false; no.disabled = false; }
     if (stop.signal.aborted) return;

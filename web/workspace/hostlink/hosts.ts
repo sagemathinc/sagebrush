@@ -48,6 +48,9 @@ export type PairOptions = Omit<ConnectOptions, "device"> & {
   connect?: typeof connectHost;
   /** (tests: a stand-in for loopbackState) */
   loopback?: () => Promise<LoopbackState>;
+  /** (pairing) called just before the code is sent. `signal` stops a pairing only until then: from then on the host may
+   *  have paired this browser, so the pairing goes on to its end */
+  onCode?: () => void;
 };
 
 /** Connect to `a`; once more when the person allowed this device meanwhile but the socket was already lost (loopback.ts).
@@ -70,12 +73,8 @@ function roomFor(storage: Storage): boolean {
 }
 export type PairResult = { ok: true; record: HostRecord; fingerprint: string } | { ok: false; message: string; reply?: Reply };
 
-/** How the person stops a pairing: `signal`, until its code is sent (onCode, called just before). From then on the host
- *  may have paired this browser, so the pairing goes on to its end. */
-export type Attempt = { signal?: AbortSignal; onCode?: () => void };
-
 /** Pair with the host a link names: its code at hello, over the first way in that opens; kept on success. */
-export async function pairFromLink(p: Pairing & Attempt, o: PairOptions): Promise<PairResult> {
+export async function pairFromLink(p: Pairing, o: PairOptions): Promise<PairResult> {
   const storage = o.storage ?? localStorage;
   if (!p.code) return { ok: false, message: "This link has no pairing code. Make a new one on the host." };
   if (p.relay && !allowedRelay(p.relay, o.relays)) return { ok: false, message: `This page doesn't use the relay ${p.relay}. Pair from the host's own site, or on this computer.` };
@@ -86,10 +85,10 @@ export async function pairFromLink(p: Pairing & Attempt, o: PairOptions): Promis
   try { device = o.device ?? (await deviceKey()); } catch (e) { return { ok: false, message: (e as Error).message }; }
   const fails: Failure[] = [];
   for (const a of addressesOf(p)) {
-    const c = p.signal?.aborted ? null : await dial(a, { ...o, device, signal: p.signal });
-    if (!c || p.signal?.aborted) { if (c && "client" in c) c.client.close(1000, "stopped"); return { ok: false, message: "Pairing was cancelled." }; }
+    const c = o.signal?.aborted ? null : await dial(a, { ...o, device });
+    if (!c || o.signal?.aborted) { if (c && "client" in c) c.client.close(1000, "stopped"); return { ok: false, message: "Pairing was cancelled." }; }
     if ("failed" in c) { fails.push({ way: a.way, ...c.failed }); continue; }
-    p.onCode?.();
+    o.onCode?.();
     const r = await hello(c.client, { code: p.code, name: o.name });
     const res = r.result as { host?: { id: string; name: string }; device?: { fingerprint: string }; paired?: string } | undefined;
     if (!res?.host || res.host.id !== p.host) { c.client.close(1000, "refused"); return { ok: false, message: r.error?.message ?? (r.closed || r.timeout ? "the host closed the connection while pairing" : "the host refused the pairing"), reply: r }; }
