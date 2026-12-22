@@ -1897,7 +1897,11 @@ class Polynomial_padic:
         means that every polynomial within that precision has exactly m
         roots, with multiplicity, within the precision of r; a cluster
         that the precision cannot resolve is listed with its multiplicity
-        (secure=True: PrecisionError instead).
+        (secure=True: PrecisionError instead).  Roots that depend on
+        coefficients indistinguishable from 0 above the last nonzero one
+        are not listed.  Sage 10.10 can claim more than the precision
+        determines; these answers differ from its (see
+        sage-tests/test_padic_clusters.deviations.md).
 
         EXAMPLES::
 
@@ -1905,6 +1909,13 @@ class Polynomial_padic:
             [(O(5^2), 2)]
             sage: Qp(2, 2)['x']([1, 0, 1]).roots()
             []
+            sage: x = polygen(QQ)
+            sage: Qp(7, 5, print_mode='terse')['x']((x - 10)*(x - 1032)).roots()
+            [(1032 + O(7^4), 1), (10 + O(7^4), 1)]
+            sage: Zp(2, 5)['x']((x - 4)^2).roots(), Qp(5, 4)['x']((x - 1)^2*(x - 6)).roots()
+            ([(2^2 + O(2^4), 2)], [(1 + O(5), 3)])
+            sage: Qp(3, 4, print_mode='terse')['x'](2*(x - 18)*(x - 19)).roots()
+            [(19 + O(3^4), 1), (18 + O(3^6), 1)]
         """
         K = self._R._base if ring is None else ring
         from _sage_padic import _is_padic_ring
@@ -1926,8 +1937,12 @@ class Polynomial_padic:
             for r, k, m in _root_clusters(c, N, p):
                 if secure and m > 1:
                     raise PrecisionError("the precision does not separate a cluster of roots")
-                if not K._field and (k < 0 or (r and _vp(r, p) < 0)):
-                    continue
+                if not K._field:
+                    # roots of negative valuation for all those polynomials
+                    if r and _vp(r, p) < 0:
+                        continue
+                    if k < 0:
+                        raise PrecisionError("the precision does not separate the roots in Zp from the others")
                 out.append((K(r, k), m, r, k))
         # Sage lists the roots in the order of its factorization (the
         # linear factors x + a by a) where the precision separates the
@@ -1937,7 +1952,14 @@ class Polynomial_padic:
             out.sort(key=lambda t: (t[1], (-t[0])._x.cmp_key()))
         except (PrecisionError, NotImplementedError):
             out.sort(key=lambda t: _descent_key(t[2], t[3], p))
-        out = ([(K.zero(), i)] if i else []) + [(r, m) for r, m, a, k in out]
+        zero = [t for t in out if not t[2]]
+        if i and zero:
+            # (as Sage) the exact zero roots join the roots around 0
+            out.remove(zero[0])
+            out.insert(0, (zero[0][0], zero[0][1] + i, 0, 0))
+        elif i:
+            out.insert(0, (K.zero(), i, 0, 0))
+        out = [(r, m) for r, m, a, k in out]
         return out if multiplicities else [r for r, e in out]
 
     def factor(self):
@@ -2293,7 +2315,7 @@ def _root_clusters(c, N, p, target=None):
     # (index d) allow roots of arbitrarily small valuation; start from the
     # disk around 0 that holds the roots of the part up to d, if the count
     # of roots in it is the same for all those polynomials.
-    d = max((j for j in range(len(c)) if N[j] is None or _vq(c[j], p) < N[j]), default=-1)
+    d = max((j for j in range(len(c)) if c[j] and (N[j] is None or _vq(c[j], p) < N[j])), default=-1)
     if d < 0:
         raise PrecisionError("the coefficients are indistinguishable from 0")
     if d == 0:
@@ -2321,8 +2343,8 @@ def _root_clusters(c, N, p, target=None):
         # disk one level down, which holds all the roots in Q_p of the class
         children = [(a + s * r, _count(*_level(c, N, p, a + s * r, k + 1)[1:])) for r, e in _residue_roots(R, p)]
         if any(n is None for b, n in children):
-            if len(children) > 1:
-                raise PrecisionError("the precision does not determine the roots in a residue class")
+            # the precision leaves the roots in a residue class to vary
+            # between the disk one level down and outside it
             out.append((_trunc(a, p, k), k, m))
             continue
         stack.extend((b, k + 1, n) for b, n in children if n)
@@ -2414,7 +2436,16 @@ def _padic_roots(parts, K, multiplicities):
 
 def exact_padic_roots(f, K, multiplicities):
     """Roots of a ZZ or QQ polynomial. Separate exact multiplicities
-    before reducing modulo p and retain exact coefficients for lifting."""
+    before reducing modulo p and retain exact coefficients for lifting.
+    A root whose precision (as Sage's) would keep no digit keeps K's
+    relative precision instead (Sage 10.10 omits it).
+
+    EXAMPLES::
+
+        sage: x = polygen(QQ)
+        sage: ((x + 9/25)^2).roots(Qp(5, 2)), ((x - 1)*(x - 82)*(x - 2)^2).roots(Qp(3, 4))
+        ([(5^-2 + 3*5^-1 + O(5^0), 2)], [(1 + O(3^4), 2), (2 + O(3^4), 2)])
+    """
     if f.degree() < 0:
         raise ZeroDivisionError("zero polynomial")
     p, n = K._p, K._prec
