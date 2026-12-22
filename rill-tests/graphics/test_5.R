@@ -135,3 +135,11 @@ plot(y ~ g, data = d, subset = x > 3)
 print(par("usr"))
 #-- qqnorm-infinite
 qqnorm(c(1, Inf, 3))
+#-- formula-arguments-see-the-data
+y <- c(100, 200, 300); d <- data.frame(x = 1:3, y = c(3, 1, 2))
+plot(y ~ x, d, ylim = range(y)); print(par("usr"))
+plot(y ~ x, d, main = {cat("main", y, "\n"); "a"}, ylab = {cat("ylab", y, "\n"); "b"})
+f <- function() { y <- 7; plot(y ~ x, d, ylim = c(0, max(y)), subset = y < 3); print(par("usr")) }; f()
+#-- formula-factor-empty-level
+d <- data.frame(y = 1:4, g = factor(c("a", "a", "c", "c"), levels = c("a", "b", "c")))
+plot(y ~ g, d); print(par("usr"))

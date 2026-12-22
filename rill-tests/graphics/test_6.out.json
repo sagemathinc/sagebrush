@@ -173,6 +173,12 @@
    "status": 1,
    "stderr": "Error in plot && axisnames : 'length = 2' in coercion to 'logical(1)'\nCalls: barplot -> barplot.default\nExecution halted\n",
    "stdout": ""
+  },
+  {
+   "id": "boxplot-empty-group",
+   "status": 0,
+   "stderr": "Warning message:\nIn (function (z, notch = FALSE, width = NULL, varwidth = FALSE,  :\n  some notches went outside hinges ('box'): maybe set notch=FALSE\n",
+   "stdout": "     [,1] [,2]\n[1,]  1.0   NA\n[2,]  1.5   NA\n[3,]  2.0   NA\n[4,]  2.5   NA\n[5,]  3.0   NA\n[1] \"a\" \"b\"\n[1] 0.42 2.58 0.92 3.08\n[1] 0.38 3.62 0.68 9.32\n"
   }
  ],
  "file": "rill-tests/graphics/test_6.R",

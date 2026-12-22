@@ -185,6 +185,18 @@
    "status": 1,
    "stderr": "Error in plot.window(...) : need finite 'ylim' values\nCalls: qqnorm ... qqnorm.default -> plot -> plot.default -> localWindow -> plot.window\nExecution halted\n",
    "stdout": ""
+  },
+  {
+   "id": "formula-arguments-see-the-data",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 0.92 3.08 0.92 3.08\nmain 3 1 2 \nylab 100 200 300 \n[1]  1.96  3.04 -0.12  3.12\n"
+  },
+  {
+   "id": "formula-factor-empty-level",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 0.38 3.62 0.88 4.12\n"
   }
  ],
  "file": "rill-tests/graphics/test_5.R",

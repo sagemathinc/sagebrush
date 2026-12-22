@@ -58,3 +58,6 @@ hist(1:3, plot = c(TRUE, FALSE))
 boxplot(1:3, plot = c(TRUE, FALSE))
 #-- condition-length-barplot
 barplot(1:3, plot = c(TRUE, FALSE))
+#-- boxplot-empty-group
+b <- boxplot(list(a = 1:3, b = numeric(0))); print(b$stats); print(b$names); print(par("usr"))
+boxplot(list(a = 1:9, b = NA_real_, c = 2:6), notch = TRUE); print(par("usr"))

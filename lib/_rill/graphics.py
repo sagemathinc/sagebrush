@@ -82,7 +82,8 @@ class Page:
         self.usr0 = usr
         self.log = ""
         self.panel = None
-        self.xaxis = None
+        self.xaxis = self.yaxis = None  # (ticks and labels other than the window's own numbers)
+        self.frame = True
         self.items = []
         self.bare = False  # (a page whose plot() failed in plot.xy: started, with no axes, box or labels drawn)
         # (par("mai") when the plot started, in inches (bottom, left, top, right): the plot region's margins; and a
@@ -429,12 +430,6 @@ def _style(args, fn, call_text, frames):
             "lwd": lwd, "cex": cex}
 
 
-def _check_marker_lwd(style, t, fn):
-    """A symbol's outline width isn't modelled yet: lwd other than 1 is refused where points are drawn."""
-    if t in ("p", "b", "o") and style["cex"] > 0 and style["lwd"] != 1.0:
-        raise NotSupported("%s(lwd =) other than 1 with points drawn" % fn)
-
-
 def _xy(sess, call, args, fn, call_text, frames):
     """(xs, ys, whether y was given) for plot(x, y), points(x, y) and lines(x, y): y missing means x against its
     index; x alone may also be a list of x and y, a data frame or matrix of two columns (xy.coords)."""
@@ -621,6 +616,8 @@ _TITLE_STYLE = ("col.main", "col.sub", "col.lab", "font.main", "cex.main")
 
 
 def _log_axes(args, fn):
+    if _arg(args, "log") is NULL:
+        raise NotSupported(fn + "(log = NULL)")
     log = _string1(_arg(args, "log"), fn + "(log =)") or ""
     if log not in ("", "x", "y", "xy", "yx"):
         raise NotSupported("%s(log =) other than x, y or xy" % fn)
@@ -671,8 +668,9 @@ def _decades(lo, hi):
     return a, b
 
 
-def _axis_values(lo, hi, logged):
-    """Tick positions are in the window's units, labels in the original data units."""
+def _axis_values(lo, hi, logged, value=False):
+    """Tick positions are in the window's units, labels in the original data units. value: axis()'s own value, which
+    goes down to par("xaxp")'s first power of ten, below the window too (R 4.5.3: 1 2 5 10 20 50 for 3 .. 50)."""
     if not logged:
         ticks = _drawn_ticks(lo, hi)
         return ticks, ticks
@@ -684,7 +682,7 @@ def _axis_values(lo, hi, logged):
         step = max(1, (b - a) // 5)
         multiples = (1, 2, 5) if b - a < 3 else (1, 5) if b - a == 3 else (1,)
         values = [m * 10.0 ** k for k in range(a - 1, b + 1) for m in multiples
-                  if (k - a) % step == 0 and lo <= k + math.log10(m) <= hi]
+                  if (k - a) % step == 0 and (min(lo, a) if value else lo) <= k + math.log10(m) <= hi]
     return [math.log10(v) for v in values], values
 
 
@@ -712,7 +710,10 @@ def _plot_args(sess, call, args, method, sig):
     out = [(formal if formal is not None else name, v) for (name, v), formal in zip(args, plan)]
     if method == "plot.formula":
         out = [(name, force_arg(sess, v) if name == "data" else v) for name, v in out]
-        return _box_dots(sess, out)
+        # (every argument but ylab, plot.formula's own, is evaluated with the data's columns first; ylab last,
+        # R 4.5.3: plot(y ~ x, d, ylim = range(y)) is d$y's range)
+        out.sort(key=lambda a: a[0] == "ylab")
+        return _box_dots(sess, out, {name for name, _ in out} - {"ylab", None})
     return [(name, force_arg(sess, v)) for name, v in out]
 
 
@@ -786,7 +787,6 @@ def _plot_default(sess, call, args):
         page.bare = True
         _new_page(sess, page)
         raise
-    _check_marker_lwd(style, t, "plot")
     _plot_titles(page, args, "plot")
     _new_page(sess, page)
     if t != "n":
@@ -804,7 +804,6 @@ def _low_level(sess, call, args, fn, default_type):
     xs, ys, _ = _xy(sess, call, args, fn, "plot.xy(xy.coords(x, y), type = type, ...)", frames)
     t = _type(args, default_type, fn, "plot.xy(xy.coords(x, y), type = type, ...)", frames)
     style = _style(args, fn, "plot.xy(xy.coords(x, y), type = type, ...)", frames)
-    _check_marker_lwd(style, t, fn)
     if page is None:
         raise _error("plot.new has not been called yet", "plot.xy(xy.coords(x, y), type = type, ...)", frames)
     if t != "n":
@@ -921,13 +920,14 @@ def _series_style(args, i, fn, cex):
     col = _arg(args, "col", _iv(1 + i % 6) if mat else MISSING)
     lty = _arg(args, "lty", _iv(1 + i % 5) if mat else MISSING)
     pch = _arg(args, "pch", _cv(_MAT_PCH) if mat else MISSING)
+    if isinstance(pch, RVector) and pch.type == "character" and pch.data and len(pch.data[0] or "") > 1:
+        # (a first string of several characters gives them all, one each, and the other strings are not used)
+        pch = RVector("character", list(pch.data[0]))
     symbol = _element(pch, i, fn + "(pch =)")
     marker, bg = None, None
     if symbol is not MISSING and symbol.data[0] is not None:
         if symbol.type == "character":
-            s = symbol.data[0]
-            if s:
-                marker = s[i % len(s)] if len(pch.data) == 1 else s[0]
+            marker = symbol.data[0][:1] or None
         elif symbol.data[0] in _FILL_PCH:
             marker = int(symbol.data[0])
             bg = _series_colour(_arg(args, "bg" if mat else "pt.bg"), i, fn)
@@ -989,13 +989,27 @@ def _matplot(sess, call, args, fn):
             _plot_titles(page, args, fn)
             _new_page(sess, page)
         default = "l" if fn == "matlines" else "p"
+        types = _arg(args, "type")
+        if isinstance(types, RVector) and types.type == "character" and len(types.data) == 1 and len(types.data[0] or "") > 1:
+            # (one string of several letters gives the columns' types in turn, R 4.5.3: type = "lp")
+            types = RVector("character", list(types.data[0]))
+        lty = _arg(args, "lty")
+        if isinstance(lty, RVector) and None in lty.data:
+            raise NotSupported(fn + "(lty =) with NA")
+        outer = [] if fn == "matplot" else [fn]
         for i in range(count):
-            typ = _element(_arg(args, "type"), i, fn + "(type =)")
-            t = _type([("type", typ)], default, fn, "plot.xy(xy, type, ...)", [fn, "plot.xy"])
+            typ = _element(types, i, fn + "(type =)")
+            if i or add:
+                t = _type([("type", typ)], default, fn, "plot.xy(xy.coords(x, y), type = type, ...)",
+                          outer + ["matplot", "lines", "lines.default", "plot.xy"])
+            else:
+                t = _type([("type", typ)], default, fn, "plot.xy(xy, type, ...)",
+                          outer + ["matplot", "plot", "plot.default", "plot.xy"])
             if t != "n":
                 a, b = n * (i % nx), n * (i % ny)
                 pairs = list(zip(xs[a:a + n], ys[b:b + n]))
-                _add(sess, page, ("xy", pairs, t, _series_style(args, i, fn, 1)))
+                style = _series_style(args, i, fn, 1)
+                _add(sess, page, ("xy", pairs, t, style))
     sess.visible = False
     return NULL
 
@@ -1113,11 +1127,13 @@ def _panel(page):
     else:
         xt, xv = _axis_values(x0, x1, "x" in page.log)
         yt, yv = _axis_values(y0, y1, "y" in page.log)
-        opts = dict(xlabel=page.xlab, ylabel=page.ylab, xmin=x0, xmax=x1, ymin=y0, ymax=y1, frame=True,
+        opts = dict(xlabel=page.xlab, ylabel=page.ylab, xmin=x0, xmax=x1, ymin=y0, ymax=y1, frame=page.frame,
                     legend=False, xticks=xt, xticklabels=_tick_labels(xv), yticks=yt, yticklabels=_tick_labels(yv),
                     margins=0)
     if page.xaxis is not None:
         opts["xticks"], opts["xticklabels"] = page.xaxis
+    if page.yaxis is not None:
+        opts["yticks"], opts["yticklabels"] = page.yaxis
     if page.main is not None and not page.bare:
         opts["title"] = page.main
     # (R's titles and labels are plain text: "$x$" keeps its dollars)
@@ -1331,8 +1347,12 @@ def _xy_prims(G, pairs, t, style, usr):
         else:
             marker, filled = _PCH[style["pch"]]
             face = ink if filled else "none"
+        opts = {}
+        if style["pch"] in (3, 4) or style["lwd"] != 1 and style["pch"] not in (15, 16, 17, 18):
+            # (lwd is a symbol's outline width too, but the solid symbols 15 to 18 have no outline, R 4.5.3)
+            opts.update(marker_edge_width=width, marker_edge=ink)
         out.append(G.Points([p[0] for p in kept], [p[1] for p in kept], marker=marker, size=3.5 * style["cex"],
-                            color=face, edgecolor=ink))
+                            color=face, edgecolor=ink, **opts))
     return out
 
 
@@ -2159,7 +2179,7 @@ def legend(sess, call, args):
         e.frames = ["legend", "mapply", "<Anonymous>"]
         raise e
     with mem.reserve(n, "character", (12 * n, "double")):
-        words = _strings(labels, "legend(legend =)")
+        words = _strings(labels, "legend(legend =)", na=None)
         return _legend_keys(sess, call, page, args, x, y, words, p["cex"].data[0])
 
 
@@ -2182,12 +2202,17 @@ def _legend_keys(sess, call, page, args, x, y, words, base):
     a, b, c, d = page.usr
     # (the sums below are in R's order, and pin and the character size as R has them, so that a legend's size and
     # text positions round and print as R's: 648 legends recorded, R 4.5.3)
-    dx, dy = scale * (0.15 * (b - a) / pin[0]), scale * (0.19999999999999996 * (d - c) / pin[1])
+    dx, dy = 0.15 * scale / (pin[0] / (b - a)), scale * (0.19999999999999996 * (d - c) / pin[1])
 
     def across(s):
-        return _text_width(s, scale) / (pin[0] * (1 / 7) / (b - a))
+        # (an NA label takes no room and isn't drawn, R 4.5.3)
+        return 0.0 if s is None else _text_width(s, scale) / (pin[0] * (1 / 7) / (b - a))
 
     fill = _arg(args, "fill")
+    for name in ("fill", "col"):
+        if _arg(args, name) is NULL:
+            # (R 4.5.3: fill = NULL still takes a box's room; col = NULL is an error where keys are drawn)
+            raise NotSupported("legend(%s = NULL)" % name)
     filled = fill not in (MISSING, NULL)
     lty = _arg(args, "lty")
     lines = _arg(args, "lwd") not in (MISSING, NULL)
@@ -2209,7 +2234,10 @@ def _legend_keys(sess, call, page, args, x, y, words, base):
     gap = _legend_number(args, "x.intersp", 1)
     step = dy * (_legend_number(args, "y.intersp", 1) - 1) + dy
     keys = ([0.8 * dx] if filled else []) + ([(seg - (0.7 if merge else 0)) * dx] if lines else [])
-    stride = _legend_number(args, "text.width", max(across(s) for s in words)) + (gap + 1) * dx
+    width = _legend_number(args, "text.width", max(across(s) for s in words))
+    if width < 0:
+        raise RError("'text.width' must be numeric, >= 0, or a scalar NA", call)
+    stride = width + (gap + 1) * dx
     for part in keys:
         stride += part
     title_width = across(title) if title else 0
@@ -2218,6 +2246,11 @@ def _legend_keys(sess, call, page, args, x, y, words, base):
     head = step if title is not None else 0
     h = nr * step + dy + head
     left, top, w, h = _legend_position(page, args, x, y, w, h)
+    if x.type != "character" and len(x.data) == 2:
+        # (between two corners the columns share the box's width, R 4.5.3)
+        if nc > 2:
+            raise NotSupported("legend() between two corners with more than two columns")
+        extra, stride = 0, w / nc
     xs = []
     for i in range(n):
         tx = left + dx + extra / 2 + (i // nr) * stride
@@ -2225,6 +2258,9 @@ def _legend_keys(sess, call, page, args, x, y, words, base):
             tx += part
         xs.append(tx)
     ys = [top - (dy / 2 + head) - (i % nr + 0.5) * step for i in range(n)]
+    pch = _arg(args, "pch")
+    if points and isinstance(pch, RVector) and pch.type == "character" and len(pch.data) > 1 and len(pch.data[0] or "") > 1:
+        sess.warn("not using pch[2..] since pch[1L] has multiple chars", call)
     plot = _arg(args, "plot", _lv(True))
     if isinstance(plot, RVector) and len(plot.data) != 1:
         if plot.data:
@@ -2241,24 +2277,26 @@ def _legend_keys(sess, call, page, args, x, y, words, base):
         elif bty != "n":
             raise NotSupported("legend(bty =) other than o or n")
         if title:
-            col = _series_colour(_arg(args, "title.col"), 0, "legend")
+            col = _series_colour(_arg(args, "title.col", _arg(args, "text.col")), 0, "legend")
             _add(sess, page, ("text", [(left + w / 2, top - (dy + step) / 2, title)], 0.5, scale, col))
         for i, (tx, ty, word) in enumerate(zip(xs, ys, words)):
             style = _series_style(args, i, "legend", cex)
             style["cex"] *= base
             end = tx - gap * dx
             if filled:
-                start = tx - sum(keys) - (gap + 0.5) * dx
+                start = tx - sum(keys) - gap * dx
                 box = [(start, ty - 0.25 * dy, start + 0.8 * dx, ty + 0.25 * dy)]
                 border = _series_colour(_arg(args, "border"), i, "legend")
-                _add(sess, page, ("rect", box, _series_colour(fill, i, "legend"), border))
+                if _element(fill, i, "legend(fill =)").data[0] is not None:
+                    _add(sess, page, ("rect", box, _series_colour(fill, i, "legend"), border))
             if lines:
                 _add(sess, page, ("xy", [(end - seg * dx, ty), (end, ty)], "l", style))
             if points:
                 px = end - seg * dx / 2 if merge else end
                 _add(sess, page, ("xy", [(px, ty)], "p", style))
             col = _series_colour(_arg(args, "text.col"), i, "legend")
-            _add(sess, page, ("text", [(tx, ty, word)], 0, scale, col))
+            if word is not None:
+                _add(sess, page, ("text", [(tx, ty, word)], 0, scale, col))
     rect = _named_list([("w", _dv(w)), ("h", _dv(h)), ("left", _dv(left)), ("top", _dv(top))])
     text = _named_list([("x", _dbl(xs)), ("y", _dbl(ys))])
     sess.visible = False
@@ -2300,7 +2338,7 @@ def axis(sess, call, args):
             # (R's default ticks in a reversed window (par(usr = c(4, 1, 4, 1)): 2 and 2, R 4.5.3) aren't modelled
             # yet, as plot()'s reversed limits aren't: refused, never the ticks of the window put in order)
             raise NotSupported("axis() without at in a reversed window")
-        ticks = _axis_values(lo, hi, True)[1] if axis_name in page.log else _ticks(lo, hi)
+        ticks = _axis_values(lo, hi, True, True)[1] if axis_name in page.log else _ticks(lo, hi)
         value = ticks
     else:
         # (R's value: the positions sorted, NA and NaN last in their order; only finite ones are drawn, and with
@@ -2645,7 +2683,6 @@ def _curve(sess, call, expr, vals, fn_value):
             if page is None:
                 raise _error("plot.new has not been called yet", where, frames)
             t = _type(list(vals.items()), "l", "curve", where, frames)
-            _check_marker_lwd(style, t, "curve")
             if t != "n":
                 _add(sess, page, ("xy", pairs, t, style))
         else:
@@ -2662,7 +2699,6 @@ def _curve(sess, call, expr, vals, fn_value):
                 page.bare = True
                 _new_page(sess, page)
                 raise
-            _check_marker_lwd(style, t, "curve")
             _new_page(sess, page)
             if t != "n":
                 page.items.append(("xy", pairs, t, style))
@@ -3360,7 +3396,7 @@ def _box_groups(sess, call, args):
     return groups
 
 
-def _box_dots(sess, args):
+def _box_dots(sess, args, scoped=("subset",)):
     """boxplot()'s `...` arrive unevaluated (eval.LAZY_DOTS): a formula's subset is evaluated with the data frame's
     columns first, as the formula method's model frame does (R 4.5.3: y <- 1:4; d <- data.frame(y = y + 2, ...);
     boxplot(y ~ g, data = d, subset = y > 2) keeps d's rows where d$y > 2); every other one in the call's order."""
@@ -3382,7 +3418,7 @@ def _box_dots(sess, args):
         if v is forced and forced is not None:
             v = data
         elif isinstance(v, LazyArg):
-            if name == "subset" and is_formula(x) and isinstance(data, RList):
+            if name in scoped and is_formula(x) and isinstance(data, RList):
                 from .withdata import _scope
                 scope = _scope(data)
                 if isinstance(scope, dict):
@@ -3534,16 +3570,22 @@ def _boxplot(sess, call, args, groups=None):
     # (a box is 0.8 wide, a lone one 0.4; the whiskers' ends half that, and so is a notch's waist)
     half = 0.4 if m > 1 else 0.2
 
-    def line(u0, v0, u1, v1):
-        # (from group position u0 and value v0 to u1 and v1)
-        put(("segments", [(v0, u0, v1, u1) if horiz else (u0, v0, u1, v1)], None, 0, 1.0, 0.0, 0.0))
+    def line(u0, v0, u1, v1, lwd=1.0, lty=1):
+        # (from group position u0 and value v0 to u1 and v1, in the border's colour)
+        if border != "none":
+            put(("xy", [(v0, u0), (v1, u1)] if horiz else [(u0, v0), (u1, v1)], "l",
+                 {"col": border, "lwd": lwd, "lty": lty, "pch": None, "cex": 1}))
 
     from .parse import parse
     outside = False
     for k in range(m):
         s, c = stats[5 * k:5 * k + 5], confs[2 * k:2 * k + 2]
         u, a, z = at[k], at[k] - half, at[k] + half
-        cut = notch and all(math.isfinite(e) for e in c)
+        if s[2] is None:
+            continue  # (a group without values: its place and its name, no box)
+        if notch and any(e is not None and not math.isfinite(e) for e in c):
+            raise NotSupported("boxplot(notch = TRUE) with infinite values")
+        cut = notch and None not in c
         if cut:
             outside = outside or c[0] < s[1] or c[1] > s[3]
             us = [a, z, z, u + half / 2, z, z, a, a, u - half / 2, a]
@@ -3552,10 +3594,10 @@ def _boxplot(sess, call, args, groups=None):
         else:
             put(("rect", [(s[1], a, s[3], z) if horiz else (a, s[1], z, s[3])], fills[k] or "#d3d3d3", border))
         waist = half / 2 if cut else half
-        line(u - waist, s[2], u + waist, s[2])
+        line(u - waist, s[2], u + waist, s[2], lwd=3.0)
         for end, hinge in ((s[0], s[1]), (s[4], s[3])):
             if end != hinge:
-                line(u, end, u, hinge)
+                line(u, end, u, hinge, lty=2)
             line(u - half / 2, end, u + half / 2, end)
         # (each infinity named once, R 4.5.3: boxplot(c(1, Inf, Inf)) has "Outlier (Inf) in boxplot 1 is not drawn")
         inf = list(dict.fromkeys(v for v, g in zip(outs, grp) if g == k + 1 and not math.isfinite(v))) if outline else []
@@ -3568,13 +3610,18 @@ def _boxplot(sess, call, args, groups=None):
     if outside:
         sess.warn("some notches went outside hinges ('box'): maybe set notch=FALSE", _bxp_call())
     # (the outliers as points, and the groups' names under their boxes, R 4.5.3's bxp)
-    if outline and outs:
-        style = _style([], "boxplot", "bxp(...)", ["boxplot"])
+    if outline and outs and border != "none":
+        style = dict(_style([], "boxplot", "bxp(...)", ["boxplot"]), col=border)
         pts = [((v, at[int(g) - 1]) if horiz else (at[int(g) - 1], v)) for v, g in zip(outs, grp) if math.isfinite(v)]
         if pts:
             put(("xy", pts, "p", style))
-    shown = [(at[k], w) for k, w in enumerate(labels[:m]) if w]
-    if shown and (m > 1 or names_arg not in (MISSING, NULL) or any(labels)):
+    # (a lone box has no name under it, R 4.5.3, whatever names = is)
+    shown = [(at[k], w) for k, w in enumerate(labels[:m]) if w and m > 1]
+    if not add:
+        # (the groups' axis: their names at their places, and no numbers)
+        order = sorted(shown, key=lambda pair: pair[0])
+        setattr(page, "yaxis" if horiz else "xaxis", ([p for p, _ in order], [w for _, w in order]))
+    elif shown:
         put(("axis", 2 if horiz else 1, [p for p, _ in shown], [w for _, w in shown], None))
     sess.visible = False
     return result
@@ -3658,9 +3705,11 @@ def _plot_table(sess, call, args):
         raise NotSupported("plot() of a table with negative or non-finite entries")
     with mem.reserve(len(x.data), "double", (len(x.data), "integer"), (4 * len(x.data), "double")):
         labels = dn.data[0].data
+        numeric = True
         positions = [_parse_number(s) for s in labels]
         if any(p is None or p is False or math.isnan(p) for p in positions):
             positions = [float(i + 1) for i in range(len(labels))]
+            numeric = False
         if not all(math.isfinite(p) for p in positions):
             raise NotSupported("plot() of a table with infinite positions")
         order = sorted(range(len(positions)), key=lambda i: positions[i])
@@ -3669,13 +3718,14 @@ def _plot_table(sess, call, args):
         xlab = dn.attrs["names"].data[0] if dn.attrs and "names" in dn.attrs else ""
         dots = _without(args, "x", "type")
         kind = _string1(_arg(args, "type"), "plot.table(type =)") or "h"
-        if kind in ("l", "h") and _arg(dots, "lwd") is MISSING:
+        if _arg(dots, "lwd") is MISSING:
             dots.append(("lwd", _dv(2)))
         defaults = [("xlab", _cv(xlab)), ("ylab", _cv(_label(call, "x", _plot_sig()))),
                     ("ylim", _dv(0, max(ys.data)))]
         _plot_default(sess, call, [("x", xs), ("y", ys), ("type", _cv("n" if kind == "h" else kind))] +
                       dots + defaults)
         page = _page(sess)
+        page.frame = numeric  # (names that aren't numbers: no box around the plot, R 4.5.3)
         page.xaxis = (xs.data, ["NA" if labels[i] is None else labels[i] for i in order])
         if kind == "h":
             style = _style(dots, "plot.table", "plot.xy(xy, type, ...)", ["plot", "plot.table"])

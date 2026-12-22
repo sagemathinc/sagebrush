@@ -143,3 +143,29 @@ print(legend(2, legend = "xy", plot = FALSE))
 plot(1:10)
 print(legend("topright", c("aa", "b"), fill = c("red", "blue"), title = "T")$text$x)
 print(legend(3.3, 7.1, c("aa", "b"), lty = 1, fill = 2)$text$x)
+#-- legend-width-to-the-last-bit
+plot(1:10); options(digits = 15)
+for (k in c(0.7, 1, 1.3)) {
+  print(legend("topleft", c("a", "bb"), pch = 1, lty = 1, cex = k)$rect$w)
+  print(legend("topleft", c("a", "bb"), pch = 1, lty = 1, fill = 2, cex = k)$rect$w)
+  print(legend("topleft", c("a", "bb"), lty = 1, ncol = 2, cex = k)$text$x)
+}
+#-- legend-two-corners-columns
+plot(1:10)
+print(legend(c(2, 5), c(3, 8), c("a", "b", "c"), fill = 2:4, ncol = 2))
+#-- legend-na-label
+plot(1:10)
+print(legend("topright", legend = c("a", NA), lty = 1)$rect$w)
+print(legend("topright", legend = c(1.5, NA), lty = 1)$rect$w)
+#-- legend-pch-first-string
+plot(1:10); legend("topleft", c("a", "b"), pch = c("ab", "c"))
+#-- legend-text-width-negative
+plot(1:10); legend("topright", c("a", "bb"), text.width = -1)
+#-- matplot-type-letters
+matplot(cbind(1:3, 3:1, 2:4), type = "lp"); print(par("usr"))
+matplot(cbind(1:3, 3:1), type = "bogus")
+#-- matplot-type-bad-first
+matplot(cbind(1:3, 3:1), type = "z")
+#-- log-axis-values
+f <- function(a, b) { plot(c(a, b), 1:2, log = "x"); axis(1) }
+print(f(3, 50)); print(f(3, 30)); print(f(0.3, 5)); print(f(1.5, 15)); print(f(2, 300)); print(f(3, 3000)); print(f(2, 20000)); print(f(8, 20)); print(f(0.5, 2000))

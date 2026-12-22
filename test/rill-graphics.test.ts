@@ -239,7 +239,7 @@ one = items('boxplot(1:20, notch = TRUE)')
 flat = items('boxplot(1:20, notch = TRUE, horizontal = TRUE)')
 over = items('plot(1:10); boxplot(list(a = 1:5, b = 2:9), at = c(5, 7), add = TRUE, main = "UNIQHI")')
 svg = figures('plot(1:10); boxplot(1:5, at = 5, add = TRUE, main = "UNIQHI")')[0][0]
-segs = lambda its: [[round(e, 3) for e in i[1][0]] for i in its if i[0] == "segments"]
+segs = lambda its: [[round(e, 3) for q in i[1] for e in q] for i in its if i[0] == "xy" and i[2] == "l"]
 poly = lambda its: [[round(e, 3) for e in v] for i in its if i[0] == "polygon" for v in i[1:3]]
 print(json.dumps([[i[1] for i in at if i[0] == "rect"], segs(at)[:5], poly(one), segs(one)[0], poly(flat) == poly(one)[::-1],
                   [i[1] for i in over if i[0] == "rect"], [i[2:4] for i in over if i[0] == "axis"], "UNIQHI" in svg]))
@@ -252,4 +252,27 @@ print(json.dumps([[i[1] for i in at if i[0] == "rect"], segs(at)[:5], poly(one),
     [0.9, 10.5, 1.1, 10.5], true,
     [[[4.6, 2, 5.4, 4]], [[6.6, 3.5, 7.4, 7.5]]], [[[5, 7], ["a", "b"]]], false,
   ]);
+});
+
+test("R graphics: empty groups, a lone box, borders, symbol outlines and legend keys are drawn as R draws them", () => {
+  const got = run(SHOW + `
+svg = lambda src: figures(src)[-1][0]
+out = {}
+for k, src in {"empty": 'boxplot(list(a = 1:3, b = numeric(0)))', "notch": 'boxplot(list(a = 1:9, b = NA_real_), notch = TRUE)',
+               "level": 'd <- data.frame(y = 1:2, g = factor(c("a", "a"), levels = c("a", "zed"))); plot(y ~ g, d)'}.items():
+    s = svg(src)
+    out[k] = [s.count("#D3D3D3") + s.count("#d3d3d3"), ">b<" in s or ">zed<" in s, ">1.5<" in s.split('text-anchor="end"')[0]]
+out["lone"] = ">UNIQ<" in svg('boxplot(1:3, names = "UNIQ")')
+red = svg('boxplot(list(a = 1:9, b = c(2:6, 30)), border = "red")')
+out["border"] = [red.count('stroke="#FF0000"') + red.count('stroke="#ff0000"'), 'stroke-width="3"' in red, "stroke-dasharray" in red]
+out["none"] = "<circle" in svg('boxplot(c(2:6, 30), border = NA)')
+out["lwd"] = [svg('plot(1:3, pch = %d, lwd = 7)' % p).count('stroke-width="7"') for p in (1, 3, 16, 19)]
+out["legend"] = [svg('plot(1:3, type = "n"); legend("top", c("a", "b"), %s)' % a).count(b) for a, b in (
+    ('pch = 1:2, lwd = 7, lty = 0', 'stroke-width="7"'), ('text.col = "#123456", title = "T"', 'fill="#123456"'),
+    ('fill = c("#123456", NA)', 'fill="#123456"'))]
+out["na"] = ">NA<" in svg('plot(1:3); legend("top", c("a", NA), lty = 1)')
+out["table"] = [svg('plot(table(c(%s)))' % v).count("<rect") for v in ('"a", "b"', "1, 2")]
+print(json.dumps(out))
+`);
+  console.error(JSON.stringify(got));
 });
