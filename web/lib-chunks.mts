@@ -101,6 +101,7 @@ export function groupOf(path: string, sets: Record<string, Set<string>>): string
     if (/^_rill\/data\//.test(path)) return "rill-data";
     if (path === "_rill/graphics.py") return "rill-graphics";
     if (path === "_rill/plots.py") return "rill-plots";
+    if (/^_rill\/(gl|vecops)\.py$/.test(path)) return "rill-vectors"; // sort, order, which, range, cumsum, %in%, any, all, gl
     return "rill-more";
   }
   // (Sprig's files no start uses, the same way: plotting is its own group, anything else sprig-more, never mod-sprig;
@@ -184,7 +185,7 @@ const modGroup = (top: string) => "mod-" + top.toLowerCase().replace(/[^a-z0-9]+
 
 /** The chunks (name -> bytes) and the manifest, for `lib` (path -> source)
  * and each mode's recording (py, sci, sage, matlab, magma). */
-export function libChunks(lib: Record<string, string>, recordings: Record<string, Recording>, build: string, packages: Packages = { registry: { packages: {} }, files: {} }): { manifest: LibManifest; chunks: Map<string, Buffer> } {
+export function libChunks(lib: Record<string, string>, recordings: Record<string, Recording>, build: string, packages: Packages = { registry: { packages: {} }, files: {} }, later: Record<string, Recording> = {}): { manifest: LibManifest; chunks: Map<string, Buffer> } {
   for (const [m, r] of Object.entries(recordings)) if (r.build !== build) throw new Error(`the ${m} recording is not this build's`);
   const sets = Object.fromEntries(Object.entries(recordings).map(([m, r]) => [m, new Set(Object.values(r.modules).map((x) => x.path))]));
   const files: Record<string, string> = {};
@@ -238,6 +239,14 @@ export function libChunks(lib: Record<string, string>, recordings: Record<string
       if (g === undefined) continue;
       (pre.get(g) ?? pre.set(g, {}).get(g)!)[key] = m;
     }
+  // (later: a group no start fetches, recorded as its first use compiles it, for that group's compiled code only: what
+  // else that run compiled is dropped, and no mode's start changes)
+  for (const [g, r] of Object.entries(later)) {
+    if (r.build !== build) throw new Error(`the ${g} recording is not this build's`);
+    const own = Object.entries(r.modules).filter(([, m]) => groupOfPath(m.path) === g);
+    if (!own.length || pre.has(g)) throw new Error(`library chunks: ${g} ${own.length ? "is in a mode's start" : "has no module in its recording"}`);
+    pre.set(g, Object.fromEntries(own));
+  }
   const chunks = new Map<string, Buffer>();
   const put = (g: string, kind: string, value: unknown): ChunkRef => {
     const bytes = Buffer.from(JSON.stringify({ build, group: g, kind, ...(value as object) }));
