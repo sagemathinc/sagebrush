@@ -117,3 +117,17 @@ The engine already has maximal orders, prime decomposition, valuations and the S
 - **$\mathfrak{P} \mid m$:** a unit is an $m$-th power in $L_\mathfrak{P}$ if and only if it is one modulo $\mathfrak{P}^k$, with $k = \lfloor e\, m\, v_p(m)/(p-1) \rfloor + 1$. The coordinates are its image in $(\mathcal{O}/\mathfrak{P}^k)^* / (\cdot)^m$, through the filtration $1 + \mathfrak{P}^i$.
 
 This becomes one engine op, `nf_local_classes(f, p, m, elements)`. It returns the coordinates and the dimensions, and the descents call it for every $p \in S$. It replaces direct local solubility tests on candidate coverings, whose number grows like $2^{\dim L(S,2)}$.
+
+### A2 plan, from Fisher, "Some improvements to 4-descent on an elliptic curve" (ANTS VIII, 2008), §3 to §5
+
+Let $C: Y^2 = g(X)$, where $g$ has leading coefficient $a$, and let $F = \mathbb{Q}[\theta] = \mathbb{Q}[X]/(g)$ be its flex algebra.
+
+1. **Candidates.** The candidates are $\xi \in F(S,2)$ with $N_{F/\mathbb{Q}}(\xi) \equiv a \bmod \mathbb{Q}^{*2}$, taken modulo the image of $\mathbb{Q}(S,2)$. $S$ is 2 together with the primes dividing $a \cdot \mathrm{disc}(g)$. $F(S,2)$ comes from `bnf_relations` on the monic model $a^3 g(X/a)$; the norm condition is linear algebra over $\mathbb{F}_2$.
+2. **Quadrics.** Expand $X - \theta = \xi (x_1 + x_2\theta + x_3\theta^2 + x_4\theta^3)^2$ in powers of $\theta$. The coefficients of $\theta^2$ and $\theta^3$ give the pair $(A, B)$, and $\det(AX + B)$ is $g$ up to a constant. The map to $C$ is $X = -T_1/T_2$, through $\mathrm{adj}(\mathrm{adj}(A)X + \mathrm{adj}(B))$ (§3).
+3. **Local conditions at each $p \in S$ and at infinity.**
+   - The coverings soluble over $\mathbb{Q}_p$ form a coset of a subgroup $W_p$: the image of $C(\mathbb{Q}_p)$ under $x \mapsto x - \theta$ in $F_p^*/\mathbb{Q}_p^* F_p^{*2}$, with coordinates from `nf_local_classes` ($m = 2$).
+   - Sample points of $C(\mathbb{Q}_p)$ until the affine span reaches the maximum possible dimension. If it stalls one below that, decide with an exact Hensel test of the quadric intersection for one $\xi$ outside the span. The span is then exact, not a lower bound.
+4. **Count check (no rational 2-torsion).** In $E[2](\mathbb{Q}) \to S^{(2)} \to S^{(4)} \to S^{(2)}$ the map $\iota_*$ is injective. So a nonempty fiber above $C$ has exactly $\#S^{(2)}(E)$ elements. Any other size is an internal error, never an answer.
+5. **Equivalence** (§5; what the harness found on 57b1): the map from quadric intersections to $F^*/\mathbb{Q}^* F^{*2}$ is injective only modulo $\langle \xi_2 \rangle$, the class of $C$. So two Selmer elements can give coverings that are equivalent as coverings of $E$. Our output lists one covering per class, and the harness compares class counts.
+6. **Minimisation and reduction** of the quadric pair: Cremona, Fisher and Stoll (arXiv 0908.1741), §5 and §6.
+7. **Points.** Search on the reduced pair, map to $C$ and then to $E$, and check each point exactly.
