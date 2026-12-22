@@ -127,7 +127,8 @@ const pdfPage = () => ev(`({ drawn: ${V}?.dataset.page ?? null, label: ${V}?.que
 //  can see a blank canvas (master runs 48168477418 and 48170253335: [0,0], and a JPEG 2000 page read before it was drawn))
 const shares = (cs) => ev(`(() => { const cs = ${JSON.stringify(cs)}, n = cs.map(() => 0), cv = ${V}?.querySelector("canvas"); if (!cv?.width) return n; const d = cv.getContext("2d").getImageData(0, 0, cv.width, cv.height).data; for (let i = 0; i < d.length; i += 4) for (let k = 0; k < cs.length; k++) if (Math.abs(d[i] - cs[k][0]) <= 8 && Math.abs(d[i + 1] - cs[k][1]) <= 8 && Math.abs(d[i + 2] - cs[k][2]) <= 8) n[k]++; return n.map((x) => x / (d.length / 4)); })()`);
 const settled = async (cs, ok, ms = 15000) => { const t = Date.now(); let s = await shares(cs); while (!ok(s) && Date.now() - t < ms) { await sleep(100); s = await shares(cs); } return s; };
-const pdfButton = (label) => click(`.sbfprev .sbpdf-bar button[aria-label=${JSON.stringify(label)}]`);
+const pdfButtonSel = (label) => `.sbfprev .sbpdf-bar button[aria-label=${JSON.stringify(label)}]`;
+const pdfButton = (label) => click(pdfButtonSel(label));
 const previewRow = async (p) => { await until(`!!document.querySelector(${JSON.stringify(rowSel(p))})`); await ev(`(() => { document.querySelector(${JSON.stringify(rowSel(p))}).dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true })); return 1; })()`); await until(`[...document.querySelectorAll(".sbfmenu button")].some((x) => x.textContent === "Preview and versions")`); await menu("Preview and versions"); };
 
 try {
@@ -407,8 +408,12 @@ try {
   const SV = `${V}.querySelector(".sbpdf-view")`;
   const zoomRead = `[parseFloat(${V}.querySelector("canvas").style.width), Number(${V}.dataset.scale), ${SV}.clientWidth]`;
   const drawAfter = async (label) => {
-    const before = Number(await ev(`${V}.dataset.draws ?? 0`));
-    await pdfButton(label);
+    // A pending Fit width redraw can finish between two evaluations. Read and click in the same task.
+    const before = await ev(`(() => {
+      const draws = Number(${V}.dataset.draws ?? 0);
+      document.querySelector(${JSON.stringify(pdfButtonSel(label))}).click();
+      return draws;
+    })()`);
     if (!(await until(`Number(${V}.dataset.draws ?? 0) > ${before}`, 10000))) {
       throw new Error(`${label}: no drawing after ${before}: ` + JSON.stringify(await ev(`({ viewer: { ...${V}?.dataset }, label: ${V}?.querySelector(".sbpdf-page")?.textContent })`)));
     }
