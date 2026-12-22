@@ -1687,6 +1687,7 @@ PREFLIGHT["sub"] = _preflight_pattern
 PREFLIGHT["gsub"] = _preflight_pattern
 PREFLIGHT["regexpr"] = _preflight_pattern
 PREFLIGHT["gregexpr"] = _preflight_pattern
+PREFLIGHT["regexec"] = _preflight_pattern
 PREFLIGHT["strsplit"] = _preflight_pattern
 
 # ---------------------------------------------------------------- matrices, distributions, complex parts and coefficient tables
@@ -2661,7 +2662,9 @@ sub_ = _lazy("textfns", "sub")
 gsub_ = _lazy("textfns", "gsub")
 regexpr_ = _lazy("textfns", "regexpr")
 gregexpr_ = _lazy("textfns", "gregexpr")
+regexec_ = _lazy("textfns", "regexec")
 regmatches_ = _lazy("textfns", "regmatches")
+regmatches_assign_ = _lazy("textfns", "regmatches<-")
 strsplit_ = _lazy("textfns", "strsplit")
 BUILTINS["strrep"] = strrep_
 BUILTINS["chartr"] = chartr_
@@ -2672,7 +2675,9 @@ BUILTINS["sub"] = sub_
 BUILTINS["gsub"] = gsub_
 BUILTINS["regexpr"] = regexpr_
 BUILTINS["gregexpr"] = gregexpr_
+BUILTINS["regexec"] = regexec_
 BUILTINS["regmatches"] = regmatches_
+BUILTINS["regmatches<-"] = regmatches_assign_
 BUILTINS["strsplit"] = strsplit_
 FORMALS["strrep"] = Closure("x", "times", required=("x", "times"))
 FORMALS["chartr"] = Closure("old", "new", "x", required=("x", "old", "new"))
@@ -2686,6 +2691,8 @@ FORMALS["gsub"] = Closure("pattern", "replacement", "x", "ignore.case", "perl", 
                           required=("x", "pattern", "replacement"))
 FORMALS["regexpr"] = Closure("pattern", "text", "ignore.case", "perl", "fixed", "useBytes", required=("text", "pattern"))
 FORMALS["gregexpr"] = Closure("pattern", "text", "ignore.case", "perl", "fixed", "useBytes", required=("text", "pattern"))
+FORMALS["regexec"] = Closure("pattern", "text", "ignore.case", "perl", "fixed", "useBytes", required=("text", "pattern"))
+FORMALS["regmatches<-"] = Closure("x", "m", "invert", "value", required=("x", "m", "value"))
 FORMALS["regmatches"] = Closure("x", "m", "invert", required=("x", "m"))
 FORMALS["strsplit"] = Closure("x", "split", "fixed", "perl", "useBytes", required=("x", "split"))
 # A3 calendar values (dates.py, rill-more)

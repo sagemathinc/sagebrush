@@ -51,7 +51,7 @@ def has_class(v, name):
 
 
 # the attributes of regexpr()'s and gregexpr()'s match vectors (textfns.py)
-MATCH_ATTRS = frozenset(("match.length", "index.type", "useBytes"))
+MATCH_ATTRS = frozenset(("match.length", "index.type", "useBytes", "capture.start", "capture.length", "capture.names"))
 
 
 def unmatched(v):

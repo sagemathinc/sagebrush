@@ -136,7 +136,7 @@ MISSING_FRAMES = {"quantile": (("quantile", "quantile.default", "is.factor"), "q
                   "cut": (("cut", "cut.default"), "cut.default")}
 # (the text functions, textfns.py, list themselves; the ones that test their text for a factor first list that too, R
 # 4.5.3: f <- function() grepl("a"); f() is "Calls: f -> grepl -> is.factor", with the pattern missing "f -> grepl")
-TEXT_FORMAL = {"grepl": "x", "grep": "x", "sub": "x", "gsub": "x", "regexpr": "text", "gregexpr": "text", "strrep": None,
+TEXT_FORMAL = {"grepl": "x", "grep": "x", "sub": "x", "gsub": "x", "regexpr": "text", "gregexpr": "text", "regexec": "text", "strrep": None,
                "chartr": None, "strtoi": None, "regmatches": None, "strsplit": None}
 
 

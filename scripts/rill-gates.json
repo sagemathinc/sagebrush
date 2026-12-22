@@ -1896,11 +1896,19 @@
   },
   "builtin:regexpr": {
    "decision": "internal",
-   "why": "searches strings for plain text in the session, never through a regular-expression engine (lib/_rill/textfns.py): no host effect"
+   "why": "searches strings in the session, as plain text or by a regular expression that lib/_rill/regex.py parsed and whose work it bounds: no host effect"
   },
   "builtin:gregexpr": {
    "decision": "internal",
-   "why": "searches strings for plain text in the session, never through a regular-expression engine (lib/_rill/textfns.py): no host effect"
+   "why": "searches strings in the session, as plain text or by a regular expression that lib/_rill/regex.py parsed and whose work it bounds: no host effect"
+  },
+  "builtin:regexec": {
+   "decision": "internal",
+   "why": "searches strings in the session, as plain text or by a regular expression that lib/_rill/regex.py parsed and whose work it bounds: no host effect"
+  },
+  "builtin:regmatches<-": {
+   "decision": "internal",
+   "why": "replaces what regexpr()'s or gregexpr()'s positions cut from strings in the session (lib/_rill/textfns.py): no host effect"
   },
   "builtin:regmatches": {
    "decision": "internal",
@@ -1928,11 +1936,15 @@
   },
   "preflight:regexpr": {
    "decision": "refused",
-   "why": "regular expressions, ignore.case = TRUE and useBytes = TRUE, refused before any argument runs when the call shows them as constants"
+   "why": "regular expressions not proved bounded and unambiguous (lib/_rill/regex.py), and useBytes = TRUE, refused before any argument runs when the call shows them as constants"
   },
   "preflight:gregexpr": {
    "decision": "refused",
-   "why": "regular expressions, ignore.case = TRUE and useBytes = TRUE, refused before any argument runs when the call shows them as constants"
+   "why": "regular expressions not proved bounded and unambiguous (lib/_rill/regex.py), and useBytes = TRUE, refused before any argument runs when the call shows them as constants"
+  },
+  "preflight:regexec": {
+   "decision": "refused",
+   "why": "regular expressions not proved bounded and unambiguous (lib/_rill/regex.py), and useBytes = TRUE, refused before any argument runs when the call shows them as constants"
   },
   "preflight:strsplit": {
    "decision": "refused",
@@ -1940,7 +1952,7 @@
   },
   "gate:regular expressions": {
    "decision": "refused",
-   "why": "a pattern runs only where its work is bounded and its match is surely R's (lib/_rill/regex.py); none in regexpr and gregexpr yet"
+   "why": "a pattern runs only where its work is bounded and its match is surely R's (lib/_rill/regex.py)"
   }
  }
 }

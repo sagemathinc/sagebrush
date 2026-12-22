@@ -53,7 +53,7 @@ FORMAL_ORDER = {"warning", "outer", "%o%", "array", "matrix", "runif", "rnorm", 
 TEXT_ORDER = {"grep": ("pattern", "x", "ignore.case", "value", "perl", "fixed", "useBytes", "invert"),
               "strsplit": ("x", "split", "fixed", "perl", "useBytes"), "chartr": ("x", "old", "new"),
               "strrep": ("x", "times"), "strtoi": ("x", "base"), "regmatches": ("x", "m", "invert")}
-for _name in ("grepl", "sub", "gsub", "regexpr", "gregexpr"):
+for _name in ("grepl", "sub", "gsub", "regexpr", "gregexpr", "regexec"):
     TEXT_ORDER[_name] = ("x", "text", "pattern", "replacement", "ignore.case", "perl", "fixed", "useBytes")
 # (help, ?, example, demo, help.start, help.search: soft refusals, helpstub.py; each reads its arguments unevaluated and
 # takes an empty one, help(, package = "stats") or help(mean, ), as R 4.5.3 does, and the session goes on. `??` is
