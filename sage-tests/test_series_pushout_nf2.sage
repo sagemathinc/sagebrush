@@ -28,3 +28,12 @@ for Kname in ["QuadraticField(2, 'r')", "CyclotomicField(3)"]:
             show(tag + ' q+t', lambda: q + t)
             show(tag + ' t+q', lambda: t + q)
             show(tag + ' t-q', lambda: t - q)
+
+# an embedded number field and RR or CC meet there (Sage); the coefficients move when they are
+# rational, and equality is decided by the rational ones
+K.<a> = QuadraticField(2)
+L.<i> = QuadraticField(-1)
+for F, S in ((K, RR), (K, CC), (K, RDF), (L, RR), (L, CC), (L, RDF), (K, RealField(80))):
+    s = PowerSeriesRing(F, 'q')([1, 2])
+    g = S['q'].gen()
+    print((s*1 + g + 1).parent(), s + g, (g*s)[2], s == g, s == 1 + 2*g, PowerSeriesRing(F, 'q')([F.gen(), 1]) == g)

@@ -27,3 +27,8 @@ show("RR + AA", lambda: (RR(1) + AA(2).sqrt(), parent(RR(1) + AA(2).sqrt())))
 show("AA * RealField(20)", lambda: (AA(2).sqrt()*RealField(20)(2), parent(AA(2).sqrt()*RealField(20)(2))))
 show("QQbar - CC", lambda: (QQbar(I) - CC(1), parent(QQbar(I) - CC(1))))
 show("RDF / AA", lambda: parent(RDF(1)/AA(2).sqrt()))
+
+# the simplest rational of a literal can round to a neighbour: then the exact value
+for v in (1.2345678901234567890123, -1.2345678901234567890123, 1e-20, 1e-21, 1e-23, 1.7e-17, 1e22, 0.333333333333333333333):
+    c = continued_fraction(v)
+    print(v, c.value(), parent(v)(c.value()) == v)

@@ -108,3 +108,5 @@ matrix / 0 | ERR ZeroDivisionError
 matrix / 0 | ERR ZeroDivisionError
 matrix / 0 | ERR ZeroDivisionError
 powermod | [3, 3, 1, 1]
+True True True True 1 True False False False
+q + q q*q False 2*q q^2 True False

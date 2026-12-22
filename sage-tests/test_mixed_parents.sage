@@ -44,3 +44,14 @@ show("QQ[t, u] == GF(5)[t]", lambda: QQ['t', 'u'].gen(0) == GF(5)['t'].gen())
 for M in [matrix(RR, [[1]]), matrix(RDF, [[1, 2]]), matrix(CC, [[1]]), matrix(QQ, [[1]])]:
     show("matrix / 0", lambda: M/0)
 show("powermod", lambda: [2.powermod(3, m) for m in [5, -5, 7, -7]])
+
+# a constant of K[t] and of K(t) is the number
+K.<b> = QuadraticField(2)
+t = QQ['t'].gen()
+print(b == t - t + b, b == b*t/t, 3*b == b*QQ['t'](3), b*QQ['t'](3) in K, len({b, b*QQ['t'](1)}), b == K['t'](b), b != K['t'](b), b == K['t'].gen(), K['t'].gen() in K)
+
+# series over SR and RIF with polynomials
+s = PowerSeriesRing(SR, 'q').gen()
+r = PowerSeriesRing(RIF, 'q').gen()
+q = QQ['q'].gen()
+print(s + q, s*q, s == q, r + q, q*r, r == q, r == GF(5)['q'].gen())

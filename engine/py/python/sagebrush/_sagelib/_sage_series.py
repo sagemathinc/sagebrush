@@ -187,6 +187,11 @@ def LaurentSeriesRing(base, name=None, arg2=None, names=None, sparse=False, defa
 
 
 from _parents import ParentMethods as _ParentMethods  # Sage's generic parent methods (defaults)
+def _characteristic(k):
+    # (SR and RIF have no such method)
+    return k.characteristic() if hasattr(k, "characteristic") else 0
+
+
 class SeriesRing_(_ParentMethods):
     """A power series ring or Laurent series ring.
 
@@ -574,6 +579,15 @@ def _foreign_field(K, B):
     return B is sa.QQ or B is sa.ZZ or _number_field(B) or _is_padic(B)
 
 
+def _embedding_missing(f, g):
+    """Whether f and g, one a series over a number field and the other over RR or CC (or
+    a number or polynomial there), meet only through the field's embedding."""
+    P = g._R if isinstance(g, Series) else g.parent() if hasattr(g, "parent") else type(g)
+    ks = {_kind(f._R._base), "float" if P in (float, complex) or type(P).__name__ in _MODEL_FLOATS else
+          _kind(P._base if isinstance(g, Series) else P.base_ring() if hasattr(P, "base_ring") else P)}
+    return ks == {"nf", "float"}
+
+
 def _number_field(K):
     """Whether K is a number field (QuadraticField(2), CyclotomicField(3) ...)."""
     return type(K).__name__.startswith("NumberField")
@@ -657,6 +671,11 @@ def _common_base(k, S):
         return k
     if _maps(k, S):
         return S
+    if (a, b) in (("nf", "float"), ("float", "nf")):
+        # (a nonreal embedding: QuadraticField(-1) and RR in CC, as Sage)
+        K, F = (k, S) if a == "nf" else (S, k)
+        C = _sa().CDF if type(F).__name__ == "RealDoubleField_" else _sa().ComplexField(F.precision())
+        return C if _maps(K, C) else None
     if a == b == "mod":
         from math import gcd
         g = gcd(int(k.order()), int(S.order()))
@@ -751,7 +770,7 @@ def _other_char(k, B):
     to GF(5), GF(5) to QQ or GF(7) (ZZ maps to every ring, Z/6 to GF(9))."""
     if k is _sa().ZZ:
         return False
-    p, q = k.characteristic(), B.characteristic()
+    p, q = _characteristic(k), _characteristic(B)
     return p != q and (p == 0 or q == 0 or p % q != 0)
 
 
@@ -1493,7 +1512,8 @@ class Series:
         if _foreign_nf(o, self._R._base) or _foreign_nf_ring(o, self._R._base) or self._unrelated(o):
             return None
         try:
-            return self._R(o)
+            # (a polynomial is a symbolic constant for a series over SR)
+            return self._R(_sa().SR(o) if self._R._base is _sa().SR and _poly_elt(o) else o)
         except (TypeError, ValueError, ArithmeticError):
             return None
 
@@ -1520,7 +1540,7 @@ class Series:
             return _names(P.ring()) != (self._R._name,) or _other_char(P.base_ring(), B)
         if hasattr(o, "_s") and type(o).__name__ == "Expression":
             return B is not _sa().SR
-        if not _poly_elt(o) or _poly_base(B) or (_coerces_into(o, B) and not _number_field(B)):
+        if B is _sa().SR or not _poly_elt(o) or _poly_base(B) or (_coerces_into(o, B) and not _number_field(B)):
             return False
         P = o.parent()
         if _names(P) != (self._R._name,):
@@ -1761,7 +1781,14 @@ class Series:
         default precision dp, else self's)."""
         R = self._R
         lau = R._laurent if laurent is None else laurent
-        return (LaurentSeriesRing if lau else PowerSeriesRing)(base, R._name, R._dp if dp is None else dp)(self)
+        S = (LaurentSeriesRing if lau else PowerSeriesRing)(base, R._name, R._dp if dp is None else dp)
+        if _kind(R._base) == "nf" and _kind(base) == "float":
+            # (the embedding is not available for numbers here: rational coefficients only)
+            try:
+                return S(self._over(_sa().QQ, laurent, dp))
+            except (TypeError, ValueError):
+                raise NotImplementedError("the coefficients of a series over %r in %r are not available in sagebrush yet" % (R._base, base)) from None
+        return S(self)
 
     def _ring_for(self, o, v):
         R = self._R
@@ -2227,6 +2254,10 @@ class Series:
             # in the common parent, as arithmetic; without one, unequal
             lifted = self if isinstance(o, Series) and o._R is self._R else self._lift_base(o, "==")
         except TypeError:
+            return isinstance(o, Series) and _eq_embedded(self, o)
+        except NotImplementedError:
+            if not _embedding_missing(self, o):
+                raise
             return _eq_embedded(self, o)
         if lifted is not self:
             return lifted == o
@@ -2234,6 +2265,10 @@ class Series:
             o = self._coerce(o)
         except TypeError:
             # (series over unrelated number fields)
+            return isinstance(o, Series) and _eq_embedded(self, o)
+        except NotImplementedError:
+            if not _embedding_missing(self, o):
+                raise
             return _eq_embedded(self, o)
         if o is None:
             return False
@@ -2823,21 +2858,38 @@ class Series:
 
 
 def _eq_embedded(f, g):
-    """f == g for series with no common ring here: False, but for one over a
-    number field embedded in the real or complex field of the other's, whose
-    coefficients meet there (Sage): compared when they are rational."""
-    if not isinstance(g, Series) or f._R._name != g._R._name:
+    """f == g without a common ring here: False, but for a series over a number
+    field embedded in the real or complex field of the other's coefficients,
+    which meet there (Sage). The embedding is not available, so only rational
+    coefficients are compared: one that differs, or an irrational one against
+    0, decides, and an irrational one against another number is refused."""
+    if not isinstance(g, Series):
+        F = f._known_base(g, "==")
+        g = (LaurentSeriesRing if f._R._laurent else PowerSeriesRing)(F, f._R._name)(g)
+    if f._R._name != g._R._name:
         return False
     if _kind(f._R._base) == "float":
         f, g = g, f
     K, F = f._R._base, g._R._base
-    if _kind(K) != "nf" or _kind(F) != "float" or not F.has_coerce_map_from(K):
+    if _kind(K) != "nf" or _kind(F) != "float" or _common_base(K, F) is None:
         return False
-    try:
-        f = f._over(_sa().QQ)
-    except (TypeError, ValueError):
-        raise NotImplementedError("comparing a series over %r with one over %r is not available in sagebrush yet" % (K, F)) from None
-    return f == g
+    ends = [s._prec if s._prec is not None else s._v + len(s._c) for s in (f, g)]
+    exact = [s._prec for s in (f, g) if s._prec is not None]
+    undecided = False
+    for n in range(min(f._v, g._v), min(exact) if exact else max(ends)):
+        c, d = f[n], g[n]
+        try:
+            c = _sa().QQ(c)
+        except (TypeError, ValueError):
+            if not d:
+                return False
+            undecided = True
+            continue
+        if F(c) != d:
+            return False
+    if undecided:
+        raise NotImplementedError("comparing a series over %r with one over %r is not available in sagebrush yet" % (K, F))
+    return True
 
 
 def _minp(a, b):

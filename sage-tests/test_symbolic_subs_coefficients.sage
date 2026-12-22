@@ -44,3 +44,20 @@ print([(3*x^2 + 1).coefficient(x, 2.0), (3*sqrt(x) + 1).coefficient(x, 0.5), sho
 print([(x/(x + 1)).coefficients(x), (x^2/(x + 1) + x).coefficients(x), (x*e^x + x).coefficients(x), (x*sin(x) + x + 1).coefficients(x)])
 print([taylor(sin(x), x, 0, 3.0), sin(x).taylor(x, 0, RDF(3)), taylor(sin(x)*y, (x, 0), (y, 0), 3.0), shown(lambda: taylor(sin(x), x, 0, 3.5))])
 print([continued_fraction(0.1 + 0), continued_fraction(RR(10^-20) + 0).value(), shown(lambda: srange(None)), shown(lambda: srange(1, 3, 'a')), shown(lambda: [None..3])])
+
+# real exponents, by value
+x, y = SR.var('x y')
+print((3*x^2.0 + x).coefficient(x, 2), (3*x^2.0 + x).coefficient(x, 2.0), (x^0.5).coefficient(x, 0.5), (x + x^1.5).coefficient(x, 3/2))
+print((x^1.0).coefficient(x), (x^(1/10)).coefficient(x, 0.1), (x^0.5).coefficient(x, 1/2), (x^2.0 + x).coefficient(x, 3))
+
+# the sign of a radical is not moved past a reciprocal or into another radical
+for f in (sqrt(-1/x)*sqrt(x), log(-1/x) + log(x), sqrt(-y/x)*sqrt(x/y), sqrt(-1/(x + 1))*sqrt(x + 1), sqrt(-sqrt(-x)), sqrt(-log(-x)),
+          log(-sqrt(-x)), sqrt(-sqrt(1 - x)), sqrt(-x*sqrt(-y)), sqrt(-(-x)^(1/3)), sqrt(-sqrt(x)), sqrt(-1/x), sqrt(-x)):
+    print(f.canonicalize_radical())
+
+# taylor at infinity in several variables, and a repeated variable
+print(taylor(x*y, (x, oo), (y, 0), 2), taylor(1/x + y, (x, oo), (y, 0), 2))
+try:
+    print(taylor(sin(x), (x, 0), (x, 1), 2))
+except TypeError:
+    print("TypeError")

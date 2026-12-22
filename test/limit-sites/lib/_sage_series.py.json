@@ -4,6 +4,16 @@
   "owner": "series rings",
   "reason": "multivariate power series rings (PowerSeriesRing(QQ, 'x,y'), (QQ, n, 'x')): Sage builds one, not here yet (L32); not a cap"
  },
+ "lib/_sage_series.py :: Series.__eq__ :: except NotImplementedError: #0": {
+  "class": "coverage",
+  "owner": "power series",
+  "reason": "an option or a pair of parents Sage has and Sagebrush does not have yet; not a cap"
+ },
+ "lib/_sage_series.py :: Series.__eq__ :: except NotImplementedError: #1": {
+  "class": "coverage",
+  "owner": "power series",
+  "reason": "an option or a pair of parents Sage has and Sagebrush does not have yet; not a cap"
+ },
  "lib/_sage_series.py :: Series._admit_terms :: if need > limit: #0": {
   "class": "2",
   "disposition": {
@@ -35,6 +45,11 @@
   "reason": "the memory guard of exp and log of a power series: the estimated bytes of p coefficients against a quarter of the heap (_capacity.heap_figure), the typed SagebrushMemoryError past it"
  },
  "lib/_sage_series.py :: Series._known_base :: raise NotImplementedError(\"a power series in %s with a polynomial in %s is not available in sagebrush yet\" % (R._name, \", \".join(W))) #0": {
+  "class": "coverage",
+  "owner": "power series",
+  "reason": "an option or a pair of parents Sage has and Sagebrush does not have yet; not a cap"
+ },
+ "lib/_sage_series.py :: Series._over :: raise NotImplementedError(\"the coefficients of a series over %r in %r are not available in sagebrush yet\" % (R._base, base)) from None #0": {
   "class": "coverage",
   "owner": "power series",
   "reason": "an option or a pair of parents Sage has and Sagebrush does not have yet; not a cap"
@@ -99,7 +114,7 @@
   "owner": "power series",
   "reason": "documentation: the precision cap of a p-adic ring"
  },
- "lib/_sage_series.py :: _eq_embedded :: raise NotImplementedError(\"comparing a series over %r with one over %r is not available in sagebrush yet\" % (K, F)) from None #0": {
+ "lib/_sage_series.py :: _eq_embedded :: raise NotImplementedError(\"comparing a series over %r with one over %r is not available in sagebrush yet\" % (K, F)) #0": {
   "class": "coverage",
   "owner": "power series",
   "reason": "an option or a pair of parents Sage has and Sagebrush does not have yet; not a cap"

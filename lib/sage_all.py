@@ -5149,7 +5149,9 @@ def continued_fraction(x, value=None):
             raise TypeError("the continued fraction of %s is not available" % (x,))
         x = _simplest_real(v, plain=True)  # (ValueError for an infinity or NaN)
         q = v.exact_rational()
-        if q.denominator() == 1:
+        if q.denominator() == 1 or v.parent()(x) != v:
+            # (a literal's simplest rational follows its digits and can round
+            # to a neighbour, as 1e-20's does: its exact value then, as Sage)
             x = q
     if isinstance(x, (int, _Fraction)):
         f = _Fraction(x)
