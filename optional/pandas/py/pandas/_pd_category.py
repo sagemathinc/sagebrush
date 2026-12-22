@@ -153,14 +153,14 @@ class CatColumn(Column):
 
     def value(self, i):
         k = int(self._pd_codes[i])
-        return float("nan") if k < 0 else self._pd_dtype.categories._pd_column().value(k)
+        return np.nan if k < 0 else self._pd_dtype.categories._pd_column().value(k)
 
     def isna(self):
         return self._pd_codes < 0
 
     def tolist(self):
         cats = self._pd_dtype.categories.tolist()
-        return [float("nan") if k < 0 else cats[k] for k in self._pd_codes.tolist()]
+        return [np.nan if k < 0 else cats[k] for k in self._pd_codes.tolist()]
 
     def decoded(self):
         """The values as a column of the categories' dtype (missing values as
@@ -533,6 +533,6 @@ def reduce(col, op, skipna):
         codes = col._pd_codes.tolist()
         present = [k for k in codes if k >= 0]
         if not present or (not skipna and len(present) < len(codes)):
-            return float("nan")
+            return np.nan
         return col.dtype.categories.tolist()[min(present) if op == "min" else max(present)]
     raise TypeError("'Categorical' with dtype category does not support operation '%s'" % op)

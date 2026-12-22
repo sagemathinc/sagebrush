@@ -41,6 +41,15 @@ def _is_scalar(v):
     return X.is_scalar_key(v) and not isinstance(v, (Index, Series, DataFrame))
 
 
+def _by_label(d, labels):
+    # (a dict by label, each missing key as labels' own missing label of its kind: pandas looks a NaN key up in an
+    # index by value, whichever NaN object it is)
+    own = dict((CB.join_key(lab), lab) for lab in labels if is_missing(lab))
+    if not own:
+        return d
+    return dict((own.get(CB.join_key(k), k) if is_missing(k) else k, v) for k, v in d.items())
+
+
 def _union(indexes):
     """The union of differently-labelled indexes, sorted where it can be
     (pandas' default for dict-of-Series alignment)."""
@@ -68,10 +77,10 @@ def _missing_like(col, m):
     if d is DT:
         return Column(DT, np.full(m, NAT_INT, dtype=np.int64))
     if d is STR:
-        return Column(STR, [float("nan")] * m)
+        return Column(STR, [np.nan] * m)
     if d in FLOATS:
-        return column_from([float("nan")] * m, d)
-    return column_from([float("nan")] * m, "float64" if d in INTS else "object")
+        return column_from([np.nan] * m, d)
+    return column_from([np.nan] * m, "float64" if d in INTS else "object")
 
 
 def _promoted(ds, floats_first=False):
@@ -185,10 +194,10 @@ def _missing_column(n, want):
     if not n:
         return column_from([], want)
     if want is None or want == "object":
-        return Column("object", [float("nan")] * n)
+        return Column("object", [np.nan] * n)
     if want in INTS:
         return Column("float64", np.array([float("nan")] * n, dtype=np.float64))
-    return column_from([float("nan")] * n, want)
+    return column_from([np.nan] * n, want)
 
 
 def _column_of(values, dtype):
@@ -562,6 +571,7 @@ class DataFrame(object):
         if columns is not None:
             labels = ensure_index(columns)
             keys = labels.tolist()
+            data = _by_label(data, keys)
         # (only the columns kept are consumed or checked: an excluded generator is never run, an excluded set never
         # refused)
         vals = dict((k, listed(v) if k in keys else v) for k, v in data.items())
@@ -637,7 +647,7 @@ class DataFrame(object):
                 for k in r:
                     keys[k] = True
             labels = list(keys) if columns is None else ensure_index(columns)
-            cols = [_rows_column([r.get(k, float("nan")) for r in rows], want) for k in (labels if columns is None else labels.tolist())]
+            cols = [_rows_column([r.get(k, np.nan) for r in rows], want) for k in (labels if columns is None else labels.tolist())]
             self._pd_init_checked(cols, labels, index, len(rows))
             _refuse_complex_columns(cols, want)
             return
@@ -1755,6 +1765,7 @@ class DataFrame(object):
             raise _unsupported("DataFrame.astype(errors=)")
         labels = self._pd_columns.tolist()
         if isinstance(dtype, dict):
+            dtype = _by_label(dtype, labels)
             for k in dtype:
                 if k not in labels:
                     raise KeyError("Only a column name can be used for the key in a dtype mappings argument. '%s' not found in columns." % (k,))
@@ -1918,7 +1929,7 @@ class DataFrame(object):
         cols = []
         for (nm, values, forced), j in zip(descs, keep):
             got = dict(zip(nm, values))
-            row = [got[x] if x in got else float("nan") for x in names]
+            row = [got[x] if x in got else np.nan for x in names]
             cols.append(ST.describe_values(row, forced, ST.is_numeric(dtypes[j])))
         return DataFrame._pd_new(cols, self._pd_columns._pd_take(keep), Index(names))
 
@@ -2537,7 +2548,7 @@ class DataFrame(object):
         if isinstance(value, Categorical):
             raise refuse("setting a row from a Categorical")
         if isinstance(value, dict):
-            vals = [value.get(lab, float("nan")) for lab in self._pd_columns.tolist()]
+            vals = [value.get(lab, np.nan) for lab in self._pd_columns.tolist()]
             row = "object"
         elif isinstance(value, Series):
             s = value if value.index.equals(self._pd_columns) else value._pd_reindex(self._pd_columns)

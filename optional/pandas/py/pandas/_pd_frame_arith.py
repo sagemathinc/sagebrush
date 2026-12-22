@@ -225,7 +225,7 @@ def _binary(f, other, op, reflected=False, fill_value=None, axis="columns", leve
             return _apply(f, op, reflected, fill_value, [other] * k)
         _unique_columns(f, owner)
         if not other._pd_index.equals(f._pd_columns):
-            if not other._pd_index.is_unique or set(other._pd_index.tolist()) != set(f._pd_columns.tolist()):
+            if not other._pd_index.is_unique or _positions(other._pd_index).keys() != _positions(f._pd_columns).keys():
                 raise _unsupported("%s with a Series whose labels aren't the frame's columns (pandas' added "
                                    "all-missing columns)" % owner)
             # (both on the columns' outer join, as pandas aligns them: sorted where the orders differ)
@@ -287,12 +287,18 @@ def _index_values(ix):
     return ix.tolist()
 
 
+def _positions(index):
+    # (each label's key, a missing one by its kind and not its identity, as pandas' hash table finds them, and its
+    # position)
+    return dict((CB.join_key(lab), j) for j, lab in enumerate(index.tolist()))
+
+
 def _columns_at(f, labels):
     # (the frame with its columns in the order of labels, a permutation of them)
     if labels is None:
         return f
-    pos = dict((lab, j) for j, lab in enumerate(f._pd_columns.tolist()))
-    return _frame([f._pd_cols[pos[lab]] for lab in labels.tolist()], labels, f._pd_index)
+    pos = _positions(f._pd_columns)
+    return _frame([f._pd_cols[pos[lab]] for lab in map(CB.join_key, labels.tolist())], labels, f._pd_index)
 
 
 def _rows_join(a, b, owner):
@@ -309,7 +315,7 @@ def _with_frame(f, g, op, reflected, fill_value, owner):
     _unique_columns(f, owner)
     _unique_columns(g, owner)
     lc, rc = f._pd_columns, g._pd_columns
-    if set(lc.tolist()) != set(rc.tolist()):
+    if _positions(lc).keys() != _positions(rc).keys():
         raise _unsupported("%s of frames with different columns (pandas' added all-missing columns take a dtype "
                            "from its internal blocks)" % owner)
     labels = CB.outer_join(lc, rc)
@@ -327,10 +333,10 @@ def _with_frame(f, g, op, reflected, fill_value, owner):
     else:
         index, lidx, ridx, _ = align_rows(f._pd_index, g._pd_index, owner, "frames")
     cols = []
-    lpos = dict((lab, j) for j, lab in enumerate(lc.tolist()))
-    rpos = dict((lab, j) for j, lab in enumerate(rc.tolist()))
+    lpos = _positions(lc)
+    rpos = _positions(rc)
     track = _Blocks()
-    for lab in labels.tolist():
+    for lab in map(CB.join_key, labels.tolist()):
         left = _series_of(f, lpos[lab])
         right = _series_of(g, rpos[lab])
         left = Series._pd_new(left._pd_taken(lidx), index, left._pd_name)
@@ -435,10 +441,10 @@ def compare(f, other, op, axis="columns", level=None, method=False):
         labels = CB.outer_join(f._pd_columns, other._pd_columns)
         labels = f._pd_columns.copy() if labels is None else labels
         index = _rows_join(f._pd_index, other._pd_index, owner)
-        lpos = dict((lab, j) for j, lab in enumerate(f._pd_columns.tolist()))
-        rpos = dict((lab, j) for j, lab in enumerate(other._pd_columns.tolist()))
+        lpos = _positions(f._pd_columns)
+        rpos = _positions(other._pd_columns)
         cols = []
-        for lab in labels.tolist():
+        for lab in map(CB.join_key, labels.tolist()):
             left = _series_of(f, lpos[lab]) if lab in lpos else _missing_series(f._pd_index)
             right = _series_of(other, rpos[lab]) if lab in rpos else _missing_series(other._pd_index)
             s = left._pd_flex_compare(right, op, None, None, 0)
@@ -467,11 +473,11 @@ def compare(f, other, op, axis="columns", level=None, method=False):
             raise _unsupported("%s with a Series of repeated labels" % owner)
         labels = CB.outer_join(f._pd_columns, other._pd_index)
         labels = f._pd_columns.copy() if labels is None else labels
-        lpos = dict((lab, j) for j, lab in enumerate(f._pd_columns.tolist()))
+        lpos = _positions(f._pd_columns)
         rvals = _row_compare_columns(f, other)
-        rpos = dict((lab, j) for j, lab in enumerate(other._pd_index.tolist()))
+        rpos = _positions(other._pd_index)
         cols = []
-        for lab in labels.tolist():
+        for lab in map(CB.join_key, labels.tolist()):
             if lab in lpos and lab in rpos:
                 cols.append(R.compare(f._pd_cols[lpos[lab]], rvals[rpos[lab]], op))
             else:

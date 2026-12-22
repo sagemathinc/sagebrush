@@ -85,8 +85,8 @@ class Column(object):
         as pandas'), others the values value() gives."""
         if self._pd_dtype == "bool" and any(p is None for p in positions):
             v = self._pd_values
-            return [float("nan") if p is None else bool(v[p]) for p in positions]
-        return [float("nan") if p is None else self.value(p) for p in positions]
+            return [np.nan if p is None else bool(v[p]) for p in positions]
+        return [np.nan if p is None else self.value(p) for p in positions]
 
     def isna(self):
         """A bool numpy array: which values are missing."""
@@ -145,7 +145,7 @@ def _holdable(dtype, v):
         raise _invalid("nan" if v is None else v, dtype)
     if dtype is STR:
         if is_missing(v):
-            return float("nan")
+            return np.nan
         if isinstance(v, str):
             return v
         raise _invalid(v, dtype)
@@ -333,7 +333,7 @@ def enlarge_column(col, v, frame):
         if k == "str":
             return Column(STR, old + [str(v)]), None
         if k == "missing":
-            return Column(STR, old + [float("nan")]), None
+            return Column(STR, old + [np.nan]), None
         return as_object(v)
     if k == "int" and not _I64[0] <= int(v) <= _I64[1]:
         raise NotImplementedError("pandas: an integer outside int64 (%d) is not in Sagebrush's pandas 0.x subset" % int(v))
@@ -342,12 +342,12 @@ def enlarge_column(col, v, frame):
             return Column("bool", np.append(col._pd_values, bool(v))), None
         if frame and k == "int":
             return Column("int64", np.array(old + [int(v)], dtype=np.int64)), "int64"
-        return as_object(float("nan") if (k == "missing" and not frame) else v)
+        return as_object(np.nan if (k == "missing" and not frame) else v)
     if k == "bool" and not frame:
         return as_object(v)
     if k not in ("bool", "int", "float", "missing"):
         return as_object(v)
-    x = float("nan") if k == "missing" else v
+    x = np.nan if k == "missing" else v
     if d == "int64":
         if k in ("bool", "int"):
             return Column("int64", np.append(col._pd_values, np.int64(int(x)))), None
@@ -627,7 +627,7 @@ def _cast_list(values, want):
     if want == "bool":
         return Column("bool", np.array([bool(v) for v in values], dtype=bool))
     if want is STR or isinstance(want, StringDtype):
-        return Column(STR, [float("nan") if is_missing(v) else str(v) for v in values])
+        return Column(STR, [np.nan if is_missing(v) else str(v) for v in values])
     if want is DT:
         return Column(DT, np.array([to_us(v) for v in values], dtype=np.int64))
     return Column("object", list(values))
@@ -771,7 +771,7 @@ def column_of_rows(values, dtype):
 def _str_of(v):
     # (astype(str) of one value: str() of its Python value, a missing value kept as NaN)
     if is_missing(v):
-        return float("nan")
+        return np.nan
     return str(v)
 
 
@@ -798,7 +798,7 @@ def astype_column(col, dtype):
             # (the categories' own values, missing as NaN: int categories stay ints)
             return Column("object", col.tolist())
         if target == "bool" and len(col.dtype.categories) and bool(col.isna().any()):
-            return Column("object", [float("nan") if is_missing(v) else bool(v) for v in col.tolist()])
+            return Column("object", [np.nan if is_missing(v) else bool(v) for v in col.tolist()])
         if target in INTS and bool(col.isna().any()):
             raise ValueError("Cannot convert float NaN to integer")
         if (target in INTS or target in FLOATS) and col.dtype.categories.dtype is STR:

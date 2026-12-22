@@ -558,7 +558,7 @@ def _infer_column(vals):
             return Column("float64", np.array(xs, dtype=np.float64))
         return column_from(xs)
     # (not numbers: the NA strings are NaN, the rest as they are; then all true or false strings and bools: bool)
-    vals = [float("nan") if isinstance(v, str) and v in _NA else v for v in vals]
+    vals = [np.nan if isinstance(v, str) and v in _NA else v for v in vals]
     if all(isinstance(v, bool) or (isinstance(v, str) and (v in _TRUE or v in _FALSE)) for v in vals):
         return column_from([v if isinstance(v, bool) else v in _TRUE for v in vals])
     return column_from(vals)

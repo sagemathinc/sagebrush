@@ -64,6 +64,7 @@
   "test_loc_enlarge.py",
   "test_loc_iloc.py",
   "test_name_errors.py",
+  "test_nan_labels.py",
   "test_nat_arith.py",
   "test_numpy_methods.py",
   "test_options.py",

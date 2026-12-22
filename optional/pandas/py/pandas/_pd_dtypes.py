@@ -69,11 +69,11 @@ class StringDtype(object):
         return object.__new__(cls)
 
     def __getnewargs__(self):
-        return ("python", float("nan"))
+        return ("python", np.nan)
 
     @property
     def na_value(self):
-        return float("nan")
+        return np.nan
 
     def __repr__(self):
         return "<StringDtype(storage='python', na_value=nan)>"
@@ -98,7 +98,7 @@ class StringDtype(object):
         return object.__reduce_ex__(self, protocol)
 
 
-STR = StringDtype(na_value=float("nan"))
+STR = StringDtype(na_value=np.nan)
 
 
 def _string_dtype():

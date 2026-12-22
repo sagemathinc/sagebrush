@@ -58,7 +58,7 @@ def _encode(col, prefix, sep, dummy_na, drop_first, d):
         labels.append(_label(prefix, sep, cat))
         cols.append(np.array([c == k for c in codes], dtype=bool))
     if dummy_na:
-        labels.append(_label(prefix, sep, NaT if col.dtype == DT else float("nan")))
+        labels.append(_label(prefix, sep, NaT if col.dtype == DT else np.nan))
         cols.append(np.array([c < 0 for c in codes], dtype=bool))
     full = labels
     if drop_first:

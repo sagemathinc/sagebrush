@@ -311,7 +311,7 @@ def _target_missing(labels, td, listed):
     if td is DT or (listed and td == "object" and _nat_only(labels)):
         kind = NaT
     elif td is STR or td != "object":
-        kind = float("nan")
+        kind = np.nan
     else:
         return labels
     return [kind if is_missing(v) else v for v in labels]
@@ -431,7 +431,7 @@ class Series(object):
                     if s is whole and _identical_index(whole._pd_index, idx):
                         idx = whole._pd_index
                 else:
-                    vals = [data[k] if k in data else float("nan") for k in idx.tolist()]
+                    vals = [data[k] if k in data else np.nan for k in idx.tolist()]
                     col = column_from(vals, dtype)
             if dtype is None:
                 # (pandas infers the dtype from all of the dict's values, then selects the index's labels)
@@ -448,7 +448,7 @@ class Series(object):
                 idx = ensure_index(index) if index is not None else default_index(1)
                 if dtype is None:
                     refuse_complex([data])
-                col = column_from([data if data is not None else float("nan")] * len(idx), dtype)
+                col = column_from([data if data is not None else np.nan] * len(idx), dtype)
         else:
             if isinstance(data, Index):
                 data = data._pd_column()
@@ -2494,7 +2494,7 @@ def diff_column(col, periods):
         # Sagebrush refuses before this)
         x = col._pd_values.tolist()
         n = len(x)
-        out = [float("nan")] * n
+        out = [np.nan] * n
         if periods >= 0 and periods < n:
             for i in range(periods, n):
                 out[i] = float(x[i] - x[i - periods])
@@ -2541,7 +2541,7 @@ class _DatetimeProperties(object):
 
     def strftime(self, date_format):
         s = self._pd_s
-        return Series._pd_new(Column(STR, [float("nan") if t is NaT else t.strftime(date_format) for t in s._pd_col.tolist()]), s._pd_index.copy(), s._pd_name)
+        return Series._pd_new(Column(STR, [np.nan if t is NaT else t.strftime(date_format) for t in s._pd_col.tolist()]), s._pd_index.copy(), s._pd_name)
 
     def __getattr__(self, name):
         raise unsupported_name("Series.dt.%s" % name)

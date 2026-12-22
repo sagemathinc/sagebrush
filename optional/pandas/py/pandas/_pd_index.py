@@ -471,7 +471,7 @@ class DatetimeIndex(Index):
 
     def strftime(self, date_format):
         from ._pd_dtypes import STR
-        return Index(Column(STR, [float("nan") if t is NaT else t.strftime(date_format) for t in self.tolist()]), name=self._pd_name)
+        return Index(Column(STR, [np.nan if t is NaT else t.strftime(date_format) for t in self.tolist()]), name=self._pd_name)
 
 
 def from_key(us):

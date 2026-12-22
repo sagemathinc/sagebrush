@@ -55,7 +55,7 @@ def join_columns(parts):
         return Column(DT, np.concatenate(arrays) if arrays else np.array([], dtype=np.int64))
     out = []
     for p in parts:
-        out.extend(p.tolist() if isinstance(p, Column) else [float("nan")] * p)
+        out.extend(p.tolist() if isinstance(p, Column) else [np.nan] * p)
     return Column(d, out)
 
 
@@ -431,10 +431,10 @@ def _monotonic(labels):
 
 def _unique(labels):
     # (pandas' hashtable: every float NaN one label, None and NaT others)
-    return len(set(_label_key(v) for v in labels)) == len(labels)
+    return len(set(join_key(v) for v in labels)) == len(labels)
 
 
-def _label_key(v):
+def join_key(v):
     return _missing_key(v) if is_missing(v) else v
 
 
@@ -560,7 +560,7 @@ def _union_sorted(la, lb, dtype):
     # labels numpy's argsort by < (a NaN where it falls) unless integers come with labels that aren't numbers)
     seen = {}
     for lab in la + lb:
-        seen.setdefault(_label_key(lab), lab)
+        seen.setdefault(join_key(lab), lab)
     labels = list(seen.values())
     if _increasing(la) and _increasing(lb):
         try:
@@ -691,9 +691,9 @@ def join_outer(a, b, labels_only=False):
             return made(out), li, ri
     if ua and ub:
         labels = _union_sorted(la, lb, d)
-        lpos = dict((_label_key(v), p) for p, v in enumerate(la))
-        rpos = dict((_label_key(v), p) for p, v in enumerate(lb))
-        keys = [_label_key(v) for v in labels]
+        lpos = dict((join_key(v), p) for p, v in enumerate(la))
+        rpos = dict((join_key(v), p) for p, v in enumerate(lb))
+        keys = [join_key(v) for v in labels]
         return made(labels), [lpos.get(k, -1) for k in keys], [rpos.get(k, -1) for k in keys]
     li, ri = _non_unique_outer(la, lb)
     if not la and -1 in li:
@@ -707,7 +707,7 @@ def join_outer(a, b, labels_only=False):
         strs = any(isinstance(v, str) for v in taken) and all(isinstance(v, str) or is_missing(v) for v in taken)
         for k, (p, q) in enumerate(zip(li, ri)):
             if p < 0:
-                labels[k] = float("nan") if strs and is_missing(lb[q]) else lb[q]
+                labels[k] = np.nan if strs and is_missing(lb[q]) else lb[q]
     return made(labels), li, ri
 
 
