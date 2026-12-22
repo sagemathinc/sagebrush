@@ -562,13 +562,13 @@ def four_descent(g, verbose=False):
     e0 = _solve_affine(nrows, qvec(a))
     assumes = unproven(sorted(set(assumes_all)) or ["GRH"])
     if e0 is None:
-        return {"coverings": [], "xi": [], "dim": None, "assumes": assumes, "S": S, "reason": "no element of norm a"}
+        return {"coverings": [], "xi": [], "dim": None, "assumes": assumes, "certified": certified, "S": S, "reason": "no element of norm a"}
     # local conditions, as affine conditions on the coefficient vector over chosen
     places = []
     nr, gsig, rimg, rmod = _real_image(alg, a, g, gens)
     rco = _coset(rimg)
     if rco is None:
-        return {"coverings": [], "xi": [], "dim": None, "assumes": assumes, "S": S, "reason": "C(R) is empty"}
+        return {"coverings": [], "xi": [], "dim": None, "assumes": assumes, "certified": certified, "S": S, "reason": "C(R) is empty"}
     places.append(("oo", [rmod(_combine(gsig, c)) for c in chosen], rco, lambda m: rmod(m)))
     for p in S:
         loc = _LocalAt(h, p, facs)
@@ -576,7 +576,7 @@ def four_descent(g, verbose=False):
         img = _local_image(alg, a, g, p, loc)
         co = _coset(img)
         if co is None:
-            return {"coverings": [], "xi": [], "dim": None, "assumes": assumes, "S": S, "reason": "C(Q_%d) is empty" % p}
+            return {"coverings": [], "xi": [], "dim": None, "assumes": assumes, "certified": certified, "S": S, "reason": "C(Q_%d) is empty" % p}
         places.append((p, [_reduce(_combine(gm, c), loc.modq) for c in chosen], co, lambda m, loc=loc: _reduce(m, loc.modq)))
         if verbose:
             print("p = %d: primes %s, image %d classes" % (p, [(q["e"], q["f"]) for q in loc.primes], len(img)))
@@ -599,7 +599,7 @@ def four_descent(g, verbose=False):
     # also modulo Q(S,2): directions in modq are free (they do not change the class)
     t = _solve_affine(cond_rows, target)
     if t is None:
-        return {"coverings": [], "xi": [], "dim": None, "assumes": assumes, "S": S, "reason": "no everywhere locally soluble lift"}
+        return {"coverings": [], "xi": [], "dim": None, "assumes": assumes, "certified": certified, "S": S, "reason": "no everywhere locally soluble lift"}
     sol0 = e0 ^ _combine(nker, t)
     sub = [_combine(nker, s) for s in _nullspace(cond_rows)]
     # classes modulo Q(S,2)
