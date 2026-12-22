@@ -1,0 +1,37 @@
+{
+ "lib/_sage_ffmat_poly.py :: _ff_poly_work :: raise NotImplementedError(\"polynomial matrix operation exceeds the ff.work budget\") #0": {
+  "class": "3",
+  "disposition": {
+   "3": {
+    "limits": "ff.work"
+   }
+  },
+  "owner": "Sage polynomial matrices"
+ },
+ "lib/_sage_ffmat_poly.py :: _mpoly_echelon :: available = _limits.finalize()[\"poly.work\"] #0": {
+  "class": "3",
+  "disposition": {
+   "3": {
+    "limits": "poly.work"
+   }
+  },
+  "owner": "Sage polynomial matrices"
+ },
+ "lib/_sage_ffmat_poly.py :: _mpoly_echelon :: import _limits #0": {
+  "class": "none",
+  "owner": "Sage polynomial matrices"
+ },
+ "lib/_sage_ffmat_poly.py :: _mpoly_echelon.admit :: raise NotImplementedError(\"multivariate echelon form exceeds the poly.work budget\") #0": {
+  "class": "3",
+  "disposition": {
+   "3": {
+    "limits": "poly.work"
+   }
+  },
+  "owner": "Sage polynomial matrices"
+ },
+ "lib/_sage_ffmat_poly.py :: _random_poly_matrix :: raise NotImplementedError(\"unsupported polynomial matrix randomization options\") #0": {
+  "class": "coverage",
+  "owner": "Sage polynomial matrices"
+ }
+}

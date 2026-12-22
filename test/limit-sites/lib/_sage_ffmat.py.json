@@ -52,10 +52,6 @@
   "class": "coverage",
   "owner": "Sage polynomial matrices"
  },
- "lib/_sage_ffmat.py :: FFMatrixSpace.random_element :: raise NotImplementedError(\"unsupported polynomial matrix randomization options\") #0": {
-  "class": "coverage",
-  "owner": "Sage polynomial matrices"
- },
  "lib/_sage_ffmat.py :: FFVector.__mul__ :: raise TypeError(\"unsupported operand parent(s) for *: '%s' and '%s'\" % (self.parent(), _sa().parent(o))) #0": {
   "class": "none",
   "owner": "pcimc quick wins 3",
@@ -286,15 +282,6 @@
   "owner": "linear algebra/runtime memory",
   "row": "inv-6"
  },
- "lib/_sage_ffmat.py :: _ff_poly_work :: raise NotImplementedError(\"polynomial matrix operation exceeds the ff.work budget\") #0": {
-  "class": "3",
-  "disposition": {
-   "3": {
-    "limits": "ff.work"
-   }
-  },
-  "owner": "Sage polynomial matrices"
- },
  "lib/_sage_ffmat.py :: _heap_budget :: (lib/_capacity.py) where there is one, else _heap_limit().\"\"\" #0": {
   "class": "2",
   "owner": "linear algebra/runtime memory",
@@ -314,28 +301,6 @@
   "class": "2",
   "owner": "linear algebra/runtime memory",
   "row": "inv-6"
- },
- "lib/_sage_ffmat.py :: _mpoly_echelon :: available = _limits.finalize()[\"poly.work\"] #0": {
-  "class": "3",
-  "disposition": {
-   "3": {
-    "limits": "poly.work"
-   }
-  },
-  "owner": "Sage polynomial matrices"
- },
- "lib/_sage_ffmat.py :: _mpoly_echelon :: import _limits #0": {
-  "class": "none",
-  "owner": "Sage polynomial matrices"
- },
- "lib/_sage_ffmat.py :: _mpoly_echelon.admit :: raise NotImplementedError(\"multivariate echelon form exceeds the poly.work budget\") #0": {
-  "class": "3",
-  "disposition": {
-   "3": {
-    "limits": "poly.work"
-   }
-  },
-  "owner": "Sage polynomial matrices"
  },
  "lib/_sage_ffmat.py :: _refusal :: \"\"\"A guard's refusal: its text, with the enforced cap of this operation #0": {
   "class": "2",
