@@ -50,3 +50,11 @@ Qq prime (5-adic Field with capped relative precision 3, 5-adic Field with cappe
 frac 1 + t*5 + O(5^5)
 cmp2 (True, True, True)
 str t + O(5^5)
+inexact zero (O(5^0), 0, O(5^0), 0)
+inexact zero inv PrecisionError
+inexact zero div PrecisionError
+inexact zero pow PrecisionError
+teich v0 ValueError
+teich neg ValueError
+unitpart 0 ValueError
+poly trim (0, 0, 5 + O(5^3), (5 + O(5^6))*x + O(5^6), 3 + O(5^5))

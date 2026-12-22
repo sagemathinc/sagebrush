@@ -435,9 +435,7 @@ class UnramifiedExtensionGeneric:
         n = self._prec if prec is None else int(prec)
         if x.is_exact_zero() or x.v > 0:
             return self.zero()
-        if x.is_zero():
-            raise PrecisionError("not enough precision to determine the Teichmuller lift")
-        if x.v < 0:
+        if x.is_zero() or x.v < 0:
             raise ValueError("cannot compute the Teichmuller lift of an element of negative valuation")
         p, q, m = self._p, self._p ** self._f, self._p ** n
         y = [c % p for c in x.U]
@@ -572,8 +570,10 @@ def _mul(P, x, y):
 
 
 def _inv(P, x):
-    if x.is_zero():
+    if x.is_exact_zero():
         raise ZeroDivisionError("cannot divide by zero")
+    if x.is_zero():
+        raise PrecisionError("cannot divide by an element indistinguishable from zero")
     return _V(-x.v, _inverse(x.U, P._F, P._p, x.r), x.r)
 
 
@@ -661,8 +661,10 @@ class UnramifiedExtensionElement:
             t + 5 + O(5^5)
         """
         x = self._x
-        if x.is_zero():
+        if x.is_exact_zero():
             raise ValueError("unit part of 0 not defined")
+        if x.is_zero():
+            return self._parent._element(_V(0, None, 0))
         return self._parent._element(_V(0, list(x.U), x.r))
 
     def is_zero(self, absprec=None):
@@ -718,12 +720,12 @@ class UnramifiedExtensionElement:
         P, x = self._parent, self._x
         B = P.ground_ring()
         R = _sage_padic_ext.PolynomialRing_padic(B, var)
-        if x.is_exact_zero():
-            return R.zero()
-        N = x.absprec()
         if x.is_zero():
-            return R([B(0, N)])
-        return R([B(_F(c) * _F(P._p) ** x.v, N) for c in x.U])
+            return R.zero()
+        U = list(x.U)
+        while not U[-1]:
+            U.pop()
+        return R([B(_F(c) * _F(P._p) ** x.v, x.absprec()) for c in U])
 
     def frobenius(self, arithmetic=True):
         """The image under the Frobenius automorphism (arithmetic: the lift
@@ -735,6 +737,12 @@ class UnramifiedExtensionElement:
             (4*t + 1) + (4*t + 4)*5 + (4*t + 4)*5^2 + (4*t + 4)*5^3 + (4*t + 4)*5^4 + O(5^5)
             sage: t.frobenius().frobenius() == t
             True
+
+        Frobenius is an isometry, so the image is known to the same
+        precision::
+
+            sage: K(5, 3).frobenius()
+            5 + O(5^3)
         """
         P, x = self._parent, self._x
         if x.is_zero():
@@ -779,6 +787,12 @@ class UnramifiedExtensionElement:
 
             sage: K.<t> = Qq(25, 5); t.norm(), (5*t).norm()
             (2 + O(5^5), 2*5^2 + O(5^7))
+
+        An element known to be divisible by p^n has norm divisible by
+        p^(f n)::
+
+            sage: K(0, 3).norm()
+            O(5^6)
         """
         P, x = self._parent, self._x
         B = P.ground_ring().fraction_field() if P._field else P.ground_ring()
