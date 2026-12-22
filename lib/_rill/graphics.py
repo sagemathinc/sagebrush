@@ -2707,22 +2707,39 @@ def _box_dots(sess, args):
     return out
 
 
-def boxplot(sess, call, args):
-    """boxplot(x, ...): each group's boxplot.stats(), drawn as boxes."""
-    if _arg(args, "x") is MISSING:
-        # (the formula method's first formal, by name: boxplot(formula = y ~ g, data = d). It arrives unevaluated, as
-        # the `...` do, and is evaluated first, for subset to be found in the data. R 4.5.3 dispatches on the first
-        # argument alone: after data =, or if it isn't a formula, boxplot.default has no x)
-        from .eval import LazyArg, force_arg
-        from .formula import is_formula
+def _formula_method_args(sess, call, args):
+    """boxplot()'s arguments, with the formula method's formula and data (its formals before ..., so shortened names
+    match too, R 4.5.3: boxplot(form = y ~ g, dat = d)) under x and data, evaluated: they arrive unevaluated among
+    the `...`, and subset is to be found in the data. R dispatches on the first argument alone: after data =, or if
+    it isn't a formula, boxplot.default has no x."""
+    from .eval import LazyArg, force_arg
+    from .formula import is_formula
+    force = lambda v: force_arg(sess, v) if isinstance(v, LazyArg) else v
+    x = _arg(args, "x")
+    if x is MISSING:
         given = [(n, v) for n, v in args if v is not MISSING]
-        first = given[0][1] if given and given[0][0] == "formula" else MISSING
-        first = force_arg(sess, first) if isinstance(first, LazyArg) else first
-        if not is_formula(first):
+        name, x = given[0] if given else (None, MISSING)
+        x = force(x)
+        if not is_formula(x):
             err = RError('argument "x" is missing, with no default', _method_call("boxplot.default", call))
             err.frames = ["boxplot", "boxplot.default"]
             raise err
-        args = [("x", first) if n == "formula" else (n, v) for n, v in args if n != "x"]
+        if not name or not "formula".startswith(name):
+            raise NotSupported("boxplot() of a formula under this name")
+        args = [("x", x)] + [(n, v) for n, v in args if n not in ("x", name)]
+    if is_formula(x):
+        short = [n for n, v in args if n and n != "formula" and "formula".startswith(n)]
+        named = [n for n, v in args if n and "data".startswith(n) and v is not MISSING]
+        if short or "data" not in named and len(named) > 1:
+            raise NotSupported("boxplot() with these shortened argument names")
+        if named and "data" not in named:
+            args = [("data", force(v)) if n == named[0] else (n, v) for n, v in args if n != "data"]
+    return args
+
+
+def boxplot(sess, call, args):
+    """boxplot(x, ...): each group's boxplot.stats(), drawn as boxes."""
+    args = _formula_method_args(sess, call, args)
     args = _box_dots(sess, args)
     for n in ("na.action", "drop", "sep", "lex.order"):
         # (the formula method's, which change the groups even with plot = FALSE)
