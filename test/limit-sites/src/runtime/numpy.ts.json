@@ -59,6 +59,11 @@
   "owner": "NumPy shim",
   "reason": "matched text that refuses nothing of a cap: normAxis's 'max'; a single axis read as an index, a bool refused (#1944)"
  },
+ "src/runtime/numpy.ts :: axisInt :: if (typeof b === \"bigint\" && (b < -(2n ** 63n) || b >= 2n ** 63n)) raise(T.OverflowError, \"Python int too large to convert to C long\"); #0": {
+  "class": "none",
+  "owner": "NumPy shim",
+  "reason": "matched text that refuses nothing of a cap: a reduction's axis read as NumPy's C reads it, a C long (past which CPython's conversion raises OverflowError) then a C int; NumPy's semantics, not a Sagebrush limit"
+ },
  "src/runtime/numpy.ts :: better :: const better = (xr: number, xi: number, yr: number, yi: number) => (isMax ? cgt(yr, yi, xr, xi) : cgt(xr, xi, yr, yi)); #0": {
   "class": "none",
   "owner": "NumPy shim",
@@ -78,6 +83,11 @@
   "class": "none",
   "owner": "python",
   "reason": "matched text that refuses nothing of a cap: I64MAX/U64MAX, the int64 and uint64 ranges (and a smaller dtype's), past which NumPy 2's weak-scalar rule (NEP 50) makes a Python int an OverflowError or a comparison's constant answer"
+ },
+ "src/runtime/numpy.ts :: bufferNoCopy :: raise(T.NotImplementedError, \"an array sharing a bytearray's or memoryview's memory (copy=False) is not supported yet: Sagebrush's arrays copy a buffer's items\"); #0": {
+  "class": "coverage",
+  "owner": "python",
+  "reason": "not a cap: copy=False of a bytearray or memoryview asks for an array sharing the buffer's memory, which Sagebrush's arrays (copies of a buffer's items) don't do yet; refused rather than silently copied"
  },
  "src/runtime/numpy.ts :: cLongRange :: const MINMAX_OPS: Record<string, boolean> = { maximum: true, minimum: true, fmax: true, fmin: true }; #0": {
   "class": "none",
@@ -229,15 +239,15 @@
   "owner": "NumPy shim",
   "reason": "matched text that refuses nothing: Number.MAX_SAFE_INTEGER (2**53 - 1) chooses the exact BigInt path for an axis, index, step or stride a double may not hold; the computation is the same, only exact"
  },
- "src/runtime/numpy.ts :: getitem :: && a.shape[0] <= Number.MAX_SAFE_INTEGER && key.size > 0 && (key.ndim === 1 || key.isC())) { #0": {
+ "src/runtime/numpy.ts :: holdsObjectItem :: if (depth >= MAX_DIMS) return false; #0": {
   "class": "none",
   "owner": "NumPy shim",
-  "reason": "matched text that refuses nothing: Number.MAX_SAFE_INTEGER (2**53 - 1) keeps a 1-D gather's fast path to axes a double counts exactly; longer ones take the general (exact BigInt) path, the same values"
+  "reason": "matched text that refuses nothing of a cap: MAX_DIMS, NumPy's NPY_MAXDIMS (64), the depth to which a nested list is read, as NumPy's discovery stops there; NumPy's semantics, not a Sagebrush limit"
  },
- "src/runtime/numpy.ts :: holdsObjArray :: return depth < MAX_DIMS && isSeq(x) && !strLike(x) && !anyArray(x) && seqItems(x).some((v) => v instanceof ObjArray || holdsObjArray(v, depth + 1)); #0": {
+ "src/runtime/numpy.ts :: holdsObjArray :: if (!isSeq(x) || strLike(x) || anyArray(x) || path.length >= MAX_DIMS || path.includes(x)) return false; #0": {
   "class": "none",
   "owner": "NumPy shim",
-  "reason": "matched text that refuses nothing of a cap: MAX_DIMS, NumPy's NPY_MAXDIMS (64), the depth to which converted data is searched for an object array; NumPy's semantics, not a Sagebrush limit"
+  "reason": "During __array__ conversion, stop at NumPy's NPY_MAXDIMS or a recursive sequence and leave shape errors to dtype discovery."
  },
  "src/runtime/numpy.ts :: indexIntp :: if (b > INTP_MAX || b < -INTP_MAX - 1n) raise(T.ValueError, \"Maximum allowed dimension exceeded\"); #0": {
   "class": "none",
@@ -394,6 +404,11 @@
   "owner": "python",
   "reason": "the JS engine's dense-array bound for object-array references (V8 FixedArray::kMaxLength, 2**27 in standard builds; elsewhere the engine's RangeError): a backend storage bound, not Sagebrush policy (LIMITS ruling on #1894); admitHeap first; chunking is #2304"
  },
+ "src/runtime/numpy.ts :: sageArray :: if (typeof n === \"bigint\" && (n > I64MAX || n < I64MIN)) return null; #0": {
+  "class": "none",
+  "owner": "python",
+  "reason": "matched text that refuses nothing of a cap: I64MAX/I64MIN, the int64 range, past which Sage's numpy takes an integral Rational as an object (its __array_interface__'s '|O'), not a Sagebrush limit"
+ },
  "src/runtime/numpy.ts :: scalarDtype :: const MAX_DIMS = 64; #0": {
   "class": "none",
   "owner": "NumPy shim",
@@ -403,6 +418,11 @@
   "class": "none",
   "owner": "python",
   "reason": "NumPy's own NPY_MAXDIMS = 64 for object and discovered data, its errors and behaviour reproduced (deeper data stays an element or raises NumPy's ValueError): NumPy semantics, not a Sagebrush cap"
+ },
+ "src/runtime/numpy.ts :: shapeBig :: if (s.length > MAX_DIMS) tooManyDims(s.length); #0": {
+  "class": "none",
+  "owner": "NumPy shim",
+  "reason": "NumPy checks the rank of a range shape against NPY_MAXDIMS before reading its dimensions."
  },
  "src/runtime/numpy.ts :: shapeBig :: if (s instanceof NDArray && s.shape[0] > MAX_DIMS) tooManyDims(s.shape[0]); #0": {
   "class": "none",
@@ -564,6 +584,21 @@
   "owner": "NumPy shim",
   "reason": "matched text that refuses nothing of a cap: MAX_DIMS, NumPy's NPY_MAXDIMS (64), past which NumPy itself refuses to make an array, with these messages (ValueError, the indexing IndexError, ndmin's ValueError, nested data's ValueError); NumPy's semantics, not a Sagebrush limit"
  },
+ "src/runtime/numpy.ts :: viaArrayProtocol :: if (path.length >= MAX_DIMS || path.includes(x)) return x; #0": {
+  "class": "none",
+  "owner": "NumPy shim",
+  "reason": "During __array__ conversion, stop at NumPy's NPY_MAXDIMS or a recursive sequence and leave shape errors to dtype discovery."
+ },
+ "src/runtime/numpy.ts :: walk :: if (d + v.ndim > MAX_DIMS) nestedTooDeep(); #0": {
+  "class": "none",
+  "owner": "NumPy shim",
+  "reason": "String array construction applies NumPy's NPY_MAXDIMS and raises its ValueError for deeper data."
+ },
+ "src/runtime/numpy.ts :: walk :: if (d >= MAX_DIMS) nestedTooDeep(); #0": {
+  "class": "none",
+  "owner": "NumPy shim",
+  "reason": "String array construction applies NumPy's NPY_MAXDIMS and raises its ValueError for deeper data."
+ },
  "src/runtime/numpy.ts :: walk :: if (depth + y.ndim > MAX_DIMS) nestedTooDeep(); #0": {
   "class": "none",
   "owner": "NumPy shim",
@@ -583,5 +618,25 @@
   "class": "none",
   "owner": "NumPy shim",
   "reason": "matched text that refuses nothing of a cap: the fast kernel's expression for NumPy's maximum loop (the NaN operand itself, else the larger), not a limit"
+ },
+ "src/runtime/numpy.ts :: getitem :: && a.shape[0] <= Number.MAX_SAFE_INTEGER && key.size > 0 && key.ndim > 0 && (key.ndim === 1 || key.isC())) { #0": {
+  "class": "none",
+  "owner": "NumPy shim",
+  "reason": "matched text that refuses nothing: Number.MAX_SAFE_INTEGER (2**53 - 1) keeps a 1-D gather's fast path to axes a double counts exactly; longer ones take the general (exact BigInt) path, the same values"
+ },
+ "src/runtime/numpy.ts :: scalarIndex :: if ((isIntLike(k) || typeDtypes.get(Obj.typeOf(k)) === D.uint64) && w <= U64MAX && w > 0n) raise(T.OverflowError, \"Python int too large to convert to C long\"); #0": {
+  "class": "none",
+  "owner": "NumPy shim",
+  "reason": "matched text that refuses nothing of a cap: a Python int or a uint64 index (a 0-d uint64 array's too) in [2**63, 2**64) is NumPy's OverflowError (its PyArray_PyIntAsIntp of the index read as a uint64 array), NumPy's semantics, not a Sagebrush limit"
+ },
+ "src/runtime/numpy.ts :: scalarIndex :: if (w >= I64MIN && w <= I64MAX) return v; #0": {
+  "class": "none",
+  "owner": "NumPy shim",
+  "reason": "matched text that refuses nothing of a cap: an index within int64 is read as the integer it is, as NumPy's PyArray_PyIntAsIntp; outside it, NumPy's own OverflowError or invalid-index IndexError, NumPy's semantics, not a Sagebrush limit"
+ },
+ "src/runtime/numpy.ts :: resolveIndex :: if (Obj.isinstance(e, T.TypeError) || Obj.isinstance(e, T.NotImplementedError)) raise(T.IndexError, BAD_INDEX); #0": {
+  "class": "none",
+  "owner": "NumPy shim",
+  "reason": "matched text that refuses nothing of a cap: a list index that is not of integers or booleans (its conversion's TypeError or NotImplementedError) reported as NumPy's invalid-index IndexError"
  }
 }

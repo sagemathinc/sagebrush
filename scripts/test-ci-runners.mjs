@@ -74,6 +74,12 @@ const RULE = { default: `\${{ ${T} && vars.SB_CI_RUNNER || ${TR} || ${P} || ${F}
 //  where it ran before; SB_CI_RUNNER and SB_CI_RUNNER_PR don't move them)
 const Q7 = "github.repository == 'sagemathinc/sagebrush' && vars.SB_CI_Q7_SPOT == 'on' && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && startsWith(github.head_ref, 'batch/') && 'sagebrush-spot-pr'";
 const Q7RULE = `\${{ ${Q7} || ${F} || vars.CI_RUNNER || 'ubuntu-24.04' }}`;   // (and the fork clause: #13154)
+// (checks on master's push: the main pool's label when SB_CI_RUNNER is set, before the Q7 clause; the hook already admits
+//  it there (ci-runner-jobs.json lists checks and the push refs/heads/master event).  Master's hosted queue was the
+//  bottleneck, checks about 14-17 hosted minutes a push: the coordinator, Dec 20 2026.  Rollback: clear SB_CI_RUNNER)
+const QM = "github.repository == 'sagemathinc/sagebrush' && github.event_name == 'push' && github.ref == 'refs/heads/master' && vars.SB_CI_RUNNER != '' && vars.SB_CI_RUNNER";
+const Q7_MASTER = ["checks"];
+const Q7RULE_OF = (name) => Q7_MASTER.includes(name) ? `\${{ ${QM} || ${Q7} || ${F} || vars.CI_RUNNER || 'ubuntu-24.04' }}` : Q7RULE;
 
 // ---- an evaluator of exactly these expressions (GitHub's && and || yield an operand, as JavaScript's do)
 function runner(expr, ctx) {
@@ -238,7 +244,7 @@ for (const file of readdirSync(dir).filter((f) => /\.ya?ml$/.test(f)).sort()) {
       const json = JSON.stringify(job);
       assert.ok(!json.includes("secrets.") && job.environment === undefined, `${file} ${name}: holds a secret or an environment`);
       for (const [scope, level] of Object.entries(job.permissions ?? {})) assert.ok(level === "read" && scope !== "id-token", `${file} ${name}: ${scope}: ${level}`);
-      assert.equal(on, Q7RULE, `${file} ${name}: its runs-on is the Q7 rule, exactly`);
+      assert.equal(on, Q7RULE_OF(name), `${file} ${name}: its runs-on is the Q7 rule, exactly`);
       // (a BATCH/x or Batch/x head: Actions' startsWith is case-insensitive, so the switch routes it to the PR pool, where
       //  the hook's pr_head_prefix check (case-sensitive "batch/") refuses it: it fails closed, never runs on the pool;
       //  a SageMathInc/Sagebrush head repository is this one, as GitHub compares it)
@@ -260,7 +266,9 @@ for (const file of readdirSync(dir).filter((f) => /\.ya?ml$/.test(f)).sort()) {
           for (const q7 of ["on", "ON", "On", "off", "", "onn"]) {
             // (a pull request whose head isn't the repository running the workflow takes GitHub's label before CI_RUNNER: #13154)
             const cross = (ev.event_name === "pull_request" || ev.event_name === "pull_request_target") && String(ev.head_repo ?? "").toLowerCase() !== repository.toLowerCase();
-            const want = train && q7.toLowerCase() === "on" ? "sagebrush-spot-pr" : cross ? "ubuntu-24.04" : vars.CI_RUNNER || "ubuntu-24.04";
+            // (checks on this repository's master push: SB_CI_RUNNER's label when set, whatever the Q7 switch says)
+            const master = Q7_MASTER.includes(name) && repository === "sagemathinc/sagebrush" && kind === "master" && !!vars.SB_CI_RUNNER;
+            const want = master ? vars.SB_CI_RUNNER : train && q7.toLowerCase() === "on" ? "sagebrush-spot-pr" : cross ? "ubuntu-24.04" : vars.CI_RUNNER || "ubuntu-24.04";
             assert.equal(runner(on, { ...ev, vars: { ...vars, SB_CI_Q7_SPOT: q7 } }), want, `${name}, ${label}, ${repository}, ${JSON.stringify(vars)}, SB_CI_Q7_SPOT=${q7}`);
             // (SB_CI_RUNNER_TRAIN doesn't reach the Q7 jobs)
             assert.equal(runner(on, { ...ev, vars: { ...vars, SB_CI_Q7_SPOT: q7, SB_CI_RUNNER_TRAIN: "train-label" } }), want, `${name}, ${label}, ${repository}, SB_CI_RUNNER_TRAIN set, SB_CI_Q7_SPOT=${q7}`);
@@ -339,6 +347,9 @@ assert.equal(ci.jobs["engine-native"]["runs-on"], UNROUTED);
 // (cloud-core, the browser cloud core's native tests, .wasm build and interface checks (sagebrush#14525): GitHub's
 // runners until it has passed a canary on the one-job spot VMs and is on the runner list)
 assert.equal(ci.jobs["cloud-core"]["runs-on"], UNROUTED);
+// (magma-gates, the Magma consistency gates on a pull request touching Magma (the coordinator's ruling (b), Dec 20 2026):
+// GitHub's runners, a few minutes on a pull request only; off the runner list)
+assert.equal(ci.jobs["magma-gates"]["runs-on"], UNROUTED);
 // (the jobs that failed the Q7 canary on the r18.9 image, run 46456216150, or were skipped there: GitHub's runners until
 // they pass on the one-job spot VMs; the partial return of the pool, the coordinator's approval, Dec 1 2026. Batch 1, the
 // plain node jobs, moved once the one-job VMs gave node GitHub's default heap (the coordinator, Dec 1 2026); checks and
@@ -352,7 +363,7 @@ for (const name of Q7_HOSTED) {
   assert.equal(ci.jobs[name]["runs-on"], UNROUTED, `${name}: GitHub's runners until it passes Q7`);
   assert.ok(!spec.jobs.includes(name), `${name}: not on the runner list until it passes Q7`);
 }
-assert.ok(!spec.jobs.includes("wasm-publish") && !spec.jobs.includes("wasm-pins") && !spec.jobs.includes("webkit") && !spec.jobs.includes("engine-cpython") && !spec.jobs.includes("records") && !spec.jobs.includes("engine-native") && !spec.jobs.includes("core-api-surface") && !spec.jobs.includes("core-api-stamp") && !spec.jobs.includes("nightly-red") && !spec.jobs.includes("cloud-core") && NEWEST.every((j) => !spec.jobs.includes(j)) && spec.jobs.length === Object.keys(ci.jobs).length - 12 - NEWEST.length - Q7_HOSTED.length);
+assert.ok(!spec.jobs.includes("wasm-publish") && !spec.jobs.includes("wasm-pins") && !spec.jobs.includes("webkit") && !spec.jobs.includes("engine-cpython") && !spec.jobs.includes("records") && !spec.jobs.includes("engine-native") && !spec.jobs.includes("core-api-surface") && !spec.jobs.includes("core-api-stamp") && !spec.jobs.includes("nightly-red") && !spec.jobs.includes("cloud-core") && !spec.jobs.includes("magma-gates") && NEWEST.every((j) => !spec.jobs.includes(j)) && spec.jobs.length === Object.keys(ci.jobs).length - 13 - NEWEST.length - Q7_HOSTED.length);
 // (master's Core API stamp, as wasm-modules and wasm-pins on master's push: GitHub's runner, never the pool)
 for (const name of ["core-api-surface", "core-api-stamp"]) assert.equal(ci.jobs[name]["runs-on"], "ubuntu-24.04", `${name}: GitHub's runner`);
 // (newest-wins on master, #5763: each shared-group stage needs a newest-* guard (GitHub's runner, contents: read, no
