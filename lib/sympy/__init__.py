@@ -2120,8 +2120,14 @@ class Expr(object):
         if a is NotImplemented or b is NotImplemented:
             return NotImplemented
         if a is None or b is None:
-            raise NotImplementedError("a comparison with a symbol (SymPy's Relational) is not part of Sagebrush's "
-                                      "sympy, which covers %s" % _COVERED)
+            d = None if self._e.variables() else self - other
+            if d is None or isinstance(d, Expr) and d._e.variables():
+                raise NotImplementedError("a comparison with a symbol (SymPy's Relational) is not part of Sagebrush's "
+                                          "sympy, which covers %s" % _COVERED)
+            # (two exact constants, pi > 3 or sqrt(2) < pi/2: the sign of their difference)
+            a, b = _exact_value(d), 0
+            if a is None:
+                a = d._settled("a comparison of %s and %s" % (self, other))
         return op(a, b)
 
     def __lt__(self, other):
@@ -2144,23 +2150,63 @@ class Expr(object):
         f = _frac(self._e) if self._e.is_numeric() else None
         if f is not None:
             return _round_rational(f, n)
-        # (a constant such as sqrt(2)/2: rounded from its value at 400 bits, which must agree with the value at
+        try:
+            v = self._settled("round of %s" % self)
+        except (TypeError, ValueError, ArithmeticError):
+            raise TypeError("Cannot round symbolic expression")
+        return _round_rational(v, _ndigits(n), approx=self)
+
+    def _settled(self, what):
+        # (a constant such as sqrt(2)/2, as a Fraction: its value at 400 bits, which must agree with the value at
         # 200 bits to 30 digits, as SymPy evaluates it to the digits it needs: (sqrt(2) - 141421356/10**8)*10**8
         # cancels nine digits, which a float value would get wrong; refused where they don't agree)
         from fractions import Fraction
-        try:
-            lo, hi = (Fraction(str(self._e.n(prec=p))) for p in (200, 400))
-        except (TypeError, ValueError, ArithmeticError):
-            raise TypeError("Cannot round symbolic expression")
+        lo, hi = (Fraction(str(self._e.n(prec=p))) for p in (200, 400))
+        if abs(hi) >= 2 ** 100:
+            # (a large value to 200 bits past the point, so that its integer part is right to the last digit)
+            n = int(abs(hi)).bit_length()
+            lo, hi = (Fraction(str(self._e.n(prec=n + p))) for p in (200, 400))
         if hi == 0 or abs(lo - hi) * 10 ** 30 > abs(hi):
-            raise NotImplementedError("round of %s, whose value 400 bits don't settle, is not part of Sagebrush's "
-                                      "sympy, which covers %s" % (self, _COVERED))
-        return _round_rational(hi, _ndigits(n), approx=self)
+            raise NotImplementedError("%s, whose value 400 bits don't settle, is not part of Sagebrush's "
+                                      "sympy, which covers %s" % (what, _COVERED))
+        return hi
 
     def __float__(self):
-        if not self._e.is_numeric():
+        if self._e.variables():
             raise TypeError("Cannot convert expression to float")
-        return float(self._e)
+        if self._e.is_numeric():
+            return float(self._e)
+        return float(self.evalf())  # (a constant, as float(pi): its value to a float's 53 bits, as SymPy's)
+
+    def __complex__(self):
+        return complex(float(self))
+
+    def __int__(self):
+        from fractions import Fraction
+        if self._e.variables():
+            raise TypeError("Cannot convert symbols to int")
+        f = _frac(self._e)
+        if f is None:
+            f = self._settled("int of %s" % self)
+            if abs(f - round(f)) < Fraction(1, 2 ** 150):
+                raise _not_covered("int of %s, which is too near an integer" % self)
+        return int(f)
+
+    def __abs__(self):
+        if self._e.variables():
+            raise _not_covered("abs of a symbolic expression (SymPy's Abs)")
+        return self if self >= 0 else -self
+
+    def __format__(self, spec):
+        # (f"{pi:.3f}", as SymPy: the exact value rounded to the digits asked for)
+        import re
+        m = None if self._e.variables() else re.fullmatch(r"\+?\d*\.(\d+)f", spec)
+        if m is None:
+            return object.__format__(self, spec)
+        from decimal import Context, Decimal
+        d, v = int(m[1]), _frac(self._e)
+        n = round((self._settled("format of %s" % self) if v is None else v) * 10 ** d)
+        return format(Decimal(n).scaleb(-d, Context(prec=len(str(abs(n))) + 1)), spec)
 
     def subs(self, *args):
         """The expression with symbols replaced: subs(old, new), subs([(old,
