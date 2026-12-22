@@ -6408,6 +6408,78 @@ function gemvN(f32: boolean, M: number, K: number, ad: any, pa: number, si: numb
   }
 }
 
+// Keep the common solver loop monomorphic and its accumulator in a register.
+function sparseVector64(p: Int32Array, j: Int32Array, a: Float64Array, x: Float64Array, y: Float64Array, csc: boolean) {
+  const n = csc ? y.length : x.length;
+  for (let i = 0; i < p.length - 1; i++) {
+    if ((i & 4095) === 0) O.pollInterrupt();
+    const end = p[i + 1];
+    if (end < p[i] || end > j.length) raise(T.ValueError, "invalid index pointer");
+    let sum = 0;
+    for (let k = p[i]; k < end; k++) {
+      if ((k & 16383) === 0) O.pollInterrupt();
+      const col = j[k];
+      if ((col >>> 0) >= n) raise(T.ValueError, "sparse index out of bounds");
+      if (csc) y[col] += a[k] * x[i];
+      else sum += a[k] * x[col];
+    }
+    if (!csc) y[i] = sum;
+  }
+}
+
+// Compressed sparse @ dense. In CSR each row visits its stored entries
+// in order. In CSC the same traversal scatters successive columns into
+// the output. Never group duplicates or reassociate a partial sum.
+function sparseProduct(ptr: NDArray, idx: NDArray, values: NDArray, rhs: NDArray, rows: any, csc: boolean): NDArray {
+  const m = Number(rows);
+  if (!(ptr instanceof NDArray && idx instanceof NDArray && values instanceof NDArray && rhs instanceof NDArray) ||
+      ptr.ndim !== 1 || idx.ndim !== 1 || values.ndim !== 1 || (rhs.ndim !== 1 && rhs.ndim !== 2) ||
+      !Number.isSafeInteger(m) || m < 0 || !ptr.dt.isInt || !idx.dt.isInt || idx.size !== values.size ||
+      ptr.size !== (csc ? rhs.shape[0] : m) + 1 || values.dt !== rhs.dt)
+    return raise(T.ValueError, "invalid compressed sparse product");
+  const dt = values.dt, width = rhs.ndim === 1 ? 1 : rhs.shape[1];
+  const major = ptr.size - 1, minor = csc ? m : rhs.shape[0];
+  const scratch = (a: NDArray) => a.isC() && a.offset === 0 && a.data.length === a.size * (a.dt.cplx ? 2 : 1)
+    ? 0 : a.size * a.dt.itemsize;
+  admitWork(scratch(ptr) + scratch(idx) + scratch(values) + scratch(rhs) + m * width * dt.itemsize, "sparse matrix product");
+  const out = empty(rhs.ndim === 1 ? [m] : [m, width], dt);
+  if (!width) return out;
+  const p = ascontig(ptr).data, j = ascontig(idx).data, a = ascontig(values).data, x = ascontig(rhs).data, y = out.data;
+  if (p[0] !== 0 || p[major] !== idx.size) return raise(T.ValueError, "invalid index pointer");
+  if (width === 1 && dt === D.float64 && ptr.dt === D.int32 && idx.dt === D.int32) {
+    sparseVector64(p, j, a, x, y, csc);
+    return out;
+  }
+  const single = dt === D.float32 || dt === D.complex64;
+  const round = single ? Math.fround : (z: number) => z;
+  const wide = isWide(dt);
+  for (let i = 0; i < major; i++) {
+    if ((i & 4095) === 0) O.pollInterrupt();
+    const end = p[i + 1];
+    if (end < p[i] || end > idx.size) return raise(T.ValueError, "invalid index pointer");
+    for (let k = p[i]; k < end; k++) {
+      if ((k & 16383) === 0) O.pollInterrupt();
+      const index = j[k];
+      if (index < 0 || index >= minor) return raise(T.ValueError, "sparse index out of bounds");
+      let r = (csc ? index : i) * width, q = (csc ? i : index) * width;
+      for (let t = 0; t < width; t++, r++, q++) {
+        if (t && (t & 16383) === 0) O.pollInterrupt();
+        if (dt.cplx) {
+          const re = a[2*k], im = a[2*k+1], u = x[2*q], v = x[2*q+1];
+          y[2*r] += round(round(re*u) - round(im*v));
+          y[2*r+1] += round(round(re*v) + round(im*u));
+        } else if (wide) {
+          const z = wideExact(dt, "multiply", a[k] * x[q], a[k], x[q]);
+          y[r] = wideExact(dt, "add", y[r] + z, y[r], z);
+        } else if (dt.isInt) y[r] += Math.imul(a[k], x[q]);
+        else if (dt === D.bool) y[r] ||= a[k] && x[q];
+        else y[r] += round(a[k] * x[q]);
+      }
+    }
+  }
+  return out;
+}
+
 // matmul(x, y): mode "matmul", NumPy's matmul; "dot", the 1-D and 2-D products of NumPy's dot (cblas_matrixproduct:
 // a matrix neither C- nor F-contiguous is copied C-contiguous); "none", neither's gemv, each sum in order (NumPy's
 // dot of more than two dimensions, MATLAB's mtimes, the complex parts below)
@@ -10330,6 +10402,7 @@ newBuiltinModule("_numpy", (m) => {
     }
     return out;
   });
+  fn("_sparse_product", sparseProduct);
   // (a library's own combined admission, admitWork's, for what a Python step
   // keeps at once: lib/scipy/optimize.py's differences and scratch)
   fn("_admit_work", (nbytes: any, what: any) => {

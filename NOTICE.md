@@ -356,6 +356,11 @@ SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 ### SciPy (BSD 3-Clause)
 
+`lib/scipy/sparse/` and `lib/_numcore_krylov.py` adapt validation, display,
+iteration control and stopping tests from SciPy 1.18.1 (scipy/sparse
+_base, _compressed, _coo, _construct, _dia, linalg/_interface and
+linalg/_isolve utils, iterative, minres, lsqr and lsmr).
+
 `lib/scipy/constants` uses SciPy 1.18.1's `scipy/constants/_codata.py` and
 `_constants.py` for its generated tables, lookups and conversions, and
 its public namespaces and examples follow SciPy's `scipy.constants`.
