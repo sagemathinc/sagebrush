@@ -73,7 +73,7 @@ docker exec sagebrush /opt/sagebrush/current/bin/sagebrush-server signup --data 
 docker restart sagebrush
 ```
 
-The sign-in page then has a "Create one" link. Whoever can reach the site can make a user account, never an admin's.
+The sign-in page then has a "Create an account" button. Whoever can reach the site can make a user account, never an admin's.
 Sagebrush sends no mail, so it doesn't check that an address belongs to the person who typed it: turn this on only
 where everyone who can reach the site is welcome. `signup ... off` turns it off again; the accounts made stay.
 

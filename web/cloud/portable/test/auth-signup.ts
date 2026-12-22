@@ -45,6 +45,11 @@ ok(!(await (await off("GET", "/auth/login")).text()).includes("/auth/signup"), "
 // ---- on
 const RET = "/agents/?ui=next&a=1";
 ok((await (await on("GET", `/auth/login?return=${encodeURIComponent(RET)}`)).text()).includes(`/auth/signup?return=${encodeURIComponent(RET)}`), "on: Sign in offers it, and keeps the page to come back to");
+// (a button's size and shape, under a line of its own, on both pages: a small link at the foot was missed)
+for (const [at, to, says] of [["/auth/login", "/auth/signup", "Create an account"], ["/auth/signup", "/auth/login", "Sign in"]]) {
+  const h = await (await on("GET", at)).text();
+  ok(new RegExp(`<div class="alt"><p>[^<]+</p><a href="${to}">${says}</a></div>`).test(h) && /\.go,\.alt a\{display:block;width:100%/.test(h), `${at}: the way to ${to} is a full-width button`);
+}
 let r = await on("GET", `/auth/signup?return=${encodeURIComponent(RET)}`);
 let html = await r.text();
 ok(r.status === 200 && html.includes(`name="return" value="${RET.replace(/&/g, "&amp;")}"`) && /no-store/.test(r.headers.get("cache-control") ?? "") && /default-src 'none'/.test(r.headers.get("content-security-policy") ?? ""), "its form, with the page to come back to; never cached, under the sign-in pages' CSP");
