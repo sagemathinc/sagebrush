@@ -1139,6 +1139,84 @@ print(json.dumps(out))
   }
 });
 
+// lengths(): R dispatches lengths() on x's class and length() on each element's; Rill's length() doesn't, so a
+// class with its own method is refused rather than answered without it
+test("lengths() refuses a class with its own lengths() or length() method", () => {
+  for (const [src, what] of [
+    ["lengths.factor <- function(x, use.names = TRUE) nlevels(x); lengths(factor(c(\"a\", \"b\", \"a\")))",
+     "lengths\\(\\) of an object with its own lengths\\(\\) or length\\(\\) method"],
+    ["length.factor <- function(x) 1L; lengths(factor(1:3))",
+     "lengths\\(\\) of an object with its own lengths\\(\\) or length\\(\\) method"],
+    ["lengths.default <- function(x, ...) 42L; lengths(factor(1:2))",
+     "lengths\\(\\) of an object with its own lengths\\(\\) or length\\(\\) method"],
+    ["lengths.formula <- function(x, ...) 42L; lengths(y ~ x)",
+     "lengths\\(\\) of an object with its own lengths\\(\\) or length\\(\\) method"],
+    ["length.default <- function(x) 42L; lengths(list(factor(1:2)))",
+     "lengths\\(\\) of a list with an element that has its own length\\(\\) method"],
+    ["length.formula <- function(x) 42L; lengths(list(y ~ x))",
+     "lengths\\(\\) of a list with an element that has its own length\\(\\) method"],
+    ["length.default <- function(x) 42L; lengths(factor(1:2))",
+     "lengths\\(\\) of an object with its own lengths\\(\\) or length\\(\\) method"],
+    ["length.factor <- nlevels; lengths(list(factor(1:3)))",
+     "lengths\\(\\) of a list with an element that has its own length\\(\\) method"],
+    ["f <- function() { lengths.factor <- function(x, ...) 42L; lengths(factor(1:2)) }; f()",
+     "lengths\\(\\) of an object with its own lengths\\(\\) or length\\(\\) method"],
+    ["f <- function() { length.factor <- function(x) 1L; lengths(list(factor(1:2))) }; f()",
+     "lengths\\(\\) of a list with an element that has its own length\\(\\) method"],
+    ["length.factor <- function(x) nlevels(x); lengths(list(factor(c(\"a\", \"b\", \"a\"))))",
+     "lengths\\(\\) of a list with an element that has its own length\\(\\) method"],
+  ]) {
+    const r = rill(src, ROOT);
+    assert.equal(r.status, 1, src);
+    assert.equal(r.stdout, "", src);
+    assert.match(r.stderr, new RegExp(`^Error: Sagebrush's R doesn't support ${what} yet\n$`), src);
+  }
+});
+
+// lengths() (lib/_rill/lengths.py): its result stays within its reservation, for a list and an atomic vector (on the
+// host's CPython, whose tracemalloc counts every allocation)
+test("§8.5: lengths() stays within its reservation (measured)", () => {
+  const src = `
+import json, sys, tracemalloc
+sys.path.insert(0, "lib")
+from _rill import mem
+from _rill.eval import Session
+from _rill.parse import parse
+s = Session(lambda t: None, lambda t: None)
+for c in ['l <- as.list(1:200000)', 'v <- as.numeric(1:200000)',
+          # (lengths.py imported before measuring: its code isn't sized by x)
+          'invisible(lengths(list(1)))']:
+    s.evaluate(parse(c)[0])
+reserved = [0]
+before = [None]
+real_enter = mem.Reservation.__enter__
+def spy(self):
+    if before[0] is None:
+        before[0] = tracemalloc.get_traced_memory()[0]
+    r = real_enter(self)
+    reserved[0] = max(reserved[0], mem.open_bytes())
+    return r
+mem.Reservation.__enter__ = spy
+out = {}
+for code in ['x <- lengths(l)', 'x <- lengths(v)']:
+    reserved[0] = 0
+    before[0] = None
+    tracemalloc.start()
+    s.evaluate(parse(code)[0])
+    peak = tracemalloc.get_traced_memory()[1]
+    tracemalloc.stop()
+    out[code] = [peak, reserved[0], before[0]]
+print(json.dumps(out))
+`;
+  const r = spawnSync("python3", ["-I", "-c", src], { cwd: ROOT, encoding: "utf8", timeout: 120000 });
+  assert.equal(r.status, 0, r.stderr);
+  for (const [code, [peak, reserved, before]] of Object.entries<any>(JSON.parse(r.stdout.trim().split("\n").pop()!))) {
+    assert.ok(peak > 1000000, `${code}: the measure saw the result (${peak})`);
+    assert.ok(peak <= reserved, `${code}: allocated ${peak} bytes, reserved ${reserved}`);
+    assert.ok(before !== null && before < 200000, `${code}: ${before} bytes held before the first reservation`);
+  }
+});
+
 // setNames() (lib/_rill/setnames.py): what it refuses rather than answer differently from R 4.5.3
 test("setNames() refuses arrays and the names names<- refuses", () => {
   for (const [src, what] of [

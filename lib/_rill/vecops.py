@@ -152,6 +152,49 @@ def _is_factor_value(v):
     return is_factor(v)
 
 
+def _range_recursive(call, args):
+    """range()'s recursive = (#16688, #18758; R 4.5.3, black box). range.default hands its values to
+    c(..., recursive = TRUE), so a caller's recursive = repeats that formal: "repeated formal argument
+    'recursive'" in .rangeNum, whatever its value. A recursive = NULL is dropped first unless it is the first of
+    the arguments other than na.rm and finite (use.names counts): range(3:4, recursive = NULL) is 3 4,
+    range(na.rm = TRUE, recursive = NULL, 3:4) the error. The method is that first argument's, recursive's own
+    value included: a factor first keeps Summary.factor's or Summary.ordered's error (factor_summaries); a Date, a
+    difftime, a data frame or any other classed value first is refused (R's text or frames differ). The arguments, NULL recursive = dropped."""
+    from .factors import is_factor
+    if not any(name == "recursive" for name, _ in args):
+        return args
+    head = [v for name, v in args if name not in ("na.rm", "finite")]
+    rec = [v for name, v in args if name == "recursive"]
+    if head and has_class(head[0], "ordered") and any(is_factor(v) for v in rec):
+        # (an ordered factor's recursive = another factor: Summary.ordered passes the check and range.default
+        # meets the repeated argument, with Summary.ordered -> do.call frames Rill doesn't write: refused)
+        raise NotSupported("range() of an ordered factor with a factor as recursive =")
+    if head and is_factor(head[0]):
+        # (a factor first is Summary.factor's or Summary.ordered's, recursive = included as given, NULL too:
+        # Summary.factor(1L, recursive = NULL, na.rm = FALSE); an ordered factor's is the "same level sets"
+        # error; factor_summaries writes both)
+        return args
+    out, k = [], 0
+    for name, v in args:
+        if name in ("na.rm", "finite"):
+            out.append((name, v))
+            continue
+        if name == "recursive" and v is NULL and k > 0:
+            continue
+        out.append((name, v))
+        k += 1
+    if not any(name == "recursive" for name, _ in out):
+        return out
+    firsts = [v for name, v in out if name not in ("na.rm", "finite")]
+    first = firsts[0]
+    if isinstance(first, (RVector, RList)) and first.attrs and "class" in first.attrs:
+        raise NotSupported("range() with recursive = and a classed value first")
+    from .parse import parse
+    err = RError("repeated formal argument 'recursive'", parse("c(..., recursive = TRUE)")[0])
+    err.frames = ["range", ".rangeNum"]
+    raise err
+
+
 def range_(sess, call, args):
     """range(..., na.rm, finite): the arguments combined as c() combines them (range(9, 10, "5") is "10" "9"),
     then min and max of that; finite = TRUE drops NA, NaN and the infinities from numbers, and is na.rm for
@@ -159,6 +202,11 @@ def range_(sess, call, args):
     from .base import combine
     from .summary import factor_summaries, max_, min_
     from .factors import is_factor
+    from .summary import frame_summaries
+    # (a data frame first: Summary.data.frame's values, then range.default as for any vector; #3149)
+    args = frame_summaries(call, args, "range", ("na.rm", "finite"))
+    # (after the frame: R 4.5.3's range(df, recursive = NULL) is an error, and refused there)
+    args = _range_recursive(call, args)
 
     def classed(v):
         return has_class(v, "Date") or has_class(v, "difftime") or is_factor(v)
@@ -202,14 +250,30 @@ def range_(sess, call, args):
                 drop = fin.data[0] or (nr is not None and nr.data[0])
                 return dates.range_(sess, call, rest + [("na.rm", RVector("logical", [bool(drop)]))])
         return dates.range_(sess, call, args)
-    na_rm = _flag(_arg(args, "na.rm"), "na.rm", call)
     finite = _flag(_arg(args, "finite"), "finite", call)
+    na_arg = _arg(args, "na.rm")
+    plain = na_arg is None or isinstance(na_arg, RVector) and na_arg.type == "logical" and len(na_arg.data) == 1 \
+        and na_arg.data[0] is not None
+    na_rm = _flag(na_arg, "na.rm", call) if plain else None
     vals = [(None, v) for name, v in args if name not in ("na.rm", "finite")]
     x = combine(sess, call, vals) if vals else NULL
     if x is NULL:
         x = RVector("logical", [])
     if not isinstance(x, RVector):
         raise NotSupported("range() of this kind of value")
+    if na_rm is None:
+        # (any other na.rm: numbers go to .rangeNum's if (na.rm), whose condition is if's, R 4.5.3: list() and
+        # logical(0) are "argument is of length zero", list(TRUE, FALSE) "the condition has length > 1", list(TRUE)
+        # not interpretable, 1 and "T" are TRUE; #3149. Logicals and strings go elsewhere: still refused)
+        if finite or x.type not in ("integer", "double") or x.attrs and set(x.attrs) - {"names"}:
+            raise NotSupported("na.rm = other than TRUE or FALSE")
+        from .eval import _condition
+        from .parse import parse
+        try:
+            na_rm = _condition(na_arg, parse("if (na.rm) x <- x[!is.na(x)]")[0])
+        except RError as err:
+            err.frames = ["range", ".rangeNum"]
+            raise
     n = len(x.data)
     # (the combined vector, and the finite copy, held while min and max run)
     with mem.reserve(n, x.type, *([(n, x.type)] if finite else [])):
@@ -244,6 +308,19 @@ def _cumulative(sess, call, args, op):
         # (R's cumulative functions dispatch to Math.factor: its error, in sumfactor (rill-more))
         from .sumfactor import math_error
         raise math_error(op, call)
+    if has_class(x, "Date") or has_class(x, "difftime"):
+        # (Math.Date's and Math.difftime's errors, the argument as written, whatever its name: R 4.5.3,
+        # cumsum(z = as.Date(0)) is 'cumsum not defined for "Date" objects' in Math.Date(z = as.Date(0)); #16668)
+        from .values import Lang, sym
+        if has_class(x, "Date"):
+            err = RError('%s not defined for "Date" objects' % op, Lang(sym("Math.Date"), call.args))
+            err.frames = ["Math.Date"]
+        else:
+            err = RError("'%s' not defined for \"difftime\" objects" % op, Lang(sym("Math.difftime"), call.args))
+            err.frames = ["Math.difftime"]
+        raise err
+    if x.attrs and "class" in x.attrs:
+        raise NotSupported("%s() of a classed value" % op)
     if x.type in ("character", "complex"):
         raise NotSupported("%s() of a %s vector" % (op, x.type))
     n = len(x.data)
