@@ -515,7 +515,8 @@ and counted as absent. `scripts/engine-cache.mjs` keys its builds by the same pa
 Less what no module is built from (`SOURCE_EXCLUDED`, Dec 12 2026): `engine/py`, the native Python module and
 the pure-Python package beside it, but not its `Cargo.toml`, so a `_sagelib` edit no longer makes the pins pending.
 `scripts/test-wasm-source-excluded.mjs`, in the checks job of every ci run, fails, naming the crate and file, if a
-module's crate ever depends on, includes or reads an excluded path.
+module's crate ever depends on, includes or reads an excluded path. Each engine crate's integration tests are left out
+too (section 14).
 `wasm/pins.json` isn't one of them, so committing it keeps the source. Any checkout can tell, with no network and no
 build, which state its pins are in (`pinsState`, `node scripts/wasm-pins.mjs --state`):
 - **current:** they record this commit's own source, so they are its build;
@@ -631,3 +632,30 @@ records the source.
 - unpinned bytes never reach a release;
 - only master's push publishes, and only the App, from master's push, writes a pin.
 
+## 14. A crate's integration tests aren't part of the source (Dec 22 2026)
+
+Every change to an engine crate's integration tests (`engine/<crate>/tests/`) used to change the source, so a pull
+request that only added tests made master's pins pending. Cargo compiles those files only for `cargo test`, never into
+a module.
+
+**The rule, "wasm-source v3"** (`scripts/wasm-modules.mjs`: `SOURCE_EXCLUDED_TESTS`, beside `SOURCE_EXCLUDED`). Each
+source path has an id, whose form depends on the rules and on what git has at the path:
+- nothing there: `-`;
+- a file, or a directory the rules exclude nothing under (`.cargo`, `cloud-core`): its git object id. An empty tree has
+  one too, so it is neither absent nor a listing's hash;
+- a directory the rules exclude something under (`engine`): `less-excluded:` and the sha256 of its recursive listing
+  without the excluded files, even when none is excluded or none is left. So a crate's first test added, or its last
+  one removed, leaves the id as it was.
+
+Excluded means a crate's own `tests/` directory and nothing deeper: `src/tests/` is compiled with its crate and still
+counts. So do `cloud-core/tests/`, examples and benches.
+
+**One implementation.** The DEV deploy's planner (`web/cloud/auto-dev/pins.mjs`) runs this file's own `sourceOf` for a
+commit with the same rule, and calls a commit with any other rule past v1 pending. Its tests compare the two readers on
+explicitly empty trees.
+
+**What keeps it true.** `scripts/test-wasm-source-excluded.mjs`, on every ci run, fails if a file that can be built into
+a module reads anything in a crate's `tests/`: an include, `#[path]`, a `build.rs`, a manifest's path, a symlink or a
+build script. Examples and benches may (five of `engine/group`'s do), and no other file may read those.
+
+The switch changes the source once: master's pins are pending from the merge to the next pin commit.

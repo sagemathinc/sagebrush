@@ -1,20 +1,25 @@
 #!/usr/bin/env node
 // ci: inline (ci.yml)
-// The wasm source leaves out SOURCE_EXCLUDED (scripts/wasm-modules.mjs): engine/py, less its Cargo.toml.  That's only
-// right while no module is built from it, so this holds it to the truth, in the checks job of every ci run:
+// The wasm source leaves out SOURCE_EXCLUDED (scripts/wasm-modules.mjs): engine/py, less its Cargo.toml; and
+// SOURCE_EXCLUDED_TESTS: each engine crate's integration tests, engine/<crate>/tests/.  That's only right while no
+// module is built from them, so this holds it to the truth, in the checks job of every ci run:
 //   1. the module crates: each scripts/build-*.mjs in SOURCE_PATHS names the crate it builds (cargo -p NAME);
 //   2. their dependency closure, from engine/Cargo.lock (every edge, any target or feature: a superset of the build),
 //      has no crate whose directory is an excluded path or under one;
 //   3. no file of a crate in that closure includes or names an excluded path: include_str!/include_bytes!/include!
-//      and #[path] in its .rs files, and any string literal in a build.rs, resolved from where they're read.
+//      and #[path] in its .rs files, and any string literal in a build.rs, resolved from where they're read; nor does
+//      a path or build script in its Cargo.toml, a tracked symlink of the source, or a build script of the modules.
+//      (A crate's tests/ may read tests/, and so may its examples/ and benches/, which no module is built from either:
+//      so no other file may read those two, or it could reach tests/ through them.)
 // A failure names the module crate, the crate and the file, and says to remove the exclusion or the new edge.
 // Then the key itself, in a scratch repository: an edit under engine/py leaves the source (and engine-cache.mjs's
-// key) unchanged, and an edit to engine/py/Cargo.toml, or to any other engine path, changes it.
+// key) unchanged, and so does one under a crate's tests/; an edit to engine/py/Cargo.toml, or to any other engine path,
+// changes it.  And the ids of trees git can hold but no checkout has: empty ones.
 import { execFileSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, readlinkSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, normalize, posix } from "node:path";
-import { ROOT, SOURCE_EXCLUDED, SOURCE_PATHS, sourceOf } from "./wasm-modules.mjs";
+import { ROOT, SOURCE_EXCLUDED, SOURCE_PATHS, SOURCE_RULES, inCrateTests, sourceIds, sourceOf, sourcePathspecs, sourceRulesOf } from "./wasm-modules.mjs";
 import { sourceKey } from "./engine-cache.mjs";
 
 let failed = 0;
@@ -54,13 +59,30 @@ export function closure(lock, roots) {
   return via;
 }
 // A path (repository-relative, posix) under an exclusion and not one of its kept files: that exclusion, else null.
+// (a crate's tests/ directory itself counts: a build.rs could list it)
 export function excludedBy(path, excluded = SOURCE_EXCLUDED) {
   const p = posix.normalize(path).replace(/\/$/, "");
   for (const x of excluded) {
     if (p === x.path) return x;
     if (p.startsWith(x.path + "/") && !x.keep.includes(p.slice(x.path.length + 1))) return x;
   }
+  if (inCrateTests(`${p}/x`)) return { path: p.split("/").slice(0, 3).join("/"), keep: [] };
   return null;
+}
+// A file cargo builds only as an example or a bench, engine/<crate>/examples/ or benches/: in no module.
+export const isExample = (path) => /^engine\/[^/]+\/(?:examples|benches)(?:\/|$)/.test(posix.normalize(path));
+// The paths a Cargo.toml builds or depends on (path = "...", build = "..."), repository-relative, but not those of its
+// tests, examples and benches, nor its dev-dependencies': none of them is built for a module.
+export function manifestReads(text, dir) {
+  const out = [];
+  let section = "";
+  for (const line of text.split("\n")) {
+    const s = /^\s*(\[[^\]]*\]+)/.exec(line);
+    if (s) section = s[1].replace(/\s/g, "");
+    if (/^\s*#/.test(line) || /^\[\[(?:test|example|bench)\]\]$|dev-dependencies/.test(section)) continue;
+    for (const m of line.matchAll(/\b(?:path|build)\s*=\s*(?:"([^"]*)"|'([^']*)')/g)) out.push(posix.normalize(posix.join(dir, m[1] ?? m[2])));
+  }
+  return out;
 }
 // The paths a source file may read, repository-relative, from its string literals ("...", r"...", r#"..."#), each
 // resolved from the file's directory and from the crate's (include!/#[path] read from the first, a build.rs and
@@ -226,6 +248,18 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
   const lits = literals(tricky + '\nconst P: &str = include_str!("../../py/x.json");');
   ok(lits.at(-1) === "../../py/x.json" && lits.includes('raw " bytes') && lits.includes("cstr") && lits.includes('by\\"tes') && !lits.some((l) => /comment|still/.test(l)),
     `planted: escaped and quote char literals, lifetimes, labels, comments with quotes, raw/byte/C strings don't hide a later literal (${JSON.stringify(lits)})`);
+  // (each crate's tests/)
+  ok(excludedBy("engine/arith/tests/a.rs") && excludedBy("engine/arith/tests") && excludedBy("engine/arith/tests/data/x.txt") && !excludedBy("engine/arith/src/tests/a.rs") && !excludedBy("engine/arith/src/tests.rs") && !excludedBy("engine/tests/src/a.rs") && !excludedBy("engine/arith/testsx/a.rs") && !excludedBy("cloud-core/tests/a.rs"),
+    "planted: excludedBy takes engine/<crate>/tests and below, but not src/tests, a crate named tests, testsx, or cloud-core/tests");
+  const reads = (file, text) => readsOf(file, text, "engine/arith").some((p) => excludedBy(p));
+  ok(reads("engine/arith/src/lib.rs", 'const T: &str = include_str!("../tests/data/a.txt");') && reads("engine/arith/src/a/b.rs", '#[path = "../../tests/common.rs"] mod common;') &&
+    reads("engine/arith/src/lib.rs", 'static B: &[u8] = include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/tests/a.bin"));') && reads("engine/arith/src/lib.rs", 'include!("../../group/tests/t.rs");') && reads("engine/arith/build.rs", 'println!("cargo:rerun-if-changed=tests/a.txt");'),
+    "planted: include_str!, #[path], include_bytes! via CARGO_MANIFEST_DIR, a sibling crate's include!, and a build.rs, each into a tests/, are caught");
+  const own = [{ path: "engine/arith/tests", keep: [] }];
+  ok(piecesOf("engine/arith/build.rs", 'let p = dir.join("tests");', own).length > 0 && piecesOf("engine/arith/src/lib.rs", 'mod tests { const S: &str = "tests"; }', own).length === 0, "planted: a build.rs joining \"tests\" is caught; the word in a source file isn't");
+  const toml = '[package]\nbuild = "tests/build.rs"\n[lib]\npath = "src/lib.rs"\n[[test]]\npath = "tests/a.rs"\n[dev-dependencies]\nh = { path = "tests/helper" }\n[dependencies]\nk = { path = "../group/tests/k" }\n';
+  ok(manifestReads(toml, "engine/arith").filter((p) => excludedBy(p)).join() === "engine/arith/tests/build.rs,engine/group/tests/k", "planted: a manifest's build script or dependency in a tests/ is caught; its [[test]] and dev-dependencies aren't");
+  ok(isExample("engine/group/examples/a.rs") && isExample("engine/group/benches") && !isExample("engine/group/src/examples/a.rs"), "planted: isExample takes a crate's own examples/ and benches/ only");
   ok(packageName("[package]\nname = 'matrix-shared'\n") === "matrix-shared" && packageName('[package]\nname = "a"\n') === "a" && packageName("[workspace]\n") === null, "planted: a manifest's name is read with either quote");
   ok(builtCrate('execFileSync("cargo", ["build", "--release", "-p", "sagebrush-web", "--target"])') === "sagebrush-web" && builtCrate("no cargo here") === null, "planted: builtCrate reads -p NAME");
 }
@@ -267,27 +301,43 @@ for (const n of pathCrates) {
 ok(edges === 0, "no module crate depends on an excluded crate");
 
 let reads = 0, files = 0;
-for (const n of pathCrates) {
-  const dir = dirOf.get(n);
+// (cloud-core/ is a crate of its own, outside engine/'s workspace and lock file: its files are read the same way)
+const scanned = [...pathCrates.map((n) => ({ n, dir: dirOf.get(n), via: reach.get(n).join(" -> ") })), { n: "sagebrush-cloud-core", dir: "cloud-core", via: "sagebrush-cloud-core" }];
+const bad = (what, p, x) => {
+  reads++;
+  ok(false, `${what} reads ${p}, but scripts/wasm-modules.mjs takes ${x.path} out of the wasm source: remove that exclusion, or the read`);
+};
+for (const { n, dir, via } of scanned) {
+  for (const p of manifestReads(readFileSync(join(ROOT, dir, "Cargo.toml"), "utf8"), dir)) if (excludedBy(p)) bad(`${dir}/Cargo.toml (built into a module via ${via})`, p, excludedBy(p));
   for (const f of git(ROOT, "ls-files", "--", `${dir}/*.rs`, `${dir}/**/*.rs`).split("\n").filter(Boolean)) {
     // (a nested crate's files belong to it: it's checked when it's in the closure)
     const owner = [...dirOf.values()].filter((d) => f.startsWith(d + "/")).sort((a, b) => b.length - a.length)[0];
-    if (owner !== dir) continue;
+    if ((owner ?? dir) !== dir) continue;
+    if (inCrateTests(f)) continue; // (out of the source itself, and in no module unless a file read here reads it)
     files++;
+    const example = isExample(f);
     const text = readFileSync(join(ROOT, f), "utf8");
-    for (const { lit, x } of piecesOf(f, text)) {
+    for (const { lit, x } of piecesOf(f, text, example ? SOURCE_EXCLUDED : [...SOURCE_EXCLUDED, { path: `${dir}/tests`, keep: [] }])) {
       reads++;
-      ok(false, `${f} (crate ${n}, built into a module via ${reach.get(n).join(" -> ")}) names a piece of ${x.path} in the literal ${JSON.stringify(lit)}, but SOURCE_EXCLUDED in scripts/wasm-modules.mjs takes ${x.path} out of the wasm source: remove that exclusion, or the read`);
+      ok(false, `${f} (crate ${n}, built into a module via ${via}) names a piece of ${x.path} in the literal ${JSON.stringify(lit)}, but SOURCE_EXCLUDED in scripts/wasm-modules.mjs takes ${x.path} out of the wasm source: remove that exclusion, or the read`);
     }
     for (const p of readsOf(f, text, dir)) {
       const x = excludedBy(p);
-      if (x) {
+      if (x && !(example && inCrateTests(`${p}/x`))) bad(`${f} (crate ${n}, built into a module via ${via})`, p, x);
+      if (!example && isExample(p)) {
         reads++;
-        ok(false, `${f} (crate ${n}, built into a module via ${reach.get(n).join(" -> ")}) reads ${p}, but SOURCE_EXCLUDED in scripts/wasm-modules.mjs takes ${x.path} out of the wasm source: remove that exclusion, or the read`);
+        ok(false, `${f} (crate ${n}, built into a module via ${via}) reads ${p}, a crate's examples/ or benches/, whose own reads of tests/ this check allows: move what it reads`);
       }
     }
   }
 }
+// (cargo and the build scripts read a link's target)
+for (const l of git(ROOT, "ls-files", "-s", "-z", "--", ...SOURCE_PATHS).split("\0").filter((l) => l.startsWith("120000 "))) {
+  const f = l.slice(l.indexOf("\t") + 1), p = posix.join(posix.dirname(f), readlinkSync(join(ROOT, f)));
+  if (!excludedBy(f) && excludedBy(p)) bad(`${f} (a symlink)`, p, excludedBy(p));
+}
+for (const s of SOURCE_PATHS.filter((p) => p.startsWith("scripts/")))
+  if (/(?:^|[/"'`])tests(?:[/"'`]|$)/m.test(readFileSync(join(ROOT, s), "utf8"))) bad(s, "a tests/ directory", { path: "engine/<crate>/tests" });
 ok(reads === 0, `no file of the modules' crates reads an excluded path (${files} files)`);
 
 // --- the key, in a scratch repository ---
@@ -328,6 +378,61 @@ ok(reads === 0, `no file of the modules' crates reads an excluded path (${files}
     const quoted = sourceOf(repo);
     git(repo, "config", "core.quotePath", "false");
     ok(sourceOf(repo) === quoted, "core.quotePath doesn't change the source (Codex #13115 r1)");
+
+    // each crate's tests/ (SOURCE_EXCLUDED_TESTS)
+    const all = (msg) => { git(repo, "add", "-A"); git(repo, "commit", "-qm", msg); return sourceOf(repo); };
+    const s0 = sourceOf(repo), k0 = sourceKey(repo, {});
+    put("engine/arith/tests/deep/t.rs", "// t\n");
+    ok(sourceKey(repo, {}).key === k0.key && !sourceKey(repo, {}).dirty, "engine-cache: an untracked file in a crate's tests/ leaves the key and the clean state alone");
+    ok(git(repo, "status", "--porcelain", "--", ...sourcePathspecs(repo)) === "", "...and git status over the source's pathspecs (wasm-pins.mjs --from-local) shows nothing");
+    ok(all("first tests/") === s0, "a crate's first tests/ leaves the source unchanged (none was excluded before)");
+    put("engine/arith/tests/deep/t.rs", "// t2\n");
+    ok(sourceKey(repo, {}).key === k0.key && !sourceKey(repo, {}).dirty, "engine-cache: an uncommitted edit there leaves them alone too");
+    ok(all("edit a test") === s0, "a committed edit there leaves the source unchanged");
+    const withTests = git(repo, "rev-parse", "HEAD");
+    rmSync(join(repo, "engine/arith/tests"), { recursive: true });
+    ok(all("no tests/") === s0, "the last tests/ removed leaves it unchanged");
+    put("engine/arith/src/lib.rs", "pub fn b() {}\n");
+    ok(sourceKey(repo, {}).dirty, "engine-cache: an uncommitted edit to the crate's src counts");
+    let last = s0;
+    for (const [p, what] of [["engine/arith/src/lib.rs", "an edit to a crate's src/"], ["engine/arith/src/tests/a.rs", "a tests/ inside src/ (compiled with its crate)"], ["engine/tests", "a file named engine/tests"],
+      ["engine/arith/tests", "a FILE named engine/<crate>/tests"], ["engine/arith/examples/e.rs", "a crate's example"], ["cloud-core/tests/a.rs", "cloud-core's tests (not an engine crate)"]]) {
+      put(p, "// changed\n");
+      const s = all(what);
+      ok(s !== last, `${what} changes the source`);
+      last = s;
+    }
+
+    // Trees git can hold but no index or checkout can: explicitly empty ones, built with mktree.  An id depends on the
+    // rules and on what is at the path, never on whether its listing is empty.
+    const mktree = (lines) => execFileSync("git", ["-C", repo, "mktree", "-z"], { input: lines.map((l) => l + "\0").join(""), encoding: "utf8" }).trim();
+    const EMPTY = mktree([]);
+    // (the tree `tree` with `entry`, "<mode> <type> <id>" or null for none, at `path`)
+    const graft = (tree, path, entry) => {
+      const [name, ...rest] = path.split("/");
+      const lines = tree ? git(repo, "ls-tree", "-z", tree).split("\0").filter(Boolean) : [];
+      const sub = /^040000 tree ([0-9a-f]+)\t/.exec(lines.find((l) => l.endsWith(`\t${name}`)) ?? "")?.[1];
+      const now = rest.length ? `040000 tree ${graft(sub, rest.join("/"), entry)}` : entry;
+      return mktree([...lines.filter((l) => !l.endsWith(`\t${name}`)), ...(now ? [`${now}\t${name}`] : [])]);
+    };
+    const at = (path, entry, from = withTests) => git(repo, "commit-tree", "-m", path, graft(git(repo, "rev-parse", `${from}^{tree}`), path, entry));
+    const idOf = (rev, p) => sourceIds(repo, rev)[SOURCE_PATHS.indexOf(p)];
+    const empty = `040000 tree ${EMPTY}`, blob = git(repo, "rev-parse", `${withTests}:scripts/build-engine.mjs`);
+    const cargo = at(".cargo", empty);
+    ok(git(repo, "ls-tree", cargo, "--", ".cargo") !== "" && git(repo, "ls-tree", "-r", cargo, "--", ".cargo") === "", "the fixture: .cargo is in the commit, an explicitly empty tree");
+    ok(idOf(cargo, ".cargo") === EMPTY && idOf(withTests, ".cargo") === "-", "an empty tree the rules exclude nothing under has its object id, not a listing's hash, and isn't absent");
+    ok(sourceOf(repo, at("engine/arith/tests", empty)) === s0, "a crate's tests/ as an empty tree leaves the source unchanged");
+    ok(sourceOf(repo, at("engine/new/tests", `040000 tree ${git(repo, "rev-parse", `${withTests}:engine/arith/tests`)}`)) === s0, "a crate directory holding only tests/ (a tree left empty) leaves it unchanged");
+    const noEngine = at("engine", null), emptyEngine = at("engine", empty), onlyTests = at("engine/arith/tests/t.rs", `100644 blob ${blob}`, noEngine);
+    ok(/^less-excluded:/.test(idOf(emptyEngine, "engine")) && idOf(emptyEngine, "engine") === idOf(onlyTests, "engine"), "engine/ empty and engine/ left empty by the exclusion have the same id, a listing's hash");
+    ok(idOf(noEngine, "engine") === "-" && idOf(at("engine", `100644 blob ${blob}`), "engine") === blob, "...which is neither an absent engine's (-) nor a file's (its object id)");
+
+    // the rules read as data (wasm-pins.mjs --pending-age hashes a pins commit's source by its own rules)
+    const text = readFileSync(join(ROOT, "scripts", "wasm-modules.mjs"), "utf8"), line = /^export const SOURCE_EXCLUDED_TESTS = .*$/m;
+    ok(JSON.stringify(sourceRulesOf(text)) === JSON.stringify({ modules: SOURCE_RULES.modules, paths: SOURCE_RULES.paths, excluded: SOURCE_RULES.excluded, tests: SOURCE_RULES.tests, version: SOURCE_RULES.version }), "this file's rules, read as data, are the ones it runs");
+    const v2 = sourceRulesOf(text.replace(line, "").replace('"wasm-source v3"', '"wasm-source v2"'));
+    ok(v2?.version === "wasm-source v2" && v2.tests.length === 0 && sourceOf(repo, withTests, v2) !== sourceOf(repo, `${withTests}~1`, v2), "under v2's rules, a test edit still changes the source, as it did when v2's pins were written");
+    ok(sourceRulesOf(text.replace(line, "export const SOURCE_EXCLUDED_TESTS = [somewhere];")) === null, "a tests rule that can't be read exactly is no rule");
   } finally {
     rmSync(repo, { recursive: true, force: true });
   }
