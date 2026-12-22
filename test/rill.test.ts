@@ -1949,9 +1949,9 @@ with tempfile.TemporaryDirectory() as d:
         except KeyboardInterrupt:
             pass
         conns.os.write = short
-        for code in ['cat("done", file = f)', 'close(f)']:
-            assert run(code, ample)[0] == 0 and len(requests) == 1
-            assert not requests[0] & (os.O_CREAT | os.O_TRUNC)
+        assert run('cat("done", file = f)', ample)[0] == 0 and len(requests) == 1
+        assert not requests[0] & (os.O_CREAT | os.O_TRUNC)
+        assert run('close(f)', ample)[0] == 0 and not requests  # (nothing is left to write)
     finally:
         conns.os.open, conns.os.close, conns.os.write = real_open, real_close, real_write
 print(json.dumps(rows))
