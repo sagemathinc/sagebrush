@@ -24,3 +24,20 @@ for x, d in (([0, 1, 0, 1, 0, 1, 0], 3), ([0, 1, 0, 1, 0, 1, 0, 1, 0], 5), ([0, 
     "[5, 13, 21]",
   ].join("\n") + "\n");
 });
+
+// A prominence below 0 for a peak at the first or last sample: SciPy 1.18.1 interpolates with the sample before or after
+// x, reading outside its buffer, so its answer is whatever is there.  Sagebrush's crossing on that side of the peak (the
+// right one at the first sample, the left one at the last) is the peak's own sample.
+test("peak_widths, a prominence below 0 at either end of x: nothing outside x is read", () => {
+  const got = py(`
+import numpy as np
+from scipy.signal import peak_widths
+for x, peak in (([2, 1, 0], 0), ([0, 1, 2], 2), ([1], 0)):
+    print([a.tolist() for a in peak_widths(x, [peak], prominence_data=(np.array([-1.0]), np.array([0]), np.array([len(x) - 1])))])
+`);
+  assert.equal(got, [
+    "[[0.5], [2.5], [-0.5], [0.0]]",
+    "[[0.5], [2.5], [2.0], [2.5]]",
+    "[[0.0], [1.5], [0.0], [0.0]]",
+  ].join("\n") + "\n");
+});

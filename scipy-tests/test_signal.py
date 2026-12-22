@@ -285,6 +285,18 @@ show("data-left-memoryview-q", lambda: peak_widths([0, 2, 0], [1], prominence_da
 show("data-left-none", lambda: peak_widths([0, 2, 0], [1], prominence_data=(np.array([2.0]), None, R)))
 show("data-right-list", lambda: peak_widths([0, 2, 0], [1], prominence_data=(np.array([2.0]), L, [2])))
 
+# A prominence below 0: the height is above the peak, and a neighbour as high
+# as the peak is no crossing.  (A peak at either end of x is not here: SciPy
+# reads outside x.  test/scipy-signal-ties.test.ts has those.)
+for name, x, peak, prominence in (("steep", [0, 2, 0], 1, -1.0), ("flat", [1, 1, 1], 1, -1.0),
+                                  ("flat-left", [1, 1, 0], 1, -1.0), ("flat-right", [0, 1, 1], 1, -1.0),
+                                  ("valley", [5, 1, 3], 1, -1.0), ("plateau", [0, 2, 2, 2, 0], 2, -3.0),
+                                  ("tiny", [0, 10, 0], 1, -4.0), ("minus-inf", [1, 1, 1], 1, -np.inf),
+                                  ("nan", [1, 1, 1], 1, np.nan), ("inf-sides", [np.inf, 1, np.inf], 1, -1.0),
+                                  ("inf-all", [-np.inf] * 3, 1, -1.0)):
+    show("data-below-0-" + name, lambda: peak_widths(x, [peak], prominence_data=(
+        np.array([prominence]), np.array([0]), np.array([len(x) - 1]))))
+
 # The warning's class, as SciPy names it
 with warnings.catch_warnings(record=True) as ws:
     warnings.simplefilter("always")

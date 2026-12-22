@@ -278,13 +278,6 @@ def _peak_prominences(x, peaks, wlen):
             np.array(right_bases, dtype=np.intp))
 
 
-def _div(a, b):
-    # (a C double's division: by zero, an infinity or NaN)
-    if b == 0:
-        return _math.nan if a == 0 or a != a else _math.copysign(_math.inf, a) * _math.copysign(1.0, b)
-    return a / b
-
-
 def _peak_widths(x, peaks, rel_height, *prominence_data):
     rel_height = _real(rel_height)
     if len(prominence_data) != 3:
@@ -308,14 +301,17 @@ def _peak_widths(x, peaks, rel_height, *prominence_data):
         while i_min < i and height < xs[i]:
             i -= 1
         left_ip = float(i)
-        if xs[i] < height:
-            left_ip += _div(height - xs[i], xs[i + 1] - xs[i])
+        # (a prominence below 0 puts the height above the peak: a neighbour as
+        # high as the peak is no crossing, and one outside x, where SciPy reads
+        # past the end of its buffer, isn't there)
+        if xs[i] < height and i + 1 < n and xs[i + 1] != xs[i]:
+            left_ip += (height - xs[i]) / (xs[i + 1] - xs[i])
         i = peak
         while i < i_max and height < xs[i]:
             i += 1
         right_ip = float(i)
-        if xs[i] < height:
-            right_ip -= _div(height - xs[i], xs[i - 1] - xs[i])
+        if xs[i] < height and 0 < i and xs[i - 1] != xs[i]:
+            right_ip -= (height - xs[i]) / (xs[i - 1] - xs[i])
         width = right_ip - left_ip
         if width == 0:
             show_warning = True
