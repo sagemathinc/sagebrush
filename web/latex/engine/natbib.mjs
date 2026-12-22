@@ -17,20 +17,31 @@ export function install(R, { esc, htmlPlain, TAG_MARK }) {
 class Natbib {
   // (what natbib's citations need of the whole document, read once: its first \bibliographystyle; whether every
   //  \bibitem of every list has a natbib label (one without, and natbib numbers them all); and each key's first citation,
-  //  in the order TeX sets them (a footnote's where it stands, one in math too, a title's where \maketitle prints it, or
-  //  nowhere): longnamesfirst names every author there)
+  //  in the order TeX sets them (a footnote's where it stands, one in math too, a title's where the first \maketitle prints
+  //  it, or nowhere): longnamesfirst names every author there)
   natScan() {
     if (this.natDoc) return this.natDoc;
     const d = { style: null, ay: true }, seen = new Set(), title = new Map();
-    const walk = (nodes) => {
+    // (a citation, its keys' first ones marked)
+    const cite = (n) => { const first = n.key.split(",").map((k) => k.trim()).filter((k) => k && !seen.has(k)); for (const k of first) seen.add(k); if (first.length) n.first = first; };
+    // (late: null where text is set; a title's field when it is given, false, read for its lists and style only; when it
+    //  is printed, a list, of the \thanks notes met, set after the whole title)
+    const walk = (nodes, late = null) => {
       for (let i = 0; i < nodes.length; i++) {
         const n = nodes[i], cs = this.csName(n);
         if (cs === "bibliographystyle") d.style ??= this.str(this.arg(nodes, i)[0]).trim();
-        else if (FIELDS.includes(cs)) { const [a, j] = this.arg(nodes, this.opt(nodes, i)[1]); title.set(cs, cs === "author" ? [...(title.get(cs) || []), ...a] : a); i = Math.max(i, j); }
-        else if (cs === "maketitle" || cs === "titlepage") for (const f of FIELDS) walk(title.get(f) || []);
-        else if (n.t === "R" && /^cite/.test(n.cmd)) { const first = n.key.split(",").map((k) => k.trim()).filter((k) => k && !seen.has(k)); for (const k of first) seen.add(k); if (first.length) n.first = first; }
+        else if (late === null && FIELDS.includes(cs)) {
+          const [a, j] = this.arg(nodes, this.opt(nodes, i)[1]);
+          walk(a, false);
+          if (cs === "author" && title.has(cs)) title.get(cs).push(a); else title.set(cs, [a]);
+          i = Math.max(i, j);
+        } else if (late === null && (cs === "maketitle" || cs === "titlepage")) {
+          const fields = FIELDS.flatMap((f) => title.get(f) || []), notes = []; title.clear();
+          for (const a of fields) walk(a, notes);
+          for (const k of notes) walk(k, []);
+        } else if (n.t === "R" && late !== false && /^cite/.test(n.cmd)) cite(n);
         if (n.t === "e" && n.env === "thebibliography") n.kids.forEach((k, m) => { if (d.ay && this.csName(k) === "bibitem") { const o = this.opt(n.kids, m)[0]; d.ay = !!o && !!this.ayLabel(o); } });
-        if (n.kids) walk(n.kids);
+        if (n.kids) { if (n.cmd === "thanks" && late) late.push(n.kids); else walk(n.kids, late); }
       }
     };
     walk(this.nodes);
@@ -41,8 +52,13 @@ class Natbib {
   //  round, semicolon over comma. Without a bracket or separator option, or numbers, \bibliographystyle's punctuation,
   //  except under aastex and elsarticle)
   natOpts(opt) {
+    // (loaded twice, or by the class first: the first time counts; and not after a list, where LaTeX stops at it)
+    if (this.nat || this.bib.size) return;
+    // (these classes load it before the document does, with their own options)
+    const set = /^(revtex4-[12]|acmart)$/.test(this.cls) && !/natbib\s*=\s*\{?false/.test(this.clsOpt);
+    if (set) opt = "numbers"; else if (this.cls === "achemso") opt = "numbers,super";
     const aas = /^aastex/.test(this.cls || ""), names = (s) => String(s || "").split(",").map((x) => x.trim());
-    const o = new Set([...names(opt), ...names(this.clsOpt).filter((x) => !aas || x === "longnamesfirst")]), has = (...xs) => xs.some((x) => o.has(x));
+    const o = new Set([...names(opt), ...names(this.clsOpt).filter((x) => !(aas || set) || x === "longnamesfirst")]), has = (...xs) => xs.some((x) => o.has(x));
     const doc = this.natScan(), num = !has("authoryear") && has("numbers"), sup = !has("authoryear") && has("super");
     const br = has("curly") ? "{}" : has("angle") ? "<>" : has("square") ? "[]" : has("round") ? "()" : "", semi = has("colon", "semicolon"), comma = !semi && (has("comma") || num);
     const nat = this.nat = { numbers: num || sup, sup, sort: has("sort", "sort&compress"), compress: has("compress", "sort&compress"), lnf: has("longnamesfirst"),
@@ -53,7 +69,8 @@ class Natbib {
   // (a \bibitem's natbib label, its parts as HTML; null if it isn't natbib's)
   natLabel(o, ctx) {
     const L = this.ayLabel(o), h = (ns) => this.inline(ns, ctx);
-    if (!L) return null;
+    // (none in author-year citations: a list the scan didn't find, in a command's argument that is drawn)
+    if (!L) { const t = this.nat.ay ? h(o) : ""; return this.nat.ay ? { short: t, long: t, year: "", y: "" } : null; }
     const short = h(L.short);
     return { short, long: L.long ? h(L.long) : short, year: h(L.year), y: L.y };
   }
@@ -112,22 +129,33 @@ class Natbib {
       return who + (pre ? " " + up(bo) : "") + g.items.map((b, i) => pre + up((i === 0 && !pre ? bo : "") + link(b) + (i === end && !note ? bc : ""))).join(pre ? ", " : ",") + (note ? note + up(bc) : "");
     }).join(supSep + " ");
   }
-  // (a natbib label, \bibitem[Jones et~al.(1990)Jones, Baker, and Williams]{k}: the short form before its "(", the year
-  //  inside (natbib's \natexlab{a} its letter, 1990a), the long form after (none, or {}: the short); a label that is one group,
-  //  [{Lone(2001)}], read inside it. Null if it has no "(Year)": not natbib's)
+  // (a label with an author and a year, its parts: natbib's, \bibitem[Jones et~al.(1990)Jones, Baker, and Williams]{k}, the
+  //  short form before its "(", the year inside (natbib's \natexlab{a} its letter, 1990a), the long form after (none, or
+  //  {}: the short); apalike's, [Jones et~al., 1990], at its first comma with a space after; chicago's and others',
+  //  [\protect\citeauthoryear{long}{short}{1990}] or {short}{1990}, and \citename{Jones, }1990. One that is a single group,
+  //  [{Lone(2001)}], is read inside it. Null: no year in it, LaTeX's own label)
   ayLabel(o) {
-    const solid = o.filter((n) => !this.isSp(n));
-    if (solid.length === 1 && solid[0].t === "g") o = solid[0].kids;
+    const solid = o.filter((n) => !this.isSp(n) && this.csName(n) !== "protect");
+    if (solid.length === 1 && solid[0].t === "g") return this.ayLabel(solid[0].kids);
+    const text = (ns) => this.str(ns).replace(/[{}~\s]/g, ""), cs = this.csName(solid[0]), args = [];
+    // (\natexlab{a}, its argument in its place, the .bbl's \providecommand{\natexlab}[1]{#1})
+    const unlab = (ns) => { const out = []; for (let k = 0; k < ns.length; k++) { const n = ns[k]; if (this.csName(n) === "natexlab") continue; out.push(n.t === "g" ? Object.assign({}, n, { kids: unlab(n.kids) }) : n); } return out; };
+    const parts = (short, year, long = null) => { year = unlab(year); return { short, year, long: long && text(long) ? long : null, y: text(year) }; };
+    while (args.length < 3 && solid[args.length + 1]?.t === "g") args.push(solid[args.length + 1].kids);
+    if (cs === "citeauthoryear" || cs === "astroncite") return args.length === 3 ? parts(args[1], args[2], args[0]) : args.length === 2 ? parts(...args) : null;
+    if (cs === "citename") { if (!args.length) return null; o = [...args[0], ...o.slice(o.indexOf(solid[1]) + 1)]; }
     const i = o.findIndex((n) => this.isChar(n, 40));
     // (an empty short form, [(1999)], is natbib's too: "(, 1999)", as pdflatex's)
-    if (i < 0) return null;
+    if (i < 0) {
+      const comma = (from) => o.findIndex((n, k) => k >= from && this.isChar(n, 44) && k + 1 < o.length && this.isSp(o[k + 1])), a = comma(0);
+      if (a < 0) return null;
+      const b = comma(a + 1), year = o.slice(a + 2, b < 0 ? o.length : b);
+      return text(year) ? parts(o.slice(0, a), year) : null;
+    }
     let d = 0, j = -1;
     for (let k = i + 1; k < o.length && j < 0; k++) { if (this.isChar(o[k], 40)) d++; else if (this.isChar(o[k], 41)) { if (d === 0) j = k; else d--; } }
     if (j < 0) return null;
-    // (\natexlab{a}, its argument in its place, the .bbl's \providecommand{\natexlab}[1]{#1})
-    const unlab = (ns) => { const out = []; for (let k = 0; k < ns.length; k++) { const n = ns[k]; if (this.csName(n) === "natexlab") continue; out.push(n.t === "g" ? Object.assign({}, n, { kids: unlab(n.kids) }) : n); } return out; };
-    const year = unlab(o.slice(i + 1, j));
-    return { short: o.slice(0, i), year, long: o.slice(j + 1).filter((n) => n.t === "g" ? this.str(n.kids).trim() : !this.isSp(n)).length ? o.slice(j + 1) : null, y: this.str(year).replace(/[{}\s]/g, "") };
+    return parts(o.slice(0, i), o.slice(i + 1, j), o.slice(j + 1));
   }
   // (natbib's author-year citations, as pdflatex sets them (TeX Live's natbib, round): \citep "(Jones et al., 1990)",
   //  aastex's without the comma, "(Jones et al. 1990)"; several "; "-separated, one author's next ones by year alone,
