@@ -1,8 +1,14 @@
 //! Times of division, dashu's against Newton's reciprocal, 2n by n bits and
 //! unbalanced: where NEWTON_DIV_BITS comes from.
+#[cfg(not(feature = "num-backend"))]
 use dashu_base::DivRem;
+#[cfg(not(feature = "num-backend"))]
 use dashu_int::UBig;
+#[cfg(not(feature = "num-backend"))]
 use std::{hint::black_box, time::Instant};
+#[cfg(feature = "num-backend")]
+fn main() {}
+#[cfg(not(feature = "num-backend"))]
 fn main() {
     let mut s = 0x2545_F491_4F6C_DD1Du64;
     let mut random = |bits: usize| {

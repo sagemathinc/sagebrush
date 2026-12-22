@@ -37,6 +37,8 @@ fn random_sizes() {
     }
     let d = random(70_001, &mut s);
     check(&random(1_000_003, &mut s), &d, "many blocks");
+    // (a run of zero words inside the dividend, so inside the quotient too)
+    check(&((random(80_000, &mut s) << 900_000) + random(500, &mut s)), &d, "zero words");
 }
 
 #[test]

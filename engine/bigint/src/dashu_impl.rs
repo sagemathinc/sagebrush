@@ -581,21 +581,24 @@ macro_rules! borrowed {
 // a / b and a % b, by Newton's reciprocal when both the divisor and the
 // quotient are huge (crate::newton), else dashu's
 macro_rules! routed {
-    ($by:ident, $a:expr, /, $b:expr) => {{
-        let (a, b) = ($a, $b);
-        match crate::newton::$by(&a, &b) {
-            Some((q, _)) => q,
-            None => a / b,
-        }
-    }};
-    ($by:ident, $a:expr, %, $b:expr) => {{
-        let (a, b) = ($a, $b);
-        match crate::newton::$by(&a, &b) {
-            Some((_, r)) => r,
-            None => a % b,
-        }
-    }};
+    ($by:ident, $a:expr, /, $b:expr) => {
+        if crate::newton::$by::large(&$b) { crate::newton::$by::div_rem(&$a, &$b).0 } else { $a / $b }
+    };
+    ($by:ident, $a:expr, %, $b:expr) => {
+        if crate::newton::$by::large(&$b) { crate::newton::$by::div_rem(&$a, &$b).1 } else { $a % $b }
+    };
     ($by:ident, $a:expr, $op:tt, $b:expr) => { $a $op $b };
+}
+// a /= b and a %= b: the huge ones from a reference, so that a stop inside
+// the division leaves a as it was
+macro_rules! routed_assign {
+    ($by:ident, $a:expr, /, $b:expr) => {
+        if crate::newton::$by::large(&$b) { $a = crate::newton::$by::div_rem(&$a, &$b).0 } else { let a = std::mem::take(&mut $a); $a = a / $b }
+    };
+    ($by:ident, $a:expr, %, $b:expr) => {
+        if crate::newton::$by::large(&$b) { $a = crate::newton::$by::div_rem(&$a, &$b).1 } else { let a = std::mem::take(&mut $a); $a = a % $b }
+    };
+    ($by:ident, $a:expr, $op:tt, $b:expr) => {{ let a = std::mem::take(&mut $a); $a = a $op $b }};
 }
 
 macro_rules! binop {
@@ -634,15 +637,13 @@ macro_rules! binop {
         impl $atr<BigInt> for BigInt {
             #[inline]
             fn $am(&mut self, r: BigInt) {
-                let a = std::mem::take(&mut self.0);
-                self.0 = routed!(signed, a, $op, r.0);
+                routed_assign!(signed, self.0, $op, r.0);
             }
         }
         impl $atr<&BigInt> for BigInt {
             #[inline]
             fn $am(&mut self, r: &BigInt) {
-                let a = std::mem::take(&mut self.0);
-                self.0 = routed!(signed, a, $op, &r.0);
+                routed_assign!(signed, self.0, $op, &r.0);
             }
         }
         binop_prims!($tr, $m, $atr, $am, $op, i8, i16, i32, i64, i128, isize, u8, u16, u32, u64, u128, usize);
@@ -825,15 +826,13 @@ macro_rules! ubinop {
         impl $atr<BigUint> for BigUint {
             #[inline]
             fn $am(&mut self, r: BigUint) {
-                let a = std::mem::take(&mut self.0);
-                self.0 = routed!(unsigned, a, $op, r.0);
+                routed_assign!(unsigned, self.0, $op, r.0);
             }
         }
         impl $atr<&BigUint> for BigUint {
             #[inline]
             fn $am(&mut self, r: &BigUint) {
-                let a = std::mem::take(&mut self.0);
-                self.0 = routed!(unsigned, a, $op, &r.0);
+                routed_assign!(unsigned, self.0, $op, &r.0);
             }
         }
         ubinop_prims!($tr, $m, $atr, $am, $op, u8, u16, u32, u64, u128, usize);
@@ -1087,7 +1086,7 @@ impl num_integer::Integer for BigInt {
         self.div_mod_floor(d).1
     }
     fn div_mod_floor(&self, d: &Self) -> (Self, Self) {
-        let (q, r) = crate::newton::signed(&self.0, &d.0).unwrap_or_else(|| (&self.0).div_rem(&d.0));
+        let (q, r) = if crate::newton::signed::large(&d.0) { crate::newton::signed::div_rem(&self.0, &d.0) } else { (&self.0).div_rem(&d.0) };
         if !r.is_zero() && ((r < IBig::ZERO) != (d.0 < IBig::ZERO)) {
             (BigInt(q - IBig::ONE), BigInt(r + &d.0))
         } else {
@@ -1097,9 +1096,9 @@ impl num_integer::Integer for BigInt {
     #[inline]
     fn div_rem(&self, d: &Self) -> (Self, Self) {
         #[cfg(target_pointer_width = "64")]
-        let (q, r) = crate::newton::signed(&self.0, &d.0).unwrap_or_else(|| crate::short::div_rem(&self.0, &d.0));
+        let (q, r) = if crate::newton::signed::large(&d.0) { crate::newton::signed::div_rem(&self.0, &d.0) } else { crate::short::div_rem(&self.0, &d.0) };
         #[cfg(not(target_pointer_width = "64"))]
-        let (q, r) = crate::newton::signed(&self.0, &d.0).unwrap_or_else(|| (&self.0).div_rem(&d.0));
+        let (q, r) = if crate::newton::signed::large(&d.0) { crate::newton::signed::div_rem(&self.0, &d.0) } else { (&self.0).div_rem(&d.0) };
         (BigInt(q), BigInt(r))
     }
     fn gcd(&self, other: &Self) -> Self {
@@ -1180,7 +1179,7 @@ impl num_integer::Integer for BigUint {
         self.0.bit(0)
     }
     fn div_rem(&self, d: &Self) -> (Self, Self) {
-        let (q, r) = crate::newton::unsigned(&self.0, &d.0).unwrap_or_else(|| (&self.0).div_rem(&d.0));
+        let (q, r) = if crate::newton::unsigned::large(&d.0) { crate::newton::unsigned::div_rem(&self.0, &d.0) } else { (&self.0).div_rem(&d.0) };
         (BigUint(q), BigUint(r))
     }
 }
