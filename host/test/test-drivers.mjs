@@ -47,7 +47,7 @@ const textOf = (ev) => { const by = new Map(); for (const e of ev) if (e.type ==
   ok((await within(t.done)) === "completed" && t.ended, "a turn completes");
   const ty = a.types();
   ok(ty[0] === "turn_started" && ty.includes("turn_info") && ty.at(-1) === "turn_finished" && a.ev.at(-1).outcome === "completed", "its events: turn_started, turn_info, …, turn_finished completed", ty);
-  ok(a.ev.find((e) => e.type === "turn_info")?.model === "stub-model", "turn_info names the model Claude Code says it runs");
+  ok(a.ev.find((e) => e.type === "turn_info")?.model === "claude-opus-5-6", "turn_info names the model Claude Code says it runs (none chosen: the default, by its exact ID)");
   const texts = textOf(a.ev);
   const streamed = [...texts].find(([k]) => k.endsWith("@1")), whole = [...texts].find(([k]) => k.endsWith("@2"));
   ok(streamed?.[1] === "stub reply to: hello there" && whole?.[1] === "stub reply to: hello there" && streamed[0].split("@")[0] === whole[0].split("@")[0], "the reply streamed (revision 1), then the whole message as revision 2 of the same id: shown once", [...texts]);
@@ -63,6 +63,7 @@ const textOf = (ev) => { const by = new Map(); for (const e of ev) if (e.type ==
   const mcpFile = argv[argv.indexOf("--mcp-config") + 1], sysFile = argv[argv.indexOf("--append-system-prompt-file") + 1];
   ok(readFileSync(mcpFile, "utf8").includes("secret-token-123") && (statSync(mcpFile).mode & 0o777) === 0o600 && (statSync(sysFile).mode & 0o777) === 0o600 && (statSync(join(mcpFile, "..")).mode & 0o777) === 0o700, "…they're in files only this user can read (0600, in a 0700 folder)");
   ok(!run1.sbNames.includes("SB_RELAY_TOKEN") && !run1.sbNames.includes("SAGEBRUSH_API_KEY") && run1.sbNames.includes("SB_HOST_NAME"), "the host's own secrets (its relay token, any SB_/SAGEBRUSH_ token or key) are not in the agent's environment; its other settings are", run1.sbNames);
+  ok(argv.filter((x) => x === "--model").length === 1 && argv[argv.indexOf("--model") + 1] === "claude-opus-5-6", "no model chosen: Claude Code is still given an exact one, --model claude-opus-5-6 (never its own alias's choice)", argv);
   ok(run1.cwd === cwd && run1.env.DISABLE_AUTOUPDATER === "1" && argv.includes("--dangerously-skip-permissions") && argv.includes("--include-partial-messages"), "run in the working folder, its own updater off, stream-json with partial messages");
 
   // (the same process for the next turn; a model change restarts it on the same session, resumed)
@@ -72,7 +73,29 @@ const textOf = (ev) => { const by = new Map(); for (const e of ev) if (e.type ==
   opts = { model: "opus", effort: "high" };
   await within(D.turn("c1", "t3", "with opus", collect().emit).done);
   const run2 = logLines().filter((l) => l.argv)[1]?.argv ?? [];
-  ok(run2.includes("--resume") && run2[run2.indexOf("--resume") + 1] === sessions.get("c1").id && run2[run2.indexOf("--model") + 1] === "opus" && run2[run2.indexOf("--effort") + 1] === "high", "another model or thinking level: a new process resuming the same session, with --model and --effort", run2);
+  ok(run2.includes("--resume") && run2[run2.indexOf("--resume") + 1] === sessions.get("c1").id && run2[run2.indexOf("--model") + 1] === "claude-opus-5-6" && run2[run2.indexOf("--effort") + 1] === "high", "another model or thinking level: a new process resuming the same session, with --model (\"opus\" as its exact ID) and --effort", run2);
+  // (the same model by another name: the same exact ID, so the same process; another line's: a new one, with its ID)
+  opts = { model: "claude-opus-5-6", effort: "high" };
+  await within(D.turn("c1", "t3b", "same model, exact", collect().emit).done);
+  ok(logLines().filter((l) => l.argv).length === 2, "\"opus\", then \"claude-opus-5-6\": the same model, the same process");
+  opts = { model: "claude-haiku-4-5", effort: "high" };
+  await within(D.turn("c1", "t3c", "an older haiku", collect().emit).done);
+  const run3 = logLines().filter((l) => l.argv)[2]?.argv ?? [];
+  ok(run3[run3.indexOf("--model") + 1] === "claude-haiku-5-5", "an older ID (claude-haiku-4-5): Claude Code started with its line's current one, --model claude-haiku-5-5", run3);
+  // (Claude Code's own /model switches the process: a model chosen after it ends that process, even with the model it
+  //  was started with, so the next turn starts one on that model; chosen with no /model since, the process is kept)
+  const procs = () => logLines().filter((l) => l.argv).length;
+  D.modelChosen("c1");
+  await within(D.turn("c1", "t3d", "no switch yet", collect().emit).done);
+  ok(procs() === 3, "a model chosen, no /model sent: the same process", procs());
+  await within(D.turn("c1", "t3e", "/model sonnet", collect().emit).done);
+  await within(D.turn("c1", "t3f", "on sonnet", collect().emit).done);
+  ok(procs() === 3, "Claude Code's own /model, nothing chosen since: the same process", procs());
+  D.modelChosen("c1");
+  await within(D.turn("c1", "t3g", "chosen again", collect().emit).done);
+  const run4 = logLines().filter((l) => l.argv)[3]?.argv ?? [];
+  ok(procs() === 4 && run4[run4.indexOf("--resume") + 1] === sessions.get("c1").id && run4[run4.indexOf("--model") + 1] === "claude-haiku-5-5",
+    "…then a model chosen (the same one it started with): a new process, resuming the same session, with --model claude-haiku-5-5", run4);
   opts = {};
 
   // (steering: a second message into a running turn; the turn ends once, after both)

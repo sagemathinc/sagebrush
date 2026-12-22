@@ -23,6 +23,7 @@ import { randomBytes, randomUUID } from "node:crypto";
 import { existsSync, mkdirSync, readdirSync, renameSync } from "node:fs";
 import { join } from "node:path";
 import { ClaudeDriver, type ClaudeOptions } from "../agents/claude.ts";
+import { CLAUDE_MODELS, claudeLine, claudeModel } from "../agents/claude-models.ts";
 import { CodexDriver, type CodexOptions } from "../agents/codex.ts";
 import type { ChatAgent } from "../agents/programs.ts";
 import { OpenModelDriver, type OpenModelOptions } from "../agents/openmodel/driver.ts";
@@ -67,6 +68,11 @@ export type ChatsOptions = {
 };
 
 const newTurnId = () => `t${Date.now().toString(36)}${randomBytes(3).toString("hex")}`;
+/** The model a conversation runs, as its clients see it: a Claude conversation's is always an exact ID, its saved
+ *  model's line's current one, or the default (agents/claude-models.ts), so what's shown is what runs; a Codex or open
+ *  model's conversation's is its saved model, as it is. */
+const modelOf = (meta: Pick<ChatMeta, "agent" | "model">) => (meta.agent === "claude" ? claudeModel(meta.model) : meta.model);
+const shown = (meta: ChatMeta): ChatMeta => (meta.agent === "claude" ? { ...meta, model: modelOf(meta) } : { ...meta });
 
 export class Chats {
   private logs = new Map<string, ConversationLog>();
@@ -204,7 +210,7 @@ export class Chats {
     const o = this.turnOpts.get(chat);
     if (o) return { ...o };
     const m = this.logs.get(chat)?.meta;
-    return { model: m?.model, effort: m?.effort };
+    return { model: m ? modelOf(m) : undefined, effort: m?.effort };
   }
 
   /** A new conversation, on `agent`. */
@@ -217,12 +223,12 @@ export class Chats {
     const meta: ChatMeta = { id, title: title.slice(0, 200), agent, created: now, updated: now, log: LOG_FORMAT, session: randomUUID(), started: false };
     this.open(new ConversationLog(join(this.o.dir, id), meta), true);
     this.o.onList?.();
-    return { ...meta };
+    return shown(meta);
   }
 
   /** Every conversation, the most recently used first, with whether a turn runs and how many messages wait. */
   list() {
-    return [...this.logs.values()].map((l) => ({ ...l.meta, last: l.last, running: this.running.has(l.meta.id), queued: this.queued.get(l.meta.id)?.length ?? 0 }))
+    return [...this.logs.values()].map((l) => ({ ...shown(l.meta), last: l.last, running: this.running.has(l.meta.id), queued: this.queued.get(l.meta.id)?.length ?? 0 }))
       .sort((a, b) => b.updated - a.updated);
   }
   get(id: string): ConversationLog | null { return this.logs.get(id) ?? null; }
@@ -236,28 +242,39 @@ export class Chats {
   }
 
   /** The person's choices for a conversation: a title, a model, a thinking level ("" clears one). Takes effect at the
-   *  next turn (the agent's process restarts on the same session for a new model). */
+   *  next turn (the agent's process restarts on the same session for a new model). A Claude conversation's model is
+   *  kept as its exact ID: its line's current one (an alias or an older ID chosen counts as its line's); one naming no
+   *  Claude line is refused. */
   set(id: string, c: { title?: string; model?: string; effort?: string; agent?: ChatAgent }) {
     if (c.agent === "open" && !this.openModels) throw new Error("this host has no open models");
     const l = this.logs.get(id);
     if (!l) return false;
     // (all or nothing: every choice is checked, then the new meta is written, and only then does it count)
+    const was = l.meta.agent, swap = !!c.agent && c.agent !== was;
+    const claude = (swap ? c.agent : was) === "claude";
+    // (a Claude conversation's model: a whole name of a line only (claude-models.ts), kept as its exact ID, so one of
+    //  Claude Code's own aliases with brackets ("sonnet[1m]") is taken too: it's never saved, or passed on, as it is)
+    const claudeName = claude && !!c.model && !!claudeLine(c.model);
     for (const k of ["model", "effort"] as const) {
+      if (k === "model" && claudeName) continue;
       if (c[k] !== undefined && c[k] !== "" && !validOption(c[k]!)) throw new Error(`${k}: letters, digits and . _ : / - only, at most 64`);
     }
-    const was = l.meta.agent, swap = !!c.agent && c.agent !== was;
+    if (claude && c.model && !claudeName) throw new Error(`model: one of ${CLAUDE_MODELS.map((m) => m.id).join(", ")}`);
     if (swap && this.running.has(id)) throw new Error("a turn is running: interrupt it, or wait, before changing the agent");
     const next: ChatMeta = { ...l.meta };
     for (const k of ["model", "effort"] as const) {
       if (c[k] === undefined) continue;
       if (c[k] === "") delete next[k];
-      else next[k] = c[k];
+      else next[k] = k === "model" && claude ? claudeModel(c[k]) : c[k];
     }
     if (c.title !== undefined) next.title = c.title.slice(0, 200);
     if (swap) next.agent = c.agent!;
     l.saveMeta(next);
     // (another agent for the conversation: the old one's process ends; the new one starts from what's in the log)
     if (swap) { try { this.driver(was).drop(id); } catch {} }
+    // (a Claude model chosen: if Claude Code's own /model switched the running process since it started, it ends, so the
+    //  next turn runs the model chosen, even the one it was started with)
+    else if (claude && c.model !== undefined) this.claude.modelChosen(id);
     this.o.onList?.();
     return true;
   }
@@ -414,7 +431,7 @@ export class Chats {
       }
     };
     const account = this.o.account?.(l.meta) ?? { id: "default" };
-    this.turnOpts.set(chat, { model: l.meta.model, effort: l.meta.effort });
+    this.turnOpts.set(chat, { model: modelOf(l.meta), effort: l.meta.effort });
     // (each message with what was open beside the chat when it was sent: its own note after it)
     let given = msgs.map((x) => this.withNote(l, x.text, x.context)).join("\n\n");
     if (this.o.augment) { const plain = given; try { given = this.o.augment(l.meta, text, plain); } catch (e) { this.o.log?.(`[chats] ${chat}: the message's additions failed (${(e as Error).message}); it's sent as it is`); } }

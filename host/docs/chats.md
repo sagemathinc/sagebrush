@@ -78,13 +78,23 @@ outright. If the move fails, the conversation stays as it was and removing can b
 
 ```
 chat.create {agent: "claude"|"codex", title?}               -> {conversation}
-chat.list {}                                                -> {chats: [meta + last, running, queued]}
+chat.list {}                                                -> {chats: [meta + last, running, queued], claudeModels}
 chat.send {conversation, id, text, steer?}                  -> {state: started|delivered|queued|duplicate}
 chat.events {conversation, after, max?}                     -> {events, last}
 chat.interrupt {conversation}                               -> {interrupted}
 chat.set {conversation, title?, model?, effort?, agent?}    -> {conversation}
 chat.remove {conversation}                                  -> {removed}
 ```
+
+`claudeModels` is the Claude models the host offers, for a client's model menu: `[{id, label, line}]` in menu order,
+the default first (today `{id: "claude-opus-5-6", label: "Opus 5.6", line: "opus"}`, then Fable 5.2, Sonnet 5.6 and
+Haiku 5.5: [agents.md](agents.md)). A Claude conversation's `model`, in `chat.list`, `chat.create` and `chat.set`, is
+always one of their ids, the one it runs: with no model chosen, the default's. `chat.set` keeps a Claude
+conversation's model as its line's exact id (`opus`, `opus[1m]` or `claude-opus-5-5` becomes `claude-opus-5-6`) and
+refuses, with `BAD_PARAMS` and nothing changed, one naming no Claude line: only a whole name counts (a line's alias,
+`opusplan`, `opus[1m]`, `sonnet[1m]`, or an exact Claude ID of a line), never one with a line's name somewhere in it
+(`sonneteer`). A model chosen after Claude Code's own `/model` switched a conversation's running process restarts it on the
+same session, so the next turn runs the model chosen. A Codex or open model's conversation's model is as chosen.
 
 **Notifications to every paired client:**
 - `chat.event {event}`, for each new event;

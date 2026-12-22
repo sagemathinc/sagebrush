@@ -70,6 +70,7 @@ conversations themselves, and their verbs, are in `src/chats/` and `src/verbs/ch
 |---|---|
 | `src/agents/programs.ts`, `pins.json` | which program runs (given, the host's copy, the PATH), and installing the pinned version (sha512, size) |
 | `src/agents/claude.ts` | Claude Code: stream-json, one process per conversation on its session, streaming, steering, artifacts |
+| `src/agents/claude-models.ts` | the Claude models offered (exact IDs, "Opus 5.6"), the newest of each line; a saved alias or older ID read as its line's current one |
 | `src/agents/codex.ts` | Codex: `app-server`, the conversation's thread, steering, rate limits |
 | `src/agents/turn.ts`, `tools.ts` | the turn events' shapes, and tool calls in words |
 | `src/chats/log.ts`, `chats.ts` | conversations: the numbered event log on disk, messages starting, steering or queueing turns ([docs/chats.md](docs/chats.md)) |
