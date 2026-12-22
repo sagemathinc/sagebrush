@@ -46,3 +46,9 @@ euclidean ValueError array must not contain infs or NaNs
 euclidean [inf]
 seuclidean ValueError array must not contain infs or NaNs
 euclidean 5.0
+sqeuclidean inf
+sqeuclidean nan
+sqeuclidean inf
+sqeuclidean inf
+sqeuclidean inf
+mahalanobis inf

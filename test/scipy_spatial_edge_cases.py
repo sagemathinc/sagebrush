@@ -63,3 +63,11 @@ for bad in (nan, inf):
     row("euclidean", lambda: distance.pdist([u, v], "euclidean").tolist())
 row("seuclidean", lambda: float(distance.seuclidean([1, 2], [1, 3], [0, 1])))
 row("euclidean", lambda: float(distance.euclidean([1, 2], [4, 6])))
+
+# Infinite and very large differences.
+row("sqeuclidean", lambda: float(distance.sqeuclidean([1, inf, 2], [0, 0, 0])))
+row("sqeuclidean", lambda: float(distance.sqeuclidean([1, inf, 2], [0, inf, 0])))
+row("sqeuclidean", lambda: float(distance.sqeuclidean([1e200, 1], [0, 0])))
+row("sqeuclidean", lambda: float(distance.sqeuclidean([1, 2, -inf], [0, 0, 0], w=[1, 2, 3])))
+row("sqeuclidean", lambda: float(distance.sqeuclidean(np.r_[np.ones(39), inf], np.zeros(40))))
+row("mahalanobis", lambda: float(distance.mahalanobis([1e200, 1], [0, 0], np.eye(2))))

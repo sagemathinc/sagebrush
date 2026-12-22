@@ -278,6 +278,9 @@ def _fused(a, b, total):
     ah, bh = ca - (ca - a), cb - (cb - b)
     al, bl = a - ah, b - bh
     error = (ah * bh - ab) + ah * bl + al * bh + al * bl
+    # The splitting has no residual for infinities, NaN or values near overflow.
+    if not math.isfinite(error) or not math.isfinite(total + ab):
+        return total + ab
     return math.fsum((total, ab, error))
 
 
