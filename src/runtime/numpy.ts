@@ -9410,17 +9410,8 @@ newBuiltinModule("_numpy", (m) => {
   // ufunc, np.add(a, o) for a + o, which asks its __array_ufunc__; __array_ufunc__ = None defers to its reflected
   // method (NotImplemented), and an in-place operator refuses it. An ndarray, a Python or NumPy scalar or a list is
   // never asked: a type lookup only for other objects)
-  const overrideOf = (o: any): any => {
-    if (o === null || typeof o !== "object" || Array.isArray(o)
-      || (o instanceof NDArray ? Obj.typeOf(o) === A : pyScalar(o, true) !== null)) return undefined;
-    const t = Obj.typeOf(o);
-    const au = Obj.lookupType(t, "__array_ufunc__");
-    if (au !== undefined) return au;
-    // Masked results act like ndarray subclasses: use the ufunc with the original
-    // inputs (and out for in-place), before priority or __array__ can lose the mask.
-    const masked = Obj.lookupType(t, "_masked_ufunc");
-    return masked !== undefined && Obj.isinstance(o, Obj.getattr(Obj.hooks.importModule("numpy"), "_MaskedArray")) ? masked : undefined;
-  };
+  const overrideOf = (o: any): any => (o === null || typeof o !== "object" || Array.isArray(o)
+    || (o instanceof NDArray ? Obj.typeOf(o) === A : pyScalar(o, true) !== null) ? undefined : Obj.lookupType(Obj.typeOf(o), "__array_ufunc__"));
   const viaUfunc = (name: string, args: any[], out?: any) => {
     const f = Obj.getattr(Obj.hooks.importModule("numpy"), name);
     const r = out === undefined ? Obj.callObj(f, args) : Obj.callKw(f, args, ["out"], [tuple([out])]);

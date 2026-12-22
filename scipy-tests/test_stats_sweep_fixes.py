@@ -62,8 +62,49 @@ show("negative", stats.describe([-2**53 - 3, -2**53 - 1]).minmax)
 show("axis", stats.describe(np.array([[1, 4], [-2, 3]], np.int16)).minmax)
 for sample in ([1, 2, np.nan, 4], [np.nan], np.array([[np.nan, 4], [np.nan, 2]], f)):
     for v in stats.describe(sample, nan_policy="omit").minmax:
-        print("masked", type(v).__name__, v.dtype, v.shape, v.tolist(), np.asarray(v.mask).tolist(),
-              v.data.tolist(), v.filled(-1).tolist(), type(v[()]).__name__)
+        # (SciPy's masked array as a plain one, nan where masked: Sagebrush has no numpy.ma)
+        v = v.filled(np.nan)[()] if hasattr(v, "filled") else v
+        print("omitted", type(v).__name__, v.dtype, v.shape, v.tolist())
 
 for cls in (stats.ConstantInputWarning, stats.NearConstantInputWarning, stats.DegenerateDataWarning):
     print(cls.__name__, str(cls()), str(cls(None)), str(cls("custom")), repr(str(cls(""))))
+
+# float32 F tails whose recurrence's prefactor underflows while its sum overflows
+for k, n in ((60, 50), (80, 50), (45, 90), (30, 50)):
+    show("many groups", stats.levene(*[((np.arange(n) - n // 2) * (1. + i)).astype("f4") for i in range(k)]).pvalue)
+
+# samples are converted: strings, booleans, objects; complex ones are refused
+for label, u in (("strings", ["1", "2", "4"]), ("string array", np.array(["1.5", "2", "4e0"])), ("mixed", ["1", 2, 4.5]),
+                 ("booleans", [True, False, True]), ("tuple", (1, 2, 4)), ("range", range(3)), ("words", ["a", "b"]),
+                 ("rows", [["1", "2", "4"], ["2", "3", "7"]]), ("complex", [1 + 1j, 2, 4]),
+                 ("complex64", np.array([1 + 1j, 2, 4], "c8"))):
+    for call in (lambda: stats.ttest_ind(u, [3, 1, 4.5]), lambda: stats.ttest_ind([3, 1, 4.5], u, equal_var=False),
+                 lambda: stats.ttest_ind(u, u, nan_policy="omit")):
+        try:
+            print(label, ["%.10g %.10g" % v for v in zip(*[np.atleast_1d(v) for v in call()])])
+        except Exception as exc:
+            print(label, type(exc).__name__)
+
+# a confidence interval has the samples' type; NaNs dropped slice by slice
+rng = np.random.default_rng(3)
+u, v = rng.normal(size=(6, 9)).astype(f), rng.normal(size=(6, 7)).astype(f) + 1
+gaps, first = u.copy(), u.copy()
+gaps[[1, 1, 2, 4], [0, 3, 5, 5]], first[0, 0], gaps[5] = np.nan, np.nan, np.nan
+for x in (u, gaps, first, gaps.astype(float), u[0], gaps[1]):
+    for policy in ("propagate", "omit"):
+        for alternative in ("two-sided", "less", "greater"):
+            for equal_var in (True, False):
+                r = stats.ttest_ind(x, v if x.ndim > 1 else v[0], axis=-1, nan_policy=policy, alternative=alternative,
+                                    equal_var=equal_var)
+                for w in (*r, r.df, *r.confidence_interval(0.9)):
+                    print("interval", type(w).__name__, w.dtype, ["%.4g" % z for z in np.ravel(w)])
+
+# many binomial tails at once are the ones computed one by one
+b = stats.binom
+for n, p in ((100000, .5), (100000, .01), (2000, .3), (60, .9)):
+    k = np.arange(0, n + 1, max(n // 4000, 1))
+    q = np.linspace(0, 1, 401)
+    for name, w in (("cdf", b.cdf(k, n, p)), ("sf", b.sf(k, n, p)), ("ppf", b.ppf(q, n, p)), ("isf", b.isf(q, n, p))):
+        print("binom", name, n, p, w.size, [float(z).hex() for z in w[w.size * 9 // 20:w.size * 11 // 20:7]], "%.12g" % w.sum())
+k = [0, 29, 30, 49000, 50000, 50100, 99999, 100000]
+print("one by one", b.cdf(k, 100000, .5).tolist() == [b.cdf(i, 100000, .5) for i in k])

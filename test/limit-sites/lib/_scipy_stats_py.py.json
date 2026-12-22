@@ -1,4 +1,9 @@
 {
+ "lib/_scipy_stats_py.py ::  :: @_functools.lru_cache(maxsize=256, typed=True) #0": {
+  "class": "none",
+  "owner": "scipy.stats",
+  "reason": "The size of a cache of Lanczos sums refuses nothing."
+ },
  "lib/_scipy_stats_py.py ::  :: DescribeResult = _namedtuple(\"DescribeResult\", [\"nobs\", \"minmax\", \"mean\", \"variance\", \"skewness\", \"kurtosis\"]) #0": {
   "class": "none",
   "owner": "python",
@@ -9,25 +14,20 @@
   "owner": "python",
   "reason": "matched text (DBL_MAX, np.maximum in Boost's and SciPy's arithmetic) that refuses nothing"
  },
- "lib/_scipy_stats_py.py :: MaskedArray.max :: return self._reduce(np.max, False if self.dtype.kind == \"b\" else -np.inf, axis, out, keepdims) #0": {
-  "class": "none",
-  "owner": "scipy.stats",
-  "reason": "The reduction identity for a masked maximum imposes no limit."
- },
  "lib/_scipy_stats_py.py :: PearsonRResult.confidence_interval :: raise NotImplementedError(\"scipy.stats.PearsonRResult.confidence_interval: a BootstrapMethod is not \" #0": {
   "class": "coverage",
   "owner": "python",
   "reason": "an option of SciPy's function that Sagebrush doesn't implement (a method object, more than two variables, a dtype, an interpolation)"
  },
- "lib/_scipy_stats_py.py :: _describe_masked :: maxs = MaskedArray(np.max(np.where(invalid, -np.inf, arr), axis=-1), mask) #0": {
+ "lib/_scipy_stats_py.py :: _describe_masked :: maxs = np.where(mask, nan, np.max(np.where(invalid, -np.inf, arr), axis=-1))[()] #0": {
   "class": "none",
   "owner": "scipy.stats",
-  "reason": "The extrema, a mask on a maximum, and recovery from unsupported array storage refuse nothing."
+  "reason": "The extrema, with an infinity as the reduction identity of an omitted value, refuse nothing."
  },
- "lib/_scipy_stats_py.py :: _describe_masked :: return DescribeResult(n_out[()] if n_out.ndim == 0 else n_out, (mins, maxs), #0": {
+ "lib/_scipy_stats_py.py :: _describe_masked :: return DescribeResult(n[()], (mins, maxs), mean[()], var[()], sk[()], ku[()]) #0": {
   "class": "none",
   "owner": "scipy.stats",
-  "reason": "The extrema, a mask on a maximum, and recovery from unsupported array storage refuse nothing."
+  "reason": "The extrema, with an infinity as the reduction identity of an omitted value, refuse nothing."
  },
  "lib/_scipy_stats_py.py :: _floating_sample :: except NotImplementedError as exc: #0": {
   "class": "none",

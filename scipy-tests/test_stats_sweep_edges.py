@@ -18,6 +18,16 @@ def check(label, fn):
         print(label, type(exc).__name__, str(exc))
 
 
+
+def plain(v):
+    """SciPy's masked result as Sagebrush gives it: a plain array or scalar, nan where masked."""
+    return v.filled(np.nan)[()] if hasattr(v, "filled") else v
+
+
+def omitted(a):
+    return [plain(v) for v in stats.describe(a, nan_policy="omit").minmax]
+
+
 b = stats.binom
 check("upper", lambda: b.ppf(0.9999999999999999, 1000, .5))
 check("sparse", lambda: b.cdf([31, 32], 8*10**15, 4.05e-15))
@@ -25,11 +35,17 @@ check("upper adjacent", lambda: b.ppf([1 - 2.**-i for i in range(46, 54)], 1000,
 for fn in (b.ppf, b.isf):
     check("plateau " + fn.__name__, lambda: fn(1 - 2.**-53, [500, 1000, 2000, 5000, 10000], .5))
 check("sparse sf", lambda: b.sf([1, 29, 30, 31, 32, 33], 10**10, 3.24e-9))
-lo, hi = stats.describe([1, np.nan, 4], nan_policy="omit").minmax
+lo, hi = omitted([1, np.nan, 4])
 check("diff", lambda: hi - lo)
 check("equal", lambda: lo == 1)
 check("reverse", lambda: 5 - hi)
-lo, hi = stats.describe([[1, np.nan], [3, np.nan]], nan_policy="omit").minmax
+lo, hi = omitted([[1, np.nan], [3, np.nan]])
+# (an empty column is nan, never an infinity, and a comparison of a plain result is a plain truth value)
+for fn in (np.nanmax, np.nanmin, np.nanmean, np.nansum, np.isinf, np.isnan):
+    check("empty column " + fn.__name__, lambda: fn(lo))
+low, high = omitted([1, np.nan, 4])
+check("truth", lambda: (bool(low > 4), bool(high > 3), not low, [v for v in (low, high) if v > 2]))
+check("format", lambda: "%.2f %d %s" % (low, high, f"{high:.1f}"))
 check("sum", lambda: np.sum(lo))
 check("add", lambda: np.add(lo, 1))
 check("masked diff", lambda: hi - lo)
@@ -44,33 +60,32 @@ for convert in (np.array, np.asarray):
         check("source after copy", lambda: lo)
 
 sample = np.array([[1, np.nan, 0], [2, np.nan, 4]], f)
-lo, hi = stats.describe(sample, nan_policy="omit").minmax
+lo, hi = omitted(sample)
 check("reverse array", lambda: np.arange(3) + lo)
 check("reverse compare", lambda: np.arange(3) < lo)
 check("division", lambda: hi / lo)
 check("power", lambda: lo**2)
 check("min", lambda: np.min(lo))
 check("max", lambda: np.max(hi))
-check("masked columns", lambda: stats.describe(sample, nan_policy="omit").mean)
+check("masked columns", lambda: plain(stats.describe(sample, nan_policy="omit").mean))
 
-r = stats.describe([[1, np.nan, 3], [3, np.nan, 5]], nan_policy="omit")
-lo, hi = r.minmax
+lo, hi = omitted([[1, np.nan, 3], [3, np.nan, 5]])
 check("all nonzero", lambda: np.all(lo != 0))
 check("max negative", lambda: np.max(lo < 0))
 check("any negative", lambda: np.any(lo < 0))
 check("min positive", lambda: np.min(lo > 0))
 check("all missing", lambda: np.all(lo[1:2] != 0))
 check("max missing", lambda: np.max(lo[1:2] < 0))
-check("std means", lambda: np.std(r.mean))
+check("std means", lambda: np.std(plain(stats.describe([[1, np.nan, 3], [3, np.nan, 5]], nan_policy="omit").mean)))
 check("var widths", lambda: np.var(hi - lo))
 check("var ddof", lambda: np.var(lo, ddof=1, keepdims=True))
 check("std missing", lambda: np.std(lo[1:2]))
 sample = np.array([[[1, np.nan], [0, 2]], [[2, np.nan], [3, 4]]], f)
-lo = stats.describe(sample, nan_policy="omit").minmax[0]
+lo = omitted(sample)[0]
 check("all rows", lambda: np.all(lo != 0, axis=1, keepdims=True))
 check("max rows", lambda: np.max(lo < 1, axis=1))
 check("var columns", lambda: np.var(lo, axis=0, ddof=1))
-lo = stats.describe([[-1, np.nan], [1, 4]], nan_policy="omit").minmax[0]
+lo = omitted([[-1, np.nan], [1, 4]])[0]
 check("power ufunc", lambda: np.sum(np.power(lo, .5)))
 check("power operator", lambda: np.sum(lo**.5))
 check("sqrt", lambda: np.sum(np.sqrt(lo)))
@@ -103,7 +118,7 @@ c = np.array([[4, 5, 6], [4, 5, 6]], f)
 for policy in ("omit", "propagate"):
     for key in ("statistic", "pvalue", "df"):
         check(policy + " " + key, lambda: getattr(stats.ttest_ind(a, c, axis=-1, nan_policy=policy), key))
-check("masked mean", lambda: stats.describe(np.array([np.nan, 1e8, 1, 1, -1e8], f), nan_policy="omit").mean)
+check("masked mean", lambda: plain(stats.describe(np.array([np.nan, 1e8, 1, 1, -1e8], f), nan_policy="omit").mean))
 x = np.arange(2, dtype=f)
 check("student", lambda: stats.ttest_ind(x, x + 2).pvalue)
 u = np.arange(20, dtype=f)
@@ -124,22 +139,10 @@ check("cycle JB", lambda: stats.jarque_bera(cycle))
 check("cycle t", lambda: stats.ttest_ind(cycle, [1, 2]))
 
 
-# A ufunc override sees the original masked fields, including when out or where overrides.
-class Override:
-    def __array_ufunc__(self, ufunc, method, *args, **kw):
-        return ufunc.__name__, method, tuple(type(x).__name__ for x in args), sorted(kw)
-
-
-field = stats.describe([[1., np.nan], [3., np.nan]], nan_policy="omit").minmax[0]
-for call in (lambda: np.add(field, Override()), lambda: np.add(Override(), field),
-             lambda: np.add(field, 1, out=Override()), lambda: np.add(field, 1, where=Override())):
-    try:
-        print("masked override", call())
-    except Exception as exc:
-        print(type(exc).__name__, str(exc))
+field = omitted([[1., np.nan], [3., np.nan]])[0]
 a = np.array([3., 7.])
-check("masked reflected", lambda: a.__rsub__(field))
-check("masked inplace", lambda: a.__iadd__(field))
+check("reflected", lambda: a.__rsub__(field))
+check("inplace", lambda: a.__iadd__(field))
 check("inplace target", lambda: a)
 for reduce in (np.sum, np.mean, np.var, np.std, np.min, np.max, np.all, np.any):
     check("explicit where", lambda: reduce(field, where=True))

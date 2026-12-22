@@ -11,6 +11,7 @@ values.  The formulas follow SciPy's scipy/stats/_stats_py.py and
 _morestats.py (BSD 3-Clause, see NOTICE.md); the p-values come from
 scipy.stats' distributions, each tail computed directly."""
 
+import functools as _functools
 import math as _math
 
 import numpy as np
@@ -177,22 +178,23 @@ class TtestResult(tuple):
         if confidence_level < 0 or confidence_level > 1:
             raise ValueError("`confidence_level` must be a number between 0 and 1.")
         est, se, df = self._estimate, self._se, self._df
-        inf = np.float64(_math.inf)
+        # (in the statistic's type: float32 for float32 samples)
+        f = np.asarray(self[0]).dtype.type
+        level = f(confidence_level)
+        def q(p):
+            return np.asarray(st.t.ppf(np.float64(p), np.asarray(df, dtype=float)), dtype=f)
+        inf = np.asarray(_math.inf, dtype=f)
         if self._alternative == "less":
-            q_lo, q_hi = -inf, st.t.ppf(confidence_level, df)
+            q_lo, q_hi = -inf, q(level)
         elif self._alternative == "greater":
-            q_lo, q_hi = st.t.ppf(1 - confidence_level, df), inf
+            q_lo, q_hi = q(1 - level), inf
         else:
-            tail = (1 - confidence_level) / 2
-            q_lo, q_hi = st.t.ppf(tail, df), st.t.ppf(1 - tail, df)
+            tail = (1 - level) / 2
+            q_lo, q_hi = q(tail), q(1 - tail)
+        shape = np.shape(self[0])
         with np.errstate(invalid="ignore", over="ignore"):
-            lo = np.asarray(q_lo, dtype=float) * se + est
-            hi = np.asarray(q_hi, dtype=float) * se + est
-        # (n-d tests: both bounds arrays of the tests' shape, a one-sided interval's infinite end too)
-        if np.ndim(lo) or np.ndim(hi):
-            shape = np.shape(lo) if np.ndim(lo) else np.shape(hi)
-            return ConfidenceInterval(np.asarray(lo, dtype=float) + np.zeros(shape), np.asarray(hi, dtype=float) + np.zeros(shape))
-        return ConfidenceInterval(np.float64(float(lo)), np.float64(float(hi)))
+            # (n-d tests: both bounds arrays of the tests' shape, a one-sided interval's infinite end too)
+            return ConfidenceInterval(*[_sq(np.asarray(np.broadcast_to(v, shape) * se + est, dtype=f)) for v in (q_lo, q_hi)])
 
 
 # (SciPy's LeveneResult, BartlettResult and FlignerResult are named tuples: _asdict, _replace, _make)
@@ -560,6 +562,7 @@ def _get_pvalue(statistic, cdf, sf, alternative, symmetric=True):
     raise ValueError("`alternative` must be 'less', 'greater', or 'two-sided'.")
 
 
+@_functools.lru_cache(maxsize=256, typed=True)
 def _lanczos24(z, scaled=True):
     """Boost.Math's float32 lanczos6m24 sum, optionally scaled by exp(-g) (see NOTICE.md)."""
     num = (14.026143287499648, 43.74732405540314, 50.59547402616589, 26.90456680562548,
@@ -597,11 +600,17 @@ def _ibeta_step32(a, b, x, y, n=20):
         r *= f(_math.exp(b * f(_math.log1p(v)))) if abs(v) < 0.1 else f(_math.pow(y*cg/bg, b))
     else:
         r *= f(_math.pow(x*cg/ag, a)) * f(_math.pow(y*cg/bg, b))
+    prefix = r / a
+    if prefix == 0:
+        return prefix  # (the sum may overflow)
     total = term = f(1)
     for i in range(n - 1):
         term *= (c + i) * x / (a + i + 1)
         total += term
-    return (r / a) * total
+    return prefix * total
+
+
+_BGRAT_HALF = []  # (_ibeta_half32's coefficients p[0], p[1], ..., which depend on b = 1/2 alone)
 
 
 def _ibeta_half32(a, x, y, invert, step=0):
@@ -633,14 +642,17 @@ def _ibeta_half32(a, x, y, invert, step=0):
     z = np.sqrt(u)
     j = f(_sc.erfcx(float(z)) * float(z)) * (f(_math.exp(-z*z)) / z) / h
     total = (step - 1 if invert else step) + prefix * j
-    p = [f(1)]
+    p = _BGRAT_HALF
+    if not p:
+        p.append(f(1))
     power = f(1)
     n = 1
     while True:
         z = b + 2 * (n-1)
         j = (z * (z+1) * j + (u + z + 1) * power) / (4 * t * t)
-        coeff = sum((m*b - n) * p[n-m] / _math.factorial(2*m+1) for m in range(1, n)) / n
-        p.append(coeff + (b-1) / _math.factorial(2*n+1))
+        if n == len(p):
+            coeff = sum((m*b - n) * p[n-m] / _math.factorial(2*m+1) for m in range(1, n)) / n
+            p.append(coeff + (b-1) / _math.factorial(2*n+1))
         term = prefix * p[n] * j
         total += term
         if not abs(term) > abs(total) * 2**-23:
@@ -755,17 +767,16 @@ def _stdtr(df, t):
     t = np.asarray(t)
     df = np.asarray(df)
     dt = np.result_type(t, df, 1.0)
+    if dt.kind == "c":
+        raise TypeError("ufunc 'stdtr' not supported for the input types, and the inputs could not be safely "
+                        "coerced to any supported types according to the casting rule ''safe''")
     tt, dd = np.broadcast_arrays(t, df)
-    out = np.empty(tt.shape, dtype=dt)
-    flat_t, flat_d, flat_o = tt.reshape(-1), dd.reshape(-1), out.reshape(-1)
-    for k in range(flat_o.size):
-        tv, dv = float(flat_t[k]), float(flat_d[k])
-        if dv <= 0 or tv != tv or dv != dv:
-            flat_o[k] = _NAN
-        elif dt == np.float32:
-            flat_o[k] = _stdtr32(np.float32(dv), np.float32(tv))
-        else:
-            flat_o[k] = float(st.t.cdf(tv, dv))
+    out = np.full(tt.shape, _NAN, dtype=dt)
+    ok = (dd > 0) & (tt == tt)
+    if dt == np.float32:
+        out[ok] = [_stdtr32(np.float32(d), np.float32(v)) for d, v in zip(dd[ok].tolist(), tt[ok].tolist())]
+    elif np.any(ok):
+        out[ok] = st.t.cdf(tt[ok], dd[ok])
     return _sq(out)
 
 
@@ -1492,10 +1503,11 @@ def linregress(x, y, alternative="two-sided", *, axis=0, nan_policy="propagate",
 # ------------------------------------------------------------------ tests
 
 def _floating_sample(a):
-    """Discover the sample dtype before promotion. Integers too wide for
-    array storage can go straight into the floating-point calculation."""
+    """Discover the sample dtype before promotion. Strings and objects (Fractions, say) are converted to
+    float, and integers too wide for array storage can go straight into the floating-point calculation."""
     try:
-        return np.asarray(a)
+        x = np.asarray(a)
+        return x if x.dtype.kind in "biufc" else np.asarray(x, dtype=float)
     except NotImplementedError as exc:
         if "values beyond 2**53" not in str(exc):
             raise
@@ -1535,15 +1547,28 @@ def ttest_ind(a, b, axis=0, equal_var=True, nan_policy="propagate", permutations
     has_nan = bool(np.any(xa != xa) or np.any(xb != xb))
     if not has_nan and xa.size and xb.size:
         return _ttest_ind_calc(xa, xb, equal_var, alternative)
-    # SciPy packs per-slice results (including the alternative) in float64.
-    result_dtype = np.float64 if has_nan else pa.dtype
+    if alternative not in ("two-sided", "less", "greater") and xa.size and xb.size:
+        raise ValueError("`alternative` must be 'less', 'greater', or 'two-sided'.")
+    if nan_policy == "raise" and has_nan:
+        raise ValueError("The input contains nan values")
     ra = xa.reshape(int(np.prod(shape)), xa.shape[-1])
     rb = xb.reshape(int(np.prod(shape)), xb.shape[-1])
-    res = [_ttest_ind_1d(x, y, equal_var, nan_policy, alternative) for x, y in zip(ra, rb)]
-    def field(get):
-        return np.array([get(r_) for r_ in res], dtype=result_dtype).reshape(shape)
-    return TtestResult(field(lambda r_: r_[0]), field(lambda r_: r_[1]), field(lambda r_: r_._df),
-                       field(lambda r_: r_._estimate), field(lambda r_: r_._se), alternative)
+    ka, kb = ra == ra, rb == rb
+    na, nb = np.sum(ka, axis=-1), np.sum(kb, axis=-1)
+    tested = (na > 0) & (nb > 0)
+    if nan_policy == "propagate":
+        tested &= (na == ra.shape[-1]) & (nb == rb.shape[-1])
+    # SciPy's np.apply_along_axis gives every result the type of the first slice's: the samples' where that is
+    # undefined, else float64, as it packs the results with the alternative.
+    f = np.float64 if tested.size and tested[0] else pa.dtype
+    fields = [np.full(tested.shape, _NAN, dtype=f) for _ in range(5)]
+    # (the slices left with as many elements each, their NaNs dropped, are tested together)
+    for n1, n2 in sorted(set(zip(na[tested].tolist(), nb[tested].tolist()))):
+        at = np.flatnonzero(tested & (na == n1) & (nb == n2))
+        r = _ttest_ind_calc(ra[at][ka[at]].reshape(-1, n1), rb[at][kb[at]].reshape(-1, n2), equal_var, alternative)
+        for v, w in zip(fields, (r[0], r[1], r._df, r._estimate, r._se)):
+            v[at] = w
+    return TtestResult(*[v.reshape(shape) for v in fields], alternative)
 
 
 def _ttest_ind_1d(x, y, equal_var, nan_policy, alternative):
@@ -2423,6 +2448,8 @@ def describe(a, axis=0, ddof=1, bias=True, nan_policy="propagate"):
     raw = None
     try:
         x = np.asarray(a)
+        if x.dtype.kind not in "biufc":
+            x = np.asarray(x, dtype=float)
     except NotImplementedError as exc:
         if "values beyond 2**53" not in str(exc):
             raise
@@ -2475,260 +2502,40 @@ def _var(r, ddof):
     return _sq(m2)
 
 
-class MaskedArray(np._MaskedArray):
-    """The masked fields returned by describe. Keep the data (including the reduction identities)
-    separate from the mask so callers can choose a fill value or convert to an ordinary array."""
-    __array_priority__ = 15
-
-    def __init__(self, data, mask):
-        self.data = np.asarray(data)
-        self.mask = _sq(np.asarray(mask, dtype=bool))
-        self.fill_value = np.float64(1e20)
-        self.shape, self.dtype = self.data.shape, self.data.dtype
-        self.ndim, self.size = self.data.ndim, self.data.size
-
-    def __array__(self, dtype=None, copy=None):
-        return np.asarray(self.data, dtype=dtype, copy=copy)
-
-    def astype(self, dtype):
-        return MaskedArray(self.data.astype(dtype), np.asarray(self.mask).copy())
-
-    def filled(self, fill_value=None):
-        if fill_value is None:
-            fill_value = self.fill_value
-        return np.where(self.mask, self.dtype.type(fill_value), self.data)
-
-    def tolist(self):
-        def convert(data, mask):
-            if isinstance(mask, list):
-                return [convert(v, m) for v, m in zip(data, mask)]
-            return None if mask else data
-        return convert(self.data.tolist(), self.mask.tolist())
-
-    def __getitem__(self, key):
-        v, m = self.data[key], np.asarray(self.mask)[key]
-        if isinstance(v, np.ndarray):
-            return MaskedArray(v, m)
-        return MaskedConstant() if m else v
-
-    @staticmethod
-    def _result(data, mask, scalar=True):
-        data = np.asarray(data)
-        if not data.ndim:
-            if mask:
-                return MaskedConstant()
-            if scalar:
-                return data[()]
-        return MaskedArray(data, np.broadcast_to(mask, data.shape).copy())
-
-    def _masked_ufunc(self, fn, args, scalar=False, **kwargs):
-        mask = self.mask
-        values = []
-        for a in args:
-            if isinstance(a, MaskedArray):
-                mask = np.logical_or(mask, a.mask)
-                values.append(a.data)
-            else:
-                # Masked operators use the operand's array dtype. A direct
-                # ufunc call retains NumPy's weak Python scalar promotion.
-                values.append(np.asarray(a) if scalar else a)
-        with np.errstate(all="ignore"):
-            data = fn(*values, **kwargs)
-        # The power operator masks invalid results, but the power ufunc
-        # propagates NaNs. sqrt masks negative inputs, leaving NaNs alone.
-        if fn is np.divide or (scalar and fn is np.power):
-            mask = np.logical_or(mask, ~np.isfinite(data))
-        elif fn is np.sqrt:
-            mask = np.logical_or(mask, values[0] < 0)
-        if scalar and np.ndim(data):
-            # Masked arithmetic keeps the first operand under the mask.
-            fill = False if data.dtype.kind == "b" else values[0]
-            data = np.where(mask, fill, data)
-        return self._result(data, mask, scalar)
-
-    def sum(self, axis=None, dtype=None, out=None, keepdims=False):
-        total = self.filled(0).sum(axis=axis, dtype=dtype, out=out, keepdims=keepdims)
-        return self._result(total, np.all(self.mask, axis=axis, keepdims=keepdims))
-
-    def mean(self, axis=None, dtype=None, out=None, keepdims=False):
-        count = np.sum(~self.mask, axis=axis, keepdims=keepdims)
-        total = self.filled(0).sum(axis=axis, dtype=dtype, keepdims=keepdims)
-        with np.errstate(invalid="ignore"):
-            data = total / count if self.ndim else total
-        if out is not None:
-            out[...] = data
-            return out
-        return self._result(data, count == 0)
-
-    def var(self, axis=None, dtype=None, out=None, ddof=0, keepdims=False, mean=None):
-        count = np.sum(~self.mask, axis=axis, keepdims=keepdims)
-        if mean is None:
-            mean = self.mean(axis, dtype, keepdims=True)
-        delta = self - mean
-        squares = (delta * delta).sum(axis=axis, keepdims=keepdims)
-        with np.errstate(divide="ignore", invalid="ignore"):
-            data = np.asarray(squares) / (count - ddof)
-        invalid = count <= ddof if np.ndim(data) else count == ddof
-        mask = np.logical_or(count == 0, invalid)
-        if out is not None:
-            out[...] = np.where(mask, np.nan, data)
-            return out
-        return self._result(data, mask)
-
-    def std(self, axis=None, dtype=None, out=None, ddof=0, keepdims=False, mean=None):
-        v = self.var(axis, dtype, out, ddof, keepdims, mean)
-        if out is not None:
-            out[...] = np.sqrt(v)
-            return out
-        if isinstance(v, MaskedConstant) or (not np.ndim(v) and v < 0):
-            return MaskedConstant()
-        return np.sqrt(v)
-
-    def _reduce(self, fn, fill, axis, out, keepdims):
-        data = fn(self.filled(fill), axis=axis, out=out, keepdims=keepdims)
-        if out is not None:
-            return out
-        return self._result(data, np.all(self.mask, axis=axis, keepdims=keepdims))
-
-    def all(self, axis=None, out=None, keepdims=False):
-        return self._reduce(np.all, True, axis, out, keepdims)
-
-    def any(self, axis=None, out=None, keepdims=False):
-        return self._reduce(np.any, False, axis, out, keepdims)
-
-    def min(self, axis=None, out=None, keepdims=False):
-        return self._reduce(np.min, True if self.dtype.kind == "b" else np.inf, axis, out, keepdims)
-
-    def max(self, axis=None, out=None, keepdims=False):
-        return self._reduce(np.max, False if self.dtype.kind == "b" else -np.inf, axis, out, keepdims)
-
-    def __add__(self, other):
-        return self._masked_ufunc(np.add, (self, other), True)
-
-    __radd__ = __add__
-
-    def __sub__(self, other):
-        return self._masked_ufunc(np.subtract, (self, other), True)
-
-    def __rsub__(self, other):
-        return self._masked_ufunc(np.subtract, (other, self), True)
-
-    def __mul__(self, other):
-        return self._masked_ufunc(np.multiply, (self, other), True)
-
-    __rmul__ = __mul__
-
-    def __truediv__(self, other):
-        return self._masked_ufunc(np.divide, (self, other), True)
-
-    def __rtruediv__(self, other):
-        return self._masked_ufunc(np.divide, (other, self), True)
-
-    def __pow__(self, other):
-        return self._masked_ufunc(np.power, (self, other), True)
-
-    def __rpow__(self, other):
-        return self._masked_ufunc(np.power, (other, self), True)
-
-    def __neg__(self):
-        return self._masked_ufunc(np.negative, (self,), True)
-
-    def __abs__(self):
-        return self._masked_ufunc(np.absolute, (self,), True)
-
-    def __eq__(self, other):
-        return self._masked_ufunc(np.equal, (self, other), True)
-
-    def __ne__(self, other):
-        return self._masked_ufunc(np.not_equal, (self, other), True)
-
-    def __lt__(self, other):
-        return self._masked_ufunc(np.less, (self, other), True)
-
-    def __le__(self, other):
-        return self._masked_ufunc(np.less_equal, (self, other), True)
-
-    def __gt__(self, other):
-        return self._masked_ufunc(np.greater, (self, other), True)
-
-    def __ge__(self, other):
-        return self._masked_ufunc(np.greater_equal, (self, other), True)
-
-    def __float__(self):
-        return float(self.filled(np.nan))
-
-    def __str__(self):
-        if self.ndim == 0:
-            return "--" if self.mask else str(self.data[()])
-        return np.array2string(np.where(self.mask, "--", self.data.astype(str)), formatter={"all": str})
-
-    def __repr__(self):
-        if self.ndim == 0:
-            value = "--" if self.mask else np.array2string(self.data)
-            dtype = ",\n            dtype=%s" % self.dtype if self.mask or self.dtype != np.float64 else ""
-            fill = str(self.fill_value) if self.dtype == np.float64 else repr(self.fill_value)
-            return "masked_array(data=%s,\n             mask=%s,\n       fill_value=%s%s)" % (
-                value, self.mask, fill, dtype)
-        return "masked_array(data=%s, mask=%s, fill_value=%s)" % (self, self.mask, self.fill_value)
-
-
-class MaskedConstant(MaskedArray):
-    def __init__(self):
-        super().__init__(0., True)
-
-    def __str__(self):
-        return "--"
-
-
 def _describe_masked(arr, shape, ddof, bias):
     """describe of a sample with NaNs under nan_policy='omit', as SciPy's: scipy.stats.mstats.describe of the
     NaNs masked. Each slice has its own count. A constant slice (m2 at most (1e-15 mean)^2, NumPy's resolution)
     has skewness 0 and kurtosis -3, corrected (bias=False) only where it isn't constant and n > 2 (skewness) or
-    n > 3 (kurtosis). The extrema and mean retain their masks. A masked variance
-    or higher moment is represented by nan. A scalar variance (a 1-d sample, or axis=None) is masked only
+    n > 3 (kurtosis). What SciPy masks (a slice with no finite value; a variance of count <= ddof) is nan here, in
+    plain arrays: Sagebrush has no masked arrays. A scalar variance (a 1-d sample, or axis=None) is masked only
     where count - ddof is 0, as numpy.ma's: below it, the sum of squares divided by count - ddof."""
     invalid = ~np.isfinite(arr)
     mask = np.all(invalid, axis=-1)
-    mins = MaskedArray(np.min(np.where(invalid, np.inf, arr), axis=-1), mask)
-    maxs = MaskedArray(np.max(np.where(invalid, -np.inf, arr), axis=-1), mask)
-    # Masked means sum zero-filled data in its original dtype, then
-    # divide by the integer counts. Keep masked lanes in the reduction.
-    totals = np.sum(_lay(np.where(invalid, arr.dtype.type(0), arr), arr), axis=-1)
-    nobs, vars_, sks, kus = [], [], [], []
-    for r in _rows(np.where(invalid, np.nan, arr).astype(float), shape, "omit"):
-        n = r.size
-        nobs.append(n)
-        if n == 0:
-            for out in (vars_, sks, kus):
-                out.append(_NAN)
-            continue
-        _, mean, m2, m3, m4 = _moments(r)
-        if n - ddof > 0:
-            vars_.append(float(np.var(r, ddof=ddof)))
-        elif shape == () and n - ddof < 0:
-            # (a scalar result, as numpy.ma's: masked only where count - ddof is 0; below it, the sum of squares
-            # divided by count - ddof, a negative number (-0.0 for a single value))
-            d = r - mean
-            vars_.append(float(np.sum(d * d)) / (n - ddof))
-        else:
-            vars_.append(_NAN)
-        if m2 <= (1e-15 * mean) ** 2:
-            sks.append(0.0)
-            kus.append(-3.0)
-            continue
-        sk = m3 / m2 ** 1.5
-        ku = m4 / m2 ** 2.0
-        if not bias and n > 2:
-            sk = _math.sqrt((n - 1.0) * n) / (n - 2.0) * m3 / m2 ** 1.5
-        if not bias and n > 3:
-            ku = 1.0 / (n - 2) / (n - 3) * ((n * n - 1.0) * m4 / m2 ** 2.0 - 3 * (n - 1) ** 2.0) + 3.0
-        sks.append(sk)
-        kus.append(ku - 3)
-    n_out = np.array(nobs, dtype=np.int64).reshape(shape)
-    with np.errstate(invalid="ignore"):
-        means = np.asarray(totals) / n_out
-    return DescribeResult(n_out[()] if n_out.ndim == 0 else n_out, (mins, maxs),
-                          MaskedArray._result(means, mask), _out(vars_, shape), _out(sks, shape), _out(kus, shape))
+    nan = arr.dtype.type(_NAN)
+    mins = np.where(mask, nan, np.min(np.where(invalid, np.inf, arr), axis=-1))[()]
+    maxs = np.where(mask, nan, np.max(np.where(invalid, -np.inf, arr), axis=-1))[()]
+    # The sums are SciPy's: over whole slices, zero where masked, the sample's own in its dtype, then divided by the
+    # integer counts.
+    n = np.asarray(np.sum(~invalid, axis=-1))
+    total = lambda v: np.asarray(np.sum(_lay(np.where(invalid, v.dtype.type(0), v), arr), axis=-1))
+    with np.errstate(all="ignore"):
+        mean = np.asarray(total(arr) / n)
+        d = np.where(invalid, 0.0, arr - mean[..., None])
+        d2 = d ** 2
+        squares = total(d2)
+        m2, m3, m4 = squares / n, total(d2 * d) / n, total(d2 ** 2) / n
+        free = n - ddof
+        # (a scalar result, as numpy.ma's: masked only where count - ddof is 0; below it, the sum of squares divided by
+        # count - ddof, a negative number (-0.0 for a single value))
+        var = np.where(mask | (free == 0 if shape == () else free <= 0), _NAN, squares / free)
+        flat = m2 <= (1e-15 * mean) ** 2
+        sk, ku = m3 / m2 ** 1.5, m4 / m2 ** 2.0
+        if not bias:
+            sk = np.where(n > 2, np.sqrt((n - 1.0) * n) / (n - 2.0) * m3 / m2 ** 1.5, sk)
+            ku = np.where(n > 3, 1.0 / (n - 2) / (n - 3) * ((n * n - 1.0) * m4 / m2 ** 2.0 - 3 * (n - 1) ** 2.0) + 3.0, ku)
+        sk = np.where(mask, _NAN, np.where(flat, 0.0, sk))
+        ku = np.where(mask, _NAN, np.where(flat, 0.0, ku) - 3)
+    return DescribeResult(n[()], (mins, maxs), mean[()], var[()], sk[()], ku[()])
 
 
 def _le(a, b):

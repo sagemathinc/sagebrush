@@ -2286,10 +2286,6 @@ _LOOP_CMP = {"equal": _operator.eq, "not_equal": _operator.ne, "less": _operator
              "greater": _operator.gt, "greater_equal": _operator.ge}
 
 
-class _MaskedArray:
-    """Private dispatch marker for masked reductions and elementwise calls."""
-
-
 class ufunc:
     def __init__(self, name, nin, op=None, identity=None):
         self.__name__ = name
@@ -2306,19 +2302,6 @@ class ufunc:
         return "<ufunc '%s'>" % self.__name__
 
     def __call__(self, *args, out=_omitted, dtype=_omitted, where=_omitted, casting=_omitted, signature=_omitted, **kw):
-        if len(args) == self.nin:
-            for a in args:
-                if isinstance(a, _MaskedArray):
-                    # An override sees the original masked inputs. A plain ndarray
-                    # output takes the values directly, without wrapping a new mask.
-                    r = _call_override(self, args, out, dtype, where, casting, signature, kw)
-                    if r is not _NOOVR:
-                        return r
-                    if type(out) is ndarray or (type(out) is tuple and len(out) == 1 and type(out[0]) is ndarray):
-                        break
-                    opts = {k: v for k, v in (("out", out), ("dtype", dtype), ("where", where),
-                                              ("casting", casting), ("signature", signature)) if v is not _omitted}
-                    return a._masked_ufunc(self, args, **opts, **kw)
         # A bare scalar square can take the cached scalar loop. Even an
         # explicit where=True takes the ordinary array loop.
         bare = out is dtype is where is casting is signature is _omitted and not kw

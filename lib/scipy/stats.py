@@ -1422,6 +1422,10 @@ def _binom_fraction(a, b, x, y):
     r = _binom_power(a, b, x, y)
     if not r or not _math.isfinite(r):
         return None
+    return r / _binom_denominator(a, b, x, y)
+
+
+def _binom_denominator(a, b, x, y):
     c = a + b
     h = a * (a*y - b*x + 1) / (a + 1)
     C, D = h, 0.
@@ -1436,12 +1440,49 @@ def _binom_fraction(a, b, x, y):
         h *= delta
         if abs(delta - 1) <= 2**-52:
             break
-    return r / h
+    return h
 
 
-def _binom_tail(k, n, p, upper):
+def _binom_denominators(a, b, x, y):
+    """_binom_denominator of many arguments (arrays) at once, by the same operations"""
+    out = np.empty(a.shape)
+    at = np.arange(a.size)
+    c = a + b
+    e = a*y - b*x + 1
+    h = a * e / (a + 1)
+    C, D, w = h, np.zeros(a.shape), 2 - x
+    m = 1
+    while at.size:
+        den = a + 2*m - 1
+        an = ((a+m-1)*m/den) * ((c+m-1)/den) * (b-m) * x * x
+        bn = m + m*(b-m)*x/den + (a+m)*(e + m*w)/(den+2)
+        D = 1 / (bn + an*D)
+        C = bn + an/C
+        delta = C*D
+        h = h * delta
+        done = (np.abs(delta - 1) <= 2**-52) | (b <= m)
+        if np.any(done):
+            out[at[done]] = h[done]
+            at, a, b, c, x, e, w, h, C, D = [v[~done] for v in (at, a, b, c, x, e, w, h, C, D)]
+        m += 1
+    return out
+
+
+def _binom_bound(j, n, p):
+    """Chernoff's bound for the binomial tail that begins at j and leaves the mean out: its probability is at most
+    exp(-_binom_bound(j, n, p)), j log(j/(n p)) + (n - j) log((n - j)/(n (1 - p))). 0 for an n so large that the
+    rounding of the two terms matters, or a degenerate p."""
+    if n > 1e12 or n * p == 0 or p == 1:
+        return 0.
+    return ((j * _math.log(j / (n*p)) if j > 0 else 0.)
+            + ((n - j) * _math.log((n - j) / (n * (1 - p))) if j < n else 0.))
+
+
+def _binom_tail(k, n, p, upper, later=None):
     """Boost.Math's ibeta(k+1, n-k, p) or its complement, where its rounding decides a tie.
-    Return None to use the general incomplete beta in the remaining regimes."""
+    Return None to use the general incomplete beta in the remaining regimes. With a list later,
+    a tail by the continued fraction is left to _binom_denominators: its prefactor and arguments
+    are appended to the list, and the list returned."""
     if p == 0 or p == 1:
         return p if upper else 1 - p
     a, b, x, y = k + 1, n - k, p, 1 - p
@@ -1481,6 +1522,12 @@ def _binom_tail(k, n, p, upper):
             term *= ((j+1)*y) / ((n-j)*x)
             tail += term
     elif b >= 40 and n + 1 != n:
+        if later is not None:
+            r = _binom_power(a, b, x, y)
+            if not r or not _math.isfinite(r):
+                return None
+            later.append((r, a, b, x, y, invert))
+            return later
         tail = _binom_fraction(a, b, x, y)
         if tail is None:
             return None
@@ -1514,13 +1561,33 @@ class binom_gen(rv_discrete):
         return np.exp(self._logpmf(k, n, p))
 
     def _tail(self, k, n, p, upper):
-        out = np.empty(k.shape)
-        fn = _sc.betainc if upper else _sc.betaincc
-        for i in range(k.size):
-            ki, ni, pi = float(k.flat[i]), float(n.flat[i]), float(p.flat[i])
-            t = _binom_tail(ki, ni, pi, upper)
-            out.flat[i] = fn(ki + 1, ni - ki, pi) if t is None else t
-        return out
+        # Each distinct (k, n, p) once. A tail that Chernoff's bound shows to round to 0, or its
+        # complement to 1, needs no computing; the continued fractions and the general
+        # incomplete betas are computed together.
+        args = list(zip(*[np.broadcast_to(v, k.shape).ravel().tolist() for v in (k, n, p)]))
+        vals, later, fractions, general = {}, [], [], []
+        for t in args:
+            if t in vals:
+                continue
+            ki, ni, pi = map(float, t)
+            above = ki + 1 > ni*pi
+            if _binom_bound(ki + 1 if above else ki, ni, pi) > (800 if above == upper else 45):
+                vals[t] = 0. if above == upper else 1.
+                continue
+            v = vals[t] = _binom_tail(ki, ni, pi, upper, later)
+            if v is later:
+                fractions.append(t)
+            elif v is None:
+                general.append(t)
+        if fractions:
+            r, a, b, x, y, invert = [np.array(v) for v in zip(*later)]
+            tail = r / (_binom_denominators(a, b, x, y) if len(later) > 4 else
+                        np.array([_binom_denominator(*v[1:5]) for v in later]))
+            vals.update(zip(fractions, np.where(invert, 1 - tail, tail).tolist()))
+        if general:
+            ki, ni, pi = [np.array(v, dtype=float) for v in zip(*general)]
+            vals.update(zip(general, (_sc.betainc if upper else _sc.betaincc)(ki + 1, ni - ki, pi).tolist()))
+        return np.array([vals[t] for t in args], dtype=float).reshape(k.shape)
 
     def _cdf(self, k, n, p):
         return self._tail(k, n, p, False)
@@ -1530,6 +1597,7 @@ class binom_gen(rv_discrete):
 
     def _search(self, q, n, p, upper):
         out = np.empty(q.shape)
+        seen = {}
         for i in range(q.size):
             qi, ni, pi = float(q.flat[i]), float(n.flat[i]), float(p.flat[i])
             prob = 1 - qi if upper else qi
@@ -1555,10 +1623,25 @@ class binom_gen(rv_discrete):
             tie = None
             k = min(max(_math.ceil(start), 0), hi - 1)
             while hi - lo > 1:
-                t = _binom_tail(float(k), ni, pi, upper)
+                # Far from the quantile Chernoff's bound decides the comparison.
+                above = k + 1 > ni*pi
+                far = 2 * _math.exp(-_binom_bound(k + 1 if above else k, ni, pi))
+                if (far < qi) if above == upper else (far + 1e-9 < 1 - qi):
+                    if above:
+                        hi = k
+                    else:
+                        lo = k
+                    k = (lo + hi) // 2
+                    continue
+                t, general = seen.get((k, ni, pi), (None, None))
                 if t is None:
-                    fn = _sc.betainc if upper else _sc.betaincc
-                    t = float(fn(k + 1, ni - k, pi))
+                    t = _binom_tail(float(k), ni, pi, upper)
+                    general = t is None
+                    if general:
+                        fn = _sc.betainc if upper else _sc.betaincc
+                        t = float(fn(k + 1, ni - k, pi))
+                    seen[k, ni, pi] = t, general
+                if general:
                     # A subnormal tail may have lost most of its significant bits.
                     if t == qi and t < np.finfo(float).tiny:
                         sign = _binom_cdf_cmp(k, int(ni), pi, qi, upper)
