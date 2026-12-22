@@ -237,16 +237,18 @@ def item(src):
 # (a fresh session's first rand, the generator's own start)
 _matlab.latex_run()
 fresh = _matlab.latex_inline(item(${py("sbtx_inline__ = (rand);")})[0])
-# (and the key of a fresh session's first saved generator state, s = rng)
+# (and a fresh session's first generator state, s = rng: its 625 words, summed)
 _matlab.latex_run()
-fresh_key = _matlab.latex_inline(item(${py("s = rng; sbtx_inline__ = (s.State);")})[0])
+fresh_key = _matlab.latex_inline(item(${py("s = rng; sbtx_inline__ = (sum(double(s.State)));")})[0])
 _matlab.latex_run()
 item(${py("warning('off', 'backtrace'); tic; rng(5); s = rng; s = rng;")})
 _matlab.latex_run()
 ns, toc_err = item(${py("t = toc;")})
+# (the state before the first rand, as fresh_key was read: s = rng draws nothing)
+key = _matlab.latex_inline(item(${py("s = rng; sbtx_inline__ = (sum(double(s.State)));")})[0])
 r = {"backtrace": _matlab._warn_modes["backtrace"], "toc": toc_err is not None,
      "rand": _matlab.latex_inline(item(${py("sbtx_inline__ = (rand);")})[0]), "fresh": fresh,
-     "key": _matlab.latex_inline(item(${py("s = rng; sbtx_inline__ = (s.State);")})[0]), "fresh_key": fresh_key}
+     "key": key, "fresh_key": fresh_key}
 ns, err = item(${py("h = figure; delete(h); v = ishandle(h);")})
 r["delete"] = [err, bool(_matlab._scalar(ns["v"]))]
 ns, err = item(${py("plot(1:3);")})
@@ -261,7 +263,7 @@ print(json.dumps(r))
     assert.equal(r.backtrace, "on", "warning('off', 'backtrace') doesn't outlive its run");
     assert.equal(r.toc, true, "toc in a new run errors as if tic was never called");
     assert.equal(r.rand, r.fresh, "rng(5) doesn't outlive its run: the next run's first rand is a fresh session's");
-    assert.equal(r.key, r.fresh_key, "the generator states a run saved (s = rng) don't outlive it: the next run's first is a fresh session's");
+    assert.equal(r.key, r.fresh_key, "the generator state a run left (rng(5); s = rng) doesn't outlive it: the next run's first s = rng is a fresh session's");
     assert.deepEqual(r.delete, [null, false], "delete of a figure handle isn't the file writer: it works in a LaTeX run");
     assert.deepEqual(r.drawn_latex, [null, 0], "a LaTeX run never draws a figure, only its line");
     assert.deepEqual(r.drawn_plain, [null, 1], "outside one, the same figure is drawn");

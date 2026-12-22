@@ -142,7 +142,7 @@ async function deploy(settings = {}, edit = (t) => t) {
 // a path of an item, and the item's paths (the inventory's rules, as the service worker applies them)
 const itemPaths = (id) => {
   const it = inv.items.find((x) => x.id === id), gs = new Set(it.groups ?? []);
-  return LAZY.filter((p) => it.rule === "engine" ? p === "/sagebrush-engine.wasm" : it.rule === "myst" ? p === "/sagebrush-myst.js" : it.rule === "docs" ? /^\/docs-index(-[a-z]+)?\.json$/.test(p) : it.rule === "tzdata" ? p.startsWith("/lib/tzdata/") : gs.has(/\/lib\/([a-z0-9-]+)\.(?:src|pre)\.[0-9a-f]{16}\.json$/.exec(p)?.[1]));
+  return LAZY.filter((p) => it.rule === "engine" ? p === "/sagebrush-engine.wasm" : it.rule === "plotly" ? p === "/sagebrush-plotly.js" : it.rule === "pdf" ? /^\/sagebrush-pdf[.-]/.test(p) : it.rule === "myst" ? p === "/sagebrush-myst.js" : it.rule === "docs" ? /^\/docs-index(-[a-z]+)?\.json$/.test(p) : it.rule === "tzdata" ? p.startsWith("/lib/tzdata/") : gs.has(/\/lib\/([a-z0-9-]+)\.(?:src|pre)\.[0-9a-f]{16}\.json$/.exec(p)?.[1]));
 };
 const bound = (c) => {
   // (§13 R3-2: at most one copy of a path outside... one in flight: at most one path with two copies; bytes within
@@ -225,7 +225,7 @@ await listenStops();
 
 // N15 [hook]: the budget held by the test (63 of 64 MiB): a serving reservation is granted while the background job's
 // reservations queued earlier wait; the 65th waiter is refused (and goes to the network); a job holds at most
-// MAX_JOB_FILES (8) waiting places, and with the budget back it completes every file (daybreak2's and daybreak3's
+// MAX_JOB_FILES (8) waiting places, and with the budget back it completes every file (the hardening review's and the hardening review's
 // rulings on the file cap)
 {
   const magma = itemPaths("magma");
@@ -293,7 +293,7 @@ await listenStops();
   ok(await until(async () => (await stops()) > s7, 30000), "N7 (setup): the job is held at its first put");
   await sleep(2500);
   await hook({ resume: true });
-  // (sticky, grader's T1: the job gone from status, the finals read; 5 s later read again: one final both times)
+  // (sticky, the test review's T1: the job gone from status, the finals read; 5 s later read again: one final both times)
   ok(await until(async () => !(await status()).job, 60000), "N7 (sticky): the job has left the status");
   const first7 = (await ev("window.__finals7")).length;
   await sleep(5000);

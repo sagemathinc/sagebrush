@@ -1,6 +1,6 @@
 // ci: checks.3 order=109 runner=bun
 // (checks.3 with the other latex suites; no browser and no build output needed, a few seconds)
-// PythonTeX, step (a) (plan r3.1, CLEAR by daybreak3 and astra): \py, pycode, pyblock and \printpythontex. Their saved
+// PythonTeX, step (a) (plan r3.1, CLEAR by the hardening review and the correctness review): \py, pycode, pyblock and \printpythontex. Their saved
 // results are TeX source, read back where each item stands by the results pass (engine/pipeline.mjs); the items are
 // fixed by the source alone (the source pass, S), and a result can never add, rename or take an item's value.
 //   bun web/latex/test-latex-pythontex.mjs
@@ -27,7 +27,7 @@ function saved(src, vals) {
 // (r.passes: how many results passes ran, engine/pythontex.mjs)
 const show = (src, vals, eng = new Engine({ sage: { saved: saved(src, vals) } })) => Object.assign(eng.update(src, { cold: true }), { passes: eng.rp?.passes ?? 0 });
 
-// ---- the lazy chunk (engine/pythontex.mjs; daybreak2's SIZE ruling): before it is installed, a document with a result
+// ---- the lazy chunk (engine/pythontex.mjs; the hardening review's SIZE ruling): before it is installed, a document with a result
 // to read back is marked needPy (the worker fetches the chunk and renders again); one without a result never is
 {
   const src = doc("A: \\py{1}.");
@@ -62,7 +62,7 @@ installPythontex(pythontexCode);
   check("oracle-before-run", /Python item 1: not run/.test(text(n)) && text(n).includes("y = x + 1") && !text(n).includes("x = 7") && !/1024/.test(text(n)), text(n));
 }
 
-// ---- real TeX semantics (daybreak3): a result is read unbraced and ungrouped: a \def in it holds after it
+// ---- real TeX semantics (the hardening review): a result is read unbraced and ungrouped: a \def in it holds after it
 {
   const r = show(doc("\\py{1} then \\q."), ["\\def\\q{QQ}\\textbf{x}"]);
   check("result-def-holds", text(r) === "x then QQ.", text(r));
@@ -92,7 +92,7 @@ installPythontex(pythontexCode);
   const e = new Engine({ sage: { saved: saved(src, ["\\input{sub}"]) } });
   const gi = e.update(src, { cold: true, inputs });
   check("born-generated-input", nfd(text(gi)) && text(gi).includes("from sub") && gi.sageItems.length === 1, text(gi));
-  // (\ifx sees a meaning a result set as the meaning it is: the taint is not part of it, daybreak3's pin)
+  // (\ifx sees a meaning a result set as the meaning it is: the taint is not part of it, the hardening review's pin)
   const ifx = born("\\py{1}\\ifx\\p\\relax YES\\else NO\\fi", ["\\let\\p\\relax "]);
   check("born-ifx-unchanged", ifx.t.includes("YES") && !ifx.t.includes("NO"), ifx.t);
 }
@@ -107,7 +107,7 @@ installPythontex(pythontexCode);
   check("s-fixed", [valid, stale, changed].every((r) => keys(r).join("|") === base.join("|")) && base.length === 3, [base, keys(valid), keys(stale), keys(changed)]);
 }
 
-// ---- astra's same-H collision (r3.1): a conditional first \py, an identical unconditional second, both at one H; a
+// ---- the correctness review's same-H collision (r3.1): a conditional first \py, an identical unconditional second, both at one H; a
 // result changes the condition. Each saved value distinct: none is taken by the other; the whole H is refused
 {
   const m = "\\def\\swa{a}\\def\\m{\\ifx\\sw\\swa \\py{next(it)}\\fi \\py{next(it)}}";
@@ -135,7 +135,7 @@ installPythontex(pythontexCode);
   check("suppressed-source-item", !/AV/.test(text(rh)) && keys(rh).length === 3, text(rh));
 }
 
-// ---- a refusal re-runs the pass, and past 3 a fallback; only the last pass is shown (daybreak3, astra). \m#1 is B, then
+// ---- a refusal re-runs the pass, and past 3 a fallback; only the last pass is shown (the hardening review, the correctness review). \m#1 is B, then
 // A if #1 is a; H0's result sets every switch to b; B's result at each \m sets the next one's switch back to a. So
 // each pass refuses one more \m: B's result read back at a refused \m, taken back, changes the next
 {
@@ -185,7 +185,7 @@ installPythontex(pythontexCode);
   e.opts = { sage: { saved: saved(src, ["TWO"]) } }; const c = e.update(src);
   check("one-pass-per-results", a && a.res === b.res && e.rp.res !== a.res && text(c).includes("TWO"), [!!a, a?.res === b?.res]);
   // (the same results read back, a Sage item's saved value changed: not expanded again, but drawn with its new value
-  //  (astra's PTX-CACHE-1); and a Sage item now failed shows its error)
+  //  (the correctness review's PTX-CACHE-1); and a Sage item now failed shows its error)
   const mixed = doc("\\py{1} and $\\sage{2}$.");
   const m = new Engine({ sage: { saved: saved(mixed, ["PY", "OLD"]) } });
   const m1 = m.update(mixed), r1 = m.rp;
@@ -201,7 +201,7 @@ installPythontex(pythontexCode);
   check("incremental-ids", ri.stats.mode !== "cold" && text(ri) === text(cold) && /A1 ?B1[^]*A2 ?B2/.test(text(ri)), [ri.stats.mode, text(ri).slice(-80), text(cold).slice(-80)]);
 }
 
-// ---- read back at the deepest \input (grader's P19 on #978): \input stops 16 deep (demo-machine.mjs INPUT_NEST), so a
+// ---- read back at the deepest \input (the test review's P19 on #978): \input stops 16 deep (demo-machine.mjs INPUT_NEST), so a
 // \py in the deepest file read still reads its result back; pushResult's own bound (the core's inputDepth, 64 file
 // frames) can't be reached by a document, and holds when it can: a machine with a lower inputDepth stops with
 // E-BOUND-INPUT at the read-back, not past it
@@ -222,9 +222,9 @@ installPythontex(pythontexCode);
 // ---- no preview execution: the engine never loads Run's code or a session
 {
   const dir = new URL("./engine/", import.meta.url);
-  const srcs = ["pipeline.mjs", "demo-machine.mjs", "render.mjs", "sagetex.mjs", "tikz.mjs"].map((f) => readFileSync(new URL(f, dir), "utf8"));
+  const srcs = ["pipeline.mjs", "demo-machine.mjs", "render.mjs", "sagetex.mjs", "tikz.mjs", "tikz-plot.mjs", "tikz-shared.mjs", "figures.mjs", "packages.mjs", "page.mjs"].map((f) => readFileSync(new URL(f, dir), "utf8"));
   const imports = srcs.flatMap((s) => [...s.matchAll(/^import .* from "([^"]+)";$/gm)].map((m) => m[1]));
-  check("no-preview-execution", imports.length > 0 && imports.every((f) => /^\.\/(incremental-demo|render|demo-machine|sagetex|symbols|shim|tikz)\.mjs$|^\.\.\/core\//.test(f)) && srcs.every((s) => !/\bsessionOf\(|\.execute\(/.test(s)), imports);
+  check("no-preview-execution", imports.length > 0 && imports.every((f) => /^\.\/(incremental-demo|render|demo-machine|sagetex|symbols|shim|tikz|tikz-plot|tikz-shared|figures|packages|page|implied)\.mjs$|^\.\.\/core\//.test(f)) && srcs.every((s) => !/\bsessionOf\(|\.execute\(/.test(s)), imports);
 }
 
 const failed = results.filter(([, ok]) => !ok).map(([n]) => n);

@@ -4,7 +4,7 @@ import { Worker } from "node:worker_threads";
 
 // Inline \frac in plot labels draws the same expression as the TeX: parts
 // that are more than a factor are parenthesized, and so is the fraction
-// when a factor or a script is next to it (astra's CORR-578-1:
+// when a factor or a script is next to it (the correctness review's CORR-578-1:
 // \frac{x+1}{y+1} was drawn x + 1/y + 1).  _tex_text is the drawn text
 // without its markup.
 const DIST = __dirname + "/..";
@@ -89,7 +89,7 @@ test("spacing between a fraction and its neighbours hides nothing (astra's CORR-
 });
 
 test("Graphics.save refuses an infinite, NaN, zero or negative dpi or figsize before any arithmetic on it", async () => {
-  // (daybreak2's limits review: int(width * dpi) ran first, an OverflowError
+  // (the hardening review's limits review: int(width * dpi) ran first, an OverflowError
   // escaped for dpi=inf)
   const bad = ["dpi=float('inf')", "dpi=float('nan')", "dpi=0", "dpi=-5", "dpi=10**6", "figsize=[float('inf'), 3]", "figsize=[float('nan'), 3]", "figsize=[0, 3]"];
   for (const b of bad) {

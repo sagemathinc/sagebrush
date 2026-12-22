@@ -49,7 +49,7 @@
 15 incompatible denominator parent ArithmeticError: reduction modulo 2 not defined
 15 compatible denominator parent 1
 16 sorted quadratic residues [[0], [0, 1, 4], [0, 1, 4, 6, 9, 10]]
-16 zero modulus ZeroDivisionError: integer modulo by zero
+16 zero modulus ZeroDivisionError: division by zero
 17 prime square root extension (sqrt2, Finite Field in sqrt2 of size 3^2, 2)
 17 composite square root extension (sqrt2, Univariate Quotient Polynomial Ring in sqrt2 over Ring of integers modulo 4 with modulus x^2 + 2, 2)
 17 refuse extension ValueError: self must be a square
@@ -71,7 +71,7 @@
 27 zero generic order ArithmeticError: factorization of 0 is not defined
 27 negative generic order ValueError: no discrete log of 1 found to base 2
 28 rho digit bounds 1
-28 lambda digit bounds ZeroDivisionError: integer modulo by zero
+28 lambda digit bounds ZeroDivisionError: division by zero
 28 rho prime-order subgroup 123
 28 lambda prime-order subgroup 123
 29 mixed modular logarithm 7

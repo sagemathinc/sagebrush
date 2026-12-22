@@ -70,7 +70,7 @@ For every $n \ge 1$, $\sum_{k=1}^n k = \frac{n(n+1)}{2}$.
 \end{frame}
 \begin{frame}[plain]{Not shown}
 \begin{weirdenv}inside\end{weirdenv}
-\begin{tikzpicture}\clip (0,0) rectangle (1,1);\end{tikzpicture}
+\begin{tikzpicture}\shade (0,0) rectangle (1,1);\end{tikzpicture}
 \includegraphics{../outside.png}
 
 \mystery{x} and $\frac{1}{$ there.
@@ -108,8 +108,8 @@ try {
   check("check-unknown-command-warning-with-line", p("command", "mystery")?.severity === "warning" && p("command", "mystery").line === lineOf(TALK, "\\mystery"), j.problems);
   check("check-math-error", p("math")?.severity === "error" && p("math").line === lineOf(TALK, "\\mystery"), j.problems);
   check("check-unknown-environment", p("environment", "weirdenv")?.severity === "warning" && p("environment", "weirdenv").line === lineOf(TALK, "\\begin{weirdenv}"), j.problems);
-  // (a picture using \clip isn't drawn yet: its problem names why, "tikzpicture (\clip isn't drawn by the preview yet)")
-  const tz = j.problems.find((x) => x.kind === "not-rendered" && x.name.startsWith("tikzpicture (") && /clip/.test(x.name));
+  // (a picture using \shade isn't drawn yet: its problem names why, "tikzpicture (\shade isn't drawn by the preview yet)")
+  const tz = j.problems.find((x) => x.kind === "not-rendered" && x.name.startsWith("tikzpicture (") && /shade/.test(x.name));
   check("check-tikz-not-rendered", tz?.severity === "warning", j.problems);
   check("check-beamer-commands-known", !j.problems.some((x) => ["usetheme", "institute", "alert", "only", "pause", "frametitle", "framesubtitle"].includes(x.name)), j.problems);
   check("check-images-report", j.images.find((i) => i.name === "wave")?.found === true && j.images.find((i) => i.name === "wave").path === "wave.svg", j.images);
@@ -120,6 +120,37 @@ try {
   check("check-clean-exit-0", cc.code === 0 && cc.out.startsWith("clean.tex: beamer, 1 frame; no problems"), cc);
   const ca = await run(dir, "check", "article.tex", "--json");
   check("check-article-has-no-frames", ca.code === 0 && ca.json.class === "other" && ca.json.frames.length === 0 && ca.json.problems.some((x) => x.kind === "environment" && x.name === "frame"), ca.json);
+  // (#5907: a control sequence KaTeX doesn't know, in math, which KaTeX shows in red with no katex-error: a warning at
+  //  its line naming it (pdfLaTeX: "! Undefined control sequence."), in display, inline, \text and align, the same
+  //  formula again (KaTeX's cache) said again; the formula still shown, the typo in red; KaTeX's own errors still errors)
+  const TYPO = "\\documentclass{article}\n\\begin{document}\n\\[\\textbg{x}\\]\nA $\\textbg{x}$ b $\\text{\\nope{y}}$.\n\\begin{align}a&=\\foo+1\\end{align}\n$\\frac{1}{2}$ $\\textbg{x}$\n$\\frac{1}{$\n\\end{document}\n";
+  writeFileSync(join(dir, "typo.tex"), TYPO);
+  const cy = await run(dir, "check", "typo.tex", "--json"), cyp = cy.json?.problems ?? [];
+  const said = cyp.filter((x) => x.kind === "mathcommand").map((x) => `${x.line}:${x.name}:${x.severity}`).join(" ");
+  check("check-math-undefined-command", said === "3:textbg:warning 4:textbg:warning 4:nope:warning 5:foo:warning 6:textbg:warning"
+    && /^\\textbg in math is unknown to the preview/.test(cyp.find((x) => x.kind === "mathcommand")?.message ?? ""), cyp);
+  check("check-math-undefined-command-katex-errors-kept", cy.code === 1 && cyp.filter((x) => x.kind === "math").map((x) => `${x.line}:${x.severity}`).join(" ") === "7:error", cyp);
+  const ry = await run(dir, "render", "typo.tex", "-o", "typo.html");
+  const ty = existsSync(join(dir, "typo.html")) ? readFileSync(join(dir, "typo.html"), "utf8") : "";
+  check("render-math-undefined-command-shown", ry.code === 0 && (ty.match(/mathcolor="#cc0000"><mtext>\\textbg</g) ?? []).length === 3 && /<mtext>\\foo</.test(ty), { code: ry.code, err: ry.err });
+  // (#10779's review: each command at its own line in a formula over several lines, in the main file and in an \input
+  //  file; every unknown one of a formula, a LaTeX command the preview lacks (\mbox) not hiding a typo after it, and the
+  //  message claiming nothing of LaTeX; a character after the backslash that doesn't show named as U+hex; 500 such
+  //  warnings not crowding out an error after them)
+  writeFileSync(join(dir, "typosub.tex"), "\\[\n a\n +\\zork{x}\n\\]\n");
+  const TYPO2 = "\\documentclass{article}\n\\begin{document}\n\\[\n a+b\n +\\textbg{x}\n\\]\n$\\mbox{ok}+\\textbg{x}+\\mbox{z}$\n\\input{typosub}\n$a\\\u2009b$\n\\end{document}\n";
+  writeFileSync(join(dir, "typo2.tex"), TYPO2);
+  const cy2 = await run(dir, "check", "typo2.tex", "--json"), cyp2 = cy2.json?.problems ?? [];
+  const said2 = cyp2.filter((x) => x.kind === "mathcommand").map((x) => `${x.file ?? ""}:${x.line}:${x.name}`).join(" ");
+  check("check-math-undefined-command-lines-and-all", cy2.code === 0 && said2 === ":5:textbg :7:mbox :7:textbg typosub.tex:3:zork :9:U+2009", cyp2);
+  check("check-math-undefined-command-message", /^\\mbox in math is unknown to the preview \(shown in red\): a typo, or a LaTeX or package command it doesn't have$/.test(cyp2.find((x) => x.name === "mbox")?.message ?? ""), cyp2);
+  writeFileSync(join(dir, "flood.tex"), "\\documentclass{article}\n\\begin{document}\n" + "$\\mbox{x}$\n".repeat(500) + "$\\frac{1}{$\n\\end{document}\n");
+  const cf = await run(dir, "check", "flood.tex", "--json"), cfp = cf.json?.problems ?? [];
+  check("check-math-undefined-command-flood-keeps-error", cf.code === 1 && cfp.filter((x) => x.kind === "mathcommand").length === 500 && cfp.some((x) => x.kind === "math" && x.line === 503), { code: cf.code, n: cfp.length, last: cfp.slice(-2) });
+  // (and an input file that isn't there, after 500 such warnings: still the missing file's error, exit 1, as pdfLaTeX)
+  writeFileSync(join(dir, "flood-input.tex"), "\\documentclass{article}\n\\begin{document}\n" + "$\\mbox{x}$\n".repeat(500) + "\\input{discussion}\n\\end{document}\n");
+  const ci = await run(dir, "check", "flood-input.tex", "--json"), cip = ci.json?.problems ?? [];
+  check("check-math-undefined-command-flood-keeps-missing-input", ci.code === 1 && cip.filter((x) => x.kind === "mathcommand").length === 500 && cip.some((x) => x.kind === "input" && x.name === "discussion" && x.line === 503), { code: ci.code, n: cip.length, last: cip.slice(-2) });
   // (a frame the editor's preview shows as a placeholder, over 128 KiB of markup: a warning at its line, exit 0; a
   //  frame with an image over 128 KiB, inlined as a data: URL, none: the preview shows it, sim run 8)
   const BIGSVG = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10">` + `<circle cx="5" cy="5" r="4"/>`.repeat(6000) + "</svg>";
@@ -151,9 +182,50 @@ ${"many words ".repeat(14000)}
     && !hh.includes("many words many words") && !hh.includes("more words more words"), { code: rl.code, slides: (hh.match(/<section class="slide"/g) || []).length, f2: frameOf(2).slice(0, 300), f3: frameOf(3).slice(0, 300) });
   check("check-frame-over-2MiB-warning", ch.json?.frames?.length === 3 && (ch.json?.problems ?? []).some((x) => x.kind === "toolarge" && x.line === lineOf(HUGE, "\\begin{frame}{Huge}") && /over 2048 KiB/.test(x.message)), ch.json?.problems);
 
+  // (an admitted image whose base64 is over 2 MiB is still one asset; the markup limits above still apply)
+  const ASSET = `<svg xmlns="http://www.w3.org/2000/svg" width="10" height="10"><!--${"x".repeat(1700000)}--><circle cx="5" cy="5" r="4"/></svg>`;
+  writeFileSync(join(dir, "asset.svg"), ASSET);
+  writeFileSync(join(dir, "asset.tex"), String.raw`\documentclass{article}\usepackage{graphicx}\begin{document}
+\begin{figure}\includegraphics{asset.svg}\caption{One asset}\end{figure}
+\begin{figure}\includegraphics{asset.svg}\caption{The same asset again}\end{figure}\end{document}`);
+  const ac = await run(dir, "check", "asset.tex", "--json");
+  const ar = await run(dir, "render", "asset.tex", "-o", "asset.html", "--json");
+  const ah = existsSync(join(dir, "asset.html")) ? readFileSync(join(dir, "asset.html"), "utf8") : "";
+  const embedded = [...ah.matchAll(/<img\s[^>]*?\ssrc="data:image\/svg\+xml;base64,([^"]*)"/g)];
+  check("large-assets: check agrees with render", ac.code === 0 && ac.json?.images?.[0]?.found === true && !ac.json.problems.some((p) => p.kind === "toolarge"), ac.json?.problems);
+  check("large-assets: embedded intact once per occurrence", ar.code === 0 && embedded.length === 2 && embedded.every((m) => Buffer.from(m[1], "base64").toString() === ASSET) && !ah.includes("sb-latex-cli-asset") && !ah.includes('class="placeholder toolarge"'), { code: ar.code, images: embedded.length });
+  // (repeating one admitted asset still has a bound: each omitted occurrence has a placeholder and warning)
+  writeFileSync(join(dir, "asset-repeat.tex"), "\\documentclass{article}\\usepackage{graphicx}\\begin{document}\n" + "\\includegraphics{asset.svg}\n\n".repeat(40) + "\\end{document}");
+  const repeatCheck = await run(dir, "check", "asset-repeat.tex", "--json");
+  const repeatRender = await run(dir, "render", "asset-repeat.tex", "-o", "asset-repeat.html", "--json");
+  const repeatHtml = existsSync(join(dir, "asset-repeat.html")) ? readFileSync(join(dir, "asset-repeat.html"), "utf8") : "";
+  const kept = Math.floor((64 * 2 ** 20) / ("data:image/svg+xml;base64," + Buffer.from(ASSET).toString("base64")).length);
+  const warnings = repeatCheck.json?.problems.filter((p) => p.kind === "image-embed") ?? [];
+  check("large-assets: repeated bytes bounded and omissions reported", repeatCheck.code === 0 && repeatRender.code === 0 && warnings.length === 40 - kept && warnings.every((p) => p.severity === "warning" && /64 MiB/.test(p.message)) && (repeatHtml.match(/<img\b/g) ?? []).length === kept && (repeatHtml.match(/class="imgph"/g) ?? []).length === 40 - kept && !repeatHtml.includes("sb-latex-cli-asset"), { kept, warnings: warnings.length, images: (repeatHtml.match(/<img\b/g) ?? []).length });
+  // (Codex R1: temporary URLs must cost no more markup than the data URLs they replace, even near a frame's bound)
+  const ICON = '<svg xmlns="http://www.w3.org/2000/svg" width="10" height="10"><circle cx="5" cy="5" r="4"/></svg>'.padEnd(96, " ");
+  writeFileSync(join(dir, "icon.svg"), ICON);
+  writeFileSync(join(dir, "icon-grid.tex"), "\\documentclass{beamer}\n\\begin{document}\n\\begin{frame}{Grid}\n\\includegraphics{icon.svg}\n" + "$\\frac{1}{2}$ ".repeat(95) + "\\includegraphics{icon.svg}".repeat(16) + "\n\\end{frame}\n\\end{document}");
+  const gridCheck = await run(dir, "check", "icon-grid.tex", "--json"), gridRender = await run(dir, "render", "icon-grid.tex", "-o", "icon-grid.html", "--json");
+  const gridHtml = existsSync(join(dir, "icon-grid.html")) ? readFileSync(join(dir, "icon-grid.html"), "utf8") : "";
+  check("large-assets: icons near markup bound keep the frame", gridCheck.code === 0 && gridRender.code === 0 && !gridCheck.json.problems.some(p=>p.kind==="toolarge") && (gridHtml.match(/<img\b/g)||[]).length === 17, gridCheck.json?.problems);
+  // (Codex R1: six placements in one paragraph: the sixth exceeds 64 MiB, so its own line is reported)
+  const FULL_HEAD = '<svg xmlns="http://www.w3.org/2000/svg"><!--', FULL_END = '--></svg>';
+  writeFileSync(join(dir, "full.svg"), FULL_HEAD + "x".repeat(8 * 2 ** 20 - FULL_HEAD.length - FULL_END.length) + FULL_END);
+  const SIX_IMAGES = "\\includegraphics{full.svg}\n".repeat(6);
+  writeFileSync(join(dir, "full-repeat.tex"), "\\documentclass{article}\n\\usepackage{graphicx}\n\\begin{document}\n" + SIX_IMAGES + "\\end{document}\n");
+  const fullCheck = await run(dir, "check", "full-repeat.tex", "--json");
+  const omissions = fullCheck.json?.problems.filter(p=>p.kind==="image-embed") ?? [];
+  check("large-assets: omitted occurrence has its own source line", fullCheck.code === 0 && omissions.length === 1 && omissions[0].line === 9 && omissions[0].severity === "warning", omissions);
+  writeFileSync(join(dir, "embed-part.tex"), SIX_IMAGES);
+  writeFileSync(join(dir, "full-input.tex"), "\\documentclass{article}\n\\usepackage{graphicx}\n\\begin{document}\n\\input{embed-part}\n\\end{document}\n");
+  const inputCheck = await run(dir, "check", "full-input.tex", "--json");
+  const inputOmissions = inputCheck.json?.problems.filter(p=>p.kind==="image-embed") ?? [];
+  check("large-assets: omitted included occurrence keeps file and line", inputCheck.code === 0 && inputOmissions.length === 1 && inputOmissions[0].line === 6 && inputOmissions[0].file === "embed-part.tex" && inputOmissions[0].input_line === 4, inputOmissions);
+
   // ---- images as TeX finds them (William's L2, Nov 2): the file's folder, a parent (../), \graphicspath, a leading /
   // (the folder the command runs in); when not found, the folders searched and the name to write. Never outside the
-  // folder the command runs in (astra L2-BOUND-1: relative, \graphicspath's and the not-found probe too; a .tex outside
+  // folder the command runs in (the correctness review L2-BOUND-1: relative, \graphicspath's and the not-found probe too; a .tex outside
   // it has no images) nor through a link out of it (L2-BOUND-2: a linked folder, a linked file; a link inside is read)
   {
     const { mkdirSync, symlinkSync } = await import("node:fs");
@@ -224,7 +296,8 @@ ${"many words ".repeat(14000)}
   const slides = [...html.matchAll(/<section class="slide([^"]*)" data-frame="(\d+)"[^>]*style="([^"]*)"/g)];
   check("render-slides", slides.length === 5 && slides.every((m) => m[3].startsWith("aspect-ratio:160/90;--sfs:")) && slides[2][1] === " va-t", slides.map((m) => m.slice(1)));
   check("render-frame-titles", html.includes('<header class="slide-title">Overlays</header>') && html.includes('<header class="slide-title">A block and a picture<div class="slide-subtitle">with a subtitle</div></header>')
-    && !html.includes("Not shown</header>"), null);
+    // (a [plain] frame keeps its title: beamer's [plain] drops the head, foot and sidebars only, as pdfLaTeX shows it)
+    && html.includes('<header class="slide-title">Not shown</header>'), null);
   check("render-overlays-all-shown", html.includes("Only on three.") && html.includes('<span class="alert">idea</span>') && !html.includes(">\\only<"), null);
   check("render-beamer-block-and-title", html.includes('<div class="bblock block"><div class="bblock-title">Theorem</div>') && html.includes('<div class="institute">Somewhere University</div>'), null);
   const d = await run(dir, "render", "clean.tex");
@@ -246,11 +319,11 @@ ${"many words ".repeat(14000)}
       const q = spawn(process.execPath, [CLI, "latex", "render", "talk.tex", "--png", out, "--json"], { cwd: dir, env: { ...process.env, CHROME: fake } });
       let o = ""; q.stdout.on("data", (x) => (o += x)); q.on("close", (code) => { let json = null; try { json = JSON.parse(o); } catch {} res({ code, json }); });
     });
-    // (grader D5: the tail is the END of what it said, at most 2048 characters)
+    // (the test review D5: the tail is the END of what it said, at most 2048 characters)
     const fl = await fakeRun("#!/bin/sh\nprintf 'FIRST' >&2\nhead -c 3000 /dev/zero | tr '\\0' x >&2\necho 'LAST' >&2\nexit 1\n", "flpng");
     const said = /; it said: ([\s\S]*)$/.exec(fl.json?.png_error ?? "")?.[1] ?? "";
     check("png: a long stderr, its last 2048 characters kept (the end, not the start)", fl.code === 1 && said.endsWith("LAST") && !said.includes("FIRST") && said.length <= 2048 && said.length > 2000, { code: fl.code, n: said.length, head: said.slice(0, 20), tail: said.slice(-10) });
-    // (grader D4: the CI sighting's path: a browser that says something and never opens its DevTools port; the CLI
+    // (the test review D4: the CI sighting's path: a browser that says something and never opens its DevTools port; the CLI
     //  gives up at 30 s, with what it said)
     const ft = await fakeRun("#!/bin/sh\necho 'fake-chrome: still starting' >&2\nexec sleep 40\n", "fspng");
     check("png: a browser that never opens its DevTools port: the 30 s timeout, with what it said", ft.code === 1 && /didn't open its DevTools port in 30 s; it said: fake-chrome: still starting$/.test(ft.json?.png_error ?? ""), { code: ft.code, png_error: ft.json?.png_error });
@@ -396,7 +469,7 @@ The eliminated quartic is irreducible over $\mathbb Q$, but over $\mathbb F_5$:
     const over = (cl.json?.png?.pages ?? []).map((p) => p.overflow_px ?? 0);
     check("png: displays never squeezed to fit their frame (sim X01, BL01): X01's frame and k <= 3 nested-root displays fit, as in TeX Live; every frame TeX finds clearly over-full (k = 5, 6; k = 3 and 5 more lines) reported",
       cl.code === 0 && over.length === 12 && over.slice(0, 4).every((x) => x === 0) && over[5] > 0 && over[6] > 0 && over[11] > 0, { code: cl.code, over });
-    // (grader Y4: a block is a frame's block too, and its box (.bblock) hides its overflow, as a display's does: never
+    // (the test review Y4: a block is a frame's block too, and its box (.bblock) hides its overflow, as a display's does: never
     //  shrunk to fit either. TeX Live, the same line, a block of n one-line paragraphs between two more: n <= 13 fits,
     //  n = 20 is overfull by 91.5 pt. Here a block of 6 fits and one of 20 is reported (blocks run taller here than in
     //  TeX: from n = 10, a spacing difference, not this))
@@ -492,17 +565,17 @@ $\sage{1/0}$ then $\sage{2+2}$.
   writeFileSync(join(dir, "exact.tex.results.json"), readFileSync(join(dir, "exact.tex.results.json"), "utf8").replace(/sbtx-wrapper-\d+/g, "sbtx-wrapper-1").replace('"latex":"\\\\frac{1}{3}"', '"latex":"0.3333333333333333"'));
   const stale = await run(dir, "check", "exact.tex", "--json");
   check("exact: results saved by the old wrapper (1/3 a float) aren't shown: not run", stale.json?.code?.length === 7 && stale.json.code.every((x) => x.state === "not run") && readFileSync(join(dir, "exact.tex.results.json"), "utf8").includes("0.3333333333333333"), stale.json?.code);
-  // (a result over its cap fails before the next item runs (daybreak3's STOP-RESULT-1 on #985): the later pycode, which
+  // (a result over its cap fails before the next item runs (the hardening review's STOP-RESULT-1 on #985): the later pycode, which
   //  would write a file, never ran; it is "blocked", with board's M4)
   writeFileSync(join(dir, "big.tex"), "\\documentclass{article}\n\\begin{document}\n\\begin{pyblock}\nprint('x' * 131072)\n\\end{pyblock}\n\\begin{pycode}\nopen('later.txt', 'w').write('ran')\n\\end{pycode}\n\\end{document}\n");
   const bigr = await run(dir, "run", "big.tex", "--json");
   const bigj = JSON.parse(readFileSync(join(dir, "big.tex.results.json"), "utf8"));
   check("run: a result over its cap stops the rest before they run (no later.txt); the later item says M4", bigr.code === 1 && bigj.items[0].s === "error" && /over 16 KiB/.test(bigj.items[0].msg) && bigj.items[1].s === "blocked" && bigj.items[1].msg === "Not run: an item before this one failed (fix it and run again)" && !existsSync(join(dir, "later.txt")), { code: bigr.code, items: bigj.items, later: existsSync(join(dir, "later.txt")) });
-  // (grader's 985-r3-4: the check after that run warns at the blocked item's line, in M4's words)
+  // (the test review's 985-r3-4: the check after that run warns at the blocked item's line, in M4's words)
   const bigc = await run(dir, "check", "big.tex", "--json");
   const bw = (bigc.json?.problems ?? []).find((p) => p.kind === "code" && p.severity === "warning");
   check("check: a blocked item is a warning at its line, in M4's words", !!bw && bw.line === 6 && bw.message.endsWith("(pycode): Not run: an item before this one failed (fix it and run again)"), bigc.json?.problems ?? bigc.err);
-  // (grader's 985-r3-3: a plot that isn't an SVG stops the rest in the CLI's run too: the later pycode never ran)
+  // (the test review's 985-r3-3: a plot that isn't an SVG stops the rest in the CLI's run too: the later pycode never ran)
   writeFileSync(join(dir, "notsvg.tex"), "\\documentclass{article}\n\\usepackage{sagetex}\n\\begin{document}\n\\sageplot{type('P', (object,), {'_repr_svg_': lambda s: 'not an svg'})()}\n\\begin{pycode}\nopen('later2.txt', 'w').write('ran')\n\\end{pycode}\n\\end{document}\n");
   const nsr = await run(dir, "run", "notsvg.tex", "--json");
   const nsj = JSON.parse(readFileSync(join(dir, "notsvg.tex.results.json"), "utf8"));
@@ -521,7 +594,7 @@ $\sage{1/0}$ then $\sage{2+2}$.
   //  document's folder: "The answer is 49."); the run is started from another folder, the document's own counts)
   mkdirSync(join(dir, "helped"));
   writeFileSync(join(dir, "helped", "helper.py"), "def square(n):\n    return n * n\n");
-  // (and a sagebrush.py beside it doesn't shadow the session script's own `sagebrush` import: @sagebrush-latex's review)
+  // (and a sagebrush.py beside it doesn't shadow the session script's own `sagebrush` import: the LaTeX agent's review)
   writeFileSync(join(dir, "helped", "sagebrush.py"), "raise ImportError('shadowed')\n");
   writeFileSync(join(dir, "helped", "doc.tex"), "\\documentclass{article}\n\\usepackage{sagetex}\n\\begin{document}\n\\begin{sagesilent}\nfrom helper import square\nx = square(7)\n\\end{sagesilent}\nThe answer is $\\sage{x}$, and $\\sage{1/3}$.\n\\end{document}\n");
   const helped = await run(dir, "run", "helped/doc.tex", "--json");
@@ -532,7 +605,7 @@ $\sage{1/0}$ then $\sage{2+2}$.
   //  bin folder, the standard library, site-packages, then the document's folder): a statistics.py beside the .tex
   //  doesn't replace the standard library's (the stdlib's has NormalDist; the document's one only a mean returning 42).
   //  statistics isn't imported when the session starts (checked in the item), so this is the search order, not a
-  //  cached module; grader's Y2, @sagebrush's (A))
+  //  cached module; the test review's Y2, the coordinator's (A))
   mkdirSync(join(dir, "shadowing"));
   writeFileSync(join(dir, "shadowing", "statistics.py"), "def mean(xs):\n    return 42\n");
   writeFileSync(join(dir, "shadowing", "doc.tex"), "\\documentclass{article}\n\\usepackage{sagetex}\n\\begin{document}\n\\begin{sagesilent}\nimport sys\nfresh = 'statistics' not in sys.modules\nimport statistics\n\\end{sagesilent}\n$\\sage{fresh}$ $\\sage{hasattr(statistics, 'NormalDist')}$\n\\end{document}\n");
@@ -553,7 +626,7 @@ $\sage{1/0}$ then $\sage{2+2}$.
   writeFileSync(join(dir, "untitled.tex"), TITLED.replace("\\maketitle\n", ""));
   const ut = await run(dir, "check", "untitled.tex", "--json");
   check("check: a \\title item with no \\maketitle is still hidden (refused, an error at its line)", ut.code === 1 && ut.json.problems.some((x) => x.kind === "code" && x.severity === "error" && x.line === 3 && /can't be run/.test(x.message)), ut.json?.problems);
-  // (grader E6: \institute on a beamer \titlepage; E7: a \sage in the preamble outside every title field, with
+  // (the test review E6: \institute on a beamer \titlepage; E7: a \sage in the preamble outside every title field, with
   //  \maketitle there, is still hidden: refused at its line, S1E01-A3)
   const INST = "\\documentclass{beamer}\n\\usepackage{sagetex}\n\\title{T}\n\\institute{Inst $\\sage{3*3}$}\n\\begin{document}\n\\frame{\\titlepage}\n\\end{document}\n";
   writeFileSync(join(dir, "inst.tex"), INST);
@@ -569,7 +642,7 @@ $\sage{1/0}$ then $\sage{2+2}$.
   check("run, no code: says so", none.code === 0 && /no SageTeX or PythonTeX code to run/.test(none.out), none);
 
   // (a file named latex in the folder: \`sagebrush latex run\` is still the command, never that file run as a script,
-  //  astra's LATEX-RUN-1; for every command)
+  //  the correctness review's LATEX-RUN-1; for every command)
   writeFileSync(join(dir, "latex"), "print('THE LOCAL SCRIPT RAN')\n");
   const col = await Promise.all(["run", "check", "render"].map((c) => run(dir, c, "clean.tex")));
   check("a local file named latex: each latex command is still the command", col.every((x) => x.code === 0 && !/THE LOCAL SCRIPT RAN/.test(x.out + x.err)) && /no SageTeX or PythonTeX code to run/.test(col[0].out) && /no problems/.test(col[1].out), col.map((x) => [x.code, (x.out + x.err).slice(0, 120)]));
@@ -595,11 +668,11 @@ $\sage{1/0}$ then $\sage{2+2}$.
       symlinkSync(join(away, "pkg", "bin", "sagebrush.cjs"), join(away, ".bin", "sagebrush"));
       const npm = await runWith(join(away, ".bin", "sagebrush"), dir, "check", "clean.tex");
       check("moved: the npm layout, through a .bin symlink, loads dist/'s module", npm.code === 0 && npm.out === "THE MOVED MODULE\n", npm);
-      // (grader, #625: the launcher without its worker requires the bundle in this thread, so the entry is bin/'s
+      // (the test review, #625: the launcher without its worker requires the bundle in this thread, so the entry is bin/'s
       //  launcher, and dist/ is found as bin/../dist)
       const inproc = await runOpts({ env: { SAGEBRUSH_NO_WORKER: "1" } }, join(away, ".bin", "sagebrush"), dir, "check", "clean.tex");
       check("moved: the npm layout without the launcher's worker (SAGEBRUSH_NO_WORKER) loads dist/'s module", inproc.code === 0 && inproc.out === "THE MOVED MODULE\n", inproc);
-      // (grader, #625: a symlink to the moved bundle, run with --preserve-symlinks-main: the entry's real path is the
+      // (the test review, #625: a symlink to the moved bundle, run with --preserve-symlinks-main: the entry's real path is the
       //  bundle's folder, not the symlink's)
       mkdirSync(join(away, "links"));
       symlinkSync(join(away, "cli", "pyjs.cjs"), join(away, "links", "pyjs.cjs"));
@@ -660,7 +733,7 @@ $\sage{1/0}$ then $\sage{2+2}$.
     const bad = saved(); bad.deps = [["../h.py", "0".repeat(64)]]; writeFileSync(rp, JSON.stringify(bad) + "\n");
     const c6 = await run(w, "check", "d.tex", "--json");
     check("W01: deps that can't be read (a path out of the folder): the results aren't used, said", c6.json?.code?.every((x) => x.state === "not run") && c6.json.problems.some((p) => p.kind === "stale" && /can't be read/.test(p.message)), c6.json?.problems);
-    // (astra's DEP-READ-1: one bounded reader. A helper that is a link out of the folder, a folder, or past the
+    // (the correctness review's DEP-READ-1: one bounded reader. A helper that is a link out of the folder, a folder, or past the
     //  budget: not read, so not used (the link's target's own hash doesn't make it so))
     const stale = async (deps) => { const j = saved(); j.deps = deps; writeFileSync(rp, JSON.stringify(j) + "\n"); const c = await run(w, "check", "d.tex", "--json"); return c.json?.code?.every((x) => x.state === "not run") && c.json.problems.some((p) => p.kind === "stale"); };
     writeFileSync(join(dir, "out.py"), "v = 1\n");
@@ -672,12 +745,12 @@ $\sage{1/0}$ then $\sage{2+2}$.
     const past = await stale([["big.py", hash]]);
     check("DEP-READ-1: a helper linked out of the folder, a folder, or past the budget: not read, the results not used", viaLink && aDir && past, { viaLink, aDir, past });
     rmSync(join(w, "big.py"));
-    // (astra's DEP-SNAPSHOT-1: a helper changed while the run ran: what it imported can't be named, the results recorded
+    // (the correctness review's DEP-SNAPSHOT-1: a helper changed while the run ran: what it imported can't be named, the results recorded
     //  "incomplete" and not used; never left without a record, as an older file's)
     writeFileSync(join(w, "d.tex"), "\\documentclass{article}\n\\usepackage{sagetex}\n\\begin{document}\n\\begin{sagesilent}\nfrom h import v\n\\end{sagesilent}\n\\begin{sagesilent}\nopen('h.py', 'w').write('v = 5')\n\\end{sagesilent}\n$\\sage{v}$\n\\end{document}\n");
     const r3 = await run(w, "run", "d.tex", "--json"), c7 = await run(w, "check", "d.tex", "--json");
     check("DEP-SNAPSHOT-1: a helper changed during the run: recorded incomplete, the results not used, said", r3.code === 0 && saved().deps === "incomplete" && c7.json?.code?.every((x) => x.state === "not run") && c7.json.problems.some((p) => p.kind === "stale" && /didn't record everything/.test(p.message)), { r3: r3.code, deps: saved().deps, c7: c7.json?.problems });
-    // (grader's #804 C4, daybreak3's probe: an item removes the run's own record of what it imported (deps.json, its
+    // (the test review's #804 C4, the hardening review's probe: an item removes the run's own record of what it imported (deps.json, its
     //  sys.argv[3]) and runs until the timeout, so the results of the items before it are kept with no record beside
     //  them: recorded "incomplete", never as "imported nothing"; h.py edited, check uses none of them)
     {
@@ -693,7 +766,7 @@ $\sage{1/0}$ then $\sage{2+2}$.
         { code: r5.code, deps: j5.deps, items: j5.items?.map((x) => x.s + ":" + (x.latex ?? "")), check: c5.json?.code?.map((x) => x.state) });
       rmSync(w3, { recursive: true, force: true });
     }
-    // (grader's #804 C2: the files hashed before a run share one budget, DEPS_BYTES (64 MiB): a.py (not imported) takes
+    // (the test review's #804 C2: the files hashed before a run share one budget, DEPS_BYTES (64 MiB): a.py (not imported) takes
     //  all but 4 bytes of it, so b.py (6 bytes), under the budget alone, isn't hashed before the run, and a run importing it
     //  records "incomplete")
     {
@@ -708,6 +781,30 @@ $\sage{1/0}$ then $\sage{2+2}$.
     }
   }
 } finally {
+  // (a \\cite inside a macro: the .bbl made again for the keys the render cites, as LaTeX's second run (latex-cli.ts,
+  //  citesWanted); without it the key is "?")
+  writeFileSync(join(dir, "cites.tex"), "\\documentclass{article}\n\\newcommand{\\sourcecite}[1]{\\cite{#1}}\n\\begin{document}\nSee \\sourcecite{tr}.\n\\bibliographystyle{plain}\n\\bibliography{refs}\n\\end{document}\n");
+  writeFileSync(join(dir, "refs.bib"), "@techreport{tr, author={Bob Writer}, title={A Report}, institution={MIT}, number={42}, year={1999}}\n@book{other, author={Ann Other}, title={B}, publisher={P}, year={2000}}\n");
+  const rcite = await run(dir, "render", "cites.tex", "-o", "cites.html");
+  const hc = existsSync(join(dir, "cites.html")) ? readFileSync(join(dir, "cites.html"), "utf8").replace(/<[^>]+>/g, "").replace(/\s+/g, " ") : "";
+  check("render-cite-in-macro", rcite.code === 0 && /See \[1\]\./.test(hc) && /Bob Writer/.test(hc) && !/Ann Other/.test(hc), { code: rcite.code, err: rcite.err.slice(0, 300), h: hc.slice(0, 300) });
+  // (a package already loaded is nothing again, through the CLI's own bundle, which has no implied-loads table (Codex
+  //  HOLD on #19907 at f67b0f14): hyperref loads url, so a later \usepackage{url} keeps the document's \renewcommand{\url})
+  writeFileSync(join(dir, "edition.sty"), "\\RequirePackage{hyperref}\n");
+  writeFileSync(join(dir, "editionurl.sty"), "\\RequirePackage{url}\n");
+  const urlCases = [
+    ["url-after-required-hyperref", "\\usepackage{edition}\n\\renewcommand{\\url}[1]{See #1}\n\\usepackage{url}"],
+    ["url-in-a-mixed-list", "\\usepackage{edition}\n\\renewcommand{\\url}[1]{See #1}\n\\usepackage{amsmath,url}"],
+    ["url-required-by-a-later-package", "\\usepackage{edition}\n\\renewcommand{\\url}[1]{See #1}\n\\usepackage{editionurl}"],
+    ["url-after-hyperref", "\\usepackage{hyperref}\n\\renewcommand{\\url}[1]{See #1}\n\\usepackage{amsmath,url}"],
+    ["url-after-a-class-that-loads-it", "\\renewcommand{\\url}[1]{See #1}\n\\usepackage{url}", "acmart"],
+  ];
+  for (const [name, pre, cls = "article"] of urlCases) {
+    writeFileSync(join(dir, name + ".tex"), "\\documentclass{" + cls + "}\n" + pre + "\n\\begin{document}\nX \\url{manual.pdf} Y\n\\end{document}\n");
+    const r = await run(dir, "render", name + ".tex", "-o", name + ".html");
+    const h = existsSync(join(dir, name + ".html")) ? readFileSync(join(dir, name + ".html"), "utf8").replace(/<[^>]+>/g, "").replace(/\s+/g, " ") : "";
+    check("render-" + name, r.code === 0 && /See manual\.pdf/.test(h), { code: r.code, err: r.err.slice(0, 300), h: h.slice(0, 200) });
+  }
   rmSync(dir, { recursive: true, force: true });
 }
 const bad = results.filter(([, ok]) => !ok);

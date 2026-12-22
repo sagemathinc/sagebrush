@@ -64,7 +64,7 @@ pub const MAX_DIMENSION: usize = 4000;
 pub const MAX_DIVISORS: u128 = 256;
 /// The most points of P^1(O_F/M) over all the divisors M of a level, and
 /// times the number of classes (newspaces build a space for every divisor;
-/// daybreak HARD-3AE-4).
+/// the hardening review HARD-3AE-4).
 pub const MAX_TOTAL_P1: u128 = 1 << 21;
 pub const MAX_TOTAL_POINTS: u128 = 1 << 23;
 /// The most terms (an action on P^1 each) of one Hecke matrix: a row per
@@ -87,7 +87,7 @@ pub fn p1_size(q: i128, e: u32) -> Option<u128> {
 /// over its divisors M of #P^1(O_F/M), the product over P^e of 1 + sum
 /// over k = 1..e of #P^1(O_F/P^k) (#P^1 is multiplicative); an Err above
 /// MAX_DIVISORS or MAX_TOTAL_P1, computed from the exponents alone, before
-/// anything is built (daybreak HARD-3AE-4).
+/// anything is built (the hardening review HARD-3AE-4).
 pub fn divisor_census(fac: &[(QPrime, u32)]) -> Result<(u128, u128), String> {
     let (mut count, mut total) = (1u128, 1u128);
     for (p, e) in fac {
@@ -222,7 +222,7 @@ impl DefiniteSpace {
             }
         }
         // the sizes from the factorization, checked before any ring or
-        // point is built (daybreak HARD-3AE-3)
+        // point is built (the hardening review HARD-3AE-3)
         let fac = f.factor(level)?;
         let mut size: u128 = 1;
         for (p, e) in &fac {

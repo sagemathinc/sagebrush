@@ -32,7 +32,7 @@ pub fn factor_integer_typed(n: &BigInt) -> Result<Vec<(BigInt, u32)>, crate::nf:
 
 /// Whether n is prime: proven below 2^64, Baillie-PSW beyond (no known
 /// counterexample, not a proof; "composite" is proven); false for n < 2
-/// (Astra's audit, F7: -7 was "prime").
+/// (the correctness review's audit, F7: -7 was "prime").
 pub fn is_prime(n: &BigInt) -> bool {
     *n >= BigInt::from(2) && crate::nf::factor::is_probable_prime(n)
 }
@@ -53,8 +53,8 @@ pub struct NfData {
     /// w is proven (the roots of unity found, verified exactly, are all
     /// there can be by the residue fields); else w is a lower bound
     pub w_proven: bool,
-    /// probable primes (BPSW, above 2^64) whose squares divide disc(f):
-    /// the order's maximality assumes they are prime
+    /// Factors of disc(f) left unproven by work or memory limits, even
+    /// at exponent one. The order's maximality assumes they are prime.
     pub assumed_primes: Vec<BigInt>,
 }
 
@@ -71,14 +71,16 @@ fn monic(f: &[BigInt]) -> Result<(), String> {
 pub fn nf_data(f: &[BigInt]) -> Result<NfData, crate::nf::factor::FactorError> {
     monic(f)?;
     let (o, _, assumed_primes) = crate::nf::order::maximal_order_assuming(f)?;
-    let disc = o.disc();
-    let index = num_integer::Roots::sqrt(&(Order::equation_order(f).disc() / &disc).abs());
+    let disc = o.disc()?;
+    // (disc(f) from the power sums: no second multiplication table)
+    let disc_f = crate::nf::order::equation_disc(f)?;
+    let index = num_integer::Roots::sqrt(&(&disc_f / &disc).abs());
     let (r1, r2, w, w_proven) = if o.n == 1 {
         (1, 0, 2, true)
     } else {
         let ro = crate::nf::embed::reduce_order(&o)?;
         let emb = Embeddings::new(&ro)?;
-        let (w, proven) = roots_of_unity(&ro, &emb);
+        let (w, proven) = roots_of_unity(&ro, &emb, &disc_f);
         (emb.r1, emb.r2, w, proven)
     };
     // the HNF of the numerators: upper triangular over 1, a, a^2, ...,
@@ -99,7 +101,8 @@ pub fn nf_data(f: &[BigInt]) -> Result<NfData, crate::nf::factor::FactorError> {
 /// Q(zeta_20) no prime below 41 splits completely, and the 2-part needs one
 /// that does).  With a real embedding (the signature is certified), U = 2.
 /// L = U proves w.
-pub(crate) fn roots_of_unity(o: &Order, emb: &Embeddings) -> (u32, bool) {
+/// (`disc_f`: the discriminant of f, crate::nf::order::equation_disc.)
+pub(crate) fn roots_of_unity(o: &Order, emb: &Embeddings, disc_f: &BigInt) -> (u32, bool) {
     let n = o.n;
     let one: ZMat = (0..n).map(|i| (0..n).map(|j| BigInt::from((i == j) as i32)).collect()).collect();
     let red = crate::nf::embed::lll(&one, emb);
@@ -123,13 +126,13 @@ pub(crate) fn roots_of_unity(o: &Order, emb: &Embeddings) -> (u32, bool) {
         is_root_of_unity(&x)
     }).count() as u64;
     // the upper bound from residue fields
-    let disc = Order::equation_order(&o.f).disc();
+    let disc = disc_f;
     let small: Vec<u64> = (2..=(n as u64 + 1)).filter(|&l| crate::relations::is_prime_u64(l)).collect();
     let mut gs: Vec<(u64, BigInt)> = vec![];
     let mut p = 2u64;
     while emb.r1 == 0 && gs.len() < 40 && p < 5000 {
         p += 1;
-        if !crate::relations::is_prime_u64(p) || (&disc % BigInt::from(p)).is_zero() {
+        if !crate::relations::is_prime_u64(p) || (disc % BigInt::from(p)).is_zero() {
             continue;
         }
         let gp = sagebrush_poly::factor_mod(&o.f, p).iter().fold(BigInt::zero(), |acc, (fac, e)| {
@@ -169,8 +172,7 @@ pub struct PrimeData {
     pub f: u32,
     pub pi: Vec<BigInt>,
     pub pi_den: BigInt,
-    /// the probable primes (BPSW, above 2^64) that the maximal order, and so
-    /// this decomposition, assumes prime
+    /// The same outstanding primality assumptions as NfData::assumed_primes.
     pub assumed_primes: Vec<BigInt>,
 }
 
@@ -209,7 +211,7 @@ pub fn primes_above(f: &[BigInt], p: u64) -> Result<Vec<PrimeData>, crate::nf::f
         return Err(format!("primes above p >= 2^32 are not supported (p = {})", p).into());
     }
     let (o, _, assumed_primes) = crate::nf::order::maximal_order_assuming(f)?;
-    let dk = o.disc();
+    let dk = o.disc()?;
     let ps = crate::nf::prime::decompose(&o, &dk, p)?;
     Ok(ps.into_iter().map(|q| {
         let (pi, pi_den) = if q.f as usize == o.n { (vec![BigInt::from(p)], BigInt::one()) } else { small_generator(&o, &q.pi, p) };
@@ -230,8 +232,8 @@ pub struct BnfData {
     /// the number of roots of unity, and whether that is proven
     pub w: u32,
     pub w_proven: bool,
-    /// h and the regulator proven under GRH alone (the analytic
-    /// certificate, nf/certify.rs)
+    /// Analytic certificate for h and the regulator under GRH (nf/certify.rs).
+    /// Maximal-order primality assumptions are separate.
     pub certified: bool,
     /// probable primes the maximal order's maximality assumes prime
     pub assumed_primes: Vec<BigInt>,

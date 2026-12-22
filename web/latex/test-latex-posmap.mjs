@@ -2,7 +2,8 @@
 // posmap.ts (plan L1b r4b §5 step 0): positions mapped through change sets, checked against a reference that knows
 // nothing of offsets arithmetic: the text as a list of characters, each with an identity; a change set applied to it
 // keeps or deletes characters and makes new ones; a gap maps by its neighbours' identities (the rule in posmap.ts's
-// header, stated there in the same words). Random edit sequences (insertions at marker boundaries, deletions across
+// header, stated there in the same words), each change of a set on its own, as CodeMirror's ChangeSet maps them
+// (touching changes are not one region). Random edit sequences (insertions at marker boundaries, deletions across
 // markers, replacements, several changes at once), undo and redo, and random outside replacements through lineDiff.
 //   bun web/latex/test-latex-posmap.mjs
 import { mapPos, mapRange, applyChanges, invertChanges, singleEdit, lineDiff, validChanges } from "./posmap.ts";
@@ -44,6 +45,26 @@ function mapRef(oldCells, newCells, pos, bias) {
   return bias < 0 ? nl + 1 : nr;
 }
 const textOf = (cells) => cells.map((c) => c.ch).join("");
+// (CodeMirror's rule as counting, not offsets arithmetic: the gap's new place is the number of new characters before
+//  it: the old ones kept left of it, and each change's inserted text that comes before it: a change ending at or
+//  before the gap (not a pure insertion at it), a pure insertion at it with bias +1, a change deleting across it with
+//  bias +1 (one starting at it: never); the old characters by their identities in the new cells)
+function mapRefSeq(cells, cs, inserted, pos, bias) {
+  const del = new Set(); for (const c of cs) for (let k = c.from; k < c.to; k++) del.add(k);
+  let n = 0; for (let k = 0; k < pos; k++) if (!del.has(k)) n++;
+  for (const c of cs) {
+    const before = c.from === c.to ? c.from < pos || (c.from === pos && bias > 0) : c.to <= pos || (c.from < pos && bias > 0);
+    if (before) n += c.insert;
+  }
+  return n;
+}
+// (a range of the old cells: empty if every character in it is gone, else its ends mapped, start +1 and end -1)
+function rangeRef(cells, next, cs, inserted, start, end) {
+  const s = mapRefSeq(cells, cs, inserted, start, 1), e = mapRefSeq(cells, cs, inserted, end, -1);
+  const kept = new Set(next.map((c) => c.id));
+  const gone = start < end && cells.slice(start, end).every((c) => !kept.has(c.id));
+  return gone || e <= s ? { start: s, end: s } : { start: s, end: e };
+}
 
 // ---- a random change set: 1 to 3 changes, at random places or at marker boundaries
 function randomChanges(len, markers) {
@@ -78,6 +99,15 @@ function randomChanges(len, markers) {
   // an item [2,5): typing at its edges stays outside it; a deletion of all of it: empty
   check("range-edges-outside", JSON.stringify(mapRange(2, 5, [{ from: 2, to: 2, insert: 3 }])) === JSON.stringify({ start: 5, end: 8 }) && JSON.stringify(mapRange(2, 5, [{ from: 5, to: 5, insert: 3 }])) === JSON.stringify({ start: 2, end: 5 }), [mapRange(2, 5, [{ from: 2, to: 2, insert: 3 }]), mapRange(2, 5, [{ from: 5, to: 5, insert: 3 }])]);
   check("range-deleted-empty", (() => { const m = mapRange(2, 5, [{ from: 1, to: 6, insert: 2 }]); return m.start === m.end; })(), mapRange(2, 5, [{ from: 1, to: 6, insert: 2 }]));
+  // (the audit's cases, B1313: an insertion at a gap and a deletion right after it, touching, are two changes, as in
+  //  CodeMirror: "a" with X inserted at 0 and [0,1) deleted maps 0 to 0 (-1) and 1 (+1); a range all of whose
+  //  characters are replaced is empty, not over the new text)
+  const touch = [{ from: 0, to: 0, insert: 1 }, { from: 0, to: 1, insert: 0 }];
+  check("touching-insert-then-delete", mapPos(0, touch, -1) === 0 && mapPos(0, touch, 1) === 1 && mapPos(1, touch, -1) === 1, [mapPos(0, touch, -1), mapPos(0, touch, 1)]);
+  check("replaced-range-empty", JSON.stringify(mapRange(0, 1, [{ from: 0, to: 1, insert: 1 }])) === JSON.stringify({ start: 0, end: 0 }) && JSON.stringify(mapRange(1, 3, [{ from: 1, to: 2, insert: 1 }, { from: 2, to: 3, insert: 2 }])) === JSON.stringify({ start: 1, end: 1 }), [mapRange(0, 1, [{ from: 0, to: 1, insert: 1 }])]);
+  // (two touching replacements: the gap between them after the first's text and before the second's, either bias)
+  const two = [{ from: 0, to: 1, insert: 1 }, { from: 1, to: 2, insert: 1 }];
+  check("touching-replacements", mapPos(1, two, -1) === 1 && mapPos(1, two, 1) === 1, [mapPos(1, two, -1), mapPos(1, two, 1)]);
   check("valid-changes", validChanges([{ from: 0, to: 1, insert: 0 }, { from: 1, to: 1, insert: 2 }], 3) && !validChanges([{ from: 2, to: 3, insert: 0 }, { from: 1, to: 1, insert: 1 }], 3) && !validChanges([{ from: 0, to: 4, insert: 0 }], 3), null);
 }
 
@@ -94,8 +124,13 @@ function randomChanges(len, markers) {
       if (applyChanges(text, cs, inserted) !== textOf(next)) { bad = { why: "apply", text, cs, inserted }; break; }
       for (let p = 0; p <= text.length && !bad; p++) for (const b of [-1, 1]) {
         n++;
-        const got = mapPos(p, cs, b), want = mapRef(cells, next, p, b);
+        const got = mapPos(p, cs, b), want = mapRefSeq(cells, cs, inserted, p, b);
         if (got !== want) bad = { text, cs, inserted, p, b, got, want };
+      }
+      for (let k = 0; k < 6 && !bad; k++) {
+        const a0 = int(text.length + 1), a1 = a0 + int(text.length + 1 - a0);
+        const got = mapRange(a0, a1, cs), want = rangeRef(cells, next, cs, inserted, a0, a1);
+        if (got.start !== want.start || got.end !== want.end) bad = { why: "range", text, cs, inserted, a0, a1, got, want };
       }
       cells = next;
     }
@@ -117,13 +152,13 @@ function randomChanges(len, markers) {
     if (applyChanges(afterText, inv, invIns) !== text) { bad = { why: "invert does not restore", text, cs }; break; }
     const undone = applyRef(after, inv, invIns);
     for (let p = 0; p <= afterText.length && !bad; p++) for (const b of [-1, 1]) {
-      const got = mapPos(p, inv, b), want = mapRef(after, undone, p, b);
+      const got = mapPos(p, inv, b), want = mapRefSeq(after, inv, invIns, p, b);
       if (got !== want) bad = { why: "undo", afterText, inv, p, b, got, want };
     }
     // (redo: the same change set again, on the restored text)
     const redone = applyRef(undone, cs, inserted);
     for (let p = 0; p <= text.length && !bad; p++) for (const b of [-1, 1]) {
-      const got = mapPos(p, cs, b), want = mapRef(undone, redone, p, b);
+      const got = mapPos(p, cs, b), want = mapRefSeq(undone, cs, inserted, p, b);
       if (got !== want) bad = { why: "redo", text, cs, p, b, got, want };
     }
   }

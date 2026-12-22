@@ -2,7 +2,7 @@
 //! (C-2c-i hot path, scope r3 section 2), and its guard keeps the old
 //! restoration: whatever happened in between, and in whatever order guards
 //! drop, a dropped guard leaves the thread at the context it found
-//! (astra2's HP-CORR-2).  Context is thread-local, so each test has its own.
+//! (the correctness review's HP-CORR-2).  Context is thread-local, so each test has its own.
 
 use sagebrush_ledger::Context;
 
@@ -12,7 +12,7 @@ const C: Context = Context { chain: 7, exclusive: true };
 
 #[test]
 fn an_equal_enter_still_restores_when_dropped_out_of_order() {
-    // astra2's witness: A active; g = A.enter() (equal); h = B.enter();
+    // the correctness review's witness: A active; g = A.enter() (equal); h = B.enter();
     // drop(g) while h lives: the thread is back at A, as before the change
     assert_eq!(Context::current(), A);
     let g = A.enter();

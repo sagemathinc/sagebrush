@@ -5,8 +5,10 @@
   "modes": ["python", "matlab"],
   "python": { "root": "py", "modules": ["scipy.io"] },
   "files": {
-    "py/scipy/io/__init__.py": "6a0086e0e1da3c723e81d02e9ea73605b532831a0dd735cf1b1d387983f4d4fe",
-    "py/scipy/io/matlab.py": "acc171c217cd26830460835c74daaa9e1c04c0cd4f7df248d631ef94985344b8"
+    "py/scipy/io/__init__.py": "da184106d998fde279fcccb4968fd9b45036df12da1ec8de86767991980b078b",
+    "py/scipy/io/_market.py": "12823658d3a508d66aa0ab6d98c35eec56c0cf6fea01f3d5c38402bda7b7e8b9",
+    "py/scipy/io/matlab.py": "06b6c43793bfddfa59f215775f55c2de730c2029d128682d2db74753845474f9",
+    "py/scipy/io/wavfile.py": "78360d65f93280bd0538b9bf3272f0d9873b3d093b7302433916c480fdaf302f"
   },
   "requires": [],
   "catalog": null

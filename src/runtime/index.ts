@@ -13,6 +13,7 @@ import "./struct";
 import "./zlib";
 import "./json";
 import "./memoryview";
+import "./templatelib";
 import "./re";
 import "./numpy";
 import "./numpy_random";
@@ -22,12 +23,15 @@ import "./engine";
 import "./progress-module";
 import * as Prog from "./progress";
 import "./raster";
+import "./plot3d";
 import "./mpcore";
 import "./skltree";
 import "./ld80";
 import * as Cx from "./complex";
 import * as FO from "./file-once";
 import { cIntArg } from "./argconv";
+import { admitHeap } from "./heap";
+import { decodeSource, sourceCoding } from "./source-coding";
 O.complexHooks.pow = Cx.complexPow;
 
 O.arrayHooks.cls = Arr.PyArray;
@@ -67,6 +71,7 @@ export function defn(impl: any, name: string, qualname: string, module: string, 
     f.$kw = (pos: any[], names: string[], values: any[]) => impl(...bindArgs(f.__name__, sig, pos, names, values, f));
     f.$kwPos = true; // (bindArgs checks the count and makes *args one tuple: BIG_CALL)
     impl.$public = f;
+    f.$impl = impl; // (the compiled code, whose frames are its calls': fakeOwnMiss)
   }
   // (code.co_flags: CO_GENERATOR, or CO_COROUTINE for async def, whose generators are coroutines)
   if (isGen) impl.prototype.$cls === T.coroutine ? (f.$isCoro = true) : (f.$isGen = true);
@@ -144,54 +149,133 @@ function funcStr(f: any): string {
   } catch {
     qual = null;
   }
-  if (typeof qual !== "string") return typeName(f) + " object";
-  return typeof mod === "string" && mod !== "builtins" ? `${mod}.${qual}()` : `${qual}()`;
+  // (no __qualname__, as a callable instance: its str())
+  if (qual === null) return F.str(f);
+  return typeof mod === "string" && mod !== "builtins" ? `${mod}.${F.str(qual)}()` : `${F.str(qual)}()`;
 }
 
-// Merge a call's keyword pieces: names/values for k=v, and mappings for **m,
-// as CPython's DICT_MERGE: a name given twice, also by a mapping that is not
-// a dict, is a TypeError, keys must be strings, and a KeyError from the
-// mapping's __getitem__ reads as a name given twice (format_kwargs_error).
-export function kwMerge(names: string[], values: any[], mapping: any, f?: any): void {
-  const who = () => (f === undefined ? "" : funcStr(f) + " ");
-  const twice = (key: string) => raise(T.TypeError, `${who()}got multiple values for keyword argument '${key}'`);
-  if (mapping instanceof Obj.PyDict) {
-    for (const [k, v] of mapping.$m) {
-      const key = Obj.dictKeyOf(mapping, k);
-      if (typeof key !== "string") raise(T.TypeError, "keywords must be strings");
-      if (names.includes(key)) twice(key);
+// A call's keywords as CPython builds its keywords dict: `names`/`values` in the order written, with the keys so far
+// as a dict's ($seen, by the keys' own __hash__ and __eq__, so 1 and 1.0 are the same key and an unhashable key
+// raises as a dict key); a key that isn't a str is kept, and refused by kwDone, once every keyword is merged.
+function kwSeen(names: any[]): Obj.PyDict {
+  let d: Obj.PyDict | undefined = (names as any).$seen;
+  if (d === undefined) {
+    d = new Obj.PyDict();
+    for (const k of names) Obj.dictSet(d, k, null);
+    Object.defineProperty(names, "$seen", { value: d });
+  }
+  return d;
+}
+
+// (a key the dict has already: DICT_MERGE's KeyError, as format_kwargs_error reports it)
+function kwTwice(f: any, key: any): void {
+  raise(T.TypeError, `${f === undefined ? "" : funcStr(f) + " "}got multiple values for keyword argument '${F.str(key)}'`);
+}
+
+const NO_KEYS = {};
+const KEYS_DONE = {};
+
+// keys()'s result as list() would take it: an exact list or tuple by its items, anything else (a list subclass
+// with its own __iter__ too) through its iterator
+function kwKeys(out: any): any[] {
+  const t = Obj.typeOf(out);
+  if (t === T.list || t === T.tuple) return O.toArray(out);
+  const it = O.iter(out);
+  const keys: any[] = [];
+  for (;;) {
+    const k = O.next(it, KEYS_DONE);
+    if (k === KEYS_DONE) return keys;
+    keys.push(k);
+  }
+}
+
+// Merge a ** mapping into a call's keywords, as CPython's DICT_MERGE (dict_merge, override 2): a dict whose type
+// keeps dict's __iter__ by its items; any other mapping by its keys() (an attribute, so an instance's own keys
+// too), every key taken before the first is looked at, then each key refused when given already, before its
+// value is fetched. Any KeyError of one argument in the merge reads as a name given twice (format_kwargs_error).
+export function kwMerge(names: any[], values: any[], mapping: any, f?: any): void {
+  const seen = kwSeen(names);
+  try {
+    if (mapping instanceof Obj.PyDict && Obj.isOwnSlot(Obj.lookupType(Obj.typeOf(mapping), "__iter__"), Obj.lookupType(T.dict, "__iter__"))) {
+      for (const [mk, v] of [...mapping.$m]) {
+        const key = Obj.dictKeyOf(mapping, mk);
+        // (the hash the dict holds for it, never computed again, as CPython's DICT_MERGE copies a dict's entries)
+        const h = mk !== null && typeof mk === "object" && typeof mk.h === "number" ? mk.h : undefined;
+        if (Obj.dictGet(seen, key, h) !== undefined) kwTwice(f, key);
+        Obj.dictSet(seen, key, null, h);
+        names.push(key);
+        values.push(v);
+      }
+      return;
+    }
+    const keysFn = Obj.getattr(mapping, "keys", NO_KEYS);
+    if (keysFn === NO_KEYS) raise(T.TypeError, `${f === undefined ? "" : funcStr(f) + " "}argument after ** must be a mapping, not ${typeName(mapping)}`);
+    const out = Obj.callObj(keysFn, []);
+    if (Ty.lookupDunder(out, "__iter__") === undefined && Ty.lookupDunder(out, "__getitem__") === undefined) {
+      raise(T.TypeError, `${typeName(mapping)}.keys() returned a non-iterable (type ${typeName(out)})`);
+    }
+    for (const key of kwKeys(out)) {
+      if (Obj.dictGet(seen, key) !== undefined) kwTwice(f, key);
+      const v = O.getitem(mapping, key);
+      Obj.dictSet(seen, key, null);
       names.push(key);
       values.push(v);
     }
-    return;
+  } catch (e: any) {
+    const x = Obj.toPyExc(e);
+    if (!Obj.isinstance(x, T.KeyError)) throw e;
+    const args = Obj.getattr(x, "args", null);
+    if (!(Array.isArray(args) && args.length === 1)) throw e;
+    kwTwice(f, args[0]);
   }
-  const keys = Ty.lookupDunder(mapping, "keys");
-  if (keys === undefined) raise(T.TypeError, `${who()}argument after ** must be a mapping, not ${typeName(mapping)}`);
-  O.forEach(keys(mapping), (k) => {
-    // (a name given twice is refused before its value is fetched, as
-    // CPython's dict_merge; a key that is not a string, after)
-    if (typeof k === "string" && names.includes(k)) twice(k);
-    let v: any;
-    try {
-      v = O.getitem(mapping, k);
-    } catch (e: any) {
-      const x = Obj.toPyExc(e);
-      if (!Obj.isinstance(x, T.KeyError)) throw e;
-      const args = Obj.getattr(x, "args", null);
-      const a = Array.isArray(args) && args.length === 1 ? args[0] : undefined;
-      if (a === undefined) throw e;
-      if (typeof a !== "string") raise(T.TypeError, "keywords must be strings");
-      twice(a);
-    }
-    if (typeof k !== "string") raise(T.TypeError, "keywords must be strings");
-    if (names.includes(k)) twice(k);
-    names.push(k);
-    values.push(v);
-  });
+}
+
+// A group of keywords written one after another (k=v, ...), their values evaluated before it is added, as CPython's
+// BUILD_MAP before its DICT_MERGE: a name a mapping gave already refused.
+export function kwAdds(names: any[], values: any[], keys: string[], vs: any[], f?: any): void {
+  const seen = kwSeen(names);
+  for (let i = 0; i < keys.length; i++) {
+    if (Obj.dictGet(seen, keys[i]) !== undefined) kwTwice(f, keys[i]);
+    Obj.dictSet(seen, keys[i], null);
+    names.push(keys[i]);
+    values.push(vs[i]);
+  }
+}
+
+// (every keyword merged: the callee's check, so a callee that isn't callable is reported as such by the call: a key
+// that isn't a str refused; a str subclass's key passed as its str)
+export function kwDone(names: any[], f?: any): void {
+  if (f !== undefined && typeof f !== "function" && Obj.lookupType(Obj.typeOf(f), "__call__") === undefined) return;
+  for (let i = 0; i < names.length; i++) {
+    const k = names[i];
+    if (typeof k === "string") continue;
+    // (a str subclass's key as its str only when its type keeps str's __hash__ and __eq__: then it is the same key as
+    // that str; one with its own is a key of its own, which the call can't pass by name, so refused as before)
+    const kt = k instanceof Obj.PrimBox && typeof k.$v === "string" && Obj.isinstance(k, T.str) ? Obj.typeOf(k) : null;
+    if (kt === null) raise(T.TypeError, "keywords must be strings");
+    // (a str subclass is a keyword, matched by its str, and kept as it was for a **kwargs dict ($keys), as CPython's
+    // call passes the mapping's own key objects)
+    ((names as any).$keys ??= [])[i] = k;
+    names[i] = k.$v;
+  }
+}
+
+// A lone *iterable argument, made the call's positional arguments when the call is made (after its keywords), as
+// CPython's CALL_FUNCTION_EX
+export function starArgs(x: any, f: any): any[] {
+  if (Ty.lookupDunder(x, "__iter__") === undefined && Ty.lookupDunder(x, "__getitem__") === undefined && !Array.isArray(x) && typeof x !== "string") {
+    raise(T.TypeError, `${funcStr(f)} argument after * must be an iterable, not ${typeName(x)}`);
+  }
+  return O.toArray(x);
+}
+// The call's check of the merged keywords' names (see kwMerge).
+export function kwCheck(names: string[]): void {
+  if ((names as any).$nonString === true) raise(T.TypeError, "keywords must be strings");
 }
 
 export function callEx(f: any, pos: any[], names: string[], values: any[], maps: any[]): any {
   for (const m of maps) kwMerge(names, values, m, f);
+  kwDone(names, f);
   return Obj.callKw(f, pos, names, values);
 }
 
@@ -204,12 +288,16 @@ export function dictOf(...kv: any[]): Obj.PyDict {
 // `yield from x`: a JS iterable delegating to x.  Generators delegate
 // natively; anything else gets an adaptor that forwards send() and throw()
 // and turns StopIteration(value) into the result of the `yield from`.
+// (a list or tuple too through its own iterator, as CPython's: send() of a value is that iterator's missing send's
+// AttributeError, throw() CLEANUP_THROW's; the result a StopIteration's stored value, whatever its args became)
 export function yieldFrom(x: any): any {
-  if (Array.isArray(x) && (x as any).$cls === undefined) return x;
   const it = O.iter(x);
   if (it instanceof O.GenIter) return O.delegateTo(it.g);
-  const target = it instanceof O.ProtoIter ? it.o : it;
-  const stop = (e: any) => ({ done: true, value: e.args?.length ? e.args[0] : null });
+  const target = it instanceof O.ProtoIter ? it.o : it instanceof O.SlotIter ? it.it : it;
+  const plain = it instanceof O.ListIter && Array.isArray(x) && ((x as any).$cls === undefined);
+  if (plain) return new ListDelegate(it);
+  // (the StopIteration's stored value, as CPython reads its value field: never a subclass's value property)
+  const stop = (e: any) => ({ done: true, value: e.$value ?? null });
   const step = (f: () => any) => {
     try {
       return { done: false, value: f() };
@@ -462,13 +550,26 @@ export function localsDict(names: string[], values: any[]): Obj.PyDict {
 
 // The namespace exec/eval code runs in: explicit globals (and locals), or
 // the caller's module plus, inside a function, a snapshot of its locals.
-function execNamespace(globals: any, locals: any, g: any, callerLocals: any, bl?: any): any {
-  if (locals !== undefined && locals !== null && !(locals instanceof Obj.PyDict) && Ty.lookupDunder(locals, "__getitem__") === undefined) raise(T.TypeError, `locals must be a mapping or None, not ${typeName(locals)}`);
+function execNamespace(globals: any, locals: any, g: any, callerLocals: any, bl?: any, closure?: { v: any; src: any }, fn = "exec"): any {
+  // (as CPython's, each in its builtin's order and words: eval's locals, then its globals (a mapping that isn't a dict
+  // told to use the locals); exec's globals, then its locals; then the globals' __builtins__, and exec's closure)
+  const given = (x: any) => x !== undefined && x !== null;
+  const mapping = (x: any) => x instanceof Obj.PyDict || Ty.lookupDunder(x, "__getitem__") !== undefined;
+  if (fn === "eval") {
+    if (given(locals) && !mapping(locals)) raise(T.TypeError, "locals must be a mapping");
+    if (given(globals) && !(globals instanceof Obj.PyDict)) raise(T.TypeError, mapping(globals) ? "globals must be a real dict; try eval(expr, {}, mapping)" : "globals must be a dict");
+  } else {
+    if (given(globals) && !(globals instanceof Obj.PyDict)) raise(T.TypeError, `exec() globals must be a dict, not ${typeName(globals)}`);
+    if (given(locals) && !mapping(locals)) raise(T.TypeError, `locals must be a mapping or None, not ${typeName(locals)}`);
+  }
+  // (as CPython's exec/eval: the builtins module's dict, not the module)
+  // (the calling code's builtins, CPython's frame builtins, CORR-6C9-2)
+  if (given(globals) && Obj.dictGet(globals, "__builtins__") === undefined) Obj.dictSet(globals, "__builtins__", M.builtinsObject(bl));
+  // (a closure, only for a code object with free variables, which none here has: CPython's two refusals)
+  if (closure !== undefined && closure.v !== undefined && closure.v !== null) raise(T.TypeError, closure.src instanceof CodeObject ? "cannot use a closure with this code object" : "closure can only be used when source is a code object");
+  // (the caller's locals, made only when used: the compiler passes a function for them)
+  if (typeof callerLocals === "function") callerLocals = globals !== undefined && globals !== null ? null : callerLocals();
   if (globals !== undefined && globals !== null) {
-    if (!(globals instanceof Obj.PyDict)) raise(T.TypeError, `globals must be a dict, not ${typeName(globals)}`);
-    // (as CPython's exec/eval: the builtins module's dict, not the module)
-    // (the calling code's builtins, CPython's frame builtins, CORR-6C9-2)
-    if (Obj.dictGet(globals, "__builtins__") === undefined) Obj.dictSet(globals, "__builtins__", M.builtinsObject(bl));
     const ns = Obj.namespaceOf(globals);
     if (locals !== undefined && locals !== null && locals !== globals) return layered(localsNamespace(locals), ns);
     // (a dict subclass as both: its own methods for the names, as locals,
@@ -510,7 +611,7 @@ function mappingNamespace(m: any): any {
       try {
         O.delitem(m, k);
       } catch {
-        raise(T.NameError, `name '${k}' is not defined`);
+        Obj.raiseNameError(k, `name '${k}' is not defined`);
       }
       return true;
     },
@@ -545,7 +646,7 @@ function layered(front: any, back: any): any {
     // (del deletes from the locals only: unbound there, the NameError even
     // when the globals bind it, as DELETE_NAME)
     deleteProperty: (_t, k) => {
-      if (typeof k === "string" && front[NS_MAPPING] !== true && own(k) === undefined) raise(T.NameError, `name '${k}' is not defined`);
+      if (typeof k === "string" && front[NS_MAPPING] !== true && own(k) === undefined) Obj.raiseNameError(k, `name '${k}' is not defined`);
       delete front[k];
       return true;
     },
@@ -558,13 +659,12 @@ function layered(front: any, back: any): any {
 }
 // `del name` of a name unbound there (a builtin's too)
 export function unboundName(k: string): never {
-  return raise(T.NameError, `name '${k}' is not defined`);
+  return Obj.raiseNameError(k, `name '${k}' is not defined`);
 }
 // A class body's __module__: its __name__, as LOAD_NAME there, the globals'
 // (not exec's locals) and then the builtins'
 export function classModule(g: any, b: any): any {
-  const v = g.__name__;
-  return v !== undefined ? v : M.builtinName(b, "__name__");
+  return M.nameLoad(g, b, "__name__");
 }
 // The globals a function's code reads (LOAD_GLOBAL): a dict subclass's
 // through its __getitem__, a KeyError meaning the builtins next, as
@@ -592,57 +692,130 @@ export function delName(ns: any, k: string): void {
   const lazy = ns[Obj.NS_GLOBALS] === undefined ? ns[Obj.NS_LAZY] : undefined;
   if (lazy !== undefined) {
     const unloaded = Obj.callObj(Obj.getattr(lazy, "_delete"), [k]) === true;
-    if (ns[k] === undefined && !unloaded) raise(T.NameError, `name '${k}' is not defined`);
+    if (ns[k] === undefined && !unloaded) Obj.raiseNameError(k, `name '${k}' is not defined`);
     delete ns[k];
     return;
   }
   // (a layered namespace checks its locals itself; elsewhere a builtin's
   // name is unbound too, unlike a load's, CPython's DELETE_NAME/GLOBAL)
-  if (ns[Obj.NS_GLOBALS] === undefined && ns[k] === undefined) raise(T.NameError, `name '${k}' is not defined`);
+  if (ns[Obj.NS_GLOBALS] === undefined && ns[k] === undefined) Obj.raiseNameError(k, `name '${k}' is not defined`);
   delete ns[k];
 }
 
 // sage: Sage source, which exec and eval compile in Sage mode
 // (mode "frame": a frame's f_code, sys._getframe's, which has no code to run)
 export class CodeObject {
+  // (the filename object compile() was given when it is not the plain string: a str subclass, kept as CPython keeps it)
+  filenameObj: any = undefined;
   constructor(public src: string, public filename: string, public mode: string, public sage = false, public name = "<module>") {}
 }
 const codeType = Ty.builtinTypeFor("code", CodeObject, "builtins", () => raise(T.TypeError, "cannot create 'code' objects"));
-Ty.getset(codeType, "co_filename", (c) => c.filename);
+Ty.getset(codeType, "co_filename", (c) => c.filenameObj ?? c.filename);
 Ty.getset(codeType, "co_name", (c) => c.name);
 
+function bytesSource(b: Uint8Array, utf8: () => string): string {
+  const codec = sourceCoding(b);
+  return codec === null ? utf8() : decodeSource(b, codec);
+}
 function sourceOf(src: any, fn: string): [string, string] {
   if (src instanceof CodeObject && src.mode === "frame") raise(T.NotImplementedError, `${fn}() of a frame's code object: sys._getframe's frames have no code to run`);
   if (src instanceof CodeObject) return [src.src, src.filename];
-  if (src instanceof Obj.PyBytes) return [Ty.decode(src), "<string>"];
+  // (bytes: in the codec a coding declaration names, PEP 263, else UTF-8)
+  if (src instanceof Obj.PyBytes) return [bytesSource(src.a.subarray(0, src.n), () => Ty.decode(src)), "<string>"];
   const buf = O.bufferOf(src);
-  if (buf !== undefined) return [Ty.decode(new Obj.PyBytes(buf.slice())), "<string>"];
+  if (buf !== undefined) return [bytesSource(buf, () => Ty.decode(new Obj.PyBytes(buf.slice()))), "<string>"];
   if (typeof src !== "string") raise(T.TypeError, `${fn}() arg 1 must be a string, bytes or code object`);
   return [src, "<string>"];
 }
 
-export function execIn(src: any, globals: any, locals: any, g: any, callerLocals: any, bl?: any): any {
+export function execIn(src: any, globals: any, locals: any, g: any, callerLocals: any, bl?: any, closure?: any): any {
+  const ns = execNamespace(globals, locals, g, callerLocals, bl, { v: closure, src });
   const [text, filename] = sourceOf(src, "exec");
   const sage = src instanceof CodeObject && src.sage;
-  M.loader.exec(text, execNamespace(globals, locals, g, callerLocals, bl), src instanceof CodeObject && (src.mode === "single" || src.mode === "cell") ? src.mode : "exec", filename, { sage });
+  // (a code object's source was compiled, and warned of, by compile(): CPython warns there only)
+  M.loader.exec(text, ns, src instanceof CodeObject && (src.mode === "single" || src.mode === "cell") ? src.mode : "exec", filename, { sage, warned: src instanceof CodeObject });
   return null;
 }
+// (the namespace, its checks and __builtins__ first, then the source, as CPython's builtin_eval_impl; a code object
+// compiled to exec runs as exec would, None its value)
 export function evalIn(src: any, globals: any, locals: any, g: any, callerLocals: any, bl?: any): any {
-  if (src instanceof CodeObject && (src.mode === "exec" || src.mode === "cell")) return execIn(src, globals, locals, g, callerLocals, bl);
+  const ns = execNamespace(globals, locals, g, callerLocals, bl, undefined, "eval");
   const [text, filename] = sourceOf(src, "eval");
   const sage = src instanceof CodeObject && src.sage;
-  return M.loader.exec(text.replace(/^[ \t]+/, ""), execNamespace(globals, locals, g, callerLocals, bl), "eval", filename, { sage });
+  if (src instanceof CodeObject && (src.mode === "exec" || src.mode === "cell")) {
+    M.loader.exec(text, ns, src.mode, filename, { sage, warned: true });
+    return null;
+  }
+  return M.loader.exec(text.replace(/^[ \t]+/, ""), ns, "eval", filename, { sage, warned: src instanceof CodeObject });
 }
-function compileSource(src: any, filename: any, mode: any, sage: boolean): CodeObject {
-  const [text] = sourceOf(src, "compile");
+// (compile()'s filename as CPython's PyUnicode_FSDecoder takes it: a str or str subclass kept as the object itself
+// (co_filename is it), bytes decoded as os.fsdecode does, or an os.PathLike's __fspath__ result; a NUL anywhere is
+// ValueError; anything else is CPython's TypeError, its type names cut at 200 characters as CPython's %.200s does.
+// A __fspath__ that is None, or whose lookup raises, is no path (PyOS_FSPath's TypeError); an error raised by the
+// method itself propagates. String() of a str subclass or bytes object was "[object Object]")
+function fsTypeName(o: any): string {
+  return typeName(o).slice(0, 200);
+}
+function compileFilename(f: any): [string, any] {
+  let o = f;
+  if (typeof o !== "string" && !Obj.isinstance(o, T.str) && !Obj.isinstance(o, T.bytes)) {
+    const noPath = () => raise(T.TypeError, `expected str, bytes or os.PathLike object, not ${fsTypeName(f)}`);
+    const tf = Obj.typeOf(f);
+    const raw = Obj.lookupType(tf, "__fspath__");
+    if (raw === undefined || raw === null) noPath();
+    if (typeof raw === "function" || (typeof raw === "object" && raw.asDunder !== undefined)) o = O.lookupSpecial(f, "__fspath__")(f);
+    else {
+      // (a descriptor bound first, as _PyObject_LookupSpecial binds it: an error there, or a None result, is no path;
+      // only then called, so an error inside the method itself propagates)
+      let bound: any;
+      try {
+        const get = Obj.lookupType(Obj.typeOf(raw), "__get__");
+        bound = get !== undefined ? Obj.callObj(get, [raw, f, tf]) : raw;
+      } catch {
+        bound = null;
+      }
+      if (bound === null || bound === undefined) noPath();
+      o = Obj.callObj(bound, []);
+    }
+    if (typeof o !== "string" && !Obj.isinstance(o, T.str) && !Obj.isinstance(o, T.bytes)) raise(T.TypeError, `expected ${fsTypeName(f)}.__fspath__() to return str or bytes, not ${fsTypeName(o)}`);
+  }
+  let text: string;
+  let obj: any = o;
+  if (typeof o === "string") text = o;
+  else if (Obj.isinstance(o, T.str)) text = Obj.unbox(o);
+  else {
+    const raw = new Uint8Array(O.bufferOf(o)!);
+    if (raw.includes(0)) raise(T.ValueError, "embedded null character");
+    text = Ty.decode(new Obj.PyBytes(raw), "utf-8", "surrogateescape");
+    obj = text;
+  }
+  if (text.includes("\0")) raise(T.ValueError, "embedded null character");
+  return [text, obj];
+}
+function compileSource(src: any, rawFilename: any, mode: any, sage: boolean): CodeObject {
+  const [filename, filenameObj] = compileFilename(rawFilename);
+  if (typeof mode !== "string" && !Obj.isinstance(mode, T.str)) raise(T.TypeError, `compile() argument 'mode' must be str, not ${mode === null ? "None" : typeName(mode)}`);
+  if (typeof mode !== "string") mode = Obj.unbox(mode);
   // ("cell", Sage code only: a notebook cell's rule, its final expression shown through the display hook (compile.ts
   //  displayLast), for a LaTeX sageblock's last-line value; compile() itself keeps CPython's three modes)
+  // (the mode checked before the source is read, as CPython's: a coding declaration's error comes after it)
   if (mode !== "exec" && mode !== "eval" && mode !== "single" && !(sage && mode === "cell")) raise(T.ValueError, "compile() mode must be 'exec', 'eval' or 'single'");
-  M.loader.exec(text, null, mode === "eval" ? "check-eval" : mode === "single" ? "check-single" : "check", String(filename), { sage });
-  return new CodeObject(text, String(filename), mode, sage);
+  const [text] = sourceOf(src, "compile");
+  M.loader.exec(text, null, mode === "eval" ? "check-eval" : mode === "single" ? "check-single" : "check", filename, { sage });
+  const code = new CodeObject(text, filename, mode, sage);
+  if (filenameObj !== filename) code.filenameObj = filenameObj;
+  return code;
 }
-function compileBuiltin(src: any, filename: any, mode: any): CodeObject {
-  return compileSource(src, filename, mode, false);
+// (compile(source, filename, mode, flags=0, dont_inherit=False, optimize=-1): the argument count checked before any
+// argument is converted, as CPython's argument clinic does, so a missing mode never runs a filename's __fspath__)
+const COMPILE_ARGS = ["source", "filename", "mode"];
+function compileArgs(args: any[], name: string): void {
+  if (args.length > 6) raise(T.TypeError, `${name}() takes at most 6 positional arguments (${args.length} given)`);
+  for (let i = 0; i < 3; i++) if (args[i] === undefined) raise(T.TypeError, `${name}() missing required argument '${COMPILE_ARGS[i]}' (pos ${i + 1})`);
+}
+function compileBuiltin(...args: any[]): CodeObject {
+  compileArgs(args, "compile");
+  return compileSource(args[0], args[1], args[2], false);
 }
 Obj.builtin(compileBuiltin, "compile");
 B.builtins.compile = compileBuiltin;
@@ -667,6 +840,11 @@ B.builtins.open = Obj.builtin((...a: any[]) => Obj.callObj(Obj.getattr(M.importM
 B.builtins.open.$kw = (pos: any[], names: string[], values: any[]) => Obj.callKw(Obj.getattr(M.importModule("_pyjs_open"), "open"), pos, names, values);
 // (open(F, M).write(S) with plain operands checks open by this identity: file-once.ts)
 FO.setCanonicalOpen(B.builtins.open);
+// (an open(F, "w").write(S) site's truncation, counted by _pyjs_open once that module is loaded: before, no writer exists)
+FO.setTruncated((f: string): void => {
+  const m = Obj.dictGet(M.sysModules, "_pyjs_open");
+  if (m !== undefined && m !== null) Obj.callObj(Obj.getattr(m, "_truncated"), [f]);
+});
 // help(obj), and obj? / obj?? in interactive input: lib/_pyjs_help.py
 B.builtins.help = Obj.builtin((...a: any[]) => Obj.callObj(Obj.getattr(M.importModule("_pyjs_help"), "help"), a), "help");
 // Run interactive input (mode "single": expression values are displayed) in
@@ -718,7 +896,7 @@ B.builtins.__pyjs_displayhook__ = Obj.builtin((v: any) => {
     const record = B.builtins.__pyjs_record_output__;
     if (record !== undefined) Obj.callObj(record, [v]);
     else B.builtins._ = v;
-    displayValue(v, true);
+    displayValue(v, "result");
   }
   return null;
 }, "displayhook");
@@ -907,7 +1085,6 @@ export function mimeBundle(v: any, plain = false): Record<string, string> | null
   if (Object.keys(meta).length) (out as any)[META] = meta;
   return out;
 }
-// Show v richly if the host can, else print its repr; true if shown richly.
 // A Python function's parameters as the compiler bound them, (args,
 // posonly count, vararg, kwonly, kwarg), for the notebook's IPython display
 // of a function (lib/_pyjs_pretty.py); None for anything else
@@ -928,7 +1105,9 @@ export function displayText(v: any): string {
 
 // (`result`: a run's value, from the displayhook: told to the host as that (its display's `result`, its text written
 // through host.result), as Jupyter's execute_result)
-function displayValue(v: any, result = false): boolean {
+// Explicit display() publishes even text alone. The displayhook and show() keep their text fallback.
+function displayValue(v: any, kind: "result" | "display" | "show"): boolean {
+  const result = kind === "result";
   const host = R.host;
   // IPython's _ipython_display_ (ipywidgets' widgets draw themselves as
   // controls), where the host can draw them
@@ -938,10 +1117,10 @@ function displayValue(v: any, result = false): boolean {
     if (ipd !== null && formatterCall(ipd) !== FAILED) return true;
   }
   if (host?.display) {
-    const b = mimeBundle(v, true);
+    // None and types skip the formatters but still have a text representation.
+    const b = mimeBundle(v, true) ?? (kind === "display" ? { "text/plain": displayText(v) } : null);
     if (b !== null) {
-      // (a display if any formatter but the text one gave it something; a value's text alone printed, as before)
-      if ((b as any)[BUNDLED] || Object.keys(b).some((k) => k !== "text/plain")) {
+      if ((b as any)[BUNDLED] || Object.keys(b).some((k) => kind === "display" || k !== "text/plain")) {
         B.stdout.flush();
         if (host.display(b, result)) {
           sayNote();
@@ -959,7 +1138,7 @@ function displayValue(v: any, result = false): boolean {
   B.stdout.write(displayText(v) + "\n");
   return false;
 }
-B.builtins.__pyjs_display__ = Obj.builtin((v: any) => displayValue(v), "display");
+B.builtins.__pyjs_display__ = Obj.builtin((v: any, plain = false) => displayValue(v, plain ? "display" : "show"), "display");
 B.builtins.__pyjs_host__ = Obj.builtin((op: any, ...args: any[]) => {
   // (an own operation of the host, named by a string: never an inherited
   // JavaScript method like `constructor` or `toString`, design/security.md rule 6)
@@ -997,8 +1176,52 @@ B.builtins.input = Obj.builtin((...args: any[]) => {
   B.stdout.write(prompt + line + "\n");
   return line;
 }, "input");
-B.builtins.exec = Obj.builtin((src: any, gl: any = undefined, lo: any = undefined) => execIn(src, gl ?? null, lo, null, null), "exec");
-B.builtins.eval = Obj.builtin((src: any, gl: any = undefined, lo: any = undefined) => evalIn(src, gl ?? null, lo, null, null), "eval");
+B.builtins.exec = Obj.builtin((src: any, gl: any = undefined, lo: any = undefined, ...more: any[]) => {
+  if (more.length) raise(T.TypeError, `exec() takes at most 3 positional arguments (${3 + more.length} given)`);
+  return execIn(src, gl ?? null, lo, null, null);
+}, "exec");
+B.builtins.eval = Obj.builtin((src: any, gl: any = undefined, lo: any = undefined, ...more: any[]) => {
+  if (more.length) raise(T.TypeError, `eval() takes at most 3 arguments (${3 + more.length} given)`);
+  return evalIn(src, gl ?? null, lo, null, null);
+}, "eval");
+// (globals and locals by name too, as CPython 3.13's; exec's closure, which only a code object with free variables
+// takes: None here, a source string having none)
+// (CPython's argument parsing, in its order: the count of all the arguments, unknown ones too ("keyword" ones when none
+// is positional); then the source, positional; exec's positional ones; a name given twice; then a name it doesn't take)
+function introArgs(name: string, pos: any[], names: string[], values: any[]): any[] {
+  const params = ["source", "globals", "locals", ...(name === "exec" ? ["closure"] : [])];
+  const max = name === "exec" ? 4 : 3;
+  if (pos.length + names.length > max) raise(T.TypeError, `${name}() takes at most ${max} ${pos.length ? "" : "keyword "}arguments (${pos.length + names.length} given)`);
+  if (!pos.length) raise(T.TypeError, `${name}() takes at least 1 positional argument (0 given)`);
+  if (pos.length > 3) raise(T.TypeError, `${name}() takes at most 3 positional arguments (${pos.length} given)`);
+  for (const k of names) {
+    const at = params.indexOf(k);
+    if (at >= 1 && at < pos.length) raise(T.TypeError, `argument for ${name}() given by name ('${k}') and position (${at + 1})`);
+  }
+  const args = [...pos];
+  for (let i = 0; i < names.length; i++) {
+    const at = params.indexOf(names[i]);
+    if (at < 1) Obj.unexpectedKeyword(name, names[i], params.slice(1));
+    args[at] = values[i];
+  }
+  return args;
+}
+for (const name of ["eval", "exec"]) {
+  const f = B.builtins[name];
+  f.$kw = (pos: any[], names: string[], values: any[]) => {
+    const args = introArgs(name, pos, names, values);
+    if (name === "exec") return execIn(args[0], args[1] ?? null, args[2], null, null, undefined, args[3]);
+    return f(...args);
+  };
+}
+// (eval or exec called with * or ** arguments, the compiler's (src/emit.ts introspectionCall): the mappings' keywords
+// merged as a call's, then the builtin's parsing, run with the caller's globals, locals and builtins)
+export function introCall(name: string, pos: any[], names: string[], values: any[], maps: any[], g: any, callerLocals: any, bl: any): any {
+  for (const m of maps) kwMerge(names, values, m, B.builtins[name]);
+  const args = introArgs(name, pos, names, values);
+  if (name === "exec") return execIn(args[0], args[1], args[2], g, callerLocals, bl, args[3]);
+  return evalIn(args[0], args[1], args[2], g, callerLocals, bl);
+}
 B.builtins.globals = Obj.builtin(() => raise(T.RuntimeError, "globals() called indirectly is not supported"), "globals");
 B.builtins.locals = Obj.builtin(() => raise(T.RuntimeError, "locals() called indirectly is not supported"), "locals");
 // The builtins the compiler runs in place (introspection calls, consuming
@@ -1008,6 +1231,8 @@ B.builtins.locals = Obj.builtin(() => raise(T.RuntimeError, "locals() called ind
 const originalBuiltins: any = Object.create(null);
 for (const n of ["globals", "locals", "vars", "dir", "eval", "exec", "tuple", "list", "set", "frozenset", "sum", "any", "all", "sorted", "min", "max", "range"]) originalBuiltins[n] = B.builtins[n];
 Object.freeze(originalBuiltins);
+// (the builtin an introspection call runs in place, as its errors name it: eval's, exec's)
+export const introFn = (name: string): any => originalBuiltins[name];
 
 // ------------------------------------------------------------------ classes
 
@@ -1045,9 +1270,12 @@ export function classModuleIn(ns: Map<string, any> | Ty.PreparedNs, g: any, b: a
   const v = ns.get("__name__");
   return v !== undefined ? v : classModule(g, b);
 }
-// locals() in a class body: a prepared namespace's mapping itself
+// locals() in a class body: the namespace itself, as CPython's, a prepared one's mapping, else a dict over the body's
+// own storage, so what exec or a write through it stores is the class's
 export function classLocals(ns: Map<string, any> | Ty.PreparedNs): any {
-  return ns instanceof Ty.PreparedNs ? ns.m : localsDict([...ns.keys()], [...ns.values()]);
+  if (ns instanceof Ty.PreparedNs) return ns.m;
+  // (the one dict over the namespace: its __classdict__'s, and the one a metaclass is given, as CPython's)
+  return nsView(ns);
 }
 // A class body's __classdict__, CPython's implicit cell of its annotation
 // scopes (a types.CellType, stored in the namespace as __classdictcell__):
@@ -1058,7 +1286,7 @@ class ClassMap {
   // (a dict's store over a class namespace, str keys only. Once the class
   // is made a write through it is refused: CPython's raw writes to a
   // type's dict skip its attribute cache, which Sagebrush's own caches
-  // would not, so neither answer would be CPython's, astra CORR-2F0-2)
+  // would not, so neither answer would be CPython's, the correctness review CORR-2F0-2)
   constructor(public m: Map<string, any>, public cls: any) {}
   get size(): number {
     return this.m.size;
@@ -1114,6 +1342,16 @@ const nsView = (ns: Map<string, any>) => {
   return d;
 };
 Ty.classDictHooks.view = nsView;
+// (the class made from the namespace: the dict over it that locals() gave goes on as a plain dict, a copy of it that
+// takes any key, the class with the namespace itself)
+Ty.classDictHooks.detach = (ns: Map<string, any>) => {
+  const d = nsViews.get(ns);
+  if (d !== undefined) {
+    nsViews.delete(ns);
+    (d as any).$m = new Map(ns);
+    (d as any).$strOnly = false;
+  }
+};
 export const classDictCell = (ns: Map<string, any> | Ty.PreparedNs) => Ty.newCell(ns instanceof Ty.PreparedNs ? ns.m : nsView(ns));
 export const classDict = (c: Ty.PyCell): any => c.v;
 // (the class made: its own dict, the same dict object when that is the
@@ -1151,7 +1389,14 @@ export interface ScriptInfo {
   // (a module's own code, execModule's: where its functions were defined, as against an exec run in its namespace)
   module?: boolean;
 }
-export const scripts = new Map<string, ScriptInfo>();
+// (a script registered while a fake-globals run is running, exec/eval code with its globals: one of the run's,
+// fakeScript)
+export const scripts = new (class extends Map<string, ScriptInfo> {
+  set(name: string, info: ScriptInfo): this {
+    if (Ty.annotateState.fake !== null && info.globals !== undefined) fakeScript(name, info.globals.deref());
+    return super.set(name, info);
+  }
+})();
 
 interface Frame {
   file: string;
@@ -1165,6 +1410,35 @@ interface Frame {
   kind?: string;
   info: ScriptInfo;
   first?: number; // (the def's line: its function's header, where V8 gives the enclosing position)
+  // (a call marked live while it runs, src/emit.ts namesStack: whether this frame's function is one, and, in a
+  // capture that holds every marked call running, which call this frame is)
+  marked?: boolean;
+  call?: LiveCall;
+}
+
+// The calls of marked functions running (src/emit.ts namesStack: the functions that name a stack function), the
+// outermost first: each entered (R.frameEnter) when its function's code starts, and left (R.frameLeave) when it
+// ends, however it ends.  A call's object is its identity: a frame of a capture that held every marked call
+// running is that call's (readFrames), and it is still running while its object is live.  (Nothing else is
+// recorded per call: an unmarked function pays nothing.)
+interface LiveCall {
+  live: boolean;
+}
+// (the end of a marked function's JS name, src/emit.ts LIVE_MARK's: no Python name's JS name ends with it)
+const LIVE_MARK = "$F$";
+const liveCalls: LiveCall[] = [];
+export function frameEnter(): LiveCall {
+  const t = { live: true };
+  liveCalls.push(t);
+  return t;
+}
+export function frameLeave(t: LiveCall): void {
+  t.live = false;
+  const i = liveCalls.lastIndexOf(t);
+  if (i < 0) return;
+  // (calls inside it have ended with it)
+  for (let k = i + 1; k < liveCalls.length; k++) liveCalls[k].live = false;
+  liveCalls.length = i;
 }
 
 // The frames an exception was raised through, outermost first, and whether
@@ -1214,15 +1488,17 @@ function pyFrames(sites: any[]): Frame[] {
     const pyLine = info.lineMap[cs.getLineNumber()] ?? 0;
     // (a leading $ is the compiler's own function: a module's top level or a
     // comprehension, never a def, whose name comes from a Python identifier)
-    const raw = String(cs.getFunctionName() ?? "");
-    // (a global name's miss, the module's $N helper (src/emit.ts): part of the line that used the name, not a frame)
-    if (raw === "$N") continue;
+    let raw = String(cs.getFunctionName() ?? "");
+    const marked = raw.endsWith(LIVE_MARK);
+    if (marked) raw = raw.slice(0, -LIVE_MARK.length);
+    // (a global name's miss, the module's $N or $M helper (src/emit.ts): part of the line that used the name, not a frame)
+    if (raw === "$N" || raw === "$M") continue;
     const kind = raw.startsWith("$") && raw.endsWith("$$") ? raw.slice(1, -2) : undefined;
     let name = kind !== undefined ? kind : raw.endsWith("$$") ? raw.slice(0, -2) : raw;
     if (kind === "module" || raw === "") name = "<module>";
     const at = cs.getEnclosingLineNumber?.();
     const fn = at === undefined ? `${info.filename}:${name}` : `${info.filename}:${at}:${cs.getEnclosingColumnNumber?.()}`;
-    frames.push({ file: info.filename, line: pyLine, name, text: (info.lines[pyLine - 1] ?? "").trim(), fn, kind, info, first: at === undefined ? undefined : info.lineMap[at] });
+    frames.push({ file: info.filename, line: pyLine, name, text: (info.lines[pyLine - 1] ?? "").trim(), fn, kind, info, first: at === undefined ? undefined : info.lineMap[at], marked });
   }
   return frames.reverse();
 }
@@ -1339,6 +1615,10 @@ function readFrames(sites: any): Capture {
     const ns = frameState.testLostGlobals ? undefined : f.info.globals?.deref();
     globals.push(ns === undefined ? undefined : Ty.globalsOf(ns));
   }
+  // (each marked frame's call, when the marked frames are as many as the marked calls running: the stack holds
+  // every one, in the same order; else none is told)
+  const marked = frames.filter((f) => f.marked);
+  if (marked.length === liveCalls.length) marked.forEach((f, k) => (f.call = liveCalls[liveCalls.length - 1 - k]));
   return { frames, globals, complete: known && frameState.entryDepth >= 1 && markers === frameState.entryDepth, made: [] };
 }
 
@@ -1358,6 +1638,66 @@ function capture(fn: string): Capture {
   if (!engineVerified()) raise(T.AttributeError, `sys.${fn} is not available on this JavaScript engine (frames can't be verified)`);
   return withSites((s) => (isCallSites(s) ? readFrames(s) : null), true) ?? raise(T.AttributeError, `sys.${fn} is not available on this JavaScript engine (frames can't be verified)`);
 }
+// Is a global name's miss here in code annotationlib's fake-globals run gives the fake globals (CPython runs the
+// function's code with them, and every function and exec/eval code made where they are the globals; a function it
+// calls has its own)? Each run calls its function inside a marker (Ty.fakeRunCall): the Python frame just inside one
+// is that run's function. The innermost Python frame here is the run's when it is exec/eval code of these globals
+// (which may be the ones the function's globals() gave), a run's function itself, a function whose text is inside a
+// running function's text (a nested def, lambda, comprehension or generator expression, of this run or of a run it
+// is nested in), or a function of exec/eval code run with these globals during the run (Ty.FakeRun scripts). A helper,
+// a sibling lambda of any script or line, or the function called again is not. Null where the stack can't be read (an
+// engine whose frames can't be verified, no marker, an async frame first). (Not told apart: a nested function made by
+// an ordinary call of the running function, before or during the run, which CPython gives the real globals)
+function fakeOwnMiss(fake: Ty.FakeRun): boolean | null {
+  if (!engineVerified()) return null;
+  return withSites((sites) => {
+    if (!isCallSites(sites)) return null;
+    let first: any, last: any, run: Ty.FakeRun | null = fake;
+    const fns: { cs: any; f: any }[] = [];
+    for (const cs of sites) {
+      if (cs.getFunctionName() === Ty.FAKE_RUN_NAME) {
+        if (last === undefined || run === null) return null;
+        fns.push({ cs: last, f: run.fn.$impl ?? run.fn });
+        run = run.outer;
+        last = undefined;
+        continue;
+      }
+      if (cs.isAsync()) {
+        if (fns.length === 0) return null;
+        break;
+      }
+      const [fr] = pyFrames([cs]);
+      if (fr === undefined) continue;
+      if (first === undefined) first = { cs, fr };
+      last = cs;
+    }
+    // (the innermost run's function must be the frame its marker holds: not a call wrapper's callee)
+    if (first === undefined || fns.length === 0 || String(fns[0].cs.getFunctionName() ?? "") !== fns[0].f.name) return null;
+    if (first.fr.kind === "module") return true;
+    const own = fns.filter(({ cs, f }) => String(cs.getFunctionName() ?? "") === f.name);
+    if (own.some(({ cs }) => cs === first.cs)) return true;
+    const file = siteFile(first.cs);
+    for (let r: Ty.FakeRun | null = fake; r !== null; r = r.outer) if (r.scripts !== null && r.scripts.has(file)) return true;
+    return own.some(({ cs, f }) => within(cs, f, first.cs));
+  }, false);
+}
+// (whether the function at the call site `inner` has its text strictly inside the text of `f`, at the site `own`: V8's
+// positions are 1-based, in UTF-16 units, and its lines end as ECMAScript's do)
+function within(own: any, f: any, inner: any): boolean {
+  const line = own.getEnclosingLineNumber?.(), col = own.getEnclosingColumnNumber?.();
+  const l = inner.getEnclosingLineNumber?.(), c = inner.getEnclosingColumnNumber?.();
+  if (typeof line !== "number" || typeof col !== "number" || typeof l !== "number" || typeof c !== "number" || siteFile(inner) !== siteFile(own)) return false;
+  const text = Function.prototype.toString.call(f).split(/\r\n|[\n\r\u2028\u2029]/);
+  const endLine = line + text.length - 1, endCol = (text.length === 1 ? col : 1) + text[text.length - 1].length - 1;
+  return (l > line || (l === line && c > col)) && (l < endLine || (l === endLine && c <= endCol));
+}
+// (exec/eval code about to run as `jsName` in the namespace `ns`: a script of each fake-globals run of those globals)
+function fakeScript(jsName: string, ns: any): void {
+  if (ns === undefined) return;
+  for (let r: Ty.FakeRun | null = Ty.annotateState.fake; r !== null; r = r.outer) if (r.G !== null && !r.compiled && Ty.globalsOf(ns) === r.G) (r.scripts ??= new Set()).add(jsName);
+}
+const siteFile = (cs: any) => String(cs.getFileName() ?? "") || String(cs.getScriptNameOrSourceURL() ?? "");
+Ty.annotateState.own = fakeOwnMiss;
 function frameIn(fn: string, c: Capture, d: number): PyFrame | null {
   if (d < c.frames.length) return frameOf(c, d);
   if (c.complete) return null;
@@ -1422,7 +1762,7 @@ const getframemodulename = Obj.builtin((...a: any[]) => {
 getframemodulename.$argRange = [0, 1];
 getframemodulename.$kw = (pos: any[], names: string[], values: any[]) => {
   const bad = names.find((k) => k !== "depth");
-  if (bad !== undefined) raise(T.TypeError, `_getframemodulename() got an unexpected keyword argument '${bad}'`);
+  if (bad !== undefined) Obj.unexpectedKeyword("_getframemodulename", bad, ["depth"]);
   if (pos.length + names.length > 1) raise(T.TypeError, `_getframemodulename() takes at most 1 argument (${pos.length + names.length} given)`);
   return getframemodulename(...pos, ...values);
 };
@@ -1530,17 +1870,27 @@ function formatOne(e: any, caught = false, limit: number | null = null): string[
   if (limit !== null) frames = limit >= 0 ? frames.slice(0, limit) : frames.slice(Math.max(0, frames.length + limit));
   if (frames.length) {
     out.push("Traceback (most recent call last):\n");
-    for (const f of frames) out.push(`  File "${f.file}", line ${f.line}, in ${f.name}\n` + (f.text ? `    ${f.text}\n` : ""));
+    out.push(...entryLines(frames));
   }
   out.push(...exceptionOnly(e));
   return out;
 }
+// (a traceback's entries, each `  File "name", line N, in func` and its line)
+const entryLines = (frames: Frame[]) => frames.map((f) => `  File "${f.file}", line ${f.line}, in ${f.name}\n` + (f.text ? `    ${f.text}\n` : ""));
+
+// The entries of a handled exception's traceback alone, as format_exception lists them between its header and the
+// exception's lines, with no str() of the exception (atexit's report, lib/_atexit.py, writes the frames as
+// PyTraceBack_Print does, then str()s the exception once, as CPython's write_unraisable_exc_file)
+M.sysExtras._sagebrush_tb_entries = Obj.builtin((e: any) => entryLines(Obj.isinstance(e, T.BaseException) ? caughtFrames(e) : []), "_sagebrush_tb_entries");
 
 // The exception's own lines, as traceback.format_exception_only: its type and
 // message; a SyntaxError's with where it was found above (syntaxErrorLines).
 function exceptionOnly(e: any): string[] {
   const t = Obj.typeOf(e);
-  const mod = t.$module === "builtins" || t.$module === "__main__" ? "" : t.$module + ".";
+  // (the module as CPython's reads it: the class's __module__, assigned in its body or later, else where it was made)
+  const dm = t.$dict?.get("__module__");
+  const m = typeof dm === "string" ? dm : t.$module;
+  const mod = m === "builtins" || m === "__main__" ? "" : m + ".";
   const stype = `${mod}${t.$qualname}`;
   if (Obj.isinstance(e, T.SyntaxError)) return syntaxErrorLines(e, stype);
   let msg: string;
@@ -1565,7 +1915,7 @@ const isPySpace = (c: string) => PY_SPACE_CODES.has(c.codePointAt(0)!);
 function syntaxErrorLines(e: any, stype: string): string[] {
   const out: string[] = [];
   // (an offset is any int, as CPython's isinstance(offset, int): a bool, an
-  // int subclass's value too; astra's CORR-PR54-1)
+  // int subclass's value too; the correctness review's CORR-PR54-1)
   const num = (v: any): number | null => (typeof v === "boolean" ? Number(v) : v !== null && v !== undefined && Obj.isinstance(v, T.int) ? Number(O.index(v)) : null);
   const strOf = (v: any): string | null => (typeof v === "string" ? v : v !== null && v !== undefined && Obj.isinstance(v, T.str) ? F.str(v) : null);
   let suffix = "";
@@ -1667,10 +2017,40 @@ function interrupted(): void {
 
 export const R: any = {
   $i: B.intrinsics,
-  // a compiled __annotate__'s format check, as CPython's (`format > 2`:
-  // only VALUE and VALUE_WITH_FAKE_GLOBALS; a non-number a TypeError)
-  annotateFormat: (f: any) => {
-    if (O.truth(O.gt(f, 2))) raise(T.NotImplementedError);
+  // a compiled __annotate__'s format: 1 for VALUE and VALUE_WITH_FAKE_GLOBALS, as CPython's (`format > 2`, a TypeError
+  // for a format that isn't a number; any other NotImplementedError); ours, 3 for annotationlib's fake-globals run of it
+  // (sys._sagebrush_fake_annotate, given VALUE_WITH_FAKE_GLOBALS: src/emit.ts annotateFn)
+  annotateFormat: (f: any, self: any): number => {
+    if (O.truth(O.gt(f, 2))) return raise(T.NotImplementedError);
+    const fake = Ty.annotateState.fake;
+    return fake !== null && fake.fn === self && O.truth(O.eq(f, 2)) ? ((fake.compiled = true), 3) : 1;
+  },
+  // (the fake-globals run's: whether it evaluates no name, CPython's second run, every name a stringifier)
+  fwdAll: (): boolean => Ty.annotateState.fake !== null && !Ty.annotateState.fake.evaluate,
+  // (the fake-globals run's, in a compiled __annotate__'s own code: a global name its globals and builtins don't have,
+  // its dict's __missing__'s stringifier)
+  fwdMiss: (load: () => any, name: string): any => {
+    try {
+      return load();
+    } catch (e: any) {
+      if (Ty.annotateState.fake === null || !Obj.isinstance(Obj.toPyExc(e), T.NameError)) throw e;
+      return Obj.callObj(Obj.getattr(Ty.annotateState.fake.dict, "__missing__"), [name]);
+    }
+  },
+  // (the fake-globals run's stringifier for a name: a global's from its dict's __missing__, a closure's with its cell)
+  fwdName: (name: string, cell: any): any => {
+    const d = Ty.annotateState.fake!.dict;
+    return cell == null ? Obj.callObj(Obj.getattr(d, "__missing__"), [name]) : Obj.callObj(Obj.getattr(d, "_sagebrush_cell_name"), [name, cell]);
+  },
+  // (the fake-globals run's dict of the function's closure cells, _build_closure's cell_dict: none, None)
+  fwdCells: (cells: () => any): void => {
+    const c = cells();
+    if (Ty.annotateState.fake !== null) {
+      if (c === null) return void (Ty.annotateState.fake.cells = null);
+      const d = Obj.newDict();
+      for (const k of Object.keys(c)) Obj.dictSet(d, k, c[k]);
+      Ty.annotateState.fake.cells = d;
+    }
   },
   annotateSig: Obj.sig(["format"], { posonly: 1 }),
   // whether a module's annotated statement i has run
@@ -1700,6 +2080,7 @@ export const R: any = {
   Ellipsis: Obj.Ellipsis,
   tuple,
   sumAcc: (start: any) => new B.SumAcc(start),
+  genStopped: O.genStopped,
   raise,
   raiseExc: Obj.raiseExc,
   toPyExc: Obj.toPyExc,
@@ -1710,6 +2091,8 @@ export const R: any = {
   siteGet: Obj.siteGet,
   siteSet: Obj.siteSet,
   siteCall: Obj.siteCall,
+  frameEnter,
+  frameLeave,
   callObj: Obj.callObj,
   callKw: Obj.callKw,
   tooManyArgs: Obj.tooManyArgs,
@@ -1721,6 +2104,8 @@ export const R: any = {
   superNoArgs: Ty.superNoArgs,
   superAttr: Ty.superAttr,
   newCell: Ty.newCell,
+  varCell: Ty.varCell,
+  withClassCell: Ty.withClassCell,
   classCellGet: Ty.classCellGet,
   makeRange: Ty.makeRange,
   PyRange: Ty.PyRange,
@@ -1736,6 +2121,7 @@ export const R: any = {
   originalBuiltins,
   builtinsOf: M.builtinsOf,
   builtinName: M.builtinName,
+  nameLoad: M.nameLoad,
   fileOnceOpen: FO.fileOnceOpen,
   fileOnceBegin: FO.fileOnceBegin,
   fileOnceEnd: FO.fileOnceEnd,
@@ -1754,7 +2140,12 @@ export const R: any = {
   unboundName,
   execIn,
   evalIn,
+  introCall,
   callEx,
+  kwAdds,
+  starArgs,
+  kwDone,
+  introFn,
   dictOf,
   yieldFrom,
   yfr,
@@ -1813,7 +2204,7 @@ M.newBuiltinModule("traceback", (m) => {
     const extra: Record<string, any> = {};
     names.forEach((k, i) => {
       if (!params.includes(k) || params.indexOf(k) < posOnly) {
-        if (!kwargs) raise(T.TypeError, `${name}() got an unexpected keyword argument '${k}'`);
+        if (!kwargs) Obj.unexpectedKeyword(name, k, params.slice(posOnly));
         extra[k] = values[i];
         return;
       }
@@ -1829,7 +2220,7 @@ M.newBuiltinModule("traceback", (m) => {
   // between islice's stop (an integer 0 <= x <= sys.maxsize) and deque's
   // maxlen -limit (an int or int subclass, within ssize_t, non-negative),
   // with their errors; the
-  // exact integer checked before it becomes a JS number, astra's CORR-484-3)
+  // exact integer checked before it becomes a JS number, the correctness review's CORR-484-3)
   const MAXSIZE = 9223372036854775807n;
   // (an int or int subclass, by its payload, not its __index__ or __int__,
   // as PyLong_AsSsize_t reads it; null for anything else)
@@ -1873,7 +2264,7 @@ M.newBuiltinModule("traceback", (m) => {
   // format_exception(type(e), e, e.__traceback__), and with them the output
   // is CPython's. The deviation: a literal None for a raised exception also
   // prints its frames, where CPython prints only the exception's lines
-  // (@sagebrush's ruling A, narrowing astra's CORR-484-2). Any other tb
+  // (the coordinator's ruling A, narrowing the correctness review's CORR-484-2). Any other tb
   // can't be honored and is refused.)
   const target = (g: Record<string, any>) => {
     const hasV = Object.hasOwn(g, "value"), hasT = Object.hasOwn(g, "tb");
@@ -1909,9 +2300,15 @@ M.newBuiltinModule("traceback", (m) => {
   }, true);
   fn("format_exception_only", (a: any, b: any = undefined) => {
     const e = exc(a, b);
-    // (a SyntaxError's location lines too, as CPython's)
+    // (a SyntaxError's location lines too, as CPython's; a str() that raises is "<exception str() failed>", as
+    // CPython's _safe_string writes it)
     if (Obj.isinstance(e, T.SyntaxError)) return exceptionOnly(e);
-    const s = F.str(e);
+    let s: string;
+    try {
+      s = F.str(e);
+    } catch {
+      s = "<exception str() failed>";
+    }
     return [`${typeName(e)}${s ? ": " + s : ""}\n`];
   });
   withKw("print_exception", ["exc", "value", "tb", "limit", "file", "chain"], 1, (g) => {
@@ -1934,9 +2331,95 @@ M.newBuiltinModule("traceback", (m) => {
   fn("format_tb", (..._a: any[]) => []);
   fn("extract_tb", (..._a: any[]) => []);
   fn("extract_stack", (..._a: any[]) => []);
-  fn("format_stack", (..._a: any[]) => []);
-  fn("print_stack", (..._a: any[]) => null);
+  // format_stack(f=None, limit=None) and print_stack(f=None, limit=None, file=None), as CPython 3.14's: the frames
+  // from the outermost to f (by default the caller's), each `  File "name", line N, in func` and its line, a frame
+  // repeated more than 3 times in a row as "[Previous line repeated N more times]"; limit as extract_stack's (the
+  // innermost `limit`, or with a negative one the outermost -limit), sys.tracebacklimit when None (logging's
+  // stack_info and its handleError's call stack print with these)
+  const stackItems = (fn: string, f: any, limit: any): string[] => {
+    // (a limit of 0 walks no frame at all, as CPython's islice(walk_stack(f), 0): nothing is read, on any engine)
+    const lim = limitOf(limit);
+    if (lim === 0) return [];
+    let fr: PyFrame;
+    if (f === undefined || f === null) {
+      const c = capture("print_stack");
+      if (c.frames.length === 0) return [];
+      fr = frameOf(c, 0);
+    } else if (f instanceof PyFrame) fr = f;
+    else {
+      // (CPython's walk_stack reads f.f_lineno, then f.f_back: anything else is refused, not walked)
+      Obj.getattr(f, "f_lineno");
+      return raise(T.NotImplementedError, `traceback's stack functions take a frame object (sys._getframe's), not ${Obj.typeName(f)}`);
+    }
+    // (innermost first, as walk_stack goes; past a stack that can't be shown complete, the error f_back gives)
+    let frames = fr.c.frames.slice(fr.i);
+    if (!fr.c.complete) incomplete("_getframe", fr.c.frames.length);
+    // (each frame's line as its f_lineno reads when the stack is formatted, as CPython's.  A frame given is formatted
+    // only when it is provably still running, by identity with a call on the stack here: the nearest marked call
+    // at or inside it in its capture (src/emit.ts namesStack; it calls the frame's function, or is it) still
+    // running, as every frame outside a running call is, the same calls at the same depths outward; its frames
+    // are then read from the stack here, each at its current line.  Otherwise its current line is unknown (frames
+    // are snapshots, with no line kept up to date: one that has returned, or another call of the same function
+    // from the same line, can't be told by its function or lines), and it is refused, not given a wrong line)
+    if (f !== undefined && f !== null) frames = runningFrames(fn, fr);
+    if (lim !== null) frames = lim >= 0 ? frames.slice(0, lim) : frames.slice(Math.max(0, frames.length + lim));
+    frames = frames.reverse();
+    const out: string[] = [];
+    const CUTOFF = 3;
+    let last: Frame | null = null,
+      count = 0;
+    const repeated = () => {
+      const n = count - CUTOFF;
+      out.push(`  [Previous line repeated ${n} more time${n > 1 ? "s" : ""}]\n`);
+    };
+    for (const s of frames) {
+      if (last === null || last.file !== s.file || last.line !== s.line || last.name !== s.name) {
+        if (count > CUTOFF) repeated();
+        last = s;
+        count = 0;
+      }
+      count++;
+      if (count > CUTOFF) continue;
+      out.push(`  File "${s.file}", line ${s.line}, in ${coName(s)}\n` + (s.text ? `    ${s.text}\n` : ""));
+    }
+    if (count > CUTOFF) repeated();
+    return out;
+  };
+  withKw("format_stack", ["f", "limit"], 0, (g) => stackItems("format_stack", g.f, g.limit ?? null));
+  withKw("print_stack", ["f", "limit", "file"], 0, (g) => emit(stackItems("print_stack", g.f, g.limit ?? null), g.file));
 });
+
+// The frames of a given frame, innermost first, read from the stack here at their current lines, when the frame
+// is proved still running (stackItems); else a NotImplementedError
+function runningFrames(fn: string, fr: PyFrame): Frame[] {
+  const refuse = (): never =>
+    raise(T.NotImplementedError, `traceback.${fn}(f): a frame that is no longer running is not supported in Sagebrush (its current line is not tracked; this frame of ${coName(fr.c.frames[fr.i])} isn't proved to be running here)`);
+  let k = fr.i;
+  while (k >= 0 && !fr.c.frames[k].marked) k--;
+  const call = k >= 0 ? fr.c.frames[k].call : undefined;
+  if (call === undefined || !call.live) return refuse();
+  const now = capture("_getframe");
+  const at = now.frames.findIndex((s) => s.call === call);
+  if (!now.complete || at < 0) return refuse();
+  const j = at + (fr.i - k);
+  if (now.frames.length - j !== fr.c.frames.length - fr.i) return refuse();
+  return now.frames.slice(j);
+}
+
+// The frame that caught a handled exception, as CPython's e.__traceback__.tb_frame (this runtime has no traceback
+// objects): a live frame of the stack, whose f_back is its caller (logging's Handler.handleError walks from it to
+// print the call stack).  An exception never raised has none, an AttributeError as None's tb_frame; one whose
+// catching frame can't be told is refused (caughtFrames)
+M.sysExtras._sagebrush_caught_frame = Obj.builtin((e: any) => {
+  if (!Obj.isinstance(e, T.BaseException)) raise(T.TypeError, "_sagebrush_caught_frame() takes an exception");
+  const tb = e.$tb === undefined ? [] : caughtFrames(e);
+  if (tb.length === 0) raise(T.AttributeError, "'NoneType' object has no attribute 'tb_frame'");
+  const c = capture("_getframe");
+  // (the catching function's innermost frame now: the one in whose handler this runs)
+  const i = c.frames.findIndex((f) => f.fn === tb[0].fn);
+  if (i < 0) raise(T.NotImplementedError, `the frame that caught this exception (${tb[0].name}) has returned: its frame object is gone here`);
+  return frameOf(c, i);
+}, "_sagebrush_caught_frame");
 
 // The module whose Python code is calling (for type(name, bases, ns), which
 // CPython names after the caller's globals): the nearest compiled frame.
@@ -1949,3 +2432,27 @@ Obj.hooks.callerModule = () => {
   for (const mod of M.sysModules.$m.values()) if (mod !== null && typeof mod === "object" && mod.__file__ === info.filename) return mod.__name__;
   return "__main__";
 };
+
+// `yield from` a plain list or tuple: its own iterator, which never raises, stepped directly by a small adaptor of
+// one shape. A value sent in is that iterator's missing send (AttributeError); an exception thrown in is raised at
+// the yield from, a StopIteration ending the delegation with its stored value (CLEANUP_THROW); a close just ends it
+class ListDelegate {
+  constructor(public it: any) {}
+  [Symbol.iterator]() {
+    return this;
+  }
+  next(v: any) {
+    if (v !== undefined && v !== null) Obj.raise(T.AttributeError, `'${Obj.typeName(this.it)}' object has no attribute 'send'`);
+    const r = this.it.$next();
+    return r === Obj.DONE ? { done: true, value: null } : { done: false, value: r };
+  }
+  throw(e: any) {
+    // (generator.throw's invalid arguments the TypeError they raise, the list iterator having no throw)
+    if (e?.$rawThrow?.invalid) throw Obj.markRaised(T.TypeError(e.$rawThrow.invalid));
+    if (e !== null && typeof e === "object" && Obj.isinstance(e, T.StopIteration)) return { done: true, value: e.$value ?? null };
+    throw e;
+  }
+  return(v: any) {
+    return { done: true, value: v };
+  }
+}

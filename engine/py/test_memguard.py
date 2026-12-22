@@ -92,6 +92,29 @@ assert ~DirichletGroup(5).gen()(1) == 1
     assert rc == 0, (rc, out, err[-2000:])
 
 
+def test_projective_list_guard():
+    # Sage 10.10 gives order 141420240. A list of that many pointers
+    # alone exceeds 1 GiB. Detect a premature length hint without ever
+    # requesting the allocation, even if the guard regresses.
+    code = '''from sagebrush.sage import *
+import _capacity, _memguard
+G = PGL(2, 521)
+print(G.order())
+_capacity.heap_figure = lambda: 1 << 30
+def premature_hint(self):
+    raise AssertionError("length hint before memory guard")
+type(G).__len__ = premature_hint
+for build in (G.list, lambda: list(G)):
+    try:
+        build()
+    except _memguard.SagebrushMemoryError as e:
+        print(type(e).__name__)
+'''
+    rc, out, err = run(code)
+    assert rc == 0, (rc, out, err[-2000:])
+    assert out.splitlines() == ["141420240", "SagebrushMemoryError", "SagebrushMemoryError"]
+
+
 if __name__ == "__main__":
     for name, f in list(globals().items()):
         if name.startswith("test_") and callable(f):

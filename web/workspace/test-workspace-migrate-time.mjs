@@ -1,7 +1,7 @@
 // ci: web-runner order=460 runner=bun chrome solo
 // The migrator moving the largest file a page can have kept the old way
 // (200 MB: maxFileBytes) without freezing the page (design/capabilities.md
-// §2b; daybreak2's requirement): a workspace as version 1 made it, with one
+// §2b; the hardening review's requirement): a workspace as version 1 made it, with one
 // such file, opened by this version and migrated, while the page measures
 // its longest task (PerformanceObserver "longtask") and how late a 10 ms
 // timer fires.  Each must stay under its limit: MAX_MS (1000 ms), or, on a
@@ -22,30 +22,41 @@
 // that margin, an e2 run at its observed 1194 ms would still fail.  The cost:
 // on AMD a move doing three extra synchronous copies of the file (7.3-7.9x)
 // now passes; one that stops yielding or does several times the work still
-// fails on every shape.
+// fails on every shape.  A failure on time alone gets one fresh attempt, calibrated again: a load spike between
+// the calibration and the measure passes the second time, and a slow migrator fails both (each one printed).
 // THROTTLE=N runs it under N-fold CPU throttling.  The figures are printed.
 //   CHROME=google-chrome bun web/workspace/test-workspace-migrate-time.mjs
 import { spawn } from "node:child_process";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { devtoolsPort } from "../test-port.mjs";
 
 const MAX_MS = Number(process.env.MAX_MS) || 1000;
 const TASK_RATIO = 8, LATE_RATIO = 9;
-const here = new URL(".", import.meta.url).pathname;
+const here = fileURLToPath(new URL(".", import.meta.url)); // (not .pathname: a space in the path stays %20 there)
 const site = mkdtempSync(join(tmpdir(), "sb-ws-time-site-"));
-const built = await Bun.build({ entrypoints: [join(here, "index.ts")], outdir: site, naming: "ws.js", target: "browser", format: "esm" });
+// (a build that fails, whether Bun.build throws (bun 1.4.4 on an unresolved import, its error printed as before) or
+// reports it, removes the site directory before exiting 1: the finally below covers only the migration)
+let built;
+try {
+  built = await Bun.build({ entrypoints: [join(here, "index.ts")], outdir: site, naming: "ws.js", target: "browser", format: "esm" });
+} catch (e) {
+  rmSync(site, { recursive: true, force: true });
+  throw e;
+}
 if (!built.success) {
   console.error(built.logs.join("\n"));
+  rmSync(site, { recursive: true, force: true });
   process.exit(1);
 }
 const SIZE = 200 * 2 ** 20;
 writeFileSync(join(site, "index.html"), `<!doctype html><meta charset="utf-8"><title>migration time</title><script type="module">
 import * as W from "./ws.js";
-const NAME = "ws-time", MAIN = "main-time";
 const raw = (db, store, op, ...a) => new Promise((ok, no) => { const tx = db.transaction(store, op === "put" ? "readwrite" : "readonly"); const r = tx.objectStore(store)[op](...a); r.onsuccess = () => ok(r.result); r.onerror = () => no(r.error); });
-window.setup = async () => {
+window.setup = async (k) => {
+  const NAME = "ws-time-" + k, MAIN = "main-time-" + k;
   await new Promise((ok, no) => {
     const r = indexedDB.open(NAME, 1);
     r.onupgradeneeded = () => {
@@ -70,7 +81,8 @@ window.setup = async () => {
   w.close();
   return true;
 };
-window.measure = async () => {
+window.measure = async (k) => {
+  const NAME = "ws-time-" + k, MAIN = "main-time-" + k;
   const w = await W.Workspace.open({ name: NAME, mainName: MAIN });
   let longest = 0, late = 0, tasks = 0;
   const po = new PerformanceObserver((l) => { for (const e of l.getEntries()) { tasks++; longest = Math.max(longest, e.duration); } });
@@ -135,15 +147,23 @@ try {
   await send("Page.navigate", { url: `http://127.0.0.1:${server.port}/` });
   for (let i = 0; i < 200 && !(await ev("window.ready === true").catch(() => false)); i++) await sleep(50);
   if (process.env.THROTTLE) await send("Emulation.setCPUThrottlingRate", { rate: Number(process.env.THROTTLE) });
-  const cal = await ev("window.calibrate()");
-  const limit = Math.max(MAX_MS, Math.round(TASK_RATIO * cal)), lateLimit = Math.max(MAX_MS, Math.round(LATE_RATIO * cal));
-  await ev("window.setup()");
-  const r = await ev("window.measure()");
-  console.log(`calibration ${cal} ms, so the limits are ${limit} ms (task) and ${lateLimit} ms (timer); 200 MB file migrated in ${r.ms} ms: longest task ${r.longest} ms (${r.tasks} long tasks), a 10 ms timer at most ${r.late} ms late`);
-  if (!(cal > 0)) fails.push(`no calibration: ${cal}`);
-  if (!r.migrated || !r.done) fails.push("not migrated: " + JSON.stringify(r));
-  if (r.longest > limit) fails.push(`the longest task, ${r.longest} ms, is over ${limit} ms`);
-  if (r.late > lateLimit) fails.push(`a timer ran ${r.late} ms late, over ${lateLimit} ms`);
+  // (a timing verdict on a shared VM: a fresh attempt, calibrated again, after a failure on time alone; a slow
+  // migrator is slow both times, and a load spike between the calibration and the measure (calibration 111 ms,
+  // longest task 1208 ms on a merge group runner, Dec 5 2026) isn't. Anything but time fails at once.)
+  for (let k = 1; k <= 2; k++) {
+    const cal = await ev("window.calibrate()");
+    const limit = Math.max(MAX_MS, Math.round(TASK_RATIO * cal)), lateLimit = Math.max(MAX_MS, Math.round(LATE_RATIO * cal));
+    await ev(`window.setup(${k})`);
+    const r = await ev(`window.measure(${k})`);
+    console.log(`attempt ${k}: calibration ${cal} ms, so the limits are ${limit} ms (task) and ${lateLimit} ms (timer); 200 MB file migrated in ${r.ms} ms: longest task ${r.longest} ms (${r.tasks} long tasks), a 10 ms timer at most ${r.late} ms late`);
+    const hard = [], time = [];
+    if (!(cal > 0)) hard.push(`no calibration: ${cal}`);
+    if (!r.migrated || !r.done) hard.push("not migrated: " + JSON.stringify(r));
+    if (r.longest > limit) time.push(`the longest task, ${r.longest} ms, is over ${limit} ms`);
+    if (r.late > lateLimit) time.push(`a timer ran ${r.late} ms late, over ${lateLimit} ms`);
+    if (hard.length || !time.length || k === 2) { fails.push(...hard, ...time.map((t) => (k === 2 ? `attempt 2: ${t}` : t))); break; }
+    console.log(`attempt 1 over its limits on time alone (${time.join("; ")}): once more, calibrated again`);
+  }
   ws.close();
 } catch (e) {
   fails.push("threw: " + (e?.stack ?? e));

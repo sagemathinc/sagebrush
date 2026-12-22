@@ -1,0 +1,61 @@
+{
+ "cases": [
+  {
+   "id": "arg-name-empty-string-list",
+   "status": 1,
+   "stderr": "Error: attempt to use zero-length variable name\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "arg-name-empty-string-c",
+   "status": 1,
+   "stderr": "Error: attempt to use zero-length variable name\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "arg-name-empty-backtick",
+   "status": 1,
+   "stderr": "Error: attempt to use zero-length variable name\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "arg-name-empty-string-call",
+   "status": 1,
+   "stderr": "Error: attempt to use zero-length variable name\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "arg-name-empty-string-missing-value",
+   "status": 1,
+   "stderr": "Error: attempt to use zero-length variable name\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "arg-name-empty-after-statement",
+   "status": 1,
+   "stderr": "Error: attempt to use zero-length variable name\nExecution halted\n",
+   "stdout": "[1] 1\n"
+  },
+  {
+   "id": "unlist-empty-named-leaves",
+   "status": 0,
+   "stderr": "",
+   "stdout": "NULL\nNULL\n[1] \"b\"\ninteger(0)\ncharacter(0)\n"
+  },
+  {
+   "id": "format-fixed-sign-width",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1]          1.25 2147483647.00         -2.00\n[1] 1.250000e+00 2.147484e+09\n[1]  -1.5 100.0\n[1] -123456.0       0.5\n[1] -1.0e+05  1.5e+00\n[1] -1.0e+00  2.5e+09  1.0e-03\n[1]       -0.5 12345678.0\n[1] -12345678.0         0.5\n[1] -1234567.00        0.25\n"
+  },
+  {
+   "id": "cat-sep-newline-final",
+   "status": 0,
+   "stderr": "",
+   "stdout": "a\nb\na|bz\nax\nb\n"
+  }
+ ],
+ "file": "rill-tests/parse/test_7.R",
+ "format": "rill-out",
+ "v": 1
+}

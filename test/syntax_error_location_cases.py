@@ -59,7 +59,7 @@ except SyntaxError as e:
     tb = traceback.format_exception(e)
     print(tb[0], end="")
     print("".join(tb[-4:]), end="")
-# offsets that are a bool or an int subclass, as CPython takes them (astra's
+# offsets that are a bool or an int subclass, as CPython takes them (the correctness review's
 # CORR-PR54-1), for SyntaxError and its subclasses; a str subclass as the text
 class I(int):
     pass

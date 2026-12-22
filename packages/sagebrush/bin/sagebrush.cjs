@@ -69,6 +69,14 @@ if (require("node:worker_threads").isMainThread && !process.versions.bun && !pro
 try {
   require("node:module").enableCompileCache?.();
 } catch {}
+// The native engine, where its platform package is installed and the system qualifies (bin/native-choice.cjs): the
+// runtime's verified loader takes the path and the sha256 from here; the worker inherits them with process.env.
+if (require("node:worker_threads").isMainThread && !process.versions.bun && !process.versions.deno) {
+  try {
+    const { nativeChoice, realIo } = require("./native-choice.cjs");
+    Object.assign(process.env, nativeChoice(realIo()).env);
+  } catch {} // (a launcher without it, or an unreadable pin: the runtime's own default, WebAssembly)
+}
 const { join } = require("node:path");
 const { existsSync, openSync, readSync, closeSync } = require("node:fs");
 const bundle = [join(__dirname, "..", "dist", "sagebrush.cjs"), join(__dirname, "pyjs.cjs")].find((f) => existsSync(f));

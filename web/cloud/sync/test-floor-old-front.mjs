@@ -63,20 +63,23 @@ const served = [];
 
 // ---- cloud's sync service, in Miniflare, as test-workspace-sync-client.mjs runs it (its test entry: the seams on)
 const script = execFileSync("bun", ["build", join(here, "./test-entry.ts"), "--format", "esm", "--target", "browser", "--external", "cloudflare:workers"], { encoding: "utf8", maxBuffer: 64 << 20 });
+// (every account's plan, from the test entry's plan seam: the test_plans table, written below)
 const limits = { storage_bytes: 64 << 20, max_file_bytes: 50 << 20, sync: { enabled: true, version_bytes: 1 << 20, read_bytes_per_day: 64 << 20 } };
+const SYNC_ACCOUNTS = [...FLOOR_ACCOUNTS, "c7c7c7c7-0000-4c7c-8c7c-c7c7c7c7c700", "e2e2e2e2-0000-4e2e-8e2e-e2e2e2e2e200"];
 const mf = new Miniflare(convertV4MiniflareOptions({
   workers: [{
     modules: true, script, compatibilityDate: "2026-10-01", d1Databases: ["SHARE_DB"], r2Buckets: ["SHARE_BUCKET"], name: "sync",
-    bindings: { SESSION_KEY: "session-key", SHARE_DEV: "1", DEV_AUTH_TOKEN: "dev-token", COCALC_ORIGIN: "https://cocalc.test", COCALC_CLIENT_SECRET: "client-secret", PURGE_KEY: "purge-key", LIMITS_KEY: "limits-key", SYNC_ACCOUNTS: [...FLOOR_ACCOUNTS, "c7c7c7c7-0000-4c7c-8c7c-c7c7c7c7c700", "e2e2e2e2-0000-4e2e-8e2e-e2e2e2e2e200"].join(","), SYNC_URL_KEY: "url-key", FILES_ORIGIN: "https://files.test", SYNC_TEST_PIN_MS: "60000" },
+    bindings: { SESSION_KEY: "session-key", SHARE_DEV: "1", DEV_AUTH_TOKEN: "dev-token", SYNC_ACCOUNTS: SYNC_ACCOUNTS.join(","), SYNC_URL_KEY: "url-key", FILES_ORIGIN: "https://files.test", SYNC_TEST_PIN_MS: "60000" },
     durableObjects: { SYNC_ACCOUNT: { className: "SyncAccount", useSQLite: true }, SYNC_DOC: { className: "SyncDoc", useSQLite: true } },
     routes: ["sagebrush.test/*", "files.test/*"],
-    outboundService: async (req) => (new URL(req.url).pathname === "/api/v2/sagebrush/limits" ? Response.json(limits) : new Response("not found", { status: 404 })),
     ratelimits: { SYNC_PREAUTH: { namespace_id: "1001", simple: { limit: 1000000, period: 60 } }, SYNC_INGRESS_IP: { namespace_id: "81001", simple: { limit: 1000000, period: 60 } }, SYNC_ACCOUNT_INGRESS: { namespace_id: "91001", simple: { limit: 1000000, period: 60 } }, SYNC_FILES_LIMIT: { namespace_id: "1002", simple: { limit: 1000000, period: 60 } } },
   }],
 }));
 const db = await mf.getD1Database("SHARE_DB", "sync");
 for (const { path: m } of shareMigrations())
   for (const s of readFileSync(m, "utf8").replace(/--.*$/gm, "").split(";").map((s) => s.trim()).filter(Boolean)) await db.prepare(s).run();
+await db.prepare("CREATE TABLE test_plans (account_id TEXT PRIMARY KEY, plan TEXT, held INTEGER NOT NULL DEFAULT 0)").run();
+for (const a of SYNC_ACCOUNTS) await db.prepare("INSERT INTO test_plans (account_id, plan) VALUES (?1, ?2)").bind(a, J(limits)).run();
 const acctNs = await mf.getDurableObjectNamespace("SYNC_ACCOUNT", "sync");
 const docNs = await mf.getDurableObjectNamespace("SYNC_DOC", "sync");
 const bucket = await mf.getR2Bucket("SHARE_BUCKET", "sync");

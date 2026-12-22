@@ -357,7 +357,7 @@ for (const [name, make] of Object.entries(designs)) {
 {
   const doc = (t) => cleanDoc({ title: t, nodes: [{ id: "n", title: t }] });
   const A = jsonl(doc("A")), B = jsonl(doc("B"));
-  // (read A, B, A expecting B: daybreak's; read A, then B, expecting A: changed between the hash and the write)
+  // (read A, B, A expecting B: the hardening review's; read A, then B, expecting A: changed between the hash and the write)
   for (const [seq, want] of [[[A, B, A], "B"], [[A, B], "A"]]) {
     let i = 0, writes = 0;
     const fake = { isReady: () => true, wait_until_ready: async () => {}, to_str: () => seq[Math.min(i++, seq.length - 1)], from_str: () => { writes++; }, commit: () => true, on() {}, removeListener() {} };

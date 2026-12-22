@@ -28,16 +28,22 @@ function fixedMax(declared: number): number {
   return typeof stub === "number" && stub < declared ? stub : declared;
 }
 
-/** Make `mem` at least `bytes` long, or throw a RangeError naming the workspace (object.ts makes it a MemoryError):
- *  past the memory's fixed maximum (`declared` bytes, or a stubbed smaller one) before any grow, or when the computer
- *  refuses the grow. */
-export function growTo(mem: WebAssembly.Memory, bytes: number, declared = WASM32_MAX_BYTES): void {
+/** Check a call's fixed workspace limit without growing memory. Chunked
+ * execution retains the same full-input refusal rule as its original layout. */
+export function checkRoom(bytes: number, declared = WASM32_MAX_BYTES): void {
   const max = fixedMax(declared);
   // (a size past 2**53 is no exact count: past every maximum)
   if (!Number.isSafeInteger(bytes) || bytes > max) {
     const need = Number.isSafeInteger(bytes) ? `${bytes} bytes` : "more than 2**53 bytes";
     throw new RangeError(`WebAssembly kernel workspace: needs ${need}, past its memory's maximum of ${max} bytes; ${ADVICE}`);
   }
+}
+
+/** Make `mem` at least `bytes` long, or throw a RangeError naming the workspace (object.ts makes it a MemoryError):
+ *  past the memory's fixed maximum (`declared` bytes, or a stubbed smaller one) before any grow, or when the computer
+ *  refuses the grow. */
+export function growTo(mem: WebAssembly.Memory, bytes: number, declared = WASM32_MAX_BYTES): void {
+  checkRoom(bytes, declared);
   const have = mem.buffer.byteLength;
   if (have >= bytes) return;
   const pages = Math.ceil((bytes - have) / 65536);

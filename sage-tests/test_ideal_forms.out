@@ -1,0 +1,222 @@
+original ([-6*u + 4], [u - 2/3])
+eliminate [3*u - 2]
+radical [v, 3*u - 2]
+principal [3*u - 2]
+intersection [3*u*v - 2*v]
+quotient [3*u - 2]
+saturation (Ideal (3*u - 2) of Multivariate Polynomial Ring in u, v over Rational Field, 2)
+stable (Ideal (3*u - 2) of Multivariate Polynomial Ring in u, v over Rational Field, 0)
+zero (Ideal (0) of Multivariate Polynomial Ring in u, v over Rational Field, [0], [0])
+eliminate zero Ideal (0) of Multivariate Polynomial Ring in u, v over Rational Field
+zero results [[0], [0], [0], [0], [0], [0]]
+zero divisor ([1], (Ideal (1) of Multivariate Polynomial Ring in u, v over Rational Field, 1))
+several divisors (Ideal (1) of Multivariate Polynomial Ring in u, v over Rational Field, 3)
+explicit zeros [0, 0]
+lex eliminate [2*r - 3*s^2 - 1]
+lex intersection [-2*r*t + 3*s^2*t + t]
+lex radical [t, s, 2*r - 1]
+lex quotient [2*r - 3*s^2 - 1]
+lex saturation [2*r - 3*s^2 - 1]
+ordered (s^4 + t, 4*s^2 + t)
+three ties -2
+short (-2, -2)
+tail r^2 - t - 1
+distinct -s*t
+basis (-8*s + t, -8*s + t)
+original ([u - 3], [u - 3])
+eliminate [u - 3]
+radical [v, u - 3]
+principal [u - 3]
+intersection [u*v - 3*v]
+quotient [u - 3]
+saturation (Ideal (u - 3) of Multivariate Polynomial Ring in u, v over Finite Field of size 7, 2)
+stable (Ideal (u - 3) of Multivariate Polynomial Ring in u, v over Finite Field of size 7, 0)
+zero (Ideal (0) of Multivariate Polynomial Ring in u, v over Finite Field of size 7, [0], [0])
+eliminate zero Ideal (0) of Multivariate Polynomial Ring in u, v over Finite Field of size 7
+zero results [[0], [0], [0], [0], [0], [0]]
+zero divisor ([1], (Ideal (1) of Multivariate Polynomial Ring in u, v over Finite Field of size 7, 1))
+several divisors (Ideal (1) of Multivariate Polynomial Ring in u, v over Finite Field of size 7, 3)
+explicit zeros [0, 0]
+lex eliminate [r + 2*s^2 + 3]
+lex intersection [-3*r*t + s^2*t - 2*t]
+lex radical [t, s, r + 3]
+lex quotient [r + 2*s^2 + 3]
+lex saturation [r + 2*s^2 + 3]
+ordered (s^4 + t, -3*s^2 + t)
+three ties -2
+short (-2, -2)
+tail r^2 - t - 1
+distinct -s*t
+basis (-s + t, -s + t)
+factor (v - 2) * (3*u + 1)
+principal products (1, [3*u*v - 6*u + v - 2], [0])
+tuples ([u, v + 1], [v, u - 1])
+derivative TypeError provided variable is not in same ring as self
+foreign TypeError provided variable is not in same ring as self
+resultant TypeError second parameter needs to be an element of self.parent() or None
+same ring 3*u + 1
+symbolic (3*u*v - 6*u + v - 2, u, Symbolic Ring)
+symbolic roots [u == -3, u == 3]
+nonreal [u == -sqrt(I - 1), u == sqrt(I - 1), u == -sqrt(-I - 1), u == sqrt(-I - 1)]
+biquadratic [u == -1/3*sqrt(sqrt(7) + 3), u == 1/3*sqrt(sqrt(7) + 3), u == -1/3*sqrt(-sqrt(7) + 3), u == 1/3*sqrt(-sqrt(7) + 3)]
+complex [2.0, 0.0, 3.0]
+other variable TypeError cannot convert nonconstant polynomial
+mixed TypeError cannot convert nonconstant polynomial
+substitution [1.0, 3.0]
+zero ring product ([0], [0])
+real powers [9.0, -3.0]
+complex roots Complex Double Field
+algebraic (Multivariate Polynomial Ring in r, s, t over Algebraic Field, (r, s, t))
+algebraic basis [r - 2, s + 1, t]
+algebraic point 2
+algebraic coefficient True
+algebraic (Multivariate Polynomial Ring in r, s, t over Algebraic Real Field, (r, s, t))
+algebraic basis [r - 2, s + 1, t]
+algebraic point 2
+algebraic coefficient True
+absent 1
+absent parent Multivariate Polynomial Ring in u, v over Rational Field
+present 3.0*v + 1.0
+mixed parent (a + 1.0, Multivariate Polynomial Ring in a, b over Complex Double Field)
+univariate parent (w + 1.0, Univariate Polynomial Ring in w over Complex Double Field)
+mixed product 2.0*b
+double points (2, [False, True], True)
+base order (1, -2)
+base order (1, -1)
+base order (1, -1)
+nonmonic 1/2
+denominators [-1/3, 1/6, -1/18, 1/54]
+content 4
+tail priority v^3 + 1/4
+sequence -2
+foreign saturation ValueError Rings do not match up.
+foreign ideal ValueError Rings do not match up.
+foreign variable ('TypeError', 'TypeError')
+foreign variable ('TypeError', 'TypeError')
+leading variable (v + 1, 1)
+zero products ([0], [0], [u*v])
+ring products ([u], [u])
+prime scalar [2]
+unit points []
+point order [1, -1]
+unit points []
+point order [1, -1]
+symbolic coefficient 1.414213562373095?*a
+symbolic square True
+unit points []
+point order [1, -1]
+symbolic coefficient 1.414213562373095?*a
+symbolic square True
+no roots []
+double roots [1, 1]
+zero roots [2, 1, 1]
+distinct doubles 2
+lift residues [v + 4]
+radical generators [v^2 - u, u*v - 1]
+sequence gap 0
+integer gap 0
+centered [a + 3, -a, a, a - 1, -3]
+coefficient priority [-2*a - 1, -a - b, -a - 2, -5*b]
+fraction weights 1/2*v^2 + v
+extension order 0
+divisors (-b, b^2 + b, b^3 - b)
+divisors (-2, b + 4, b^3 - 2)
+divisors (-2, 3, -3)
+divisors (-2, b + 4, b^3 - 2)
+divisors (-3, b, b^3 - b - 1)
+divisors (-1, b + 1, b^3 - b - 1)
+divisors (-1/3*b, 4/3*b, b^3 - 1/3*b)
+divisors (b, b^2 + b, b^3 + b)
+divisors (-1, b + 1, b^3 - 1)
+extension order 1
+divisors (-b, b^2 + b, b^3 - b)
+divisors (-2, b + 4, b^3 - 2)
+divisors (-2, 3, -3)
+divisors (-2, b + 4, b^3 - 2)
+divisors (-b - 1, b^2 + 3*b + 1, b^3 - b - 1)
+divisors (-b - 1, b^2 + 3*b + 1, b^3 - b - 1)
+divisors (a, a^2 + b, b^3 + a)
+divisors (b, b^2 + b, b^3 + b)
+divisors (-1, b + 1, b^3 - 1)
+extension order 0
+divisors (-b, b^2 + b, b^3 - b)
+divisors (-2, b - 3, b^3 - 2)
+divisors (-2, 3, -3)
+divisors (-2, b - 3, b^3 - 2)
+divisors (-3, b, b^3 - b - 1)
+divisors (-1, b + 1, b^3 - b - 1)
+divisors (2*b, -3*b^2 + b, b^3 + 2*b)
+divisors (b, b^2 + b, b^3 + b)
+divisors (-1, b + 1, b^3 - 1)
+extension order 0
+divisors (-b, b^2 + b, b^3 - b)
+divisors (1, b + 1, b^3 + 1)
+divisors (1, 0, 0)
+divisors (0, b, b^3 + 1)
+divisors (0, b, b^3 - b - 1)
+divisors (-1, b + 1, b^3 - b - 1)
+divisors (-1, 1, -1)
+divisors (b, b^2 + b, b^3 + b)
+divisors (-1, b + 1, b^3 - 1)
+extension order 1
+divisors (-b, b^2 + b, b^3 - b)
+divisors (-2, b - 1, b^3 - 2)
+divisors (1, 0, 0)
+divisors (-1, b + 1, b^3 - 1)
+divisors (-1, b + 1, b^3 - 1)
+divisors (-b - 1, b^2 + 3*b + 1, b^3 - b - 1)
+divisors (-1/2, b + 1/4, b^3 - 1/2)
+divisors (b, 0, b^3 + b)
+divisors (-b, b^2 + b, b^3 - b)
+extension order 1
+divisors (-b, b^2 + b, b^3 - b)
+divisors (-2, b - 1, b^3 - 2)
+divisors (1, 0, 0)
+divisors (-1, b + 1, b^3 - 1)
+divisors (-1, b + 1, b^3 - 1)
+divisors (-b - 1, b^2 + 3*b + 1, b^3 - b - 1)
+divisors (-1/2, b + 1/4, b^3 - 1/2)
+divisors (b, 0, b^3 + b)
+divisors (-b, b^2 + b, b^3 - b)
+contract ([u - 1], 0)
+contract signs -2*u^2 - 2*v - 1
+lost variable TypeError Could not find a mapping of the passed element to this ring.
+coefficient lift v + 4
+constant lift ([4], [-1])
+unmapped lift TypeError Could not find a mapping of the passed element to this ring.
+subfield lift u - 1
+extension lift TypeError Could not find a mapping of the passed element to this ring.
+foreign list ValueError Rings do not match up.
+constant parent Rational Field
+middle generator [u^2 - v, u*v^3 - u]
+imaginary point (1, True, True)
+named extension u*c - 1
+prime representation (u - 1, 0)
+prime representation (u + 536870922, 1)
+signed algebraic (-3)*b
+extension ties ([u + v, u + z2*v], 0, 0, v^2 + z2*v)
+extension weights (z2*v, v, v + 1)
+extension basis ([u^2 + z2, v + z2], [u^2 + z2])
+extension ideals ([v + z2, u + (z2 + 1)], [v + z2, u + (z2 + 1)])
+extension ties ([u + v, u + z3*v], 0, 0, v^2 + z3*v)
+extension weights (z3*v, v, v + 1)
+extension basis ([u^2 + (z3^2 + z3), v + z3], [u^2 + (z3^2 + z3)])
+extension ideals ([v + z3, u + (z3^2)], [v + z3, u + (z3^2)])
+cubic weights (z3*v, (z3^2)*v, [(z3^2)*u + v])
+extension ties ([u + v, u + z2*v], 0, 0, v^2 + (-z2)*v)
+extension weights ((-z2)*v, -v, -v - 1)
+extension basis ([u^2 + (-z2 - 1)*u - 1, v + (-z2)], [u^2 + (-z2 - 1)*u - 1])
+extension ideals ([v + (-z2), u + (z2 + 1)], [v + (-z2), u + (z2 + 1)])
+extension ties ([u + v, u + z2*v], 0, 0, v^2 + (-z2)*v)
+extension weights ((-z2)*v, -v, -v - 1)
+extension basis ([u^2 + (2*z2 + 1)*u + (2*z2 + 2), v + (-z2)], [u^2 + (2*z2 + 1)*u + (2*z2 + 2)])
+extension ideals ([v + (-z2), u + (z2 - 2)], [v + (-z2), u + (z2 - 2)])
+extension ties ([u + v, u + z3*v], 0, 0, v^2 + (-z3)*v)
+extension weights ((-z3)*v, -v, -v - 1)
+extension basis ([u^2 + (-z3^2)*u + (z3^2 - z3), v + (-z3)], [u^2 + (-z3^2)*u + (z3^2 - z3)])
+extension ideals ([v + (-z3), u + (z3^2)], [v + (-z3), u + (z3^2)])
+cubic weights ((-z3)*v, (-z3^2)*v, [(z3^2)*u + v])
+extension ties ([u + v, u + z2*v], 0, 0, v^2 + (-z2)*v)
+extension weights ((-z2)*v, -v, -v - 1)
+extension basis ([u^2 + (2*z2 + 1)*u + (2*z2 - 1), v + (-z2)], [u^2 + (2*z2 + 1)*u + (2*z2 - 1)])
+extension ideals ([v + (-z2), u + (z2 - 3)], [v + (-z2), u + (z2 - 3)])
