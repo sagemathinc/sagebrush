@@ -8,7 +8,7 @@
 //   - test/expat_api_cases.py, the module's interface, prints what CPython prints, line for line;
 //   - a cold program fetches no XML code: the group mod-xml is fetched at the first import, once (the worker's
 //     requests, seen through the DevTools protocol);
-//   - xml.dom and xml.sax are not here (P3c's scope: @sagebrush's ruling), ModuleNotFoundError;
+//   - xml.dom and xml.sax are not here (P3c's scope: the coordinator's ruling), ModuleNotFoundError;
 //   - xml.etree (P3c-2): test/etree_cases.py prints test/etree_cases.out (CPython 3.14.10's), and
 //     test/etree_files.py, every open() xml.etree makes, on the worker's file system, prints test/etree_files.out;
 //     test/etree_svg.py over an SVG the CLI's matplotlib plots at test time prints what CPython's ElementTree prints.
