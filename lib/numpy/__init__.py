@@ -1264,7 +1264,7 @@ def _matrix_members():
         op = getattr(operator, name, None) or getattr(_builtins, name.strip("_"))
 
         def f(self, other):
-            r = op(self._a, asarray(other) if isinstance(other, (matrix, list, tuple)) else other)
+            r = op(self._a, asarray(other) if isinstance(other, (matrix, list, tuple, range)) else other)
             # (== and != None or a string: one answer for every element)
             return _as_matrix(full(self.shape, r) if type(r) is _builtins.bool else r)
         return f
@@ -1274,14 +1274,14 @@ def _matrix_members():
 
         def f(self, other):
             # (a Python number stays one: converted, it would be int64 or float64, not of the matrix's type)
-            return _as_matrix(op(asarray(other) if isinstance(other, (list, tuple)) else other, self._a))
+            return _as_matrix(op(asarray(other) if isinstance(other, (list, tuple, range)) else other, self._a))
         return f
 
     def inplace(name):
         op = getattr(operator, name)
 
         def f(self, other):
-            op(self._a, asarray(other) if isinstance(other, (matrix, list, tuple)) else other)
+            op(self._a, asarray(other) if isinstance(other, (matrix, list, tuple, range)) else other)
             return self
         return f
 
