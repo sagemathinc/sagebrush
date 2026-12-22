@@ -430,10 +430,30 @@ try {
   await say("/clear");
   await until(`!!document.querySelector('.cl-dlg')`, 3000);
   await click(".cl-dlg .cl-clear-go");
-  const next = await heard("QUEUED-NEXT");
+  // (its working folder is still its own, by the name it got at its first turn: Clear keeps the folder)
+  const next = (await heard("QUEUED-NEXT")).replace(/browser:\/Agents\/[^/]*\//g, "");
   await until(`document.querySelector('#stop').hidden`, 10000).catch(() => {});
   const line = (await chats()).threads[0].entries.map((e) => e.marker ?? e.text ?? e.outcome);
   ok("CLR-queue", !!next && !/SLOW-ONE|2\+2|It is 4/.test(next) && line.slice(-4).join() === "interrupted,context-cleared,QUEUED-NEXT,completed", "Stop and clear with a message queued: cleared first, then the message, with nothing of before", { line, next: next.slice(-400) });
+  // (two messages queued, and Stop and clear in the first one's turn: the second is above the line, its answer below it.
+  //  Another model, which has only the chat's words, is given that exchange, and nothing else of before)
+  await fresh({ threads: chatKept({ entries: kept.threads[0].entries.slice(0, 2) }) });
+  await say("SLOW-FIRST", `!document.querySelector('#stop').hidden`);
+  await heard("SLOW-FIRST");
+  await queue("SLOW-REFERENCES");
+  await queue("SUGGEST-A-TITLE");
+  await click("#stop");
+  await heard("SLOW-REFERENCES");
+  await say("/clear");
+  await until(`!!document.querySelector('.cl-dlg')`, 3000);
+  await click(".cl-dlg .cl-clear-go");
+  await heard("SUGGEST-A-TITLE");
+  await until(`document.querySelector('#stop').hidden`, 10000).catch(() => {});
+  const split = (await chats()).threads[0], order = split.entries.map((e) => e.marker ?? e.text ?? e.outcome);
+  await fresh({ threads: { current: "omchat", threads: [{ ...split, openModel: { ...om, model: "tiny/agent-2b", name: "Agent 2B" } }] } });
+  await say("What did I just ask you?");
+  const sentTo = JSON.parse(await heard("What did I just ask you?") || "{}").messages?.at(-1)?.content, other = Array.isArray(sentTo) ? sentTo.map((c) => c.text ?? "").join("") : String(sentTo);
+  ok("CLR-split", order.slice(-3).join() === "interrupted,context-cleared,completed" && /Person: SUGGEST-A-TITLE\n\nAgent: STAND-IN ANSWER/.test(other) && !/SLOW-|2\+2|It is 4/.test(other), "Stop and clear with two messages queued: another model is given the one answered since, with its answer", { order, other: other.slice(-600) });
   // (a clone's first request: nothing of a note (nor of the title made of one) or of a message still queued)
   await fresh({ threads: chatKept({}) });
   await queue("NOTE-ONLY", 2);

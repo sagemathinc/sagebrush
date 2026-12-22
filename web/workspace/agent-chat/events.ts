@@ -199,6 +199,20 @@ export interface Thread {
   reader?: import("./reader-model").ReaderState;
 }
 
+/** What came since the last "Context cleared" line, in order (everything, without one). A message queued before the line
+ *  and answered after it (Stop and clear) stands above the line, its turn below: it came since too, and is put with the
+ *  (last) turn that answered it. */
+export function sinceClear(entries: (UserEntry | Turn)[]): (UserEntry | Turn)[] {
+  const cut = entries.findLastIndex((e) => e.kind === "user" && e.marker === "context-cleared");
+  if (cut < 0) return entries;
+  const before = entries.slice(0, cut), since = entries.slice(cut + 1), last = new Map<string, Turn>();
+  for (const e of since) if (e.kind === "turn" && e.answers) last.set(e.answers, e);
+  return since.flatMap((e) => {
+    const u = e.kind === "turn" && e.answers && last.get(e.answers) === e ? before.find((x) => x.kind === "user" && x.id === e.answers) : undefined;
+    return u ? [u, e] : [e];
+  });
+}
+
 export function newThread(id: string, title: string): Thread {
   return { id, title, entries: [], artifacts: [], applied_seq: 0 };
 }

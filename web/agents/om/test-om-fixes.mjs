@@ -13,7 +13,7 @@ import { createServer } from "node:http";
 const mem = new Map();
 globalThis.localStorage = { getItem: (k) => (mem.has(k) ? mem.get(k) : null), setItem: (k, v) => mem.set(k, String(v)), removeItem: (k) => mem.delete(k), clear: () => mem.clear() };
 globalThis.__sbRetryMs = 1;
-const { catalogue, endpointBase, filesMade, keyFor, localBudget, LOCAL_MAX_TOKENS, OM_SYSTEM_LEAN_TOOLS, openModels, ownTranscript, scrubKeys, setKey } = await import("./open-model.ts");
+const { catalogue, earlierOf, endpointBase, filesMade, keyFor, localBudget, LOCAL_MAX_TOKENS, OM_SYSTEM_LEAN_TOOLS, openModels, ownTranscript, scrubKeys, setKey } = await import("./open-model.ts");
 const { contextNote } = await import("./context-note.ts");
 const { fitMsgs, NEW_MESSAGE } = await import("./pi-harness.ts");
 const { scrubSecrets } = await import("./core-backends.ts");
@@ -107,6 +107,14 @@ for (const [raw, want, why] of [
   ok(ownTranscript({ model: "k", clears: 0, messages: trimmed }, "k", 0) === undefined, "an empty kept transcript: not used, so the chat's own history is given");
   ok(ownTranscript({ model: "k", clears: 0, messages: long }, "k", 0)?.length === 2, "a kept transcript of this model: used");
   ok(ownTranscript({ model: "k", clears: 0, messages: long }, "other", 0) === undefined && ownTranscript({ model: "k", clears: 0, messages: long }, "k", 1) === undefined, "another model's, or one from before a Context cleared: not used");
+}
+
+// ---- a message from before a Context cleared, tried again after it: not given a second time, as something said earlier
+{
+  const turn = (id, outcome, text = "") => ({ kind: "turn", turn_id: id, answers: "u1", state: outcome ?? "running", ...(outcome ? { outcome } : {}), parts: text ? [{ kind: "message", id: `m${id}`, revision: 1, text }] : [], tools: {}, attention: {}, started: 1 });
+  const entries = [{ kind: "user", id: "u1", text: "List four colors", mode: "sent", time: 1 }, turn("T1", "error"), { kind: "user", id: "c", text: "Context cleared", mode: "note", marker: "context-cleared", time: 2 }, turn("T2", "error")];
+  const now = earlierOf({ id: "x", entries: [...entries, turn("T3")] }), next = earlierOf({ id: "x", entries: [...entries, turn("T3", "completed", "Red."), { kind: "user", id: "u2", text: "And one more", mode: "sent", time: 3 }, { ...turn("T4"), answers: "u2" }] });
+  ok(now === "" && /\nPerson: List four colors\n\nAgent: Red\.\]$/.test(next), "a message of before the clear, retried since: nothing earlier in its own request, once with its answer in the next", { now, next });
 }
 
 // ---- a long transcript: its newest whole exchanges kept, as Pi records them (a prompt's content is a list of parts)

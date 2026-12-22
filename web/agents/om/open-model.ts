@@ -33,7 +33,7 @@ import { BROWSER_PLACE, resolve as resolveAddress } from "../../workspace/addres
 import type { AgentMessage } from "@earendil-works/pi-agent-core";
 import { batchOnly, labelOf, normalizeSaved, whereOf, type OMThread, type OpenModel } from "./label";
 export { isBatch, isFree, labelOf, normalizeSaved, unbatch, whereOf, type OMThread, type OpenModel, type OMSession, type Provider } from "./label";
-import type { Draft, Thread, Turn, UserEntry } from "../../workspace/agent-chat/events";
+import { sinceClear, type Draft, type Thread, type Turn, type UserEntry } from "../../workspace/agent-chat/events";
 import type { LocalTurn } from "../../workspace/agent-chat/session";
 import { drawLine, leftWords, lineOf, lineWarnings, note, row, settingsDialog, tick, type Section } from "./settings";
 
@@ -309,9 +309,7 @@ export function earlierOf(t: Thread): string {
 }
 /** The exchanges before the message being answered (after a "Context cleared" line, none from before it). */
 export function historyOf(t: Thread): Msg[] {
-  let es = t.entries;
-  const cut = es.map((e) => e.kind === "user" && e.marker === "context-cleared").lastIndexOf(true);
-  if (cut >= 0) es = es.slice(cut + 1);
+  const es = sinceClear(t.entries);
   // (the message now being answered, and any after it, aren't history: everything up to the last finished turn is)
   const lastTurn = es.map((e) => e.kind === "turn" && !!e.outcome).lastIndexOf(true);
   const out: Msg[] = [];
