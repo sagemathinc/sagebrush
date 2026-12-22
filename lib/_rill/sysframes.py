@@ -6,9 +6,9 @@ frames of its own there, which Rill doesn't make: the ones counted below were ea
 what a function called through them answers; through any other, the number is refused, never guessed."""
 
 from .envs import _current, _frame
-from .eval import (SYNTAX_CALLS, Callback, NotSupported, RError, _Invocation, _later, _Literal,
-                   _missing_error, _Promise)
-from .values import MISSING, Lang, RBuiltin, RClosure, REnv, RVector, Sym, sym
+from .eval import (SYNTAX_CALLS, Callback, NotSupported, RError, _AliasCall, _later, _Literal,
+                   _missing_error, _Promise, UNFORCED)
+from .values import MISSING, Lang, RBuiltin, RClosure, REnv, RVector, Sym, chr_, sym
 
 # the closures of R's that force any argument of theirs in their own frame (R 4.5.3: h <- function() sys.nframe();
 # paste(h(), sep = "") is 2)
@@ -126,6 +126,61 @@ def nframe(sess, call, args):
 
 # ---------------------------------------------------------------- Tailcall and Exec
 
+class _Invocation:
+    """target, a function a builtin has found, called by call; with tail, Tailcall()'s or Exec()'s call, made from
+    frame in place of the builtin and, at the end of a function's body, of that function (invocation)."""
+    __slots__ = ("target", "call", "frame", "tail")
+
+    def __init__(self, target, call, frame=None, tail=False):
+        self.target = target
+        self.call = call
+        self.frame = frame
+        self.tail = tail
+
+
+def invocation(sess, e, konts):
+    """Call e.target (_Invocation).  A tail call that is all its function has left to do, as the value of its
+    body, of a { there or of an if's branch, with no exit expressions, takes the function's place: its frame
+    goes, and the call runs from where the function was called, its arguments still the function's (R 4.5.3:
+    f <- function(n) if (n == 0) sys.nframe() else Tailcall(f, n - 1); f(5) is 1, and return(Tailcall(f, n - 1))
+    is an ordinary call: 6)."""
+    if not isinstance(e, _Invocation):
+        raise NotSupported("evaluating this kind of value")
+    target, call = e.target, e.call
+    if not e.tail:
+        return sess._invoke(target, call, konts)
+    konts.pop()[1].steps.close()
+    size = len(konts) + 1
+    i = len(konts) - 1
+    while i >= 0 and (konts[i][0] == "if_branch" or konts[i][0] == "brace" and konts[i][2] == len(konts[i][1].args)):
+        i -= 1
+    back = sess.frame
+    ends = i >= 0 and konts[i][0] == "closure" and not konts[i][1].exits
+    if ends:
+        _, left, back = konts[i]
+        left.left = True
+        sess.tail_calls += 1
+        if sess.tail_calls % 1024 == 0:
+            # (arguments never forced keep every frame they came from, as R's do: the memory allowance bounds
+            # them, read here since no step of such a loop asks for enough itself)
+            from .mem import SMALL_BYTES, reserve
+            with reserve(0, "list", extra_bytes=SMALL_BYTES + 1):
+                pass
+        del konts[i:]
+    if e.frame is not back and not (ends and konts and konts[-1][0] == "environment"):
+        # (the frame to go on in; one that is already there does for a chain of tail calls)
+        konts.append(("environment", back, sess.scopes, sess.data_columns, UNFORCED))
+    sess.frame = e.frame
+    sess.depth += len(konts) - size
+    if target is None:
+        return "eval", call, None
+    if ends and isinstance(target, RBuiltin) and target.name != "ifelse" and not sess._r_closure(target.name):
+        # (R names a primitive's call there by the primitive: "Error in .Primitive("sum")("a") : ...")
+        shown = Lang(Lang(sym(".Primitive"), [(None, chr_([target.name]))]), call.args)
+        return sess._enter_builtin(target.name, _AliasCall(target.name, call.args, "<Anonymous>", shown), konts)
+    return sess._invoke(target, call, konts)
+
+
 def _function_named(sess, name, frame, call):
     """Steps finding the function `name` from frame, as a call of it would; None for one the evaluator runs itself."""
     while True:
@@ -158,7 +213,7 @@ def tailcall(sess, call, args):
 
 def _tailcall(sess, call):
     """Tailcall(FUN, ...): FUN(...), in place of the function calling it where it is what that function ends with
-    (Session._invocation).  FUN is the first argument, whatever its name; a symbol or a string names a function."""
+    (invocation).  FUN is the first argument, whatever its name; a symbol or a string names a function."""
     if not call.args:
         raise RError('argument "FUN" is missing, with no default')
     frame = _current(sess, "Tailcall()")

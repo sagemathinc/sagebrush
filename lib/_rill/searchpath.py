@@ -7,7 +7,7 @@ plain name), so search() lists it at its position."""
 
 import collections
 
-from .eval import NotSupported, RError, force_arg, LazyArg
+from .eval import DATASETS, NotSupported, RError, force_arg, LazyArg
 from .values import NULL, Lang, RList, RVector, Sym, REnv, has_class
 
 
@@ -262,6 +262,28 @@ def searchpaths(sess, call, args):
     n = len(sess.attached) + 1
     names = search(sess, call, []).data
     return RVector("character", names[:n] + [library + p for p in DEFAULT[:-1]] + ["Autoloads", library + "base"])
+
+
+def past_global(sess, name, start=0):
+    """The frame x <<- v binds x in past the global environment, from entry start of the attached ones: the first
+    attached object's that has it (R 4.5.3: attach(list(x = 1)); x <<- 2 changes the attached copy), or None, the
+    global environment, for a name bound nowhere there.  One of a package's or base's is locked, R 4.5.3's
+    "cannot change value of locked binding for 'pi'" (sum <- 2; sum <<- 3 too).  A name starting with "." may be
+    one of base's internals, which Rill doesn't list: refused."""
+    from .r_names import NAMES
+    values = sess.values
+    if sess.attached:
+        for entry, objects in list(zip(sess.attached, values.maps))[start:]:
+            if name in objects:
+                if isinstance(entry, str):
+                    raise RError("cannot change value of locked binding for '%s'" % name)
+                return entry.frame
+        values = values.maps[len(sess.attached)]
+    if name in NAMES or name in DATASETS or name in values or name in sess.builtins:
+        raise RError("cannot change value of locked binding for '%s'" % name)
+    if name.startswith("."):
+        raise NotSupported("<<- to a name starting with '.'")
+    return None
 
 
 ENTRIES = {"attach": attach, "detach": detach, "searchpaths": searchpaths}

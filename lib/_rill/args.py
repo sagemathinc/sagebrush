@@ -16,7 +16,7 @@ the evaluator evaluates nothing until it has that plan.
 
 A named empty argument, f(x = , 2), is matched by name like any other, but its
 formal stays open to position: 2 is x there (R 4.5.3).  An unnamed one, f(, 2),
-takes its place.  supplied() leaves out the empty ones another argument replaced.
+takes its place.  callfns.supplied() leaves out the empty ones another argument replaced.
 """
 
 from .eval import EMPTY_DOT, RError
@@ -45,23 +45,6 @@ class Primitive:
         self.names = names
         self.dots = dots
         self.least = len(names) if least is None else least
-
-
-def _deparse_args(call, idx, multiline):
-    """R's "(foo = 1, 5)": the actual arguments at idx, as the call wrote them."""
-    from .fmt import deparse, deparse_call_line
-    from .values import Lang, sym
-    render = deparse if multiline else deparse_call_line
-    args = [(tag, MISSING if v is EMPTY_DOT else v) for tag, v in (call.args[i] for i in idx)]
-    # (with an empty one among them, R 4.5.3 shows them as alist()'s: f <- function() 1; f(x = ) is
-    # "unused argument (alist(x = ))")
-    if any(v is MISSING for _, v in args):
-        return "(" + render(Lang(sym("alist"), args)) + ")"
-    return render(Lang(sym("f"), args))[1:]
-
-
-def _is_empty(v):
-    return v is MISSING or v is EMPTY_DOT
 
 
 def match(call, sig, name, multiline=False):
@@ -101,7 +84,7 @@ def match(call, sig, name, multiline=False):
             taken[hits[0]] = i
             plan[i] = hits[0]
     # 3: position: unnamed actuals fill the formals before ... that are unmatched, or matched by an empty argument
-    free = [f for f in formals[:dots_at] if f not in taken or _is_empty(actuals[taken[f]][1])]
+    free = [f for f in formals[:dots_at] if f not in taken or actuals[taken[f]][1] is MISSING or actuals[taken[f]][1] is EMPTY_DOT]
     unused = []
     for i, (an, v) in enumerate(actuals):
         if plan[i] is not None:
@@ -115,17 +98,9 @@ def match(call, sig, name, multiline=False):
             unused.append(i)
     if unused:
         word = "argument" if len(unused) == 1 else "arguments"
-        raise RError("unused %s %s" % (word, _deparse_args(call, unused, multiline)), call)
+        from .callfns import deparse_args
+        raise RError("unused %s %s" % (word, deparse_args(call, unused, multiline)), call)
     return plan
-
-
-def supplied(args, plan):
-    """args and plan without the named empty arguments whose formal a later step gave to another argument."""
-    placed = {f for (tag, _), f in zip(args, plan) if tag is None and f is not None}
-    keep = [i for i, (tag, v) in enumerate(args) if tag is None or plan[i] not in placed or not _is_empty(v)]
-    if len(keep) == len(args):
-        return args, plan
-    return [args[i] for i in keep], [plan[i] for i in keep]
 
 
 def _match_primitive(call, sig, name):

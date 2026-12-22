@@ -3,7 +3,7 @@
 import math
 
 from . import mem
-from .args import Closure, match, supplied
+from .args import Closure, match
 from .eval import Callback, NotSupported, RError, _Promise, _aliased, _condition
 from .lists import RANK, _element, names_of
 from .values import GLOBAL_ENV, MISSING, NULL, Lang, RBuiltin, RClosure, REnv, RList, RVector, Sym, chr_, has_class, lgl, sym
@@ -544,6 +544,7 @@ def apply(sess, call, args):
 
 def ifelse(sess, call):
     from .base import coerce_elt
+    from .callfns import supplied
     sig = Closure("test", "yes", "no")
     args = sess._expand_dots(call.args)
     args, plan = supplied(args, match(Lang(call.fn, args), sig, "ifelse"))

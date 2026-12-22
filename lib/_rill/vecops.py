@@ -924,27 +924,6 @@ def _order_error(message, call):
     return e
 
 
-def _radix_checked(vs, drop, call):
-    """R's error for an unclassed complex key after the first, which its radix sort meets only while the keys before it
-    leave a tie, or always when it drops NAs (R 4.5.3: order(c(1, 1), 2:1 * 1i, method = "radix") is "Arg 2 is type
-    'complex', not yet supported", with c(1, 2) for the first key 1 2)."""
-    n = len(vs[0].data)
-    for j, v in enumerate(vs[1:], 1):
-        if v.type != "complex" or (v.attrs or {}).get("class"):
-            continue
-        if not drop:
-            # (the keys' columns, a tuple for each row and its slot in the set)
-            with mem.reserve(n, "list", *[(n, "list")] * j, extra_bytes=n * (120 + 8 * j)):
-                # (an NA or NaN ties with its like)
-                rows = zip(*[[None if _is_na(e) else e for e in u.data] for u in vs[:j]])
-                if len(set(rows)) == n:
-                    return
-        if any((u.attrs or {}).get("class") for u in vs):
-            # (R orders classed keys by xtfrm() in a call of its own, which its error names)
-            raise NotSupported("order(method = \"radix\") of a complex key beside a classed one")
-        raise _order_error("Arg %d is type 'complex', not yet supported" % (j + 1), call)
-
-
 def order(sess, call, args):
     keys = [v for name, v in args if name is None]
     decreasing = _flag(_arg(args, "decreasing"), "decreasing", call)
@@ -984,7 +963,8 @@ def order(sess, call, args):
     if radix_bad:
         raise _order_error("First arg is type 'complex', not yet supported", call)
     if method == "radix":
-        _radix_checked(vs, na_where == "drop", call)
+        from .vecchecks import radix_checked
+        radix_checked(vs, na_where == "drop", call)
     if len(vs) == 1:
         # (the result, the positions and the sort keys, one per element but NA; NA last, first or dropped)
         keyed = _keyed(vs[0])

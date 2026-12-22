@@ -53,11 +53,6 @@ FORMAL_ORDER = {"warning", "outer", "%o%", "array", "matrix", "runif", "rnorm", 
 # not one: R has no function of that name, ??x is ? of ?x)
 HELP_FORMS = {"help", "?", "example", "demo", "help.start", "help.search"}
 # (array(, 2) is array(NA, 2), setNames(, x) is setNames(x, x), and subset(d, , b) leaves the condition out: R 4.5.3)
-# (the builtins a named empty first argument may be replaced in, setNames(object = , 1:2, "a"): none dispatches on it or
-# counts its arguments, R 4.5.3: rill-tests/closures/test_6.R)
-EMPTY_FIRST = {"array", "outer", "setNames", "library", "require"} | _T_F_DISTRIBUTIONS
-# (R counts a named empty argument in nargs(), which these answer by: diag(x = , 3) is 1 by 1, diag(3) 3 by 3)
-COUNT_ARGS = {"diag", "seq"}
 EMPTY_ARGS = {"[", "outer", "%o%", "list", "library", "require", "array", "setNames", "subset"} | _T_F_DISTRIBUTIONS | HELP_FORMS
 # builtins (closures in R) whose `...` R forces only when the body passes them on: they reach the builtin
 # unevaluated, as LazyArg, and it evaluates each when R would (outer(1, 1, "nosuch", bad = unknownExtra) is the
@@ -78,7 +73,7 @@ EMPTY_DOT = object()
 class _Frame:
     """A closure invocation. The lexical parent can outlive its invocation.  unformal: the formals rm() took out,
     which, bound again, are new bindings in R's order of the frame's names (envs.order).  left: a tail call has
-    taken the invocation's place (_invocation), so an error in a promise of it names no call of its own."""
+    taken the invocation's place (sysframes.invocation), so an error in a promise of it names no call of its own."""
     __slots__ = ("parent", "bindings", "missing", "dots", "exits", "closure", "call", "via_recall", "unformal", "left")
 
     def __init__(self, closure, call, via_recall):
@@ -166,18 +161,6 @@ class _InEnvironment:
         self.expr = expr
         self.frame = frame
         self.returns = returns
-
-
-class _Invocation:
-    """target, a function a builtin has found, called by call; with tail, Tailcall()'s or Exec()'s call, made from
-    frame in place of the builtin and, at the end of a function's body, of that function (Session._invocation)."""
-    __slots__ = ("target", "call", "frame", "tail")
-
-    def __init__(self, target, call, frame=None, tail=False):
-        self.target = target
-        self.call = call
-        self.frame = frame
-        self.tail = tail
 
 
 class _Catching:
@@ -394,25 +377,9 @@ class Session:
         (self.globals if home is None else home.bindings)[name] = val
 
     def _past_global(self, name, start=0):
-        """The frame x <<- v binds x in past the global environment, from entry start of the attached ones: the first
-        attached object's that has it (R 4.5.3: attach(list(x = 1)); x <<- 2 changes the attached copy), or None, the
-        global environment, for a name bound nowhere there.  One of a package's or base's is locked, R 4.5.3's
-        "cannot change value of locked binding for 'pi'" (sum <- 2; sum <<- 3 too).  A name starting with "." may be
-        one of base's internals, which Rill doesn't list: refused."""
-        from .r_names import NAMES
-        values = self.values
-        if self.attached:
-            for entry, objects in list(zip(self.attached, values.maps))[start:]:
-                if name in objects:
-                    if isinstance(entry, str):
-                        raise RError("cannot change value of locked binding for '%s'" % name)
-                    return entry.frame
-            values = values.maps[len(self.attached)]
-        if name in NAMES or name in DATASETS or name in values or name in self.builtins:
-            raise RError("cannot change value of locked binding for '%s'" % name)
-        if name.startswith("."):
-            raise NotSupported("<<- to a name starting with '.'")
-        return None
+        """The frame x <<- v binds x in past the global environment (searchpath.past_global)."""
+        from .searchpath import past_global
+        return past_global(self, name, start)
 
     def home(self, name, frame):
         """The frame <<- and assign(inherits = TRUE) bind name in, from frame up: the first that has it, else the
@@ -551,8 +518,6 @@ class Session:
                             self.frame, expr = e.frame, e.expr
                         elif isinstance(e, Lang):
                             mode, expr, val = self._enter(e, konts, False)
-                        elif isinstance(e, _Invocation):
-                            mode, expr, val = self._invocation(e, konts)
                         elif e is MISSING:
                             # (an empty index, as in x[]: `[` reads it as all of x)
                             val, self.visible, mode = e, True, "return"
@@ -565,7 +530,9 @@ class Session:
                                 raise NotSupported("a function's formal arguments as a value (a pairlist)")
                             val, self.visible, mode = NULL, True, "return"
                         else:
-                            raise NotSupported("evaluating this kind of value")
+                            # (Tailcall()'s and Exec()'s call, or nothing Rill evaluates)
+                            from .sysframes import invocation
+                            mode, expr, val = invocation(self, e, konts)
                         continue
                     if not konts:
                         return val
@@ -874,46 +841,6 @@ class Session:
         self.frame = frame
         return "eval", definition[1][1], None
 
-    def _invocation(self, e, konts):
-        """Call e.target (_Invocation).  A tail call that is all its function has left to do, as the value of its
-        body, of a { there or of an if's branch, with no exit expressions, takes the function's place: its frame
-        goes, and the call runs from where the function was called, its arguments still the function's (R 4.5.3:
-        f <- function(n) if (n == 0) sys.nframe() else Tailcall(f, n - 1); f(5) is 1, and return(Tailcall(f, n - 1))
-        is an ordinary call: 6)."""
-        target, call = e.target, e.call
-        if not e.tail:
-            return self._invoke(target, call, konts)
-        konts.pop()[1].steps.close()
-        size = len(konts) + 1
-        i = len(konts) - 1
-        while i >= 0 and (konts[i][0] == "if_branch" or konts[i][0] == "brace" and konts[i][2] == len(konts[i][1].args)):
-            i -= 1
-        back = self.frame
-        ends = i >= 0 and konts[i][0] == "closure" and not konts[i][1].exits
-        if ends:
-            _, left, back = konts[i]
-            left.left = True
-            self.tail_calls += 1
-            if self.tail_calls % 1024 == 0:
-                # (arguments never forced keep every frame they came from, as R's do: the memory allowance bounds
-                # them, read here since no step of such a loop asks for enough itself)
-                from .mem import SMALL_BYTES, reserve
-                with reserve(0, "list", extra_bytes=SMALL_BYTES + 1):
-                    pass
-            del konts[i:]
-        if e.frame is not back and not (ends and konts and konts[-1][0] == "environment"):
-            # (the frame to go on in; one that is already there does for a chain of tail calls)
-            konts.append(("environment", back, self.scopes, self.data_columns, UNFORCED))
-        self.frame = e.frame
-        self.depth += len(konts) - size
-        if target is None:
-            return "eval", call, None
-        if ends and isinstance(target, RBuiltin) and target.name != "ifelse" and not self._r_closure(target.name):
-            # (R names a primitive's call there by the primitive: "Error in .Primitive("sum")("a") : ...")
-            shown = Lang(Lang(sym(".Primitive"), [(None, chr_([target.name]))]), call.args)
-            return self._enter_builtin(target.name, _AliasCall(target.name, call.args, "<Anonymous>", shown), konts)
-        return self._invoke(target, call, konts)
-
     def _release(self, promise):
         """Let go of a forced promise's environment, which would keep every frame of a loop of tail calls: each one's
         arguments are promises of the one before.  A symbol's is kept while its function may still run, missing()
@@ -1021,18 +948,21 @@ class Session:
                 raise NotSupported("Recall() in an argument of Tailcall() or Exec()")
             return self._enter_closure(frame.closure, frame.call, konts, recall=call)
         if name == "match.arg":
+            from .callfns import match_arg
             # (a closure in R: an error or call-less warning while its arguments are forced names its call)
-            return self._resume(Callback(self._match_arg(call), frame_call=call, frame_names=("match.arg",)), None,
+            return self._resume(Callback(match_arg(self, call), frame_call=call, frame_names=("match.arg",)), None,
                                 konts)
         if name == "match.call":
             if self.frame is not None and self.frame.left:
                 raise NotSupported("match.call() in an argument of Tailcall() or Exec()")
-            return self._resume(Callback(self._match_call(call)), None, konts)
+            from .callfns import match_call
+            return self._resume(Callback(match_call(self, call)), None, konts)
         if name == "on.exit":
             if isinstance(self.frame, EnvFrame):
                 # (R runs it when local()'s eval() ends; Rill keeps exit expressions for functions only)
                 raise NotSupported("on.exit() in local()")
-            return self._resume(Callback(self._on_exit(call), preserve_visibility=True), None, konts)
+            from .callfns import on_exit
+            return self._resume(Callback(on_exit(self, call), preserve_visibility=True), None, konts)
         args = call.args
         if len(args) != 1:
             raise RError("%d arguments passed to 'missing' which requires 1" % len(args), call)
@@ -1051,144 +981,6 @@ class Session:
         self.depth -= 1
         self.visible = True
         return "return", None, lgl([self._is_missing(arg.name, frame)])
-
-    def _on_exit(self, call):
-        from .args import Closure, match, supplied
-        given, plan = supplied(call.args, match(call, Closure("expr", "add", "after"), "on.exit"))
-        args = {name: value for (_, value), name in zip(given, plan) if value is not MISSING}
-        if self.frame is None:
-            self.visible = False
-            return NULL
-        expr = args.get("expr", MISSING)
-        add = self._on_exit_flag((yield args["add"]), "add", call) if "add" in args else False
-        after = self._on_exit_flag((yield args["after"]), "lifo", call) if "after" in args else True
-        exits = self.frame.exits
-        if not add:
-            exits.clear()
-        if expr is not MISSING and expr is not NULL:
-            exits.insert(len(exits) if after else 0, expr)
-        self.visible = False
-        return NULL
-
-    def _match_arg(self, call):
-        """match.arg(arg, choices, several.ok = FALSE), fitted to R 4.5.3: without choices, arg names a formal of the
-        function it is called in, whose default is the choices.  NULL is the first choice, and so is arg identical
-        to the choices (all of them with several.ok); else each element matches a choice exactly or by a unique
-        prefix."""
-        from .args import Closure, match, supplied
-        given, plan = supplied(call.args, match(call, Closure("arg", "choices", "several.ok"), "match.arg"))
-        args = {name: value for (_, value), name in zip(given, plan) if value is not MISSING}
-        if "arg" not in args:
-            raise NotSupported("match.arg() without arg")
-
-        def fail(message):
-            err = RError(message, call)
-            err.frames = ["match.arg"]
-            return err
-        # (R 4.5.3's order: arg first, then the choices (not at all when arg's type is wrong), then several.ok
-        # (not for a NULL arg): x <- "aa"; match.arg({x <- "ab"; "a"}, c(x, "cc")) is "ab")
-        v = yield args["arg"]
-        if v is not NULL and not (isinstance(v, RVector) and v.type == "character"):
-            raise fail("'arg' must be NULL or a character vector")
-        if "choices" in args:
-            choices = yield args["choices"]
-        else:
-            frame = self.frame
-            formal = args["arg"]
-            if frame is None or isinstance(frame, EnvFrame) or not isinstance(formal, Sym) or frame.left:
-                raise NotSupported("match.arg() without choices outside a function's own formal")
-            defaults = dict(frame.closure.definition.args[0][1].items)
-            default = defaults.get(formal.name, MISSING)
-            if default is MISSING:
-                raise NotSupported("match.arg() of a formal without a default")
-            choices = yield default
-        if not (isinstance(choices, RVector) and choices.type == "character"):
-            raise NotSupported("match.arg() with choices that aren't strings")
-        opts = choices.data
-        cnames = choices.attrs.get("names") if choices.attrs else None
-
-        def pick(idx):
-            # (the matched choices, with their names, R 4.5.3: names(match.arg("b", c(a = "aa", b = "bb"))) is "b")
-            out = RVector("character", [opts[i] for i in idx])
-            if cnames is not None:
-                out.attrs = {"names": RVector("character", [cnames.data[i] for i in idx])}
-            return out
-        if v is NULL:
-            return pick([0][:len(opts)])
-        several = False
-        if "several.ok" in args:
-            several = _condition((yield args["several.ok"]), call)
-        vnames = v.attrs.get("names") if v.attrs else None
-        same_names = (vnames is None and cnames is None) or (vnames is not None and cnames is not None
-                                                            and list(vnames.data) == list(cnames.data))
-        if list(v.data) == list(opts) and same_names and set(v.attrs or {}) <= {"names"}:
-            return pick(list(range(len(opts))) if several else [0][:len(opts)])
-        if not several and len(v.data) != 1:
-            raise fail("'arg' must be of length 1")
-        if several and not v.data:
-            raise fail("'arg' must be of length >= 1")
-        # (NA, an arg element or a choice, matches as the string "NA", R 4.5.3: match.arg("N", c("a", NA)) is NA)
-        keys = ["NA" if c is None else c for c in opts]
-        hits = []
-        for s in v.data:
-            s = "NA" if s is None else s
-            if s == "":
-                continue
-            if s in keys:
-                hits.append(keys.index(s))
-                continue
-            pre = [i for i, c in enumerate(keys) if c.startswith(s)]
-            if len(pre) == 1:
-                hits.append(pre[0])
-        if not hits:
-            left, right = ("\u201c", "\u201d") if self.options["useFancyQuotes"] else ('"', '"')
-            raise fail("'arg' should be one of " + ", ".join(left + c + right for c in keys))
-        return pick(hits)
-
-    def _match_call(self, call):
-        """match.call() in a function: its call as written, each argument named by the formal it matched, in the
-        formals' order, with the ... arguments in place (R 4.5.3: h(y = 3, 1) is h(x = 1, y = 3))."""
-        from .args import match
-        if call.args:
-            raise NotSupported("match.call() with arguments")
-        frame = self.frame
-        if frame is None or isinstance(frame, EnvFrame):
-            raise NotSupported("match.call() outside a function")
-        written = frame.call
-        if not isinstance(written, ValuesCall) and any(isinstance(a, _Literal) for _, a in written.args):
-            # (a builtin's call of the function: R shows its own code's expressions, lapply's FUN(x = X[[i]]),
-            # Map's dots[[1L]][[1L]], and do.call(quote = TRUE)'s base::quote(1), R 4.5.3; Rill makes no such call)
-            raise NotSupported("match.call() of a call a builtin made")
-        if isinstance(written, ValuesCall):
-            # (do.call()'s values are the call's own arguments, R 4.5.3: is.numeric(do.call("f", list(1))[[2]]) is
-            # TRUE; Rill shows a single plain value as R does, not yet a vector, a list or an attributed value)
-            for _, a in written.args:
-                if isinstance(a, _Literal) and not (isinstance(a.value, RVector) and len(a.value) == 1
-                                                    and not a.value.attrs):
-                    raise NotSupported("match.call() of do.call() with an argument other than a single plain value")
-            written = Lang(written.fn, [(tag, a.value if isinstance(a, _Literal) else a) for tag, a in written.args])
-        actuals = [(tag, a.expr if isinstance(a, _Promise) else a) for tag, a in written.args]
-        if any(isinstance(a, Sym) and a.name == "..." for _, a in actuals) or frame.via_recall:
-            raise NotSupported("match.call() of a call forwarding ...")
-        plan = match(Lang(written.fn, actuals), frame.closure.signature, None, multiline=True)
-        formals = [name for name, _ in frame.closure.definition.args[0][1].items]
-        out = []
-        for f in formals:
-            if f == "...":
-                out.extend((tag, a) for (tag, a), p in zip(actuals, plan) if p is None)
-            else:
-                # (an empty argument matched to a formal is left out, R 4.5.3: f <- function(x, y) match.call();
-                # f(, 2) is f(y = 2), and f(x = , 2) is f(x = 2); in ... it stays, f(1, , 3) with function(x, ...) is
-                # f(x = 1, , 3))
-                out.extend((f, a) for (_, a), p in zip(actuals, plan) if p == f and a is not MISSING)
-        return Lang(written.fn, out)
-        yield
-
-    def _on_exit_flag(self, value, label, call):
-        try:
-            return _condition(value, call)
-        except RError:
-            raise RError("invalid '%s' argument" % label, call)
 
     def _next_exit(self, frame, caller, result, visible, exits, transfer, konts):
         expr = next(exits, MISSING)
@@ -1455,15 +1247,8 @@ class Session:
                 # (at top level the global environment's own x isn't looked at: R 4.5.3, x <- 1; x[2] <<- 3)
                 binding = None if frame is None and self.frame is None else self._binding(var, frame)[0]
                 if binding is None:
-                    # (R names the call of the enclosing function while it runs, else none, R 4.5.3:
-                    # f <- function() { g <- function() x[1] <<- 3; g() }; f() is "Error in f() :")
-                    outer = self.frame.parent if self.frame is not None else None
-                    err = RError("object '%s' not found" % var)
-                    if isinstance(outer, EnvFrame) or outer is not None and any(
-                            k[0] == "closure" and k[1] is outer for konts2 in self.stacks for k in konts2):
-                        err.call = outer.call
-                    err.contextualized = err.call is None
-                    raise err
+                    from .callfns import unbound
+                    raise unbound(self, var)
                 if binding is MISSING:
                     raise _missing_error(var)
                 objs[-1] = self.evaluate(binding) if isinstance(binding, _Promise) else binding
@@ -1673,24 +1458,13 @@ class Session:
         plan = None
         try:
             if sig is not None:
-                from .args import match, supplied
+                from .args import match
                 plan = match(e, sig, name)
-                if name in COUNT_ARGS and any(tag is not None and (v is MISSING or v is EMPTY_DOT) for tag, v in args):
-                    raise NotSupported("%s() with a named empty argument" % name)
-                kept, kept_plan = supplied(args, plan)
-                if kept is not args and name not in PRIMITIVES_WITH_CLOSURE_MATCHING:
-                    # (R 4.5.3: setNames(1:2, nm = , c("a", "b")) has the names "a" and "b"; a primitive evaluates
-                    # the empty argument: f <- function(...) rep(...); f(x = , 1:2, 2) is an error)
-                    first = sig.formals[0]
-                    if name not in EMPTY_FIRST and plan.count(first) > kept_plan.count(first):
-                        # (R dispatches on the empty argument, so on the default method, whatever replaced it: f <-
-                        # function(...) format(...); f(x = , factor("a")) is "1")
-                        raise NotSupported("%s() with an empty %s = and a value for it" % (name, first))
-                    args, plan = kept, kept_plan
-                    if isinstance(e, _AliasCall):
-                        e = _AliasCall(name, args, e.alias, e.shown)
-                    else:
-                        e = ShownCall(e.fn, args, e.shown if isinstance(e, ShownCall) and e.shown is not None else e)
+                for tag, v in args:
+                    if tag is not None and (v is MISSING or v is EMPTY_DOT):
+                        from .callfns import named_empty
+                        e, args, plan = named_empty(name, e, sig, args, plan)
+                        break
             check = self.preflight.get(name)
             if check is not None:
                 check(e, plan)

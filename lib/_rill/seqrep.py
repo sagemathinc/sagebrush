@@ -175,7 +175,9 @@ def seq(sess, call, args):
                     _scalar(v, what, mc)
             one = RVector("integer", [1])
             return _colon(sess, None, from_ if from_ is not None else one, to if to is not None else one, call)
-        _factor_by(sess, from_, to, by, call)
+        if is_factor(from_) or is_factor(to) or is_factor(by):
+            from .vecchecks import factor_by
+            factor_by(sess, from_, to, by, call)
         return _seq_by(from_, to, by, call)
     if along is not None and lo is NULL and n and from_ is None and to is None and by is None:
         # (an explicit length.out = NULL beside along.with gives doubles, R 4.5.3:
@@ -196,26 +198,6 @@ def _colon(sess, x, a, b, call):
         if e.call is where and x is None:
             _framed(e)
         raise
-
-
-def _factor_by(sess, from_, to, by, call):
-    """seq(from, to, by) with a factor by: the warning that it has no quotient, then the error for one (R 4.5.3:
-    seq(1, 2, by = factor(1)) is "invalid '(to - from)/by'").  R's warning also names a call of its own; Rill's
-    names none.  A factor end is refused."""
-    if not any(has_class(v, "factor") for v in (from_, to, by)):
-        return
-    mc = _method_call(call, "seq.default")
-    a = 1.0 if from_ is None else _scalar(from_, "from", mc)
-    b = 1.0 if to is None else _scalar(to, "to", mc)
-    if a == b == 0:
-        # (zero ends come before by is used: seq(0, 0, by = factor(1)) is 0, R 4.5.3)
-        return
-    if has_class(from_, "factor") or has_class(to, "factor"):
-        raise NotSupported("seq() with by and a factor end")
-    _by(by, mc)
-    sess.warn("'/' is not meaningful for ordered factors" if has_class(by, "ordered") else
-              "\u2018/\u2019 not meaningful for factors", caller=False)
-    raise _seq_error("invalid '(to - from)/by'", call)
 
 
 def _seq_by(from_, to, by, call):
