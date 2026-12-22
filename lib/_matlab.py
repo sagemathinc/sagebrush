@@ -7799,8 +7799,11 @@ def diff_(x, n=1.0, dim=None):
     # (an empty n is the default, as diff's page says)
     n = 1 if _numel(n) == 0 else _int_arg(n)
     dm = _int_arg(dim) if dim is not None else _default_dim(_dims(x))
-    if n < 1 or dm < 1:
+    if n < 0 or dm < 1:
         raise _err("diff: the order and the dimension must be positive integers.")
+    if n == 0:
+        # (the 0th difference: x itself, a copy)
+        return cp(x)
     cls = class_(x)
     cls = cls if cls in _INTS or cls == "single" else "double"
     r = x

@@ -38,8 +38,8 @@ function errors(rows: [string, string][]) {
   }
 }
 
-// (a script's local function: the second output of a call)
-const SECOND = "\nfunction r = second(f)\n[~, r] = f();\nend\n";
+// (a script's local functions: the second output of a call; x after a write into its 0th difference)
+const SECOND = "\nfunction r = second(f)\n[~, r] = f();\nend\nfunction x = zeroth(x)\ny = diff(x, 0); y(1) = 9;\nend\n";
 
 test("max and min: linear order of ties, complex values with a NaN part, dimensions past the array's", () => {
   checks([
@@ -76,6 +76,11 @@ test("diff keeps to one dimension at every order", () => {
     "isequal(size(diff([0 0; 0 1], 2)), [0 2]) && isequal(size(diff(ones(1, 1, 2), 2, 3)), [1 1 0])",
     "isequal(diff([1 4 9 16], 2), [2 2]) && isequal(diff([0 1], []), 1) && isequal(diff([1 2; 4 8], 1, 2), [1; 4])",
     "isequal(size(diff(ones(2, 2), 1, 3)), [2 2 0]) && isequal(diff(uint8([3 1 5])), uint8([0 4]))",
+  ]);
+  // (the 0th difference is a copy: writing into it leaves the input alone)
+  checks([
+    "isequal(diff([1 2], 0), [1 2]) && isequal(diff(int8([3; 5]), 0, 2), int8([3; 5]))",
+    "isequal(zeroth([1 2]), [1 2])",
   ]);
   errors([
     ["diff(1, -1)", "positive integers"],
