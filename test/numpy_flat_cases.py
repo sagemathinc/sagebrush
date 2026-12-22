@@ -87,4 +87,4 @@ for row in ROWS.strip().split('\n'):
     try:
         print(run(row))
     except Exception as e:
-        print(type(e).__name__, e)
+        print(type(e).__name__, str(e).rstrip())
