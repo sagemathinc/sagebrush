@@ -143,6 +143,7 @@ def interact(f=None, **controls):
         current.update(kw)
         if host is not None:
             host("target", iid)
+            host("clear_output")  # (as ipywidgets' interactive: each run's output replaces the last's)
         try:
             result = f(**kw)
             if result is not None:
@@ -1320,6 +1321,9 @@ class Label(_Widget):
         super().__init__(value, description, **kw)
 
     def _control(self):
+        if self.description:
+            import html
+            return _Shown({"kind": "html", "value": html.escape(str(self.value))}, label=self.description)
         return _interact._TextControl(self.value)
 
 

@@ -503,6 +503,38 @@ try {
   const offCentre = { r5: await handles(4), r6: await handles(5), r7a: tapped1, r7: await handles(6) };
   ok(JSON.stringify(offCentre) === JSON.stringify({ r5: [40, 70], r6: [10, 40], r7a: [30, 80], r7: [30, 70] }),
     "pressed 5px off a shared knob's centre (left, then right), a drag the other way still moves a handle; a press between two values moves the nearer: " + JSON.stringify(offCentre));
+  // (an end between two steps keeps its value, and its place, until it is moved itself, #14569; a vertical touch scroll
+  // across a range changes nothing, a tap and a sideways touch drag do, #14598; a Label's description is shown, #13050;
+  // a widget set from Python replaces its interact's output, #13300)
+  await ev(`(sagebrush.notebook.load(${doc([{ id: "ex", code: "import ipywidgets as w\nx1 = w.FloatRangeSlider(min=0, max=1, step=.1, value=(.23, .24), description='x1')\nx2 = w.IntRangeSlider(min=0, max=100, value=(20, 80), description='x2')\nx3 = w.Label('a <b> c', description='D')\nw.VBox([x1, x2, x3])" }, { id: "in", code: "t = w.IntSlider(2, 0, 10)\nf = w.interact(lambda x: print(x * x), x=t)" }, { id: "st", code: "t.value = 3" }])}), 1)`);
+  for (const i of [0, 1, 2]) { await ev(`sagebrush.notebook.run(sagebrush.notebook.cells()[${i}]).then(() => 1)`); await until(idleAll); }
+  const drawnAt = async () => ev(`(() => { const r = ${rangeEl(0)}, b = r.getBoundingClientRect(), t = parseFloat(getComputedStyle(r).getPropertyValue('--thumb')); const [lo, hi] = [...r.querySelectorAll('input')].map((i) => (i.getBoundingClientRect().left - b.left) / (b.width - t) + +i.value); return { at: [+lo.toFixed(2), +hi.toFixed(2)], text: r.parentElement.querySelector('output').textContent }; })()`);
+  const pyExact = () => ev(`new Promise((res) => { let o = ""; sagebrush.kernel.execute('print(x1.value, x2.value)', { mode: 'python', repl: true }, { start() {}, out(t) { o += t; }, display() {}, interact() {}, clear() {}, done: () => res(o.trim()), stopped: () => res(o), skipped: () => res(o) }); })`);
+  const ex0 = await drawnAt();
+  await ev(`(${rangeEl(0)}.querySelectorAll('input')[1].focus(), 1)`);
+  await send("Input.dispatchKeyEvent", { type: "rawKeyDown", key: "ArrowRight", code: "ArrowRight", windowsVirtualKeyCode: 39 });
+  await send("Input.dispatchKeyEvent", { type: "keyUp", key: "ArrowRight", code: "ArrowRight", windowsVirtualKeyCode: 39 });
+  await sleep(150); await until(idleAll);
+  const ex1 = await drawnAt(), py1 = await pyExact();
+  ok(JSON.stringify([ex0, ex1, py1]) === JSON.stringify([{ at: [0.23, 0.24], text: "0.23 – 0.24" }, { at: [0.23, 0.3], text: "0.23 – 0.3" }, "(0.23, 0.3) (20, 80)"]),
+    "a range's ends between two steps are drawn where they are, and the end not moved keeps its value: " + JSON.stringify([ex0, ex1, py1]));
+  await send("Emulation.setTouchEmulationEnabled", { enabled: true });
+  const touch = async (from, dx, dy) => {
+    const p = await xy(1, from), at = (k) => [{ x: p.x + dx * k / 8, y: p.y + dy * k / 8 }];
+    await send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: at(0) });
+    for (let k = 1; (dx || dy) && k <= 8; k++) { await send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: at(k) }); await sleep(16); }
+    await send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+    await sleep(200); await until(idleAll);
+    return handles(1);
+  };
+  const scrolled = await touch(40, 0, -60), scrolledPy = await pyExact(), tapped = await touch(40, 0, 0);
+  const draggedBy = (await xy(1, 60)).x - (await xy(1, 40)).x, dragged2 = await touch(40, draggedBy, 0);
+  await send("Emulation.setTouchEmulationEnabled", { enabled: false });
+  ok(JSON.stringify([scrolled, scrolledPy, tapped, dragged2]) === JSON.stringify([[20, 80], "(0.23, 0.3) (20, 80)", [40, 80], [60, 80]]),
+    "a vertical touch scroll across a range changes nothing; a tap and a sideways drag move the nearer handle: " + JSON.stringify([scrolled, scrolledPy, tapped, dragged2]));
+  const lab = await ev(`(() => { const o = sagebrush.notebook.cells()[0].out; return { label: [...o.querySelectorAll('label')].at(-1).textContent, text: o.querySelector('.html')?.textContent, b: !!o.querySelector('.html b') }; })()`);
+  const again = await ev("sagebrush.notebook.cells()[1].out.querySelector('.iout').textContent.trim()");
+  ok(lab.label === "D" && lab.text === "a <b> c" && !lab.b && again === "9", "a Label's description beside its text (as text); a widget set from Python replaces its interact's output: " + JSON.stringify([lab, again]));
   // (forced colors (Windows high contrast): the track and its fill are still drawn, in system colors)
   await send("Emulation.setEmulatedMedia", { features: [{ name: "forced-colors", value: "active" }] });
   const forced = await ev(`(() => { const r = ${rangeEl(0)}; const t = getComputedStyle(r.querySelector('.track')), f = getComputedStyle(r.querySelector('.fill')), page = getComputedStyle(r.closest('.sbnb') ?? document.body); return { track: t.backgroundColor, fill: f.backgroundColor, page: page.backgroundColor, adjust: t.forcedColorAdjust }; })()`);

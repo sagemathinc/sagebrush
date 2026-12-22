@@ -1341,8 +1341,19 @@ export function createNotebook(root, opts = {}) {
         hi.setAttribute("aria-label", c.label + " upper");
         v.appendChild(show).textContent = `${fmt(v0[0])} – ${fmt(v0[1])}`;
         const span = () => +c.max - +c.min || 1;
+        // (a range input holds only its steps' values: an end between two steps, as .23 of a step of .1, is kept here,
+        // drawn at its own place and sent as it is, until that end is moved. An integer's are kept by lib/_interact.py)
+        const exact = new Map();
+        const place = (inp, x) => {
+          inp.value = x;
+          exact.delete(inp);
+          if (!c.ints && Number.isFinite(+x) && +x >= +c.min && +x <= +c.max && +x !== +inp.value) exact.set(inp, +x);
+        };
+        const val = (inp) => exact.get(inp) ?? +inp.value;
         const paint = () => {
-          const a = (+lo.value - +c.min) / span(), b = (+hi.value - +c.min) / span();
+          // (each handle's own input shifted: it draws only its thumb)
+          for (const inp of [lo, hi]) inp.style.transform = exact.has(inp) ? `translateX(calc(${(val(inp) - +inp.value) / span()} * (100% - var(--thumb))))` : "";
+          const a = (val(lo) - +c.min) / span(), b = (val(hi) - +c.min) / span();
           fill.style.left = `calc(${a} * (100% - var(--thumb)) + var(--thumb) / 2)`;
           fill.style.width = `calc(${b - a} * (100% - var(--thumb)))`;
         };
@@ -1356,41 +1367,58 @@ export function createNotebook(root, opts = {}) {
           return +c.min + f * (+c.max - +c.min);
         };
         let drag = null;
-        const moveTo = (inp, x) => { inp.value = String(at(x)); inp.oninput(); };
+        const moveTo = (inp, x) => {
+          const was = val(inp);
+          exact.delete(inp);
+          inp.value = String(at(x));
+          if (+inp.value !== was) inp.oninput(); // (still on its value: no move)
+        };
         wrap.onpointerdown = (e) => {
           if (e.button !== 0 || lo.disabled) return;
           e.preventDefault();
-          const x = at(e.clientX), dl = Math.abs(x - +lo.value), dh = Math.abs(x - +hi.value);
+          const x = at(e.clientX), dl = Math.abs(x - val(lo)), dh = Math.abs(x - val(hi));
           // (a press on the knob where both handles sit, anywhere within it, waits for the first move to choose: a
           // press a fraction of a value left of its middle took the lower handle, which then couldn't go right)
           const r = wrap.getBoundingClientRect(), knob = (thumb() / 2 / Math.max(1, r.width - thumb())) * span();
-          const which = +lo.value === +hi.value ? (dl <= knob ? null : x < +lo.value ? lo : hi) : dl <= dh ? lo : hi;
-          drag = { id: e.pointerId, which, x0: e.clientX };
+          const which = val(lo) === val(hi) ? (dl <= knob ? null : x < val(lo) ? lo : hi) : dl <= dh ? lo : hi;
+          // (a finger may be starting to scroll the page: its press moves nothing until it moves sideways or lifts, and
+          // a vertical scroll takes the pointer away (pointercancel), so it never changes the range)
+          drag = { id: e.pointerId, which, x0: e.clientX, waits: e.pointerType === "touch" };
           try { wrap.setPointerCapture(e.pointerId); } catch {}
-          if (which) { which.focus({ focusVisible: false }); moveTo(which, e.clientX); }
+          if (which && !drag.waits) { which.focus({ focusVisible: false }); moveTo(which, e.clientX); }
         };
         wrap.onpointermove = (e) => {
           if (!drag || e.pointerId !== drag.id) return;
-          if (!drag.which) {
+          if (drag.waits && Math.abs(e.clientX - drag.x0) < 4) return;
+          if (!drag.which || drag.waits) {
             if (e.clientX === drag.x0) return;
-            drag.which = e.clientX < drag.x0 ? lo : hi;
+            drag.which ??= e.clientX < drag.x0 ? lo : hi;
+            drag.waits = false;
             drag.which.focus({ focusVisible: false });
           }
           moveTo(drag.which, e.clientX);
         };
-        wrap.onpointerup = wrap.onpointercancel = (e) => { if (drag && e.pointerId === drag.id) drag = null; };
+        wrap.onpointerup = (e) => {
+          if (!drag || e.pointerId !== drag.id) return;
+          const { which, waits, x0 } = drag;
+          drag = null;
+          if (waits && which) { which.focus({ focusVisible: false }); moveTo(which, x0); } // (a tap)
+        };
+        wrap.onpointercancel = (e) => { if (drag && e.pointerId === drag.id) drag = null; };
         const read = () => {
-          const a = Math.min(+lo.value, +hi.value), b = Math.max(+lo.value, +hi.value);
+          const a = Math.min(val(lo), val(hi)), b = Math.max(val(lo), val(hi));
           show.textContent = `${fmt(a)} – ${fmt(b)}`;
           lo.setAttribute("aria-valuetext", fmt(a));
           hi.setAttribute("aria-valuetext", fmt(b));
           paint();
           return [a, b];
         };
-        lo.oninput = () => { if (+lo.value > +hi.value) lo.value = hi.value; set(read()); };
-        hi.oninput = () => { if (+hi.value < +lo.value) hi.value = lo.value; set(read()); };
+        lo.oninput = () => { exact.delete(lo); if (val(lo) > val(hi)) place(lo, val(hi)); set(read()); };
+        hi.oninput = () => { exact.delete(hi); if (val(hi) < val(lo)) place(hi, val(lo)); set(read()); };
+        place(lo, v0[0]);
+        place(hi, v0[1]);
         paint();
-        it.setters[c.name] = (x) => { const [a, b] = order(x); lo.value = a; hi.value = b; it.values[c.name] = read(); };
+        it.setters[c.name] = (x) => { const [a, b] = order(x); place(lo, a); place(hi, b); it.values[c.name] = read(); };
       }
     } else if (c.kind === "selector" && c.buttons) {
       const seg = v.appendChild(h("div", "seg", { id }));
