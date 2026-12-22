@@ -2,6 +2,9 @@
 """fs-sync's pure planner (sagebrush/fs_sync/plan.py; design/fs-sync.md §2.2-§2.4, §3.4): each row of §2.2's table
 in each mode, the first sync, conflicts and their copy names, the snapshot rules and the delete guard."""
 
+import itertools
+import unicodedata
+
 from sagebrush.fs_sync import plan as P
 from sagebrush.fs_sync.plan import Base, Local, Remote
 
@@ -418,6 +421,124 @@ def test_case_clash_alias_13546():
     # a case-sensitive filesystem: FOO is its own name, deleted in the workspace, so deleted here
     pl = P.plan({"FOO": Local(C)}, rem, {"FOO": Base(C, F1)}, P.BOTH, "lap")
     assert [(s.kind, s.path) for s in pl.steps] == [(P.DELETE_HERE, "FOO"), (P.DOWNLOAD, "Foo"), (P.DOWNLOAD, "foo")], pl.steps
+
+
+def test_case_clash_across_sides_13539():
+    # #13539: on a case-insensitive filesystem a file here and a workspace file whose names differ only in case are one
+    # file here: both listed, nothing acted on, with or without a base row, whatever the contents, in every mode (it was
+    # an upload of one and a download of the other, or a delete of one and a download of the other)
+    for here, there in (("FOO", "foo"), ("foo", "FOO")):
+        for l, r, rows in itertools.product((A, C), (A, B_), ({}, {here: A}, {there: A}, {"Foo": A}, {here: A, there: A})):
+            for mode in P.MODES:
+                pl = P.plan({here: Local(l)}, {there: Remote("file", F1, r)}, {p: Base(h, F1) for p, h in rows.items()},
+                            mode, "lap", case_insensitive=True)
+                assert [(s.kind, s.path, s.local, s.fid) for s in pl.steps] == sorted(
+                    [(P.CASE_CLASH, here, l, None), (P.CASE_CLASH, there, None, F1)], key=lambda s: s[1]), (rows, mode, pl.steps)
+    # a notebook's snapshot is a file here too
+    pl = P.plan({"N.ipynb": Local(A)}, {"n.ipynb": Remote("notebook", F1, revision="r")}, {}, P.BOTH, "lap", case_insensitive=True)
+    assert [(s.kind, s.path) for s in pl.steps] == [(P.CASE_CLASH, "N.ipynb"), (P.CASE_CLASH, "n.ipynb")], pl.steps
+    # a folder: listed once per side at its top, nothing under it acted on (a download went into the folder here, and
+    # the next runs listed the clash that this one had made in the workspace)
+    for rem in ({"a/y": Remote("file", F1, B_)}, {"a/x": Remote("file", F1, B_)}, {"a": Remote("folder", F2)}):
+        for rows in ({}, {"A/x": Base(A, F1)}, {"a/x": Base(A, F1), "a/y": Base(B_, F1)}):
+            pl = P.plan({"A/x": Local(A), "b": Local(A)}, rem, rows, P.BOTH, "lap", case_insensitive=True)
+            assert [(s.kind, s.path, s.why) for s in pl.steps] == [
+                (P.CASE_CLASH, "A", "folder"), (P.CASE_CLASH, "a", "folder"), (P.UPLOAD, "b", None)], (rem, rows, pl.steps)
+    # once the names agree, the base takes the new name and forgets the old one: a rename is finished by hand, not stuck
+    pl = P.plan({"FOO": Local(A)}, {"FOO": Remote("file", F1, A)}, {"foo": Base(A, F1)}, P.BOTH, "lap", case_insensitive=True)
+    assert [(s.kind, s.path) for s in pl.steps] == [(P.RECORD, "FOO"), (P.FORGET, "foo")], pl.steps
+    # a case-sensitive filesystem: two files, as before
+    pl = P.plan({"FOO": Local(C)}, {"foo": Remote("file", F1, A)}, {}, P.BOTH, "lap")
+    assert [(s.kind, s.path) for s in pl.steps] == [(P.UPLOAD, "FOO"), (P.DOWNLOAD, "foo")], pl.steps
+
+
+def test_name_key_14514():
+    def kinds(here, there, rows=()):
+        pl = P.plan({p: Local(C) for p in here}, {p: Remote("file", f, h) for p, f, h in zip(there, (F1, F2), (A, B_))},
+                    {p: Base(C, F1) for p in rows}, P.BOTH, "lap", case_insensitive=True)
+        return [(s.kind, s.path) for s in pl.steps]
+    # an accented Greek letter and its capital, which has no composed form: one file on APFS and on ext4's casefold,
+    # two names to str.casefold() alone
+    small, cap = "\u0390.txt", "\u03aa\u0301.txt"
+    assert small.casefold() != cap.casefold()
+    assert kinds([small], [cap]) == [(P.CASE_CLASH, small), (P.CASE_CLASH, cap)]
+    assert kinds([], [small, cap]) == [(P.CASE_CLASH, small), (P.CASE_CLASH, cap)]
+    # sharp s: one name with ss on APFS and ext4, two on NTFS, exFAT and HFS+: which disk it is isn't known, so refused
+    assert kinds([], ["STRASSE", "Stra\u00dfe"]) == [(P.CASE_CLASH, "STRASSE"), (P.CASE_CLASH, "Stra\u00dfe")]
+    # dotless i is its own letter on all of them (NTFS's and exFAT's upcase tables map it to itself): k\u0131r and kir,
+    # two Turkish words, both sync, and a file deleted in the workspace is an ordinary delete here
+    assert kinds([], ["kir", "k\u0131r"]) == [(P.DOWNLOAD, "kir"), (P.DOWNLOAD, "k\u0131r")]
+    assert kinds(["f\u0131l"], ["Fil", "fil"], ["f\u0131l"]) == [
+        (P.CASE_CLASH, "Fil"), (P.CASE_CLASH, "fil"), (P.DELETE_HERE, "f\u0131l")]
+    # ordinary names that only look alike keep syncing
+    names = ["cafe", "caf\u00e9", "Muller", "M\u00fcller", "a-b", "a_b", "a b", "o", "\u00f8", "\u0430", "a"]
+    assert len({P._name_key(n) for n in names}) == len(names)
+
+
+def _one_file(rule):
+    return lambda p, q: rule(p) == rule(q)
+
+
+# the case rules of the disks fs-sync meets, written apart from the planner's own: one letter to one capital (NTFS, exFAT;
+# dotless i, long s and final sigma have none there), and full folding of the decomposed name (APFS, ext4's casefold)
+_UPCASE = _one_file(lambda p: "".join(c.upper() if len(c.upper()) == 1 and c.upper().lower() == c else c for c in p))
+_FOLDED = _one_file(lambda p: unicodedata.normalize("NFD", unicodedata.normalize("NFD", p).casefold()))
+_WRITES = (P.UPLOAD, P.DOWNLOAD, P.CONFLICT, P.DELETE_THERE, P.DELETE_HERE, P.SNAPSHOT)    # (RECORD and FORGET: the base only)
+
+
+def _check_one_file(loc, rem, base, mode, same):
+    """On a disk whose rule is `same`: no two acting steps on one file, and no local file's only copy lost."""
+    pl = P.plan({p: Local(h) for p, h in loc.items()}, {p: Remote("file", "f-" + p, h) for p, h in rem.items()},
+                {p: Base(h, "f-" + p) for p, h in base.items()}, mode, "lap", case_insensitive=True)
+    why = (loc, rem, base, mode, pl.steps)
+    acting = [s for s in pl.steps if s.kind in _WRITES]
+    paths = [(s, p) for s in acting for p in (s.path, s.copy) if p]
+    for (_, p), (_, q) in itertools.combinations(paths, 2):
+        assert not same(p, q), why
+    for s, p in paths:
+        # (a path acted on goes through no folder or file that is here, or there, under another spelling)
+        for q in set(loc) | set(rem):
+            for a in [p[:i] for i, c in enumerate(p) if c == "/"] + [p]:
+                for b in [q[:i] for i, c in enumerate(q) if c == "/"] + [q]:
+                    assert a == b or not same(a, b), why
+    for s in acting:
+        if s.kind == P.DELETE_HERE:                     # unchanged since the last sync, and deleted there
+            assert loc[s.path] == base.get(s.path) and s.path not in rem, why
+        if s.kind == P.DOWNLOAD:                        # over nothing, or over a file unchanged since the last sync
+            here = [q for q in loc if same(q, s.path)]
+            assert here == ([s.path] if s.replaces else []), why
+            assert not s.replaces or loc[s.path] == base.get(s.path), why
+        if s.kind == P.DELETE_THERE:                    # not while the file is here, in any case
+            assert not [q for q in loc if same(q, s.path)], why
+    return len(acting)
+
+
+def test_no_two_steps_on_one_file():
+    # every state of a few names on both sides, with and without base rows, in every mode
+    def states(names, hashes):
+        for hs in itertools.product((None,) + hashes, repeat=len(names)):
+            yield {p: h for p, h in zip(names, hs) if h}
+    for names, rules in ((("FOO", "Foo", "foo"), (_UPCASE,)),
+                         (("A/x", "a/x", "a/y"), (_UPCASE,)),
+                         (("A", "a", "A/x"), (_UPCASE,)),
+                         (("\u0390", "\u03aa\u0301", "z"), (_FOLDED,)),
+                         (("Stra\u00dfe", "STRASSE", "stra\u00dfe"), (_UPCASE, _FOLDED)),
+                         (("f\u0131l", "fil", "Fil"), (_UPCASE, _FOLDED))):
+        for same in rules:
+            acted = 0
+            for loc in states(names, (A, B_)):
+                # (what one disk can hold: no name twice, no folder in two spellings, no file where a folder is)
+                parts = {q for p in loc for q in [p[:i] for i, c in enumerate(p) if c == "/"] + [p]}
+                if (any(same(p, q) for p, q in itertools.combinations(parts, 2))
+                        or any(q.startswith(p + "/") for p in loc for q in loc)):
+                    continue
+                for rem in states(names, (A, C)):
+                    if any(q.startswith(p + "/") for p in rem for q in rem):
+                        continue
+                    for base in states(names, (A,)):
+                        for mode in P.MODES:
+                            acted += _check_one_file(loc, rem, base, mode, same)
+            assert acted > 100, (names, acted)          # (the check saw real plans, not only refusals)
 
 
 def test_delete_guard():

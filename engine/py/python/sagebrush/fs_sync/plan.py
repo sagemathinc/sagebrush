@@ -13,10 +13,12 @@ Paths are relative, `/`-separated, and already normalized (NFC) by the caller; i
 caller. `local` has files only. `remote` may include folder entries (kind "folder"): they are never planned as files
 or documents, only used to find a file on one side where the other side has a folder (listed as a clash, neither side
 touched). Folders themselves aren't planned here: an upload or download makes the folders its path needs when it is
-applied. With `case_insensitive` (this computer's filesystem, detected by the scan, §4.4), workspace names that differ
-only in case can't both exist here: all of them are listed as a clash and none is downloaded or acted on. That holds
-for folders too (named in the workspace, or implied by a path under them): two folders `A/` and `a/` would be one
-folder here, so each is listed (`why="folder"`, at the topmost such folder) and nothing at or under either is acted on,
+applied. With `case_insensitive` (this computer's filesystem, detected by the scan, §4.4), names that differ only in
+case (`_name_key`), both in the workspace or one here and one there, are one file here: all of them are listed as a
+clash and none is acted on, with or without a base row (#13539). So a rename that only changes case isn't carried to the
+other side: it is listed until the name there is changed too, since a delete and a create on one file could leave either
+undone. That holds for folders too (named in the workspace, or implied by a path under them): two folders `A/` and `a/`
+would be one folder here, so each is listed (`why="folder"`, at the topmost such folder) and nothing at or under either is acted on,
 on any side (audit B1314: downloading both moved `a/y` into `A/` here, and the next run uploaded `A/y` and deleted
 `a/y` in the workspace)."""
 
@@ -186,6 +188,18 @@ def conflict_name(path, computer, taken, room=MAX_PATH):
     raise ValueError("no free conflict name beside %s" % path)
 
 
+def _name_key(path):
+    """What `path` is compared by on a case-insensitive filesystem. Which one it is isn't known here, so this is the
+    widest of their rules, full case folding of the decomposed name (APFS, ext4's casefold): a clash it reports that the
+    disk doesn't have only leaves files alone, one it missed could act twice on one file. NTFS, exFAT and HFS+ map
+    letters one to one, all within it but for HFS+'s old Georgian capitals and the invisible characters HFS+ and ext4
+    skip; so sharp s and ss are two names there, but refused. None of them takes dotless i for i (#14514): two names."""
+    if path.isascii():
+        return path.casefold()
+    # (decomposed first and last: a capital with no composed form, U+03AA U+0301 for U+0390, folds as its small letter)
+    return unicodedata.normalize("NFD", unicodedata.normalize("NFD", path).casefold())
+
+
 def _data_step(p, l, r, b, rem):
     """§2.2's table for a data file: l, r, b are the local, workspace and base hashes (None: absent)."""
     fid = rem.fid if rem else None
@@ -276,10 +290,10 @@ def plan(local, remote, base, mode=BOTH, computer=None, case_insensitive=False, 
     local_dirs, remote_dirs = _parents(local), _parents(remote) | folders | _parents(folders)
     # (every name in use on either side, folders too, implied or listed: a conflict copy takes none of them; a file's
     # name in any case, as before; a folder's in any case only where names are compared without case, else exactly)
-    taken_keys = {p.casefold() for p in set(local) | set(remote)}
+    taken_keys = {_name_key(p) for p in set(local) | set(remote)}
     taken_dirs = set()
     if case_insensitive:
-        taken_keys |= {p.casefold() for p in local_dirs | remote_dirs}
+        taken_keys |= {_name_key(p) for p in local_dirs | remote_dirs}
     else:
         taken_dirs = local_dirs | remote_dirs
     case_clash, case_dirs = set(), set()
@@ -288,32 +302,41 @@ def plan(local, remote, base, mode=BOTH, computer=None, case_insensitive=False, 
         # counts as much as one with its own entry)
         groups = {}
         for p in set(remote) | remote_dirs:
-            groups.setdefault(p.casefold(), set()).add(p)
+            groups.setdefault(_name_key(p), set()).add(p)
         clashed = {p for g in groups.values() if len(g) > 1 for p in g}
         case_clash = clashed & set(remote)
         case_dirs = clashed - case_clash
+        # (#13539: and across the sides, files with files and folders with folders; a file against a folder is a type
+        # clash, below. A folder here in a third spelling of clashing workspace ones isn't listed again)
+        files, dirs = {}, {}
+        for p in set(local) | set(remote):
+            files.setdefault(_name_key(p), set()).add(p)
+        for p in local_dirs | remote_dirs:
+            dirs.setdefault(_name_key(p), set()).add(p)
+        case_clash |= {p for g in files.values() if len(g) > 1 for p in g}
+        case_dirs |= {p for g in dirs.values() if len(g) > 1 and not g & clashed for p in g}
     # (a file on one side where the other has a folder: that path is a clash root, listed, and nothing at or under it
     # is acted on, since every action there would go through a parent that is a file on one side)
     # (on a case-insensitive filesystem a folder's name in any case is that folder: a local file FOO where the workspace
     # has foo/ (or Foo/ and foo/) is the same clash; it was a delete-here of FOO, train HOLD finding 2)
     if case_insensitive:
-        remote_dir_keys, local_dir_keys = {d.casefold() for d in remote_dirs}, {d.casefold() for d in local_dirs}
-        clash_roots = ({p for p in local if p.casefold() in remote_dir_keys}
-                       | {p for p in remote if p.casefold() in local_dir_keys})
+        remote_dir_keys, local_dir_keys = {_name_key(d) for d in remote_dirs}, {_name_key(d) for d in local_dirs}
+        clash_roots = ({p for p in local if _name_key(p) in remote_dir_keys}
+                       | {p for p in remote if _name_key(p) in local_dir_keys})
     else:
         clash_roots = {p for p in local if p in remote_dirs} | {p for p in remote if p in local_dirs}
-    clash_keys = {p.casefold() for p in clash_roots} if case_insensitive else clash_roots
+    clash_keys = {_name_key(p) for p in clash_roots} if case_insensitive else clash_roots
     # (every clashed name without case: another spelling of one here is that name on this filesystem, #13546)
-    alias_keys = {p.casefold() for p in case_clash | case_dirs | clash_roots} if case_insensitive else set()
+    alias_keys = {_name_key(p) for p in case_clash | case_dirs | clash_roots} if case_insensitive else set()
 
     # (a clashing folder by its name in any case: a third spelling here is the same folder on this filesystem)
-    case_dir_keys = {d.casefold() for d in case_dirs}
+    case_dir_keys = {_name_key(d) for d in case_dirs}
 
     def under_clash(p):
         q = p
         while "/" in q:
             q = q.rsplit("/", 1)[0]
-            if (q.casefold() if case_insensitive else q) in clash_keys or q.casefold() in case_dir_keys:
+            if (_name_key(q) if case_insensitive else q) in clash_keys or _name_key(q) in case_dir_keys:
                 return True
         return False
 
@@ -334,7 +357,7 @@ def plan(local, remote, base, mode=BOTH, computer=None, case_insensitive=False, 
         # (#13546: a local file or base row naming a clashed name in another case is that name here: a local file is
         # listed with the clash and stays (it was a delete-here), a base row is kept while the clash stands (it was a
         # forget))
-        if p.casefold() in alias_keys:
+        if _name_key(p) in alias_keys:
             if loc is not None:
                 out.steps.append(Step(CASE_CLASH, p, local=loc.sha256))
             continue
@@ -355,12 +378,12 @@ def plan(local, remote, base, mode=BOTH, computer=None, case_insensitive=False, 
                 step = Step(CONFLICT_NOT_APPLIED, p, local=step.local, fid=step.fid, remote=step.remote, rkind=step.rkind)
             else:
                 try:
-                    copy = conflict_name(p, computer, lambda q: q.casefold() in taken_keys or q in taken_dirs, room)
+                    copy = conflict_name(p, computer, lambda q: _name_key(q) in taken_keys or q in taken_dirs, room)
                 except ValueError:
                     out.steps.append(Step(CONFLICT_NOT_APPLIED, p, local=step.local, fid=step.fid, remote=step.remote,
                                           rkind=step.rkind, why="no-name"))
                     continue
-                taken_keys.add(copy.casefold())
+                taken_keys.add(_name_key(copy))
                 step = Step(CONFLICT, p, local=step.local, fid=step.fid, remote=step.remote, rkind=step.rkind, copy=copy)
         elif (mode == UP and step.kind in _CHANGES_HERE) or (mode == DOWN and step.kind in _CHANGES_WORKSPACE):
             step = replace(step, kind=PENDING, action=step.kind)
