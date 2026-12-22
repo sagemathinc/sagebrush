@@ -872,7 +872,7 @@ test("print(max =) of a named matrix it doesn't shorten prints the matrix and it
   const short = rill(base + "print(m, max = 3)", ROOT);
   assert.equal(short.status, 1);
   assert.equal(short.stdout, "");
-  assert.match(short.stderr, /print\(max =\) of this kind of value/);
+  assert.match(short.stderr, /printing a matrix with element names longer than max\.print/);
 });
 
 test("matrix() and array() keep dimnames of only NULL or empty parts, so they take precedence in arithmetic (#5039)", () => {
@@ -2787,7 +2787,7 @@ cases = {
   # (str) its reservation is made before any line is built: a line per value, bounded by its type's budget (64
   # words, then 10 values of 24 characters and a space each), and each tag
   "str(z)": 136 + 2 * (64 + 10 * 25),
-  "str(d)": 3 * 136 + 2 * (64 + 2 * 1 + 2 * (3 + 4 + 1) + 2 * (64 + 10 * 25)),
+  "str(d)": 3 * 136 + 2 * (64 + 2 * (10 * 1) + 2 * (3 + 4 + 1) + 2 * (64 + 10 * 25)),
   # (a top-level string too long for the budget is left out unescaped: the line is bounded by the budget, here
   # 80 - 5 - len("chr [1:2] ") = 65, and the first value, here 1 character, escaped)
   "str(lo)": 136 + 2 * (64 + 65 + (2 + 10 * 1) + 4),
